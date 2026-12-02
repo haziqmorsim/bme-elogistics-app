@@ -11,6 +11,7 @@ Excel / CSV sheets come back in the same shape (one "page" per sheet, one cell p
 """
 import hashlib
 import io
+import os
 import re
 import threading
 from collections import OrderedDict
@@ -371,6 +372,22 @@ def _alternate_readings(img):
     return out
 
 
+def _keep_picture(img):
+    """Keep the picture for a moment (database) so its extra readings can be made later; returns the reference."""
+    import scan_parts
+    buf = io.BytesIO()
+    img.convert('RGB').save(buf, format='PNG')
+    return scan_parts.keep_blob(buf.getvalue(), 'quote-picture')
+
+
+def alternates_for(ref):
+    """The three extra readings of a kept picture (see image_pages)."""
+    import scan_parts
+    from PIL import Image
+    blob = scan_parts.take_blob(ref)
+    return _alternate_readings(Image.open(io.BytesIO(blob)))
+
+
 def image_pages(blob, name='picture'):
     from PIL import Image, ImageOps
     img = Image.open(io.BytesIO(blob))
@@ -391,10 +408,18 @@ def image_pages(blob, name='picture'):
     page = {'page': 1, 'sheet': _clean(name)[:60], 'ocr': True, 'width': 600, 'lines': ocr_fix(lines_from_words(words)), 'noText': not words}
     # 1C23: a picture with prices on it (a quotation table) is read in more ways — see _alternate_readings
     if sum(1 for w in words if _AMOUNT.search(w[4])) >= 3 or sum(1 for w in words if re.search(r'\d{2}', w[4])) >= 6:
-        try:
-            page['alternates'] = _alternate_readings(img)
-        except Exception:
-            page['alternates'] = []
+        if os.environ.get('BM_HOSTED') == '1':
+            # 1C26 cloud (one CPU): the three extra readings are made only when the page finds that the normal reading
+            # does not add up to the printed total (quotation_workbench.js asks /supplier-quote/alternates)
+            try:
+                page['alternatesLater'] = _keep_picture(img)
+            except Exception:
+                page['alternates'] = _alternate_readings(img)
+        else:
+            try:
+                page['alternates'] = _alternate_readings(img)
+            except Exception:
+                page['alternates'] = []
     return {'pages': [page], 'pageCount': 1, 'truncated': False}
 
 

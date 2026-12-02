@@ -1040,6 +1040,9 @@ document.addEventListener('click',event=>{const hit=event.target.closest('[data-
 document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-analytic-kind]')){event.preventDefault();analyticJump(event.target.dataset.analyticKind,event.target.dataset.analyticKey)}});
 
 updateCheckUI();chooseView('journey');
+
+// 1C26: the Quotation price-history "Details" button opens this same fee source detail
+window.BMOpenFeeRecord=function(id){try{if(!byId.has(Number(id)))return false;detail(Number(id));return true}catch(_){return false}};
 </script><div id="toast" class="toast hide" role="status" aria-live="polite"></div><button class="back-top" id="backTop" aria-label="Back to top" title="Back to top">↑</button><script>
 document.getElementById('exploreWorkspace').onclick=()=>document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'});
 document.getElementById('backTop').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});

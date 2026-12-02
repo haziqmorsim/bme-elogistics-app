@@ -25,125 +25,140 @@ def _cpu_quota():
         return None
 
 
-def scan_batch(blob, pages, ocr=True):
+def run_page(temp_name, page_index, light=False):
+    """OCR one page in its own worker process (hard time limit; a lighter retry without the 300 dpi re-read)."""
+    worker = str(Path(__file__).with_name('v46_scan_worker.py'))
+    page_seconds = _page_seconds()
+    try:
+        # Isolate a whole process tree: Tesseract is a child of the
+        # Python scan worker. subprocess.run(timeout=...) can leave
+        # child OCR processes holding stdout pipes open after timeout.
+        command=[sys.executable, worker, temp_name, str(page_index+1)]
+        opts={'stdout':subprocess.PIPE,'stderr':subprocess.PIPE,
+              'text':True,'cwd':str(Path(__file__).resolve().parent.parent),
+              'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',**({'BM_NO_REREAD':'1'} if light else {}))}
+        if os.name == 'nt':
+            opts['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
+        else:
+            opts['start_new_session']=True
+        proc=subprocess.Popen(command,**opts)
+        try:
+            stdout,stderr=proc.communicate(timeout=page_seconds if not light else max(30, page_seconds // 2))
+        except subprocess.TimeoutExpired:
+            if os.name=='nt':
+                subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],
+                    capture_output=True,timeout=6,check=False)
+            else:
+                try:os.killpg(proc.pid,signal.SIGKILL)
+                except ProcessLookupError:pass
+            try:proc.communicate(timeout=3)
+            except subprocess.TimeoutExpired:pass
+            raise TimeoutError('OCR page exceeded %ss; worker tree terminated' % (page_seconds if not light else max(30, page_seconds // 2)))
+        if proc.returncode != 0:
+            raise RuntimeError(stderr[-240:] or 'OCR worker nonzero exit')
+        out = json.loads(stdout.strip().splitlines()[-1])
+        if light:
+            for inv in out.get('invoices') or []:
+                inv['ocrWarnings'] = list(inv.get('ocrWarnings') or []) + [
+                    'Page %d took too long for the 300 dpi re-read on this computer and was read once at normal '
+                    'resolution — check the invoice number, the date and every amount on the PDF' % (page_index + 1)]
+        return out
+    except TimeoutError as error:
+        if not light:
+            return run_page(temp_name, page_index, light=True)
+        return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
+                'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
+                'invoices': [], 'pageErrors': [{'page': page_index+1,
+                'error': type(error).__name__ + ': '+str(error)[:160]}]}
+    except (subprocess.TimeoutExpired, ValueError, IndexError, RuntimeError, OSError) as error:
+        return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
+                'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
+                'invoices': [], 'pageErrors': [{'page': page_index+1,
+                'error': type(error).__name__ + ': '+str(error)[:160]}]}
+
+
+def _page_seconds():
+    return max(30, int(os.environ.get('BM_OCR_PAGE_SECONDS') or 150))
+
+
+def scan_batch(blob, pages, ocr=True, page_results=None):
     from invoice_scanner import scan_pdf
     ordered_pages = list(dict.fromkeys(int(p) for p in pages))
     if len(ordered_pages) > 50:
         raise ValueError('Select at most 50 pages per batch.')
     # A failed/hung Tesseract page is terminated after 40 seconds and cannot
     # block all the other invoice pages or the browser indefinitely.
-    fd, temp_name = tempfile.mkstemp(prefix='bm_ocr_', suffix='.pdf')
-    try:
-        with os.fdopen(fd, 'wb') as out:
-            out.write(blob)
-        worker = str(Path(__file__).with_name('v46_scan_worker.py'))
-        # V1C22: a page gets PAGE_SECONDS (150 s by default; BM_OCR_PAGE_SECONDS changes it). The 300 dpi re-read
-        # can take a minute per page on an office laptop with four pages running at once; 40 s cut most pages off.
-        # A page that still runs out of time is read once more without the re-read (the lighter first pass).
-        page_seconds = max(30, int(os.environ.get('BM_OCR_PAGE_SECONDS') or 150))
+    if page_results is None:   # 1C26: the pages may also be read one by one first (cloud: one request per page)
+        fd, temp_name = tempfile.mkstemp(prefix='bm_ocr_', suffix='.pdf')
+        try:
+            with os.fdopen(fd, 'wb') as out:
+                out.write(blob)
+            worker = str(Path(__file__).with_name('v46_scan_worker.py'))
+            # V1C22: a page gets PAGE_SECONDS (150 s by default; BM_OCR_PAGE_SECONDS changes it). The 300 dpi re-read
+            # can take a minute per page on an office laptop with four pages running at once; 40 s cut most pages off.
+            # A page that still runs out of time is read once more without the re-read (the lighter first pass).
+            page_seconds = max(30, int(os.environ.get('BM_OCR_PAGE_SECONDS') or 150))
 
-        def process(page_index, light=False):
-            try:
-                # Isolate a whole process tree: Tesseract is a child of the
-                # Python scan worker. subprocess.run(timeout=...) can leave
-                # child OCR processes holding stdout pipes open after timeout.
-                command=[sys.executable, worker, temp_name, str(page_index+1)]
-                opts={'stdout':subprocess.PIPE,'stderr':subprocess.PIPE,
-                      'text':True,'cwd':str(Path(__file__).resolve().parent.parent),
-                      'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',**({'BM_NO_REREAD':'1'} if light else {}))}
-                if os.name == 'nt':
-                    opts['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
-                else:
-                    opts['start_new_session']=True
-                proc=subprocess.Popen(command,**opts)
+            def process(page_index, light=False):
+                return run_page(temp_name, page_index, light)
+
+            # Scaled budget prevents 43-page invoices being prematurely cut off after 180s.
+            # A document-level deadline guarantees that All Pages returns a
+            # partial, EXPLICITLY FAILED audit rather than loading forever.
+            # Never label unprocessed pages as successful or complete.
+            deadline = time.monotonic() + min(2400, max(300, len(ordered_pages)*45))
+            page_map = {}
+            # 1C23: one page per core, keeping one core for the PC (each page worker runs single-threaded Tesseract)
+            workers=max(2,min(6,(os.cpu_count() or 2)-1,len(ordered_pages)))
+            if _cpu_quota() is not None and _cpu_quota()<1.5:
+                workers=1   # 1C26: a cloud server with one CPU (Vercel): pages one after the other finish sooner each
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                waiting = iter(ordered_pages)
+                running = {}
+                def enqueue():
+                    if time.monotonic() >= deadline:
+                        return False
+                    try: page_index = next(waiting)
+                    except StopIteration: return False
+                    running[pool.submit(process,page_index)] = page_index
+                    return True
+                for _ in range(workers):enqueue()
                 try:
-                    stdout,stderr=proc.communicate(timeout=page_seconds if not light else max(30, page_seconds // 2))
-                except subprocess.TimeoutExpired:
-                    if os.name=='nt':
-                        subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],
-                            capture_output=True,timeout=6,check=False)
-                    else:
-                        try:os.killpg(proc.pid,signal.SIGKILL)
-                        except ProcessLookupError:pass
-                    try:proc.communicate(timeout=3)
-                    except subprocess.TimeoutExpired:pass
-                    raise TimeoutError('OCR page exceeded %ss; worker tree terminated' % (page_seconds if not light else max(30, page_seconds // 2)))
-                if proc.returncode != 0:
-                    raise RuntimeError(stderr[-240:] or 'OCR worker nonzero exit')
-                out = json.loads(stdout.strip().splitlines()[-1])
-                if light:
-                    for inv in out.get('invoices') or []:
-                        inv['ocrWarnings'] = list(inv.get('ocrWarnings') or []) + [
-                            'Page %d took too long for the 300 dpi re-read on this computer and was read once at normal '
-                            'resolution — check the invoice number, the date and every amount on the PDF' % (page_index + 1)]
-                return out
-            except TimeoutError as error:
-                if not light:
-                    return process(page_index, light=True)
-                return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
-                        'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
-                        'invoices': [], 'pageErrors': [{'page': page_index+1,
-                        'error': type(error).__name__ + ': '+str(error)[:160]}]}
-            except (subprocess.TimeoutExpired, ValueError, IndexError, RuntimeError, OSError) as error:
-                return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
-                        'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
-                        'invoices': [], 'pageErrors': [{'page': page_index+1,
-                        'error': type(error).__name__ + ': '+str(error)[:160]}]}
-        # Scaled budget prevents 43-page invoices being prematurely cut off after 180s.
-        # A document-level deadline guarantees that All Pages returns a
-        # partial, EXPLICITLY FAILED audit rather than loading forever.
-        # Never label unprocessed pages as successful or complete.
-        deadline = time.monotonic() + min(2400, max(300, len(ordered_pages)*45))
-        page_map = {}
-        # 1C23: one page per core, keeping one core for the PC (each page worker runs single-threaded Tesseract)
-        workers=max(2,min(6,(os.cpu_count() or 2)-1,len(ordered_pages)))
-        if _cpu_quota() is not None and _cpu_quota()<1.5:
-            workers=1   # 1C26: a cloud server with one CPU (Vercel): pages one after the other finish sooner each
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            waiting = iter(ordered_pages)
-            running = {}
-            def enqueue():
-                if time.monotonic() >= deadline:
-                    return False
-                try: page_index = next(waiting)
-                except StopIteration: return False
-                running[pool.submit(process,page_index)] = page_index
-                return True
-            for _ in range(workers):enqueue()
-            try:
-                import scan_progress as _sp
-            except ImportError:
-                _sp = None
-            if _sp:_sp.tell('ocr',0,len(ordered_pages))
-            while running:
-                remaining=max(0,deadline-time.monotonic())
-                done,_ = wait(tuple(running),timeout=remaining,return_when=FIRST_COMPLETED)
-                if not done:
-                    # Running workers still have their own hard 40s cap.
-                    # Waiting for those two bounded workers cannot hang indefinitely.
-                    break
-                for future in done:
-                    page_index=running.pop(future)
-                    if _sp:_sp.tell('ocr',len(page_map)+1,len(ordered_pages))
-                    try:page_map[page_index]=future.result()
+                    import scan_progress as _sp
+                except ImportError:
+                    _sp = None
+                if _sp:_sp.tell('ocr',0,len(ordered_pages))
+                while running:
+                    remaining=max(0,deadline-time.monotonic())
+                    done,_ = wait(tuple(running),timeout=remaining,return_when=FIRST_COMPLETED)
+                    if not done:
+                        # Running workers still have their own hard 40s cap.
+                        # Waiting for those two bounded workers cannot hang indefinitely.
+                        break
+                    for future in done:
+                        page_index=running.pop(future)
+                        if _sp:_sp.tell('ocr',len(page_map)+1,len(ordered_pages))
+                        try:page_map[page_index]=future.result()
+                        except Exception as error:
+                            page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
+                               'pageErrors':[{'page':page_index+1,'error':'OCR worker failed: '+type(error).__name__}] }
+                        enqueue()
+                # Collect bounded in-flight workers after deadline, but do not schedule more.
+                for future,page_index in list(running.items()):
+                    try:page_map[page_index]=future.result(timeout=page_seconds*2+20)
                     except Exception as error:
                         page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
-                           'pageErrors':[{'page':page_index+1,'error':'OCR worker failed: '+type(error).__name__}] }
-                    enqueue()
-            # Collect bounded in-flight workers after deadline, but do not schedule more.
-            for future,page_index in list(running.items()):
-                try:page_map[page_index]=future.result(timeout=page_seconds*2+20)
-                except Exception as error:
+                            'pageErrors':[{'page':page_index+1,'error':'Batch deadline / worker: '+type(error).__name__}] }
+            for page_index in ordered_pages:
+                if page_index not in page_map:
                     page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
-                        'pageErrors':[{'page':page_index+1,'error':'Batch deadline / worker: '+type(error).__name__}] }
-        for page_index in ordered_pages:
-            if page_index not in page_map:
-                page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
-                    'pageErrors':[{'page':page_index+1,'error':'BATCH_TIME_BUDGET_EXCEEDED: page was not scanned; review required'}] }
-        page_results=[page_map[p] for p in ordered_pages]
-    finally:
-        try:os.unlink(temp_name)
-        except OSError:pass
+                        'pageErrors':[{'page':page_index+1,'error':'BATCH_TIME_BUDGET_EXCEEDED: page was not scanned; review required'}] }
+            page_results=[page_map[p] for p in ordered_pages]
+        finally:
+            try:os.unlink(temp_name)
+            except OSError:pass
+    else:
+        page_results = [page_results[p] for p in ordered_pages] if isinstance(page_results, dict) else list(page_results)
     docs = OrderedDict()
     errors = []
     # pages the audited source document says are invoice pages are never folded away (see invoice_scanner.scan_pdf)

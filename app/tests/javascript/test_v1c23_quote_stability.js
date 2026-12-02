@@ -16,7 +16,7 @@ const check = (name, ok, info) => { if (ok) pass++; else { fail++; console.log('
 const src = require('fs').readFileSync(R + 'web/quotation_workbench.js', 'utf8');
 const grab = n => { const i = src.indexOf('function ' + n + '('); let d = 0, j = src.indexOf('{', i); for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}') { d--; if (!d) break; } } return src.slice(i, j + 1); };
 const BMQuoteDoc = D;
-eval(grab('qaMailScore') + ';' + grab('qaBestReading') + ';globalThis.qaBestReading=qaBestReading;');
+eval(grab('qaMailScore') + ';' + grab('qaGrandOk') + ';' + grab('qaBestReading') + ';globalThis.qaBestReading=qaBestReading;');
 
 let y = 0;
 const L = (...cells) => ({ y: (y += 12), cells: cells.map(([t, x0]) => ({ t, x0, x1: x0 + Math.max(8, t.length * 4) })) });

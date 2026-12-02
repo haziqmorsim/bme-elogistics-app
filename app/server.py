@@ -810,7 +810,8 @@ class Handler(SimpleHTTPRequestHandler):
         elif url.startswith('/api/extract'):module='invoice'
         elif url.startswith('/api/state'):module='manage' if method!='GET' else 'journey'
         elif url.startswith('/api/') and url not in ('/api/health','/api/supplier/health'):module='journey'
-        if url.startswith('/api/') and url not in ('/api/health','/api/ocr/status'):
+        # 1C26: the big-upload pieces and scan progress belong to whichever page uses them (signed in + CSRF is enough)
+        if url.startswith('/api/') and url not in ('/api/health','/api/ocr/status','/api/scan/progress') and not url.startswith('/api/upload/'):
             level='edit' if method in ('POST','PUT','PATCH','DELETE') else 'view'
             # Asking Ask AI a question changes no data; "view" access is enough.
             if module=='assistant' and url in ('/api/assistant','/api/assistant/status'):level='view'
@@ -1147,6 +1148,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(302);self.send_header('Location','/forgot-password.html'+('?'+q if q else ''));self.send_header('Content-Length','0');self.end_headers();return
         if url.startswith('/api/auth/'):return self._auth_api_safe('GET',url)
         if self._auth_gate('GET',url):return
+        if url=='/api/upload/mode':
+            # 1C26: how this server takes big files and long scans (bm_big_upload.js asks once per page)
+            hosted=hosted_transfer.uploads_active()
+            return self.respond(200,{'hosted':hosted,'parallelPages':int(os.environ.get('BM_SCAN_PARALLEL') or 3) if hosted else 0})
         if url=='/bm_company_data.js':
             # 1C26: the company fee snapshot for the pages lives in data/ (private), only for signed-in users
             path=ROOT/'data'/'bm_company_data.js'
@@ -2179,6 +2184,14 @@ class Handler(SimpleHTTPRequestHandler):
                 req=json.loads(self.rfile.read(length).decode('utf-8')) or {}
                 return self.respond(200,packing_history.save(req.get('list'),actor=self._current_user()))
             except (packing_history.HistoryError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/supplier-quote/alternates':
+            # 1C26 cloud: the extra readings of a quotation picture, made only when the normal reading does not add up
+            try:
+                import quote_pages
+                req=self._json_body(4096)
+                return self.respond(200,{'alternates':quote_pages.alternates_for(req.get('ref'))})
+            except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-board/supplier-quote/extract':
             # V164A: a supplier's own quotation (PDF / Excel) -> lines for the aligner. Preview only:
             # nothing is saved and the file is not kept (Quotation edit access via the gate).
@@ -2206,6 +2219,27 @@ class Handler(SimpleHTTPRequestHandler):
                 name=unquote(self.headers.get('X-Original-Filename','')).strip()
                 return self.respond(200,sdi.extract(self.rfile.read(length),name))
             except ValueError as exc:return self.respond(422,{'error':str(exc)})
+        sp=re.fullmatch(r'/api/(?:invoice|invoice-verification)/scan-parts/(source|page|finish)',url)
+        if sp:
+            # 1C26: a scan read page by page in separate requests (bm_big_upload.js, cloud host) — same result
+            import scan_parts
+            try:
+                if sp.group(1)=='source':
+                    n=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<n<=scan_parts.MAX_BYTES:return self.respond(413,{'error':'PDF must be under 25 MB'})
+                    return self.respond(200,scan_parts.source(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename','')).strip(),self.headers.get('X-Pages','')))
+                req=self._json_body(4096)
+                if sp.group(1)=='page':
+                    return self.respond(200,scan_parts.page(req.get('ref'),int(req.get('page') or 0)))
+                scan_result,blob,name=scan_parts.finish(req.get('ref'))
+                remember_scan(scan_result,blob)
+                if name:
+                    scan_result['pdfScanToken']=pdf_library.stage_scan(ROOT,name,blob)
+                    scan_result['sourceFile']=name
+                scan_parts.drop(req.get('ref'))
+                return self.respond(200,scan_result)
+            except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url not in ('/api/audit/restore','/api/invoice/reconcile','/api/state','/api/extract','/api/assistant','/api/invoice/scan','/api/invoice-verification/scan','/api/invoice/text','/api/invoice/import','/api/supplier/submit','/api/supplier/review'):
             return self.respond(404,{'error':'Unknown route'})
         try:

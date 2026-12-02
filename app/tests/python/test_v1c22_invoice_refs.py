@@ -176,7 +176,7 @@ check('service tax reg no. is not a tax amount',
       IS.invoice_summary(['Service Tax Reg No. : 12-3456', 'TOTAL 50.00'])['sstRM'] is None)
 v46 = read('backend/v46_batch_ocr.py')
 check('OCR page budget 150 s by default (was 40 s)', "BM_OCR_PAGE_SECONDS') or 150" in v46 and 'timeout=40)' not in v46)
-check('a page that runs out of time is read again without the re-read', 'return process(page_index, light=True)' in v46
+check('a page that runs out of time is read again without the re-read', 'return run_page(temp_name, page_index, light=True)' in v46
       and "{'BM_NO_REREAD':'1'} if light" in v46)
 check('the lighter reading is flagged for checking', 'read once at normal' in v46)
 # section headings decide origin / destination codes (synthetic invoice)

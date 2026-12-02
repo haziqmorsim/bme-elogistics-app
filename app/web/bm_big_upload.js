@@ -28,7 +28,7 @@
     try { return new URL(u, location.href).origin === location.origin; } catch (e) { return false; }
   }
 
-  window.fetch = function (input, init) {
+  function bigFetch(input, init) {
     init = init || {};
     var url = typeof input === 'string' ? input : (input && input.url) || String(input || '');
     var method = String(init.method || (input && input.method) || 'GET').toUpperCase();
@@ -73,5 +73,83 @@
       }
       throw new Error('This server cannot take a file over 4 MB (unknown upload mode)');
     })();
+  }
+
+  /* 1C26 — long scans on a cloud host. One cloud request has one CPU and at most 300 s, so a scanned PDF is read
+     page by page: the PDF is handed over once (…/scan-parts/source), the pages are read by several requests at the
+     same time (…/page — the cloud runs them side by side), then the server puts the pages together exactly like a
+     whole-PDF scan (…/finish). The scan progress the pages ask for is answered here. On a PC nothing changes. */
+  var SCAN = /^\/api\/(?:invoice|invoice-verification)\/scan$/;
+  var mode = null, progress = {};
+  function getMode() {
+    if (!mode) mode = orig('/api/upload/mode', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; });
+    return mode;
+  }
+  async function json(r) {
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  }
+  async function pagedScan(path, init, parallel) {
+    var h = new Headers(init.headers || {});
+    var csrf = h.get('X-BM-CSRF') || window.BM_CSRF || '';
+    var job = h.get('X-Scan-Job') || '';
+    var base = path + '-parts/';
+    var jh = { 'Content-Type': 'application/json' };
+    if (csrf) jh['X-BM-CSRF'] = csrf;
+    var sh = { 'Content-Type': h.get('Content-Type') || 'application/pdf', 'X-Pages': h.get('X-Pages') || '',
+               'X-Original-Filename': h.get('X-Original-Filename') || '' };
+    if (csrf) sh['X-BM-CSRF'] = csrf;
+    if (job) progress[job] = { stage: 'reading', page: 0, pages: 1 };
+    var src = await json(await window.fetch(base + 'source', { method: 'POST', credentials: 'same-origin', headers: sh, body: init.body, signal: init.signal }));
+    var pages = src.pages || [], done = 0, next = 0;
+    if (job) progress[job] = { stage: 'ocr', page: 0, pages: pages.length };
+    async function one(p) {
+      for (var attempt = 0; ; attempt++) {
+        try {
+          return await json(await orig(base + 'page', { method: 'POST', credentials: 'same-origin', headers: jh,
+                                                        body: JSON.stringify({ ref: src.ref, page: p }), signal: init.signal }));
+        } catch (e) {
+          if (attempt >= 1 || (init.signal && init.signal.aborted)) throw new Error('Page ' + p + ': ' + e.message);
+        }
+      }
+    }
+    async function lane() {
+      while (next < pages.length) {
+        var p = pages[next++];
+        await one(p);
+        done++;
+        if (job) progress[job] = { stage: 'ocr', page: done, pages: pages.length };
+      }
+    }
+    var lanes = [];
+    for (var i = 0; i < Math.max(1, Math.min(parallel, pages.length)); i++) lanes.push(lane());
+    await Promise.all(lanes);
+    if (job) progress[job] = { stage: 'checking', page: pages.length, pages: pages.length };
+    try {
+      return await orig(base + 'finish', { method: 'POST', credentials: 'same-origin', headers: jh,
+                                           body: JSON.stringify({ ref: src.ref }), signal: init.signal });
+    } finally {
+      if (job) setTimeout(function () { delete progress[job]; }, 60000);
+    }
+  }
+
+  window.fetch = function (input, init) {
+    init = init || {};
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input || '');
+    var method = String(init.method || (input && input.method) || 'GET').toUpperCase();
+    var path = '';
+    try { var u = new URL(url, location.href); if (u.origin === location.origin) path = u.pathname; } catch (e) {}
+    if (method === 'GET' && path === '/api/scan/progress') {
+      var job = new URL(url, location.href).searchParams.get('job');
+      if (job && progress[job]) return Promise.resolve(new Response(JSON.stringify(progress[job]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    if (method === 'POST' && SCAN.test(path) && init.body) {
+      return getMode().then(function (m) {
+        return m && m.parallelPages > 0 ? pagedScan(path, init, m.parallelPages) : bigFetch(input, init);
+      });
+    }
+    return bigFetch(input, init);
   };
 })();

@@ -1405,7 +1405,7 @@ function refreshHistoryChoices(){
 // 1C26: one "Details" button per row — source, route, why it is (not) comparable, equipment, project, evidence
 const historyDetails=r=>{const kv=(k,v)=>v!=null&&v!==''?`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`:'';
  const eq=[r.container,r.tonnage,r.lengthFt].filter(Boolean).join(' · ');
- return `<details class="history-details"><summary>Details</summary><dl>${kv('Source document',r.source)}${kv('Route',(r.origin||r.destination)?(r.origin||'Not recorded')+' → '+(r.destination||'Not recorded'):'Not recorded on this line')}${kv('Assessment',r.reason||'Requires manual review')}${kv('Recognised as',r.mappedAs)}${kv('Quantity / UOM',[r.quantity,r.uom].filter(x=>x!=null&&x!=='').join(' ')||'Not stated')}${kv('Equipment',eq)}${kv('Project',r.project)}${kv('Verification',r.auditEvidence)}${r.indicativeRate!=null?kv('Guide rate','RM '+MONEY(r.indicativeRate)+(r.indicativeUom?' / '+r.indicativeUom:'')):''}</dl></details>`;};
+ return `<details class="history-details" data-fee-record="${esc(r.id||'')}"><summary>Details</summary><dl>${kv('Source document',r.source)}${kv('Route',(r.origin||r.destination)?(r.origin||'Not recorded')+' → '+(r.destination||'Not recorded'):'Not recorded on this line')}${kv('Assessment',r.reason||'Requires manual review')}${kv('Recognised as',r.mappedAs)}${kv('Quantity / UOM',[r.quantity,r.uom].filter(x=>x!=null&&x!=='').join(' ')||'Not stated')}${kv('Equipment',eq)}${kv('Project',r.project)}${kv('Verification',r.auditEvidence)}${r.indicativeRate!=null?kv('Guide rate','RM '+MONEY(r.indicativeRate)+(r.indicativeUom?' / '+r.indicativeUom:'')):''}</dl></details>`;};
 const historyTable=rows=>`<div class="history-table-wrap"><table><thead><tr><th>Invoice date / ref</th><th>Actual supplier</th><th>Fee / unit</th><th>NET / QTY</th><th>Unit rate</th><th>Details</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.date||'Not stated')}<br><strong>${esc(r.invoice)}</strong></td><td>${esc(r.supplier||'Not stated')}</td><td>${esc(r.fee)}${r.mappedAs?`<br><span class="history-mapped" title="How this fee name was recognised">≙ ${esc(r.mappedAs)}</span>`:''}<br>${esc(r.uom||'Unknown UOM')}</td><td>${Number.isFinite(Number(r.net))?'RM '+MONEY(r.net):'Unknown'}<br>${esc(r.quantity??'Unknown qty')} ${esc(r.uom||'')}</td><td>${r.unitRate!=null?'RM '+MONEY(r.unitRate)+(r._guide?'<br><small class="history-row-reason">guide only</small>':''):'Not comparable'}</td><td>${historyDetails(r)}</td></tr>`).join('')}</tbody></table></div>`;
 // Chart is intentionally based ONLY on comparable ACTUAL, positive unit rates.
 // Group by invoice month; each point is the mean of supported fee-line unit rates,
@@ -2617,6 +2617,7 @@ async function qaReadFile(f){
    if(live&&p&&p.stage&&p.pages)info.textContent=`Reading ${f.name} — ${p.stage==='ocr'?'OCR · ':''}${Math.min(p.pages,p.page||0)} of ${p.pages} page${p.pages>1?'s':''} read…`}catch(_){}},900);
  try{const buf=await f.arrayBuffer();
   const d=await api('/supplier-quote/extract',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(f.name),'X-Scan-Job':job},body:buf});
+  await qaFillAlternates(d,f.name,info);
   live=false;clearInterval(poll);
   if(d.kind==='email')return qaUseMail(d,f.name);
   // V164F: PDFs and single-supplier sheets are read page by page — every line is classified (fee / not a fee)
@@ -2639,13 +2640,33 @@ async function qaReadFile(f){
 // V165A: an Outlook e-mail — the quote may be the body text, an attached PDF / Excel, or a picture pasted in the mail
 // 1C23: a quotation picture comes back read in several ways (OCR differs between PCs). Every reading is parsed and
 // the one whose fees add up to the printed total wins; on a tie the first (normal) reading stays.
+// proof = the ticked fees add up to the LARGEST total printed in that currency (a subtotal alone proves only part)
+function qaGrandOk(res){return res.check.some(c=>{if(!c.ok)return false;const tax=(res.taxes||[]).filter(t=>t.currency===c.currency).reduce((a,t)=>a+t.amount,0);
+   return !res.totals.some(t=>t.currency===c.currency&&!t.option&&t.value>c.printed+0.01&&Math.abs(t.value-c.printed-tax)>0.05&&Math.abs(t.value-c.sum-tax)>0.05);});}
+// 1C26 cloud (one CPU): a quotation picture's three extra readings are made only when the normal reading does not add
+// up to the largest printed total — then they are asked for (in parallel) and qaBestReading chooses as always
+async function qaFillAlternates(d,fname,info){
+ const mailOpts={subject:d.subject,bodyText:d.body,senderCompany:d.senderCompany};
+ const groups=d.kind==='email'?(d.sources||[]).filter(s=>s.pages&&s.pages.length).map(s=>({pages:s.pages,opts:mailOpts})):(d.pages&&d.pages.length?[{pages:d.pages,opts:undefined}]:[]);
+ const asks=[];
+ // an e-mail whose own text already adds up to the printed total needs no extra picture readings
+ let textProved=false;try{if(d.kind==='email'&&String(d.body||'').trim()&&window.BMQuoteDoc){const t=BMQuoteDoc.parse(d.body,mailOpts);textProved=t.lines.some(l=>l.use&&l.rate!=null)&&qaGrandOk(t);}}catch(_){}
+ for(const g of groups){
+  if(!g.pages.some(p=>p.alternatesLater))continue;
+  if(textProved){g.pages.forEach(p=>{delete p.alternatesLater});continue;}
+  let res=null;try{res=window.BMQuoteDoc?BMQuoteDoc.parse({pages:g.pages},g.opts):null}catch(_){}
+  if(res&&res.lines.length&&qaGrandOk(res)){g.pages.forEach(p=>{delete p.alternatesLater});continue;}
+  for(const p of g.pages)if(p.alternatesLater)asks.push(api('/supplier-quote/alternates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:p.alternatesLater})})
+    .then(r=>{p.alternates=r.alternates||[]}).catch(()=>{p.alternates=[]}).finally(()=>{delete p.alternatesLater}));
+ }
+ if(asks.length&&info)info.textContent='Reading '+(fname||'the picture')+' once more in three ways — the first reading did not add up to the printed total…';
+ await Promise.all(asks);
+}
 function qaBestReading(pages,opts){
  const variants=[{label:'',pages}];
  const alt=Math.max(0,...pages.map(p=>(p.alternates||[]).length));
  for(let k=0;k<alt;k++)variants.push({label:pages.map(p=>p.alternates?.[k]?.label).find(Boolean)||'reading '+(k+2),pages:pages.map(p=>p.alternates?.[k]?{...p,lines:p.alternates[k].lines}:p)});
- // proof = the ticked fees add up to the LARGEST total printed in that currency (a subtotal alone proves only part)
- const grandOk=res=>res.check.some(c=>{if(!c.ok)return false;const tax=(res.taxes||[]).filter(t=>t.currency===c.currency).reduce((a,t)=>a+t.amount,0);
-   return !res.totals.some(t=>t.currency===c.currency&&!t.option&&t.value>c.printed+0.01&&Math.abs(t.value-c.printed-tax)>0.05&&Math.abs(t.value-c.sum-tax)>0.05);});
+ const grandOk=qaGrandOk;
  const all=variants.map((v,i)=>{const res=BMQuoteDoc.parse({pages:v.pages},opts);return {i,res,score:qaMailScore(res),label:v.label,ok:grandOk(res),
    sum:Math.round(res.lines.filter(l=>l.use&&l.rate!=null&&!l.notInTotal).reduce((a,l)=>a+l.rate*(l.qty||l.qtyFromCargo||1),0)*100)/100};});
  // several readings that add up to the total and agree with each other win; on a tie the normal reading stays.
@@ -2981,3 +3002,8 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
  const end=()=>{drag=null;rail.classList.remove('on');};rail.addEventListener('pointerup',end);rail.addEventListener('pointercancel',end);
  new ResizeObserver(fit).observe(sc);const tb=sc.querySelector('tbody');if(tb)new MutationObserver(()=>requestAnimationFrame(fit)).observe(tb,{childList:true});fit();
 })();
+
+// 1C26: "Details" opens the fee's full source detail (the same panel as in the Journey / Data table) when the record
+// is in the ledger; otherwise the short details open here
+document.addEventListener('click',e=>{const sm=e.target.closest('.history-details>summary');if(!sm)return;const box=sm.parentElement;if(box.open)return;
+ const id=box.dataset.feeRecord;try{if(id&&window.parent!==window&&typeof window.parent.BMOpenFeeRecord==='function'&&window.parent.BMOpenFeeRecord(id)){e.preventDefault();}}catch(_){}},true);

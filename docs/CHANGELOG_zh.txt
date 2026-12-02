@@ -1433,3 +1433,10 @@ V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Exc
          - OCR 速度：供应商自己的费用行已经加起来等于印的总数时，不再做多一次 300 dpi 补读（它改变不了结果）；
            云端只有 1 个 CPU 时一页一页扫（每页更早出结果）；Docker 里先编译好程序。用 97 页真 invoice
            和 36 张模拟 invoice 测：结果完全一样。
+         - 云端（Vercel）扫描 invoice（Invoice Intelligence 和 AI Verification）：PDF 先交给服务器一次，然后每一页是
+           一个独立的请求，同时送 3 页；Vercel 可以把它们放在不同的机器上同时读，最后服务器把各页拼起来——跟整份 PDF
+           一次扫的结果完全一样（14 页真扫描件测过：13 张 invoice、54 行费用一模一样）。也不会再碰到 Vercel 每个请求
+           最多 5 分钟的限制（以前 40 页的扫描件会超时）。电脑版不变。
+         - 云端 Supplier Quote Aligner 的报价图片：先只读一次；读出来的费用已经等于印的总数（最大的那个 Total）时，
+           就不再读另外 3 种方式。对不上时才多读 3 次，再选对得上的那个。54 张测试图片：50 张省掉 3 次读取，答案一样。
+         - Historical Price Check 的 Details 按钮：直接打开那一笔费用的完整来源资料（跟 Journey / Data table 一样的窗口）。

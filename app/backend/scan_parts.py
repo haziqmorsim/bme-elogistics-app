@@ -1,0 +1,150 @@
+"""1C26 — a scanned PDF read page by page in separate requests (cloud host).
+
+On Vercel one request has one CPU and at most 300 s. A 14-page scan in one request reads the pages one after the
+other (and a 40-page scan would not even finish). Here the page reads are separate requests:
+
+  1. source  — the PDF is kept for a moment (database), the pages to read are listed;
+  2. page    — one page is read (the same one-page OCR worker as always) and its result kept;
+  3. finish  — the page results are put together exactly as a whole-PDF scan does (v46_batch_ocr.scan_batch),
+               the source is removed.
+
+The browser sends several page requests at the same time; the cloud host can run them on separate CPUs. The result
+is the same as one whole-PDF request: same worker, same page results, same assembly.
+"""
+import datetime
+import json
+import os
+import re
+import secrets
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_BYTES = 25 * 1024 * 1024
+_REF = re.compile(r'^[A-Za-z0-9_-]{20,64}$')
+SOURCES = '''CREATE TABLE IF NOT EXISTS bm_scan_sources (ref TEXT PRIMARY KEY, data BYTEA NOT NULL, name TEXT NOT NULL,
+    pages TEXT NOT NULL, created_at TEXT NOT NULL)'''
+RESULTS = '''CREATE TABLE IF NOT EXISTS bm_scan_page_results (ref TEXT NOT NULL, page INTEGER NOT NULL, result TEXT NOT NULL,
+    created_at TEXT NOT NULL, PRIMARY KEY (ref, page))'''
+
+
+def _db():
+    import db_backend
+    return db_backend.connect(ROOT / 'postgresql_connection', timeout=20)
+
+
+def _now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _check(ref):
+    if not _REF.match(str(ref or '')):
+        raise ValueError('Bad scan reference')
+    return ref
+
+
+def source(blob, name='', page_spec=''):
+    """Keep the PDF (a photo becomes a one-page PDF); returns {ref, pages, pageCount, sourceFile}."""
+    if not blob or len(blob) > MAX_BYTES:
+        raise ValueError('PDF must be under 25 MB')
+    if not blob.startswith(b'%PDF'):
+        import supplier_document_import as sdi
+        if not sdi._is_image(blob, str(name or '').lower()):
+            raise ValueError('Not a PDF or a picture of the invoice')
+        blob = sdi._picture_pdf(blob)
+        name = (re.sub(r'\.[A-Za-z0-9]{2,5}$', '', name) or 'invoice-photo') + '.pdf' if name else ''
+    import pymupdf as fitz
+    from invoice_scanner import parse_page_spec
+    with fitz.open(stream=blob, filetype='pdf') as pdf:
+        count = len(pdf)
+        pages = parse_page_spec(page_spec, count)
+    if len(pages) > 50:
+        raise ValueError('Select at most 50 pages per scan.')
+    ref = secrets.token_urlsafe(24)
+    now = _now()
+    with _db() as c:
+        c.execute(SOURCES)
+        c.execute(RESULTS)
+        old = (now - datetime.timedelta(hours=2)).isoformat()
+        c.execute('DELETE FROM bm_scan_page_results WHERE created_at<?', (old,))
+        c.execute('DELETE FROM bm_scan_sources WHERE created_at<?', (old,))
+        c.execute('INSERT INTO bm_scan_sources(ref,data,name,pages,created_at) VALUES(?,?,?,?,?)',
+                  (ref, bytes(blob), str(name or '')[:240], json.dumps(pages), now.isoformat()))
+    return {'ref': ref, 'pages': [p + 1 for p in pages], 'pageCount': count, 'sourceFile': name}
+
+
+def _load(ref):
+    with _db() as c:
+        c.execute(SOURCES)
+        row = c.execute('SELECT data,name,pages FROM bm_scan_sources WHERE ref=?', (_check(ref),)).fetchone()
+    if not row:
+        raise KeyError('This scan has expired — please scan the PDF again')
+    return bytes(row[0]), row[1], json.loads(row[2])
+
+
+def page(ref, page_no):
+    """Read one page (1-based) with the one-page OCR worker and keep the result."""
+    blob, _, pages = _load(ref)
+    index = int(page_no) - 1
+    if index not in pages:
+        raise ValueError('Page %s is not part of this scan' % page_no)
+    import v46_batch_ocr
+    fd, temp_name = tempfile.mkstemp(prefix='bm_ocr_', suffix='.pdf')
+    try:
+        with os.fdopen(fd, 'wb') as out:
+            out.write(blob)
+        result = v46_batch_ocr.run_page(temp_name, index)
+    finally:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+    with _db() as c:
+        c.execute(RESULTS)
+        c.execute('INSERT INTO bm_scan_page_results(ref,page,result,created_at) VALUES(?,?,?,?) '
+                  'ON CONFLICT(ref,page) DO UPDATE SET result=excluded.result,created_at=excluded.created_at',
+                  (ref, index, json.dumps(result, ensure_ascii=False, default=str), _now().isoformat()))
+    return {'page': index + 1, 'invoices': len(result.get('invoices') or []), 'errors': result.get('pageErrors') or []}
+
+
+def finish(ref):
+    """Put the page results together like a whole-PDF scan. Returns (scan_result, blob, source_name)."""
+    blob, name, pages = _load(ref)
+    with _db() as c:
+        c.execute(RESULTS)
+        rows = c.execute('SELECT page,result FROM bm_scan_page_results WHERE ref=?', (ref,)).fetchall()
+    got = {int(r[0]): json.loads(r[1]) for r in rows}
+    missing = [p + 1 for p in pages if p not in got]
+    if missing:
+        raise ValueError('Page(s) %s were not read yet — please try again' % ', '.join(map(str, missing)))
+    if len(pages) == 1:
+        result = got[pages[0]]          # one page: exactly what the one-page scan answers
+    else:
+        import v46_batch_ocr
+        result = v46_batch_ocr.scan_batch(blob, pages, page_results=got)
+    return result, blob, name
+
+
+def drop(ref):
+    with _db() as c:
+        c.execute(RESULTS)
+        c.execute(SOURCES)
+        c.execute('DELETE FROM bm_scan_page_results WHERE ref=?', (ref,))
+        c.execute('DELETE FROM bm_scan_sources WHERE ref=?', (ref,))
+
+
+def keep_blob(blob, name=''):
+    """Keep a file for a moment for a later request (a quotation picture's extra readings)."""
+    ref = secrets.token_urlsafe(24)
+    now = _now()
+    with _db() as c:
+        c.execute(SOURCES)
+        c.execute('DELETE FROM bm_scan_sources WHERE created_at<?', ((now - datetime.timedelta(hours=2)).isoformat(),))
+        c.execute('INSERT INTO bm_scan_sources(ref,data,name,pages,created_at) VALUES(?,?,?,?,?)',
+                  (ref, bytes(blob), str(name)[:240], '[]', now.isoformat()))
+    return ref
+
+
+def take_blob(ref):
+    blob, _, _ = _load(ref)
+    return blob
