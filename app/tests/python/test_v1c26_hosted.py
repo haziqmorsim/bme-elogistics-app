@@ -35,8 +35,8 @@ check('cloud: active with BM_HOSTED and a bucket', hosted_transfer.active())
 
 # ── signed links ──
 slot = hosted_transfer.upload_slot(6_000_000)
-check('slot: PUT to the bucket', slot['method'] == 'PUT' and slot['url'].startswith('https://acc.r2.cloudflarestorage.com/bm-files/incoming/'), slot)
-check('slot: signed (SigV4 query)', 'X-Amz-Signature=' in slot['url'] and 'X-Amz-Expires=600' in slot['url'], slot['url'])
+check('slot: 3 MB pieces (each under the 4.5 MB of Vercel)', slot['mode'] == 'chunks' and slot['chunk'] <= 3_500_000 and slot['parts'] == 2, slot)
+check('signed bucket link still made for big answers (SigV4 query)', 'X-Amz-Signature=' in hosted_transfer._presign_s3('GET', 'outgoing/x'))
 check('slot: reference is random and safe', re.match(r'^[A-Za-z0-9_-]{30,}$', slot['ref']), slot['ref'])
 for bad in (0, -1, 60 * 1024 ** 2):
     try:
@@ -82,6 +82,10 @@ class Echo(server.Handler):
     def do_POST(self):
         n = int(self.headers.get('Content-Length', '0') or 0)
         blob = self.rfile.read(n)
+        if self.path.startswith('/api/upload/chunk'):   # same call as server.py's endpoint (without sign-in)
+            from urllib.parse import parse_qs, urlsplit
+            q = parse_qs(urlsplit(self.path).query)
+            return self.respond(200, hosted_transfer.put_chunk(q['ref'][0], q['i'][0], q['n'][0], blob))
         return self.respond(200, {'size': len(blob), 'type': self.headers.get('Content-Type', ''), 'head': blob[:12].decode('latin-1')})
 
     def do_GET(self):
@@ -95,15 +99,34 @@ httpd = ThreadingHTTPServer(('127.0.0.1', 0), Echo)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 port = httpd.server_address[1]
 
-payload = b'--BOUNDARY\r\n' + os.urandom(6_000_000)
+payload = b'--BOUNDARY\r\n' + os.urandom(7_000_000)   # like a 7 MB invoice
 s2 = hosted_transfer.upload_slot(len(payload))
-bucket['incoming/' + s2['ref']] = (payload, 'multipart/form-data')
+for i in range(s2['parts']):   # the pieces, the way bm_big_upload.js sends them
+    part = payload[i * s2['chunk']:(i + 1) * s2['chunk']]
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+    c.request('POST', f"/api/upload/chunk?ref={s2['ref']}&i={i}&n={s2['parts']}", body=part, headers={'Content-Type': 'application/octet-stream'})
+    r = c.getresponse(); r.read(); c.close()
+    if i == 0:
+        check('piece under 4 MB', len(part) <= 3_000_000)
 c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
 c.request('POST', '/echo', body=b'', headers={'X-BM-Upload-Ref': s2['ref'], 'Content-Type': 'multipart/form-data; boundary=BOUNDARY'})
 r = c.getresponse(); got = json.loads(r.read() or b'{}')
-check('server: endpoint reads the file from the bucket', r.status == 200 and got.get('size') == len(payload), (r.status, got))
+check('server: endpoint reads the whole file put together from the pieces', r.status == 200 and got.get('size') == len(payload), (r.status, got))
 check('server: content type of the original request kept', 'boundary=BOUNDARY' in got.get('type', ''), got)
-check('server: the upload is removed from the bucket after use', 'incoming/' + s2['ref'] not in bucket)
+try:
+    hosted_transfer.take(s2['ref']); check('server: the pieces are removed after use', False)
+except ValueError:
+    check('server: the pieces are removed after use', True)
+hosted_transfer.put_chunk('B' * 32, 0, 2, b'x' * 10)
+try:
+    hosted_transfer.take('B' * 32); check('an incomplete upload is refused', False)
+except ValueError as e:
+    check('an incomplete upload is refused', 'incomplete' in str(e), e)
+for bad in ((0, 0), (2, 2), (-1, 2)):
+    try:
+        hosted_transfer.put_chunk('C' * 32, bad[0], bad[1], b'x'); check(f'bad piece {bad} refused', False)
+    except ValueError:
+        check(f'bad piece {bad} refused', True)
 c.close()
 c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
 c.request('POST', '/echo', body=b'', headers={'X-BM-Upload-Ref': 'A' * 32})
@@ -152,7 +175,10 @@ check('.dockerignore: .env files kept out', '**/.env*' in ign and 'app/tests' in
 vj = json.loads((TOP / 'vercel.json').read_text())
 check('vercel.json: container framework', vj.get('framework') == 'container', vj)
 js = (HERE / 'web/bm_big_upload.js').read_text()
-check('bm_big_upload.js: asks for a slot, sends the reference', '/api/upload/slot' in js and 'X-BM-Upload-Ref' in js)
+check('bm_big_upload.js: asks for a slot, sends the pieces and the reference', '/api/upload/slot' in js and '/api/upload/chunk' in js and 'X-BM-Upload-Ref' in js)
+srv_src = (HERE / 'server.py').read_text()
+check('server: piece endpoint signed-in only and size-checked', "if url=='/api/upload/chunk':" in srv_src and 'hosted_transfer.CHUNK' in srv_src
+      and srv_src.index("if self._auth_gate('POST',url):return") < srv_src.index("if url=='/api/upload/chunk':"))
 for page in ('web/index.html', 'web/invoice_verification.html', 'web/quotation_workbench.html', 'web/admin.html', 'web/quotation_packing_list.html'):
     t = (HERE / page).read_text(encoding='utf-8')
     check(f'{page}: big-upload helper loaded first', 'bm_big_upload.js' in t and t.index('bm_big_upload.js') < t.index('<script', t.index('bm_big_upload.js') + 10))

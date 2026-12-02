@@ -155,7 +155,7 @@ def get_state():
 def mail_samples(to,user,base):
     import email_templates,secrets
     name=str(user.get('displayName') or user.get('username') or to.split('@')[0])
-    link=((email_delivery.settings().get('BM_PUBLIC_URL') or base or '').rstrip('/'))+'/index.html'
+    link=((os.environ.get('BM_PUBLIC_URL') or email_delivery.settings().get('BM_PUBLIC_URL') or base or '').rstrip('/'))+'/index.html'
     out=[]
     def go(label,fn):
         try:fn();out.append({'mail':label,'status':'sent'})
@@ -647,7 +647,7 @@ class Handler(SimpleHTTPRequestHandler):
     def handle_one_request(self):
         if hasattr(self, '_bm_request_user'):
             del self._bm_request_user
-        if not hosted_transfer.active():
+        if not hosted_transfer.uploads_active():   # 1C26b: BM_HOSTED (gzip needs no bucket)
             return super().handle_one_request()
         # 1C26 cloud host (Vercel): the whole answer is collected first, so an answer over 4.5 MB can be gzipped or
         # moved to the storage bucket (hosted_transfer.shrink) instead of being refused by the host
@@ -665,7 +665,7 @@ class Handler(SimpleHTTPRequestHandler):
     def parse_request(self):
         if not super().parse_request():return False
         ref=self.headers.get('X-BM-Upload-Ref','')
-        if ref and hosted_transfer.active():
+        if ref and hosted_transfer.uploads_active():
             # 1C26: the file was sent straight to the storage bucket (bm_big_upload.js); read it from there
             try:blob=hosted_transfer.take(ref)
             except Exception as exc:
@@ -1558,13 +1558,21 @@ class Handler(SimpleHTTPRequestHandler):
         if self._auth_gate('POST',url):return
         user=self._current_user()
         if url=='/api/upload/slot':
-            # 1C26: a file over 4 MB goes straight to the storage bucket on a cloud host (see hosted_transfer.py)
-            if not hosted_transfer.active():return self.respond(200,{'active':False})
+            # 1C26: a file over 4 MB is sent in pieces on a cloud host (Vercel takes 4.5 MB per request; hosted_transfer.py)
+            if not hosted_transfer.uploads_active():return self.respond(200,{'active':False})
             try:
                 req=self._json_body(4096)
                 return self.respond(200,dict(hosted_transfer.upload_slot(req.get('size')),active=True))
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(413,{'error':str(exc)[:200]})
-            except Exception as exc:return self.respond(502,{'error':'Storage bucket: '+str(exc)[:200]})
+        if url=='/api/upload/chunk':
+            if not hosted_transfer.uploads_active():return self.respond(404,{'error':'Only on the cloud host'})
+            try:
+                q=parse_qs(urlsplit(self.path).query)
+                n=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<n<=hosted_transfer.CHUNK:return self.respond(413,{'error':'Upload piece too large'})
+                return self.respond(200,hosted_transfer.put_chunk((q.get('ref') or [''])[0],(q.get('i') or ['-1'])[0],(q.get('n') or ['0'])[0],self.rfile.read(n)))
+            except (ValueError,TypeError) as exc:return self.respond(400,{'error':str(exc)[:200]})
+            except Exception as exc:return self.respond(503,{'error':'Database: '+str(exc)[:200]})
         if url.endswith('/management-decision'):
             pass
         if url in ('/api/road-km','/api/road-km/forget'):

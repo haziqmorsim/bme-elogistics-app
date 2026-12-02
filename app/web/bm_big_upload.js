@@ -1,7 +1,7 @@
 /* 1C26 — big uploads on a cloud host (Vercel allows 4.5 MB per request).
    Every page loads this first. A request whose body is over 4 MB asks the server for a one-time upload slot; on a
-   cloud host the body goes straight to the storage bucket and the request itself is sent empty with the header
-   X-BM-Upload-Ref (the server reads the file back from the bucket). On a PC the server answers {active:false} and
+   cloud host the body is sent in 3 MB pieces (kept in the database for a moment), then the request itself is sent
+   empty with the header X-BM-Upload-Ref (the server puts the pieces back together). On a PC the server answers {active:false} and
    the request is sent exactly as before. */
 (function () {
   if (window.__bmBigUpload) return;
@@ -41,7 +41,8 @@
       if (buf.byteLength <= LIMIT) return orig(input, init);
       var headers = new Headers(init.headers || {});
       var slotHeaders = { 'Content-Type': 'application/json' };
-      if (headers.get('X-BM-CSRF')) slotHeaders['X-BM-CSRF'] = headers.get('X-BM-CSRF');
+      var csrf = headers.get('X-BM-CSRF') || window.BM_CSRF;
+      if (csrf) slotHeaders['X-BM-CSRF'] = csrf;
       var slot;
       try {
         var r = await orig('/api/upload/slot', { method: 'POST', credentials: 'same-origin', headers: slotHeaders,
@@ -54,17 +55,23 @@
       }
       if (!slot.active) { hosted = false; return orig(input, init); }
       hosted = true;
-      // the bucket keeps the bytes exactly as they are (never "multipart": Supabase would unpack it)
-      var put = Object.assign({ 'Content-Type': 'application/octet-stream' }, slot.headers || {});
-      var up = await orig(slot.url, { method: slot.method || 'PUT', body: buf, headers: put });
-      if (!up.ok) {
-        var why = await up.text().catch(function () { return ''; });
-        throw new Error('Could not send the file to the storage bucket (' + up.status + ') ' + why.slice(0, 160));
+      if (slot.mode === 'chunks') {   // 1C26b: 3 MB pieces to the server itself (kept in the database)
+        var size = slot.chunk || 3000000, parts = Math.ceil(buf.byteLength / size);
+        for (var i = 0; i < parts; i++) {
+          var ph = { 'Content-Type': 'application/octet-stream' };
+          if (slotHeaders['X-BM-CSRF']) ph['X-BM-CSRF'] = slotHeaders['X-BM-CSRF'];
+          var pr = await orig('/api/upload/chunk?ref=' + encodeURIComponent(slot.ref) + '&i=' + i + '&n=' + parts,
+                              { method: 'POST', credentials: 'same-origin', headers: ph, body: buf.slice(i * size, (i + 1) * size), signal: init.signal });
+          if (!pr.ok) {
+            var pj = await pr.json().catch(function () { return {}; });
+            throw new Error('Upload stopped at part ' + (i + 1) + ' of ' + parts + ': ' + (pj.error || ('HTTP ' + pr.status)));
+          }
+        }
+        if (type) headers.set('Content-Type', type);
+        headers.set('X-BM-Upload-Ref', slot.ref);
+        return orig(url, Object.assign({}, init, { headers: headers, body: null }));
       }
-      if (type) headers.set('Content-Type', type);
-      headers.set('X-BM-Upload-Ref', slot.ref);
-      var again = Object.assign({}, init, { headers: headers, body: null });
-      return orig(url, again);
+      throw new Error('This server cannot take a file over 4 MB (unknown upload mode)');
     })();
   };
 })();

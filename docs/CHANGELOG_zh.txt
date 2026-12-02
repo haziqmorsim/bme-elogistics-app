@@ -1418,3 +1418,7 @@ V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Exc
            transaction pooler（6543）：连接只在真正读写数据库的那一下占位置，电脑、Vercel、同事的电脑可以同时用。
            .env 文件不用改（地址里写 5432 也会自动换成 6543）。要用回旧方式：加一行 BM_DB_SESSION_MODE=1。
          - Vercel 设在东京（hnd1），跟 Supabase 同一个地区，读数据库快很多。
+         - Vercel 上传大文件（例如 4.6 MB / 7 MB 的 invoice）以前显示 “Scan failed: Failed to fetch”：现在网页把文件切成
+           3 MB 一块送到服务器（暂放在数据库，用完马上删），服务器拼回原文件再扫描，不用另外设定 storage bucket。
+           用 7.5 MB 的扫描件测过。电脑版不受影响（照旧一次送出）。
+         - E-mail 里的连结：云端服务器用 Vercel 的 BM_PUBLIC_URL，不会再用电脑设定里的 127.0.0.1 地址。

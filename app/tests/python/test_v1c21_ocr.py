@@ -317,7 +317,7 @@ ED.send_code = lambda to, code, purpose, name='', base='': sent.append(('code', 
 import importlib   # noqa: E402
 srv = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
 ns = {}
-exec(compile(srv[srv.index('def mail_samples'):srv.index('def known_projects')], 'server.mail_samples', 'exec'), {'email_delivery': ED}, ns)
+exec(compile(srv[srv.index('def mail_samples'):srv.index('def known_projects')], 'server.mail_samples', 'exec'), {'email_delivery': ED, 'os': os}, ns)
 out = ns['mail_samples']('amy@example.com', {'displayName': 'Amy'}, 'http://127.0.0.1:18765')
 check('"Send one of each e-mail" sends every kind (10) to one address', len(out) == 10 and all(o['status'] == 'sent' for o in out)
       and {x[0] for x in sent} == {'notice', 'code'} and all(x[1] == 'amy@example.com' for x in sent), (out, sent))

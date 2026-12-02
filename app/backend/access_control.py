@@ -620,7 +620,7 @@ def _tell_applicant_later(mail, name, approved, role='', note=''):
 
 
 def _public_link(path):
-    base=(email_delivery.settings().get('BM_PUBLIC_URL') or os.environ.get('BM_PUBLIC_URL') or '').rstrip('/')
+    base=(os.environ.get('BM_PUBLIC_URL') or email_delivery.settings().get('BM_PUBLIC_URL') or '').rstrip('/')   # 1C26: the cloud address wins
     return base+path if base else ''
 
 

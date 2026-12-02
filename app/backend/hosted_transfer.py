@@ -3,9 +3,9 @@
 Vercel lets one request or one answer carry at most 4.5 MB. A scanned invoice or an Excel export can be bigger, so on
 a cloud host (BM_HOSTED=1, with the storage bucket set up):
 
-* uploads: the page (bm_big_upload.js) asks for a one-time upload slot, sends the file straight to the bucket, then
-  sends the normal request with an empty body and the header X-BM-Upload-Ref; the server takes the file back from
-  the bucket and the endpoint reads it as if it had come in the request.
+* uploads: the page (bm_big_upload.js) asks for a one-time upload reference, sends the file in 3 MB pieces (kept in
+  the database), then sends the normal request with an empty body and the header X-BM-Upload-Ref; the server puts
+  the pieces together and the endpoint reads the file as if it had come in the request.
 * answers: an answer over the limit is gzipped when it is text; if it is still too big (a PDF, an Excel file) it is
   parked in the bucket for a few minutes and the browser is sent there (302 to a signed link).
 
@@ -77,37 +77,57 @@ def _sb_signed(kind, key, body):
 
 
 # ── uploads ──
+CHUNK = 3_000_000            # each piece is its own request, well under Vercel's 4.5 MB
+PARTS_TABLE = """CREATE TABLE IF NOT EXISTS bm_upload_parts (ref TEXT NOT NULL, idx INTEGER NOT NULL, total INTEGER NOT NULL,
+    data BYTEA NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (ref, idx))"""
+
+
+def uploads_active():
+    """1C26b: big uploads go in pieces on every cloud host — the pieces wait in the database, so no storage bucket
+    and no browser-to-bucket (CORS) set-up is needed."""
+    return os.environ.get('BM_HOSTED') == '1'
+
+
+def _db():
+    import db_backend
+    return db_backend.connect(cloud_store.ROOT / 'postgresql_connection', timeout=20)
+
+
 def upload_slot(size):
-    """A one-time place in the bucket for one upload. Returns {ref, url, method, headers}."""
     size = int(size or 0)
     if not 0 < size <= MAX_UPLOAD:
         raise ValueError(f'File must be under {MAX_UPLOAD // 1048576} MB')
-    ref = secrets.token_urlsafe(24)
-    key = 'incoming/' + ref
-    if cloud_store.config()['mode'] == 'supabase':
-        url = _sb_signed('upload/sign', key, {})
-        return {'ref': ref, 'url': url, 'method': 'PUT', 'headers': {'x-upsert': 'true'}}
-    return {'ref': ref, 'url': _presign_s3('PUT', key), 'method': 'PUT', 'headers': {}}
+    return {'ref': secrets.token_urlsafe(24), 'mode': 'chunks', 'chunk': CHUNK, 'parts': -(-size // CHUNK)}
+
+
+def put_chunk(ref, index, total, blob):
+    if not _REF.match(str(ref or '')):
+        raise ValueError('Bad upload reference')
+    index, total = int(index), int(total)
+    if not 0 < total <= -(-MAX_UPLOAD // CHUNK) or not 0 <= index < total or not 0 < len(blob) <= CHUNK:
+        raise ValueError('Bad upload piece')
+    now = datetime.datetime.now(datetime.timezone.utc)
+    with _db() as c:
+        c.execute(PARTS_TABLE)
+        c.execute('INSERT INTO bm_upload_parts(ref,idx,total,data,created_at) VALUES(?,?,?,?,?) '
+                  'ON CONFLICT(ref,idx) DO UPDATE SET total=excluded.total,data=excluded.data,created_at=excluded.created_at',
+                  (ref, index, total, bytes(blob), now.isoformat()))
+        if index == 0:                       # tidy: pieces of uploads that never finished (older than an hour)
+            c.execute('DELETE FROM bm_upload_parts WHERE created_at<?', ((now - datetime.timedelta(hours=1)).isoformat(),))
+    return {'ok': True, 'index': index, 'size': len(blob)}
 
 
 def take(ref):
-    """The file sent to that slot (then removed from the bucket)."""
+    """The file sent in pieces under that reference, put back together (the pieces are then removed)."""
     if not _REF.match(str(ref or '')):
         raise ValueError('Bad upload reference')
-    key = 'incoming/' + ref
-    blob = None
-    for _ in range(3):                       # the bucket can take a moment to show a just-finished upload
-        blob = cloud_store.get(key)
-        if blob is not None:
-            break
-        time.sleep(0.7)
-    if blob is None:
-        raise ValueError('The uploaded file was not found in the storage bucket — please try again')
-    try:
-        cloud_store.delete(key)
-    except cloud_store.StoreError:
-        pass
-    return blob
+    with _db() as c:
+        c.execute(PARTS_TABLE)
+        rows = c.execute('SELECT idx,total,data FROM bm_upload_parts WHERE ref=? ORDER BY idx', (ref,)).fetchall()
+        if not rows or len(rows) != int(rows[0][1]) or [int(r[0]) for r in rows] != list(range(len(rows))):
+            raise ValueError('The uploaded file is incomplete — please try again')
+        c.execute('DELETE FROM bm_upload_parts WHERE ref=?', (ref,))
+    return b''.join(bytes(r[2]) for r in rows)
 
 
 # ── answers ──

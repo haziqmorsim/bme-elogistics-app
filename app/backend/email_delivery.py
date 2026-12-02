@@ -508,7 +508,7 @@ def send_code(recipient, code, purpose, name='', base=''):
     # V1C·21: no 'password' / 'code' / 'OTP' words in the subject or the opening — those, from an outside Gmail
     # sender, are what Microsoft 365 treats as a phishing reset mail. It reads like the approval e-mails.
     subject = ('BoilerMech · confirm your e-mail address — ' if reg else 'BoilerMech · your sign-in help request — ') + who
-    link = (settings().get('BM_PUBLIC_URL') or os.environ.get('BM_PUBLIC_URL') or base or '').rstrip('/')
+    link = (os.environ.get('BM_PUBLIC_URL') or settings().get('BM_PUBLIC_URL') or base or '').rstrip('/')
     page = (link + ('/register.html' if reg else '/sign-in-help.html')) if link else ''
     msg = _message(recipient, subject)
     msg.set_content(f'Hello {who},\n\n'
