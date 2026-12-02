@@ -241,3 +241,39 @@
 #invoiceView .iw-review-item details p{max-height:160px;overflow:auto;line-height:1.6;}
 html[data-theme="light"] #invoiceView .iw-review-item{background:#eef6f9;color:#23475a;border-color:#b4cedb;}
 html[data-theme="light"] #invoiceView .iw-review-item.critical{background:#fff5e7;color:#77501f;border-color:#edcf9f;}
+/* 1C27: Claude answers */
+#aiView .ai-engine-chip{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:5px 11px;border-radius:999px;font:700 11px/1.3 'Segoe UI',sans-serif;background:rgba(11,111,102,.1);color:#0b6f66;border:1px solid rgba(11,111,102,.28)}
+#aiView .ai-engine-chip[data-state="ready"]::before{content:'';width:7px;height:7px;border-radius:50%;background:#3ee0b5;box-shadow:0 0 0 3px #3ee0b533}
+#aiView .ai-engine-chip[data-state="local"]{background:#f0b35a22;color:#9a5b05;border-color:#f0b35a77}
+html[data-theme="dark"] #aiView .ai-engine-chip{color:#bff3ea;background:#ffffff14}
+html[data-theme="dark"] #aiView .ai-engine-chip[data-state="local"]{color:#ffe0b0}
+html[data-bm-skin]:not([data-theme="dark"]) #aiView .ai-hero .ai-sub{color:#4d6a79}
+#aiView.ai-claude-on .ai-toolbar{display:none}
+#aiView .ai-input-area{resize:vertical;min-height:46px;max-height:220px;font-family:inherit}
+#aiView .ai-claude-result .ai-answer-header{display:flex;justify-content:space-between;align-items:center;padding:12px 22px}
+#aiView .ai-copy{border:1px solid #d6e5ea;background:#fff;color:#3b6475;border-radius:8px;padding:5px 11px;font-size:11px;font-weight:700;cursor:pointer}
+#aiView .ai-md{font-size:14px;line-height:1.7;color:#1d3b4c}
+#aiView .ai-md p{margin:0 0 10px}
+#aiView .ai-md ul,#aiView .ai-md ol{margin:4px 0 12px 20px;padding:0}
+#aiView .ai-md li{margin:3px 0}
+#aiView .ai-md h4{margin:16px 0 8px;font-size:15px;color:#143a4a}
+#aiView .ai-md code{background:#eef5f7;border-radius:5px;padding:1px 5px;font-size:12.5px}
+#aiView .ai-md pre.ai-code{background:#0f2733;color:#d7f1ec;border-radius:10px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.55;white-space:pre-wrap}
+#aiView .ai-md hr{border:0;border-top:1px solid #e3edf0;margin:14px 0}
+#aiView .ai-md-table{margin:6px 0 14px;font-size:13px}
+#aiView .ai-md-table td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#aiView .ai-ref{display:inline-flex;align-items:center;gap:4px;max-width:100%;margin:1px 2px;padding:1px 8px;border-radius:999px;border:1px solid #9fd6cd;background:#e9f8f5;color:#0b6f66;font:650 11.5px/1.6 'Segoe UI',sans-serif;cursor:pointer;vertical-align:baseline;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#aiView .ai-ref:hover{background:#d3f1eb;border-color:#59b9ab}
+#aiView .ai-steps{margin:0 22px 12px;font-size:12px;color:#5b7b8c}
+#aiView .ai-steps summary{cursor:pointer;font-weight:650}
+#aiView .ai-steps ol{margin:6px 0 0 18px;padding:0}
+#aiView .ai-steps small{color:#7f98a5}
+#aiView .ai-claude-result .ai-followups{margin:6px 22px 14px}
+#aiView .ai-claude-result .ai-footnote{margin:0 22px 14px;font-size:11px;color:#8aa0ab}
+#aiView .ai-loading-text{font-weight:650}
+html[data-theme="dark"] #aiView .ai-md{color:#d9e9ef}
+html[data-theme="dark"] #aiView .ai-md h4{color:#e7f4f7}
+html[data-theme="dark"] #aiView .ai-ref{background:#11403b;color:#a7f3e6;border-color:#2c7c70}
+html[data-theme="dark"] #aiView .ai-md code{background:#16323d}
+html[data-theme="dark"] #aiView .ai-copy{background:#12303c;color:#bfe1ea;border-color:#2b5161}
+@media (max-width:720px){#aiView .ai-md{font-size:13.5px}#aiView .ai-claude-result .ai-answer-header{padding:10px 14px}#aiView .ai-steps,#aiView .ai-claude-result .ai-followups,#aiView .ai-claude-result .ai-footnote{margin-left:14px;margin-right:14px}}

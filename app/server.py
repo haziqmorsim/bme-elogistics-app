@@ -209,6 +209,12 @@ def remember_scan(scan_result,blob):
         where=traceback.extract_tb(exc.__traceback__)[-1]
         scan_result['memoryWarning']='Learned corrections not applied: %s: %s (%s:%s)'%(type(exc).__name__,str(exc)[:120],Path(where.filename).name,where.lineno)
     try:
+        # 1C28: quantity × unit price must give the line amount (OCR slips such as "1.0L0UNIT" or the exchange rate read as the quantity)
+        import invoice_qty_price
+        invoice_qty_price.fix(scan_result)
+    except Exception:
+        pass
+    try:
         import service_classifier
         from invoice_scanner import SERVICE
         service_classifier.fill(scan_result,SERVICE)
@@ -642,6 +648,73 @@ def _same_origin(headers):
 def _cookie_flags(headers):
     secure=os.environ.get('BM_SECURE_COOKIES','').strip()=='1' or (TRUST_PROXY and (headers.get('X-Forwarded-Proto') or '').lower().startswith('https'))
     return '; HttpOnly; Path=/; SameSite=Strict'+('; Secure' if secure else '')
+
+class _AIContext:
+    """1C27: what Ask AI's tools may read for one signed-in person (loaded once per question, only when asked)."""
+    def __init__(self,user,classic):
+        self.user=user;self._classic=classic;self._cache={}
+    def _get(self,key,fn):
+        if key not in self._cache:self._cache[key]=fn()
+        return self._cache[key]
+    def can(self,module):
+        try:return access.allowed(self.user,module,'view')
+        except Exception:return False
+    def fee_records(self):return self._get('fees',unified_journey_records)
+    def history_entries(self):return self._get('history',cost_history_entries)
+    def _payloads(self,table):
+        def load():
+            try:
+                with db.connect(DB,timeout=15) as conn:
+                    return [json.loads(r[0]) for r in conn.execute('SELECT payload FROM '+table).fetchall()]
+            except Exception:
+                return []
+        return load
+    def quotations(self):return self._get('quotes',self._payloads('quotation_documents'))
+    def reviews(self):return self._get('reviews',self._payloads('bm_invoice_verifications'))
+    def packing_lists(self,with_packages=False):
+        import packing_history
+        def load():
+            try:return packing_history.list_saved(with_packages=with_packages)
+            except Exception:return []
+        return self._get('packing%d'%bool(with_packages),load)
+    def classic(self,question):return self._classic(question)
+    def stage_guide(self):
+        def load():
+            out={}
+            try:
+                text=(WEB/'journey_guide_data.js').read_text(encoding='utf-8')
+                for m in re.finditer(r"'(\d{2})':\{scene:'[^']*',\s*tagline:'((?:[^'\\]|\\.)*)',\s*summary:'((?:[^'\\]|\\.)*)'",text):
+                    out[m.group(1)]={'tagline':m.group(2).replace("\\'","'"),'summary':m.group(3).replace("\\'","'")[:600]}
+            except Exception:
+                pass
+            try:
+                import journey_guide
+                for code,ov in (journey_guide.list_overrides() or {}).items():
+                    if isinstance(ov,dict) and code in out:
+                        out[code].update({k:str(v)[:600] for k,v in ov.items() if k in ('tagline','summary') and v})
+            except Exception:
+                pass
+            return out
+        return self._get('guide',load)
+
+
+def _classic_answer(question,ids=None):
+    """The built-in (local) Ask AI pipeline for one question — also the fallback when Claude is not available."""
+    import cost_history,assistant_plus
+    pool=unified_journey_records()
+    if ids is not None:
+        chosen={str(i) for i in ids};pool=[r for r in pool if str(r.get('id')) in chosen]
+    plus=assistant_plus.answer(question,pool)
+    if plus:return plus
+    if cost_history.parse_question(question) is not None:
+        entries=cost_history_entries() if ids is None else cost_history.normalise_sources(pool)
+        return cost_history.answer_question(question,entries)
+    full=pool
+    per=assistant_plus.period(question)
+    if per:full=assistant_plus.in_period(full,per)
+    res=answer(per[4] if per and per[4] else question,full,selected_ids=ids)
+    return assistant_plus.zh_lead(question,res)
+
 
 class Handler(SimpleHTTPRequestHandler):
     def handle_one_request(self):
@@ -1477,7 +1550,8 @@ class Handler(SimpleHTTPRequestHandler):
                     'Enable BOILERMECH_ENABLE_CLOUD_WEB_AI=1 and set OPENAI_API_KEY in the Python Server environment' if not cloud_enabled and not key_present else
                     'Set OPENAI_API_KEY in the Python Server environment' if not key_present else
                     'Set BOILERMECH_ENABLE_CLOUD_WEB_AI=1 to enable cloud synthesis')
-            return self.respond(200,{'ok':True,'cloudEnabled':cloud_enabled,
+            import ai_agent
+            return self.respond(200,{'ok':True,'cloudEnabled':cloud_enabled,**ai_agent.status(),
                                       'apiKeyConfigured':key_present,'synthesisAvailable':cloud_enabled and key_present,
                                       'model':os.environ.get('BOILERMECH_WEB_AI_MODEL','gpt-4.1-mini'),
                                       'queryEngineVersion':QUERY_ENGINE_VERSION,
@@ -2347,6 +2421,27 @@ class Handler(SimpleHTTPRequestHandler):
                 ids=req.get('recordIds')
                 if ids is not None and (not isinstance(ids,list) or len(ids)>3000 or any(not isinstance(x,(str,int)) for x in ids)):
                     return self.respond(400,{'error':'Invalid record IDs'})
+                # 1C27: Claude answers when an AI key is set (any question: records, logistics knowledge, advice);
+                # without a key, or when the AI service cannot be reached, the local engine below answers as before
+                ai_notice=''
+                import ai_agent
+                if ai_agent.configured() and req.get('engine')!='local':
+                    import scan_progress as _sp
+                    job=re.sub(r'[^A-Za-z0-9-]','',self.headers.get('X-Scan-Job',''))[:40] or None
+                    _sp.follow(job)
+                    try:
+                        user=self._current_user()
+                        ctx=_AIContext(user,lambda q:_classic_answer(q))
+                        hist=[h for h in history if isinstance(h,dict)]
+                        res=ai_agent.ask(ctx,question,hist,memory,user,progress=lambda stage:_sp.tell('ai:'+stage[:36]))
+                        res['usedConversationContext']=bool(hist)
+                        return self.respond(200,res)
+                    except ai_agent.AIUnavailable as exc:
+                        ai_notice=str(exc)[:240]
+                    except Exception as exc:
+                        ai_notice='The AI answer failed (%s); answered with the built-in engine instead.'%type(exc).__name__
+                    finally:
+                        _sp.follow(None)
                 import cost_history,assistant_plus
                 # 1C23: cost per km, project ranking, invoice counts, cheapest supplier — answered from the data first
                 if scope!='web':
@@ -2356,6 +2451,7 @@ class Handler(SimpleHTTPRequestHandler):
                     plus=assistant_plus.answer(resolved_question,pool)
                     if plus:
                         plus['usedConversationContext']=used_context
+                        if ai_notice:plus['aiNotice']=ai_notice
                         return self.respond(200,plus)
                 if scope!='web' and cost_history.parse_question(resolved_question) is not None:
                     if ids is None:
@@ -2366,6 +2462,7 @@ class Handler(SimpleHTTPRequestHandler):
                             r for r in unified_journey_records() if str(r.get('id')) in selected)
                     history_answer=cost_history.answer_question(resolved_question,entries)
                     history_answer['usedConversationContext']=used_context
+                    if ai_notice:history_answer['aiNotice']=ai_notice
                     return self.respond(200,history_answer)
                 full=unified_journey_records()
                 # 1C23: “上个月 / last month / Nov 2026 / 11月” — only the fee lines invoiced in that period
@@ -2384,6 +2481,7 @@ class Handler(SimpleHTTPRequestHandler):
                     web_answer['usedConversationContext']=used_context
                     return self.respond(200,web_answer)
                 local_answer['usedConversationContext']=used_context
+                if ai_notice:local_answer['aiNotice']=ai_notice
                 return self.respond(200,local_answer if scope=='local' or local_answer.get('strictFeeType') else narrate_decision(resolved_question,local_answer))
             if not body.startswith(b'%PDF'):
                 return self.respond(400,{'error':'Not a PDF'})

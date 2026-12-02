@@ -69,7 +69,7 @@ import quote_pages   # noqa: E402
 os.environ['BM_HOSTED'] = '1'
 quote_pages._ocr_image_words = lambda img: ([(10, 10, 40, 10, 'RM100.00'), (10, 30, 40, 10, 'RM200.00'), (10, 50, 40, 10, 'RM300.00')], None)
 calls = []
-quote_pages._alternate_readings = lambda img: calls.append(1) or [{'label': 'larger', 'lines': []}]
+quote_pages._alternate_readings = lambda img, *page_width: calls.append(1) or [{'label': 'larger', 'lines': []}]
 pic = io.BytesIO(); Image.new('RGB', (120, 80), 'white').save(pic, format='PNG')
 pg = quote_pages.image_pages(pic.getvalue())['pages'][0]
 check('cloud: no extra readings at first, a reference instead', 'alternates' not in pg and pg.get('alternatesLater') and not calls, pg.keys())

@@ -145,6 +145,6 @@ def keep_blob(blob, name=''):
     return ref
 
 
-def take_blob(ref):
-    blob, _, _ = _load(ref)
-    return blob
+def take_blob(ref, with_name=False):
+    blob, name, _ = _load(ref)
+    return (blob, name) if with_name else blob

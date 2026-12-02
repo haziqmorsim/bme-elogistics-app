@@ -2811,6 +2811,7 @@ function qaBestReading(pages,opts){
  if(proved.length){const groups=new Map();for(const x of proved){const k=x.sum.toFixed(2);groups.set(k,(groups.get(k)||[]).concat(x));}
    const top=[...groups.values()].sort((a,b)=>b.length-a.length||(a.some(x=>x.i===0)?-1:b.some(x=>x.i===0)?1:0)||Math.max(...b.map(x=>x.score))-Math.max(...a.map(x=>x.score)))[0];
    best=top.find(x=>x.i===0)||top.reduce((a,b)=>b.score>a.score+1e-9?b:a);}
+ else if((best=qaMergeReadings(all))){}   // 1C27: no single reading adds up, but the readings combined line by line do
  else{
    // no reading adds up: the one closest to the printed total is the least wrong (the total warning still shows)
    const grand=x=>Math.max(0,...x.res.totals.filter(t=>!t.option).map(t=>t.value));
@@ -2819,6 +2820,41 @@ function qaBestReading(pages,opts){
    const near=all.filter(x=>x.score>0&&isFinite(off(x))).sort((a,b)=>off(a)-off(b))[0];
    if(near&&isFinite(off(near))&&off(near)+0.02<off(best))best=near;}
  best.res.readings=variants.length;best.res.readingLabel=best.label;return best.res;
+}
+// 1C27: OCR misreads a digit in one reading and a different one in another ("83.00" read "63.00" here, right there).
+// When no reading adds up to the printed total on its own, each priced line may take the value another reading gave for
+// the same line; the one combination that reaches a printed total exactly (with the fewest changes) is used, and every
+// changed line says so. No combination, or more than one, changes nothing.
+function qaMergeReadings(all){
+ if(!all||all.length<2)return null;
+ const base=all[0].res;if(!base||!base.lines||!base.totals)return null;
+ const key=l=>String(l.description||'').toLowerCase().replace(/[^a-z]+/g,' ').trim().split(' ').filter(w=>w.length>2).slice(0,4).join(' ');
+ const idx=base.lines.map((l,i)=>i).filter(i=>{const l=base.lines[i];return l.use&&l.rate!=null&&!l.notInTotal&&!l.optional&&!l.excluded});
+ if(!idx.length||idx.length>40)return null;
+ const cur=base.lines[idx[0]].currency||'MYR';
+ const amt=(c,l)=>Math.round(c.rate*(c.qty||l.qtyFromCargo||1)*100)/100;
+ const cands=idx.map(i=>{const l=base.lines[i],k=key(l),seen=new Map();const add=(rate,qty)=>{if(rate==null||!(rate>0))return;const kk=rate+'|'+(qty||'');if(!seen.has(kk))seen.set(kk,{rate,qty})};add(l.rate,l.qty);
+   if(k)for(const x of all.slice(1)){const ys=x.res.lines.filter(y=>y.rate!=null&&key(y)===k);const m=ys.find(y=>(y.uom||'')===(l.uom||''))||ys[0];if(m)add(m.rate,m.qty??l.qty);}
+   return [...seen.values()];});
+ const vary=cands.map((c,j)=>j).filter(j=>cands[j].length>1);if(!vary.length)return null;
+ let combos=1;for(const j of vary){combos*=cands[j].length;if(combos>50000)return null;}
+ const tax=Math.round((base.taxes||[]).filter(t=>t.currency===cur).reduce((a,t)=>a+t.amount,0)*100)/100;
+ const printed=base.totals.filter(t=>!t.option&&t.currency===cur).map(t=>t.value);if(!printed.length)return null;
+ const targets=[...new Set(printed.concat(tax?printed.map(v=>Math.round((v-tax)*100)/100):[]))].filter(v=>v>0);
+ const fixed=cands.reduce((a,c,j)=>a+(c.length>1?0:amt(c[0],base.lines[idx[j]])),0);
+ const pick=new Array(cands.length).fill(0),sols=[];
+ (function dfs(k,sum){if(sols.length>50)return;if(k===vary.length){const s=Math.round(sum*100)/100;const t=targets.find(v=>Math.abs(s-v)<=0.011);if(t!=null)sols.push({pick:pick.slice(),sum:s,target:t});return;}
+   const j=vary[k];for(let n=0;n<cands[j].length;n++){pick[j]=n;dfs(k+1,sum+amt(cands[j][n],base.lines[idx[j]]));}pick[j]=0;})(0,fixed);
+ if(!sols.length)return null;
+ const changes=s=>s.pick.filter(v=>v>0).length;const fewest=Math.min(...sols.map(changes));const top=sols.filter(s=>changes(s)===fewest);
+ if(new Set(top.map(s=>s.pick.join(','))).size!==1)return null;
+ const sol=top[0];const res=JSON.parse(JSON.stringify(base));
+ sol.pick.forEach((n,j)=>{if(!n)return;const l=res.lines[idx[j]],c=cands[j][n];const was=l.rate;l.rate=c.rate;if(c.qty!=null)l.qty=c.qty;l.total=null;
+   l.warnings=(l.warnings||[]).slice();l.warnings.unshift(`Read ${was} in one reading and ${c.rate} in another — ${c.rate} makes the fees add up to the supplier’s total; check it`);l.confidence='medium';});
+ const grand=Math.max(...printed);
+ res.check=[{currency:cur,sum:sol.sum,printed:sol.target,label:'Total',ok:true,withTax:false,tax:0,option:false}];
+ if(grand>sol.target+0.01&&tax&&Math.abs(grand-sol.target-tax)<=0.05)res.check[0].tax=tax;
+ return {i:-1,res,score:qaMailScore(res),label:'combined readings',ok:true,sum:sol.sum};
 }
 function qaMailScore(r){const fees=r.lines.filter(l=>l.use&&l.rate!=null).length;if(!fees)return 0;return fees+(r.check.some(c=>c.ok)?20:0)+r.lines.filter(l=>l.family&&l.rate!=null).length*.5;}
 function qaUseMail(d,fname){

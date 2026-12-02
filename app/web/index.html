@@ -296,7 +296,7 @@ html body #timelineShell.bm-overview #lanes.timeline-grid{grid-template-columns:
 </style><style id="source-review">
 .source-verified-banner{display:flex;flex-wrap:wrap;gap:9px 17px;align-items:center;background:#edf8f4;border:1px solid #bcded6;border-left:5px solid #188676;border-radius:12px;padding:15px 18px;margin:10px 0 17px;color:#315b5d;font-size:12px;line-height:1.6}
 .source-verified-banner b{color:#086b62;letter-spacing:.06em;font-size:11px}.source-verified-banner strong{color:#8b5f2a}
-</style><link rel="stylesheet" href="core_modules.css?v=1C17"><style id="ai-tab-final-order">
+</style><link rel="stylesheet" href="core_modules.css?v=1C28"><style id="ai-tab-final-order">
 .viewtabs .viewtab[data-view="journey"]{order:1!important}
 .viewtabs .viewtab[data-view="insights"]{order:2!important}
 .viewtabs .viewtab[data-view="table"]{order:3!important}
@@ -554,7 +554,7 @@ html[data-theme="light"] .ai-compare-note{color:#46758f;}
 <div id="emptyAll" class="noresults hide"><h3>No matching fee records</h3><p>Try a different keyword, remove a checkbox, or reset the filter workspace.</p><button class="btn primary" id="emptyReset">Reset filters</button></div>
 <div class="timeline-shell" id="timelineShell"><div class="timeline-caption"><strong>Shipment journey</strong><span>Scroll horizontally to follow the operational flow →</span></div><div class="timeline-scroll"><div class="timeline-grid" id="lanes"></div></div></div>
 <section id="verificationView" class="hide" aria-label="AI Invoice Verification"><iframe id="verificationFrame" src="invoice_verification.html?v=1C20" title="AI Invoice Verification" loading="lazy" style="width:100%;height:calc(100dvh - 135px);border:0;border-radius:12px;background:#102c3e"></iframe></section>
-<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C26" title="Quotation comparison" loading="lazy"></iframe></section>
+<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C28" title="Quotation comparison" loading="lazy"></iframe></section>
 <section id="insightsView" class="hide" aria-labelledby="insightsTitle"><div class="featurepanel bm-insight-dashboard">
 <div class="analytics-hero"><h2 id="insightsTitle">Cost Insights</h2><span class="hero-indicator" id="financeMode"></span></div>
 <div class="analytics-stat-grid" id="finMetrics"></div>
@@ -1484,7 +1484,7 @@ render();
 .viewtabs>.viewtab[data-view="manage"]{order:5!important}
 .viewtabs>.viewtab[data-view="assistant"]{order:6!important}
 </style>
-<script src="ai_widget.js?v=1C23"></script><script id="boilermech-ai-view-stability">
+<script src="ai_widget.js?v=1C28"></script><script id="boilermech-ai-view-stability">
 (function(){
   const previousChoose=chooseView;
   chooseView=function(view){

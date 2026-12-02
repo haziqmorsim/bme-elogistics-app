@@ -65,7 +65,15 @@ def sure_totals(lines):
 def printed_totals(lines):
     """Every amount printed as a total before tax (and the grand totals less their tax)."""
     out, grand, taxes, exact_grand = [], [], [], []
-    for line in lines:
+    # 1C28: where the numbered charge rows end and how large they print — a smudged totals row is only looked for below
+    # them, and its total incl. tax must be larger than what any charge row prints
+    row_at = [i for i, line in enumerate(lines) if _NUMBERED.match(clean(line)) and amounts(line)]   # not "1. All cheques …"
+    last_row = row_at[-1] if row_at else len(lines)
+    def typical(vals):            # a row's usual size: the middle of its figures (one misread "5500.00" does not count)
+        vals = sorted(vals)
+        return vals[len(vals) // 2] if vals else 0
+    row_max = max((typical(amounts(lines[i])) for i in row_at), default=0)
+    for at, line in enumerate(lines):
         c = clean(line)
         up0 = c.upper()
         if re.search(r'SUM\s+INSURED|INSURED\s+(?:VALUE|AMOUNT)', up0):
@@ -79,6 +87,10 @@ def printed_totals(lines):
             elif len(vals) == 1 and re.search(r'^\W*(?:ADD\s*:?\s*)?(?:SERVICE|SALES)\s+TAX(?:\s+PAYABLE)?\b', up0) \
                     and not re.search(r'REG|\bNO\b|\bID\b|SUBJECT|INCLUD|EXCLUD|%', up0):
                 taxes += vals
+            elif at > last_row:
+                g, t = _unlabelled_total(c, vals)
+                if g and g > row_max:          # the total incl. tax is larger than any one charge row
+                    grand.append(g); exact_grand.append(g); taxes.append(t)
             continue
         vals = amounts(c)
         if not vals:
@@ -127,6 +139,39 @@ def printed_totals(lines):
         out = [v for v in out if v in fits or v in grand or not any(abs(v - f) > 0.02 for f in fits)
                or any(abs(v + t - g) <= 0.02 for g, t in pairs)]
     return [v for v in dict.fromkeys(out) if v > 0]
+
+
+_NUMBERED = re.compile(r'^\s*\d{1,2}\s*[.)»,°]?\s+[A-Za-z]')
+
+
+def _unlabelled_total(c, vals):
+    """1C28: the totals row with its label lost to a stamp or a smudge — "SRO PHL GE . 826.50 826.50 49.59 876.09".
+    Taken only when it proves itself: three or four amounts, the last one is an earlier one plus a tax at a real rate
+    (5 / 6 / 8 / 10 %), and nothing on the line reads like a charge row. → (total incl. tax, tax) or (None, None)."""
+    if not 3 <= len(vals) <= 4 or re.match(r'^\s*\d{1,2}\s*[.)»,°]?\s+[A-Za-z]', c) or re.search(r'\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}', c):
+        return None, None
+    words = re.findall(r'[A-Za-z]{3,}', c)
+    if any(re.match(r'(?i)(?:FEES?|CHARGES?|FREIGHT|HANDLING|TRANSPORT\w*|HAULAGE|SERVICE|DOCUMENT\w*|DECLARATION|PERMIT|'
+                    r'STORAGE|THC|VGM|EDI|UNIT|MYR|USD|TRIP|LORRY|TON)$', w) for w in words) or len(words) > 4:
+        return None, None
+    try:
+        import quote_pages
+        if any(w.lower() in quote_pages._FEE_WORDS for w in words):
+            return None, None            # real words (a place, a fee): a charge or trip row, not a smudged total
+    except Exception:
+        pass
+    # the sub-total printed twice (Sub Total, Total excl. SST): a single charge row prints its amount once
+    twice = [v for v in vals[:-1] if vals.count(v) >= 2]
+    if not twice:
+        return None, None
+    g = vals[-1]
+    for t in vals[:-1]:
+        for n in twice:
+            if n is t or not 0 < t < n:
+                continue
+            if abs(round(n + t, 2) - g) <= 0.011 and any(abs(round(n * r / 100, 2) - t) <= 0.011 for r in (5.0, 6.0, 8.0, 10.0)):
+                return g, t
+    return None, None
 
 
 def grand_totals(lines):

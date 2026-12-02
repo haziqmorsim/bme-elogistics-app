@@ -152,6 +152,26 @@ minutes; the first page after that takes some seconds while the server starts.
 - Quotation pictures are read several ways and the reading that adds up to the printed total is used. The import
   dialog shows which OCR engine was used.
 
+## Ask AI (Claude)
+
+Ask AI answers with **Claude** (Anthropic) when an API key is set; without a key it answers with the built-in
+engine as before.
+
+1. Get a key in the Claude Console: <https://platform.claude.com> → **Settings → API keys** (buy credits and set a
+   monthly spending limit under **Settings → Billing / Limits**).
+2. **Vercel:** Settings → Environment Variables → `ANTHROPIC_API_KEY` = your key, then redeploy.
+   **PC:** copy `app/.env.ai.example` to `app/.env.ai` and put the key after `ANTHROPIC_API_KEY=`; restart.
+3. Optional: `BM_AI_MODEL` (default `claude-sonnet-5-5`; `claude-haiku-5-5` is cheaper, `claude-opus-5-5` the
+   strongest), `BM_AI_EFFORT` (`low` / `medium` (default) / `high` — how long Claude thinks before answering) and
+   `BM_AI_WEB=0` to turn off Claude's web search for public information (web search must also be allowed for the
+   organisation in the Claude Console; without it Ask AI simply answers without searching).
+
+How it works: Claude never sees the database. It asks read-only tools (`app/backend/ai_tools.py`) that return short
+summaries of fees paid, price history, projects, quotations, invoice reviews, packing lists and journey stages — only
+the modules the signed-in person may open. Figures come from those tools, sums from an exact calculator, and every
+record cited in an answer is a button that opens it. The question and the records found are sent to Anthropic to
+write the answer.
+
 ## E-mail (Power Automate)
 
 1. In Power Automate (account with Premium), create a flow: **When an HTTP request is received** → **Send an email

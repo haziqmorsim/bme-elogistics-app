@@ -153,6 +153,9 @@ def detect_invoice_ref(lines, supplier):
  if fm:return '01PAGIN'+fm.group(1)+fm.group(2).upper().replace('5','S'),'FM Global invoice number (OCR-tolerant)'
  um=re.search(r'(?<![A-Z0-9])(?:IVL|IML|1VL|LVL|[I1l|]?ML|VL)-?\s?(\d{4}/\d{3})\b',text,re.I)
  if supplier=='UNIMAJU' and um:return 'IVL-'+um.group(1),'Unimaju invoice number (prefix normalised from OCR)'
+ # 1C28: CLS prints IV/YYMM/NNN; a "RECEIVED" stamp over it turns IV into 1y, lV, |V…: the number itself decides
+ cm=re.search(r'(?<![A-Z0-9])[I1lL|\[\]!(][VvYy]\s?/\s?(2\d{3})\s?/\s?(\d{3})(?!\d)',text)
+ if supplier=='CLS' and cm and 1<=int(cm.group(1)[2:])<=12:return 'IV/'+cm.group(1)+'/'+cm.group(2),'CLS invoice number (OCR-tolerant)'
  for pat in patterns:
   m=re.search(pat,text,re.I)
   if m:
@@ -193,7 +196,9 @@ def _date_fallback(lines):
 
 def detect_dates(lines,supplier):
 
- inv,ev=first_labeled_date(lines[:42],r'(?<!RECEIVED\s)(?:INVOICE\s+DATE|DATE\s+OF\s+INVOICE|BILL\s+DATE|(?<!RECEIVED\s)\bDATE\b)\s*[:>\-]?')
+ # 1C28: "INVOICEDATE/TIME" read without its space counts; "DUE DATE" never does (FM prints it right under the
+ # invoice date, 30 days later)
+ inv,ev=first_labeled_date(lines[:42],r'(?<!RECEIVED\s)(?:INVOICE\s*DATE|DATE\s+OF\s+INVOICE|BILL\s+DATE|(?<!RECEIVED\s)(?<!DUE\s)(?<!DUE)\bDATE\b)\s*[:>\-]?')
  # For Vanguard the printed date is on the same line as DATE : 30th September 2026
  # Exclude stamp dates by using a label, never a free-floating date.
  service,svc_evidence=first_labeled_date(lines,r'(?:DATE\s+OF\s+SURVEY|SERVICE\s+DATE|DATE\s+OF\s+SERVICE|JOB\s+DATE|DATE\s+OF\s+JOB|DATE\s+OF\s+TREATMENT)\s*[:>\-]?')
@@ -762,9 +767,126 @@ def polish_ocr_fee_label(value):
  v=re.sub(r'\b(?:Q0G|0OG|00G|0G|QOG)(?=\s+SURCHARGE\b)','OOG',v)
  v=re.sub(r'\bDIRECTLOADING\b','DIRECT LOADING',v)
  v=re.sub(r'\bALLIN\b','ALL IN',v)
- v=re.sub(r'\s+',' ',v).strip(' .*\t_-~:;,')
+ # 1C28: the quantity column read into the name: "FORWARDING CHARGE LOOOUNIT", "VGMKEY IN CHARGES i0.978UNIT",
+ # and a cut "1.00" after a dash ("LOCAL CHARGES - LOO").
+ v=re.sub(r'\s+\S{0,2}[0-9LlIO|][0-9LlIOo|.,]{2,7}\s*(?:UN[I1lT|]?T|UNT|UNIT)\b.*$','',v,flags=re.I)
+ v=re.sub(r'\s+[-–]\s*[LlI|1][.,]?[O0o]{1,3}\.?\s*$','',v)
+ v=re.sub(r'(?<=[A-Za-z)])\s+\d{1,4}(?:[.,]\d{1,3})?\s*/?\s*(?:UNITS?|SETS?|TRIPS?|JOBS?|CNTRS?|SHPTS?)\s*$','',v,flags=re.I)
+ # Unimaju rows: "HAULAGE CHARGES. 1 Vv UNIT MYR $72 …", "VGM CHARGES\" 1 / UNIT MYR EL) …", "B/L FEE 1 W SET MYR: 260 …"
+ v=re.sub(r'(?<=[A-Za-z*"”®).])\s+[1Il][.,°\']?(?:\s+\S{1,3}){0,2}\s+(?:UNITS?|SETS?|TRIPS?|SHPT?|CNTRS?|unit|onit|unt|uni|ser|set)\b\.?\s*[:.]?\s*(?:MYR|RM)\b.*$','',v)
+ # … and the quantity with a reviewer's tick left at the end: "CHANNEL MAINTENANCE FEE 1 VW", "PORT CHARGES ON 40HC 1. V"
+ v=re.sub(r'(?<=[A-Za-z*"”®)])\s+[1Il][.,°\']?(?:\s+(?:[VvJjYyWw/\\|]{1,2}|onit|unt|uni|units?|UNITS?|ser|sets?|SETS?|shp|SHP))*\s*$','',v)
+ # a row number left in front of the name: "5S PORT CHARGES ON 40HC", "5 -SEAL CHARGES", "8 — HAULAGE CHARGES"
+ v=re.sub(r'^\d{1,2}S?\s*[-—–.»,:]*\s*(?=(?:PORT|SEAL|HAULAGE|VGM|EDI|DEPOT|CHANNEL|DOCUMENTATION|FORWARDING|TERMINAL|STUFFING|B/L|BL|BILL|LCL|DISBURSEMENT|PERMIT|DECLARATION|HANDLING|TRANSPORTATION|FAF|THC|CMC|INLAND|DOMESTIC|OCEAN|LIFT|STORAGE|WHARFAGE)\b)','',v)
+ v=re.sub(r'\b(VGM|EDI|THC|LCL|SEAL|PORT)-(?=CHARGES?\b|FEES?\b)',r'\1 ',v)
+ v=split_glued_words(v)
+ # charge codes OCR bends: "RAF" / "FAE" alone is FAF (fuel adjustment), "EOI FEE" / "ED1 FEE" is EDI FEE
+ v=re.sub(r'^\s*(?:RAF|FAE|EAF|PAF|FAP|FAR)\s*$','FAF',v)
+ v=re.sub(r'\b(?:ECL|1CL|ICL|LGL|LCI|L CL)(?=\s*SERVICE\b)','LCL',v)
+ v=re.sub(r'\b(?:EOI|ED1|EDl|E0I|EDL)(?=\s+(?:FEES?|CHARGES?)\b)','EDI',v)
+ v=re.sub(r'\s+',' ',v).strip(' .*\t_-~:;,"”“')
  return v or str(value or '').strip()
 
+
+_GLUE_ACRONYMS={'lcl','fcl','vgm','edi','thc','dthc','cmc','faf','baf','caf','lss','lsf','isps','ams','pss','ebs','cfs','oog','pob'}
+_GLUE_SMALL={'key','in','on','off','up','of','to','and','fee','fees','bl','do'}
+_GLUE_VOCAB={}
+
+
+def _glue_vocab():
+ if not _GLUE_VOCAB:
+  try:
+   import quote_pages
+   words=set(quote_pages._FEE_WORDS)
+  except Exception:
+   words=set()
+  words|={'forwarding','disbursement','permit','charges','charge','service','handling','local','declaration','documentation',
+          'transportation','terminal','increase','domestic','freight','surcharge','channel','maintenance','rate','port'}
+  _GLUE_VOCAB['all']=words|_GLUE_ACRONYMS|_GLUE_SMALL
+ return _GLUE_VOCAB['all']
+
+
+def split_glued_words(text):
+ """1C28: words OCR ran together in an UPPER-CASE fee name — "LCLSERVICE CHARGES" → "LCL SERVICE CHARGES",
+ "VGMKEY IN" → "VGM KEY IN", "HANDLINGCHARGES" → "HANDLING CHARGES". A word is split only into two or three known parts,
+ one of them a charge abbreviation (LCL, VGM, THC …) or all of them full fee words, and only when that split is the
+ only one possible. Known words ("SURCHARGES", "WESTPORTS", "BOILERMECH") are never split."""
+ vocab=_glue_vocab()
+ def known(w):
+  return w in vocab or (w.endswith('s') and w[:-1] in vocab) or (w.endswith('es') and w[:-2] in vocab)
+ def fix(m):
+  tok=m.group(0); low=tok.lower()
+  if known(low):return tok
+  n=len(low)
+  # fewest known parts covering the word, and how many ways reach that count
+  best=[(0,1,None)]+[(99,0,None)]*n
+  for j in range(1,n+1):
+   for i in range(max(0,j-16),j-1):
+    part=low[i:j]
+    if best[i][0]>=99 or not (part in vocab or (len(part)>=5 and known(part))):continue
+    if i==0 and part in ('in','on','off','up','of','to','and'):continue
+    c=best[i][0]+1
+    if c<best[j][0]:best[j]=(c,best[i][1],i)
+    elif c==best[j][0]:best[j]=(c,best[j][1]+best[i][1],best[j][2])
+  count,ways,_=best[n]
+  if count not in (2,3) or ways!=1:return tok
+  parts=[];j=n
+  while j>0:
+   i=best[j][2];parts.append(low[i:j]);j=i
+  parts.reverse()
+  if not (any(p in _GLUE_ACRONYMS for p in parts) or all(len(p)>=4 or p in ('fee','fees') for p in parts)):return tok
+  out=[];k=0
+  for p in parts:
+   out.append(tok[k:k+len(p)]);k+=len(p)
+  return ' '.join(out)
+ return re.sub(r'\b[A-Z]{6,}\b',fix,str(text or ''))
+
+
+
+_CONT_STOP=re.compile(r'^\s*[*]?\s*\d{1,2}\s*[.)»,]?\s+[A-Za-z]|\b(?:TOTAL|SUB\s*TOTAL|RINGGIT|AMOUNT|BANK|NOTES?|PAGE|E\.?\s*&\s*O\.?\s*E)\b',re.I)
+_CONT_MONEY=re.compile(r'\d[\d,]*[.,]\d{2}\b')
+
+
+def attach_printed_continuations(parsed, text):
+ """1C28: the second printed line of a fee name, read on its own OCR line:
+   "8 TRANSPORTATION CHARGES - 3 TON 1.000UNIT 650.00 …" / "FROM NORTHPORT TO BOILERMECH,SUBANG"
+   "1 DISBURSEMENT (POB) : LOCAL CHARGES - 1.000UNIT 365.45 …" / "EXAMPLE AGENCY : IV0000000001"
+ A route line (FROM … TO …) is joined to a transport fee; any other text line only to a name printed with a dangling
+ dash before its quantity. The line must sit right under the fee row, carry no amount and not start a new row.
+ Only the name changes — never an amount."""
+ lines=[normalized(x) for x in str(text or '').splitlines() if normalized(x)]
+ if not lines:return 0
+ key=lambda t:re.sub(r'[^A-Z0-9]','',str(t or '').upper())
+ used=set();n=0
+ for fee in parsed.get('fees') or []:
+  desc=str(fee.get('description') or '').strip()
+  raw=normalized(fee.get('rawText'))
+  net=fee.get('netRM')
+  if not desc or net is None:continue
+  dk=key(desc)[:10]
+  if len(dk)<5:continue
+  amounts=('%.2f'%float(net),'{:,.2f}'.format(float(net)))
+  idx=None
+  for i,l in enumerate(lines):
+   if i in used:continue
+   if (raw and l==raw) or (dk in key(l) and any(a in l or a.replace('.',',') in l for a in amounts)):
+    idx=i;break
+  if idx is None or idx+1>=len(lines):continue
+  nxt=lines[idx+1].strip(' *_~|')
+  if not nxt or _CONT_STOP.search(nxt) or _CONT_MONEY.search(nxt) or len(nxt)>90 or len(re.findall(r'[A-Za-z]',nxt))<6:continue
+  if sum(ch.isupper() for ch in nxt)<sum(ch.islower() for ch in nxt):continue        # printed names are upper case
+  src=lines[idx]
+  route=re.match(r'^(?:FROM|EX\.?)\s+[A-Z].*\bTO\b\s+[A-Z]',nxt)
+  dangling=re.search(r'[A-Z)]\s+[-–]\s*\S{0,2}[0-9LlIO|][0-9LlIOo|.,]{2,7}\s*(?:UN[I1lT|]?T|UNT|UNIT)\b',src,re.I)
+  transport=re.search(r'\b(?:TRANSPORT\w*|HAULAGE|TRUCK\w*|LORRY|TRAILER|DELIVERY|TON)\b',desc,re.I)
+  if not ((route and transport) or dangling):continue
+  if key(nxt)[:12] in key(desc):continue                  # already part of the name
+  nxt=re.sub(r'(?<![A-Za-z0-9])[1lI|]V(?=\d{6,}\b)','IV',nxt)   # an agent's invoice number "1V0000000001"
+  fee['originalOcrDescription']=fee.get('originalOcrDescription') or desc
+  fee['description']=(desc+(' ' if route else ' - ')+nxt)[:240]
+  fee['continuationText']=fee.get('continuationText') or nxt
+  used.add(idx);n+=1
+ return n
 
 
 def enrich_fee_continuations(lines, fees):
@@ -1302,16 +1424,18 @@ def detect_shipping_context(lines):
     break
  # 1C23: BoilerMech project numbers (MP0811T, PB0863): an O read for a 0 is a misread digit; when the label and the
  # value were split by the scan ("PROJECT NO" garbled), a project number on a line that still says PROJ is taken
- bm=re.compile(r'\b(MP|PB)\s?([0-9OoIl]{4})(T?)\b')
+ # 1C28: an S read for a 5 too ("PBO8S4T" = PB0854T)
+ bm=re.compile(r'\b(MP|PB)\s?([0-9OoIlS]{4})(T?)\b')
+ digits=str.maketrans('OoIlS','00115')
  if out['shipment']:
-  m=re.fullmatch(r'(MP|PB)\s?[O]?([0-9OIL]{4})(T?)',out['shipment'].upper())
-  if m:out['shipment']=m.group(1)+m.group(2).translate(str.maketrans('OoIl','0011'))+m.group(3)
+  m=re.fullmatch(r'(MP|PB)\s?[O]?([0-9OILS]{4})(T?)',out['shipment'].upper())
+  if m:out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3)
  else:
   for line in lines[:95]:
    if not re.search(r'PR[O0Q]\s*J',line,re.I):continue
    m=bm.search(line.upper())
    if m and re.search(r'\d',m.group(2)):
-    out['shipment']=m.group(1)+m.group(2).translate(str.maketrans('OoIl','0011'))+m.group(3);break
+    out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3);break
  equipment,evidence,warnings=detect_equipment_context(lines)
  out['container']=equipment
  out['equipmentEvidence']=evidence
@@ -2202,6 +2326,10 @@ def words_layout_text(page):
 
 def parse_page(page_no, text, method='OCR'):
  lines=[normalized(x) for x in text.splitlines() if normalized(x)]
+ # 1C28: a row number read as a letter on a priced table row: "S. BL FEE 1 SET MYR 260 00 …" is row 5, "I. HAULAGE …" row 1
+ for j,line in enumerate(lines):
+  m=re.match(r'^(?:([S$])([.,]?)|([Il|])([.,]))\s+(?=[A-Z][A-Za-z/ .\'*"-]{2,}.*\b(?:MYR|RM)\b)',line)
+  if m:lines[j]=('5'+(m.group(2) or '.') if m.group(1) else '1'+m.group(4))+' '+line[m.end():]
  # Standalone container continuation: correct only if another row on the
  # SAME page independently prints the 40HC equipment label clearly.
  # Never derive container type from a fee name alone.
@@ -3006,12 +3134,21 @@ def scan_pdf(blob,page_spec='',ocr=True):
      if _sp:_sp.tell('ocr',1,1)
      pix=_raster_guarded(page,2.35,max_pixels=7000000)
      image=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
+     # 1C28: a page scanned clearly turned (0.6° or more) is straightened before the first read — at that angle a
+     # description lands on the row below its amounts ("DOCUMENTATION" read with the next line's 50.00). Tesseract
+     # copes with smaller turns by itself, and straightening those changes good reads, so they are left as scanned.
+     skew=0.0
+     try:
+      turned,angle=_deskew(image)
+      if abs(angle)>=0.6:image,skew=turned,angle
+     except Exception:
+      pass
      grey=ImageOps.grayscale(image)
      grey=ImageEnhance.Contrast(grey).enhance(1.4)
      table_image=grey
      _prefetch_scanned_page(page)
      text=pytesseract.image_to_string(grey,config='--psm 4',lang='eng',timeout=20)
-     method='Tesseract OCR (adaptive 235%-scale, contrast enhanced; PSM 4 table layout)'
+     method='Tesseract OCR (adaptive 235%-scale, contrast enhanced; PSM 4 table layout'+(', straightened %+.1f°'%skew if skew else '')+')'
     except Exception as e:
      result.append({'page':i+1,'error':'OCR failed: '+str(e)[:150],'fees':[]});continue
    try:
@@ -3740,6 +3877,15 @@ def scan_pdf(blob,page_spec='',ocr=True):
    except Exception:
     pass
    fee_sequence_integrity_audit(parsed)
+   try:
+    attach_printed_continuations(parsed,text)
+   except Exception:
+    pass
+   # 1C28: a day read as one digit with a smudge in front of it ("Date £7 /03/2026"): the first digit is lost
+   _dev=str((parsed.get('dateEvidence') or {}).get('invoiceDate') or '')
+   if parsed.get('invoiceDate') and re.search(r'[^\w\s/.\-:,]\s?\d\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{2,4}',_dev) and not parsed.get('invoiceDateUncertain'):
+    parsed.setdefault('ocrWarnings',[]).append('Invoice date '+parsed['invoiceDate']+' was read through a smudge ('+_dev[-24:].strip()+') — check the day on the PDF')
+    parsed['invoiceDateUncertain']=True
    for _fee in parsed.get('fees') or []:
     _description=str(_fee.get('description') or '').strip()
     if re.search(r'\b(?:ON|FROM|TO|FOR|AT|WITH|VIA)\s*[*:.,;\-]*$',_description,re.I):

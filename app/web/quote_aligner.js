@@ -54,12 +54,15 @@ const FAMILIES=[
  ['AIR_FREIGHT',/\bair\s+freight\b/i],
  ['OCEAN_FREIGHT',/(\bo\s*\/\s*f\b|\b(ocean|sea|coastal|barge|basic|marine|vessel|shipping|main|international|domestic)\s+freight\b|(?<!\b(?:road|land|inland|rail)\s)\bfreight\b)/i],
  ['HAULAGE',/\b((road|land|inland|rail)\s+freight|cartage|haulage|trucking|transport\w*|tran?sportation|tranport\w*|lorry|lorries|prime\s+mover|trailer|low\s*-?\s*loader|flatbed|delivery|pick\s*-?\s*up|collection|drayage|inland|trucks?|side\s+loader|tipper)\b/i],
+ // 1C27
+ ['SURVEY_INSPECTION',/\b(survey(or)?|inspection|tally(ing)?|examination|pre-?shipment)\b/i],
+ ['COURIER',/\b(courier|postage|dhl|fedex|ups\s+(fee|charge))\b/i],
  ['HANDLING_ADMIN',/\b(handling|admin\w*|agency|service\s+(fee|charge)|coordination|processing)\b/i]
 ];
 const FAMILY_LABEL={TAX:'Tax',THC_INCREASE:'THC increase',LSF:'Low-sulphur fuel (LSF)',LSS:'Low-sulphur surcharge (LSS)',ECRS:'Emission surcharge',BUNKER:'Bunker / fuel',RATE_RESTORATION:'Rate restoration',ADJUSTMENT:'Adjustment factor (CAF/TAF)',WAR_CONGESTION:'War risk / congestion',PEAK_GRI:'Peak season / GRI',CMC:'Container maintenance',
  BILL_OF_LADING:'Bill of lading',DELIVERY_ORDER:'Delivery order',THC:'Terminal handling',EDI:'EDI / manifest',SEAL:'Seal',VGM:'VGM',CUSTOMS:'Customs / forwarding',DOCUMENTATION:'Documentation',GATE_DEPOT:'Gate / depot',
  CFS_LCL:'CFS / LCL handling',STUFFING:'Stuffing / lashing',CRANE:'Crane / lifting',STORAGE:'Storage',FUMIGATION:'Fumigation',INSURANCE:'Insurance',PERMIT_ESCORT:'Permit / escort',TOLL:'Toll',WAITING:'Waiting time',
- PORT_CHARGES:'Port charges',CHANNEL:'Channel maintenance',RECOVERY:'Cost recovery surcharge',AIR_FREIGHT:'Air freight',OCEAN_FREIGHT:'Ocean freight',HAULAGE:'Haulage / transport',HANDLING_ADMIN:'Handling / admin'};
+ PORT_CHARGES:'Port charges',CHANNEL:'Channel maintenance',RECOVERY:'Cost recovery surcharge',AIR_FREIGHT:'Air freight',OCEAN_FREIGHT:'Ocean freight',HAULAGE:'Haulage / transport',HANDLING_ADMIN:'Handling / admin',SURVEY_INSPECTION:'Survey / inspection',COURIER:'Courier'};
 function family(text){const s=' '+std(text)+' ';
   // a line that starts with the transport ("Pick up Subang to CFS", "Trucking to depot") is transport, wherever it goes
   if(/^\s*(pick\s*-?\s*up|trucking|haulage|transport(ation)?|lorry|prime\s+mover|delivery(?!\s+order))\b/i.test(s)&&/\b(to|from|ex)\b/i.test(s))return 'HAULAGE';

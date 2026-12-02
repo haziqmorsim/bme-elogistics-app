@@ -25,17 +25,17 @@ const REGNO=/(\bco\.?\s*(reg(istration)?\.?\s*)?no\b|\bcompany\s*(reg(istration)
 const BANK=/\b(bank(ing)?\s*(details|name|account)?|account\s*(name|no|number)|a\/c\s*(no)?|acct|swift|iban|beneficiary|maybank|cimb|public\s+bank|rhb|hong\s+leong|ambank|ocbc|uob|hsbc|standard\s+chartered|bank\s+islam|affin|alliance\s+bank)\b/i;
 const ADDRESS=/\b(jalan|jln\.?|lorong|persiaran|lebuh|lebuhraya|taman|kampung|kg\.|kawasan\s+perindustrian|industrial\s+(park|estate|area)|lot\s*\d|no\.?\s*\d+[a-z]?\s*,|level\s*\d|floor|tingkat|blok|block\s+[a-z0-9]|wisma|menara|plaza|p\.?\s*o\.?\s*box)\b/i;
 const POSTCODE=/\b\d{5}\b\s+[A-Z][a-z]+|\b(selangor|kuala\s+lumpur|wilayah|johor|pulau\s+pinang|penang|perak|pahang|kedah|kelantan|terengganu|melaka|malacca|negeri\s+sembilan|sabah|sarawak|labuan|perlis|putrajaya)\b\s*,?\s*(malaysia)?\s*\.?\s*$/i;
-const META=/^\s*(quot(ation|e)\s*(no|ref|reference|number|#|date)\.?|our\s+ref|your\s+ref|ref(erence)?|q(uotation)?\s*no|date[d]?|issue\s+date|attn|attention|to|from|cc|customer|client|consignee|shipper|subject|re|project|job\s*(no)?|commodity|cargo(\s+details)?|goods|description\s+of\s+goods|incoterms?|terms?\s+of\s+(delivery|shipment|trade)|term|pol|pod|port\s+of\s+(loading|discharge)|place\s+of\s+(receipt|delivery)|origin|destination|routing|route|vessel|voyage|carrier|etd|eta|closing|cut\s*-?\s*off|si\s+cut\s*-?\s*off|transit(\s+time)?|frequency|service|weight|gross\s*weight|g\.?\s*w\.?|nett?\s*weight|volume|measurement|dimensions?|cbm|no\.?\s*of\s*(packages|pkgs|cases|crates)|packages?|packing|quantity\s+of\s+cargo|container\s+(type|size|required|needed)|containers?\s+required|no\.?\s*of\s+containers?|equipment|validity|valid\s+(until|till|thru|through|to|from)|prepared\s+by|requested\s+by|request\s+by|sales\s*(person|rep)?|pic|contact\s+person)\b\s*[:\-–]/i;
+const META=/^\s*(quot(ation|e)\s*(no|ref|reference|number|#|date)\.?|our\s+ref|your\s+ref|ref(erence)?|q(uotation)?\s*no|date[d]?|issue\s+date|attn|attention|to|from|cc|customer|client|consignee|shipper|subject|re|project|job\s*(no)?|commodity|cargo(\s+details)?|cargo\s*\/\s*(equipment|containers?)|equipment\s*\/\s*(cargo|containers?)|shipment(\s+(type|details|mode))?|goods|description\s+of\s+goods|incoterms?|terms?\s+of\s+(delivery|shipment|trade)|term|pol|pod|port\s+of\s+(loading|discharge)|place\s+of\s+(receipt|delivery)|origin|destination|routing|route|vessel|voyage|carrier|etd|eta|closing|cut\s*-?\s*off|si\s+cut\s*-?\s*off|transit(\s+time)?|frequency|service|weight|gross\s*weight|g\.?\s*w\.?|nett?\s*weight|volume|measurement|dimensions?|cbm|no\.?\s*of\s*(packages|pkgs|cases|crates)|packages?|packing|quantity\s+of\s+cargo|container\s+(type|size|required|needed)|containers?\s+required|no\.?\s*of\s+containers?|equipment|validity|valid\s+(until|till|thru|through|to|from)|prepared\s+by|requested\s+by|request\s+by|sales\s*(person|rep)?|pic|contact\s+person)\b\s*[:\-–]/i;
 const GREETING=/^\s*(dear|hi|hello|good\s+(morning|afternoon|day)|thank(s| you)|regards|best\s+regards|warm\s+regards|kind\s+regards|yours\s+(faithfully|sincerely|truly)|sincerely|we\s+(are\s+pleased|look\s+forward|trust)|please\s+(find|note|contact|do\s+not)|kindly|should\s+you|feel\s+free|for\s+and\s+on\s+behalf|authori[sz]ed\s+signature|signature|e\.?\s*&\s*o\.?\s*e|this\s+is\s+a\s+computer)/i;
-const TERMS_HEAD=/^\s*(terms?(\s*(&|and)\s*conditions?)?|t\s*&\s*c'?s?|conditions?|remarks?|notes?|important(\s+notes?)?|disclaimer|general\s+terms|payment(\s+terms)?|validity)\s*[:.]?\s*$/i;
-const SENTENCE=/\b(shall|will\s+be|are\s+subject|is\s+subject|subject\s+to|liable|liability|responsib|valid\s+for|validity|we\s+(are|will|shall|do)|our\s+(rates|quotation|company)|please|kindly|thereafter|as\s+per\s+carrier|payment|invoice\s+date|working\s+days|not\s+be\s+held|accept|any\s+additional|where\s+applicable)\b/i;
+const TERMS_HEAD=/^\s*(terms?(\s*(&|and)\s*conditions?)?|t\s*&\s*c'?s?|conditions?|remarks?|remark[a-z]|notes?|important(\s+notes?)?|disclaimer|general\s+terms|payment(\s+terms)?|validity)\s*[:.]?\s*$/i;
+const SENTENCE=/\b(shall|will\s+be|unless\s+(otherwise\s+)?(stated|specified|mentioned|agreed)|are\s+subject|is\s+subject|subject\s+to|liable|liability|responsib|valid\s+for|validity|we\s+(are|will|shall|do)|our\s+(rates|quotation|company)|please|kindly|thereafter|as\s+per\s+carrier|payment|invoice\s+date|working\s+days|not\s+be\s+held|accept|any\s+additional|where\s+applicable)\b/i;
 const TOTAL=/^\s*(?:[a-z0-9]{1,3}[.)]\s*)?(sub\s*-?\s*total|grand\s*total|nett?\s*total|total(\s+[a-z()&/\- ]{0,40})?|amount\s+(due|payable)|balance\s+due|sum\b)\s*(\(([a-z]{2,3})\))?\s*[:=\-–]?/i;
 const TAX=/\b(sst|gst|vat|service\s+tax|sales\s+tax)\b/i;
 const EXCLUDED=/\b(not\s+included|exclud(ed|ing|es)|exclusions?|collect(\s+at|\s+basis)?|by\s+(customer|consignee|shipper|client)|(customer|consignee|shipper)'?s?\s+(account|cost)|for\s+(your|consignee|customer)\s+account|outside\s+(our\s+)?scope|not\s+covered)\b/i;
 const OPTIONAL=/\b(optional|if\s+(require[ds]?|required|needed|any|applicable|necessary|wooden\s+packing|requested)|only\s+(incur(red)?|appl(y|ies)|charged)\s+(when|if)|when\s+applicable|where\s+(applicable|required)|upon\s+request|on\s+request|additional\s+charges?|ancillary|accessorial|extra\s+charges?)\b/i;
 const SECTION_WORD=/\b(origin|export|pol|loading|destination|import|pod|discharge|ocean|sea|freight|air|local|port|terminal|customs|clearance|forwarding|transport(ation)?|haulage|trucking|inland|land|delivery|documentation|documents?|surcharges?|charges|fees|rates?|optional|additional|other|ancillary|accessorial|warehouse|storage|crane|lifting|exclusions?|inclusions?|services?|cost|costs|summary)\b/i;
 const STATUS_WORDS=[['included',/^\s*(incl(\.|uded|usive)?|inclusive|waived|free(\s+of\s+charge)?|foc|n\s*\/\s*c|no\s+charge|nil)\s*$/i],
-  ['at-cost',/^\s*(at\s+cost|as\s+per\s+(actual|receipt|invoice)|actual(\s+cost)?|cost\s+plus|reimburs\w*|as\s+charged)\s*$/i],
+  ['at-cost',/^\s*(at\s*cost|as\s+per\s+(actual|receipt|invoice)|actual(\s+cost)?|cost\s+plus|reimburs\w*|as\s+charged)\s*$/i],
   ['tba',/^\s*(tba|tbc|tbd|to\s+be\s+(advised|confirmed)|on\s+application|poa|subject\s+to\s+.*)\s*$/i],
   ['excluded',/^\s*(excl(\.|uded|usive)?|not\s+included|n\/?a|by\s+(customer|consignee)|collect)\s*$/i]];
 const EQUIP_HEAD=/^(?:per\s+)?(?:(20|40|45)\s*'?\s*(?:ft|feet|footer)?\s*'?\s*(gp|dc|dv|hc|hq|fr|ot|rf|rh|dg|gpdg|hcdg|std|st)?|lcl|cbm|w\s*\/\s*m|rt|m3|m³)\s*(?:\((usd|myr|rm|sgd)\))?$/i;
@@ -43,7 +43,7 @@ const TRUCK_HEAD=/^(?:(\d{1,2}(?:\.\d)?)\s*(?:ton(?:ne)?s?|t|mt)\b(?:\s*(?:lorry
 const DESC_HEAD=/^(description|desc\.?|item(s|\s+description)?|particulars?|charges?(\s+description)?|fees?(\s+description)?|services?|details?|scope(\s+of\s+(work|service))?|activity|cost\s+item|nature\s+of\s+charges?)$/i;
 const RATE_HEAD=/^(unit\s*(price|rate|cost)|(price|rate|cost)\s*\/\s*unit|price\s+per\s+unit|rate|price|cost(\s+per\s+(uom|unit))?|charges?\s*\((rm|myr|usd)\)|amount\s*per\s*unit|tariff|selling\s+rate|our\s+rate|(rm|myr|usd|sgd)(\s*\/\s*unit)?)$/i;
 const TOTAL_HEAD=/^(amount|amt\.?|total(\s+(amount|charges?))?|line\s+total|sub\s*-?\s*total|sub\s*-?\s*amount|nett?|net\s+amount|extended|total\s*\((rm|myr|usd)\)|est(?:imated|\.)?\s+(?:charges?|amount|cost|total)(?:\s+(?:based\s+on|for|@)\b.{0,30})?)$/i;   // V1C22: 'EST CHARGES BASED ON MIN 1M3'
-const QTY_HEAD=/^(qty|quantity|q'?ty|no\.?\s*of\s*(units?|containers?|trips?)|nos\.?)$/i;
+const QTY_HEAD=/^(qty|quantity|q'?ty|no\.?\s*of\s*(units?|containers?|trips?)|nos\.?|[o0qa]?t[yv]|q[il1|]?ty|oty|qly|gty|aty|qiy|[qo0][a-z1|]?y)$/i;   // 1C27: also as OCR reads it ("ty", "Oty", "Qly")
 const UOM_HEAD=/^(uom|unit|units|per|basis|unit\s+of\s+measure(ment)?|charge\s+basis|billing\s+unit|rate\s+basis)$/i;
 const TAX_HEAD=/^((sst|gst|vat|service)\s*(tax)?(\s*(amount|amt))?|tax(\s*(amount|amt|code|rate|%))?|.{0,8}\btax|disc(ount)?\.?|total\s*(incl|inc|with|after)\.?\s*.{0,12}|amount\s*(incl|inc)\.?\s*.{0,12})$/i;
 const MIN_HEAD=/^min(imum)?\.?(\s+(charges?|amount|rate))?$/i;
@@ -97,13 +97,19 @@ function prepPages(pages){return (pages||[]).map(p=>({page:p.page||1,sheet:p.she
 function readHeader(cells){
   // V1C22: a row with an amount in it ('RM80/BL', 'RM80.00') is a fee, never a header — '/BL' is not a container column
   if(cells.some(c=>A().amounts(' '+c.t+' ').some(a=>a.currency||/[.,]\d{2}$/.test(a.text))))return null;
-  const roles=cells.map(c=>{const t=clean(c.t).replace(/[:*]+$/,'').replace(/\s*[\[(](rm|myr|usd|sgd|eur)[\])]\s*$/i,'').trim(),tc=curOf(c.t);if(DESC_HEAD.test(t))return {k:'desc'};{const tm=TRUCK_HEAD.exec(t);if(tm)return {k:'eq',truck:true,eq:tm[1]?tm[1]+'T':clean(tm[2]).toUpperCase(),cur:tc}}const e=EQUIP_HEAD.test(t)?eqCode(t):'';if(e)return {k:'eq',eq:e,cur:tc};
+  const roles=cells.map(c=>{const t=clean(c.t).replace(/^[_‘’'"`~|.,]+/,'').replace(/[:*.,_]+$/,'').replace(/\s*[\[(](rm|myr|usd|sgd|eur)[\])]\s*$/i,'').replace(/^(amount|price|rate|total|cost)\s*[\[(][^\])]{1,5}[\])]?$/i,'$1').replace(/^[il|1]no\.?$/i,'No').trim(),tc=curOf(c.t);if(DESC_HEAD.test(t))return {k:'desc'};{const tm=TRUCK_HEAD.exec(t);if(tm)return {k:'eq',truck:true,eq:tm[1]?tm[1]+'T':clean(tm[2]).toUpperCase(),cur:tc}}const e=EQUIP_HEAD.test(t)?eqCode(t):'';if(e)return {k:'eq',eq:e,cur:tc};
     if(UOM_HEAD.test(t))return {k:'uom'};if(QTY_HEAD.test(t))return {k:'qty'};if(TOTAL_HEAD.test(t))return {k:'total',cur:tc};if(RATE_HEAD.test(t))return {k:'rate',cur:tc};if(CUR_HEAD.test(t))return {k:'cur'};if(MINUOM_HEAD.test(t))return {k:'minuom'};if(MIN_HEAD.test(t))return {k:'min'};if(TAX_HEAD.test(t))return {k:'tax'};if(REMARK_HEAD.test(t))return {k:'remark'};
     if(/^(no\.?|#|s\/?n|item\s*no\.?)$/i.test(t))return {k:'no'};return {k:'?'}});
   const priceCols=roles.filter(r=>['eq','rate','total'].includes(r.k)).length;const known=roles.filter(r=>r.k!=='?').length;
   const hasDesc=roles.some(r=>r.k==='desc');
   if(!priceCols||known<2||(known<cells.length*.6&&!(hasDesc&&known>=3&&roles.filter(r=>r.k==='?').every((r,i)=>clean(cells[roles.indexOf(r)].t).length<=14))))return null;
-  if(!roles.some(r=>r.k==='desc')){const i=roles.findIndex(r=>r.k==='?');if(i<0||i>1)return null;roles[i]={k:'desc'}}
+  if(!roles.some(r=>r.k==='desc')){const i=roles.findIndex(r=>r.k==='?');
+    // 1C27: the "Description" heading itself was not read — the description column is the space before the first number column
+    if(i<0||i>1){const first=roles.findIndex(r=>r.k!=='no');const prevX=first>0?cells[first-1].x1:0;
+      if(first<0||first>1||cells[first].x0-prevX<60||!roles.some(r=>['rate','total','eq'].includes(r.k)))return null;
+      const out=cells.map((c,j)=>({...roles[j],x0:c.x0,x1:c.x1,cx:(c.x0+c.x1)/2,label:c.t}));
+      const d={k:'desc',x0:prevX+4,x1:cells[first].x0-6,label:'(description)'};d.cx=(d.x0+d.x1)/2;out.splice(first,0,d);return out}
+    roles[i]={k:'desc'}}
   // "Amount | Subtotal": the first amount column is the rate; "Amt | Unit" (no Qty): the amount is per unit
   if(!roles.some(r=>r.k==='rate')){const tot=roles.filter(r=>r.k==='total');
     if(tot.length>=2)tot[0].k='rate';else if(tot.length===1&&roles.some(r=>r.k==='uom'||r.k==='minuom')&&!roles.some(r=>r.k==='qty'))tot[0].k='rate'}
@@ -139,9 +145,9 @@ function parse(input,opts){opts=opts||{};
       // V1A: an earlier e-mail quoted under the reply ("-----Original Message-----", "On … wrote:", "From: … Sent: …") is not this quote
       if(quoted){ign(p,l,text,'Earlier e-mail in the thread — not part of this quote');continue}
       if(lines.length&&replyStart(p,l,text)){quoted=true;ignored.push({page:p.page,text:text.slice(0,240),reason:'Earlier e-mail in the thread — not part of this quote'});continue}
-      if(FURNITURE.test(text)||repeated(key)){furnitureCount++;continue}
-      // a header row starts a table
+      // a header row starts a table (1C27: also when it is printed again at the top of every page)
       const h=readHeader(l.cells);if(h){head=h;pending=null;last=null;continue}
+      if(FURNITURE.test(text)||repeated(key)){furnitureCount++;continue}
       // meta (kept for the reviewer, never a fee)
       const mm=/^\s*([a-z][a-z .\/]{1,30}?)\s*[:\-–]\s*(.+)$/i.exec(l.cells[0].t);
       if(META.test(text)&&!(head&&l.cells.length>1&&l.cells.slice(1).some(c=>looksPrice(c.t)))){
@@ -183,7 +189,8 @@ function parse(input,opts){opts=opts||{};
       // section heading
       const nums=prices(body);
       const letters=body.replace(/\([^)]*\)/g,'').replace(/[^a-z]/gi,''),upper=letters?letters.replace(/[^A-Z]/g,'').length/letters.length:0;
-      const headingLike=words(text)<=12&&!nums.length&&!statusOf(body)&&!/\b(incl(uded|usive)?|at\s+cost|tba|tbc|foc|waived)\s*$/i.test(body)&&(upper>=.7&&letters.length>=3||/:$/.test(text)&&words(text)<=8||/^(section|part)\b/i.test(text)||/^\(?[A-H]\)\s+[A-Z]/.test(text))&&SECTION_WORD.test(text);
+      // 1C28: "Transportation to:" / "Delivery from:" is a charge whose place follows on the next lines, not a section bar
+      const headingLike=words(text)<=12&&!nums.length&&!statusOf(body)&&!/\b(incl(uded|usive)?|at\s*cost|tba|tbc|foc|waived)\s*$/i.test(body)&&!/\b(to|from|at|via)\s*:\s*$/i.test(text)&&(upper>=.7&&letters.length>=3||/:$/.test(text)&&words(text)<=8||/[.;]$/.test(text)&&words(text)<=4&&/\b(charges|fees|costs?)[.;]$/i.test(text)&&!SENTENCE.test(text)||/^(section|part)\b/i.test(text)||/^\(?[A-H]\)\s+[A-Z]/.test(text))&&SECTION_WORD.test(text);
       const curHead=/\(\s*(usd|myr|rm|sgd)\b\s*\)?|\bin\s+(usd|myr|rm|sgd)\b|\b(usd|myr|sgd)\s+charges\b/i.exec(text)
         // 1C23: a coloured section bar read half-way ("Changes (iviiR)- Sibu", "Destination Charges (MVR)"): a short line
         // with no amount, a bracketed currency-like word and a "Charges"-like word or a trailing "- Town"
@@ -203,10 +210,14 @@ function parse(input,opts){opts=opts||{};
           for(const x of row.lines)lines.push(x);const prevY=last&&last.fromTable&&last.page===p.page?last.y:null;
           last=row.lines[0]?{...row.lines[0],group:row.lines,fromTable:true,y:l.y,x0:(l.cells.find(c=>hasLetters(c.t)&&!/^\d{1,3}$/.test(c.t))||l.cells[0]).x0,gap:prevY!=null?l.y-prevY:(last&&last.gap)||null}:null;continue}}
       // ── free text
-      if(section.terms||(words(text)>16&&SENTENCE.test(text))||(SENTENCE.test(text)&&!nums.some(a=>a.currency))){
+      // 1C27: "Marine Insurance | Subject to actual", "Storage | Subject to availability": a fee name with a status in
+      // its own column is a fee line with no price, not a sentence
+      const tailStatus=/^(.{3,80}?)\s*[:\-–]\s*(subject\s+to\s+(actual|availability|confirmation|receipt)|as\s+per\s+(actual|receipt)|at\s*cost|excluded|not\s+included|included|waived|tba|tbc|to\s+be\s+advised)\s*\.?$/i.exec(text);
+      const statusCell=!nums.length&&words(text)<=11&&((l.cells.length>=2&&statusOf(l.cells[l.cells.length-1].t)&&A().family(l.cells.slice(0,-1).map(c=>c.t).join(' ')))||(tailStatus&&A().family(tailStatus[1])));
+      if(!statusCell&&(section.terms||(words(text)>16&&SENTENCE.test(text))||(SENTENCE.test(text)&&!nums.some(a=>a.currency)))){
         if(nums.some(a=>a.currency)&&words(text)<=22){const it=textItem(p,body,section,docCur,meta);if(it){for(const x of it){x.forceOff=true;x.lowFixed=true;x.use=false;x.confidence='low';x.reasons.unshift('Written inside terms / remarks — check before using')}lines.push(...it);continue}}
         ign(p,l,text,section.terms?'Terms & conditions / remarks':'Sentence, not a priced line');continue}
-      if(!nums.length&&!statusOf(body.replace(/^.*[:\-–]\s*/,''))&&!/\b(incl(uded|usive)?|at\s+cost|tba|tbc|excluded|foc|waived)\b/i.test(body)){
+      if(!statusCell&&!nums.length&&!statusOf(body.replace(/^.*[:\-–]\s*/,''))&&!/\b(incl(uded|usive)?|at\s*cost|tba|tbc|excluded|foc|waived|subject\s+to\s+actual)\b/i.test(body)){
         // a description waiting for its price on the next line, or the tail of the previous description
         if(last&&last.page===p.page&&words(text)<=6&&/^[a-z(&+]/.test(text)&&/[a-z]{3,}/i.test(text)&&!SENTENCE.test(text)&&!TAX.test(text)&&!/\b(above|below|items?)\b/i.test(text)&&(last.y==null||l.y-last.y<=(last.gap||30)*1.3)){for(const x of last.group)x.description=clean(x.description+' '+text);continue}
         if(pending&&pending.page===p.page&&/(:|\bto)\s*$/i.test(pending.text)&&words(body)<=6)pending.text=clean(pending.text+' '+body);
@@ -269,6 +280,7 @@ function parse(input,opts){opts=opts||{};
     if(q)facts.equipment[0].qty=q;}
   // printed totals vs the lines
   let check=crossCheck(lines,totals,mix,taxes);
+  if(repairRowConflicts(lines,check,totals))check=crossCheck(lines,totals,mix,taxes);
   if(reconcileToTotal(lines,check))check=crossCheck(lines,totals,mix,taxes);
   if(meta.supplier&&OWN_CO.test(meta.supplier))delete meta.supplier;
   if(!meta.supplier){const to=(meta.to||'').toLowerCase(),notTo=t=>!OWN_CO.test(t)&&(!to||!t.toLowerCase().includes(to.split(' ')[0]));const g=coGuess.find(notTo)||coSig.filter(notTo).pop()||(meta.fromName&&!OWN_CO.test(meta.fromName)?meta.fromName:'');if(g)meta.supplier=g}
@@ -293,13 +305,16 @@ function tableRow(p,l,head,section,docCur,meta){
   const px=Math.min(...head.filter(h=>['eq','rate','total'].includes(h.k)).map(h=>h.x0));
   // OCR leaves tick marks or a stray letter beside an amount ("3.50 Se", "500.00 WA") — keep the amount
   const num=t=>{const m=/^\s*((?:rm|myr|usd|sgd)?\s*[\d,]+\.\d{1,2})\s+[a-z]{1,3}\.?\s*$/i.exec(t);return m?m[1]:t};
+  let farStatus='';
   for(const c of l.cells){const h=colFor(head,c);if(!h){by.other.push(c.t);continue}
-    if(h.k==='tax'||(h.k==='?'&&h.x0>=px))continue; // tax / discount / incl.-tax columns and unreadable columns right of the prices
+    if(h.k==='tax'||(h.k==='?'&&h.x0>=px)){if(!farStatus&&statusOf(c.t))farStatus=statusOf(c.t);continue} // tax / discount / incl.-tax columns and unreadable columns right of the prices
     if(h.k==='no'&&hasLetters(c.t)){by.desc.push(c.t);continue} // a left-aligned description under a centred header
     if(h.k==='eq')by.eq.push({h,t:num(c.t)});else if(by[h.k])by[h.k].push(h.k==='rate'||h.k==='total'?{h,t:num(c.t)}:c.t);else by.other.push(c.t)}
-  let desc=clean(by.desc.join(' ')+' '+by.other.filter(t=>!looksPrice(t)).join(' '));
+  let desc=clean(by.desc.join(' ')+' '+by.other.filter(t=>!looksPrice(t)&&!statusOf(t)).join(' '));
   const priceCells=[...by.rate,...by.total,...by.eq].filter(x=>looksPrice(x.t));
-  if(!priceCells.length){if(hasLetters(desc)&&!by.remark.some(t=>statusOf(t)))return 'desc-only';
+  // 1C27: "Fumigation (if required) | SET | Excluded" — a status where the price would be is a line, not a wrapped name
+  const statusIn=farStatus||[...by.rate,...by.total,...by.eq].map(x=>statusOf(x.t)).find(Boolean)||by.other.map(t=>statusOf(t)).find(Boolean)||'';
+  if(!priceCells.length){if(hasLetters(desc)&&!by.remark.some(t=>statusOf(t))&&!statusIn)return 'desc-only';
     if(!hasLetters(desc))return null}
   desc=desc.replace(/^\s*(\(?\d{1,3}[.)]|\d{1,3}\s+(?=[a-z])|[a-h][.)]|[-•*·–])\s*/i,'');
   if(TOTAL.test(desc)||!hasLetters(desc)&&!priceCells.length)return null;
@@ -317,7 +332,12 @@ function tableRow(p,l,head,section,docCur,meta){
     const ownUnit=uomFrom(valueText);   // V1C22: 'RM80/BL' under a 'PER M3' column is per B/L, 'RM 900/TRIP' per trip
     if(eqc&&col.truck){x.eqTag=eqc;x.truck=true;x.description=desc+' · '+eqc;x.uom=basisU||uomFrom(remark)||'TRIP'}else if(eqc&&ownUnit&&!/^\d/.test(eqc)&&(ownUnit==='W/M'?ownUnit:ownUnit.split('/')[0])!==eqc){x.uom=ownUnit==='W/M'?ownUnit:ownUnit.split('/')[0]}else if(eqc&&!/^\d/.test(eqc)&&!head.some(h=>h.k==='eq'&&/^\d/.test(h.eq||''))&&head.filter(h=>h.k==='eq').length===1){x.uom=eqc}else if(eqc){x.uom=eqc;x.eqTag=eqc;x.description=desc+' · '+eqc}else x.uom=basisU||ownUnit||'';
     const q=by.qty.length?Number(String(by.qty[0]).replace(/[^\d.]/g,''))||null:null;if(q){x.qty=q;x.qtySource='doc'}
-    if(by.total.length&&col.k!=='total'){const t=prices(by.total[0].t)[0];if(t){x.total=t.value;if(!x.qty&&x.rate){const qq=t.value/x.rate;if(Math.abs(qq-Math.round(qq))<.001&&qq<=999){x.qty=Math.round(qq);x.qtySource='doc'}}}}
+    if(by.total.length&&col.k!=='total'){const tt=by.total[0].t;const t=prices(tt)[0];if(t){let tv=t.value;
+      // 1C27: "6400" in the amount column for 64.00 — OCR lost the decimal point (the price beside it has its decimals)
+      if(x.rate&&/[.,]\d{2}\b/.test(valueText)&&!/[.,]\d{2}\b/.test(tt)&&/^\s*(?:rm|myr)?\s*\d{3,}\s*$/i.test(tt)){const v2=tv/100,q0=x.qty||1;
+        if(Math.abs(v2-x.rate*q0)<.011||(!x.qty&&Math.abs(v2/x.rate-Math.round(v2/x.rate))<1e-6&&v2/x.rate<=50&&Math.abs(tv/x.rate-Math.round(tv/x.rate))>1e-6))tv=v2;
+        else if(!x.qty&&Math.abs(tv/x.rate-Math.round(tv/x.rate))<1e-6&&Math.abs(v2/x.rate-Math.round(v2/x.rate))<1e-6&&v2/x.rate<=50)tv=v2;}
+      x.total=tv;if(!x.qty&&x.rate){const qq=tv/x.rate;if(Math.abs(qq-Math.round(qq))<.001&&qq<=999){x.qty=Math.round(qq);x.qtySource='doc'}}}}
     if(col.k==='total'&&!by.rate.length){x.total=x.rate;if(x.qty&&x.qty>0)x.rate=Math.round(x.rate/x.qty*10000)/10000}
     if(!x.status&&remStatus&&!a)x.status=remStatus;
     if(remark&&EXCLUDED.test(remark))x.excluded=true;if(remark&&OPTIONAL.test(remark))x.optional=true;
@@ -342,12 +362,12 @@ function tableRow(p,l,head,section,docCur,meta){
   else{const r=by.rate.find(x=>looksPrice(x.t))||by.total.find(x=>looksPrice(x.t));if(r)out.push(mk(r.t,r.h,''));
     else if(remStatus){const x=baseLine(p,desc,section,section.cur||docCur);x.fromTable=true;x.status=remStatus;x.raw=clean(l.cells.map(c=>c.t).join(' | '));out.push(score(x))}}
   // a status written in a price column ("Included") when no price
-  if(!out.length){const st=[...by.eq,...by.rate,...by.total].map(x=>statusOf(x.t)).find(Boolean)||remStatus;if(st&&hasLetters(desc)){const x=baseLine(p,desc,section,section.cur||docCur);x.fromTable=true;x.status=st;x.raw=clean(l.cells.map(c=>c.t).join(' | '));out.push(score(x))}}
+  if(!out.length){const st=[...by.eq,...by.rate,...by.total].map(x=>statusOf(x.t)).find(Boolean)||remStatus||statusIn;if(st&&hasLetters(desc)){const x=baseLine(p,desc,section,section.cur||docCur);x.fromTable=true;x.status=st;x.raw=clean(l.cells.map(c=>c.t).join(' | '));out.push(score(x))}}
   return out.length?{lines:out,descEmpty:!hasLetters(desc)}:null}
 /* a free-text line: "THC : RM 520.00 / 20GP   RM 780.00 / 40HC", "1) Lorry 10 ton …… RM 850.00 / trip" */
 let foreignDoc=false,ALT_SEQ=0;
 function textItem(p,text,section,docCur,meta){
-  const s=text;const am=prices(s);const st=statusOf(text.replace(/^.*?[:\-–]\s*(?=\S+\s*$)/,''))||(/\b(included|inclusive|incl\.?)\s*$/i.test(text)?'included':/\bat\s+cost\s*$/i.test(text)?'at-cost':/\b(tba|tbc|to\s+be\s+advised)\s*$/i.test(text)?'tba':/\b(excluded|not\s+included)\s*$/i.test(text)?'excluded':'');
+  const s=text;const am=prices(s);const st=statusOf(text.replace(/^.*?[:\-–]\s*(?=\S+\s*$)/,''))||(/\b(included|inclusive|incl\.?)\s*$/i.test(text)?'included':/\bat\s*cost\s*$/i.test(text)?'at-cost':/\b(tba|tbc|to\s+be\s+advised)\s*$/i.test(text)?'tba':/\b(excluded|not\s+included)\s*$/i.test(text)?'excluded':/\b(subject\s+to\s+(actual|availability|confirmation|receipt)|as\s+per\s+(actual|receipt))\s*$/i.test(text)?'at-cost':'');
   const marked=am.filter(a=>a.currency);const use=marked.length?marked:am;
   // one price per container size: "RM 520 / 20GP  RM 780 / 40HC"
   const EQ="((?:20|40|45)\\s*'?\\s*(?:ft|feet)?\\s*'?\\s*(?:gp|dc|dv|hc|hq|fr|ot|rf|dg)?)";
@@ -358,7 +378,7 @@ function textItem(p,text,section,docCur,meta){
   let descEnd=use[0]?use[0].start:0;if(use[0]&&eqs===bef){const m=new RegExp(EQ,'i').exec(s.slice(0,use[0].start));if(m&&m.index>0)descEnd=m.index}
   if(use.length>=2&&eqs.every(Boolean)&&new Set(eqs).size===eqs.length){const desc=cleanDesc(s.slice(0,descEnd));if(!descOk(desc))return null;
     return use.map((a,i)=>{const x=baseLine(p,desc,section,a.currency||section.cur||docCur);x.rate=a.value;x.uom=eqs[i];x.eqTag=eqs[i];x.description=desc+' · '+eqs[i];x.raw=text.slice(0,300);x.currencyMarked=!!a.currency;if(x.currency!=='MYR')x.warnings.push(x.currency+' rate — enter the exchange rate');return score(x)})}
-  if(am.length>=2&&/[,;]/.test(text)){const parts=text.split(/[;,](?!\d{3}\b)/).map(x=>x.trim()).filter(Boolean);if(parts.length>=2){const got=parts.map(x=>textItem(p,x,section,docCur,meta)).filter(Boolean).flat();if(got.length>=2&&got.every(g=>descOk(g.descRaw)))return got}}
+  if(am.length>=2&&/[,;]/.test(text)){const parts=text.split(/[;,](?!\d{3}\b)(?!\d{2}(?!\d))/).map(x=>x.trim()).filter(Boolean);if(parts.length>=2){const got=parts.map(x=>textItem(p,x,section,docCur,meta)).filter(Boolean).flat();if(got.length>=2&&got.every(g=>descOk(g.descRaw)))return got}}
   const it=A().parseItem(text);
   if(!use.length&&!st&&!(it&&it.status))return null;
   let desc,rate=null,qty=null,uom='',total=null,cur='';
@@ -369,7 +389,8 @@ function textItem(p,text,section,docCur,meta){
     if(!descOk(desc)&&it&&descOk(it.description))desc=it.description;
     if(!uom&&it&&it.uom&&it.rate===rate)uom=it.uom;
     if(!qty&&it&&it.qty&&it.rate===rate){qty=it.qty;total=it.total}}
-  else{desc=it&&it.description?it.description:cleanDesc(text.replace(/[:\-–]?\s*(incl(uded|usive)?|inclusive|at\s+cost|tba|tbc|to\s+be\s+advised|excluded|not\s+included)\s*\.?$/i,''))}
+  else{const STATUS_TAIL=/[:\-–]?\s*(incl(uded|usive)?|inclusive|at\s*cost|tba|tbc|to\s+be\s+advised|excluded|not\s+included|waived|subject\s+to\s+(actual|availability|confirmation|receipt)|as\s+per\s+(actual|receipt)|(subject\s+to\s+)?actual(\s+cost)?)\s*\.?$/i;
+    desc=cleanDesc((it&&it.description?it.description:text).replace(STATUS_TAIL,'').replace(STATUS_TAIL,''))}
   if(!descOk(desc))return null;
   // a bare number with no currency, no decimals and no fee word ("Invoice … 5", "D/O No 7") is not a price
   const plainNum=rate!=null&&!cur&&use[0]&&!/[.,]\d{2}\b/.test(s.slice(use[0].start,use[0].end));
@@ -377,6 +398,7 @@ function textItem(p,text,section,docCur,meta){
   if(A().family(desc)==='TAX'&&/%/.test(text)&&!marked.length)return null;
   const x=baseLine(p,desc,section,cur||section.cur||docCur);if(rate!=null&&!cur&&!section.cur&&foreignDoc)x.warnings.push(`Currency not printed on this line — assumed ${x.currency}`);x.rate=rate;x.qty=qty;if(qty)x.qtySource="doc";x.uom=uom;x.total=total;x.raw=text.slice(0,300);x.currencyMarked=!!cur;
   x.status=rate==null?(st||(it&&it.status)||''):'';
+  if(x.status==='included'&&/\bnot\s+incl(uded|usive)?\b/i.test(text))x.status='excluded';   // 1C27: "not included" is never "included"
   if(x.status==='excluded')x.excluded=true;
   if(EXCLUDED.test(text)&&!x.status){x.excluded=true}
   if(OPTIONAL.test(text))x.optional=true;
@@ -389,6 +411,37 @@ function cleanDesc(t){return clean(String(t||'').replace(/\.{3,}|_{3,}|…+/g,' 
 /* 1C23: the ticked fees come to more than the printed total by exactly the amount of one or two lines that have no
    amount of their own in the table ("Fumigation Fees 40.00 … If Wooden Packing", sub-amount empty): those lines are
    not part of the supplier's total — they are unticked, with the reason shown. Only one exact way is accepted. */
+/* 1C27: a table row whose price × quantity is not its own amount ("398.00 × 6 = 2,388.00" read as "3928.00", or a
+   "29.00" amount read "22.00") has one misread figure. Each such row can be read two ways — the price as printed, or the
+   amount ÷ quantity. The combination that adds up to the supplier's printed total is used (only when exactly one does);
+   with no total to tell, a price that is the amount ÷ quantity with one digit or the decimal point lost is mended. */
+function repairRowConflicts(lines,check,totals){
+  const r2=v=>Math.round(v*100)/100,digits=v=>String(r2(v).toFixed(2)).replace(/\D/g,'').replace(/^0+/,'');
+  const main=lines.filter(x=>x.use&&x.rate!=null&&!x.optional&&!x.excluded&&!x.notInTotal);
+  const bad=main.filter(x=>x.fromTable&&x.total!=null&&x.total>0&&x.rate>0&&Math.abs(r2(x.rate*(x.qty||1))-x.total)>.011);
+  if(!bad.length)return false;
+  const alt=x=>{const v=x.total/(x.qty||1);return Math.abs(v*100-Math.round(v*100))<1e-6?r2(v):null};
+  // "5800" for 58.00: an amount whose decimal point was lost
+  const alt100=x=>{if(!(x.total>=100)||Math.abs(x.total-Math.round(x.total))>1e-9)return null;const v=x.total/100/(x.qty||1);return Math.abs(v*100-Math.round(v*100))<1e-6?r2(v):null};
+  const fix=(x,v,why)=>{x.rateAsPrinted=x.rate;x.rate=v;x.confidence='medium';x.warnings.unshift(`Price read as ${x.rateAsPrinted} — ${why}; check it`)};
+  const c=(check||[]).find(k=>!k.ok);
+  if(c&&bad.length<=10){
+    const pool=bad.filter(x=>x.currency===c.currency);
+    const opts=pool.map(x=>[...new Set([x.rate,alt(x),alt100(x)].filter(v=>v!=null&&v>0))]);
+    const want=[...new Set([c.printed,...(c.tax?[c.printed-c.tax]:[]),...totals.filter(t=>t.currency===c.currency&&!t.option).map(t=>t.value)])];
+    const sols=[];const pick=new Array(pool.length).fill(0);
+    (function dfs(i,sum){if(sols.length>40)return;if(i===pool.length){if(want.some(w=>Math.abs(r2(sum)-w)<=.011))sols.push(pick.slice());return}
+      for(let n=0;n<opts[i].length;n++){pick[i]=n;dfs(i+1,sum+r2(opts[i][n]*(pool[i].qty||1))-r2(pool[i].rate*(pool[i].qty||1)))}pick[i]=0})(0,c.sum);
+    const changes=p=>p.filter(n=>n>0).length;
+    if(sols.length){const fewest=Math.min(...sols.map(changes));const top=sols.filter(p=>changes(p)===fewest);
+      if(top.length===1&&fewest>0){top[0].forEach((n,i)=>{if(n)fix(pool[i],opts[i][n],`its amount ${pool[i].total.toFixed(2)}${opts[i][n]===alt100(pool[i])?' (decimal point lost)':''} ÷ ${pool[i].qty||1} adds up to the supplier’s total`)});return true}}}
+  let changed=false;
+  for(const x of bad){const v=alt(x);if(v==null)continue;const a=digits(x.rate),b=digits(v);
+    // "5800" for 58.00 (decimal point lost), "3928" for 398 (one digit too many), "39" for 398 (one too few)
+    const oneOff=(p,q)=>{if(Math.abs(p.length-q.length)!==1)return false;const [lo,hi]=p.length<q.length?[p,q]:[q,p];for(let i=0;i<hi.length;i++)if(hi.slice(0,i)+hi.slice(i+1)===lo)return true;return false};
+    if(a===b||oneOff(a,b)||String(Math.round(x.rate))===digits(v)){fix(x,v,`the amount column says ${x.total.toFixed(2)}`);changed=true}
+    else{x.confidence='low';x.warnings.unshift(`Price × quantity (${r2(x.rate*(x.qty||1)).toFixed(2)}) is not the amount printed (${x.total.toFixed(2)}) — check this line`)}}
+  return changed}
 function reconcileToTotal(lines,check){
   const bad=(check||[]).filter(c=>!c.ok&&c.sum>c.printed+0.004);if(bad.length!==1)return false;const c=bad[0];
   const amt=x=>Math.round(x.rate*(x.qty||x.qtyFromCargo||1)*100)/100;

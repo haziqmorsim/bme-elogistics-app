@@ -1388,6 +1388,51 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 28 版（1C28）——Ask AI 接 Claude；报价和发票 OCR 更准：
+         - Ask AI：设定了 Claude 的 API key（Vercel 的 ANTHROPIC_API_KEY，或电脑上 app\.env.ai）就由 Claude 回答，
+           中文 / English / Bahasa 都可以问。它会自己去查：实际付过的费用、历史价格、project、quotation、
+           AI Verification 的发票、packing list、journey 各阶段；用计算器算数（不心算）；一般物流问题
+           （THC、LSS、K2、FCL/LCL、柜子尺寸……）也会解释；还能帮忙写给供应商的 e-mail。
+           答案里每个数字后面有按钮，按一下就打开那笔记录（费用 / quotation / 发票审核 / packing list）。
+           Claude 看不到整个数据库，只能用只读的查询工具，而且只查得到这个账号有权限的部分。
+           没有 key、key 不对、额度用完或连不上时，自动用原本的内建引擎回答（跟以前一样），并写明原因。
+           预设模型 claude-sonnet-5-5；BM_AI_MODEL 可以换（claude-haiku-5-5 较便宜，claude-opus-5-5 最强），
+           BM_AI_EFFORT（low / medium / high）决定 Claude 想多久再回答，BM_AI_WEB=0 关掉网络搜索。
+         - 报价 OCR（图片、扫描 PDF、PDF、Excel），用 7 组共 230 份不同格式的测试报价反复测、修：
+           · 点线价目表（Seal Fee ........ RM 25.00）：先把点线擦掉再读，不再把点读成乱码。
+           · 常见读错自动更正：AM 18.00 → RM 18.00、7,00 → 7.00、w™M → W/M、ser → SET、ceM → CBM、
+             Whartage → Wharfage、YGM → VGM、Port Kiang → Port Klang、“$3.00” → 53.00 等（只按 OCR 常见的
+             字母混淆来改，不乱猜；Miri、Mill 这些真字不会被改）。
+           · 一行里单价×数量和金额对不上（例如 398.00 被读成 3928.00、金额 58.00 被读成 5800）：用金额栏和
+             报价单的总数来判断哪个是对的，只有刚好对得上总数才改，并在那行写明“请检查”。
+           · 同一张图读了几种方式都对不上总数时，会一行一行地合并几种读法，找出唯一对得上总数的组合。
+           · 扫描 PDF 也跟图片一样：深色表头反白、多种读法。
+           · 第二页重复的表头、表头 “Description” 没读到、“Qty” 读成 “Qy / ty”、“Subject to actual” /
+             “Excluded” 写在金额栏、“Destination Charges.” 用句号结尾、FCL 价目表（20GP / 40GP / 40HC 三栏，
+             只勾实际出货的柜型和数量）都会正确读。
+           · 结果（每个报价的每一行都对照正确答案）：费用找到 1828/1829，单价 1825/1829，总数对上 189/190。
+             剩下的是极模糊的照片（缩到一半再加模糊和歪斜），这种会显示“总数对不上”请同事看。
+           · 真实的报价也再核对一次：e-mail 里的报价图片（“Transportation to:” 下面两三行地址 + per trip 价钱）
+             以前会漏掉运输费，现在照样读到，总数对得上。
+         - AI Verification 发票 OCR（CLS、FM Global、Unimaju 扫描发票，用 111 张不同扫描质量的测试发票测）：
+           · 数量 × 单价对不上金额时（“1,000UNIT” 读成 1000、“i0.978UNIT” 少了前面的 1、价钱旁边打勾 ✓ 被读成
+             V / Y、W/M 数量读成 15 而不是 1.5、2.000UNIT 其实是 1），用这一行印出来的数字找出唯一对得上金额的
+             数量 × 单价；本来就对的行不会乱改，改过的行会写“请检查”。
+           · 费用名称更干净：黏在一起的字分开（LCLSERVICE CHARGES → LCL SERVICE CHARGES、VGMKEY → VGM KEY、
+             EDIFEE → EDI FEE），混进名称的数量 / 单位 / 打勾（LOOOUNIT、1 V set MYR 35.00、2 / UNIT）去掉，
+             ECL → LCL、RAF → FAF、EOI → EDI；印在第二行的路线（FROM NORTHPORT TO BOILERMECH,SUBANG）和
+             代付费用的说明（代理名称 : IV…）接回名称里。
+           · 发票号、日期、project：CLS 发票号被 RECEIVED 章盖住（1y/2606/039、[V/2603/146）也认得出；FM 的
+             “INVOICEDATE” 黏在一起也认得出，不会再拿 DUE DATE 当发票日期；章盖住日期、几种读法读出不同日期时，
+             会写明“日期读到两个，请看 PDF”；PBO8S4T 认成 PB0854T。
+           · 总数栏的字被章弄糊时（只剩 826.50 826.50 49.59 876.09），用“小计 + 6% SST = 总数”自己证明，
+             照样拿来核对每一行。第 5 行的行号读成 “S.” 也不会漏掉那一行。明显歪的扫描页先扶正再读。
+           · 结果（111 张，每一行都对照正确答案）：发票号 111/111（以前 108）、日期 109/111（以前 108）、
+             project 111/111（以前 110）、金额 785/785（以前 783）、单价 785/785（以前 774）、每张总数对上 111/111
+             （以前 109）、费用名称 785/785（以前 743）。剩下 2 张是日期被章盖住，读不出第一个数字，这种会写明
+             “日期请看 PDF”，不会默默给一个错的。
+           · 真实发票（97 页）再跑一次：读出来的发票号、日期、金额跟以前完全一样，没有变差；另外有 20 页、45 行的
+             数量 × 单价补对了（例如 12 个柜 × 单价、30.45 m³ × 单价），金额不变。
        · 第 27 版（1C27）——报价对比可以统一数量：
          - Quotation 的 “Supplier equipment / container plans” 下面多了 “Compare at the same quantity”。
            例如 A 报 12 × 40HC、B 报 10 × 40HC、C 报 7 × 40HC：系统列出每种柜型 / 车型各家报的数量，

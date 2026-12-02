@@ -31,16 +31,17 @@
  panel.innerHTML=`
   <header class="ai-hero">
     <div>
-      <span class="ai-label">✦ Hybrid logistics research assistant</span>
+      <span class="ai-label">✦ BoilerMech AI · logistics assistant</span>
       <h2 class="ai-title">Ask BoilerMech AI</h2>
-      <p class="ai-sub">Ask about your logistics journey, cost records, suppliers, shipment stages, or external market intelligence. Get evidence-based cost recommendations, supplier comparisons and next steps. Internal analysis checks route, equipment, billing unit and source quality before recommending a decision. Live market research is available when the server can access web sources.</p>
+      <p class="ai-sub">Ask in any language — 中文, English or Bahasa. It looks up your own records (fees paid, price history, projects, quotations, invoice reviews, packing lists, journey stages), does the maths, explains logistics terms and helps you decide. Every company figure comes with a button that opens its record.</p>
+      <div id="aiEngineChip" class="ai-engine-chip" data-state="checking">Checking AI…</div>
     </div>
     <div class="ai-brain" aria-hidden="true">✧</div>
   </header>
   <div class="ai-layout">
     <div class="ai-main">
       <form class="ai-form" id="aiForm">
-        <input id="aiQuestion" class="ai-input" type="text" maxlength="1000" required autocomplete="off" aria-label="Ask a question" placeholder="e.g. Show the stage breakdown for MP0776T actual costs, or find the latest Southeast Asia freight market outlook">
+        <textarea id="aiQuestion" class="ai-input ai-input-area" rows="2" maxlength="1000" required autocomplete="off" aria-label="Ask a question" placeholder="e.g. MP0776T 总共花了多少？按阶段列出 · How much did we pay for THC 40HC at Port Klang before? · What is LSS?"></textarea>
         <button class="ai-ask" id="aiAskButton" type="submit">Ask AI ✦</button>
       </form>
       <div class="ai-toolbar">
@@ -56,12 +57,12 @@
       <div id="aiWelcome">
         <div class="ai-section-title">Try asking</div>
         <div class="ai-prompt-grid">
-          <button class="ai-example" data-ai-ask="Show the stage breakdown for MP0776T actual costs">▦ Show the stage breakdown for MP0776T actual costs</button>
-          <button class="ai-example" data-ai-ask="List all Port A B/L fees">▤ List all Port A B/L fees</button>
-          <button class="ai-example" data-ai-ask="Which supplier should we choose for comparable quotations on the same lane and fee?">◇ Which supplier should we choose for a comparable fee?</button>
-          <button class="ai-example" data-ai-ask="Show the monthly actual cost trend">⌁ Show the monthly actual cost trend</button>
-          <button class="ai-example" data-ai-web data-ai-ask="Find the latest Malaysia logistics market outlook">✳ Find the latest Malaysia logistics market outlook</button>
-          <button class="ai-example" data-ai-web data-ai-ask="Search for current Southeast Asia freight rate news with evidence">↗ Search for current Southeast Asia freight rate news with evidence</button>
+          <button class="ai-example" data-ai-ask="MP0776T 这个项目总共花了多少钱？按阶段和供应商列出来">▦ MP0776T 总共花了多少？按阶段列出</button>
+          <button class="ai-example" data-ai-ask="Port Klang 到 Bintulu 的 B/L fee 以前都付多少？最近一次是多少？">⌁ Port Klang → Bintulu 的 B/L fee 以前多少？</button>
+          <button class="ai-example" data-ai-ask="最近的 quotation 里哪一家最便宜？数量不一样的话帮我按同样数量比较">◇ 最近的 quotation 哪家最便宜（同数量比较）</button>
+          <button class="ai-example" data-ai-ask="Which saved packing list is the heaviest, and what are its biggest packages?">▤ Heaviest packing list and its biggest packages</button>
+          <button class="ai-example" data-ai-ask="What is LSS and THC, and why do suppliers charge them on an LCL shipment to Sabah?">✳ What are LSS and THC? Why are they charged?</button>
+          <button class="ai-example" data-ai-ask="Which invoice reviews still need attention, and why?">↗ Which invoice reviews still need attention?</button>
         </div>
       </div>
       <div class="ai-actions-row"><span class="ai-memory-note">Conversation history is saved locally in this browser.</span><button type="button" class="ai-clear" id="aiClearConversation">Clear conversation</button></div>
@@ -71,12 +72,13 @@
       <h3>Decision Research Navigator</h3>
       <p>For stronger answers, include a project, route, supplier or fee. A unit-price comparison needs matching scope and evidence.</p>
       <div class="ai-section-title">Quick investigations</div>
-      <button class="ai-example" data-ai-ask="Show invoice dates and evidence for MP0776T">Show invoice dates and evidence for MP0776T</button>
-      <button class="ai-example" data-ai-ask="Show the sea freight cost breakdown">Show the sea freight cost breakdown</button>
-      <button class="ai-example" data-ai-web data-ai-ask="Search for palm oil logistics market updates in Malaysia">Search for palm oil logistics market updates in Malaysia</button>
-      <button class="ai-example" data-ai-web data-ai-ask="Find competitor logistics trends and cite sources">Find competitor logistics trends and cite sources</button>
+      <button class="ai-example" data-ai-ask="这个月到现在总共花了多少运输费？哪个供应商最多？">这个月运输费花了多少？哪家最多？</button>
+      <button class="ai-example" data-ai-ask="Compare what we paid per trip for 20T lorry transport from Subang to Westport over the last 6 months">20T lorry Subang → Westport per trip, last 6 months</button>
+      <button class="ai-example" data-ai-ask="Which quotations are waiting for manager or COO approval?">Quotations waiting for approval</button>
+      <button class="ai-example" data-ai-ask="Explain the shipment journey stages from factory to site, and which fees usually belong to each stage">Explain the journey stages and their fees</button>
+      <button class="ai-example" data-ai-ask="帮我写一封 email 给供应商，请他们按 10 个 40HC 重新报价">写 email 请供应商按 10×40HC 重新报价</button>
       <div class="ai-section-title">How it works</div>
-      <p>1. Interpret your question<br>2. Search internal logistics records and/or the live web<br>3. Return a grounded answer with evidence<br>4. Show traceable sources for follow-up</p>
+      <p>1. Understands your question (any language)<br>2. Looks up the right records — fees, price history, projects, quotations, invoice reviews, packing lists<br>3. Calculates exactly and compares like with like<br>4. Answers with buttons that open each record</p>
       <div class="ai-section-title">Conversation memory</div>
       <p>Store a short preference for your next questions (local browser only).</p>
       <textarea id="aiMemoryNote" class="ai-memory-input" maxlength="1500" placeholder="e.g. Prefer NET RM; compare the same lane and container size; always cite invoice evidence."></textarea>
@@ -128,6 +130,12 @@
      modelStatus.textContent='AI status endpoint returned an invalid response. Make sure the latest server.py is running.';
      return;
    }
+   const chip=document.getElementById('aiEngineChip');
+   panel.classList.toggle('ai-claude-on',!!status.claude);
+   if(chip){if(status.claude){chip.dataset.state='ready';chip.textContent='AI: Claude · '+(status.claudeModel||'');}
+     else{chip.dataset.state='local';chip.textContent='AI key not set — answering with the built-in engine';}}
+   if(status.claude){modelStatus.hidden=true;return;}
+   modelStatus.hidden=false;
    if(status.synthesisAvailable){
      modelStatus.dataset.state='ready';
      modelStatus.textContent='AI model configured ('+(status.model||'default')+'). This checks configuration only; ask a web research question to test the connection.';
@@ -177,10 +185,14 @@
  panel.querySelectorAll('[data-ai-ask]').forEach(b=>b.addEventListener('click',()=>{if(b.hasAttribute('data-ai-web'))setScope('web');q.value=b.dataset.aiAsk;submit();}));
  panel.addEventListener('click',e=>{const b=e.target.closest('[data-ai-follow]');if(!b)return;q.value=b.dataset.aiFollow;submit();});
  for(const entry of chatHistory){
+   if(entry.mode==='ai'){result.insertAdjacentHTML('beforeend',`<div class="ai-user-message">${escapeHtml(entry.question)}</div>`);renderAI({answer:entry.answer,refs:entry.refs||{},followups:[],steps:[],saved:true});continue;}
    result.insertAdjacentHTML('beforeend',`<div class="ai-user-message">${escapeHtml(entry.question)}</div><article class="ai-result ai-history-entry"><div class="ai-answer-header"><span class="ai-label" style="color:#0b827b">Saved conversation · ${escapeHtml(entry.mode)}</span><p>${escapeHtml(entry.answer)}</p></div></article>`);
  }
  if(chatHistory.length)document.getElementById('aiWelcome').classList.add('hide');
  form.addEventListener('submit',e=>{e.preventDefault(); submit();});
+ q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}});
+ result.addEventListener('click',e=>{const b=e.target.closest('[data-ai-ref]');if(b){e.preventDefault();openRef(b.dataset.aiRef);return;}
+   const c=e.target.closest('[data-ai-copy]');if(c){const art=c.closest('.ai-result');const txt=art?.dataset.raw||art?.innerText||'';navigator.clipboard?.writeText(txt).then(()=>{c.textContent='Copied ✓';setTimeout(()=>c.textContent='Copy',1500)}).catch(()=>{});}});
 
  function verifyLocalAnswer(data){
    if(data.strictFeeType!=='bill_of_lading')return;
@@ -303,37 +315,98 @@
       ${note}</div></article>`;
    result.insertAdjacentHTML('beforeend',html);
  }
+ // 1C27: Claude answers — a small, safe markdown renderer (escaped first), with record buttons for [fee:123] etc.
+ const REF_RX=/\[((?:fee|quote|review|packing):[\w-]{1,64})\]/g;
+ function refChip(ref,refs){const label=(refs&&refs[ref])||ref;const kind=ref.split(':')[0];const icon={fee:'₨',quote:'◇',review:'✓',packing:'▤'}[kind]||'•';
+   const short=label.length>34?label.slice(0,33)+'…':label;
+   return `<button type="button" class="ai-ref" data-ai-ref="${escapeHtml(ref)}" title="${escapeHtml(label)} — open">${icon} ${escapeHtml(short)}</button>`;}
+ function mdInline(t,refs){
+   let h=escapeHtml(t);
+   const codes=[];h=h.replace(/`([^`]+)`/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});
+   h=h.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*\w])\*(?!\s)([^*]+?)\*(?!\w)/g,'$1<em>$2</em>');
+   h=h.replace(/\[([^\]]{1,120})\]\((https?:\/\/[^\s)]+)\)/g,(m,txt,url)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${txt}</a>`);
+   h=h.replace(REF_RX,(m,ref)=>refChip(ref,refs));
+   return h.replace(/\u0000(\d+)\u0000/g,(m,i)=>`<code>${codes[Number(i)]}</code>`);}
+ function md(raw,refs){
+   const lines=String(raw||'').replace(/\r/g,'').split('\n');let out='',i=0,list='';
+   const close=()=>{if(list){out+=`</${list}>`;list='';}};
+   while(i<lines.length){const ln=lines[i];const t=ln.trim();
+     if(/^```/.test(t)){close();let code='';i++;while(i<lines.length&&!/^```/.test(lines[i].trim())){code+=lines[i]+'\n';i++;}i++;out+=`<pre class="ai-code">${escapeHtml(code)}</pre>`;continue;}
+     if(/^\|.*\|\s*$/.test(t)&&i+1<lines.length&&/^\|?\s*:?-{2,}/.test(lines[i+1].trim())){close();
+       const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const head=cells(t);i+=2;const body=[];
+       while(i<lines.length&&/^\|.*\|\s*$/.test(lines[i].trim())){body.push(cells(lines[i]));i++;}
+       const num=c=>/^(RM\s?)?-?[\d,]+(\.\d+)?%?$/.test(c.replace(/\*\*/g,''));
+       out+=`<div class="ai-compare-scroll"><table class="ai-compare-table ai-md-table"><thead><tr>${head.map(c=>`<th>${mdInline(c,refs)}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td${num(c)?' class="num"':''}>${mdInline(c,refs)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;continue;}
+     const hd=/^(#{1,4})\s+(.+)$/.exec(t);if(hd){close();out+=`<h4 class="ai-md-h${hd[1].length}">${mdInline(hd[2],refs)}</h4>`;i++;continue;}
+     const ul=/^[-*•]\s+(.+)$/.exec(t),ol=/^\d+[.)]\s+(.+)$/.exec(t);
+     if(ul||ol){const want=ul?'ul':'ol';if(list!==want){close();out+=`<${want}>`;list=want;}out+=`<li>${mdInline((ul||ol)[1],refs)}</li>`;i++;continue;}
+     if(/^(-{3,}|\*{3,})$/.test(t)){close();out+='<hr>';i++;continue;}
+     if(!t){close();i++;continue;}
+     close();let para=t;i++;
+     while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|[-*•]\s|\d+[.)]\s|\||```)/.test(lines[i].trim())){para+='\n'+lines[i].trim();i++;}
+     out+=`<p>${mdInline(para,refs).replace(/\n/g,'<br>')}</p>`;}
+   close();return out;}
+ function openRef(ref){
+   const [kind,id]=String(ref).split(':');
+   const tab=v=>document.querySelector(`.viewtab[data-view="${v}"]`);
+   if(kind==='fee'){if(typeof detail==='function')detail(Number(id));return;}
+   if(kind==='quote'||kind==='review'){
+     const view=kind==='quote'?'quotation':'verification',frame=document.getElementById(kind==='quote'?'quotationFrame':'verificationFrame');
+     tab(view)?.click();panel.classList.add('hide');
+     const hash=(kind==='quote'?'quote=':'review=')+id;
+     if(frame){try{if(frame.contentWindow&&frame.contentWindow.location.pathname.endsWith('.html'))frame.contentWindow.location.hash=hash;else frame.src=frame.src.split('#')[0]+'#'+hash;}catch(_){frame.src=frame.src.split('#')[0]+'#'+hash;}}
+     return;}
+   if(kind==='packing'){tab('packing')?.click();panel.classList.add('hide');let n=0;const t=setInterval(()=>{if(window.BMPackingPage?.openSaved){clearInterval(t);window.BMPackingPage.openSaved(id);}else if(++n>40)clearInterval(t);},150);}
+ }
+ function renderAI(data){
+   const refs=data.refs||{};
+   const steps=(data.steps||[]);
+   const stepsHtml=steps.length?`<details class="ai-steps"><summary>Looked up ${steps.length} ${steps.length===1?'source':'sources'} · ${escapeHtml([...new Set(steps.map(s=>s.label))].slice(0,4).join(' · '))}</summary><ol>${steps.map(s=>`<li><b>${escapeHtml(s.label)}</b>${Object.keys(s.input||{}).length?` <small>${escapeHtml(Object.entries(s.input).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' · ').slice(0,180))}</small>`:''}</li>`).join('')}</ol></details>`:'';
+   const follow=(data.followups||[]).length?`<div class="ai-followups"><span>Ask next</span>${data.followups.map(x=>`<button type="button" data-ai-follow="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:'';
+   const notice=data.aiNotice?`<p class="ai-research-note">${escapeHtml(data.aiNotice)}</p>`:'';
+   const web=(data.webSources||[]).filter(x=>/^https?:\/\//i.test(x.url||''));
+   const webHtml=web.length?`<details class="ai-steps"><summary>Web sources · ${web.length}</summary><ol>${web.map(x=>`<li><a href="${escapeHtml(x.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(x.title||x.url)}</a></li>`).join('')}</ol></details>`:'';
+   const html=`<article class="ai-result ai-claude-result"><div class="ai-answer-header"><span class="ai-label">${data.saved?'Saved answer':'BoilerMech AI'}</span><button type="button" class="ai-copy" data-ai-copy>Copy</button></div><div class="ai-answer-body ai-md">${md(data.answer,refs)}</div>${stepsHtml}${webHtml}${follow}${notice}${data.model?`<p class="ai-footnote">Claude · ${escapeHtml(data.model)} · figures come from your records; check important ones with the record buttons.</p>`:''}</article>`;
+   result.insertAdjacentHTML('beforeend',html);
+   const art=result.lastElementChild;art.dataset.raw=String(data.answer||'').replace(REF_RX,'');
+ }
  async function submit(){
    const question=q.value.trim(); if(!question||pendingRequest) return;
    if(location.protocol==='file:'){ result.insertAdjacentHTML('beforeend',`<div class="ai-service-hint">AI needs the local Python Server. Run <strong>START_HERE_WINDOWS.bat</strong> and open <strong>http://127.0.0.1:18765</strong>. Your existing records remain available in Journey and Data Table.</div>`); return;}
    const scope=currentScope;
    const request=new AbortController();
    pendingRequest=request;
-   const timeout=setTimeout(()=>request.abort(),scope==='local'?25000:40000);
+   const timeout=setTimeout(()=>request.abort(),200000);   // 1C27: Claude may look up several sources
+   const job='ai'+Math.random().toString(36).slice(2,12);let poll=null;
    askBtn.disabled=true; document.getElementById('aiWelcome').classList.add('hide');
-   result.insertAdjacentHTML('beforeend',`<div class="ai-user-message">${escapeHtml(question)}</div><div class="ai-loading"><div class="ai-spin"></div>${scope==='local'?'Searching logistics records…':'Searching available evidence…'}</div>`);
+   result.insertAdjacentHTML('beforeend',`<div class="ai-user-message">${escapeHtml(question)}</div><div class="ai-loading"><div class="ai-spin"></div><span class="ai-loading-text">Thinking…</span></div>`);
    const loading=result.lastElementChild;
+   q.value='';
+   poll=setInterval(async()=>{try{const r=await fetch('/api/scan/progress?job='+job,{cache:'no-store'});const p=await r.json();const st=String(p.stage||'');if(st.startsWith('ai:')){const el=loading.querySelector('.ai-loading-text');if(el)el.textContent=st.slice(3)+'…';}}catch(_){}} ,1200);
    let ids=null;
    try{
      if(document.getElementById('aiUseFilters').checked && scope!=='web' && typeof RECORDS!=='undefined' && typeof matches==='function') ids=RECORDS.filter(r=>matches(r)).map(r=>r.id);
-     const response=await fetch('/api/assistant',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,recordIds:ids,scope,history:chatHistory.slice(-6),memory:scope==='web'?'':aiMemoryInput.value.trim()}),signal:request.signal});
+     const response=await fetch('/api/assistant',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Scan-Job':job},body:JSON.stringify({question,recordIds:ids,scope,history:chatHistory.slice(-6).map(h=>({question:h.question,answer:h.answer})),memory:scope==='web'?'':aiMemoryInput.value.trim()}),signal:request.signal});
      const data=await response.json(); if(!response.ok) throw new Error(data.error||`HTTP ${response.status}`);
      if(pendingRequest!==request)return;
      loading.remove();
-     if(data.mode==='local') verifyLocalAnswer(data);
-     if(data.mode==='web') renderWeb(data); else renderLocal(data);
-     chatHistory.push({question,answer:String(data.answer||'').slice(0,4500),mode:data.mode==='web'?'web':'local',when:new Date().toISOString()});
+     if(data.mode==='ai'){renderAI(data);}
+     else{
+       if(data.mode==='local') verifyLocalAnswer(data);
+       if(data.aiNotice)result.insertAdjacentHTML('beforeend',`<div class="ai-service-hint">${escapeHtml(data.aiNotice)} — answered with the built-in engine.</div>`);
+       if(data.mode==='web') renderWeb(data); else renderLocal(data);}
+     chatHistory.push({question,answer:String(data.answer||'').slice(0,6000),mode:data.mode==='ai'?'ai':data.mode==='web'?'web':'local',refs:data.mode==='ai'?(data.refs||{}):undefined,when:new Date().toISOString()});
      if(chatHistory.length>30)chatHistory.splice(0,chatHistory.length-30);
      writeStorage(CHAT_KEY,chatHistory);
    }catch(err){
      if(pendingRequest!==request)return;
      loading.remove();
      const message=err.name==='AbortError'
-       ? (scope==='local'?'The logistics data request timed out. Check the local server connection and try again.':'The request timed out. For company records, switch to Logistics data and try again.')
+       ? 'The answer took too long. Try a narrower question (one project, one fee or one period) and ask again.'
        : err instanceof SyntaxError?'The server returned an invalid response. Refresh the page and retry.':err instanceof TypeError?'Could not reach the local server. Check that the Windows starter is running.':err.message;
      result.insertAdjacentHTML('beforeend',`<div class="ai-service-hint" role="alert">${escapeHtml(message)}</div>`);
    }finally{
-     clearTimeout(timeout);
+     clearTimeout(timeout);if(poll)clearInterval(poll);
      if(pendingRequest===request){pendingRequest=null;askBtn.disabled=false;}
    }
  }

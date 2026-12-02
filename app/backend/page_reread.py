@@ -125,6 +125,13 @@ def number_settles_date(short, ref, date, votes, future):
             if len(tied) == 1:
                 return tied[0], ('Invoice date readings were split between %s and %s; %s matches the invoice number %s '
                                  '— check the date' % (date, tied[0], tied[0], ref))
+            # 1C28: the strongest date rests on one reading only and its month is not the number's ("24/03/2026" for
+            # IVL-2609/…), while one other reading is (24/09/2026 from a bent "2410912026"): the number settles it.
+            # Several readings that agree still decide on their own.
+            agree = [d for d in votes if d != date and d[8:10] == yy and d[3:5] == mm]
+            if len(agree) == 1 and date[8:10] == yy and votes.get(date, 0) <= 1:
+                return agree[0], ('Invoice date readings were %s and %s; %s matches the invoice number %s — check the date'
+                                  % (date, agree[0], agree[0], ref))
     if not date and future:
         dm, n = Counter(), Counter()
         for d, v in future.items():
@@ -139,6 +146,20 @@ def number_settles_date(short, ref, date, votes, future):
                     return fixed, ('Invoice date read as %s/20%s (a year that cannot be); the invoice number %s says '
                                    '20%s — check the date' % (top, have, ref, yy))
     return None
+
+
+_MON = ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC')
+
+
+def _printed_whole(date, evidence):
+    """True when the dd/mm/yyyy date stands on its evidence line with real separators (11/02/2026, 12-DEC-26)."""
+    m = re.match(r'^(\d{2})/(\d{2})/(\d{4})$', str(date or ''))
+    if not m:
+        return False
+    d, mo, y = m.groups()
+    day = r'0?' + str(int(d)) if d.startswith('0') else d
+    mon = '(?:%s|%s|%s)' % (mo, str(int(mo)), _MON[int(mo) - 1])
+    return bool(re.search(r'(?<!\d)%s\s*[/.\-]\s*%s\s*[/.\-]\s*(?:%s|%s)(?!\d)' % (day, mon, y, y[2:]), str(evidence), re.I))
 
 
 def improve_header(parsed, hr, first_lines, detect_supplier, detect_invoice_ref, detect_dates):
@@ -160,18 +181,25 @@ def improve_header(parsed, hr, first_lines, detect_supplier, detect_invoice_ref,
     votes = Counter()
     future = Counter()                                # V1C22: whole dates whose only fault is the year
     first_date = parsed.get('invoiceDate') or ''
-    for src in (first_lines, lines, hr['pos']):
+    def vote(src, weight=1):
         d = detect_dates(src, short).get('invoiceDate')
         if plausible(d):
-            votes[d] += 1
+            votes[d] += weight
         elif d:
-            future[d] += 1
+            future[d] += weight
+    vote(first_lines)
+    # 1C28: the two 300 dpi readings come from one image; when both had to piece the date together from the same bent
+    # text ("DATE 21102/2026" twice: a slash read as 1) that is one reading, not two votes against a clean
+    # "DATE 11/02/2026". Two clean readings ("12-DEC-26" twice) still count twice.
+    f1, f2 = detect_dates(lines, short), detect_dates(hr['pos'], short)
+    d1, d2 = f1.get('invoiceDate'), f2.get('invoiceDate')
+    e1, e2 = ((f.get('dateEvidence') or {}).get('invoiceDate') or '' for f in (f1, f2))
+    bent_twice = bool(d1) and d1 == d2 and not _printed_whole(d1, e1) and not _printed_whole(d2, e2)
+    vote(lines)
+    if not bent_twice:
+        vote(hr['pos'])
     if hr.get('dropout'):
-        d = detect_dates(hr['dropout'], short).get('invoiceDate')
-        if plausible(d):
-            votes[d] += 1
-        elif d:
-            future[d] += 1
+        vote(hr['dropout'])
     crop = HF.label_crop(hr['image'], hr['words'], DATE_LABELS, width=0.22)
     if crop is not None:
         from invoice_scanner import ddmmyyyy
@@ -190,6 +218,11 @@ def improve_header(parsed, hr, first_lines, detect_supplier, detect_invoice_ref,
             parsed['invoiceDate'] = top
             changed.append('invoiceDate')
     parsed['_dateVotes'] = votes.get(parsed.get('invoiceDate') or '', 0)
+    if len(votes) > 1:
+        # 1C28: the readings disagree (a stamp over the date): say so instead of trusting one silently
+        parsed.setdefault('ocrWarnings', []).append('Invoice date readings disagree (%s) — check the date on the PDF'
+                                                     % ' / '.join(sorted(votes)))
+        parsed['invoiceDateUncertain'] = True
     if HF.shapes(short):
         date = parsed.get('invoiceDate') or ''
         readings = [parsed.get('invoiceRef') or '']
