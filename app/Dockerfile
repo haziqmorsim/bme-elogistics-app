@@ -13,6 +13,8 @@ COPY requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . ./
+# compiled once here, so every OCR page worker starts without compiling the code again
+RUN python -m compileall -q . || true
 
 ENV PYTHONUNBUFFERED=1 \
     BM_HOSTED=1 \

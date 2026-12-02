@@ -36,7 +36,7 @@ check("notifications for 'Manager Approved' and invoice finalize", "('quotation'
 # ── static: UI ──
 check('library filter has Manager Approved', '<option>Manager Approved</option>' in wbhtml)
 check('manager button says approve · wait for invoice', 'Approve · wait for invoice' in wbhtml)
-check('COO card explains the invoice finalizes', 'finalized and locked automatically when you approve' in wbhtml)
+check('COO and manager cards carry no long explanation (1C26: removed on request)', 'finalized and locked automatically when you approve' not in wbhtml and 'Check or adjust details and pricing' not in wbhtml)
 check('KPI tile for waiting quotations', "['Manager Approved',by('Manager Approved'),'Waiting for invoice']" in wbjs)
 check('a quotation waiting for the invoice is locked for editing', "const waiting=stage==='Manager Approved',locked=stage==='Finalized'||waiting;" in wbjs)
 check('manager may withdraw the approval', "stage.includes('Manager Approved')" in wbjs and 'Withdraw approval' in wbjs)

@@ -10,6 +10,21 @@ from pathlib import Path
 import json, os, subprocess, sys, tempfile, signal
 
 
+def _cpu_quota():
+    """CPUs this container may really use (cgroup quota), or None when there is no limit (a PC)."""
+    try:
+        q, period = open('/sys/fs/cgroup/cpu.max').read().split()[:2]
+        return None if q == 'max' else int(q) / int(period)
+    except (OSError, ValueError):
+        pass
+    try:
+        q = int(open('/sys/fs/cgroup/cpu/cpu.cfs_quota_us').read())
+        p = int(open('/sys/fs/cgroup/cpu/cpu.cfs_period_us').read())
+        return None if q <= 0 else q / p
+    except (OSError, ValueError):
+        return None
+
+
 def scan_batch(blob, pages, ocr=True):
     from invoice_scanner import scan_pdf
     ordered_pages = list(dict.fromkeys(int(p) for p in pages))
@@ -82,6 +97,8 @@ def scan_batch(blob, pages, ocr=True):
         page_map = {}
         # 1C23: one page per core, keeping one core for the PC (each page worker runs single-threaded Tesseract)
         workers=max(2,min(6,(os.cpu_count() or 2)-1,len(ordered_pages)))
+        if _cpu_quota() is not None and _cpu_quota()<1.5:
+            workers=1   # 1C26: a cloud server with one CPU (Vercel): pages one after the other finish sooner each
         with ThreadPoolExecutor(max_workers=workers) as pool:
             waiting = iter(ordered_pages)
             running = {}

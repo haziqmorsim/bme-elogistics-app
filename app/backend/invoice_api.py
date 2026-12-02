@@ -59,14 +59,11 @@ def validate_and_import(db_path, baseline_path, request):
     ref=clean(doc.get('invoiceRef'),100)
     supplier=clean(doc.get('supplier'),180)
     if not ref or not supplier: raise ValueError('Verified supplier and invoice number are required')
-    # V26A: the operator must verify invoice source pages and explicitly count
-    # billable source rows. OCR candidate count alone is not proof of completeness.
-    if doc.get('sourcePagesReviewed') is not True:
-        raise ValueError('Check the original PDF page by page and confirm fee-row coverage before importing')
+    # 1C26: the manual "count the fee rows" sign-off was removed (the scan proves the amounts against the printed
+    # totals; every line is still confirmed one by one). An older page that still sends a count is checked as before.
     source_count=doc.get('verifiedSourceFeeCount')
-    if isinstance(source_count,bool) or not isinstance(source_count,(int,float)) or not float(source_count).is_integer() or source_count<0:
-        raise ValueError('Provide a verified integer source fee-row count from the original PDF')
-    if int(source_count)!=len(doc.get('fees') or []):
+    if source_count not in (None,'') and not isinstance(source_count,bool) and isinstance(source_count,(int,float)) \
+            and float(source_count).is_integer() and int(source_count)!=len(doc.get('fees') or []):
         raise ValueError('Original PDF fee-row count does not match reviewed fee candidates; add every missing charge before importing')
     if str(doc.get('documentType') or '').upper() == 'MULTI_SUPPLIER_COMPARISON':
         raise ValueError('Multi-supplier quotation comparison cannot be imported as a single invoice. Use Quotation Workspace.')

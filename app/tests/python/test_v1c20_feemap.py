@@ -102,7 +102,7 @@ ids = sorted(int(x['id']) for x in d['comparable'])
 check('history: “Transport BSB to Soon Hoe Packing” finds the same transport under other names', ids == [1, 2], d['comparable'])
 check('… the route comes from the fee name', d['route'] == {'origin': 'BSB', 'destination': 'SOON HOE PACKING', 'fromFeeName': True} and d['feeType'] == 'Land transport / haulage', d.get('route'))
 rv = {int(x['id']): x for x in d['review']}
-check('… another destination sharing a word is not this route', 3 in rv and not rv[3]['routeMatches'], rv.get(3))
+check('… another destination sharing a word is not this route (1C26: other lanes are not shown, only counted)', 3 not in rv and d.get('otherRouteCount', 0) >= 1 and 'other routes are not shown' in d['note'], (rv.get(3), d.get('otherRouteCount')))
 check('… a surcharge with the same word is left out', 4 not in rv and 4 not in ids)
 check('… a bundle is shown for review only', 5 in rv and 'Related fee' in rv[5]['reason'])
 check('… a different fee is left out', 6 not in rv and 6 not in ids)

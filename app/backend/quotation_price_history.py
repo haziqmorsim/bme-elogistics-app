@@ -61,7 +61,7 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
     if not tonnage:tonnage=next((v for v in want.vehicle if v.endswith('T') and v[0].isdigit()),'')
     if not length_ft:length_ft=next((v for v in want.vehicle if v.endswith('FT')),'')
     if not container and len(want.containers)==1:container=next(iter(want.containers))
-    out=[];seen=set()
+    out=[];seen=set();other_route=0
     for row in rows:
         if not isinstance(row,dict) or row.get('_archived') or row.get('basis')!='ACTUAL':continue
         currency=norm(row.get('currency') or row.get('currencyCode') or 'MYR')
@@ -75,6 +75,13 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
         if not relation:continue
         route_matches=route_complete and fee_map.place_match(route_o,row.get('origin'),row.get('sourceFrom'),got.origin) \
             and fee_map.place_match(route_d,row.get('dest'),row.get('sourceTo'),got.destination)
+        row_from=next((str(v) for v in (row.get('origin'),row.get('sourceFrom'),got.origin) if v),'')
+        row_to=next((str(v) for v in (row.get('dest'),row.get('sourceTo'),got.destination) if v),'')
+        if route_complete and not route_matches and (
+                (row_to and not fee_map.place_match(route_d,row.get('dest'),row.get('sourceTo'),got.destination)) or
+                (row_from and not fee_map.place_match(route_o,row.get('origin'),row.get('sourceFrom'),got.origin))):
+            other_route+=1   # 1C26: another lane (e.g. to Surabaya when Kuching was asked) — not shown at all
+            continue
         vendor=str(row.get('supplier') or '')
         if supplier and not supplier_history_matches(supplier, vendor, row.get('supplierFull')):continue
         value=num(row.get('netRM'))
@@ -113,13 +120,15 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
         seen.add(ident)
         why=('Matching route, fee, UOM and available equipment' if comparable else
              'Related fee (a bundle or an extra detail), not the same charge; reference only' if relation!='same' else
-             'Route differs or is missing; reference only' if not route_matches else
+             'Route not recorded on this invoice line; reference only' if not route_matches else
              'Fee lacks fee-level verification, or UOM / equipment differs; not a certified unit rate')
         out.append({'id':str(row.get('id') or ''),'invoice':str(row.get('invoiceRef') or 'Not stated'),'date':date,
                     'supplier':vendor,'fee':description,'mappedAs':got.label,'net':round(value,2),'quantity':qty,'uom':str(row.get('uom') or ''),
                     'unitRate':round(value/qty,2) if comparable else None,'source':source,'year':date[:4],
                     'auditEvidence':audit_state or ('Verification record' if evidence_trusted else 'Not independently verified'),
                     'comparable':comparable,'routeMatches':bool(route_matches),'reason':why,
+                    'origin':row_from,'destination':row_to,'container':observed_container,'tonnage':observed_t,'lengthFt':observed_ft,
+                    'project':str(row.get('projectNo') or row.get('shipment') or ''),'evidenceTrusted':evidence_trusted,
                     # V1C·20: same fee and same route, but not certified (Excel register, other UOM / equipment): a guide only
                     'sameFeeSameRoute':bool(relation=='same' and route_matches and same_equipment),
                     'indicativeRate':round(value/guide_qty,2) if relation=='same' and route_matches and same_equipment and guide_qty and guide_qty>0 else None,
@@ -131,7 +140,8 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
     note=('No certified same-route ACTUAL rate available; reference records below are not directly comparable.' if not comparable else
           'Comparable rates require fee-level verification, exact route, same fee, UOM and equipment; other records are shown separately for review.')
     if not route_complete:note='Fill Origin and Destination (or write the route in the fee name, e.g. “Transport BSB to Soon Hoe Packing”) to compare rates. '+note
-    return {'comparable':comparable,'review':review,'matchingCount':len(out),
+    if other_route:note+=' %d record(s) of this fee on other routes are not shown.'%other_route
+    return {'comparable':comparable,'review':review,'matchingCount':len(out),'otherRouteCount':other_route,
             'feeType':want.label or 'Not recognised — matched by spelling','route':{'origin':route_o,'destination':route_d,'fromFeeName':bool(want.origin or want.destination)},
             'criteria':{'fee':fee,'feeType':want.label,'origin':route_o,'destination':route_d,'supplier':supplier or 'Any supplier','uom':uom,'tonnage':tonnage,'lengthFt':length_ft,'container':container,'currency':'MYR'},
             'note':note}
