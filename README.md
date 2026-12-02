@@ -116,7 +116,8 @@ The repository deploys as a **container** (Vercel Container Runtime): `Dockerfil
 **Tesseract OCR** engine, so scanned invoices, quotations and pictures are read exactly as on the PC.
 
 1. **Vercel → Add New → Project → Import** this GitHub repository. Framework preset: **Container** (set by
-   `vercel.json`). Leave Build / Output settings empty.
+   `vercel.json`). Leave Build / Output settings empty. Root Directory: the top folder (recommended) or `app` —
+   both have a `Dockerfile` and a `vercel.json`.
 2. **Settings → Environment Variables** (Production + Preview) — copy the values from your own `.env` files:
 
    | Name | Value |

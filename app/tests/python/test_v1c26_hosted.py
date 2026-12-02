@@ -198,5 +198,11 @@ check('BM_DB_SESSION_MODE=1 keeps the session pooler', db_backend.pooler_dsn(P +
 os.environ.pop('BM_DB_SESSION_MODE', None)
 check('vercel.json: Tokyo, next to Supabase', vj.get('regions') == ['hnd1'], vj)
 
+# ── Vercel "Root Directory" = app/ works too (own Dockerfile, .dockerignore, vercel.json) ──
+d2 = (HERE / 'Dockerfile').read_text()
+check('app/Dockerfile: same set-up, paths from app/', 'tesseract-ocr' in d2 and 'COPY requirements.txt' in d2 and 'COPY . ./' in d2 and 'BM_HOSTED=1' in d2 and 'app/' not in d2.split('nothing secret')[1])
+check('app/.dockerignore: .env and tests kept out', '**/.env*' in (HERE / '.dockerignore').read_text() and '\ntests\n' in (HERE / '.dockerignore').read_text())
+check('app/vercel.json: container, Tokyo', json.loads((HERE / 'vercel.json').read_text()) == vj)
+
 print(f'{passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
