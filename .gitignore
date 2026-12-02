@@ -1,0 +1,17 @@
+.env*
+!.env*.example
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+*.log
+supplier_quote_sources/
+.land_import_staging/
+invoice_pdf_storage/_pending/
+# company data — kept on the PC / in Supabase + R2, never in this public repository
+app/invoice_pdf_storage/
+app/invoice_sources_pending_review/
+app/quotation_source_evidence/
+app/excel_source_library/
+*.pdf
+*.msg
+app/web/excel_unified_records.js
