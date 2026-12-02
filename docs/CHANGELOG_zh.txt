@@ -1388,6 +1388,13 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 29 版（1C29）——Ask AI 可以免费用；登入画面的车开慢一点：
+         - Ask AI 多了免费选项：Google Gemini 免费额度（aistudio.google.com/apikey 拿 key，不用信用卡）。
+           设 GEMINI_API_KEY（Vercel 环境变量，或电脑 app\.env.ai）就用 Gemini 回答，同样会查费用、历史价格、project、
+           quotation、发票、packing list、journey，同样有记录按钮；没有网络搜索。每天有次数上限，用完会自动换另一个
+           免费模型，全部用完就用内建引擎回答到第二天。注意：免费版 Google 可能会用送过去的问题和资料改进产品，也可能有
+           人看到；机密资料请用付费的 Claude。两个 key 都设时用 Claude（BM_AI_PROVIDER=gemini 可强制用 Gemini）。
+         - 登入 / 注册画面的 3D 影片：公路车队那一段车速太快，现在大约慢一半多（重型车队的速度）。
        · 第 28 版（1C28）——Ask AI 接 Claude；报价和发票 OCR 更准：
          - Ask AI：设定了 Claude 的 API key（Vercel 的 ANTHROPIC_API_KEY，或电脑上 app\.env.ai）就由 Claude 回答，
            中文 / English / Bahasa 都可以问。它会自己去查：实际付过的费用、历史价格、project、quotation、

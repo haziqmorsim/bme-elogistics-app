@@ -40,8 +40,30 @@ def api_key():
     return (os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('BM_ANTHROPIC_API_KEY') or _file_value('ANTHROPIC_API_KEY')).strip()
 
 
+# 1C29: a free option — Google Gemini's free tier (a key from aistudio.google.com/apikey, no card), through its
+# OpenAI-compatible endpoint. Used when GEMINI_API_KEY is set and no Claude key is (BM_AI_PROVIDER=gemini forces it).
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
+GEMINI_MODELS = ('gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite')   # free-tier models, tried in order
+
+
+def gemini_key():
+    return (os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY') or _file_value('GEMINI_API_KEY')).strip()
+
+
+def provider():
+    want = (os.environ.get('BM_AI_PROVIDER') or _file_value('BM_AI_PROVIDER') or '').strip().lower()
+    if want in ('gemini', 'google') and gemini_key():
+        return 'gemini'
+    if want in ('claude', 'anthropic') and api_key():
+        return 'claude'
+    return 'claude' if api_key() else 'gemini' if gemini_key() else ''
+
+
 def model():
-    return (os.environ.get('BM_AI_MODEL') or _file_value('BM_AI_MODEL') or DEFAULT_MODEL).strip()
+    chosen = (os.environ.get('BM_AI_MODEL') or _file_value('BM_AI_MODEL') or '').strip()
+    if provider() == 'gemini':
+        return chosen if chosen.startswith(('gemini', 'gemma')) else GEMINI_MODELS[0]
+    return chosen if chosen and not chosen.startswith(('gemini', 'gemma')) else DEFAULT_MODEL
 
 
 _WEB_OFF = {'off': False}
@@ -86,11 +108,13 @@ def web_enabled():
 
 
 def configured():
-    return bool(api_key()) and os.environ.get('BM_AI_DISABLED') != '1'
+    return bool(provider()) and os.environ.get('BM_AI_DISABLED') != '1'
 
 
 def status():
-    return {'claude': configured(), 'claudeModel': model() if configured() else '', 'provider': 'Anthropic Claude' if configured() else ''}
+    on = configured()
+    name = ('Google Gemini (free tier)' if provider() == 'gemini' else 'Anthropic Claude') if on else ''
+    return {'claude': on, 'claudeModel': model() if on else '', 'provider': name, 'aiProvider': provider() if on else ''}
 
 
 SYSTEM = """You are BoilerMech AI, the logistics assistant inside "BoilerMech Logistics", the internal web app of Boilermech Sdn Bhd — a Malaysian boiler manufacturer in Subang, Selangor that ships boilers, pressure parts and accessories by road and sea (mostly from Port Klang / Westports to Sabah, Sarawak and overseas: Indonesia, Vietnam, the Philippines, Africa…). The people asking are the logistics team, managers and the COO. Many of them are not logistics experts, so be the knowledgeable colleague who makes their work easier.
@@ -193,11 +217,7 @@ def _today():
     return now.strftime('%A %d %B %Y')
 
 
-def ask(ctx, question, history=None, memory='', user=None, progress=None):
-    """One question → {'mode': 'ai', 'answer', 'followups', 'steps', 'refs', 'model', 'usage'}. Raises AIUnavailable."""
-    if not configured():
-        raise AIUnavailable('No AI key configured.')
-    m = model()
+def _system_and_messages(question, history, memory, user):
     who = ''
     if user:
         who = '\nThe person asking: %s (role: %s).' % (str(user.get('displayName') or user.get('username') or 'a user')[:60], str(user.get('role') or 'user')[:20])
@@ -210,6 +230,122 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None):
         if q and a:
             messages += [{'role': 'user', 'content': q}, {'role': 'assistant', 'content': a}]
     messages.append({'role': 'user', 'content': str(question)[:4000]})
+    return system, messages
+
+
+def _finish(text, steps, refs, m, usage, web_sources, engine):
+    followups = []
+    m2 = re.search(r'\n?\s*FOLLOWUPS?\s*[:：]\s*(.+?)\s*$', text, re.S)
+    if m2:
+        followups = [x.strip(' -•"\'') for x in re.split(r'\s*\|\s*', m2.group(1)) if 3 <= len(x.strip()) <= 160][:3]
+        text = text[:m2.start()].rstrip()
+    if not text:
+        raise AIUnavailable('The AI service returned an empty answer.')
+    used = {r: refs[r] for r in re.findall(r'\[((?:fee|quote|review|packing):[\w-]{1,64})\]', text) if r in refs}
+    return {'mode': 'ai', 'answer': text, 'followups': followups, 'steps': steps, 'refs': used or {}, 'model': m, 'usage': usage,
+            'webSources': web_sources[:8], 'title': '', 'engine': engine}
+
+
+def _post_gemini(body, timeout):
+    import requests
+    last = None
+    for wait in (0, 3, 8):
+        if wait:
+            time.sleep(wait)
+        try:
+            r = requests.post(os.environ.get('BM_AI_API_URL') or GEMINI_URL, timeout=timeout, json=body, headers={
+                'Authorization': 'Bearer ' + gemini_key(), 'content-type': 'application/json'})
+        except Exception as exc:  # network
+            last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
+            continue
+        if r.status_code == 200:
+            return r.json()
+        try:
+            err = r.json()
+            err = err[0] if isinstance(err, list) and err else err
+            msg = (err.get('error') or {}).get('message') or r.text[:200]
+        except Exception:
+            msg = r.text[:200]
+        if r.status_code in (401, 403):
+            raise AIUnavailable('The Gemini key was refused (%s). Check GEMINI_API_KEY.' % r.status_code, r.status_code)
+        if r.status_code in (400, 404, 413, 422):
+            raise AIUnavailable('The AI service rejected the request: %s' % msg[:300], r.status_code)
+        last = AIUnavailable('The free AI quota is used up for now or the service is busy (%s): %s' % (r.status_code, msg[:160]), r.status_code)
+        if r.status_code not in (429, 500, 502, 503):
+            break
+    raise last or AIUnavailable('The AI service did not answer.')
+
+
+def _ask_gemini(ctx, question, history, memory, user, progress):
+    """The same tool loop on Gemini's OpenAI-compatible chat completions (no web search on the free tier)."""
+    system, msgs = _system_and_messages(question, history, memory, user)
+    messages = [{'role': 'system', 'content': system}] + msgs
+    tools = [{'type': 'function', 'function': {'name': t['name'], 'description': t.get('description', ''),
+                                               'parameters': t.get('input_schema') or {'type': 'object', 'properties': {}}}}
+             for t in ai_tools.schemas()]
+    chosen = model()
+    models = [chosen] + [x for x in GEMINI_MODELS if x != chosen]
+    steps, refs, usage = [], {}, {'input': 0, 'output': 0}
+    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or 170)
+    text, m = '', models[0]
+    for step in range(MAX_STEPS + 1):
+        last = step == MAX_STEPS or time.time() > deadline - 25
+        if progress:
+            progress('Thinking' if not steps else 'Writing the answer' if last else 'Thinking')
+        res = None
+        while res is None:
+            body = {'model': m, 'messages': messages, 'tools': tools, 'tool_choice': 'none' if last else 'auto'}
+            try:
+                res = _post_gemini(body, timeout=max(20, min(110, deadline - time.time())))
+            except AIUnavailable as exc:
+                # a model this key cannot use, or its free quota spent: the next free model
+                if exc.status in (404, 429) or (exc.status == 400 and 'model' in str(exc).lower()):
+                    nxt = models.index(m) + 1
+                    if nxt < len(models) and time.time() < deadline - 30:
+                        m = models[nxt]
+                        continue
+                raise
+        u = res.get('usage') or {}
+        usage['input'] += int(u.get('prompt_tokens') or 0)
+        usage['output'] += int(u.get('completion_tokens') or 0)
+        choice = (res.get('choices') or [{}])[0]
+        msg = choice.get('message') or {}
+        calls = msg.get('tool_calls') or []
+        if calls and not last:
+            messages.append(msg)                       # unchanged: it carries Gemini's thought signatures
+            for c in calls:
+                fn = c.get('function') or {}
+                name = fn.get('name')
+                try:
+                    args = json.loads(fn.get('arguments') or '{}') or {}
+                except ValueError:
+                    args = {}
+                if progress:
+                    progress(_LABELS.get(name, 'Looking it up'))
+                out = ai_tools.run(ctx, name, args)
+                try:
+                    _ref_labels(json.loads(out), refs)
+                except ValueError:
+                    pass
+                steps.append({'tool': name, 'label': _LABELS.get(name, name), 'input': {k: v for k, v in args.items() if v not in ('', None, [], {})}})
+                messages.append({'role': 'tool', 'tool_call_id': c.get('id'), 'content': out})
+            continue
+        content = msg.get('content')
+        if isinstance(content, list):
+            content = ''.join(str(p.get('text') or '') for p in content if isinstance(p, dict))
+        text = str(content or '').strip()
+        break
+    return _finish(text, steps, refs, m, usage, [], 'BoilerMech AI · Gemini (%s, free tier)' % m)
+
+
+def ask(ctx, question, history=None, memory='', user=None, progress=None):
+    """One question → {'mode': 'ai', 'answer', 'followups', 'steps', 'refs', 'model', 'usage'}. Raises AIUnavailable."""
+    if not configured():
+        raise AIUnavailable('No AI key configured.')
+    if provider() == 'gemini':
+        return _ask_gemini(ctx, question, history, memory, user, progress)
+    m = model()
+    system, messages = _system_and_messages(question, history, memory, user)
     tools = ai_tools.schemas()
     tools[-1] = dict(tools[-1], cache_control={'type': 'ephemeral'})
     if web_enabled():
@@ -266,14 +402,4 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None):
             continue
         text = ''.join(b.get('text') or '' for b in content if b.get('type') == 'text').strip()
         break
-    followups = []
-    m2 = re.search(r'\n?\s*FOLLOWUPS?\s*[:：]\s*(.+?)\s*$', text, re.S)
-    if m2:
-        followups = [x.strip(' -•"\'') for x in re.split(r'\s*\|\s*', m2.group(1)) if 3 <= len(x.strip()) <= 160][:3]
-        text = text[:m2.start()].rstrip()
-    if not text:
-        raise AIUnavailable('The AI service returned an empty answer.')
-    used = {r: refs[r] for r in re.findall(r'\[((?:fee|quote|review|packing):[\w-]{1,64})\]', text) if r in refs}
-    return {'mode': 'ai', 'answer': text, 'followups': followups, 'steps': steps, 'refs': used or {}, 'model': m, 'usage': usage,
-            'webSources': web_sources[:8],
-            'title': '', 'engine': 'BoilerMech AI · Claude (%s)' % m}
+    return _finish(text, steps, refs, m, usage, web_sources, 'BoilerMech AI · Claude (%s)' % m)

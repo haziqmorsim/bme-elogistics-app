@@ -498,7 +498,7 @@ check('3D: a cinematic final pass (FXAA, tilt-shift, lens fringe and ghosts, let
       'SH.cine=' in b3 and 'vec3 fxaa(' in b3 and 'uLetter' in b3 and 'gl.DEPTH_STENCIL_ATTACHMENT' in b3 and 'this._cineOff=true' in b3 and '!this.opt.alpha' in b3)
 check('3D: the film is framed 2.39 : 1 with a hand-held camera; the journey is photographed through a tilt-shift lens',
       'letter:.068' in intro and "a camera operator's hand" in cine and 'cine:{ca:' in cine and 'eng.theme.cine={tilt:' in jf)
-check('3D files load fresh', all(re.search(re.escape(t) + r'\?v=1C(9|1\d)\b', read('web/index.html')) for t in ('bm3d.js', 'bm3d_cine.js', 'bm_intro.js', 'bm_intro.css', 'journey_flow3d.js'))
+check('3D files load fresh', all(re.search(re.escape(t) + r'\?v=1C(9|[1-9]\d)\b', read('web/index.html')) for t in ('bm3d.js', 'bm3d_cine.js', 'bm_intro.js', 'bm_intro.css', 'journey_flow3d.js'))
       and re.search(r'bm3d\.js\?v=1C(9|1\d)\b', read('web/login.html')))
 readme = read('../docs/CHANGELOG_zh.txt')
 check('README explains round 9', '1C9' in readme and '第 9 版' in readme and '扫描' in readme)

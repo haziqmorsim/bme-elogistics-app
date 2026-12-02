@@ -87,5 +87,5 @@ $('checkStatus').onclick=async()=>{$('statusResult').textContent='';try{const ou
 $('verifyEmail').onclick=async()=>{const btn=$('verifyEmail');BMAuth.busy(btn,true,'Verifying…');try{await post('/api/auth/verify-email',{trackingCode:window.registrationTrackingCode,code:$('emailCode').value.trim()});window.__bmGoing=1;BMAuth.busy(btn,true,'Opening sign in…');let em='';try{em=$('email').value.trim()}catch(x){}location.replace('/login.html?verified=1'+(em?'&email='+encodeURIComponent(em):''));return}catch(e){fail(e)}finally{if(!window.__bmGoing)BMAuth.busy(btn,false,'Verify email')}};
 $('resendEmail').onclick=async()=>{try{const d=await post('/api/auth/resend-verification',{trackingCode:window.registrationTrackingCode});ok(d.message)}catch(e){fail(e)}};
 </script>
-<script src="/bm3d.js?v=1C17"></script><script src="/bm3d_world.js?v=1C17"></script><script src="/bm3d_cine.js?v=1C17"></script><script src="/bm_login3d.js?v=1C17"></script>
+<script src="/bm3d.js?v=1C17"></script><script src="/bm3d_world.js?v=1C17"></script><script src="/bm3d_cine.js?v=1C29"></script><script src="/bm_login3d.js?v=1C17"></script>
 </body></html>

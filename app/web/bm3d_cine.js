@@ -414,9 +414,11 @@ function logistics(eng,o){o=o||{};const day=o.theme==='light';const P=THEMES[day
     {t:.34,k:'03',title:'Port Klang',sub:'Customs, VGM and loading at the terminal'},{t:.52,k:'04',title:'Ocean freight',sub:'Across the sea, every surcharge checked'},
     {t:.70,k:'05',title:'Destination port',sub:'D/O, clearance and discharge'},{t:.84,k:'06',title:'Site installation',sub:'Set down on its foundation — one clear view'}];
   const bounds=[0,...cuts,1];
+  // 1C29: the convoy drives at a heavy-haul pace (~100 units in the 14 s shot; it used to cover 240 and looked like a race car)
+  const CONVOY_RUN=100;
   const shots=[
    u=>{const [X,,Z]=F;const ex=lerp(-62,-14,easeIO(u)),ez=lerp(66,26,easeIO(u));return{eye:[X+ex,lerp(7,9.5,u),Z+ez],target:[X+lerp(-2,8,u),lerp(7.5,5,u),Z+lerp(0,3,u)],r:60}},
-   u=>{const x=Rd[0]-230+u*240,lead=[x,8.3,Rd[2]-4.1];const a=easeIO(u);return{eye:add3(lead,[lerp(-42,36,a),lerp(9,4.2,a),lerp(24,17,a)]),target:add3(lead,[lerp(4,12,a),2.4,0]),r:60}},
+   u=>{const x=Rd[0]-120+u*CONVOY_RUN,lead=[x,8.3,Rd[2]-4.1];const a=easeIO(u);return{eye:add3(lead,[lerp(-34,26,a),lerp(9,4.2,a),lerp(24,17,a)]),target:add3(lead,[lerp(4,12,a),2.4,0]),r:60}},
    u=>{const [X,,Z]=Pt;const a=easeIO(u);return{eye:[X+lerp(-70,-110,a),lerp(19,58,a),Z+lerp(-78,-30,a)],target:[X+lerp(0,10,a),lerp(30,16,a),Z+lerp(-4,24,a)],r:150}},
    u=>{const a=easeIO(u);return{eye:[Sea[0]+lerp(196,40,a),lerp(5,48,a),Sea[2]+lerp(-64,-190,a)],target:[Sea[0]+lerp(80,-5,a),lerp(15,12,a),Sea[2]],r:190}},
    u=>{const [X,,Z]=Pt;return{eye:[X+lerp(230,150,u),lerp(18,36,u),Z+lerp(170,118,u)],target:[X+lerp(10,0,u),lerp(22,26,u),Z+lerp(0,-6,u)],r:170}},
@@ -425,7 +427,7 @@ function logistics(eng,o){o=o||{};const day=o.theme==='light';const P=THEMES[day
     // factory: the drum travels on the crane to the low-loader and is set down
     const [X,,Z]=F;const a=ease((u-.15)/.75);const bx=X+lerp(-14,12,a);bridge.position=[bx,0,Z];bridge.dirty=true;hook.position=[bx,lerp(7.4,3.7,ease((u-.72)/.25)),Z+4];hook.dirty=true;
     // convoy
-    const cx=Rd[0]-230+(i===1?u:0)*240;for(const c of convoy){const p=[cx+c.gap,8.3,Rd[2]-4.1];c.m.position=p;c.g.position=p;c.m.dirty=c.g.dirty=true}
+    const cx=Rd[0]-120+(i===1?u:0)*CONVOY_RUN;for(const c of convoy){const p=[cx+c.gap,8.3,Rd[2]-4.1];c.m.position=p;c.g.position=p;c.m.dirty=c.g.dirty=true}
     // terminal: trolleys run between quay and ship (loading, then discharge)
     cranes.forEach((c,n)=>{const ph=(i===2?u:i===4?1-u:.5)+n*.27;const zz=-8+(Math.sin(ph*Math.PI*2)*.5+.5)*44;const lift=Math.abs(Math.cos(ph*Math.PI*2));c.tr.position=[c.x,45.2,Pt[2]+zz];c.tr.scale=[1,1,1];c.tr.dirty=true;void lift});
     // the vessel at sea

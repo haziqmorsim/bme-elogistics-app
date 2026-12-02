@@ -132,7 +132,7 @@
    }
    const chip=document.getElementById('aiEngineChip');
    panel.classList.toggle('ai-claude-on',!!status.claude);
-   if(chip){if(status.claude){chip.dataset.state='ready';chip.textContent='AI: Claude · '+(status.claudeModel||'');}
+   if(chip){if(status.claude){chip.dataset.state='ready';chip.textContent='AI: '+(status.aiProvider==='gemini'?'Gemini (free)':'Claude')+' · '+(status.claudeModel||'');}
      else{chip.dataset.state='local';chip.textContent='AI key not set — answering with the built-in engine';}}
    if(status.claude){modelStatus.hidden=true;return;}
    modelStatus.hidden=false;

@@ -273,9 +273,39 @@ except ai_agent.AIUnavailable:
 os.environ.pop('ANTHROPIC_API_KEY', None)
 check('no key → not configured (local engine answers)', not ai_agent.configured() or bool(ai_agent._file_value('ANTHROPIC_API_KEY')))
 st = ai_agent.status()
-check('status never shows the key', 'test-key' not in json.dumps(st) and set(st) == {'claude', 'claudeModel', 'provider'}, st)
+check('status never shows the key', 'test-key' not in json.dumps(st) and set(st) == {'claude', 'claudeModel', 'provider', 'aiProvider'}, st)
 src = (ROOT / 'server.py').read_text(encoding='utf-8')
 check('server: Claude first, local engine as the fallback', 'ai_agent.ask(ctx,question' in src and "ai_notice" in src and '_AIContext' in src)
 
+
+# 1C29: the free option — Gemini's OpenAI-compatible endpoint, same tools
+os.environ['GEMINI_API_KEY'] = 'g-test-key'
+check('Gemini key alone → Gemini, free model', ai_agent.provider() == 'gemini' and ai_agent.model() == 'gemini-3.8-flash' and ai_agent.status()['aiProvider'] == 'gemini' and 'g-test-key' not in json.dumps(ai_agent.status()))
+gcalls = []
+def gscript(*answers):
+    seq = list(answers)
+    def post(body, timeout):
+        gcalls.append(json.loads(json.dumps(body)))
+        a = seq.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    return post
+tc = {'choices': [{'message': {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'calculate', 'arguments': '{"expression": "100+200"}'}, 'extra_content': {'google': {'thought_signature': 'sig'}}}]}}]}
+fin = {'choices': [{'message': {'role': 'assistant', 'content': 'Total RM 300.00.\nFOLLOWUPS: Which supplier? | Last year? | Per container?'}}], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5}}
+ai_agent._post_gemini = gscript(tc, fin)
+out = ai_agent.ask(ctx, 'sum?')
+check('Gemini: tool loop, answer, follow-ups', out['answer'] == 'Total RM 300.00.' and len(out['followups']) == 3 and out['steps'][0]['tool'] == 'calculate' and 'Gemini' in out['engine'], out)
+check('Gemini: tools in function format, signature returned unchanged', gcalls[0]['tools'][0]['type'] == 'function' and gcalls[1]['messages'][-2]['tool_calls'][0]['extra_content'] == {'google': {'thought_signature': 'sig'}} and gcalls[1]['messages'][-1]['role'] == 'tool')
+gcalls.clear()
+ai_agent._post_gemini = gscript(ai_agent.AIUnavailable('quota', 429), fin)
+out = ai_agent.ask(ctx, 'sum?')
+check('Gemini: quota used up on one model → the next free model', gcalls[0]['model'] == 'gemini-3.8-flash' and gcalls[1]['model'] == 'gemini-3.6-flash' and out['model'] == 'gemini-3.6-flash')
+os.environ['ANTHROPIC_API_KEY'] = 'test-key'
+check('both keys → Claude unless BM_AI_PROVIDER=gemini', ai_agent.provider() == 'claude')
+os.environ['BM_AI_PROVIDER'] = 'gemini'
+check('BM_AI_PROVIDER=gemini', ai_agent.provider() == 'gemini')
+for k in ('BM_AI_PROVIDER', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY'):
+    os.environ.pop(k, None)
 print(f'V1C27 ASK AI TESTS: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
