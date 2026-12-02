@@ -1,0 +1,26 @@
+#quoteEditor .workflow-steps button[aria-current="step"] {
+  border-color: var(--qx-accent);
+  box-shadow: inset 0 -2px 0 var(--qx-accent);
+}
+.workflow-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.qx-cell-status { flex-basis:100%; color:var(--qx-ink-2); font-size:12px; overflow-wrap:anywhere; }
+.qx-hint { width:290px; padding:10px 12px; }
+.qx-price-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.qx-price-heading b { flex-shrink:0; }
+.qx-price-heading span { color:var(--qx-ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.qx-price-value { margin-top:6px; font-size:19px; font-weight:780; font-variant-numeric:tabular-nums; }
+.qx-price-value small,.qx-price-note,.qx-price-actions small { color:var(--qx-ink-2); font-size:11.5px; font-weight:500; }
+.qx-price-note { margin-top:4px; overflow-wrap:anywhere; }
+.qx-price-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px; }
+.qx-price-actions a { color:var(--qx-accent); }
+.qx-hint [data-retry-price] { min-height:0; margin-top:4px; padding:3px 8px; font-size:11.5px; }
+.qx-units {
+  max-width:min(460px,calc(100vw - 32px)); width:100%; padding:20px; border:1px solid var(--qx-line);
+  border-radius:14px; background:var(--qx-card-2); color:var(--qx-ink);
+}
+.qx-units::backdrop { background:#010b18a0; }
+.qx-units form,.qx-units label { display:grid; gap:9px; }
+.qx-units h3 { margin:0; }
+.qx-units select,.qx-units input { width:100%; }
+.qx-units select option { padding:5px 8px; }
+@media(max-width:650px) { .qx-power-actions button { flex:1; } }

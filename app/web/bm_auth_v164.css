@@ -1,0 +1,54 @@
+/* BoilerMech V164A — cinematic 3D sign-in background (layered over bm_auth_v136.css).
+   Only presentation; every form keeps its original markup and behaviour. */
+.bml3d{position:fixed;inset:0;z-index:0;pointer-events:none;--fade:0}
+.bml3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.bml3d-shade{position:absolute;inset:0;background:
+  linear-gradient(90deg,rgba(27,39,66,.86) 0%,rgba(27,39,66,.55) 30%,rgba(3,8,18,.12) 54%,rgba(3,8,18,.25) 72%,rgba(27,39,66,.7) 100%),
+  linear-gradient(180deg,rgba(27,39,66,.45) 0%,transparent 26%,transparent 70%,rgba(27,39,66,.75) 100%)}
+.bml3d::after{content:"";position:absolute;inset:0;background:#1b2742;opacity:var(--fade);transition:opacity .1s linear}
+.bml3d-grain{position:absolute;inset:-50%;opacity:.07;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:bmlGrain 1.2s steps(6) infinite}
+@keyframes bmlGrain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+html.bml3d-on .bm-sky{display:none}
+html.bml3d-on body{background:#1b2742}
+html.bml3d-on .scene[data-route]{display:none}
+html.bml3d-on .auth{position:relative;z-index:2}
+html.bml3d-on .story .headline{text-shadow:0 4px 40px rgba(3,12,32,.65)}
+html.bml3d-on .story .lead{color:#c3d6e3;text-shadow:0 2px 16px rgba(3,12,32,.8)}
+html.bml3d-on .card{background:linear-gradient(180deg,rgba(32,46,69,.72),rgba(32,53,79,.78));border-color:rgba(140,210,240,.2);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);box-shadow:0 50px 100px -40px rgba(3,12,32,.9),0 0 0 1px rgba(255,255,255,.04) inset,0 1px 0 rgba(255,255,255,.08) inset}
+.bml3d-cap{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;margin-top:6px;max-width:520px}
+.bml3d-cap .k{font:900 58px/.9 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:-.05em;color:transparent;-webkit-text-stroke:1.4px rgba(94,234,212,.85);text-shadow:0 0 34px rgba(45,212,191,.35)}
+.bml3d-cap b{display:block;font-size:20px;letter-spacing:-.01em;color:#f2fbff;text-shadow:0 2px 18px rgba(3,12,32,.8)}
+.bml3d-cap span{display:block;margin-top:3px;font-size:13px;color:#a9c3d4;text-shadow:0 1px 12px rgba(3,12,32,.85)}
+.bml3d-cap .rail{grid-column:1/3;display:flex;gap:6px;margin-top:2px}
+.bml3d-cap .rail i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.14);transition:background .5s}
+.bml3d-cap .rail i.on{background:linear-gradient(90deg,#2dd4bf,#38bdf8);box-shadow:0 0 10px rgba(45,212,191,.55)}
+.bml3d-cap.in .k,.bml3d-cap.in .b{animation:bmlIn .8s cubic-bezier(.2,.8,.2,1) both}.bml3d-cap.in .b{animation-delay:.06s}
+@keyframes bmlIn{from{opacity:0;transform:translateY(16px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
+html[data-theme="light"].bml3d-on body{background:#d8e9f6}
+html[data-theme="light"] .bml3d-shade{background:linear-gradient(90deg,rgba(238,245,250,.9) 0%,rgba(238,245,250,.55) 30%,rgba(238,245,250,.08) 54%,rgba(238,245,250,.2) 72%,rgba(238,245,250,.65) 100%),linear-gradient(180deg,rgba(238,245,250,.35) 0%,transparent 26%,transparent 72%,rgba(238,245,250,.6) 100%)}
+html[data-theme="light"] .bml3d::after{background:#eef5fa}
+html[data-theme="light"] .bml3d-grain{opacity:.04}
+html[data-theme="light"].bml3d-on .story .headline{text-shadow:none}html[data-theme="light"].bml3d-on .story .lead{color:#33505f;text-shadow:none}
+html[data-theme="light"].bml3d-on .card{background:rgba(255,255,255,.82);border-color:rgba(15,60,80,.14);box-shadow:0 40px 90px -40px rgba(15,60,80,.45)}
+html[data-theme="light"] .bml3d-cap .k{-webkit-text-stroke-color:#0f766e;text-shadow:none}html[data-theme="light"] .bml3d-cap b{color:#0d2433;text-shadow:none}html[data-theme="light"] .bml3d-cap span{color:#385d71;text-shadow:none}html[data-theme="light"] .bml3d-cap .rail i{background:rgba(15,60,80,.14)}html[data-theme="light"] .bml3d-cap .rail i.on{background:linear-gradient(90deg,#0d9488,#0284c7);box-shadow:none}
+@media (max-width:900px){.bml3d-shade{background:linear-gradient(180deg,rgba(27,39,66,.55) 0%,rgba(27,39,66,.35) 40%,rgba(27,39,66,.8) 100%)}.bml3d-cap{display:none}}
+@media (prefers-reduced-motion:reduce){.bml3d-grain{animation:none}.bml3d-cap.in .k,.bml3d-cap.in .b{animation:none}}
+/* V1C — the orbital film carries its own vignette: lighter, neutral shade so the scene reads */
+html:not([data-theme="light"]) .bml3d-shade{background:
+  linear-gradient(90deg,rgba(4,6,9,.74) 0%,rgba(4,6,9,.42) 30%,rgba(4,6,9,.04) 54%,rgba(4,6,9,.12) 70%,rgba(4,6,9,.5) 100%),
+  linear-gradient(180deg,rgba(4,6,9,.28) 0%,transparent 24%,transparent 74%,rgba(4,6,9,.6) 100%)}
+.bml3d::after{background:#182133}
+html[data-theme="light"] .bml3d-shade{background:linear-gradient(90deg,rgba(246,247,249,.86) 0%,rgba(246,247,249,.5) 30%,rgba(246,247,249,.04) 54%,rgba(246,247,249,.12) 72%,rgba(246,247,249,.55) 100%),linear-gradient(180deg,rgba(246,247,249,.3) 0%,transparent 26%,transparent 74%,rgba(246,247,249,.5) 100%)}
+/* V1C — sign-in card: obsidian glass, hairline gradient edge, one accent */
+html:not([data-theme="light"]) .auth .card{background:linear-gradient(180deg,rgba(13,20,31,.78),rgba(7,11,18,.82))!important;border:1px solid rgba(255,255,255,.09)!important;box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 40px 90px -40px rgba(3,12,32,.9)!important;backdrop-filter:blur(18px) saturate(130%)}
+.auth .card{position:relative}
+.auth .card::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(140deg,rgba(46,230,197,.55),transparent 32%,transparent 68%,rgba(124,140,255,.45));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+html:not([data-theme="light"]) .auth .input{background:rgba(4,6,9,.6)!important;border-color:rgba(255,255,255,.1)!important}
+.auth .input:focus-within{border-color:rgba(46,230,197,.65)!important;box-shadow:0 0 0 4px rgba(46,230,197,.12)!important}
+/* V1C·13: the field wrapper follows the input's rounded corners (no square ring or dark corners behind it) */
+.auth .input{border-radius:13px}
+.auth .input input:focus{box-shadow:none}
+.auth .btn{background:linear-gradient(180deg,#5cf0d6,#2ee6c5)!important;color:#02241e!important;box-shadow:0 0 0 1px rgba(46,230,197,.6),0 14px 34px -14px rgba(46,230,197,.65),inset 0 1px 0 rgba(255,255,255,.35)!important;font-weight:700!important;letter-spacing:-.01em}
+.auth .btn:hover{filter:brightness(1.06)}
+html[data-theme="light"] .auth .btn{background:linear-gradient(180deg,#14b399,#0b9e86)!important;color:#fff!important}
+.auth .headline{letter-spacing:-.05em!important}

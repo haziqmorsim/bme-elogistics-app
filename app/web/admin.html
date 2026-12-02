@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<script src="bm_big_upload.js?v=1C26"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoilerMech Energy | User Management</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="/account_console.css?v=1C17">
+<script src="/admin_accounts.js?v=1C23" defer></script>
+<link rel="stylesheet" href="/bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C17"><style>.mail-log{margin-top:16px;border:1px solid rgba(110,160,220,.22);border-radius:14px;padding:12px 14px}.mail-log>summary{cursor:pointer}.mail-log>summary span{opacity:.75;font-size:12.5px;margin-left:6px}
+.mail-loglist{margin-top:10px;max-height:420px;overflow:auto}.mail-logtable{width:100%;border-collapse:collapse;font-size:13px}.mail-logtable th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;padding:6px 8px}
+.mail-logtable td{padding:8px;border-top:1px solid rgba(110,160,220,.16);vertical-align:top}.mail-logtable small{opacity:.75}.mail-st{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px}
+.mail-st.ok{background:rgba(45,212,191,.16);color:#2dd4bf}.mail-st.bad{background:rgba(248,113,113,.16);color:#f87171}html[data-theme=light] .mail-st.ok,body.light .mail-st.ok{color:#0f766e}html[data-theme=light] .mail-st.bad,body.light .mail-st.bad{color:#b91c1c}
+.mail-mode{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.mail-opt{flex-direction:row!important;gap:10px!important;align-items:flex-start;padding:12px 14px;border-radius:12px;border:1px solid rgba(28,100,214,.25);cursor:pointer;font-weight:400!important}.mail-opt input{width:auto!important;margin:3px 0 0!important}.mail-opt span{display:flex;flex-direction:column;gap:3px}.mail-opt small{font-size:12.5px;opacity:.8;line-height:1.45}.mail-opt:has(input:checked){border-color:#14b8a6;box-shadow:0 0 0 2px rgba(20,184,166,.25);background:rgba(20,184,166,.07)}.mail-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px 16px}.mail-grid[hidden],.mail-help[hidden]{display:none!important}.mail-grid label{display:flex;flex-direction:column;gap:5px;font-weight:600}.mail-help{grid-column:1/-1;border:1px dashed rgba(28,100,214,.3);border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.55}.mail-help summary{cursor:pointer;font-weight:600}.mail-help ol{margin:8px 0 2px;padding-left:20px}.mail-supa-note{font-size:13px;line-height:1.55;opacity:.85;margin:10px 0}.mail-supa-auto{padding:12px 14px;border-radius:12px;background:rgba(20,184,166,.07);border:1px solid rgba(20,184,166,.3)}.mail-supa-auto .mail-actions input{flex:1 1 260px}.mail-proj{font-size:12.5px;opacity:.8}.mail-manual{margin-top:12px}.mail-manual summary{cursor:pointer;font-weight:600}.mail-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px 16px;margin-top:10px}.mail-form label{display:flex;flex-direction:column;gap:5px;font-weight:600}.mail-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center}.mail-actions>*{width:auto!important;margin:0!important}.mail-actions input{flex:0 1 320px;min-width:220px}.mail-notice{grid-column:1/-1;margin:0;min-height:1.2em;font-weight:600;color:#0b6f63}.mail-notice.bad{color:#c2410c}.mail-state{margin:8px 0 0;padding:10px 12px;border-radius:10px;font-weight:600}.mail-state.ok{background:#e6f7f2;color:#0b6f63;border:1px solid #9fdcc9}.mail-state.off{background:#fff4e6;color:#8a4b06;border:1px solid #f5c58a}html[data-theme="dark"] .mail-state.ok{background:#0f3a35;color:#99f6e4;border-color:#1f6f63}html[data-theme="dark"] .mail-state.off{background:#3a2410;color:#ffd8a8;border-color:#8a5418}html[data-theme="dark"] .mail-notice{color:#5eead4}html[data-theme="dark"] .mail-notice.bad{color:#fdba74}.mail-previews{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 4px}.mail-previews b{margin-right:6px}.mail-previews button,.mail-supalist button{width:auto!important}.mail-supa{margin-top:14px;border:1px solid rgba(28,100,214,.22);border-radius:12px;padding:12px 14px}.mail-supa summary{cursor:pointer;line-height:1.5}.mail-supa summary span{font-size:12.5px;opacity:.8}.mail-steps{margin:12px 0;padding-left:20px;line-height:1.6;font-size:13.5px}.mail-supalist{display:grid;gap:8px}.mail-supa-row{display:grid;grid-template-columns:minmax(150px,200px) 1fr auto auto auto;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;background:rgba(28,100,214,.06)}.mail-supa-row code{font-size:12.5px;user-select:all}@media(max-width:820px){.mail-supa-row{grid-template-columns:1fr}}.invite-explain{margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(20,184,166,.08);border:1px solid rgba(20,184,166,.3);font-size:13.5px;line-height:1.5}.invite-link{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-radius:10px;border:1px dashed rgba(28,100,214,.35)}.invite-link code{user-select:all;word-break:break-all;font-size:12.5px;flex:1 1 300px}.invite-link button,.invite-row button{width:auto!important}.invite-list{display:grid;gap:8px}.invite-row{display:grid;grid-template-columns:minmax(160px,1.3fr) minmax(120px,1fr) auto auto auto;gap:10px;align-items:center;padding:9px 12px;border-radius:10px;background:rgba(28,100,214,.06)}.invite-row small{opacity:.75;display:block}.invite-row .bad{color:#c2410c}@media(max-width:820px){.invite-row{grid-template-columns:1fr}}.invite-empty{opacity:.75;font-size:13.5px}</style></head>
+<body>
+<main class="admin-console">
+  <nav class="console-bar" aria-label="Account navigation">
+    <a class="console-brand" href="/"><img src="/boilermech_energy_logo.png" alt=""><span>BoilerMech Logistics</span></a>
+    <div class="console-nav"><a href="/profile.html">My Profile</a><a href="/">← Back to system</a></div>
+  </nav>
+  <header class="console-hero">
+    <div><h1>User Management</h1><p id="scope">Manage staff accounts and access to system modules.</p></div>
+    <nav class="console-nav hero-actions" aria-label="Account sections"><a href="#accountsPanel">Team accounts</a><a href="#invitationsPanel">Invitations</a><a href="#registrationsPanel">Registration queue</a><a href="#supabasePanel">Supabase users</a><a href="#mailPanel">E-mail notifications</a></nav>
+  </header>
+  <p id="notice" class="console-feedback" role="status"></p>
+  <div class="admin-summary" aria-label="Account summary">
+    <div class="admin-kpi"><div class="kpi-label">Total accounts</div><strong id="statTotal">—</strong></div>
+    <div class="admin-kpi"><div class="kpi-label">Active accounts</div><strong id="statActive">—</strong></div>
+    <a href="#registrationsPanel" class="admin-kpi"><span class="kpi-label">Registrations to review ↘</span><strong id="statPending">—</strong></a>
+  </div>
+  <section class="panel team-panel" id="accountsPanel">
+    <div class="section-head">
+      <div><h2>Team accounts</h2><span class="hint" id="recoveryHelp"></span></div>
+      <div class="console-actions"><button type="button" id="refreshAccounts">Refresh accounts</button><button class="primary" type="button" id="addUserJump" disabled>+ Add user</button></div>
+    </div>
+    <div class="admin-tools">
+      <input type="search" id="accountSearch" placeholder="Search name or email" aria-label="Search accounts">
+      <select id="roleFilter" aria-label="Filter accounts by role">
+        <option value="">All roles</option><option value="user">User</option><option value="manager">Manager</option><option value="coo">COO</option><option value="admin">Administrator</option>
+      </select>
+      <select id="statusFilter" aria-label="Filter accounts by status">
+        <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+      </select>
+      <span class="count" id="accountCount"></span>
+    </div>
+    <div class="scroll">
+      <table class="account-table"><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="users"><tr><td colspan="4">Loading accounts…</td></tr></tbody></table>
+    </div>
+    <div id="resetResult" class="reset-request" hidden role="status">
+      <div class="reset-request-info">
+        <strong id="resetUser"></strong><strong id="resetDigits"></strong>
+        <span class="hint" id="resetInstructions"></span>
+      </div>
+      <button id="copyResetCode" type="button">Copy code</button>
+      <button id="dismissResetCode" type="button">Dismiss</button>
+    </div>
+  </section>
+  <section class="panel" id="editorPanel" hidden>
+    <div class="section-head form-heading"><h2 id="formTitle">Add user</h2></div>
+    <form id="editor">
+      <div class="editor-fields">
+        <label><span id="loginText">Login</span><input id="username" type="email" maxlength="254" autocomplete="off" required><small class="field-help" id="loginHelp">Use a work email for new accounts.</small></label>
+        <label>Display name<input id="display" maxlength="100" required></label>
+        <label id="recoveryLabel">Recovery email<input id="accountEmail" type="email" maxlength="254" autocomplete="off"><small class="field-help">Used for password recovery and approval e-mails (AI Verification, Quotation).</small></label>
+        <label id="passwordLabel">Password<input id="password" type="password" minlength="12" maxlength="256" autocomplete="new-password"><small class="field-help" id="passwordHint"></small></label>
+        <label>Role<select id="role"></select></label>
+      </div>
+      <label class="check-field" id="activeLabel"><input type="checkbox" id="active" checked> Account active</label>
+      <p class="invite-explain" id="inviteExplain" hidden>An invitation e-mail goes to this address. The person opens the link, chooses their own password and the account is created with this name, role and permissions. You never set or see the password.</p>
+      <h3>Module permissions</h3>
+      <p>Select a role to load its default permissions. View only allows browsing. Edit allows changes where the module supports them.</p>
+      <div class="modules" id="modules"></div>
+      <button type="submit" class="primary" id="save">Create user</button>
+      <button type="button" id="cancel">Cancel</button>
+      <p id="editorNotice" role="alert"></p>
+      <div id="inviteLinkBox" class="invite-link" hidden><span>The e-mail did not go out, so send this link to the person yourself (it works once, for 7 days):</span><code id="inviteLink"></code><button type="button" id="copyInviteLink">Copy link</button></div>
+    </form>
+  </section>
+  <section class="panel" id="invitationsPanel">
+    <div class="section-head"><div><h2>Invitations waiting</h2><span class="hint">Sent invitations that the person has not accepted yet.</span></div></div>
+    <div id="invitationList" class="invite-list">Loading invitations…</div>
+  </section>
+  <section class="panel" id="supabasePanel">
+    <div class="section-head"><div><h2>Supabase Authentication</h2><span class="hint">Supabase → Authentication → Users shows the same people as Team accounts.</span></div>
+      <div class="console-actions"><button type="button" id="supabaseSync" disabled>Sync with Supabase</button></div></div>
+    <p id="supabaseState" class="mail-state off">Checking Supabase…</p>
+    <div id="supabaseExtra" class="invite-list"></div>
+  </section>
+  <section class="panel" id="registrationsPanel">
+    <div class="section-head"><div><h2>Pending registrations</h2><span class="hint">Verify the employee's identity before granting access.</span></div></div>
+    <div id="registrationRequests">Loading applications…</div>
+  </section>
+  <section class="panel" id="mailPanel">
+    <div class="section-head"><div><h2>E-mail notifications</h2><span class="hint">Every e-mail of BoilerMech goes out through one Power Automate flow of the sender mailbox (autopro@boilermech.com). AI verification and quotation: at every step the person who must act now, the person who pressed the button (a confirmation), the person who made it and the other managers. Accounts: registration (code, received, approved / rejected), invitation and welcome, forgot password and “password changed”, sign-in blocked, account changed by an administrator. BoilerMech writes each e-mail; the flow sends it with Outlook. Each account needs its e-mail address (Recovery email).</span></div></div>
+    <p id="mailState" class="mail-state">Loading…</p>
+    <form id="mailForm" class="mail-form" autocomplete="off">
+      <div class="mail-grid">
+        <label>Sender address<input id="mailFrom" name="bm-mail-from" type="email" maxlength="200" placeholder="autopro@boilermech.com" autocomplete="off" required><small class="field-help">The mailbox the flow belongs to.</small></label>
+        <label>Sender name<input id="mailName" maxlength="80" placeholder="BoilerMech Logistics"></label>
+        <label>Link address in e-mails<input id="mailLink" maxlength="200" placeholder="empty = each PC's own BoilerMech"><small class="field-help">Leave empty when every PC runs its own BoilerMech. Fill in only for one shared server, e.g. http://192.168.1.20:18765.</small></label>
+        <label style="grid-column:1/-1">Flow HTTP URL<input id="mailFlow" type="password" maxlength="2000" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="https://….powerplatform.com/… or https://prod-….logic.azure.com/…"><small class="field-help">From the flow’s first step “When an HTTP request is received”. It contains its own key: treat it like a password (saved encrypted, never shown again).</small></label>
+      </div>
+      <details class="mail-help" id="mailFlowHelp"><summary>The flow in Power Automate (made once, signed in as autopro@boilermech.com)</summary><ol>
+        <li><b>make.powerautomate.com</b> → <b>Create</b> → <b>Instant cloud flow</b> → name “BoilerMech e-mail” → <b>When an HTTP request is received</b> → Create.</li>
+        <li>In that trigger: <b>Who can trigger the flow</b> = <b>Anyone</b>. <b>Request Body JSON Schema</b>: <button type="button" id="mailFlowSchema">Copy the schema</button> and paste it there.</li>
+        <li><b>Office 365 Outlook</b> → <b>Send an email (V2)</b>: <b>To</b> = <i>to</i>, <b>Subject</b> = <i>subject</i>, <b>Body</b> (code view <b>&lt;/&gt;</b>) = <i>html</i>. From stays empty — it sends as autopro.</li>
+        <li><b>Response</b> → Status code <b>200</b>.</li>
+        <li><b>Save</b> → copy <b>HTTP URL</b> from the first step into “Flow HTTP URL” above → <b>Save and send a test</b>.</li></ol>
+        <p class="field-help">A failed test shows the reason here; Power Automate shows the same run under the flow’s <b>28-day run history</b>.</p></details>
+      <div class="mail-actions"><button type="submit" class="primary" id="mailSaveTest">Save and send a test</button><input id="mailTestTo" type="email" maxlength="200" placeholder="send the test to…" aria-label="Send the test to"><button type="button" id="mailSave">Save only</button><button type="button" id="mailSamples" title="Sends one of every e-mail to this address (approval step, your confirmation, codes, registration, welcome, password changed, sign-in blocked, account changed) — see which ones arrive">Send one of each e-mail</button></div>
+      <p id="mailNotice" class="mail-notice" role="status"></p>
+    </form>
+    <details class="mail-log" id="mailLogBox"><summary><b>Recent e-mails</b> <span>every e-mail BoilerMech sent — approvals, sign-up and password codes, account decisions — and any that failed, with the reason</span></summary>
+      <div class="mail-actions"><button type="button" id="mailLogRefresh">Refresh</button></div>
+      <div id="mailLog" class="mail-loglist">Loading…</div></details>
+    <div class="mail-previews"><b>How the e-mails look</b><button type="button" data-preview="notice">Approval e-mail</button><button type="button" data-preview="code">Sign-up code</button></div>
+  </section>
+</main>
+<script src="/theme_mode.js?v=1C17"></script><script src="/admin_mail.js?v=1C23" defer></script>
+</body>
+</html>

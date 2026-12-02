@@ -1,0 +1,80 @@
+#bm-account-controls {
+  --account-ink:#e2edf5;
+  --account-muted:#a6bbce;
+  --account-line:#2d4356;
+  --account-surface:#112333;
+  --account-hover:#1b3345;
+  --account-accent:#adecdf;
+  --account-tint:#1c3b43;
+  --account-exit:#f4bec8;
+  --account-exit-hover:#392731;
+  display:grid; gap:3px; margin:0; padding:9px 1px 2px;
+  border-top:1px solid var(--account-line);
+  font:600 12px/1.35 system-ui,sans-serif;
+}
+html[data-theme="light"] #bm-account-controls {
+  --account-ink:#15364d;
+  --account-muted:#3c6079;
+  --account-line:#c4d6e0;
+  --account-surface:#e9f3f8;
+  --account-hover:#e0edf5;
+  --account-accent:#185a51;
+  --account-tint:#d9eee9;
+  --account-exit:#8b3547;
+  --account-exit-hover:#f8e4e9;
+}
+#bmSideMenu #bm-account-controls { flex:none; min-width:0; margin-top:auto; }
+#bm-account-controls[data-role="admin"] { --account-accent:#d6c8ff; --account-tint:#352b51; }
+#bm-account-controls[data-role="coo"] { --account-accent:#f5d196; --account-tint:#3c3020; }
+#bm-account-controls[data-role="manager"] { --account-accent:#badbff; --account-tint:#213b58; }
+html[data-theme="light"] #bm-account-controls[data-role="admin"] { --account-accent:#583c89; --account-tint:#ece5fa; }
+html[data-theme="light"] #bm-account-controls[data-role="coo"] { --account-accent:#775016; --account-tint:#f5e9d1; }
+html[data-theme="light"] #bm-account-controls[data-role="manager"] { --account-accent:#2b5984; --account-tint:#dfedfb; }
+
+#bm-account-controls .bm-account-user {
+  display:grid; grid-template-columns:33px minmax(0,1fr); align-items:center; gap:9px;
+  margin-bottom:3px; padding:7px 8px; border:1px solid var(--account-line);
+  border-radius:9px; background:var(--account-surface);
+}
+#bm-account-controls .bm-account-avatar {
+  display:grid; place-items:center; width:33px; height:33px; border-radius:8px;
+  background:var(--account-tint); color:var(--account-accent);
+  font:750 11px/1 "Cascadia Mono",Consolas,monospace;
+}
+#bm-account-controls .bm-account-identity { display:grid; min-width:0; gap:3px; justify-items:start; }
+#bm-account-controls .bm-account-name {
+  max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  color:var(--account-ink); font-size:12px; font-weight:750;
+}
+#bm-account-controls .bm-account-role {
+  padding:1px 5px; border-radius:4px; font-size:10px; font-weight:650;
+  color:var(--account-accent); background:var(--account-tint);
+}
+#bm-account-controls :is(a,button) {
+  display:flex; align-items:center; justify-content:flex-start; gap:8px;
+  min-height:35px; padding:5px 8px; border:1px solid transparent;
+  border-radius:8px; background:transparent; color:var(--account-ink);
+  text-decoration:none; cursor:pointer; font:inherit; text-align:left;
+}
+#bm-account-controls .bm-account-icon { display:block; flex:none; color:var(--account-muted); }
+#bm-account-controls :is(a,button):is(:hover,:focus-visible) {
+  background:var(--account-hover); border-color:var(--account-line);
+}
+#bm-account-controls #bm-logout,
+#bm-account-controls #bm-logout .bm-account-icon { color:var(--account-exit); }
+#bm-account-controls #bm-logout:is(:hover,:focus-visible) { background:var(--account-exit-hover); }
+body.bm-nav-minimized #bmSideMenu #bm-account-controls { justify-items:center; padding:8px 0 2px; gap:6px; }
+body.bm-nav-minimized #bm-account-controls :is(.bm-account-user,.bm-account-label) { display:none!important; }
+body.bm-nav-minimized #bmSideMenu #bm-account-controls :is(a,button) {
+  width:var(--bm-rail-button,36px); height:var(--bm-rail-button,36px); min-height:0;
+  box-sizing:border-box; padding:0; justify-content:center;
+  background:var(--account-surface); border-color:var(--account-line);
+}
+body.bm-nav-minimized #bmSideMenu #bm-account-controls :is(a,button):is(:hover,:focus-visible) {
+  background:var(--account-hover);
+}
+
+/* Access-denied/not-loaded state must never look like verified DB metrics. */
+body.bm-ledger-unverified .metrics{display:none!important}
+#bm-ledger-warning{display:none;padding:13px 18px;margin:12px 0;background:#563a24;border:1px solid #be8b5c;border-radius:9px;color:#ffebd0;font:600 13px/1.5 system-ui}
+body.bm-ledger-unverified #bm-ledger-warning{display:block}

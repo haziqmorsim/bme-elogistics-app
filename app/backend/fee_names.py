@@ -1,0 +1,70 @@
+"""BoilerMech V1C·9 — one spelling for every fee name.
+
+Suppliers write the same charge in many ways: "O/F", "O.F.", "OFR", "Sea Frt", "Seafreight" are all ocean freight;
+"T.H.C.", "Terminal Handing Charges", "Term. Hdlg" are all THC; "DO fee", "D.O." the delivery order. Before any part of the
+system decides what a fee is (invoice against quotation, the quote aligner, the journey stage, the price history), the
+name goes through standard(): abbreviations with dots or slashes, short forms and common misspellings are rewritten to
+the standard spelling. Nothing is guessed about amounts — only the wording is put into one form.
+
+RULES is data (pattern, replacement) in the regex subset Python and JavaScript share; fee_names.js carries the same
+list for the browser, and tests/test_v1c9.py checks that the two files agree and give the same result.
+"""
+import functools
+import re
+
+RULES = [
+    # ── abbreviations written with dots or slashes ──
+    [r"\bT\s*[./]\s*H\s*[./]\s*C\b\.?", "THC"],
+    [r"\bV\s*[./]\s*G\s*[./]\s*M\b\.?", "VGM"],
+    [r"\b([A-Z])\.([A-Z])\.([A-Z])\b\.?", "$1$2$3"],                      # L.S.S. · B.A.F. · C.M.C. · E.D.I.
+    [r"\bO\s*\.\s*F\b\.?", "OCEAN FREIGHT"],
+    [r"\bO\s*/\s*F(?:RT|REIGHT)?\b\.?", "OCEAN FREIGHT"],
+    [r"\bOFR\b|\bBOF\b", "OCEAN FREIGHT"],
+    [r"\bB\s*\.\s*L\b\.?", "B/L"],
+    [r"\bD\s*\.\s*O\b\.?", "D/O"],
+    [r"\bDO\s+(?=FEE|CHARG|CHG)", "D/O "],
+    [r"\bOBL\b", "B/L"],
+    [r"\bHBL\b", "HOUSE B/L"],
+    [r"\bMBL\b", "MASTER B/L"],
+    [r"\bBILLS\s+OF\s+LADING\b", "BILL OF LADING"],
+    [r"\bSEA\s*WAY\s*-?\s*BILLS?\b|\bSWB\b", "SEAWAY BILL"],
+    [r"\bO\s*-?\s*THC\b", "ORIGIN THC"],
+    [r"\bD\s*-?\s*THC\b", "DESTINATION THC"],
+    [r"\bL\s*/\s*O\b", "LIFT ON"],
+    [r"\bL\s*/\s*F\b", "LIFT OFF"],
+    [r"\bLO\s*/\s*LO\b|\bLOLO\b", "LIFT ON LIFT OFF"],
+    [r"\bDGC\b", "DEPOT GATE CHARGE"],
+    # ── freight ──
+    [r"\b(OCEAN|SEA|AIR)\s*-?\s*FR(?:EIGH)?T\b\.?", "$1 FREIGHT"],        # SEAFREIGHT · SEA-FREIGHT · OCEAN FRT · AIRFREIGHT
+    [r"\bFRT\b\.?", "FREIGHT"],
+    # ── short forms and common misspellings ──
+    [r"\bTERM\.?\s+(?=HAND|HDL)", "TERMINAL "],
+    [r"\bHAND(?:ING|LNG|LIG|LG|ELING)\b|\bHDLG?\b\.?", "HANDLING"],
+    [r"\bTRA(?:NPORT|NSPOR|NSPOT|SNPORT)(?:ATION)?\b", "TRANSPORTATION"],
+    [r"\bCLEAR(?:ENCE|ANE)\b|\bCLERANCE\b", "CLEARANCE"],
+    [r"\bFO(?:WARD|RWAD|RWRD)ING\b|\bFWDG?\b\.?", "FORWARDING"],
+    [r"\bDOCU\b\.?", "DOCUMENTATION"],
+    [r"\bDOC\.", "DOC "],
+    [r"\bCNTRS?\b\.?|\bCTNRS?\b\.?", "CONTAINER"],
+    [r"\bCHRGS?\b\.?|\bCHGS?\b\.?", "CHARGES"],
+    [r"\bSURCH\b\.?|\bSCHG\b\.?", "SURCHARGE"],
+    [r"\bHAUL(?:GE|AG)\b|\bHLG\b\.?", "HAULAGE"],
+    [r"\bDEM(?:MURAGE|URAGE|MURRAGE)\b", "DEMURRAGE"],
+    [r"\bW\s*/\s*HOUSE\b|\bWHSE\b\.?|\bWAREHSE\b", "WAREHOUSE"],
+    [r"\bINSUR(?:ENCE|ANSE)\b", "INSURANCE"],
+    [r"\bSTAND\s*-\s*BY\b", "STANDBY"],
+]
+
+_RX = [(re.compile(p), re.sub(r'\$(\d)', r'\\\1', r)) for p, r in RULES]
+
+
+@functools.lru_cache(maxsize=40000)
+def _standard(text):
+    for rx, to in _RX:
+        text = rx.sub(to, text)
+    return re.sub(r'[ \t]{2,}', ' ', text)
+
+
+def standard(text):
+    """A fee name in capitals with every known abbreviation / short form / misspelling in its standard spelling."""
+    return _standard(str(text or '').upper())

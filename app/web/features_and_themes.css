@@ -1,0 +1,1005 @@
+/* ===== unit_quantity.css ===== */
+
+/* User-requested quantity/date/fee-level controls, isolated from invoice workbench. */
+#dateFrom,#dateTo{min-width:0;width:100%;cursor:pointer;color:#214357;background:#fff}
+#filterPanel{overflow-x:hidden}#filterPanel .filter-group-content .split{min-width:0}
+.bm-fee-pricing{display:flex;gap:5px 14px;flex-wrap:wrap;align-items:center;margin:10px 0;padding:7px 0;border-top:1px solid #ecf2f6;border-bottom:1px solid #ecf2f6;color:#647b8b;font-size:11px;line-height:1.6}
+.bm-fee-pricing strong{font-size:14px;color:#0a7880;white-space:nowrap}.bm-pricing-total strong{color:#7358a5}
+.bm-qty-chip,.bm-equip-chip{display:inline-block;font-size:10px;line-height:1.4;font-weight:750;border-radius:7px;background:#eaf3f7;padding:6px 8px;color:#2a627e;white-space:normal;overflow-wrap:anywhere}
+.bm-equip-chip{background:#f9efd9;color:#866021}.bm-unverified{background:#fbf3ee;color:#9c6847}
+.fee-card{height:auto!important;min-height:210px!important;overflow:visible!important;min-width:0!important}
+.fee-card .card-bottom{display:flex;gap:7px;flex-wrap:wrap;align-items:center;position:static!important;min-height:20px}.fee-card .fee-description{overflow-wrap:anywhere;min-height:0!important}
+.bm-insight-box{margin:18px 0;padding:20px;border-radius:15px;border:1px solid #dce7ec;background:#fff;box-shadow:0 5px 18px #172e4910}
+.bm-insight-box h3{margin:0 0 7px;color:#14394c;font-size:18px}.bm-insight-box p{margin:0 0 15px;color:#637b8c;font-size:12px;line-height:1.6}
+.bm-insight-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}.bm-insight-controls label{font-size:11px;color:#4a7595;font-weight:750;display:flex;flex-direction:column;gap:6px}
+.bm-insight-controls input,.bm-insight-controls select{width:100%;padding:10px 9px;border:1px solid #d5e4e9;border-radius:9px;font-size:12px;background:#fbfdfe;min-width:0}
+.bm-insight-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:15px 0 0}
+.bm-insight-actions button{border-radius:8px;border:1px solid #cddfe4;background:#eff8f8;padding:9px 14px;color:#176f7a;font-weight:750;cursor:pointer}
+.bm-unit-table-wrap{width:100%;max-height:520px;overflow:auto;border:1px solid #dce7ec;border-radius:10px}
+.bm-unit-table{border-collapse:collapse;min-width:1040px;width:100%;font-size:11px}.bm-unit-table th{background:#eaf4f5;color:#365568;text-align:left;position:sticky;top:0;z-index:2}.bm-unit-table th,.bm-unit-table td{border-bottom:1px solid #edf1f4;padding:11px 12px;vertical-align:top;line-height:1.45}.bm-unit-table td small{color:#6a7ea0;display:block;margin-top:3px}.bm-unit-table td strong{color:#126f74}.bm-unit-table tr:hover td{background:#f8fcfc}
+.bm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}.bm-kpis>div{background:#f1f8f9;padding:13px;border-radius:10px;color:#487993;font-size:11px}.bm-kpis b{display:block;font-size:20px;color:#1a4556;margin-top:5px}
+.bm-insight-footer{font-size:11px;color:#7c8e9d;line-height:1.5;margin-top:12px}
+@media(max-width:700px){.bm-insight-box{padding:12px}.fee-card{min-height:0!important}.bm-fee-pricing strong{font-size:13px}}
+
+
+/* ===== master_list.css ===== */
+/* Master List v2: restrained design, readable values, purposeful hierarchy */
+.viewtabs>.viewtab[data-view="master"]{order:7!important}
+#masterListView{--ml-ink:#18384a;--ml-muted:#6c8393;--ml-line:#e0e9ed;--ml-teal:#087d79;max-width:100%;min-width:0;overflow:hidden;border:1px solid var(--ml-line);border-radius:20px;background:#fff;box-shadow:0 12px 32px #173b5010;margin:12px 0 24px}
+#masterListView.hide,#masterListView [hidden]{display:none!important}
+#masterListView *{box-sizing:border-box}
+#masterListView button,#masterListView input,#masterListView select{font-family:inherit}
+#masterListView button{cursor:pointer}
+#masterListView button:focus-visible,#masterListView input:focus-visible,#masterListView select:focus-visible{outline:3px solid #8bdbcf;outline-offset:2px}
+#masterListView .ml-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;background:linear-gradient(115deg,#293f63,#175c60);padding:29px 35px;color:#fff}
+#masterListView .ml-eyebrow{font-size:10px;letter-spacing:.18em;color:#8febd4;font-weight:850}
+#masterListView .ml-hero h2{margin:8px 0;color:#fff;font-size:30px;letter-spacing:-.035em;line-height:1.2}
+#masterListView .ml-hero p{margin:0;color:#d1e5ea;font-size:13px;max-width:720px;line-height:1.65}
+#masterListView .ml-hero-mark{display:grid;place-items:center;flex:none;width:62px;height:62px;border-radius:17px;border:1px solid #ffffff48;background:#ffffff12;color:#9de7db;font-size:35px}
+#masterListView .ml-frame{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:510px}
+#masterListView .ml-sidebar{min-width:0;padding:23px 14px;background:#f8fafb;border-right:1px solid var(--ml-line)}
+#masterListView .ml-side-label{padding:0 12px 13px;color:#7890a0;font-size:10px;font-weight:850;letter-spacing:.12em}
+#masterListView .ml-menu{display:grid;gap:5px}
+#masterListView .ml-category{width:100%;border:1px solid transparent;background:transparent;color:#375d71;font-size:12px;font-weight:700;line-height:1.4;text-align:left;border-radius:10px;display:flex;align-items:center;justify-content:space-between;padding:12px 13px;gap:10px;transition:background .12s}
+#masterListView .ml-category:hover{background:#eef5f6}
+#masterListView .ml-category.active{background:#e5f4f1;border-color:#bdded8;color:#076e67}
+#masterListView .ml-category em{font-size:11px;font-style:normal;color:#708b99;font-variant-numeric:tabular-nums;border-radius:6px;padding:2px 6px;background:#ffffffa8}
+#masterListView .ml-side-note{margin:21px 11px 0;padding-top:14px;border-top:1px solid var(--ml-line);color:#8497a3;font-size:11px;line-height:1.7}
+#masterListView .ml-workspace{min-width:0;padding:28px 30px 30px}
+#masterListView .ml-top,#masterListView .ml-explorer-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+#masterListView h3{color:var(--ml-ink);margin:0 0 5px;font-size:21px;letter-spacing:-.025em;line-height:1.3}
+#masterListView .ml-top p,#masterListView .ml-explorer-heading p{font-size:12px;color:var(--ml-muted);line-height:1.6;margin:0}
+#masterListView .ml-action{border:1px solid #cfe2e4;border-radius:10px;background:#fff;color:#235366;min-height:41px;font-size:12px;font-weight:750;padding:10px 14px;white-space:nowrap}
+#masterListView .ml-action:hover{background:#eff8f7;border-color:#91c8c2}
+#masterListView .ml-export{background:#e9f6f3;color:#08756e;border-color:#c8e4dc}
+#masterListView .ml-toolbar{display:flex;align-items:end;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+#masterListView .ml-search{flex:1;min-width:195px;display:grid;gap:7px}
+#masterListView .ml-search span,#masterListView .ml-basis-label span{color:#607b8d;font-size:11px;font-weight:750}
+#masterListView .ml-search input,#masterListView .ml-basis-label select{height:45px;width:100%;border-radius:10px;border:1px solid #d4e1e8;background:#fff;padding:10px 14px;color:#18384a;font-size:13px;outline:none}
+#masterListView .ml-search input:focus,#masterListView .ml-basis-label select:focus{border-color:#6bb9ad}
+#masterListView .ml-basis-label{min-width:160px;display:grid;gap:7px}
+#masterListView .ml-stats,#masterListView .ml-explorer-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 21px}
+#masterListView .ml-explorer-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+#masterListView .ml-stats>div,#masterListView .ml-explorer-stats>div{background:#f5f9fb;border:1px solid #e2ebef;border-radius:12px;padding:15px 17px;min-width:0}
+#masterListView .ml-stats span,#masterListView .ml-explorer-stats span{display:block;color:#708899;font-size:11px;line-height:1.4;font-weight:700}
+#masterListView .ml-stats strong,#masterListView .ml-explorer-stats strong{display:block;color:#193f51;margin-top:6px;font-size:23px;line-height:1.2;letter-spacing:-.025em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#masterListView .ml-table-wrap{border:1px solid #e1e9ee;border-radius:13px;overflow:auto;max-width:100%}
+#masterListView .ml-table{width:100%;border-collapse:collapse;font-size:12px;min-width:680px;text-align:left}
+#masterListView .ml-record-table{min-width:1030px}
+#masterListView .ml-table thead{background:#f3f7f9}
+#masterListView .ml-table th{font-weight:800;color:#497393;white-space:nowrap;font-size:11px;padding:14px 16px;letter-spacing:.01em}
+#masterListView .ml-table td{padding:14px 16px;color:#2b516a;border-top:1px solid #eaf0f3;vertical-align:middle;line-height:1.5}
+#masterListView .ml-table tbody tr:hover{background:#f8fbfc}
+#masterListView .ml-value{font-size:13px;color:#1b4152;overflow-wrap:anywhere}
+#masterListView .ml-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#masterListView .ml-action-col{text-align:right}
+#masterListView .ml-table td:last-child{text-align:right}
+#masterListView .ml-view{border:1px solid #c6dfdf;background:#edf8f7;color:#0a7773;padding:9px 12px;border-radius:9px;font-size:11px;font-weight:800;white-space:nowrap}
+#masterListView .ml-view:hover{background:#d9efeb;border-color:#92c8c0}
+#masterListView .ml-view span{padding-left:5px}
+#masterListView .ml-empty{text-align:center!important;padding:32px!important;color:#758b99!important}
+#masterListView .ml-secondary{display:block;color:#879aa6;font-size:11px;font-weight:450;margin-top:3px}
+#masterListView .ml-money{color:#1b5260;font-weight:750}
+#masterListView .ml-description{min-width:190px;max-width:310px;overflow-wrap:anywhere}
+#masterListView .ml-footnote{font-size:11px;color:#8497a3;line-height:1.65;margin:14px 0 0}
+#masterListView .ml-explorer-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 23px}
+#masterListView .ml-subtle{color:#73909f;font-size:11px;font-weight:750;letter-spacing:.03em}
+#masterListView .ml-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;flex-wrap:wrap;color:#698090;font-size:12px}
+#masterListView .ml-pagination>div{display:flex;gap:8px}
+#masterListView button:disabled{opacity:.38;cursor:not-allowed}
+@media(max-width:1100px){#masterListView .ml-frame{grid-template-columns:210px minmax(0,1fr)}#masterListView .ml-workspace{padding:23px}#masterListView .ml-explorer-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#masterListView .ml-frame{display:block}#masterListView .ml-sidebar{border-right:0;border-bottom:1px solid var(--ml-line);padding:15px}#masterListView .ml-menu{display:flex;overflow:auto;gap:7px}#masterListView .ml-category{width:auto;white-space:nowrap;flex:none}#masterListView .ml-side-note,#masterListView .ml-side-label{display:none}#masterListView .ml-workspace{padding:18px 15px 22px}#masterListView .ml-hero{padding:23px 19px}#masterListView .ml-hero-mark{display:none}#masterListView .ml-stats{gap:7px}#masterListView .ml-stats>div,#masterListView .ml-explorer-stats>div{padding:12px 10px}#masterListView .ml-stats strong,#masterListView .ml-explorer-stats strong{font-size:19px}}
+
+
+/* ===== journey_expand.css ===== */
+/* Journey stage overview and fee audit readability, isolated from other views. */
+#timelineShell .timeline-caption{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#timelineShell .timeline-caption>span{margin-left:auto}
+#bmJourneyExpand{border:1px solid #a4c9d1;background:#eef8f9;color:#115466;font:700 11px/1.2 inherit;padding:8px 11px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;white-space:nowrap;cursor:pointer}
+#bmJourneyExpand:hover{background:#dceff1;border-color:#65aeb7}
+#bmJourneyExpand:focus-visible{outline:3px solid #81d4c6;outline-offset:3px}
+#timelineShell.bm-overview{position:fixed!important;z-index:1100;inset:0!important;width:100vw!important;height:100dvh!important;margin:0!important;border-radius:0!important;display:flex!important;flex-direction:column;overflow:hidden;background:#f2f6f9;box-shadow:none}
+#timelineShell.bm-overview .timeline-caption{flex:0 0 auto;min-height:64px;padding:12px 22px;background:#12384c;color:white;border:0}
+#timelineShell.bm-overview .timeline-caption strong{font-size:19px;color:white}
+#timelineShell.bm-overview .timeline-caption>span{color:#c5dee7;font-size:12px}
+#timelineShell.bm-overview #bmJourneyExpand{background:white;color:#16485b;border-color:#fff}
+#timelineShell.bm-overview .timeline-scroll{flex:1;min-height:0;overflow:auto;padding:12px;scrollbar-gutter:stable}
+#timelineShell.bm-overview .timeline-grid{width:100%;min-width:0!important;grid-template-columns:repeat(var(--lane-count,8),minmax(0,1fr))!important;align-items:stretch;gap:8px}
+#timelineShell.bm-overview .lane{min-width:0!important;max-width:none;height:calc(100dvh - 100px);display:flex;flex-direction:column;overflow:hidden}
+#timelineShell.bm-overview .lane-head{padding:12px 9px;min-height:103px;flex:none}
+#timelineShell.bm-overview .lane-head h3{font-size:clamp(10px,1.05vw,16px);line-height:1.3;overflow-wrap:anywhere}
+#timelineShell.bm-overview .lane-body{flex:1;overflow:auto;min-height:0;padding:7px;gap:7px}
+#timelineShell.bm-overview .fee-card{padding:9px 7px}
+#timelineShell.bm-overview .route{font-size:11px;overflow-wrap:anywhere}
+#timelineShell.bm-overview .fee-description{font-size:11px;overflow-wrap:anywhere}
+#timelineShell.bm-overview .group-title{overflow-wrap:anywhere;font-size:10px}
+#timelineShell.bm-overview .card-bottom{gap:4px}
+#timelineShell.bm-overview .bm-qty-chip,#timelineShell.bm-overview .bm-equip-chip{white-space:normal;overflow-wrap:anywhere;font-size:10px}
+body.bm-overview-open{overflow:hidden!important}
+/* Fee details quantity is separate from associated shipping equipment. */
+#drawerContent .bm-detail-charge{background:#edf7f6;border:1px solid #cbe6e1;border-radius:14px;padding:16px 17px;margin:16px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+#drawerContent .bm-detail-charge .bm-charge-heading{grid-column:1/-1;font-size:12px;letter-spacing:.045em;font-weight:850;color:#17706b;text-transform:uppercase}
+#drawerContent .bm-detail-charge .bm-charge-number{font-size:23px;font-weight:850;color:#103d50;line-height:1.3;overflow-wrap:anywhere}
+#drawerContent .bm-detail-charge .bm-charge-help{grid-column:1/-1;font-size:11px;line-height:1.6;color:#5f7988}
+@media(max-width:800px){#timelineShell .timeline-caption>span{margin-left:0}#timelineShell.bm-overview .timeline-caption>span{display:none}#timelineShell.bm-overview .timeline-scroll{padding:6px}#timelineShell.bm-overview .timeline-grid{gap:4px}#timelineShell.bm-overview .lane-head{padding:8px 4px;min-height:110px}#timelineShell.bm-overview .lane-body{padding:3px}#timelineShell.bm-overview .fee-card{padding:6px 3px}#timelineShell.bm-overview .lane-head h3{font-size:10px}}
+/* Keep fee evidence drawer above the expanded eight-stage overview. */
+body.bm-overview-open #overlay{z-index:1200}
+body.bm-overview-open #drawer{z-index:1201}
+
+/* FIX v2: eight stages are an executive overview, not eight shrunken fee feeds. */
+#timelineShell.bm-overview .timeline-caption>span{display:none!important}
+#timelineShell.bm-overview .timeline-scroll{overflow:hidden!important;padding:clamp(10px,1.5vw,22px)!important;display:flex;align-items:stretch}
+#timelineShell.bm-overview .timeline-grid{height:100%;flex:1;min-width:0!important;width:100%!important;gap:clamp(5px,.7vw,12px)!important;align-items:stretch!important;grid-template-columns:repeat(8,minmax(0,1fr))!important}
+#timelineShell.bm-overview .lane{width:auto!important;min-width:0!important;min-height:0!important;height:100%!important;max-height:100%!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;border-radius:14px!important}
+#timelineShell.bm-overview .lane-head{min-height:0!important;flex:0 0 auto!important;padding:clamp(8px,1vw,17px) clamp(6px,.85vw,14px)!important;overflow:hidden}
+#timelineShell.bm-overview .lane-head h3{font-size:clamp(12px,1.15vw,18px)!important;line-height:1.24!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none!important;min-height:2.5em;letter-spacing:-.02em}
+#timelineShell.bm-overview .lane-head .lane-count{font-size:clamp(10px,.82vw,13px)!important}
+#timelineShell.bm-overview .lane-head-cost,#timelineShell.bm-overview .lane-body,#timelineShell.bm-overview .lane-money-footer{display:none!important}
+#timelineShell .bm-stage-compact{display:none}
+#timelineShell.bm-overview .bm-stage-compact{display:flex!important;flex:1;flex-direction:column;min-height:0;gap:clamp(9px,1.2vw,20px);padding:clamp(8px,1vw,18px) clamp(6px,.85vw,14px);background:#fff}
+#timelineShell.bm-overview .bm-stage-stat{min-width:0;border-bottom:1px solid #e8edf1;padding-bottom:clamp(8px,.9vw,15px)}
+#timelineShell.bm-overview .bm-stage-label{display:block;font-size:clamp(9px,.7vw,11px);color:#698096;line-height:1.45;font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.03em}
+#timelineShell.bm-overview .bm-stage-value{font-size:clamp(11px,1.08vw,18px);line-height:1.4;font-weight:820;color:#163a50;overflow-wrap:break-word;word-break:normal;font-variant-numeric:tabular-nums}
+#timelineShell.bm-overview .bm-stage-value.bm-missing{color:#8ca0af;font-weight:600}
+#timelineShell.bm-overview .bm-stage-note{font-size:clamp(9px,.7vw,11px);color:#72879a;line-height:1.5}
+#timelineShell.bm-overview .bm-stage-open{margin-top:auto;min-height:38px;width:100%;background:#f0f8f8;color:#086977;border:1px solid #bcdbde;border-radius:9px;padding:8px 4px;font-size:clamp(10px,.8vw,13px);font-weight:750;cursor:pointer;white-space:normal;line-height:1.25}
+#timelineShell.bm-overview .bm-stage-open:hover{background:#dff1f0}
+#timelineShell.bm-overview .bm-stage-open:focus-visible{outline:3px solid #57b1aa;outline-offset:1px}
+@media(max-width:1050px){#timelineShell.bm-overview .timeline-scroll{padding:7px!important}#timelineShell.bm-overview .timeline-grid{gap:4px!important}#timelineShell.bm-overview .lane-head h3{font-size:11px!important}#timelineShell.bm-overview .bm-stage-value{font-size:11px!important}#timelineShell.bm-overview .bm-stage-compact{padding:7px 5px}}
+
+
+/* ===== supplier_workflow.css ===== */
+#supplierWorkflowView{background:#f6f9fb;border-radius:19px;padding:0;overflow:hidden;border:1px solid #dce8ed;font-family:Inter,'Segoe UI',Arial,sans-serif}#supplierWorkflowView *{box-sizing:border-box}#supplierWorkflowView .sw-hero{background:linear-gradient(115deg,#293f63,#0d6470);padding:29px 32px;color:white;display:flex;align-items:center;justify-content:space-between;gap:16px}#supplierWorkflowView .sw-hero h2{font-size:27px;color:white;margin:7px 0}#supplierWorkflowView .sw-hero p{font-size:12px;color:#cde9e8;max-width:780px;line-height:1.65;margin:0}#supplierWorkflowView .sw-cap{font-size:10px;color:#85ddcf;letter-spacing:.17em;font-weight:800}#supplierWorkflowView .sw-wrap{padding:24px 27px}#supplierWorkflowView .sw-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:20px}#supplierWorkflowView .sw-btn{padding:10px 14px;border:1px solid #c7dce1;background:white;color:#0d6370;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer}#supplierWorkflowView .sw-btn.primary{background:#087579;color:white;border-color:#087579}#supplierWorkflowView .sw-btn:disabled{opacity:.45}#supplierWorkflowView .sw-box{border:1px solid #d7e5ea;background:white;border-radius:15px;margin-bottom:19px;overflow:hidden}#supplierWorkflowView .sw-boxhead{padding:18px 20px;border-bottom:1px solid #e8f0f4;display:flex;align-items:center;justify-content:space-between;gap:10px}#supplierWorkflowView .sw-box h3{font-size:16px;margin:0;color:#21465b}#supplierWorkflowView .sw-box p{font-size:12px;line-height:1.6;color:#678399}#supplierWorkflowView .sw-boxbody{padding:20px}#supplierWorkflowView .sw-upload{border:2px dashed #aecbd0;border-radius:12px;background:#f7fcfc;padding:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}#supplierWorkflowView .sw-upload input{max-width:350px;font-size:12px}#supplierWorkflowView .sw-tablewrap{overflow-x:auto}#supplierWorkflowView table{border-collapse:collapse;width:100%;font-size:12px;min-width:890px}#supplierWorkflowView th{text-align:left;letter-spacing:.035em;font-size:10px;text-transform:uppercase;color:#6b8695;background:#f4f8fa;padding:13px 12px}#supplierWorkflowView td{padding:14px 12px;border-top:1px solid #edf1f3;color:#254357;vertical-align:middle}#supplierWorkflowView .sw-status{font-size:10px;font-weight:800;padding:6px 9px;border-radius:30px;display:inline-block;background:#eef3f6;color:#456f8d}#supplierWorkflowView .sw-status.APPROVED{background:#e1f4eb;color:#247252}#supplierWorkflowView .sw-status.REJECTED{background:#ffede9;color:#a14d42}#supplierWorkflowView .sw-row-actions{display:flex;gap:5px;flex-wrap:wrap}#supplierWorkflowView .sw-detail{padding:20px;background:#f9fcfc;border-top:1px solid #e0e9ef}#supplierWorkflowView .sw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}#supplierWorkflowView .sw-kpi{background:#f1f7f8;border:1px solid #deebed;border-radius:11px;padding:13px}#supplierWorkflowView .sw-kpi span{display:block;color:#658294;font-size:10px}#supplierWorkflowView .sw-kpi strong{display:block;font-size:17px;margin-top:5px}#supplierWorkflowView label{font-size:12px;color:#416d83;font-weight:700;display:block}#supplierWorkflowView label input:not([type=checkbox]),#supplierWorkflowView label textarea{width:100%;padding:10px;border:1px solid #cbdae2;border-radius:8px;margin-top:7px;font:inherit}#supplierWorkflowView textarea{min-height:60px}#supplierWorkflowView .sw-check{display:flex;align-items:flex-start;gap:8px;margin:10px 0;font-size:12px}#supplierWorkflowView .sw-check input{margin:3px 0}#supplierWorkflowView .sw-sign{border:1px solid #bad9cf;background:#eef8f4;border-radius:12px;padding:15px;margin:15px 0}#supplierWorkflowView .sw-msg{font-weight:700;font-size:12px;padding:9px;color:#145e65}#supplierWorkflowView .sw-rowerror{color:#a13732}#supplierWorkflowView .sw-hint{color:#71899b;font-size:12px}#supplierWorkflowView .sw-detailtable{min-width:650px}@media(max-width:800px){#supplierWorkflowView .sw-hero{padding:22px}#supplierWorkflowView .sw-wrap{padding:15px}#supplierWorkflowView .sw-grid{grid-template-columns:1fr}}
+.viewtabs>.viewtab[data-view="supplier"]{order:8!important}
+
+#supplierWorkflowView .sw-error{background:#fff5f2;color:#8c302b;padding:22px;line-height:1.65}#supplierWorkflowView .sw-error p{margin:8px 0;font-size:13px}#supplierWorkflowView .sw-error code{font-size:12px;overflow-wrap:anywhere}#swDownloadForm{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+
+.sw-extra-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.sw-extra-grid>div{min-width:0;padding:12px;border:1px solid #dae8ee;border-radius:9px}.sw-extra-grid small{display:block;color:#6b8797;margin-bottom:6px}.sw-extra-grid strong{display:block;overflow-wrap:anywhere}html[data-theme="dark"] .sw-extra-grid>div{background:#223f52;border-color:#4a7995}html[data-theme="dark"] .sw-extra-grid small{color:#b9d2e0}@media(max-width:650px){.sw-extra-grid{grid-template-columns:1fr}}
+
+
+/* ===== form_editor.css ===== */
+#swFormEditor[hidden],#supplierWorkflowView .sw-wrap[hidden],#supplierWorkflowView .sw-hero[hidden]{display:none!important}
+#swFormEditor{padding:28px;min-width:0;color:#193b4d}
+#swFormEditor *{box-sizing:border-box}
+#swFormEditor .sfe-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px}
+#swFormEditor .sfe-kicker{color:#0a8984;font-size:11px;font-weight:800;letter-spacing:.14em}
+#swFormEditor h3{font-size:28px;color:#173a4d;margin:6px 0 8px}
+#swFormEditor h4{font-size:17px;margin:0 0 20px;color:#173a4d}
+#swFormEditor .sfe-top p{font-size:13px;color:#617e90;line-height:1.7;margin:0;max-width:680px}
+#swFormEditor .sfe-toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:15px;background:#fff;border:1px solid #dce8ef;border-radius:14px}
+#swFormEditor .sfe-file{display:inline-flex;align-items:center;cursor:pointer}
+#swFormEditor .sfe-alert{min-height:22px;color:#17776e;font-size:12px;margin:12px 0}
+#swFormEditor .sfe-alert.error{color:#b2413e}
+#swFormEditor .sfe-layout{display:grid;grid-template-columns:minmax(360px,.95fr) minmax(400px,1.05fr);gap:18px;align-items:start}
+#swFormEditor .sfe-edit,#swFormEditor .sfe-preview{min-width:0;background:#fff;border:1px solid #dce8ef;border-radius:16px;padding:20px;box-shadow:0 8px 22px #143c5007}
+#swFormEditor .sfe-sectionnav{display:flex;flex-wrap:wrap;gap:7px;border-bottom:1px solid #e6edf1;padding-bottom:16px;margin-bottom:18px}
+#swFormEditor .sfe-sectionnav button{padding:8px 11px;border:1px solid #dae7ec;border-radius:9px;background:#f5f9fa;color:#3c6279;font-size:11px;font-weight:700;cursor:pointer}
+#swFormEditor .sfe-sectionnav button.active{background:#096f74;border-color:#096f74;color:white}
+#swFormEditor .sfe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+#swFormEditor .sfe-field{display:flex;flex-direction:column;gap:7px;min-width:0;color:#46718d;font-size:12px;font-weight:700}
+#swFormEditor .sfe-field:has(textarea){grid-column:1 / -1}
+#swFormEditor .sfe-field input,#swFormEditor .sfe-field textarea{font:inherit;font-weight:500;font-size:13px;color:#183749;border:1px solid #cfdee7;border-radius:9px;padding:11px;min-width:0;width:100%;background:#fbfdfe}
+#swFormEditor .sfe-field textarea{resize:vertical;min-height:80px}
+#swFormEditor .sfe-preview-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;font-size:14px;color:#173a4d}
+#swFormEditor .sfe-preview-head span{font-size:11px;color:#6b8797}
+#swFormEditor iframe{display:block;background:#fff;width:100%;height:630px;border:1px solid #dce7eb;border-radius:10px}
+#swFormEditor .sfe-help{font-size:11px;color:#6c8393;line-height:1.65;margin:12px 0 0}
+@media(max-width:1050px){#swFormEditor .sfe-layout{grid-template-columns:1fr}#swFormEditor iframe{height:560px}}
+@media(max-width:650px){#swFormEditor{padding:15px}#swFormEditor .sfe-top{flex-direction:column}#swFormEditor .sfe-grid{grid-template-columns:1fr}#swFormEditor .sfe-layout{display:block}#swFormEditor .sfe-preview{margin-top:16px}}
+
+/* Form Builder v2 */
+#swFormEditor .sfe-builder-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
+#swFormEditor .sfe-tip{color:#5d7d90;font-size:12px;line-height:1.6;margin:8px 0}
+#swFormEditor .sfe-builder-list{display:grid;gap:12px;margin-top:16px}
+#swFormEditor .sfe-builder-card{border:1px solid #d3e4e9;background:#f7fbfc;border-radius:12px;padding:14px}
+#swFormEditor .sfe-builder-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}
+#swFormEditor .sfe-builder-card-head strong{font-size:13px;color:#163c4f}
+#swFormEditor .sfe-builder-card-head span{font-size:11px;color:#70899b}
+#swFormEditor .sfe-builder-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#swFormEditor .sfe-builder-row label,#swFormEditor .sfe-wide{font-size:11px;font-weight:750;color:#3f6d81;min-width:0;display:block}
+#swFormEditor .sfe-builder-row input,#swFormEditor .sfe-builder-row select,#swFormEditor .sfe-wide textarea{display:block;width:100%;padding:9px;margin-top:5px;min-width:0;background:white;color:#163749;border:1px solid #cbdde6;border-radius:8px;font-size:12px}
+#swFormEditor .sfe-wide{display:block;margin:10px 0}
+#swFormEditor .sfe-wide textarea{min-height:80px;resize:vertical}
+#swFormEditor .sfe-builder-bottom{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+#swFormEditor .sfe-builder-bottom button{padding:8px 11px}
+#swFormEditor .sfe-check{display:flex;align-items:center;gap:6px;font-size:12px;color:#3e6a7f}
+#swFormEditor .sfe-check input{width:17px;height:17px}
+#swFormEditor .sfe-spacer{flex:1}
+#swFormEditor .sfe-delete{color:#a13d45;background:#fff4f3;border-color:#efcfcc}
+#swFormEditor .sfe-subheading{margin-top:24px}
+#swFormEditor .sfe-optional{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+#swFormEditor .sfe-optional label{background:#f4f9fb;padding:12px;border-radius:9px;display:flex;align-items:center;gap:9px;color:#365d70;font-size:12px;border:1px solid #d7e6ed}
+#swFormEditor .sfe-optional input{width:17px;height:17px;flex:none}
+#swFormEditor .sfe-empty{padding:20px;text-align:center;border:1px dashed #aecbd4;border-radius:12px;color:#698393}
+#swFormEditor .sfe-preview-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#swFormEditor .sfe-preview-controls select{max-width:170px;padding:7px 9px;background:#f5fafb;color:#1a4456;border:1px solid #c7dce4;border-radius:8px;font-size:11px}
+html[data-theme="dark"] #swFormEditor .sfe-builder-card,html[data-theme="dark"] #swFormEditor .sfe-optional label{background:#233e51!important;border-color:#46748f!important;color:#e1f1fb!important}
+html[data-theme="dark"] #swFormEditor .sfe-builder-card-head strong,html[data-theme="dark"] #swFormEditor .sfe-subheading{color:#f0f9ff!important}
+html[data-theme="dark"] #swFormEditor .sfe-builder-card-head span,html[data-theme="dark"] #swFormEditor .sfe-tip,html[data-theme="dark"] #swFormEditor .sfe-check,html[data-theme="dark"] #swFormEditor .sfe-builder-row label,html[data-theme="dark"] #swFormEditor .sfe-wide{color:#bed7e6!important}
+html[data-theme="dark"] #swFormEditor .sfe-builder-row input,html[data-theme="dark"] #swFormEditor .sfe-builder-row select,html[data-theme="dark"] #swFormEditor .sfe-wide textarea,html[data-theme="dark"] #swFormEditor .sfe-preview-controls select{background:#25395a!important;border-color:#5a7c8e!important;color:#effaff!important}
+html[data-theme="dark"] #swFormEditor .sfe-delete{color:#ffd1d1!important;background:#583840!important;border-color:#895660!important}
+html[data-theme="dark"] #swFormEditor .sfe-empty{color:#c2ddeb!important;background:#233e51!important;border-color:#4a7896!important}
+html[data-theme="dark"] #swFormEditor .sfe-optional label{color:#e4f3ff!important}
+html[data-theme="dark"] #swFormEditor .sfe-preview{background:#334667!important}
+html[data-theme="dark"] #swFormEditor .sfe-preview-head strong{color:#f3faff!important}
+html[data-theme="dark"] #swFormEditor #sfePreview{border:1px solid #4b7b98!important;background:#253a5c!important}
+@media(max-width:760px){#swFormEditor .sfe-builder-row,#swFormEditor .sfe-optional{grid-template-columns:1fr}}
+
+
+/* ===== theme_mode.css ===== */
+/* BoilerMech global theme: light is the existing default; dark preserves charts and supplier workflows. */
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:35px;padding:7px 12px;border-radius:10px;background:#244a5a;border:1px solid #437488;color:#e7f8f8;font-weight:700;font-size:12px;white-space:nowrap;cursor:pointer;transition:background .16s,border-color .16s}
+.theme-toggle:hover{background:#326578;border-color:#82b0b7}.theme-toggle:focus-visible{outline:2px solid #9de6dd;outline-offset:3px}.theme-toggle-icon{font-size:16px;line-height:1}
+html[data-theme="dark"]{color-scheme:dark;--ink:#e5eff8;--muted:#9cb1c3;--line:#284a63;--bg:#253b59;--white:#25395a;--teal:#34b4b2;--shadow:0 10px 32px #0004;background:#253b59;color:#e5eff8}
+html[data-theme="dark"] body{background:#253b59!important;color:#e5eff8!important}
+html[data-theme="dark"] .topbar{background:#24324b!important;border-bottom:1px solid #274354}
+html[data-theme="dark"] .theme-toggle{background:#e3f4f3!important;color:#113749!important;border-color:#addbd8!important}
+html[data-theme="dark"] :is(.metric,.filters,.featurepanel,.fee-card,.lane,.drawer,.card,.chart-shell,.chart-container,.viz-card,.spotlight-card,.insightitem,.insight-spotlight,.audit-metrics,.audit-evidence,.detail-grid>div,.detail-section,.mg-dialog,.mg-table-wrap,.mg-summary,.mg-audit-item,.ix-panel,.ix-results,.ix-line,.ix-queue,.finance-note,.chart-drill-content,.stage-drill,.stage-drill-card,.stage-drill-row,.drill-metric,.bm-kpis>div,.bm-insight-controls,.analytics-stat,.analytics-chart-grid>div,.masterpanel){background:#273b60!important;color:#dce9f4!important;border-color:#2a4d67!important;box-shadow:0 6px 22px #0002}
+html[data-theme="dark"] :is(.viewtabs,.viewbar,.controlbar,.filter-head,.filter-body,.lane-head,.lane-body,.lane-money-footer,.drawer-content,.drawer-head,.drawer-buttons,.group-title,.table-wrap,.mg-toolbar,.mg-form-grid,.mg-dialog-head,.chart-drill-head,.chart-drill-overlay,.stage-drill-body,.stage-drill-summary,.filter-group,.filter-group-content,.searchbar,.search-context,.sidebar-toggle,.workspace-nav-row,.ix-results-head,.ix-context,.ix-queue,.audit-intro,.detail-route,.detail-label,.date-ledger){background-color:#263b5d!important;border-color:#284a63!important;color:#dce9f4!important}
+html[data-theme="dark"] :is(.heading h1,.feature-title,.featurepanel h2,.featurepanel h3,.lane h3,.group-title,.mg-title,.detail-value,.chart-name,.chart-row,.card-bottom,.stage-drill h3,.analytics-stat strong,.metric .val,.fee-amount,.finance-note strong,.drawer strong,.mg-dialog strong){color:#f0f7ff!important}
+html[data-theme="dark"] :is(.helper,.sub,.hint,.caption,.feature-sub,.metric .sub,.metric .lab,.footer,.fee-date,.fee-meta,.lane-count,.detail-label,.stage-drill-note,.chart-legend-note,.audit-kicker,.finance-note small,.filter-summary,.mg-small){color:#9fb7c8!important}
+html[data-theme="dark"] :is(input,select,textarea,.field input,.field select,.ix-field-grid input,.ix-field-grid select,.mg-form-grid input,.mg-form-grid select,.mg-form-grid textarea){background:#213351!important;color:#edf6fc!important;border-color:#385c71!important;accent-color:#3cc8bb}
+html[data-theme="dark"] :is(input,textarea)::placeholder{color:#8ba5b7!important;opacity:1}
+html[data-theme="dark"] :is(.btn:not(.primary):not(.dark),.viewtab:not(.active),.pill,.preset,.mini-action,.mg-outline,.table-open,.chart-drill-close,.drill-action-btn){background:#20384b!important;color:#dfeef7!important;border-color:#3d617b!important}
+html[data-theme="dark"] :is(.viewtab.active,.btn.primary,.mg-save,.btn.dark){background:#0a797b!important;color:#fff!important;border-color:#228d8b!important}
+html[data-theme="dark"] :is(.fee-card:hover,.table-open:hover,.btn:hover){border-color:#5ac5bd!important}
+html[data-theme="dark"] :is(.table-wrap table,.mg-table,.detail-grid,.chart-row,.drill-row){color:#e3f0f7!important}
+html[data-theme="dark"] :is(th,.mg-table th){background:#20374a!important;color:#c5dcec!important;border-color:#35546c!important}
+html[data-theme="dark"] :is(td,.mg-table td,tr){border-color:#284961!important}
+html[data-theme="dark"] :is(tr:nth-child(even),.check-row:hover){background-color:#2a4066!important}
+html[data-theme="dark"] :is(.check-scroll,.filter-group,.split,.presetrow,.chartlegend){background:#243757!important;border-color:#334b60!important}
+html[data-theme="dark"] :is(.note-banner,.source-flag,.app-note,.audit-disclosure,.chart-drill,.quality-chip){background:#244050!important;color:#cce8f0!important;border-color:#406981!important}
+html[data-theme="dark"] :is(.fee-description,.fee-amount,.lane-money-line,.lane-money-title,.chart-row strong,.metric .val){color:#e4f3fa!important}
+/* The add-on pages have their own light palettes. Override their card surfaces and borders. */
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView){background:#25395a!important;color:#e5f1f8!important;border-color:#344f61!important}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(section,article,aside,table,form,.ml-sidebar,.ml-card,.ml-value,.ml-list,.ml-table,.ml-records,.ml-stat,.iw-card,.iw-review,.iw-metrics>div,.ai-main,.ai-rail,.ai-result,.ai-answer-header,.fe-card,.fe-preview,.sq-card,.sq-panel,.sq-table-wrap){border-color:#365365!important}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(.ml-sidebar,.ml-card,.ml-value,.ml-list,.ml-table,.ml-records,.ml-stat,.iw-card,.iw-review,.iw-metrics>div,.ai-main,.ai-rail,.ai-result,.ai-answer-header,.fe-card,.fe-preview,.sq-card,.sq-panel,.sq-table-wrap){background:#294065!important;color:#e5f1f8!important}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(input,select,textarea){background:#233655!important;color:#f1f7ff!important;border-color:#395c74!important}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(p,small,label,span){color:inherit}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(h1,h2,h3,h4,strong,b){color:#ecf7ff}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(button:not(.active):not(.primary),.ml-category:not(.active)){border-color:#3a6275;color:#d8eaf2}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(tr:nth-child(odd),td){background:#294065!important;color:#e1eef6!important}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(tr:nth-child(even),th){background:#203b4f!important;color:#e1eef6!important}
+@media(max-width:780px){.theme-toggle{padding:8px 10px}.theme-toggle-label{display:none}.topright{flex-wrap:wrap;justify-content:flex-end}}
+
+
+/* ===============================================================
+   CONTRAST FIX · 2026-11-11
+   Purpose: remove mixed light/dark backgrounds and illegible text.
+   Scoped to [data-theme=dark]; keeps the original light design intact.
+   =============================================================== */
+html[data-theme="dark"] {
+  --bm-bg:#253c5b;
+  --bm-panel:#26395c;
+  --bm-panel-2:#2c436b;
+  --bm-input:#233655;
+  --bm-border:#365166;
+  --bm-text:#edf6fd;
+  --bm-muted:#b6cbdb;
+  --bm-accent:#67ddd0;
+}
+/* The workspace is explicitly light in the legacy stylesheet. */
+html[data-theme="dark"] :is(.wrap,.workspace,.main,.timeline-shell,.timeline-scroll,.featurepanel,.table-wrap,.controlbar,.search-context,.insights-shell,.finance-dashboard,.analytics-wrap,.results-panel,.workspace-nav-row) {
+  color:var(--bm-text)!important;
+  border-color:var(--bm-border)!important;
+}
+html[data-theme="dark"] .main {
+  background:linear-gradient(160deg,#253859,#283d62)!important;
+  box-shadow:0 12px 32px #0003!important;
+}
+html[data-theme="dark"] :is(.timeline-shell,.timeline-scroll,.table-wrap,.featurepanel,.viewbar,.workspace-nav-row .viewbar,.stage-panel,.chart-panel,.search-space) {
+  background:#26395c!important;
+  color:var(--bm-text)!important;
+  border-color:var(--bm-border)!important;
+}
+html[data-theme="dark"] .search-context {background:transparent!important;}
+html[data-theme="dark"] .search-context>span {color:#78e2d6!important;}
+html[data-theme="dark"] .search-context small {color:#b7cbd9!important;}
+html[data-theme="dark"] .searchbar {
+  background:#233557!important;
+  border:1px solid #406681!important;
+  box-shadow:0 0 0 1px #112d3c!important;
+}
+html[data-theme="dark"] .searchbar input {
+  background:transparent!important;
+  color:#f4f9ff!important;
+}
+html[data-theme="dark"] .searchbar input::placeholder {color:#a9c5d6!important;opacity:1;}
+html[data-theme="dark"] .searchbar .kb {background:#254157!important;color:#dbeaf4!important;border-color:#3c6077!important;}
+html[data-theme="dark"] .controlbar {background:transparent!important;}
+html[data-theme="dark"] :is(.count,.count span,.pills .all,.pills+.helper,.timeline-caption span) {color:#b7ccdc!important;}
+html[data-theme="dark"] .count b {color:#f5fbff!important;}
+html[data-theme="dark"] .pills .pill:not(.on) {
+  background:#213b50!important;border-color:#426c86!important;color:#e3f1f8!important;
+}
+html[data-theme="dark"] .pills .pill.on {
+  background:#0b7779!important;border-color:#48b8b2!important;color:#fff!important;
+}
+html[data-theme="dark"] :is(.control-right select,.controlbar select,.controlbar button,.search-clear,.mini-action) {
+  color:#ecf5fa!important;background:#203a4e!important;border-color:#416b84!important;
+}
+
+/* Stage cards: header MUST be dark when text is pale. */
+html[data-theme="dark"] #timelineShell .lane {
+  background:#294065!important;border-color:#3a5c75!important;
+  box-shadow:0 6px 20px #030e1666!important;
+}
+html[data-theme="dark"] #timelineShell .lane-head {
+  background:linear-gradient(155deg,#1d384b,#203c50)!important;
+  color:#f0f7ff!important;
+  border-top:5px solid var(--accent,#5fc7bd)!important;
+}
+html[data-theme="dark"] #timelineShell .lane-head h3 {
+  color:#f5fbff!important;
+  text-shadow:none!important;
+}
+html[data-theme="dark"] #timelineShell .lane-head :is(.lane-no,.lane-count,.lane-head-cost,.lane-head-cost span) {
+  color:#bed4e4!important;opacity:1!important;
+}
+html[data-theme="dark"] #timelineShell .lane-head .lane-no {color:#8ae2d7!important;}
+html[data-theme="dark"] #timelineShell .lane-head .lane-head-cost b {color:#f4fbff!important;}
+html[data-theme="dark"] #timelineShell .lane-body {background:#294065!important;color:#e8f3fc!important;}
+html[data-theme="dark"] #timelineShell .group-title {background:transparent!important;color:#eaf5ff!important;}
+html[data-theme="dark"] #timelineShell .group-title :is(.sn,.n) {color:#abd8dc!important;}
+html[data-theme="dark"] #timelineShell .fee-card {
+  background:#20384b!important;border:1px solid #406681!important;color:#eaf5fc!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card :is(.route,.fee-description,.fee-amount,.card-bottom,.card-bottom span,strong,b) {color:#f0f7fd!important;}
+html[data-theme="dark"] #timelineShell .fee-card :is(.fee-meta,.fee-date,.fee-source,.fee-sub,.fee-hint) {color:#b4cbdc!important;}
+html[data-theme="dark"] #timelineShell .fee-card:hover {background:#28475c!important;border-color:#71d9cc!important;}
+html[data-theme="dark"] #timelineShell .lane-money-footer,
+html[data-theme="dark"] #timelineShell .lane-money-line {
+  background:#2a4168!important;border-color:#3b5b70!important;color:#bfd5e4!important;
+}
+html[data-theme="dark"] #timelineShell .lane-money-footer :is(b,strong,.value,.lane-money-title) {color:#eff8ff!important;}
+html[data-theme="dark"] #timelineShell.bm-overview {
+  background:#253e5c!important;color:#edf7ff!important;
+}
+html[data-theme="dark"] #timelineShell.bm-overview .bm-stage-compact {
+  background:#2b4168!important;color:#edf7ff!important;
+}
+html[data-theme="dark"] #timelineShell.bm-overview .bm-stage-stat {border-color:#395c74!important;}
+html[data-theme="dark"] #timelineShell.bm-overview .bm-stage-label,
+html[data-theme="dark"] #timelineShell.bm-overview .bm-stage-note {color:#b9cddd!important;}
+html[data-theme="dark"] #timelineShell.bm-overview .bm-stage-value {color:#f4faff!important;}
+
+/* Data table, insight controls and chart labels. */
+html[data-theme="dark"] :is(.metric,.analytics-stat,.analytics-chart-grid>div,.bm-insight-controls,.chart-shell,.chart-container,.chart-card,.insight-card,.insightitem,.results-card) {
+  background:#2c426a!important;color:#eaf5ff!important;border-color:#395b75!important;
+}
+html[data-theme="dark"] :is(.metric .lab,.metric .sub,.analytics-stat small,.analytics-chart-grid small,.chart-legend,.chart-caption,.insight-hint,.chart-subtitle) {
+  color:#b8cede!important;
+}
+html[data-theme="dark"] :is(.metric .val,.analytics-stat strong,.chart-title,.insight-card strong,.chart-total) {
+  color:#f5faff!important;
+}
+html[data-theme="dark"] :is(.table-wrap table,.mg-table,.ml-table,.sq-table) {background:#294065!important;color:#eaf5ff!important;}
+html[data-theme="dark"] :is(.table-wrap tbody tr,.mg-table tbody tr,.ml-table tbody tr,.sq-table tbody tr) {background:#294065!important;color:#eaf5ff!important;}
+html[data-theme="dark"] :is(.table-wrap tbody tr:nth-child(even),.mg-table tbody tr:nth-child(even),.ml-table tbody tr:nth-child(even),.sq-table tbody tr:nth-child(even)) {background:#233b50!important;}
+html[data-theme="dark"] :is(.table-wrap tbody tr:hover,.mg-table tbody tr:hover,.ml-table tbody tr:hover,.sq-table tbody tr:hover) {background:#305168!important;}
+html[data-theme="dark"] :is(.table-wrap th,.mg-table th,.ml-table th,.sq-table th) {background:#264257!important;color:#ecf7ff!important;}
+html[data-theme="dark"] :is(.table-wrap td,.mg-table td,.ml-table td,.sq-table td) {background:transparent!important;color:#e4f2fb!important;border-color:#385971!important;}
+html[data-theme="dark"] :is(.table-wrap small,.mg-table small,.ml-table small,.sq-table small) {color:#bdd2e0!important;}
+
+/* Drawer, detail date tiles, and quantity block. */
+html[data-theme="dark"] :is(#drawer,.drawer,.drawer-content,#drawerContent,.detail-section,.detail-grid>div,.detail-route,.bm-detail-charge) {
+  background:#283d63!important;color:#ecf6ff!important;border-color:#3a5f77!important;
+}
+html[data-theme="dark"] #drawerContent .bm-detail-charge .bm-charge-number {color:#f0fbff!important;}
+html[data-theme="dark"] #drawerContent .bm-detail-charge .bm-charge-heading {color:#80e1d7!important;}
+html[data-theme="dark"] #drawerContent .bm-detail-charge .bm-charge-help {color:#bdd2e0!important;}
+html[data-theme="dark"] :is(.detail-label,.detail-help,.detail-provenance,.detail-date-label,.date-ledger small) {color:#b8d0e0!important;}
+html[data-theme="dark"] :is(.detail-value,.detail-date-value,#drawer strong) {color:#f2faff!important;}
+
+/* Forms / Supplier Quotes / Master List: contrast without erasing brand accents. */
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(.ml-value,.ml-category,.sq-card,.sq-panel,.fe-card,.fe-preview,.iw-card,.iw-review,.ai-result) {
+  background:#324667!important;border-color:#3e647f!important;color:#eaf5ff!important;
+}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(.helper,.hint,.description,.note,.meta,small) {color:#b9d0e0!important;}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(input,select,textarea) {
+  background:#25395a!important;color:#f3faff!important;border-color:#497494!important;
+}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(input,textarea)::placeholder {color:#abc4d6!important;opacity:1!important;}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(button:not(.active):not(.primary)) {
+  background:#254257;color:#edf7fd!important;border-color:#46738f!important;
+}
+html[data-theme="dark"] :is(#masterListView,#supplierQuotesView,#invoiceView,#aiView,#formEditorView) :is(button:hover) {filter:brightness(1.10);}
+
+/* Focus and scrollbars remain discoverable against dark surfaces. */
+html[data-theme="dark"] :is(button,input,select,textarea,a):focus-visible {outline:2px solid #84e5da!important;outline-offset:2px!important;}
+html[data-theme="dark"] :is(.timeline-scroll,.filters,.lane-body,.table-wrap,.ml-list,.sq-table-wrap) {scrollbar-color:#658ba2 #142738;}
+html[data-theme="dark"] a {color:#91e8df;}
+html[data-theme="dark"] a:hover {color:#bffcf2;}
+
+
+/* ===== theme_accessibility.css ===== */
+/* FINAL ACCESSIBILITY LAYER | scoped dark palette, loaded after legacy UI CSS.
+   Corrects mixed-surface contrast in all operational views. */
+html[data-theme="dark"] {
+ --bm-surface:#293f63; --bm-elevated:#20394e; --bm-border-hi:#416984;
+ --bm-foreground:#f0f7fc; --bm-secondary:#bfd3e2; --bm-focus:#7ee2d7;
+}
+/* Prevent legacy panels from keeping their light-colored background. */
+html[data-theme="dark"] :is(#insightsView,#journeyView,#tableView,#manageView,#invoiceView,#aiView,#masterListView,#supplierWorkflowView,#supplierQuotesView,#swFormEditor) {
+ color:#edf6fc!important;
+}
+html[data-theme="dark"] #insightsView :is(.featurepanel,.bm-insight-controls,.dashboard-toolbar,.chart-card,.analytics-stat,.chart-panel,.analytics-panel,.insight-panel),
+html[data-theme="dark"] #insightsView .featurepanel > :is(section,article,div) {
+ border-color:var(--bm-border-hi)!important;
+}
+html[data-theme="dark"] #insightsView :is(.featurepanel,.bm-insight-controls,.bm-insight-summary,.bm-insight-table-wrap,.chart-card,.analytics-stat,.chart-panel,.insight-card,.analytics-panel) {
+ background:var(--bm-surface)!important;color:var(--bm-foreground)!important;
+}
+/* Keep primary headings distinct from captions, including dynamically generated insight sections. */
+html[data-theme="dark"] #insightsView :is(h1,h2,h3,h4,.feature-title,.analytics-title,.chart-title,.dashboard-toolbar strong,.bm-insight-title),
+html[data-theme="dark"] #swFormEditor :is(h2,h3,h4),
+html[data-theme="dark"] :is(#invoiceView,#masterListView,#supplierWorkflowView,#aiView,#manageView) :is(h2,h3,h4) {
+ color:#f4faff!important;text-shadow:none!important;
+}
+html[data-theme="dark"] #insightsView :is(label,.field-title,.bm-insight-controls label,.bm-insight-controls strong,.insight-label,.chart-heading),
+html[data-theme="dark"] #swFormEditor :is(label,.sfe-field,.sfe-preview-head),
+html[data-theme="dark"] #supplierWorkflowView :is(label,.sw-box h3),
+html[data-theme="dark"] #invoiceView :is(.iw-card-head h3,.iw-field>span),
+html[data-theme="dark"] #masterListView :is(.ml-side-label,.ml-search span,.ml-basis-label span) {
+ color:#dceaf5!important;
+}
+html[data-theme="dark"] #insightsView :is(p,small,.hint,.helper,.caption,.analytics-subtitle,.bm-insight-help,.chart-description,.insight-footnote,.insight-count),
+html[data-theme="dark"] #swFormEditor :is(p,.sfe-help,.sfe-top p,.sfe-preview-head span),
+html[data-theme="dark"] #masterListView :is(.ml-footnote,.ml-subtle,.ml-side-note,.ml-top p,.ml-explorer-heading p) {
+ color:var(--bm-secondary)!important;
+}
+/* Stacked statistics: ensure light metric cards never retain white typography. */
+html[data-theme="dark"] #masterListView :is(.ml-stats>div,.ml-explorer-stats>div,.ml-workspace,.ml-sidebar,.ml-table-wrap) {
+ background:#1d3549!important;border-color:#406882!important;color:var(--bm-foreground)!important;
+}
+html[data-theme="dark"] #masterListView :is(.ml-stats span,.ml-explorer-stats span,.ml-secondary,.ml-num) {color:#c0d6e6!important;}
+html[data-theme="dark"] #masterListView :is(.ml-stats strong,.ml-explorer-stats strong,.ml-value,.ml-money) {color:#f5fbff!important;}
+html[data-theme="dark"] #masterListView :is(.ml-category,.ml-action,.ml-view,.ml-category em) {background:#254358!important;color:#edf7fd!important;border-color:#45728d!important;}
+html[data-theme="dark"] #masterListView .ml-category.active {background:#126b72!important;color:#fff!important;border-color:#70cac3!important;}
+html[data-theme="dark"] #masterListView :is(.ml-table th,.ml-table td,.ml-table tr) {color:#eaf5ff!important;border-color:#3e627e!important;}
+/* Supplier workflow: previous CSS used white cards even in dark mode. */
+html[data-theme="dark"] #supplierWorkflowView :is(.sw-wrap,.sw-box,.sw-boxbody,.sw-boxhead,.sw-upload,.sw-detail,.sw-kpi,.sw-sign,.sw-tablewrap) {
+ background:#334768!important;color:#f0f8ff!important;border-color:#406983!important;
+}
+html[data-theme="dark"] #supplierWorkflowView :is(.sw-box p,.sw-hint,.sw-kpi span,.sw-detail small) {color:#bcd1e0!important;}
+html[data-theme="dark"] #supplierWorkflowView :is(.sw-kpi strong,.sw-box h3,.sw-sign strong,.sw-detail strong) {color:#f4fbff!important;}
+html[data-theme="dark"] #supplierWorkflowView :is(.sw-error,.sw-rowerror) {background:#493033!important;color:#ffe4dc!important;}
+html[data-theme="dark"] #supplierWorkflowView :is(th,td) {background:#213b50!important;color:#ebf5fd!important;border-color:#44718a!important;}
+html[data-theme="dark"] #supplierWorkflowView tr:nth-child(even) td {background:#2b426a!important;}
+html[data-theme="dark"] #supplierWorkflowView :is(.sw-status.APPROVED) {background:#143f37!important;color:#aaf8d9!important;}
+html[data-theme="dark"] #supplierWorkflowView :is(.sw-status.REJECTED) {background:#503038!important;color:#ffd1c8!important;}
+html[data-theme="dark"] #supplierWorkflowView :is(.sw-btn:not(.primary),#swDownloadForm) {background:#25485b!important;color:#f0f8ff!important;border-color:#608397!important;}
+/* Form editor: accessible template editor and readable live preview frame. */
+html[data-theme="dark"] #swFormEditor :is(.sfe-toolbar,.sfe-edit,.sfe-preview,.sfe-sectionnav) {
+ background:#1e3649!important;border-color:#416a85!important;color:#ecf7ff!important;
+}
+html[data-theme="dark"] #swFormEditor :is(.sfe-sectionnav button) {background:#29475a!important;color:#e9f7ff!important;border-color:#4a7996!important;}
+html[data-theme="dark"] #swFormEditor .sfe-sectionnav button.active {background:#0a7879!important;color:#fff!important;}
+html[data-theme="dark"] #swFormEditor .sfe-field :is(input,textarea) {background:#233557!important;color:#f0f8ff!important;border-color:#497794!important;}
+/* Embedded supplier HTML form is intentionally light and independent: frame retains light color-scheme. */
+html[data-theme="dark"] #swFormEditor iframe {background:#fff!important;color-scheme:light!important;border-color:#4b7798!important;}
+/* Invoice Intelligence: previous light-mode gradients caused pale-text collisions. */
+html[data-theme="dark"] #invoiceView :is(.iw-metrics>div,.iw-card,.iw-review,.iw-drop,.iw-review-head,.iw-review-section,.iw-context,.iw-summary,.iw-fieldset) {
+ background:#344869!important;border-color:#436d88!important;color:#f1f8ff!important;
+}
+html[data-theme="dark"] #invoiceView :is(.iw-drop strong,.iw-card-head strong,.iw-metrics b,.iw-review b) {color:#f1f9ff!important;}
+html[data-theme="dark"] #invoiceView :is(.iw-drop span,.iw-drop em,.iw-card-head p,.iw-review-head p,.iw-metrics small) {color:#bed3e2!important;}
+html[data-theme="dark"] #invoiceView :is(.iw-field input,.iw-field textarea,.iw-field select) {background:#233557!important;color:#eef9ff!important;border-color:#47718f!important;}
+/* Ask AI: maintain readable input/toolbar/initial prompts against deep surfaces. */
+html[data-theme="dark"] #aiView :is(.ai-main,.ai-rail,.ai-form,.ai-result,.ai-answer-header,.ai-example,.ai-prompt-grid) {
+ background:#2b4169!important;color:#edf8ff!important;border-color:#406983!important;
+}
+html[data-theme="dark"] #aiView :is(.ai-example,.ai-rail p,.ai-toolbar,.ai-scope-info,.ai-result p,.ai-answer-header p) {color:#c0d5e4!important;}
+html[data-theme="dark"] #aiView :is(.ai-answer-header h3,.ai-rail h3,.ai-section-title) {color:#f0f9ff!important;}
+html[data-theme="dark"] #aiView .ai-form .ai-input {background:#233557!important;color:#f5faff!important;}
+html[data-theme="dark"] #aiView .ai-scope-btn {background:#27465a!important;color:#eaf5ff!important;}
+html[data-theme="dark"] #aiView .ai-scope-btn.active {background:#0d7e7e!important;color:#fff!important;}
+/* Drawer: quoted monetary banner, date tiles, notes, source tags. */
+html[data-theme="dark"] #drawer :is(.money-detail,.money-detail.quoted,.money-detail.not-available,.detail-section,.detail-grid>div,.date-ledger,.detail-route,.detail-meta,.detail-date,.detail-provenance) {
+ background:#203a4e!important;border-color:#426986!important;color:#f0f8ff!important;
+}
+html[data-theme="dark"] #drawer :is(.money-detail strong,.money-detail.quoted strong,.money-detail small,.money-detail.quoted small,.detail-value,.detail-grid strong) {
+ color:#f4faff!important;
+}
+html[data-theme="dark"] #drawer :is(.detail-label,.detail-grid label,.detail-date-label,.date-ledger span,.detail-note,.detail-help,.detail-provenance) {color:#c5d9e7!important;}
+html[data-theme="dark"] #drawer :is(.detail-section .note-banner,.source-note,.detail-evidence,.audit-note) {background:#254356!important;color:#dceef8!important;border-color:#487693!important;}
+/* Fee badges / date chips: pale background with white text is unreadable. */
+html[data-theme="dark"] #timelineShell :is(.fee-card .tag,.fee-card .badge,.fee-card .meta-chip,.fee-card .date-chip,.fee-card .fee-date,.fee-card .bm-qty-chip,.fee-card .bm-equip-chip,.fee-card .bm-unit-chip,.fee-card .bm-project-chip),
+html[data-theme="dark"] #timelineShell .fee-card :is(.chip,.pill,.source-chip) {
+ background:#315168!important;color:#f5faff!important;border:1px solid #587d91!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card :is(.fee-date,.fee-meta,.fee-pricing-label,.bm-pricing-total,.bm-pricing-unit) {color:#c3d6e5!important;}
+html[data-theme="dark"] #timelineShell .fee-card :is(.fee-amount,.bm-pricing-total strong,.bm-pricing-unit strong,.route,.fee-description) {color:#f5faff!important;}
+/* Rest of the UI: fix status badges and light-surface islands without blanket text recoloring. */
+html[data-theme="dark"] :is(.bm-qty-chip,.bm-equip-chip,.bm-unit-chip,.bm-project-chip,.bm-date-chip,.quality-chip,.fee-date-pill,.record-pill,.summary-chip,.stats-chip) {
+ background:#315269!important;color:#f2f9ff!important;border-color:#4c7b99!important;
+}
+html[data-theme="dark"] #insightsView :is(.metric,.bm-kpis>div,.analytics-stat,.insight-stat,.bm-insight-kpi,.chart-shell,.chart-card) {
+ background:#1d354a!important;color:#edf7ff!important;border:1px solid #3f6680!important;
+}
+html[data-theme="dark"] #insightsView :is(.metric .lab,.metric .sub,.bm-insight-kpi small,.analytics-stat small) {color:#c0d5e4!important;}
+html[data-theme="dark"] #insightsView :is(.metric .val,.bm-insight-kpi strong,.analytics-stat strong) {color:#f6fbff!important;}
+/* Inputs and focus, including file selectors. */
+html[data-theme="dark"] :is(#insightsView,#masterListView,#supplierWorkflowView,#invoiceView,#aiView,#swFormEditor,#manageView) :is(input,select,textarea) {
+ background-color:#25395b!important;color:#f0f9ff!important;border-color:#487593!important;
+}
+html[data-theme="dark"] :is(#insightsView,#masterListView,#supplierWorkflowView,#invoiceView,#aiView,#swFormEditor,#manageView) :is(input,textarea)::placeholder {color:#aec8d9!important;opacity:1!important;}
+html[data-theme="dark"] input[type=file]::file-selector-button {background:#315268;color:#f6fbff;border:1px solid #60849a;border-radius:7px;padding:6px 9px;}
+html[data-theme="dark"] :is(button,a,input,select,textarea):focus-visible {outline:2px solid #8ce9df!important;outline-offset:3px!important;}
+/* No dark theme styling in print output. */
+@media print {html[data-theme="dark"]{color-scheme:light}html[data-theme="dark"] body{background:white!important;color:#152b3c!important}}
+
+
+/* ===== theme_release_qa.css ===== */
+/* Release QA palette. This file MUST load last.
+   Only dark-mode presentation is altered. Preserve data, JS and light theme. */
+html[data-theme="dark"] {
+  --qa-bg:#294463;--qa-surface:#2b4169;--qa-surface2:#213b50;
+  --qa-fg:#eff8ff;--qa-muted:#c2d6e4;--qa-border:#416b84;
+}
+/* Sidebar sections, header and every field label */
+html[data-theme="dark"] #filterPanel :is(.filter-head,.filter-body,.filter-group,.filter-group-content,.filter-intro,.field,.split,details,summary) {background-color:#283d62!important;border-color:#3b5f77!important;}
+html[data-theme="dark"] #filterPanel :is(.field label,.field-title,.filter-group summary strong,.filter-head strong,.filter-intro,.filter-group summary small,.helper,.filter-summary) {color:#d7e8f3!important;opacity:1!important;}
+html[data-theme="dark"] #filterPanel .filter-group summary strong {color:#7ce4d8!important;}
+html[data-theme="dark"] #filterPanel :is(select,input){background:#243658!important;color:#f0f9ff!important;border-color:#4b7a98!important;}
+html[data-theme="dark"] #filterPanel .filter-intro {background:#234357!important;color:#eff8ff!important;border-left-color:#68d9cc!important;}
+html[data-theme="dark"] #filterPanel .mini-link {color:#a5f5e8!important;}
+/* Journey: chips and reference pills use readable dark fills rather than pale fills. */
+html[data-theme="dark"] #timelineShell .fee-card :is(.tag,.badge,.meta-chip,.date-chip,.fee-date,.bm-qty-chip,.bm-equip-chip,.bm-unit-chip,.bm-project-chip,.chip,.pill,.source-chip,.source-note,.fee-source),
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > :is(span,div,small) {
+ color:#eff8ff!important;background:#2d4d62!important;border-color:#607e91!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .bm-fee-pricing {color:#cbdce8!important;border-color:#487391!important;}
+html[data-theme="dark"] #timelineShell .fee-card :is(.bm-pricing-total,.bm-pricing-unit,.fee-meta,.fee-date){color:#cbdce8!important;opacity:1!important;}
+html[data-theme="dark"] #timelineShell .fee-card :is(.bm-pricing-total strong,.bm-pricing-unit strong,.fee-amount,.route,.fee-description){color:#f6fbff!important;}
+/* Dynamic Insights cards generated by unit_quantity.js: previous theme missed bm-insight-box. */
+html[data-theme="dark"] #insightsView :is(.bm-insight-box,.bm-insight-controls,.bm-unit-table-wrap,.bm-kpis>div,.bm-insight-summary,.bm-insight-footer),
+html[data-theme="dark"] .bm-insight-box {background:#2b4169!important;color:#edf8ff!important;border-color:#426b87!important;}
+html[data-theme="dark"] .bm-insight-box :is(h2,h3,h4,.bm-insight-title){color:#f4faff!important;text-shadow:none!important;}
+html[data-theme="dark"] .bm-insight-box :is(p,.bm-insight-footer,.bm-insight-actions,.bm-insight-actions span,.bm-insight-actions small){color:#c3d9e6!important;}
+html[data-theme="dark"] .bm-insight-box .bm-insight-controls :is(label,span,strong){color:#e3f0f9!important;opacity:1!important;}
+html[data-theme="dark"] .bm-insight-box .bm-insight-controls :is(input,select,textarea){background:#233557!important;color:#f4faff!important;border:1px solid #587d90!important;}
+html[data-theme="dark"] .bm-insight-box :is(.bm-kpis>div,.bm-unit-table-wrap){background:#203b4f!important;border:1px solid #436d87!important;}
+html[data-theme="dark"] .bm-insight-box .bm-kpis :is(b,strong){color:#f6fbff!important;}
+html[data-theme="dark"] .bm-insight-box .bm-kpis :is(span,small){color:#c8dce8!important;}
+html[data-theme="dark"] .bm-insight-box .bm-unit-table th{color:#f2faff!important;background:#2b4b60!important;border-color:#487791!important;}
+html[data-theme="dark"] .bm-insight-box .bm-unit-table td{color:#e8f3fb!important;background:#2b4169!important;border-color:#3d637d!important;}
+html[data-theme="dark"] .bm-insight-box .bm-unit-table tr:nth-child(even) td{background:#243d51!important;}
+html[data-theme="dark"] .bm-insight-box .bm-unit-table :is(strong,small){color:#d9ebf7!important;}
+html[data-theme="dark"] .bm-insight-box .bm-insight-actions button{background:#265165!important;color:#f2faff!important;border-color:#618ba0!important;}
+/* Invoice Intelligence: light blue step tiles were paired with white ink. */
+html[data-theme="dark"] #invoiceView :is(.iw-step,.iw-upload-icon,.iw-success-icon){background:#295369!important;color:#effaff!important;border:1px solid #608a9a!important;}
+html[data-theme="dark"] #invoiceView :is(.iw-header-approval,.iw-header-approval.confirmed,.iw-fee-gate,.iw-fee-gate.locked,.iw-import-success){background:#1d394c!important;color:#eaf7ff!important;border-color:#4b7b99!important;}
+html[data-theme="dark"] #invoiceView :is(.iw-header-approval b,.iw-header-approval-copy b,.iw-fee-gate b,.iw-success-header strong){color:#f1fbff!important;}
+html[data-theme="dark"] #invoiceView :is(.iw-header-approval span,.iw-fee-gate,.iw-success-header span,.iw-import-success p){color:#c8dce8!important;}
+/* Manage Fees: fixed widths and prevent action buttons from colliding. */
+html[data-theme="dark"] #manageView :is(.mg-kicker,.mg-toolbar label,.mg-small,.mg-summary small,.mg-table small){color:#c4d9e7!important;}
+html[data-theme="dark"] #manageView :is(.mg-flash,.mg-summary>div,.mg-stats>div){background:#28495e!important;color:#f1fbff!important;border-color:#4c7a99!important;}
+html[data-theme="dark"] #manageView :is(.mg-outline,.mg-edit,.mg-archive,.mg-table button){color:#eefaff!important;background:#2b4e63!important;border-color:#5f8195!important;}
+html[data-theme="dark"] #manageView :is(.mg-table td,.mg-table th){overflow-wrap:anywhere;}
+html[data-theme="dark"] #manageView .mg-table td:last-child {min-width:145px;}
+html[data-theme="dark"] #manageView .mg-table td:last-child :is(button,.mg-edit,.mg-archive){display:inline-flex;align-items:center;justify-content:center;margin:2px 3px;white-space:nowrap;min-width:54px;}
+/* Drawer: pale date cards must become dark or text must become dark; choose uniform dark. */
+html[data-theme="dark"] #drawer :is(.date-ledger>div,.date-ledger article,.date-ledger .date-card,.detail-grid>div,.detail-date,.detail-date-card,.date-tile,.detail-date-tile,.money-detail,.money-detail.quoted,.detail-section,.detail-evidence){background:#234057!important;border-color:#497793!important;color:#ecf8ff!important;}
+html[data-theme="dark"] #drawer :is(.date-ledger label,.detail-label,.detail-date-label,.detail-grid small,.date-ledger span){color:#c9dce8!important;opacity:1!important;}
+html[data-theme="dark"] #drawer :is(.date-ledger b,.date-ledger strong,.detail-value,.money-detail strong,.detail-grid strong){color:#f5fbff!important;}
+/* AI: reduce hard light outline, improve prompt and checkbox labels. */
+html[data-theme="dark"] #aiView .ai-form {background:#293f66!important;border-color:#5a7b8e!important;}
+html[data-theme="dark"] #aiView .ai-form .ai-input{background:#233557!important;color:#f5fbff!important;border:0!important;outline:0!important;}
+html[data-theme="dark"] #aiView :is(.ai-toolbar,.ai-toolbar label,.ai-scope-info,.ai-memory-note,.ai-section-title){color:#cde0ec!important;}
+html[data-theme="dark"] #aiView :is(.ai-scope,.ai-scope-btn:not(.active)){background:#25475c!important;color:#edf9ff!important;}
+html[data-theme="dark"] #aiView input[type=checkbox]{accent-color:#55d5c5;}
+/* Stable light/dark controls on embedded modules (previous selectors missed the live IDs). */
+html[data-theme="dark"] :is(#supplierWorkflowView,#swFormEditor,#masterListView) :is(.sw-boxhead,.sw-boxbody,.sfe-toolbar,.sfe-edit,.sfe-preview,.ml-stats>div){background:#20394d!important;color:#ecf8ff!important;border-color:#45708c!important;}
+html[data-theme="dark"] :is(#supplierWorkflowView,#swFormEditor,#masterListView) :is(h2,h3,h4,label,.sw-boxhead strong,.sfe-preview-head){color:#f0faff!important;}
+html[data-theme="dark"] :is(#supplierWorkflowView,#swFormEditor,#masterListView) :is(p,small,.sw-hint,.sfe-help){color:#c3d8e5!important;}
+/* Final safety: app text never inherits opacity less than 1 for informational labels. */
+html[data-theme="dark"] :is(#timelineShell,#insightsView,#invoiceView,#manageView,#aiView,#masterListView,#supplierWorkflowView,#swFormEditor) :is(label,.helper,.hint,.caption){opacity:1!important;}
+@media(max-width:900px){html[data-theme="dark"] #manageView .mg-table td:last-child{min-width:125px;}}
+@media print{html[data-theme="dark"] .bm-insight-box{background:white!important;color:#152b3c!important;}}
+
+
+/* FINAL polish v2: add more color variety in dark mode, reduce overly bright stat cards, improve section heading contrast. */
+html[data-theme="dark"] .workspace-heading h2{color:#82e7db!important;}
+html[data-theme="dark"] .workspace-heading .eyebrow{color:#59d4c6!important;}
+html[data-theme="dark"] .workspace-heading .workspace-hint{color:#b5cedd!important;}
+html[data-theme="dark"] #filterPanel .filter-head{background:linear-gradient(135deg,#1c4154,#2a4168)!important;}
+html[data-theme="dark"] #filterPanel .filter-head strong{color:#8deee0!important;}
+html[data-theme="dark"] #filterPanel .mini-link{color:#c2fff4!important;}
+html[data-theme="dark"] #filterPanel .filter-group summary strong{color:#68dbc9!important;}
+html[data-theme="dark"] #filterPanel .filter-group summary small{color:#aac6d7!important;}
+html[data-theme="dark"] #filterPanel .field label,
+html[data-theme="dark"] #filterPanel .field-title{color:#9fd1e4!important;}
+html[data-theme="dark"] #filterPanel .helper,
+html[data-theme="dark"] #filterPanel .filter-summary{color:#b4cddd!important;}
+
+/* Journey fee cards: reduce flat white feeling by tinting informational text and metrics. */
+html[data-theme="dark"] #timelineShell .group-title{background:linear-gradient(105deg,#2c426a,#1d3b50)!important;border-color:#33586e!important;}
+html[data-theme="dark"] #timelineShell .group-title .sn{background:#2c5870!important;border-color:#4f7b93!important;color:#dff7ff!important;}
+html[data-theme="dark"] #timelineShell .group-title .n{background:#2f5568!important;border-color:#477891!important;color:#d4edf7!important;}
+html[data-theme="dark"] #timelineShell .fee-card .route{color:#edf7ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .route .route-arrow,
+html[data-theme="dark"] #timelineShell .fee-card .route em,
+html[data-theme="dark"] #timelineShell .fee-card .route small{color:#6fe2d4!important;}
+html[data-theme="dark"] #timelineShell .fee-card .fee-description{color:#d7e8f3!important;}
+html[data-theme="dark"] #timelineShell .fee-card .bm-fee-pricing{color:#b7cfde!important;border-color:#416883!important;}
+html[data-theme="dark"] #timelineShell .fee-card .bm-fee-pricing span{color:#a9c8da!important;}
+html[data-theme="dark"] #timelineShell .fee-card .bm-pricing-total strong,
+html[data-theme="dark"] #timelineShell .fee-card .fee-amount{color:#ffffff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .bm-pricing-unit strong{color:#8cc9ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .fee-amount.quote{color:#cbb2ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .fee-date{color:#b8d1e2!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom{border-top-color:#3f6176!important;}
+html[data-theme="dark"] #timelineShell .fee-card .supplier,
+html[data-theme="dark"] #timelineShell .fee-card .bm-project-chip{background:#2a4f66!important;border:1px solid #466e84!important;color:#ddf2fd!important;}
+html[data-theme="dark"] #timelineShell .fee-card .container-chip,
+html[data-theme="dark"] #timelineShell .fee-card .bm-equip-chip{background:#4d3f2d!important;border:1px solid #857052!important;color:#ffe8bc!important;}
+html[data-theme="dark"] #timelineShell .fee-card .bm-qty-chip{background:#314f64!important;border:1px solid #497693!important;color:#eef8ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .source-note,
+html[data-theme="dark"] #timelineShell .fee-card .source-chip{background:#334768!important;border:1px solid #2f6474!important;color:#95efe4!important;}
+
+/* Manage records summary: replace bright white cards with calmer tinted cards. */
+html[data-theme="dark"] #manageView .mg-summary span,
+html[data-theme="dark"] #manageView #mgSaveState{background:linear-gradient(145deg,#244457,#34496b)!important;border:1px solid #416b84!important;color:#c1d8e5!important;box-shadow:none!important;}
+html[data-theme="dark"] #manageView .mg-summary b{color:#f6fbff!important;}
+html[data-theme="dark"] #manageView .mg-summary span:nth-child(1) b{color:#84e1d5!important;}
+html[data-theme="dark"] #manageView .mg-summary span:nth-child(2) b{color:#9eceff!important;}
+html[data-theme="dark"] #manageView .mg-summary span:nth-child(3) b{color:#d7c4ff!important;}
+html[data-theme="dark"] #manageView #mgSaveState{color:#b8d0df!important;}
+
+/* Fee-level cost intelligence and other large white panels: strengthen headings and soften washed-out text. */
+html[data-theme="dark"] #insightsView .bm-insight-box h3,
+html[data-theme="dark"] #invoiceView .iw-card h3,
+html[data-theme="dark"] #manageView .mg-title h2,
+html[data-theme="dark"] #masterView h2{color:#f2fbff!important;}
+html[data-theme="dark"] #insightsView .bm-insight-box p,
+html[data-theme="dark"] #invoiceView .iw-card p,
+html[data-theme="dark"] #manageView .mg-title p{color:#bfd4e2!important;}
+html[data-theme="dark"] #insightsView .bm-insight-box .bm-kpis strong{color:#89ddd2!important;}
+html[data-theme="dark"] #insightsView .bm-insight-box .bm-kpis span,
+html[data-theme="dark"] #insightsView .bm-insight-box .bm-kpis small{color:#b9d2e0!important;}
+
+/* Drawer notes and dates: add subtle accents instead of plain white/grey only. */
+html[data-theme="dark"] #drawer .money-detail strong{color:#8de7da!important;}
+html[data-theme="dark"] #drawer .money-detail.quoted strong{color:#ceb8ff!important;}
+html[data-theme="dark"] #drawer .date-ledger small,
+html[data-theme="dark"] #drawer .detail-label{color:#a9cadb!important;}
+html[data-theme="dark"] #drawer .date-ledger b,
+html[data-theme="dark"] #drawer .detail-value{color:#f2fbff!important;}
+html[data-theme="dark"] #drawer .provenance-hint{background:#213e4f!important;border-left:3px solid #58d1c4!important;color:#d7e9f4!important;}
+
+/* AI mode pills: stronger differentiation. */
+html[data-theme="dark"] #assistantView .ai-mode,
+html[data-theme="dark"] #assistantView .mode-chip,
+html[data-theme="dark"] #assistantView .pill{background:#29465a!important;border-color:#446f89!important;color:#dbeefa!important;}
+html[data-theme="dark"] #assistantView .ai-mode.active,
+html[data-theme="dark"] #assistantView .mode-chip.active,
+html[data-theme="dark"] #assistantView .pill.on{background:#15847b!important;border-color:#1ea59a!important;color:#ffffff!important;}
+
+
+/* ===== theme_module_finish.css ===== */
+/* BoilerMech module finish: semantic chip colors and dark-mode readability.
+   This stylesheet is intentionally LAST. No cost data or business rules are altered. */
+
+/* Fee chips are semantic, not decorative: project / quantity / equipment / dates each have their own hue. */
+html[data-theme="dark"] #timelineShell .fee-card .supplier {
+ background:#294e72!important;border:1px solid #5484ab!important;color:#d7efff!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .bm-qty-chip {
+ background:#254f4e!important;border:1px solid #4c9488!important;color:#bcf7e8!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .bm-equip-chip,
+html[data-theme="dark"] #timelineShell .fee-card .container-chip {
+ background:#59442a!important;border:1px solid #a88752!important;color:#ffe5ac!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .bm-unverified {
+ background:#263a5e!important;border-color:#93687f!important;color:#ffe1eb!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .fee-date--delivery {
+ background:#3c375c!important;border:1px solid #8479bb!important;color:#e4dbff!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .fee-date--service {
+ background:#264b5c!important;border:1px solid #4d91ad!important;color:#c7f0ff!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .fee-date--invoice {
+ background:#314b5f!important;border:1px solid #65869c!important;color:#e0f1fb!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .fee-date--quote {
+ background:#4b365a!important;border:1px solid #9475b8!important;color:#efd9ff!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .fee-date:not([class*="fee-date--"]) {
+ background:#314b5f!important;border:1px solid #65869c!important;color:#e0f1fb!important;
+}
+html[data-theme="dark"] #timelineShell .fee-card .source-flag {color:#edc780!important;}
+html[data-theme="dark"] #timelineShell .fee-card .fee-amount.quote{color:#cfb2ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .bm-pricing-unit strong{color:#91cfff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .bm-pricing-total strong{color:#f6fbff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom {gap:8px!important;}
+
+/* Light mode also distinguishes each charge attribute. */
+html:not([data-theme="dark"]) #timelineShell .fee-card .supplier {background:#e9f1fc;color:#295c89;border:1px solid #c7d9ec;}
+html:not([data-theme="dark"]) #timelineShell .fee-card .bm-qty-chip{background:#e3f5ed;color:#136853;border:1px solid #b4deca;}
+html:not([data-theme="dark"]) #timelineShell .fee-card .bm-equip-chip{background:#fff0d9;color:#815516;border:1px solid #f0d1a0;}
+html:not([data-theme="dark"]) #timelineShell .fee-card .fee-date--delivery{background:#ede7fb;color:#65429b;border:1px solid #d8c6f2;}
+html:not([data-theme="dark"]) #timelineShell .fee-card .fee-date--service{background:#e0f4fc;color:#236c91;border:1px solid #b8e1f0;}
+html:not([data-theme="dark"]) #timelineShell .fee-card .fee-date--invoice{background:#e6edf4;color:#3f6480;border:1px solid #cbd9e4;}
+html:not([data-theme="dark"]) #timelineShell .fee-card .fee-date--quote{background:#f3e9fa;color:#7f52a7;border:1px solid #e5cff1;}
+
+/* Invoice Workbench confirmation + rule engine were overlooked by prior dark theme layers. */
+html[data-theme="dark"] #invoiceView .iw-context-confirm,
+html[data-theme="dark"] #invoiceView .iw-rules,
+html[data-theme="dark"] #invoiceView .iw-context-actions{
+ background:linear-gradient(120deg,#25475a,#20394b)!important;border:1px solid #497b93!important;color:#eaf6fc!important;
+}
+html[data-theme="dark"] #invoiceView .iw-context-confirm-label b{color:#a5f5e2!important;}
+html[data-theme="dark"] #invoiceView .iw-context-confirm-label span,
+html[data-theme="dark"] #invoiceView .iw-context-note span{color:#bfd7e4!important;}
+html[data-theme="dark"] #invoiceView .iw-rules small{color:#7ce4d6!important;}
+html[data-theme="dark"] #invoiceView .iw-rules strong{color:#f2faff!important;}
+html[data-theme="dark"] #invoiceView .iw-rules p{color:#c4dbe8!important;}
+html[data-theme="dark"] #invoiceView #iwConfirmContext{background:#1d5267!important;color:#f8fcff!important;border:1px solid #658fa3!important;}
+html[data-theme="dark"] #invoiceView .iw-step{background:#276077!important;border:1px solid #4c8ca5!important;color:#e9f9ff!important;}
+
+/* AI response UI: a consistent nested surface hierarchy, with no bright pastel cards. */
+html[data-theme="dark"] #aiView{background:#273c61!important;border-color:#3e6074!important;}
+html[data-theme="dark"] #aiView :is(.ai-answer-body,.ai-result,.ai-rail){background:#2a4066!important;color:#e4f0f9!important;border-color:#3d667d!important;}
+html[data-theme="dark"] #aiView .ai-answer-header{background:#213b50!important;border-color:#416a85!important;}
+html[data-theme="dark"] #aiView .ai-answer-header h3{color:#effaff!important;}
+html[data-theme="dark"] #aiView .ai-answer-header p{color:#c7dce9!important;}
+html[data-theme="dark"] #aiView .ai-answer-header .ai-label{color:#8be8d8!important;}
+html[data-theme="dark"] #aiView .ai-section-title{color:#83dfd1!important;letter-spacing:.065em;}
+html[data-theme="dark"] #aiView .ai-money{background:#203f4f!important;border:1px solid #467487!important;}
+html[data-theme="dark"] #aiView .ai-money.quote{background:#3c354f!important;border:1px solid #74688f!important;}
+html[data-theme="dark"] #aiView .ai-money span{color:#bfd7e5!important;}
+html[data-theme="dark"] #aiView .ai-money strong{color:#93f0df!important;}
+html[data-theme="dark"] #aiView .ai-money.quote strong{color:#dec5ff!important;}
+html[data-theme="dark"] #aiView .ai-money small{color:#b5cbd9!important;}
+html[data-theme="dark"] #aiView .ai-source{background:#20384b!important;color:#ecf7ff!important;border:1px solid #3f6881!important;}
+html[data-theme="dark"] #aiView .ai-source .heading{color:#eaf8ff!important;}
+html[data-theme="dark"] #aiView .ai-source .meta{color:#bed4e1!important;}
+html[data-theme="dark"] #aiView .ai-source :is(button,.ai-link){background:#244f60!important;color:#bdf7eb!important;border:1px solid #4d8c92!important;}
+html[data-theme="dark"] #aiView .ai-web-evidence{background:#1b3b4c!important;border:1px solid #3d7481!important;color:#c4e3ed!important;}
+html[data-theme="dark"] #aiView .ai-finding{background:#244758!important;border:1px solid #4e7c89!important;border-left:3px solid #72d6c3!important;color:#e4f4fb!important;}
+html[data-theme="dark"] #aiView .ai-warning{background:#233655!important;border:1px solid #806e4f!important;color:#ffe5b5!important;}
+html[data-theme="dark"] #aiView .ai-user-message{background:#23505a!important;border:1px solid #4e8b91!important;color:#e5fcf5!important;}
+html[data-theme="dark"] #aiView .ai-coverage span{background:#254759!important;border:1px solid #497b95!important;color:#d3eff8!important;}
+html[data-theme="dark"] #aiView .ai-scenarios{background:#2c426a!important;border:1px solid #3f6780!important;}
+html[data-theme="dark"] #aiView .ai-scenarios>div{border-color:#3f6075!important;}
+html[data-theme="dark"] #aiView .ai-scenarios strong{color:#ebf6ff!important;}
+html[data-theme="dark"] #aiView .ai-scenarios span{color:#9ce7db!important;}
+html[data-theme="dark"] #aiView .ai-scenarios small{color:#b9d0de!important;}
+html[data-theme="dark"] #aiView .ai-row .name{color:#cce0ec!important;}
+html[data-theme="dark"] #aiView .ai-row .value{color:#e5f6ff!important;}
+html[data-theme="dark"] #aiView .ai-bar{background:#335065!important;}
+html[data-theme="dark"] #aiView .ai-footnote{color:#aac5d5!important;}
+html[data-theme="dark"] #aiView .ai-history-entry{opacity:1!important;}
+html[data-theme="dark"] #aiView .ai-example{background:#234257!important;color:#e4f4fd!important;border-color:#487893!important;}
+html[data-theme="dark"] #aiView .ai-scope{background:#1d3b50!important;border-color:#416b83!important;}
+html[data-theme="dark"] #aiView .ai-scope-btn:not(.active){background:#29465b!important;color:#d7e9f5!important;}
+html[data-theme="dark"] #aiView .ai-scope-btn.active{background:#147970!important;color:white!important;}
+
+/* Form Preview is a real embedded document with an explicit light color scheme, not an empty white canvas. */
+#swFormEditor #sfePreview{min-height:630px;display:block;background:#fff!important; color-scheme:light!important;}
+#swFormEditor .sfe-preview-head{color:inherit;}
+html[data-theme="dark"] #swFormEditor .sfe-preview{background:#334667!important;border-color:#446f89!important;}
+html[data-theme="dark"] #swFormEditor .sfe-preview-head strong{color:#f2faff!important;}
+html[data-theme="dark"] #swFormEditor .sfe-preview-head span{color:#bcd5e4!important;}
+
+@media(max-width:760px){
+ #aiView .ai-source{grid-template-columns:minmax(0,1fr)!important;}
+ #aiView .ai-source button,#aiView .ai-link{width:100%;}
+}
+
+/* Last-mile specificity fix: legacy QA styles target .card-bottom > span with higher specificity. */
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .supplier{background:#294e72!important;border-color:#5484ab!important;color:#d7efff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .bm-qty-chip{background:#254f4e!important;border-color:#4c9488!important;color:#bcf7e8!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .bm-equip-chip{background:#59442a!important;border-color:#a88752!important;color:#ffe5ac!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .bm-unverified{background:#263a5e!important;border-color:#93687f!important;color:#ffe1eb!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .fee-date--delivery{background:#3c375c!important;border-color:#8479bb!important;color:#e4dbff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .fee-date--service{background:#264b5c!important;border-color:#4d91ad!important;color:#c7f0ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .fee-date--invoice{background:#314b5f!important;border-color:#65869c!important;color:#e0f1fb!important;}
+html[data-theme="dark"] #timelineShell .fee-card .card-bottom > .fee-date--quote{background:#4b365a!important;border-color:#9475b8!important;color:#efd9ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .fee-meta > .fee-date--quote{background:#4b365a!important;border:1px solid #9475b8!important;color:#efd9ff!important;}
+html[data-theme="dark"] #timelineShell .fee-card .fee-meta > .fee-date--invoice{background:#314b5f!important;border:1px solid #65869c!important;color:#e0f1fb!important;}
+
+
+/* ===== form_builder_finish.css ===== */
+/* Form Builder final dark-mode alignment. Loaded after all legacy theme layers. */
+html[data-theme="dark"] #swFormEditor .sfe-edit,html[data-theme="dark"] #swFormEditor .sfe-preview,html[data-theme="dark"] #swFormEditor .sfe-toolbar{background:#334768!important;border-color:#45718c!important;color:#e6f3fd!important}
+html[data-theme="dark"] #swFormEditor :is(.sfe-builder-card-head strong,.sfe-subheading,.sfe-field span){color:#f3faff!important}
+html[data-theme="dark"] #swFormEditor :is(.sfe-tip,.sfe-builder-card-head span,.sfe-help){color:#bfd7e5!important;opacity:1!important}
+html[data-theme="dark"] #swFormEditor .sfe-optional label{background:#254559!important;color:#edf7ff!important;border-color:#497895!important}
+html[data-theme="dark"] #swFormEditor .sfe-builder-card{background:#223e51!important;color:#edf7ff!important;border-color:#497793!important}
+html[data-theme="dark"] #swFormEditor .sfe-builder-row :is(input,select),html[data-theme="dark"] #swFormEditor .sfe-wide textarea{background:#243658!important;color:#e9f6ff!important;border-color:#5b7c8e!important}
+html[data-theme="dark"] #swFormEditor .sfe-builder-row :is(label),html[data-theme="dark"] #swFormEditor .sfe-wide,html[data-theme="dark"] #swFormEditor .sfe-check{color:#c6deec!important}
+html[data-theme="dark"] #swFormEditor #sfePreview{background:#253a5c!important;color-scheme:dark!important;border-color:#497995!important}
+html[data-theme="dark"] #swFormEditor .sfe-preview-head{color:#e9f7ff!important}
+html[data-theme="dark"] #swFormEditor .sfe-preview-controls select{background:#273b60!important;color:#eaf7ff!important;border-color:#587d92!important}
+html[data-theme="dark"] #swFormEditor .sfe-builder-actions .sfe-tip{color:#b5d0df!important}
+html[data-theme="dark"] #swFormEditor .sfe-alert{color:#8fe5d7!important}
+html[data-theme="dark"] #swFormEditor .sfe-alert.error{color:#ffb6ae!important}
+
+
+/* ===== ui_refinement_final.css ===== */
+/* Compact AI results, Form Builder question organizer and Fee Details visual cleanup. */
+#aiView .ai-source .heading,#aiView .ai-evidence-line .heading{
+  display:block!important;position:static!important;min-height:0!important;height:auto!important;
+  width:auto!important;padding:0!important;margin:0!important;background:none!important;
+  box-shadow:none!important;transform:none!important;animation:none!important;
+  color:inherit!important;font:inherit!important;line-height:1.45!important;letter-spacing:normal!important;
+}
+#aiView .ai-evidence-list{list-style:none;margin:8px 0 0;padding:0;border:1px solid #dce8ee;border-radius:12px;overflow:hidden}
+#aiView .ai-evidence-line{display:grid;grid-template-columns:minmax(160px,1.15fr) minmax(160px,1fr) auto;gap:14px;align-items:center;padding:13px 15px;background:#fcfefe;border-bottom:1px solid #e2e9ee;font-size:12px}
+#aiView .ai-evidence-line:last-child{border-bottom:0}
+#aiView .ai-evidence-primary,#aiView .ai-evidence-secondary{min-width:0;display:flex;flex-direction:column;gap:5px}
+#aiView .ai-evidence-primary strong{font-size:12px;color:#183e52;line-height:1.45;overflow-wrap:anywhere}
+#aiView .ai-evidence-primary small,#aiView .ai-evidence-secondary small{font-size:11px;color:#647d8e;line-height:1.5;overflow-wrap:anywhere}
+#aiView .ai-evidence-secondary b{font-size:13px;color:#147c79;font-variant-numeric:tabular-nums}
+#aiView .ai-evidence-line button{border:1px solid #a8d3ce;background:#ecf7f5;color:#0a7069;border-radius:8px;padding:9px 11px;font-size:11px;font-weight:800;white-space:nowrap}
+#aiView .ai-compact-notes,#aiView .ai-details-collapse,#aiView .ai-more-evidence{margin:12px 0;border:1px solid #d9e7ed;border-radius:10px;padding:11px 14px;background:#f6fafb}
+#aiView :is(.ai-compact-notes,.ai-details-collapse,.ai-more-evidence)>summary{cursor:pointer;color:#285b6b;font-size:12px;font-weight:780;line-height:1.5}
+#aiView .ai-compact-notes ul,#aiView .ai-simple-list{margin:9px 0 5px;padding-left:22px;color:#3f677f;font-size:12px;line-height:1.65}
+#aiView .ai-compact-notes li,#aiView .ai-simple-list li{padding:3px 0}
+#aiView .ai-more-evidence .ai-evidence-list{margin-top:10px}
+#aiView .ai-money-grid{margin-bottom:10px}
+#aiView .ai-answer-body{padding:17px 21px}
+#aiView .ai-section-title{margin:15px 0 9px}
+html[data-theme="dark"] #aiView .ai-evidence-list{border-color:#3e677f}
+html[data-theme="dark"] #aiView .ai-evidence-line{background:#203a4e;border-color:#39586b}
+html[data-theme="dark"] #aiView .ai-evidence-line:nth-child(even){background:#324667}
+html[data-theme="dark"] #aiView .ai-evidence-primary strong{color:#e5f2fb}
+html[data-theme="dark"] #aiView :is(.ai-evidence-primary small,.ai-evidence-secondary small){color:#b3cedf}
+html[data-theme="dark"] #aiView .ai-evidence-secondary b{color:#8fe1d1}
+html[data-theme="dark"] #aiView .ai-evidence-line button{background:#265364;color:#d3f6ee;border-color:#4e8792}
+html[data-theme="dark"] #aiView :is(.ai-compact-notes,.ai-details-collapse,.ai-more-evidence){background:#233c4e;border-color:#406d83;color:#e3eff8}
+html[data-theme="dark"] #aiView :is(.ai-compact-notes,.ai-details-collapse,.ai-more-evidence)>summary{color:#9ce6da}
+html[data-theme="dark"] #aiView :is(.ai-compact-notes ul,.ai-simple-list){color:#c5dbe7}
+@media(max-width:900px){#aiView .ai-evidence-line{grid-template-columns:minmax(0,1fr) auto}#aiView .ai-evidence-secondary{grid-column:1;grid-row:2}#aiView .ai-evidence-line button{grid-column:2;grid-row:1/3}}
+@media(max-width:520px){#aiView .ai-evidence-line{gap:7px;padding:12px}#aiView .ai-evidence-line button{padding:8px}}
+
+/* The editor now has a first-class question manager. Drag/drop and accessible arrow buttons both work. */
+#swFormEditor .sfe-arrange-btn{background:#e3f4f0;color:#0d7069;border:1px solid #9fd3c9;font-weight:800}
+#swFormEditor .sfe-arrange-intro{padding:14px;border-radius:12px;border:1px solid #d5e6e9;background:#f0f9f8;margin-bottom:16px}
+#swFormEditor .sfe-arrange-intro strong{color:#155963;font-size:14px}
+#swFormEditor .sfe-arrange-intro p{margin:5px 0 0;font-size:11px;color:#487793;line-height:1.55}
+#swFormEditor .sfe-question-section{margin-bottom:22px}
+#swFormEditor .sfe-question-section h5{margin:0 0 9px;font-size:13px;color:#2d596b}
+#swFormEditor .sfe-question-sort{display:grid;gap:8px}
+#swFormEditor .sfe-question-item{display:flex;align-items:center;gap:9px;padding:10px 9px;border:1px solid #d9e6ec;border-radius:9px;background:#fff;min-width:0;cursor:grab}
+#swFormEditor .sfe-question-item:active{cursor:grabbing}
+#swFormEditor .sfe-grip{font-size:20px;color:#558a94;flex:none;cursor:grab}
+#swFormEditor .sfe-question-name{flex:1;min-width:95px;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+#swFormEditor .sfe-question-name b{font-size:11px;color:#234c5d}
+#swFormEditor .sfe-question-name small{font-size:10px;color:#78909b}
+#swFormEditor .sfe-question-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+#swFormEditor .sfe-question-actions button{border:1px solid #cbdfe5;background:#f2f8fa;color:#176778;border-radius:6px;padding:5px 7px;min-width:29px;font-size:10px;font-weight:800}
+#swFormEditor .sfe-question-actions .sfe-qdelete{color:#9a3a42;border-color:#e9c4c8;background:#fff3f4}
+#swFormEditor .sfe-question-muted{opacity:.6}
+html[data-theme="dark"] #swFormEditor .sfe-arrange-btn{background:#28545c!important;color:#baf7e8!important;border-color:#4c988c!important}
+html[data-theme="dark"] #swFormEditor .sfe-arrange-intro{background:#244658!important;border-color:#487992!important}
+html[data-theme="dark"] #swFormEditor .sfe-arrange-intro strong{color:#a7efdf!important}
+html[data-theme="dark"] #swFormEditor .sfe-arrange-intro p{color:#c2d8e6!important}
+html[data-theme="dark"] #swFormEditor .sfe-question-section h5{color:#f0f8fd!important}
+html[data-theme="dark"] #swFormEditor .sfe-question-item{background:#233f53!important;border-color:#45728c!important}
+html[data-theme="dark"] #swFormEditor .sfe-question-name b{color:#edf9ff!important}
+html[data-theme="dark"] #swFormEditor .sfe-question-name small{color:#b3cddd!important}
+html[data-theme="dark"] #swFormEditor .sfe-grip{color:#8fdbcf!important}
+html[data-theme="dark"] #swFormEditor .sfe-question-actions button{background:#2d5268!important;color:#e0f4fc!important;border-color:#557e94!important}
+html[data-theme="dark"] #swFormEditor .sfe-question-actions .sfe-qdelete{background:#563743!important;color:#ffd7dc!important;border-color:#875765!important}
+@media(max-width:760px){#swFormEditor .sfe-question-item{align-items:flex-start;flex-wrap:wrap}#swFormEditor .sfe-question-actions{width:100%;justify-content:flex-start;padding-left:24px}}
+
+/* Fee evidence drawer: clean two-column field tiles and no artificial dark horizontal label stripes. */
+html[data-theme="dark"] #drawer .detail-section{background:transparent!important;border:0!important;color:#e8f4fb!important;box-shadow:none!important}
+html[data-theme="dark"] #drawer .detail-label{background:transparent!important;border:0!important;color:#8fe2d5!important;letter-spacing:.075em!important;font-size:10px!important;margin:0 0 7px!important;padding:0!important}
+html[data-theme="dark"] #drawer .detail-grid{gap:11px!important;align-items:stretch}
+html[data-theme="dark"] #drawer .detail-grid>div{min-width:0;background:#223e52!important;border:1px solid #3f6681!important;border-radius:11px!important;padding:13px 14px!important;box-shadow:none!important}
+html[data-theme="dark"] #drawer .detail-grid .detail-label{color:#9fc7da!important;background:transparent!important}
+html[data-theme="dark"] #drawer .detail-grid .detail-value{font-size:13px!important;color:#f1f9ff!important;background:transparent!important;border:0!important;padding:0!important;line-height:1.5!important;overflow-wrap:anywhere}
+html[data-theme="dark"] #drawer .detail-route{background:#1b4c56!important;border:1px solid #388b8e!important;color:#e5fff8!important}
+html[data-theme="dark"] #drawer .date-ledger{gap:10px!important}
+html[data-theme="dark"] #drawer .date-ledger>div{background:#223e52!important;border:1px solid #416a85!important;border-radius:10px!important;padding:12px!important}
+html[data-theme="dark"] #drawer .date-ledger small{color:#a6cadc!important}
+html[data-theme="dark"] #drawer .date-ledger b{color:#f4fbff!important}
+html[data-theme="dark"] #drawer .money-detail{background:#224b4d!important;border:1px solid #548a85!important}
+html[data-theme="dark"] #drawer .money-detail.quoted{background:#39344f!important;border-color:#71688f!important}
+html[data-theme="dark"] #drawer .provenance-hint{background:#213f52!important;border-left:3px solid #65cbbb!important;color:#c6dce8!important}
+html[data-theme="dark"] #drawer .detail-section :is(p,span,small){overflow-wrap:anywhere}
+@media(max-width:520px){#drawer .detail-grid,#drawer .date-ledger{grid-template-columns:1fr!important}}
+/* More breathing room for the preview, while keeping editor tools accessible. */
+@media(min-width:1200px){#swFormEditor .sfe-layout{grid-template-columns:minmax(360px,.84fr) minmax(520px,1.16fr)!important}}
+#swFormEditor .sfe-preview iframe{height:min(78vh,810px)!important;min-height:590px!important;}
+html[data-theme="dark"] #swFormEditor .sfe-preview iframe{border-color:#5d7e90!important;}
+
+
+/* RELEASE: compact AI answer and evidence list, avoiding decorative hero cards. */
+#aiView .ai-evidence-list{display:block;list-style:none;padding:0;margin:9px 0 0;border:1px solid #cddde5;border-radius:10px;overflow:hidden}
+#aiView .ai-evidence-line{display:grid!important;grid-template-columns:minmax(0,1.4fr) minmax(0,1.05fr) 92px!important;align-items:center!important;gap:12px!important;min-height:0!important;padding:10px 13px!important;border-bottom:1px solid #dbe6ee!important;background:#f9fbfd!important}
+#aiView .ai-evidence-line>div{min-width:0}
+#aiView .ai-evidence-line strong{font-size:12px!important;line-height:1.4!important}
+#aiView .ai-evidence-line small{font-size:10px!important;line-height:1.45!important}
+#aiView .ai-evidence-line button{align-self:center!important;font-size:11px!important;padding:7px 9px!important}
+#aiView .ai-answer-body{padding:14px 18px!important}
+#aiView .ai-money-grid{margin-bottom:6px!important}
+#aiView .ai-compact-notes{padding:9px 12px!important}
+#aiView .ai-source-title{font-size:13px!important;font-weight:750!important;line-height:1.45!important;display:block!important;background:transparent!important;padding:0!important;position:static!important;max-width:none!important;color:#183e52!important}
+#aiView .ai-source{min-height:0!important}
+#aiView .ai-source :is(::before,::after){display:none!important}
+#aiView .ai-service-hint{margin:12px 0;padding:12px 14px;border:1px solid #b5d3dd;border-radius:9px;background:#edf7fa;color:#28576d;font-size:12px;line-height:1.7}
+#supplierWorkflowView .sw-offline-row{background:#e9f3f6!important;color:#29566b!important;padding:18px!important;line-height:1.6!important}
+#supplierWorkflowView .sw-offline-row p{margin:8px 0;color:inherit}
+html[data-theme="dark"] #aiView .ai-evidence-line{background:#1c3649!important;border-bottom-color:#36586e!important}
+html[data-theme="dark"] #aiView .ai-evidence-line:nth-child(even){background:#223d50!important}
+html[data-theme="dark"] #aiView .ai-evidence-list{border-color:#3d627b!important}
+html[data-theme="dark"] #aiView .ai-source-title{color:#e5f6ff!important}
+html[data-theme="dark"] #aiView .ai-service-hint{background:#233d4e;border-color:#45748b;color:#d8eaf5}
+html[data-theme="dark"] #supplierWorkflowView .sw-offline-row{background:#243f50!important;color:#d8eaf5!important}
+@media(max-width:780px){#aiView .ai-evidence-line{grid-template-columns:minmax(0,1fr) auto!important}#aiView .ai-evidence-secondary{grid-column:1!important;grid-row:2!important}#aiView .ai-evidence-line button{grid-column:2;grid-row:1/3}}
+
+/* Decision-grade answer card: readable, actionable, restrained across themes. */
+#aiView .ai-decision-card{background:#eef8f6;border:1px solid #bddcd7;border-left:4px solid #108b82;border-radius:14px;padding:17px 20px;margin:0 0 18px;color:#173d4b;line-height:1.55}
+#aiView .ai-decision-top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#aiView .ai-decision-top h4{margin:0;color:#115d60;font-size:16px}
+#aiView .ai-decision-confidence{border:1px solid #c1d9d6;background:#fff;padding:5px 9px;border-radius:999px;color:#376977;font-size:11px;font-weight:700}
+#aiView .ai-decision-recommendation{font-size:15px;line-height:1.65;font-weight:650;margin:12px 0;color:#19485a}
+#aiView .ai-decision-label{color:#267579;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.06em;margin-top:13px}
+#aiView .ai-decision-card ul,#aiView .ai-decision-card ol{padding-left:21px;margin:7px 0 0;font-size:12px}
+#aiView .ai-decision-card li{margin:4px 0}
+#aiView .ai-decision-rates{display:grid;gap:6px;margin:7px 0}
+#aiView .ai-decision-rates>div{display:grid;grid-template-columns:minmax(120px,1fr) auto;gap:3px 9px;background:#ffffffa6;border:1px solid #d0e4e2;border-radius:8px;padding:9px 12px;font-size:12px}
+#aiView .ai-decision-rates small{grid-column:1/-1;color:#627e89}
+html[data-theme="dark"] #aiView .ai-decision-card{background:#193d4a!important;color:#dceef6!important;border:1px solid #467689!important;border-left:4px solid #55d6c4!important;box-shadow:none!important}
+html[data-theme="dark"] #aiView .ai-decision-top h4{color:#97f0e1!important}
+html[data-theme="dark"] #aiView .ai-decision-recommendation{color:#f0faff!important}
+html[data-theme="dark"] #aiView .ai-decision-confidence{background:#264c5e!important;border-color:#597e90!important;color:#c5e1ed!important}
+html[data-theme="dark"] #aiView .ai-decision-label{color:#9ccfdf!important}
+html[data-theme="dark"] #aiView .ai-decision-rates>div{background:#203e50!important;border-color:#416d85!important;color:#e9f5fb!important}
+html[data-theme="dark"] #aiView .ai-decision-rates small{color:#b6cedc!important}
+/* Detailed fee source: consistent grouped panels and less visual noise. */
+#drawer .drawer-content{padding:22px 24px 35px!important}
+#drawer .detail-section:not(.detail-grid){padding:14px 16px;margin-top:15px;border:1px solid #dae7ed;border-radius:12px;background:#f7fafc}
+#drawer .detail-grid{gap:11px!important;align-items:stretch}
+#drawer .detail-grid>div{min-width:0;padding:13px 14px!important;border-radius:10px;border:1px solid #dbe7ee;background:#fff}
+#drawer .detail-section.detail-grid{padding:0!important;background:transparent!important;border:0!important}
+#drawer .detail-label{font-size:10px!important;font-weight:800!important;letter-spacing:.075em!important;line-height:1.45!important;color:#487892!important;margin:0 0 7px!important}
+#drawer .detail-value{font-size:13px!important;line-height:1.55!important;overflow-wrap:anywhere;color:#173c50}
+html[data-theme="dark"] #drawer .detail-section:not(.detail-grid){background:#324667!important;border:1px solid #35576b!important;color:#e6f1f8!important}
+html[data-theme="dark"] #drawer .detail-section.detail-grid{background:transparent!important;border:0!important}
+html[data-theme="dark"] #drawer .detail-grid>div{background:#223e52!important;border:1px solid #406982!important}
+html[data-theme="dark"] #drawer .detail-section .detail-label{color:#a0cede!important}
+html[data-theme="dark"] #drawer .detail-section .detail-value{color:#f3f9ff!important}
+html[data-theme="dark"] #drawer .detail-route{background:#194b57!important;border-color:#3d7989!important;color:#e9f9fb!important}
+html[data-theme="dark"] #drawer .detail-section.warning{background:#493b2b!important;border-color:#866c4d!important;color:#ffe9c6!important}
+@media(max-width:550px){#drawer .drawer-content{padding:15px 13px 24px!important}#drawer .detail-grid{grid-template-columns:1fr!important}}
+
+
+/* Journey sort & stage color polish (2026-11-12).
+   The group chip uses the numeric stage prefix, so 01A/01B share one color. */
+#bmJourneyExpand {
+  background:#24506a!important;
+  color:#f1fbff!important;
+  border:1px solid #5c879b!important;
+  box-shadow:0 2px 8px rgba(5,21,34,.12)!important;
+}
+#bmJourneyExpand:hover {background:#30627b!important;border-color:#8db8ca!important;}
+#timelineShell.bm-overview #bmJourneyExpand {background:#345d76!important;color:#fff!important;border-color:#8bb6c7!important;}
+/* Stage families, same style for light and dark modes */
+#timelineShell .group-title[data-stage="01"] .sn {background:#376a8b!important;border-color:#376a8b!important;color:#fff!important;}
+#timelineShell .group-title[data-stage="02"] .sn {background:#956936!important;border-color:#956936!important;color:#fff!important;}
+#timelineShell .group-title[data-stage="03"] .sn {background:#227f68!important;border-color:#227f68!important;color:#fff!important;}
+#timelineShell .group-title[data-stage="04"] .sn {background:#486bac!important;border-color:#486bac!important;color:#fff!important;}
+#timelineShell .group-title[data-stage="05"] .sn {background:#8063ad!important;border-color:#8063ad!important;color:#fff!important;}
+#timelineShell .group-title[data-stage="06"] .sn {background:#ac6557!important;border-color:#ac6557!important;color:#fff!important;}
+#timelineShell .group-title[data-stage="07"] .sn {background:#13868b!important;border-color:#13868b!important;color:#fff!important;}
+#timelineShell .group-title[data-stage="08"] .sn {background:#63718e!important;border-color:#63718e!important;color:#fff!important;}
+/* Preserve the family color against earlier global dark-theme overrides. */
+html[data-theme="dark"] #timelineShell .group-title[data-stage="01"] .sn {background:#376a8b!important;border-color:#376a8b!important;color:#fff!important;}
+html[data-theme="dark"] #timelineShell .group-title[data-stage="02"] .sn {background:#956936!important;border-color:#956936!important;color:#fff!important;}
+html[data-theme="dark"] #timelineShell .group-title[data-stage="03"] .sn {background:#227f68!important;border-color:#227f68!important;color:#fff!important;}
+html[data-theme="dark"] #timelineShell .group-title[data-stage="04"] .sn {background:#486bac!important;border-color:#486bac!important;color:#fff!important;}
+html[data-theme="dark"] #timelineShell .group-title[data-stage="05"] .sn {background:#8063ad!important;border-color:#8063ad!important;color:#fff!important;}
+html[data-theme="dark"] #timelineShell .group-title[data-stage="06"] .sn {background:#ac6557!important;border-color:#ac6557!important;color:#fff!important;}
+html[data-theme="dark"] #timelineShell .group-title[data-stage="07"] .sn {background:#13868b!important;border-color:#13868b!important;color:#fff!important;}
+html[data-theme="dark"] #timelineShell .group-title[data-stage="08"] .sn {background:#63718e!important;border-color:#63718e!important;color:#fff!important;}
+
+/* V7 navigation: ID specificity must never override hide. */
+#supplierWorkflowView.hide,#masterListView.hide{display:none!important;}

@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BoilerMech Energy | Sign in</title><link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/bm_auth_v136.css?v=1C17"><link rel="stylesheet" href="/bm_auth_v164.css?v=1C17"><script src="/bm_auth_v136.js?v=1C17"></script></head>
+<body>
+<div class="bm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="auth">
+ <section class="story" aria-label="BoilerMech Logistics Intelligence">
+  <div class="brand rise"><div class="logo"><img src="/boilermech_energy_logo.png" alt="BoilerMech Energy"></div><div><b>BOILERMECH</b><span>Logistics Intelligence</span></div></div>
+  <h2 class="headline rise d1">Every shipment.<br><em>One clear view.</em></h2>
+  <p class="lead rise d2">Quotations, AI invoice checks and the full shipment journey, from factory to site, in one workspace.</p>
+  <div class="scene rise d3" data-route><div class="scene-legend"><span class="chip"><i></i>Quotation comparison</span><span class="chip"><i></i>AI invoice verification</span><span class="chip"><i></i>Journey &amp; cost insights</span></div></div>
+ </section>
+ <main class="card rise d2" id="card">
+  <div class="card-top"><span class="eyebrow">SECURE SIGN IN</span></div>
+  <h1 id="heading">Welcome back</h1>
+  <p class="intro" id="intro">Sign in with your approved work email.</p>
+  <form id="loginBox" novalidate>
+   <label class="field"><span>Email address</span><div class="input" data-icon="mail"><input id="username" type="text" inputmode="email" autocomplete="username" placeholder="name@boilermech.com" required></div></label>
+   <label class="field"><span>Password <small><a href="/forgot-password.html">Forgot password?</a></small></span><div class="input" data-icon="lock"><input id="password" type="password" autocomplete="current-password" placeholder="Your password" required></div><div class="caps">Caps Lock is on</div></label>
+   <div class="row" hidden><label class="check"><input type="checkbox" id="showPassword">Show password</label></div>
+   <button class="btn" type="submit"><span class="spin"></span><span class="t">Sign in</span></button>
+   <div class="links">New to BoilerMech? <a href="/register.html">Create an account</a></div>
+  </form>
+  <form id="setupBox" hidden novalidate>
+   <label class="field"><span>Admin email address</span><div class="input" data-icon="mail"><input id="newUser" type="email" autocomplete="email" required></div></label>
+   <label class="field"><span>Display name</span><div class="input" data-icon="user"><input id="newName" autocomplete="name" required></div></label>
+   <div class="grid2">
+    <label class="field"><span>New password</span><div class="input" data-icon="lock"><input id="newPassword" type="password" autocomplete="new-password" minlength="12" required></div><div class="meter" data-for="newPassword"><i></i><i></i><i></i><i></i></div><div class="meter-label">At least 12 characters</div></label>
+    <label class="field"><span>Confirm password</span><div class="input" data-icon="lock"><input id="confirm" type="password" autocomplete="new-password" minlength="12" required></div></label>
+   </div>
+   <button class="btn" type="submit"><span class="spin"></span><span class="t">Create first administrator</span></button>
+  </form>
+  <p id="message" class="msg" role="alert"></p>
+  <p class="fine">Private company server. Never share your password. Every action is recorded with your name.</p>
+ </main>
+</div>
+<script>
+const $=id=>document.getElementById(id),message=$('message');
+$('showPassword').onchange=()=>{$('password').type=$('showPassword').checked?'text':'password'};
+async function api(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw Error(d.error||'Request failed');return d}
+function fail(err){message.className='msg';message.textContent=err.message||String(err);BMAuth.shake($('card'))}
+async function begin(){try{const status=await api('/api/auth/status');$('heading').textContent=status.setupRequired?'First-time setup':'Welcome back';$('intro').textContent=status.setupRequired?'Create the first administrator. This is only available while there are no accounts.':'Sign in with your approved work email.';$('setupBox').hidden=!status.setupRequired;$('loginBox').hidden=status.setupRequired;if(!status.setupRequired){
+ const qs=new URLSearchParams(location.search);
+ if(qs.has('password_changed'))message.textContent='Password changed. Sign in with your new password.';
+ if(qs.has('verified'))message.textContent='E-mail verified. Sign in with the password you chose — if your administrator has not approved the account yet, you will be told here.';
+ if(qs.has('invited'))message.textContent='Your account is ready. Sign in with your e-mail address and your new password.';
+ const em=qs.get('email');if(em&&/^[^\s@]{1,64}@[^\s@]{1,190}$/.test(em)){$('username').value=em;$('password').focus()}else $('username').focus();
+}}catch(e){fail(e)}}
+$('loginBox').onsubmit=async e=>{e.preventDefault();message.textContent='';const user=$('username').value.trim(),pw=$('password').value;if(!user||!pw){fail(Error('Enter your email and password'));return}const btn=e.target.querySelector('button[type=submit]');BMAuth.busy(btn,true,'Signing in…');try{await api('/api/auth/login',{username:user,password:pw});BMAuth.busy(btn,true,'Opening workspace…');try{sessionStorage.setItem('bmJustSignedIn','1')}catch(x){}location.replace('/index.html?v=1C9'+(/^#open=(verification|quotation):[a-f0-9-]{36}$/i.test(location.hash)?location.hash:''))}catch(err){fail(err);BMAuth.busy(btn,false,'Sign in')}};
+$('setupBox').onsubmit=async e=>{e.preventDefault();message.textContent='';if($('newPassword').value!==$('confirm').value){fail(Error('Passwords do not match'));return}const btn=e.target.querySelector('button[type=submit]');BMAuth.busy(btn,true,'Creating…');try{await api('/api/auth/setup',{username:$('newUser').value.trim(),displayName:$('newName').value.trim(),password:$('newPassword').value});try{sessionStorage.setItem('bmJustSignedIn','1')}catch(x){}location.replace('/index.html?v=1C9'+(/^#open=(verification|quotation):[a-f0-9-]{36}$/i.test(location.hash)?location.hash:''))}catch(err){fail(err);BMAuth.busy(btn,false,'Create first administrator')}};
+begin();
+</script><script src="/bm3d.js?v=1C17"></script><script src="/bm3d_world.js?v=1C17"></script><script src="/bm3d_cine.js?v=1C17"></script><script src="/bm_login3d.js?v=1C17"></script>
+</body></html>

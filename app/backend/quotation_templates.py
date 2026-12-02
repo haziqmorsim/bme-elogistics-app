@@ -1,0 +1,307 @@
+"""V156A · Reuse past quotations as templates.
+
+Builds a light index of saved quotations so a user can find a previous quotation
+with the same equipment (40HC, 20GP DG, conventional vessel / barge …) and the same
+suppliers, then start a new quotation from its fee structure.  Read-only: nothing
+here changes a stored quotation.  Summaries are cached per (id, updated_at) so the
+remote database only ships payloads that changed since the last call.
+"""
+import json, re, threading
+from collections import Counter
+
+import quotation_board
+
+_CACHE = {}
+_LOCK = threading.Lock()
+
+# ── equipment / transport mode tags ─────────────────────────────────────────
+_CONTAINER = re.compile(
+    r"(?<![\dA-Z])(20|40|45)\s*(?:'|’|FT\.?|FOOT|FEET)?\s*(?:'|’)?\s*"
+    r"(GP|DV|DC|HC|HQ|OT|FR|RF|RH|TK|DG)\s*(?:[-/ ]?\s*(DG|HAZ|IMO))?(?![A-Z])", re.I)
+_TYPE = {'GP': 'GP', 'DV': 'GP', 'DC': 'GP', 'HC': 'HC', 'HQ': 'HC', 'OT': 'OT', 'FR': 'FR',
+         'RF': 'RF', 'RH': 'RF', 'TK': 'TK'}
+_MODES = [
+    ('Conventional vessel / barge', re.compile(r'\b(CONVENTIONAL|BREAK\s*-?\s*BULK|BARGE|LANDING\s+CRAFT|TONGKANG)\b', re.I)),
+    ('LCL', re.compile(r'\bLCL\b', re.I)),
+    ('Low loader', re.compile(r'\b(LOW\s*-?\s*(LOADER|BED)|LOWBED|LOWLOADER)\b', re.I)),
+    ('Air freight', re.compile(r'\b(AIR\s*FREIGHT|AIRFREIGHT|AWB)\b', re.I)),
+    ('Courier', re.compile(r'\bCOURIER\b', re.I)),
+]
+_LORRY = re.compile(r'\b(LORRY|TRUCK|PRIME\s*MOVER|\d{1,2}\s*T\s+\d{2}\s*FT)\b', re.I)
+
+
+def equipment_tags(text):
+    """Normalised container / mode tags found in free text: {'40HC', '20GP DG', 'LCL', ...}."""
+    text = str(text or '')
+    tags = set()
+    for size, kind, dg in _CONTAINER.findall(text):
+        kind = kind.upper()
+        if kind == 'DG':
+            tags.add(f'{size}GP DG')
+        else:
+            tags.add(f'{size}{_TYPE[kind]}' + (' DG' if dg else ''))
+    for tag, rx in _MODES:
+        if rx.search(text):
+            tags.add(tag)
+    return tags
+
+
+def tag_sort_key(tag):
+    m = re.match(r'(\d+)([A-Z]+)( DG)?$', tag)
+    if m:
+        return (0, int(m.group(1)), ['GP', 'HC', 'OT', 'FR', 'RF', 'TK'].index(m.group(2)) if m.group(2) in ('GP', 'HC', 'OT', 'FR', 'RF', 'TK') else 9, bool(m.group(3)), tag)
+    return (1, 0, 0, False, tag)
+
+
+# ── supplier names ──────────────────────────────────────────────────────────
+_SUFFIX = re.compile(r'\b(SDN\.?\s*BHD\.?|BHD|S/?B|PTE\.?|LTD\.?|LIMITED|CO\.?|COMPANY|CORP(ORATION)?|INC\.?|\(M\)|MALAYSIA|GROUP|ENTERPRISES?)\b', re.I)
+
+
+def _words(name):
+    return re.findall(r'[A-Z0-9&]+', _SUFFIX.sub(' ', str(name or '').upper()))
+
+
+def supplier_acronym(name):
+    w = [x for x in _words(name) if x not in ('&', 'AND', 'OF', 'THE')]
+    return ''.join(x[0] for x in w) if len(w) >= 2 else ''
+
+
+def supplier_key(name):
+    """Short, stable key so 'CNC', 'CNC Freight Services Sdn Bhd' and 'cnc' group together."""
+    s = _SUFFIX.sub(' ', str(name or '').upper())
+    words = re.findall(r'[A-Z0-9&]+', s)
+    if not words:
+        return ''
+    return words[0] if len(words[0]) >= 2 or len(words) == 1 else words[0] + words[1]
+
+
+def _plan_text(plan):
+    out = []
+    for item in plan or []:
+        if not isinstance(item, dict):
+            continue
+        t = str(item.get('type', '')).strip()
+        q = str(item.get('qty', '')).strip()
+        if t:
+            out.append(f'{q}×{t}' if q else t)
+    return ', '.join(out)
+
+
+def summarize(doc_id, updated_at, doc):
+    meta = doc.get('meta') or {}
+    suppliers = [s for s in (doc.get('suppliers') or []) if isinstance(s, dict)]
+    sections = [s for s in (doc.get('sections') or []) if isinstance(s, dict)]
+    rows = [r for s in sections for r in (s.get('rows') or []) if isinstance(r, dict)]
+    text_parts = [meta.get('cargo', ''), meta.get('notes', ''), meta.get('term', '')]
+    for s in suppliers:
+        text_parts.append(_plan_text(s.get('equipmentPlan')))
+    lorry = False
+    for r in rows:
+        text_parts += [r.get('name', ''), r.get('container', '')]
+        if r.get('tonnage') or r.get('lengthFt'):
+            lorry = True
+        for b in (r.get('bids') or {}).values():
+            if isinstance(b, dict):
+                text_parts.append(b.get('uom', ''))
+    blob = '\n'.join(str(x or '') for x in text_parts)
+    tags = equipment_tags(blob)
+    if re.search(r'\bMode:\s*(Truck|Lorry)', str(meta.get('cargo') or ''), re.I):
+        lorry = True
+    if lorry or any(_LORRY.search(_plan_text(s.get('equipmentPlan'))) for s in suppliers):
+        tags.add('Lorry / truck')
+    supplier_ids = {s.get('id') for s in suppliers}
+    priced = sum(1 for r in rows for sid, b in (r.get('bids') or {}).items()
+                 if sid in supplier_ids and isinstance(b, dict) and str(b.get('rate', '')).strip())
+    return {
+        'id': doc_id, 'updatedAt': updated_at,
+        'quotationNumber': doc.get('quotationNumber', ''),
+        'status': quotation_board.current_status(doc),
+        'project': meta.get('project', ''), 'customer': meta.get('customer', ''),
+        'origin': meta.get('origin', ''), 'destination': meta.get('destination', ''),
+        'term': meta.get('term', ''), 'date': meta.get('date', ''),
+        'suppliers': [{'name': s.get('name', ''), 'key': supplier_key(s.get('name')), 'plan': _plan_text(s.get('equipmentPlan'))} for s in suppliers],
+        'equipment': sorted(tags, key=tag_sort_key),
+        'planEquipment': sorted(set().union(*[equipment_tags(_plan_text(x.get('equipmentPlan'))) for x in suppliers]) if suppliers else set(), key=tag_sort_key),
+        'sections': [{'name': s.get('name', ''), 'fees': len(s.get('rows') or [])} for s in sections],
+        'feeCount': len(rows), 'pricedBids': priced,
+        'feePreview': [str(r.get('name', '')).split('\n')[0][:60] for r in rows[:10]],
+        'basedOn': (meta.get('basedOn') or {}).get('quotationNumber', '') if isinstance(meta.get('basedOn'), dict) else '',
+        # Fee skeleton for the standard-scenario starter (removed before the template list is sent).
+        '_skeleton': _skeleton(sections, supplier_ids),
+    }
+
+
+def _skeleton(sections, supplier_ids):
+    out = []
+    for si, sec in enumerate(sections):
+        for ri, r in enumerate(sec.get('rows') or []):
+            if not isinstance(r, dict):
+                continue
+            name = str(r.get('name') or '').split('\n')[0].strip()
+            if not name or name.startswith('(Fee without a description'):
+                continue
+            uoms, qtys, quoted = [], [], 0
+            for sid, b in (r.get('bids') or {}).items():
+                if sid not in supplier_ids or not isinstance(b, dict):
+                    continue
+                if str(b.get('rate', '')).strip():
+                    quoted += 1
+                u = str(b.get('uom') or b.get('uomPlaceholder') or '').strip()
+                if u and not re.fullmatch(r'[\d.,%\s]+', u):
+                    uoms.append(u)
+                q = str(b.get('qty') or '').strip()
+                if q:
+                    qtys.append(q)
+            out.append({'section': str(sec.get('name') or 'Fees').strip()[:100], 'name': name[:160],
+                        'uom': Counter(uoms).most_common(1)[0][0] if uoms else '',
+                        'qty': Counter(qtys).most_common(1)[0][0] if qtys else '',
+                        'quoted': quoted, 'si': si, 'ri': ri})
+    return out
+
+
+def template_index():
+    with quotation_board._connect() as conn:
+        stamps = conn.execute('SELECT id, updated_at FROM quotation_documents').fetchall()
+        live = {str(i): u for i, u in stamps}
+        with _LOCK:
+            stale = [i for i, u in live.items() if _CACHE.get(i, (None,))[0] != u]
+            for gone in set(_CACHE) - set(live):
+                _CACHE.pop(gone, None)
+        refreshed = {}
+        # Batch changed rows: one Supabase round trip, without original Excel cell data.
+        if stale:
+            rows = conn.execute(
+                """SELECT id, updated_at, (payload::jsonb - 'excelSource')::text
+                     FROM quotation_documents WHERE id = ANY(?)""", (stale,)).fetchall()
+            for doc_id, stamp, payload in rows:
+                try:
+                    refreshed[str(doc_id)] = (stamp, summarize(str(doc_id), stamp, json.loads(payload)))
+                except (TypeError, ValueError, AttributeError):
+                    continue
+    with _LOCK:
+        for doc_id, summary in refreshed.items():
+            current = _CACHE.get(doc_id)
+            if current is None or summary[0] >= current[0]:
+                _CACHE[doc_id] = summary
+        items = [json.loads(json.dumps({k: v for k, v in _CACHE[doc_id][1].items() if k != '_skeleton'}))
+                 for doc_id in live if doc_id in _CACHE]
+    # "COMPLETE LOGISTIC SPECIALISTS SDN BHD" and "CLS" are the same supplier: when a long
+    # name's initials equal a short name used elsewhere, group them under the short name.
+    short = {s['key'] for x in items for s in x['suppliers'] if s['key'] and len(_words(s['name'])) == 1}
+    for x in items:
+        for s in x['suppliers']:
+            ac = supplier_acronym(s['name'])
+            joined = ''.join(_words(s['name']))        # "MEI SUN" is the same supplier as "MEISUN"
+            if len(_words(s['name'])) > 1 and joined in short:
+                s['key'] = joined
+            elif len(ac) >= 2 and ac in short:
+                s['key'] = ac
+    # Newest quotation date first (imported Excel quotations share one save time).
+    items.sort(key=lambda x: (str(x.get('date') or ''), str(x['updatedAt'])), reverse=True)
+    eq = Counter(t for x in items for t in x['equipment'])
+    sup_counts, sup_labels = Counter(), {}
+    for x in items:
+        for k in {s['key'] for s in x['suppliers'] if s['key']}:
+            sup_counts[k] += 1
+        for s in x['suppliers']:
+            if s['key']:
+                sup_labels.setdefault(s['key'], Counter())[s['name'].strip()] += 1
+    suppliers = [{'key': k, 'label': sup_labels[k].most_common(1)[0][0] or k, 'count': c}
+                 for k, c in sorted(sup_counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    equipment = [{'tag': t, 'count': c} for t, c in sorted(eq.items(), key=lambda kv: tag_sort_key(kv[0]))]
+    return {'templates': items, 'equipment': equipment, 'suppliers': suppliers}
+
+
+# ── V163A · standard scenarios: start a quotation with the usual fees of that kind of shipment ──
+SCENARIOS = [
+    ('fcl', 'FCL container', 'Full containers (20GP / 40GP / 40HC)',
+     lambda t: any(re.fullmatch(r'\d+(GP|HC)', x) for x in t)),
+    ('dg', 'DG container', 'Dangerous goods in containers',
+     lambda t: any(x.endswith(' DG') for x in t)),
+    ('oog', 'Flat rack / open top', 'Out-of-gauge cargo on FR / OT',
+     lambda t: any(re.fullmatch(r'\d+(FR|OT)( DG)?', x) for x in t)),
+    ('lcl', 'LCL sea freight', 'Shared container, charged per CBM',
+     lambda t: 'LCL' in t),
+    ('conv', 'Conventional vessel / barge', 'Break-bulk, barge or landing craft',
+     lambda t: 'Conventional vessel / barge' in t),
+    ('land', 'Lorry / low loader', 'Land transport only',
+     lambda t: 'Lorry / truck' in t or 'Low loader' in t),
+    ('air', 'Air freight', 'Air waybill shipments',
+     lambda t: 'Air freight' in t),
+    ('courier', 'Courier', 'Documents and small parcels',
+     lambda t: 'Courier' in t),
+]
+
+
+def _norm_fee(name):
+    return re.sub(r'[^a-z0-9]+', ' ', str(name).lower()).strip()
+
+
+def scenario_index():
+    """Usual sections and fees per scenario, learned from the saved quotations (read-only)."""
+    index = template_index()            # refreshes the cache
+    with _LOCK:
+        cached = {k: v[1] for k, v in _CACHE.items()}
+    sup_label = {x['key']: x['label'] for x in index['suppliers']}
+    keyed = {x['id']: {s['name']: s['key'] for s in x['suppliers']} for x in index['templates']}
+    out = []
+    for key, label, hint, rule in SCENARIOS:
+        docs = [d for d in cached.values() if rule(set(d.get('equipment') or []))]
+        if not docs:
+            continue
+        n = len(docs)
+        sec_seen, fee_seen = {}, {}
+        sup_count = Counter()
+        plan_count = Counter()
+        for d in docs:
+            names = keyed.get(d['id'], {})
+            for k in {names.get(sp['name']) for sp in d.get('suppliers') or [] if names.get(sp['name'])}:
+                sup_count[k] += 1
+            for sp in d.get('suppliers') or []:
+                for t in equipment_tags(sp.get('plan', '')):
+                    plan_count[t] += 1
+            seen_sec, seen_fee = set(), set()
+            for f in d.get('_skeleton') or []:
+                sk = _norm_fee(f['section'])
+                if sk not in seen_sec:
+                    seen_sec.add(sk)
+                    e = sec_seen.setdefault(sk, {'name': Counter(), 'docs': 0, 'pos': []})
+                    e['docs'] += 1
+                    e['pos'].append(f['si'])
+                sec_seen[sk]['name'][f['section']] += 1
+                fk = _norm_fee(f['name'])
+                if not fk or fk in seen_fee:
+                    continue
+                seen_fee.add(fk)
+                e = fee_seen.setdefault(fk, {'name': Counter(), 'docs': 0, 'quoted': 0, 'uom': Counter(), 'qty': Counter(), 'sec': Counter(), 'pos': []})
+                e['docs'] += 1
+                e['quoted'] += 1 if f['quoted'] else 0
+                e['name'][f['name']] += 1
+                if f['uom']:
+                    e['uom'][f['uom']] += 1
+                if f['qty']:
+                    e['qty'][f['qty']] += 1
+                e['sec'][sk] += 1
+                e['pos'].append(f['si'] * 1000 + f['ri'])
+        keep = 0.3 if n >= 4 else 0.0
+        fees = []
+        for fk, e in fee_seen.items():
+            share = e['docs'] / n
+            if share < keep or (n >= 4 and e['quoted'] == 0):
+                continue
+            fees.append({'name': e['name'].most_common(1)[0][0], 'uom': e['uom'].most_common(1)[0][0] if e['uom'] else '',
+                         'qty': e['qty'].most_common(1)[0][0] if e['qty'] else '', 'share': round(share * 100),
+                         'section': e['sec'].most_common(1)[0][0], 'pos': sum(e['pos']) / len(e['pos'])})
+        fees.sort(key=lambda f: (-f['share'], f['pos']))
+        fees = fees[:60]
+        sections = {}
+        for f in sorted(fees, key=lambda f: f['pos']):
+            sk = f.pop('section')
+            f.pop('pos')
+            sections.setdefault(sk, []).append(f)
+        sec_list = sorted(sections.items(), key=lambda kv: sum(sec_seen[kv[0]]['pos']) / len(sec_seen[kv[0]]['pos']))
+        out.append({'key': key, 'label': label, 'hint': hint, 'count': n,
+                    'sections': [{'name': sec_seen[k]['name'].most_common(1)[0][0], 'fees': v} for k, v in sec_list],
+                    'suppliers': [{'key': k, 'name': sup_label.get(k, k), 'count': c} for k, c in sup_count.most_common(10)],
+                    'equipment': [t for t, _ in plan_count.most_common(6)]})
+    return {'scenarios': out}

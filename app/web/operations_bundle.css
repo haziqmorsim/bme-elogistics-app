@@ -1,0 +1,415 @@
+/* Consolidated V7A stylesheet. Original CSS rules retained in source order. */
+
+/* BEGIN p1_assurance.css */
+.p1-audit{margin:20px 0 28px;padding:22px;border:1px solid #cedfe8;border-radius:17px;background:#f5f9fc;color:#254459}
+.p1-audit-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px;margin-bottom:16px}
+.p1-audit h3{margin:5px 0;font-size:21px;color:#16384a}.p1-audit p{margin:4px 0;color:#617c8a;line-height:1.5}
+.p1-overline{font-size:11px;letter-spacing:.1em;font-weight:800;color:#128578}
+.p1-audit button{padding:9px 13px;background:#e6f5f3;border:1px solid #9bcfc9;border-radius:9px;color:#165c5d;font-weight:700;cursor:pointer}
+.p1-audit-row{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:14px 0;border-top:1px solid #d5e2e8}
+.p1-audit-row strong{color:#183e50}.p1-audit-row small{display:block;margin-top:3px;color:#607d8a}
+.p1-audit-row details{font-size:12px;line-height:1.6;color:#406b82;max-width:720px;overflow-wrap:anywhere}
+.p1-audit-row summary{cursor:pointer}.p1-audit-row button{flex-shrink:0}
+html[data-theme="dark"] .p1-audit{background:#334768;color:#edf6fd;border-color:#436d87}
+html[data-theme="dark"] .p1-audit h3,html[data-theme="dark"] .p1-audit-row strong{color:#f3faff}
+html[data-theme="dark"] .p1-audit p,html[data-theme="dark"] .p1-audit-row small,html[data-theme="dark"] .p1-audit-row details{color:#bbd2df}
+html[data-theme="dark"] .p1-audit-row{border-color:#3d627b}
+html[data-theme="dark"] .p1-audit button{background:#284e60;color:#e3f8fb;border-color:#4a7a95}
+@media(max-width:650px){.p1-audit-row{flex-direction:column}.p1-audit-row button{width:100%}}
+
+/* Single consolidated audit panel */
+#bmUnifiedAudit{margin:22px 0 8px;padding:0;border:1px solid #bdd1de;border-radius:15px;overflow:hidden;background:#f8fbfd;color:#18384c}
+#bmUnifiedAudit>summary{cursor:pointer;padding:19px 22px;font-size:17px;font-weight:750;background:#eaf2f7;color:#173e53}
+#bmUnifiedAudit .mg-audit-toolbar{display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding:15px 20px;border-top:1px solid #d8e4eb}
+#bmUnifiedAudit .mg-audit-toolbar label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+#bmAuditFilter{border-radius:8px;border:1px solid #b6ccd8;padding:8px 10px;background:#fff;color:#173e53}
+#bmAuditStatus{font-size:12px;color:#497894}
+#bmUnifiedAudit .mg-audit-toolbar button{margin-left:auto}
+#bmUnifiedAudit #mgHistory{padding:0 20px 12px}
+.bm-audit-event{padding:15px 3px;border-top:1px solid #d5e3ec}
+.bm-audit-event-top{display:flex;gap:11px;align-items:center;flex-wrap:wrap}
+.bm-audit-event-top strong{font-size:14px}
+.bm-audit-event time{color:#698092;font-size:12px;margin-left:auto}
+.bm-audit-event p{color:#497595;margin:7px 0 5px;font-size:13px}
+.bm-audit-type{font-size:11px;font-weight:800;border-radius:6px;padding:4px 9px;background:#e3f0f8;color:#246184}
+.bm-audit-type--archive{background:#fff0e5;color:#935334}
+.bm-audit-type--restore{background:#e5f6ed;color:#24664a}
+.bm-audit-type--create{background:#e7f6f5;color:#17685e}
+.bm-audit-event details{margin-top:8px;font-size:12px;color:inherit}
+.bm-audit-event details summary{cursor:pointer;color:#346c85}
+.bm-audit-diffs>div{display:grid;grid-template-columns:minmax(85px,1fr) minmax(90px,2fr) 12px minmax(90px,2fr);gap:8px;padding:7px;border-bottom:1px solid #d9e5e9;overflow-wrap:anywhere}
+.bm-audit-event pre{white-space:pre-wrap;max-height:160px;overflow:auto}
+.bm-audit-event button{margin-top:9px}
+.bm-audit-empty{padding:10px 2px;color:#668193;font-size:13px}
+html[data-theme="dark"] #bmUnifiedAudit{background:#2c436c;border-color:#3f687f;color:#e2f2fc}
+html[data-theme="dark"] #bmUnifiedAudit>summary{background:#24445a;color:#f0fbff}
+html[data-theme="dark"] #bmUnifiedAudit .mg-audit-toolbar{border-color:#406981}
+html[data-theme="dark"] #bmAuditFilter{background:#273c5e;color:#e5f4fa;border-color:#4a7b96}
+html[data-theme="dark"] #bmAuditStatus,html[data-theme="dark"] .bm-audit-event time,html[data-theme="dark"] .bm-audit-event p,html[data-theme="dark"] .bm-audit-empty{color:#b4d1df}
+html[data-theme="dark"] .bm-audit-event{border-color:#3d6074}
+html[data-theme="dark"] .bm-audit-event details summary{color:#99d8e9}
+html[data-theme="dark"] .bm-audit-diffs>div{border-color:#3a6177}
+html[data-theme="dark"] .bm-audit-type--archive{background:#553b32;color:#ffcfb2}
+html[data-theme="dark"] .bm-audit-type--edit{background:#274e68;color:#bce5ff}
+html[data-theme="dark"] .bm-audit-type--restore{background:#254b3f;color:#b0f4d0}
+html[data-theme="dark"] .bm-audit-type--create{background:#1d5554;color:#a8f3e9}
+@media(max-width:630px){.bm-audit-diffs>div{grid-template-columns:1fr}.bm-audit-event time{margin-left:0}#bmUnifiedAudit .mg-audit-toolbar button{margin-left:0}}
+
+/* END p1_assurance.css */
+
+/* BEGIN land_dashboard.css */
+/* Land transport analysis extension, scoped to avoid altering existing views. */
+.workspace.land-active > :not(.workspace-nav-row):not(#landDashboard){display:none!important}
+.workspace.land-active #landDashboard{display:block!important;grid-column:1/-1;min-width:0}
+#landDashboard{display:none;color:#17384a;font-size:13px;padding:0 0 36px}
+#landDashboard *{box-sizing:border-box}
+#landDashboard .land-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:10px 0 18px}
+#landDashboard .land-eyebrow{font-size:11px;font-weight:800;letter-spacing:.13em;color:#0c908b;text-transform:uppercase}
+#landDashboard h2{font-size:26px;color:#143c51;letter-spacing:-.04em;margin:5px 0}
+#landDashboard h3{font-size:15px;color:#1a4455;margin:0 0 12px}
+#landDashboard .land-muted{color:#617a89;font-size:12px;line-height:1.5}
+#landDashboard .land-btn,#landDashboard select,#landDashboard input{font:inherit;border-radius:9px;border:1px solid #cbdde3;background:#fff;color:#1a4353;min-height:37px;padding:8px 11px}
+#landDashboard .land-btn{cursor:pointer;font-weight:650;background:#f3f9fa}
+#landDashboard .land-btn.primary{background:#087d7b;color:white;border-color:#087d7b}
+#landDashboard .land-btn:disabled{opacity:.5;cursor:default}
+#landDashboard .land-switch{display:flex;gap:6px;flex-wrap:wrap}
+#landDashboard .land-switch button.selected{background:#0b7778;border-color:#0b7778;color:#fff}
+#landDashboard .land-box{padding:19px 21px;background:#fff;border:1px solid #dce7ea;border-radius:14px;box-shadow:0 4px 20px rgba(15,55,75,.035);margin-bottom:14px;min-width:0}
+#landDashboard .land-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+#landDashboard .land-kpi{border:1px solid #dce7ea;background:#fff;border-radius:12px;padding:15px 16px}
+#landDashboard .land-kpi span{display:block;font-size:11px;color:#66818f;margin-bottom:8px}
+#landDashboard .land-kpi strong{font-size:21px;letter-spacing:-.025em;color:#173f52}
+#landDashboard .land-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#landDashboard .land-toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:13px}
+#landDashboard .land-toolbar input[type=search]{min-width:220px;flex:1}
+#landDashboard .land-table-wrap{overflow:auto;max-height:540px;border:1px solid #e3ecf1;border-radius:9px}
+#landDashboard table{border-collapse:collapse;width:100%;font-size:11px;white-space:nowrap}
+#landDashboard th{text-align:left;position:sticky;top:0;z-index:1;background:#eef6f7;color:#3e6677;font-size:10px;letter-spacing:.025em;padding:11px 10px}
+#landDashboard td{border-top:1px solid #edf1f4;padding:10px;vertical-align:middle}
+#landDashboard tbody tr:hover{background:#f4faf9}
+#landDashboard td.land-num{text-align:right;font-variant-numeric:tabular-nums}
+#landDashboard .land-bars{display:grid;gap:12px}
+#landDashboard .land-bar-head{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#345d6d;margin-bottom:5px}
+#landDashboard .land-bar-track{height:8px;background:#e9f2f3;border-radius:6px;overflow:hidden}
+#landDashboard .land-bar-fill{height:100%;background:#168b89;border-radius:6px}
+#landDashboard .land-note{border-left:3px solid #77b3b2;padding:10px 13px;background:#f4faf9;color:#427185;font-size:12px;line-height:1.5;margin:10px 0}
+#landDashboard .land-preview{max-height:220px;overflow:auto}
+#landDashboard .land-detail{display:none}
+#landDashboard .land-detail.visible{display:block}
+#landDashboard .land-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#landDashboard .land-field{padding:9px;background:#f5f9fa;border-radius:7px;overflow-wrap:anywhere}
+#landDashboard .land-field small{display:block;color:#64808e;margin-bottom:5px}
+#landDashboard .land-field strong{font-size:12px}
+#landDashboard .land-status{font-size:12px;color:#406b81;min-height:18px}
+@media(max-width:900px){#landDashboard .land-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#landDashboard .land-grid{grid-template-columns:1fr}#landDashboard .land-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{#landDashboard .land-toolbar,#landDashboard .land-hero .land-switch,#landDashboard .land-import{display:none!important}#landDashboard .land-table-wrap{max-height:none;overflow:visible}#landDashboard .land-box{box-shadow:none;break-inside:avoid}}
+
+/* V9: match existing BoilerMech dark visual language and keep new sidebar tab visible. */
+#bmSideMenu .viewtabs .viewtab[data-view="land"] .bm-nav-ico{color:#79f0df}
+#landDashboard{color:#eaf4fa;font-size:13px}
+#landDashboard .land-box,#landDashboard .land-kpi{background:#334768;border:1px solid #3b6077;box-shadow:none}
+#landDashboard h2,#landDashboard h3,#landDashboard .land-kpi strong{color:#eef9ff}
+#landDashboard .land-muted,#landDashboard .land-kpi span{color:#bfd4df}
+#landDashboard .land-btn,#landDashboard select,#landDashboard input{background:#263b5d;border-color:#487793;color:#effaff}
+#landDashboard .land-btn{background:#285166;color:#eaffff}
+#landDashboard .land-btn:hover{background:#346c7e}
+#landDashboard .land-btn.primary{background:#0b8787;border-color:#26aaa4}
+#landDashboard .land-note{background:#1c4553;color:#d5e8ed;border-left-color:#4ac5bd}
+#landDashboard th{background:#254c60;color:#e0f7fb}
+#landDashboard td{border-top-color:#375970;color:#f0f8fb}
+#landDashboard tbody tr:hover{background:#27485d}
+#landDashboard .land-table-wrap{border-color:#3b6077}
+#landDashboard .land-bar-head{color:#d8e8ef}
+#landDashboard .land-bar-track{background:#31576a}
+#landDashboard .land-field{background:#25485d}
+#landDashboard .land-field small{color:#b9d6e5}
+#landDashboard .land-status{color:#b5d7de}
+#landDashboard .land-hero .land-eyebrow{color:#66e4d5}
+#landDashboard .land-kpi strong{font-size:clamp(18px,1.8vw,27px)}
+#landDashboard .land-kpi{border-top:3px solid #188e8e}
+#landDashboard .land-kpi:nth-child(2){border-top-color:#7b9fdb}
+#landDashboard .land-kpi:nth-child(3){border-top-color:#d4ad77}
+#landDashboard .land-kpi:nth-child(4){border-top-color:#b7a0e3}
+#landDashboard .land-hero{background:linear-gradient(110deg,#19384d,#13545a);padding:24px;border-radius:16px}
+#landDashboard .land-hero h2{color:#fff}
+#landDashboard .land-hero .land-muted{color:#d6e8ee}
+#landDashboard .land-switch button.selected{background:#087c7d;color:#fff}
+
+/* V10: workbook import is positioned immediately after Invoice Intelligence. */
+#bmSideMenu .viewtab[data-view="land"]{order:5!important}
+#bmSideMenu .viewtab[data-view="manage"]{order:6!important}
+#bmSideMenu .viewtab[data-view="assistant"]{order:7!important}
+#bmSideMenu .viewtab[data-view="supplier"]{order:8!important}
+#bmSideMenu .viewtab[data-view="master"]{order:9!important}
+#landDashboard .land-source-action{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;background:#214b59;border-radius:9px}
+#landDashboard .land-source-action a{display:inline-flex;text-decoration:none;color:#e5ffff}
+
+
+/* V18: Excel Import Center redesigned to mirror Invoice Intelligence review flow. */
+#landDashboard .land-import-intro{margin:8px 0 18px}
+#landDashboard .land-kpi-strip{margin-bottom:18px}
+#landDashboard .land-kpi-strip>div{background:#334768;border:1px solid #3b6077;border-radius:18px;padding:18px 20px}
+#landDashboard .land-kpi-strip small{display:block;color:#bfd4df;margin-bottom:12px}
+#landDashboard .land-kpi-strip b{font-size:24px;color:#ffffff}
+#landDashboard .land-intake-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+#landDashboard .land-source-card,#landDashboard .land-context-card,#landDashboard .land-review-card,#landDashboard .land-library-card{background:#334768;border:1px solid #3b6077;border-radius:18px;padding:24px}
+#landDashboard .land-drop{background:#213f54;border-color:#4b7b97;min-height:250px}
+#landDashboard .land-drop strong,#landDashboard .land-drop span,#landDashboard .land-drop em{color:#eef9ff}
+#landDashboard .land-drop em{opacity:.9}
+#landDashboard .land-action-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
+#landDashboard .land-action-row > *{min-width:180px;justify-content:center}
+#landDashboard .land-status{margin-top:14px}
+#landDashboard .land-context-empty,#landDashboard .land-empty-review{display:block;padding:18px;border:1px dashed #477691;border-radius:14px;background:#183449;color:#d3e7ef}
+#landDashboard .land-context-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#landDashboard .land-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#landDashboard .land-preview-card{border:1px solid #3b6077;border-radius:16px;background:#2b4169;padding:16px}
+#landDashboard .land-preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+#landDashboard .land-preview-head strong{font-size:18px;color:#fff}
+#landDashboard .land-preview-head span{display:block;margin-top:4px;color:#b7d1dd;font-size:12px}
+#landDashboard .land-chip{border:1px solid #406a82;background:#24475a;color:#dff6f3;border-radius:999px;padding:7px 12px;font:inherit}
+#landDashboard .land-sample-list{display:grid;gap:10px}
+#landDashboard .land-sample-item{padding:12px;border-radius:12px;background:#213d51;border:1px solid #416479}
+#landDashboard .land-sample-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;color:#dff2ff}
+#landDashboard .land-sample-main{font-size:15px;font-weight:700;color:#ffffff;margin-bottom:4px}
+#landDashboard .land-sample-meta{font-size:12px;color:#bad6e4;line-height:1.55}
+#landDashboard .land-review-foot{margin-top:16px}
+#landDashboard .land-library-item{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid #3b6077;border-radius:14px;background:#2b4169;margin-bottom:10px}
+#landDashboard .land-library-item strong{display:block;color:#fff}
+#landDashboard .land-library-item small{display:block;color:#bdd4df;margin-top:4px}
+#landDashboard .land-library-actions{display:flex;gap:10px;flex-wrap:wrap}
+#landDashboard .land-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+@media(max-width:980px){#landDashboard .land-intake-grid,#landDashboard .land-preview-grid,#landDashboard .land-context-grid{grid-template-columns:1fr}#landDashboard .land-kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* V19: mirrored Invoice Intelligence source/context/review flow, with exact Excel row audit. */
+#landDashboard .land-import-intro{margin:8px 0 19px}
+#landDashboard .land-kpi-strip{margin-bottom:19px}
+#landDashboard .land-kpi-strip>div{background:#334768;border:1px solid #3b6077;border-radius:16px;min-width:0}
+#landDashboard .land-kpi-strip small{color:#c4dce7}
+#landDashboard .land-kpi-strip b{font-size:clamp(24px,2.2vw,36px);color:#fff;line-height:1.2}
+#landDashboard .land-intake-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#landDashboard :is(.land-source-card,.land-context-card,.land-review-card,.land-library-card){margin:0 0 18px;min-width:0;background:#334768;border:1px solid #3b6077;border-radius:18px;padding:24px}
+#landDashboard .land-intake-grid > .iw-card{margin-bottom:0}
+#landDashboard .land-drop{min-height:272px;background:#203c51;border-color:#4a7b97}
+#landDashboard .land-drop strong,#landDashboard .land-drop span,#landDashboard .land-drop em{color:#ecf8ff}
+#landDashboard .land-drop em{font-style:normal;max-width:95%;overflow-wrap:anywhere}
+#landDashboard .land-action-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}
+#landDashboard .land-action-row button{width:auto!important;min-height:44px!important;padding:10px 16px!important}
+#landDashboard .land-status{padding-top:12px;color:#c9e3ee;line-height:1.6}
+#landDashboard .land-status.is-error{color:#ffc7c1}
+#landDashboard .land-context-card .iw-field{display:block;margin:12px 0}
+#landDashboard .land-context-card .iw-field span{display:block;margin-bottom:7px;color:#cce9f4}
+#landDashboard .land-context-card #landSheetSelect{width:100%;background:#263b5d;color:#fff;border:1px solid #497693;padding:11px 13px;border-radius:11px;min-height:48px}
+#landDashboard .land-context-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:15px 0}
+#landDashboard .land-context-field{background:#23475a;border:1px solid #426880;border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere}
+#landDashboard .land-context-field small{display:block;color:#bad6e3;font-size:11px;margin-bottom:6px}
+#landDashboard .land-context-field strong{display:block;color:#f5fbff;font-size:13px;line-height:1.45;font-weight:650}
+#landDashboard .land-context-actions{border:1px solid #41687a;border-radius:12px;padding:13px 14px;margin:16px 0 10px;background:#17364a}
+#landDashboard .land-check{display:flex;align-items:flex-start;gap:12px;color:#e7f6fa;font-size:13px;line-height:1.55;margin-bottom:12px;cursor:pointer}
+#landDashboard .land-check input{min-height:0;width:18px;height:18px;flex:0 0 18px;margin:1px 0 0;accent-color:#18aaa0;padding:0}
+#landDashboard :is(#landConfirmContext,#landConfirm){min-height:44px!important;padding:11px 18px!important;font-size:13px!important}
+#landDashboard button:disabled{cursor:not-allowed!important;opacity:.5}
+#landDashboard .land-context-status{font-size:12px;color:#c5dce8;line-height:1.5}
+#landDashboard .land-review-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0}
+#landDashboard #landSearchRows{flex:1 1 275px;min-height:44px;background:#263b5d;border:1px solid #46738e;border-radius:10px;padding:10px 13px;color:#eaf7ff;font-size:13px}
+#landDashboard #landReviewSheet{min-height:44px;flex:0 1 270px;background:#263b5d;border:1px solid #46738e;border-radius:10px;color:#fff;padding:10px 13px;font-size:13px}
+#landDashboard #landReviewCount{color:#cce4ee;font-size:12px;font-weight:700}
+#landDashboard .land-preview-grid{display:block;max-height:none;overflow:visible}
+#landDashboard .land-preview-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 15px;background:#24475b;border:1px solid #436f88;border-radius:11px 11px 0 0;color:#f2fbff}
+#landDashboard .land-preview-summary strong{font-size:15px}
+#landDashboard .land-preview-summary span{font-size:12px;color:#cce2ec}
+#landDashboard .land-review-scroll{max-height:490px;overflow:auto;border:1px solid #436f88;border-top:0;border-radius:0 0 11px 11px;background:#2a4168}
+#landDashboard .land-review-table{min-width:1000px;width:100%;border-collapse:collapse;table-layout:auto;font-size:12px}
+#landDashboard .land-review-table th{position:sticky;top:0;background:#244a5e;color:#e4f9fc;z-index:1;padding:12px;border-bottom:1px solid #497893;text-align:left;font-size:11px;letter-spacing:.015em}
+#landDashboard .land-review-table td{vertical-align:top;padding:12px;line-height:1.5;color:#f2f9fd;border-bottom:1px solid #37586b;overflow-wrap:anywhere}
+#landDashboard .land-review-table td b{display:block;color:#fff;font-size:13px}
+#landDashboard .land-review-table td small{display:block;color:#a9cbdc;font-size:11px;margin-top:4px;max-width:280px}
+#landDashboard .land-review-table tr:hover{background:#21465a}
+#landDashboard .land-review-table .land-money{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+#landDashboard .land-pagination{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:14px 0}
+#landDashboard .land-pagination button{min-height:37px!important;padding:8px 14px!important}
+#landDashboard .land-pagination span{color:#d0e5f0;font-size:12px;min-width:80px;text-align:center}
+#landDashboard .land-final-approval{border:1px solid #4a7684;background:#183e4a;border-radius:12px;padding:18px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;margin:16px 0}
+#landDashboard .land-final-approval .land-check{flex:1 1 350px;margin:0}
+#landDashboard .land-note{font-size:12px;line-height:1.65;padding:12px 15px;background:#193f4c;border-left:3px solid #69d6cb;color:#d0e7ee;border-radius:6px}
+#landDashboard .land-library-item{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#1c3c51;border:1px solid #40667b;padding:13px 15px;border-radius:11px;margin-bottom:9px}
+#landDashboard .land-library-item strong{display:block;color:#fff}
+#landDashboard .land-library-item small{display:block;margin-top:4px;color:#accbda}
+#landDashboard .land-library-item a{color:#fff;text-decoration:none;background:#285a6b;border:1px solid #568094;border-radius:9px;padding:10px 13px}
+#landDashboard .land-empty-review,#landDashboard .land-context-empty{border:1px dashed #4a7b95;padding:19px;border-radius:11px;background:#1b3a50;color:#ccdee9}
+@media(max-width:1050px){#landDashboard .land-intake-grid{grid-template-columns:1fr}#landDashboard .land-context-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){#landDashboard .land-context-grid,#landDashboard .land-kpi-strip{grid-template-columns:1fr 1fr}#landDashboard .land-library-item{flex-direction:column;align-items:stretch}}
+
+/* V20: isolate Excel Intelligence layout & colors; do not rely on #invoiceView scoped rules. */
+#landDashboard{display:none;max-width:100%;width:100%;min-width:0}
+#landDashboard.visible{display:block}
+#landDashboard .iw-intro{position:relative;overflow:hidden;background:linear-gradient(112deg,#0c364b,#0c6570)!important;border-radius:18px 18px 0 0!important;padding:30px 35px!important;color:#fff!important;border:0!important}
+#landDashboard .iw-intro::after{content:"";position:absolute;right:-60px;top:-100px;width:310px;height:310px;border-radius:50%;border:1px solid #b5faf331;box-shadow:0 0 0 40px #b5faf30a,0 0 0 100px #b5faf307;pointer-events:none}
+#landDashboard .iw-intro .iw-kicker{display:block;font-weight:850;letter-spacing:.14em;color:#a4f1e7!important;font-size:11px!important}
+#landDashboard .iw-intro h2{margin:10px 0 9px!important;color:#fff!important;font-size:clamp(21px,2.3vw,29px)!important;line-height:1.23!important;max-width:900px}
+#landDashboard .iw-intro p{color:#daeff2!important;font-size:13px!important;line-height:1.65!important;max-width:760px;margin:0!important}
+#landDashboard .iw-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:13px!important;align-items:stretch!important;margin:0 0 19px!important;padding:14px 0 0!important}
+#landDashboard .iw-metrics>div{display:block!important;min-width:0!important;min-height:125px!important;border:1px solid #40667d!important;border-radius:16px!important;padding:21px!important;background:#1d3b50!important}
+#landDashboard .iw-metrics small{display:block!important;color:#c8dfe9!important;font-size:12px!important;margin-bottom:8px!important}
+#landDashboard .iw-metrics b{display:block!important;color:#f5fcff!important;font-size:clamp(25px,2.2vw,34px)!important;line-height:1.15!important}
+#landDashboard .iw-two-col{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch!important;gap:18px!important}
+#landDashboard .iw-card{min-width:0!important;border-radius:20px!important;background:#1c394e!important;border:1px solid #416b84!important;color:#eaf7ff!important}
+#landDashboard .iw-card-head{display:flex!important;align-items:flex-start!important;gap:13px!important;margin-bottom:20px!important}
+#landDashboard .iw-card-head .iw-step{flex:0 0 54px!important;display:grid!important;place-items:center!important;width:54px!important;height:54px!important;background:#275b70!important;color:#fff!important;border-radius:14px!important;font-size:20px!important;font-weight:850!important;border:1px solid #47859a!important}
+#landDashboard .iw-card-head h3{color:#fff!important;font-size:21px!important;font-weight:800!important;line-height:1.25!important;margin:2px 0 6px!important}
+#landDashboard .iw-card-head p{color:#b9d5e4!important;font-size:13px!important;line-height:1.55!important;margin:0!important}
+#landDashboard .iw-drop{position:relative!important;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:10px!important;text-align:center!important;border:2px dashed #5a8398!important;border-radius:20px!important;background:#1d3a50!important;min-height:265px!important;cursor:pointer!important;padding:22px!important}
+#landDashboard .iw-drop input[type="file"]{position:absolute!important;inset:0!important;opacity:0!important;width:100%!important;height:100%!important;cursor:pointer!important;z-index:1}
+#landDashboard .iw-drop .iw-upload-icon{display:grid!important;place-items:center!important;width:76px!important;height:76px!important;border:1px solid #5c8ca0!important;background:#2c5b72!important;border-radius:20px!important;font-size:35px!important;line-height:1!important;color:#a8e7eb!important}
+#landDashboard .iw-drop strong{font-size:19px!important;color:#fff!important}
+#landDashboard .iw-drop span:not(.iw-upload-icon),#landDashboard .iw-drop em{font-size:13px!important;color:#c0dce9!important}
+#landDashboard .iw-action-row button,#landDashboard .land-context-actions button,#landDashboard .land-pagination button,#landDashboard .land-final-approval button{font:inherit!important;font-weight:750!important;cursor:pointer}
+#landDashboard .iw-primary{background:#147e83!important;border:1px solid #2ca7a5!important;color:#fff!important;border-radius:10px!important}
+#landDashboard .iw-outline{background:#2a4f65!important;border:1px solid #567b90!important;color:#f2fdff!important;border-radius:10px!important}
+#landDashboard .iw-clear-btn{background:#483340!important;border:1px solid #445c89!important;color:#fff!important;border-radius:10px!important}
+#landDashboard .land-kpi-strip>div{box-shadow:none!important}
+#landDashboard .land-context-card select,#landDashboard #landSearchRows,#landDashboard #landReviewSheet{background:#273c5e!important;color:#f7fdff!important;border:1px solid #59788e!important}
+#landDashboard .land-context-card label,#landDashboard .land-check{color:#e7f6fa!important}
+#landDashboard .land-context-field{background:#28475b!important;border-color:#45728c!important}
+#landDashboard .land-context-field strong,#landDashboard .land-review-card strong{color:#f6fcff!important}
+#landDashboard .land-review-card .land-review-table{background:#2b426a!important}
+#landDashboard .land-review-card .land-review-table th{background:#294c60!important;color:#eefcff!important}
+#landDashboard .land-review-card .land-review-table td{color:#e9f6fb!important}
+#landDashboard .land-note,#landDashboard .land-context-status{color:#cae4ee!important}
+html[data-theme="light"] #landDashboard{color:#193c50!important}
+html[data-theme="light"] #landDashboard .iw-metrics>div{background:#fff!important;border-color:#d5e5ed!important;box-shadow:0 5px 16px #17394a0a!important}
+html[data-theme="light"] #landDashboard .iw-metrics small{color:#487693!important}
+html[data-theme="light"] #landDashboard .iw-metrics b{color:#133f53!important}
+html[data-theme="light"] #landDashboard .iw-card{background:#fff!important;color:#173d52!important;border-color:#d5e4ec!important}
+html[data-theme="light"] #landDashboard .iw-card-head h3{color:#173b50!important}
+html[data-theme="light"] #landDashboard .iw-card-head p{color:#5a7b8c!important}
+html[data-theme="light"] #landDashboard .iw-card-head .iw-step{background:#e1f2f3!important;color:#0d6674!important;border-color:#b3d2db!important}
+html[data-theme="light"] #landDashboard .iw-drop{background:#f0f8fa!important;border-color:#a0c8d1!important}
+html[data-theme="light"] #landDashboard .iw-drop strong{color:#174c62!important}
+html[data-theme="light"] #landDashboard .iw-drop span:not(.iw-upload-icon),html[data-theme="light"] #landDashboard .iw-drop em{color:#497c95!important}
+html[data-theme="light"] #landDashboard .iw-drop .iw-upload-icon{background:#e3f4f7!important;color:#19778b!important;border-color:#9ac6d4!important}
+html[data-theme="light"] #landDashboard .iw-outline{background:#eef6f9!important;border-color:#b6cdd8!important;color:#1e4a5e!important}
+html[data-theme="light"] #landDashboard .land-context-card select,html[data-theme="light"] #landDashboard #landSearchRows,html[data-theme="light"] #landDashboard #landReviewSheet{background:#fff!important;color:#173d52!important;border-color:#afcbd8!important}
+html[data-theme="light"] #landDashboard .land-context-card label,html[data-theme="light"] #landDashboard .land-check{color:#24495d!important}
+html[data-theme="light"] #landDashboard .land-context-field{background:#eef6f9!important;border-color:#cedfe6!important}
+html[data-theme="light"] #landDashboard .land-context-field strong{color:#153e52!important}
+html[data-theme="light"] #landDashboard .land-context-field small{color:#5a7b8d!important}
+html[data-theme="light"] #landDashboard .land-context-actions,html[data-theme="light"] #landDashboard .land-final-approval,html[data-theme="light"] #landDashboard .land-review-scroll{background:#f3f8fa!important;border-color:#c9dbe5!important}
+html[data-theme="light"] #landDashboard .land-review-card .land-review-table{background:#fff!important}
+html[data-theme="light"] #landDashboard .land-review-card .land-review-table th{background:#e7f1f5!important;color:#245368!important}
+html[data-theme="light"] #landDashboard .land-review-card .land-review-table td{color:#234c60!important;border-color:#d2e2e9!important}
+html[data-theme="light"] #landDashboard .land-review-card .land-review-table td b{color:#123b50!important}
+html[data-theme="light"] #landDashboard .land-review-card .land-review-table td small{color:#4a7d96!important}
+html[data-theme="light"] #landDashboard .land-note,html[data-theme="light"] #landDashboard .land-context-status{background:#edf6f8!important;color:#315f70!important}
+html[data-theme="light"] #landDashboard .land-preview-summary{background:#e7f2f5!important;color:#1f5165!important;border-color:#bed6df!important}
+html[data-theme="light"] #landDashboard .land-preview-summary strong,html[data-theme="light"] #landDashboard .land-preview-summary span{color:#234f62!important}
+html[data-theme="light"] #landDashboard .land-review-table tr:hover{background:#e6f1f3!important}
+html[data-theme="light"] #landDashboard .land-library-item{background:#f4f9fb!important;border-color:#d3e3e9!important}
+html[data-theme="light"] #landDashboard .land-library-item strong{color:#173d52!important}
+html[data-theme="light"] #landDashboard .land-library-item small{color:#4a8097!important}
+html[data-theme="light"] #landDashboard .land-empty-review,html[data-theme="light"] #landDashboard .land-context-empty{background:#f2f9fb!important;color:#41687c!important;border-color:#bbd8df!important}
+html[data-theme="light"] #landDashboard .land-review-count{color:#2c596a!important}
+@media(max-width:1120px){#landDashboard .iw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}#landDashboard .iw-two-col{grid-template-columns:1fr!important}}
+@media(max-width:620px){#landDashboard .iw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}#landDashboard .iw-intro{padding:22px!important}#landDashboard .iw-card{padding:19px!important}}
+/* V20.1: resolve remaining low-contrast labels in light appearance. */
+html[data-theme="light"] #landDashboard .land-source-card .land-status,
+html[data-theme="light"] #landDashboard .land-context-status,
+html[data-theme="light"] #landDashboard .land-review-toolbar #landReviewCount,
+html[data-theme="light"] #landDashboard .land-pagination span,
+html[data-theme="light"] #landDashboard .land-check,
+html[data-theme="light"] #landDashboard .land-context-card .iw-field span{color:#315d73!important}
+html[data-theme="light"] #landDashboard .land-source-card .land-status.is-error{color:#9a302f!important}
+html[data-theme="light"] #landDashboard .land-review-scroll tr:hover td{color:#17475c!important}
+html[data-theme="light"] #landDashboard .land-context-card .land-context-field{background:#edf6f8!important}
+html[data-theme="light"] #landDashboard .land-final-approval .land-check span{color:#315d73!important}
+html[data-theme="light"] #landDashboard .land-review-card #landReviewSheet option,
+html[data-theme="light"] #landDashboard .land-context-card #landSheetSelect option{color:#173d52;background:#fff}
+
+/* V21 editable mapped source row review. */
+#landDashboard .land-edit-row{border:1px solid #60adb4;background:#156b74;color:white;padding:8px 14px;border-radius:9px;cursor:pointer;font-weight:700}
+#landDashboard .land-corrected{display:block;font-size:10px;color:#7be5d6;margin-top:5px}
+.land-edit-overlay[hidden]{display:none!important}
+.land-edit-overlay{position:fixed;inset:0;z-index:1000000;background:rgba(30,53,72,.76);display:flex;align-items:center;justify-content:center;padding:16px}
+.land-edit-dialog{background:#334768;border:1px solid #5e8194;border-radius:19px;color:#e9f8ff;max-height:min(92vh,900px);overflow:auto;width:min(850px,100%);padding:24px;box-shadow:0 20px 65px #0006}
+.land-edit-head{display:flex;justify-content:space-between;gap:18px;align-items:start}
+.land-edit-head h3{font-size:22px;margin:9px 0}.land-edit-head p{color:#bcdce9}
+.land-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:20px 0}
+.land-edit-field{display:grid;gap:7px;font-size:12px;font-weight:700;color:#cde7f0}
+.land-edit-field input{width:100%;min-height:42px;padding:9px 12px;background:#263b5d;color:#fff;border:1px solid #487793;border-radius:10px}
+.land-edit-actions{display:flex;gap:12px;justify-content:flex-end}
+.land-edit-note{color:#b8d3df;line-height:1.55;font-size:12px;margin:17px 0 0}
+#landEditStatus{color:#ffcbbe;margin:10px 0}
+html[data-theme="light"] .land-edit-dialog{background:#fff;color:#193e50;border-color:#b5cad8}
+html[data-theme="light"] .land-edit-field,html[data-theme="light"] .land-edit-head p{color:#345d6f}
+html[data-theme="light"] .land-edit-field input{background:#f4fafc;color:#143e50;border-color:#c1d5df}
+html[data-theme="light"] .land-edit-note{color:#477291}
+@media(max-width:650px){.land-edit-grid{grid-template-columns:1fr}}
+
+/* V26 checkbox access and fee-review readability */
+#landDashboard .land-final-approval .land-check,#landDashboard .land-context-actions .land-check{position:relative;z-index:2;pointer-events:auto!important;cursor:pointer!important}
+#landDashboard .land-final-approval input[type="checkbox"],#landDashboard .land-context-actions input[type="checkbox"]{display:block!important;visibility:visible!important;opacity:1!important;appearance:auto!important;pointer-events:auto!important;cursor:pointer!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;flex:0 0 20px!important;accent-color:#18aaa0!important}
+#landDashboard .land-final-approval .land-check span{pointer-events:none}
+#landDashboard .land-review-table td{max-width:320px}
+
+#landDashboard .land-mapping-panel{margin-top:16px;padding:16px;border:1px solid #487792;border-radius:14px;background:#2c436c;color:#eaf7ff}
+#landDashboard .land-mapping-panel[hidden]{display:none!important}
+#landDashboard .land-mapping-panel h4{margin:0 0 8px;color:#fff;font-size:17px}
+#landDashboard .land-mapping-panel p{color:#c0d9e5;font-size:12px;line-height:1.6}
+#landDashboard .land-mapping-sheet{margin-top:14px;border-top:1px solid #426d85;padding-top:12px}
+#landDashboard .land-mapping-sheet h5{margin:0 0 12px;color:#d6f5f0;font-size:13px}
+#landDashboard .land-mapping-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#landDashboard .land-mapping-grid label{display:flex;flex-direction:column;gap:5px;color:#dcecf5;font-size:12px}
+#landDashboard .land-mapping-grid select{width:100%;min-width:0;height:40px;border:1px solid #497693;border-radius:9px;padding:5px;background:#253a5c;color:#f1fafb}
+#landDashboard #landApplyMapping{margin-top:14px}
+html[data-theme="light"] #landDashboard .land-mapping-panel{background:#ecf6f9;color:#21485c}
+html[data-theme="light"] #landDashboard .land-mapping-panel :is(h4,h5,label,p){color:#21485c}
+html[data-theme="light"] #landDashboard .land-mapping-grid select{background:#fff;color:#21485c}
+@media(max-width:700px){#landDashboard .land-mapping-grid{grid-template-columns:1fr}}
+
+/* END land_dashboard.css */
+
+/* BEGIN excel_unified.css */
+/* Native main ledger, no separate Excel register. */
+#landDashboard .land-hero{border-radius:16px;margin-bottom:18px}
+#landDashboard .land-import{border-radius:16px}
+#landDashboard .land-preview-row{margin:8px 0;padding:11px 13px;border:1px solid #46738a;border-radius:9px}
+#landDashboard a.land-btn{display:inline-flex;text-decoration:none;margin-top:12px}
+.bm-excel-original{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:11px;margin:12px 0}
+.bm-excel-original>div{border:1px solid #41647a;border-radius:10px;padding:12px;min-width:0}
+.bm-excel-original small{display:block;color:#97c5d5;margin-bottom:6px}
+.bm-excel-original strong{overflow-wrap:anywhere}
+.bm-excel-original .bm-wide{grid-column:1/-1}
+.bm-excel-source-btn{display:inline-flex;padding:12px 16px;border-radius:9px;background:#167d81;color:white!important;text-decoration:none;font-weight:bold}
+body.land-active .bm-heading-controls #sidebarToggle{display:none!important}
+
+/* Journey filter toggle moved to the left, next to the working search area. */
+.main #sidebarToggle.bm-left-filter-toggle{display:inline-flex;justify-content:center;align-items:center;width:auto;min-width:128px;margin:0 0 14px;min-height:43px;padding:9px 18px;border-radius:11px}
+.main #sidebarToggle.bm-left-filter-toggle[hidden]{display:none!important}
+@media(max-width:700px){.main #sidebarToggle.bm-left-filter-toggle{margin-bottom:12px}}
+
+/* One visible page only, including legacy invoice and journey headings. */
+body.land-active #invoiceView, body.land-active #journeyView, body.land-active #insightsView,
+body.land-active #tableView, body.land-active #manageView {display:none!important}
+body.land-active #landDashboard {display:block!important;width:100%}
+body.bm-left-nav-ready #bmSideMenu .viewtab.active {background:#0c8589!important;color:#fff!important}
+.bm-excel-transport-details .detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bm-source-pdf-meta strong{overflow-wrap:anywhere}
+@media(max-width:650px){.bm-excel-transport-details .detail-grid{grid-template-columns:1fr}}
+
+/* Readable source metadata, including long worksheet names. */
+.bm-excel-transport-details .detail-grid>div{min-width:0;overflow-wrap:anywhere}
+.bm-source-pdf-meta{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+.bm-source-pdf-meta>div{min-width:0!important;max-width:none!important}
+.bm-source-pdf-meta strong{display:block!important;overflow-wrap:anywhere!important}
+body.land-active .workspace-heading h2{color:#84e5da!important}
+
+/* END excel_unified.css */
+
+/* BEGIN v12_refinements.css */
+#bmSearchFilterRow{display:flex;justify-content:flex-start;margin:10px 0 18px}#bmSearchFilterRow .sidebar-toggle{max-width:max-content;padding:10px 16px;min-height:42px}.bm-excel-finance-summary{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:14px 0;padding:15px 18px;background:#173e51;border:1px solid #39657b;border-radius:14px;color:#e4f6fc}.bm-excel-finance-summary span{font-weight:700;color:#86d9cf}.bm-excel-finance-summary small{display:block;width:100%;color:#b6cad5}.bm-excel-main-detail .detail-grid{margin:18px 0}.bm-excel-original-cells{margin-top:20px}.bm-excel-classification{margin-top:22px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}.bm-excel-classification select{min-width:220px;padding:10px;background:#2a4066;color:#f2faff;border:1px solid #568095;border-radius:9px}.bm-excel-drop{border:2px dashed #4b8191;border-radius:18px;text-align:center;padding:26px 20px;margin-bottom:20px}.bm-excel-drop span{display:block;font-size:34px;color:#79ded3}.bm-excel-drop strong{display:block;font-size:20px}.bm-excel-drop p{opacity:.8}.bm-excel-drop input{margin:14px auto;max-width:100%}.bm-excel-library-item{display:flex;align-items:center;justify-content:space-between;gap:15px;border-bottom:1px solid #3d6274;padding:12px}.bm-excel-library-item small{display:block;opacity:.7}.bm-import-sample{padding:9px 0;font-size:12px;opacity:.9}.bm-import-sample div{padding:4px}
+/* A single action row: Show filters aligned with Saved fees / Save view. */
+.workspace .bm-journey-saved-tools{display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:wrap!important;gap:9px!important;width:100%!important}
+.workspace .bm-journey-saved-tools #sidebarToggle.bm-inline-filter-toggle{position:static!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;max-width:none!important;min-height:40px!important;min-width:130px!important;padding:8px 13px!important;margin:0!important;flex:0 0 auto!important}
+.workspace .bm-journey-saved-tools .mini-action,.workspace .bm-journey-saved-tools .save-select{min-height:40px!important;margin:0!important}
+#bmSearchFilterRow:empty{display:none!important}
+
+/* END v12_refinements.css */

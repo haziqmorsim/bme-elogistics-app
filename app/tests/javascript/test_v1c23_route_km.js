@@ -1,0 +1,37 @@
+// 1C23: km for every fee line (Google Maps survey + sea lanes) and the fee lines behind a destination
+const fs=require('fs'),path=require('path');const ROOT=path.join(__dirname,'..','..');
+global.window={};global.document={readyState:'complete',addEventListener(){}};
+require(path.join(ROOT,'web','route_km_data.js'));require(path.join(ROOT,'web','route_km_table.js'));const T=window.BMRouteTable;
+let P=0,F=0;const check=(n,ok,i='')=>{ok?P++:(F++,console.log('FAIL',n,'<-',String(i).slice(0,300)))};
+check('names written any way → one place',['ISPOC INTERGRATED SUSTAINABLE PALM OIL COMPLEX · JOHOR','ISPOC INTEGRATED SUSTAINABLE PALM O8L · JOHOR','ISPOC- INTEGRATED SUSTAINABLE PALM OIL COMPLEX · KOTA TINGGI, JOHOR'].every(x=>T.canon(x)==='ISPOC'));
+check('BOILERMERCH / Boilermech, Subang / BSB → Boilermech',['BOILERMERCH SDN BHD · SUBANG','Boilermech, Subang','BSB · SUBANG','INTERNAL TRANSFER · SUBANG JAYA'].every(x=>T.canon(x)==='BM'));
+check('Refracon Port Klang is not Refracon Shah Alam',T.canon('REFRACON SDN BHD · PORT KLANG')==='REFRACONPK'&&T.canon('REFRACON SDN BHD · SHAH ALAM')==='REFRACON');
+const a=T.route('CATHAY ENGINEERING SDN BHD · KLANG','BACRE GEBENG SDN BHD · PAHANG');
+check('lorry route: Google Maps km between the two companies',a.km===293&&a.mode==='road'&&/Google Maps/.test(a.label),JSON.stringify(a));
+const r=T.route('BACRE GEBENG SDN BHD · PAHANG','CATHAY ENGINEERING SDN BHD · KLANG');
+check('the other direction uses the same road',r.km===293);
+const s=T.route('Boilermech, Subang','Sibu');
+check('to East Malaysia: road to Westport + sea lane',s.mode==='road+sea'&&s.legs.length===2&&s.legs[0].km===45.1&&s.legs[1].mode==='sea'&&s.km>1200&&s.km<1400,JSON.stringify(s));
+const k=T.route('KOBE, JAPAN','PORT KLANG, MALAYSIA');
+check('import by sea: Kobe → Port Klang ≈ 2,900 nm',k.mode==='sea'&&Math.abs(k.km/1.852-2890)<150,k.km);
+check('air: Pudong → KLIA',T.route('PUDONG, CHINA (AIR)','KUALA LUMPUR INTERNATIONAL AIRPORT, MALAYS').mode==='air');
+check('no address printed → no km, and says why',/not printed/.test(T.route('Boilermech, Subang','SOON HOE (ADDRESS NOT PRINTED)').reason));
+check('same place → no km',T.route('Port Klang','PORT KLANG, MALAYSIA').km===null);
+const m=T.route('BOILERMERCH SDN BHD · SUBANG','MTI TECHNIC INDUSTRIES SDN BHD · PORT KLANG');
+check('company not on Google Maps → town distance, flagged',m.km>0&&/not found on Google Maps/.test(m.approx));
+check('record: printed route used when origin/destination are general',T.forRecord({origin:'',dest:'',sourceFrom:'PORT KLANG, MALAYSIA',sourceTo:'SIBU, SARAWAK, MALAYSIA'}).km>1200);
+check('lorry line = trip; THC = shared once per shipment',T.isTrip({code:'07A',description:'Transport'})&&!T.isTrip({code:'04B',description:'THC'}));
+check('trips billed multiply',T.trips({quantity:3,uom:'TRIP'})===3&&T.trips({quantity:3,uom:'CBM'})===1);
+// coverage on synthetic copies of the baseline routes
+const recs=JSON.parse(fs.readFileSync(path.join(ROOT,'data','Audited_Fee_Data.json'),'utf8'));
+const got=recs.filter(x=>{const t=T.forRecord(x);return t&&t.km>0}).length;
+check('baseline fee lines with a km ≥ 90%',got/recs.length>=0.9,got+'/'+recs.length);
+const src=f=>fs.readFileSync((['','web/','backend/','data/'].map(d=>ROOT+'/'+d+f).find(p=>fs.existsSync(p))||ROOT+'/'+f),'utf8');
+const ins=src('insights_map3d.js');
+check('map: every fee measured by its route',ins.includes("BMRouteTable.forRecord(r)")&&ins.includes("scope:'ship',key:'K:'"));
+check('selected destination lists its fee lines, filter by fee / supplier',ins.includes('function selLines(s)')&&ins.includes('data-selfee')&&ins.includes('data-selsup')&&ins.includes('s.recs.push(r)'));
+check('… each line opens its full source',/data-frec="\$\{esc\(r\.id\)\}" title="Open the full source/.test(ins));
+check('Invoice Intelligence fills a surveyed route straight away',src('invoice_workbench.js').includes("BMRouteTable.route(o,d)"));
+check('Journey card shows the route km',src('index.html').includes('BMRouteTable.forRecord(r)'));
+check('page loads the route table before the map',src('index.html').indexOf('route_km_table.js')<src('index.html').indexOf('insights_map3d.js'));
+console.log(`V1C23 ROUTE KM TESTS: ${P} passed, ${F} failed`);process.exit(F?1:0);

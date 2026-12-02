@@ -1,0 +1,61 @@
+/* BoilerMech V1C·16 — the bell in the top bar: approval steps that wait for you (AI Verification, Quotation).
+   The server records a notification for every person who must act when a step moves (user → manager → COO, or back)
+   and e-mails them when e-mail is set up. Here: the count, the list, and a click opens the invoice review or the
+   quotation. Polls every 45 s while the page is visible, and right after a step was sent. */
+(()=>{'use strict';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago=t=>{const s=(Date.now()-Date.parse(t))/1000;if(!(s>=0))return '';if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return Math.floor(s/86400)+' d ago'};
+const MAIL={sent:'e-mailed',queued:'e-mail on its way',failed:'e-mail failed — seen here only',off:'',['no e-mail']:'no e-mail address on the account'};
+let data={items:[],unread:0,mail:false},open=false,btn=null,panel=null;
+async function call(u,o){try{const r=await fetch(u,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json'},...(o||{})});return r.ok?await r.json():null}catch(e){return null}}
+function mount(){
+ if(btn)return true;const theme=document.getElementById('bmThemeToggle');if(!theme)return false;
+ btn=document.createElement('button');btn.type='button';btn.id='bmNotifyBtn';btn.className='bmn-btn';btn.setAttribute('aria-haspopup','dialog');btn.setAttribute('aria-expanded','false');
+ btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.6 2H4.4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="bmn-lab">Approvals</span><b class="bmn-n" hidden>0</b>';
+ theme.parentNode.insertBefore(btn,theme);
+ panel=document.createElement('div');panel.id='bmNotifyPanel';panel.className='bmn-panel';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Approval notifications');
+ document.body.appendChild(panel);
+ btn.addEventListener('click',e=>{e.stopPropagation();toggle(!open)});
+ document.addEventListener('click',e=>{if(open&&!panel.contains(e.target)&&e.target!==btn)toggle(false)});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open)toggle(false)});
+ panel.addEventListener('click',onPanel);
+ return true}
+function place(){if(!btn||!panel)return;const r=btn.getBoundingClientRect();panel.style.top=Math.round(r.bottom+8)+'px';panel.style.right=Math.max(10,Math.round(innerWidth-r.right))+'px'}
+function toggle(v){open=v;panel.hidden=!v;btn.setAttribute('aria-expanded',String(v));if(v){place();render();load()}}
+function render(){
+ if(!btn)return;const n=data.unread||0,b=btn.querySelector('.bmn-n');b.hidden=!n;b.textContent=n>99?'99+':String(n);btn.classList.toggle('has',n>0);
+ btn.title=n?`${n} approval step${n===1?'':'s'} waiting or changed`:'Approval notifications';
+ if(!panel||panel.hidden)return;
+ const it=data.items||[];
+ panel.innerHTML=`<div class="bmn-head"><b>Approvals</b><span>${n?n+' new':'nothing new'}</span>${n?'<button type="button" class="bmn-all" data-all>Mark all read</button>':''}</div>
+  <div class="bmn-list">${it.length?it.map(x=>`<button type="button" class="bmn-item ${x.read?'':'new'}" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${esc(x.refId)}">
+   <span class="bmn-ic ${x.kind==='quotation'?'q':'v'}" aria-hidden="true">${x.kind==='quotation'?'Q':'AI'}</span>
+   <span class="bmn-tx"><b>${esc(x.title)}</b>${line(x)}<small class="bmn-meta">${esc(ago(x.at))}${MAIL[x.email]?' · '+esc(MAIL[x.email]):''}</small></span></button>`).join('')
+   :'<p class="bmn-empty">When an invoice review or a quotation is sent to you — or returned, or approved — it appears here.</p>'}</div>
+  <p class="bmn-foot">${data.mail?'You also get these by e-mail.':'E-mail is not set up yet — notifications show here. An administrator can set up e-mail under Users → E-mail notifications.'}</p>`}
+/* V1C·20: the first line says what to do ("To do: Please approve or reject it."), then the record */
+function line(x){const L=String(x.body||'').split('\n').filter(Boolean);const todo=/^(Invoice review|Quotation):/.test(L[0]||'')?'':L.shift();
+ const rest=L.slice(1,3).join(' · ');return (todo?`<small class="bmn-todo ${/^To do:/.test(todo)?'act':''}">${esc(todo)}</small>`:'')+(rest?`<small>${esc(rest)}</small>`:'')}
+async function load(){const d=await call('/api/notifications');if(d){data=d;render()}}
+async function onPanel(e){
+ if(e.target.closest('[data-all]')){const d=await call('/api/notifications/read',{method:'POST',body:'{}'});if(d){data=d;render()}return}
+ const it=e.target.closest('.bmn-item');if(!it)return;
+ call('/api/notifications/read',{method:'POST',body:JSON.stringify({ids:[+it.dataset.id]})}).then(d=>{if(d){data=d;render()}});
+ toggle(false);go(it.dataset.kind,it.dataset.ref)}
+const UUID=/^[a-f0-9-]{36}$/i;
+function view(v){const t=[...document.querySelectorAll(`.viewtab[data-view="${v}"],[data-view="${v}"]`)].find(x=>x.offsetParent)||document.querySelector(`[data-view="${v}"]`);if(t)t.click();else if(typeof chooseView==='function')chooseView(v)}
+function go(kind,ref){
+ if(kind==='verification'){const f=document.getElementById('verificationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'invoice_verification.html').split('#')[0].replace(/[?&]returnQuote=[^&#]*/,'');f.src=base+'#review='+ref}view('verification')}
+ else if(kind==='quotation'){const f=document.getElementById('quotationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'quotation_workbench.html').split('#')[0];f.src=base+'#quote='+ref}view('quotation')}}
+/* a link from an e-mail: index.html#open=verification:<id> */
+function fromHash(){const m=/^#open=(verification|quotation):([a-f0-9-]{36})$/i.exec(location.hash||'');if(!m)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}go(m[1].toLowerCase(),m[2])}
+/* the pages in the frames tell the hub after a step was sent, so the count follows at once */
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='BM_NOTIFY_REFRESH')setTimeout(load,600)});
+function start(){if(!mount()){setTimeout(start,800);return}load();
+ const ready=()=>setTimeout(fromHash,500);if(document.body.classList.contains('bm-boot-ready'))ready();else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},400);setTimeout(()=>clearInterval(t),60000)}}
+setInterval(()=>{if(!document.hidden)load()},45000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+addEventListener('resize',()=>{if(open)place()});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+window.BMNotify={load,go,state:()=>data};
+})();

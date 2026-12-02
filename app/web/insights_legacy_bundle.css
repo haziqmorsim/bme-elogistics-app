@@ -1,0 +1,114 @@
+/* Consolidated V7A stylesheet. Original CSS rules retained in source order. */
+
+/* BEGIN v28_insights_fix.css */
+/* V28: final layout corrections for Insights and Fee-Level Cost Intelligence. */
+#insightsView .bm-focused-charts{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important;gap:18px!important}
+#insightsView .bm-focused-charts>.bm-focused-chart{height:max-content!important;min-height:0!important;align-self:start!important;display:block!important;padding:20px 21px!important;box-sizing:border-box!important}
+#insightsView .bm-month-graph{height:auto!important;min-height:0!important;display:block!important;overflow:hidden!important}
+#insightsView .bm-month-graph svg{display:block!important;width:100%!important;height:auto!important;max-height:none!important;aspect-ratio:840/405!important;overflow:visible!important}
+#insightsView #bmMonthTotals,#insightsView #bmMonthTotals>div{height:auto!important;min-height:0!important;margin:0!important;padding-bottom:0!important;display:block!important}
+#insightsView .bm-focused-chart>p{margin-bottom:12px!important}
+#insightsView .bm-focused-chart .bm-stage-graph-row{min-height:37px}
+/* Fee-level table: stable column widths and no broken mid-word headers. */
+#insightsView .bm-unit-table-wrap{width:100%!important;max-width:100%!important;overflow:auto!important;scrollbar-gutter:stable!important}
+#insightsView .bm-unit-table{width:100%!important;min-width:1240px!important;table-layout:fixed!important;font-size:12px!important}
+#insightsView .bm-unit-table th{white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important;hyphens:none!important;line-height:1.35!important;font-size:12px!important;vertical-align:middle!important;padding:14px 10px!important}
+#insightsView .bm-unit-table td{word-break:normal!important;overflow-wrap:anywhere!important;padding:12px 10px!important;line-height:1.55!important}
+#insightsView .bm-unit-table th:nth-child(1){width:14%!important}
+#insightsView .bm-unit-table th:nth-child(2){width:14%!important}
+#insightsView .bm-unit-table th:nth-child(3){width:22%!important}
+#insightsView .bm-unit-table th:nth-child(4){width:14%!important}
+#insightsView .bm-unit-table th:nth-child(5){width:11%!important}
+#insightsView .bm-unit-table th:nth-child(6){width:9%!important}
+#insightsView .bm-unit-table th:nth-child(7){width:10%!important}
+#insightsView .bm-unit-table th:nth-child(8){width:6%!important}
+#insightsView .bm-unit-table th:nth-child(8){width:9%!important}
+#insightsView .bm-unit-table th:nth-child(3){width:19%!important}
+html[data-theme="light"] #insightsView .bm-focused-chart{background:#fff!important;color:#183f53!important;border-color:#cadce5!important}
+html[data-theme="light"] #insightsView .bm-focused-chart svg text{fill:#274c60!important}
+html[data-theme="dark"] #insightsView .bm-focused-chart{background:#1d394d!important;color:#edf7ff!important;border-color:#446a80!important}
+html[data-theme="dark"] #insightsView .bm-focused-chart svg text{fill:#cde5f0!important}
+/* Light-mode dashboard KPI value contrast: override old dark-only hard-coded values. */
+html[data-theme="light"] #insightsView .analytics-stat,html[data-theme="light"] #insightsView .metric,html[data-theme="light"] #insightsView .spotlight-card{background:#f8fcfe!important;border-color:#cfdee7!important;color:#193e52!important}
+html[data-theme="light"] #insightsView :is(.analytics-stat,.metric,.spotlight-card) :is(b,strong,.v,.value,h3,h4,.num){color:#173f54!important;opacity:1!important;-webkit-text-fill-color:#173f54!important}
+html[data-theme="light"] #insightsView :is(.analytics-stat,.metric,.spotlight-card) :is(.lab,.label,small,p,.sub){color:#497694!important;opacity:1!important}
+html[data-theme="dark"] #insightsView :is(.analytics-stat,.metric,.spotlight-card) :is(b,strong,.v,.value,h3,h4,.num){color:#e7f8ff!important;opacity:1!important;-webkit-text-fill-color:#e7f8ff!important}
+@media(max-width:1100px){#insightsView .bm-focused-charts{grid-template-columns:1fr!important}}
+
+/* END v28_insights_fix.css */
+
+/* BEGIN v29_insights_theme.css */
+/* V29 — final theme surface, applied after every historical stylesheet.
+   Never style dark colors without a theme guard. */
+html[data-theme="light"] #insightsView,
+html[data-theme="light"] #insightsView > .featurepanel,
+html[data-theme="light"] #insightsView > .insight-grid > .featurepanel,
+html[data-theme="light"] #insightsView .featurepanel:not(.analytics-hero),
+html[data-theme="light"] #insightsView .bm-anchor-insights {
+  background:#f7fbfd!important;color:#183e53!important;border-color:#d5e4eb!important;
+}
+html[data-theme="light"] #insightsView .analytics-hero{background:linear-gradient(105deg,#12354b,#176475)!important;color:#fff!important;}
+html[data-theme="light"] #insightsView :is(.analytics-stat-grid,.insight-spotlight,.analytics-chart-grid,.insight-grid,.dashboard-toolbar){background:transparent!important;color:#183e53!important;}
+html[data-theme="light"] #insightsView :is(#finMetrics .analytics-stat,#insightSpotlight .spotlight-card,.analytics-chart-grid .viz-card,.insight-grid .featurepanel,.bm-anchor-kpis>*,.bm-anchor-insights-scroll,.bm-stage-cost-table-wrap){background:#fff!important;color:#163b50!important;border:1px solid #d2e1e9!important;box-shadow:none!important;}
+html[data-theme="light"] #insightsView #finMetrics .analytics-stat :is(.v,b,strong),
+html[data-theme="light"] #insightsView #insightSpotlight .spotlight-card strong,
+html[data-theme="light"] #insightsView .bm-anchor-kpis b {color:#164257!important;-webkit-text-fill-color:#164257!important;opacity:1!important;text-shadow:none!important;}
+html[data-theme="light"] #insightsView #finMetrics .analytics-stat :is(.k,.t),
+html[data-theme="light"] #insightsView #insightSpotlight .spotlight-card :is(span,small),
+html[data-theme="light"] #insightsView .dashboard-toolbar :is(label,.hint),
+html[data-theme="light"] #insightsView .bm-anchor-insights :is(p,small){color:#4b7997!important;-webkit-text-fill-color:initial!important;opacity:1!important;}
+html[data-theme="light"] #insightsView .bm-excel-finance-summary {background:#e8f6f5!important;color:#134354!important;border:1px solid #b0d9d3!important;}
+html[data-theme="light"] #insightsView .bm-excel-finance-summary :is(strong,span,small){color:#164f58!important;opacity:1!important;}
+html[data-theme="light"] #insightsView :is(.finance-note,.bm-anchor-caution,.bm-anchor-insights-filter,.insightlist,.quality){background:#eef6f9!important;color:#254b5d!important;border-color:#d2e3ea!important;}
+html[data-theme="light"] #insightsView :is(.analytics-chart-grid .viz-card h3,.insight-grid .feature-title,.bm-anchor-insights h3){color:#173e52!important;}
+html[data-theme="light"] #insightsView :is(.analytics-chart-grid .viz-card p,.feature-sub){color:#4c7c99!important;}
+html[data-theme="light"] #insightsView :is(table,thead,tbody,tr,td,th){color:#21485c!important;}
+html[data-theme="light"] #insightsView :is(th,thead){background:#e4f0f5!important;color:#163a4d!important;}
+html[data-theme="light"] #insightsView :is(td,tbody tr){background:#fff!important;border-color:#d5e3ea!important;}
+html[data-theme="light"] #insightsView :is(select,input){background:#fff!important;color:#183b4e!important;border-color:#c4dae5!important;}
+html[data-theme="light"] #insightsView :is(.bm-unit-table th,.bm-anchor-insights-scroll th){background:#e4f1f6!important;color:#173d51!important;}
+html[data-theme="light"] #insightsView :is(.bm-unit-table td,.bm-anchor-insights-scroll td){background:#fff!important;color:#23485b!important;}
+html[data-theme="light"] #insightsView .bm-anchor-insights-scroll :is(tr:hover,td:hover){background:#eaf5f8!important;color:#173d51!important;}
+html[data-theme="light"] #insightsView .bm-stage-graph-track{background:#dce9f0!important;}
+html[data-theme="light"] #insightsView :is(.bm-route-bar,.bm-stage-graph-track){background:#dbeaf0!important;}
+html[data-theme="dark"] #insightsView :is(#finMetrics .analytics-stat,#insightSpotlight .spotlight-card){background:#334768!important;border:1px solid #3d647d!important;}
+html[data-theme="dark"] #insightsView #finMetrics .analytics-stat .v{color:#effaff!important;-webkit-text-fill-color:#effaff!important;opacity:1!important;}
+html[data-theme="dark"] #insightsView #insightSpotlight .spotlight-card strong{color:#c8f1ee!important;-webkit-text-fill-color:#c8f1ee!important;opacity:1!important;}
+/* Avoid clipping wide Insight tables and protect value labels. */
+#insightsView .bm-anchor-insights-scroll,#insightsView .bm-unit-table-wrap{overflow-x:auto!important;scrollbar-gutter:stable!important}
+#insightsView .bm-anchor-insights-scroll table{min-width:900px!important;width:100%!important;table-layout:auto!important}
+#insightsView .bm-anchor-insights-scroll :is(td,th){padding:12px 14px!important;line-height:1.45!important;vertical-align:top!important;overflow-wrap:normal!important;word-break:normal!important}
+#insightsView .bm-anchor-insights-scroll :is(td:nth-child(3),th:nth-child(3)){min-width:110px!important;white-space:nowrap!important}
+#insightsView .bm-anchor-insights-scroll :is(td:last-child,th:last-child){min-width:110px!important;white-space:nowrap!important}
+#insightsView .bm-anchor-insights-scroll td:first-child{min-width:230px!important}
+@media(max-width:950px){#insightsView .dashboard-toolbar{flex-wrap:wrap!important}}
+
+/* END v29_insights_theme.css */
+
+/* BEGIN v39_insight_controls.css */
+/* V39: per-insight expand/collapse controls, isolated from existing chart layout */
+#insightsView .bm-v39-panel{position:relative!important;min-width:0!important;box-sizing:border-box!important;}
+#insightsView .bm-v39-panel-controls{position:relative;display:flex;justify-content:flex-end;align-items:center;gap:8px;min-height:38px;margin:0 0 12px;z-index:2;}
+#insightsView .bm-v39-panel-controls button{appearance:none;border:1px solid #6b97aa;background:#275269;color:#f3fbff;border-radius:9px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.45;white-space:nowrap;}
+#insightsView .bm-v39-panel-controls button:hover,#insightsView .bm-v39-panel-controls button:focus-visible{background:#367991;outline:2px solid #92dae1;outline-offset:2px;}
+html[data-theme="light"] #insightsView .bm-v39-panel-controls button,html:not([data-theme="dark"]) #insightsView .bm-v39-panel-controls button{background:#e9f5f8;color:#17445a;border-color:#9bbbc8;}
+#insightsView .bm-v39-panel.bm-v39-collapsed{min-height:0!important;padding-bottom:12px!important;}
+#insightsView .bm-v39-panel.bm-v39-collapsed > :not(.bm-v39-panel-controls){display:none!important;}
+body.bm-v39-modal-open{overflow:hidden!important;}
+#insightsView .bm-v39-panel.bm-v39-expanded{position:fixed!important;inset:3vh 3vw!important;width:94vw!important;height:94vh!important;max-height:94vh!important;max-width:none!important;min-width:0!important;overflow:auto!important;overscroll-behavior:contain;z-index:2147483000!important;background:#334768!important;border:2px solid #72b9c2!important;box-shadow:0 0 0 100vmax rgba(6,19,30,.82),0 25px 90px rgba(3,12,32,.7)!important;border-radius:18px!important;padding:20px!important;display:block!important;}
+html[data-theme="light"] #insightsView .bm-v39-panel.bm-v39-expanded,html:not([data-theme="dark"]) #insightsView .bm-v39-panel.bm-v39-expanded{background:#f8fcfe!important;color:#17394a!important;}
+#insightsView .bm-v39-expanded>.bm-v39-panel-controls{position:sticky;top:0;z-index:20;background:inherit;padding:7px;margin-bottom:12px;}
+#insightsView .bm-v39-expanded .chart-container,#insightsView .bm-v39-expanded .viz-chart{min-height:320px;max-height:none;}
+#insightsView .bm-v39-expanded .bm-stage-cost-table-wrap,#insightsView .bm-v39-expanded .bm-anchor-insights-scroll{max-height:65vh;overflow:auto;}
+@media(max-width:700px){#insightsView .bm-v39-panel.bm-v39-expanded{inset:1vh 1vw!important;width:98vw!important;height:98vh!important;max-height:98vh!important;padding:12px!important;}#insightsView .bm-v39-panel-controls{flex-wrap:wrap;}}
+
+/* V42 Focused Insights cards: independent expand / collapse, never affect sibling */
+#insightsView .bm-focused-chart.bm-v42-focused-panel{min-width:0;position:relative;overflow:visible;}
+#insightsView .bm-focused-chart.bm-v42-focused-panel>.bm-v39-panel-controls{margin:0 0 15px;}
+#insightsView .bm-focused-chart.bm-v42-focused-panel.bm-v39-collapsed{padding:14px 18px!important;min-height:62px!important;}
+#insightsView .bm-focused-chart.bm-v42-focused-panel.bm-v39-expanded{display:block!important;overflow:auto!important;}
+#insightsView .bm-focused-chart.bm-v42-focused-panel.bm-v39-expanded #bmStageTotals,
+#insightsView .bm-focused-chart.bm-v42-focused-panel.bm-v39-expanded #bmMonthTotals{width:100%;min-width:0;}
+#insightsView .bm-focused-chart.bm-v42-focused-panel.bm-v39-expanded .bm-stage-chart{max-height:none;}
+
+/* END v39_insight_controls.css */

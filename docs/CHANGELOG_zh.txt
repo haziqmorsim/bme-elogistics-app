@@ -1,0 +1,1415 @@
+BoilerMech Logistics · V1C
+==========================
+这是唯一的说明文件（以前每个版本的 README / 测试说明已合并到这里）。
+
+一、启动
+--------
+1. 停掉旧的服务器窗口，把 ZIP 解压到一个新文件夹。
+2. 打开 BoilerMech_Logistics，双击 START_HERE_WINDOWS.bat。
+   · 系统继续使用原来的 Supabase 数据库和账号，不需要迁移。
+   · 服务器真的启动后，浏览器会自动打开 http://127.0.0.1:18765。
+   · 使用期间不要关闭那个黑色窗口。
+3. .env.postgres 和 .env.supabase.postgres 里面有数据库密码：不要转发、不要上传。
+4. 换新版本后，改过的文件都用新的版本号（V1C 第 26 版是 1C26）；而且从第 13 版起，浏览器每次打开都会
+   跟服务器确认 js / css 有没有改（没改的只回答 “没变”，几毫秒），所以不会再用到旧版本的文件。
+   万一画面看起来还是旧的，在浏览器按一次 Ctrl + F5。
+
+如果启动不了
+   · 先确认电脑有网络（数据库在 Supabase 云端）。
+   · 黑色窗口里会写原因；常见的是 .env 文件不在 BoilerMech_Logistics 文件夹里。
+   · 公开发布时的设定（只在需要时加到 .env.postgres）：
+     BM_HOST / BM_PORT / BM_ALLOWED_ORIGINS / BM_TRUST_PROXY / BM_SECURE_COOKIES。
+   · 不想在启动时导入 LCL 2026 Excel：加一行 BM_IMPORT_LCL2026_ON_START=0。
+   · START_HERE_WINDOWS.bat 每次启动会检查需要的 Python 套件，缺少的自动安装（需要网络，只装一次）。
+   · 启动速度：黑色窗口会显示每一步用了几秒，最后一行是「[Startup] Ready in X s」。正常是几秒到十几秒。
+     换新版本后的第一次启动会把费用底账和账号表检查一次（稍慢一点），之后每次都跳过。
+   · 写着「Another BoilerMech server is already running」：旧的黑色窗口还开着。把旧窗口关掉
+     （或重开电脑），再双击 START_HERE_WINDOWS.bat。
+   · 写着「The database is busy with another BoilerMech window」：别的窗口（或别的电脑）正在改数据库，
+     等 10 秒再启动一次。以前这种情况会一直卡住，现在最多等 10 秒就会告诉你。
+
+OCR（图片 / 扫描 PDF / .msg 里的图片）——V1C
+   · 不再一定要装 Tesseract：电脑没有 Tesseract 时，系统自动改用 Windows 10 / 11 自带的 OCR
+     （Windows.Media.Ocr，不用安装任何东西）。有装 Tesseract 的话优先用 Tesseract。
+   · 每次启动，START_HERE_WINDOWS.bat 会用一张测试图片真正读一次（OCR self-test），黑色窗口会显示
+     “OCR ready: Tesseract 5.x (C:\...\tesseract.exe)”，括号里就是系统找到的 Tesseract。
+   · 已经装了 Tesseract 的电脑不会再下载：系统会在 PATH、TESSERACT_CMD（可以写 tesseract.exe 或它的文件夹）、
+     安装程序写进注册表的位置（InstallDir / 卸载资料）和常见文件夹（Program Files、C:\Tesseract-OCR、
+     D:\Tesseract-OCR、Anaconda 等）里找，找到就直接用。
+     只有完全找不到 Tesseract、Windows OCR 也不能用时，才会用 winget 安装一次（要网络，Windows 可能会问是否允许）。
+   · 找到 Tesseract 但测试图片读不出来时（例如语言档缺少），系统自动改用 Windows 自带 OCR，图片照样可以读；
+     黑色窗口和页面上的状态会写原因，也不会重新下载。想继续用 Tesseract：重新安装（选 English 语言），
+     或把 TESSERACT_CMD 设成正确的 tesseract.exe。
+   · OCR 正常时页面上不显示任何状态文字。只有这台电脑读不了图片时，Invoice Intelligence、Supplier Quotes、
+     AI Verification 的扫描、Quotation 导入旁边才会出现一行橘色提示，写原因和解决方法。
+   · Windows OCR 在后台一直开着（不用每张图片重新启动），两页可以同时读，速度和 Tesseract 差不多。
+   · 以前 .msg / 图片报价出现 “No fee lines found … Tesseract OCR must be installed”，
+     真正原因是图片处理用了没安装的 numpy；V1C 改成只用 Pillow，图片照常读取。
+   · 真的读不到字时，画面会写清楚原因（例如图片太模糊），不再只叫你装 Tesseract。
+   · 扫描多页 PDF 时，只有条款 / 说明的页面（没有发票号码、也没有任何金额）不会再变成一张 “空发票”；
+     前一张发票会写 “Page N has no invoice number and no amount …”，需要时再去看那一页。
+   · 发票只有照片 / 截图（PNG、JPEG）也可以：Invoice Intelligence 和 AI Verification 直接选图片扫描，
+     系统当成扫描页来读（会自动开 OCR）；手机横着拍的照片会自动转正；金额一样要对原图。
+
+二、角色和权限
+--------------
+· User：准备 quotation、提交发票审核。
+· Manager：检查、退回、交给 COO；可以把 COO 已批准的发票加入 Journey。
+· COO：选中标供应商、Finalize & Lock；最终批准发票；管理 User / Manager 账号。
+· Admin：全部权限，账号永久删除只限 Admin。
+· 每个人在侧栏 My Profile 改显示名、部门、职位和密码（改密码会登出所有设备）。
+
+三、Quotation（报价比较）
+------------------------
+做一张 quotation 最快的方法，按情况选：
+
+A. 和以前某张很像（同样柜型 / 同样供应商）
+   · 列表上直接按 Duplicate：系统在服务器上复制并立刻打开，改 Project 和价格就好。
+   · 或 + Create Quotation → Reuse a past quotation：按柜型（20GP、40HC、LCL…）
+     和这次收到报价的供应商筛选，先按 View 看清楚里面的 fee，再按 Use this。
+     旧价格会以灰色 “was 2,895” 显示；在价格格子打 “=” 就沿用旧价。
+
+B. 新的一种货，但属于常见情况（V163A 新增：Standard scenario）
+   + Create Quotation → ★ Standard scenario：
+   1. 选情况：FCL container、DG container、Flat rack / open top、LCL sea freight、
+      Conventional vessel / barge、Lorry / low loader、Air freight、Courier。
+      每种情况的常用 section 和 fee，是从你们已存的同类 quotation 自动学出来的
+      （旁边的 % 表示多少比例的旧 quotation 有这个 fee）。存的 quotation 越多越准。
+   2. 点选这次的供应商（常用的排前面，也可以打新名字按 Enter）。
+   3. 打 Equipment，例如 “2 x 40HC, 1 x 20GP”，每个供应商都会用这个设备计划。
+   4. 勾选要的 fee（预设勾常见的）。
+   5. 填 Project、CBM、Weight → Create quotation。
+   QTY 会自动填好：按柜计费的 fee 用柜数，按 CBM 的用 CBM，按 Trip / Set / B/L 的填 1。
+   打开后光标已经在第一个价格格子，只要一直打价格、按 Enter。
+
+C. 已经有 Excel 比较表
+   · 整本 Excel（每个 sheet 一张）：+ Create Quotation → Import Excel workbook。
+     先预览：每个供应商的总额都和 Excel 的 Total 对过，再勾选要建立的 sheet。
+     已经导入过的 sheet 会自动跳过，同一本 Excel 以后加了 sheet 可以再上传。
+   · 单个 sheet 放进现在这张 quotation：Templates / paste Excel → 选文件 → 选 Sheet。
+   · Excel 写 “6 X 20FT GP, 1 x 20ft DG” 会自动拆成 QTY + 柜型；UOM 写 “2 x 20GP”
+     而 QTY 空白的，会变成 QTY 2、UOM 20GP。
+
+在表格里输入
+   · Enter 下一格，方向键移动，“=” 公式，Ctrl+D 往下填，Ctrl+V 直接贴 Excel，F2 编辑，
+     F1 看全部快捷键。Find next missing rate 跳到下一个还没填的价格。
+   · Equipment 格子可以直接打 “2 x 20GP, 1 x 40HC”，会自动拆成两行。
+   · 表格最下面有 Excel 一样的总额：Total charges、Less discount、SST、Total（最低价标 Lowest）。
+   · 全屏表格（Full-screen table）和一般画面现在用同样的紧凑格式，3 个供应商不用左右滑。
+   · 每张 quotation 最多 6 个供应商。
+   · Supplier dashboard（第 8 版：横的 bar chart）——表格工具列的 Dashboard 按钮，或往下滑到 Step 03 下面：
+       – 每个 fee 一行（照表格的顺序，分 section），一行里面每个供应商一条横的 bar，
+         bar 前面写供应商的名字，后面写金额（rate × qty）；最便宜的写 lowest，其他的写贵几 %（+12%）。
+         没有报价的 fee 没有 bar（写 not quoted / N/A），不会画成 0。
+       – Bars：Each fee on its own scale（预设：每个 fee 自己一个比例，RM 40 的文件费和 RM 18,000 的运费
+         都看得清楚，一行里面几条 bar 互相比）/ One RM scale（全部同一个 RM 比例，看钱主要花在哪几个 fee）/
+         % above the lowest（比最便宜的贵几 %）。
+       – Compare：Each fee / Each section（按 section 小计；只报了一部分的画斜线）。
+         Order：As on the worksheet / Biggest difference first（差最多的排前面）。
+       – 上面每个供应商一格：总额、报了几个 fee、几个 fee 最便宜、“大家都有报的 fee” 的总额（公平比较）。
+       – 点图例可以隐藏 / 显示某个供应商；点 fee 的 #号码 跳回表格那一行；鼠标停在 bar 上看差多少钱；
+         键盘 ↑ ↓ 可以逐行读。最下面 “The same numbers as a table” 打开就是同样数字的表格。
+
+D. 供应商自己的报价（Email、WhatsApp、PDF、Excel，写法每家都不同）——V164A 新增
+   打开 quotation → 表格上方 “Map supplier quote”（或 Alt+M）：
+   1. 把供应商的报价整段贴进去（email / WhatsApp 原文都可以），或上传他们的 PDF / Excel。
+      系统读出每一行：价格、QTY、UOM、币别，以及 “included / excluded / at cost / TBA”。
+      Total、Validity、问候语、日期、柜型数字（40HC）不会被当成价格。
+   2. 每一行自动对到你表格里的 fee row（按意思对，不是按字面）：
+      O/F = Ocean freight、B/L fee = Bill of Lading、LSS = Low sulphur、Trucking = Haulage、
+      （第 9 版：同一个 fee 的各种写法统一成一种再比较——O/F、O.F.、OFR、O/FRT、Sea Frt、Seafreight、
+       Basic / Vessel / Main freight 都是 Ocean freight；T.H.C.、Terminal Handing / Handlng / Hdlg Charges、
+       Terminal Charges 都是 THC；OTHC / DTHC、DO Fee / D.O.、B.L. / OBL / HBL / Seaway Bill、Docu Fee、FWDG、
+       LSS / BAF / BUC / FAF / FSC / EBS、GRI、PSS、WRS、ISPS、CAF、CMC、EDI / Dagang Net、LOLO、DGC、
+       Tranportation / Transporation、Demmurage、Insurence 等等。不同的 fee 不会被并在一起：
+       LSS ≠ BAF、OTHC ≠ DTHC、Demurrage ≠ Detention、Telex ≠ B/L、Air freight / Road freight ≠ Ocean freight。
+       Invoice 对 Quotation、Quotation 导入、Journey 阶段、历史价格都用同一套。）
+      K2 = Customs declaration；THC 40HC 会对到 THC 40'HC 而不是 THC 20'GP。
+      右边显示把握程度（Exact / Learned / Strong / Good / Check）。对错了就在下拉选单改，
+      或选 “New row in …” 当作新的 fee、或 Skip。
+   3. 选要写进哪一个供应商栏（或新的供应商栏），按 Apply。外币（USD 等）会要你填汇率。
+   · Rate 下面会显示 “others: RM 245–325 / CBM × 7.32”，方便比较；供应商的价格表写 1 CBM
+     时，QTY 自动用其他供应商已经用的数量（按 “use 7.32” 可以改回）。
+   · Scope check：其他供应商有报、这家没报的 fee 会列出来，可选 “Leave blank · ask supplier”
+     或 “Not applicable / included”。
+   · 按 Apply 之前什么都不会改；Apply 之后 Ctrl+Z 可以整个复原（包括新增的供应商栏）。
+   · 勾 “Remember my matches” 时，你确认过的写法会被记住（只记写法，不记价格），
+     下一次同样写法会自动对上（显示 Learned）；左边 “learned” 列表可以删掉记错的。
+   · 只有 Quotation Edit 权限的人看得到这个按钮。
+   · 上传 5–6 页的供应商 PDF（V164F）：系统一页一页读整份文件，每一行先分类再决定是不是 fee：
+       - 不是 fee：信头 / 页尾（每页重复的）、页码、地址、电话、email、公司注册号、银行资料、
+         问候语和签名、日期 / Validity / Ref / Cargo 等资料、Terms & Conditions 句子、
+         SST / Tax、Total / Sub total / Grand total。
+       - 表格：读表头（Description / 20GP / 40HC / Qty / Unit / Rate / Amount / Remark），按栏位
+         读价格；一个 fee 每个柜型一个价格时，按 Cargo（例如 2 x 40HC + 1 x 20GP）自动算 QTY。
+         你的表格一行一个 fee 时，柜型价格会合起来（1 × 520 + 2 × 780 = 2,080），也可以按
+         “One line per size” 分开。Cargo 没有的柜型（例如只出 40HC，20GP 那一行）不勾。
+       - 段落：“NOT INCLUDED / EXCLUSIONS / collect at destination” 下面的 fee 标示 Excluded、不勾；
+         “OPTIONAL / if required” 的不勾（需要时自己勾）；Terms 里面的价格（例如 detention
+         USD 50/day after free time）标 low confidence、不勾。
+       - 每一行都写明来源：p.2 · A. ORIGIN CHARGES (MYR)，以及为什么没勾。
+       - 上面显示 Ref / Date / Valid until / Cargo / Route，并且核对总数：勾选的 fee 加起来等于
+         报价单印的 Total 就显示 ✓；不一样显示 ⚠（可能漏了、重复或是 optional），请检查。
+       - “N lines with numbers not read as fees” 打开可以看全部没当成 fee 的行，
+         真的是 fee 的按 “+ use” 加回来。
+       - 扫描的 PDF 会用 OCR 读（Tesseract 或 Windows 自带 OCR），金额务必再对一次。
+       - 供应商名称从信头 / 签名读（不会读成 To: Boilermech）。
+       - 对 fee row 时也看地点：“Haulage Subang - Westports” 对 “Transportation to Port Klang”，
+         不会对到 “Transportation to … Miri”；只有类别相同、字面不像的显示 Check。
+
+E. Inclusive 价格（例如 “FOB charges RM 950 incl. THC, B/L, EDI, seal”）——V164E 新增
+   不用自己打字，三种方式都会自动读出 “包含了哪些费用”：
+   1. fee 名称或供应商报价里写着 incl. / inclusive of / including / all-in / covers … 时，
+      系统自动读出里面的费用（THC、B/L、EDI、VGM、seal、customs、toll …）。
+      价格旁边会出现黄色的 “Incl. 4 · auto”，点开确认一下就好。
+      用 “Map supplier quote” 贴上供应商报价、或贴 Excel 时也一样会自动读。
+   2. 价格旁边的 “+ incl.”（鼠标移到那一行就看到）→ 用点的选：
+      · Found in the fee text：从文字读到的（已勾好）
+      · Usually inside “FOB charges”：FOB / CIF / DAP / Local charges / All-in freight /
+        Lump-sum transport / Customs package 各有常见内容，一键勾选
+      · Other fees in this quotation：这张 quotation 里的其他 fee
+      · 真的没有的才打字（有提示），可勾 “Same list for every supplier”，或 Copy from 别家。
+   · 被包含的 fee（例如 THC 那一行），那一家会显示紫色 “in FOB charges”，不再是空格，
+     Find next missing rate 不会再停在那里，Finalize 也算完整。
+   · 如果那一家另外又报了 THC 价格，会显示 ⚠ possible double charge（价格保留不改）。
+   · Ctrl+Z 可以复原；删掉 FOB 那一行时，“in FOB charges” 标记会自动清掉。
+   · AI Verification：发票上分开收的 THC、B/L、EDI、seal 会自动连到 FOB charges 那一个价格，
+     把它们加起来和 FOB 的报价比较。加起来一样就是 AI matched（显示 “Included · combined
+     matches”）；不一样就要说明（“Included · check combined”）。
+
+F. 供应商报价的各种格式 + 自动读资料——V165A 新增
+   “Map supplier quote” → Upload file / e-mail，可以上传：
+   · PDF（文字版或扫描版）、Excel（.xlsx / .xls / .csv）
+   · Outlook 邮件 .msg：系统读邮件内文和每一个附件（PDF / Excel / 邮件里贴的图片），
+     自动选出真正的报价（例如图片 image005.png），上面可以切换来源。logo 等小图片不会读。
+   · 图片（.png / .jpg）：用 OCR 读，彩色表头也读得到。金额请再对一次。
+   读 fee 的规则（只勾真的要付的钱）：
+   · Remark 写 “PER CBM, MIN 1 CBM” → UOM = CBM，QTY 至少 1。
+   · Amount / Subtotal 栏是 “-” 的（供应商自己没算进总数）→ 列出来但不勾。
+   · “(if required)”、“If applicable”、“If wooden packing”、“Only incur when applicable” 的段落 → 不勾。
+   · “Min 80.00/BL”、“Thereafter 10 CBM 10/CBM”、“**Valid on …” → 当作上一行 fee 的备注，不是新的 fee。
+   · “a. Normal truck / b. Tailgate truck” → 两个选一个：先勾第一个，另一个标 Alternative。
+   · Total / Grand Total 核对：fee 加起来 + SST 等于报价单的总数就 ✓；一个选项一个总数也会对。
+   · LCL：QTY 用报价单上的 chargeable / round-up CBM（或 W/M = 体积和重量÷1000 取大的），
+     并且选和供应商总数一致的那个（例如 0.82 CBM 按 1 CBM 算）。
+   · 写在地址那一行的价格（Transportation to: XXX Sdn Bhd / Lot 1 … 2,500 per trip）也读得到。
+   · 我们自己（Boilermech / BSB）不会被当成供应商。
+   上面会显示读到的资料：Supplier ref、Project（ST7034 / PB0911）、Route、Term、Mode、Equipment、
+   Weight、Volume、Dimensions。“Also from the quote” 可以勾选：
+   · 这家供应商的 Equipment（例如 1 × CBM (LCL)、2 × 40HC）
+   · 填 quotation 里空着的 Project No. / Origin / Destination / Term（有填的不会改）
+   · 报价单上的 SST 金额 → 这家供应商的 SST
+   重量和 m³ 只显示给你核对，不会自动写，请自己填。Ctrl+Z 可以复原。
+   V1A 加强（不会读到错的东西）：
+   · LSS（low sulphur surcharge）和 LSF（low sulphur fuel / IMO 2020）是两个不同的 fee，各自对到自己那一行。
+   · Free time / detention / demurrage / storage “after N days / thereafter / per day” → 列出来但不勾
+     （过了免费期才收）。
+   · Vessel、ETD / ETA、Closing 12:00、Transit time、Weight limit、Payment 30 days 等都不是 fee。
+   · “Seal RM 30/cntr” 这种按柜的 fee，QTY = 报价单上的柜数（2 x 40HC → 2）。
+   · 价格写在说明里的柜型（“Sea freight … 20GP: 2,350 / … 40GP: 3,900”）：只勾报价单 cargo 里有的柜型。
+   · 车型当栏位（1 Ton / 3 Ton / 10 Ton / Prime mover / Low loader）：每一段路线只勾一个车型，其他标 Alternative。
+   · “RM 200 - 350”：先填 200，并提示是价格范围要确认。
+   · 回复邮件下面引用的旧邮件（-----Original Message----- / On … wrote:）不读成 fee，也不会把旧邮件的
+     寄件人当成供应商；如果整份报价本来就在转寄的旧邮件里，照样会读。
+   · 报价单上的 Ref（例如 BM-2026-118）不会被当成 Project No.
+
+G. Packing List（左边侧栏 Workspace → Packing List）——V1C 重新设计
+   每台锅炉的 packing list 都不一样：有时 175 件，有时 230 件；有时 800 m³，有时 1,100 m³。
+   这一页回答：为什么这次是这个数？是谁包的？同一个东西为什么尺寸不同？要怎样降下来？
+   上传的文件本身不会存，只存每一件的资料。权限跟 Quotation 一样。
+   可以上传 Excel（.xls / .xlsx）、从 Excel 另存的 PDF（第 5 版），或者扫描 / 复印机 / 拍照的 packing list
+   （第 9 版：扫描的 PDF、JPG、PNG、TIFF，见下面 “扫描的 packing list”）。
+
+   系统现在会读的栏位（V1C）
+   · PICK-UP POINT（哪个供应商 / 哪里包装的）、PACKING DATE、DO NO、DO DATE、LORRY TYPE。
+   · 一本 Excel 里 “1ST SHIPMENT / 2ND SHIPMENT” 两个 sheet → 变成两份出货（例如 “PB0911 · 1st shipment”）。
+   · MODEL（例如 3535SAT VG、35 MTON VG）→ 只拿同一型号的锅炉做比较，
+     没有同型号才用同一蒸汽量级（35T），小批补货（几件）不会拿去跟整台锅炉比较。
+
+   六个分页
+   · Shipments：上传（可一次几份、可拖进来）、已存的出货列表（型号、件数、重量、m³、每吨几 m³、
+     每个供应商占多少 m³ 的彩色条）。勾两份以上 → Compare。
+   · Analysis（第 8 版）：最上面一张 Summary，下面每一块都有编号和标题（Reading check、Product comparison、
+     AI optimiser、Category comparison、Supplier comparison、Container fit、All packages），见下面 “Analysis 页”。
+   · 3D packing（第 5 版新增）：每一件 package / case 按真实比例画出来，里面的东西、剩多少空间、
+     AI 建议、可以拖来拖去做 packing plan（见下面）。
+   · Plan shipment：填这一批的上限（m³ / 件数 / 吨）→ Suggest 自动挑最少的部件放下一批。
+   · Compare：几份出货并排——每个供应商包了多少（同一个颜色就是同一个供应商）、
+     “Crate sizes item by item”：同一个东西在每一份的 L × W × H、每件 m³、每件重量，
+     绿色 = 包得最紧的那一次（建议当标准）；可以只看尺寸不同的、可导出 CSV。
+   · Standards：Packing record（第 5 版新增：每个部件在每一批是怎样包的，可以选哪一批当标准，见下面）
+     → What each supplier usually sends（每个供应商一般几件、几 m³、范围）——
+     还没有 packing list 之前就可以估这批大概多少 m³；下面是每个部件用过最小的包装尺寸。
+
+   Analysis 页（第 8 版：每一块都有编号和标题）
+   · 页面最上面一条 “ON THIS PAGE”：1 Summary · 2 Reading check · 3 Product comparison · 4 AI optimiser ·
+     5 Category comparison · 6 Supplier comparison · 7 Container fit · 8 All packages。
+     点哪一个就跳到哪一块（往下滑的时候这一条一直留在上面）；右边 Open all / Close all。
+     每一块左边有编号、图标和自己的颜色，标题一直看得到，点标题打开 / 收起（浏览器会记住）。
+     有黄点的表示那一块有东西要处理；上传的清单如果 sheet 上有东西要改，Reading check 会自己打开。
+   · 画面上不再写 “This list”：每一栏、每一句都直接写清单的名字（例如 “PB0911 · 1st shipment”）。
+   1 Summary
+       – 这份清单：m³、件数、重量、每吨几 m³（跟参考那份差多少）；右上角 Compare with 换参考的出货。
+       – 一句结论：比参考那份多 / 少几 m³，主要是 “出了什么” 还是 “包装”。
+       – 四格数字：What is shipped / How it is packed / No size on the sheet yet / Proven repacks。
+       – Save to library / Update saved copy、Print report（A4 报告，打印或存 PDF）。
+   2 Reading check（读表核对，第 8 版新增）——见下面 “Reading check”。
+   3 Product comparison（第 8 版新增：横的 bar chart）
+       – 每一行是一个产品（或一个类别），上面一条是参考的那份（蓝色），下面一条是这一份（黄色），
+         每条 bar 后面写着数字，最右边是差多少、差几 %。差最多的排最前面。
+       – 可以切换量什么：Volume (m³)（预设，因为运费是按 m³ 算的）/ Quantity（数量，例如 300 → 256 pcs）/
+         Packages（件数）/ Weight (t)；By product（逐个产品）或 By category（按类别）。
+       – Quantity：先列 “两份都有、数量不同” 的产品。每个产品用自己的单位（pcs、bags、lgths…），
+         所以每一行自己一个比例，同一行的两条 bar 互相比较。
+       – 点任何一行 → 打开 5 Category comparison 里那一类，看到每一件 package。
+       – 只在一份上有的：写 new / not shipped；sheet 上有但还没填尺寸的：no size yet；
+         东西有出、但是装在别的 package 里面的：packed inside / own package（见下面 “同样的货装在别的 package 里”）。
+   4 AI optimiser（第 8 版新增，取代以前的 For management 卡、AI review 和 What to do）
+       – Where the problem is：先把总差别拆成 “出了什么”（多出货 / 少出货 / 不同的货——不是包装问题）和
+         “怎样包”（同样的货、同样的数量，包大了 / 包小了），用一句话写出问题到底在哪里；
+         右边列出 “出了什么” 差最多的几个类别，和 “包大了” 最多的几个类别（点一下跳到那一类）。
+       – What to change：每一步写 Problem（哪一件、现在怎样、以前哪一份的哪一件装同样的东西用更小的尺寸）
+         和 Fix（改成什么尺寸 / 几件），右边是省几 m³。只列有证据的：
+           · 以前的出货已经用更小的尺寸装过同样的内容（重量不比这次轻）；
+           · 同一个供应商、同一类货的小箱子，放得进另一个箱子里还空着的位置（由 3D packing 的引擎算，
+             跟 3D packing 页的 AI suggestions 是同一份）。
+         没有证据的不写数字。每一步前面可以打勾 / 取消，下面的 “After the ticked steps” 跟着变；
+         可以填 Target（目标 m³）和 Freight rate（RM/m³，会算出省多少钱）。
+       – Apply the steps in 3D packing：打开 3D packing 并把全部有证据的步骤套用进去（每一步都可以 Undo）。
+         Repack requests by supplier：按供应商分好的 CSV，可以直接发给供应商。
+       – 下面两格（不写能省多少）：“包大了、但没有证据可以更小” 的产品；又大又轻的 package。
+   5 Category comparison（以前叫 AI difference check / Category by category）：按类别逐类比较，见下面。
+     表头直接写两份清单的名字。
+   6 Supplier comparison：每个供应商（pick-up point）在两份清单各多少 m³、多 / 少多少；
+     每一行有 Details ▾，打开看这个供应商的每一个部件、每一件 package，最下面一行是加总，可以自己对。
+   7 Container fit（哪几件要 flat rack / open top）
+   8 All packages（每一件，Contents 栏是里面的数量；点一下看里面装了什么；Export packages）
+
+   Reading check（读表核对，第 8 版）——“系统有没有读漏、读错？”
+   · 每一个上传的文件都数两次：一次是读表程序（一件一件读），一次是另外一段程序从头到尾一行一行数。
+     两个数字并排给你看，对不上就会写出来，不会静静地算了。分两种：
+       READING（读表）——程序有没有漏：
+         · 每一行有重量和尺寸的，都变成一件 package 了吗（例如 “1,018 rows … 140 rows → 226 packages”）；
+           没有变成 package 的行会列出行号。
+         · 每一行有数量的，都变成 item 明细了吗（例如 “880 rows carry a quantity — 880 item lines read”）。
+       THE SHEET（表本身）——Excel 自己前后对不对：
+         · package 编号有没有跳号（G-1 … G-227）；
+         · 每一行 L × W × H × 件数 = 那一行的 volume；
+         · 全部加起来 = 最下面 total 那一行的 m³ 和 kg。
+     还写出读到哪些栏位（description、quantity、weight、L / W / H、volume、pick-up point…），哪些栏位这张 sheet 没有。
+   · 表本身的错（不是读错）会另外列出来，写哪一个 sheet、哪一格、要改成什么，例如：
+       “G-111 TO G-113: the TOTAL WEIGHT cell says 1,940 kg, but 1,940 kg × 3 packages = 5,820 kg …
+        In Excel: type 5,820 in M991.”
+     系统已经用正确的数字（5,820）来算，所以页面上的重量是对的；把 Excel 那一格改掉，文件和系统就一致了。
+   · sheet 上有编号、但是没有重量和尺寸的 package（例如 G-25）：在这里直接填 L / W / H（米）和重量（kg），
+     按 Add to the list；或者按 “Same as <参考的那份>” 先带入上一台同一个部件的尺寸再改。
+     填完这份清单就完整了，按 Update saved copy / Save to library 保存。手填的会标 ✎。
+   · Shipments 页 “Just uploaded” 的卡片上也会写：✓ read in full, the sheet adds up / N to correct on the sheet。
+   · 已经保存的清单：保存时会记下当时读了几行、几件、几条明细、有没有对上。文件本身不保存，
+     所以要再逐行核对就把 Excel 再上传一次。
+   · 这次读表的改进（都是从你的 4 份 packing list 里找出来的）：
+       – 数量和单位都写 “-” 的那一行（例如 AUTOBLOWDOWN VALVE 下面的 “3PC BODY C/W ACTUATOR…”、“SOLENOID VALVE”），
+         是上一行的延续，现在并进上一个 item，不再当成一条没有数量的 item。
+       – 数量写 “1/1”、名称里有 “(SHORT/ LONG)” 的：各一支，算 2。
+       – 准确度：4 个 Excel（PB0777、PB0827T、PB0896、PB0911 两个 sheet）用另外写的一段程序逐格重新核对：
+         每一件的编号、件数、L / W / H、m³、kg、每一条 item 的数量，和原表 100% 一样
+         （776 件 package、3,253 条 item）；m³ 和 total 行分毫不差。唯一的差别是 Excel 自己的两个问题（见下面）。
+         它们的 4 个 PDF 读出来的件数、item 数、m³、kg 和 Excel 一样（PDF 上印的是四舍五入后的数字，
+         太长的名称会被格子切掉——所以有 Excel 就用 Excel）。
+   扫描的 packing list（复印机 / 扫描仪 / 拍照，第 9 版）
+   · 直接上传：扫描的 PDF，或 JPG / PNG / TIFF（多页 TIFF 也可以），和 Excel 一样拖进来或按 Upload。
+     一页大约 10 秒；上面的状态会写 “page 7 of 19”。
+   · 怎样做到准：每一个数字都用两种方法读（原样、锐化），两次一样才收。两次不一样时，不投票、不猜：
+       – package 那一行自己的算术决定：L × W × H × 件数 = volume、单重 × 件数 = total weight；
+       – 全部 package 加起来 = 最下面 total 那一行（kg 和 m³）也会用来决定；
+       – 数量（没有算术可以核）：再多读几次，加上墨迹的宽度（“17” 比 “7” 宽一倍、“1” 很窄）；
+       – 还是决定不了的，列在 Reading check 最上面的 “Scan check”，旁边附上扫描的那一行图片（红框标出那一格），
+         你看一眼就知道：对就按 Confirm / It is right，不对就直接改。绝不偷偷用一个猜的数字。
+     package 编号读错（例如 L-8 读成 L-3、编号看不清）会用前后的编号补回来；“(11 CRATES)” 读错会用
+     件数和算术补回来；这些都写在 “readings put right by the sums” 里，可以展开看。
+   · 准确度（用你的 4 份 packing list 做成扫描件来测，和 Excel 逐格比对）：
+       4 份清单（PB0777、PB0827T、PB0896、PB0911，共 1,437 件 package）各做成 3 种扫描件——复印机品质
+       （200 dpi、歪斜、模糊、JPEG 压缩）、干净的 300 dpi、黑白 300 dpi——一共 12 份、18,375 个数字
+       （每一件的编号、件数、重量、L / W / H、每一条 item 的数量）：
+         – 18,372 个和 Excel 一模一样；
+         – 3 个读错的（都在黑白扫描件：一个数量 100 读成 160、一个 “1/1” 读成 11、一个 1 读成 7），3 个全部都列在 Scan check
+           里让你看——没有一个是 “读错了却没告诉你” 的；
+         – 每份要看的项目 0–10 个（PB0911 那几个是 Excel 本身的问题，例如 G-25 没有尺寸、total 行对不上）。
+       PB0911 的 G-192 / G-194 打印出来是 428 / 346 kg（Excel 里是 427.95 / 346.16）：扫描只能读到印出来的数字。
+   · 改错 / 补漏（任何清单都可以，不只是扫描的）：Analysis › All packages，每一行最右边有 ✎：
+     可以改 package 编号、描述、件数、单重、L / W / H、Packed by，以及里面每一条 item 和数量（加行 / 删行）；
+     “+ Add a package” 加一件漏掉的；“Remove package” 删掉多出来的。改完整份清单会重新计算（m³、kg、
+     比较、建议都跟着变），改过的标 “corrected by hand”，按 Save to library / Update saved copy 保存。
+   · 用哪一个 OCR：电脑装了 Tesseract 就用 Tesseract（最准，START_HERE_WINDOWS.bat 会帮你装）；没有的话用
+     Windows 自带 OCR——它没有 “只读数字” 的模式，所以要看的项目可能多一点，但核对的方法完全一样。
+   · 有 Excel 还是先用 Excel：Excel 里的数字是原本的数字（不是四舍五入后的，名称也不会被格子切掉）。
+
+   PB0911 那三行提示是什么意思（都是 Excel 本身的问题，不是系统读错）
+   · “G-25: no weight / size on the sheet”——第 124 行 G-25（VG STRUCTURE / VIBRATING GRATE）在 Excel 里
+     重量和 L / W / H 是空的。所以 1,122.8 m³ 没有算它。上一台（BMWT 0896）这个部件是 7.5 × 3.55 × 2.7 m、71.9 m³。
+     做法：Analysis → 2 Reading check → 填 G-25 的尺寸和重量（或按 Same as BMWT 0896）→ Add to the list → Update saved copy。
+   · “G-111 TO G-113: total weight 1,940 kg but 1,940 kg × 3 = 5,820 kg”——Excel 的 M991 那一格公式是 =G991
+     （只算了 1 箱），应该是 3 箱 = 5,820 kg。红砖每箱 650 块、约 1,940 kg，所以每箱 1,940 是对的，错的是那一格总重。
+   · “Total row says 372,722 kg but the packages add up to 376,602 kg (+3,880 kg)”——就是上面那一格少算的
+     两箱（2 × 1,940 = 3,880）。把 M991 改成 5,820，Excel 的总重就会变成 376,602，这一行提示也会消失。
+   · 系统里的数字已经是对的（376,602 kg；m³ 和 Excel 的 total 一样是 1,122.80）。
+
+   怎样把清单放进 library、怎样删掉 “Just uploaded”
+   · 上传后，Shipments 页最上面出现 “Just uploaded · Read from the file”，每份清单一张卡：
+       – Save to library：存进下面的 Saved shipments（你的 library）。以后上传的清单会自动跟它比较。
+         已经有同名的就是 Update saved copy（取代旧的那份）。一次上传几份可以按 Save all N to library。
+       – Remove：只是把这张卡从画面拿掉，library 里已经保存的不受影响。Clear this section：全部拿掉。
+     Analysis 页右上角也有同一个 Save to library / Update saved copy 按钮。
+   · 要删掉 library 里的一份：Saved shipments 那一行右边 Delete → 再按一次 Confirm。
+   · Edit（第 8 版新增）：Saved shipments 每一行有 Edit，可以自己改：
+       – 清单的名字（例如把 “PB0911 · 1st shipment” 改成你要的写法）、Customer / end user、Serial no.、日期、
+         Boiler model / capacity（例如 35 MTON 或 3535SAT VG；型号决定新清单先跟哪几份比较）。
+       – 只改名字和表头资料，不会动 package、尺寸、重量。名字不能跟另一份一样。
+       – 改名后，这份清单的 packing plan 和指到它的 standard 会跟着新名字走。Esc 或 Cancel 取消。
+
+   同样的货装在别的 package 里（第 8 版）
+   · 以前：一批的 CHEMICAL 自己一箱，另一批把 CHEMICAL 放在烟囱（MS CHIMNEY）里面一起出，
+     系统会写这一批 “CHEMICALS: Not shipped”——其实有出，只是没有自己的箱子。
+   · 现在：系统会在另一份清单的 item 明细里找同样的货。找到了就写
+     “Packed inside another package — on PB0911 · 1st shipment the same goods are inside G-52 (MS CHIMNEY C/W)”，
+     反过来就是 “A package of its own”。这算 “怎样包”（How it is packed），不算 “出了什么”。
+     只有在那个 package 里找到至少一半、而且至少两条同样的 item，并且那个 package 够大，才会这样说。
+   · 混装的箱子（几十样东西）是用第一条 item 来命名的，两批的第一条常常不一样
+     （这批叫 “WATER COLUMN MS”，那批叫 “IS TUBE SUPPORT SS 304 …”，其实是同一箱）。
+     现在系统看里面的明细：至少一半的 item 相同、大小和重量差不多，就当成同一个部件来比，
+     不会一边写 New、另一边写 Not shipped。
+   · 一个部件的 “数量” 只算它自己的货：烟囱里放了螺丝和油漆，烟囱的数量还是 “6 units”，不会把螺丝加进去。
+   · Paint 和 Chemicals 现在是两个类别（以前合在 PAINT & CHEMICALS）。已经保存的旧清单打开时会自动重新分类。
+
+   旧版本保存的清单（第 7 版）
+   · 很早的版本保存 packing list 时，只存每一件的编号、名称、重量、尺寸，没有存 “里面装了什么”（item 明细）。
+     这种清单在 Shipments 列表里会标 “NO ITEM LINES · UPLOAD AGAIN”。
+   · 这种清单现在每一页都打得开（以前 3D packing 会整页空白）：
+       – 件数、m³、重量、类别都对；3D packing 会画出每一件的真实外形尺寸，写明 “contents not saved”。
+       – 因为不知道里面装什么：不会显示装了几成、不会说有空位、不会给任何 “proven repack” 建议
+         （没有证据就不给）。跟这种清单比较时，系统只用 package 行来比（两边用同一种比法，
+         不会一边写 New、另一边写 Not shipped）；“同样的东西出多了” 这种情况分不出来，会算在包装里，
+         画面上有写明。
+   · 做法：把那几个 Excel 重新上传一次，按 Save to library。名字一样的会直接取代旧的。
+     如果新版本读出来的名字不一样（例如旧的叫 “PB0911”，新的分成 “PB0911 · 1st shipment” 和
+     “PB0911 · 2nd shipment”），旧的那份会标 “EARLIER COPY OF … · CAN BE DELETED”，可以在 Shipments 删掉。
+     系统不会拿一份清单跟它自己的旧副本比较。
+   · 一次上传几份的时候，刚上传的那份会取代数据库里同名的旧副本来做比较（用新的、明细完整的那份）。
+
+   类别（第 5 版）——跟 packing list 上面的顺序一样
+   · 每一件都分到一个类别，顺序照 sheet：STEAM DRUM → WATER DRUM → 2" DIA TUBE → 3" DIA TUBE →
+     DOWNCOMER & SUPPLY PIPES → HEADERS → VIBRATING GRATE → … → BOILER CASING → BOILER STRUCTURE →
+     REFRACTORY → INSULATION & CLADDING → DUST COLLECTOR。sheet 上写的标题（例如
+     “2" DIA TUBE NO. BMWT 0911”）会显示在类别下面。
+   · Analysis、Compare、Standards、3D packing 全部用同一套类别和同一个顺序，比较的时候也一样。
+   · 炉管只跟 “同一组管号” 比（BB 跟 BB、FF 跟 FF），不会拿不同的管子来比。
+
+   Category comparison（第 5 版叫 AI difference check；第 8 版起在 Analysis 的第 5 块）——“860 怎么变成 1,160？”
+   · 一句话：这份比参考的那份多 / 少几 m³、几件。右上角 “Compare with” 可以换参考的出货。
+   · 三个数字加起来一定等于总差别：
+       ① What is shipped（出了什么：只在其中一份出现的部件；还有 “同样的东西出多了 / 出少了”，见下面）
+       ② How it is packed（同样的东西、同样的数量，包大了 / 包小了）
+       ③ No size on the sheet yet（sheet 上有这一件、但是还没填重量和尺寸——不算 “没出货”，
+          会告诉你参考那份这一件是几 m³、量好之后总数大概是多少）
+   · 第 6 版：同样的东西 “出多了” 不算 “包得差”。
+       例如保温棉这次 9.8 吨、上次 4.2 吨 —— 多出来的 m³ 是因为出得多，不是包装问题。
+       所以散装货（棉、砖、袋装料、管子：行数少、数量多）数量真的不一样时
+       （按件数差 2% 以上；没有完整件数就按重量差 5% 以上），这个部件的差别会拆成两部分：
+         数量的部分 =（这次 ÷ 上次 − 1）× 上次的 m³  → 算进 ①，标 “More of it shipped / Less of it shipped”
+         剩下的部分 = 包装 → 算进 ②
+       风机、drum 这类单件设备不会这样拆（设备不会因为重一点就变大）。
+   · The main reasons：最大的几个原因，一行一个，写明是哪一类、多 / 少几 m³、为什么。
+   · 下面的表：每一个类别一行（照 sheet 顺序），参考的 m³ / 件数、这一份的 m³ / 件数、差多少、原因。
+     点一行 → 打开这个类别里面的每个部件：两边各是哪几件（package no.）、尺寸、m³，
+     标明 New / Not shipped / More of it shipped / Less of it shipped / More packages / Fewer packages /
+     Packed bigger / Packed smaller。
+     一个部件超过 6 件时先显示 6 件，按 “+N more” 展开全部，再按 “Show fewer” 收起来（第 7 版修好）。
+     点 package no. → 直接跳到 3D packing 看那一件。可以 Export 成 CSV。
+   · Summary、AI optimiser、Category comparison 和 Print report 用的是同一组数字（不会一个地方写 −16、另一个地方写 −18）。
+   · 说明：这里的 “AI” 是系统里的规则引擎（照类别配对、逐件计算），不会把资料传到外面；
+     每个数字都是 package 行加起来的，可以追到是哪一件。
+
+   3D packing（第 5 版）
+   · 左边：这份 packing list 的每一件，按类别、照 sheet 顺序排好，可以搜索、只看某一类、
+     只看 “还有空间” 的。每一件写尺寸、m³ 和一个标签：
+       “44% full”         里面的东西全部有尺寸，占了 44%
+       “24% + 39 unsized” 有尺寸的占 24%，另外 39 行没有尺寸（不算进去）
+       “no sizes”         里面的东西 packing list 都没写尺寸 → 空间未知，系统不会说它是空的
+       “≈ 33% full”       前面有 ≈ = 里面有些尺寸是估的（例如油漆罐、袋装料、棉包），只能当参考
+       “one unit”         一件设备，照箱子大小画（例如 drum、chimney、风机）——设备里面和上面都不放东西
+       “bent tubes”       弯管，框架就是它的外形，不算空间
+       “full · tight”     管子、型钢会互相嵌进去，按体积放得下，就是装满了
+       sheet 上没有尺寸的 package（例如 PB0911 的 G-25）排在最上面，标 “no size”。
+   · 中间：3D 图。package / case 完全照 packing list 的 L × W × H 画；旁边的人形是 1.75 m，
+     地上一格是 1 m，所以大小一看就知道，可以跟现场对。里面的东西：
+       管子画成管子（真实外径和长度）、砖画成砖、型钢画成 I / C / L 的形状、法兰是一片一片叠起来、
+       chimney 是中空的圆筒；螺丝、接头、电缆这类小东西画成一堆纸箱那样（体积是算出来的）。
+       半透明 = 尺寸是估的（例如 “照箱子大小”、标准件的体积）；绿色的框 = 地面上还空着的位置（free floor），写着尺寸。
+     可以转、放大、Top / Side / End 视图，点一个东西会在右边亮起来。
+     叠放的方式是 “包装的人会怎样叠”（第 6 版，见下面 “叠放规则”），不是现场的照片；数量和尺寸是准的。
+     占用的 % 只算东西本身，箱子的木料、pallet、垫木不算在内。
+   · 右边：这一件的资料——
+       L / W / H 可以直接改（试另一个箱子尺寸，总数马上跟着变，“Sheet size” 还原）；
+       占用多少、最大的空位是几乘几乘几；
+       Inside：每一行东西的尺寸和来源（ON THE SHEET = 描述里写的 / STANDARD SIZE = 标准件的标准尺寸 /
+       SAVED SIZE = 你输入并存下来的 / AS CRATED、ESTIMATED = 估的 / NO SIZE = 没有）；
+       Packed before：以前每一批同样的东西是怎样包的（几件、尺寸、重量、里面装什么），“Use this size” 一键套用。
+   · 东西的尺寸从哪里来——系统不会乱猜：
+       1) 描述里有写的：SIZE: 230MM X 114MM X 75MM、PIPE SCH40 2" X 6M、400X200I = 6453、9T X 75 X 200 FLAT BAR …
+       2) 标准件按标准尺寸：螺丝（M12 X 35）、法兰（#300 SORF 4"）、弯头 / 三通 / 大小头（按 NPS）、电缆（按 mm² × 芯数）。
+       3) 都没有的（自己做的钢板、casing、support、马达 …）：显示 “no size”，不会画出来。
+          在那一行按 Enter size，输入真正的尺寸（方块 / 管 / 型钢 / 中空筒），按 Save size：
+          系统记住这个东西，以后每一份 packing list 都会用，不用再输入。Forget saved size 可以删掉。
+   · 叠放规则（第 6 版）——照常识排，不会把箱子压在设备上：
+       1) 设备不是箱子：drum、风机、chimney、风管这类一件设备（或中空的圆筒），里面和上面都不放东西。
+          它那几行附带的螺丝、垫片等，写 “with the unit · not drawn”（跟着设备走，不画出来）。
+       2) 每一件都要有东西垫着：放在地面，或者放在一整层排好的东西上面；不会悬空，也不会放在排到一半的那一层上。
+       3) 重的、硬的在下面，轻的在上面：钢材 / 砖 → 纸箱木箱 → 袋装料、保温棉、小零件。
+          袋子和棉上面只放袋子和棉。
+       4) 圆管横放时，上面只叠同方向的管子或者很轻的东西，不叠箱子。
+       5) 长的东西顺着箱子的长度放，钢板平放；油漆罐、法兰一定是立着 / 平着叠成一叠，
+          只有真的放不下才侧放（会标出来）。
+       6) 同一种东西叠成整齐的一堆（不会薄薄铺满整个地面）。
+       7) 照上面的规则放不完、但是体积放得下的：硬的东西照 “很挤的箱子” 的样子叠（标 tightly stacked）；
+          软的东西（袋、棉）算是塞在空隙里（写 “in the gaps · not drawn”）；管子 / 型钢写 “full · tight”。
+     只有里面每一行都有尺寸、而且不是设备、不是一捆长料的箱子，才会显示 free floor（地面空位，
+     至少 25 cm 宽、20 cm 高才算）。
+   · 加东西 / 搬东西（做 packing plan）：
+       – 把左边一个小 case 拖到另一件上面（或在右边 “Put this whole case inside” 打 package no.）：
+         系统先检查：对方是设备、弯管框架、一捆长料或者没有箱子的散件 → 不给放，并且写明原因
+         （例如 “G-47 is one piece of equipment (MS CHIMNEY C/W) — nothing is packed inside it or on it”）；
+         对方是真正的箱子 → 要在地面（或一整层硬的东西上面）站得下才搬；站不下会告诉你它的尺寸和对方的空位。
+         放得下的时候也会提醒：不同类的货（例如油漆放进仪表箱）、太重、或者对方有估的尺寸，请跟包装的人确认。
+       – 把右边 Inside 的一行拖到左边另一件（或按 Move… 填数量和 package no.）。
+       – “+ Try an item”：试放一个新的东西（名字、数量、尺寸），马上看到放不放得下。
+       – 对方里面有没有尺寸的东西时，系统会提醒 “空间没法检查，请跟包装的人确认”。
+     一个编号范围（例如 G-111 TO G-113，3 个一样的箱）不能拆开搬。
+   · 最上面一条：As on the sheet（sheet 上的 m³ / 件数）→ This plan（照你的 plan）→ 差多少。
+     Undo 一步一步退回、Start again 清掉、Save plan 存起来（每份 packing list 一个 plan，下次打开还在）、
+     Export plan 导出 CSV 给包装的人（每一步：哪一件、从什么尺寸改成什么尺寸、放进哪一件、省几 m³）。
+     Plan 不会改 packing list 本身，只是记录你的安排。
+
+   AI suggestions（3D packing 上面那一排）——一行一个，简单直接，最大的排前面
+   第 6 版：只给有根据、做得到的建议；没有把握的不给（宁可少，不要乱）。
+   · Pack like before：以前有一批把 “同样的东西” 包得比较小。全部符合才会建议：
+       – 是同一个零件（管子要同一组管号）；
+       – 以前那一件装的东西一样：至少 85% 的行都有、每一行数量至少九成；
+       – 以前那一件不比这次轻（重量至少 97%）——轻的可能只是装得少，不能当证据；
+       – sheet 上写了尺寸的东西（例如 6.45 m 的型钢）放得进以前那个尺寸；
+       – 值得做：至少省 0.3 m³ 而且至少 5%（差几公分只是量法不同，不算）。
+     卡片写：现在的尺寸 → 以前的尺寸、是哪一批的哪一件、省几 m³。按 Apply 就套用到 plan，3D 图也跟着变。
+     Solutions 里会写两边的重量（例如 “1,118 kg there, 996 kg here”）。
+   · Fewer crates, like before：只用在砖、瓦、袋装料、棉包这类散装货——同样重量（±15%）以前用比较少的箱子。
+     按 Count it 才算进 plan 的总数。
+   · Use the room：把一个小箱子里的东西，放到另一个箱子地面的空位。只有全部符合才会建议：
+     对方是真正的 case / crate、里面每一行的尺寸都是确定的（不是估的）、空位在地面、
+     同一个 pick-up point、同一类货、不太重（单件不超过 1 吨，加起来不超过对方重量的一半）。
+     这 4 份 packing list 没有一件符合，所以不会出现——系统不会再建议把箱子放进 chimney 这类设备里。
+   · No size yet：sheet 上没有尺寸的 package，写参考那批是多少 m³。
+   · 不再给的：按 “每 m³ 几公斤” 猜出来的节省（例如 “风机可以包密一点”）、“拆开 / 套进去 / 压扁” 这类空话。
+     又大又轻的件只列出来（Solutions 的 “Big and light”），不写可以省多少；
+     保温棉会照描述里的密度算：例如 “33.9 m³ of wool at 100 kg/m³ in 35.7 m³ — full”，
+     意思是箱子已经装满，要少只能少订。
+   · “Apply all proven steps” 一次套用全部有把握的；“Show all” 看全部。
+
+   Packing record 和标准（第 5 版，Standards 分页最上面）
+   · 每个部件一行（照 sheet 顺序、按类别分段），每一批出货一栏：几 m³、几件、几吨、每吨几 m³；
+     点一行看每一件的 package no. 和尺寸。绿色那格是 “tightest”（每吨 m³ 最少的那一批）。
+   · 最后一栏 Standard：默认用 tightest；也可以自己选某一批当这个部件的标准（例如 “3" 炉管照 BMWT 0896 包”）。
+     选了之后，Solutions、AI suggestions、3D packing 的 “Packed before” 都改成跟这一批比。
+     选回第一项就是取消。Export 可以把整张表导出给包装的人。
+
+   PDF 的 packing list（第 5 版）
+   · 从 Excel 另存 / 打印出来的 PDF（里面有文字的）可以直接上传，系统照文字的位置把表格重建出来，
+     再用跟 Excel 一样的方法读。4 份真实的 packing list 转成 PDF 之后逐件对过：件数、尺寸、重量、
+     里面每一行东西都跟 Excel 读出来的一样。
+   · 为了不出错，PDF 一定要 “对得上自己” 才会收：
+       – 每一件的 m³ 栏 = L × W × H × 件数；
+       – 全部加起来 = PDF 上印的总数那一行（没有总数行时，要每一件都有 m³ 栏而且编号没有跳号）。
+     对不上就不收，会写清楚原因，请改传 Excel。收了的话，Analysis 上面会有一行绿色的
+     “Read from PDF and checked: … packages add up to the total printed on it”。
+   · 扫描的 PDF（一张图片、没有文字）不收——几百个数字靠 OCR 读容易错，请传 Excel 或从 Excel 另存的 PDF。
+   · PDF 本身的限制：数字是四舍五入印出来的（27.44 而不是 27.4365）、太长的描述会在格子边被切掉、
+     没印出来的栏（DO NO、PACKING DATE 等）读不到、没有 sheet 名字。要最完整的资料请传 Excel。
+   · Excel 也顺便修了两点：DO number 打成数字时不再读成 “24384.0”；packing note 里被 Excel 变成
+     日期序号的（45447）会显示回日期。
+
+   给上司看（Print report；第 8 版起页面上的 For management 卡改成 AI optimiser）
+   · 一句话回答 “为什么这批比上次多”：两份 packing list 的部件逐项配对，差别准确拆成三块——
+       ① 新增的范围（上次没有的部件）  ② 这次没出的部件
+       ③ 两份都有的部件包大 / 包小了多少（like-for-like，同样的东西才比较）。
+     再加上 ④ 以前的出货已经做到过的包装，还可以省多少 m³（只算做到过的；新增范围没有旧尺寸，不算）。
+   · “Print report”：打开一份 A4 报告，可以直接打印或存成 PDF 给上司：数字、瀑布图、白话重点、
+     每个供应商多 / 少几 m³、按供应商分好的 repack 要求、要跟包装的人确认的大件低密度箱子。
+   · “Repack requests by supplier”（CSV）：按 pick-up point 分好——哪一件（package no.）、现在的尺寸、
+     以前做到的尺寸或密度、是哪一份 packing list 的哪一件、可以省几 m³。可以直接发给各供应商。
+   · Standards 分页 → “By supplier”（CSV）：每个供应商常包的部件和用过最小的包装尺寸，下一批之前先发给他们。
+
+   这 4 份 packing list 的重点（PB0777、PB0827T、PB0896、PB0911）
+   · 型号不同：0777 = 35 MTON、0827T = 35 MTON VG、0896 / 0911 = 3535SAT VG。
+   · PB0911 为什么是 1,100 多 m³（1st shipment，226 件，1,122.8 m³；同型号 BMWT 0896 是 193 件，985.1 m³，多 137.7 m³）
+     （第 8 版的数字，就是 Summary、AI optimiser 和 Category comparison 显示的；加起来 = +137.7）：
+     – 新增的部件 +328.8 m³（30 个部件、41 件）：主要是 DUST COLLECTOR 类（VORSEP 的 transition、平台、楼梯等，
+       这一类 20.2 → 234.8 m³）和 CHIMNEY（+64.0 m³）；
+       最大：MAIN TRANSITION - OUTLET 49.5 m³、PLATFORM LEVEL 3 44.0 m³、CHIMNEY 36.8 m³。
+     – 这次没出 −90.1 m³（17 个部件、19 件）：主要是 GAS DUCT（73.5 → 6.2 m³）。
+     – 同样的东西出多了 / 出少了 +85.5 m³（8 个部件）：最大是保温棉，这次 9.8 吨、0896 是 4.2 吨 → +80.9 m³
+       （180 → 250 bales）；CASTABLE 1500 +4.9、DOWNCOMER PIPES −4.4、INSULATION TILE +2.7。（这不是包装问题。）
+       以上三项 = 出了什么（What is shipped）+324.2 m³。
+     – 同样的东西、同样的数量：0911 是 708.5 m³，0896 是 823.1 m³ → −114.6 m³（少 13.9%），包装没有变差。
+       里面有 5 样东西 0896 自己一箱、0911 放进别的 package 里一起出（CHEMICALS、GEAR MOTOR、弯头、螺丝在 4 个
+       MS CHIMNEY 里面，一捆 GI 管并进 G-44），省 11.8 m³；反过来 1 样（EBARA PUMP，+1.0 m³）。
+       以前的版本把这几样写成 “Not shipped”，所以以前是 +313.4 / −103.7；东西其实有出，现在算在包装里。
+     – 还没量：G-25（VG STRUCTURE / VIBRATING GRATE）在 sheet 上有、但没有重量和尺寸；0896 这一件是 71.9 m³。
+       所以现在的 1,122.8 少算了它（−71.9），量好之后大概是 1,195 m³。
+     – 按类别看：DUST COLLECTOR +214.6、CHIMNEY +64.0、INSULATION & CLADDING +42.0（保温棉出多了）、
+       GAS DUCT −67.3、2" DIA TUBE −14.4（包小了）。
+     – 换了供应商（不是多出来的）：风机 0896 由 VIBRAN 供应（85.7 m³），0911 由 WINDPOWER（71.6 m³）；
+       耐火 / 保温材料 0896 由 ONTIME（193.6 m³），0911 由 REFRACON（233.4 m³）。
+     – 还可以降（第 6 版）：11 个以前真的做到过的包装，共 −19.3 m³ → 约 1,103.5 m³
+       （BOILERMECH −9.1、REFRACON −8.1、CATHAY −2.2 m³）。最大的几个：
+         G-147 TO G-168 保温瓦 22 箱：1.26 × 1.15 × 1.17 → 1.13 × 1.13 × 1.07（0896 每箱装得更重、箱子更小），−7.2 m³
+         G-1 STEAM DRUM：6.7 × 1.95 × 2.1 → 6.7 × 1.8 × 2.1，−2.1 m³
+         3" 炉管 G-23 / G-14 / G-16 / G-15：共 −6.5 m³
+         G-65、G-111 TO G-113（红砖）、G-71、G-92、G-37：共 −3.5 m³
+       数字比以前的版本小（第 5 版 −75.8，更早 −157.7），因为第 6 版只算 “装的东西一样、重量不比这次轻” 的，
+       以前按密度猜的（风机、棉、不同数量的钢板）全部拿掉了。少，但是每一条都拿得出证据。
+     – 又大又轻的 19 件共 364 m³（风机、除尘器 transition、平台等）：以前没有包得更小的记录，所以只列出来，不写能省多少。
+       保温棉的箱子按描述的密度算已经是满的。
+     – 只拿 “同一个零件” 比较箱子尺寸（例如 PLATFORM LEVEL 1 只跟别批的 PLATFORM LEVEL 1 比，不会跟 LEVEL 3 比）；
+       炉管、砖、保温棉这类散装材料按同一类比较。
+     → 跟上司说：多出来的是出了什么（主要是 VORSEP 除尘器，还有保温棉出多了），不是包装变差；
+       同样的东西、同样的数量，这次反而少占 12.8%。
+       要再降，就把 “Repack requests by supplier” 发给各供应商，请他们照以前做到过的尺寸包。
+   · 同一个东西尺寸不同：Steam drum 0777 = 6.75×2.2×2.35（34.9 m³），0896 = 6.7×1.8×2.1（25.3 m³），
+     重量都约 11–12 吨 → 用 0896 的箱子尺寸，每台可省约 9 m³；water drum、headers、
+     控制箱也一样（见 Compare → Crate sizes）。
+   · 很多小件：0911 有 12 件、0777 有 8 件不到 1 m³ → 可以合并装箱，减少件数。
+
+Like-for-like check（V164A 新增，在 Supplier cost comparison 下面）
+   · 各家报价范围不一样时，最低总额不一定最便宜。这里用同样范围比较：某家没报的 fee，
+     用其他家的中位数估算并标出来（要请供应商确认），算出 Comparable total；
+     Common scope 只比较每一家都有报的 fee。最便宜的标 “Lowest like-for-like”。
+
+LCL 2026 Excel
+   · LCL_Sea_Freight_Year_2026.xlsx 的 59 个 sheet 已在第一次启动时建立成 quotation
+     （只新增、不覆盖）。Excel 本身有 4 处总额算错，系统显示正确值并在 notes 写 “Check:”：
+     Surabaya MP0703T 和 (2) 的 ENSIGN 漏加 SST；ST6935 FM GLOBAL 手打 591.50（实际 591.07）；
+     ST6961 FTL 小计重复相加（实际 1,220.00）。
+   · 有人删掉其中几张时，Admin 在 Quotation 页面会看到 “Import LCL 2026 Excel” 按钮补回。
+
+审批：Prepared By → Manager → COO（选中标供应商、Finalize & Lock）。
+   · Manager 也可以自己开 quotation（Reuse / Standard scenario / Excel）、自己填价格，
+     然后直接按 “Send to COO”（不用先 Send to Manager）；记录里会写 “sent straight to COO”。
+     一般 User 还是要先交给 Manager。
+Finalize 之后不能改；要修改请 Duplicate 成新版本。
+
+四、发票核对和 Journey
+----------------------
+1. Invoice Intelligence：拖入 PDF 自动 OCR（多张发票、NHS 多趟运输都支持）。
+2. AI Invoice Verification：在左边选 Q-number 和供应商，系统逐项比对 fee、数量、UOM、价格。
+   User 提交 → Manager → COO 批准。
+   · 扫描后如果系统已经认出是哪一张 quotation 就直接打开比较；认不出时不再跳出第二个选择框，
+     直接在左边选（可能的 quotation 会在 Q-number 列表最上面，标 ★）。选好供应商，比较就出现。
+   · 速度（V1B）：同一页的几次 OCR 同时进行；同一份 PDF 再扫一次几乎是马上；
+     扫描后自动找 quotation 从大约 25 秒变成不到 1 秒；保存 fee 不再等整个列表重新载入。
+     不清楚的页面系统会用第二种方式再读一次，取比较清楚的那一次。
+3. COO 批准后，Manager / COO / Admin 按 Review & add to Journey → Confirm & add fees。
+   同一张发票重复按不会重复加入；任何一行不合格整张保持 pending。
+4. Supplier Quotes：上传供应商报价 PDF / Excel（V1C：也可以是旧 .xls、Outlook 邮件 .msg、或报价的照片 / 截图），
+   核对每一行后提交。邮件里每个附件（PDF / Excel / 图片）各变成一份草稿，logo 小图自动跳过；
+   原始文件（含图片、邮件）保存在提交记录里，审核时可以再打开。同一份报价重复提交会被挡下。
+   批准后报价留在 Supplier Quotes，不会写进 Journey（V1C：Journey 只放真正的发票 ACTUAL）。
+
+只用 Actual（V1C）
+   · Journey、Data Table、Insights、Ask AI 只用已开发票的费用（ACTUAL）；Actual / Quoted / Both 切换已拿掉。
+   · 数据库里原来的报价费用（QUOTED）在第一次启动 V1C 时自动移出 Journey：
+     每一笔都先完整复制到 bm_removed_quote_fees 表（不会丢），然后才从 Journey 资料删除；
+     Excel 导入里标成 QUOTED 的行设为不使用（active = 0）。只做一次。
+   · 万一要放回去：备份表里的资料可以由维护人员用 actual_only.restore() 一次放回（不用重新输入）。
+   · Quotation 工作区、Supplier Quotes、AI Verification 的报价资料完全不受影响。
+
+Journey 3D 流程（V164A）
+   · Journey 最上面是 3D 流程图：每个阶段一个站（工厂、货车、仓库、港口、船、工地…），
+     旁边显示 Actual 金额，会跟着筛选条件变。
+   · V1C：3D 改成电影感的黄昏场景（真实光影、阴影、金属材质、雾、飘浮的光点），
+     亮色 / 暗色模式都一样是这个场景。
+   · 点任何一个站或下面的阶段条：右边打开说明——这个阶段实际在做什么、要哪些文件、
+     有哪些人参与、要注意什么、一般需要多久，以及资料来源（全部英文）。
+     下面列出这个阶段的每个 service code 和金额，按 “Filter ↘” 直接筛选下面的 fee。
+   · 放大看一个站（V164B）：点站 → 右边 “⤢ Zoom in”，或直接双击那个站。
+     只显示那个站，可以拖动旋转、滚轮放大缩小；模型上有编号 1、2、3…，
+     点编号（或右边 “In this 3D view” 的项目）镜头会飞过去并显示说明。
+     “Back to journey” 或 Esc 回到全部阶段。
+   · 左下控制板：‹ › 上一站 / 下一站，⟲ ⟳ 旋转，⌃⌄ 倾斜，＋ − 放大缩小。
+     点一下 3D 画面后也可用键盘：方向键旋转 / 倾斜，+ − 缩放，[ ] 换站，0 回到全景。
+     滚轮：鼠标在 3D 上停约半秒再滚就是缩放；直接滚过去会照常滚动页面。
+   · Tour 自动走一遍全部阶段；🎞 按钮重播登录后的影片。
+   · 下面原来的 lanes、表格、筛选功能都没有改。
+
+以后增加阶段怎么办
+   1. Manage fees → + Add Segment，填名字（例如 “Rail Transfer to Inland Depot”）。
+   2. 新阶段马上出现在 3D 流程里，系统按名字自动选场景（rail → 火车、warehouse → 仓库、
+      port → 港口、customs → 海关、air → 飞机…）。
+   3. 点这个站 → ✎ Edit guide，写上 “在做什么 / 文件 / 注意事项 / 来源”，也可以换 3D 场景。
+      只有 Manager、COO、Admin 可以改说明；改了所有人看到；Reset to default 回到出厂内容。
+   · 删除阶段（Edit Segment → Delete）后，3D 流程会自动少一个站。
+
+Insights 成本地图（V164A，V164C 加强）
+   · 右上 “▴ Hide map” 收起地图（下方 route 表格保留），“⤢ Full screen” 全屏，Esc 退出。
+   · COST PER（V164E）：在 “05 // Fee by route” 上方选 Total NET / per km / per kg / per tonne /
+     per m³ / per container / per trip。每条 route 显示用了几笔、总公里 / 重量 / 体积、
+     NET、每单位多少钱（RM per km 等）、最低–最高；Details 看每一笔怎么算、数据来源。
+     · km：运输费用上记录的距离（Chargeable distance）。
+     · kg / tonne / m³：费用行上的计费重量 / CBM；没有的话用发票上印的整票货物重量 / 体积，
+       整票只算一次（同一票的所有费用加起来 ÷ 那一票的重量）。
+     · container / trip：费用行上的柜数 / 趟数，或 UOM 是 container / trip 的数量。
+     · 没有这个数据的费用不算进去（不会当作 0），上面会写有几笔用到、占 NET 多少 %。
+     · 可以和 Fee search、月份一起用，例如 haulage + per km；Routes CSV 也会导出每单位价格。
+     · 第 8 版整理：表格固定 8 栏——# · Route（起点在上、→ 终点在下）· RM per km（下面一行是最低–最高）·
+       总公里 · NET used · Fee lines（用了几笔 / 共几笔）· Months · Details。
+       Details 打开后每一笔 fee 一行（日期、供应商、fee 的代号和名称、公里、NET、RM/km），
+       每一笔后面都有自己的 Details 按钮，看这一笔怎么算、数字从哪里来。
+     · 第 9 版：每一笔的 Details 只放要看的（用了几公里、路线、阶段、供应商、发票、柜型、金额、SST）；
+       来源文件、日期出处、计价方式收在 “Where this comes from” 里，按一下才展开。排序按钮前面写 “Sort by”。
+例如搜索 B/L + Mar 2026 → Sep 2026，
+     下方 “05 // Fee by route” 列出每条 route 收了多少，可排序、导出 CSV；
+     按 “N lines ▾” 看一条一条的 fee line。
+     搜索框和日期跟下面 Insights 的 Fee keyword / 日期是同一组，改一边另一边会跟着变。
+   · Insights 上方的 Logistics Cost Map：每根光柱是一个地区的目的地（越高越贵）、热力光晕、
+     从 Subang 出发的路线。可切 Malaysia / World，按地区、供应商、期间筛选，
+     颜色可以看金额或和上一期比较的变化。点一个地点看明细，按 “Show in Journey” 直接筛选。
+   · V1C：同一个地方很多目的地时（例如 Klang Valley）合成一根柱子，标 “+12”；鼠标移上去列出里面的目的地，
+     放大地图会自动拆开。
+   · V1C：“05 // Fee by route” 展开一条 route 后，每一笔 fee 后面有 Details：
+     路线、阶段、供应商全名、发票号和日期（日期从哪里来）、柜型、数量 × 单价 = NET、
+     计费基础、SST、原始描述、来源 PDF 第几页、核对状态和备注；
+     “Full source trace →” 打开完整来源，“Open supplier PDF” 直接看原始发票。
+
+登录画面和登录后影片（V164A，V1C 重做）
+   · 登录 / 注册 / 忘记密码页面的背景是一段约 78 秒循环的 3D 物流电影（黄昏，亮色模式是白天）：
+     Subang 工厂里用天车把 steam drum 吊上 low-loader → 夜里高速公路上的车队（护送车闪黄灯）→
+     Port Klang 码头的岸桥把货装船 → 海上航行 → 目的港卸货 → 棕油厂工地，吊车把锅炉放上基础，最后拉远全景。
+     每一段之间是电影式的淡出淡入；按 Sign in 时动画会停，让登录更快。
+   · 3D 画质会自动配合电脑：较旧或较弱的显卡会自动关阴影、降低解析度，保持流畅；
+     电脑很快时会自动开到最高画质（阴影、光晕、电影调色）。
+   · 登录后播放一段约 20 秒的影片，最后显示总览数字（shipments、actual spend、目的地、供应商）。
+     按 Esc 或 Skip intro 跳过；方向键 / 滚轮切换章节；关掉 “Play this film after every sign-in”
+     以后就不会自动播放（每个人自己的电脑各自设定），Journey 的 🎞 按钮随时可以重播。
+   · 登录后的影片（From factory to site）用同一套物流电影场景，按章节播放。
+   · 电脑如果不支援 3D（WebGL），页面自动用原来的 2D 设计，功能一样。
+
+整体设计（V1C）
+   · 第 9 版：暗色改成深夜蓝（midnight slate），不再是灰色；表格、卡片、输入框一层比一层亮，薄荷绿主色更跳。
+   · 新的设计层：亮色是干净的纸白；一个主色（薄荷绿）只用在动作和状态；
+     标题用 display 字体、标签用等宽字体、数字对齐。所有页面（Quotation、AI Verification、Profile、Admin、
+     Supplier form）都用同一套。
+
+五、测试（给维护的人）
+----------------------
+这个 ZIP 只放运行系统需要的文件。回归测试（tests 文件夹和 RUN_ALL_TESTS.py）放在维护用的版本里，
+每次出版本前都全部跑过。会建立 / 删除 quotation 的测试只对测试数据库跑，绝对不对正式 Supabase 跑。
+
+六、版本记录（摘要）
+--------------------
+V1C    · Packing List 重新设计并读更多栏位（PICK-UP POINT / DO / LORRY / PACKING DATE / MODEL），
+         一个 sheet 一批出货，只跟同型号比较，新 Compare（供应商 + 同一物件不同箱子尺寸）、供应商范围表。
+       · OCR：没有 Tesseract 也能读图片（Windows OCR），图片处理不再需要 numpy；.msg / 图片报价修好。
+       · Journey 只用 Actual：QUOTED 费用移出数据库（有备份表，可还原），Actual / Quoted 切换拿掉。
+       · Insights：地图柱子按地区合并、放大自动拆开；每一笔 fee 有 Details。
+       · 登录动画、登录后影片改成电影式物流短片（工厂 → 车队 → 码头 → 海运 → 卸货 → 工地）；
+         Journey 3D 改成电影感（阴影、金属、雾、调色）；3D 画质按电脑自动调整；整个系统新设计层。
+       · OCR：Windows OCR 常驻（更快）、启动时自我测试、都不能用时自动安装 Tesseract、页面显示 OCR 状态。
+       · 第 4 版（1C4）：
+         - 启动：费用底账和账号表只在有变动时写一次（以前每次启动都重写 218 笔），启动显示每步秒数；
+           旧窗口还开着或数据库被占用时直接告诉你，不再卡住。
+         - 深色主题整体调亮（石墨灰，不再是纯黑），文字和分隔线更清楚；浅色主题不变。
+         - 侧栏：实色底、字更大更亮、当前页面一条明显的高亮。
+         - Insights 地图柱子改成实心颜色，不发光、没有白色光球。
+         - OCR 正常时不再显示 “Pictures & scans: ready …” 那行字。
+         - 登录后影片的 Ocean 和 Site 两段重做：真实船型（船身线型、驾驶台、烟囱、绑扎桥、波纹货柜、
+           尾流）；棕榈油厂工地（厂房、烟囱、油罐、筒仓、履带吊把锅炉吊装到钢架里、工人、油棕园）。
+       · 第 5 版（1C5）——Packing List：
+         - 类别：每一件照 sheet 的顺序分类（STEAM DRUM、2" DIA TUBE、3" DIA TUBE …），全系统同一个顺序。
+         - AI difference check：按类别说明两份 packing list 差在哪里（范围 / 包装 / 还没量），可以点到每一件。
+         - 3D packing：每一件按真实比例画出来（1.75 m 人形、1 m 地格），里面的东西有形状和尺寸，
+           显示剩多少空间；可以改尺寸、拖 case、搬东西、试加东西，做成 plan 存起来、导出。
+         - AI suggestions：一行一个（照以前的尺寸包 / 利用空位 / 问包装的人），可以一键套用。
+         - Packing record：每个部件在每一批怎样包，可以选一批当标准。
+         - 东西的尺寸：描述里写的、标准件（螺丝、法兰、管件、电缆）的标准尺寸、或者你输入一次系统记住。
+         - PDF 的 packing list 可以上传（一定要对得上自己印的总数才收；扫描的不收）。
+         - 读表更准：每一件的东西只算在自己那一件里；sheet 上没有尺寸的 package 单独列出来、不算进总数；
+           一个箱子里最多读 160 行（以前 40 行）。
+         - 侧栏最上面按钮的提示（Expand navigation）改到按钮下面，不再盖住 logo。
+       · 第 6 版（1C6）——修 bug 和 “照常识”：
+         - Quotation 的 full-screen table 滑不动（上下左右都不行、右边的按钮和供应商被切掉）：
+           原因是 V1C 的换页淡入动画留下一个 transform，把 full-screen 的画面 “锁” 在工作区里面、
+           超出窗口的部分没有滚动条可以到。已经改掉（淡入不再用 transform），full-screen 现在盖满整个窗口。
+           同时修了：往右滑时 “Supplier 1” 的标题盖住 “Fee description”；小计那一行的名字滑走；
+           按 Back to editor 之后页面跳回最上面（现在回到原来的位置）。
+         - 同一类问题全系统查了一遍：页面的大面板以前带一层看不见的模糊（backdrop blur），
+           会把里面的弹窗 / 提示 “锁” 在面板里。已经拿掉，所以：Manage 的 New segment / New service code 弹窗、
+           Excel Import Center 的修改弹窗现在一定在窗口正中间；Packing List 的提示（例如 “Plan saved”、
+           为什么不给放）现在一定在窗口右下角看得到（以前页面长的时候会跑到页面最底下）。
+         - 3D packing 照常识排（上面 “叠放规则”）：不再把箱子放进 / 压在 chimney、drum、风机这类设备上。
+         - AI 建议收紧（上面 “AI suggestions”）：只留有证据的；按密度猜的和空话全部拿掉。
+         - AI difference check：同样的东西出多了 / 出少了，算在 “出了什么”，不再算成 “包得差”。
+         - 保温棉的棉包大小按 “重量 ÷ 描述里的密度” 算，不会再出现 “does not fit”。
+         - 全系统当 tester 跑了一遍（每一页、弹窗、full-screen、深色 / 浅色、几种屏幕大小），
+           用程序检查 “看得到但是点不到 / 滑不到 / 被盖住” 的按钮。
+       · 第 7 版（1C7）——旧清单、精简 Analysis：
+         - 3D packing 整页空白：旧版本保存的清单没有 item 明细，新的 3D 页读到就出错。已修好：
+           旧清单每一页都打得开，写明 “没有明细、请重新上传”；3D 页任何一块画不出来也只影响那一块，
+           不会再整页空白。详见上面 “旧版本保存的清单”。
+         - 没有明细的清单不再给 “proven repack” 建议（以前只凭重量差不多就算，会多报）。
+         - 一份清单不会跟自己的旧副本比较；刚上传的清单取代同名的旧副本做比较。
+         - AI difference check 的 “+8 more” 可以点开看全部 package（以前点了没反应）。
+         - Analysis 页精简：一张重点卡 + 其余每块一行（见上面 “Analysis 页”）。
+         - Quotation：表格往右滑时，section 的名字会盖住 “+ Add Fee” 和 ×。现在名字和按钮一起留在左边。
+         - Packing List 的分页标签在 1280–1440 宽的屏幕不再被切掉一半（上传按钮旁边的小字改成提示）。
+         - Saved shipments 表格在 1366 宽的屏幕不用左右滑就看得到 Open / Delete。
+       · 第 23 版（1C23）——文件放云端、每条费用都有 km、Ask AI、Quotation 历史价、扫描更快：
+         - 文件放在私人云端 bucket（Cloudflare R2，免费 10 GB；也可以用 Supabase Storage），电脑只留一份副本：
+           Invoice PDF、Excel（Land to Land 和旧版本）、Quotation 原件、待审核的 invoice。原件照原样保存，不压缩
+           （OCR 准确率和证据指纹 SHA-256 都不受影响）。新的 PDF 证据存到 bucket，不再存进数据库（免费数据库只有 500 MB）。
+           开机时自动下载这台电脑缺少的文件，之后每 10 分钟同步一次；黑色窗口会写「Cloud files (Cloudflare R2): … sent」。
+         - 设定：.env.supabase.postgres 加 5 行 BM_STORAGE_ENDPOINT / BM_STORAGE_BUCKET / BM_STORAGE_KEY_ID /
+           BM_STORAGE_SECRET / BM_STORAGE_REGION=auto（Cloudflare R2 → API token 拿到）。系统会把这些 key 另外记在
+           电脑的使用者文件夹（.boilermech\keys.env），以后解压新版本不用再复制。这次换版本请把旧文件夹的
+           .env.supabase.postgres 复制到新文件夹一次。
+         - 每周自动把整个数据库导出一份放进 bucket（backups/日期/，保留最近 8 份），因为 Supabase 免费版没有备份。
+         - 每条费用都有 km：143 条公路路线用 Google Maps 查过（两家公司之间的实际开车距离，Google 找到的公司地址
+           会显示出来）；海运按航线计算（Google Maps 没有海路）。Boilermech → Sibu = 公路到 Westport + 海运。
+           同一个地方的不同写法（ISPOC INTERGRATED / INTEGRATED / O8L、BOILERMERCH / BSB）都认成同一个地方。
+           罗厘（02x / 07x）每趟算自己的 km；THC、B/L、海运费等按整个 shipment 的路线算一次。
+           Google Maps 找不到的 3 家公司（MTI Technic、Tian Siang、Lestari Jaya）用 invoice 上的城镇距离，并注明。
+           没有印地址（ADDRESS NOT PRINTED）或起点终点同一个地方的费用没有 km，并写原因。
+         - Invoice Intelligence：扫描后罗厘费用的 km 自动填好（查过的路线直接用 Google 的数字；新路线自动估算并记住）。
+         - Insights 地图：点一个目的地，卡片下面列出每一条费用（日期、项目、invoice、供应商、km、RM/km），
+           可以按 Top fees / 供应商只看一种，按“最大 / 最新 / RM/km”排序，点一条打开完整来源。
+         - Ask AI：问题里的时间（上个月、今年、Nov 2026、10月）会只算那段时间；“A 到 B 每公里多少钱”、
+           “哪个项目最贵”（整个项目加总）、“几张发票”（发票数，不是费用笔数）、“哪个供应商最便宜”（同一个计费单位比较）
+           直接回答并列表；中文问题用中文回答。“上次付了多少”也会去找历史价格。
+         - Quotation 历史价：地点按真正的公司比对——同一家公司不同写法算同一条路线；同一个城镇的不同公司
+           （例如 Cathay Klang 和 Julik Klang）不再混在一起。
+         - Quotation 读 Outlook e-mail 里贴的报价图片：OCR 常见错字自动修正（例如 “IBiu OF Lading”→Bill Of Lading），
+           保留供应商自己的分区（Door to Port / Destination Charges），“from door … to door …” 认为 DOOR TO DOOR，
+           目的地费用放到 Destination 分区。
+         - 扫描速度：发票表头的多次重读同时进行、整页两次读取同时进行，多页 PDF 按电脑核心数同时扫描；结果不变。
+         - Email 改用 Power Automate（公司关掉 SMTP 也能寄）：User Management → E-mail notifications。所有 Email（Quotation 审批、AI verification、邀请、注册批准 / 拒绝、注册 code、忘记密码 code）
+           都由 BoilerMech 写好（样式在 BoilerMech），交给 autopro 的 flow 用 Outlook 寄出；Supabase 只存资料和寄信记录，不寄信。
+           做一次 flow（用 autopro 登入 make.powerautomate.com，autopro 有 Premium）：
+             1. Create → Instant cloud flow → 选 “When an HTTP request is received”。
+             2. Who can trigger the flow = Anyone；Request Body JSON Schema：在 BoilerMech 按 “Copy the schema” 贴进去。
+             3. 加 Office 365 Outlook “Send an email (V2)”：To = to，Subject = subject，Body 按 </> 放 html；From 留空。
+             4. 加 Response，Status code 200。
+             5. Save → 复制第一步的 HTTP URL 贴进 BoilerMech 的 “Flow HTTP URL”，Sender address 填 autopro@boilermech.com，
+                按 Save and send a test。
+           HTTP URL 里面有钥匙：当密码看待，不要转发（BoilerMech 加密存起来，不会再显示）。
+           测试失败时页面会写原因；Power Automate 的 28-day run history 也看得到每一次。
+         - 全部 Email 流程（都经过 autopro 的 Power Automate flow）：
+           · AI Verification：user 完成 → manager 收到 “Action needed”，user 收到确认（已送给 manager）；
+             manager 送 COO → COO 收到 “Action needed”，manager 收到确认，user 收到 “现在在 COO”，其他 manager 收到 “已处理”；
+             manager 退回 → user 要改，manager 收到确认；COO 退回 / 撤回批准 → manager 要处理，user 知道，COO 收到确认；
+             COO 批准 → user、manager 都收到，COO 收到确认。
+           · Quotation：一样 —— user 送 manager → manager 要 review、user 确认；manager 送 COO（或自己准备直接送）→ COO 要批、
+             manager 确认、准备的人知道；退回 / COO 拒绝 → 准备的人要改；COO finalize → 准备的人和 manager 都收到，COO 确认。
+           · 帐号：注册 code → 验证后 “已收到，等批准” + Admin “Action needed” → 批准 / 拒绝通知；
+             邀请 → 接受后 “帐号好了” + 邀请的 Admin 收到 “已接受”；忘记密码 code → “密码已改”；My Profile 改密码 → “密码已改”；
+             密码连续打错 → “登入暂停 10 分钟”；Admin 改 role / 停用 / 改登入 Email / 设密码 → 本人收到 “帐号已改”。
+           · 没有 COO（或那个角色没人）时，Admin 代收要处理的信；没有 Email 的帐号只在 Approvals（铃铛）看到。
+           · “Send one of each e-mail” 会把每一种信都寄一封给你看。
+         - E-mail notifications 只剩 Power Automate：Mail account (SMTP)、Microsoft 365 (Graph)、Supabase e-mails 都删掉了。
+           按 Save 之后旧的 Gmail 帐号和密码会从 BoilerMech 清掉。Supabase 不再寄任何 Email（以后也不用 Supabase access token）。
+         - Quotation 跟着 invoice 一起 finalize 和 lock（新流程）：
+           1. User 准备 quotation → 送 Manager（Send to Manager）。
+           2. Manager 检查 → 按 “✓ Approve · wait for invoice”。Quotation 变成 “Manager Approved”（Library 有一格
+              “Waiting for invoice”），这时候锁住不能改；COO 这一步先不动。Manager 可以按 “Withdraw approval” 拿回来改。
+              Manager 自己准备的 quotation 可以直接 Approve。
+           3. 货到、invoice 到了 → User 在 AI Verification 扫描 invoice、对比、写解释 → Manager → COO。
+           4. COO 把这个 quotation 的所有 invoice 都 Approve 之后，quotation 自动 Finalized & locked，
+              winning supplier = invoice 的供应商；历史写 “Invoice … approved by the COO in AI Verification”，
+              准备的人和 manager 都收到 Email。还有别的 invoice 没批的话，quotation 等最后一张。
+           5. COO 撤回 invoice 的批准 → 这个 quotation 回到 “Manager Approved”，等 invoice 再批。
+           Invoice 先批好、quotation 后来才 Approve 的话，Manager 一按 Approve 就直接 Finalized。
+           以前已经在 “COO Review” 的 quotation 照旧由 COO 手动 finalize。
+         - 文件夹整理（GitHub 版本一样）：最外面只有 README.md（英文说明）、START_HERE_WINDOWS.bat、app、docs。
+           系统全部在 app 文件夹里，.env.postgres / .env.supabase.postgres 也放在 app 里；照样双击外面的
+           START_HERE_WINDOWS.bat 启动。这份中文说明搬到 docs/CHANGELOG_zh.txt。
+         - Supplier Quote Aligner 读报价图片更稳（不同电脑的 OCR 读出来不一样）：
+           · 报价图片会用 4 种方式读：一般、放大、按栏、清理过的黑白图。系统选加起来等于印的总数（Total）的那一个，
+             几个读法结果一样的优先。只对得上 Subtotal 不算，要对得上最大的 Total。
+             全部都对不上时，选最接近印的总数的，黄色警告照样显示，要你检查。
+           · 上面那行会写用哪个 OCR（Tesseract / Windows OCR）、从几个读法里选的，还有有没有对上总数。
+           · 总数要对到 1 分钱：以前差 0.2% 也当对（RM 2,983 当成 RM 2,979）。
+           · 打了勾的费用比总数多，刚好多出一两行没有自己金额（Sub-Amount 空的）或者不是费用的行（地址读成 “4”）时，
+             这些行自动取消打勾并写明原因；有两种以上可能就不动，让你决定。
+           · “Destination Charges (MYR) - Labuan” 这种以州名结尾的标题，以前被当成地址跳过，费用掉进 Origin；现在是分区标题。
+           · Bintulu 的 e-mail 报价：货的体积读成条款里的 “3 M3”，现在读 “0.37M3”；LCL 的 equipment 用实际收费的
+             1 M3（最少 1 M3），不是 0.4。
+           · 测试：CJ 和 Bintulu 两个 .msg、模拟报价 33 张全对；故意缩小和压坏的图片 12 张里有 10 张选到对的读法，
+             另外 2 张还是对不上，显示警告。
+         - Historical Price Check（Quotation 里的 “Compare with history”）变快、变稳：
+           以前每次读 Excel 运输记录时，每一行都要问数据库 1–2 次（1,005 行 ≈ 2,000 次）。在 Supabase 上要等
+           将近一分钟或更久，过了 10 分钟又要再等一次。现在整份记录 2 次查询读完，测试里从 52.8 秒变成 0.4 秒。
+           · 系统一启动就先把 Excel 记录读进内存；之后在后台更新，按 History 不用等。
+           · 导入 Excel 或改分类之后会马上重新读。
+           · 打价钱时的提示（上次的价钱）只在资料真的有改变时才重新读。
+           · 最多等 60 秒，会显示已经等了几秒；数据库没回应时会说清楚，按一次就可以再试，不会一直卡在 “Checking…”。
+         - AI Verification “Review & add to Journey”：放进 Journey 的资料跟 Invoice Intelligence import 的一样——
+           加了罗厘费用（02x / 07x）的 Road km（查过的路线直接用 Google Maps 的数字，没查过的自动估算，自己输入的为准），
+           Journey 显示 km 和 RM/km；还有 project 编号（MP0815-xx → MP0815）、旧 shipment 编号、import key
+           （同一张 invoice 不会被 Invoice Intelligence 再 import 一次）、invoice 对账（印的 NET 和批准的 NET）。
+         - OCR 更稳（用真的 invoice / 报价测过，也用模拟的同款 invoice 和报价测过：CLS、FM、Unimaju、CJ 图片报价、
+           Email 文字报价，加歪斜、杂点、打勾、RECEIVED 印章、黑白扫描）：
+           · 单价：数量 × 单价一定等于金额；打勾把 “12.00” 读成 “1200” 时会改回来并写原因。
+           · CLS 的 “1,037.110 UNIT” 读成 1037.11（单价 397.00），以前读成 1。
+           · Unimaju 一类有 “金额 / 税率 / 税 / 含税金额” 的表：黑白扫描读错一个数字（583.00 读成 683.00）时，
+             用税率把三个数字对起来找回正确的 NET；数量格打勾（“10✓” 读成 1077）时用单价对回 10。
+           · Grand total 前面几个数字被盖住（2,002.74 读成 “002.74”）时，用每行的税对回来，并提醒去 PDF 看一下。
+           · Unimaju 印的 “PROJECT NO : JL2609-026/…” 是他们自己的 job 号码，不再当成 BoilerMech 的 project；
+             project 从盖章 / 记忆来，读不到就空着让你填（job 号码留在 supplierJobRef）。
+           · 表格下面的 SST summary 框（“SST-SV 6.00 % … ”）和读坏了的 TOTAL 行不会再被当成一笔费用。
+           · CNC 黑白扫描（“32.50 SV 6% 1.95 34.45”）：6% 读成 5% / 8% 时也用税对回 NET。
+           · W/M 数量少了小数点（“15 W/M” 其实是 1.5）时用单价对回 1.5；数量格读不出时用干净的数量 × 单价。
+           · CLS 的 footer：行加起来 = 印的 NET，而且 NET + SST = 印的应付金额，也算 “Amounts checked”。
+           · 一个跟 invoice 日期对不上的号码（例如从 B/L 号码或 SST 登记号读出来的 IV/1844/…）不会再当 invoice 号码；
+             读不到就空着让你填，不会填错的。
+           · 模拟器（同样格式、不同数字和扫描损坏）：CLS、FM、Unimaju（新加的，黑白扫描、勾在数量和单价旁边）。
+             最后一批 15 张：金额 112/112、合计 15/15、单价 110/112。
+           · 真的 43 页黑白扫描：Unimaju IVL-2609/125 现在加起来 = 印的 176,754.00，IVL-2609/134 = 24,860.00。
+             印得很淡、读不出来的页（例如 IVL-2609/124、IVL-2607/175）会显示 “Not proved yet”，要对着 PDF 检查。
+           · 彩色 invoice 的印章、勾和手写字先去掉再读表头，invoice 号码、日期、project 更准。
+           · CJ 的图片报价：深色底的分区标题读得到；目的地的费用（Destination charges）不会填进起运地那几行，
+             会放进新的 “Destination Charges” 分区；“at cost” 没有价钱的行不打勾。
+       · 第 22 版（1C22）——账号：邀请制、注册后直接去 Sign in、Supabase Users 和 Team accounts 一样：
+         - User Management → “+ Add user” 现在是 “Invite a new user”：Admin 只填 Email、名字、Role（和 module 权限），
+           按 “Send invitation email”。不用设密码，也没有 “Account active”。
+           对方收到邀请 Email → 按 “Create my account” → 自己设密码（两次，至少 12 个字）→ 自动跳到 Sign in，
+           Email 已经填好 → 登入。账号是 active，Role / 权限就是 Admin 选的。密码只有本人知道。
+         - 邀请链接只能用一次，7 天有效；链接本身不存在数据库（只存它的 hash）。
+         - “Invitations waiting” 列出还没接受的邀请：Resend（换新链接，旧的失效）/ Cancel。
+         - Email 寄不出去时（没设定或 Gmail 不通），页面会直接显示链接，按 Copy link 自己传给对方（WhatsApp 等）。
+         - 注册页：输入 Email code 之后不再停在 “Email verified” 那页，直接跳到 Sign in（Email 已填）。
+           Admin 还没批准时，她用对的密码登入会看到 “Your registration is waiting for administrator approval…”；
+           密码错只写 “Invalid username or password”。
+         - Supabase → Authentication → Users 以前是空的：BoilerMech 的账号存在自己的表 bm_users，Supabase 只用来寄注册 code，
+           所以两边不互通。现在 BoilerMech 会把每个账号同步成 Supabase user（已确认、同 Email、名字、role；
+           Supabase 那边的密码是随机的，没人知道，所以不能绕过 BoilerMech 登入）。
+           新增 / 接受邀请 / 批准注册 / 改 Email、名字或 Role / 删除账号，Supabase 都会自动跟着改。
+           User Management 最下面 “Supabase Authentication”：显示两边是否一样、按 “Sync with Supabase” 补齐旧账号；
+           只在 Supabase 有、BoilerMech 没有的 user 会列出来（正在注册的会注明），Admin 可以按 Remove。
+         - 需要你自己做一次（我不能替你贴密钥）：Supabase → Project Settings → API Keys → Secret keys →
+           复制 sb_secret_… → 在 .env.supabase.postgres 加一行  SUPABASE_SECRET_KEY=sb_secret_…  → 重开 BoilerMech
+           → User Management 按 “Sync with Supabase”。这个 key 权限很大：不要转发、不要贴到聊天里。
+           没加的话一切照常，只是 Supabase 那边不会同步（页面会写 “Not connected yet”）。
+       · 第 22 版（1C22）——Road km 在 Invoice Intelligence 自动填好：
+         - Step 03 每一笔拖车 / 送货费（Service Code 02x、07x）多了一格 “Road km”。填好 origin 和 destination
+           （invoice 上的，或这一笔 fee 自己的）之后，系统自动找出两地的行车公里数填进去，下面一行写 RM 每公里。
+           Import 时公里数跟着这笔费用存进数据库（anchors.distanceKm），Journey 的费用详情显示 “Road KM · RM per km”。
+         - 公里数从 OpenStreetMap 地图找地点 + 行车路线（免费，不用 API key）。地址里的 LOT / BLOCK / TEL 不拿去找；
+           找不到公司本身时用邮区 + 镇（例如 97000 Bintulu），这时会写 “between the towns — check”，请看一下。
+         - Origin 和 destination 隔着海（Subang → Bintulu 的 mill）：07x 送货算 “目的地的港口 → 工地”
+           （Bintulu Port、Kuantan Port、Tawau Port … 用港口闸门的位置），02x 拖车算 “工厂 → 出口港”，并写明。
+         - 自己在 “Road km” 输入的公里数为准（标 “Typed by a person”），同一条路线下一张 invoice 自动用这个数字。
+         - 上一版的 “All land fees · km & RM per km” 页面拿掉了（会把整条海运路线当成卡车路线）；Journey 不再自己猜公里数。
+       · 第 22 版（1C22）——Quotation 读 Outlook 邮件（.msg）里的报价表格：
+         - Outlook 存信时，表格只保留在压缩的 RTF 里；纯文字版本每一格都变成一行，所以以前读不到（4 行只读到 2 行，
+           UOM 也错）。现在把 RTF 解压、还原成表格，每一行保持一行。
+         - “RM80/BL”（RM 和数字连在一起）以前被当成表头；“RM 270/M3/TON” 现在是 W/M；“EST CHARGES BASED ON MIN 1M3”
+           认得是金额栏；fee 名称后面括号里的说明（DELIVERY TILL DOOR ONLY…）不会再让那一行变成 “不打勾”。
+         - 用 CLS 的 Bintulu 报价测过：4 行全部读到（Ocean freight 270 W/M、Bunker 47 W/M、BL fee 80 /BL、
+           Transport 900 /TRIP），加起来 = 报价上的 TOTAL CHARGES (before SST) RM 1,297.00 ✓。
+         - OCR：每次读字给 Tesseract 的时间乘 3（BM_OCR_TIMEOUT_FACTOR，可以改），慢一点的电脑不会因为某一次
+           读字超时就悄悄用比较差的读法。Invoice Intelligence、AI Verification、Quotation 的供应商文件和扫描的
+           packing list 都用到。
+       · 第 22 版（1C22）——费用底账里的 invoice 号码全部对过 PDF 原件（05112026094938-0001.pdf）：
+         - 以前从 Excel 带进来的号码有 OCR 错字（I 看成 1、IN 看成 /N、最后一个数字或月份错）。每一个都对着 PDF 的
+           图看过，改成 invoice 上印的号码；金额没有改（每张 invoice 的 NET 跟原件一样）。
+             CNC     129561/N → I29561IN（第 26 页）    129853/N → I29853IN（第 27 页）   129813/N → I29813IN（第 28 页）
+                     1298701/N → I29870IN（第 29 页）   129871/N → I29871IN（第 30 页）   129816/N → I29816IN（第 31 页）
+                     E67519/N → E67519IN（第 38–39 页），BILL DATE 也改成 07/09/2026（以前写 2026-07-07）
+             ENG THAI ET2607/0704 → ET2607/0705（第 17 页）   ET2607/D078 → ET2607/D079（第 18 页）
+             UNIMAJU IVL-2809/125 → IVL-2609/125（第 10–11 页）   IVL-2609/132 → IVL-2609/133（第 19–20 页）
+         - IVL-2609/134（第 21 页）和 YID26040084（第 43 页）本来就对，只是以前标着 “号码有冲突”；现在标为已对过原件。
+           旧的对照表把 S13 写成 IVL-2609/124（那是 S07 的号码），也改正了。
+         - 每一笔改过的 fee 都留着 Excel 原来的号码（excelInvoiceRef），说明写在 invoiceAuditNote。
+         - OCR：invoice 号码里有年月的（例如 IVL-2609/… = 2026 年 9 月），日期的几种读法打平手时，用号码的年月决定
+           （以前 24/09 被读成 24/08）；日期只有年份不可能（30/07/2028）而号码写 2607 时，年份改成 2026。两种都会在
+           step 02 上面写一行黄色提示 “Check the invoice number and date on the PDF”。
+         - OCR：同一个 PDF 里同一家 supplier 的流水号会跟着日期往上走（CNC I29813IN 11/09 → I29853IN 30/09）。
+           号码跟日期对不上时：只有一种看错的数字能对上就改过来并写明；不只一种就不改，只提醒要对 PDF。
+         - OCR 稳定：每一页的时间从 40 秒放宽到 150 秒（在公司手提电脑上 4 页同时读、加上 300 dpi 再读一次，
+           40 秒不够，30th Nov 14 页有 11 页被切掉）。还是超时的那一页会自动用较快的方式再读一次，并写黄色提示
+           请你对 PDF；不会再整页空白。要改秒数：.env.postgres 加一行 BM_OCR_PAGE_SECONDS=200。
+         - 保险单（Allianz debit note）：以前把 “Total Amount Payable (including Service Tax …)” 当成税额；现在税额是
+           “Service Tax Payable” 那一行，“Premium Payable Excluding Service Tax” 当作不含税总额来验证金额。
+         - Service Code：invoice 上印着 “DESTINATION CHARGES:” 这种标题时，标题下面的 fee 自动归到 destination
+           （06A / 06B / 06C / 07A），标题上面的归 origin（例如 B/L FEE 是 04A，不是 06A）。
+         - Import 时所有列在 Service Code 清单里的代码都可以用（以前 07A 等还没有记录的代码会被挡下：
+           “enter valid description and Service Code”）。
+         - 保险单 “Total Payable (Rounded)” 是四舍五入到 5 仙的数，不再拿来推算不含税金额（以前推出 6,331.99，
+           让副本页变成另一张没有号码的 invoice）；“Total Sum Insured” 不当成总额。
+         - FM Global 的号码只有年份（01PAGIN26…），不再误报 “says month … but the date reads …”。
+         - 新版第一次启动时，数据库里的费用底账会自动换成改正后的版本；你自己改过或 import 过、还用旧号码的记录，
+           打开时也会自动改正（不会动到别的 invoice）。
+       · 第 21 版（1C21）——Invoice Intelligence 读得准、读得稳，而且会记住每一家 supplier 的格式：
+         - 用你所有的 PDF 测过（30th Nov、18th Nov、17th Nov、13th Nov、05112026094938-0001 共 90 页）：每一页都再用
+           300 dpi 读一次（第一次只读 170 dpi，比扫描仪的 200 dpi 还低），黑白扫描的点阵字（CNC）再读一份稍微模糊的版本。
+         - 每家 supplier 的 invoice number 格式都记住了（Unimaju IVL-2609/124、CNC I29561IN / E67892IN、FM 01PAGIN…S、
+           QEL QELF…、LUX L-INV…、Eng Thai ET2607/0705 等 16 家）：OCR 读成 WL-、IML-、TVL- 也会改回 IVL-；同一张
+           invoice 的两页如果号码只差一个容易看错的数字（2607 / 2807），会合成一张，并提醒你检查号码。
+         - 每一行都自己证明自己的金额：数量 × 单价、6 % 税、含税总额、USD × 汇率——两样对得上才算 “proved”。
+           整张 invoice 的行加起来要等于印出来的 total；行号中间少了一行（1、2、5…）就不算对；只差一个读不清的
+           格子可以用 total 算出来，两个以上就不猜。
+         - Step 03 每张 invoice 上面有一行：绿色 “✓ Amounts checked … add up to the printed total” = 已经对过；
+           黄色 “⚠ Not proved yet” = 扫描太模糊，没办法证明，请对着 PDF 一行一行看金额。
+         - 保险的 Debit Note：后面的 Schedule / Premium note 页不会再算一次；“Service Tax Payable” 是税，不是 fee。
+           同一张 invoice 扫了两次（FM 01PAGIN26021811S 第 36、37 页）也只算一次。
+         - 结果（同样的 PDF，跟已经确认过的资料比）：30th Nov 13/13、18th Nov 12/12、17th Nov 5/5、13th Nov 4/4 张
+           invoice 的每一个金额都对。05112026094938-0001（43 页，旧的黑白扫描）：31 张里 23 张每个金额都对而且号码也对，
+           另外 2 张金额对、号码有一个数字读错（Step 02 会提醒检查号码）。
+         - 还要人看的（系统会显示黄色 “⚠ Not proved yet”，不会当成已经对过）：这份旧扫描里 Unimaju 的 4 张大表格
+           （IVL-2609/125、/124、2607/175、2609/134）和 CNC I29853IN——字太小、200 dpi 黑白，有几格读错，
+           请对着 PDF 改那几行。以后的 invoice 请尽量用 300 dpi、灰阶（不要黑白）扫描，准确度会高很多。
+         - 没有证明的金额绝不会显示成 ✓：在所有测试里，没有一张 invoice 被错误地标成 “Amounts checked”。
+         - 金额：每一张 invoice 的 fee 行都要加起来等于印出来的 total（或 total + SST = grand total）才算读对；
+           读不对时会换另一种读法（一般表格读法、按位置读）再对一次，多页的 invoice（行在第 1 页、total 在第 2 页）
+           会把几页合起来对。用 30th Nov 的 14 页 PDF 测：13 张 invoice 的每一个金额都对（以前大约只有 3 张对）。
+           Invoice 的 NET / SST / Gross 也跟着读对的行走（例如 NET 331.66 + SST 19.90 = 351.56），对不上的税不会乱填。
+         - Fee 名称：去掉数量 / 单位 / 价钱 / 盖章的字（“47.390UNIT 7.90”、“PRICE/QTY CHECKED”、“SFRL SST” 等），
+           OCR 常见的错字也改好（DIO FEE → D/O FEE、BIL → B/L、PBO908 → PB0908、Ist → 1st）。
+           Vanguard 的 “Job : LCL Fumigation - ST7111” 会接到下面那一行（“… — Charges for 1st 10m3”）。
+         - 日期：“Document Date” 下一行的日期（FTL）、斜线被读成 1 的日期（“25111/2026” → 25/11/2026）都读得到。
+           Vanguard：invoice date 是 “PIC :” 上面那个 DATE；“Being charge for the job carried out on” 下面的 Date 是 job date。
+         - Project number：
+           · 印在 invoice 上的（PROJECT NO、Vanguard 的 Job 行）直接用；一行 fee 写着另一个 project（例如
+             “Extra Certificate (PB0818)”）那一行就用那个 project。
+           · 红色 INVOICE CERTIFICATION 章里手写的 PROJ NO.：系统会找到那个章、把那一格剪下来，放在 step 02 的
+             Project Number 旁边（看图就知道写什么）。手写字 Tesseract 读不了，所以系统是 “学” 写字的人的笔迹：
+             每 import 一张 invoice，那一格里每个字（例如 S、T、7、1、1、5）就存进数据库（只存 12×12 的小图，不存 PDF）。
+             学得越多，读得越准；读到的号码会写 “suggested — compare with the picture”，有把握时才写 “read ✓”。
+             还没学过的写法不会乱猜（显示 “handwriting not learned yet”），请照图输入一次。
+           · 同一个 container 号码以后再出现，会自动带出之前确认的 project。
+         - 记住 supplier 的格式（表 bm_invoice_memory、bm_stamp_glyphs）：每次 import 后记住这家 supplier 确认过的 fee
+           名称、你改过的 OCR 字（例如 “Trandport Charges” 改成 “Transport Charges”，下次同一家自动改好）、哪种读法
+           对得上 total。只存文字和代码，不存金额、不存 PDF。
+         - Service Code / segment 不会再空着：系统按 fee 名称自动归类（约 70 种费用 → 01A … 08A），也分 origin /
+           destination（例如 “SMK FEE - DESTINATION” 之后的 fee 算 destination；D/O 一定是 06A）。原因写在
+           “Classification”，用户还是可以改。
+         - Step 02 选 Invoice 1，step 03 只显示 Invoice 1 的 fee；上面有 “← Previous / Next →”，import 完按
+           “Review next invoice” 会直接跳到下一张。
+         - Email：
+           · Forgot password 的信改成跟 approval 信一样的样子，而且整封信（标题、内文、连结）都没有 “password” 和
+             “code” 这两个字（标题：“BoilerMech · your sign-in help request — 名字”，信里写 “Number”，连结是
+             /sign-in-help.html）——Microsoft 365 会把外面 Gmail 寄来、写着 password reset code 的信当成钓鱼信。
+           · User Management → E-mail notifications 多了一个按钮 “Send one of each e-mail”：把 approval 信、sign-in help
+             信、注册信、帐号批准信各寄一封到你填的地址（例如 shiulj@boilermech.com），看哪一封没到，就知道公司的
+             邮件过滤挡的是哪一种。“Recent e-mails” 会列出每一封的结果。
+           · 全部 Email 流程再测一次（本机测试邮箱）：AI Verification 10/10、Quotation 17/17、Approvals 铃铛 19/19、
+             注册 / Forgot password / 帐号批准 18/18。
+         - Fee 下面那些技术说明（“NET / SST / Gross printed cells reconcile …”、“V44A targeted table OCR …” 等）不再
+           显示；只有真的要用户处理的（金额读不到、加起来不对）才显示。完整说明还在 “Export review JSON” 里。
+       · 第 20 版（1C20）——换新版本 Email 不会再 “not set up”，注册用 Supabase Authentication 寄码：
+         - 为什么上一版出现 “E-mail is not set up on the server yet”：Email 帐号只存在旧文件夹的 .env.mail 里，
+           解压到新文件夹就没有了。现在 Email 设定也加密存在 Supabase 数据库里（表 bm_app_settings）：
+           · 服务器启动时：这个文件夹有 .env.mail → 存一份到数据库；没有 → 从数据库拿回来；数据库也没有 → 自动找旁边
+             旧的 BoilerMech 文件夹里的 .env.mail（黑色窗口会写 “E-mail settings: …”）。
+           · 所以以后换版本，不用再复制 .env.mail，也不用重新输入密码。
+         - 注册（Create account）：
+           · 按 Create account → Supabase Authentication 用 boilermechnotify@gmail.com 寄一封 “Your BoilerMech verification
+             code”（Supabase 的 “Confirm sign up” template，BoilerMech 的设计）。对方把 8 位数的 code 输入注册页，
+             Supabase 检查正确后，Email 才算验证。
+           · 验证后：每个 Admin 收到 Email “Action needed · New registration: 名字”，可以去 User Management 批准（选
+             User / Manager / COO）或拒绝。
+           · 批准后：对方收到 “Your BoilerMech account is active”（写明角色和登入按钮）；拒绝后：收到通知和原因。
+           · 密码仍然只存在 BoilerMech（加密），Supabase 只用来证明 Email 是本人的。
+           · Supabase 寄不出去时：用 BoilerMech 自己的 Email 寄 6 位数 code；两个都不行时，由 Admin 当面确认本人。
+         - Approvals 铃铛（上方 “Approvals”）：User / Manager / COO 都测过——有新的步骤会显示数字；点一项会直接打开那张
+           invoice review 或 quotation（就算那一页已经开着也会跳过去）；“To do:” 一行写明你要做什么；Mark all read 会清掉数字。
+         - 每一步的 Email 都测过（真的服务器、真的寄信流程）：
+           AI Verification：User 送出 → Manager；Manager 退回 → User；Manager 送 COO → COO（approve 或 reject）；COO reject
+           → Manager（要处理）+ User（通知）；COO approve → User + Manager；COO 撤回批准 → Manager。
+           Quotation：User → Manager；Manager → COO；COO reject → 做报价的人（要处理）+ Manager（通知）；COO approve → 两人。
+         - 每封 Email 都有 BoilerMech Energy 的 logo（夹在信里面，不用另外下载图片），页尾写明是公司系统自动寄的。
+           Supabase 的六封信也换上同一个 logo（图放在 Supabase Storage 的公开 bucket “email-assets”）。
+         - 首页的 “Needs attention”（0 invoice reviews waiting · 1 quotation in review · 1 packing list to check）已删除。
+         - Historical Price Check 的 fee 名称对照（fee_map.py）：同一种费用的各种写法都认得出来，例如
+           Haulage = Hualage = Transportation = Trucking = Lorry = Container haulage = Delivery = Pick up；
+           O/F = Sea Frt = Ocean freight = Transportation (sea)；THC = Terminal handling；B/L = Bill of lading；
+           CMC = Container maintanence；EBS = BRS = Emergency bunker；LSF = LSS …（约 70 种费用）。
+           但不同的费用不会混在一起：THC ≠ THC rate increase、Haulage ≠ Haulage recovery、B/L ≠ B/L amendment、
+           20'GP ≠ 40'HC、10 吨 ≠ 3 吨、DG 和非 DG 分开、Origin 和 Destination 分开。
+           Fee 名称里写的路线也会用上：“Transport BSB to Soon Hoe Packing” → 起点 BSB（Boilermech Subang）、
+           终点 Soon Hoe Packing（是地点，不是 packing 费用）。Westport / Northport = Port Klang。
+           运输费用会自动一起查 Excel 的 Land to Land 记录；同费用同路线的记录会打开显示，并给出每趟的参考价钱
+           （标明 “guide only”：没有逐项核实，所以不算正式的可比价）。每一行都写 “≙ 认成什么费用”。
+           其他 history（Cost history、AI Verification 的 history）也用同一份对照。
+         - Forgot password：测过——Email 会寄到帐号的 Email（大小写都可以），code 可以改密码，改了能登入；不存在的
+           Email 不会寄信（画面讲同一句话，不透露帐号存不存在）。注册：code → 验证 → Admin 收到 “New registration”
+           → 批准 / 拒绝 → 对方收到通知，批准后能登入。
+         - User Management → E-mail notifications → “Recent e-mails”：每一封寄出 / 失败的信（寄给谁、什么信、结果、
+           失败原因），不显示 code。显示 “Sent” 但对方没收到 = 在对方的 Junk 或公司 Microsoft 365 的隔离区：请 IT 把
+           boilermechnotify@gmail.com 加进允许寄件人。
+         - 公司邮箱收不到 Forgot password 的 code、却收得到测试信：Microsoft 365 会把外面 Gmail 寄来、写着 “Password reset
+           code” 的信当成钓鱼信拦下。现在 code 信的标题改成 “BoilerMech · your one-time code”，内容也不再像重设密码的
+           钓鱼信。另外 Admin 在 User Management 每个帐号都有 “Reset code” 按钮（以前只有没设 Email 时才有）：
+           直接产生一组 30 分钟有效的 code，当面或电话交给同事。
+         - Email 设定：Chrome 不会再把你的登入帐号自动填进 “Account (sign-in)”；用 Gmail 时帐号一定是 Gmail 地址本身。
+         - Supabase → Authentication → Emails → SMTP Settings 的 Password 已经换成 Gmail 的 App password（和 BoilerMech
+           用的同一个），Supabase 试寄注册 code 成功。以后换 App password 时，两个地方都要换。
+       · 第 19 版（1C19）——AI Verification 和 Quotation 的审批 Email，一步接一步：
+         - 用 boilermechnotify@gmail.com 寄（就是 User Management → E-mail notifications 里的设定）。
+         - AI Verification：
+           · User 按 “Submit to Manager” → Manager 收到 Email “Action needed · Invoice review … — waiting for your check”，
+             写明要做什么（检查后送 COO，或退回 User）。
+           · Manager 按 “Send to COO” → COO 收到 Email “… — waiting for your approval”，写 “Please approve or reject it.”，
+             按钮是 “Open to approve or reject”，直接打开这一张 invoice。
+           · COO 按 “✓ Approve · finalize” → User 和 Manager 收到 “approved by the COO”（通知，不用做什么）。
+           · COO 按 “✕ Reject · return to Manager”（要写原因）→ Manager 收到 “Action needed … rejected by the COO”
+             和原因；User 也收到一封通知。Manager 改好再送 COO，COO 又会收到 Email。
+           · Manager 退回 User → User 收到 Email，请他改好再送。
+         - Quotation：User 送 Manager Review → Manager 收到；Manager 送 COO Review → COO 收到（approve 或 reject）；
+           COO 按 “✓ Approve · Finalize & Lock” → 做报价的人和 Manager 收到；COO 按 “✕ Reject · Send Back”（要写原因）
+           → 做报价的人收到 “Action needed … rejected by the COO”，Manager 也收到通知。
+         - 要你做事的 Email 标题以 “Action needed ·” 开头；只是通知的以 “BoilerMech ·” 开头。按的人自己不会收到。
+         - 每封 Email 也会出现在系统上方的 “Approvals” 铃铛里。
+         - Email 会寄到每个账号的 Recovery email（User Management 里）。请把 Manager / COO / User 改成真的人的 Email。
+         - Email 里的按钮网址用 “Link address”（E-mail notifications 里）。Manager / COO 在别的电脑看 Email 时，要填
+           服务器那台电脑的网络地址（例如 http://192.168.1.20:18765），不能是 127.0.0.1。
+       · 第 18 版（1C18）——Email 实际寄通（Gmail）、Outlook 里也好看：
+         - 现在的设定：BoilerMech 用 boilermechnotify@gmail.com 寄（smtp.gmail.com、587、STARTTLS、Gmail App password），
+           测试 Email 已经收到。Supabase 的 SMTP 也是同一个 Gmail，六个 template、标题和 Site URL（http://127.0.0.1:18765）都已写好。
+         - 公司的 Microsoft 365（shiulj@、autopro@）把 “Authenticated SMTP” 整个公司关掉了（5.7.139 … for the Tenant），
+           要 IT 管理员打开才能用公司邮箱寄。打开后在 User Management 改回 smtp.office365.com 就行。
+         - Email 的设计改成 Outlook（Windows）也能正确显示：按钮、底色、间距、字体都用 Outlook 看得懂的写法，Gmail、
+           手机上也一样。Supabase 的六个 template 也换成这个新版。
+         - 错误信息更清楚：Gmail 用了平常的密码时会直接说 “要 App password（16 个字母），你存的是 13 个字”；Microsoft 365
+           整个公司关掉时会写 “密码和服务器都对，是公司关掉了 Authenticated SMTP”；Supabase token 贴错时会写贴了几个字。
+         - 注意：Manager / COO / User 这三个账号的 Email 现在是 bbb222@gmail.com、CCC111@gmail.com、aaa111@gmail.com
+           这种测试地址。审批通知会寄到这些地址——请在 User Management 改成真正的人的 Email。
+       · 第 17 版（1C17）——Email 通知最终版、Supabase 一键设定、灰色彻底去掉：
+         - 灰色还在的原因：你的浏览器还在用以前存下来的旧样式文件（那几个文件的网址没变，浏览器就不去拿新的）。
+           这一版每一个 JS / CSS 的网址都换了新的版本号（连以前没有版本号的 features_and_themes.css 等也加上），
+           打开就是新的深蓝配色；以后每一版都会再换。Journey 第 08 站（Site Operations）原本是灰色，也换成橄榄绿。
+           万一还看到灰色，按一次 Ctrl + F5。
+         - Email（User Management → E-mail notifications）：
+           · 上次出现 “Email verification is temporarily unavailable” 是因为还没按 Save 就按了 Send test（设定还没存进去）。
+             现在只有一个主按钮 “Save and send a test”：先保存，再马上寄一封测试 Email 给你。
+           · 寄不出去时会写清楚原因和怎么修，例如 Microsoft 365 关掉了 “Authenticated SMTP”、密码不对、公司开了
+             Security defaults、寄件人不是这个账号、防火墙挡了 587 端口——不会再只写一句 “unavailable”。
+           · 两种寄法：
+             1. Mail account (SMTP)：Microsoft 365 / Outlook、Gmail、Resend、Brevo 或公司的邮件服务器。
+                你的设定：Microsoft 365 / Outlook、smtp.office365.com、587、STARTTLS、Account 和 Sender 都填
+                shiulj@boilermech.com、Password 填这个邮箱的密码（有两步验证的话用 app password）。
+             2. Microsoft 365 (Graph)：如果公司 Microsoft 365 不允许用密码寄 SMTP（Security defaults），或之后 Microsoft
+                把它关掉（Microsoft 说 2026 年 12 月底起预设关掉，管理员可以再打开），就用这个：在 entra.microsoft.com
+                建一个 App registration，给 Mail.Send 权限，把 Tenant ID、Client ID、Client secret 填进来（页面上有步骤）。
+           · Email 的寄件人名称是 “BoilerMech Logistics”，可以改；Email 都有日期、编号，并标明是系统自动寄的（对方的
+             自动回复不会寄回来）。
+           · “Link address in e-mails” 空白 = 每台电脑打开自己的 BoilerMech（现在的用法）；只有大家都连同一台服务器时才填。
+           · AI Verification 和 Quotation 每一步都会寄：交给 Manager、交给 COO、退回、批准。每个账号要有 Email。
+         - Supabase 一键设定（同一页最下面 “Supabase e-mails”）：
+           Supabase 自己只寄它的登入 Email（Confirm sign up、Invite、Magic link、Change e-mail、Reset password、
+           Reauthentication），审批通知是 BoilerMech 自己寄的；Supabase 没有自己的 SMTP 时一小时只寄两封、只寄给项目团队，
+           也不让你改 template。做法：
+             1. 先在上面把 Email 设定好，测试 Email 收到了。
+             2. 打开 supabase.com → Account → Access Tokens → Generate new token，复制（sbp_ 开头）。
+             3. 贴进 “Set up Supabase e-mails” 按按钮：BoilerMech 会在你的 Supabase 项目里打开 custom SMTP（用同一个邮箱）、
+                写好六个 BoilerMech 样式的 template 和标题、设好 Site URL。Token 只用这一次，不会存起来，之后可以在 Supabase 删掉。
+           也可以展开 “Or paste them by hand” 自己复制贴上。
+         - 测试：在测试机上开一个邮件服务器，真的走一次 STARTTLS、登入、寄信：AI Verification 交给 Manager、Quotation 交给
+           COO、Quotation 批准，三种 Email 都送到对的人，标题、寄件人、内容和 “Open in BoilerMech” 链接都对；Graph 和
+           Supabase 的流程也用模拟的 Microsoft / Supabase 测过（这里连不到外网，真正寄送要在你的电脑上按测试）。
+       · 第 16 版（1C16）——审批通知、全部去掉灰色、亮色 Journey、扫描更准、3D 全屏：
+         - 审批通知（AI Verification 和 Quotation）：User 交给 Manager、Manager 交给 COO、退回、批准的时候，系统会自动
+           通知要处理的人：
+           · 顶部多了一个 “Approvals” 铃铛，数字是还没看的通知；点一条就直接打开那张发票审核或那份报价。
+           · 在 User Management → “E-mail notifications” 填好公司的邮件账号（Microsoft 365 / Outlook、Gmail，或公司的
+             SMTP），按 “Send test e-mail” 试寄一封；之后每一步都会同时寄 Email 给对方，Email 里有链接，点了登入后
+             直接打开那一张。每个账号要有 Email（Recovery email 那一栏）。
+           · 还没设定 Email 的时候：对方一样会在铃铛看到；按下提交的人会看到 “Notification sent” 告诉他通知了谁，
+             还有一个 “Send them an e-mail now” 链接，会用自己的邮件程序打开一封已经写好的 Email（收件人、标题、内容、链接）。
+           · 通知谁：交给 Manager → 所有 Manager；交给 COO → COO；退回 → 做这张的人（或 Manager）；批准 → 做这张的人和
+             Manager。按按钮的人自己不会收到；如果还没有 COO（或 Manager）账号，就通知 Administrator，不会没人看到。
+           · Email 寄不出去不会影响审批本身，铃铛里会写 “e-mail failed”。邮件密码存在 .env.mail，不会显示出来，也不要转发。
+           · “Link address in e-mails” 填别的电脑打开 BoilerMech 用的地址（例如 http://192.168.1.20:18765，不是 127.0.0.1），
+             Email 里的 “Open in BoilerMech” 才能在别人的电脑打开。
+         - Email 的设计：所有 Email（审批通知、注册 / 重设密码的验证码）都换成同一个 BoilerMech 样式——深蓝品牌字、
+           青绿到蓝的线条、白色卡片、清楚的资料表和大按钮，手机也看得清楚；同时附纯文字版本。
+           在 User Management → E-mail notifications 按 “Approval e-mail” / “Sign-up code” 可以先看样子。
+         - Supabase：Supabase 的 Authentication → Emails 只负责 Supabase 自己的登入 Email（Confirm sign up、Invite user、
+           Magic link、Change email、Reset password、Reauthentication），它不能寄 “发票等你审核” 这种通知；而且
+           Supabase 要先设定自己的 SMTP 才让你改 template（你截图里的 “Set up custom SMTP to edit templates”）。所以做法是：
+           1. 用同一个邮件账号（例如 Resend——有免费方案，Supabase 的文件也列为可以用的服务；或公司的 Microsoft 365 / Gmail）。
+           2. Supabase → Authentication → Emails → SMTP Settings：打开 Enable custom SMTP，填 Host / Port / Username /
+              Password / Sender email，Sender name 写 BoilerMech Logistics。（Resend：smtp.resend.com，465，用户名 resend，
+              密码是 Resend 的 API key，寄件人要用在 Resend 验证过的网域。）
+           3. 同样的资料填到 BoilerMech 的 User Management → E-mail notifications（选 “Resend (also for Supabase)” 会自动
+              填 server / port / 用户名），按 Send test e-mail。
+           4. 在同一页打开 “Supabase Authentication e-mails”：每个 template 按 Copy subject / Copy HTML，贴到 Supabase
+              Templates 的 Subject 和 Body，Save。Preview 可以先看。六个都已经做成 BoilerMech 的样式，Supabase 的变数
+              （{{ .ConfirmationURL }}、{{ .Token }}、{{ .Email }} …）都保留好。
+           5. Supabase → Authentication → URL Configuration 的 Site URL 填大家打开 BoilerMech 的地址。
+           注意：我这边连不到你们的 Supabase 帐号，所以上面 Supabase 网页里的设定要你按步骤贴进去（几分钟）。
+         - Excel Import Center 之后按 Packing List，页面不会再卡在 Excel Import（测试了 12 个页面之间来回切换 132 种组合）。
+         - 暗色模式：剩下的灰色和黑色（例如 Journey 费用卡里黑黑的金额框、透明黑色的底、比较暗淡的灰蓝）全部换成同色系
+           的深蓝 / 海军蓝；index 和各页面里面的样式也一起改。亮色模式维持原样。
+         - Journey 的 3D 在亮色模式变成 “白天” 的版本：蓝天、亮蓝绿色的海、白色的小岛，上面的标签和 “Needs attention”
+           也换成白色；暗色模式还是原来的黄昏。
+         - 扫描（OCR）更准：复印机扫描的发票，满版的小黑点会先去掉再读（不再先锐化）；同一个发票号码两次读到
+           TI2699498 / T12690498 这种只差相似字的情况，不再因为 “号码不一样” 而丢掉比较清楚的那一次；“1, 551.50” 这种
+           逗号后多一个空格、“+SET” 这种单位前的小点也能读；描述后面的乱码（“OCEAN FREIGHT err I FH AES”）会去掉。
+           合成发票测试（16 张、108 行，不是你们真的文件）：
+             文字 PDF 108/108，清晰扫描 106 → 108，复印机 92 → 104，黑白 108/108，歪斜 106 → 108，手机拍照 96 → 104；
+             每一种品质都没有 “读错了却没提示” 的金额，读不准的还是会标出来让人对 PDF。
+         - 3D packing 的单个 package 画面：
+           · 加了 “Full screen” 按钮（右上角工具列），全屏看那个 package，再按一次或 Esc 回来。
+           · 工具列（3D / Top / Side / End、Room / Figure / Crate）在窄的画面会自动换行，不会被切掉。
+           · 镜头会按画面的宽度对准，1.75 m 的人和整个木箱都在画面里（以前窄画面会切到 “.75 m”）。
+           · Package 的名字显示完整（最多两行），鼠标停在上面看到全部。
+       · 第 15 版（1C15）——没有灰色、开场不显示数字、Packing List 更清楚：
+         - 开场最后一张卡不再显示 “几张发票 · 几个号码” 之类的数字，改成四个功能介绍（Invoice checks、Quotations、
+           Packing lists、Journey & insights），每个有一个蓝色图标和一句说明。
+         - 整个系统的暗色模式去掉灰色：所有中间亮度的灰色（背景、边框、按钮、表格行、文字底色）都换成同样亮度的
+           深蓝 / 石板蓝，跟整体配色一致。亮色模式保持原样（只有很少数的中间灰也换成淡蓝灰，看起来几乎一样）。
+         - Category comparison 加了筛选：“+ and −”（全部）、“Only + bigger”（只看变大的）、“Only − smaller”（只看变小的）；
+           “At least” 选最少差多少 m³（0.5 / 1 / 5 / 10），“Order” 可以按表格顺序或按差多少排；右边显示一共多大 / 多小。
+         - Saved shipments 加了搜索框：打 shipment 名、客户、型号、供应商，或者清单里面的任何东西（例如 drum、firebrick），
+           符合的 shipment 马上留下来，旁边写 “contains …” 告诉你是哪一样东西对上；没有符合时会说明。
+         - All packages 重新排：
+           · 数量（Quantity）变成第三栏，大字显示 “2,688 pcs”，下面小字 “84 pcs per crate” 或 “9 item lines”；
+             可以按数量排序。Packed by 和 Package 号码不再折行，栏位对齐。
+           · 点一个 package 打开，里面的东西变成一个小表格：# / Item / Qty / Unit，数量靠右对齐、粗体，一眼看得到。
+           · 搜索某样东西（例如 tube）时，符合的 package 下面会直接显示那样东西和它的数量，不用一个个打开。
+           · 新的 “By item · quantities” 视图：每样东西只出现一次，显示总数量（把所有 package 里的加起来）、单位、
+             在几个 package、哪几个 package、谁包装的；可以搜索，也可以 Export 成 CSV。
+         - Insights 的地图换回之前的平面版本（去掉第 12 版的立体地形），亮色和暗色模式都一样。
+       · 第 14 版（1C14）——开场 3D 动画改成 “一张会动的 3D 地图”（参考物流公司 3D 官网的做法）：
+         - 登入后的开场不再是一段段剪接的黄昏影片，而是一整张明亮的微缩世界地图：白色的地面和建筑、BoilerMech 蓝色
+           做唯一的品牌色、青绿色的低多边形树、亮蓝色的海（海面上有慢慢飘动的浅色光纹）、柔和的影子，远近有一点
+           “移轴摄影” 的模糊，看起来像精致的模型。
+         - 一张地图上有六个地方：Subang 的 BoilerMech 工厂（厂房上有 BoilerMech 招牌、装货口停着蓝色货车、厂房一边切开
+           看得到里面的天车和锅炉）、翻山的公路（绿色山丘、成片的树林、油棕园、小村子）、Port Klang（白色岸桥、
+           蓝色轮胎吊、集装箱堆场）、大海（小岛、灯塔、浮标、另一艘船）、目的港（蓝色的港口门座起重机）、
+           油棕厂工地（锅炉房钢架、烟囱、油罐、污水池、履带吊、四周的油棕园）。
+         - 同一个锅炉从头走到尾：龙门吊把它放到低平板车上 → 平板车带着前后护送车翻山到港口 → 岸桥把它吊上船 →
+           船开过大海 → 目的港的起重机把它吊到另一台平板车 → 运到工地，履带吊把它放到基础上。每一段都是连续的，
+           不会突然跳。锅炉上方有一个蓝色标签 “Steam drum” 跟着它走，每一章还有一个白色地名标签（像官网地图的标记）。
+         - 镜头不再剪接：换章节时镜头在地图上空平滑飞过去（滚轮 / 方向键 / 点右边的章节都一样），每一章多停一点时间。
+         - 文字换成白天的样式（深色字、蓝色小标题、白色渐层只在文字后面），手机上文字后面的底色加深，看得清楚。
+         - 原来的黄昏影片还保留：登入页的背景仍然是它；如果新的地图文件没有载入，开场会自动用回它。
+       · 第 13 版（1C13）——扫描更顺更准、3D 更像电影、没有旧画面：
+         - 扫描进度是真的：AI Verification 和 Invoice Intelligence 扫描时，显示服务器正在做的那一步（读取 PDF → OCR →
+           再检查一次金额）；多页 PDF 显示 “已读 2 / 8 页” 和进度条，不再按秒数猜。Quotation 里读供应商报价
+           （扫描 PDF / 照片）时也一样显示 “OCR · 2 of 5 pages read”。手机上进度框改成上下排，每一步一行。
+         - 不认识的供应商（通用表格的发票）更准：一行要 数量 × 单价 = 金额（有 SST 栏的还要 金额 + SST = 合计）才算读对，
+           读对就自动填好金额、数量、单位、单价；OCR 常见的错（175;75、76,50、UN1T、TR1P、数量被污点盖住）会修正；
+           对不上的行保持原样，让人对 PDF 看。描述折到第二行会接回去。马币金额前面出现 “$”（其实是 9 / 5 / S 读错）
+           时，金额会清空并写明 “到 PDF 上看这个金额”，两个读错的数字不会再互相 “证明”。数字和描述分开画的电脑 PDF，
+           按字的位置重新排成一行。发票号码 lV/2610/365 读成 IV/2610/365。
+         - 用合成发票测试（不是你们真的文件）：16 张、108 行——文字 PDF 108/108，清晰扫描 106，复印机 92（之前 52），
+           黑白 108，歪斜 106，手机拍照 96；每一种品质都没有 “读错了却没提示” 的金额（读不准的都会标出来）。
+           注意：真的文件比合成的乱，读不准的行一样会标黄让人确认，系统不会乱猜。
+         - 报价单扫描：单位栏的 “/CBM”“ICBM”“‘SET”“(SET” 读成 CBM / SET；手机拍的报价先拉正再读；置信度低、
+           但是完整英文字的词（例如 Seal Fee）不再被丢掉。合成报价 9 份、67 行：文字 67/67、清晰扫描 67/67、
+           复印机 66/67、拍照 67/67。
+         - 开场影片和 3D 更像电影：天空——夕阳的光只在太阳那一边，另一边是蓝灰色的黄昏，天顶更深；会慢慢飘的云，
+           被太阳照到的那一边比较亮；太阳光从吊机、桅杆、树之间照出一道道光束；海面多了细浪（远处自动变平，不会闪），
+           反射天空用真的物理公式（Fresnel）；高速公路两旁是一排排油棕园和热带大树（不再是棍子上插一个圆球），
+           远处城市的大楼有退台、屋顶设备、红色航空灯和一层层亮着的办公室窗户；工厂旁边的树也换成真的树冠。
+           Journey 3D 的海面也有细浪。
+         - Packing List：打开清单后，右上的 “Upload packing list” 按钮被下面那一条挡住一半——修好了；
+           3D 图的高度标签移到另一边，不再压在 1.75 m 的人像上。
+         - 登入页：输入框的亮框跟着圆角（之前四个角有方形的暗边）。
+         - 不会再看到旧画面：以前浏览器会把带版本号的 js / css 存一个星期；如果一个文件改了但网页里的版本号没换
+           （例如第 12 版改了 packing_view.js，主页还写着 1C9），浏览器可能一直用旧的。现在每次打开都会跟服务器确认，
+           这一版改过的文件也都换成 1C13。
+         - three.js：这里一样没有网络，装不了 three.js；上面全部在系统自己的 BM3D 引擎上做，每一项都截图检查过。
+       · 第 12 版（1C12）——看起来像真的、只说重点：
+         - 3D packing：每一件东西都画成它本来的样子——steam / water drum 有封头、管口、鞍座和人孔；风机有蜗壳、
+           进风口、轴承座、马达（皮带传动的还有皮带罩）；控制柜有门、把手、屏幕、指示灯和急停；还有 hopper、chute、
+           风管 / 三通 / 变径 / 弯头 / 伸缩节、烟囱段、烟囱平台、底座环、螺旋输送机、刮板输送槽、振动炉排、钢结构、
+           翻板阀、阀门、泵组、空压机、干燥机、header、门、梯子。有尺寸的零件：管子是空心的（看得进去）、
+           钢板、耐火砖、保温棉包（看得到层数和打包带）、袋装（像真的袋子）、油漆桶、化学品桶，散装小零件画成一堆，
+           上面看得到螺丝螺母、法兰、弯头、电缆卷。名字没写的东西不会乱猜成别的形状（画成一般设备）。
+         - 形状只在它自己那一格里面画（程序检查每一种都不会超出它的位置），所以空间、装不装得下，跟以前一样准。
+         - package 本身按包装画：木箱（框、斜撑、板条，看得进去）、木 case（半透明夹板）、pallet；钢件直接出的只画外框。
+           右上 “Crate” 可以把包装隐藏。有影子、像产品照片一样打光；旁边的 1.75 m 人戴安全帽、穿反光背心。
+         - 设备（照箱子大小画的）现在是实心的；半透明只用在 “尺寸是估的”（例如按重量算的袋子）。
+           烟囱平台 / 底座环是平放运的，不再画成一根圆筒；一整段输送槽单独一个 package 时画成那一段。
+         - Packing List 页：AI optimiser 只先列最大的 4 步；没有省体积的提醒收在一行 “More findings” 里，
+           Product comparison 先显示 6 行。说明文字再缩短。
+         - Insights 3D 地图：陆地变成真的地形——海岸慢慢入海（近岸的浅水看起来比较亮）、平原、丘陵、
+           真实的山脉（马来半岛的 Titiwangsa、沙巴的 Crocker 和京那巴鲁山、婆罗洲中部高地、苏门答腊、爪哇的火山；
+           世界图有喜马拉雅、安第斯、洛矶、阿尔卑斯…），上面是会反光的半透明海面。资料（柱子、路线、热度）不变，
+           柱子站在地面上。注意：海岸线的资料本身没有变精细（离线拿不到更细的地图资料），是把原来的折线修圆、
+           加上自然的起伏。
+         - 报价和发票审核两页：页首统一成跟其他页一样（MODULE 02 · QUOTATION / MODULE 03 · AI VERIFICATION、大标题、
+           一句说明、按钮在右边）；Quotation 多了一排数字（全部 / Preparing / Manager review / COO review / Finalized，
+           按一下就筛选）；卡片和数字格统一成同一种（上面一小条颜色）；发票审核的浅色模式改成跟报价一样的白纸色。
+         - 开场影片的模型更细：工厂有亮着的高窗、卷帘门、墙上的锈水痕、烟囱的红白环 / 爬梯 / 航空灯、门口的灯；
+           岸桥有黄黑警示环、亮灯的机房窗户、楼梯塔、锈痕、大梁下的照明；货船船身有锈水痕、锚孔、吃水标记、
+           载重线标志、舷窗、甲板照明灯。
+         - three.js：这里没有网络，装不了 three.js，所以继续用系统自己的 3D 引擎（BM3D，用法跟 three.js 差不多），
+           上面这些都是在它上面做的，每一项都截图检查过。
+       · 第 11 版（1C11）——3D 更真实：
+         - Journey 3D：各个站点变成黄昏海面上的岛，海水会动、会映出夕阳，不再是放在格子地板上的模型
+           （格子地板只留在非电影模式的主题里）。
+         - 开场影片：天空更蓝、地平线更暖；高速公路的路灯是亮的但不刺眼；镜头光晕调淡；近景镜头像真镜头一样对焦
+           （主体清楚，远近边缘柔和）。
+       · 第 10 版（1C10）——参考物流平台的 control tower 和 3D 数据大屏：
+         - Journey 3D 右上角多了 “Needs attention”：等你审核的发票、在 Manager / COO review 的报价、还有东西要核对的
+           packing list（扫描还有要看的值、没有尺寸的 package、表本身对不上），各显示数量，按一下直接打开那一页。
+           只是读数字，不改任何资料；你没有权限看的那一项不会显示。
+         - 顶部一条光每隔几秒扫过；3D 画面（Journey、Insights 地图）四角有取景框；主要按钮统一成薄荷绿→青→蓝的渐层；
+           卡片在鼠标下会亮边。系统设定 “减少动态效果” 时光不会扫。Insights 地图的面板也改成深夜蓝。
+       · 第 9 版（1C9）——扫描的 packing list、fee 名称统一、深夜蓝暗色：
+         - Packing List 可以读扫描 / 复印机 / 拍照的清单（PDF、JPG、PNG、TIFF）：每个数字读两次、用算术和
+           total 行核对；核对不了的列在 Scan check（附扫描那一行的图片）让你确认或改。见上面 “扫描的 packing list”。
+         - All packages 每一件都可以手动改（✎）、补漏（+ Add a package）、删除；整份清单重新计算。
+         - Category comparison：差最多的类别自动展开到零件，最上面一排 “Biggest differences” 一按就跳过去；
+           Analysis 里的说明文字都缩短成一句。
+         - Fee 名称统一（O/F、O.F.、Sea Frt、T.H.C.、Terminal Handing Charges…），见 D 部分。
+         - Insights per km：Details 里的来源收起来（Where this comes from），排序按钮写 “Sort by”。
+         - 暗色主题改成深夜蓝。
+         - 3D 更有电影感：开场影片用电影比例（上下黑边 2.39 : 1）、镜头像手持摄影机一样慢慢漂移、阳光有镜头光晕
+           和横向光芒、画面边缘有一点镜头色散，标题缩小放在下方三分之一；Journey 3D 像用移轴镜头拍真的场景
+           （中间清楚、远近柔和）。电脑较弱时这些效果自动关掉，画面照旧。
+       · 第 8 版（1C8）——读表核对、Analysis 重排、bar chart：
+         - Packing List › Reading check：每个文件数两次（读表 + 逐行），并排核对；Excel 本身的错写明哪一格、
+           要改成什么。“-” 的延续行并进上一条 item；“1/1 (SHORT/ LONG)” 算 2。4 个 Excel + 4 个 PDF 重新核对，
+           和原表 100% 一样（详见上面 “Reading check” 和 “PB0911 那三行提示”）。
+         - sheet 上没有尺寸的 package 可以在页面上直接补（Add to the list / Same as 上一台）。
+         - Analysis：删掉 For management 卡（瀑布图）和 AI review；新增 Product comparison（横的 bar chart：
+           m³ / 数量 / 件数 / 重量，逐个产品或按类别）和 AI optimiser（问题在哪里 → 每一步 Problem / Fix /
+           省几 m³ → Apply in 3D packing）。每一块都有编号、标题、图标和颜色，最上面一条可以跳。
+         - 不再写 “This list”，全部写清单的名字。
+         - 数量比较：每个产品两份的数量（300 → 256 pcs）和有差别的 item 明细；数量只算部件自己的货。
+         - 同样的货装在别的 package 里不再写 Not shipped；混装箱名字不同也认得出是同一箱。
+         - Paint 和 Chemicals 分成两个类别。
+         - Saved shipments：Edit（名字、客户、Serial no.、日期、型号）；Just uploaded 的卡片可以 Save to library /
+           Remove；Supplier comparison 每个供应商有 Details 可以对数。
+         - Quotation：Supplier dashboard 改成横的 bar chart（fee 对 fee，每个供应商一条）。
+         - Insights：per km 表格整理成 8 栏，每一笔 fee 有自己的 Details。
+       · OCR：已装的 Tesseract 一定找得到（注册表 / 常见文件夹 / TESSERACT_CMD 可写文件夹），找到就绝不重新下载；
+         图片报价像扫描页一样读（灰阶 300 dpi），小数点不再掉；参考编号（Bid / Acc No. …）不会当成费用；
+         模糊、倾斜、太小的扫描页自动用 300 dpi + 校正倾斜再读一次；CLS 数量 “1.000UNIT” 不再让整页失败。
+       · Packing List：For management 卡（like-for-like、新增 / 没出的范围、换供应商、以前做到过的 repack），
+         A4 管理报告（打印 / PDF）、按供应商的 repack 要求 CSV、Standards 按供应商导出；
+         箱子尺寸只跟 “同一个零件” 比较（不会把 LEVEL 1 跟 LEVEL 3 比）。
+       · Supplier Quotes 也读图片、.msg 邮件和旧 .xls；Invoice Intelligence / AI Verification 也可以扫描发票的照片或截图；
+         Tesseract 坏掉时自动改用 Windows OCR；
+         邮件附件两个同时读；深色表头（白字）图片读得到；Quotation 列表、Insights 路线表在 1280–1440 宽的屏幕不再被切掉。
+V1B    · 扫描更快：同一页的几次 OCR 同时进行、读过的页面记住；扫描后找 quotation 由约 25 秒变成不到 1 秒；
+         报价单的扫描页同时读，不清楚的页面用第二种方式再读一次。
+       · 整个系统反应更快：数据库每个请求少 5 次往返、保存 fee 不等列表、排序更快、
+         有版本号的文件浏览器会记住（不用每次重新下载）、登录后的影片等工作区载入完才开始 3D。
+       · AI Verification 拿掉扫描后的第二个 “Choose a quotation to compare” 选择框（直接在左边选）。
+       · 修好 “Fee Data List background refresh deferred: ModuleNotFoundError supabase_migrate”。
+       · Packing List：在侧栏 Workspace 里面、只有一个滚动条、AI review、Container fit、
+         Plan shipment（m³ / 件数 / 吨的目标 + Suggest）、长表格先显示前面几行。
+V1A    · 版本号从 V1A 重新开始（文件夹 BoilerMech_V1A）。
+       · Packing List 移到左边侧栏，整页重新设计：为什么这次 m³ / 件数不一样（完整拆解 + 瀑布图）、
+         以前做到过的包装尺寸（可以省多少 m³ / RM）、Target、Compare、Standard sizes、CSV 导出。
+       · Packing list：“G-111 TO / G-113” 写在两行的编号范围读成一个 3 件的 package。
+       · 读供应商报价：LSS / LSF 分开、free time 之后的费用不勾、回复邮件里引用的旧邮件不读、
+         说明里的柜型对照 cargo、车型栏位、价格范围提示、Ref 不当 Project No.。
+       · 拿掉用不到的旧文件（旧版本的暂存 CSV / JSON、__pycache__ 等）。
+V165A  · Map supplier quote 可以上传 Outlook 邮件（.msg）、旧 Excel（.xls）和图片（截图 / 照片）。
+       · 读报价更准：Remark 里的 PER CBM / MIN 1 CBM、Amount 栏是 “-” 的不算、(if required) 不勾、
+         Min / Thereafter 是备注不是 fee、a./b. 二选一、Total + SST 核对、按 W/M 自动算 QTY。
+       · 自动读出 Project No.、起点 / 终点、Term、柜型 / LCL、重量、m³，可以填进 quotation。
+       · 新增 Packing list check：比较多份 packing list，说明为什么重量差不多但 m³ 不一样。
+V164G  · Manager 账号可以开新 quotation（以前按 Create 被拒绝，提示又被挡在画面外看不到）。
+       · Manager 自己准备的 quotation 可以直接 Send to COO。
+       · Quotation 页的提示讯息现在一定出现在看得到的位置。
+V164F  · Map supplier quote：整份多页报价单（PDF / 扫描 PDF / Excel / email）逐行分类，只取 fee；
+         excluded / optional / 条款里的价格不勾；柜型价格按 Cargo 算；印出来的 Total 自动核对；
+         看得到所有没读成 fee 的行，可一键加回。对 fee row 时会看地点。
+       · 删除 quotation 上方的 “Inclusive prices” 按钮（“+ incl.” 和自动读取保留）。
+       · Quotation 列表可以左右滑（表格上方有拖动条，Shift + 滚轮也可以）。
+       · 成本地图 LAYERS 可以收起 / 展开（会记住）。
+V164E  · Quotation：inclusive 价格（FOB / CIF / Local charges / All-in …）自动读出包含的费用，
+         一键勾选常见内容；被包含的 fee 显示 “in FOB charges”；重复收费会提醒。
+       · AI Verification：发票上分开收的 THC、B/L 等自动连到 inclusive 价格，合起来比较。
+       · Insights 成本地图：COST PER — per km / kg / tonne / m³ / container / trip。
+V164D  · 成本地图：FEE TYPE 改成搜索框（打 B/L、THC、EDI、haulage 或费用代码 04A，也可从下拉选），
+         和 Insights 的 Fee keyword 同步。
+       · “05 // Fee by route” 每条 route 右边 “N lines ▾” 展开明细：日期、项目、发票、供应商、
+         费用代码、描述、数量、UOM、单价、NET；另有 “Lines CSV” 导出全部明细。
+       · 全屏时按 “Show in Journey” 不会再卡住（先退出全屏再跳到 Journey）。
+       · 从地图跳到 Journey 后 Journey 的筛选会保留；回到地图会显示黄色提示，
+         按 “Show everything again” 或 “Clear all filters” 就恢复全部地点。
+       · 删除 “… have no destination and are not on the map” 这句提示。
+V164C  · AI Verification：Fee review overview 改成圆环 + 分类卡（数量、百分比、金额）；
+         新增 AI findings（用白话列出贵在哪里、哪些不在报价里、哪些要查单据、下一步做什么），
+         可 Copy summary；Draft supplier query 自动写好问供应商的信（只是草稿，不会自动发送，
+         可复制或用 email 打开）。费用列表显示 Quoted → Invoice 对比条和差额 %。
+       · Insights 成本地图：右上 “Hide map / Show map” 伸缩、“Full screen” 全屏（Esc 退出）；
+         新增 FEE TYPE 和 MONTHS（From → To）筛选，下方 “05 // Fee by route”：
+         例如选 B/L 相关费用 + 3 月到 9 月 → 每条 route 的笔数、项目数、供应商、平均、最低–最高、
+         总额、月份；可按 Total / Avg / Lines 排序、导出 CSV，点 route 在地图上定位。
+       · Journey 3D 更好操控：左下控制板（上一站 / 左转 / 上下倾斜 / 右转 / 放大 / 缩小 / 下一站），
+         键盘方向键、+ −、[ ]、0；鼠标在 3D 上停一下再滚轮就能缩放（快速滚页面不会被挡住）；
+         站名卡片错开不再重叠；手机直向时路线改成由上到下排列。
+       · three.js：这个工作环境没有网络下载不到，所以还是用原本的 3D 引擎。
+V164B  · Journey 3D：每个站可以 Zoom in（双击或抽屉按钮），模型上有编号说明点；
+         模型加了细节（工人、叉车、护送车、灯塔、拖船、海关扫描门、焊接火花等）。
+       · 删除说明的中文切换，只保留英文。
+       · Insights 主筛选多了 Month（选一个月份 = 自动设定 From / To 日期），
+         可以和 Fee type、Supplier、Stage 一起用；Reset filters 会清掉。
+V164A  · 全部页面重新设计（Atlas 风格：深色 / 浅色都调整过，侧栏、标题、表格、抽屉、
+         Quotation、AI Verification、My Profile、User Management、供应商表格）。
+       · 登录页 3D 背景；登录后影片 + 总览数字（可关闭）。
+       · Journey 3D 流程：各阶段金额、阶段说明（附来源）、Tour、新阶段自动出现、
+         Manager / COO / Admin 可编辑说明（存在数据库 bm_journey_guide）。
+       · Insights 3D 成本地图（Malaysia / World、热力、路线、地区 / 供应商 / 期间筛选）。
+       · Quotation：Map supplier quote（贴上或上传供应商报价 → 按意思对到 fee row，
+         学习写法，存在 bm_quote_fee_alias，只存写法不存价格）；Like-for-like 比较。
+       · 从侧栏换模块时回到页面顶部。
+V163A  · Duplicate 变快：以前每次新建 / 复制都会把全部 quotation 从 Supabase 下载一遍，
+         现在只读 Q 编号；复制在服务器一次完成并直接打开新的那张；按钮显示 “Duplicating…”，
+         不会重复按出两张。
+       · 打开 quotation 不再下载原始 Excel 格子（保存时照样保留）；User 自动保存时
+         权限检查只读状态，不再多读一整张 quotation；列表只传需要的栏位。
+       · Standard scenario 开单；列表显示每张的柜型和供应商，也可以用供应商或柜型搜索。
+       · 表格底部总额行；一般画面也用紧凑表格；UOM 栏位加宽（LUMP SUM 不再被切）。
+       · 数字（例如 0.08）不再被记成常用 UOM。
+       · 整理文件：只留一个 README、一个启动文件（START_HERE_WINDOWS.bat）、
+         测试集中到 tests\ 用 RUN_ALL_TESTS.py 一次跑完；删除已失效的 .bat
+         （指向不存在的脚本）和用过的一次性导入 / 审计文件。
+V162A  全屏表格紧凑化、删除中的 quotation 不会闪回、启动检查更快。
+V157A/B LCL 2026 Excel 59 张导入、整本 Excel 导入、选 sheet、设备 QTY + 柜型、6 个供应商、
+        Reuse 前可 View。
+V156A  Reuse a past quotation（按柜型和供应商找旧单）。
+V139A/B 新界面风格；Supplier Quotes 改为上传 PDF / Excel；Journey / Insights 筛选修正；发布设定。
+V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项；NHS 多趟发票。
+V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
+        审批后加入 Journey、OCR 重量 / 体积小数点修正。
+V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 26 版（1C26）——可以放到 Vercel：
+         - 根目录加了 Dockerfile 和 vercel.json：Vercel 用 container 方式跑，里面装了 Tesseract OCR，读扫描件和图片
+           跟电脑上一样。设定方法看 README.md 的 “Deploy on Vercel”。
+         - 云端没有 .env 文件：数据库地址、SUPABASE_SECRET_KEY 等放在 Vercel 的 Environment Variables；
+           Supabase 项目地址会从数据库地址自动认出来。E-mail（Power Automate）设定从数据库读。
+         - Vercel 每个请求 / 回答最多 4.5 MB：超过 4 MB 的文件（例如 7 MB 的 invoice）网页会直接传到 Supabase Storage，
+           服务器再拿回来，用法跟以前一样；超过 4 MB 的回答会压缩，PDF / Excel 下载改成 10 分钟有效的下载链接。
+           电脑上跑的时候这些都不会启动，跟以前一模一样。
+         - 公司资料（Audited_Fee_Data.json、LCL 报价资料等）也会经过云端 bucket：电脑开一次新版本就会送上去，
+           Vercel 每次启动自动下载。GitHub 上只放程序，不放公司资料。
+         - 云端模式下 e-mail 和文件上传在回答之前完成（云端服务器闲置几分钟会停掉，背景工作会被中断）。
+         - 删掉不需要的文件：tools/route_survey（只用来产生一次路线公里表的工具，系统不用）。
+         - E-mail：全部由 autopro（Power Automate）寄出，寄给该收到的人，同时多寄一份给 autopro 自己，
+           autopro 的收件箱就有每一封 BoilerMech e-mail 的记录。
+           · 有人注册时，通知寄到 autopro，不再寄到每个 admin 自己的邮箱（admin 在 User Management 照样看得到）。
+           · 某个角色还没有人（例如没有 COO）时，admin 代办的任务只在 BoilerMech 的通知（铃铛）里，不寄 e-mail。
+         - 文件夹整理（第二次）：app 里面分成
+           backend/（全部 Python 程序）、web/（网页：HTML / JS / CSS / 图片，浏览器只拿得到这个文件夹的文件）、
+           data/（公司资料文件）、tests/python、tests/javascript、tests/fixtures（测试用的样本文件）。
+           app 最外面只留 server.py、pg_launcher.py、START_HERE_WINDOWS.bat、requirements.txt、.env 文件和 RUN_ALL_TESTS.py。
+           用法不变：照样双击最外面的 START_HERE_WINDOWS.bat。旧版本的 .env 文件照样放在 app 里面。
+         - 主页（index.html）里原本直接写着 1,000 多笔费用记录、project / invoice 对照表；这些是公司资料，
+           现在搬到 data/bm_company_data.js（只给登入的人看，GitHub 上是空的），主页从 900 KB 变成 370 KB。
+           web/excel_unified_records.js 也不再放进 GitHub：服务器启动时从数据库自动重新产生。
+         - 修好：Supplier form 的 “Blank Excel” 按钮以前下载会被挡（403），现在可以下载空白报价表。

@@ -1,0 +1,20 @@
+{
+ "source": "",
+ "sourceSha256": "",
+ "pdf": "",
+ "pdfSha256": "",
+ "excludedPages": [],
+ "pageProjectNumbers": {},
+ "rules": {
+  "multiProject": "",
+  "blank": "",
+  "continuedPages": ""
+ },
+ "verifiedCorrection": {
+  "page": 0,
+  "previousBook1Value": "",
+  "correctedValue": "",
+  "evidence": "",
+  "source": ""
+ }
+}

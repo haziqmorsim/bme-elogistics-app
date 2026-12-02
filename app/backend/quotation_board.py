@@ -1,0 +1,544 @@
+"""Separate quotation documents stored in BoilerMech PostgreSQL; never touches ACTUAL fee ledger."""
+import json,db_backend as db,uuid,datetime,os,hmac,hashlib,base64,re,threading
+from pathlib import Path
+import audit_actor
+DB=Path(__file__).resolve().parent.parent/'postgresql_connection'
+MAX_DOCUMENT=8*1024*1024
+# 1C23: the manager's approval ends the quotation's own approval ('Manager Approved' — waiting for the invoice). The COO
+# does not approve the quotation by itself: when the supplier's invoice has been checked (AI Verification: user → manager
+# → COO) and the COO approves it, the quotation is finalized and locked with that supplier (finalize_from_invoice).
+# 'COO Review' is kept for quotations that were already waiting for the COO before this version.
+STATUSES={'Preparing','Manager Review','Manager Approved','COO Review','Finalized'}
+
+def current_status(doc):
+    # Old approved quotations remain legally frozen; old rejections return for preparation.
+    decision=doc.get('managementDecision') or {}
+    state=decision.get('status')
+    if state in ('Approved','Finalized') or doc.get('finalizedAt'):
+        return 'Finalized'
+    if state in STATUSES:return state
+    return 'Preparing'
+
+def check_manager_credential(credential):
+    expected=os.environ.get('BM_GOH_APPROVAL_KEY','')
+    if len(expected)<8:
+        raise ValueError('COO finalization credential is not configured. Set BM_GOH_APPROVAL_KEY (at least 8 characters).')
+    if not isinstance(credential,str) or not hmac.compare_digest(credential,expected):
+        raise ValueError('Invalid COO finalization credential')
+
+def _has_final_history(payload):
+    return current_status(payload)=='Finalized' or any(
+        isinstance(x,dict) and (x.get('status') in ('Approved','Finalized') or x.get('action')=='finalize')
+        for x in (payload.get('decisionHistory') or []))
+
+def decision_action(doc_id,action,credential='',signature='',reason='',supplier_id='',actor=None):
+    # The old approve/reject/signature endpoints are deliberately retired.
+    if action not in ('to_manager','to_coo','to_preparing','finalize'):
+        raise ValueError('Invalid quotation workflow action')
+    # V19A: no separate COO password prompt for finalization. Server still enforces the locked state.
+    actor_name=audit_actor.actor_name(actor)
+    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if not row:raise KeyError('Quotation not found')
+        payload=json.loads(row[0]);previous=current_status(payload)
+        if action=='to_preparing' and (not isinstance(reason,str) or len(reason.strip())<10):
+            raise ValueError('A written return reason of at least 10 characters is required')
+        if action=='to_manager' and previous not in ('Preparing','Manager Review'):
+            raise QuotationConflict('Return to preparation before sending back to Manager')
+        # V164G: a quotation the manager prepared himself goes straight to the COO (no self-review step)
+        manager_direct=action=='to_coo' and previous=='Preparing' and (actor or {}).get('role') in ('manager','admin')
+        if action=='to_coo' and previous not in ('Manager Review',) and not manager_direct:
+            raise QuotationConflict('Send quotation to Manager Review first' if previous!='Manager Approved' else 'Already approved by the manager — it now waits for the invoice')
+        if previous=='Finalized':raise QuotationConflict('Finalized quotation is read-only. Duplicate it for a new revision.')
+        # 1C23: the manager approves; the COO approves the invoice later, which finalizes the quotation
+        newstatus={'to_manager':'Manager Review','to_coo':'Manager Approved','to_preparing':'Preparing','finalize':'Finalized'}[action]
+        if action=='finalize':
+            if previous!='COO Review':raise ValueError('Send quotation to COO Review before finalizing')
+            suppliers=payload.get('suppliers') or []
+            chosen=next((s for s in suppliers if s.get('id')==supplier_id),None)
+            if not chosen or not str(chosen.get('name','')).strip():
+                raise ValueError('Select a named winning supplier before finalizing')
+            rows=[r for sec in payload.get('sections',[]) for r in sec.get('rows',[])]
+            if not rows:raise ValueError('Add fee lines before finalization')
+            if any(not _bid_is_complete(r.get('bids',{}).get(supplier_id)) for r in rows):
+                raise ValueError('Selected supplier has missing Rate, QTY, UOM or valid FX on one or more fee lines')
+            payload['selectedSupplierId']=supplier_id
+            payload['finalizedAt']=now
+        payload['managementDecision']={'status':newstatus,'by':actor_name,'at':now}
+        payload['status']=newstatus
+        history=payload.get('decisionHistory')
+        if not isinstance(history,list):history=[]
+        if manager_direct and not str(reason or '').strip():
+            reason='Prepared and approved by the manager — waits for the invoice'
+        history.append({'action':action,'from':previous,'status':newstatus,'at':now,
+                        'by':actor_name,
+                        'selectedSupplierId':supplier_id if action=='finalize' else '',
+                        'reason':str(reason or '').strip()[:2000]})
+        payload['decisionHistory']=history[-150:]
+        payload['updatedBy']=actor_name
+        payload['updatedByUserId']=(actor or {}).get('id')
+        payload['updatedAt']=now
+        audit_actor.log_event(conn,'quotation',doc_id,action.upper(),actor,before=json.loads(row[0]),after=payload,
+                              detail={'status':newstatus})
+        conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',
+                     (json.dumps(payload,ensure_ascii=False,separators=(',',':')),now,doc_id))
+    return {'ok':True,'status':newstatus,'updatedAt':now,'quotation':payload}
+
+def finalize_from_invoice(doc_id, supplier_id, actor, invoices):
+    """1C23: the COO approved the invoice(s) of this quotation in AI Verification — the quotation is finalized and
+    locked with that supplier. invoices: [{'id','invoiceRef'}]. Returns (payload, previous status) or None when it was
+    already finalized."""
+    actor_name=audit_actor.actor_name(actor)
+    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if not row:raise KeyError('Quotation not found')
+        before=json.loads(row[0]);payload=json.loads(row[0]);previous=current_status(payload)
+        if previous=='Finalized':return None
+        if previous in ('Preparing','Manager Review'):
+            # the manager has not approved the quotation yet — it is finalized when he does
+            raise QuotationConflict('The quotation is still in '+previous+' — it is finalized when the manager approves it')
+        refs=', '.join(str(x.get('invoiceRef') or '') for x in invoices if x.get('invoiceRef'))
+        payload['selectedSupplierId']=supplier_id
+        payload['finalizedAt']=now
+        payload['finalizedBy']={'kind':'invoice','verificationIds':[x.get('id') for x in invoices],'invoiceRefs':[x.get('invoiceRef') for x in invoices],'at':now,'by':actor_name}
+        payload['managementDecision']={'status':'Finalized','by':actor_name,'at':now}
+        payload['status']='Finalized'
+        history=payload.get('decisionHistory') if isinstance(payload.get('decisionHistory'),list) else []
+        history.append({'action':'finalize_by_invoice','from':previous,'status':'Finalized','at':now,'by':actor_name,'selectedSupplierId':supplier_id,
+                        'reason':f'Invoice {refs} checked by the user and the manager and approved by the COO in AI Verification — quotation finalized and locked'})
+        payload['decisionHistory']=history[-150:]
+        payload['updatedBy']=actor_name;payload['updatedByUserId']=(actor or {}).get('id');payload['updatedAt']=now
+        audit_actor.log_event(conn,'quotation',doc_id,'FINALIZE_BY_INVOICE',actor,before=before,after=payload,detail={'status':'Finalized','invoices':refs})
+        conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',(json.dumps(payload,ensure_ascii=False,separators=(',',':')),now,doc_id))
+    return payload,previous
+
+
+def reopen_from_invoice(doc_id, actor, reason=''):
+    """1C23: the COO withdrew the invoice approval — a quotation that was finalized by that approval (not by hand) goes
+    back to 'Manager Approved' and waits for the invoice again. Returns the payload or None (nothing to do)."""
+    actor_name=audit_actor.actor_name(actor)
+    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if not row:return None
+        before=json.loads(row[0]);payload=json.loads(row[0])
+        if current_status(payload)!='Finalized' or (payload.get('finalizedBy') or {}).get('kind')!='invoice':return None
+        for k in ('finalizedAt','selectedSupplierId','finalizedBy'):payload.pop(k,None)
+        payload['managementDecision']={'status':'Manager Approved','by':actor_name,'at':now}
+        payload['status']='Manager Approved'
+        history=payload.get('decisionHistory') if isinstance(payload.get('decisionHistory'),list) else []
+        history.append({'action':'reopen_by_invoice','from':'Finalized','status':'Manager Approved','at':now,'by':actor_name,
+                        'reason':('The COO withdrew the invoice approval — the quotation waits for the invoice again. '+str(reason or '')).strip()[:2000]})
+        payload['decisionHistory']=history[-150:]
+        payload['updatedBy']=actor_name;payload['updatedAt']=now
+        audit_actor.log_event(conn,'quotation',doc_id,'REOPEN_BY_INVOICE',actor,before=before,after=payload,detail={'status':'Manager Approved'})
+        conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',(json.dumps(payload,ensure_ascii=False,separators=(',',':')),now,doc_id))
+    return payload
+
+
+def _parse_quote_rate(raw):
+    text=str(raw if raw is not None else '').strip()
+    match=re.fullmatch(r'(?:(RM|MYR|US|USD|SGD|EUR)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(?:/|per)\s*[A-Za-z][A-Za-z0-9 -]{0,20})?',text,re.IGNORECASE)
+    if not match:raise ValueError('Invalid quoted rate')
+    currency=(match.group(1) or 'MYR').upper()
+    if currency=='RM':currency='MYR'
+    if currency=='US':currency='USD'
+    return float(match.group(2).replace(',','')),currency
+
+def _bid_is_complete(b):
+    # V164E: a charge the supplier covers inside another inclusive price is complete
+    if isinstance(b,dict) and b.get('notApplicable') and str(b.get('includedIn') or '').strip():return True
+    if not isinstance(b,dict) or not str(b.get('uom') or '').strip():return False
+    try:
+        rate,currency=_parse_quote_rate(b.get('rate'));qty=float(b.get('qty'));fx=float(b.get('fx') or 1)
+        if currency!='MYR' and fx<=1:return False
+        return all(map(lambda v:__import__('math').isfinite(v),(rate,qty,fx))) and rate>=0 and qty>0 and fx>0
+    except (ValueError,TypeError):return False
+
+
+class QuotationConflict(Exception):
+    pass
+
+_quote_init_lock = threading.Lock()
+_quote_tables_initialized = False
+
+def _connect():
+    global _quote_tables_initialized
+    cx=db.connect(DB,timeout=15)
+    if not _quote_tables_initialized:
+        try:
+            with _quote_init_lock:
+                if not _quote_tables_initialized:
+                    cx.execute('CREATE TABLE IF NOT EXISTS quotation_documents (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)')
+                    cx.execute('CREATE TABLE IF NOT EXISTS bm_quotation_counter (id INTEGER PRIMARY KEY, next_number INTEGER NOT NULL)')
+                    cx.execute('''CREATE TABLE IF NOT EXISTS bm_quotation_presets (
+                        user_id BIGINT PRIMARY KEY REFERENCES bm_users(id) ON DELETE CASCADE,
+                        payload TEXT NOT NULL)''')
+                    cx.commit()
+                    _quote_tables_initialized=True
+        except BaseException:
+            cx.close()
+            raise
+    return cx
+
+def _used_quotation_numbers(conn):
+    """Fetch only Q-numbers, not multi-MB quotation payloads, from Supabase.
+
+    Internal UUID remains the stable identifier. Deleted Q-numbers may be reused
+    according to the established application numbering policy.
+    """
+    rows=conn.execute("SELECT payload::jsonb->>'quotationNumber' FROM quotation_documents").fetchall()
+    numbers=set()
+    for (num,) in rows:
+        if isinstance(num,str) and re.fullmatch(r'Q-\d+',num):
+            numbers.add(int(num[2:]))
+    return numbers
+
+def _smallest_available(numbers):
+    i=1
+    while i in numbers:i+=1
+    return i
+
+def _assign_missing_numbers(conn):
+    """Backfill old documents without rewriting existing nonempty Q numbers.
+
+    V163A: read only the small Q-number column first; full payloads are fetched only for
+    the (normally zero) rows that still need a number. Previously every new quotation and
+    every Duplicate downloaded every quotation from Supabase, which made them slow."""
+    heads=conn.execute("SELECT id,payload::jsonb->>'quotationNumber' FROM quotation_documents ORDER BY created_at,id").fetchall()
+    missing=[str(i) for i,num in heads if not (isinstance(num,str) and re.fullmatch(r'Q-\d+',num))]
+    if not missing:return
+    used={int(num[2:]) for _,num in heads if isinstance(num,str) and re.fullmatch(r'Q-\d+',num)}
+    for doc_id in missing:
+        body=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if not body:continue
+        payload=json.loads(body[0])
+        next_n=_smallest_available(used)
+        payload['quotationNumber']=f'Q-{next_n:02d}'
+        used.add(next_n)
+        conn.execute('UPDATE quotation_documents SET payload=? WHERE id=?',
+                     (json.dumps(payload,ensure_ascii=False,separators=(',',':')),doc_id))
+
+
+QUOTATION_NUMBER_PATTERN=re.compile(r'Q-\d{1,15}')
+
+def normalize_requested_number(value):
+    """Accept Q-7, q 1234, 1234567 -> Q-1234567. Any 1-15 digit length; no padding imposed."""
+    text=re.sub(r'\s+','',str(value or '')).upper()
+    if not text:return ''
+    if text.isdigit():text='Q-'+text
+    elif text.startswith('Q') and not text.startswith('Q-'):text='Q-'+text[1:]
+    if not QUOTATION_NUMBER_PATTERN.fullmatch(text) or int(text[2:])<1:
+        raise ValueError('Q-number must be Q- followed by 1 to 15 digits, e.g. Q-1234 or Q-1000000')
+    return text
+
+def _apply_requested_number(conn,doc,doc_id,current):
+    """Allow a preparer to set their own Q-number of any digit length, unique across quotations."""
+    requested=normalize_requested_number(doc.pop('requestedQuotationNumber','') or '')
+    if not requested or requested==current:return current
+    rows=conn.execute("SELECT id,payload::jsonb->>'quotationNumber' FROM quotation_documents").fetchall()
+    for other_id,num in rows:
+        if str(other_id)!=doc_id and isinstance(num,str) and num.upper()==requested:
+            raise ValueError(requested+' is already used by another quotation')
+    return requested
+
+def _next_quotation_number(conn):
+    _assign_missing_numbers(conn)
+    next_n=_smallest_available(_used_quotation_numbers(conn))
+    # Minimum two digits for legacy Q-01 / Q-02; no maximum digit width.
+    return f'Q-{next_n:02d}'
+
+def validate(doc):
+    if not isinstance(doc,dict):raise ValueError('Quotation must be an object')
+    if len(json.dumps(doc,ensure_ascii=False))>MAX_DOCUMENT:raise ValueError('Quotation exceeds the 8 MB document safety limit')
+    if doc.get('version')!=59:raise ValueError('Unsupported quotation format')
+    if not isinstance(doc.get('meta'),dict):raise ValueError('Missing project details')
+    if not isinstance(doc.get('sections'),list) or len(doc['sections'])>40:raise ValueError('Invalid sections')
+    supp=doc.get('suppliers')
+    if not isinstance(supp,list) or not 2<=len(supp)<=6:raise ValueError('2–6 suppliers required')
+    if not all(isinstance(s,dict) and isinstance(s.get('id'),str) and len(s['id'])<100 for s in supp):raise ValueError('Invalid supplier')
+    # A supplier's offered container arrangement belongs to that supplier,
+    # not to the shipment-wide cargo description. Incomplete draft items are
+    # permitted, but invalid counts / oversized equipment strings are not.
+    for supplier in supp:
+        plan=supplier.get('equipmentPlan',[])
+        if not isinstance(plan,list) or len(plan)>40:raise ValueError('Invalid supplier equipment plan')
+        for item in plan:
+            if not isinstance(item,dict):raise ValueError('Invalid equipment item')
+            q=str(item.get('qty','')).strip()
+            equipment=str(item.get('type','')).strip()
+            if len(equipment)>90:raise ValueError('Equipment type too long')
+            if q and (not q.isdigit() or int(q)<1 or int(q)>10000):raise ValueError('Invalid equipment quantity')
+    ids={s['id'] for s in supp}
+    if len(ids)!=len(supp):raise ValueError('Duplicate supplier ID')
+    if any(not isinstance(s,dict) or len(s.get('rows',[]))>200 for s in doc['sections']):raise ValueError('Invalid fee sections')
+    for sec in doc['sections']:
+        if not isinstance(sec.get('rows'),list):raise ValueError('Invalid fee rows')
+        for r in sec['rows']:
+            if not isinstance(r,dict) or not isinstance(r.get('bids',{}),dict):raise ValueError('Invalid fee')
+            if any(key not in ids for key in r['bids']):raise ValueError('Unknown supplier in fee')
+    if sum(len(s['rows']) for s in doc['sections'])>500:raise ValueError('Too many fee lines')
+    for sec in doc['sections']:
+        for r in sec['rows']:
+            photos=r.get('images') or []
+            if not isinstance(photos,list) or len(photos)>3:raise ValueError('Maximum 3 fee evidence images')
+            if any(not isinstance(im,dict) or not isinstance(im.get('data'),str) or not im['data'].startswith('data:image/jpeg;base64,') or len(im['data'])>450000 for im in photos):raise ValueError('Invalid evidence image')
+    return doc
+
+def list_docs():
+    """Return lightweight, current-user-aware quotation summaries.
+
+    Full quotation payloads can contain many fee rows / image evidence. Do not
+    ship them over the remote database connection merely to draw the library.
+    Display names are resolved from the authoritative bm_users table at read
+    time; the original audit actor strings in stored documents stay intact.
+    """
+    summary_sql = """
+        SELECT q.id, q.created_at, q.updated_at,
+               jsonb_build_object(
+                 'quotationNumber', q.p->>'quotationNumber',
+                 'meta', jsonb_build_object('project', q.p->'meta'->>'project',
+                                            'destination', q.p->'meta'->>'destination',
+                                            'customer', q.p->'meta'->>'customer'),
+                 'managementDecision', q.p->'managementDecision',
+                 'decisionHistory', q.p->'decisionHistory',
+                 'finalizedAt', q.p->'finalizedAt',
+                 'selectedSupplierId', q.p->'selectedSupplierId',
+                 'createdBy', q.p->>'createdBy',
+                 'createdByUserId', q.p->>'createdByUserId',
+                 'updatedBy', q.p->>'updatedBy',
+                 'updatedByUserId', q.p->>'updatedByUserId',
+                 'suppliersCount', CASE WHEN jsonb_typeof(q.p->'suppliers')='array'
+                   THEN jsonb_array_length(q.p->'suppliers') ELSE 0 END,
+                 'sectionsCount', CASE WHEN jsonb_typeof(q.p->'sections')='array'
+                   THEN jsonb_array_length(q.p->'sections') ELSE 0 END
+               )::text AS slim_payload,
+               creator.display_name, editor.display_name
+          FROM (SELECT id,created_at,updated_at,payload::jsonb AS p
+                  FROM quotation_documents) q
+          LEFT JOIN bm_users creator
+            ON creator.id::text=q.p->>'createdByUserId'
+              OR ((q.p->>'createdByUserId') IS NULL AND
+                  lower(creator.username)=lower(q.p->>'createdBy'))
+          LEFT JOIN bm_users editor
+            ON editor.id::text=q.p->>'updatedByUserId'
+              OR ((q.p->>'updatedByUserId') IS NULL AND
+                  lower(editor.username)=lower(q.p->>'updatedBy'))
+         ORDER BY q.updated_at DESC
+    """
+    with _connect() as conn:
+        rows=conn.execute(summary_sql).fetchall()
+    # Old documents occasionally lack a Q-number. Backfill only when needed,
+    # then read the summaries again, with the same single-statement query.
+    if any(not re.fullmatch(r'Q-\d+', str((json.loads(r[3]).get('quotationNumber') or ''))) for r in rows):
+        with _connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            _assign_missing_numbers(conn)
+            rows=conn.execute(summary_sql).fetchall()
+    out=[]
+    for doc_id,created,updated,body,creator_name,editor_name in rows:
+        d=json.loads(body);meta=d.get('meta') or {}
+        # Respect user edits and legacy evidence, never mutate stored actor audit.
+        out.append({'hasApprovalHistory':_has_final_history(d),
+                    'quotationNumber':d.get('quotationNumber',''),
+                    'selectedSupplierId':d.get('selectedSupplierId',''),
+                    'id':doc_id,'project':meta.get('project',''),
+                    'destination':meta.get('destination',''),
+                    'customer':meta.get('customer',''),
+                    'status':current_status(d),
+                    'suppliers':d.get('suppliersCount',0),
+                    'sections':d.get('sectionsCount',0),
+                    'createdAt':created,'updatedAt':updated,
+                    'createdBy':creator_name or d.get('createdBy') or 'Legacy record (not recorded)',
+                    'updatedBy':editor_name or d.get('updatedBy') or 'Legacy record (not recorded)'})
+    return out
+
+def get_status(doc_id):
+    """Workflow status only (no fee rows / images) — used by permission checks on every save."""
+    with _connect() as conn:
+        row=conn.execute("SELECT payload::jsonb->'managementDecision', payload::jsonb->>'finalizedAt' FROM quotation_documents WHERE id=?",(doc_id,)).fetchone()
+    if row is None:raise KeyError('Quotation not found')
+    decision=row[0]
+    if isinstance(decision,str):
+        try:decision=json.loads(decision)
+        except ValueError:decision={}
+    return current_status({'managementDecision':decision or {},'finalizedAt':row[1] or ''})
+
+
+def duplicate_doc(doc_id,actor=None):
+    """V163A: copy a quotation on the server (one request instead of download + upload)."""
+    with _connect() as conn:
+        row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+    if row is None:raise KeyError('Quotation not found')
+    dup=json.loads(row[0])
+    dup['id']=str(uuid.uuid4())
+    dup.pop('excelSource',None)
+    meta=dup.setdefault('meta',{})
+    for key in ('sourceImportKey','enteredProjectText','basedOn'):   # lineRounding stays: same arithmetic as the original
+        meta.pop(key,None)
+    meta['project']=(meta.get('project') or 'Untitled')+' - Copy'
+    for key in ('quotationNumber','finalizedAt','selectedSupplierId','_dbRevision','requestedQuotationNumber','createdAt','createdBy','createdByUserId'):
+        dup.pop(key,None)
+    dup['status']='Preparing';dup['managementDecision']={'status':'Preparing'};dup['approvals']={};dup['decisionHistory']=[]
+    return save_doc(dup,actor=actor)
+
+
+def get_doc(doc_id,include_source=True):
+    with _connect() as conn:
+        if include_source:
+            row=conn.execute('SELECT payload,updated_at FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        else:
+            # The editor never needs the original Excel cells (kept for audit); skip them.
+            row=conn.execute("SELECT (payload::jsonb - 'excelSource')::text,updated_at FROM quotation_documents WHERE id=?",(doc_id,)).fetchone()
+    if row is None:raise KeyError('Quotation not found')
+    if not re.fullmatch(r'Q-\d+', str((json.loads(row[0]).get('quotationNumber') or ''))):
+        with _connect() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            _assign_missing_numbers(conn)
+            row=conn.execute('SELECT payload,updated_at FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+    result=json.loads(row[0]);
+    result['_dbRevision']=row[1];return result
+
+PRESET_FIELDS = {'uoms': 32, 'fees': 100, 'sections': 100}
+PRESET_LIMIT = 30
+
+
+def _preset_values(doc):
+    values = {}
+    for section_index, sec in enumerate(doc.get('sections', [])):
+        section_id = sec.get('id')
+        if not isinstance(section_id, str):
+            section_id = section_index
+        values[('sections', section_id)] = sec.get('name')
+        for row_index, row in enumerate(sec['rows']):
+            row_id = row.get('id')
+            key = (row_id,) if isinstance(row_id, str) else (section_id, row_index)
+            values[('fees', *key)] = row.get('name')
+            for supplier, bid in row.get('bids', {}).items():
+                if isinstance(bid, dict):
+                    values[('uoms', *key, supplier)] = bid.get('uom')
+    return values
+
+
+def _merge_presets(conn, user_id, previous, doc):
+    before = _preset_values(previous)
+    changes = {key: [] for key in PRESET_FIELDS}
+    for identity, raw in _preset_values(doc).items():
+        if raw == before.get(identity) or not isinstance(raw, str):
+            continue
+        group = identity[0]
+        value = ' '.join(raw.splitlines()[0].split()) if raw.strip() else ''
+        if (value and len(value) <= PRESET_FIELDS[group]
+                and not re.search(r'[\x00-\x1f\x7f]', value)
+                and (group != 'uoms' or (value.upper() not in ('UNIT', 'EACH', 'EA')
+                                         and not re.fullmatch(r'[\d.,%\s]+', value)))):   # "0.08" is a rate, not a UOM
+            changes[group].append(value)
+    presets = _read_presets(conn, user_id)
+    if not any(changes.values()):
+        return presets
+    for group, values in changes.items():
+        merged = {}
+        for value in [*reversed(values), *presets[group]]:
+            key = value.casefold()
+            if group == 'uoms':
+                key = re.sub(r'\s+(?=FT\b|T\b)', '', key.upper()).lower()
+            merged.setdefault(key, value)
+        presets[group] = list(merged.values())[:PRESET_LIMIT]
+    conn.execute("""INSERT INTO bm_quotation_presets(user_id,payload) VALUES(?,?)
+                    ON CONFLICT(user_id) DO UPDATE SET payload=excluded.payload""",
+                 (user_id, json.dumps(presets, ensure_ascii=False)))
+    return presets
+
+
+def _read_presets(conn, user_id):
+    row = conn.execute('SELECT payload FROM bm_quotation_presets WHERE user_id=?', (user_id,)).fetchone()
+    return json.loads(row[0]) if row else {key: [] for key in PRESET_FIELDS}
+
+
+def user_presets(user_id):
+    with _connect() as conn:
+        return _read_presets(conn, user_id)
+
+
+def save_doc(doc,actor=None):
+    validate(doc)
+    doc_id=str(doc.get('id') or uuid.uuid4())
+    try:uuid.UUID(doc_id)
+    except ValueError:raise ValueError('Invalid quotation ID')
+    doc['id']=doc_id
+    actor_name=audit_actor.actor_name(actor)
+    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        previous=conn.execute('SELECT updated_at,payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if previous:
+            old=json.loads(previous[1])
+            if 'excelSource' not in doc and 'excelSource' in old:
+                doc['excelSource']=old['excelSource']   # editor copy is loaded without it
+            if doc.get('_dbRevision')!=previous[0]:
+                raise QuotationConflict('Quotation changed in another session. Reopen the latest version.')
+            if current_status(old)=='Finalized':
+                raise QuotationConflict('Finalized quotation is locked. Duplicate for a new revision.')
+            doc['quotationNumber']=_apply_requested_number(conn,doc,doc_id,old.get('quotationNumber') or _next_quotation_number(conn))
+            doc['createdBy']=old.get('createdBy') or 'Legacy record (not recorded)'
+            doc['createdByUserId']=old.get('createdByUserId')
+            doc['createdAt']=old.get('createdAt') or None
+            doc['managementDecision']=old.get('managementDecision') or {'status':'Preparing'}
+            if (old.get('managementDecision') or {}).get('status') not in STATUSES:doc['managementDecision']={'status':'Preparing'}
+            doc['decisionHistory']=old.get('decisionHistory',[])
+            doc['selectedSupplierId']=old.get('selectedSupplierId','')
+            doc['finalizedAt']=old.get('finalizedAt','')
+        else:
+            doc['quotationNumber']=_apply_requested_number(conn,doc,doc_id,'') or _next_quotation_number(conn)
+            doc['createdBy']=actor_name
+            doc['createdByUserId']=(actor or {}).get('id')
+            doc['createdAt']=now
+            doc['managementDecision']={'status':'Preparing'}
+            doc['decisionHistory']=[]
+            doc['selectedSupplierId']=''
+            doc['finalizedAt']=''
+        doc['updatedBy']=actor_name
+        doc['updatedByUserId']=(actor or {}).get('id')
+        doc['updatedAt']=now
+        doc['status']=current_status(doc)
+        # Legacy signature images are not used in the new process, and incoming editors
+        # cannot inject an old approval decision through the JSON payload.
+        doc.pop('approvals',None)
+        doc.pop('requestedQuotationNumber',None)
+        payload=json.dumps(doc,ensure_ascii=False,separators=(',',':'))
+        if previous:
+            audit_actor.log_event(conn,'quotation',doc_id,'EDIT',actor,before=old,after=doc,
+                                  detail={'quotationNumber':doc['quotationNumber']})
+            conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',(payload,now,doc_id))
+        else:
+            audit_actor.log_event(conn,'quotation',doc_id,'CREATE',actor,after=doc,
+                                  detail={'quotationNumber':doc['quotationNumber']})
+            conn.execute('INSERT INTO quotation_documents (id,payload,created_at,updated_at) VALUES (?,?,?,?)',(doc_id,payload,now,now))
+        user_id = (actor or {}).get('id')
+        presets = _merge_presets(conn, user_id, old if previous else {}, doc) if user_id else None
+    return {'id':doc_id,'quotationNumber':doc['quotationNumber'],'saved':True,'updatedAt':now,'status':current_status(doc),'presets':presets}
+
+def delete_doc(doc_id,actor=None):
+    """Explicit permanent deletion requested by operator; applies to finalized too.
+
+    The display number becomes available again. Cannot guarantee uniqueness of old
+    externally printed documents; UUID remains primary key within live database.
+    """
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if not row:raise KeyError('Quotation not found')
+        # V100A: never orphan invoice verifications or approved Journey ACTUAL lines.
+        verification_table=conn.execute("SELECT to_regclass('bm_invoice_verifications')").fetchone()[0]
+        if verification_table and conn.execute('SELECT 1 FROM bm_invoice_verifications WHERE quote_id=? LIMIT 1',(doc_id,)).fetchone():
+            raise QuotationConflict('This quotation is linked to an Invoice Verification. Deletion is blocked to preserve approved fee evidence and audit history.')
+        number=json.loads(row[0]).get('quotationNumber','')
+        audit_actor.log_event(conn,'quotation',doc_id,'DELETE',actor,before=json.loads(row[0]),
+                              detail={'quotationNumber':number})
+        conn.execute('DELETE FROM quotation_documents WHERE id=?',(doc_id,))
+    return {'deleted':True,'id':doc_id,'quotationNumberReleased':number}

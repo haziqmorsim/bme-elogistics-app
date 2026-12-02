@@ -1,0 +1,158 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   BoilerMech V1C — "Obsidian / Paper" layer for the embedded and account pages
+   (quotation_workbench.html · invoice_verification.html · profile.html · admin.html
+   · supplier_form.html). Loaded last on each page; same tokens as bm_v1c_design.css.
+   Presentation only.
+   ════════════════════════════════════════════════════════════════════════════ */
+:root{--v-display:"Inter Display","Segoe UI Variable Display","Inter","Segoe UI",system-ui,sans-serif;--v-sans:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--v-mono:"JetBrains Mono","Cascadia Mono","Cascadia Code",Consolas,ui-monospace,monospace;
+ --v-noise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .04 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+html:not(#v1c) body:not(#v1c){-webkit-font-smoothing:antialiased}
+
+/* ═══ Quotation workbench ═══ */
+html:not(#v1c) body.bm-v130q:not(#v1c){
+ --wb-base:#182133;--wb-panel:#232e43;--wb-raised:#273a60;--wb-border:rgba(255,255,255,.13);
+ --wb-ink:#eef3fb;--wb-muted:#c3cddd;--wb-accent:#2ee6c5;--wb-action:#2ee6c5;--wb-action-ink:#02241e;
+ --wb-hero:#23324b;--wb-glow:rgba(46,230,197,.24);--wb-shadow:0 24px 60px -36px rgba(3,12,32,.95);
+ --atl-line:rgba(255,255,255,.1);--atl-line-2:rgba(255,255,255,.16);--atl-title:linear-gradient(180deg,#ffffff 22%,#97a3b9 135%);
+ --atl-panel:linear-gradient(180deg,rgba(255,255,255,.022),rgba(255,255,255,.008)),#1f293c;--atl-well:#1b2437;
+ background:radial-gradient(900px 480px at 6% -16%,rgba(46,230,197,.09),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(124,140,255,.10),transparent 60%),var(--v-noise),#182133!important}
+html[data-theme="light"]:not(#v1c) body.bm-v130q:not(#v1c){
+ --wb-base:#f6f7f9;--wb-panel:#ffffff;--wb-raised:#f8f9fb;--wb-border:rgba(8,13,20,.12);
+ --wb-ink:#080d14;--wb-muted:#374c6f;--wb-accent:#0b9e86;--wb-action:#0b9e86;--wb-action-ink:#ffffff;
+ --wb-hero:#ffffff;--wb-glow:rgba(11,158,134,.18);--wb-shadow:0 12px 32px -18px rgba(8,13,20,.16);
+ --atl-line:rgba(8,13,20,.08);--atl-line-2:rgba(8,13,20,.14);--atl-title:linear-gradient(180deg,#05070a 35%,#374c6f 150%);
+ --atl-panel:#ffffff;--atl-well:#f3f4f7;
+ background:radial-gradient(900px 480px at 6% -16%,rgba(11,158,134,.07),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(79,91,213,.06),transparent 60%),#f6f7f9!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary .page-head,#quoteEditor .editor-head){background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.006)),var(--wb-panel)!important;border:1px solid var(--atl-line)!important;border-radius:20px!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset!important}
+html[data-theme="light"]:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary .page-head,#quoteEditor .editor-head){background:#fff!important;box-shadow:0 1px 2px rgba(8,13,20,.04),0 12px 32px -20px rgba(8,13,20,.14)!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary .page-head,#quoteEditor .editor-head)::after{opacity:.5!important;background:linear-gradient(90deg,transparent,var(--wb-accent) 30%,#7c8cff 70%,transparent)!important;height:1px!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary .page-head,#quoteEditor .editor-head) h1{font-family:var(--v-display)!important;letter-spacing:-.045em!important;font-weight:700!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(.eyebrow,.editor-head .eyebrow){font-family:var(--v-mono)!important;letter-spacing:.2em!important;color:var(--wb-muted)!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(section.panel,.library-tools,.library-list-scroller,nav.quote-workflow){background:var(--atl-panel)!important;border-color:var(--atl-line)!important;box-shadow:0 1px 0 rgba(255,255,255,.035) inset!important}
+html[data-theme="light"]:not(#v1c) body.bm-v130q:not(#v1c) :is(section.panel,.library-tools,.library-list-scroller,nav.quote-workflow){box-shadow:0 1px 2px rgba(8,13,20,.04)!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table th{background:var(--wb-raised)!important;color:#94a1b8!important;font:600 10px/1.25 var(--v-mono)!important;letter-spacing:.12em!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table td{border-color:var(--atl-line)!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table tr:hover td{background:color-mix(in srgb,var(--wb-accent) 4%,transparent)!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary,#quoteEditor) button.primary{background:linear-gradient(180deg,color-mix(in srgb,var(--wb-action) 86%,#fff),var(--wb-action))!important;color:var(--wb-action-ink)!important;border:1px solid transparent!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--wb-action) 55%,transparent),0 10px 26px -12px var(--wb-glow),inset 0 1px 0 rgba(255,255,255,.3)!important;border-radius:10px!important;font-weight:650!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary,#projectPanel,#comparisonPanel) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--atl-well)!important;border-color:var(--atl-line-2)!important;border-radius:10px!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary,#projectPanel,#comparisonPanel) :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus{border-color:color-mix(in srgb,var(--wb-accent) 60%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--wb-accent) 12%,transparent)!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) .library-list-scroller::-webkit-scrollbar-thumb{background:rgba(112,131,163,.35)!important}
+
+/* ═══ AI Verification (light mode on this page is the inverted dark palette) ═══ */
+html:not(#v1c) body.bm-v130:not(#v1c){
+ --vx-card:linear-gradient(180deg,rgba(255,255,255,.024),rgba(255,255,255,.008)),#212b3f;--vx-card-flat:#232e43;--vx-card-2:#273a60;
+ --vx-ink:#eef3fb;--vx-ink-2:#c3cddd;--vx-ink-3:#a4afc3;--vx-line:rgba(255,255,255,.1);--vx-line-2:rgba(255,255,255,.17);
+ --vx-input:#1b2437;--vx-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 22px 50px -32px rgba(3,12,32,.95);--vx-radius:18px;
+ --bm-surface:#29354d;--bm-muted:#97a3b9;
+ background:radial-gradient(900px 480px at 6% -16%,rgba(46,230,197,.08),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(124,140,255,.09),transparent 60%),#182133!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-top{background:rgba(31,44,66,.8)!important;border-color:var(--vx-line)!important;border-radius:16px!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero{background:radial-gradient(80% 140% at 0% 0%,rgba(46,230,197,.08),transparent 55%),var(--vx-card)!important;border-color:var(--vx-line)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero::before,html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero::after{opacity:.35!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero h2{font-family:var(--v-display)!important;letter-spacing:-.035em!important}
+html:not(#v1c) body.bm-v130:not(#v1c) :is(.vx-kpi,.vx-card,.vx-flow){background:var(--vx-card)!important;border-color:var(--vx-line)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .bm-rv{background:radial-gradient(120% 140% at 0% 0%,rgba(46,230,197,.07),transparent 55%),#23314a!important;border-color:var(--vx-line)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-tabs{background:rgba(255,255,255,.02)!important;border-color:var(--vx-line)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-tabs button.active{background:#2b3f68!important;color:#eef3fb!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)!important}
+
+/* ═══ Profile / Admin consoles ═══ */
+html:is(#v1c,html):not(#v1c2):has(.console-hero){--canvas:#f6f7f9;--wash:rgba(11,158,134,.08);--panel:#ffffff;--surface:#f6f7f9;--line:rgba(8,13,20,.1);--ink:#080d14;--soft:#374c6f;--accent:#0b9e86;--mint:#0b9e86;--glow:#2ee6c5}
+html:is(#v1c,html):not(#v1c2)[data-theme="dark"]:has(.console-hero){--canvas:#182133;--wash:rgba(124,140,255,.1);--panel:#232e43;--surface:#1b2437;--line:rgba(255,255,255,.12);--ink:#eef3fb;--soft:#c3cddd;--accent:#2ee6c5;--mint:#2ee6c5;--glow:#2ee6c5}
+html:is(#v1c,html):not(#v1c2) .console-hero h1{font-family:var(--v-display)!important;letter-spacing:-.045em!important}
+
+/* ═══ Supplier form ═══ */
+html:is(#v1c,html):not(#v1c2) body:has(>main.shell>header.hero) main.shell>header.hero h1{font-family:var(--v-display)!important;letter-spacing:-.04em!important}
+
+/* ── OCR status next to the scan / quotation drop zones ─────────────────── */
+.bm-ocr-chip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 2px;padding:7px 11px;border-radius:10px;font:500 12px/1.45 Inter,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;border:1px solid}
+.bm-ocr-chip i{width:7px;height:7px;border-radius:50%;flex:none;background:currentColor}
+.bm-ocr-chip b{font-weight:650}.bm-ocr-chip span{opacity:.82}
+.bm-ocr-chip.ok{color:#3ddc97;background:rgba(61,220,151,.07);border-color:rgba(61,220,151,.22)}
+.bm-ocr-chip.bad{color:#f5b84b;background:rgba(245,184,75,.08);border-color:rgba(245,184,75,.3)}
+.bm-ocr-chip.wait{color:#93a0b7;background:rgba(129,146,175,.07);border-color:rgba(129,146,175,.2)}
+html[data-theme="light"] body.bm-v130q .bm-ocr-chip.ok{color:#0c7a4d}html[data-theme="light"] body.bm-v130q .bm-ocr-chip.bad{color:#9a5b0b}
+
+/* V1C: the quotation list fits a 1366–1440 px screen (no clipped Delete): date over "by …", tighter cells */
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table :is(th,td){padding-left:9px!important;padding-right:9px!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table td.quotation-project{max-width:290px}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table td.quotation-date{white-space:nowrap}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table td.quotation-date small{display:block;margin-top:2px;color:var(--wb-muted,#94a1b8)!important;font-size:11.5px}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-row-actions button{padding:6px 8px!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table th{white-space:normal!important;vertical-align:bottom}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table th:is(:nth-child(1),:nth-child(4),:nth-child(5),:nth-child(7),:nth-child(8)){max-width:96px}
+@media (max-width:1250px){html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table td.quotation-project{max-width:226px}
+ html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table td.quotation-customer{max-width:150px}}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table th:first-child{max-width:80px}
+
+/* ═══ V1C·12 — Quotation and AI Verification share one page head and one card style ═══
+   The same head as every other module: an eyebrow (MODULE 0n · NAME), a large title, one line of description, the
+   actions on the right — and, on Quotation, the same figure ribbon as the Packing List. Cards: one surface, one hairline,
+   one radius, one shadow; figure tiles carry a short colour bar at the top instead of a coloured side. */
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c){--mh-card:linear-gradient(180deg,rgba(255,255,255,.024),rgba(255,255,255,.008)),#1f293c;--mh-flat:#1f293c;--mh-line:rgba(255,255,255,.1);--mh-line2:rgba(255,255,255,.16);
+ --mh-ink:#eef3fb;--mh-ink2:#c3cddd;--mh-ink3:#94a1b8;--mh-acc:#2ee6c5;--mh-accSoft:rgba(46,230,197,.14);--mh-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 22px 50px -34px rgba(3,12,32,.9);
+ --mh-title:linear-gradient(180deg,#ffffff 22%,#97a3b9 135%);--mh-c1:#4f8ff7;--mh-c2:#8b93ff;--mh-c3:#f5a524;--mh-c4:#2ee6c5;--mh-c5:#ff7a59;--mh-c6:#e66aa8}
+/* (AI Verification is light by inverting its dark palette — it keeps the dark tokens) */
+html[data-theme="light"]:not(#v1c) body.bm-v130q:not(#v1c){--mh-card:#ffffff;--mh-flat:#ffffff;--mh-line:rgba(8,13,20,.09);--mh-line2:rgba(8,13,20,.15);
+ --mh-ink:#080d14;--mh-ink2:#374c6f;--mh-ink3:#5c6f8f;--mh-acc:#0b9e86;--mh-accSoft:rgba(11,158,134,.1);--mh-shadow:0 1px 2px rgba(8,13,20,.04),0 12px 32px -20px rgba(8,13,20,.14);
+ --mh-title:linear-gradient(180deg,#05070a 35%,#374c6f 150%);--mh-c1:#2f6fd8;--mh-c2:#5b63d6;--mh-c3:#d98a0b;--mh-c4:#0b9e86;--mh-c5:#e0603a;--mh-c6:#c2477f}
+/* the head */
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead{background:var(--mh-card)!important;border:1px solid var(--mh-line)!important;border-radius:20px!important;box-shadow:var(--mh-shadow)!important;backdrop-filter:none!important}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-eb{display:inline-flex;align-items:center;gap:10px;font:600 10.5px/1.2 var(--v-mono);letter-spacing:.22em;text-transform:uppercase;color:var(--mh-ink3);margin:0 0 12px}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-eb::before{content:'';width:7px;height:7px;transform:rotate(45deg);border-radius:1.5px;background:var(--mh-acc);box-shadow:0 0 0 3px var(--mh-accSoft),0 0 12px var(--mh-acc)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t h1{font:700 clamp(32px,3.3vw,48px)/1.04 var(--v-display)!important;letter-spacing:-.045em!important;margin:0!important;background:var(--mh-title)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;padding-bottom:.06em}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t p{color:var(--mh-ink2)!important;font-size:14.5px!important;line-height:1.55!important;margin:10px 0 0!important;max-width:680px}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+/* Quotation: title left, actions right, the ribbon underneath across the card */
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .page-head.bm-mhead{display:flex!important;flex-wrap:wrap!important;align-items:flex-end!important;justify-content:space-between!important;gap:18px 24px!important;padding:26px 28px 22px!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .page-head.bm-mhead::after{display:none!important}
+html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .page-head.bm-mhead .library-create{align-self:flex-start}
+/* the figure ribbon (the Packing List's) */
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon{flex:1 0 100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--mh-line);border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--mh-flat) 70%,transparent)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;gap:3px;padding:14px 16px 12px;min-width:0;transition:background .15s}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button+button{border-left:1px solid var(--mh-line)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button::before{content:'';position:absolute;left:16px;top:0;width:28px;height:3px;border-radius:0 0 3px 3px;background:var(--rc,var(--mh-acc))}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button:nth-child(1){--rc:var(--mh-c1)}html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button:nth-child(2){--rc:var(--mh-c3)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button:nth-child(3){--rc:var(--mh-c2)}html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button:nth-child(4){--rc:var(--mh-c5)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button:nth-child(5){--rc:var(--mh-c4)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon b{font:650 22px/1.15 var(--v-sans);letter-spacing:-.02em;color:var(--mh-ink);font-variant-numeric:tabular-nums}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon span{font:500 10.5px/1.2 var(--v-mono);color:var(--mh-ink3);text-transform:uppercase;letter-spacing:.1em}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button:hover{background:color-mix(in srgb,var(--mh-acc) 6%,transparent)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button[aria-pressed="true"]{background:color-mix(in srgb,var(--mh-acc) 10%,transparent)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button[aria-pressed="true"] span{color:var(--mh-acc)}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button:focus-visible{outline:2px solid var(--mh-acc);outline-offset:-2px}
+@media (max-width:760px){html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon{grid-template-columns:repeat(2,minmax(0,1fr))}html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button+button{border-left:0}html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-ribbon>button{border-top:1px solid var(--mh-line)}}
+/* AI Verification: head = eyebrow, title and line on the left, role and Quotation on the right, the tabs underneath */
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"brand actions" "tabs tabs"!important;align-items:end!important;gap:18px 24px!important;padding:26px 28px 18px!important;margin-bottom:18px!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-brand{grid-area:brand;display:block!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-mark{display:none!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-top-actions{grid-area:actions;align-self:start}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-tabs{grid-area:tabs;justify-self:start}
+/* cards: one surface, one hairline, one radius */
+html:not(#v1c) body.bm-v130:not(#v1c) :is(.vx-hero,.vx-card,.bm-rv){background:var(--mh-card)!important;border:1px solid var(--mh-line)!important;border-radius:18px!important;box-shadow:var(--mh-shadow)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero{background:radial-gradient(70% 140% at 0% 0%,var(--mh-accSoft),transparent 60%),var(--mh-card)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-card>header h3{font:650 16px/1.25 var(--v-display)!important;letter-spacing:-.02em!important;color:var(--mh-ink)!important}
+/* the figure tiles become ribbon tiles: colour bar on top, mono label, large figure */
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpis{gap:0!important;border:1px solid var(--mh-line);border-radius:16px;overflow:hidden;background:var(--mh-card);box-shadow:var(--mh-shadow)}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:15px 16px 13px!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi+.vx-kpi{border-left:1px solid var(--mh-line)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi::before{left:16px!important;top:0!important;bottom:auto!important;width:28px!important;height:3px!important;border-radius:0 0 3px 3px!important;background:var(--kc,var(--mh-c1))!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(1){--kc:var(--mh-c4)}html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(2){--kc:var(--mh-c1)}html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(3){--kc:var(--mh-c4)}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(4){--kc:var(--mh-c2)}html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(5){--kc:var(--mh-c3)}html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(6){--kc:var(--mh-c6)}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi small{font:500 10.5px/1.2 var(--v-mono)!important;letter-spacing:.1em!important;color:var(--mh-ink3)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi strong{font:650 22px/1.15 var(--v-sans)!important;letter-spacing:-.02em!important;color:var(--mh-ink)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:hover{transform:none!important;background:color-mix(in srgb,var(--mh-acc) 6%,transparent)!important}
+@media (max-width:1100px){html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(n+4){border-top:1px solid var(--mh-line)!important}html:not(#v1c) body.bm-v130:not(#v1c) .vx-kpi:nth-child(4){border-left:0!important}}
+/* the workflow stages: the same card with the stage colour as a top bar, not a tinted fill */
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-flow-card .vx-node{background:var(--mh-flat)!important;border:1px solid var(--mh-line)!important;box-shadow:none!important;position:relative;overflow:hidden}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-flow-card .vx-node::before{content:'';position:absolute;left:16px;top:0;width:28px;height:3px;border-radius:0 0 3px 3px;background:var(--nc,var(--mh-c1))}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-flow-card .vx-node:nth-of-type(1){--nc:var(--mh-c1)}html:not(#v1c) body.bm-v130:not(#v1c) .vx-flow-card .vx-node:nth-of-type(2){--nc:var(--mh-c2)}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-flow-card .vx-node:nth-of-type(3){--nc:var(--mh-c3)}html:not(#v1c) body.bm-v130:not(#v1c) .vx-flow-card .vx-node:nth-of-type(4){--nc:var(--mh-c4)}
+/* AI Verification in light mode: its dark palette is inverted by the page; neutral near-black surfaces invert to the same
+   paper white and soft grey as Quotation, instead of a blue-grey wash */
+html[data-theme="light"]:not(#v1c):has(body.bm-v130){background:#0c121e!important}
+html[data-theme="light"]:not(#v1c) body.bm-v130:not(#v1c){--vx-card:#040609;--vx-card-flat:#040609;--vx-card-2:#0f1621;--vx-input:#080b14;--bm-surface:#0b101b;--mh-card:#040609;--mh-flat:#040609;
+ --mh-shadow:0 1px 2px rgba(255,255,255,.05),0 12px 32px -20px rgba(255,255,255,.18);background:#0c121e!important}
+@media (max-width:760px){
+ html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"brand" "actions" "tabs"!important;padding:20px 18px 16px!important}
+ html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-top-actions{justify-self:start!important}
+ html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t h1{font-size:32px!important}
+ html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-tabs{max-width:100%;overflow-x:auto}}

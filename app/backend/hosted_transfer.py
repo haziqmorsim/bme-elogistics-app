@@ -1,0 +1,200 @@
+"""1C26 — big files on a cloud host (Vercel).
+
+Vercel lets one request or one answer carry at most 4.5 MB. A scanned invoice or an Excel export can be bigger, so on
+a cloud host (BM_HOSTED=1, with the storage bucket set up):
+
+* uploads: the page (bm_big_upload.js) asks for a one-time upload slot, sends the file straight to the bucket, then
+  sends the normal request with an empty body and the header X-BM-Upload-Ref; the server takes the file back from
+  the bucket and the endpoint reads it as if it had come in the request.
+* answers: an answer over the limit is gzipped when it is text; if it is still too big (a PDF, an Excel file) it is
+  parked in the bucket for a few minutes and the browser is sent there (302 to a signed link).
+
+On a PC (no BM_HOSTED) nothing here runs: requests and answers go exactly as before.
+"""
+import datetime
+import gzip
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.parse
+
+import cloud_store
+
+LIMIT = 4_000_000            # a little under Vercel's 4.5 MB, headers included
+MAX_UPLOAD = 50 * 1024 ** 2  # the per-file limit of the Supabase free plan
+TEXT = ('json', 'text/', 'javascript', 'xml', 'svg')
+_REF = re.compile(r'^[A-Za-z0-9_-]{20,64}$')
+_parked = []
+_parked_lock = threading.Lock()
+_last_sweep = [0.0]
+
+
+def active():
+    return os.environ.get('BM_HOSTED') == '1' and cloud_store.enabled()
+
+
+# ── signed links ──
+def _presign_s3(method, key, expires=600):
+    c = cloud_store.config()
+    parts = urllib.parse.urlsplit(c['endpoint'])
+    path = parts.path.rstrip('/') + '/' + urllib.parse.quote(c['bucket'], safe='') + '/' + urllib.parse.quote(key, safe='/-_.~')
+    now = datetime.datetime.now(datetime.timezone.utc)
+    amz = now.strftime('%Y%m%dT%H%M%SZ')
+    scope = f'{amz[:8]}/{c["region"]}/s3/aws4_request'
+    q = {'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': f'{c["key"]}/{scope}', 'X-Amz-Date': amz,
+         'X-Amz-Expires': str(expires), 'X-Amz-SignedHeaders': 'host'}
+    query = '&'.join(f'{urllib.parse.quote(k, safe="-_.~")}={urllib.parse.quote(v, safe="-_.~")}' for k, v in sorted(q.items()))
+    canonical = '\n'.join([method, path, query, f'host:{parts.netloc}\n', 'host', 'UNSIGNED-PAYLOAD'])
+    to_sign = '\n'.join(['AWS4-HMAC-SHA256', amz, scope, cloud_store._h(canonical.encode())])
+    k = cloud_store._hmac(cloud_store._hmac(cloud_store._hmac(cloud_store._hmac(('AWS4' + c['secret']).encode(), amz[:8]),
+                                                              c['region']), 's3'), 'aws4_request')
+    import hmac
+    import hashlib
+    sig = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
+    return f'{parts.scheme}://{parts.netloc}{path}?{query}&X-Amz-Signature={sig}'
+
+
+def _sb_obj(key):
+    c = cloud_store.config()
+    return urllib.parse.quote(c['bucket'], safe='') + '/' + urllib.parse.quote(key, safe='/-_.~')
+
+
+def _sb_signed(kind, key, body):
+    c = cloud_store.config()
+    cloud_store._sb_bucket()
+    st, _, out = cloud_store._sb('POST', f'object/{kind}/{_sb_obj(key)}', json.dumps(body).encode(),
+                                 {'Content-Type': 'application/json'})
+    if st >= 300:
+        raise cloud_store.StoreError(f'Supabase Storage could not make a signed link ({st}): {out[:200].decode("utf-8", "replace")}')
+    data = json.loads(out or b'{}')
+    rel = data.get('url') or data.get('signedURL') or data.get('signedUrl') or ''
+    if not rel:
+        raise cloud_store.StoreError('Supabase Storage gave no signed link')
+    return c['endpoint'] + '/storage/v1' + (rel if rel.startswith('/') else '/' + rel)
+
+
+# ── uploads ──
+def upload_slot(size):
+    """A one-time place in the bucket for one upload. Returns {ref, url, method, headers}."""
+    size = int(size or 0)
+    if not 0 < size <= MAX_UPLOAD:
+        raise ValueError(f'File must be under {MAX_UPLOAD // 1048576} MB')
+    ref = secrets.token_urlsafe(24)
+    key = 'incoming/' + ref
+    if cloud_store.config()['mode'] == 'supabase':
+        url = _sb_signed('upload/sign', key, {})
+        return {'ref': ref, 'url': url, 'method': 'PUT', 'headers': {'x-upsert': 'true'}}
+    return {'ref': ref, 'url': _presign_s3('PUT', key), 'method': 'PUT', 'headers': {}}
+
+
+def take(ref):
+    """The file sent to that slot (then removed from the bucket)."""
+    if not _REF.match(str(ref or '')):
+        raise ValueError('Bad upload reference')
+    key = 'incoming/' + ref
+    blob = None
+    for _ in range(3):                       # the bucket can take a moment to show a just-finished upload
+        blob = cloud_store.get(key)
+        if blob is not None:
+            break
+        time.sleep(0.7)
+    if blob is None:
+        raise ValueError('The uploaded file was not found in the storage bucket — please try again')
+    try:
+        cloud_store.delete(key)
+    except cloud_store.StoreError:
+        pass
+    return blob
+
+
+# ── answers ──
+def _sweep():
+    """Remove parked answers after 15 minutes."""
+    now = time.time()
+    with _parked_lock:
+        old = [k for k, t in _parked if now - t > 900]
+        _parked[:] = [(k, t) for k, t in _parked if now - t <= 900]
+    for key in old:
+        try:
+            cloud_store.delete(key)
+        except cloud_store.StoreError:
+            pass
+    if cloud_store.config()['mode'] == 'supabase' and now - _last_sweep[0] > 3600:   # what other instances left behind
+        _last_sweep[0] = now
+        try:
+            st, _, out = cloud_store._sb('POST', 'object/list/' + urllib.parse.quote(cloud_store.config()['bucket'], safe=''),
+                                         json.dumps({'prefix': 'outgoing', 'limit': 1000}).encode(), {'Content-Type': 'application/json'})
+            if st == 200:
+                cut = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+                for item in json.loads(out or b'[]'):
+                    made = str(item.get('created_at') or '')
+                    try:
+                        when = datetime.datetime.fromisoformat(made.replace('Z', '+00:00'))
+                    except ValueError:
+                        continue
+                    if when < cut and item.get('name'):
+                        cloud_store.delete('outgoing/' + item['name'])
+        except Exception:  # noqa: BLE001 — tidying never stops an answer
+            pass
+
+
+def park(blob, content_type, filename=''):
+    """Put a big answer in the bucket; returns a signed link valid for 10 minutes."""
+    key = 'outgoing/' + secrets.token_urlsafe(24)
+    cloud_store.put(key, blob, content_type or 'application/octet-stream')
+    with _parked_lock:
+        _parked.append((key, time.time()))
+    threading.Thread(target=_sweep, daemon=True, name='bm-parked-sweep').start()
+    if cloud_store.config()['mode'] == 'supabase':
+        url = _sb_signed('sign', key, {'expiresIn': 600})
+        if filename:
+            url += ('&' if '?' in url else '?') + 'download=' + urllib.parse.quote(filename)
+        return url
+    return _presign_s3('GET', key)
+
+
+def _filename(disposition):
+    m = re.search(r"filename\*=UTF-8''([^;]+)", disposition or '', re.I)
+    if m:
+        return urllib.parse.unquote(m.group(1))
+    m = re.search(r'filename="?([^";]+)"?', disposition or '', re.I)
+    return m.group(1) if m else ''
+
+
+def shrink(raw, accept_encoding=''):
+    """One whole HTTP answer (status line, headers, body) → the same answer, small enough for the host."""
+    head, sep, body = raw.partition(b'\r\n\r\n')
+    if not sep or len(body) <= 262144:
+        return raw
+    lines = head.decode('latin-1').split('\r\n')
+    status, headers = lines[0], [ln for ln in lines[1:] if ln]
+    low = {}
+    for ln in headers:
+        k, _, v = ln.partition(':')
+        low[k.strip().lower()] = v.strip()
+    ctype = low.get('content-type', '')
+    keep = [ln for ln in headers if ln.split(':', 1)[0].strip().lower() not in ('content-length', 'content-encoding', 'vary')]
+    if any(t in ctype.lower() for t in TEXT) and 'content-encoding' not in low and 'gzip' in (accept_encoding or '').lower():
+        packed = gzip.compress(body, 6)
+        if len(packed) <= LIMIT:
+            out = [status] + keep + ['Content-Encoding: gzip', 'Vary: Accept-Encoding', f'Content-Length: {len(packed)}']
+            return '\r\n'.join(out).encode('latin-1') + b'\r\n\r\n' + packed
+    if len(body) <= LIMIT:
+        return raw
+    code = status.split(' ')[1] if len(status.split(' ')) > 1 else ''
+    try:
+        if code != '200':
+            raise ValueError(f'answer {code} is too large')
+        url = park(body, ctype, _filename(low.get('content-disposition', '')))
+        keep = [ln for ln in keep if ln.split(':', 1)[0].strip().lower() in ('set-cookie', 'date', 'server')]
+        out = [status.split(' ')[0] + ' 302 Found'] + keep + ['Location: ' + url, 'Cache-Control: no-store', 'Content-Length: 0']
+        return '\r\n'.join(out).encode('latin-1') + b'\r\n\r\n'
+    except Exception as exc:  # noqa: BLE001
+        blob = json.dumps({'error': 'This answer is over the 4.5 MB the cloud host allows and could not be moved to '
+                                    'the storage bucket: ' + str(exc)[:200]}).encode()
+        out = [status.split(' ')[0] + ' 502 Bad Gateway', 'Content-Type: application/json', 'Cache-Control: no-store',
+               f'Content-Length: {len(blob)}']
+        return '\r\n'.join(out).encode('latin-1') + b'\r\n\r\n' + blob

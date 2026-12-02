@@ -1,0 +1,336 @@
+/* Shared presentation for the quote and document workbenches. */
+:where(#invoiceView,#landDashboard,#supplierWorkflowView,body.bm-v130q) {
+  --wb-base:#202e45; --wb-panel:#243859; --wb-raised:#2a4168; --wb-border:#304a62;
+  --wb-ink:#eff7ff; --wb-muted:#a7bed3; --wb-accent:#72e4ce;
+  --wb-action:#9aeede; --wb-action-ink:#102a2d;
+  --wb-hero:#2a4168; --wb-glow:#1d766c; --wb-shadow:0 18px 34px -27px #020912;
+}
+html[data-theme="light"] :where(#invoiceView,#landDashboard,#supplierWorkflowView,body.bm-v130q) {
+  --wb-base:#eaf1f7; --wb-panel:#fff; --wb-raised:#eef5f8; --wb-border:#c2d6e3;
+  --wb-ink:#152b42; --wb-muted:#3e627f; --wb-accent:#076f63;
+  --wb-action:#08736a; --wb-action-ink:#fff;
+  --wb-hero:#dff5f3; --wb-glow:#a9e0db; --wb-shadow:0 16px 30px -25px #1a496d80;
+}
+#landDashboard,#supplierWorkflowView,body.bm-v130q { --wb-accent:#9ad6ff; --wb-action:#b5ddff; --wb-action-ink:#132a42; --wb-hero:#162e56; --wb-glow:#345d9a; }
+html[data-theme="light"] :is(#landDashboard,#supplierWorkflowView,body.bm-v130q) {
+  --wb-accent:#2255a0; --wb-action:#2454a0; --wb-action-ink:#fff; --wb-hero:#e9f0ff; --wb-glow:#bcd2ff;
+}
+html body :is(#invoiceView,#landDashboard,#supplierWorkflowView) {
+  border:1px solid var(--wb-border)!important; border-radius:19px!important;
+  background:var(--wb-base)!important; padding:clamp(10px,1.35vw,19px)!important;
+  color:var(--wb-ink); box-shadow:var(--wb-shadow)!important; min-width:0;
+}
+html body :is(#invoiceView,#landDashboard) .iw-intro,
+html body #supplierWorkflowView .sw-hero,
+html body.bm-v130q :is(#quoteLibrary .page-head,#quoteEditor .editor-head) {
+  position:relative; isolation:isolate; overflow:hidden; min-height:0!important;
+  padding:clamp(19px,2.5vw,36px)!important; margin:0 0 13px!important;
+  border:1px solid var(--wb-border)!important; border-radius:14px!important;
+  background:
+    radial-gradient(ellipse at 93% 25%,var(--wb-glow),transparent 62%),
+    linear-gradient(110deg,var(--wb-panel) 8%,var(--wb-hero))!important;
+  box-shadow:none!important; color:var(--wb-ink)!important;
+}
+html body :is(#invoiceView,#landDashboard) .iw-intro::after,
+html body #supplierWorkflowView .sw-hero::after,
+html body.bm-v130q #quoteLibrary .page-head::after {
+  content:""; position:absolute; z-index:-1; inset:0; width:100%; height:100%; border-radius:inherit; pointer-events:none;
+  background:
+    radial-gradient(circle at 86% 51%, transparent 0 26px, color-mix(in srgb,var(--wb-accent) 26%,transparent) 27px 28px, transparent 29px 47px, color-mix(in srgb,var(--wb-accent) 16%,transparent) 48px 49px,transparent 50px 69px,color-mix(in srgb,var(--wb-accent) 16%,transparent) 70px 71px,transparent 72px),
+    linear-gradient(transparent 23px,color-mix(in srgb,var(--wb-accent) 15%,transparent) 24px),
+    linear-gradient(90deg,transparent 23px,color-mix(in srgb,var(--wb-accent) 15%,transparent) 24px);
+  background-size:auto,24px 24px,24px 24px;
+  mask-image:linear-gradient(90deg,transparent 47%,black 92%);
+}
+html body :is(#invoiceView,#landDashboard) .iw-intro h2,
+html body #supplierWorkflowView .sw-hero h2,
+html body.bm-v130q #quoteLibrary .page-head h1 {
+  color:var(--wb-ink)!important; font-size:clamp(28px,4vw,49px)!important;
+  margin:0 0 7px!important; line-height:1.08!important; letter-spacing:-.05em;
+}
+html body :is(#invoiceView,#landDashboard) .iw-intro p,
+html body #supplierWorkflowView .sw-hero p,
+html body.bm-v130q #quoteLibrary .page-head p {
+  color:var(--wb-muted)!important; margin:0!important; font-size:14px!important; max-width:53ch; line-height:1.5;
+}
+html body :is(#invoiceView,#landDashboard) .iw-metrics,
+html body #supplierWorkflowView .sw-snapshot {
+  display:grid!important; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px!important; margin:0 0 13px!important;
+}
+html body #supplierWorkflowView .sw-snapshot { grid-template-columns:repeat(3,minmax(0,1fr)); }
+html body :is(#invoiceView,#landDashboard) .iw-metrics > div,
+html body #supplierWorkflowView .sw-snapshot > button {
+  min-width:0; display:grid!important; gap:4px; justify-items:start; text-align:left;
+  color:var(--wb-ink)!important; background:var(--wb-panel)!important;
+  border:1px solid var(--wb-border)!important; border-radius:10px!important; padding:10px 12px!important;
+  box-shadow:none!important; min-height:0!important;
+}
+html body #supplierWorkflowView .sw-snapshot > button { cursor:pointer; }
+html body #supplierWorkflowView .sw-snapshot > button[aria-pressed="true"] { border-color:var(--wb-accent)!important; background:var(--wb-raised)!important; }
+html body :is(#invoiceView,#landDashboard) .iw-metrics div b,
+html body #supplierWorkflowView .sw-snapshot b { color:var(--wb-accent)!important; font-size:clamp(19px,2.6vw,27px)!important; letter-spacing:-.035em; line-height:1.1; font-variant-numeric:tabular-nums; }
+html body :is(#invoiceView,#landDashboard) .iw-metrics div small,
+html body #supplierWorkflowView .sw-snapshot span { color:var(--wb-muted)!important; font-size:11px!important; font-weight:700; }
+html body :is(#invoiceView,#landDashboard) .iw-two-col { display:grid; gap:10px!important; align-items:stretch!important; }
+html body :is(#invoiceView,#landDashboard) :is(.iw-card,.iw-review,.iw-invoice-card),
+html body #supplierWorkflowView .sw-box,
+html body.bm-v130q #quoteEditor .panel {
+  min-width:0; border:1px solid var(--wb-border)!important;
+  background:var(--wb-panel)!important; border-radius:13px!important; box-shadow:var(--wb-shadow)!important;
+}
+html body :is(#invoiceView,#landDashboard) :is(.iw-card,.iw-review) { padding:clamp(11px,1.45vw,20px)!important; }
+html body :is(#invoiceView,#landDashboard) .iw-card-head { align-items:start!important; gap:10px!important; }
+html body :is(#invoiceView,#landDashboard) .iw-card-head .iw-step {
+  width:33px!important; height:33px!important; flex:0 0 33px!important; border-radius:8px!important;
+  background:var(--wb-raised)!important; color:var(--wb-accent)!important; border:1px solid var(--wb-border)!important;
+  font-size:12px!important; box-shadow:none!important;
+}
+html body :is(#invoiceView,#landDashboard) :is(.iw-card-head h3,.iw-review h3) { color:var(--wb-ink)!important; letter-spacing:-.02em; }
+html body :is(#invoiceView,#landDashboard) :is(.iw-card-head p,.iw-review-title p,.iw-target-help) { color:var(--wb-muted)!important; }
+html body :is(#invoiceView,#landDashboard) .iw-drop {
+  position:relative; display:grid!important; justify-items:center!important; gap:6px!important;
+  min-height:140px!important; padding:16px 10px!important; margin:10px 0!important;
+  background:var(--wb-raised)!important; color:var(--wb-ink)!important; border:1px dashed var(--wb-accent)!important;
+  border-radius:11px!important; box-shadow:none!important; overflow:hidden; cursor:pointer;
+}
+html body :is(#invoiceView,#landDashboard) .iw-drop:hover,
+html body :is(#invoiceView,#landDashboard) .iw-drop:focus-within { outline:2px solid var(--wb-accent); outline-offset:2px; }
+html body :is(#invoiceView,#landDashboard) .iw-drop :is(strong,em) { color:var(--wb-ink)!important; overflow-wrap:anywhere; max-width:100%; }
+html body :is(#invoiceView,#landDashboard) .iw-drop > span { color:var(--wb-muted)!important; }
+html body :is(#invoiceView,#landDashboard) .iw-drop .iw-upload-icon {
+  width:35px!important; height:35px!important; border-radius:8px!important; font-size:19px!important;
+  background:var(--wb-panel)!important; color:var(--wb-accent)!important; border:1px solid var(--wb-border)!important; box-shadow:none!important;
+}
+html body :is(#invoiceView,#landDashboard) .iw-primary,
+html body #supplierWorkflowView .sw-btn.primary,
+html body.bm-v130q :is(#quoteLibrary,#quoteEditor) button.primary {
+  background:var(--wb-action)!important; color:var(--wb-action-ink)!important;
+  border:1px solid var(--wb-action)!important; border-radius:8px!important; box-shadow:none!important; font-weight:760;
+}
+html body :is(#invoiceView,#landDashboard,#supplierWorkflowView) :is(button,a,input,select,textarea):focus-visible,
+html body.bm-v130q :is(#quoteLibrary,#quoteEditor) :is(button,input,select,textarea):focus-visible {
+  outline:2px solid var(--wb-accent)!important; outline-offset:2px;
+}
+html body :is(#invoiceView,#landDashboard) :is(.iw-advanced,.iw-context-confirm,.land-final-approval,.land-mapping-panel) {
+  background:var(--wb-raised)!important; border-color:var(--wb-border)!important; border-radius:10px!important;
+}
+html body :is(#invoiceView,#landDashboard) :is(.iw-empty,.land-context-empty,.land-empty-review) {
+  min-height:105px!important; background:var(--wb-raised)!important; color:var(--wb-muted)!important; border-color:var(--wb-border)!important;
+}
+html body :is(#invoiceView,#landDashboard) .iw-action-row { gap:7px!important; }
+html body :is(#invoiceView,#landDashboard) .iw-status:not(.is-error) {
+  background:var(--wb-raised)!important; border-color:var(--wb-border)!important; color:var(--wb-muted)!important;
+}
+html body :is(#invoiceView,#landDashboard) .iw-metrics div b,
+html body :is(#invoiceView,#landDashboard) .iw-card-head h3 { overflow-wrap:anywhere; }
+
+html body #supplierWorkflowView .sw-hero { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+html body #supplierWorkflowView .sw-hero .sw-btn { text-decoration:none; }
+html body #supplierWorkflowView .sw-wrap { padding:0!important; }
+html body #supplierWorkflowView .sw-controls { gap:8px; margin-bottom:11px; }
+html body #supplierWorkflowView .sw-box { margin-bottom:10px; }
+html body #supplierWorkflowView :is(.sw-boxhead,.sw-upload,.sw-detail,.sw-kpi) {
+  background:var(--wb-raised)!important; color:var(--wb-ink)!important; border-color:var(--wb-border)!important;
+}
+html body #supplierWorkflowView .sw-boxhead { padding:12px 15px!important; gap:8px; flex-wrap:wrap; }
+html body #supplierWorkflowView .sw-boxbody { padding:13px 15px!important; }
+html body #supplierWorkflowView :is(.sw-box h3,.sw-kpi strong,.sw-detail th) { color:var(--wb-ink)!important; }
+html body #supplierWorkflowView :is(.sw-box p,.sw-kpi span,.sw-hint,.sw-queue-filters label) { color:var(--wb-muted)!important; }
+html body #supplierWorkflowView .sw-queue-filters {
+  display:grid; grid-template-columns:minmax(145px,1fr) minmax(130px,210px);
+  gap:8px; padding:12px 15px; border-bottom:1px solid var(--wb-border);
+}
+html body #supplierWorkflowView .sw-queue-filters label { display:grid; gap:4px; }
+html body #supplierWorkflowView :is(.sw-queue-filters input,.sw-queue-filters select,#swCompareProject) {
+  width:100%; min-width:0!important; min-height:37px; border:1px solid var(--wb-border)!important;
+  border-radius:8px; padding:6px 9px; background:var(--wb-panel)!important; color:var(--wb-ink)!important;
+}
+html body #supplierWorkflowView .sw-tablewrap { max-width:100%; }
+html body #supplierWorkflowView .sw-tablewrap :is(th,td) { border-color:var(--wb-border)!important; }
+html body #supplierWorkflowView .sw-tablewrap th { background:var(--wb-raised)!important; color:var(--wb-muted)!important; font-size:11px; }
+html body #supplierWorkflowView .sw-tablewrap td { color:var(--wb-ink)!important; }
+html body #supplierWorkflowView .sw-tablewrap tr:hover td { background:var(--wb-raised); }
+html body #supplierWorkflowView .sw-row-actions { flex-wrap:wrap; }
+html body #supplierWorkflowView .sw-grid > * { min-width:0; overflow-wrap:anywhere; }
+html body #supplierWorkflowView .sw-upload input { min-width:0; max-width:100%; font:inherit; }
+html body #supplierWorkflowView .sw-upload input::file-selector-button {
+  margin-right:8px; padding:7px 10px; border:1px solid var(--wb-border); border-radius:7px;
+  background:var(--wb-panel); color:var(--wb-ink); font:inherit; cursor:pointer;
+}
+html body #invoiceView .iw-advanced summary { color:var(--wb-muted)!important; }
+html body #landDashboard .land-review-card { margin-top:10px; }
+html body #supplierWorkflowView .sw-rules { padding:11px 15px; }
+html body #supplierWorkflowView .sw-rules summary { cursor:pointer; font-weight:700; color:var(--wb-ink); }
+html body #supplierWorkflowView .sw-rules .sw-boxbody { padding:3px 0!important; }
+html body #supplierWorkflowView select { color-scheme:dark; }
+html[data-theme="light"] body #supplierWorkflowView select { color-scheme:light; }
+
+html body.bm-v130q { background:var(--wb-base)!important; }
+html body.bm-v130q #quoteLibrary .library-tools {
+  display:grid!important; grid-template-columns:minmax(130px,1fr) minmax(120px,180px) auto;
+  align-items:end; gap:9px; padding:11px; margin:0 0 9px;
+  background:var(--wb-panel)!important; border:1px solid var(--wb-border); border-radius:11px;
+}
+html body.bm-v130q #quoteLibrary .library-tools label { display:grid; gap:4px; color:var(--wb-muted)!important; font-size:11px; font-weight:750; }
+html body.bm-v130q #quoteLibrary .library-tools :is(input,select) { width:100%; max-width:none!important; min-height:39px; background:var(--wb-base)!important; color:var(--wb-ink)!important; border-color:var(--wb-border)!important; border-radius:8px!important; margin:0!important; }
+html body.bm-v130q #quoteLibrary .library-tools #libraryCount { align-self:center; color:var(--wb-muted)!important; font-size:12px; }
+html body.bm-v130q #quoteLibrary .library-list-scroller { background:var(--wb-panel)!important; border:1px solid var(--wb-border)!important; border-radius:11px!important; }
+html body.bm-v130q #quoteLibrary .quotation-list-table :is(th,td) { border-color:var(--wb-border)!important; }
+html body.bm-v130q #quoteLibrary .quotation-list-table :is(th,td) { padding:10px 9px; }
+html body.bm-v130q #quoteLibrary .quotation-list-table th { white-space:normal; }
+html body.bm-v130q #quoteLibrary .quotation-list-table td { overflow-wrap:anywhere; }
+html body.bm-v130q #quoteLibrary .quotation-actions { min-width:0; }
+html body.bm-v130q #quoteLibrary .quotation-row-actions { flex-wrap:wrap; gap:5px; }
+html body.bm-v130q #quoteLibrary .quotation-row-actions button { padding:7px 8px; }
+html body.bm-v130q #quoteLibrary .quotation-list-table th { background:var(--wb-raised)!important; color:var(--wb-muted)!important; }
+html body.bm-v130q #quoteLibrary .quotation-list-table td { color:var(--wb-ink)!important; background:var(--wb-panel)!important; }
+html body.bm-v130q #quoteLibrary .quotation-list-table tr:hover td { background:var(--wb-raised)!important; }
+html body.bm-v130q #quoteLibrary .quotation-list-table td strong { color:var(--wb-ink)!important; }
+html body.bm-v130q #quoteLibrary .quotation-list-table .quotation-number strong { color:var(--wb-accent)!important; }
+html body.bm-v130q #quoteEditor .quote-workflow { border-color:var(--wb-border)!important; background:var(--wb-panel)!important; border-radius:11px!important; }
+html body.bm-v130q #quoteEditor .workflow-steps button { border-color:var(--wb-border)!important; background:var(--wb-raised)!important; color:var(--wb-ink)!important; border-radius:8px!important; }
+html body.bm-v130q #quoteEditor .editor-head h1 { color:var(--wb-ink)!important; letter-spacing:-.035em; }
+html body.bm-v130q #quoteEditor .section-header { border-color:var(--wb-border)!important; }
+html body.bm-v130q #quoteEditor .section-header h2 { color:var(--wb-ink)!important; }
+html body.bm-v130q #quoteEditor :is(.worksheet-command-bar,.sheet-review-bar,.review-stage,.supplier-equipment-panel) { border-color:var(--wb-border)!important; border-radius:10px!important; }
+
+@media(max-width:900px) {
+  html body :is(#invoiceView,#landDashboard) .iw-two-col { grid-template-columns:minmax(0,1fr)!important; }
+}
+@media(max-width:650px) {
+  html body :is(#invoiceView,#landDashboard) .iw-metrics { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  html body #supplierWorkflowView .sw-queue-filters,
+  html body.bm-v130q #quoteLibrary .library-tools { grid-template-columns:minmax(0,1fr); }
+  html body #supplierWorkflowView :is(.sw-hero,.sw-boxhead),html body.bm-v130q #quoteLibrary .page-head { align-items:flex-start!important; }
+  html body #supplierWorkflowView :is(.sw-grid,.sw-extra-grid) { grid-template-columns:minmax(0,1fr)!important; }
+  html body #supplierWorkflowView .sw-snapshot > button { padding:8px 5px!important; }
+  html body #supplierWorkflowView .sw-snapshot span { overflow-wrap:anywhere; }
+}
+
+/* Keep each row's actions together, including at Windows display scaling. */
+html body.bm-v130q #quoteLibrary .quotation-actions { width:1%; }
+html body.bm-v130q #quoteLibrary .quotation-row-actions {
+  display:flex; flex-wrap:nowrap; width:max-content; margin-inline-start:auto; gap:6px;
+}
+html body.bm-v130q #quoteLibrary .quotation-row-actions button {
+  min-height:34px; padding:6px 9px; line-height:1.25; white-space:nowrap;
+}
+html body.bm-v130q #quoteLibrary .quotation-row-actions [hidden] { display:none!important; }
+
+/* This workspace has its own submission filters and summary. */
+html body:has(:is(#supplierWorkflowView,#invoiceView):not(.hide)) .workspace-heading,
+html body:has(#supplierWorkflowView:not(.hide)) .main > :is(.controlbar,.search-context,.searchbar,.presetrow,.bm-scope-details) { display:none!important; }
+html[data-theme] body #supplierWorkflowView .sw-wrap,
+html[data-theme] body #supplierWorkflowView .sw-boxbody { background:transparent!important; }
+html body #supplierWorkflowView .sw-hero { padding:clamp(16px,2vw,26px)!important; }
+html body #supplierWorkflowView .sw-hero h2 { font-size:clamp(27px,3.2vw,40px)!important; color:var(--wb-ink)!important; }
+html body #supplierWorkflowView :is(.sw-hero-actions,.sw-register-tools) {
+  display:flex; gap:7px; flex-wrap:wrap; align-items:center;
+}
+html body #supplierWorkflowView :is(.sw-hero-actions,.sw-register-tools) .sw-btn {
+  display:inline-flex; align-items:center; justify-content:center; min-height:37px; margin:0;
+}
+html[data-theme] body #supplierWorkflowView .sw-tablewrap td { background:var(--wb-panel)!important; }
+html[data-theme] body #supplierWorkflowView .sw-tablewrap tr:hover td { background:var(--wb-raised)!important; }
+html body #supplierWorkflowView .sw-tablewrap th:last-child { text-align:right; }
+html body #swRows td:last-child .sw-row-actions { justify-content:flex-end; flex-wrap:nowrap; }
+html body #supplierWorkflowView .sw-queue-filters label { font-weight:700; }
+html body #supplierWorkflowView #swCompareProject { display:block; margin-top:4px; }
+html body #supplierWorkflowView .sw-upload input { flex:1 1 210px; max-width:340px; }
+
+/* Match the Excel intake surfaces, action row and numbered review heading. */
+#invoiceView { --wb-accent:#9ad6ff; --wb-action:#b5ddff; --wb-action-ink:#132a42; --wb-hero:#162e56; --wb-glow:#345d9a; }
+html[data-theme="light"] #invoiceView {
+  --wb-accent:#2255a0; --wb-action:#2454a0; --wb-action-ink:#fff; --wb-hero:#e9f0ff; --wb-glow:#bcd2ff;
+}
+html[data-theme] body #invoiceView.invoice-workbench { background:var(--wb-base)!important; border-color:var(--wb-border)!important; }
+html[data-theme] body #invoiceView :is(.iw-card,.iw-review,.iw-metrics > div) {
+  background:var(--wb-panel)!important; border-color:var(--wb-border)!important;
+}
+html[data-theme] body #invoiceView :is(.iw-drop,.iw-context-confirm,.iw-advanced,.iw-status:not(.is-error)) {
+  background:var(--wb-raised)!important; border-color:var(--wb-border)!important;
+}
+html[data-theme] body #invoiceView .iw-drop { border-color:var(--wb-accent)!important; }
+html[data-theme] body #invoiceView .iw-metrics b { color:var(--wb-accent)!important; }
+html[data-theme] body #invoiceView :is(.iw-drop span,.iw-drop em,.iw-field span,.iw-page-help,.iw-context-confirm-label span,.iw-advanced summary) {
+  color:var(--wb-muted)!important;
+}
+html[data-theme] body #invoiceView :is(#iwScan,#iwConfirmContext):enabled {
+  background:var(--wb-action)!important; color:var(--wb-action-ink)!important; border-color:var(--wb-action)!important;
+}
+html[data-theme] body #invoiceView :is(#iwScan,#iwConfirmContext):disabled {
+  background:var(--wb-panel)!important; color:var(--wb-muted)!important; border-color:var(--wb-border)!important;
+  cursor:default; opacity:.7;
+}
+html body #invoiceView :is(#iwContextFields,#iwContextEmpty)[hidden] { display:none!important; }
+html body #invoiceView .iw-context-target { margin-bottom:10px; }
+html body #invoiceView #iwContextEmpty { padding:14px; border:1px dashed var(--wb-border); border-radius:10px; }
+html body #invoiceView .iw-scan-options .iw-split { margin:8px 0 0; align-items:start; }
+html body #invoiceView .iw-paste-wrap { display:grid; gap:8px; }
+html body #invoiceView #iwAnalyzeText { justify-self:start; }
+html body #invoiceView :is(#iwScan,#iwClearScan) { min-inline-size:min(100%,140px); }
+html[data-theme] body #invoiceView .iw-review { margin-top:10px; }
+html[data-theme] body #invoiceView .iw-review-head {
+  align-items:start!important; gap:10px!important; padding:0 0 12px!important; border-color:var(--wb-border)!important;
+}
+html[data-theme] body #invoiceView .iw-review-title h3 {
+  font-size:18px!important; line-height:1.2!important; margin:0 0 5px!important; color:var(--wb-ink)!important;
+}
+html[data-theme] body #invoiceView .iw-review-title p { color:var(--wb-muted)!important; max-width:none!important; }
+@media(max-width:650px) {
+  html body #supplierWorkflowView .sw-hero-actions { width:100%; }
+  html body #supplierWorkflowView .sw-hero-actions .sw-btn { flex:1 1 140px; }
+  html body #invoiceView .iw-scan-options .iw-split { grid-template-columns:minmax(0,1fr)!important; }
+}
+
+/* Supplier actions and real empty states share the same spacing as the register. */
+html body #supplierWorkflowView :is(#swQueueFilters,#swRegisterTable,#swRegisterEmpty)[hidden] { display:none!important; }
+html body #supplierWorkflowView .sw-empty {
+  display:grid; justify-items:start; align-content:center; gap:6px; padding:15px;
+  color:var(--wb-ink); background:var(--wb-panel);
+}
+html body #supplierWorkflowView .sw-empty p { margin:0!important; line-height:1.5; }
+html body #supplierWorkflowView .sw-empty .sw-btn { text-decoration:none; margin-top:3px; }
+html body #supplierWorkflowView #swImportSection { scroll-margin-top:75px; }
+html[data-theme] body #supplierWorkflowView .sw-upload {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px!important;
+  border:1px solid var(--wb-border)!important; border-radius:9px;
+}
+html body #supplierWorkflowView .sw-file-picker {
+  position:relative; flex:1 1 200px; min-width:0; display:flex; align-items:center; min-height:42px;
+  padding:5px 10px; border-radius:7px; border:1px dashed var(--wb-border);
+  color:var(--wb-ink)!important; background:var(--wb-panel); cursor:pointer;
+}
+html body #supplierWorkflowView .sw-file-picker:focus-within { outline:2px solid var(--wb-accent); outline-offset:2px; }
+html body #supplierWorkflowView .sw-file-picker input {
+  position:absolute; inset:0; width:100%; height:100%; max-width:none; opacity:0; cursor:pointer;
+}
+html body #supplierWorkflowView .sw-file-picker small { display:block; color:var(--wb-muted); overflow-wrap:anywhere; }
+html body #supplierWorkflowView .sw-compare-tools { align-items:end; }
+html body #supplierWorkflowView .sw-compare-tools label { flex:0 1 240px; min-width:0; }
+html body #supplierWorkflowView .sw-compare-tools select { width:100%; }
+html body #supplierWorkflowView .sw-compare-tools .sw-hint { padding-block:6px; }
+html[data-theme] body #supplierWorkflowView #swCompareTable { background:var(--wb-panel)!important; }
+html body #supplierWorkflowView #swCompareTable .sw-empty { border:1px dashed var(--wb-border); border-radius:8px; }
+html body #supplierWorkflowView :is(#swCompareExcel,#swImport,.sw-snapshot button):disabled {
+  opacity:.59; cursor:default; filter:none;
+}
+
+/* Align the review step, explanation and JSON action with the intake cards. */
+html[data-theme] body #invoiceView .iw-review-head {
+  display:grid!important; grid-template-columns:auto minmax(0,1fr) auto; align-items:center!important;
+  background:transparent!important;
+}
+html[data-theme] body #invoiceView .iw-review-export {
+  background:var(--wb-raised)!important; color:var(--wb-ink)!important; border-color:var(--wb-border)!important;
+}
+html[data-theme] body #invoiceView .iw-review-export:disabled { opacity:.52; cursor:default; filter:none; }
+@media(max-width:650px) {
+  html[data-theme] body #invoiceView .iw-review-head { grid-template-columns:auto minmax(0,1fr); align-items:start!important; }
+  html body #invoiceView .iw-review-export { grid-column:2; justify-self:start; width:auto!important; max-width:100%; white-space:normal; }
+  html body #supplierWorkflowView #swImport { flex:1 1 100%; }
+}
+
+html body #supplierWorkflowView #swMessage { color:var(--wb-accent); }
+html[data-theme="dark"] body #supplierWorkflowView #swMessage.is-error { color:#ffb8ad; }
+html[data-theme="light"] body #supplierWorkflowView #swMessage.is-error { color:#9c3126; }

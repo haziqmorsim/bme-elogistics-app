@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BoilerMech Energy | Create account</title><link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/bm_auth_v136.css?v=1C17"><link rel="stylesheet" href="/bm_auth_v164.css?v=1C17"><script src="/bm_auth_v136.js?v=1C17"></script></head>
+<body>
+<div class="bm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="auth wide">
+ <section class="story" aria-label="How registration works">
+  <div class="brand rise"><div class="logo"><img src="/boilermech_energy_logo.png" alt="BoilerMech Energy"></div><div><b>BOILERMECH</b><span>Logistics Intelligence</span></div></div>
+  <h2 class="headline rise d1">Join the<br><em>logistics team.</em></h2>
+  <p class="lead rise d2">Create your account once. An administrator activates it and decides which parts of the workspace you can use.</p>
+  <div class="steps rise d3" id="steps">
+   <div class="step"><span class="n">1</span><div><b>Apply</b><small>Your name, work email and a password only you know.</small></div></div>
+   <div class="step" id="step2"><span class="n">2</span><div><b id="step2Title">Identity check</b><small id="step2Text">Your administrator confirms it is really you.</small></div></div>
+   <div class="step"><span class="n">3</span><div><b>Start working</b><small>Sign in as soon as your access is activated.</small></div></div>
+  </div>
+ </section>
+ <main class="card rise d2" id="card">
+  <div class="card-top"><span class="eyebrow">CREATE ACCOUNT</span><a class="ghost" href="/login.html">← Sign in</a></div>
+  <div id="formArea">
+   <h1>Create your account</h1>
+   <p class="intro" id="formIntro">Use your work email. Your administrator activates the account.</p>
+   <form id="registerForm" novalidate>
+    <div class="grid2">
+     <label class="field"><span>Full name</span><div class="input" data-icon="user"><input id="displayName" placeholder="Your full name" autocomplete="name" maxlength="100" required></div></label>
+     <label class="field"><span>Work email</span><div class="input" data-icon="mail"><input type="email" id="email" placeholder="name@company.com" autocomplete="email" maxlength="254" required></div></label>
+     <label class="field"><span>Password</span><div class="input" data-icon="lock"><input type="password" id="password" placeholder="Create a password" autocomplete="new-password" minlength="12" required></div><div class="meter" data-for="password"><i></i><i></i><i></i><i></i></div><div class="meter-label">At least 12 characters</div><div class="caps">Caps Lock is on</div></label>
+     <label class="field"><span>Confirm password</span><div class="input" data-icon="lock"><input type="password" id="confirmPassword" placeholder="Repeat password" autocomplete="new-password" minlength="12" required></div><div class="meter-label" id="matchHint">&nbsp;</div></label>
+    </div>
+    <div class="row"><label class="check"><input id="show" type="checkbox">Show passwords</label><span style="font-size:12px;color:var(--ink-3)">Administrators can never see your password.</span></div>
+    <button class="btn" id="submitBtn" type="submit"><span class="spin"></span><span class="t">Create account</span></button>
+   </form>
+  </div>
+
+  <div id="result" hidden role="status" aria-live="polite">
+   <div class="success"><div class="tick"><svg viewBox="0 0 52 52"><path d="M14 27l8 8 16-17"/></svg></div>
+    <h1 id="resultTitle">Application received</h1>
+    <p class="intro" id="resultText" style="margin:0">Your administrator will confirm your identity and activate your account.</p></div>
+   <div id="codeBox" hidden>
+    <label class="field"><span>Email verification code</span><div class="input" data-icon="hash"><input id="emailCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]{6,10}" placeholder="Code from the e-mail"></div></label>
+    <button class="btn" id="verifyEmail" type="button"><span class="spin"></span><span class="t">Verify email</span></button>
+    <button class="btn secondary" id="resendEmail" type="button">Resend code</button>
+   </div>
+   <label class="field" style="margin-top:20px"><span>Your private tracking code <small>keep it to check your status</small></span></label>
+   <div class="track" id="trackingCode"></div>
+   <button class="btn secondary" id="copyCode" type="button">Copy tracking code</button>
+  </div>
+
+  <div id="statusArea" hidden>
+   <label class="field" style="margin-top:18px"><span>Check registration status</span><div class="input" data-icon="key"><input id="statusCode" autocomplete="off" placeholder="Paste your tracking code"></div></label>
+   <button class="btn secondary" id="checkStatus" type="button">Check status</button>
+   <p id="statusResult" class="msg ok" aria-live="polite"></p>
+  </div>
+  <p id="message" class="msg" role="alert" aria-live="polite"></p>
+  <div class="links">Already applied? <a href="#" id="toggleStatus">Check registration status</a></div>
+  <p class="fine" id="fineText">Registration does not give access by itself. An administrator approves every account and sets its role.</p>
+ </main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});let out={};try{out=await r.json()}catch(e){}if(!r.ok)throw Error(out.error||'Request failed');return out}
+function fail(e){$('message').className='msg';$('message').textContent=e.message||String(e);BMAuth.shake($('card'))}
+function ok(text){$('message').className='msg ok';$('message').textContent=text||''}
+let MAIL=false;
+fetch('/api/auth/status',{cache:'no-store'}).then(r=>r.json()).then(s=>{MAIL=!!(s.signupMail??s.mailConfigured);
+ if(MAIL){$('step2Title').textContent='Verify your email';$('step2Text').textContent='Enter the code we email to you.';$('formIntro').textContent='Use your work email. We e-mail you a code to verify it, then your administrator activates the account.';}
+}).catch(()=>{});
+$('show').onchange=()=>{for(const id of ['password','confirmPassword'])$(id).type=$('show').checked?'text':'password'};
+$('confirmPassword').addEventListener('input',()=>{const a=$('password').value,b=$('confirmPassword').value;$('matchHint').textContent=!b?' ':a===b?'✓ Passwords match':'Passwords do not match yet';$('matchHint').style.color=!b?'':a===b?'var(--ok)':'var(--amber)'});
+$('registerForm').onsubmit=async event=>{event.preventDefault();$('message').textContent='';
+ const name=$('displayName').value.trim(),mail=$('email').value.trim(),pw=$('password').value;
+ if(name.length<2){fail(Error('Enter your full name'));return}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){fail(Error('Enter a valid work email'));return}
+ if(pw.length<12){fail(Error('Password must be at least 12 characters'));return}
+ if(pw!==$('confirmPassword').value){fail(Error('Passwords do not match'));return}
+ const btn=$('submitBtn');BMAuth.busy(btn,true,'Submitting…');
+ try{const out=await post('/api/auth/register',{displayName:name,email:mail,password:pw,confirmPassword:$('confirmPassword').value});
+  $('trackingCode').textContent=out.trackingCode;window.registrationTrackingCode=out.trackingCode;$('statusCode').value=out.trackingCode;
+  const emailMode=out.status==='email_verification_required';
+  $('codeBox').hidden=!emailMode;
+  $('resultTitle').textContent=emailMode?'Check your inbox':'Application received';
+  $('resultText').textContent=emailMode?'Enter the code we e-mailed to '+mail+' (from BoilerMech Logistics — check Spam too). After that, your administrator activates the account.':(out.message||'Tell your administrator you have applied. They confirm it is you and activate your account, then you can sign in.');
+  $('result').hidden=false;$('formArea').hidden=true;if(emailMode)$('emailCode').focus();
+ }catch(e){fail(e)}finally{BMAuth.busy(btn,false,'Create account')}};
+$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('trackingCode').textContent);$('copyCode').textContent='Copied ✓'}catch(e){fail(Error('Copy the code manually'))}};
+$('toggleStatus').onclick=e=>{e.preventDefault();$('statusArea').hidden=!$('statusArea').hidden;if(!$('statusArea').hidden)$('statusCode').focus()};
+$('checkStatus').onclick=async()=>{$('statusResult').textContent='';try{const out=await post('/api/auth/registration-status',{trackingCode:$('statusCode').value.trim()});$('statusResult').className='msg ok';$('statusResult').textContent=out.status==='approved'?'Approved — you can sign in now.':out.status==='rejected'?'Not approved. Please contact your administrator.':out.status==='pending_email_verification'?'Waiting for your email code. Enter the code from the e-mail first.':'Waiting for administrator approval.'}catch(e){$('statusResult').className='msg';$('statusResult').textContent=e.message}};
+$('verifyEmail').onclick=async()=>{const btn=$('verifyEmail');BMAuth.busy(btn,true,'Verifying…');try{await post('/api/auth/verify-email',{trackingCode:window.registrationTrackingCode,code:$('emailCode').value.trim()});window.__bmGoing=1;BMAuth.busy(btn,true,'Opening sign in…');let em='';try{em=$('email').value.trim()}catch(x){}location.replace('/login.html?verified=1'+(em?'&email='+encodeURIComponent(em):''));return}catch(e){fail(e)}finally{if(!window.__bmGoing)BMAuth.busy(btn,false,'Verify email')}};
+$('resendEmail').onclick=async()=>{try{const d=await post('/api/auth/resend-verification',{trackingCode:window.registrationTrackingCode});ok(d.message)}catch(e){fail(e)}};
+</script>
+<script src="/bm3d.js?v=1C17"></script><script src="/bm3d_world.js?v=1C17"></script><script src="/bm3d_cine.js?v=1C17"></script><script src="/bm_login3d.js?v=1C17"></script>
+</body></html>

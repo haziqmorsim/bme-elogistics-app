@@ -1,0 +1,299 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   BoilerMech V1C — "Obsidian / Paper" design layer (hub · index.html)
+   Loaded last. Re-tunes the whole workspace without touching any logic:
+   · neutral obsidian canvas (dark) / paper canvas (light) instead of navy
+   · one accent (mint) for action and state, indigo only for glow
+   · display type for titles, mono for micro-labels, tabular numbers
+   · hairline borders, tonal surfaces, a pointer spotlight on panels
+   Selectors are prefixed html[data-bm-skin]:not(#v1c):not(#v1c) so they outrank
+   the V39–V164 layers (which go up to two ids) without depending on load order.
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── tokens ──────────────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c){
+ --v-bg:#182133;--v-s1:#1f293c;--v-s2:#29354d;--v-s3:#273a60;--v-s4:#34466b;--v-well:#1b2437;
+ --v-line:rgba(255,255,255,.1);--v-line2:rgba(255,255,255,.16);--v-line3:rgba(255,255,255,.28);
+ --v-ink:#eef3fb;--v-ink2:#c3cddd;--v-ink3:#94a1b8;
+ --v-acc:#2ee6c5;--v-acc2:#8af3e1;--v-accInk:#02241e;--v-accSoft:rgba(46,230,197,.10);--v-ind:#7c8cff;--v-glow:rgba(46,230,197,.32);
+ --v-up:#ff7a59;--v-down:#3ddc97;--v-warn:#f5b84b;--v-bad:#ff6b6b;
+ --v-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 60px -36px rgba(3,12,32,.6);
+ --v-display:"Inter Display","Segoe UI Variable Display","Inter","Segoe UI",system-ui,sans-serif;
+ --v-sans:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+ --v-mono:"JetBrains Mono","Cascadia Mono","Cascadia Code",Consolas,ui-monospace,monospace;
+ /* the Atlas variables every older rule reads */
+ --x-bg:#182133;--x-bg2:#1b2437;--x-surface:rgba(35,46,67,.86);--x-surface-2:rgba(41,53,77,.94);--x-raise:#273a60;
+ --x-line:rgba(255,255,255,.1);--x-line-2:rgba(255,255,255,.16);--x-line-3:rgba(255,255,255,.28);
+ --x-ink:#eef3fb;--x-ink-2:#c3cddd;--x-ink-3:#94a1b8;
+ --x-accent:#2ee6c5;--x-accent-2:#7c8cff;--x-violet:#a9b3ff;
+ --x-grad:linear-gradient(100deg,#2ee6c5 0%,#62d7ff 52%,#7c8cff 100%);
+ --x-glow:0 0 0 1px rgba(46,230,197,.35),0 12px 32px -14px rgba(46,230,197,.45);
+ --x-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 60px -36px rgba(3,12,32,.6);
+ --q-cyan:#62d7ff;--q-teal:#2ee6c5;--q-edge:rgba(255,255,255,.12);--q-edge-2:rgba(46,230,197,.38);--q-glass:rgba(31,41,60,.8);
+ --q-grad:linear-gradient(100deg,#2ee6c5 0%,#62d7ff 52%,#7c8cff 100%);
+ --q-display:var(--v-display);--q-mono:var(--v-mono);
+ --a-spot:rgba(46,230,197,.055);--a-title:linear-gradient(180deg,#ffffff 22%,#97a3b9 135%);
+ --a-panel:linear-gradient(180deg,rgba(44,57,82,.92),rgba(31,41,60,.92));
+ --a-tray:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.006));
+ --wb-base:#182133;--wb-panel:#232e43;--wb-raised:#273a60;--wb-border:rgba(255,255,255,.12);--wb-ink:#eef3fb;--wb-muted:#c3cddd;--wb-accent:#2ee6c5;--wb-action:#2ee6c5;--wb-action-ink:#02241e;
+ color-scheme:dark}
+html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c){
+ --v-bg:#f6f7f9;--v-s1:#ffffff;--v-s2:#f8f9fb;--v-s3:#f0f2f5;--v-s4:#e7eaee;--v-well:#f3f4f7;
+ --v-line:rgba(8,13,20,.075);--v-line2:rgba(8,13,20,.13);--v-line3:rgba(8,13,20,.24);
+ --v-ink:#080d14;--v-ink2:#374c6f;--v-ink3:#6a7ea0;
+ --v-acc:#0b9e86;--v-acc2:#08735f;--v-accInk:#ffffff;--v-accSoft:rgba(11,158,134,.09);--v-ind:#4f5bd5;--v-glow:rgba(11,158,134,.24);
+ --v-up:#e2522c;--v-down:#10935a;--v-warn:#b7791f;--v-bad:#d23c3c;
+ --v-shadow:0 1px 0 #fff inset,0 1px 2px rgba(8,13,20,.04),0 12px 32px -18px rgba(8,13,20,.16);
+ --x-bg:#f6f7f9;--x-bg2:#eef0f3;--x-surface:rgba(255,255,255,.92);--x-surface-2:#ffffff;--x-raise:#ffffff;
+ --x-line:rgba(8,13,20,.075);--x-line-2:rgba(8,13,20,.13);--x-line-3:rgba(8,13,20,.24);
+ --x-ink:#080d14;--x-ink-2:#374c6f;--x-ink-3:#6a7ea0;
+ --x-accent:#0b9e86;--x-accent-2:#4f5bd5;--x-violet:#5b66e0;
+ --x-grad:linear-gradient(100deg,#0b9e86 0%,#1b8fd6 52%,#4f5bd5 100%);
+ --x-glow:0 0 0 1px rgba(11,158,134,.3),0 12px 28px -14px rgba(11,158,134,.4);
+ --x-shadow:0 1px 0 #fff inset,0 1px 2px rgba(8,13,20,.04),0 12px 32px -18px rgba(8,13,20,.16);
+ --q-cyan:#1b8fd6;--q-teal:#0b9e86;--q-edge:rgba(8,13,20,.1);--q-edge-2:rgba(11,158,134,.35);--q-glass:rgba(255,255,255,.86);
+ --q-grad:linear-gradient(100deg,#0b9e86 0%,#1b8fd6 52%,#4f5bd5 100%);
+ --a-spot:rgba(11,158,134,.05);--a-title:linear-gradient(180deg,#05070a 35%,#374c6f 150%);
+ --a-panel:linear-gradient(180deg,#ffffff,#fbfcfd);
+ --a-tray:linear-gradient(180deg,#ffffff,#ffffff);
+ --wb-base:#f6f7f9;--wb-panel:#ffffff;--wb-raised:#ffffff;--wb-border:rgba(8,13,20,.1);--wb-ink:#080d14;--wb-muted:#374c6f;--wb-accent:#0b9e86;--wb-action:#0b9e86;--wb-action-ink:#fff;
+ color-scheme:light}
+
+/* ── canvas ──────────────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body{background:var(--v-bg)!important;color:var(--v-ink);font-family:var(--v-sans)!important;-webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss01","ss03"}
+html[data-bm-skin]:not(#v1c):not(#v1c) body::before{background:
+  radial-gradient(900px 520px at 8% -14%,rgba(46,230,197,.11),transparent 62%),
+  radial-gradient(900px 560px at 96% -18%,rgba(124,140,255,.12),transparent 60%),
+  radial-gradient(1400px 600px at 50% 118%,rgba(46,230,197,.035),transparent 70%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  var(--v-bg)!important}
+html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body::before{background:
+  radial-gradient(900px 520px at 8% -14%,rgba(11,158,134,.09),transparent 62%),
+  radial-gradient(900px 560px at 96% -18%,rgba(79,91,213,.08),transparent 60%),
+  var(--v-bg)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body::after{background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.2px)!important;background-size:24px 24px!important;
+ -webkit-mask-image:radial-gradient(120% 70% at 50% 0%,#000 0%,rgba(3,12,32,.35) 45%,transparent 75%)!important;mask-image:radial-gradient(120% 70% at 50% 0%,#000 0%,rgba(3,12,32,.35) 45%,transparent 75%)!important}
+html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body::after{background-image:radial-gradient(rgba(8,13,20,.075) 1px,transparent 1.2px)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) ::selection{background:var(--v-glow);color:inherit}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :focus-visible{outline:2px solid var(--v-acc)!important;outline-offset:2px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body *{scrollbar-color:var(--v-line3) transparent;scrollbar-width:thin}
+html[data-bm-skin]:not(#v1c):not(#v1c) body ::-webkit-scrollbar{width:10px;height:10px}
+html[data-bm-skin]:not(#v1c):not(#v1c) body ::-webkit-scrollbar-thumb{background:var(--v-line2);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+html[data-bm-skin]:not(#v1c):not(#v1c) body ::-webkit-scrollbar-thumb:hover{background:var(--v-line3);background-clip:content-box}
+
+/* ── top bar ─────────────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar{background:color-mix(in srgb,var(--v-bg) 74%,transparent)!important;border-bottom:1px solid var(--v-line)!important;box-shadow:none!important;backdrop-filter:blur(18px) saturate(140%)!important;-webkit-backdrop-filter:blur(18px) saturate(140%)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar::after{opacity:.55!important;height:1px!important;background:linear-gradient(90deg,transparent 0%,var(--v-acc) 30%,var(--v-ind) 70%,transparent 100%)!important;-webkit-mask-image:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar .brand strong{font:650 12.5px/1.1 var(--v-mono)!important;letter-spacing:.2em!important;color:var(--v-ink)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar .brand :is(span,small,em){color:var(--v-ink3)!important;font-size:11.5px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar .logo .mark{border-radius:11px!important;box-shadow:0 0 0 1px var(--v-line2),0 10px 24px -14px rgba(3,12,32,.8)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar .bm-x-page{background:var(--v-s2)!important;border:1px solid var(--v-line2)!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset!important;color:var(--v-ink)!important;font-weight:600!important;padding:6px 14px 6px 7px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar .bm-x-page::before{background:var(--v-accSoft)!important;color:var(--v-acc)!important;font:650 10.5px/1 var(--v-mono)!important;border-radius:7px!important;padding:5px 7px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar .bm-x-page i{background:var(--v-down)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--v-down) 18%,transparent),0 0 10px var(--v-down)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar .version{background:transparent!important;border:1px solid var(--v-line)!important;color:var(--v-ink3)!important;font:600 10px/1 var(--v-mono)!important;letter-spacing:.18em!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar :is(#bmThemeToggle,.theme-toggle){background:var(--v-s2)!important;border:1px solid var(--v-line2)!important;color:var(--v-ink)!important;border-radius:10px!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset!important;font-weight:600!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar :is(#bmThemeToggle,.theme-toggle):hover{border-color:var(--v-line3)!important;background:var(--v-s3)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar #exportBtn{background:var(--v-s2)!important;color:var(--v-ink)!important;border:1px solid var(--v-line2)!important;border-radius:10px!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset!important;font-weight:600!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar #exportBtn:hover{border-color:color-mix(in srgb,var(--v-acc) 55%,transparent)!important;color:var(--v-acc)!important}
+
+/* ── side rail ───────────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu{background:color-mix(in srgb,var(--v-bg) 88%,transparent)!important;border-right:1px solid var(--v-line)!important;box-shadow:none!important;backdrop-filter:blur(16px)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .viewtabs .viewtab .bm-nav-ico{color:var(--v-ink3)!important;background:transparent!important;border:1px solid transparent!important;border-radius:11px!important;box-shadow:none!important;transition:color .15s,background .15s,border-color .15s!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .viewtabs .viewtab:hover .bm-nav-ico{color:var(--v-ink)!important;background:var(--v-s3)!important;border-color:var(--v-line2)!important;transform:none!important;box-shadow:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .viewtabs .viewtab.active .bm-nav-ico{color:var(--v-acc)!important;background:var(--v-accSoft)!important;border-color:color-mix(in srgb,var(--v-acc) 45%,transparent)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--v-acc) 7%,transparent),0 8px 24px -10px var(--v-glow)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .viewtabs .viewtab.active::before{content:''!important;position:absolute!important;left:-7px!important;top:50%!important;width:3px!important;height:18px!important;transform:translateY(-50%)!important;border-radius:0 3px 3px 0!important;background:var(--v-acc)!important;box-shadow:0 0 12px var(--v-acc)!important;display:block!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .bm-nav-group-head .bm-group-icon{color:var(--v-ink3)!important;background:transparent!important;border:1px dashed var(--v-line2)!important;border-radius:11px!important;box-shadow:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu :is(#bmMenuToggle,#bm-account-controls a,#bm-account-controls button){color:var(--v-ink3)!important;background:transparent!important;border:1px solid var(--v-line)!important;border-radius:11px!important;box-shadow:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu :is(#bmMenuToggle,#bm-account-controls a,#bm-account-controls button):hover{color:var(--v-ink)!important;background:var(--v-s3)!important;border-color:var(--v-line2)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .bm-queue-badge{background:var(--v-warn)!important;color:#1a1200!important;box-shadow:0 0 0 2px var(--v-bg)!important;font-family:var(--v-mono)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtab .bm-nav-text{color:var(--v-ink2)!important;font-weight:550!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtab.active .bm-nav-text{color:var(--v-ink)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmqRailTip{background:var(--v-s4)!important;color:var(--v-ink)!important;border:1px solid var(--v-line2)!important;box-shadow:0 14px 40px -12px rgba(3,12,32,.6)!important;border-radius:9px!important;font-weight:600!important}
+
+/* ── module heading ──────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading{background:none!important;border:0!important;box-shadow:none!important;padding:22px 6px 20px 4px!important;min-height:0!important;align-items:flex-end!important;overflow:visible!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading::before{color:transparent!important;-webkit-text-stroke:1px color-mix(in srgb,var(--v-ink) 6%,transparent)!important;font:800 132px/1 var(--v-display)!important;letter-spacing:-.06em!important;right:8px!important;bottom:-.18em!important;opacity:1!important;pointer-events:none}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading::after{left:4px!important;right:4px!important;top:auto!important;bottom:0!important;height:1px!important;opacity:1!important;background:linear-gradient(90deg,var(--v-line2),var(--v-line) 60%,transparent)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading>div>.eyebrow.eyebrow{color:var(--v-ink3)!important;font:600 10.5px/1.2 var(--v-mono)!important;letter-spacing:.22em!important;margin-bottom:12px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading>div>.eyebrow.eyebrow::before{background:var(--v-acc)!important;box-shadow:0 0 0 3px var(--v-accSoft),0 0 12px var(--v-acc)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading h2{font:700 clamp(32px,3.3vw,50px)/1.02 var(--v-display)!important;letter-spacing:-.045em!important;background:var(--a-title)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;padding-bottom:.06em}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading .bmq-desc{color:var(--v-ink2)!important;font-size:14.5px!important;line-height:1.55!important;margin-top:12px!important;max-width:720px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading>.workspace-hint.workspace-hint{align-self:flex-end!important;background:var(--v-s1)!important;border:1px solid var(--v-line2)!important;border-radius:9px!important;padding:7px 12px!important;color:var(--v-ink3)!important;font:600 10.5px/1 var(--v-mono)!important;letter-spacing:.14em!important;box-shadow:none!important;backdrop-filter:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading .bmq-live{color:var(--v-down)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace-heading .bmq-clock{color:var(--v-ink)!important;font-weight:650!important}
+
+/* ── the frame every module sits in ──────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace>section.main{border-radius:20px!important;border:1px solid var(--v-line)!important;
+ background:radial-gradient(640px circle at var(--mx,-900px) var(--my,-900px),var(--a-spot),transparent 40%),linear-gradient(180deg,rgba(255,255,255,.022),rgba(255,255,255,.006) 320px),var(--v-s1)!important;
+ box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 40px 80px -50px rgba(3,12,32,.9)!important}
+html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body .workspace>section.main{background:radial-gradient(640px circle at var(--mx,-900px) var(--my,-900px),var(--a-spot),transparent 40%),#fff!important;box-shadow:0 1px 0 #fff inset,0 1px 2px rgba(8,13,20,.04),0 24px 60px -40px rgba(8,13,20,.22)!important}
+/* V1C·6: the panel is opaque, so a blur of what lies behind it shows nothing — but it made the panel the containing
+   block of every position:fixed child (toasts and drop masks sat at the bottom of the page instead of the window),
+   and it cost a blur pass on every frame. */
+html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace>section.main{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* V1C·6: a fade only, and nothing kept after it ends. A transform — even a finished one that an animation still
+   holds ("both") — makes the section the containing block of everything position:fixed inside it: the full-screen
+   quotation table then sat beside the menu and ran off the window where no scroll bar could reach it. */
+@media (prefers-reduced-motion:no-preference){
+ html[data-bm-skin]:not(#v1c):not(#v1c) body .workspace>section.main>section:not(.hide){animation:v1cIn .32s cubic-bezier(.2,.7,.2,1)}
+}
+@keyframes v1cIn{from{opacity:0}to{opacity:1}}
+
+/* ── search / command bar ────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body .search-context span{color:var(--v-ink3)!important;font:600 10px/1.2 var(--v-mono)!important;letter-spacing:.2em!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .presetrow .preset{background:transparent!important;border:1px solid var(--v-line2)!important;color:var(--v-ink2)!important;border-radius:8px!important;font-weight:550!important;font-size:12px!important;box-shadow:none!important;min-height:28px!important;padding:4px 11px!important;transition:all .15s!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .presetrow .preset:hover{color:var(--v-ink)!important;border-color:var(--v-line3)!important;background:var(--v-s3)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .presetrow .preset.active{color:var(--v-acc)!important;border-color:color-mix(in srgb,var(--v-acc) 55%,transparent)!important;background:var(--v-accSoft)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .searchbar{background:var(--v-well)!important;border:1px solid var(--v-line2)!important;border-radius:13px!important;box-shadow:0 1px 0 rgba(255,255,255,.03) inset!important;transition:border-color .15s,box-shadow .2s!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .searchbar:focus-within{border-color:color-mix(in srgb,var(--v-acc) 60%,transparent)!important;box-shadow:0 0 0 4px var(--v-accSoft),0 18px 40px -24px var(--v-glow)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .searchbar input#search{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--v-ink)!important;font-size:14.5px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .searchbar .search-icon{background:var(--v-s3)!important;color:var(--v-acc)!important;border:1px solid var(--v-line2)!important;border-radius:9px!important;box-shadow:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .searchbar .kb{background:var(--v-s2)!important;border:1px solid var(--v-line2)!important;color:var(--v-ink3)!important;font-family:var(--v-mono)!important;border-radius:6px!important;box-shadow:0 1px 0 var(--v-line2)!important}
+
+/* ── controls ────────────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(input[type=text],input[type=search],input[type=number],input[type=date],input[type=email],input[type=month],input:not([type]),select,textarea):not(#search):not(.pk-app *){background-color:var(--v-well)!important;border:1px solid var(--v-line2)!important;color:var(--v-ink)!important;border-radius:10px!important;box-shadow:none!important;transition:border-color .15s,box-shadow .15s}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(input,select,textarea):not(#search):not([type=checkbox]):not([type=radio]):not(.pk-app *):focus{border-color:color-mix(in srgb,var(--v-acc) 60%,transparent)!important;box-shadow:0 0 0 3px var(--v-accSoft)!important;outline:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(input,textarea)::placeholder{color:var(--v-ink3)!important;opacity:1}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(input[type=checkbox],input[type=radio]){accent-color:var(--v-acc)}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.primary,.mg-primary,.iw-primary,.btn.primary,.land-primary,.sw-primary,button.primary,.ml-action.primary):not(.pk-app *){background:linear-gradient(180deg,color-mix(in srgb,var(--v-acc) 86%,#fff),var(--v-acc))!important;color:var(--v-accInk)!important;border:1px solid transparent!important;border-radius:10px!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--v-acc) 55%,transparent),0 10px 26px -12px var(--v-glow),inset 0 1px 0 rgba(255,255,255,.3)!important;font-weight:650!important;text-shadow:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.primary,.mg-primary,.iw-primary,.btn.primary,.land-primary,.sw-primary,button.primary,.ml-action.primary):not(.pk-app *):hover{filter:brightness(1.07)}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.primary,.mg-primary,.iw-primary,.btn.primary,button.primary):disabled{filter:saturate(.3);opacity:.5}
+
+/* ── tables ──────────────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.table-wrap,.ml-table-wrap,.mg-table-wrap,.sq-table-wrap,.sw-tablewrap,.bm-unit-table-wrap):not(.pk-app *){border:1px solid var(--v-line)!important;border-radius:14px!important;background:var(--v-s1)!important;box-shadow:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main table:not(.pk-app *) th{background:var(--v-s2)!important;color:var(--v-ink3)!important;font:600 10px/1.25 var(--v-mono)!important;letter-spacing:.12em!important;text-transform:uppercase!important;border-bottom:1px solid var(--v-line)!important;border-top:0!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main table:not(.pk-app *) td{border-bottom:1px solid var(--v-line)!important;border-top:0!important;font-variant-numeric:tabular-nums}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main table:not(.pk-app *) tbody tr:hover>td{background:color-mix(in srgb,var(--v-acc) 4%,transparent)!important}
+
+/* ── panels and tiles ────────────────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.bm-insight-box,.analytics-hero,.iw-card,.ml-card,.sq-card,.fe-card,.sw-box,.taxonomy-panel,.land-library-item,.ai-hero,.sw-hero,.iw-intro):not(.pk-app *){border-color:var(--v-line)!important;border-radius:16px!important;box-shadow:0 1px 0 rgba(255,255,255,.035) inset!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.bm-kpis>*,.iw-metrics>*,.analytics-stat,.ml-stat,.mg-summary>*):not(.pk-app *){border-color:var(--v-line)!important;border-radius:14px!important;box-shadow:0 1px 0 rgba(255,255,255,.035) inset!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.eyebrow,.kicker,.overline):not(.workspace-heading *):not(.pk-app *){font-family:var(--v-mono)!important;letter-spacing:.16em!important}
+
+/* ── drawer, toasts, back to top ─────────────────────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #drawer.drawer{background:var(--v-s1)!important;border-left:1px solid var(--v-line2)!important;box-shadow:-30px 0 80px -30px rgba(3,12,32,.7)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #drawer .drawer-head{background:linear-gradient(180deg,var(--v-s2),var(--v-s1))!important;border-bottom:1px solid var(--v-line)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #drawer #drawerClose{background:var(--v-s3)!important;border:1px solid var(--v-line2)!important;color:var(--v-ink)!important;border-radius:9px!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(#backTop,.back-top){background:var(--v-s2)!important;border:1px solid var(--v-line2)!important;color:var(--v-ink)!important;border-radius:12px!important;box-shadow:0 14px 34px -14px rgba(3,12,32,.6)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .toast{background:var(--v-s4)!important;color:var(--v-ink)!important;border:1px solid var(--v-line2)!important;border-radius:12px!important;box-shadow:0 18px 50px -14px rgba(3,12,32,.6)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body footer.footer{color:var(--v-ink3)!important;font-family:var(--v-mono)!important;letter-spacing:.12em!important;border-top-color:var(--v-line)!important}
+
+/* ── Packing List inside the workspace: the module heading carries the title ─ */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-title{display:none}
+/* in the hub the module heading is the title: KPIs first, then the page tabs with "Upload packing list" on the same row */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>*{grid-column:1/-1;min-width:0}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-ribbon{grid-row:1}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-tabs{grid-row:2;grid-column:1;justify-self:start}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-top2{grid-row:2;grid-column:2;padding:0;justify-content:flex-end}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-status{grid-row:3}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-hero-actions{flex-direction:row-reverse;align-items:center;gap:14px}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-hero-actions small{max-width:230px;line-height:1.35}
+/* the hint beside the upload button gives way before a page tab is cut off (it is also the button's tooltip) */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-hero-actions small{display:none}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-tabs{max-width:100%;min-width:0}
+/* phones / narrow windows: the upload button gets its own row above the page tabs, the tabs keep the full width */
+@media (max-width:760px){html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app{grid-template-columns:minmax(0,1fr)}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-top2{grid-row:2;grid-column:1}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-tabs{grid-row:3;grid-column:1;max-width:100%}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app>.pk-status{grid-row:4}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-hero-actions{width:100%}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-hero-actions .pk-btn{flex:1;justify-content:center}}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app{--bg:transparent;--pkPage:var(--v-s1)}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #packingView .pk-app h2{font-family:var(--v-display)}
+html[data-bm-skin]:not(#v1c):not(#v1c) body.bm-packing-active .main>:is(.search-context,.presetrow,.searchbar){display:none!important}
+
+/* ── in-page heroes: one calm look, no route art ─────────────────────────── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(#invoiceView,#landDashboard) .iw-intro,html[data-bm-skin]:not(#v1c):not(#v1c) body #supplierWorkflowView .sw-hero,html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.ai-hero,.analytics-hero){
+ background:radial-gradient(520px 200px at 0% 0%,rgba(46,230,197,.08),transparent 65%),radial-gradient(520px 220px at 100% 0%,rgba(124,140,255,.08),transparent 65%),linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008)),var(--v-s1)!important;
+ border:1px solid var(--v-line)!important;border-radius:18px!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset!important}
+html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body :is(#invoiceView,#landDashboard) .iw-intro,html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body #supplierWorkflowView .sw-hero,html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body .main :is(.ai-hero,.analytics-hero){
+ background:radial-gradient(520px 200px at 0% 0%,rgba(11,158,134,.06),transparent 65%),radial-gradient(520px 220px at 100% 0%,rgba(79,91,213,.05),transparent 65%),#fff!important;box-shadow:0 1px 2px rgba(8,13,20,.04)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(#invoiceView,#landDashboard) .iw-intro::after,html[data-bm-skin]:not(#v1c):not(#v1c) body #supplierWorkflowView .sw-hero::after,html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.ai-hero,.analytics-hero)::after{background:none!important;display:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main :is(.iw-intro,.sw-hero,.ai-hero,.analytics-hero) :is(h1,h2){font-family:var(--v-display)!important;letter-spacing:-.045em!important;font-weight:700!important}
+
+/* ── OCR status next to every picture / scan drop zone ──────────────────── */
+.bm-ocr-chip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 2px;padding:7px 11px;border-radius:10px;font:500 12px/1.45 Inter,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;border:1px solid}
+.bm-ocr-chip i{width:7px;height:7px;border-radius:50%;flex:none;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent)}
+.bm-ocr-chip b{font-weight:650}.bm-ocr-chip span{opacity:.82}
+.bm-ocr-chip.ok{color:#3ddc97;background:rgba(61,220,151,.07);border-color:rgba(61,220,151,.22)}
+.bm-ocr-chip.bad{color:#f5b84b;background:rgba(245,184,75,.08);border-color:rgba(245,184,75,.3)}
+.bm-ocr-chip.wait{color:#93a0b7;background:rgba(129,146,175,.07);border-color:rgba(129,146,175,.2)}
+html[data-theme="light"] .bm-ocr-chip.ok{color:#0c7a4d;background:rgba(16,147,90,.06);border-color:rgba(16,147,90,.22)}
+html[data-theme="light"] .bm-ocr-chip.bad{color:#9a5b0b;background:rgba(183,121,31,.07);border-color:rgba(183,121,31,.28)}
+html[data-theme="light"] .bm-ocr-chip.wait{color:#46608f}
+/* Excel Import Center carries its own title card, like Invoice Intelligence */
+html[data-bm-skin]:not(#v1c):not(#v1c) body[data-bm-view="land"] main.wrap>.workspace-heading{display:none!important}
+/* V1C: Excel Import Center matches Invoice Intelligence — a quiet "Clear workbook" and a padded status line */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #landDashboard .iw-clear-btn{background:#fff5f5!important;color:#963e4f!important;border:1px solid #bd6570!important;box-shadow:none!important}
+html[data-bm-skin][data-theme="dark"]:not(#v1c):not(#v1c) body #landDashboard .iw-clear-btn{background:rgba(251,113,133,.08)!important;border:1px solid rgba(251,113,133,.35)!important;color:#fecdd3!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #landDashboard .land-status{padding:12px 15px!important;border-radius:10px!important;margin-top:14px!important}
+/* V1C: amounts in the submission details line up on the right, under their headings */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #supplierWorkflowView .sw-detailtable :is(th,td):nth-last-child(-n+2){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ── V1C·4 · sidebar legibility: solid panel, bright labels, one clear highlight for the open page ── */
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu{background:var(--v-s1)!important;border-right:1px solid var(--v-line2)!important;backdrop-filter:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .bm-menu-title{color:var(--v-ink)!important;opacity:1!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .viewtabs .viewtab .bm-nav-ico{color:var(--v-ink2)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .viewtabs .viewtab.active .bm-nav-ico{color:var(--v-acc)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu :is(#bmMenuToggle,#bm-account-controls a,#bm-account-controls button){color:var(--v-ink2)!important;border-color:var(--v-line2)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .bm-nav-group-head .bm-group-icon{color:var(--v-ink2)!important;border-style:solid!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body #bmSideMenu .bm-nav-group-head :is(.bm-group-caption,.bm-group-chevron){color:var(--v-ink2)!important;opacity:1!important;font-weight:700!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtabs .viewtab{border-radius:12px!important;background:transparent!important;background-image:none!important;box-shadow:none!important;transition:background-color .15s!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtabs .viewtab:hover{background:var(--v-s3)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtabs .viewtab.active{background:color-mix(in srgb,var(--v-acc) 15%,var(--v-s2))!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--v-acc) 42%,transparent)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtabs .viewtab.active .bm-nav-ico{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtab .bm-nav-text{color:var(--v-ink)!important;font-size:14.5px!important;font-weight:600!important;letter-spacing:0!important;opacity:1!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .viewtab.active .bm-nav-text{color:var(--v-ink)!important;font-weight:700!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body:not(.bm-nav-minimized) #bmSideMenu .bm-nav-group-head:not(:first-child){border-top:1px solid var(--v-line)!important;margin-top:8px!important;padding-top:14px!important}
+
+/* ── V1C·10: control-room polish — ideas taken from logistics control towers and 3D 大屏 dashboards:
+   a light that sweeps the top edge now and then, HUD corner marks framing the 3D stages, one gradient for
+   primary actions, panels that lift a little under the pointer. Motion stops for "reduce motion". ── */
+@keyframes v1cSweep{0%{background-position:-30% 0,0 0}60%,100%{background-position:130% 0,0 0}}
+html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar::after{opacity:.9!important;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent) no-repeat,linear-gradient(90deg,transparent 0%,var(--v-acc) 30%,var(--v-ind) 70%,transparent 100%)!important;
+  background-size:16% 100%,100% 100%!important;animation:v1cSweep 9s cubic-bezier(.45,0,.2,1) infinite!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(.bmf,.bmm-stage)::after{content:"";position:absolute;inset:12px;pointer-events:none;z-index:4;--hc:rgba(46,230,197,.5);
+  background:linear-gradient(var(--hc),var(--hc)) 0 0/22px 1.5px no-repeat,linear-gradient(var(--hc),var(--hc)) 0 0/1.5px 22px no-repeat,
+   linear-gradient(var(--hc),var(--hc)) 100% 0/22px 1.5px no-repeat,linear-gradient(var(--hc),var(--hc)) 100% 0/1.5px 22px no-repeat,
+   linear-gradient(var(--hc),var(--hc)) 0 100%/22px 1.5px no-repeat,linear-gradient(var(--hc),var(--hc)) 0 100%/1.5px 22px no-repeat,
+   linear-gradient(var(--hc),var(--hc)) 100% 100%/22px 1.5px no-repeat,linear-gradient(var(--hc),var(--hc)) 100% 100%/1.5px 22px no-repeat}
+html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body :is(.bmf,.bmm-stage)::after{--hc:rgba(11,158,134,.45)}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(.pk-btn.pk-primary,#exploreWorkspace,#createQuotation,.btn-primary,button.primary){
+  background-image:linear-gradient(110deg,var(--v-acc) 0%,#5fe3f0 60%,#8fa2ff 130%)!important;box-shadow:0 8px 24px -12px var(--v-glow),inset 0 1px 0 rgba(255,255,255,.35)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(.pk-btn.pk-primary,#exploreWorkspace,#createQuotation,.btn-primary,button.primary):hover{filter:brightness(1.06);box-shadow:0 12px 30px -12px var(--v-glow),inset 0 1px 0 rgba(255,255,255,.4)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c) body :is(.pk-fold,.pk-kpi,.qd,.bmm-card):hover{border-color:color-mix(in srgb,var(--v-acc) 28%,var(--v-line))!important}
+@media (prefers-reduced-motion:reduce){html[data-bm-skin]:not(#v1c):not(#v1c) body header.topbar::after{animation:none!important}}
+/* V1C·10: "Needs attention" — the counts of what is waiting, on the Journey hero */
+#bmAttention.bma{display:inline-flex;flex-wrap:wrap;gap:7px;align-items:center;margin:0 0 0 14px;position:relative;z-index:6;pointer-events:auto;vertical-align:middle}
+#bmAttention .bma-t{font:600 10px/1.2 var(--v-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--v-ink3);margin-right:4px}
+#bmAttention .bma-i{appearance:none;display:inline-flex;gap:8px;align-items:center;padding:5px 12px 5px 5px;white-space:nowrap;border-radius:12px;cursor:pointer;text-align:left;
+ border:1px solid var(--v-line2);background:color-mix(in srgb,var(--v-s2) 82%,transparent);color:var(--v-ink);font:600 12.5px/1.25 var(--v-sans);backdrop-filter:blur(8px)}
+#bmAttention .bma-i b{min-width:26px;height:26px;border-radius:8px;display:inline-grid;place-items:center;font:750 14px/1 var(--v-sans);font-variant-numeric:tabular-nums;background:var(--v-s3);color:var(--v-ink)}
+#bmAttention .bma-i small{display:block;font:500 11px/1.25 var(--v-sans);color:var(--v-ink3);margin-top:1px}
+#bmAttention .bma-i.warn b{background:color-mix(in srgb,var(--v-warn) 22%,transparent);color:var(--v-warn)}
+#bmAttention .bma-i.info b{background:color-mix(in srgb,var(--v-ind) 24%,transparent);color:#b9c3ff}
+#bmAttention .bma-i.ok b{background:color-mix(in srgb,var(--v-down) 18%,transparent);color:var(--v-down)}
+#bmAttention .bma-i:hover{border-color:var(--v-acc);transform:translateY(-1px)}
+#bmAttention .bma-i:focus-visible{outline:2px solid var(--v-acc);outline-offset:2px}
+html[data-theme="light"] #bmAttention .bma-i.info b{color:#3f4fc7}
+@media (max-width:760px){#bmAttention.bma{margin:10px 0 0;display:flex}#bmAttention .bma-i{flex:1 1 100%}}
+#bmAttention~.hero-note,.hero-actions:has(#bmAttention) .hero-note{display:none}
+
+.bmf>#bmAttention.bma{position:absolute;top:110px;right:22px;margin:0;display:flex;justify-content:flex-end;max-width:62%}
+@media (max-width:1100px){.bmf>#bmAttention.bma{top:auto;bottom:118px;right:16px;max-width:calc(100% - 32px)}}
+/* a phone: the stage is full of station labels already — the counts stay on the menu badges there */
+@media (max-width:760px){.bmf>#bmAttention.bma{display:none}}
+/* the journey stage is always filmed at dusk: its chips keep the dark look in both themes */
+.bmf>#bmAttention .bma-t{color:#94a1b8}
+.bmf>#bmAttention .bma-i{background:rgba(27,36,55,.74);color:#eef3fb;border-color:rgba(255,255,255,.14)}
+.bmf>#bmAttention .bma-i b{background:rgba(255,255,255,.08);color:#eef3fb}
+.bmf>#bmAttention .bma-i.warn b{background:rgba(245,184,75,.2);color:#f5b84b}
+.bmf>#bmAttention .bma-i.info b{background:rgba(124,140,255,.24);color:#c3cbff}
+.bmf>#bmAttention .bma-i.ok b{background:rgba(61,220,151,.18);color:#3ddc97}
+/* V1C·12 — on a phone the top bar keeps its buttons on screen: the module pill drops its name, the theme button sits in */
+@media (max-width:560px){
+ html[data-bm-skin]:not(#v1c):not(#v1c) body .topbar{gap:10px!important}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body .topbar>.bm-x-page{min-width:0!important;flex:0 1 auto!important;overflow:hidden!important}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body .topbar>.topright{flex:none!important;margin-left:auto!important}
+ html[data-bm-skin]:not(#v1c):not(#v1c) body .topbar>.logo{min-width:0!important;flex:0 1 auto!important;overflow:hidden!important}}

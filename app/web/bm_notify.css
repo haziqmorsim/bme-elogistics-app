@@ -1,0 +1,53 @@
+/* V1C·16 — Approvals bell in the top bar */
+.bmn-btn{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:35px;padding:7px 12px;border-radius:10px;cursor:pointer;
+ font-family:inherit;font-weight:700;font-size:12px;line-height:1;white-space:nowrap;background:#eef6ff;border:1px solid #bcd6f2;color:#123a63;transition:background .15s,border-color .15s,transform .15s}
+.bmn-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.bmn-btn:hover{background:#e0efff;border-color:#8fb9e6;transform:translateY(-1px)}
+.bmn-btn:focus-visible{outline:2px solid #1c7ed6;outline-offset:2px}
+.bmn-btn.has{background:#fff4e6;border-color:#f5b971;color:#8a4b06}
+.bmn-btn.has svg{animation:bmnRing 2.4s ease-in-out 1}
+.bmn-n{min-width:19px;height:19px;padding:0 5px;border-radius:999px;display:inline-grid;place-items:center;background:#e8590c;color:#fff;font-family:inherit;font-weight:800;font-size:11px;line-height:1}
+.bmn-n[hidden],.bmn-panel[hidden]{display:none!important}
+html[data-theme="dark"] .bmn-btn{background:#13294a;border-color:#2c4f7c;color:#d7e8ff}
+html[data-theme="dark"] .bmn-btn:hover{background:#18345c;border-color:#3f6aa3}
+html[data-theme="dark"] .bmn-btn.has{background:#3a2410;border-color:#b8661e;color:#ffd8a8}
+@keyframes bmnRing{0%,100%{transform:rotate(0)}10%{transform:rotate(14deg)}20%{transform:rotate(-12deg)}30%{transform:rotate(8deg)}40%{transform:rotate(-4deg)}50%{transform:rotate(0)}}
+@media(max-width:780px){.bmn-lab{display:none}.bmn-btn{padding:8px 10px}}
+@media(prefers-reduced-motion:reduce){.bmn-btn.has svg{animation:none}}
+
+.bmn-panel{position:fixed;z-index:9000;width:min(420px,calc(100vw - 20px));max-height:min(70vh,560px);display:flex;flex-direction:column;border-radius:16px;overflow:hidden;
+ background:#ffffff;border:1px solid #c9dcf0;box-shadow:0 24px 60px rgba(16,42,80,.22);color:#0e2743;font-size:13px}
+.bmn-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid #dbe8f6;background:linear-gradient(180deg,#f3f8ff,#ffffff)}
+.bmn-head b{font-size:14px}.bmn-head span{color:#4b6a8f;font-size:12px;flex:1}
+.bmn-all{all:unset;cursor:pointer;color:#0b7a6b;font-weight:700;font-size:12px}.bmn-all:hover{text-decoration:underline}
+.bmn-list{overflow:auto;padding:6px}
+.bmn-item{all:unset;box-sizing:border-box;display:flex;gap:11px;width:100%;padding:10px 10px;border-radius:11px;cursor:pointer}
+.bmn-item:hover,.bmn-item:focus-visible{background:#eef5ff}
+.bmn-item.new{background:#fff8ef}.bmn-item.new:hover{background:#fff0dc}
+.bmn-item.new .bmn-tx b::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#e8590c;margin-right:7px;vertical-align:2px}
+.bmn-ic{flex:0 0 32px;height:32px;border-radius:9px;display:grid;place-items:center;font-family:inherit;font-weight:800;font-size:11px;line-height:1;color:#fff;background:linear-gradient(135deg,#1c7ed6,#15aabf)}
+.bmn-ic.q{background:linear-gradient(135deg,#7048e8,#4263eb)}
+.bmn-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bmn-tx b{font-weight:700;line-height:1.3}
+.bmn-tx small{color:#3e5d82;font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis}
+.bmn-tx .bmn-meta{color:#5d7ea6;font-size:11px}
+.bmn-empty{margin:18px 14px;color:#3e5d82;line-height:1.5}
+.bmn-foot{margin:0;padding:10px 16px;border-top:1px solid #dbe8f6;color:#4b6a8f;font-size:11.5px;line-height:1.45;background:#f6faff}
+html[data-theme="dark"] .bmn-panel{background:#0f2140;border-color:#29497a;color:#e3eeff;box-shadow:0 24px 60px rgba(2,8,24,.6)}
+html[data-theme="dark"] .bmn-head{background:linear-gradient(180deg,#15305a,#0f2140);border-color:#24436f}
+html[data-theme="dark"] .bmn-head span,html[data-theme="dark"] .bmn-tx small,html[data-theme="dark"] .bmn-empty{color:#a9c3e6}
+html[data-theme="dark"] .bmn-tx .bmn-meta,html[data-theme="dark"] .bmn-foot{color:#8fb0da}
+html[data-theme="dark"] .bmn-all{color:#5eead4}
+html[data-theme="dark"] .bmn-item:hover{background:#173560}
+html[data-theme="dark"] .bmn-item.new{background:#2a2312}html[data-theme="dark"] .bmn-item.new:hover{background:#3a2e14}
+html[data-theme="dark"] .bmn-foot{background:#0c1b35;border-color:#24436f}
+
+/* the message after a step was sent: who was told, and the e-mail draft when e-mail is not set up */
+.bmn-sent{margin-top:8px;padding:10px 12px;border-radius:11px;background:#eaf6ff;border:1px solid #b8d8f5;color:#0e2f52;font-size:12.5px;line-height:1.45}
+.bmn-sent b{font-weight:700}.bmn-sent a{color:#0b6f63;font-weight:700}
+html[data-theme="dark"] .bmn-sent{background:#11294d;border-color:#2c4f7c;color:#d7e8ff}html[data-theme="dark"] .bmn-sent a{color:#5eead4}
+
+/* V1C·20: what this person must do, above the record details */
+.bmn-panel .bmn-todo{color:#9fb6d4}
+.bmn-panel .bmn-todo.act{color:#5eead4;font-weight:600}
+html.light .bmn-panel .bmn-todo.act,body.light .bmn-panel .bmn-todo.act{color:#0f766e}

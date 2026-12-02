@@ -1,0 +1,169 @@
+/* ==========================================================================
+   BoilerMech V132A · Quotation worksheet: Excel-speed entry layer
+   Spreadsheet focus ring, active row/column, compact rows, power bar,
+   past-price hint, paste dialog and shortcut sheet. Dark default + light theme.
+   ========================================================================== */
+:root{--qx-accent:#2dd4bf;--qx-accent-soft:rgba(45,212,191,.12);--qx-amber:#f6b54e;--qx-card:#283c61;--qx-card-2:#243757;--qx-ink:#eaf4f9;--qx-ink-2:#b7cad6;--qx-ink-3:#8aa3b3;--qx-line:rgba(150,200,225,.16);--qx-line-2:rgba(150,200,225,.28)}
+html[data-theme="light"]{--qx-accent:#0d9488;--qx-accent-soft:rgba(13,148,136,.09);--qx-amber:#d97706;--qx-card:#ffffff;--qx-card-2:#f5f9fb;--qx-ink:#0f3344;--qx-ink-2:#396174;--qx-ink-3:#6b8796;--qx-line:#d9e7ee;--qx-line-2:#c3d9e3}
+
+/* ---- Calmer chrome above the grid ---- */
+#worksheetPanel .sheet-navigation>span{display:none}
+#worksheetPanel .sheet-navigation{margin:6px 0 4px!important;padding:0!important;min-height:0!important;border:0!important;background:transparent!important}
+#worksheetPanel .sheet-navigation .sheet-nav-buttons button{padding:6px 11px!important;font-size:12px!important}
+#worksheetPanel .worksheet-helpers{margin:10px 0 0!important}
+#worksheetPanel .sheet-review-bar{padding:10px 14px!important;margin:8px 0 10px!important}
+#worksheetPanel .worksheet-command-status{font-size:12px!important;line-height:1.45!important}
+
+/* ---- Power bar ---- */
+.qx-powerbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px;padding:9px 12px;border-radius:13px;border:1px solid var(--qx-line);background:linear-gradient(100deg,var(--qx-accent-soft),transparent 60%),var(--qx-card-2)}
+.qx-keys-inline{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--qx-ink-3)}
+.qx-keys-inline span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.qx-powerbar kbd,.qx-hint kbd,.qx-modal kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;font:700 10.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--qx-ink);background:rgba(255,255,255,.07);border:1px solid var(--qx-line-2);border-bottom-width:2px}
+html[data-theme="light"] .qx-powerbar kbd,html[data-theme="light"] .qx-hint kbd,html[data-theme="light"] .qx-modal kbd{background:#fff}
+.qx-power-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.qx-power-actions>button,.qx-menu>button{padding:7px 12px!important;border-radius:10px!important;font-size:12.5px!important;font-weight:700!important;white-space:nowrap}
+#qxTemplateBtn{background:linear-gradient(180deg,#2dd4bf,#14b8a6)!important;border-color:#5eead4!important;color:#032622!important}
+.qx-menu{position:relative}
+.qx-menu-list{position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:270px;padding:6px;border-radius:13px;border:1px solid var(--qx-line-2);background:var(--qx-card);box-shadow:0 22px 50px -18px rgba(3,12,32,.6);display:grid;gap:2px}
+.qx-menu-list[hidden]{display:none}
+.qx-menu-list button{display:grid!important;gap:2px;text-align:left;padding:9px 11px!important;border-radius:9px!important;border:0!important;background:transparent!important;color:var(--qx-ink)!important;font-size:13px!important}
+.qx-menu-list button:hover,.qx-menu-list button:focus-visible{background:var(--qx-accent-soft)!important}
+.qx-menu-list small{font-size:11px;color:var(--qx-ink-3);font-weight:500}
+
+/* ---- Spreadsheet feel ---- */
+.quote-grid td.rate input,.quote-grid td.qty input,.quote-grid td.fx input{text-align:right!important;font-variant-numeric:tabular-nums}
+.quote-grid td input[data-bid],.quote-grid td textarea.fee-input{outline:none!important;caret-color:var(--qx-accent);transition:background .12s}
+.quote-grid td:has(> input[data-bid]:focus),.quote-grid td:has(.bid-rate-wrap input:focus),.quote-grid td:has(textarea.fee-input:focus){box-shadow:inset 0 0 0 2px var(--qx-accent)!important;position:relative;z-index:1}
+.quote-grid td input[data-bid]:focus{background:var(--qx-accent-soft)!important}
+.quote-grid td textarea.fee-input:focus{background:var(--qx-accent-soft)!important;border-color:transparent!important;box-shadow:none!important}
+.quote-grid tr.qx-row-active>td{background-image:linear-gradient(var(--qx-accent-soft),var(--qx-accent-soft))!important}
+.quote-grid tr.qx-row-active>td.sticky-num{color:var(--qx-accent)!important;font-weight:850}
+.quote-grid th.qx-col-active{box-shadow:inset 0 -3px 0 var(--qx-accent)!important}
+.quote-grid input[data-bid],.quote-grid textarea.fee-input{scroll-margin:96px 24px 36px 330px}
+.quote-grid textarea.fee-input{field-sizing:content;min-height:36px!important;max-height:96px;resize:none!important;line-height:1.35!important;padding:8px 9px!important;border-radius:8px!important}
+.quote-grid .fee-cell-inside .details,.quote-grid .fee-cell-inside .remove-fee{opacity:0;transition:opacity .15s}
+.quote-grid tr:hover .fee-cell-inside .details,.quote-grid tr:hover .fee-cell-inside .remove-fee,.quote-grid tr:focus-within .fee-cell-inside .details,.quote-grid tr:focus-within .fee-cell-inside .remove-fee{opacity:1}
+.quote-grid td input[data-bid]{min-height:38px!important}
+.quote-grid .qx-auto{box-shadow:inset 0 -2px 0 var(--qx-amber)!important;color:var(--qx-amber)!important;font-style:italic}
+@keyframes qxFlash{0%{background:rgba(246,181,78,.35)}100%{background:transparent}}
+.quote-grid .qx-flash:not(:focus){animation:qxFlash .9s ease-out}
+.quote-grid input[data-bid]::placeholder{opacity:.35}
+
+/* ---- Past price hint ---- */
+.qx-hint{position:fixed;z-index:80;width:370px;max-width:calc(100vw - 16px);padding:11px 13px;border-radius:13px;border:1px solid var(--qx-line-2);background:var(--qx-card);color:var(--qx-ink);box-shadow:0 20px 44px -16px rgba(3,12,32,.6);font-size:12px;pointer-events:none;animation:qxIn .15s ease-out}
+.qx-hint[hidden]{display:none}
+@keyframes qxIn{from{opacity:0;transform:translateY(-3px)}}
+.qx-hint>b{display:block;font-size:12.5px}
+.qx-hint>span{display:block;margin-top:3px;color:var(--qx-ink-3)}
+.qx-hint-head{display:grid;gap:1px;margin-bottom:8px}
+.qx-hint-head b{font-size:12.5px;color:var(--qx-ink)}
+.qx-hint-head small{font-size:11px;color:var(--qx-ink-3)}
+.qx-hint-nums{display:grid;grid-template-columns:.9fr 1.5fr 1.2fr;gap:6px}
+.qx-hint-nums span{display:grid;gap:1px;padding:6px 8px;border-radius:9px;background:var(--qx-accent-soft);min-width:0}
+.qx-hint-nums small{font-size:9.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--qx-ink-3)}
+.qx-hint-nums b{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:normal;line-height:1.25}
+.qx-hint-nums em{font-style:normal;font-size:10px;color:var(--qx-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qx-hint-diff{margin-top:8px;font-weight:750;font-size:12px;color:var(--qx-ink-2)}
+.qx-hint-diff.up{color:#f47b93}.qx-hint-diff.down{color:#34d399}
+html[data-theme="light"] .qx-hint-diff.up{color:#be123c}html[data-theme="light"] .qx-hint-diff.down{color:#047857}
+.qx-hint-keys{margin-top:8px;padding-top:7px;border-top:1px dashed var(--qx-line-2);font-size:11px;color:var(--qx-ink-3)}
+
+/* ---- Modals (paste, shortcuts) ---- */
+.qx-modal{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:20px;background:rgba(26,44,65,.62);backdrop-filter:blur(4px)}
+.qx-modal[hidden]{display:none}
+.qx-modal-card{width:min(760px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:20px 22px;border-radius:20px;border:1px solid var(--qx-line-2);background:var(--qx-card);color:var(--qx-ink);box-shadow:0 30px 70px -20px rgba(3,12,32,.7)}
+.qx-modal-card header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:12px}
+.qx-modal-card h3{margin:0;font-size:18px;color:var(--qx-ink)}
+.qx-modal-card header p{margin:4px 0 0;font-size:12.5px;color:var(--qx-ink-3);line-height:1.5}
+.qx-x{width:34px;height:34px;padding:0!important;border-radius:10px!important;font-size:18px!important}
+#qxPasteText{width:100%;box-sizing:border-box;font:500 12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:12px;border-radius:12px;tab-size:4;resize:vertical}
+.qx-paste-target{display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center;gap:8px;margin:10px 0;font-size:12.5px;font-weight:700;color:var(--qx-ink-2)}
+.qx-paste-target select{width:auto!important;min-width:240px;padding:7px 10px;border-radius:9px}
+.qx-paste-preview{border:1px solid var(--qx-line);border-radius:12px;overflow:auto;max-height:260px}
+.qx-paste-preview table{width:100%;border-collapse:collapse;font-size:12px}
+.qx-paste-preview th{position:sticky;top:0;text-align:left;padding:8px 10px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--qx-ink-3);background:var(--qx-card-2)}
+.qx-paste-preview td{padding:7px 10px;border-top:1px solid var(--qx-line);color:var(--qx-ink)}
+.qx-paste-preview small{color:var(--qx-ink-3)}
+.qx-paste-preview p{margin:0;padding:12px;font-size:12px}
+.qx-dim{color:var(--qx-ink-3)!important}
+.qx-modal-card footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:14px}
+.qx-modal-card footer span{margin-right:auto;font-size:12.5px;font-weight:700;color:var(--qx-accent)}
+.qx-keys-card{width:min(860px,100%)}
+.qx-keys-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.qx-keys-grid section{padding:12px 14px;border-radius:14px;border:1px solid var(--qx-line);background:var(--qx-card-2)}
+.qx-keys-grid h4{margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--qx-accent)}
+.qx-keys-grid ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.qx-keys-grid li{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:center;font-size:12.5px;color:var(--qx-ink-2)}
+.qx-keys-grid li>span{display:flex;gap:3px;flex-wrap:wrap}
+@media(max-width:760px){.qx-keys-grid{grid-template-columns:1fr}.qx-keys-inline{display:none}}
+@media print{.qx-powerbar,.qx-hint,.qx-modal{display:none!important}}
+
+/* ==========================================================================
+   V132A colour + calm layer: supplier colour bands, fewer helper texts.
+   ========================================================================== */
+:root{--qs1:#2dd4bf;--qs2:#818cf8;--qs3:#f6b54e;--qs4:#f472b6}
+html[data-theme="light"]{--qs1:#0d9488;--qs2:#4f46e5;--qs3:#d97706;--qs4:#db2777}
+.qx-s1{--qs:var(--qs1)}.qx-s2{--qs:var(--qs2)}.qx-s3{--qs:var(--qs3)}.qx-s4{--qs:var(--qs4)}
+html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid thead tr:first-child th.supplier-heading[class*="qx-s"]{background:linear-gradient(180deg,color-mix(in srgb,var(--qs) 42%,#223452),color-mix(in srgb,var(--qs) 22%,#223452))!important;border-left:3px solid var(--qs)!important;border-top:3px solid var(--qs)!important}
+html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid thead tr:first-child th.supplier-heading[class*="qx-s"]{background:linear-gradient(180deg,color-mix(in srgb,var(--qs) 20%,#fff),color-mix(in srgb,var(--qs) 9%,#fff))!important;color:#0f3344!important}
+.quote-grid thead tr:nth-child(2) th[class*="qx-s"]{box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--qs) 70%,transparent)!important}
+html body #quoteEditor #worksheetPanel #sectionList .quote-grid tbody td[class*="qx-s"]{background-image:linear-gradient(color-mix(in srgb,var(--qs) 9%,transparent),color-mix(in srgb,var(--qs) 9%,transparent))!important}
+.quote-grid tbody td.amount[class*="qx-s"] .currency-number,.quote-grid td.section-subtotal[class*="qx-s"]{color:var(--qs)!important;font-weight:850}
+html[data-theme="light"] .quote-grid tbody td.amount[class*="qx-s"] .currency-number{color:color-mix(in srgb,var(--qs) 80%,#000)!important}
+.quote-grid tr.qx-row-active>td[class*="qx-s"]{background-image:linear-gradient(color-mix(in srgb,var(--qs) 13%,transparent),color-mix(in srgb,var(--qs) 13%,transparent))!important}
+.quote-grid td:has(> input[data-bid]:focus)[class*="qx-s"],.quote-grid td[class*="qx-s"]:has(.bid-rate-wrap input:focus){box-shadow:inset 0 0 0 2px var(--qs)!important}
+html body #quoteEditor #worksheetPanel #sectionList .quote-grid .sheet-section-row td{background:linear-gradient(90deg,rgba(45,212,191,.22),rgba(129,140,248,.14) 55%,rgba(244,114,182,.08))!important}
+html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .quote-grid .sheet-section-row td{background:linear-gradient(90deg,#d5f5ef,#e4e6ff 55%,#fde7f2)!important}
+/* Fewer words on screen */
+#worksheetPanel .sheet-guide>strong+span,#worksheetPanel .worksheet-tips,#worksheetPanel .help-bar,#worksheetPanel .fee-search-label>span,#worksheetPanel #sheetReviewDetail,#worksheetPanel .worksheet-command-status{display:none!important}
+#worksheetPanel .worksheet-command-bar{padding:10px 14px!important;gap:10px!important}
+#worksheetPanel .qx-keys-inline span:nth-child(n+4){display:none}
+#worksheetPanel .section-header small{opacity:.7}
+#worksheetPanel .sheet-review-bar{display:none!important}
+html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .quote-grid .sheet-section-row td,html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .quote-grid .sheet-section-row td strong{color:#0f3344!important}
+html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .quote-grid thead th.supplier-heading[class*="qx-s"] .grid-supplier-name>span{color:color-mix(in srgb,var(--qs) 75%,#000)!important;font-weight:800}
+.bm-verify-badge{white-space:nowrap!important}
+.bm-palette li{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%}
+.bm-palette{max-height:320px!important}
+
+.qx-import{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 10px}
+.qx-file{position:relative;display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:800;font-size:13px;color:#032622;background:linear-gradient(180deg,#5eead4,#14b8a6);border:1px solid #99f6e4}
+.qx-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#qxImportMode{padding:8px 10px;border-radius:10px}
+.qx-recons{display:flex;flex-wrap:wrap;gap:6px;padding:10px}
+.qx-recon{font-size:12px;font-weight:750;padding:5px 10px;border-radius:999px}
+.qx-recon.ok{background:rgba(52,211,153,.15);color:#34d399}.qx-recon.bad{background:rgba(244,123,147,.15);color:#f47b93}
+.qx-bad{color:#f47b93!important;font-weight:700}
+/* V132D: totals never wrap (78,690.00 stays on one line) */
+html body #quoteEditor #worksheetPanel #sectionList .quote-grid td.value.amount{white-space:nowrap!important;padding-left:3px!important;padding-right:4px!important;overflow:visible!important}
+html body #quoteEditor #worksheetPanel #sectionList .quote-grid td.value.amount .currency-number{display:inline!important;white-space:nowrap!important;overflow-wrap:normal!important;font-size:11.5px!important;letter-spacing:-.03em!important}
+
+/* Linked invoice status beside quotation approval. */
+#quoteEditor .qx-invoice-status{padding:0!important;background:rgba(45,212,191,.04)!important;border:1px solid rgba(45,212,191,.28)!important;overflow:hidden;font-weight:400}
+.qx-invoice-heading{margin:0;padding:13px 16px;font-size:12px;font-weight:750;color:var(--muted);border-bottom:1px solid rgba(150,200,225,.15)}
+.qx-invoice-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:18px;padding:15px 16px}
+.qx-invoice-row+.qx-invoice-row{border-top:1px solid rgba(150,200,225,.15)}
+.qx-invoice-id{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.qx-invoice-row strong{font-size:14px;overflow-wrap:anywhere}
+.qx-invoice-row>div>span:not(.qx-invoice-chip),.qx-invoice-progress small{font-size:12px;color:var(--muted)}
+.qx-invoice-progress{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.qx-invoice-chip{display:inline-flex;padding:5px 9px;border-radius:7px;font-size:11px;font-weight:750;background:rgba(56,189,248,.12);color:#bae6fd;border:1px solid rgba(56,189,248,.25)}
+.qx-invoice-chip.qx-invoice-approved{background:rgba(45,212,191,.13);color:#99f6e4;border-color:rgba(45,212,191,.3)}
+.qx-invoice-link{display:inline-flex;justify-content:center;padding:9px 12px;border-radius:9px;color:#b8fff3;background:rgba(45,212,191,.09);border:1px solid rgba(45,212,191,.3);font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
+.qx-invoice-link:hover{background:rgba(45,212,191,.18)}
+.qx-invoice-link:focus-visible{outline:2px solid #5eead4;outline-offset:3px}
+.qx-invoice-empty{display:block;margin:0;padding:15px 16px;font-size:12px;color:var(--muted)}
+html[data-theme="light"] .qx-invoice-chip{color:#1b5873;background:#e1f1fa;border-color:#a9cadc}
+html[data-theme="light"] .qx-invoice-chip.qx-invoice-approved,html[data-theme="light"] .qx-invoice-link{color:#176358;background:#e0f4ef;border-color:#9acfc1}
+@media(max-width:650px){.qx-invoice-row{grid-template-columns:minmax(0,1fr) auto;gap:12px}.qx-invoice-progress{grid-column:1;grid-row:2}.qx-invoice-link{grid-column:2;grid-row:1/3}}
+/* V136C: hint warnings */
+.qx-hint .qx-hint-warn{margin-top:6px;padding:7px 9px;border-radius:8px;font-size:11.5px;line-height:1.45;color:#ffd7a1;background:rgba(246,181,78,.12);border:1px solid rgba(246,181,78,.32)}
+html[data-theme="light"] .qx-hint .qx-hint-warn{color:#8a5a06;background:#fff6e5;border-color:#f3d9a6}
+
+/* Last Price evidence can be opened directly from the read-only rate reference. */
+.qx-hint { pointer-events:auto; overflow:auto; overscroll-behavior:contain; }
+.qx-last-route,.qx-last-source { overflow-wrap:anywhere; }
+.qx-last-source { display:grid; gap:5px; margin-top:7px; padding-top:7px; border-top:1px solid var(--qx-line-2); }
+.qx-last-route small,.qx-last-source small { display:block; color:var(--qx-ink-3); }
+.qx-last-evidence { display:grid; gap:2px; }
+.qx-last-evidence a { color:var(--qx-ink); width:fit-content; text-decoration:underline; }

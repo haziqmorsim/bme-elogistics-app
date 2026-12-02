@@ -1,0 +1,60 @@
+/* ════════════════════════════════════════════════════════════════════
+   BoilerMech V139A — "Neon Command" layer for the embedded workspaces
+   (invoice_verification.html · quotation_workbench.html). Loaded LAST.
+   Presentation only. Verification light mode is produced by the existing
+   invert filter, so dark values here are correct for both themes there.
+   ════════════════════════════════════════════════════════════════════ */
+html{
+  --q-cyan:#22d3ee;--q-violet:#a78bfa;
+  --q-grad:linear-gradient(100deg,#2dd4bf 0%,#22d3ee 38%,#818cf8 75%,#c084fc 100%);
+  --q-edge:rgba(34,211,238,.22);--q-edge-2:rgba(34,211,238,.42);--q-grid:rgba(110,231,249,.05);
+  --q-display:"Bahnschrift","Segoe UI Variable Display","Inter","Segoe UI",system-ui,sans-serif;
+  --q-mono:"Cascadia Mono","Cascadia Code","JetBrains Mono","Consolas",ui-monospace,monospace;
+}
+html[data-theme="light"] body.bm-v130q{
+  --q-cyan:#0891b2;--q-violet:#7c3aed;
+  --q-grad:linear-gradient(100deg,#0d9488 0%,#0891b2 38%,#4f46e5 75%,#9333ea 100%);
+  --q-edge:rgba(8,145,178,.2);--q-edge-2:rgba(8,145,178,.4);--q-grid:rgba(8,90,120,.055);
+}
+html body :is(h1,h2,h3,h4){font-family:var(--q-display)!important}
+html body td{font-variant-numeric:tabular-nums}
+
+/* ── Invoice Verification ─────────────────────────────────────────── */
+html body.bm-v130 .vx-top{border-color:var(--q-edge)!important;box-shadow:inset 0 1px 0 rgba(110,231,249,.12),0 18px 40px -28px rgba(34,211,238,.55)!important}
+html body.bm-v130 .vx-top::after{content:"";position:absolute;left:18px;right:18px;bottom:-1px;height:1px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--q-cyan),var(--q-violet),transparent);opacity:.8}
+html body.bm-v130 .vx-tabs button.active{box-shadow:0 0 0 1px rgba(34,211,238,.45),0 0 20px -6px var(--q-cyan)!important}
+html body.bm-v130 :is(.vx-eyebrow,.vx-barlabel,.vx-current-label,.vx-median-label){font-family:var(--q-mono)!important;letter-spacing:.14em!important}
+html body.bm-v130 :is(.vx-kpi small,.vx-qcard-nums small){font-family:var(--q-mono)!important;letter-spacing:.06em!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body.bm-v130 .vx-hero{position:relative;overflow:hidden;border-color:var(--q-edge-2)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 30px 60px -40px rgba(34,211,238,.6)!important}
+html body.bm-v130 .vx-hero::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(var(--q-grid) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,var(--q-grid) 1px,transparent 1px) 0 0/22px 22px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 60%);mask-image:linear-gradient(90deg,transparent,#000 60%)}
+html body.bm-v130 .vx-hero::after{content:"";position:absolute;top:0;bottom:0;left:-25%;width:25%;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);animation:bmqScan 9s 1.5s ease-in-out infinite}
+html body.bm-v130 .vx-hero>*{position:relative;z-index:1}
+html body.bm-v130 .vx-hero h2{background:var(--q-grad);-webkit-background-clip:text;background-clip:text;color:transparent!important}
+html body.bm-v130 .vx-kpi{transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .2s,border-color .2s}
+html body.bm-v130 .vx-kpi:hover{transform:translateY(-2px);box-shadow:0 0 0 1px var(--q-edge-2),0 20px 36px -24px rgba(34,211,238,.7)!important}
+html body.bm-v130 .vx-kpi strong{font-family:var(--q-display)!important;letter-spacing:-.01em!important}
+html body.bm-v130 .vx-card{box-shadow:inset 0 1px 0 rgba(110,231,249,.12),0 0 0 1px rgba(34,211,238,.04),0 20px 44px -30px rgba(3,12,32,.8)!important}
+html body.bm-v130 .vx-qcard:hover{box-shadow:0 0 0 1px rgba(34,211,238,.25),0 18px 34px -22px rgba(34,211,238,.6)}
+html body.bm-v130 .vx-flow-card{transition:box-shadow .2s,transform .2s}
+html body.bm-v130 .vx-flow-card:hover{transform:translateY(-2px);box-shadow:0 0 22px -10px var(--q-cyan)}
+html body.bm-v130 table th{font-family:var(--q-mono)!important;letter-spacing:.1em!important;text-transform:uppercase;font-size:10.5px!important}
+
+/* ── Quotation ────────────────────────────────────────────────────── */
+html body.bm-v130q :is(#quoteLibrary .page-head,#quoteEditor .editor-head){position:relative;overflow:hidden;border-color:var(--q-edge-2)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 30px 60px -40px rgba(34,211,238,.6)!important}
+html body.bm-v130q #quoteLibrary .page-head::after{content:"";position:absolute;top:0;bottom:0;left:-25%;width:25%;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);animation:bmqScan 9s 1.5s ease-in-out infinite}
+html body.bm-v130q :is(#quoteLibrary .page-head,#quoteEditor .editor-head) h1{background:var(--q-grad);-webkit-background-clip:text;background-clip:text;color:transparent!important;letter-spacing:-.035em!important}
+html body.bm-v130q :is(.panel,#quoteLibrary .library-tools,#quoteLibrary .library-list-scroller){box-shadow:inset 0 1px 0 rgba(110,231,249,.1),0 0 0 1px rgba(34,211,238,.04),0 20px 44px -32px rgba(3,12,32,.75)!important}
+html[data-theme="light"] body.bm-v130q :is(.panel,#quoteLibrary .library-tools,#quoteLibrary .library-list-scroller){box-shadow:inset 0 1px 0 #fff,0 18px 40px -30px rgba(8,90,120,.4)!important}
+html body.bm-v130q table th{font-family:var(--q-mono)!important;letter-spacing:.1em!important;text-transform:uppercase;font-size:10.5px!important}
+html body.bm-v130q #quoteLibrary tbody tr:hover>td:first-child{box-shadow:inset 3px 0 0 var(--q-cyan)}
+html body.bm-v130q #quoteLibrary td:first-child{font-family:var(--q-mono);letter-spacing:.04em}
+
+/* ── Shared controls ──────────────────────────────────────────────── */
+html body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea):focus{border-color:var(--q-cyan)!important;box-shadow:0 0 0 3px rgba(34,211,238,.16),0 0 20px -8px var(--q-cyan)!important;outline:none!important}
+html body button:not([disabled]){transition:transform .14s,box-shadow .2s,border-color .2s,filter .2s}
+html body button:not([disabled]):active{transform:translateY(1px)}
+@keyframes bmqScan{0%{left:-25%}55%,100%{left:110%}}
+@media (prefers-reduced-motion:reduce){html body :is(.vx-hero,#quoteLibrary .page-head)::after{animation:none!important;display:none}}
+html body.bm-v130q :is(.eyebrow,.editor-head .eyebrow){font-family:var(--q-mono)!important;letter-spacing:.16em!important}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+<script src="bm_big_upload.js?v=1C26"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BoilerMech Energy | My Profile</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="stylesheet" href="/account_console.css?v=1C17">
+  <script src="/profile.js?v=1C17" defer></script>
+<link rel="stylesheet" href="/bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C17"></head>
+<body>
+  <main class="profile-console">
+    <nav class="console-bar" aria-label="Account navigation">
+      <a class="console-brand" href="/"><img src="/boilermech_energy_logo.png" alt=""><span>BoilerMech Logistics</span></a>
+      <div class="console-nav"><a href="/admin.html" id="manageUsers" hidden>User Management</a><a href="/">← Back to system</a></div>
+    </nav>
+    <header class="console-hero">
+      <div><h1>My Profile</h1><p>Manage your work identity and sign-in details.</p></div>
+      <nav class="console-nav hero-actions" aria-label="Profile sections"><a href="#detailsForm">Personal details</a><a href="#passwordForm">Password</a></nav>
+    </header>
+    <p id="loadStatus" role="status">Loading your profile…</p>
+    <div class="profile-layout" id="profileLayout" hidden>
+      <section class="panel identity" aria-labelledby="accountTitle">
+        <div class="identity-header"><div class="badge" id="profileBadge" aria-hidden="true"></div>
+        <h2 id="accountTitle" class="profile-name">Account details</h2>
+        <span class="pill" id="accountRole"></span></div>
+        <dl>
+          <dt>Login</dt><dd id="loginName"></dd>
+          <dt>Recovery email</dt><dd id="recoveryEmail"></dd>
+        </dl>
+        <p>Contact your account administrator to update your login or recovery email.</p>
+      </section>
+      <div class="profile-forms">
+        <form class="panel" id="detailsForm">
+          <div class="section-head form-heading"><h2>Personal details</h2></div>
+          <label>Display name<input name="displayName" autocomplete="name" maxlength="100" required></label>
+          <div class="field-row">
+            <label>Department <small>Optional</small><input name="department" maxlength="80"></label>
+            <label>Job title <small>Optional</small><input name="jobTitle" autocomplete="organization-title" maxlength="80"></label>
+          </div>
+          <div class="form-footer"><p role="status" class="form-status" id="detailsStatus"></p><button type="submit" class="primary">Save profile</button></div>
+        </form>
+        <form class="panel" id="passwordForm">
+          <div class="section-head form-heading"><h2>Change password</h2></div>
+          <p>Use at least 12 characters. Changing your password signs you out of all devices.</p>
+          <label>Current password<input type="password" name="currentPassword" autocomplete="current-password" maxlength="256" required></label>
+          <div class="field-row">
+            <label>New password<input type="password" name="newPassword" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+            <label>Confirm new password<input type="password" name="confirmation" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+          </div>
+          <div class="form-footer"><p role="status" class="form-status" id="passwordStatus"></p><button type="submit" class="primary">Change password</button></div>
+        </form>
+      </div>
+    </div>
+  </main>
+  <script src="/theme_mode.js?v=1C17"></script>
+</body>
+</html>

@@ -1,0 +1,361 @@
+"""V1C·16 — approval notifications for AI Verification and Quotation.
+
+When an invoice review or a quotation moves to the next person (user → manager → COO, or back), everyone who must act
+gets a notification in the app (the bell in the top bar) and, when an SMTP account is set up in .env.mail, an e-mail.
+Nothing is lost when e-mail is not set up: the bell always works, and the sender is offered a ready e-mail draft
+(mailto) with the right addresses.
+
+Who is told (1C23 — every step, all through the Power Automate flow of the sender mailbox):
+  · the person who must act now gets "Action needed" (manager to check, COO to approve, the user to correct …);
+  · the person who pressed the button gets a confirmation (what he did, what happens next);
+  · the person who made it hears every step; the other managers hear when a colleague already handled it.
+Only active accounts with access to the module are told; the person who pressed the button only gets the confirmation. When no account has the role yet, the administrators are told instead, so a step never waits unseen.
+Never log passwords; e-mail failures are recorded per notification ("failed"), never raised to the person who acted.
+"""
+import datetime
+import json
+import os
+import threading
+import urllib.parse
+from pathlib import Path
+
+import db_backend as db
+import email_delivery
+import email_templates
+
+DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
+MODULE = {'verification': 'verification', 'quotation': 'quotation'}
+
+# stage → (roles to tell, tell the creator, what it means for them)
+ROUTES = {
+    'verification': {
+        'MANAGER_REVIEW': (('manager',), False, 'waiting for your check'),
+        'COO_REVIEW': (('coo',), False, 'waiting for your approval'),
+        'RETURNED_USER': ((), True, 'returned to you'),
+        'RETURNED_MANAGER': (('manager',), False, 'returned to the manager'),
+        'COO_APPROVED': (('manager',), True, 'approved by the COO'),
+    },
+    'quotation': {
+        'Manager Review': (('manager',), False, 'waiting for your review'),
+        'COO Review': (('coo',), False, 'waiting for your approval'),
+        'Manager Approved': ((), True, 'approved by the manager, waiting for the invoice'),
+        'Preparing': ((), True, 'returned to you'),
+        'Finalized': (('manager',), True, 'finalized'),
+    },
+}
+
+# 1C23: every step e-mails everyone it concerns, through the Power Automate flow of the sender mailbox:
+#   · the person who must act now ("Action needed"),
+#   · the person who pressed the button (a confirmation: what he did and what happens next),
+#   · the person who made it (status), and the other managers (so two managers never do the same work).
+# (kind, new stage, previous stage or '*') →
+#   (roles who must act, roles only told, tell the creator, subject for who acts, subject for the others, {who: text})
+# who = a role, 'creator', 'actor' or '*'. A text starting with '!' means "you must act now". '{by}' = who pressed.
+PLAN = {
+    ('verification', 'MANAGER_REVIEW', '*'): (('manager',), (), True, 'waiting for your check', 'sent to the manager',
+        {'manager': '!{by} completed it. Please check it, then send it to the COO or return it to the user.',
+         'creator': 'It was sent to the manager for checking. You will get an e-mail when the manager has checked it.',
+         'actor': 'You completed it and sent it to the manager. You will get an e-mail when the manager has checked it.'}),
+    ('verification', 'COO_REVIEW', '*'): (('coo',), ('manager',), True, 'waiting for your approval', 'checked by the manager, now with the COO',
+        {'coo': '!{by} checked it. Please approve or reject it. Approving the last open invoice of a quotation also finalizes and locks that quotation.',
+         'manager': '{by} checked it and sent it to the COO. Nothing is needed from you.',
+         'creator': 'The manager ({by}) checked it and sent it to the COO for approval. You will get an e-mail when the COO decides.',
+         'actor': 'You checked it and sent it to the COO. You will get an e-mail when the COO decides.'}),
+    ('verification', 'RETURNED_USER', '*'): ((), ('manager',), True, 'returned to you', 'returned to the user',
+        {'creator': '!The manager ({by}) returned it to you. Please correct it and send it to the manager again.',
+         'manager': '{by} returned it to the user. Nothing is needed from you now.',
+         'actor': 'You returned it to the user. You will get an e-mail when it is sent back to the manager.'}),
+    ('verification', 'RETURNED_MANAGER', 'COO_REVIEW'): (('manager',), (), True, 'rejected by the COO', 'rejected by the COO',
+        {'manager': '!The COO ({by}) rejected it. Please correct it and send it to the COO again, or return it to the user.',
+         'creator': 'The COO rejected it and returned it to the manager. The manager will follow up.',
+         'actor': 'You rejected it and returned it to the manager. You will get an e-mail when it comes back to you.'}),
+    ('verification', 'RETURNED_MANAGER', 'COO_APPROVED'): (('manager',), (), True, 'approval withdrawn by the COO', 'approval withdrawn by the COO',
+        {'manager': '!The COO ({by}) withdrew the approval. Please correct it and send it to the COO again.',
+         'creator': 'The COO withdrew the approval and returned it to the manager.',
+         'actor': 'You withdrew the approval and returned it to the manager.'}),
+    ('verification', 'RETURNED_MANAGER', '*'): (('manager',), (), True, 'returned to the manager', 'returned to the manager',
+        {'manager': '!It was returned to the manager. Please check it again.',
+         'creator': 'It was returned to the manager.', 'actor': 'You returned it to the manager.'}),
+    ('verification', 'COO_APPROVED', '*'): ((), ('manager',), True, 'approved by the COO', 'approved by the COO',
+        {'*': 'The COO ({by}) approved it. Nothing more is needed.',
+         'actor': 'You approved it. The user and the managers were told. Nothing more is needed.'}),
+    ('quotation', 'Manager Review', '*'): (('manager',), (), True, 'waiting for your review', 'sent to the manager',
+        {'manager': '!{by} sent it to you. Please review it, then send it to the COO or return it.',
+         'creator': 'It was sent to the manager for review. You will get an e-mail when the manager has reviewed it.',
+         'actor': 'You sent it to the manager. You will get an e-mail when the manager has reviewed it.'}),
+    # 1C23: the manager's approval ends the quotation's own approval; the COO approves the invoice later
+    ('quotation', 'Manager Approved', '*'): ((), ('manager',), True, 'approved by the manager', 'approved by the manager — waiting for the invoice',
+        {'creator': 'The manager ({by}) approved it. It now waits for the supplier\'s invoice: once the invoice is checked in AI Verification and approved by the COO, this quotation is finalized and locked.',
+         'manager': '{by} approved it. It waits for the invoice. Nothing is needed from you.',
+         'actor': 'You approved it. It now waits for the invoice — the COO approves the invoice in AI Verification, and that finalizes and locks this quotation.'}),
+    ('quotation', 'Finalized', 'Manager Approved'): ((), ('manager',), True, 'finalized with the invoice', 'finalized and locked with the approved invoice',
+        {'*': 'The COO ({by}) approved the invoice in AI Verification, so this quotation is now finalized and locked with that supplier. Nothing more is needed.',
+         'actor': 'You approved the invoice, so this quotation is now finalized and locked with that supplier.'}),
+    ('quotation', 'COO Review', '*'): (('coo',), ('manager',), True, 'waiting for your approval', 'reviewed by the manager, now with the COO',
+        {'coo': '!{by} sent it to you. Please approve (finalize) or reject it.',
+         'manager': '{by} sent it to the COO. Nothing is needed from you.',
+         'creator': 'The manager ({by}) sent it to the COO for approval. You will get an e-mail when the COO decides.',
+         'actor': 'You sent it to the COO. You will get an e-mail when the COO decides.'}),
+    ('quotation', 'Preparing', 'COO Review'): ((), ('manager',), True, 'rejected by the COO', 'rejected by the COO',
+        {'creator': '!The COO ({by}) rejected it. Please revise it and send it again.',
+         'manager': 'The COO ({by}) rejected it and returned it to the person who prepared it.',
+         'actor': 'You rejected it and returned it to the person who prepared it.'}),
+    ('quotation', 'Preparing', 'Manager Review'): ((), ('manager',), True, 'returned to you by the manager', 'returned by the manager',
+        {'creator': '!The manager ({by}) returned it to you. Please revise it and send it again.',
+         'manager': '{by} returned it to the person who prepared it. Nothing is needed from you now.',
+         'actor': 'You returned it to the person who prepared it. You will get an e-mail when it is sent again.'}),
+    ('quotation', 'Preparing', '*'): ((), (), True, 'returned to you', 'returned for revision',
+        {'creator': '!It was returned to you. Please revise it and send it again.', 'actor': 'You returned it for revision.'}),
+    ('quotation', 'Finalized', '*'): ((), ('manager',), True, 'approved and finalized by the COO', 'approved and finalized by the COO',
+        {'*': 'The COO ({by}) approved and finalized it. Nothing more is needed.',
+         'actor': 'You approved and finalized it. The person who prepared it and the managers were told.'}),
+}
+
+
+def plan(kind, stage, previous=None):
+    """The routing of this step, or None when nobody is told."""
+    if stage not in ROUTES.get(kind, {}):
+        return None
+    return PLAN.get((kind, stage, previous or '')) or PLAN.get((kind, stage, '*'))
+
+
+def todo(texts, person, roles=()):
+    """(text, must_act) for one recipient. An administrator standing in for a missing role gets that role's task."""
+    why = str(person.get('why') or '')
+    if why in ('creator', 'actor'):
+        key = why
+    elif why.startswith('admin'):
+        key = roles[0] if roles else 'creator'
+    else:
+        key = person.get('role')
+    t = texts.get(key) or texts.get('*') or ''
+    return t.lstrip('!'), t.startswith('!')
+
+
+NAME = {'verification': 'Invoice review', 'quotation': 'Quotation'}
+_ready = False
+_lock = threading.Lock()
+SYNC = os.environ.get('BM_ACCOUNT_MAIL_SYNC') == '1' or os.environ.get('BM_HOSTED') == '1'   # tests and hosted (Vercel) mode: send e-mail in the same thread
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+
+
+def _ensure(conn):
+    conn.execute('''CREATE TABLE IF NOT EXISTS bm_notifications (
+        id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        user_id BIGINT NOT NULL, kind TEXT NOT NULL, ref_id TEXT NOT NULL, stage TEXT NOT NULL,
+        title TEXT NOT NULL, body TEXT NOT NULL, actor_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL, read_at TEXT, email_status TEXT NOT NULL DEFAULT 'off')''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_bm_notifications_user ON bm_notifications(user_id,id)')
+
+
+def _open(database=None):
+    conn = db.connect(database or DB, timeout=15)
+    conn.row_factory = db.Row
+    return conn
+
+
+def initialize(database=None):
+    global _ready
+    with _lock:
+        if _ready:
+            return
+        with _open(database) as conn:
+            _ensure(conn)
+            conn.commit()
+        _ready = True
+
+
+def _perms(row):
+    try:
+        return json.loads(row['permissions'] or '{}')
+    except (TypeError, ValueError):
+        return {}
+
+
+def _can_see(row, module):
+    if row['role'] in ('admin', 'coo'):
+        return True
+    p = _perms(row)
+    return p.get(module, 'edit' if module == 'verification' else 'none') in ('view', 'edit')
+
+
+def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None, include_actor=False):
+    """Who hears about this step: [{id,name,email,role,why}]. why = 'actor' (a confirmation for the person who pressed,
+    only with include_actor), 'creator', a role, or 'admin (…)' standing in for a missing person."""
+    route = plan(kind, stage, previous)
+    if not route:
+        return []
+    act, told, creator = route[0], route[1], route[2]
+    rows = conn.execute('SELECT id,username,display_name,email,role,permissions,active FROM bm_users').fetchall()
+    rows = [r for r in rows if int(r['active'] or 0) == 1]
+    out, seen = [], set()
+
+    def add(r, why):
+        if r['id'] in seen:
+            return
+        seen.add(r['id'])
+        out.append({'id': r['id'], 'name': r['display_name'] or r['username'], 'email': (r['email'] or '').strip(), 'role': r['role'], 'why': why})
+
+    for r in rows:
+        if actor_id is not None and r['id'] == actor_id:
+            if include_actor:
+                add(r, 'actor')
+            else:
+                seen.add(r['id'])
+    for r in rows:
+        if r['role'] in act and _can_see(r, MODULE[kind]):
+            add(r, r['role'])
+    creator_found = False
+    if creator and creator_id is not None:
+        for r in rows:
+            if r['id'] == creator_id:
+                creator_found = True
+                add(r, 'creator')
+    for r in rows:
+        if r['role'] in told and _can_see(r, MODULE[kind]):
+            add(r, r['role'])
+    must_creator = not act and creator and '!' in ((route[5].get('creator') or '')[:1])
+    missing = (act and not any(o['why'] in act for o in out)) or (must_creator and not creator_found)
+    if missing:
+        # nobody holds the role yet (or the creator left): the administrators do it instead, so nothing waits unseen
+        for r in rows:
+            if r['role'] == 'admin' and r['id'] != actor_id:
+                add(r, 'admin (no ' + ('/'.join(act) or 'creator') + ' account)')
+    return out
+
+
+def _texts(kind, stage, info, actor_name, previous=None):
+    route = plan(kind, stage, previous)
+    label = info.get('label') or NAME[kind]
+    title = f"{NAME[kind]} {label} — {route[4]}"
+    lines = [f"{NAME[kind]}: {label}"]
+    for k, v in (('Supplier', info.get('supplier')), ('Project', info.get('project')), ('Amount', info.get('amount'))):
+        if v:
+            lines.append(f'{k}: {v}')
+    lines.append(f'Step: {stage.replace("_", " ").title().replace("Coo ", "COO ") if kind == "verification" else stage}')
+    lines.append(f'By: {actor_name}')
+    if info.get('reason'):
+        lines.append(f'Note: {info["reason"]}')
+    return title, '\n'.join(lines)
+
+
+def _title_for(kind, info, route, act):
+    return f"{NAME[kind]} {info.get('label') or NAME[kind]} — {route[3] if act else route[4]}"
+
+
+def deep_link(base, kind, ref_id):
+    base = (base or '').rstrip('/')
+    return f'{base}/index.html#open={kind}:{ref_id}' if base else ''
+
+
+def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', database=None):
+    """Record the notifications and send the e-mails (in the background). Returns a summary for the person who acted:
+    {'stage','recipients':[{name,role,email,emailStatus}],'mail': configured, 'mailto': draft link or ''}."""
+    info = dict(info or {})
+    previous = str(info.pop('from', '') or '') or None
+    route = plan(kind, stage, previous)
+    if not route:
+        return {'stage': stage, 'recipients': [], 'mail': email_delivery.configured(), 'mailto': ''}
+    initialize(database)
+    actor = actor or {}
+    actor_name = str(actor.get('displayName') or actor.get('username') or 'Someone')[:120]
+    title, body = _texts(kind, stage, info, actor_name, previous)
+    link = deep_link(base_url, kind, ref_id)
+    mail = email_delivery.configured()
+    with _open(database) as conn:
+        _ensure(conn)
+        people = recipients(conn, kind, stage, creator_id, actor.get('id'), previous, include_actor=True)
+        ids = []
+        for p in people:
+            # 1C26: an administrator standing in for a missing role is told in BoilerMech only, not by e-mail
+            status = 'in BoilerMech only' if p['why'].startswith('admin') else (('queued' if mail else 'off') if p['email'] else 'no e-mail')
+            p['emailStatus'] = status
+            p['todo'], p['act'] = todo(route[5], p, route[0])
+            p['todo'] = p['todo'].replace('{by}', actor_name)
+            p['title'] = _title_for(kind, info, route, p['act'])
+            text = (('To do: ' if p['act'] else '') + p['todo'] + '\n' if p['todo'] else '') + body
+            cur = conn.execute('''INSERT INTO bm_notifications(user_id,kind,ref_id,stage,title,body,actor_name,created_at,email_status)
+                VALUES(?,?,?,?,?,?,?,?,?) RETURNING id''', (p['id'], kind, str(ref_id), stage, p['title'][:300], text[:3000], actor_name, now(), status))
+            row = cur.fetchone()
+            ids.append(row[0] if row else None)
+        conn.commit()
+    if mail:
+        jobs = [(nid, p) for nid, p in zip(ids, people) if p['email'] and not p['why'].startswith('admin')]
+        if jobs:
+            run = lambda: _send_all(jobs, title, body, link, database, kind)
+            if SYNC:
+                run()
+            else:
+                threading.Thread(target=run, daemon=True, name='bm-notify-mail').start()
+    others = sorted((p for p in people if p['why'] != 'actor'), key=lambda p: not p['act'])   # who must act first
+    to = [p['email'] for p in others if p['email']]
+    mailto = ''
+    if to and not mail:
+        mailto = 'mailto:' + ','.join(urllib.parse.quote(a, safe='@.') for a in to) + '?' + urllib.parse.urlencode(
+            {'subject': 'BoilerMech · ' + title, 'body': body + ('\n\nOpen: ' + link if link else '')}, quote_via=urllib.parse.quote)
+    return {'stage': stage, 'mail': mail, 'mailto': mailto,
+            'recipients': [{'name': p['name'], 'role': p['role'], 'why': p['why'], 'email': p['email'], 'emailStatus': p['emailStatus'],
+                            'mustAct': p['act']} for p in others],
+            'you': next(({'email': p['email'], 'emailStatus': p['emailStatus']} for p in people if p['why'] == 'actor'), None)}
+
+
+def _button(p, kind):
+    if not p.get('act'):
+        return 'Open in BoilerMech'
+    if p.get('role') == 'coo' or 'approve' in p.get('todo', ''):
+        return 'Open to approve or reject'
+    return 'Open and check it' if kind == 'verification' else 'Open the quotation'
+
+
+def _send_all(jobs, title, body, link, database=None, kind='verification'):
+    for nid, p in jobs:
+        status = 'sent'
+        try:
+            t = p.get('title') or title
+            subject = ('Action needed · ' if p.get('act') else 'BoilerMech · ') + t
+            try:
+                designed = email_templates.notice(p['name'], t, body, link, todo=p.get('todo', ''), act=p.get('act', False),
+                                                  button_text=_button(p, kind))
+            except Exception:   # noqa: BLE001 — the plain text still goes
+                designed = None
+            email_delivery.send_notice(p['email'], subject,
+                                       f"Hello {p['name']},\n\n" + (p.get('todo', '') + '\n\n' if p.get('todo') else '') + f"{body}\n\n"
+                                       + (f'{_button(p, kind)}: {link}\n\n' if link else '')
+                                       + ('You get this e-mail as a confirmation of the step you just completed.' if p.get('why') == 'actor'
+                                          else 'You get this e-mail because a BoilerMech approval step is waiting for you or changed.'), designed,
+                                       kind='approval · ' + ('AI Verification' if kind == 'verification' else 'Quotation'))
+        except Exception:   # noqa: BLE001 — a failed e-mail must never break the approval itself
+            status = 'failed'
+        try:
+            with _open(database) as conn:
+                conn.execute('UPDATE bm_notifications SET email_status=? WHERE id=?', (status, nid))
+                conn.commit()
+        except Exception:   # noqa: BLE001
+            pass
+
+
+def list_for(user_id, limit=30, database=None):
+    initialize(database)
+    with _open(database) as conn:
+        rows = conn.execute('''SELECT id,kind,ref_id,stage,title,body,actor_name,created_at,read_at,email_status FROM bm_notifications
+            WHERE user_id=? ORDER BY id DESC LIMIT ?''', (user_id, int(limit))).fetchall()
+        unread = conn.execute('SELECT COUNT(*) FROM bm_notifications WHERE user_id=? AND read_at IS NULL', (user_id,)).fetchone()[0]
+    items = [{'id': r['id'], 'kind': r['kind'], 'refId': r['ref_id'], 'stage': r['stage'], 'title': r['title'], 'body': r['body'],
+              'by': r['actor_name'], 'at': r['created_at'], 'read': bool(r['read_at']), 'email': r['email_status']} for r in rows]
+    return {'items': items, 'unread': int(unread or 0), 'mail': email_delivery.configured()}
+
+
+def mark_read(user_id, ids=None, database=None):
+    initialize(database)
+    with _open(database) as conn:
+        if ids:
+            ids = [int(i) for i in ids][:200]
+            for i in ids:
+                conn.execute('UPDATE bm_notifications SET read_at=? WHERE user_id=? AND id=? AND read_at IS NULL', (now(), user_id, i))
+        else:
+            conn.execute('UPDATE bm_notifications SET read_at=? WHERE user_id=? AND read_at IS NULL', (now(), user_id))
+        conn.commit()
+    return list_for(user_id, database=database)

@@ -1,0 +1,329 @@
+.worksheet-utility { display: contents; }
+.worksheet-compact-cols, #worksheetTools { display: none !important; }
+
+@media print {
+  #quoteEditor .worksheet-utility { display: none !important; }
+}
+
+@media screen {
+  /* V163A: the compact Excel-like sheet is used in the normal editor too, not only full screen. */
+  #quoteEditor #worksheetPanel {
+    --sheet-zoom: 1;
+    --sheet-row: calc(31px * var(--sheet-zoom));
+    --sheet-font: calc(13px * var(--sheet-zoom));
+    --sheet-num: calc(34px * var(--sheet-zoom));
+    --sheet-fee: calc(244px * var(--sheet-zoom));
+    --sheet-supplier: calc(290px * var(--sheet-zoom));
+  }
+  #quoteEditor #worksheetPanel .has-fx { --sheet-supplier: calc(320px * var(--sheet-zoom)); }
+  #quoteEditor #worksheetPanel.worksheet-expanded {
+    padding: 8px 10px !important;
+    --sheet-row: calc(31px * var(--sheet-zoom));
+    --sheet-font: calc(13px * var(--sheet-zoom));
+    --sheet-num: calc(34px * var(--sheet-zoom));
+    --sheet-fee: calc(244px * var(--sheet-zoom));
+    --sheet-supplier: calc(290px * var(--sheet-zoom));
+  }
+
+  #quoteEditor #worksheetPanel.worksheet-expanded > .section-header,
+  #quoteEditor #worksheetPanel .sheet-guide > strong,
+  #quoteEditor #worksheetPanel .worksheet-command-status,
+  #quoteEditor #worksheetPanel :is(.sheet-navigation > span, .qx-keys-inline, .qx-cell-status) {
+    display: none !important;
+  }
+
+  #quoteEditor #worksheetPanel .sheet-guide {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  #quoteEditor #worksheetPanel .fx-switch {
+    padding: 3px 7px !important;
+    min-height: 30px !important;
+  }
+
+  #quoteEditor #worksheetPanel > .worksheet-command-bar {
+    flex: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0 0 5px !important;
+    padding: 4px 7px !important;
+  }
+
+  #quoteEditor #worksheetPanel .worksheet-command-bar label {
+    display: flex !important;
+    flex-direction: row;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  #quoteEditor #worksheetPanel .worksheet-command-bar input {
+    min-height: 31px !important;
+    min-width: 0 !important;
+    padding: 4px 8px !important;
+    font-size: 12px !important;
+  }
+
+  #quoteEditor #worksheetPanel .worksheet-utility {
+    display: flex;
+    flex: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px 10px;
+    margin: 0 0 6px;
+  }
+
+  #quoteEditor #worksheetPanel .worksheet-utility :is(.worksheet-helpers, .sheet-navigation, .qx-powerbar) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+
+  #quoteEditor #worksheetPanel .worksheet-helpers-main {
+    flex-wrap: wrap;
+  }
+
+  #quoteEditor #worksheetPanel .fee-search-label {
+    min-width: 0 !important;
+    width: min(190px, 48vw) !important;
+  }
+
+  #quoteEditor #worksheetPanel .qx-powerbar {
+    margin-inline-start: auto !important;
+  }
+
+  #quoteEditor #worksheetPanel .qx-power-actions > button {
+    padding: 4px 7px !important;
+    min-height: 30px !important;
+    font-size: 11px !important;
+  }
+
+  /* Fixed identity columns and billing units. Rates and totals share extra space. */
+  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid {
+    width: 100% !important;
+    min-width: calc(var(--sheet-num) + var(--sheet-fee) + var(--worksheet-suppliers) * var(--sheet-supplier)) !important;
+    max-width: none !important;
+  }
+
+  #worksheetPanel .has-fx {
+    --sheet-supplier: calc(320px * var(--sheet-zoom));
+  }
+
+  #worksheetPanel .quote-grid > colgroup { display: none; }
+  #worksheetPanel .quote-grid > .worksheet-compact-cols { display: table-column-group !important; }
+  .worksheet-number-col { width: var(--sheet-num); }
+  .worksheet-fee-col { width: var(--sheet-fee); }
+  .worksheet-qty-col { width: calc(46px * var(--sheet-zoom)); }
+  .worksheet-uom-col { width: calc(112px * var(--sheet-zoom)); }
+  .worksheet-fx-col { width: calc(52px * var(--sheet-zoom)); }
+
+  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid :is(th, td).sticky-num {
+    width: var(--sheet-num) !important;
+    min-width: var(--sheet-num) !important;
+    max-width: var(--sheet-num) !important;
+  }
+
+  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid :is(th, td).sticky-fee:not([colspan]) {
+    left: var(--sheet-num) !important;
+    width: var(--sheet-fee) !important;
+    min-width: var(--sheet-fee) !important;
+    max-width: var(--sheet-fee) !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid :is(.rate, .qty, .uom, .fx, .amount) {
+    min-width: 0 !important;
+    width: auto !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid thead th {
+    padding: 5px 4px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    font-size: calc(11px * var(--sheet-zoom)) !important;
+    line-height: 1.2 !important;
+    letter-spacing: .025em;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid th.amount {
+    font-size: calc(10px * var(--sheet-zoom)) !important;
+    white-space: nowrap !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid .grid-supplier-name {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    width: 100% !important;
+    max-width: 360px !important;
+    padding: 0 !important;
+    gap: 7px !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid .grid-supplier-name input {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: var(--sheet-row) !important;
+    height: var(--sheet-row) !important;
+    padding: 3px 7px !important;
+    font-size: var(--sheet-font) !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid tbody td {
+    height: var(--sheet-row) !important;
+    padding: 0 4px !important;
+    font-size: var(--sheet-font) !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid input[data-bid] {
+    min-height: var(--sheet-row) !important;
+    height: var(--sheet-row) !important;
+    padding: 4px 3px !important;
+    border-radius: 0 !important;
+    border-color: transparent !important;
+    background: transparent !important;
+    font-size: var(--sheet-font) !important;
+    line-height: calc(17px * var(--sheet-zoom)) !important;
+    scroll-margin: calc(2 * var(--sheet-row) + 16px) 12px 8px calc(var(--sheet-num) + var(--sheet-fee));
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid input[data-bid]:focus {
+    background: var(--qx-accent-soft) !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .sheet-section-title {
+    min-width: 0 !important;
+    min-height: var(--sheet-row) !important;
+    padding: 0 5px !important;
+    gap: 6px !important;
+    font-size: var(--sheet-font) !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .section-inline-tools button {
+    min-height: 23px !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 2px 5px !important;
+    font-size: 10px !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid .section-subtotal {
+    padding-inline-end: 8px !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid .fee-cell-inside {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    align-items: center !important;
+    gap: 3px !important;
+  }
+
+  /* The hidden copy sizes the row in sync with the text being edited. */
+  #quoteEditor #sectionList .fee-editor {
+    display: grid;
+    min-width: 0;
+    position: relative;
+  }
+
+  #quoteEditor #sectionList .fee-editor::before {
+    content: attr(data-fee-text) " ";
+    visibility: hidden;
+    min-width: 0;
+  }
+
+  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tbody tr td.sticky-fee .fee-editor::before,
+  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tbody tr td.sticky-fee .fee-editor textarea.fee-input {
+    box-sizing: border-box;
+    font: 700 var(--sheet-font, 13px)/1.32 Inter, "Segoe UI", Arial, sans-serif !important;
+    letter-spacing: normal !important;
+    padding: 5px 4px !important;
+    min-height: var(--sheet-row, 34px) !important;
+    border: 0 !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+  }
+
+  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tbody tr td.sticky-fee .fee-editor textarea.fee-input {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    resize: none !important;
+    overflow: hidden !important;
+    background: transparent !important;
+    border-radius: 4px !important;
+    scroll-margin-inline-start: 0;
+  }
+
+  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tbody tr td.sticky-fee .fee-editor textarea.fee-input:focus {
+    background: var(--qx-accent-soft) !important;
+  }
+
+  #quoteEditor #worksheetPanel #sectionList .quote-grid .fee-cell-inside > button {
+    inline-size: 23px !important;
+    min-width: 23px !important;
+    min-height: 23px !important;
+    height: 23px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+    font-size: 14px !important;
+  }
+
+  @media (hover: none) {
+    #quoteEditor #sectionList .fee-cell-inside > button { opacity: 1; }
+  }
+
+  @media (max-width: 650px) {
+    #quoteEditor #worksheetPanel.worksheet-expanded { --sheet-fee: calc(155px * var(--sheet-zoom)); }
+    #quoteEditor #worksheetPanel.worksheet-expanded #worksheetTools { display: inline-flex !important; }
+    #quoteEditor #worksheetPanel.worksheet-expanded:not(.worksheet-tools-open) > :is(.worksheet-command-bar, .worksheet-utility) {
+      display: none !important;
+    }
+    #quoteEditor #worksheetPanel.worksheet-expanded .worksheet-command-bar label { display: block !important; }
+    #quoteEditor #worksheetPanel.worksheet-expanded .worksheet-command-bar input { width: 100%; }
+  }
+}
+
+#quoteEditor #sectionList .quote-grid input[data-source-hint]::placeholder {
+  color: var(--muted) !important;
+  opacity: 1 !important;
+}
+
+/* V163A: Excel-style total lines under the comparison table. */
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td{padding:5px 8px!important;height:auto!important;font-variant-numeric:tabular-nums;background:var(--panel,#1d3a4e);border-bottom:1px solid var(--line,#41697d)}
+html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td{background:#f3f8fa}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr:first-child td{border-top:2px solid var(--line,#41697d)}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total-label{text-align:right!important;font-weight:700;font-size:12.5px;white-space:nowrap}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total{text-align:right!important;font-weight:700;font-size:13px}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-empty{opacity:.45;font-weight:500}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr.xl-total-gross td{font-size:14.5px!important;font-weight:800!important;border-bottom:3px double var(--line,#41697d)}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#10b981}
+html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#047857}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest::before{content:"Lowest · ";font-size:10.5px;font-weight:700;letter-spacing:.04em;opacity:.85}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr[hidden]{display:none}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-num,#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-fee{position:sticky;z-index:6}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-num{left:0}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-fee{left:var(--sheet-num,34px)}
+html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td:is(.sticky-num,.sticky-fee){background:var(--panel,#1d3a4e)!important;color:inherit!important}
+html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td{background:#f3f8fa!important;color:#0f2a3a!important}
+html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#047857!important}
+
+/* V1C·6 — moving the sheet sideways.
+   The pinned "#" and "Fee description" headings were z-index 13 under supplier headings at 21, so "Supplier 1" slid
+   over "Fee description" as soon as the sheet moved right; and the section subtotal label was the one pinned cell
+   that an older, more specific rule had left unpinned, so it scrolled away while the totals under it stayed. */
+html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid thead th.sticky-num.sticky-num,
+html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid thead th.sticky-fee.sticky-fee{z-index:40!important}
+html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid .sheet-subtotal-row>td.sticky-fee.sticky-fee{position:sticky!important;left:0!important;z-index:10!important}
+@media print{
+ html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid .sheet-subtotal-row>td.sticky-fee.sticky-fee{position:static!important}
+}

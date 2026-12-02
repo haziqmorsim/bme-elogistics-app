@@ -1,0 +1,365 @@
+"""V1C·20 — one map for every name a fee goes by, for the history checks.
+
+A supplier writes the same charge in many ways: "Haulage", "Hualage chargers", "Transportation charges 10 ton lorry",
+"Container haulage to Port Klang 40'HC", "Transport BSB to Soon Hoe Packing", "Delivery to site". The history checks
+must see these as the same fee — and must NOT mix a different fee that happens to share a word ("THC rate increase" is
+not THC, "Telex release" is not the B/L fee, "Haulage recovery" is a surcharge, "Soon Hoe Packing" is a place, not a
+packing fee).
+
+classify(text) → Fee(types, side, dg, containers, vehicle, origin, destination):
+  · types       the fee type(s) of the text, most specific first ('TRANSPORT', 'OCEAN_FREIGHT', 'THC', …); a bundled
+                line ("Haulage + unloading at site") has several
+  · side        ORIGIN / DESTINATION when the text says so (export side, import side, POD, destination charges)
+  · dg          dangerous goods version of the charge
+  · containers  20GP / 40HC / 45 / FR / OT …   · vehicle  LOW_LOADER / TRAILER / LORRY … with tonnage and length
+  · origin / destination  the route written inside the text ("from Northport to Boilermech, Subang", "BSB to …")
+same_fee(a, b) → 'same' (one fee), 'related' (bundle or extra detail — show for review) or '' (different fees).
+Only words decide; amounts never make two fees the same.
+"""
+import functools
+import re
+
+import fee_names
+
+# (type, label, pattern) — checked in this order on the standard spelling (fee_names.standard) of the fee words.
+# More specific charges come before the general ones they contain ("THC rate increase" before "THC").
+TYPES = (
+    ('THC_RATE_INCREASE', 'THC rate increase', r'\b(?:THC|TERMINAL\s+HANDLING(?:\s+CHARG\w*)?)\s+RATE\s+INCREASE\b'),
+    ('RATE_RESTORATION', 'Rate restoration surcharge', r'\bRATE\s+RESTORATION\b|\bRRS?\b(?=.*SURCHARGE)|^RR$'),
+    ('FREIGHT_RATE_SURCHARGE', 'Freight rate surcharge', r'\bFREIGHT\s+RATE\s+SURCHARGE\b'),
+    ('HAULAGE_RECOVERY', 'Haulage recovery surcharge', r'\b(?:HAULAGE|HUALAGE|TRANSPORT)\s+RECOVERY\b'),
+    ('AGENCY_RECOVERY', 'Agency recovery cost', r'\bAGENCY\s+RECOVERY\b'),
+    ('EMERGENCY_SURCHARGE', 'Emergency bunker / cost recovery surcharge',
+     r'\bEMERGENCY\s+(?:BUNKER|FUEL|COST\s+RECOVERY|RECOVERY)\b|\bEBS\b|\bBRS\b|\bECRS\b|\bEFS\b'),
+    ('LOW_SULPHUR', 'Low sulphur surcharge (LSF / LSS)', r'\bLSF\b|\bLSS\b|\bLOW\s+SUL(?:PH|F)UR\b'),
+    ('BAF', 'Bunker adjustment factor', r'\bBAF\b|\bBUNKER\b|\bBUC\b'),
+    ('TAF', 'Transport adjustment factor', r'\bTRANSPORT\s+ADJUSTMENT\s+FACTOR\b|\bTAF\b'),
+    ('FAF', 'Fuel adjustment factor', r'\bFAF\b|\bFUEL\s+(?:ADJUSTMENT|SURCHARGE)\b|\bFSC\b'),
+    ('CAF', 'Currency adjustment factor', r'\bCAF\b|\bCURRENCY\s+ADJUSTMENT\b'),
+    ('GRI', 'General rate increase', r'\bGRI\b|\bGENERAL\s+RATE\s+INCREASE\b'),
+    ('PEAK_SEASON', 'Peak season surcharge', r'\bPSS\b|\bPEAK\s+SEASON\b'),
+    ('WAR_RISK', 'War risk surcharge', r'\bWRS\b|\bWAR\s+RISK\b'),
+    ('CONGESTION', 'Congestion surcharge', r'\bCONGESTION\b'),
+    ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|\bSECURITY\s+SURCHARGE\b|\bCSF\b'),
+    ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
+    ('SABAH_SURCHARGE', 'Sabah surcharge', r'\bSABAH\s+(?:PORT\s+)?SURCHARGE\b'),
+    ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b'),
+    ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENGTH\b'),
+    ('OVERWEIGHT', 'Overweight surcharge', r'\bOVER\s*WEIGHT\b|\bHEAVY\s*LIFT\s+SURCHARGE\b'),
+    ('OOG', 'Out of gauge (OOG) surcharge', r'\bOOG\b|\bOUT\s+OF\s+GAUGE\b|\bOVER\s*(?:WIDTH|HEIGHT|DIMENSION)\b'),
+    ('DG_SUBMISSION', 'DG submission / port approval', r'\bDG\s+(?:SUBMISSION|APPROVAL|DECLARATION|PERMIT)\b|\bLPK\b|\bLEMBAGA\s+PELABUHAN\b'),
+    ('DG_SURVEY', 'DG survey / inspection', r'\bDG\s+(?:SURVEY\w*|CARGO\s+INSPECTION|INSPECTION)\b'),
+    ('DG_SURCHARGE', 'DG surcharge', r'\bDG\s+(?:SURCHARGE|FEE|CHARG\w*)\b|\bDANGEROUS\s+GOODS?\s+SURCHARGE\b|\bIMO\s+SURCHARGE\b'),
+    ('CONTAINER_MAINTENANCE', 'Container maintenance (CMC)', r'\bCMC\b|\bCONTAINER\s+MAINT[AE]N[AE]NCE\b'),
+    ('CHANNEL_MAINTENANCE', 'Channel maintenance', r'\bCHANNEL\s+MAINT[AE]N[AE]NCE\b'),
+    ('CONTAINER_CLEANING', 'Container cleaning / ARC', r'\bCLEANING\b|\bWASHING\b|\bARC\b'),
+    ('SEAL', 'Container seal', r'\bSEALS?\b'),
+    ('VGM', 'VGM / SOLAS weighing', r'\bVGM\b|\bSOLAS\b|\bVERIFIED\s+GROSS\s+MASS\b|\bWEIGH(?:T|ING)?\s*BRIDGE\b'),
+    ('TELEX', 'Telex / surrender release', r'\bTELEX\b|\bSURRENDER\w*\b|\bEXPRESS\s+RELEASE\b'),
+    ('SMK', 'SMK (customs e-declaration)', r'\bSMK\b'),
+    ('EDI', 'EDI / Dagang Net', r'\bEDI\b|\bDAGANG\s*NET\b|\bE\s*-\s*DECLARATION\b'),
+    ('BILL_OF_LADING', 'Bill of lading', r'\bB\s*/\s*L\b|\bBL\b|\bBILL\s+OF\s+LADING\b|\bBOL\b|\bSEA\s*WAY\s*BILL\b|\bHOUSE\s+B/L\b|\bMASTER\s+B/L\b'),
+    ('DELIVERY_ORDER', 'Delivery order (D/O)', r'\bD\s*/\s*O\b|\bDELIVERY\s+ORDER\b|\bOF\s+DO\b'),
+    ('MANIFEST', 'Manifest', r'\bMANIFEST\b'),
+    ('EFC', 'EFC', r'\bE\s*[/.-]?\s*F\s*[/.-]?\s*C\b'),
+    ('GATE_PASS', 'Gate pass', r'\bGATE\s+PASS\b'),
+    ('JETTY', 'Jetty charges', r'\bJETTY\b'),
+    ('CUSTOMS_EXAMINATION', 'Customs examination / inspection', r'\bEXAMIN\w*\b|\bCUSTOMS?\s+(?:INSPECTION|ATTENDANCE)\b|\bSSR\b'),
+    ('CUSTOMS_DECLARATION', 'Customs declaration (K1 / K2 / K8)', r'\bDECLARATION\b|\bK[1289]\b|\bCUSTOMS?\s+FORMS?\b'),
+    ('CUSTOMS_CLEARANCE', 'Customs clearance / brokerage', r'\bCUSTOMS?\s+(?:CLEARANCE|BROKERAGE|FORMALIT\w*)\b|\bCLEARANCE\b'),
+    ('IMPORT_DUTY', 'Import duty / tax', r'\bIMPORT\s+DUTY\b|\bDUT(?:Y|IES)\b'),
+    ('VAT', 'VAT / GST / sales tax', r'\bVAT\b|\bGST\b|\bSST\b|\bSALES\s+TAX\b|^TAX$'),
+    ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\bINS\b'),
+    ('FUMIGATION', 'Fumigation', r'\bFUMIGAT\w*\b'),
+    ('SURVEY', 'Survey', r'\bSURVEY\w*\b'),
+    ('DOCUMENTATION', 'Documentation', r'\bDOC(?:S|UMENT\w*)?\b'),
+    ('FORWARDING', 'Forwarding', r'\bFORWARD\w*\b|\bFWDG\b|\bFWD\b'),
+    ('AGENCY', 'Agency / shipping agent', r'\bAGENCY\b|\bSHIPPING\s+AGENT\b'),
+    ('LIFT_ON_OFF', 'Lift on / lift off', r'\bLIFT\s*-?\s*(?:ON|OFF)\b|\bLOLO\b|\bL\s*/\s*[OF]\b|\bLIFTING\b'),
+    ('DEPOT_GATE', 'Depot gate', r'\bDEPO[TH]?\s+GATE\b|\bGATE\s+(?:IN|OUT|CHARG\w*)\b|\bDEPOT\s+(?:CHARG\w*|FEES?)\b|^DEPOT$'),
+    ('DETENTION', 'Detention', r'\bDETENTION\b'),
+    ('DEMURRAGE', 'Demurrage', r'\bDEMURRAGE\b'),
+    ('WAITING', 'Waiting / standby', r'\bWAITING\b|\bSTANDBY\b|\bSTAND\s+BY\b|\bOVERNIGHT\b'),
+    ('STUFFING', 'Stuffing / unstuffing', r'\b(?:UN)?STUFF\w*\b|\bLOADING\s+INTO\s+CONTAINER\b|\bDEVANNING\b|\bVANNING\b'),
+    ('LOADING_UNLOADING', 'Loading / unloading labour', r'\b(?:UN)?LOADING\b|\bLABOU?R\b|\bRIGGERS?\b|\bMANPOWER\b'),
+    ('CRANE', 'Crane hire', r'\bCRANES?\b|\bCRAN(?:AGE|GE)\b|\bHIAB\b'),
+    ('FORKLIFT', 'Forklift', r'\bFORK\s*LIFTS?\b'),
+    ('LASHING', 'Lashing / securing', r'\bLASHING\b|\bSECURING\b|\bCHOCKING\b|\bDUNNAGE\b'),
+    ('PACKING', 'Packing / crating', r'\bPACKING\b|\bCRATING\b|\bWOODEN\s+(?:CASE|CRATE|BOX)\w*\b'),
+    ('THC', 'Terminal handling (THC)', r'\bTHC\b|\bTERMINAL\s+HANDLING\b|\bTERMINAL\s+CHARG\w*\b'),
+    ('LCL_HANDLING', 'LCL / CFS handling', r'\b(?:LOCAL\s+)?LCL\s+(?:HANDLING|CHARG\w*)\b|\bCFS\b|\bLCHC\b|\bLOCAL\s+CONTAINER\s+HANDLING\b'),
+    ('PORT_CHARGES', 'Port charges / port dues', r'\bPORT\s+(?:CHARG\w*|DUES?)\b|\bWHARFAGE\b'),
+    ('LOCAL_CHARGES', 'Local charges', r'\bLOCAL\s+CHARG\w*\b'),
+    ('HANDLING', 'Handling', r'\bHANDLING\b|\bHANDLE\b'),
+    ('STORAGE', 'Storage / warehouse', r'\bST(?:OR|RO)AGE\b|\bWAREHOUS\w*\b'),
+    ('ESCORT', 'Escort', r'\bESCORT\b'),
+    ('PERMIT', 'Permit', r'\bPERMIT\b|\bJPJ\b|\bAPAD\b'),
+    ('AIR_FREIGHT', 'Air freight', r'\bAIR\s*FREIGHT\b|\bAIR\s+CARGO\b'),
+    ('OCEAN_FREIGHT', 'Ocean / sea freight',
+     r'\b(?:OCEAN|SEA|DOMESTIC|COASTAL|BARGE|VESSEL|BASIC|MAIN|MARINE)\s+FREIGHT\b|\bSEAFREIGHT\b|\bTRANSPORT\w*\s*\(\s*SEA\s*\)'
+     r'|\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD|RATE))|\bDIRECT\s+LOADING(?:\s+TO\s+VESSEL)?\b|\bSHIPPING\s+CHARG\w*\b'),
+    ('TRANSPORT', 'Land transport / haulage',
+     r'\bTRANSPORT\w*\b|\bH(?:AU|UA)L(?:AGE|IER|ING)\b|\bTRUCK\w*\b|\bLORR(?:Y|IES)\b|\bTRAILERS?\b|\bLOW\s*-?\s*(?:LOADER|BED)S?\b'
+     r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
+     r'|\bROAD\s+FREIGHT\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'),
+    ('DISBURSEMENT', 'Disbursement', r'\bDISBURSEMENT\b'),
+)
+LABEL = {k: label for k, label, _ in TYPES}
+_RX = [(k, re.compile(p)) for k, _, p in TYPES]
+# a fee type that only qualifies another one when both are written ("INS charges for OOG" is insurance)
+_SECONDARY = {'OOG', 'DG_SURCHARGE'}
+# extra words of a fee that never make it another fee
+_NOISE = {'FEE', 'FEES', 'CHARGE', 'CHARGES', 'CHARGER', 'CHARGERS', 'CHG', 'CHGS', 'COST', 'COSTS', 'SERVICE', 'SERVICES',
+          'THE', 'OF', 'FOR', 'AND', 'PER', 'BY', 'RM', 'MYR', 'USD', 'AT', 'ON', 'IN', 'WITH', 'SUPPLY', 'PROVIDE', 'ADMIN',
+          'SURCHARGE', 'SURCHARGES', 'ONE', 'WAY', 'TRIP', 'TRIPS', 'NOT', 'INCLUDED', 'ALL'}
+
+_SIDE = (('ORIGIN', r'\bORIGIN\b|\bEXPORT\b|\bPOL\b|\bLOADING\s+PORT\b'),
+         ('DESTINATION', r'\bDEST(?:INATION)?\b|\bIMPORT\b|\bPOD\b|\bDISCHARGE\s+PORT\b'))
+
+
+class Fee(tuple):
+    __slots__ = ()
+    _fields = ('types', 'side', 'dg', 'containers', 'vehicle', 'origin', 'destination', 'words')
+
+    def __new__(cls, *values):
+        return tuple.__new__(cls, values)
+
+    types = property(lambda s: s[0])
+    side = property(lambda s: s[1])
+    dg = property(lambda s: s[2])
+    containers = property(lambda s: s[3])
+    vehicle = property(lambda s: s[4])
+    origin = property(lambda s: s[5])
+    destination = property(lambda s: s[6])
+    words = property(lambda s: s[7])
+
+    @property
+    def primary(self):
+        return self.types[0] if self.types else ''
+
+    @property
+    def label(self):
+        return ' + '.join(LABEL.get(t, t) for t in self.types) if self.types else ''
+
+
+_ROUTE_END = re.compile(r"\s+(?:-\s*)?(?:\d{1,2}\s*['’′]?\s*(?:GP|HC|HQ|FT|FR|OT|DC)\b|\d{2}\s*['’′](?=\s|$)|\d+\s*(?:T|TON\w*|FT)\b|DATED\b|ON\s+\d|DO\s+\S+|D/O\b|INV\b|\(|\+|,\s*(?:INCLUDED|INCL)\b|-\s+(?=[^-]*\d{3,})).*$")
+_NOT_A_PLACE = re.compile(r'^\s*(?:CARRY|LOAD|UNLOAD|DELIVER|PICK|COLLECT|MOVE|SHIFT|TRANSFER|LIFT|SUPPLY|PROVIDE|BE|THE\s+SITE\s+FOR)\b')
+
+
+def _place(text):
+    segs = []
+    for seg in str(text or '').split('·'):
+        if re.search(r'\b(?:CARGO|LL|LOW\s+LOADER|FLATBED\w*|PLATFORM|SELF\s+LOADER|LAND\s+TRANSPORT|\?\?)\s*/|^\s*(?:DO|\?\?)\b|\d+\s*T\s*/', seg):
+            break
+        segs.append(seg)
+    t = re.sub(r'\s+', ' ', ' '.join(segs)).strip(" -·,.:;/")
+    t = _ROUTE_END.sub('', ' ' + t).strip(" -·,.:;/")
+    words = t.split()
+    while words and (words[0] in _NOISE or words[0] in ('EX', 'FROM', '-', 'ONE', 'WAY')):   # "charges BSB", "ex Subang"
+        words.pop(0)
+    return ' '.join(words)[:80]
+
+
+def _route(text):
+    """(fee part, origin, destination) — the route written inside a fee name."""
+    s = ' ' + text + ' '
+    m = re.search(r'\bFROM\s+(.+?)\s+(?:TO|→|->|=>)\s+(.+)$', s)
+    if m:
+        return s[:m.start()], _place(m.group(1)), _place(m.group(2))
+    m = re.search(r'\s(?:→|->|=>)\s', s)
+    if m:
+        left, right = s[:m.start()], s[m.end():]
+        fee_words = re.split(r'\s', left.strip())
+        return ' '.join(fee_words[:1]), _place(' '.join(fee_words[1:])), _place(right)
+    m = re.search(r'\sTO\s', s)
+    if m and _NOT_A_PLACE.match(s[m.end():]):
+        m = None                                    # "Supply lowbed to carry the laden OOG …" — not a route
+    if m:
+        left, right = s[:m.start()], s[m.end():]
+        # "Transport BSB to Soon Hoe Packing": the fee name, then the start of the route
+        hit = None
+        for _, rx in _RX:
+            for h in rx.finditer(left):
+                if hit is None or h.end() > hit:
+                    hit = h.end()
+        if hit is not None:
+            return left[:hit], _place(left[hit:]), _place(right)
+        return left, _place(left), _place(right)     # "Boilermech · Subang to …": the whole left side is the start
+    return text, '', ''
+
+
+@functools.lru_cache(maxsize=50000)
+def classify(text):
+    raw = str(text or '')
+    s = fee_names.standard(raw)
+    s = s.replace('–', '-').replace('—', '-')
+    s = re.sub(r'\bHUALAGE\b', 'HAULAGE', s)
+    s = re.sub(r'\bMAINTANENCE\b', 'MAINTENANCE', s)
+    s = re.sub(r'\bDEPOH\b', 'DEPOT', s)
+    s = re.sub(r'\bCHARGERS?\b', 'CHARGES', s)
+    s = re.sub(r'\bPKLG\b|\bPKL\b|\bP\.?\s*KLANG\b', 'PORT KLANG', s)
+    s = re.sub(r'\bW\s*/\s*H\b', 'WAREHOUSE', s)
+    fee_part, origin, destination = _route(s)
+    # equipment
+    containers = set()
+    for size, kind in re.findall(r"(?<![A-Z0-9.])(20|40|45)\s*['’′`]?\s*(GP|HC|HQ|DC|DV|FR|OT|RF|FT|FLAT\s*RACK)?(?:DG)?(?![A-Z0-9])", s):
+        k = {'HQ': 'HC', 'DC': 'GP', 'DV': 'GP', 'FT': '', '': ''}.get(kind.replace(' ', ''), kind.replace(' ', ''))
+        if kind.replace(' ', '') == 'FLATRACK':
+            k = 'FR'
+        containers.add(size + k)
+    if re.search(r'\bFLAT\s*RACK\b', s):
+        containers.add('FR')
+    if re.search(r'\bOPEN\s*TOP\b', s):
+        containers.add('OT')
+    if re.search(r'\bHIGH\s*CUBE\b', s):
+        containers.add('HC')
+    vehicle = []
+    for name, rx in (('LOW_LOADER', r'\bLOW\s*-?\s*(?:LOADER|BED)|·\s*LL\s*/'), ('FLATBED', r'\bFLATBED'), ('SELF_LOADER', r'\bSELF\s+LOADER'),
+                     ('TRAILER', r'\bTRAILER|\bPLATFORM\b'), ('PRIME_MOVER', r'\bPRIME\s+MOVER'),
+                     ('DOUBLE_AXLE', r'\bDOUBLE\s+AXLE'), ('LORRY_CRANE', r'\bLORRY\s+CRANE'), ('LORRY', r'\bLORR(?:Y|IES)\b|\bTRUCK\b')):
+        if re.search(rx, s):
+            vehicle.append(name)
+            break
+    ton = re.search(r'(\d+(?:\.\d+)?)\s*(?:T|TONS?|TONNES?|TONNERS?|MT)\b(?!\s*(?:OF|WEIGHT))', s)
+    if ton:
+        vehicle.append(str(int(float(ton.group(1)))) + 'T' if float(ton.group(1)).is_integer() else ton.group(1) + 'T')
+    ft = re.search(r'(\d{2})\s*(?:-\s*\d{2}\s*)?(?:FT|FEET)\b', s)
+    if ft and ft.group(1) not in ('20', '40', '45'):
+        vehicle.append(ft.group(1) + 'FT')
+    dg = bool(re.search(r"\bDG\b|\bDANGEROUS\b|\bIMO\b|\d{2}\s*['’′`]?\s*[A-Z]{2}\s*DG\b", s))
+    side = ''
+    for name, rx in _SIDE:
+        if re.search(rx, fee_part):
+            side = name if not side else 'BOTH'
+    # "… at agent warehouse", "… at site", "(jetty handling)" say where or about what — not another fee
+    part = re.sub(r'\bTRANSPORT\w*\s*\(\s*SEA\s*\)', ' SEA FREIGHT ', fee_part)
+    part = re.sub(r'\([^)]*\)', ' ', part)
+    part = re.sub(r"\bAT\s+(?!RM\b|\d)[A-Z'’ .]+?(?=$|[-+,/;:]|\s+(?:AND|WITH)\s)", ' ', part)
+    # "INS charges for OOG", "BAF surcharge for mobile crane": what comes after FOR only qualifies the fee
+    head = re.split(r'\bFOR\b', part, maxsplit=1)[0]
+    types, taken = _types(head if _types(head)[0] else part)
+    if not types and part != s:
+        # the fee word may sit behind the route split ("Direct loading to vessel") — but never inside a place name
+        placed = set(re.findall(r'[A-Z]+', origin + ' ' + destination))
+        rest = ' '.join(w for w in re.findall(r"[A-Z0-9/'’()]+", s) if w not in placed)
+        types, taken = _types(rest)
+    # "… + unloading at site": the part after a "+" is another fee of the same line (a bundle)
+    if types:
+        for extra in re.findall(r'\+\s*([^+]+)', s):
+            more, _ = _types(re.sub(r"\bAT\s+[A-Z'’ .]+$", ' ', extra))
+            types += [t for t in more if t not in types]
+    if not types and origin and destination and (vehicle or re.search(
+            r'\b(?:CARGO|LL|LOW\s+LOADER|FLATBED\w*|PLATFORM|SELF\s+LOADER|LAND\s+TRANSPORT)\s*/|\b[A-Z]{1,3}\s?\d{3,4}\b|\(\d{2}\s*FT\)', s)):
+        types = ['TRANSPORT']          # an Excel land-transport row: "A · place to B · place · CARGO / 20T/40FT · DO …"
+    words = tuple(w for w in re.findall(r'[A-Z]{3,}', taken) if w not in _NOISE)
+    return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words)
+
+
+def _types(text):
+    """The fee types in a text, most specific first; a "+", "/" or " AND " joins a bundle."""
+    types = []
+    taken = text
+    for key, rx in _RX:
+        m = rx.search(taken)
+        if not m:
+            continue
+        if key == 'OCEAN_FREIGHT' and 'AIR_FREIGHT' in types:
+            continue
+        if key == 'LOADING_UNLOADING' and ('STUFFING' in types or re.search(r'\bDIRECT\s+LOADING\b', taken)):
+            continue
+        if key == 'HANDLING' and any(t in types for t in ('THC', 'LCL_HANDLING', 'DOCUMENTATION', 'LOCAL_CHARGES', 'PORT_CHARGES')):
+            continue
+        if key == 'TRANSPORT' and any(t in types for t in ('TAF', 'HAULAGE_RECOVERY', 'OCEAN_FREIGHT', 'AIR_FREIGHT')):
+            continue
+        if key == 'BILL_OF_LADING' and 'SMK' in types and not re.search(r'BILL\s+OF\s+LADING|B\s*/\s*L', taken):
+            continue
+        if key == 'CUSTOMS_CLEARANCE' and 'CUSTOMS_DECLARATION' in types:
+            continue
+        types.append(key)
+        taken = taken[:m.start()] + ' ' + taken[m.end():]
+    # "Surrender B/L", "B/L telex release": the release of the B/L is the telex fee ("B/L / SMK / Telex" stays a bundle)
+    if 'TELEX' in types and 'BILL_OF_LADING' in types and not re.search(r'[/+,&]\s*\S|\bAND\b', re.sub(r'\bB\s*/\s*L\b', 'BL', text)):
+        types.remove('BILL_OF_LADING')
+    if len(types) > 1 and 'HANDLING' in types:
+        types.remove('HANDLING')       # "VGM handling", "forklift handling" are that fee
+    if len(types) > 1:
+        sec = [t for t in types if t in _SECONDARY]
+        if sec and len(sec) < len(types):
+            types = [t for t in types if t not in _SECONDARY] + sec
+    return types, taken
+
+
+def label(text):
+    return classify(text).label
+
+
+def same_fee(a, b):
+    """'same', 'related' or ''. Different fee types never match; a bundle or an extra detail is only related."""
+    fa, fb = (a if isinstance(a, Fee) else classify(a)), (b if isinstance(b, Fee) else classify(b))
+    if not fa.types or not fb.types:
+        return ''
+    if fa.primary != fb.primary and not (set(fa.types) & set(fb.types)):
+        return ''
+    if fa.side in ('ORIGIN', 'DESTINATION') and fb.side in ('ORIGIN', 'DESTINATION') and fa.side != fb.side:
+        return ''
+    if fa.dg != fb.dg and (fa.primary not in ('TRANSPORT',) or 'DG_SURCHARGE' in fa.types + fb.types):
+        return 'related'
+    if fa.containers and fb.containers and not _containers_agree(fa.containers, fb.containers):
+        return ''
+    if fa.vehicle and fb.vehicle and not _vehicle_agrees(fa.vehicle, fb.vehicle):
+        return ''
+    # a separately billed sub-service of the same fee: "B/L amendment", "B/L correction" are not the B/L fee
+    if (set(fa.words) & _SUB) != (set(fb.words) & _SUB):
+        return 'related'
+    if set(fa.types) == set(fb.types):
+        return 'same'
+    return 'related'
+
+
+_SUB = {'AMENDMENT', 'AMEND', 'CORRECTION', 'SWITCH', 'COURIER', 'REISSUE', 'CANCELLATION', 'ADDITIONAL', 'EXTRA', 'RETURN',
+        'EMPTY', 'OVERTIME', 'HOLIDAY', 'SUNDAY', 'NIGHT', 'URGENT', 'EXPRESS', 'ROUND'}
+
+
+def _containers_agree(a, b):
+    def size(x):
+        return {c[:2] for c in x if c[:2].isdigit()}
+
+    def kind(x):
+        return {c[2:] if c[:2].isdigit() else c for c in x} - {''}
+    sa, sb, ka, kb = size(a), size(b), kind(a), kind(b)
+    return (not sa or not sb or bool(sa & sb)) and (not ka or not kb or bool(ka & kb))
+
+
+def _vehicle_agrees(a, b):
+    ta = [v for v in a if not v[0].isdigit()]
+    tb = [v for v in b if not v[0].isdigit()]
+    na = {v for v in a if v.endswith('T') and v[0].isdigit()}
+    nb = {v for v in b if v.endswith('T') and v[0].isdigit()}
+    la = {v for v in a if v.endswith('FT')}
+    lb = {v for v in b if v.endswith('FT')}
+    if ta and tb and ta[0] != tb[0] and not {ta[0], tb[0]} <= {'LORRY', 'LORRY_CRANE'}:
+        return False
+    return (not na or not nb or na == nb) and (not la or not lb or la == lb)
+
+
+def place_match(query, *values):
+    """True when a place of the history row is the place asked for. Known places (Port Klang = Westport / Northport,
+    Boilermech = BSB = Subang …) must agree; company names must share most of their words ("Soon Hoe Packing" is not
+    "Soon Lien Fatt")."""
+    from cost_history import place_keys
+    qs, qw, qst = place_keys(query)
+    if not (qs or qw):
+        return False
+    for value in values:
+        if not value:
+            continue
+        vs, vw, vst = place_keys(value)
+        if qs and vs:
+            if qs & vs and (not qw or not vw or len(qw & vw) / len(qw) >= 0.5 or not (qw - vw)):
+                return True
+            continue
+        if qw and vw and len(qw & vw) / len(qw) >= 0.6:
+            return True
+        if qs and not vs and qw and vw and len(qw & vw) / len(qw) >= 0.6:
+            return True
+    return False

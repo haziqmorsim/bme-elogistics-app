@@ -1,0 +1,200 @@
+<!doctype html><html lang="en"><head>
+<script src="bm_big_upload.js?v=1C26"></script><script src="bm_fast_compare.js?v=1C17"></script><script>(function(){function sync(){try{const doc=window.parent!==window?window.parent.document:document;const t=doc.documentElement.dataset.theme||localStorage.getItem('boilermech_appearance_v1')||'dark';document.documentElement.dataset.theme=t==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}}sync();try{if(window.parent!==window)new MutationObserver(sync).observe(window.parent.document.documentElement,{attributes:true,attributeFilter:['data-theme','class']})}catch(e){}window.addEventListener('storage',sync)})();</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice Review Dashboard · BoilerMech</title><link rel="icon" type="image/png" href="/favicon.png">
+<style>
+:root{color-scheme:dark;font:14px system-ui,Segoe UI,sans-serif;background:#0f2433;color:#ecf7fc}*{box-sizing:border-box}body{margin:0;padding:22px;background:#0f2433}h1{font-size:23px;margin:0 0 5px}h2{font-size:16px;margin:0}p{color:#bad1de}small{color:#a5c4d4}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,2.25fr);gap:16px}.card{border:1px solid #375e72;border-radius:15px;background:#19384b;padding:18px;min-width:0}.form{display:grid;gap:11px}label{display:grid;gap:5px;font-size:12px;color:#bfe1ec;font-weight:650}input,select,textarea{font:inherit;background:#0e2b3e;color:#ecf7fc;border:1px solid #497a93;border-radius:8px;padding:10px;min-width:0;width:100%}textarea{resize:vertical;min-height:70px}button,.link{border:1px solid #3a8797;background:#146376;color:#fff;border-radius:8px;padding:10px 13px;font:inherit;cursor:pointer;font-weight:650}button:disabled{opacity:.5;cursor:not-allowed}button.ghost{background:#22465a;border-color:#4a8097}button.danger{background:#633c42;border-color:#a75b62}.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.muted{color:#a8c8d8}.status{padding:9px;border-radius:9px;background:#102d40;color:#b8e8f0;margin-top:10px;white-space:pre-wrap}.status.error{color:#ffc1c1}.stack{display:grid;gap:12px}.fee{border:1px solid #3a6374;background:#122f43;border-radius:12px;padding:13px}.fee.confirmed{border-color:#2da589}.fee-summary{display:flex;gap:18px;flex-wrap:wrap;margin:9px 0 12px;font-size:13px;color:#b8d8e5}.fee-summary strong{color:#fff;font-variant-numeric:tabular-nums}.fee-detail{border-top:1px solid #34596c;padding-top:10px}.fee-detail>summary{color:#8fe6db;cursor:pointer;font-weight:700;padding:5px 0 10px}.fee-detail>summary:focus-visible{outline:2px solid #8fe6db;border-radius:4px}.fee-detail:not([open]){padding-bottom:0}.fee .notes{line-height:1.55}button:hover:not(:disabled){filter:brightness(1.13)}.title-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.pill{border:1px solid #4b8491;border-radius:99px;padding:4px 9px;font-size:11px}.pill.warn{border-color:#b18b50;color:#ffdca5}.pill.ok{border-color:#4ebc99;color:#a5f5d5}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}.split{display:grid;grid-template-columns:1fr 1fr;gap:8px}.flags{color:#ffd4a2;margin:10px 0;font-size:12px}.notes{font-size:12px;background:#0c283b;padding:11px;border-radius:10px;color:#c5e0eb}.hist{margin-top:10px;background:#0a2535;border-radius:10px;padding:12px}.history-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #285065}.mono{font-variant-numeric:tabular-nums}.side-list{margin-top:16px;max-height:380px;overflow:auto}.entry{width:100%;text-align:left;margin:3px 0;background:#204456}.info{color:#ffe1a7;font-size:12px}.hidden{display:none}@media(max-width:1000px){.layout{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.grid,.split{grid-template-columns:1fr}body{padding:10px}}
+
+/* V116: scanning is a step, not a dead-end. One compact review flow. */
+.scan-flow{background:#0b2c3f;border:1px solid #39798a;border-radius:12px;padding:14px;display:grid;gap:11px}
+.scan-flow h3{font-size:16px;margin:0;color:#e4fbff}.scan-flow p{margin:0;color:#bfdae7;font-size:13px}
+.scan-stats{display:flex;gap:9px;flex-wrap:wrap}.scan-stats span{padding:6px 10px;border-radius:8px;background:#173f53;color:#c8e7f1;font-size:12px}
+.scan-verify{display:grid;grid-template-columns:minmax(120px,1fr) minmax(140px,1fr);gap:9px}
+.scan-verify label{color:#d6edf5}.scan-verify .wide{grid-column:1/-1}.scan-verify input[type=checkbox]{width:auto;flex:none;accent-color:#35c5b0}
+.scan-verify .checkline{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45}
+.flow-primary{background:#0a8a88;border-color:#42b5b0;color:white;font-size:15px;padding:13px}
+.flow-primary:disabled{opacity:.65}.scan-flow .advice{font-size:12px;color:#ffe1a7}
+.compact-fee{padding:10px 12px}.compact-fee .title-row{align-items:flex-start}.compact-fee .fee-summary{margin:4px 0 6px}.compact-fee .fee-summary span{font-size:12px}.compact-fee .inline button{padding:6px 10px;font-size:12px}
+.preview-collapse{display:none}.compact-fee .preview-editor{margin-top:9px}
+#review-focus{scroll-margin-top:12px}.workbench-guide{border:1px solid #407d8c;background:#0b2d40;border-radius:11px;padding:13px;line-height:1.5}
+.workbench-guide b{color:#ddfbf4}.workbench-guide button{font-size:12px;padding:8px 10px}
+.anchor-panel{border:1px solid #3e7b8d;border-radius:12px;padding:13px;background:#112f43;display:grid;gap:10px}.anchor-panel .muted{margin:0;font-size:12px;line-height:1.5}.anchor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.anchor-panel input{font-variant-numeric:tabular-nums}
+@media(max-width:670px){.scan-verify,.anchor-grid{grid-template-columns:1fr}.scan-verify .wide{grid-column:auto}}
+
+/* V118 · focused 3-stage verification. No Journey posting. */
+.layout:has(>aside.bm-hide){grid-template-columns:minmax(0,1fr)}
+.bm-stage-compare .bm-context-summary{display:none}
+.bm-wizard{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.bm-wizard button{flex:1;min-width:170px;background:#153449;border-color:#426c7b;color:#b8d9e3}
+.bm-wizard button.active{background:#087f83;color:white;border-color:#42c7bd}
+.bm-flow-summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.bm-flow-summary>span{border:1px solid #3e687d;border-radius:10px;padding:10px 13px;background:#0d2b3c}
+.bm-flow-summary strong{display:block;font-size:17px;color:#eaf9fa}
+.bm-review-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bm-review-actions button{font-size:12px}
+.bm-stage-coo .fee:not(.confirmed){border-color:#456c8d}
+.bm-stage-compare .fee-detail .advanced-evidence{display:none}
+.bm-stage-coo .fee-detail .advanced-evidence{display:block}
+.bm-hide{display:none!important}
+.bm-verdict{font-size:13px;border-radius:7px;padding:5px 9px;background:#264657;color:#d7f3fa}
+.bm-verdict.issue{background:#513a30;color:#ffdaa4}
+.bm-verdict.good{background:#175343;color:#aef6de}
+@media(max-width:700px){.bm-wizard button{min-width:100%;}.bm-flow-summary>span{flex:1}}
+
+/* V119A: progressive disclosure: business decisions first, audit controls when needed. */
+.fee-detail .advanced-review{margin:10px 0;border:1px solid #31546a;border-radius:9px;padding:8px 11px;background:#0d2a3c}
+.fee-detail .advanced-review>summary{cursor:pointer;color:#a9cfda;font-size:12px;font-weight:600}
+.fee-detail .advanced-review:not([open]){padding-bottom:8px}
+.fee .bm-review-actions{margin:0!important}
+.fee .fee-summary{margin:7px 0}
+.fee .bm-verdict{font-size:12px;padding:7px 10px}
+.fee .flags{font-size:11px;color:#c8d7df;line-height:1.45}
+.fee-detail textarea[name=reason]{min-height:60px}
+.fee-detail>summary{font-size:13px}
+.scan-flow .scan-verify{grid-template-columns:1fr 1fr}
+.scan-flow .scan-verify label.checkline{grid-column:1/-1}
+@media(max-width:650px){.scan-flow .scan-verify{grid-template-columns:1fr}}
+
+/* V120A · compact decision-first fee cards. Existing application styling retained. */
+#review .fee{padding:15px 17px;border-radius:13px;border-color:#30596c;background:#102e41}
+#review .fee .title-row b{font-size:14px;letter-spacing:.1px}
+#review .fee-summary{gap:9px 24px;margin:8px 0}
+#review .bm-quote-identity{font-size:12px;color:#83b9bd;margin:5px 0 3px}
+#review .bm-quote-identity strong{font-weight:600;color:#bde7df}
+#review .bm-review-actions{margin-top:10px!important}
+#review .bm-review-actions button{font-size:12px;padding:7px 12px}
+#review .pill.ok{background:#0e625a;color:#baf9e9;border-color:#299c8e}
+#review .pill.warn{background:#1b2942}
+#review .pill.ready{background:#173d48;color:#a8e1df;border-color:#3b878c}
+#review .bm-verdict.good{background:#10473f;border:1px solid #206f62;color:#bff2e6;padding:7px 10px}
+#review .bm-verdict.issue{background:#46332e;border:1px solid #725042;color:#ffdab3;padding:7px 10px}
+#review .fee-detail{margin-top:11px}
+#review .fee-detail:not([open]){border-top:0;padding-top:0}
+#review .fee-detail>summary{font-size:12px;font-weight:600;color:#8fd9d2;padding:6px 0}
+#review .fee .hist{border:1px solid #315469}
+@media(max-width:600px){#review .fee{padding:12px}#review .fee-summary{gap:8px 12px}}
+/* V121A: compact price-first exception review. */
+#review .fee{padding:13px 16px}
+#review .fee .title-row{gap:10px}
+#review .bm-verdict.issue{background:#443329;border-color:#76503f}
+#review .bm-verdict.issue b{font-weight:650}
+#review .bm-extra-reasons{font-size:11px;margin-top:4px;opacity:.85}
+#review .fee:has(.pill.ready){border-color:#32796f}
+#review .fee .pill.ready{background:#124e48;color:#b5f6e5;border-color:#398f83}
+#review .fee .bm-review-actions{margin-top:7px!important}
+#review .fee .bm-review-actions button{padding:6px 11px}
+
+.bm-inline-feedback{font-size:13px;color:#71e8cb;margin:8px 0 0}.bm-feedback-error{color:#ffad8f}.bm-history-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.bm-history-remote{margin-top:12px;padding-top:8px;border-top:1px solid #42677c}.hist h4{margin:12px 0 5px;font-size:14px}
+/* V123A · clear hand-offs, compact COO evidence view. */
+.bm-workflow-toolbar{border:1px solid #3d7e87;background:#0d3548;border-radius:12px;padding:14px;display:grid;gap:10px;margin-bottom:12px}
+.bm-workflow-toolbar .title-row b{font-size:15px}.bm-workflow-toolbar .notes{margin:0}
+.bm-approval-actions{display:flex;flex-wrap:wrap;gap:8px}
+.bm-fee-document-link{font-size:12px;color:#9de7d8;text-decoration:underline}
+.bm-detail-side{position:fixed;right:0;top:0;height:100vh;width:min(760px,98vw);background:#102c3e;z-index:110;border-left:2px solid #4d9e9d;box-shadow:-25px 0 70px #000a;overflow:auto;padding:20px}
+.bm-detail-side[hidden]{display:none}.bm-detail-side iframe{width:100%;height:43vh;border:1px solid #527a86;border-radius:9px;background:#fff}
+.bm-detail-side .history-row{font-size:13px}.bm-detail-side h3{margin:12px 0 6px}
+.bm-detail-overlay{position:fixed;inset:0;background:#0009;z-index:109}.bm-detail-overlay[hidden]{display:none}
+.bm-stage-manager .fee-detail,.bm-stage-coo .fee-detail{max-width:100%}
+.bm-approval-status{font-size:12px;color:#b9e4e7}
+.bm-quick-explain{display:grid;gap:8px;border:1px solid #406f82;background:#0e3445;border-radius:9px;padding:12px;margin:10px 0}
+.bm-quick-explain textarea{min-height:62px}.bm-quick-explain button{justify-self:start;background:#146376}
+.bm-quick-explain label.inline{display:flex;flex-direction:row;align-items:center;font-size:12px}
+
+/* V124A decision-first dashboard: detailed editor stays available by explicit click. */
+#bmDetailEditor[hidden]{display:none!important}.bm-dash{border:1px solid #376577;border-radius:15px;background:#0e2d40;padding:18px;margin:12px 0 18px}.bm-dash-head,.bm-dash-chart-head,.bm-dash-list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.bm-dash h3{font-size:19px;margin:0}.bm-dash-head p,.bm-dash-foot{color:#a9c9d3;font-size:12px;margin:5px 0}.bm-dash-stage{border:1px solid #48848b;color:#a4e6df;padding:5px 10px;border-radius:20px;font-size:11px}.bm-dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}.bm-dash-kpis>div{background:#153a4d;border:1px solid #315e70;border-radius:11px;padding:14px;min-width:0}.bm-dash-kpis small{display:block;font-size:11px;color:#a8cbd4;margin-bottom:8px}.bm-dash-kpis strong{font-size:20px;color:#e9fbf8;font-variant-numeric:tabular-nums}.bm-dash-chart-head{font-size:13px;margin:15px 0 9px}.bm-dash-chart-head span{color:#a5c7cf;font-size:11px}.bm-dash-bar{height:20px;display:flex;gap:2px;border-radius:8px;overflow:hidden;background:#315469}.bm-dash-segment{min-width:0;border:0;border-radius:0;padding:0;cursor:pointer}.bm-dash-matched{background:#138f83!important;color:#c6fdf1!important}.bm-dash-approved{background:#3fbdad!important;color:#e5fff6!important}.bm-dash-variance{background:#a87437!important;color:#ffe7bb!important}.bm-dash-unmatched{background:#8b5966!important;color:#ffe4e9!important}.bm-dash-evidence{background:#8a739e!important;color:#f1e4ff!important}.bm-dash-legend{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 22px}.bm-dash-legend button{background:transparent;border:0;color:#c6dfe5;font-size:11px;padding:4px;display:flex;gap:6px;align-items:center}.bm-dash-dot{width:9px;height:9px;display:inline-block;border-radius:3px}.bm-dash-fees{display:grid;gap:7px;margin-top:11px}.bm-dash-fee{width:100%;border:1px solid #315b70;border-radius:9px;background:#15384a;padding:11px 12px;color:#edf7f9;display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,.45fr) minmax(115px,.5fr) 10px;gap:12px;align-items:center;text-align:left}.bm-dash-fee:hover,.bm-dash-fee:focus-visible{border-color:#56bdb4;background:#1a4657}.bm-dash-fee-name{min-width:0}.bm-dash-fee-name b{display:block;font-size:13px;white-space:normal}.bm-dash-fee-name small,.bm-dash-fee-values small{display:block;color:#a6c4ce;font-size:11px;margin-top:4px}.bm-dash-fee-values{font-weight:650;font-size:13px;font-variant-numeric:tabular-nums}.bm-dash-fee-status{border-radius:15px;font-size:11px;text-align:center;padding:6px 8px}.bm-dash-foot{margin-top:14px;line-height:1.5}.bm-detail-editor{border-top:1px solid #3e6c7a;padding-top:15px}@media(max-width:800px){.bm-dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.bm-dash-fee{grid-template-columns:minmax(0,1fr) 110px}.bm-dash-fee-status{grid-column:1/-1;justify-self:start}}@media(max-width:460px){.bm-dash-kpis{grid-template-columns:1fr 1fr}.bm-dash-kpis strong{font-size:15px}.bm-dash{padding:10px}.bm-dash-fee{grid-template-columns:1fr}}
+
+/* V125A: make overview filters discoverable and keyboard focus visible */
+.bm-dash-legend button[aria-pressed="true"]{border-radius:8px;outline:1px solid #75d8d0;background:#1d5260;color:#effffb}.bm-dash-segment[aria-pressed="true"]{filter:brightness(1.22);box-shadow:inset 0 0 0 2px #e4fff5}.bm-dash-legend button:focus-visible,.bm-dash-segment:focus-visible,.bm-dash-fee:focus-visible{outline:2px solid #9ff0e7;outline-offset:2px}
+
+/* V126A · Supervisor-first decision brief, restrained information density */
+.bm-dash-brief{margin:12px 0 20px;display:flex;gap:16px;align-items:center;justify-content:space-between;border:1px solid #64877a;border-left:4px solid #cfa465;background:#153744;padding:14px 16px;border-radius:10px}
+.bm-dash-brief strong{font-size:14px;color:#eafaf7}.bm-dash-brief p{font-size:12px;line-height:1.55;margin:5px 0 0;color:#c5dce4}.bm-dash-brief button{white-space:nowrap;background:#235669;font-size:12px}.bm-dash-brief-clean{border-color:#3c7e73;border-left-color:#3ab4a0}.bm-dash-reason{color:#b5d7d9!important}.bm-dash-pending{color:#ffcc86!important}
+.bm-dash-kpis>div{background:#153a4b;border-color:#315969}.bm-dash-fee{transition:border-color .14s,background .14s}
+@media(max-width:700px){.bm-dash-brief{align-items:stretch;flex-direction:column}.bm-dash-brief button{align-self:flex-start}}
+
+/* V127A · premium summary dashboard + command-centered review design */
+.bm-dash{background:linear-gradient(180deg,#123246 0%,#0e2b3d 100%);border-color:#2f5f73;border-radius:18px;padding:20px 20px 18px;box-shadow:0 16px 40px rgba(3,12,32,.16)}
+.bm-dash-head h3{font-size:22px;letter-spacing:.01em}
+.bm-dash-stage{background:#163d4b;border-color:#5198a0;color:#bdf2e8;padding:7px 12px;font-weight:700}
+.bm-dash-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 16px}
+.bm-dash-kpis>div{background:linear-gradient(180deg,#173c50 0%,#133449 100%);border:1px solid #315b6e;border-radius:14px;padding:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.02)}
+.bm-dash-kpis small{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#9ec5d1}
+.bm-dash-kpis strong{font-size:25px;line-height:1.12}
+.bm-dash-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,.95fr);gap:14px;align-items:start}
+.bm-dash-panel,.bm-dash-sidecard{background:#123348;border:1px solid #30576a;border-radius:14px;padding:14px 15px}
+.bm-dash-sidecard h4,.bm-dash-panel h4{margin:0 0 10px;font-size:14px;color:#edfcfb}
+.bm-dash-sidecard p,.bm-dash-panel p{margin:0;color:#b8d4dc;font-size:12px;line-height:1.55}
+.bm-dash-checklist{margin:10px 0 0;padding-left:18px;color:#d4ecf0;font-size:12px;line-height:1.55}
+.bm-dash-checklist li+li{margin-top:6px}
+.bm-dash-sidecard .ghost,.bm-dash-panel .ghost{margin-top:12px}
+.bm-dash-brief{margin:0;background:linear-gradient(90deg,#193d4c 0%,#173541 100%);border:1px solid #4c7882;border-left:4px solid #cf9e63;border-radius:14px;padding:15px 16px}
+.bm-dash-brief-clean{border-left-color:#27b399;border-color:#3c7d72}
+.bm-dash-chart-head{margin:16px 0 10px}
+.bm-dash-bar{height:22px;border-radius:999px;background:#284c60;box-shadow:inset 0 0 0 1px rgba(255,255,255,.03)}
+.bm-dash-segment:first-child{border-top-left-radius:999px;border-bottom-left-radius:999px}.bm-dash-segment:last-child{border-top-right-radius:999px;border-bottom-right-radius:999px}
+.bm-dash-legend{gap:8px;margin:10px 0 0}.bm-dash-legend button{padding:6px 9px;border-radius:999px;background:#113141;border:1px solid transparent;font-size:11px}
+.bm-dash-list-head{margin:18px 0 12px;padding-top:4px}.bm-dash-list-head strong{font-size:14px}
+.bm-dash-fees{gap:10px}
+.bm-dash-fee{background:#16384a;border:1px solid #305a6f;border-radius:12px;padding:13px 14px;grid-template-columns:minmax(0,1.2fr) minmax(120px,.42fr) minmax(130px,.48fr) 12px;box-shadow:0 10px 18px rgba(3,12,32,.08)}
+.bm-dash-fee-name b{font-size:14px}.bm-dash-fee-values{font-size:14px}.bm-dash-fee-status{font-weight:700;border:1px solid rgba(255,255,255,.08)}
+.bm-dash-fee small{line-height:1.45}.bm-dash-foot{font-size:11px}
+#review .fee{background:#103246;border:1px solid #31586c;border-radius:14px;padding:15px 16px;box-shadow:0 10px 24px rgba(3,12,32,.08)}
+#review .fee .title-row b{font-size:15px}.bm-verdict.good{background:#125548;border-color:#1c7f6d}.bm-verdict.issue{background:#52372e;border-color:#8a5d46}
+.bm-summary-chip{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 11px;background:#143649;border:1px solid #396579;color:#d3edf2;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.bm-flow-summary{gap:10px;margin-bottom:14px}.bm-flow-summary>span{background:#123245;border:1px solid #2f5c71;border-radius:12px;padding:12px 14px}.bm-flow-summary strong{font-size:18px}
+@media(max-width:980px){.bm-dash-layout{grid-template-columns:1fr}.bm-dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.bm-dash-kpis{grid-template-columns:1fr 1fr}.bm-dash-fee{grid-template-columns:1fr}.bm-dash-fee-status{justify-self:start}}
+
+/* V128A · scan-first executive summary, drill-down charts and clarity */
+.bm-scan-fee-disclosure{margin-top:14px;border:1px solid #366479;border-radius:14px;background:#113145;overflow:hidden}
+.bm-scan-fee-disclosure>summary{list-style:none;cursor:pointer;padding:15px 17px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#e4f7f7;font-weight:750}
+.bm-scan-fee-disclosure>summary::-webkit-details-marker{display:none}
+.bm-scan-fee-disclosure>summary span:last-child{color:#92c9d3;font-size:12px;font-weight:550;text-align:right}
+.bm-scan-fees{padding:0 13px 13px;display:grid;gap:10px}
+.bm-scan-fee-disclosure:not([open]){margin-bottom:20px}
+.bm-dash-chart-layout{display:grid;grid-template-columns:128px minmax(0,1fr);align-items:center;gap:20px;margin-top:14px}
+.bm-donut{width:126px;height:126px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 1px #426d78,0 12px 30px #061c2b55}
+.bm-donut-core{width:90px;height:90px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#123448;border:1px solid #254f63}
+.bm-donut-core strong{color:#e9fffb;font-size:30px;font-variant-numeric:tabular-nums}.bm-donut-core small{color:#9abfcb;font-size:11px}
+.bm-dash-chart-summary strong{color:#e2f7f6;font-size:13px}.bm-dash-chart-summary p{color:#a8cbd3;font-size:11px;margin:6px 0 14px}
+.bm-gap-graph{display:grid;gap:8px;margin:12px 0}.bm-gap-row{background:transparent;border:0;border-radius:7px;padding:4px 2px;display:grid;grid-template-columns:minmax(50px,1fr);gap:5px;text-align:left;color:#cce8e9;font-size:11px}
+.bm-gap-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bm-gap-row b{font-size:11px;font-variant-numeric:tabular-nums;color:#ffd5a1;font-weight:700}
+.bm-gap-track{height:6px;background:#2c4d61;border-radius:99px;overflow:hidden;display:block}.bm-gap-track i{background:#e6a358;display:block;height:100%;border-radius:99px}
+.bm-gap-row:hover,.bm-gap-row:focus-visible{background:#1d4a5c;outline:1px solid #5b9ca5}
+.bm-chart-empty{font-size:12px;color:#99bec8;margin:6px 0 12px}
+@media(max-width:560px){.bm-dash-chart-layout{grid-template-columns:1fr}.bm-donut{margin:0 auto}.bm-scan-fee-disclosure>summary{flex-direction:column;align-items:flex-start}.bm-scan-fee-disclosure>summary span:last-child{text-align:left}}
+
+/* V129A: make exception diagnosis discoverable, keep review compact */
+.bm-dash-cause{color:#b6d7e5!important;max-width:540px;line-height:1.45}
+.bm-donut{border:0;cursor:pointer;padding:0;color:inherit;font:inherit}.bm-donut:hover{filter:brightness(1.10)}.bm-donut:focus-visible{outline:3px solid #9df1e4;outline-offset:4px}
+.bm-dash-fee:hover .bm-dash-cause{color:#e1fbff!important}
+.bm-dash-fee-name small{display:block}
+.bm-dash-panel .bm-dash-legend button[aria-pressed="true"]{outline:1px solid #70d4c6;background:#184e5b}
+.bm-detail-side h3{margin-top:18px;padding-bottom:5px;border-bottom:1px solid #30596a}
+.bm-detail-side .notes{border-left:3px solid #9bc7cd}
+.bm-dash-bar button{transition:filter .15s}
+.bm-dash-bar button:hover{filter:brightness(1.2)}
+@media(max-width:760px){.bm-detail-side{width:100vw;padding:15px}.bm-dash-fee{gap:8px}}
+</style><link rel="stylesheet" href="bm_design_v130.css?v=1C17"><link rel="stylesheet" href="bm_verification_v132.css?v=1C17"><link rel="stylesheet" href="bm_v139_frame.css?v=1C17"><link rel="stylesheet" href="bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v164c_verify.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C17"></head><body class="bm-v130">
+<header class="vx-top bm-mhead">
+ <div class="vx-brand"><span class="vx-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5 12 2l8 4.5v11L12 22l-8-4.5z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m8 12.5 2.6 2.6L16.2 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+  <div class="bm-mhead-t"><span class="bm-mhead-eb">Module 03 · AI Verification</span><h1>Invoice Verification</h1><p>Check every supplier invoice against its quotation — each difference explained, checked and approved.</p></div></div>
+ <nav class="bm-wizard vx-tabs" role="tablist" aria-label="Invoice verification">
+  <button type="button" role="tab" class="active" data-step="overview" aria-selected="true"><span>Overview</span><b class="vx-tab-badge" id="vxQueueBadge" hidden>0</b></button>
+  <button type="button" role="tab" data-step="details" aria-selected="false"><span>Scan invoice</span></button>
+  <button type="button" role="tab" data-step="compare" aria-selected="false"><span>Review</span><small id="vxReviewLabel">none open</small></button>
+  <button type="button" role="tab" data-step="history" aria-selected="false"><span>Price history</span></button>
+ </nav>
+ <div class="vx-top-actions"><span class="vx-role" id="vxRole" hidden></span><button id="goQuotation" class="ghost" type="button">Quotation <span aria-hidden="true">&#8599;&#65038;</span></button></div>
+</header>
+<section id="overviewView" class="vx-view" aria-label="Verification overview"><div class="vx-loading">Loading overview…</div></section>
+<section id="historyView" class="vx-view" aria-label="Price history" hidden></section>
+<div class="layout" hidden><aside class="card"><h2>1 · Scan & Verify</h2><div class="form" style="margin-top:13px">
+<label class="bm-quote-find">Find quotation <span class="bm-hint">type Q-number / project · ↑↓ · Enter</span><input id="quoteFind" type="search" autocomplete="off" placeholder="e.g. Q-1000000 or MP0815" role="combobox" aria-controls="quoteFindList" aria-autocomplete="list"></label><label>Quotation <select id="quote"><option value="">Load quotations…</option></select></label><label>Supplier from this quotation<select id="supplier"><option value="">Select quotation first</option></select></label>
+<label>Original invoice PDF (or a photo of it) <input id="pdf" type="file" accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,image/*"/></label><label>Pages to scan<select id="pageMode"><option value="all">All pages (default)</option><option value="selected">Selected page(s)</option></select></label><label id="pageRangeWrap" class="hidden">Page number or range<input id="pageRange" type="text" placeholder="e.g. 3 or 3-5,10" maxlength="90" inputmode="text"/><small>Use PDF page numbers starting from 1. Up to 50 pages per scan.</small></label><div class="inline"><button id="scan" type="button" style="flex:1">Scan invoice PDF</button><button id="clearScan" type="button" class="ghost">Clear Scan</button></div><div class="notes">OCR is a suggestion. Correct invoice details first. No fee is posted to Journey.</div>
+<div id="pageScopeNotice" class="info hidden" role="status">Selected pages may contain only part of an invoice. Check all related pages, totals and supporting documents before approval.</div><label class="inline hidden" id="completeInvoiceWrap"><input id="completeInvoice" type="checkbox" style="width:auto"/> I confirm the selected pages contain the COMPLETE invoice, including all fee rows and totals</label><label>Invoice number (verify against PDF)<input id="invoiceRef" placeholder="INV-2026-001"/></label>
+<label>Fee rows found by AI (check against the PDF)<input id="feeCount" type="number" min="1" max="100" step="1"/></label>
+<label class="inline"><input id="currencyVerified" type="checkbox" style="width:auto"/> I verified the NET values are in RM (or converted with evidence)</label>
+<label class="inline"><input id="pagesReviewed" type="checkbox" style="width:auto"/> I checked the selected page(s) and fee rows against the original PDF</label>
+<label>Supplier mismatch explanation (if necessary)<textarea id="supplierReason" placeholder="Explain abbreviated or different supplier name"></textarea></label><button id="create" disabled>Confirm Invoice Details & Compare</button></div>
+<div class="side-list"><h2>Previous Reviews</h2><div id="saved" class="stack" style="margin-top:9px"></div></div></aside>
+<main class="card"><div class="title-row"><h2>Invoice Review Summary & Approval</h2><div id="overall" class="pill">No invoice selected</div></div><p>The dashboard shows commercial differences first. Open a fee only when you need the original PDF, quotation detail, explanation or approval history. Nothing is posted to Journey automatically.</p><div id="review-focus"></div><div id="review" class="stack"><div class="bm-empty-guide"><div class="bm-empty-head"><span class="bm-summary-chip">Invoice Intelligence</span><h3>Scan an invoice. AI checks it against the quotation.</h3><p>Nothing goes into Journey. Approved fees get a ✓ on the quotation line.</p></div><ol class="bm-empty-steps"><li><b>1</b><div><strong>Find the Q-number</strong><span>Type Q-number or project, press Enter. Supplier is picked automatically.</span></div></li><li><b>2</b><div><strong>Scan & confirm original amounts</strong><span>Check invoice number, fee count and NET against the PDF once.</span></div></li><li><b>3</b><div><strong>AI compares every fee</strong><span>Rate, quantity, lorry tonnage / container, SST, extra charges and trip proof.</span></div></li><li><b>4</b><div><strong>Explain differences → Manager → COO</strong><span>Press <kbd>E</kbd> for the next fee, <kbd>1</kbd>–<kbd>9</kbd> for a reason, <kbd>Ctrl</kbd>+<kbd>↵</kbd> to save.</span></div></li></ol></div></div></main></div>
+<div class="status" id="message" role="status" aria-live="polite"></div><div id="bmDetailOverlay" class="bm-detail-overlay" hidden></div><aside id="bmDetailSide" class="bm-detail-side" hidden aria-label="Fee review evidence"></aside><script src="verification_codes.js?v=1C17"></script><script src="bm_notify_sent.js?v=1C17"></script><script src="invoice_verification.js?v=1C23"></script><script src="bm_ocr_status.js?v=1C17"></script></body></html>

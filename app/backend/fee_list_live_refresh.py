@@ -1,0 +1,109 @@
+"""V89: asynchronous, fingerprint-driven materialized fee list maintenance.
+
+This synchronizes the CURRENT runtime PostgreSQL only. It does not mirror changes
+between two independent databases. Writes touch only public.fee_data_list.
+Confirmed classifications from land_service_classifications are respected;
+unknown classifications remain NULL rather than being guessed.
+"""
+import hashlib
+import os
+import pathlib
+import sys
+import threading
+import time
+import traceback
+
+_ROOT=pathlib.Path(__file__).resolve().parent.parent
+_MIGRATION=_ROOT/'SUPABASE_MIGRATION'
+_STARTED=False
+_LOCK=threading.Lock()
+_WAKE=threading.Event()
+
+def notify_change():
+    _WAKE.set()
+
+
+def _fetch_source_digest(cx):
+    # Include full payloads to detect same-length edits, not just row counts.
+    parts=[]
+    for table,expr in (
+        ('app_state', 'payload'),
+        ('baseline_fees','payload'),
+        ('land_records', "payload || ':' || active::text"),
+        ('land_service_classifications',"sheet || '/' || row_key || '/' || service_code"),
+    ):
+        if not cx.execute("SELECT to_regclass(%s)",(f'public.{table}',)).fetchone()[0]:
+            return None
+        # Hash in PostgreSQL, send just a fingerprint over the network.
+        key= 'id' if table!='land_service_classifications' else 'sheet,row_key'
+        digest=cx.execute(
+            f"SELECT md5(coalesce(string_agg(md5({expr}), '' ORDER BY {key}),'')) FROM public.{table}"
+        ).fetchone()[0]
+        parts.append(f'{table}:{digest}')
+    return hashlib.sha256('|'.join(parts).encode()).hexdigest()
+
+
+def refresh_once(cx):
+    sys.path.insert(0,str(_MIGRATION))
+    from BUILD_FEE_DATA_LIST import DDL,COLUMNS,read_sources
+    from psycopg.types.json import Jsonb
+    rows,issues,_,_,_=read_sources(cx)
+    if issues:raise RuntimeError(f'Fee List source issues: {issues[:3]}')
+    keys=[r[0] for r in rows]
+    if len(keys)!=len(set(keys)):raise RuntimeError('Fee List has duplicate source keys')
+    cx.execute('SELECT pg_advisory_xact_lock(81724026)')
+    for statement in DDL.split(';'):
+        if statement.strip():cx.execute(statement)
+    # Keep the authenticated application table private from direct Supabase API users.
+    for role in ('anon','authenticated'):
+        if cx.execute('SELECT 1 FROM pg_roles WHERE rolname=%s',(role,)).fetchone():
+            cx.execute(f'REVOKE ALL ON TABLE public.fee_data_list FROM {role}')
+    cx.execute('DELETE FROM public.fee_data_list')
+    colsql=','.join(COLUMNS)
+    with cx.cursor() as cur:
+        with cur.copy(f'COPY public.fee_data_list ({colsql}) FROM STDIN') as copy:
+            for row in rows:
+                raw=list(row)
+                raw[COLUMNS.index('source_payload')]=Jsonb(__import__('json').loads(raw[COLUMNS.index('source_payload')]))
+                copy.write_row(tuple(raw))
+    count=cx.execute('SELECT COUNT(*) FROM public.fee_data_list').fetchone()[0]
+    if count!=len(rows):raise RuntimeError(f'Fee List count mismatch: {count} != {len(rows)}')
+    return count
+
+
+def _loop():
+    import psycopg
+    last_success=None
+    while True:
+        try:
+            if os.environ.get('BM_FEE_LIST_AUTO_REFRESH','1').lower() not in ('1','yes','true'):
+                time.sleep(30);continue
+            dsn=os.environ.get('BOILERMECH_DATABASE_URL','')
+            if not dsn:time.sleep(30);continue
+            with psycopg.connect(dsn,connect_timeout=8) as cx:
+                with cx.transaction():
+                    digest=_fetch_source_digest(cx)
+                if digest and digest!=last_success:
+                    with cx.transaction():
+                        amount=refresh_once(cx)
+                    last_success=digest
+                    print(f'Fee Data List refreshed in background: {amount} source records',flush=True)
+                    try:
+                        import unified_excel
+                        result=unified_excel.make_js(_ROOT)
+                        print(f'Excel frontend cache updated: {result["excel"]} records',flush=True)
+                    except Exception as excel_exc:
+                        print('Excel cache generation deferred:',type(excel_exc).__name__,str(excel_exc)[:120],flush=True)
+        except Exception as exc:
+            # Never block user login or requests for an optional reporting snapshot.
+            print('Fee Data List background refresh deferred:',type(exc).__name__,str(exc)[:160],flush=True)
+        _WAKE.wait(timeout=30)
+        _WAKE.clear()
+
+
+def start_background_monitor():
+    global _STARTED
+    with _LOCK:
+        if _STARTED:return
+        _STARTED=True
+        threading.Thread(target=_loop,name='bm-fee-list-refresh',daemon=True).start()

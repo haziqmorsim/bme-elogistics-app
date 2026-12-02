@@ -1,0 +1,1799 @@
+"""Quotation-to-invoice reconciliation with User → Manager → COO approval.
+
+OCR proposes matches. COO finalization records the invoice decision. A separate
+confirmed posting action writes reviewed invoice fees to Journey.
+"""
+import datetime, difflib, functools, hashlib, json, math, re, uuid, base64, binascii
+from pathlib import Path
+import db_backend as db
+import audit_actor
+from invoice_scanner import suggest_code
+from invoice_api import amount, clean, CODE_PATTERN, iso_date
+import quotation_board
+from logistics_semantics import understand, fee_family
+
+DB=Path(__file__).resolve().parent.parent/'postgresql_connection'
+ROOT=Path(__file__).resolve().parent.parent
+MAX_LINES=100
+MAX_SUPPORT_BYTES=8*1024*1024
+SUPPORT_TYPES={"DO":"Delivery Order", "GATE_PASS":"Gate Pass", "TRIP_RECORD":"Trip Record", "POD":"Proof of Delivery", "REVISED_QUOTE":"Revised Quotation", "OTHER":"Other Supporting Document"}
+
+import fee_names
+def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def packed(obj):return json.dumps(obj,ensure_ascii=False,separators=(',',':'))
+def normalized(v):return ' '.join(re.findall(r'[A-Z0-9]+',str(v or '').upper()))
+def tokens(v):return set(normalized(v).split())
+
+# Narrow, source-verified legal-name aliases. Unknown suppliers still need a reason.
+SUPPLIER_LEGAL_ALIASES={
+    'CLS': {'COMPLETE LOGISTIC SPECIALISTS SDN BHD','COMPLETE LOGISTIC SPECIALISTS'},
+}
+def supplier_name_matches(ocr_name,quote_name):
+    a,b=normalized(ocr_name),normalized(quote_name)
+    if not a or not b:return False
+    if a==b or a in SUPPLIER_LEGAL_ALIASES.get(b,set()) or b in SUPPLIER_LEGAL_ALIASES.get(a,set()):return True
+    return match_score(ocr_name,quote_name)>=.45
+
+# Fee aliases, not price approvals. Preserve distinct charge families.
+FEE_STOPWORDS={'FEE','FEES','CHARGE','CHARGES','CHARGER','CHARGERS','COST','COSTS','SERVICE','SERVICES','THE','OF','FOR','AND','PER','UNIT','BY','RM','MYR'}
+FEE_ALIASES=(
+    # V1C·9: the same charge under its other names (full name ↔ abbreviation). Spelling variants ("O.F.", "T.H.C.",
+    # "Sea Frt", "Terminal Handing") are already in one form here: fee_names.standard() runs first.
+    (r"\bAIR\s+FREIGHT\b", " AIR_FREIGHT "),
+    (r"\b(?:ROAD|LAND)\s+FREIGHT\b|\bCARTAGE\b|\bDRAYAGE\b", " TRANSPORT "),
+    (r"\bINLAND\s+FREIGHT\b", " INLAND_TRANSPORT "),
+    (r"\b(?:EMERGENCY\s+BUNKER(?:\s+SURCHARGE)?|EBS)\b", " EBS "),
+    (r"\b(?:GENERAL\s+RATE\s+INCREASE|GRI)\b", " GRI "),
+    (r"\b(?:PEAK\s+SEASON(?:\s+SURCHARGE)?|PSS)\b", " PSS "),
+    (r"\b(?:WAR\s+RISK(?:\s+SURCHARGE)?|WRS)\b", " WAR_RISK "),
+    (r"\b(?:PORT\s+)?CONGESTION(?:\s+SURCHARGE)?\b", " CONGESTION "),
+    (r"\b(?:ISPS|INTERNATIONAL\s+SHIP\s+AND\s+PORT(?:\s+FACILITY)?\s+SECURITY|SECURITY\s+SURCHARGE)\b", " ISPS "),
+    (r"\b(?:CURRENCY\s+ADJUSTMENT(?:\s+FACTOR)?|CAF)\b", " CAF "),
+    (r"\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE(?:\s+(?:CHARGES?|SURCHARGE))?\b|\bCIC\b|\bEIS\b", " CIC "),
+    (r"\bDAGANG\s*NET\b", " EDI "),
+    (r"\bSEAWAY\s+BILL\b", " BILL_LADING "),
+    (r"\bTERMINAL\s+CHARG(?:ES?|ERS?)\b", " TERMINAL_HANDLING "),
+    (r"\bCUSTOMS?\s+(?:FORMALIT(?:Y|IES)|BROKERAGE)\b", " CUSTOMS_CLEARANCE "),
+    (r"\b(?:CMC|CONTAINER\s+MAINTENANCE(?:\s+CHARG(?:ES?|ERS?))?)\b", " CONTAINER_MAINTENANCE "),
+    (r"\b(?:LOW\s+SUL(?:PH|F)UR(?:\s+SURCHARGE)?|LSF|LSS)\b", " LSF "),
+    (r"\b(?:RATE\s+RESTORATION(?:\s*\(RR\))?|RR)\b", " RATE_RESTORATION "),
+    (r"\bFREIGHT\s+RATE\s+SURCHARGE\b", " FREIGHT_RATE_SURCHARGE "),
+    (r"\bINLAND\s+(?:CHARG(?:ES?|ERS?)|HAULAGE|TRANSPORT(?:ATION)?)\b", " INLAND_TRANSPORT "),
+    (r"\b(?:THC|TERMINAL\s+HANDLING(?:\s+CHARGES?)?)\s+RATE\s+INCREASE\b", " THC_RATE_INCREASE "),
+    (r'\bB\s*[/.-]?\s*L\b|\bBILL\s+OF\s+LADING\b|\bBOL\b',' BILL_LADING '),
+    (r'\b(?:D\s*/\s*O|DELIVERY\s+ORDER)\b',' DELIVERY_ORDER '),
+    (r'\b(?:L\s*/\s*O|LIFT[ -]+ON)\b',' LIFT_ON '),
+    (r'\b(?:L\s*/\s*F|LIFT[ -]+OFF)\b',' LIFT_OFF '),
+    (r'\b(?:BUNKER\s+ADJUSTMENT\s+FACTOR|BAF|BUC|BUNKER(?:\s+(?:SURCHARGE|CHARG(?:ES?|ERS?)|RECOVERY))?)\b',' BAF '),
+    (r'\b(?:FUEL\s+ADJUSTMENT\s+FACTOR|FAF|FSC|FUEL\s+SURCHARGE)\b',' FAF '),
+    (r'\bTHC\b|\bTERMINAL\s+HANDLING\b',' TERMINAL_HANDLING '),
+    (r'\bFWDG\b|\bFORWARDING\b|\bFORWARD\b',' FORWARDING '),
+    (r'\bDOCS?\b|\bDOCUMENTATION\b|\bDOCUMENTS?\b',' DOCUMENT '),
+    (r'\bCUSTOM\s+CLEARANCE\b|\bCUSTOMS\s+CLEARANCE\b',' CUSTOMS_CLEARANCE '),
+    (r'\bLOW\s*-?\s*LOADERS?\b|\bLOW\s*-?\s*BED\b',' TRANSPORT LOW_LOADER '),
+    (r'\bPRIME\s+MOVER\b',' TRANSPORT PRIME_MOVER '),
+    (r'\bTRAILERS?\b',' TRANSPORT TRAILER '),
+    (r'\bLORR(?:Y|IES)\b|\bTRUCKS?\b',' TRANSPORT VEH_LORRY '),
+    (r'\bTRANSPORTATION\b|\bTRUCKING\b|\bHAULAGE\b|\bLORRY\b|\bTRUCK\b',' TRANSPORT '),
+    (r'\b(?:BASIC\s+)?(?:OCEAN|SEA|INTERNATIONAL|DOMESTIC|COASTAL|BARGE|VESSEL|SHIPPING|MAIN|MARINE)\s+FREIGHT\b|\bO\s*/\s*F\b|\bBASIC\s+FREIGHT\b',' OCEAN_FREIGHT '),
+    # "Freight" / "Freight charges" with nothing else said is the sea freight of the shipment (air, road and inland freight
+    # were named above; "freight rate surcharge" is its own charge; "freight collect / prepaid" is a payment term)
+    (r'\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD))',' OCEAN_FREIGHT '),
+    (r'\bLOCAL\s+CHARG(?:ES?|ERS?)\b',' LOCAL_CHARGES '),
+    (r'\bLOW\s+SULPHUR\b|\bLSS\b',' LSF '),
+    (r'\bOUT\s+OF\s+GAUGE\b',' OOG '),
+    (r'\b(?:ALL[ -]+IN|INCLUSIVE(?:\s+OF)?|INCLUDED|BUNDLED)\b',' BUNDLED '),
+    (r'\bSEAL\b',' SEAL '),
+    (r'\bDEPOT\s+GATE\b|\bGATE\s+(?:IN|OUT)\b',' DEPOT_GATE '),
+    (r'\bDETENTION\b',' DETENTION '),
+    (r'\bDEMURRAGE\b',' DEMURRAGE '),
+    (r'\bWAITING\b|\bSTANDBY\b',' WAITING '),
+    (r'\bSTORAGE\b|\bWAREHOUS(?:E|ING)\b',' STORAGE '),
+    (r'\bDECLARATION\b|\bK[128]\b|\bCUSTOMS?\s+(?:FORM|DECLARATION)\b',' CUSTOMS_DECLARATION '),
+    (r'\bTELEX(?:\s+RELEASE)?\b|\bSURRENDER\b',' TELEX '),
+    (r'\bE\s*[/.-]?\s*F\s*[/.-]?\s*C\b',' EFC '),
+    (r'\bV\s*[/.-]?\s*G\s*[/.-]?\s*M\b|\bVERIFIED\s+GROSS\s+MASS\b',' VGM '),
+)
+_FEE_ALIASES_RX=[(re.compile(p),r) for p,r in FEE_ALIASES]
+_OWN_SURCHARGE=re.compile(r'\b(LSF|RATE_RESTORATION|BAF|FAF|EBS|GRI|PSS|WAR_RISK|CONGESTION|ISPS|CAF|CIC)\s+SURCHARGES?\b')
+def canonical_fee(value):
+    return _canonical_fee(str(value or ''))
+
+@functools.lru_cache(maxsize=20000)
+def _canonical_fee(value):
+    text=fee_names.standard(value)
+    # 40'HC / 40 HC / 40HQ / 40FLAT RACK -> one token so equipment spelling never splits words.
+    text=re.sub(r"(?<![A-Z0-9])(\d{2})\s*['’`]?\s*(?:FLAT\s*RACK)",r' \1FR ',text)
+    text=re.sub(r"(?<![A-Z0-9])(\d{2})\s*['’`]?\s*(HC|HQ|GP|DC|DV|FR|OT|RF)(?:\s*(DG))?(?![A-Z])",lambda m:' '+m.group(1)+m.group(2).replace('HQ','HC').replace('DC','GP').replace('DV','GP')+(m.group(3) or '')+' ',text)
+    text=re.sub(r'(\d+)\s*(?:TONS?|TONNES?|TONNERS?)\b',r'\1T',text)
+    for pattern,replacement in _FEE_ALIASES_RX:text=pattern.sub(replacement,text)
+    # "LSS surcharge", "Rate restoration surcharge": the word repeats what the name already says
+    text=_OWN_SURCHARGE.sub(r'\1 ',text)
+    words=[w for w in re.findall(r'[A-Z0-9_]+',text) if w not in FEE_STOPWORDS]
+    # KEY IN is a data-entry activity within a VGM fee, not a separate quote family.
+    if 'VGM' in words and ('KEY' in words and 'IN' in words):words=[w for w in words if w not in ('KEY','IN')]
+    return ' '.join(dict.fromkeys(words))
+
+def _fee_family(value):
+    return _fee_family_c(str(value or ''))
+
+@functools.lru_cache(maxsize=20000)
+def _fee_family_c(value):
+    words=set(canonical_fee(value).split())
+    if 'VGM' in words:return 'VGM'
+    if 'BILL_LADING' in words:return 'BILL_OF_LADING'
+    if 'TERMINAL_HANDLING' in words:return 'TERMINAL_HANDLING'
+    if 'FUMIGATION' in words:return 'FUMIGATION'
+    if 'INSURANCE' in words:return 'INSURANCE'
+    if 'CRANE' in words:return 'CRANE'
+    if 'EFC' in words:return 'EFC'
+    if 'FORWARDING' in words:return 'FORWARDING'
+    if 'DOCUMENT' in words:return 'DOCUMENTATION'
+    if 'OCEAN_FREIGHT' in words:return 'OCEAN_FREIGHT'
+    for fam in ('CONTAINER_MAINTENANCE','RATE_RESTORATION','FREIGHT_RATE_SURCHARGE','THC_RATE_INCREASE','INLAND_TRANSPORT','LSF','OOG','SEAL','DEPOT_GATE','DETENTION','DEMURRAGE','WAITING','CUSTOMS_DECLARATION','EDI','BAF','FAF','SURVEY','DELIVERY_ORDER','LIFT_ON','LIFT_OFF'):
+        if fam in words:return fam
+    if 'LOCAL_CHARGES' in words:return 'LOCAL_CHARGES'
+    if 'TRANSPORT' in words or 'LORRY' in words:return 'TRANSPORT'
+    if 'STORAGE' in words:return 'STORAGE'
+    return ''
+
+def match_score(a,b):
+    return _match_score(str(a or ''),str(b or ''))
+
+@functools.lru_cache(maxsize=60000)
+def _match_score(a,b):
+    ca,cb=canonical_fee(a),canonical_fee(b)
+    if not ca or not cb:return 0
+    fa,fb=_fee_family(a),_fee_family(b)
+    # Generic documentation is NOT automatically a B/L fee; forwarding is NOT customs.
+    synonym=bool(fa and fb and fa!=fb and {fa,fb} in _SYNONYM_FAMILIES)
+    if fa and fb and fa!=fb and not synonym:return 0
+    qualifiers={'ORIGIN','DESTINATION','IMPORT','EXPORT','SURCHARGE','BASE','INCREASE','DG','FCL','LCL',
+                'LIFT_ON','LIFT_OFF','DETENTION','DEMURRAGE','WAITING','OVERTIME','BUNDLED'}
+    wa,wb=set(ca.split()),set(cb.split())
+    for pair in ({'ORIGIN','DESTINATION'},{'IMPORT','EXPORT'},{'FCL','LCL'}):
+        if wa & pair and wb & pair and wa & pair != wb & pair:return 0
+    if (wa ^ wb) & (qualifiers - {'ORIGIN','DESTINATION','IMPORT','EXPORT','FCL','LCL'}):return 0
+    if fa and not fb or fb and not fa:
+        # V130A: a combined quote line ("Bill of Lading/SMK/Telex") may legitimately cover a
+        # separately invoiced item ("SMK FEE"). Allowed only when every word of the
+        # family-less side appears in the other side; preview still requires a unique best match.
+        wa_,wb_=set(ca.split()),set(cb.split())
+        small,big=(wa_,wb_) if not fa else (wb_,wa_)
+        return .88 if small and small<=big else 0
+    ea,eb=equipment_spec(a),equipment_spec(b)
+    if ea and eb and ea!=eb:return 0
+    if ca==cb:return 1.0
+    # V136B: the same service family written differently ("DOMESTIC FREIGHT - LCL" vs "Sea freight
+    # Port Klang - Tawau", "INLAND CHARGES" vs "Haulage", "1 TON LORRY" vs "1 tonner Northport→Subang").
+    # Route / place words do not lower the score; a different vehicle does.
+    if fa and (fa==fb or synonym):
+        vehicles={'TRAILER','LOW_LOADER','PRIME_MOVER','VEH_LORRY'}
+        va,vb=set(ca.split())&vehicles,set(cb.split())&vehicles
+        if not (va and vb and not va&vb):
+            wa_,wb_=set(ca.split()),set(cb.split())
+            return max(.8,round(.75*len(wa_&wb_)/max(len(wa_|wb_),1)+.25*difflib.SequenceMatcher(None,ca,cb).ratio(),3))
+    wa,wb=set(ca.split()),set(cb.split())
+    # A short invoice label can identify a longer quote label within the same
+    # specific fee family (B/L vs Bill of Lading/SMK/Telex). A unique quotation
+    # candidate is still required by preview/rematch, so this is not an approval.
+    if fa and fa==fb and (wa <= wb or wb <= wa):return .94
+    overlap=len(wa&wb)/max(len(wa|wb),1)
+    if not wa&wb:
+        # Handle small supplier typos such as FORWARDING CHARGERS vs CHARGES;
+        # do NOT guess unrelated fee families solely from edit distance.
+        similarity=difflib.SequenceMatcher(None,ca,cb).ratio()
+        return round(.86*similarity,3) if similarity>=.91 and (not fa or fa==fb) else 0
+    return round(.75*overlap+.25*difflib.SequenceMatcher(None,ca,cb).ratio(),3)
+
+def contextual_match_score(a,b):
+    ca,cb=canonical_fee(a),canonical_fee(b)
+    for x,y in ((ca,cb),(cb,ca)):
+        if x=='DOMESTIC FREIGHT LCL' and 'OCEAN_FREIGHT' in y.split() and not set(y.split()) & {'SURCHARGE','DG','FCL','BUNDLED'}:
+            return .92
+        if x=='INLAND_TRANSPORT' and (y.startswith('INLAND_TRANSPORT ') or y.startswith('TRANSPORT TO ')):
+            return .92
+    return match_score(a,b)
+
+def ranked_matches(line, candidates):
+    out=[]
+    description=line.get('description')
+    actual=numeric(line.get('netRM'))
+    qty=numeric(line.get('quantity'))
+    a=equipment_spec(' '.join(str(line.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
+    for q in candidates:
+        total=q.get('total')
+        if not q.get('id') or total is None:continue
+        b=equipment_spec(' '.join(str(q.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
+        if a and b and a!=b:continue
+        target=q.get('matchDescription') or q.get('description')
+        if line.get('tripDetails'):
+            route = understand(target, '')['route']
+            if any(normalized(route[q_field]) != normalized(line.get(i_field)) for q_field,i_field
+                   in (('origin','origin'),('destination','dest')) if route[q_field] and line.get(i_field)):
+                continue
+        base=match_score(description,target)
+        context=contextual_match_score(description,target)
+        equal=actual is not None and actual>0 and money_equal(actual,total)
+        same_qty=qty is not None and q.get('qty') is not None and abs(qty-q['qty'])<.0001
+        compatible=compatible_uom(line.get('uom'),q.get('uom'),qty,q.get('qty'),actual,total)
+        known_units=all(normalized(u) not in ('','UNIT','EA','EACH','PCS','PIECE') for u in (line.get('uom'),q.get('uom')))
+        score=base
+        # V136B: a reworded label (same family, different words) needs a compatible billing unit.
+        if known_units and not compatible and canonical_fee(description)!=canonical_fee(target):score=min(score,.65)
+        if equal and same_qty and compatible:
+            if known_units and context>base:score=context
+            elif base>=.56 and (base>=.70 or known_units):score=base+.16
+        if score>0:out.append((score,q))
+    return sorted(out,key=lambda x:(-x[0],x[1]['id']))
+
+
+_SYNONYM_FAMILIES=[{'TRANSPORT','INLAND_TRANSPORT'}]
+def money_equal(a,b):
+    return abs(a-b)<=.020000001
+
+
+def proposed_matches(lines, candidates):
+    """Reserve confident one-to-one matches across the whole invoice."""
+    pending=list(enumerate(lines))
+    available=list(candidates)
+    proposals={}
+    while pending and available:
+        ranks={i:ranked_matches(line,available) for i,line in pending}
+        owners={}
+        for i,ranking in ranks.items():
+            for score,q in ranking:
+                if score>=.70:owners.setdefault(q['id'],[]).append((score,i))
+        assigned=set()
+        for i,ranking in ranks.items():
+            if not ranking:continue
+            score,q=ranking[0]
+            if score<.70 or (len(ranking)>1 and score-ranking[1][0]<.099999):continue
+            competitors=sorted(owners[q['id']],reverse=True)
+            if competitors[0][1]!=i or (len(competitors)>1 and score-competitors[1][0]<.099999):continue
+            proposals[i]=(score,q)
+            assigned.add(q['id'])
+        if not assigned:break
+        pending=[(i,line) for i,line in pending if i not in proposals]
+        available=[q for q in available if q['id'] not in assigned]
+    # V136B: the same fee printed several times (one row per trip / container). Rows with the
+    # identical amount pair up first; a single row left on each side then pairs as a price variance.
+    taken={q['id'] for _,q in proposals.values()}
+    groups={}
+    for i,line in enumerate(lines):
+        if i in proposals:continue
+        groups.setdefault(canonical_fee(line.get('description')),[]).append(i)
+    for key,members in groups.items():
+        if not key:continue
+        rest=[q for q in candidates if q.get('id') and q['id'] not in taken and q.get('total') is not None
+              and match_score(lines[members[0]].get('description'),q.get('matchDescription') or q.get('description'))>=.9]
+        if not rest or len(members)+len(rest)<3 or len(members)>len(rest):continue    # more invoice rows than quoted rows: a human decides which is extra
+        for i in list(members):
+            actual=numeric(lines[i].get('netRM'))
+            hit=next((q for q in rest if actual is not None and money_equal(actual,q['total'])),None)
+            if hit:
+                proposals[i]=(match_score(lines[i].get('description'),hit.get('description')),hit)
+                taken.add(hit['id']);rest.remove(hit);members.remove(i)
+        if len(members)==1 and len(rest)==1:
+            proposals[members[0]]=(match_score(lines[members[0]].get('description'),rest[0].get('description')),rest[0]);taken.add(rest[0]['id'])
+    # V136B: the supplier wrote the fee differently but charged exactly the quoted amount
+    # ("DOMESTIC FREIGHT - LCL" = "Ocean Freight PKLG → POD", "CMC" = "Container Maintenance").
+    # Allowed only when the amount is unique on BOTH sides and nothing contradicts it.
+    pending=[(i,line) for i,line in enumerate(lines) if i not in proposals]
+    taken={q['id'] for _,q in proposals.values()}
+    available=[q for q in candidates if q.get('id') and q['id'] not in taken and q.get('total') is not None]
+    by_amount={}
+    for i,line in pending:
+        actual=numeric(line.get('netRM'))
+        if actual is None or actual<=0:continue
+        hits=[q for q in available if money_equal(actual,q['total']) and amount_match_allowed(line,q)]
+        if len(hits)==1:by_amount.setdefault(hits[0]['id'],[]).append((i,hits[0],actual))
+    for qid,owners in by_amount.items():
+        if len(owners)!=1:continue
+        i,q,actual=owners[0]
+        if sum(1 for _,l in pending if numeric(l.get('netRM')) is not None and money_equal(numeric(l.get('netRM')),actual))!=1:continue
+        proposals[i]=(max(.72,min(.89,match_score(lines[i].get('description'),q.get('matchDescription') or q.get('description')))),q)
+        lines[i]['_amountMatch']=True
+    # V164E: an invoice fee the quotation covers inside an inclusive price ("FOB charges incl. THC, B/L")
+    # links to that price. Several invoice fees may share it; they are then reviewed as one combined amount.
+    bundles=[q for q in candidates if q.get('id') and q.get('includes')]
+    if bundles:
+        for i,line in enumerate(lines):
+            if i in proposals:continue
+            hits=sorted(((included_hit(line,q),q) for q in bundles),key=lambda x:-x[0])
+            if not hits or hits[0][0]<.8:continue
+            if len(hits)>1 and hits[1][0]>=hits[0][0]-.05:continue    # two inclusive prices claim it: a person decides
+            proposals[i]=(round(min(.88,hits[0][0]),3),hits[0][1])
+            line['_includedMatch']=True
+    return proposals
+
+
+# Fee families that are the same service under a different name.
+# Different family names that are the same service. Everything else (B/L vs documentation,
+# forwarding vs customs, BAF vs FAF ...) stays distinct even when the amounts are equal.
+_AMOUNT_COMPATIBLE=[{'TRANSPORT','INLAND_TRANSPORT'}]
+def amount_match_allowed(line,q):
+    """No hard contradiction between an invoice fee and a quoted fee with the identical amount."""
+    a=line.get('description') or '';b=q.get('matchDescription') or q.get('description') or ''
+    fa,fb=_fee_family(a),_fee_family(b)
+    if fa and fb and fa!=fb and not any(fa in g and fb in g for g in _AMOUNT_COMPATIBLE):return False
+    ea=equipment_spec(' '.join(str(line.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
+    eb=equipment_spec(' '.join(str(q.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
+    if ea and eb and ea!=eb:return False
+    wa,wb=set(canonical_fee(a).split()),set(canonical_fee(b).split())
+    for pair in ({'ORIGIN','DESTINATION'},{'IMPORT','EXPORT'},{'FCL','LCL'},{'LIFT_ON','LIFT_OFF'},{'DETENTION','DEMURRAGE'}):
+        if wa & pair and wb & pair and wa & pair != wb & pair:return False
+    qty,qq=numeric(line.get('quantity')),q.get('qty')
+    if not compatible_uom(line.get('uom'),q.get('uom'),qty,qq,numeric(line.get('netRM')),q.get('total')):return False
+    return True
+
+
+def equipment_spec(value):
+    """Distinguish rated tonnage, foot length and container equipment; never conflate T and FT."""
+    return list(_equipment_spec(str(value or '')))
+
+@functools.lru_cache(maxsize=20000)
+def _equipment_spec(value):
+    text=re.sub(r'(\d)\s*[X×*]\s*(?=\d)',r'\1 X ',str(value or '').upper())
+    found=[]
+    for size,unit in re.findall(r"(?<![A-Z0-9])(\d{1,3})\s*(FT|FEET|TONNES?|TONS?|T)(?![A-Z])",text):
+        found.append((int(size),'FT' if unit in ('FT','FEET') else 'T'))
+    found += [(int(n),'HC'+dg) for n,dg in re.findall(r"(?<![A-Z0-9])(\d{2})\s*['’]?\s*H[CQ]\s*(DG)?\b",text)]
+    found += [(int(n),'GP'+dg) for n,dg in re.findall(r"(?<![A-Z0-9])(\d{2})\s*['’]?\s*(?:GP|DC|DV)\s*(DG)?\b",text)]
+    found += [(int(n),'FR') for n in re.findall(r"(?<![A-Z0-9])(\d{2})\s*['’]?\s*(?:FR|FLAT\s*RACK)\b",text)]
+    found += [(int(n),'OT') for n in re.findall(r"(?<![A-Z0-9])(\d{2})\s*['’]?\s*(?:OT|OPEN\s*TOP)\b",text)]
+    found += [(int(n),'RF') for n in re.findall(r"(?<![A-Z0-9])(\d{2})\s*['’]?\s*(?:RF|REEFER)\b",text)]
+    return tuple(sorted(set(found)))
+
+def numeric(x):
+    try:
+        y=float(x)
+        return y if math.isfinite(y) else None
+    except (TypeError,ValueError):return None
+
+def _documented_quote_identity(quotation, supplier_id, row):
+    """Evidence-specific label clarification, never a price override.
+
+    PB0818 supplied comparison PDF p1: THC 8.00; FM Global original quote p2:
+    THC Rate Increase 8.00. Outside these exact source conditions, do not
+    equate base THC with an increase. The existing quote name remains visible.
+    """
+    meta=quotation.get('meta') or {}
+    vendor=next((v.get('name') for v in quotation.get('suppliers') or [] if v.get('id')==supplier_id),'')
+    if normalized(meta.get('project'))!='PB0818' or not normalized(vendor).startswith('FM GLOBAL'):return row
+    if not re.search(r'LAHAD DATU|GAMALUX',normalized(meta.get('destination'))):return row
+    if str(meta.get('date') or '') not in ('2026-10-30','30/10/2026','30.10.2026'):return row
+    if canonical_fee(row['description'])=='TERMINAL_HANDLING' and row['rate']==8 and row['qty']==1 and row['total']==8 and normalized(row['uom']) in ('CBM','M3','WM','W M'):
+        row['matchDescription']='THC Rate Increase'
+        row['matchEvidence']='PB0818-Comparision Cost.pdf, p1 (THC) and p2 (FM Global original quote: THC Rate Increase)'
+    return row
+
+def _clean_includes(value):
+    """V164E: charges a supplier's price covers ("FOB charges incl. THC, B/L, EDI"). Names only."""
+    if not isinstance(value,list):return []
+    out=[]
+    for x in value[:30]:
+        t=' '.join(str(x or '').split())[:60]
+        if t and t.upper() not in {o.upper() for o in out}:out.append(t)
+    return out
+
+def included_hit(line,q):
+    """Best score of an invoice fee against the charges an inclusive quoted price covers."""
+    best=0.0
+    for item in (q or {}).get('includes') or []:
+        sc=match_score(line.get('description'),item)
+        if sc>best:best=sc
+    return best
+
+def bundle_combined_ok(line,quoted,peers):
+    """All invoice fees linked to one inclusive quoted price add up to that price."""
+    if not quoted or not quoted.get('includes') or quoted.get('total') is None or not peers:return False
+    group=[p for p in peers if p.get('quoteRowId') and p.get('quoteRowId')==line.get('quoteRowId')]
+    if not group or not any(p.get('id')==line.get('id') for p in group):return False
+    vals=[numeric(p.get('netRM')) for p in group]
+    if any(v is None for v in vals):return False
+    return money_equal(round(sum(vals),2),quoted['total'])
+
+def quote_rows(quotation,supplier_id):
+    out=[]
+    for section in quotation.get('sections',[]):
+        for row in section.get('rows',[]):
+            b=(row.get('bids') or {}).get(supplier_id) or {}
+            if b.get('notApplicable'):continue
+            try:
+                rate,currency=quotation_board._parse_quote_rate(b.get('rate'))
+            except (ValueError,TypeError):
+                rate,currency=None,'MYR'
+            qty,fx=numeric(b.get('qty')),numeric(b.get('fx') or 1)
+            if currency!='MYR' and (fx is None or fx<=1):rate=None
+            total=round(rate*qty*fx,2) if rate is not None and qty is not None and fx is not None and rate>=0 and qty>0 and fx>0 else None
+            out.append(_documented_quote_identity(quotation,supplier_id,{'id':str(row.get('id') or ''),'description':row.get('description') or row.get('name') or '',
+                        'section':section.get('name') or '', 'tonnage':row.get('tonnage') or '',
+                        'container':row.get('container') or '', 'lengthFt':row.get('lengthFt') or '',
+                        'uom':b.get('uom') or '', 'rate':rate,'qty':qty,'total':total,
+                        'source':b.get('sourceRef') or '','includes':_clean_includes(b.get('includes'))}))
+    return out
+
+def compatible_uom(invoice_uom,quote_uom,invoice_qty,quote_qty,actual,quoted_total):
+    """Distinguish proven unit conflicts from generic OCR units.
+
+    OCR often emits UNIT when the printed unit was not read. UNIT cannot prove
+    that CBM/TRIP/SET is wrong. Amount and qty are compared independently.
+    This does not certify that the invoice unit was correctly captured.
+    """
+    a,b=normalized(invoice_uom),normalized(quote_uom)
+    if not a or not b or a==b:return True
+    if {a,b} <= {'W M','WM','CBM','M3','RT'} and numeric(invoice_qty)==numeric(quote_qty) and numeric(invoice_qty) is not None:return True
+    if {a,b} <= {'SHP','SHIPMENT','TRIP','SET','BL','B L'} and numeric(invoice_qty)==numeric(quote_qty)==1 and numeric(actual)==numeric(quoted_total):return True
+    generic={'UNIT','EACH','EA','PCS','PIECE'}
+    one_off=generic|{'SET','LOT'}
+    if a in generic:
+        # Treat default, non-specific OCR units as unknown rather than claiming
+        # a substantive unit discrepancy. Dedicated quantity checks remain.
+        return True
+    if a in one_off and b in one_off:
+        return numeric(invoice_qty)==1 and numeric(quote_qty)==1
+    return False
+
+def _ocr_human_corrected(line):
+    """True only when a person changed the fee name. Automatic OCR clean-up (print artefacts,
+    'BLFEE' -> 'B/L FEE', '10TON' -> '10 TON') is not a correction and needs no reason."""
+    orig=line.get('originalOcrDescription')
+    if not orig:return False
+    cur=canonical_fee(line.get('description'))
+    if cur==canonical_fee(orig):return False
+    auto=line.get('autoCleanedDescription')
+    if auto is None:
+        try:
+            from invoice_scanner import polish_ocr_fee_label as _polish
+            auto=_polish(orig)
+        except Exception:
+            auto=''
+    if auto and cur==canonical_fee(auto):return False
+    return not set(cur.split())<=set(canonical_fee(orig).split())
+
+def ocr_exception_warnings(line, quoted):
+    """Keep source review notes, but do not confuse classification with a billing exception."""
+    stage_only={'Confirm origin vs destination terminal before finalizing THC', 'Confirm origin vs destination delivery stage'}
+    return [w for w in line.get('ocrWarnings') or [] if str(w).strip() not in stage_only]
+
+def evaluate_fee(line,quoted,peers=None):
+    flags=[]
+    combined=bundle_combined_ok(line,quoted,peers)
+    actual=numeric(line.get('netRM'))
+    if actual is None:flags.append('MISSING_NET')
+    if actual==0:flags.append('ZERO_NET_REVIEW')
+    if not quoted:flags.append('UNMATCHED_FEE')
+    else:
+        if quoted['total'] is None: flags.append('MISSING_QUOTED_AMOUNT')
+        elif actual is not None and not money_equal(quoted['total'],actual) and not combined:flags.append('PRICE_VARIANCE')
+        if not combined and not compatible_uom(line.get('uom'),quoted['uom'],line.get('quantity'),quoted.get('qty'),actual,quoted.get('total')):flags.append('UOM_MISMATCH')
+        if not combined and numeric(line.get('quantity')) and quoted['qty'] and abs(float(line['quantity'])-quoted['qty'])>0.0001:flags.append('QUANTITY_MISMATCH')
+        invoice_spec=equipment_spec(' '.join(str(line.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
+        quote_spec=equipment_spec(' '.join(str(quoted.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
+        if invoice_spec and quote_spec and invoice_spec!=quote_spec:flags.append('EQUIPMENT_MISMATCH')
+        for field in ('tonnage','container','lengthFt'):
+            if line.get(field) and quoted.get(field) and normalized(line[field])!=normalized(quoted[field]):flags.append('EQUIPMENT_MISMATCH')
+    if _transport_fee(line.get('description')) and not line.get('serviceEvidence') and not any(d.get('docType') in ('DO','GATE_PASS','TRIP_RECORD','POD') for d in line.get('supportDocuments') or []):
+        flags.append('SERVICE_EVIDENCE_REQUIRED')
+    if not line.get('routeVerified'):flags.append('ROUTE_REQUIRES_CONFIRMATION')
+    if equipment_spec(line.get('description')) and not line.get('equipmentVerified'):flags.append('EQUIPMENT_REQUIRES_CONFIRMATION')
+    if ocr_exception_warnings(line,quoted):flags.append('OCR_REVIEW_REQUIRED')
+    if _ocr_human_corrected(line):
+        flags.append('OCR_DESCRIPTION_CORRECTED')
+    if quoted and not any(sc>=.70 for sc,_ in ranked_matches(line,[quoted])) and not (quoted.get('includes') and included_hit(line,quoted)>=.8):
+        same_money=actual is not None and quoted.get('total') is not None and money_equal(actual,quoted['total'])
+        if not (line.get('matchBasis')=='amount' and same_money and amount_match_allowed(line,quoted)):
+            flags.append('LOW_CONFIDENCE_QUOTE_MATCH')
+    if not line.get('classificationVerified'):flags.append('CLASSIFICATION_REQUIRES_CONFIRMATION')
+    return list(dict.fromkeys(flags))
+
+def preview(invoice,quotation,supplier_id):
+    candidates=quote_rows(quotation,supplier_id)
+    output=[]
+    entries=[dict(e,description=clean(e.get('description'),900)) for e in invoice.get('fees') or [] if isinstance(e,dict)]
+    proposals=proposed_matches(entries,candidates)
+    for i,entry in enumerate(entries):
+        description=entry['description']
+        ranking=ranked_matches(entry,candidates)
+        score,proposed=proposals.get(i,(0,None))
+        code,_,_=suggest_code(description,entry.get('rawText') or '')
+        code=entry.get('code') if CODE_PATTERN.fullmatch(str(entry.get('code') or '')) else code
+        semantic=understand(description,entry.get('rawText') or '')
+        trip = entry.get('tripDetails') is True
+        detected=equipment_spec(description)
+        inferred_t=next((str(n)+'T' for n,u in detected if u=='T'),'')
+        inferred_ft=next((str(n)+'FT' for n,u in detected if u=='FT'),'')
+        inferred_hc=next((str(n)+'HC' for n,u in detected if u=='HC'),'')
+        route_guess=semantic['route']
+        printed_route=[x.strip() for x in str(entry.get('routeText') or '').split('→')] if '→' in str(entry.get('routeText') or '') else ['','']
+        # Shipment-level OCR measurements are context, not the quantity of this charge.
+        measurements=invoice.get('shipmentMeasurements') if isinstance(invoice.get('shipmentMeasurements'),dict) else {}
+        shipment_weight=measurements.get('shipmentWeightKg')
+        shipment_m3=measurements.get('shipmentVolumeM3')
+        line={'id':str(uuid.uuid4()),'page':entry.get('page') or 1,'lineNumber':entry.get('lineNumber') or i+1,
+              'description':description,'aiInterpretation':semantic,'originalOcrDescription':clean(entry.get('originalOcrDescription') or description,900),'autoCleanedDescription':clean(entry.get('autoCleanedDescription'),900) if entry.get('autoCleanedDescription') else None,'originalOcrNetRM':entry.get('netRM'),'originalOcrQuantity':entry.get('quantity') or 1,'originalOcrUom':entry.get('uom') or 'UNIT','ocrCorrections':[],'ocrCorrectionReason':'','classificationVerified':False,'amountVerified':False,'netRM':entry.get('netRM'),'quantity':entry.get('quantity') or 1,
+              'uom':entry.get('uom') or 'UNIT','code':code or '', 'tonnage':entry.get('tonnage') or inferred_t,
+              'container':entry.get('container') or inferred_hc, 'lengthFt':entry.get('lengthFt') or inferred_ft,
+              'equipmentVerified':False,
+              'equipmentDetected':clean((entry.get('equipmentDetected') or {}).get('text') if isinstance(entry.get('equipmentDetected'),dict) else '',120),
+              'quoteRowId':proposed['id'] if proposed else '', 'matchConfidence':round(min(score,1),3),'matchSource':'AI' if proposed else '',
+              'matchBasis':'included' if proposed and entry.get('_includedMatch') else ('amount' if proposed and entry.get('_amountMatch') else ('name' if proposed else '')),
+              'alternatives':[{'id':q['id'],'description':q['description'],'score':min(s,1)} for s,q in ranking[:3]],
+              'unitPrice':numeric(entry.get('unitPrice')),'currency':clean(entry.get('currency'),8),'exRate':numeric(entry.get('exRate')),
+              'routeText':clean(entry.get('routeText'),200),'deliveryOrderRefs':clean(entry.get('deliveryOrderRefs'),160),
+              'originalOcrText':clean(entry.get('rawText'),1200), 'tripDetails':trip,
+              'vehicleRegistration':clean(entry.get('vehicleRegistration'),80), 'vehicleMarker':clean(entry.get('vehicleMarker'),80),
+              'serviceDate':_invoice_header_date(entry.get('serviceDate'), 'Trip service date') if trip else '',
+              'ocrWarnings':entry.get('warnings') or [],'amountReviewSuggestion':entry.get('amountReviewSuggestion'),'reason':'','serviceEvidence':'','evidenceVerified':False,'supportDocuments':[],
+              'origin':clean(entry.get('origin') or printed_route[0] or ('' if trip else invoice.get('origin') or route_guess['origin'] or quotation.get('meta',{}).get('origin')),200),
+              'dest':clean(entry.get('dest') or printed_route[1] or ('' if trip else invoice.get('dest') or route_guess['destination'] or quotation.get('meta',{}).get('destination')),200),
+              'routeVerified':False,
+              'shipmentWeightKg':shipment_weight,'shipmentVolumeM3':shipment_m3,
+              'shipmentMeasurementEvidence':measurements.get('measurementEvidence') or [],
+              'shipmentMeasurementsVerified':False,
+              'status':'Pending','postedId':None}
+        line['_q']=proposed
+        # Invoice header routes and quotation meta are contextual suggestions, never fee-level proof.
+        line['aiInterpretation']['routeSource']='Printed fee line' if (route_guess['origin'] and route_guess['destination']) or line.get('routeText') else 'Contextual header or quotation fallback; reviewer must verify' 
+        output.append(line)
+    for line in output:
+        q=line.pop('_q',None)
+        line['flags']=evaluate_fee(line,q,output)
+        if len(line['aiInterpretation']['equipment']['tonnage'])>1 or len(line['aiInterpretation']['equipment']['lengthFt'])>1 or len(line['aiInterpretation']['equipment']['containers'])>1:
+            line['flags']=list(dict.fromkeys(line['flags']+['MULTIPLE_EQUIPMENT_REVIEW']))
+    return output
+
+def _table(conn):
+    conn.execute('CREATE TABLE IF NOT EXISTS bm_invoice_verifications (id TEXT PRIMARY KEY, quote_id TEXT NOT NULL, invoice_ref TEXT NOT NULL, supplier_id TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_bm_verify_quote ON bm_invoice_verifications(quote_id)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS bm_verification_support (id TEXT PRIMARY KEY, verification_id TEXT NOT NULL, fee_line_id TEXT NOT NULL, doc_type TEXT NOT NULL, filename TEXT NOT NULL, sha256 TEXT NOT NULL, size_bytes BIGINT NOT NULL, uploaded_at TEXT NOT NULL, uploaded_by TEXT NOT NULL)''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_bm_support_line ON bm_verification_support(verification_id, fee_line_id)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS bm_private_evidence_blobs (sha256 TEXT PRIMARY KEY, data BYTEA NOT NULL, size_bytes BIGINT NOT NULL, created_at TEXT NOT NULL)''')
+
+def _supplier_name_score(ocr_name, short, quote_name):
+    """0..1 similarity of the printed issuer and a quotation supplier column."""
+    if not quote_name:return 0.0
+    qn=normalized(quote_name);qt=set(qn.split())
+    if short and normalized(short) and (normalized(short)==qn or set(normalized(short).split())<=qt):return 1.0
+    if supplier_name_matches(ocr_name,quote_name):return max(.8,min(1.0,match_score(ocr_name,quote_name)))
+    return min(.6,match_score(ocr_name,quote_name))
+
+def suggest_quotations(invoice):
+    """V136A: AI picks the quotation + supplier column for a freshly scanned invoice.
+
+    Evidence only: printed issuer vs supplier column, project number, and how many invoice fees
+    find a confident one-to-one quoted fee (meaning AND amount, the shared matching rules).
+    Returns ranked candidates; the reviewer still confirms. Nothing is written."""
+    if not isinstance(invoice,dict):raise ValueError('Invalid request')
+    name=clean(invoice.get('supplier'),160);short=clean(invoice.get('supplierShort'),40)
+    projects={normalized(p) for p in (invoice.get('projectCandidates') or []) if normalized(p)}
+    lines=[]
+    for f in (invoice.get('fees') or [])[:80]:
+        if not isinstance(f,dict):continue
+        lines.append({'description':clean(f.get('description'),300),'netRM':numeric(f.get('netRM')),'quantity':numeric(f.get('quantity')),
+                      'uom':clean(f.get('uom'),30),'tonnage':clean(f.get('tonnage'),30),'container':clean(f.get('container'),60),'lengthFt':clean(f.get('lengthFt'),30),
+                      'tripDetails':f.get('tripDetails') is True,'origin':clean(f.get('origin'),200),'dest':clean(f.get('dest'),200)})
+    with db.connect(DB,timeout=15) as conn:
+        docs=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM quotation_documents').fetchall()]
+    out=[]
+    for doc in docs:
+        meta=doc.get('meta') or {}
+        label=' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title')))
+        project_hit=bool(projects and any(p in normalized(label).split() or p in normalized(label) for p in projects))
+        for sup in doc.get('suppliers') or []:
+            if not isinstance(sup,dict) or not sup.get('id'):continue
+            ns=_supplier_name_score(name,short,sup.get('name'))
+            rows=[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None]
+            fee_hits=len(proposed_matches(lines,rows)) if lines and rows else 0
+            amount_hits=sum(1 for l in lines if l['netRM'] and any(money_equal(l['netRM'],q['total']) for q in rows))
+            cover=fee_hits/len(lines) if lines else 0
+            score=.45*ns+.35*cover+.12*(1 if project_hit else 0)+.08*(amount_hits/len(lines) if lines else 0)
+            if ns<.5 and fee_hits<2:continue
+            reasons=[]
+            if ns>=.8:reasons.append('Supplier name matches the printed issuer')
+            elif ns>=.5:reasons.append('Supplier name is similar to the printed issuer')
+            if project_hit:reasons.append('Project number on the invoice matches this quotation')
+            if lines:reasons.append(f'{fee_hits} of {len(lines)} fees match a quoted fee')
+            if amount_hits:reasons.append(f'{amount_hits} amount(s) equal a quoted total')
+            out.append({'quotationId':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
+                        'supplierId':sup['id'],'supplierName':sup.get('name') or '','score':round(score,3),'feeMatches':fee_hits,'feeCount':len(lines),
+                        'nameScore':round(ns,2),'projectMatch':project_hit,'reasons':reasons,'updatedAt':doc.get('updatedAt') or ''})
+    out.sort(key=lambda c:(-c['score'],-c['feeMatches'],str(c['updatedAt'])),reverse=False)
+    top=out[0] if out else None
+    confident=bool(top and top['score']>=.55 and top['nameScore']>=.5 and (len(out)==1 or top['score']-out[1]['score']>=.12))
+    return {'candidates':out[:6],'confident':confident}
+
+def _quote(conn,quote_id):
+    row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(quote_id,)).fetchone()
+    if not row:raise KeyError('Quotation not found')
+    return json.loads(row[0])
+
+def _validate_identity(data):
+    if not isinstance(data,dict):raise ValueError('Invalid request')
+    ref=clean(data.get('invoiceRef'),100)
+    if not ref:raise ValueError('Invoice number required')
+    return ref
+
+def _invoice_header_date(value, label):
+    value = clean(value, 20)
+    if not value:
+        return ''
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        year, month, day = value.split('-')
+        value = f'{day}/{month}/{year}'
+    try:
+        return iso_date(value)
+    except ValueError as exc:
+        raise ValueError(f'{label} must be a valid date in DD/MM/YYYY format') from exc
+
+
+def create(data,actor):
+    if _workflow_actor(actor) not in ('user','admin'):
+        raise PermissionError('User role required to submit a new scanned invoice')
+    ref=_validate_identity(data)
+    quote_id=str(data.get('quoteId') or '');supplier_id=str(data.get('supplierId') or '')
+    if not isinstance(data.get('invoice'),dict):raise ValueError('Reviewed OCR invoice is required')
+    invoice=data['invoice']
+    if str(invoice.get('documentType') or '').upper() in ('MULTI_SUPPLIER_COMPARISON','CREDIT_NOTE','PROFORMA'):
+        raise ValueError('Comparison / Credit Note / Proforma cannot enter standard ACTUAL verification')
+    fees=invoice.get('fees')
+    if not isinstance(fees,list) or not 1<=len(fees)<=MAX_LINES:raise ValueError('Invoice must contain 1–100 fee lines')
+    if ref.casefold()!=clean(invoice.get('invoiceRef'),100).casefold():raise ValueError('Invoice number differs from scanned document')
+    if data.get('currencyConfirmedRM') is not True:
+        raise ValueError('Verify invoice NET amounts are in MYR; document any foreign-currency conversion before approval')
+    source_count=data.get('verifiedSourceFeeCount')
+    if (data.get('sourcePagesReviewed') is not True or isinstance(source_count,bool) or
+        not isinstance(source_count,(int,float)) or not math.isfinite(source_count) or
+        not float(source_count).is_integer() or int(source_count)!=len(fees)):
+        raise ValueError('Review all PDF pages and confirm the exact billable fee count')
+    if any(not isinstance(x,dict) or not isinstance(x.get('page'),int) or not 1<=x['page']<=300 for x in fees):
+        raise ValueError('OCR fee page provenance must be available for every fee line')
+    # Selecting a PDF page is not proof that the entire invoice was reviewed.
+    # Require a separate, auditable attestation for page-scoped scans.
+    source_pages=clean(data.get('sourcePageSelection'),90)
+    if source_pages:
+        if not re.fullmatch(r'\d+(?:\s*-\s*\d+)?(?:\s*,\s*\d+(?:\s*-\s*\d+)?)*', source_pages):
+            raise ValueError('Invalid source page selection')
+        if data.get('selectedInvoiceComplete') is not True:
+            raise ValueError('Selected pages must contain the complete invoice before verification')
+    evidence_id=data.get('pdfDocumentId')
+    if not isinstance(evidence_id,int) or evidence_id<1:raise ValueError('Original PDF must be saved in Evidence Library first')
+    from invoice_pdf_library import document
+    evidence_name,_=document(ROOT,evidence_id)
+    if normalized(evidence_name)!=normalized(data.get('sourceFile')):
+        raise ValueError('Original evidence filename does not match the uploaded invoice PDF')
+    with db.connect(DB,timeout=15) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        quotation=_quote(conn,quote_id)
+        supplier=next((s for s in quotation.get('suppliers',[]) if s.get('id')==supplier_id),None)
+        if not supplier:raise ValueError('Choose the supplier from the selected quotation')
+        # A finalized quotation identifies the authorized winning supplier.
+        # Comparing a different supplier is fine in a draft, but cannot be
+        # mistaken for an approved purchasing commitment.
+        winning=quotation.get('selectedSupplierId')
+        if quotation_board.current_status(quotation)=='Finalized' and winning and winning!=supplier_id:
+            raise ValueError('This supplier is not the selected supplier on the finalized quotation. Create a properly approved quotation revision.')
+        if normalized(invoice.get('supplier')) and not supplier_name_matches(invoice.get('supplier'),supplier.get('name')) and len(str(data.get('supplierMismatchReason') or '').strip())<10:
+            raise ValueError('OCR supplier differs from quotation supplier. Explain the mismatch.')
+        existing=conn.execute('SELECT id FROM bm_invoice_verifications WHERE lower(invoice_ref)=lower(?) AND quote_id=? AND supplier_id=?',(ref,quote_id,supplier_id)).fetchone()
+        if existing:raise ValueError('Invoice already in verification for this quotation and supplier')
+        now=utc();rid=str(uuid.uuid4());lines=preview(invoice,quotation,supplier_id)
+        header_dates = {
+            field: _invoice_header_date(invoice.get(field), label)
+            for field, label in (('invoiceDate', 'Invoice date'), ('serviceDate', 'Service date'),
+                                 ('deliveryDate', 'Delivery date'), ('arrivalDate', 'Arrival date'))
+        }
+        quote_meta = quotation.get('meta') or {}
+        quotation_project = clean(quote_meta.get('projectNo') or quote_meta.get('project'), 120)
+        project = clean(invoice['shipment'], 120) if 'shipment' in invoice else quotation_project
+        default_container = clean(invoice.get('defaultContainer'), 80)
+        if default_container and invoice.get('defaultContainerVerified') is not True:
+            raise ValueError('Verify the default container against the original invoice or leave it blank')
+        measurements = invoice.get('shipmentMeasurements')
+        measurements = dict(measurements) if isinstance(measurements, dict) else {}
+        raw_packages = measurements.get('shipmentPackageCount')
+        if raw_packages not in (None, ''):
+            package_count = numeric(raw_packages)
+            if (isinstance(raw_packages, bool) or package_count is None or not 1 <= package_count <= 999999999
+                    or not float(package_count).is_integer()):
+                raise ValueError('Shipment packages / cases must be a positive whole number')
+            measurements['shipmentPackageCount'] = int(package_count)
+        payload={'id':rid,'quoteId':quote_id,'quotationNumber':quotation.get('quotationNumber'),
+                 'supplierId':supplier_id,'supplier':supplier.get('name'),'invoiceRef':ref,**header_dates,
+                 'invoiceTerms':clean(invoice.get('invoiceTerms'),80),
+                 'project':project,'quotationProject':quotation_project,
+                 'defaultContainer':default_container,'defaultContainerVerified':bool(default_container),
+                 'origin':clean(quotation.get('meta',{}).get('origin'),200),'dest':clean(quotation.get('meta',{}).get('destination'),200),
+                 'pdfDocumentId':evidence_id,'sourceFile':clean(data.get('sourceFile'),180),
+                 'sourcePageSelection':source_pages,'selectedInvoiceComplete':bool(data.get('selectedInvoiceComplete')),
+                 'supplierMismatchReason':clean(data.get('supplierMismatchReason'),500),
+                 'supplierOCRName':clean(invoice.get('supplier'),200),'supplierAliasVerified':supplier_name_matches(invoice.get('supplier'),supplier.get('name')),
+                 'shipmentMeasurements':measurements,
+                 'shipmentRouteCandidate':{'origin':clean(invoice.get('origin'),200),'destination':clean(invoice.get('dest'),200), 'source':'OCR document header; fee route may differ'},
+                 'lines':lines,
+                 'workflowStage':'USER_REVIEW','workflowVersion':4,'workflowHistory':[],
+                 'quoteFeeOptions':quote_rows(quotation,supplier_id),
+                 'sourceSummary':invoice.get('summary') if isinstance(invoice.get('summary'),dict) else {},
+                 'createdAt':now,'createdBy':audit_actor.actor_name(actor),'createdByUserId':(actor or {}).get('id'),'events':[{'action':'CREATED','at':now,'by':audit_actor.actor_name(actor)}]}
+        conn.execute('INSERT INTO bm_invoice_verifications(id,quote_id,invoice_ref,supplier_id,payload,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',(rid,quote_id,ref,supplier_id,packed(payload),now,now))
+        audit_actor.log_event(conn,'invoice_verification',rid,'CREATE',actor,after={'invoiceRef':ref,'lineCount':len(lines)})
+        conn.commit()
+    return payload
+
+# Four-stage approval: OCR -> user review -> manager -> COO. These decisions
+# are separate from any Journey / ACTUAL posting or invoice payment approval.
+WORKFLOW_STAGES=('USER_REVIEW','MANAGER_REVIEW','COO_REVIEW','COO_APPROVED','RETURNED_USER','RETURNED_MANAGER')
+
+def _stage(rec):
+    return rec.get('workflowStage') or 'USER_REVIEW'
+
+def _workflow_actor(actor):
+    return (actor or {}).get('role','')
+
+# V130A: structured reason types chosen by the User in the evidence drawer.
+REASON_CATEGORIES=('RATE_REVISED','EXTRA_QUANTITY','EQUIPMENT_CHANGED','ADDITIONAL_SERVICE',
+                   'WAITING_DETENTION','TAX_INCLUDED','OCR_ERROR','AWAITING_SUPPLIER','OTHER')
+
+def explain_fee(rid,line_id,data,actor):
+    """Simple User explanation without editing verified amount, UOM, route or OCR."""
+    if _workflow_actor(actor) not in ('user','admin'):
+        raise PermissionError('Only User may explain a fee during the initial review')
+    reason=str((data or {}).get('reason') or '').strip()
+    if not 10<=len(reason)<=1500:
+        raise ValueError('Please enter a specific issue, explanation, or pending evidence request')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0])
+        if _stage(rec) not in ('USER_REVIEW','RETURNED_USER'):
+            raise PermissionError('Submitted reviews are locked. Manager must return it for changes')
+        line=next((item for item in rec.get('lines',[]) if item.get('id')==line_id),None)
+        if not line:raise KeyError('Fee line not found')
+        if line.get('status') in ('Confirmed','VerifiedQuotation'):
+            raise ValueError('Already approved fee is immutable')
+        old=line.get('reason') or ''
+        line['reason']=reason
+        line['evidencePending']=bool((data or {}).get('evidencePending',False))
+        # Older explain forms send no category: keep what the User picked before.
+        category=str((data or {}).get('reasonCategory') if 'reasonCategory' in (data or {}) else line.get('reasonCategory') or '').strip().upper()
+        if category and category not in REASON_CATEGORIES:
+            raise ValueError('Unknown reason category')
+        line['reasonCategory']=category
+        now=utc();actorname=audit_actor.actor_name(actor)
+        rec.setdefault('events',[]).append({'action':'USER_EXPLANATION','lineId':line_id,
+             'at':now,'by':actorname,'before':old,'reason':reason,'reasonCategory':category,'evidencePending':line['evidencePending']})
+        rec['events']=rec['events'][-400:]
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'USER_EXPLANATION',actor,
+             detail={'lineId':line_id,'evidencePending':line['evidencePending'],'reason':reason,'reasonCategory':category})
+        conn.commit()
+    return rec
+
+def _user_exception_needed(line, quote):
+    """An OCR placeholder UOM must not create a fake staffing task.
+
+    Compare meaningful financial/equipment evidence, not spelling differences.
+    Unknown/unsupported service remains a real issue requiring an explanation.
+    """
+    flags=set(line.get('flags') or [])
+    total=numeric(quote.get('total')) if quote else None
+    net=numeric(line.get('netRM'))
+    if not quote or total is None or net is None:
+        return True
+    if abs(net-total)>0.02:return True
+    if flags & {'EQUIPMENT_MISMATCH','UOM_MISMATCH','SERVICE_EVIDENCE_REQUIRED',
+                'OCR_REVIEW_REQUIRED','LOW_CONFIDENCE_QUOTE_MATCH'}:
+        return True
+    if 'QUANTITY_MISMATCH' in flags and normalized(line.get('uom')) not in ('','UNIT','EACH','EA','PCS','PIECE'):
+        return True
+    return False
+
+def transition_review(rid, action, data, actor):
+    if action not in ('user_complete','manager_submit','return_user','return_manager','coo_finalize'):
+        raise ValueError('Unknown review action')
+    role=_workflow_actor(actor)
+    rules={
+      'user_complete':(('USER_REVIEW','RETURNED_USER'),('user','admin'),'MANAGER_REVIEW'),
+      'manager_submit':(('MANAGER_REVIEW','RETURNED_MANAGER'),('manager','admin'),'COO_REVIEW'),
+      'return_user':(('MANAGER_REVIEW','RETURNED_MANAGER'),('manager','admin'),'RETURNED_USER'),
+      'return_manager':(('COO_REVIEW','COO_APPROVED'),('coo','admin'),'RETURNED_MANAGER'),
+      'coo_finalize':(('COO_REVIEW',),('coo','admin'),'COO_APPROVED')}
+    stages, roles, next_stage=rules[action]
+    if role not in roles:raise PermissionError('Role not permitted for this review transition')
+    reason=str((data or {}).get('reason') or '').strip()
+    if action.startswith('return_') and len(reason)<10:
+        raise ValueError('Provide a specific return reason (at least 10 characters)')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0]);current=_stage(rec)
+        if current not in stages:raise ValueError('Cannot '+action.replace('_',' ')+' while at '+current.replace('_',' '))
+        lines=rec.get('lines') or []
+        if not lines:raise ValueError('Invoice has no fee lines')
+        if action in ('user_complete','manager_submit','coo_finalize'):
+            source_check=invoice_net_reconciliation(rec)
+            if source_check['status'] in ('MISMATCH','INCOMPLETE'):
+                raise ValueError('Printed invoice NET differs from verified fee line totals; correct the scan first')
+        if action=='user_complete':
+            # AI clean matches need no repetitive checkboxes. Unresolved items
+            # must have an honest explanation OR explicit evidence-pending note.
+            missing=[]
+            quote_doc=_quote(conn,rec['quoteId'])
+            quote_options={q['id']:q for q in quote_rows(quote_doc,rec['supplierId'])}
+            for i,line in enumerate(lines,1):
+                q=quote_options.get(line.get('quoteRowId'))
+                if _user_exception_needed(line,q) and len(str(line.get('reason') or '').strip())<10 and line.get('status')!='Flagged':
+                    missing.append(str(i)+' '+str(line.get('description') or 'Fee'))
+            if missing:raise ValueError('Explain or mark evidence pending for: '+', '.join(missing[:8]))
+        if action=='coo_finalize':
+            quote=_quote(conn,rec['quoteId'])
+            current_options={x['id']:x for x in quote_rows(quote,rec['supplierId'])}
+            for line in lines:
+                if line.get('status')=='VerifiedQuotation' and line.get('quoteRowId'):
+                    actual=current_options.get(line['quoteRowId'])
+                    if not actual or line.get('approvedQuoteFingerprint')!=quote_fingerprint(actual):
+                        raise ValueError('Quotation changed after fee approval; reopen affected fee and review again')
+            not_approved=[str(i)+' '+str(x.get('description') or 'Fee') for i,x in enumerate(lines,1)
+                     if x.get('status')!='VerifiedQuotation']
+            if not_approved:raise ValueError('Review all fee decisions before final approval: '+', '.join(not_approved[:8]))
+        now=utc(); who=audit_actor.actor_name(actor)
+        if current=='COO_APPROVED' and action=='return_manager':
+            if rec.get('journeyPosting') or any(x.get('postedId') for x in lines):
+                raise ValueError('Posted invoices require a ledger correction before reopening')
+            for line in lines:
+                decision={k:line.pop(k,None) for k in ('confirmedAt','confirmedBy','reconciliationStatus',
+                         'approvedFlags','approvedQuoteFingerprint','cooOverride')}
+                line.setdefault('reviewDecisionHistory',[]).append({**decision,'reopenedAt':now,'reopenedBy':who,'reason':reason})
+                line['status']='Pending'
+                line['amountVerified']=False
+            rec.pop('cooApprovedAt',None)
+            rec.pop('cooApprovedBy',None)
+        rec['workflowStage']=next_stage;rec['workflowVersion']=4
+        entry={'action':action.upper(),'from':current,'to':next_stage,'at':now,'by':who,'reason':reason}
+        rec.setdefault('workflowHistory',[]).append(entry)
+        rec['workflowHistory']=rec['workflowHistory'][-100:]
+        rec.setdefault('events',[]).append(entry)
+        if action=='user_complete':rec['userReviewedAt']=now;rec['userReviewedBy']=who
+        if action=='manager_submit':rec['managerReviewedAt']=now;rec['managerReviewedBy']=who
+        if action=='coo_finalize':rec['cooApprovedAt']=now;rec['cooApprovedBy']=who
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_'+action.upper(),actor,
+                              detail={'from':current,'to':next_stage,'reason':reason})
+        conn.commit()
+    return rec
+
+def rematch_review(rid, actor):
+    """Refresh suggestions while retaining approved and manually selected matches."""
+    if _workflow_actor(actor) not in ('user','admin'):
+        raise PermissionError('Only User/Admin can refresh draft suggestions')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0])
+        if _stage(rec) not in ('USER_REVIEW','RETURNED_USER'):
+            raise ValueError('Only an open User review may be re-matched')
+        quote=_quote(conn,rec['quoteId'])
+        choices=quote_rows(quote,rec['supplierId'])
+        rec['quoteFeeOptions']=choices
+        lines=rec['lines']
+        eligible=[line for line in lines if line.get('status') not in ('Confirmed','VerifiedQuotation')]
+        automatic=[line for line in eligible if (not line.get('quoteRowId') and line.get('matchSource')!='Manual') or line.get('matchSource')=='AI']
+        automatic_ids={line['id'] for line in automatic}
+        consumed={line['quoteRowId'] for line in lines if line.get('quoteRowId') and line['id'] not in automatic_ids}
+        available=[q for q in choices if q['id'] not in consumed]
+        proposals=proposed_matches(automatic,available)
+        matched=0
+        for i,line in enumerate(automatic):
+            score,selected=proposals.get(i,(0,None))
+            previous=line.get('quoteRowId')
+            line['quoteRowId']=selected['id'] if selected else ''
+            line['matchSource']='AI' if selected else ''
+            inc=line.pop('_includedMatch',False)
+            line['matchBasis']='included' if selected and inc else ('amount' if selected and line.pop('_amountMatch',False) else ('name' if selected else ''))
+            line['matchConfidence']=min(score,1)
+            line['alternatives']=[{'id':q['id'],'description':q['description'],'score':min(sc,1)} for sc,q in ranked_matches(line,available)[:3]]
+            matched+=bool(selected and previous!=selected['id'])
+        for line in lines:line.pop('_amountMatch',None);line.pop('_includedMatch',None)
+        by_id={q['id']:q for q in choices}
+        for line in eligible:
+            line['flags']=evaluate_fee(line,by_id.get(line.get('quoteRowId')),lines)
+        rechecked=len(eligible)-matched
+        now=utc();rec.setdefault('events',[]).append({'action':'AI_REMATCH_SUGGESTIONS','at':now,'by':audit_actor.actor_name(actor),'matched':matched,'rechecked':rechecked})
+        rec['events']=rec['events'][-400:]
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'AI_REMATCH_SUGGESTIONS',actor,detail={'matched':matched})
+        conn.commit()
+    return {'record':rec,'matched':matched,'rechecked':rechecked}
+
+def confirm_clean_matches(rid, actor):
+    """One explicit COO/Admin action for fee rows without substantive exceptions.
+
+    Each individual decision still passes confirm_quote_fee and retains a per-line
+    audit record; mismatched fees or transport evidence are never bulk-approved.
+    """
+    if actor.get('role') not in ('coo','admin'):
+        raise PermissionError('Only COO/Admin can confirm quotation reconciliation')
+    rec=get_record(rid)
+    if _stage(rec)!='COO_REVIEW':
+        raise ValueError('Only submitted COO reviews allow bulk fee confirmation')
+    quote_rows_by_id={q['id']:q for q in rec.get('quoteFeeOptions') or []}
+    eligible=[]
+    for line in rec.get('lines') or []:
+        if line.get('status') in ('VerifiedQuotation','Confirmed'):continue
+        quote=quote_rows_by_id.get(line.get('quoteRowId'))
+        if not quote or numeric(quote.get('total')) is None or numeric(line.get('netRM')) is None:continue
+        if abs(quote['total']-numeric(line['netRM']))>.02:continue
+        if any(k in evaluate_fee(line,quote) for k in ('PRICE_VARIANCE','UNMATCHED_FEE','UOM_MISMATCH','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH','SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')):continue
+        eligible.append(line['id'])
+    confirmed=0;skipped=[]
+    for line_id in eligible:
+        try:
+            confirm_quote_fee(rid,line_id,{'acknowledge':True},actor)
+            confirmed+=1
+        except ValueError as exc:skipped.append({'lineId':line_id,'reason':str(exc)})
+    return {'record':get_record(rid),'confirmed':confirmed,'skipped':skipped}
+
+def find_existing_review(quote_id,supplier_id,invoice_ref):
+    """Read-only duplicate lookup; never overwrites prior verification decisions."""
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE quote_id=? AND supplier_id=? AND lower(invoice_ref)=lower(?) ORDER BY updated_at DESC LIMIT 1',
+                         (str(quote_id),str(supplier_id),str(invoice_ref))).fetchone()
+    return json.loads(row[0]) if row else None
+
+def records_for_quote(quote_id):
+    """1C23: every AI Verification of one quotation (id, invoice no., supplier, stage) — the quotation is finalized when
+    the COO has approved all of them."""
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        rows=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE quote_id=?',(str(quote_id),)).fetchall()
+    return [{'id':r.get('id'),'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r.get('invoiceRef'),'workflowStage':_stage(r)}
+            for (raw,) in rows for r in [json.loads(raw)]]
+
+def list_records():
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        rows=conn.execute('SELECT payload FROM bm_invoice_verifications ORDER BY created_at DESC LIMIT 200').fetchall()
+    return [{'id':r['id'],'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r['invoiceRef'],'quotationNumber':r['quotationNumber'],'supplier':r['supplier'],
+             'project':r['project'],'workflowStage':_stage(r),'lines':len(r['lines']),'confirmed':sum(x['status'] in ('Confirmed','VerifiedQuotation') for x in r['lines'])} for (raw,) in rows for r in [json.loads(raw)]]
+
+def get_record(rid):
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()
+    if not row:raise KeyError('Verification not found')
+    return json.loads(row[0])
+
+
+def journey_codes():
+    with db.connect(DB,timeout=15) as conn:
+        allowed,_,_=_known_codes(conn)
+        return allowed
+
+def _known_codes(conn):
+    allowed={x['code']:x.get('service','') for x in json.loads((ROOT/'data'/'Audited_Fee_Data.json').read_text(encoding='utf8')) if x.get('code')}
+    row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+    state=json.loads(row[0]) if row else {'version':2,'overrides':{},'archived':{},'history':[]}
+    tax=state.get('taxonomy') or {}
+    for code,name in (tax.get('services') or {}).items():
+        if CODE_PATTERN.fullmatch(code) and isinstance(name,str) and name.strip():allowed[code]=name
+    return allowed,state,row
+
+def _support_line(conn,rid,line_id):
+    row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()
+    if not row:raise KeyError('Verification not found')
+    rec=json.loads(row[0]);line=next((v for v in rec['lines'] if v['id']==line_id),None)
+    if not line:raise KeyError('Fee line not found')
+    return rec,line
+
+def add_support(rid,line_id,data,actor):
+    """Attach immutable scanned supporting bytes to a specific fee in shared PostgreSQL.
+
+    Do not treat upload as proof of service: authorized reviewer must inspect it.
+    """
+    if not isinstance(data,dict):raise ValueError('Invalid supporting document')
+    doc_type=str(data.get('docType') or '').upper()
+    if doc_type not in SUPPORT_TYPES:raise ValueError('Choose a valid evidence type')
+    filename=clean(data.get('filename'),120)
+    if not filename or '/' in filename or '\\' in filename or filename.startswith('.'):
+        raise ValueError('Invalid evidence filename')
+    ext=Path(filename).suffix.lower()
+    if ext not in ('.pdf','.png','.jpg','.jpeg'):raise ValueError('Upload PDF, PNG or JPEG evidence only')
+    raw=data.get('contentBase64')
+    if not isinstance(raw,str) or len(raw)>12*1024*1024:raise ValueError('Evidence exceeds upload limit')
+    try:blob=base64.b64decode(raw,validate=True)
+    except (ValueError,binascii.Error):raise ValueError('Invalid evidence encoding')
+    if not 16<=len(blob)<=MAX_SUPPORT_BYTES:raise ValueError('Evidence must be under 8 MB')
+    valid=blob.startswith(b'%PDF-') if ext=='.pdf' else (blob.startswith(b'\x89PNG\r\n\x1a\n') if ext=='.png' else blob.startswith(b'\xff\xd8\xff'))
+    if not valid:raise ValueError('Evidence content does not match its file type')
+    digest=hashlib.sha256(blob).hexdigest();now=utc();sid=str(uuid.uuid4())
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        rec,line=_support_line(conn,rid,line_id)
+        role=_workflow_actor(actor);stage=_stage(rec)
+        if stage in ('COO_REVIEW','COO_APPROVED') or (stage in ('MANAGER_REVIEW','RETURNED_MANAGER') and role not in ('manager','admin')):
+            raise PermissionError('Return this invoice to the responsible reviewer before adding evidence')
+        if line['status']=='Confirmed':raise ValueError('Confirmed fee evidence cannot be changed')
+        if len(line.get('supportDocuments') or [])>=12:raise ValueError('Maximum 12 evidence documents per fee')
+        import cloud_store;cloud_store.save_blob(conn,digest,blob,now)
+        conn.execute('INSERT INTO bm_verification_support(id,verification_id,fee_line_id,doc_type,filename,sha256,size_bytes,uploaded_at,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?)',
+                     (sid,rid,line_id,doc_type,filename,digest,len(blob),now,audit_actor.actor_name(actor)))
+        line.setdefault('supportDocuments',[]).append({'id':sid,'docType':doc_type,'filename':filename,'sha256':digest,'sizeBytes':len(blob),'uploadedAt':now})
+        line['evidenceVerified']=False
+        rec['events'].append({'action':'SUPPORT_ADDED','lineId':line_id,'evidenceId':sid,'at':now,'by':audit_actor.actor_name(actor)})
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'SUPPORT_ADDED',actor,detail={'lineId':line_id,'evidenceId':sid,'sha256':digest})
+        conn.commit()
+    return {'record':rec,'evidenceId':sid}
+
+def support_file(rid,line_id,support_id):
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        rec,line=_support_line(conn,rid,line_id)
+        evidence=next((d for d in line.get('supportDocuments',[]) if d['id']==support_id),None)
+        if not evidence:raise KeyError('Evidence not found')
+        import cloud_store;blob=cloud_store.load_blob(conn,evidence['sha256'])
+    if blob is None:raise ValueError('Supporting document is missing from shared storage')
+    if hashlib.sha256(blob).hexdigest()!=evidence['sha256']:raise ValueError('Supporting evidence integrity check failed')
+    return evidence['filename'],blob
+
+def invoice_net_reconciliation(record, override=None):
+    """Compare all extracted fee NET amounts to a printed invoice NET total.
+
+    Only evaluates when the source states a numeric NET. Incomplete/ambiguous
+    source totals are not silently declared verified.
+    """
+    printed=numeric((record.get('sourceSummary') or {}).get('netRM'))
+    if printed is None:
+        return {'status':'NO_PRINTED_NET', 'printedNet':None,'calculatedNet':None}
+    amounts=[]
+    for row in record.get('lines') or []:
+        check=override if override and row.get('id')==override.get('id') else row
+        value=numeric(check.get('netRM'))
+        if value is None:
+            return {'status':'INCOMPLETE', 'printedNet':printed,'calculatedNet':None}
+        amounts.append(value)
+    calculated=round(sum(amounts),2)
+    return {'status':'MATCH' if abs(calculated-printed)<=0.03 else 'MISMATCH',
+            'printedNet':printed,'calculatedNet':calculated,
+            'difference':round(calculated-printed,2)}
+
+
+def quote_fingerprint(quote_row):
+    if quote_row is None:return None
+    canonical={k:quote_row.get(k) for k in
+        ('id','description','tonnage','container','lengthFt','uom','rate','qty','total')}
+    return hashlib.sha256(packed(canonical).encode('utf-8')).hexdigest()
+
+
+def reopen_quote_fee(rid, line_id, data, actor):
+    """Reopen a quote-only decision, preserving the previous sign-off in audit."""
+    if actor.get('role') not in ('coo','admin'):
+        raise PermissionError('Only COO/Admin can reopen a confirmed reconciliation')
+    reason=str((data or {}).get('reason') or '').strip()
+    if not 10<=len(reason)<=1000:
+        raise ValueError('Provide a reason for reopening (10–1000 characters)')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        rec,line=_support_line(conn,rid,line_id)
+        if _stage(rec)!='COO_REVIEW':
+            raise ValueError('COO fee approval is available only after Manager submits the invoice')
+        if line.get('status')!='VerifiedQuotation':
+            raise ValueError('Only quotation-only reconciliations can be reopened')
+        now=utc()
+        line.setdefault('reviewDecisionHistory',[]).append({
+            'status':line.get('reconciliationStatus'),
+            'confirmedBy':line.get('confirmedBy'),
+            'confirmedAt':line.get('confirmedAt'),
+            'approvedQuoteFingerprint':line.get('approvedQuoteFingerprint'),
+            'reopenedBy':audit_actor.actor_name(actor), 'reopenedAt':now, 'reason':reason})
+        line['reviewDecisionHistory']=line['reviewDecisionHistory'][-25:]
+        line['status']='Pending';line['reconciliationStatus']='';line['approvedQuoteFingerprint']=None
+        line['confirmedBy']=None;line['confirmedAt']=None;line['amountVerified']=False
+        line['reason']=reason
+        rec.setdefault('events',[]).append({'action':'REOPEN_RECONCILIATION',
+            'lineId':line_id,'reason':reason,'at':now,'by':audit_actor.actor_name(actor)})
+        rec['events']=rec['events'][-400:]
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',
+            (packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'REOPEN_RECONCILIATION',actor,
+                              detail={'lineId':line_id,'reason':reason})
+        conn.commit()
+    return rec
+
+
+_HARD_BLOCKERS=('Quotation fee no longer exists for this supplier','Verify invoice NET and positive quantity before confirmation','Correct or confirm fee description first','Invoice printed NET does not reconcile with all fee rows')
+_TRIP_WORDS={'HAULAGE','TRANSPORT','TRANSPORTATION','TRUCK','LORRY','WAITING','UNSTUFFING'}
+
+def _transport_fee(description):
+    return bool(tokens(description) & _TRIP_WORDS) or _fee_family(description)=='INLAND_TRANSPORT'
+
+
+def _confirm_blockers(rec,line,options,summary=None):
+    """Every rule that stops a COO fee approval, in the order they are enforced.
+    Shared by confirm_quote_fee (enforcement) and annotate_blockers (shown to reviewers early)."""
+    out=[]
+    selected=next((x for x in options if x['id']==line.get('quoteRowId')),None)
+    if line.get('quoteRowId') and selected is None:
+        out.append('Quotation fee no longer exists for this supplier')
+    net=numeric(line.get('netRM'));qty=numeric(line.get('quantity'))
+    if net is None or net<0 or qty is None or qty<=0:
+        out.append('Verify invoice NET and positive quantity before confirmation')
+    if not line.get('description') or not str(line['description']).strip():
+        out.append('Correct or confirm fee description first')
+    # Original OCR corrections must retain their reason.
+    elif _ocr_human_corrected(line) and len(str(line.get('ocrCorrectionReason') or '').strip())<10:
+        out.append('Explain OCR description correction')
+    summary=summary or invoice_net_reconciliation(rec)
+    if summary['status'] in ('MISMATCH','INCOMPLETE'):
+        out.append('Invoice printed NET does not reconcile with all fee rows')
+    flags=evaluate_fee(line,selected,rec.get('lines'))
+    critical=[x for x in flags if x in ('UNMATCHED_FEE','PRICE_VARIANCE','UOM_MISMATCH','QUANTITY_MISMATCH',
+        'EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH',
+        'SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')]
+    reason=str(line.get('reason') or '').strip()
+    if critical and len(reason)<10:
+        out.append('Explain exceptions or flag the fee for more evidence')
+    if _transport_fee(line.get('description')):
+        evidence=line.get('supportDocuments') or []
+        if not any(x.get('docType') in ('DO','GATE_PASS','TRIP_RECORD','POD') for x in evidence):
+            out.append('Transport charge requires an attached DO, Gate Pass, Trip Record or POD')
+        elif not line.get('evidenceVerified'):
+            out.append('Reviewer must inspect the uploaded transport evidence')
+    if not line.get('quoteRowId') and len(reason)<10 and 'Explain exceptions or flag the fee for more evidence' not in out:
+        out.append('Unquoted fee requires an explicit explanation')
+    return out
+
+def annotate_blockers(rec):
+    """Adds line['approvalBlockers'] (response only, never stored) so User / Manager / COO
+    see in advance exactly what would stop the COO approval of each fee."""
+    if not isinstance(rec,dict) or not isinstance(rec.get('lines'),list):return rec
+    try:
+        with db.connect(DB,timeout=20) as conn:
+            options=quote_rows(_quote(conn,rec.get('quoteId')),rec.get('supplierId'))
+        summary=invoice_net_reconciliation(rec)
+    except Exception:
+        return rec
+    for line in rec['lines']:
+        if not isinstance(line,dict):continue
+        try:line['approvalBlockers']=[] if line.get('status') in ('Confirmed','VerifiedQuotation') else _confirm_blockers(rec,line,options,summary)
+        except Exception:line['approvalBlockers']=[]
+    return rec
+
+def confirm_quote_fee(rid, line_id, data, actor):
+    """COO/Admin fee-level reconciliation decision. NEVER posts ACTUAL to Journey.
+
+    The previously used confirm-and-post endpoint is disabled at the HTTP layer.
+    Approval is stored only in bm_invoice_verifications with an audit event.
+    """
+    if actor.get('role') not in ('coo', 'admin'):
+        raise PermissionError('Only COO/Admin can confirm reconciliation')
+    if not isinstance(data,dict) or data.get('acknowledge') is not True:
+        raise ValueError('Review PDF, amount, quotation comparison and exceptions before confirming')
+    with db.connect(DB, timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        rec,line=_support_line(conn,rid,line_id)
+        if _stage(rec)!='COO_REVIEW':
+            raise ValueError('Only submitted COO reviews allow fee-level approvals')
+        if line.get('status') in ('Confirmed','VerifiedQuotation'):
+            raise ValueError('Fee already confirmed; cannot approve twice')
+        q=_quote(conn,rec['quoteId'])
+        options=quote_rows(q,rec['supplierId'])
+        selected=next((x for x in options if x['id']==line.get('quoteRowId')),None)
+        blockers=_confirm_blockers(rec,line,options)
+        override_note=str(data.get('overrideNote') or '').strip()
+        if blockers and data.get('override') is True:
+            # V132D: the COO may accept the User's explanation / proof and approve anyway, with a written
+            # note. Facts that make the approval meaningless (no amount, no description, quote deleted,
+            # invoice rows not adding up to the printed NET) can never be overridden.
+            hard=[b for b in blockers if b in _HARD_BLOCKERS]
+            if hard:raise ValueError(hard[0])
+            if len(override_note)<10:raise ValueError('Write why you approve despite the open point (at least 10 characters)')
+            line['cooOverride']={'note':override_note[:500],'blockers':blockers,'at':utc(),'by':audit_actor.actor_name(actor)}
+            if any('transport evidence' in b or 'Transport charge requires' in b for b in blockers):
+                line['evidenceVerified']=True;line['evidenceVerifiedBy']=audit_actor.actor_name(actor)
+            if not str(line.get('reason') or '').strip():line['reason']='COO: '+override_note[:480]
+            if any('OCR description' in b for b in blockers) and len(str(line.get('ocrCorrectionReason') or '').strip())<10:
+                line['ocrCorrectionReason']='COO accepted: '+override_note[:480]
+            blockers=[]
+        if blockers:
+            raise ValueError(blockers[0])
+        net=numeric(line.get('netRM'))
+        flags=evaluate_fee(line,selected,rec.get('lines'))
+        critical=[x for x in flags if x in ('UNMATCHED_FEE','PRICE_VARIANCE','UOM_MISMATCH','QUANTITY_MISMATCH',
+            'EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH',
+            'SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')]
+        now=utc()
+        line['amountVerified']=True
+        line['status']='VerifiedQuotation'
+        # V130A: "variance" means a commercial difference only. OCR / match-confidence /
+        # proof notes are approved "with notes" so the COO is not told a price differs when it does not.
+        commercial={'UNMATCHED_FEE','PRICE_VARIANCE','UOM_MISMATCH','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT'}
+        line['reconciliationStatus']='CONFIRMED_WITH_VARIANCE' if set(critical)&commercial else 'CONFIRMED_WITH_NOTES' if critical else 'CONFIRMED_MATCHED'
+        line['approvedFlags']=critical
+        line['confirmedAt']=now
+        line['confirmedBy']=audit_actor.actor_name(actor)
+        line['postedId']=None
+        line['journeyPosted']=False
+        # Protect green quotation ticks from becoming stale if its rate, qty,
+        # UOM, description or equipment is edited after reconciliation.
+        line['approvedQuoteFingerprint']=quote_fingerprint(selected) if selected else None
+        line['flags']=flags
+        rec.setdefault('events',[]).append({'action':'CONFIRM_RECONCILIATION_ONLY','lineId':line_id,'cooOverride':line.get('cooOverride'),
+            'quoteRowId':line.get('quoteRowId'), 'netRM':net,'flags':critical,'at':now,
+            'by':audit_actor.actor_name(actor),'journeyPosted':False})
+        rec['events']=rec['events'][-400:]
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',
+                     (packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'CONFIRM_RECONCILIATION_ONLY',actor,
+            detail={'lineId':line_id,'quoteRowId':line.get('quoteRowId'),'netRM':net,'journeyPosted':False})
+        conn.commit()
+    return rec
+
+
+def quotation_reconciliation_summary(quote_id):
+    """Supplier-specific fee checks for the Quotation worksheet; no ACTUAL changes."""
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        rows=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE quote_id=? ORDER BY updated_at DESC,id',(quote_id,)).fetchall()
+        quote=_quote(conn,quote_id)
+    result=[]
+    reviews=[]
+    # Read current quotation snapshot so an edited quoted amount cannot keep
+    # displaying an outdated green confirmation tick.
+    current_rows={}
+    for supplier in quote.get('suppliers') or []:
+        for q in quote_rows(quote,supplier.get('id')):
+            current_rows[(supplier.get('id'),q['id'])]=quote_fingerprint(q)
+    for (raw,) in rows:
+        rec=json.loads(raw)
+        reviews.append({'id':rec['id'],'supplierId':rec.get('supplierId'),'supplier':rec.get('supplier'),
+                        'invoiceRef':rec.get('invoiceRef'),'stage':_stage(rec),'journeyPosting':rec.get('journeyPosting')})
+        for line in rec.get('lines',[]):
+            if line.get('status') not in ('VerifiedQuotation','Flagged') and not line.get('quoteRowId'):continue
+            status=line.get('status') or 'Pending'
+            if status=='VerifiedQuotation' and line.get('quoteRowId'):
+                key=(rec.get('supplierId'),line.get('quoteRowId'))
+                saved=line.get('approvedQuoteFingerprint')
+                # Legacy approvals without a snapshot cannot be certified as current.
+                if not saved or saved!=current_rows.get(key):status='STALE_REVIEW'
+            result.append({'quoteRowId':line.get('quoteRowId') or '', 'supplierId':rec.get('supplierId'),
+                'status':status,'workflowStage':_stage(rec),'reconciliationStatus':line.get('reconciliationStatus') or '',
+                'invoiceRef':rec.get('invoiceRef'), 'invoiceFee':line.get('description'),
+                'netRM':line.get('netRM'),'reason':line.get('reason') or '',
+                'confirmedAt':line.get('confirmedAt'),'reviewId':rec.get('id'),
+                'reviewLineId':line.get('id')})
+    return {'lines':result,'reviews':reviews}
+
+def flag_line(rid,line_id,data,actor):
+    """COO/Admin can hold a bad OCR fee without requiring a plausible amount or route.
+
+    Flagging NEVER posts ACTUAL and is safe even when OCR returned empty NET.
+    """
+    if actor.get('role') not in ('admin','coo'):
+        raise PermissionError('COO or Admin only')
+    reason=str((data or {}).get('reason') or '').strip()
+    if len(reason)<10 or len(reason)>1500:
+        raise ValueError('Provide a concrete flag reason (10–1500 characters)')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0]);line=next((x for x in rec.get('lines',[]) if x.get('id')==line_id),None)
+        if _stage(rec)!='COO_REVIEW':raise ValueError('COO can request an explanation only during COO review')
+        if not line:raise KeyError('Fee not found')
+        if line.get('status') in ('Confirmed','VerifiedQuotation'):
+            raise ValueError('Confirmed ACTUAL cannot be flagged; follow a reversal and re-review procedure')
+        line['status']='Flagged';line['reason']=reason
+        now=utc();rec.setdefault('events',[]).append({'action':'FLAG_FOR_REVIEW','lineId':line_id,'reason':reason,'at':now,'by':audit_actor.actor_name(actor)})
+        rec['events']=rec['events'][-400:]
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'FLAG_FOR_REVIEW',actor,detail={'lineId':line_id,'reason':reason})
+        conn.commit()
+    return rec
+
+def update_line(rid,line_id,data,actor):
+    if not isinstance(data,dict):raise ValueError('Invalid line update')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0]);line=next((v for v in rec['lines'] if v['id']==line_id),None)
+        stage=_stage(rec);role=_workflow_actor(actor)
+        if stage in ('COO_REVIEW','COO_APPROVED'):
+            raise PermissionError('Submitted COO review is immutable; return to Manager for source corrections')
+        if stage in ('MANAGER_REVIEW','RETURNED_MANAGER') and role not in ('manager','admin'):
+            raise PermissionError('Manager review is read-only to User')
+        if not line:raise KeyError('Fee line not found')
+        if line['status'] in ('Confirmed','VerifiedQuotation'):raise ValueError('Confirmed reconciliation is immutable. Open a new review revision.')
+        quotation=_quote(conn,rec['quoteId']);qrows=quote_rows(quotation,rec['supplierId'])
+        q=next((r for r in qrows if r['id']==data.get('quoteRowId',line.get('quoteRowId'))),None)
+        fields=('description','netRM','quantity','uom','code','tonnage','container','lengthFt','quoteRowId','reason','ocrCorrectionReason','classificationVerified','amountVerified','serviceEvidence','origin','dest','routeVerified','equipmentVerified','evidenceVerified','shipmentWeightKg','shipmentVolumeM3','shipmentMeasurementsVerified')
+        if line.get('tripDetails'):
+            fields+=('deliveryOrderRefs','vehicleRegistration','vehicleMarker','serviceDate')
+            data=dict(data)
+            for key, limit in (('deliveryOrderRefs',160),('vehicleRegistration',80),('vehicleMarker',80)):
+                if key in data:data[key]=clean(data[key],limit)
+            if 'serviceDate' in data:
+                data['serviceDate']=_invoice_header_date(data['serviceDate'],'Trip service date')
+        route_fields=('origin','dest')
+        equip_fields=('description','tonnage','container','lengthFt','quantity','uom')
+        money_fields=('netRM','code','quoteRowId')
+        measurement_fields=('shipmentWeightKg','shipmentVolumeM3')
+        def changed(names):
+            for k in names:
+                if k not in data:continue
+                before,after=line.get(k),data[k]
+                if k in ('netRM','quantity'):
+                    if numeric(before) is not None and numeric(after) is not None and abs(numeric(before)-numeric(after))<0.000001:
+                        continue
+                if str(before if before is not None else '').strip()!=str(after if after is not None else '').strip():
+                    return True
+            return False
+        description_changed=changed(('description',))
+        code_changed=changed(('code',))
+        route_changed=changed(route_fields)
+        equipment_changed=changed(equip_fields)
+        money_changed=changed(money_fields)
+        measurement_changed=changed(measurement_fields)
+        trip_changed=line.get('tripDetails') and changed(('deliveryOrderRefs','vehicleRegistration','vehicleMarker','serviceDate'))
+        if description_changed:
+            old_match=line.get('quoteRowId') or ''
+            candidate=data.get('quoteRowId',old_match) or ''
+            # A corrected OCR label must NOT inherit the old B/L quotation match.
+            # Reviewer may explicitly select a different quotation row, otherwise clear it.
+            if candidate==old_match and old_match:
+                data={**data,'quoteRowId':''}
+                q=None
+            # Re-classify from corrected text, but leave final sign-off to the reviewer.
+            suggested,_,_=suggest_code(str(data.get('description') or ''),'')
+            prior_code=str(line.get('code') or '')
+            if str(data.get('code',prior_code) or '')==prior_code and suggested and CODE_PATTERN.fullmatch(str(suggested)):
+                data={**data,'code':suggested}
+            previous=line.get('description') or ''
+            fresh=str(data.get('description') or '')
+            reason=str(data.get('ocrCorrectionReason') or '').strip()
+            if len(reason)<10:raise ValueError('Explain OCR description correction (at least 10 characters)')
+            changes=line.setdefault('ocrCorrections',[])
+            changes.append({'before':previous,'after':fresh,'reason':reason[:500],
+                            'at':utc(),'by':audit_actor.actor_name(actor)})
+            line['ocrCorrections']=changes[-30:]
+        # Financial and quantity edits require an auditable reason. Never replace raw OCR evidence.
+        ocr_numeric_changes=[]
+        for key in ('netRM','quantity','uom'):
+            if key not in data:continue
+            before,after=line.get(key),data[key]
+            if key in ('netRM','quantity') and numeric(before) is not None and numeric(after) is not None and abs(numeric(before)-numeric(after))<0.000001:continue
+            if str(before if before is not None else '')!=str(after if after is not None else ''):
+                ocr_numeric_changes.append({'field':key,'before':before,'after':after})
+        if ocr_numeric_changes:
+            correction_reason=str(data.get('ocrCorrectionReason') or '').strip()
+            if len(correction_reason)<10:raise ValueError('Explain NET, QTY or UOM correction with reference to original PDF (at least 10 characters)')
+            changes=line.setdefault('ocrCorrections',[])
+            changes.extend({'field':c['field'],'before':c['before'],'after':c['after'],'reason':correction_reason[:500],'at':utc(),'by':audit_actor.actor_name(actor)} for c in ocr_numeric_changes)
+            line['ocrCorrections']=changes[-60:]
+        if 'quoteRowId' in data and (data['quoteRowId']!=line.get('quoteRowId') or not data['quoteRowId']):
+            line['matchSource']='Manual' if not description_changed or data['quoteRowId'] else ''
+        for k in fields:
+            if k in data:line[k]=data[k]
+        if measurement_changed:line['shipmentMeasurementsVerified']=False
+        if route_changed:line['routeVerified']=False
+        if equipment_changed:line['equipmentVerified']=False
+        if route_changed or equipment_changed or money_changed or measurement_changed or trip_changed:
+            line['evidenceVerified']=False
+        if money_changed or description_changed:
+            line['amountVerified']=False
+        if description_changed or code_changed:
+            line['classificationVerified']=False
+        if len(str(line.get('description') or ''))<2:raise ValueError('Description required')
+        if not all(isinstance(line.get(k),str) and 1<len(line[k].strip())<=200 for k in ('origin','dest')):
+            raise ValueError('Fee-level Origin and Destination required')
+        if not isinstance(line.get('routeVerified'),bool) or not isinstance(line.get('equipmentVerified'),bool):
+            raise ValueError('Route/equipment verification must be true or false')
+        if len(str(line.get('reason') or ''))>1500 or len(str(line.get('serviceEvidence') or ''))>1500 or len(str(line.get('ocrCorrectionReason') or ''))>500:raise ValueError('Explanation exceeds limit')
+        if not isinstance(line.get('classificationVerified',False),bool):raise ValueError('Service code verification must be true or false')
+        if not isinstance(line.get('amountVerified',False),bool):raise ValueError('Printed NET verification must be a boolean')
+        for key,maximum in (('shipmentWeightKg',1000000000),('shipmentVolumeM3',100000000)):
+            val=line.get(key)
+            if val is None or str(val).strip()=='':
+                line[key]=None
+            else:
+                parsed=numeric(val)
+                if parsed is None or not math.isfinite(parsed) or not 0<parsed<=maximum:
+                    raise ValueError('Invalid '+key+'; enter a positive shipment measurement or leave it blank')
+                line[key]=parsed
+        if not isinstance(line.get('shipmentMeasurementsVerified',False),bool):
+            raise ValueError('Shipment measurement verification must be true or false')
+        valid=amount(line.get('netRM'))
+        qty=numeric(line.get('quantity'))
+        if qty is None or qty<=0 or qty>100000:raise ValueError('Valid positive quantity required')
+        line['quantity']=qty;line['netRM']=valid
+        allowed,_,_=_known_codes(conn)
+        code=str(line.get('code') or '').upper()
+        if code not in allowed:raise ValueError('Choose a valid Journey service code')
+        line['code']=code
+        if line.get('quoteRowId') and not q:raise ValueError('Quotation fee does not exist for selected supplier')
+        line['flags']=evaluate_fee(line,q,rec.get('lines'))
+        reconcile=invoice_net_reconciliation(rec,line)
+        if reconcile['status']=='MISMATCH':
+            line['flags'].append('PRINTED_INVOICE_NET_MISMATCH')
+        line['status']='Pending'
+        now=utc()
+        rec['events'].append({'action':'EDIT','lineId':line_id,'at':now,'by':audit_actor.actor_name(actor)})
+        rec['events']=rec['events'][-400:]
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'EDIT',actor,detail={'lineId':line_id,'netRM':valid})
+        conn.commit()
+    return rec
+
+
+def _journey_fee(rec, line, service, fee_id, actor, now):
+    rid,line_id=rec['id'],line['id']
+    code,valid,qty=line['code'],amount(line['netRM']),line['quantity']
+    packages = (rec.get('shipmentMeasurements') or {}).get('shipmentPackageCount')
+    container = rec.get('defaultContainer','') if rec.get('defaultContainerVerified') else ''
+    # 1C23: same field set as an Invoice Intelligence import (project no., legacy shipment, road km,
+    # import key, invoice reconciliation) so a fee added from AI Verification looks the same in Journey.
+    recon=invoice_net_reconciliation(rec)
+    road_km=line.get('roadKm')
+    import_key=hashlib.sha256('|'.join([normalized(rec['invoiceRef']).replace(' ',''),str(line.get('page') or 1),str(line.get('lineNumber') or ''),
+        clean(line['description'],900).casefold(),f"{valid or 0:.2f}",str(rec['project']).casefold()]).encode()).hexdigest()
+    extra={'legacyShipment':rec.get('legacyShipment') or '','quoteDate':'','importKey':import_key,
+           'invoiceReconciliation':{'approvedNetRM':recon.get('calculatedNet'),'printedNetRM':recon.get('printedNet'),
+                                    'differenceRM':recon.get('difference'),'explicitMismatchAccepted':False}}
+    if road_km:
+        extra['roadKm']=road_km
+    fee={'id':fee_id,'basis':'ACTUAL','shipment':rec['project'],'projectNo':'MP0815' if str(rec['project']).startswith('MP0815-') else rec['project'],
+            'supplier':rec['supplier'],'stage':code[:2],'code':code,'service':service,
+            'description':clean(line['description'],900),'displayDescription':clean(line['description'],900),
+            'invoiceRef':rec['invoiceRef'],'invoiceDate':rec.get('invoiceDate') or '',
+            **{key:line.get(key) or ('' if line.get('tripDetails') else rec.get(key)) or '' for key in ('serviceDate','deliveryDate','arrivalDate')},
+            **({key:line.get(key,'') for key in ('deliveryOrderRefs','vehicleRegistration','vehicleMarker')} if line.get('tripDetails') else {}),
+            'shipmentPackageCount':packages,'defaultContainer':container,
+            'netRM':valid,'sstRM':line.get('_sstRM'),'grossRM':round(valid+line['_sstRM'],2) if line.get('_sstRM') is not None and valid is not None else None,'quantity':qty,'uom':clean(line.get('uom') or 'UNIT',32),
+            'origin':clean(line['origin'],200),'dest':clean(line['dest'],200),
+            'routeText':clean(line['origin'],200)+' → '+clean(line['dest'],200),
+            'routeEvidence':'FEE_LEVEL_VERIFIED_AT_JOURNEY_POSTING','equipmentEvidence':'HUMAN_VERIFIED_FROM_INVOICE','container':clean(line.get('container'),80),
+            'tonnage':clean(line.get('tonnage'),80),
+            'lengthFt':clean(line.get('lengthFt'),80),
+            'shipmentWeightKg':line.get('shipmentWeightKg'),
+            'shipmentVolumeM3':line.get('shipmentVolumeM3'),
+            'weightKg':line.get('shipmentWeightKg'),'measurementM3':line.get('shipmentVolumeM3'),
+            'measurementScope':'SHIPMENT_LEVEL_CONTEXT_NOT_FEE_QUANTITY',
+            'shipmentMeasurementsVerified':bool(line.get('shipmentMeasurementsVerified')),
+            'measurementEvidence':line.get('shipmentMeasurementEvidence') or [],
+            'shipmentAnchors':{'shipmentWeightKg':line.get('shipmentWeightKg'),
+                'shipmentVolumeM3':line.get('shipmentVolumeM3'),
+                'shipmentPackageCount':packages,'defaultContainer':container,
+                'shipmentAnchorEvidence':line.get('shipmentMeasurementEvidence') or [],
+                'measurementScope':'WHOLE_INVOICE_SHIPMENT_NOT_PER_FEE',
+                'measurementSource':'OCR_CANDIDATE_HUMAN_VERIFIED'},
+            'anchors':{'weightKg':line.get('shipmentWeightKg'),
+                'volumeM3':line.get('shipmentVolumeM3'),
+                'vehicleRatedTonnage':clean(line.get('tonnage'),80),
+                'vehicleLengthFt':clean(line.get('lengthFt'),80),
+                'loadPoint':clean(line.get('origin'),200),
+                'unloadPoint':clean(line.get('dest'),200),
+                'anchorEvidence':'Original invoice and reviewer verification'},
+            'source':'AI Invoice Verification · COO/Admin confirmed',
+            'sourceDocument':rec['sourceFile'],'sourcePages':str(line.get('page') or ''),
+            'supportDocuments':line.get('supportDocuments') or [],'evidenceVerified':line.get('evidenceVerified',False),
+            'pdfDocumentId':rec['pdfDocumentId'],'quotationNumber':rec.get('quotationNumber'),
+            'verificationId':rid,'verificationLineId':line_id,'quotationFeeId':line.get('quoteRowId'),
+            'originalOcrDescription':line.get('originalOcrDescription'),'ocrCorrections':line.get('ocrCorrections',[]),'classificationVerified':True,'quoteApprovalBy':line.get('confirmedBy'),
+            'cooOverride':line.get('cooOverride'),
+            'amountQuality':'HUMAN_CONFIRMED_AGAINST_ORIGINAL_PDF','status':'VERIFIED','auditStatus':'COO_ADMIN_CONFIRMED',
+            # V139A: same detail set as ledger / Excel fees (supplier name, terms, route as printed,
+            # SST / gross, date provenance, equipment label, evidence note).
+            'supplierFull':clean(rec.get('supplierOCRName') or rec.get('supplier'),200),
+            'invoiceTerms':clean(rec.get('invoiceTerms'),80),'invoiceTermType':'Payment' if rec.get('invoiceTerms') else '',
+            'invoiceTermEvidence':('Verified original PDF: '+str(rec.get('sourceFile') or '')+', page '+str(line.get('page') or 1)) if rec.get('invoiceTerms') else '',
+            'sourceFrom':clean(line.get('origin') if line.get('tripDetails') else (rec.get('shipmentRouteCandidate') or {}).get('origin') or rec.get('origin'),200),
+            'sourceTo':clean(line.get('dest') if line.get('tripDetails') else (rec.get('shipmentRouteCandidate') or {}).get('destination') or rec.get('dest'),200),
+            'dateProvenance':'Supplier original PDF p.'+str(line.get('page') or 1)+' (printed invoice date) · AI Verification',
+            'sourceDateEvidence':'Printed invoice date: '+str(rec.get('invoiceDate') or '')+
+                (' · Printed trip date: '+line['serviceDate'] if line.get('tripDetails') and line.get('serviceDate') else ''),
+            'rawDate':rec.get('invoiceDate') or '','originalStage':'PDF invoice page '+str(line.get('page') or 1),
+            'equipmentDisplay':_equipment_display(line),'equipmentContext':_equipment_display(line),
+            'unitPriceRM':round(valid/qty,4) if valid is not None and qty else None,
+            'auditNote':'Original supplier PDF scanned by AI Verification; every fee approved User → Manager → COO and reconciled to the printed invoice NET.',
+            'originalSourceReference':'AI Verification '+str(rid)[:8]+' / line '+str(line.get('lineNumber') or ''),
+            'notes':[str(line.get('reason') or ''),str(line.get('serviceEvidence') or '')],
+            'createdAt':now,'createdBy':audit_actor.actor_name(actor),'createdByUserId':actor.get('id')}
+    fee.update(extra)
+    if line.get('tripDetails') or line.get('deliveryOrderRefs'):
+        fee['routeText']=fee.get('routeText') or (clean(line['origin'],200)+' → '+clean(line['dest'],200))
+    if road_km:
+        fee['anchors']['distanceKm']=road_km
+        fee['anchors']['distanceBasis']=clean(line.get('roadKmSource'),120) or 'Road km checked at Journey posting (AI Verification)'
+        fee['anchors']['rateBasis']='Road distance of this fee (origin → destination)'
+    return fee
+
+
+_NON_TAXABLE=re.compile(r'DISBURSE|REIMBURS|ON\s*BEHALF|DUTY|DUTIES|GOVERNMENT|PERMIT\s+FEE',re.I)
+def line_sst_allocation(rec):
+    """V139A: split the printed invoice SST over its fee lines ONLY when it is provable:
+    the printed SST equals 6% / 8% / 10% of either every fee or every non-disbursement fee."""
+    summary=rec.get('sourceSummary') or {}
+    sst=numeric(summary.get('sstRM'))
+    lines=[x for x in rec.get('lines') or [] if numeric(x.get('netRM')) is not None]
+    if not lines:return {}
+    if sst is None or sst==0:
+        return {x['id']:0.0 for x in lines} if sst==0 else {}
+    for taxable in ([x for x in lines if not _NON_TAXABLE.search(str(x.get('description') or ''))],lines):
+        base=round(sum(numeric(x['netRM']) for x in taxable),2)
+        for rate in (.06,.08,.10):
+            if taxable and abs(round(base*rate,2)-sst)<=.02:
+                out={x['id']:0.0 for x in lines}
+                for x in taxable:out[x['id']]=round(numeric(x['netRM'])*rate,2)
+                diff=round(sst-sum(out.values()),2)
+                if diff:
+                    big=max(taxable,key=lambda x:numeric(x['netRM']));out[big['id']]=round(out[big['id']]+diff,2)
+                return out
+    return {}
+
+def _equipment_display(line):
+    return ' · '.join(x for x in (clean(line.get('container'),80),clean(line.get('tonnage'),80),
+                                   (clean(line.get('lengthFt'),80)+('' if 'FT' in str(line.get('lengthFt') or '').upper() else ' FT')) if line.get('lengthFt') else '') if x)
+
+def can_post_to_journey(actor):
+    role=_workflow_actor(actor)
+    permissions=(actor or {}).get('permissions') or {}
+    return role=='admin' or (role in ('manager','coo') and
+        permissions.get('verification')=='edit' and permissions.get('journey')=='edit')
+
+
+def post_to_journey(rid, data, actor):
+    """Write the complete approved invoice and its posting receipt atomically."""
+    if not can_post_to_journey(actor):
+        raise PermissionError('Manager, COO or Admin with Verification and Journey Edit access required')
+    if not isinstance(data,dict):
+        raise ValueError('Invalid Journey posting request')
+    if data.get('acknowledge') is not True or not isinstance(data.get('lines'),list):
+        raise ValueError('Confirm the original invoice and review every Journey fee')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        _table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0])
+        if rec.get('journeyPosting'):return rec
+        if _stage(rec)!='COO_APPROVED':
+            raise ValueError('COO must finalize the invoice before posting to Journey')
+        lines=rec.get('lines') or []
+        if not lines or any(x.get('status')!='VerifiedQuotation' or not x.get('amountVerified') for x in lines):
+            raise ValueError('Every fee needs a current approval of its original invoice amount')
+        if any(x.get('postedId') for x in lines):
+            raise ValueError('Some fees were already posted. Reconcile the existing Journey records first.')
+        if invoice_net_reconciliation(rec)['status'] in ('MISMATCH','INCOMPLETE'):
+            raise ValueError('The approved fee totals must reconcile with the printed invoice NET')
+        if not all(rec.get(k) for k in ('invoiceRef','invoiceDate','supplier','project','sourceFile','pdfDocumentId')):
+            raise ValueError('Posting requires the supplier, project, invoice number/date and original PDF')
+        evidence=conn.execute('SELECT original_name FROM invoice_pdf_library WHERE id=?',(rec['pdfDocumentId'],)).fetchone()
+        if not evidence or normalized(evidence[0])!=normalized(rec['sourceFile']):
+            raise ValueError('The original invoice PDF must be available in the Evidence Library')
+        quote=_quote(conn,rec['quoteId'])
+        if quotation_board.current_status(quote)=='Finalized' and quote.get('selectedSupplierId') not in (None,'',rec['supplierId']):
+            raise ValueError('Invoice supplier differs from the winning supplier on the locked quotation')
+        supplier=next((x for x in quote.get('suppliers') or [] if x['id']==rec['supplierId']),None)
+        if not supplier or not supplier_name_matches(rec['supplier'],supplier.get('name')):
+            raise ValueError('The supplier on the linked quotation has changed')
+        options={q['id']:q for q in quote_rows(quote,rec['supplierId'])}
+        if any(x.get('quoteRowId') and (not options.get(x['quoteRowId']) or
+                x.get('approvedQuoteFingerprint')!=quote_fingerprint(options[x['quoteRowId']])) for x in lines):
+            raise ValueError('A quoted fee changed after invoice approval. Review the quotation and invoice before posting.')
+        submitted=data['lines']
+        if len(submitted)!=len(lines) or any(not isinstance(x,dict) for x in submitted):
+            raise ValueError('Confirm the Journey details for every fee')
+        details={x.get('id'):x for x in submitted if isinstance(x.get('id'),str)}
+        if set(details)!={x['id'] for x in lines}:
+            raise ValueError('Journey details do not match the approved invoice fees')
+        allowed,state,state_row=_known_codes(conn)
+        if state.get('version')!=2 or not isinstance(state.get('overrides'),dict):
+            raise ValueError('Invalid Journey fee state')
+        invoice_key=normalized(rec['invoiceRef'])
+        baseline=list(conn.execute('SELECT id,payload FROM baseline_fees'))
+        existing={str(i):json.loads(raw) for i,raw in baseline}
+        existing.update(state['overrides'])
+        existing.update(state.get('archived') or {})
+        if conn.execute("SELECT to_regclass('land_records')").fetchone()[0]:
+            for (raw,) in conn.execute("SELECT payload FROM land_records WHERE active=1 AND regexp_replace(upper(invoice_no), '[^A-Z0-9]', '', 'g')=?", (invoice_key.replace(' ',''),)):
+                old=json.loads(raw)
+                existing['excel:'+str(len(existing))]={'invoiceRef':old.get('invoice_no') or rec['invoiceRef'],
+                      'supplier':old.get('supplier'),'description':old.get('fee_description'),'netRM':old.get('invoice_rm')}
+        same_invoice=[x for x in existing.values() if isinstance(x,dict) and x.get('basis') not in ('QUOTED','UNVERIFIED') and
+                      normalized(x.get('invoiceRef')).replace(' ','')==invoice_key.replace(' ','') and
+                      (not x.get('supplier') or supplier_name_matches(x['supplier'],rec['supplier']))]
+        if same_invoice:
+            raise ValueError('This supplier invoice already has Journey or Excel fees. Search '+rec['invoiceRef']+
+                             ' and reconcile the existing records before posting to avoid double counting.')
+        next_id=max([511]+[int(k) for k in existing if str(k).isdigit()])+1
+        now,who=utc(),audit_actor.actor_name(actor)
+        ids=[]
+        sst_split=line_sst_allocation(rec)
+        for line in lines:
+            row=details[line['id']]
+            code=clean(row.get('code'),12).upper()
+            origin,dest=(clean(row.get(k),200) for k in ('origin','dest'))
+            if code not in allowed or min(len(origin),len(dest))<2:
+                raise ValueError('Confirm Journey service code, origin and destination for '+line['description'])
+            uom=clean(row.get('uom'),32)
+            qty=numeric(line.get('quantity'))
+            if not uom or qty is None or qty<=0:
+                raise ValueError('Confirm the invoice billing unit and quantity for '+line['description'])
+            fee_id=next_id+len(ids)
+            reviewed=dict(line,code=code,origin=origin,dest=dest,uom=uom,quantity=qty)
+            for field in ('tonnage','container','lengthFt'):
+                reviewed[field]=clean(row.get(field),80)
+            for field,maximum in (('shipmentWeightKg',1e9),('shipmentVolumeM3',1e8)):
+                value=row.get(field)
+                parsed=numeric(value)
+                if value not in (None,'') and (parsed is None or not 0<parsed<=maximum):
+                    raise ValueError('Enter a positive value or clear '+field)
+                reviewed[field]=parsed
+            km=row.get('distanceKm')
+            if km not in (None,''):
+                parsed=numeric(km)
+                if parsed is None or not (math.isfinite(parsed) and 0<parsed<=6000):
+                    raise ValueError('Road km must be between 0 and 6000 for '+line['description'])
+                reviewed['roadKm']=round(parsed,1);reviewed['roadKmSource']=clean(row.get('distanceSource'),120)
+            else:
+                reviewed['roadKm']=None
+            reviewed['shipmentMeasurementsVerified']=any(reviewed[k] is not None for k in ('shipmentWeightKg','shipmentVolumeM3'))
+            reviewed['_sstRM']=sst_split.get(line['id'])
+            state['overrides'][str(fee_id)]=_journey_fee(rec,reviewed,allowed[code],fee_id,actor,now)
+            line.update({'postedId':fee_id,'journeyPosted':True})
+            ids.append(fee_id)
+            state.setdefault('history',[]).append({'action':'VERIFICATION_APPROVED','recordId':str(fee_id),
+                'at':now,'by':who,'verificationId':rid,'lineId':line['id']})
+        state['history']=state['history'][-3000:]
+        raw=packed(state)
+        if len(raw.encode('utf-8'))>8*1024*1024:raise ValueError('Journey state is full')
+        if state_row:conn.execute('INSERT INTO state_backups(payload,saved_at) VALUES(?,?)',(state_row[0],now))
+        conn.execute('INSERT INTO app_state(id,payload,saved_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,saved_at=excluded.saved_at',(raw,now))
+        conn.execute('DELETE FROM state_backups WHERE id NOT IN (SELECT id FROM state_backups ORDER BY id DESC LIMIT 25)')
+        rec['journeyPosting']={'feeIds':ids,'netRM':round(sum(amount(x['netRM']) for x in lines),2),'at':now,'by':who}
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'POST_TO_JOURNEY',actor,detail=rec['journeyPosting'])
+        conn.commit()
+    return rec
+
+
+# ───────────────────────── V132A · portfolio overview & role queues ─────────────────────────
+# Read-only aggregation for the Invoice Verification dashboard. Figures are computed from the
+# saved reviews exactly as the per-invoice dashboard does (complete quotation scopes only).
+ROLE_QUEUE_STAGES={'user':('USER_REVIEW','RETURNED_USER'),'manager':('MANAGER_REVIEW','RETURNED_MANAGER'),
+                   'coo':('COO_REVIEW',),'admin':('USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW')}
+
+def _parse_time(value):
+    text=str(value or '').strip()
+    if not text:return None
+    try:
+        moment=datetime.datetime.fromisoformat(text.replace('Z','+00:00'))
+    except ValueError:
+        try:moment=datetime.datetime.fromisoformat(text[:10])
+        except ValueError:return None
+    if moment.tzinfo is None:moment=moment.replace(tzinfo=datetime.timezone.utc)
+    return moment
+
+def _days_between(start,end=None):
+    a=_parse_time(start);b=_parse_time(end) if end else datetime.datetime.now(datetime.timezone.utc)
+    if not a or not b:return None
+    return round(max(0.0,(b-a).total_seconds()/86400),1)
+
+def review_metrics(rec):
+    lines=[x for x in (rec.get('lines') or []) if isinstance(x,dict)]
+    quotes={q.get('id'):q for q in (rec.get('quoteFeeOptions') or []) if isinstance(q,dict)}
+    nets=[numeric(x.get('netRM')) for x in lines]
+    invoice_net=round(sum(n for n in nets if n is not None),2)
+    groups={}
+    for line in lines:
+        if line.get('quoteRowId') in quotes:groups.setdefault(line['quoteRowId'],[]).append(line)
+    comparable_invoice=comparable_quote=over=under=0.0;over_items=[]
+    for qid,group in groups.items():
+        quoted=numeric(quotes[qid].get('total'));values=[numeric(x.get('netRM')) for x in group]
+        if quoted is None or any(v is None for v in values):continue
+        subtotal=round(sum(values),2);comparable_invoice+=subtotal;comparable_quote+=quoted
+        diff=round(subtotal-quoted,2)
+        label=str(quotes[qid].get('description') or group[0].get('description') or 'Fee')
+        if diff>0.02:
+            over+=diff;over_items.append({'fee':label[:120],'family':_fee_family(label) or _fee_family(group[0].get('description')) or 'OTHER','diff':diff})
+        elif diff<-0.02:under+=-diff
+    unmatched=[x for x in lines if x.get('quoteRowId') not in quotes]
+    unmatched_rm=round(sum(numeric(x.get('netRM')) or 0 for x in unmatched),2)
+    exceptions=[x for x in lines if _user_exception_needed(x,quotes.get(x.get('quoteRowId')))]
+    unexplained=[x for x in exceptions if x.get('status') not in ('Flagged','VerifiedQuotation') and len(str(x.get('reason') or '').strip())<10]
+    approved=sum(1 for x in lines if x.get('status')=='VerifiedQuotation')
+    stage=_stage(rec);history=[h for h in (rec.get('workflowHistory') or []) if isinstance(h,dict)]
+    stage_since=(history[-1].get('at') if history else None) or rec.get('createdAt')
+    last=history[-1] if history else None
+    invoice_date=str(rec.get('invoiceDate') or '')
+    month=invoice_date[:7] if re.fullmatch(r'\d{4}-\d{2}-\d{2}',invoice_date) else str(rec.get('createdAt') or '')[:7]
+    reasons={}
+    for x in lines:
+        if x.get('reasonCategory'):reasons[x['reasonCategory']]=reasons.get(x['reasonCategory'],0)+1
+    transport_open=sum(1 for x in lines if 'SERVICE_EVIDENCE_REQUIRED' in (x.get('flags') or []) and not x.get('evidenceVerified') and x.get('status')!='VerifiedQuotation')
+    return {'id':rec.get('id'),'quotationNumber':rec.get('quotationNumber'),'invoiceRef':rec.get('invoiceRef'),'supplier':rec.get('supplier'),
+            'project':rec.get('project'),'invoiceDate':invoice_date,'month':month,'stage':stage,'createdAt':rec.get('createdAt'),
+            'createdBy':rec.get('createdBy'),'stageSince':stage_since,'waitingDays':None if stage=='COO_APPROVED' else _days_between(stage_since),
+            'cycleDays':_days_between(rec.get('createdAt'),rec.get('cooApprovedAt')) if rec.get('cooApprovedAt') else None,
+            'journeyPosted':bool(rec.get('journeyPosting') or any(x.get('postedId') for x in lines)),
+            'lineCount':len(lines),'approvedCount':approved,'exceptionCount':len(exceptions),'unexplainedCount':len(unexplained),
+            'evidencePendingCount':sum(1 for x in lines if x.get('evidencePending')),'tripProofOpen':transport_open,
+            'invoiceNet':invoice_net,'comparableInvoiceNet':round(comparable_invoice,2),'comparableQuoteNet':round(comparable_quote,2),
+            'overRM':round(over,2),'underRM':round(under,2),'netVarianceRM':round(over-under,2),'unmatchedRM':unmatched_rm,
+            'unmatchedCount':len(unmatched),'overItems':sorted(over_items,key=lambda x:-x['diff'])[:5],'reasons':reasons,
+            'returns':sum(1 for h in history if str(h.get('action','')).startswith('RETURN')),
+            'lastAction':{'action':last.get('action'),'by':last.get('by'),'at':last.get('at'),'reason':last.get('reason')} if last else None,
+            'userReviewedBy':rec.get('userReviewedBy'),'managerReviewedBy':rec.get('managerReviewedBy'),'cooApprovedBy':rec.get('cooApprovedBy')}
+
+def overview(actor):
+    role=_workflow_actor(actor)
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        rows=conn.execute('SELECT payload FROM bm_invoice_verifications ORDER BY created_at DESC LIMIT 1000').fetchall()
+    metrics=[review_metrics(json.loads(r[0])) for r in rows]
+    queue_stages=ROLE_QUEUE_STAGES.get(role,())
+    queue=sorted([m for m in metrics if m['stage'] in queue_stages],key=lambda m:-(m['waitingDays'] or 0))
+    by_stage={s:{'count':0,'waitingDays':[]} for s in WORKFLOW_STAGES}
+    suppliers={};months={};families={};reasons={}
+    for m in metrics:
+        bucket=by_stage.setdefault(m['stage'],{'count':0,'waitingDays':[]});bucket['count']+=1
+        if m['waitingDays'] is not None:bucket['waitingDays'].append(m['waitingDays'])
+        s=suppliers.setdefault(m['supplier'] or 'Not recorded',{'supplier':m['supplier'] or 'Not recorded','reviews':0,'invoiceNet':0.0,'overRM':0.0,'underRM':0.0,'unmatchedRM':0.0})
+        s['reviews']+=1;s['invoiceNet']+=m['invoiceNet'];s['overRM']+=m['overRM'];s['underRM']+=m['underRM'];s['unmatchedRM']+=m['unmatchedRM']
+        mo=months.setdefault(m['month'] or 'Undated',{'month':m['month'] or 'Undated','reviews':0,'invoiceNet':0.0,'overRM':0.0,'underRM':0.0,'unmatchedRM':0.0,'comparableQuote':0.0})
+        mo['reviews']+=1;mo['invoiceNet']+=m['invoiceNet'];mo['overRM']+=m['overRM'];mo['underRM']+=m['underRM'];mo['unmatchedRM']+=m['unmatchedRM']
+        mo['comparableQuote']+=m['comparableQuoteNet']
+        for item in m['overItems']:
+            f=families.setdefault(item['family'],{'family':item['family'],'overRM':0.0,'count':0});f['overRM']+=item['diff'];f['count']+=1
+        for k,v in m['reasons'].items():reasons[k]=reasons.get(k,0)+v
+    rounder=lambda d:{k:(round(v,2) if isinstance(v,float) else v) for k,v in d.items()}
+    cycles=[m['cycleDays'] for m in metrics if m['cycleDays'] is not None]
+    open_reviews=[m for m in metrics if m['stage']!='COO_APPROVED']
+    return {'role':role,'user':(actor or {}).get('displayName') or (actor or {}).get('username') or '',
+            'queueStages':list(queue_stages),'queue':queue[:50],'records':metrics,
+            'totals':{'reviews':len(metrics),'open':len(open_reviews),'approved':sum(1 for m in metrics if m['stage']=='COO_APPROVED'),
+                      'awaitingMe':len(queue),'returned':sum(1 for m in metrics if m['stage'].startswith('RETURNED')),
+                      'invoiceNet':round(sum(m['invoiceNet'] for m in metrics),2),'overRM':round(sum(m['overRM'] for m in metrics),2),
+                      'underRM':round(sum(m['underRM'] for m in metrics),2),'unmatchedRM':round(sum(m['unmatchedRM'] for m in metrics),2),
+                      'unexplained':sum(m['unexplainedCount'] for m in open_reviews),'tripProofOpen':sum(m['tripProofOpen'] for m in open_reviews),
+                      'avgCycleDays':round(sum(cycles)/len(cycles),1) if cycles else None,
+                      'oldestWaitingDays':max([m['waitingDays'] or 0 for m in open_reviews],default=0)},
+            'byStage':{k:{'count':v['count'],'avgWaitingDays':round(sum(v['waitingDays'])/len(v['waitingDays']),1) if v['waitingDays'] else None} for k,v in by_stage.items()},
+            'bySupplier':sorted([rounder(v) for v in suppliers.values()],key=lambda x:-(x['overRM']+x['unmatchedRM'])),
+            'byMonth':sorted([rounder(v) for v in months.values()],key=lambda x:x['month']),
+            'byFamily':sorted([rounder(v) for v in families.values()],key=lambda x:-x['overRM']),
+            'reasons':reasons}
+
+
+def delete_review(rid, actor):
+    """V132B: remove an invoice review (never touches Journey or the quotation document).
+    Approved reviews: Admin only. Open reviews: Admin / COO / Manager, or the User who created it
+    while it is still with the User."""
+    role=_workflow_actor(actor)
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0]);stage=_stage(rec)
+        if rec.get('journeyPosting') or any(x.get('postedId') for x in rec.get('lines') or []):
+            raise ValueError('This review is linked to posted Journey fees and must be retained')
+        if stage=='COO_APPROVED' and role!='admin':
+            raise PermissionError('Only Admin can delete a review the COO already approved')
+        if role=='user':
+            mine=rec.get('createdByUserId')==(actor or {}).get('id') or rec.get('createdBy')==audit_actor.actor_name(actor)
+            if not mine or stage not in ('USER_REVIEW','RETURNED_USER'):
+                raise PermissionError('A User can delete only their own review while it is still with the User')
+        elif role not in ('admin','coo','manager'):
+            raise PermissionError('Delete not allowed for this role')
+        conn.execute('DELETE FROM bm_verification_support WHERE verification_id=?',(rid,))
+        conn.execute('DELETE FROM bm_invoice_verifications WHERE id=?',(rid,))
+        audit_actor.log_event(conn,'invoice_verification',rid,'DELETE',actor,
+            before={'invoiceRef':rec.get('invoiceRef'),'quotationNumber':rec.get('quotationNumber'),'stage':stage,'lineCount':len(rec.get('lines') or [])})
+        conn.commit()
+    return {'deleted':rid,'invoiceRef':rec.get('invoiceRef')}

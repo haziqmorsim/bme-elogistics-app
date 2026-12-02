@@ -1,0 +1,156 @@
+"""Supplier comparison export in the uploaded PB0942/PB0931/PB0932 single-sheet style.
+Only the quotation supplied to this endpoint is used; no template sample prices are copied.
+"""
+from io import BytesIO
+from quotation_board import _parse_quote_rate
+from math import isfinite
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.page import PageMargins
+
+INK='263746'; NAVY='243D4D'; TEAL='EDF1F2'; SILVER='FFFFFF'; WHITE='FFFFFF'; TOTAL='FFFFFF'
+
+def txt(v, limit=32000):
+    s=str(v if v is not None else '')[:limit]
+    return "'"+s if s.lstrip().startswith(('=','+','-','@')) else s
+
+def num(v):
+    if v in (None,''):return None
+    try:
+        n=float(v)
+        return n if isfinite(n) else None
+    except (TypeError,ValueError):return None
+
+def money(c): c.number_format='#,##0.00;[Red](#,##0.00);–'
+
+def heading(c, bg=NAVY, color=WHITE, size=10):
+    c.fill=PatternFill('solid',fgColor=bg)
+    c.font=Font(name='Arial',size=size,bold=True,color=color)
+    c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
+
+def make_excel(doc):
+    if not isinstance(doc,dict):raise ValueError('Invalid quotation document')
+    suppliers=doc.get('suppliers') or [];sections=doc.get('sections') or []
+    if not isinstance(suppliers,list) or not 2<=len(suppliers)<=6:raise ValueError('Requires 2–6 suppliers')
+    if not isinstance(sections,list) or len(sections)>100:raise ValueError('Invalid section count')
+    fees=sum(len(sec.get('rows') or []) for sec in sections if isinstance(sec,dict))
+    if fees>12000:raise ValueError('Too many fee lines')
+    meta=doc.get('meta') or {};n=len(suppliers)
+    wb=Workbook();ws=wb.active;ws.title='Supplier Comparison'
+    # Uploaded reference workbooks use a wide fee-description block, supplier groups
+    # of five cost columns separated by one narrow gutter, and shipment details above.
+    # These locations follow the common PB0931/PB0932 layout.
+    last=4+6*n
+    ws.sheet_view.showGridLines=False
+    for col in range(1,6):ws.column_dimensions[get_column_letter(col)].width=12 if col>1 else 24
+    for i in range(n):
+        start=6+6*i
+        for off,w in enumerate((16,11,16,13,20,3)):
+            ws.column_dimensions[get_column_letter(start+off)].width=w
+    ws.column_dimensions['A'].width=27
+    ws.merge_cells('A1:E2');ws['A1']='BOILERMECH  |  SUPPLIER COST COMPARISON';heading(ws['A1'],size=14)
+    ws.row_dimensions[1].height=27;ws.row_dimensions[2].height=17
+    info=[(3,'Project no.',meta.get('project')),(4,'Customer / Site',meta.get('customer')),(5,'Origin',meta.get('origin')),(6,'Destination',meta.get('destination')),(7,'Term',meta.get('term')),(8,'Requested by',meta.get('requestedBy'))]
+    for r,k,v in info:
+        ws.cell(r,1,k).font=Font(name='Arial',bold=True,size=10,color=INK)
+        ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)
+        ws.cell(r,2,txt(v));ws.cell(r,2).alignment=Alignment(wrap_text=True,vertical='center')
+        ws.row_dimensions[r].height=24
+    ws.cell(3,6,'Quotation No.');ws.cell(3,8,txt(doc.get('quotationNumber')))
+    ws.cell(4,6,'Date');ws.cell(4,8,txt(meta.get('date')))
+    ws.cell(5,6,'CBM / m³');ws.cell(5,8,num(meta.get('cbm')))
+    ws.cell(6,6,'Weight / KG');ws.cell(6,8,num(meta.get('weight')))
+    ws.cell(7,6,'Cargo');ws.merge_cells(start_row=7,start_column=8,end_row=7,end_column=min(last,15));ws.cell(7,8,txt(meta.get('cargo')))
+    ws.row_dimensions[7].height=32
+    for r in (3,4,5,6,7):ws.cell(r,6).font=Font(name='Arial',size=10,bold=True,color=INK)
+    header=10
+    ws.merge_cells(start_row=header,start_column=1,end_row=header+1,end_column=5)
+    heading(ws.cell(header,1,'FEE DESCRIPTION'),bg=NAVY)
+    for i,s in enumerate(suppliers):
+        start=6+6*i
+        ws.merge_cells(start_row=header,start_column=start,end_row=header,end_column=start+4)
+        heading(ws.cell(header,start,txt(s.get('name') or f'Supplier {i+1}')),bg=NAVY,size=11)
+        for off,label in enumerate(('Cost per UOM','QTY','UOM','Ex Rate','Total Charges (MYR)')):
+            heading(ws.cell(header+1,start+off,label))
+    ws.row_dimensions[header].height=27;ws.row_dimensions[header+1].height=32
+    row=12;gross_ranges=[[] for _ in suppliers]
+    for sec in sections:
+        if not isinstance(sec,dict):continue
+        section_name=txt(sec.get('name') or 'Other Charges')
+        ws.merge_cells(start_row=row,start_column=1,end_row=row,end_column=last)
+        h=ws.cell(row,1,section_name);heading(h,bg='E8EDEF',color=INK,size=10);h.alignment=Alignment(horizontal='left',vertical='center',indent=1)
+        ws.row_dimensions[row].height=24
+        row+=1;first=row
+        for fee in sec.get('rows') or []:
+            if not isinstance(fee,dict):continue
+            ws.merge_cells(start_row=row,start_column=1,end_row=row,end_column=5)
+            desc=txt(fee.get('name') or fee.get('description') or '')
+            dc=ws.cell(row,1,desc);dc.alignment=Alignment(wrap_text=True,vertical='top')
+            dc.font=Font(name='Arial',size=10,color=INK)
+            ws.row_dimensions[row].height=min(100,max(28,15*(1+len(desc)//72)))
+            # Keep body rows unfilled for a calm, print-friendly worksheet.
+            for i,s in enumerate(suppliers):
+                start=6+6*i; bid=(fee.get('bids') or {}).get(s.get('id'),{}) or {}
+                try:
+                    rate,currency=_parse_quote_rate(bid.get('rate'))
+                except (ValueError,TypeError):
+                    rate,currency=None,'MYR'
+                qty=num(bid.get('qty'));fx=num(bid.get('fx'))
+                if currency!='MYR' and (fx is None or fx<=1):rate=None
+                vals=(rate if currency=='MYR' else txt(bid.get('rate')),qty,txt(bid.get('uom')),fx if fx and fx>0 else 1)
+                for offset,v in enumerate(vals):
+                    c=ws.cell(row,start+offset,v)
+                    c.alignment=Alignment(vertical='top',horizontal='center' if offset>0 else 'right',wrap_text=True)
+                    # All fee data cells have plain white fill and dark text, including UOM.
+                    c.fill=PatternFill('solid',fgColor=WHITE)
+                    c.font=Font(name='Arial',size=10,color=INK)
+                    if offset in (0,1,3) and v is not None:money(c)
+                total=ws.cell(row,start+4)
+                if rate is not None and rate>=0 and qty is not None and qty>0 and bid.get('uom') and not bid.get('notApplicable'):
+                    a,b,d=[get_column_letter(start+k) for k in (0,1,3)]
+                    if currency=='MYR':total.value=f'={a}{row}*{b}{row}*{d}{row}'
+                    else:total.value=round(rate*qty*float(fx),2) # foreign rate stays visible as original text; converted total is numeric
+                total.fill=PatternFill('solid',fgColor=WHITE);total.font=Font(name='Arial',bold=True,color=INK,size=10)
+                total.alignment=Alignment(horizontal='right',vertical='top');money(total)
+            row+=1
+        ws.merge_cells(start_row=row,start_column=1,end_row=row,end_column=5)
+        heading(ws.cell(row,1,section_name+'  •  Subtotal'),bg='E8EDEF',color=INK)
+        for i in range(n):
+            col=10+6*i;letter=get_column_letter(col)
+            c=ws.cell(row,col,f'=SUM({letter}{first}:{letter}{row-1})' if first<row else 0)
+            heading(c,bg='E8EDEF',color=INK);money(c)
+        ws.row_dimensions[row].height=27;row+=1
+    # Reconcile each supplier from its section subtotals, preserving individual blank fees.
+    rows_totals=[]
+    for label in ('SUBTOTAL (MYR)','DISCOUNT (MYR)','NET (MYR)','SST BASE (MYR)','SST (%)','SST AMOUNT (MYR)','GRAND TOTAL (MYR)'):
+        ws.merge_cells(start_row=row,start_column=1,end_row=row,end_column=5)
+        heading(ws.cell(row,1,label),bg=NAVY if 'GRAND' in label else 'DCEDEB',color=WHITE if 'GRAND' in label else INK)
+        rows_totals.append(row);row+=1
+    subtotal_r,discount_r,net_r,base_r,pct_r,sst_r,grand_r=rows_totals
+    for i,s in enumerate(suppliers):
+        col=10+6*i;letter=get_column_letter(col)
+        subtotal_cells=[]
+        for r in range(12,subtotal_r):
+            cc=ws.cell(r,col)
+            if isinstance(cc.value,str) and cc.value.startswith('=SUM('):subtotal_cells.append(f'{letter}{r}')
+        ws.cell(subtotal_r,col,'='+ '+'.join(subtotal_cells) if subtotal_cells else 0)
+        ws.cell(discount_r,col,max(0,num(s.get('discount')) or 0))
+        ws.cell(net_r,col,f'=MAX(0,{letter}{subtotal_r}-{letter}{discount_r})')
+        base=num(s.get('sstCalcBase'));pct=num(s.get('sstPercent'))
+        ws.cell(base_r,col,base if base is not None else f'={letter}{net_r}')
+        ws.cell(pct_r,col,pct if pct is not None else (num(s.get('tax')) or 0))
+        # Exact displayed SST entered by the user overrides percentage calculation.
+        entered=num(s.get('sstAmount'))
+        ws.cell(sst_r,col,entered if entered is not None else f'={letter}{base_r}*{letter}{pct_r}/100')
+        ws.cell(grand_r,col,f'={letter}{net_r}+{letter}{sst_r}')
+        for r in rows_totals:
+            c=ws.cell(r,col);heading(c,bg=NAVY if r==grand_r else 'DCEDEB',color=WHITE if r==grand_r else INK)
+            c.alignment=Alignment(horizontal='right',vertical='center');money(c)
+    ws.freeze_panes='F12';ws.print_options.horizontalCentered=True
+    ws.print_title_rows='1:11';ws.sheet_properties.pageSetUpPr.fitToPage=True
+    ws.page_setup.orientation='landscape';ws.page_setup.paperSize=ws.PAPERSIZE_A3
+    ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0
+    ws.print_area=f'A1:{get_column_letter(last)}{grand_r}'
+    ws.page_margins=PageMargins(left=.25,right=.25,top=.3,bottom=.35,header=.15,footer=.15)
+    output=BytesIO();wb.save(output);return output.getvalue()

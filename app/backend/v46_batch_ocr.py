@@ -1,0 +1,295 @@
+"""Bounded concurrent multi-invoice PDF scan. Each page is processed independently.
+
+This improves responsiveness versus scanning a 22-page mixed invoice bundle in a
+single serial loop. References are NEVER copied into OCR candidate values.
+"""
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+import time
+from collections import OrderedDict
+from pathlib import Path
+import json, os, subprocess, sys, tempfile, signal
+
+
+def scan_batch(blob, pages, ocr=True):
+    from invoice_scanner import scan_pdf
+    ordered_pages = list(dict.fromkeys(int(p) for p in pages))
+    if len(ordered_pages) > 50:
+        raise ValueError('Select at most 50 pages per batch.')
+    # A failed/hung Tesseract page is terminated after 40 seconds and cannot
+    # block all the other invoice pages or the browser indefinitely.
+    fd, temp_name = tempfile.mkstemp(prefix='bm_ocr_', suffix='.pdf')
+    try:
+        with os.fdopen(fd, 'wb') as out:
+            out.write(blob)
+        worker = str(Path(__file__).with_name('v46_scan_worker.py'))
+        # V1C22: a page gets PAGE_SECONDS (150 s by default; BM_OCR_PAGE_SECONDS changes it). The 300 dpi re-read
+        # can take a minute per page on an office laptop with four pages running at once; 40 s cut most pages off.
+        # A page that still runs out of time is read once more without the re-read (the lighter first pass).
+        page_seconds = max(30, int(os.environ.get('BM_OCR_PAGE_SECONDS') or 150))
+
+        def process(page_index, light=False):
+            try:
+                # Isolate a whole process tree: Tesseract is a child of the
+                # Python scan worker. subprocess.run(timeout=...) can leave
+                # child OCR processes holding stdout pipes open after timeout.
+                command=[sys.executable, worker, temp_name, str(page_index+1)]
+                opts={'stdout':subprocess.PIPE,'stderr':subprocess.PIPE,
+                      'text':True,'cwd':str(Path(__file__).resolve().parent.parent),
+                      'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',**({'BM_NO_REREAD':'1'} if light else {}))}
+                if os.name == 'nt':
+                    opts['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
+                else:
+                    opts['start_new_session']=True
+                proc=subprocess.Popen(command,**opts)
+                try:
+                    stdout,stderr=proc.communicate(timeout=page_seconds if not light else max(30, page_seconds // 2))
+                except subprocess.TimeoutExpired:
+                    if os.name=='nt':
+                        subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],
+                            capture_output=True,timeout=6,check=False)
+                    else:
+                        try:os.killpg(proc.pid,signal.SIGKILL)
+                        except ProcessLookupError:pass
+                    try:proc.communicate(timeout=3)
+                    except subprocess.TimeoutExpired:pass
+                    raise TimeoutError('OCR page exceeded %ss; worker tree terminated' % (page_seconds if not light else max(30, page_seconds // 2)))
+                if proc.returncode != 0:
+                    raise RuntimeError(stderr[-240:] or 'OCR worker nonzero exit')
+                out = json.loads(stdout.strip().splitlines()[-1])
+                if light:
+                    for inv in out.get('invoices') or []:
+                        inv['ocrWarnings'] = list(inv.get('ocrWarnings') or []) + [
+                            'Page %d took too long for the 300 dpi re-read on this computer and was read once at normal '
+                            'resolution — check the invoice number, the date and every amount on the PDF' % (page_index + 1)]
+                return out
+            except TimeoutError as error:
+                if not light:
+                    return process(page_index, light=True)
+                return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
+                        'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
+                        'invoices': [], 'pageErrors': [{'page': page_index+1,
+                        'error': type(error).__name__ + ': '+str(error)[:160]}]}
+            except (subprocess.TimeoutExpired, ValueError, IndexError, RuntimeError, OSError) as error:
+                return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
+                        'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
+                        'invoices': [], 'pageErrors': [{'page': page_index+1,
+                        'error': type(error).__name__ + ': '+str(error)[:160]}]}
+        # Scaled budget prevents 43-page invoices being prematurely cut off after 180s.
+        # A document-level deadline guarantees that All Pages returns a
+        # partial, EXPLICITLY FAILED audit rather than loading forever.
+        # Never label unprocessed pages as successful or complete.
+        deadline = time.monotonic() + min(2400, max(300, len(ordered_pages)*45))
+        page_map = {}
+        # 1C23: one page per core, keeping one core for the PC (each page worker runs single-threaded Tesseract)
+        workers=max(2,min(6,(os.cpu_count() or 2)-1,len(ordered_pages)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            waiting = iter(ordered_pages)
+            running = {}
+            def enqueue():
+                if time.monotonic() >= deadline:
+                    return False
+                try: page_index = next(waiting)
+                except StopIteration: return False
+                running[pool.submit(process,page_index)] = page_index
+                return True
+            for _ in range(workers):enqueue()
+            try:
+                import scan_progress as _sp
+            except ImportError:
+                _sp = None
+            if _sp:_sp.tell('ocr',0,len(ordered_pages))
+            while running:
+                remaining=max(0,deadline-time.monotonic())
+                done,_ = wait(tuple(running),timeout=remaining,return_when=FIRST_COMPLETED)
+                if not done:
+                    # Running workers still have their own hard 40s cap.
+                    # Waiting for those two bounded workers cannot hang indefinitely.
+                    break
+                for future in done:
+                    page_index=running.pop(future)
+                    if _sp:_sp.tell('ocr',len(page_map)+1,len(ordered_pages))
+                    try:page_map[page_index]=future.result()
+                    except Exception as error:
+                        page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
+                           'pageErrors':[{'page':page_index+1,'error':'OCR worker failed: '+type(error).__name__}] }
+                    enqueue()
+            # Collect bounded in-flight workers after deadline, but do not schedule more.
+            for future,page_index in list(running.items()):
+                try:page_map[page_index]=future.result(timeout=page_seconds*2+20)
+                except Exception as error:
+                    page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
+                        'pageErrors':[{'page':page_index+1,'error':'Batch deadline / worker: '+type(error).__name__}] }
+        for page_index in ordered_pages:
+            if page_index not in page_map:
+                page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
+                    'pageErrors':[{'page':page_index+1,'error':'BATCH_TIME_BUDGET_EXCEEDED: page was not scanned; review required'}] }
+        page_results=[page_map[p] for p in ordered_pages]
+    finally:
+        try:os.unlink(temp_name)
+        except OSError:pass
+    docs = OrderedDict()
+    errors = []
+    # pages the audited source document says are invoice pages are never folded away (see invoice_scanner.scan_pdf)
+    expected_pages = set()
+    try:
+        import hashlib
+        from v42_invoice_enrichment import mapping as _source_map
+        if hashlib.sha256(blob).hexdigest() == _source_map().get('pdfSha256'):
+            expected_pages = {int(k) for k in json.loads((Path(__file__).resolve().parent.parent / 'data'/'V42A_18NOV_PAGE_INVOICE_REFS.json').read_text(encoding='utf-8'))}
+    except (ImportError, OSError, ValueError, KeyError):
+        pass
+    from invoice_scanner import repeat_page_of, same_ref
+    for idx, outcome in zip(ordered_pages, page_results):
+        errors.extend(outcome.get('pageErrors') or [])
+        for inv in outcome.get('invoices') or []:
+            # A source attachment with no invoice ID and no charges must NOT be
+            # treated as another financial invoice in the combined output.
+            if not inv.get('fees') and not inv.get('invoiceRef'):
+                continue
+            # V1C: nor is a page with no invoice number and not one amount (terms and conditions, a cover note whose
+            # numbered clauses look like rows; its "supplier" is only a guess) — the invoice before it says so instead.
+            amounts = any(f.get('netRM') is not None for f in inv.get('fees') or []) or any(
+                (inv.get('summary') or {}).get(k) is not None for k in ('netRM', 'sstRM', 'grossRM'))
+            if docs and not amounts and not inv.get('invoiceRef') and (idx + 1) not in expected_pages:
+                last = next(reversed(docs.values()))
+                last['warnings'] = list(last.get('warnings') or []) + [
+                    'Page %d has no invoice number and no amount (terms / notes page) — not listed as a separate invoice; '
+                    'check it if it should hold fees.' % (idx + 1)]
+                continue
+            if docs and repeat_page_of(next(reversed(docs.values())), inv):
+                last = next(reversed(docs.values()))
+                last['pages'] = list(last.get('pages') or []) + list(inv.get('pages') or [])
+                last['warnings'] = list(last.get('warnings') or []) + [
+                    'Page %s repeats this invoice\'s amounts (schedule / copy) — not counted again' % (idx + 1)]
+                continue
+            supplier = inv.get('supplierShort') or inv.get('supplier') or ''
+            ref = inv.get('invoiceRef') or ''
+            if ref and docs:
+                last = next(reversed(docs.values()))
+                if (last.get('supplierShort') or last.get('supplier') or '') == supplier and last.get('invoiceRef') != ref \
+                        and same_ref(last.get('invoiceRef'), ref):
+                    last['ocrWarnings'] = list(last.get('ocrWarnings') or []) + [
+                        'Page %d shows the invoice number as %s — read as the same invoice (look-alike digits); check the number' % (idx + 1, ref)]
+                    if (inv.get('invoiceRefShare') or 0) > (last.get('invoiceRefShare') or 0):
+                        # the page that read the number more clearly names the invoice; the dict key stays
+                        last['invoiceRef'], last['invoiceRefShare'] = ref, inv.get('invoiceRefShare')
+                    ref = next(k for k, d in docs.items() if d is last)[1] or ref
+            # Never merge records without a confirmed invoice identifier.
+            key = (supplier.upper(), ref.upper()) if ref else (supplier.upper(), '', idx)
+            if key not in docs:
+                docs[key] = dict(inv)
+                docs[key]['pages'] = list(inv.get('pages') or [])
+                docs[key]['fees'] = list(inv.get('fees') or [])
+                docs[key]['feePageAudits'] = list(inv.get('feePageAudits') or [])
+                docs[key]['requiresManualFeeAudit'] = bool(inv.get('requiresManualFeeAudit'))
+                docs[key]['feeSequenceAudits'] = list(inv.get('feeSequenceAudits') or [])
+                docs[key]['crossPassFeeDiscrepancies'] = list(inv.get('crossPassFeeDiscrepancies') or [])
+                continue
+            doc = docs[key]
+            doc['pages'].extend(inv.get('pages') or [])
+            doc['fees'].extend(inv.get('fees') or [])
+            doc['pageDates'] = list(doc.get('pageDates') or [doc.get('invoiceDate') or '']) + [inv.get('invoiceDate') or '']
+            doc['tableLines'] = list(doc.get('tableLines') or []) + list(inv.get('tableLines') or [])
+            doc['printedRefs'] = list(doc.get('printedRefs') or []) + list(inv.get('printedRefs') or [])
+            doc['tablePages'] = list(doc.get('tablePages') or []) + list(inv.get('tablePages') or [])
+            doc['sectionCuts'] = list(doc.get('sectionCuts') or []) + list(inv.get('sectionCuts') or [])
+            doc['feePageAudits'].extend(inv.get('feePageAudits') or [])
+            doc['requiresManualFeeAudit'] = bool(doc.get('requiresManualFeeAudit') or inv.get('requiresManualFeeAudit'))
+            doc['ocrWarnings'] = list(doc.get('ocrWarnings') or []) + list(inv.get('ocrWarnings') or [])
+            doc['feeSequenceAudits'] = list(doc.get('feeSequenceAudits') or []) + list(inv.get('feeSequenceAudits') or [])
+            doc['crossPassFeeDiscrepancies'] = list(doc.get('crossPassFeeDiscrepancies') or []) + list(inv.get('crossPassFeeDiscrepancies') or [])
+            if not doc.get('summary', {}).get('grossRM') and inv.get('summary', {}).get('grossRM') is not None:
+                doc['summary'] = inv['summary']
+            for field in ('origin','dest','container','invoiceDate','shipment','invoiceTerms'):
+                if not doc.get(field) and inv.get(field):
+                    doc[field] = inv[field]
+            for field in ('sourceUserProjectReferences','projectCandidates'):
+                refs = list(doc.get(field) or [])
+                for ref_value in inv.get(field) or []:
+                    if ref_value not in refs:refs.append(ref_value)
+                if refs:doc[field] = refs
+            doc['warnings'] = list(doc.get('warnings') or []) + list(inv.get('warnings') or [])
+    invoices = list(docs.values())
+    try:
+        import header_fields
+        header_fields.series_check(invoices)   # V1C22: numbers vs the supplier's other invoices in this PDF
+    except Exception:
+        pass
+    # Revalidate at the invoice level AFTER page assembly; never interpret a
+    # single page's subtotal as the complete multi-page invoice.
+    try:
+        from v43_invoice_quality import reference_for_pdf, audit_document
+        source = reference_for_pdf(blob)
+    except (ImportError, OSError, ValueError):
+        source = None
+        audit_document = None
+    from invoice_scanner import document_table_check, reconcile_unit_price, tax_tail_fix, drop_tax_summary_rows
+    for doc in invoices:
+        for fee in doc.get('fees') or []:
+            try:
+                tax_tail_fix(fee);reconcile_unit_price(fee)     # 1C23: qty x unit price must give the amount
+            except Exception:
+                pass
+        try:
+            document_table_check(doc)        # V1C·21: rows on one page, total on the next
+        except Exception as error:
+            doc.setdefault('ocrWarnings', []).append('Invoice total check unavailable: ' + type(error).__name__)
+        try:
+            # 1C23: the table check may read the rows again — check every row once more, and drop summary lines
+            doc['fees'] = drop_tax_summary_rows(doc.get('fees') or [])
+            proved = (doc.get('tableCheck') or {}).get('validated')
+            for fee in doc['fees']:
+                if not proved:tax_tail_fix(fee)      # amounts proved by the printed total are never moved
+                reconcile_unit_price(fee)
+            if not proved:document_table_check(doc)
+        except Exception:
+            pass
+        if not os.environ.get('BM_KEEP_TABLE_LINES'):
+            doc.pop('tableLines', None)
+            doc.pop('tablePages', None)
+    for doc in invoices:
+        doc['pages'] = sorted(set(doc.get('pages') or []))
+        doc['fees'].sort(key=lambda row: (int(row.get('page') or 0), int(row.get('lineNumber') or 0)))
+        doc['sumDetectedNetRM'] = round(sum(float(f.get('netRM') or 0) for f in doc['fees']), 2)
+        doc['pricedLines'] = sum(f.get('netRM') is not None for f in doc['fees'])
+        doc['amountReviewNeeded'] = len(doc['fees']) - doc['pricedLines']
+        # Cross-check monetary sums against the invoice's independently read
+        # printed NET. A mismatch must never be marked as a complete scan.
+        printed_net=(doc.get('summary') or {}).get('netRM')
+        if printed_net is not None and doc['amountReviewNeeded']==0:
+            try:
+                if abs(doc['sumDetectedNetRM']-float(printed_net))>.02:
+                    doc['requiresManualFeeAudit']=True
+                    doc.setdefault('warnings',[]).append('FINANCIAL CHECK FAILED: sum of OCR fee NET differs from printed invoice NET. Do not approve without inspecting the original PDF.')
+                    doc.setdefault('qualityChecks',[]).append({'code':'OCR_NET_TOTAL_MISMATCH','detail':'OCR charge sum and independently recognized invoice NET differ'})
+            except (TypeError,ValueError):
+                doc['requiresManualFeeAudit']=True
+        if source is not None:
+            audit_document(doc, source)
+        refs = doc.get('sourceUserProjectReferences') or []
+        doc['projectAllocationMethod'] = ('SINGLE_PROJECT' if len(refs) == 1
+                else 'MULTI_PROJECT_UNALLOCATED' if refs else 'NO_PROJECT_REFERENCE')
+        if len(refs) == 1 and len(doc['pages']) > 1:
+            doc['shipment'] = refs[0]
+        elif len(refs) > 1:
+            doc['shipment'] = ''
+            doc.setdefault('warnings', []).append('Multiple Book1 project references: do not duplicate the full invoice total into each project.')
+        doc['scanCompleteness'] = 'REVIEW_REQUIRED' if (doc['requiresManualFeeAudit'] or doc.get('crossPassFeeDiscrepancies') or doc.get('feeSequenceAudits') or doc['amountReviewNeeded'] or
+                        doc.get('sourceAuditCrossCheck', {}).get('checksFailed')) else 'CANDIDATES_REVIEW_REQUIRED'
+    audits = [r.get('scanAudit') or {} for r in page_results]
+    return {
+        'scanAudit': {
+            'selectedPages': len(ordered_pages),
+            'successfulPages': sum(a.get('successfulPages', 0) for a in audits),
+            'failedPages': sum(a.get('failedPages', 0) for a in audits),
+            'feeCandidates': sum(a.get('feeCandidates', 0) for a in audits),
+            'unverifiedAmounts': sum(a.get('unverifiedAmounts', 0) for a in audits),
+            'requiresHumanReview': True,
+            'executionMode': 'PARALLEL_PAGE_ISOLATION',
+        },
+        'pageCount': len(ordered_pages),
+        'pagesScanned': [p+1 for p in ordered_pages],
+        'invoices': invoices,
+        'pageErrors': errors,
+        'notice': 'Fee OCR candidates must be verified against their source PDF before final approval. No fee records were changed.'
+    }

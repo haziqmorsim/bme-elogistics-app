@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>BoilerMech Energy | Accept invitation</title><link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/bm_auth_v136.css?v=1C17"><link rel="stylesheet" href="/bm_auth_v164.css?v=1C17"><script src="/bm_auth_v136.js?v=1C17"></script></head>
+<body>
+<div class="bm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="auth wide">
+ <section class="story" aria-label="How the invitation works">
+  <div class="brand rise"><div class="logo"><img src="/boilermech_energy_logo.png" alt="BoilerMech Energy"></div><div><b>BOILERMECH</b><span>Logistics Intelligence</span></div></div>
+  <h2 class="headline rise d1">You are<br><em>invited.</em></h2>
+  <p class="lead rise d2">Your administrator has already set up your role. You only choose your password.</p>
+  <div class="steps rise d3">
+   <div class="step"><span class="n">1</span><div><b>Choose a password</b><small>Only you know it — administrators never see it.</small></div></div>
+   <div class="step"><span class="n">2</span><div><b>Sign in</b><small>With your work e-mail and that password.</small></div></div>
+  </div>
+ </section>
+ <main class="card rise d2" id="card">
+  <div class="card-top"><span class="eyebrow">INVITATION</span><a class="ghost" href="/login.html">← Sign in</a></div>
+  <h1 id="heading">Create your account</h1>
+  <p class="intro" id="intro">Checking your invitation…</p>
+  <form id="acceptForm" hidden novalidate>
+   <div class="grid2">
+    <label class="field"><span>Name</span><div class="input" data-icon="user"><input id="displayName" readonly></div></label>
+    <label class="field"><span>Work email</span><div class="input" data-icon="mail"><input id="email" type="email" autocomplete="username" readonly></div></label>
+    <label class="field"><span>Password</span><div class="input" data-icon="lock"><input type="password" id="password" placeholder="Create a password" autocomplete="new-password" minlength="12" required></div><div class="meter" data-for="password"><i></i><i></i><i></i><i></i></div><div class="meter-label">At least 12 characters</div><div class="caps">Caps Lock is on</div></label>
+    <label class="field"><span>Confirm password</span><div class="input" data-icon="lock"><input type="password" id="confirmPassword" placeholder="Repeat password" autocomplete="new-password" minlength="12" required></div><div class="meter-label" id="matchHint">&nbsp;</div></label>
+   </div>
+   <div class="row"><label class="check"><input id="show" type="checkbox">Show passwords</label><span id="roleText" style="font-size:12px;color:var(--ink-3)"></span></div>
+   <button class="btn" id="submitBtn" type="submit"><span class="spin"></span><span class="t">Create my account</span></button>
+  </form>
+  <p id="message" class="msg" role="alert" aria-live="polite"></p>
+  <p class="fine">Private company server. The invitation link works once.</p>
+ </main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const token=(new URLSearchParams(location.hash.slice(1)).get('t')||'').trim();
+// keep the link out of the address bar and browser history once it is read
+try{history.replaceState(null,'',location.pathname)}catch(e){}
+async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});let out={};try{out=await r.json()}catch(e){}if(!r.ok)throw Error(out.error||'Request failed');return out}
+function fail(e){$('message').className='msg';$('message').textContent=e.message||String(e);BMAuth.shake($('card'))}
+$('show').onchange=()=>{for(const id of ['password','confirmPassword'])$(id).type=$('show').checked?'text':'password'};
+$('confirmPassword').addEventListener('input',()=>{const a=$('password').value,b=$('confirmPassword').value;$('matchHint').textContent=!b?' ':a===b?'✓ Passwords match':'Passwords do not match yet';$('matchHint').style.color=!b?'':a===b?'var(--ok)':'var(--amber)'});
+async function begin(){
+ if(!token){$('intro').textContent='';fail(Error('This page needs the link from your invitation e-mail. Open the e-mail and press “Create my account”.'));return}
+ try{const d=await post('/api/auth/invitation-info',{token});
+  $('displayName').value=d.displayName;$('email').value=d.email;$('roleText').textContent='Role: '+d.role;
+  $('heading').textContent='Welcome, '+d.displayName;$('intro').textContent='Choose your password to finish your BoilerMech account.';
+  $('acceptForm').hidden=false;$('password').focus();
+ }catch(e){$('heading').textContent='Invitation not valid';$('intro').textContent='';fail(e)}
+}
+let going=false;
+$('acceptForm').onsubmit=async e=>{e.preventDefault();$('message').textContent='';
+ const pw=$('password').value,cf=$('confirmPassword').value;
+ if(pw.length<12){fail(Error('Use at least 12 characters'));return}
+ if(pw!==cf){fail(Error('Passwords do not match'));return}
+ const btn=$('submitBtn');BMAuth.busy(btn,true,'Creating…');
+ try{await post('/api/auth/accept-invitation',{token,password:pw,confirmPassword:cf});going=true;BMAuth.busy(btn,true,'Opening sign in…');
+  location.replace('/login.html?invited=1&email='+encodeURIComponent($('email').value))}
+ catch(err){fail(err)}finally{if(!going)BMAuth.busy(btn,false,'Create my account')}};
+begin();
+</script>
+</body></html>

@@ -1,0 +1,5 @@
+{
+  "_note": "Public Supabase values (project URL and publishable key). Fill in your own, or leave empty: the URL is also taken from BOILERMECH_DATABASE_URL / SUPABASE_URL.",
+  "url": "",
+  "publishableKey": ""
+}
