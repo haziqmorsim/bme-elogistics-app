@@ -345,7 +345,143 @@ function renderEquipmentPlans(){
   </div>`;
  }).join('');
  area.innerHTML=cards+`<datalist id="equipmentTypeOptions">${equipmentTypes.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`;
+ try{renderSameQty();}catch(_){}
 }
+// 1C27: compare every supplier at the same quantity. Supplier A quotes 12 × 40HC, B 10, C 7 —
+// the cheapest total is not the cheapest offer. "Same quantity" sets every per-container line to
+// the chosen count from each supplier's own price per unit; lump sums (per BL / set / shipment)
+// and cargo-based lines (per CBM / ton) are left alone. What each supplier really quoted is kept
+// (bid.quotedQty, supplier.quotedEquipmentPlan) and comes back with "Restore as quoted".
+function sqTag(text){
+ const raw=String(text||'').replace(/^\s*(?:per|\/|@)\s*/i,'').trim();if(!raw)return '';
+ const m=/^(20|40|45)(GP|HC|OT|FR|RF|TK|FT)( DG)?/.exec(equipNormalize(raw).toUpperCase());
+ if(m)return m[1]+m[2]+(m[3]||'');
+ // lorries / trucks / cranes by tonnage: "20T", "20 TON LORRY", "10T truck", "50T crane"
+ const up=raw.toUpperCase().replace(/\s+/g,' ');
+ const t=/^(\d{1,3}(?:\.\d)?)\s*(?:T|TON|TONS|TONNE|TONNES|MT)\b(.*)$/.exec(up);
+ if(t)return t[1]+'T'+(/CRANE/.test(t[2])?' CRANE':/LOW\s*LOADER|LOWBED|LOW\s*BED/.test(t[2])?' LOW LOADER':'');
+ const named=[[/LORRY\s*CRANE|CRANE\s*LORRY/,'LORRY CRANE'],[/LOW\s*LOADER|LOW\s*BED|LOWBED/,'LOW LOADER'],[/FLAT\s*BED|FLATBED/,'FLATBED'],[/PRIME\s*MOVER/,'PRIME MOVER'],[/\bBARGE\b/,'BARGE'],[/\bCRANE\b/,'CRANE'],[/\b(?:LORRY|TRUCK)\b/,'LORRY']];
+ for(const [re,tag] of named)if(re.test(up)&&!/^(?:PER\s*)?(?:TRIP|TRIPS|LOAD|LOADS)$/.test(up))return tag;
+ return '';
+}
+function sqSame(a,b){
+ if(!a||!b)return false;if(a===b)return true;
+ const dg=x=>/ DG$/.test(x),base=x=>x.replace(/ DG$/,'');
+ if(dg(a)!==dg(b)||base(a).slice(0,2)!==base(b).slice(0,2))return false;
+ const box=x=>/^(20|40|45)(GP|HC|OT|FR|RF|TK|FT)$/.test(x);if(!box(base(a))||!box(base(b)))return false;   // a 20T lorry is not a 20FT box
+ return base(a).endsWith('FT')||base(b).endsWith('FT');   // "40FT" in a plan means any 40'
+}
+const SQ_LUMP=/^(?:per\s*)?(?:bl|b\/l|hbl|mbl|set|sets|shp|shpt|shipment|job|lump\s*sum|ls|lot|doc|docs|document|entry|declaration|k1|k2|k8|invoice|permit|vessel|voyage|month|day|days|hour|hours|hr|hrs|week|time|times|once|pkg|package)$/i;
+const SQ_CARGO=/^(?:per\s*)?(?:cbm|m3|m³|rt|frt|w\/m|wm|ton|tons|tonne|tonnes|mt|kg|kgs|kilo|m3\/mt|cbm\/mt|frt\s*ton|revenue\s*ton|km)$/i;
+const SQ_UNIT=/^(?:per\s*)?(?:cont|cntr|ctnr|ctr|container|containers|unit|units|box|boxes|teu|feu|equipment|eqpt|uni)$/i;
+const SQ_TRIP=/^(?:per\s*)?(?:trip|trips|truck|trucks|lorry|lorries|load|loads|haulage|prime\s*mover|pm|trailer)$/i;
+function sqQuotedPlan(s){const p=Array.isArray(s?.quotedEquipmentPlan)?s.quotedEquipmentPlan:(Array.isArray(s?.equipmentPlan)?s.equipmentPlan:[]);return p.filter(e=>Number(e.qty)>0&&String(e.type||'').trim());}
+function sqPlanTags(s){const out=[];for(const e of sqQuotedPlan(s)){const tag=sqTag(e.type);if(!tag)continue;const hit=out.find(x=>x.tag===tag);if(hit)hit.qty+=Number(e.qty);else out.push({tag,qty:Number(e.qty)});}return out;}
+// The container types in this quotation and a fair starting count: the middle of what the suppliers quoted
+// (12, 10, 7 → 10). A count chosen before is kept.
+function sqTargets(d){
+ const types=[];
+ for(const s of d.suppliers||[]){
+  let tags=sqPlanTags(s);
+  if(!tags.length){   // no plan typed in: read the container lines themselves
+   const seen={};for(const sec of d.sections||[])for(const r of sec.rows||[]){const b=r.bids?.[s.id];if(!b||b.notApplicable)continue;const tag=sqTag(b.uom),q=Number(b.quotedQty??b.qty);if(tag&&q>0){seen[tag]=seen[tag]||{};seen[tag][q]=(seen[tag][q]||0)+1;}}
+   tags=Object.entries(seen).map(([tag,c])=>({tag,qty:Number(Object.entries(c).sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0][0])}));
+  }
+  for(const t of tags){let hit=types.find(x=>sqSame(x.tag,t.tag));if(!hit){hit={tag:t.tag,quoted:{}};types.push(hit);}hit.quoted[s.id]=(hit.quoted[s.id]||0)+t.qty;}
+ }
+ const saved=Array.isArray(d.meta?.sameQty?.plan)?d.meta.sameQty.plan:[];
+ return types.map(t=>{const qs=Object.values(t.quoted).sort((a,b)=>a-b);const prev=saved.find(x=>sqSame(x.tag,t.tag));
+  return {tag:t.tag,quoted:t.quoted,qty:prev&&Number(prev.qty)>0?Number(prev.qty):qs[Math.floor((qs.length-1)/2)]};});
+}
+// Which lines change, and to what. Never guesses: a line whose unit is not clearly per container is
+// listed under "check" and left as quoted.
+function sqChanges(d,targets){
+ const changes=[],check=[];
+ // A line whose quantity equals each supplier's own container count on two or more suppliers
+ // (12 / 10 / 7 seals for 12 / 10 / 7 containers) is per container whatever its unit says.
+ const follows={};
+ for(const sec of d.sections||[])for(const r of sec.rows||[]){let n=0,other=0;
+  for(const s of d.suppliers||[]){const b=r.bids?.[s.id];if(!b||b.notApplicable||!String(b.rate??'').trim())continue;const base=Number(b.quotedQty??b.qty),uom=String(b.uom||'').trim();
+   if(!(base>0)||SQ_LUMP.test(uom)||SQ_CARGO.test(uom))continue;const plan=sqPlanTags(s);
+   if(targets.filter(t=>{const q=plan.find(p=>sqSame(p.tag,t.tag))?.qty;return q&&q===base;}).length===1)n++;else other++;}
+  follows[r.id]=n>=2?{n,other}:null;}
+ for(const s of d.suppliers||[]){
+  const plan=sqPlanTags(s);
+  for(const sec of d.sections||[])for(const r of sec.rows||[]){
+   const b=r.bids?.[s.id];if(!b||b.notApplicable||!String(b.rate??'').trim())continue;
+   const base=Number(b.quotedQty??b.qty);if(!(base>0))continue;
+   const uom=String(b.uom||'').trim();if(!uom)continue;
+   let target=null,why='';
+   const tag=SQ_TRIP.test(uom)?'':sqTag(uom);
+   if(tag){target=targets.find(t=>sqSame(t.tag,tag));why='per '+tag;if(!target){check.push({rowId:r.id,sid:s.id,fee:r.name||'',uom,qty:base});continue;}}
+   else if(SQ_LUMP.test(uom)||SQ_CARGO.test(uom))continue;
+   else {
+    const sameQty=targets.filter(t=>{const q=plan.find(p=>sqSame(p.tag,t.tag))?.qty;return q&&q===base;});
+    if(SQ_UNIT.test(uom)){target=targets.length===1&&plan.length<=1?targets[0]:(sameQty.length===1?sameQty[0]:null);why='per container';}
+    else if(SQ_TRIP.test(uom)&&sameQty.length===1&&base>1){target=sameQty[0];why='one '+uom.toLowerCase()+' per container';}
+    if(!target&&follows[r.id]&&sameQty.length===1){target=sameQty[0];why='quantity follows each supplier\'s container count';}
+    if(!target){if(SQ_UNIT.test(uom)||follows[r.id]||(base>1&&(SQ_TRIP.test(uom)||sameQty.length===1)))check.push({rowId:r.id,sid:s.id,fee:r.name||'',uom,qty:base});continue;}
+   }
+   if(!target)continue;
+   const to=Number(target.qty);if(!(to>0))continue;
+   changes.push({rowId:r.id,sid:s.id,fee:r.name||'',uom,from:base,to,tag:target.tag,why,b});
+  }
+ }
+ return {changes,check};
+}
+function sqApply(d,targets){
+ const {changes,check}=sqChanges(d,targets);
+ for(const c of changes){if(c.b.quotedQty===undefined)c.b.quotedQty=String(c.b.qty);c.b.qty=String(c.to);}
+ for(const s of d.suppliers||[]){
+  const quoted=sqQuotedPlan(s);if(!quoted.length)continue;
+  if(!Array.isArray(s.quotedEquipmentPlan))s.quotedEquipmentPlan=quoted.map(e=>({qty:String(e.qty),type:String(e.type)}));
+  s.equipmentPlan=s.quotedEquipmentPlan.map(e=>{const t=targets.find(x=>sqSame(x.tag,sqTag(e.type)));return {qty:String(t&&Number(t.qty)>0?t.qty:e.qty),type:String(e.type)};});
+  // two plan lines of one type (e.g. "5 × 40HC" + "7 × 40HC") become one line with the chosen count
+  const seen=new Set();s.equipmentPlan=s.equipmentPlan.filter(e=>{const k=sqTag(e.type);if(!k||!targets.some(x=>sqSame(x.tag,k)))return true;if(seen.has(k))return false;seen.add(k);return true;});
+ }
+ d.meta=d.meta||{};d.meta.sameQty={plan:targets.map(t=>({tag:t.tag,qty:String(t.qty)})),changed:changes.length,check:check.length};
+ return {changes,check};
+}
+function sqRestore(d){
+ let n=0;
+ for(const sec of d.sections||[])for(const r of sec.rows||[])for(const b of Object.values(r.bids||{})){if(b&&b.quotedQty!==undefined){b.qty=String(b.quotedQty);delete b.quotedQty;n++;}}
+ for(const s of d.suppliers||[])if(Array.isArray(s.quotedEquipmentPlan)){s.equipmentPlan=s.quotedEquipmentPlan.map(e=>({...e}));delete s.quotedEquipmentPlan;}
+ if(d.meta)delete d.meta.sameQty;
+ return n;
+}
+function sqActive(d){return !!d?.meta?.sameQty;}
+function renderSameQty(){
+ const box=$('#sameQtyPanel');if(!box||!doc)return;
+ const targets=sqTargets(doc),locked=isFinalLocked(),on=sqActive(doc);
+ const name=id=>{const i=doc.suppliers.findIndex(s=>s.id===id);return doc.suppliers[i]?.name||('Supplier '+(i+1));};
+ if(!targets.length){box.innerHTML=`<div class="sq-head"><strong>Compare at the same quantity</strong><span>Enter each supplier's container plan above (e.g. 12 × 40HC) to compare them at one count.</span></div>`;return;}
+ const differ=targets.some(t=>new Set(Object.values(t.quoted)).size>1||Object.keys(t.quoted).length<doc.suppliers.filter(s=>sqQuotedPlan(s).length).length);
+ const rows=targets.map((t,i)=>`<div class="sq-row"><label><span>Compare at</span><input type="number" min="1" step="1" inputmode="numeric" data-sq-qty="${i}" value="${esc(t.qty)}" ${locked?'disabled':''} aria-label="Same quantity for ${esc(t.tag)}"></label><b>× ${esc(t.tag)}</b><small>Quoted: ${Object.entries(t.quoted).map(([id,q])=>`${esc(name(id))} ${q}`).join(' · ')}</small></div>`).join('');
+ const last=doc.meta.sameQty||{};
+ box.innerHTML=`<div class="sq-head"><strong>Compare at the same quantity</strong><span>${on?`On — every per-container line is priced at the count below from each supplier's own price per unit. Lump sums (per BL / set / shipment) and per-CBM / ton lines stay as quoted.`:differ?`The suppliers quoted different quantities, so the totals are not comparable yet.`:`All suppliers quoted the same quantity.`}</span></div>${rows}
+ <div class="sq-actions"><button type="button" class="primary" data-sq-apply ${locked?'disabled':''}>${on?'Update quantity':'Use the same quantity for all suppliers'}</button>${on?`<button type="button" data-sq-restore ${locked?'disabled':''}>Restore as quoted</button>`:''}${on?`<small>${Number(last.changed)||0} line(s) set to the same count${Number(last.check)?` · <b>${last.check} line(s) left as quoted — check them</b> (marked in the table)`:''}</small>`:''}</div>`;
+}
+function sqMarkTable(){
+ const {check}=sqActive(doc)?sqChanges(doc,sqTargets(doc)):{check:[]};const chk=new Set(check.map(c=>c.rowId+'|'+c.sid));
+ document.querySelectorAll('#sectionList input[data-key="qty"]').forEach(inp=>{
+  const td=inp.closest('td');if(!td)return;td.querySelector('.sq-quoted')?.remove();td.classList.remove('sq-check');
+  const r=findFee(inp.dataset.bid)?.row,b=r?.bids?.[inp.dataset.sid];if(!b)return;
+  if(b.quotedQty!==undefined&&String(b.quotedQty)!==String(b.qty)){const m=document.createElement('small');m.className='sq-quoted';m.textContent='quoted '+b.quotedQty;m.title=`Supplier quoted ${b.quotedQty}; compared at ${b.qty} (same quantity for all suppliers)`;td.append(m);}
+  else if(chk.has(inp.dataset.bid+'|'+inp.dataset.sid)){td.classList.add('sq-check');inp.title='Not changed: the unit "'+(b.uom||'')+'" is not clearly per container. Check this line.';}
+ });
+}
+$('#sameQtyPanel')?.addEventListener('click',e=>{
+ if(!doc||isFinalLocked())return;
+ if(e.target.closest('[data-sq-apply]')){
+  const targets=sqTargets(doc);$('#sameQtyPanel').querySelectorAll('[data-sq-qty]').forEach(inp=>{const t=targets[Number(inp.dataset.sqQty)];const q=Math.round(Number(inp.value));if(t&&q>0&&q<=10000)t.qty=q;});
+  if(targets.some(t=>!(Number(t.qty)>0)))return toast('Enter a quantity of 1 or more');
+  const {changes,check}=sqApply(doc,targets);
+  renderSections();renderEquipmentPlans();renderTotals();changed();
+  toast(`${changes.length} line(s) now compared at ${targets.map(t=>t.qty+' × '+t.tag).join(', ')}${check.length?` · ${check.length} line(s) to check`:''}`);
+ }else if(e.target.closest('[data-sq-restore]')){
+  const n=sqRestore(doc);renderSections();renderEquipmentPlans();renderTotals();changed();toast(`${n} line(s) restored to the quoted quantity`);
+ }
+});
 $('#supplierEquipmentPlans').addEventListener('click',e=>{
  if(!doc||['Finalized','Approved'].includes(doc.managementDecision?.status))return;
  const add=e.target.closest('[data-add-equip]'),remove=e.target.closest('[data-remove-equip]');if(!add&&!remove)return;
@@ -467,7 +603,7 @@ function renderSections(){
  target.innerHTML=`<div class="continuous-sheet"><div class="sheet-scroller" tabindex="0" aria-label="Supplier quotation comparison table"><table class="quote-grid ${withFx?'has-fx':'no-fx'}"${manyStyle}>${compactCols}${fourCols}${manyCols}${head}<tbody>${body}</tbody>${foot}</table></div></div>`;
  updateGrandTotals();
  // V94A: native sticky two-row header inside one two-axis scrolling viewport.
- installFloatingSupplierHeader(target);showReconciliationMarks();
+ installFloatingSupplierHeader(target);showReconciliationMarks();try{sqMarkTable();}catch(_){}
  // V70A: one horizontal owner. The previous two scrollbars synchronized each
  // other's scrollLeft while ResizeObserver recalculated widths; trackpads could
  // visibly oscillate in the sticky fee column.
@@ -513,7 +649,7 @@ function renderTotals(){try{updateGrandTotals();}catch(_){}
  $('#supplierTotals').innerHTML=t.map(({s,v},i)=>`<div class="total-card">
  <span>${esc(s.name||'Supplier '+(i+1))}</span>
  <strong>${v.priced>0?MONEY(v.gross):'Not quoted'}</strong>
- <small>Equipment: ${esc((s.equipmentPlan||[]).filter(e=>Number(e.qty)>0&&String(e.type||'').trim()).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')}
+ <small>Equipment: ${esc((s.equipmentPlan||[]).filter(e=>Number(e.qty)>0&&String(e.type||'').trim()).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')}${sqActive(doc)&&Array.isArray(s.quotedEquipmentPlan)?`<br><span class="sq-note">Same-quantity comparison · supplier quoted ${esc(s.quotedEquipmentPlan.filter(e=>Number(e.qty)>0).map(e=>e.qty+' × '+e.type).join(', '))}</span>`:''}
  <br>NET: RM ${MONEY(v.net)} · SST: RM ${MONEY(v.sst)}${comparable&&v.gross===lowest?'<br><span class="eligible">Lowest displayed total · verify scope</span>':''}</small>
  <div class="bm-tax-entry">
  <label>Discount (RM)<input type="number" data-supplier="${s.id}" data-field="discount" min="0" step="0.01" value="${esc(s.discount??'0')}"></label>

@@ -265,8 +265,10 @@ def validate(doc):
     # A supplier's offered container arrangement belongs to that supplier,
     # not to the shipment-wide cargo description. Incomplete draft items are
     # permitted, but invalid counts / oversized equipment strings are not.
+    # 1C27: quotedEquipmentPlan keeps what the supplier really quoted while the
+    # comparison runs at one common quantity; it obeys the same rules.
     for supplier in supp:
-        plan=supplier.get('equipmentPlan',[])
+      for plan in (supplier.get('equipmentPlan',[]),supplier.get('quotedEquipmentPlan',[])):
         if not isinstance(plan,list) or len(plan)>40:raise ValueError('Invalid supplier equipment plan')
         for item in plan:
             if not isinstance(item,dict):raise ValueError('Invalid equipment item')

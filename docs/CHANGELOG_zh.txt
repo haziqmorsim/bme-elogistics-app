@@ -1388,6 +1388,16 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 27 版（1C27）——报价对比可以统一数量：
+         - Quotation 的 “Supplier equipment / container plans” 下面多了 “Compare at the same quantity”。
+           例如 A 报 12 × 40HC、B 报 10 × 40HC、C 报 7 × 40HC：系统列出每种柜型 / 车型各家报的数量，
+           预设用中间那个（10），可以自己改，按 “Use the same quantity for all suppliers” 就全部按同一个数量算。
+         - 不只 40HC：20FT / 20GP、40HC、20T lorry、低平板、吊车等每一种分开设数量（例如 5 × 20FT、10 × 40HC、3 × 20T）。
+         - 按每家自己的单价（Cost per UOM）重新算：UOM 是柜型 / CONT / UNIT 的行改成新数量；
+           TRIP 的数量刚好等于那家的柜数 / 车数时也跟着改；BL / SET / 每票 / CBM / 吨 这类不改。
+           单位看不出是不是按柜算的行不会乱猜，留原数量，在表里用虚线框标出来请同事看一下。
+         - 每格下面写着 “quoted 12”（原本报的数量），总数卡片也写原本报的柜数；按 “Restore as quoted” 全部变回原样。
+           原本的数量存在报价里，不会不见。
        · 第 26 版（1C26）——可以放到 Vercel：
          - 根目录加了 Dockerfile 和 vercel.json：Vercel 用 container 方式跑，里面装了 Tesseract OCR，读扫描件和图片
            跟电脑上一样。设定方法看 README.md 的 “Deploy on Vercel”。

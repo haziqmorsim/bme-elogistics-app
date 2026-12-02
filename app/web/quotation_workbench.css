@@ -1671,3 +1671,20 @@ html[data-theme="light"] #quoteEditor .history-mapped{color:#0f766e}
 #quoteEditor .history-details dl div{display:grid;grid-template-columns:110px 1fr;gap:8px}
 #quoteEditor .history-details dt{color:var(--muted);font-size:11px}
 #quoteEditor .history-details dd{margin:0;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+/* 1C27: compare at the same quantity */
+.same-qty-panel{margin-top:14px;padding:14px 16px;border:1px dashed var(--border,#437287);border-radius:12px;background:rgba(27,88,105,.08)}
+.same-qty-panel .sq-head{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.same-qty-panel .sq-head strong{color:#79e5d9;font-size:15px}.same-qty-panel .sq-head span{font-size:12.5px;color:var(--muted,#b1cbd6);line-height:1.45}
+.same-qty-panel .sq-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:6px 0}
+.same-qty-panel .sq-row label{display:flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important;font-size:12.5px;margin:0!important}
+.same-qty-panel .sq-row input{width:84px;padding:6px 8px;border-radius:8px}
+.same-qty-panel .sq-row small{font-size:12px;color:var(--muted,#b1cbd6)}
+.same-qty-panel .sq-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
+.same-qty-panel .sq-actions small{font-size:12px;color:var(--muted,#b1cbd6)}.same-qty-panel .sq-actions small b{color:#f0b35a}
+.quote-grid td.qty{position:relative}
+.quote-grid td.qty .sq-quoted{display:block;font-size:10px;line-height:1.1;color:#f0b35a;white-space:nowrap;text-align:center;margin-top:1px}
+.quote-grid td.qty.sq-check input{outline:2px dashed #f0b35a;outline-offset:-2px}
+.total-card .sq-note{color:#f0b35a}
+html[data-theme="light"] .same-qty-panel{background:#f4fafb;border-color:#afcbd5}
+html[data-theme="light"] .same-qty-panel .sq-head strong{color:#176b6f}
+html[data-theme="light"] .quote-grid td.qty .sq-quoted,html[data-theme="light"] .total-card .sq-note,html[data-theme="light"] .same-qty-panel .sq-actions small b{color:#a4590a}
