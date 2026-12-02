@@ -2028,7 +2028,9 @@ nav.addEventListener('click',event=>{
   if(body.classList.contains('bm-ledger-ready'))stages.ledger=true;
   if(body.classList.contains('bm-nav-access-ready'))stages.nav=true;
   finish();
-  setTimeout(()=>{if(!body.classList.contains('bm-boot-ready'))fail('The workspace is taking longer than expected. Check the server and retry.');},16000);
+  // 1C26: on the cloud host the first visit after a quiet period also starts the server — wait longer before giving up
+  setTimeout(()=>{if(!body.classList.contains('bm-boot-ready')&&retry.hidden)status.textContent='Still loading — the server is starting up, this can take up to a minute after a quiet period…';},16000);
+  setTimeout(()=>{if(!body.classList.contains('bm-boot-ready'))fail('The workspace is taking longer than expected. Check the server and retry.');},75000);
 })();</script>
 <style id="bm-v86-fee-permissions-lightmode">
 /* View-only permissions: prevent displaying edit actions, not just saving them. */
