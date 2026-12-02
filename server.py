@@ -1,0 +1,2482 @@
+#!/usr/bin/env python3
+"""BoilerMech local server with logistics AI and optional live web evidence search.
+
+Folders: backend/ = the Python modules, web/ = the pages (the only folder served to the browser), data/ = data files."""
+import hashlib
+import zipfile
+import sys as _sys
+from pathlib import Path as _P
+_sys.path.insert(0,str(_P(__file__).resolve().parent/'backend'))
+import json, db_backend as db, re, os
+from datetime import datetime, timezone
+import time, threading, io
+import hosted_transfer
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs, unquote, urljoin
+import pymupdf as fitz
+from assistant_engine import answer, QUERY_ENGINE_VERSION
+from ai_model_optional import enrich as narrate_decision
+from invoice_api import scan_pdf, scan_text, validate_and_import
+import quotation_portal as quotes
+import quotation_board as quotation_board
+import invoice_verification as verification
+import quotation_price_history as quotation_price_history
+import outlook_classic
+import quotation_excel_export
+import access_control as access
+import email_delivery
+import supabase_auth
+import workflow_notify
+import invoice_pdf_library as pdf_library
+from p1_controls import reconcile, audit_changes, history_view
+import audit_actor
+from web_answer_synthesis import answer_public_web
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / 'web'
+DB = ROOT / 'postgresql_connection'
+PROJECT_MAP = json.loads((ROOT/'data'/'project_number_mapping.json').read_text(encoding='utf-8'))
+INVOICE_MAP = json.loads((ROOT/'data'/'invoice_number_mapping.json').read_text(encoding='utf-8'))
+import invoice_ref_fixes
+MAX_PDF = 25 * 1024 * 1024
+MAX_STATE = 8 * 1024 * 1024
+WEB_HINTS = ('market','industry','freight rate','freight market','shipping rate','shipping market','benchmark','competitor','outlook','latest','current','news','tariff','exchange rate','port congestion','external','internet','web','search','google','evidence from website','search online')
+
+def migrate_project_state(state):
+    if not isinstance(state,dict): return state
+    for record in (state.get('overrides') or {}).values():
+        if not isinstance(record,dict):continue
+        old=record.get('shipment')
+        if old in PROJECT_MAP:
+            record['legacyShipment']=record.get('legacyShipment') or old
+            record['projectNo']='MP0815' if old.startswith('Q-') else PROJECT_MAP[old]
+            record['shipment']=PROJECT_MAP[old]
+            if old in INVOICE_MAP and record.get('basis')=='ACTUAL':
+                current=str(record.get('invoiceRef') or '').strip()
+                official=INVOICE_MAP[old]
+                if current and current!=official:
+                    record['originalInvoiceRef']=record.get('originalInvoiceRef') or current
+                    record['invoiceRef']=official
+                    record['invoiceNumberReview']='EXCEL_VS_PREVIOUS_SOURCE_MISMATCH'
+        elif record.get('projectNo') and not record.get('shipment'):
+            record['shipment']=record['projectNo']
+    invoice_ref_fixes.apply_state(state)  # V1C22: invoice numbers checked against the printed supplier PDF
+    return state
+
+def init_db():
+    with db.connect(DB, timeout=15) as conn:
+        # V1C: start-up never waits forever on a lock held by another window (an old server still running)
+        try:conn.execute("SET LOCAL lock_timeout = '10s'")
+        except Exception:pass
+        conn.execute('CREATE TABLE IF NOT EXISTS app_state (id INTEGER PRIMARY KEY CHECK (id=1), payload TEXT NOT NULL, saved_at TEXT NOT NULL)')
+        conn.execute('CREATE TABLE IF NOT EXISTS state_backups (id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL, saved_at TEXT NOT NULL)')
+        conn.execute('CREATE TABLE IF NOT EXISTS baseline_fees (id INTEGER PRIMARY KEY, shipment TEXT, supplier TEXT, stage TEXT, code TEXT, basis TEXT, invoice_ref TEXT, invoice_date TEXT, net_rm REAL, sst_rm REAL, gross_rm REAL, payload TEXT NOT NULL)')
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_fees_shipment ON baseline_fees(shipment)')
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_fees_stage ON baseline_fees(stage,code)')
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_fees_basis ON baseline_fees(basis)')
+        # Refresh only the 511 immutable source records from the latest project-number source data.
+        # User edits/imports live in app_state and are never overwritten here.
+        base=[r for r in json.loads((ROOT/'data'/'Audited_Fee_Data.json').read_text(encoding='utf-8')) if str(r.get('basis') or '').upper()!='QUOTED']  # V1C: actual fees only
+        # V1C: the audited ledger is written only when this release's copy differs from what the database already
+        # holds (one small lookup instead of rewriting every row over the internet at each start)
+        conn.execute('CREATE TABLE IF NOT EXISTS bm_migrations (id TEXT PRIMARY KEY, done_at TEXT NOT NULL, detail TEXT)')
+        import road_km as _road_km
+        _road_km.ensure_table(conn)   # V1C22: road kilometres per origin → destination pair
+        stamp='baseline:'+hashlib.sha256(json.dumps(base,sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest()[:24]
+        if conn.execute('SELECT 1 FROM bm_migrations WHERE id=?',(stamp,)).fetchone():
+            base=None
+        conn.commit()
+    if base is not None:
+      with db.connect(DB, timeout=15) as conn:
+        try:conn.execute("SET LOCAL lock_timeout = '10s'")
+        except Exception:pass
+        conn.executemany('INSERT INTO baseline_fees(id,shipment,supplier,stage,code,basis,invoice_ref,invoice_date,net_rm,sst_rm,gross_rm,payload) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET shipment=excluded.shipment,supplier=excluded.supplier,stage=excluded.stage,code=excluded.code,basis=excluded.basis,invoice_ref=excluded.invoice_ref,invoice_date=excluded.invoice_date,net_rm=excluded.net_rm,sst_rm=excluded.sst_rm,gross_rm=excluded.gross_rm,payload=excluded.payload',[
+            (r['id'],r.get('shipment'),r.get('supplier'),r.get('stage'),r.get('code'),r.get('basis'),r.get('invoiceRef'),r.get('invoiceDate'),r.get('netRM'),r.get('sstRM'),r.get('grossRM'),json.dumps(r,ensure_ascii=False)) for r in base
+        ])
+        conn.execute('INSERT INTO bm_migrations(id,done_at,detail) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING',(stamp,datetime.now(timezone.utc).isoformat(),f'{len(base)} audited fee rows'))
+        conn.commit()
+    # V1C: quotation rows leave the Journey data once (an exact copy is kept in bm_removed_quote_fees)
+    import actual_only
+    try:
+        done=actual_only.run(DB)
+        if not done.get('already'):print('Journey now holds actual fees only - quotation rows moved to bm_removed_quote_fees:',done,flush=True)
+    except Exception as exc:
+        print('Actual-only clean-up deferred:',type(exc).__name__,str(exc)[:160],flush=True)
+
+_EXCEL_LAND={'at':0.0,'rows':[],'loaded':False,'busy':False}
+_EXCEL_LAND_LOCK=threading.Lock()
+
+def _load_excel_land():
+    import unified_excel as unified_history
+    # the whole register and its classifications in two queries (not page by page)
+    return [unified_history.to_fee(r) for r in land.records_for_assistant(ROOT)]
+
+def _refresh_excel_land():
+    """Read the register again; on an error the rows already in memory are kept."""
+    try:
+        rows=_load_excel_land()
+        _EXCEL_LAND.update(at=time.time(),rows=rows,loaded=True)
+    except Exception as exc:
+        print('Excel land history unavailable:',type(exc).__name__,flush=True)
+    finally:
+        _EXCEL_LAND['busy']=False
+
+def _excel_land_rows(max_age=600):
+    """V1C·20: the Excel land-transport register as history rows.
+    1C23: kept in memory and read again in the background when older than 10 minutes (a History click never
+    waits for that), read at start-up, and read again right after an Excel import or a classification change."""
+    if _EXCEL_LAND['loaded']:
+        if time.time()-_EXCEL_LAND['at']>=max_age:excel_land_changed()
+        return _EXCEL_LAND['rows']
+    with _EXCEL_LAND_LOCK:                    # the very first read: one request reads, the others wait for it
+        if not _EXCEL_LAND['loaded']:
+            _EXCEL_LAND['busy']=True
+            _refresh_excel_land()
+    return _EXCEL_LAND['rows']
+
+def excel_land_changed():
+    """Read the register again in the background (one reader at a time)."""
+    with _EXCEL_LAND_LOCK:
+        if _EXCEL_LAND['busy']:return
+        _EXCEL_LAND['busy']=True
+    threading.Thread(target=_refresh_excel_land,name='bm-excel-land',daemon=True).start()
+
+def load_baseline_fees():
+    with db.connect(DB,timeout=15) as conn:
+        records=conn.execute('SELECT payload FROM baseline_fees ORDER BY id').fetchall()
+    return [json.loads(x[0]) for x in records]
+
+def get_state():
+    with db.connect(DB, timeout=15) as conn:
+        row = conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+    return migrate_project_state(json.loads(row[0])) if row else {'version':2,'overrides':{},'archived':{},'history':[]}
+
+def mail_samples(to,user,base):
+    import email_templates,secrets
+    name=str(user.get('displayName') or user.get('username') or to.split('@')[0])
+    link=((email_delivery.settings().get('BM_PUBLIC_URL') or base or '').rstrip('/'))+'/index.html'
+    out=[]
+    def go(label,fn):
+        try:fn();out.append({'mail':label,'status':'sent'})
+        except Exception as exc:out.append({'mail':label,'status':'failed','error':str(exc)[:200]})
+    go('Approval step (action needed)',lambda:email_delivery.send_notice(to,'Action needed · Invoice review SAMPLE-0001 — waiting for your check',
+        'Hello '+name+',\n\nInvoice review SAMPLE-0001 is waiting for your check.\n\nOpen BoilerMech: '+link,
+        email_templates.notice(name,'Invoice review SAMPLE-0001 — waiting for your check','Invoice review: SAMPLE-0001\nStep: Manager Review\nBy: '+name,link),kind='sample · approval'))
+    go('Sign-in help number (Forgot password)',lambda:email_delivery.send_code(to,''.join(secrets.choice('0123456789') for _ in range(8)),'reset',name=name,base=base))
+    go('Registration number',lambda:email_delivery.send_code(to,''.join(secrets.choice('0123456789') for _ in range(8)),'registration',name=name,base=base))
+    go('Account approved',lambda:email_delivery.send_notice(to,'Your BoilerMech account is active','Hello '+name+', your administrator approved your registration.',
+        email_templates.account_decision(name,True,role='User',link=link),kind='sample · account'))
+    # 1C23: the confirmation the person who pressed the button gets, and the account e-mails
+    go('Approval step (your confirmation)',lambda:email_delivery.send_notice(to,'BoilerMech · Quotation SAMPLE-Q1 — sent to the manager',
+        'Hello '+name+',\n\nYou sent it to the manager. You will get an e-mail when the manager has reviewed it.\n\nOpen BoilerMech: '+link,
+        email_templates.notice(name,'Quotation SAMPLE-Q1 — sent to the manager','Quotation: SAMPLE-Q1\nStep: Manager Review\nBy: '+name,link,
+                               todo='You sent it to the manager. You will get an e-mail when the manager has reviewed it.'),kind='sample · approval'))
+    for title,intro,rows in (('registration received — waiting for approval','your e-mail address is confirmed and your registration was sent to the administrator.',(('Status','Waiting for administrator approval'),)),
+                             ('your account is ready','your BoilerMech account is ready. Sign in with your e-mail address and the password you just chose.',(('Role','User'),)),
+                             ('your password was changed','the password of your BoilerMech account was just changed.',(('Account',to),)),
+                             ('sign-in blocked for 10 minutes','someone typed a wrong password for your BoilerMech account too many times.',(('Account',to),)),
+                             ('your account was changed','an administrator changed your BoilerMech account.',(('Role','User → Manager'),))):
+        go(title[0].upper()+title[1:],lambda t=title,i=intro,r=rows:email_delivery.send_notice(to,'BoilerMech · '+t,'Hello '+name+',\n\n'+i,
+           email_templates.account(t,name,i,r,link,'Open BoilerMech'),kind='sample · account'))
+    return out
+
+def known_projects():
+    """Project numbers already in Journey / imports / Excel rows (for the stamp reader)."""
+    seen=[]
+    try:
+        for r in unified_journey_records():
+            for k in ('projectNo','shipment'):
+                v=re.sub(r'\s+','',str(r.get(k) or '').upper())
+                if v and re.match(r'^[A-Z]{1,3}\d{3,5}[A-Z]?(?:[&/][A-Z]{0,3}\d{3,5}[A-Z]?)*$',v) and v not in seen:
+                    seen.append(v)
+    except Exception:
+        pass
+    return seen
+def remember_scan(scan_result,blob):
+    """V1C·21: apply what earlier confirmed invoices taught (stamp handwriting, fee names, project keys)."""
+    if not os.environ.get('BM_KEEP_TABLE_LINES'):
+        for d in scan_result.get('invoices') or []:
+            d.pop('tableLines',None);d.pop('tablePages',None)
+    try:
+        import invoice_memory
+        pages=sorted({p for d in scan_result.get('invoices') or [] for p in (d.get('pages') or []) if isinstance(p,int)})
+        pictures=invoice_memory.page_pictures(blob,pages) if pages and len(pages)<=60 else None
+        invoice_memory.apply(scan_result,pictures,known_projects())
+    except Exception as exc:
+        scan_result.setdefault('notice','')
+        import traceback
+        where=traceback.extract_tb(exc.__traceback__)[-1]
+        scan_result['memoryWarning']='Learned corrections not applied: %s: %s (%s:%s)'%(type(exc).__name__,str(exc)[:120],Path(where.filename).name,where.lineno)
+    try:
+        import service_classifier
+        from invoice_scanner import SERVICE
+        service_classifier.fill(scan_result,SERVICE)
+    except Exception as exc:
+        scan_result['classifierWarning']='Automatic service codes not applied: '+type(exc).__name__
+def unified_journey_records(unavailable=None):
+    """Same fee scope as Journey / Insights / Ask AI: audited ledger + user overrides /
+    imports + Excel land-transport rows. Archived rows are kept with _archived=True."""
+    baseline=load_baseline_fees()
+    user_state=get_state()
+    overrides=user_state.get('overrides',{}) or {}
+    archived=user_state.get('archived',{}) or {}
+    full=[];baseids=set()
+    for row in baseline:
+        key=str(row.get('id'));baseids.add(key)
+        current=overrides.get(key,row)
+        if not isinstance(current,dict):current=row
+        item=dict(current);item['_archived']=key in archived;full.append(item)
+    for key,item in overrides.items():
+        if key not in baseids and isinstance(item,dict):
+            entry=dict(item);entry['_archived']=key in archived;full.append(entry)
+    full=[r for r in full if str(r.get('basis') or '').upper()!='QUOTED']  # V1C: actual fees only
+    import land_analysis as _land_u
+    import unified_excel as _unified_u
+    try:
+        full.extend(_unified_u.to_fee(row) for row in _land_u.records_for_assistant(ROOT))
+    except (db.OperationalError, db.IntegrityError, ValueError, TypeError, KeyError) as error:
+        if unavailable is None:raise
+        import logging
+        logging.warning('Excel history unavailable: %s', type(error).__name__)
+        unavailable.append('Excel land records')
+    except Exception as error:
+        if unavailable is None or getattr(error,'sqlstate',None)!='42P01':raise
+        unavailable.append('Excel land records')
+    return [r for r in full if str(r.get('basis') or '').upper()!='QUOTED']
+
+_COST_HISTORY_CACHE={'at':0.0,'entries':None}
+def cost_history_entries(unavailable=None):
+    """All history sources flattened once and reused for 20 seconds (read-only)."""
+    import time as _time
+    import cost_history
+    now=_time.monotonic()
+    if _COST_HISTORY_CACHE['entries'] is not None and now-_COST_HISTORY_CACHE['at']<20:
+        return _COST_HISTORY_CACHE['entries']
+    # 1C23: after 20 s one small query tells whether anything changed — the full sources (several MB from the
+    # database) are read again only then, so price hints stay quick while typing
+    sig=_cost_history_signature()
+    if sig and _COST_HISTORY_CACHE['entries'] is not None and sig==_COST_HISTORY_CACHE.get('sig'):
+        _COST_HISTORY_CACHE['at']=now
+        return _COST_HISTORY_CACHE['entries']
+    quotations=[];reviews=[]
+    with db.connect(DB,timeout=15) as conn:
+        try:quotations=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM quotation_documents').fetchall()]
+        except Exception:conn.rollback()
+        try:reviews=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM bm_invoice_verifications').fetchall()]
+        except Exception:conn.rollback()
+    entries=cost_history.normalise_sources(unified_journey_records(unavailable),quotations,reviews)
+    if not unavailable:
+        _COST_HISTORY_CACHE.update(at=now,entries=entries,sig=sig)
+    return entries
+
+def _cost_history_signature():
+    """Counts and last-change times of every history source, or '' when they cannot be read."""
+    parts=[]
+    try:
+        with db.connect(DB,timeout=15) as conn:
+            for sql in ("SELECT COUNT(*), MAX(updated_at) FROM quotation_documents",
+                        "SELECT COUNT(*), MAX(updated_at) FROM bm_invoice_verifications",
+                        "SELECT COUNT(*), MAX(saved_at) FROM app_state",
+                        "SELECT COUNT(*), MAX(id) FROM baseline_fees",
+                        "SELECT COUNT(*), MAX(id) FROM land_records WHERE active=1",
+                        "SELECT COUNT(*), MAX(confirmed_at) FROM land_service_classifications",
+                        "SELECT COUNT(*), MAX(imported_at) FROM land_import_history"):
+                try:
+                    row=conn.execute(sql).fetchone()
+                    parts.append('%s|%s'%(row[0],row[1]))
+                except Exception:
+                    conn.rollback();parts.append('?')
+    except Exception:
+        return ''
+    return ';'.join(parts)
+
+def cost_history_query(query_string, *, quotation=False):
+    import cost_history
+    args=parse_qs(query_string)
+    val=lambda name,limit=200:str(args.get(name,[''])[0])[:limit]
+    locks=[x for x in val('locks',120).split(',') if x in cost_history.LOCKABLE]
+    try:months=max(0,min(240,int(val('months',4) or 0)))
+    except ValueError:months=0
+    sources=[x for x in val('sources',80).split(',') if x in ('journey','land','quotation','review')] or ['journey','land','quotation','review']
+    exclude=val('exclude',40)
+    last_price=quotation and val('purpose',20)=='last-price'
+    unavailable=[] if last_price else None
+    supplier=val('supplier')
+    if last_price and not supplier.strip():
+        return {'count':0,'latest':[],'median':None,'unavailable':[]}
+    entries=cost_history_entries(unavailable)
+    if re.fullmatch(r'[a-fA-F0-9-]{36}',exclude):
+        prefixes=('R'+exclude+':','Q'+exclude+':');entries=[e for e in entries if not e['id'].startswith(prefixes)]
+    # V132D: never compare an invoice with itself (the same invoice may also be posted in Journey).
+    xref=re.sub(r'[^A-Z0-9]','',val('excludeRef',80).upper())
+    if xref:entries=[e for e in entries if re.sub(r'[^A-Z0-9]','',str(e.get('ref') or '').upper())!=xref]
+    if last_price:
+        result=cost_history.last_quote_price(entries, fee=val('fee'), origin=val('origin'),
+            destination=val('destination'), equipment=val('equipment',160), uom=val('uom',40), supplier=supplier)
+        return dict(result, unavailable=unavailable)
+    current=val('current',30)
+    return cost_history.search(entries,fee=val('fee'),origin=val('origin'),destination=val('destination'),equipment=val('equipment',80),
+        supplier=val('supplier'),uom=val('uom',40),locks=locks,months=months,fee_mode='exact' if val('mode',10)=='exact' else 'similar',
+        current=current or None,sources=tuple(sources),reverse=val('reverse',2)=='1',strict=val('strict',2)=='1',trust='recorded' if val('trust',10)=='recorded' else 'verified')
+
+def state_revision():
+    with db.connect(DB,timeout=15) as conn:
+        row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+    return hashlib.sha256((row[0] if row else '').encode('utf-8')).hexdigest()
+
+class StateConflict(Exception):
+    pass
+
+def save_state(obj, expected_revision=None, actor=None):
+    obj=migrate_project_state(obj)
+    # V1C: the Journey keeps actual (invoiced) fees only — quotation rows are never saved into it
+    if isinstance(obj,dict):
+        import actual_only
+        for part in ('overrides','archived'):
+            if isinstance(obj.get(part),dict):obj[part]={k:v for k,v in obj[part].items() if not actual_only.is_quote(v)}
+    at = datetime.now(timezone.utc).isoformat()
+    with db.connect(DB,timeout=15) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        prev = conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        if db.is_postgres():
+            if expected_revision is None:
+                raise StateConflict('Missing revision. Reload data before saving.')
+            actual=hashlib.sha256((prev[0] if prev else '').encode('utf-8')).hexdigest()
+            if actual!=expected_revision:
+                raise StateConflict('Another user changed the data. Your edits were not overwritten. Export your local changes and reload before retrying.')
+        old=json.loads(prev[0]) if prev else {'version':2,'overrides':{},'archived':{},'history':[]}
+        # Preserve server audit events if an older browser tab posts a stale history array.
+        # Merge previously committed events with browser events; never lose server
+        # import or audit events because an older tab posts an out-of-date history.
+        merged=[]; seen=set()
+        for event in list(old.get('history',[]))+list(obj.get('history',[])):
+            if not isinstance(event,dict):continue
+            key=json.dumps(event,sort_keys=True,ensure_ascii=False,default=str)
+            if key not in seen:merged.append(event);seen.add(key)
+        # Stamp only changed fee objects, based on server-trusted session identity.
+        # Do not allow the browser to claim the author or editor identity.
+        who=audit_actor.actor_name(actor)
+        who_id=(actor or {}).get('id')
+        for area in ('overrides','archived'):
+            before_area=old.get(area) if isinstance(old.get(area),dict) else {}
+            current_area=obj.get(area) if isinstance(obj.get(area),dict) else {}
+            for record_id,item in current_area.items():
+                if not isinstance(item,dict):continue
+                prior=before_area.get(record_id)
+                if prior==item:continue
+                # Preserve original creator from the persisted record when available.
+                if isinstance(prior,dict):
+                    item['createdBy']=prior.get('createdBy','Legacy record (not recorded)')
+                    item['createdByUserId']=prior.get('createdByUserId')
+                    item['createdAt']=prior.get('createdAt')
+                else:
+                    item['createdBy']=who if area=='overrides' and record_id not in (old.get('archived') or {}) else 'Legacy record (not recorded)'
+                    item['createdByUserId']=who_id if item['createdBy']==who else None
+                    item['createdAt']=at if item['createdBy']==who else None
+                if area=='archived':
+                    item['archivedBy']=who;item['archivedByUserId']=who_id;item['archivedAt']=at
+                else:
+                    item['updatedBy']=who;item['updatedByUserId']=who_id;item['updatedAt']=at
+        server_events=audit_changes(old,obj,at,actor=actor)
+        # Only server-side change-diffs are authoritative identity evidence.
+        obj['history']=(merged+server_events)[-3000:]
+        for event in server_events:
+            action=event.get('changeType') or event.get('action')
+            audit_actor.log_event(conn,'fee',event.get('recordId') or event.get('code'),action,actor,
+                                  before=event.get('before'),after=event.get('after'),detail={'area':event.get('area')})
+        raw=json.dumps(obj,ensure_ascii=False,separators=(',',':'))
+        if len(raw.encode('utf-8')) > MAX_STATE:raise ValueError('State exceeds maximum size')
+        if prev:conn.execute('INSERT INTO state_backups (payload,saved_at) VALUES (?,?)',(prev[0],at))
+        conn.execute('INSERT INTO app_state (id,payload,saved_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,saved_at=excluded.saved_at',(raw,at))
+        conn.execute('DELETE FROM state_backups WHERE id NOT IN (SELECT id FROM state_backups ORDER BY id DESC LIMIT 25)')
+        conn.commit()
+    # Reporting data is a separate materialized snapshot; wake the background
+    # updater only after a successful commit. A failure here never loses a save.
+    try:
+        import fee_list_live_refresh
+        fee_list_live_refresh.notify_change()
+    except Exception:
+        pass
+    return state_revision()
+
+def restore_record(history_index, record_id, actor=None):
+    """Revert a single record-area change; refuse if record changed since event."""
+    with db.connect(DB,timeout=15) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        if not row:raise ValueError('No saved state')
+        state=json.loads(row[0]); hist=state.get('history',[])
+        if not isinstance(history_index,int) or not 0<=history_index<len(hist):raise ValueError('Invalid history index')
+        event=hist[history_index]
+        if event.get('action')!='RECORD_CHANGE' or str(event.get('recordId'))!=str(record_id):
+            raise ValueError('Only individual record edits can be restored')
+        area=event.get('area')
+        if area not in ('overrides','archived'):raise ValueError('Unknown record area')
+        data=state.setdefault(area,{})
+        current=data.get(str(record_id))
+        if current != event.get('after'):raise ValueError('Record was changed again; reload audit history before restoring')
+        before=event.get('before')
+        if before is None:data.pop(str(record_id),None)
+        else:data[str(record_id)]=before
+        at=datetime.now(timezone.utc).isoformat()
+        hist.append({'action':'RESTORE_RECORD','at':at,'recordId':str(record_id),'area':area,
+                     'before':current,'after':before,'reason':f'Restored audit event {history_index}',
+                     'actor':(actor or {}).get('displayName') or (actor or {}).get('username') or 'Unknown legacy actor',
+                     'actorUserId':(actor or {}).get('id')})
+        audit_actor.log_event(conn,'fee',record_id,'RESTORE',actor,before=current,after=before,detail={'area':area})
+        state['history']=hist[-3000:]
+        raw=json.dumps(state,ensure_ascii=False,separators=(',',':'))
+        if len(raw.encode('utf-8'))>MAX_STATE:raise ValueError('State too large')
+        conn.execute('INSERT INTO state_backups (payload,saved_at) VALUES (?,?)',(row[0],at))
+        conn.execute('UPDATE app_state SET payload=?,saved_at=? WHERE id=1',(raw,at))
+        conn.commit()
+    return {'ok':True,'recordId':str(record_id),'area':area,'notice':'Restored. Reload dashboard to read the saved state.'}
+
+def needs_web_research(question, scope='auto', local_count=None):
+    if scope == 'web':
+        return True
+    if scope == 'local':
+        return False
+    q = (question or '').strip().lower()
+    if any(h in q for h in WEB_HINTS):
+        return True
+    if local_count == 0 and any(w in q for w in ('find','search','look up','show latest','what is','how is','trend','outlook')):
+        return True
+    return False
+
+def contextualize(question, history=None, memory=''):
+    """Resolve a few explicit follow-up patterns using recent local conversation context.
+    This deliberately avoids fabricating details or sending internal records to web search.
+    """
+    q=question.strip()
+    previous=''
+    if isinstance(history,list):
+        for item in reversed(history[-6:]):
+            if isinstance(item,dict) and isinstance(item.get('question'),str) and item['question'].strip():
+                previous=item['question'].strip(); break
+    if previous:
+        # For short natural follow-ups, carry the preceding public-research question.
+        # The previous message is limited to questions, never source text or local ledger data.
+        if re.fullmatch(r'(why|why is that|how so|explain more|what does this mean|and the impact|what about malaysia|为什么|为什么呢|解释一下|有什么影响|对马来西亚有什么影响)[?？。!！ ]*',q,re.I):
+            return previous + '. Follow-up: '+q, True
+        follow=re.fullmatch(r'(?:and\s+)?(?:what about|how about|compare with|then for)\s+(S\d{1,2}|Port\s*[AB]|Stage\s*0?[1-8])\??',q,re.I)
+        if follow:
+            focus=follow.group(1)
+            replacement=re.search(r'\bS\d{1,2}\b|\bPort\s*[AB]\b|\bStage\s*0?[1-8]\b',previous,re.I)
+            if replacement:
+                return previous[:replacement.start()]+focus+previous[replacement.end():], True
+            return f'{previous}. For {focus}', True
+        if re.fullmatch(r'(?:and\s+)?(?:gross|net|sst)(?:\s+instead)?\??',q,re.I):
+            metric=re.search(r'(gross|net|sst)',q,re.I).group(1)
+            base=re.sub(r'\b(gross|net|sst)\b','',previous,flags=re.I).strip()
+            return f'{base} {metric} amount',True
+    if not re.search(r'\b(net|gross|sst|count)\b',q,re.I) and isinstance(memory,str):
+        mem=memory.lower()
+        if 'prefer gross' in mem or 'use gross' in mem:
+            return q+' gross amount',True
+        if 'prefer net' in mem or 'use net' in mem:
+            return q+' net amount',True
+    return q,False
+
+def normalize_web_href(href):
+    if not isinstance(href,str) or not href:
+        return ''
+    if href.startswith('//'):
+        href='https:'+href
+    if href.startswith('/'):
+        href=urljoin('https://html.duckduckgo.com',href)
+    u=urlsplit(href)
+    if u.netloc.endswith('duckduckgo.com') and 'uddg' in parse_qs(u.query):
+        href=unquote(parse_qs(u.query)['uddg'][0]);u=urlsplit(href)
+    if u.scheme not in ('http','https') or not u.netloc:
+        return ''
+    host=(u.hostname or '').lower()
+    if host=='localhost' or host.endswith('.local') or host.startswith('127.') or host.startswith('192.168.') or host.startswith('10.'):
+        return ''
+    return href
+
+def search_web(question, limit=5):
+    try:
+        import requests
+        from bs4 import BeautifulSoup
+    except Exception:
+        return {
+            'mode':'web',
+            'title':'Live web research unavailable',
+            'answer':'The web-research feature requires the Python packages "requests" and "beautifulsoup4". Install them and try again.',
+            'warnings':['Live web search could not start because a required package is missing.'],
+            'sources':[],
+            'engine':'BoilerMech hybrid assistant · live web search not yet available'
+        }
+    headers={'User-Agent':'Mozilla/5.0 BoilerMech-AI/1.0'}
+    candidates=[]
+    try:
+        resp=requests.post('https://html.duckduckgo.com/html/', data={'q':question}, headers=headers, timeout=15)
+        resp.raise_for_status()
+        soup=BeautifulSoup(resp.text,'html.parser')
+        for node in soup.select('.result'):
+            a=node.select_one('.result__title a') or node.select_one('a.result__a') or node.find('a', href=True)
+            if not a:
+                continue
+            href=normalize_web_href(a.get('href','').strip())
+            title=' '.join(a.get_text(' ', strip=True).split())
+            snippet_node=node.select_one('.result__snippet') or node.select_one('.result-snippet')
+            snippet=' '.join(snippet_node.get_text(' ', strip=True).split()) if snippet_node else ''
+            if href and title:
+                candidates.append({'title':title,'url':href,'snippet':snippet})
+            if len(candidates)>=limit:
+                break
+    except Exception as exc:
+        first_error=str(exc)[:180]
+        # Independent fallback when the first public search source is blocked.
+        try:
+            from urllib.parse import quote_plus
+            resp=requests.get('https://www.bing.com/search?q='+quote_plus(question),headers=headers,timeout=15)
+            resp.raise_for_status()
+            soup=BeautifulSoup(resp.text,'html.parser')
+            for node in soup.select('li.b_algo'):
+                a=node.select_one('h2 a[href]')
+                if not a:continue
+                href=normalize_web_href(a.get('href',''))
+                if not href:continue
+                text=' '.join(a.get_text(' ',strip=True).split())
+                snippet_node=node.select_one('.b_caption p') or node.select_one('p')
+                snippet=' '.join(snippet_node.get_text(' ',strip=True).split()) if snippet_node else ''
+                candidates.append({'title':text,'url':href,'snippet':snippet})
+                if len(candidates)>=limit:break
+        except Exception as fallback_exc:
+            return {
+                'mode':'web',
+                'title':'Live web research error',
+                'answer':'The assistant could not retrieve current public web results. Check internet access and try again.',
+                'warnings':[f'Primary search: {first_error}',f'Fallback search: {str(fallback_exc)[:180]}'],
+                'sources':[],
+                'engine':'BoilerMech hybrid assistant · live web search'
+            }
+    enriched=[]
+    for item in candidates[:limit]:
+        url=item['url']
+        title=item['title']
+        snippet=item['snippet']
+        evidence=''
+        published=''
+        site=urlsplit(url).netloc.replace('www.','')
+        try:
+            page=requests.get(url, headers=headers, timeout=12)
+            if 'text/html' in page.headers.get('Content-Type',''):
+                soup=BeautifulSoup(page.text,'html.parser')
+                time_meta=(soup.find('meta',attrs={'property':'article:published_time'}) or
+                           soup.find('meta',attrs={'name':'date'}) or
+                           soup.find('meta',attrs={'name':'pubdate'}) or
+                           soup.find('meta',attrs={'itemprop':'datePublished'}))
+                if time_meta and time_meta.get('content'):
+                    published=time_meta.get('content','')[:32]
+                meta=soup.find('meta', attrs={'name':'description'}) or soup.find('meta', attrs={'property':'og:description'})
+                if meta and meta.get('content'):
+                    evidence=' '.join(meta.get('content','').split())
+                # Prefer relevant substantive passages over the first two boilerplate lines.
+                # Only page text is evidence; never infer facts from the user query.
+                query_tokens={w for w in re.findall(r'[a-zA-Z]{4,}',question.lower())
+                              if w not in {'what','this','that','with','from','about','latest','find','search','please','market'}}
+                passages=[]
+                for p in soup.find_all(['p','li']):
+                    txt=' '.join(p.get_text(' ', strip=True).split())
+                    if not 60 <= len(txt) <= 1600:
+                        continue
+                    lowered=txt.lower()
+                    score=sum(1 for token in query_tokens if token in lowered)
+                    passages.append((score,len(txt),txt))
+                    if len(passages)>=180:
+                        break
+                passages.sort(key=lambda item:(item[0],item[1]), reverse=True)
+                relevant=[txt for score,_,txt in passages if score>0][:3]
+                if relevant:
+                    evidence=' '.join(relevant)[:1600]
+                elif not evidence:
+                    evidence=' '.join(txt for _,_,txt in passages[:2])[:900]
+                page_title=soup.title.get_text(' ', strip=True) if soup.title else ''
+                if page_title:
+                    title=page_title
+        except Exception:
+            pass
+        enriched.append({'title':title[:180],'url':url,'site':site,'snippet':snippet[:280],'evidence':evidence[:1600],'published':published})
+    synthesis=answer_public_web(question,enriched)
+    return {
+        'mode':'web',
+        'title':'Research answer' if synthesis['researchSynthesis'] else 'Verified source findings',
+        'answer':synthesis['answer'],
+        'warnings':[] if enriched else ['No verifiable web sources were returned.'],
+        'sources':enriched,
+        'researchMode':synthesis['researchMode'],
+        'researchSynthesis':synthesis['researchSynthesis'],
+        'researchNote':synthesis['researchNote'],
+        'engine':'BoilerMech public web research · grounded answers'
+    }
+
+import land_analysis as land
+
+_HEALTH_LOCK = __import__('threading').Lock()
+_HEALTH_CACHE = {'until':0.0,'healthy':False}
+
+# V139B: deployment settings (defaults keep the original local-only behaviour).
+BIND_HOST=os.environ.get('BM_HOST','127.0.0.1').strip() or '127.0.0.1'
+BIND_PORT=int(os.environ.get('BM_PORT') or os.environ.get('PORT') or 18765)
+TRUST_PROXY=os.environ.get('BM_TRUST_PROXY','').strip()=='1'
+EXTRA_ORIGINS={o.strip().rstrip('/') for o in os.environ.get('BM_ALLOWED_ORIGINS','').split(',') if o.strip()}
+
+def _same_origin(headers):
+    """True when a browser Origin header matches this server (CSRF defence for state changes)."""
+    origin=(headers.get('Origin') or '').strip().rstrip('/')
+    if not origin:
+        return True
+    allowed={f'http://127.0.0.1:{BIND_PORT}',f'http://localhost:{BIND_PORT}'}|EXTRA_ORIGINS
+    host=(headers.get('X-Forwarded-Host') if TRUST_PROXY else None) or headers.get('Host') or ''
+    host=host.split(',')[0].strip()
+    if host:
+        proto=((headers.get('X-Forwarded-Proto') or '').split(',')[0].strip() if TRUST_PROXY else '') or 'http'
+        allowed.add(f'{proto}://{host}')
+        if TRUST_PROXY:allowed.add(f'https://{host}')
+    return origin in allowed
+
+def _cookie_flags(headers):
+    secure=os.environ.get('BM_SECURE_COOKIES','').strip()=='1' or (TRUST_PROXY and (headers.get('X-Forwarded-Proto') or '').lower().startswith('https'))
+    return '; HttpOnly; Path=/; SameSite=Strict'+('; Secure' if secure else '')
+
+class Handler(SimpleHTTPRequestHandler):
+    def handle_one_request(self):
+        if hasattr(self, '_bm_request_user'):
+            del self._bm_request_user
+        if not hosted_transfer.active():
+            return super().handle_one_request()
+        # 1C26 cloud host (Vercel): the whole answer is collected first, so an answer over 4.5 MB can be gzipped or
+        # moved to the storage bucket (hosted_transfer.shrink) instead of being refused by the host
+        real_out,real_in=self.wfile,self.rfile
+        self.wfile=io.BytesIO()
+        try:
+            super().handle_one_request()
+        finally:
+            raw=self.wfile.getvalue();self.wfile=real_out;self.rfile=real_in
+            if raw:
+                try:raw=hosted_transfer.shrink(raw,(self.headers.get('Accept-Encoding','') if getattr(self,'headers',None) else ''))
+                except Exception as exc:print('Answer not shrunk:',type(exc).__name__,str(exc)[:120])
+                try:real_out.write(raw);real_out.flush()
+                except OSError:self.close_connection=True
+    def parse_request(self):
+        if not super().parse_request():return False
+        ref=self.headers.get('X-BM-Upload-Ref','')
+        if ref and hosted_transfer.active():
+            # 1C26: the file was sent straight to the storage bucket (bm_big_upload.js); read it from there
+            try:blob=hosted_transfer.take(ref)
+            except Exception as exc:
+                self.send_error(400,'Upload not found',str(exc)[:200]);return False
+            self.rfile=io.BytesIO(blob)
+            del self.headers['Content-Length']
+            self.headers['Content-Length']=str(len(blob))
+        return True
+    def end_headers(self):
+        if not getattr(self,'_bm_no_cache_sent',False):
+            parts=urlsplit(self.path)
+            asset=parts.path.lower().endswith(('.js','.css','.png','.jpg','.jpeg','.svg','.woff2'))
+            # V1C·13: scripts and styles are checked with the server on every page load (an unchanged file answers
+            # "304 Not Modified" from its date, a few milliseconds on this PC). A file kept for a week under an old
+            # "?v=" token could otherwise run last version's code after an update.
+            versioned=asset and re.search(r'(?:^|&)v=[\w.-]+',parts.query or '') and getattr(self,'_bm_status',200)==200 and not parts.path.lower().endswith('excel_unified_records.js')  # rebuilt by the server
+            code_file=parts.path.lower().endswith(('.js','.css'))
+            self.send_header('Cache-Control', 'private, no-cache' if (versioned or (asset and code_file)) else ('private, max-age=30' if asset else 'no-store, max-age=0'))
+            self._bm_no_cache_sent=True
+        super().end_headers()
+    def send_response(self,code,message=None):
+        self._bm_status=code
+        self._bm_no_cache_sent=False
+        self._bm_response_started=True
+        return super().send_response(code,message)
+
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,directory=str(WEB),**kwargs)
+    def _base_url(self):
+        """The address people use to reach this server — for the links in notification e-mails."""
+        fixed=(os.environ.get('BM_PUBLIC_URL','') or email_delivery.settings().get('BM_PUBLIC_URL','')).strip().rstrip('/')
+        if fixed:return fixed
+        host=((self.headers.get('X-Forwarded-Host') if TRUST_PROXY else None) or self.headers.get('Host') or '').split(',')[0].strip()
+        proto=((self.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip() if TRUST_PROXY else '') or 'http'
+        if not re.fullmatch(r'[A-Za-z0-9.\-]+(?::\d{1,5})?',host or ''):return ''
+        # V1C·17: each PC normally runs its own BoilerMech (127.0.0.1) — then the link opens the reader's own copy. When this
+        # server is shared on the network (BM_HOST=0.0.0.0) and was opened here as 127.0.0.1, the link uses this PC's
+        # network address so it works on the other PCs ("Link address in e-mails" on User Management overrides both)
+        name,_,port=host.partition(':')
+        if name.lower() in ('127.0.0.1','localhost','::1') and BIND_HOST in ('0.0.0.0','::',''):
+            try:
+                import socket as _so
+                with _so.socket(_so.AF_INET,_so.SOCK_DGRAM) as _s:
+                    _s.connect(('10.255.255.255',1));lan=_s.getsockname()[0]
+                if lan and not lan.startswith('127.'):host=lan+(':'+port if port else '')
+            except OSError:pass
+        return f'{proto}://{host}'
+
+    def _json_body(self,limit):
+        n=int(self.headers.get('Content-Length','0') or 0)
+        if not 0<n<=limit:raise ValueError('Request size')
+        data=json.loads(self.rfile.read(n).decode('utf-8'))
+        if not isinstance(data,dict):raise ValueError('Object expected')
+        return data
+
+    def _quotation_follows_invoice(self,rec,before,user):
+        """1C23: the quotation follows its invoice. When the COO approves the last open invoice of a quotation in AI
+        Verification, the quotation is finalized and locked with that supplier; when the COO withdraws that approval,
+        a quotation finalized that way waits for the invoice again. Never stops the verification step itself."""
+        try:
+            qid=rec.get('quoteId');stage=rec.get('workflowStage')
+            if not qid:return None
+            if stage=='COO_APPROVED':
+                linked=verification.records_for_quote(qid)
+                if quotation_board.get_status(qid) in ('Preparing','Manager Review'):
+                    return {'status':'waiting','message':'Quotation is still in '+quotation_board.get_status(qid)+' — it is finalized as soon as the manager approves it'}
+                if not linked or any(r.get('workflowStage')!='COO_APPROVED' for r in linked):
+                    open_refs=[r.get('invoiceRef') for r in linked if r.get('workflowStage')!='COO_APPROVED']
+                    return {'status':'waiting','message':'Quotation stays open: invoice '+', '.join(x for x in open_refs if x)+' not approved yet'}
+                done=quotation_board.finalize_from_invoice(qid,rec.get('supplierId'),user,[{'id':r.get('id'),'invoiceRef':r.get('invoiceRef')} for r in linked])
+                if not done:return {'status':'already-finalized'}
+                q,previous=done;meta=q.get('meta') or {}
+                info={'label':q.get('quotationNumber') or meta.get('project') or 'Quotation','project':meta.get('project') or '','from':previous,
+                      'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),''),
+                      'reason':'Finalized with invoice '+', '.join(str(r.get('invoiceRef') or '') for r in linked)+' (approved by the COO in AI Verification)'}
+                notified=self._notify('quotation',qid,'Finalized',user,info,q.get('createdByUserId'))
+                return {'status':'finalized','quotationNumber':q.get('quotationNumber'),'notified':notified}
+            if before=='COO_APPROVED' and stage!='COO_APPROVED':
+                q=quotation_board.reopen_from_invoice(qid,user,'Invoice '+str(rec.get('invoiceRef') or ''))
+                if q:return {'status':'reopened','quotationNumber':q.get('quotationNumber')}
+        except Exception as exc:
+            print('Quotation follow-up deferred:',type(exc).__name__,str(exc)[:160])
+            return {'status':'error','message':'The quotation could not be updated automatically: '+str(exc)[:160]}
+        return None
+
+    def _notify(self,kind,ref_id,stage,user,info,creator_id):
+        # V1C·16: a notification problem never undoes or blocks the approval step itself
+        try:return workflow_notify.notify(kind,ref_id,stage,user,info,creator_id=creator_id,base_url=self._base_url(),database=DB)
+        except Exception as exc:  # noqa: BLE001
+            print('Notification deferred:',type(exc).__name__);return {'stage':stage,'recipients':[],'mail':False,'mailto':'','error':'Notification could not be recorded'}
+
+    def respond(self, status, payload):
+        if status==200 and isinstance(payload,dict) and isinstance(payload.get('record'),dict) and str(getattr(self,'path','')).startswith('/api/invoice-verification'):
+            try:payload['record']=verification.annotate_blockers(payload['record'])
+            except Exception:pass
+        blob=json.dumps(payload,ensure_ascii=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Content-Length',str(len(blob)))
+        self.end_headers()
+        try:
+            self.wfile.write(blob)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # Browser cancelled an obsolete request; DB health itself did not fail.
+            pass
+    def _current_user(self):
+        # One DB-backed authentication check per HTTP request; NEVER cache between
+        # requests, so account deactivation/permissions take effect on next request.
+        if hasattr(self, '_bm_request_user'):
+            return self._bm_request_user
+        token=access.token_from_cookie(self.headers.get('Cookie',''))
+        self._bm_request_user=access.session_user(DB,token)
+        return self._bm_request_user
+
+    def _auth_gate(self,method,url):
+        """Return True after responding with a denial, else False."""
+        if url in ('/login.html','/forgot-password.html','/boilermech_energy_logo.png','/favicon.png','/api/health','/api/auth/status','/api/auth/login','/api/auth/setup','/api/auth/forgot-password','/api/auth/reset-password','/register.html','/bm_auth_v136.css','/bm_auth_v136.js','/bm3d.js','/bm3d_world.js','/bm3d_cine.js','/bm_login3d.js','/bm_auth_v164.css','/api/auth/register','/api/auth/registration-status','/api/auth/verify-email','/api/auth/resend-verification','/accept-invite.html','/api/auth/invitation-info','/api/auth/accept-invitation','/bm_big_upload.js'):
+            return False
+        user=self._current_user()
+        if not user:
+            if url.startswith('/api/'):
+                self.respond(401,{'error':'Sign in required'});return True
+            self.send_response(302);self.send_header('Location','/login.html');self.send_header('Content-Length','0');self.end_headers();return True
+        if url.startswith('/api/auth/'):
+            return False
+        if method in ('POST','PUT','PATCH','DELETE'):
+            if not _same_origin(self.headers):
+                self.respond(403,{'error':'Cross-origin changes are not allowed'});return True
+            try: access.check_csrf(user,self.headers.get('X-BM-CSRF',''))
+            except access.AccessError as e:self.respond(e.status,{'error':str(e)});return True
+        module='journey'
+        if url.startswith('/api/invoice-verification'):module='verification'
+        elif url.startswith('/api/quotation-') or url.startswith('/api/local/outlook-'):module='quotation'
+        elif url.startswith('/api/supplier/'):module='supplier'
+        elif url.startswith('/api/invoice/') or url.startswith('/api/pdf-library/'):module='invoice'
+        elif url.startswith('/api/land/') or url.startswith('/api/excel-library/'):module='excel'
+        elif url.startswith('/api/assistant'):module='assistant'
+        elif url.startswith('/api/insights/'):module='insights'
+        elif url.startswith('/api/audit/'):module='manage'
+        elif url.startswith('/api/extract'):module='invoice'
+        elif url.startswith('/api/state'):module='manage' if method!='GET' else 'journey'
+        elif url.startswith('/api/') and url not in ('/api/health','/api/supplier/health'):module='journey'
+        if url.startswith('/api/') and url not in ('/api/health','/api/ocr/status'):
+            level='edit' if method in ('POST','PUT','PATCH','DELETE') else 'view'
+            # Asking Ask AI a question changes no data; "view" access is enough.
+            if module=='assistant' and url in ('/api/assistant','/api/assistant/status'):level='view'
+            # V1C22: an automatic road-distance estimate changes no fee; typed distances still need edit (checked below)
+            if url=='/api/road-km' and method=='POST':level='view'
+            if not access.allowed(user,module,level):
+                self.respond(403,{'error':'Your account is not authorized for '+module+' ('+level+')'});return True
+        if url.endswith('/management-decision'):
+            # Backend checks actual authenticated actor, not a UI-selected role.
+            pass
+        return False
+
+    def _auth_api_safe(self, method, url):
+        """Return a JSON error rather than dropping the HTTP connection on DB failures.
+
+        Do not expose connection strings, credentials or SQL internals to clients.
+        Detailed server exceptions remain in the local console for diagnosis.
+        """
+        # Auth endpoints bypass the normal application permission gate. Protect
+        # public bootstrap/login/reset/verification routes from cross-site form
+        # submissions, including when there is no existing login session.
+        if method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+            fetch_site = self.headers.get('Sec-Fetch-Site', '').lower()
+            if not _same_origin(self.headers) or fetch_site == 'cross-site':
+                return self.respond(403, {'error': 'Cross-origin account changes are not allowed'})
+        try:
+            return self._auth_api(method, url)
+        except (db.OperationalError, ConnectionError, TimeoutError, OSError) as exc:
+            import logging
+            logging.exception('Auth backend unavailable: %s %s', method, url)
+            return self.respond(503, {'error': 'Database connection is unavailable. Check the server window and PostgreSQL, then retry.'})
+        except Exception:
+            import logging
+            logging.exception('Unexpected auth failure: %s %s', method, url)
+            return self.respond(500, {'error': 'Account operation failed on the server. Check the server window for the error; your request was not confirmed.'})
+
+    def _auth_api(self,method,url):
+        if url=='/api/auth/status' and method=='GET':
+            return self.respond(200,{'setupRequired':access.needs_setup(DB),'mailConfigured':email_delivery.configured(),'signupMail':email_delivery.configured() or supabase_auth.enabled()})
+        if url=='/api/auth/setup' and method=='POST':
+            if not access.needs_setup(DB):return self.respond(409,{'error':'Setup already completed'})
+            # First administrator is bootstrap-only, on localhost and without a default password.
+            data=self._read_auth_json()
+            if data is None:return
+            try:
+                access.create_user(DB,data.get('username'),data.get('displayName'),data.get('password'),'admin',bootstrap=True)
+                token,csrf=access.authenticate(DB,data['username'],data['password'])
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+            return self._set_session(token,csrf)
+        if url=='/api/auth/login' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:token,csrf=access.authenticate(DB,data.get('username'),data.get('password'))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+            return self._set_session(token,csrf)
+        if url=='/api/auth/register' and method=='POST':
+            if not _same_origin(self.headers):
+                return self.respond(403,{'error':'Cross-origin registration is not allowed'})
+            data=self._read_auth_json()
+            if data is None:return
+            try:return self.respond(201,access.register_request(DB,data.get('email'),data.get('displayName'),data.get('password'),data.get('confirmPassword'),base=self._base_url()))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+            except email_delivery.MailError as e:return self.respond(503,{'error':str(e)})
+        if url=='/api/auth/verify-email' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:return self.respond(200,access.verify_registration_email(DB,data.get('trackingCode'),data.get('code')))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        if url=='/api/auth/resend-verification' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:return self.respond(200,access.resend_registration_code(DB,data.get('trackingCode')))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+            except email_delivery.MailError as e:return self.respond(503,{'error':str(e)})
+        if url=='/api/auth/registration-status' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:return self.respond(200,access.registration_status(DB,data.get('trackingCode')))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        if url=='/api/auth/forgot-password' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            # Always respond identically, including when the username does not exist.
+            if not access.reset_mail_ready():return self.respond(503,{'error':'Automatic email is not configured. Ask an administrator to configure SMTP.'})
+            try:access.request_password_reset(DB,data.get('email'),base=self._base_url())
+            except email_delivery.MailError as exc:print('Password reset e-mail not sent:',str(exc)[:200])  # Do not reveal whether this account exists (the reason is in the black window and User Management → Recent e-mails)
+            return self.respond(200,{'ok':True,'message':'If this e-mail belongs to an active account, a six-digit code is on its way (subject “BoilerMech · your one-time code”). Nothing after 2 minutes? Look in Junk / Other, or ask your administrator for a code (User Management → Reset code).'})
+        if url=='/api/auth/reset-password' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:access.reset_password_with_code(DB,data.get('email'),data.get('code'),data.get('password'))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+            return self.respond(200,{'ok':True,'message':'Password changed. Sign in with your new password.'})
+        # V1C22: the invitation page (public: the link in the e-mail is the proof)
+        if url in ('/api/auth/invitation-info','/api/auth/accept-invitation') and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:
+                if url=='/api/auth/invitation-info':return self.respond(200,access.invitation_info(DB,data.get('token')))
+                return self.respond(201,access.accept_invitation(DB,data.get('token'),data.get('password'),data.get('confirmPassword')))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        user=self._current_user()
+        if not user:return self.respond(401,{'error':'Sign in required'})
+        if url=='/api/auth/me' and method=='GET':
+            return self.respond(200,{'user':{k:v for k,v in user.items() if not k.startswith('_')},'csrf':user['_csrf_hash'],'defaults':access.ROLE_DEFAULTS,'canManageUsers':access.can_manage_users(user)})
+        if url=='/api/auth/profile' and method=='GET':
+            try:return self.respond(200,{'user':access.get_profile(DB,user['id'])})
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        if url in ('/api/auth/profile','/api/auth/change-password') and method=='POST':
+            try:
+                access.check_csrf(user,self.headers.get('X-BM-CSRF',''))
+                data=self._read_auth_json()
+                if data is None:return
+                token=access.token_from_cookie(self.headers.get('Cookie',''))
+                if url=='/api/auth/profile':
+                    return self.respond(200,{'user':access.update_profile(DB,user['id'],token,data)})
+                access.change_password(DB,user['id'],token,data)
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+            return self._clear_session_cookie()
+        if url=='/api/auth/logout' and method=='POST':
+            try:access.check_csrf(user,self.headers.get('X-BM-CSRF',''))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+            access.revoke(DB,access.token_from_cookie(self.headers.get('Cookie','')))
+            return self._clear_session_cookie()
+        if not access.can_manage_users(user):return self.respond(403,{'error':'User management permission required'})
+        if method in ('POST','DELETE'):
+            try:access.check_csrf(user,self.headers.get('X-BM-CSRF',''))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        if url=='/api/auth/mail-templates' and method=='GET':
+            # V1C·16: the designed e-mails — previews of what the app sends, and the Supabase Authentication templates
+            import email_templates
+            return self.respond(200,{'supabase':email_templates.supabase_templates(),
+                'previews':{'notice':email_templates.notice('Mr Tan','Invoice review INV-2611/045 — waiting for your check',
+                    'Invoice review: INV-2611/045\nSupplier: Example Haulage Sdn Bhd\nProject: MP0815\nAmount: RM 4,820.00\nStep: Manager Review\nBy: Aisyah',
+                    self._base_url()+'/index.html'),'code':email_templates.code('482913','registration')}})
+        if url=='/api/auth/mail-log' and method=='GET':
+            return self.respond(200,{'log':email_delivery.mail_log(60)})   # V1C·20: every e-mail sent or failed (no codes, no bodies)
+        if url=='/api/auth/mail-settings' and method=='GET':
+            import supabase_email_setup
+            return self.respond(200,{**email_delivery.public_settings(),'supabaseProject':supabase_email_setup.project_ref()})
+        if url=='/api/auth/mail-settings' and method=='POST':
+            try:return self.respond(200,email_delivery.save_settings(self._json_body(4096)))
+            except email_delivery.MailError as e:return self.respond(422,{'error':str(e)})
+            except (ValueError,TypeError,json.JSONDecodeError):return self.respond(400,{'error':'Invalid settings'})
+        if url=='/api/auth/mail-test' and method=='POST':
+            try:
+                to=str(self._json_body(1024).get('to') or user.get('email') or '').strip()
+                if not access.valid_email(to,raise_error=False):return self.respond(422,{'error':'Enter the e-mail address to send the test to.'})
+                import email_templates
+                c=email_delivery.public_settings()
+                how='Microsoft 365 (Graph)' if c['mode']=='graph' else 'Power Automate' if c['mode']=='flow' else (c['host']+' : '+c['port'])
+                email_delivery.send_notice(to,'BoilerMech · your e-mail works',
+                    'This is a test from BoilerMech. Approval notifications for AI Verification and Quotation will arrive like this.\nSent through: '+how+'\nSender: '+c['from'],
+                    email_templates.layout('Your BoilerMech e-mail works','Approval notifications for AI Verification and Quotation will arrive like this one.',
+                        rows=(('Sent through',how),('Sender',c['from']),('Sent to',to)),
+                        button=('Open BoilerMech',(c.get('link') or self._base_url())+'/index.html') if (c.get('link') or self._base_url()) else None,
+                        note='Nothing else to do: from now on every approval step is e-mailed to the people who must act.',eyebrow='Test e-mail',preheader='BoilerMech e-mail works'),kind='test')
+                return self.respond(200,{'sent':to})
+            except email_delivery.MailError as e:return self.respond(503,{'error':str(e)})
+            except (ValueError,TypeError,json.JSONDecodeError):return self.respond(400,{'error':'Enter the e-mail address to send the test to.'})
+        if url=='/api/auth/mail-samples' and method=='POST':
+            # V1C·21: one of every e-mail BoilerMech sends, to one address — which ones arrive shows what a company
+            # mail filter holds back. Real layouts and subjects; the number in the sign-in help e-mail opens nothing.
+            try:
+                to=str(self._json_body(1024).get('to') or user.get('email') or '').strip()
+                if not access.valid_email(to,raise_error=False):return self.respond(422,{'error':'Enter the e-mail address to send the samples to.'})
+                return self.respond(200,{'to':to,'results':mail_samples(to,user,self._base_url())})
+            except (ValueError,TypeError,json.JSONDecodeError):return self.respond(400,{'error':'Enter the e-mail address to send the samples to.'})
+        if url=='/api/auth/supabase-email' and method=='POST':
+            # V1C·17: Supabase Authentication e-mails set up from here: same mail account, BoilerMech templates, Site URL
+            import supabase_email_setup
+            try:
+                req=self._json_body(2048)
+                return self.respond(200,supabase_email_setup.apply(req.get('token'),include_smtp=req.get('smtp',True) is not False))
+            except supabase_email_setup.SetupError as e:return self.respond(422,{'error':str(e)})
+            except (ValueError,TypeError,json.JSONDecodeError):return self.respond(400,{'error':'Paste the Supabase access token.'})
+        # V1C22: invitations — the administrator gives e-mail, name and role; the person chooses the password
+        if url=='/api/auth/invitations' and method=='GET':
+            return self.respond(200,{'invitations':access.list_invitations(DB)})
+        if url=='/api/auth/invitations' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:return self.respond(201,access.create_invitation(DB,data.get('email'),data.get('displayName'),data.get('role','user'),data.get('permissions'),user['id'],base=self._base_url()))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        inv_action=re.fullmatch(r'/api/auth/invitations/(\d+)/(resend|cancel)',url)
+        if inv_action and method=='POST':
+            try:
+                if inv_action.group(2)=='resend':return self.respond(200,access.resend_invitation(DB,int(inv_action.group(1)),user['id'],base=self._base_url()))
+                return self.respond(200,access.cancel_invitation(DB,int(inv_action.group(1)),user['id']))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        # V1C22: Supabase → Authentication → Users kept the same as the BoilerMech accounts
+        if url=='/api/auth/supabase-users' and method=='GET':
+            import supabase_admin
+            pend=[r.get('email') for r in access.list_registration_requests(DB) if r.get('status')=='pending']
+            return self.respond(200,supabase_admin.compare(access.list_users(DB),pend))
+        if url=='/api/auth/supabase-users/sync' and method=='POST':
+            import supabase_admin
+            if user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can synchronise Supabase users'})
+            try:
+                pend=[r.get('email') for r in access.list_registration_requests(DB) if r.get('status')=='pending']
+                return self.respond(200,supabase_admin.sync(access.list_users(DB),pend))
+            except supabase_admin.AdminError as e:return self.respond(422,{'error':str(e)})
+        if url=='/api/auth/supabase-users/remove' and method=='POST':
+            import supabase_admin
+            if user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can remove Supabase users'})
+            data=self._read_auth_json()
+            if data is None:return
+            mail=str(data.get('email') or '').strip().lower()
+            if any(str(u.get('email') or u.get('username') or '').lower()==mail for u in access.list_users(DB)):
+                return self.respond(409,{'error':'This e-mail has a BoilerMech account — delete the account in BoilerMech instead'})
+            try:return self.respond(200,{'ok':True,'result':supabase_admin.delete_user(mail)})
+            except supabase_admin.AdminError as e:return self.respond(422,{'error':str(e)})
+        if url=='/api/auth/registration-requests' and method=='GET':
+            return self.respond(200,{'requests':access.list_registration_requests(DB)})
+        registration_action=re.fullmatch(r'/api/auth/registration-requests/(\d+)/(approve|reject)',url)
+        if registration_action and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:
+                return self.respond(200,access.decide_registration(DB,int(registration_action.group(1)),user['id'],registration_action.group(2),data.get('role','user'),data.get('permissions'),data.get('note','')))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        if url=='/api/auth/password-reset-requests' and method=='GET':
+            return self.respond(200,{'requests':access.pending_reset_requests(DB)})
+        match_reset=re.fullmatch(r'/api/auth/users/(\d+)/reset-code',url)
+        if match_reset and method=='POST':
+            try:return self.respond(200,access.issue_reset_code(DB,int(match_reset.group(1)),user['id']))
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        if url=='/api/auth/users' and method=='GET':
+            return self.respond(200,{'users':access.list_users(DB),'defaults':access.ROLE_DEFAULTS})
+        if url=='/api/auth/users' and method=='POST':
+            data=self._read_auth_json()
+            if data is None:return
+            try:
+                created=access.create_user(DB,data.get('username') or data.get('email'),data.get('displayName'),data.get('password'),data.get('role','user'),data.get('permissions'),email=data.get('email'),actor_id=user['id'],active=data.get('active',True))
+                return self.respond(201,{'user':created})
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        match=re.fullmatch(r'/api/auth/users/(\d+)',url)
+        if match:
+            try:
+                if method=='DELETE':return self.respond(200,access.delete_user(DB,int(match.group(1)),user['id']))
+                if method=='POST':
+                    data=self._read_auth_json()
+                    if data is None:return
+                    return self.respond(200,{'user':access.update_user(DB,int(match.group(1)),data,user['id'])})
+            except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
+        return self.respond(404,{'error':'Unknown authentication route'})
+
+    def _read_auth_json(self):
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=16384:raise ValueError('Invalid JSON request size')
+            data=json.loads(self.rfile.read(n).decode('utf-8'))
+            if not isinstance(data,dict):raise ValueError('JSON object required')
+            return data
+        except (ValueError,TypeError,UnicodeDecodeError,json.JSONDecodeError) as e:
+            self.respond(400,{'error':str(e)});return None
+
+    def _set_session(self,token,csrf):
+        blob=json.dumps({'ok':True}).encode()
+        self.send_response(200)
+        self.send_header('Set-Cookie','bm_session='+token+_cookie_flags(self.headers)+'; Max-Age='+str(access.SESSION_SECONDS))
+        self.send_header('Content-Type','application/json')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(blob)))
+        self.end_headers();return self.wfile.write(blob)
+
+    def _clear_session_cookie(self):
+        blob=b'{"ok":true}'
+        self.send_response(200)
+        self.send_header('Set-Cookie','bm_session='+_cookie_flags(self.headers)+'; Max-Age=0')
+        self.send_header('Content-Type','application/json')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(blob)))
+        self.end_headers()
+        return self.wfile.write(blob)
+
+    # Public-facing hardening: NEVER serve arbitrary files from the program root.
+    # In particular .env.postgres, XLSX evidence, source PDFs, private JSON, and
+    # directory listings are not web assets, even for a signed-in account.
+    _PUBLIC_STATIC_EXTENSIONS = frozenset(('.html', '.js', '.css', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2'))
+
+    def send_head(self):
+        from urllib.parse import unquote
+        requested = unquote(urlsplit(self.path).path)
+        if requested == '/':
+            requested = '/index.html'
+            self.path = '/index.html'
+        # Only top-level assets with an explicitly allowed extension may be served.
+        # A second layer blocks application data exposed as generated JavaScript.
+        if (not requested.startswith('/') or '/' in requested[1:]
+                or '\\' in requested or '..' in requested
+                or (Path(requested).suffix.lower() not in self._PUBLIC_STATIC_EXTENSIONS
+                    and requested != '/BoilerMech_Blank_Supplier_Quotation.xlsx')):   # 1C26: the blank quotation download
+            self.send_error(403, 'Private or unsupported file'); return None
+        return super().send_head()
+
+    def do_HEAD(self):
+        if self._auth_gate('GET',urlsplit(self.path).path):return
+        return super().do_HEAD()
+
+    def do_DELETE(self):
+        url=urlsplit(self.path).path
+        if url.startswith('/api/auth/'):return self._auth_api_safe('DELETE',url)
+        if self._auth_gate('DELETE',url):return
+        vm=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})',url)
+        if vm:
+            try:return self.respond(200,verification.delete_review(vm.group(1),self._current_user()))
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+        gm=re.fullmatch(r'/api/journey-guide/(\d{2})',url)
+        if gm:
+            # V164A: reset a stage guide override to the shipped default (Journey edit + manager / COO / admin).
+            import journey_guide
+            if self._current_user().get('role') not in journey_guide.EDIT_ROLES:return self.respond(403,{'error':'Only a manager, COO or administrator can change stage guides'})
+            try:return self.respond(200,journey_guide.reset(gm.group(1),actor=self._current_user()))
+            except journey_guide.GuideError as exc:return self.respond(400,{'error':str(exc)})
+        pm=re.fullmatch(r'/api/quotation-board/packing-list/history/([a-fA-F0-9-]{36})',url)
+        if pm:
+            import packing_history
+            try:return self.respond(200,packing_history.delete(pm.group(1),actor=self._current_user()))
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except packing_history.HistoryError as exc:return self.respond(400,{'error':str(exc)})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})',url)
+        if not m:return self.respond(404,{'error':'Unknown route'})
+        if self._current_user()['role'] not in ('admin','coo','manager') or not access.allowed(self._current_user(),'quotation','edit'):return self.respond(403,{'error':'Manager, COO or Admin with Quotation Edit access required'})
+        try:return self.respond(200,quotation_board.delete_doc(m.group(1),actor=self._current_user()))
+        except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc)})
+        except KeyError as exc:return self.respond(404,{'error':str(exc)})
+    def do_GET(self):
+        url=urlsplit(self.path).path
+        if url=='/sign-in-help.html':
+            # V1C·21: the address in the sign-in help e-mail (no 'password' in a link company mail filters read)
+            q=urlsplit(self.path).query
+            self.send_response(302);self.send_header('Location','/forgot-password.html'+('?'+q if q else ''));self.send_header('Content-Length','0');self.end_headers();return
+        if url.startswith('/api/auth/'):return self._auth_api_safe('GET',url)
+        if self._auth_gate('GET',url):return
+        if url=='/bm_company_data.js':
+            # 1C26: the company fee snapshot for the pages lives in data/ (private), only for signed-in users
+            path=ROOT/'data'/'bm_company_data.js'
+            blob=path.read_bytes() if path.is_file() else b'/* no company data on this server yet */\n'
+            self.send_response(200);self.send_header('Content-Type','application/javascript; charset=utf-8')
+            self.send_header('Cache-Control','private, no-cache');self.send_header('Content-Length',str(len(blob)));self.end_headers()
+            return self.wfile.write(blob)
+        # Block serving source code, environment/configuration and invoice sources as static files.
+        if url=='/admin.html' and not access.can_manage_users(self._current_user()):return self.respond(403,{'error':'User management permission required'})
+        if url=='/invoice_verification.html' and not access.allowed(self._current_user(),'verification'):
+            return self.respond(403,{'error':'Quotation access denied'})
+        if url=='/quotation_workbench.html' and not access.allowed(self._current_user(),'quotation'):
+            return self.respond(403,{'error':'Quotation access denied'})
+        if url=='/quotation_packing_list.html' and not access.allowed(self._current_user(),'quotation'):
+            return self.respond(403,{'error':'Quotation access denied'})
+        if url=='/supplier_form.html' and not access.allowed(self._current_user(),'supplier'):
+            return self.respond(403,{'error':'Supplier access denied'})
+        if url=='/':self.path='/index.html';url='/index.html'
+        if url=='/api/quotation-audit':
+            if not access.allowed(self._current_user(),'quotation','view'):
+                return self.respond(403,{'error':'Quotation permission required'})
+            args=parse_qs(urlsplit(self.path).query)
+            quote_id=args.get('id',[''])[0]
+            return self.respond(200,{'events':audit_actor.list_events(DB,limit=100,
+                            entity_type='quotation',entity_id=quote_id if quote_id else None)})
+        if url=='/api/quotation-history':
+            if not access.allowed(self._current_user(),'quotation','view'):
+                return self.respond(403,{'error':'Quotation history permission required'})
+            args=parse_qs(urlsplit(self.path).query)
+            val=lambda name:args.get(name,[''])[0][:200]
+            # Read-only: use the current fee ledger, overrides, and Excel source records.
+            baseline=load_baseline_fees();state=get_state()
+            overrides=state.get('overrides') or {};archived=state.get('archived') or {}
+            full=[];baseids=set()
+            for record in baseline:
+                key=str(record.get('id'));baseids.add(key)
+                entry=overrides.get(key,record)
+                if isinstance(entry,dict):full.append({**entry,'_archived':key in archived})
+            for key,entry in overrides.items():
+                if key not in baseids and isinstance(entry,dict):full.append({**entry,'_archived':key in archived})
+            # Fast default: in-memory ledger + overrides. The Excel database
+            # traversal was performed on EVERY History click and could block for
+            # a long time. Extended Excel search is explicitly opt-in.
+            # V1C·20: land transport history lives mostly in the Excel transport register — a transport fee always
+            # looks there too (kept in memory for 10 minutes, so a click stays quick)
+            import fee_map
+            transport=fee_map.classify(val('fee')).primary=='TRANSPORT'
+            if val('deep')=='1' or transport:
+                full.extend(_excel_land_rows())
+            answer=quotation_price_history.query(full,fee=val('fee'),origin=val('origin'),destination=val('destination'),supplier=val('supplier'),uom=val('uom'),tonnage=val('tonnage'),length_ft=val('lengthFt'),container=val('container'))
+            if val('deep')!='1' and not transport:answer['note']=str(answer.get('note') or '')+' Quick lookup excludes Excel records; use extended search for those.'
+            return self.respond(200,answer)
+        if url=='/api/quotation-board/lcl2026-import':
+            user=self._current_user()
+            if not user or user.get('role')!='admin':
+                return self.respond(403,{'error':'Only Administrator may import source quotations'})
+            try:
+                import quotation_lcl2026_import
+                return self.respond(200,quotation_lcl2026_import.status())
+            except (ValueError,RuntimeError,OSError) as exc:
+                return self.respond(422,{'error':str(exc)})
+        if url=='/api/quotation-board/source-import':
+            user=self._current_user()
+            if not user or user.get('role')!='admin':
+                return self.respond(403,{'error':'Only Administrator may import source quotations'})
+            try:
+                import quotation_reference_import
+                return self.respond(200,quotation_reference_import.run(preview=True,actor=user))
+            except (ValueError,RuntimeError) as exc:
+                return self.respond(422,{'error':str(exc)})
+        evidence_match=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/lines/([a-fA-F0-9-]{36})/support/([a-fA-F0-9-]{36})',url)
+        if evidence_match:
+            try:
+                filename,blob=verification.support_file(*evidence_match.groups())
+                import mimetypes
+                mime=mimetypes.guess_type(filename)[0] or 'application/octet-stream'
+                self.send_response(200)
+                self.send_header('Content-Type',mime)
+                self.send_header('Content-Disposition','attachment; filename="evidence"')
+                self.send_header('Cache-Control','private, no-store')
+                self.send_header('X-Content-Type-Options','nosniff')
+                self.send_header('Content-Length',str(len(blob)))
+                self.end_headers();return self.wfile.write(blob)
+            except KeyError:return self.respond(404,{'error':'Evidence not found'})
+            except ValueError as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/invoice-verification/journey-codes':
+            if not verification.can_post_to_journey(self._current_user()):
+                return self.respond(403,{'error':'Manager, COO or Admin with Verification and Journey Edit access required'})
+            return self.respond(200,{'codes':verification.journey_codes()})
+        vsummary=re.fullmatch(r'/api/invoice-verification/quotation/([a-fA-F0-9-]{36})/summary',url)
+        if vsummary:
+            try:return self.respond(200,verification.quotation_reconciliation_summary(vsummary.group(1)))
+            except KeyError:return self.respond(404,{'error':'Quotation not found'})
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url in ('/api/invoice-verification/cost-history','/api/quotation-cost-history'):
+            try:
+                result=cost_history_query(urlsplit(self.path).query,quotation=url=='/api/quotation-cost-history')
+                if url=='/api/quotation-cost-history' and 'latest' in result:
+                    viewer=self._current_user()
+                    for row in result['latest']:
+                        evidence=row.get('evidence') or {}
+                        row['evidence']={**evidence,
+                            'pdfId':evidence.get('pdfId') if access.allowed(viewer,'invoice','view') else None,
+                            'canResolvePdf':access.allowed(viewer,'invoice','view') and str(evidence.get('document','')).lower().endswith('.pdf'),
+                            'excel':evidence.get('excel') and access.allowed(viewer,'excel','view')}
+                return self.respond(200,result)
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/notifications':
+            try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB))
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/invoice-verification/overview':
+            try:return self.respond(200,verification.overview(self._current_user()))
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/invoice-verification':
+            try:return self.respond(200,{'records':verification.list_records()})
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        vm=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})',url)
+        if vm:
+            try:return self.respond(200,{'record':verification.get_record(vm.group(1))})
+            except KeyError:return self.respond(404,{'error':'Verification not found'})
+        if url=='/api/ocr/status':
+            import ocr_engine
+            st=ocr_engine.status()
+            if st['engine']=='windows':ocr_engine.install_fallback()
+            return self.respond(200,dict(st,message=ocr_engine.message(),selftest=ocr_engine.selftest()))
+        if url=='/api/scan/progress':
+            # V1C·13: where a running invoice scan is (page 3 of 8) — the page that uploaded it asks
+            import scan_progress
+            job=re.sub(r'[^A-Za-z0-9-]','',(parse_qs(urlsplit(self.path).query).get('job') or [''])[0])[:40]
+            return self.respond(200,scan_progress.get(job))
+        if url=='/api/quotation-board/packing-list/progress':
+            # V1C·9: where a running read of a scanned packing list is (page 7 of 19) — the page that uploaded it asks
+            import packing_scan
+            job=re.sub(r'[^A-Za-z0-9-]','',(parse_qs(urlsplit(self.path).query).get('job') or [''])[0])[:40]
+            return self.respond(200,dict(packing_scan.PROGRESS.get(job) or {}))
+        if url=='/api/quotation-board/packing-list/standards':
+            # V1A: smallest packing size already used for every component (all saved packing lists)
+            import packing_history, packing_insight
+            try:
+                saved=packing_history.list_saved(with_packages=True)
+                return self.respond(200,{'standards':packing_insight.standards([{'label':h['label'],'packages':h['packages']} for h in saved]),
+                                         'suppliers':packing_insight.supplier_scope([{'label':h['label'],'packages':h['packages'],'info':h.get('info') or {}} for h in saved])})
+            except Exception as exc:return self.respond(503,{'error':'Saved packing lists unavailable: '+str(exc)[:160]})
+        if url=='/api/quotation-board/packing-list/methods':
+            # V1C·5: how every component was packed on every saved list, and the list chosen as its standard
+            import packing_history, packing_methods, packing_api
+            try:
+                saved=packing_history.list_saved(with_packages=True)
+                pins=packing_api.pinned()
+                return self.respond(200,{'components':packing_methods.components([{'label':h['label'],'packages':h['packages']} for h in saved],pins)[:400],
+                                         'lists':[h['label'] for h in saved],'pinned':len(pins)})
+            except Exception as exc:return self.respond(503,{'error':'Saved packing lists unavailable: '+str(exc)[:160]})
+        if url=='/api/quotation-board/packing-list/history':
+            # V165B: saved packing lists (parsed package rows only, never the Excel file).
+            import packing_history
+            try:return self.respond(200,{'lists':packing_history.list_saved()})
+            except Exception as exc:return self.respond(503,{'error':'Saved packing lists unavailable: '+str(exc)[:160]})
+        if url=='/api/quotation-board/presets':
+            return self.respond(200,{'presets':quotation_board.user_presets(self._current_user()['id'])})
+        if url=='/api/quotation-board/fee-aliases':
+            # V164A: learned supplier wording -> quotation fee row (wording only, never prices).
+            import quotation_fee_alias
+            return self.respond(200,{'aliases':quotation_fee_alias.list_aliases()})
+        if url=='/api/quotation-board':
+            return self.respond(200,{'quotations':quotation_board.list_docs()})
+        if url=='/api/quotation-board/templates':
+            import quotation_templates
+            return self.respond(200,quotation_templates.template_index())
+        if url=='/api/quotation-board/scenarios':
+            import quotation_templates
+            return self.respond(200,quotation_templates.scenario_index())
+        if url=='/api/journey-guide':
+            # V164A: stage guide overrides written by managers/admins (defaults ship in journey_guide_data.js).
+            import journey_guide
+            return self.respond(200,{'overrides':journey_guide.list_overrides()})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})',url)
+        if m:
+            try:return self.respond(200,{'quotation':quotation_board.get_doc(m.group(1),include_source='source=1' in (urlsplit(self.path).query or ''))})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+        if url == '/api/excel-library/view':
+            import html
+            from openpyxl import load_workbook
+            q=parse_qs(urlsplit(self.path).query)
+            sha=q.get('sha',[''])[0]
+            sheet=q.get('sheet',[''])[0]
+            try:row=int(q.get('row',['0'])[0])
+            except ValueError:return self.respond(400,{'error':'Invalid Excel row'})
+            if not 1<=row<=1048576 or not sheet or len(sheet)>100:
+                return self.respond(400,{'error':'Invalid sheet or row'})
+            if sha:
+                entry=land.find_workbook(ROOT,sha)
+                if not entry:return self.respond(404,{'error':'Workbook version not found'})
+                path=entry['path'];fname=entry.get('download_name') or path.name
+            else:
+                path=ROOT/'excel_source_library'/'Logistic Land to Land Analysis.xlsx'
+                if not path.is_file():import cloud_store;cloud_store.ensure_local(path,ROOT)
+                if not path.is_file():return self.respond(404,{'error':'Source workbook not found'})
+                fname=path.name
+            try:
+                wb=load_workbook(path,read_only=True,data_only=True)
+                matched=next((name for name in wb.sheetnames if name.strip()==sheet.strip()),None)
+                if matched is None:
+                    wb.close();return self.respond(404,{'error':'Worksheet not found in source workbook'})
+                ws=wb[matched]
+                if row>ws.max_row:
+                    wb.close();return self.respond(404,{'error':'Row not found in source worksheet'})
+                # Read only a narrow row window to avoid loading the full sheet into HTML.
+                start=max(1,row-3);end=min(ws.max_row,row+3)
+                limit=min(ws.max_column,100)
+                from openpyxl.utils import get_column_letter
+                columns=[get_column_letter(i) for i in range(1,limit+1)]
+                rendered=[]
+                for idx,values in enumerate(ws.iter_rows(min_row=start,max_row=end,min_col=1,max_col=limit,values_only=True),start):
+                    tds=''.join('<td>'+html.escape(str(v) if v is not None else '')+'</td>' for v in values)
+                    rendered.append('<tr'+(' class="target" id="source-row"' if idx==row else '')+'><th>'+str(idx)+'</th>'+tds+'</tr>')
+                wb.close()
+                cells=''.join('<th>'+html.escape(x)+'</th>' for x in columns)
+                title=html.escape(f'{fname} · {sheet} · Row {row}')
+                page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Excel Source Row</title><style>body{font:14px system-ui,sans-serif;background:#0c1d2b;color:#e9f5fc;margin:0;padding:24px}h1{font-size:22px}p{color:#bad0de}main{overflow:auto;border:1px solid #527286;border-radius:12px}table{border-collapse:collapse;min-width:100%}th,td{border:1px solid #385266;padding:9px 12px;white-space:pre-wrap;min-width:85px}thead th{position:sticky;top:0;background:#183b4d}tbody th{background:#204255}.target td,.target th{background:#175f60!important;color:white;font-weight:700}a{color:#8ce9d6}</style></head><body><h1>Source Excel · Exact Worksheet Row</h1><p>Read-only view of the original workbook. Highlighted row is the cited evidence. Nearby rows are shown for context.</p><h2>{title}</h2><main><table><thead><tr><th>Row</th>{cells}</tr></thead><tbody>{rows}</tbody></table></main><p>View preserves raw cell values without changing the original Excel. Formula cells display their cached results when available.</p><script>document.getElementById(\'source-row\')?.scrollIntoView({block:\'center\'});</script></body></html>'.replace('{title}',title).replace('{cells}',cells).replace('{rows}',''.join(rendered))
+                blob=page.encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type','text/html; charset=utf-8')
+                self.send_header('Cache-Control','no-store')
+                self.send_header('X-Content-Type-Options','nosniff')
+                self.send_header('Content-Length',str(len(blob)))
+                self.end_headers();return self.wfile.write(blob)
+            except (OSError,ValueError,KeyError) as exc:
+                return self.respond(400,{'error':'Could not view workbook row: '+str(exc)})
+        if url == '/api/excel-library/files':
+            return self.respond(200, {'ok': True, 'files': land.list_workbooks(ROOT)})
+        if url == '/api/excel-library/file':
+            sha=parse_qs(urlsplit(self.path).query).get('sha',[''])[0]
+            entry=land.find_workbook(ROOT,sha)
+            if not entry:return self.respond(404, {'error':'Workbook not found'})
+            blob=entry['path'].read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_header('Content-Disposition','attachment; filename="'+entry['download_name']+'"')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(blob)))
+            self.end_headers()
+            return self.wfile.write(blob)
+        if url == '/api/excel-library/workbook':
+            workbook=ROOT/'excel_source_library'/'Logistic Land to Land Analysis.xlsx'
+            if not workbook.is_file():import cloud_store;cloud_store.ensure_local(workbook,ROOT)
+            if not workbook.is_file():
+                return self.respond(404,{'error':'Source workbook is not available on this installation'})
+            blob=workbook.read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_header('Content-Disposition','attachment; filename="Logistic_Land_to_Land_Analysis.xlsx"')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(blob)))
+            self.end_headers()
+            return self.wfile.write(blob)
+        if url.startswith('/excel_source_library/') or url == '/excel_source_library':
+            return self.respond(403,{'error':'Use the Excel Library download endpoint'})
+        if url.startswith('/.land_import_staging') or url.startswith('/land_transport.db'):
+            return self.respond(403,{'error':'Private import data'})
+        if url.startswith('/invoice_pdf_storage/') or url == '/invoice_pdf_storage':
+            return self.respond(403,{'error':'Private PDF storage'})
+        if url == '/api/pdf-library/files':
+            return self.respond(200, {'files':pdf_library.entries(ROOT),'links':pdf_library.links(ROOT)})
+        if url == '/api/pdf-library/resolve':
+            source=parse_qs(urlsplit(self.path).query).get('source',[''])[0]
+            return self.respond(200,pdf_library.resolve(ROOT,source))
+        if url == '/api/pdf-library/open-source':
+            args=parse_qs(urlsplit(self.path).query)
+            source=args.get('source',[''])[0][:180]
+            page=args.get('page',[''])[0]
+            document=pdf_library.resolve(ROOT,source).get('document') or {}
+            document_id=document.get('id')
+            if not isinstance(document_id,int) or document_id<1:
+                return self.respond(404,{'error':'A unique source PDF is not linked in the library.'})
+            self.send_response(302)
+            fragment='#page='+page if re.fullmatch(r'[1-9][0-9]{0,3}',page) else ''
+            self.send_header('Location',f'/api/pdf-library/document/{document_id}'+fragment)
+            self.send_header('Content-Length','0')
+            self.end_headers()
+            return
+        match_pdf = re.fullmatch(r'/api/pdf-library/document/(\d+)', url)
+        if match_pdf:
+            try:
+                name, path = pdf_library.document(ROOT, int(match_pdf.group(1)))
+            except ValueError as exc:
+                return self.respond(404, {'error':str(exc)})
+            blob = path.read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type','application/pdf')
+            self.send_header('Content-Disposition','inline')
+            self.send_header('Cache-Control','private, no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(len(blob)))
+            self.end_headers(); self.wfile.write(blob)
+            return
+        m=re.fullmatch(r'/api/supplier/source/([0-9a-f]{64})(\.pdf|\.xlsx|\.xlsm|\.csv|\.xls|\.msg|\.png|\.jpg|\.gif|\.bmp|\.tiff?|\.webp)',url)
+        if m:
+            if not access.allowed(self._current_user(),'supplier','view'):return self.respond(403,{'error':'Supplier Quotes access required'})
+            import supplier_document_import as sdi
+            try:path=sdi.source_path(m.group(1),m.group(2))
+            except ValueError as exc:return self.respond(404,{'error':str(exc)})
+            blob=path.read_bytes()
+            ctype=sdi.SOURCE_TYPES.get(m.group(2),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_response(200)
+            self.send_header('Content-Type',ctype)
+            self.send_header('Content-Disposition',('inline' if m.group(2) in ('.pdf','.png','.jpg','.gif','.webp') else 'attachment')+'; filename="supplier_quotation'+m.group(2)+'"')
+            self.send_header('Content-Length',str(len(blob)))
+            self.send_header('Cache-Control','private, no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers();self.wfile.write(blob)
+            return
+        # Prevent reading environment secrets, backups and documents via static paths.
+        # Authorized source PDF/Excel downloads are handled by explicit API endpoints above.
+        if (any(part.startswith('.') for part in unquote(url).split('/') if part) or
+            url.lower().endswith(('.env','.json','.txt','.bat','.ps1','.bak','.log','.zip','.xlsx','.pdf'))):
+            return self.respond(403,{'error':'Private server file'})
+        if url.lower().endswith(('.db','.db-wal','.db-shm','.py','.pyc','.sqlite','.sqlite3','.csv','.xlsm','.xls')) or '/__pycache__/' in url or url.lower().startswith(('/supplier_quote_sources/','/invoice_pdf_storage/','/quotation_source_evidence/','/excel_source_library/')):
+            return self.respond(403,{'error':'Private server file'})
+        if url=='/api/assistant/status':
+            cloud_enabled=os.environ.get('BOILERMECH_ENABLE_CLOUD_WEB_AI','').strip()=='1'
+            key_present=bool(os.environ.get('OPENAI_API_KEY','').strip())
+            reason=('AI model ready to attempt' if cloud_enabled and key_present else
+                    'Enable BOILERMECH_ENABLE_CLOUD_WEB_AI=1 and set OPENAI_API_KEY in the Python Server environment' if not cloud_enabled and not key_present else
+                    'Set OPENAI_API_KEY in the Python Server environment' if not key_present else
+                    'Set BOILERMECH_ENABLE_CLOUD_WEB_AI=1 to enable cloud synthesis')
+            return self.respond(200,{'ok':True,'cloudEnabled':cloud_enabled,
+                                      'apiKeyConfigured':key_present,'synthesisAvailable':cloud_enabled and key_present,
+                                      'model':os.environ.get('BOILERMECH_WEB_AI_MODEL','gpt-4.1-mini'),
+                                      'queryEngineVersion':QUERY_ENGINE_VERSION,
+                                      'message':reason})
+        if url=='/api/land/summary':
+            sheet=parse_qs(urlsplit(self.path).query).get('sheet',[''])[0]
+            return self.respond(200,land.summary(ROOT,sheet))
+        if url=='/api/road-km':
+            import road_km
+            with db.connect(DB,timeout=15) as conn:routes=road_km.load(conn)
+            return self.respond(200,{'routes':list(routes.values())})
+        if url=='/api/land/records':
+            args=parse_qs(urlsplit(self.path).query)
+            try:return self.respond(200,land.records(ROOT,args.get('sheet',[''])[0],args.get('q',[''])[0],int(args.get('limit',['100'])[0]),int(args.get('offset',['0'])[0])))
+            except ValueError as exc:return self.respond(400,{'error':str(exc)})
+        if url=='/api/health':
+            # Burst health probes should not open dozens of remote TLS sessions.
+            with _HEALTH_LOCK:
+                if time.monotonic() < _HEALTH_CACHE['until']:
+                    healthy=_HEALTH_CACHE['healthy']
+                    return self.respond(200 if healthy else 503,
+                                        {'ok':healthy,'mode':'postgresql','db':healthy})
+            try:
+                with db.connect(DB,timeout=5) as _health_conn:
+                    _health_conn.execute('SELECT 1').fetchone()
+                with _HEALTH_LOCK:
+                    _HEALTH_CACHE.update(until=time.monotonic()+3.0,healthy=True)
+                return self.respond(200,{'ok':True,'mode':'postgresql','db':True,'baselineFees':511})
+            except Exception:
+                with _HEALTH_LOCK:
+                    _HEALTH_CACHE.update(until=time.monotonic()+1.0,healthy=False)
+                return self.respond(503,{'ok':False,'mode':'postgresql','db':False,'error':'Database not available'})
+        if url=='/api/state':
+            with db.connect(DB,timeout=15) as conn:
+                row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+            payload=row[0] if row else ''
+            state=migrate_project_state(json.loads(payload)) if row else {'version':2,'overrides':{},'archived':{},'history':[]}
+            revision=hashlib.sha256(payload.encode('utf-8')).hexdigest()
+            return self.respond(200,{'state':state,'stateRevision':revision,'database':'PostgreSQL'})
+        if url=='/api/insights/source-coverage':
+            import source_coverage_v86
+            return self.respond(200,source_coverage_v86.coverage(ROOT,get_state()))
+        if url=='/api/audit/history':
+            return self.respond(200,{'events':audit_actor.list_events(DB,limit=400,entity_type='fee'),
+                                     'legacyEvents':history_view(get_state(),limit=100),
+                                     'authenticated':True,'actor':self._current_user()['username']})
+        if url=='/api/supplier/health':
+            return self.respond(200,{'ok':True,'supplierQuotes':True,'apiVersion':1})
+        if url=='/api/supplier/submissions':
+            return self.respond(200,{'submissions':quotes.all_submissions()})
+        if url=='/api/supplier/comparison/excel':
+            try:
+                project=parse_qs(urlsplit(self.path).query).get('project',[''])[0]
+                blob=quotes.comparison_xlsx_bytes(project)
+                self.send_response(200)
+                self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition','attachment; filename="BoilerMech_Supplier_Comparison.xlsx"')
+                self.send_header('Content-Length',str(len(blob)))
+                self.send_header('Cache-Control','no-store')
+                self.end_headers();self.wfile.write(blob)
+            except ValueError as e:self.respond(404,{'error':str(e)})
+            return
+        m=re.fullmatch(r'/api/supplier/(\d+)/excel',url)
+        if m:
+            try:
+                blob=quotes.xlsx_bytes(int(m.group(1)))
+                self.send_response(200)
+                self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition',f'attachment; filename="BoilerMech_Supplier_Approval_{m.group(1)}.xlsx"')
+                self.send_header('Content-Length',str(len(blob)))
+                self.send_header('Cache-Control','no-store')
+                self.end_headers();self.wfile.write(blob)
+            except ValueError as e:self.respond(404,{'error':str(e)})
+            return
+        if url=='/':
+            self.path='/index.html'
+        if url.endswith(('.py','.pyc','.bat','.ps1','.env','.db','.sqlite','.sqlite3','.json','.zip','.md','.txt','.log','.csv')) or url.startswith(('/excel_source_library/','/invoice_pdf_storage/','/.','/ocr_')):
+            return self.respond(403,{'error':'Private system file'})
+        return super().do_GET()
+    def do_POST(self):
+        url=urlsplit(self.path).path
+        if url.startswith('/api/auth/'):return self._auth_api_safe('POST',url)
+        if self._auth_gate('POST',url):return
+        user=self._current_user()
+        if url=='/api/upload/slot':
+            # 1C26: a file over 4 MB goes straight to the storage bucket on a cloud host (see hosted_transfer.py)
+            if not hosted_transfer.active():return self.respond(200,{'active':False})
+            try:
+                req=self._json_body(4096)
+                return self.respond(200,dict(hosted_transfer.upload_slot(req.get('size')),active=True))
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(413,{'error':str(exc)[:200]})
+            except Exception as exc:return self.respond(502,{'error':'Storage bucket: '+str(exc)[:200]})
+        if url.endswith('/management-decision'):
+            pass
+        if url in ('/api/road-km','/api/road-km/forget'):
+            import road_km
+            try:
+                req=self._json_body(512*1024)
+                with db.connect(DB,timeout=15) as conn:
+                    if url=='/api/road-km/forget':
+                        if not access.allowed(user,'journey','edit'):return self.respond(403,{'error':'Journey edit permission required'})
+                        road_km.forget(conn,req.get('origin'),req.get('dest'))
+                        return self.respond(200,{'ok':True})
+                    routes=req.get('routes')
+                    if not isinstance(routes,list):return self.respond(400,{'error':'routes must be a list'})
+                    if any(isinstance(r,dict) and r.get('status')=='manual' for r in routes) and not access.allowed(user,'journey','edit'):
+                        return self.respond(403,{'error':'Journey edit permission required to type a distance'})
+                    saved=road_km.save(conn,routes,user.get('email') or user.get('username') or '')
+                return self.respond(200,{'ok':True,'saved':saved})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+        if url=='/api/notifications/read':
+            try:
+                n=int(self.headers.get('Content-Length','0') or 0)
+                if n>16384:return self.respond(413,{'error':'Request too large'})
+                req=json.loads(self.rfile.read(n).decode('utf8')) if n else {}
+                ids=req.get('ids') if isinstance(req,dict) else None
+                if ids is not None and (not isinstance(ids,list) or not all(isinstance(i,int) for i in ids)):return self.respond(400,{'error':'ids must be numbers'})
+                return self.respond(200,workflow_notify.mark_read(user['id'],ids,database=DB))
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+        if url=='/api/invoice-verification/suggest-quotation':
+            if not access.allowed(user,'verification','edit'):return self.respond(403,{'error':'Verification edit permission required'})
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=512*1024:return self.respond(413,{'error':'Request too large'})
+                req=json.loads(self.rfile.read(n).decode('utf8'))
+                return self.respond(200,verification.suggest_quotations(req.get('invoice') if isinstance(req,dict) else None))
+            except (ValueError,json.JSONDecodeError) as e:return self.respond(400,{'error':str(e)[:200]})
+        explain_route=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/lines/([a-fA-F0-9-]{36})/explain',url)
+        if explain_route:
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=8192:return self.respond(413,{'error':'Explanation too large'})
+                req=json.loads(self.rfile.read(n).decode('utf8'))
+                return self.respond(200,{'record':verification.explain_fee(explain_route.group(1),explain_route.group(2),req,user)})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
+        post_route=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/journey',url)
+        if post_route:
+            try:
+                if not verification.can_post_to_journey(user):
+                    return self.respond(403,{'error':'Manager, COO or Admin with Verification and Journey Edit access required'})
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=256*1024:return self.respond(413,{'error':'Journey posting request too large'})
+                req=json.loads(self.rfile.read(n).decode('utf8'))
+                if not isinstance(req,dict):raise ValueError('Invalid Journey posting request')
+                record=verification.post_to_journey(post_route.group(1),req,user)
+                _COST_HISTORY_CACHE['at']=0;_COST_HISTORY_CACHE['sig']=None
+                try:
+                    import fee_list_live_refresh
+                    fee_list_live_refresh.notify_change()
+                except Exception as exc:print('Fee list refresh deferred:',type(exc).__name__)
+                return self.respond(200,{'record':record})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
+        workflow_route=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/workflow',url)
+        if workflow_route:
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=8192:return self.respond(413,{'error':'Workflow request too large'})
+                req=json.loads(self.rfile.read(n).decode('utf8'))
+                try:before=verification.get_record(workflow_route.group(1)).get('workflowStage') or 'USER_REVIEW'   # V1C·19: reject vs. normal step
+                except Exception:before=''
+                rec=verification.transition_review(workflow_route.group(1),str(req.get('action') or ''),req,user)
+                tot=sum(float(x.get('netRM') or 0) for x in rec.get('lines') or [] if isinstance(x.get('netRM'),(int,float)))
+                info={'label':rec.get('invoiceRef') or '','supplier':rec.get('supplier') or rec.get('supplierName') or '',
+                      'project':rec.get('project') or '','amount':('RM {:,.2f}'.format(tot) if tot else ''),'reason':str(req.get('reason') or '')[:500],'from':before}
+                notified=self._notify('verification',rec.get('id') or workflow_route.group(1),rec.get('workflowStage'),user,info,rec.get('createdByUserId'))
+                quote_step=self._quotation_follows_invoice(rec,before,user)
+                return self.respond(200,{'record':rec,'notified':notified,'quotation':quote_step})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url in ('/api/invoice-verification','/api/invoice-verification/evidence') or re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/(?:rematch|confirm-clean|lines/[a-fA-F0-9-]{36}(?:/support|/flag)?)',url):
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                limit=12*1024*1024 if url.endswith('/support') else 256*1024
+                if not 0<n<=limit:return self.respond(413,{'error':'Verification request exceeds size limit'})
+                req=json.loads(self.rfile.read(n).decode('utf8'))
+                if url=='/api/invoice-verification/evidence':
+                    # PDF is promoted to the private evidence library, not the public static root.
+                    token=req.get('pdfScanToken');filename=req.get('sourceFile')
+                    return self.respond(200,{'evidence':pdf_library.finalize_scan(ROOT,token,filename)})
+                if url=='/api/invoice-verification':
+                    return self.respond(200,{'record':verification.create(req,user)})
+                rematch=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/rematch',url)
+                if rematch:return self.respond(200,verification.rematch_review(rematch.group(1),user))
+                bulk=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/confirm-clean',url)
+                if bulk:return self.respond(200,verification.confirm_clean_matches(bulk.group(1),user))
+                m=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/lines/([a-fA-F0-9-]{36})(?:/support|/flag)?',url)
+                if not m:return self.respond(404,{'error':'Unknown verification route'})
+                if url.endswith('/support'):
+                    return self.respond(200,verification.add_support(m.group(1),m.group(2),req,user))
+                if url.endswith('/flag'):
+                    return self.respond(200,{'record':verification.flag_line(m.group(1),m.group(2),req,user)})
+                # V118: remove the old confirmation path that wrote ACTUAL to Journey.
+                # All review confirmations are reconciliation-only by explicit API action.
+                if req.get('confirm') is True:
+                    return self.respond(409,{'error':'Direct Journey posting has been disabled. Use reconciliation confirmation only.'})
+                if req.get('confirmReconciliation') is True:
+                    return self.respond(200,{'record':verification.confirm_quote_fee(m.group(1),m.group(2),req,user)})
+                if req.get('reopenReconciliation') is True:
+                    return self.respond(200,{'record':verification.reopen_quote_fee(m.group(1),m.group(2),req,user)})
+                return self.respond(200,{'record':verification.update_line(m.group(1),m.group(2),req,user)})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/quotation-board/parse-excel':
+            # V132D: read a supplier comparison workbook; nothing is saved here (the worksheet applies it).
+            if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+            try:
+                import quotation_excel_import
+                n=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<n<=quotation_excel_import.MAX_BYTES:return self.respond(413,{'error':'Excel file must be under 12 MB'})
+                import urllib.parse as _bm_up2
+                wanted=_bm_up2.unquote(self.headers.get('X-BM-Sheet','') or '')[:200] or None
+                return self.respond(200,quotation_excel_import.parse(self.rfile.read(n),wanted))
+            except ValueError as exc:return self.respond(422,{'error':str(exc)})
+        if url in ('/api/quotation-board/workbook-import/preview','/api/quotation-board/workbook-import/commit'):
+            # V157A: one quotation per sheet from a supplier-comparison workbook. Preview saves nothing.
+            if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+            import quotation_workbook_import as wbi
+            n=int(self.headers.get('Content-Length','0') or 0)
+            try:
+                if url.endswith('/preview'):
+                    if not 0<n<=wbi.MAX_BYTES:return self.respond(413,{'error':'Excel file must be under 12 MB'})
+                    import urllib.parse as _bm_up
+                    name=_bm_up.unquote(self.headers.get('X-BM-File-Name','') or 'workbook.xlsx')
+                    return self.respond(200,wbi.preview(self.rfile.read(n),name,user))
+                if not 0<n<=200000:return self.respond(413,{'error':'Import request too large'})
+                req=json.loads(self.rfile.read(n).decode('utf-8'))
+                return self.respond(200,wbi.commit(req.get('token'),req.get('sheets') or [],user))
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/quotation-board/lcl2026-import':
+            n=int(self.headers.get('Content-Length','0') or 0)
+            if n>2048:return self.respond(413,{'error':'Import confirmation too large'})
+            if n>0:self.rfile.read(n)
+            if not user or user.get('role')!='admin':
+                return self.respond(403,{'error':'Only Administrator may import source quotations'})
+            try:
+                import quotation_lcl2026_import
+                return self.respond(200,quotation_lcl2026_import.run(actor=user))
+            except PermissionError as exc:
+                return self.respond(403,{'error':str(exc)})
+            except (ValueError,RuntimeError,OSError) as exc:
+                return self.respond(422,{'error':str(exc)})
+        if url=='/api/quotation-board/source-import':
+            n=int(self.headers.get('Content-Length','0'))
+            if n>2048:return self.respond(413,{'error':'Import confirmation too large'})
+            if n>0:self.rfile.read(n)
+            if not user or user.get('role')!='admin':
+                return self.respond(403,{'error':'Only Administrator may import source quotations'})
+            try:
+                import quotation_reference_import
+                result=quotation_reference_import.run(preview=False,actor=user)
+                return self.respond(200,result)
+            except (ValueError,RuntimeError) as exc:
+                return self.respond(422,{'error':str(exc)})
+            except PermissionError as exc:
+                return self.respond(403,{'error':str(exc)})
+        if url=='/api/quotation-board/export-excel':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=quotation_board.MAX_DOCUMENT:return self.respond(413,{'error':'Quotation export too large'})
+                data=json.loads(self.rfile.read(n).decode('utf-8'))
+                blob=quotation_excel_export.make_excel(data)
+                self.send_response(200)
+                self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition','attachment; filename="BoilerMech_Quotation_Comparison.xlsx"')
+                self.send_header('Content-Length',str(len(blob)))
+                self.send_header('Cache-Control','no-store')
+                self.end_headers();self.wfile.write(blob)
+            except (ValueError,TypeError) as exc:self.respond(400,{'error':str(exc)})
+            return
+        if url=='/api/local/outlook-classic/draft':
+            # Local desktop integration only. Other websites and LAN clients are excluded.
+            host=self.headers.get('Host','').lower()
+            origin=self.headers.get('Origin','')
+            target=urlsplit('http://'+host)
+            source=urlsplit(origin)
+            loopback=self.client_address[0] in ('127.0.0.1','::1')
+            if not loopback or target.hostname not in ('127.0.0.1','localhost') or source.scheme!='http' or source.hostname!=target.hostname or source.port!=target.port:
+                return self.respond(403,{'error':'Classic Outlook integration is only available from the local BoilerMech browser.'})
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if size < 1 or size > 12000:return self.respond(413,{'error':'Email draft exceeds size limit.'})
+                values=json.loads(self.rfile.read(size).decode('utf-8'))
+                if not isinstance(values,dict):raise ValueError('Invalid draft content')
+                outcome=outlook_classic.open_draft(values.get('to'),values.get('subject'),values.get('body'))
+                return self.respond(200,outcome)
+            except (ValueError,RuntimeError,TypeError) as exc:
+                return self.respond(422,{'error':str(exc)})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/duplicate',url)
+        if m:
+            # V163A: Duplicate in one request on the server (no full download/upload in the browser).
+            n=int(self.headers.get('Content-Length','0') or 0)
+            if n>4096:return self.respond(413,{'error':'Duplicate request too large'})
+            if n:self.rfile.read(n)
+            if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
+                return self.respond(403,{'error':'Quotation Edit access required'})
+            try:return self.respond(200,quotation_board.duplicate_doc(m.group(1),actor=user))
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except (ValueError,TypeError) as exc:return self.respond(400,{'error':str(exc)})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/management-decision',url)
+        if m:
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=500000:return self.respond(413,{'error':'Approval request too large'})
+                req=json.loads(self.rfile.read(n).decode('utf-8'))
+                if not isinstance(req,dict):raise ValueError('Invalid management decision')
+                action=req.get('action')
+                expected={'to_manager':('user','manager','coo','admin'), 'to_coo':('manager','coo','admin'),
+                          'to_preparing':('manager','coo','admin'),'finalize':('coo','admin')}
+                if action not in expected or user['role'] not in expected[action]:
+                    return self.respond(403,{'error':'This workflow action requires the correct approval role'})
+                if user['role']=='coo' and action=='to_preparing' and quotation_board.get_status(m.group(1))=='Manager Approved':
+                    # 1C23: the COO decides on the invoice, not on a quotation waiting for it
+                    return self.respond(403,{'error':'The manager approved this quotation — it waits for the invoice. The COO approves it through AI Verification.'})
+                if user['role'] not in ('admin','coo') and action=='to_preparing':
+                    current=quotation_board.current_status(quotation_board.get_doc(m.group(1)))
+                    if current=='COO Review' and user['role']!='coo':
+                        return self.respond(403,{'error':'Only COO may return a COO-review quotation'})
+                    if current=='Manager Review' and user['role']!='manager':
+                        return self.respond(403,{'error':'Only Manager may return a manager-review quotation'})
+                try:before=quotation_board.get_status(m.group(1))   # V1C·19: rejected by the COO vs. returned by the manager
+                except Exception:before=''
+                result=quotation_board.decision_action(m.group(1),action,req.get('credential'),req.get('signature',''),req.get('reason',''),req.get('supplier_id',''),actor=user)
+                q=result.get('quotation') or {};meta=q.get('meta') or {}
+                info={'label':q.get('quotationNumber') or meta.get('project') or 'New quotation','project':meta.get('project') or '','reason':str(req.get('reason') or '')[:500],'from':before,
+                      'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),'') if result.get('status')=='Finalized' else ''}
+                result['notified']=self._notify('quotation',m.group(1),result.get('status'),user,info,q.get('createdByUserId'))
+                if result.get('status')=='Manager Approved':
+                    # 1C23: the invoice may already have been approved by the COO — then the quotation is finalized now
+                    linked=[r for r in verification.records_for_quote(m.group(1))]
+                    if linked and all(r.get('workflowStage')=='COO_APPROVED' for r in linked):
+                        last=linked[-1]
+                        result['invoiceFinalize']=self._quotation_follows_invoice({'quoteId':m.group(1),'workflowStage':'COO_APPROVED','supplierId':last.get('supplierId'),'invoiceRef':last.get('invoiceRef')},'',user)
+                        try:
+                            fresh=quotation_board.get_doc(m.group(1));result['quotation']=fresh;result['status']=quotation_board.current_status(fresh)
+                        except Exception:pass
+                return self.respond(200,result)
+            except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except (ValueError,TypeError) as exc:return self.respond(403,{'error':str(exc)})
+        if url=='/api/quotation-board':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=quotation_board.MAX_DOCUMENT:return self.respond(413,{'error':'Quotation too large'})
+                doc=json.loads(self.rfile.read(n).decode('utf-8'))
+                if user['role']=='coo':
+                    try:now_status=quotation_board.get_status(str(doc.get('id') or ''))
+                    except (KeyError,ValueError,TypeError):now_status=None
+                    if now_status=='Manager Approved':   # 1C23: locked while it waits for the invoice
+                        return self.respond(403,{'error':'This quotation is approved by the manager and waits for the invoice — it cannot be edited'})
+                if user['role'] not in ('admin','coo'):
+                    # Never trust client-provided status: fetch current database status.
+                    existing=None
+                    try:existing=quotation_board.get_status(str(doc.get('id') or ''))   # status only, not the whole quotation
+                    except (KeyError,ValueError,TypeError):pass
+                    stage=existing or 'Preparing'
+                    expected={'user':('Preparing',),'manager':('Preparing','Manager Review'),'coo':('COO Review',)}  # V164G: a manager may prepare a quotation himself; 1C23: nobody edits a 'Manager Approved' quotation
+                    if not (existing is None and user['role']=='coo') and stage not in expected.get(user['role'],()):
+                        return self.respond(403,{'error':'Your role cannot edit a quotation in '+stage})
+                return self.respond(200,quotation_board.save_doc(doc,actor=user))
+            except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc),'conflict':True})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)})
+        if url=='/api/supplier/quotation/excel':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=256*1024:return self.respond(413,{'error':'Supplier quotation exceeds export limit'})
+                data=json.loads(self.rfile.read(n).decode('utf-8'))
+                blob=quotes.draft_xlsx_bytes(data)
+                self.send_response(200)
+                self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition','attachment; filename="BoilerMech_Supplier_Quotation.xlsx"')
+                self.send_header('Content-Length',str(len(blob)))
+                self.end_headers();self.wfile.write(blob)
+            except (ValueError,TypeError,json.JSONDecodeError) as ex:self.respond(400,{'error':str(ex)})
+            return
+        if url=='/api/land/preview':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=land.MAX_BYTES:return self.respond(413,{'error':'Excel file must be under 24 MB'})
+                name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                if not name.lower().endswith('.xlsx') or '/' in name or '\\' in name:return self.respond(400,{'error':'Use a named .xlsx workbook'})
+                blob=self.rfile.read(n)
+                result=land.preview(blob,name)
+                # Staging is a server-local file: import is a separate operator confirmation.
+                from pathlib import Path
+                staging=ROOT/'.land_import_staging';staging.mkdir(exist_ok=True)
+                (staging/'pending.xlsx').write_bytes(blob)
+                (staging/'pending.json').write_text(json.dumps({'name':name,'sha256':result['sha256']}),encoding='utf-8')
+                return self.respond(200,result)
+            except (ValueError,KeyError,zipfile.BadZipFile) as exc:return self.respond(400,{'error':str(exc)})
+        if url=='/api/land/inspect':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=land.MAX_BYTES:return self.respond(413,{'error':'Excel file exceeds limit'})
+                name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                if not name.lower().endswith('.xlsx') or '/' in name or '\\' in name:raise ValueError('Use an XLSX workbook')
+                blob=self.rfile.read(n)
+                import generic_excel
+                specs=generic_excel.detect(blob)
+                if not specs:raise ValueError('No visible worksheet headers detected')
+                staging=ROOT/'.land_import_staging';staging.mkdir(exist_ok=True)
+                sha=hashlib.sha256(blob).hexdigest()
+                (staging/'pending.xlsx').write_bytes(blob)
+                (staging/'pending.json').write_text(json.dumps({'name':name,'sha256':sha}),encoding='utf-8')
+                return self.respond(200,{'ok':True,'sha256':sha,'filename':name,'mapping_mode':'needs-manual-mapping','mapping_specs':specs,'sheets':{}})
+            except (ValueError,KeyError,zipfile.BadZipFile) as exc:return self.respond(400,{'error':str(exc)})
+        if url=='/api/land/remap':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=100000:return self.respond(413,{'error':'Mapping too large'})
+                data=json.loads(self.rfile.read(n).decode('utf-8'))
+                staging=ROOT/'.land_import_staging';meta_path=staging/'pending.json'
+                meta=json.loads(meta_path.read_text(encoding='utf-8'))
+                blob=(staging/'pending.xlsx').read_bytes()
+                if data.get('sha256')!=meta['sha256'] or hashlib.sha256(blob).hexdigest()!=meta['sha256']:raise ValueError('Preview expired')
+                import generic_excel
+                specs=data.get('mapping')
+                if not isinstance(specs,dict):raise ValueError('Missing mapping specification')
+                # Restrict to visible worksheets and discovered headers; never accept arbitrary SQL fields/columns.
+                original=generic_excel.detect(blob)
+                if not set(specs).issubset(original) or not specs:raise ValueError('Invalid worksheet names')
+                mapped={}
+                for name,item in specs.items():
+                    if not isinstance(item,dict):raise ValueError('Invalid worksheet definition')
+                    base=original[name]
+                    if item.get('header_row')!=base['header_row']:raise ValueError('Header row changed: '+name)
+                    columns=item.get('mapping')
+                    if not isinstance(columns,dict) or not set(columns).issubset(generic_excel.ALIASES):raise ValueError('Unsupported field mapping')
+                    mapped[name]={'header_row':base['header_row'],'headers':base['headers'],'mapping':columns}
+                generic_excel.validate(mapped)
+                result=land.preview(blob,meta['name'],mapping=mapped)
+                meta['mapping']=mapped;meta['corrections']=[]
+                meta_path.write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
+                return self.respond(200,result)
+            except (ValueError,KeyError,OSError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)})
+        if url=='/api/land/edit-preview':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=4096: return self.respond(413,{'error':'Correction request too large'})
+                change=json.loads(self.rfile.read(n).decode('utf-8'))
+                staging=ROOT/'.land_import_staging'
+                meta_path=staging/'pending.json';meta=json.loads(meta_path.read_text(encoding='utf-8'))
+                blob=(staging/'pending.xlsx').read_bytes()
+                if change.get('sha256')!=meta.get('sha256') or hashlib.sha256(blob).hexdigest()!=meta['sha256']:
+                    raise ValueError('Excel preview expired. Analyze workbook again.')
+                sh=change.get('sheet');row=change.get('row');field=change.get('field')
+                # Only rows already identified in the verified workbook may be edited.
+                parsed=land.preview(blob,meta['name'],mapping=meta.get('mapping'))
+                if not any(int(r['source_row'])==row for r in parsed['sheets'].get(sh,{}).get('records',[])):
+                    raise ValueError('Source row not found in the preview')
+                value=land.normalize_correction(sh,row,field,change.get('value'),allowed_sheets=parsed['sheets'])
+                corrections=[x for x in meta.get('corrections',[]) if not (x['sheet']==sh and x['row']==row and x['field']==field)]
+                corrections.append({'sheet':sh,'row':row,'field':field,'value':value})
+                if len(corrections)>5000:raise ValueError('Too many corrections')
+                meta['corrections']=corrections
+                meta_path.write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
+                return self.respond(200,{'ok':True,'sheet':sh,'row':row,'field':field,'value':value,'count':len(corrections)})
+            except (ValueError,KeyError,OSError,json.JSONDecodeError) as exc:
+                return self.respond(400,{'error':str(exc)})
+        if url=='/api/land/classify':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<2048:return self.respond(413,{'error':'Invalid classification request'})
+                obj=json.loads(self.rfile.read(n).decode('utf-8'))
+                result=land.classify(ROOT,obj.get('sheet'),obj.get('row_key'),obj.get('service_code'))
+                excel_land_changed()
+                import fee_list_live_refresh
+                fee_list_live_refresh.notify_change()
+                import unified_excel
+                unified_excel.make_js(ROOT)
+                return self.respond(200,result)
+            except (ValueError,KeyError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)})
+        if url=='/api/land/import':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<4096:return self.respond(413,{'error':'Invalid import confirmation'})
+                data=json.loads(self.rfile.read(n).decode('utf-8'))
+                if data.get('reviewed') is not True:raise ValueError('Import blocked: review and confirm the workbook first')
+                staging=ROOT/'.land_import_staging';meta=json.loads((staging/'pending.json').read_text(encoding='utf-8'))
+                blob=(staging/'pending.xlsx').read_bytes()
+                if data.get('sha256')!=meta['sha256'] or hashlib.sha256(blob).hexdigest()!=meta['sha256']:raise ValueError('Preview expired: please upload workbook again')
+                result=land.import_file(ROOT,blob,meta['name'],corrections=meta.get('corrections',[]),mapping=meta.get('mapping'))
+                land.auto_classify_unassigned(ROOT)
+                excel_land_changed()
+                import fee_list_live_refresh
+                fee_list_live_refresh.notify_change()
+                import unified_excel
+                unified_excel.make_js(ROOT)
+                # Keep the original workbook for source trace and human verification.
+                library=ROOT/'excel_source_library';library.mkdir(exist_ok=True)
+                if meta['name']=='Logistic Land to Land Analysis.xlsx':
+                    temporary=library/'_incoming.xlsx';temporary.write_bytes(blob)
+                    temporary.replace(library/'Logistic Land to Land Analysis.xlsx')
+                    import cloud_store;cloud_store.push_later(library/'Logistic Land to Land Analysis.xlsx',ROOT)
+                (staging/'pending.xlsx').unlink(missing_ok=True)
+                (staging/'pending.json').unlink(missing_ok=True)
+                return self.respond(200,result)
+            except (ValueError,KeyError,OSError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)})
+        if url == '/api/pdf-library/link':
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=4096: return self.respond(413, {'error':'Invalid link request size'})
+                obj=json.loads(self.rfile.read(length).decode('utf-8'))
+                return self.respond(200,pdf_library.set_link(ROOT,obj.get('source_reference'),int(obj.get('document_id',0))))
+            except (ValueError,TypeError,KeyError,json.JSONDecodeError) as exc:
+                return self.respond(400, {'error':str(exc)})
+        if url == '/api/pdf-library/upload':
+            try:
+                length = int(self.headers.get('Content-Length','0'))
+                if not 0 < length <= pdf_library.MAX_FILE_BYTES:
+                    return self.respond(413, {'error':'PDF must be under 25 MB'})
+                if self.headers.get('Content-Type','').split(';')[0].strip().lower() != 'application/pdf':
+                    return self.respond(415, {'error':'PDF file required'})
+                name = unquote(self.headers.get('X-Original-Filename',''))
+                return self.respond(200, pdf_library.store(ROOT, name, self.rfile.read(length)))
+            except (ValueError,RuntimeError) as exc:
+                return self.respond(400, {'error':str(exc)})
+        gm=re.fullmatch(r'/api/journey-guide/(\d{2})',url)
+        if gm:
+            # V164A: save a stage guide override (Journey edit via the gate + manager / COO / admin role).
+            import journey_guide
+            if self._current_user().get('role') not in journey_guide.EDIT_ROLES:return self.respond(403,{'error':'Only a manager, COO or administrator can change stage guides'})
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=64*1024:return self.respond(413,{'error':'Guide too large'})
+                data=json.loads(self.rfile.read(length).decode('utf-8'))
+                return self.respond(200,journey_guide.save(gm.group(1),(data or {}).get('guide'),actor=self._current_user()))
+            except (journey_guide.GuideError,ValueError,TypeError,json.JSONDecodeError) as exc:
+                return self.respond(400,{'error':str(exc)})
+        if url in ('/api/quotation-board/fee-aliases','/api/quotation-board/fee-aliases/forget'):
+            # V164A: the quotation aligner remembers confirmed wording (Quotation edit access via the gate).
+            import quotation_fee_alias
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=256*1024:return self.respond(413,{'error':'Request too large'})
+                data=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                if url.endswith('/forget'):return self.respond(200,quotation_fee_alias.forget(data.get('phrase'),data.get('target'),actor=self._current_user()))
+                return self.respond(200,quotation_fee_alias.learn(data.get('pairs'),actor=self._current_user()))
+            except (quotation_fee_alias.AliasError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:
+                return self.respond(400,{'error':str(exc)})
+        if url=='/api/quotation-board/packing-list/analyze':
+            # V165A: packing lists (.xls / .xlsx) -> packages, arithmetic checks and a volume comparison. Nothing is saved.
+            try:
+                import base64, packing_list
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=90*1024*1024:return self.respond(413,{'error':'Packing lists must be under 60 MB together'})
+                req=json.loads(self.rfile.read(length).decode('utf-8'))
+                files=[(str(f.get('name') or 'packing list.xlsx')[:160],base64.b64decode(f.get('data') or '')) for f in (req.get('files') or [])[:10] if isinstance(f,dict)]
+                if not files:return self.respond(400,{'error':'Choose one or more packing lists'})
+                job=re.sub(r'[^A-Za-z0-9-]','',str(req.get('job') or ''))[:40]
+                if job:
+                    import packing_scan
+                    packing_scan.follow(job)                # a scan takes minutes: the page asks /progress where it is
+                history,warn=[],''
+                try:
+                    import packing_history
+                    history=packing_history.list_saved(with_packages=True)
+                except Exception as exc:warn='Saved packing lists unavailable: '+str(exc)[:160]
+                import packing_api
+                pins=packing_api.pinned()
+                out=packing_list.analyze(files,history=history,standards=pins)
+                out['historyWarning']=warn
+                return self.respond(200,packing_api.decorate(out,history,pins))
+            except (ValueError,TypeError,KeyError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+            finally:
+                try:
+                    import packing_scan
+                    packing_scan.PROGRESS.pop(packing_scan._job.__dict__.get('id'),None);packing_scan.follow(None)
+                except Exception:pass
+        if url=='/api/quotation-board/packing-list/open':
+            # V165B: open a saved packing list again (no upload) and plan it against the other saved lists.
+            import packing_history, packing_list
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=4096:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                rid=str(body.get('id') or '')
+                saved=packing_history.list_saved(with_packages=True)
+                cur=next((h for h in saved if h['id']==rid),None)
+                if not cur:return self.respond(404,{'error':'Packing list not found'})
+                import packing_api
+                pins=packing_api.pinned()
+                return self.respond(200,packing_api.decorate(packing_list.analyze_saved(cur,saved,str(body.get('ref') or '')[:80] or None,pins),saved,pins))
+            except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url in ('/api/quotation-board/packing-list/insight','/api/quotation-board/packing-list/compare'):
+            # V1A: explain a list against another saved list / compare saved lists side by side (nothing is saved)
+            import packing_history, packing_list, packing_insight
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=8*1024*1024:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                saved=packing_history.list_saved(with_packages=True)
+                if url.endswith('/compare'):
+                    ids=[str(i) for i in (body.get('ids') or [])][:8]
+                    pick=[h for h in saved if h['id'] in ids]
+                    if len(pick)<2:return self.respond(400,{'error':'Choose two or more saved packing lists'})
+                    out=packing_list.compare([{'label':h['label'],'packages':h['packages']} for h in pick])
+                    out['totals']={h['label']:h.get('totals') or {} for h in pick}
+                    out['deep']=packing_insight.deep_compare([{'label':h['label'],'packages':h['packages'],'info':h.get('info') or {}} for h in pick])
+                    a,b=pick[0],min(pick[1:],key=lambda h:(h.get('totals') or {}).get('cbm') or 9e9)
+                    out['bridge']=packing_insight.bridge({'label':a['label'],'packages':a['packages']},{'label':b['label'],'packages':b['packages']})
+                    return self.respond(200,out)
+                item=packing_history.clean_list(body.get('list'))
+                others=[h for h in saved if h['label']!=item['label']]
+                for e in (body.get('extra') or [])[:9]:
+                    e=packing_history.clean_list(e)
+                    if e['label']==item['label']:continue
+                    # V1C·7: a list uploaded together with this one stands in for its saved copy of the same name
+                    others=[h for h in others if h['label']!=e['label']]+[e]
+                import packing_api
+                plan=packing_list.reduction_plan(item,others,packing_api.pinned()) if others else None
+                return self.respond(200,packing_insight.insight(item,others,plan,body.get('issues') or [],str(body.get('ref') or '')[:80] or None))
+            except (packing_history.HistoryError,ValueError,TypeError,AttributeError,KeyError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/packing-list/complete':
+            # V1C·7: a package on the sheet without weight / size gets them by hand; the list is read again as a whole
+            # (nothing is saved here — the page saves the completed list like any other).
+            import packing_history, packing_list, packing_api
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=8*1024*1024:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                done=packing_history.measure(packing_history.clean_list(body.get('list')),body.get('sizes'))
+                saved=packing_history.list_saved(with_packages=True)
+                others=[h for h in saved if h['label']!=done['label']]
+                for e in (body.get('extra') or [])[:9]:
+                    e=packing_history.clean_list(e)
+                    if e['label']==done['label']:continue
+                    e['unmeasured']=(e.get('info') or {}).get('unmeasured') or []
+                    others=[h for h in others if h['label']!=e['label']]+[e]
+                pins=packing_api.pinned()
+                out=packing_list.analyze_saved(done,[done]+others,str(body.get('ref') or '')[:80] or None,pins)
+                return self.respond(200,packing_api.decorate(out,others,pins))
+            except (packing_history.HistoryError,ValueError,TypeError,AttributeError,KeyError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/packing-list/correct':
+            # V1C·9: a list corrected by hand — a value the scan could not prove, a typing slip, a missing package. The list
+            # is worked out again as a whole (nothing is saved here — the page saves it like any other list).
+            import packing_history, packing_list, packing_api
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=8*1024*1024:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                done=packing_history.correct(packing_history.clean_list(body.get('list')),body.get('edits'))
+                saved=packing_history.list_saved(with_packages=True)
+                others=[h for h in saved if h['label']!=done['label']]
+                for e in (body.get('extra') or [])[:9]:
+                    e=packing_history.clean_list(e)
+                    if e['label']==done['label']:continue
+                    e['unmeasured']=(e.get('info') or {}).get('unmeasured') or []
+                    others=[h for h in others if h['label']!=e['label']]+[e]
+                pins=packing_api.pinned()
+                out=packing_list.analyze_saved(done,[done]+others,str(body.get('ref') or '')[:80] or None,pins)
+                return self.respond(200,packing_api.decorate(out,others,pins))
+            except (packing_history.HistoryError,ValueError,TypeError,AttributeError,KeyError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url in ('/api/quotation-board/packing-list/standard','/api/quotation-board/packing-list/size','/api/quotation-board/packing-list/plan'):
+            # V1C·5: decisions from the packing pages — the standard packing of a component, the real size of an item,
+            # a packing plan worked out in the 3D view. Small JSON documents; value null removes the entry.
+            import packing_store, packing_api
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=600*1024:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                kind=url.rsplit('/',1)[1]
+                key=str(body.get('key') or body.get('label') or '')[:200]
+                if kind=='plan':key=packing_store.plan_key(key)
+                value=body.get('value')
+                if value is None:return self.respond(200,packing_store.delete(kind,key,actor=self._current_user()))
+                if kind=='standard':
+                    value={'list':' '.join(str((value or {}).get('list') or '').split())[:80]}
+                    if len(value['list'])<2:return self.respond(400,{'error':'Choose the packing list to use as the standard'})
+                if kind=='plan':value=packing_api.clean_plan(value)
+                return self.respond(200,packing_store.put(kind,key,value,actor=self._current_user()))
+            except (packing_store.StoreError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        em=re.fullmatch(r'/api/quotation-board/packing-list/history/([a-fA-F0-9-]{36})/edit',url)
+        if em:
+            # V1C·8: correct a saved list by hand — name, customer, serial no., date, boiler model (packages untouched).
+            import packing_history
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=20*1024:return self.respond(413,{'error':'Request too large'})
+                req=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                return self.respond(200,packing_history.edit(em.group(1),req.get('fields'),actor=self._current_user()))
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (packing_history.HistoryError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/packing-list/history':
+            # V165B: save a checked packing list for later comparison (same name replaces the earlier copy).
+            import packing_history
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=8*1024*1024:return self.respond(413,{'error':'Packing list too large'})
+                req=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                return self.respond(200,packing_history.save(req.get('list'),actor=self._current_user()))
+            except (packing_history.HistoryError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/supplier-quote/extract':
+            # V164A: a supplier's own quotation (PDF / Excel) -> lines for the aligner. Preview only:
+            # nothing is saved and the file is not kept (Quotation edit access via the gate).
+            try:
+                import supplier_document_import as sdi
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=sdi.MAX_BYTES:return self.respond(413,{'error':'File must be under 25 MB'})
+                name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                import scan_progress as _sp
+                _sp.follow(re.sub(r'[^A-Za-z0-9-]','',self.headers.get('X-Scan-Job',''))[:40] or None)
+                try:out=sdi.extract(self.rfile.read(length),name,store=False,with_pages=True)
+                finally:_sp.follow(None)
+                try:
+                    import ocr_engine
+                    st=ocr_engine.status();out['ocr']={'engine':st['engine'],'message':ocr_engine.message()}
+                except Exception:pass
+                return self.respond(200,out)
+            except ValueError as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/supplier/extract':
+            # V139B: supplier quotation PDF / Excel -> editable draft (nothing is submitted here).
+            try:
+                import supplier_document_import as sdi
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=sdi.MAX_BYTES:return self.respond(413,{'error':'File must be under 25 MB'})
+                name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                return self.respond(200,sdi.extract(self.rfile.read(length),name))
+            except ValueError as exc:return self.respond(422,{'error':str(exc)})
+        if url not in ('/api/audit/restore','/api/invoice/reconcile','/api/state','/api/extract','/api/assistant','/api/invoice/scan','/api/invoice-verification/scan','/api/invoice/text','/api/invoice/import','/api/supplier/submit','/api/supplier/review'):
+            return self.respond(404,{'error':'Unknown route'})
+        try:
+            n=int(self.headers.get('Content-Length','0'))
+            limit=MAX_STATE if url in ('/api/state','/api/invoice/import') else (512*1024 if url in ('/api/invoice/text','/api/supplier/submit','/api/supplier/review') else 64*1024 if url=='/api/assistant' else MAX_PDF)
+            if not 0<n<=limit:
+                return self.respond(413,{'error':'Request too large'})
+            body=self.rfile.read(n)
+            if url=='/api/audit/restore':
+                data=json.loads(body.decode('utf-8'))
+                return self.respond(200,restore_record(int(data.get('historyIndex',-1)),str(data.get('recordId','')),actor=user))
+            if url=='/api/invoice/reconcile':
+                return self.respond(200,reconcile(json.loads(body.decode('utf-8'))))
+            if url=='/api/supplier/submit':
+                return self.respond(200,quotes.submit(json.loads(body.decode('utf-8'))))
+            if url=='/api/supplier/review':
+                data=json.loads(body.decode('utf-8'))
+                return self.respond(200,quotes.review(int(data.get('id',0)),data))
+            if url=='/api/state':
+                data=json.loads(body.decode('utf-8'))
+                if (not isinstance(data,dict) or data.get('version')!=2 or
+                    not isinstance(data.get('overrides'),dict) or not isinstance(data.get('archived'),dict) or
+                    not isinstance(data.get('history'),list)):
+                    return self.respond(400,{'error':'Invalid state schema'})
+                for d in (data['overrides'],data['archived']):
+                    if len(d)>50000:
+                        return self.respond(413,{'error':'Too many records'})
+                    for item in d.values():
+                        if not isinstance(item,dict):
+                            return self.respond(400,{'error':'Record must be an object'})
+                try:
+                    new_revision=save_state(data,self.headers.get('X-State-Revision'),actor=user)
+                except StateConflict as exc:
+                    return self.respond(409,{'error':str(exc),'conflict':True})
+                return self.respond(200,{'ok':True,'count':len(data['overrides']),'archived':len(data['archived']),'stateRevision':new_revision})
+            if url=='/api/invoice/text':
+                return self.respond(200,scan_text(json.loads(body.decode('utf-8'))))
+            if url=='/api/invoice/import':
+                request=json.loads(body.decode('utf-8'))
+                checks=reconcile(request)
+                if not checks['ok']:
+                    return self.respond(409,{'error':'Reconciliation failed. Correct the source lines before import.','reconciliation':checks})
+                result=validate_and_import(DB,ROOT/'data'/'Audited_Fee_Data.json',request)
+                import invoice_memory
+                result['learned']=invoice_memory.learn(request)   # project, stamp handwriting, fee names (never amounts)
+                # The financial import is already committed. A storage issue is disclosed,
+                # never reported as if the whole import failed (which would invite duplicates).
+                token=request.get('pdfScanToken')
+                if token:
+                    try:
+                        original=request.get('sourceFile','')
+                        pdf=pdf_library.finalize_scan(ROOT,token,original)
+                        result['pdfEvidence']={'status':'linked','id':pdf['id'],'name':pdf['name']}
+                    except (ValueError,RuntimeError,OSError) as exc:
+                        result['pdfEvidence']={'status':'not_linked','error':str(exc)}
+                else:
+                    result['pdfEvidence']={'status':'not_scanned','note':'No scanned PDF available: upload the source PDF manually in Invoice PDF Library.'}
+                try:
+                    audit_actor.write_event(DB,'invoice',str(request.get('invoiceRef') or request.get('sourceFile') or 'unknown'),
+                                            'IMPORT',user,detail={'result':{'imported':result.get('imported'),
+                                                                           'pdfEvidence':result.get('pdfEvidence')}})
+                except Exception as audit_exc:
+                    # Do not conceal a committed invoice import; warn clients if the audit write fails.
+                    result['auditWarning']='Fee import committed but action audit could not be recorded: '+type(audit_exc).__name__
+                return self.respond(200,result)
+            if url in ('/api/invoice/scan','/api/invoice-verification/scan'):
+                original_name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                use_ocr=self.headers.get('X-OCR','1')=='1'
+                if not body.startswith(b'%PDF'):
+                    # V1C: a photo / screenshot of the invoice is read like a scanned page (kept as a one-page PDF)
+                    import supplier_document_import as sdi
+                    if not sdi._is_image(body,original_name.lower()):
+                        return self.respond(400,{'error':'Not a PDF or a picture of the invoice'})
+                    try:body=sdi._picture_pdf(body)
+                    except ValueError as exc:return self.respond(422,{'error':str(exc)})
+                    except Exception:return self.respond(400,{'error':'This picture could not be opened'})
+                    original_name=(re.sub(r'\.[A-Za-z0-9]{2,5}$','',original_name) or 'invoice-photo')+'.pdf' if original_name else ''
+                    use_ocr=True
+                import scan_progress as _sp
+                _sp.follow(re.sub(r'[^A-Za-z0-9-]','',self.headers.get('X-Scan-Job',''))[:40] or None)
+                try:scan_result=scan_pdf(body,self.headers.get('X-Pages',''),use_ocr)
+                finally:_sp.follow(None)
+                remember_scan(scan_result,body)
+                if original_name:
+                    scan_result['pdfScanToken']=pdf_library.stage_scan(ROOT,original_name,body)
+                    scan_result['sourceFile']=original_name   # the name the evidence is kept under (a photo is kept as .pdf)
+                return self.respond(200,scan_result)
+            if url=='/api/assistant':
+                req=json.loads(body.decode('utf-8'))
+                if not isinstance(req,dict):
+                    return self.respond(400,{'error':'JSON object required'})
+                question=req.get('question','')
+                if not isinstance(question,str) or not 1<=len(question.strip())<=1000:
+                    return self.respond(400,{'error':'Please provide a question under 1000 characters'})
+                history=req.get('history',[])
+                if not isinstance(history,list) or len(history)>10:
+                    history=[]
+                memory=req.get('memory','')
+                if not isinstance(memory,str) or len(memory)>1500:
+                    memory=''
+                resolved_question,used_context=contextualize(question, history, memory)
+                scope=req.get('scope','auto')
+                if scope not in ('auto','local','web'):
+                    scope='auto'
+                ids=req.get('recordIds')
+                if ids is not None and (not isinstance(ids,list) or len(ids)>3000 or any(not isinstance(x,(str,int)) for x in ids)):
+                    return self.respond(400,{'error':'Invalid record IDs'})
+                import cost_history,assistant_plus
+                # 1C23: cost per km, project ranking, invoice counts, cheapest supplier — answered from the data first
+                if scope!='web':
+                    pool=unified_journey_records()
+                    if ids is not None:
+                        chosen={str(i) for i in ids};pool=[r for r in pool if str(r.get('id')) in chosen]
+                    plus=assistant_plus.answer(resolved_question,pool)
+                    if plus:
+                        plus['usedConversationContext']=used_context
+                        return self.respond(200,plus)
+                if scope!='web' and cost_history.parse_question(resolved_question) is not None:
+                    if ids is None:
+                        entries=cost_history_entries()
+                    else:
+                        selected={str(i) for i in ids}
+                        entries=cost_history.normalise_sources(
+                            r for r in unified_journey_records() if str(r.get('id')) in selected)
+                    history_answer=cost_history.answer_question(resolved_question,entries)
+                    history_answer['usedConversationContext']=used_context
+                    return self.respond(200,history_answer)
+                full=unified_journey_records()
+                # 1C23: “上个月 / last month / Nov 2026 / 11月” — only the fee lines invoiced in that period
+                per=assistant_plus.period(resolved_question) if scope!='web' else None
+                if per:
+                    full=assistant_plus.in_period(full,per);resolved_question=per[4] or resolved_question
+                local_answer=answer(resolved_question,full,selected_ids=ids)
+                if per:
+                    local_answer['title']=str(local_answer.get('title') or '')+' · '+(per[3] if assistant_plus.zh(question) else per[2])
+                    local_answer['answer']=('期间：'+per[3]+'（按发票日期）。' if assistant_plus.zh(question) else 'Period: '+per[2]+' (by invoice date). ')+str(local_answer.get('answer') or '')
+                    local_answer.setdefault('filters',{})
+                    if isinstance(local_answer['filters'],dict):local_answer['filters']['period']=per[2]
+                local_answer=assistant_plus.zh_lead(question,local_answer)
+                if needs_web_research(resolved_question, scope=scope, local_count=local_answer.get('recordCount')):
+                    web_answer=search_web(resolved_question)
+                    web_answer['usedConversationContext']=used_context
+                    return self.respond(200,web_answer)
+                local_answer['usedConversationContext']=used_context
+                return self.respond(200,local_answer if scope=='local' or local_answer.get('strictFeeType') else narrate_decision(resolved_question,local_answer))
+            if not body.startswith(b'%PDF'):
+                return self.respond(400,{'error':'Not a PDF'})
+            do_ocr=self.headers.get('X-OCR','0')=='1'
+            pages=[]; scanned=[]; ocr_pages=[]
+            with fitz.open(stream=body,filetype='pdf') as doc:
+                if doc.page_count>300:
+                    return self.respond(413,{'error':'Maximum 300 pages'})
+                for i,page in enumerate(doc):
+                    text=page.get_text('text',sort=True)
+                    pages.append({'page':i+1,'text':text[:250000]})
+                    if len(text.strip())<30:
+                        scanned.append(i+1)
+                        if do_ocr:
+                            try:
+                                from PIL import Image
+                                import pytesseract
+                                pix=page.get_pixmap(matrix=fitz.Matrix(1.7,1.7),alpha=False)
+                                img=Image.frombytes('RGB',[pix.width,pix.height],pix.samples)
+                                ocr_text=pytesseract.image_to_string(img,lang='eng')
+                                pages[-1]['text']=ocr_text[:250000]
+                                ocr_pages.append(i+1)
+                            except Exception as exc:
+                                pages[-1]['ocrError']=str(exc)[:160]
+            return self.respond(200,{'pages':pages,'scannedPages':[x for x in scanned if x not in ocr_pages],'ocrPages':ocr_pages,'pageCount':len(pages)})
+        except Exception as exc:
+            return self.respond(422,{'error':str(exc)[:300]})
+
+# V130A safety net: an unexpected exception must return a JSON error, never a dropped
+# connection ("Remote end closed connection") that the browser shows as a network failure.
+def _bm_safe_route(fn):
+    def wrapped(self,*a,**k):
+        self._bm_response_started=False
+        try:return fn(self,*a,**k)
+        except (BrokenPipeError,ConnectionResetError):raise
+        except Exception:
+            import logging
+            logging.exception('Unhandled server error on %s %s',self.command,self.path)
+            if not getattr(self,'_bm_response_started',False):
+                try:return self.respond(500,{'error':'The server hit an unexpected error and nothing was saved. Details are in the server window.'})
+                except Exception:pass
+    wrapped.__name__=fn.__name__;return wrapped
+for _name in ('do_GET','do_POST','do_DELETE','do_PUT','do_PATCH'):
+    if hasattr(Handler,_name):setattr(Handler,_name,_bm_safe_route(getattr(Handler,_name)))
+
+if __name__=='__main__':
+    import socket as _socket
+    _t0=time.time()
+    # V1C: an old server window still running would answer the browser (old version) and hold database
+    # connections / locks — say so at once instead of waiting.
+    try:
+        with _socket.create_connection(('127.0.0.1',BIND_PORT),timeout=1.0):
+            print(f'\n[Startup] Another BoilerMech server is already running on port {BIND_PORT}.',flush=True)
+            print('          Close the old black window (or restart the PC), then double-click START_HERE_WINDOWS.bat again.\n',flush=True)
+            raise SystemExit(1)
+    except OSError:
+        pass
+    print('[Startup] Connecting to Supabase…',flush=True)
+    # Fail closed on a missing or incomplete PostgreSQL schema.
+    with db.connect(DB,timeout=10) as _ready:
+        required=['app_state','baseline_fees','land_records','invoice_pdf_library']
+        found={row[0] for row in _ready.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_name=ANY(?)",
+            (required,)).fetchall()}
+        if not set(required).issubset(found):
+            raise RuntimeError('PostgreSQL schema incomplete. Restore/verify the existing database; do not start a blank instance.')
+    print(f'[Startup] Database reachable ({time.time()-_t0:.1f} s). Checking tables…',flush=True)
+    try:
+        init_db()
+        access.initialize(DB)
+        audit_actor.initialize(DB)
+    except Exception as _exc:
+        if 'lock' in str(_exc).lower() or type(_exc).__name__ in ('LockNotAvailable','QueryCanceled'):
+            print('\n[Startup] The database is busy with another BoilerMech window (a table is locked).',flush=True)
+            print('          Close every other BoilerMech black window, wait 10 seconds, then start again.\n',flush=True)
+            raise SystemExit(1)
+        raise
+    print(f'[Startup] Database ready ({time.time()-_t0:.1f} s).',flush=True)
+    # V1C23: files live in the cloud bucket; a new PC / server downloads what it is missing, then a sync every 10 min
+    try:
+        import cloud_store
+        if cloud_store.enabled():
+            cloud_store.ensure_table(ROOT)
+            _h=cloud_store.hydrate_now(ROOT)
+            print(f'[Startup] Cloud files ({cloud_store.provider()}): '+(f"{_h.get('downloaded',0)} downloaded, {_h.get('uploaded',0)} sent" if _h else 'not reachable now — using the files on this PC')+f' ({time.time()-_t0:.1f} s).',flush=True)
+            cloud_store.start_background(ROOT)
+        else:print('[Startup] Cloud files: not set up — files stay on this PC (add SUPABASE_SECRET_KEY to .env.supabase.postgres, or to the Environment Variables on a cloud host).',flush=True)
+    except Exception as _exc:print('[Startup] Cloud files skipped:',type(_exc).__name__,flush=True)
+    try:   # V1C·20: the e-mail account follows every new version (kept in the database, or taken from the older folder)
+        import mail_store
+        print('[Startup] '+mail_store.sync_on_start(email_delivery.MAIL_FILE,DB),flush=True)
+    except Exception as _exc:
+        print('[Startup] E-mail settings check skipped:',type(_exc).__name__,flush=True)
+    # V63A: NEVER auto-import historical invoices on application startup.
+    # Source reconciliation is a deliberate, offline, read-only operator workflow.
+    # No fee import / migration / mutation is triggered by launching the web server.
+    # Restore the metadata index for source PDFs already present in this release.
+    # Each file is registered only after a SHA256 check; no fee data is changed.
+    # Source registration reads/hashes old large PDFs and writes evidence blobs.
+    # This maintenance operation must not delay every normal startup.
+    # Existing PostgreSQL evidence remains accessible without re-registration.
+    if os.environ.get('BM_REGISTER_SOURCE_PDFS_ON_START') == '1':
+        try:
+            print('Verified source PDFs registered:', ', '.join(pdf_library.register_existing_verified_pdfs(ROOT)), flush=True)
+        except Exception as exc:
+            print('PDF Library source registration failed:', type(exc).__name__, str(exc)[:240], flush=True)
+    else:
+        print('[Startup] Skipping optional historical PDF registration; shared evidence is unchanged.', flush=True)
+    # PostgreSQL-only runtime. Legacy migration backups remain outside this release.
+    # This matters when an operator retains a newer database while replacing program files.
+    import unified_excel
+    # Avoid reparsing Excel source at every launch if generated JS is already present.
+    if not (WEB/'excel_unified_records.js').exists():
+        unified_excel.make_js(ROOT)
+    import fee_list_live_refresh
+    fee_list_live_refresh.start_background_monitor()
+    quotes.initialize()
+    # V157A: one-time creation of the LCL 2026 Excel quotations (create-only, never overwrites).
+    import quotation_lcl2026_import
+    quotation_lcl2026_import.auto_import_on_start()
+    # V1C: find the OCR engine (Tesseract, else Windows' built-in OCR) in the background — never delays start-up
+    def _ocr_probe():
+        try:
+            import ocr_engine
+            st=ocr_engine.status()
+            if st['engine']=='windows':ocr_engine.install_fallback()
+            ocr_engine.selftest()
+            print('OCR:',ocr_engine.message(),flush=True)
+        except Exception as exc:print('OCR check unavailable:',type(exc).__name__,flush=True)
+    import threading as _threading
+    _threading.Thread(target=_ocr_probe,name='bm-ocr-probe',daemon=True).start()
+    _threading.Thread(target=_excel_land_rows,name='bm-excel-land-warm',daemon=True).start()   # 1C23: History is quick from the first click
+    with ThreadingHTTPServer((BIND_HOST,BIND_PORT),Handler) as http:
+        print(f'[Startup] Ready in {time.time()-_t0:.1f} s.',flush=True)
+        print(f'BoilerMech Logistics AI running at http://{"127.0.0.1" if BIND_HOST in ("0.0.0.0","") else BIND_HOST}:{BIND_PORT}')
+        print('Database backend: PostgreSQL')
+        print('Close with Ctrl+C; do not share this local development server publicly.')
+        http.serve_forever()
