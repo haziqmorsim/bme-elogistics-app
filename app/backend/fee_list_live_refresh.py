@@ -80,7 +80,9 @@ def _loop():
                 time.sleep(30);continue
             dsn=os.environ.get('BOILERMECH_DATABASE_URL','')
             if not dsn:time.sleep(30);continue
-            with psycopg.connect(dsn,connect_timeout=8) as cx:
+            import db_backend
+            dsn=db_backend.pooler_dsn(dsn)   # 1C26: transaction pooler, like every other connection
+            with psycopg.connect(dsn,connect_timeout=8,**({'prepare_threshold':None} if ':6543' in dsn.split('@')[-1] else {})) as cx:
                 with cx.transaction():
                     digest=_fetch_source_digest(cx)
                 if digest and digest!=last_success:

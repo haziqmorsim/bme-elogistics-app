@@ -184,6 +184,10 @@ they are reported as *skipped*.
 
 ## Troubleshooting
 
+- **`max clients reached in session mode`** — the Supabase *session* pooler (port 5432) has only 15 places for all
+  computers together. The system now uses the *transaction* pooler (port 6543) automatically; restart with this
+  version. (`BM_DB_SESSION_MODE=1` switches back to the session pooler.)
+
 | Problem | What to do |
 |---|---|
 | `Missing .env.supabase.postgres` / `.env.postgres` | Copy the two files into `app/` (see *Setup*). |

@@ -1413,3 +1413,8 @@ V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Exc
            现在搬到 data/bm_company_data.js（只给登入的人看，GitHub 上是空的），主页从 900 KB 变成 370 KB。
            web/excel_unified_records.js 也不再放进 GitHub：服务器启动时从数据库自动重新产生。
          - 修好：Supplier form 的 “Blank Excel” 按钮以前下载会被挡（403），现在可以下载空白报价表。
+         - 修好：电脑版启动时出现 “max clients reached in session mode - max clients are limited to pool_size: 15”。
+           Supabase 的 session pooler（5432）全部只有 15 个位置，电脑和 Vercel 一起用就满了。现在自动改用
+           transaction pooler（6543）：连接只在真正读写数据库的那一下占位置，电脑、Vercel、同事的电脑可以同时用。
+           .env 文件不用改（地址里写 5432 也会自动换成 6543）。要用回旧方式：加一行 BM_DB_SESSION_MODE=1。
+         - Vercel 设在东京（hnd1），跟 Supabase 同一个地区，读数据库快很多。

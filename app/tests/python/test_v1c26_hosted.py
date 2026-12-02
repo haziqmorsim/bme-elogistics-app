@@ -159,5 +159,18 @@ for page in ('web/index.html', 'web/invoice_verification.html', 'web/quotation_w
 launcher = (HERE / 'pg_launcher.py').read_text()
 check('launcher: runs from environment variables (no .env files on Vercel)', "os.environ.get('BOILERMECH_DATABASE_URL'" in launcher)
 
+# ── 1C26: the transaction pooler (6543) — the session pooler allows only 15 clients for PC + cloud together ──
+import db_backend
+P = 'postgresql://postgres.abcdefghijklmnopqrst:pw@aws-1-ap-northeast-1.pooler.supabase.com'
+check('pooler: 5432 → 6543', db_backend.pooler_dsn(P + ':5432/postgres') == P + ':6543/postgres')
+check('pooler: no port → 6543', db_backend.pooler_dsn(P + '/postgres') == P + ':6543/postgres')
+check('pooler: 6543 kept', db_backend.pooler_dsn(P + ':6543/postgres') == P + ':6543/postgres')
+check('pooler: options kept', db_backend.pooler_dsn(P + ':5432/postgres?sslmode=require').endswith(':6543/postgres?sslmode=require'))
+check('direct database address unchanged', db_backend.pooler_dsn('postgresql://postgres:pw@db.abcdefghijklmnopqrst.supabase.co:5432/postgres').endswith(':5432/postgres'))
+os.environ['BM_DB_SESSION_MODE'] = '1'
+check('BM_DB_SESSION_MODE=1 keeps the session pooler', db_backend.pooler_dsn(P + ':5432/postgres').endswith(':5432/postgres'))
+os.environ.pop('BM_DB_SESSION_MODE', None)
+check('vercel.json: Tokyo, next to Supabase', vj.get('regions') == ['hnd1'], vj)
+
 print(f'{passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

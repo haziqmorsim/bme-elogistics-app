@@ -140,10 +140,28 @@ class _SafePool:
                 except queue.Full:cx.close()
         finally:self.slots.release()
 
+def pooler_dsn(dsn):
+    """1C26: the Supabase *transaction* pooler (port 6543), not the session pooler (5432).
+    In session mode every open connection holds one of only 15 places, so the PC and the cloud server (Vercel) together
+    ran out ("max clients reached in session mode"). In transaction mode a connection holds a place only during a
+    transaction. Every BoilerMech request is one transaction (locks are pg_advisory_xact_lock, settings SET LOCAL).
+    BM_DB_SESSION_MODE=1 keeps the old session mode."""
+    from urllib.parse import urlsplit,urlunsplit
+    parts=urlsplit(dsn)
+    host=(parts.hostname or '').lower()
+    if os.environ.get('BM_DB_SESSION_MODE')=='1' or not host.endswith('pooler.supabase.com') or (parts.port or 5432)!=5432:
+        return dsn
+    netloc=parts.netloc
+    netloc=netloc[:-5]+':6543' if netloc.endswith(':5432') else netloc+':6543'
+    return urlunsplit((parts.scheme,netloc,parts.path,parts.query,parts.fragment))
+
 def _open(dsn):
     # TCP keepalives stop routers / the Supabase pooler from silently dropping long requests;
     # one retry covers a transient network blip while connecting.
     opts=dict(connect_timeout=8,keepalives=1,keepalives_idle=30,keepalives_interval=10,keepalives_count=3,application_name='boilermech')
+    dsn=pooler_dsn(dsn)
+    if ':6543' in dsn.split('@')[-1]:
+        opts['prepare_threshold']=None   # the transaction pooler cannot keep server-side prepared statements
     try:
         return psycopg.connect(dsn,**opts)
     except psycopg.OperationalError:
