@@ -725,6 +725,7 @@ def _classic_answer(question,ids=None):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.webmanifest':'application/manifest+json','.js':'text/javascript'}   # 1C32: phone app manifest
     def handle_one_request(self):
         if hasattr(self, '_bm_request_user'):
             del self._bm_request_user
@@ -864,8 +865,8 @@ class Handler(SimpleHTTPRequestHandler):
         return self._bm_request_user
 
     def _auth_gate(self,method,url):
-        """Return True after responding with a denial, else False."""
-        if url in ('/login.html','/forgot-password.html','/boilermech_energy_logo.png','/favicon.png','/api/health','/api/auth/status','/api/auth/login','/api/auth/setup','/api/auth/forgot-password','/api/auth/reset-password','/register.html','/bm_auth_v136.css','/bm_auth_v136.js','/bm3d.js','/bm3d_world.js','/bm3d_cine.js','/bm_login3d.js','/bm_auth_v164.css','/api/auth/register','/api/auth/registration-status','/api/auth/verify-email','/api/auth/resend-verification','/accept-invite.html','/api/auth/invitation-info','/api/auth/accept-invitation','/bm_big_upload.js'):
+        """Return True after responding with a denial, else False. (1C32: the phone app's manifest, icons, service worker and offline page load before sign-in.)"""
+        if url in ('/login.html','/forgot-password.html','/boilermech_energy_logo.png','/favicon.png','/api/health','/api/auth/status','/api/auth/login','/api/auth/setup','/api/auth/forgot-password','/api/auth/reset-password','/register.html','/bm_auth_v136.css','/bm_auth_v136.js','/bm3d.js','/bm3d_world.js','/bm3d_cine.js','/bm_login3d.js','/bm_auth_v164.css','/api/auth/register','/api/auth/registration-status','/api/auth/verify-email','/api/auth/resend-verification','/accept-invite.html','/api/auth/invitation-info','/api/auth/accept-invitation','/bm_big_upload.js','/manifest.webmanifest','/sw.js','/bm_pwa.js','/offline.html','/app-icon-192.png','/app-icon-512.png','/app-icon-maskable-192.png','/app-icon-maskable-512.png','/apple-touch-icon.png'):
             return False
         user=self._current_user()
         if not user:
@@ -1172,7 +1173,7 @@ class Handler(SimpleHTTPRequestHandler):
     # Public-facing hardening: NEVER serve arbitrary files from the program root.
     # In particular .env.postgres, XLSX evidence, source PDFs, private JSON, and
     # directory listings are not web assets, even for a signed-in account.
-    _PUBLIC_STATIC_EXTENSIONS = frozenset(('.html', '.js', '.css', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2'))
+    _PUBLIC_STATIC_EXTENSIONS = frozenset(('.html', '.js', '.css', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2', '.webmanifest'))
 
     def send_head(self):
         from urllib.parse import unquote

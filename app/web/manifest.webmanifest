@@ -1,0 +1,24 @@
+{
+  "name": "BoilerMech Logistics",
+  "short_name": "BoilerMech",
+  "description": "BoilerMech logistics costs, quotations, invoice checks and Ask AI.",
+  "id": "/index.html",
+  "start_url": "/index.html?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0f2a3d",
+  "icons": [
+    {"src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/app-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "/app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Ask AI", "url": "/index.html#open=view:assistant", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]},
+    {"name": "AI Verification", "short_name": "Verify", "url": "/index.html#open=view:verification", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]},
+    {"name": "Quotation", "url": "/index.html#open=view:quotation", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]},
+    {"name": "Journey", "url": "/index.html#open=view:journey", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]}
+  ]
+}

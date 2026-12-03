@@ -98,7 +98,7 @@ for page in ('web/quotation_workbench.html', 'web/invoice_verification.html', 'w
     src = read(page)
     links = re.findall(r'<link rel="stylesheet" href="([^"]+)"', src)
     mine = [i for i, h in enumerate(links) if re.search(r'bm_v164_pages\.css\?v=(164[A-Z]|[1-9][A-Z]\w*)', h)]
-    later = [h for h in links[mine[0] + 1:] if 'quote_aligner.css' not in h and 'bm_v164c_verify.css' not in h and 'quote_inclusions.css' not in h and 'packing_list.css' not in h and 'bm_v1c_pages.css' not in h] if mine else ['missing']
+    later = [h for h in links[mine[0] + 1:] if 'quote_aligner.css' not in h and 'bm_v164c_verify.css' not in h and 'quote_inclusions.css' not in h and 'packing_list.css' not in h and 'bm_v1c_pages.css' not in h and 'bm_mobile_frame.css' not in h] if mine else ['missing']
     check(page + ' loads the pages layer after its own styles', mine and not later, links)
 check('quotation page uses the new workbench version', re.search(r'quotation_workbench\.js\?v=(16[4-9][A-Z]|[1-9][A-Z])', read('web/quotation_workbench.html')))
 check('Journey lanes, data table and filters still in the hub', all(x in index for x in ('id="timelineShell"', 'id="tableResults"', 'id="filterPanel"', 'const validMoney=')))

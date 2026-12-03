@@ -1388,6 +1388,23 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 32 版（1C32）——手机可以装成 App；手机画面重新整理：
+         - 用手机打开系统网址（Vercel 的 https 网址），登入画面下面会出现「Install BoilerMech」：
+           · Android（Chrome）：按 Install，桌面就多一个 BoilerMech 图标，一按就全屏打开，像一般 App。
+           · iPhone（Safari）：按分享键（↑），选「Add to Home Screen / 添加到主屏幕」。
+           · 不想看到这个提示：按 ×，两个星期内不再出现。
+         - 长按桌面图标有捷径：Ask AI、AI Verification、Quotation、Journey，直接打开那一页（没登入会先登入，登入后
+           自动跳过去；没有权限的页面不会打开）。
+         - 公司资料不会存在手机里：每次都从服务器拿最新的。只有图标和一个“没有网络”的页面存在手机，没网络时会清楚地写
+           “No connection”和“Try again”，不会是浏览器的错误页。
+         - 手机画面（宽度 760 以下才生效，电脑画面完全不变）：
+           · 左边的菜单改成下面的按钮列（大拇指按得到）：Journey、Quotes、Verify、Ask AI、Packing…，可以左右滑；
+             账号和登出在最右边。
+           · 上面的标题列变简洁；通知清单占满整个宽度，不再被切掉。
+           · Quotation 清单从 9 栏的表格（右边被切掉）改成一张张卡片：编号、状态、项目、柜型、供应商、客户 / 目的地、
+             日期，下面是 Open / Edit、Duplicate 按钮。
+           · 输入框字体 16px：点进去时手机不会自动放大画面。iPhone 有刘海 / 底部横条的也会留空位。
+         - 注意：手机要能连到系统才可以用，所以要用公开的 https 网址（Vercel）；电脑上的 127.0.0.1 只有那台电脑能开。
        · 第 31 版（1C31）——Claude 帮忙复查发票 OCR；再省 Supabase 流量：
          - 设了 Claude 的 key：扫描后如果某张发票的 OCR 明细加起来对不上印着的总数，就把那几页的图片给 Claude 再读一次。
            只有 Claude 读出来的明细加起来刚好等于它读到的小计、而且这个小计真的印在那张发票上（OCR 文字里找得到），
