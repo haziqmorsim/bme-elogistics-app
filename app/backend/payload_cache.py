@@ -25,6 +25,20 @@ def payloads(conn, table, where='', params=(), order='', limit=None):
             hit = _CACHE.get((table, rid))
             if not hit or hit[0] != upd or hit[1] != ln:
                 need.append(rid)
+    # 1C33: a new server process (the cloud host starts them all the time) first takes the compressed copy of all
+    # payloads kept in bm_snapshots — about 1/8 of the download — and uses every row whose id, updated_at and length
+    # still match; only the rest is read from the table.
+    fetched = 0
+    if len(need) >= 3:
+        import snapshots
+        loose = snapshots.load_loose(conn, 'payloads:' + table) or {}
+        if loose:
+            with _LOCK:
+                for rid, upd, ln in keys:
+                    got = loose.get(str(rid))
+                    if got and str(got[0]) == str(upd) and got[1] == ln and _CACHE.get((table, rid), (None, None))[:2] != (upd, ln):
+                        _CACHE[(table, rid)] = (upd, ln, got[2])
+                need = [rid for rid, upd, ln in keys if _CACHE.get((table, rid), (None, None))[:2] != (upd, ln)]
     for i in range(0, len(need), 100):
         part = need[i:i + 100]
         rows = conn.execute('SELECT id,updated_at,LENGTH(payload),payload FROM %s WHERE id IN (%s)'
@@ -32,6 +46,7 @@ def payloads(conn, table, where='', params=(), order='', limit=None):
         with _LOCK:
             for rid, upd, ln, text in rows:
                 _CACHE[(table, rid)] = (upd, ln, text)
+                fetched += len(text or '')
     out = []
     with _LOCK:
         for rid, upd, ln in keys:
@@ -42,4 +57,8 @@ def payloads(conn, table, where='', params=(), order='', limit=None):
         if not where and not limit:          # a full list: forget rows that were deleted
             for k in [k for k in _CACHE if k[0] == table and k not in live]:
                 del _CACHE[k]
+        copy = {str(k[1]): [str(v[0]), v[1], v[2]] for k, v in _CACHE.items() if k[0] == table} if fetched > 20000 else None
+    if copy:
+        import snapshots
+        snapshots.save_loose('payloads:' + table, copy)
     return out

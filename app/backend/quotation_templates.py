@@ -176,9 +176,14 @@ def template_index():
         if stale:
             try:
                 conn.execute(SUMMARY_TABLE)
-                for doc_id, stamp, text in conn.execute(
-                        'SELECT id, updated_at, summary FROM bm_quote_template_summaries WHERE id = ANY(?)', (stale,)).fetchall():
-                    if live.get(str(doc_id)) == stamp:
+                # 1C33: all summaries as one compressed snapshot (a fresh process downloads ~1/8 of the text)
+                import snapshots
+                want = set(stale)
+                every = snapshots.cached(conn, 'quote_template_summaries',
+                    "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(summary), ',' ORDER BY id), '')) FROM bm_quote_template_summaries", (),
+                    lambda c: [list(r) for r in c.execute('SELECT id, updated_at, summary FROM bm_quote_template_summaries').fetchall()])
+                for doc_id, stamp, text in every:
+                    if str(doc_id) in want and live.get(str(doc_id)) == stamp:
                         refreshed[str(doc_id)] = (stamp, json.loads(text))
             except Exception:
                 try:

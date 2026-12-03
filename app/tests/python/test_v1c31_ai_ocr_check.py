@@ -87,13 +87,14 @@ calls = []
 import invoice_memory
 invoice_memory.page_pictures = lambda blob, pages, dpi=200: (calls.append(list(pages)) or {p: PIC for p in pages})
 ai_agent._send = fake_send(GOOD)
-scan = {'invoices': [doc([('X', 1.0)], validated=True), doc([('HAULAGE CHARGES', 420.0)])], '_pageTexts': {1: TEXT}}
+scan = {'invoices': [doc([('X', 1.0)], validated=True), doc([('HAULAGE CHARGES', 420.0)])], '_pageTexts': {1: TEXT, 2: TEXT}}
 scan['invoices'][0]['pages'] = [2]
 saved = (ai_agent.provider, ai_agent.configured)
 ai_agent.provider = lambda: 'claude'; ai_agent.configured = lambda: True
 stages = []
 n = ai_ocr_check.check(scan, b'%PDF', stages.append)
-check('only the invoice that did not add up is sent', n == 1 and calls == [[1]] and scan['invoices'][0]['fees'][0]['netRM'] == 1.0, (n, calls))
+check('1C33: every invoice is checked; lines that already add up are kept', n == 1 and calls == [[1, 2]] and scan['invoices'][0]['fees'][0]['netRM'] == 1.0
+      and any('kept' in w for w in scan['invoices'][0].get('ocrWarnings', [])), (n, calls, scan['invoices'][0].get('ocrWarnings')))
 check('progress shows the AI double-check', stages == ['AI double-check'])
 calls.clear()
 ai_agent.provider = lambda: 'gemini'
@@ -114,7 +115,10 @@ check('server: after qty×price, before service codes', 0 < i < j < k)
 check('server: page texts are not sent to the browser', "scan_result.pop('_pageTexts',None)" in src)
 
 # ── quotation template summaries kept in a table (fresh instance reads summaries, not payloads) ──
-import quotation_templates, quotation_board
+import quotation_templates, quotation_board, snapshots
+snapshots._ensure_table = lambda: False   # no snapshot table in this fake database
+snapshots._READY['off'] = False
+snapshots.enabled = lambda: True
 class FakeConn:
     def __init__(self, docs, summaries): self.docs, self.summaries, self.log = docs, summaries, []
     def __enter__(self): return self
@@ -125,10 +129,13 @@ class FakeConn:
         class R:
             def __init__(s, rows): s.rows = rows
             def fetchall(s): return s.rows
+            def fetchone(s): return s.rows[0] if s.rows else None
         if sql.startswith('SELECT id, updated_at FROM quotation_documents'):
             return R([(i, d[0]) for i, d in self.docs.items()])
+        if sql.startswith('SELECT md5(') and 'bm_quote_template_summaries' in sql:
+            return R([(json.dumps(sorted(self.summaries.items())),)])
         if sql.startswith('SELECT') and 'FROM bm_quote_template_summaries' in sql:
-            return R([(i, *self.summaries[i]) for i in params[0] if i in self.summaries])
+            return R([(i, *v) for i, v in self.summaries.items()])
         if 'FROM quotation_documents WHERE id = ANY' in sql:
             return R([(i, self.docs[i][0], json.dumps(self.docs[i][1])) for i in params[0]])
         if sql.startswith('INSERT INTO bm_quote_template_summaries'):
@@ -155,5 +162,16 @@ docs['q2'] = ('2026-12-09', qdoc(22)); quotation_templates._CACHE.clear(); conn.
 quotation_templates.template_index()
 check('a changed quotation is read again (only that one)', any('FROM quotation_documents WHERE id = ANY' in q for q in conn.log) and summ['q2'][0] == '2026-12-09')
 
+# 1C33: invoice number / date from the AI only when printed and the OCR value is not
+d = doc([('HAULAGE CHARGES', 450.00), ('DOCUMENTATION FEE', 80.00), ('PORT CHARGES', 120.50)], validated=True)
+d['invoiceRef'] = 'IV/2699/9O1'; d['invoiceDate'] = ''
+ai_agent._send = fake_send(dict(GOOD, invoiceNumber='IV/2699/901', invoiceDate='15/11/2026'))
+ai_ocr_check.check_invoice(d, [PIC], 'INVOICE NO IV/2699/901 DATE 15/11/2026\n' + TEXT)
+check('misread number replaced by the printed one', d['invoiceRef'] == 'IV/2699/901', d['invoiceRef'])
+check('empty date filled when printed', d['invoiceDate'] == '15/11/2026', d['invoiceDate'])
+d = doc([('A', 1.0)], validated=True); d['invoiceRef'] = 'IV/2699/902'; d['invoiceDate'] = '01/11/2026'
+ai_agent._send = fake_send(dict(GOOD, invoiceNumber='IV/2699/903', invoiceDate='02/11/2026'))
+ai_ocr_check.check_invoice(d, [PIC], 'INVOICE IV/2699/902 DATE 01/11/2026 ' + TEXT)
+check('a printed OCR value is never replaced', d['invoiceRef'] == 'IV/2699/902' and d['invoiceDate'] == '01/11/2026')
 print(f'V1C31 AI OCR CHECK TESTS: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

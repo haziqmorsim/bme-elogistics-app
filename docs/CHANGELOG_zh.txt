@@ -1388,6 +1388,36 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 33 版（1C33）——Supabase 流量大幅减少；报价 / 发票读取更准，AI 帮忙检查；Ask AI 可以附上报价建 quotation：
+         - Supabase 流量（Egress）—— 找到并修好真正的原因（云端每开一台新服务器、每扫描一张发票都会整份下载大资料）：
+           · 每台新服务器第一次都会把整个 Fee Data List 重建一次（读全部费用、Excel 行、分类，好几 MB），即使什么都没变。
+             现在“上次建好的指纹”存在数据库，没变就不重建。
+           · 云端新服务器启动时不再先读整份 Excel 资料；Excel 前端资料一次读完（以前每 500 行就把全部分类再读一遍）。
+           · 扫描一页发票时，“已知 project 号码”要读整份费用底账和 Excel（几 MB）——现在只读一个指纹，没变就用存好的短清单。
+             实测：一次扫描从约 660 KB 降到约 8 KB（测试数据；真实数据省更多）。
+           · 费用底账、Excel 资料、quotation 清单、旧报价摘要、AI Verification 总览：都先问数据库“有没有改过”（只回几个字），
+             没改就用服务器里的；新服务器用压缩过的副本（约 1/8 大小，表 bm_snapshots）。永远是最新资料：指纹对得上才用副本。
+           · 登入身份每台服务器 30 秒内只查一次（以前每个 js/css 文件都查一次，一次开页面几十次）。
+           · 多页扫描：每页单独存一个小 PDF，别的服务器读那一页时只下载那一页，不是整份 PDF。
+           · 实测（测试数据）：开一次系统各页面，从约 1.76 MB 降到约 85 KB。
+         - 报价读取（Quotation → Map supplier quote）：
+           · 表格有 “Item Code” 栏（例如 AB01-2-05）：不再混进费用名称；日期 12.09.26 不再被当成 RM 12.09；“Ref 2 :” 不再当费用。
+           · Amount 栏已含 SST（100.00 → 106.00）：单价保留税前 100，SST 另外算，总数对得上。
+           · E-mail 内文 “1.1 LCL charges … RM 54.00/per m3 … RM 162.00”：名称不再带编号，数量 = 162 ÷ 54 = 3；
+             “(if incur)” 的费用不打勾；“SST 6% for above item” 当税不当费用；“634.00 kgs / 2.00 M3” 不再把 634 当体积。
+           · 读完的费用加起来对不上报价上印的总数（或一行都没读到）、而且设了 Claude：Claude 直接读那份文件（PDF / 图片 /
+             Outlook e-mail / Excel）。只有它读出的费用加起来等于总数、而且这个总数真的印在文件上，才会用，每行都标
+             “Read by the AI (Claude) — check against the file”。证明不了就不用，只写一句说明。用免费 Gemini 时不做。
+         - 发票读取（Invoice Intelligence / AI Verification）：设了 Claude 时，每张发票都先用 OCR 读，再给 AI 检查：
+           · OCR 明细对不上印着的总数 → 用 AI 读出、而且加起来等于印着小计的版本，改过的行有标记。
+           · OCR 已经对得上 → 保留 OCR 的；AI 读得不一样只留一句提醒。
+           · 发票号码 / 日期：只有 AI 读到的值真的印在那页上、而 OCR 的值没印在上面（读错）时才换，并标记。
+           · 同一次扫描的发票一起检查（同时进行），整体最多约 45 秒；超过就跳过并提醒，不会一直等。
+         - Ask AI：按 📎 附上几份供应商报价（PDF / Excel / e-mail / 图片），按 Ask——系统开一张新的 quotation，
+           一份一份打开 “Map supplier quote” 读好给你看，你检查后按 Apply（Cancel 跳过那份）。
+         - 手机：Journey 的 “View all stages” 以前挤成 8 条很窄的栏，现在一个阶段一张卡片（名称、费用笔数、Actual、Quoted、
+           Explore 按钮）。
+         - BM_EGRESS_LOG=<文件>：记录每个查询从数据库带回多少字节（找流量用，平时不开）。
        · 第 32 版（1C32）——手机可以装成 App；手机画面重新整理：
          - 用手机打开系统网址（Vercel 的 https 网址），登入画面下面会出现「Install BoilerMech」：
            · Android（Chrome）：按 Install，桌面就多一个 BoilerMech 图标，一按就全屏打开，像一般 App。

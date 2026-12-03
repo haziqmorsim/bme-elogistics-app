@@ -79,11 +79,19 @@ def load(supplier=''):
     out = {'glyphs': {}, 'projects': [], 'keys': {}, 'fixes': {}, 'names': [], 'profile': {}}
     try:
         with _connect() as cx:
-            for ch, vec in cx.execute('SELECT ch, vec FROM bm_stamp_glyphs ORDER BY created_at DESC').fetchall():
+            # 1C33: both lists through the compressed snapshot (read on every scan, they only grow): a fingerprint
+            # when nothing was learned since
+            import snapshots
+            glyph_rows = snapshots.cached(cx, 'stamp_glyphs',
+                "SELECT count(*) || ':' || coalesce(max(created_at), '') FROM bm_stamp_glyphs", (),
+                lambda c: [[ch, vec] for ch, vec in c.execute('SELECT ch, vec FROM bm_stamp_glyphs ORDER BY created_at DESC').fetchall()])
+            for ch, vec in glyph_rows:
                 bucket = out['glyphs'].setdefault(ch, [])
                 if len(bucket) < MAX_GLYPHS_PER_CHAR:
                     bucket.append(decode(vec))
-            rows = cx.execute('SELECT kind, supplier, mkey, value FROM bm_invoice_memory').fetchall()
+            rows = snapshots.cached(cx, 'invoice_memory',
+                "SELECT count(*) || ':' || coalesce(max(updated_at), '') || ':' || coalesce(sum(uses), 0) FROM bm_invoice_memory", (),
+                lambda c: [list(r) for r in c.execute('SELECT kind, supplier, mkey, value FROM bm_invoice_memory').fetchall()])
     except Exception:
         return out
     sk = supplier_key(supplier)

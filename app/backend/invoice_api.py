@@ -116,7 +116,7 @@ def validate_and_import(db_path, baseline_path, request):
     # Accept only custom taxonomy values persisted in the app state, never arbitrary client codes.
     # V130A fix: "as db" shadowed the db_backend module and raised UnboundLocalError on every import.
     with db.connect(db_path,timeout=15) as state_conn:
-        saved_row=state_conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        saved_row=__import__('snapshots').app_state_row(state_conn)
     saved_state=json.loads(saved_row[0]) if saved_row else {}
     tax=saved_state.get('taxonomy') if isinstance(saved_state,dict) else None
     tax=tax if isinstance(tax,dict) else {}
@@ -184,7 +184,7 @@ def validate_and_import(db_path, baseline_path, request):
         seen.add(key)
     with db.connect(db_path,timeout=20) as con:
         con.execute('BEGIN IMMEDIATE')
-        state_row=con.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        state_row=__import__('snapshots').app_state_row(con)
         state=json.loads(state_row[0]) if state_row else {'version':2,'overrides':{},'archived':{},'history':[]}
         if state.get('version')!=2 or not isinstance(state.get('overrides'),dict): raise ValueError('Fee state format invalid')
         overrides=state['overrides'];archived=state.setdefault('archived',{})

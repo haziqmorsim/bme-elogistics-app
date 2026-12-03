@@ -36,7 +36,7 @@ for name in ['index.html', 'login.html', 'register.html', 'forgot-password.html'
     check(name + ': manifest, icon, install script, safe areas', 'rel="manifest" href="/manifest.webmanifest"' in s and 'apple-touch-icon' in s
           and 'bm_pwa.js?v=1C32' in s and 'viewport-fit=cover' in s and s.count('rel="manifest"') == 1)
 idx = (W / 'index.html').read_text(encoding='utf-8')
-check('phone layout loaded last in the hub', idx.rindex('bm_mobile.css?v=1C32') > idx.rindex('left_nav.css'))
+check('phone layout loaded last in the hub', idx.rindex('bm_mobile.css?v=1C3') > idx.rindex('left_nav.css'))
 for name in ['quotation_workbench.html', 'invoice_verification.html', 'quotation_packing_list.html']:
     check(name + ': phone layout', 'bm_mobile_frame.css?v=1C32' in (W / name).read_text(encoding='utf-8'))
 css = (W / 'bm_mobile.css').read_text(encoding='utf-8')

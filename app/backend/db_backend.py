@@ -87,10 +87,24 @@ class _PGCursor:
         if row is None:return None
         if self._owner.row_factory is None:return tuple(row)
         return _Row(row,[c.name for c in self._cur.description])
-    def fetchone(self):return self._convert(self._cur.fetchone())
-    def fetchall(self):return [self._convert(x) for x in self._cur.fetchall()]
+    def fetchone(self):return self._convert(_metered(self,[self._cur.fetchone()])[0])
+    def fetchall(self):return [self._convert(x) for x in _metered(self,self._cur.fetchall())]
     def __iter__(self):
-        for item in self._cur:yield self._convert(item)
+        for item in self._cur:yield self._convert(_metered(self,[item])[0])
+
+
+# 1C33: BM_EGRESS_LOG=<file> writes how many bytes each query brought back from the database (Supabase egress),
+# to find what costs traffic. Off unless set; nothing else changes.
+_EGRESS_LOG = os.environ.get('BM_EGRESS_LOG', '')
+def _metered(cur, rows):
+    if _EGRESS_LOG and rows:
+        try:
+            n = sum(len(str(v)) if v is not None else 0 for r in rows if r for v in r)
+            with open(_EGRESS_LOG, 'a', encoding='utf-8') as fh:
+                fh.write('%d\t%s\t%s\n' % (n, threading.current_thread().name[:60], re.sub(r'\s+', ' ', getattr(cur, '_bm_query', ''))[:160]))
+        except Exception:
+            pass
+    return rows
 
 
 _pool_lock = threading.Lock()
@@ -203,7 +217,7 @@ class _PGConnection:
         if is_identity_insert and 'RETURNING' not in translated.upper():
             translated=translated.rstrip(';')+' RETURNING id'
         cur.execute(translated, args if args is not None else ())
-        wrapped=_PGCursor(cur,self)
+        wrapped=_PGCursor(cur,self);wrapped._bm_query=translated
         if is_identity_insert:
             record=cur.fetchone()
             wrapped.lastrowid=record[0] if record else None

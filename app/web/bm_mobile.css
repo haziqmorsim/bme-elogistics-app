@@ -90,3 +90,28 @@
   /* installed app: no browser bar, so leave room for the phone's status bar */
   .topbar{padding-top:calc(10px + env(safe-area-inset-top,0px))!important}
 }
+/* 1C33 · Journey "View all stages" overview on a phone: one readable card per stage (was 8 columns of ~37 px) */
+@media (max-width:760px){
+  html:not(#m1):not(#m2) #timelineShell.bm-overview .timeline-scroll{overflow-x:hidden!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;
+    padding:10px 10px calc(16px + env(safe-area-inset-bottom,0px))!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes{display:flex!important;flex-direction:column!important;gap:10px!important;
+    width:100%!important;min-width:0!important;max-width:none!important;grid-template-columns:none!important;transform:none!important;height:auto!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes>.lane{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px 12px!important;
+    width:100%!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:0!important;max-height:none!important;flex:0 0 auto!important;overflow:visible!important;padding:12px 14px!important;margin:0!important;box-sizing:border-box!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes>.lane>.lane-head{grid-column:1/-1!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;
+    gap:4px 10px!important;width:auto!important;min-width:0!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;padding:10px 0 0!important;margin:0!important;writing-mode:horizontal-tb!important;background:none!important;border:0!important;box-shadow:none!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes>.lane>.lane-head>svg{display:none!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes>.lane>.lane-head .lane-no{position:static!important;width:auto!important;font-size:11px!important;letter-spacing:.08em}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes>.lane>.lane-head h3{flex:1 1 auto!important;min-width:0!important;width:auto!important;margin:0!important;
+    font-size:16px!important;line-height:1.25!important;white-space:normal!important;word-break:normal!important;overflow-wrap:anywhere}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes>.lane>.lane-head .lane-count{flex:0 0 auto!important;width:auto!important;font-size:12.5px!important;white-space:nowrap!important;opacity:.8}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview #lanes>.lane>.bm-stage-compact{grid-column:1/-1!important;display:grid!important;grid-template-columns:1fr 1fr!important;
+    gap:6px 12px!important;width:auto!important;min-width:0!important;height:auto!important;min-height:0!important;padding:0!important;margin:0!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview .bm-stage-compact .bm-stage-stat{width:auto!important;min-width:0!important;margin:0!important;padding:0!important;border:0!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview .bm-stage-compact .bm-stage-label{font-size:11px!important;line-height:1.3!important;white-space:nowrap!important;letter-spacing:.04em}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview .bm-stage-compact .bm-stage-value{font-size:16px!important;line-height:1.25!important;white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;font-variant-numeric:tabular-nums}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview .bm-stage-compact .bm-stage-note{display:none!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview .bm-stage-compact .bm-stage-open{grid-column:1/-1!important;width:100%!important;min-height:42px!important;margin:4px 0 0!important;
+    position:static!important;font-size:14px!important;white-space:nowrap!important}
+  html:not(#m1):not(#m2) #timelineShell.bm-overview .timeline-caption{padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px!important;height:auto!important}
+}

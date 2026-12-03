@@ -32,7 +32,7 @@ const SENTENCE=/\b(shall|will\s+be|unless\s+(otherwise\s+)?(stated|specified|men
 const TOTAL=/^\s*(?:[a-z0-9]{1,3}[.)]\s*)?(sub\s*-?\s*total|grand\s*total|nett?\s*total|total(\s+[a-z()&/\- ]{0,40})?|amount\s+(due|payable)|balance\s+due|sum\b)\s*(\(([a-z]{2,3})\))?\s*[:=\-–]?/i;
 const TAX=/\b(sst|gst|vat|service\s+tax|sales\s+tax)\b/i;
 const EXCLUDED=/\b(not\s+included|exclud(ed|ing|es)|exclusions?|collect(\s+at|\s+basis)?|by\s+(customer|consignee|shipper|client)|(customer|consignee|shipper)'?s?\s+(account|cost)|for\s+(your|consignee|customer)\s+account|outside\s+(our\s+)?scope|not\s+covered)\b/i;
-const OPTIONAL=/\b(optional|if\s+(require[ds]?|required|needed|any|applicable|necessary|wooden\s+packing|requested)|only\s+(incur(red)?|appl(y|ies)|charged)\s+(when|if)|when\s+applicable|where\s+(applicable|required)|upon\s+request|on\s+request|additional\s+charges?|ancillary|accessorial|extra\s+charges?)\b/i;
+const OPTIONAL=/\b(optional|if\s+(require[ds]?|required|needed|any|applicable|necessary|wooden\s+packing|requested|incur(red|s)?)|only\s+(incur(red)?|appl(y|ies)|charged)\s+(when|if)|when\s+applicable|where\s+(applicable|required)|upon\s+request|on\s+request|additional\s+charges?|ancillary|accessorial|extra\s+charges?)\b/i;
 const SECTION_WORD=/\b(origin|export|pol|loading|destination|import|pod|discharge|ocean|sea|freight|air|local|port|terminal|customs|clearance|forwarding|transport(ation)?|haulage|trucking|inland|land|delivery|documentation|documents?|surcharges?|charges|fees|rates?|optional|additional|other|ancillary|accessorial|warehouse|storage|crane|lifting|exclusions?|inclusions?|services?|cost|costs|summary)\b/i;
 const STATUS_WORDS=[['included',/^\s*(incl(\.|uded|usive)?|inclusive|waived|free(\s+of\s+charge)?|foc|n\s*\/\s*c|no\s+charge|nil)\s*$/i],
   ['at-cost',/^\s*(at\s*cost|as\s+per\s+(actual|receipt|invoice)|actual(\s+cost)?|cost\s+plus|reimburs\w*|as\s+charged)\s*$/i],
@@ -73,6 +73,8 @@ function prices(text){const s=' '+String(text||'')+' ';const out=[];
     const before=s.slice(Math.max(0,a.start-3),a.start),after=s.slice(a.end,a.end+6);
     if(/^\s*%/.test(after))continue;                                    // 8%
     if(/^:\d{2}/.test(after)||/\d:$/.test(before))continue;           // 12:00 noon
+    {const nt=a.text.replace(/^[^\d]*/,'');if(/^\d{1,2}\.\d{2}$/.test(nt)&&/^\.\d{2}(\d{2})?(?![\d.])/.test(after)||/^\d{2}\.\d{2}$/.test(nt)&&/(^|[^\d.])\d{1,2}\.$/.test(before))continue;}   // 1C33: a date 12.09.26 is not RM 12.09
+    if(!a.currency&&!/[.,]\d{2}$/.test(a.text)&&/\b(ref|no|page|item|line|rev)\.?\s*$/i.test(s.slice(Math.max(0,a.start-9),a.start)))continue;   // 1C33: "Ref 2 :"
     if(/^-\s*[a-z]/i.test(after)||/[a-z]-$/i.test(before))continue;     // 3-axle
     if(!a.currency&&/^\s*[a-z]/i.test(after)&&!/^\s*(per|\/|each|ea\b|only|nett?|net|lump|ls\b|x\b)/i.test(after)&&!/^\s*(rm|myr|usd|sgd)/i.test(after))continue; // 2 riggers, 25 tons
     if(!a.currency&&/\d{4,}/.test(String(a.value))&&!/[.,]/.test(a.text)&&/^(19|20)\d\d$/.test(String(a.value)))continue; // a year
@@ -97,10 +99,10 @@ function prepPages(pages){return (pages||[]).map(p=>({page:p.page||1,sheet:p.she
 function readHeader(cells){
   // V1C22: a row with an amount in it ('RM80/BL', 'RM80.00') is a fee, never a header — '/BL' is not a container column
   if(cells.some(c=>A().amounts(' '+c.t+' ').some(a=>a.currency||/[.,]\d{2}$/.test(a.text))))return null;
-  const roles=cells.map(c=>{const t=clean(c.t).replace(/^[_‘’'"`~|.,]+/,'').replace(/[:*.,_]+$/,'').replace(/\s*[\[(](rm|myr|usd|sgd|eur)[\])]\s*$/i,'').replace(/^(amount|price|rate|total|cost)\s*[\[(][^\])]{1,5}[\])]?$/i,'$1').replace(/^[il|1]no\.?$/i,'No').trim(),tc=curOf(c.t);if(DESC_HEAD.test(t))return {k:'desc'};{const tm=TRUCK_HEAD.exec(t);if(tm)return {k:'eq',truck:true,eq:tm[1]?tm[1]+'T':clean(tm[2]).toUpperCase(),cur:tc}}const e=EQUIP_HEAD.test(t)?eqCode(t):'';if(e)return {k:'eq',eq:e,cur:tc};
+  const roles=cells.map(c=>{const t=clean(c.t).replace(/^[_‘’'"`~|.,]+/,'').replace(/[:*.,_]+$/,'').replace(/\s*[\[(](rm|myr|usd|sgd|eur)[\])]\s*$/i,'').replace(/^(amount|price|rate|total|cost)\s*[\[(][^\])]{1,5}[\])]?$/i,'$1').replace(/^[il|1]no\.?$/i,'No').trim(),tc=curOf(c.t);if(/^(item\s*code|stock\s*code|code|part\s*(no|number)|sku)$/i.test(t))return {k:'code'};if(/^items?$/i.test(t)&&cells.some(o=>/^(description|desc\.?|particulars?)$/i.test(clean(o.t).replace(/[:*.,_]+$/,''))))return {k:'no'};if(DESC_HEAD.test(t))return {k:'desc'};{const tm=TRUCK_HEAD.exec(t);if(tm)return {k:'eq',truck:true,eq:tm[1]?tm[1]+'T':clean(tm[2]).toUpperCase(),cur:tc}}const e=EQUIP_HEAD.test(t)?eqCode(t):'';if(e)return {k:'eq',eq:e,cur:tc};
     if(UOM_HEAD.test(t))return {k:'uom'};if(QTY_HEAD.test(t))return {k:'qty'};if(TOTAL_HEAD.test(t))return {k:'total',cur:tc};if(RATE_HEAD.test(t))return {k:'rate',cur:tc};if(CUR_HEAD.test(t))return {k:'cur'};if(MINUOM_HEAD.test(t))return {k:'minuom'};if(MIN_HEAD.test(t))return {k:'min'};if(TAX_HEAD.test(t))return {k:'tax'};if(REMARK_HEAD.test(t))return {k:'remark'};
     if(/^(no\.?|#|s\/?n|item\s*no\.?)$/i.test(t))return {k:'no'};return {k:'?'}});
-  const priceCols=roles.filter(r=>['eq','rate','total'].includes(r.k)).length;const known=roles.filter(r=>r.k!=='?').length;
+  const priceCols=roles.filter(r=>['eq','rate','total'].includes(r.k)).length;const known=roles.filter(r=>r.k!=='?').length;   // 1C33: 'code' counts as known
   const hasDesc=roles.some(r=>r.k==='desc');
   if(!priceCols||known<2||(known<cells.length*.6&&!(hasDesc&&known>=3&&roles.filter(r=>r.k==='?').every((r,i)=>clean(cells[roles.indexOf(r)].t).length<=14))))return null;
   if(!roles.some(r=>r.k==='desc')){const i=roles.findIndex(r=>r.k==='?');
@@ -169,7 +171,7 @@ function parse(input,opts){opts=opts||{};
       // 1C23: "Destination Charges (MYR) - Labuan" ends in a state name but is a section bar, not an address
       if((ADDRESS.test(text)||POSTCODE.test(text))&&!A().family(text)&&!prices(text).some(a=>a.currency)&&!/\(\s*(usd|myr|rm|sgd)\b|\bcharges?\b/i.test(text)){ign(p,l,text,'Address');continue}
       if(GREETING.test(text)){ign(p,l,text,'Greeting / signature');continue}
-      if(TAX.test(text)&&/%/.test(text)&&words(text.replace(MARKER,'').replace(/[\d.,%]+|rm|myr/gi,''))<=4){const pr=prices(text.replace(/\d+(\.\d+)?\s*%/g,' '));if(pr.length){const pc=/(\d+(?:\.\d+)?)\s*%/.exec(text);taxes.push({page:p.page,amount:pr[pr.length-1].value,percent:pc?Number(pc[1]):null,currency:pr[pr.length-1].currency||section.cur||docCur,label:clean(text).slice(0,40)})}ign(p,l,text,'Tax line (SST) — not a fee');continue}
+      if(TAX.test(text)&&/%/.test(text)&&words(text.replace(SUBNUM,'').replace(MARKER,'').replace(/\b(for\s+)?(the\s+)?(above|all|these)\s+(items?|charges?|services?|fees?)\b/i,'').replace(/[\d.,%]+|rm|myr|[\-–]/gi,''))<=4){const pr=prices(text.replace(/\d+(\.\d+)?\s*%/g,' '));if(pr.length){const pc=/(\d+(?:\.\d+)?)\s*%/.exec(text);taxes.push({page:p.page,amount:pr[pr.length-1].value,percent:pc?Number(pc[1]):null,currency:pr[pr.length-1].currency||section.cur||docCur,label:clean(text).slice(0,40)})}ign(p,l,text,'Tax line (SST) — not a fee');continue}
       // "Min 80.00/BL", "Thereafter 10 CBM 10/CBM", "**Valid …" under a fee: a note on that fee, not another fee
       if((NOTE_LINE.test(text)||STAR_NOTE.test(text)&&!prices(text).some(a=>a.value>=1&&/[.,]\d{2}/.test(a.text)))&&last&&last.group&&last.page===p.page&&words(text)<=12){for(const x of last.group)x.warnings.push('Supplier’s note: '+text.replace(/^\s*\*+\s*/,'').slice(0,70));ign(p,l,text,'Note on the fee above');continue}
       // "Total" on its own line, then one total per option ("1. Normal truck – MYR 1,302 + SST = MYR 1,380.12")
@@ -229,8 +231,9 @@ function parse(input,opts){opts=opts||{};
       if(/^\s*\(?\d{1,3}[.)]\s/.test(text))parent=null;
       if(letterItem&&parent&&parent.page===p.page)pending=null;
       let items=textItem(p,body,section,docCur,meta);
-      if(items&&items.length&&pending&&pending.page===p.page&&(!hasLetters(items[0].descRaw)||words(items[0].descRaw)<=2)){for(const x of items){x.description=clean(pending.text+' '+(hasLetters(x.descRaw)?x.descRaw:''))+(x.eqTag?' · '+x.eqTag:'');x.family=A().family(x.description);score(x)}}
-      else if(items&&items.length&&pending&&pending.page===p.page&&words(items[0].descRaw)<=3&&/^[a-z]/.test(items[0].descRaw)){for(const x of items){x.description=clean(pending.text+' '+x.descRaw)+(x.eqTag?' · '+x.eqTag:'');x.family=A().family(x.description);score(x)}}
+      const numbered=SUBNUM.test(text)&&hasLetters(items&&items[0]?items[0].descRaw:'');   // 1C33: "1.1 LCL charges" is its own item, not the end of the heading above
+      if(items&&items.length&&pending&&pending.page===p.page&&!numbered&&(!hasLetters(items[0].descRaw)||words(items[0].descRaw)<=2)){for(const x of items){x.description=clean(pending.text+' '+(hasLetters(x.descRaw)?x.descRaw:''))+(x.eqTag?' · '+x.eqTag:'');x.family=A().family(x.description);score(x)}}
+      else if(items&&items.length&&pending&&pending.page===p.page&&!numbered&&words(items[0].descRaw)<=3&&/^[a-z]/.test(items[0].descRaw)){for(const x of items){x.description=clean(pending.text+' '+x.descRaw)+(x.eqTag?' · '+x.eqTag:'');x.family=A().family(x.description);score(x)}}
       pending=null;
       if(items&&items.length&&letterItem&&parent&&parent.page===p.page){for(const x of items){x.description=clean(parent.text+' – '+x.description);x.altGroup=parent.id;x.family=x.family||A().family(x.description);score(x)}}
       if(items&&items.length){lines.push(...items);last={...items[0],group:items,fromTable:false};continue}
@@ -279,6 +282,16 @@ function parse(input,opts){opts=opts||{};
       if(qs.length&&qs.every(v=>v===qs[0])&&qs[0]>=(facts.wm||0)-1e-9)q=qs[0];}
     if(q)facts.equipment[0].qty=q;}
   // printed totals vs the lines
+  // 1C33: "Unit Price 100.00 | Amount 106.00": the amount column carries SST (6 / 8 / 10 %). When two or more rows show the
+  // same rate, the price as printed is kept (before tax) and the SST goes to the tax line — the price is not 'mended'.
+  {const r2=v=>Math.round(v*100)/100;const rows=lines.filter(x=>x.fromTable&&x.use&&x.total!=null&&x.rate>0&&x.total>0);
+   const rateOf=x=>{const base=r2(x.rate*(x.qty||1));if(Math.abs(base-x.total)<=.011)return 0;for(const t of [6,8,10,5])if(Math.abs(r2(base*(1+t/100))-x.total)<=.011)return t;return null};
+   const by={};for(const x of rows){const t=rateOf(x);if(t)(by[t]=by[t]||[]).push(x)}
+   const best=Object.entries(by).sort((a,b)=>b[1].length-a[1].length)[0];
+   if(best&&best[1].length>=2&&rows.every(x=>{const t=rateOf(x);return t===0||t===+best[0]})){const t=+best[0];const tax={};
+     for(const x of best[1]){const base=r2(x.rate*(x.qty||1));const v=r2(x.total-base);x.sstIncluded={percent:t,amount:v,amountWithTax:x.total};x.total=base;
+       x.warnings.push(`Amount column includes SST ${t}% (RM ${v.toFixed(2)}) — price kept before tax`);tax[x.currency]=r2((tax[x.currency]||0)+v)}
+     for(const [cur,amount] of Object.entries(tax))taxes.push({page:best[1][0].page,amount,percent:t,currency:cur,label:`SST ${t}% in the amount column`})}}
   let check=crossCheck(lines,totals,mix,taxes);
   if(repairRowConflicts(lines,check,totals))check=crossCheck(lines,totals,mix,taxes);
   if(reconcileToTotal(lines,check))check=crossCheck(lines,totals,mix,taxes);
@@ -308,6 +321,7 @@ function tableRow(p,l,head,section,docCur,meta){
   let farStatus='';
   for(const c of l.cells){const h=colFor(head,c);if(!h){by.other.push(c.t);continue}
     if(h.k==='tax'||(h.k==='?'&&h.x0>=px)){if(!farStatus&&statusOf(c.t))farStatus=statusOf(c.t);continue} // tax / discount / incl.-tax columns and unreadable columns right of the prices
+    if(h.k==='code')continue;   // 1C33: item / stock codes ("AB01-2-05") are not part of the fee name
     if(h.k==='no'&&hasLetters(c.t)){by.desc.push(c.t);continue} // a left-aligned description under a centred header
     if(h.k==='eq')by.eq.push({h,t:num(c.t)});else if(by[h.k])by[h.k].push(h.k==='rate'||h.k==='total'?{h,t:num(c.t)}:c.t);else by.other.push(c.t)}
   let desc=clean(by.desc.join(' ')+' '+by.other.filter(t=>!looksPrice(t)&&!statusOf(t)).join(' '));
@@ -386,6 +400,8 @@ function textItem(p,text,section,docCur,meta){
     const rest=s.slice(a.end);uom=uomFrom(rest)||(it&&it.rate===a.value?it.uom:'')||'';
     const q=/(?:^|\s)(?:x|×|\*)\s*(\d{1,4})\b(?!\s*(?:'|ft|gp|hc|t\b|ton|kg|%))/i.exec(rest)||/^\s*(?:\/\s*\w+\s*)?(?:x|×)\s*(\d{1,4})/i.exec(rest);if(q)qty=Number(q[1]);
     const last=use[use.length-1];if(use.length>=2&&qty&&Math.abs(rate*qty-last.value)<.06)total=last.value;
+    // 1C33: "RM 54.00/per m3 (round up)   RM 162.00" — the last amount is the line amount: quantity = amount ÷ rate
+    if(!qty&&use.length>=2&&rate>0&&last.currency&&a.currency&&last.value>=rate){const k=last.value/rate,kr=Math.round(k*100)/100;if(Math.abs(k-kr)<1e-6&&kr>=1&&kr<=999&&(Number.isInteger(kr)||/\/\s*(?:per\s+)?(m3|m³|cbm|mt|ton|tonne|kg|w\/m|rt)\b/i.test(rest))){qty=kr;total=last.value}}
     if(!descOk(desc)&&it&&descOk(it.description))desc=it.description;
     if(!uom&&it&&it.uom&&it.rate===rate)uom=it.uom;
     if(!qty&&it&&it.qty&&it.rate===rate){qty=it.qty;total=it.total}}
@@ -407,7 +423,8 @@ function textItem(p,text,section,docCur,meta){
   if(AFTER_FREE.test(text)){x.warnings.push('Charged only after free time');x.optional=true}
   return [score(x)]}
 function upperRatio(t){const l=String(t).replace(/[^a-z]/gi,"");return l.length?l.replace(/[^A-Z]/g,"").length/l.length:0}
-function cleanDesc(t){return clean(String(t||'').replace(/\.{3,}|_{3,}|…+/g,' ').replace(/^\s*(\(?\d{1,3}[.)]|\d{1,3}\s+(?=[a-z])|\(?[a-h][.)]|[-•*·–])\s*/i,'').replace(/[\s:=\-–—@|("“”'’`´]+$/,'').replace(/\b(rm|myr|usd|sgd)\s*$/i,'').replace(/[\s:=\-–—@|("“”'’`´]+$/,''))}
+const SUBNUM=/^\s*\d{1,2}\.\d{1,2}\.?(?=\s*[\-–]?\s*(?!(?:tons?|tonnes?|t|mt|m3|cbm|kgs?|ft|feet|m|cm|mm|x)\b)[a-z(])\s*[\-–]?\s*/i;   // 1C33: "1.1 LCL charges", "1.15 – SST"
+function cleanDesc(t){return clean(String(t||'').replace(SUBNUM,'').replace(/\.{3,}|_{3,}|…+/g,' ').replace(/^\s*(\(?\d{1,3}[.)]|\d{1,3}\s+(?=[a-z])|\(?[a-h][.)]|[-•*·–])\s*/i,'').replace(/[\s:=\-–—@|("“”'’`´]+$/,'').replace(/\b(rm|myr|usd|sgd)\s*$/i,'').replace(/[\s:=\-–—@|("“”'’`´]+$/,''))}
 /* 1C23: the ticked fees come to more than the printed total by exactly the amount of one or two lines that have no
    amount of their own in the table ("Fumigation Fees 40.00 … If Wooden Packing", sub-amount empty): those lines are
    not part of the supplier's total — they are unticked, with the reason shown. Only one exact way is accepted. */
@@ -497,10 +514,10 @@ function shipmentFacts(pages,meta,opts){
   // weight / volume / dimensions / packages
   const kg=v=>({v:num(v[1]),u:(v[2]||'kg').toLowerCase()});
   if((m=line(/\bchargeable\s+weight\s*[:\-]?\s*([\d,.]+)\s*(kgs?|kg)\b/i)))f.chargeableKg=num(m[1]);
-  if((m=line(/\b(?:gross\s*weight|g\.?\s*w\.?|weight)\s*[:\-]?\s*([\d,.]+)\s*(kgs?|tons?|mt)\b/i))||(m=/(?:^|[\s/(:])([\d,.]+)\s*(kgs?)\b/i.exec(L.find(t=>/\bcargo\b|\bcases?\b|\bpkgs?\b|\bpackages?\b/i.test(t)&&/kgs?\b/i.test(t))||''))){const w=kg(m);f.weightKg=/ton|mt/.test(w.u)?w.v*1000:w.v}
+  if((m=line(/\b(?:gross\s*weight|g\.?\s*w\.?|weight(?:\s*\/\s*volume)?)\s*[:\-]?\s*([\d,.]+)\s*(kgs?|tons?|mt)\b/i))||(m=/(?:^|[\s/(:])([\d,.]+)\s*(kgs?)\b/i.exec(L.find(t=>/\bcargo\b|\bcases?\b|\bpkgs?\b|\bpackages?\b/i.test(t)&&/kgs?\b/i.test(t))||''))){const w=kg(m);f.weightKg=/ton|mt/.test(w.u)?w.v*1000:w.v}
   if((m=line(/\bchargeable\s+(?:cbm|volume|w\s*\/\s*m)\s*[:\-]?\s*([\d.]+)/i)))f.chargeableCbm=num(m[1]);
   if((m=line(/\bround(?:ed)?\s*up\s*(?:cbm|volume|w\s*\/\s*m)?\s*[:\-]?\s*([\d.]+)/i)))f.roundUpCbm=num(m[1]);
-  if((m=line(/\b(?:volume|measurement|meas\.?|total\s+cbm|cbm)\s*[:\-]?\s*([\d.]+)\s*(cbm|m3|m³)?(?![\d.])/i))&&!/\b(per|rate|lss|freight)\b/i.test(m.input)&&num(m[1])>0&&num(m[1])<5000)f.volumeCbm=num(m[1]);
+  if((m=line(/\b(?:volume|measurement|meas\.?|total\s+cbm|cbm)\s*[:\-]?\s*([\d.]+)(?![\d.])(?!\s*(?:kgs?|tons?|mt|lbs?)\b)\s*(cbm|m3|m³)?/i))&&!/\b(per|rate|lss|freight)\b/i.test(m.input)&&num(m[1])>0&&num(m[1])<5000)f.volumeCbm=num(m[1]);
   // 1C23: the cargo's own volume — a line of its own next to the dimensions / weight ("0.37M3" under "CARGO DIMENSION"),
   // never a condition in the terms ("surcharge if cargo exceeding 2.5 tons/3 M3 per unit")
   const COND=/\b(exceed\w*|surcharges?|subject\s+to|minimum|min\.?|per\s+unit|above|over|whichever|rate|charge[sd]?|maximum|max\.?|up\s+to|more\s+than|less\s+than)\b/i;

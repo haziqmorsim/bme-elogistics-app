@@ -42,7 +42,10 @@
     <div class="ai-main">
       <form class="ai-form" id="aiForm">
         <textarea id="aiQuestion" class="ai-input ai-input-area" rows="2" maxlength="1000" required autocomplete="off" aria-label="Ask a question" placeholder="e.g. How much did MP0776T cost in total, by stage? · How much did we pay for THC 40HC at Port Klang before? · What is LSS?"></textarea>
+        <button class="ai-attach" id="aiAttach" type="button" title="Attach supplier quotations (PDF, Excel, Outlook e-mail, picture) — the AI creates a quotation from them" aria-label="Attach supplier quotations">📎</button>
+        <input type="file" id="aiFiles" multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.png,.jpg,.jpeg,.webp">
         <button class="ai-ask" id="aiAskButton" type="submit">Ask AI ✦</button>
+        <div class="ai-files" id="aiFileChips" hidden></div>
       </form>
       <div class="ai-toolbar">
         <div class="ai-scope" role="group" aria-label="AI search scope">
@@ -189,8 +192,30 @@
    result.insertAdjacentHTML('beforeend',`<div class="ai-user-message">${escapeHtml(entry.question)}</div><article class="ai-result ai-history-entry"><div class="ai-answer-header"><span class="ai-label" style="color:#0b827b">Saved conversation · ${escapeHtml(entry.mode)}</span><p>${escapeHtml(entry.answer)}</p></div></article>`);
  }
  if(chatHistory.length)document.getElementById('aiWelcome').classList.add('hide');
- form.addEventListener('submit',e=>{e.preventDefault(); submit();});
- q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}});
+ // 1C33: attach supplier quotations — the AI opens a new quotation and reads each file into it (Map supplier quote)
+ let attached=[];const fileIn=document.getElementById('aiFiles'),chips=document.getElementById('aiFileChips');
+ if(!document.getElementById('aiFileCss')){const st=document.createElement('style');st.id='aiFileCss';st.textContent='#aiView .ai-form{flex-wrap:wrap}#aiView .ai-attach{border:1px solid rgba(11,129,124,.35);border-radius:10px;background:transparent;font-size:18px;min-width:46px;min-height:44px;cursor:pointer}#aiView .ai-attach:hover{background:rgba(11,129,124,.08)}#aiView .ai-files{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}#aiView .ai-file-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 4px 4px 10px;border-radius:999px;background:rgba(11,129,124,.1);font-size:12.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#aiView .ai-file-chip button{border:0;background:none;font-size:16px;width:26px;height:26px;cursor:pointer;color:inherit}#aiView .ai-files small{opacity:.75;font-size:12px}';document.head.appendChild(st)}
+ const drawFiles=()=>{chips.hidden=!attached.length;q.required=!attached.length;
+   chips.innerHTML=attached.map((f,i)=>`<span class="ai-file-chip">${escapeHtml(f.name)}<button type="button" data-ai-unfile="${i}" aria-label="Remove ${escapeHtml(f.name)}">×</button></span>`).join('')+(attached.length?`<small>Ask e.g. “Create a quotation from these” — or just press Ask</small>`:'');};
+ document.getElementById('aiAttach').addEventListener('click',()=>fileIn.click());
+ fileIn.addEventListener('change',()=>{attached=[...attached,...fileIn.files].slice(0,6);fileIn.value='';drawFiles();q.focus();});
+ chips.addEventListener('click',e=>{const b=e.target.closest('[data-ai-unfile]');if(!b)return;attached.splice(+b.dataset.aiUnfile,1);drawFiles();});
+ async function quotationFromFiles(files,question){
+   result.insertAdjacentHTML('beforeend',`<div class="ai-user-message">${escapeHtml(question||'Create a quotation from these supplier quotations')}<br><small>📎 ${files.map(f=>escapeHtml(f.name)).join(' · ')}</small></div>`);
+   document.getElementById('aiWelcome')?.classList.add('hide');
+   const say=html=>result.insertAdjacentHTML('beforeend',`<div class="ai-answer ai-answer-ai"><div class="ai-answer-body">${html}</div></div>`);
+   const tab=document.querySelector('.viewtab[data-view="quotation"]:not(.bm-access-denied):not([disabled])');
+   if(!tab){say('You need Quotation access to create a quotation.');return;}
+   tab.click();const frame=document.getElementById('quotationFrame');
+   let fn=null;for(let i=0;i<80&&!fn;i++){try{fn=frame&&frame.contentWindow&&frame.contentWindow.bmQuotationFromFiles}catch(_){}if(!fn)await new Promise(r=>setTimeout(r,250));}
+   if(!fn){say('The Quotation page did not open — open Quotation and use “Map supplier quote” for each file.');return;}
+   say(`Creating a new quotation and reading <b>${files.length}</b> supplier quotation${files.length>1?'s':''} into it, one supplier each. For every file the matched fees are shown first — check them and press <b>Apply</b> (or Cancel to skip that file). When the normal reading does not add up to the supplier’s printed total, Claude reads the file and its reading is used only if it adds up.`);
+   try{await fn(files);}catch(err){say('Could not create the quotation: '+escapeHtml(err.message||String(err)));}
+ }
+ form.addEventListener('submit',e=>{e.preventDefault();
+   if(attached.length){const files=attached;attached=[];drawFiles();const question=q.value.trim();q.value='';quotationFromFiles(files,question);return;}
+   submit();});
+ q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit?form.requestSubmit():form.dispatchEvent(new Event('submit',{cancelable:true}));}});
  result.addEventListener('click',e=>{const b=e.target.closest('[data-ai-ref]');if(b){e.preventDefault();openRef(b.dataset.aiRef);return;}
    const c=e.target.closest('[data-ai-copy]');if(c){const art=c.closest('.ai-result');const txt=art?.dataset.raw||art?.innerText||'';navigator.clipboard?.writeText(txt).then(()=>{c.textContent='Copied ✓';setTimeout(()=>c.textContent='Copy',1500)}).catch(()=>{});}});
 

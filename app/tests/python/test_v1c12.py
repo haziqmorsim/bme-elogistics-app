@@ -94,7 +94,7 @@ check('AI Verification keeps its inverted light mode, with neutral paper instead
 cine = read('web/bm3d_cine.js')
 check('intro: windows, rust, hazard bands, stairs and lights on the factory, cranes and ships',
       all(s in cine for s in ('clerestory windows lit from inside', 'hazard bands at the foot of each leg', 'rust runs under the scuppers', 'stair tower up one', "'#ff3b2f',e:1.4")))
-TOK = r'1C(?:1[2-9]|2\d)'   # this round's token or a later one
+TOK = r'1C(?:1[2-9]|[2-9]\d)'   # this round's token or a later one
 check('fresh tokens', re.search(r'bm3d_cine\.js\?v=' + TOK, idx) and re.search(r"const V='" + TOK + "'", view) and re.search(r'bm_v1c_pages\.css\?v=' + TOK, qh) and re.search(r'bm_v1c_pages\.css\?v=' + TOK, vh)
       and re.search(r'quotation_workbench\.js\?v=' + TOK, qh) and re.search(r'packing_shapes\.js\?v=' + TOK, sp))
 check('README explains round 12', '第 12 版' in read('../docs/CHANGELOG_zh.txt'))

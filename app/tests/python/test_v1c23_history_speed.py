@@ -27,7 +27,7 @@ rec = land_src.split('def records(root,sheet=None')[1].split('\ndef ')[0]
 check('records(): no query per row', 'WHERE sheet=? AND row_key=?' not in rec and 'FROM land_service_classifications' in rec)
 check('History reads the register in two queries', 'land.records_for_assistant(ROOT)' in srv.split('def _load_excel_land')[1].split('\ndef ')[0])
 check('History never waits for a refresh', 'excel_land_changed()' in srv.split('def _excel_land_rows')[1].split('\ndef ')[0])
-check('register warmed at start-up', "target=_excel_land_rows,name='bm-excel-land-warm'" in srv)
+check('register warmed at start-up (PC)', "_threading.Thread(target=_excel_land_rows,name='bm-excel-land-warm',daemon=True).start()" in srv)
 check('read again after a classification change and an import', srv.count('excel_land_changed()') >= 4)
 check('price-hint sources reloaded only on change', 'sig=_cost_history_signature()' in srv and 'def _cost_history_signature' in srv)
 check('Journey posting clears the signature too', "_COST_HISTORY_CACHE['at']=0;_COST_HISTORY_CACHE['sig']=None" in srv)

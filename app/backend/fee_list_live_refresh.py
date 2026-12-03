@@ -43,6 +43,22 @@ def _fetch_source_digest(cx):
     return hashlib.sha256('|'.join(parts).encode()).hexdigest()
 
 
+_DIGEST_KEY='fee_data_list_digest'
+def _stored_digest(cx):
+    try:
+        if not cx.execute("SELECT to_regclass('public.bm_app_settings')").fetchone()[0]:return None
+        row=cx.execute('SELECT value FROM bm_app_settings WHERE key=%s',(_DIGEST_KEY,)).fetchone()
+        return row[0] if row else None
+    except Exception:
+        return None
+
+
+def _store_digest(cx,digest):
+    if not cx.execute("SELECT to_regclass('public.bm_app_settings')").fetchone()[0]:return
+    cx.execute('INSERT INTO bm_app_settings(key,value,updated_at) VALUES(%s,%s,%s) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
+               (_DIGEST_KEY,digest,time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())))
+
+
 def refresh_once(cx):
     sys.path.insert(0,str(_MIGRATION))
     from BUILD_FEE_DATA_LIST import DDL,COLUMNS,read_sources
@@ -85,9 +101,14 @@ def _loop():
             with psycopg.connect(dsn,connect_timeout=8,**({'prepare_threshold':None} if ':6543' in dsn.split('@')[-1] else {})) as cx:
                 with cx.transaction():
                     digest=_fetch_source_digest(cx)
+                    # 1C33: the last refreshed fingerprint is kept in the database. A new server process (Vercel starts
+                    # them all the time) used to rebuild the whole Fee Data List on its first pass — reading every fee,
+                    # Excel row and classification (several MB of Supabase egress each time) although nothing changed.
+                    if digest and last_success is None:last_success=_stored_digest(cx)
                 if digest and digest!=last_success:
                     with cx.transaction():
                         amount=refresh_once(cx)
+                        _store_digest(cx,digest)
                     last_success=digest
                     print(f'Fee Data List refreshed in background: {amount} source records',flush=True)
                     try:

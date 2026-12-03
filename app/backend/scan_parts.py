@@ -24,6 +24,10 @@ MAX_BYTES = 25 * 1024 * 1024
 _REF = re.compile(r'^[A-Za-z0-9_-]{20,64}$')
 SOURCES = '''CREATE TABLE IF NOT EXISTS bm_scan_sources (ref TEXT PRIMARY KEY, data BYTEA NOT NULL, name TEXT NOT NULL,
     pages TEXT NOT NULL, created_at TEXT NOT NULL)'''
+# 1C33: each page as its own small PDF, so a page request on another server instance downloads one page, not the
+# whole PDF (a 20 MB scan read on 4 instances moved 4 × 20 MB — as hex text, twice that — out of Supabase).
+PAGE_SOURCES = '''CREATE TABLE IF NOT EXISTS bm_scan_source_pages (ref TEXT NOT NULL, page INTEGER NOT NULL, data BYTEA NOT NULL,
+    created_at TEXT NOT NULL, PRIMARY KEY (ref, page))'''
 RESULTS = '''CREATE TABLE IF NOT EXISTS bm_scan_page_results (ref TEXT NOT NULL, page INTEGER NOT NULL, result TEXT NOT NULL,
     created_at TEXT NOT NULL, PRIMARY KEY (ref, page))'''
 
@@ -60,6 +64,13 @@ def source(blob, name='', page_spec=''):
         pages = parse_page_spec(page_spec, count)
     if len(pages) > 50:
         raise ValueError('Select at most 50 pages per scan.')
+    parts = []
+    if len(pages) > 1:
+        try:
+            parts = list(_single_pages(blob, pages))
+        except Exception as exc:              # the whole PDF is kept anyway
+            print('Scan pages not split:', type(exc).__name__, str(exc)[:120], flush=True)
+            parts = []
     ref = secrets.token_urlsafe(24)
     now = _now()
     with _db() as c:
@@ -70,8 +81,50 @@ def source(blob, name='', page_spec=''):
         c.execute('DELETE FROM bm_scan_sources WHERE created_at<?', (old,))
         c.execute('INSERT INTO bm_scan_sources(ref,data,name,pages,created_at) VALUES(?,?,?,?,?)',
                   (ref, bytes(blob), str(name or '')[:240], json.dumps(pages), now.isoformat()))
+        if parts:
+            c.execute(PAGE_SOURCES)
+            c.execute('DELETE FROM bm_scan_source_pages WHERE created_at<?', (old,))
+            for index, part in parts:
+                c.execute('INSERT INTO bm_scan_source_pages(ref,page,data,created_at) VALUES(?,?,?,?)',
+                          (ref, index, part, now.isoformat()))
     _cache_put(ref, bytes(blob))
     return {'ref': ref, 'pages': [p + 1 for p in pages], 'pageCount': count, 'sourceFile': name}
+
+
+def _single_pages(blob, pages):
+    """(index, PDF bytes) for each page: blank pages in front, the page itself at its own place — so the one-page OCR
+    worker reads it with the same page number as in the whole PDF. Blank pages cost a few hundred bytes each."""
+    import pymupdf as fitz
+    with fitz.open(stream=blob, filetype='pdf') as src:
+        for index in pages:
+            with fitz.open() as out:
+                rect = src[index].rect
+                for _ in range(index):
+                    out.new_page(width=rect.width, height=rect.height)
+                out.insert_pdf(src, from_page=index, to_page=index)
+                yield index, out.tobytes(garbage=3, deflate=True)
+
+
+def _page_blob(ref, index):
+    """The PDF to read page `index` from: the whole PDF on this instance if it is here, else that page alone."""
+    try:
+        blob = _cache_file(ref).read_bytes()
+        if blob.startswith(b'%PDF'):
+            with _db() as c:
+                meta = c.execute('SELECT LENGTH(data) FROM bm_scan_sources WHERE ref=?', (_check(ref),)).fetchone()
+            if meta and len(blob) == int(meta[0] or -1):
+                return blob
+    except (OSError, ValueError, TypeError):
+        pass
+    try:
+        with _db() as c:
+            c.execute(PAGE_SOURCES)
+            row = c.execute('SELECT data FROM bm_scan_source_pages WHERE ref=? AND page=?', (_check(ref), int(index))).fetchone()
+        if row and row[0]:
+            return bytes(row[0])
+    except Exception:
+        pass
+    return None
 
 
 # 1C30: every page request used to fetch the whole PDF from the database again — a 20 MB, 40-page scan moved about
@@ -123,10 +176,19 @@ def _load(ref):
 
 def page(ref, page_no):
     """Read one page (1-based) with the one-page OCR worker and keep the result."""
-    blob, _, pages = _load(ref)
     index = int(page_no) - 1
-    if index not in pages:
-        raise ValueError('Page %s is not part of this scan' % page_no)
+    blob = _page_blob(ref, index)
+    if blob is None:
+        blob, _, pages = _load(ref)
+        if index not in pages:
+            raise ValueError('Page %s is not part of this scan' % page_no)
+    else:
+        with _db() as c:
+            meta = c.execute('SELECT pages FROM bm_scan_sources WHERE ref=?', (_check(ref),)).fetchone()
+        if not meta:
+            raise KeyError('This scan has expired — please scan the PDF again')
+        if index not in json.loads(meta[0]):
+            raise ValueError('Page %s is not part of this scan' % page_no)
     import v46_batch_ocr
     fd, temp_name = tempfile.mkstemp(prefix='bm_ocr_', suffix='.pdf')
     try:
@@ -170,6 +232,11 @@ def drop(ref):
         c.execute(SOURCES)
         c.execute('DELETE FROM bm_scan_page_results WHERE ref=?', (ref,))
         c.execute('DELETE FROM bm_scan_sources WHERE ref=?', (ref,))
+        try:
+            c.execute(PAGE_SOURCES)
+            c.execute('DELETE FROM bm_scan_source_pages WHERE ref=?', (ref,))
+        except Exception:
+            pass
     try:
         _cache_file(ref).unlink()
     except (OSError, ValueError):

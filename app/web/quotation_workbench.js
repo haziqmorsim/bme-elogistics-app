@@ -2745,6 +2745,33 @@ function qaParseNow(){
  if(m&&!QA.supplierHintManual&&!QA.doc?.meta?.supplier){QA.supplierHint=m[1].trim().slice(0,80);}
  qaFillTargets(true);
 }
+// 1C33: when the normal reading of a supplier's file does not add up to its printed total (or finds no fees), Claude
+// reads the file itself. Its reading is used only on proof: its lines add up to its total AND that total is printed in
+// the file. Every line it gives is marked "read by the AI — check it". Without a Claude key nothing happens.
+function qaFileText(d){const out=[String(d.body||'')];const add=pages=>{for(const p of pages||[])for(const l of p.lines||[])out.push((l.cells||[]).map(c=>c.t).join(' '))};
+ add(d.pages);for(const s of d.sources||[])add(s.pages);return out.join('\n')}
+function qaPrinted(text,v){if(v==null||!(v>0))return false;const flat=String(text).replace(/(\d)[ ,](?=\d{3}\b)/g,'$1');const a=v.toFixed(2);return flat.includes(a)||flat.includes(a.replace('.',','))||(Number.isInteger(v)&&new RegExp('(^|[^\\d.])'+v+'(?![\\d])').test(flat))}
+function qaAiToText(r){const cur=c=>(!c||c==='MYR'||c==='RM')?'RM':c;const m=v=>v==null?'':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const rows=['Description\tQty\tUOM\tUnit Price\tAmount'];
+ for(const l of r.lines){const q=l.quantity!=null?l.quantity:(l.unitPrice&&l.amount?Math.round(l.amount/l.unitPrice*10000)/10000:1);
+  const name=(l.description||'Charge').replace(/\t/g,' ')+(l.optional?' (optional)':'');
+  rows.push(l.unitPrice==null&&l.amount==null?`${name}\t${q||1}\t${l.uom||'UNIT'}\tTBA\t`:`${name}\t${q||1}\t${l.uom||'UNIT'}\t${cur(l.currency)} ${m(l.unitPrice!=null?l.unitPrice:l.amount/(q||1))}\t${cur(l.currency)} ${m(l.amount!=null?l.amount:l.unitPrice*(q||1))}`)}
+ const c=cur(r.currency);if(r.subtotal!=null)rows.push(`Sub Total\t\t\t\t${c} ${m(r.subtotal)}`);
+ if(r.tax){const pc=(r.lines.find(l=>l.taxPercent)||{}).taxPercent;rows.push(`SST ${pc||6}%\t\t\t\t${c} ${m(r.tax)}`)}
+ if(r.total!=null)rows.push(`Grand Total\t\t\t\t${c} ${m(r.total)}`);return rows.join('\n')}
+async function qaAiRead(f,buf,d,info,why){
+ if(!window.BMQuoteDoc)return null;const was=info.textContent;
+ info.textContent=`${why} — the AI is reading ${f.name} (usually 10–30 seconds)…`;
+ try{const ans=await api('/supplier-quote/ai-read',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(f.name)},body:buf});
+  const r=ans&&ans.reading;if(!r||!r.lines||!r.lines.length){info.textContent=was;return null}
+  const res=BMQuoteDoc.parse(qaAiToText(r));const text=qaFileText(d);
+  const proved=res.lines.some(l=>l.use)&&qaGrandOk(res)&&(qaPrinted(text,r.total)||qaPrinted(text,r.subtotal));
+  if(!proved){info.textContent=was;QA.aiNote=`The AI read ${r.lines.length} line(s)${r.total!=null?` with a total of ${r.currency||'RM'} ${r.total}`:''}, but that total is not printed in the file — not used.`;return null}
+  for(const l of res.lines)l.warnings=['Read by the AI (Claude) — check against the file',...(l.warnings||[])];
+  res.readingLabel='AI reading (Claude) — adds up to the printed total';res.aiRead=true;
+  if(r.supplier){res.meta=res.meta||{};if(!res.meta.supplier)res.meta.supplier=String(r.supplier).slice(0,80)}
+  return res}
+ catch(_){info.textContent=was;return null}}
 async function qaReadFile(f){
  if(!f)return;const info=$('#qaFileInfo');info.textContent='Reading '+f.name+' on the server…';info.className='';
  // V1C·13: a scanned quotation shows how many pages the server has read ("OCR · 2 of 5 pages read")
@@ -2755,16 +2782,24 @@ async function qaReadFile(f){
   const d=await api('/supplier-quote/extract',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(f.name),'X-Scan-Job':job},body:buf});
   await qaFillAlternates(d,f.name,info);
   live=false;clearInterval(poll);
-  if(d.kind==='email')return qaUseMail(d,f.name);
+  if(d.kind==='email'){let ai=null;
+   try{const opts={subject:d.subject,bodyText:d.body,senderCompany:d.senderCompany};const rs=[];if(String(d.body||'').trim())rs.push(BMQuoteDoc.parse(d.body,opts));for(const s of d.sources||[])if(s.pages&&s.pages.length)rs.push(qaBestReading(s.pages,opts));
+    if(!rs.some(r=>r.lines.some(l=>l.use)&&qaGrandOk(r)))ai=await qaAiRead(f,buf,d,info,'No part of this e-mail adds up to its printed total');}catch(_){}
+   return qaUseMail(d,f.name,ai);}
   // V164F: PDFs and single-supplier sheets are read page by page — every line is classified (fee / not a fee)
   QA.mail=null;$('#qaMailSrc').hidden=true;
-  const docRes=d.pages&&d.pages.length&&d.kind!=='excel-comparison'&&window.BMQuoteDoc?qaBestReading(d.pages):null;
+  let docRes=d.pages&&d.pages.length&&d.kind!=='excel-comparison'&&window.BMQuoteDoc?qaBestReading(d.pages):null;
+  QA.aiNote='';
+  if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=await qaAiRead(f,buf,d,info,docRes.lines.length?'The fees do not add up to the printed total':'No fee lines found');
+   if(ai){const facts={...(ai.facts||{})};for(const [k,v] of Object.entries(docRes.facts||{}))if(facts[k]==null)facts[k]=v;docRes={...ai,facts,pages:docRes.pages,readings:1}}}
   if(docRes&&(docRes.lines.length||!(d.drafts||[]).length)){
    if(!docRes.lines.length){const scanned=d.kind==='image'||d.pages.some(p=>p.ocr||p.noText);
     throw Error(scanned&&d.ocr&&d.ocr.engine==='none'?d.ocr.message:scanned&&d.pages.every(p=>p.noText)?'No text could be read from this '+(d.kind==='image'?'picture':'scan')+' — try a sharper picture or the original PDF / Excel':'No fee lines found in this file — paste the text instead, or check it is the supplier’s quote');}
    QA.drafts=null;$('#qaDraft').hidden=true;qaUseDoc(docRes);
+   if(docRes.aiRead){info.textContent=`${f.name} · read by the AI (Claude) — the fees add up to the printed total · ${docRes.lines.filter(l=>l.use).length} fees ticked — check every amount`;qaFillTargets(false);return;}
    const ocr=d.pages.filter(p=>p.ocr).length,ticked=docRes.lines.filter(l=>l.use).length;
    info.textContent=`${f.name} · ${d.kind==='pdf'?'PDF':d.kind==='image'?'Picture':'Excel'} · ${docRes.pages} page${docRes.pages>1?'s':''}${d.truncated?' (first '+docRes.pages+' read)':''}${ocr?` · ${ocr} scanned page${ocr>1?'s':''} read by ${d.ocr?.engine==='windows'?'Windows OCR':d.ocr?.engine==='tesseract'?'Tesseract':'OCR'}${docRes.readings>1?` (best of ${docRes.readings} readings${docRes.check.some(x=>x.ok)?' — adds up to the printed total':''})`:''} — check every amount`:''} · ${docRes.lines.length} fee line${docRes.lines.length>1?'s':''} found, ${ticked} ticked`;
+   if(QA.aiNote)info.textContent+=' · '+QA.aiNote;
    qaFillTargets(false);return;}
   QA.doc=null;QA.drafts=d.drafts||[];if(!QA.drafts.length)throw Error('No fee lines found in this file');
   const sel=$('#qaDraft');sel.innerHTML=QA.drafts.map((x,i)=>`<option value="${i}">${esc(x.supplier||'Supplier '+(i+1))} · ${x.lines.length} lines${x.totalNet?` · RM ${MONEY(x.totalNet)}`:''}</option>`).join('');sel.hidden=QA.drafts.length<2;
@@ -2857,8 +2892,9 @@ function qaMergeReadings(all){
  return {i:-1,res,score:qaMailScore(res),label:'combined readings',ok:true,sum:sol.sum};
 }
 function qaMailScore(r){const fees=r.lines.filter(l=>l.use&&l.rate!=null).length;if(!fees)return 0;return fees+(r.check.some(c=>c.ok)?20:0)+r.lines.filter(l=>l.family&&l.rate!=null).length*.5;}
-function qaUseMail(d,fname){
+function qaUseMail(d,fname,ai){
  const opts={subject:d.subject,bodyText:d.body,senderCompany:d.senderCompany};const cands=[];
+ if(ai)cands.push({name:'AI reading (Claude)',kind:'ai',res:ai});
  if(String(d.body||'').trim())cands.push({name:'E-mail text',kind:'text',res:BMQuoteDoc.parse(d.body,opts)});
  for(const s of d.sources||[])if(s.pages&&s.pages.length)cands.push({name:s.name,kind:s.kind,ocr:s.kind==='image'||s.pages.some(p=>p.ocr),res:qaBestReading(s.pages,opts)});
  cands.forEach(c=>c.score=qaMailScore(c.res));
@@ -2866,7 +2902,7 @@ function qaUseMail(d,fname){
  if(!cands.length||!cands[order[0]].score){const pics=(d.sources||[]).filter(s=>s.kind==='image').length,ocr=d.ocr||{};
   throw Error(`No fee lines found in this e-mail${(d.sources||[]).length?' or its '+d.sources.length+' attachment'+(d.sources.length>1?'s':''):''}`+(ocr.engine==='none'&&pics?` — ${ocr.message}`:pics?` — ${pics} picture${pics>1?'s were':' was'} read, but no prices were recognised in ${pics>1?'them':'it'}. Paste the rates as text or upload the original PDF / Excel.`:''));}
  QA.mail={...d,fname,cands};const sel=$('#qaMailSrc');
- sel.innerHTML=cands.map((c,i)=>`<option value="${i}">${esc(c.kind==='text'?'E-mail text':c.name)}${c.kind==='image'?' (picture · OCR)':c.kind==='pdf'?' (PDF)':c.kind==='excel'?' (Excel)':''} · ${c.res.lines.filter(l=>l.use).length} fees${c.res.check.some(x=>x.ok)?' · total ✓':''}</option>`).join('');
+ sel.innerHTML=cands.map((c,i)=>`<option value="${i}">${esc(c.kind==='text'?'E-mail text':c.name)}${c.kind==='ai'?' — checked':''}${c.kind==='image'?' (picture · OCR)':c.kind==='pdf'?' (PDF)':c.kind==='excel'?' (Excel)':''} · ${c.res.lines.filter(l=>l.use).length} fees${c.res.check.some(x=>x.ok)?' · total ✓':''}</option>`).join('');
  sel.hidden=cands.length<2;qaUseMailSrc(order[0]);
 }
 function qaUseMailSrc(i){
@@ -2875,7 +2911,7 @@ function qaUseMailSrc(i){
  const facts={...c.res.facts};for(const o of M.cands)if(o!==c)for(const [k,v] of Object.entries(o.res.facts||{}))if(facts[k]==null&&!['equipment','mode','wm'].includes(k))facts[k]=v;
  qaUseDoc({...c.res,facts});QA.drafts=null;$('#qaDraft').hidden=true;
  const ticked=c.res.lines.filter(l=>l.use).length;
- $('#qaFileInfo').textContent=`${M.fname} · e-mail from ${M.from||M.fromEmail||'supplier'} · quote read from ${c.kind==='text'?'the e-mail text':c.name}${c.ocr?` (picture read by ${M.ocr?.engine==='windows'?'Windows OCR':M.ocr?.engine==='tesseract'?'Tesseract':'OCR'}${c.res.readings>1?`, best of ${c.res.readings} readings`+(c.res.check.some(x=>x.ok)?' — adds up to the printed total':''):''} — check every amount)`:''} · ${c.res.lines.length} fee lines, ${ticked} ticked`;
+ $('#qaFileInfo').textContent=`${M.fname} · e-mail from ${M.from||M.fromEmail||'supplier'} · quote read from ${c.kind==='text'?'the e-mail text':c.kind==='ai'?'the e-mail by the AI (Claude) — adds up to the printed total, check every amount':c.name}${c.ocr?` (picture read by ${M.ocr?.engine==='windows'?'Windows OCR':M.ocr?.engine==='tesseract'?'Tesseract':'OCR'}${c.res.readings>1?`, best of ${c.res.readings} readings`+(c.res.check.some(x=>x.ok)?' — adds up to the printed total':''):''} — check every amount)`:''} · ${c.res.lines.length} fee lines, ${ticked} ticked`;
  $('#qaFileInfo').className='';qaFillTargets(false);
 }
 function qaUseDraft(i){const d=QA.drafts?.[i];if(!d)return;QA.doc=null;QA.lines=(d.lines||[]).map(qaLineFromDraft);if(d.supplier&&!QA.supplierHintManual)QA.supplierHint=d.supplier;qaFillTargets(false);}
@@ -2971,7 +3007,17 @@ async function qaForget(btn){
   await qaLoadAliases(true);const open=btn.closest('details')?.open;await qaRenderLearned();if(open)$('#qaLearned details')?.setAttribute('open','');($('#qaLearned li button')||$('#qaLearned summary')||$('#qaText'))?.focus();if(QA.lines.length)qaBuildPlan(true);toast('Forgotten: '+btn.dataset.qaForget);}
  catch(err){toast(err.message);}
 }
-function qaClose(){const m=$('#qaDialog');if(m)m.hidden=true;document.body.classList.remove('qa-open');}
+function qaClose(){const m=$('#qaDialog');if(m)m.hidden=true;document.body.classList.remove('qa-open');if(QA.queue&&QA.queue.length)setTimeout(qaNextQueued,350);}
+// 1C33: Ask AI → "create a quotation from these supplier quotations": a new quotation, then each file in turn in
+// "Map supplier quote" (the user checks and applies each one; Cancel skips that file)
+function qaNextQueued(){const f=QA.queue&&QA.queue.shift();if(!f)return;QA.queueAt=(QA.queueAt||0)+1;
+ qaOpen().then(()=>{const t=document.querySelector('#qaDialog [data-qa-src="file"]');if(t)t.click();toast(`Supplier quotation ${QA.queueAt} of ${QA.queueTotal}: ${f.name}`);return qaReadFile(f);}).catch(e=>toast(e.message||String(e)));}
+window.bmQuotationFromFiles=async function(files){
+ files=[...(files||[])].slice(0,6);if(!files.length)return;
+ if(window.BM_QUOTATION_CAN_EDIT===false)throw Error('Quotation Edit access is required');
+ await create();if(!doc)throw Error('The new quotation could not be opened');
+ QA.queue=files;QA.queueAt=0;QA.queueTotal=files.length;qaNextQueued();
+};
 function qaApply(){
  if(!doc||qxLocked())return;
  const P=QA.plan.map((p,i)=>({p,l:QA.lines[i]})).filter(x=>x.p.use&&x.p.action!=='skip');

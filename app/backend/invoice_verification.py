@@ -977,7 +977,7 @@ def journey_codes():
 
 def _known_codes(conn):
     allowed={x['code']:x.get('service','') for x in json.loads((ROOT/'data'/'Audited_Fee_Data.json').read_text(encoding='utf8')) if x.get('code')}
-    row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+    row=__import__('snapshots').app_state_row(conn)
     state=json.loads(row[0]) if row else {'version':2,'overrides':{},'archived':{},'history':[]}
     tax=state.get('taxonomy') or {}
     for code,name in (tax.get('services') or {}).items():

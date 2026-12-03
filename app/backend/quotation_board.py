@@ -333,8 +333,14 @@ def list_docs():
                   lower(editor.username)=lower(q.p->>'updatedBy'))
          ORDER BY q.updated_at DESC
     """
+    # 1C33: the library is read through the compressed snapshot (Supabase egress): when no quotation and no user
+    # changed, only a fingerprint is read
+    import snapshots
+    version_sql=("SELECT md5(coalesce((SELECT string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id) FROM quotation_documents),'')"
+                 " || coalesce((SELECT string_agg(id::text || '@' || coalesce(updated_at::text,'') || display_name, ',' ORDER BY id) FROM bm_users),''))")
+    plain=lambda v:v if v is None or isinstance(v,(str,int,float)) else str(v)
     with _connect() as conn:
-        rows=conn.execute(summary_sql).fetchall()
+        rows=snapshots.cached(conn,'quotation_library',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
     # Old documents occasionally lack a Q-number. Backfill only when needed,
     # then read the summaries again, with the same single-statement query.
     if any(not re.fullmatch(r'Q-\d+', str((json.loads(r[3]).get('quotationNumber') or ''))) for r in rows):

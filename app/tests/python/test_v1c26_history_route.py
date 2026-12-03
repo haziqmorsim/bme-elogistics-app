@@ -41,6 +41,6 @@ js = open(os.path.join(ROOT, 'web', 'quotation_workbench.js'), encoding='utf-8')
 check('history table: "Details" column, no "Source / match assessment"', '<th>Details</th>' in js and 'Source / match assessment' not in js)
 check('every row has a Details button with source, route and assessment',
       'class="history-details" data-fee-record=' in js and '<summary>Details</summary>' in js and "kv('Source document'" in js and "kv('Route'" in js and "kv('Assessment'" in js)
-check('the page loads the new workbench', re.search(r'quotation_workbench\.js\?v=1C2[6-9]', open(os.path.join(ROOT, 'web', 'quotation_workbench.html'), encoding='utf-8').read()))
+check('the page loads the new workbench', re.search(r'quotation_workbench\.js\?v=1C(2[6-9]|3\d)', open(os.path.join(ROOT, 'web', 'quotation_workbench.html'), encoding='utf-8').read()))
 print(f'V1C26 HISTORY ROUTE TESTS: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

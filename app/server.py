@@ -143,13 +143,17 @@ def excel_land_changed():
     threading.Thread(target=_refresh_excel_land,name='bm-excel-land',daemon=True).start()
 
 def load_baseline_fees():
+    # 1C33: through the compressed snapshot — every invoice scan read the whole audited fee ledger (Supabase egress)
+    import snapshots
     with db.connect(DB,timeout=15) as conn:
-        records=conn.execute('SELECT payload FROM baseline_fees ORDER BY id').fetchall()
-    return [json.loads(x[0]) for x in records]
+        texts=snapshots.cached(conn,'baseline_fees',
+            "SELECT md5(coalesce(string_agg(md5(payload),'' ORDER BY id),'')) || ':' || count(*) FROM baseline_fees",(),
+            lambda c:[x[0] for x in c.execute('SELECT payload FROM baseline_fees ORDER BY id').fetchall()])
+    return [json.loads(x) for x in texts]
 
 def get_state():
     with db.connect(DB, timeout=15) as conn:
-        row = conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        row = __import__('snapshots').app_state_row(conn)
     return migrate_project_state(json.loads(row[0])) if row else {'version':2,'overrides':{},'archived':{},'history':[]}
 
 def mail_samples(to,user,base):
@@ -182,7 +186,21 @@ def mail_samples(to,user,base):
     return out
 
 def known_projects():
-    """Project numbers already in Journey / imports / Excel rows (for the stamp reader)."""
+    """Project numbers already in Journey / imports / Excel rows (for the stamp reader).
+    1C33: the short list itself is kept as a snapshot keyed by the fingerprints of the three sources, so a scan reads a
+    few bytes instead of the whole ledger and Excel register when nothing changed."""
+    import snapshots
+    try:
+        with db.connect(DB,timeout=15) as conn:
+            return snapshots.cached(conn,'known_projects',
+                "SELECT md5(coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM baseline_fees),'')"
+                " || coalesce((SELECT md5(payload) FROM app_state WHERE id=1),'')"
+                " || coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM land_records WHERE active=1),''))",(),
+                lambda c:_known_projects_now())
+    except Exception:
+        return _known_projects_now()
+
+def _known_projects_now():
     seen=[]
     try:
         for r in unified_journey_records():
@@ -336,7 +354,7 @@ def cost_history_query(query_string, *, quotation=False):
 
 def state_revision():
     with db.connect(DB,timeout=15) as conn:
-        row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        row=__import__('snapshots').app_state_row(conn)
     return hashlib.sha256((row[0] if row else '').encode('utf-8')).hexdigest()
 
 class StateConflict(Exception):
@@ -418,7 +436,7 @@ def restore_record(history_index, record_id, actor=None):
     """Revert a single record-area change; refuse if record changed since event."""
     with db.connect(DB,timeout=15) as conn:
         conn.execute('BEGIN IMMEDIATE')
-        row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        row=__import__('snapshots').app_state_row(conn)
         if not row:raise ValueError('No saved state')
         state=json.loads(row[0]); hist=state.get('history',[])
         if not isinstance(history_index,int) or not 0<=history_index<len(hist):raise ValueError('Invalid history index')
@@ -746,6 +764,7 @@ class Handler(SimpleHTTPRequestHandler):
                 except OSError:self.close_connection=True
     def parse_request(self):
         if not super().parse_request():return False
+        if os.environ.get('BM_EGRESS_LOG'):threading.current_thread().name=(self.command or '')+' '+urlsplit(self.path).path[:56]   # 1C33: egress meter
         ref=self.headers.get('X-BM-Upload-Ref','')
         if ref and hosted_transfer.uploads_active():
             # 1C26: the file was sent straight to the storage bucket (bm_big_upload.js); read it from there
@@ -1595,7 +1614,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(503,{'ok':False,'mode':'postgresql','db':False,'error':'Database not available'})
         if url=='/api/state':
             with db.connect(DB,timeout=15) as conn:
-                row=conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+                row=__import__('snapshots').app_state_row(conn)
             payload=row[0] if row else ''
             state=migrate_project_state(json.loads(payload)) if row else {'version':2,'overrides':{},'archived':{},'history':[]}
             revision=hashlib.sha256(payload.encode('utf-8')).hexdigest()
@@ -2293,6 +2312,17 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception:pass
                 return self.respond(200,out)
             except ValueError as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/quotation-board/supplier-quote/ai-read':
+            # 1C33: Claude reads the supplier's quotation when the normal reading does not add up (nothing is stored)
+            try:
+                import ai_quote_read
+                if not ai_quote_read.enabled():return self.respond(409,{'error':'The AI reading needs Claude (ANTHROPIC_API_KEY)'})
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
+                name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                return self.respond(200,ai_quote_read.read(self.rfile.read(length),name))
+            except ValueError as exc:return self.respond(422,{'error':str(exc)})
+            except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
         if url=='/api/supplier/extract':
             # V139B: supplier quotation PDF / Excel -> editable draft (nothing is submitted here).
             try:
@@ -2622,7 +2652,9 @@ if __name__=='__main__':
         except Exception as exc:print('OCR check unavailable:',type(exc).__name__,flush=True)
     import threading as _threading
     _threading.Thread(target=_ocr_probe,name='bm-ocr-probe',daemon=True).start()
-    _threading.Thread(target=_excel_land_rows,name='bm-excel-land-warm',daemon=True).start()   # 1C23: History is quick from the first click
+    # 1C23: History is quick from the first click. 1C33: not on the cloud host — it starts new processes all the time and
+    # each one read the whole Excel register (Supabase egress); there it is read when first needed.
+    if os.environ.get('BM_HOSTED')!='1':_threading.Thread(target=_excel_land_rows,name='bm-excel-land-warm',daemon=True).start()
     with ThreadingHTTPServer((BIND_HOST,BIND_PORT),Handler) as http:
         print(f'[Startup] Ready in {time.time()-_t0:.1f} s.',flush=True)
         print(f'BoilerMech Logistics AI running at http://{"127.0.0.1" if BIND_HOST in ("0.0.0.0","") else BIND_HOST}:{BIND_PORT}')

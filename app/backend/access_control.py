@@ -43,10 +43,36 @@ class AccessError(Exception):
 
 def utcnow(): return datetime.now(timezone.utc).isoformat()
 
+# 1C33: a signed-in user is looked up at most every 30 s per server process (each page load made dozens of
+# identical session look-ups — Supabase round trips and egress). Any change to accounts or sessions made by this
+# process clears the memory at once; another process sees it within 30 s.
+SESSION_MEMORY_SECONDS=30
+_SESSIONS={}
+_SESSIONS_LOCK=threading.Lock()
+_ACCOUNT_WRITE=re.compile(r'^\s*(UPDATE|DELETE|INSERT)\b[^;]*\b(bm_users|bm_sessions)\b',re.I|re.S)
+
+def forget_sessions():
+    with _SESSIONS_LOCK:_SESSIONS.clear()
+
+class _Watched:
+    """The connection, clearing the session memory whenever accounts or sessions are written."""
+    def __init__(self,conn):object.__setattr__(self,'_conn',conn)
+    def __getattr__(self,name):return getattr(self._conn,name)
+    def __setattr__(self,name,value):setattr(self._conn,name,value)
+    def __enter__(self):self._conn.__enter__();return self
+    def __exit__(self,*exc):
+        try:return self._conn.__exit__(*exc)
+        finally:
+            if self.__dict__.get('_wrote'):forget_sessions()
+    def execute(self,query,*args):
+        if _ACCOUNT_WRITE.match(query or ''):
+            object.__setattr__(self,'_wrote',True);forget_sessions()
+        return self._conn.execute(query,*args)
+
 def open_db(database):
     conn=db.connect(database,timeout=15)
     conn.row_factory=db.Row
-    return conn
+    return _Watched(conn)
 
 ACCESS_SCHEMA_STAMP='access-schema:2026-11-27'
 
@@ -310,11 +336,20 @@ def token_from_cookie(raw):
 
 def session_user(db,token):
     if not token:return None
+    key=hashlib.sha256(token.encode()).hexdigest()
+    now=time.time()
+    with _SESSIONS_LOCK:
+        hit=_SESSIONS.get(key)
+    if hit and now-hit[0]<SESSION_MEMORY_SECONDS and (hit[1] is None or hit[2]>now):
+        return dict(hit[1]) if hit[1] else None
     with open_db(db) as c:
         row=c.execute('SELECT u.*,s.csrf_hash,s.expires_at FROM bm_sessions s JOIN bm_users u ON u.id=s.user_id WHERE s.token_hash=?',
-            (hashlib.sha256(token.encode()).hexdigest(),)).fetchone()
-    if not row or not row['active'] or row['expires_at']<=time.time():return None
-    return dict(safe_user(row),_csrf_hash=row['csrf_hash'])
+            (key,)).fetchone()
+    user=None if (not row or not row['active'] or row['expires_at']<=now) else dict(safe_user(row),_csrf_hash=row['csrf_hash'])
+    with _SESSIONS_LOCK:
+        if len(_SESSIONS)>2000:_SESSIONS.clear()
+        _SESSIONS[key]=(now,user,row['expires_at'] if row else 0)
+    return dict(user) if user else None
 
 def revoke(db,token):
     if token:

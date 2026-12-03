@@ -72,11 +72,9 @@ def to_fee(r):
 
 def make_js(root):
     root=Path(root)
-    rows=[]
-    for offset in range(0,100000,500):
-        out=land.records(root,'','',500,offset)
-        rows.extend(out['records'])
-        if len(rows)>=out['total']:break
+    # 1C33: the whole register in one go through the compressed snapshot (same rows, same order). Page by page it read
+    # every classification again for each 500 rows — on each new cloud server process (Supabase egress).
+    rows=land.records_for_assistant(root)
     fees=[to_fee(r) for r in rows if str(r.get('source_basis') or '').upper()!='QUOTED']  # V1C: actual fees only
     keys=[x['id'] for x in fees]
     if len(keys)!=len(set(keys)):raise ValueError('Unstable Excel record ID collision')

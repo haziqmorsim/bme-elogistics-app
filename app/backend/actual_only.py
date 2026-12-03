@@ -50,7 +50,7 @@ def run(db_path, force=False):
             conn.execute("DELETE FROM baseline_fees WHERE basis='QUOTED'")
         summary['baseline'] = len(rows)
         # 2. user edits / imports (and supplier quotations that were added to the Journey)
-        row = conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        row = __import__('snapshots').app_state_row(conn)
         if row:
             try:
                 state = json.loads(row[0])
@@ -103,7 +103,7 @@ def restore(db_path):
     with db.connect(db_path, timeout=30) as conn:
         _ensure(conn)
         rows = conn.execute('SELECT source, ref, payload FROM bm_removed_quote_fees').fetchall()
-        state_row = conn.execute('SELECT payload FROM app_state WHERE id=1').fetchone()
+        state_row = __import__('snapshots').app_state_row(conn)
         state = json.loads(state_row[0]) if state_row else None
         for source, ref, payload in rows:
             rec = json.loads(payload)

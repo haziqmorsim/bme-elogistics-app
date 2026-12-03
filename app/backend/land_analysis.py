@@ -470,9 +470,16 @@ def records_for_assistant(root):
     con=db.connect(str(Path(root)/'postgresql_connection'))
     try:
         con.row_factory=db.Row
-        rows=con.execute('SELECT payload FROM land_records WHERE active=1 ORDER BY source_row, sheet, source_file, row_key, id').fetchall()
+        # 1C33: through the compressed snapshot (Supabase egress): only a fingerprint when nothing changed
+        import snapshots
+        payloads=snapshots.cached(con,'land_records_active',
+            "SELECT md5(coalesce(string_agg(md5(payload),'' ORDER BY source_row, sheet, source_file, row_key, id),'')) || ':' || count(*) FROM land_records WHERE active=1",(),
+            lambda c:[r[0] for r in c.execute('SELECT payload FROM land_records WHERE active=1 ORDER BY source_row, sheet, source_file, row_key, id').fetchall()])
+        rows=[{'payload':t} for t in payloads]
         try:
-            classifications=con.execute('SELECT sheet,row_key,service_code,confirmed_at FROM land_service_classifications').fetchall()
+            classifications=[dict(zip(('sheet','row_key','service_code','confirmed_at'),r)) for r in snapshots.cached(con,'land_classifications',
+                "SELECT md5(coalesce(string_agg(sheet || '/' || row_key || '/' || coalesce(service_code,'') || '/' || coalesce(confirmed_at::text,''), ',' ORDER BY sheet, row_key),'')) FROM land_service_classifications",(),
+                lambda c:[list(x) for x in c.execute('SELECT sheet,row_key,service_code,confirmed_at FROM land_service_classifications').fetchall()])]
         except Exception as error:
             if getattr(error,'sqlstate',None)!='42P01':
                 raise
