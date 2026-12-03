@@ -113,7 +113,7 @@ for d in payload['documents']:
     for t in qt.summarize(d['id'], '1', d)['equipment']:
         tags[t] = tags.get(t, 0) + 1
 check('LCL tag on the LCL sheets', tags.get('LCL', 0) >= 50, tags)
-check('Courier and truck tags', tags.get('Courier') == 2 and tags.get('Lorry / truck', 0) >= 4, tags)
+check('Courier and truck tags (1C37: the vehicle itself, else “Land transport”)', tags.get('Courier') == 2 and sum(n for k, n in tags.items() if k == 'Land transport' or re.search(r'\d(T|ft)\b|low loader|crane|trailer', k)) >= 4, tags)
 
 # 7. workbook import of other files reports instead of failing
 other = conv.convert_bytes(open('quotation_source_evidence/PB0932_original.xlsx', 'rb').read(), 'PB0932_original.xlsx')

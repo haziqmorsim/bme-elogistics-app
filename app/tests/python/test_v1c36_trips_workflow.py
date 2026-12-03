@@ -64,6 +64,12 @@ check('COO only reviews', "'finalize':('manager','admin'),'coo_review':('coo','a
 wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
 check('a quotation from a trip has 2 to 6 suppliers', 'while(sups.length<(ok.length?2:3))' in (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8'))
 check('workbench refuses a used supplier quotation', 'Duplicate quotation — this supplier quotation' in wb and "'X-Quotation-Id':doc?.id||''" in wb)
+js = (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8')
+check('1C37: earlier vehicles, customers and places come back as suggestions', 'Recently used' in js and 'trCustomers' in js and 'trPlaces' in js)
+check('1C37: one delegated set of listeners (no double clicks after a re-render)', 'function bind()' in js and js.count('host.addEventListener(') >= 5)
+check('1C37: Request sits inside WORKSPACE, under Quotation', '.viewtab[data-view="request"]{order:11!important}' in (ROOT / 'web' / 'left_nav.css').read_text(encoding='utf-8'))
+qt = (ROOT / 'backend' / 'quotation_templates.py').read_text(encoding='utf-8')
+check('1C37: the quotation library shows the vehicle itself, not “Lorry / truck”', "tags.add('Land transport')" in qt and 'vehicles.add(v' in qt)
 check('everything in English', not any('一' <= ch <= '鿿' for f in ('trip_requests.js', 'quotation_workbench.js', 'bm_history_chart.js', 'bm_lorry.js')
                                          for ch in (ROOT / 'web' / f).read_text(encoding='utf-8')))
 

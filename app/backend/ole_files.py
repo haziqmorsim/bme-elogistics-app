@@ -71,9 +71,10 @@ class Ole:
 
     def _sector(self, i):
         off = (i + 1) * self.ss
-        if off + self.ss > len(self.b):
+        if off >= len(self.b):
             raise OleError('Damaged file (sector out of range)')
-        return self.b[off:off + self.ss]
+        # 1C37: Excel often writes the last sector short (the file ends before a full 512 bytes) — pad it
+        return self.b[off:off + self.ss].ljust(self.ss, b'\0')
 
     def _chain(self, start, fat, size=None):
         out, s, seen = bytearray(), start, set()

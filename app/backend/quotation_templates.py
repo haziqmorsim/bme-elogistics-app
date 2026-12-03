@@ -87,6 +87,9 @@ def _plan_text(plan):
     return ', '.join(out)
 
 
+SUMMARY_VERSION = '1c37b'   # bump when summarize() changes, so the stored summaries are made again
+
+
 def summarize(doc_id, updated_at, doc):
     meta = doc.get('meta') or {}
     suppliers = [s for s in (doc.get('suppliers') or []) if isinstance(s, dict)]
@@ -107,12 +110,30 @@ def summarize(doc_id, updated_at, doc):
     tags = equipment_tags(blob)
     if re.search(r'\bMode:\s*(Truck|Lorry)', str(meta.get('cargo') or ''), re.I):
         lorry = True
-    if lorry or any(_LORRY.search(_plan_text(s.get('equipmentPlan'))) for s in suppliers):
-        tags.add('Lorry / truck')
+    # 1C37: the vehicles themselves ("20T 40ft", "50T crane", "35T low loader"), not a generic "Lorry / truck"
+    vehicles = set()
+    try:
+        import trip_requests
+        parts = re.split(r'[·,;/]|\band\b', str(meta.get('lorry') or ''))
+        parts += [' '.join(str(r.get(k) or '') for k in ('tonnage', 'lengthFt', 'container')) for r in rows if r.get('tonnage') or r.get('lengthFt')]
+        # the fee rows and the suppliers' equipment plans say it too ("Transportation 20T 40ft", "1 x 35T low loader")
+        parts += [str(r.get('name') or '') for r in rows if re.search(r'transport|lorry|truck|trailer|haulage|crane|low\s*loader|prime\s*mover|forklift', str(r.get('name') or ''), re.I)]
+        parts += [_plan_text(s.get('equipmentPlan')) for s in suppliers]
+        for part in parts:
+            v = trip_requests.lorry(re.sub(r'[×x]\s*\d+\s*$', '', part.strip()))
+            if v['known'] and v['sized'] and v['kind'] != 'container':
+                vehicles.add(v['label'])
+    except Exception:
+        vehicles = set()
+    if vehicles:
+        tags.update(vehicles)
+    elif lorry or any(_LORRY.search(_plan_text(s.get('equipmentPlan'))) for s in suppliers):
+        tags.add('Land transport')          # 1C37: the size is not written anywhere yet (was “Lorry / truck”)
     supplier_ids = {s.get('id') for s in suppliers}
     priced = sum(1 for r in rows for sid, b in (r.get('bids') or {}).items()
                  if sid in supplier_ids and isinstance(b, dict) and str(b.get('rate', '')).strip())
     return {
+        '_v': SUMMARY_VERSION,
         'id': doc_id, 'updatedAt': updated_at,
         'quotationNumber': doc.get('quotationNumber', ''),
         'status': quotation_board.current_status(doc),
@@ -184,7 +205,9 @@ def template_index():
                     lambda c: [list(r) for r in c.execute('SELECT id, updated_at, summary FROM bm_quote_template_summaries').fetchall()])
                 for doc_id, stamp, text in every:
                     if str(doc_id) in want and live.get(str(doc_id)) == stamp:
-                        refreshed[str(doc_id)] = (stamp, json.loads(text))
+                        got = json.loads(text)
+                        if got.get('_v') == SUMMARY_VERSION:          # 1C37: older summaries are made again once
+                            refreshed[str(doc_id)] = (stamp, got)
             except Exception:
                 try:
                     conn.rollback()
@@ -220,7 +243,7 @@ def template_index():
             current = _CACHE.get(doc_id)
             if current is None or summary[0] >= current[0]:
                 _CACHE[doc_id] = summary
-        items = [json.loads(json.dumps({k: v for k, v in _CACHE[doc_id][1].items() if k != '_skeleton'}))
+        items = [json.loads(json.dumps({k: v for k, v in _CACHE[doc_id][1].items() if k not in ('_skeleton', '_v')}))
                  for doc_id in live if doc_id in _CACHE]
     # "COMPLETE LOGISTIC SPECIALISTS SDN BHD" and "CLS" are the same supplier: when a long
     # name's initials equal a short name used elsewhere, group them under the short name.
@@ -262,7 +285,7 @@ SCENARIOS = [
     ('conv', 'Conventional vessel / barge', 'Break-bulk, barge or landing craft',
      lambda t: 'Conventional vessel / barge' in t),
     ('land', 'Lorry / low loader', 'Land transport only',
-     lambda t: 'Lorry / truck' in t or 'Low loader' in t),
+     lambda t: 'Lorry / truck' in t or 'Land transport' in t or 'Low loader' in t or any(re.search(r'\d(T|ft)\b|low loader|crane|trailer', x) for x in t)),
     ('air', 'Air freight', 'Air waybill shipments',
      lambda t: 'Air freight' in t),
     ('courier', 'Courier', 'Documents and small parcels',

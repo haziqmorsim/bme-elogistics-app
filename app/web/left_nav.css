@@ -276,6 +276,8 @@ body.bm-left-nav-ready:not(.bm-nav-minimized){padding-left:var(--bm-nav-width)!i
 #bmSideMenu .viewtabs > .viewtab{min-width:0!important;max-width:100%!important;box-sizing:border-box!important;flex:0 0 auto!important}
 #bmSideMenu .viewtabs > .bm-nav-group-head[data-group="workspace"]{order:10!important}
 #bmSideMenu .viewtabs > .viewtab[data-view="quotation"]{order:11!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="request"]{order:11!important}   /* 1C37: inside WORKSPACE, under Quotation */
+#bmSideMenu .viewtabs > .viewtab[data-view="workorder"]{order:11!important}
 #bmSideMenu .viewtabs > .viewtab[data-view="verification"]{order:12!important}
 #bmSideMenu .viewtabs > .viewtab[data-view="journey"]{order:13!important}
 #bmSideMenu .viewtabs > .viewtab[data-view="supplier"]{order:14!important}

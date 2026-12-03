@@ -1253,6 +1253,14 @@ class Handler(SimpleHTTPRequestHandler):
         url=urlsplit(self.path).path
         if url.startswith('/api/auth/'):return self._auth_api_safe('DELETE',url)
         if self._auth_gate('DELETE',url):return
+        wd=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})',url)
+        if wd:
+            import workorders
+            u=self._current_user()
+            if u['role'] not in ('admin','coo') and not access.allowed(u,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access is required for work orders'})
+            try:return self.respond(200,workorders.delete(wd.group(1),u))
+            except workorders.Conflict as exc:return self.respond(409,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
         tm=re.fullmatch(r'/api/quotation-trips/([a-fA-F0-9-]{36})',url)
         if tm:
             import trip_requests
@@ -1481,6 +1489,17 @@ class Handler(SimpleHTTPRequestHandler):
             # V164A: learned supplier wording -> quotation fee row (wording only, never prices).
             import quotation_fee_alias
             return self.respond(200,{'aliases':quotation_fee_alias.list_aliases()})
+        if url.startswith('/api/quotation-workorders'):
+            # 1C37 · Work Orders (same access as Quotation)
+            import workorders
+            try:
+                if url=='/api/quotation-workorders':return self.respond(200,{'orders':workorders.list_orders(),'nextNumber':workorders.next_number()})
+                if url=='/api/quotation-workorders/settings':return self.respond(200,workorders.get_settings())
+                if url=='/api/quotation-workorders/vendors':return self.respond(200,{'vendors':workorders.vendors()})
+                wm=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})',url)
+                if wm:return self.respond(200,{'order':workorders.get(wm.group(1))})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            return self.respond(404,{'error':'Not found'})
         if url=='/api/quotation-trips':
             import trip_requests
             return self.respond(200,{'trips':trip_requests.list_trips()})
@@ -2370,6 +2389,29 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'alternates':quote_pages.alternates_for(req.get('ref'))})
             except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+        if url.startswith('/api/quotation-workorders'):
+            # 1C37 · Work Orders: save / issue / revise / cancel, the letterhead & terms, and the Excel import
+            import workorders
+            if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
+                return self.respond(403,{'error':'Quotation Edit access is required for work orders'})
+            try:
+                if url=='/api/quotation-workorders/import':
+                    n=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<n<=15*1024*1024:return self.respond(413,{'error':'The Excel file must be under 15 MB'})
+                    return self.respond(200,workorders.import_excel(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))))
+                req=self._json_body(2000000)
+                if url=='/api/quotation-workorders':return self.respond(200,{'order':workorders.save(req,user)})
+                if url=='/api/quotation-workorders/settings':return self.respond(200,workorders.save_settings(req,user))
+                wm=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/(issue|revise|cancel)',url)
+                if wm:
+                    wid,act=wm.groups()
+                    if act=='issue':return self.respond(200,{'order':workorders.issue(wid,user)})
+                    if act=='revise':return self.respond(200,{'order':workorders.revise(wid,req.get('reason'),user)})
+                    return self.respond(200,{'order':workorders.cancel(wid,req.get('reason'),user)})
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except workorders.Conflict as exc:return self.respond(409,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-trips'):
             # 1C36 · Request (trips) + the register of supplier quotations already used
             import trip_requests

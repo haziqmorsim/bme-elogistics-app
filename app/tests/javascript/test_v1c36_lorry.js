@@ -9,7 +9,7 @@ const cases=[['20T 40ft','lorry','20T 40ft'],['40 ft, below 22T','lorry','22T 40
  ['12m flatbed trailer','flatbed','39ft flatbed'],["Prime mover + 40' trailer",'primemover','40ft prime mover'],['35T low loader 3-axle','lowloader','35T low loader 3-axle'],
  ['40HC container','container','40HC container'],["20' GP",'container','20GP container'],['50T mobile crane','crane','50T crane'],
  ['lorry crane (HIAB) 10T','hiab','10T lorry crane (HIAB)'],['10-wheeler','lorry','10-wheeler'],['box van 1T','boxvan','1T box van'],
- ['tipper','tipper','tipper'],['5T forklift','forklift','5T forklift'],['45ft extendable trailer','trailer','45ft trailer']];
+ ['tipper','tipper','tipper'],['5T forklift','forklift','5T forklift'],['45ft extendable trailer','trailer','45ft extendable trailer']];
 for(const [t,k,l] of cases){const p=P(t);check('parse '+t,p.kind===k&&p.label===l&&p.known,p)}
 check('words only stays free text',!P('Example brand NPR open').known&&P('Example brand NPR open').words.includes('npr'));
 // fitting

@@ -38,7 +38,7 @@ const I={
 };
 let host=null,S=null;
 const blankTrip=()=>({id:'',customer:'',project:'',origin:'Boilermech, Subang',destination:'',validUntil:'',lorries:[{type:'',qty:1}],notes:''});
-function reset(){S={trips:[],loaded:false,filter:'all',q:'',trip:null,form:blankTrip(),step:1,similar:null,quotes:[],picks:{},histTab:0,hist:{},band:false,busy:'',mobileDetail:false,aiOn:null}}
+function reset(){S={trips:[],loaded:false,filter:'all',sort:'recent',q:'',trip:null,form:blankTrip(),step:1,similar:null,quotes:[],picks:{},histTab:0,hist:{},band:false,busy:'',mobileDetail:false,aiOn:null}}
 
 async function api(path,opt={}){
   const o={cache:'no-store',credentials:'same-origin',...opt};
@@ -53,9 +53,10 @@ const me=()=>window.BM_CURRENT_USER||{};
 const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&u.permissions.quotation==='edit')||!u.permissions};
 
 /* ───────── page ───────── */
-function mount(el){host=el;reset();el.innerHTML='';el.classList.add('tr-app');render();refresh()}
+function mount(el){host=el;reset();el.innerHTML='';el.classList.add('tr-app');bind();render();refresh()}
 async function refresh(){
   try{const d=await api('/api/quotation-trips');S.trips=d.trips||[];S.loaded=true}catch(e){S.loaded=true;S.loadError=e.message}
+  if(!S.qlib)api('/api/quotation-board/templates').then(d=>{S.qlib=(d.templates||d.quotations||[]).map(x=>({customer:x.customer,origin:x.origin,destination:x.destination,vehicles:(x.equipment||[]).filter(e=>L().parse(e).known&&!/^\d+(GP|HC|OT|FR|RF|TK)/.test(e))}))}).catch(()=>{S.qlib=[]});
   if(S.trip){const t=S.trips.find(x=>x.id===S.trip.id);if(t)S.trip=t}
   render();
 }
@@ -87,25 +88,38 @@ function render(){
 }
 function listHtml(){
   const q=S.q.trim().toLowerCase();
-  let t=S.trips.filter(x=>S.filter==='all'||(S.filter==='open'?!x.quotationId:!!x.quotationId));
+  const open=S.trips.filter(x=>!x.quotationId),quoted=S.trips.filter(x=>x.quotationId);
+  let t=S.filter==='open'?open:S.filter==='quoted'?quoted:S.trips.slice();
   if(q)t=t.filter(x=>[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,...(x.lorries||[]).map(l=>l.type)].join(' ').toLowerCase().includes(q));
-  const chip=(k,label,n)=>`<button type="button" class="tr-chip ${S.filter===k?'on':''}" data-filter="${k}">${label}<span>${n}</span></button>`;
-  let h=`<div class="tr-list-head"><label class="tr-search">${I.search}<input type="search" placeholder="Search customer, place, lorry, T-no…" value="${esc(S.q)}" data-search aria-label="Search trips"></label>
-    <div class="tr-chips">${chip('all','All',S.trips.length)}${chip('open','Open',S.trips.filter(x=>!x.quotationId).length)}${chip('quoted','Quoted',S.trips.filter(x=>x.quotationId).length)}</div></div><div class="tr-cards">`;
+  if(S.sort==='validity')t.sort((a,b)=>String(a.validUntil||'9999').localeCompare(String(b.validUntil||'9999')));
+  else if(S.sort==='customer')t.sort((a,b)=>String(a.customer).localeCompare(String(b.customer)));
+  const seg=(k,label,n)=>`<button type="button" class="tr-seg-btn ${S.filter===k?'on':''}" data-filter="${k}" aria-pressed="${S.filter===k}">${label}<span>${n}</span></button>`;
+  const sortBtn=(k,label)=>`<button type="button" class="${(S.sort||'recent')===k?'on':''}" data-sort="${k}">${label}</button>`;
+  let h=`<div class="tr-list-panel">
+    <div class="tr-list-title"><div><h3>Trips</h3><small>${S.trips.length} request${S.trips.length===1?'':'s'} · ${open.length} open</small></div>
+      <div class="tr-sort" role="group" aria-label="Sort">${sortBtn('recent','Recent')}${sortBtn('validity','Validity')}${sortBtn('customer','A–Z')}</div></div>
+    <label class="tr-search">${I.search}<input type="search" placeholder="Search customer, place, vehicle, T-no…" value="${esc(S.q)}" data-search aria-label="Search trips" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important">${S.q?`<button type="button" class="tr-search-x" data-act="clearsearch" aria-label="Clear search">${I.x}</button>`:''}</label>
+    <div class="tr-seg" role="group" aria-label="Show">${seg('all','All',S.trips.length)}${seg('open','Open',open.length)}${seg('quoted','Quoted',quoted.length)}</div>
+    <div class="tr-cards">`;
   if(!S.loaded)h+='<div class="tr-skel"></div><div class="tr-skel"></div><div class="tr-skel"></div>';
-  else if(S.loadError)h+=`<div class="tr-empty-list">${esc(S.loadError)}</div>`;
-  else if(!t.length)h+=`<div class="tr-empty-list">${S.trips.length?'No trip matches this search.':'No trips yet.<br><small>Start with “New trip” — customer, from, to, validity and the lorries.</small>'}</div>`;
+  else if(S.loadError)h+=`<div class="tr-empty-list bad">${I.warn}<span>${esc(S.loadError)}</span></div>`;
+  else if(!t.length)h+=S.trips.length?`<div class="tr-empty-list">${I.search}<b>No trip matches</b><span>Try another word, or show all trips.</span></div>`
+    :`<div class="tr-empty-list">${I.truck}<b>No trips yet</b><span>Request the first trip — customer, from, to, validity and the vehicles.</span>${canEdit()?`<button type="button" class="tr-btn primary sm" data-act="new">${I.plus}<span>New trip</span></button>`:''}</div>`;
+  let lastGroup='';
   for(const x of t){
-    const d=daysLeft(x.validUntil);const tone=d==null?'':d<0?'bad':d<=7?'warn':'';
-    h+=`<button type="button" class="tr-card ${S.trip&&S.trip.id===x.id?'on':''}" data-trip="${esc(x.id)}">
+    const d=daysLeft(x.validUntil);const tone=x.quotationId?'done':d!=null&&d<0?'bad':d!=null&&d<=7?'warn':'open';
+    if(!q&&(S.sort||'recent')==='recent'){const age=Math.floor((Date.now()-Date.parse(x.createdAt||x.updatedAt||0))/864e5);const g=age<1?'Today':age<7?'This week':age<31?'This month':'Earlier';
+      if(g!==lastGroup){h+=`<div class="tr-group">${g}</div>`;lastGroup=g}}
+    const ls=x.lorries||[];
+    h+=`<button type="button" class="tr-card tone-${tone} ${S.trip&&S.trip.id===x.id?'on':''}" data-trip="${esc(x.id)}" aria-current="${S.trip&&S.trip.id===x.id}">
       <div class="tr-card-top"><span class="tr-no">${esc(x.tripNo||'')}</span>${statusChip(x)}</div>
       <b class="tr-card-cust">${esc(x.customer)}</b>
-      <div class="tr-card-route"><span>${esc(x.origin)}</span><i>→</i><span>${esc(x.destination)}</span></div>
-      <div class="tr-card-foot"><div class="tr-pills">${(x.lorries||[]).map(l=>`<span class="tr-pill">${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}</div>
-      ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired':'Valid to'} ${fmtDate(x.validUntil)}</span>`:''}</div>
+      <div class="tr-card-route"><i class="dot a"></i><span title="${esc(x.origin)}">${esc(x.origin)}</span><i class="line"></i><i class="dot b"></i><span title="${esc(x.destination)}">${esc(x.destination)}</span></div>
+      <div class="tr-card-foot"><div class="tr-pills">${ls.slice(0,3).map(l=>`<span class="tr-pill">${vIcon(L().parse(l.type)).replace(/width="18" height="18"/,'width="12" height="12"')}${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}${ls.length>3?`<span class="tr-pill more">+${ls.length-3}</span>`:''}</div>
+      ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired '+fmtDate(x.validUntil):d===0?'Valid until today':d<=7?d+' day'+(d>1?'s':'')+' left':'Valid to '+fmtDate(x.validUntil)}</span>`:''}</div>
     </button>`;
   }
-  return h+'</div>';
+  return h+'</div></div>';
 }
 function statusChip(x){
   if(x.quotationId)return `<span class="tr-status done">${I.check}${esc(x.quotationNumber||'Quotation')}</span>`;
@@ -128,28 +142,56 @@ function detailHtml(){
   else h+=historyHtml();
   return h;
 }
+/* what was written before comes back as a suggestion: customers, places and vehicles of earlier trips and quotations,
+   the most used first */
+function memo(){
+  if(S._memo&&S._memoAt===S.trips.length+':'+(S.qlib||[]).length)return S._memo;
+  const count=(list)=>{const m=new Map();for(const v of list){const k=String(v||'').trim();if(!k)continue;const key=k.toLowerCase();const o=m.get(key);if(o)o.n++;else m.set(key,{v:k,n:1})}return [...m.values()].sort((a,b)=>b.n-a.n||a.v.localeCompare(b.v)).map(x=>x.v)};
+  const q=S.qlib||[];
+  const veh=[];for(const t of S.trips)for(const l of t.lorries||[])veh.push(l.type);
+  for(const x of q)for(const e of x.vehicles||[])veh.push(e);
+  S._memo={customers:count([...S.trips.map(t=>t.customer),...q.map(x=>x.customer)]).slice(0,300),
+    places:count([...S.trips.flatMap(t=>[t.origin,t.destination]),...q.flatMap(x=>[x.origin,x.destination])]).slice(0,400),
+    // only whole vehicle types ("20T 40ft", "50T crane", "40HC container") — not a lone "10T" or "40ft"
+    vehicles:count(veh.map(v=>{const p=L().parse(v);return p.known?((p.feet!=null&&p.tonnes!=null)||(p.kind&&p.kind!=='lorry')||p.container||p.wheels!=null?p.label:''):(String(v).trim().length>3?String(v).trim():'')})).slice(0,40)};
+  S._memoAt=S.trips.length+':'+q.length;return S._memo;
+}
+function presetsHtml(){
+  const recent=memo().vehicles.slice(0,12);
+  const groups=[...(recent.length?[{group:'Recently used',items:recent}]:[]),...L().PRESETS];
+  const tab=groups.some(g=>g.group===S.presetTab)?S.presetTab:groups[0].group;
+  return `<div class="tr-presets-wrap"><button type="button" class="tr-btn ghost sm" data-act="addlorry">${I.plus}<span>Add vehicle</span></button>
+    <div class="tr-presets"><div class="tr-preset-tabs" role="tablist" aria-label="Quick add">${groups.map(g=>`<button type="button" role="tab" aria-selected="${g.group===tab}" class="${g.group===tab?'on':''}" data-ptab="${esc(g.group)}">${g.group==='Recently used'?I.spark:''}${esc(g.group)}</button>`).join('')}</div>
+    <div class="tr-preset-items">${groups.find(g=>g.group===tab).items.map(p=>{const sp=L().parse(p);return `<button type="button" class="tr-preset" data-preset="${esc(p)}">${vIcon(sp).replace(/width="18" height="18"/,'width="13" height="13"')}${esc(String(p).charAt(0).toUpperCase()+String(p).slice(1))}</button>`}).join('')}</div></div></div>`;
+}
+function canDelete(t){const u=me();return canEdit()&&(!t.createdByUserId||t.createdByUserId===u.id||['manager','admin','coo'].includes(u.role))}
 function emptyDetail(){
   return `<div class="tr-blank"><div class="tr-blank-art">${I.truck}</div><h2>Pick a trip, or request a new one</h2>
   <p>A trip keeps the customer, the route, the validity date and the lorries together. It becomes a small database: next time the same route or lorry comes up, the earlier trips, quotations and prices are right there.</p>
-  <button type="button" class="tr-btn primary" data-act="new" ${canEdit()?'':'disabled'}>${I.plus}<span>New trip</span></button></div>`;
+  <button type="button" class="tr-btn primary" data-act="new" ${canEdit()?'':'disabled'}>${I.plus}<span>New trip</span></button>
+  <div class="tr-blank-tiles">
+    <div class="tr-blank-tile"><i>${I.copy}</i><b>Reuse what was quoted</b><span>Earlier trips and quotations of the same customer or route (either direction) come first.</span></div>
+    <div class="tr-blank-tile"><i>${I.truck}</i><b>Rates fall into place</b><span>Drop the suppliers’ quotations — each vehicle gets the fitting rate: same kind, same length, enough tonnes.</span></div>
+    <div class="tr-blank-tile"><i>${I.spark}</i><b>Price history</b><span>Every supplier’s earlier price for the same route and vehicle, one supplier at a time.</span></div>
+  </div></div>`;
 }
 function tripForm(){
   const f=S.form;const ro=!canEdit()||(S.trip&&S.trip.quotationId&&me().role!=='admin');
   const lor=f.lorries.map((l,i)=>{const p=L().parse(l.type);const words=l.type&&!p.known;return `<div class="tr-lorry ${words?'words':''}" data-lorry="${i}">
     <span class="tr-lorry-ico">${vIcon(p)}</span>
     <input data-lf="type" value="${esc(l.type)}" list="trLorryTypes" placeholder="e.g. 20T 40ft · 40HC container · 50T crane" aria-label="Vehicle ${i+1}" ${ro?'disabled':''}>
-    <div class="tr-qty"><button type="button" data-qty="-1" aria-label="Fewer" ${ro?'disabled':''}>−</button><input data-lf="qty" type="number" min="1" max="99" value="${l.qty||1}" aria-label="Number of lorries" ${ro?'disabled':''}><button type="button" data-qty="1" aria-label="More" ${ro?'disabled':''}>+</button></div>
+    <div class="tr-qty"><button type="button" data-qty="-1" aria-label="Fewer" ${ro?'disabled':''}>−</button><input data-lf="qty" type="number" min="1" max="99" value="${l.qty||1}" aria-label="Number of vehicles" ${ro?'disabled':''} style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;border-radius:0!important;width:42px!important;text-align:center"><button type="button" data-qty="1" aria-label="More" ${ro?'disabled':''}>+</button></div>
     <span class="tr-lorry-read" title="${words?'Not a size or vehicle type the system knows — it is matched by its words':''}">${words?'Matched by its words':p.known?`<b>${esc(p.label)}</b>${p.kind&&p.kind!=='lorry'?'':p.sized?'':' · add tonnes / feet'}`:''}</span>
     ${f.lorries.length>1&&!ro?`<button type="button" class="tr-icon" data-rmlorry="${i}" aria-label="Remove lorry">${I.x}</button>`:''}</div>`}).join('');
   return `<form class="tr-form" data-form novalidate>
     <div class="tr-grid">
-      <label class="tr-field"><span>Customer <em>*</em></span><input name="customer" value="${esc(f.customer)}" placeholder="Customer / oil mill" required ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>Customer <em>*</em></span><input name="customer" value="${esc(f.customer)}" placeholder="Customer / oil mill" list="trCustomers" autocomplete="off" required ${ro?'disabled':''}></label>
       <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" ${ro?'disabled':''}></label>
     </div>
     <div class="tr-route">
-      <label class="tr-field"><span>From <em>*</em></span><input name="origin" value="${esc(f.origin)}" placeholder="Pick-up place" required ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>From <em>*</em></span><input name="origin" value="${esc(f.origin)}" placeholder="Pick-up place" list="trPlaces" autocomplete="off" required ${ro?'disabled':''}></label>
       <button type="button" class="tr-swap" data-act="swap" aria-label="Swap from and to" ${ro?'disabled':''}>${I.swap}</button>
-      <label class="tr-field"><span>To <em>*</em></span><input name="destination" value="${esc(f.destination)}" placeholder="Delivery place" required ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>To <em>*</em></span><input name="destination" value="${esc(f.destination)}" placeholder="Delivery place" list="trPlaces" autocomplete="off" required ${ro?'disabled':''}></label>
     </div>
     <div class="tr-grid">
       <label class="tr-field"><span>Validity date</span><input type="date" name="validUntil" value="${esc(f.validUntil)}" ${ro?'disabled':''}></label>
@@ -157,11 +199,11 @@ function tripForm(){
     </div>
     <div class="tr-block"><div class="tr-block-head"><h3>Lorries &amp; vehicles</h3><small>One line per vehicle type — lorry, trailer, low loader, container, crane… with its tonnes / feet</small></div>
       <div class="tr-lorries">${lor}</div>
-      ${ro?'':`<div class="tr-presets-wrap"><button type="button" class="tr-btn ghost sm" data-act="addlorry">${I.plus}<span>Add vehicle</span></button>
-        <div class="tr-presets">${L().PRESETS.map(g=>`<div class="tr-preset-group"><span class="tr-presets-label">${esc(g.group)}</span>${g.items.map(p=>`<button type="button" class="tr-preset" data-preset="${esc(p)}">${esc(p)}</button>`).join('')}</div>`).join('')}</div></div>`}
-      <datalist id="trLorryTypes">${L().PRESETS.flatMap(g=>g.items).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
+      ${ro?'':presetsHtml()}
+      <datalist id="trLorryTypes">${[...memo().vehicles,...L().PRESETS.flatMap(g=>g.items)].filter((v,i,a)=>a.indexOf(v)===i).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
     </div>
-    <div class="tr-actions">${S.trip&&!ro?`<button type="button" class="tr-btn danger ghost" data-act="delete">Delete trip</button>`:'<span></span>'}
+    <datalist id="trCustomers">${memo().customers.map(v=>`<option value="${esc(v)}">`).join('')}</datalist><datalist id="trPlaces">${memo().places.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
+    <div class="tr-actions">${S.trip&&canDelete(S.trip)?`<button type="button" class="tr-btn danger ghost" data-act="delete">Delete trip</button>`:'<span></span>'}
       ${ro?(S.trip?`<button type="button" class="tr-btn primary" data-step="2">Next · Reuse</button>`:''):`<button type="submit" class="tr-btn primary" ${S.busy?'disabled':''}>${S.busy==='save'?'<span class="tr-spin"></span>Saving…':(S.trip?'Save & find matches':'Request trip & find matches')}</button>`}</div>
   </form>`;
 }
@@ -243,7 +285,7 @@ function fileCard(q,i){
   if(q.state==='error')return `<div class="tr-file bad">${head}<small>${esc(q.error)}</small></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
   if(q.state==='used'){const u=q.used[0]||{};return `<div class="tr-file used">${head}<div class="tr-used">${I.ban}<div><b>Duplicate quotation — already used, it cannot be used again</b><span>This supplier quotation${u.quoteRef?' ('+esc(u.quoteRef)+')':''} was already used in <button type="button" class="tr-link" data-openq="${esc(u.quotationId)}">${esc(u.quotationNumber||'another quotation')}</button>${u.project?' · '+esc(u.project):''} on ${fmtDate(String(u.usedAt||'').slice(0,10))} (${esc(u.match)}). Each supplier quotation can be used for one quotation only.</span></div></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`}
   const n=q.offers.filter(o=>!o.extra).length;
-  return `<div class="tr-file ready">${head}<div class="tr-file-meta"><label class="tr-inline"><span>Supplier</span><input value="${esc(q.supplier)}" data-sup="${i}" aria-label="Supplier name"></label>${q.ref?`<span class="tr-tag">Ref ${esc(q.ref)}</span>`:''}${q.sst?`<span class="tr-tag">SST ${q.sst}%</span>`:''}<span class="tr-tag ${n?'good':'warn'}">${n} vehicle rate${n===1?'':'s'}${q.ai?' · AI read':''}</span></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
+  return `<div class="tr-file ready">${head}<div class="tr-file-meta"><label class="tr-inline"><span>Supplier</span><input value="${esc(q.supplier)}" data-supname="${i}" aria-label="Supplier name"></label>${q.ref?`<span class="tr-tag">Ref ${esc(q.ref)}</span>`:''}${q.sst?`<span class="tr-tag">SST ${q.sst}%</span>`:''}<span class="tr-tag ${n?'good':'warn'}">${n} vehicle rate${n===1?'':'s'}${q.ai?' · AI read':''}</span></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
 }
 /* the pick for one supplier and one requested lorry (user's choice remembered per file) */
 function pickFor(q,wi,spec){
@@ -412,36 +454,58 @@ async function deleteTrip(){
   try{await api('/api/quotation-trips/'+encodeURIComponent(t.id),{method:'DELETE'});S.trips=S.trips.filter(x=>x.id!==t.id);S.trip=null;S.editing=false;S.mobileDetail=false;toast('Trip deleted');render()}
   catch(e){toast(esc(e.message),'bad')}
 }
-function wire(){
-  const on=(sel,ev,fn)=>host.querySelectorAll(sel).forEach(e=>e.addEventListener(ev,fn));
-  on('[data-act="new"]','click',()=>{S.trip=null;S.form=blankTrip();S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)});
-  on('[data-act="back"]','click',()=>{S.mobileDetail=false;if(!S.trip){S.editing=false}render()});
-  on('[data-trip]','click',e=>openTrip(e.currentTarget.dataset.trip));
-  on('[data-filter]','click',e=>{S.filter=e.currentTarget.dataset.filter;render()});
-  const s=host.querySelector('[data-search]');if(s)s.addEventListener('input',()=>{S.q=s.value;const pos=s.selectionStart;host.querySelector('.tr-list').innerHTML=listHtml();wire();const n=host.querySelector('[data-search]');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}});
-  on('[data-step]','click',e=>{const n=+e.currentTarget.dataset.step;if(!S.trip&&n>1)return;if(S.step===1)readForm();S.step=n;if(n===2&&!S.similar)loadSimilar();render()});
-  const f=host.querySelector('[data-form]');if(f)f.addEventListener('submit',e=>{e.preventDefault();saveTrip()});
-  on('[data-act="swap"]','click',()=>{readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];render()});
-  on('[data-act="addlorry"]','click',()=>{readForm();S.form.lorries.push({type:'',qty:1});render();const ins=host.querySelectorAll('[data-lf="type"]');ins[ins.length-1]?.focus()});
-  on('[data-preset]','click',e=>{readForm();const v=e.currentTarget.dataset.preset;const ex=S.form.lorries.find(l=>L().key(L().parse(l.type))===L().key(L().parse(v)));if(ex)ex.qty=(ex.qty||1)+1;else{const empty=S.form.lorries.find(l=>!String(l.type).trim());if(empty)empty.type=v;else S.form.lorries.push({type:v,qty:1})}render()});
-  on('[data-rmlorry]','click',e=>{readForm();S.form.lorries.splice(+e.currentTarget.dataset.rmlorry,1);render()});
-  on('[data-qty]','click',e=>{readForm();const row=e.currentTarget.closest('[data-lorry]');const l=S.form.lorries[+row.dataset.lorry];l.qty=Math.max(1,Math.min(99,(l.qty||1)+(+e.currentTarget.dataset.qty)));render()});
-  on('[data-lf="type"]','change',()=>{readForm();render()});
-  on('[data-act="delete"]','click',deleteTrip);
-  on('[data-openq]','click',e=>{e.preventDefault();openQuotation(e.currentTarget.dataset.openq)});
-  on('[data-reuse]','click',e=>reuse(e.currentTarget.dataset.reuse));
-  on('[data-act="create"]','click',createQuotation);
-  const fi=host.querySelector('[data-files]');if(fi)fi.addEventListener('change',()=>{addFiles([...fi.files]);fi.value=''});
-  const dz=host.querySelector('[data-drop]');
-  if(dz){['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
-    dz.addEventListener('drop',e=>{const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)addFiles(fs)});
-    dz.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}})}
-  on('[data-rmq]','click',e=>{S.quotes.splice(+e.currentTarget.dataset.rmq,1);render()});
-  on('[data-sup]','change',e=>{const q=S.quotes[+e.currentTarget.dataset.sup];if(q){q.supplier=e.currentTarget.value.trim();render()}});
-  on('[data-pick]','change',e=>{const [qi,wi]=e.currentTarget.dataset.pick.split(':').map(Number);const q=S.quotes.filter(x=>x.state==='ready')[qi];const v=e.currentTarget.value;
-    const k=q.key+':'+wi;S.picks[k]={...(S.picks[k]||{}),sel:v==='manual'||v==='none'?v:+v};render();if(v==='manual')host.querySelector(`[data-manual="${qi}:${wi}"]`)?.focus()});
-  on('[data-manual]','change',e=>{const [qi,wi]=e.currentTarget.dataset.manual.split(':').map(Number);const q=S.quotes.filter(x=>x.state==='ready')[qi];const k=q.key+':'+wi;const v=parseFloat(e.currentTarget.value);S.picks[k]={sel:'manual',manual:v>0?Math.round(v*100)/100:null};render()});
-  on('[data-htab]','click',e=>{S.histTab=+e.currentTarget.dataset.htab;render()});
+function refreshLorryRow(row){
+  if(!row)return;const l=S.form.lorries[+row.dataset.lorry];if(!l)return;const p=L().parse(l.type);const words=l.type&&!p.known;
+  row.classList.toggle('words',!!words);
+  const ico=row.querySelector('.tr-lorry-ico');if(ico)ico.innerHTML=vIcon(p);
+  const rd=row.querySelector('.tr-lorry-read');if(rd){rd.title=words?'Not a size or vehicle type the system knows — it is matched by its words':'';rd.innerHTML=words?'Matched by its words':p.known?`<b>${esc(p.label)}</b>${p.kind&&p.kind!=='lorry'?'':p.sized?'':' · add tonnes / feet'}`:''}
+}
+function wire(){/* 1C37: every handler is delegated once from the page (see bind) — nothing to attach after a render */}
+// one set of listeners for the whole page: a re-render never adds a second handler to anything
+function bind(){
+  host.addEventListener('click',e=>{
+    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-openq],[data-reuse],[data-rmq],[data-htab],[data-sort]');
+    if(!t||!host.contains(t)||t.disabled)return;
+    const d=t.dataset;
+    if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
+    if(d.act==='new'){S.trip=null;S.form=blankTrip();S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)}
+    else if(d.act==='back'){S.mobileDetail=false;if(!S.trip)S.editing=false;render()}
+    else if(d.act==='swap'){readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];render()}
+    else if(d.act==='addlorry'){readForm();S.form.lorries.push({type:'',qty:1});render();const ins=host.querySelectorAll('[data-lf="type"]');ins[ins.length-1]?.focus()}
+    else if(d.act==='delete')deleteTrip();
+    else if(d.act==='create')createQuotation();
+    else if(d.act==='clearsearch'){S.q='';render()}
+    else if(d.trip!==undefined&&!t.closest('.bmhc'))openTrip(d.trip);
+    else if(d.filter!==undefined){S.filter=d.filter;render()}
+    else if(d.sort!==undefined){S.sort=d.sort;render()}
+    else if(d.step!==undefined){const n=+d.step;if(!S.trip&&n>1)return;if(S.step===1)readForm();S.step=n;if(n===2&&!S.similar)loadSimilar();render()}
+    else if(d.preset!==undefined){readForm();const v=d.preset;const ex=S.form.lorries.find(l=>L().key(L().parse(l.type))===L().key(L().parse(v)));if(ex)ex.qty=(ex.qty||1)+1;else{const empty=S.form.lorries.find(l=>!String(l.type).trim());if(empty)empty.type=v;else S.form.lorries.push({type:v,qty:1})}render()}
+    else if(d.rmlorry!==undefined){readForm();S.form.lorries.splice(+d.rmlorry,1);render()}
+    else if(d.qty!==undefined){readForm();const row=t.closest('[data-lorry]');const l=S.form.lorries[+row.dataset.lorry];l.qty=Math.max(1,Math.min(99,(l.qty||1)+(+d.qty)));render()}
+    else if(d.openq!==undefined){e.preventDefault();openQuotation(d.openq)}
+    else if(d.reuse!==undefined)reuse(d.reuse);
+    else if(d.rmq!==undefined){S.quotes.splice(+d.rmq,1);render()}
+    else if(d.htab!==undefined){S.histTab=+d.htab;render()}
+  });
+  host.addEventListener('input',e=>{
+    const s=e.target.closest('[data-search]');if(!s)return;
+    S.q=s.value;const pos=s.selectionStart;const list=host.querySelector('.tr-list');if(!list)return;list.innerHTML=listHtml();
+    const n=host.querySelector('[data-search]');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}
+  });
+  host.addEventListener('change',e=>{
+    const t=e.target;const d=t.dataset||{};
+    if(d.lf==='type'){readForm();refreshLorryRow(t.closest('[data-lorry]'))}   // no re-render: a click that caused this blur must still land
+    else if(d.files!==undefined){addFiles([...t.files]);t.value=''}
+    else if(d.supname!==undefined){const q=S.quotes[+d.supname];if(q){q.supplier=t.value.trim();render()}}
+    else if(d.pick!==undefined){const [qi,wi]=d.pick.split(':').map(Number);const q=S.quotes.filter(x=>x.state==='ready')[qi];const v=t.value;
+      const k=q.key+':'+wi;S.picks[k]={...(S.picks[k]||{}),sel:v==='manual'||v==='none'?v:+v};render();if(v==='manual')host.querySelector(`[data-manual="${qi}:${wi}"]`)?.focus()}
+    else if(d.manual!==undefined){const [qi,wi]=d.manual.split(':').map(Number);const q=S.quotes.filter(x=>x.state==='ready')[qi];const k=q.key+':'+wi;const v=parseFloat(t.value);S.picks[k]={sel:'manual',manual:v>0?Math.round(v*100)/100:null};render()}
+  });
+  host.addEventListener('submit',e=>{if(e.target.matches('[data-form]')){e.preventDefault();saveTrip()}});
+  ['dragenter','dragover'].forEach(ev=>host.addEventListener(ev,e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(dz){e.preventDefault();dz.classList.add('over')}}));
+  host.addEventListener('dragleave',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(dz&&!dz.contains(e.relatedTarget))dz.classList.remove('over')});
+  host.addEventListener('drop',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(!dz)return;e.preventDefault();dz.classList.remove('over');const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)addFiles(fs)});
+  host.addEventListener('keydown',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(dz&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dz.querySelector('[data-files]')?.click()}});
 }
 window.BMTripRequests={mount,refresh:()=>host&&refresh()};
 })();

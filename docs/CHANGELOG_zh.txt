@@ -1388,6 +1388,17 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 37 版（1C37）——Request 再做好：
+         - 侧栏的 Request 现在在 WORKSPACE 里面（Quotation 下面），不再跑到 WORKSPACE 上面。
+         - 左边的 Trips 列表重新设计：标题、排序（Recent / Validity / A–Z）、搜索（可清除）、All / Open / Quoted 切换、
+           按 Today / This week / Earlier 分组；每张卡左边一条颜色（蓝 = open、绿 = 已有 quotation、黄 = 7 天内到期、
+           红 = 已过期），路线、车辆（带图标）、还剩几天。右边没选 trip 时有三张说明卡。
+         - 车辆快速选择：分页签（Recently used / Lorry / Trailer / Container / Crane & lifting / Other），选项更多；
+           以前写过的车辆、客户、地点会记住，下次打字时自动跳出来（从以前的 trip 和 quotation 取）。
+         - 修正：改车辆名字后马上按 “+” 或快速选项，第一下会没反应（现在一定有反应）；重画画面不再重复绑定按钮。
+         - Quotation 列表卡片不再写 “Lorry / truck”，改写车辆本身（例如 20T 40ft、50T crane、35T low loader），
+           完全没写尺寸的才写 “Land transport”。
+         - 旧的 .xls 文件结尾不满一格时也读得到（以前会说文件坏了）。
        · 第 36 版（1C36）——两级审批；新的 Request · Trips；车辆报价自动对应；历史价格图；同一份报价不能重复用；Vercel 用量：
          - 审批只剩两级：1 · Prepared By（user 送给 manager）→ 2 · Approved By（manager 批准 = finalize 并锁住）。
            COO 只剩一个 Review 按钮；按了之后 quotation 显示 “COO Reviewed”。AI Verification 也一样（manager 批准，COO review）。

@@ -102,7 +102,7 @@ def lorry(text):
         kind = 'lorry'
     parts = [(_g(tonnes) + 'T') if tonnes is not None else '',
              (container + ('ft' if len(container) == 2 else '') + ' container') if container else ((_g(feet) + 'ft') if feet is not None else ''),
-             KIND_LABEL[kind] if kind and kind not in ('lorry', 'container') else '',
+             ('extendable trailer' if kind == 'trailer' and re.search(r'extendable', s, re.I) else KIND_LABEL[kind]) if kind and kind not in ('lorry', 'container') else '',
              ('%d-wheeler' % wheels) if wheels else '', ('%d-axle' % axles) if axles else '']
     known = (feet is not None or tonnes is not None or bool(container) or wheels is not None or (bool(kind) and kind != 'lorry')
              or (kind == 'lorry' and bool(re.search(r'\b(lorry|truck|tonner)\b', s, re.I))))
@@ -277,8 +277,11 @@ def delete(trip_id, actor):
         if not row:
             raise KeyError('Trip not found')
         trip = json.loads(row[0])
-        if trip.get('quotationId') and (actor or {}).get('role') != 'admin':
-            raise PermissionError('This trip already has a quotation — only an administrator can delete it')
+        # 1C37: the person who made it, a manager or an administrator deletes a trip; its quotation stays as it is
+        role = (actor or {}).get('role')
+        mine = trip.get('createdByUserId') == (actor or {}).get('id') or not trip.get('createdByUserId')
+        if not mine and role not in ('manager', 'admin', 'coo'):
+            raise PermissionError('Only the person who requested this trip, a manager or an administrator can delete it')
         c.execute('DELETE FROM bm_trip_requests WHERE id=?', (trip_id,))
         c.commit()
     return {'ok': True}

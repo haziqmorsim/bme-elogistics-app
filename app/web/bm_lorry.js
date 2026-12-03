@@ -51,7 +51,8 @@ function parse(text){
   const w=/(\d{1,2})\s*-?\s*wheel(?:er|s)?\b/i.exec(s),a=/(\d)\s*-?\s*(?:axle|axles|line)\b/i.exec(s);
   const wheels=w?num(w[1]):null,axles=a?num(a[1]):null;
   if(!kind&&(tonnes!=null||feet!=null||wheels!=null))kind='lorry';
-  const parts=[tonnes!=null?tonnes+'T':'',container?container+(container.length===2?'ft':'')+' container':(feet!=null?feet+'ft':''),kind&&kind!=='lorry'&&kind!=='container'?KIND_LABEL[kind]:'',wheels?wheels+'-wheeler':'',axles?axles+'-axle':''].filter(Boolean);
+  const kl=kind==='trailer'&&/extendable/i.test(s)?'extendable trailer':KIND_LABEL[kind];
+  const parts=[tonnes!=null?tonnes+'T':'',container?container+(container.length===2?'ft':'')+' container':(feet!=null?feet+'ft':''),kind&&kind!=='lorry'&&kind!=='container'?kl:'',wheels?wheels+'-wheeler':'',axles?axles+'-axle':''].filter(Boolean);
   const known=feet!=null||tonnes!=null||!!container||wheels!=null||(!!kind&&kind!=='lorry')||(kind==='lorry'&&/\b(lorry|truck|tonner)\b/i.test(s));
   return {kind,feet,tonnes,container,wheels,axles,lowLoader:kind==='lowloader',words:words(s),label:parts.join(' ')||(known?KIND_LABEL[kind]:s.trim().slice(0,60)),known,sized:feet!=null||tonnes!=null||!!container||wheels!=null};
 }
@@ -143,11 +144,11 @@ function fromAiLines(lines,text){
 /* the quotation row for a requested vehicle */
 function rowName(spec){const k=spec.kind;return (k==='crane'?'Crane hire':k==='forklift'?'Forklift hire':k==='hiab'?'Lorry crane (HIAB)':k==='container'?'Container haulage':'Transportation')+' — '+spec.label}
 const PRESETS=[
- {group:'Lorry',items:['1T 10ft','3T 14ft','5T 17ft','10T 24ft','20T 40ft','10-wheeler']},
- {group:'Trailer',items:['Prime mover 40ft flatbed','30T 40ft flatbed trailer','45ft extendable trailer','35T low loader','60T low loader 3-axle']},
- {group:'Container',items:['20ft container','40ft container','40HC container']},
- {group:'Crane / lifting',items:['10T lorry crane (HIAB)','25T mobile crane','50T mobile crane','5T forklift']},
- {group:'Other',items:['1T box van','Tipper lorry']}
+ {group:'Lorry',items:['1T 10ft','3T 14ft','5T 17ft','10T 24ft','20T 40ft','22T 40ft','6-wheeler','10-wheeler']},
+ {group:'Trailer',items:['Prime mover 40ft flatbed','40ft flatbed trailer','45ft flatbed trailer','30T 40ft flatbed trailer','45ft extendable trailer','35T low loader','50T low loader','60T low loader 3-axle','80T low loader 4-axle']},
+ {group:'Container',items:['20ft container','40ft container','40HC container','20ft flat rack','40ft flat rack','40ft open top']},
+ {group:'Crane & lifting',items:['10T lorry crane (HIAB)','25T mobile crane','50T mobile crane','70T mobile crane','100T mobile crane','5T forklift','10T forklift']},
+ {group:'Other',items:['1T box van','3T box van','Tipper lorry','40ft curtain sider']}
 ];
 const api={parse,fit,money,ratesFromText,ranked,best,sst,printed,fromAiLines,key,rowName,unitOf,PRESETS,KIND_LABEL};
 root.BMLorry=api;
