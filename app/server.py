@@ -215,6 +215,14 @@ def remember_scan(scan_result,blob):
     except Exception:
         pass
     try:
+        # 1C31: invoices whose OCR lines still do not add up get a second reading by Claude (only with a Claude key;
+        # used only when its lines add up to a sub-total printed on the page; BM_AI_OCR_CHECK=0 turns it off)
+        import ai_ocr_check,scan_progress
+        ai_ocr_check.check(scan_result,blob,lambda stage:scan_progress.tell(stage))
+    except Exception:
+        pass
+    scan_result.pop('_pageTexts',None)
+    try:
         import service_classifier
         from invoice_scanner import SERVICE
         service_classifier.fill(scan_result,SERVICE)

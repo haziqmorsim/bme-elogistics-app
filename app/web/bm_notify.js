@@ -53,7 +53,7 @@ function fromHash(){const m=/^#open=(verification|quotation):([a-f0-9-]{36})$/i.
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='BM_NOTIFY_REFRESH')setTimeout(load,600)});
 function start(){if(!mount()){setTimeout(start,800);return}load();
  const ready=()=>setTimeout(fromHash,500);if(document.body.classList.contains('bm-boot-ready'))ready();else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},400);setTimeout(()=>clearInterval(t),60000)}}
-setInterval(()=>{if(!document.hidden)load()},45000);
+setInterval(()=>{if(!document.hidden)load()},90000);   // 1C31: every 90 s (Supabase egress)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 addEventListener('resize',()=>{if(open)place()});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();

@@ -159,6 +159,9 @@ def _skeleton(sections, supplier_ids):
     return out
 
 
+SUMMARY_TABLE = 'CREATE TABLE IF NOT EXISTS bm_quote_template_summaries (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, summary TEXT NOT NULL)'
+
+
 def template_index():
     with quotation_board._connect() as conn:
         stamps = conn.execute('SELECT id, updated_at FROM quotation_documents').fetchall()
@@ -168,16 +171,45 @@ def template_index():
             for gone in set(_CACHE) - set(live):
                 _CACHE.pop(gone, None)
         refreshed = {}
+        # 1C30: summaries are also kept in a small table, so a fresh server instance (Vercel starts them often) reads
+        # those instead of every full quotation again (Supabase egress)
+        if stale:
+            try:
+                conn.execute(SUMMARY_TABLE)
+                for doc_id, stamp, text in conn.execute(
+                        'SELECT id, updated_at, summary FROM bm_quote_template_summaries WHERE id = ANY(?)', (stale,)).fetchall():
+                    if live.get(str(doc_id)) == stamp:
+                        refreshed[str(doc_id)] = (stamp, json.loads(text))
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            stale = [i for i in stale if i not in refreshed]
         # Batch changed rows: one Supabase round trip, without original Excel cell data.
         if stale:
             rows = conn.execute(
                 """SELECT id, updated_at, (payload::jsonb - 'excelSource')::text
                      FROM quotation_documents WHERE id = ANY(?)""", (stale,)).fetchall()
+            fresh = []
             for doc_id, stamp, payload in rows:
                 try:
                     refreshed[str(doc_id)] = (stamp, summarize(str(doc_id), stamp, json.loads(payload)))
+                    fresh.append((str(doc_id), stamp, json.dumps(refreshed[str(doc_id)][1], ensure_ascii=False, separators=(',', ':'))))
                 except (TypeError, ValueError, AttributeError):
                     continue
+            try:
+                conn.execute(SUMMARY_TABLE)
+                for doc_id, stamp, text in fresh:
+                    conn.execute('INSERT INTO bm_quote_template_summaries(id, updated_at, summary) VALUES(?,?,?) '
+                                 'ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at, summary=excluded.summary',
+                                 (doc_id, stamp, text))
+                conn.execute('DELETE FROM bm_quote_template_summaries WHERE NOT (id = ANY(?))', (list(live),))
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
     with _LOCK:
         for doc_id, summary in refreshed.items():
             current = _CACHE.get(doc_id)

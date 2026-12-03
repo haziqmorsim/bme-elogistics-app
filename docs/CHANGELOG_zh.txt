@@ -1388,6 +1388,16 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 31 版（1C31）——Claude 帮忙复查发票 OCR；再省 Supabase 流量：
+         - 设了 Claude 的 key：扫描后如果某张发票的 OCR 明细加起来对不上印着的总数，就把那几页的图片给 Claude 再读一次。
+           只有 Claude 读出来的明细加起来刚好等于它读到的小计、而且这个小计真的印在那张发票上（OCR 文字里找得到），
+           才采用；改过的行都标上「Read by the AI double-check — check against the PDF」。证明不了就不改，只留一句说明。
+           本来就对得上的发票不送（不花钱、不改）。每张发票最多 3 页、每次扫描最多 6 页；大约每页 US$0.01–0.03，
+           从 Console 的 API credit 扣，跟 claude.ai / Claude Code 的用量完全分开。用免费 Gemini 时不做（不送资料给 Google）。
+           BM_AI_OCR_CHECK=0 可以关掉。
+         - 省 Supabase 流量：“Reuse a past quotation” 的旧报价摘要存进一个小表（bm_quote_template_summaries），
+           云端新开的服务器读摘要（约 250 KB）而不是全部报价内容（约 1.4 MB）；改过的报价才重新读。
+         - 通知铃每 90 秒检查一次（以前 45 秒）。
        · 第 30 版（1C30）——Ask AI 全英文、按问题分配时间；扫描省 Supabase 流量：
          - Ask AI 页面的例子和说明全部改成英文；不管用什么语言问，都用英文回答（除非明说要别的语言）。
          - 按问题分配时间：查资料的问题（某个 project 花了多少、某个费用以前多少、列出……）短想、最多查 4 次，
