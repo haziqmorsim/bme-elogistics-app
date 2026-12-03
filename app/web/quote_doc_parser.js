@@ -187,7 +187,7 @@ function parse(input,opts){opts=opts||{};
       // 1C33: "MYR ONE THOUSAND … ONLY.  Total (MYR) 1,234.56" — the amount in words is not a fee; a total on the line is a total
       if(/\b(thousand|hundred|million)\b/i.test(text)&&/\bonly\b/i.test(text)&&!/\d[\d,]*\.\d{2}.*\bonly\b/i.test(text)){const tt=/\btotal\b[^0-9]*?(?:\(\s*([a-z]{3})\s*\))?[^0-9]*([\d,]+\.\d{2})/i.exec(text);
         if(tt)totals.push({page:p.page,label:'Total',value:Number(tt[2].replace(/,/g,'')),currency:curOf(tt[1]||'')||section.cur||docCur});ign(p,l,text,'Amount in words');last=null;continue}
-      // 1C33: "TOTAL SST 6% (APPLY ON ITEM 3&4 ONLY)  RM58.80" is the tax, not a total (and "3&4" is not RM 4)
+      // 1C33: "TOTAL SST 6% (APPLY ON ITEM 3&4 ONLY)  RM12.00" is the tax, not a total (and "3&4" is not RM 4)
       if(tm&&TAX.test(text)&&!/\b(after|before|excl(uding|usive)?|without|incl(uding|usive)?|with|plus|\+)\s*(sst|gst|tax)|\b(sst|gst|tax)\s*(incl|excl)/i.test(text)){const pr=prices(text.replace(/\d+(\.\d+)?\s*%/g,' ').replace(/\([^)]*\)/g,' '));
         if(pr.length){const pc=/(\d+(?:\.\d+)?)\s*%/.exec(text);taxes.push({page:p.page,amount:pr[pr.length-1].value,percent:pc?Number(pc[1]):null,currency:pr[pr.length-1].currency||section.cur||docCur,label:clean(text).slice(0,40)});ign(p,l,text,'Tax line (SST) — not a fee');last=null;continue}}
       if(tm&&!/^\s*total\s+(handling|transport|logistics)\b/i.test(text)){const am=prices(text.replace(/\(\s*\d{1,4}\s*\)/g,' '));if(am.length){for(const a of am)totals.push({page:p.page,label:clean(text.slice(0,a.start).replace(/\(\s*\d{1,4}\s*\)/g,' ').replace(/[\d.,\s|]+$/,'')).replace(/^[|\s]+/,'').replace(/^notes?\s*:\s*/i,'').replace(/\(\s*$/,'').replace(/[:=\-–]+$/,'').slice(0,80),value:a.value,currency:a.currency||curOf(tm[0])||section.cur||docCur})}
@@ -288,8 +288,8 @@ function parse(input,opts){opts=opts||{};
       if(qs.length&&qs.every(v=>v===qs[0])&&qs[0]>=(facts.wm||0)-1e-9)q=qs[0];}
     if(q)facts.equipment[0].qty=q;}
   // printed totals vs the lines
-  // 1C33: rows that print "price  ex-rate | amount ex-tax | tax % | tax | amount incl. tax" (e.g. 350.00 4.30 | 3,055.15 |
-  // 6.00 | 183.31 | 3,238.46): the tax goes to the tax line, and a foreign price is converted with the rate printed on
+  // 1C33: rows that print "price  ex-rate | amount ex-tax | tax % | tax | amount incl. tax" (e.g. 100.00 4.50 | 900.00 |
+  // 6.00 | 54.00 | 954.00): the tax goes to the tax line, and a foreign price is converted with the rate printed on
   // its own row — only when every figure agrees to the cent.
   {const r2=v=>Math.round(v*100)/100;const tax={};let n=0;
    for(const x of lines){if(!x.fromTable||!x.use||x.rate==null||!x.raw)continue;
