@@ -245,6 +245,13 @@ def save(data, actor):
         wo = _normalise(data, old)
         _unique(c, wo_id, wo['woNo'])
         wo.update({'id': wo_id, 'status': 'Draft', 'updatedAt': now, 'updatedBy': who})
+        if not row:
+            # 1C39: a work order imported from Excel keeps the revision printed on it (a new one starts at 0)
+            try:
+                rev = int(float(data.get('revision') or 0))
+            except (TypeError, ValueError):
+                rev = 0
+            wo['revision'] = rev if 0 <= rev <= 99 else 0
         wo.setdefault('revision', 0)
         wo.setdefault('createdAt', now)
         wo.setdefault('createdBy', who)

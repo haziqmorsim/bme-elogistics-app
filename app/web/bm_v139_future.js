@@ -15,6 +15,8 @@ const META={
   master:['09','MASTER LIST','A clean, searchable index of the exact values used by your logistics records. Explore a value to view every linked fee line.'],
   manage:['10','MANAGE FEES','Segments, services and the live fee ledger — edits flow straight into Journey and Insights.'],
   assistant:['11','ASK AI','Evidence-based answers from your logistics records and live market sources.'],
+  request:['13','REQUEST · TRIPS','Ask for transport, reuse what was quoted before, compare the suppliers’ vehicle rates — with the real road distance.'],
+  workorder:['14','WORK ORDERS','Subcontract work orders — numbered, issued, revised and printed for signing like the Excel form.'],
   packing:['12','PACKING LIST','Why each boiler ships with the volume and the packages it does — by supplier, by component, crate by crate — and how to bring it down.']
 };
 const $=s=>document.querySelector(s);

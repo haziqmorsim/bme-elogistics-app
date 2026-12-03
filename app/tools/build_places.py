@@ -5,6 +5,7 @@ import json, re, sys, math
 cdir, pdir, out = sys.argv[1:4]
 cities = json.load(open(cdir + '/cities.json', encoding='utf-8'))
 a1 = {x['code']: x['name'] for x in json.load(open(cdir + '/admin1.json', encoding='utf-8'))}
+MY_STATES = 16          # the first 16 are Malaysian states / territories; after them come countries
 STATES = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Penang', 'Perak', 'Perlis', 'Sabah', 'Sarawak',
           'Selangor', 'Terengganu', 'Kuala Lumpur', 'Labuan', 'Putrajaya', 'Singapore', 'Brunei', 'Southern Thailand']
 FIX = {'Malacca': 'Melaka', 'Pulau Pinang': 'Penang', 'Wp Kuala Lumpur': 'Kuala Lumpur', 'Wp Labuan': 'Labuan', 'Wp Putrajaya': 'Putrajaya'}
@@ -49,7 +50,7 @@ ALIAS = {('Pelabuhan Klang', None): ['Port Klang'], ('Malacca', None): ['Melaka'
          ('Temerluh', None): ['Temerloh'], ('Bentong Town', None): ['Bentong'], ('Pontian Kechil', None): ['Pontian'],
          ('Selayang Baru Utara', None): ['Selayang'], ('Kampung Baharu Nilai', None): ['Nilai'], ('Bandar Labuan', None): ['Victoria', 'Labuan town'],
          ('George Town', None): ['Penang', 'Pulau Pinang', 'Georgetown'], ('Johor Bahru', None): ['JB', 'Johor Baru'],
-         ('Kuala Lumpur', None): ['KL'], ('Petaling Jaya', None): ['PJ'], ('Subang Jaya', None): ['BoilerMech', 'Boilermech, Subang', 'Boilermech Subang', 'BoilerMech Sdn Bhd', 'USJ'],
+         ('Kuala Lumpur', None): ['KL'], ('Petaling Jaya', None): ['PJ'], ('Subang Jaya', None): ['USJ'],
          ('Alor Setar', None): ['Alor Star'], ('Kota Bharu', None): ['Kota Baru'], ('Seri Kembangan', None): ['Serdang'],
          ('Bandar Seri Begawan', None): ['BSB Brunei']}
 for (n, s), al in ALIAS.items():
@@ -61,29 +62,47 @@ for (n, s), al in ALIAS.items():
     places[i][6] = max(places[i][6], 2)
 # logistics places — kind: p port, a airport, i industrial park, b border crossing
 LOGI = [
-    ('Westports (Port Klang)', 2.9440, 101.2880, 'p', 'Selangor', ['Westport', 'Pulau Indah port']),
-    ('Northport (Port Klang)', 3.0060, 101.3610, 'p', 'Selangor', ['North Port', 'Northport']),
-    ('Pulau Indah', 2.9320, 101.3120, 'i', 'Selangor', ['Pulau Indah Industrial Park', 'PKFZ', 'Port Klang Free Zone']),
-    ('Port of Tanjung Pelepas', 1.3630, 103.5480, 'p', 'Johor', ['PTP', 'Tanjung Pelepas', 'Tanjong Pelepas']),
-    ('Johor Port (Pasir Gudang)', 1.4400, 103.9030, 'p', 'Johor', ['Johor Port', 'Pasir Gudang port']),
-    ('Tanjung Langsat', 1.4650, 104.0150, 'i', 'Johor', ['Tanjung Langsat Port', 'Tanjong Langsat']),
-    ('Pengerang Integrated Petroleum Complex', 1.3700, 104.1250, 'i', 'Johor', ['PIPC', 'RAPID Pengerang']),
-    ('Penang Port (North Butterworth Container Terminal)', 5.4200, 100.3570, 'p', 'Penang', ['NBCT', 'Penang Port', 'Butterworth port']),
-    ('Kuantan Port', 3.9750, 103.4300, 'p', 'Pahang', ['Pelabuhan Kuantan']),
+    ('BoilerMech, Subang (Taman Perindustrian Subang)', 3.0300, 101.5840, 'i', 'Selangor',
+     ['BoilerMech', 'Boilermech, Subang', 'Boilermech Subang', 'BoilerMech Sdn Bhd', 'BSB', 'Taman Perindustrian Subang', 'Jalan Subang 8']),
+    ('Pulau Indah Industrial Park', 2.9320, 101.3120, 'i', 'Selangor', ['Pulau Indah', 'PKFZ', 'Port Klang Free Zone']),
     ('Gebeng Industrial Estate', 3.9700, 103.3700, 'i', 'Pahang', ['Gebeng']),
-    ('Kemaman Supply Base', 4.2330, 103.4500, 'p', 'Terengganu', ['Kemaman Port', 'KSB']),
-    ('Bintulu Port', 3.2680, 113.0660, 'p', 'Sarawak', ['Kidurong', 'Samalaju']),
-    ('Sepanggar Bay Container Port', 6.0790, 116.1190, 'p', 'Sabah', ['Sepanggar', 'SBCP']),
+    ('Pengerang Integrated Petroleum Complex', 1.3700, 104.1250, 'i', 'Johor', ['PIPC', 'RAPID Pengerang']),
+    ('Kulim Hi-Tech Park', 5.4200, 100.5900, 'i', 'Kedah', ['KHTP']),
     ('KLIA (Kuala Lumpur International Airport)', 2.7456, 101.7099, 'a', 'Selangor', ['KLIA', 'KLIA cargo', 'MASkargo']),
     ('Penang International Airport', 5.2971, 100.2770, 'a', 'Penang', ['Bayan Lepas airport']),
     ('Senai International Airport', 1.6413, 103.6700, 'a', 'Johor', ['Senai airport']),
-    ('Kulim Hi-Tech Park', 5.4200, 100.5900, 'i', 'Kedah', ['KHTP']),
     ('Bukit Kayu Hitam (border)', 6.5150, 100.4200, 'b', 'Kedah', ['Bukit Kayu Hitam', 'BKH']),
     ('Johor Bahru checkpoint (Bangunan Sultan Iskandar)', 1.4630, 103.7650, 'b', 'Johor', ['CIQ JB', 'BSI']),
     ('Woodlands Checkpoint', 1.4450, 103.7690, 'b', 'Singapore', ['Woodlands']),
     ('Tuas Checkpoint', 1.3480, 103.6360, 'b', 'Singapore', ['Second Link', 'Tuas']),
-    ('Port of Singapore (Pasir Panjang)', 1.2770, 103.7650, 'p', 'Singapore', ['PSA', 'Pasir Panjang']),
 ]
+# ports: the same list the server sails between (backend/data/ports.json)
+_MY_STATE = {'Westports': 'Selangor', 'Northport': 'Selangor', 'Tanjung Pelepas': 'Johor', 'Johor Port': 'Johor', 'Langsat': 'Johor',
+             'Penang Port': 'Penang', 'Kuantan': 'Pahang', 'Kemaman': 'Terengganu', 'Lumut': 'Perak', 'Port Dickson': 'Negeri Sembilan',
+             'Melaka': 'Melaka', 'Kuching': 'Sarawak', 'Sibu': 'Sarawak', 'Tanjung Manis': 'Sarawak', 'Bintulu': 'Sarawak', 'Miri': 'Sarawak',
+             'Labuan': 'Labuan', 'Kota Kinabalu': 'Sabah', 'Sepanggar': 'Sabah', 'Kudat': 'Sabah', 'Sandakan': 'Sabah', 'Lahad Datu': 'Sabah', 'Tawau': 'Sabah'}
+import os
+for q in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'backend', 'data', 'ports.json'), encoding='utf-8'))['ports']:
+    if q['country'] == 'Malaysia':
+        state = next((v for k, v in _MY_STATE.items() if k in q['name']), '')
+    elif q['country'] == 'Thailand' and q['lat'] < 7.7:
+        state = 'Southern Thailand'
+    else:
+        state = q['country']
+    if state not in STATES:
+        STATES.append(state)
+    al = list(q['aliases'])
+    if q['country'] != 'Malaysia':
+        # a port abroad is also found by its city ("Surabaya", "Jakarta", "Shanghai", "Rotterdam") — the trip goes to its port
+        m = re.search(r'\(([^)]+)\)', q['name'])
+        base = re.sub(r'\s*\(.*$', '', q['name'])
+        base = re.sub(r'^(Port of|Ports of)\s+|\s+(Port|Islamic Port|International Port|Port \(.*)$', '', base).strip()
+        for city in ([m.group(1)] if m else []) + [base]:
+            city = city.strip()
+            if city and city != q['country'] and not re.search(r'\d', city) and city.lower() != q['name'].lower() \
+                    and city.lower() not in [a.lower() for a in al]:
+                al.append(city)
+    LOGI.append((q['name'], q['lat'], q['lon'], 'p', state, al))
 for n, la, lo, k, s, al in LOGI:
     add(n, la, lo, k, st(s), al, 3)
 # postcodes → the town with that name in the same state; when it is not in GeoNames the nearest postcode of the same
@@ -123,7 +142,7 @@ for code, i in pc.items():
 js = ('/* BoilerMech 1C38 — places for From / To (generated by tools/build_places.py; do not edit by hand).\n'
       '   Towns: GeoNames cities1000, CC BY 4.0 (geonames.org). Postcodes: malaysia-postcodes, MIT (Asyraf Hussin).\n'
       '   Row: [name, lat, lon, kind(+rank), state, aliases?] · kind t town, p port, a airport, i industrial, b border, q approximate */\n'
-      'window.BM_PLACES_DATA={v:"1c38",states:' + json.dumps(STATES) + ',p:' + json.dumps(compact, ensure_ascii=False, separators=(',', ':')) +
+      'window.BM_PLACES_DATA={v:"1c39",local:'+str(MY_STATES)+',states:' + json.dumps(STATES) + ',p:' + json.dumps(compact, ensure_ascii=False, separators=(',', ':')) +
       ',pc:' + json.dumps({str(k): ','.join(v) for k, v in pcs.items()}, separators=(',', ':')) + '};\n')
 open(out, 'w', encoding='utf-8').write(js)
 print(len(js), 'bytes')

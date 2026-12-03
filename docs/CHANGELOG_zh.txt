@@ -1388,6 +1388,42 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 39 版（1C39）——地图重做、海运路线和公里数、同一个距离全系统一致、COO 并行 review、Work Orders：
+         - 距离只有一个：同一笔费用的公里数，在 Journey 详情的 “Road KM · RM per km”、下面的地图卡、Insights 的
+           per km 都是同一个数字（以前地图卡另外算，所以会对不上，例如 1,581.1 km 和 1,616 km）。规则：
+           ① 路线调查（Google Maps 量的公司到公司道路距离）＋海运段；② 已存的距离（有人打过的、以前算过的）；
+           ③ 都没有时由系统按 OpenStreetMap 道路网和航线算，算好后 “Road KM · RM per km” 也写同一个数字。
+           Lorry / 运输费用 = 它真正开的那段路 × 账单上的趟数：出口的 origin trucking 是工厂 → 港口（例如 Boilermech →
+           Westports 45.1 km），进口的 delivery 是港口 → 工地，全程公路就是整条路。以前这类费用也除以整条海运路线
+           （例如 1,819.7 km），RM/km 小得不合理。目的港的 delivery 如果只写了港口城市（不知道工地在哪），不乱给公里，
+           直接写原因。其他费用（THC、B/L、运费…）÷ 整条路线，每个 shipment 算一次。账单上有写公里的，用账单的公里。
+           Insights 的 per km 用的也是同一个公里。两端是同一个地方（例如港口杂费）就写 “Same place”，不画地图。
+           地图卡把每一段画出来（Boilermech → Westports 公路、Westports → Miri 海运），每段的公里和总数都跟上面一样；
+           公里一律写到小数点后一位（45.1 + 1,583.2 = 1,628.3），不会一个四舍五入、一个没有。
+         - 海运公里更准：航线不是直线，沿着马六甲海峡、新加坡海峡、南中国海、爪哇海……；每两个航点之间只要海面
+           够宽（离陆地 8 km 以上、不经过南沙礁区 / 西沙 / 大堡礁）就直接走，不再绕来绕去。去雅加达、泗水走
+           Durian / Berhala / Bangka 海峡（以前绕过 Bangka 岛）。跟常用的港口距离比，一般相差 3% 以内
+           （例如新加坡 → 香港 1,454 nm、→ 釜山 2,496 nm、→ 洛杉矶 7,678 nm）。
+           Journey 的旧航线公里（1C23 算的）也改用同一个航线计算，所以 trip、quotation、Journey、Insights 的海运段
+           完全一样（例如 Westports → Miri 1,583.2 km、→ Kuching 1,167.3 km、→ Surabaya 1,774.6 km）。
+         - Boilermech ↔ Westports 一律用路线调查的 45.1 km（Google Maps），trip / quotation 也一样；从 Klang Valley 出海
+           系统选 Westports（公司记录用的港口）。修正：Westports 以前被当成在旁边的小岛上，Boilermech → Westports
+           会被算成 “公路到 Northport + 海运”，现在是公路。
+         - 地图重做：海岸线、国界、州界、高速公路、城镇名都画好（Natural Earth，不需要任何 API key——以前的底图
+           现在要 key，所以出现 “API KEY REQUIRED”）。放大地图里可以切换 Streets（OpenStreetMap 街道图）。
+           海运段是虚线并标出港口，空运段是点线；长的航段沿大圆画（不会穿过陆地）。
+         - 半岛 ↔ 沙巴 / 砂拉越、国外：公路到港口 + 海运 + 公路，每段公里、开车时间、航行时间（14 节）都写出来；
+           国外的港口和城市都找得到（Jakarta、Surabaya、Shanghai、Rotterdam… 132 个港口），其他地方用 “Search more places”。
+         - Quotation 列表每张写距离；Quotation 和 Trip 以前存的 “No route”（没有海运那时）打开时自动重算一次。
+         - COO review：user 送去 manager 之后，COO 就可以按 Reviewed（不用等 manager 批准）；manager 批准不算 review，
+           只有 COO 按了才算。修正：COO 的按钮以前一直按不到（系统没认出 COO）。AI Verification 一样。
+         - Work Orders（侧栏 WORKSPACE › Work Orders）：以前用 Excel 打的 subcontract work order 搬进系统——
+           自动编号 WOyy-nnnn、供应商（用过的自动填地址、GST、联络人、付款条件）、交货、项目卡片（数量 × 单价）、
+           备注、条款、SST、总额；Issue 锁定、Revise（Rev +1，保留已发出的版本，打印写 REVISED）、Cancel、Duplicate；
+           可以导入 Excel 的 work order；A4 横向打印 / PDF，每页有表头和页码，最后一页有总额和签名栏。
+           公司抬头和条款存在设定里（不写在程序里）。
+         - Vercel：浏览器把这一版的 js / css / 图片存起来（service worker），换页、重开都不再向服务器要，
+           服务器只处理资料。Vercel 每次被叫醒后会再开 5 分钟才关，所以少叫一次就省一次。
        · 第 38 版（1C38）——From / To 像地图一样选；系统自己算道路距离；COO 提早 review；重复报价更严；任何费用都有历史图：
          - Create Trip 和 Quotation 的 From / To（Origin / Destination）：打字就跳出地点，例如打 “subang” → Subang Jaya。
            里面有马来西亚、新加坡、汶莱、泰南约 1,100 个城镇，还有港口（Westports、Northport、PTP、Johor Port、Kuantan Port、

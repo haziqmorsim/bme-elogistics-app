@@ -389,7 +389,7 @@ async function ensureGeo(){
     if(g&&!S.form[GEO[k]]){S.form[GEO[k]]=g;changed=true;const i=host.querySelector(`[data-place="${k}"]`);if(i&&i.value===S.form[k]){i._bmPlace=g;i._bmPicked=i.value;i.classList.add('bmp-picked')}}
   }
   const r=S.form.route;
-  if(changed||(S.form.originGeo&&S.form.destinationGeo&&(!r||!r.line||r.estimated)))updateRoute(!changed&&r);else paintRoute();
+  if(changed||(S.form.originGeo&&S.form.destinationGeo&&(!r||!r.line||P().stale(r))))updateRoute(!changed&&r&&!P().stale(r)&&r);else paintRoute();
 }
 let routeTurn=0;
 async function updateRoute(keep){
@@ -404,8 +404,8 @@ async function updateRoute(keep){
 /* an older trip (before 1C38) whose From / To name known places gets its distance stored once, quietly */
 async function backfill(r){
   const t=S.trip,f=S.form;
-  if(!t||(t.route&&!t.route.estimated)||!canEdit()||r.estimated||t.quotationId&&me().role!=='admin'||f.origin!==t.origin||f.destination!==t.destination||!f.originGeo||!f.destinationGeo)return;
-  try{const d=await api('/api/quotation-trips',{method:'POST',body:{...formOf(t),originGeo:f.originGeo,destinationGeo:f.destinationGeo,route:{...r,line:undefined},id:t.id,date:t.date,requestedBy:t.requestedBy}});
+  if(!t||(t.route&&!P().stale(t.route))||!canEdit()||r.estimated||t.quotationId&&me().role!=='admin'||f.origin!==t.origin||f.destination!==t.destination||!f.originGeo||!f.destinationGeo)return;
+  try{const d=await api('/api/quotation-trips',{method:'POST',body:{...formOf(t),originGeo:f.originGeo,destinationGeo:f.destinationGeo,route:{...r,line:undefined,legs:r.legs?r.legs.map(l=>({...l,line:undefined})):undefined},id:t.id,date:t.date,requestedBy:t.requestedBy}});
     const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=d.trip;if(S.trip&&S.trip.id===t.id){S.trip={...d.trip,route:{...d.trip.route,line:r.line}}}
     const list=host.querySelector('.tr-list');if(list){const sc=list.querySelector('.tr-cards')?.scrollTop||0;list.innerHTML=listHtml();const c=list.querySelector('.tr-cards');if(c)c.scrollTop=sc}
     const sm=host.querySelector('.tr-detail-title small');if(sm&&S.trip)sm.textContent=`${S.trip.origin} → ${S.trip.destination}${km(S.trip)?' · '+km(S.trip)+' by road':''}${S.trip.validUntil?' · valid to '+fmtDate(S.trip.validUntil):''}`;
@@ -436,7 +436,7 @@ async function saveTrip(){
     if(!f.route)await updateRoute();}
   S.busy='save';render();
   try{
-    const route=f.route?{...f.route,line:undefined}:null;
+    const route=f.route?{...f.route,line:undefined,legs:f.route.legs?f.route.legs.map(l=>({...l,line:undefined})):undefined}:null;
     const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',lorries}});
     const line=f.route&&f.route.line;S.trip=d.trip;S.form=formOf(d.trip);if(line&&S.form.route)S.form.route.line=line;S.editing=false;S.similar=null;S.step=2;
     const i=S.trips.findIndex(x=>x.id===d.trip.id);if(i>=0)S.trips[i]=d.trip;else S.trips.unshift(d.trip);
@@ -479,7 +479,7 @@ async function reuse(qid){
   }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
 }
 /* 1C38: the quotation keeps the places and the road distance of its trip */
-const routeMeta=t=>({originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route?{...t.route,line:undefined}:null,distanceKm:t.route&&t.route.km!=null?t.route.km:''});
+const routeMeta=t=>({originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route?{...t.route,line:undefined,legs:t.route.legs?t.route.legs.map(l=>({...l,line:undefined})):undefined}:null,distanceKm:t.route&&t.route.km!=null?t.route.km:''});
 const lorryText=t=>(t.lorries||[]).map(l=>l.type+(l.qty>1?' ×'+l.qty:'')).join(' · ');
 async function createQuotation(){
   const t=S.trip;if(!t)return;

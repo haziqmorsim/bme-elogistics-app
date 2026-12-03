@@ -12,7 +12,7 @@ root.innerHTML='<div id="trApp"></div>';
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C38';let loading=null;
+const V='1C39';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -24,11 +24,11 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['workOrderView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='request';
- document.body.classList.remove('bm-quotation-active','bm-packing-active');document.body.classList.add('bm-request-active');
+ document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-workorder-active');document.body.classList.add('bm-request-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='request';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}

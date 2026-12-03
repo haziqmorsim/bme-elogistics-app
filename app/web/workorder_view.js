@@ -1,0 +1,48 @@
+/* BoilerMech 1C39 — "Work Orders" in the left navigation (Workspace group, under Request).
+   Same pattern as request_view.js: the page sits directly in the workspace, its files load the first time the view is
+   opened, and it has the same access as Quotation (editing needs Quotation Edit). */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const nav=document.querySelector('.viewtabs');if(!nav||$('workOrderView'))return;
+const btn=document.createElement('button');btn.type='button';btn.className='viewtab';btn.dataset.view='workorder';btn.textContent='Work Orders';
+btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
+const after=nav.querySelector('.viewtab[data-view="request"]')||nav.querySelector('.viewtab[data-view="quotation"]');if(after)after.after(btn);else nav.append(btn);
+const root=document.createElement('section');root.id='workOrderView';root.className='hide';root.setAttribute('aria-label','Work orders');
+root.innerHTML='<div id="woApp"></div>';
+const anchor=$('requestView')||$('quotationView')||$('verificationView');
+if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
+const css=document.createElement('style');css.textContent='#workOrderView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-workorder-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
+const V='1C39';let loading=null;
+function load(){
+ if(loading)return loading;
+ loading=new Promise((resolve,reject)=>{
+  const l=document.createElement('link');l.rel='stylesheet';l.href='workorders.css?v='+V;document.head.append(l);
+  const s=document.createElement('script');s.src='workorders.js?v='+V;s.async=false;
+  s.onload=()=>{try{window.BMWorkOrders.mount($('woApp'));resolve()}catch(e){reject(e)}};
+  s.onerror=()=>{loading=null;reject(new Error('The Work Orders page could not load — check the connection and try again'))};
+  document.body.append(s);
+ });
+ return loading;
+}
+const OTHERS=['requestView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+let mounted=false;
+function show(){
+ if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='workorder';
+ document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-request-active');document.body.classList.add('bm-workorder-active');
+ nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='workorder';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
+ for(const id of OTHERS)$(id)?.classList.add('hide');
+ try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}
+ try{window.BMPackingView&&window.BMPackingView.hide()}catch(_){}
+ try{window.BMRequestView&&window.BMRequestView.hide()}catch(_){}
+ root.classList.remove('hide');
+ load().then(()=>{if(mounted&&window.BMWorkOrders.refresh)window.BMWorkOrders.refresh();mounted=true}).catch(e=>{$('woApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
+ try{window.scrollTo({top:0});}catch(_){}
+ try{history.replaceState(null,'','#workorder');}catch(_){}
+}
+function hide(){root.classList.add('hide');document.body.classList.remove('bm-workorder-active');if(location.hash==='#workorder'){try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}}}
+document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-view]');if(!b||!nav.contains(b))return;
+ if(b.dataset.view==='workorder'){e.preventDefault();e.stopImmediatePropagation();show();}else hide();},true);
+if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='workorder'){show();return;}hide();return prior.apply(this,arguments);};}
+window.BMWorkOrderView={show,hide};
+if(location.hash==='#workorder')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},450);
+})();

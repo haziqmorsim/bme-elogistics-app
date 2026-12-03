@@ -227,10 +227,44 @@ def _road(v):
     for k in ('km', 'straightKm', 'carMin', 'lorryMin'):
         try:
             x = float(v.get(k))
-            out[k] = round(x, 1) if 0 <= x < 20000 else None
+            out[k] = round(x, 1) if 0 <= x < 60000 else None
         except (TypeError, ValueError):
             out[k] = None
     out.update({'estimated': bool(v.get('estimated')), 'noRoad': bool(v.get('noRoad')), 'source': _clean(v.get('source'), 200)})
+    # 1C39: across the sea — road to the port, the sea leg, road from the port (no map lines kept)
+    if v.get('mode') in ('road', 'road+sea', 'sea'):
+        out['mode'] = v['mode']
+    try:
+        if 0 < int(v.get('engine') or 0) < 100:
+            out['engine'] = int(v['engine'])
+    except (TypeError, ValueError):
+        pass
+    for k in ('roadKm', 'seaKm', 'seaHours'):
+        try:
+            x = float(v.get(k))
+            if 0 <= x < 60000:
+                out[k] = round(x, 1)
+        except (TypeError, ValueError):
+            pass
+    for k in ('portFrom', 'portTo'):
+        if v.get(k):
+            out[k] = _clean(v.get(k), 120)
+    if isinstance(v.get('legs'), list):
+        legs = []
+        for l in v['legs'][:6]:
+            if not isinstance(l, dict) or l.get('mode') not in ('road', 'sea'):
+                continue
+            leg = {'mode': l['mode'], 'from': _clean(l.get('from'), 120), 'to': _clean(l.get('to'), 120), 'estimated': bool(l.get('estimated'))}
+            for k in ('km', 'lorryMin', 'carMin', 'hours'):
+                try:
+                    x = float(l.get(k))
+                    if 0 <= x < 60000:
+                        leg[k] = round(x, 1)
+                except (TypeError, ValueError):
+                    pass
+            legs.append(leg)
+        if legs:
+            out['legs'] = legs
     return out if out['km'] is not None or out['noRoad'] else None
 
 

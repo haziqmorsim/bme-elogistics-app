@@ -324,6 +324,14 @@ def validate(doc):
             if any(not isinstance(im,dict) or not isinstance(im.get('data'),str) or not im['data'].startswith('data:image/jpeg;base64,') or len(im['data'])>450000 for im in photos):raise ValueError('Invalid evidence image')
     return doc
 
+def _km(v):
+    """1C39: the road / road + sea distance kept with a quotation (meta.distanceKm), or None."""
+    try:
+        v=float(v)
+        return round(v,1) if 0<v<60000 else None
+    except (TypeError,ValueError):
+        return None
+
 def list_docs():
     """Return lightweight, current-user-aware quotation summaries.
 
@@ -339,7 +347,9 @@ def list_docs():
                  'meta', jsonb_build_object('project', q.p->'meta'->>'project',
                                             'destination', q.p->'meta'->>'destination',
                                             'origin', q.p->'meta'->>'origin',
-                                            'customer', q.p->'meta'->>'customer'),
+                                            'customer', q.p->'meta'->>'customer',
+                                            'distanceKm', q.p->'meta'->>'distanceKm',
+                                            'routeMode', q.p->'meta'->'route'->>'mode'),
                  'managementDecision', q.p->'managementDecision',
                  'decisionHistory', q.p->'decisionHistory',
                  'finalizedAt', q.p->'finalizedAt',
@@ -375,7 +385,7 @@ def list_docs():
                  " || coalesce((SELECT string_agg(id::text || '@' || coalesce(updated_at::text,'') || display_name, ',' ORDER BY id) FROM bm_users),''))")
     plain=lambda v:v if v is None or isinstance(v,(str,int,float)) else str(v)
     with _connect() as conn:
-        rows=snapshots.cached(conn,'quotation_library_1c36',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
+        rows=snapshots.cached(conn,'quotation_library_1c39',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
     # Old documents occasionally lack a Q-number. Backfill only when needed,
     # then read the summaries again, with the same single-statement query.
     if any(not re.fullmatch(r'Q-\d+', str((json.loads(r[3]).get('quotationNumber') or ''))) for r in rows):
@@ -394,6 +404,8 @@ def list_docs():
                     'destination':meta.get('destination',''),
                     'origin':meta.get('origin',''),
                     'customer':meta.get('customer',''),
+                    'distanceKm':_km(meta.get('distanceKm')),
+                    'routeMode':meta.get('routeMode') or '',
                     'status':current_status(d),
                     'cooReviewed':bool((d.get('cooReview') or {}).get('at')) if isinstance(d.get('cooReview'),dict) else False,
                     'cooReviewedBy':(d.get('cooReview') or {}).get('by','') if isinstance(d.get('cooReview'),dict) else '',

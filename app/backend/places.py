@@ -139,21 +139,13 @@ def _thin(pts, n=240):
     return [pts[round(i * step)] for i in range(n)]
 
 
-def route(a, b):
-    """Road distance a → b. a, b: (lat, lon). Returns km (1 decimal), car and lorry minutes, the line for the map,
-    where it came from, and estimated=True when the routing service could not be reached."""
+def _drive(a, b):
+    """Road a → b from OSRM: dict, 'noroute', or None when no routing service answered (then err is in the dict)."""
     a, b = (round(a[0], 5), round(a[1], 5)), (round(b[0], 5), round(b[1], 5))
-    line = straight_km(a, b)
-    base = {'straightKm': round(line, 1), 'from': list(a), 'to': list(b)}
-    if line < 0.05:
-        return {**base, 'km': 0.0, 'carMin': 0, 'lorryMin': 0, 'source': 'Same place', 'estimated': False, 'line': [list(a), list(b)]}
-    if island(a) != island(b):
-        return {**base, 'km': None, 'noRoad': True, 'source': 'No road between Peninsular Malaysia and Borneo — sea freight needed',
-                'estimated': False, 'line': [list(a), list(b)]}
-    key = 'route:%.5f,%.5f;%.5f,%.5f' % (a[0], a[1], b[0], b[1])
+    key = 'drive:%.5f,%.5f;%.5f,%.5f' % (a[0], a[1], b[0], b[1])
     hit = _cache_get(key)
     if hit:
-        return {**hit, 'cached': True}
+        return hit
     coords = '%.5f,%.5f;%.5f,%.5f' % (a[1], a[0], b[1], b[0])          # OSRM wants lon,lat
     err = ''
     for base_url in ROUTERS:
@@ -163,35 +155,146 @@ def route(a, b):
             err = str(e)[:120]
             continue
         if d.get('code') == 'NoRoute':
-            out = {**base, 'km': None, 'noRoad': True, 'source': 'No road route found (OpenStreetMap)', 'estimated': False,
-                   'line': [list(a), list(b)]}
-            _cache_put(key, out)
-            return out
+            _cache_put(key, 'noroute')
+            return 'noroute'
         rs = d.get('routes') or []
         if d.get('code') != 'Ok' or not rs or not rs[0].get('distance'):
             err = str(d.get('code') or 'no route')[:60]
             continue
         r = rs[0]
-        km = r['distance'] / 1000.0
-        car = r.get('duration', 0) / 60.0
         try:
             pts = _thin(_decode_polyline(r.get('geometry') or ''))
         except Exception:
             pts = []
-        out = {**base, 'km': round(km, 1), 'carMin': round(car), 'lorryMin': round(car * LORRY), 'estimated': False,
-               'source': 'Road distance · OpenStreetMap road network (OSRM)', 'line': pts or [list(a), list(b)],
-               'snapped': [w.get('distance') for w in d.get('waypoints') or []][:2], 'at': _now()}
-        # a road is never shorter than the straight line, and seldom 2.5× longer — a point far from any road is said
-        if km < line * 0.98 or km > line * 2.6 + 15:
-            out['check'] = 'Unusual detour for this distance — check the From / To places'
+        out = {'km': round(r['distance'] / 1000.0, 1), 'carMin': round(r.get('duration', 0) / 60.0),
+               'line': pts or [list(a), list(b)], 'snapped': [w.get('distance') for w in d.get('waypoints') or []][:2]}
         _cache_put(key, out)
         return out
-    # the routing service could not be reached: estimate from the straight line (Malaysian roads ≈ 1.25 × straight)
-    km = line * (1.25 if line > 30 else 1.35)
-    return {**base, 'km': round(km, 1), 'carMin': round(km / 80 * 60), 'lorryMin': round(km / 60 * 60), 'estimated': True,
-            'source': 'Estimated (straight line × 1.25) — the road map service could not be reached; it is worked out again next time',
-            'detail': err,
-            'line': [list(a), list(b)]}
+    return {'unreachable': True, 'err': err}
+
+
+# 1C39: the company's everyday leg, measured exactly in the route survey (Google Maps, 1 Dec 2026). A trip or quotation
+# over the same two places says the same km as the fee records in Journey and Insights.
+KNOWN_ROAD = [((3.03, 101.584), (2.9488, 101.3082), 45.1, 'BoilerMech ↔ Westports: Google Maps driving distance (route survey)')]
+
+
+def _known_road(a, b):
+    for p, q, km, src in KNOWN_ROAD:
+        if (straight_km(a, p) < 0.6 and straight_km(b, q) < 0.6) or (straight_km(a, q) < 0.6 and straight_km(b, p) < 0.6):
+            return km, src
+    return None
+
+
+def _road_leg(a, b, label_a='', label_b=''):
+    """One lorry leg: OSRM, or the straight line × 1.25 when no routing service answered (marked estimated)."""
+    line = straight_km(a, b)
+    if line < 0.3:
+        return {'mode': 'road', 'km': round(line, 1), 'carMin': 1, 'lorryMin': 1, 'estimated': False, 'line': [list(a), list(b)],
+                'from': label_a, 'to': label_b}
+    known = _known_road(a, b)
+    if known:
+        leg = _road_leg_measured(a, b, label_a, label_b, line)
+        if leg is None:
+            return None
+        k = known[0] / leg['km'] if leg['km'] else 1.0
+        return {**leg, 'km': known[0], 'carMin': round(leg['carMin'] * k) if not leg['estimated'] else round(known[0] / 55 * 60),
+                'lorryMin': round(leg['lorryMin'] * k) if not leg['estimated'] else round(known[0] / 45 * 60), 'estimated': False,
+                'known': known[1]}
+    return _road_leg_measured(a, b, label_a, label_b, line)
+
+
+def _road_leg_measured(a, b, label_a, label_b, line):
+    d = _drive(a, b)
+    if d == 'noroute':
+        return None
+    if d.get('unreachable'):
+        km = line * (1.25 if line > 30 else 1.35)
+        return {'mode': 'road', 'km': round(km, 1), 'carMin': round(km / 80 * 60), 'lorryMin': round(km / 60 * 60), 'estimated': True,
+                'line': [list(a), list(b)], 'from': label_a, 'to': label_b, 'detail': d.get('err', '')}
+    return {'mode': 'road', 'km': d['km'], 'carMin': d['carMin'], 'lorryMin': round(d['carMin'] * LORRY), 'estimated': False,
+            'line': d['line'], 'from': label_a, 'to': label_b, 'snapped': d.get('snapped')}
+
+
+SEA_KMH = 14 * 1.852          # a feeder / general cargo ship at about 14 knots
+ENGINE = 3          # route results: 3 = 1C39 (sea lanes + open-water shortcuts); a stored sea route of an older engine is worked out again
+
+
+def _sea_trip(a, b, ma, mb):
+    """Road to the port, sea along the shipping lanes, road from the port: the legs and the totals."""
+    import sea_lanes
+    def port_for(p, mass):
+        near = sea_lanes.nearest_ports(p, mass, n=1) if mass is not None else []
+        if not near:                                                   # no port listed on that land: the nearest one
+            q = min(sea_lanes.ports(), key=lambda q: straight_km(p, (q['lat'], q['lon'])))
+            return q
+        return near[0][0]
+    pa, pb = port_for(a, ma), port_for(b, mb)
+    A, B = (pa['lat'], pa['lon']), (pb['lat'], pb['lon'])
+    legs = []
+    if straight_km(a, A) > 1.0:
+        r1 = _road_leg(a, A, '', pa['name'])
+        if r1:
+            legs.append(r1)
+    sea = sea_lanes.sea_route(A, B)
+    if not sea:
+        return None
+    legs.append({'mode': 'sea', 'km': sea['km'], 'hours': round(sea['km'] / SEA_KMH, 1), 'line': sea['line'],
+                 'from': pa['name'], 'to': pb['name'], 'estimated': True})
+    if straight_km(B, b) > 1.0:
+        r2 = _road_leg(B, b, pb['name'], '')
+        if r2:
+            legs.append(r2)
+    road = [l for l in legs if l['mode'] == 'road']
+    total = round(sum(l['km'] for l in legs), 1)
+    line = []
+    for l in legs:
+        line += l['line'] if not line else l['line'][1:]
+    return {'km': total, 'legs': legs, 'mode': 'road+sea' if road else 'sea', 'portFrom': pa['name'], 'portTo': pb['name'],
+            'roadKm': round(sum(l['km'] for l in road), 1), 'seaKm': sea['km'], 'seaHours': round(sea['km'] / SEA_KMH, 1),
+            'lorryMin': round(sum(l['lorryMin'] for l in road)), 'carMin': round(sum(l['carMin'] for l in road)),
+            'estimated': any(l.get('estimated') and l['mode'] == 'road' for l in legs), 'line': line,
+            'source': 'Road: OpenStreetMap road network (OSRM) · Sea: along the shipping lanes, worked out by the system '
+                      '(usually within about 3% of published port-to-port distances; no map service measures sea routes)'}
+
+
+def route(a, b):
+    """Distance a → b. a, b: (lat, lon). On the same land: by road (km, car and lorry minutes, the line). Across the
+    sea (Peninsula ↔ Sabah / Sarawak, abroad): road to the nearest port, sea along the shipping lanes, road from the
+    port — with each leg. estimated=True when a road leg had to be estimated (routing service not reachable)."""
+    import sea_lanes
+    a, b = (round(a[0], 5), round(a[1], 5)), (round(b[0], 5), round(b[1], 5))
+    line = straight_km(a, b)
+    base = {'straightKm': round(line, 1), 'from': list(a), 'to': list(b)}
+    if line < 0.05:
+        return {**base, 'km': 0.0, 'carMin': 0, 'lorryMin': 0, 'source': 'Same place', 'estimated': False, 'line': [list(a), list(b)]}
+    key = 'route3:%.5f,%.5f;%.5f,%.5f' % (a[0], a[1], b[0], b[1])     # route3: 1C39 sea lanes with open-water shortcuts
+    hit = _cache_get(key)
+    if hit:
+        return {**hit, 'cached': True}
+    try:
+        ma, mb = sea_lanes.landmass(*a), sea_lanes.landmass(*b)
+    except Exception:                                                  # no land data: the old Peninsula / Borneo rule
+        ma, mb = island(a), island(b)
+    out = None
+    if ma is not None and ma == mb:
+        leg = _road_leg(a, b)
+        if leg:
+            out = {**base, 'km': leg['km'], 'carMin': leg['carMin'], 'lorryMin': leg['lorryMin'], 'estimated': leg['estimated'],
+                   'mode': 'road', 'line': leg['line'], 'snapped': leg.get('snapped'),
+                   'source': 'Estimated (straight line × 1.25) — the road map service could not be reached; it is worked out again next time'
+                   if leg['estimated'] else (leg['known'] if leg.get('known') else 'Road distance · OpenStreetMap road network (OSRM)'), 'at': _now()}
+            if not leg['estimated'] and not leg.get('known') and (leg['km'] < line * 0.98 or leg['km'] > line * 2.6 + 15):
+                out['check'] = 'Unusual detour for this distance — check the From / To places'
+    if out is None:                                                    # across the sea, or no road between them
+        trip = _sea_trip(a, b, ma, mb)
+        if trip is None:
+            return {**base, 'km': None, 'noRoad': True, 'estimated': False, 'line': [list(a), list(b)],
+                    'source': 'No road and no shipping lane found between these places'}
+        out = {**base, **trip, 'at': _now()}
+    out['engine'] = ENGINE
+    if not out.get('estimated'):
+        _cache_put(key, out)
+    return out
 
 
 _KIND = {'industrial': 'i', 'aerodrome': 'a', 'harbour': 'p', 'port': 'p', 'ferry_terminal': 'p', 'factory': 'i', 'works': 'i',
@@ -207,9 +310,9 @@ def search(q, near=None):
     hit = _cache_get(key)
     if hit is not None:
         return {'places': hit, 'cached': True}
-    params = {'q': q, 'limit': '10', 'lang': 'en', 'bbox': ','.join(str(x) for x in REGION)}
-    if near:
-        params.update({'lat': '%.4f' % near[0], 'lon': '%.4f' % near[1]})
+    # 1C39: worldwide (customers abroad, foreign ports), with places near Malaysia first
+    near = near or (3.1, 101.6)
+    params = {'q': q, 'limit': '10', 'lang': 'en', 'lat': '%.4f' % near[0], 'lon': '%.4f' % near[1], 'location_bias_scale': '0.3'}
     try:
         d = _get_json(PHOTON + '?' + urllib.parse.urlencode(params), timeout=5)
     except Exception as e:
@@ -220,11 +323,9 @@ def search(q, near=None):
         g = (f.get('geometry') or {}).get('coordinates') or []
         if len(g) < 2 or not p.get('name') and not p.get('street'):
             continue
-        if p.get('countrycode') not in (None, 'MY', 'SG', 'BN', 'TH'):
-            continue
         name = p.get('name') or ' '.join(x for x in (p.get('housenumber'), p.get('street')) if x)
         area = ', '.join(dict.fromkeys(x for x in (p.get('district'), p.get('city') or p.get('county'), p.get('state'),
-                                                   p.get('postcode')) if x and x != name))
+                                                   p.get('postcode'), p.get('country') if p.get('countrycode') != 'MY' else '') if x and x != name))
         k = (name.lower(), round(g[1], 3), round(g[0], 3))
         if k in seen:
             continue

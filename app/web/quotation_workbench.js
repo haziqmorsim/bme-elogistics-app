@@ -226,7 +226,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  return `<tr class="quotation-list-row">
  <td class="quotation-number"><strong>${esc(x.quotationNumber||'Pending')}</strong></td>
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>';const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`})()}</td>
- <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}</small></td>
+ <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}${x.distanceKm?` · <b class="q-km" title="${x.routeMode==='road+sea'||x.routeMode==='sea'?'Road + sea distance':'Road distance'}">${Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:0})} km${x.routeMode&&x.routeMode!=='road'?' · sea':''}</b>`:''}</small></td>
  <td class="quotation-numeric">${suppliers}</td><td class="quotation-numeric">${sections}</td>
  <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ COO Reviewed</span>`:''}</td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
@@ -697,6 +697,8 @@ $('#detailImages').addEventListener('change',async e=>{try{const files=[...e.tar
 $('#detailImageGallery').addEventListener('click',e=>{const b=e.target.closest('[data-remove-image]');if(!b)return;pendingImages.splice(Number(b.dataset.removeImage),1);renderEvidenceGallery({images:pendingImages})});
 // V18A: no signatures or approve/reject workflow. Finalization is a protected
 // server-side decision. All non-finalized documents remain editable.
+function myRole(){try{return window.BM_CURRENT_ROLE||window.BM_CURRENT_USER?.role||''}catch(_){return ''}}
+(window.BM_AUTH_READY||Promise.resolve()).then(()=>{try{if(doc)refreshManagementStatus()}catch(_){}}).catch(()=>{});
 function refreshManagementStatus(){
  if(!doc)return;
  const stage=doc.finalizedAt||doc.managementDecision?.status==='Approved'?'Finalized':(doc.managementDecision?.status||'Preparing');
@@ -717,7 +719,7 @@ function refreshManagementStatus(){
   if(el.closest('#quoteEditor') && !el.closest('#historyPricePanel'))el.disabled=locked;
   if(el.id==='cooReviewQuotation'||el.id==='finalizeQuotation'&&waiting)el.disabled=false;   // 1C36: set below
  });
- const role=window.BM_CURRENT_ROLE||'';
+ const role=myRole();
  const canApprove=['Manager Review','COO Review','Manager Approved'].includes(stage)||(stage==='Preparing'&&['manager','admin'].includes(role));
  $('#finalizeQuotation').disabled=stage==='Finalized'||!canApprove;
  if(waiting)$('#finalSupplierSelect').disabled=false;
@@ -726,29 +728,34 @@ function refreshManagementStatus(){
  $('#sendCoo').disabled=locked;
  $('#returnPrepare').disabled=locked&&!waiting;$('#cooSendBack').disabled=locked;
  const review=doc.cooReview||null,cooBtn=$('#cooReviewQuotation'),cooState=$('#cooReviewState');
- // 1C37: the COO can review it as soon as the user has sent it to the manager (and after the approval)
+ // 1C39: the COO review is its own step, beside the manager's approval — not after it. As soon as the user has sent
+ // the quotation to the manager the COO can look through it and press the button, whether the manager has approved
+ // it or not. It counts as reviewed only when the COO presses the button (an approval never marks it reviewed).
  const sent=['Manager Review','COO Review','Manager Approved','Finalized'].includes(stage),approved=stage==='Finalized';
  const isCoo=['coo','admin'].includes(role);
- if(cooBtn){cooBtn.disabled=!sent||!!review?.at||!isCoo;cooBtn.classList.toggle('reviewed',!!review?.at);
-  cooBtn.textContent=review?.at?'✓ COO Reviewed':sent?'✓ Mark as COO Reviewed':'🔒 Available once sent to the manager';
-  cooBtn.title=!isCoo&&sent&&!review?.at?'Only the COO marks it as reviewed':'';}
- if(cooState)cooState.textContent=review?.at?`Reviewed by ${review.by||'the COO'} · ${String(review.at).slice(0,10)}${approved?'':' — the manager has not approved it yet'}`
-  :approved?'Approved and locked by the manager — look through it, then press the button.'
-  :sent?'Sent to the manager — you can look through it and mark it as reviewed now.':'The user is still preparing it. It can be reviewed once it is sent to the manager.';
+ const hist=(doc.decisionHistory||[]).slice().reverse();
+ const prep=hist.find(h=>h.action==='to_manager'||h.action==='to_coo'),appr=hist.find(h=>['finalize','finalize_by_invoice'].includes(h.action));
+ const when=x=>x?`${x.by||''}${x.by&&x.at?' · ':''}${String(x.at||'').slice(0,10)}`:'';
+ if(cooBtn){cooBtn.hidden=!!review?.at||!isCoo||!sent;cooBtn.disabled=!sent||!!review?.at||!isCoo;cooBtn.textContent='✓ Mark as COO Reviewed';cooBtn.title='';}
+ if(cooState)cooState.textContent=review?.at?`Reviewed by ${review.by||'the COO'} on ${String(review.at).slice(0,10)}.`
+  :!sent?'The user is still preparing it. The COO can review it as soon as it is sent to the manager.'
+  :isCoo?(approved?'The manager has approved it. Look through it and press the button when you are satisfied.':'It is with the manager. You do not have to wait for the approval — look through it and press the button when you are satisfied.')
+  :'With the COO. It counts as reviewed only when the COO presses “Mark as COO Reviewed”.';
  const steps=$('#cooReviewSteps');
- if(steps){const prep=(doc.decisionHistory||[]).slice().reverse().find(h=>h.action==='to_manager'||h.action==='to_coo');const appr=(doc.decisionHistory||[]).slice().reverse().find(h=>['finalize','to_coo','finalize_by_invoice'].includes(h.action));
-  const li=(state,n,t,sub)=>`<li class="${state}"><i>${state==='done'?'✓':n}</i><div>${t}${sub?`<small>${esc(sub)}</small>`:''}</div></li>`;
-  steps.innerHTML=li(sent?'done':'now',1,'Prepared &amp; sent to the manager',sent&&prep?`${prep.by||''} · ${String(prep.at||'').slice(0,10)}`:'')
-   +li(approved?'done':sent?'now':'',2,'Approved by the manager',approved&&appr?`${appr.by||''} · ${String(appr.at||'').slice(0,10)}`:'')
-   +li(review?.at?'done':sent?'now':'','·','COO reviewed',review?.at?`${review.by||''} · ${String(review.at).slice(0,10)}`:'');}
- if(stage==='Finalized')$('#finalStatus').textContent+=review?.at?` · ✓ COO Reviewed by ${review.by||'COO'}`:' · waiting for COO review';else if(review?.at)$('#finalStatus').textContent+=` · ✓ COO Reviewed by ${review.by||'COO'}`;
+ if(steps){
+  const li=(state,mark,t,sub)=>`<li class="${state}"><i>${mark}</i><div>${t}${sub?`<small>${esc(sub)}</small>`:''}</div></li>`;
+  steps.innerHTML=li(sent?'done':'now',sent?'✓':'1','Sent to the manager',sent?when(prep):'Not yet — still being prepared')
+   +`<li class="coo-par-head"><span>Then, side by side</span></li>`
+   +li(approved?'done':sent?'wait':'',approved?'✓':'M','Manager approval',approved?when(appr):sent?'Waiting for the manager':'—')
+   +li(review?.at?'done':sent?'now':'',review?.at?'✓':'C','COO review',review?.at?when(review):sent?'Waiting for the COO — does not need the approval first':'—');}
+ const fs=$('#finalStatus');if(fs&&sent)fs.textContent+=review?.at?` · ✓ COO reviewed (${review.by||'COO'})`:' · COO review: not yet';
  $('#returnPrepare').textContent=waiting?'↺ Withdraw approval · back to Preparing':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
 }
 async function workflowAction(action){
  if(!doc)return;
  if(dirty&&action!=='coo_review'&&!(await save()))return;
  let credential='',supplier_id='',reason='';
- if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(!reason && !['coo','admin'].includes(window.BM_CURRENT_ROLE||''))reason=String(prompt('Reason for returning quotation for revision:')||'').trim();if(reason.length<10)return toast('Please give a reason (at least 10 characters) before sending back.');}
+ if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(!reason && !['coo','admin'].includes(myRole()))reason=String(prompt('Reason for returning quotation for revision:')||'').trim();if(reason.length<10)return toast('Please give a reason (at least 10 characters) before sending back.');}
  if(action==='finalize'){
   supplier_id=$('#finalSupplierSelect').value;
   const selected=doc.suppliers.find(s=>s.id===supplier_id);
@@ -797,7 +804,7 @@ async function draftReviewEmail(role){
   `Current workflow stage: ${doc.managementDecision?.status||'Preparing'}`,``,
   `1. PROJECT AND SHIPMENT`,
   `Project: ${doc.meta.project||'Not entered'}`,`Customer: ${doc.meta.customer||'Not entered'}`,
-  `Origin: ${doc.meta.origin||'Not entered'}`,`Destination: ${doc.meta.destination||'Not entered'}`,...(doc.meta.route&&doc.meta.route.km!=null?[`Road distance: ${doc.meta.route.km} km · about ${Math.round((doc.meta.route.lorryMin||0)/6)/10} h by lorry${doc.meta.route.estimated?' (estimated)':''}`]:[]),
+  `Origin: ${doc.meta.origin||'Not entered'}`,`Destination: ${doc.meta.destination||'Not entered'}`,...(doc.meta.route&&doc.meta.route.km!=null?[doc.meta.route.mode&&doc.meta.route.mode!=='road'?`Distance: ${doc.meta.route.km} km — road ${doc.meta.route.roadKm} km + sea ${doc.meta.route.seaKm} km (${doc.meta.route.portFrom||''} → ${doc.meta.route.portTo||''})`:`Road distance: ${doc.meta.route.km} km · about ${Math.round((doc.meta.route.lorryMin||0)/6)/10} h by lorry${doc.meta.route.estimated?' (estimated)':''}`]:[]),
   `Quotation / delivery terms: ${doc.meta.term||'Not specified'}`,
   `Requested by: ${doc.meta.requestedBy||'Not entered'}`,
   ...doc.suppliers.map((s,i)=>`Supplier ${i+1} equipment: ${(s.equipmentPlan||[]).filter(e=>e.qty&&e.type).map(e=>e.qty+' x '+e.type).join(', ')||'Not specified'}`),`Weight: ${doc.meta.weight||'Not entered'}`,`Volume: ${doc.meta.cbm||'Not entered'}`,
@@ -1531,7 +1538,7 @@ function buildPrintableComparison(){
  +field('Quotation',doc.quotationNumber)+field('Project',meta.project)+field('Customer / Site',meta.customer)
  +field('Origin',meta.origin)+field('Destination',meta.destination)+field('Term',meta.term)
  +field('Requested by',meta.requestedBy)+field('Date',displayQuoteDate(meta.date))
- +field('Measurement (CBM)',meta.cbm)+field('Weight (KG)',meta.weight)+(meta.route&&meta.route.km!=null&&window.BMPlaces?field('Road distance',window.BMPlaces.fmtKm(meta.route.km)+' · ≈ '+window.BMPlaces.fmtDur(meta.route.lorryMin)+' by lorry'+(meta.route.estimated?' (estimated)':'')):'')+'</div>';
+ +field('Measurement (CBM)',meta.cbm)+field('Weight (KG)',meta.weight)+(meta.route&&meta.route.km!=null&&window.BMPlaces?(meta.route.mode&&meta.route.mode!=='road'?field('Distance',window.BMPlaces.fmtKm(meta.route.km)+' (road '+window.BMPlaces.fmtKm(meta.route.roadKm)+' + sea '+window.BMPlaces.fmtKm(meta.route.seaKm)+')'):field('Road distance',window.BMPlaces.fmtKm(meta.route.km)+' · ≈ '+window.BMPlaces.fmtDur(meta.route.lorryMin)+' by lorry'+(meta.route.estimated?' (estimated)':''))):'')+'</div>';
  html+='<div class="bm-print-equipment"><strong>SUPPLIER EQUIPMENT / CONTAINER PLANS</strong>'+
  suppliers.map(sp=>'<span><b>'+esc(sp.name||'Supplier')+':</b> '+esc((sp.equipmentPlan||[]).filter(e=>e.type&&e.qty).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')+'</span>').join('')+'</div>';
  html+='<table class="bm-print-grid"><thead><tr><th rowspan="2" class="bm-print-num">#</th><th rowspan="2" class="bm-print-desc">Fee Description</th>';
@@ -3291,7 +3298,7 @@ if(window.BMPlaces){try{
  function paint(){
   if(!doc){box.innerHTML='';return}
   const {a,b}=shown();const r=(doc.meta.originGeo&&doc.meta.destinationGeo?doc.meta.route:null)||box._r||null;
-  if(a&&b){box.innerHTML=P.routeCard(r?{...r,line:line||r.line}:null,a,b,{w:760,h:380,dark:P.isDark(box)})+(doc.meta.originGeo&&doc.meta.destinationGeo?'':'<div class="qroute-note">Shown for the places named — pick Origin and Destination from the suggestions to keep the distance with the quotation.</div>');}
+  if(a&&b){box.innerHTML=P.routeCard(r?{...r,line:line||r.line,legs:box._legs||r.legs}:null,a,b,{w:760,h:380,dark:P.isDark(box)})+(doc.meta.originGeo&&doc.meta.destinationGeo?'':'<div class="qroute-note">Shown for the places named — pick Origin and Destination from the suggestions to keep the distance with the quotation.</div>');}
   else box.innerHTML=`<div class="qroute-hint"><b>Road distance</b><span>Pick ${[!a&&'Origin',!b&&'Destination'].filter(Boolean).join(' and ')} from the suggestions (town, port, estate or postcode) — the distance and driving time are worked out for you.</span></div>`;
   const c=box.querySelector('.bmp-card');if(c&&P.isDark(box))c.classList.add('dark');P.fit(box);
  }
@@ -3299,9 +3306,9 @@ if(window.BMPlaces){try{
   const {a,b}=shown();const t=++turn;if(!a||!b){paint();return}
   const prev=doc.meta.route;if(save&&!(prev&&prev.estimated)){doc.meta.route=null;line=null;paint()}
   const r=await P.route(a,b);if(t!==turn||!doc)return;
-  line=r.line;
+  line=r.line;box._legs=r.legs||null;
   if(save&&prev&&prev.estimated&&r.estimated)save=false;   // still no road service: keep the estimate, nothing to save
-  if(save){doc.meta.route={...r,line:undefined};doc.meta.distanceKm=r.km!=null?r.km:'';changed()}else box._r=r;
+  if(save){doc.meta.route={...r,line:undefined,legs:r.legs?r.legs.map(l=>({...l,line:undefined})):undefined};doc.meta.distanceKm=r.km!=null?r.km:'';changed()}else box._r=r;
   paint();
  }
  function wire(input,k){
@@ -3313,14 +3320,14 @@ if(window.BMPlaces){try{
  wire(io,'origin');wire(id_,'destination');
  // an opened quotation: its places are marked as picked; older quotations show the distance of the places they name
  async function sync(){
-  if(!doc)return;line=null;box._a=box._b=box._r=null;
+  if(!doc)return;line=null;box._legs=null;box._a=box._b=box._r=null;
   for(const [input,k] of [[io,'origin'],[id_,'destination']]){if(!input)continue;const g=doc.meta[GK[k]];
    if(g&&g.name===input.value){input._bmPlace=g;input._bmPicked=input.value;input.classList.add('bmp-picked')}
    else{input._bmPlace=null;input._bmPicked='';input.classList.remove('bmp-picked');if(g)doc.meta[GK[k]]=null;
     const r=await P.resolve(input.value);if(r)box[k==='origin'?'_a':'_b']=r}}
   paint();const {a,b}=shown();
   // an estimate (road service was not reachable then) is worked out again; a locked quotation only shows it
-  const fresh=doc.meta.route&&doc.meta.route.estimated&&doc.meta.originGeo&&doc.meta.destinationGeo&&!(typeof isFinalLocked==='function'&&isFinalLocked());
+  const fresh=doc.meta.route&&P.stale(doc.meta.route)&&doc.meta.originGeo&&doc.meta.destinationGeo&&!(typeof isFinalLocked==='function'&&isFinalLocked());
   if(a&&b&&(!doc.meta.route||!line))compute(!!fresh);
  }
  {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);setTimeout(sync,0);return o}}

@@ -42,13 +42,25 @@ PL._get_json = lambda url, timeout=6: (_ for _ in ()).throw(OSError('offline'))
 r = PL.route(JB, KL)
 check('offline: an estimate, clearly marked', r['estimated'] and 340 < r['km'] < 380 and 'Estimated' in r['source'], r)
 r = PL.route(KL, KCH)
-check('Peninsula ↔ Borneo: no road, no made-up distance', r.get('noRoad') and r['km'] is None, r)
+legs = [l['mode'] for l in r.get('legs', [])]
+check('1C39 · Peninsula → Kuching: road to the port, sea along the lanes, road from the port', r.get('mode') == 'road+sea' and legs == ['road', 'sea', 'road'], legs)
+sea = next(l for l in r['legs'] if l['mode'] == 'sea')
+check('the sea leg follows the Strait of Malacca and the Singapore Strait (not a straight line)', 1100 < sea['km'] < 1320 and len(sea['line']) > 6
+      and any(abs(p[0] - 1.2) < 0.2 and 103.3 < p[1] < 104.6 for p in sea['line']), sea['km'])
+check('the totals add up', abs(r['km'] - sum(l['km'] for l in r['legs'])) < 0.2 and r['seaKm'] == sea['km'] and r['seaHours'] > 40)
+import sea_lanes
+check('Singapore and Penang Island are reached by road', sea_lanes.landmass(1.35, 103.82) == sea_lanes.landmass(3.1, 101.6) == sea_lanes.landmass(5.41, 100.31))
+check('Borneo is other land', sea_lanes.landmass(1.55, 110.36) != sea_lanes.landmass(3.1, 101.6) and sea_lanes.landmass(5.98, 116.07) == sea_lanes.landmass(1.55, 110.36))
+check('the sea line does not cross big land', not any(sea_lanes.crosses_land(tuple(a), tuple(b), skip_km=12, min_area=1.0) for a, b in zip(sea['line'][1:-2], sea['line'][2:-1])))
+ports = {p['name']: p for p in sea_lanes.ports()}
+jk = sea_lanes.sea_route((ports['Westports (Port Klang)']['lat'], ports['Westports (Port Klang)']['lon']), (ports['Tanjung Priok (Jakarta)']['lat'], ports['Tanjung Priok (Jakarta)']['lon']))
+check('Port Klang → Jakarta by sea about 1,300–1,450 km', 1250 < jk['km'] < 1460, jk['km'])
 check('same place is 0 km', PL.route(KL, KL)['km'] == 0)
 PL._get_json = lambda url, timeout=6: {'features': [
     {'properties': {'name': 'Example Palm Oil Mill', 'osm_value': 'works', 'city': 'Example Town', 'state': 'Pahang', 'countrycode': 'MY'}, 'geometry': {'coordinates': [102.5, 3.5]}},
     {'properties': {'name': 'Elsewhere', 'countrycode': 'ID'}, 'geometry': {'coordinates': [104.0, 1.1]}}]}
 s = PL.search('example mill')
-check('online places: name, area, position, kind', s['places'] == [{'name': 'Example Palm Oil Mill', 'area': 'Example Town, Pahang', 'lat': 3.5, 'lon': 102.5, 'kind': 'i', 'country': 'MY'}], s)
+check('online places: name, area, position, kind — abroad too', s['places'][0] == {'name': 'Example Palm Oil Mill', 'area': 'Example Town, Pahang', 'lat': 3.5, 'lon': 102.5, 'kind': 'i', 'country': 'MY'} and s['places'][1]['country'] == 'ID', s)
 check('too short a search is not sent', PL.search('ab') == {'places': []})
 
 import trip_requests as T

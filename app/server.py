@@ -382,6 +382,9 @@ def state_revision():
         row=__import__('snapshots').app_state_row(conn)
     return hashlib.sha256((row[0] if row else '').encode('utf-8')).hexdigest()
 
+# 1C39: which build the browsers' kept scripts belong to (the deployment on Vercel, the start time on a PC)
+_SW_BUILD=re.sub(r'[^\w.-]','',(os.environ.get('VERCEL_GIT_COMMIT_SHA') or os.environ.get('VERCEL_DEPLOYMENT_ID') or '')[:16]) or ('t%d'%int(time.time()))
+
 class StateConflict(Exception):
     pass
 
@@ -1295,6 +1298,18 @@ class Handler(SimpleHTTPRequestHandler):
         except KeyError as exc:return self.respond(404,{'error':str(exc)})
     def do_GET(self):
         url=urlsplit(self.path).path
+        if url=='/sw.js':
+            # 1C39: the service worker carries the build: a new deployment (or a restart here) gives the browsers a new
+            # one, which drops the scripts / styles kept from the old build. Until then those come from the browser,
+            # without a call to the (billed) cloud server.
+            try:
+                body=(Path(__file__).resolve().parent/'web'/'sw.js').read_text(encoding='utf-8').replace('__BM_BUILD__',_SW_BUILD).encode('utf-8')
+            except OSError:
+                return self.respond(404,{'error':'Not found'})
+            self.send_response(200);self._bm_no_cache_sent=True
+            self.send_header('Content-Type','application/javascript; charset=utf-8');self.send_header('Cache-Control','no-cache')
+            self.send_header('Service-Worker-Allowed','/');self.send_header('Content-Length',str(len(body)));self.end_headers()
+            self.wfile.write(body);return
         if url=='/sign-in-help.html':
             # V1C·21: the address in the sign-in help e-mail (no 'password' in a link company mail filters read)
             q=urlsplit(self.path).query

@@ -27,7 +27,10 @@ views = re.findall(r'data-view="([a-z]+)"', (W / 'index.html').read_text(encodin
 check('shortcuts open real views', all(re.fullmatch(r'/index\.html#open=view:([a-z]+)', s['url']) and s['url'].rsplit(':', 1)[1] in views for s in m['shortcuts']), m['shortcuts'])
 
 sw = (W / 'sw.js').read_text(encoding='utf-8')
-check('service worker never caches company data', '/api/' not in re.sub(r'/\*.*?\*/|//[^\n]*', '', sw, flags=re.S) and "caches.match('/offline.html')" in sw and 'cache.put' not in sw)
+code = re.sub(r'/\*.*?\*/|//[^\n]*', '', sw, flags=re.S)
+# 1C39: only versioned scripts / styles / pictures of this build are kept — never /api/ answers, never a page
+check('service worker never caches company data', "caches.match('/offline.html')" in sw and "!url.pathname.startsWith('/api/')" in code
+      and "url.searchParams.has('v')" in code and 'excel_unified_records' in code and 'text\\/html' in code and '__BM_BUILD__' in code)
 check('service worker only answers GET on this site', "req.method !== 'GET'" in sw and 'url.origin !== location.origin' in sw)
 check('offline page needs no sign-in assets', 'app-icon-192.png' in (W / 'offline.html').read_text(encoding='utf-8'))
 

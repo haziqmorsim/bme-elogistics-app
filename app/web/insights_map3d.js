@@ -340,12 +340,14 @@ const posNum=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:null};
 const CTR_UOM=/^(?:PER\s*)?(?:CONTAINERS?|CONTR|CONT|CTRS?|TEU|FEU|(?:20|40|45)\s*'?\s*(?:FT|GP|HC|DG|FR|OT|LL|RF)?(?:\s*'?\s*(?:GP|HC|DG|FR|OT|LL))?(?:\s*(?:GP|HC|DG|FR|OT|LL))?)$/;
 const shipKey=r=>'S:'+(r.shipment||r.projectNo||'')+'|'+(r.invoiceRef||'');
 function measureOf(r,u){const a=r.anchors||{},sa=r.shipmentAnchors||{},uom=String(r.uom||'').trim().toUpperCase(),q=posNum(r.quantity);let v;
-  if(u==='km'){v=posNum(a.chargeableDistanceKm)||posNum(a.distanceKm)||(q&&/^(?:PER\s*)?KMS?$/.test(uom)?q:null);if(v)return{v,scope:'line',src:a.distanceBasis||'Fee distance (km)'};
-    /* 1C23: every fee gets the km of its route (Google Maps between the exact companies; sea legs along the shipping lane).
-       A lorry line is one trip (× trips billed); any other fee shares the route once per shipment. */
-    const rt=window.BMRouteTable&&BMRouteTable.forRecord(r);if(!rt||!(rt.km>0))return null;
-    if(rt.mode==='road'&&BMRouteTable.isTrip(r)){const t=BMRouteTable.trips(r);return{v:rt.km*t,scope:'line',src:(t>1?t+' trips × ':'')+rt.label+(rt.approx?' — '+rt.approx:'')}}
-    return{v:rt.km,scope:'ship',key:'K:'+(r.shipment||r.projectNo||'')+'|'+rt.key,src:'Route of the shipment — '+rt.label+(rt.approx?' — '+rt.approx:'')}}
+  if(u==='km'){
+    /* 1C39: the km a fee is divided by comes from one place, BMRouteTable.feeKm — the same as the fee's details and its
+       map card: the km on the fee line; a lorry line = the road it drives (factory → port, port → site, or the whole
+       road route) × trips; any other fee shares the whole route of its shipment, once per shipment. */
+    const f=window.BMRouteTable&&BMRouteTable.feeKm?BMRouteTable.feeKm(r):null;if(!f||!(f.total>0))return null;
+    if(f.billed)return{v:f.total,scope:'line',src:f.label||'Fee distance (km)'};
+    if(f.scope==='line')return{v:f.total,scope:'line',src:(f.trips>1?f.trips+' trips × ':'')+f.label};
+    return{v:f.km,scope:'ship',key:'K:'+(r.shipment||r.projectNo||'')+'|'+f.key,src:'Route of the shipment — '+f.label}}
   if(u==='kg'||u==='t'){const d=u==='t'?1000:1;
     v=posNum(a.chargeableWeightKg)||posNum(a.weightKg)||(q&&/^(?:PER\s*)?KGS?$/.test(uom)?q:null)||(q&&/^(?:PER\s*)?(?:MT|TONS?|TONNES?)$/.test(uom)?q*1000:null);if(v)return{v:v/d,scope:'line',src:'Billed weight on the fee line'};
     v=posNum(sa.shipmentWeightKg);if(v)return{v:v/d,scope:'ship',key:shipKey(r),src:'Shipment weight printed on the invoice'};
@@ -394,7 +396,7 @@ function renderUnitRoutes(box){const u=st.unit,U=UNITS[u];const svc=typeof SERVI
      <td class="n">${x.coveredLines} <small class="u">of ${x.totalLines}</small>${ships?`<small>${ships} shipment${ships===1?'':'s'}</small>`:''}</td>
      <td class="mo">${months(ms)}</td><td class="dt"><button type="button" class="bmm-det-btn" data-rdet="${esc(R.key)}" aria-expanded="${open}">${open?'Hide ▴':'Details ▾'}</button></td></tr>${open?detail(x):''}`}).join('')}</tbody></table></div>
    ${rows.length>12?`<button type="button" class="bmm-rt-more" data-c="rall">${st.rall?'Show top 12':`Show all ${rows.length} routes`}</button>`:''}
-   <p class="bmm-unit-note">RM per ${esc(U.u)} = NET used ÷ ${esc(U.name)}; the small figures under it are the lowest and the highest single fee. ${u==='km'?'Road km: Google Maps between the exact companies; sea legs along the shipping lane. A lorry line counts its own trip; other fees (THC, B/L, freight…) share the route once per shipment. ':''}${u==='kg'||u==='t'||u==='m3'?'A shipment’s printed weight / volume is counted once: every fee of that shipment on the route is added up and divided by it. ':''}Fee lines without a ${esc(U.name)} are left out of the rate, never counted as zero. “Details” opens every fee line; each line has its own Details.</p>`}
+   <p class="bmm-unit-note">RM per ${esc(U.u)} = NET used ÷ ${esc(U.name)}; the small figures under it are the lowest and the highest single fee. ${u==='km'?'Road km: Google Maps between the exact companies; sea legs along the shipping lanes (the same km as each fee’s details and map). A lorry line counts the road it drives × its trips (factory → port, port → site); other fees (THC, B/L, freight…) share the whole route once per shipment. ':''}${u==='kg'||u==='t'||u==='m3'?'A shipment’s printed weight / volume is counted once: every fee of that shipment on the route is added up and divided by it. ':''}Fee lines without a ${esc(U.name)} are left out of the rate, never counted as zero. “Details” opens every fee line; each line has its own Details.</p>`}
 // the fee lines behind one shipment unit (weight / volume printed once per shipment): each with its own Details
 function unitLines(y,cols,u,U){const svc=typeof SERVICES!=='undefined'?SERVICES:{};
   return`<tr class="bmm-fee-more"><td colspan="${cols}"><div class="bmm-fd"><p class="bmm-fd-desc"><small>${esc(y.src)}</small>${qtyFmt(y.v)} ${esc(U.u)} for the whole shipment — RM ${fmt(y.net)} ÷ ${qtyFmt(y.v)} = ${unitFmt(y.net/y.v,u)} per ${esc(U.u)}</p>

@@ -900,7 +900,7 @@ def coo_review(rid, actor, note=''):
         if not row:raise KeyError('Verification not found')
         rec=json.loads(row[0])
         # 1C37: as soon as the user has sent it to the manager (approval step), or after the approval
-        if _stage(rec) not in ('COO_REVIEW','COO_APPROVED'):raise ValueError('The COO reviews an invoice after the user has sent it to the manager')
+        if _stage(rec) not in ('COO_REVIEW','COO_APPROVED','MANAGER_REVIEW','RETURNED_MANAGER'):raise ValueError('The COO reviews an invoice after the user has sent it to the manager')
         if rec.get('cooReviewedAt'):raise ValueError('Already reviewed by the COO')
         now=utc();who=audit_actor.actor_name(actor)
         rec['cooReviewedAt']=now;rec['cooReviewedBy']=who
