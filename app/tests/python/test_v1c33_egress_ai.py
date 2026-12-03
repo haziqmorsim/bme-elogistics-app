@@ -61,6 +61,9 @@ check('invoice scan: known projects and the fee ledger through snapshots', "snap
 check('Excel cache script built in one read, not page by page', 'rows=land.records_for_assistant(root)' in (ROOT / 'backend' / 'unified_excel.py').read_text(encoding='utf-8'))
 check('a SQLite connection reads directly', 'isinstance(conn, sqlite3.Connection)' in (ROOT / 'backend' / 'snapshots.py').read_text(encoding='utf-8'))
 
+wn = (ROOT / 'backend' / 'workflow_notify.py').read_text(encoding='utf-8')
+check('bell: unchanged notifications answer with a few bytes', "return {'same': True, 'v': fp}" in wn and "?v='+encodeURIComponent(data.v)" in (ROOT / 'web' / 'bm_notify.js').read_text(encoding='utf-8'))
+
 # ── session memory ──
 import access_control as ac
 calls = []

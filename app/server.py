@@ -1361,7 +1361,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,result)
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
         if url=='/api/notifications':
-            try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB))
+            try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB,known=(parse_qs(urlsplit(self.path).query).get('v') or [''])[0][:200]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
         if url=='/api/invoice-verification/overview':
             try:return self.respond(200,verification.overview(self._current_user()))

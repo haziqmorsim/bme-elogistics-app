@@ -36,7 +36,7 @@ function render(){
 /* V1C·20: the first line says what to do ("To do: Please approve or reject it."), then the record */
 function line(x){const L=String(x.body||'').split('\n').filter(Boolean);const todo=/^(Invoice review|Quotation):/.test(L[0]||'')?'':L.shift();
  const rest=L.slice(1,3).join(' · ');return (todo?`<small class="bmn-todo ${/^To do:/.test(todo)?'act':''}">${esc(todo)}</small>`:'')+(rest?`<small>${esc(rest)}</small>`:'')}
-async function load(){const d=await call('/api/notifications');if(d){data=d;render()}}
+async function load(){const d=await call('/api/notifications'+(data&&data.v?'?v='+encodeURIComponent(data.v):''));if(d&&!d.same){data=d;render()}}   // 1C33: unchanged → a few bytes
 async function onPanel(e){
  if(e.target.closest('[data-all]')){const d=await call('/api/notifications/read',{method:'POST',body:'{}'});if(d){data=d;render()}return}
  const it=e.target.closest('.bmn-item');if(!it)return;

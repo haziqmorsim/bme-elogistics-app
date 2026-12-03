@@ -337,15 +337,22 @@ def _send_all(jobs, title, body, link, database=None, kind='verification'):
             pass
 
 
-def list_for(user_id, limit=30, database=None):
+def list_for(user_id, limit=30, database=None, known=''):
+    """1C33: the bell asks every 90 s with the fingerprint it already has; when nothing changed only {'same': True} goes
+    back (a few bytes instead of 30 notifications — Supabase egress)."""
     initialize(database)
     with _open(database) as conn:
+        fp = conn.execute("SELECT COUNT(*) || ':' || COALESCE(MAX(id),0) || ':' || COUNT(read_at) || ':' || COALESCE(MAX(read_at),'') || ':' || "
+                          "COALESCE(MAX(email_status),'') FROM bm_notifications WHERE user_id=?", (user_id,)).fetchone()[0]
+        fp = str(fp)
+        if known and known == fp:
+            return {'same': True, 'v': fp}
         rows = conn.execute('''SELECT id,kind,ref_id,stage,title,body,actor_name,created_at,read_at,email_status FROM bm_notifications
             WHERE user_id=? ORDER BY id DESC LIMIT ?''', (user_id, int(limit))).fetchall()
         unread = conn.execute('SELECT COUNT(*) FROM bm_notifications WHERE user_id=? AND read_at IS NULL', (user_id,)).fetchone()[0]
     items = [{'id': r['id'], 'kind': r['kind'], 'refId': r['ref_id'], 'stage': r['stage'], 'title': r['title'], 'body': r['body'],
               'by': r['actor_name'], 'at': r['created_at'], 'read': bool(r['read_at']), 'email': r['email_status']} for r in rows]
-    return {'items': items, 'unread': int(unread or 0), 'mail': email_delivery.configured()}
+    return {'items': items, 'unread': int(unread or 0), 'mail': email_delivery.configured(), 'v': fp}
 
 
 def mark_read(user_id, ids=None, database=None):

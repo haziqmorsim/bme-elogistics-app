@@ -23,7 +23,7 @@ const IDREF=/\b(acc(oun)?t|a\/c|ref(erence)?|inv(oice)?|quot(ation|e)?|cust(omer
 const PHONE=/(?:\+?6?0\d{1,2}[- ]?\d{3,4}[- ]?\d{3,4}\b)/;
 const REGNO=/(\bco\.?\s*(reg(istration)?\.?\s*)?no\b|\bcompany\s*(reg(istration)?\s*)?no\b|\breg(istration)?\.?\s*no\b|\b(sst|gst|tin|brn|roc)\s*(reg(istration)?\.?\s*)?(no|id|number)\b|\(\s*\d{5,12}\s*-\s*[a-z]\s*\)|\b\d{12}\s*\(\s*\d{5,7}-[a-z]\s*\))/i;
 const BANK=/\b(bank(ing)?\s*(details|name|account)?|account\s*(name|no|number)|a\/c\s*(no)?|acct|swift|iban|beneficiary|maybank|cimb|public\s+bank|rhb|hong\s+leong|ambank|ocbc|uob|hsbc|standard\s+chartered|bank\s+islam|affin|alliance\s+bank)\b/i;
-const ADDRESS=/\b(jalan|jln\.?|lorong|persiaran|lebuh|lebuhraya|taman|kampung|kg\.|kawasan\s+perindustrian|industrial\s+(park|estate|area)|lot\s*\d|no\.?\s*\d+[a-z]?\s*,|level\s*\d|floor|tingkat|blok|block\s+[a-z0-9]|wisma|menara|plaza|p\.?\s*o\.?\s*box)\b/i;
+const ADDRESS=/\b(jalan|jln\.?|lorong|persiaran|lebuh|lebuhraya|taman|kampung|kg\.|kawasan\s+perindustrian|industrial\s+(park|estate|area)|lot\s*\d|lot\s+no\.?\s*\d+\s*,\s*block|no\.?\s*\d+[a-z]?\s*,|level\s*\d|floor|tingkat|blok|block\s+[a-z0-9]|wisma|menara|plaza|p\.?\s*o\.?\s*box)\b/i;
 const POSTCODE=/\b\d{5}\b\s+[A-Z][a-z]+|\b(selangor|kuala\s+lumpur|wilayah|johor|pulau\s+pinang|penang|perak|pahang|kedah|kelantan|terengganu|melaka|malacca|negeri\s+sembilan|sabah|sarawak|labuan|perlis|putrajaya)\b\s*,?\s*(malaysia)?\s*\.?\s*$/i;
 const META=/^\s*(quot(ation|e)\s*(no|ref|reference|number|#|date)\.?|our\s+ref|your\s+ref|ref(erence)?|q(uotation)?\s*no|date[d]?|issue\s+date|attn|attention|to|from|cc|customer|client|consignee|shipper|subject|re|project|job\s*(no)?|commodity|cargo(\s+details)?|cargo\s*\/\s*(equipment|containers?)|equipment\s*\/\s*(cargo|containers?)|shipment(\s+(type|details|mode))?|goods|description\s+of\s+goods|incoterms?|terms?\s+of\s+(delivery|shipment|trade)|term|pol|pod|port\s+of\s+(loading|discharge)|place\s+of\s+(receipt|delivery)|origin|destination|routing|route|vessel|voyage|carrier|etd|eta|closing|cut\s*-?\s*off|si\s+cut\s*-?\s*off|transit(\s+time)?|frequency|service|weight|gross\s*weight|g\.?\s*w\.?|nett?\s*weight|volume|measurement|dimensions?|cbm|no\.?\s*of\s*(packages|pkgs|cases|crates)|packages?|packing|quantity\s+of\s+cargo|container\s+(type|size|required|needed)|containers?\s+required|no\.?\s*of\s+containers?|equipment|validity|valid\s+(until|till|thru|through|to|from)|prepared\s+by|requested\s+by|request\s+by|sales\s*(person|rep)?|pic|contact\s+person)\b\s*[:\-–]/i;
 const GREETING=/^\s*(dear|hi|hello|good\s+(morning|afternoon|day)|thank(s| you)|regards|best\s+regards|warm\s+regards|kind\s+regards|yours\s+(faithfully|sincerely|truly)|sincerely|we\s+(are\s+pleased|look\s+forward|trust)|please\s+(find|note|contact|do\s+not)|kindly|should\s+you|feel\s+free|for\s+and\s+on\s+behalf|authori[sz]ed\s+signature|signature|e\.?\s*&\s*o\.?\s*e|this\s+is\s+a\s+computer)/i;
@@ -184,6 +184,12 @@ function parse(input,opts){opts=opts||{};
       const body=text.replace(MARKER,'');
       // totals: kept for the cross-check
       const tm=TOTAL.exec(text)||(!A().family(text.replace(TOTAL_ANY,' '))&&TOTAL_ANY.exec(text));
+      // 1C33: "MYR FOUR THOUSAND … CENTS ONLY.  Total (MYR) 4,382.86" — the amount in words is not a fee; a total on the line is a total
+      if(/\b(thousand|hundred|million)\b/i.test(text)&&/\bonly\b/i.test(text)&&!/\d[\d,]*\.\d{2}.*\bonly\b/i.test(text)){const tt=/\btotal\b[^0-9]*?(?:\(\s*([a-z]{3})\s*\))?[^0-9]*([\d,]+\.\d{2})/i.exec(text);
+        if(tt)totals.push({page:p.page,label:'Total',value:Number(tt[2].replace(/,/g,'')),currency:curOf(tt[1]||'')||section.cur||docCur});ign(p,l,text,'Amount in words');last=null;continue}
+      // 1C33: "TOTAL SST 6% (APPLY ON ITEM 3&4 ONLY)  RM58.80" is the tax, not a total (and "3&4" is not RM 4)
+      if(tm&&TAX.test(text)&&!/\b(after|before|excl(uding|usive)?|without|incl(uding|usive)?|with|plus|\+)\s*(sst|gst|tax)|\b(sst|gst|tax)\s*(incl|excl)/i.test(text)){const pr=prices(text.replace(/\d+(\.\d+)?\s*%/g,' ').replace(/\([^)]*\)/g,' '));
+        if(pr.length){const pc=/(\d+(?:\.\d+)?)\s*%/.exec(text);taxes.push({page:p.page,amount:pr[pr.length-1].value,percent:pc?Number(pc[1]):null,currency:pr[pr.length-1].currency||section.cur||docCur,label:clean(text).slice(0,40)});ign(p,l,text,'Tax line (SST) — not a fee');last=null;continue}}
       if(tm&&!/^\s*total\s+(handling|transport|logistics)\b/i.test(text)){const am=prices(text.replace(/\(\s*\d{1,4}\s*\)/g,' '));if(am.length){for(const a of am)totals.push({page:p.page,label:clean(text.slice(0,a.start).replace(/\(\s*\d{1,4}\s*\)/g,' ').replace(/[\d.,\s|]+$/,'')).replace(/^[|\s]+/,'').replace(/^notes?\s*:\s*/i,'').replace(/\(\s*$/,'').replace(/[:=\-–]+$/,'').slice(0,80),value:a.value,currency:a.currency||curOf(tm[0])||section.cur||docCur})}
         ign(p,l,text,'Total line — used only to check the fees add up');last=null;continue}
       // "USD 3 X EX.RATE 4.25" under a fee: the supplier's own conversion, not another fee
@@ -282,6 +288,20 @@ function parse(input,opts){opts=opts||{};
       if(qs.length&&qs.every(v=>v===qs[0])&&qs[0]>=(facts.wm||0)-1e-9)q=qs[0];}
     if(q)facts.equipment[0].qty=q;}
   // printed totals vs the lines
+  // 1C33: rows that print "price  ex-rate | amount ex-tax | tax % | tax | amount incl. tax" (e.g. 350.00 4.30 | 3,055.15 |
+  // 6.00 | 183.31 | 3,238.46): the tax goes to the tax line, and a foreign price is converted with the rate printed on
+  // its own row — only when every figure agrees to the cent.
+  {const r2=v=>Math.round(v*100)/100;const tax={};let n=0;
+   for(const x of lines){if(!x.fromTable||!x.use||x.rate==null||!x.raw)continue;
+    const nums=(x.raw.match(/\d[\d,]*\.\d{1,4}/g)||[]).map(t=>Number(t.replace(/,/g,'')));
+    const base=r2(x.rate*(x.qty||1));let fx=1,local=null;
+    if(x.currency&&x.currency!=='MYR'){for(let i=0;i<nums.length&&local==null;i++){const f=nums[i];if(!(f>1&&f<10))continue;for(const a of nums)if(Math.abs(r2(base*f)-a)<=.011){fx=f;local=a;break}}if(local==null)continue}
+    else local=base;
+    for(let i=0;i<nums.length;i++){const t=nums[i];if(!(t>0&&t<local))continue;
+     if(nums.some(b=>Math.abs(r2(local+t)-b)<=.011)&&[5,6,8,10].some(p=>Math.abs(r2(local*p/100)-t)<=.011)){
+      if(fx!==1){x.fx=fx;x.amountLocal=local;x.warnings.push(`Supplier converted at ${fx} → RM ${local.toFixed(2)}`)}
+      x.rowTax=t;tax.MYR=r2((tax.MYR||0)+t);n++;break}}}
+   if(n>=2&&!taxes.length)taxes.push({page:1,amount:tax.MYR,percent:null,currency:'MYR',label:'Tax column of the table'})}
   // 1C33: "Unit Price 100.00 | Amount 106.00": the amount column carries SST (6 / 8 / 10 %). When two or more rows show the
   // same rate, the price as printed is kept (before tax) and the SST goes to the tax line — the price is not 'mended'.
   {const r2=v=>Math.round(v*100)/100;const rows=lines.filter(x=>x.fromTable&&x.use&&x.total!=null&&x.rate>0&&x.total>0);
@@ -475,7 +495,7 @@ function reconcileToTotal(lines,check){
   for(const x of sols[0]){x.use=false;x.forceOff=true;x.notInTotal=true;x.reasons=(x.reasons||[]).concat(x.family?'Not in the supplier’s printed total (no amount in the table) — tick it if it applies':'Not a fee in the supplier’s printed total — tick it if it is one')}
   return true}
 function crossCheck(lines,totals,mix,taxes){const main=lines.filter(x=>x.use&&x.rate!=null&&!x.optional&&!x.excluded&&!x.notInTotal);const by={};
-  for(const x of main){const q=x.qty||x.qtyFromCargo||1;by[x.currency]=(by[x.currency]||0)+Math.round(x.rate*q*100)/100}
+  for(const x of main){const q=x.qty||x.qtyFromCargo||1;if(x.fx&&x.amountLocal!=null&&!totals.some(t=>t.currency===x.currency)){by.MYR=(by.MYR||0)+x.amountLocal;continue}by[x.currency]=(by[x.currency]||0)+Math.round(x.rate*q*100)/100}
   const res=[];for(const [cur,sum0] of Object.entries(by)){const sum=Math.round(sum0*100)/100;const printed=totals.filter(t=>t.currency===cur);if(!printed.length)continue;
     // 1C23: amounts in one currency add up to the cent — 0.2 % let RM 2,983 pass for a printed RM 2,979
     const nLines=main.filter(x=>x.currency===cur).length;
