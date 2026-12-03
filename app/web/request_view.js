@@ -12,12 +12,12 @@ root.innerHTML='<div id="trApp"></div>';
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C37';let loading=null;
+const V='1C38';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
-  const l=document.createElement('link');l.rel='stylesheet';l.href='trip_requests.css?v='+V;document.head.append(l);
-  const files=[...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','trip_requests.js'];
+  for(const c of ['bm_places.css','trip_requests.css']){const l=document.createElement('link');l.rel='stylesheet';l.href=c+'?v='+V;document.head.append(l);}
+  const files=[...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','bm_places.js','trip_requests.js'];
   files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+'?v='+V;s.async=false;
    if(i===files.length-1){s.onload=()=>{try{window.BMTripRequests.mount($('trApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{loading=null;reject(new Error('The Request page could not load — check the connection and try again'))};}
    document.body.append(s);});

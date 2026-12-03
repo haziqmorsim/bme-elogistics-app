@@ -73,6 +73,7 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
                 raise ValueError('Selected supplier has missing Rate, QTY, UOM or valid FX on one or more fee lines')
             payload['selectedSupplierId']=supplier_id
             payload['finalizedAt']=now
+        if newstatus=='Preparing':payload.pop('cooReview',None)   # 1C37: returned — the next version is reviewed again
         payload['managementDecision']={'status':newstatus,'by':actor_name,'at':now}
         payload['status']=newstatus
         history=payload.get('decisionHistory')
@@ -103,11 +104,14 @@ def coo_review(doc_id,actor,note=''):
         row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
         if not row:raise KeyError('Quotation not found')
         payload=json.loads(row[0])
-        if current_status(payload)!='Finalized':raise QuotationConflict('The COO reviews a quotation after the manager has approved it')
+        # 1C37: as soon as the user has sent it to the manager, or after the manager approved it
+        if current_status(payload) not in ('Manager Review','COO Review','Manager Approved','Finalized'):
+            raise QuotationConflict('The COO reviews a quotation after it is sent to the manager')
         if (payload.get('cooReview') or {}).get('at'):raise QuotationConflict('Already reviewed by the COO')
         payload['cooReview']={'by':actor_name,'at':now,'note':str(note or '').strip()[:500]}
         history=payload.get('decisionHistory') if isinstance(payload.get('decisionHistory'),list) else []
-        history.append({'action':'coo_review','from':'Finalized','status':'Finalized','at':now,'by':actor_name,'reason':str(note or '').strip()[:500]})
+        stage=current_status(payload)
+        history.append({'action':'coo_review','from':stage,'status':stage,'at':now,'by':actor_name,'reason':str(note or '').strip()[:500]})
         payload['decisionHistory']=history[-150:]
         audit_actor.log_event(conn,'quotation',doc_id,'COO_REVIEW',actor,detail={'status':'COO Reviewed'})
         conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',

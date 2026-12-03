@@ -193,3 +193,7 @@ html[data-theme="light"] .qa-fill>b{color:#0369a1}
 #qaFileInfo.qa-dup b{color:#fca5a5;font-size:13px}
 html[data-theme="light"] #qaFileInfo.qa-dup{background:#fef2f2;border-color:#fca5a5;color:#7f1d1d}
 html[data-theme="light"] #qaFileInfo.qa-dup b{color:#b91c1c}
+#qaDialog .qa-dup.qa-dup-warn{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(245,184,75,.55);background:rgba(245,184,75,.12);color:#fde68a;font-size:12.5px}
+#qaDialog .qa-dup.qa-dup-warn b{color:#fcd34d;font-size:13px}
+html[data-theme="light"] #qaDialog .qa-dup.qa-dup-warn{background:#fffbeb;border-color:#fcd34d;color:#78350f}
+html[data-theme="light"] #qaDialog .qa-dup.qa-dup-warn b{color:#92400e}

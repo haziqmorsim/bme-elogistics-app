@@ -1388,6 +1388,31 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 38 版（1C38）——From / To 像地图一样选；系统自己算道路距离；COO 提早 review；重复报价更严；任何费用都有历史图：
+         - Create Trip 和 Quotation 的 From / To（Origin / Destination）：打字就跳出地点，例如打 “subang” → Subang Jaya。
+           里面有马来西亚、新加坡、汶莱、泰南约 1,100 个城镇，还有港口（Westports、Northport、PTP、Johor Port、Kuantan Port、
+           Penang Port、Bintulu、Sepanggar、Singapore）、机场、工业区（Gebeng、Kulim Hi-Tech、Tanjung Langsat、Pengerang…）、
+           关卡（Bukit Kayu Hitam、JB CIQ、Woodlands、Tuas），以及约 2,900 个邮区编号（打 47500 → Subang Jaya）。
+           找不到的（园丘、油厂、工厂、路名）按 “Search more places” 从 OpenStreetMap 找。上下键选、Enter 确定。
+           选过的地点会记住，下次第一个跳出来。
+         - 道路距离：两个地点选好后系统自己按真实道路算（OpenStreetMap 道路网 · OSRM），不用、也不能自己打。
+           例如 Johor Bahru → Kuala Lumpur 约 330 km（直线才 293 km），Subang → Kuantan Port 约 287 km。
+           距离卡：上面 A → B 两个地点和距离；左边路线地图（街道图 + 画好的海岸线/州界/附近城镇，路线会慢慢画出来，
+           A / B 标记写地名，中间写公里数，有比例尺）；右边道路距离、来回距离、lorry 大约要开多久（car 时间 × 1.3）、
+           早上 8 点出发大约几点到、直线距离（路是直线的几倍）、Local delivery / Day trip / Long day / Long haul
+           （要不要过夜、司机津贴）。“Larger map” 放大地图，“Google Maps” 直接在 Google Maps 打开同一条路线核对。
+           半岛 ↔ 沙巴/砂拉越没有路：直接写 “No road — sea freight needed”，不会给一个乱算的数字。
+           道路服务连不上时，用直线 × 1.25 估算并清楚写 “Estimated”，下次再重新算。同一条路线只问一次（存起来）。
+         - Trip 存起来时会记住两个地点和距离；Trip 列表每张卡、Trip 标题都写距离；以前的 trip 如果地点认得出，
+           打开时自动补上距离。Create quotation 时距离也带进 quotation（打印的比较表和送给 manager 的说明都有 Road distance）。
+         - Supplier rates：每个供应商的总价下面多一行 “RM x.xx / km per vehicle”，不同路线也能比较贵不贵。
+         - COO Review：user 把 quotation 送给 manager 之后，COO 就可以按 “Mark as COO Reviewed”（不必等 manager 批准）；
+           卡片上有三步进度：1 已送 manager → 2 manager 批准 → COO reviewed。退回给 user 的话要重新 review。
+           AI Verification 也一样：user 送去 manager 后 COO 就能 review。
+         - 重复报价更严：除了同一个文件、同一个报价号码，现在也看内容——同一个供应商、同样的费用和价钱已经在别的
+           quotation 里（换一个文件、拍照、或在登记以前用过的）也会挡住；只是很像的会提醒让你自己决定。
+         - Quotation 的 History Graph 不一定要有 lorry：任何一行费用（THC、Ocean freight、Customs…）都能看每个供应商以前的价钱。
+         - 地点资料：GeoNames（CC BY 4.0）和 malaysia-postcodes（MIT）；地图 © OpenStreetMap contributors。
        · 第 37 版（1C37）——Request 再做好：
          - 侧栏的 Request 现在在 WORKSPACE 里面（Quotation 下面），不再跑到 WORKSPACE 上面。
          - 左边的 Trips 列表重新设计：标题、排序（Recent / Validity / A–Z）、搜索（可清除）、All / Open / Quoted 切换、

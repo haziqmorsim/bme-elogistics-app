@@ -281,7 +281,7 @@ function supplementMp0815Header(d){
  if(/^\d{2}[\/.-]\d{2}[\/.-]\d{4}$/.test(String(d.meta.date||''))){d.meta.date=toInputDate(d.meta.date);updated=true;}
  return updated;
 }
-function openEditor(d){reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';syncProjectInputs(d.meta);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.tab=0;setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
+function openEditor(d){reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';syncProjectInputs(d.meta);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
 function changed(){revision++;dirty=true;refreshWorkflow();status('Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),900)}
 async function save(){if(!doc)return false;if(busy){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;save()},400);return false;}clearTimeout(saveTimer);saveTimer=null;busy=true;const at=revision;const snapshot=JSON.stringify(doc);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:snapshot});refreshPresetLists(saved.presets);doc._dbRevision=saved.updatedAt;if(saved.quotationNumber){doc.quotationNumber=saved.quotationNumber;$('#editorQuoteNumber').textContent=saved.quotationNumber;}if(saved.status&&doc.managementDecision?.status!==saved.status){doc.managementDecision={status:saved.status};doc.status=saved.status;refreshManagementStatus();}if(at===revision){dirty=false;status('Saved in database',true)}else{dirty=true;status('Saving newer changes…');saveTimer=setTimeout(()=>{saveTimer=null;save()},250)}return true;}catch(e){dirty=true;status('Not saved: '+e.message);toast('Quotation not saved. Export JSON as backup.');return false;}finally{busy=false;}}
 // V157A: quotations imported from Excel add the unrounded line amounts like Excel does
@@ -726,9 +726,22 @@ function refreshManagementStatus(){
  $('#sendCoo').disabled=locked;
  $('#returnPrepare').disabled=locked&&!waiting;$('#cooSendBack').disabled=locked;
  const review=doc.cooReview||null,cooBtn=$('#cooReviewQuotation'),cooState=$('#cooReviewState');
- if(cooBtn){cooBtn.disabled=stage!=='Finalized'||!!review?.at;cooBtn.textContent=review?.at?'✓ COO Reviewed':'✓ Mark as COO Reviewed';}
- if(cooState)cooState.textContent=review?.at?`Reviewed by ${review.by||'the COO'} · ${String(review.at).slice(0,10)}`:stage==='Finalized'?'Approved by the manager — press the button after you have looked through it.':'Waiting for the manager to approve it.';
- if(stage==='Finalized')$('#finalStatus').textContent+=review?.at?` · ✓ COO Reviewed by ${review.by||'COO'}`:' · waiting for COO review';
+ // 1C37: the COO can review it as soon as the user has sent it to the manager (and after the approval)
+ const sent=['Manager Review','COO Review','Manager Approved','Finalized'].includes(stage),approved=stage==='Finalized';
+ const isCoo=['coo','admin'].includes(role);
+ if(cooBtn){cooBtn.disabled=!sent||!!review?.at||!isCoo;cooBtn.classList.toggle('reviewed',!!review?.at);
+  cooBtn.textContent=review?.at?'✓ COO Reviewed':sent?'✓ Mark as COO Reviewed':'🔒 Available once sent to the manager';
+  cooBtn.title=!isCoo&&sent&&!review?.at?'Only the COO marks it as reviewed':'';}
+ if(cooState)cooState.textContent=review?.at?`Reviewed by ${review.by||'the COO'} · ${String(review.at).slice(0,10)}${approved?'':' — the manager has not approved it yet'}`
+  :approved?'Approved and locked by the manager — look through it, then press the button.'
+  :sent?'Sent to the manager — you can look through it and mark it as reviewed now.':'The user is still preparing it. It can be reviewed once it is sent to the manager.';
+ const steps=$('#cooReviewSteps');
+ if(steps){const prep=(doc.decisionHistory||[]).slice().reverse().find(h=>h.action==='to_manager'||h.action==='to_coo');const appr=(doc.decisionHistory||[]).slice().reverse().find(h=>['finalize','to_coo','finalize_by_invoice'].includes(h.action));
+  const li=(state,n,t,sub)=>`<li class="${state}"><i>${state==='done'?'✓':n}</i><div>${t}${sub?`<small>${esc(sub)}</small>`:''}</div></li>`;
+  steps.innerHTML=li(sent?'done':'now',1,'Prepared &amp; sent to the manager',sent&&prep?`${prep.by||''} · ${String(prep.at||'').slice(0,10)}`:'')
+   +li(approved?'done':sent?'now':'',2,'Approved by the manager',approved&&appr?`${appr.by||''} · ${String(appr.at||'').slice(0,10)}`:'')
+   +li(review?.at?'done':sent?'now':'','·','COO reviewed',review?.at?`${review.by||''} · ${String(review.at).slice(0,10)}`:'');}
+ if(stage==='Finalized')$('#finalStatus').textContent+=review?.at?` · ✓ COO Reviewed by ${review.by||'COO'}`:' · waiting for COO review';else if(review?.at)$('#finalStatus').textContent+=` · ✓ COO Reviewed by ${review.by||'COO'}`;
  $('#returnPrepare').textContent=waiting?'↺ Withdraw approval · back to Preparing':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
 }
 async function workflowAction(action){
@@ -784,7 +797,7 @@ async function draftReviewEmail(role){
   `Current workflow stage: ${doc.managementDecision?.status||'Preparing'}`,``,
   `1. PROJECT AND SHIPMENT`,
   `Project: ${doc.meta.project||'Not entered'}`,`Customer: ${doc.meta.customer||'Not entered'}`,
-  `Origin: ${doc.meta.origin||'Not entered'}`,`Destination: ${doc.meta.destination||'Not entered'}`,
+  `Origin: ${doc.meta.origin||'Not entered'}`,`Destination: ${doc.meta.destination||'Not entered'}`,...(doc.meta.route&&doc.meta.route.km!=null?[`Road distance: ${doc.meta.route.km} km · about ${Math.round((doc.meta.route.lorryMin||0)/6)/10} h by lorry${doc.meta.route.estimated?' (estimated)':''}`]:[]),
   `Quotation / delivery terms: ${doc.meta.term||'Not specified'}`,
   `Requested by: ${doc.meta.requestedBy||'Not entered'}`,
   ...doc.suppliers.map((s,i)=>`Supplier ${i+1} equipment: ${(s.equipmentPlan||[]).filter(e=>e.qty&&e.type).map(e=>e.qty+' x '+e.type).join(', ')||'Not specified'}`),`Weight: ${doc.meta.weight||'Not entered'}`,`Volume: ${doc.meta.cbm||'Not entered'}`,
@@ -1518,7 +1531,7 @@ function buildPrintableComparison(){
  +field('Quotation',doc.quotationNumber)+field('Project',meta.project)+field('Customer / Site',meta.customer)
  +field('Origin',meta.origin)+field('Destination',meta.destination)+field('Term',meta.term)
  +field('Requested by',meta.requestedBy)+field('Date',displayQuoteDate(meta.date))
- +field('Measurement (CBM)',meta.cbm)+field('Weight (KG)',meta.weight)+'</div>';
+ +field('Measurement (CBM)',meta.cbm)+field('Weight (KG)',meta.weight)+(meta.route&&meta.route.km!=null&&window.BMPlaces?field('Road distance',window.BMPlaces.fmtKm(meta.route.km)+' · ≈ '+window.BMPlaces.fmtDur(meta.route.lorryMin)+' by lorry'+(meta.route.estimated?' (estimated)':'')):'')+'</div>';
  html+='<div class="bm-print-equipment"><strong>SUPPLIER EQUIPMENT / CONTAINER PLANS</strong>'+
  suppliers.map(sp=>'<span><b>'+esc(sp.name||'Supplier')+':</b> '+esc((sp.equipmentPlan||[]).filter(e=>e.type&&e.qty).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')+'</span>').join('')+'</div>';
  html+='<table class="bm-print-grid"><thead><tr><th rowspan="2" class="bm-print-num">#</th><th rowspan="2" class="bm-print-desc">Fee Description</th>';
@@ -1632,35 +1645,55 @@ async function checkHistoricalPrice(){
  }catch(err){clearInterval(tick);result.textContent=err.name==='AbortError'?'Price history did not answer within 60 s — the database may be slow or offline. Press “Compare with history” to try again.':'Price history unavailable: '+err.message}
  finally{clearInterval(tick);clearTimeout(stop);checkHistoricalPrice.busy=false;if(btn)btn.disabled=false;}
 }
-// 1C36 · History Graph: each supplier's earlier price for this route (either direction) and lorry type, one supplier at a time
-const HG={tab:0,band:false,cache:new Map(),chart:null,seq:0};
-function hgLorries(){
- if(!doc||!window.BMLorry)return [];const out=[];const seen=new Set();
- const add=t=>{const sp=BMLorry.parse(t);if(!sp.known)return;const k=BMLorry.key(sp);if(seen.has(k))return;seen.add(k);out.push(sp)};
- String(doc.meta?.lorry||'').split(/[·,;\/]|\band\b/i).forEach(t=>add(t.replace(/[×x]\s*\d+\s*$/i,'')));
- for(const sec of doc.sections||[])for(const r of sec.rows||[]){const spec=[r.tonnage,r.lengthFt,r.container].filter(Boolean).join(' ');if(BMLorry.parse(spec).known)add(spec);else if(/transport|lorry|truck|haulage|trailer|low\s*loader/i.test(r.name||''))add(r.name)}
+// 1C36 · History Graph: each supplier's earlier price, one supplier at a time. 1C37: for every fee line of the
+// quotation (THC, ocean freight, customs … not only lorries): vehicles by their type, other fees by fee + equipment + unit
+const HG={tab:0,band:false,cache:new Map(),chart:null,seq:0,key:''};
+function hgItems(){
+ if(!doc)return [];const out=[];const seen=new Set();const L=window.BMLorry;
+ const vehicle=t=>{if(!L)return null;const sp=L.parse(t);return sp.known&&(sp.sized||(sp.kind&&sp.kind!=='lorry'))?sp:null};
+ const addVehicle=(sp,row)=>{const k='v|'+L.key(sp);if(seen.has(k)){if(row){const it=out.find(x=>x.key===k);if(it&&!it.rows.includes(row))it.rows.push(row)}return}seen.add(k);out.push({key:k,kind:'vehicle',label:sp.label,spec:sp,rows:row?[row]:[]})};
+ String(doc.meta?.lorry||'').split(/[·,;\/]|\band\b/i).forEach(t=>{const sp=vehicle(t.replace(/[×x]\s*\d+\s*$/i,''));if(sp)addVehicle(sp,null)});
+ for(const sec of doc.sections||[])for(const r of sec.rows||[]){
+  const specText=[r.tonnage,r.lengthFt,r.container].filter(Boolean).join(' ');
+  const isTransport=/transport|lorry|truck|haulage|trailer|low\s*loader|crane|forklift|prime\s*mover/i.test((r.name||'')+' '+(sec.name||''));
+  const sp=vehicle(specText)&&isTransport?vehicle(specText+' '+(r.name||'')):isTransport?vehicle(r.name||''):null;
+  if(sp){addVehicle(sp,r);continue}
+  const name=String(r.name||'').split('\n')[0].trim();if(!name)continue;
+  const uoms=Object.values(r.bids||{}).map(b=>String(b?.uom||'').trim().toUpperCase()).filter(Boolean);
+  const uom=uoms.sort((a,b)=>uoms.filter(x=>x===b).length-uoms.filter(x=>x===a).length)[0]||'';
+  const eq=[r.container,r.tonnage,r.lengthFt].filter(Boolean).join(' ');
+  const k='f|'+name.toLowerCase()+'|'+eq.toLowerCase()+'|'+uom;if(seen.has(k))continue;seen.add(k);
+  out.push({key:k,kind:'fee',label:name.length>38?name.slice(0,36)+'…':name,fee:name,equipment:eq,uom,rows:[r],section:sec.name||''});
+ }
  return out}
-function hgCurrent(spec){
- const cur={};const k=BMLorry.key(spec);
- for(const sec of doc.sections||[])for(const r of sec.rows||[]){const rs=BMLorry.parse([r.tonnage,r.lengthFt,r.container].filter(Boolean).join(' '));const rk=rs.known?BMLorry.key(rs):BMLorry.key(BMLorry.parse(r.name||''));if(rk!==k)continue;
-  for(const sup of doc.suppliers||[]){const b=r.bids?.[sup.id];const v=b?Number(String(b.rate||'').replace(/,/g,'')):NaN;if(sup.name&&v>0&&cur[sup.name]==null)cur[sup.name]=Math.round(v*(Number(b.fx)||1)*100)/100}}
+function hgCurrent(item){
+ const cur={};
+ for(const r of item.rows||[])for(const sup of doc.suppliers||[]){const b=r.bids?.[sup.id];const v=b?Number(String(b.rate||'').replace(/,/g,'')):NaN;if(sup.name&&v>0&&cur[sup.name]==null)cur[sup.name]=Math.round(v*(Number(b.fx)||1)*100)/100}
+ if(item.kind==='vehicle'&&!item.rows.length){const k=BMLorry.key(item.spec);
+  for(const sec of doc.sections||[])for(const r of sec.rows||[]){const rs=BMLorry.parse([r.tonnage,r.lengthFt,r.container,r.name].filter(Boolean).join(' '));if(!rs.known||BMLorry.key(rs)!==k)continue;
+   for(const sup of doc.suppliers||[]){const b=r.bids?.[sup.id];const v=b?Number(String(b.rate||'').replace(/,/g,'')):NaN;if(sup.name&&v>0&&cur[sup.name]==null)cur[sup.name]=Math.round(v*(Number(b.fx)||1)*100)/100}}}
  return cur}
 async function renderHistoryGraph(){
  const box=$('#hgChart'),tabs=$('#hgLorries');if(!box||!tabs||!doc||$('#historyBody').hidden)return;
- if(!window.BMLorry||!window.BMHistoryChart){box.innerHTML='';return}
- const ls=hgLorries();const o=String(doc.meta?.origin||'').trim(),d=String(doc.meta?.destination||'').trim();
- if(HG.tab>=ls.length)HG.tab=0;
- tabs.innerHTML=ls.map((l,i)=>`<button type="button" role="tab" aria-selected="${i===HG.tab}" class="${i===HG.tab?'on':''}" data-hg="${i}">${esc(l.label)}</button>`).join('');
- tabs.querySelectorAll('[data-hg]').forEach(b=>b.onclick=()=>{HG.tab=+b.dataset.hg;renderHistoryGraph()});
- if(!ls.length){box.innerHTML='<div class="hg-hint">Add the <b>Lorry</b> (e.g. 20T 40ft) in the project header, or the tonnage and feet on a Transport row, to see its price history.</div>';return}
- if(!o||!d){box.innerHTML='<div class="hg-hint">Fill in <b>Origin</b> and <b>Destination</b> to see the price history of this route.</div>';return}
- const spec=ls[HG.tab];const q=new URLSearchParams({origin:o,destination:d,lorry:spec.label,band:HG.band?'4':'0',exclude:doc.quotationNumber||''});
- const key=q.toString();const seq=++HG.seq;
- if(!HG.cache.has(key)){box.innerHTML='<div class="hg-hint">Loading price history…</div>';
-  try{const r=await fetch('/api/quotation-trips/history?'+key,{credentials:'same-origin',cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Price history not available');HG.cache.set(key,j)}
+ if(!window.BMHistoryChart){box.innerHTML='';return}
+ const items=hgItems();const o=String(doc.meta?.origin||'').trim(),d=String(doc.meta?.destination||'').trim();
+ if(!items.length){tabs.innerHTML='';box.innerHTML='<div class="hg-hint">Add fee lines to the quotation to see their price history.</div>';return}
+ let i=items.findIndex(x=>x.key===HG.key);if(i<0)i=0;HG.key=items[i].key;const item=items[i];
+ const chip=(x,j)=>`<button type="button" role="tab" aria-selected="${j===i}" class="${j===i?'on':''} ${x.kind}" data-hg="${j}" title="${esc(x.fee||x.label)}">${x.kind==='vehicle'?'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>':''}${esc(x.label)}</button>`;
+ const shown=items.slice(0,8);
+ tabs.innerHTML=shown.map(chip).join('')+(items.length>8?`<select class="hg-more" aria-label="Other fee lines"><option value="">More fee lines (${items.length-8})…</option>${items.slice(8).map((x,j)=>`<option value="${j+8}" ${j+8===i?'selected':''}>${esc(x.fee||x.label)}${x.equipment?' · '+esc(x.equipment):''}</option>`).join('')}</select>`:'');
+ tabs.querySelectorAll('[data-hg]').forEach(b=>b.onclick=()=>{HG.key=items[+b.dataset.hg].key;renderHistoryGraph()});
+ const more=tabs.querySelector('.hg-more');if(more)more.onchange=()=>{if(more.value!==''){HG.key=items[+more.value].key;renderHistoryGraph()}};
+ if(item.kind==='vehicle'&&(!o||!d)){box.innerHTML='<div class="hg-hint">Fill in <b>Origin</b> and <b>Destination</b> to see the price history of this route.</div>';return}
+ const q=item.kind==='vehicle'
+  ?'/api/quotation-trips/history?'+new URLSearchParams({origin:o,destination:d,lorry:item.label,band:HG.band?'4':'0',exclude:doc.quotationNumber||''})
+  :'/api/quotation-trips/fee-history?'+new URLSearchParams({fee:item.fee,origin:o,destination:d,equipment:item.equipment,uom:item.uom,exclude:doc.quotationNumber||''});
+ const seq=++HG.seq;
+ if(!HG.cache.has(q)){box.innerHTML='<div class="hg-hint">Loading price history…</div>';
+  try{const r=await fetch(q,{credentials:'same-origin',cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Price history not available');HG.cache.set(q,j)}
   catch(e){if(seq===HG.seq)box.innerHTML=`<div class="hg-hint bad">${esc(e.message)}</div>`;return}}
  if(seq!==HG.seq)return;
- HG.chart=BMHistoryChart.mount(box,{data:HG.cache.get(key),current:hgCurrent(spec),onBand:v=>{HG.band=v;renderHistoryGraph()}});
+ HG.chart=BMHistoryChart.mount(box,{data:HG.cache.get(q),current:hgCurrent(item),onBand:item.kind==='vehicle'?(v=>{HG.band=v;renderHistoryGraph()}):null});
 }
 document.addEventListener('change',e=>{if(e.target.matches?.('[data-meta="origin"],[data-meta="destination"],[data-meta="lorry"]'))setTimeout(renderHistoryGraph,50)});
 $('#historyToggle').addEventListener('click',()=>{
@@ -2810,6 +2843,7 @@ function qaSummary(){
  btn.textContent=missingFx?'Enter the exchange rate':needName&&(m+n)>0?'Type the supplier name':`Apply to ${target}`;
 }
 function qaParseNow(){
+ QA.contentOk=false;QA.sourceOk=false;QA.dupWarnOk=false;QA.dupBlock=null;   // 1C37: new text is checked again
  const text=$('#qaText').value;if(window.BMQuoteDoc&&text.trim())qaUseDoc(BMQuoteDoc.parse(text));else{QA.doc=null;QA.lines=QAE.parseText(text);}
  const m=/^\s*(?:from|supplier|company)\s*[:\-]\s*(.+)$/im.exec(text)||/\b(?:regards|thanks)[,!.]?\s*\n+\s*(?:[A-Z][a-z]+\s*\n+)?\s*([A-Z][A-Za-z0-9&.,' -]{2,60}(?:SDN\.?\s*BHD\.?|BHD|LOGISTICS|SHIPPING|FREIGHT|EXPRESS|LINE|TRANSPORT|AGENCY|SERVICES)[A-Za-z .]*)/m.exec(text);
  if(m&&!QA.supplierHintManual&&!QA.doc?.meta?.supplier){QA.supplierHint=m[1].trim().slice(0,80);}
@@ -2843,6 +2877,13 @@ async function qaAiRead(f,buf,d,info,why){
   return res}
  catch(_){info.textContent=was;return null}}
 async function qaReadFile(f){
+ QA.dupBlock=null;QA.dupWarn=null;QA.contentOk=false;QA.sourceOk=false;QA.dupWarnOk=false;try{QA.dupWarnEl&&QA.dupWarnEl.remove()}catch(_){}
+ await qaReadFileInner(f);
+ if(QA.lines&&QA.lines.length&&!$('#qaFileInfo').classList.contains('qa-dup')){
+  const res=await qaContentCheck(QA.lines,QA.supplierHint||(QA.doc&&QA.doc.meta&&QA.doc.meta.supplier)||'');
+  if(qaShowDup(res)){QA.lines=[];QA.plan=[];QA.doc=null;try{qaRender()}catch(_){}}}
+}
+async function qaReadFileInner(f){
  if(!f)return;const info=$('#qaFileInfo');info.textContent='Reading '+f.name+' on the server…';info.className='';
  // V1C·13: a scanned quotation shows how many pages the server has read ("OCR · 2 of 5 pages read")
  const job='qa'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);let live=true;
@@ -3069,7 +3110,7 @@ async function qaOpen(){
  if(!doc)return;if(window.BM_QUOTATION_CAN_EDIT===false)return toast('Quotation Edit access is required to change supplier rates.');if(qxLocked())return toast('This quotation is finalized — reopen it before changing rates.');
  const m=qaDialog();QA.lines=[];QA.plan=[];QA.drafts=null;QA.doc=null;QA.mail=null;QA.fill={};$('#qaMailSrc')&&($('#qaMailSrc').hidden=true);QA.gap=new Map();QA.supplierHint='';QA.supplierHintManual=false;QA.targetManual=false;
  $('#qaText').value='';$('#qaFileInfo').textContent='';$('#qaDraft').hidden=true;
- QA.source=null;m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
+ QA.source=null;QA.dupBlock=null;QA.dupWarn=null;QA.dupWarnOk=false;QA.contentOk=false;QA.sourceOk=false;m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
  qaFillTargets(false);qaRender();
  await qaLoadAliases();qaRenderLearned();
  if(QA.lines.length)qaBuildPlan(true);
@@ -3097,6 +3138,21 @@ window.bmQuotationFromFiles=async function(files){
  await create();if(!doc)throw Error('The new quotation could not be opened');
  QA.queue=files;QA.queueAt=0;QA.queueTotal=files.length;qaNextQueued();
 };
+// 1C37: the same supplier quotation already put into another quotation is also found by its content — the same
+// supplier and the same fee lines at the same rates (another file of it, a photo of it, or used before the register)
+async function qaContentCheck(lines,supplierName){
+ const L2=(lines||[]).filter(l=>l&&l.rate!=null&&Number(l.rate)>0&&!l.status).map(l=>({description:String(l.description||l.descRaw||'').slice(0,200),rate:Number(l.rate)}));
+ if(!L2.length||!doc)return {block:[],warn:[]};
+ try{return await api('/../quotation-trips/check-content',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quotationId:doc.id,supplier:supplierName||'',lines:L2})})}
+ catch(_){return {block:[],warn:[]}}
+}
+function qaDupHtml(u,kind){return `<b>${kind==='block'?'⛔ Duplicate quotation — it cannot be used again':'⚠ Looks like a quotation already used'}</b><span>${esc(u.supplier||'This supplier')}: ${esc(u.match)} are already in <b>${esc(u.quotationNumber||'another quotation')}</b>${u.project?' · '+esc(u.project):''}.${kind==='block'?' Each supplier quotation can be used for one quotation only.':' Make sure this is a new quotation from the supplier before you apply it.'}</span>`}
+function qaShowDup(res){
+ const info=$('#qaFileInfo');if(!info)return false;
+ if(res.block&&res.block.length){QA.dupBlock=res.block[0];info.className='qa-bad qa-dup';info.innerHTML=qaDupHtml(res.block[0],'block');try{$('#qaApply').disabled=true}catch(_){}toast(`Duplicate quotation — already used in ${res.block[0].quotationNumber||'another quotation'}`);return true}
+ QA.dupBlock=null;
+ if(res.warn&&res.warn.length){QA.dupWarn=res.warn[0];const w=document.createElement('div');w.className='qa-dup qa-dup-warn';w.innerHTML=qaDupHtml(res.warn[0],'warn');info.after(w);QA.dupWarnEl=w}
+ return false}
 async function qaRegisterSource(supplierName){
  // 1C36: the supplier quotation now belongs to this quotation; refused when another quotation took it meanwhile
  const src=QA.source;if(!src||!doc)return true;
@@ -3107,9 +3163,18 @@ async function qaRegisterSource(supplierName){
 function qaQuoteRef(text){const t=String(text||'');for(const re of [/(?:ref(?:erence)?\s*no|quot(?:ation|e)\s*(?:no|number|ref)|our\s*ref|q(?:uote|tn)\s*#)\s*\.?\s*[:#.]?\s*([A-Z0-9][A-Z0-9/\-().]{3,30})/i,/\bquotation\s*[:#]\s*([A-Z0-9][A-Z0-9/\-().]{3,30})/i]){const m=re.exec(t);if(m){const r=m[1].replace(/^[ .()]+|[ .()]+$/g,'');if(/\d/.test(r)&&!/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(r))return r}}return ''}
 function qaApply(){
  if(!doc||qxLocked())return;
+ if(QA.dupBlock)return toast('Duplicate quotation — already used in '+(QA.dupBlock.quotationNumber||'another quotation'));
+ if(!QA.contentOk){
+  const nm=($('#qaNewName')?.value||'').trim()||(doc.suppliers.find(s=>s.id===qaTargetSid())||{}).name||QA.supplierHint||'';
+  const use=QA.plan.map((p,i)=>p.use&&p.action!=='skip'?{description:QA.lines[i].description,rate:p.rate}:null).filter(Boolean);
+  qaContentCheck(use,nm).then(res=>{
+   if(qaShowDup({block:res.block,warn:[]}))return;
+   if(res.warn&&res.warn.length&&!QA.dupWarnOk){const u=res.warn[0];if(!confirm(`This looks like a quotation already used: ${u.match} are already in ${u.quotationNumber}${u.project?' · '+u.project:''} (${u.supplier}).\n\nApply it anyway?`))return;QA.dupWarnOk=true}
+   QA.contentOk=true;qaApply()});
+  return}
  if(!QA.source&&!QA.sourceOk){const ref=qaQuoteRef($('#qaText')?.value||'');const n=ref.toUpperCase().replace(/[^A-Z0-9]/g,'');if(n.length>=6&&/[A-Z]/.test(n)&&/\d/.test(n))QA.source={sha:'',ref,name:'pasted text'}}
  if(QA.source&&!QA.sourceOk){const nm=($('#qaNewName')?.value||'').trim()||(doc.suppliers.find(s=>s.id===qaTargetSid())||{}).name||'';
-  qaRegisterSource(nm).then(ok=>{if(ok){QA.sourceOk=true;try{qaApply()}finally{QA.sourceOk=false}}});return}
+  qaRegisterSource(nm).then(ok=>{if(ok){QA.sourceOk=true;qaApply()}});return}
  const P=QA.plan.map((p,i)=>({p,l:QA.lines[i]})).filter(x=>x.p.use&&x.p.action!=='skip');
  if(!P.length)return toast('Choose at least one line to apply');
  const curs=[...new Set(P.map(x=>x.l.currency).filter(c=>c&&c!=='MYR'))];
@@ -3215,6 +3280,51 @@ if(typeof window.BMInclusionsInstall==='function'){try{const qi=window.BMInclusi
  {const _qa=qaApply;qaApply=function(){const c=qi.beforeQa();const o=_qa.apply(this,arguments);qi.afterQa(c);return o}}
  {const _im=qxApplyImport;qxApplyImport=function(){const o=_im.apply(this,arguments);qi.afterImport();return o}}
 }catch(err){console.warn('inclusive prices unavailable',err)}}
+// 1C38: Origin / Destination like a map app, and the road distance worked out by the system (bm_places.js).
+// meta.originGeo / meta.destinationGeo keep the picked places, meta.route the distance (never typed).
+if(window.BMPlaces){try{
+ const P=window.BMPlaces,io=$('[data-meta="origin"]'),id_=$('[data-meta="destination"]'),fields=$('#projectPanel .project-fields');
+ const box=document.createElement('div');box.className='qroute';box.id='quoteRoute';if(fields)fields.after(box);
+ let line=null,turn=0;
+ const GK={origin:'originGeo',destination:'destinationGeo'};
+ const shown=()=>({a:doc?.meta?.originGeo||box._a||null,b:doc?.meta?.destinationGeo||box._b||null});
+ function paint(){
+  if(!doc){box.innerHTML='';return}
+  const {a,b}=shown();const r=(doc.meta.originGeo&&doc.meta.destinationGeo?doc.meta.route:null)||box._r||null;
+  if(a&&b){box.innerHTML=P.routeCard(r?{...r,line:line||r.line}:null,a,b,{w:760,h:380,dark:P.isDark(box)})+(doc.meta.originGeo&&doc.meta.destinationGeo?'':'<div class="qroute-note">Shown for the places named — pick Origin and Destination from the suggestions to keep the distance with the quotation.</div>');}
+  else box.innerHTML=`<div class="qroute-hint"><b>Road distance</b><span>Pick ${[!a&&'Origin',!b&&'Destination'].filter(Boolean).join(' and ')} from the suggestions (town, port, estate or postcode) — the distance and driving time are worked out for you.</span></div>`;
+  const c=box.querySelector('.bmp-card');if(c&&P.isDark(box))c.classList.add('dark');P.fit(box);
+ }
+ async function compute(save){
+  const {a,b}=shown();const t=++turn;if(!a||!b){paint();return}
+  const prev=doc.meta.route;if(save&&!(prev&&prev.estimated)){doc.meta.route=null;line=null;paint()}
+  const r=await P.route(a,b);if(t!==turn||!doc)return;
+  line=r.line;
+  if(save&&prev&&prev.estimated&&r.estimated)save=false;   // still no road service: keep the estimate, nothing to save
+  if(save){doc.meta.route={...r,line:undefined};doc.meta.distanceKm=r.km!=null?r.km:'';changed()}else box._r=r;
+  paint();
+ }
+ function wire(input,k){
+  if(!input)return;
+  P.attach(input,{
+   onPick:p=>{if(!doc||input.disabled)return;doc.meta[k]=p.name;doc.meta[GK[k]]=p;box._a=box._b=box._r=null;compute(true)},
+   onClear:()=>{if(!doc)return;doc.meta[GK[k]]=null;doc.meta.route=null;doc.meta.distanceKm='';box._r=null;line=null;paint()}});
+ }
+ wire(io,'origin');wire(id_,'destination');
+ // an opened quotation: its places are marked as picked; older quotations show the distance of the places they name
+ async function sync(){
+  if(!doc)return;line=null;box._a=box._b=box._r=null;
+  for(const [input,k] of [[io,'origin'],[id_,'destination']]){if(!input)continue;const g=doc.meta[GK[k]];
+   if(g&&g.name===input.value){input._bmPlace=g;input._bmPicked=input.value;input.classList.add('bmp-picked')}
+   else{input._bmPlace=null;input._bmPicked='';input.classList.remove('bmp-picked');if(g)doc.meta[GK[k]]=null;
+    const r=await P.resolve(input.value);if(r)box[k==='origin'?'_a':'_b']=r}}
+  paint();const {a,b}=shown();
+  // an estimate (road service was not reachable then) is worked out again; a locked quotation only shows it
+  const fresh=doc.meta.route&&doc.meta.route.estimated&&doc.meta.originGeo&&doc.meta.destinationGeo&&!(typeof isFinalLocked==='function'&&isFinalLocked());
+  if(a&&b&&(!doc.meta.route||!line))compute(!!fresh);
+ }
+ {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);setTimeout(sync,0);return o}}
+}catch(err){console.warn('places unavailable',err)}}
 window.BM_QUOTE_TEST={addFee,price,tot,docFactory,sectionFactory,rowFactory,get:()=>doc,types:CATS,historyMonthly,historyChart,buildFromTemplate,qtOpen,qaOpen,qaApply,qaLikeForLike,QA};
 loadLibrary();
 addEventListener('hashchange',()=>{const m=/^#quote=([a-f0-9-]{36})$/i.exec(location.hash);if(m&&doc?.id!==m[1])openById(m[1]).catch(()=>{});});   // V1C·20: the Approvals bell while this page is open

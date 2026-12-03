@@ -54,6 +54,43 @@ check('a crane has its own history', [p['rate'] for s in T.history(E, 'Example Y
 check('the quotation being compared is left out', all(p['ref'] != 'Q-T2' for s in T.history(E, 'Example Yard', 'Example Port', '20T 40ft', 0, 'Q-T2')['suppliers'] for p in s['points']))
 check('latest / min / max / median', alpha and alpha['latest']['rate'] == 1100 and alpha['min'] == 1000 and alpha['max'] == 1100 and alpha['median'] == 1050)
 
+# ── 1C38: history of any fee line (no vehicle needed), per supplier ──
+sea = [q('4', '2026-02-01', 'Example Port', 'Other Port', [('THC 20GP', 650, 700, 'CNTR'), ('Ocean freight 20GP', 1200, 1250, 'CNTR')]),
+       q('5', '2026-08-01', 'Example Port', 'Other Port', [('THC 20GP', 680, 690, 'CNTR'), ('Bill of lading fee', 150, 160, 'BL')])]
+E2 = cost_history.normalise_sources(quotations=sea)
+fh = T.fee_history(E2, 'THC 20GP', 'Example Port', 'Other Port', '20GP', 'CNTR')
+fa = next((s for s in fh['suppliers'] if s['supplier'].startswith('Alpha')), None)
+check('fee history without a vehicle', fa and [p['rate'] for p in fa['points']] == [650, 680], fh)
+check('fee history keeps other fees out', all(p['rate'] not in (1200, 1250, 150, 160) for s in fh['suppliers'] for p in s['points']))
+check('fee history leaves this quotation out', all(p['ref'] != 'Q-T5' for s in T.fee_history(E2, 'THC 20GP', 'Example Port', 'Other Port', '20GP', 'CNTR', 'Q-T5')['suppliers'] for p in s['points']))
+try:
+    T.fee_history(E2, '')
+    check('fee history needs a fee', False)
+except ValueError:
+    check('fee history needs a fee', True)
+
+# ── 1C38: a supplier quotation used before is found by its content (another file, a photo, before the register) ──
+import invoice_verification as iv
+_index = iv.quotation_index
+iv.quotation_index = lambda: [{'id': 'qa', 'quotationNumber': 'Q-EX1', 'project': 'PX',
+                               'suppliers': [{'name': 'Alpha Example Haulage', 'rows': [{'description': 'Transportation — 20T 40ft', 'rate': 1000.0},
+                                                                                       {'description': 'Crane hire — 50T crane', 'rate': 2000.0},
+                                                                                       {'description': 'Permit', 'rate': 80.0}]},
+                                             {'name': 'Beta Example Sdn Bhd', 'rows': [{'description': 'Transportation — 20T 40ft', 'rate': 990.0}]}]}]
+try:
+    lines = [{'description': 'Lorry 22T 40ft', 'rate': '1,000.00'}, {'description': '50 ton mobile crane', 'rate': 2000}, {'description': 'Permit', 'rate': 80}]
+    r = T.check_content('ALPHA EXAMPLE HAULAGE SDN BHD', lines)
+    check('the same quotation again is blocked', r['block'] and r['block'][0]['quotationNumber'] == 'Q-EX1' and r['block'][0]['matched'] == 3, r)
+    check('the same quotation itself is not blocked', T.check_content('Alpha Example Haulage', lines, 'qa') == {'block': [], 'warn': []})
+    r = T.check_content('Gamma Example Transport', [{'description': 'Transportation 20T 40ft', 'rate': 1000}, {'description': 'Toll', 'rate': 55}])
+    check('another supplier with one equal rate is not blocked', not r['block'] and not r['warn'], r)
+    r = T.check_content('Alpha Example Haulage', [{'description': 'Transportation 20T 40ft', 'rate': 1000}, {'description': 'Escort', 'rate': 300}])
+    check('half the lines equal is a warning', not r['block'] and r['warn'], r)
+    r = T.check_content('Alpha Example Haulage', [{'description': 'Transportation 20T 40ft', 'rate': 1100}, {'description': 'Crane hire 50T', 'rate': 2200}])
+    check('new rates are a new quotation', r == {'block': [], 'warn': []}, r)
+finally:
+    iv.quotation_index = _index
+
 src = (ROOT / 'server.py').read_text(encoding='utf-8')
 check('extract says where a supplier quotation was used', "out['usedBefore']=trip_requests.check_used(" in src)
 check('trip routes behind Quotation edit access', "if url.startswith('/api/quotation-trips'):" in src and "access.allowed(user,'quotation','edit')" in src.split("if url.startswith('/api/quotation-trips'):")[1][:500])
@@ -65,7 +102,7 @@ wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
 check('a quotation from a trip has 2 to 6 suppliers', 'while(sups.length<(ok.length?2:3))' in (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8'))
 check('workbench refuses a used supplier quotation', 'Duplicate quotation — this supplier quotation' in wb and "'X-Quotation-Id':doc?.id||''" in wb)
 js = (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8')
-check('1C37: earlier vehicles, customers and places come back as suggestions', 'Recently used' in js and 'trCustomers' in js and 'trPlaces' in js)
+check('1C37: earlier vehicles, customers and places come back as suggestions', 'Recently used' in js and 'trCustomers' in js and 'tripPlaces' in js and 'data-place="origin"' in js)
 check('1C37: one delegated set of listeners (no double clicks after a re-render)', 'function bind()' in js and js.count('host.addEventListener(') >= 5)
 check('1C37: Request sits inside WORKSPACE, under Quotation', '.viewtab[data-view="request"]{order:11!important}' in (ROOT / 'web' / 'left_nav.css').read_text(encoding='utf-8'))
 qt = (ROOT / 'backend' / 'quotation_templates.py').read_text(encoding='utf-8')
@@ -126,12 +163,17 @@ try:
         check('register refuses a used quotation', 'cannot be used again' in str(e), e)
     T.link_quotation(t1['id'], qid, saved.get('quotationNumber'), 'create', user)
     check('trip points to its quotation', next(x for x in T.list_trips() if x['id'] == t1['id'])['quotationId'] == qid)
-    quotation_board.decision_action(qid, 'to_manager', actor=user)
     try:
         quotation_board.decision_action(qid, 'coo_review', actor=coo)
-        check('COO cannot review before the manager approves', False)
+        check('COO cannot review while it is being prepared', False)
     except quotation_board.QuotationConflict:
-        check('COO cannot review before the manager approves', True)
+        check('COO cannot review while it is being prepared', True)
+    quotation_board.decision_action(qid, 'to_manager', actor=user)
+    r = quotation_board.decision_action(qid, 'coo_review', reason='Seen early', actor=coo)
+    check('1C38 · COO reviews as soon as it is sent to the manager', r['quotation']['status'] == 'Manager Review' and r['quotation']['cooReview']['at'], r.get('status'))
+    r = quotation_board.decision_action(qid, 'to_preparing', reason='Please check the crane rate again', actor=manager)
+    check('returned to the user: the COO reviews the next version again', r['status'] == 'Preparing' and 'cooReview' not in r['quotation'])
+    quotation_board.decision_action(qid, 'to_manager', actor=user)
     r = quotation_board.decision_action(qid, 'finalize', supplier_id=sid, actor=manager)
     check('2 · Approved By the manager finalizes and locks', r['status'] == 'Finalized')
     try:
@@ -178,6 +220,19 @@ try:
         check('only the COO marks reviewed', True)
     rec = iv.coo_review(rid, coo, 'Seen')
     check('COO reviewed an approved invoice', rec.get('cooReviewedAt') and rec.get('cooReviewedBy'))
+    with db.connect(iv.DB, timeout=10) as c:
+        c.execute('UPDATE bm_invoice_verifications SET payload=? WHERE id=?', (iv.packed({'id': rid, 'workflowStage': 'COO_REVIEW', 'lines': [{'description': 'Example fee'}]}), rid))
+        c.commit()
+    rec = iv.coo_review(rid, coo, 'Seen early')
+    check('1C38 · COO reviews an invoice while it waits for the manager', rec.get('cooReviewedAt') and rec.get('workflowStage') == 'COO_REVIEW')
+    with db.connect(iv.DB, timeout=10) as c:
+        c.execute('UPDATE bm_invoice_verifications SET payload=? WHERE id=?', (iv.packed({'id': rid, 'workflowStage': 'USER_REVIEW', 'lines': [{'description': 'Example fee'}]}), rid))
+        c.commit()
+    try:
+        iv.coo_review(rid, coo)
+        check('not while the user is still checking it', False)
+    except ValueError:
+        check('not while the user is still checking it', True)
     check('approval roles are manager and admin', iv.APPROVER_ROLES == ('manager', 'admin') and iv.ROLE_QUEUE_STAGES.get('coo') == ())
 finally:
     with db.connect(iv.DB, timeout=10) as c:

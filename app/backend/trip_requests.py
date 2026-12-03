@@ -205,6 +205,35 @@ def _conn():
     return c
 
 
+def _geo(v, name):
+    """1C38: the picked place of From / To (position from the place list or OpenStreetMap) — only while the text is
+    still that place."""
+    if not isinstance(v, dict):
+        return None
+    try:
+        lat, lon = float(v.get('lat')), float(v.get('lon'))
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180) or _clean(v.get('name'), 200) != name:
+        return None
+    return {'name': name, 'lat': round(lat, 5), 'lon': round(lon, 5), 'area': _clean(v.get('area'), 160), 'kind': _clean(v.get('kind'), 2)}
+
+
+def _road(v):
+    """1C38: road distance and driving time worked out by the system (never typed)."""
+    if not isinstance(v, dict):
+        return None
+    out = {}
+    for k in ('km', 'straightKm', 'carMin', 'lorryMin'):
+        try:
+            x = float(v.get(k))
+            out[k] = round(x, 1) if 0 <= x < 20000 else None
+        except (TypeError, ValueError):
+            out[k] = None
+    out.update({'estimated': bool(v.get('estimated')), 'noRoad': bool(v.get('noRoad')), 'source': _clean(v.get('source'), 200)})
+    return out if out['km'] is not None or out['noRoad'] else None
+
+
 def save(data, actor):
     if not isinstance(data, dict):
         raise ValueError('Invalid trip')
@@ -235,6 +264,9 @@ def save(data, actor):
                      'lorries': _lorries(data.get('lorries')), 'notes': _clean(data.get('notes'), 1000),
                      'requestedBy': _clean(data.get('requestedBy'), 80) or old.get('requestedBy') or who,
                      'updatedAt': now, 'updatedBy': who})
+        og, dg = _geo(data.get('originGeo'), origin), _geo(data.get('destinationGeo'), dest)
+        rt = _road(data.get('route')) if og and dg else None
+        trip.update({'originGeo': og, 'destinationGeo': dg, 'route': rt, 'distanceKm': rt.get('km') if rt else None})
         trip.setdefault('createdAt', now)
         trip.setdefault('createdBy', who)
         trip.setdefault('createdByUserId', (actor or {}).get('id'))
@@ -541,3 +573,146 @@ def document_text(extracted):
 
 def file_sha(blob):
     return hashlib.sha256(blob or b'').hexdigest()
+
+
+# ── 1C37: the same supplier quotation already put into another quotation, found by its content ──────────────────
+def _fee_words(s):
+    return {w for w in re.findall(r'[a-z]{3,}|\d+(?:ft|t|gp|hc)?', str(s or '').lower())
+            if w not in ('the', 'and', 'for', 'per', 'with', 'charges', 'charge', 'fee', 'fees', 'rate', 'trip', 'from')}
+
+
+def _norm_fee(s):
+    s = str(s or '').lower()
+    s = re.sub(r"(\d+)\s*(?:'|’|ft|feet|foot)\s*(gp|hc|hq|dc|ot|fr|rf)?", lambda m: m.group(1) + (m.group(2) or 'ft'), s)
+    return re.sub(r'(\d+(?:\.\d)?)\s*(?:t|ton|tons|tonne|tonnes|mt)\b', r'\1t', s)
+
+
+def _same_fee(a, b):
+    """The same charge written two ways: the same vehicle ("Crane hire — 50T crane" = "50 Ton mobile crane"), the
+    same fee family and words ("Ocean Freight 20'GP" = "O/F 20GP"), or enough shared words."""
+    va, vb = lorry(a), lorry(b)
+    if va['known'] and vb['known'] and va['sized'] and vb['sized']:
+        # a quotation row carries the vehicle that was asked for ("20T 40ft"), the supplier's line the one offered
+        # ("40 ft, below 22T"): the same kind and length, a few tonnes apart, is the same line
+        if _same_kind(va['kind'], vb['kind']) is None:
+            return False
+        if va['feet'] is not None and vb['feet'] is not None and abs(va['feet'] - vb['feet']) > 1:
+            return False
+        if va['container'] and vb['container'] and va['container'][:2] != vb['container'][:2]:
+            return False
+        if va['tonnes'] is not None and vb['tonnes'] is not None and abs(va['tonnes'] - vb['tonnes']) > max(5, 0.25 * max(va['tonnes'], vb['tonnes'])):
+            return False
+        return (va['feet'] is not None and vb['feet'] is not None) or (va['tonnes'] is not None and vb['tonnes'] is not None) or bool(va['container'] and vb['container'])
+    try:
+        import cost_history
+        if cost_history.fee_similarity(str(a), str(b)) >= 0.8:
+            ea, eb = cost_history.equipment_set(a), cost_history.equipment_set(b)
+            if not ea or not eb or ea == eb:
+                return True
+    except Exception:
+        pass
+    wa, wb = _fee_words(_norm_fee(a)), _fee_words(_norm_fee(b))
+    if not wa or not wb:
+        return False
+    return len(wa & wb) / min(len(wa), len(wb)) >= 0.5
+
+
+def check_content(supplier, lines, quotation_id=''):
+    """A supplier quotation read again (another file, a photo, the same PDF before the register existed) is found by
+    its own content: the same supplier and the same fee lines at the same rates in another quotation.
+    lines: [{description, rate}]. Returns {'block': [...], 'warn': [...]} — block = it is that quotation,
+    warn = very similar (the user decides)."""
+    import invoice_verification as iv
+    import cost_history
+    priced = []
+    for x in (lines or [])[:200]:
+        try:
+            rate = float(str((x or {}).get('rate')).replace(',', ''))
+        except (TypeError, ValueError):
+            continue
+        if rate > 0 and str((x or {}).get('description') or '').strip():
+            priced.append((str(x['description'])[:200], round(rate, 2)))
+    if not priced:
+        return {'block': [], 'warn': []}
+    block, warn = [], []
+    for doc in iv.quotation_index():
+        if quotation_id and doc.get('id') == quotation_id:
+            continue
+        for sup in doc.get('suppliers') or []:
+            rows = [r for r in sup.get('rows') or [] if r.get('rate') is not None]
+            if not rows:
+                continue
+            used, hit = set(), 0
+            for desc, rate in priced:
+                for i, r in enumerate(rows):
+                    if i not in used and abs(float(r['rate']) - rate) <= 0.005 and _same_fee(desc, r.get('description')):
+                        used.add(i)
+                        hit += 1
+                        break
+            if not hit:
+                continue
+            # the OCR name matcher is loose ("… Sdn Bhd" alone scores high), so the same supplier = the same words
+            na, nb = iv.normalized(supplier), iv.normalized(sup.get('name'))
+            name_ok = bool(na) and bool(nb) and (na == nb or na in iv.SUPPLIER_LEGAL_ALIASES.get(nb, set())
+                                                 or nb in iv.SUPPLIER_LEGAL_ALIASES.get(na, set()) or _name_score(supplier, sup['name']) >= 0.6)
+            share = hit / len(priced)                 # how much of the quotation being read is in that column
+            cover = hit / len(rows)                   # how much of that column comes from it (a trip uses only some lines)
+            item = {'quotationId': doc.get('id'), 'quotationNumber': doc.get('quotationNumber') or '', 'project': doc.get('project') or '',
+                    'supplier': sup.get('name') or '', 'matched': hit, 'lines': len(priced), 'columnRows': len(rows), 'sameSupplier': name_ok,
+                    'match': '%d fee line%s at the same rates' % (hit, '' if hit == 1 else 's')}
+            # the same document: the same supplier with (nearly) all its lines, or with everything that column holds;
+            # a long quotation (6+ lines) found almost whole is the same document whatever the supplier is called
+            if (name_ok and hit >= 2 and (share >= 0.8 or cover >= 0.9)) or (hit >= 6 and share >= 0.9):
+                block.append(item)
+            elif (name_ok and (share >= 0.5 or cover >= 0.99)) or (hit >= 4 and share >= 0.7):
+                warn.append(item)
+    order = lambda x: (-x['matched'], x['quotationNumber'])
+    return {'block': sorted(block, key=order)[:3], 'warn': sorted(warn, key=order)[:3]}
+
+
+# ── 1C37: price history of any fee line (THC, ocean freight, customs …), per supplier ───────────────────────────────
+def fee_history(entries, fee, origin='', dest='', equipment='', uom='', exclude_ref=''):
+    """Each supplier's earlier price of this fee: the same fee, the same route (either direction, when both ends are
+    known), the same equipment (20GP / 40HC / 20T …) and the same billing unit when those are given."""
+    import cost_history
+    fee = _clean(fee, 200)
+    if not fee:
+        raise ValueError('Choose a fee line')
+    locks = ['equipment', 'uom']
+    if str(origin).strip() and str(dest).strip():
+        locks.append('route')
+    res = cost_history.search(entries, fee=fee, origin=origin if 'route' in locks else '', destination=dest if 'route' in locks else '',
+                              equipment=equipment, uom=uom, locks=tuple(locks), reverse=True, limit=2000, fee_mode='similar')
+    if res.get('error'):
+        return {'error': res['error'], 'suppliers': []}
+    by, names = {}, {}
+    for r in res.get('results') or []:
+        if r.get('unitRate') is None or r['unitRate'] <= 0:
+            continue
+        if exclude_ref and r.get('source') == 'quotation' and str(r.get('ref') or '') == exclude_ref:
+            continue
+        name = _clean(r.get('supplier'), 80) or 'Supplier not recorded'
+        key = cost_history._supplier_text(name)
+        key = cost_history._SUPPLIER_CODES.get(key, key) or name
+        names.setdefault(key, []).append(name)
+        by.setdefault(key, []).append({'date': r.get('date') or '', 'rate': r['unitRate'], 'uom': (r.get('uom') or '').upper(),
+                                       'basis': r.get('basis') or '', 'source': r.get('source') or '', 'ref': r.get('ref') or '',
+                                       'project': r.get('project') or '', 'equipment': r.get('equipment') or '', 'sameType': True,
+                                       'fee': _clean(r.get('fee'), 120), 'route': '%s → %s' % (r.get('origin') or '', r.get('dest') or '')})
+    suppliers = []
+    for key, pts in by.items():
+        name = max(set(names[key]), key=lambda n: (names[key].count(n), len(n)))
+        pts.sort(key=lambda p: (p['date'] or '9999', p['rate']))
+        rates = sorted(p['rate'] for p in pts)
+        mid = len(rates) // 2
+        median = rates[mid] if len(rates) % 2 else round((rates[mid - 1] + rates[mid]) / 2, 2)
+        dated = [p for p in pts if p['date']]
+        suppliers.append({'supplier': name, 'points': pts, 'n': len(pts), 'latest': (dated or pts)[-1], 'min': rates[0], 'max': rates[-1],
+                          'median': median, 'actual': sum(1 for p in pts if p['basis'] == 'ACTUAL'),
+                          'quoted': sum(1 for p in pts if p['basis'] == 'QUOTED')})
+    suppliers.sort(key=lambda x: (-x['n'], x['supplier'].lower()))
+    eq = cost_history.equipment_label(cost_history.equipment_set(equipment)) if equipment else ''
+    return {'lorry': fee + (' · ' + eq if eq else '') + (' · per ' + uom.upper() if uom else ''), 'origin': origin if 'route' in locks else 'any place',
+            'destination': dest if 'route' in locks else 'any place', 'suppliers': suppliers, 'count': sum(x['n'] for x in suppliers),
+            'note': ('Same fee, same route (either direction)' if 'route' in locks else 'Same fee (any route — fill in Origin and Destination to narrow it)')
+                    + (', same equipment' if eq else '') + (', same unit' if uom else '') + '. Invoiced = ACTUAL, quoted = supplier quotation.'}

@@ -351,3 +351,19 @@ html[data-theme="dark"] .tr-blank-tile i{color:var(--accent)}
 .tr-preset{display:inline-flex;align-items:center;gap:6px}
 .tr-preset svg{color:var(--accent2)}
 html[data-theme="dark"] .tr-preset svg{color:var(--accent)}
+.tr-file-warn{display:flex;gap:7px;align-items:flex-start;margin-top:2px;padding:8px 10px;border-radius:10px;background:var(--warnSoft);color:var(--warn);font-size:12px;line-height:1.45}
+.tr-file-warn svg{flex:0 0 auto;margin-top:1px}
+.tr-file-warn span{color:var(--ink2)}
+
+/* 1C38 · From / To like a map app, road distance worked out by the system */
+.tr-card-route{grid-template-columns:auto minmax(0,1fr) 18px auto minmax(0,1fr) auto}
+.tr-km{font-style:normal;font-size:11px;font-weight:700;color:var(--accent2);background:var(--accentSoft);border-radius:999px;padding:1px 7px;white-space:nowrap;font-variant-numeric:tabular-nums}
+html[data-theme="dark"] .tr-km{color:var(--accent)}
+.tr-routebox{margin-top:-2px}
+.tr-routebox:empty{display:none}
+.tr-app .bmp-card{--c-panel:var(--panel);--c-soft:var(--panel2);--c-line:var(--line);--c-ink:var(--ink);--c-mute:var(--muted)}
+.tr-route-hint{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px dashed var(--line2);background:var(--panel2);color:var(--muted);font-size:12.5px}
+.tr-route-hint b{display:block;color:var(--ink);font-size:13px}
+.tr-route-pin{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--accentSoft);color:var(--accent2);flex:0 0 auto}
+html[data-theme="dark"] .tr-route-pin{color:var(--accent)}
+.tr-perkm{color:var(--indigo)!important;font-weight:600}

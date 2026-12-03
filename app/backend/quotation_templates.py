@@ -344,6 +344,11 @@ def scenario_index():
                 e['sec'][sk] += 1
                 e['pos'].append(f['si'] * 1000 + f['ri'])
         keep = 0.3 if n >= 4 else 0.0
+        # 1C38: a scenario whose quotations all differ (land transport: every vehicle its own fee line) still shows
+        # its most used fees instead of nothing
+        if n >= 4 and not any(e['docs'] / n >= keep and e['quoted'] for e in fee_seen.values()):
+            top = sorted((e['docs'] for e in fee_seen.values() if e['quoted']), reverse=True)[:8]
+            keep = (top[-1] / n) if top else keep
         fees = []
         for fk, e in fee_seen.items():
             share = e['docs'] / n

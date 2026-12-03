@@ -1330,6 +1330,19 @@ class Handler(SimpleHTTPRequestHandler):
             quote_id=args.get('id',[''])[0]
             return self.respond(200,{'events':audit_actor.list_events(DB,limit=100,
                             entity_type='quotation',entity_id=quote_id if quote_id else None)})
+        if url in ('/api/places/search','/api/places/route'):
+            # 1C38 · From / To: more places from OpenStreetMap, and the road distance between two picked places
+            if not access.allowed(self._current_user(),'quotation','view'):
+                return self.respond(403,{'error':'Quotation permission required'})
+            import places
+            q=parse_qs(urlsplit(self.path).query or '')
+            g=lambda k:(q.get(k) or [''])[0][:120]
+            try:
+                if url=='/api/places/search':
+                    near=places.point(g('near')) if g('near') else None
+                    return self.respond(200,places.search(g('q'),near))
+                return self.respond(200,{'route':places.route(places.point(g('from')),places.point(g('to')))})
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-history':
             if not access.allowed(self._current_user(),'quotation','view'):
                 return self.respond(403,{'error':'Quotation history permission required'})
@@ -1503,6 +1516,12 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/quotation-trips':
             import trip_requests
             return self.respond(200,{'trips':trip_requests.list_trips()})
+        if url=='/api/quotation-trips/fee-history':
+            import trip_requests
+            q=parse_qs(urlsplit(self.path).query or '')
+            g=lambda k:(q.get(k) or [''])[0][:200]
+            try:return self.respond(200,trip_requests.fee_history(cost_history_entries(),g('fee'),g('origin'),g('destination'),g('equipment'),g('uom'),g('exclude')[:20]))
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-trips/history':
             # 1C36: price history of one route + lorry type, per supplier (Request page and the quotation's history graph)
             import trip_requests
@@ -2423,6 +2442,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if url=='/api/quotation-trips/similar':return self.respond(200,trip_requests.similar(req))
                 if url=='/api/quotation-trips/link':
                     return self.respond(200,{'trip':trip_requests.link_quotation(str(req.get('tripId') or ''),req.get('quotationId'),req.get('quotationNumber'),req.get('how'),user)})
+                if url=='/api/quotation-trips/check-content':
+                    return self.respond(200,trip_requests.check_content(req.get('supplier'),req.get('lines'),str(req.get('quotationId') or '')))
                 if url=='/api/quotation-trips/check-used':
                     return self.respond(200,{'used':trip_requests.check_used(str(req.get('sha') or ''),req.get('supplier'),req.get('ref'),str(req.get('quotationId') or ''))})
                 if url=='/api/quotation-trips/register':

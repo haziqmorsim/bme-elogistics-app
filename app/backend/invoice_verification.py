@@ -560,6 +560,27 @@ def _supplier_name_score(ocr_name, short, quote_name):
     if supplier_name_matches(ocr_name,quote_name):return max(.8,min(1.0,match_score(ocr_name,quote_name)))
     return min(.6,match_score(ocr_name,quote_name))
 
+def quotation_index():
+    """Every quotation as a compact entry: number, project and each supplier's quoted rows (description, rate, qty, total).
+    1C35: kept as a compressed snapshot, rebuilt only when a quotation changes (Supabase egress). 1C37: also used to find
+    a supplier quotation that was already put into another quotation."""
+    # 1C35: a compact index (number, project, each supplier's quoted rows) instead of every full quotation document —
+    # kept as a compressed snapshot, rebuilt only when a quotation changes (Supabase egress on every scanned invoice)
+    import snapshots
+    def build(conn):
+        index=[]
+        for t in payload_cache.payloads(conn,'quotation_documents'):
+            doc=json.loads(t);meta=doc.get('meta') or {}
+            index.append({'id':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','updatedAt':doc.get('updatedAt') or '',
+                'label':' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title'))),
+                'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
+                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None]}
+                             for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
+        return index
+    with db.connect(DB,timeout=15) as conn:
+        return snapshots.cached(conn,'quotation_suggest_index',
+            "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
+
 def suggest_quotations(invoice):
     """V136A: AI picks the quotation + supplier column for a freshly scanned invoice.
 
@@ -575,22 +596,7 @@ def suggest_quotations(invoice):
         lines.append({'description':clean(f.get('description'),300),'netRM':numeric(f.get('netRM')),'quantity':numeric(f.get('quantity')),
                       'uom':clean(f.get('uom'),30),'tonnage':clean(f.get('tonnage'),30),'container':clean(f.get('container'),60),'lengthFt':clean(f.get('lengthFt'),30),
                       'tripDetails':f.get('tripDetails') is True,'origin':clean(f.get('origin'),200),'dest':clean(f.get('dest'),200)})
-    # 1C35: a compact index (number, project, each supplier's quoted rows) instead of every full quotation document —
-    # kept as a compressed snapshot, rebuilt only when a quotation changes (Supabase egress on every scanned invoice)
-    import snapshots
-    def build(conn):
-        index=[]
-        for t in payload_cache.payloads(conn,'quotation_documents'):
-            doc=json.loads(t);meta=doc.get('meta') or {}
-            index.append({'id':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','updatedAt':doc.get('updatedAt') or '',
-                'label':' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title'))),
-                'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
-                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None]}
-                             for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
-        return index
-    with db.connect(DB,timeout=15) as conn:
-        docs=snapshots.cached(conn,'quotation_suggest_index',
-            "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
+    docs=quotation_index()
     out=[]
     for doc in docs:
         label=doc['label']
@@ -893,15 +899,16 @@ def coo_review(rid, actor, note=''):
         row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
         if not row:raise KeyError('Verification not found')
         rec=json.loads(row[0])
-        if _stage(rec)!='COO_APPROVED':raise ValueError('The COO reviews an invoice after the manager has approved it')
+        # 1C37: as soon as the user has sent it to the manager (approval step), or after the approval
+        if _stage(rec) not in ('COO_REVIEW','COO_APPROVED'):raise ValueError('The COO reviews an invoice after the user has sent it to the manager')
         if rec.get('cooReviewedAt'):raise ValueError('Already reviewed by the COO')
         now=utc();who=audit_actor.actor_name(actor)
         rec['cooReviewedAt']=now;rec['cooReviewedBy']=who
-        entry={'action':'COO_REVIEW','from':'COO_APPROVED','to':'COO_APPROVED','at':now,'by':who,'reason':str(note or '').strip()[:500]}
+        st=_stage(rec);entry={'action':'COO_REVIEW','from':st,'to':st,'at':now,'by':who,'reason':str(note or '').strip()[:500]}
         rec.setdefault('workflowHistory',[]).append(entry);rec['workflowHistory']=rec['workflowHistory'][-100:]
         rec.setdefault('events',[]).append(entry)
         conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
-        audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_COO_REVIEW',actor,detail={'stage':'COO_APPROVED'})
+        audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_COO_REVIEW',actor,detail={'stage':st})
         conn.commit()
     return rec
 

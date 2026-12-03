@@ -553,8 +553,8 @@ html[data-theme="light"] .ai-compare-note{color:#46758f;}
 <div class="pills" id="stagePills"></div>
 <div id="emptyAll" class="noresults hide"><h3>No matching fee records</h3><p>Try a different keyword, remove a checkbox, or reset the filter workspace.</p><button class="btn primary" id="emptyReset">Reset filters</button></div>
 <div class="timeline-shell" id="timelineShell"><div class="timeline-caption"><strong>Shipment journey</strong><span>Scroll horizontally to follow the operational flow →</span></div><div class="timeline-scroll"><div class="timeline-grid" id="lanes"></div></div></div>
-<section id="verificationView" class="hide" aria-label="AI Invoice Verification"><iframe id="verificationFrame" src="invoice_verification.html?v=1C36" title="AI Invoice Verification" loading="lazy" style="width:100%;height:calc(100dvh - 135px);border:0;border-radius:12px;background:#102c3e"></iframe></section>
-<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C37" title="Quotation comparison" loading="lazy"></iframe></section>
+<section id="verificationView" class="hide" aria-label="AI Invoice Verification"><iframe id="verificationFrame" src="invoice_verification.html?v=1C38" title="AI Invoice Verification" loading="lazy" style="width:100%;height:calc(100dvh - 135px);border:0;border-radius:12px;background:#102c3e"></iframe></section>
+<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C38" title="Quotation comparison" loading="lazy"></iframe></section>
 <section id="insightsView" class="hide" aria-labelledby="insightsTitle"><div class="featurepanel bm-insight-dashboard">
 <div class="analytics-hero"><h2 id="insightsTitle">Cost Insights</h2><span class="hero-indicator" id="financeMode"></span></div>
 <div class="analytics-stat-grid" id="finMetrics"></div>
@@ -1569,7 +1569,7 @@ render();
 html[data-theme="light"] #insightsView .bm-focused-chart{background:#fff;color:#173c51;border-color:#cfdee7}
 @media(max-width:1050px){#insightsView .bm-focused-charts{grid-template-columns:1fr}}
 @media(max-width:650px){#insightsView .bm-stage-graph-row{grid-template-columns:95px 1fr 100px;gap:7px;font-size:10px}#insightsView .bm-stage-graph-row strong{font-size:10px}}
-</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C17"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C36"></script><script src="request_view.js?v=1C37"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
+</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C17"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C36"></script><script src="request_view.js?v=1C38"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
 /* Invoice Review Step 03: designed for light and dark themes without changing OCR functionality. */
 #invoiceView .iw-review{padding:clamp(20px,2.6vw,32px)!important;border-radius:19px!important;overflow:hidden}
 #invoiceView .iw-review-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:22px!important;padding:0 0 22px!important;border-bottom:1px solid #dce8ee!important;background:transparent!important}
@@ -2131,7 +2131,7 @@ window.addEventListener('message',(event)=>{
  const reviewFrame=document.getElementById('verificationFrame');
  const linked=event.source===qf&&view==='verification'&&uuid.test(linkedReview||'')&&uuid.test(quote||'');
  const returning=event.source===vf&&view==='quotation'&&uuid.test(returnFromReview||'');
- if(linked)reviewFrame.src='invoice_verification.html?v=1C36&returnQuote='+quote+'#review='+linkedReview;
+ if(linked)reviewFrame.src='invoice_verification.html?v=1C38&returnQuote='+quote+'#review='+linkedReview;
  if(typeof chooseView==='function')chooseView(view);
  // Reconcile legacy navigation hooks after their queued callbacks.
  requestAnimationFrame(()=>{

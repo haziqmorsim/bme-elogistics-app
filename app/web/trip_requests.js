@@ -37,7 +37,9 @@ const I={
  spark:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>'
 };
 let host=null,S=null;
-const blankTrip=()=>({id:'',customer:'',project:'',origin:'Boilermech, Subang',destination:'',validUntil:'',lorries:[{type:'',qty:1}],notes:''});
+const blankTrip=()=>({id:'',customer:'',project:'',origin:'Boilermech, Subang',destination:'',validUntil:'',lorries:[{type:'',qty:1}],notes:'',originGeo:null,destinationGeo:null,route:null});
+const P=()=>window.BMPlaces;
+const km=t=>t&&t.route&&t.route.km!=null&&P()?P().fmtKm(t.route.km):'';
 function reset(){S={trips:[],loaded:false,filter:'all',sort:'recent',q:'',trip:null,form:blankTrip(),step:1,similar:null,quotes:[],picks:{},histTab:0,hist:{},band:false,busy:'',mobileDetail:false,aiOn:null}}
 
 async function api(path,opt={}){
@@ -83,7 +85,7 @@ function render(){
     <aside class="tr-list" aria-label="Trips">${listHtml()}</aside>
     <section class="tr-detail" aria-live="polite">${detailHtml()}</section>
   </div>`;
-  wire();
+  wire();attachPlaces();
   if(S.step===4&&S.trip)drawHistory();
 }
 function listHtml(){
@@ -114,7 +116,7 @@ function listHtml(){
     h+=`<button type="button" class="tr-card tone-${tone} ${S.trip&&S.trip.id===x.id?'on':''}" data-trip="${esc(x.id)}" aria-current="${S.trip&&S.trip.id===x.id}">
       <div class="tr-card-top"><span class="tr-no">${esc(x.tripNo||'')}</span>${statusChip(x)}</div>
       <b class="tr-card-cust">${esc(x.customer)}</b>
-      <div class="tr-card-route"><i class="dot a"></i><span title="${esc(x.origin)}">${esc(x.origin)}</span><i class="line"></i><i class="dot b"></i><span title="${esc(x.destination)}">${esc(x.destination)}</span></div>
+      <div class="tr-card-route"><i class="dot a"></i><span title="${esc(x.origin)}">${esc(x.origin)}</span><i class="line"></i><i class="dot b"></i><span title="${esc(x.destination)}">${esc(x.destination)}</span>${km(x)?`<em class="tr-km" title="Road distance">${km(x)}</em>`:''}</div>
       <div class="tr-card-foot"><div class="tr-pills">${ls.slice(0,3).map(l=>`<span class="tr-pill">${vIcon(L().parse(l.type)).replace(/width="18" height="18"/,'width="12" height="12"')}${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}${ls.length>3?`<span class="tr-pill more">+${ls.length-3}</span>`:''}</div>
       ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired '+fmtDate(x.validUntil):d===0?'Valid until today':d<=7?d+' day'+(d>1?'s':'')+' left':'Valid to '+fmtDate(x.validUntil)}</span>`:''}</div>
     </button>`;
@@ -132,7 +134,7 @@ function detailHtml(){
   const t=S.trip;const steps=['Trip','Reuse','Supplier rates','History'];
   let h=`<div class="tr-detail-head">
     <button type="button" class="tr-back" data-act="back" aria-label="Back to trips">${I.back}</button>
-    <div class="tr-detail-title"><span class="tr-no">${t?esc(t.tripNo):'New trip'}</span><h2>${t?esc(t.customer):'Request a trip'}</h2>${t?`<small>${esc(t.origin)} → ${esc(t.destination)}${t.validUntil?' · valid to '+fmtDate(t.validUntil):''}</small>`:'<small>Customer, from, to, validity date and the lorries</small>'}</div>
+    <div class="tr-detail-title"><span class="tr-no">${t?esc(t.tripNo):'New trip'}</span><h2>${t?esc(t.customer):'Request a trip'}</h2>${t?`<small>${esc(t.origin)} → ${esc(t.destination)}${km(t)?' · '+km(t)+' by road':''}${t.validUntil?' · valid to '+fmtDate(t.validUntil):''}</small>`:'<small>Customer, from, to, validity date and the lorries</small>'}</div>
     ${t?statusChip(t):''}
   </div>
   <ol class="tr-steps" role="tablist">${steps.map((s,i)=>{const n=i+1;const dis=!t&&n>1;return `<li><button type="button" role="tab" data-step="${n}" aria-selected="${S.step===n}" ${dis?'disabled':''} class="${S.step===n?'on':''} ${t&&n<S.step?'done':''}"><i>${t&&n<S.step?I.check:n}</i><span>${s}</span></button></li>`}).join('')}</ol>`;
@@ -189,10 +191,11 @@ function tripForm(){
       <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" ${ro?'disabled':''}></label>
     </div>
     <div class="tr-route">
-      <label class="tr-field"><span>From <em>*</em></span><input name="origin" value="${esc(f.origin)}" placeholder="Pick-up place" list="trPlaces" autocomplete="off" required ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>From <em>*</em></span><input name="origin" data-place="origin" value="${esc(f.origin)}" placeholder="Type a town, port, estate or postcode" autocomplete="off" required ${ro?'disabled':''}></label>
       <button type="button" class="tr-swap" data-act="swap" aria-label="Swap from and to" ${ro?'disabled':''}>${I.swap}</button>
-      <label class="tr-field"><span>To <em>*</em></span><input name="destination" value="${esc(f.destination)}" placeholder="Delivery place" list="trPlaces" autocomplete="off" required ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>To <em>*</em></span><input name="destination" data-place="destination" value="${esc(f.destination)}" placeholder="Type a town, port, estate or postcode" autocomplete="off" required ${ro?'disabled':''}></label>
     </div>
+    <div class="tr-routebox" data-routebox>${routeBoxHtml()}</div>
     <div class="tr-grid">
       <label class="tr-field"><span>Validity date</span><input type="date" name="validUntil" value="${esc(f.validUntil)}" ${ro?'disabled':''}></label>
       <label class="tr-field"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Site access, timing, cargo…" ${ro?'disabled':''}></label>
@@ -202,7 +205,7 @@ function tripForm(){
       ${ro?'':presetsHtml()}
       <datalist id="trLorryTypes">${[...memo().vehicles,...L().PRESETS.flatMap(g=>g.items)].filter((v,i,a)=>a.indexOf(v)===i).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
     </div>
-    <datalist id="trCustomers">${memo().customers.map(v=>`<option value="${esc(v)}">`).join('')}</datalist><datalist id="trPlaces">${memo().places.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
+    <datalist id="trCustomers">${memo().customers.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
     <div class="tr-actions">${S.trip&&canDelete(S.trip)?`<button type="button" class="tr-btn danger ghost" data-act="delete">Delete trip</button>`:'<span></span>'}
       ${ro?(S.trip?`<button type="button" class="tr-btn primary" data-step="2">Next · Reuse</button>`:''):`<button type="submit" class="tr-btn primary" ${S.busy?'disabled':''}>${S.busy==='save'?'<span class="tr-spin"></span>Saving…':(S.trip?'Save & find matches':'Request trip & find matches')}</button>`}</div>
   </form>`;
@@ -265,7 +268,7 @@ function ratesHtml(){
     // compared with SST: a supplier charging 6% SST is dearer than the same rate without it
     const gross=totals.map((x,qi)=>x.missing?null:Math.round(x.sum*(1+(ok[qi].sst||0)/100)*100)/100);const okG=gross.filter(v=>v!=null);const best=okG.length>1?Math.min(...okG):null;
     totals.forEach((x,qi)=>{const q=ok[qi];const tax=q.sst?Math.round(x.sum*q.sst)/100:0;const isBest=best!=null&&gross[qi]===best;
-      h+=`<td class="${isBest?'low':''}" data-label="${esc(q.supplier||'Supplier')} · total"><b>${rm(x.sum)}</b>${x.per?`<small>includes rates per ${esc(x.per)} (× 1)</small>`:''}${q.sst?`<small>+ SST ${q.sst}% ${rm(tax)} = ${rm(x.sum+tax)}</small>`:'<small>No SST on the quotation</small>'}${x.missing?`<small class="warn">${x.missing} vehicle${x.missing>1?'s':''} not quoted</small>`:isBest?'<small class="good">Lowest total incl. SST</small>':''}</td>`});
+      h+=`<td class="${isBest?'low':''}" data-label="${esc(q.supplier||'Supplier')} · total"><b>${rm(x.sum)}</b>${x.per?`<small>includes rates per ${esc(x.per)} (× 1)</small>`:''}${q.sst?`<small>+ SST ${q.sst}% ${rm(tax)} = ${rm(x.sum+tax)}</small>`:'<small>No SST on the quotation</small>'}${x.missing?`<small class="warn">${x.missing} vehicle${x.missing>1?'s':''} not quoted</small>`:isBest?'<small class="good">Lowest total incl. SST</small>':''}${perKm(x)}</td>`});
     h+='</tr></tfoot></table></div>';
     const extras=ok.flatMap(q=>q.offers.filter(o=>o.extra).map(o=>({q,o})));
     if(extras.length)h+=`<details class="tr-extras"><summary>Additional charges printed on the quotations (${extras.length})</summary><ul>${extras.map(x=>`<li><b>${esc(x.q.supplier)}</b> · ${esc(x.o.text)}</li>`).join('')}</ul><small>These are not put into the quotation — add the ones that apply in the quotation.</small></details>`;
@@ -279,13 +282,17 @@ function ratesHtml(){
       :`<button type="button" class="tr-btn primary" data-act="create" ${!canEdit()||reading||S.busy?'disabled':''} title="${blocked?'Quotations already used are left out':''}">${S.busy==='create'?'<span class="tr-spin"></span>Creating…':`${I.check}<span>Create quotation${ok.length?` · ${ok.length} supplier${ok.length>1?'s':''}`:''}</span>`}</button>`}</div></div></div>`;
   return h;
 }
+/* 1C38: what a supplier asks per km of road, per vehicle — comparable across routes */
+function perKm(x){const r=S.trip&&S.trip.route;if(!r||!(r.km>0)||x.missing||!x.sum||x.per)return '';
+  const n=(S.trip.lorries||[]).reduce((a,l)=>a+(l.qty||1),0)||1;const v=x.sum/n/r.km;
+  return `<small class="tr-perkm" title="Total ÷ ${n} vehicle${n>1?'s':''} ÷ ${P().fmtKm(r.km)} road distance">${rm(v)} / km per vehicle</small>`}
 function fileCard(q,i){
   const head=`<span class="tr-file-ico">${I.file}</span><div class="tr-file-main"><b title="${esc(q.name)}">${esc(q.name)}</b>`;
   if(q.state==='reading')return `<div class="tr-file reading">${head}<small><span class="tr-spin"></span>${esc(q.progress||'Reading…')}</small></div></div>`;
   if(q.state==='error')return `<div class="tr-file bad">${head}<small>${esc(q.error)}</small></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
-  if(q.state==='used'){const u=q.used[0]||{};return `<div class="tr-file used">${head}<div class="tr-used">${I.ban}<div><b>Duplicate quotation — already used, it cannot be used again</b><span>This supplier quotation${u.quoteRef?' ('+esc(u.quoteRef)+')':''} was already used in <button type="button" class="tr-link" data-openq="${esc(u.quotationId)}">${esc(u.quotationNumber||'another quotation')}</button>${u.project?' · '+esc(u.project):''} on ${fmtDate(String(u.usedAt||'').slice(0,10))} (${esc(u.match)}). Each supplier quotation can be used for one quotation only.</span></div></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`}
+  if(q.state==='used'){const u=q.used[0]||{};return `<div class="tr-file used">${head}<div class="tr-used">${I.ban}<div><b>Duplicate quotation — already used, it cannot be used again</b><span>This supplier quotation${u.quoteRef?' ('+esc(u.quoteRef)+')':''} was already used in <button type="button" class="tr-link" data-openq="${esc(u.quotationId)}">${esc(u.quotationNumber||'another quotation')}</button>${u.project?' · '+esc(u.project):''}${u.usedAt?' on '+fmtDate(String(u.usedAt).slice(0,10)):''} (${esc(u.match)}). Each supplier quotation can be used for one quotation only.</span></div></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`}
   const n=q.offers.filter(o=>!o.extra).length;
-  return `<div class="tr-file ready">${head}<div class="tr-file-meta"><label class="tr-inline"><span>Supplier</span><input value="${esc(q.supplier)}" data-supname="${i}" aria-label="Supplier name"></label>${q.ref?`<span class="tr-tag">Ref ${esc(q.ref)}</span>`:''}${q.sst?`<span class="tr-tag">SST ${q.sst}%</span>`:''}<span class="tr-tag ${n?'good':'warn'}">${n} vehicle rate${n===1?'':'s'}${q.ai?' · AI read':''}</span></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
+  return `<div class="tr-file ready">${head}<div class="tr-file-meta"><label class="tr-inline"><span>Supplier</span><input value="${esc(q.supplier)}" data-supname="${i}" aria-label="Supplier name"></label>${q.ref?`<span class="tr-tag">Ref ${esc(q.ref)}</span>`:''}${q.sst?`<span class="tr-tag">SST ${q.sst}%</span>`:''}<span class="tr-tag ${n?'good':'warn'}">${n} vehicle rate${n===1?'':'s'}${q.ai?' · AI read':''}</span></div>${q.warn?`<div class="tr-file-warn">${I.warn}<span>Looks like a quotation already used: ${esc(q.warn.match)} are already in <button type="button" class="tr-link" data-openq="${esc(q.warn.quotationId)}">${esc(q.warn.quotationNumber)}</button>${q.warn.project?' · '+esc(q.warn.project):''}. Make sure this is a new quotation from the supplier.</span></div>`:''}</div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
 }
 /* the pick for one supplier and one requested lorry (user's choice remembered per file) */
 function pickFor(q,wi,spec){
@@ -350,6 +357,11 @@ async function read(q){
           if(!q.sst){const tp=(ad.reading.lines||[]).find(l=>l.taxPercent);if(tp)q.sst=tp.taxPercent}}
       }catch(_){}
     }
+    // 1C37: the same supplier quotation found by its content (another file of it, or used before the register)
+    try{const lines=q.offers.filter(o=>!o.extra).map(o=>({description:o.text,rate:o.rate}));
+      if(lines.length){const c=await api('/api/quotation-trips/check-content',{method:'POST',body:{supplier:q.supplier,lines}});
+        if(c.block&&c.block.length){q.state='used';q.used=c.block.map(u=>({...u,quoteRef:q.ref,usedAt:'',content:true}));return}
+        if(c.warn&&c.warn.length)q.warn=c.warn[0]}}catch(_){}
     // the quotation number read later (AI) may still be one already used
     if(q.ref){try{const u=await api('/api/quotation-trips/check-used',{method:'POST',body:{sha:q.sha,ref:q.ref,supplier:q.supplier}});if(u.used&&u.used.length){q.state='used';q.used=u.used;return}}catch(_){}}
     q.state='ready';
@@ -357,6 +369,55 @@ async function read(q){
 }
 function docText(d){const out=[String(d.body||'')];const add=pages=>{for(const p of pages||[])for(const l of p.lines||[])out.push((l.cells||[]).map(c=>c.t).join(' '))};add(d.pages);for(const s of d.sources||[])add(s.pages);return out.filter(Boolean).join('\n')}
 
+/* ───────── 1C38 · From / To like a map app + road distance ───────── */
+const GEO={origin:'originGeo',destination:'destinationGeo'};
+function tripPlaces(){const m=new Map();for(const t of S.trips)for(const g of [t.originGeo,t.destinationGeo])if(g&&g.name&&!m.has(g.name))m.set(g.name,{...g,area:g.area||''});return [...m.values()].slice(0,8)}
+function attachPlaces(){
+  if(!P())return;
+  host.querySelectorAll('[data-place]').forEach(input=>{const k=input.dataset.place;
+    P().attach(input,{place:S.form[GEO[k]]||null,extra:tripPlaces,
+      onPick:p=>{S.form[k]=p.name;S.form[GEO[k]]=p;S.form.route=null;updateRoute()},
+      onClear:()=>{S.form[GEO[k]]=null;S.form.route=null;paintRoute()}})});
+  ensureGeo();
+}
+let geoTurn=0;
+async function ensureGeo(){
+  if(!P()||(!host.querySelector('[data-routebox]')&&!(S.trip&&!S.trip.route)))return;const turn=++geoTurn;let changed=false;
+  for(const k of ['origin','destination']){
+    if(S.form[GEO[k]]||!String(S.form[k]||'').trim())continue;
+    const g=await P().resolve(S.form[k]);if(turn!==geoTurn)return;
+    if(g&&!S.form[GEO[k]]){S.form[GEO[k]]=g;changed=true;const i=host.querySelector(`[data-place="${k}"]`);if(i&&i.value===S.form[k]){i._bmPlace=g;i._bmPicked=i.value;i.classList.add('bmp-picked')}}
+  }
+  const r=S.form.route;
+  if(changed||(S.form.originGeo&&S.form.destinationGeo&&(!r||!r.line||r.estimated)))updateRoute(!changed&&r);else paintRoute();
+}
+let routeTurn=0;
+async function updateRoute(keep){
+  const a=S.form.originGeo,b=S.form.destinationGeo;const turn=++routeTurn;
+  if(!a||!b||!P()){paintRoute();return}
+  if(!keep){S.form.route=null;paintRoute()}
+  const r=await P().route(a,b);if(turn!==routeTurn||S.form.originGeo!==a||S.form.destinationGeo!==b)return;
+  S.form.route=r;paintRoute();
+  if(S.trip&&S.trip.originGeo&&S.trip.destinationGeo&&S.trip.originGeo.lat===a.lat&&S.trip.destinationGeo.lat===b.lat&&!(S.trip.route&&S.trip.route.line))S.trip.route={...(S.trip.route||{}),line:r.line};
+  backfill(r);
+}
+/* an older trip (before 1C38) whose From / To name known places gets its distance stored once, quietly */
+async function backfill(r){
+  const t=S.trip,f=S.form;
+  if(!t||(t.route&&!t.route.estimated)||!canEdit()||r.estimated||t.quotationId&&me().role!=='admin'||f.origin!==t.origin||f.destination!==t.destination||!f.originGeo||!f.destinationGeo)return;
+  try{const d=await api('/api/quotation-trips',{method:'POST',body:{...formOf(t),originGeo:f.originGeo,destinationGeo:f.destinationGeo,route:{...r,line:undefined},id:t.id,date:t.date,requestedBy:t.requestedBy}});
+    const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=d.trip;if(S.trip&&S.trip.id===t.id){S.trip={...d.trip,route:{...d.trip.route,line:r.line}}}
+    const list=host.querySelector('.tr-list');if(list){const sc=list.querySelector('.tr-cards')?.scrollTop||0;list.innerHTML=listHtml();const c=list.querySelector('.tr-cards');if(c)c.scrollTop=sc}
+    const sm=host.querySelector('.tr-detail-title small');if(sm&&S.trip)sm.textContent=`${S.trip.origin} → ${S.trip.destination}${km(S.trip)?' · '+km(S.trip)+' by road':''}${S.trip.validUntil?' · valid to '+fmtDate(S.trip.validUntil):''}`;
+  }catch(_){}
+}
+function routeBoxHtml(){
+  if(!P())return '';const f=S.form,a=f.originGeo,b=f.destinationGeo;
+  if(a&&b)return P().routeCard(f.route,a,b,{w:640,h:380});
+  const miss=[!a&&'From',!b&&'To'].filter(Boolean).join(' and ');
+  return `<div class="tr-route-hint"><span class="tr-route-pin">${I.spark}</span><div><b>Road distance is worked out for you</b><span>Pick ${miss} from the suggestions — towns, ports, industrial areas, estates and postcodes. Nobody types a distance.</span></div></div>`;
+}
+function paintRoute(){const box=host&&host.querySelector('[data-routebox]');if(!box)return;box.innerHTML=routeBoxHtml();const c=box.querySelector('.bmp-card');if(c&&P().isDark(box))c.classList.add('dark');P().fit(box)}
 /* ───────── actions ───────── */
 function readForm(){
   const f=host.querySelector('[data-form]');if(!f)return;
@@ -369,10 +430,15 @@ async function saveTrip(){
   if(miss.length){toast('Fill in '+miss.map(k=>({customer:'Customer',origin:'From',destination:'To'})[k]).join(', '),'bad');host.querySelector(`[name="${miss[0]}"]`)?.focus();return}
   const lorries=f.lorries.filter(l=>String(l.type).trim());
   if(!lorries.length){toast('Add at least one vehicle, e.g. 20T 40ft, 40HC container or 50T crane','bad');return}
+  // 1C38: the road distance is worked out from the two places — pick them from the suggestions
+  if(P()){const nogeo=['origin','destination'].find(k=>!f[k+'Geo']);
+    if(nogeo){toast(`Pick <b>${nogeo==='origin'?'From':'To'}</b> from the suggestions — the road distance is worked out from it`,'bad');const i=host.querySelector(`[name="${nogeo}"]`);if(i){i.focus();i.select&&i.select()}return}
+    if(!f.route)await updateRoute();}
   S.busy='save';render();
   try{
-    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,id:S.trip?S.trip.id:'',lorries}});
-    S.trip=d.trip;S.form=formOf(d.trip);S.editing=false;S.similar=null;S.step=2;
+    const route=f.route?{...f.route,line:undefined}:null;
+    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',lorries}});
+    const line=f.route&&f.route.line;S.trip=d.trip;S.form=formOf(d.trip);if(line&&S.form.route)S.form.route.line=line;S.editing=false;S.similar=null;S.step=2;
     const i=S.trips.findIndex(x=>x.id===d.trip.id);if(i>=0)S.trips[i]=d.trip;else S.trips.unshift(d.trip);
     toast(`${I.check} ${esc(d.trip.tripNo)} saved`,'good');
   }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
@@ -383,7 +449,8 @@ async function loadSimilar(){
   try{const d=await api('/api/quotation-trips/similar',{method:'POST',body:t});if(S.trip&&S.trip.id===t.id){S.similar=d;if(S.step===2)render()}}
   catch(e){S.similar={matches:[]};if(S.step===2)render()}
 }
-const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1}))});
+const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1})),
+  originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route||null});
 function openTrip(id){
   const t=S.trips.find(x=>x.id===id);if(!t)return;
   if(!S.trip||S.trip.id!==id){S.quotes=[];S.picks={};S.hist={};S.histTab=0}
@@ -403,7 +470,7 @@ async function reuse(qid){
   try{
     const r=await api('/api/quotation-board/'+encodeURIComponent(qid)+'/duplicate',{method:'POST'});
     // the copy takes this trip's customer, route, validity and lorries
-    try{const g=await api('/api/quotation-board/'+encodeURIComponent(r.id));const doc=g.quotation;Object.assign(doc.meta,{customer:t.customer,origin:t.origin,destination:t.destination,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,project:t.project||doc.meta.project||'',date:today()});
+    try{const g=await api('/api/quotation-board/'+encodeURIComponent(r.id));const doc=g.quotation;Object.assign(doc.meta,{customer:t.customer,origin:t.origin,destination:t.destination,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,project:t.project||doc.meta.project||'',date:today(),...routeMeta(t)});
       await api('/api/quotation-board',{method:'POST',body:doc})}catch(_){}
     const l=await api('/api/quotation-trips/link',{method:'POST',body:{tripId:t.id,quotationId:r.id,quotationNumber:r.quotationNumber,how:'reuse'}});
     S.trip=l.trip;const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=l.trip;
@@ -411,6 +478,8 @@ async function reuse(qid){
     setTimeout(()=>openQuotation(r.id),500);
   }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
 }
+/* 1C38: the quotation keeps the places and the road distance of its trip */
+const routeMeta=t=>({originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route?{...t.route,line:undefined}:null,distanceKm:t.route&&t.route.km!=null?t.route.km:''});
 const lorryText=t=>(t.lorries||[]).map(l=>l.type+(l.qty>1?' ×'+l.qty:'')).join(' · ');
 async function createQuotation(){
   const t=S.trip;if(!t)return;
@@ -435,7 +504,7 @@ async function createQuotation(){
       row.evidence=ev.join('\n').slice(0,1800);return row});
     const doc={id,version:59,status:'Preparing',managementDecision:{status:'Preparing'},
       meta:{project:t.project||'',customer:t.customer,origin:t.origin,destination:t.destination,term:'',requestedBy:t.requestedBy||'',date:today(),cbm:'',weight:'',cargo:'',
-        preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id},
+        preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,...routeMeta(t)},
       approvals:{},suppliers:sups,sections:[{id:uuid(),name:'Transport',rows}]};
     // 1 · the supplier quotations are taken for this quotation (refused when used elsewhere in the meantime)
     const reg=ok.filter(q=>q.sha||q.ref).map(q=>({sha:q.sha,ref:q.ref,supplier:q.supplier}));
@@ -470,7 +539,7 @@ function bind(){
     if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
     if(d.act==='new'){S.trip=null;S.form=blankTrip();S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)}
     else if(d.act==='back'){S.mobileDetail=false;if(!S.trip)S.editing=false;render()}
-    else if(d.act==='swap'){readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];render()}
+    else if(d.act==='swap'){readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];[S.form.originGeo,S.form.destinationGeo]=[S.form.destinationGeo,S.form.originGeo];S.form.route=null;render();updateRoute()}
     else if(d.act==='addlorry'){readForm();S.form.lorries.push({type:'',qty:1});render();const ins=host.querySelectorAll('[data-lf="type"]');ins[ins.length-1]?.focus()}
     else if(d.act==='delete')deleteTrip();
     else if(d.act==='create')createQuotation();
