@@ -184,7 +184,7 @@ function parse(input,opts){opts=opts||{};
       const body=text.replace(MARKER,'');
       // totals: kept for the cross-check
       const tm=TOTAL.exec(text)||(!A().family(text.replace(TOTAL_ANY,' '))&&TOTAL_ANY.exec(text));
-      // 1C33: "MYR FOUR THOUSAND … CENTS ONLY.  Total (MYR) 4,382.86" — the amount in words is not a fee; a total on the line is a total
+      // 1C33: "MYR ONE THOUSAND … ONLY.  Total (MYR) 1,234.56" — the amount in words is not a fee; a total on the line is a total
       if(/\b(thousand|hundred|million)\b/i.test(text)&&/\bonly\b/i.test(text)&&!/\d[\d,]*\.\d{2}.*\bonly\b/i.test(text)){const tt=/\btotal\b[^0-9]*?(?:\(\s*([a-z]{3})\s*\))?[^0-9]*([\d,]+\.\d{2})/i.exec(text);
         if(tt)totals.push({page:p.page,label:'Total',value:Number(tt[2].replace(/,/g,'')),currency:curOf(tt[1]||'')||section.cur||docCur});ign(p,l,text,'Amount in words');last=null;continue}
       // 1C33: "TOTAL SST 6% (APPLY ON ITEM 3&4 ONLY)  RM58.80" is the tax, not a total (and "3&4" is not RM 4)
