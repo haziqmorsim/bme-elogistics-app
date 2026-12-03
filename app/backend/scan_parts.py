@@ -70,16 +70,55 @@ def source(blob, name='', page_spec=''):
         c.execute('DELETE FROM bm_scan_sources WHERE created_at<?', (old,))
         c.execute('INSERT INTO bm_scan_sources(ref,data,name,pages,created_at) VALUES(?,?,?,?,?)',
                   (ref, bytes(blob), str(name or '')[:240], json.dumps(pages), now.isoformat()))
+    _cache_put(ref, bytes(blob))
     return {'ref': ref, 'pages': [p + 1 for p in pages], 'pageCount': count, 'sourceFile': name}
+
+
+# 1C30: every page request used to fetch the whole PDF from the database again — a 20 MB, 40-page scan moved about
+# 800 MB out of Supabase (the free plan allows 5 GB a month). The PDF is now kept on the server instance that receives it
+# (and on any instance after its first fetch), so each instance reads it from the database at most once.
+_CACHE = Path(tempfile.gettempdir()) / 'bm_scan_cache'
+
+
+def _cache_file(ref):
+    return _CACHE / (_check(ref) + '.bin')
+
+
+def _cache_put(ref, blob):
+    try:
+        _CACHE.mkdir(parents=True, exist_ok=True)
+        cutoff = _now().timestamp() - 2 * 3600
+        for f in _CACHE.glob('*.bin'):
+            try:
+                if f.stat().st_mtime < cutoff:
+                    f.unlink()
+            except OSError:
+                pass
+        tmp = _cache_file(ref).with_suffix('.part')
+        tmp.write_bytes(blob)
+        os.replace(tmp, _cache_file(ref))
+    except OSError:
+        pass
 
 
 def _load(ref):
     with _db() as c:
         c.execute(SOURCES)
-        row = c.execute('SELECT data,name,pages FROM bm_scan_sources WHERE ref=?', (_check(ref),)).fetchone()
+        meta = c.execute('SELECT name,pages,LENGTH(data) FROM bm_scan_sources WHERE ref=?', (_check(ref),)).fetchone()
+        if not meta:
+            raise KeyError('This scan has expired — please scan the PDF again')
+        try:
+            blob = _cache_file(ref).read_bytes()
+            if len(blob) == int(meta[2] or -1):
+                return blob, meta[0], json.loads(meta[1])
+        except (OSError, ValueError, TypeError):
+            pass
+        row = c.execute('SELECT data FROM bm_scan_sources WHERE ref=?', (ref,)).fetchone()
     if not row:
         raise KeyError('This scan has expired — please scan the PDF again')
-    return bytes(row[0]), row[1], json.loads(row[2])
+    blob = bytes(row[0])
+    _cache_put(ref, blob)
+    return blob, meta[0], json.loads(meta[1])
 
 
 def page(ref, page_no):
@@ -131,6 +170,10 @@ def drop(ref):
         c.execute(SOURCES)
         c.execute('DELETE FROM bm_scan_page_results WHERE ref=?', (ref,))
         c.execute('DELETE FROM bm_scan_sources WHERE ref=?', (ref,))
+    try:
+        _cache_file(ref).unlink()
+    except (OSError, ValueError):
+        pass
 
 
 def keep_blob(blob, name=''):
@@ -142,6 +185,7 @@ def keep_blob(blob, name=''):
         c.execute('DELETE FROM bm_scan_sources WHERE created_at<?', ((now - datetime.timedelta(hours=2)).isoformat(),))
         c.execute('INSERT INTO bm_scan_sources(ref,data,name,pages,created_at) VALUES(?,?,?,?,?)',
                   (ref, bytes(blob), str(name)[:240], '[]', now.isoformat()))
+    _cache_put(ref, bytes(blob))
     return ref
 
 

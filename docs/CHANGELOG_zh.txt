@@ -1388,6 +1388,14 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 30 版（1C30）——Ask AI 全英文、按问题分配时间；扫描省 Supabase 流量：
+         - Ask AI 页面的例子和说明全部改成英文；不管用什么语言问，都用英文回答（除非明说要别的语言）。
+         - 按问题分配时间：查资料的问题（某个 project 花了多少、某个费用以前多少、列出……）短想、最多查 4 次，
+           约 35 秒内回答；要思考的问题（怎样 pack、放不放得进柜、怎样算、比较、解释、写 e-mail）想清楚再回答，
+           1 分钟以内。Claude 和 Gemini 都一样。
+         - 省 Supabase 流量（Egress）：云端一页一页扫描 PDF 时，以前每一页都从数据库重新下载整个 PDF（20 MB、40 页
+           的扫描就是约 800 MB）。现在每台云端服务器最多从数据库拿一次，其余直接用自己暂存的副本，结果完全一样。
+         - Gemini “太忙（503）”或免费额度满了：不再等，马上换下一个免费模型；全部都忙才用内建引擎回答。
        · 第 29 版（1C29）——Ask AI 可以免费用；登入画面的车开慢一点：
          - Ask AI 多了免费选项：Google Gemini 免费额度（aistudio.google.com/apikey 拿 key，不用信用卡）。
            设 GEMINI_API_KEY（Vercel 环境变量，或电脑 app\.env.ai）就用 Gemini 回答，同样会查费用、历史价格、project、

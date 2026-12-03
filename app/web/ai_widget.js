@@ -33,7 +33,7 @@
     <div>
       <span class="ai-label">✦ BoilerMech AI · logistics assistant</span>
       <h2 class="ai-title">Ask BoilerMech AI</h2>
-      <p class="ai-sub">Ask in any language — 中文, English or Bahasa. It looks up your own records (fees paid, price history, projects, quotations, invoice reviews, packing lists, journey stages), does the maths, explains logistics terms and helps you decide. Every company figure comes with a button that opens its record.</p>
+      <p class="ai-sub">Ask in plain English. It looks up your own records (fees paid, price history, projects, quotations, invoice reviews, packing lists, journey stages), does the maths, explains logistics terms and helps you decide. Every company figure comes with a button that opens its record.</p>
       <div id="aiEngineChip" class="ai-engine-chip" data-state="checking">Checking AI…</div>
     </div>
     <div class="ai-brain" aria-hidden="true">✧</div>
@@ -41,7 +41,7 @@
   <div class="ai-layout">
     <div class="ai-main">
       <form class="ai-form" id="aiForm">
-        <textarea id="aiQuestion" class="ai-input ai-input-area" rows="2" maxlength="1000" required autocomplete="off" aria-label="Ask a question" placeholder="e.g. MP0776T 总共花了多少？按阶段列出 · How much did we pay for THC 40HC at Port Klang before? · What is LSS?"></textarea>
+        <textarea id="aiQuestion" class="ai-input ai-input-area" rows="2" maxlength="1000" required autocomplete="off" aria-label="Ask a question" placeholder="e.g. How much did MP0776T cost in total, by stage? · How much did we pay for THC 40HC at Port Klang before? · What is LSS?"></textarea>
         <button class="ai-ask" id="aiAskButton" type="submit">Ask AI ✦</button>
       </form>
       <div class="ai-toolbar">
@@ -57,9 +57,9 @@
       <div id="aiWelcome">
         <div class="ai-section-title">Try asking</div>
         <div class="ai-prompt-grid">
-          <button class="ai-example" data-ai-ask="MP0776T 这个项目总共花了多少钱？按阶段和供应商列出来">▦ MP0776T 总共花了多少？按阶段列出</button>
-          <button class="ai-example" data-ai-ask="Port Klang 到 Bintulu 的 B/L fee 以前都付多少？最近一次是多少？">⌁ Port Klang → Bintulu 的 B/L fee 以前多少？</button>
-          <button class="ai-example" data-ai-ask="最近的 quotation 里哪一家最便宜？数量不一样的话帮我按同样数量比较">◇ 最近的 quotation 哪家最便宜（同数量比较）</button>
+          <button class="ai-example" data-ai-ask="How much did project MP0776T cost in total? Break it down by stage and supplier.">▦ MP0776T total cost by stage</button>
+          <button class="ai-example" data-ai-ask="What have we paid for the B/L fee from Port Klang to Bintulu before, and what was the latest one?">⌁ Port Klang → Bintulu B/L fee history</button>
+          <button class="ai-example" data-ai-ask="Which supplier is cheapest in the latest quotation? If they quoted different quantities, compare them at the same quantity.">◇ Cheapest supplier in the latest quotation</button>
           <button class="ai-example" data-ai-ask="Which saved packing list is the heaviest, and what are its biggest packages?">▤ Heaviest packing list and its biggest packages</button>
           <button class="ai-example" data-ai-ask="What is LSS and THC, and why do suppliers charge them on an LCL shipment to Sabah?">✳ What are LSS and THC? Why are they charged?</button>
           <button class="ai-example" data-ai-ask="Which invoice reviews still need attention, and why?">↗ Which invoice reviews still need attention?</button>
@@ -72,11 +72,11 @@
       <h3>Decision Research Navigator</h3>
       <p>For stronger answers, include a project, route, supplier or fee. A unit-price comparison needs matching scope and evidence.</p>
       <div class="ai-section-title">Quick investigations</div>
-      <button class="ai-example" data-ai-ask="这个月到现在总共花了多少运输费？哪个供应商最多？">这个月运输费花了多少？哪家最多？</button>
+      <button class="ai-example" data-ai-ask="How much have we spent on transport so far this month, and which supplier was the biggest?">Transport spend this month — top supplier?</button>
       <button class="ai-example" data-ai-ask="Compare what we paid per trip for 20T lorry transport from Subang to Westport over the last 6 months">20T lorry Subang → Westport per trip, last 6 months</button>
       <button class="ai-example" data-ai-ask="Which quotations are waiting for manager or COO approval?">Quotations waiting for approval</button>
       <button class="ai-example" data-ai-ask="Explain the shipment journey stages from factory to site, and which fees usually belong to each stage">Explain the journey stages and their fees</button>
-      <button class="ai-example" data-ai-ask="帮我写一封 email 给供应商，请他们按 10 个 40HC 重新报价">写 email 请供应商按 10×40HC 重新报价</button>
+      <button class="ai-example" data-ai-ask="Draft an e-mail asking a supplier to re-quote for 10 × 40HC.">Draft an e-mail: re-quote for 10 × 40HC</button>
       <div class="ai-section-title">How it works</div>
       <p>1. Understands your question (any language)<br>2. Looks up the right records — fees, price history, projects, quotations, invoice reviews, packing lists<br>3. Calculates exactly and compares like with like<br>4. Answers with buttons that open each record</p>
       <div class="ai-section-title">Conversation memory</div>

@@ -64,6 +64,25 @@ one = scan_parts.source(pdf, 'synthetic.pdf', '2'); scan_parts.page(one['ref'], 
 r1, _, _ = scan_parts.finish(one['ref'])
 check('one page: exactly the one-page result', key(r1) == [('INV-1', [2], [200.0])], key(r1))
 
+# 1C30: the PDF is fetched from the database at most once per server instance (Supabase egress)
+two = scan_parts.source(pdf, 'synthetic.pdf', '')
+seen = []
+_orig_db = scan_parts._db
+class _Spy:
+    def __init__(self, c): self.c = c
+    def __enter__(self): self.x = self.c.__enter__(); return self
+    def __exit__(self, *a): return self.c.__exit__(*a)
+    def execute(self, sql, *a): seen.append(sql); return self.x.execute(sql, *a)
+scan_parts._db = lambda: _Spy(_orig_db())
+b1 = scan_parts._load(two['ref'])[0]
+check('instance copy: no PDF download for a page', b1 == pdf and not any(q.startswith('SELECT data') for q in seen), seen)
+scan_parts._cache_file(two['ref']).unlink()
+seen.clear(); b2 = scan_parts._load(two['ref'])[0]; seen2 = list(seen); seen.clear(); scan_parts._load(two['ref'])
+check('another instance downloads once, then keeps it', b2 == pdf and sum(q.startswith('SELECT data') for q in seen2) == 1 and not any(q.startswith('SELECT data') for q in seen), (seen2, seen))
+scan_parts._db = _orig_db
+scan_parts.drop(two['ref'])
+check('dropped scan: instance copy removed', not scan_parts._cache_file(two['ref']).exists())
+
 # quotation pictures: extra readings later on the cloud host
 import quote_pages   # noqa: E402
 os.environ['BM_HOSTED'] = '1'

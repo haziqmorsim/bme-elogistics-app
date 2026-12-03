@@ -205,7 +205,7 @@ check('web search offered by default', any(t.get('name') == 'web_search' for t i
 # current models (Claude Sonnet 5.5 and later) refuse sampling settings and forced tool use with a 400
 check('no sampling settings sent', not any(k in c for c in calls for k in ('temperature', 'top_p', 'top_k')), [sorted(c) for c in calls])
 check('no forced tool use', all((c.get('tool_choice') or {'type': 'auto'})['type'] in ('auto', 'none') for c in calls))
-check('room for thinking and the answer, medium effort', first['max_tokens'] >= 8000 and first.get('output_config') == {'effort': 'medium'}, (first['max_tokens'], first.get('output_config')))
+check('room for thinking and the answer; a lookup thinks briefly', first['max_tokens'] >= 8000 and first.get('output_config') == {'effort': 'low'}, (first['max_tokens'], first.get('output_config')))
 
 # the model's thinking blocks go back unchanged in the tool loop
 calls.clear()
@@ -296,11 +296,18 @@ fin = {'choices': [{'message': {'role': 'assistant', 'content': 'Total RM 300.00
 ai_agent._post_gemini = gscript(tc, fin)
 out = ai_agent.ask(ctx, 'sum?')
 check('Gemini: tool loop, answer, follow-ups', out['answer'] == 'Total RM 300.00.' and len(out['followups']) == 3 and out['steps'][0]['tool'] == 'calculate' and 'Gemini' in out['engine'], out)
+check('Gemini: thinks briefly (fast) and answers in English', gcalls[0].get('reasoning_effort') == 'low' and 'Always reply in English' in gcalls[0]['messages'][0]['content'])
 check('Gemini: tools in function format, signature returned unchanged', gcalls[0]['tools'][0]['type'] == 'function' and gcalls[1]['messages'][-2]['tool_calls'][0]['extra_content'] == {'google': {'thought_signature': 'sig'}} and gcalls[1]['messages'][-1]['role'] == 'tool')
 gcalls.clear()
 ai_agent._post_gemini = gscript(ai_agent.AIUnavailable('quota', 429), fin)
 out = ai_agent.ask(ctx, 'sum?')
 check('Gemini: quota used up on one model → the next free model', gcalls[0]['model'] == 'gemini-3.8-flash' and gcalls[1]['model'] == 'gemini-3.6-flash' and out['model'] == 'gemini-3.6-flash')
+check('routing: lookups are quick', all(ai_agent.depth(q) == 'quick' for q in ('MP0776T how many cost', 'THC 40HC Port Klang price last year', 'list projects in October')))
+check('routing: packing / how-to / compare think it through', all(ai_agent.depth(q) == 'deep' for q in ('How should we pack a 12 m boiler drum?', 'Will 3 crates of 2.4 x 2.2 x 2.5 m fit in a 40HC?', 'Compare the two quotations', 'Explain LSS', 'Draft an e-mail to the haulier')))
+gcalls.clear()
+ai_agent._post_gemini = gscript(ai_agent.AIUnavailable('busy', 503), fin)
+out = ai_agent.ask(ctx, 'How should we pack the spare parts?')
+check('Gemini: a busy model → the next free model at once; packing question thinks more', gcalls[1]['model'] == 'gemini-3.6-flash' and gcalls[0]['reasoning_effort'] == 'medium' and out['answer'].startswith('Total'), [c['model'] for c in gcalls])
 os.environ['ANTHROPIC_API_KEY'] = 'test-key'
 check('both keys → Claude unless BM_AI_PROVIDER=gemini', ai_agent.provider() == 'claude')
 os.environ['BM_AI_PROVIDER'] = 'gemini'

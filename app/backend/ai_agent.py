@@ -84,7 +84,7 @@ _DROPPABLE = (('output_config', ('output_config', 'effort')), ('tool_choice', ('
 def _send(body, deadline):
     while True:
         try:
-            return _post(body, timeout=max(20, min(110, deadline - time.time())))
+            return _post(body, timeout=max(15, min(60, deadline - time.time())))
         except AIUnavailable as exc:
             if exc.status not in (400, 422):
                 raise
@@ -136,7 +136,7 @@ EVIDENCE
 - Right after a figure from a record, put its reference in square brackets exactly as the tool gave it: [fee:123], [quote:<id>], [review:<id>], [packing:<id>]. The app turns these into buttons that open the record. Use only references you received from tools; at most about 10 in one answer.
 
 HOW TO ANSWER
-- Reply in the language of the question: Chinese question → 简体中文; Malay → Bahasa Melayu; otherwise English. Keep codes and charge names in English (THC, B/L, 40HC, K2).
+- Always reply in English, whatever language the question is in, unless the person explicitly asks for another language. Keep codes and charge names as written (THC, B/L, 40HC, K2).
 - Start with the direct answer in one or two sentences. Then the details as short bullet points or a compact markdown table (at most 6 columns; dates as dd/mm/yyyy; money as RM 1,234.56). End with one useful next step only if there is one. No filler, no repeating the question.
 - If the question can be read more than one way, take the most sensible reading, state it in one short line, and answer. Ask a question back only when it is impossible to answer otherwise.
 - Use several tools when the question needs it (e.g. project_summary, then price_history for its biggest fee). Prefer one good search over many tiny ones.
@@ -145,7 +145,7 @@ HOW TO ANSWER
 
 At the very end of every answer add one line in exactly this form (it is turned into buttons, not shown as text):
 FOLLOWUPS: <short follow-up question 1> | <question 2> | <question 3>
-written in the same language as your answer."""
+written in English."""
 
 
 class AIUnavailable(Exception):
@@ -249,7 +249,7 @@ def _finish(text, steps, refs, m, usage, web_sources, engine):
 def _post_gemini(body, timeout):
     import requests
     last = None
-    for wait in (0, 3, 8):
+    for wait in (0, 1):
         if wait:
             time.sleep(wait)
         try:
@@ -270,10 +270,34 @@ def _post_gemini(body, timeout):
             raise AIUnavailable('The Gemini key was refused (%s). Check GEMINI_API_KEY.' % r.status_code, r.status_code)
         if r.status_code in (400, 404, 413, 422):
             raise AIUnavailable('The AI service rejected the request: %s' % msg[:300], r.status_code)
-        last = AIUnavailable('The free AI quota is used up for now or the service is busy (%s): %s' % (r.status_code, msg[:160]), r.status_code)
-        if r.status_code not in (429, 500, 502, 503):
-            break
+        last = AIUnavailable(('The free AI is busy right now (%s): %s' if r.status_code >= 500 else 'The free AI quota is used up for now (%s): %s') % (r.status_code, msg[:160]), r.status_code)
+        if r.status_code not in (500, 502, 503):
+            break                                      # 429: no waiting — the next free model is tried at once
     raise last or AIUnavailable('The AI service did not answer.')
+
+
+_DEEP = re.compile(r'\b(?:pack(?:ing|ed|s)?|crate|lash(?:ing)?|lift(?:ing)?|stuff(?:ing)?|load(?:ing)?\s+plan|fit|fits|cbm|'
+                   r'dimension|weight|plan|how\s+(?:to|do|should|can)|why|explain|compare|recommend|best\s+way|advise|'
+                   r'strategy|draft|e-?mail|letter|journey|stage)\b', re.I)
+
+
+def depth(question):
+    """1C30: 'quick' for a lookup (a project's cost, a fee's price, a list) — answered in seconds; 'deep' for a question
+    that needs reasoning (how to pack, will it fit, compare, explain, plan, draft) — thought through, within a minute."""
+    return 'deep' if _DEEP.search(str(question or '')) else 'quick'
+
+
+# (thinking, tool rounds, seconds) per kind of question
+_BUDGET = {'quick': ('low', 4, 35), 'deep': ('medium', 6, 55)}
+
+
+def gemini_effort():
+    """How long Gemini thinks: low by default (fast answers on the free tier); BM_AI_EFFORT=medium/high for more."""
+    v = (os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT') or 'low').strip().lower()
+    return v if v in ('low', 'medium', 'high') else 'low'
+
+
+GEMINI_STEPS = 6
 
 
 def _ask_gemini(ctx, question, history, memory, user, progress):
@@ -286,22 +310,32 @@ def _ask_gemini(ctx, question, history, memory, user, progress):
     chosen = model()
     models = [chosen] + [x for x in GEMINI_MODELS if x != chosen]
     steps, refs, usage = [], {}, {'input': 0, 'output': 0}
-    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or 170)
     text, m = '', models[0]
-    for step in range(MAX_STEPS + 1):
-        last = step == MAX_STEPS or time.time() > deadline - 25
+    kind = depth(question)
+    effort, rounds, seconds = _BUDGET[kind]
+    if os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT'):
+        effort = gemini_effort()
+    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or seconds)
+    for step in range(rounds + 1):
+        last = step == rounds or time.time() > deadline - 15
         if progress:
-            progress('Thinking' if not steps else 'Writing the answer' if last else 'Thinking')
+            progress('Reading the question' if not steps else 'Writing the answer' if last else 'Checking the records')
         res = None
         while res is None:
             body = {'model': m, 'messages': messages, 'tools': tools, 'tool_choice': 'none' if last else 'auto'}
+            if effort:
+                body['reasoning_effort'] = effort
             try:
-                res = _post_gemini(body, timeout=max(20, min(110, deadline - time.time())))
+                res = _post_gemini(body, timeout=max(12, min(45, deadline - time.time())))
             except AIUnavailable as exc:
-                # a model this key cannot use, or its free quota spent: the next free model
-                if exc.status in (404, 429) or (exc.status == 400 and 'model' in str(exc).lower()):
+                if exc.status in (400, 422) and effort and 'reasoning' in str(exc).lower():
+                    effort = ''                        # a model without thinking settings
+                    continue
+                # a model this key cannot use, or its free quota spent: the next free model at once (limits are per model)
+                if exc.status in (404, 429, 500, 502, 503, 504) or (exc.status == 400 and 'model' in str(exc).lower()) \
+                        or 'reach the AI' in str(exc):
                     nxt = models.index(m) + 1
-                    if nxt < len(models) and time.time() < deadline - 30:
+                    if nxt < len(models) and time.time() < deadline - 8:
                         m = models[nxt]
                         continue
                 raise
@@ -327,6 +361,8 @@ def _ask_gemini(ctx, question, history, memory, user, progress):
                     _ref_labels(json.loads(out), refs)
                 except ValueError:
                     pass
+                if len(out) > 12000:                   # shorter reads, faster answers on the free tier
+                    out = out[:12000] + '\n…(cut; totals above cover all matches)'
                 steps.append({'tool': name, 'label': _LABELS.get(name, name), 'input': {k: v for k, v in args.items() if v not in ('', None, [], {})}})
                 messages.append({'role': 'tool', 'tool_call_id': c.get('id'), 'content': out})
             continue
@@ -345,6 +381,8 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None):
     if provider() == 'gemini':
         return _ask_gemini(ctx, question, history, memory, user, progress)
     m = model()
+    kind = depth(question)
+    eff = effort() if (os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT')) else ('low' if kind == 'quick' else 'medium')
     system, messages = _system_and_messages(question, history, memory, user)
     tools = ai_tools.schemas()
     tools[-1] = dict(tools[-1], cache_control={'type': 'ephemeral'})
@@ -352,12 +390,12 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None):
         tools = tools + [{'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': 3}]
     web_sources = []
     steps, refs, usage = [], {}, {'input': 0, 'output': 0}
-    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or 170)
+    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or (40 if kind == 'quick' else 60))
     text = ''
     for step in range(MAX_STEPS + 1):
-        last = step == MAX_STEPS or time.time() > deadline - 25
+        last = step == MAX_STEPS or time.time() > deadline - 15
         # max_tokens covers the model's thinking and the answer; no temperature (refused by current models)
-        body = {'model': m, 'max_tokens': 16000, 'output_config': {'effort': effort()},
+        body = {'model': m, 'max_tokens': 16000, 'output_config': {'effort': eff},
                 'system': [{'type': 'text', 'text': system, 'cache_control': {'type': 'ephemeral'}}],
                 'tools': tools, 'messages': messages}
         if last:
