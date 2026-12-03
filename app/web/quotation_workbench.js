@@ -1578,7 +1578,48 @@ function refreshHistoryChoices(){
 const historyDetails=r=>{const kv=(k,v)=>v!=null&&v!==''?`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`:'';
  const eq=[r.container,r.tonnage,r.lengthFt].filter(Boolean).join(' · ');
  return `<details class="history-details" data-fee-record="${esc(r.id||'')}"><summary>Details</summary><dl>${kv('Source document',r.source)}${kv('Route',(r.origin||r.destination)?(r.origin||'Not recorded')+' → '+(r.destination||'Not recorded'):'Not recorded on this line')}${kv('Assessment',r.reason||'Requires manual review')}${kv('Recognised as',r.mappedAs)}${kv('Quantity / UOM',[r.quantity,r.uom].filter(x=>x!=null&&x!=='').join(' ')||'Not stated')}${kv('Equipment',eq)}${kv('Project',r.project)}${kv('Verification',r.auditEvidence)}${r.indicativeRate!=null?kv('Guide rate','RM '+MONEY(r.indicativeRate)+(r.indicativeUom?' / '+r.indicativeUom:'')):''}</dl></details>`;};
-const historyTable=rows=>`<div class="history-table-wrap"><table><thead><tr><th>Invoice date / ref</th><th>Actual supplier</th><th>Fee / unit</th><th>NET / QTY</th><th>Unit rate</th><th>Details</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.date||'Not stated')}<br><strong>${esc(r.invoice)}</strong></td><td>${esc(r.supplier||'Not stated')}</td><td>${esc(r.fee)}${r.mappedAs?`<br><span class="history-mapped" title="How this fee name was recognised">≙ ${esc(r.mappedAs)}</span>`:''}<br>${esc(r.uom||'Unknown UOM')}</td><td>${Number.isFinite(Number(r.net))?'RM '+MONEY(r.net):'Unknown'}<br>${esc(r.quantity??'Unknown qty')} ${esc(r.uom||'')}</td><td>${r.unitRate!=null?'RM '+MONEY(r.unitRate)+(r._guide?'<br><small class="history-row-reason">guide only</small>':''):'Not comparable'}</td><td>${historyDetails(r)}</td></tr>`).join('')}</tbody></table></div>`;
+// 1C40: every history line with its km (the same km as the fee's details and Insights) and its lorry size / cargo tonnes
+const KMF=v=>Number(v).toLocaleString('en-MY',{maximumFractionDigits:1});
+const historyKmCell=r=>{const km=Number(r.km)>0?`<b>${KMF(r.km)} km</b>${Number(r.trips)>1?` × ${esc(r.trips)} trips`:''}`:`<small class="history-row-reason" title="${esc(r.kmLabel||'')}">km not known</small>`;
+ const t=Number(r.lorryT)>0?`<br><small>${esc(r.lorryLabel||KMF(r.lorryT)+' t lorry')}</small>`:Number(r.cargoT)>0?`<br><small title="${esc(r.cargoSrc||'')}">cargo ${KMF(r.cargoT)} t${r.cargoScope&&r.cargoScope!=='line'?' (shipment)':''}</small>`:'';
+ return `<span title="${esc(r.kmLabel||'')}">${km}</span>${t}`};
+const historyPerCell=r=>[r.perKm!=null?`RM ${MONEY(r.perKm)} / km`:'',r.perTkm!=null?`RM ${Number(r.perTkm).toFixed(3)} / t·km`:'',r.perCargoT!=null?`RM ${MONEY(r.perCargoT)} / t`:''].filter(Boolean).map(x=>`<small class="history-per">${x}</small>`).join('<br>');
+const historyTable=rows=>`<div class="history-table-wrap"><table><thead><tr><th>Invoice date / ref</th><th>Actual supplier</th><th>Fee / unit</th><th>NET / QTY</th><th>km · size</th><th>Unit rate</th><th>Details</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.date||'Not stated')}<br><strong>${esc(r.invoice)}</strong></td><td>${esc(r.supplier||'Not stated')}</td><td>${esc(r.fee)}${r.mappedAs?`<br><span class="history-mapped" title="How this fee name was recognised">≙ ${esc(r.mappedAs)}</span>`:''}<br>${esc(r.uom||'Unknown UOM')}</td><td>${Number.isFinite(Number(r.net))?'RM '+MONEY(r.net):'Unknown'}<br>${esc(r.quantity??'Unknown qty')} ${esc(r.uom||'')}</td><td>${historyKmCell(r)}</td><td>${r.unitRate!=null?'RM '+MONEY(r.unitRate)+(r._guide?'<br><small class="history-row-reason">guide only</small>':''):'Not comparable'}${historyPerCell(r)?'<br>'+historyPerCell(r):''}</td><td>${historyDetails(r)}</td></tr>`).join('')}</tbody></table></div>`;
+/* 1C40: the quotation's own km for a fee — the route worked out for its Origin → Destination (the same engine as Trips);
+   a lorry fee on a sea shipment drives the road leg (to the port of loading; from the port for a delivery), as in
+   Journey and Insights — and its lorry size */
+function quoteMeasures(f,b,known){
+ // the route picked on the map (Origin / Destination); else the route survey's km for the places as written (server)
+ const picked=doc?.meta?.route&&Number(doc.meta.route.km)>0?doc.meta.route:null;
+ const r=picked||(known&&Number(known.km)>0?known:null),name=[f.sec?.name,f.row.name].filter(Boolean).join(' ');
+ const transport=/transport|lorry|truck|haulage|trailer|low\s*-?\s*(?:loader|bed)|prime\s*mover|trucking|delivery/i.test(name);
+ let km=null,label='';
+ if(r&&Number(r.km)>0){
+  const legs=Array.isArray(r.legs)?r.legs:[];const si=legs.findIndex(l=>l.mode==='sea');
+  if(transport&&si>=0){let last=si;legs.forEach((l,i)=>{if(l.mode==='sea')last=i});const dest=/destination|delivery|\bpod\b|unload|import/i.test(name);
+   const leg=dest?legs.slice(last+1).filter(l=>l.mode==='road').pop():legs.slice(0,si).filter(l=>l.mode==='road')[0];
+   if(leg&&Number(leg.km)>0){km=Number(leg.km);label='the road leg '+(dest?'from the port':'to the port')+' (the lorry does not sail)'}}
+  else{km=Number(r.km);label=r.mode&&r.mode!=='road'?'the whole route, road + sea':'road distance'}
+  if(km&&!picked)label+=' · route survey (Google Maps between the companies)'}
+ const L=window.BMLorry;const sp=transport&&L?L.parse([f.row.tonnage,f.row.lengthFt,f.row.name].filter(Boolean).join(' ')):null;
+ const t=sp&&Number(sp.tonnes)>0&&sp.tonnes<=60?Number(sp.tonnes):null;
+ const net=price(b,true),qty=Number(b.qty)>0?Number(b.qty):1;
+ const trips=transport&&/^(?:per\s*)?(?:trips?|trucks?|lorr(?:y|ies)|units?|trailers?|nos?)$/i.test(String(b.uom||'').trim())&&qty<=50?qty:1;
+ return {km,label,t,trips,net,transport,perKm:net!=null&&km>0?net/(km*trips):null,perTkm:net!=null&&km>0&&t?net/(t*km*trips):null}}
+function historyPerKm(cur,same,others){
+ const med=a=>{const v=a.filter(x=>Number.isFinite(x)&&x>0).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2};
+ const sk=med(same.map(r=>r.perKm)),ok=med(others.map(r=>r.perKm)),ot=med(others.map(r=>r.perTkm));
+ const card=(label,value,note='')=>`<div class="history-stat"><span>${label}</span><strong>${value}</strong>${note?`<small>${note}</small>`:''}</div>`;
+ const vs=(a,b)=>a!=null&&b?` · this quote ${a>b?'+':''}${((a/b-1)*100).toFixed(1)}%`:'';
+ const kmNote=cur.km?`${KMF(cur.km)} km${cur.trips>1?' × '+cur.trips+' trips':''} — ${esc(cur.label)}${cur.t?' · '+KMF(cur.t)+' t lorry':''}`:'Pick Origin and Destination from the suggestions to get the km';
+ let h=`<div class="history-perkm"><div class="history-chart-head"><strong>Per km — the price measured by distance</strong><span>Same km as Journey and Insights · NET ÷ km${cur.trips>1?' ÷ trips':''}</span></div><div class="history-stats">`
+  +card('This quote',cur.perKm!=null?'RM '+MONEY(cur.perKm)+' / km':'—',kmNote)
+  +card('This route before',sk!=null?'RM '+MONEY(sk)+' / km':'—',same.filter(r=>r.perKm!=null).length?`median of ${same.filter(r=>r.perKm!=null).length} line(s)${vs(cur.perKm,sk)}`:'no line with a km')
+  +card('Other routes · same fee'+(cur.t?' & lorry size':''),ok!=null?'RM '+MONEY(ok)+' / km':'—',others.length?`median of ${others.length} line(s)${vs(cur.perKm,ok)}`:'none recorded')
+  +card('At the other routes’ median',ok!=null&&cur.km?'≈ RM '+MONEY(ok*cur.km*(cur.trips||1)):'—',ok!=null&&cur.km?`${MONEY(ok)} × ${KMF(cur.km)} km${cur.trips>1?' × '+cur.trips+' trips':''} — a guide, not a price`:'needs this quote’s km')
+  +'</div>';
+ if(cur.t||ot!=null)h+=`<p class="history-note">Per tonne-km (lorry size × km): this quote ${cur.perTkm!=null?'RM '+cur.perTkm.toFixed(3):'—'} · other routes median ${ot!=null?'RM '+ot.toFixed(3):'—'} — compares lorries of different sizes.</p>`;
+ return h+'</div>'}
 // Chart is intentionally based ONLY on comparable ACTUAL, positive unit rates.
 // Group by invoice month; each point is the mean of supported fee-line unit rates,
 // not an automatically certified identical shipment price.
@@ -1643,9 +1684,13 @@ async function checkHistoricalPrice(){
   let markup=`<div class="history-context"><strong>Comparison basis</strong><div class="history-context-grid"><span><b>Fee</b>${esc(f.row.name)}</span><span><b>Recognised as</b>${esc(data.feeType||'—')}</span><span><b>Route</b>${esc(data.route?.origin||origin)} → ${esc(data.route?.destination||destination)}${data.route?.fromFeeName?' <small>(from the fee name)</small>':''}</span><span><b>Current supplier</b>${esc(supplier.name||'Unnamed')}</span><span><b>Scope</b>${$('#historyScope').value==='same'?'Same supplier only':'All actual suppliers'}</span><span><b>Quoted NET</b>${quoted===null?'Incomplete':'RM '+MONEY(quoted)}</span><span><b>Quoted unit rate</b>${Number.isFinite(current)?'RM '+MONEY(current)+' / '+esc(b.uom):'Incomplete'}</span><span><b>Quantity / UOM</b>${esc(b.qty||'Missing')} ${esc(b.uom||'Missing')}</span><span><b>Equipment</b>${esc([f.row.tonnage&&f.row.tonnage+' T',f.row.lengthFt&&f.row.lengthFt+' FT',f.row.container].filter(Boolean).join(' · ')||'Not specified')}</span></div></div><p class="history-note">${strict.length} strictly comparable ACTUAL line(s) · ${review.length} related line(s) requiring review · ${esc(String(data.matchingCount??(strict.length+review.length)))} candidate(s) matched by fee and route. Results are subject to the backend's per-group limit.</p>`;
   if(strict.length){markup+=historySummary(strict,current,b.uom)+historyChart(strict,current);markup+=`<details class="history-evidence" open><summary>View ${strict.length} comparable source fee line(s)</summary>${historyTable(strict)}</details>`;}
   else markup+=historyChart([],current);
+  // 1C40: measured by distance — this quote, the same route before, the same fee on other routes
+  const cur=quoteMeasures(f,b,data.routeKm),others=data.otherRoutes||[];
+  markup+=historyPerKm(cur,strict.concat(review.filter(r=>r.sameFeeSameRoute)),others);
   // V1C·20: the same fee on the same route (fee names mapped), not certified — shown open, as a guide
   const near=review.filter(r=>r.sameFeeSameRoute),other=review.filter(r=>!r.sameFeeSameRoute);
   if(near.length)markup+=`<details class="history-evidence" open><summary>${near.length} same fee, same route${near.some(r=>r.indicativeRate!=null)?' · guide RM '+MONEY(Math.min(...near.filter(r=>r.indicativeRate!=null).map(r=>r.indicativeRate)))+' – '+MONEY(Math.max(...near.filter(r=>r.indicativeRate!=null).map(r=>r.indicativeRate))):''} — not certified (Excel register / other unit)</summary><p class="history-note">The fee names were mapped to the same fee (e.g. haulage = transportation = trucking). Use as a guide: these lines lack fee-level verification, or their UOM / equipment differs.</p>${historyTable(near.map(r=>({...r,unitRate:r.indicativeRate,uom:r.uom||r.indicativeUom,quantity:r.quantity??(r.indicativeUom==='TRIP'?1:r.quantity),_guide:true})))}</details>`;
+  if(others.length)markup+=`<details class="history-evidence"><summary>${others.length} line(s) of the same fee${cur.t?' and lorry size':''} on other routes — compared per km</summary><p class="history-note">Not a rate for this route: each line is a different lane. RM per km (and per tonne-km for a lorry) says whether a price is high for its distance.</p><div class="history-table-wrap"><table><thead><tr><th>Date</th><th>Supplier</th><th>Route</th><th>km · size</th><th>NET</th><th>RM / km</th></tr></thead><tbody>${others.map(r=>`<tr><td>${esc(r.date)}<br><strong>${esc(r.invoice)}</strong></td><td>${esc(r.supplier||'—')}</td><td>${esc(r.origin||'—')} → ${esc(r.destination||'—')}<br><small>${esc(r.fee||'')}</small></td><td>${historyKmCell(r)}</td><td>RM ${MONEY(r.net)}</td><td><b>RM ${MONEY(r.perKm)}</b>${r.perTkm!=null?`<br><small class="history-per">RM ${Number(r.perTkm).toFixed(3)} / t·km</small>`:''}</td></tr>`).join('')}</tbody></table></div></details>`;
   if(other.length)markup+=`<details class="history-evidence"><summary>${other.length} related records needing review</summary><p class="history-note">Not a verified unit-price match: the route is not recorded, the UOM, quantity or equipment differs, or the fee is only related. Records on other routes are not shown.</p>${historyTable(other)}</details>`;
   markup+=`<p class="history-note"><strong>Matching rules:</strong> ACTUAL only · positive NET · valid invoice date · matching fee and both route endpoints · matching billing UOM and positive quantity · required equipment details where applicable. Differences in supplier, shipment volume, time period, exclusions and tax still need review.</p><p class="history-note">${esc(data.note||'')} ACTUAL evidence is read-only and does not change quotation prices. A monthly average is descriptive, not a market price.</p>`;
   result.innerHTML=markup;

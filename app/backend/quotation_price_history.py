@@ -46,7 +46,83 @@ def exact_route(a,b):
     a=location(a);b=location(b)
     return bool(a and b and (a==b))
 
-def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', length_ft='', container='', limit=25):
+def _measured(entry, row, saved):
+    """1C40: the km and tonnes of a history row (backend/fee_km.py — the same rules as the fee details and Insights)."""
+    import fee_km
+    m = fee_km.measures(row, saved)
+    entry.update({k: m.get(k) for k in ('km', 'kmTotal', 'trips', 'kmScope', 'kmLabel', 'kmBilled', 'lorryT', 'lorryLabel',
+                                        'cargoT', 'cargoScope', 'perKm', 'perLorryT', 'perTkm', 'perCargoT')})
+    return entry
+
+
+def _trip_identity(row, vendor, date, value):
+    """1C40: one charge recorded twice — in the journey ledger and in the Excel transport register, worded differently
+    ("Cargo / 20T/40FT / 40.0FT" and "Cargo / 20T / 40FT") — is one line: same invoice, supplier, date, amount, the same
+    two places and the same delivery orders."""
+    import fee_km
+    text=' '.join(str(row.get(k) or '') for k in ('description','displayDescription'))
+    dos=tuple(sorted(set(re.findall(r'[A-Z]*\d{3,}[A-Z0-9/-]*',' '.join(re.findall(r'\bDO\b[\s#:.]*([A-Z0-9/ ,&-]+)',text.upper()))))))
+    o=fee_km.canon(row.get('origin') or row.get('sourceFrom')) or norm(row.get('origin') or row.get('sourceFrom'))
+    d=fee_km.canon(row.get('dest') or row.get('sourceTo')) or norm(row.get('dest') or row.get('sourceTo'))
+    return (norm(row.get('invoiceRef')),norm(vendor),date,round(value,2),o,d,dos)
+
+
+def _mirror(seen, ident, row):
+    """True when this line is the other source's copy of a line already kept: a trip is in the invoice ledger and in the
+    Excel transport register. Lines of one source are never merged with each other (two trips can look alike)."""
+    cls='x' if row.get('isExcelSource') or str(row.get('sourceType') or '').upper()=='EXCEL' else 'l'
+    mine,other=seen.get((ident,cls),0),seen.get((ident,'l' if cls=='x' else 'x'),0)
+    seen[(ident,cls)]=mine+1
+    return other>mine
+
+
+def _tonnes(text, bare=False):
+    """Tonnes written in a size ("20T/40FT", "10 TON"); bare=True also takes a plain number (the size asked for)."""
+    m=re.search(r'(?<![\w.])(\d{1,3}(?:\.\d+)?)\s*(?:-\s*)?(?:T|TON|TONS|TONNE|TONNES|TONNER|MT)(?![A-Z])',str(text or ''),re.I)
+    if m:return float(m.group(1))
+    return float(str(text).strip()) if bare and re.fullmatch(r'\d{1,3}(?:\.\d+)?',str(text or '').strip()) else None
+
+
+def _feet(text, bare=False):
+    m=re.search(r'(?<![\w.])(\d{1,2}(?:\.\d+)?)\s*(?:-\s*)?(?:FT|FEET|FOOT|\'|’)',str(text or ''),re.I)
+    if m:return float(m.group(1))
+    return float(str(text).strip()) if bare and re.fullmatch(r'\d{1,2}(?:\.\d+)?',str(text or '').strip()) else None
+
+
+def _other_route_entry(row, got, fee, tonnage, length_ft, container, supplier, saved, seen):
+    """A fee line of the same fee on another lane, for the per-km comparison: ACTUAL, positive, dated, the same lorry
+    size / container when one was asked for, with its km."""
+    from cost_history import supplier_history_matches
+    value=num(row.get('netRM'))
+    date=str(row.get('invoiceDate') or '')
+    if value is None or value<=0 or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',date):return None
+    if str(row.get('amountQuality') or '').upper() in ('OCR_UNVERIFIED','UNVERIFIED','MISSING','ESTIMATED'):return None
+    vendor=str(row.get('supplier') or '')
+    if supplier and not supplier_history_matches(supplier, vendor, row.get('supplierFull')):return None
+    anchors=row.get('anchors') or {}
+    raw_t=str(anchors.get('vehicleRatedTonnage') or row.get('tonnage') or next((v for v in got.vehicle if v.endswith('T') and v[0].isdigit()),''))
+    raw_ft=str(anchors.get('vehicleLengthFt') or row.get('lengthFt') or next((v for v in got.vehicle if v.endswith('FT')),'') or raw_t)
+    observed_t,observed_ft=norm(raw_t),norm(raw_ft)
+    observed_container=norm(row.get('container') or anchors.get('container') or (next(iter(got.containers)) if len(got.containers)==1 else ''))
+    # the same lorry size / length when one was asked for (numbers compared: "20T/40FT" = 20 t, "40.0FT" = 40 ft);
+    # a lorry's "40" read from the fee name is its length, not a container
+    if got.primary=='TRANSPORT' and re.fullmatch(r'\d{2}',norm(container) or ''):
+        length_ft=length_ft or container+'FT';container=''
+    if _tonnes(tonnage,True) is not None and _tonnes(raw_t)!=_tonnes(tonnage,True):return None
+    if _feet(length_ft,True) is not None and _feet(raw_ft)!=_feet(length_ft,True):return None
+    if norm(container) and observed_container!=norm(container):return None
+    description=str(row.get('description') or row.get('displayDescription') or '')
+    if _mirror(seen,_trip_identity(row,vendor,date,value),row):return None
+    entry={'id':str(row.get('id') or ''),'invoice':str(row.get('invoiceRef') or 'Not stated'),'date':date,'supplier':vendor,'fee':description,
+           'mappedAs':got.label,'net':round(value,2),'quantity':num(row.get('quantity')),'uom':str(row.get('uom') or ''),
+           'origin':next((str(v) for v in (row.get('origin'),row.get('sourceFrom'),got.origin) if v),''),
+           'destination':next((str(v) for v in (row.get('dest'),row.get('sourceTo'),got.destination) if v),''),
+           'container':observed_container,'tonnage':observed_t,'lengthFt':observed_ft,'source':str(row.get('sourceDocument') or row.get('source') or ''),
+           'project':str(row.get('projectNo') or row.get('shipment') or ''),'otherRoute':True}
+    return _measured(entry,row,saved)
+
+
+def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', length_ft='', container='', limit=25, saved=None):
     """Candidates split into strict and review, with no falsely asserted historical price equivalence.
 
     V1C·20: the fee is matched through the fee map (fee_map.py) — every name a fee goes by — and the route written in the
@@ -61,7 +137,7 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
     if not tonnage:tonnage=next((v for v in want.vehicle if v.endswith('T') and v[0].isdigit()),'')
     if not length_ft:length_ft=next((v for v in want.vehicle if v.endswith('FT')),'')
     if not container and len(want.containers)==1:container=next(iter(want.containers))
-    out=[];seen=set();other_route=0
+    out=[];seen=set();other_route=0;others=[];seen_other={};mirrors={}
     for row in rows:
         if not isinstance(row,dict) or row.get('_archived') or row.get('basis')!='ACTUAL':continue
         currency=norm(row.get('currency') or row.get('currencyCode') or 'MYR')
@@ -80,7 +156,11 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
         if route_complete and not route_matches and (
                 (row_to and not fee_map.place_match(route_d,row.get('dest'),row.get('sourceTo'),got.destination)) or
                 (row_from and not fee_map.place_match(route_o,row.get('origin'),row.get('sourceFrom'),got.origin))):
-            other_route+=1   # 1C26: another lane (e.g. to Surabaya when Kuching was asked) — not shown at all
+            other_route+=1   # 1C26: another lane (e.g. to Surabaya when Kuching was asked) — not a rate for this route
+            # 1C40: the same fee on another lane still says what it costs per km (and per tonne of lorry)
+            if relation=='same' and len(others)<400:
+                o=_other_route_entry(row,got,fee,tonnage,length_ft,container,supplier,saved,seen_other)
+                if o:others.append(o)
             continue
         vendor=str(row.get('supplier') or '')
         if supplier and not supplier_history_matches(supplier, vendor, row.get('supplierFull')):continue
@@ -100,8 +180,16 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
         observed_container=norm(row.get('container') or anchors.get('container') or (next(iter(got.containers)) if len(got.containers)==1 else ''))
         requested_t=norm(tonnage);requested_ft=norm(length_ft);requested_container=norm(container)
         same_uom=bool(strict_uom(uom) and strict_uom(row.get('uom'))==strict_uom(uom) and qty and qty>0)
-        def eq(a,b):return a.replace(' ','').replace('FT','').replace('T','')==b.replace(' ','').replace('FT','').replace('T','') if a and b else a==b
-        same_equipment=(not requested_t or eq(observed_t,requested_t)) and (not requested_ft or eq(observed_ft,requested_ft)) and (not requested_container or observed_container==requested_container)
+        # 1C40: sizes compared as numbers — "20T/40FT" is a 20 t lorry with a 40 ft deck, "40.0FT" is 40 ft; a lorry's
+        # "40" read from the fee name ("container haulage 40ft") is its length, not a container type
+        req_ft=length_ft
+        if want.primary=='TRANSPORT' and re.fullmatch(r'\d{2}',requested_container or ''):
+            req_ft=req_ft or requested_container+'FT';requested_container=''
+        raw_t=str(anchors.get('vehicleRatedTonnage') or row.get('tonnage') or next((v for v in got.vehicle if v.endswith('T') and v[0].isdigit()),''))
+        raw_ft=str(anchors.get('vehicleLengthFt') or row.get('lengthFt') or next((v for v in got.vehicle if v.endswith('FT')),'')
+                   or (raw_t if _feet(raw_t) is not None else '') or (next((c for c in got.containers if c.isdigit()),'')+'FT' if got.primary=='TRANSPORT' and any(c.isdigit() for c in got.containers) else ''))
+        want_t,want_ft=_tonnes(tonnage,True),_feet(req_ft,True)
+        same_equipment=(want_t is None or _tonnes(raw_t)==want_t) and (want_ft is None or _feet(raw_ft)==want_ft) and (not requested_container or observed_container==requested_container)
         # Never call a transport rate equivalent without an explicit vehicle specification.
         fee_std=norm(fee_names.standard(fee))        # V1C·9: "O/F", "Sea Frt", "Tranportation" count like the full names
         transport_sensitive=want.primary=='TRANSPORT' or any(x in fee_std for x in ('TRANSPORT','TRUCK','HAULAGE','LOW LOADER','LORRY'))
@@ -117,12 +205,13 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
         # without collapsing distinct service descriptions within one invoice.
         ident=(norm(row.get('invoiceRef')),norm(vendor),norm(description),date,round(value,2),qty,unit)
         if ident in seen:continue
+        if got.primary=='TRANSPORT' and _mirror(mirrors,_trip_identity(row,vendor,date,value)+(qty,unit),row):continue
         seen.add(ident)
         why=('Matching route, fee, UOM and available equipment' if comparable else
              'Related fee (a bundle or an extra detail), not the same charge; reference only' if relation!='same' else
              'Route not recorded on this invoice line; reference only' if not route_matches else
              'Fee lacks fee-level verification, or UOM / equipment differs; not a certified unit rate')
-        out.append({'id':str(row.get('id') or ''),'invoice':str(row.get('invoiceRef') or 'Not stated'),'date':date,
+        out.append(_measured({'id':str(row.get('id') or ''),'invoice':str(row.get('invoiceRef') or 'Not stated'),'date':date,
                     'supplier':vendor,'fee':description,'mappedAs':got.label,'net':round(value,2),'quantity':qty,'uom':str(row.get('uom') or ''),
                     'unitRate':round(value/qty,2) if comparable else None,'source':source,'year':date[:4],
                     'auditEvidence':audit_state or ('Verification record' if evidence_trusted else 'Not independently verified'),
@@ -132,7 +221,7 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
                     # V1C·20: same fee and same route, but not certified (Excel register, other UOM / equipment): a guide only
                     'sameFeeSameRoute':bool(relation=='same' and route_matches and same_equipment),
                     'indicativeRate':round(value/guide_qty,2) if relation=='same' and route_matches and same_equipment and guide_qty and guide_qty>0 else None,
-                    'indicativeUom':'TRIP' if excel_trip else str(row.get('uom') or '')})
+                    'indicativeUom':'TRIP' if excel_trip else str(row.get('uom') or '')},row,saved))
     out.sort(key=lambda x:x['date'],reverse=True)
     out.sort(key=lambda x:not x['routeMatches'])
     comparable=[x for x in out if x['comparable']][:limit]
@@ -140,8 +229,18 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
     note=('No certified same-route ACTUAL rate available; reference records below are not directly comparable.' if not comparable else
           'Comparable rates require fee-level verification, exact route, same fee, UOM and equipment; other records are shown separately for review.')
     if not route_complete:note='Fill Origin and Destination (or write the route in the fee name, e.g. “Transport BSB to Soon Hoe Packing”) to compare rates. '+note
-    if other_route:note+=' %d record(s) of this fee on other routes are not shown.'%other_route
-    return {'comparable':comparable,'review':review,'matchingCount':len(out),'otherRouteCount':other_route,
+    others=[o for o in others if o.get('perKm')]
+    others.sort(key=lambda x:x['date'],reverse=True)
+    if other_route:note+=' %d record(s) of this fee on other routes are not rates for this route%s.'%(
+        other_route,' — %d of them are compared per km below'%min(len(others),60) if others else '')
+    # 1C40: the km of the quotation's own route by the same rules as the history lines (route survey), for a quotation
+    # whose Origin / Destination were typed rather than picked on the map
+    import fee_km
+    rk=fee_km.route(route_o,route_d,saved) if route_complete else {}
+    route_km={'km':rk.get('km'),'mode':rk.get('mode'),'label':rk.get('label') or rk.get('reason') or '',
+              'legs':[{'mode':l.get('mode'),'km':l.get('km'),'from':fee_km.place(l.get('from')).split(',')[0],'to':fee_km.place(l.get('to')).split(',')[0]}
+                      for l in (rk.get('legs') or [])]} if rk else None
+    return {'comparable':comparable,'review':review,'matchingCount':len(out),'otherRouteCount':other_route,'otherRoutes':others[:60],'routeKm':route_km,
             'feeType':want.label or 'Not recognised — matched by spelling','route':{'origin':route_o,'destination':route_d,'fromFeeName':bool(want.origin or want.destination)},
             'criteria':{'fee':fee,'feeType':want.label,'origin':route_o,'destination':route_d,'supplier':supplier or 'Any supplier','uom':uom,'tonnage':tonnage,'lengthFt':length_ft,'container':container,'currency':'MYR'},
             'note':note}

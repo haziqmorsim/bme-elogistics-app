@@ -90,7 +90,9 @@ function perKm(rec,net,f,routeKm){if(!isFinite(net)||!f||!(f.total>0))return nul
   const what=f.billed?(f.trips>1?`${f.trips} trips × ${kmTxt(f.km)} km`:`${kmTxt(f.km)} km`)+` (${esc(f.label)})`:f.scope==='line'?(f.trips>1?`${f.trips} trips × ${kmTxt(f.km)} km`:`${kmTxt(f.km)} km (one trip)`)
     +(f.leg||/road leg/.test(f.label||'')?' — the road leg of the shipment':''):`${kmTxt(f.km)} km (the whole route)`;
   const note=f.billed&&routeKm>0&&!f.leg&&Math.abs(f.km-routeKm)>Math.max(2,routeKm*.03)?` — the route above is ${kmTxt(routeKm)} km`:'';
-  return {rate:net/f.total,total:f.total,txt:`<b>RM ${money(net/f.total)} per km</b> · this fee RM ${money(net)} ÷ ${what}${note}`}}
+  const T=window.BMRouteTable,L=f.scope==='line'&&rec&&T&&T.lorryT?T.lorryT(rec):null;
+  const tkm=L?` · <b>RM ${(net/(L.t*f.total)).toFixed(3)} per t·km</b> (${esc(L.label)})`:'';
+  return {rate:net/f.total,total:f.total,txt:`<b>RM ${money(net/f.total)} per km</b> · this fee RM ${money(net)} ÷ ${what}${note}${tkm}`}}
 function setTile(box,rec,f){const sec=box.closest('.bm-anchor-context');const tile=sec&&sec.querySelector('.bm-route-kmval');const T=window.BMRouteTable;
   if(tile&&T&&T.feeKmHtml)tile.innerHTML=T.feeKmHtml(rec||{},f)}
 

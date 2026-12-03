@@ -1388,6 +1388,29 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 40 版（1C40）——公里和吨数：准确、都要有（Insights 和 quotation 的 historical cost check）：
+         - 重要修正：Excel “Logistic Land to Land Analysis” 里 “Analysis” 和 “Analysis (DAILY UPDATE)” 两张 sheet
+           有 458 趟是同一趟（同一个 DO、同一张 invoice、同样金额、同一天送货），以前两张都算进去，运输费多算了
+           RM 689,121（1,005 笔 → 547 笔）。现在每趟只算一次（留 DAILY UPDATE 那一笔，Details 写另一张 sheet 第几行）。
+           同一张 sheet 里打了两次的、没有 DO 号码的、金额不同的，都不合并。Journey、Insights、historical check、
+           Ask AI 全部一样。换这一版后第一次启动会自动重算。
+         - Quotation 的 “Check one fee line against invoiced history”（History Graph 里面）：每一笔历史都写公里
+           （和 Journey、Insights 同一个公里）、车型吨数（例如 20 t lorry）或货重，以及 RM/km、RM/t·km。
+           新的 “Per km” 一栏：这张报价每公里多少（用选好的 Origin / Destination 路线；没在地图上选的话，用路线调查的公里）、
+           这条路线以前的中位数、同样费用同样车型在其他路线的中位数，还有 “按其他路线的中位数，这条路线大约 RM x”
+           （参考，不是价钱）；每吨公里（车的吨数 × 公里）让 10 t 和 20 t 的车也能比较。
+           其他路线的同样费用以前只写 “不显示”，现在按每公里列出来（最近的 60 笔），同一趟不会出现两次。
+         - 车型用数字比较：“20T/40FT” 就是 20 吨 / 40 尺。以前写法不同（20T/40FT、20T、40.0FT）就比不到，
+           同路线同车型的历史常常是 0 笔。“Container haulage 40ft” 的 40ft 当作车长，不当成柜型。
+         - Insights：COST PER 多了 “per lorry t”（车的吨数，不是货重）和 “per t·km”（车的吨数 × 公里）。
+           去重以后：有公里的费用占金额 94%（没有的是两端同一个地方、invoice 没印地址、或目的港送货不知道工地），
+           有车型吨数的占 51%（海运和港口费没有车），有货重的占 40%。每笔费用的 Details 写这笔用的公里和车型。
+         - Insights 路线合并：同一个地方不同写法（ISPOC INTERGRATED / ISPOC INTEGRATED、BACRE … SB）算同一条路线。
+         - Journey 详情：lorry 费用多写每吨公里（例如 RM 0.364 per t·km · 20 t lorry），地图卡也一样。
+         - Ask AI 问 “每公里多少钱”：每一笔用自己的公里（lorry × 趟数、出口只算到港口那段），表格多了 km 和车型。
+         - 服务器和浏览器用同一套公里 / 吨数规则（fee_km.py 和 route_km_table.js），测试逐条对过 400 多种情况，
+           保证两边算出来一模一样。
+         - 地图上很长的公司名会截短，不会被切掉。
        · 第 39 版（1C39）——地图重做、海运路线和公里数、同一个距离全系统一致、COO 并行 review、Work Orders：
          - 距离只有一个：同一笔费用的公里数，在 Journey 详情的 “Road KM · RM per km”、下面的地图卡、Insights 的
            per km 都是同一个数字（以前地图卡另外算，所以会对不上，例如 1,581.1 km 和 1,616 km）。规则：

@@ -176,7 +176,8 @@ function mapHtml(r,a,b,w=640,h=320,opt={}){
   const midSrc=seaLeg?seaLeg.line:legs[0].line;const mp=midSrc[Math.floor(midSrc.length/2)];const mid=mp?px(mp[0],mp[1]):[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
   const kmTxt=r&&r.km!=null?fmtKm(r.km):r&&r.noRoad?'No route':'';
   const mpp=156543.03392*Math.cos(((la0+la1)/2)*Math.PI/180)/2**z;const sk=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,5000].find(k=>k*1000/mpp>=70)||5000;const sw=sk*1000/mpp;
-  const label=(p,txt,sub,cls)=>{const right=p[0]<w-200;const tx=right?p[0]+16:p[0]-16;const anchor=right?'start':'end';const ty=Math.max(26,Math.min(h-30,p[1]-(cls==='a'?6:-6)));
+  const label=(p,txt,sub,cls)=>{txt=String(txt||'');if(txt.length>34)txt=txt.slice(0,33).trim()+'…';sub=String(sub||'');if(sub.length>40)sub=sub.slice(0,39).trim()+'…';   // a long company name stays inside the map
+    const right=p[0]<w-200;const tx=right?p[0]+16:p[0]-16;const anchor=right?'start':'end';const ty=Math.max(26,Math.min(h-30,p[1]-(cls==='a'?6:-6)));
     return `<g class="lbl ${cls}"><text x="${f(tx)}" y="${f(ty)}" text-anchor="${anchor}" class="n">${esc(txt)}</text>${sub?`<text x="${f(tx)}" y="${f(ty+14)}" text-anchor="${anchor}" class="s">${esc(sub)}</text>`:''}</g>`};
   return `<div class="bmp-map ${dark?'dk':''} ${tiles?'street':''}" data-w="${w}" data-h="${h}" data-k="${mkey}" style="aspect-ratio:${w}/${h}"><div class="bmp-map-inner" style="width:${w}px;height:${h}px">
     <svg class="bmp-base" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><rect width="${w}" height="${h}" class="sea-bg"/>${base}</svg>

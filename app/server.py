@@ -383,6 +383,16 @@ def state_revision():
     return hashlib.sha256((row[0] if row else '').encode('utf-8')).hexdigest()
 
 # 1C39: which build the browsers' kept scripts belong to (the deployment on Vercel, the start time on a PC)
+_SAVED_KM={'at':0.0,'routes':None}
+def _saved_road_km():
+    """1C40: the road km kept for new routes (bm_road_km), for the history check's km — read at most every 5 minutes."""
+    if _SAVED_KM['routes'] is not None and time.time()-_SAVED_KM['at']<300:return _SAVED_KM['routes']
+    try:
+        import road_km
+        with db.connect(DB,timeout=15) as conn:_SAVED_KM['routes']=road_km.load(conn)
+    except Exception:
+        _SAVED_KM['routes']=_SAVED_KM['routes'] or {}
+    _SAVED_KM['at']=time.time();return _SAVED_KM['routes']
 _SW_BUILD=re.sub(r'[^\w.-]','',(os.environ.get('VERCEL_GIT_COMMIT_SHA') or os.environ.get('VERCEL_DEPLOYMENT_ID') or '')[:16]) or ('t%d'%int(time.time()))
 
 class StateConflict(Exception):
@@ -1382,7 +1392,7 @@ class Handler(SimpleHTTPRequestHandler):
             transport=fee_map.classify(val('fee')).primary=='TRANSPORT'
             if val('deep')=='1' or transport:
                 full.extend(_excel_land_rows())
-            answer=quotation_price_history.query(full,fee=val('fee'),origin=val('origin'),destination=val('destination'),supplier=val('supplier'),uom=val('uom'),tonnage=val('tonnage'),length_ft=val('lengthFt'),container=val('container'))
+            answer=quotation_price_history.query(full,fee=val('fee'),origin=val('origin'),destination=val('destination'),supplier=val('supplier'),uom=val('uom'),tonnage=val('tonnage'),length_ft=val('lengthFt'),container=val('container'),saved=_saved_road_km())
             if val('deep')!='1' and not transport:answer['note']=str(answer.get('note') or '')+' Quick lookup excludes Excel records; use extended search for those.'
             return self.respond(200,answer)
         if url=='/api/quotation-board/lcl2026-import':
@@ -2829,8 +2839,9 @@ if __name__=='__main__':
     # This matters when an operator retains a newer database while replacing program files.
     import unified_excel
     # Avoid reparsing Excel source at every launch if generated JS is already present.
-    if not (WEB/'excel_unified_records.js').exists():
-        unified_excel.make_js(ROOT)
+    if not (WEB/'excel_unified_records.js').exists() or not unified_excel.is_current(WEB/'excel_unified_records.js'):
+        try:unified_excel.make_js(ROOT)       # 1C40: also when it was made by older rules (a trip counted twice)
+        except Exception as exc:print('Excel cache generation deferred:',type(exc).__name__,str(exc)[:120],flush=True)
     import fee_list_live_refresh
     fee_list_live_refresh.start_background_monitor()
     quotes.initialize()

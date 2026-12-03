@@ -506,6 +506,56 @@ def records_for_assistant(root):
             r['service_code']=classification[0] if classification else suggest_service(r)
             r['classification_status']=('AUTO-CLASSIFIED' if str(classification[1] or '').startswith('AUTO:') else 'CONFIRMED') if classification else 'SUGGESTED'
             result.append(r)
-        return result
+        return one_row_per_trip(result)
     finally:
         con.close()
+
+
+def _trip_key(r):
+    """The identity of one lorry trip: its invoice, delivery order(s), amount and delivery date. None when the row does
+    not carry all of them (it is then never merged)."""
+    if str(r.get('fee_description') or '').strip():
+        return None
+    inv=re.sub(r'\s+','',str(r.get('invoice_no') or '')).upper()
+    do=re.sub(r'\s+','',str(r.get('do_no') or '')).upper()
+    if not inv or not do or do in ('-','NA','N/A','NOTSUPPLIED','NIL'):
+        return None
+    amount=r.get('invoice_rm') if r.get('invoice_rm') not in (None,'') else r.get('quote_rm')
+    try:
+        amount=round(float(amount),2)
+    except (TypeError,ValueError):
+        return None
+    return (inv,do,amount,str(r.get('delivery_date') or ''))
+
+
+_CLASS_RANK={'CONFIRMED':0,'AUTO-CLASSIFIED':1,'SUGGESTED':2}
+
+
+def one_row_per_trip(rows):
+    """1C40: the workbook keeps the same trips on two sheets — "Analysis" and "Analysis (DAILY UPDATE )": the same
+    delivery order, invoice, amount and delivery date. Counted twice they doubled the transport NET in Journey, Insights
+    and the history check. A trip found on more than one sheet is kept once: the sheet with the most rows of it (a trip
+    entered twice on one sheet stays twice — it may be two charges), else the confirmed classification, else the daily
+    update sheet. The copies left out are named on the row kept (also_in), so the source can still be checked."""
+    groups={}
+    for i,r in enumerate(rows):
+        k=_trip_key(r)
+        if k is not None:
+            groups.setdefault(k,[]).append(i)
+    drop=set()
+    for k,idx in groups.items():
+        sheets={}
+        for i in idx:
+            sheets.setdefault(str(rows[i].get('source_sheet') or ''),[]).append(i)
+        if len(sheets)<2:
+            continue
+        def rank(item):
+            sheet,members=item
+            best=min(_CLASS_RANK.get(rows[i].get('classification_status'),3) for i in members)
+            return (-len(members),best,0 if 'DAILY' in sheet.upper() else 1,sheet)
+        keep_sheet,keep=sorted(sheets.items(),key=rank)[0]
+        gone=[i for sheet,members in sheets.items() if sheet!=keep_sheet for i in members]
+        drop.update(gone)
+        for i in keep:
+            rows[i]['also_in']=[{'sheet':rows[j].get('source_sheet'),'row':rows[j].get('source_row'),'row_key':rows[j].get('row_key')} for j in gone]
+    return [r for i,r in enumerate(rows) if i not in drop]

@@ -357,6 +357,8 @@ html[data-theme="light"] #quoteEditor .price-history-results th{background:#d8eb
 #quoteEditor .history-evidence{margin-top:13px;border:1px solid var(--line);border-radius:9px;padding:11px;}
 #quoteEditor .history-evidence summary{cursor:pointer;color:var(--soft);font-weight:700;}
 #quoteEditor .history-table-wrap{overflow-x:auto;}
+#quoteEditor .history-perkm{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line);}
+#quoteEditor .history-per{display:inline-block;margin-top:3px;color:var(--soft);font-weight:600;white-space:nowrap;}
 #quoteEditor .history-evidence table{width:100%;min-width:620px;border-collapse:collapse;font-size:12px;}
 #quoteEditor .history-evidence th,#quoteEditor .history-evidence td{text-align:left;padding:9px;border-bottom:1px solid var(--line);}
 #quoteEditor .worksheet-toolbar{padding:12px 14px;background:#18394b;border:1px solid var(--line);border-radius:12px;margin-bottom:12px;align-items:center;}

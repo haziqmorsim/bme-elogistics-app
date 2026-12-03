@@ -29,7 +29,7 @@ d = qh.query(rows, fee='THC', origin='Boilermech Sdn Bhd', destination='Kuching 
 seen = {x['invoice'] for x in d['comparable'] + d['review']}
 check('same lane (to Kuching) is listed', 'K1' in seen, seen)
 check('other lanes (to Surabaya) are not listed', 'S1' not in seen and 'S2' not in seen, seen)
-check('… and counted in the note', d.get('otherRouteCount') == 2 and 'other routes are not shown' in d['note'], (d.get('otherRouteCount'), d['note']))
+check('… and counted in the note', d.get('otherRouteCount') == 2 and 'other routes are not rates for this route' in d['note'], (d.get('otherRouteCount'), d['note']))
 n1 = next((x for x in d['review'] if x['invoice'] == 'N1'), None)
 check('a line with no route recorded stays as a reference', n1 is not None and 'Route not recorded' in n1['reason'], n1)
 k1 = next(x for x in d['comparable'] + d['review'] if x['invoice'] == 'K1')
@@ -41,6 +41,6 @@ js = open(os.path.join(ROOT, 'web', 'quotation_workbench.js'), encoding='utf-8')
 check('history table: "Details" column, no "Source / match assessment"', '<th>Details</th>' in js and 'Source / match assessment' not in js)
 check('every row has a Details button with source, route and assessment',
       'class="history-details" data-fee-record=' in js and '<summary>Details</summary>' in js and "kv('Source document'" in js and "kv('Route'" in js and "kv('Assessment'" in js)
-check('the page loads the new workbench', re.search(r'quotation_workbench\.js\?v=1C(2[6-9]|3\d)', open(os.path.join(ROOT, 'web', 'quotation_workbench.html'), encoding='utf-8').read()))
+check('the page loads the new workbench', re.search(r'quotation_workbench\.js\?v=1C(2[6-9]|[3-9]\d)', open(os.path.join(ROOT, 'web', 'quotation_workbench.html'), encoding='utf-8').read()))
 print(f'V1C26 HISTORY ROUTE TESTS: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

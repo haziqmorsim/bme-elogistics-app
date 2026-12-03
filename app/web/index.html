@@ -554,7 +554,7 @@ html[data-theme="light"] .ai-compare-note{color:#46758f;}
 <div id="emptyAll" class="noresults hide"><h3>No matching fee records</h3><p>Try a different keyword, remove a checkbox, or reset the filter workspace.</p><button class="btn primary" id="emptyReset">Reset filters</button></div>
 <div class="timeline-shell" id="timelineShell"><div class="timeline-caption"><strong>Shipment journey</strong><span>Scroll horizontally to follow the operational flow →</span></div><div class="timeline-scroll"><div class="timeline-grid" id="lanes"></div></div></div>
 <section id="verificationView" class="hide" aria-label="AI Invoice Verification"><iframe id="verificationFrame" src="invoice_verification.html?v=1C39" title="AI Invoice Verification" loading="lazy" style="width:100%;height:calc(100dvh - 135px);border:0;border-radius:12px;background:#102c3e"></iframe></section>
-<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C39" title="Quotation comparison" loading="lazy"></iframe></section>
+<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C40" title="Quotation comparison" loading="lazy"></iframe></section>
 <section id="insightsView" class="hide" aria-labelledby="insightsTitle"><div class="featurepanel bm-insight-dashboard">
 <div class="analytics-hero"><h2 id="insightsTitle">Cost Insights</h2><span class="hero-indicator" id="financeMode"></span></div>
 <div class="analytics-stat-grid" id="finMetrics"></div>
@@ -1324,9 +1324,13 @@ const STORE='boilermech_cost_v8_state';
 let stateVersion=2;
 function getState(){return {version:stateVersion,overrides,archived,history,taxonomy:{stages:customStages,services:customServices,order:stageDisplaySequence}};}
 function validState(raw){return raw&&typeof raw==='object'&&raw.version===2&&raw.overrides&&typeof raw.overrides==='object'&&raw.archived&&typeof raw.archived==='object'&&Array.isArray(raw.history)}
-function applyState(saved){if(!validState(saved))return;applyTaxonomy(saved.taxonomy);sanitizeStageState();for(const record of Object.values(saved.overrides)){if(record&&PROJECT_LABELS[record.shipment]){record.legacyShipment=record.legacyShipment||record.shipment;record.projectNo=PROJECT_LABELS[record.shipment];record.shipment=record.projectNo;}}overrides=saved.overrides;archived=saved.archived;history=saved.history;for(const b of [overrides,archived])for(const k of Object.keys(b))if(b[k]&&String(b[k].basis||'').toUpperCase()==='QUOTED')delete b[k];
- for(const [key,record] of Object.entries(overrides)){if(!record||typeof record!=='object')continue;const id=Number(key);if(!Number.isInteger(id)||!SERVICES[record.code])continue;record.id=id;record.stage=String(record.code).slice(0,2);record.service=SERVICES[record.code];const idx=RECORDS.findIndex(r=>r.id===id);if(idx>=0){Object.assign(RECORDS[idx],record);byId.set(id,RECORDS[idx]);}else if(!baselineIds.has(id)){const copy={...record,notes:record.notes||[],source:record.source||'Manual entry'};RECORDS.push(copy);byId.set(id,copy)}}
- for(const idstr of Object.keys(archived)){const id=+idstr,idx=RECORDS.findIndex(r=>r.id===id);if(idx>=0)RECORDS.splice(idx,1);byId.delete(id)}
+function applyState(saved){if(!validState(saved))return;const BM_ALIAS=new Map();for(const r of RECORDS)for(const a of (Array.isArray(r.aliasIds)?r.aliasIds:[]))BM_ALIAS.set(a,r);applyTaxonomy(saved.taxonomy);sanitizeStageState();for(const record of Object.values(saved.overrides)){if(record&&PROJECT_LABELS[record.shipment]){record.legacyShipment=record.legacyShipment||record.shipment;record.projectNo=PROJECT_LABELS[record.shipment];record.shipment=record.projectNo;}}overrides=saved.overrides;archived=saved.archived;history=saved.history;for(const b of [overrides,archived])for(const k of Object.keys(b))if(b[k]&&String(b[k].basis||'').toUpperCase()==='QUOTED')delete b[k];
+ for(const [key,record] of Object.entries(overrides)){if(!record||typeof record!=='object')continue;const id=Number(key);if(!Number.isInteger(id)||!SERVICES[record.code])continue;record.id=id;record.stage=String(record.code).slice(0,2);record.service=SERVICES[record.code];const idx=RECORDS.findIndex(r=>r.id===id);if(idx>=0){Object.assign(RECORDS[idx],record);byId.set(id,RECORDS[idx]);}else if(BM_ALIAS.has(id)){/* 1C40: an edit made on the copy of a trip from the other Excel sheet */const k=BM_ALIAS.get(id);Object.assign(k,record,{id:k.id});byId.set(k.id,k);}else if(!baselineIds.has(id)){const copy={...record,notes:record.notes||[],source:record.source||'Manual entry'};RECORDS.push(copy);byId.set(id,copy)}}
+ for(const idstr of Object.keys(archived)){const id=+idstr,idx=RECORDS.findIndex(r=>r.id===id);
+  // 1C40: a trip that was on two Excel sheets is one record now; archiving one of the two copies (to count it once)
+  // does not remove the trip — it goes only when every copy was archived
+  if(idx>=0&&Array.isArray(RECORDS[idx].aliasIds)&&RECORDS[idx].aliasIds.some(a=>!archived[a]))continue;
+  if(idx>=0)RECORDS.splice(idx,1);byId.delete(id)}
  refreshIndexes();render();renderManage();}
 function refreshIndexes(){
  const getUnique=key=>[...new Set(RECORDS.map(r=>r[key]).filter(Boolean))].sort(key==='code'?serviceCodeSort:undefined);
@@ -1553,7 +1557,7 @@ render();
  document.addEventListener('DOMContentLoaded',()=>syncJourneyToolbar(typeof ACTIVE_VIEW==='string'?ACTIVE_VIEW:'journey'),{once:true});
 })();
 </script>
-<script src="route_km_data.js?v=1C39"></script><script src="route_km_table.js?v=1C39"></script><script src="road_km.js?v=1C23"></script><link rel="stylesheet" href="bm_places.css?v=1C39"><script src="bm_places.js?v=1C39" defer></script><script src="route_map_fill.js?v=1C39" defer></script><script src="project_filters.js?v=1C22"></script><link rel="stylesheet" href="features_and_themes.css?v=1C17"><style id="bm-v24-focused-charts">
+<script src="route_km_data.js?v=1C39"></script><script src="route_km_table.js?v=1C40"></script><script src="road_km.js?v=1C23"></script><link rel="stylesheet" href="bm_places.css?v=1C40"><script src="bm_places.js?v=1C40" defer></script><script src="route_map_fill.js?v=1C40" defer></script><script src="project_filters.js?v=1C22"></script><link rel="stylesheet" href="features_and_themes.css?v=1C17"><style id="bm-v24-focused-charts">
 #insightsView .bm-focused-charts{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px}
 #insightsView .bm-focused-chart{min-width:0;padding:20px;background:var(--card-bg,#193447);border:1px solid #45738d;border-radius:16px;color:var(--text-color,#eaf8ff)}
 #insightsView .bm-focused-chart h4{font-size:17px;margin:0 0 5px;font-weight:800;color:inherit}
@@ -2364,6 +2368,6 @@ setTimeout(refresh,1500);setInterval(()=>{if(!document.hidden&&(!window.BMLastUs
 <!-- V164A: 3D journey flow, insights heat map, cinematic intro, new design layer -->
 <link rel="stylesheet" href="journey_flow3d.css?v=1C17"><link rel="stylesheet" href="insights_map3d.css?v=1C23">
 <script src="bm3d.js?v=1C17"></script><script src="bm3d_world.js?v=1C17"></script><script src="bm3d_cine.js?v=1C29"></script><script src="bm3d_diorama.js?v=1C17"></script><script src="journey_guide_data.js?v=1C17"></script>
-<script src="journey_flow3d.js?v=1C17"></script><script src="bm_geo.js?v=1C17"></script><link rel="stylesheet" href="bm_notify.css?v=1C20"><script src="bm_notify.js?v=1C36" defer></script><script src="bm_notify_sent.js?v=1C17" defer></script><script src="bm_terrain.js?v=1C17"></script><script src="insights_map3d.js?v=1C39"></script>
+<script src="journey_flow3d.js?v=1C17"></script><script src="bm_geo.js?v=1C17"></script><link rel="stylesheet" href="bm_notify.css?v=1C20"><script src="bm_notify.js?v=1C36" defer></script><script src="bm_notify_sent.js?v=1C17" defer></script><script src="bm_terrain.js?v=1C17"></script><script src="insights_map3d.js?v=1C40"></script>
 <link rel="stylesheet" href="bm_v164_design.css?v=1C17"><link rel="stylesheet" href="bm_v1c_design.css?v=1C17"><script src="bm_v164_design.js?v=1C17"></script>
 <script src="bm_ocr_status.js?v=1C17"></script><link rel="stylesheet" href="bm_mobile.css?v=1C39"></body></html>

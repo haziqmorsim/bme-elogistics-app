@@ -6,6 +6,17 @@ from pathlib import Path
 import land_analysis as land
 
 LIBRARY_NAME='Logistic Land to Land Analysis.xlsx'
+# 1C40: the generated file says how it was made; an older one (a trip on two sheets counted twice) is made again
+GENERATION='1C40 one row per trip'
+
+
+def is_current(path):
+    """Was web/excel_unified_records.js made by this version of the rules?"""
+    try:
+        with open(path,encoding='utf-8') as f:
+            return GENERATION in f.read(400)
+    except OSError:
+        return False
 
 def classify(r):
     if r.get('fee_description'):return land.suggest_service(r) if not re.fullmatch(r'\d{2}[A-Z]{1,2}',str(r.get('service_code') or '')) else str(r['service_code'])
@@ -18,11 +29,16 @@ def classify(r):
     if re.search(r'WAREHOUSE|SUBCONTRACTOR|SUPPLIER|DEPOT',dest): return '02A'
     return '02B'
 
+def record_id(sheet, row_key):
+    """The record id of a register row: deterministic across uploads, never the same for two sheets."""
+    return 10_000_000 + int(hashlib.sha256((str(sheet)+':'+str(row_key)).encode()).hexdigest()[:11],16)
+
+
 def to_fee(r):
     code=classify(r)
     sheet=str(r['source_sheet']); row=int(r['source_row'])
     # Source row key is deterministic across uploads; avoid mixing same row number from different sheets.
-    ident=10_000_000 + int(hashlib.sha256((sheet+':'+r['row_key']).encode()).hexdigest()[:11],16)
+    ident=record_id(sheet,r['row_key'])
     supplier=str(r.get('supplier') or 'Not supplied')
     tonne=r.get('tonnage') or r.get('vehicle_specs') or (str(r.get('tonnage_t'))+'T' if r.get('tonnage_t') is not None else '')
     ft=r.get('length_ft') or (str(r.get('length_ft_numeric'))+'FT' if r.get('length_ft_numeric') is not None else '')
@@ -61,11 +77,14 @@ def to_fee(r):
        'sstRM':r.get('sst_rm'),'grossRM':gross if isinstance(gross,(float,int)) else None,
        'status':'SOURCE-LINKED','auditStatus':'EXCEL FEE CLASSIFICATION · REVIEW REQUIRED' if fee_mode else 'SOURCE-DERIVED SERVICE',
        'source':f'Workbook / {sheet} / Row {row}','sourceDocument':r.get('source_workbook_name') or LIBRARY_NAME, 'sourceWorkbookSha':r.get('source_workbook_sha'),
-       'sourcePages':f'{sheet} · Row {row}', 'sourceFrom':o,'sourceTo':d, 'originalStage':'Excel fee detail register' if fee_mode else 'Excel transport register', 'auditNote':('Fee line extracted from mapped Excel columns; service classification is a suggestion and scope requires human verification.' if fee_mode else 'ACTUAL source invoice amount from Excel transport register. Source-row overlap with PDF / other worksheets must be reconciled before using as deduplicated spend.'),
+       'sourcePages':f'{sheet} · Row {row}', 'sourceFrom':o,'sourceTo':d, 'originalStage':'Excel fee detail register' if fee_mode else 'Excel transport register', 'auditNote':('Fee line extracted from mapped Excel columns; service classification is a suggestion and scope requires human verification.' if fee_mode else 'ACTUAL source invoice amount from Excel transport register. Source-row overlap with PDF / other worksheets must be reconciled before using as deduplicated spend.')+(
+           ' 1C40: the same trip (delivery order, invoice, amount, delivery date) is also on '+', '.join('%s row %s'%(x.get('sheet'),x.get('row')) for x in r.get('also_in') or [])+' — counted once.' if r.get('also_in') else ''),
        'invoiceDate':r.get('invoice_date'),'deliveryDate':r.get('delivery_date'),
        'serviceDate':r.get('delivery_date'),'notes':[], 'dateProvenance':'Invoice date taken from Excel invoice_date column, delivery date from delivery_date column; never inferred from one another',
        'quantity':fee_qty,'uom':fee_uom,
        'sourceType':'EXCEL','isExcelSource':True,'excludeOperationalCost':actual_basis=='UNVERIFIED',
+       # 1C40: the ids its copies on another sheet had — an edit or archive made on a copy still applies to this trip
+       **({'aliasIds':[record_id(x.get('sheet'),x.get('row_key')) for x in r.get('also_in') or [] if x.get('row_key')]} if r.get('also_in') else {}),
        'excelSource':source_fields,
        'anchors': {'vehicleType':r.get('lorry_type') or '', 'vehicleRatedTonnage':str(tonne or ''), 'vehicleLengthFt':str(ft or ''), 'rateBasis':('Mapped Excel billing basis: '+str(fee_qty)+' '+fee_uom if fee_mode and fee_qty is not None else 'Billing quantity/UOM not independently verified' if fee_mode else 'Invoice NET for source transport record; billed quantity/UOM not stated'), 'distanceKm':r.get('distance_km'), 'anchorEvidence':f'{sheet} · Row {row}', 'measurementBasis':'Vehicle specification (not cargo loading): '+str(spec or 'not provided'), 'loadPoint':o, 'unloadPoint':d, 'transportMode':'Road / lorry' if (not fee_mode and r.get('lorry_type')) else ''},
     }
@@ -84,7 +103,7 @@ def make_js(root):
     fd,tmp=tempfile.mkstemp(prefix='.bm_excel_',suffix='.js',dir=str(root/'web'))
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as output:
-            output.write('/* Generated from PostgreSQL fee ledger. Source-linked records: '+str(len(fees))+' */\nwindow.BM_UNIFIED_EXCEL='+payload+';\n')
+            output.write('/* Generated from PostgreSQL fee ledger. Source-linked records: '+str(len(fees))+' · '+GENERATION+' */\nwindow.BM_UNIFIED_EXCEL='+payload+';\n')
         os.replace(tmp,path)
     finally:
         if os.path.exists(tmp):os.unlink(tmp)

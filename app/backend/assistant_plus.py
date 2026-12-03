@@ -184,7 +184,17 @@ def _per_km(question, records):
     p = period(question)
     if p:
         rows = in_period(rows, p)
-    rates = [(r, _num(r['netRM']) / km) for r in rows if _num(r.get('netRM'))]
+    # 1C40: each line divided by its own km — the same as its details, its map and Insights (fee_km): a lorry line by the
+    # road it drives × its trips, the km billed when the invoice prints them
+    import fee_km
+    rates, kms = [], {}
+    for r in rows:
+        net = _num(r.get('netRM'))
+        f = fee_km.fee_km(r) or {}
+        total = f.get('total') or km
+        if net and total:
+            rates.append((r, net / total))
+            kms[id(r)] = (total, f.get('trips') or 1, fee_km.lorry_t(r))
     rates.sort(key=lambda x: _date(x[0]), reverse=True)
     head = f'{place_name(a)} → {place_name(b)}: {km:,.1f} km' + (' (Google Maps)' if mode == 'road' else ' (road to Westport + sea lane)')
     if not rates:
@@ -194,9 +204,10 @@ def _per_km(question, records):
     med = statistics.median(vals)
     latest = rates[0]
     table = {'columns': [_t(question, 'Date', '日期'), _t(question, 'Project', '项目'), _t(question, 'Supplier', '供应商'), _t(question, 'Fee', '费用'),
-                         'NET RM', 'RM / km'],
+                         'NET RM', 'km', _t(question, 'Lorry', '车型'), 'RM / km'],
              'rows': [[_date(r) or '—', r.get('shipment') or '—', r.get('supplier') or '—', (r.get('description') or '')[:60],
-                       f"{_num(r['netRM']):,.2f}", f'{v:,.2f}'] for r, v in rates[:30]]}
+                       f"{_num(r['netRM']):,.2f}", fee_km.fmt(kms[id(r)][0]) + (f' ({kms[id(r)][1]:g} trips)' if kms[id(r)][1] > 1 else ''),
+                       (kms[id(r)][2] or {}).get('label', '—'), f'{v:,.2f}'] for r, v in rates[:30]]}
     ans = _t(question,
              f'{head}. {len(rates)} transport line(s){" in " + p[2] if p else ""}: median RM {med:,.2f} per km '
              f'(range RM {min(vals):,.2f} – {max(vals):,.2f}). Latest: {_date(latest[0]) or "no date"}, {latest[0].get("supplier") or "—"}, '

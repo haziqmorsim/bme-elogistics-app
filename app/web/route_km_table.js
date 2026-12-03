@@ -86,6 +86,7 @@
     return Number.isFinite(q) && q > 0 && q <= 50 && /^(PER\s*)?(TRIPS?|TRUCKS?|LORR(Y|IES)|UNITS?|TRAILERS?|NOS?)$/.test(u) ? q : 1;
   }
   const KM_UOM = /^(?:PER\s*)?KMS?$/i;
+  const fmt = v => Number(v).toLocaleString('en-MY', { maximumFractionDigits: 1 });
   const short = id => place(id).split(',')[0];
   /** 1C39 · The km one fee is divided by — the same in the fee details, its map card and Insights per km:
       · the km billed on the fee line (printed on the invoice, or a quantity in KM);
@@ -123,8 +124,42 @@
     }
     return { km: rt.km, total: rt.km, trips: 1, scope: 'route', key: rt.key, label: rt.label + (rt.approx ? ' — ' + rt.approx : '') };
   }
+  /** 1C40 · The size of the lorry a transport line paid for, in tonnes (“20T/40FT”, “05T/15-17FT”, “10 TON LORRY”,
+      “3-tonner”). The vehicle's rated tonnage — not the weight of the cargo. {t, label, src} or null. */
+  const TN = /(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:T|TON|TONS|TONNE|TONNES|TONNER|MT)(?![A-Z])/i;
+  const NOT_LORRY = /\b(?:MOBILE\s+CRANE|CRAWLER\s+CRANE|TOWER\s+CRANE|FORK\s*-?\s*LIFT)/i;
+  function lorryT(r) {
+    if (!r || typeof r !== 'object') return null;
+    const a = r.anchors || {};
+    const road = isTrip(r) || /road|lorry/i.test(String(a.transportMode || '')) || !!a.vehicleRatedTonnage;
+    if (!road) return null;
+    const texts = [[a.vehicleRatedTonnage, 'lorry size on the transport record'], [r.tonnage, 'lorry size on the fee line'],
+      [[a.vehicleType, r.equipmentDisplay].filter(Boolean).join(' '), 'equipment'], [r.description, 'fee description']];
+    for (const [text, src] of texts) {
+      const t = String(text || '');
+      if (!t || NOT_LORRY.test(t)) continue;
+      const m = TN.exec(t);
+      if (!m) continue;
+      const v = Number(m[1]);
+      if (v > 0 && v <= 60) return { t: v, label: fmt(v) + ' t lorry', src };
+    }
+    return null;
+  }
+  /** 1C40 · The weight of the cargo in tonnes: billed on the line, printed for the whole shipment, or the project's
+      cargo weight. {t, scope 'line' | 'shipment' | 'project', src} or null. */
+  function cargoT(r) {
+    if (!r || typeof r !== 'object') return null;
+    const a = r.anchors || {}, sa = r.shipmentAnchors || {}, q = Number(r.quantity), u = String(r.uom || '').trim().toUpperCase();
+    const pos = v => Number(v) > 0 ? Number(v) : null;
+    let v = pos(a.chargeableWeightKg) || pos(a.weightKg) || (q > 0 && /^(?:PER\s*)?KGS?$/.test(u) ? q : null) || (q > 0 && /^(?:PER\s*)?(?:MT|TONS?|TONNES?)$/.test(u) ? q * 1000 : null);
+    if (v) return { t: v / 1000, scope: 'line', src: 'billed weight on the fee line' };
+    v = pos(sa.shipmentWeightKg);
+    if (v) return { t: v / 1000, scope: 'shipment', src: 'shipment weight printed on the invoice' };
+    v = pos(r.weightKg);
+    if (v) return { t: v / 1000, scope: 'project', src: 'project cargo weight' };
+    return null;
+  }
   const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const fmt = v => Number(v).toLocaleString('en-MY', { maximumFractionDigits: 1 });
   const money = v => Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   /** “Road KM · RM per km” of a fee (fee details). */
   function feeKmHtml(r, given) {
@@ -133,9 +168,12 @@
     const net = typeof r.netRM === 'number' && Number.isFinite(r.netRM) ? r.netRM : null;
     const per = net != null ? ` · <b>RM ${money(net / f.total)} per km</b> <small>(${f.billed ? 'this fee ÷ the km on the fee line'
       : f.scope === 'line' ? 'this fee ÷ ' + (f.trips > 1 ? f.trips + ' trips × ' + fmt(f.km) + ' km' : 'the km of the trip') : 'this fee ÷ the whole route'})</small>` : '';
-    return `${escH(fmt(f.km))} KM${f.trips > 1 ? ' × ' + f.trips + ' trips' : ''} <small>(${escH(f.label)})</small>${per}`;
+    // 1C40: a lorry line also by its size: RM per tonne-km compares a 10 t and a 20 t lorry, a short and a long route
+    const L = f.scope === 'line' ? lorryT(r) : null;
+    const tkm = L && net != null ? ` · <b>RM ${(net / (L.t * f.total)).toFixed(3)} per t·km</b> <small>(${escH(L.label)})</small>` : '';
+    return `${escH(fmt(f.km))} KM${f.trips > 1 ? ' × ' + f.trips + ' trips' : ''} <small>(${escH(f.label)})</small>${per}${tkm}`;
   }
-  window.BMRouteTable = { canon, route, forRecord, isTrip, trips, place, feeKm, feeKmHtml, data: D };
+  window.BMRouteTable = { canon, route, forRecord, isTrip, trips, place, feeKm, feeKmHtml, lorryT, cargoT, data: D };
   // routes saved in the database (new companies) arrive a moment after the page: then the map is worked out again
   const loadSaved = () => { if (window.BMRoadKm && BMRoadKm.loadRoutes) BMRoadKm.loadRoutes().then(() => { if (window.BMCostMap) BMCostMap.refresh(); }).catch(() => {}); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(loadSaved, 400)); else setTimeout(loadSaved, 400);

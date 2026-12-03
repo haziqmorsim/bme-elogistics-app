@@ -41,7 +41,10 @@ function compute(){const recs=typeof RECORDS!=='undefined'?RECORDS:[];const rows
     if(!areaOk(g))continue;
     if(m)trend.set(m,(trend.get(m)||0)+v);
     const c=inCur(m),p=inPrev(m);if(!c&&!p)continue;
-    if(c){const o=String(r.origin||'').trim()||'—',dk=key;const rk=o+'\u0001'+dk;let R=routes.get(rk);if(!R){R={key:rk,origin:o,dest:dk,v:0,n:0,min:Infinity,max:-Infinity,projects:new Set(),sups:new Map(),codes:new Map(),months:new Set(),last:''};routes.set(rk,R)}
+    // 1C40: one route however its places are spelt (“ISPOC INTERGRATED …” = “ISPOC INTEGRATED …”) — the route survey's
+    // place ids (BMRouteTable.canon), else the text as written
+    if(c){const o=String(r.origin||'').trim()||'—',dk=key;const T=window.BMRouteTable;const co=T&&T.canon?T.canon(o):null,cdst=T&&T.canon?T.canon(dk):null;
+      const rk=co&&cdst&&co!=='X'&&cdst!=='X'?'C:'+co+'\u0001'+cdst:o+'\u0001'+dk;let R=routes.get(rk);if(!R){R={key:rk,origin:o,dest:dk,v:0,n:0,min:Infinity,max:-Infinity,projects:new Set(),sups:new Map(),codes:new Map(),months:new Set(),last:''};routes.set(rk,R)}
       R.recs=R.recs||[];R.recs.push(r);R.v+=v;R.n++;R.min=Math.min(R.min,v);R.max=Math.max(R.max,v);if(r.shipment)R.projects.add(r.shipment);const sp=r.supplier||'—';R.sups.set(sp,(R.sups.get(sp)||0)+v);const cd=r.code||'—';R.codes.set(cd,(R.codes.get(cd)||0)+v);if(m){R.months.add(m);if(m>R.last)R.last=m}}
     if(!g){if(c){unplaced++;unplacedV+=v}continue}
     let s=sites.get(key);if(!s){s={key,geo:g,v:0,pv:0,n:0,sup:new Map(),codes:new Map(),projects:new Set(),recs:[]};sites.set(key,s)}
@@ -84,7 +87,7 @@ function build(){const dash=$('#insightsView .bm-insight-dashboard');if(!dash||$
     </aside></div>
    <section class="bmm-routes" aria-label="Fee by route"><header class="bmm-rt-h"><div><small>05 // FEE BY ROUTE</small><h3 class="bmm-rt-title">All fees</h3><span class="bmm-rt-sub"></span></div>
     <div class="bmm-rt-act"><span class="bmm-rt-sortl">Sort by</span><div class="bmm-tabs" data-k="rsort"><button data-v="total">Total</button><button data-v="avg">Avg / line</button><button data-v="lines">Lines</button></div><button type="button" class="bmm-tbtn" data-c="rcsv" title="One row per route">⇩ Routes CSV</button><button type="button" class="bmm-tbtn" data-c="lcsv" title="Every fee line, one row each">⇩ Lines CSV</button></div></header>
-    <div class="bmm-unitbar"><span>COST PER</span><div class="bmm-seg bmm-unitseg" data-k="unit"><button data-v="net">Total NET</button><button data-v="km">per km</button><button data-v="kg">per kg</button><button data-v="t">per tonne</button><button data-v="m3">per m³</button><button data-v="ctr">per container</button><button data-v="trip">per trip</button></div><span class="bmm-unit-kpi" aria-live="polite"></span></div>
+    <div class="bmm-unitbar"><span>COST PER</span><div class="bmm-seg bmm-unitseg" data-k="unit"><button data-v="net">Total NET</button><button data-v="km">per km</button><button data-v="kg">per kg</button><button data-v="t" title="Weight of the cargo (printed on the invoice or the project's cargo weight)">per tonne</button><button data-v="lt" title="Size of the lorry paid for (20 t, 10 t…) — not the cargo">per lorry t</button><button data-v="tkm" title="Lorry size × km: compares lorries of different sizes on different routes">per t·km</button><button data-v="m3">per m³</button><button data-v="ctr">per container</button><button data-v="trip">per trip</button></div><span class="bmm-unit-kpi" aria-live="polite"></span></div>
     <div class="bmm-rt"></div></section>`;
   dash.insertBefore(root,dash.firstChild);
   canvas=$('.bmm-canvas',root);labelLayer=$('.bmm-labels',root);tip=$('.bmm-tip',root);
@@ -335,7 +338,7 @@ function rangeText(){const D=st.data;if(customRange()){const f=($('#bmInsightFro
    Line measures (fee distance, billed weight / CBM, containers, trips) divide that fee line.
    Shipment measures (printed invoice weight / volume, project cargo weight) are counted ONCE per shipment:
    the NET of every fee line of that shipment on the route is divided by the shipment's own weight / volume. */
-const UNITS={km:{u:'km',name:'distance'},kg:{u:'kg',name:'weight'},t:{u:'tonne',name:'weight'},m3:{u:'m³',name:'volume'},ctr:{u:'container',name:'container count'},trip:{u:'trip',name:'trip count'}};
+const UNITS={km:{u:'km',name:'distance'},kg:{u:'kg',name:'weight'},t:{u:'tonne',name:'weight'},lt:{u:'lorry t',name:'lorry size'},tkm:{u:'t·km',name:'lorry size and km'},m3:{u:'m³',name:'volume'},ctr:{u:'container',name:'container count'},trip:{u:'trip',name:'trip count'}};
 const posNum=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:null};
 const CTR_UOM=/^(?:PER\s*)?(?:CONTAINERS?|CONTR|CONT|CTRS?|TEU|FEU|(?:20|40|45)\s*'?\s*(?:FT|GP|HC|DG|FR|OT|LL|RF)?(?:\s*'?\s*(?:GP|HC|DG|FR|OT|LL))?(?:\s*(?:GP|HC|DG|FR|OT|LL))?)$/;
 const shipKey=r=>'S:'+(r.shipment||r.projectNo||'')+'|'+(r.invoiceRef||'');
@@ -348,6 +351,11 @@ function measureOf(r,u){const a=r.anchors||{},sa=r.shipmentAnchors||{},uom=Strin
     if(f.billed)return{v:f.total,scope:'line',src:f.label||'Fee distance (km)'};
     if(f.scope==='line')return{v:f.total,scope:'line',src:(f.trips>1?f.trips+' trips × ':'')+f.label};
     return{v:f.km,scope:'ship',key:'K:'+(r.shipment||r.projectNo||'')+'|'+f.key,src:'Route of the shipment — '+f.label}}
+  /* 1C40: the lorry paid for — its rated tonnes (20 t, 10 t …, never the cargo) × trips, and × the km it drives */
+  if(u==='lt'||u==='tkm'){const T=window.BMRouteTable;const L=T&&T.lorryT?T.lorryT(r):null;if(!L)return null;
+    if(u==='lt'){const t=T.isTrip(r)?T.trips(r):1;return{v:L.t*t,scope:'line',src:L.label+(t>1?' × '+t+' trips':'')+' — '+L.src}}
+    const f=T.feeKm(r);if(!f||!(f.total>0)||f.scope!=='line')return null;
+    return{v:L.t*f.total,scope:'line',src:L.label+' × '+(f.trips>1?f.trips+' trips × ':'')+f.km.toLocaleString('en-MY',{maximumFractionDigits:1})+' km — '+f.label}}
   if(u==='kg'||u==='t'){const d=u==='t'?1000:1;
     v=posNum(a.chargeableWeightKg)||posNum(a.weightKg)||(q&&/^(?:PER\s*)?KGS?$/.test(uom)?q:null)||(q&&/^(?:PER\s*)?(?:MT|TONS?|TONNES?)$/.test(uom)?q*1000:null);if(v)return{v:v/d,scope:'line',src:'Billed weight on the fee line'};
     v=posNum(sa.shipmentWeightKg);if(v)return{v:v/d,scope:'ship',key:shipKey(r),src:'Shipment weight printed on the invoice'};
@@ -373,7 +381,7 @@ function renderUnitRoutes(box){const u=st.unit,U=UNITS[u];const svc=typeof SERVI
   $('.bmm-rt-title',root).textContent=`${kw?`“${kw}”`:fee?fee+(svc[fee]?' · '+svc[fee]:''):'All fees'} — cost per ${U.u}`;
   $('.bmm-rt-sub',root).textContent=`${rangeText()} · ${(AREAS.find(a=>a[0]===st.area)||['','All areas'])[1].replace(/^· /,'')} · ${sup||'All suppliers'} — ${rows.length} of ${all.length} route${all.length===1?'':'s'} have a ${U.name} · ${overall.coveredLines} of ${overall.totalLines} fee lines (${Math.round(overall.share*100)}% of NET)`;
   $('.bmm-unit-kpi',root).innerHTML=overall.rate===null?`<em>No ${esc(U.name)} recorded for these fees</em>`:`<b>${unitFmt(overall.rate,u)}</b> per ${esc(U.u)} <small>· RM ${fmt(overall.net)} ÷ ${qtyFmt(overall.meas)} ${esc(U.u)}</small>`;
-  if(!rows.length){box.innerHTML=`<p class="bmm-empty">None of these ${all.length?overall.totalLines+' ':''}fee lines has a ${esc(U.name)} recorded, so a cost per ${esc(U.u)} cannot be worked out. ${u==='km'?'These lines have no address printed on the invoice, or start and end at the same place.':u==='kg'||u==='t'?'Weight comes from the shipment weight printed on the invoice or the cargo weight of the project.':u==='m3'?'Volume comes from CBM-billed fees or the shipment volume printed on the invoice.':'Try “Total NET” or another unit.'}</p>`;return}
+  if(!rows.length){box.innerHTML=`<p class="bmm-empty">None of these ${all.length?overall.totalLines+' ':''}fee lines has a ${esc(U.name)} recorded, so a cost per ${esc(U.u)} cannot be worked out. ${u==='km'?'These lines have no address printed on the invoice, or start and end at the same place.':u==='kg'||u==='t'?'Weight comes from the shipment weight printed on the invoice or the cargo weight of the project.':u==='lt'||u==='tkm'?'The lorry size comes from the transport record (“20T/40FT”) or the fee line (“10 TON LORRY”); sea and port fees have none.':u==='m3'?'Volume comes from CBM-billed fees or the shipment volume printed on the invoice.':'Try “Total NET” or another unit.'}</p>`;return}
   const max=Math.max(...rows.map(x=>Math.abs(key(x))||0),1e-9);const show=st.rall?rows:rows.slice(0,12);const onMap=new Set(st.data.list.map(x=>x.key));
   const dkey=r=>String(r.invoiceDate||r.quoteDate||'');
   const Unit=esc(U.name[0].toUpperCase()+U.name.slice(1));
@@ -396,7 +404,7 @@ function renderUnitRoutes(box){const u=st.unit,U=UNITS[u];const svc=typeof SERVI
      <td class="n">${x.coveredLines} <small class="u">of ${x.totalLines}</small>${ships?`<small>${ships} shipment${ships===1?'':'s'}</small>`:''}</td>
      <td class="mo">${months(ms)}</td><td class="dt"><button type="button" class="bmm-det-btn" data-rdet="${esc(R.key)}" aria-expanded="${open}">${open?'Hide ▴':'Details ▾'}</button></td></tr>${open?detail(x):''}`}).join('')}</tbody></table></div>
    ${rows.length>12?`<button type="button" class="bmm-rt-more" data-c="rall">${st.rall?'Show top 12':`Show all ${rows.length} routes`}</button>`:''}
-   <p class="bmm-unit-note">RM per ${esc(U.u)} = NET used ÷ ${esc(U.name)}; the small figures under it are the lowest and the highest single fee. ${u==='km'?'Road km: Google Maps between the exact companies; sea legs along the shipping lanes (the same km as each fee’s details and map). A lorry line counts the road it drives × its trips (factory → port, port → site); other fees (THC, B/L, freight…) share the whole route once per shipment. ':''}${u==='kg'||u==='t'||u==='m3'?'A shipment’s printed weight / volume is counted once: every fee of that shipment on the route is added up and divided by it. ':''}Fee lines without a ${esc(U.name)} are left out of the rate, never counted as zero. “Details” opens every fee line; each line has its own Details.</p>`}
+   <p class="bmm-unit-note">RM per ${esc(U.u)} = NET used ÷ ${esc(U.name)}; the small figures under it are the lowest and the highest single fee. ${u==='km'?'Road km: Google Maps between the exact companies; sea legs along the shipping lanes (the same km as each fee’s details and map). A lorry line counts the road it drives × its trips (factory → port, port → site); other fees (THC, B/L, freight…) share the whole route once per shipment. ':''}${u==='kg'||u==='t'||u==='m3'?'A shipment’s printed weight / volume is counted once: every fee of that shipment on the route is added up and divided by it. ':''}${u==='lt'||u==='tkm'?'Lorry size = the rated tonnes of the lorry paid for (not the cargo) × its trips'+(u==='tkm'?', × the km it drives (factory → port for a sea shipment) — so a 10 t and a 20 t lorry, a short and a long route, can be compared':'')+'. ':''}Fee lines without a ${esc(U.name)} are left out of the rate, never counted as zero. “Details” opens every fee line; each line has its own Details.</p>`}
 // the fee lines behind one shipment unit (weight / volume printed once per shipment): each with its own Details
 function unitLines(y,cols,u,U){const svc=typeof SERVICES!=='undefined'?SERVICES:{};
   return`<tr class="bmm-fee-more"><td colspan="${cols}"><div class="bmm-fd"><p class="bmm-fd-desc"><small>${esc(y.src)}</small>${qtyFmt(y.v)} ${esc(U.u)} for the whole shipment — RM ${fmt(y.net)} ÷ ${qtyFmt(y.v)} = ${unitFmt(y.net/y.v,u)} per ${esc(U.u)}</p>
@@ -412,6 +420,9 @@ function feeDetail(r,cols,measure,measureName){const svc=typeof SERVICES!=='unde
    <div class="bmm-fd-g">
     ${measure?it(measureName?measureName[0].toUpperCase()+measureName.slice(1)+' used':'Measure',esc(measure)):''}
     ${it('Route',esc((r.sourceFrom||r.origin||'—')+' → '+(r.sourceTo||r.dest||'—')))}
+    ${(()=>{const T=window.BMRouteTable;if(!T||!T.feeKm)return'';const f=T.feeKm(r),L=T.lorryT?T.lorryT(r):null;   // 1C40: the km and lorry of this fee
+      return it('Km of this fee',f&&f.total>0?esc(f.km.toLocaleString('en-MY',{maximumFractionDigits:1})+' km'+(f.trips>1?' × '+f.trips+' trips':'')+' — '+f.label):f&&f.reason?esc('not known — '+f.reason):'')
+        +it('Lorry size',L?esc(L.label+' — '+L.src):'')})()}
     ${it('Stage',esc((SN[r.stage]||r.originalStage||r.stage||'')+(r.code?' · '+r.code+' '+(svc[r.code]||r.service||''):'')))}
     ${it('Supplier',esc(r.supplierFull||r.supplier||''))}
     ${it('Invoice',esc([r.invoiceRef,r.invoiceDate].filter(Boolean).join(' · ')))}
