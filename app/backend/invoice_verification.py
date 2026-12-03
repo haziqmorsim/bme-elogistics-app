@@ -3,6 +3,7 @@
 OCR proposes matches. COO finalization records the invoice decision. A separate
 confirmed posting action writes reviewed invoice fees to Journey.
 """
+import payload_cache
 import datetime, difflib, functools, hashlib, json, math, re, uuid, base64, binascii
 from pathlib import Path
 import db_backend as db
@@ -575,7 +576,7 @@ def suggest_quotations(invoice):
                       'uom':clean(f.get('uom'),30),'tonnage':clean(f.get('tonnage'),30),'container':clean(f.get('container'),60),'lengthFt':clean(f.get('lengthFt'),30),
                       'tripDetails':f.get('tripDetails') is True,'origin':clean(f.get('origin'),200),'dest':clean(f.get('dest'),200)})
     with db.connect(DB,timeout=15) as conn:
-        docs=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM quotation_documents').fetchall()]
+        docs=[json.loads(t) for t in payload_cache.payloads(conn,'quotation_documents')]
     out=[]
     for doc in docs:
         meta=doc.get('meta') or {}
@@ -950,14 +951,14 @@ def records_for_quote(quote_id):
     the COO has approved all of them."""
     with db.connect(DB,timeout=15) as conn:
         _table(conn)
-        rows=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE quote_id=?',(str(quote_id),)).fetchall()
+        rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications','quote_id=?',(str(quote_id),))]
     return [{'id':r.get('id'),'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r.get('invoiceRef'),'workflowStage':_stage(r)}
             for (raw,) in rows for r in [json.loads(raw)]]
 
 def list_records():
     with db.connect(DB,timeout=15) as conn:
         _table(conn)
-        rows=conn.execute('SELECT payload FROM bm_invoice_verifications ORDER BY created_at DESC LIMIT 200').fetchall()
+        rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=200)]
     return [{'id':r['id'],'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r['invoiceRef'],'quotationNumber':r['quotationNumber'],'supplier':r['supplier'],
              'project':r['project'],'workflowStage':_stage(r),'lines':len(r['lines']),'confirmed':sum(x['status'] in ('Confirmed','VerifiedQuotation') for x in r['lines'])} for (raw,) in rows for r in [json.loads(raw)]]
 
@@ -1239,7 +1240,7 @@ def quotation_reconciliation_summary(quote_id):
     """Supplier-specific fee checks for the Quotation worksheet; no ACTUAL changes."""
     with db.connect(DB,timeout=15) as conn:
         _table(conn)
-        rows=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE quote_id=? ORDER BY updated_at DESC,id',(quote_id,)).fetchall()
+        rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications','quote_id=?',(quote_id,),'updated_at DESC,id')]
         quote=_quote(conn,quote_id)
     result=[]
     reviews=[]
@@ -1735,7 +1736,7 @@ def overview(actor):
     role=_workflow_actor(actor)
     with db.connect(DB,timeout=15) as conn:
         _table(conn)
-        rows=conn.execute('SELECT payload FROM bm_invoice_verifications ORDER BY created_at DESC LIMIT 1000').fetchall()
+        rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=1000)]
     metrics=[review_metrics(json.loads(r[0])) for r in rows]
     queue_stages=ROLE_QUEUE_STAGES.get(role,())
     queue=sorted([m for m in metrics if m['stage'] in queue_stages],key=lambda m:-(m['waitingDays'] or 0))

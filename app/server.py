@@ -267,9 +267,9 @@ def cost_history_entries(unavailable=None):
         return _COST_HISTORY_CACHE['entries']
     quotations=[];reviews=[]
     with db.connect(DB,timeout=15) as conn:
-        try:quotations=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM quotation_documents').fetchall()]
+        try:import payload_cache;quotations=[json.loads(t) for t in payload_cache.payloads(conn,'quotation_documents')]
         except Exception:conn.rollback()
-        try:reviews=[json.loads(r[0]) for r in conn.execute('SELECT payload FROM bm_invoice_verifications').fetchall()]
+        try:import payload_cache;reviews=[json.loads(t) for t in payload_cache.payloads(conn,'bm_invoice_verifications')]
         except Exception:conn.rollback()
     entries=cost_history.normalise_sources(unified_journey_records(unavailable),quotations,reviews)
     if not unavailable:

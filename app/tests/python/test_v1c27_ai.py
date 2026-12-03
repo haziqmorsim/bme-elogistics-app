@@ -310,6 +310,10 @@ out = ai_agent.ask(ctx, 'How should we pack the spare parts?')
 check('Gemini: a busy model → the next free model at once; packing question thinks more', gcalls[1]['model'] == 'gemini-3.6-flash' and gcalls[0]['reasoning_effort'] == 'medium' and out['answer'].startswith('Total'), [c['model'] for c in gcalls])
 os.environ['ANTHROPIC_API_KEY'] = 'test-key'
 check('both keys → Claude unless BM_AI_PROVIDER=gemini', ai_agent.provider() == 'claude')
+ai_agent._post = scripted(ai_agent.AIUnavailable('The AI service rejected the request: Your credit balance is too low', 400))
+ai_agent._post_gemini = gscript(fin)
+out = ai_agent.ask(ctx, 'sum?')
+check('Claude out of credit + Gemini key → Gemini answers, with a note', 'Gemini' in out['engine'] and 'credit balance' in out.get('aiNotice', ''), out.get('aiNotice'))
 os.environ['BM_AI_PROVIDER'] = 'gemini'
 check('BM_AI_PROVIDER=gemini', ai_agent.provider() == 'gemini')
 for k in ('BM_AI_PROVIDER', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY'):

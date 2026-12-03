@@ -380,6 +380,18 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None):
         raise AIUnavailable('No AI key configured.')
     if provider() == 'gemini':
         return _ask_gemini(ctx, question, history, memory, user, progress)
+    try:
+        return _ask_claude(ctx, question, history, memory, user, progress)
+    except AIUnavailable as exc:
+        # 1C30: Claude out of credit or unreachable, a Gemini key also set: the free model answers instead
+        if not gemini_key() or os.environ.get('BM_AI_DISABLED') == '1':
+            raise
+        res = _ask_gemini(ctx, question, history, memory, user, progress)
+        res['aiNotice'] = 'Claude could not answer (%s) — answered with the free Gemini model.' % str(exc)[:160]
+        return res
+
+
+def _ask_claude(ctx, question, history, memory, user, progress):
     m = model()
     kind = depth(question)
     eff = effort() if (os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT')) else ('low' if kind == 'quick' else 'medium')
