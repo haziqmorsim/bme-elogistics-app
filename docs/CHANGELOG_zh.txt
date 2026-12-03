@@ -1388,6 +1388,18 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 35 版（1C35）——找到“扫几张发票 Supabase 就一直涨”的真正原因：
+         - 每扫完一张发票，系统会自动建议是哪张 quotation（suggest-quotation）——它把【全部 quotation 的完整内容】从
+           Supabase 下载下来比对。云端常常是新开的服务器，所以几乎每张发票都整份下载一次（测试资料 1.8 MB；真实资料更大）。
+           现在改用一份精简的索引（编号、项目、每个供应商的报价行），压缩存好，有 quotation 改过才重建：
+           测试资料从 1.83 MB 降到约 85 KB（同一台服务器第二次起：0）。
+         - 价格历史（price history / Ask AI / AI Verification 的价格比较）：整份历史清单压缩存好，新服务器不再下载全部
+           quotation、review 和费用。
+         - Fee Data List（Supabase 里的 fee_data_list 报表表）：系统本身完全没有用到它，但每次费用底账有改动，每台服务器都会
+           把全部费用、Excel 行、分类读一遍去重建——默认关掉（要的话设 BM_FEE_LIST_AUTO_REFRESH=1）。
+         - 内建流量表：每个查询从数据库带回多少字节，按“哪个页面 / 工作”和小时记在 bm_egress_stats。
+           管理员登入后打开 /api/admin/egress（例如 https://bme-elogistics.vercel.app/api/admin/egress）就看到
+           过去 48 小时哪里最耗流量（?hours=168 看 7 天）。BM_EGRESS_METER=0 可以关掉。
        · 第 34 版（1C34）——你给的 9 份报价格式全部读对；再省 Supabase：
          - 用你给的 9 份真实报价（3 封 Outlook e-mail、6 份 PDF，7 种不同的供应商格式）逐份核对：9 份读出的费用加起来都等于报价上印的总数（含税的也对得上），不用叫 AI。
            · “TOTAL SST 6% (APPLY ON ITEM 3&4 ONLY) RM58.80”：当成税，不再当总数，“3&4” 不再当成 RM 4。

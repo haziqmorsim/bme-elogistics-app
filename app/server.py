@@ -291,16 +291,41 @@ def cost_history_entries(unavailable=None):
     if sig and _COST_HISTORY_CACHE['entries'] is not None and sig==_COST_HISTORY_CACHE.get('sig'):
         _COST_HISTORY_CACHE['at']=now
         return _COST_HISTORY_CACHE['entries']
-    quotations=[];reviews=[]
-    with db.connect(DB,timeout=15) as conn:
+    # 1C35: the finished price-history list is kept as a compressed snapshot keyed by a fingerprint of every source, so a
+    # new server process does not download every quotation, review and fee again (Supabase egress)
+    import snapshots
+    missing=[]
+    def build(conn):
+        quotations=[];reviews=[]
         try:import payload_cache;quotations=[json.loads(t) for t in payload_cache.payloads(conn,'quotation_documents')]
         except Exception:conn.rollback()
         try:import payload_cache;reviews=[json.loads(t) for t in payload_cache.payloads(conn,'bm_invoice_verifications')]
         except Exception:conn.rollback()
-    entries=cost_history.normalise_sources(unified_journey_records(unavailable),quotations,reviews)
-    if not unavailable:
-        _COST_HISTORY_CACHE.update(at=now,entries=entries,sig=sig)
+        got=cost_history.normalise_sources(unified_journey_records(missing),quotations,reviews)
+        if missing:raise RuntimeError('a history source could not be read')   # never keep an incomplete list
+        return got
+    try:
+        with db.connect(DB,timeout=15) as conn:
+            entries=snapshots.cached(conn,'cost_history_entries',_COST_HISTORY_VERSION,(),build)
+    except Exception:
+        missing.clear()
+        with db.connect(DB,timeout=15) as conn:
+            quotations=[];reviews=[]
+            try:import payload_cache;quotations=[json.loads(t) for t in payload_cache.payloads(conn,'quotation_documents')]
+            except Exception:conn.rollback()
+            try:import payload_cache;reviews=[json.loads(t) for t in payload_cache.payloads(conn,'bm_invoice_verifications')]
+            except Exception:conn.rollback()
+        entries=cost_history.normalise_sources(unified_journey_records(unavailable),quotations,reviews)
+        if unavailable:return entries
+    _COST_HISTORY_CACHE.update(at=now,entries=entries,sig=sig)
     return entries
+
+_COST_HISTORY_VERSION=("SELECT md5(coalesce((SELECT string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id) FROM quotation_documents),'')"
+    " || coalesce((SELECT string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id) FROM bm_invoice_verifications),'')"
+    " || coalesce((SELECT md5(payload) FROM app_state WHERE id=1),'')"
+    " || coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM baseline_fees),'')"
+    " || coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM land_records WHERE active=1),'')"
+    " || coalesce((SELECT string_agg(sheet || '/' || row_key || '/' || coalesce(service_code,''), ',' ORDER BY sheet, row_key) FROM land_service_classifications),''))")
 
 def _cost_history_signature():
     """Counts and last-change times of every history source, or '' when they cannot be read."""
@@ -764,7 +789,7 @@ class Handler(SimpleHTTPRequestHandler):
                 except OSError:self.close_connection=True
     def parse_request(self):
         if not super().parse_request():return False
-        if os.environ.get('BM_EGRESS_LOG'):threading.current_thread().name=(self.command or '')+' '+urlsplit(self.path).path[:56]   # 1C33: egress meter
+        db.meter_set((self.command or '')+' '+re.sub(r'/(?:[0-9a-fA-F-]{8,}|[A-Za-z0-9_-]{24,}|\d+)(?=/|$)','/:id',urlsplit(self.path).path)[:70])   # 1C35: egress meter
         ref=self.headers.get('X-BM-Upload-Ref','')
         if ref and hosted_transfer.uploads_active():
             # 1C26: the file was sent straight to the storage bucket (bm_big_upload.js); read it from there
@@ -1360,6 +1385,27 @@ class Handler(SimpleHTTPRequestHandler):
                             'excel':evidence.get('excel') and access.allowed(viewer,'excel','view')}
                 return self.respond(200,result)
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/admin/egress':
+            # 1C35: where the Supabase traffic goes — bytes the database sent back, per page / job and query, per hour
+            user=self._current_user()
+            if not user or user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can see the traffic report'})
+            db.meter_flush()
+            hours=max(1,min(336,int((parse_qs(urlsplit(self.path).query).get('hours') or ['48'])[0] or 48)))
+            since=time.strftime('%Y-%m-%dT%H',time.gmtime(time.time()-hours*3600))
+            try:
+                with db.connect(DB,timeout=15) as conn:
+                    rows=conn.execute('SELECT hour,label,bytes,calls,host FROM bm_egress_stats WHERE hour>=? ORDER BY hour',(since,)).fetchall()
+            except Exception:rows=[]
+            by_label={};by_hour={};by_page={}
+            for hour,label,b,n,host in rows:
+                k=host+' · '+label;t=by_label.setdefault(k,[0,0]);t[0]+=int(b);t[1]+=int(n)
+                by_hour[hour]=by_hour.get(hour,0)+int(b)
+                pg=host+' · '+label.split(' | ')[0];by_page[pg]=by_page.get(pg,0)+int(b)
+            mb=lambda b:round(b/1048576,3)
+            return self.respond(200,{'hours':hours,'totalMB':mb(sum(by_hour.values())),
+                'byPageMB':[{'what':k,'MB':mb(v)} for k,v in sorted(by_page.items(),key=lambda x:-x[1])[:30]],
+                'topQueriesMB':[{'what':k,'MB':mb(v[0]),'rows':v[1]} for k,v in sorted(by_label.items(),key=lambda x:-x[1][0])[:40]],
+                'perHourMB':[{'hourUTC':h,'MB':mb(v)} for h,v in sorted(by_hour.items())]})
         if url=='/api/notifications':
             try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB,known=(parse_qs(urlsplit(self.path).query).get('v') or [''])[0][:200]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})

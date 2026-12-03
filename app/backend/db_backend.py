@@ -93,15 +93,79 @@ class _PGCursor:
         for item in self._cur:yield self._convert(_metered(self,[item])[0])
 
 
-# 1C33: BM_EGRESS_LOG=<file> writes how many bytes each query brought back from the database (Supabase egress),
-# to find what costs traffic. Off unless set; nothing else changes.
+# 1C33 / 1C35: egress meter. Every row the database sends back is counted (bytes of its values) under
+# "<what the server was doing> | <query>", kept per hour in memory and added to the table bm_egress_stats every
+# two minutes (a few small writes — writes are not egress). Admins see it at /api/admin/egress, so the real Supabase
+# traffic can be traced to the page or job that causes it. BM_EGRESS_LOG=<file> also writes every query to a file.
 _EGRESS_LOG = os.environ.get('BM_EGRESS_LOG', '')
+_METER = {}
+_METER_LOCK = threading.Lock()
+_METER_STATE = {'thread': None, 'off': os.environ.get('BM_EGRESS_METER', '1') == '0'}
+_NUM = re.compile(r"'[^']*'|\b\d+\b|[0-9a-f]{8}-[0-9a-f-]{27}")
+
+
+def meter_label():
+    return getattr(_METER_TLS, 'label', '') or threading.current_thread().name[:40]
+
+
+_METER_TLS = threading.local()
+
+
+def meter_set(label):
+    """What this thread is doing (the request path, or a background job name)."""
+    _METER_TLS.label = str(label or '')[:80]
+
+
+def meter_add(query_label, nbytes, calls=1):
+    if _METER_STATE['off'] or nbytes <= 0:
+        return
+    key = (time.strftime('%Y-%m-%dT%H', time.gmtime()), (meter_label() + ' | ' + query_label)[:200])
+    with _METER_LOCK:
+        b, c = _METER.get(key, (0, 0))
+        _METER[key] = (b + int(nbytes), c + calls)
+    if _METER_STATE['thread'] is None:
+        _METER_STATE['thread'] = threading.Thread(target=_meter_flush_loop, name='bm-egress-meter', daemon=True)
+        _METER_STATE['thread'].start()
+
+
+def _meter_flush_loop():
+    while True:
+        time.sleep(120)
+        meter_flush()
+
+
+def meter_flush():
+    with _METER_LOCK:
+        items = list(_METER.items())
+        _METER.clear()
+    if not items or not is_postgres():
+        return
+    try:
+        with connect(timeout=10) as c:
+            c.execute('CREATE TABLE IF NOT EXISTS bm_egress_stats (hour TEXT NOT NULL, label TEXT NOT NULL, bytes BIGINT NOT NULL DEFAULT 0, '
+                      'calls BIGINT NOT NULL DEFAULT 0, host TEXT NOT NULL DEFAULT \'\', PRIMARY KEY (hour, label, host))')
+            host = 'cloud' if os.environ.get('BM_HOSTED') == '1' else 'pc'
+            for (hour, label), (b, n) in items:
+                c.execute('INSERT INTO bm_egress_stats(hour,label,bytes,calls,host) VALUES(?,?,?,?,?) ON CONFLICT(hour,label,host) '
+                          'DO UPDATE SET bytes=bm_egress_stats.bytes+excluded.bytes, calls=bm_egress_stats.calls+excluded.calls',
+                          (hour, label, b, n, host))
+            c.execute('DELETE FROM bm_egress_stats WHERE hour<?', (time.strftime('%Y-%m-%dT%H', time.gmtime(time.time() - 14 * 86400)),))
+            c.commit()
+    except Exception as exc:
+        print('Egress meter not saved:', type(exc).__name__, str(exc)[:120], flush=True)
+
+
 def _metered(cur, rows):
-    if _EGRESS_LOG and rows:
+    if rows:
         try:
-            n = sum(len(str(v)) if v is not None else 0 for r in rows if r for v in r)
-            with open(_EGRESS_LOG, 'a', encoding='utf-8') as fh:
-                fh.write('%d\t%s\t%s\n' % (n, threading.current_thread().name[:60], re.sub(r'\s+', ' ', getattr(cur, '_bm_query', ''))[:160]))
+            n = sum((len(v) if isinstance(v, (bytes, bytearray, memoryview)) else len(str(v))) if v is not None else 0
+                    for r in rows if r for v in r)
+            q = re.sub(r'\s+', ' ', getattr(cur, '_bm_query', ''))
+            if 'bm_egress_stats' not in q:
+                meter_add(_NUM.sub('?', q)[:110], n, len(rows))
+            if _EGRESS_LOG:
+                with open(_EGRESS_LOG, 'a', encoding='utf-8') as fh:
+                    fh.write('%d\t%s\t%s\n' % (n, meter_label()[:60], q[:160]))
         except Exception:
             pass
     return rows

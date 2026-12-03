@@ -64,6 +64,10 @@ def refresh_once(cx):
     from BUILD_FEE_DATA_LIST import DDL,COLUMNS,read_sources
     from psycopg.types.json import Jsonb
     rows,issues,_,_,_=read_sources(cx)
+    try:
+        import db_backend
+        db_backend.meter_set('fee-list rebuild');db_backend.meter_add('read_sources (all fees, Excel rows, classifications)',sum(len(str(v)) for r in rows for v in r),len(rows))
+    except Exception:pass
     if issues:raise RuntimeError(f'Fee List source issues: {issues[:3]}')
     keys=[r[0] for r in rows]
     if len(keys)!=len(set(keys)):raise RuntimeError('Fee List has duplicate source keys')
@@ -92,8 +96,11 @@ def _loop():
     last_success=None
     while True:
         try:
-            if os.environ.get('BM_FEE_LIST_AUTO_REFRESH','1').lower() not in ('1','yes','true'):
-                time.sleep(30);continue
+            # 1C35: OFF unless asked for. Nothing in the app reads public.fee_data_list (it is an optional reporting copy),
+            # yet every change to the fee ledger made each running server read ALL fees, Excel rows and classifications
+            # again to rebuild it — the largest Supabase egress. BM_FEE_LIST_AUTO_REFRESH=1 turns it back on.
+            if os.environ.get('BM_FEE_LIST_AUTO_REFRESH','0').lower() not in ('1','yes','true'):
+                time.sleep(300);continue
             dsn=os.environ.get('BOILERMECH_DATABASE_URL','')
             if not dsn:time.sleep(30);continue
             import db_backend
@@ -107,6 +114,8 @@ def _loop():
                     if digest and last_success is None:last_success=_stored_digest(cx)
                 if digest and digest!=last_success:
                     with cx.transaction():
+                        if _stored_digest(cx)==digest:   # another server already rebuilt it
+                            last_success=digest;continue
                         amount=refresh_once(cx)
                         _store_digest(cx,digest)
                     last_success=digest

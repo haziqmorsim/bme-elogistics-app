@@ -575,17 +575,29 @@ def suggest_quotations(invoice):
         lines.append({'description':clean(f.get('description'),300),'netRM':numeric(f.get('netRM')),'quantity':numeric(f.get('quantity')),
                       'uom':clean(f.get('uom'),30),'tonnage':clean(f.get('tonnage'),30),'container':clean(f.get('container'),60),'lengthFt':clean(f.get('lengthFt'),30),
                       'tripDetails':f.get('tripDetails') is True,'origin':clean(f.get('origin'),200),'dest':clean(f.get('dest'),200)})
+    # 1C35: a compact index (number, project, each supplier's quoted rows) instead of every full quotation document —
+    # kept as a compressed snapshot, rebuilt only when a quotation changes (Supabase egress on every scanned invoice)
+    import snapshots
+    def build(conn):
+        index=[]
+        for t in payload_cache.payloads(conn,'quotation_documents'):
+            doc=json.loads(t);meta=doc.get('meta') or {}
+            index.append({'id':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','updatedAt':doc.get('updatedAt') or '',
+                'label':' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title'))),
+                'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
+                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None]}
+                             for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
+        return index
     with db.connect(DB,timeout=15) as conn:
-        docs=[json.loads(t) for t in payload_cache.payloads(conn,'quotation_documents')]
+        docs=snapshots.cached(conn,'quotation_suggest_index',
+            "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
     out=[]
     for doc in docs:
-        meta=doc.get('meta') or {}
-        label=' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title')))
+        label=doc['label']
         project_hit=bool(projects and any(p in normalized(label).split() or p in normalized(label) for p in projects))
-        for sup in doc.get('suppliers') or []:
-            if not isinstance(sup,dict) or not sup.get('id'):continue
+        for sup in doc['suppliers']:
             ns=_supplier_name_score(name,short,sup.get('name'))
-            rows=[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None]
+            rows=sup['rows']
             fee_hits=len(proposed_matches(lines,rows)) if lines and rows else 0
             amount_hits=sum(1 for l in lines if l['netRM'] and any(money_equal(l['netRM'],q['total']) for q in rows))
             cover=fee_hits/len(lines) if lines else 0
@@ -597,7 +609,7 @@ def suggest_quotations(invoice):
             if project_hit:reasons.append('Project number on the invoice matches this quotation')
             if lines:reasons.append(f'{fee_hits} of {len(lines)} fees match a quoted fee')
             if amount_hits:reasons.append(f'{amount_hits} amount(s) equal a quoted total')
-            out.append({'quotationId':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
+            out.append({'quotationId':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','project':doc.get('project') or '',
                         'supplierId':sup['id'],'supplierName':sup.get('name') or '','score':round(score,3),'feeMatches':fee_hits,'feeCount':len(lines),
                         'nameScore':round(ns,2),'projectMatch':project_hit,'reasons':reasons,'updatedAt':doc.get('updatedAt') or ''})
     out.sort(key=lambda c:(-c['score'],-c['feeMatches'],str(c['updatedAt'])),reverse=False)
