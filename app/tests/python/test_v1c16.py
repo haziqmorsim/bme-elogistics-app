@@ -45,7 +45,7 @@ check('a notification problem never blocks the approval', 'def _notify(' in srv 
 check('notifications API: list and mark read', "url=='/api/notifications'" in srv and "url=='/api/notifications/read'" in srv)
 check('e-mail settings and test only behind user management', "url=='/api/auth/mail-settings'" in srv and "url=='/api/auth/mail-test'" in srv
       and srv.index("url=='/api/auth/mail-settings'") > srv.index("if not access.can_manage_users(user):return self.respond(403"))
-check('the bell is on every page of the hub', re.search(r'bm_notify\.js\?v=1C(1[6-9]|[2-9]\d)', idx) and re.search(r'bm_notify\.css\?v=1C(1[6-9]|2\d)', idx))
+check('the bell is on every page of the hub', re.search(r'bm_notify\.js\?v=1C(1[6-9]|[2-9]\d)', idx) and re.search(r'bm_notify\.css\?v=1C(1[6-9]|[2-9]\d)', idx))
 for f in ('web/invoice_verification.html', 'web/quotation_workbench.html'):
     check(f + ' shows who was told', re.search(r'bm_notify_sent\.js\?v=1C(?:1[6-9]|2\d)', read(f)))
 vj, qj = read('web/invoice_verification.js'), read('web/quotation_workbench.js')

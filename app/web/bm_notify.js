@@ -22,22 +22,30 @@ function mount(){
  return true}
 function place(){if(!btn||!panel)return;const r=btn.getBoundingClientRect();panel.style.top=Math.round(r.bottom+8)+'px';panel.style.right=Math.max(10,Math.round(innerWidth-r.right))+'px'}
 function toggle(v){open=v;panel.hidden=!v;btn.setAttribute('aria-expanded',String(v));if(v){place();render();load()}}
+/* 1C41: the reviews waiting for you come from the same count as the AI Verification badge (and its page's
+   “Waiting for you”), so the numbers always agree; the bell's own number is the new (unread) updates */
+const waitingReviews=()=>{const q=window.BMQueue&&Number(window.BMQueue.verification);return q>0?q:0};
 function render(){
- if(!btn)return;const n=data.unread||0,b=btn.querySelector('.bmn-n');b.hidden=!n;b.textContent=n>99?'99+':String(n);btn.classList.toggle('has',n>0);
- btn.title=n?`${n} approval step${n===1?'':'s'} waiting or changed`:'Approval notifications';
+ if(!btn)return;const n=data.unread||0,w=waitingReviews(),b=btn.querySelector('.bmn-n');b.hidden=!n;b.textContent=n>99?'99+':String(n);btn.classList.toggle('has',n>0);
+ btn.title=[n?`${n} new update${n===1?'':'s'}`:'',w?`${w} invoice review${w===1?'':'s'} waiting for you`:''].filter(Boolean).join(' · ')||'Approval notifications';
  if(!panel||panel.hidden)return;
  const it=data.items||[];
+ // a step that has moved on since (a newer notice about the same invoice or quotation) is no longer a to-do
+ const seen=new Set(),later=it.map(x=>{const k=x.kind+'|'+x.refId,had=seen.has(k);seen.add(k);return x.todo?x.todo!=='open':had});
  panel.innerHTML=`<div class="bmn-head"><b>Approvals</b><span>${n?n+' new':'nothing new'}</span>${n?'<button type="button" class="bmn-all" data-all>Mark all read</button>':''}</div>
-  <div class="bmn-list">${it.length?it.map(x=>`<button type="button" class="bmn-item ${x.read?'':'new'}" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${esc(x.refId)}">
+  ${w?`<button type="button" class="bmn-wait" data-wait><b>${w}</b><span>invoice review${w===1?'':'s'} waiting for you</span><em>Open AI Verification →</em></button>`:''}
+  <div class="bmn-list">${it.length?it.map((x,i)=>`<button type="button" class="bmn-item ${x.read?'':'new'}${later[i]?' old':''}" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${esc(x.refId)}">
    <span class="bmn-ic ${x.kind==='quotation'?'q':'v'}" aria-hidden="true">${x.kind==='quotation'?'Q':'AI'}</span>
-   <span class="bmn-tx"><b>${esc(x.title)}</b>${line(x)}<small class="bmn-meta">${esc(ago(x.at))}${MAIL[x.email]?' · '+esc(MAIL[x.email]):''}</small></span></button>`).join('')
+   <span class="bmn-tx"><b>${esc(x.title)}</b>${line(x,later[i])}<small class="bmn-meta">${esc(ago(x.at))}${MAIL[x.email]?' · '+esc(MAIL[x.email]):''}</small></span></button>`).join('')
    :'<p class="bmn-empty">When an invoice review or a quotation is sent to you — or returned, or approved — it appears here.</p>'}</div>
   <p class="bmn-foot">${data.mail?'You also get these by e-mail.':'E-mail is not set up yet — notifications show here. An administrator can set up e-mail under Users → E-mail notifications.'}</p>`}
 /* V1C·20: the first line says what to do ("To do: Please approve or reject it."), then the record */
-function line(x){const L=String(x.body||'').split('\n').filter(Boolean);const todo=/^(Invoice review|Quotation):/.test(L[0]||'')?'':L.shift();
- const rest=L.slice(1,3).join(' · ');return (todo?`<small class="bmn-todo ${/^To do:/.test(todo)?'act':''}">${esc(todo)}</small>`:'')+(rest?`<small>${esc(rest)}</small>`:'')}
+function line(x,moved){const L=String(x.body||'').split('\n').filter(Boolean);const todo=/^(Invoice review|Quotation):/.test(L[0]||'')?'':L.shift();
+ const act=/^To do:/.test(todo||'');
+ const rest=L.slice(1,3).join(' · ');return (todo?(act&&moved?`<small class="bmn-todo done">${x.todo==='rules'?`Nothing needed from you — under the current approval steps this step is the ${esc(x.todoBy==='coo'?'COO':x.todoBy||'other role')}'s.`:'Done — this step has moved on (see the newer notice above).'}</small>`:`<small class="bmn-todo ${act?'act':''}">${esc(todo)}</small>`):'')+(rest?`<small>${esc(rest)}</small>`:'')}
 async function load(){const d=await call('/api/notifications'+(data&&data.v?'?v='+encodeURIComponent(data.v):''));if(d&&!d.same){data=d;render()}}   // 1C33: unchanged → a few bytes
 async function onPanel(e){
+ if(e.target.closest('[data-wait]')){toggle(false);view('verification');return}
  if(e.target.closest('[data-all]')){const d=await call('/api/notifications/read',{method:'POST',body:'{}'});if(d){data=d;render()}return}
  const it=e.target.closest('.bmn-item');if(!it)return;
  call('/api/notifications/read',{method:'POST',body:JSON.stringify({ids:[+it.dataset.id]})}).then(d=>{if(d){data=d;render()}});
@@ -51,6 +59,7 @@ function go(kind,ref){
 function fromHash(){const m=/^#open=(verification|quotation):([a-f0-9-]{36})$/i.exec(location.hash||'');if(!m)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}go(m[1].toLowerCase(),m[2])}
 /* the pages in the frames tell the hub after a step was sent, so the count follows at once */
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='BM_NOTIFY_REFRESH')setTimeout(load,600)});
+window.addEventListener('bm-queue',()=>render());
 function start(){if(!mount()){setTimeout(start,800);return}load();
  const ready=()=>setTimeout(fromHash,500);if(document.body.classList.contains('bm-boot-ready'))ready();else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},400);setTimeout(()=>clearInterval(t),60000)}}
 // 1C36: only while someone is using the page (a tab left open all day must not keep the cloud server awake —

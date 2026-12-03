@@ -215,7 +215,11 @@ function reuseHtml(){
   if(!s)return '<div class="tr-pane"><div class="tr-loading"><span class="tr-spin"></span>Looking for earlier trips and quotations…</div></div>';
   const t=S.trip;
   let h='<div class="tr-pane">';
-  if(t.quotationId)h+=`<div class="tr-banner good">${I.check}<div><b>This trip already has ${esc(t.quotationNumber||'a quotation')}</b><span>${t.status==='Reused quotation'?'Reused from an earlier quotation.':'Created from this trip.'}</span></div><button type="button" class="tr-btn sm" data-openq="${esc(t.quotationId)}">${I.open}<span>Open</span></button></div>`;
+  // 1C41: the quotation can be edited after it was made — say so when its route is no longer the trip's
+  const own=t.quotationId&&(s.matches||[]).find(m=>m.kind==='quotation'&&m.id===t.quotationId);
+  const sameText=(a,b)=>String(a||'').trim().toLowerCase().replace(/\s+/g,' ')===String(b||'').trim().toLowerCase().replace(/\s+/g,' ');
+  const moved=own&&own.destination&&(!sameText(own.destination,t.destination)||(own.origin&&!sameText(own.origin,t.origin)));
+  if(t.quotationId)h+=`<div class="tr-banner good">${I.check}<div><b>This trip already has ${esc(t.quotationNumber||'a quotation')}</b><span>${t.status==='Reused quotation'?'Reused from an earlier quotation.':'Created from this trip.'}${moved?` Its route was changed in the quotation: now ${own.origin?esc(own.origin)+' → ':''}${esc(own.destination)} (this trip: ${esc(t.origin)} → ${esc(t.destination)}).`:''}</span></div><button type="button" class="tr-btn sm" data-openq="${esc(t.quotationId)}">${I.open}<span>Open</span></button></div>`;
   const trips=s.matches.filter(m=>m.kind==='trip'),quotes=s.matches.filter(m=>m.kind==='quotation');
   if(!s.matches.length){
     h+=`<div class="tr-new-route"><div class="tr-new-route-art">${I.spark}</div><div><h3>Nothing like this before</h3><p>No earlier trip or quotation for this customer or route. Read the suppliers’ quotations next — the quotation is created from them.</p></div></div>`;

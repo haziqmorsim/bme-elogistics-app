@@ -27,6 +27,10 @@ for (const id of ids.slice(0, 40)) for (const s of ['Miri', 'Sibu', 'Surabaya', 
 cases.push({ origin: 'BOILERMERCH SDN BHD · SUBANG', dest: 'ISPOC INTERGRATED SUSTAINABLE PALM OIL COMPLEX · JOHOR', code: '02B', netRM: 2000,
   anchors: { vehicleRatedTonnage: '20T/40FT', transportMode: 'Road / lorry' } });
 cases.push({ origin: 'Port Klang', dest: 'Port Klang', code: '04E', netRM: 50 });
+// 1C41: a crane hire that loads a lowbed is not a lorry trip; "warehouse and transport" still is
+cases.push({ origin: 'Boilermech, Subang', dest: 'Surabaya', code: '01B', description: 'CRANE HIRE 50T TO LIFT THE CARGO ONTO A LOWBED', netRM: 2500 });
+cases.push({ origin: 'Boilermech, Subang', dest: 'Surabaya', code: '03E', description: 'STORAGE AND TRANSPORT CHARGE', netRM: 4800 });
+cases.push({ origin: 'Boilermech, Subang', dest: 'Sibu', code: '02B', description: 'LOWBED WITH CRANE', netRM: 1500 });
 cases.push({ origin: 'ADDRESS NOT PRINTED', dest: 'Miri', code: '05A', netRM: 50 });
 cases.push({ origin: 'Unknown Place One', dest: 'Unknown Place Two', code: '05A', netRM: 50 });
 cases.push({ origin: 'X', dest: 'Y', sourceFrom: 'PORT KLANG, MALAYSIA', sourceTo: 'MIRI, SARAWAK, MALAYSIA', code: '05A', netRM: 70 });

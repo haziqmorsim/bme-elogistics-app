@@ -48,6 +48,18 @@ html[data-theme="dark"] .bmn-foot{background:#0c1b35;border-color:#24436f}
 html[data-theme="dark"] .bmn-sent{background:#11294d;border-color:#2c4f7c;color:#d7e8ff}html[data-theme="dark"] .bmn-sent a{color:#5eead4}
 
 /* V1C·20: what this person must do, above the record details */
-.bmn-panel .bmn-todo{color:#9fb6d4}
-.bmn-panel .bmn-todo.act{color:#5eead4;font-weight:600}
-html.light .bmn-panel .bmn-todo.act,body.light .bmn-panel .bmn-todo.act{color:#0f766e}
+.bmn-panel .bmn-todo{color:#3e5d82}
+.bmn-panel .bmn-todo.act{color:#0f766e;font-weight:600}
+html[data-theme="dark"] .bmn-panel .bmn-todo{color:#9fb6d4}
+html[data-theme="dark"] .bmn-panel .bmn-todo.act{color:#5eead4}
+/* 1C41: a to-do that has moved on since; the reviews waiting for you (the same count as AI Verification's badge) */
+.bmn-panel .bmn-todo.done{color:#5f7396;font-style:italic}
+html[data-theme="dark"] .bmn-panel .bmn-todo.done{color:#8fb0da}
+.bmn-item.old .bmn-ic{opacity:.55}
+.bmn-wait{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;margin:8px 8px 2px;padding:9px 12px;border-radius:11px;cursor:pointer;
+ background:#fff4e6;border:1px solid #f5b971;color:#7a4105;font-size:12.5px;line-height:1.3}
+.bmn-wait b{min-width:22px;height:22px;padding:0 6px;border-radius:999px;display:inline-grid;place-items:center;background:#e8590c;color:#fff;font-weight:800;font-size:12px}
+.bmn-wait span{flex:1;font-weight:700}.bmn-wait em{font-style:normal;font-weight:700;color:#0b6f63;white-space:nowrap}
+.bmn-wait:hover{background:#ffecd1}.bmn-wait:focus-visible{outline:2px solid #1c7ed6;outline-offset:2px}
+html[data-theme="dark"] .bmn-wait{background:#3a2410;border-color:#b8661e;color:#ffd8a8}html[data-theme="dark"] .bmn-wait em{color:#5eead4}
+html[data-theme="dark"] .bmn-wait:hover{background:#4a2e12}

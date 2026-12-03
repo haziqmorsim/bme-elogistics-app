@@ -70,7 +70,7 @@ src = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
 check('server routes (the all-fees page was removed)', "url=='/api/road-km/fees'" not in src and "url in ('/api/road-km','/api/road-km/forget')" in src)
 check('typed km needs journey edit', "Journey edit permission required to type a distance" in src)
 page = open(os.path.join(ROOT, 'web/index.html'), encoding='utf-8').read()
-check('fee card shows the km saved with the fee, else the surveyed route', 'window.BMRoadKm.cell' not in page and re.search(r'road_km\.js\?v=1C2[2-9]', page) and '/road_km.html' not in page
+check('fee card shows the km saved with the fee, else the surveyed route', 'window.BMRoadKm.cell' not in page and re.search(r'road_km\.js\?v=1C(2[2-9]|[3-9]\d)', page) and '/road_km.html' not in page
       and 'BMRouteTable.feeKmHtml(r)' in page)   # 1C23: else the surveyed route (Google Maps), never a guess (1C39: through feeKm)
 check('road km page removed', not os.path.exists(os.path.join(ROOT, 'road_km.html')))
 api = open(os.path.join(ROOT, 'backend/invoice_api.py'), encoding='utf-8').read()

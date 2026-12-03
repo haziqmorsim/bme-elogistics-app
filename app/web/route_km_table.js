@@ -78,8 +78,11 @@
     return out;
   }
   /** Lorry / trucking lines carry the km per trip; other fees share the route once per shipment. */
+  // 1C41: a crane / forklift hire that loads a lowbed is not a lorry trip (codes 02 / 07 are trips whatever they say)
   function isTrip(r) {
-    return /^0[27]/.test(String(r.code || '')) || /\b(LORRY|TRAILER|TRUCK|HAULAGE|TRANSPORT(ATION)?|DELIVERY|PRIME MOVER|LOWBED|LOW BED)\b/i.test(String(r.description || ''));
+    if (/^0[27]/.test(String(r.code || ''))) return true;
+    const d = String(r.description || '');
+    return /\b(LORRY|TRAILER|TRUCK|HAULAGE|TRANSPORT(ATION)?|DELIVERY|PRIME MOVER|LOWBED|LOW BED)\b/i.test(d) && !/\b(CRANE|FORK\s*-?\s*LIFT|LIFTING|RIGGING)\b/i.test(d);
   }
   function trips(r) {
     const q = Number(r.quantity), u = String(r.uom || '').toUpperCase();

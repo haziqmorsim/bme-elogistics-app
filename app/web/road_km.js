@@ -137,7 +137,7 @@ function describe(route,net){
  if(route.status==='no_road')return 'No road route (sea crossing) — not a road leg';
  if(route.status==='not_found')return 'Place not found on the map — type the km';
  const km=Number(route.km);const per=Number.isFinite(net)&&km>0?` · <b>RM ${money(net/km)} per km</b>`:'';
- return `${esc(km.toLocaleString('en-MY'))} km${per}<br><small>${route.confirmed||route.status==='manual'?'Confirmed (typed)':/town-level/.test(route.source||'')?'Estimate between the towns (company not on the map) — check':'Road route estimate (OpenStreetMap)'}${route.originQuery&&!route.confirmed?' · '+esc(route.originQuery)+' → '+esc(route.destQuery):''}</small>`;
+ return `${esc(km.toLocaleString('en-MY',{maximumFractionDigits:1}))} km${per}<br><small>${route.confirmed||route.status==='manual'?'Confirmed (typed)':/town-level/.test(route.source||'')?'Estimate between the towns (company not on the map) — check':'Road route estimate (OpenStreetMap)'}${route.originQuery&&!route.confirmed?' · '+esc(route.originQuery)+' → '+esc(route.destQuery):''}</small>`;
 }
 /* The port a lorry leg starts or ends at when origin and destination are across the sea (Subang → Bintulu mill):
    a Sabah / Sarawak town has its own port; in Peninsular Malaysia the state's main port. */

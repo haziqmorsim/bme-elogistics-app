@@ -360,9 +360,39 @@ def list_for(user_id, limit=30, database=None, known=''):
         rows = conn.execute('''SELECT id,kind,ref_id,stage,title,body,actor_name,created_at,read_at,email_status FROM bm_notifications
             WHERE user_id=? ORDER BY id DESC LIMIT ?''', (user_id, int(limit))).fetchall()
         unread = conn.execute('SELECT COUNT(*) FROM bm_notifications WHERE user_id=? AND read_at IS NULL', (user_id,)).fetchone()[0]
+        try:
+            me = conn.execute('SELECT role FROM bm_users WHERE id=?', (user_id,)).fetchone()
+        except Exception:   # noqa: BLE001 — no account table: every to-do stays open
+            me = None
+    role = (me['role'] if me else '') or ''
     items = [{'id': r['id'], 'kind': r['kind'], 'refId': r['ref_id'], 'stage': r['stage'], 'title': r['title'], 'body': r['body'],
               'by': r['actor_name'], 'at': r['created_at'], 'read': bool(r['read_at']), 'email': r['email_status']} for r in rows]
+    seen = set()
+    for x in items:   # newest first
+        key = (x['kind'], x['refId'])
+        later = key in seen
+        seen.add(key)
+        x['todo'] = todo_state(x, role, later)
+        if x['todo'] == 'rules':
+            x['todoBy'] = ' / '.join((PLAN.get((x['kind'], x['stage'], '*')) or ((),))[0]) or 'someone else'
     return {'items': items, 'unread': int(unread or 0), 'mail': email_delivery.configured(), 'v': fp}
+
+
+def todo_state(item, role, later=False):
+    """1C41: is the "To do" of this notice still for this person? None (no to-do), 'open', 'moved' (a newer notice
+    about the same invoice or quotation came after it) or 'rules' (the step is someone else's under today's approval
+    steps — e.g. a COO "please approve" from before 1C36, when the manager became the approver)."""
+    if not str(item.get('body') or '').startswith('To do:'):
+        return None
+    if later:
+        return 'moved'
+    route = PLAN.get((item.get('kind'), item.get('stage'), '*'))
+    if route and role != 'admin':
+        act, texts = route[0], route[5]
+        creator_acts = str(texts.get('creator') or '').startswith('!')
+        if role not in act and not creator_acts:
+            return 'rules'
+    return 'open'
 
 
 def mark_read(user_id, ids=None, database=None):

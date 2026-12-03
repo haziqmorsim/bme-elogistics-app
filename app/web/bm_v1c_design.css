@@ -39,13 +39,13 @@ html[data-bm-skin]:not(#v1c):not(#v1c){
 html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c){
  --v-bg:#f6f7f9;--v-s1:#ffffff;--v-s2:#f8f9fb;--v-s3:#f0f2f5;--v-s4:#e7eaee;--v-well:#f3f4f7;
  --v-line:rgba(8,13,20,.075);--v-line2:rgba(8,13,20,.13);--v-line3:rgba(8,13,20,.24);
- --v-ink:#080d14;--v-ink2:#374c6f;--v-ink3:#6a7ea0;
+ --v-ink:#080d14;--v-ink2:#374c6f;--v-ink3:#5f7396;
  --v-acc:#0b9e86;--v-acc2:#08735f;--v-accInk:#ffffff;--v-accSoft:rgba(11,158,134,.09);--v-ind:#4f5bd5;--v-glow:rgba(11,158,134,.24);
  --v-up:#e2522c;--v-down:#10935a;--v-warn:#b7791f;--v-bad:#d23c3c;
  --v-shadow:0 1px 0 #fff inset,0 1px 2px rgba(8,13,20,.04),0 12px 32px -18px rgba(8,13,20,.16);
  --x-bg:#f6f7f9;--x-bg2:#eef0f3;--x-surface:rgba(255,255,255,.92);--x-surface-2:#ffffff;--x-raise:#ffffff;
  --x-line:rgba(8,13,20,.075);--x-line-2:rgba(8,13,20,.13);--x-line-3:rgba(8,13,20,.24);
- --x-ink:#080d14;--x-ink-2:#374c6f;--x-ink-3:#6a7ea0;
+ --x-ink:#080d14;--x-ink-2:#374c6f;--x-ink-3:#5f7396;
  --x-accent:#0b9e86;--x-accent-2:#4f5bd5;--x-violet:#5b66e0;
  --x-grad:linear-gradient(100deg,#0b9e86 0%,#1b8fd6 52%,#4f5bd5 100%);
  --x-glow:0 0 0 1px rgba(11,158,134,.3),0 12px 28px -14px rgba(11,158,134,.4);
@@ -297,3 +297,13 @@ html[data-theme="light"] #bmAttention .bma-i.info b{color:#3f4fc7}
  html[data-bm-skin]:not(#v1c):not(#v1c) body .topbar>.bm-x-page{min-width:0!important;flex:0 1 auto!important;overflow:hidden!important}
  html[data-bm-skin]:not(#v1c):not(#v1c) body .topbar>.topright{flex:none!important;margin-left:auto!important}
  html[data-bm-skin]:not(#v1c):not(#v1c) body .topbar>.logo{min-width:0!important;flex:0 1 auto!important;overflow:hidden!important}}
+
+/* 1C41: light theme — the Cost Insights mode chip was white text on a white hero */
+html[data-bm-skin]:not([data-theme="dark"]) body .analytics-hero .hero-indicator{background:#0f766e0f;color:#0f766e;border-color:#0f766e38}
+html[data-bm-skin]:not([data-theme="dark"]):not(#v1c):not(#v1c) body :is(.pk-btn.pk-primary,#exploreWorkspace,#createQuotation,.btn-primary,button.primary){
+  background-image:linear-gradient(110deg,#0a8f79 0%,#0e7490 62%,#4f5bd5 130%)!important;color:#fff!important}
+html[data-bm-skin]:not([data-theme="dark"]) body #aiView .ai-label{color:#0f766e}
+html[data-bm-skin]:not([data-theme="dark"]) body .filter-head .mini-link{color:#0f766e}
+html[data-bm-skin]:not([data-theme="dark"]) body :is(.bmm-ov-g span,.bmm-lg-ax span,#tableResults .tiny,.ml-side-note,.ml-footnote,#aiView .ai-footnote){color:var(--v-ink3)}
+html[data-bm-skin]:not([data-theme="dark"]) body .bmm-src{color:#0f766e}
+html[data-theme="dark"] body .mg-table .mg-code{background:rgba(46,230,197,.12)!important;color:#7ff0dc!important}

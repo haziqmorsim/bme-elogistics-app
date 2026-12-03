@@ -34,7 +34,7 @@ check('the top edge light sweeps and stops for reduce motion', '@keyframes v1cSw
 check('HUD corner marks on the 3D stages', ':is(.bmf,.bmm-stage)::after' in css and css.count('linear-gradient(var(--hc),var(--hc))') == 8)
 check('primary actions share one gradient', '#exploreWorkspace,#createQuotation' in css and 'linear-gradient(110deg,var(--v-acc)' in css)
 check('the Insights map panel is midnight, not graphite', 'rgba(46,49,56,.86)' not in ins and 'rgba(31,41,60,.86)' in ins)
-check('fresh tokens', re.search(r'bm_v1c_design\.css\?v=1C1\d', idx) is not None and re.search(r'insights_map3d\.css\?v=1C[12]\d', idx) is not None)
+check('fresh tokens', re.search(r'bm_v1c_design\.css\?v=1C[1-9]\d', idx) is not None and re.search(r'insights_map3d\.css\?v=1C[1-9]\d', idx) is not None)
 readme = read('../docs/CHANGELOG_zh.txt')
 check('README explains round 10', '第 10 版' in readme and 'Needs attention' in readme)
 print(f'V1C10 TESTS: {P} passed, {F} failed')

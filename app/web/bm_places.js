@@ -89,7 +89,7 @@ async function route(a,b){
 }
 function hav(a,b){const R=6371.0088,r=Math.PI/180;const dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 // one decimal below 10,000 km (45.1 + 1,583 = 1,628.1 — the same figure as the fee's “Road KM”), whole km above
-const fmtKm=km=>km==null||!isFinite(km)?'—':(km>=10000?Math.round(km).toLocaleString('en-MY'):(Math.round(km*10)/10).toLocaleString('en-MY',{maximumFractionDigits:1}))+' km';
+const fmtKm=km=>km==null||!isFinite(km)?'—':(Math.round(km*10)/10).toLocaleString('en-MY',{maximumFractionDigits:1})+' km';   // 1C41: one decimal at every size — the same as the fee's km tile
 const fmtDur=m=>{if(m==null||!isFinite(m))return '—';m=Math.round(m);const h=Math.floor(m/60),mm=m%60;return h?(h+' h'+(mm?' '+mm+' min':'')):mm+' min'};
 /* what the trip is, for the boss at a glance */
 function band(r){if(!r||r.noRoad)return null;const km=r.km,m=r.lorryMin;

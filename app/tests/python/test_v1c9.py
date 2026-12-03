@@ -504,7 +504,7 @@ readme = read('../docs/CHANGELOG_zh.txt')
 check('README explains round 9', '1C9' in readme and '第 9 版' in readme and '扫描' in readme)
 sp, view, idx, qh = read('web/quotation_packing_list.html'), read('web/packing_view.js'), read('web/index.html'), read('web/quotation_workbench.html')
 tok = set(re.findall(r'packing_(?:page|fit|3d|board)\.(?:js|css)\?v=([0-9A-Za-z]+)', sp))
-check('cache tokens are fresh', len(tok) == 1 and re.fullmatch(r'1C(9|1\d|2\d)', next(iter(tok))) and re.search(r"const V='1C(9|1\d|2\d)'", view) and re.search(r'quotation_workbench\.html\?v=1C(9|[1-9]\d)\b', idx) and re.search(r'bm_v1c_design\.css\?v=1C(9|1\d|2\d)\b', idx) is not None
+check('cache tokens are fresh', len(tok) == 1 and re.fullmatch(r'1C(9|1\d|2\d)', next(iter(tok))) and re.search(r"const V='1C(9|1\d|2\d)'", view) and re.search(r'quotation_workbench\.html\?v=1C(9|[1-9]\d)\b', idx) and re.search(r'bm_v1c_design\.css\?v=1C(9|[1-9]\d)\b', idx) is not None
       and re.search(r'fee_names\.js\?v=1C(9|1\d)', qh) and re.search(r'quote_aligner\.js\?v=1C(9|1\d|2\d)', qh), (tok, re.findall(r"const V='[^']+'", view)))
 
 print(f'V1C9 TESTS: {P} passed, {F} failed')

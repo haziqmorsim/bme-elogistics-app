@@ -169,6 +169,8 @@ def for_record(r, saved=None):
 
 
 _TRIP_WORDS = re.compile(r'\b(LORRY|TRAILER|TRUCK|HAULAGE|TRANSPORT(ATION)?|DELIVERY|PRIME MOVER|LOWBED|LOW BED)\b', re.I)
+# 1C41: a crane / forklift hire that loads a lowbed is not a lorry trip (only codes 02 / 07 are trips whatever they say)
+_LIFT_WORDS = re.compile(r'\b(CRANE|FORK\s*-?\s*LIFT|LIFTING|RIGGING)\b', re.I)
 _TRIP_UOM = re.compile(r'^(PER\s*)?(TRIPS?|TRUCKS?|LORR(Y|IES)|UNITS?|TRAILERS?|NOS?)$')
 _KM_UOM = re.compile(r'^(?:PER\s*)?KMS?$', re.I)
 
@@ -183,7 +185,10 @@ def _num(v):
 
 def is_trip(r):
     """Lorry / trucking lines carry the km per trip; other fees share the route once per shipment."""
-    return bool(re.match(r'0[27]', str(r.get('code') or ''))) or bool(_TRIP_WORDS.search(str(r.get('description') or '')))
+    if re.match(r'0[27]', str(r.get('code') or '')):
+        return True
+    d = str(r.get('description') or '')
+    return bool(_TRIP_WORDS.search(d)) and not _LIFT_WORDS.search(d)
 
 
 def trips(r):

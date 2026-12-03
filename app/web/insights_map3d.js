@@ -23,6 +23,7 @@ const inView=(g,v)=>{const b=(v||VIEWS[st.view]).bounds;return g.lon>=b[0]&&g.lo
 const themeName=()=>document.documentElement.dataset.theme==='light'?'light':'dark';
 
 /* ───── data ───── */
+const UNPLACED='Not on the map';
 const validMoney=r=>(!r.excludeOperationalCost||r.isExcelSource)&&typeof r.netRM==='number'&&Number.isFinite(r.netRM);
 const monthOf=r=>{const d=String(r.invoiceDate||r.quoteDate||'');return/^\d{4}-\d{2}/.test(d)?d.slice(0,7):''};
 const addMonths=(m,k)=>{let y=+m.slice(0,4),mo=+m.slice(5,7)-1+k;y+=Math.floor(mo/12);mo=((mo%12)+12)%12;return y+'-'+String(mo+1).padStart(2,'0')};
@@ -35,7 +36,7 @@ function compute(){const recs=typeof RECORDS!=='undefined'?RECORDS:[];const rows
   let anchor=st.anchor&&months.includes(st.anchor)?st.anchor:latest;if(!anchor)st.period='all';
   const len=st.period==='all'?0:+st.period;const cur=new Set(),prev=new Set();if(len&&anchor){for(let k=0;k<len;k++){cur.add(addMonths(anchor,-k));prev.add(addMonths(anchor,-k-len))}}
   const inCur=m=>!len||cur.has(m),inPrev=m=>len&&prev.has(m);
-  const routes=new Map();const sites=new Map();let total=0,ptotal=0,lines=0,unplaced=0,unplacedV=0;const regions=new Map(),states=new Map(),sups=new Map();const trend=new Map();
+  const routes=new Map();const sites=new Map();let total=0,ptotal=0,lines=0,unplaced=0,unplacedV=0,placedV=0;const unplacedAt=new Map();const regions=new Map(),states=new Map(),sups=new Map();const trend=new Map();
   for(const r of rows){const key=String(r.dest||'').trim()||'(no destination)';const g=key==='(no destination)'?null:GEO.geocode(key);
     const m=monthOf(r);const v=r.netRM;
     if(!areaOk(g))continue;
@@ -46,14 +47,18 @@ function compute(){const recs=typeof RECORDS!=='undefined'?RECORDS:[];const rows
     if(c){const o=String(r.origin||'').trim()||'—',dk=key;const T=window.BMRouteTable;const co=T&&T.canon?T.canon(o):null,cdst=T&&T.canon?T.canon(dk):null;
       const rk=co&&cdst&&co!=='X'&&cdst!=='X'?'C:'+co+'\u0001'+cdst:o+'\u0001'+dk;let R=routes.get(rk);if(!R){R={key:rk,origin:o,dest:dk,v:0,n:0,min:Infinity,max:-Infinity,projects:new Set(),sups:new Map(),codes:new Map(),months:new Set(),last:''};routes.set(rk,R)}
       R.recs=R.recs||[];R.recs.push(r);R.v+=v;R.n++;R.min=Math.min(R.min,v);R.max=Math.max(R.max,v);if(r.shipment)R.projects.add(r.shipment);const sp=r.supplier||'—';R.sups.set(sp,(R.sups.get(sp)||0)+v);const cd=r.code||'—';R.codes.set(cd,(R.codes.get(cd)||0)+v);if(m){R.months.add(m);if(m>R.last)R.last=m}}
-    if(!g){if(c){unplaced++;unplacedV+=v}continue}
+    // 1C41: a line whose place the map doesn't know still counts in the totals (the same RM and lines as “Fee by route”
+    // and Cost Insights) — it just isn't drawn; the overview names those places
+    if(!g){if(c){unplaced++;unplacedV+=v;total+=v;lines++;const u=unplacedAt.get(key)||{n:0,v:0};u.n++;u.v+=v;unplacedAt.set(key,u);
+      regions.set(UNPLACED,(regions.get(UNPLACED)||0)+v);states.set(UNPLACED,(states.get(UNPLACED)||0)+v);sups.set(r.supplier||'—',(sups.get(r.supplier||'—')||0)+v)}
+      if(p)ptotal+=v;continue}
     let s=sites.get(key);if(!s){s={key,geo:g,v:0,pv:0,n:0,sup:new Map(),codes:new Map(),projects:new Set(),recs:[]};sites.set(key,s)}
-    if(c){s.v+=v;s.n++;s.recs.push(r);total+=v;lines++;s.projects.add(r.shipment);s.sup.set(r.supplier||'—',(s.sup.get(r.supplier||'—')||0)+v);s.codes.set(r.code||'—',(s.codes.get(r.code||'—')||0)+v);
+    if(c){s.v+=v;s.n++;s.recs.push(r);total+=v;placedV+=v;lines++;s.projects.add(r.shipment);s.sup.set(r.supplier||'—',(s.sup.get(r.supplier||'—')||0)+v);s.codes.set(r.code||'—',(s.codes.get(r.code||'—')||0)+v);
       regions.set(g.region,(regions.get(g.region)||0)+v);states.set(g.country==='Malaysia'?g.state:g.country,(states.get(g.country==='Malaysia'?g.state:g.country)||0)+v);sups.set(r.supplier||'—',(sups.get(r.supplier||'—')||0)+v)}
     if(p){s.pv+=v;ptotal+=v}}
   const list=[...sites.values()].filter(s=>s.v!==0||s.pv!==0);
   const tm=[];if(latest){for(let k=12;k>=0;k--)tm.push(addMonths(latest,-k))}
-  return{routes:[...routes.values()],rows,list,total,ptotal,lines,unplaced,unplacedV,regions,states,sups,months,latest,anchor,len,trend:tm.map(m=>[m,trend.get(m)||0]),active:list.filter(s=>s.v!==0).length}}
+  return{routes:[...routes.values()],rows,list,total,ptotal,lines,unplaced,unplacedV,placedV,unplacedAt:[...unplacedAt.entries()].sort((a,b)=>b[1].v-a[1].v),regions,states,sups,months,latest,anchor,len,trend:tm.map(m=>[m,trend.get(m)||0]),active:list.filter(s=>s.v!==0).length}}
 
 /* ───── DOM ───── */
 let root,canvas,labelLayer,eng=null,orbit=null,tip,groups={},colObjs=[],hexObjs=[],routeObjs=[],heatObj=null,siteLabels=[];
@@ -280,10 +285,11 @@ function renderSide(){const D=st.data;if(!D)return;const basis=$('#bmInsightBasi
   const periodName=rangeText();const feeName=$('#bmInsightFee')?.value||'';
   $('.bmm-scope',root).textContent=areaName;
   const chg=D.len&&D.ptotal?((D.total-D.ptotal)/Math.abs(D.ptotal)):null;
-  const avg=D.active?D.total/D.active:0;
+  const avg=D.active?D.placedV/D.active:0;
   $('.bmm-ov',root).innerHTML=`<div class="bmm-chiprow"><span>${esc(areaName)}</span><span>${esc(supName||'All suppliers')}</span>${feeName?`<span class="fee">${esc(feeName)}</span>`:''}${($('#bmInsightKeyword')?.value||'').trim()?`<span class="fee">“${esc($('#bmInsightKeyword').value.trim())}”</span>`:''}<span>${esc(periodName)}</span></div>
    <div class="bmm-ov-g"><div><small>${basis==='QUOTED'?'QUOTED NET':'INVOICE NET'} · ${esc(periodName)}</small><b class="big">RM ${fmt(D.total)}</b><span>${chg===null?(D.len?'No previous-period data':customRange()?'Custom month range':'All dates — no previous period'):`vs previous period <em class="${chg>0?'up':'down'}">${pct(chg)}</em> (RM ${fmt(D.ptotal)})`}</span></div>
    <div><small>ACTIVE DESTINATIONS</small><b class="mid">${D.active}</b><span>Avg per destination RM ${short(avg)}</span></div></div>
+   ${D.unplaced?`<details class="bmm-unplaced"><summary>${D.unplaced} line${D.unplaced>1?'s':''} · RM ${fmt(D.unplacedV)} counted but not on the map</summary><p>Their place isn't known to the map (for example the address isn't printed on the invoice):</p><ul>${D.unplacedAt.slice(0,8).map(([k,u])=>`<li><span>${esc(k)}</span><b>${u.n} · RM ${fmt(u.v)}</b></li>`).join('')}${D.unplacedAt.length>8?`<li><span>… ${D.unplacedAt.length-8} more</span></li>`:''}</ul></details>`:''}
    ${basis==='QUOTED'&&st.period!=='all'?'<p class="bmm-warn">Supplier quotations have no invoice date — choose “All” period to see them.</p>':''}
    ${st.sel?siteCard(D.list.find(s=>s.key===st.sel)):''}`;
   // trend
@@ -291,13 +297,13 @@ function renderSide(){const D=st.data;if(!D)return;const basis=$('#bmInsightBasi
   $('.bmm-trend',root).innerHTML=D.trend.length?`<div class="bmm-bars">${D.trend.map(([m,v],i)=>`<button data-month="${m}" class="${curSet.has(m)?'on':''}" title="${esc(monthLabel(m))} · RM ${fmt(v)}"><i style="height:${Math.max(2,Math.abs(v)/tmax*100).toFixed(1)}%"></i><span>${i%2?'':m.slice(2,4)+'/'+m.slice(5,7)}</span></button>`).join('')}</div><div class="bmm-ax"><span>RM ${short(tmax)}</span><span>${esc(monthLabel(D.trend[0][0]))} → ${esc(monthLabel(D.trend[D.trend.length-1][0]))}</span></div>`:'<p class="bmm-empty">No dated records in this scope.</p>';
   // ranking
   const src=st.rank==='region'?D.regions:st.rank==='state'?D.states:D.sups;const arr=[...src.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);const rmax=Math.max(1,...arr.map(x=>Math.abs(x[1])));
-  $('.bmm-rank',root).innerHTML=arr.length?arr.map(([k,v])=>`<button class="bmm-row" ${st.rank==='region'?`data-region="${esc(k)}"`:st.rank==='supplier'?`data-supplier="${esc(k)}"`:''}><span class="n">${esc(k)}</span><span class="bar"><i style="width:${(Math.abs(v)/rmax*100).toFixed(1)}%"></i></span><b>${short(v)}</b></button>`).join(''):'<p class="bmm-empty">No data.</p>';
+  $('.bmm-rank',root).innerHTML=arr.length?arr.map(([k,v])=>`<button class="bmm-row${k===UNPLACED?' x':''}" ${k===UNPLACED?'disabled title="Lines whose place the map does not know"':st.rank==='region'?`data-region="${esc(k)}"`:st.rank==='supplier'?`data-supplier="${esc(k)}"`:''}><span class="n">${esc(k)}</span><span class="bar"><i style="width:${(Math.abs(v)/rmax*100).toFixed(1)}%"></i></span><b>${short(v)}</b></button>`).join(''):'<p class="bmm-empty">No data.</p>';
   // sites
   let sl=D.list.slice();if(st.site==='largest')sl.sort((a,b)=>b.v-a.v);else if(st.site==='rising')sl=sl.filter(s=>s.v-s.pv>0).sort((a,b)=>(b.v-b.pv)-(a.v-a.pv));else sl=sl.filter(s=>s.v-s.pv<0).sort((a,b)=>(a.v-a.pv)-(b.v-b.pv));
   $('.bmm-sites',root).innerHTML=(st.site!=='largest'&&!D.len)?'<p class="bmm-empty">Choose Month, 3 or 6 months to compare with the previous period.</p>':sl.slice(0,8).map((s,i)=>`<button class="bmm-site ${st.sel===s.key?'on':''}" data-site="${esc(s.key)}"><span class="i">${String(i+1).padStart(2,'0')}</span><span class="t"><b>${esc(s.key)}</b><small>${esc(s.geo.place)} · ${esc([...s.sup.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'')}</small></span><em>${st.site==='largest'?short(s.v):(s.v-s.pv>0?'+':'')+short(s.v-s.pv)}</em></button>`).join('')||'<p class="bmm-empty">No destinations.</p>';
   // header chips
   $('.bmm-range',root).textContent=D.months.length?`${D.months[0]} → ${D.months[D.months.length-1]}`:'No dated records';$('.bmm-count',root).textContent=`${D.active} SITES · ${basis==='QUOTED'?'QUOTED':'ACTUAL'}`;
-  $('.bmm-total',root).textContent='RM '+fmt(D.total);$('.bmm-meta',root).textContent=`${periodName} · ${D.active} active · ${D.lines} lines${chg!==null?' · '+pct(chg):''}`;$('.bmm-vt',root).textContent=VIEWS[st.view].title;
+  $('.bmm-total',root).textContent='RM '+fmt(D.total);$('.bmm-meta',root).textContent=`${periodName} · ${D.active} active · ${D.lines} lines${D.unplaced?' · '+D.unplaced+' not on the map':''}${chg!==null?' · '+pct(chg):''}`;$('.bmm-vt',root).textContent=VIEWS[st.view].title;
   const off=D.list.filter(s=>s.v>0&&!inView(s.geo,VIEWS.my)).length;const note=$('.bmm-note',root);if(st.view==='my'&&off){note.innerHTML=`<button data-view="world">+${off} overseas destination${off>1?'s':''} — open World view →</button>`;note.classList.add('on','sticky')}else if(note.classList.contains('sticky')){note.classList.remove('sticky','on');note.innerHTML=''}}
 /* 1C23: the fee lines behind a destination's total — one row each, with its km and RM per km; a click opens the source */
 function selLines(s){const svc=typeof SERVICES!=='undefined'?SERVICES:{};const T=window.BMRouteTable;

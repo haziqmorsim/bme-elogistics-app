@@ -1388,6 +1388,29 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 41 版（1C41）——全系统检查（14 个页面 × 4 个角色 × 亮 / 暗 × 电脑 / 手机），数字全部对得上：
+         - Insights 地图上面的总数（RM 和 lines）以前比下面的 “Fee by route” 和 Cost Insights 少一点。原因：找不到地点的
+           费用没有算进地图的总数。现在地图的总数也算进去，三个地方是同一个 RM、同一个 lines；Cost overview 写出哪几笔
+           不在地图上、为什么（例如 invoice 没印地址），Ranking 多一行 “Not on the map”。Jakarta 以前被当成 “Indonesia”
+           的中心点，现在在地图上的正确位置（Tanjung Priok）。
+           对照：Journey 各阶段加起来 = Insights = Cost Insights；Master List / Manage Fees 的笔数包括没有金额的费用，
+           所以比 Insights 的 lines（只算有金额的）多几笔，这是对的。
+         - 公里数的写法统一：地图卡以前 1 万公里以上写整数（例如 20,651 km），同一笔费用的 Road KM 写 20,650.9 KM；
+           现在都写一位小数。Quotation 列表也一样（以前列表写 392 km，打开后是 392.1 km，现在两边都是 392.1 km）。
+         - Crane hire（例如 “CRANE HIRE … ONTO LOWBED”）不再当成一趟 lorry，RM/km 用整条路线；代码 02 / 07 的照旧是 lorry。
+         - 上面的 Approvals 铃：数字是新的通知（new）；面板第一行写 “N invoice reviews waiting for you”，和 AI Verification
+           旁边的数字、页面上的 “Waiting for you” 是同一个数，按一下就打开 AI Verification。已经处理掉的 “To do”（后面有
+           更新的通知）改写成 “Done — this step has moved on”；1C36 以前发给 COO 的 “please approve”（现在是 manager 批准）
+           写 “Nothing needed from you”，不会再叫 COO 去批。
+         - Request · Trips：trip 多了以后，左边列表的卡片被压成一行（只看到 T 号码），现在每张卡完整显示（Work Orders 列表也一样）。
+           Trip 建好的 quotation 后来在 quotation 里改了路线时，Trip 页面会写出来（“Its route was changed in the quotation: now …”）。
+         - 上方的模块号码：Request 是 13、Work Orders 是 14（以前没有号码）。
+         - 亮色主题看不清的字都改了：Cost Insights 的 “Actual invoices · NET RM”、Ask AI 的标题小字和图标、Filters 的 “Reset all”、
+           Approvals 面板里的 To do、渐层按钮（New trip、New work order、Create Quotation、Explore workspace）上的白字，
+           灰色小字也加深（对比度至少 4.5 : 1）。暗色主题：Manage Fees 表格里的费用代码。
+         - 手机：暗色主题时下面那排按钮以前是白色的（CSS 写错，暗色规则从来没生效），现在是暗色；“Work orders” 不会被切掉。
+         - 检查方法：每个页面、每个角色（admin / user / manager / COO）、亮 / 暗、电脑 / 手机都打开过，没有任何错误；
+           每个字和它后面的颜色都量过对比度；40 条路线逐条对过 Road KM 方块、地图卡、per km 那行、Insights 和 Ask AI，是同一个公里。
        · 第 40 版（1C40）——公里和吨数：准确、都要有（Insights 和 quotation 的 historical cost check）：
          - 重要修正：Excel “Logistic Land to Land Analysis” 里 “Analysis” 和 “Analysis (DAILY UPDATE)” 两张 sheet
            有 458 趟是同一趟（同一个 DO、同一张 invoice、同样金额、同一天送货），以前两张都算进去，运输费多算了

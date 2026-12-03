@@ -30,7 +30,7 @@ const P=ctx.BMPlaces;
   check('a port abroad is found',(await names('jakarta port'))[0]==='Tanjung Priok (Jakarta)'&&(await P.search('jakarta port',1))[0].area==='Indonesia',await P.search('jakarta port',2));
   check('a free text that names no place is not guessed',await P.resolve('Example Customer Mill Site')===null);
   // 1C39: one decimal below 10,000 km — the same figure as the fee's “Road KM” (45.1 + 1,583.2 = 1,628.3)
-  check('distance formats',P.fmtKm(329.81)==='329.8 km'&&P.fmtKm(12.34)==='12.3 km'&&P.fmtKm(1628.3)==='1,628.3 km'&&P.fmtKm(330)==='330 km'&&P.fmtKm(20605.8)==='20,606 km'&&P.fmtDur(375)==='6 h 15 min'&&P.fmtDur(40)==='40 min',[P.fmtKm(329.81),P.fmtKm(1628.3),P.fmtKm(20605.8)]);
+  check('distance formats',P.fmtKm(329.81)==='329.8 km'&&P.fmtKm(12.34)==='12.3 km'&&P.fmtKm(1628.3)==='1,628.3 km'&&P.fmtKm(330)==='330 km'&&P.fmtKm(20605.8)==='20,605.8 km'&&P.fmtDur(375)==='6 h 15 min'&&P.fmtDur(40)==='40 min',[P.fmtKm(329.81),P.fmtKm(1628.3),P.fmtKm(20605.8)]);
   check('trip kind for the boss',P.band({km:30,lorryMin:50}).k==='local'&&P.band({km:330,lorryMin:380}).k==='day'&&P.band({km:800,lorryMin:900}).k==='haul');
   const card=P.routeCard({km:329.8,straightKm:286.1,carMin:237,lorryMin:308,line:[[1.49,103.74],[2.2,102.5],[3.14,101.69]],source:'Road distance · OSRM'},{lat:1.49,lon:103.74},{lat:3.14,lon:101.69});
   check('card shows distance, return, time, arrival and map',/329\.8 km/.test(card)&&/659\.6 km/.test(card)&&/Return trip/.test(card)&&/5 h 8 min/.test(card)&&/1:08 pm/.test(card)&&!/cartocdn/.test(card)&&/Natural Earth/.test(card)&&/Larger map/.test(card));

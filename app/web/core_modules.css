@@ -248,6 +248,7 @@ html[data-theme="light"] #invoiceView .iw-review-item.critical{background:#fff5e
 html[data-theme="dark"] #aiView .ai-engine-chip{color:#bff3ea;background:#ffffff14}
 html[data-theme="dark"] #aiView .ai-engine-chip[data-state="local"]{color:#ffe0b0}
 html[data-bm-skin]:not([data-theme="dark"]) #aiView .ai-hero .ai-sub{color:#4d6a79}
+html[data-bm-skin]:not([data-theme="dark"]) #aiView .ai-brain{color:#0f766e;background:#0f766e10;border-color:#0f766e38}
 #aiView.ai-claude-on .ai-toolbar{display:none}
 #aiView .ai-input-area{resize:vertical;min-height:46px;max-height:220px;font-family:inherit}
 #aiView .ai-claude-result .ai-answer-header{display:flex;justify-content:space-between;align-items:center;padding:12px 22px}

@@ -94,7 +94,7 @@ const PLACES=[
  [['KOTA KINABALU'],116.07,5.98,'Kota Kinabalu','Sabah','Malaysia'],[['SANDAKAN'],118.12,5.84,'Sandakan','Sabah','Malaysia'],
  [['ABIDJAN','COTE D','IVOIRE','IVORY COAST'],-4.02,5.32,'Abidjan','Côte d’Ivoire','Côte d’Ivoire'],[['BUENAVENTURA'],-77.03,3.88,'Buenaventura','Colombia','Colombia'],
  [['GUAYAQUIL'],-79.89,-2.19,'Guayaquil','Ecuador','Ecuador'],[['PUERTO CORTES','HONDURAS'],-87.94,15.85,'Puerto Cortés','Honduras','Honduras'],
- [['KOBE'],135.19,34.69,'Kobe','Japan','Japan'],[['WAKAYAMA'],135.17,34.23,'Wakayama','Japan','Japan'],[['SURABAYA'],112.75,-7.25,'Surabaya','East Java','Indonesia'],
+ [['KOBE'],135.19,34.69,'Kobe','Japan','Japan'],[['WAKAYAMA'],135.17,34.23,'Wakayama','Japan','Japan'],[['SURABAYA'],112.75,-7.25,'Surabaya','East Java','Indonesia'],[['JAKARTA','TANJUNG PRIOK','TG PRIOK','TG. PRIOK'],106.88,-6.1,'Jakarta (Tanjung Priok)','DKI Jakarta','Indonesia'],
  [['INTIBENUA','DUMAI','LUBUK GAUNG'],101.42,1.7,'Dumai (PT Intibenua)','Riau','Indonesia'],[['BELAWAN'],98.69,3.78,'Belawan','North Sumatra','Indonesia'],
  [['KRABI'],98.91,8.07,'Krabi','Thailand','Thailand'],[['PUDONG','SHANGHAI'],121.8,31.15,'Shanghai Pudong','China','China'],[['SINGAPORE'],103.85,1.29,'Singapore','Singapore','Singapore']
 ];
