@@ -29,7 +29,7 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++};
 
 // ── the Approvals bell
 {const B=read('bm_notify.js'),S=read('bm_notify_sent.js'),C=read('bm_notify.css');
- ok(/\/api\/notifications/.test(B)&&/Mark all read/.test(B)&&/(45000|90000)/.test(B),'the bell lists, marks read and follows new steps');
+ ok(/\/api\/notifications/.test(B)&&/Mark all read/.test(B)&&/(45000|90000|180000)/.test(B),'the bell lists, marks read and follows new steps');
  ok(/\.bmn-n\[hidden\],\.bmn-panel\[hidden\]\{display:none!important\}/.test(C),'a closed panel and a zero count stay hidden');
  ok(/BM_NOTIFY_REFRESH/.test(S)&&/BM_NOTIFY_REFRESH/.test(B),'a step sent in a frame refreshes the bell at once');
  ok(/Send them an e-mail now/.test(S)&&/n\.mailto/.test(S),'without e-mail on the server, a ready e-mail draft is offered');

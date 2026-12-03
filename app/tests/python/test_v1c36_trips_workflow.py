@@ -1,0 +1,181 @@
+"""1C36: Request · Trips (vehicle types, similar trips, price history per supplier, supplier quotations used once) and
+the two-level approval (1 Prepared By → 2 Approved By the manager; the COO only marks it reviewed). Synthetic data only;
+the database parts run against the TEST database only."""
+import os, sys, uuid
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / 'backend'), str(ROOT)]
+passed = failed = 0
+def check(name, ok, detail=''):
+    global passed, failed
+    if ok: passed += 1
+    else: failed += 1; print('FAIL', name, detail)
+
+import trip_requests as T
+import cost_history
+
+# ── vehicle types (same rules as web/bm_lorry.js) ──
+for text, kind, label in [('20T 40ft', 'lorry', '20T 40ft'), ('40 ft, below 22T', 'lorry', '22T 40ft'), ('50T mobile crane', 'crane', '50T crane'),
+                          ('40HC container', 'container', '40HC container'), ('35T low loader 3-axle', 'lowloader', '35T low loader 3-axle'),
+                          ("Prime mover + 40' trailer", 'primemover', '40ft prime mover'), ('10-wheeler', 'lorry', '10-wheeler'), ('5T forklift', 'forklift', '5T forklift')]:
+    p = T.lorry(text)
+    check('parse ' + text, p['kind'] == kind and p['label'] == label and p['known'], p)
+fit = lambda w, o: T.lorry_fits(T.lorry(w), T.lorry(o))[0]
+check('bigger lorry fits, smaller not', fit('20T 40ft', '22T 40ft') > 80 and fit('20T 40ft', '10T 40ft') == 0)
+check('a crane is not a lorry', fit('20T 40ft', '50T crane') == 0 and fit('50T crane', '50 ton crane') == 100)
+check('container length', fit('40ft container', '20ft container') == 0 and fit('40ft container', "40' container") == 100)
+check('quotation number on the quote', T.quote_ref('Ref No : EX26-Q001  Date : 01/12/2026') == 'EX26-Q001' and T.quote_ref('Date: 01/12/2026') == '')
+check('weak numbers are not used as keys', T.strong_ref('Q1') == '' and T.strong_ref('EX26-Q001') == 'EX26Q001')
+try:
+    T._lorries([])
+    check('a trip needs a vehicle', False)
+except ValueError:
+    check('a trip needs a vehicle', True)
+check('free text vehicle allowed', T._lorries([{'type': 'Example brand open truck', 'qty': 2}])[0]['qty'] == 2)
+
+# ── price history: same route either direction, same vehicle type, per supplier ──
+def q(n, date, orig, dest, rows):
+    return {'id': 'q' + n, 'quotationNumber': 'Q-T' + n, 'meta': {'date': date, 'origin': orig, 'destination': dest, 'project': 'PX'},
+            'suppliers': [{'id': 'a', 'name': 'Alpha Example Haulage'}, {'id': 'b', 'name': 'BETA EXAMPLE SDN BHD'}],
+            'sections': [{'rows': [{'id': 'r%d' % i, 'name': nm, 'bids': {'a': {'rate': str(ra), 'qty': '1', 'uom': u, 'fx': '1'},
+                                                                          'b': {'rate': str(rb), 'qty': '1', 'uom': u, 'fx': '1'}}}
+                                   for i, (nm, ra, rb, u) in enumerate(rows)]}]}
+docs = [q('1', '2026-01-05', 'Example Yard', 'Example Port', [('Transportation — 20T 40ft', 1000, 990, 'TRIP'), ('Crane hire — 50T crane', 2000, 2100, 'DAY')]),
+        q('2', '2026-06-05', 'Example Port', 'Example Yard', [('Transportation — 20T 40ft', 1100, 1050, 'TRIP'), ('Transportation — 22T 40ft', 1150, 1120, 'TRIP')]),
+        q('3', '2026-07-05', 'Example Yard', 'Other Town', [('Transportation — 20T 40ft', 500, 480, 'TRIP')])]
+E = cost_history.normalise_sources(quotations=docs)
+h = T.history(E, 'Example Yard', 'Example Port', '20T 40ft')
+alpha = next((s for s in h['suppliers'] if s['supplier'].startswith('Alpha')), None)
+check('history per supplier, both directions, oldest first', alpha and [p['rate'] for p in alpha['points']] == [1000, 1100], h)
+check('another route is not in the history', all(p['rate'] not in (500, 480) for s in h['suppliers'] for p in s['points']))
+check('a different size is not in the history', all(p['rate'] not in (1150, 1120) for s in h['suppliers'] for p in s['points']))
+check('close sizes only when asked', any(p['rate'] == 1150 and not p['sameType'] for s in T.history(E, 'Example Yard', 'Example Port', '20T 40ft', 4)['suppliers'] for p in s['points']))
+check('a crane has its own history', [p['rate'] for s in T.history(E, 'Example Yard', 'Example Port', '50T crane')['suppliers'] for p in s['points']] in ([2000, 2100], [2100, 2000]))
+check('the quotation being compared is left out', all(p['ref'] != 'Q-T2' for s in T.history(E, 'Example Yard', 'Example Port', '20T 40ft', 0, 'Q-T2')['suppliers'] for p in s['points']))
+check('latest / min / max / median', alpha and alpha['latest']['rate'] == 1100 and alpha['min'] == 1000 and alpha['max'] == 1100 and alpha['median'] == 1050)
+
+src = (ROOT / 'server.py').read_text(encoding='utf-8')
+check('extract says where a supplier quotation was used', "out['usedBefore']=trip_requests.check_used(" in src)
+check('trip routes behind Quotation edit access', "if url.startswith('/api/quotation-trips'):" in src and "access.allowed(user,'quotation','edit')" in src.split("if url.startswith('/api/quotation-trips'):")[1][:500])
+check('PDF scans take turns (PyMuPDF is not thread-safe)', '_PDF_TURN=threading.Lock()' in src and 'with _PDF_TURN:' in src)
+cs = (ROOT / 'backend' / 'cloud_store.py').read_text(encoding='utf-8')
+check('cloud server: no whole-bucket download, upload-only background pass', 'upload_only = hosted() and only is None' in cs and "rel.startswith('excel_source_library/versions/')" in cs)
+check('COO only reviews', "'finalize':('manager','admin'),'coo_review':('coo','admin')" in src)
+wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
+check('a quotation from a trip has 2 to 6 suppliers', 'while(sups.length<(ok.length?2:3))' in (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8'))
+check('workbench refuses a used supplier quotation', 'Duplicate quotation — this supplier quotation' in wb and "'X-Quotation-Id':doc?.id||''" in wb)
+check('everything in English', not any('一' <= ch <= '鿿' for f in ('trip_requests.js', 'quotation_workbench.js', 'bm_history_chart.js', 'bm_lorry.js')
+                                         for ch in (ROOT / 'web' / f).read_text(encoding='utf-8')))
+
+if os.environ.get('BM_V157A_DB_TESTS') != '1':
+    print(f'V1C36 TRIPS / WORKFLOW TESTS: {passed} passed, {failed} failed (TEST database not enabled for the rest)')
+    sys.exit(1 if failed else 0)
+
+import quotation_board, invoice_verification as iv, db_backend as db
+user = {'id': 9101, 'role': 'user', 'username': 'user@example.test', 'displayName': 'Test User'}
+manager = {'id': 9102, 'role': 'manager', 'username': 'manager@example.test', 'displayName': 'Test Manager'}
+coo = {'id': 9103, 'role': 'coo', 'username': 'coo@example.test', 'displayName': 'Test COO'}
+
+# ── trips ──
+t1 = T.save({'customer': 'Example Customer Sdn Bhd', 'origin': 'Example Yard', 'destination': 'Example Port', 'validUntil': '2026-12-31',
+             'lorries': [{'type': '20T 40ft', 'qty': 1}, {'type': '50 ton mobile crane', 'qty': 1}]}, user)
+check('trip numbered and kept', t1['tripNo'].startswith('T-') and t1['lorries'][1]['type'] == '50T crane' and t1['status'] == 'New', t1)
+t2 = T.save({'customer': 'Example Customer', 'origin': 'Example Port', 'destination': 'Example Yard', 'lorries': [{'type': '20T 40ft'}]}, user)
+check('numbers go up', int(t2['tripNo'][2:]) == int(t1['tripNo'][2:]) + 1)
+sim = T.similar(t2)
+check('the same route the other way round is found', any(m['kind'] == 'trip' and m['id'] == t1['id'] and m['sameRoute'] for m in sim['matches']), sim)
+try:
+    T.save({'customer': '', 'origin': 'a', 'destination': 'b', 'lorries': [{'type': '20T 40ft'}]}, user)
+    check('customer required', False)
+except ValueError:
+    check('customer required', True)
+
+# ── quotation workflow: 1 Prepared By → 2 Approved By (manager) → COO reviewed ──
+qid = str(uuid.uuid4())
+sid = str(uuid.uuid4())
+doc = {'id': qid, 'version': 59, 'status': 'Preparing', 'managementDecision': {'status': 'Preparing'},
+       'meta': {'project': 'PXTEST1C36', 'customer': 'Example Customer', 'origin': 'Example Yard', 'destination': 'Example Port', 'tripId': t1['id'],
+                'validUntil': '2026-12-31', 'lorry': '20T 40ft'},
+       'approvals': {}, 'suppliers': [{'id': sid, 'name': 'Alpha Example Haulage', 'tax': '0', 'discount': '0', 'sstAmount': '0'}, {'id': str(uuid.uuid4()), 'name': '', 'tax': '0', 'discount': '0', 'sstAmount': '0'}],
+       'sections': [{'id': str(uuid.uuid4()), 'name': 'Transport', 'rows': [{'id': str(uuid.uuid4()), 'name': 'Transportation — 20T 40ft',
+                     'bids': {sid: {'rate': '1000', 'qty': '1', 'uom': 'TRIP', 'fx': '1'}}}]}]}
+import threading, time
+for th in threading.enumerate():          # the test database is SQLite: let the library snapshot finish writing first
+    if th.name == 'bm-snapshot-store':
+        th.join(10)
+time.sleep(0.3)
+saved = quotation_board.save_doc(doc, actor=user)
+try:
+    # the supplier quotation is taken for this quotation; another quotation cannot take it
+    T.register('a' * 64, 'Alpha Example Haulage', 'EX26-Q001', qid, t1['id'], user)
+    check('same quotation may use it again', T.check_used('a' * 64, '', 'EX26-Q001', qid) == [])
+    used = T.check_used('a' * 64, '', '', str(uuid.uuid4()))
+    check('same file refused elsewhere', used and used[0]['quotationId'] == qid and used[0]['match'] == 'same file', used)
+    used = T.check_used('', '', 'ex26 q001', str(uuid.uuid4()))
+    check('same quotation number refused elsewhere', used and used[0]['quotationNumber'] == saved.get('quotationNumber'), used)
+    try:
+        T.register('', 'Other', 'EX26-Q001', str(uuid.uuid4()), '', user)
+        check('register refuses a used quotation', False)
+    except PermissionError as e:
+        check('register refuses a used quotation', 'cannot be used again' in str(e), e)
+    T.link_quotation(t1['id'], qid, saved.get('quotationNumber'), 'create', user)
+    check('trip points to its quotation', next(x for x in T.list_trips() if x['id'] == t1['id'])['quotationId'] == qid)
+    quotation_board.decision_action(qid, 'to_manager', actor=user)
+    try:
+        quotation_board.decision_action(qid, 'coo_review', actor=coo)
+        check('COO cannot review before the manager approves', False)
+    except quotation_board.QuotationConflict:
+        check('COO cannot review before the manager approves', True)
+    r = quotation_board.decision_action(qid, 'finalize', supplier_id=sid, actor=manager)
+    check('2 · Approved By the manager finalizes and locks', r['status'] == 'Finalized')
+    try:
+        quotation_board.decision_action(qid, 'coo_review', actor=manager)
+        check('only the COO reviews', False)
+    except PermissionError:
+        check('only the COO reviews', True)
+    r = quotation_board.decision_action(qid, 'coo_review', reason='Looks fine', actor=coo)
+    check('COO Reviewed', r['status'] == 'COO Reviewed' and r['quotation']['cooReview']['by'])
+    lib = next(x for x in quotation_board.list_docs() if x['id'] == qid)
+    check('library shows COO reviewed and the trip', lib['cooReviewed'] and lib['tripId'] == t1['id'] and lib['origin'] == 'Example Yard', lib)
+    try:
+        quotation_board.decision_action(qid, 'coo_review', actor=coo)
+        check('reviewed once', False)
+    except quotation_board.QuotationConflict:
+        check('reviewed once', True)
+finally:
+    with db.connect(quotation_board.DB, timeout=10) as c:
+        c.execute('DELETE FROM quotation_documents WHERE id=?', (qid,))
+        c.execute("DELETE FROM bm_supplier_quote_registry WHERE quotation_id=?", (qid,))
+        c.commit()
+check('a deleted quotation frees its supplier quotation', T.check_used('a' * 64, '', 'EX26-Q001', '') == [])
+for t in (t1, t2):
+    T.delete(t['id'], {'role': 'admin', 'id': 1, 'username': 'admin'})
+
+# ── AI Verification: the manager approves, the COO only reviews ──
+rid = str(uuid.uuid4())
+with db.connect(iv.DB, timeout=10) as c:
+    iv._table(c)
+    now = iv.utc()
+    c.execute('INSERT INTO bm_invoice_verifications(id,quote_id,invoice_ref,supplier_id,payload,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+              (rid, str(uuid.uuid4()), 'TEST-1C36', 'sup', iv.packed({'id': rid, 'workflowStage': 'COO_APPROVED', 'lines': [{'description': 'Example fee'}]}), now, now))
+    c.commit()
+try:
+    try:
+        iv.transition_review(rid, 'coo_finalize', {}, coo)
+        check('the COO does not approve', False)
+    except PermissionError:
+        check('the COO does not approve', True)
+    try:
+        iv.coo_review(rid, manager)
+        check('only the COO marks reviewed', False)
+    except PermissionError:
+        check('only the COO marks reviewed', True)
+    rec = iv.coo_review(rid, coo, 'Seen')
+    check('COO reviewed an approved invoice', rec.get('cooReviewedAt') and rec.get('cooReviewedBy'))
+    check('approval roles are manager and admin', iv.APPROVER_ROLES == ('manager', 'admin') and iv.ROLE_QUEUE_STAGES.get('coo') == ())
+finally:
+    with db.connect(iv.DB, timeout=10) as c:
+        c.execute('DELETE FROM bm_invoice_verifications WHERE id=?', (rid,))
+        c.commit()
+print(f'V1C36 TRIPS / WORKFLOW TESTS: {passed} passed, {failed} failed')
+sys.exit(1 if failed else 0)

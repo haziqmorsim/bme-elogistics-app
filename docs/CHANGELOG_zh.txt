@@ -1388,6 +1388,25 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 36 版（1C36）——两级审批；新的 Request · Trips；车辆报价自动对应；历史价格图；同一份报价不能重复用；Vercel 用量：
+         - 审批只剩两级：1 · Prepared By（user 送给 manager）→ 2 · Approved By（manager 批准 = finalize 并锁住）。
+           COO 只剩一个 Review 按钮；按了之后 quotation 显示 “COO Reviewed”。AI Verification 也一样（manager 批准，COO review）。
+         - Quotation 表头多了 Validity date 和 Lorry / vehicle。
+         - 侧栏 Workspace › Request（在 Quotation 下面）：建 trip（customer、from、to、validity date、车辆，可以多种），
+           先找以前同客户 / 同路线（两个方向都算）的 trip 和 quotation 给你重用；再丢供应商报价进去，
+           每种车自动挑合适的价（同一种车、同长度、载重够、最接近的尺寸，再选最便宜），也可以在下拉自己换；
+           然后一键建 quotation（Transport 行和每家供应商的价都填好，SST 6% 也带过去）。
+           车辆不限 20T 40ft：lorry、flatbed / trailer / prime mover、low loader、container（20 / 40 / 40HC）、crane、
+           lorry crane (HIAB)、forklift、box van、tipper、几轮车、几轴车、米数都看得懂；写不出尺寸的也可以，用字面对应。
+         - History graph：同路线（两个方向）、同一种车，每家供应商的历史价（发票 = 实心点，报价 = 空心点，
+           这次的报价 = 虚线），先看一家，上面按钮切换别家；Request 和 quotation 的 History Graph 都有。
+         - 同一份供应商报价（同一个文件，或同一个报价编号）只能用在一张 quotation：在 Request 或 quotation 的
+           Map supplier quote 再扫，会显示 “Duplicate quotation — it cannot be used again” 和之前用在哪张。
+         - 两份 PDF 同时扫描不会再让服务器当掉（PDF 程序库一次读一份）。
+         - Vercel 用量（Provisioned Memory）：云端每开一台新服务器，以前会先把整个 Excel 库（含所有旧版本）下载，
+           之后还在背景把整个文件桶（全部 PDF）下载一次，每 10 分钟再对一次——现在只下载必要的资料档，其他文件打开
+           时才拿；背景只在上传失败时重试。开着不动的页面不再每 12 秒 / 90 秒叫服务器（只有在用的时候才更新），
+           js / css 在云端由浏览器保留 10 分钟。超过 8 秒的请求会写在 Vercel Logs（[slow] …），方便找出谁最耗时。
        · 第 35 版（1C35）——找到“扫几张发票 Supabase 就一直涨”的真正原因：
          - 每扫完一张发票，系统会自动建议是哪张 quotation（suggest-quotation）——它把【全部 quotation 的完整内容】从
            Supabase 下载下来比对。云端常常是新开的服务器，所以几乎每张发票都整份下载一次（测试资料 1.8 MB；真实资料更大）。

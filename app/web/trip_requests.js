@@ -1,0 +1,447 @@
+/* BoilerMech 1C36 — Request · Trips (left navigation › Workspace › Request, under Quotation).
+   1 Trip       the engineer writes customer, from, to, validity date and the lorries (20T 40ft × 1, 10T 24ft × 1 …)
+   2 Reuse      earlier trips and quotations of the same customer / route are offered first
+   3 Rates      the suppliers' quotations are read and every requested lorry gets the fitting rate
+                (same length, enough tonnes, closest size, then the lowest price) — with the other choices in a list
+   4 History    price history of the same route + lorry type, one supplier at a time
+   → Create quotation: a normal quotation with the Transport rows and the suppliers' rates filled in.
+   A supplier quotation already used in another quotation (same file or same quotation number) is refused.
+   Styles: trip_requests.css (scoped to .tr-app). Needs bm_lorry.js, bm_history_chart.js, quote_aligner.js, quote_doc_parser.js. */
+(function(){
+'use strict';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rm=v=>v==null||!isFinite(v)?'—':'RM '+Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?`${+m[3]} ${MONTHS[+m[2]-1]} ${m[1]}`:'—'};
+const daysLeft=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');if(!m)return null;const t=Date.UTC(+m[1],+m[2]-1,+m[3]);const n=new Date();return Math.round((t-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)};
+const L=()=>window.BMLorry;
+const vIcon=sp=>sp&&(sp.kind==='crane'||sp.kind==='hiab'||sp.kind==='forklift')?I.crane:sp&&sp.kind==='container'?I.box:I.truck;
+const I={
+ plus:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+ truck:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>',
+ swap:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>',
+ x:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+ up:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>',
+ search:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+ back:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18 9 12l6-6"/></svg>',
+ check:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"/></svg>',
+ warn:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg>',
+ ban:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>',
+ file:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 3H6v18h12V7l-4-4z"/><path d="M14 3v4h4"/></svg>',
+ open:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>',
+ copy:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+ crane:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h8M7 21V4l12 3M7 4l-3 4h3M19 7v6M17.5 13h3l-1.5 3z"/></svg>',
+ box:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="1"/><path d="M7 7v10M11 7v10M15 7v10M19 7v10"/></svg>',
+ spark:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>'
+};
+let host=null,S=null;
+const blankTrip=()=>({id:'',customer:'',project:'',origin:'Boilermech, Subang',destination:'',validUntil:'',lorries:[{type:'',qty:1}],notes:''});
+function reset(){S={trips:[],loaded:false,filter:'all',q:'',trip:null,form:blankTrip(),step:1,similar:null,quotes:[],picks:{},histTab:0,hist:{},band:false,busy:'',mobileDetail:false,aiOn:null}}
+
+async function api(path,opt={}){
+  const o={cache:'no-store',credentials:'same-origin',...opt};
+  if(o.body&&typeof o.body!=='string'&&!(o.body instanceof Blob)&&!(o.body instanceof ArrayBuffer)){o.body=JSON.stringify(o.body);o.headers={'Content-Type':'application/json',...(o.headers||{})}}
+  const r=await fetch(path,o);let d={};try{d=await r.json()}catch(_){}
+  if(!r.ok){const e=new Error(d.error||('Request failed ('+r.status+')'));e.status=r.status;e.data=d;throw e}
+  return d;
+}
+function toast(msg,kind=''){let t=host.querySelector('.tr-toast');if(!t){t=document.createElement('div');t.className='tr-toast';t.setAttribute('role','status');host.append(t)}
+  t.className='tr-toast on '+kind;t.innerHTML=msg;clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),kind==='bad'?7000:4200)}
+const me=()=>window.BM_CURRENT_USER||{};
+const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&u.permissions.quotation==='edit')||!u.permissions};
+
+/* ───────── page ───────── */
+function mount(el){host=el;reset();el.innerHTML='';el.classList.add('tr-app');render();refresh()}
+async function refresh(){
+  try{const d=await api('/api/quotation-trips');S.trips=d.trips||[];S.loaded=true}catch(e){S.loaded=true;S.loadError=e.message}
+  if(S.trip){const t=S.trips.find(x=>x.id===S.trip.id);if(t)S.trip=t}
+  render();
+}
+function counts(){const t=S.trips;const month=today().slice(0,7);
+  return {open:t.filter(x=>!x.quotationId).length,quoted:t.filter(x=>x.quotationId).length,month:t.filter(x=>String(x.createdAt||x.date||'').slice(0,7)===month).length,expiring:t.filter(x=>{const d=daysLeft(x.validUntil);return d!=null&&d>=0&&d<=7}).length}}
+function render(){
+  const c=counts();
+  host.innerHTML=`
+  <header class="tr-hero">
+    <div class="tr-hero-text"><div class="tr-eyebrow">${I.truck}<span>Workspace · Request</span></div>
+      <h1>Transport <em>requests</em></h1>
+      <p>Ask for a trip, reuse what was quoted before, let the suppliers’ vehicle rates fall into place — then turn it into a quotation.</p></div>
+    <div class="tr-hero-side">
+      <div class="tr-kpis">
+        <div class="tr-kpi"><b>${c.open}</b><span>Waiting for a quotation</span></div>
+        <div class="tr-kpi"><b>${c.quoted}</b><span>Quoted</span></div>
+        <div class="tr-kpi ${c.expiring?'warn':''}"><b>${c.expiring}</b><span>Validity ends ≤ 7 days</span></div>
+      </div>
+      <button type="button" class="tr-btn primary lg" data-act="new" ${canEdit()?'':'disabled title="Quotation Edit access required"'}>${I.plus}<span>New trip</span></button>
+    </div>
+  </header>
+  <div class="tr-flow" aria-label="How it works">${['Scan the suppliers’ quotations','Confirm items & lorries','Request the trip','Compare & calculate','See the price history'].map((x,i)=>`<div><i>${i+1}</i><span>${x}</span></div>`).join('<b aria-hidden="true"></b>')}</div>
+  <div class="tr-body ${S.mobileDetail?'detail-open':''}">
+    <aside class="tr-list" aria-label="Trips">${listHtml()}</aside>
+    <section class="tr-detail" aria-live="polite">${detailHtml()}</section>
+  </div>`;
+  wire();
+  if(S.step===4&&S.trip)drawHistory();
+}
+function listHtml(){
+  const q=S.q.trim().toLowerCase();
+  let t=S.trips.filter(x=>S.filter==='all'||(S.filter==='open'?!x.quotationId:!!x.quotationId));
+  if(q)t=t.filter(x=>[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,...(x.lorries||[]).map(l=>l.type)].join(' ').toLowerCase().includes(q));
+  const chip=(k,label,n)=>`<button type="button" class="tr-chip ${S.filter===k?'on':''}" data-filter="${k}">${label}<span>${n}</span></button>`;
+  let h=`<div class="tr-list-head"><label class="tr-search">${I.search}<input type="search" placeholder="Search customer, place, lorry, T-no…" value="${esc(S.q)}" data-search aria-label="Search trips"></label>
+    <div class="tr-chips">${chip('all','All',S.trips.length)}${chip('open','Open',S.trips.filter(x=>!x.quotationId).length)}${chip('quoted','Quoted',S.trips.filter(x=>x.quotationId).length)}</div></div><div class="tr-cards">`;
+  if(!S.loaded)h+='<div class="tr-skel"></div><div class="tr-skel"></div><div class="tr-skel"></div>';
+  else if(S.loadError)h+=`<div class="tr-empty-list">${esc(S.loadError)}</div>`;
+  else if(!t.length)h+=`<div class="tr-empty-list">${S.trips.length?'No trip matches this search.':'No trips yet.<br><small>Start with “New trip” — customer, from, to, validity and the lorries.</small>'}</div>`;
+  for(const x of t){
+    const d=daysLeft(x.validUntil);const tone=d==null?'':d<0?'bad':d<=7?'warn':'';
+    h+=`<button type="button" class="tr-card ${S.trip&&S.trip.id===x.id?'on':''}" data-trip="${esc(x.id)}">
+      <div class="tr-card-top"><span class="tr-no">${esc(x.tripNo||'')}</span>${statusChip(x)}</div>
+      <b class="tr-card-cust">${esc(x.customer)}</b>
+      <div class="tr-card-route"><span>${esc(x.origin)}</span><i>→</i><span>${esc(x.destination)}</span></div>
+      <div class="tr-card-foot"><div class="tr-pills">${(x.lorries||[]).map(l=>`<span class="tr-pill">${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}</div>
+      ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired':'Valid to'} ${fmtDate(x.validUntil)}</span>`:''}</div>
+    </button>`;
+  }
+  return h+'</div>';
+}
+function statusChip(x){
+  if(x.quotationId)return `<span class="tr-status done">${I.check}${esc(x.quotationNumber||'Quotation')}</span>`;
+  return '<span class="tr-status new">Open</span>';
+}
+/* ───────── detail: stepper ───────── */
+function detailHtml(){
+  if(!S.trip&&S.step!==1&&!S.editing)return emptyDetail();
+  if(!S.trip&&!S.editing)return emptyDetail();
+  const t=S.trip;const steps=['Trip','Reuse','Supplier rates','History'];
+  let h=`<div class="tr-detail-head">
+    <button type="button" class="tr-back" data-act="back" aria-label="Back to trips">${I.back}</button>
+    <div class="tr-detail-title"><span class="tr-no">${t?esc(t.tripNo):'New trip'}</span><h2>${t?esc(t.customer):'Request a trip'}</h2>${t?`<small>${esc(t.origin)} → ${esc(t.destination)}${t.validUntil?' · valid to '+fmtDate(t.validUntil):''}</small>`:'<small>Customer, from, to, validity date and the lorries</small>'}</div>
+    ${t?statusChip(t):''}
+  </div>
+  <ol class="tr-steps" role="tablist">${steps.map((s,i)=>{const n=i+1;const dis=!t&&n>1;return `<li><button type="button" role="tab" data-step="${n}" aria-selected="${S.step===n}" ${dis?'disabled':''} class="${S.step===n?'on':''} ${t&&n<S.step?'done':''}"><i>${t&&n<S.step?I.check:n}</i><span>${s}</span></button></li>`}).join('')}</ol>`;
+  if(S.step===1)h+=tripForm();
+  else if(S.step===2)h+=reuseHtml();
+  else if(S.step===3)h+=ratesHtml();
+  else h+=historyHtml();
+  return h;
+}
+function emptyDetail(){
+  return `<div class="tr-blank"><div class="tr-blank-art">${I.truck}</div><h2>Pick a trip, or request a new one</h2>
+  <p>A trip keeps the customer, the route, the validity date and the lorries together. It becomes a small database: next time the same route or lorry comes up, the earlier trips, quotations and prices are right there.</p>
+  <button type="button" class="tr-btn primary" data-act="new" ${canEdit()?'':'disabled'}>${I.plus}<span>New trip</span></button></div>`;
+}
+function tripForm(){
+  const f=S.form;const ro=!canEdit()||(S.trip&&S.trip.quotationId&&me().role!=='admin');
+  const lor=f.lorries.map((l,i)=>{const p=L().parse(l.type);const words=l.type&&!p.known;return `<div class="tr-lorry ${words?'words':''}" data-lorry="${i}">
+    <span class="tr-lorry-ico">${vIcon(p)}</span>
+    <input data-lf="type" value="${esc(l.type)}" list="trLorryTypes" placeholder="e.g. 20T 40ft · 40HC container · 50T crane" aria-label="Vehicle ${i+1}" ${ro?'disabled':''}>
+    <div class="tr-qty"><button type="button" data-qty="-1" aria-label="Fewer" ${ro?'disabled':''}>−</button><input data-lf="qty" type="number" min="1" max="99" value="${l.qty||1}" aria-label="Number of lorries" ${ro?'disabled':''}><button type="button" data-qty="1" aria-label="More" ${ro?'disabled':''}>+</button></div>
+    <span class="tr-lorry-read" title="${words?'Not a size or vehicle type the system knows — it is matched by its words':''}">${words?'Matched by its words':p.known?`<b>${esc(p.label)}</b>${p.kind&&p.kind!=='lorry'?'':p.sized?'':' · add tonnes / feet'}`:''}</span>
+    ${f.lorries.length>1&&!ro?`<button type="button" class="tr-icon" data-rmlorry="${i}" aria-label="Remove lorry">${I.x}</button>`:''}</div>`}).join('');
+  return `<form class="tr-form" data-form novalidate>
+    <div class="tr-grid">
+      <label class="tr-field"><span>Customer <em>*</em></span><input name="customer" value="${esc(f.customer)}" placeholder="Customer / oil mill" required ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" ${ro?'disabled':''}></label>
+    </div>
+    <div class="tr-route">
+      <label class="tr-field"><span>From <em>*</em></span><input name="origin" value="${esc(f.origin)}" placeholder="Pick-up place" required ${ro?'disabled':''}></label>
+      <button type="button" class="tr-swap" data-act="swap" aria-label="Swap from and to" ${ro?'disabled':''}>${I.swap}</button>
+      <label class="tr-field"><span>To <em>*</em></span><input name="destination" value="${esc(f.destination)}" placeholder="Delivery place" required ${ro?'disabled':''}></label>
+    </div>
+    <div class="tr-grid">
+      <label class="tr-field"><span>Validity date</span><input type="date" name="validUntil" value="${esc(f.validUntil)}" ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Site access, timing, cargo…" ${ro?'disabled':''}></label>
+    </div>
+    <div class="tr-block"><div class="tr-block-head"><h3>Lorries &amp; vehicles</h3><small>One line per vehicle type — lorry, trailer, low loader, container, crane… with its tonnes / feet</small></div>
+      <div class="tr-lorries">${lor}</div>
+      ${ro?'':`<div class="tr-presets-wrap"><button type="button" class="tr-btn ghost sm" data-act="addlorry">${I.plus}<span>Add vehicle</span></button>
+        <div class="tr-presets">${L().PRESETS.map(g=>`<div class="tr-preset-group"><span class="tr-presets-label">${esc(g.group)}</span>${g.items.map(p=>`<button type="button" class="tr-preset" data-preset="${esc(p)}">${esc(p)}</button>`).join('')}</div>`).join('')}</div></div>`}
+      <datalist id="trLorryTypes">${L().PRESETS.flatMap(g=>g.items).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
+    </div>
+    <div class="tr-actions">${S.trip&&!ro?`<button type="button" class="tr-btn danger ghost" data-act="delete">Delete trip</button>`:'<span></span>'}
+      ${ro?(S.trip?`<button type="button" class="tr-btn primary" data-step="2">Next · Reuse</button>`:''):`<button type="submit" class="tr-btn primary" ${S.busy?'disabled':''}>${S.busy==='save'?'<span class="tr-spin"></span>Saving…':(S.trip?'Save & find matches':'Request trip & find matches')}</button>`}</div>
+  </form>`;
+}
+function reuseHtml(){
+  const s=S.similar;
+  if(!s)return '<div class="tr-pane"><div class="tr-loading"><span class="tr-spin"></span>Looking for earlier trips and quotations…</div></div>';
+  const t=S.trip;
+  let h='<div class="tr-pane">';
+  if(t.quotationId)h+=`<div class="tr-banner good">${I.check}<div><b>This trip already has ${esc(t.quotationNumber||'a quotation')}</b><span>${t.status==='Reused quotation'?'Reused from an earlier quotation.':'Created from this trip.'}</span></div><button type="button" class="tr-btn sm" data-openq="${esc(t.quotationId)}">${I.open}<span>Open</span></button></div>`;
+  const trips=s.matches.filter(m=>m.kind==='trip'),quotes=s.matches.filter(m=>m.kind==='quotation');
+  if(!s.matches.length){
+    h+=`<div class="tr-new-route"><div class="tr-new-route-art">${I.spark}</div><div><h3>Nothing like this before</h3><p>No earlier trip or quotation for this customer or route. Read the suppliers’ quotations next — the quotation is created from them.</p></div></div>`;
+  }else{
+    h+=`<div class="tr-block-head"><h3>Seen before</h3><small>Same customer or same route · best match first</small></div><div class="tr-matches">`;
+    for(const m of [...quotes,...trips]){
+      const tags=[m.sameRoute?'<span class="tr-tag good">Same route</span>':'',m.sameLorries?'<span class="tr-tag good">Same lorries</span>':'',m.cooReviewed?'<span class="tr-tag">COO reviewed</span>':''].join('');
+      h+=`<div class="tr-match"><div class="tr-match-score" style="--p:${Math.min(100,m.score)}"><b>${Math.min(100,m.score)}</b><span>match</span></div>
+        <div class="tr-match-main"><div class="tr-match-top"><span class="tr-kind ${m.kind}">${m.kind==='trip'?'Trip':'Quotation'}</span><b>${esc(m.number||'')}</b>${m.status?`<span class="tr-tag">${esc(m.status)}</span>`:''}${tags}</div>
+          <div class="tr-match-sub">${esc(m.customer||'')}${m.project?' · '+esc(m.project):''}</div>
+          <div class="tr-match-sub">${m.origin?esc(m.origin)+' → ':''}${esc(m.destination||'')}${m.lorries?' · '+m.lorries.map(esc).join(', '):''} · ${fmtDate(m.date)}</div></div>
+        <div class="tr-match-act">${m.kind==='quotation'?`<button type="button" class="tr-btn sm ghost" data-openq="${esc(m.id)}">${I.open}<span>Open</span></button>${canEdit()&&!t.quotationId?`<button type="button" class="tr-btn sm" data-reuse="${esc(m.id)}">${I.copy}<span>Reuse as new</span></button>`:''}`
+          :(m.quotationId?`<button type="button" class="tr-btn sm ghost" data-openq="${esc(m.quotationId)}">${I.open}<span>${esc(m.quotationNumber||'Quotation')}</span></button>${canEdit()&&!t.quotationId?`<button type="button" class="tr-btn sm" data-reuse="${esc(m.quotationId)}">${I.copy}<span>Reuse as new</span></button>`:''}`:`<button type="button" class="tr-btn sm ghost" data-trip="${esc(m.id)}">View trip</button>`)}</div></div>`;
+    }
+    h+='</div>';
+  }
+  h+=`<div class="tr-actions"><button type="button" class="tr-btn ghost" data-step="1">${I.back}<span>Trip</span></button><button type="button" class="tr-btn primary" data-step="3">${t.quotationId?'Supplier rates':'Continue · read supplier quotations'}</button></div></div>`;
+  return h;
+}
+function ratesHtml(){
+  const t=S.trip;const want=(t.lorries||[]);
+  let h=`<div class="tr-pane"><label class="tr-drop" data-drop tabindex="0"><input type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.png,.jpg,.jpeg,.webp" data-files hidden>
+    <span class="tr-drop-ico">${I.up}</span><b>Drop the suppliers’ quotations here</b><span>PDF, Excel, Outlook e-mail or a photo · several at once · nothing is stored until you create the quotation</span></label>`;
+  if(S.quotes.length){
+    h+='<div class="tr-files">'+S.quotes.map((q,i)=>fileCard(q,i)).join('')+'</div>';
+  }
+  const ok=S.quotes.filter(q=>q.state==='ready');
+  if(ok.length){
+    h+=`<div class="tr-block-head"><h3>Rates for your vehicles</h3><small>Same kind of vehicle · same length · carries / lifts at least the tonnes · closest size, then the lowest price. Change any pick.</small></div>`;
+    h+='<div class="tr-matrix-wrap"><table class="tr-matrix"><thead><tr><th>Vehicle</th>'+ok.map(q=>`<th><span class="tr-sup-name" title="${esc(q.supplier)}">${esc(q.supplier||'Supplier')}</span>${q.ref?`<small>${esc(q.ref)}</small>`:''}</th>`).join('')+'</tr></thead><tbody>';
+    const totals=ok.map(()=>({sum:0,missing:0}));
+    want.forEach((w,wi)=>{
+      const spec=L().parse(w.type);const cells=ok.map(q=>pickFor(q,wi,spec));
+      const vals=cells.map(c=>c.pick?c.pick.rate:null).filter(v=>v!=null);const low=vals.length>1?Math.min(...vals):null;
+      h+=`<tr><th scope="row"><div class="tr-want">${vIcon(spec)}<div><b>${esc(w.type)}</b><small>× ${w.qty||1}</small></div></div></th>`;
+      cells.forEach((c,qi)=>{const q=ok[qi];
+        if(c.pick){totals[qi].sum+=c.pick.rate*(w.qty||1);if(c.pick.uom&&!/^(TRIP|LORRY|LOT)$/.test(c.pick.uom))totals[qi].per=c.pick.uom.toLowerCase()}else totals[qi].missing++;
+        const opts=c.ranked.map((o,oi)=>`<option value="${oi}" ${c.sel===oi?'selected':''}>${esc(o.label)} · ${rm(o.rate)}${o.fit.score<100&&o.fit.why?' — '+esc(o.fit.why):''}</option>`).join('');
+        h+=`<td class="${c.pick&&low!=null&&c.pick.rate===low?'low':''} ${c.pick?'':'none'}" data-label="${esc(q.supplier||'Supplier')}">`;
+        if(c.pick){
+          h+=`<div class="tr-rate"><b>${rm(c.pick.rate)}</b>${c.pick.uom&&c.pick.uom!=='TRIP'?`<span class="tr-uom">/ ${esc(c.pick.uom.toLowerCase())}</span>`:''}${c.pick.currency&&c.pick.currency!=='MYR'?`<span class="tr-tag warn">${esc(c.pick.currency)}</span>`:''}${c.pick.fit.score===100?'<span class="tr-tag good">Exact</span>':`<span class="tr-tag warn">${esc(c.pick.label)}</span>`}${c.pick.ai&&!c.pick.proved?'<span class="tr-tag bad" title="Read by AI but the figure is not printed in the text — check it">Check</span>':''}${low!=null&&c.pick.rate===low?'<span class="tr-tag low">Lowest</span>':''}</div>
+          <div class="tr-rate-src" title="${esc(c.pick.text)}">“${esc(c.pick.text)}”</div>`;
+        }else h+=`<div class="tr-rate none">${c.manual!=null?'':'Not quoted for this vehicle'}</div>`;
+        h+=`<div class="tr-rate-pick"><select data-pick="${qi}:${wi}" aria-label="Rate of ${esc(q.supplier)} for ${esc(w.type)}">${opts}<option value="manual" ${c.sel==='manual'?'selected':''}>Type a rate…</option><option value="none" ${c.sel==='none'?'selected':''}>Not quoted</option></select>
+          ${c.sel==='manual'?`<input class="tr-manual" type="number" min="0" step="0.01" placeholder="RM" value="${c.manual??''}" data-manual="${qi}:${wi}" aria-label="Rate typed in">`:''}</div></td>`;
+      });
+      h+='</tr>';
+    });
+    h+='</tbody><tfoot><tr><th scope="row">Total <small>per trip set</small></th>';
+    // compared with SST: a supplier charging 6% SST is dearer than the same rate without it
+    const gross=totals.map((x,qi)=>x.missing?null:Math.round(x.sum*(1+(ok[qi].sst||0)/100)*100)/100);const okG=gross.filter(v=>v!=null);const best=okG.length>1?Math.min(...okG):null;
+    totals.forEach((x,qi)=>{const q=ok[qi];const tax=q.sst?Math.round(x.sum*q.sst)/100:0;const isBest=best!=null&&gross[qi]===best;
+      h+=`<td class="${isBest?'low':''}" data-label="${esc(q.supplier||'Supplier')} · total"><b>${rm(x.sum)}</b>${x.per?`<small>includes rates per ${esc(x.per)} (× 1)</small>`:''}${q.sst?`<small>+ SST ${q.sst}% ${rm(tax)} = ${rm(x.sum+tax)}</small>`:'<small>No SST on the quotation</small>'}${x.missing?`<small class="warn">${x.missing} vehicle${x.missing>1?'s':''} not quoted</small>`:isBest?'<small class="good">Lowest total incl. SST</small>':''}</td>`});
+    h+='</tr></tfoot></table></div>';
+    const extras=ok.flatMap(q=>q.offers.filter(o=>o.extra).map(o=>({q,o})));
+    if(extras.length)h+=`<details class="tr-extras"><summary>Additional charges printed on the quotations (${extras.length})</summary><ul>${extras.map(x=>`<li><b>${esc(x.q.supplier)}</b> · ${esc(x.o.text)}</li>`).join('')}</ul><small>These are not put into the quotation — add the ones that apply in the quotation.</small></details>`;
+  }else if(!S.quotes.length){
+    h+=`<div class="tr-hint">${I.spark}<span>No supplier quotation yet? You can still create the quotation — a row for each vehicle is ready, the suppliers fill in later.</span></div>`;
+  }
+  const blocked=S.quotes.some(q=>q.state==='used');const reading=S.quotes.some(q=>q.state==='reading');
+  h+=`<div class="tr-actions"><button type="button" class="tr-btn ghost" data-step="2">${I.back}<span>Reuse</span></button>
+    <div class="tr-actions-right"><button type="button" class="tr-btn ghost" data-step="4">Price history</button>
+    ${t.quotationId?`<button type="button" class="tr-btn primary" data-openq="${esc(t.quotationId)}">${I.open}<span>Open ${esc(t.quotationNumber||'quotation')}</span></button>`
+      :`<button type="button" class="tr-btn primary" data-act="create" ${!canEdit()||reading||S.busy?'disabled':''} title="${blocked?'Quotations already used are left out':''}">${S.busy==='create'?'<span class="tr-spin"></span>Creating…':`${I.check}<span>Create quotation${ok.length?` · ${ok.length} supplier${ok.length>1?'s':''}`:''}</span>`}</button>`}</div></div></div>`;
+  return h;
+}
+function fileCard(q,i){
+  const head=`<span class="tr-file-ico">${I.file}</span><div class="tr-file-main"><b title="${esc(q.name)}">${esc(q.name)}</b>`;
+  if(q.state==='reading')return `<div class="tr-file reading">${head}<small><span class="tr-spin"></span>${esc(q.progress||'Reading…')}</small></div></div>`;
+  if(q.state==='error')return `<div class="tr-file bad">${head}<small>${esc(q.error)}</small></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
+  if(q.state==='used'){const u=q.used[0]||{};return `<div class="tr-file used">${head}<div class="tr-used">${I.ban}<div><b>Duplicate quotation — already used, it cannot be used again</b><span>This supplier quotation${u.quoteRef?' ('+esc(u.quoteRef)+')':''} was already used in <button type="button" class="tr-link" data-openq="${esc(u.quotationId)}">${esc(u.quotationNumber||'another quotation')}</button>${u.project?' · '+esc(u.project):''} on ${fmtDate(String(u.usedAt||'').slice(0,10))} (${esc(u.match)}). Each supplier quotation can be used for one quotation only.</span></div></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`}
+  const n=q.offers.filter(o=>!o.extra).length;
+  return `<div class="tr-file ready">${head}<div class="tr-file-meta"><label class="tr-inline"><span>Supplier</span><input value="${esc(q.supplier)}" data-sup="${i}" aria-label="Supplier name"></label>${q.ref?`<span class="tr-tag">Ref ${esc(q.ref)}</span>`:''}${q.sst?`<span class="tr-tag">SST ${q.sst}%</span>`:''}<span class="tr-tag ${n?'good':'warn'}">${n} vehicle rate${n===1?'':'s'}${q.ai?' · AI read':''}</span></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
+}
+/* the pick for one supplier and one requested lorry (user's choice remembered per file) */
+function pickFor(q,wi,spec){
+  const ranked=L().ranked(spec,q.offers);const k=q.key+':'+wi;const p=S.picks[k];
+  let sel=p?p.sel:(ranked.length?0:'none');if(typeof sel==='number'&&sel>=ranked.length)sel=ranked.length?0:'none';
+  let pick=null;
+  if(typeof sel==='number')pick=ranked[sel];
+  else if(sel==='manual'&&p&&p.manual>0)pick={rate:+p.manual,label:'typed in',text:'Rate typed in by '+(me().displayName||me().username||'the user'),fit:{score:100,why:''},manual:true};
+  return {ranked,sel,pick,manual:p?p.manual:null};
+}
+function historyHtml(){
+  const t=S.trip;const ls=t.lorries||[];
+  return `<div class="tr-pane"><div class="tr-tabs" role="tablist" aria-label="Lorry">${ls.map((l,i)=>`<button type="button" role="tab" class="${S.histTab===i?'on':''}" aria-selected="${S.histTab===i}" data-htab="${i}">${vIcon(L().parse(l.type))}<span>${esc(l.type)}</span></button>`).join('')}</div>
+    <div class="tr-chart" data-chart><div class="tr-loading"><span class="tr-spin"></span>Loading price history…</div></div>
+    <div class="tr-actions"><button type="button" class="tr-btn ghost" data-step="3">${I.back}<span>Supplier rates</span></button></div></div>`;
+}
+async function drawHistory(){
+  const t=S.trip;const l=(t.lorries||[])[S.histTab];const box=host.querySelector('[data-chart]');if(!l||!box)return;
+  const key=[t.origin,t.destination,l.type,S.band?4:0,t.quotationNumber||''].join('|');
+  try{
+    if(!S.hist[key])S.hist[key]=await api('/api/quotation-trips/history?'+new URLSearchParams({origin:t.origin,destination:t.destination,lorry:l.type,band:S.band?'4':'0',exclude:t.quotationNumber||''}));
+    const cur={};const ok=S.quotes.filter(q=>q.state==='ready');const spec=L().parse(l.type);
+    for(const q of ok){const c=pickFor(q,S.histTab,spec);if(c.pick)cur[q.supplier]=c.pick.rate}
+    if(!host.contains(box))return;
+    window.BMHistoryChart.mount(box,{data:S.hist[key],current:cur,onBand:v=>{S.band=v;drawHistory()}});
+  }catch(e){box.innerHTML=`<div class="tr-banner bad">${I.warn}<div><b>Price history not available</b><span>${esc(e.message)}</span></div></div>`}
+}
+/* ───────── reading the suppliers' quotations ───────── */
+let readChain=Promise.resolve();
+async function addFiles(files){
+  for(const f of files){
+    if(f.size>25*1024*1024){toast(esc(f.name)+' is over 25 MB','bad');continue}
+    const q={key:uuid(),name:f.name,file:f,state:'reading',progress:'Waiting for its turn…',offers:[],supplier:'',ref:'',sst:0};
+    S.quotes.push(q);
+    // one file after the other: the server reads one PDF at a time
+    readChain=readChain.then(()=>{q.progress='Reading the document…';render();return read(q)}).catch(()=>{}).finally(render);
+  }
+  render();
+}
+async function read(q){
+  try{
+    const buf=await q.file.arrayBuffer();
+    const r=await fetch('/api/quotation-board/supplier-quote/extract',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(q.name)},body:buf});
+    let d={};try{d=await r.json()}catch(_){}
+    if(!r.ok)throw new Error(d.error||'This file could not be read');
+    q.sha=d.sha||'';q.ref=d.quoteRef||'';
+    if(d.usedBefore&&d.usedBefore.length){q.state='used';q.used=d.usedBefore;return}
+    if(S.quotes.some(o=>o!==q&&o.sha&&o.sha===q.sha)){q.state='error';q.error='The same file is already added above';return}
+    const text=docText(d);q.text=text;
+    let meta={};try{if(window.BMQuoteDoc){const pages=d.pages&&d.pages.length?d.pages:(d.sources||[]).flatMap(s=>s.pages||[]);meta=(pages.length?BMQuoteDoc.parse({pages},{subject:d.subject,bodyText:d.body,senderCompany:d.senderCompany}):BMQuoteDoc.parse(text)).meta||{}}}catch(_){}
+    q.supplier=meta.supplier||((d.drafts||[])[0]||{}).supplier||d.senderCompany||q.name.replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ');
+    q.sst=L().sst(text);
+    q.offers=L().ratesFromText(text);
+    if(!q.offers.filter(o=>!o.extra).length&&S.aiOn!==false){
+      // the lorry rates were not found in the printed text: let Claude read the file (only figures printed in it are trusted)
+      q.progress='Not clear in the text — AI is reading it…';render();
+      try{
+        const a=await fetch('/api/quotation-board/supplier-quote/ai-read',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(q.name)},body:buf});
+        const ad=await a.json().catch(()=>({}));
+        if(a.status===409)S.aiOn=false;
+        if(a.ok&&ad.reading){q.ai=true;q.offers=L().fromAiLines(ad.reading.lines,text);if(!meta.supplier&&ad.reading.supplier)q.supplier=ad.reading.supplier;if(!q.ref&&ad.reading.quotationNo)q.ref=String(ad.reading.quotationNo).slice(0,40);
+          if(!q.sst){const tp=(ad.reading.lines||[]).find(l=>l.taxPercent);if(tp)q.sst=tp.taxPercent}}
+      }catch(_){}
+    }
+    // the quotation number read later (AI) may still be one already used
+    if(q.ref){try{const u=await api('/api/quotation-trips/check-used',{method:'POST',body:{sha:q.sha,ref:q.ref,supplier:q.supplier}});if(u.used&&u.used.length){q.state='used';q.used=u.used;return}}catch(_){}}
+    q.state='ready';
+  }catch(e){q.state='error';q.error=e.message||String(e)}
+}
+function docText(d){const out=[String(d.body||'')];const add=pages=>{for(const p of pages||[])for(const l of p.lines||[])out.push((l.cells||[]).map(c=>c.t).join(' '))};add(d.pages);for(const s of d.sources||[])add(s.pages);return out.filter(Boolean).join('\n')}
+
+/* ───────── actions ───────── */
+function readForm(){
+  const f=host.querySelector('[data-form]');if(!f)return;
+  for(const k of ['customer','project','origin','destination','validUntil','notes']){const i=f.elements[k];if(i)S.form[k]=i.value}
+  host.querySelectorAll('[data-lorry]').forEach(row=>{const i=+row.dataset.lorry;const l=S.form.lorries[i];if(!l)return;l.type=row.querySelector('[data-lf="type"]').value;l.qty=Math.max(1,Math.min(99,parseInt(row.querySelector('[data-lf="qty"]').value,10)||1))});
+}
+async function saveTrip(){
+  readForm();const f=S.form;
+  const miss=['customer','origin','destination'].filter(k=>!String(f[k]||'').trim());
+  if(miss.length){toast('Fill in '+miss.map(k=>({customer:'Customer',origin:'From',destination:'To'})[k]).join(', '),'bad');host.querySelector(`[name="${miss[0]}"]`)?.focus();return}
+  const lorries=f.lorries.filter(l=>String(l.type).trim());
+  if(!lorries.length){toast('Add at least one vehicle, e.g. 20T 40ft, 40HC container or 50T crane','bad');return}
+  S.busy='save';render();
+  try{
+    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,id:S.trip?S.trip.id:'',lorries}});
+    S.trip=d.trip;S.form=formOf(d.trip);S.editing=false;S.similar=null;S.step=2;
+    const i=S.trips.findIndex(x=>x.id===d.trip.id);if(i>=0)S.trips[i]=d.trip;else S.trips.unshift(d.trip);
+    toast(`${I.check} ${esc(d.trip.tripNo)} saved`,'good');
+  }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
+  render();loadSimilar();
+}
+async function loadSimilar(){
+  const t=S.trip;if(!t)return;
+  try{const d=await api('/api/quotation-trips/similar',{method:'POST',body:t});if(S.trip&&S.trip.id===t.id){S.similar=d;if(S.step===2)render()}}
+  catch(e){S.similar={matches:[]};if(S.step===2)render()}
+}
+const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1}))});
+function openTrip(id){
+  const t=S.trips.find(x=>x.id===id);if(!t)return;
+  if(!S.trip||S.trip.id!==id){S.quotes=[];S.picks={};S.hist={};S.histTab=0}
+  S.trip=t;S.form=formOf(t);S.editing=false;S.step=t.quotationId?2:3;S.similar=null;S.mobileDetail=true;render();loadSimilar();
+  host.querySelector('.tr-detail')?.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function openQuotation(id){
+  if(!id)return;
+  const f=document.getElementById('quotationFrame');
+  if(f){const base=(f.getAttribute('src')||'quotation_workbench.html').split('#')[0];f.src=base+'#quote='+id}
+  const tab=document.querySelector('.viewtab[data-view="quotation"]');if(tab)tab.click();else location.assign('quotation_workbench.html#quote='+id);
+}
+async function reuse(qid){
+  const t=S.trip;if(!t||!qid)return;
+  if(!confirm('Make a new quotation from this earlier one for '+t.tripNo+'?\nThe earlier quotation stays as it is.'))return;
+  S.busy='reuse';
+  try{
+    const r=await api('/api/quotation-board/'+encodeURIComponent(qid)+'/duplicate',{method:'POST'});
+    // the copy takes this trip's customer, route, validity and lorries
+    try{const g=await api('/api/quotation-board/'+encodeURIComponent(r.id));const doc=g.quotation;Object.assign(doc.meta,{customer:t.customer,origin:t.origin,destination:t.destination,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,project:t.project||doc.meta.project||'',date:today()});
+      await api('/api/quotation-board',{method:'POST',body:doc})}catch(_){}
+    const l=await api('/api/quotation-trips/link',{method:'POST',body:{tripId:t.id,quotationId:r.id,quotationNumber:r.quotationNumber,how:'reuse'}});
+    S.trip=l.trip;const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=l.trip;
+    toast(`${I.check} ${esc(r.quotationNumber)} created from the earlier quotation`,'good');render();
+    setTimeout(()=>openQuotation(r.id),500);
+  }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
+}
+const lorryText=t=>(t.lorries||[]).map(l=>l.type+(l.qty>1?' ×'+l.qty:'')).join(' · ');
+async function createQuotation(){
+  const t=S.trip;if(!t)return;
+  if(S.quotes.some(q=>q.state==='reading')){toast('Wait until every quotation is read','bad');return}
+  const ok=S.quotes.filter(q=>q.state==='ready');
+  const used=S.quotes.filter(q=>q.state==='used').length;
+  if(used&&!confirm(`${used} supplier quotation${used>1?'s were':' was'} already used before and will be left out. Continue?`))return;
+  S.busy='create';render();
+  try{
+    const u=me();const id=uuid();
+    const sups=ok.map(q=>({id:uuid(),name:q.supplier||'Supplier',tax:String(q.sst||0),discount:'0',sstAmount:q.sst?'':'0',equipmentPlan:[]}));
+    // a quotation compares 2 to 6 suppliers: empty columns are added for the ones still to come
+    if(ok.length>6)throw new Error('A quotation compares up to 6 suppliers — remove '+(ok.length-6)+' of the supplier quotations');
+    while(sups.length<(ok.length?2:3))sups.push({id:uuid(),name:'',tax:'0',discount:'0',sstAmount:'0',equipmentPlan:[]});
+    const rows=(t.lorries||[]).map((l,wi)=>{const spec=L().parse(l.type);const name=spec.known?L().rowName(spec):'Transportation — '+l.type;
+      const cont=spec.container&&spec.container.length>2?spec.container:({lowloader:'Low loader',crane:'Crane',forklift:'Forklift',hiab:'Lorry crane (HIAB)'})[spec.kind]||'';
+      const row={id:uuid(),name,description:name+(l.qty>1?' × '+l.qty:''),explanation:'',tonnage:spec.tonnes!=null?spec.tonnes+'T':'',lengthFt:spec.feet!=null?spec.feet+'FT':'',container:cont,measurement:'',evidence:'',extraDetails:{trip:t.tripNo},images:[],bids:{}};
+      const ev=[];
+      ok.forEach((q,qi)=>{const c=pickFor(q,wi,spec);if(!c.pick)return;
+        row.bids[sups[qi].id]={rate:String(c.pick.rate),qty:String(l.qty||1),uom:c.pick.uom||'TRIP',fx:'1'};
+        ev.push(`${q.supplier}${q.ref?' ('+q.ref+')':''}: ${c.pick.manual?'typed in':'“'+c.pick.text+'”'}${c.pick.currency&&c.pick.currency!=='MYR'?' — '+c.pick.currency+' rate, enter the exchange rate':''}${c.pick.fit&&c.pick.fit.score<100&&c.pick.fit.why?' — '+c.pick.fit.why:''}`)});
+      row.evidence=ev.join('\n').slice(0,1800);return row});
+    const doc={id,version:59,status:'Preparing',managementDecision:{status:'Preparing'},
+      meta:{project:t.project||'',customer:t.customer,origin:t.origin,destination:t.destination,term:'',requestedBy:t.requestedBy||'',date:today(),cbm:'',weight:'',cargo:'',
+        preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id},
+      approvals:{},suppliers:sups,sections:[{id:uuid(),name:'Transport',rows}]};
+    // 1 · the supplier quotations are taken for this quotation (refused when used elsewhere in the meantime)
+    const reg=ok.filter(q=>q.sha||q.ref).map(q=>({sha:q.sha,ref:q.ref,supplier:q.supplier}));
+    if(reg.length)await api('/api/quotation-trips/register',{method:'POST',body:{quotationId:id,tripId:t.id,quotes:reg}});
+    // 2 · the quotation
+    const saved=await api('/api/quotation-board',{method:'POST',body:doc});
+    // 3 · the trip points to it
+    const l=await api('/api/quotation-trips/link',{method:'POST',body:{tripId:t.id,quotationId:id,quotationNumber:saved.quotationNumber||'',how:'create'}});
+    S.trip=l.trip;const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=l.trip;
+    toast(`${I.check} ${esc(saved.quotationNumber||'Quotation')} created — opening it`,'good');
+    S.busy='';render();setTimeout(()=>openQuotation(id),650);
+  }catch(e){S.busy='';toast(esc(e.message),'bad');render()}
+}
+async function deleteTrip(){
+  const t=S.trip;if(!t||!confirm('Delete '+t.tripNo+'?'))return;
+  try{await api('/api/quotation-trips/'+encodeURIComponent(t.id),{method:'DELETE'});S.trips=S.trips.filter(x=>x.id!==t.id);S.trip=null;S.editing=false;S.mobileDetail=false;toast('Trip deleted');render()}
+  catch(e){toast(esc(e.message),'bad')}
+}
+function wire(){
+  const on=(sel,ev,fn)=>host.querySelectorAll(sel).forEach(e=>e.addEventListener(ev,fn));
+  on('[data-act="new"]','click',()=>{S.trip=null;S.form=blankTrip();S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)});
+  on('[data-act="back"]','click',()=>{S.mobileDetail=false;if(!S.trip){S.editing=false}render()});
+  on('[data-trip]','click',e=>openTrip(e.currentTarget.dataset.trip));
+  on('[data-filter]','click',e=>{S.filter=e.currentTarget.dataset.filter;render()});
+  const s=host.querySelector('[data-search]');if(s)s.addEventListener('input',()=>{S.q=s.value;const pos=s.selectionStart;host.querySelector('.tr-list').innerHTML=listHtml();wire();const n=host.querySelector('[data-search]');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}});
+  on('[data-step]','click',e=>{const n=+e.currentTarget.dataset.step;if(!S.trip&&n>1)return;if(S.step===1)readForm();S.step=n;if(n===2&&!S.similar)loadSimilar();render()});
+  const f=host.querySelector('[data-form]');if(f)f.addEventListener('submit',e=>{e.preventDefault();saveTrip()});
+  on('[data-act="swap"]','click',()=>{readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];render()});
+  on('[data-act="addlorry"]','click',()=>{readForm();S.form.lorries.push({type:'',qty:1});render();const ins=host.querySelectorAll('[data-lf="type"]');ins[ins.length-1]?.focus()});
+  on('[data-preset]','click',e=>{readForm();const v=e.currentTarget.dataset.preset;const ex=S.form.lorries.find(l=>L().key(L().parse(l.type))===L().key(L().parse(v)));if(ex)ex.qty=(ex.qty||1)+1;else{const empty=S.form.lorries.find(l=>!String(l.type).trim());if(empty)empty.type=v;else S.form.lorries.push({type:v,qty:1})}render()});
+  on('[data-rmlorry]','click',e=>{readForm();S.form.lorries.splice(+e.currentTarget.dataset.rmlorry,1);render()});
+  on('[data-qty]','click',e=>{readForm();const row=e.currentTarget.closest('[data-lorry]');const l=S.form.lorries[+row.dataset.lorry];l.qty=Math.max(1,Math.min(99,(l.qty||1)+(+e.currentTarget.dataset.qty)));render()});
+  on('[data-lf="type"]','change',()=>{readForm();render()});
+  on('[data-act="delete"]','click',deleteTrip);
+  on('[data-openq]','click',e=>{e.preventDefault();openQuotation(e.currentTarget.dataset.openq)});
+  on('[data-reuse]','click',e=>reuse(e.currentTarget.dataset.reuse));
+  on('[data-act="create"]','click',createQuotation);
+  const fi=host.querySelector('[data-files]');if(fi)fi.addEventListener('change',()=>{addFiles([...fi.files]);fi.value=''});
+  const dz=host.querySelector('[data-drop]');
+  if(dz){['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
+    dz.addEventListener('drop',e=>{const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)addFiles(fs)});
+    dz.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}})}
+  on('[data-rmq]','click',e=>{S.quotes.splice(+e.currentTarget.dataset.rmq,1);render()});
+  on('[data-sup]','change',e=>{const q=S.quotes[+e.currentTarget.dataset.sup];if(q){q.supplier=e.currentTarget.value.trim();render()}});
+  on('[data-pick]','change',e=>{const [qi,wi]=e.currentTarget.dataset.pick.split(':').map(Number);const q=S.quotes.filter(x=>x.state==='ready')[qi];const v=e.currentTarget.value;
+    const k=q.key+':'+wi;S.picks[k]={...(S.picks[k]||{}),sel:v==='manual'||v==='none'?v:+v};render();if(v==='manual')host.querySelector(`[data-manual="${qi}:${wi}"]`)?.focus()});
+  on('[data-manual]','change',e=>{const [qi,wi]=e.currentTarget.dataset.manual.split(':').map(Number);const q=S.quotes.filter(x=>x.state==='ready')[qi];const k=q.key+':'+wi;const v=parseFloat(e.currentTarget.value);S.picks[k]={sel:'manual',manual:v>0?Math.round(v*100)/100:null};render()});
+  on('[data-htab]','click',e=>{S.histTab=+e.currentTarget.dataset.htab;render()});
+}
+window.BMTripRequests={mount,refresh:()=>host&&refresh()};
+})();

@@ -46,6 +46,7 @@
  }
 
  const iconMap={
+   request:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V7.8c0-.7.6-1.3 1.3-1.3h9.4c.7 0 1.3.6 1.3 1.3v8.7"></path><path d="M15 10h3.2l2.8 3.3v3.2h-6"></path><circle cx="7" cy="17.5" r="1.8"></circle><circle cx="17" cy="17.5" r="1.8"></circle><path d="M6.5 10.5h5M6.5 13h3"></path></svg>`,
    packing:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z"></path><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"></path><path d="m7.8 5.3 8.4 4.5"></path></svg>`,
    verification:`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h4m-4 5 2 2 5-5"></path></svg>`,
    journey:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18c0-1.66 1.34-3 3-3h3.5c1.38 0 2.5-1.12 2.5-2.5S15.12 10 16.5 10H18"></path><circle cx="5" cy="18" r="2.2"></circle><circle cx="18.5" cy="10" r="2.2"></circle><path d="M9 6l3-3 3 3"></path><path d="M12 3v5"></path></svg>`,
@@ -128,7 +129,7 @@
  // V81: keep modules invisible until the signed-in user's permission map arrives.
  document.body.classList.add('bm-nav-permissions-pending');
  const menuGroups=[
-  {id:'workspace',name:'WORKSPACE',items:['quotation','verification','journey','supplier','packing'],hint:'Daily operations'},
+  {id:'workspace',name:'WORKSPACE',items:['quotation','request','verification','journey','supplier','packing'],hint:'Daily operations'},
   {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice','land'],hint:'Costs and evidence'},
   {id:'admin',name:'TOOLS & ADMIN',items:['manage','master','assistant'],hint:'Configuration and AI'},
   {id:'other',name:'MORE',items:[],hint:'Additional pages'}
@@ -198,7 +199,7 @@
   }
   const active=nav.querySelector('.viewtab.active[data-view]');
   const name=active?.dataset.view||'journey';
-  const labels={journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Quotation',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List'};
+  const labels={journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Quotation',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List',request:'Request · Trips'};
   if(pageIndicator){
     pageIndicator.textContent=labels[name]||name;
     pageIndicator.dataset.view=name;
@@ -231,7 +232,7 @@
  });
  // V81: Never offer modules denied by the authoritative backend session.
  // This is navigation hygiene, not a replacement for server-side access checks.
- const permissionModules={packing:'quotation',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
+ const permissionModules={request:'quotation',packing:'quotation',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
  let grantedViews=null;
  let lastUser=null;
  // V136A: a tab added after the permission check (e.g. Excel Import Center) is judged from the

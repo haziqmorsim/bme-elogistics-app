@@ -35,7 +35,7 @@ check('invoice verification lists the records of one quotation', 'def records_fo
 check("notifications for 'Manager Approved' and invoice finalize", "('quotation', 'Manager Approved', '*')" in notify and "('quotation', 'Finalized', 'Manager Approved')" in notify)
 # ── static: UI ──
 check('library filter has Manager Approved', '<option>Manager Approved</option>' in wbhtml)
-check('manager button says approve · wait for invoice', 'Approve · wait for invoice' in wbhtml)
+check('1C36: the manager approves, finalizes and locks', 'Approve · Finalize &amp; Lock' in wbhtml or 'Approve · Finalize & Lock' in wbhtml)
 check('COO and manager cards carry no long explanation (1C26: removed on request)', 'finalized and locked automatically when you approve' not in wbhtml and 'Check or adjust details and pricing' not in wbhtml)
 check('KPI tile for waiting quotations', "['Manager Approved',by('Manager Approved'),'Waiting for invoice']" in wbjs)
 check('a quotation waiting for the invoice is locked for editing', "const waiting=stage==='Manager Approved',locked=stage==='Finalized'||waiting;" in wbjs)
@@ -43,7 +43,7 @@ check('manager may withdraw the approval', "stage.includes('Manager Approved')" 
 check('status line explains the wait', 'waiting for the invoice' in wbjs)
 check('COO cannot edit a quotation waiting for the invoice', "if now_status=='Manager Approved':" in srv)
 check('manager is told it waits for the invoice (no COO Outlook draft)', 'Approved by the manager — waiting for the invoice' in wbjs)
-check('cache bumped', re.search(r'quotation_workbench.js\?v=1C2[3-9]', wbhtml) and 'invoice_verification.js?v=1C23' in read('web/invoice_verification.html'))
+check('cache bumped', re.search(r'quotation_workbench.js\?v=1C(?:2[3-9]|3\d)', wbhtml) and re.search(r'invoice_verification.js\?v=1C(?:2[3-9]|3\d)', read('web/invoice_verification.html')))
 
 # ── static: Add to Journey parity with Invoice Intelligence ──
 api = read('backend/invoice_api.py')
@@ -114,11 +114,8 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
             check('second approval refused', False)
         except board.QuotationConflict as exc:
             check('second approval refused', 'waits for the invoice' in str(exc), exc)
-        try:
-            board.decision_action(a, 'finalize', supplier_id='a', actor=coo)
-            check('COO cannot finalize by hand while waiting for the invoice', False)
-        except ValueError:
-            check('COO cannot finalize by hand while waiting for the invoice', True)
+        # 1C36: only the manager (or an administrator) finalizes by hand — the server refuses the COO
+        check('COO cannot finalize by hand', "'finalize':('manager','admin')" in srv)
         q, prev = board.finalize_from_invoice(a, 'a', coo, [{'id': 'v1', 'invoiceRef': 'SY/1'}])
         check('invoice approval finalizes the quotation', board.get_status(a) == 'Finalized' and prev == 'Manager Approved')
         check('winning supplier = invoice supplier', q['selectedSupplierId'] == 'a' and q['finalizedBy']['kind'] == 'invoice' and q['finalizedBy']['invoiceRefs'] == ['SY/1'])

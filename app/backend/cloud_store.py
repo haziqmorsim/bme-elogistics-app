@@ -348,6 +348,7 @@ def push(path, root=ROOT):
         return True
     except (StoreError, OSError, ValueError) as exc:
         _state['lastError'] = str(exc)
+        _state['pushFailed'] = True              # the next background pass sends it again
         return False
 
 
@@ -428,14 +429,26 @@ def sync(root=ROOT, only=None):
         up = down = 0
         failed = []
         try:
+            local = _local_files(root)
+            # 1C36: on the cloud server the regular pass only sends what this instance saved (no download of the
+            # whole bucket into every new instance, and only the rows of its own files are read from the database)
+            upload_only = hosted() and only is None
             with _db(root) as c:
                 c.execute(TABLE)
-                rows = {r[0]: (r[1], int(r[2])) for r in c.execute(
-                    'SELECT path,sha256,size_bytes FROM bm_cloud_files WHERE deleted_at IS NULL').fetchall()}
+                if upload_only:
+                    names = sorted(local)
+                    rows = {}
+                    for i in range(0, len(names), 500):
+                        part = names[i:i + 500]
+                        rows.update({r[0]: (r[1], int(r[2])) for r in c.execute(
+                            'SELECT path,sha256,size_bytes FROM bm_cloud_files WHERE deleted_at IS NULL AND path IN (%s)' % ','.join('?' * len(part)),
+                            tuple(part)).fetchall()})
+                else:
+                    rows = {r[0]: (r[1], int(r[2])) for r in c.execute(
+                        'SELECT path,sha256,size_bytes FROM bm_cloud_files WHERE deleted_at IS NULL').fetchall()}
                 c.commit()
-            local = _local_files(root)
             for rel, (sha, size) in rows.items():          # 1) the cache: bring back what is missing here
-                if rel in local or not _ok_path(rel) or (only and not only(rel)):
+                if upload_only or rel in local or not _ok_path(rel) or (only and not only(rel)):
                     continue
                 if rel in DATA_FILES and (Path(root) / rel).is_file():   # cloud server: placeholder or already fresh?
                     try:
@@ -690,17 +703,23 @@ def start_background(root=ROOT):
 
     def loop():
         time.sleep(5 if hosted() else 60)
+        first = True
         while True:
-            try:
-                sync(root)
-            except Exception as exc:  # noqa: BLE001 — keep the loop alive
-                _state['lastError'] = str(exc)[:300]
+            # 1C36: on the cloud server every file is sent the moment it is saved; the regular pass only runs again
+            # when a send failed (an idle instance does no work — Vercel bills its CPU and keeps it alive)
+            if not hosted() or first or _state.get('pushFailed'):
+                try:
+                    _state['pushFailed'] = False
+                    sync(root)
+                except Exception as exc:  # noqa: BLE001 — keep the loop alive
+                    _state['lastError'] = str(exc)[:300]
+            first = False
             try:
                 if backup_due(root):
                     backup_database(root)
             except Exception as exc:  # noqa: BLE001
                 _state['lastError'] = 'Weekly database copy: ' + str(exc)[:300]
-            time.sleep(SYNC_MINUTES * 60)
+            time.sleep(SYNC_MINUTES * 60 * (6 if hosted() else 1))
     threading.Thread(target=loop, daemon=True, name='bm-cloud-sync').start()
     return True
 
@@ -710,8 +729,12 @@ def hydrate_now(root=ROOT):
     if not enabled():
         return None
     try:
-        if hosted():   # cloud server: the data files and the Excel library now, the rest in the background
-            return sync(root, only=lambda rel: rel in DATA_FILES or rel.startswith('excel_source_library/'))
+        if hosted():
+            # 1C36 cloud server (Vercel starts new instances all the time and pays for every second a request waits):
+            # only the data files and the current Excel workbooks now — old workbook versions, PDFs and quotation
+            # originals are fetched the moment they are opened (ensure_local), never all at once
+            return sync(root, only=lambda rel: rel in DATA_FILES or (rel.startswith('excel_source_library/') and not (
+                rel.startswith('excel_source_library/versions/') and rel.endswith('.xlsx'))))
         return sync(root)
     except Exception as exc:  # noqa: BLE001
         _state['lastError'] = str(exc)[:300]

@@ -33,8 +33,12 @@ def _has_final_history(payload):
 
 def decision_action(doc_id,action,credential='',signature='',reason='',supplier_id='',actor=None):
     # The old approve/reject/signature endpoints are deliberately retired.
-    if action not in ('to_manager','to_coo','to_preparing','finalize'):
+    # 1C36: two levels — 1 Prepared By (send to the manager), 2 Approved By (the manager picks the winning supplier,
+    # approves, and the quotation is finalized and locked). The COO only marks a finalized quotation as reviewed.
+    if action not in ('to_manager','to_coo','to_preparing','finalize','coo_review'):
         raise ValueError('Invalid quotation workflow action')
+    if action=='coo_review':
+        return coo_review(doc_id,actor,reason)
     # V19A: no separate COO password prompt for finalization. Server still enforces the locked state.
     actor_name=audit_actor.actor_name(actor)
     now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
@@ -55,7 +59,10 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
         # 1C23: the manager approves; the COO approves the invoice later, which finalizes the quotation
         newstatus={'to_manager':'Manager Review','to_coo':'Manager Approved','to_preparing':'Preparing','finalize':'Finalized'}[action]
         if action=='finalize':
-            if previous!='COO Review':raise ValueError('Send quotation to COO Review before finalizing')
+            # 1C36: the manager approves from Manager Review (or a quotation he prepared himself); quotations that were
+            # already with the COO or waiting for an invoice under the old flow can be approved as well
+            if previous not in ('Manager Review','COO Review','Manager Approved') and not (previous=='Preparing' and (actor or {}).get('role') in ('manager','admin')):
+                raise ValueError('Send the quotation to the manager before approving it')
             suppliers=payload.get('suppliers') or []
             chosen=next((s for s in suppliers if s.get('id')==supplier_id),None)
             if not chosen or not str(chosen.get('name','')).strip():
@@ -85,6 +92,27 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
         conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',
                      (json.dumps(payload,ensure_ascii=False,separators=(',',':')),now,doc_id))
     return {'ok':True,'status':newstatus,'updatedAt':now,'quotation':payload}
+
+def coo_review(doc_id,actor,note=''):
+    """1C36: the COO marks a finalized (manager-approved) quotation as reviewed. Nothing else changes."""
+    if (actor or {}).get('role') not in ('coo','admin'):raise PermissionError('Only the COO marks an approved quotation as reviewed')
+    actor_name=audit_actor.actor_name(actor)
+    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if not row:raise KeyError('Quotation not found')
+        payload=json.loads(row[0])
+        if current_status(payload)!='Finalized':raise QuotationConflict('The COO reviews a quotation after the manager has approved it')
+        if (payload.get('cooReview') or {}).get('at'):raise QuotationConflict('Already reviewed by the COO')
+        payload['cooReview']={'by':actor_name,'at':now,'note':str(note or '').strip()[:500]}
+        history=payload.get('decisionHistory') if isinstance(payload.get('decisionHistory'),list) else []
+        history.append({'action':'coo_review','from':'Finalized','status':'Finalized','at':now,'by':actor_name,'reason':str(note or '').strip()[:500]})
+        payload['decisionHistory']=history[-150:]
+        audit_actor.log_event(conn,'quotation',doc_id,'COO_REVIEW',actor,detail={'status':'COO Reviewed'})
+        conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',
+                     (json.dumps(payload,ensure_ascii=False,separators=(',',':')),now,doc_id))
+    return {'ok':True,'status':'COO Reviewed','updatedAt':now,'quotation':payload}
 
 def finalize_from_invoice(doc_id, supplier_id, actor, invoices):
     """1C23: the COO approved the invoice(s) of this quotation in AI Verification — the quotation is finalized and
@@ -306,10 +334,13 @@ def list_docs():
                  'quotationNumber', q.p->>'quotationNumber',
                  'meta', jsonb_build_object('project', q.p->'meta'->>'project',
                                             'destination', q.p->'meta'->>'destination',
+                                            'origin', q.p->'meta'->>'origin',
                                             'customer', q.p->'meta'->>'customer'),
                  'managementDecision', q.p->'managementDecision',
                  'decisionHistory', q.p->'decisionHistory',
                  'finalizedAt', q.p->'finalizedAt',
+                 'cooReview', q.p->'cooReview',
+                 'tripId', q.p->'meta'->>'tripId',
                  'selectedSupplierId', q.p->'selectedSupplierId',
                  'createdBy', q.p->>'createdBy',
                  'createdByUserId', q.p->>'createdByUserId',
@@ -340,7 +371,7 @@ def list_docs():
                  " || coalesce((SELECT string_agg(id::text || '@' || coalesce(updated_at::text,'') || display_name, ',' ORDER BY id) FROM bm_users),''))")
     plain=lambda v:v if v is None or isinstance(v,(str,int,float)) else str(v)
     with _connect() as conn:
-        rows=snapshots.cached(conn,'quotation_library',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
+        rows=snapshots.cached(conn,'quotation_library_1c36',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
     # Old documents occasionally lack a Q-number. Backfill only when needed,
     # then read the summaries again, with the same single-statement query.
     if any(not re.fullmatch(r'Q-\d+', str((json.loads(r[3]).get('quotationNumber') or ''))) for r in rows):
@@ -357,8 +388,12 @@ def list_docs():
                     'selectedSupplierId':d.get('selectedSupplierId',''),
                     'id':doc_id,'project':meta.get('project',''),
                     'destination':meta.get('destination',''),
+                    'origin':meta.get('origin',''),
                     'customer':meta.get('customer',''),
                     'status':current_status(d),
+                    'cooReviewed':bool((d.get('cooReview') or {}).get('at')) if isinstance(d.get('cooReview'),dict) else False,
+                    'cooReviewedBy':(d.get('cooReview') or {}).get('by','') if isinstance(d.get('cooReview'),dict) else '',
+                    'tripId':d.get('tripId') or '',
                     'suppliers':d.get('suppliersCount',0),
                     'sections':d.get('sectionsCount',0),
                     'createdAt':created,'updatedAt':updated,
@@ -390,6 +425,7 @@ def duplicate_doc(doc_id,actor=None):
     for key in ('sourceImportKey','enteredProjectText','basedOn'):   # lineRounding stays: same arithmetic as the original
         meta.pop(key,None)
     meta['project']=(meta.get('project') or 'Untitled')+' - Copy'
+    dup.pop('cooReview',None)   # 1C36
     for key in ('quotationNumber','finalizedAt','selectedSupplierId','_dbRevision','requestedQuotationNumber','createdAt','createdBy','createdByUserId'):
         dup.pop(key,None)
     dup['status']='Preparing';dup['managementDecision']={'status':'Preparing'};dup['approvals']={};dup['decisionHistory']=[]

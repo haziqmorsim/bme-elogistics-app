@@ -188,3 +188,8 @@ tr.qa-lowconf td.qa-line b{text-decoration:underline dotted rgba(251,191,36,.7)}
 .qa-fill small{color:var(--qx-ink-3);font-size:10.5px}
 html[data-theme="light"] .qa-fill>b{color:#0369a1}
 #qaMailSrc{margin-top:6px}
+/* 1C36: a supplier quotation already used in another quotation */
+#qaFileInfo.qa-dup{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(248,113,113,.55);background:rgba(239,68,68,.12);color:#fecaca;font-size:12.5px}
+#qaFileInfo.qa-dup b{color:#fca5a5;font-size:13px}
+html[data-theme="light"] #qaFileInfo.qa-dup{background:#fef2f2;border-color:#fca5a5;color:#7f1d1d}
+html[data-theme="light"] #qaFileInfo.qa-dup b{color:#b91c1c}

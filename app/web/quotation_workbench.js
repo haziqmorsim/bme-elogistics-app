@@ -228,7 +228,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>';const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`})()}</td>
  <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}</small></td>
  <td class="quotation-numeric">${suppliers}</td><td class="quotation-numeric">${sections}</td>
- <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status||'Preparing')}</span></td>
+ <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ COO Reviewed</span>`:''}</td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
  <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled quotation')}">Open / Edit</button><button type="button" data-copy="${esc(x.id)}" aria-label="Duplicate ${esc(x.project||'Untitled quotation')}">Duplicate</button><button type="button" class="danger" data-del="${esc(x.id)}" aria-label="Delete ${esc(x.project||'Untitled quotation')}" hidden>Delete</button></div></td>
@@ -281,7 +281,7 @@ function supplementMp0815Header(d){
  if(/^\d{2}[\/.-]\d{2}[\/.-]\d{4}$/.test(String(d.meta.date||''))){d.meta.date=toInputDate(d.meta.date);updated=true;}
  return updated;
 }
-function openEditor(d){reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';syncProjectInputs(d.meta);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();status('Saved in database',true);if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
+function openEditor(d){reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';syncProjectInputs(d.meta);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.tab=0;setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
 function changed(){revision++;dirty=true;refreshWorkflow();status('Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),900)}
 async function save(){if(!doc)return false;if(busy){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;save()},400);return false;}clearTimeout(saveTimer);saveTimer=null;busy=true;const at=revision;const snapshot=JSON.stringify(doc);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:snapshot});refreshPresetLists(saved.presets);doc._dbRevision=saved.updatedAt;if(saved.quotationNumber){doc.quotationNumber=saved.quotationNumber;$('#editorQuoteNumber').textContent=saved.quotationNumber;}if(saved.status&&doc.managementDecision?.status!==saved.status){doc.managementDecision={status:saved.status};doc.status=saved.status;refreshManagementStatus();}if(at===revision){dirty=false;status('Saved in database',true)}else{dirty=true;status('Saving newer changes…');saveTimer=setTimeout(()=>{saveTimer=null;save()},250)}return true;}catch(e){dirty=true;status('Not saved: '+e.message);toast('Quotation not saved. Export JSON as backup.');return false;}finally{busy=false;}}
 // V157A: quotations imported from Excel add the unrounded line amounts like Excel does
@@ -688,7 +688,7 @@ function renderFeeContext(){captureFeeContext();const family=contextFamily(),cfg
  const val=String(vals[key]||'');return `<label>${esc(label)}${type==='select'?`<select data-fee-context="${key}" data-family="${family}">${options.map(x=>`<option value="${esc(x)}" ${x===val?'selected':''}>${esc(x||'Not specified')}</option>`).join('')}</select>`:`<input data-fee-context="${key}" data-family="${family}" maxlength="300" value="${esc(val)}" placeholder="${esc(options)}">`}</label>`;
  }).join('');}
 function openFeeDetails(id){if(doc?.managementDecision?.status==='Finalized'||doc?.managementDecision?.status==='Approved')return toast('Finalized quotation is read-only. Duplicate to revise.');const f=findFee(id);if(!f)return;activeFee=id;pendingImages=Array.isArray(f.row.images)?f.row.images.map(x=>({...x})):[];$('#feeModalTitle').textContent=f.row.name||'Fee details';$('#detailFeeName').value=f.row.name||'';$('#detailFeeType').innerHTML=CATS.map(x=>`<option value="${esc(x)}" ${x===f.sec.name?'selected':''}>${esc(x)}</option>`).join('');$('#detailFeeType').value=f.sec.name;if(!CATS.includes(f.sec.name))$('#detailFeeType').insertAdjacentHTML('afterbegin',`<option value="${esc(f.sec.name)}" selected>${esc(f.sec.name)}</option>`);
-$('#detailExplanation').value=f.row.explanation||'';$('#detailTonnage').innerHTML=['','1T','3T','5T','10T','13T','15T','20T','25T','30T','35T'].map(x=>`<option value="${x}" ${f.row.tonnage===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailLength').innerHTML=['','14FT','15FT','17FT','20FT','24FT','30FT','40FT','45FT'].map(x=>`<option value="${x}" ${f.row.lengthFt===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailContainer').innerHTML=['','20GP','20DG','40HC','40FR','40FT','LCL','BARGE','OTHER'].map(x=>`<option value="${x}" ${f.row.container===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailMeasurement').value=f.row.measurement||'';$('#detailEvidence').value=f.row.evidence||'';draftContext=(f.row.extraDetails && typeof f.row.extraDetails==='object' && !Array.isArray(f.row.extraDetails))?JSON.parse(JSON.stringify(f.row.extraDetails)):{};renderEvidenceGallery(f.row);$('#feeContextFields').innerHTML='';setFields();prepareDialog('#feeModal');$('#detailFeeName').focus();}
+$('#detailExplanation').value=f.row.explanation||'';const withCur=(list,v)=>v&&!list.includes(v)?[...list,v]:list;$('#detailTonnage').innerHTML=withCur(['','1T','3T','5T','10T','13T','15T','20T','25T','30T','35T','40T','50T','60T','80T','100T'],f.row.tonnage).map(x=>`<option value="${x}" ${f.row.tonnage===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailLength').innerHTML=withCur(['','10FT','14FT','15FT','17FT','20FT','24FT','30FT','40FT','45FT','48FT'],f.row.lengthFt).map(x=>`<option value="${x}" ${f.row.lengthFt===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailContainer').innerHTML=withCur(['','20GP','20DG','40GP','40HC','40FR','40FT','LCL','BARGE','Low loader','Crane','Forklift','Lorry crane (HIAB)','OTHER'],f.row.container).map(x=>`<option value="${x}" ${f.row.container===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailMeasurement').value=f.row.measurement||'';$('#detailEvidence').value=f.row.evidence||'';draftContext=(f.row.extraDetails && typeof f.row.extraDetails==='object' && !Array.isArray(f.row.extraDetails))?JSON.parse(JSON.stringify(f.row.extraDetails)):{};renderEvidenceGallery(f.row);$('#feeContextFields').innerHTML='';setFields();prepareDialog('#feeModal');$('#detailFeeName').focus();}
 function setFields(){const t=($('#detailFeeType').value+' '+$('#detailFeeName').value).toLowerCase();$('#vehicleDetails').hidden=!/transport|land to land|haulage|trucking|delivery|crane|low loader|lorry/i.test(t);$('#containerDetails').hidden=!/ocean|freight|container|port to port|thc|terminal|jetty/i.test(t);renderFeeContext();}
 function closeFee(){pendingImages=[];draftContext={};activeFee=null;$('#feeModal').hidden=true;}
 function renderEvidenceGallery(row){if(!row)return;const list=pendingImages;$('#detailImageGallery').innerHTML=list.map((x,i)=>`<div class="evidence-tile"><img src="${esc(x.data)}" alt="${esc(x.name||'Evidence image')}"><span title="${esc(x.name)}">${esc(x.name)}</span><button type="button" data-remove-image="${i}" aria-label="Remove evidence image">Remove</button></div>`).join('')||'<small>No evidence attached.</small>'}
@@ -700,6 +700,8 @@ $('#detailImageGallery').addEventListener('click',e=>{const b=e.target.closest('
 function refreshManagementStatus(){
  if(!doc)return;
  const stage=doc.finalizedAt||doc.managementDecision?.status==='Approved'?'Finalized':(doc.managementDecision?.status||'Preparing');
+ // 1C36: two levels — the manager approves (finalize & lock); 'Manager Approved' / 'COO Review' are older stages that
+ // the manager can still approve
  const waiting=stage==='Manager Approved',locked=stage==='Finalized'||waiting;
  const panel=$('#quoteEditor');
  panel.classList.toggle('management-locked',locked);
@@ -713,23 +715,32 @@ function refreshManagementStatus(){
  panel.querySelectorAll('button').forEach(el=>{
   if(el.id==='quotationMoreActions'||el.id==='duplicateQuotation'||el.id==='backLibrary'||el.id==='worksheetExit'||el.id==='worksheetExpand'||el.id==='sheetMoveLeft'||el.id==='sheetMoveRight'||el.id==='sheetZoomOut'||el.id==='sheetZoomIn'||el.id==='exportJson'||el.id==='exportCsv'||el.id==='printQuotation'||el.id==='historyToggle'||el.id==='checkPriceHistory'||el.dataset.jump)return;
   if(el.closest('#quoteEditor') && !el.closest('#historyPricePanel'))el.disabled=locked;
+  if(el.id==='cooReviewQuotation'||el.id==='finalizeQuotation'&&waiting)el.disabled=false;   // 1C36: set below
  });
- $('#finalizeQuotation').disabled=locked||stage!=='COO Review';
+ const role=window.BM_CURRENT_ROLE||'';
+ const canApprove=['Manager Review','COO Review','Manager Approved'].includes(stage)||(stage==='Preparing'&&['manager','admin'].includes(role));
+ $('#finalizeQuotation').disabled=stage==='Finalized'||!canApprove;
+ if(waiting)$('#finalSupplierSelect').disabled=false;
+ $('#finalizeQuotation').title=stage==='Preparing'&&!['manager','admin'].includes(role)?'Send it to the manager first':'';
  $('#sendManager').disabled=locked;
  $('#sendCoo').disabled=locked;
  $('#returnPrepare').disabled=locked&&!waiting;$('#cooSendBack').disabled=locked;
+ const review=doc.cooReview||null,cooBtn=$('#cooReviewQuotation'),cooState=$('#cooReviewState');
+ if(cooBtn){cooBtn.disabled=stage!=='Finalized'||!!review?.at;cooBtn.textContent=review?.at?'✓ COO Reviewed':'✓ Mark as COO Reviewed';}
+ if(cooState)cooState.textContent=review?.at?`Reviewed by ${review.by||'the COO'} · ${String(review.at).slice(0,10)}`:stage==='Finalized'?'Approved by the manager — press the button after you have looked through it.':'Waiting for the manager to approve it.';
+ if(stage==='Finalized')$('#finalStatus').textContent+=review?.at?` · ✓ COO Reviewed by ${review.by||'COO'}`:' · waiting for COO review';
  $('#returnPrepare').textContent=waiting?'↺ Withdraw approval · back to Preparing':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
 }
 async function workflowAction(action){
  if(!doc)return;
- if(dirty&&!(await save()))return;
+ if(dirty&&action!=='coo_review'&&!(await save()))return;
  let credential='',supplier_id='',reason='';
  if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(!reason && !['coo','admin'].includes(window.BM_CURRENT_ROLE||''))reason=String(prompt('Reason for returning quotation for revision:')||'').trim();if(reason.length<10)return toast('Please give a reason (at least 10 characters) before sending back.');}
  if(action==='finalize'){
   supplier_id=$('#finalSupplierSelect').value;
   const selected=doc.suppliers.find(s=>s.id===supplier_id);
   if(!selected||!String(selected.name||'').trim())return toast('Select a named supplier first');
-  if(!confirm(`FINAL LOCK ${doc.quotationNumber||''} with ${selected.name}? This cannot be edited afterward. Duplicate to make a revision.`))return;
+  if(!confirm(`APPROVE and LOCK ${doc.quotationNumber||''} with ${selected.name}? This cannot be edited afterward. Duplicate to make a revision.`))return;
   // V19A: no browser credential prompt; finalization remains an explicit confirm action.
  }
  try{
@@ -805,6 +816,7 @@ $('#sendCoo').onclick=()=>workflowAction('to_coo');
 $('#returnPrepare').onclick=()=>workflowAction('to_preparing');
 $('#cooSendBack').onclick=()=>workflowAction('to_preparing');
 $('#finalizeQuotation').onclick=()=>workflowAction('finalize');
+$('#cooReviewQuotation').onclick=()=>workflowAction('coo_review');
 $('#finalSupplierSelect').addEventListener('focus',()=>{if(doc)refreshManagementStatus()});
 function addFee(sectionId,name=''){if(doc?.managementDecision?.status==='Finalized'||doc?.managementDecision?.status==='Approved')return;const s=doc.sections.find(x=>x.id===sectionId);if(!s)return;if(s.rows.length>=200)return toast('Maximum 200 fee rows per section');const fee=rowFactory(name);s.rows.push(fee);renderSections();renderTotals();changed();const inp=$(`[data-name="${fee.id}"]`);inp?.focus();}
 // Direct Add fee: create a blank fee immediately, without asking for a section.
@@ -1214,10 +1226,14 @@ for(const [button,step] of [['#sheetMoveLeft',-1],['#sheetMoveRight',1]])$(butto
  scroller.scrollLeft=Math.max(0,Math.min(scroller.scrollWidth-scroller.clientWidth,scroller.scrollLeft+step*supplierWidth));
 });
 // Keep worksheet reconciliation status visible while a quote is being reviewed.
-function refreshVisibleInvoiceStatus(){
+// 1C36: every minute, and only while someone is working on it (an idle open quotation does not keep the cloud server busy)
+let wbLastUse=Date.now();['pointerdown','keydown','wheel','touchstart'].forEach(ev=>addEventListener(ev,()=>{wbLastUse=Date.now()},{passive:true,capture:true}));
+function refreshVisibleInvoiceStatus(e){
+ let used=wbLastUse;try{if(window.parent!==window&&window.parent.BMLastUse)used=Math.max(used,window.parent.BMLastUse())}catch(_){}
+ if(!e&&Date.now()-used>4*60000)return;
  if(doc&&document.visibilityState==='visible'&&!$('#quoteEditor').hidden)refreshReconciliationMarks();
 }
-setInterval(refreshVisibleInvoiceStatus,12000);
+setInterval(()=>refreshVisibleInvoiceStatus(),60000);
 window.addEventListener('focus',refreshVisibleInvoiceStatus);
 document.addEventListener('visibilitychange',refreshVisibleInvoiceStatus);
 // V77A: move the entire fee object (including ALL supplier bids), never only the description.
@@ -1616,9 +1632,41 @@ async function checkHistoricalPrice(){
  }catch(err){clearInterval(tick);result.textContent=err.name==='AbortError'?'Price history did not answer within 60 s — the database may be slow or offline. Press “Compare with history” to try again.':'Price history unavailable: '+err.message}
  finally{clearInterval(tick);clearTimeout(stop);checkHistoricalPrice.busy=false;if(btn)btn.disabled=false;}
 }
+// 1C36 · History Graph: each supplier's earlier price for this route (either direction) and lorry type, one supplier at a time
+const HG={tab:0,band:false,cache:new Map(),chart:null,seq:0};
+function hgLorries(){
+ if(!doc||!window.BMLorry)return [];const out=[];const seen=new Set();
+ const add=t=>{const sp=BMLorry.parse(t);if(!sp.known)return;const k=BMLorry.key(sp);if(seen.has(k))return;seen.add(k);out.push(sp)};
+ String(doc.meta?.lorry||'').split(/[·,;\/]|\band\b/i).forEach(t=>add(t.replace(/[×x]\s*\d+\s*$/i,'')));
+ for(const sec of doc.sections||[])for(const r of sec.rows||[]){const spec=[r.tonnage,r.lengthFt,r.container].filter(Boolean).join(' ');if(BMLorry.parse(spec).known)add(spec);else if(/transport|lorry|truck|haulage|trailer|low\s*loader/i.test(r.name||''))add(r.name)}
+ return out}
+function hgCurrent(spec){
+ const cur={};const k=BMLorry.key(spec);
+ for(const sec of doc.sections||[])for(const r of sec.rows||[]){const rs=BMLorry.parse([r.tonnage,r.lengthFt,r.container].filter(Boolean).join(' '));const rk=rs.known?BMLorry.key(rs):BMLorry.key(BMLorry.parse(r.name||''));if(rk!==k)continue;
+  for(const sup of doc.suppliers||[]){const b=r.bids?.[sup.id];const v=b?Number(String(b.rate||'').replace(/,/g,'')):NaN;if(sup.name&&v>0&&cur[sup.name]==null)cur[sup.name]=Math.round(v*(Number(b.fx)||1)*100)/100}}
+ return cur}
+async function renderHistoryGraph(){
+ const box=$('#hgChart'),tabs=$('#hgLorries');if(!box||!tabs||!doc||$('#historyBody').hidden)return;
+ if(!window.BMLorry||!window.BMHistoryChart){box.innerHTML='';return}
+ const ls=hgLorries();const o=String(doc.meta?.origin||'').trim(),d=String(doc.meta?.destination||'').trim();
+ if(HG.tab>=ls.length)HG.tab=0;
+ tabs.innerHTML=ls.map((l,i)=>`<button type="button" role="tab" aria-selected="${i===HG.tab}" class="${i===HG.tab?'on':''}" data-hg="${i}">${esc(l.label)}</button>`).join('');
+ tabs.querySelectorAll('[data-hg]').forEach(b=>b.onclick=()=>{HG.tab=+b.dataset.hg;renderHistoryGraph()});
+ if(!ls.length){box.innerHTML='<div class="hg-hint">Add the <b>Lorry</b> (e.g. 20T 40ft) in the project header, or the tonnage and feet on a Transport row, to see its price history.</div>';return}
+ if(!o||!d){box.innerHTML='<div class="hg-hint">Fill in <b>Origin</b> and <b>Destination</b> to see the price history of this route.</div>';return}
+ const spec=ls[HG.tab];const q=new URLSearchParams({origin:o,destination:d,lorry:spec.label,band:HG.band?'4':'0',exclude:doc.quotationNumber||''});
+ const key=q.toString();const seq=++HG.seq;
+ if(!HG.cache.has(key)){box.innerHTML='<div class="hg-hint">Loading price history…</div>';
+  try{const r=await fetch('/api/quotation-trips/history?'+key,{credentials:'same-origin',cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Price history not available');HG.cache.set(key,j)}
+  catch(e){if(seq===HG.seq)box.innerHTML=`<div class="hg-hint bad">${esc(e.message)}</div>`;return}}
+ if(seq!==HG.seq)return;
+ HG.chart=BMHistoryChart.mount(box,{data:HG.cache.get(key),current:hgCurrent(spec),onBand:v=>{HG.band=v;renderHistoryGraph()}});
+}
+document.addEventListener('change',e=>{if(e.target.matches?.('[data-meta="origin"],[data-meta="destination"],[data-meta="lorry"]'))setTimeout(renderHistoryGraph,50)});
 $('#historyToggle').addEventListener('click',()=>{
  const body=$('#historyBody'),toggle=$('#historyToggle'),open=body.hidden;
  body.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+ if(open)setTimeout(renderHistoryGraph,0);
  toggle.innerHTML=open?'Collapse history <span aria-hidden="true">▴</span>':'Expand history <span aria-hidden="true">▾</span>';
  $('#historyPricePanel').classList.toggle('history-collapsed',!open);
 });
@@ -2614,7 +2662,29 @@ function qaBuildPlan(keepEdits){
   const sec=QAE.suggestSection(l,doc.sections);p.newSec=sec.id?sec.id:'name:'+sec.name;
   if(prev){for(const k of ['use','action','rowId','newSec'])if(prev.edited[k]){p[k]=prev[k];p.edited[k]=true;}}
   qaFillDefaults(p,l,sid,prev);return p;});
+ try{qaLorryFit(rows,sid,old)}catch(_){}
  qaRender();
+}
+// 1C36: a supplier quotation lists several lorry sizes ("40 ft, below 22T 1,000", "24 ft, below 10T 800") — each
+// lorry row of this quotation (tonnage + feet) takes the size that fits: same length, carries at least the tonnes,
+// the closest size, then the lowest price. Sizes no row asks for are left unticked (tick one to use it).
+function qaLorryFit(rows,sid,old){
+ if(!window.BMLorry)return;
+ const want=rows.map(x=>{const r=x.row||x;let spec=BMLorry.parse([r.tonnage,r.lengthFt,r.container].filter(Boolean).join(' '));if(!spec.known)spec=BMLorry.parse(r.name||'');return {r,spec}}).filter(x=>x.spec.known&&(x.spec.sized||(x.spec.kind&&x.spec.kind!=='lorry')));
+ if(!want.length)return;
+ const offers=QA.lines.map((l,i)=>{let spec=BMLorry.parse((l.description||'')+' '+(l.eqTag||''));const sr=BMLorry.parse(l.raw||'');if(sr.known&&(spec.feet==null||spec.tonnes==null)&&(sr.feet!=null||sr.tonnes!=null))spec={...sr,feet:sr.feet??spec.feet,tonnes:sr.tonnes??spec.tonnes,label:sr.label};return spec.known&&l.rate!=null&&!l.status?{i,spec,rate:l.rate,label:spec.label,extra:/\b(additional|extra|per\s+drop|waiting|detention|overnight|standby)\b/i.test(l.description||'')}:null}).filter(Boolean);
+ if(!offers.length)return;
+ const taken=new Set();
+ for(const w of want){
+  const best=BMLorry.ranked(w.spec,offers.filter(o=>!taken.has(o.i)))[0];if(!best)continue;
+  const p=QA.plan[best.i];if(p.edited.rowId||p.edited.use)continue;
+  taken.add(best.i);p.action='match';p.rowId=w.r.id;p.use=true;p.kind=best.fit.score===100?'exact':'good';p.score=best.fit.score/100;
+  p.why=`Lorry ${best.label} for “${(w.r.name||'').slice(0,40)}”${best.fit.why?' — '+best.fit.why:''}`;
+  qaFillDefaults(p,QA.lines[best.i],sid,old[best.i]&&old[best.i].sig===QA.lines[best.i].description?old[best.i]:null);
+ }
+ for(const o of offers){if(taken.has(o.i)||o.extra)continue;const p=QA.plan[o.i];if(p.edited.use||p.edited.rowId)continue;
+  if(p.action==='match'&&want.some(w=>w.r.id===p.rowId)){p.action='skip';p.use=false;p.why='Another lorry size — not one of this quotation’s lorries'}
+  else if(p.action==='new'){p.use=false;p.why='Another lorry size — not one of this quotation’s lorries (tick it to add it)'}}
 }
 function qaFillDefaults(p,l,sid,prev){
  const row=p.action==='match'&&p.rowId?flatRows().find(x=>x.r.id===p.rowId)?.r:null;
@@ -2779,7 +2849,12 @@ async function qaReadFile(f){
  const poll=setInterval(async()=>{try{const r=await fetch('/api/scan/progress?job='+job,{credentials:'same-origin'});const p=r.ok?await r.json():null;
    if(live&&p&&p.stage&&p.pages)info.textContent=`Reading ${f.name} — ${p.stage==='ocr'?'OCR · ':''}${Math.min(p.pages,p.page||0)} of ${p.pages} page${p.pages>1?'s':''} read…`}catch(_){}},900);
  try{const buf=await f.arrayBuffer();
-  const d=await api('/supplier-quote/extract',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(f.name),'X-Scan-Job':job},body:buf});
+  const d=await api('/supplier-quote/extract',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(f.name),'X-Scan-Job':job,'X-Quotation-Id':doc?.id||''},body:buf});
+  // 1C36: one supplier quotation is used for one quotation only (same file, or same quotation number)
+  QA.source=null;
+  if(d.usedBefore&&d.usedBefore.length){const u=d.usedBefore[0];live=false;clearInterval(poll);
+   const e=Error(`Duplicate quotation — this supplier quotation${u.quoteRef?' ('+u.quoteRef+')':''} was already used in ${u.quotationNumber||'another quotation'}${u.project?' · '+u.project:''} on ${String(u.usedAt||'').slice(0,10)} (${u.match||'same file'}). It cannot be used again.`);e.duplicate=u;throw e}
+  if(d.sha||d.quoteRef)QA.source={sha:d.sha||'',ref:d.quoteRef||'',name:f.name};
   await qaFillAlternates(d,f.name,info);
   live=false;clearInterval(poll);
   if(d.kind==='email'){let ai=null;
@@ -2805,7 +2880,11 @@ async function qaReadFile(f){
   const sel=$('#qaDraft');sel.innerHTML=QA.drafts.map((x,i)=>`<option value="${i}">${esc(x.supplier||'Supplier '+(i+1))} · ${x.lines.length} lines${x.totalNet?` · RM ${MONEY(x.totalNet)}`:''}</option>`).join('');sel.hidden=QA.drafts.length<2;
   info.textContent=`${f.name} · ${d.kind==='pdf'?'PDF (OCR suggestions — check every amount)':'Excel'} · ${QA.drafts.length>1?QA.drafts.length+' supplier columns — choose one':QA.drafts[0].lines.length+' lines'}`;
   qaUseDraft(0);
- }catch(err){info.textContent=err.message;info.className='qa-bad';}
+ }catch(err){
+  if(err.duplicate){const u=err.duplicate;QA.lines=[];QA.plan=[];QA.doc=null;QA.source=null;try{qaRender()}catch(_){}
+   info.className='qa-bad qa-dup';info.innerHTML=`<b>⛔ Duplicate quotation — it cannot be used again</b><span>${esc(f.name)}${u.quoteRef?' · Ref '+esc(u.quoteRef):''} was already used in <b>${esc(u.quotationNumber||'another quotation')}</b>${u.project?' · '+esc(u.project):''} on ${esc(String(u.usedAt||'').slice(0,10))} (${esc(u.match||'same file')}). Each supplier quotation can be used for one quotation only.</span>`;
+   toast(`Duplicate quotation — already used in ${u.quotationNumber||'another quotation'}`);try{$('#qaApply').disabled=true}catch(_){}}
+  else{info.textContent=err.message;info.className='qa-bad';}}
  finally{live=false;clearInterval(poll)}
 }
 // V165A: an Outlook e-mail — the quote may be the body text, an attached PDF / Excel, or a picture pasted in the mail
@@ -2990,7 +3069,7 @@ async function qaOpen(){
  if(!doc)return;if(window.BM_QUOTATION_CAN_EDIT===false)return toast('Quotation Edit access is required to change supplier rates.');if(qxLocked())return toast('This quotation is finalized — reopen it before changing rates.');
  const m=qaDialog();QA.lines=[];QA.plan=[];QA.drafts=null;QA.doc=null;QA.mail=null;QA.fill={};$('#qaMailSrc')&&($('#qaMailSrc').hidden=true);QA.gap=new Map();QA.supplierHint='';QA.supplierHintManual=false;QA.targetManual=false;
  $('#qaText').value='';$('#qaFileInfo').textContent='';$('#qaDraft').hidden=true;
- m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
+ QA.source=null;m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
  qaFillTargets(false);qaRender();
  await qaLoadAliases();qaRenderLearned();
  if(QA.lines.length)qaBuildPlan(true);
@@ -3018,8 +3097,19 @@ window.bmQuotationFromFiles=async function(files){
  await create();if(!doc)throw Error('The new quotation could not be opened');
  QA.queue=files;QA.queueAt=0;QA.queueTotal=files.length;qaNextQueued();
 };
+async function qaRegisterSource(supplierName){
+ // 1C36: the supplier quotation now belongs to this quotation; refused when another quotation took it meanwhile
+ const src=QA.source;if(!src||!doc)return true;
+ try{await api('/../quotation-trips/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quotationId:doc.id,tripId:doc.meta?.tripId||'',quotes:[{sha:src.sha,ref:src.ref,supplier:supplierName||''}]})});return true}
+ catch(e){toast(e.message);return false}
+}
+// the supplier's own quotation number printed on it (same rule as trip_requests.quote_ref on the server)
+function qaQuoteRef(text){const t=String(text||'');for(const re of [/(?:ref(?:erence)?\s*no|quot(?:ation|e)\s*(?:no|number|ref)|our\s*ref|q(?:uote|tn)\s*#)\s*\.?\s*[:#.]?\s*([A-Z0-9][A-Z0-9/\-().]{3,30})/i,/\bquotation\s*[:#]\s*([A-Z0-9][A-Z0-9/\-().]{3,30})/i]){const m=re.exec(t);if(m){const r=m[1].replace(/^[ .()]+|[ .()]+$/g,'');if(/\d/.test(r)&&!/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(r))return r}}return ''}
 function qaApply(){
  if(!doc||qxLocked())return;
+ if(!QA.source&&!QA.sourceOk){const ref=qaQuoteRef($('#qaText')?.value||'');const n=ref.toUpperCase().replace(/[^A-Z0-9]/g,'');if(n.length>=6&&/[A-Z]/.test(n)&&/\d/.test(n))QA.source={sha:'',ref,name:'pasted text'}}
+ if(QA.source&&!QA.sourceOk){const nm=($('#qaNewName')?.value||'').trim()||(doc.suppliers.find(s=>s.id===qaTargetSid())||{}).name||'';
+  qaRegisterSource(nm).then(ok=>{if(ok){QA.sourceOk=true;try{qaApply()}finally{QA.sourceOk=false}}});return}
  const P=QA.plan.map((p,i)=>({p,l:QA.lines[i]})).filter(x=>x.p.use&&x.p.action!=='skip');
  if(!P.length)return toast('Choose at least one line to apply');
  const curs=[...new Set(P.map(x=>x.l.currency).filter(c=>c&&c!=='MYR'))];

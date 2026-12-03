@@ -736,6 +736,7 @@ def create(data,actor):
 
 # Four-stage approval: OCR -> user review -> manager -> COO. These decisions
 # are separate from any Journey / ACTUAL posting or invoice payment approval.
+APPROVER_ROLES=('manager','admin')   # 1C36: who decides fees and approves an invoice review (was the COO)
 WORKFLOW_STAGES=('USER_REVIEW','MANAGER_REVIEW','COO_REVIEW','COO_APPROVED','RETURNED_USER','RETURNED_MANAGER')
 
 def _stage(rec):
@@ -804,15 +805,20 @@ def _user_exception_needed(line, quote):
     return False
 
 def transition_review(rid, action, data, actor):
-    if action not in ('user_complete','manager_submit','return_user','return_manager','coo_finalize'):
+    if action not in ('user_complete','manager_submit','return_user','return_manager','coo_finalize','coo_review'):
         raise ValueError('Unknown review action')
     role=_workflow_actor(actor)
+    if action=='coo_review':
+        return coo_review(rid,actor,(data or {}).get('reason') or '')
+    # 1C36: two levels. 1 Prepared By (user) → 2 Approved By (manager: decides every fee and approves, which finalizes
+    # it). Internally the approval step keeps its old name COO_REVIEW / COO_APPROVED so older records keep working; the
+    # COO only marks an approved invoice as reviewed (coo_review). MANAGER_REVIEW / RETURNED_MANAGER are old stages.
     rules={
-      'user_complete':(('USER_REVIEW','RETURNED_USER'),('user','admin'),'MANAGER_REVIEW'),
+      'user_complete':(('USER_REVIEW','RETURNED_USER'),('user','manager','admin'),'COO_REVIEW'),
       'manager_submit':(('MANAGER_REVIEW','RETURNED_MANAGER'),('manager','admin'),'COO_REVIEW'),
-      'return_user':(('MANAGER_REVIEW','RETURNED_MANAGER'),('manager','admin'),'RETURNED_USER'),
-      'return_manager':(('COO_REVIEW','COO_APPROVED'),('coo','admin'),'RETURNED_MANAGER'),
-      'coo_finalize':(('COO_REVIEW',),('coo','admin'),'COO_APPROVED')}
+      'return_user':(('MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW'),('manager','admin'),'RETURNED_USER'),
+      'return_manager':(('COO_REVIEW','COO_APPROVED'),('manager','admin'),'RETURNED_USER'),
+      'coo_finalize':(('COO_REVIEW',),APPROVER_ROLES,'COO_APPROVED')}
     stages, roles, next_stage=rules[action]
     if role not in roles:raise PermissionError('Role not permitted for this review transition')
     reason=str((data or {}).get('reason') or '').strip()
@@ -871,10 +877,31 @@ def transition_review(rid, action, data, actor):
         rec.setdefault('events',[]).append(entry)
         if action=='user_complete':rec['userReviewedAt']=now;rec['userReviewedBy']=who
         if action=='manager_submit':rec['managerReviewedAt']=now;rec['managerReviewedBy']=who
-        if action=='coo_finalize':rec['cooApprovedAt']=now;rec['cooApprovedBy']=who
+        if action=='coo_finalize':rec['cooApprovedAt']=now;rec['cooApprovedBy']=who;rec['approvedByRole']=role
+        if next_stage=='RETURNED_USER':rec.pop('cooReviewedAt',None);rec.pop('cooReviewedBy',None)
         conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
         audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_'+action.upper(),actor,
                               detail={'from':current,'to':next_stage,'reason':reason})
+        conn.commit()
+    return rec
+
+def coo_review(rid, actor, note=''):
+    """1C36: the COO marks an approved invoice review as reviewed. Nothing else changes."""
+    if _workflow_actor(actor) not in ('coo','admin'):raise PermissionError('Only the COO marks an approved invoice as reviewed')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0])
+        if _stage(rec)!='COO_APPROVED':raise ValueError('The COO reviews an invoice after the manager has approved it')
+        if rec.get('cooReviewedAt'):raise ValueError('Already reviewed by the COO')
+        now=utc();who=audit_actor.actor_name(actor)
+        rec['cooReviewedAt']=now;rec['cooReviewedBy']=who
+        entry={'action':'COO_REVIEW','from':'COO_APPROVED','to':'COO_APPROVED','at':now,'by':who,'reason':str(note or '').strip()[:500]}
+        rec.setdefault('workflowHistory',[]).append(entry);rec['workflowHistory']=rec['workflowHistory'][-100:]
+        rec.setdefault('events',[]).append(entry)
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_COO_REVIEW',actor,detail={'stage':'COO_APPROVED'})
         conn.commit()
     return rec
 
@@ -928,8 +955,8 @@ def confirm_clean_matches(rid, actor):
     Each individual decision still passes confirm_quote_fee and retains a per-line
     audit record; mismatched fees or transport evidence are never bulk-approved.
     """
-    if actor.get('role') not in ('coo','admin'):
-        raise PermissionError('Only COO/Admin can confirm quotation reconciliation')
+    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+        raise PermissionError('Only the Manager or Admin can confirm quotation reconciliation')
     rec=get_record(rid)
     if _stage(rec)!='COO_REVIEW':
         raise ValueError('Only submitted COO reviews allow bulk fee confirmation')
@@ -1085,8 +1112,8 @@ def quote_fingerprint(quote_row):
 
 def reopen_quote_fee(rid, line_id, data, actor):
     """Reopen a quote-only decision, preserving the previous sign-off in audit."""
-    if actor.get('role') not in ('coo','admin'):
-        raise PermissionError('Only COO/Admin can reopen a confirmed reconciliation')
+    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+        raise PermissionError('Only the Manager or Admin can reopen a confirmed reconciliation')
     reason=str((data or {}).get('reason') or '').strip()
     if not 10<=len(reason)<=1000:
         raise ValueError('Provide a reason for reopening (10–1000 characters)')
@@ -1183,8 +1210,8 @@ def confirm_quote_fee(rid, line_id, data, actor):
     The previously used confirm-and-post endpoint is disabled at the HTTP layer.
     Approval is stored only in bm_invoice_verifications with an audit event.
     """
-    if actor.get('role') not in ('coo', 'admin'):
-        raise PermissionError('Only COO/Admin can confirm reconciliation')
+    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+        raise PermissionError('Only the Manager or Admin can confirm reconciliation')
     if not isinstance(data,dict) or data.get('acknowledge') is not True:
         raise ValueError('Review PDF, amount, quotation comparison and exceptions before confirming')
     with db.connect(DB, timeout=20) as conn:
@@ -1287,8 +1314,8 @@ def flag_line(rid,line_id,data,actor):
 
     Flagging NEVER posts ACTUAL and is safe even when OCR returned empty NET.
     """
-    if actor.get('role') not in ('admin','coo'):
-        raise PermissionError('COO or Admin only')
+    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+        raise PermissionError('Manager or Admin only')
     reason=str((data or {}).get('reason') or '').strip()
     if len(reason)<10 or len(reason)>1500:
         raise ValueError('Provide a concrete flag reason (10–1500 characters)')
@@ -1679,8 +1706,8 @@ def post_to_journey(rid, data, actor):
 # ───────────────────────── V132A · portfolio overview & role queues ─────────────────────────
 # Read-only aggregation for the Invoice Verification dashboard. Figures are computed from the
 # saved reviews exactly as the per-invoice dashboard does (complete quotation scopes only).
-ROLE_QUEUE_STAGES={'user':('USER_REVIEW','RETURNED_USER'),'manager':('MANAGER_REVIEW','RETURNED_MANAGER'),
-                   'coo':('COO_REVIEW',),'admin':('USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW')}
+ROLE_QUEUE_STAGES={'user':('USER_REVIEW','RETURNED_USER'),'manager':('MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW'),
+                   'coo':(),'admin':('USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW')}
 
 def _parse_time(value):
     text=str(value or '').strip()
@@ -1732,7 +1759,7 @@ def review_metrics(rec):
     transport_open=sum(1 for x in lines if 'SERVICE_EVIDENCE_REQUIRED' in (x.get('flags') or []) and not x.get('evidenceVerified') and x.get('status')!='VerifiedQuotation')
     return {'id':rec.get('id'),'quotationNumber':rec.get('quotationNumber'),'invoiceRef':rec.get('invoiceRef'),'supplier':rec.get('supplier'),
             'project':rec.get('project'),'invoiceDate':invoice_date,'month':month,'stage':stage,'createdAt':rec.get('createdAt'),
-            'createdBy':rec.get('createdBy'),'stageSince':stage_since,'waitingDays':None if stage=='COO_APPROVED' else _days_between(stage_since),
+            'createdBy':rec.get('createdBy'),'cooReviewed':bool(rec.get('cooReviewedAt')),'cooReviewedBy':rec.get('cooReviewedBy') or '','stageSince':stage_since,'waitingDays':None if stage=='COO_APPROVED' else _days_between(stage_since),
             'cycleDays':_days_between(rec.get('createdAt'),rec.get('cooApprovedAt')) if rec.get('cooApprovedAt') else None,
             'journeyPosted':bool(rec.get('journeyPosting') or any(x.get('postedId') for x in lines)),
             'lineCount':len(lines),'approvedCount':approved,'exceptionCount':len(exceptions),'unexplainedCount':len(unexplained),
@@ -1751,7 +1778,7 @@ def overview(actor):
         rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=1000)]
     metrics=[review_metrics(json.loads(r[0])) for r in rows]
     queue_stages=ROLE_QUEUE_STAGES.get(role,())
-    queue=sorted([m for m in metrics if m['stage'] in queue_stages],key=lambda m:-(m['waitingDays'] or 0))
+    queue=sorted([m for m in metrics if m['stage'] in queue_stages or (role=='coo' and m['stage']=='COO_APPROVED' and not m.get('cooReviewed'))],key=lambda m:-(m['waitingDays'] or 0))   # 1C36: the COO's queue = approved, not yet reviewed
     by_stage={s:{'count':0,'waitingDays':[]} for s in WORKFLOW_STAGES}
     suppliers={};months={};families={};reasons={}
     for m in metrics:

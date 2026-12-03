@@ -80,7 +80,7 @@ try:
     check('metrics invoice net', abs(m['invoiceNet'] - 350) < .01, m['invoiceNet'])
 except Exception as exc:
     check('review_metrics runs', False, exc)
-check('role queues', verify.ROLE_QUEUE_STAGES['coo'] == ('COO_REVIEW',) and 'RETURNED_USER' in verify.ROLE_QUEUE_STAGES['user'])
+check('role queues (1C36: the manager approves, the COO only reviews)', verify.ROLE_QUEUE_STAGES['coo'] == () and 'COO_REVIEW' in verify.ROLE_QUEUE_STAGES['manager'] and 'RETURNED_USER' in verify.ROLE_QUEUE_STAGES['user'])
 
 # ── OCR recovery: NET proven by the row's own numbers (never guessed) ──
 import invoice_scanner as scan

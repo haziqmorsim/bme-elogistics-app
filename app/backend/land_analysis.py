@@ -451,14 +451,23 @@ def list_workbooks(root):
     folder=Path(root)/'excel_source_library'/'versions'
     try:entries=json.loads((folder/'manifest.json').read_text(encoding='utf-8'))
     except (OSError,ValueError):entries=[]
-    available=[x for x in entries if re.fullmatch(r'[0-9a-f]{64}',x.get('sha','')) and (folder/(x['sha']+'.xlsx')).is_file()]
+    try:
+        import cloud_store;in_cloud=cloud_store.enabled() and cloud_store.hosted()   # 1C36: fetched when opened
+    except Exception:in_cloud=False
+    available=[x for x in entries if re.fullmatch(r'[0-9a-f]{64}',x.get('sha','')) and (in_cloud or (folder/(x['sha']+'.xlsx')).is_file())]
     return list(reversed(available))
 
 def find_workbook(root,sha):
     if not re.fullmatch(r'[0-9a-f]{64}',sha):return None
     item=next((x for x in list_workbooks(root) if x['sha']==sha),None)
     if not item:return None
-    return {'path':Path(root)/'excel_source_library'/'versions'/(sha+'.xlsx'),'download_name':re.sub(r'[^A-Za-z0-9._-]','_',item['filename'])}
+    path=Path(root)/'excel_source_library'/'versions'/(sha+'.xlsx')
+    if not path.is_file():
+        try:
+            import cloud_store;cloud_store.ensure_local(path,root)
+        except Exception:pass
+    if not path.is_file():return None
+    return {'path':path,'download_name':re.sub(r'[^A-Za-z0-9._-]','_',item['filename'])}
 
 
 def records_for_assistant(root):

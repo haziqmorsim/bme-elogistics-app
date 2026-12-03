@@ -30,17 +30,19 @@ MODULE = {'verification': 'verification', 'quotation': 'quotation'}
 ROUTES = {
     'verification': {
         'MANAGER_REVIEW': (('manager',), False, 'waiting for your check'),
-        'COO_REVIEW': (('coo',), False, 'waiting for your approval'),
+        'COO_REVIEW': (('manager',), False, 'waiting for your approval'),   # 1C36: the manager approves
         'RETURNED_USER': ((), True, 'returned to you'),
         'RETURNED_MANAGER': (('manager',), False, 'returned to the manager'),
-        'COO_APPROVED': (('manager',), True, 'approved by the COO'),
+        'COO_APPROVED': (('coo',), True, 'approved by the manager'),
+        'COO_REVIEWED': (('manager',), True, 'reviewed by the COO'),
     },
     'quotation': {
         'Manager Review': (('manager',), False, 'waiting for your review'),
         'COO Review': (('coo',), False, 'waiting for your approval'),
         'Manager Approved': ((), True, 'approved by the manager, waiting for the invoice'),
         'Preparing': ((), True, 'returned to you'),
-        'Finalized': (('manager',), True, 'finalized'),
+        'Finalized': (('coo',), True, 'approved by the manager'),
+        'COO Reviewed': (('manager',), True, 'reviewed by the COO'),
     },
 }
 
@@ -52,15 +54,27 @@ ROUTES = {
 #   (roles who must act, roles only told, tell the creator, subject for who acts, subject for the others, {who: text})
 # who = a role, 'creator', 'actor' or '*'. A text starting with '!' means "you must act now". '{by}' = who pressed.
 PLAN = {
+    # 1C36: two levels — 1 Prepared By, 2 Approved By (manager, finalizes and locks); the COO only reviews afterwards
+    ('verification', 'COO_REVIEW', '*'): (('manager',), (), True, 'waiting for your approval', 'sent to the manager for approval',
+        {'manager': '!{by} prepared it. Please approve it (this finalizes it) or return it to the user.',
+         'creator': 'It was sent to the manager for approval. You will get an e-mail when the manager decides.',
+         'actor': 'You sent it to the manager for approval. You will get an e-mail when the manager decides.'}),
+    ('verification', 'COO_APPROVED', '*'): (('coo',), ('manager',), True, 'approved by the manager — please review', 'approved by the manager',
+        {'coo': '!The manager ({by}) approved it. Please open it and press Review.',
+         '*': 'The manager ({by}) approved it. Nothing more is needed.',
+         'actor': 'You approved it. The COO was asked to review it.'}),
+    ('verification', 'COO_REVIEWED', '*'): ((), ('manager',), True, 'reviewed by the COO', 'reviewed by the COO',
+        {'*': 'The COO ({by}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it.'}),
+    ('quotation', 'Finalized', '*'): (('coo',), ('manager',), True, 'approved by the manager — please review', 'approved and locked by the manager',
+        {'coo': '!The manager ({by}) approved and locked it. Please open it and press COO Review.',
+         '*': 'The manager ({by}) approved it — it is finalized and locked. Nothing more is needed.',
+         'actor': 'You approved it — it is finalized and locked. The COO was asked to review it.'}),
+    ('quotation', 'COO Reviewed', '*'): ((), ('manager',), True, 'reviewed by the COO', 'reviewed by the COO',
+        {'*': 'The COO ({by}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it.'}),
     ('verification', 'MANAGER_REVIEW', '*'): (('manager',), (), True, 'waiting for your check', 'sent to the manager',
-        {'manager': '!{by} completed it. Please check it, then send it to the COO or return it to the user.',
+        {'manager': '!{by} completed it. Please check it, then approve it (this finalizes it) or return it to the user.',
          'creator': 'It was sent to the manager for checking. You will get an e-mail when the manager has checked it.',
          'actor': 'You completed it and sent it to the manager. You will get an e-mail when the manager has checked it.'}),
-    ('verification', 'COO_REVIEW', '*'): (('coo',), ('manager',), True, 'waiting for your approval', 'checked by the manager, now with the COO',
-        {'coo': '!{by} checked it. Please approve or reject it. Approving the last open invoice of a quotation also finalizes and locks that quotation.',
-         'manager': '{by} checked it and sent it to the COO. Nothing is needed from you.',
-         'creator': 'The manager ({by}) checked it and sent it to the COO for approval. You will get an e-mail when the COO decides.',
-         'actor': 'You checked it and sent it to the COO. You will get an e-mail when the COO decides.'}),
     ('verification', 'RETURNED_USER', '*'): ((), ('manager',), True, 'returned to you', 'returned to the user',
         {'creator': '!The manager ({by}) returned it to you. Please correct it and send it to the manager again.',
          'manager': '{by} returned it to the user. Nothing is needed from you now.',
@@ -76,11 +90,8 @@ PLAN = {
     ('verification', 'RETURNED_MANAGER', '*'): (('manager',), (), True, 'returned to the manager', 'returned to the manager',
         {'manager': '!It was returned to the manager. Please check it again.',
          'creator': 'It was returned to the manager.', 'actor': 'You returned it to the manager.'}),
-    ('verification', 'COO_APPROVED', '*'): ((), ('manager',), True, 'approved by the COO', 'approved by the COO',
-        {'*': 'The COO ({by}) approved it. Nothing more is needed.',
-         'actor': 'You approved it. The user and the managers were told. Nothing more is needed.'}),
     ('quotation', 'Manager Review', '*'): (('manager',), (), True, 'waiting for your review', 'sent to the manager',
-        {'manager': '!{by} sent it to you. Please review it, then send it to the COO or return it.',
+        {'manager': '!{by} sent it to you. Please review it, then approve it (this finalizes and locks it) or return it.',
          'creator': 'It was sent to the manager for review. You will get an e-mail when the manager has reviewed it.',
          'actor': 'You sent it to the manager. You will get an e-mail when the manager has reviewed it.'}),
     # 1C23: the manager's approval ends the quotation's own approval; the COO approves the invoice later
@@ -106,9 +117,6 @@ PLAN = {
          'actor': 'You returned it to the person who prepared it. You will get an e-mail when it is sent again.'}),
     ('quotation', 'Preparing', '*'): ((), (), True, 'returned to you', 'returned for revision',
         {'creator': '!It was returned to you. Please revise it and send it again.', 'actor': 'You returned it for revision.'}),
-    ('quotation', 'Finalized', '*'): ((), ('manager',), True, 'approved and finalized by the COO', 'approved and finalized by the COO',
-        {'*': 'The COO ({by}) approved and finalized it. Nothing more is needed.',
-         'actor': 'You approved and finalized it. The person who prepared it and the managers were told.'}),
 }
 
 
@@ -305,8 +313,10 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
 def _button(p, kind):
     if not p.get('act'):
         return 'Open in BoilerMech'
-    if p.get('role') == 'coo' or 'approve' in p.get('todo', ''):
-        return 'Open to approve or reject'
+    if p.get('role') == 'coo':
+        return 'Open to review'                     # 1C36: the COO only reviews
+    if 'approve' in p.get('todo', ''):
+        return 'Open to approve or return'
     return 'Open and check it' if kind == 'verification' else 'Open the quotation'
 
 

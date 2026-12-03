@@ -25,7 +25,7 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['requestView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='packing';
  document.body.classList.remove('bm-quotation-active');document.body.classList.add('bm-packing-active');

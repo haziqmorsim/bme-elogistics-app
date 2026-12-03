@@ -770,6 +770,14 @@ def _classic_answer(question,ids=None):
 class Handler(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.webmanifest':'application/manifest+json','.js':'text/javascript'}   # 1C32: phone app manifest
     def handle_one_request(self):
+        # 1C36: a request that keeps the server busy for long is written to the log (Vercel → Logs), so the time the
+        # host bills can be traced to the page that caused it
+        _t=time.time()
+        try:return self._bm_handle_one()
+        finally:
+            _s=time.time()-_t
+            if _s>=8 and getattr(self,'path',''):print(f'[slow] {self.command} {urlsplit(self.path).path[:80]} {_s:.1f} s',flush=True)
+    def _bm_handle_one(self):
         if hasattr(self, '_bm_request_user'):
             del self._bm_request_user
         if not hosted_transfer.uploads_active():   # 1C26b: BM_HOSTED (gzip needs no bucket)
@@ -809,7 +817,10 @@ class Handler(SimpleHTTPRequestHandler):
             # "?v=" token could otherwise run last version's code after an update.
             versioned=asset and re.search(r'(?:^|&)v=[\w.-]+',parts.query or '') and getattr(self,'_bm_status',200)==200 and not parts.path.lower().endswith('excel_unified_records.js')  # rebuilt by the server
             code_file=parts.path.lower().endswith(('.js','.css'))
-            self.send_header('Cache-Control', 'private, no-cache' if (versioned or (asset and code_file)) else ('private, max-age=30' if asset else 'no-store, max-age=0'))
+            # 1C36 cloud host: every check is a billed call to the server — a file with a version token is kept by the
+            # browser for 10 minutes (an update changes the token), pictures for a day
+            hosted_cache=os.environ.get('BM_HOSTED')=='1'
+            self.send_header('Cache-Control', 'private, max-age=600' if (hosted_cache and versioned) else 'private, no-cache' if (versioned or (asset and code_file)) else ('private, max-age=86400' if (hosted_cache and asset) else 'private, max-age=30' if asset else 'no-store, max-age=0'))
             self._bm_no_cache_sent=True
         super().end_headers()
     def send_response(self,code,message=None):
@@ -1242,6 +1253,14 @@ class Handler(SimpleHTTPRequestHandler):
         url=urlsplit(self.path).path
         if url.startswith('/api/auth/'):return self._auth_api_safe('DELETE',url)
         if self._auth_gate('DELETE',url):return
+        tm=re.fullmatch(r'/api/quotation-trips/([a-fA-F0-9-]{36})',url)
+        if tm:
+            import trip_requests
+            u=self._current_user()
+            if u['role'] not in ('admin','coo') and not access.allowed(u,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+            try:return self.respond(200,trip_requests.delete(tm.group(1),u))
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
         vm=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})',url)
         if vm:
             try:return self.respond(200,verification.delete_review(vm.group(1),self._current_user()))
@@ -1462,6 +1481,17 @@ class Handler(SimpleHTTPRequestHandler):
             # V164A: learned supplier wording -> quotation fee row (wording only, never prices).
             import quotation_fee_alias
             return self.respond(200,{'aliases':quotation_fee_alias.list_aliases()})
+        if url=='/api/quotation-trips':
+            import trip_requests
+            return self.respond(200,{'trips':trip_requests.list_trips()})
+        if url=='/api/quotation-trips/history':
+            # 1C36: price history of one route + lorry type, per supplier (Request page and the quotation's history graph)
+            import trip_requests
+            q=parse_qs(urlsplit(self.path).query or '')
+            g=lambda k:(q.get(k) or [''])[0][:200]
+            if not g('lorry').strip():return self.respond(422,{'error':'Choose a lorry type, e.g. 20T 40ft'})
+            try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20]))
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-board':
             return self.respond(200,{'quotations':quotation_board.list_docs()})
         if url=='/api/quotation-board/templates':
@@ -1802,8 +1832,9 @@ class Handler(SimpleHTTPRequestHandler):
                 tot=sum(float(x.get('netRM') or 0) for x in rec.get('lines') or [] if isinstance(x.get('netRM'),(int,float)))
                 info={'label':rec.get('invoiceRef') or '','supplier':rec.get('supplier') or rec.get('supplierName') or '',
                       'project':rec.get('project') or '','amount':('RM {:,.2f}'.format(tot) if tot else ''),'reason':str(req.get('reason') or '')[:500],'from':before}
-                notified=self._notify('verification',rec.get('id') or workflow_route.group(1),rec.get('workflowStage'),user,info,rec.get('createdByUserId'))
-                quote_step=self._quotation_follows_invoice(rec,before,user)
+                step_stage='COO_REVIEWED' if str(req.get('action') or '')=='coo_review' else rec.get('workflowStage')   # 1C36
+                notified=self._notify('verification',rec.get('id') or workflow_route.group(1),step_stage,user,info,rec.get('createdByUserId'))
+                quote_step=self._quotation_follows_invoice(rec,before,user) if str(req.get('action') or '')!='coo_review' else None
                 return self.respond(200,{'record':rec,'notified':notified,'quotation':quote_step})
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc)})
@@ -1947,8 +1978,9 @@ class Handler(SimpleHTTPRequestHandler):
                 req=json.loads(self.rfile.read(n).decode('utf-8'))
                 if not isinstance(req,dict):raise ValueError('Invalid management decision')
                 action=req.get('action')
-                expected={'to_manager':('user','manager','coo','admin'), 'to_coo':('manager','coo','admin'),
-                          'to_preparing':('manager','coo','admin'),'finalize':('coo','admin')}
+                # 1C36: two levels — the manager approves (finalize); the COO only reviews afterwards
+                expected={'to_manager':('user','manager','coo','admin'), 'to_coo':('manager','admin'),
+                          'to_preparing':('manager','admin'),'finalize':('manager','admin'),'coo_review':('coo','admin')}
                 if action not in expected or user['role'] not in expected[action]:
                     return self.respond(403,{'error':'This workflow action requires the correct approval role'})
                 if user['role']=='coo' and action=='to_preparing' and quotation_board.get_status(m.group(1))=='Manager Approved':
@@ -1956,8 +1988,6 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(403,{'error':'The manager approved this quotation — it waits for the invoice. The COO approves it through AI Verification.'})
                 if user['role'] not in ('admin','coo') and action=='to_preparing':
                     current=quotation_board.current_status(quotation_board.get_doc(m.group(1)))
-                    if current=='COO Review' and user['role']!='coo':
-                        return self.respond(403,{'error':'Only COO may return a COO-review quotation'})
                     if current=='Manager Review' and user['role']!='manager':
                         return self.respond(403,{'error':'Only Manager may return a manager-review quotation'})
                 try:before=quotation_board.get_status(m.group(1))   # V1C·19: rejected by the COO vs. returned by the manager
@@ -1979,7 +2009,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,result)
             except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc)})
-            except (ValueError,TypeError) as exc:return self.respond(403,{'error':str(exc)})
+            except (ValueError,TypeError,PermissionError) as exc:return self.respond(403,{'error':str(exc)})
         if url=='/api/quotation-board':
             try:
                 n=int(self.headers.get('Content-Length','0'))
@@ -2340,6 +2370,30 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'alternates':quote_pages.alternates_for(req.get('ref'))})
             except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+        if url.startswith('/api/quotation-trips'):
+            # 1C36 · Request (trips) + the register of supplier quotations already used
+            import trip_requests
+            if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
+                return self.respond(403,{'error':'Quotation Edit access required'})
+            try:
+                req=self._json_body(200000)
+                if url=='/api/quotation-trips':return self.respond(200,{'trip':trip_requests.save(req,user)})
+                if url=='/api/quotation-trips/similar':return self.respond(200,trip_requests.similar(req))
+                if url=='/api/quotation-trips/link':
+                    return self.respond(200,{'trip':trip_requests.link_quotation(str(req.get('tripId') or ''),req.get('quotationId'),req.get('quotationNumber'),req.get('how'),user)})
+                if url=='/api/quotation-trips/check-used':
+                    return self.respond(200,{'used':trip_requests.check_used(str(req.get('sha') or ''),req.get('supplier'),req.get('ref'),str(req.get('quotationId') or ''))})
+                if url=='/api/quotation-trips/register':
+                    done=[]
+                    for x in (req.get('quotes') or [])[:20]:
+                        if isinstance(x,dict):
+                            trip_requests.register(str(x.get('sha') or ''),x.get('supplier'),x.get('ref'),str(req.get('quotationId') or ''),str(req.get('tripId') or ''),user)
+                            done.append(x.get('ref') or x.get('supplier') or '')
+                    return self.respond(200,{'ok':True,'registered':done})
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except PermissionError as exc:return self.respond(409,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url=='/api/quotation-board/supplier-quote/extract':
             # V164A: a supplier's own quotation (PDF / Excel) -> lines for the aligner. Preview only:
             # nothing is saved and the file is not kept (Quotation edit access via the gate).
@@ -2350,8 +2404,17 @@ class Handler(SimpleHTTPRequestHandler):
                 name=unquote(self.headers.get('X-Original-Filename','')).strip()
                 import scan_progress as _sp
                 _sp.follow(re.sub(r'[^A-Za-z0-9-]','',self.headers.get('X-Scan-Job',''))[:40] or None)
-                try:out=sdi.extract(self.rfile.read(length),name,store=False,with_pages=True)
+                blob=self.rfile.read(length)
+                try:out=sdi.extract(blob,name,store=False,with_pages=True)
                 finally:_sp.follow(None)
+                try:
+                    # 1C36: one supplier quotation is used for one quotation only — say where it was used before
+                    import trip_requests
+                    text=trip_requests.document_text(out)
+                    out['sha']=trip_requests.file_sha(blob)
+                    out['quoteRef']=trip_requests.quote_ref(text)
+                    out['usedBefore']=trip_requests.check_used(out['sha'],'',out['quoteRef'],re.sub(r'[^a-fA-F0-9-]','',self.headers.get('X-Quotation-Id',''))[:36])
+                except Exception:pass
                 try:
                     import ocr_engine
                     st=ocr_engine.status();out['ocr']={'engine':st['engine'],'message':ocr_engine.message()}
@@ -2597,9 +2660,19 @@ class Handler(SimpleHTTPRequestHandler):
 
 # V130A safety net: an unexpected exception must return a JSON error, never a dropped
 # connection ("Remote end closed connection") that the browser shows as a network failure.
+# 1C36: the PDF library (PyMuPDF) must not read two documents at the same time in one process — two scans sent at once
+# (several supplier quotations dropped together, or two users) could crash the whole server. Requests that read PDFs
+# take turns; everything else runs side by side as before.
+_PDF_TURN=threading.Lock()
+_PDF_ROUTE=re.compile(r'/(?:extract|scan|scan-parts|analy[sz]e|ai-read|alternates|reread|text|import|correct|submit|reconcile)(?:/|$)')
 def _bm_safe_route(fn):
     def wrapped(self,*a,**k):
         self._bm_response_started=False
+        if fn.__name__=='do_POST' and _PDF_ROUTE.search(urlsplit(self.path).path or ''):
+            with _PDF_TURN:return _bm_run(self,fn,a,k)
+        return _bm_run(self,fn,a,k)
+    wrapped.__name__=fn.__name__;return wrapped
+def _bm_run(self,fn,a,k):
         try:return fn(self,*a,**k)
         except (BrokenPipeError,ConnectionResetError):raise
         except Exception:
@@ -2608,7 +2681,6 @@ def _bm_safe_route(fn):
             if not getattr(self,'_bm_response_started',False):
                 try:return self.respond(500,{'error':'The server hit an unexpected error and nothing was saved. Details are in the server window.'})
                 except Exception:pass
-    wrapped.__name__=fn.__name__;return wrapped
 for _name in ('do_GET','do_POST','do_DELETE','do_PUT','do_PATCH'):
     if hasattr(Handler,_name):setattr(Handler,_name,_bm_safe_route(getattr(Handler,_name)))
 

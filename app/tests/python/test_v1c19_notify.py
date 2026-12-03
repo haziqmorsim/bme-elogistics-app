@@ -79,64 +79,51 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         check('… the user gets a confirmation (sent to the manager)', infos(got) == [U] and 'You completed it and sent it to the manager' in got[U]['text'], list(got))
         m = got.get(M, {})
         check('… subject marks it as an action, with the invoice', m.get('subject', '').startswith('Action needed · Invoice review INV-2619/001') and 'waiting for your check' in m.get('subject', ''), m.get('subject'))
-        check('… tells the manager who completed it and what to do', 'USER19 completed it' in m.get('text', '') and 'send it to the COO or return it to the user' in m.get('html', ''))
-        check('… button opens this review', 'Open and check it' in m.get('html', '') and 'http://192.168.1.20:18765/index.html#open=verification:rv-19' in m.get('html', ''))
+        check('… tells the manager who completed it and what to do', 'USER19 completed it' in m.get('text', '') and 'approve it (this finalizes it) or return it to the user' in m.get('html', ''))
+        check('… button opens this review', 'Open to approve or return' in m.get('html', '') and 'http://192.168.1.20:18765/index.html#open=verification:rv-19' in m.get('html', ''))
         check('… sent from the notify address', 'notify@example.test' in m.get('from', ''))
         check('… the bell says the same', wn.list_for(ids['manager'])['items'][0]['body'].startswith('To do: USER19 completed it'))
         check('… the result lists the manager, not the user himself', [x['name'] for x in n['recipients']] == ['M19'] and n['you']['email'] == U)
 
-        n, got = step('verification', 'rv-19', 'COO_REVIEW', 'manager', base, 'MANAGER_REVIEW')
-        check('V2 manager done → the COO must approve, manager confirmation, user told', acts(got) == [C] and infos(got) == [M, U], list(got))
-        c = got.get(C, {})
-        check('… the COO is asked to approve or reject', 'Please approve or reject it.' in c.get('text', '') and 'Open to approve or reject' in c.get('html', ''), c.get('subject'))
-        check('… with supplier, project and amount', all(x in c.get('html', '') for x in ('Example Haulage', 'MP0815', 'RM 4,820.00')))
-        check('… the user hears it is now with the COO', 'now with the COO' in got[U]['subject'] and 'sent it to the COO for approval' in got[U]['text'])
-        check('… the manager gets "you sent it to the COO"', 'You checked it and sent it to the COO' in got[M]['text'])
-
-        n, got = step('verification', 'rv-19', 'RETURNED_MANAGER', 'coo', dict(base, reason='THC rate differs from quotation'), 'COO_REVIEW')
-        check('V3 COO rejects → manager must act, user told, COO confirmation', acts(got) == [M] and infos(got) == [C, U], list(got))
-        check('… the manager subject says rejected by the COO', 'rejected by the COO' in got[M]['subject'])
-        check('… the user is only told', 'The manager will follow up' in got[U]['text'])
-        check('… everyone sees the COO reason', all('THC rate differs from quotation' in x['text'] for x in got.values()))
-        check('… the COO is told what he did', 'You rejected it and returned it to the manager' in got[C]['text'])
-
-        n, got = step('verification', 'rv-19', 'RETURNED_USER', 'manager', dict(base, reason='Please attach the D/O'), 'RETURNED_MANAGER')
-        check('V4 manager returns → the user must correct it, manager confirmation', acts(got) == [U] and infos(got) == [M]
+        # 1C36 two levels: 1 Prepared By (user) → 2 Approved By (manager, finalizes); the COO only reviews afterwards
+        n, got = step('verification', 'rv-19', 'COO_REVIEW', 'user', base, 'USER_REVIEW')
+        check('V2 user sends → the manager must approve, user confirmation', acts(got) == [M] and infos(got) == [U], list(got))
+        m = got.get(M, {})
+        check('… the manager is asked to approve or return', 'Please approve it (this finalizes it) or return it to the user.' in m.get('text', ''), m.get('subject'))
+        check('… with supplier, project and amount', all(x in m.get('html', '') for x in ('Example Haulage', 'MP0815', 'RM 4,820.00')))
+        check('… the user hears it went to the manager for approval', 'sent it to the manager for approval' in got[U]['text'])
+        n, got = step('verification', 'rv-19', 'RETURNED_USER', 'manager', dict(base, reason='Please attach the D/O'), 'COO_REVIEW')
+        check('V3 manager returns → the user must correct it, manager confirmation', acts(got) == [U] and infos(got) == [M]
               and 'correct it and send it to the manager again' in got[U]['text'], list(got))
-        step('verification', 'rv-19', 'MANAGER_REVIEW', 'user', base, 'RETURNED_USER')
-        step('verification', 'rv-19', 'COO_REVIEW', 'manager', base, 'MANAGER_REVIEW')
-        n, got = step('verification', 'rv-19', 'COO_APPROVED', 'coo', base, 'COO_REVIEW')
-        check('V5 COO approves → user and manager hear it, COO confirmation', acts(got) == [] and infos(got) == [C, M, U], list(got))
-        check('… as an update (approved by the COO)', all('approved by the COO' in x['subject'] for x in got.values()))
-        n, got = step('verification', 'rv-19', 'RETURNED_MANAGER', 'coo', dict(base, reason='Reopen: wrong container'), 'COO_APPROVED')
-        check('V6 COO withdraws the approval → manager must act', acts(got) == [M] and 'approval withdrawn' in got[M]['subject'])
+        step('verification', 'rv-19', 'COO_REVIEW', 'user', base, 'RETURNED_USER')
+        n, got = step('verification', 'rv-19', 'COO_APPROVED', 'manager', base, 'COO_REVIEW')
+        check('V4 manager approves → the COO is asked to review, manager confirmation, user told', acts(got) == [C] and infos(got) == [M, U], list(got))
+        check('… the COO presses Review', 'press Review' in got[C]['text'] and 'approved by the manager' in got[U]['subject'])
+        n, got = step('verification', 'rv-19', 'COO_REVIEWED', 'coo', base, 'COO_APPROVED')
+        check('V5 COO reviewed → everyone told, nobody must act', acts(got) == [] and infos(got) == [C, M, U], list(got))
+        check('… as an update (reviewed by the COO)', all('reviewed by the COO' in x['subject'] for x in got.values()))
 
         # ── Quotation ──
         q = {'label': 'Q-2619', 'project': 'MP0815'}
         n, got = step('quotation', 'q-19', 'Manager Review', 'user', q, 'Preparing')
-        check('Q1 user sends → manager reviews, user confirmation', acts(got) == [M] and infos(got) == [U] and 'send it to the COO or return it' in got[M]['text'], list(got))
-        n, got = step('quotation', 'q-19', 'COO Review', 'manager', q, 'Manager Review')
-        check('Q2 manager sends → COO approves, manager confirmation, preparer told', acts(got) == [C] and infos(got) == [M, U]
-              and 'approve (finalize) or reject' in got[C]['text'] and 'index.html#open=quotation:q-19' in got[C]['html'], list(got))
-        n, got = step('quotation', 'q-19', 'Preparing', 'coo', dict(q, reason='Add the trucking quote'), 'COO Review')
-        check('Q3 COO rejects → the preparer must revise, manager told, COO confirmation', acts(got) == [U] and infos(got) == [C, M], list(got))
-        check('… subject says rejected by the COO', all('rejected by the COO' in x['subject'] for x in got.values()))
+        check('Q1 user sends → manager reviews, user confirmation', acts(got) == [M] and infos(got) == [U] and 'approve it (this finalizes and locks it) or return it' in got[M]['text'], list(got))
         n, got = step('quotation', 'q-19', 'Preparing', 'manager', dict(q, reason='Missing the second supplier'), 'Manager Review')
-        check('Q4 manager returns → the preparer revises, manager confirmation', acts(got) == [U] and infos(got) == [M] and 'returned to you by the manager' in got[U]['subject'], list(got))
-        n, got = step('quotation', 'q-19', 'Finalized', 'coo', dict(q, supplier='Example Haulage'), 'COO Review')
-        check('Q5 COO approves → preparer and manager hear it, COO confirmation', acts(got) == [] and infos(got) == [C, M, U]
-              and all('approved and finalized' in x['subject'] for x in got.values()), list(got))
-        n, got = step('quotation', 'q-20', 'COO Review', 'manager', q, 'Preparing')
-        check('Q6 manager sends straight to the COO', acts(got) == [C] and infos(got) == [M, U], list(got))
+        check('Q2 manager returns → the preparer revises, manager confirmation', acts(got) == [U] and infos(got) == [M] and 'returned to you by the manager' in got[U]['subject'], list(got))
+        step('quotation', 'q-19', 'Manager Review', 'user', q, 'Preparing')
+        n, got = step('quotation', 'q-19', 'Finalized', 'manager', dict(q, supplier='Example Haulage'), 'Manager Review')
+        check('Q3 manager approves and locks → the COO reviews, manager confirmation, preparer told', acts(got) == [C] and infos(got) == [M, U]
+              and 'press COO Review' in got[C]['text'] and 'index.html#open=quotation:q-19' in got[C]['html'], list(got))
+        n, got = step('quotation', 'q-19', 'COO Reviewed', 'coo', q, 'Finalized')
+        check('Q4 COO reviewed → everyone told', acts(got) == [] and infos(got) == [C, M, U], list(got))
 
         # no COO account yet: the admin gets the COO's task
         os.environ['BM_ACCOUNT_MAIL_SYNC'] = '1'
         ac.update_user(DB, ids['coo'], {'active': False}, ids['admin'])
         os.environ.pop('BM_ACCOUNT_MAIL_SYNC', None)
-        n, got = step('verification', 'rv-20', 'COO_REVIEW', 'manager', base, 'MANAGER_REVIEW')
+        n, got = step('verification', 'rv-20', 'COO_APPROVED', 'manager', base, 'COO_REVIEW')
         check('no active COO → the administrator is not e-mailed (1C26: told in BoilerMech only)', A not in got and C not in got, list(got))
         bell = wn.list_for(ids['admin'])['items'][0]
-        check('… but the administrator gets the COO task in BoilerMech', 'approve or reject' in bell['body'], bell)
+        check('… but the administrator gets the COO task in BoilerMech', 'press Review' in bell['body'], bell)
         check('… and the summary says "in BoilerMech only"', any(r['emailStatus'] == 'in BoilerMech only' for r in n['recipients']), n['recipients'])
         check('the result lists who must act first', n['recipients'][0]['mustAct'] is True)
     finally:
