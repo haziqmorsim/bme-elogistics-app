@@ -12,7 +12,7 @@ root.innerHTML='<div id="woApp"></div>';
 const anchor=$('requestView')||$('quotationView')||$('verificationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#workOrderView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-workorder-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C43';let loading=null;
+const V='1C44';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -47,8 +47,11 @@ if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x)
 const UUID=/^[a-f0-9-]{36}$/i;
 function go(msg){if(btn.hidden||btn.disabled)return;show();
  load().then(()=>{const W=window.BMWorkOrders;if(!W)return;if(UUID.test(msg.fromQuote||''))W.fromQuotation(msg.fromQuote);else if(UUID.test(msg.openWo||''))W.open(msg.openWo)}).catch(()=>{})}
+// 1C44: AI Verification opens the work order of the quotation it checks (opening only — it never makes one)
 window.addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='BM_WORKORDER_NAV')return;
- const qf=document.getElementById('quotationFrame');if(!qf||e.source!==qf.contentWindow)return;go(e.data)});
+ const qf=document.getElementById('quotationFrame'),vf=document.getElementById('verificationFrame');
+ if(qf&&e.source===qf.contentWindow){go(e.data);return}
+ if(vf&&e.source===vf.contentWindow&&UUID.test(e.data.openWo||''))go({openWo:e.data.openWo})});
 window.BMWorkOrderView={show,hide,go};
 const fromHash=/^#workorder-from=([a-f0-9-]{36})$/i.exec(location.hash||'');
 if(fromHash)setTimeout(()=>go({fromQuote:fromHash[1]}),650);

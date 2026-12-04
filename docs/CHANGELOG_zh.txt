@@ -1388,6 +1388,19 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 44 版（1C44）——Request → Quotation → Work Order → 发票 串起来，列表更省 Supabase，导出跟着页面走：
+         - AI Verification：比对发票时，右边多了 “Work order” 卡——这张 quotation（这个供应商）做过的 work order（号码、
+           状态、金额），并写出发票 fee NET 比 work order（未含 SST）高 / 低多少；点号码直接打开那张 work order。
+         - 右上角的导出按钮跟着页面走（都是 Excel 直接能开的 CSV）：
+           · Work Orders → “Export work orders”：列表里看到的那些（照筛选和搜索），一张 WO 一行（号码、日期、供应商、
+             项目、金额、从哪个 quotation 来、状态……）
+           · Request → “Export trips”：列表里看到的 trips（照筛选、搜索和排序）
+           · Quotation → “Export quotations”：列表里看到的 quotations（照搜索和状态），包括供应商、车型、WO 号码
+           · Journey / Insights / Table / Land 还是原本的 “Export filtered CSV”；其他页面没有可导出的，按钮就不显示。
+         - 省 Supabase：Work Orders 列表、供应商记忆、Request 的 trips（包括输入时找相似 trip）、每页都会读的 road km 表，
+           以前每次都从数据库下载全部；现在数据库只算一个指纹，资料没改就用压缩备份，改过才重新读。
+           管理员打开 Quotation 时，LCL 2026 导入状态不再每次读 2.5 MB 的文件（只读一个几 KB 的清单）。
+         - Quotation 首页的状态数字（All … Finalized 六个）宽屏排成一行，中等宽度两行各三个。
        · 第 43 版（1C43）——整个系统加强：更省 Vercel / Supabase、看得到用户遇到的错误、更安全：
          - 省 Vercel / Supabase：
            · 每开一个新的云端服务器，以前都会从文件仓库下载约 13 MB（Land to Land Excel 约 10 MB、两个 quotation 导入资料

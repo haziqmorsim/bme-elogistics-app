@@ -666,6 +666,38 @@ function openSupplierQuery(rec){const d=dashboardData(rec);const f=aiFindings(re
   if(b.dataset.q==='copy'){const ok=await copyOut(`Subject: ${subj}\n\n${body}`);msg(ok?'Supplier query copied':'Copy failed — select the text and copy it',!ok)}
   else{location.href='mailto:?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(body)}};
  if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','')}
+// 1C44: the work order made from this quotation for this supplier — the chain Request → Quotation → Work order →
+// Invoice in one place: the reviewer sees the WO number and how the invoice fee NET compares with the WO before SST
+const WO_STATE={list:null,loading:null,at:0};
+if(typeof document!=='undefined')(()=>{const st=document.createElement('style');st.textContent=`.bm-wo-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bm-wo-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+body .bm-wo-list .bm-wo-link{all:unset;cursor:pointer;color:var(--bm-teal,#0f766e);font:700 13px/1.3 inherit;font-family:inherit;border-bottom:1px dashed currentColor;background:none;box-shadow:none}
+body .bm-wo-list .bm-wo-link b{all:unset;font-weight:700}
+body .bm-wo-list .bm-wo-link:hover{filter:brightness(1.15)}body .bm-wo-list .bm-wo-link:focus-visible{outline:2px solid var(--bm-focus,#0ea5a4);outline-offset:2px;border-radius:3px}
+body .bm-wo-list .bm-wo-link em{font-style:normal;font-size:10.5px;opacity:.8}.bm-wo-list span{font-size:12px;color:var(--bm-text-2,inherit)}
+.bm-dash-sidecard p.bm-wo-over b{color:var(--bm-amber,#b45309)}.bm-dash-sidecard p.bm-wo-under b{color:var(--bm-sky,#0369a1)}
+.bm-dash-sidecard p.bm-wo-ok{color:var(--bm-green,#047857)}`;document.head.append(st)})();
+function woFor(rec){const qid=rec.quoteId||rec.quotationId;return (WO_STATE.list||[]).filter(o=>o.status!=='Cancelled'&&o.source&&o.source.kind==='quotation'&&qid&&o.source.id===qid
+  &&(!o.source.supplierId||!rec.supplierId||o.source.supplierId===rec.supplierId))}
+function woCardHtml(rec,d){
+ const w=woFor(rec);if(!w.length)return '<div class="bm-dash-sidecard bm-wo-card" data-wo-card hidden></div>';
+ const one=w.length===1?w[0]:null;const cur=one&&(one.currency||'MYR');const base=one&&Number(one.subtotal!=null?one.subtotal:one.total);
+ const cmp=one&&cur==='MYR'&&Number.isFinite(base)&&d&&!d.missing?Number(d.invoiceTotal)-base:null;
+ const line=o=>`<li><button type="button" class="bm-wo-link" data-open-wo="${esc(o.id)}"><b>${esc(o.woNo)}</b>${o.revision?` <em>R${esc(o.revision)}</em>`:''}</button><span>${esc(o.status)} · ${esc(o.currency||'MYR')} ${fmtMoney(o.subtotal!=null?o.subtotal:o.total)}${o.sst?' + SST':''}</span></li>`;
+ return `<div class="bm-dash-sidecard bm-wo-card" data-wo-card><h4>Work order</h4><ul class="bm-wo-list">${w.map(line).join('')}</ul>`
+  +(cmp==null?'':Math.abs(cmp)<0.01?'<p class="bm-wo-ok">The invoice fee NET equals the work order (before SST).</p>'
+    :`<p class="${cmp>0?'bm-wo-over':'bm-wo-under'}">The invoice fee NET is <b>RM ${fmtMoney(Math.abs(cmp))} ${cmp>0?'above':'below'}</b> the work order (before SST).</p>`)
+  +'<p>Made from this quotation for this supplier. Open it to see the lines, the revision and the signed copy.</p></div>'}
+function loadWorkOrders(){
+ if(typeof api!=='function'||typeof document==='undefined')return null;
+ if(WO_STATE.loading||(WO_STATE.list&&Date.now()-WO_STATE.at<120000))return WO_STATE.loading;
+ WO_STATE.loading=api('/api/quotation-workorders').then(d=>{WO_STATE.list=d.orders||[]}).catch(()=>{WO_STATE.list=WO_STATE.list||[]}).then(()=>{
+  WO_STATE.at=Date.now();WO_STATE.loading=null;
+  const rec=state.record;const el=document.querySelector('[data-wo-card]');if(!rec||!el)return;
+  const t=document.createElement('div');t.innerHTML=woCardHtml(rec,dashboardData(rec));el.replaceWith(t.firstElementChild)});
+ return WO_STATE.loading}
+if(typeof document!=='undefined')document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-open-wo]');if(!b)return;
+ if(window.parent!==window&&window.frameElement&&window.frameElement.id==='verificationFrame')window.parent.postMessage({type:'BM_WORKORDER_NAV',openWo:b.dataset.openWo},location.origin)});
 function dashboardHtml(rec){
  const d=dashboardData(rec),n=d.rows.length||1,labels={approved:'Approved',matched:'AI matched',variance:'Price difference',unmatched:'Unmatched / no quote',evidence:'Check evidence / split fees'};
  const groups=['matched','variance','unmatched','evidence','approved'].map(k=>({key:k,n:d.rows.filter(r=>r.className===k).length}));
@@ -704,7 +736,7 @@ function dashboardHtml(rec){
  const brief=d.exceptions?`<div class="bm-dash-brief"><div><strong>Decision brief</strong><p>${d.reasonNeeded?`${d.reasonNeeded} exception(s) still need a User explanation. `:''}${d.pendingEvidence?`${d.pendingEvidence} item(s) have evidence pending. `:''}${d.unmatched?`${d.unmatched} fee(s) do not have a priced quote match. `:''}${d.repeated?`${d.repeated} shared quote allocation(s) need combined review. `:''}${d.approvedVariance?`${d.approvedVariance} approved fee(s) had a documented price variance. `:''}Open any fee to inspect PDF, quotation, explanation and approval history.</p></div><div class="bm-brief-actions">${explainNext}<button type="button" data-dash-filter="${focusFilter}">Open exception queue →</button></div></div>`:`<div class="bm-dash-brief bm-dash-brief-clean"><div><strong>AI comparison looks clean</strong><p>No outstanding price or matching exception was detected. Commercial approval and delivery verification remain Manager decisions.</p></div><button type="button" data-dash-filter="matched">Open clean items →</button></div>`;
  return `<section class="bm-dash" aria-label="Invoice review summary dashboard"><div class="bm-dash-head"><div><span class="bm-summary-chip">Summary dashboard</span><h3>Invoice Comparison Dashboard</h3><p>Scan confirmed · ${esc(rec.invoiceRef||'Invoice')} · ${esc(rec.quotationNumber||'Quotation')} · ${esc(rec.supplier||'Supplier')}</p></div><span class="bm-dash-stage">${esc((rec.workflowStage||'USER_REVIEW').replaceAll('_',' '))}</span></div>${stepper}
  <div class="bm-dash-kpis"><div><small>Captured invoice fee NET${d.missing?' · incomplete':''}</small><strong>RM ${fmtMoney(d.invoiceTotal)}</strong></div><div><small>Comparable quoted NET</small><strong>${d.comparableScopes?'RM '+fmtMoney(d.quoteComparable):'N/A'}</strong></div><div><small>Difference · comparable scope${d.partial?' · partial':''}</small><strong>${d.comparableScopes?`${d.variance>=0?'+':''}RM ${fmtMoney(d.variance)}`:'N/A'}</strong></div><div><small>Needs attention</small><strong>${d.exceptions} / ${d.rows.length}</strong></div></div>
- <div class="bm-dash-layout"><div>${aiFindingsHtml(rec,d)}${brief}${typeof bridgeHtml==='function'?bridgeHtml(rec):''}${reviewOverviewHtml(d,groups,labels,filter)}</div><aside class="bm-decision-rail"><div class="bm-dash-sidecard bm-cause-card"><h4>Why the invoice differs</h4>${causeGraph}<p>AI's main finding per open fee. Click a bar to list those fees.</p></div><div class="bm-dash-sidecard"><h4>Largest price differences</h4>${gapGraph}<p>Compared only where quotation scope and fee amount are available.</p></div><div class="bm-dash-sidecard"><h4>Next action</h4><p>${nextAction}</p><button type="button" class="ghost" data-dash-filter="${focusFilter}">Focus on decision items</button></div></aside></div>
+ <div class="bm-dash-layout"><div>${aiFindingsHtml(rec,d)}${brief}${typeof bridgeHtml==='function'?bridgeHtml(rec):''}${reviewOverviewHtml(d,groups,labels,filter)}</div><aside class="bm-decision-rail">${(loadWorkOrders(),woCardHtml(rec,d))}<div class="bm-dash-sidecard bm-cause-card"><h4>Why the invoice differs</h4>${causeGraph}<p>AI's main finding per open fee. Click a bar to list those fees.</p></div><div class="bm-dash-sidecard"><h4>Largest price differences</h4>${gapGraph}<p>Compared only where quotation scope and fee amount are available.</p></div><div class="bm-dash-sidecard"><h4>Next action</h4><p>${nextAction}</p><button type="button" class="ghost" data-dash-filter="${focusFilter}">Focus on decision items</button></div></aside></div>
  <div class="bm-dash-list-head"><strong>${filter==='all'?'Fee overview · attention first':causeFilter?esc(causeFilter.label)+' · '+visible.length+' fee(s)':esc(labels[filter])+' · '+visible.length+' fee(s)'}</strong><button type="button" class="ghost" data-dash-all="1">${state.showAllFees?'Hide detailed forms':'Advanced review forms'}</button></div><div class="bm-dash-fees">${rows||'<p class="bm-dash-foot">No fees in this category.</p>'}</div><p class="bm-dash-foot">${note}${d.unmatched?`${d.unmatched} unpriced/unmatched fee(s) excluded from variance. `:''}${d.missing?`${d.missing} missing invoice NET value(s) excluded from captured total. `:''}${d.incompleteScopes?`${d.incompleteScopes} quotation scope(s) excluded because their values are incomplete. `:''}Fee NET excludes overall SST/Gross. Price matched does not prove delivery or authorize payment.</p></section>`;
 }
 // ───────── V130A AI investigation engine ─────────

@@ -9,6 +9,7 @@ or same supplier + same quotation number) is used for one quotation only — sca
 import datetime
 import hashlib
 import json
+import os
 import re
 import uuid
 
@@ -198,10 +199,17 @@ def _lorries(items):
 
 
 # ── trips ────────────────────────────────────────────────────────────────────────────────────────────────────────
+_READY = set()
+
+
 def _conn():
     c = db.connect(DB, timeout=15)
-    c.execute(TRIPS)
-    c.execute(REGISTRY)
+    # 1C44: the tables are made once per server process (not two extra statements on every request)
+    key = (str(DB), os.environ.get('BOILERMECH_DATABASE_URL', ''))
+    if key not in _READY:
+        c.execute(TRIPS)
+        c.execute(REGISTRY)
+        _READY.add(key)
     return c
 
 
@@ -331,10 +339,25 @@ def link_quotation(trip_id, quotation_id, quotation_number, how, actor):
     return trip
 
 
+# 1C44: the trips are read through a compressed snapshot (snapshots.py) whose fingerprint is worked out inside
+# PostgreSQL — opening Requests, or the "similar trips" check while a trip is typed, no longer downloads every trip
+# from Supabase each time; only after a trip changed
+TRIPS_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_trip_requests"
+
+
+def _all_trips(c):
+    return [json.loads(r[0]) for r in c.execute('SELECT payload FROM bm_trip_requests ORDER BY updated_at DESC').fetchall()]
+
+
 def list_trips(limit=300):
-    with _conn() as c:
-        rows = c.execute('SELECT payload FROM bm_trip_requests ORDER BY updated_at DESC LIMIT ?', (int(limit),)).fetchall()
-    return [json.loads(r[0]) for r in rows]
+    import snapshots
+    try:
+        with _conn() as c:
+            rows = snapshots.cached(c, 'trip_requests_1c44', TRIPS_VERSION_SQL, (), _all_trips)
+    except Exception:  # noqa: BLE001 — the plain read, as before
+        with _conn() as c:
+            rows = _all_trips(c)
+    return [dict(t) for t in rows[:max(0, int(limit))]]
 
 
 def delete(trip_id, actor):

@@ -1696,3 +1696,13 @@ html[data-theme="light"] .quote-grid td.qty .sq-quoted,html[data-theme="light"] 
 .qx-wo-status #createWorkOrder{margin:8px 12px;padding:7px 14px;border-radius:10px;font-weight:700;font-size:12.5px;cursor:pointer}
 .quotation-status.status-wo{background:rgba(79,91,213,.10);color:#4351c8;border:1px solid rgba(79,91,213,.25);margin-left:4px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px}
 html[data-theme="dark"] .quotation-status.status-wo{color:#a5b4fc;border-color:rgba(165,180,252,.3);background:rgba(165,180,252,.10)}
+
+/* 1C44 · the quotation status ribbon has six figures (All … Finalized): one row of six on a wide screen, two rows of
+   three in between (the shared ribbon style lays out five) — the phone layout (two columns) is unchanged */
+@media (min-width:1101px){html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media (min-width:761px) and (max-width:1100px){
+  html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button:nth-child(4){border-left:0}
+  html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button:nth-child(n+4){border-top:1px solid var(--mh-line)}
+}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button:nth-child(6){--rc:#0e9f6e}

@@ -81,16 +81,49 @@ def _admin(conn):
     return {'id': row[0], 'username': row[1], 'displayName': row[2], 'role': row[3]}
 
 
+# 1C44: what the payload holds (id, source key and sheet of each quotation — a few KB) is kept in bm_data_imports, so the
+# Quotation page's status check (every time an Administrator opens it) no longer downloads and reads the 2.5 MB payload
+INDEX_KEY = 'LCL2026_INDEX_1C44'
+
+
+def _payload_index(data):
+    return {'total': len(data['documents']), 'sourceFile': data.get('sourceFile'), 'sha256': data.get('sha256'),
+            'docs': [[d['id'], d['meta']['sourceImportKey'], d['excelSource']['sheet']] for d in data['documents']]}
+
+
+def _save_index(conn, index):
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    text = json.dumps(index, ensure_ascii=False, separators=(',', ':'))
+    if conn.execute('SELECT 1 FROM bm_data_imports WHERE import_key=?', (INDEX_KEY,)).fetchone():
+        conn.execute('UPDATE bm_data_imports SET done_at=?, detail=? WHERE import_key=?', (now, text, INDEX_KEY))
+    else:
+        conn.execute('INSERT INTO bm_data_imports (import_key, done_at, detail) VALUES (?,?,?)', (INDEX_KEY, now, text))
+
+
+def _stored_index(conn):
+    row = conn.execute('SELECT detail FROM bm_data_imports WHERE import_key=?', (INDEX_KEY,)).fetchone()
+    try:
+        index = json.loads(row[0]) if row else None
+        if index and isinstance(index.get('docs'), list) and index.get('total') == len(index['docs']):
+            return index
+    except (TypeError, ValueError, AttributeError):
+        pass
+    return None
+
+
 def status():
-    data = load_payload()
     with board._connect() as conn:
         _ensure_marker_table(conn)
+        index = _stored_index(conn)
+        if index is None:
+            index = _payload_index(load_payload())
+            _save_index(conn, index)
         ids, keys = _existing(conn)
         done = conn.execute('SELECT done_at FROM bm_data_imports WHERE import_key=?', (MARKER,)).fetchone()
-    missing = [d for d in data['documents'] if d['id'] not in ids and d['meta']['sourceImportKey'] not in keys]
-    return {'ok': True, 'total': len(data['documents']), 'present': len(data['documents']) - len(missing),
-            'missing': len(missing), 'missingSheets': [d['excelSource']['sheet'] for d in missing],
-            'autoImportedAt': done[0] if done else '', 'sourceFile': data.get('sourceFile')}
+    missing = [d for d in index['docs'] if d[0] not in ids and d[1] not in keys]
+    return {'ok': True, 'total': index['total'], 'present': index['total'] - len(missing),
+            'missing': len(missing), 'missingSheets': [d[2] for d in missing],
+            'autoImportedAt': done[0] if done else '', 'sourceFile': index.get('sourceFile')}
 
 
 def create_docs(conn, docs, who, source_file):
@@ -143,6 +176,7 @@ def run(actor=None, preview=False, automatic=False):
             return {'ok': True, 'preview': True, 'willCreate': [d['excelSource']['sheet'] for d in todo],
                     'alreadyPresent': len(data['documents']) - len(todo)}
         created = create_docs(conn, todo, who, data['sourceFile'])
+        _save_index(conn, _payload_index(data))
         now = datetime.now(timezone.utc).isoformat(timespec='microseconds')
         detail = json.dumps({'created': len(created), 'by': audit_actor.actor_name(who), 'source': data['sourceFile']})
         if conn.execute('SELECT 1 FROM bm_data_imports WHERE import_key=?', (MARKER,)).fetchone():

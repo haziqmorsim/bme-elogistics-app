@@ -64,6 +64,29 @@ def load(conn):
     return {r[0]: dict(zip(keys, r)) for r in rows}
 
 
+# 1C44: every page load asks for the known road distances — read through a fingerprinted snapshot (snapshots.py), so
+# the table travels from Supabase only after a distance changed; the fingerprint covers every column of every row
+VERSION_SQL = ("SELECT md5(coalesce(string_agg(pair_key || '|' || coalesce(origin,'') || '|' || coalesce(dest,'') || '|' || "
+               "coalesce(origin_query,'') || '|' || coalesce(dest_query,'') || '|' || coalesce(origin_point,'') || '|' || "
+               "coalesce(dest_point,'') || '|' || coalesce(CAST(km AS TEXT),'') || '|' || coalesce(CAST(minutes AS TEXT),'') || '|' || "
+               "coalesce(status,'') || '|' || coalesce(source,'') || '|' || coalesce(CAST(confirmed AS TEXT),'') || '|' || "
+               "coalesce(updated_at,'') || '|' || coalesce(updated_by,''), ',' ORDER BY pair_key), '')) FROM bm_road_km")
+
+
+def listed(conn):
+    import snapshots
+    ensure_table(conn)
+    try:
+        rows = snapshots.cached(conn, 'road_km_1c44', VERSION_SQL, (), lambda c: list(load(c).values()))
+    except Exception:  # noqa: BLE001 — the plain read, as before
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        rows = list(load(conn).values())
+    return [dict(r) for r in rows]
+
+
 def _num(value, low, high):
     if value in (None, ''):
         return None

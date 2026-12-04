@@ -225,7 +225,10 @@ qw, qh = read('web/quotation_workbench.js'), read('web/quotation_workbench.html'
 check('Quotation: the work orders of an approved quotation and “Create work order”', 'id="linkedWorkOrders"' in qh and 'id="createWorkOrder"' in qh
       and 'function refreshWorkOrders' in qw and "type:'BM_WORKORDER_NAV'" in qw)
 wv = read('web/workorder_view.js')
-check('the hub opens Work Orders from the quotation page only', "e.data.type!=='BM_WORKORDER_NAV'" in wv and 'e.source!==qf.contentWindow' in wv and 'W.fromQuotation(msg.fromQuote)' in wv)
+# 1C44: AI Verification may also ask — but only to open a work order, never to make one
+check('the hub takes Work Order requests only from its own quotation page (and opening only from AI Verification)',
+      "e.data.type!=='BM_WORKORDER_NAV'" in wv and 'if(qf&&e.source===qf.contentWindow){go(e.data);return}' in wv
+      and "if(vf&&e.source===vf.contentWindow&&UUID.test(e.data.openWo||''))go({openWo:e.data.openWo})" in wv and 'W.fromQuotation(msg.fromQuote)' in wv)
 tj = read('web/trip_requests.js')
 check('Request: the trip shows its quotation’s work orders', 'S.wos' in tj and 'data-openwo' in tj and 'BMWorkOrderView.go({openWo:' in tj)
 

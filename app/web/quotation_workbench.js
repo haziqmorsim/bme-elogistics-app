@@ -237,12 +237,24 @@ function paintQuoteKpis(){const el=document.getElementById('quoteKpis');if(!el)r
  const T=[['',items.length,'All quotations'],['Preparing',by('Preparing'),'Preparing'],['Manager Review',by('Manager Review'),'Manager review'],['Manager Approved',by('Manager Approved'),'Waiting for invoice'],['COO Review',by('COO Review'),'COO review'],['Finalized',by('Finalized'),'Finalized']];
  el.innerHTML=T.map(([k,n,l])=>`<button type="button" data-kpi-status="${esc(k)}" aria-pressed="${cur===k}"><b>${n}</b><span>${esc(l)}</span></button>`).join('');
  if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('click',e=>{const b=e.target.closest('[data-kpi-status]');if(!b)return;const sel=$('#libraryStatus');sel.value=sel.value===b.dataset.kpiStatus?'':b.dataset.kpiStatus;renderLibrary()})}}
-function renderLibrary(){const q=$('#librarySearch').value.trim().toLowerCase();const normalizedQ=normalizedQuotationSearch(q);const status=$('#libraryStatus').value;const results=items.filter(x=>{
+function libraryResults(){const q=$('#librarySearch').value.trim().toLowerCase();const normalizedQ=normalizedQuotationSearch(q);const status=$('#libraryStatus').value;return items.filter(x=>{
  if(status&&(x.status||'Preparing')!==status)return false;
  const info=LIB_INFO.get(x.id);const fields=[x.quotationNumber,x.project,x.destination,x.customer,x.status,...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),...(info?[(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]:[])];
  return !q||fields.some(v=>String(v??'').toLowerCase().includes(q))||
   (normalizedQ&&fields.some(v=>normalizedQuotationSearch(v).includes(normalizedQ)));
-});
+})}
+// 1C44: the quotations in the list (its search and status) as a CSV for Excel — the top bar's export button on Quotation
+function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {count:0};
+ const cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.\d+)?$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+ const head=['Quotation No.','Project','Customer','Destination','Origin','Distance km','Route','Suppliers','Supplier names','Equipment','Sections','Status','COO reviewed','Work orders','Created by','Created','Updated','Updated by'];
+ const body=rows.map(x=>{const info=LIB_INFO.get(x.id)||{};return [x.quotationNumber||'',x.project||'',x.customer||'',x.destination||'',x.origin||'',x.distanceKm?Number(x.distanceKm).toFixed(1):'',x.routeMode||'',
+  Number(x.suppliers)||0,(info.suppliers||[]).map(s=>s.name).filter(Boolean).join('; '),(info.equipment||[]).join('; '),Number(x.sections)||0,x.status==='Finalized'?'Approved & locked':x.status||'Preparing',
+  x.cooReviewed?'Yes':'',(LIB_WOS.get(x.id)||[]).map(o=>o.woNo+' ('+o.status+')').join('; '),x.createdBy||'',String(x.createdAt||'').slice(0,10),String(x.updatedAt||'').slice(0,10),x.updatedBy||'']});
+ const csv='\ufeff'+[head,...body].map(r=>r.map(cell).join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='quotations_'+new Date().toISOString().slice(0,10)+'.csv';
+ document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return {count:rows.length}}
+window.BMQuotationLibrary={exportCsv:exportLibraryCsv};
+function renderLibrary(){const results=libraryResults();
 $('#libraryCount').textContent=`${results.length} quotation(s)`;paintQuoteKpis();
 $('#quotationList').innerHTML=results.map(x=>{
  const d=x.updatedAt?new Date(x.updatedAt):null;

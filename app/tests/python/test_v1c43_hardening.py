@@ -3,6 +3,7 @@ burst, old read notices tidied), no big downloads at every cloud start, a free n
 order at once. Runs against the TEST database only (BM_V157A_DB_TESTS=1). Synthetic data only."""
 import json
 import os
+import re
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -216,13 +217,13 @@ if DBTEST:
 wj = read('web/workorders.js')
 check('the page says when the number is the one the system suggested (only then may the server move it on)',
       "autoNumber:!!(w.isNew&&w.autoNo&&w.woNo===w.autoNo)" in wj and "autoNo:W.nextNumber||''" in wj and "autoNo:o.woNo||''" in wj
-      and "const V='1C43'" in read('web/workorder_view.js') and 'workorder_view.js?v=1C43' in read('web/index.html'))
+      and re.search(r"const V='1C(4[3-9]|[5-9]\d)'", read('web/workorder_view.js')) and re.search(r'workorder_view\.js\?v=1C(4[3-9]|[5-9]\d)', read('web/index.html')))
 
 tj = read('web/trip_requests.js')
 check('a message shown just before the page is redrawn stays on screen (Work Orders and Requests)',
       "const tst=host.querySelector('.wo-toast')" in wj and 'if(tst)host.append(tst);' in wj
       and "const tst=host.querySelector('.tr-toast')" in tj and 'if(tst)host.append(tst);' in tj
-      and "const V='1C43'" in read('web/request_view.js') and 'request_view.js?v=1C43' in read('web/index.html'))
+      and re.search(r"const V='1C(4[3-9]|[5-9]\d)'", read('web/request_view.js')) and re.search(r'request_view\.js\?v=1C(4[3-9]|[5-9]\d)', read('web/index.html')))
 
 log = read('../docs/CHANGELOG_zh.txt')
 check('the changelog explains 1C43', '第 43 版（1C43）' in log and log.index('第 43 版') < log.index('第 42 版'))

@@ -87,11 +87,27 @@ function render(){
   if(tst)host.append(tst);
   autosize();
 }
-function listHtml(){
+function visibleOrders(){
   const q=W.q.trim().toLowerCase();
   let t=W.orders.slice();
   if(W.filter!=='all')t=t.filter(o=>o.status===W.filter);
   if(q)t=t.filter(o=>[o.woNo,o.supplier,o.vendorNo,o.requestor,o.firstLine,o.source&&o.source.number,...(o.projects||[])].join(' ').toLowerCase().includes(q));
+  return t}
+// 1C44: the register as a CSV for Excel — the work orders the list shows (its filter and search), one row each
+const csvCell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.\d+)?$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+function exportCsv(){
+  if(!W.loaded){toast('The work orders are still loading','bad');return false}
+  const t=visibleOrders();if(!t.length){toast('No work order to export','bad');return false}
+  const head=['WO No.','Revision','Status','PO Date','Supplier','Vendor No.','Requestor','Project No.','Items','Currency','Total','From quotation','First item','Issued at','Updated at','Updated by'];
+  const rows=t.map(o=>[o.woNo,o.revision||0,o.status,o.poDate||'',o.supplier||'',o.vendorNo||'',o.requestor||'',(o.projects||[]).join('; '),o.items||0,o.currency||'MYR',
+    (Number(o.total)||0).toFixed(2),o.source&&o.source.number||'',o.firstLine||'',String(o.issuedAt||'').slice(0,10),String(o.updatedAt||'').slice(0,10),o.updatedBy||'']);
+  const csv='\ufeff'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='work_orders_'+today()+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+  toast(`${I.check} ${t.length} work order${t.length===1?'':'s'} exported`,'good');return true}
+function listHtml(){
+  const q=W.q.trim().toLowerCase();
+  const t=visibleOrders();
   const n=k=>k==='all'?W.orders.length:W.orders.filter(o=>o.status===k).length;
   const seg=(k,l)=>`<button type="button" class="${W.filter===k?'on':''}" data-filter="${k}" aria-pressed="${W.filter===k}">${l}<span>${n(k)}</span></button>`;
   let h=`<div class="wo-list-panel"><div class="wo-list-title"><h3>Work orders</h3><small>${W.orders.length} in BoilerMech${W.nextNumber?' · next '+esc(W.nextNumber):''}</small></div>
@@ -553,6 +569,6 @@ function bind(){
   });
   addEventListener('beforeunload',e=>{if(W&&W.dirty){e.preventDefault();e.returnValue=''}});
 }
-window.BMWorkOrders={mount,refresh:()=>host&&refresh(),fromQuotation:(id,sid)=>host?fromQuotation(id,sid):Promise.resolve(false),
+window.BMWorkOrders={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false,fromQuotation:(id,sid)=>host?fromQuotation(id,sid):Promise.resolve(false),
   open:id=>host?open(id):null,_test:{totals,lineAmount,printBlocks,blank:()=>blank(),revChanges}};
 })();

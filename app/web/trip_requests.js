@@ -90,13 +90,30 @@ function render(){
   wire();attachPlaces();
   if(S.step===4&&S.trip)drawHistory();
 }
-function listHtml(){
+function visibleTrips(){
   const q=S.q.trim().toLowerCase();
-  const open=S.trips.filter(x=>!x.quotationId),quoted=S.trips.filter(x=>x.quotationId);
-  let t=S.filter==='open'?open:S.filter==='quoted'?quoted:S.trips.slice();
+  let t=S.filter==='open'?S.trips.filter(x=>!x.quotationId):S.filter==='quoted'?S.trips.filter(x=>x.quotationId):S.trips.slice();
   if(q)t=t.filter(x=>[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,...(x.lorries||[]).map(l=>l.type)].join(' ').toLowerCase().includes(q));
   if(S.sort==='validity')t.sort((a,b)=>String(a.validUntil||'9999').localeCompare(String(b.validUntil||'9999')));
   else if(S.sort==='customer')t.sort((a,b)=>String(a.customer).localeCompare(String(b.customer)));
+  return t}
+// 1C44: the trips as a CSV for Excel — the ones the list shows (its filter, search and order), one row each
+const csvCell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.\d+)?$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+function exportCsv(){
+  if(!S.loaded){toast('The trips are still loading','bad');return false}
+  const t=visibleTrips();if(!t.length){toast('No trip to export','bad');return false}
+  const head=['Trip No.','Date','Customer','Project','From','To','Road km','Vehicles','Valid until','Quotation','Status','Requested by','Notes'];
+  const rows=t.map(x=>[x.tripNo||'',x.date||String(x.createdAt||'').slice(0,10),x.customer||'',x.project||'',x.origin||'',x.destination||'',
+    x.route&&x.route.km!=null?Number(x.route.km).toFixed(1):'',(x.lorries||[]).map(l=>l.type+(l.qty>1?' x'+l.qty:'')).join('; '),x.validUntil||'',x.quotationNumber||'',
+    x.quotationId?'Quoted':'Waiting for a quotation',x.requestedBy||'',x.notes||'']);
+  const csv='\ufeff'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='trips_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+  toast(`${I.check} ${t.length} trip${t.length===1?'':'s'} exported`,'good');return true}
+function listHtml(){
+  const q=S.q.trim().toLowerCase();
+  const open=S.trips.filter(x=>!x.quotationId),quoted=S.trips.filter(x=>x.quotationId);
+  const t=visibleTrips();
   const seg=(k,label,n)=>`<button type="button" class="tr-seg-btn ${S.filter===k?'on':''}" data-filter="${k}" aria-pressed="${S.filter===k}">${label}<span>${n}</span></button>`;
   const sortBtn=(k,label)=>`<button type="button" class="${(S.sort||'recent')===k?'on':''}" data-sort="${k}">${label}</button>`;
   let h=`<div class="tr-list-panel">
@@ -587,5 +604,5 @@ function bind(){
   host.addEventListener('drop',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(!dz)return;e.preventDefault();dz.classList.remove('over');const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)addFiles(fs)});
   host.addEventListener('keydown',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(dz&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dz.querySelector('[data-files]')?.click()}});
 }
-window.BMTripRequests={mount,refresh:()=>host&&refresh()};
+window.BMTripRequests={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false};
 })();

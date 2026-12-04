@@ -1791,8 +1791,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.respond(200,land.summary(ROOT,sheet))
         if url=='/api/road-km':
             import road_km
-            with db.connect(DB,timeout=15) as conn:routes=road_km.load(conn)
-            return self.respond(200,{'routes':list(routes.values())})
+            with db.connect(DB,timeout=15) as conn:routes=road_km.listed(conn)   # 1C44: fingerprinted snapshot
+            return self.respond(200,{'routes':routes})
         if url=='/api/land/records':
             args=parse_qs(urlsplit(self.path).query)
             try:return self.respond(200,land.records(ROOT,args.get('sheet',[''])[0],args.get('q',[''])[0],int(args.get('limit',['100'])[0]),int(args.get('offset',['0'])[0])))

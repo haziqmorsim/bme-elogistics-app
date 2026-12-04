@@ -13,6 +13,7 @@ once) — nothing of the company is written in the code.
 import datetime
 import io
 import json
+import os
 import re
 import uuid
 
@@ -58,10 +59,17 @@ def _num(v):
         raise ValueError('“%s” is not a number' % str(v)[:30])
 
 
+_READY = set()
+
+
 def _conn():
     c = db.connect(DB, timeout=15)
-    c.execute(TABLE)
-    c.execute(SETTINGS)
+    # 1C44: the tables are made once per server process (not two extra statements on every request)
+    key = (str(DB), os.environ.get('BOILERMECH_DATABASE_URL', ''))
+    if key not in _READY:
+        c.execute(TABLE)
+        c.execute(SETTINGS)
+        _READY.add(key)
     return c
 
 
@@ -210,16 +218,44 @@ def _summary(p):
             'supplier': (p.get('header') or {}).get('supplier'), 'vendorNo': (p.get('header') or {}).get('vendorNo'),
             'poDate': (p.get('header') or {}).get('poDate'), 'requestor': (p.get('header') or {}).get('requestor'),
             'projects': sorted({l.get('projectNo') for l in p.get('lines') or [] if l.get('projectNo')}),
-            'items': t['items'], 'total': t['total'], 'currency': (p.get('header') or {}).get('currency') or 'MYR',
+            'items': t['items'], 'subtotal': t['subtotal'], 'sst': t['sst'], 'total': t['total'],
+            'currency': (p.get('header') or {}).get('currency') or 'MYR',
             'issuedAt': p.get('issuedAt'), 'updatedAt': p.get('updatedAt'), 'updatedBy': p.get('updatedBy'),
             'firstLine': ((p.get('lines') or [{}])[0].get('description') or '').split('\n')[0][:90],
             'source': p.get('source') or None}
 
 
+# 1C44: the list, the supplier memory and the work orders made from each quotation come from one index. On the cloud
+# server it is a compressed snapshot whose fingerprint is worked out inside PostgreSQL (snapshots.py): opening Work
+# Orders, a quotation or a request no longer downloads every work order from Supabase — only when one changed.
+VENDOR_FIELDS = ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')
+INDEX_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_work_orders"
+
+
+def _build_index(c):
+    orders, seen = [], {}
+    for (p,) in c.execute('SELECT payload FROM bm_work_orders ORDER BY updated_at DESC').fetchall():
+        w = json.loads(p)
+        orders.append(_summary(w))
+        h = w.get('header') or {}
+        key = re.sub(r'[^A-Z0-9]', '', (h.get('supplier') or '').upper())
+        if key and key not in seen:
+            seen[key] = {k: h.get(k, '') for k in VENDOR_FIELDS}
+    return {'orders': orders, 'vendors': sorted(seen.values(), key=lambda v: str(v.get('supplier') or '').lower())}
+
+
+def _index():
+    import snapshots
+    try:
+        with _conn() as c:
+            return snapshots.cached(c, 'work_orders_index_1c44', INDEX_VERSION_SQL, (), _build_index)
+    except Exception:  # noqa: BLE001 — the plain read, as before
+        with _conn() as c:
+            return _build_index(c)
+
+
 def list_orders():
-    with _conn() as c:
-        rows = c.execute('SELECT payload FROM bm_work_orders ORDER BY updated_at DESC').fetchall()
-    return [_summary(json.loads(r[0])) for r in rows]
+    return [dict(o) for o in _index()['orders']]
 
 
 def get(wo_id):
@@ -377,15 +413,7 @@ def delete(wo_id, actor):
 
 def vendors():
     """The suppliers of earlier work orders (newest details first) — the form fills itself when one is chosen."""
-    seen = {}
-    with _conn() as c:
-        rows = c.execute('SELECT payload FROM bm_work_orders ORDER BY updated_at DESC').fetchall()
-    for (p,) in rows:
-        h = (json.loads(p).get('header') or {})
-        key = re.sub(r'[^A-Z0-9]', '', (h.get('supplier') or '').upper())
-        if key and key not in seen:
-            seen[key] = {k: h.get(k, '') for k in ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')}
-    return sorted(seen.values(), key=lambda v: v['supplier'].lower())
+    return [dict(v) for v in _index()['vendors']]
 
 
 # ── 1C42: a work order from an approved quotation ────────────────────────────────────────────────────────────
@@ -443,12 +471,10 @@ def quotation_choices():
     """Approved quotations a work order can be made from (newest first), with the work orders already made."""
     import quotation_board
     made = {}
-    with _conn() as c:
-        for (p,) in c.execute('SELECT payload FROM bm_work_orders').fetchall():
-            w = json.loads(p)
-            src = w.get('source') or {}
-            if src.get('kind') == 'quotation' and src.get('id'):
-                made.setdefault(src['id'], []).append({'id': w.get('id'), 'woNo': w.get('woNo'), 'status': w.get('status')})
+    for w in _index()['orders']:
+        src = w.get('source') or {}
+        if src.get('kind') == 'quotation' and src.get('id'):
+            made.setdefault(src['id'], []).append({'id': w.get('id'), 'woNo': w.get('woNo'), 'status': w.get('status')})
     out = []
     for q in quotation_board.list_docs():
         if q.get('status') in FROM_STATUSES:

@@ -1,0 +1,36 @@
+/* 1C44 · The top bar's export button follows the page you are on:
+     Journey / Insights / Table / Land  → the records that match the filters (CSV), as before
+     Work Orders                        → the work orders in the list — its filter and search (CSV)
+     Request                            → the trips in the list — its filter, search and order (CSV)
+     Quotation                          → the quotations in the list — its search and status (CSV)
+   Elsewhere (AI Verification, Invoice Intelligence, …) there is nothing for it to export, so it is hidden. */
+(function(){
+  const OWN={workorder:['↓ Export work orders','The work orders in the list (its filter and search), as a CSV for Excel',()=>window.BMWorkOrders],
+             request:['↓ Export trips','The trips in the list (its filter, search and order), as a CSV for Excel',()=>window.BMTripRequests],
+             quotation:['↓ Export quotations','The quotations in the list (its search and status), as a CSV for Excel',()=>{
+               try{const f=document.getElementById('quotationFrame');const lib=f&&f.contentWindow&&f.contentWindow.BMQuotationLibrary;
+                 return lib&&{exportCsv(){const r=lib.exportCsv()||{};if(typeof window.toast==='function')window.toast(r.count?r.count+' quotation'+(r.count===1?'':'s')+' exported':'No quotation to export')}}}
+               catch(_){return null}}]};
+  const TABLE=new Set(['journey','insights','table','land']);
+  const view=()=>(document.body&&document.body.dataset.bmView)||'journey';
+  function paint(){
+    const b=document.getElementById('exportBtn');if(!b)return;
+    if(b.dataset.bmLabel==null)b.dataset.bmLabel=b.textContent;
+    const v=view(),own=OWN[v];
+    b.hidden=!(own||TABLE.has(v));
+    const label=own?own[0]:b.dataset.bmLabel;if(b.textContent!==label)b.textContent=label;
+    b.title=own?own[1]:'The records that match the filters, as a CSV for Excel';
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target&&e.target.closest&&e.target.closest('#exportBtn');if(!b)return;
+    const own=OWN[view()];if(!own)return;                 // the data table's own export runs as before
+    e.preventDefault();e.stopPropagation();
+    const mod=own[2]();if(mod&&typeof mod.exportCsv==='function')mod.exportCsv();
+    else if(typeof window.toast==='function')window.toast('Still loading — try again in a moment');
+  },true);
+  function start(){
+    const st=document.createElement('style');st.textContent='html body #exportBtn[hidden]{display:none!important}';document.head.append(st);
+    paint();new MutationObserver(paint).observe(document.body,{attributes:true,attributeFilter:['data-bm-view']});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
