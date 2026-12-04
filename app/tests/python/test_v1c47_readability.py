@@ -84,8 +84,19 @@ check('older pages: small labels take the muted ink (Master List, Supplier Quote
 idx = read('index.html')
 check('fresh tokens for the changed styles', re.search(r'bm_v1c_design\.css\?v=1C(4[7-9]|[5-9]\d)', idx) and re.search(r'bm_notify\.css\?v=1C(4[7-9]|[5-9]\d)', idx)
       and re.search(r"const V='1C(4[7-9]|[5-9]\d)'", read('workorder_view.js')) and re.search(r"const V='1C(4[7-9]|[5-9]\d)'", read('request_view.js')))
+# ── Work Orders: issued over the last six months, and the hero on a phone ─────────────────────────────────────────
+wj = read('workorders.js')
+check('the hero shows issued work orders of the last six months (MYR value per month, issued only)',
+      'function trendHtml(){' in wj and '${trendHtml()}' in wj and "if(o.status!=='Issued')continue;" in wj
+      and "if((o.currency||'MYR')==='MYR'){m.value+=Number(o.total)||0;m.n++}else m.other++" in wj and 'role="img" aria-label="${esc(aria)}"' in wj)
+check('the chart: thin bars with rounded tops on the baseline, the month under each, a tooltip per month',
+      '.wo-trend path{fill:var(--accent)' in wo and '<title>${esc(tip)}</title>' in wj and 'Q${x},${y} ${x+r},${y}' in wj)
+check('narrow screens: the hero figures and buttons fit the width', '@media (max-width:980px){.wo-hero-side{flex:1 1 100%;min-width:0;width:100%;align-items:stretch}' in wo)
+
 log = (APP.parent / 'docs' / 'CHANGELOG_zh.txt').read_text(encoding='utf-8')
 check('the changelog explains 1C47', '第 47 版（1C47）' in log and log.index('第 47 版') < log.index('第 46 版'))
+check('the changelog explains 1C48 (the six-month chart)', '第 48 版（1C48）' in log and log.index('第 48 版') < log.index('第 47 版'))
+check('Work Orders load the 1C48 files', re.search(r"const V='1C(4[8-9]|[5-9]\d)'", read('workorder_view.js')) and re.search(r'workorder_view\.js\?v=1C(4[8-9]|[5-9]\d)', idx))
 
 print('V1C47 READABILITY TESTS: %d passed, %d failed' % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)

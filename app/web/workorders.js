@@ -61,6 +61,24 @@ async function refresh(){
 const stats=()=>{const m=today().slice(0,7);const iss=W.orders.filter(o=>o.status==='Issued');
   return {draft:W.orders.filter(o=>o.status==='Draft').length,issuedMonth:iss.filter(o=>String(o.issuedAt||'').slice(0,7)===m).length,
     valueMonth:iss.filter(o=>String(o.issuedAt||'').slice(0,7)===m&&(o.currency||'MYR')==='MYR').reduce((a,o)=>a+(o.total||0),0)}};
+// 1C47: issued work orders over the last six months (MYR value, one bar a month) — a glance for the manager
+function trendHtml(){
+  const months=[];const d=new Date();d.setDate(1);
+  for(let i=5;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1);months.push({key:x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'),
+    label:x.toLocaleString('en-GB',{month:'short'}),long:x.toLocaleString('en-GB',{month:'long',year:'numeric'}),value:0,n:0,other:0})}
+  const by=Object.fromEntries(months.map(m=>[m.key,m]));
+  for(const o of W.orders){if(o.status!=='Issued')continue;const m=by[String(o.issuedAt||'').slice(0,7)];if(!m)continue;
+    if((o.currency||'MYR')==='MYR'){m.value+=Number(o.total)||0;m.n++}else m.other++}
+  if(!months.some(m=>m.n||m.other))return '';
+  const W0=264,H0=78,base=58,top=Math.max(...months.map(m=>m.value),1),bw=22,gap=(W0-bw*6)/6;
+  const bars=months.map((m,i)=>{const x=gap/2+i*(bw+gap),h=m.value?Math.max(3,(base-8)*m.value/top):0,y=base-h,r=Math.min(4,h/2);
+    const tip=`${m.long} · ${m.n} issued · RM ${money(m.value)}${m.other?` · ${m.other} in another currency`:''}`;
+    const path=h?`M${x},${base}V${y+r}Q${x},${y} ${x+r},${y}H${x+bw-r}Q${x+bw},${y} ${x+bw},${y+r}V${base}Z`:'';
+    return `<g class="wo-trend-m${i===5?' now':''}"><title>${esc(tip)}</title><rect x="${x-gap/2}" y="0" width="${bw+gap}" height="${H0}" fill="transparent"/>${path?`<path d="${path}"/>`:`<line x1="${x}" x2="${x+bw}" y1="${base-.5}" y2="${base-.5}"/>`}
+      <text x="${x+bw/2}" y="${H0-4}" text-anchor="middle">${esc(m.label)}</text></g>`}).join('');
+  const aria='Issued work orders by month, MYR: '+months.map(m=>`${m.long} RM ${money(m.value)} (${m.n})`).join('; ');
+  return `<div class="wo-trend"><div class="wo-trend-head"><span>Issued · last 6 months</span><b>RM ${money(months.reduce((a,m)=>a+m.value,0))}</b></div>
+    <svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="${esc(aria)}" preserveAspectRatio="xMidYMid meet"><line class="wo-trend-base" x1="0" x2="${W0}" y1="${base}" y2="${base}"/>${bars}</svg></div>`}
 function render(){
   const c=stats();const st=W.settings;const noLetter=st&&!st.letterhead?.company;
   const tst=host.querySelector('.wo-toast');   // 1C43: a message shown just before the page is redrawn stays on screen
@@ -72,6 +90,7 @@ function render(){
     <div class="wo-hero-side">
       <div class="wo-kpis"><div class="wo-kpi"><b>${c.draft}</b><span>Drafts</span></div><div class="wo-kpi"><b>${c.issuedMonth}</b><span>Issued this month</span></div>
         <div class="wo-kpi"><b>${c.valueMonth?'RM '+Math.round(c.valueMonth).toLocaleString('en-MY'):'—'}</b><span>Issued value this month</span></div></div>
+      ${trendHtml()}
       <div class="wo-hero-btns">
         <button type="button" class="wo-btn" data-act="settings" title="Letterhead and standard terms">${I.gear}<span>Letterhead &amp; terms</span></button>
         <label class="wo-btn ${canEdit()?'':'disabled'}" title="Import an Excel work order (.xls / .xlsx)">${I.up}<span>Import Excel</span><input type="file" accept=".xls,.xlsx" data-import hidden ${canEdit()?'':'disabled'}></label>

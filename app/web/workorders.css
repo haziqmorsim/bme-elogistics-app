@@ -229,3 +229,19 @@ html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c26
 html[data-theme="dark"] .wo-app{--goodInk:#3ddc97;--indigoInk:#9db3ff;--warnInk:#f5b84b;--badInk:#ff8f8f}
 .wo-chip{color:var(--indigoInk)}.wo-chip.issued{color:var(--goodInk)}.wo-chip.cancelled{color:var(--badInk)}
 .wo-no em{color:var(--warnInk)}.wo-signchip{color:var(--goodInk)}
+
+/* 1C47 · issued over the last six months (hero) — thin bars, rounded tops on the baseline, the month under each */
+.wo-trend{width:100%;max-width:340px;padding:9px 12px 4px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
+.wo-trend-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:11.5px;color:var(--muted)}
+.wo-trend-head b{color:var(--ink);font-size:12.5px;font-variant-numeric:tabular-nums}
+.wo-trend svg{display:block;width:100%;height:auto;margin-top:2px;overflow:visible}
+.wo-trend path{fill:var(--accent);opacity:.55;transition:opacity .15s}
+.wo-trend .now path{opacity:1}
+.wo-trend g:hover path{opacity:.9}
+.wo-trend line{stroke:var(--line2);stroke-width:1}
+.wo-trend g line{stroke:var(--faint);stroke-width:2;stroke-linecap:round}
+.wo-trend text{font-size:9.5px;fill:var(--muted);font-family:var(--sans)}
+.wo-trend .now text{fill:var(--ink);font-weight:700}
+@media (max-width:760px){.wo-trend{max-width:none}}
+/* 1C47 · narrow screens: the hero's figures, chart and buttons take the full width (the three figures were cut off) */
+@media (max-width:980px){.wo-hero-side{flex:1 1 100%;min-width:0;width:100%;align-items:stretch}.wo-hero>div:first-child{min-width:0}}

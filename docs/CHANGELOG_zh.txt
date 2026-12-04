@@ -1388,6 +1388,9 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 48 版（1C48）——Work Orders 一眼看趋势：
+         - Work Orders 顶部多了 “Issued · last 6 months” 小图：最近六个月每月发出的 WO 金额（MYR），鼠标移上去看张数和金额。
+         - 修正：手机上 Work Orders 顶部的三个数字（第三个被切掉）和按钮现在都排得下。
        · 第 47 版（1C47）——字更清楚（浅色、深色都达到 4.5 : 1 的标准对比度）：
          - Work Orders / Request 的状态标签（Draft、Issued、Cancelled、Signed、Open、Quoted）、右上角通知数字、
            页面最下面那行字、 “LIVE” 标记、灰色的小说明字，都调深（浅色）/ 调亮（深色）一点，小字也看得清楚。
