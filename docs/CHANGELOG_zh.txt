@@ -1388,6 +1388,29 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 42 版（1C42）——Vercel / Supabase 用得更少、看得到用在哪里；Work Order 可以直接从 quotation 做：
+         - Vercel 和 Supabase 用量（“太够力” 的问题）：
+           · Excel 那份大的资料（约 2 MB）以前每开一个新的云端服务器就重新做一次、再整份传给每个浏览器；现在用数据库的
+             指纹当版本号，浏览器已经有同一版的话，任何一台服务器都直接回答 “没有改”（不做、不传）。
+           · 云端服务器启动时不再读 Excel 资料、也不再跑一次 OCR 测试（Tesseract 很吃 CPU）；需要的时候才做。
+           · 8 KB 以上的文字回答都压缩（以前要 256 KB 以上），传得快，计费的时间更短。
+           · 左边 AI Verification 的数字只问 “几张在等我”，不再每次把所有 review 的统计都算一遍；Manage Fees 的修改记录
+             只在打开 Manage Fees 时才读；OCR 状态每个浏览器只问一次。
+           · 服务器被 Vercel 关掉时（闲置 5 分钟）会马上停，以前可能卡住 30 秒。
+         - 新的 “Server usage”（User Management → Server usage，只有 admin 看得到）：每个页面 / API 用了多少 CPU、OCR 时间、
+           传输时间、几次请求，以及 Supabase 流量；按目前的速度推算一个月，跟免费方案比（Vercel Hobby：4 小时 CPU、
+           360 GB-h 内存、100 万次请求；Supabase Free：5 GB）。从这一版开始计算，用几天以后最准。
+         - Work Orders：
+           · “From quotation”：选一张已批准的 quotation，系统自动带出中标的 supplier（没有中标的话让你选）、每一行费用、
+             数量、单价（外币按报价的汇率换成 MYR，全部同一种外币就用那种货币）、discount 和 SST，总数和 quotation 一样；
+             没包括的项目（例如 “已含在别的价钱里”）写在 Notes。草稿检查后再 Save。之前做过的 supplier 资料（vendor no.、
+             地址、付款条件）会自动填。
+           · Quotation 页面（已批准的）多了 “Work orders” 一栏：“Create work order” 一按就打开 Work Orders 的草稿，
+             也列出这张 quotation 已经做过的 work order，可以直接打开。
+           · Revise 以后：“Earlier issued copies” 可以看每一个旧版本 “What changed since”（哪一行的数量、单价、金额、
+             付款条件、SST、总数变了），也可以 “Print this copy”（打印旧版，页脚写 SUPERSEDED by revision N）。
+         - Request · Trips：trip 页面写出整条链：Trip → Quotation → Work order（可以直接打开 work order）。
+         - 手机：Work Orders 上面的按钮排成两列，三个数字排一行。
        · 第 41 版（1C41）——全系统检查（14 个页面 × 4 个角色 × 亮 / 暗 × 电脑 / 手机），数字全部对得上：
          - Insights 地图上面的总数（RM 和 lines）以前比下面的 “Fee by route” 和 Cost Insights 少一点。原因：找不到地点的
            费用没有算进地图的总数。现在地图的总数也算进去，三个地方是同一个 RM、同一个 lines；Cost overview 写出哪几笔

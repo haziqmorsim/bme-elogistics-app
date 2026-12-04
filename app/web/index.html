@@ -554,7 +554,7 @@ html[data-theme="light"] .ai-compare-note{color:#46758f;}
 <div id="emptyAll" class="noresults hide"><h3>No matching fee records</h3><p>Try a different keyword, remove a checkbox, or reset the filter workspace.</p><button class="btn primary" id="emptyReset">Reset filters</button></div>
 <div class="timeline-shell" id="timelineShell"><div class="timeline-caption"><strong>Shipment journey</strong><span>Scroll horizontally to follow the operational flow →</span></div><div class="timeline-scroll"><div class="timeline-grid" id="lanes"></div></div></div>
 <section id="verificationView" class="hide" aria-label="AI Invoice Verification"><iframe id="verificationFrame" src="invoice_verification.html?v=1C39" title="AI Invoice Verification" loading="lazy" style="width:100%;height:calc(100dvh - 135px);border:0;border-radius:12px;background:#102c3e"></iframe></section>
-<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C41" title="Quotation comparison" loading="lazy"></iframe></section>
+<section id="quotationView" class="hide" aria-label="Quotation workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C42" title="Quotation comparison" loading="lazy"></iframe></section>
 <section id="insightsView" class="hide" aria-labelledby="insightsTitle"><div class="featurepanel bm-insight-dashboard">
 <div class="analytics-hero"><h2 id="insightsTitle">Cost Insights</h2><span class="hero-indicator" id="financeMode"></span></div>
 <div class="analytics-stat-grid" id="finMetrics"></div>
@@ -1573,7 +1573,7 @@ render();
 html[data-theme="light"] #insightsView .bm-focused-chart{background:#fff;color:#173c51;border-color:#cfdee7}
 @media(max-width:1050px){#insightsView .bm-focused-charts{grid-template-columns:1fr}}
 @media(max-width:650px){#insightsView .bm-stage-graph-row{grid-template-columns:95px 1fr 100px;gap:7px;font-size:10px}#insightsView .bm-stage-graph-row strong{font-size:10px}}
-</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C17"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C39"></script><script src="request_view.js?v=1C41"></script><script src="workorder_view.js?v=1C41"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
+</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C17"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C39"></script><script src="request_view.js?v=1C42"></script><script src="workorder_view.js?v=1C42"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
 /* Invoice Review Step 03: designed for light and dark themes without changing OCR functionality. */
 #invoiceView .iw-review{padding:clamp(20px,2.6vw,32px)!important;border-radius:19px!important;overflow:hidden}
 #invoiceView .iw-review-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:22px!important;padding:0 0 22px!important;border-bottom:1px solid #dce8ee!important;background:transparent!important}
@@ -1877,7 +1877,7 @@ html:not([data-theme="dark"]) #drawer .bm-source-pdf-meta span{color:#668395;}
 html:not([data-theme="dark"]) #drawer .bm-source-pdf-meta strong{color:#224458;}
 @media(max-width:500px){#drawer .bm-source-grid{grid-template-columns:1fr 1fr}#drawer .bm-source-section{padding:12px!important}#drawer .bm-source-pdf-meta{grid-template-columns:1fr}}
 
-</style><link rel="stylesheet" href="operations_bundle.css?v=1C17"><script defer src="p1_assurance.js?v=1C17"></script><script src="left_nav.js?v=1C39"></script><script id="bm-anchor-analytics-js">(function(){'use strict';
+</style><link rel="stylesheet" href="operations_bundle.css?v=1C17"><script defer src="p1_assurance.js?v=1C42"></script><script src="left_nav.js?v=1C39"></script><script id="bm-anchor-analytics-js">(function(){'use strict';
 const $=id=>document.getElementById(id),safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const root=$('bmAnchorInsights');if(!root||typeof RECORDS==='undefined'||typeof matches!=='function')return;
 const priced=r=>typeof r.netRM==='number'&&Number.isFinite(r.netRM)&&r.netRM>=0&&(!r.excludeOperationalCost||r.isExcelSource)&&!r.statutoryNotOperational;
@@ -2355,7 +2355,7 @@ if(typeof feeCard==='function'&&typeof esc==='function'){
 }
 /* AI Verification queue badge on the navigation (counts reviews waiting for this role). */
 function paint(n){window.BMQueue=Object.assign(window.BMQueue||{},{verification:n||0});try{window.dispatchEvent(new Event('bm-queue'))}catch(e){}document.querySelectorAll('.viewtab[data-view="verification"]').forEach(tab=>{let b=tab.querySelector('.bm-queue-badge');if(!n){b?.remove();return;}if(!b){b=document.createElement('span');b.className='bm-queue-badge';tab.appendChild(b);}b.textContent=n>99?'99+':String(n);b.title=n+' invoice review(s) waiting for you';tab.setAttribute('aria-label','AI Verification, '+n+' waiting');});}
-async function refresh(){const tab=document.querySelector('.viewtab[data-view="verification"]');if(!tab||tab.hidden||tab.classList.contains('bm-access-denied'))return;try{const r=await fetch('/api/invoice-verification/overview',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)return;const d=await r.json();paint(d?.totals?.awaitingMe||0);}catch(e){}}
+async function refresh(){const tab=document.querySelector('.viewtab[data-view="verification"]');if(!tab||tab.hidden||tab.classList.contains('bm-access-denied'))return;try{const r=await fetch('/api/invoice-verification/queue-count',{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)return;const d=await r.json();paint(d?.awaitingMe||0);}catch(e){}}
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data?.type==='BM_VERIFICATION_QUEUE')paint(Number(e.data.count)||0);});
 setTimeout(refresh,1500);setInterval(()=>{if(!document.hidden&&(!window.BMLastUse||Date.now()-window.BMLastUse()<5*60000))refresh();},180000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});   /* 1C36: not while the page is left idle */
 })();</script><link rel="stylesheet" href="bm_v136_design.css?v=1C17"><script src="bm_v136_motion.js?v=1C17"></script>
@@ -2370,4 +2370,4 @@ setTimeout(refresh,1500);setInterval(()=>{if(!document.hidden&&(!window.BMLastUs
 <script src="bm3d.js?v=1C17"></script><script src="bm3d_world.js?v=1C17"></script><script src="bm3d_cine.js?v=1C29"></script><script src="bm3d_diorama.js?v=1C17"></script><script src="journey_guide_data.js?v=1C17"></script>
 <script src="journey_flow3d.js?v=1C17"></script><script src="bm_geo.js?v=1C41"></script><link rel="stylesheet" href="bm_notify.css?v=1C41"><script src="bm_notify.js?v=1C41" defer></script><script src="bm_notify_sent.js?v=1C17" defer></script><script src="bm_terrain.js?v=1C17"></script><script src="insights_map3d.js?v=1C41"></script>
 <link rel="stylesheet" href="bm_v164_design.css?v=1C17"><link rel="stylesheet" href="bm_v1c_design.css?v=1C41"><script src="bm_v164_design.js?v=1C41"></script>
-<script src="bm_ocr_status.js?v=1C17"></script><link rel="stylesheet" href="bm_mobile.css?v=1C41"></body></html>
+<script src="bm_ocr_status.js?v=1C42"></script><link rel="stylesheet" href="bm_mobile.css?v=1C41"></body></html>

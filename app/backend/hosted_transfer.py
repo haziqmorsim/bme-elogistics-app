@@ -184,10 +184,15 @@ def _filename(disposition):
     return m.group(1) if m else ''
 
 
+GZIP_FROM = 8192
+
+
 def shrink(raw, accept_encoding=''):
     """One whole HTTP answer (status line, headers, body) → the same answer, small enough for the host."""
     head, sep, body = raw.partition(b'\r\n\r\n')
-    if not sep or len(body) <= 262144:
+    # 1C42: every text answer over 8 KB is gzipped (was: only over 256 KB) — the data lists, scripts and styles the
+    # pages load are 4–8 × smaller on the wire, so each request is in flight (billed memory time) for less
+    if not sep or len(body) <= GZIP_FROM:
         return raw
     lines = head.decode('latin-1').split('\r\n')
     status, headers = lines[0], [ln for ln in lines[1:] if ln]

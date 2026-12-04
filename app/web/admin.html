@@ -1,7 +1,23 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <script src="bm_big_upload.js?v=1C26"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoilerMech Energy | User Management</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="/account_console.css?v=1C17">
 <script src="/admin_accounts.js?v=1C23" defer></script>
-<link rel="stylesheet" href="/bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C17"><style>.mail-log{margin-top:16px;border:1px solid rgba(110,160,220,.22);border-radius:14px;padding:12px 14px}.mail-log>summary{cursor:pointer}.mail-log>summary span{opacity:.75;font-size:12.5px;margin-left:6px}
+<link rel="stylesheet" href="/bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C17"><style>/* 1C42 · Server usage */
+.us-range{display:inline-flex;gap:4px;padding:3px;border-radius:11px;border:1px solid rgba(110,160,220,.25)}.us-range button{border:0;background:none;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer;color:inherit}
+.us-range button.on{background:rgba(45,212,191,.16);color:#0f766e}html[data-theme=dark] .us-range button.on{color:#5eead4}
+.us-lead{margin:6px 0 14px;line-height:1.55}.us-meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.us-meter{border:1px solid rgba(110,160,220,.25);border-radius:14px;padding:13px 14px;display:flex;flex-direction:column;gap:7px}
+.us-mt{display:flex;justify-content:space-between;align-items:center;gap:8px}.us-mt b{font-size:13px}
+.us-tag{font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;white-space:nowrap}.us-tag.ok{background:rgba(16,147,90,.12);color:#0b7a4b}.us-tag.warn{background:rgba(183,121,31,.14);color:#8a5a12}.us-tag.bad{background:rgba(210,60,60,.13);color:#b42323}
+html[data-theme=dark] .us-tag.ok{color:#5eead4}html[data-theme=dark] .us-tag.warn{color:#fcd34d}html[data-theme=dark] .us-tag.bad{color:#fca5a5}
+.us-big{font-size:20px;font-weight:800;letter-spacing:-.02em}.us-big small{font-size:12px;font-weight:600;opacity:.75}
+.us-bar{height:8px;border-radius:99px;background:rgba(110,160,220,.18);overflow:hidden}.us-bar i{display:block;height:100%;border-radius:99px;background:#0f9b84}
+.us-meter.warn .us-bar i{background:#d4900f}.us-meter.bad .us-bar i{background:#d23c3c}.us-note{opacity:.8;font-size:12px}
+.us-h{margin:20px 0 8px;font-size:15px}.us-tablewrap{overflow:auto;max-height:420px;border:1px solid rgba(110,160,220,.2);border-radius:12px}
+.us-table{width:100%;border-collapse:collapse;font-size:13px}.us-table th{position:sticky;top:0;background:var(--panel,#fff);text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.85;padding:8px 10px}
+html[data-theme=dark] .us-table th{background:#0f1d33}.us-table td{padding:7px 10px;border-top:1px solid rgba(110,160,220,.14);vertical-align:top;word-break:break-word}.us-table .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.us-days{display:flex;align-items:flex-end;gap:6px;height:130px;padding:8px 2px;overflow-x:auto}.us-day{flex:0 0 34px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;font-size:10.5px}
+.us-day i{display:block;width:16px;border-radius:5px 5px 2px 2px;background:#3b82b6}.us-day small{opacity:.75}.us-foot,.us-empty{opacity:.85;font-size:12.5px;line-height:1.55;margin-top:14px}
+</style><style>.mail-log{margin-top:16px;border:1px solid rgba(110,160,220,.22);border-radius:14px;padding:12px 14px}.mail-log>summary{cursor:pointer}.mail-log>summary span{opacity:.75;font-size:12.5px;margin-left:6px}
 .mail-loglist{margin-top:10px;max-height:420px;overflow:auto}.mail-logtable{width:100%;border-collapse:collapse;font-size:13px}.mail-logtable th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;padding:6px 8px}
 .mail-logtable td{padding:8px;border-top:1px solid rgba(110,160,220,.16);vertical-align:top}.mail-logtable small{opacity:.75}.mail-st{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px}
 .mail-st.ok{background:rgba(45,212,191,.16);color:#2dd4bf}.mail-st.bad{background:rgba(248,113,113,.16);color:#f87171}html[data-theme=light] .mail-st.ok,body.light .mail-st.ok{color:#0f766e}html[data-theme=light] .mail-st.bad,body.light .mail-st.bad{color:#b91c1c}
@@ -14,7 +30,7 @@
   </nav>
   <header class="console-hero">
     <div><h1>User Management</h1><p id="scope">Manage staff accounts and access to system modules.</p></div>
-    <nav class="console-nav hero-actions" aria-label="Account sections"><a href="#accountsPanel">Team accounts</a><a href="#invitationsPanel">Invitations</a><a href="#registrationsPanel">Registration queue</a><a href="#supabasePanel">Supabase users</a><a href="#mailPanel">E-mail notifications</a></nav>
+    <nav class="console-nav hero-actions" aria-label="Account sections"><a href="#accountsPanel">Team accounts</a><a href="#invitationsPanel">Invitations</a><a href="#registrationsPanel">Registration queue</a><a href="#supabasePanel">Supabase users</a><a href="#mailPanel">E-mail notifications</a><a href="#usagePanel">Server usage</a></nav>
   </header>
   <p id="notice" class="console-feedback" role="status"></p>
   <div class="admin-summary" aria-label="Account summary">
@@ -110,7 +126,12 @@
       <div id="mailLog" class="mail-loglist">Loading…</div></details>
     <div class="mail-previews"><b>How the e-mails look</b><button type="button" data-preview="notice">Approval e-mail</button><button type="button" data-preview="code">Sign-up code</button></div>
   </section>
+  <section class="panel" id="usagePanel">
+    <div class="section-head"><div><h2>Server usage</h2><span class="hint">What the cloud host (Vercel) and the database (Supabase) are used for — measured by BoilerMech itself, per page — and a month at this pace against the free plans.</span></div>
+      <div class="us-range" role="group" aria-label="Period"><button type="button" data-h="24" aria-pressed="false">24 h</button><button type="button" data-h="168" class="on" aria-pressed="true">7 days</button><button type="button" data-h="720" aria-pressed="false">30 days</button></div></div>
+    <div id="usageBody" class="us-body">Loading…</div>
+  </section>
 </main>
-<script src="/theme_mode.js?v=1C17"></script><script src="/admin_mail.js?v=1C23" defer></script>
+<script src="/theme_mode.js?v=1C17"></script><script src="/admin_mail.js?v=1C23" defer></script><script src="/admin_usage.js?v=1C42" defer></script>
 </body>
 </html>

@@ -11,6 +11,8 @@ import json, db_backend as db, re, os
 from datetime import datetime, timezone
 import time, threading, io
 import hosted_transfer
+import usage_meter   # 1C42: CPU / time per page (Users → Server usage)
+_EXCEL_JS_LOCK=threading.Lock()   # 1C42: one build of the Excel register file at a time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote, urljoin
@@ -784,11 +786,12 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.webmanifest':'application/manifest+json','.js':'text/javascript'}   # 1C32: phone app manifest
     def handle_one_request(self):
         # 1C36: a request that keeps the server busy for long is written to the log (Vercel → Logs), so the time the
-        # host bills can be traced to the page that caused it
-        _t=time.time()
+        # host bills can be traced to the page that caused it. 1C42: and counted per page (usage_meter → Server usage)
+        _t=time.time();_u=usage_meter.begin();self._bm_sent=0
         try:return self._bm_handle_one()
         finally:
             _s=time.time()-_t
+            if getattr(self,'path','') and getattr(self,'command',''):usage_meter.end(self.command,self.path,_u,getattr(self,'_bm_sent',0))
             if _s>=8 and getattr(self,'path',''):print(f'[slow] {self.command} {urlsplit(self.path).path[:80]} {_s:.1f} s',flush=True)
     def _bm_handle_one(self):
         if hasattr(self, '_bm_request_user'):
@@ -806,6 +809,7 @@ class Handler(SimpleHTTPRequestHandler):
             if raw:
                 try:raw=hosted_transfer.shrink(raw,(self.headers.get('Accept-Encoding','') if getattr(self,'headers',None) else ''))
                 except Exception as exc:print('Answer not shrunk:',type(exc).__name__,str(exc)[:120])
+                self._bm_sent=len(raw)
                 try:real_out.write(raw);real_out.flush()
                 except OSError:self.close_connection=True
     def parse_request(self):
@@ -1471,8 +1475,30 @@ class Handler(SimpleHTTPRequestHandler):
                 'byPageMB':[{'what':k,'MB':mb(v)} for k,v in sorted(by_page.items(),key=lambda x:-x[1])[:30]],
                 'topQueriesMB':[{'what':k,'MB':mb(v[0]),'rows':v[1]} for k,v in sorted(by_label.items(),key=lambda x:-x[1][0])[:40]],
                 'perHourMB':[{'hourUTC':h,'MB':mb(v)} for h,v in sorted(by_hour.items())]})
+        if url=='/api/admin/usage':
+            # 1C42: what the cloud host (Vercel) and the database (Supabase) are used for — CPU, time in flight, calls
+            # and egress per page — and a month at this pace against the free plans
+            user=self._current_user()
+            if not user or user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can see the server usage'})
+            usage_meter.flush();db.meter_flush()
+            hours=max(1,min(720,int((parse_qs(urlsplit(self.path).query).get('hours') or ['168'])[0] or 168)))
+            since=time.strftime('%Y-%m-%dT%H',time.gmtime(time.time()-hours*3600))
+            rows=erows=[]
+            try:
+                with db.connect(DB,timeout=15) as conn:
+                    try:
+                        conn.execute(usage_meter.TABLE)
+                        rows=conn.execute('SELECT hour,label,host,calls,cpu_ms,child_ms,wall_ms,bytes FROM bm_cpu_stats WHERE hour>=? ORDER BY hour',(since,)).fetchall()
+                    except Exception:rows=[]
+                    try:erows=conn.execute('SELECT hour,label,bytes,calls,host FROM bm_egress_stats WHERE hour>=? ORDER BY hour',(since,)).fetchall()
+                    except Exception:erows=[]
+            except Exception:pass
+            return self.respond(200,usage_meter.report([tuple(r) for r in rows],[tuple(r) for r in erows],hours))
         if url=='/api/notifications':
             try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB,known=(parse_qs(urlsplit(self.path).query).get('v') or [''])[0][:200]))
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/invoice-verification/queue-count':
+            try:return self.respond(200,verification.awaiting_count(self._current_user()))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
         if url=='/api/invoice-verification/overview':
             try:return self.respond(200,verification.overview(self._current_user()))
@@ -1488,7 +1514,13 @@ class Handler(SimpleHTTPRequestHandler):
             import ocr_engine
             st=ocr_engine.status()
             if st['engine']=='windows':ocr_engine.install_fallback()
-            return self.respond(200,dict(st,message=ocr_engine.message(),selftest=ocr_engine.selftest()))
+            # 1C42: on the cloud host the OCR engine is part of the image — the reading test (Tesseract on a picture, CPU
+            # the host bills) runs only when asked (?test=1) or already ran in this server process
+            q=parse_qs(urlsplit(self.path).query)
+            if os.environ.get('BM_HOSTED')=='1' and not st.get('selftest') and (q.get('test') or [''])[0]!='1':
+                test={'ok':st['engine']!='none','engine':st['engine'],'text':'','ms':0,'detail':'not tested (cloud host — the engine is installed in the image)','skipped':True}
+            else:test=ocr_engine.selftest()
+            return self.respond(200,dict(st,message=ocr_engine.message(),selftest=test))
         if url=='/api/scan/progress':
             # V1C·13: where a running invoice scan is (page 3 of 8) — the page that uploaded it asks
             import scan_progress
@@ -1534,9 +1566,16 @@ class Handler(SimpleHTTPRequestHandler):
                 if url=='/api/quotation-workorders':return self.respond(200,{'orders':workorders.list_orders(),'nextNumber':workorders.next_number()})
                 if url=='/api/quotation-workorders/settings':return self.respond(200,workorders.get_settings())
                 if url=='/api/quotation-workorders/vendors':return self.respond(200,{'vendors':workorders.vendors()})
+                # 1C42: a work order from an approved quotation (a draft to check and save — nothing is stored here)
+                if url=='/api/quotation-workorders/quotations':return self.respond(200,{'quotations':workorders.quotation_choices()})
+                fq=re.fullmatch(r'/api/quotation-workorders/from-quotation/([a-fA-F0-9-]{36})',url)
+                if fq:
+                    sid=(parse_qs(urlsplit(self.path).query).get('supplier') or [''])[0][:40]
+                    return self.respond(200,workorders.from_quotation(quotation_board.get_doc(fq.group(1),include_source=False),self._current_user(),sid))
                 wm=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})',url)
                 if wm:return self.respond(200,{'order':workorders.get(wm.group(1))})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except ValueError as exc:return self.respond(422,{'error':str(exc)[:300]})
             return self.respond(404,{'error':'Not found'})
         if url=='/api/quotation-trips':
             import trip_requests
@@ -1793,11 +1832,36 @@ class Handler(SimpleHTTPRequestHandler):
                 self.end_headers();self.wfile.write(blob)
             except ValueError as e:self.respond(404,{'error':str(e)})
             return
+        if url=='/excel_unified_records.js':return self._serve_excel_js()
         if url=='/':
             self.path='/index.html'
         if url.endswith(('.py','.pyc','.bat','.ps1','.env','.db','.sqlite','.sqlite3','.json','.zip','.md','.txt','.log','.csv')) or url.startswith(('/excel_source_library/','/invoice_pdf_storage/','/.','/ocr_')):
             return self.respond(403,{'error':'Private system file'})
         return super().do_GET()
+    def _serve_excel_js(self):
+        """1C42 · The Excel register the hub loads (about 2 MB). Its tag comes from the database's fingerprints, the same
+        on every server process: a browser that has this version gets "304 not modified" without the file being built
+        or sent — on the cloud host a new process used to build it at start and send it in full to every browser."""
+        import unified_excel
+        path=WEB/'excel_unified_records.js'
+        tag=unified_excel.current_tag(ROOT)
+        inm=(self.headers.get('If-None-Match') or '').replace('W/','').strip().strip('"')
+        if tag and inm==tag:
+            self.send_response(304);self.send_header('ETag','"'+tag+'"');self.end_headers();return
+        with _EXCEL_JS_LOCK:
+            if not (path.exists() and unified_excel.is_current(path) and (not tag or unified_excel.file_tag(path)==tag)):
+                try:unified_excel.make_js(ROOT,tag=tag)
+                except Exception as exc:
+                    print('Excel cache generation deferred:',type(exc).__name__,str(exc)[:120],flush=True)
+                    if not path.exists():return self.respond(503,{'error':'The Excel register is not ready yet — reload in a moment'})
+        try:body=path.read_bytes()
+        except OSError:return self.respond(503,{'error':'The Excel register is not ready yet — reload in a moment'})
+        self.send_response(200)
+        self.send_header('Content-Type','text/javascript; charset=utf-8')
+        if tag and unified_excel.file_tag(path)==tag:self.send_header('ETag','"'+tag+'"')
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        if self.command!='HEAD':self.wfile.write(body)
     def do_POST(self):
         url=urlsplit(self.path).path
         if url.startswith('/api/auth/'):return self._auth_api_safe('POST',url)
@@ -2839,7 +2903,9 @@ if __name__=='__main__':
     # This matters when an operator retains a newer database while replacing program files.
     import unified_excel
     # Avoid reparsing Excel source at every launch if generated JS is already present.
-    if not (WEB/'excel_unified_records.js').exists() or not unified_excel.is_current(WEB/'excel_unified_records.js'):
+    # 1C42: on the cloud host it is made when a browser first asks for it (_serve_excel_js) — a new server process
+    # that only answers a few clicks never reads the register; here (PC) it is made at once, as before
+    if os.environ.get('BM_HOSTED')!='1' and (not (WEB/'excel_unified_records.js').exists() or not unified_excel.is_current(WEB/'excel_unified_records.js')):
         try:unified_excel.make_js(ROOT)       # 1C40: also when it was made by older rules (a trip counted twice)
         except Exception as exc:print('Excel cache generation deferred:',type(exc).__name__,str(exc)[:120],flush=True)
     import fee_list_live_refresh
@@ -2858,10 +2924,22 @@ if __name__=='__main__':
             print('OCR:',ocr_engine.message(),flush=True)
         except Exception as exc:print('OCR check unavailable:',type(exc).__name__,flush=True)
     import threading as _threading
-    _threading.Thread(target=_ocr_probe,name='bm-ocr-probe',daemon=True).start()
+    # 1C42: not on the cloud host — every new server process there ran Tesseract once (CPU the host bills); the
+    # engine is part of the image, and the reading test runs when an OCR page asks for it
+    if os.environ.get('BM_HOSTED')!='1':_threading.Thread(target=_ocr_probe,name='bm-ocr-probe',daemon=True).start()
     # 1C23: History is quick from the first click. 1C33: not on the cloud host — it starts new processes all the time and
     # each one read the whole Excel register (Supabase egress); there it is read when first needed.
     if os.environ.get('BM_HOSTED')!='1':_threading.Thread(target=_excel_land_rows,name='bm-excel-land-warm',daemon=True).start()
+    # 1C42: the host stops an idle server with SIGTERM (30 s grace) — keep the counts of the last minutes
+    def _bm_sigterm(signum,frame):
+        # save the counts (at most 8 s), then stop at once — a normal exit waits for every open browser connection
+        t=threading.Thread(target=lambda:(usage_meter.flush(),db.meter_flush()),daemon=True,name='bm-final-flush')
+        t.start();t.join(8)
+        os._exit(0)
+    try:
+        import signal as _signal
+        _signal.signal(_signal.SIGTERM,_bm_sigterm)
+    except Exception:pass
     with ThreadingHTTPServer((BIND_HOST,BIND_PORT),Handler) as http:
         print(f'[Startup] Ready in {time.time()-_t0:.1f} s.',flush=True)
         print(f'BoilerMech Logistics AI running at http://{"127.0.0.1" if BIND_HOST in ("0.0.0.0","") else BIND_HOST}:{BIND_PORT}')

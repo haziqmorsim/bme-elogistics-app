@@ -77,7 +77,8 @@ async function refresh(){
  }
  busy=false;render();if(queued){queued=false;schedule(250);}
 }
-function schedule(delay=160){if(!root.open)return;if(body.querySelector('details[open]'))return;clearTimeout(timer);timer=setTimeout(()=>{if(!body.querySelector('details[open]'))refresh()},delay);}
+// 1C42: only while Manage Fees is on screen — the hub used to load the whole history on every page load
+function schedule(delay=160){if(!root.open||!root.offsetParent)return;if(body.querySelector('details[open]'))return;clearTimeout(timer);timer=setTimeout(()=>{if(!body.querySelector('details[open]'))refresh()},delay);}
 window.BMUnifiedAudit={refresh,schedule};
 root.addEventListener('toggle',()=>{if(root.open)schedule(0)});
 filter.addEventListener('change',render);
@@ -95,5 +96,5 @@ body.addEventListener('click',async e=>{
 });
 // Fee Archive/Restore handlers in the original page persist changes asynchronously.
 root.addEventListener('click',e=>{if(e.target.closest('[data-mg-restore]'))schedule(650)});
-schedule(250);
+if('IntersectionObserver' in window){let first=true;new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&first){first=false;schedule(0)}}).observe(root)}else schedule(250);
 })();

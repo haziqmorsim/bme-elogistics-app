@@ -188,3 +188,25 @@ html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c26
 @media (max-width:1180px){.wo-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:980px){.wo-body{grid-template-columns:1fr}.wo-list{position:static}.wo-body.detail-open .wo-list{display:none}.wo-back{display:grid}
  .wo-body:not(.detail-open) .wo-detail{display:none}.wo-split{grid-template-columns:1fr}.wo-blocks{grid-template-columns:1fr}.wo-grid3{grid-template-columns:1fr 1fr}.wo-hero-side{align-items:stretch}.wo-steps-hint{grid-template-columns:1fr}}
+/* 1C42 · from an approved quotation */
+.wo-source{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;border:1px solid var(--accentSoft);background:linear-gradient(90deg,var(--accentSoft),transparent 70%),var(--panel);color:var(--ink)}
+.wo-source>svg{color:var(--accent2);flex:0 0 auto}html[data-theme="dark"] .wo-source>svg{color:var(--accent)}
+.wo-source div{flex:1;display:flex;flex-direction:column;min-width:0}.wo-source span{font-size:12.5px;color:var(--muted)}
+.wo-qchip{display:inline-flex;align-items:center;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--ink2);background:var(--panel2);white-space:nowrap}
+.wo-card-top .wo-qchip{margin-left:auto;margin-right:6px}
+.wo-qlist{display:flex;flex-direction:column;gap:8px;max-height:min(56vh,520px);overflow:auto;padding:2px}
+.wo-qlist>*{flex-shrink:0}
+.wo-qrow{display:flex;flex-direction:column;gap:3px;text-align:left;width:100%;padding:11px 14px;border-radius:13px;border:1px solid var(--line2,rgba(11,19,32,.14));background:var(--panel,#fff);color:inherit;font:inherit;cursor:pointer}
+.wo-qrow:hover,.wo-qrow:focus-visible{border-color:var(--accent,#0b9e86);box-shadow:0 0 0 3px var(--accentSoft,rgba(11,158,134,.09));outline:0}
+.wo-qrow-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wo-qrow-top b{font-size:14.5px}
+.wo-qrow>span{font-size:13px;color:var(--ink2,#213450)}.wo-qrow small{font-size:12px;color:var(--muted,#4f6484)}
+.wo-sheet .wo-skel{height:58px;border-radius:12px;background:linear-gradient(90deg,rgba(130,150,180,.12),rgba(130,150,180,.22),rgba(130,150,180,.12));background-size:200% 100%;animation:woSk 1.2s linear infinite}
+@keyframes woSk{to{background-position:-200% 0}}
+.wo-revs li{display:flex;flex-direction:column;gap:2px}.wo-rev-btns{display:flex;gap:14px;flex-wrap:wrap;margin-top:2px}
+.wo-cmp-wrap{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:12px}
+.wo-cmp{width:100%;border-collapse:collapse;font-size:13px}.wo-cmp th{position:sticky;top:0;background:var(--panel2);text-align:left;padding:8px 10px;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.wo-cmp td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top;white-space:pre-wrap;word-break:break-word}.wo-cmp td:first-child{font-weight:650;width:28%}
+.wo-cmp tr.key td{font-weight:750;background:var(--accentSoft)}
+/* 1C42 · phone: the hero buttons in a tidy grid, the counts in one row */
+@media (max-width:980px){.wo-hero-btns{display:grid;grid-template-columns:1fr 1fr;justify-content:stretch}.wo-hero-btns>.wo-btn{justify-content:center}
+ .wo-hero-btns>.wo-btn.primary{grid-column:1/-1}.wo-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.wo-kpi{min-width:0}}

@@ -10,6 +10,61 @@ LIBRARY_NAME='Logistic Land to Land Analysis.xlsx'
 GENERATION='1C40 one row per trip'
 
 
+_TAG={'tag':'','at':0.0}
+_CODE=[]
+
+
+def _code_hash():
+    """The rules that turn a register row into a fee (this file and land_analysis.py): a new version of either makes
+    a new file even when the register is the same."""
+    if not _CODE:
+        h=hashlib.sha1()
+        for f in (Path(__file__),Path(land.__file__)):
+            try:h.update(f.read_bytes())
+            except OSError:pass
+        _CODE.append(h.hexdigest()[:12])
+    return _CODE[0]
+
+
+def current_tag(root,max_age=20.0):
+    """1C42 · A short tag of what web/excel_unified_records.js must contain now: the database's own fingerprints of the
+    register and its classifications (a few bytes from Supabase) and the rules. The same on every server process, so
+    a browser that already has the file is answered "not modified" by any of them — without building the 2 MB file
+    or reading the register. '' when the database cannot tell (then the file is served as it is)."""
+    import time as _t
+    now=_t.time()
+    if _TAG['tag'] and now-_TAG['at']<max_age:return _TAG['tag']
+    try:
+        import db_backend as db
+        con=db.connect(str(Path(root)/'postgresql_connection'))
+        try:
+            v1=con.execute(land.ACTIVE_VERSION_SQL).fetchone()[0]
+            try:v2=con.execute(land.CLASS_VERSION_SQL).fetchone()[0]
+            except Exception:
+                try:con.rollback()
+                except Exception:pass
+                v2=''
+        finally:
+            try:con.close()
+            except Exception:pass
+    except Exception:
+        return ''
+    if not v1:return ''
+    tag=hashlib.sha1(('%s|%s|%s|%s'%(GENERATION,_code_hash(),v1,v2)).encode()).hexdigest()[:24]
+    _TAG.update(tag=tag,at=now)
+    return tag
+
+
+def file_tag(path):
+    """The tag written in the first line of the file by make_js ('' for a file without one)."""
+    try:
+        with open(path,encoding='utf-8') as f:
+            m=re.search(r'tag:([0-9a-f]{24})',f.read(300))
+        return m.group(1) if m else ''
+    except OSError:
+        return ''
+
+
 def is_current(path):
     """Was web/excel_unified_records.js made by this version of the rules?"""
     try:
@@ -89,8 +144,9 @@ def to_fee(r):
        'anchors': {'vehicleType':r.get('lorry_type') or '', 'vehicleRatedTonnage':str(tonne or ''), 'vehicleLengthFt':str(ft or ''), 'rateBasis':('Mapped Excel billing basis: '+str(fee_qty)+' '+fee_uom if fee_mode and fee_qty is not None else 'Billing quantity/UOM not independently verified' if fee_mode else 'Invoice NET for source transport record; billed quantity/UOM not stated'), 'distanceKm':r.get('distance_km'), 'anchorEvidence':f'{sheet} · Row {row}', 'measurementBasis':'Vehicle specification (not cargo loading): '+str(spec or 'not provided'), 'loadPoint':o, 'unloadPoint':d, 'transportMode':'Road / lorry' if (not fee_mode and r.get('lorry_type')) else ''},
     }
 
-def make_js(root):
+def make_js(root,tag=None):
     root=Path(root)
+    if tag is None:tag=current_tag(root,0)
     # 1C33: the whole register in one go through the compressed snapshot (same rows, same order). Page by page it read
     # every classification again for each 500 rows — on each new cloud server process (Supabase egress).
     rows=land.records_for_assistant(root)
@@ -103,10 +159,10 @@ def make_js(root):
     fd,tmp=tempfile.mkstemp(prefix='.bm_excel_',suffix='.js',dir=str(root/'web'))
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as output:
-            output.write('/* Generated from PostgreSQL fee ledger. Source-linked records: '+str(len(fees))+' · '+GENERATION+' */\nwindow.BM_UNIFIED_EXCEL='+payload+';\n')
+            output.write('/* Generated from PostgreSQL fee ledger. Source-linked records: '+str(len(fees))+' · '+GENERATION+(' · tag:'+tag if tag else '')+' */\nwindow.BM_UNIFIED_EXCEL='+payload+';\n')
         os.replace(tmp,path)
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
-    return {'excel':len(fees),'file':str(path),'unique_ids':len(set(keys))}
+    return {'excel':len(fees),'file':str(path),'unique_ids':len(set(keys)),'tag':tag}
 
 if __name__=='__main__':print(make_js(Path(__file__).resolve().parent.parent))

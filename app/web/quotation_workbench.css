@@ -1690,3 +1690,7 @@ html[data-theme="light"] #quoteEditor .history-mapped{color:#0f766e}
 html[data-theme="light"] .same-qty-panel{background:#f4fafb;border-color:#afcbd5}
 html[data-theme="light"] .same-qty-panel .sq-head strong{color:#176b6f}
 html[data-theme="light"] .quote-grid td.qty .sq-quoted,html[data-theme="light"] .total-card .sq-note,html[data-theme="light"] .same-qty-panel .sq-actions small b{color:#a4590a}
+/* 1C42 · work orders of an approved quotation */
+.qx-wo-status .qx-wo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(150,200,225,.15)}
+.qx-wo-status .qx-wo-head .qx-invoice-heading{border-bottom:0}
+.qx-wo-status #createWorkOrder{margin:8px 12px;padding:7px 14px;border-radius:10px;font-weight:700;font-size:12.5px;cursor:pointer}

@@ -470,6 +470,12 @@ def find_workbook(root,sha):
     return {'path':path,'download_name':re.sub(r'[^A-Za-z0-9._-]','_',item['filename'])}
 
 
+# fingerprints of the register and its classifications, worked out inside PostgreSQL (a few bytes back) — the
+# snapshot copies and the Excel register file the browser loads (1C42: its ETag) are kept by them
+ACTIVE_VERSION_SQL="SELECT md5(coalesce(string_agg(md5(payload),'' ORDER BY source_row, sheet, source_file, row_key, id),'')) || ':' || count(*) FROM land_records WHERE active=1"
+CLASS_VERSION_SQL="SELECT md5(coalesce(string_agg(sheet || '/' || row_key || '/' || coalesce(service_code,'') || '/' || coalesce(confirmed_at::text,''), ',' ORDER BY sheet, row_key),'')) FROM land_service_classifications"
+
+
 def records_for_assistant(root):
     """Read a consistent Excel snapshot and its classification in two queries.
 
@@ -481,13 +487,12 @@ def records_for_assistant(root):
         con.row_factory=db.Row
         # 1C33: through the compressed snapshot (Supabase egress): only a fingerprint when nothing changed
         import snapshots
-        payloads=snapshots.cached(con,'land_records_active',
-            "SELECT md5(coalesce(string_agg(md5(payload),'' ORDER BY source_row, sheet, source_file, row_key, id),'')) || ':' || count(*) FROM land_records WHERE active=1",(),
+        payloads=snapshots.cached(con,'land_records_active',ACTIVE_VERSION_SQL,(),
             lambda c:[r[0] for r in c.execute('SELECT payload FROM land_records WHERE active=1 ORDER BY source_row, sheet, source_file, row_key, id').fetchall()])
         rows=[{'payload':t} for t in payloads]
         try:
             classifications=[dict(zip(('sheet','row_key','service_code','confirmed_at'),r)) for r in snapshots.cached(con,'land_classifications',
-                "SELECT md5(coalesce(string_agg(sheet || '/' || row_key || '/' || coalesce(service_code,'') || '/' || coalesce(confirmed_at::text,''), ',' ORDER BY sheet, row_key),'')) FROM land_service_classifications",(),
+                CLASS_VERSION_SQL,(),
                 lambda c:[list(x) for x in c.execute('SELECT sheet,row_key,service_code,confirmed_at FROM land_service_classifications').fetchall()])]
         except Exception as error:
             if getattr(error,'sqlstate',None)!='42P01':

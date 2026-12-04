@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><script src="bm_fast_compare.js?v=1C17"></script><script src="auth_iframe.js?v=1C17"></script><meta charset="utf-8">
-<script src="bm_big_upload.js?v=1C26"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quotation | BoilerMech Logistics</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="quotation_workbench.css?v=1C40"><link rel="stylesheet" href="bm_design_v130.css?v=1C17"><link rel="stylesheet" href="bm_quotation_v132.css?v=1C17"><link rel="stylesheet" href="bm_workbench_v137.css?v=1C17"><link rel="stylesheet" href="bm_v139_frame.css?v=1C17"><style>
+<script src="bm_big_upload.js?v=1C26"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quotation | BoilerMech Logistics</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="quotation_workbench.css?v=1C42"><link rel="stylesheet" href="bm_design_v130.css?v=1C17"><link rel="stylesheet" href="bm_quotation_v132.css?v=1C17"><link rel="stylesheet" href="bm_workbench_v137.css?v=1C17"><link rel="stylesheet" href="bm_v139_frame.css?v=1C17"><style>
 .quote-preset-chips{display:flex;align-items:flex-start;flex-wrap:wrap;gap:7px;margin-top:11px}
 .quote-preset-chips button{width:auto;min-height:32px;padding:5px 10px;font-size:12px;border-radius:100px;white-space:normal;text-align:left}
 .quote-preset-chips button:hover,.quote-preset-chips button:focus-visible{border-color:#20a9aa}
@@ -82,6 +82,10 @@ html[data-theme="light"] .qroute-hint{border-color:rgba(17,34,64,.2)}
   <h3 id="linkedInvoiceTitle" class="qx-invoice-heading">Linked invoices</h3>
   <div id="linkedInvoiceRows" aria-live="polite"></div>
  </section>
+ <section id="linkedWorkOrders" class="final-status qx-invoice-status qx-wo-status" aria-labelledby="linkedWoTitle" hidden>
+  <div class="qx-wo-head"><h3 id="linkedWoTitle" class="qx-invoice-heading">Work orders</h3><button type="button" id="createWorkOrder" class="primary">Create work order</button></div>
+  <div id="linkedWoRows" aria-live="polite"></div>
+ </section>
  <p class="review-handoff-notice">Use quotation approval to select the winning supplier and lock quoted rates. Outlook opens an email draft for manual sending.</p><div class="final-review-grid">
  <div class="review-stage" data-approval-role="user"><strong>1 · Prepared By</strong><label>Prepared by name<input data-meta="preparedBy" placeholder="Enter preparer name" autocomplete="name"></label><p>Prepare project information, suppliers and fee rates. Editing is allowed before the manager approves.</p><label>Manager email (optional)<input data-meta="managerEmail" type="email" placeholder="manager@company.com" autocomplete="off"></label><button type="button" id="sendManager">Send to Manager</button><button type="button" id="draftManagerEmail" class="handoff-email-btn">Open email in Outlook</button></div>
  <div class="review-stage" data-approval-role="manager"><strong>2 · Approved By</strong><label>Manager name<input data-meta="managerName" placeholder="Manager name"></label><label>Selected supplier<select id="finalSupplierSelect"><option value="">Choose winning supplier</option></select></label><button type="button" class="primary" id="finalizeQuotation">✓ Approve · Finalize &amp; Lock</button><label style="display:block;margin-top:12px">Reason for revision <textarea id="cooReturnReason" rows="3" maxlength="2000" placeholder="Explain missing fees, supplier evidence, revised pricing, or other changes required"></textarea></label><button type="button" id="returnPrepare">↩ Send Back for Revision</button><small>Approving finalizes and locks the quotation with the chosen supplier; Duplicate to revise.</small><span hidden><input data-meta="cooEmail" type="email"><button type="button" id="sendCoo"></button><button type="button" id="draftCooEmail"></button><button type="button" id="cooSendBack"></button></span></div>
@@ -103,7 +107,7 @@ html[data-theme="light"] .qroute-hint{border-color:rgba(17,34,64,.2)}
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 (function(){function sync(){try{const doc=window.parent!==window?window.parent.document:document;const theme=doc.documentElement.dataset.theme||localStorage.getItem('boilermech_appearance_v1')||'dark';document.documentElement.dataset.theme=theme==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}}sync();try{if(window.parent!==window){new MutationObserver(sync).observe(window.parent.document.documentElement,{attributes:true,attributeFilter:['data-theme','class']})}}catch(e){}window.addEventListener('storage',sync)})();
-</script><script src="fee_names.js?v=1C17"></script><script src="quote_aligner.js?v=1C28"></script><script src="quote_doc_parser.js?v=1C33"></script><script src="quote_inclusions.js?v=1C17"></script><script src="quote_dashboard.js?v=1C17"></script><script src="bm_notify_sent.js?v=1C17"></script><script src="bm_lorry.js?v=1C37"></script><script src="bm_history_chart.js?v=1C37"></script><script src="bm_places.js?v=1C41"></script><script src="quotation_workbench.js?v=1C41"></script>
+</script><script src="fee_names.js?v=1C17"></script><script src="quote_aligner.js?v=1C28"></script><script src="quote_doc_parser.js?v=1C33"></script><script src="quote_inclusions.js?v=1C17"></script><script src="quote_dashboard.js?v=1C17"></script><script src="bm_notify_sent.js?v=1C17"></script><script src="bm_lorry.js?v=1C37"></script><script src="bm_history_chart.js?v=1C37"></script><script src="bm_places.js?v=1C41"></script><script src="quotation_workbench.js?v=1C42"></script>
 <script id="bm-v34a-outer-scroll">
 (()=>{
  if(window.parent===window)return;
@@ -133,4 +137,4 @@ html[data-theme="light"] .qroute-hint{border-color:rgba(17,34,64,.2)}
  document.addEventListener('input',()=>requestAnimationFrame(request));
  request();
 })();
-</script><script>document.getElementById('bmQuoteBack')?.addEventListener('click',function(ev){if(window.parent!==window){ev.preventDefault();window.parent.postMessage({type:'BM_WORKSPACE_NAV',view:'verification'},window.location.origin);}});</script><script src="bm_ocr_status.js?v=1C17"></script><link rel="stylesheet" href="bm_mobile_frame.css?v=1C32"></body></html>
+</script><script>document.getElementById('bmQuoteBack')?.addEventListener('click',function(ev){if(window.parent!==window){ev.preventDefault();window.parent.postMessage({type:'BM_WORKSPACE_NAV',view:'verification'},window.location.origin);}});</script><script src="bm_ocr_status.js?v=1C42"></script><link rel="stylesheet" href="bm_mobile_frame.css?v=1C32"></body></html>

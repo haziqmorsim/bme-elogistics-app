@@ -86,7 +86,7 @@ check('Ask AI icon visible in light', '#aiView .ai-brain{color:#0f766e' in read(
 trc, woc, trj = read('trip_requests.css'), read('workorders.css'), read('trip_requests.js')
 check('trip and work-order cards are not squeezed when the list scrolls', '.tr-cards>*{flex-shrink:0}' in trc and '.wo-cards>*{flex-shrink:0}' in woc)
 check("the trip says when its quotation's route was changed", 'Its route was changed in the quotation' in trj)
-check('the request and work-order pages load the fresh files', "const V='1C41'" in read('request_view.js') and "const V='1C41'" in read('workorder_view.js'))
+check('the request and work-order pages load the fresh files', re.search(r"const V='1C(4[1-9]|[5-9]\d)'", read('request_view.js')) and re.search(r"const V='1C(4[1-9]|[5-9]\d)'", read('workorder_view.js')))
 log = (APP.parent / 'docs' / 'CHANGELOG_zh.txt').read_text(encoding='utf-8')
 check('the changelog explains 1C41', '第 41 版（1C41）' in log and 'Not on the map' in log and log.index('第 41 版') < log.index('第 40 版'))
 

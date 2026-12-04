@@ -219,7 +219,9 @@ function reuseHtml(){
   const own=t.quotationId&&(s.matches||[]).find(m=>m.kind==='quotation'&&m.id===t.quotationId);
   const sameText=(a,b)=>String(a||'').trim().toLowerCase().replace(/\s+/g,' ')===String(b||'').trim().toLowerCase().replace(/\s+/g,' ');
   const moved=own&&own.destination&&(!sameText(own.destination,t.destination)||(own.origin&&!sameText(own.origin,t.origin)));
-  if(t.quotationId)h+=`<div class="tr-banner good">${I.check}<div><b>This trip already has ${esc(t.quotationNumber||'a quotation')}</b><span>${t.status==='Reused quotation'?'Reused from an earlier quotation.':'Created from this trip.'}${moved?` Its route was changed in the quotation: now ${own.origin?esc(own.origin)+' → ':''}${esc(own.destination)} (this trip: ${esc(t.origin)} → ${esc(t.destination)}).`:''}</span></div><button type="button" class="tr-btn sm" data-openq="${esc(t.quotationId)}">${I.open}<span>Open</span></button></div>`;
+  // 1C42: the whole chain — trip → quotation → work order(s)
+  const wos=t.quotationId?(S.wos||[]).filter(o=>o.source&&o.source.id===t.quotationId):[];
+  if(t.quotationId)h+=`<div class="tr-banner good">${I.check}<div><b>This trip already has ${esc(t.quotationNumber||'a quotation')}${wos.length?' · '+wos.map(o=>esc(o.woNo)+' ('+esc(o.status)+')').join(', '):''}</b><span>${t.status==='Reused quotation'?'Reused from an earlier quotation.':'Created from this trip.'}${moved?` Its route was changed in the quotation: now ${own.origin?esc(own.origin)+' → ':''}${esc(own.destination)} (this trip: ${esc(t.origin)} → ${esc(t.destination)}).`:''}${wos.length?` Work order${wos.length>1?'s':''} made from it: ${wos.map(o=>esc(o.woNo)).join(', ')}.`:''}</span></div><button type="button" class="tr-btn sm" data-openq="${esc(t.quotationId)}">${I.open}<span>Open</span></button>${wos.map(o=>`<button type="button" class="tr-btn sm ghost" data-openwo="${esc(o.id)}">${I.open}<span>${esc(o.woNo)}</span></button>`).join('')}</div>`;
   const trips=s.matches.filter(m=>m.kind==='trip'),quotes=s.matches.filter(m=>m.kind==='quotation');
   if(!s.matches.length){
     h+=`<div class="tr-new-route"><div class="tr-new-route-art">${I.spark}</div><div><h3>Nothing like this before</h3><p>No earlier trip or quotation for this customer or route. Read the suppliers’ quotations next — the quotation is created from them.</p></div></div>`;
@@ -448,8 +450,10 @@ async function saveTrip(){
   }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
   render();loadSimilar();
 }
+async function loadWos(){try{const d=await api('/api/quotation-workorders');S.wos=d.orders||[];if(S.step===2)render()}catch(_){S.wos=[]}}
 async function loadSimilar(){
   const t=S.trip;if(!t)return;
+  if(t.quotationId&&!S.wos)loadWos();
   try{const d=await api('/api/quotation-trips/similar',{method:'POST',body:t});if(S.trip&&S.trip.id===t.id){S.similar=d;if(S.step===2)render()}}
   catch(e){S.similar={matches:[]};if(S.step===2)render()}
 }
@@ -537,7 +541,7 @@ function wire(){/* 1C37: every handler is delegated once from the page (see bind
 // one set of listeners for the whole page: a re-render never adds a second handler to anything
 function bind(){
   host.addEventListener('click',e=>{
-    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-openq],[data-reuse],[data-rmq],[data-htab],[data-sort]');
+    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-openq],[data-openwo],[data-reuse],[data-rmq],[data-htab],[data-sort]');
     if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
@@ -556,6 +560,7 @@ function bind(){
     else if(d.rmlorry!==undefined){readForm();S.form.lorries.splice(+d.rmlorry,1);render()}
     else if(d.qty!==undefined){readForm();const row=t.closest('[data-lorry]');const l=S.form.lorries[+row.dataset.lorry];l.qty=Math.max(1,Math.min(99,(l.qty||1)+(+d.qty)));render()}
     else if(d.openq!==undefined){e.preventDefault();openQuotation(d.openq)}
+    else if(d.openwo!==undefined){e.preventDefault();try{window.BMWorkOrderView&&window.BMWorkOrderView.go({openWo:d.openwo})}catch(_){}}
     else if(d.reuse!==undefined)reuse(d.reuse);
     else if(d.rmq!==undefined){S.quotes.splice(+d.rmq,1);render()}
     else if(d.htab!==undefined){S.histTab=+d.htab;render()}

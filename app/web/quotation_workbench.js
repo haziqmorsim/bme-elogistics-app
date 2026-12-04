@@ -169,6 +169,27 @@ $('#linkedInvoiceRows').addEventListener('click',async event=>{
   location.assign(link.href);
  }
 });
+// 1C42 · Work orders of this quotation: an approved quotation becomes a work order to its supplier in one click
+// (Work Orders opens a draft with the supplier, lines, rates, discount and SST — checked and saved there)
+let woRequest=0;
+async function refreshWorkOrders(){
+ const box=$('#linkedWorkOrders'),rows=$('#linkedWoRows');if(!box||!rows)return;
+ const st=doc?.managementDecision?.status||doc?.status||'';const ok=doc&&['Finalized','Manager Approved','Approved'].includes(st);
+ box.hidden=!ok;if(!ok)return;
+ const req=++woRequest,id=doc.id;
+ try{const r=await fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('');const d=await r.json();
+  if(req!==woRequest||doc?.id!==id)return;
+  const mine=(d.orders||[]).filter(o=>o.source&&o.source.id===id);
+  rows.innerHTML=mine.length?mine.map(o=>`<div class="qx-invoice-row"><div class="qx-invoice-id"><strong>${esc(o.woNo)}${o.revision?' R'+o.revision:''}</strong><span>${esc(o.supplier||'')}</span></div>
+   <div class="qx-invoice-progress"><span class="qx-invoice-chip ${o.status==='Issued'?'qx-invoice-approved':''}">${esc(o.status)}</span><small>${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</small></div>
+   <a class="qx-invoice-link" href="index.html#workorder" data-open-wo="${esc(o.id)}">Open</a></div>`).join('')
+   :'<p class="qx-invoice-empty">No work order yet — “Create work order” makes one for the '+(doc.selectedSupplierId?'winning supplier':'supplier you choose')+'.</p>';
+ }catch(_){if(req===woRequest)rows.innerHTML='<p class="qx-invoice-empty">Work orders are not available.</p>'}
+}
+function woNav(msg){if(window.parent!==window&&window.frameElement?.id==='quotationFrame'){window.parent.postMessage({type:'BM_WORKORDER_NAV',...msg},location.origin);return true}return false}
+$('#createWorkOrder')?.addEventListener('click',async()=>{if(!doc)return;if(dirty&&!(await save())){toast('Save the quotation first.');return}
+ if(!woNav({fromQuote:doc.id}))location.assign('index.html#workorder-from='+encodeURIComponent(doc.id))});
+$('#linkedWoRows')?.addEventListener('click',e=>{const a=e.target.closest('[data-open-wo]');if(!a)return;e.preventDefault();if(!woNav({openWo:a.dataset.openWo}))location.assign(a.href)});
 function showReconciliationMarks(){
  if(!doc)return;
  document.querySelectorAll('[data-verification-badge]').forEach(e=>e.remove());
@@ -701,6 +722,7 @@ function myRole(){try{return window.BM_CURRENT_ROLE||window.BM_CURRENT_USER?.rol
 (window.BM_AUTH_READY||Promise.resolve()).then(()=>{try{if(doc)refreshManagementStatus()}catch(_){}}).catch(()=>{});
 function refreshManagementStatus(){
  if(!doc)return;
+ try{refreshWorkOrders()}catch(_){}
  const stage=doc.finalizedAt||doc.managementDecision?.status==='Approved'?'Finalized':(doc.managementDecision?.status||'Preparing');
  // 1C36: two levels — the manager approves (finalize & lock); 'Manager Approved' / 'COO Review' are older stages that
  // the manager can still approve

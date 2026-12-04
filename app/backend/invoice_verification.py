@@ -1778,6 +1778,22 @@ def review_metrics(rec):
             'lastAction':{'action':last.get('action'),'by':last.get('by'),'at':last.get('at'),'reason':last.get('reason')} if last else None,
             'userReviewedBy':rec.get('userReviewedBy'),'managerReviewedBy':rec.get('managerReviewedBy'),'cooApprovedBy':rec.get('cooApprovedBy')}
 
+def awaiting_count(actor):
+    """1C42 · Only the number of reviews waiting for this person (the navigation badge and the bell) — the same rule as
+    overview()'s queue, without working out every review's figures (that is the page's job)."""
+    role=_workflow_actor(actor)
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        texts=payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=1000)
+    stages=ROLE_QUEUE_STAGES.get(role,())
+    n=0
+    for t in texts:
+        try:rec=json.loads(t)
+        except (TypeError,ValueError):continue
+        st=_stage(rec)
+        if st in stages or (role=='coo' and st=='COO_APPROVED' and not rec.get('cooReviewedAt')):n+=1
+    return {'role':role,'awaitingMe':n}
+
 def overview(actor):
     role=_workflow_actor(actor)
     with db.connect(DB,timeout=15) as conn:

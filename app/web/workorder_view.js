@@ -12,7 +12,7 @@ root.innerHTML='<div id="woApp"></div>';
 const anchor=$('requestView')||$('quotationView')||$('verificationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#workOrderView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-workorder-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C41';let loading=null;
+const V='1C42';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -43,6 +43,14 @@ function hide(){root.classList.add('hide');document.body.classList.remove('bm-wo
 document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-view]');if(!b||!nav.contains(b))return;
  if(b.dataset.view==='workorder'){e.preventDefault();e.stopImmediatePropagation();show();}else hide();},true);
 if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='workorder'){show();return;}hide();return prior.apply(this,arguments);};}
-window.BMWorkOrderView={show,hide};
-if(location.hash==='#workorder')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},450);
+// 1C42: the quotation page asks for a work order from an approved quotation (or to open one of its work orders)
+const UUID=/^[a-f0-9-]{36}$/i;
+function go(msg){if(btn.hidden||btn.disabled)return;show();
+ load().then(()=>{const W=window.BMWorkOrders;if(!W)return;if(UUID.test(msg.fromQuote||''))W.fromQuotation(msg.fromQuote);else if(UUID.test(msg.openWo||''))W.open(msg.openWo)}).catch(()=>{})}
+window.addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='BM_WORKORDER_NAV')return;
+ const qf=document.getElementById('quotationFrame');if(!qf||e.source!==qf.contentWindow)return;go(e.data)});
+window.BMWorkOrderView={show,hide,go};
+const fromHash=/^#workorder-from=([a-f0-9-]{36})$/i.exec(location.hash||'');
+if(fromHash)setTimeout(()=>go({fromQuote:fromHash[1]}),650);
+else if(location.hash==='#workorder')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},450);
 })();

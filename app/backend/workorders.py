@@ -193,6 +193,12 @@ def _normalise(data, old=None):
     wo['sstPercent'] = _num(data.get('sstPercent')) or 0
     wo['sstAmount'] = _num(data.get('sstAmount')) or 0
     wo['supplierAcceptance'] = bool(data.get('supplierAcceptance', True))
+    # 1C42: where it came from (an approved quotation) — kept once set; a duplicate starts without it
+    src = data.get('source') if isinstance(data.get('source'), dict) else None
+    if src and src.get('kind') == 'quotation' and re.fullmatch(r'[0-9a-fA-F-]{36}', str(src.get('id') or '')):
+        wo['source'] = {'kind': 'quotation', 'id': str(src['id']), 'number': _clean(src.get('number'), 30), 'supplierId': _clean(src.get('supplierId'), 40)}
+    elif 'source' in data and not src:
+        wo.pop('source', None)
     wo['totals'] = totals(wo)
     return wo
 
@@ -206,7 +212,8 @@ def _summary(p):
             'projects': sorted({l.get('projectNo') for l in p.get('lines') or [] if l.get('projectNo')}),
             'items': t['items'], 'total': t['total'], 'currency': (p.get('header') or {}).get('currency') or 'MYR',
             'issuedAt': p.get('issuedAt'), 'updatedAt': p.get('updatedAt'), 'updatedBy': p.get('updatedBy'),
-            'firstLine': ((p.get('lines') or [{}])[0].get('description') or '').split('\n')[0][:90]}
+            'firstLine': ((p.get('lines') or [{}])[0].get('description') or '').split('\n')[0][:90],
+            'source': p.get('source') or None}
 
 
 def list_orders():
@@ -362,6 +369,143 @@ def vendors():
         if key and key not in seen:
             seen[key] = {k: h.get(k, '') for k in ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')}
     return sorted(seen.values(), key=lambda v: v['supplier'].lower())
+
+
+# ── 1C42: a work order from an approved quotation ────────────────────────────────────────────────────────────
+_RATE = re.compile(r'(?:(RM|MYR|US|USD|SGD|EUR)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)', re.I)
+FROM_STATUSES = ('Finalized', 'Manager Approved')
+
+
+def _rate(raw):
+    m = _RATE.search(str(raw if raw is not None else '').strip())
+    if not m:
+        return None, 'MYR'
+    cur = (m.group(1) or 'MYR').upper()
+    cur = {'RM': 'MYR', 'US': 'USD'}.get(cur, cur)
+    return float(m.group(2).replace(',', '')), cur
+
+
+def _f(v, default=None):
+    try:
+        x = float(str(v).replace(',', '').strip())
+        return x if x == x else default
+    except (TypeError, ValueError):
+        return default
+
+
+def quote_supplier_lines(doc, supplier_id):
+    """The fee lines of one supplier of a quotation, as work-order items: [{description, uom, qty, rate, currency, fx,
+    myr}], the lines left out ({name, why}) and the supplier's discount / SST as quoted."""
+    out, left = [], []
+    for sec in doc.get('sections') or []:
+        for r in sec.get('rows') or []:
+            name = _clean(r.get('name') or r.get('description'), 400) or 'Fee'
+            b = (r.get('bids') or {}).get(supplier_id)
+            if not isinstance(b, dict):
+                left.append({'name': name, 'why': 'not quoted by this supplier'})
+                continue
+            if b.get('notApplicable'):
+                inc = _clean(b.get('includedIn'), 120)
+                left.append({'name': name, 'why': ('included in ' + inc) if inc else 'not applicable'})
+                continue
+            rate, cur = _rate(b.get('rate'))
+            qty, fx = _f(b.get('qty')), _f(b.get('fx'), 1.0) or 1.0
+            uom = _clean(b.get('uom'), 20).upper()
+            if rate is None or qty is None or qty <= 0 or not uom:
+                left.append({'name': name, 'why': 'rate, quantity or unit missing'})
+                continue
+            details = [x for x in (_clean(r.get('tonnage'), 20), (_clean(r.get('lengthFt'), 10) + 'FT') if _clean(r.get('lengthFt'), 10) else '',
+                                   _clean(r.get('measurement'), 40)) if x and x.upper() not in name.upper()]
+            desc = name + (' (' + ' · '.join(details) + ')' if details else '')
+            out.append({'description': desc, 'section': _clean(sec.get('name'), 80), 'uom': uom, 'qty': qty, 'rate': rate, 'currency': cur,
+                        'fx': fx if cur != 'MYR' else 1.0, 'myr': round(rate * (fx if cur != 'MYR' else 1.0), 4)})
+    return out, left
+
+
+def quotation_choices():
+    """Approved quotations a work order can be made from (newest first), with the work orders already made."""
+    import quotation_board
+    made = {}
+    with _conn() as c:
+        for (p,) in c.execute('SELECT payload FROM bm_work_orders').fetchall():
+            w = json.loads(p)
+            src = w.get('source') or {}
+            if src.get('kind') == 'quotation' and src.get('id'):
+                made.setdefault(src['id'], []).append({'id': w.get('id'), 'woNo': w.get('woNo'), 'status': w.get('status')})
+    out = []
+    for q in quotation_board.list_docs():
+        if q.get('status') in FROM_STATUSES:
+            out.append({k: q.get(k) for k in ('id', 'quotationNumber', 'status', 'customer', 'project', 'origin', 'destination', 'selectedSupplierId', 'updatedAt')}
+                       | {'workOrders': made.get(q.get('id'), [])})
+    return out
+
+
+def from_quotation(doc, actor, supplier_id=''):
+    """A new, unsaved work order from an approved quotation: the winning (or chosen) supplier, its quoted lines at the
+    quoted rates and quantities, its discount and SST, the customer and route as delivery. Returns {'order': draft}
+    or {'needSupplier': [...]} when the quotation has no winner yet and none was chosen."""
+    import quotation_board
+    status = quotation_board.current_status(doc)
+    number = _clean(doc.get('quotationNumber'), 30)
+    if status not in FROM_STATUSES:
+        raise ValueError('%s is “%s” — a work order is made from a quotation the manager has approved' % (number or 'This quotation', status))
+    sups = [s for s in doc.get('suppliers') or [] if isinstance(s, dict) and _clean(s.get('name'), 160)]
+    sid = _clean(supplier_id, 40) or _clean(doc.get('selectedSupplierId'), 40)
+    if not sid or not any(s.get('id') == sid for s in sups):
+        if len(sups) == 1:
+            sid = sups[0]['id']
+        else:
+            return {'needSupplier': [{'id': s.get('id'), 'name': _clean(s.get('name'), 160),
+                                      'total': round(sum(l['myr'] * l['qty'] for l in quote_supplier_lines(doc, s.get('id'))[0]), 2)} for s in sups]}
+    sup = next(s for s in sups if s.get('id') == sid)
+    lines, left = quote_supplier_lines(doc, sid)
+    if not lines:
+        raise ValueError('%s has no complete quoted line for %s' % (number or 'The quotation', _clean(sup.get('name'), 160)))
+    discount = max(0.0, _f(sup.get('discount'), 0.0) or 0.0)
+    currencies = {l['currency'] for l in lines}
+    one = len(currencies) == 1 and not discount
+    cur = next(iter(currencies)) if one else 'MYR'
+    meta = doc.get('meta') or {}
+    project = _clean(meta.get('project'), 40).upper()
+    settings = get_settings()
+    who = audit_actor.actor_name(actor)
+    known = {re.sub(r'[^A-Z0-9]', '', v['supplier'].upper()): v for v in vendors()}
+    v = known.get(re.sub(r'[^A-Z0-9]', '', _clean(sup.get('name'), 160).upper()), {})
+    items = []
+    for l in lines:
+        price = l['rate'] if one else l['myr']
+        note = '' if one or l['currency'] == 'MYR' else ' — quoted %s %s × %s' % (l['currency'], ('%.4f' % l['rate']).rstrip('0').rstrip('.'), ('%.4f' % l['fx']).rstrip('0').rstrip('.'))
+        items.append({'id': str(uuid.uuid4()), 'itemCode': settings.get('itemCode') or '', 'description': l['description'] + note, 'taxCode': '',
+                      'taskNo': '', 'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(price, 4),
+                      'amount': round(l['qty'] * round(price, 4), 2)})
+    if discount:
+        items.append({'id': str(uuid.uuid4()), 'itemCode': '', 'description': 'Less discount (as quoted in %s)' % (number or 'the quotation'), 'taxCode': '',
+                      'taskNo': '', 'projectNo': project, 'uom': 'LOT', 'qty': 1, 'unitPrice': -round(discount, 2), 'amount': -round(discount, 2)})
+    sst_amount = str(sup.get('sstAmount') if sup.get('sstAmount') is not None else '').strip()
+    if sst_amount != '':
+        amt = max(0.0, _f(sst_amount, 0.0) or 0.0)
+        sst = {'sstMode': 'amount' if amt else 'none', 'sstAmount': round(amt, 2), 'sstPercent': 0}
+    else:
+        pct = max(0.0, _f(sup.get('tax'), 0.0) or 0.0)
+        sst = {'sstMode': 'percent' if pct else 'none', 'sstPercent': pct, 'sstAmount': 0}
+    route = ' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)
+    approved = next((h for h in reversed(doc.get('decisionHistory') or []) if isinstance(h, dict) and h.get('action') in ('finalize', 'to_coo', 'finalize_by_invoice')), {})
+    wo = {
+        'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
+        'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': _clean(sup.get('name'), 160), 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
+                   'yourReference': '', 'deliveryDate': '', 'shipTo': _clean(meta.get('customer'), 120), 'shipAddress': _clean(meta.get('destination'), 400),
+                   'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': datetime.date.today().isoformat(), 'prNo': '',
+                   'requestor': who, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
+        'lines': items,
+        'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the quotation'),
+        'notes': 'Based on quotation %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', str(approved.get('at') or '')[:10])) if approved.get('by') else '')
+                 + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in left[:12]) if left else ''),
+        'terms': settings.get('terms') or '', 'supplierAcceptance': settings.get('supplierAcceptance', True) is not False,
+        'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': number, 'supplierId': sid},
+        **sst,
+    }
+    wo['totals'] = totals(wo)
+    return {'order': wo, 'left': left, 'quotedTotal': round(sum(l['myr'] * l['qty'] for l in lines) - discount, 2)}
 
 
 # ── import of an Excel work order (.xls / .xlsx) ─────────────────────────────────────────────────────────────────
