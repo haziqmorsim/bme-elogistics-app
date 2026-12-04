@@ -47,7 +47,10 @@ DATA_FILES = tuple('data/' + n for n in (
     'V45A_18NOV_INVOICE_HEADER_EVIDENCE.json', 'quotation_source_payloads.json', 'quotation_lcl2026_payloads.json',
     'project_number_mapping.json', 'invoice_number_mapping.json', 'bm_company_data.js'))
 # 1C42: big data files a cloud server only needs for a one-time import — fetched when used, not at every start
-LAZY_DATA = ('data/quotation_lcl2026_payloads.json', 'data/quotation_source_payloads.json')
+LAZY_DATA = ('data/quotation_lcl2026_payloads.json', 'data/quotation_source_payloads.json',
+             # 1C46: the page records (≈ 0.5 MB, asked for once per browser and build) and the audited fee ledger
+             # (≈ 0.5 MB, read at start only when the bucket holds a version not imported yet) — see ensure_data()
+             'data/bm_company_data.js', 'data/Audited_Fee_Data.json')
 SKIP_PARTS = ('_pending', '.land_import_staging', '__pycache__')
 SKIP_SUFFIX = ('.upload', '.restore', '.tmp', '.part', '_incoming.xlsx')
 TABLE = '''CREATE TABLE IF NOT EXISTS bm_cloud_files (
@@ -375,6 +378,62 @@ def ensure_local(path, root=ROOT):
     except (StoreError, OSError, ValueError) as exc:
         _state['lastError'] = str(exc)
         return False
+
+
+_FRESH = set()
+
+
+def bucket_sha(rel, root=ROOT):
+    """The fingerprint of the bucket's copy of a mirrored file ('' when unknown) — one small database read."""
+    if not enabled():
+        return ''
+    try:
+        with _db(root) as c:
+            c.execute(TABLE)
+            row = c.execute('SELECT sha256 FROM bm_cloud_files WHERE path=? AND deleted_at IS NULL', (rel,)).fetchone()
+            c.commit()
+        return str(row[0]) if row else ''
+    except Exception:  # noqa: BLE001
+        return ''
+
+
+def ensure_data(path, root=ROOT):
+    """1C46 · A data file the cloud server does not download at start (LAZY_DATA). The public repository holds only a
+    small placeholder of each data file, so "the file is there" is not enough on a cloud server: the bucket's copy is
+    fetched when this instance's copy is not the bucket's (checked once per instance). On a PC the file is the
+    original and is used as it is."""
+    p = Path(path)
+    if not enabled():
+        return p.is_file()
+    try:
+        rel = _rel(p, root)
+    except ValueError:
+        return p.is_file()
+    if rel not in DATA_FILES:
+        return ensure_local(p, root)
+    if rel in _FRESH or (p.is_file() and not hosted()):
+        return p.is_file()
+    want = bucket_sha(rel, root)
+    if not want:
+        return p.is_file()
+    try:
+        if p.is_file() and _h(p.read_bytes()) == want:
+            _FRESH.add(rel)
+            return True
+        blob = get('files/' + rel)
+        if blob is None or _h(blob) != want:
+            _state['lastError'] = rel + ': missing or damaged in the bucket'
+            return p.is_file()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + '.part')
+        tmp.write_bytes(blob)
+        tmp.replace(p)
+        _state['downloaded'] += 1
+        _FRESH.add(rel)
+        return True
+    except (StoreError, OSError, ValueError) as exc:
+        _state['lastError'] = str(exc)
+        return p.is_file()
 
 
 def push_later(path, root=ROOT):

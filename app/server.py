@@ -66,7 +66,28 @@ def migrate_project_state(state):
     invoice_ref_fixes.apply_state(state)  # V1C22: invoice numbers checked against the printed supplier PDF
     return state
 
+def _baseline_needed():
+    """1C46 · A cloud server does not download the audited fee ledger (≈ 0.5 MB) at every start: only when the bucket
+    holds a version whose fingerprint has not been recorded as imported yet. On a PC the file is always read."""
+    try:
+        import cloud_store
+        if not (cloud_store.enabled() and cloud_store.hosted()):
+            return True
+        sha=cloud_store.bucket_sha('data/Audited_Fee_Data.json',ROOT)
+        if not sha:return True
+        with db.connect(DB, timeout=15) as c:
+            c.execute('CREATE TABLE IF NOT EXISTS bm_migrations (id TEXT PRIMARY KEY, done_at TEXT NOT NULL, detail TEXT)')
+            seen=c.execute('SELECT 1 FROM bm_migrations WHERE id=?',('baseline-file:'+sha[:24],)).fetchone()
+            c.commit()
+        if seen:return False
+        cloud_store.ensure_data(ROOT/'data'/'Audited_Fee_Data.json',ROOT)
+    except Exception as exc:  # noqa: BLE001 — read the file as before
+        print('Ledger check deferred:',type(exc).__name__,str(exc)[:120],flush=True)
+    return True
+
 def init_db():
+    read_ledger=_baseline_needed()
+    ledger_sha=''
     with db.connect(DB, timeout=15) as conn:
         # V1C: start-up never waits forever on a lock held by another window (an old server still running)
         try:conn.execute("SET LOCAL lock_timeout = '10s'")
@@ -79,15 +100,22 @@ def init_db():
         conn.execute('CREATE INDEX IF NOT EXISTS idx_fees_basis ON baseline_fees(basis)')
         # Refresh only the 511 immutable source records from the latest project-number source data.
         # User edits/imports live in app_state and are never overwritten here.
-        base=[r for r in json.loads((ROOT/'data'/'Audited_Fee_Data.json').read_text(encoding='utf-8')) if str(r.get('basis') or '').upper()!='QUOTED']  # V1C: actual fees only
+        ledger_raw=(ROOT/'data'/'Audited_Fee_Data.json').read_bytes() if read_ledger else b'[]'
+        ledger_rows=json.loads(ledger_raw.decode('utf-8')) if read_ledger else []
+        ledger_sha=hashlib.sha256(ledger_raw).hexdigest() if ledger_rows else ''   # an empty placeholder is never recorded
+        base=[r for r in ledger_rows if str(r.get('basis') or '').upper()!='QUOTED'] if read_ledger else None  # V1C: actual fees only
         # V1C: the audited ledger is written only when this release's copy differs from what the database already
         # holds (one small lookup instead of rewriting every row over the internet at each start)
         conn.execute('CREATE TABLE IF NOT EXISTS bm_migrations (id TEXT PRIMARY KEY, done_at TEXT NOT NULL, detail TEXT)')
         import road_km as _road_km
         _road_km.ensure_table(conn)   # V1C22: road kilometres per origin → destination pair
-        stamp='baseline:'+hashlib.sha256(json.dumps(base,sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest()[:24]
-        if conn.execute('SELECT 1 FROM bm_migrations WHERE id=?',(stamp,)).fetchone():
-            base=None
+        if base is not None:
+            stamp='baseline:'+hashlib.sha256(json.dumps(base,sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest()[:24]
+            if conn.execute('SELECT 1 FROM bm_migrations WHERE id=?',(stamp,)).fetchone():
+                base=None
+        if ledger_sha and base is None:   # 1C46: this file version is already in the database
+            conn.execute('INSERT INTO bm_migrations(id,done_at,detail) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING',
+                         ('baseline-file:'+ledger_sha[:24],datetime.now(timezone.utc).isoformat(),'audited fee ledger file'))
         conn.commit()
     if base is not None:
       with db.connect(DB, timeout=15) as conn:
@@ -97,6 +125,9 @@ def init_db():
             (r['id'],r.get('shipment'),r.get('supplier'),r.get('stage'),r.get('code'),r.get('basis'),r.get('invoiceRef'),r.get('invoiceDate'),r.get('netRM'),r.get('sstRM'),r.get('grossRM'),json.dumps(r,ensure_ascii=False)) for r in base
         ])
         conn.execute('INSERT INTO bm_migrations(id,done_at,detail) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING',(stamp,datetime.now(timezone.utc).isoformat(),f'{len(base)} audited fee rows'))
+        if ledger_sha:
+            conn.execute('INSERT INTO bm_migrations(id,done_at,detail) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING',
+                         ('baseline-file:'+ledger_sha[:24],datetime.now(timezone.utc).isoformat(),'audited fee ledger file'))
         conn.commit()
     # V1C: quotation rows leave the Journey data once (an exact copy is kept in bm_removed_quote_fees)
     import actual_only
@@ -1346,6 +1377,8 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/bm_company_data.js':
             # 1C26: the company fee snapshot for the pages lives in data/ (private), only for signed-in users
             path=ROOT/'data'/'bm_company_data.js'
+            try:import cloud_store;cloud_store.ensure_data(path,ROOT)   # 1C46: not downloaded at start on a cloud server
+            except Exception:pass
             blob=path.read_bytes() if path.is_file() else b'/* no company data on this server yet */\n'
             self.send_response(200);self.send_header('Content-Type','application/javascript; charset=utf-8')
             self.send_header('Cache-Control','private, no-cache');self.send_header('Content-Length',str(len(blob)));self.end_headers()
@@ -2708,6 +2741,8 @@ class Handler(SimpleHTTPRequestHandler):
                 checks=reconcile(request)
                 if not checks['ok']:
                     return self.respond(409,{'error':'Reconciliation failed. Correct the source lines before import.','reconciliation':checks})
+                try:import cloud_store;cloud_store.ensure_data(ROOT/'data'/'Audited_Fee_Data.json',ROOT)   # 1C46
+                except Exception:pass
                 result=validate_and_import(DB,ROOT/'data'/'Audited_Fee_Data.json',request)
                 import invoice_memory
                 result['learned']=invoice_memory.learn(request)   # project, stamp handwriting, fee names (never amounts)

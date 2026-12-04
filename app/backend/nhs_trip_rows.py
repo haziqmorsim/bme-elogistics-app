@@ -153,7 +153,13 @@ def crosscheck_audited_details(invoice):
         return
     # Old audited rows retain DO and registration within their printed description.
     try:
-        ledger = json.loads((Path(__file__).resolve().parent.parent / 'data'/'Audited_Fee_Data.json').read_text(encoding='utf-8'))
+        root = Path(__file__).resolve().parent.parent
+        try:
+            import cloud_store
+            cloud_store.ensure_data(root / 'data' / 'Audited_Fee_Data.json', root)   # 1C46: fetched when used on a cloud server
+        except Exception:  # noqa: BLE001
+            pass
+        ledger = json.loads((root / 'data' / 'Audited_Fee_Data.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return
     history = [record for record in ledger if record.get('supplier') == 'NHS'

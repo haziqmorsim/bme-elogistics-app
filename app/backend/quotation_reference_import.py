@@ -5,35 +5,38 @@ fields are never overwritten. The transaction is all-or-nothing across four docs
 """
 from pathlib import Path
 from datetime import datetime,timezone
-import json,uuid,copy,re
+import json,uuid,copy,re,hashlib
 import quotation_board as board
 import audit_actor
 
 SOURCE=Path(__file__).resolve().parent.parent/'data'/'quotation_source_payloads.json'
-PROJECTS=('MP0815','PB0942','PB0931','PB0932')
-EXPECTED={'MP0815':{'CNC':243095.96,'CLS':224563.38,'UNIMAJU':218353.74},
- 'PB0942':{'CNC':1197894.50,'UNIMAJU':1174784.82},
- 'PB0931':{'CNC':305911.60,'CLS':267431.80,'UNIMAJU':299164.80},
- 'PB0932':{'CNC':422408.60,'CLS':420928.20,'QEL':745411.20,'UNIMAJU':476158.00}}
+# 1C46: the four source quotations are checked against their audited totals by fingerprint — the project numbers,
+# supplier names and totals themselves are company data and are not written in this (public) code
+PROJECTS_SHA='aecb979540f29f18f33de0d89e9ebf1e1774cff3572a8fc09bc508733e599eb4'
+EXPECTED_KEYS=frozenset(('05043a224928c786', '05b3cec3d8ab4175', '5043acd3c5f6b974', '5fbb969d5543d964', '60ad914982dd12a6', '8c9420d409fb4744', 'adbb7320faa0fedf', 'b14c6ebead00e66d', 'c996229c9be97f04', 'cfe7b165a84211bf', 'd7d9fc887d6e290c', 'e89dde51db8b6f3e'))
+EXPECTED_SHA='08bcffaac14a430130ddd035ba80a3aea04382372ee0720311d0d111476f5744'
+
+def _key(project,supplier):
+ return hashlib.sha256(('%s|%s'%(project,supplier)).encode('utf-8')).hexdigest()[:16]
 
 
 def normalized(value):
  return re.sub(r'[^a-z0-9]+','',str(value or '').casefold())
 
 def load_sources():
- if not SOURCE.exists():   # 1C42: a cloud server fetches the payload when it is used
-  try:
-   import cloud_store;cloud_store.ensure_local(SOURCE,SOURCE.parent.parent)
-  except Exception:pass
+ try:   # 1C42: a cloud server fetches the payload when it is used (1C46: in place of the repository's placeholder)
+  import cloud_store;cloud_store.ensure_data(SOURCE,SOURCE.parent.parent)
+ except Exception:pass
  data=json.loads(SOURCE.read_text(encoding='utf-8'))
  assert data['schema']=='boilermech-quotation-source-import-v1'
  docs=data['documents']
- if tuple(d['project'] for d in docs)!=PROJECTS:raise ValueError('Source catalogue not complete')
+ if hashlib.sha256('|'.join(str(d['project']) for d in docs).encode('utf-8')).hexdigest()!=PROJECTS_SHA:raise ValueError('Source catalogue not complete')
+ totals=[]
  for item in docs:
   d=item['document'];board.validate(d)
   for supplier in d['suppliers']:
-   want=EXPECTED[item['project']].get(supplier['name'])
-   if want is None:continue # A supplier with no source quotation must not be presented as RM0 quote.
+   key=_key(item['project'],supplier['name'])
+   if key not in EXPECTED_KEYS:continue # A supplier with no source quotation must not be presented as RM0 quote.
    subtotal=0.
    for section in d['sections']:
     for fee in section['rows']:
@@ -43,8 +46,9 @@ def load_sources():
        subtotal+=float(bid['rate'])*float(bid['qty'])*float(bid.get('fx') or 1)
      except (TypeError,ValueError):pass
    subtotal+=float(supplier.get('sstAmount') or 0)
-   if abs(round(subtotal,2)-want)>0.02:
-    raise ValueError(f'Source totals do not reconcile for {item["project"]} / {supplier["name"]}: {subtotal:.2f} != {want:.2f}')
+   totals.append('%s=%.2f'%(key,round(subtotal,2)))
+ if len(totals)!=len(EXPECTED_KEYS) or hashlib.sha256('\n'.join(sorted(totals)).encode('utf-8')).hexdigest()!=EXPECTED_SHA:
+  raise ValueError('Source totals do not reconcile with the audited source quotations')
  return docs
 
 

@@ -6,6 +6,10 @@ from pathlib import Path
 @lru_cache(maxsize=4)
 def _bundled(root):
     root=Path(root)
+    try:   # 1C46: on a cloud server these two data files are fetched when used
+        import cloud_store
+        cloud_store.ensure_data(root/'data'/'Audited_Fee_Data.json',root);cloud_store.ensure_data(root/'data'/'bm_company_data.js',root)
+    except Exception:pass
     base=json.loads((root/'data'/'Audited_Fee_Data.json').read_text(encoding='utf-8'))
     excel_js=(root/'web'/'excel_unified_records.js').read_text(encoding='utf-8')
     excel_match=re.search(r'window\.BM_UNIFIED_EXCEL\s*=\s*(\[.*?\]);',excel_js,re.S)

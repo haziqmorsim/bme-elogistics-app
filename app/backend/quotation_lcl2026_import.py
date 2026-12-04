@@ -34,13 +34,14 @@ KEY_PREFIX = 'LCL2026:'
 
 
 def _fetch_source():
-    """1C42: on a cloud server the payload is not downloaded at start — bring it when it is really needed."""
-    if not SOURCE.exists():
-        try:
-            import cloud_store
-            cloud_store.ensure_local(SOURCE, ROOT)
-        except Exception:   # noqa: BLE001 — the caller reports the missing file
-            pass
+    """1C42: on a cloud server the payload is not downloaded at start — bring it when it is really needed.
+    1C46: the cloud server's copy is the public repository's placeholder until then (ensure_data compares
+    fingerprints, not just "is the file there")."""
+    try:
+        import cloud_store
+        cloud_store.ensure_data(SOURCE, ROOT)
+    except Exception:   # noqa: BLE001 — the caller reports the missing file
+        pass
     return SOURCE.exists()
 
 

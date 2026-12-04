@@ -1022,6 +1022,8 @@ def journey_codes():
         return allowed
 
 def _known_codes(conn):
+    try:import cloud_store;cloud_store.ensure_data(ROOT/'data'/'Audited_Fee_Data.json',ROOT)   # 1C46: fetched when used on a cloud server
+    except Exception:pass
     allowed={x['code']:x.get('service','') for x in json.loads((ROOT/'data'/'Audited_Fee_Data.json').read_text(encoding='utf8')) if x.get('code')}
     row=__import__('snapshots').app_state_row(conn)
     state=json.loads(row[0]) if row else {'version':2,'overrides':{},'archived':{},'history':[]}

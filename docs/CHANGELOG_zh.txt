@@ -1388,6 +1388,13 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 46 版（1C46）——云端开机更轻、资料文件更可靠：
+         - 云端服务器每次开机原本还要从文件仓库下载两个约 0.5 MB 的资料文件（页面用的公司记录、审计过的费用账）；
+           现在页面记录要用时才下载，费用账只有文件仓库里的版本还没导入过才读 → 每次开机少下载约 1 MB、开得更快。
+         - 修正：公开仓库里的资料文件只是空白占位，1C43 之后云端的 “Import LCL 2026 Excel” 状态和 source quotations
+           导入读到的是占位文件（按钮不出现 / 导入失败）。现在会先比对指纹，换成文件仓库里的真文件再读。
+         - 公开代码里不再写着几个 source quotation 的金额和供应商名（改成指纹核对，结果一样）。
+         - Request：trip 的 work order 签好了会写 “signed”。
        · 第 45 版（1C45）——Work Order 的签名本（打印 → 签名 → 放回系统）：
          - 发出（Issued）的 work order 打印签好之后，把扫描或手机拍的照片（PDF / JPG / PNG，最多 15 MB）放回系统：
            在那张 WO 上按 “Upload the signed copy”。用手机可以直接拍照上传。

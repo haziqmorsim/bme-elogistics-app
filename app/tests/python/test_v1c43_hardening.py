@@ -109,7 +109,7 @@ check('notices read more than half a year ago are tidied when marking as read', 
 # ── no big downloads at every cloud start ────────────────────────────────────────────────────────────────────────
 cs = read('backend/cloud_store.py')
 check('a cloud server downloads only the small data files and the workbook list at start',
-      "LAZY_DATA = ('data/quotation_lcl2026_payloads.json', 'data/quotation_source_payloads.json')" in cs
+      "LAZY_DATA = ('data/quotation_lcl2026_payloads.json', 'data/quotation_source_payloads.json'," in cs   # 1C46: and two more
       and "only=lambda rel: (rel in DATA_FILES and rel not in LAZY_DATA) or rel == 'excel_source_library/versions/manifest.json'" in cs)
 import quotation_lcl2026_import as lcl  # noqa: E402
 calls = []
@@ -155,7 +155,7 @@ try:
 finally:
     lcl.board._connect = _bc
     lcl._fetch_source, lcl.run, lcl.update_equipment_plans = _keep
-check('the reference import fetches its payload when used', 'cloud_store.ensure_local(SOURCE' in read('backend/quotation_reference_import.py'))
+check('the reference import fetches its payload when used', 'cloud_store.ensure_data(SOURCE' in read('backend/quotation_reference_import.py'))   # 1C46
 
 # ── two new work orders at once ──────────────────────────────────────────────────────────────────────────────────
 if DBTEST:
