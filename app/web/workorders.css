@@ -210,3 +210,16 @@ html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c26
 /* 1C42 · phone: the hero buttons in a tidy grid, the counts in one row */
 @media (max-width:980px){.wo-hero-btns{display:grid;grid-template-columns:1fr 1fr;justify-content:stretch}.wo-hero-btns>.wo-btn{justify-content:center}
  .wo-hero-btns>.wo-btn.primary{grid-column:1/-1}.wo-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.wo-kpi{min-width:0}}
+
+/* 1C45 · the signed copy of an issued work order */
+.wo-signed{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:14px;border:1px dashed var(--line2);background:var(--panel2);margin-top:10px}
+.wo-signed>svg{flex:0 0 auto;color:var(--muted)}
+.wo-signed>div:first-of-type{display:flex;flex-direction:column;flex:1 1 220px;min-width:0}
+.wo-signed>div:first-of-type span{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.wo-signed.done{border-style:solid;border-color:transparent;background:var(--goodSoft)}.wo-signed.done>svg{color:var(--good)}
+.wo-signed-btns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wo-signed-btns small{font-size:12px;color:var(--muted)}
+.wo-signed label.wo-btn{cursor:pointer}.wo-signed a.wo-btn{text-decoration:none}
+.wo-signchip{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:700;padding:1px 7px 1px 5px;border-radius:999px;color:var(--good);background:var(--goodSoft);white-space:nowrap;margin-right:6px}
+.wo-signchip svg{width:11px;height:11px}
+.wo-card-top .wo-no+.wo-signchip{margin-left:auto}
+@media print{.wo-signed{display:none}}

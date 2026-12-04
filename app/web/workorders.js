@@ -98,9 +98,10 @@ const csvCell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.
 function exportCsv(){
   if(!W.loaded){toast('The work orders are still loading','bad');return false}
   const t=visibleOrders();if(!t.length){toast('No work order to export','bad');return false}
-  const head=['WO No.','Revision','Status','PO Date','Supplier','Vendor No.','Requestor','Project No.','Items','Currency','Total','From quotation','First item','Issued at','Updated at','Updated by'];
+  const head=['WO No.','Revision','Status','PO Date','Supplier','Vendor No.','Requestor','Project No.','Items','Currency','Subtotal','SST','Total','From quotation','Signed copy','First item','Issued at','Updated at','Updated by'];
   const rows=t.map(o=>[o.woNo,o.revision||0,o.status,o.poDate||'',o.supplier||'',o.vendorNo||'',o.requestor||'',(o.projects||[]).join('; '),o.items||0,o.currency||'MYR',
-    (Number(o.total)||0).toFixed(2),o.source&&o.source.number||'',o.firstLine||'',String(o.issuedAt||'').slice(0,10),String(o.updatedAt||'').slice(0,10),o.updatedBy||'']);
+    (Number(o.subtotal!=null?o.subtotal:o.total)||0).toFixed(2),(Number(o.sst)||0).toFixed(2),(Number(o.total)||0).toFixed(2),o.source&&o.source.number||'',o.signed?'Yes':'',o.firstLine||'',
+    String(o.issuedAt||'').slice(0,10),String(o.updatedAt||'').slice(0,10),o.updatedBy||'']);
   const csv='\ufeff'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='work_orders_'+today()+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
@@ -118,7 +119,7 @@ function listHtml(){
   else if(!t.length)h+=W.orders.length?'<div class="wo-empty-list">No work order matches.</div>':`<div class="wo-empty-list">${I.doc}<b>No work orders yet</b><span>Start a new one, or import an Excel work order.</span></div>`;
   for(const o of t){
     h+=`<button type="button" class="wo-card st-${(o.status||'').toLowerCase()} ${W.cur&&W.cur.id===o.id?'on':''}" data-open="${esc(o.id)}">
-      <div class="wo-card-top"><span class="wo-no">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</span>${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}${chip(o.status)}</div>
+      <div class="wo-card-top"><span class="wo-no">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</span>${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}${o.signed?`<span class="wo-signchip" title="The signed copy is kept">${I.check}<span>Signed</span></span>`:''}${chip(o.status)}</div>
       <b class="wo-card-sup">${esc(o.supplier||'—')}</b>
       <span class="wo-card-line">${esc(o.firstLine||'')}</span>
       <div class="wo-card-foot"><span>${fmtDate(o.poDate)}${(o.projects||[]).length?' · '+o.projects.slice(0,3).map(esc).join(', '):''}</span><b>${esc(o.currency||'MYR')} ${money(o.total)}</b></div>
@@ -142,6 +143,26 @@ function totals(wo){const lines=wo.lines||[];const sub=Math.round(lines.reduce((
   const sst=wo.sstMode==='percent'?Math.round(sub*(num(wo.sstPercent)||0))/100:wo.sstMode==='amount'?Math.round((num(wo.sstAmount)||0)*100)/100:0;
   return {items:lines.filter(l=>String(l.description||'').trim()).length,qty,subtotal:sub,sst,total:Math.round((sub+sst)*100)/100}}
 const ro=()=>!W.cur||W.cur.status!=='Draft'||!canEdit();
+// 1C45: the signed copy of an issued work order — printed, signed, then a scan or a photo kept with it
+const signedUrl=(w,rev)=>'/api/quotation-workorders/'+encodeURIComponent(w.id)+'/signed-copy'+(rev!=null?'?revision='+encodeURIComponent(rev):'');
+function signedHtml(w){
+  if(!w||!w.id||w.isNew)return '';
+  const sc=w.signedCopy,up=canEdit()&&w.status==='Issued';
+  const input=label=>`<label class="wo-btn sm ${sc?'ghost':'primary'} ${W.busy==='signed'?'disabled':''}">${W.busy==='signed'?'Uploading…':label}<input type="file" accept=".pdf,image/*" data-signed hidden ${W.busy?'disabled':''}></label>`;
+  if(sc)return `<div class="wo-signed done">${I.check}<div><b>Signed copy</b><span>${esc(sc.name||'Signed copy')} · ${fmtDate(String(sc.at||'').slice(0,10))}${sc.by?' · '+esc(sc.by):''}</span></div>
+    <div class="wo-signed-btns"><a class="wo-btn sm" href="${signedUrl(w)}" target="_blank" rel="noopener">View</a>${up?input('Replace'):''}</div></div>`;
+  if(w.status!=='Issued')return '';
+  return `<div class="wo-signed">${I.up}<div><b>Signed copy</b><span>Once it is signed, keep a scan or a photo of it here (PDF, JPG or PNG, up to 15 MB).</span></div>
+    <div class="wo-signed-btns">${up?input('Upload the signed copy'):'<small>Not uploaded yet</small>'}</div></div>`}
+async function uploadSigned(file){
+  const w=W.cur;if(!file||!w||!w.id)return;
+  if(file.size>15*1024*1024){toast(esc(file.name)+' is over 15 MB','bad');return}
+  if(!/\.(pdf|jpe?g|png)$/i.test(file.name)&&!/^(application\/pdf|image\/(jpeg|png))$/.test(file.type)){toast('Use a PDF, JPG or PNG','bad');return}
+  W.busy='signed';render();
+  try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(w.id)+'/signed-copy',{method:'POST',
+      headers:{'Content-Type':file.type||'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name)},body:file});
+    W.cur=fromServer(d.order);W.busy='';await reloadList();render();toast(`${I.check} Signed copy of ${esc(W.cur.woNo)} kept`,'good')}
+  catch(e){W.busy='';render();toast(esc(e.message),'bad')}}
 function detailHtml(){
   const w=W.cur;
   if(!w)return `<div class="wo-blank"><div class="wo-blank-art">${I.doc}</div><h2>Pick a work order, or start a new one</h2>
@@ -164,7 +185,7 @@ function detailHtml(){
     </div>
     <div class="wo-actions-bar">${actionsHtml()}</div>
     ${w.source&&w.source.kind==='quotation'?`<div class="wo-source">${I.quote}<div><b>From quotation ${esc(w.source.number||'')}</b><span>The supplier, lines, rates and quantities were taken from the approved quotation${w.isNew?' — check them, then save':''}.</span></div><button type="button" class="wo-btn sm ghost" data-openq="${esc(w.source.id)}">Open the quotation</button></div>`:''}
-    ${status}
+    ${status}${signedHtml(w)}
     <form class="wo-form" data-form novalidate onsubmit="return false">
       <fieldset class="wo-block order"><legend>Order</legend>
         <div class="wo-grid4"><label class="wo-f"><span>WO No. <em>*</em></span><input data-wo="woNo" value="${esc(w.woNo)}" ${dis} autocomplete="off"></label>
@@ -197,7 +218,7 @@ function detailHtml(){
           <div class="wo-sst"><span>SST</span><div class="wo-seg sm" role="group">${[['none','None'],['percent','%'],['amount','Amount']].map(([k,l])=>`<button type="button" data-sst="${k}" class="${(w.sstMode||'none')===k?'on':''}" ${dis}>${l}</button>`).join('')}</div>
             ${w.sstMode==='percent'?`<input data-w="sstPercent" type="number" min="0" max="100" step="0.01" value="${esc(w.sstPercent)}" ${dis} aria-label="SST percent"><i>%</i>`:w.sstMode==='amount'?`<input data-w="sstAmount" type="number" min="0" step="0.01" value="${esc(w.sstAmount)}" ${dis} aria-label="SST amount">`:''}</div></div>
       </div>
-      ${(w.revisions||[]).length?`<details class="wo-history wo-revs"><summary>Earlier issued copies (${w.revisions.length})</summary><ol>${w.revisions.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<li><b>${esc(r.woNo||w.woNo)} · Revision ${esc(r.revision||0)}</b><span>Issued ${esc(fmtDate(String(r.issuedAt||'').slice(0,10)))}${r.issuedBy?' by '+esc(r.issuedBy):''} · ${esc((r.header||{}).currency||'MYR')} ${money((r.totals||{}).total)}</span><span class="wo-rev-btns"><button type="button" class="wo-link" data-revcmp="${i}">What changed since</button><button type="button" class="wo-link" data-revprint="${i}">Print this copy</button></span></li>`).join('')}</ol></details>`:''}
+      ${(w.revisions||[]).length?`<details class="wo-history wo-revs"><summary>Earlier issued copies (${w.revisions.length})</summary><ol>${w.revisions.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<li><b>${esc(r.woNo||w.woNo)} · Revision ${esc(r.revision||0)}</b><span>Issued ${esc(fmtDate(String(r.issuedAt||'').slice(0,10)))}${r.issuedBy?' by '+esc(r.issuedBy):''} · ${esc((r.header||{}).currency||'MYR')} ${money((r.totals||{}).total)}</span><span class="wo-rev-btns"><button type="button" class="wo-link" data-revcmp="${i}">What changed since</button><button type="button" class="wo-link" data-revprint="${i}">Print this copy</button>${r.signedCopy?`<a class="wo-link" href="${signedUrl(w,r.revision||0)}" target="_blank" rel="noopener">Signed copy</a>`:''}</span></li>`).join('')}</ol></details>`:''}
       ${(w.history||[]).length?`<details class="wo-history"><summary>History (${w.history.length})</summary><ol>${w.history.slice().reverse().map(x=>`<li><b>${esc(x.action)}</b><span>${esc(x.by||'')} · ${esc(String(x.at||'').slice(0,16).replace('T',' '))}</span></li>`).join('')}</ol></details>`:''}
     </form>
     <datalist id="woVendors">${W.vendors.map(v=>`<option value="${esc(v.supplier)}">${esc(v.vendorNo||'')}</option>`).join('')}</datalist>
@@ -564,6 +585,7 @@ function bind(){
   host.addEventListener('change',e=>{
     const el=e.target;
     if(el.matches('[data-import]')){const f=el.files&&el.files[0];el.value='';importExcel(f);return}
+    if(el.matches('[data-signed]')){const f=el.files&&el.files[0];el.value='';uploadSigned(f);return}
     if(el.matches('[data-h="supplier"]'))vendorFill(el.value);
     if(el.matches('[data-w="supplierAcceptance"]')&&W.cur&&!ro()){W.cur.supplierAcceptance=el.checked;W.dirty=true;paintHeader()}
   });

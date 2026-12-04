@@ -683,11 +683,11 @@ function woCardHtml(rec,d){
  const w=woFor(rec);if(!w.length)return '<div class="bm-dash-sidecard bm-wo-card" data-wo-card hidden></div>';
  const one=w.length===1?w[0]:null;const cur=one&&(one.currency||'MYR');const base=one&&Number(one.subtotal!=null?one.subtotal:one.total);
  const cmp=one&&cur==='MYR'&&Number.isFinite(base)&&d&&!d.missing?Number(d.invoiceTotal)-base:null;
- const line=o=>`<li><button type="button" class="bm-wo-link" data-open-wo="${esc(o.id)}"><b>${esc(o.woNo)}</b>${o.revision?` <em>R${esc(o.revision)}</em>`:''}</button><span>${esc(o.status)} · ${esc(o.currency||'MYR')} ${fmtMoney(o.subtotal!=null?o.subtotal:o.total)}${o.sst?' + SST':''}</span></li>`;
+ const line=o=>`<li><button type="button" class="bm-wo-link" data-open-wo="${esc(o.id)}"><b>${esc(o.woNo)}</b>${o.revision?` <em>R${esc(o.revision)}</em>`:''}</button><span>${esc(o.status)}${o.signed?' · signed copy kept':''} · ${esc(o.currency||'MYR')} ${fmtMoney(o.subtotal!=null?o.subtotal:o.total)}${o.sst?' + SST':''}</span></li>`;
  return `<div class="bm-dash-sidecard bm-wo-card" data-wo-card><h4>Work order</h4><ul class="bm-wo-list">${w.map(line).join('')}</ul>`
   +(cmp==null?'':Math.abs(cmp)<0.01?'<p class="bm-wo-ok">The invoice fee NET equals the work order (before SST).</p>'
     :`<p class="${cmp>0?'bm-wo-over':'bm-wo-under'}">The invoice fee NET is <b>RM ${fmtMoney(Math.abs(cmp))} ${cmp>0?'above':'below'}</b> the work order (before SST).</p>`)
-  +'<p>Made from this quotation for this supplier. Open it to see the lines, the revision and the signed copy.</p></div>'}
+  +'<p>Made from this quotation for this supplier. Open it to see its lines, revisions and signed copy.</p></div>'}
 function loadWorkOrders(){
  if(typeof api!=='function'||typeof document==='undefined')return null;
  if(WO_STATE.loading||(WO_STATE.list&&Date.now()-WO_STATE.at<120000))return WO_STATE.loading;

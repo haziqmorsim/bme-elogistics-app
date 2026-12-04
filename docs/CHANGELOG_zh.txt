@@ -1388,6 +1388,14 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 45 版（1C45）——Work Order 的签名本（打印 → 签名 → 放回系统）：
+         - 发出（Issued）的 work order 打印签好之后，把扫描或手机拍的照片（PDF / JPG / PNG，最多 15 MB）放回系统：
+           在那张 WO 上按 “Upload the signed copy”。用手机可以直接拍照上传。
+         - 之后 WO 上显示 “Signed copy ✓”（谁、什么时候上传），按 View 打开；放错了可以 Replace（之前那份仍记在记录里）。
+         - 列表里签好的 WO 有 “Signed” 标记；导出（Export work orders）多了 “Signed copy”、Subtotal、SST 三栏。
+         - Revise 的时候，签名本跟原本那一版一起留在 “Earlier issued copies”（随时可以打开），新的修订版要重新签。
+         - AI Verification 的 Work order 卡也会写 “signed copy kept”。
+         - 文件跟发票 PDF 一样放在文件仓库（不占数据库空间），用文件指纹核对；打开时浏览器不会留副本。
        · 第 44 版（1C44）——Request → Quotation → Work Order → 发票 串起来，列表更省 Supabase，导出跟着页面走：
          - AI Verification：比对发票时，右边多了 “Work order” 卡——这张 quotation（这个供应商）做过的 work order（号码、
            状态、金额），并写出发票 fee NET 比 work order（未含 SST）高 / 低多少；点号码直接打开那张 work order。

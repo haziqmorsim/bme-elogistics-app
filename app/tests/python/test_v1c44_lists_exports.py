@@ -29,6 +29,14 @@ def read(p):
     return (APP / p).read_text(encoding='utf-8')
 
 
+def settle():
+    """The test database is SQLite: let the background snapshot copy finish before the next write."""
+    import threading
+    for t in threading.enumerate():
+        if t.name == 'bm-snapshot-store':
+            t.join(5)
+
+
 # ── work orders: one index, read through a fingerprinted snapshot ─────────────────────────────────────────────────
 wsrc = read('backend/workorders.py')
 check('list, supplier memory and "made from this quotation" come from one index',
@@ -36,7 +44,7 @@ check('list, supplier memory and "made from this quotation" come from one index'
       and "return [dict(v) for v in _index()['vendors']]" in wsrc and "for w in _index()['orders']:" in wsrc)
 check('the index fingerprint is worked out inside PostgreSQL from every payload (a same-second edit is still seen)',
       "md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), ''))" in wsrc
-      and "snapshots.cached(c, 'work_orders_index_1c44', INDEX_VERSION_SQL, (), _build_index)" in wsrc)
+      and "snapshots.cached(c, INDEX_KEY, INDEX_VERSION_SQL, (), _build_index)" in wsrc and re.search(r"INDEX_KEY = 'work_orders_index_1c4[4-9]'", wsrc))
 check('the tables are made once per process', '_READY = set()' in wsrc and 'if key not in _READY:' in wsrc)
 tsrc = read('backend/trip_requests.py')
 check('trips are read through a fingerprinted snapshot too',
@@ -57,6 +65,7 @@ if DBTEST:
         snapshots._MEM.pop('work_orders_index_1c44', None)
         first = wo.list_orders()
         second = wo.list_orders()
+        settle()
         check('an unchanged list is not read again (the snapshot answers)', len(builds) <= 1 and first == second, len(builds))
         n0 = len(builds)
         sup = 'Example Supplier ' + uuid.uuid4().hex[:6].upper()
@@ -64,17 +73,21 @@ if DBTEST:
         a = wo.save({'woNo': wo.next_number(), 'autoNumber': True, 'header': {'supplier': sup, 'tel': '000'}, 'lines': [line]}, actor)
         made.append(a['id'])
         after = wo.list_orders()
+        settle()
         mine = [o for o in after if o['id'] == a['id']]
         check('after a save the list is read again and shows the new work order', len(builds) == n0 + 1 and mine and mine[0]['total'] == 100, (len(builds), mine))
         check('the supplier memory has the new supplier', any(v['supplier'] == sup and v['tel'] == '000' for v in wo.vendors()))
+        settle()
         # the same length, saved straight away (the same second): qty 1 → 2
         b = wo.save({**a, 'lines': [dict(line, qty=2)]}, actor)
         again = [o for o in wo.list_orders() if o['id'] == a['id']]
+        settle()
         check('an edit that keeps the payload length (same second) still updates the list', again and again[0]['total'] == 200, again)
         # what callers get back is a copy: changing it does not change the next answer
         lst = wo.list_orders()
         lst[0]['supplier'] = 'CHANGED BY CALLER'
         check('callers get copies of the snapshot', wo.list_orders()[0]['supplier'] != 'CHANGED BY CALLER')
+        settle()
         wo.delete(b['id'], actor) if hasattr(wo, 'delete') else None
         made.remove(a['id'])
         check('a deleted draft leaves the list', all(o['id'] != a['id'] for o in wo.list_orders()))
@@ -94,13 +107,16 @@ if DBTEST:
         snapshots._MEM.pop('trip_requests_1c44', None)
         t1 = T.list_trips()
         t2 = T.list_trips()
+        settle()
         check('an unchanged trip list is not read again', len(tb) <= 1 and t1 == t2, len(tb))
         k0 = len(tb)
         trip = T.save({'customer': 'Example Customer ' + uuid.uuid4().hex[:5], 'origin': 'Example Town A', 'destination': 'Example Port B',
                        'lorries': [{'type': '20T 40ft', 'qty': 1}]}, actor)
         t3 = T.list_trips()
+        settle()
         check('a new trip is listed first after a save', len(tb) == k0 + 1 and t3 and t3[0]['id'] == trip['id'], (len(tb), t3[:1]))
         check('the limit still applies', len(T.list_trips(1)) == 1)
+        settle()
         sim = T.similar({'customer': trip['customer'], 'origin': 'Example Town A', 'destination': 'Example Port B', 'lorries': [{'type': '20T 40ft', 'qty': 1}]})
         check('the similar-trips check reads the same snapshot', isinstance(sim, (list, dict)) and len(tb) == k0 + 1, len(tb))
     finally:

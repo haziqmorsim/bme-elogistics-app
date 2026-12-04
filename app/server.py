@@ -1598,6 +1598,20 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(200,workorders.from_quotation(quotation_board.get_doc(fq.group(1),include_source=False),self._current_user(),sid))
                 wm=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})',url)
                 if wm:return self.respond(200,{'order':workorders.get(wm.group(1))})
+                # 1C45: the signed copy of an issued work order (or of an earlier issued revision: ?revision=N)
+                sg=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/signed-copy',url)
+                if sg:
+                    rv=(parse_qs(urlsplit(self.path).query).get('revision') or [''])[0]
+                    meta,blob=workorders.signed_copy(sg.group(1),int(rv) if rv.isdigit() else None)
+                    ext=workorders.SIGNED_TYPES.get(meta['type'],'')
+                    fname=re.sub(r'[^A-Za-z0-9._-]+','_','%s R%s signed%s'%(meta.get('woNo') or 'WO',meta.get('revision',0),ext))
+                    self.send_response(200)
+                    self.send_header('Content-Type',meta['type'])
+                    self.send_header('Content-Disposition','inline; filename="%s"'%fname)
+                    self.send_header('Cache-Control','private, no-store');self._bm_no_cache_sent=True
+                    self.send_header('Content-Length',str(len(blob)))
+                    self.end_headers()
+                    return self.wfile.write(blob)
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except ValueError as exc:return self.respond(422,{'error':str(exc)[:300]})
             return self.respond(404,{'error':'Not found'})
@@ -2540,6 +2554,11 @@ class Handler(SimpleHTTPRequestHandler):
                     n=int(self.headers.get('Content-Length','0') or 0)
                     if not 0<n<=15*1024*1024:return self.respond(413,{'error':'The Excel file must be under 15 MB'})
                     return self.respond(200,workorders.import_excel(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))))
+                sc=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/signed-copy',url)
+                if sc:
+                    n=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<n<=workorders.SIGNED_MAX:return self.respond(413,{'error':'The signed copy must be a PDF or a photo under 15 MB'})
+                    return self.respond(200,{'order':workorders.attach_signed(sc.group(1),self.rfile.read(n),unquote(self.headers.get('X-Original-Filename','')),user)})
                 req=self._json_body(2000000)
                 if url=='/api/quotation-workorders':return self.respond(200,{'order':workorders.save(req,user)})
                 if url=='/api/quotation-workorders/settings':return self.respond(200,workorders.save_settings(req,user))

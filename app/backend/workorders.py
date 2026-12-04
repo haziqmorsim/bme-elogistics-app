@@ -11,6 +11,7 @@ The company letterhead and the standard terms are settings (filled from the firs
 once) — nothing of the company is written in the code.
 """
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -222,7 +223,7 @@ def _summary(p):
             'currency': (p.get('header') or {}).get('currency') or 'MYR',
             'issuedAt': p.get('issuedAt'), 'updatedAt': p.get('updatedAt'), 'updatedBy': p.get('updatedBy'),
             'firstLine': ((p.get('lines') or [{}])[0].get('description') or '').split('\n')[0][:90],
-            'source': p.get('source') or None}
+            'source': p.get('source') or None, 'signed': bool(p.get('signedCopy'))}
 
 
 # 1C44: the list, the supplier memory and the work orders made from each quotation come from one index. On the cloud
@@ -230,6 +231,8 @@ def _summary(p):
 # Orders, a quotation or a request no longer downloads every work order from Supabase — only when one changed.
 VENDOR_FIELDS = ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')
 INDEX_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_work_orders"
+# the snapshot keeps summaries: when _summary() gains a field the key changes, so no older copy is ever used
+INDEX_KEY = 'work_orders_index_1c45'
 
 
 def _build_index(c):
@@ -248,7 +251,7 @@ def _index():
     import snapshots
     try:
         with _conn() as c:
-            return snapshots.cached(c, 'work_orders_index_1c44', INDEX_VERSION_SQL, (), _build_index)
+            return snapshots.cached(c, INDEX_KEY, INDEX_VERSION_SQL, (), _build_index)
     except Exception:  # noqa: BLE001 — the plain read, as before
         with _conn() as c:
             return _build_index(c)
@@ -372,6 +375,9 @@ def revise(wo_id, reason, actor):
             raise Conflict('Only an issued work order is revised')
         keep = {k: wo.get(k) for k in ('woNo', 'revision', 'header', 'lines', 'headNote', 'notes', 'terms', 'sstMode', 'sstPercent',
                                        'sstAmount', 'totals', 'issuedAt', 'issuedBy')}
+        if wo.get('signedCopy'):
+            keep['signedCopy'] = wo['signedCopy']          # 1C45: the signed copy stays with the revision it signs
+        wo.pop('signedCopy', None)
         wo.setdefault('revisions', []).append(keep)
         wo['revisions'] = wo['revisions'][-20:]
         wo['revision'] = int(wo.get('revision') or 0) + 1
@@ -395,6 +401,71 @@ def cancel(wo_id, reason, actor):
         wo['cancelReason'] = reason
         return wo
     return _transition(wo_id, actor, go, 'Cancelled')
+
+
+# ── 1C45: the signed copy — the issued work order printed, signed and scanned (or photographed) back ──────────────
+SIGNED_MAX = 15 * 1024 * 1024
+SIGNED_TYPES = {'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png'}
+
+
+def _sniff(blob):
+    head = bytes(blob[:8])
+    if head.startswith(b'%PDF-'):
+        return 'application/pdf'
+    if head.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    return ''
+
+
+def attach_signed(wo_id, blob, filename, actor):
+    """Keep the signed copy of an issued work order. The file is kept like invoice evidence (storage bucket, or the
+    database without one), found again by its SHA-256; replacing it keeps the earlier one in the history."""
+    if not isinstance(blob, (bytes, bytearray)) or not 100 <= len(blob) <= SIGNED_MAX:
+        raise ValueError('The signed copy must be a PDF or a photo under 15 MB')
+    kind = _sniff(blob)
+    if not kind:
+        raise ValueError('Upload the signed copy as a PDF, JPG or PNG')
+    blob = bytes(blob)
+    digest = hashlib.sha256(blob).hexdigest()
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', _clean(filename, 120)) or ('signed' + SIGNED_TYPES[kind])
+    current = get(wo_id)
+    if current.get('status') != 'Issued':
+        raise Conflict('The signed copy belongs to an issued work order')
+    import cloud_store
+    with _conn() as c:
+        # kept in the storage bucket; without one (or when it cannot be reached) in the database, as invoice evidence
+        c.execute('CREATE TABLE IF NOT EXISTS bm_private_evidence_blobs (sha256 TEXT PRIMARY KEY, data BYTEA NOT NULL, '
+                  'size_bytes BIGINT NOT NULL, created_at TEXT NOT NULL)')
+        cloud_store.save_blob(c, digest, blob)
+        c.commit()
+
+    def go(wo, now, who):
+        if wo.get('status') != 'Issued':
+            raise Conflict('The signed copy belongs to an issued work order')
+        if wo.get('signedCopy'):
+            wo['signedEarlier'] = ((wo.get('signedEarlier') or []) + [wo['signedCopy']])[-10:]
+        wo['signedCopy'] = {'sha': digest, 'name': name, 'type': kind, 'size': len(blob), 'at': now, 'by': who,
+                            'revision': int(wo.get('revision') or 0)}
+        return wo
+    return _transition(wo_id, actor, go, 'Signed copy attached')
+
+
+def signed_copy(wo_id, revision=None):
+    """(details, bytes) of the signed copy — of the current revision, or of an earlier issued revision."""
+    wo = get(wo_id)
+    meta = wo.get('signedCopy')
+    if revision is not None and int(revision) != int(wo.get('revision') or 0):
+        meta = next((r.get('signedCopy') for r in wo.get('revisions') or [] if int(r.get('revision') or 0) == int(revision)), None)
+    if not meta or not re.fullmatch(r'[0-9a-f]{64}', str(meta.get('sha') or '')):
+        raise KeyError('No signed copy for this work order yet')
+    import cloud_store
+    with _conn() as c:
+        blob = cloud_store.load_blob(c, meta['sha'])
+    if blob is None:
+        raise KeyError('The signed copy could not be found in the storage')
+    return dict(meta, woNo=wo.get('woNo')), blob
 
 
 def delete(wo_id, actor):
