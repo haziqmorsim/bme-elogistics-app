@@ -132,7 +132,8 @@ check('server route', "url=='/api/quotation-board/supplier-quote/ai-read'" in sr
 wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
 check('workbench: the AI is asked only when the reading does not add up', "if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=await qaAiRead(" in wb)
 check('workbench: used only when its total is printed in the file', '(qaPrinted(text,r.total)||qaPrinted(text,r.subtotal))' in wb)
-check('Ask AI: files → new quotation', 'window.bmQuotationFromFiles=async function' in wb and 'bmQuotationFromFiles' in (ROOT / 'web' / 'ai_widget.js').read_text(encoding='utf-8'))
+# 1C49: the Ask AI page (which could start a quotation from files) is replaced by the Ollie chat; the quotation page keeps it
+check('quotation page: files → new quotation', 'window.bmQuotationFromFiles=async function' in wb and not (ROOT / 'web' / 'ai_widget.js').exists())
 
 # ── invoice AI double-check: all at once, with a time limit ──
 oc = (ROOT / 'backend' / 'ai_ocr_check.py').read_text(encoding='utf-8')

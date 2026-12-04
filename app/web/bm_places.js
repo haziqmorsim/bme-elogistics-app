@@ -119,6 +119,10 @@ function loadGeo(){
     document.querySelectorAll('.bmp-map[data-k]').forEach(m=>{m.dataset.redraw='1';scale(m)});return geo});
   return geoLoading;
 }
+let _tctx=null;
+function textW(t,font){t=String(t||'');try{if(_tctx===null){const c=typeof document!=='undefined'&&document.createElement?document.createElement('canvas'):null;_tctx=(c&&c.getContext&&c.getContext('2d'))||false}
+  if(_tctx){_tctx.font=font;const m=_tctx.measureText(t).width;if(m>0)return m*1.05}}catch(e){_tctx=false}
+  const px=parseFloat((/(\d+(?:\.\d+)?)px/.exec(font)||[])[1])||11;return t.length*px*(/\b[78]00\b/.test(font)?.62:.57)}
 function mapHtml(r,a,b,w=640,h=320,opt={}){
   const dark=opt.dark!=null?opt.dark:document.documentElement.getAttribute('data-theme')==='dark';
   const mkey='m'+(++mapSeq);MAPS.set(mkey,{r,a,b,dark,street:!!opt.street});if(MAPS.size>40)MAPS.delete(MAPS.keys().next().value);
@@ -131,14 +135,17 @@ function mapHtml(r,a,b,w=640,h=320,opt={}){
   const padX=Math.min(260,w*.32),padY=Math.min(150,h*.36);
   const fx=(w-padX)/Math.max(1e-6,(MX(lo1,0)-MX(lo0,0))),fy=(h-padY)/Math.max(1e-6,(MY(la0,0)-MY(la1,0)));
   const z=Math.max(1.2,Math.min(13,Math.log2(Math.min(fx,fy))));
-  const cx=(MX(lo0,z)+MX(lo1,z))/2,cy=(MY(la0,z)+MY(la1,z))/2,ox=cx-w/2,oy=cy-h/2;
+  const cx=(MX(lo0,z)+MX(lo1,z))/2,cy=(MY(la0,z)+MY(la1,z))/2+(w<560?9:0),ox=cx-w/2,oy=cy-h/2;   // a phone: the trip a little higher, clear of the map credit
   const px=(la,lo)=>[MX(lo,z)-ox,MY(la,z)-oy];
   const f=v=>v.toFixed(1);
   // the view in degrees (to pick what is drawn)
-  const vLo0=lo0-(padX/2+w)/256/2**z*360,vLo1=lo1+(padX/2+w)/256/2**z*360,vLa0=la0-30/2**z,vLa1=la1+30/2**z;
+  // 1C49: the whole box, corner to corner (+ a margin) — a wide map of a short trip no longer leaves a band of
+  // plain sea at the top and bottom where the land was not drawn
+  const LO=x=>x/(256*2**z)*360-180,LA=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/(256*2**z))))*180/Math.PI;
+  const mgx=80/(256*2**z)*360;const vLo0=Math.min(lo0,LO(ox))-mgx,vLo1=Math.max(lo1,LO(ox+w))+mgx,vLa0=Math.min(la0,LA(oy+h+80)),vLa1=Math.max(la1,LA(oy-80));
   const inView=bb=>!(bb[2]<vLo0||bb[0]>vLo1||bb[3]<vLa0||bb[1]>vLa1);
   const path=pts=>{let d='',last='';for(const [lo,la] of pts){const q=px(la,lo);const s=f(q[0])+','+f(q[1]);if(s!==last){d+=(d?'L':'M')+s;last=s}}return d};
-  let base='';
+  let base='';const areaLbl=[];
   if(geo){const R=geo.R;const detail=lo0>R[0]+0.5&&lo1<R[2]-0.5&&la0>R[1]+0.5&&la1<R[3]-0.5&&z>=4.2;
     let land='';
     if(detail){const c=geo.cell;for(let gx=Math.floor((Math.max(vLo0,R[0])-R[0])/c);gx<=Math.floor((Math.min(vLo1,R[2]-1e-6)-R[0])/c);gx++)
@@ -150,46 +157,93 @@ function mapHtml(r,a,b,w=640,h=320,opt={}){
     if(z>=5.5){let rd='';for(const l of geo.roads)if(inView(l.b))rd+=path(l.p);base+=`<path d="${rd}" class="hwy"/>`}
     if(z>=7.5){let rd='';for(const l of geo.roads2)if(inView(l.b))rd+=path(l.p);base+=`<path d="${rd}" class="rd"/>`}
     for(const [n,lo,la,k] of geo.labels){if(k==='s'&&z<6)continue;if(k==='c'&&z>8.5)continue;const q=px(la,lo);if(q[0]<30||q[0]>w-30||q[1]<20||q[1]>h-20)continue;
-      base+=`<text x="${f(q[0])}" y="${f(q[1])}" text-anchor="middle" class="${k==='c'?'ctry':'stl'}">${esc(k==='c'?n.toUpperCase():n)}</text>`}
+      areaLbl.push({q,k,t:k==='c'?n.toUpperCase():n})}
   }
-  // towns around the route (bigger ones first), no overlaps
-  let towns='';const used=[];const near=(x,y,dx=86,dy=20)=>used.some(([ux,uy])=>Math.abs(ux-x)<dx&&Math.abs(uy-y)<dy);
-  const [ax,ay]=px(a.lat,a.lon),[bx,by]=px(b.lat,b.lon);used.push([ax,ay],[bx,by],[ax+60,ay],[bx+60,by],[ax-60,ay],[bx-60,by]);
-  if(rows&&z>=5){const cand=rows.filter(t=>t.kind==='t'&&(t.rank>=2||z>=8.5)).map(t=>({t,p:px(t.lat,t.lon)})).filter(({p})=>p[0]>24&&p[0]<w-70&&p[1]>18&&p[1]<h-22).sort((x,y)=>y.t.rank-x.t.rank);
-    let n=0;for(const {t,p} of cand){if(n>=(w>900?16:10)||near(p[0],p[1]))continue;used.push(p);n++;
-      towns+=`<g class="town"><circle cx="${f(p[0])}" cy="${f(p[1])}" r="2.6"/><text x="${f(p[0]+6)}" y="${f(p[1]+4)}">${esc(t.name)}</text></g>`}}
+  // 1C49 · what is written on the map is placed, not dropped: the pins, the km tag, the two names, the ports, the towns
+  // and the state names each take a box; nothing is written over another box or across the route line
+  const P0=px(a.lat,a.lon),P1=px(b.lat,b.lon);
+  const segs=[];for(const l of legs){const pts=(l.line||[]).filter(p=>isFinite(p[0])&&isFinite(p[1]));for(let i=1;i<pts.length;i++){const p=px(pts[i-1][0],pts[i-1][1]),q=px(pts[i][0],pts[i][1]);segs.push([p[0],p[1],q[0],q[1]])}}
+  const boxes=[],FN=' Inter,system-ui,sans-serif';
+  const ov=(A,B,g=2)=>A[0]<B[2]+g&&A[2]>B[0]-g&&A[1]<B[3]+g&&A[3]>B[1]-g;
+  const free=(R,g=2)=>!boxes.some(B=>ov(R,B,g));
+  const inside=R=>R[0]>=4&&R[2]<=w-4&&R[1]>=4&&R[3]<=h-4;
+  const crosses=R=>segs.some(([x1,y1,x2,y2])=>{let t0=0,t1=1;const dx=x2-x1,dy=y2-y1;
+    for(const [pp,qq] of [[-dx,x1-R[0]],[dx,R[2]-x1],[-dy,y1-R[1]],[dy,R[3]-y1]]){if(pp===0){if(qq<0)return false;continue}const t=qq/pp;if(pp<0){if(t>t1)return false;if(t>t0)t0=t}else{if(t<t0)return false;if(t<t1)t1=t}}return true});
+  boxes.push([P0[0]-14,P0[1]-14,P0[0]+14,P0[1]+14],[P1[0]-14,P1[1]-14,P1[0]+14,P1[1]+14]);
+  const narrow=w<560;
+  boxes.push(narrow?[0,h-20,w,h]:[w-300,h-22,w,h]);                                // the map credit
+  // the km tag on the middle of the route: above the line, or below it when that is clearer
+  const seaLeg=legs.find(l=>l.mode==='sea');
+  // halfway along the drawn line (a straight two-point line has its middle between the pins, not at B)
+  const midAlong=src=>{const q=(src||[]).filter(p=>isFinite(p[0])&&isFinite(p[1])).map(([la,lo])=>px(la,lo));if(q.length<2)return null;let L=0;for(let i=1;i<q.length;i++)L+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);
+    let half=L/2;for(let i=1;i<q.length;i++){const d=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);if(half<=d){const t=d?half/d:0;return [q[i-1][0]+(q[i][0]-q[i-1][0])*t,q[i-1][1]+(q[i][1]-q[i-1][1])*t]}half-=d}return q[q.length-1]};
+  const mid=midAlong(seaLeg?seaLeg.line:legs.flatMap(l=>l.line||[]))||[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
+  const kmTxt=r&&r.km!=null?fmtKm(r.km):r&&r.noRoad?'No route':'';
+  let mid2='';
+  if(kmTxt){const tw0=Math.max(64,textW(kmTxt,'800 11.5px'+FN)+22),hw=tw0/2;
+    const up=[mid[0]-hw,mid[1]-28,mid[0]+hw,mid[1]-6],dn=[mid[0]-hw,mid[1]+6,mid[0]+hw,mid[1]+28];
+    const pick=[up,dn].find(R=>inside(R)&&free(R))||[up,dn].find(inside)||up;boxes.push(pick);const my=pick[1]+14-mid[1];
+    mid2=`<g class="midtag" transform="translate(${f(mid[0])},${f(mid[1])})"><rect x="${f(-hw)}" y="${f(pick[1]-mid[1])}" width="${f(tw0)}" height="22" rx="11"/><text y="${f(my+1)}" text-anchor="middle">${esc(kmTxt)}</text></g>`}
+  // the two names: beside the pin, on the side and height where they cross nothing
+  const label=(p,txt,sub,cls)=>{txt=String(txt||'');if(txt.length>34)txt=txt.slice(0,33).trim()+'…';sub=String(sub||'');if(sub.length>40)sub=sub.slice(0,39).trim()+'…';   // a long company name stays inside the map
+    const wd=Math.max(textW(txt,'700 13px'+FN),sub?textW(sub,'600 10.5px'+FN):0)+4;
+    const fitsR=p[0]+16+wd<=w-6,fitsL=p[0]-16-wd>=6;const sides=fitsR||!fitsL?['R','L']:['L','R'];
+    const dys=cls==='a'?[-6,-22,10,6]:[6,10,-22,-6];const cands=[];
+    for(const sd of sides)for(const dy of dys){const ty=Math.max(16,Math.min(h-(sub?26:10),p[1]+dy));const tx=sd==='R'?p[0]+16:p[0]-16;
+      const x0=sd==='R'?tx:tx-wd;cands.push({sd,tx,ty,R:[x0,ty-11,x0+wd,sub?ty+17:ty+4]})}
+    const c=cands.find(c=>inside(c.R)&&free(c.R)&&!crosses(c.R))||cands.find(c=>inside(c.R)&&free(c.R))||cands.find(c=>inside(c.R))||cands[0];
+    boxes.push(c.R);const anchor=c.sd==='R'?'start':'end';
+    return `<g class="lbl ${cls}"><text x="${f(c.tx)}" y="${f(c.ty)}" text-anchor="${anchor}" class="n">${esc(txt)}</text>${sub?`<text x="${f(c.tx)}" y="${f(c.ty+14)}" text-anchor="${anchor}" class="s">${esc(sub)}</text>`:''}</g>`};
+  const lblA=label(P0,a.name,a.area,'a'),lblB=label(P1,b.name,b.area,'b');
+  // the scale (after the names, which matter more): bottom left — on a narrow map (a phone) shorter and a line higher,
+  // above the map credit — or a top corner when a pin or a name is there
+  const mpp=156543.03392*Math.cos(((la0+la1)/2)*Math.PI/180)/2**z;const sk=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,5000].find(k=>k*1000/mpp>=(narrow?48:70))||5000;const sw=sk*1000/mpp;
+  const scBox=([x,y])=>[x-6,y-17,x+sw+52,y+7];
+  const yb=narrow?h-34:h-16,xm=Math.round((w-sw-46)/2);
+  const scAt=[[14,yb],[14,26],[w-sw-58,26],[xm,yb],[xm,26],[w-sw-58,narrow?h-34:h-38]].find(q=>inside(scBox(q))&&!boxes.some(B=>ov(scBox(q),B,4)));   // none free (a very small map): no scale
+  const sx=scAt?scAt[0]:0,sy=scAt?scAt[1]:0;if(scAt)boxes.push(scBox(scAt));
+  // the ports of a sea leg
+  let ports='';
+  for(const l of legs){if(l.mode!=='sea')continue;const pts=(l.line||[]).filter(p=>isFinite(p[0]));if(pts.length<2)continue;
+    for(const [j,nm] of [[0,l.from],[pts.length-1,l.to]]){const q=px(pts[j][0],pts[j][1]);const ic=[q[0]-9,q[1]-9,q[0]+9,q[1]+9];if(j&&[P0,P1].some(p=>Math.hypot(p[0]-q[0],p[1]-q[1])<14))continue;boxes.push(ic);   // drawn under the pins (a port beside a pin peeks out); the arrival port right on B is left out
+      ports+=`<g class="port" transform="translate(${f(q[0])},${f(q[1])})"><circle r="8.5"/><path d="M0,-4.5V4M-3,-1.5H3M-4.2,1.2A4.2,4.2 0 0 0 4.2,1.2" /></g>`;
+      const pn=nm?String(nm).replace(/\s*\(.*\)$/,''):'';if(!pn)continue;const pw=textW(pn,'700 10.5px'+FN)+4,ly=q[1]+(j?-13:20);const R=[q[0]-pw/2,ly-10,q[0]+pw/2,ly+3];
+      if(inside(R)&&free(R)){boxes.push(R);ports+=`<text class="portl" x="${f(q[0])}" y="${f(ly)}" text-anchor="middle">${esc(pn)}</text>`}}}
+  // towns around the route (bigger ones first): the name to the right of the dot, else to the left, else the town is left out
+  let towns='';const placed=[];
+  if(rows&&z>=5){const cand=rows.filter(t=>t.kind==='t'&&(t.rank>=2||z>=8.5)).map(t=>({t,p:px(t.lat,t.lon)})).filter(({p})=>p[0]>8&&p[0]<w-8&&p[1]>14&&p[1]<h-14).sort((x,y)=>y.t.rank-x.t.rank);
+    let n=0;for(const {t,p} of cand){if(n>=(w>900?16:10))break;const dot=[p[0]-4,p[1]-4,p[0]+4,p[1]+4];if(!free(dot,3))continue;
+      const tw1=textW(t.name,'600 10.5px'+FN)+3;
+      const sidesT=[['start',p[0]+6,p[1]+4,[p[0]+3,p[1]-7,p[0]+7+tw1,p[1]+6]],['end',p[0]-6,p[1]+4,[p[0]-7-tw1,p[1]-7,p[0]-3,p[1]+6]],
+        ['middle',p[0],p[1]-7,[p[0]-tw1/2,p[1]-18,p[0]+tw1/2,p[1]-4]],['middle',p[0],p[1]+15,[p[0]-tw1/2,p[1]+4,p[0]+tw1/2,p[1]+18]]];
+      const pick=sidesT.find(([,,,R])=>inside(R)&&free(R,3)&&!crosses(R));if(!pick)continue;boxes.push(dot,pick[3]);placed.push({n:t.name.toLowerCase(),p});n++;
+      towns+=`<g class="town"><circle cx="${f(p[0])}" cy="${f(p[1])}" r="2.6"/><text x="${f(pick[1])}" y="${f(pick[2])}"${pick[0]==='start'?'':` text-anchor="${pick[0]}"`}>${esc(t.name)}</text></g>`}}
+  // state and country names where there is room (a state named like a town beside it is left out)
+  for(const {q,k,t} of areaLbl){const wd=k==='c'?textW(t,'800 11px'+FN)+t.length*2.4:textW(t,'italic 600 10.5px'+FN);const R=[q[0]-wd/2-2,q[1]-10,q[0]+wd/2+2,q[1]+3];
+    if(!inside(R)||!free(R,3)||(k!=='c'&&crosses(R)))continue;if(k!=='c'&&placed.some(o=>o.n===t.toLowerCase()&&Math.hypot(o.p[0]-q[0],o.p[1]-q[1])<90))continue;
+    boxes.push(R);base+=`<text x="${f(q[0])}" y="${f(q[1])}" text-anchor="middle" class="${k==='c'?'ctry':'stl'}">${esc(t)}</text>`}
   // street tiles (larger map, on request)
   let tiles='';
   if(opt.street){const zi=Math.max(2,Math.min(17,Math.round(z)));const k=2**(z-zi),n2=2**zi,ts=256*k;
     for(let tx=Math.floor(ox/ts);tx<=Math.floor((ox+w)/ts);tx++)for(let ty=Math.floor(oy/ts);ty<=Math.floor((oy+h)/ts);ty++){if(ty<0||ty>=n2)continue;const wx=((tx%n2)+n2)%n2;
       tiles+=`<img alt="" decoding="async" draggable="false" referrerpolicy="strict-origin-when-cross-origin" src="https://tile.openstreetmap.org/${zi}/${wx}/${ty}.png" style="left:${f(tx*ts-ox)}px;top:${f(ty*ts-oy)}px;width:${f(ts+.5)}px;height:${f(ts+.5)}px" onload="this.classList.add('ok')" onerror="this.remove()">`}}
-  // the trip: road legs solid, sea legs dashed along the lane, ports marked
-  const id='bmpg'+mapSeq;let trip='',ports='';
-  legs.forEach((l,i)=>{const pts=(l.line||[]).filter(p=>isFinite(p[0]));if(pts.length<2)return;const d='M'+pts.map(([la,lo])=>px(la,lo).map(f).join(',')).join('L');
+  // the trip: road legs solid, sea legs dashed along the lane
+  const id='bmpg'+mapSeq;let trip='';
+  legs.forEach(l=>{const pts=(l.line||[]).filter(p=>isFinite(p[0]));if(pts.length<2)return;const d='M'+pts.map(([la,lo])=>px(la,lo).map(f).join(',')).join('L');
     if(l.mode==='sea')trip+=`<path d="${d}" class="sea-halo"/><path d="${d}" class="sea"/>`;
     else if(l.mode==='air')trip+=`<path d="${d}" class="sea-halo"/><path d="${d}" class="air"/>`;
-    else trip+=`<path d="${d}" class="glow" stroke="url(#${id})"/><path d="${d}" class="halo"/><path d="${d}" class="road ${l.estimated?'est':''}" stroke="url(#${id})" pathLength="1"/>`;
-    if(l.mode==='sea'){for(const [j,nm] of [[0,l.from],[pts.length-1,l.to]]){const q=px(pts[j][0],pts[j][1]);if(near(q[0],q[1],60,16)&&j)continue;used.push(q);
-      ports+=`<g class="port" transform="translate(${f(q[0])},${f(q[1])})"><circle r="8.5"/><path d="M0,-4.5V4M-3,-1.5H3M-4.2,1.2A4.2,4.2 0 0 0 4.2,1.2" /></g>${nm?`<text class="portl" x="${f(q[0])}" y="${f(q[1]+(j?-13:20))}" text-anchor="middle">${esc(String(nm).replace(/\s*\(.*\)$/,''))}</text>`:''}`}}});
-  const P0=px(a.lat,a.lon),P1=px(b.lat,b.lon);
-  const seaLeg=legs.find(l=>l.mode==='sea');
-  const midSrc=seaLeg?seaLeg.line:legs[0].line;const mp=midSrc[Math.floor(midSrc.length/2)];const mid=mp?px(mp[0],mp[1]):[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
-  const kmTxt=r&&r.km!=null?fmtKm(r.km):r&&r.noRoad?'No route':'';
-  const mpp=156543.03392*Math.cos(((la0+la1)/2)*Math.PI/180)/2**z;const sk=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,5000].find(k=>k*1000/mpp>=70)||5000;const sw=sk*1000/mpp;
-  const label=(p,txt,sub,cls)=>{txt=String(txt||'');if(txt.length>34)txt=txt.slice(0,33).trim()+'…';sub=String(sub||'');if(sub.length>40)sub=sub.slice(0,39).trim()+'…';   // a long company name stays inside the map
-    const right=p[0]<w-200;const tx=right?p[0]+16:p[0]-16;const anchor=right?'start':'end';const ty=Math.max(26,Math.min(h-30,p[1]-(cls==='a'?6:-6)));
-    return `<g class="lbl ${cls}"><text x="${f(tx)}" y="${f(ty)}" text-anchor="${anchor}" class="n">${esc(txt)}</text>${sub?`<text x="${f(tx)}" y="${f(ty+14)}" text-anchor="${anchor}" class="s">${esc(sub)}</text>`:''}</g>`};
+    else trip+=`<path d="${d}" class="glow" stroke="url(#${id})"/><path d="${d}" class="halo"/><path d="${d}" class="road ${l.estimated?'est':''}" stroke="url(#${id})" pathLength="1"/>`});
   return `<div class="bmp-map ${dark?'dk':''} ${tiles?'street':''}" data-w="${w}" data-h="${h}" data-k="${mkey}" style="aspect-ratio:${w}/${h}"><div class="bmp-map-inner" style="width:${w}px;height:${h}px">
     <svg class="bmp-base" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><rect width="${w}" height="${h}" class="sea-bg"/>${base}</svg>
     ${tiles?`<div class="bmp-tiles">${tiles}</div>`:''}
     <svg class="bmp-over" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Route from ${esc(a.name)} to ${esc(b.name)}${kmTxt?', '+esc(kmTxt):''}">
       <defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(P0[0])}" y1="${f(P0[1])}" x2="${f(P1[0])}" y2="${f(P1[1])}"><stop offset="0" stop-color="#0b9e86"/><stop offset="1" stop-color="#4c6fff"/></linearGradient></defs>
-      ${tiles?'':towns}${trip}${ports}
-      ${kmTxt?`<g class="midtag" transform="translate(${f(mid[0])},${f(mid[1])})"><rect x="-40" y="-28" width="80" height="22" rx="11"/><text y="-13" text-anchor="middle">${esc(kmTxt)}</text></g>`:''}
+      ${trip}${tiles?'':towns}${ports}
+      ${mid2}
       <g class="pin a" transform="translate(${f(P0[0])},${f(P0[1])})"><circle r="13" class="ring"/><circle r="9.5"/><text y="3.6" text-anchor="middle">A</text></g>
       <g class="pin b" transform="translate(${f(P1[0])},${f(P1[1])})"><circle r="13" class="ring"/><circle r="9.5"/><text y="3.6" text-anchor="middle">B</text></g>
-      ${label(P0,a.name,a.area,'a')}${label(P1,b.name,b.area,'b')}
-      <g class="scale" transform="translate(14,${h-16})"><rect x="-6" y="-17" width="${f(sw+58)}" height="24" rx="6"/><path d="M0,-4V0H${f(sw)}V-4"/><text x="${f(sw+6)}" y="0">${sk.toLocaleString('en-MY')} km</text></g>
+      ${lblA}${lblB}
+      ${scAt?`<g class="scale" transform="translate(${f(sx)},${f(sy)})"><rect x="-6" y="-17" width="${f(sw+58)}" height="24" rx="6"/><path d="M0,-4V0H${f(sw)}V-4"/><text x="${f(sw+6)}" y="0">${sk.toLocaleString('en-MY')} km</text></g>`:''}
     </svg></div>
     <span class="bmp-attr">${tiles?'© OpenStreetMap contributors':'Map: Natural Earth · roads: © OpenStreetMap contributors'}</span></div>`;
 }
@@ -202,8 +256,9 @@ function fit(root){
 }
 function scale(m){const w=+m.dataset.w||1,h=+m.dataset.h||1;const cw=m.clientWidth,ch=m.clientHeight;if(!m.firstElementChild||!cw)return;
   // a box of another shape (or the map data that just came) gets the map drawn again for its own shape
-  const v=MAPS.get(m.dataset.k);
-  if(v&&(m.dataset.redraw||(ch&&Math.abs((cw/ch)/(w/h)-1)>0.06))){delete m.dataset.redraw;const nw=Math.round(Math.min(1400,Math.max(480,cw))),nh=Math.round(ch?nw*ch/cw:h*nw/w);
+  // 1C49: … and a box much smaller or larger than the drawing (a phone) too, so the names keep their size
+  const v=MAPS.get(m.dataset.k);const nw=Math.round(Math.min(1400,Math.max(300,cw)));
+  if(v&&(m.dataset.redraw||(ch&&Math.abs((cw/ch)/(w/h)-1)>0.06)||Math.abs(nw-w)/w>0.22)){delete m.dataset.redraw;const nh=Math.round(ch?nw*ch/cw:h*nw/w);
     const t=document.createElement('div');t.innerHTML=mapHtml(v.r,v.a,v.b,nw,nh,{dark:v.dark,street:v.street});const nm=t.firstElementChild;
     m.dataset.w=nw;m.dataset.h=nh;m.dataset.k=nm.dataset.k;m.className=nm.className;m.innerHTML=nm.innerHTML;return scale(m)}
   const inner=m.firstElementChild;

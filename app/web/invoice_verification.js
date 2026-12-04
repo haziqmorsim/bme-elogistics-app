@@ -698,6 +698,24 @@ function loadWorkOrders(){
  return WO_STATE.loading}
 if(typeof document!=='undefined')document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-open-wo]');if(!b)return;
  if(window.parent!==window&&window.frameElement&&window.frameElement.id==='verificationFrame')window.parent.postMessage({type:'BM_WORKORDER_NAV',openWo:b.dataset.openWo},location.origin)});
+// 1C49: what this page shows, for the chat (Ollie) in the hub — the open invoice review (its comparison with the
+// quotation, line by line) or the step the page is on; plain data sent with the person's question
+if(typeof window!=='undefined')window.BMPageContext=function(){
+ const STEP={overview:'Overview',details:'Scan an invoice',compare:'Invoice review',history:'History'}[state.step]||'AI Verification';
+ const rec=state.record;
+ if(!rec||state.step!=='compare'){const o=state.ocr||null;
+  return {label:'AI Verification · '+STEP,facts:o&&state.step==='details'?{page:'AI Verification',step:STEP,scannedInvoice:{invoiceRef:o.invoiceRef||o.invoiceNo||'',supplier:o.supplier||'',
+   invoiceDate:o.invoiceDate||'',lines:(o.lines||[]).length,quotation:E('quote')&&E('quote').selectedOptions[0]?E('quote').selectedOptions[0].textContent:''}}:{page:'AI Verification',step:STEP}};}
+ const d=dashboardData(rec);const qid=rec.quoteId||rec.quotationId;
+ return {label:'Invoice '+(rec.invoiceRef||'')+(rec.supplier?' · '+rec.supplier:''),facts:{page:'AI Verification',openReview:{
+  ref:'review:'+rec.id,invoiceRef:rec.invoiceRef||'',invoiceDate:rec.invoiceDate||'',supplier:rec.supplier||'',project:rec.project||'',
+  quotation:rec.quotationNumber?{number:rec.quotationNumber,ref:qid?'quote:'+qid:''}:null,stage:(typeof STAGE_NAMES!=='undefined'&&STAGE_NAMES[rec.workflowStage])||rec.workflowStage||'',
+  route:{from:rec.origin||'',to:rec.dest||''},
+  comparison:{invoiceFeeNetRM:d.invoiceTotal,quotedForMatchedScopesRM:d.quoteComparable,invoiceForMatchedScopesRM:d.matchedAmount,differenceRM:d.variance,
+   linesMatched:d.matched,linesNeedingAttention:d.exceptions,linesApproved:d.approved,reasonsStillNeeded:d.reasonNeeded,linesWithoutQuotationPrice:d.unmatched,linesMissingNet:d.missing,comparisonIncomplete:d.partial},
+  lines:d.rows.slice(0,40).map(r=>({fee:r.name,invoiceNetRM:r.invoice,quotedRM:r.quote,differenceRM:r.diff,result:r.className,approved:!!r.approved,reason:r.reason||'',includedInQuotedLine:r.includedIn||''})),
+  workOrders:woFor(rec).map(o=>({woNo:o.woNo,status:o.status,subtotal:o.subtotal,total:o.total,currency:o.currency||'MYR'}))}}};
+};
 function dashboardHtml(rec){
  const d=dashboardData(rec),n=d.rows.length||1,labels={approved:'Approved',matched:'AI matched',variance:'Price difference',unmatched:'Unmatched / no quote',evidence:'Check evidence / split fees'};
  const groups=['matched','variance','unmatched','evidence','approved'].map(k=>({key:k,n:d.rows.filter(r=>r.className===k).length}));
@@ -1308,7 +1326,8 @@ function overviewHtml(d){
  const t=d.totals||{},role=d.role||state.role;
  const hour=new Date().getHours(),greet=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
  const queueTitle={user:'Invoices waiting for your explanation',manager:'Waiting for your manager check',coo:'Waiting for your decision',admin:'All open reviews'}[role]||'Your queue';
- const summary=t.awaitingMe?`You have <b>${t.awaitingMe}</b> invoice${t.awaitingMe>1?'s':''} waiting${t.oldestWaitingDays?`, oldest ${vxAge(d.queue?.[0]?.waitingDays)}`:''}.`:'Nothing is waiting for you right now.';
+ const myAges=(d.queue||[]).map(q=>q&&q.waitingDays).filter(v=>typeof v==='number'&&isFinite(v)),myOldest=myAges.length?Math.max(...myAges):null;   // 1C49: the oldest of the invoices waiting for this person ('—' when not known → left out)
+ const summary=t.awaitingMe?`You have <b>${t.awaitingMe}</b> invoice${t.awaitingMe>1?'s':''} waiting${myOldest!=null?`, oldest ${vxAge(myOldest)}`:''}.`:'Nothing is waiting for you right now.';
  const kpi=(label,value,note,tone='',attr='')=>`<button type="button" class="vx-kpi ${tone}" ${attr}><small>${label}</small><strong>${value}</strong><span>${note}</span></button>`;
  const sup=(d.bySupplier||[]).slice(0,7).map(s=>({label:s.supplier,sub:`${s.reviews} invoice${s.reviews>1?'s':''} · ${vxRM(s.invoiceNet,0)}`,total:s.overRM+s.unmatchedRM,parts:[{value:s.overRM,tone:'amber'},{value:s.unmatchedRM,tone:'rose'}],title:`${s.supplier}: ${vxRM(s.overRM)} over quotation, ${vxRM(s.unmatchedRM)} not quoted`,attr:`data-ov-search="${esc(s.supplier)}"`}));
  const fam=(d.byFamily||[]).slice(0,7).map(f=>({label:vxFamily(f.family),sub:`${f.count} fee${f.count>1?'s':''} above quote`,value:f.overRM,tone:'amber'}));

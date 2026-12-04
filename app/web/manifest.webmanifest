@@ -1,7 +1,7 @@
 {
   "name": "BoilerMech Logistics",
   "short_name": "BoilerMech",
-  "description": "BoilerMech logistics costs, quotations, invoice checks and Ask AI.",
+  "description": "BoilerMech logistics costs, quotations, work orders, invoice checks and the Ollie assistant.",
   "id": "/index.html",
   "start_url": "/index.html?source=app",
   "scope": "/",
@@ -16,7 +16,7 @@
     {"src": "/app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ],
   "shortcuts": [
-    {"name": "Ask AI", "url": "/index.html#open=view:assistant", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]},
+    {"name": "Ask Ollie", "short_name": "Ollie", "url": "/index.html#open=view:chat", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]},
     {"name": "AI Verification", "short_name": "Verify", "url": "/index.html#open=view:verification", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]},
     {"name": "Quotation", "url": "/index.html#open=view:quotation", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]},
     {"name": "Journey", "url": "/index.html#open=view:journey", "icons": [{"src": "/app-icon-192.png", "sizes": "192x192"}]}

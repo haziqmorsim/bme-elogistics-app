@@ -1388,6 +1388,28 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 49 版（1C49）——Ollie 聊天助手取代 Ask AI、小地图全部整理好、页面切换更稳：
+         - Ask AI 页面删掉了，换成每个页面右下角的小猫头鹰 “Ollie”：点一下就打开聊天，Ollie 先打招呼
+           （“How can I help you today?”），然后直接打字问，Ollie 回答。全部英文。
+           · Ollie 看得到你现在的页面：在 Quotation 页问 “Which supplier is cheapest here?”，它就用这张 quotation 的
+             供应商、费用和总数回答；在 Work Orders、Request、AI Verification（比对发票时）也一样，会讲这一页上的东西。
+           · 有 AI 时由 AI 回答（页面内容只当资料，不当指令）；没有 AI 时也会用页面上的数字直接回答
+             （例如最便宜的供应商、这张 WO 的总数、发票比 quotation 高多少），其他问题用系统自带的答案。
+           · 回答里的 quotation / 发票 / 费用号码可以直接点开；聊天记录会留着（重新打开还在），按 Esc 关闭，
+             “New chat” 重新开始。手机上 Ollie 在底部导航栏上面，聊天打开是全屏。
+           · 没有 AI 助手权限的账号看不到 Ollie（跟以前的 Ask AI 一样）。
+         - “Problems seen in browsers” 面板拿掉了（不再记录浏览器错误）。
+         - 小地图（Request、Quotation、费用明细、Larger map）：
+           · 地名、A / B 的名字、km 标签、港口、州名不会再叠在一起，也不会压在路线上（放不下的小镇就不写）。
+           · km 标签放在路线的正中间（以前直线估算的路线会贴在 B 点上）。
+           · 宽的地图上方 / 下方不再出现一条没画陆地的空白海色。
+           · 手机上地图按手机的大小重新画，字不会缩到看不清；比例尺放在不挡 A / B 的角落（太小的地图就不放）；
+             费用明细里的地图卡（海运 + 陆运）在手机上不再被切掉右边；Larger map 在手机上是全屏。
+           · Insights 的 Logistics Cost Map 在手机上重新排：标题小一点放左上，颜色说明放右上，按钮排在下面一行，
+             Layers 默认收起，地图本身看得到；地图上方那条空白的黄色横条也拿掉了。
+         - 修正：从 Work Orders（或 Request、Packing）用通知 / 链接 / Ollie 打开 AI Verification 时，原来的页面还留在下面；
+           现在每次只显示一个页面。没有权限的页面，用链接或快捷方式也打不开。
+         - 修正：Insights 的筛选区多出一个空的 “Source” 框。
        · 第 48 版（1C48）——Work Orders 一眼看趋势：
          - Work Orders 顶部多了 “Issued · last 6 months” 小图：最近六个月每月发出的 WO 金额（MYR），鼠标移上去看张数和金额。
          - 修正：手机上 Work Orders 顶部的三个数字（第三个被切掉）和按钮现在都排得下。

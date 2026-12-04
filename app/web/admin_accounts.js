@@ -4,7 +4,7 @@ const roles = {user: 'User', manager: 'Manager', coo: 'COO', admin: 'Administrat
 const modules = {
   quotation: 'Quotation / Comparison', verification: 'AI Verification', journey: 'Journey',
   insights: 'Insights', table: 'Data Table', invoice: 'Invoice Intelligence / PDF Library',
-  excel: 'Excel Import / Library', assistant: 'Ask AI', supplier: 'Supplier Form / Quotes',
+  excel: 'Excel Import / Library', assistant: 'AI assistant (Ollie chat)', supplier: 'Supplier Form / Quotes',
   manage: 'Manage Fees / Audit', master: 'Master List', users: 'User Management'
 };
 const levels = {none: 'No access', view: 'View only', edit: 'Edit'};

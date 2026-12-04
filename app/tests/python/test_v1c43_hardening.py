@@ -36,36 +36,14 @@ check('every answer: nosniff, same-origin framing, same-origin referrer (once ea
       "self.send_header('X-Frame-Options','SAMEORIGIN')" in srv and "self.send_header('Referrer-Policy','same-origin')" in srv
       and "if b'\\r\\nx-content-type-options:' not in sent" in srv)
 
-# ── problems seen in browsers ───────────────────────────────────────────────────────────────────────────────────
-rep = read('web/bm_error_report.js')
-check('the browser reports its own script errors, at most 5 per page, each once', "fetch('/api/client-errors'" in rep and 'sent>=5' in rep and 'seen.has(key)' in rep
-      and 'function own(src)' in rep and 'unhandledrejection' in rep)
-check('… on every signed-in page, first in the page', all('bm_error_report.js?v=1C' in read('web/' + p) for p in ('index.html', 'quotation_workbench.html', 'invoice_verification.html', 'admin.html', 'profile.html')))
-check('reporting needs only view access; the list and clearing are for administrators',
-      "if url=='/api/client-errors' and method=='POST':level='view'" in srv and "if url=='/api/admin/client-errors':" in srv
-      and "if user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can clear this'})" in srv)
-check('User Management shows them', 'id="problemsPanel"' in read('web/admin.html') and 'function loadProblems' in read('web/admin_usage.js'))
+# ── problems seen in browsers: taken out again in 1C49 (not wanted) ─────────────────────────────────────────────
+check('1C49: no browser error reporting any more (script, endpoints, panel, module)',
+      not (APP / 'web' / 'bm_error_report.js').exists() and not (APP / 'backend' / 'client_errors.py').exists()
+      and 'client-errors' not in srv and 'client_errors' not in srv
+      and not any('bm_error_report' in read('web/' + p) for p in ('index.html', 'quotation_workbench.html', 'invoice_verification.html', 'admin.html', 'profile.html'))
+      and 'problemsPanel' not in read('web/admin.html') and 'loadProblems' not in read('web/admin_usage.js'))
 
 DBTEST = os.environ.get('BM_V157A_DB_TESTS') == '1'
-if DBTEST:
-    import client_errors as ce
-    ce.clear()
-    u = {'role': 'user', 'id': 7}
-    a = ce.record({'message': 'TypeError: x is undefined (customer 12345678, someone@example.com)', 'source': 'https://host.example/web/a.js', 'line': 12,
-                   'col': 3, 'page': 'https://host.example/index.html?x=1', 'view': 'quotation', 'stack': 'at f (https://host.example/a.js:12:3)', 'build': '1C43'}, u)
-    b = ce.record({'message': 'TypeError: x is undefined (customer 12345678, someone@example.com)', 'source': 'https://host.example/web/a.js', 'line': 12,
-                   'page': '/index.html', 'view': 'quotation'}, u)
-    lst = ce.recent()
-    check('the same error on the same day is counted, not stored again', a['id'] == b['id'] and len(lst) == 1 and lst[0]['count'] == 2, lst)
-    check('… with the page, the place, the role — no host, no e-mail address, no long numbers', lst[0]['page'] == '/index.html' and lst[0]['source'] == '/web/a.js'
-          and lst[0]['role'] == 'user' and '<e-mail>' in lst[0]['message'] and '12345678' not in lst[0]['message'], lst[0])
-    try:
-        ce.record({'message': ''}, u)
-        check('an empty report is refused', False)
-    except ValueError:
-        check('an empty report is refused', True)
-    ce.clear()
-    check('cleared', ce.recent() == [])
 
 # ── one audit event per editing burst ────────────────────────────────────────────────────────────────────────────
 import audit_actor  # noqa: E402

@@ -132,7 +132,7 @@
  const menuGroups=[
   {id:'workspace',name:'WORKSPACE',items:['quotation','request','workorder','verification','journey','supplier','packing'],hint:'Daily operations'},
   {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice','land'],hint:'Costs and evidence'},
-  {id:'admin',name:'TOOLS & ADMIN',items:['manage','master','assistant'],hint:'Configuration and AI'},
+  {id:'admin',name:'TOOLS & ADMIN',items:['manage','master'],hint:'Configuration'},
   {id:'other',name:'MORE',items:[],hint:'Additional pages'}
  ];
  const groupByView=new Map(menuGroups.flatMap(g=>g.items.map(v=>[v,g.id])));

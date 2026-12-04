@@ -254,6 +254,37 @@ function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='quotations_'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return {count:rows.length}}
 window.BMQuotationLibrary={exportCsv:exportLibraryCsv};
+// 1C49: what this page shows, for the chat (Ollie) in the hub — the open quotation (its suppliers, fees and totals),
+// or the library as searched. Plain data; the chat sends it with the question.
+window.BMPageContext=function(){
+ const st=x=>x==='Finalized'?'Approved & locked':x||'Preparing';
+ if(doc&&!$('#quoteEditor').hidden){
+  const sup=doc.suppliers.filter(x=>String(x.name||'').trim());
+  const totals=sup.map(x=>{const v=tot(x);return {supplier:x.name,currency:'MYR',feesSubtotal:v.priced?round(v.subtotal):null,discount:amount(x.discount)||0,sst:v.sst||0,
+   grandTotal:v.priced?round(v.gross):null,linesPriced:v.priced,linesNotApplicable:v.na||0,linesMissing:v.missing||0,complete:!!v.complete}});
+  const priced=totals.filter(t=>t.grandTotal!=null);const low=priced.length>1?priced.reduce((a,b)=>b.grandTotal<a.grandTotal?b:a):null;
+  const lines=[];
+  for(const sec of doc.sections||[])for(const r of sec.rows||[]){if(lines.length>=60)break;
+   lines.push({section:sec.name,fee:r.name||r.description||'',description:String(r.description||'').replace(/\s+/g,' ').slice(0,140),
+    container:r.container||'',tonnage:r.tonnage||'',
+    bids:sup.map(x=>{const b=r.bids&&r.bids[x.id];if(!b)return {supplier:x.name,quoted:false};if(b.notApplicable)return {supplier:x.name,notApplicable:true};
+     const p=price(b,excelSum());return {supplier:x.name,rate:b.rate,qty:b.qty,uom:b.uom||'',fx:b.fx&&b.fx!=='1'?b.fx:undefined,amount:p}})})}
+  const m=doc.meta||{};
+  return {label:'Quotation '+(doc.quotationNumber||'(new)')+(m.project?' · '+m.project:''),facts:{page:'Quotation',openQuotation:{
+   number:doc.quotationNumber||null,ref:'quote:'+doc.id,status:st(doc.managementDecision&&doc.managementDecision.status||doc.status),project:m.project||'',customer:m.customer||'',
+   from:m.origin||'',to:m.destination||'',term:m.term||'',
+   route:m.route&&m.route.km!=null?{km:m.route.km,mode:m.route.mode||'road',roadKm:m.route.roadKm??null,seaKm:m.route.seaKm??null,portFrom:m.route.portFrom||'',portTo:m.route.portTo||'',estimated:!!m.route.estimated}:null,
+   cargo:String(m.cargo||'').slice(0,300),cbm:m.cbm||'',weight:m.weight||'',
+   requestedBy:m.requestedBy||'',preparedBy:m.preparedBy||'',notes:String(m.notes||'').slice(0,400),unsavedChanges:!!dirty,
+   suppliers:totals,lowestGrandTotal:low?{supplier:low.supplier,grandTotal:low.grandTotal}:null,
+   feeLines:lines,feeLinesTotal:flatRows().length,workOrders:(LIB_WOS.get(doc.id)||[]).map(o=>({woNo:o.woNo,status:o.status}))}}};
+ }
+ const rows=libraryResults();const by=k=>items.filter(x=>(x.status||'Preparing')===k).length;
+ return {label:'Quotation library',facts:{page:'Quotation library',search:$('#librarySearch').value.trim(),statusFilter:$('#libraryStatus').value||'all',
+  shown:rows.length,counts:{all:items.length,preparing:by('Preparing'),managerReview:by('Manager Review'),waitingForInvoice:by('Manager Approved'),cooReview:by('COO Review'),approvedLocked:by('Finalized')},
+  quotations:rows.slice(0,25).map(x=>({number:x.quotationNumber,ref:'quote:'+x.id,project:x.project||'',customer:x.customer||'',to:x.destination||'',status:st(x.status),
+   suppliers:Number(x.suppliers)||0,distanceKm:x.distanceKm||null,updated:String(x.updatedAt||'').slice(0,10),workOrders:(LIB_WOS.get(x.id)||[]).map(o=>o.woNo)}))}};
+};
 function renderLibrary(){const results=libraryResults();
 $('#libraryCount').textContent=`${results.length} quotation(s)`;paintQuoteKpis();
 $('#quotationList').innerHTML=results.map(x=>{

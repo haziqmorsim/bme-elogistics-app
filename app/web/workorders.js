@@ -125,6 +125,22 @@ function exportCsv(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='work_orders_'+today()+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
   toast(`${I.check} ${t.length} work order${t.length===1?'':'s'} exported`,'good');return true}
+// 1C49: what this page shows, for the chat (Ollie) — the open work order, or the list as filtered
+function context(){
+  const w=W.cur;
+  if(w){const t=totals(w);const h=w.header||{};
+    return {label:'Work order '+(w.woNo||'(new)')+(w.status?' · '+w.status:''),facts:{page:'Work Orders',openWorkOrder:{
+      woNo:w.woNo||null,id:w.id||null,status:w.status,revision:w.revision||0,unsaved:!!(w.isNew||W.dirty),supplier:h.supplier||'',vendorNo:h.vendorNo||'',
+      attn:h.attn||'',poDate:w.poDate||h.poDate||'',requestor:h.requestor||w.requestor||'',currency:h.currency||'MYR',paymentTerms:h.paymentTerms||'',
+      fromQuotation:w.source&&w.source.number?{number:w.source.number,ref:'quote:'+w.source.id}:null,signedCopy:w.signedCopy?{name:w.signedCopy.name,at:w.signedCopy.at,by:w.signedCopy.by}:null,
+      lines:(w.lines||[]).filter(l=>String(l.description||'').trim()).slice(0,40).map(l=>({project:l.projectNo||'',description:String(l.description).replace(/\s+/g,' ').slice(0,160),
+        qty:l.qty,uom:l.uom,unitPrice:l.unitPrice,amount:lineAmount(l)})),
+      totals:{subtotal:t.subtotal,sst:t.sst,total:t.total,items:t.items},issuedAt:w.issuedAt||null,earlierIssuedCopies:(w.revisions||[]).length}}}}
+  const t=visibleOrders();const n=s=>W.orders.filter(o=>o.status===s).length;
+  return {label:'Work Orders · list',facts:{page:'Work Orders',list:{loaded:W.loaded,shown:t.length,filter:W.filter,search:W.q,
+    counts:{all:W.orders.length,draft:n('Draft'),issued:n('Issued'),cancelled:n('Cancelled')},nextNumber:W.nextNumber||'',
+    workOrders:t.slice(0,25).map(o=>({woNo:o.woNo,status:o.status,supplier:o.supplier,poDate:o.poDate||'',currency:o.currency||'MYR',total:o.total,
+      fromQuotation:o.source&&o.source.number||null,signed:!!o.signed,issuedAt:String(o.issuedAt||'').slice(0,10)}))}}}}
 function listHtml(){
   const q=W.q.trim().toLowerCase();
   const t=visibleOrders();
@@ -610,6 +626,6 @@ function bind(){
   });
   addEventListener('beforeunload',e=>{if(W&&W.dirty){e.preventDefault();e.returnValue=''}});
 }
-window.BMWorkOrders={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false,fromQuotation:(id,sid)=>host?fromQuotation(id,sid):Promise.resolve(false),
+window.BMWorkOrders={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false,context:()=>host?context():null,fromQuotation:(id,sid)=>host?fromQuotation(id,sid):Promise.resolve(false),
   open:id=>host?open(id):null,_test:{totals,lineAmount,printBlocks,blank:()=>blank(),revChanges}};
 })();

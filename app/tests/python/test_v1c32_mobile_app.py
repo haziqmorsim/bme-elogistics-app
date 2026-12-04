@@ -24,7 +24,8 @@ try:
 except ImportError:
     pass
 views = re.findall(r'data-view="([a-z]+)"', (W / 'index.html').read_text(encoding='utf-8'))
-check('shortcuts open real views', all(re.fullmatch(r'/index\.html#open=view:([a-z]+)', s['url']) and s['url'].rsplit(':', 1)[1] in views for s in m['shortcuts']), m['shortcuts'])
+# 1C49: "Ask Ollie" opens the assistant chat (view:chat) — the Ask AI page is gone
+check('shortcuts open real views', all(re.fullmatch(r'/index\.html#open=view:([a-z]+)', s['url']) and s['url'].rsplit(':', 1)[1] in views + ['chat'] for s in m['shortcuts']), m['shortcuts'])
 
 sw = (W / 'sw.js').read_text(encoding='utf-8')
 code = re.sub(r'/\*.*?\*/|//[^\n]*', '', sw, flags=re.S)
@@ -37,14 +38,14 @@ check('offline page needs no sign-in assets', 'app-icon-192.png' in (W / 'offlin
 for name in ['index.html', 'login.html', 'register.html', 'forgot-password.html', 'accept-invite.html', 'profile.html']:
     s = (W / name).read_text(encoding='utf-8')
     check(name + ': manifest, icon, install script, safe areas', 'rel="manifest" href="/manifest.webmanifest"' in s and 'apple-touch-icon' in s
-          and 'bm_pwa.js?v=1C32' in s and 'viewport-fit=cover' in s and s.count('rel="manifest"') == 1)
+          and re.search(r'bm_pwa\.js\?v=1C(3[2-9]|[4-9]\d)', s) and 'viewport-fit=cover' in s and s.count('rel="manifest"') == 1)
 idx = (W / 'index.html').read_text(encoding='utf-8')
 check('phone layout loaded last in the hub', idx.rindex('bm_mobile.css?v=1C') > idx.rindex('left_nav.css') and re.search(r'bm_mobile\.css\?v=1C(3[2-9]|[4-9]\d)', idx))
 for name in ['quotation_workbench.html', 'invoice_verification.html', 'quotation_packing_list.html']:
     check(name + ': phone layout', 'bm_mobile_frame.css?v=1C32' in (W / name).read_text(encoding='utf-8'))
 css = (W / 'bm_mobile.css').read_text(encoding='utf-8')
 check('phone css only at phone width', css.count('@media (max-width:760px)') >= 1 and not re.search(r'^\s*[#.a-z][^@{}]*\{', css.split('@media', 1)[0], re.M))
-check('bottom tab bar with short labels', 'bottom:0!important' in css and 'content:"Ask AI"' in css and 'env(safe-area-inset-bottom' in css)
+check('bottom tab bar with short labels', 'bottom:0!important' in css and 'content:"Work orders"' in css and 'content:"Ask AI"' not in css and 'env(safe-area-inset-bottom' in css)
 check('inputs 16px (no zoom on focus)', 'font-size:16px!important' in css and 'font-size:16px!important' in (W / 'bm_mobile_frame.css').read_text(encoding='utf-8'))
 check('login keeps the shortcut through sign-in', 'view:[a-z]+)$/i.test(location.hash)' in (W / 'login.html').read_text(encoding='utf-8'))
 pwa = (W / 'bm_pwa.js').read_text(encoding='utf-8')

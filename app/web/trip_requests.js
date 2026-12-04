@@ -110,6 +110,22 @@ function exportCsv(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='trips_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
   toast(`${I.check} ${t.length} trip${t.length===1?'':'s'} exported`,'good');return true}
+// 1C49: what this page shows, for the chat (Ollie) — the trip being looked at or typed, or the list as filtered
+function context(){
+  const t=S.trip||(S.form&&(S.form.customer||S.form.destination)?S.form:null);
+  if(t){const km=t.route&&t.route.km!=null?Math.round(Number(t.route.km)*10)/10:null;
+    return {label:'Trip '+(t.tripNo||'(new)')+(t.destination?' · '+t.destination:''),facts:{page:'Request · Trips',trip:{
+      tripNo:t.tripNo||null,saved:!!t.id,customer:t.customer||'',project:t.project||'',from:t.origin||'',to:t.destination||'',roadKm:km,
+      vehicles:(t.lorries||[]).filter(l=>l.type).map(l=>({type:l.type,qty:l.qty||1})),validUntil:t.validUntil||'',notes:String(t.notes||'').slice(0,400),
+      quotation:t.quotationId?{number:t.quotationNumber||'',ref:'quote:'+t.quotationId}:null,requestedBy:t.requestedBy||'',step:S.step,
+      supplierQuotationsRead:(S.quotes||[]).filter(q=>q.state==='ready').map(q=>({file:String(q.name||'').slice(0,80),supplier:q.supplier||'',quotationRef:q.ref||'',
+        offers:(q.offers||[]).slice(0,12).map(o=>({line:String(o.text||'').replace(/\s+/g,' ').slice(0,120),rate:o.rate,extra:!!o.extra}))})).slice(0,6),
+      similarTrips:Array.isArray(S.similar)?S.similar.slice(0,5).map(x=>({tripNo:x.tripNo,customer:x.customer,to:x.destination,quotation:x.quotationNumber||''})):null}}}}
+  const v=visibleTrips();
+  return {label:'Request · trips list',facts:{page:'Request · Trips',list:{loaded:S.loaded,shown:v.length,filter:S.filter,sort:S.sort,search:S.q,
+    counts:{all:S.trips.length,waitingForQuotation:S.trips.filter(x=>!x.quotationId).length,quoted:S.trips.filter(x=>x.quotationId).length},
+    trips:v.slice(0,25).map(x=>({tripNo:x.tripNo,customer:x.customer,from:x.origin,to:x.destination,roadKm:x.route&&x.route.km!=null?Math.round(x.route.km*10)/10:null,
+      vehicles:(x.lorries||[]).map(l=>l.type+(l.qty>1?' x'+l.qty:'')).join(', '),validUntil:x.validUntil||'',quotation:x.quotationNumber||''}))}}}}
 function listHtml(){
   const q=S.q.trim().toLowerCase();
   const open=S.trips.filter(x=>!x.quotationId),quoted=S.trips.filter(x=>x.quotationId);
@@ -604,5 +620,5 @@ function bind(){
   host.addEventListener('drop',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(!dz)return;e.preventDefault();dz.classList.remove('over');const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)addFiles(fs)});
   host.addEventListener('keydown',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(dz&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dz.querySelector('[data-files]')?.click()}});
 }
-window.BMTripRequests={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false};
+window.BMTripRequests={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false,context:()=>host?context():null};
 })();

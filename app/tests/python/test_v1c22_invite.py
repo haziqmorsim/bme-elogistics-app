@@ -69,7 +69,7 @@ check('… the explanation is on the form', 'You never set or see the password' 
 check('… without e-mail set up, the link is shown to copy', 'id="inviteLinkBox"' in adm and 'showLink(out.link)' in js)
 check('invitations waiting: resend and cancel', "'/resend'" in js and "'/cancel'" in js and 'id="invitationsPanel"' in adm)
 check('Supabase panel: state, sync button, Supabase-only users', 'id="supabasePanel"' in adm and "api('supabase-users/sync'" in js and 'onlyInSupabase' in js)
-check('admin page loads the new script', re.search(r'admin_accounts\.js\?v=1C2[2-9]', adm))
+check('admin page loads the new script', re.search(r'admin_accounts\.js\?v=1C([2-9]\d)', adm))
 reg = read('web/register.html')
 check('after the e-mail code the sign-up page goes straight to Sign in', "location.replace('/login.html?verified=1'" in reg and "$('resultTitle').textContent='Email verified'" not in reg)
 log = read('web/login.html')

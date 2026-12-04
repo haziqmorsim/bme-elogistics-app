@@ -56,6 +56,7 @@ input.bmp-picked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://w
 .bmp-tool:hover{border-color:var(--c-acc)!important;color:var(--c-acc2)!important}
 .bmp-card.dark .bmp-tool:hover{color:var(--c-acc)!important}
 .bmp-body{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(250px,1fr);gap:0}
+.bmp-body>*,.bmp-stats>*{min-width:0}   /* 1C49: a long leg name never widens the card past a phone screen */
 .bmp-body>.bmp-map{border-radius:0;border-right:1px solid var(--c-line);aspect-ratio:auto!important;min-height:320px;height:100%}
 .bmp-stats{display:flex;flex-direction:column;padding:6px 6px}
 .bmp-stat{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:12px}
@@ -82,10 +83,14 @@ input.bmp-picked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://w
 .bmp-src b{color:#b45309}
 .bmp-card.est .bmp-src{color:#a35a06;background:rgba(217,119,6,.08)}
 .bmp-loading{display:flex;align-items:center;gap:10px;padding:26px 18px;color:var(--c-mute)}
-@container (max-width:760px){.bmp-body{grid-template-columns:1fr}.bmp-body>.bmp-map{border-right:0;border-bottom:1px solid var(--c-line);height:auto;min-height:0;aspect-ratio:16/10!important}
+@container (max-width:760px){.bmp-body{grid-template-columns:minmax(0,1fr)}.bmp-body>.bmp-map{border-right:0;border-bottom:1px solid var(--c-line);height:auto;min-height:0;aspect-ratio:16/10!important}
   .bmp-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}.bmp-stat+.bmp-stat{border-top:0}.bmp-stat{border-bottom:1px solid var(--c-line);border-radius:0}
   .bmp-stat.hero{grid-column:1/-1}}
-@container (max-width:520px){.bmp-tools .bmp-tool span{display:none}.bmp-ends{min-width:0}.bmp-stats{grid-template-columns:1fr}}
+@container (max-width:520px){.bmp-tools .bmp-tool span{display:none}.bmp-ends{min-width:0}.bmp-stats{grid-template-columns:minmax(0,1fr)}
+  /* 1C49 · a phone: the two names may take two lines, the km stays on one */
+  .bmp-head{padding:12px 12px 10px;gap:8px}.bmp-ends{gap:8px}.bmp-end{gap:7px}.bmp-end i{flex-basis:24px;height:24px;font-size:11px}
+  .bmp-end b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:13px;line-height:1.25}.bmp-end span{font-size:11px}
+  .bmp-arrow{width:auto}.bmp-arrow span{display:none}.bmp-arrow em{white-space:nowrap;padding:2px 8px}}
 /* the map */
 .bmp-map{position:relative;width:100%;overflow:hidden;isolation:isolate;background:#dfe9f1;user-select:none}
 .bmp-map.dk{background:#121b2b}
@@ -134,7 +139,7 @@ input.bmp-picked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://w
 .bmp-map.dk .bmp-over .midtag rect{fill:#eef2f6}.bmp-map.dk .bmp-over .midtag text{fill:#0b1220}
 .bmp-over .scale rect{fill:rgba(255,255,255,.85)}.bmp-over .scale path{fill:none;stroke:#334155;stroke-width:1.6}.bmp-over .scale text{font:700 10px Inter,system-ui,sans-serif;fill:#334155}
 .bmp-map.dk .bmp-over .scale rect{fill:rgba(11,18,32,.8)}.bmp-map.dk .bmp-over .scale path{stroke:#cbd5e1}.bmp-map.dk .bmp-over .scale text{fill:#cbd5e1}
-.bmp-attr{position:absolute;right:6px;bottom:5px;font-size:9.5px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.82);color:#334155}
+.bmp-attr{position:absolute;right:6px;bottom:5px;font-size:9.5px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.82);color:#334155;max-width:calc(100% - 12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bmp-map.dk .bmp-attr{background:rgba(11,18,32,.75);color:#cbd5e1}
 /* the larger map */
 .bmp-overlay{position:fixed;inset:0;z-index:2147483001;background:rgba(3,12,32,.55);backdrop-filter:blur(3px);display:grid;place-items:center;padding:18px;animation:bmpIn .16s ease-out}
@@ -145,6 +150,12 @@ input.bmp-picked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://w
 .bmp-sheet-head b{font-size:15px}.bmp-sheet-head span{opacity:.7}.bmp-sheet-head .bmp-tool{margin-left:auto}
 .bmp-x{width:34px;height:34px;border-radius:9px;border:1px solid rgba(79,100,132,.35)!important;background:transparent!important;color:inherit!important;cursor:pointer;font-size:14px;padding:0!important;min-height:0!important}
 .bmp-sheet .bmp-map{max-height:78vh}
+/* 1C49 · the larger map on a phone fills the screen; the title and the close button share the first row */
+@media (max-width:640px){.bmp-overlay{padding:0;place-items:stretch}.bmp-sheet{width:100vw;height:100dvh;border-radius:0;display:flex;flex-direction:column}
+  .bmp-sheet-head{flex-wrap:wrap;row-gap:8px;padding:10px 12px calc(10px);padding-top:max(10px,env(safe-area-inset-top,0px))}
+  .bmp-sheet-head b{order:0;flex:1 1 calc(100% - 52px);min-width:0;font-size:14.5px;line-height:1.3}.bmp-x{order:1;flex:0 0 34px}
+  .bmp-sheet-head span{order:2;flex:1 1 100%;font-size:12px}.bmp-sheet-head .bmp-seg{order:3;margin-left:0}.bmp-sheet-head .bmp-tool{order:4;margin-left:auto}
+  .bmp-sheet .bmp-map{flex:1 1 auto;min-height:0;max-height:none;aspect-ratio:auto!important}}
 
 /* 1C39 · road + sea trips */
 .bmp-arrow.sea span{border-top-color:color-mix(in srgb,#2563eb 60%,transparent)}

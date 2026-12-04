@@ -51,20 +51,7 @@ async function load(){const b=$('usageBody');if(!b)return;b.setAttribute('aria-b
     if(!r.ok)throw Error(d.error||'Could not load the usage');render(d)}
   catch(e){b.innerHTML=`<p class="us-empty">${esc(e.message)}</p>`}
   finally{b.removeAttribute('aria-busy')}}
-// 1C43 · Problems seen in browsers
-async function loadProblems(){const b=$('probBody');if(!b)return;
-  try{const r=await fetch('/api/admin/client-errors',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Could not load the list');
-    const E=d.errors||[];
-    b.innerHTML=E.length?`<div class="us-tablewrap"><table class="us-table"><thead><tr><th>Last seen (UTC)</th><th>Page</th><th>Error</th><th>Where</th><th class="n">Times</th><th>Role</th><th>Version</th></tr></thead><tbody>${E.map(x=>`<tr><td>${esc(String(x.lastAt||'').slice(0,16).replace('T',' '))}</td><td>${esc(x.page)}${x.view?' · '+esc(x.view):''}</td><td title="${esc(x.stack)}">${esc(x.message)}</td><td>${esc(String(x.source||'').split('/').pop())}${x.line?':'+esc(x.line):''}</td><td class="n">${esc(x.count)}</td><td>${esc(x.role)}</td><td>${esc(x.build)}</td></tr>`).join('')}</tbody></table></div>`
-      :'<p class="us-empty">No problems reported. ✓</p>'}
-  catch(e){b.innerHTML=`<p class="us-empty">${esc(e.message)}</p>`}}
-function startProblems(){const p=$('problemsPanel');if(!p)return;
-  $('probRefresh')?.addEventListener('click',loadProblems);
-  $('probClear')?.addEventListener('click',async()=>{if(!confirm('Clear the list of problems?'))return;
-    let csrf='';try{csrf=(await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'}).then(r=>r.json())).csrf||''}catch(_){}
-    await fetch('/api/admin/client-errors/clear',{method:'POST',credentials:'same-origin',headers:{'X-BM-CSRF':csrf,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});loadProblems()});
-  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting)){io.disconnect();loadProblems()}});io.observe(p)}else loadProblems()}
-function start(){startProblems();const p=$('usagePanel');if(!p)return;
+function start(){const p=$('usagePanel');if(!p)return;
   p.addEventListener('click',e=>{const t=e.target.closest('[data-h]');if(!t)return;hours=+t.dataset.h||168;p.querySelectorAll('[data-h]').forEach(x=>{x.classList.toggle('on',x===t);x.setAttribute('aria-pressed',String(x===t))});load()});
   if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting)){io.disconnect();load()}});io.observe(p)}else load()}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();

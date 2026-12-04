@@ -1,6 +1,6 @@
 /* 1C32 · Install BoilerMech on a phone as an app (home-screen icon, opens full screen).
    Registers the service worker, shows a small "Install app" card on phones, and opens a page from an app
-   shortcut (long-press the icon: Ask AI, AI Verification, Quotation, Journey → index.html#open=view:<name>). */
+   shortcut (long-press the icon: Ask Ollie, AI Verification, Quotation, Journey → index.html#open=view:<name>). */
 (function(){
   'use strict';
   if('serviceWorker' in navigator && (location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){
@@ -46,6 +46,8 @@
   if(m&&/\/(index\.html)?$/.test(location.pathname)){
     try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
     var tries=0,go=function(){
+      // 1C49: "Ask Ollie" opens the assistant chat (the Ask AI page is gone)
+      if(m[1]==='chat'||m[1]==='assistant'){if(window.BMBuddy&&document.body.classList.contains('bmb-on')){window.BMBuddy.open();return}if(++tries<60)setTimeout(go,250);return}
       var t=document.querySelector('.viewtab[data-view="'+m[1]+'"]:not(.bm-access-denied):not([disabled])');
       if(t&&document.body.classList.contains('bm-left-nav-ready')){t.click();return}
       if(++tries<60)setTimeout(go,250);

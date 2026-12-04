@@ -1008,7 +1008,6 @@ class Handler(SimpleHTTPRequestHandler):
             level='edit' if method in ('POST','PUT','PATCH','DELETE') else 'view'
             # Asking Ask AI a question changes no data; "view" access is enough.
             if module=='assistant' and url in ('/api/assistant','/api/assistant/status'):level='view'
-            if url=='/api/client-errors' and method=='POST':level='view'   # 1C43: a browser reporting a script error changes no data
             # V1C22: an automatic road-distance estimate changes no fee; typed distances still need edit (checked below)
             if url=='/api/road-km' and method=='POST':level='view'
             if not access.allowed(user,module,level):
@@ -1517,13 +1516,6 @@ class Handler(SimpleHTTPRequestHandler):
                 'byPageMB':[{'what':k,'MB':mb(v)} for k,v in sorted(by_page.items(),key=lambda x:-x[1])[:30]],
                 'topQueriesMB':[{'what':k,'MB':mb(v[0]),'rows':v[1]} for k,v in sorted(by_label.items(),key=lambda x:-x[1][0])[:40]],
                 'perHourMB':[{'hourUTC':h,'MB':mb(v)} for h,v in sorted(by_hour.items())]})
-        if url=='/api/admin/client-errors':
-            # 1C43: script errors people met in their browsers (Users → Problems seen in browsers)
-            user=self._current_user()
-            if not user or user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can see this'})
-            import client_errors
-            try:return self.respond(200,{'errors':client_errors.recent()})
-            except Exception as exc:return self.respond(200,{'errors':[],'note':type(exc).__name__})
         if url=='/api/admin/usage':
             # 1C42: what the cloud host (Vercel) and the database (Supabase) are used for — CPU, time in flight, calls
             # and egress per page — and a month at this pace against the free plans
@@ -1938,15 +1930,6 @@ class Handler(SimpleHTTPRequestHandler):
         if url.startswith('/api/auth/'):return self._auth_api_safe('POST',url)
         if self._auth_gate('POST',url):return
         user=self._current_user()
-        if url in ('/api/client-errors','/api/admin/client-errors/clear'):
-            import client_errors
-            try:
-                if url=='/api/admin/client-errors/clear':
-                    if user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can clear this'})
-                    return self.respond(200,client_errors.clear())
-                return self.respond(200,client_errors.record(self._json_body(8192),user))
-            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
-            except Exception as exc:return self.respond(200,{'ok':False,'note':type(exc).__name__})
         if url=='/api/upload/slot':
             # 1C26: a file over 4 MB is sent in pieces on a cloud host (Vercel takes 4.5 MB per request; hosted_transfer.py)
             if not hosted_transfer.uploads_active():return self.respond(200,{'active':False})
@@ -2801,6 +2784,10 @@ class Handler(SimpleHTTPRequestHandler):
                 memory=req.get('memory','')
                 if not isinstance(memory,str) or len(memory)>1500:
                     memory=''
+                # 1C49: what the person's page shows (the chat on every page sends it); at most ~16 KB, else ignored
+                page=req.get('page')
+                if not isinstance(page,dict) or len(json.dumps(page,ensure_ascii=False,default=str))>16000:
+                    page=None
                 resolved_question,used_context=contextualize(question, history, memory)
                 scope=req.get('scope','auto')
                 if scope not in ('auto','local','web'):
@@ -2820,7 +2807,7 @@ class Handler(SimpleHTTPRequestHandler):
                         user=self._current_user()
                         ctx=_AIContext(user,lambda q:_classic_answer(q))
                         hist=[h for h in history if isinstance(h,dict)]
-                        res=ai_agent.ask(ctx,question,hist,memory,user,progress=lambda stage:_sp.tell('ai:'+stage[:36]))
+                        res=ai_agent.ask(ctx,question,hist,memory,user,progress=lambda stage:_sp.tell('ai:'+stage[:36]),page=page)
                         res['usedConversationContext']=bool(hist)
                         return self.respond(200,res)
                     except ai_agent.AIUnavailable as exc:

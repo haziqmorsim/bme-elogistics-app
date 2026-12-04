@@ -1,7 +1,7 @@
-// 1C27: Ask AI answers are rendered from the model's markdown — safely (no HTML from the answer runs), with tables,
+// 1C27 (1C49: the Ollie chat, bm_buddy.js): AI answers are rendered from the model's markdown — safely (no HTML from the answer runs), with tables,
 // lists and record buttons for [fee:123] / [quote:<id>] references. Synthetic text only.
 const R = __dirname + '/../../';
-const src = require('fs').readFileSync(R + 'web/ai_widget.js', 'utf8');
+const src = require('fs').readFileSync(R + 'web/bm_buddy.js', 'utf8');
 const grab = n => { const i = src.indexOf('function ' + n + '('); if (i < 0) throw new Error('missing ' + n); let d = 0, j = src.indexOf('{', i); for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}') { d--; if (!d) break; } } return src.slice(i, j + 1); };
 const line = n => { const i = src.indexOf('const ' + n + '='); return src.slice(i, src.indexOf(';\n', i) + 1); };
 eval(line('escapeHtml').replace(/^\s*/, '') + '\n' + line('REF_RX') + '\n' + grab('refChip') + '\n' + grab('mdInline') + '\n' + grab('md') + '\nglobalThis.md=md;');
@@ -25,7 +25,7 @@ check('code stays text', h.includes('<pre class="ai-code">&lt;b&gt;code&lt;/b&gt
 h = md('', refs);
 check('empty answer', h === '', h);
 check('widget asks with a job id and a long timeout', src.includes("'X-Scan-Job':job") && src.includes('200000'));
-check('saved AI answers re-render with their references', src.includes("mode:data.mode==='ai'?'ai'") && src.includes('renderAI({answer:entry.answer,refs:entry.refs'));
+check('saved AI answers re-render with their references', src.includes("refs:Object.assign(refsFrom(c.facts),d.refs||{})") && src.includes('md(m.text,m.refs||{})') && src.includes('store.write(msgs'));
 
 console.log(`test_v1c27_ai_widget: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

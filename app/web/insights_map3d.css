@@ -212,6 +212,7 @@ html[data-theme="light"] .bmm.bmm-max{box-shadow:0 0 0 100vmax rgba(10,30,45,.45
 .bmm-q:focus{border-color:var(--cy);box-shadow:0 0 0 3px rgba(94,234,212,.15)}
 .bmm-q::placeholder{color:#6f8da3;font-weight:500}
 .bmm-q-x{position:absolute;right:6px;width:22px;height:22px;border-radius:6px;border:0;background:rgba(148,180,210,.14);color:#cfe6f5;cursor:pointer;font-size:15px;line-height:1}
+.bmm-jnote[hidden]{display:none!important}   /* 1C49: no empty yellow band when no journey is picked */
 .bmm-jnote{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;padding:9px 18px;font-size:12.5px;color:#fde7b0;background:linear-gradient(90deg,rgba(251,191,36,.14),rgba(251,191,36,.03));border-bottom:1px solid rgba(251,191,36,.25)}
 .bmm-jnote .dot{width:8px;height:8px;border-radius:50%;background:#fbbf24;box-shadow:0 0 10px #fbbf24}
 .bmm-jnote span:nth-child(2){flex:1;min-width:240px}
@@ -367,3 +368,29 @@ html[data-theme=light] .bmm-selcard .chip.on{color:#92400e}
 .bmm-unplaced li b{white-space:nowrap;font:700 11px ui-monospace,Menlo,Consolas,monospace}
 .bmm-row.x{cursor:default;opacity:.75}.bmm-row.x:hover{background:none}.bmm-row.x .bar i{background:repeating-linear-gradient(135deg,#94a3b8 0 4px,#cbd5e1 4px 8px)}
 html[data-theme="light"] .bmm-unplaced{background:#f8fafc;border-color:#e2e8f0;color:#334155}html[data-theme="light"] .bmm-unplaced p{color:#5f7396}
+
+/* 1C49 · the cost map on a phone: the title small at the top left, a small colour key top right, the view buttons in
+   one row at the bottom with the layer list above its right end, the overseas note bottom left — the map stays in view */
+@media (max-width:640px){
+  .bm-insight-dashboard>#bmCostMap{margin-left:-12px;margin-right:-12px;border-radius:14px}
+  .bmm-top{padding:12px 12px 6px}.bmm-title h2{font-size:18px}.bmm-sub{font-size:9.5px}
+  .bmm-stage{min-height:0;height:min(74vh,540px)}
+  .bmm-scan{left:10px;top:10px;margin:0;padding:8px 10px;max-width:calc(100% - 152px);border-radius:11px}
+  .bmm .bmm-scan small{font-size:9px;letter-spacing:.16em}.bmm-scan h3{font-size:15px;line-height:1.15;margin:3px 0 3px}
+  .bmm-total{font-size:15px;white-space:nowrap}.bmm-meta{font-size:9.5px;letter-spacing:.03em;line-height:1.35}
+  .bmm-ctrl{left:8px;right:8px;top:auto;bottom:8px;transform:none!important;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:5px}
+  .bmm-ctrl>button,.bmm-views button{height:30px;padding:0 9px;font-size:11px;white-space:nowrap;flex:0 0 auto}
+  .bmm-ctrl>button[data-c="auto"]{display:none}
+  .bmm-views{flex:0 0 auto}
+  .bmm-layers{position:absolute;right:0;bottom:calc(100% + 6px);padding:6px 9px;max-width:190px}
+  .bmm .bmm-layers small{font-size:9.5px}
+  .bmm-legend{left:auto;right:10px;top:10px;bottom:auto;width:120px;padding:7px 9px}
+  .bmm .bmm-legend small{display:none}.bmm-ramp{margin:0 0 3px}.bmm-lg-ax{font-size:9px}
+  .bmm-note{left:8px;right:auto;bottom:46px;transform:none;max-width:calc(100% - 120px)}
+  .bmm-note button{height:auto;min-height:30px;padding:5px 10px;font-size:11px;line-height:1.25;white-space:normal;text-align:left}
+  .bmm-side{padding:10px;gap:10px}
+  .bmm-ov-g{grid-template-columns:1fr;gap:12px}
+  .bmm-ov-g b.big,.bmm-ov-g b.mid{font-size:20px;white-space:nowrap}
+  .bmm .bmm-ov-g small{font-size:10px;letter-spacing:.08em;overflow-wrap:normal;word-break:normal}
+  .bmm-card h4{flex-wrap:wrap;row-gap:6px;letter-spacing:.08em}
+}

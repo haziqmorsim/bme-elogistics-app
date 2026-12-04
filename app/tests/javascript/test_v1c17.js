@@ -11,7 +11,7 @@ ok(refs.length>100,'the pages load their files ('+refs.length+' links)');
 ok(bare.length===0,'every script and stylesheet link carries a version: '+bare.slice(0,6).join(', '));
 for(const f of ['features_and_themes.css','bm_v1c_design.css','journey_flow3d.css','operations_bundle.css','theme_mode.js'])
  ok(new RegExp(f.replace(/\./g,'\\.')+'\\?v=1C(?:1[7-9]|[2-9]\\d)').test(read('index.html')),'index.html loads a fresh '+f);
-ok(/web_answer_ui\.css\?v=1C(?:1[7-9]|2\d)/.test(read('ai_widget.js')),'the assistant loads its stylesheet fresh');
+ok(/bm_buddy\.css\?v=1C(?:49|[5-9]\d)/.test(read('index.html'))&&/bm_buddy\.js\?v=1C(?:49|[5-9]\d)/.test(read('index.html')),'the assistant (Ollie) loads its files fresh');
 ok(/const V='1C(?:1[7-9]|2\d)'/.test(read('packing_view.js')),'the packing page loads its files fresh');
 ok(!/#6d748e/i.test(read('index.html')),'the last gray stage colour (Site Operations) is replaced');
 ok(/第 17 版（1C17）/.test(read('../docs/CHANGELOG_zh.txt'))&&/V1C 第 (1[7-9]|2\d) 版是 1C(1[7-9]|2\d)/.test(read('../docs/CHANGELOG_zh.txt')),'README explains round 17');

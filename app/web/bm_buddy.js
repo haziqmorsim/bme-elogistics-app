@@ -1,0 +1,283 @@
+/* 1C49 · Ollie — the BoilerMech assistant. A little owl in the corner of every page: click it and a chat opens. It greets
+   first, knows which page you are on (the quotation, work order, trip or invoice review you have open — what the page
+   shows right now) and answers about it, with the company records behind it (the same AI and tools as the old Ask AI
+   page, which it replaces). Without an AI key the built-in engine and the page itself still give an answer.
+   All text is English; nothing from an answer runs as HTML. */
+(()=>{'use strict';
+if(window.BMBuddy||!document.body)return;
+const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VIEWS={journey:'Journey',insights:'Insights',table:'Data Table',invoice:'Invoice Intelligence',land:'Excel Import Center',quotation:'Quotation',
+  verification:'AI Verification',supplier:'Supplier Quotes',packing:'Packing Lists',manage:'Manage Fees',master:'Master List',request:'Request',workorder:'Work Orders'};
+const ROOTS={journey:'timelineShell',insights:'insightsView',table:'tableView',invoice:'invoiceView',land:'landDashboard',supplier:'supplierWorkflowView',
+  packing:'packingView',manage:'manageView',master:'masterListView',request:'requestView',workorder:'workOrderView'};
+const FRAMES={quotation:'quotationFrame',verification:'verificationFrame'};
+// what each page is for — shown when there is no AI to explain it, and the questions worth asking there
+const HELP={
+ quotation:['Create Quotation starts a new one; open a quotation to compare its suppliers line by line.','Type each supplier\'s rate and quantity in its column — fees subtotal, SST, grand total and the lowest supplier update by themselves.','Map supplier quote reads a supplier\'s PDF, Excel or e-mail into its column.','When it is complete, submit it for approval; once approved it is locked and a work order can be made from it.'],
+ workorder:['New work order starts a blank one; From quotation fills the supplier, lines, rates and SST from an approved quotation.','Save keeps a draft; Issue locks it and it can be printed for signing.','After signing, Upload the signed copy (a scan or a phone photo) on the issued work order.','Revise makes the next revision — the issued copy stays under Earlier issued copies.'],
+ request:['New trip: the customer, From and To (the road distance is worked out), the vehicles and how long the price must be valid.','Then scan the suppliers\' quotations — their vehicle rates fall into place — and confirm.','A quoted trip links to its quotation and, later, its work order.'],
+ verification:['Scan the supplier\'s invoice and choose its quotation (Q-number).','Each fee is compared with the quotation: matched fees are fine, differences need a reason.','Submit the review for manager approval; the COO reviews it afterwards.'],
+ invoice:['Drop invoices (PDF or photos) — the fee lines, service codes and segments are read for you.','Check the lines, then confirm to add them to the records.'],
+ insights:['Totals, charts and the cost map for the records that match the filters.','Change the filters to focus on a project, supplier, route or period.'],
+ journey:['Each shipment from factory to site, stage by stage, with the fees paid at each stage.','Use the filters to find a project; click a fee to see its record.'],
+ table:['Every fee record that matches the filters, one line each.','Export filtered CSV (top right) gives the same list for Excel.'],
+ supplier:['Upload a supplier quotation — the fee lines are read for you — check them and submit for review.','Supplier rate comparison puts the suppliers of a project side by side.'],
+ packing:['Upload packing lists to see weights, CBM and the biggest packages.','3D packing and Plan shipment suggest how the cargo fits into containers.'],
+ land:['Import the Land to Land Excel register; the imported versions are kept and compared.'],
+ manage:['Add, edit or archive fee records (with edit rights).'],
+ master:['The master list of fee categories and codes used to classify fees.']};
+const ASK={
+ quotation:['Which supplier is cheapest here?','Explain the fees on this quotation','Is this rate normal compared with history?'],
+ quotationLibrary:['Which quotations are waiting for approval?','Find the latest quotation for a project','What can I do on this page?'],
+ workorder:['Summarise this work order','Does it match its quotation?','What do I do after it is signed?'],
+ workorderList:['Which work orders are still drafts?','How much did we issue this month?','How do I make a work order from a quotation?'],
+ request:['Have we quoted a similar trip before?','What should I do next for this trip?','Which vehicle is right for this cargo?'],
+ verification:['Why is this invoice different from the quotation?','Which fees still need a reason?','Is this invoice ready to submit?'],
+ verificationList:['Which invoice reviews still need attention?','How do I check a new invoice?','What does each review stage mean?'],
+ insights:['What stands out in these figures?','Which supplier costs us the most?','Explain the cost map'],
+ journey:['Where is the most money spent in the journey?','Explain the journey stages','Which fees belong to each stage?'],
+ any:['What can you help me with?','What is THC and why is it charged?','Draft an e-mail asking a supplier to re-quote']};
+
+let user=null,open=false,busy=null,status=null,seq=0;
+const KEY=()=>'bm_buddy_chat_v1:'+((user&&(user.id||user.username))||'me');
+const store={read(){try{const v=JSON.parse(localStorage.getItem(KEY())||'null');return v&&Array.isArray(v.msgs)?v.msgs.slice(-40):[]}catch(_){return []}},
+  write(msgs){try{localStorage.setItem(KEY(),JSON.stringify({at:Date.now(),msgs:msgs.slice(-40)}))}catch(_){}}};
+let msgs=[];
+
+// ── the owl ──────────────────────────────────────────────────────────────────────────────────────────────────────
+function owl(cls=''){const g='bmbG'+(++seq);
+ return `<svg class="bmb-owl ${cls}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs>
+ <g class="bmb-bob"><path d="M15.5 18 13 5.5l10.5 7z" fill="#0f766e"/><path d="M48.5 18 51 5.5l-10.5 7z" fill="#3f4fc4"/>
+ <path d="M32 8c12.7 0 22 9.3 22 22v8c0 11.6-9.8 19-22 19S10 49.6 10 38v-8C10 17.3 19.3 8 32 8z" fill="url(#${g})"/>
+ <ellipse cx="32" cy="44.5" rx="12.5" ry="10" fill="#e6faf6"/><path d="M26 41.5q2 2 4 0M34 41.5q2 2 4 0M30 46.5q2 2 4 0" stroke="#58b3a8" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+ <circle cx="23.5" cy="27" r="9.6" fill="#fff7ed"/><circle cx="40.5" cy="27" r="9.6" fill="#fff7ed"/>
+ <g class="bmb-eyes"><circle cx="23.5" cy="27.5" r="5.3" fill="#1e293b"/><circle cx="40.5" cy="27.5" r="5.3" fill="#1e293b"/><circle cx="25.3" cy="25.6" r="1.8" fill="#fff"/><circle cx="42.3" cy="25.6" r="1.8" fill="#fff"/></g>
+ <g class="bmb-lids"><rect x="17" y="20.8" width="13" height="13.4" rx="6.5" fill="#fff7ed"/><rect x="34" y="20.8" width="13" height="13.4" rx="6.5" fill="#fff7ed"/></g>
+ <path d="M29.4 32.6h5.2L32 37.2z" fill="#f59e0b"/><circle cx="16.8" cy="33.6" r="2.1" fill="#fb7185" opacity=".45"/><circle cx="47.2" cy="33.6" r="2.1" fill="#fb7185" opacity=".45"/>
+ <path d="M25 56.6c1.2 1.6 3 1.6 4.2 0M34.8 56.6c1.2 1.6 3 1.6 4.2 0" stroke="#f59e0b" stroke-width="2.3" fill="none" stroke-linecap="round"/></g></svg>`}
+
+// ── what the page shows right now ────────────────────────────────────────────────────────────────────────────────
+const SKIP=new Set(['SCRIPT','STYLE','NOSCRIPT','TEMPLATE','SVG','CANVAS','IFRAME','OPTION','DATALIST']);
+const BLOCK=/^(DIV|P|LI|TR|H[1-6]|SECTION|ARTICLE|HEADER|FOOTER|TABLE|TBODY|THEAD|UL|OL|DL|DT|DD|FORM|FIELDSET|LABEL|BR|ASIDE|NAV|MAIN|DETAILS|SUMMARY|FIGURE|BLOCKQUOTE)$/;
+function visible(el){try{if(el.checkVisibility)return el.checkVisibility({checkVisibilityCSS:true});return el.getClientRects().length>0}catch(_){return true}}
+function snapshot(root,limit){
+ if(!root)return '';let out='',n=0;
+ const walk=el=>{
+  if(out.length>=limit||++n>6000)return;
+  for(let c=el.firstChild;c&&out.length<limit;c=c.nextSibling){
+   if(c.nodeType===3){const t=c.nodeValue.replace(/\s+/g,' ');if(t.trim())out+=t;continue}
+   if(c.nodeType!==1||SKIP.has(c.tagName.toUpperCase())||c.id==='bmBuddy'||c.getAttribute('aria-hidden')==='true')continue;
+   if(c.tagName==='INPUT'||c.tagName==='TEXTAREA'){const v=c.type==='password'?'':String(c.value||'').trim();if(v&&c.type!=='hidden'&&c.type!=='file'){const l=c.getAttribute('aria-label')||c.placeholder||c.name||'';out+=' ['+(l?l+': ':'')+v.slice(0,120)+'] '}continue}
+   if(c.tagName==='SELECT'){const o=c.selectedOptions&&c.selectedOptions[0];if(o&&o.textContent.trim())out+=' ['+o.textContent.trim().slice(0,80)+'] ';continue}
+   if(!visible(c))continue;
+   const b=BLOCK.test(c.tagName);if(b)out+='\n';walk(c);if(b)out+='\n';
+  }};
+ try{walk(root)}catch(_){}
+ return out.replace(/[ \t]+\n/g,'\n').replace(/\n[ \t]+/g,'\n').replace(/\n{2,}/g,'\n').replace(/ {2,}/g,' ').trim().slice(0,limit)}
+function view(){return (document.body.dataset.bmView||'journey')}
+function pageLabel(){const v=view(),title=VIEWS[v]||'BoilerMech';
+ try{if(FRAMES[v]){const w=document.getElementById(FRAMES[v])?.contentWindow;if(w&&typeof w.BMPageContext==='function')return w.BMPageContext()?.label||title}
+  const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:null;if(mod&&typeof mod.context==='function')return mod.context()?.label||title}catch(_){}
+ return title}
+function pageContext(){
+ const v=view(),title=VIEWS[v]||'BoilerMech';let facts=null,label=title,text='',sel='';
+ try{
+  if(FRAMES[v]){const f=document.getElementById(FRAMES[v]);const w=f&&f.contentWindow;const d=f&&f.contentDocument;
+   if(w&&typeof w.BMPageContext==='function'){const c=w.BMPageContext()||{};facts=c.facts||null;label=c.label||label}
+   if(d&&d.body)text=snapshot(d.body,facts?3500:6000);try{sel=String(w.getSelection()||'').trim()}catch(_){}}
+  else{const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:null;
+   if(mod&&typeof mod.context==='function'){const c=mod.context()||{};facts=c.facts||null;label=c.label||label}
+   text=snapshot(document.getElementById(ROOTS[v])||document.querySelector('main'),facts?3000:6000)}
+  if(!sel)sel=String(window.getSelection?window.getSelection():'').trim();
+ }catch(_){}
+ if(sel&&document.getElementById('bmBuddy')?.contains(window.getSelection().anchorNode))sel='';
+ return {view:v,title,label,facts,text,selection:sel.slice(0,1500)}}
+const askKey=(c)=>c.view==='quotation'?(c.facts&&c.facts.openQuotation?'quotation':'quotationLibrary'):c.view==='workorder'?(c.facts&&c.facts.openWorkOrder?'workorder':'workorderList')
+  :c.view==='verification'?(c.facts&&c.facts.openReview?'verification':'verificationList'):(ASK[c.view]?c.view:'any');
+
+// ── markdown → safe HTML (escaped first; record references become buttons) ────────────────────────────────────────
+const REF_RX=/\[((?:fee|quote|review|packing):[\w-]{1,64})\]/g;
+function refChip(ref,refs){const label=(refs&&refs[ref])||ref;const kind=ref.split(':')[0];const icon={fee:'₨',quote:'◇',review:'✓',packing:'▤'}[kind]||'•';
+ const short=label.length>34?label.slice(0,33)+'…':label;
+ return `<button type="button" class="ai-ref" data-ai-ref="${escapeHtml(ref)}" title="${escapeHtml(label)} — open">${icon} ${escapeHtml(short)}</button>`}
+function mdInline(t,refs){
+ let h=escapeHtml(t);
+ const codes=[];h=h.replace(/`([^`]+)`/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000'});
+ h=h.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*\w])\*(?!\s)([^*]+?)\*(?!\w)/g,'$1<em>$2</em>');
+ h=h.replace(/\[([^\]]{1,120})\]\((https?:\/\/[^\s)]+)\)/g,(m,txt,url)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${txt}</a>`);
+ h=h.replace(REF_RX,(m,ref)=>refChip(ref,refs));
+ return h.replace(/\u0000(\d+)\u0000/g,(m,i)=>`<code>${codes[Number(i)]}</code>`)}
+function md(raw,refs){
+ const lines=String(raw||'').replace(/\r/g,'').split('\n');let out='',i=0,list='';
+ const close=()=>{if(list){out+=`</${list}>`;list=''}};
+ while(i<lines.length){const ln=lines[i];const t=ln.trim();
+  if(/^```/.test(t)){close();let code='';i++;while(i<lines.length&&!/^```/.test(lines[i].trim())){code+=lines[i]+'\n';i++}i++;out+=`<pre class="ai-code">${escapeHtml(code)}</pre>`;continue}
+  if(/^\|.*\|\s*$/.test(t)&&i+1<lines.length&&/^\|?\s*:?-{2,}/.test(lines[i+1].trim())){close();
+   const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const head=cells(t);i+=2;const body=[];
+   while(i<lines.length&&/^\|.*\|\s*$/.test(lines[i].trim())){body.push(cells(lines[i]));i++}
+   const num=c=>/^(RM\s?)?-?[\d,]+(\.\d+)?%?$/.test(c.replace(/\*\*/g,''));
+   out+=`<div class="bmb-table"><table><thead><tr>${head.map(c=>`<th>${mdInline(c,refs)}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td${num(c)?' class="num"':''}>${mdInline(c,refs)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;continue}
+  const hd=/^(#{1,4})\s+(.+)$/.exec(t);if(hd){close();out+=`<h4 class="ai-md-h${hd[1].length}">${mdInline(hd[2],refs)}</h4>`;i++;continue}
+  const ul=/^[-*•]\s+(.+)$/.exec(t),ol=/^\d+[.)]\s+(.+)$/.exec(t);
+  if(ul||ol){const want=ul?'ul':'ol';if(list!==want){close();out+=`<${want}>`;list=want}out+=`<li>${mdInline((ul||ol)[1],refs)}</li>`;i++;continue}
+  if(/^(-{3,}|\*{3,})$/.test(t)){close();out+='<hr>';i++;continue}
+  if(!t){close();i++;continue}
+  close();let para=t;i++;
+  while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|[-*•]\s|\d+[.)]\s|\||```)/.test(lines[i].trim())){para+='\n'+lines[i].trim();i++}
+  out+=`<p>${mdInline(para,refs).replace(/\n/g,'<br>')}</p>`}
+ close();return out}
+
+// ── answers the page itself can give (used when the server answers without AI) ─────────────────────────────────────
+const RM=v=>v==null||!isFinite(v)?'—':'RM '+Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+function pageAnswer(q,c){
+ const s=q.toLowerCase(),f=c.facts||{};
+ const oq=f.openQuotation,ow=f.openWorkOrder,or=f.openReview;
+ if(oq&&/cheap|lowest|best|compare|total|supplier|price|cost/.test(s)){
+  const sup=(oq.suppliers||[]).filter(x=>x.grandTotal!=null);
+  if(!sup.length)return `No supplier on **Quotation ${escapeMd(oq.number||'(new)')}** has priced lines yet.`;
+  const rows=sup.slice().sort((a,b)=>a.grandTotal-b.grandTotal);
+  return `On **Quotation ${escapeMd(oq.number||'(new)')}**${oq.project?' ('+escapeMd(oq.project)+')':''}, the lowest grand total is **${escapeMd(rows[0].supplier)} — ${RM(rows[0].grandTotal)}**${rows.length>1?`, ${RM(rows[1].grandTotal-rows[0].grandTotal)} below the next supplier`:''}.\n\n| Supplier | Fees | SST | Grand total | Lines priced |\n|---|---:|---:|---:|---:|\n`
+   +rows.map(x=>`| ${escapeMd(x.supplier)} | ${RM(x.feesSubtotal)} | ${RM(x.sst)} | ${RM(x.grandTotal)} | ${x.linesPriced}${x.linesMissing?` (${x.linesMissing} missing)`:''} |`).join('\n')
+   +(rows.some(x=>x.linesMissing)?'\n\nA supplier with missing lines is not comparable yet — its total is lower only because lines are empty.':'')}
+ if(ow&&/total|sum|summar|amount|line|cost|price|what/.test(s)){
+  const t=ow.totals||{};return `**Work order ${escapeMd(ow.woNo||'(new)')}** · ${escapeMd(ow.status||'')}${ow.supplier?' · '+escapeMd(ow.supplier):''}\n\n- ${t.items||0} item(s), subtotal ${RM(t.subtotal)}, SST ${RM(t.sst)}, **total ${RM(t.total)}** (${escapeMd(ow.currency||'MYR')})\n`
+   +(ow.fromQuotation?`- Made from quotation ${escapeMd(ow.fromQuotation.number)}\n`:'')+(ow.signedCopy?`- Signed copy kept (${escapeMd(String(ow.signedCopy.at||'').slice(0,10))})\n`:(ow.status==='Issued'?'- No signed copy yet — print it, sign it and use **Upload the signed copy**.\n':''))
+   +(ow.lines||[]).slice(0,8).map(l=>`- ${escapeMd(l.description)} — ${l.qty||0} ${escapeMd(l.uom||'')} × ${RM(Number(l.unitPrice))} = ${RM(l.amount)}`).join('\n')}
+ if(or&&/differ|why|varian|attention|reason|mismatch|wrong|check|ready|submit/.test(s)){
+  const cm=or.comparison||{};const bad=(or.lines||[]).filter(l=>['variance','unmatched','evidence'].includes(l.result));
+  const diff=Number(cm.differenceRM)||0;
+  return `**Invoice ${escapeMd(or.invoiceRef)}** (${escapeMd(or.supplier)}) against ${or.quotation?'quotation '+escapeMd(or.quotation.number):'its quotation'}: invoice fee NET ${RM(cm.invoiceFeeNetRM)}. `
+   +`For the fees matched to the quotation the invoice is ${RM(cm.invoiceForMatchedScopesRM)} against ${RM(cm.quotedForMatchedScopesRM)} quoted — `
+   +(Math.abs(diff)<0.01?'**no difference**.':`**${RM(Math.abs(diff))} ${diff>0?'above':'below'} the quotation**.`)+(cm.linesWithoutQuotationPrice?` ${cm.linesWithoutQuotationPrice} line(s) have no quotation price to compare.`:'')+'\n\n'
+   +(bad.length?`${bad.length} line(s) need attention:\n\n| Fee | Invoice NET | Quoted | Difference | Reason |\n|---|---:|---:|---:|---|\n`+bad.slice(0,12).map(l=>`| ${escapeMd(l.fee)} | ${RM(l.invoiceNetRM)} | ${RM(l.quotedRM)} | ${RM(l.differenceRM)} | ${escapeMd(l.reason||'— needed')} |`).join('\n')
+    :'Every line matches its quotation price.')+(cm.reasonsStillNeeded?`\n\n${cm.reasonsStillNeeded} reason(s) still needed before it can be submitted.`:'')}
+ return ''}
+const escapeMd=x=>String(x??'').replace(/[|*_`[\]]/g,' ').trim();
+
+// ── the chat ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const root=document.createElement('div');root.id='bmBuddy';root.className='bmb';
+root.innerHTML=`<div class="bmb-nudge" hidden><span>Hi! I'm <b>Ollie</b> — ask me anything about this page.</span><button type="button" class="bmb-x" data-bmb="nudge-x" aria-label="Hide">×</button></div>
+ <button type="button" class="bmb-fab" data-bmb="toggle" aria-label="Open the assistant chat (Ollie)" aria-expanded="false" aria-controls="bmbPanel" title="Ask Ollie">${owl()}</button>
+ <section class="bmb-panel" id="bmbPanel" role="dialog" aria-label="Ollie, the BoilerMech assistant" hidden>
+  <header class="bmb-head"><span class="bmb-avatar">${owl('mini')}</span><div class="bmb-id"><b>Ollie</b><span class="bmb-engine">BoilerMech assistant</span></div>
+   <button type="button" class="bmb-icon" data-bmb="new" title="New chat" aria-label="Start a new chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+   <button type="button" class="bmb-icon" data-bmb="close" title="Close (Esc)" aria-label="Close the chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <div class="bmb-where"><span>On this page</span><b class="bmb-page">—</b></div>
+  <div class="bmb-log" aria-live="polite"></div>
+  <form class="bmb-form"><textarea rows="1" maxlength="1000" placeholder="Ask about this page, or anything else…" aria-label="Your message"></textarea>
+   <button type="submit" class="bmb-send" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-2.5-6.5z"/></svg></button></form>
+  <p class="bmb-foot">Ollie reads this page and your BoilerMech records. Check important figures before you act.</p></section>`;
+const $=s=>root.querySelector(s);
+const log=$('.bmb-log'),ta=$('textarea'),form=$('form'),panel=$('.bmb-panel'),fab=$('.bmb-fab');
+
+function firstName(){const n=String(user&&(user.displayName||user.username)||'').trim();return n?n.split(/[\s@.]/)[0].replace(/^./,c=>c.toUpperCase()):''}
+function greeting(c){const n=firstName();const k=askKey(c);
+ const where=c.label&&c.label!==c.title?`I can see **${escapeMd(c.label)}** on your screen.`:`You're on **${escapeMd(c.title)}**.`;
+ return {role:'bot',greet:true,text:`Hi${n?' '+n:''}! 👋 I'm Ollie, your BoilerMech assistant. How can I help you today?\n\n${where} Ask me about it — or about any fee, quotation, supplier or shipment.`,chips:(ASK[k]||ASK.any).slice(0,3),view:c.view,at:Date.now()}}
+function bubble(m){
+ if(m.role==='me')return `<div class="bmb-msg me"><div class="bmb-bubble">${escapeHtml(m.text).replace(/\n/g,'<br>')}</div></div>`;
+ const body=md(m.text,m.refs||{})+(m.extra||'');
+ const steps=(m.steps||[]).length?`<details class="bmb-steps"><summary>Looked up ${m.steps.length} source${m.steps.length>1?'s':''}</summary><ol>${m.steps.map(s=>`<li>${escapeHtml(s.label||s.tool)}${s.input&&Object.keys(s.input).length?` · <small>${escapeHtml(Object.values(s.input).join(' · ').slice(0,90))}</small>`:''}</li>`).join('')}</ol></details>`:'';
+ const chips=(m.chips||[]).length?`<div class="bmb-chips">${m.chips.map(x=>`<button type="button" data-ask="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:'';
+ const note=m.note?`<p class="bmb-note">${escapeHtml(m.note)}</p>`:'';
+ const tools=m.greet||m.error?'':`<div class="bmb-tools"><button type="button" data-bmb="copy" title="Copy the answer">Copy</button>${m.engine?`<span>${escapeHtml(m.engine)}</span>`:''}</div>`;
+ return `<div class="bmb-msg bot${m.error?' err':''}"><span class="bmb-avatar">${owl('mini')}</span><div class="bmb-col"><div class="bmb-bubble">${body}${note}${steps}</div>${chips}${tools}</div></div>`}
+function paint(){log.innerHTML=msgs.map(bubble).join('');log.scrollTop=log.scrollHeight}
+function add(m){msgs.push(m);store.write(msgs.filter(x=>!x.temp));log.insertAdjacentHTML('beforeend',bubble(m));log.scrollTop=log.scrollHeight}
+function refreshWhere(){const c=pageContext();$('.bmb-page').textContent=c.label||c.title;return c}
+let whereTimer=0;
+function watchWhere(on){clearInterval(whereTimer);if(on)whereTimer=setInterval(()=>{if(document.hidden)return;const l=pageLabel();const el=$('.bmb-page');if(el&&el.textContent!==l)el.textContent=l},1500)}
+async function loadStatus(){if(status)return status;
+ try{const r=await fetch('/api/assistant/status',{cache:'no-store',credentials:'same-origin'});status=r.ok?await r.json():{}}catch(_){status={}}
+ $('.bmb-engine').textContent=status.claude?'BoilerMech assistant · AI on':'BoilerMech assistant · built-in answers';return status}
+
+function show(){if(open)return;open=true;panel.hidden=false;root.classList.add('open');fab.setAttribute('aria-expanded','true');$('.bmb-nudge').hidden=true;watchWhere(true);
+ const c=refreshWhere();
+ if(!msgs.length){msgs=[greeting(c)];store.write(msgs)}
+ else if(msgs[msgs.length-1].view!==c.view&&!busy){msgs.push(Object.assign(greeting(c),{text:`You're now on **${escapeMd(c.label||c.title)}**. What would you like to know about it?`}));store.write(msgs)}
+ paint();loadStatus();setTimeout(()=>ta.focus({preventScroll:true}),40)}
+function hide(){if(!open)return;open=false;panel.hidden=true;watchWhere(false);root.classList.remove('open');fab.setAttribute('aria-expanded','false');fab.focus({preventScroll:true})}
+function newChat(){if(busy){busy.abort();busy=null}msgs=[greeting(refreshWhere())];store.write(msgs);paint();ta.focus()}
+
+function openRef(ref){
+ const [kind,id]=String(ref).split(':');const tab=v=>document.querySelector(`.viewtab[data-view="${v}"]`);
+ if(window.innerWidth<=760)hide();
+ if(kind==='fee'){if(typeof window.detail==='function')window.detail(Number(id));return}
+ if(kind==='quote'||kind==='review'){const v=kind==='quote'?'quotation':'verification',frame=document.getElementById(FRAMES[v]);tab(v)?.click();
+  const hash=(kind==='quote'?'quote=':'review=')+id;
+  if(frame){try{if(frame.contentWindow&&frame.contentWindow.location.pathname.endsWith('.html'))frame.contentWindow.location.hash=hash;else frame.src=frame.src.split('#')[0]+'#'+hash}catch(_){frame.src=frame.src.split('#')[0]+'#'+hash}}
+  return}
+ if(kind==='packing'){tab('packing')?.click();let n=0;const t=setInterval(()=>{if(window.BMPackingPage?.openSaved){clearInterval(t);window.BMPackingPage.openSaved(id)}else if(++n>40)clearInterval(t)},150)}}
+
+async function send(text){
+ const question=String(text||'').trim().slice(0,1000);if(!question||busy)return;
+ const c=refreshWhere();
+ const history=[];for(let i=0;i<msgs.length;i++){const m=msgs[i];if(m.role==='me'){const a=msgs.slice(i+1).find(x=>x.role==='bot'&&!x.greet);if(a&&!a.error)history.push({question:m.text,answer:String(a.text||'').slice(0,2500)})}}
+ add({role:'me',text:question,view:c.view,at:Date.now()});ta.value='';fit();
+ const job='buddy'+Math.random().toString(36).slice(2,12);
+ log.insertAdjacentHTML('beforeend',`<div class="bmb-msg bot typing"><span class="bmb-avatar">${owl('mini thinking')}</span><div class="bmb-col"><div class="bmb-bubble"><span class="bmb-dots"><i></i><i></i><i></i></span><small class="bmb-stage">Reading ${escapeHtml(c.label||c.title)}…</small></div></div></div>`);
+ const typing=log.lastElementChild;log.scrollTop=log.scrollHeight;root.classList.add('thinking');
+ const ctl=new AbortController();busy=ctl;const timer=setTimeout(()=>ctl.abort(),200000);
+ const poll=setInterval(async()=>{try{const r=await fetch('/api/scan/progress?job='+job,{cache:'no-store'});const p=await r.json();const st=String(p.stage||'');
+  if(st.startsWith('ai:')){const el=typing.querySelector('.bmb-stage');if(el)el.textContent=st.slice(3)+'…'}}catch(_){}},1200);
+ try{
+  const page={view:c.view,title:c.title,facts:c.facts,text:c.text,selection:c.selection};
+  let body=JSON.stringify({question,history:history.slice(-6),scope:'auto',page});
+  if(body.length>15000){page.text=String(page.text||'').slice(0,2500);body=JSON.stringify({question,history:history.slice(-6),scope:'auto',page})}
+  const r=await fetch('/api/assistant',{method:'POST',cache:'no-store',credentials:'same-origin',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Scan-Job':job},body});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('The assistant is not available right now (HTTP '+r.status+').'));
+  if(busy!==ctl)return;typing.remove();
+  if(d.mode==='ai'){add({role:'bot',text:String(d.answer||''),refs:Object.assign(refsFrom(c.facts),d.refs||{}),steps:d.steps||[],chips:(d.followups||[]).slice(0,3),engine:d.aiNotice?'':'AI',note:d.aiNotice||'',view:c.view,at:Date.now()})}
+  else{
+   // no AI key (or AI unreachable): the page itself answers what it can, else the built-in engine's answer
+   const own=pageAnswer(question,c);const local=String(d.answer||'').trim();
+   const nothing=!local||/No matching record or supported query/i.test(local)||d.intent==='help';
+   let text=own||(nothing?'':local);
+   if(!text){const tips=HELP[c.view]||[];text=(tips.length?`Here is what you can do on **${escapeMd(c.title)}**:\n\n`+tips.map(t=>'- '+t).join('\n'):'')
+     +`\n\nWithout the AI I can answer record questions such as *"Total cost for a project"*, *"B/L fee history from Port Klang"* or *"Compare suppliers for THC 40HC"*.`}
+   const table=!own&&!nothing?tableHtml(d):'';
+   add({role:'bot',text,extra:table,chips:own?[]:(ASK[askKey(c)]||ASK.any).slice(0,2),engine:own?'From this page':'Built-in answer',note:d.aiNotice||'',view:c.view,at:Date.now()})}
+ }catch(e){if(busy!==ctl)return;typing.remove();
+  add({role:'bot',error:true,text:e.name==='AbortError'?'That took too long. Try a narrower question (one project, one fee or one period).':(e.message||'Something went wrong — please try again.'),view:c.view,at:Date.now()})}
+ finally{clearTimeout(timer);clearInterval(poll);if(busy===ctl)busy=null;root.classList.remove('thinking')}}
+// labels for the record buttons the page itself names (a tool gives its own labels; the page facts carry refs too)
+function refsFrom(facts){const out={};
+ const walk=(o)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o)){o.forEach(walk);return}
+  if(typeof o.ref==='string'&&/^(quote|review|fee|packing):[\w-]{1,64}$/.test(o.ref)&&!out[o.ref]){
+   const l=o.ref.startsWith('quote:')?['Quotation '+(o.number||''),o.project].filter(Boolean).join(' · '):o.ref.startsWith('review:')?['Invoice '+(o.invoiceRef||''),o.supplier].filter(Boolean).join(' · '):'';
+   if(l.trim())out[o.ref]=l.trim()}
+  for(const k in o)walk(o[k])};
+ walk(facts);return out}
+function tableHtml(d){
+ const t=d.plusTable&&Array.isArray(d.plusTable.rows)&&d.plusTable.rows.length?{cols:d.plusTable.columns||[],rows:d.plusTable.rows}
+  :Array.isArray(d.comparisonTable)&&d.comparisonTable.length?{cols:[d.comparisonDimension==='stage'?'Stage':'Supplier','Fee lines','Total'],rows:d.comparisonTable.map(r=>[r.name,r.count,r.totalDisplay])}:null;
+ if(!t)return '';
+ return `<div class="bmb-table"><table><thead><tr>${t.cols.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0,12).map(r=>`<tr>${r.map(x=>`<td>${escapeHtml(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+
+function fit(){ta.style.height='auto';ta.style.height=Math.min(140,ta.scrollHeight)+'px'}
+ta.addEventListener('input',fit);
+ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(ta.value)}});
+form.addEventListener('submit',e=>{e.preventDefault();send(ta.value)});
+root.addEventListener('click',e=>{
+ const b=e.target.closest('[data-bmb],[data-ask],[data-ai-ref]');if(!b)return;
+ if(b.dataset.aiRef){e.preventDefault();openRef(b.dataset.aiRef);return}
+ if(b.dataset.ask){send(b.dataset.ask);return}
+ const a=b.dataset.bmb;
+ if(a==='toggle')return open?hide():show();
+ if(a==='close')return hide();
+ if(a==='new')return newChat();
+ if(a==='nudge-x'){$('.bmb-nudge').hidden=true;return}
+ if(a==='copy'){const t=b.closest('.bmb-col')?.querySelector('.bmb-bubble')?.innerText||'';navigator.clipboard?.writeText(t).then(()=>{b.textContent='Copied ✓';setTimeout(()=>b.textContent='Copy',1500)}).catch(()=>{})}});
+root.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){e.stopPropagation();hide()}});
+new MutationObserver(()=>{if(open)refreshWhere()}).observe(document.body,{attributes:true,attributeFilter:['data-bm-view']});
+
+// the old Ask AI page is gone — anything that still asks for it opens the chat
+window.BMBuddy={open:show,close:hide,ask:q=>{show();send(q)},context:pageContext,_test:{md,pageAnswer,snapshot,greeting}};
+(window.BM_AUTH_READY||Promise.resolve(window.BM_CURRENT_USER)).then(u=>{
+ user=u||window.BM_CURRENT_USER||null;
+ const ok=!user||user.role==='admin'||['view','edit'].includes((user.permissions||{}).assistant);
+ if(!ok)return;
+ document.body.appendChild(root);document.body.classList.add('bmb-on');msgs=store.read();
+ try{if(!localStorage.getItem('bm_buddy_nudged')){setTimeout(()=>{if(!open){$('.bmb-nudge').hidden=false;setTimeout(()=>{$('.bmb-nudge').hidden=true},9000)}},2500);localStorage.setItem('bm_buddy_nudged','1')}}catch(_){}
+}).catch(()=>{});
+})();
