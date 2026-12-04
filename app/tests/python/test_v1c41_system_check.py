@@ -78,7 +78,8 @@ v1c = read('bm_v1c_design.css')
 check('light primary buttons are dark enough for white text', 'linear-gradient(110deg,#0a8f79 0%,#0e7490 62%,#4f5bd5 130%)' in v1c)
 check('… Cost Insights mode chip, Ask AI label, Reset all', '.analytics-hero .hero-indicator{background:#0f766e0f;color:#0f766e' in v1c
       and '#aiView .ai-label{color:#0f766e}' in v1c and '.filter-head .mini-link{color:#0f766e}' in v1c)
-check('… muted text darker (AA on white)', '--v-ink3:#5f7396' in v1c and '--x-ink-3:#5f7396' in v1c and '--v-ink3:#6a7ea0' not in v1c)
+# 1C46: a touch darker again — AA (4.5 : 1) on the page background too, not only on white
+check('… muted text darker (AA on white)', '--v-ink3:#5a6e91' in v1c and '--x-ink-3:#5a6e91' in v1c and '--v-ink3:#6a7ea0' not in v1c)
 check('dark: fee codes in Manage Fees readable', 'html[data-theme="dark"] body .mg-table .mg-code{' in v1c)
 check('Ask AI icon visible in light', '#aiView .ai-brain{color:#0f766e' in read('core_modules.css'))
 

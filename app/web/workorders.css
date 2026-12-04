@@ -223,3 +223,9 @@ html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c26
 .wo-signchip svg{width:11px;height:11px}
 .wo-card-top .wo-no+.wo-signchip{margin-left:auto}
 @media print{.wo-signed{display:none}}
+
+/* 1C46 · status text on its tinted chip reads at 4.5 : 1 or better (WCAG AA for small text), in both themes */
+.wo-app{--goodInk:#0b7047;--indigoInk:#3550d6;--warnInk:#8a560c;--badInk:#b02828}
+html[data-theme="dark"] .wo-app{--goodInk:#3ddc97;--indigoInk:#9db3ff;--warnInk:#f5b84b;--badInk:#ff8f8f}
+.wo-chip{color:var(--indigoInk)}.wo-chip.issued{color:var(--goodInk)}.wo-chip.cancelled{color:var(--badInk)}
+.wo-no em{color:var(--warnInk)}.wo-signchip{color:var(--goodInk)}

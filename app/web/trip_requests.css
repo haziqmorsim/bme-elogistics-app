@@ -369,3 +369,9 @@ html[data-theme="dark"] .tr-km{color:var(--accent)}
 .tr-route-pin{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--accentSoft);color:var(--accent2);flex:0 0 auto}
 html[data-theme="dark"] .tr-route-pin{color:var(--accent)}
 .tr-perkm{color:var(--indigo)!important;font-weight:600}
+
+/* 1C46 · status text on its tinted chip and the day headings read at 4.5 : 1 or better, in both themes */
+.tr-app{--indigoInk:#3550d6;--downInk:#0b7047}
+html[data-theme="dark"] .tr-app{--indigoInk:#9db3ff;--downInk:#3ddc97}
+.tr-status.new{color:var(--indigoInk)}.tr-status.done{color:var(--downInk)}
+.tr-group{color:var(--muted)}

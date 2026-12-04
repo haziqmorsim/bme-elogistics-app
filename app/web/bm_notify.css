@@ -6,7 +6,7 @@
 .bmn-btn:focus-visible{outline:2px solid #1c7ed6;outline-offset:2px}
 .bmn-btn.has{background:#fff4e6;border-color:#f5b971;color:#8a4b06}
 .bmn-btn.has svg{animation:bmnRing 2.4s ease-in-out 1}
-.bmn-n{min-width:19px;height:19px;padding:0 5px;border-radius:999px;display:inline-grid;place-items:center;background:#e8590c;color:#fff;font-family:inherit;font-weight:800;font-size:11px;line-height:1}
+.bmn-n{min-width:19px;height:19px;padding:0 5px;border-radius:999px;display:inline-grid;place-items:center;background:#c2410c;color:#fff;font-family:inherit;font-weight:800;font-size:11px;line-height:1}
 .bmn-n[hidden],.bmn-panel[hidden]{display:none!important}
 html[data-theme="dark"] .bmn-btn{background:#13294a;border-color:#2c4f7c;color:#d7e8ff}
 html[data-theme="dark"] .bmn-btn:hover{background:#18345c;border-color:#3f6aa3}

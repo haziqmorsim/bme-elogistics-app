@@ -1388,6 +1388,11 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 47 版（1C47）——字更清楚（浅色、深色都达到 4.5 : 1 的标准对比度）：
+         - Work Orders / Request 的状态标签（Draft、Issued、Cancelled、Signed、Open、Quoted）、右上角通知数字、
+           页面最下面那行字、 “LIVE” 标记、灰色的小说明字，都调深（浅色）/ 调亮（深色）一点，小字也看得清楚。
+         - Supplier Quotes、Invoice Intelligence、Excel 导入的主要按钮改用跟其他页面一样的渐变色，白字更清楚。
+         - Master List、Supplier Quotes、Table、Packing 几个旧页面的小标签也一起调好。
        · 第 46 版（1C46）——云端开机更轻、资料文件更可靠：
          - 云端服务器每次开机原本还要从文件仓库下载两个约 0.5 MB 的资料文件（页面用的公司记录、审计过的费用账）；
            现在页面记录要用时才下载，费用账只有文件仓库里的版本还没导入过才读 → 每次开机少下载约 1 MB、开得更快。
