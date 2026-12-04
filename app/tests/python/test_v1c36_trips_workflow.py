@@ -96,7 +96,10 @@ check('extract says where a supplier quotation was used', "out['usedBefore']=tri
 check('trip routes behind Quotation edit access', "if url.startswith('/api/quotation-trips'):" in src and "access.allowed(user,'quotation','edit')" in src.split("if url.startswith('/api/quotation-trips'):")[1][:500])
 check('PDF scans take turns (PyMuPDF is not thread-safe)', '_PDF_TURN=threading.Lock()' in src and 'with _PDF_TURN:' in src)
 cs = (ROOT / 'backend' / 'cloud_store.py').read_text(encoding='utf-8')
-check('cloud server: no whole-bucket download, upload-only background pass', 'upload_only = hosted() and only is None' in cs and "rel.startswith('excel_source_library/versions/')" in cs)
+# 1C43: the hosted start now downloads only the small data files and the workbook list — the big workbook and the
+# quotation import payloads are fetched when used
+check('cloud server: no whole-bucket download, upload-only background pass', 'upload_only = hosted() and only is None' in cs
+      and "rel == 'excel_source_library/versions/manifest.json'" in cs and 'rel not in LAZY_DATA' in cs)
 check('COO only reviews', "'finalize':('manager','admin'),'coo_review':('coo','admin')" in src)
 wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
 check('a quotation from a trip has 2 to 6 suppliers', 'while(sups.length<(ok.length?2:3))' in (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8'))

@@ -66,6 +66,7 @@ function counts(){const t=S.trips;const month=today().slice(0,7);
   return {open:t.filter(x=>!x.quotationId).length,quoted:t.filter(x=>x.quotationId).length,month:t.filter(x=>String(x.createdAt||x.date||'').slice(0,7)===month).length,expiring:t.filter(x=>{const d=daysLeft(x.validUntil);return d!=null&&d>=0&&d<=7}).length}}
 function render(){
   const c=counts();
+  const tst=host.querySelector('.tr-toast');   // 1C43: a message shown just before the page is redrawn stays on screen
   host.innerHTML=`
   <header class="tr-hero">
     <div class="tr-hero-text"><div class="tr-eyebrow">${I.truck}<span>Workspace · Request</span></div>
@@ -85,6 +86,7 @@ function render(){
     <aside class="tr-list" aria-label="Trips">${listHtml()}</aside>
     <section class="tr-detail" aria-live="polite">${detailHtml()}</section>
   </div>`;
+  if(tst)host.append(tst);
   wire();attachPlaces();
   if(S.step===4&&S.trip)drawHistory();
 }

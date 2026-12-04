@@ -573,7 +573,7 @@ def save_doc(doc,actor=None):
         payload=json.dumps(doc,ensure_ascii=False,separators=(',',':'))
         if previous:
             audit_actor.log_event(conn,'quotation',doc_id,'EDIT',actor,before=old,after=doc,
-                                  detail={'quotationNumber':doc['quotationNumber']})
+                                  detail={'quotationNumber':doc['quotationNumber']},coalesce_minutes=10)   # 1C43: one event per editing burst
             conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',(payload,now,doc_id))
         else:
             audit_actor.log_event(conn,'quotation',doc_id,'CREATE',actor,after=doc,

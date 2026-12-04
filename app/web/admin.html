@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script src="bm_error_report.js?v=1C43"></script>
 <script src="bm_big_upload.js?v=1C26"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoilerMech Energy | User Management</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="/account_console.css?v=1C17">
 <script src="/admin_accounts.js?v=1C23" defer></script>
 <link rel="stylesheet" href="/bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C17"><style>/* 1C42 · Server usage */
@@ -30,7 +30,7 @@ html[data-theme=dark] .us-table th{background:#0f1d33}.us-table td{padding:7px 1
   </nav>
   <header class="console-hero">
     <div><h1>User Management</h1><p id="scope">Manage staff accounts and access to system modules.</p></div>
-    <nav class="console-nav hero-actions" aria-label="Account sections"><a href="#accountsPanel">Team accounts</a><a href="#invitationsPanel">Invitations</a><a href="#registrationsPanel">Registration queue</a><a href="#supabasePanel">Supabase users</a><a href="#mailPanel">E-mail notifications</a><a href="#usagePanel">Server usage</a></nav>
+    <nav class="console-nav hero-actions" aria-label="Account sections"><a href="#accountsPanel">Team accounts</a><a href="#invitationsPanel">Invitations</a><a href="#registrationsPanel">Registration queue</a><a href="#supabasePanel">Supabase users</a><a href="#mailPanel">E-mail notifications</a><a href="#usagePanel">Server usage</a><a href="#problemsPanel">Problems</a></nav>
   </header>
   <p id="notice" class="console-feedback" role="status"></p>
   <div class="admin-summary" aria-label="Account summary">
@@ -131,7 +131,12 @@ html[data-theme=dark] .us-table th{background:#0f1d33}.us-table td{padding:7px 1
       <div class="us-range" role="group" aria-label="Period"><button type="button" data-h="24" aria-pressed="false">24 h</button><button type="button" data-h="168" class="on" aria-pressed="true">7 days</button><button type="button" data-h="720" aria-pressed="false">30 days</button></div></div>
     <div id="usageBody" class="us-body">Loading…</div>
   </section>
+  <section class="panel" id="problemsPanel">
+    <div class="section-head"><div><h2>Problems seen in browsers</h2><span class="hint">Script errors people met while using BoilerMech — the page, the place in the code and the role (never what they typed). The same error on the same day is counted once.</span></div>
+      <div class="us-range"><button type="button" id="probRefresh">Refresh</button><button type="button" id="probClear">Clear the list</button></div></div>
+    <div id="probBody" class="us-body">Loading…</div>
+  </section>
 </main>
-<script src="/theme_mode.js?v=1C17"></script><script src="/admin_mail.js?v=1C23" defer></script><script src="/admin_usage.js?v=1C42" defer></script>
+<script src="/theme_mode.js?v=1C17"></script><script src="/admin_mail.js?v=1C23" defer></script><script src="/admin_usage.js?v=1C43" defer></script>
 </body>
 </html>

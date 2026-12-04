@@ -130,20 +130,24 @@ def report(rows, egress_rows, hours):
     wall_ms = sum(v[3] for v in by.values())
     e_cloud = [r for r in egress_rows if (r[4] if len(r) > 4 else '') == 'cloud'] or list(egress_rows)
     egress = sum(int(r[2]) for r in e_cloud)
-    # a month at the pace of the hours actually measured (the counts start with 1C42 — a fresh meter is not a quiet week)
-    first = min([str(r[0]) for r in use] + [str(r[0]) for r in e_cloud] or [''])
-    span = float(hours)
-    if first:
+    # a month at the pace of the hours actually measured (the server counts start with 1C42, the database traffic
+    # counts are older — each is projected from its own span; a fresh meter is not a quiet week)
+    def _span(rs):
+        first = min([str(r[0]) for r in rs] or [''])
+        if not first:
+            return float(hours)
         try:
             import calendar
             t0 = calendar.timegm(time.strptime(first[:13], '%Y-%m-%dT%H'))
-            span = max(1.0, min(float(hours), (time.time() - t0) / 3600.0))
+            return max(1.0, min(float(hours), (time.time() - t0) / 3600.0))
         except ValueError:
-            pass
+            return float(hours)
+    span = _span(use)
     month = 720.0 / max(1.0, span)
+    month_e = 720.0 / max(1.0, _span(e_cloud))
     mem_gbh = wall_ms / 3_600_000.0 * LIMITS['memoryGb']
     est = {'cpuHours': cpu_ms / 3_600_000.0 * month, 'memoryGbHours': mem_gbh * month, 'invocations': calls * month,
-           'egressGb': egress / 1_073_741_824.0 * month}
+           'egressGb': egress / 1_073_741_824.0 * month_e}
     pages = {}
     for r in e_cloud:
         k = str(r[1]).split(' | ')[0]

@@ -839,6 +839,14 @@ class Handler(SimpleHTTPRequestHandler):
             hosted_cache=os.environ.get('BM_HOSTED')=='1'
             self.send_header('Cache-Control', 'private, max-age=600' if (hosted_cache and versioned) else 'private, no-cache' if (versioned or (asset and code_file)) else ('private, max-age=86400' if (hosted_cache and asset) else 'private, max-age=30' if asset else 'no-store, max-age=0'))
             self._bm_no_cache_sent=True
+        # 1C42: every answer — no MIME sniffing, no framing by other sites (the hub frames only its own pages),
+        # no full addresses sent to other sites
+        try:
+            sent=b''.join(getattr(self,'_headers_buffer',None) or []).lower()
+            if b'\r\nx-content-type-options:' not in sent:self.send_header('X-Content-Type-Options','nosniff')
+            if b'\r\nx-frame-options:' not in sent:self.send_header('X-Frame-Options','SAMEORIGIN')
+            if b'\r\nreferrer-policy:' not in sent:self.send_header('Referrer-Policy','same-origin')
+        except Exception:pass
         super().end_headers()
     def send_response(self,code,message=None):
         self._bm_status=code
@@ -969,6 +977,7 @@ class Handler(SimpleHTTPRequestHandler):
             level='edit' if method in ('POST','PUT','PATCH','DELETE') else 'view'
             # Asking Ask AI a question changes no data; "view" access is enough.
             if module=='assistant' and url in ('/api/assistant','/api/assistant/status'):level='view'
+            if url=='/api/client-errors' and method=='POST':level='view'   # 1C43: a browser reporting a script error changes no data
             # V1C22: an automatic road-distance estimate changes no fee; typed distances still need edit (checked below)
             if url=='/api/road-km' and method=='POST':level='view'
             if not access.allowed(user,module,level):
@@ -1475,6 +1484,13 @@ class Handler(SimpleHTTPRequestHandler):
                 'byPageMB':[{'what':k,'MB':mb(v)} for k,v in sorted(by_page.items(),key=lambda x:-x[1])[:30]],
                 'topQueriesMB':[{'what':k,'MB':mb(v[0]),'rows':v[1]} for k,v in sorted(by_label.items(),key=lambda x:-x[1][0])[:40]],
                 'perHourMB':[{'hourUTC':h,'MB':mb(v)} for h,v in sorted(by_hour.items())]})
+        if url=='/api/admin/client-errors':
+            # 1C43: script errors people met in their browsers (Users → Problems seen in browsers)
+            user=self._current_user()
+            if not user or user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can see this'})
+            import client_errors
+            try:return self.respond(200,{'errors':client_errors.recent()})
+            except Exception as exc:return self.respond(200,{'errors':[],'note':type(exc).__name__})
         if url=='/api/admin/usage':
             # 1C42: what the cloud host (Vercel) and the database (Supabase) are used for — CPU, time in flight, calls
             # and egress per page — and a month at this pace against the free plans
@@ -1483,7 +1499,7 @@ class Handler(SimpleHTTPRequestHandler):
             usage_meter.flush();db.meter_flush()
             hours=max(1,min(720,int((parse_qs(urlsplit(self.path).query).get('hours') or ['168'])[0] or 168)))
             since=time.strftime('%Y-%m-%dT%H',time.gmtime(time.time()-hours*3600))
-            rows=erows=[]
+            rows=erows=[];dbsize=None;tables=[]
             try:
                 with db.connect(DB,timeout=15) as conn:
                     try:
@@ -1492,8 +1508,16 @@ class Handler(SimpleHTTPRequestHandler):
                     except Exception:rows=[]
                     try:erows=conn.execute('SELECT hour,label,bytes,calls,host FROM bm_egress_stats WHERE hour>=? ORDER BY hour',(since,)).fetchall()
                     except Exception:erows=[]
-            except Exception:pass
-            return self.respond(200,usage_meter.report([tuple(r) for r in rows],[tuple(r) for r in erows],hours))
+                    # the database size (Supabase Free: 500 MB) and its largest tables — sizes only, never contents
+                    try:
+                        dbsize=conn.execute('SELECT pg_database_size(current_database())').fetchone()[0]
+                        tables=conn.execute("SELECT c.relname, pg_total_relation_size(c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                                            "WHERE c.relkind='r' AND n.nspname='public' ORDER BY 2 DESC LIMIT 12").fetchall()
+                    except Exception:dbsize,tables=None,[]
+            except Exception:dbsize,tables=None,[]
+            out=usage_meter.report([tuple(r) for r in rows],[tuple(r) for r in erows],hours)
+            if dbsize:out['database']={'MB':round(int(dbsize)/1048576,1),'limitMB':500,'tables':[{'table':str(t),'MB':round(int(b)/1048576,2)} for t,b in tables]}
+            return self.respond(200,out)
         if url=='/api/notifications':
             try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB,known=(parse_qs(urlsplit(self.path).query).get('v') or [''])[0][:200]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
@@ -1867,6 +1891,15 @@ class Handler(SimpleHTTPRequestHandler):
         if url.startswith('/api/auth/'):return self._auth_api_safe('POST',url)
         if self._auth_gate('POST',url):return
         user=self._current_user()
+        if url in ('/api/client-errors','/api/admin/client-errors/clear'):
+            import client_errors
+            try:
+                if url=='/api/admin/client-errors/clear':
+                    if user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can clear this'})
+                    return self.respond(200,client_errors.clear())
+                return self.respond(200,client_errors.record(self._json_body(8192),user))
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+            except Exception as exc:return self.respond(200,{'ok':False,'note':type(exc).__name__})
         if url=='/api/upload/slot':
             # 1C26: a file over 4 MB is sent in pieces on a cloud host (Vercel takes 4.5 MB per request; hosted_transfer.py)
             if not hosted_transfer.uploads_active():return self.respond(200,{'active':False})

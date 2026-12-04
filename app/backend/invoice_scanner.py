@@ -2920,6 +2920,53 @@ def _ocr_remember(key, value):
             _OCR_CACHE.popitem(last=False)
 
 
+# 1C43 · the same cache kept in the database: OCR is the largest CPU cost on the cloud host, and a new server process
+# (Vercel starts them all the time) had to read again a page that was already read — the same invoice scanned in
+# Invoice Intelligence and again in AI Verification, a scan retried after a time-out. Same picture + same settings =
+# same text, so the text is looked up by the picture's fingerprint. Any database problem simply means "not cached".
+_OCR_DB = {'ready': False, 'off': _os.environ.get('BM_OCR_DB_CACHE', '1') == '0'}
+_OCR_DB_TABLE = 'CREATE TABLE IF NOT EXISTS bm_ocr_cache (key TEXT PRIMARY KEY, text TEXT NOT NULL, created_at TEXT NOT NULL)'
+
+
+def _ocr_db_key(key):
+    return hashlib.sha256('|'.join(str(k) for k in key).encode('utf-8')).hexdigest()[:40]
+
+
+def _ocr_db(fn):
+    if _OCR_DB['off']:
+        return None
+    try:
+        import db_backend as _db
+        if not _db.is_postgres():
+            return None
+        with _db.connect(timeout=8) as c:
+            if not _OCR_DB['ready']:
+                c.execute(_OCR_DB_TABLE)
+                _OCR_DB['ready'] = True
+            out = fn(c)
+            c.commit()
+            return out
+    except Exception:   # noqa: BLE001 — never let the cache stop a scan
+        return None
+
+
+def _ocr_db_get(key):
+    row = _ocr_db(lambda c: c.execute('SELECT text FROM bm_ocr_cache WHERE key=?', (_ocr_db_key(key),)).fetchone())
+    return row[0] if row else None
+
+
+def _ocr_db_put(key, text):
+    import datetime as _dt
+    now = _dt.datetime.now(_dt.timezone.utc)
+
+    def go(c):
+        c.execute('INSERT INTO bm_ocr_cache(key, text, created_at) VALUES(?,?,?) ON CONFLICT(key) DO NOTHING',
+                  (_ocr_db_key(key), str(text)[:200000], now.isoformat(timespec='seconds')))
+        if int(now.timestamp()) % 50 == 0:   # now and then: pages read more than 120 days ago are forgotten
+            c.execute('DELETE FROM bm_ocr_cache WHERE created_at<?', ((now - _dt.timedelta(days=120)).isoformat(timespec='seconds'),))
+    _threading.Thread(target=_ocr_db, args=(go,), daemon=True, name='bm-ocr-cache-put').start()
+
+
 def _install_ocr_cache():
     global _OCR_RAW
     try:
@@ -2945,8 +2992,13 @@ def _install_ocr_cache():
                         _OCR_CACHE.pop(key, None)
                     raise
             return hit
+        text = _ocr_db_get(key)
+        if text is not None:
+            _ocr_remember(key, text)
+            return text
         text = _OCR_RAW(image, lang=lang, config=config, nice=nice, timeout=timeout)
         _ocr_remember(key, text)
+        _ocr_db_put(key, text)
         return text
     image_to_string._bm_cached = True
     pytesseract.image_to_string = image_to_string
@@ -2960,7 +3012,13 @@ def _ocr_prefetch(image, config, timeout, lang='eng'):
     with _OCR_LOCK:
         if key in _OCR_CACHE:
             return
-    fut = _ocr_pool().submit(_OCR_RAW, image, lang=lang, config=config, timeout=timeout)
+    def read(image=image, lang=lang, config=config, timeout=timeout, key=key):
+        text = _ocr_db_get(key)
+        if text is None:
+            text = _OCR_RAW(image, lang=lang, config=config, timeout=timeout)
+            _ocr_db_put(key, text)
+        return text
+    fut = _ocr_pool().submit(read)
     _ocr_remember(key, fut)
 
     def done(f, key=key):

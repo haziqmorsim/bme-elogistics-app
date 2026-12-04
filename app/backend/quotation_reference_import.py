@@ -21,6 +21,10 @@ def normalized(value):
  return re.sub(r'[^a-z0-9]+','',str(value or '').casefold())
 
 def load_sources():
+ if not SOURCE.exists():   # 1C42: a cloud server fetches the payload when it is used
+  try:
+   import cloud_store;cloud_store.ensure_local(SOURCE,SOURCE.parent.parent)
+  except Exception:pass
  data=json.loads(SOURCE.read_text(encoding='utf-8'))
  assert data['schema']=='boilermech-quotation-source-import-v1'
  docs=data['documents']

@@ -1388,6 +1388,23 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 43 版（1C43）——整个系统加强：更省 Vercel / Supabase、看得到用户遇到的错误、更安全：
+         - 省 Vercel / Supabase：
+           · 每开一个新的云端服务器，以前都会从文件仓库下载约 13 MB（Land to Land Excel 约 10 MB、两个 quotation 导入资料
+             约 3 MB）；现在开机只下载小的资料文件，大的要用的时候才下载（例如打开 Excel Import Center）。
+           · OCR（最吃 CPU 的部分）：读过的页面会记在数据库里（用图片的指纹找）。同一张发票在 Invoice Intelligence 扫过、
+             再在 AI Verification 扫，或者扫到一半超时再扫一次，已经读过的页面不用再读，快很多、也省 CPU。120 天后自动忘记。
+           · 数据库变小：Quotation 每次自动保存（每改一下就存）以前都在修改记录里存两整份 quotation；现在同一个人 10 分钟内
+             连续的修改算一笔（记第一次修改前和最后一次修改后），Work Order 也一样。半年前已读的通知会自动清掉。
+           · Server usage 多了 “Database size”：数据库用了多少 MB（Supabase Free 500 MB）和最大的几张表。
+         - 新的 “Problems seen in browsers”（User Management，只有 admin）：用户在浏览器里遇到的程序错误会自动记下来
+           （哪一页、程序哪一行、什么角色、哪个版本；不记录用户输入的内容），同一天同一个错误只算次数。有问题就看得到、
+           可以马上修。
+         - 安全：每个回答都加上防止别的网站把系统嵌在里面（clickjacking）、防止文件类型被误判、不把网址传给别的网站的设定。
+         - Work Orders：两个人同时开新的 work order 拿到同一个号码时，第二个保存时自动换成下一个号码并提示（手打的号码
+           重复还是会提醒你改）。
+         - Quotation 列表：做过 work order 的 quotation 旁边显示 WO 号码，也可以用 WO 号码搜索。
+         - Work Orders 和 Requests：保存、删除之后的提示（例如 “WO26-… saved”）以前页面一重画就不见了，现在会留在画面上几秒。
        · 第 42 版（1C42）——Vercel / Supabase 用得更少、看得到用在哪里；Work Order 可以直接从 quotation 做：
          - Vercel 和 Supabase 用量（“太够力” 的问题）：
            · Excel 那份大的资料（约 2 MB）以前每开一个新的云端服务器就重新做一次、再整份传给每个浏览器；现在用数据库的

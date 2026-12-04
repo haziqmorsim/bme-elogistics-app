@@ -33,7 +33,19 @@ MARKER = 'LCL2026_QUOTATIONS_V157A'
 KEY_PREFIX = 'LCL2026:'
 
 
+def _fetch_source():
+    """1C42: on a cloud server the payload is not downloaded at start — bring it when it is really needed."""
+    if not SOURCE.exists():
+        try:
+            import cloud_store
+            cloud_store.ensure_local(SOURCE, ROOT)
+        except Exception:   # noqa: BLE001 — the caller reports the missing file
+            pass
+    return SOURCE.exists()
+
+
 def load_payload():
+    _fetch_source()
     data = json.loads(SOURCE.read_text(encoding='utf-8'))
     if data.get('schema') != SCHEMA:
         raise ValueError('Unexpected LCL 2026 payload format')
@@ -190,7 +202,7 @@ def update_equipment_plans():
 def auto_import_on_start():
     """Called by server.py once at start-up. Never raises into the server."""
     import os
-    if os.environ.get('BM_IMPORT_LCL2026_ON_START', '1') == '0' or not SOURCE.exists():
+    if os.environ.get('BM_IMPORT_LCL2026_ON_START', '1') == '0':
         return
     completed = set()
     try:
@@ -201,6 +213,9 @@ def auto_import_on_start():
                     (MARKER, EQUIP_MARKER)).fetchall()}
     except Exception as exc:
         print('[Startup] Could not check quotation import status:', type(exc).__name__, str(exc)[:240], flush=True)
+    # 1C42: done once already → the payload file is not needed (a cloud server no longer downloads it at every start)
+    if {MARKER, EQUIP_MARKER} <= completed or not _fetch_source():
+        return
     if MARKER not in completed:
         try:
             result = run(automatic=True)

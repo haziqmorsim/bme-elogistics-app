@@ -63,6 +63,7 @@ const stats=()=>{const m=today().slice(0,7);const iss=W.orders.filter(o=>o.statu
     valueMonth:iss.filter(o=>String(o.issuedAt||'').slice(0,7)===m&&(o.currency||'MYR')==='MYR').reduce((a,o)=>a+(o.total||0),0)}};
 function render(){
   const c=stats();const st=W.settings;const noLetter=st&&!st.letterhead?.company;
+  const tst=host.querySelector('.wo-toast');   // 1C43: a message shown just before the page is redrawn stays on screen
   host.innerHTML=`
   <header class="wo-hero">
     <div><div class="wo-eyebrow">${I.doc}<span>Workspace · Work Orders</span></div>
@@ -83,6 +84,7 @@ function render(){
     <aside class="wo-list" aria-label="Work orders">${listHtml()}</aside>
     <section class="wo-detail" aria-live="polite">${detailHtml()}</section>
   </div>`;
+  if(tst)host.append(tst);
   autosize();
 }
 function listHtml(){
@@ -113,7 +115,7 @@ const chip=s=>`<span class="wo-chip ${(s||'').toLowerCase()}">${s==='Issued'?I.l
 /* ───────── the form ───────── */
 function blank(){
   const s=W.settings||{};const u=me();
-  return {id:'',woNo:W.nextNumber||'',revision:0,status:'Draft',isNew:true,
+  return {id:'',woNo:W.nextNumber||'',autoNo:W.nextNumber||'',revision:0,status:'Draft',isNew:true,
     header:{vendorNo:'',supplier:'',address:'',gstRegNo:'',yourReference:'',deliveryDate:'',shipTo:'',shipAddress:'',attn:'',tel:'',fax:'',
       poDate:today(),prNo:'',requestor:'',issuedBy:u.displayName||u.username||'',currency:'MYR',paymentTerms:''},
     lines:[newLine()],headNote:'',notes:'',terms:s.terms||'',sstMode:'none',sstPercent:0,sstAmount:0,supplierAcceptance:s.supplierAcceptance!==false};
@@ -233,7 +235,8 @@ async function open(id){
 const fromServer=o=>({...o,lines:(o.lines||[]).map(l=>({...l,qty:l.qty??'',unitPrice:l.unitPrice??''}))});
 async function leaveOk(){return !W.dirty||confirm('This work order has unsaved changes. Leave without saving?')}
 function payload(){const w=W.cur;return {id:w.id||'',revision:w.isNew?(w.revision||0):undefined,woNo:w.woNo,header:w.header,lines:w.lines,headNote:w.headNote,notes:w.notes,terms:w.terms,
-  sstMode:w.sstMode,sstPercent:w.sstPercent,sstAmount:w.sstAmount,supplierAcceptance:w.supplierAcceptance!==false,updatedAt:w.updatedAt||'',source:w.source||null}}
+  sstMode:w.sstMode,sstPercent:w.sstPercent,sstAmount:w.sstAmount,supplierAcceptance:w.supplierAcceptance!==false,updatedAt:w.updatedAt||'',source:w.source||null,
+  autoNumber:!!(w.isNew&&w.autoNo&&w.woNo===w.autoNo)}}
 function check(){const w=W.cur;
   if(!String(w.header.supplier||'').trim())return ['supplier','Fill in the supplier'];
   if(!/^[A-Z0-9][A-Z0-9/\-]{2,29}$/.test(String(w.woNo||'').toUpperCase()))return ['woNo','The WO number must be like WO26-1422'];
@@ -246,7 +249,9 @@ async function save(quiet){
   const bad=check();if(bad){toast(esc(bad[1]),'bad');const el=host.querySelector(`[data-h="${bad[0]}"],[data-wo="${bad[0]}"],[data-l="${bad[0]}"]`);el?.focus();return false}
   W.busy='save';paintHeader();
   try{const d=await api('/api/quotation-workorders',{method:'POST',body:payload()});W.cur=fromServer(d.order);W.dirty=false;W.busy='';
-    await reloadList();if(!quiet)toast(`${I.check} ${esc(W.cur.woNo)} saved`,'good');render();return true}
+    await reloadList();
+    if(d.order.renumberedFrom)toast(`${I.check} ${esc(d.order.renumberedFrom)} was taken by someone else a moment ago — saved as <b>${esc(W.cur.woNo)}</b>`,'good');
+    else if(!quiet)toast(`${I.check} ${esc(W.cur.woNo)} saved`,'good');render();return true}
   catch(e){W.busy='';toast(esc(e.message),'bad');paintHeader();return false}
 }
 async function reloadList(){try{const d=await api('/api/quotation-workorders');W.orders=d.orders||[];W.nextNumber=d.nextNumber||W.nextNumber;
@@ -296,7 +301,7 @@ async function importExcel(file){
     const dr=d.draft;const exists=W.orders.find(o=>String(o.woNo).replace(/[^A-Z0-9]/gi,'').toUpperCase()===String(dr.woNo||'').replace(/[^A-Z0-9]/gi,'').toUpperCase());
     W.cur={...blank(),...dr,id:'',status:'Draft',isNew:true,revision:dr.revision||0,
       header:{...blank().header,...dr.header},lines:(dr.lines||[]).map(l=>({...newLine(),...l,qty:l.qty??'',unitPrice:l.unitPrice??''})),
-      woNo:exists?W.nextNumber:(dr.woNo||W.nextNumber)};
+      woNo:exists?W.nextNumber:(dr.woNo||W.nextNumber),autoNo:exists||!dr.woNo?W.nextNumber:''};
     W.dirty=true;W.mobileDetail=true;
     const st=W.settings||{};const noStd=!st.letterhead||!st.letterhead.company||!st.terms;
     if(noStd&&(d.letterhead?.company||d.terms)&&confirm('Use the letterhead and the terms of this Excel work order as the company standard for new work orders?\n\n'+(d.letterhead?.company||'')+'\n'+(d.letterhead?.lines||[]).join('\n'))){
@@ -315,7 +320,7 @@ async function fromQuotation(id,supplierId){
   if(!W.settings)await refresh();
   try{const d=await api('/api/quotation-workorders/from-quotation/'+encodeURIComponent(id)+(supplierId?'?supplier='+encodeURIComponent(supplierId):''));
     if(d.needSupplier){supplierDialog(id,d.needSupplier);return false}
-    const o=d.order;W.cur=fromServer({...o,isNew:true,id:''});W.dirty=true;W.mobileDetail=true;render();
+    const o=d.order;W.cur=fromServer({...o,isNew:true,id:'',autoNo:o.woNo||''});W.dirty=true;W.mobileDetail=true;render();
     const t=totals(W.cur);const q=d.quotedTotal;
     toast(`${I.check} Draft from ${esc(o.source&&o.source.number||'the quotation')} — ${t.items} item${t.items===1?'':'s'}${q!=null?(Math.abs(q-t.subtotal)<0.02?' · the total matches the quotation':' · quotation '+money(q)+', here '+money(t.subtotal)):''}${(d.left||[]).length?' · '+d.left.length+' line'+(d.left.length>1?'s':'')+' not included (see the notes)':''}. Check it, then save.`,'good');
     return true}

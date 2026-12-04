@@ -404,5 +404,11 @@ def mark_read(user_id, ids=None, database=None):
                 conn.execute('UPDATE bm_notifications SET read_at=? WHERE user_id=? AND id=? AND read_at IS NULL', (now(), user_id, i))
         else:
             conn.execute('UPDATE bm_notifications SET read_at=? WHERE user_id=? AND read_at IS NULL', (now(), user_id))
+        # 1C43: notices read more than half a year ago are not kept for ever (the approval history stays on the record)
+        try:
+            cut = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=183)).isoformat()
+            conn.execute('DELETE FROM bm_notifications WHERE user_id=? AND read_at IS NOT NULL AND created_at<?', (user_id, cut))
+        except Exception:   # noqa: BLE001 — tidying never stops marking as read
+            pass
         conn.commit()
     return list_for(user_id, database=database)

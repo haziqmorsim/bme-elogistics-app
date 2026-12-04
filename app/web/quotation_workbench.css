@@ -1694,3 +1694,5 @@ html[data-theme="light"] .quote-grid td.qty .sq-quoted,html[data-theme="light"] 
 .qx-wo-status .qx-wo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(150,200,225,.15)}
 .qx-wo-status .qx-wo-head .qx-invoice-heading{border-bottom:0}
 .qx-wo-status #createWorkOrder{margin:8px 12px;padding:7px 14px;border-radius:10px;font-weight:700;font-size:12.5px;cursor:pointer}
+.quotation-status.status-wo{background:rgba(79,91,213,.10);color:#4351c8;border:1px solid rgba(79,91,213,.25);margin-left:4px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px}
+html[data-theme="dark"] .quotation-status.status-wo{color:#a5b4fc;border-color:rgba(165,180,252,.3);background:rgba(165,180,252,.10)}

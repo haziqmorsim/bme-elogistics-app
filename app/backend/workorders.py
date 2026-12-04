@@ -250,7 +250,24 @@ def save(data, actor):
         if old and data.get('updatedAt') and old.get('updatedAt') and data['updatedAt'] != old['updatedAt']:
             raise Conflict('Someone else saved this work order a moment ago — open it again')
         wo = _normalise(data, old)
-        _unique(c, wo_id, wo['woNo'])
+        renumbered = ''
+        try:
+            _unique(c, wo_id, wo['woNo'])
+        except Conflict:
+            # 1C43: two people started a new work order at the same time and got the same suggested number — the
+            # second one simply gets the next free number (a number typed by hand still has to be changed by hand)
+            if row or not data.get('autoNumber') or not re.fullmatch(r'WO\d{2}-\d{4,6}', wo['woNo']):
+                raise
+            taken = wo['woNo']
+            yy = taken[2:4]
+            top = 0
+            for (other,) in c.execute('SELECT wo_no FROM bm_work_orders').fetchall():
+                m = re.fullmatch(r'WO%s-?(\d{1,6})' % yy, _wo_key(other))
+                if m:
+                    top = max(top, int(m.group(1)))
+            wo['woNo'] = 'WO%s-%04d' % (yy, top + 1)
+            renumbered = taken
+            _unique(c, wo_id, wo['woNo'])
         wo.update({'id': wo_id, 'status': 'Draft', 'updatedAt': now, 'updatedBy': who})
         if not row:
             # 1C39: a work order imported from Excel keeps the revision printed on it (a new one starts at 0)
@@ -271,9 +288,9 @@ def save(data, actor):
             c.execute('UPDATE bm_work_orders SET wo_no=?, status=?, payload=?, updated_at=? WHERE id=?',
                       (wo['woNo'], 'Draft', json.dumps(wo, ensure_ascii=False), now, wo_id))
         audit_actor.log_event(c, 'work_order', wo_id, 'SAVE' if row else 'CREATE', actor, before=old, after=wo,
-                              detail={'woNo': wo['woNo'], 'total': wo['totals']['total']})
+                              detail={'woNo': wo['woNo'], 'total': wo['totals']['total']}, coalesce_minutes=10 if row else 0)
         c.commit()
-    return wo
+    return dict(wo, renumberedFrom=renumbered) if renumbered else wo
 
 
 def _transition(wo_id, actor, fn, action):

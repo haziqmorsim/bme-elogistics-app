@@ -35,10 +35,25 @@ def _redact(obj):
     raw=json.dumps(value,ensure_ascii=False,separators=(',',':'))
     return raw if len(raw)<=100000 else json.dumps({'note':'Record exceeds audit snapshot limit','topLevelFields':list(value)[:60] if isinstance(value,dict) else []},ensure_ascii=False)
 
-def log_event(conn,entity_type,entity_id,action,actor,before=None,after=None,detail=None):
-    """Caller must invoke inside the SAME transaction as its business write."""
+def log_event(conn,entity_type,entity_id,action,actor,before=None,after=None,detail=None,coalesce_minutes=0):
+    """Caller must invoke inside the SAME transaction as its business write.
+    1C43 · coalesce_minutes: an editing burst (autosave every second) is ONE event — when the newest event of this record
+    is the same action by the same person within that many minutes, it keeps its "before" and gets the new "after"
+    (the database no longer grows by two full copies of a quotation at every autosave)."""
     who=actor or {}
     if not who.get('id'):raise ValueError('Authenticated user ID required for auditable write')
+    if coalesce_minutes:
+        try:
+            last=conn.execute('SELECT id,event_at,action,actor_user_id FROM bm_change_audit WHERE entity_type=? AND entity_id=? ORDER BY id DESC LIMIT 1',
+                              (str(entity_type),str(entity_id))).fetchone()
+            if last and str(last[2])==str(action).upper() and int(last[3] or 0)==int(who['id']):
+                age=(datetime.now(timezone.utc)-datetime.fromisoformat(str(last[1]))).total_seconds()
+                if 0<=age<=coalesce_minutes*60:
+                    conn.execute('UPDATE bm_change_audit SET event_at=?,after_json=?,detail_json=? WHERE id=?',
+                                 (datetime.now(timezone.utc).isoformat(),_redact(after),_redact(detail or {}),last[0]))
+                    return
+        except (ValueError,TypeError):
+            pass
     conn.execute('''INSERT INTO bm_change_audit(event_at,entity_type,entity_id,action,
           actor_user_id,actor_name,actor_role,before_json,after_json,detail_json)
           VALUES(?,?,?,?,?,?,?,?,?,?)''',(

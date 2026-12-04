@@ -46,6 +46,8 @@ DATA_FILES = tuple('data/' + n for n in (
     'V42A_18NOV_PAGE_INVOICE_REFS.json', 'V42A_18NOV_USER_PROJECT_MAPPING.json',
     'V45A_18NOV_INVOICE_HEADER_EVIDENCE.json', 'quotation_source_payloads.json', 'quotation_lcl2026_payloads.json',
     'project_number_mapping.json', 'invoice_number_mapping.json', 'bm_company_data.js'))
+# 1C42: big data files a cloud server only needs for a one-time import — fetched when used, not at every start
+LAZY_DATA = ('data/quotation_lcl2026_payloads.json', 'data/quotation_source_payloads.json')
 SKIP_PARTS = ('_pending', '.land_import_staging', '__pycache__')
 SKIP_SUFFIX = ('.upload', '.restore', '.tmp', '.part', '_incoming.xlsx')
 TABLE = '''CREATE TABLE IF NOT EXISTS bm_cloud_files (
@@ -733,8 +735,10 @@ def hydrate_now(root=ROOT):
             # 1C36 cloud server (Vercel starts new instances all the time and pays for every second a request waits):
             # only the data files and the current Excel workbooks now — old workbook versions, PDFs and quotation
             # originals are fetched the moment they are opened (ensure_local), never all at once
-            return sync(root, only=lambda rel: rel in DATA_FILES or (rel.startswith('excel_source_library/') and not (
-                rel.startswith('excel_source_library/versions/') and rel.endswith('.xlsx'))))
+            # 1C42: and not the big ones either — the Land to Land workbook (about 10 MB) and the two quotation import
+            # payloads (about 3 MB) were downloaded by every new instance (storage egress, and a slower first answer);
+            # they are fetched when used (ensure_local)
+            return sync(root, only=lambda rel: (rel in DATA_FILES and rel not in LAZY_DATA) or rel == 'excel_source_library/versions/manifest.json')
         return sync(root)
     except Exception as exc:  # noqa: BLE001
         _state['lastError'] = str(exc)[:300]

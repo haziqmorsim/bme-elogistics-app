@@ -226,7 +226,11 @@ function refreshLibraryInfo(){
  LIB_INFO_LOADING=api('/templates').then(index=>{LIB_INFO=new Map((index.templates||[]).map(t=>[t.id,t]));LIB_INFO_AT=Date.now();QT.prefetched={index,at:LIB_INFO_AT};if(!$('#quoteLibrary').hidden)renderLibrary();}).catch(()=>{}).finally(()=>{LIB_INFO_LOADING=null;});
  return LIB_INFO_LOADING;
 }
-async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));renderLibrary();refreshLibraryInfo();}catch(e){online=false;items=[];renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
+// 1C42: the work orders made from each quotation, for the library (one small list)
+let LIB_WOS=new Map();
+async function loadLibraryWos(){try{const r=await fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'});if(!r.ok)return;const d=await r.json();
+ const m=new Map();for(const o of d.orders||[]){const id=o.source&&o.source.id;if(id){if(!m.has(id))m.set(id,[]);m.get(id).push(o)}}LIB_WOS=m;if(!$('#quoteLibrary').hidden)renderLibrary()}catch(_){}}
+async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));renderLibrary();refreshLibraryInfo();loadLibraryWos();}catch(e){online=false;items=[];renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
 function normalizedQuotationSearch(value){return String(value??'').toLowerCase().replace(/[\s_-]+/g,'');}
 // V1C·12: the page head carries the same figure ribbon as the other modules — quotations by status, one click filters
 function paintQuoteKpis(){const el=document.getElementById('quoteKpis');if(!el)return;const cur=$('#libraryStatus').value;const by=s=>items.filter(x=>(x.status||'Preparing')===s).length;
@@ -235,7 +239,7 @@ function paintQuoteKpis(){const el=document.getElementById('quoteKpis');if(!el)r
  if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('click',e=>{const b=e.target.closest('[data-kpi-status]');if(!b)return;const sel=$('#libraryStatus');sel.value=sel.value===b.dataset.kpiStatus?'':b.dataset.kpiStatus;renderLibrary()})}}
 function renderLibrary(){const q=$('#librarySearch').value.trim().toLowerCase();const normalizedQ=normalizedQuotationSearch(q);const status=$('#libraryStatus').value;const results=items.filter(x=>{
  if(status&&(x.status||'Preparing')!==status)return false;
- const info=LIB_INFO.get(x.id);const fields=[x.quotationNumber,x.project,x.destination,x.customer,x.status,...(info?[(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]:[])];
+ const info=LIB_INFO.get(x.id);const fields=[x.quotationNumber,x.project,x.destination,x.customer,x.status,...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),...(info?[(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]:[])];
  return !q||fields.some(v=>String(v??'').toLowerCase().includes(q))||
   (normalizedQ&&fields.some(v=>normalizedQuotationSearch(v).includes(normalizedQ)));
 });
@@ -249,7 +253,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>';const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`})()}</td>
  <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}${x.distanceKm?` · <b class="q-km" title="${x.routeMode==='road+sea'||x.routeMode==='sea'?'Road + sea distance':'Road distance'}">${Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:1})} km${x.routeMode&&x.routeMode!=='road'?' · sea':''}</b>`:''}</small></td>
  <td class="quotation-numeric">${suppliers}</td><td class="quotation-numeric">${sections}</td>
- <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ COO Reviewed</span>`:''}</td>
+ <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ COO Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
  <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled quotation')}">Open / Edit</button><button type="button" data-copy="${esc(x.id)}" aria-label="Duplicate ${esc(x.project||'Untitled quotation')}">Duplicate</button><button type="button" class="danger" data-del="${esc(x.id)}" aria-label="Delete ${esc(x.project||'Untitled quotation')}" hidden>Delete</button></div></td>
