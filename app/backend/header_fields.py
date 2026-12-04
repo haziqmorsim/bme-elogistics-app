@@ -312,8 +312,13 @@ def read_crop_variants(crop, whitelist=None):
     # 1C23: the six readings run side by side (each Tesseract is its own single-threaded process) — the same
     # readings in the same order, in a third of the time; fewer side by side inside a multi-page batch worker
     side = 2 if os.environ.get('BM_OCR_PREFETCH') == '0' else 3
+    # 1C50: three readings first; when all three read the same, the other three would only repeat it — the three are
+    # counted twice (the same weight in the vote as six agreeing readings) and three Tesseract runs are saved
     with ThreadPoolExecutor(max_workers=side) as pool:
-        got = list(pool.map(one, ((3, 0), (4, 0), (3, 3), (4, 3), (2, 3), (4, 5))))
+        first = list(pool.map(one, ((3, 0), (4, 0), (3, 3))))
+        if all(first) and len({re.sub(r'\s+', '', x.upper()) for x in first}) == 1:
+            return first + first
+        got = first + list(pool.map(one, ((4, 3), (2, 3), (4, 5))))
     return [x for x in got if x is not None]
 
 

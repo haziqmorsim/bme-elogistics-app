@@ -273,7 +273,7 @@ except ai_agent.AIUnavailable:
 os.environ.pop('ANTHROPIC_API_KEY', None)
 check('no key → not configured (local engine answers)', not ai_agent.configured() or bool(ai_agent._file_value('ANTHROPIC_API_KEY')))
 st = ai_agent.status()
-check('status never shows the key', 'test-key' not in json.dumps(st) and set(st) == {'claude', 'claudeModel', 'provider', 'aiProvider'}, st)
+check('status never shows the key', 'test-key' not in json.dumps(st) and set(st) == {'claude', 'claudeModel', 'claudeFastModel', 'provider', 'aiProvider'}, st)
 src = (ROOT / 'server.py').read_text(encoding='utf-8')
 check('server: Claude first, local engine as the fallback', 'ai_agent.ask(ctx,question' in src and "ai_notice" in src and '_AIContext' in src)
 

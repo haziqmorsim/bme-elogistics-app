@@ -69,7 +69,7 @@ const Q=window.BMQuoteDoc,B3=window.BM3D;let n=0;const ok=(c,m)=>{assert(c,m);n+
 
 // ── fresh tokens for every file changed in this round
 {const idx=read('index.html'),vh=read('invoice_verification.html'),qh=read('quotation_workbench.html'),sp=read('quotation_packing_list.html'),view=read('packing_view.js');
- for(const f of['bm3d.js','bm3d_cine.js','journey_flow3d.js','invoice_workbench.js','packing_view.js'])ok(new RegExp(f.replace('.','\\.')+'\\?v=1C(?:1[3-9]|[23]\\d)\\b').test(idx),'index.html loads a fresh '+f);
+ for(const f of['bm3d.js','bm3d_cine.js','journey_flow3d.js','invoice_workbench.js','packing_view.js'])ok(new RegExp(f.replace('.','\\.')+'\\?v=1C(?:1[3-9]|[2-9]\\d)\\b').test(idx),'index.html loads a fresh '+f);
  for(const p of['login.html','register.html','forgot-password.html'])ok(/\/bm3d\.js\?v=1C(?:1[3-9]|[2-9]\d)\b/.test(read(p))&&/\/bm3d_cine\.js\?v=1C(?:1[3-9]|[2-9]\d)\b/.test(read(p))&&/\/bm_auth_v164\.css\?v=1C(?:1[3-9]|[2-9]\d)\b/.test(read(p)),p+' loads fresh files');
  ok(/invoice_verification\.js\?v=1C(1[3-9]|[2-9]\d)\b/.test(vh)&&/bm_verification_v132\.css\?v=1C(1[3-9]|2\d)\b/.test(vh),'AI Verification loads fresh files');
  ok(/quote_doc_parser\.js\?v=1C(?:1[3-9]|[2-9]\d)\b/.test(qh),'the quotation page loads the fresh reader');

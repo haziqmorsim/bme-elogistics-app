@@ -43,7 +43,7 @@ check('manager may withdraw the approval', "stage.includes('Manager Approved')" 
 check('status line explains the wait', 'waiting for the invoice' in wbjs)
 check('COO cannot edit a quotation waiting for the invoice', "if now_status=='Manager Approved':" in srv)
 check('manager is told it waits for the invoice (no COO Outlook draft)', 'Approved by the manager — waiting for the invoice' in wbjs)
-check('cache bumped', re.search(r'quotation_workbench.js\?v=1C(?:2[3-9]|3\d)', wbhtml) and re.search(r'invoice_verification.js\?v=1C(?:2[3-9]|3\d)', read('web/invoice_verification.html')))
+check('cache bumped', re.search(r'quotation_workbench.js\?v=1C(?:2[3-9]|[3-9]\d)', wbhtml) and re.search(r'invoice_verification.js\?v=1C(?:2[3-9]|[3-9]\d)', read('web/invoice_verification.html')))
 
 # ── static: Add to Journey parity with Invoice Intelligence ──
 api = read('backend/invoice_api.py')
@@ -154,3 +154,5 @@ else:
     print('SKIP database checks (set BM_V157A_DB_TESTS=1 with a TEST database)')
 
 print(f'V1C23 INVOICE FINALIZE TESTS: {passed} passed, {failed} failed')
+# 1C50: a failed check fails the run (it used to print and exit 0)
+raise SystemExit(1 if failed else 0)

@@ -1026,6 +1026,99 @@ def _near(a,b):
  if a is None or b is None:return False
  x,y=f'{a:.2f}',f'{b:.2f}'
  return x==y or (len(x)==len(y) and sum(i!=j for i,j in zip(x,y))==1)
+def _digits_apart(tok,value):
+ """how many printed characters an amount cell differs from a value (a cell read "07,50" against 97.50 = 1);
+ None when the cell is not an amount at all"""
+ t=str(tok or '').strip('«»“”"\'.,;:|~—-_*©=%/')
+ t=re.sub(r'^[$S]','5',t)
+ m=re.fullmatch(r'(\d{1,3}(?:,\d{3})+|\d+)[.,](\d{2})',t) or re.fullmatch(r'(\d+)(\d{2})',t) if re.fullmatch(r'[\d,.]+',t) else None
+ if not m:return None
+ a=m.group(1).replace(',','')+m.group(2)
+ b='%d%02d'%(int(value),int(round((value-int(value))*100)))
+ if len(a)==len(b):return sum(i!=j for i,j in zip(a,b))
+ if abs(len(a)-len(b))==1:   # a digit lost or added in front ("0683" for "9683" is a misread; "683" a loss)
+  s1,s2=(a,b) if len(a)<len(b) else (b,a)
+  return 1+sum(i!=j for i,j in zip(s1,s2[1:]))
+ return 9
+
+
+def _row_consensus(fee,toks,kx,kr,rate,tax,inc):
+ """1C50: the tax columns of a row disagree with every single rule above (on a 1-bit scan two of its cells are often
+ misread: 100.00 / 9.00 / 109.00 for 100.00 / 6.00 / 106.00, or the 6 % read as 8 %). Every NET the row could mean
+ (the amount cell, quantity × unit price, incl. tax − tax, tax ÷ rate, each also with one misread digit) is set against
+ all the row's cells at the printed rate — and at 6 % when the printed rate looks like a misread 6 (8 % or 5 %).
+ A NET is taken only when the cells clearly agree on it: two cells exactly and none more than two characters off, or
+ one exactly and every other cell at most one character off — and it fits the row much better than what was read.
+ Otherwise the row is left as read."""
+ try:
+  if kr is None:return fee
+  nums=[(k,_cell(t)) for k,t in enumerate(toks)]
+  before=[(k,v) for k,v in nums if k<kr and v is not None]
+  kx2=kx if kx is not None else (before[-1][0] if before else None)
+  ex_tok=toks[kx2] if kx2 is not None else None
+  after_toks=[toks[k] for k,v in nums if k>kr and v is not None][:2]
+  if len(after_toks)<2:return fee
+  tax_tok,inc_tok=after_toks
+  pairs=[(q,p) for q,p in _qty_price_pairs(toks,kx2 if kx2 is not None else kr) if q and p]
+  price_toks={}
+  for k,t in enumerate(toks[:kx2 if kx2 is not None else kr]):
+   v=_cell(t)
+   if v is not None:price_toks[round(v,2)]=t
+  rates=[rate]+([6.0] if rate in (5.0,8.0) else [])
+  def variants(v):
+   out={round(v,2)}
+   txt=f'{v:.2f}'
+   for i,ch in enumerate(txt):
+    if not ch.isdigit():continue
+    for d in '0123456789':
+     if d!=ch:
+      try:out.add(round(float(txt[:i]+d+txt[i+1:]),2))
+      except ValueError:pass
+   return out
+  cands=set()
+  ex=_cell(ex_tok) if ex_tok else None
+  for v in ([ex] if ex is not None else [])+[q*p for q,p in pairs]+([inc-tax] if tax is not None and inc is not None else []):
+   if v and v>0:cands|=variants(v)
+  for rt in rates:
+   r=rt/100
+   if not r:continue
+   for t in (variants(tax) if tax else ()):
+    n=round(t/r,2)
+    if abs(n*r-t)<.006:cands.add(n)
+   for c in (variants(inc) if inc else ()):
+    n=round(c/(1+r),2)
+    if abs(n+round(n*r,2)-c)<.006:cands.add(n)
+  def score(n,rt):
+   r=rt/100;t=round(n*r,2);cells=[]
+   if ex_tok is not None:cells.append(_digits_apart(ex_tok,n))
+   cells.append(_digits_apart(tax_tok,t));cells.append(_digits_apart(inc_tok,round(n+t,2)))
+   cells=[c for c in cells if c is not None]
+   unit=min((_digits_apart(price_toks.get(round(p,2)),n/q) for q,p in pairs if abs(n/q-round(n/q,2))<1e-6 and price_toks.get(round(p,2))),default=None,key=lambda x:9 if x is None else x)
+   exact=sum(c==0 for c in cells)+(1 if unit==0 else 0)
+   cost=sum(cells)+(0.5*min(unit,2) if unit is not None else 0)
+   return cost,exact,max(cells) if cells else 9
+  best=None
+  for n in cands:
+   if not 0<n<10_000_000:continue
+   for rt in rates:
+    cost,exact,worst=score(n,rt)
+    strong=(exact>=2 and worst<=2) or (exact>=1 and worst<=1)
+    if rt!=rate and exact<2:strong=False
+    if strong and (best is None or (cost,-exact)<(best[0],-best[1])):best=(cost,exact,n,rt)
+  if best is None:return fee
+  old=fee.get('netRM')
+  if old is not None:
+   oc=min(score(float(old),rt)[0] for rt in rates)
+   if abs(float(old)-best[2])<.006 or oc<best[0]+2:return fee   # what was read fits (nearly) as well: kept
+  net,rt=best[2],best[3]
+  fee.setdefault('warnings',[]).append(f'NET RM {net:,.2f} taken from the row\'s cells agreeing ({best[1]} read exactly, {rt:g} % tax); OCR read {old} — check the PDF')
+  fee['netRM']=round(net,2)
+  if rt:fee['sstRM']=round(net*rt/100,2);fee['grossRM']=round(net+fee['sstRM'],2)
+  return fee
+ except Exception:
+  return fee
+
+
 def tax_tail_fix(fee):
  """1C23: rows that end "Amount(ex tax)  rate %  tax  Amount(inc tax)  SST-SV" (Unimaju and similar). On a 1-bit scan
  one of the three amounts is often misread (583.00 → 683.00) or a tick wipes it. The tax at the printed rate ties the
@@ -1048,7 +1141,7 @@ def tax_tail_fix(fee):
  rate=float(m.group(1)) if m.group(1) else float(m.group(2))/100 if m.group(2) else 6.0
  after=[(kk,v) for kk,v in nums if kk>kr]
  tax,inc=after[0][1],after[1][1]
- if rate not in (0.0,5.0,6.0,8.0,10.0):return fee
+ if rate not in (0.0,5.0,6.0,8.0,10.0):return _row_consensus(fee,toks,None,kr,6.0,tax,inc)
  r=rate/100
  ex=None;kx=None
  before=[(kk,v) for kk,v in nums if kk<kr]
@@ -1082,7 +1175,7 @@ def tax_tail_fix(fee):
    score=(_near(n,ex),_near(t,tax),_near(round(n+t,2),inc))
    exact=(abs(n-ex)<.006,abs(t-tax)<.006,abs(n+t-inc)<.011)
    if score[0] and sum(score)>=2 and (sum(score)==3 or any(exact)):net=n;how=f'quantity {qty:g} × unit price {price:,.2f}';break
- if net is None:return fee
+ if net is None:return _row_consensus(fee,toks,kx,kr,rate,tax,inc)
  old=fee.get('netRM')
  if old is None or abs(float(old)-net)>.011:
   fee.setdefault('warnings',[]).append(f'NET RM {net:,.2f} taken from the row\'s tax columns ({how or "NET × rate = tax"}, {rate:g} %); OCR read {old} — check the PDF')
@@ -3079,6 +3172,29 @@ def same_ref_read(a,b):
  return prev[-1]<=(2 if min(len(a),len(b))>=8 else 1)
 
 
+def _adopt_reread_text(i,method,parsed,hr):
+ """1C50: the 300 dpi re-read (running text, and rows rebuilt from word positions) read the supplier's way, as a
+ clearer read of a weak page. Adopted under the rescue read's rule: it confirms more amounts and does not conflict
+ with the supplier or invoice number already read — never mixed into a weaker read."""
+ best=None
+ for label,body in (('running text',hr.get('text')),('rows from word positions','\n'.join(hr.get('pos') or []))):
+  if not body or len(str(body).strip())<50:continue
+  try:
+   cand=parse_page(i+1,body,method+' + 300 dpi re-read ('+label+')')
+  except Exception:
+   continue
+  if best is None or _read_quality(cand)>_read_quality(best):best=cand
+ if best is None:return parsed
+ same=((not parsed.get('supplierShort') or not best.get('supplierShort') or parsed.get('supplierShort')==best.get('supplierShort')) and
+       (not parsed.get('invoiceRef') or not best.get('invoiceRef') or same_ref_read(parsed.get('invoiceRef'),best.get('invoiceRef'))))
+ if same and _read_quality(best)>_read_quality(parsed):
+  for name in ('invoiceRef','supplier','supplierShort','supplierEvidence','invoiceRefEvidence'):
+   if not best.get(name) and parsed.get(name):best[name]=parsed[name]
+  best.setdefault('ocrWarnings',[]).append('Clearer 300 dpi read selected; verify each fee NET against the PDF')
+  return best
+ return parsed
+
+
 def _rescue_read(page,i,method,parsed):
  """V1C: after every other pass the page is still incomplete (a NET missing, too few lines, no invoice number):
  one cleaner read at 300 dpi, straightened and sharpened. Adopted only when it confirms more amounts and does not
@@ -3600,12 +3716,24 @@ def scan_pdf(blob,page_spec='',ocr=True):
    # V1C: still incomplete after every pass (blurred, small, slightly turned or heavily compressed scans)
    # 1C26: no extra 300 dpi read when the supplier's own rows already add up to the printed total (it could not
    # change them) — tested on 97 real and 36 simulated pages: identical results
+   # 1C50: the 300 dpi re-read below (header and table check) is read here, once, when the page is still weak — and
+   # its own readings are tried first as the clearer read; the two extra 300 dpi reads follow only if still needed
+   _hr=None;_hr_done=False
    if method.startswith('Tesseract') and _read_weak(parsed) and not (
            parsed.get('invoiceRef') and _table_already_proved(parsed,text,vendor_only=True)):
-    try:
-     parsed=_rescue_read(page,i,method,parsed)
-    except Exception as exc:
-     parsed.setdefault('ocrWarnings',[]).append('300 dpi read unavailable: '+str(exc)[:90])
+    if not _os.environ.get('BM_NO_REREAD'):
+     try:
+      import page_reread
+      _hr_done=True;_hr=page_reread.read(page,normalized)
+      parsed=_adopt_reread_text(i,method,parsed,_hr)
+     except Exception as _reread_error:
+      _hr=None
+      parsed.setdefault('ocrWarnings',[]).append('300 dpi re-read unavailable: '+type(_reread_error).__name__)
+    if _read_weak(parsed) and not (parsed.get('invoiceRef') and _table_already_proved(parsed,text,vendor_only=True)):
+     try:
+      parsed=_rescue_read(page,i,method,parsed)
+     except Exception as exc:
+      parsed.setdefault('ocrWarnings',[]).append('300 dpi read unavailable: '+str(exc)[:90])
    apply_stamp_project_candidate(parsed,parsed.get('fullText',''),'final selected OCR page '+str(i+1))
    # Last pass wins only for the exact PDF hash, with user-provided source
    # references. An alternate OCR retry may have distorted invoice digits.
@@ -3914,11 +4042,10 @@ def scan_pdf(blob,page_spec='',ocr=True):
         parsed.setdefault('ocrWarnings',[]).append('WHM row NET discrepancy between OCR passes; verify original PDF')
    # V1C·21: last word on every page — the charge table must add up to the printed total. When the vendor readers
    # (and their extra passes) missed rows or amounts, the generic table reader (text, then word positions) takes over.
-   _hr=None
-   if method.startswith('Tesseract') and not _os.environ.get('BM_NO_REREAD'):
+   if method.startswith('Tesseract') and not _os.environ.get('BM_NO_REREAD') and not (_hr_done and _hr is None):
     try:
      import page_reread
-     _hr=page_reread.read(page,normalized)
+     if _hr is None:_hr=page_reread.read(page,normalized)
      _first=[normalized(x) for x in str(text or '').splitlines() if normalized(x)]
      _changed=page_reread.improve_header(parsed,_hr,_first,detect_supplier,detect_invoice_ref,detect_dates)
      if _changed:parsed.setdefault('ocrWarnings',[]).append('300 dpi re-read corrected: '+', '.join(_changed))

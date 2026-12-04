@@ -749,10 +749,12 @@ def _cookie_flags(headers):
 class _AIContext:
     """1C27: what Ask AI's tools may read for one signed-in person (loaded once per question, only when asked)."""
     def __init__(self,user,classic):
-        self.user=user;self._classic=classic;self._cache={}
+        self.user=user;self._classic=classic;self._cache={};self._lock=threading.Lock()
     def _get(self,key,fn):
-        if key not in self._cache:self._cache[key]=fn()
-        return self._cache[key]
+        # 1C50: the AI may run two or three look-ups side by side — each source is still loaded once
+        with self._lock:
+            if key not in self._cache:self._cache[key]=fn()
+            return self._cache[key]
     def can(self,module):
         try:return access.allowed(self.user,module,'view')
         except Exception:return False
@@ -775,6 +777,26 @@ class _AIContext:
             except Exception:return []
         return self._get('packing%d'%bool(with_packages),load)
     def classic(self,question):return self._classic(question)
+    # 1C50: work orders and transport requests for the AI (the same lists the pages show)
+    def work_orders(self):
+        def load():
+            try:
+                import workorders
+                return workorders.list_orders()
+            except Exception:return []
+        return self._get('workorders',load)
+    def work_order(self,wo_id):
+        try:
+            import workorders
+            return workorders.get(wo_id)
+        except Exception:return None
+    def trips(self):
+        def load():
+            try:
+                import trip_requests
+                return trip_requests.list_trips(500)
+            except Exception:return []
+        return self._get('trips',load)
     def stage_guide(self):
         def load():
             out={}

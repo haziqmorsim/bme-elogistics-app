@@ -16,11 +16,11 @@ const seg=(p,a,b)=>c01((p-a)/(b-a)),L3=(a,b,k)=>[lerp(a[0],b[0],k),lerp(a[1],b[1
 /* one brand colour on a white world */
 const C={blue:'#1f50c2',blue2:'#3368da',navy:'#1d2942',white:'#f5f7f9',paper:'#e4e8ec',light:'#e1e6eb',concrete:'#d7dce1',gray:'#bac2ca',mid:'#8f98a2',
   dark:'#4b525a',ink:'#2b3037',glass:'#2f3740',road:'#cfd5db',warm:'#ffd88c',wood:'#c99b62',steel:'#d3d9df',
-  grass:['#b4daa6','#a6d297','#bfe0b3','#9ccb8e'],teal:['#2fb39b','#27a08a','#3cc4a8','#35ad94'],palm:['#3f9d5e','#4aab68','#378f55'],sand:'#efe5cb'};
-const THEMES={day:{theme:{bg:'#dfe7ee',fog:'#e2e9f0',fogSun:'#eef0ee',hor:'#eef3f7',fogNear:900,fogFar:4200,sky:'#f4f8fc',gnd:'#a9b3be',
-   light:[-.46,.82,-.36],lightC:'#fff7ea',lightK:.66,rim:0,rimC:'#ffffff',spec:.2,bloom:.16,emisBoost:1,pbr:true,metal:.04,rough:.72,detail:0,panel:4,ao:.28,
-   grade:{exposure:1.16,contrast:1.12,sat:1.14,lift:[.008,.011,.018],gain:[1,1,1]},vignette:.14,grain:.01,
-   shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.5},cine:{ca:0,flare:0,letter:0,rays:0,tilt:.42,tiltC:.5,tiltW:.25}}}};
+  grass:['#b4daa6','#a6d297','#bfe0b3','#9ccb8e'],teal:['#2fac90','#25987f','#3cbf9f','#47a982'],palm:['#3f9d5e','#4aab68','#378f55'],sand:'#efe5cb'};
+const THEMES={day:{theme:{bg:'#dfe7ee',fog:'#e2e9f0',fogSun:'#eef0ee',hor:'#eef3f7',fogNear:1100,fogFar:4600,sky:'#f4f8fc',gnd:'#a9b3be',
+   light:[-.46,.82,-.36],lightC:'#fff5e4',lightK:.7,rim:0,rimC:'#ffffff',spec:.22,bloom:.16,emisBoost:1,pbr:true,metal:.04,rough:.72,detail:0,panel:4,ao:.34,
+   grade:{exposure:1.1,contrast:1.17,sat:1.12,lift:[.006,.009,.016],gain:[1,1,1]},vignette:.16,grain:.01,
+   shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.6},cine:{ca:0,flare:0,letter:0,rays:0,tilt:.34,tiltC:.5,tiltW:.27}}}};
 
 /* ── shapes ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 // a faceted blob (icosphere with flat faces): tree crowns, hills of the islands, bushes
@@ -102,7 +102,7 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
    for(const [x0,x1] of[[480,700],[1145,1390]]){B.box(x1-x0,3.0,.8,{x:(x0+x1)/2,y:-3.0,z:40.2,c:'#9ba4ad'});for(let x=x0+6;x<x1;x+=12){B.box(.9,1.6,.5,{x,y:-2.2,z:40.75,c:C.ink});B.cyl(.35,.6,{seg:8,x:x+6,y:0,z:38.8,c:C.dark})}}
    std(B.build(),{rough:.85});}
   // the sea: bright, rippled, light cells drifting
-  {const sea=add(eng.mesh(G.plane(9000,9000,60,60),{type:'water',deep:'#1d6fc9',shallow:'#3f98e6',skyC:'#d6ebff',amp:0,spec:.55,glitter:.25,micro:.7,microS:.8,cells:1,cellS:.055}));sea.position=[800,-1.1,0];sea.order=-8;
+  {const sea=add(eng.mesh(G.plane(9000,9000,60,60),{type:'water',deep:'#1d6fc9',shallow:'#3f98e6',skyC:'#d6ebff',amp:0,spec:.55,glitter:.25,micro:.7,microS:.8,cells:.5,cellS:.055}));sea.position=[800,-1.1,0];sea.order=-8;
    // white foam along the quays and the beaches
    const F=new BM3D.Builder();for(const [x0,x1] of[[480,700],[1145,1390]])F.box(x1-x0,.06,2.2,{x:(x0+x1)/2,y:-.98,z:42,c:'#ffffff',e:.75});
    for(const [x0,x1,z] of[[-330,470,210],[1395,2050,210]])F.box(x1-x0,.06,3,{x:(x0+x1)/2,y:-.98,z:z+2,c:'#ffffff',e:.6});
@@ -395,12 +395,13 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
     {t:2/6,k:'03',title:'Port Klang',sub:'Lifted on board'},{t:3/6,k:'04',title:'Ocean',sub:'Across the sea'},{t:4/6,k:'05',title:'Arrival',sub:'Discharged onto the trailer'},{t:5/6,k:'06',title:'Site',sub:'Set down on its foundation'}];
   function camera(k){K=c01(k);inOverview=false;const i=Math.min(5,Math.floor(K*N+1e-9)),p=K*N-i;shot=i;const s=story(K);
     if(i===0)return at([-42+p*14,0,-24],236,-.04);
-    if(i===1){const tg=[lerp(270,s.tA[0],.55),0,lerp(-6,s.tA[2],.55)];return at(tg,265,.03)}
+    if(i===1){const tg=[lerp(270,s.tA[0],.82),0,lerp(-6,s.tA[2],.82)];return at(tg,240,.03)}
     if(i===2)return at([590+p*6,6,10],300,-.05);
     if(i===3)return at([s.ship[0]+6,0,s.ship[2]-34],310,.05);
     if(i===4)return at([1275+p*6,4,10],250,-.04);
     return at([1572+p*8,0,-24],215,.06)}
-  function overview(t){K=K>.9?1:0;inOverview=true;return at([150+Math.sin(t*.05)*40,0,-30],640,Math.sin(t*.04)*.08)}
+  // 1C50: the opening shot looks over the hills to Port Klang and the sea (the title sits over the quiet hills, bottom left)
+  function overview(t){K=K>.9?1:0;inOverview=true;return at([420+Math.sin(t*.05)*30,0,-30],760,Math.sin(t*.04)*.06)}
   return{grp,chapters,cuts:[],update,camera,overview,loop:60,shot:()=>shot,day:true,glide:true,_story:story}}
 
 BM3D.cine=Object.assign(BM3D.cine||{},{diorama,DIORAMA:THEMES});

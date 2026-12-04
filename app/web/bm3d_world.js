@@ -24,13 +24,13 @@ W.themes={
   dark:{bg:'#050b14',fog:'#050b14',fogNear:70,fogFar:260,sky:'#486a88',gnd:'#0a1320',light:[-.5,.85,.35],lightC:'#fff1de',lightK:1.0,rim:.5,rimC:'#3fd6ff',spec:.22,bloom:.95,emisBoost:1.55,
     ground:'#07111c',grid:'#13405a',grid2:'#1d7da0',platform:'#132131',platform2:'#1a2b3d',label:'dark'},
   cine:{bg:'#141c2b',fog:'#26324a',fogSun:'#d08f5c',hor:'#a07257',fogNear:95,fogFar:380,sky:'#5d7290',gnd:'#1c222a',
-    sea:{deep:'#030d18',shallow:'#0a2638',sky:'#c98a5e'},light:[-.55,.52,.66],lightC:'#ffd8b0',lightK:1.6,rim:.14,rimC:'#ffb27a',spec:.7,bloom:.7,emisBoost:1.35,
-    pbr:true,metal:.32,rough:.55,detail:.6,panel:1.1,grade:{exposure:1.42,contrast:1.05,sat:.92,lift:[.022,.026,.036],gain:[1.04,1,.95]},vignette:.24,grain:.03,
-    ground:'#1e242c',grid:'#2b333d',grid2:'#3b4755',platform:'#353c46',platform2:'#3f4751',label:'dark'},
+    sea:{deep:'#04162a',shallow:'#0c3552',sky:'#c98a5e'},light:[-.55,.52,.66],lightC:'#ffd8b0',lightK:1.6,rim:.18,rimC:'#ffb27a',spec:.75,bloom:.72,emisBoost:1.35,
+    pbr:true,metal:.32,rough:.55,detail:.6,panel:1.1,grade:{exposure:1.36,contrast:1.13,sat:1.02,lift:[.016,.02,.032],gain:[1.04,1,.96]},vignette:.24,grain:.03,
+    ground:'#1e242c',grid:'#2b333d',grid2:'#3b4755',platform:'#424b5b',platform2:'#4f596b',label:'dark'},
   /* V1C·16: the same islands on a bright day — the Journey stage in the light app theme */
   cineDay:{bg:'#d6eafb',fog:'#d4e8f8',fogSun:'#fff1d6',hor:'#eef7ff',fogNear:170,fogFar:640,sky:'#a9d2f5',gnd:'#d3dde8',
-    sea:{deep:'#064f86',shallow:'#1d9ccc',sky:'#cfe8ff'},light:[-.45,.78,.42],lightC:'#fff7ea',lightK:1.7,rim:.18,rimC:'#cfeaff',spec:.55,bloom:.3,emisBoost:1.0,
-    pbr:true,metal:.26,rough:.55,detail:.6,panel:1.1,grade:{exposure:1.26,contrast:1.1,sat:1.12,lift:[.012,.014,.02],gain:[1,1.01,1.03]},vignette:.08,grain:.01,
+    sea:{deep:'#063f78',shallow:'#1789bf',sky:'#cfe8ff'},light:[-.45,.78,.42],lightC:'#fff7ea',lightK:1.7,rim:.18,rimC:'#cfeaff',spec:.6,bloom:.3,emisBoost:1.0,
+    pbr:true,metal:.26,rough:.55,detail:.6,panel:1.1,grade:{exposure:1.17,contrast:1.15,sat:1.08,lift:[.01,.012,.018],gain:[1,1.01,1.03]},vignette:.1,grain:.01,
     ground:'#d9e4ee',grid:'#b9cbdc',grid2:'#93b3cf',platform:'#c9d6e4',platform2:'#dbe5ef',label:'light',day:true},
   light:{bg:'#e9f0f6',fog:'#e9f0f6',fogNear:90,fogFar:300,sky:'#ffffff',gnd:'#8fa1b3',light:[-.5,.85,.35],lightC:'#ffffff',lightK:.92,rim:.32,rimC:'#0ea5c6',spec:.18,bloom:.42,emisBoost:1.05,
     ground:'#dfe8f0',grid:'#b5c7d6',grid2:'#7fa6c2',platform:'#c8d5e1',platform2:'#dbe5ee',label:'light'}

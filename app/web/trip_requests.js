@@ -620,5 +620,5 @@ function bind(){
   host.addEventListener('drop',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(!dz)return;e.preventDefault();dz.classList.remove('over');const fs=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(fs.length)addFiles(fs)});
   host.addEventListener('keydown',e=>{const dz=e.target.closest&&e.target.closest('[data-drop]');if(dz&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dz.querySelector('[data-files]')?.click()}});
 }
-window.BMTripRequests={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false,context:()=>host?context():null};
+window.BMTripRequests={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false,context:()=>host?context():null,open:id=>{if(!host||!(S.trips||[]).some(x=>x.id===id))return null;openTrip(id);return true}};   // null until the list is loaded
 })();

@@ -70,9 +70,9 @@ w.update(1);w.update(30);ok(true,'the map animates (traffic, ships, cranes) with
  ok(/@media \(max-width:820px\)\{#bmIntro\.day \.bmi-veil/.test(css),'phones get a stronger backdrop behind the words')}
 
 // ── fresh files
-{const idx=read('index.html');const i1=idx.indexOf('bm3d_cine.js?v='),i2=idx.search(/bm3d_diorama\.js\?v=1C(?:1[4-9]|2\d)/);
+{const idx=read('index.html');const i1=idx.indexOf('bm3d_cine.js?v='),i2=idx.search(/bm3d_diorama\.js\?v=1C(?:1[4-9]|[2-9]\d)/);
  ok(i1>0&&i2>i1,'the map loads after the film it extends');
- ok(/bm_intro\.js\?v=1C(?:1[4-9]|2\d)\b/.test(idx)&&/bm_intro\.css\?v=1C(?:1[4-9]|2\d)\b/.test(idx)&&/bm3d\.js\?v=1C(?:1[4-9]|2\d)\b/.test(idx),'fresh intro and engine files');
+ ok(/bm_intro\.js\?v=1C(?:1[4-9]|[2-9]\d)\b/.test(idx)&&/bm_intro\.css\?v=1C(?:1[4-9]|2\d)\b/.test(idx)&&/bm3d\.js\?v=1C(?:1[4-9]|2\d)\b/.test(idx),'fresh intro and engine files');
  ok(/第 14 版（1C14）/.test(read('../docs/CHANGELOG_zh.txt')),'README explains round 14')}
 
 console.log(`V1C14 JS TESTS: ${n} passed, 0 failed (largest boiler step ${worst.toFixed(1)} m, ${verts} vertices)`);

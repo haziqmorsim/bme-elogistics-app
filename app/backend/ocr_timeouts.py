@@ -9,6 +9,9 @@ import functools
 import os
 
 _DONE = []
+# 1C50: Tesseract's second look at a weak line as white-on-black text costs 10–25 % of a read; BM_OCR_NO_INVERT=1 skips
+# it. Off by default: on the 43-page test bundle it lost two amounts (98.2 % → 97.2 %) for 5 % less time.
+_NO_INVERT = os.environ.get('BM_OCR_NO_INVERT') == '1'
 
 
 def factor():
@@ -37,6 +40,14 @@ def install():
             t = kwargs.get('timeout')
             if isinstance(t, (int, float)) and t > 0:
                 kwargs['timeout'] = t * k
+            if _NO_INVERT and _fn.__name__ != 'image_to_osd':
+                cfg = kwargs.get('config', args[1] if len(args) > 1 and isinstance(args[1], str) else '') or ''
+                if 'tessedit_do_invert' not in cfg:
+                    cfg = (cfg + ' -c tessedit_do_invert=0').strip()
+                    if len(args) > 1 and isinstance(args[1], str):
+                        args = (args[0], cfg) + tuple(args[2:])
+                    else:
+                        kwargs['config'] = cfg
             return _fn(*args, **kwargs)
         scaled._bm_scaled = True
         setattr(pytesseract, name, scaled)

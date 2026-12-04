@@ -74,9 +74,10 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         check('paged read: a few queries per page, not per row', n_paged <= pages * 15, (n_paged, before))
         check('full read: a few queries', n_full <= 6, n_full)
         key = lambda r: (r.get('source_sheet'), r.get('row_key'))
-        a = {key(r): (r.get('service_code'), r.get('classification_status'), r.get('project_no')) for r in paged}
+        # the assistant's read keeps one row per lorry trip (land.one_row_per_trip); the paged list keeps every Excel row
+        a = {key(r): (r.get('service_code'), r.get('classification_status'), r.get('project_no')) for r in land.one_row_per_trip([dict(r) for r in paged])}
         b = {key(r): (r.get('service_code'), r.get('classification_status'), r.get('project_no')) for r in full}
-        check('paged and full reads give the same rows and classifications', a == b and len(a) == before, (len(a), len(b), before))
+        check('paged and full reads give the same rows and classifications', a == b and len(paged) == before, (len(a), len(b), len(paged), before))
     import server
     s1 = server._cost_history_signature()
     check('signature readable', s1 and '?' not in s1.split(';')[0], s1)
@@ -110,3 +111,5 @@ else:
     print('SKIP database checks (set BM_V157A_DB_TESTS=1 with a TEST database)')
 
 print(f'V1C23 HISTORY SPEED TESTS: {passed} passed, {failed} failed')
+# 1C50: a failed check fails the run (it used to print and exit 0)
+raise SystemExit(1 if failed else 0)

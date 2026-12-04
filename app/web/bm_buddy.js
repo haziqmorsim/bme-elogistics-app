@@ -96,8 +96,8 @@ const askKey=(c)=>c.view==='quotation'?(c.facts&&c.facts.openQuotation?'quotatio
   :c.view==='verification'?(c.facts&&c.facts.openReview?'verification':'verificationList'):(ASK[c.view]?c.view:'any');
 
 // ── markdown → safe HTML (escaped first; record references become buttons) ────────────────────────────────────────
-const REF_RX=/\[((?:fee|quote|review|packing):[\w-]{1,64})\]/g;
-function refChip(ref,refs){const label=(refs&&refs[ref])||ref;const kind=ref.split(':')[0];const icon={fee:'₨',quote:'◇',review:'✓',packing:'▤'}[kind]||'•';
+const REF_RX=/\[((?:fee|quote|review|packing|wo|trip):[\w-]{1,64})\]/g;
+function refChip(ref,refs){const label=(refs&&refs[ref])||ref;const kind=ref.split(':')[0];const icon={fee:'₨',quote:'◇',review:'✓',packing:'▤',wo:'▦',trip:'➜'}[kind]||'•';
  const short=label.length>34?label.slice(0,33)+'…':label;
  return `<button type="button" class="ai-ref" data-ai-ref="${escapeHtml(ref)}" title="${escapeHtml(label)} — open">${icon} ${escapeHtml(short)}</button>`}
 function mdInline(t,refs){
@@ -202,6 +202,10 @@ function newChat(){if(busy){busy.abort();busy=null}msgs=[greeting(refreshWhere()
 function openRef(ref){
  const [kind,id]=String(ref).split(':');const tab=v=>document.querySelector(`.viewtab[data-view="${v}"]`);
  if(window.innerWidth<=760)hide();
+ // 1C50: a work order or a transport request opens on its own page (the page is loaded first when needed)
+ const whenReady=(get,fn)=>{let n=0;const t=setInterval(()=>{const api=get();if(api&&fn(api)!==null){clearInterval(t)}else if(++n>60)clearInterval(t)},150)};
+ if(kind==='wo'){window.chooseView?window.chooseView('workorder'):tab('workorder')?.click();whenReady(()=>window.BMWorkOrders,api=>api.open?api.open(id):null);return}
+ if(kind==='trip'){window.chooseView?window.chooseView('request'):tab('request')?.click();whenReady(()=>window.BMTripRequests,api=>api.open?api.open(id):null);return}
  if(kind==='fee'){if(typeof window.detail==='function')window.detail(Number(id));return}
  if(kind==='quote'||kind==='review'){const v=kind==='quote'?'quotation':'verification',frame=document.getElementById(FRAMES[v]);tab(v)?.click();
   const hash=(kind==='quote'?'quote=':'review=')+id;

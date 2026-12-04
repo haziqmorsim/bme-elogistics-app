@@ -640,6 +640,99 @@ def classic_answer(ctx, a):
     return json.loads(json.dumps(keep, default=str))
 
 
+# ── work orders and transport requests (1C50) ─────────────────────────────────────────────────────
+def _wo_brief(o):
+    return {'ref': 'wo:%s' % o.get('id'), 'woNo': _s(o.get('woNo'), 30), 'revision': o.get('revision') or 0, 'status': _s(o.get('status'), 20),
+            'supplier': _s(o.get('supplier'), 80), 'vendorNo': _s(o.get('vendorNo'), 30), 'poDate': _s(o.get('poDate'), 12),
+            'requestor': _s(o.get('requestor'), 40), 'projects': [_s(x, 20) for x in (o.get('projects') or [])][:8], 'items': o.get('items'),
+            'subtotal': _r2(o.get('subtotal')), 'sst': _r2(o.get('sst')), 'total': _r2(o.get('total')), 'currency': _s(o.get('currency') or 'MYR', 6),
+            'firstItem': _s(o.get('firstLine'), 90), 'issuedAt': _s(o.get('issuedAt'), 25), 'signedCopy': bool(o.get('signed')),
+            **({'fromQuotation': _s((o.get('source') or {}).get('number'), 20)} if (o.get('source') or {}).get('number') else {})}
+
+
+def search_work_orders(ctx, a):
+    if not ctx.can('workorder'):
+        return {'error': 'This account cannot see Work Orders.'}
+    words = [w for w in _norm(a.get('query')).split() if len(w) > 1]
+    date_from, date_to = _clip_date(a.get('date_from')), _end_date(a.get('date_to'))
+    hits = []
+    for o in ctx.work_orders():
+        if a.get('status') and _norm(a['status']) not in _norm(o.get('status')):
+            continue
+        if a.get('supplier') and not _supplier_hit(a['supplier'], o.get('supplier')):
+            continue
+        if a.get('project') and not _project_hit(a['project'], *(o.get('projects') or [])):
+            continue
+        if not _in_range(_date(o.get('poDate')), date_from, date_to):
+            continue
+        if words and not _words_match(words, _norm(' '.join(str(o.get(k) or '') for k in ('woNo', 'supplier', 'vendorNo', 'requestor', 'firstLine', 'status'))
+                                                        + ' ' + ' '.join(o.get('projects') or []) + ' ' + str((o.get('source') or {}).get('number') or ''))):
+            continue
+        hits.append(o)
+    hits.sort(key=lambda o: str(o.get('poDate') or o.get('updatedAt') or ''), reverse=True)
+    issued = [o for o in hits if str(o.get('status')) == 'Issued']
+    return {'count': len(hits), 'issuedCount': len(issued), 'issuedTotalRM': round(sum(_num(o.get('total')) or 0 for o in issued if str(o.get('currency') or 'MYR') == 'MYR'), 2),
+            'workOrders': [_wo_brief(o) for o in hits[:max(1, min(30, int(a.get('limit') or 12)))]]}
+
+
+def get_work_order(ctx, a):
+    if not ctx.can('workorder'):
+        return {'error': 'This account cannot see Work Orders.'}
+    want = _s(a.get('id_or_number'), 60).replace('wo:', '')
+    k = _key(want)
+    brief = next((o for o in ctx.work_orders() if str(o.get('id')) == want or (k and _key(o.get('woNo')) == k)), None)
+    if brief is None:
+        return {'error': 'No work order %s.' % want}
+    doc = ctx.work_order(brief.get('id')) or {}
+    h = doc.get('header') or {}
+    lines = [{k2: v for k2, v in (('project', _s(l.get('projectNo'), 20)), ('description', _s(l.get('description'), 160)), ('qty', _num(l.get('qty'))),
+                                  ('uom', _s(l.get('uom'), 12)), ('unitPrice', _num(l.get('unitPrice'))), ('amount', _r2(l.get('amount')))) if v not in ('', None)}
+             for l in (doc.get('lines') or [])[:40]]
+    return {**_wo_brief(brief), 'attn': _s(h.get('attn'), 60), 'paymentTerms': _s(h.get('paymentTerms'), 40), 'deliveryDate': _s(h.get('deliveryDate'), 40),
+            'sstMode': _s(doc.get('sstMode'), 10), 'lines': lines, 'notes': _s(doc.get('notes'), 400),
+            'revisions': [{'revision': r.get('revision'), 'reason': _s(r.get('reason'), 120), 'at': _s(r.get('at'), 25)} for r in (doc.get('revisions') or [])[-4:]]}
+
+
+def _trip_brief(t):
+    rt = t.get('route') or {}
+    return {'ref': 'trip:%s' % t.get('id'), 'tripNo': _s(t.get('tripNo'), 12), 'status': _s(t.get('status'), 20), 'customer': _s(t.get('customer'), 80),
+            'from': _s(t.get('origin'), 80), 'to': _s(t.get('destination'), 80), 'project': _s(t.get('project'), 30), 'date': _s(t.get('date'), 12),
+            'validUntil': _s(t.get('validUntil'), 12), 'roadKm': _r2(t.get('distanceKm') if t.get('distanceKm') is not None else rt.get('km')),
+            'lorries': [_s(' '.join(str(x.get(k) or '') for k in ('qty', 'type', 'note')), 60) for x in (t.get('lorries') or [])][:6],
+            'quotationNumber': _s(t.get('quotationNumber'), 20), 'requestedBy': _s(t.get('requestedBy'), 40)}
+
+
+def search_trip_requests(ctx, a):
+    if not ctx.can('request'):
+        return {'error': 'This account cannot see transport requests.'}
+    words = [w for w in _norm(a.get('query')).split() if len(w) > 1]
+    hits = []
+    for t in ctx.trips():
+        if a.get('status') and _norm(a['status']) not in _norm(t.get('status')):
+            continue
+        if words and not _words_match(words, _norm(' '.join(str(t.get(k) or '') for k in ('tripNo', 'customer', 'origin', 'destination', 'project', 'notes', 'quotationNumber', 'requestedBy'))
+                                                        + ' ' + json.dumps(t.get('lorries') or [], ensure_ascii=False))):
+            continue
+        hits.append(t)
+    return {'count': len(hits), 'requests': [_trip_brief(t) for t in hits[:max(1, min(30, int(a.get('limit') or 12)))]]}
+
+
+def get_trip_request(ctx, a):
+    if not ctx.can('request'):
+        return {'error': 'This account cannot see transport requests.'}
+    want = _s(a.get('id_or_number'), 60).replace('trip:', '')
+    k = _key(want)
+    t = next((x for x in ctx.trips() if str(x.get('id')) == want or (k and _key(x.get('tripNo')) == k)), None)
+    if t is None:
+        return {'error': 'No transport request %s.' % want}
+    offers = []
+    for q in (t.get('supplierQuotes') or t.get('offers') or [])[:12]:
+        if isinstance(q, dict):
+            offers.append({k2: v for k2, v in (('supplier', _s(q.get('supplier'), 60)), ('line', _s(q.get('text') or q.get('description'), 120)),
+                                                ('rateRM', _num(q.get('rate'))), ('extra', _s(q.get('extra'), 80))) if v not in ('', None)})
+    return {**_trip_brief(t), 'notes': _s(t.get('notes'), 400), 'supplierOffers': offers}
+
+
 TOOLS = [
     {'name': 'search_fees', 'fn': search_fees,
      'description': 'Search BoilerMech\'s ACTUAL invoiced logistics fee lines (the Journey ledger, invoices posted from AI Verification and the Excel land-transport records). '
@@ -697,6 +790,22 @@ TOOLS = [
     {'name': 'get_packing_list', 'fn': get_packing_list,
      'description': 'One saved packing list in detail: every package with dimensions (cm), weight, CBM, category and pick-up place; the heaviest packages.',
      'input_schema': {'type': 'object', 'required': ['id_or_label'], 'properties': {'id_or_label': {'type': 'string'}, 'max_packages': {'type': 'integer'}}}},
+    {'name': 'search_work_orders', 'fn': search_work_orders,
+     'description': 'Find subcontract work orders (the Work Orders page): by words, WO number, supplier, project, status (Draft, Issued, Cancelled) or PO date. '
+                    'Returns each order\'s supplier, projects, totals (RM) and status, plus the count and value of issued orders.',
+     'input_schema': {'type': 'object', 'properties': {'query': {'type': 'string'}, 'supplier': {'type': 'string'}, 'project': {'type': 'string'},
+                                                       'status': {'type': 'string', 'enum': ['Draft', 'Issued', 'Cancelled']}, 'date_from': {'type': 'string'},
+                                                       'date_to': {'type': 'string'}, 'limit': {'type': 'integer'}}}},
+    {'name': 'get_work_order', 'fn': get_work_order,
+     'description': 'One work order in full: supplier, payment terms, every item with project, quantity, unit price and amount, totals, revisions and where it came from.',
+     'input_schema': {'type': 'object', 'required': ['id_or_number'], 'properties': {'id_or_number': {'type': 'string', 'description': 'e.g. WO26-1422 or "wo:<id>"'}}}},
+    {'name': 'search_trip_requests', 'fn': search_trip_requests,
+     'description': 'Find transport requests (the Request page, numbered T-0001 …): by words (customer, place, lorry type, project), or status. '
+                    'Returns route, road km, lorries asked for and the quotation made from it.',
+     'input_schema': {'type': 'object', 'properties': {'query': {'type': 'string'}, 'status': {'type': 'string'}, 'limit': {'type': 'integer'}}}},
+    {'name': 'get_trip_request', 'fn': get_trip_request,
+     'description': 'One transport request in full: customer, from / to, road km, lorries, validity, notes and the supplier offers read for it.',
+     'input_schema': {'type': 'object', 'required': ['id_or_number'], 'properties': {'id_or_number': {'type': 'string', 'description': 'e.g. T-0011 or "trip:<id>"'}}}},
     {'name': 'journey_stages', 'fn': journey_stages,
      'description': 'The shipment journey stages (01 factory packing, 02 road haulage … delivery) with the fee codes used on fee lines and the guide text for each stage.',
      'input_schema': {'type': 'object', 'properties': {'stage': {'type': 'string', 'description': 'optional two-digit stage, e.g. 05'}}}},

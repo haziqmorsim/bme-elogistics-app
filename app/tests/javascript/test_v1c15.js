@@ -78,7 +78,7 @@ const box={id:'X-9',desc:'LOOSE PARTS',n:1,pickup:'ACME',items:[{desc:'Test bolt
 
 // ── fresh tokens and the README
 {const idx=read('index.html'),qh=read('quotation_packing_list.html'),v=read('packing_view.js');
- ok(/bm_intro\.js\?v=1C(?:1[5-9]|2\d)/.test(idx)&&/bm_intro\.css\?v=1C(?:1[5-9]|2\d)/.test(idx)&&/insights_map3d\.js\?v=1C(?:1[5-9]|[2-9]\d)/.test(idx)&&/packing_view\.js\?v=1C(?:1[5-9]|[23]\d)/.test(idx),'index.html loads the fresh files');
+ ok(/bm_intro\.js\?v=1C(?:1[5-9]|[2-9]\d)/.test(idx)&&/bm_intro\.css\?v=1C(?:1[5-9]|2\d)/.test(idx)&&/insights_map3d\.js\?v=1C(?:1[5-9]|[2-9]\d)/.test(idx)&&/packing_view\.js\?v=1C(?:1[5-9]|[23]\d)/.test(idx),'index.html loads the fresh files');
  const tok=new Set((qh.match(/packing_(?:page|fit|3d|board|shapes)\.(?:js|css)\?v=(\w+)/g)||[]).map(s=>s.split('=')[1]));
  ok(tok.size===1&&/^1C(?:1[5-9]|2\d)$/.test([...tok][0])&&/const V='1C(?:1[5-9]|2\d)'/.test(v),'the packing files share the fresh token');
  ok(/第 15 版（1C15）/.test(read('../docs/CHANGELOG_zh.txt'))&&/V1C 第 (1[5-9]|2\d) 版是 1C(1[5-9]|2\d)/.test(read('../docs/CHANGELOG_zh.txt')),'README explains round 15')}

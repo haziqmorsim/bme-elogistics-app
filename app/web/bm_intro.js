@@ -139,7 +139,9 @@ function init3D(s){if(S!==s||s.eng)return;const B=window.BM3D;if(!B||!B.world||!
     if(!s.cam||(!s.world.glide&&jump>300)||window.__bmIntroSnap)s.cam={eye:d.eye.slice(),target:d.target.slice()};
     else{// the glide follows real seconds (at most a quarter of a second per frame): a slow PC still arrives in time
       const now=performance.now(),rt=Math.min(.25,Math.max(0,(now-(s.glideT||now))/1000));s.glideT=now;
-      const a=1-Math.exp(-(s.world.glide?Math.max(dt||.016,rt):(dt||.016))*(s.world.glide?1.55:1.9));for(let i=0;i<3;i++){s.cam.eye[i]+=(d.eye[i]-s.cam.eye[i])*a;s.cam.target[i]+=(d.target[i]-s.cam.target[i])*a}}
+      // 1C50: once the camera has arrived it follows faster, so a moving truck or ship stays in the middle of the shot
+      const rem=Math.hypot(d.target[0]-s.cam.target[0],d.target[1]-s.cam.target[1],d.target[2]-s.cam.target[2]),near=1-Math.min(1,Math.max(0,(rem-60)/110));
+      const a=1-Math.exp(-(s.world.glide?Math.max(dt||.016,rt):(dt||.016))*(s.world.glide?1.55+2.75*near:1.9));for(let i=0;i<3;i++){s.cam.eye[i]+=(d.eye[i]-s.cam.eye[i])*a;s.cam.target[i]+=(d.target[i]-s.cam.target[i])*a}}
     eng.cam.eye=s.cam.eye.slice();eng.cam.target=s.cam.target.slice()});
   eng.start();requestAnimationFrame(()=>{if(S===s)s.el.classList.add('gl')});
   s.mo=new MutationObserver(()=>{if(S!==s||!s.eng)return;const th=theme();if(th===s.th)return;s.th=th;for(const c of [...eng.scene.children])eng.remove(c);build();

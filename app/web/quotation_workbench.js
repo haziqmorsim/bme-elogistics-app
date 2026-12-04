@@ -285,6 +285,9 @@ window.BMPageContext=function(){
   quotations:rows.slice(0,25).map(x=>({number:x.quotationNumber,ref:'quote:'+x.id,project:x.project||'',customer:x.customer||'',to:x.destination||'',status:st(x.status),
    suppliers:Number(x.suppliers)||0,distanceKm:x.distanceKm||null,updated:String(x.updatedAt||'').slice(0,10),workOrders:(LIB_WOS.get(x.id)||[]).map(o=>o.woNo)}))}};
 };
+// 1C50: Duplicate and Delete are compact icon buttons (the words stay for screen readers and as tooltips)
+const QA_ICON={copy:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>',
+ del:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/></svg>'};
 function renderLibrary(){const results=libraryResults();
 $('#libraryCount').textContent=`${results.length} quotation(s)`;paintQuoteKpis();
 $('#quotationList').innerHTML=results.map(x=>{
@@ -299,7 +302,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ COO Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
- <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled quotation')}">Open / Edit</button><button type="button" data-copy="${esc(x.id)}" aria-label="Duplicate ${esc(x.project||'Untitled quotation')}">Duplicate</button><button type="button" class="danger" data-del="${esc(x.id)}" aria-label="Delete ${esc(x.project||'Untitled quotation')}" hidden>Delete</button></div></td>
+ <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled quotation')}">Open / Edit</button><button type="button" class="qa-icon" data-copy="${esc(x.id)}" title="Duplicate" aria-label="Duplicate ${esc(x.project||'Untitled quotation')}">${QA_ICON.copy}<span class="qa-l">Duplicate</span></button><button type="button" class="danger qa-icon" data-del="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.project||'Untitled quotation')}" hidden>${QA_ICON.del}<span class="qa-l">Delete</span></button></div></td>
  </tr>`;
  }).join('');
 const canDelete=window.BM_QUOTATION_CAN_DELETE===true;
@@ -1108,10 +1111,10 @@ $('#quotationList').onclick=async e=>{const b=e.target.closest('button');if(!b)r
  if(b.dataset.open)return openById(id);
  if(b.dataset.copy){
   // V163A: copied on the server in one request, then opened for editing straight away.
-  if(b.disabled)return;const label=b.textContent;b.disabled=true;b.textContent='Duplicating…';b.closest('tr')?.setAttribute('aria-busy','true');
+  if(b.disabled)return;const lab=b.querySelector('.qa-l')||b;const label=lab.textContent;b.disabled=true;lab.textContent='Duplicating…';b.classList.add('busy');b.closest('tr')?.setAttribute('aria-busy','true');
   try{const r=await api('/'+encodeURIComponent(id)+'/duplicate',{method:'POST'});toast(`Duplicated as ${r.quotationNumber} — opened for editing`);loadLibrary();await openById(r.id);}
   catch(err){toast(err.message)}
-  finally{b.disabled=false;b.textContent=label;b.closest('tr')?.removeAttribute('aria-busy');}
+  finally{b.disabled=false;lab.textContent=label;b.classList.remove('busy');b.closest('tr')?.removeAttribute('aria-busy');}
   return;}
  if(b.dataset.del){
   if(window.BM_QUOTATION_CAN_DELETE!==true){toast('Manager, COO or Admin Quotation Edit permission required');return;}

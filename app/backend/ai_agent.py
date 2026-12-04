@@ -114,13 +114,13 @@ def configured():
 def status():
     on = configured()
     name = ('Google Gemini (free tier)' if provider() == 'gemini' else 'Anthropic Claude') if on else ''
-    return {'claude': on, 'claudeModel': model() if on else '', 'provider': name, 'aiProvider': provider() if on else ''}
+    return {'claude': on, 'claudeModel': model() if on else '', 'claudeFastModel': fast_model() if on else '', 'provider': name, 'aiProvider': provider() if on else ''}
 
 
 SYSTEM = """You are Ollie (BoilerMech AI), the friendly logistics assistant inside "BoilerMech Logistics" (people chat with you from a little owl in the corner of every page), the internal web app of Boilermech Sdn Bhd — a Malaysian boiler manufacturer in Subang, Selangor that ships boilers, pressure parts and accessories by road and sea (mostly from Port Klang / Westports to Sabah, Sarawak and overseas: Indonesia, Vietnam, the Philippines, Africa…). The people asking are the logistics team, managers and the COO. Many of them are not logistics experts, so be the knowledgeable colleague who makes their work easier.
 
 WHAT YOU DO
-1. Answer from the company's own records with the tools: fees actually paid (search_fees), historical prices (price_history), projects (project_summary, list_projects), quotation comparisons (search_quotations, get_quotation), supplier invoices checked in AI Verification (search_invoice_reviews, get_invoice_review), packing lists (search_packing_lists, get_packing_list), the journey stages (journey_stages) and ready-made analyses (classic_analysis).
+1. Answer from the company's own records with the tools: fees actually paid (search_fees), historical prices (price_history), projects (project_summary, list_projects), quotation comparisons (search_quotations, get_quotation), supplier invoices checked in AI Verification (search_invoice_reviews, get_invoice_review), packing lists (search_packing_lists, get_packing_list), subcontract work orders (search_work_orders, get_work_order), transport requests (search_trip_requests, get_trip_request), the journey stages (journey_stages) and ready-made analyses (classic_analysis).
 2. Explain logistics from your own knowledge: charges (THC, LSS/LSF, BAF, CAF, CMC, D/O, B/L, telex release, seaway bill, VGM, EDI, ISPS, wharfage, demurrage & detention, storage), Malaysian customs forms (K1 import, K2 export, K8 transfer, K9), Incoterms, FCL vs LCL, W/M and revenue tons, container types and inside sizes (20GP, 40GP, 40HC, flat rack, open top), out-of-gauge cargo, lifting and lashing, ISPM 15, documents and who does what at each stage. When a rule depends on the carrier, port or authority, say so and suggest confirming with the supplier.
 3. Help decide: compare suppliers fairly, judge whether a price is normal against history, estimate a cost from history (always labelled as an estimate with its basis), point out risks, give checklists, draft short e-mails or WhatsApp messages to suppliers.
 
@@ -133,7 +133,7 @@ RULES FOR NUMBERS (very important)
 - Tools return at most one page of lines, but their totals cover all matches. Say so if you only listed part.
 
 EVIDENCE
-- Right after a figure from a record, put its reference in square brackets exactly as the tool gave it: [fee:123], [quote:<id>], [review:<id>], [packing:<id>]. The app turns these into buttons that open the record. Use only references you received from tools; at most about 10 in one answer.
+- Right after a figure from a record, put its reference in square brackets exactly as the tool gave it: [fee:123], [quote:<id>], [review:<id>], [packing:<id>], [wo:<id>], [trip:<id>]. The app turns these into buttons that open the record. Use only references you received from tools; at most about 10 in one answer.
 
 HOW TO ANSWER
 - Always reply in English, whatever language the question is in, unless the person explicitly asks for another language. Keep codes and charge names as written (THC, B/L, 40HC, K2).
@@ -186,14 +186,16 @@ _LABELS = {'search_fees': 'Searching fee records', 'price_history': 'Checking pr
            'list_projects': 'Listing projects', 'search_quotations': 'Searching quotations', 'get_quotation': 'Opening the quotation',
            'search_invoice_reviews': 'Searching invoice reviews', 'get_invoice_review': 'Opening the invoice review',
            'search_packing_lists': 'Searching packing lists', 'get_packing_list': 'Opening the packing list',
-           'journey_stages': 'Reading the journey stages', 'calculate': 'Calculating', 'classic_analysis': 'Running the built-in analysis'}
+           'journey_stages': 'Reading the journey stages', 'calculate': 'Calculating', 'classic_analysis': 'Running the built-in analysis',
+           'search_work_orders': 'Searching work orders', 'get_work_order': 'Opening the work order',
+           'search_trip_requests': 'Searching transport requests', 'get_trip_request': 'Opening the transport request'}
 
 
 def _ref_labels(obj, out):
     """ref → short label, from every dict in a tool result that carries a "ref"."""
     if isinstance(obj, dict):
         ref = obj.get('ref')
-        if isinstance(ref, str) and re.fullmatch(r'(fee|quote|review|packing):[\w-]{1,64}', ref):
+        if isinstance(ref, str) and re.fullmatch(r'(fee|quote|review|packing|wo|trip):[\w-]{1,64}', ref):
             if ref.startswith('fee:'):
                 lab = ' · '.join(str(x) for x in (obj.get('fee'), obj.get('project'), obj.get('supplier')) if x)
                 if obj.get('netRM') is not None:
@@ -202,6 +204,12 @@ def _ref_labels(obj, out):
                 lab = ' · '.join(str(x) for x in (obj.get('quotationNumber'), obj.get('project'), obj.get('destination')) if x)
             elif ref.startswith('review:'):
                 lab = ' · '.join(str(x) for x in (obj.get('invoiceRef'), obj.get('supplier'), obj.get('project')) if x)
+            elif ref.startswith('wo:'):
+                lab = ' · '.join(str(x) for x in (obj.get('woNo'), obj.get('supplier')) if x)
+                if obj.get('total') is not None:
+                    lab += ' · RM %s' % format(obj['total'], ',.2f')
+            elif ref.startswith('trip:'):
+                lab = ' · '.join(str(x) for x in (obj.get('tripNo'), obj.get('customer'), obj.get('to')) if x)
             else:
                 lab = str(obj.get('label') or '')
             out.setdefault(ref, lab[:140] or ref)
@@ -275,7 +283,7 @@ def _finish(text, steps, refs, m, usage, web_sources, engine):
         text = text[:m2.start()].rstrip()
     if not text:
         raise AIUnavailable('The AI service returned an empty answer.')
-    used = {r: refs[r] for r in re.findall(r'\[((?:fee|quote|review|packing):[\w-]{1,64})\]', text) if r in refs}
+    used = {r: refs[r] for r in re.findall(r'\[((?:fee|quote|review|packing|wo|trip):[\w-]{1,64})\]', text) if r in refs}
     return {'mode': 'ai', 'answer': text, 'followups': followups, 'steps': steps, 'refs': used or {}, 'model': m, 'usage': usage,
             'webSources': web_sources[:8], 'title': '', 'engine': engine}
 
@@ -334,19 +342,91 @@ def gemini_effort():
 GEMINI_STEPS = 6
 
 
+# 1C50 · look-ups done before the first AI call: a question that names a record — a quotation (Q-12), a work order
+# (WO26-1422), a transport request (T-0011) or a project (MP0776T, PB0911) — is looked up at once and handed to the
+# model with the question, so it can answer in one step instead of asking for the record first (one round trip less).
+_PREFETCH = (
+    (re.compile(r'(?<![\w/])Q\s?-\s?(\d{1,5})\b', re.I), 'get_quotation', lambda m: {'id_or_number': 'Q-%s' % m.group(1)}),
+    (re.compile(r'(?<![\w/])WO\s?(\d{2})\s?-\s?(\d{3,6})\b', re.I), 'get_work_order', lambda m: {'id_or_number': 'WO%s-%s' % (m.group(1), m.group(2))}),
+    (re.compile(r'(?<![\w/])T\s?-\s?(\d{3,5})\b', re.I), 'get_trip_request', lambda m: {'id_or_number': 'T-%04d' % int(m.group(1))}),
+    (re.compile(r'(?<![\w/-])((?:MP|PB|ST|PX|SB|BP)\d{3,5}[A-Z]?)\b'), 'project_summary', lambda m: {'project': m.group(1)}),
+)
+
+
+def prefetch(ctx, question, steps, refs, progress=None):
+    """'' or a system block with the records the question names (at most three, each cut to a readable size)."""
+    found, seen = [], set()
+    for rx, name, args in _PREFETCH:
+        for m in rx.finditer(str(question or '')):
+            a = args(m)
+            key = (name, json.dumps(a, sort_keys=True))
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append((name, a))
+            if len(found) >= 3:
+                break
+        if len(found) >= 3:
+            break
+    if not found:
+        return ''
+    if progress:
+        progress(_LABELS.get(found[0][0], 'Looking it up'))
+    outs = _run_tools(ctx, found)
+    blocks = []
+    for (name, a), out in zip(found, outs):
+        try:
+            data = json.loads(out)
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get('error'):
+            continue
+        _ref_labels(data, refs)
+        steps.append({'tool': name, 'label': _LABELS.get(name, name), 'input': a})
+        blocks.append('<lookup tool="%s" input=%s>\n%s\n</lookup>' % (name, json.dumps(json.dumps(a, ensure_ascii=False)), out[:9000]))
+    if not blocks:
+        return ''
+    return ('LOOKUPS ALREADY DONE FOR THIS QUESTION (the records the question names, read just now with your tools — '
+            'use them as tool results; call a tool only for anything else):\n' + '\n'.join(blocks))
+
+
+def _run_tools(ctx, calls):
+    """1C50: several look-ups asked for in one step run side by side (each reads the database or the cache)."""
+    if len(calls) <= 1:
+        return [ai_tools.run(ctx, n, a) for n, a in calls]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(4, len(calls))) as pool:
+        return list(pool.map(lambda c: ai_tools.run(ctx, c[0], c[1]), calls))
+
+
+_FAST_OFF = {'off': False}
+
+
+def fast_model():
+    """1C50: the quicker Claude model for look-ups ('quick' questions); BM_AI_FAST_MODEL=off keeps one model for all."""
+    if provider() != 'claude' or _FAST_OFF['off']:
+        return ''
+    v = (os.environ.get('BM_AI_FAST_MODEL') or _file_value('BM_AI_FAST_MODEL') or 'claude-haiku-5-5').strip()
+    return '' if v.lower() in ('0', 'off', 'none', 'no') or v.startswith(('gemini', 'gemma')) else v
+
+
 def _ask_gemini(ctx, question, history, memory, user, progress, page=None):
     """The same tool loop on Gemini's OpenAI-compatible chat completions (no web search on the free tier)."""
     system, msgs = _system_and_messages(question, history, memory, user)
     pb = page_block(page)
     if pb:
         system += '\n\n' + pb
+    steps, refs = [], {}
+    pre = prefetch(ctx, question, steps, refs, progress)
+    if pre:
+        system += '\n\n' + pre
     messages = [{'role': 'system', 'content': system}] + msgs
     tools = [{'type': 'function', 'function': {'name': t['name'], 'description': t.get('description', ''),
                                                'parameters': t.get('input_schema') or {'type': 'object', 'properties': {}}}}
              for t in ai_tools.schemas()]
     chosen = model()
     models = [chosen] + [x for x in GEMINI_MODELS if x != chosen]
-    steps, refs, usage = [], {}, {'input': 0, 'output': 0}
+    usage = {'input': 0, 'output': 0}
     text, m = '', models[0]
     kind = depth(question)
     effort, rounds, seconds = _BUDGET[kind]
@@ -384,16 +464,18 @@ def _ask_gemini(ctx, question, history, memory, user, progress, page=None):
         calls = msg.get('tool_calls') or []
         if calls and not last:
             messages.append(msg)                       # unchanged: it carries Gemini's thought signatures
+            parsed_calls = []
             for c in calls:
                 fn = c.get('function') or {}
-                name = fn.get('name')
                 try:
                     args = json.loads(fn.get('arguments') or '{}') or {}
                 except ValueError:
                     args = {}
-                if progress:
-                    progress(_LABELS.get(name, 'Looking it up'))
-                out = ai_tools.run(ctx, name, args)
+                parsed_calls.append((fn.get('name'), args if isinstance(args, dict) else {}))
+            if progress:
+                progress(_LABELS.get(parsed_calls[0][0], 'Looking it up'))
+            outs = _run_tools(ctx, parsed_calls)
+            for c, (name, args), out in zip(calls, parsed_calls, outs):
                 try:
                     _ref_labels(json.loads(out), refs)
                 except ValueError:
@@ -430,8 +512,11 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None, page=N
 
 
 def _ask_claude(ctx, question, history, memory, user, progress, page=None):
-    m = model()
+    main = model()
     kind = depth(question)
+    # 1C50: a look-up ('quick' question) goes to the quicker model; reasoning stays with the main model
+    fast = fast_model() if kind == 'quick' else ''
+    m = fast if fast and fast != main else main
     eff = effort() if (os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT')) else ('low' if kind == 'quick' else 'medium')
     system, messages = _system_and_messages(question, history, memory, user)
     pb = page_block(page)
@@ -442,6 +527,9 @@ def _ask_claude(ctx, question, history, memory, user, progress, page=None):
         tools = tools + [{'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': 3}]
     web_sources = []
     steps, refs, usage = [], {}, {'input': 0, 'output': 0}
+    pre = prefetch(ctx, question, steps, refs, progress)
+    if pre:
+        page_sys = page_sys + [{'type': 'text', 'text': pre}]
     deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or (40 if kind == 'quick' else 60))
     text = ''
     for step in range(MAX_STEPS + 1):
@@ -454,7 +542,16 @@ def _ask_claude(ctx, question, history, memory, user, progress, page=None):
             body['tool_choice'] = {'type': 'none'}
         if progress:
             progress('Thinking' if not steps else 'Writing the answer' if last else 'Thinking')
-        res = _send(body, deadline)
+        try:
+            res = _send(body, deadline)
+        except AIUnavailable as exc:
+            # the quicker model not open to this account (or out of service): the main model answers, and is used from now on
+            refused_model = exc.status in (403, 404) or (exc.status == 400 and 'model' in str(exc).lower())
+            if m == main or not (refused_model or exc.status in (429, 500, 502, 503, 529)):
+                raise
+            _FAST_OFF['off'] = refused_model
+            m = body['model'] = main
+            res = _send(body, deadline)
         tools = body.get('tools') or tools
         u = res.get('usage') or {}
         usage['input'] += int(u.get('input_tokens') or 0) + int(u.get('cache_read_input_tokens') or 0) + int(u.get('cache_creation_input_tokens') or 0)
@@ -476,11 +573,11 @@ def _ask_claude(ctx, question, history, memory, user, progress, page=None):
         calls = [b for b in content if b.get('type') == 'tool_use']
         if res.get('stop_reason') == 'tool_use' and calls and not last:
             results = []
-            for b in calls:
+            if progress:
+                progress(_LABELS.get(calls[0].get('name'), 'Looking it up'))
+            outs = _run_tools(ctx, [(b.get('name'), b.get('input') if isinstance(b.get('input'), dict) else {}) for b in calls])
+            for b, out in zip(calls, outs):
                 name, args = b.get('name'), b.get('input') or {}
-                if progress:
-                    progress(_LABELS.get(name, 'Looking it up'))
-                out = ai_tools.run(ctx, name, args)
                 try:
                     _ref_labels(json.loads(out), refs)
                 except ValueError:

@@ -126,6 +126,10 @@ function buildWorld(){if(!eng)return;clearWorld();const day=st.theme==='light'&&
     const lab=document.createElement('div');lab.className='bmf-label';lab.dataset.code=s.code;lab.innerHTML=`<div class="bmf-card" style="--c:${s.color}"><div class="bmf-card-h"><b>${esc(s.num)}</b><span>${esc(s.name)}</span></div><div class="bmf-card-p"></div></div>`;
     lab.querySelector('.bmf-card').addEventListener('click',()=>{stopTour();select(s.code,true)});
     sta.label=eng.label(lab,[pts[i][0],(pts[i][2]<0?11.2:9.4)+(i%2?3.6:0),pts[i][2]],{when:()=>!st.inspect});sta.cap=eng.label(cap,()=>[pts[i][0],(sta.barTop||0)+1.2,pts[i][2]-7.2],{when:()=>!st.inspect});
+    // 1C50: a ring of light in the stage's colour on the water around each island; it turns slowly
+    if(theme.pbr){const ring=[];for(let k=0;k<=56;k++){const a=k/56*Math.PI*2;ring.push([pts[i][0]+Math.cos(a)*7.3,.1,pts[i][2]+Math.sin(a)*7.3])}
+      const r1=eng.mesh(BM3D.geo.ribbon(ring,.34),{type:'flow',color:s.vivid,color2:s.vivid,blend:'add',depthWrite:false,speed:1.6,dash:2.3,duty:.5,base:day?.3:.26,bloomK:.7});r1.order=3;eng.add(r1);
+      const r2=eng.mesh(BM3D.geo.ribbon(ring,2.4),{type:'flow',color:s.vivid,color2:s.vivid,blend:'add',depthWrite:false,speed:0,dash:1000,duty:1,base:day?.05:.08,bloomK:.2,edge:1});r2.order=2;eng.add(r2);routeObjs.push(r1,r2)}
     buildPins(sta,s,g,scene);
     sta.bars={a:ba,q:bq,ha:0,hq:0,ta:0,tq:0};st.stations.push(sta)});
   // V1C: drifting dust and embers in the dusk light
@@ -138,7 +142,7 @@ function buildWorld(){if(!eng)return;clearWorld();const day=st.theme==='light'&&
   paintRail();updateData(true);fit(true)}
 function fit(first){if(!orbit||!st.layoutPts)return;const n=st.layoutPts.length;const span=(n-1)*SPACING+16;const aspect=(eng.w||1200)/(eng.h||600);const fov=eng.cam.fov*Math.PI/180;
   /* V164C: on a portrait screen the route runs top → bottom (stage 01 at the top) instead of shrinking to fit the width */
-  const port=aspect<.85;const H=port?{target:[-3,4,-4],dist:Math.max(48,(span/2)/Math.tan(fov/2)*1.12+10),theta:Math.PI/2,phi:.8}:{target:[0,7.5,-4],dist:Math.max(48,(span/2)/(Math.tan(fov/2)*aspect)*1.02+14),theta:0,phi:1.04};const dist=H.dist;
+  const port=aspect<.85;const H=port?{target:[-3,4,-4],dist:Math.max(48,(span/2)/Math.tan(fov/2)*1.12+10),theta:Math.PI/2,phi:.8}:{target:[0,7.5,-4],dist:Math.max(48,(span/2)/(Math.tan(fov/2)*aspect)*1.1+16),theta:0,phi:1.04};const dist=H.dist;
   orbit.home=H;orbit.maxDist=Math.max(dist*1.9,120);
   if(first){orbit.target=H.target.slice();orbit.dist=dist*1.4;orbit.theta=H.theta-.42;orbit.phi=.78;orbit.flyTo({target:H.target,distance:dist,theta:H.theta,phi:H.phi},reduce?10:2800)}else orbit.flyTo({target:H.target,distance:dist,theta:port?H.theta:orbit.theta,phi:port?H.phi:orbit.phi},600)}
 function frame(t,dt){for(const s of st.stations){s.update(t);const b=s.bars;if(b){const k=Math.min(1,dt*4.5);b.ha+=(b.ta-b.ha)*k;b.hq+=(b.tq-b.hq)*k;

@@ -5,7 +5,7 @@
  if(!nav||!workspace) return;
  const rail=document.createElement('aside');
  rail.id='bmSideMenu';rail.setAttribute('aria-label','Main navigation');
- rail.innerHTML='<div class="bm-menu-head"><span class="bm-menu-title">BOILERMECH<br>WORKSPACE</span><button type="button" id="bmMenuToggle" aria-label="Collapse navigation" aria-expanded="true" ><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button></div>';
+ rail.innerHTML='<div class="bm-menu-head"><span class="bm-brand-mark" aria-hidden="true">BM</span><span class="bm-menu-title"><b>BoilerMech</b><small>Logistics workspace</small></span><button type="button" id="bmMenuToggle" aria-label="Collapse navigation" aria-expanded="true" ><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button></div>';
  document.body.appendChild(rail); rail.appendChild(nav);
  // The tabs were moved into the left rail. Replace their old empty slot with a compact page indicator.
  const oldToolbar=document.querySelector('.workspace-nav-row .viewbar');
@@ -111,6 +111,7 @@
  };
  setCollapsed(minimized);
  toggle.addEventListener('click',()=>setCollapsed(!minimized));
+ const NAV_NUM={journey:'01',quotation:'02',verification:'03',supplier:'04',insights:'05',table:'06',invoice:'07',land:'08',master:'09',manage:'10',packing:'12',request:'13',workorder:'14'};
  function decorate(){
   nav.querySelectorAll('.viewtab[data-view]').forEach(tab=>{
    const value=tab.dataset.view;
@@ -121,6 +122,7 @@
     const ico=document.createElement('span');ico.className='bm-nav-ico';ico.innerHTML=iconMap[value]||iconMap.master;ico.setAttribute('aria-hidden','true');
     const title=document.createElement('span');title.className='bm-nav-text';title.textContent=name||value;
     tab.append(ico,title);tab.title=name||value;tab.setAttribute('aria-label',name||value);
+    if(NAV_NUM[value])tab.dataset.num=NAV_NUM[value];   // 1C50: the page's module number, shown small at the right of the menu
    }
   });
  }

@@ -47,7 +47,7 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++};
 
 // ── tokens and README
 {const idx=read('index.html'),qh=read('quotation_packing_list.html'),v=read('packing_view.js');
- ok(/journey_flow3d\.js\?v=1C(?:1[6-9]|2\d)/.test(idx)&&/bm3d_world\.js\?v=1C(?:1[6-9]|2\d)/.test(idx)&&/journey_flow3d\.css\?v=1C(?:1[6-9]|2\d)/.test(idx),'the Journey files load fresh');
+ ok(/journey_flow3d\.js\?v=1C(?:1[6-9]|[2-9]\d)/.test(idx)&&/bm3d_world\.js\?v=1C(?:1[6-9]|[2-9]\d)/.test(idx)&&/journey_flow3d\.css\?v=1C(?:1[6-9]|2\d)/.test(idx),'the Journey files load fresh');
  const tok=new Set((qh.match(/packing_(?:page|fit|3d|board|shapes)\.(?:js|css)\?v=(\w+)/g)||[]).map(s=>s.split('=')[1]));
  ok(tok.size===1&&/^1C(?:1[6-9]|2\d)$/.test([...tok][0])&&/const V='1C(?:1[6-9]|2\d)'/.test(v),'the packing files share the fresh token');
  ok(/第 16 版（1C16）/.test(read('../docs/CHANGELOG_zh.txt'))&&/V1C 第 (1[6-9]|2\d) 版是 1C(1[6-9]|2\d)/.test(read('../docs/CHANGELOG_zh.txt')),'README explains round 16')}
