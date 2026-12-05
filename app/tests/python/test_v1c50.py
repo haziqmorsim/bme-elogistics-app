@@ -52,7 +52,7 @@ f = sc.tax_tail_fix({'rawText': '3 Document fee 1.00 45.00 45.00 6.00 2.70 47.70
 check('tax tail: a clean row stays', f.get('netRM') == 45.0 and f.get('sstRM') == 2.7, f)
 
 scanner = (ROOT / 'backend' / 'invoice_scanner.py').read_text(encoding='utf-8')
-check('300 dpi re-read runs before the rescue read', scanner.index('_adopt_reread_text(i,method,parsed,_hr)') < scanner.index('parsed=_rescue_read(page,i,method,parsed)'))
+check('300 dpi re-read runs before the rescue read', scanner.index('_adopt_reread_text(i,method,parsed,_hr)') < scanner.index('parsed=_rescue_read(page,i,method,parsed'))
 check('the re-read is not run twice', 'not (_hr_done and _hr is None)' in scanner and 'if _hr is None:_hr=page_reread.read(page,normalized)' in scanner)
 hf = (ROOT / 'backend' / 'header_fields.py').read_text(encoding='utf-8')
 check('header crops stop when three reads agree', 'return first + first' in hf)
@@ -192,7 +192,7 @@ check('module colours for every module', all(('body[data-bm-view="%s"]' % v) in 
 check('page chip and page head take the module colour', '.bm-x-page i{background:var(--bm-mod)' in css and '.workspace-heading::after' in css)
 check('reduced motion respected', 'prefers-reduced-motion' in css)
 idx = read('index.html')
-check('menu stylesheet loaded after the phone styles', idx.index('bm_mobile.css?v=') < idx.index('bm_nav_1c50.css?v=1C50'))
+check('menu stylesheet loaded after the phone styles', idx.index('bm_mobile.css?v=') < idx.index('bm_nav_1c50.css?v='))
 for f in ('left_nav.js?v=1C50', 'bm_intro.js?v=1C50', 'bm3d_diorama.js?v=1C50', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):
     check('fresh copy of ' + f.split('?')[0], f in idx)
 qw = read('quotation_workbench.js')

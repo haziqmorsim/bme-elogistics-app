@@ -203,6 +203,19 @@ def _group(rows, key, value='netRM', top=12):
           'netRM': round(sum(v['netRM'] for _, v in items[top:]), 2)}] if len(items) > top else [])
 
 
+def _by_month(rows, top=24):
+    """1C51: NET by invoice month, oldest first (the latest 24 months), for questions about a period or a trend."""
+    agg = {}
+    for r in rows:
+        d = _date(r.get('invoiceDate'))
+        k = d[:7] if d else '(no date)'
+        g = agg.setdefault(k, {'lines': 0, 'netRM': 0.0})
+        g['lines'] += 1
+        g['netRM'] += _num(r.get('netRM')) or 0
+    keys = sorted(k for k in agg if k != '(no date)')[-top:] + (['(no date)'] if '(no date)' in agg else [])
+    return [{'month': k, 'lines': agg[k]['lines'], 'netRM': round(agg[k]['netRM'], 2)} for k in keys]
+
+
 def search_fees(ctx, a):
     if not ctx.can('journey'):
         return {'error': 'This account cannot see Journey fee records.'}
@@ -221,7 +234,7 @@ def search_fees(ctx, a):
             'linesWithoutAmount': sum(1 for r in rows if _num(r.get('netRM')) is None),
             'dateRange': [dates[0], dates[-1]] if dates else [], 'bySupplier': _group(rows, lambda r: r.get('supplier')),
             'byStage': _group(rows, lambda r: (_s(r.get('code') or r.get('stage'), 6) + ' ' + _s(r.get('service'), 40)).strip()),
-            'byProject': _group(rows, _project_of, top=10), 'shown': min(limit, len(rows)),
+            'byProject': _group(rows, _project_of, top=10), 'byMonth': _by_month(rows), 'shown': min(limit, len(rows)),
             'rows': [_fee_row(r) for r in rows[:limit]],
             'note': 'ACTUAL invoiced amounts in RM. NET excludes SST. Unit price = NET ÷ quantity.'}
 

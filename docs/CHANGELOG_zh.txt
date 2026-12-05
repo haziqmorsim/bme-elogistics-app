@@ -1388,6 +1388,26 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 51 版（1C51）——搜索和筛选全面检查、"Filters on" 筛选条、Data table 显示发票和金额、OCR 更快、Ollie 会先查好供应商和期间：
+         - 搜索 / 筛选：自动测试了每一页的搜索框和筛选（Quotation、Request、Work Orders、Journey 的全部进阶筛选、
+           Data table、Insights、Manage Fees、Master list、AI Verification），数量、内容、清除、导出 CSV 都对；
+           特殊字符（( [ * \ % ' <b>）也不会出错。找到并修好的问题：
+           · 在 Manage Fees、Master list、Insights 页面用上面的共用搜索框时，Journey 的卡片会跑到那一页下面 → 现在只在 Journey 显示。
+           · Manage Fees 和 Master list 有自己的搜索，上面那个对它们没用的共用搜索框不再显示在这两页。
+           · 在 Data table 或 Insights 按 Quick discover（Fumigation、THC…）不再跳去 Journey，留在原来的页面。
+         - 新的 "Filters on" 条（Journey、Data table、Insights）：列出现在开着的每个筛选（搜索字、项目、发票、供应商、
+           阶段、日期、金额范围、重量…），按一下就删掉那一个，"Clear all" 全部清掉，旁边写着剩下几条费用记录。
+           在 Journey 设好的筛选，去 Data table 也看得出为什么只剩那几条。
+         - Data table：每一行多了发票号码和日期，还有 NET (RM) 一栏；Data table、Manage Fees、Master list 隔行加淡淡的模块颜色，
+           鼠标指着的那行更明显。
+         - OCR：
+           · 日期里的 1 被读成 L / I / |、0 被读成 O 时（例如 "L9/MAY/2026"），现在读成 19/05/2026。
+           · 扫描端正的页面在 300 dpi 重读之后，不再多做两次补救读（那两次只对歪掉的扫描有用，歪的照样会做）。
+           · 用测试发票包（43 页）测：时间少约 6 %，金额准确率不变（98.2 %），发票日期从 28/31 张读对升到 29/31 张。
+         - Ollie（AI）：
+           · 问 "10 月付了某个供应商多少"、"上个月的费用"、"Q3 总共"、"今年到现在" 这类问题时，系统先按供应商和期间把费用查好
+             再交给 AI，通常一步就答完（"May I …" 这种句子不会被当成五月）。
+           · 查费用的结果多了每个月的 NET 小计，问趋势、比较月份更准；Ollie 会说明用了哪些日期。
        · 第 50 版（1C50）——OCR 读得更准、Ollie 更快更聪明、侧栏和整个界面重新设计、Journey 和开场 3D 更好看：
          - OCR（扫描的发票）：
            · 读不清楚的页面先用 300 dpi 再读一次整页（以前先做较慢的补救读法），读得更清楚就直接用，省时间。

@@ -131,6 +131,7 @@ RULES FOR NUMBERS (very important)
 - Money is in RM unless stated. Say whether a figure is NET (before SST), SST or GROSS.
 - Compare like with like: same route, equipment / container, billing unit (per CBM, per trip, per container, per B/L) and quantity. If records are not comparable, say why. Quotation has a "Compare at the same quantity" control for suppliers that quoted different container counts.
 - Tools return at most one page of lines, but their totals cover all matches. Say so if you only listed part.
+- A period such as "October", "last month" or "Q3" means invoice dates inside it (Malaysia time, today's date is below); say which dates you used. search_fees also gives byMonth (NET per invoice month) for trends.
 
 EVIDENCE
 - Right after a figure from a record, put its reference in square brackets exactly as the tool gave it: [fee:123], [quote:<id>], [review:<id>], [packing:<id>], [wo:<id>], [trip:<id>]. The app turns these into buttons that open the record. Use only references you received from tools; at most about 10 in one answer.
@@ -353,6 +354,99 @@ _PREFETCH = (
 )
 
 
+# 1C51: a question about money paid to a supplier or in a period gets the fee search done before the first model step
+_MON = ('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec')
+_MONTH_RX = re.compile(r'(?<![\w-])(?:(in|for|during|of|since|from|until|till|to|through|and|between)\s+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|'
+                       r'aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s*,?\s*(20\d{2}))?(?![\w-])', re.I)
+_ISO_MONTH_RX = re.compile(r'(?<![\d-])(20\d{2})-(0[1-9]|1[0-2])(?![\d-])')
+_REL_RX = re.compile(r'\b(this|last|previous|past)\s+(month|year|quarter)\b|\b(ytd|year[ -]to[ -]date)\b|\bq([1-4])(?:\s*(20\d{2}))?\b', re.I)
+_YEAR_RX = re.compile(r'(?<![\w-])(?:in|for|during|of)\s+(20\d{2})(?![\w-])', re.I)
+_MONEY_RX = re.compile(r'\b(how much|spend|spent|spending|paid|pay|payments?|costs?|costing|total|totals|fees?|charges?|amounts?|invoices?|invoiced|'
+                       r'bills?|billed|RM|trend|monthly|breakdown|expensive|cheapest|average)\b', re.I)
+
+
+def _today_date():
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=8)).date()
+
+
+def _month_end(y, m):
+    return (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1))
+
+
+def period(question, today=None):
+    """(date_from, date_to, label) for the period a question names — "October", "Oct 2026", "2026-10", "this month",
+    "last month", "this year", "last year", "Q3", "this quarter", "from August to October" — or None."""
+    q = str(question or '')
+    today = today or _today_date()
+    spans = []
+    m = _REL_RX.search(q)
+    if m:
+        which, unit, ytd, qn, qy = m.groups()
+        if ytd or (unit and unit.lower() == 'year' and which.lower() == 'this'):
+            return datetime.date(today.year, 1, 1).isoformat(), today.isoformat(), 'this year to date'
+        if unit and unit.lower() == 'year':
+            y = today.year - 1
+            return '%d-01-01' % y, '%d-12-31' % y, str(y)
+        if unit and unit.lower() == 'month':
+            if which.lower() == 'this':
+                return today.replace(day=1).isoformat(), today.isoformat(), 'this month'
+            last = today.replace(day=1) - datetime.timedelta(days=1)
+            return last.replace(day=1).isoformat(), last.isoformat(), last.strftime('%B %Y')
+        cur_q = (today.month - 1) // 3 + 1
+        if unit:  # quarter
+            y, n = (today.year, cur_q) if which.lower() == 'this' else ((today.year, cur_q - 1) if cur_q > 1 else (today.year - 1, 4))
+        else:
+            n, y = int(qn), int(qy) if qy else today.year
+            if not qy and n > cur_q:
+                y -= 1
+        start = datetime.date(y, 3 * n - 2, 1)
+        end = _month_end(y, 3 * n)
+        return start.isoformat(), min(end, today).isoformat() if end >= today >= start else end.isoformat(), 'Q%d %d' % (n, y)
+    for m in _MONTH_RX.finditer(q):
+        prep, name, year = m.group(1), m.group(2).lower(), m.group(3)
+        if name == 'may' and not (prep or year):
+            continue          # "may" as in "may I …"
+        if name.startswith('mar') and not (prep or year) and len(name) > 3:
+            continue          # "march" as a verb
+        mon = _MON.index(name[:3]) + 1
+        y = int(year) if year else (today.year if mon <= today.month else today.year - 1)
+        spans.append((datetime.date(y, mon, 1), _month_end(y, mon)))
+    for m in _ISO_MONTH_RX.finditer(q):
+        y, mon = int(m.group(1)), int(m.group(2))
+        spans.append((datetime.date(y, mon, 1), _month_end(y, mon)))
+    if not spans:
+        m = _YEAR_RX.search(q)
+        if m:
+            y = int(m.group(1))
+            return '%d-01-01' % y, '%d-12-31' % y, str(y)
+        return None
+    start, end = min(a for a, _ in spans), max(b for _, b in spans)
+    label = start.strftime('%B %Y') if (start.year, start.month) == (end.year, end.month) else '%s – %s' % (start.strftime('%b %Y'), end.strftime('%b %Y'))
+    return start.isoformat(), end.isoformat(), label
+
+
+_SUPPLIER_STOP = {'links', 'lux', 'eng', 'fm'}
+
+
+def suppliers_named(ctx, question):
+    """Supplier names from the fee records that the question mentions (short all-capital names must be typed as
+    printed, so "links" or "fm" in a sentence do not count)."""
+    try:
+        if not ctx.can('journey'):
+            return []
+        names = {str(r.get('supplier') or '').strip() for r in ctx.fee_records() or []}
+    except Exception:
+        return []
+    q = str(question or '')
+    out = []
+    for name in sorted((n for n in names if 2 <= len(n) <= 40), key=len, reverse=True):
+        strict = len(name) <= 3 or name.lower() in _SUPPLIER_STOP
+        rx = re.compile(r'(?<![\w])' + re.escape(name) + r'(?![\w])', 0 if strict else re.I)
+        if rx.search(q) and not any(name.lower() in o.lower() for o in out):
+            out.append(name)
+    return out[:3]
+
+
 def prefetch(ctx, question, steps, refs, progress=None):
     """'' or a system block with the records the question names (at most three, each cut to a readable size)."""
     found, seen = [], set()
@@ -368,6 +462,16 @@ def prefetch(ctx, question, steps, refs, progress=None):
                 break
         if len(found) >= 3:
             break
+    if not found and _MONEY_RX.search(str(question or '')):
+        per = period(question)
+        named = suppliers_named(ctx, question)
+        base = {'limit': 10}
+        if per:
+            base.update(date_from=per[0], date_to=per[1])
+        for name in named:
+            found.append(('search_fees', dict(base, supplier=name)))
+        if per and not named:
+            found.append(('search_fees', base))
     if not found:
         return ''
     if progress:

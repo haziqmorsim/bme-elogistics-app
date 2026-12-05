@@ -52,9 +52,22 @@ MONEY_RX=r'(?<![A-Za-z\d])(?:RM\s*)?(\d{1,3}(?:,\d{3})+|\d{1,6})\.(\d{2})(?!\d)'
 def normalized(s):
  return ' '.join(str(s or '').split())
 
+_DATE_LOOK=str.maketrans('LlI|!]Oo','11111100')
+_DATE_LOOK_RX=re.compile(r'(?<![A-Za-z0-9])([0-9LlI|!\]Oo]{1,2})(\s*[-/.]\s*)([A-Za-z]{3,9}|[0-9OoLlI|]{1,2})(\s*[-/., ]\s*)([0-9OoLlI|]{2,4})(?![A-Za-z0-9])')
+
+def _date_digits(s):
+ """1C51: a scanned '19/MAY/2026' often reads 'L9/MAY/2026' (the 1 as L, I or |) and a 0 as O: those look-alikes
+ are read as digits inside the day, a numeric month and the year — never inside a month name."""
+ def fix(m):
+  d,s1,mo,s2,y=m.groups()
+  if not re.search(r'\d',d) or len(re.findall(r'\d',y))<2:return m.group(0)
+  t=lambda x:x.translate(_DATE_LOOK)
+  return t(d)+s1+(mo if mo.isalpha() and len(mo)>=3 else t(mo))+s2+t(y)
+ return _DATE_LOOK_RX.sub(fix,s)
+
 def ddmmyyyy(s):
  if not s: return ''
- s=normalized(s).replace('Sept','Sep').replace('sept','Sep')
+ s=_date_digits(normalized(s)).replace('Sept','Sep').replace('sept','Sep')
  m=re.search(r'(\d{1,2})\s*(?:st|nd|rd|th)?\s*[-/ .]+\s*([A-Za-z]{3,9}|\d{1,2})\s*[-/ ,]+\s*(\d{2,4})',s,re.I)
  if not m:return ''
  day=int(m.group(1)); monthpart=m.group(2); y=int(m.group(3))
@@ -3195,7 +3208,7 @@ def _adopt_reread_text(i,method,parsed,hr):
  return parsed
 
 
-def _rescue_read(page,i,method,parsed):
+def _rescue_read(page,i,method,parsed,only_if_turned=False):
  """V1C: after every other pass the page is still incomplete (a NET missing, too few lines, no invoice number):
  one cleaner read at 300 dpi, straightened and sharpened. Adopted only when it confirms more amounts and does not
  conflict with the supplier or invoice number already read — never mixed into a weaker read."""
@@ -3204,6 +3217,8 @@ def _rescue_read(page,i,method,parsed):
  pix=_raster_guarded(page,4.17,max_pixels=16000000)
  img=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
  img,angle=_deskew(img)
+ if only_if_turned and not angle:
+  return parsed
  gray=ImageOps.grayscale(img)
  grey=ImageOps.autocontrast(gray,cutoff=1).filter(ImageFilter.UnsharpMask(radius=2,percent=120,threshold=3))
  text=pytesseract.image_to_string(grey,config='--psm 6',lang='eng',timeout=25)
@@ -3731,7 +3746,9 @@ def scan_pdf(blob,page_spec='',ocr=True):
       parsed.setdefault('ocrWarnings',[]).append('300 dpi re-read unavailable: '+type(_reread_error).__name__)
     if _read_weak(parsed) and not (parsed.get('invoiceRef') and _table_already_proved(parsed,text,vendor_only=True)):
      try:
-      parsed=_rescue_read(page,i,method,parsed)
+      # 1C51: after the 300 dpi re-read the rescue read only adds something on a turned scan (it straightens the
+      # page first); on a straight page its two more 300 dpi reads found nothing new on the test bundle — skipped
+      parsed=_rescue_read(page,i,method,parsed,only_if_turned=_hr is not None)
      except Exception as exc:
       parsed.setdefault('ocrWarnings',[]).append('300 dpi read unavailable: '+str(exc)[:90])
    apply_stamp_project_candidate(parsed,parsed.get('fullText',''),'final selected OCR page '+str(i+1))

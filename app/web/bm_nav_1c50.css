@@ -174,3 +174,35 @@ html:not(#mc1):not(#mc2):not(#mc3):not(#mc4) body[data-bm-view] header.topbar .b
 html:not(#mc1):not(#mc2):not(#mc3):not(#mc4) body[data-bm-view] .workspace-heading>div>.eyebrow.eyebrow::before{background:var(--bm-mod)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--bm-mod) 18%,transparent),0 0 12px color-mix(in srgb,var(--bm-mod) 75%,transparent)!important}
 html:not(#mc1):not(#mc2):not(#mc3):not(#mc4) body[data-bm-view] .workspace-heading::after{background:linear-gradient(90deg,var(--bm-mod) 0,var(--bm-mod) 72px,color-mix(in srgb,var(--bm-mod) 30%,transparent) 72px,transparent 72%)!important;height:2px!important;opacity:.9!important}
 html:not(#mc1):not(#mc2):not(#mc3):not(#mc4) body[data-bm-view] header.topbar .bm-x-page::before{background:color-mix(in srgb,var(--bm-mod) 13%,transparent)!important;color:var(--bm-mod)!important}
+
+/* ═══ 1C51 · filters in view ═══ */
+html body #bmActiveFilters.bm-active-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:10px 0 4px;padding:9px 12px;border-radius:14px;
+ border:1px solid color-mix(in srgb,var(--bm-mod,#0d9488) 32%,transparent);background:color-mix(in srgb,var(--bm-mod,#0d9488) 7%,transparent);font-size:12.5px;line-height:1.3}
+html body #bmActiveFilters[hidden]{display:none!important}
+#bmActiveFilters .baf-title{display:inline-flex;align-items:center;gap:6px;font-weight:800;letter-spacing:.02em;color:var(--bm-mod,#0d9488);white-space:nowrap}
+#bmActiveFilters .baf-title svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#bmActiveFilters .baf-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto;min-width:0}
+#bmActiveFilters .baf-chip{display:inline-flex;align-items:center;gap:6px;max-width:340px;min-height:30px;padding:4px 6px 4px 10px;border-radius:999px;cursor:pointer;
+ border:1px solid color-mix(in srgb,var(--bm-mod,#0d9488) 35%,transparent);background:var(--v-s1,#fff);color:inherit;font:inherit;transition:border-color .15s,transform .15s,box-shadow .15s}
+#bmActiveFilters .baf-chip:hover{border-color:var(--bm-mod,#0d9488);box-shadow:0 4px 14px -8px var(--bm-mod,#0d9488);transform:translateY(-1px)}
+#bmActiveFilters .baf-chip:focus-visible,#bmActiveFilters .baf-clear:focus-visible{outline:2px solid var(--bm-mod,#0d9488);outline-offset:2px}
+#bmActiveFilters .baf-k{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.62;white-space:nowrap}
+#bmActiveFilters .baf-v{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#bmActiveFilters .baf-x{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--bm-mod,#0d9488) 14%,transparent);font-size:14px;line-height:1;font-weight:700;flex:none}
+#bmActiveFilters .baf-chip:hover .baf-x{background:var(--bm-mod,#0d9488);color:#fff}
+#bmActiveFilters .baf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#bmActiveFilters .baf-count{white-space:nowrap;opacity:.82}
+#bmActiveFilters .baf-count b{font-weight:800;color:var(--bm-mod,#0d9488)}
+#bmActiveFilters .baf-clear{border:0;background:none;padding:4px 6px;font:inherit;font-weight:800;color:var(--bm-mod,#0d9488);cursor:pointer;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+html[data-theme="dark"] body #bmActiveFilters .baf-chip{background:rgba(15,23,42,.6)}
+@media (max-width:760px){html body #bmActiveFilters.bm-active-filters{padding:8px 10px;font-size:12px}#bmActiveFilters .baf-chip{max-width:100%}#bmActiveFilters .baf-count{order:3}}
+/* the shared record search only works on Journey, Data table and Insights — Manage Fees and Master list have their own */
+body:is([data-bm-view="manage"],[data-bm-view="master"]) .workspace>section.main>:is(.search-context,.presetrow,.searchbar,#bmActiveFilters){display:none!important}
+/* 1C51 · long registers read easier: every other row tinted in the module colour, the row under the pointer a bit more */
+html:not(#zb1):not(#zb2):not(#zb3):not(#zb4) body :is(#tableResults table.explore-table,#mgRows,#mlRows) > tr:nth-child(even) > td,
+html:not(#zb1):not(#zb2):not(#zb3):not(#zb4) body #tableResults table.explore-table > tbody > tr:nth-child(even) > td{background:color-mix(in srgb,var(--bm-mod,#0d9488) 3.5%,transparent)!important}
+html:not(#zb1):not(#zb2):not(#zb3):not(#zb4) body :is(#mgRows,#mlRows) > tr:hover > td,
+html:not(#zb1):not(#zb2):not(#zb3):not(#zb4) body #tableResults table.explore-table > tbody > tr:hover > td{background:color-mix(in srgb,var(--bm-mod,#0d9488) 8%,transparent)!important}
+/* 1C51 · the Data table shows the invoice and the NET of each fee line */
+html body #tableResults table.explore-table :is(th,td).num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+html body #tableResults table.explore-table .bm-inv{opacity:.85;white-space:nowrap}
