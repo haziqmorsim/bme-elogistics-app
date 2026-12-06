@@ -3,6 +3,7 @@
 
 Folders: backend/ = the Python modules, web/ = the pages (the only folder served to the browser), data/ = data files."""
 import hashlib
+import hmac
 import zipfile
 import sys as _sys
 from pathlib import Path as _P
@@ -279,6 +280,17 @@ def remember_scan(scan_result,blob):
         service_classifier.fill(scan_result,SERVICE)
     except Exception as exc:
         scan_result['classifierWarning']='Automatic service codes not applied: '+type(exc).__name__
+    try:
+        # 1C53: key fields read across the whole upload (container type, route, terms, project by shared containers),
+        # then the service codes with the whole invoice in view (export / import, destination part, words as scanned)
+        import scan_keywords,fee_codes
+        from invoice_scanner import SERVICE
+        scan_keywords.apply(scan_result)
+        fee_codes.refine(scan_result,SERVICE)
+    except Exception as exc:
+        scan_result['classifierWarning']='Whole-invoice checks not applied: '+type(exc).__name__
+    for d in scan_result.get('invoices') or []:
+        d.pop('_ctx',None)
 def unified_journey_records(unavailable=None):
     """Same fee scope as Journey / Insights / Ask AI: audited ledger + user overrides /
     imports + Excel land-transport rows. Archived rows are kept with _archived=True."""
@@ -999,7 +1011,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _auth_gate(self,method,url):
         """Return True after responding with a denial, else False. (1C32: the phone app's manifest, icons, service worker and offline page load before sign-in.)"""
-        if url in ('/login.html','/forgot-password.html','/boilermech_energy_logo.png','/favicon.png','/api/health','/api/auth/status','/api/auth/login','/api/auth/setup','/api/auth/forgot-password','/api/auth/reset-password','/register.html','/bm_auth_v136.css','/bm_auth_v136.js','/bm3d.js','/bm3d_world.js','/bm3d_cine.js','/bm_login3d.js','/bm_auth_v164.css','/api/auth/register','/api/auth/registration-status','/api/auth/verify-email','/api/auth/resend-verification','/accept-invite.html','/api/auth/invitation-info','/api/auth/accept-invitation','/bm_big_upload.js','/manifest.webmanifest','/sw.js','/bm_pwa.js','/offline.html','/app-icon-192.png','/app-icon-512.png','/app-icon-maskable-192.png','/app-icon-maskable-512.png','/apple-touch-icon.png'):
+        if url in ('/login.html','/forgot-password.html','/boilermech_energy_logo.png','/favicon.png','/api/health','/api/keepalive','/api/auth/status','/api/auth/login','/api/auth/setup','/api/auth/forgot-password','/api/auth/reset-password','/register.html','/bm_auth_v136.css','/bm_auth_v136.js','/bm3d.js','/bm3d_world.js','/bm3d_cine.js','/bm_login3d.js','/bm_auth_v164.css','/api/auth/register','/api/auth/registration-status','/api/auth/verify-email','/api/auth/resend-verification','/accept-invite.html','/api/auth/invitation-info','/api/auth/accept-invitation','/bm_big_upload.js','/manifest.webmanifest','/sw.js','/bm_pwa.js','/offline.html','/app-icon-192.png','/app-icon-512.png','/app-icon-maskable-192.png','/app-icon-maskable-512.png','/apple-touch-icon.png'):
             return False
         user=self._current_user()
         if not user:
@@ -1016,7 +1028,7 @@ class Handler(SimpleHTTPRequestHandler):
         module='journey'
         if url.startswith('/api/invoice-verification'):module='verification'
         elif url.startswith('/api/quotation-') or url.startswith('/api/local/outlook-'):module='quotation'
-        elif url.startswith('/api/master-data') or url.startswith('/api/quote-records'):module='quotation'   # 1C52
+        elif url.startswith('/api/quote-records'):module='quotation'   # 1C52
         elif url.startswith('/api/supplier/'):module='supplier'
         elif url.startswith('/api/invoice/') or url.startswith('/api/pdf-library/'):module='invoice'
         elif url.startswith('/api/land/') or url.startswith('/api/excel-library/'):module='excel'
@@ -1670,23 +1682,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self.respond(404,{'error':'Not found'})
         if url=='/api/quote-records':   # 1C52: supplier rates per From → To route
             import quote_records
-            qs=parse_qs(urlsplit(self.path).query)
-            return self.respond(200,{'records':quote_records.listing((qs.get('routeId') or [''])[0][:40])})
+            return self.respond(200,{'records':quote_records.listing()})
         if url=='/api/quote-records/compare':
             import quote_records, trip_requests
             tid=(parse_qs(urlsplit(self.path).query).get('tripId') or [''])[0]
             trip=next((t for t in trip_requests.list_trips(1000) if t.get('id')==tid),None)
             if not trip:return self.respond(404,{'error':'Request not found'})
             return self.respond(200,quote_records.compare(trip))
-        if url=='/api/master-data':   # 1C52: projects and From → To routes (administrators also see the archived ones)
-            import master_data
-            u=self._current_user()
-            return self.respond(200,{**master_data.listing(include_archived=u['role']=='admin'),'canEdit':u['role']=='admin'})
-        if url=='/api/master-data/suggestions':
-            import master_data, trip_requests
-            if self._current_user()['role']!='admin':return self.respond(403,{'error':'Only a system administrator can add projects and routes'})
-            q_docs=[{'meta':{'project':q.get('project'),'customer':q.get('customer'),'origin':q.get('origin'),'destination':q.get('destination')}} for q in quotation_board.list_docs()] if hasattr(quotation_board,'list_docs') else []
-            return self.respond(200,master_data.suggestions(trip_requests.list_trips(1000),q_docs))   # (not `quotes`: that name is the supplier portal module)
         if url=='/api/quotation-trips':
             import trip_requests
             return self.respond(200,{'trips':trip_requests.list_trips()})
@@ -1883,6 +1885,22 @@ class Handler(SimpleHTTPRequestHandler):
             args=parse_qs(urlsplit(self.path).query)
             try:return self.respond(200,land.records(ROOT,args.get('sheet',[''])[0],args.get('q',[''])[0],int(args.get('limit',['100'])[0]),int(args.get('offset',['0'])[0])))
             except ValueError as exc:return self.respond(400,{'error':str(exc)})
+        if url=='/api/keepalive':
+            # 1C53: the host's daily scheduled call (vercel.json "crons") — one tiny write, so a free Supabase project
+            # never counts as inactive for a week (it would be paused) when nobody signs in, e.g. over a holiday.
+            # With CRON_SECRET set on the host only that call is accepted; nothing is read or sent back.
+            secret=os.environ.get('CRON_SECRET','')
+            sent=self.headers.get('Authorization','')
+            if (secret and not hmac.compare_digest(sent,'Bearer '+secret)) or (not secret and not self.headers.get('User-Agent','').startswith('vercel-cron/')):
+                return self.respond(403,{'error':'Not allowed'})
+            try:
+                stamp=datetime.now(timezone.utc).isoformat(timespec='seconds')
+                with db.connect(DB,timeout=10) as _kc:
+                    _kc.execute('CREATE TABLE IF NOT EXISTS bm_heartbeat (id INTEGER PRIMARY KEY, at TEXT NOT NULL)')
+                    _kc.execute('INSERT INTO bm_heartbeat(id,at) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at',(stamp,))
+                return self.respond(200,{'ok':True,'at':stamp})
+            except Exception as exc:
+                return self.respond(503,{'ok':False,'error':type(exc).__name__})
         if url=='/api/health':
             # Burst health probes should not open dozens of remote TLS sessions.
             with _HEALTH_LOCK:
@@ -2666,20 +2684,6 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(404,{'error':'Not found'})
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
-            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
-        if url.startswith('/api/master-data'):
-            # 1C52 · master list of projects and routes — only a system administrator changes it
-            import master_data
-            try:
-                req=self._json_body(400000)
-                if url=='/api/master-data':return self.respond(200,{'item':master_data.save(str(req.get('kind') or ''),req.get('item') or {},user)})
-                if url=='/api/master-data/import':return self.respond(200,master_data.import_items(req.get('items') or [],user))
-                am=re.fullmatch(r'/api/master-data/([a-fA-F0-9-]{36})/(archive|restore)',url)
-                if am:return self.respond(200,{'item':master_data.set_active(am.group(1),am.group(2)=='restore',user)})
-                return self.respond(404,{'error':'Not found'})
-            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
-            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
-            except master_data.Conflict as exc:return self.respond(409,{'error':str(exc)})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-trips'):
             # 1C36 · Request (trips) + the register of supplier quotations already used

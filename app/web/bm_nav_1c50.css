@@ -197,7 +197,7 @@ html body #bmActiveFilters[hidden]{display:none!important}
 html[data-theme="dark"] body #bmActiveFilters .baf-chip{background:rgba(15,23,42,.6)}
 @media (max-width:760px){html body #bmActiveFilters.bm-active-filters{padding:8px 10px;font-size:12px}#bmActiveFilters .baf-chip{max-width:100%}#bmActiveFilters .baf-count{order:3}}
 /* the shared record search only works on Journey, Data table and Insights — Manage Fees and Master list have their own */
-body:is([data-bm-view="manage"],[data-bm-view="master"]) .workspace>section.main>:is(.search-context,.presetrow,.searchbar,#bmActiveFilters){display:none!important}
+body:is([data-bm-view="manage"],[data-bm-view="master"]) .workspace>section.main>:is(.search-context,.presetrow,.searchbar,#bmActiveFilters,.controlbar){display:none!important}   /* 1C52: + the journey toolbar (sort / density / clear filters) — Master List opens without the view switch that hides it */
 /* 1C51 · long registers read easier: every other row tinted in the module colour, the row under the pointer a bit more */
 html:not(#zb1):not(#zb2):not(#zb3):not(#zb4) body :is(#tableResults table.explore-table,#mgRows,#mlRows) > tr:nth-child(even) > td,
 html:not(#zb1):not(#zb2):not(#zb3):not(#zb4) body #tableResults table.explore-table > tbody > tr:nth-child(even) > td{background:color-mix(in srgb,var(--bm-mod,#0d9488) 3.5%,transparent)!important}

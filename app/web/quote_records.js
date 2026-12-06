@@ -1,6 +1,6 @@
 /* BoilerMech 1C52 — Request › Quote records.
-   A quote record = the supplier name + the From → To route picked from the master list + the supplier's quotation
-   scanned: its rates (one line per vehicle — 20T 40ft, 40HC container, 50T crane … — rate and unit) are read, checked
+   A quote record = the supplier name + From and To (picked from the place suggestions, as in a request — 1C53: no
+   master list of routes) + the supplier's quotation scanned: its rates (one line per vehicle — 20T 40ft, 40HC container, 50T crane … — rate and unit) are read, checked
    and saved. A request for the same route then compares every supplier with a valid quote record:
    trips × number of each vehicle × rate (see trip_requests.js, step 3). Anyone with the Review right can review a
    record. Server: backend/quote_records.py (/api/quote-records). Styles: quote_records.css (scoped to .qr-app). */
@@ -13,7 +13,7 @@
   const L = () => window.BMLorry;
   const me = () => window.BM_CURRENT_USER || {};
   const canEdit = () => { const u = me(); return u.role === 'admin' || ['edit'].includes((u.permissions || {}).quotation); };
-  const S = { list: [], master: { projects: [], routes: [] }, filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false };
+  const S = { list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false };
   let host = null;
 
   async function api(url, opt = {}) {
@@ -27,36 +27,61 @@
     const t = document.createElement('div'); t.className = 'qr-toast ' + (tone || ''); t.setAttribute('role', 'status'); t.innerHTML = msg;
     document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
   }
-  const routes = () => (S.master.routes || []).filter(r => r.active !== false);
-  const projects = () => (S.master.projects || []).filter(p => p.active !== false);
-  const blank = () => ({ id: '', supplier: '', routeId: S.route || '', project: '', quoteRef: '', quoteDate: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [{ type: '', rate: '', uom: 'TRIP' }], source: null, reading: '', fileName: '' });
+  // the routes and projects already in the records (for the route filter and the suggestions while typing)
+  const norm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const routeKey = x => norm(x.origin) + '>' + norm(x.destination);
+  function routes() {
+    const m = new Map();
+    for (const x of S.list) { const k = routeKey(x); const o = m.get(k); if (o) o.n++; else m.set(k, { key: k, label: `${x.origin} → ${x.destination}`, origin: x.origin, destination: x.destination, originGeo: x.originGeo || null, destinationGeo: x.destinationGeo || null, n: 1 }); }
+    return [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  }
+  const projects = () => [...new Set(S.list.map(x => String(x.project || '').trim().toUpperCase()).filter(Boolean))].sort();
+  // 1C53: routes used before (quote records first, then the requests) — one click fills From and To
+  function usedRoutes(f) {
+    const cur = norm(f.origin) + '>' + norm(f.destination), seen = new Set([cur]), out = [];
+    const trips = window.BMTripRequests && window.BMTripRequests.routes ? window.BMTripRequests.routes(12) : [];
+    for (const r of [...routes(), ...trips]) { const k = norm(r.origin) + '>' + norm(r.destination); if (!r.origin || !r.destination || seen.has(k)) continue; seen.add(k); out.push(r); if (out.length >= 6) break; }
+    return out;
+  }
+  const placesUsed = () => { const m = new Map(); for (const x of S.list) for (const g of [x.originGeo, x.destinationGeo]) if (g && g.name && !m.has(g.name)) m.set(g.name, { ...g, area: g.area || '' }); return [...m.values()].slice(0, 8); };
+  const blank = () => { const r = routes().find(x => x.key === S.route);   // a new record starts on the route the list is filtered to
+    return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: '', quoteRef: '', quoteDate: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [{ type: '', rate: '', uom: 'TRIP' }], source: null, reading: '', fileName: '' }; };
 
   async function refresh() {
     try {
-      const [a, b] = await Promise.all([api('/api/quote-records'), api('/api/master-data').catch(() => ({ projects: [], routes: [] }))]);
-      S.list = a.records || []; S.master = b; S.loaded = true;
+      const a = await api('/api/quote-records');
+      S.list = a.records || []; S.loaded = true;
       if (S.cur) S.cur = S.list.find(x => x.id === S.cur.id) || null;
     } catch (e) { S.error = e.message; S.loaded = true; }
     render();
   }
   function shown() {
     const q = S.q.trim().toLowerCase();
-    return S.list.filter(x => (!S.filter || x.state === S.filter) && (!S.route || x.routeId === S.route))
+    return S.list.filter(x => (!S.filter || x.state === S.filter) && (!S.route || routeKey(x) === S.route))
       .filter(x => !q || JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, (x.lines || []).map(l => l.type)]).toLowerCase().includes(q))
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
   function render() {
     if (!host) return;
-    const counts = st => S.list.filter(x => x.state === st && (!S.route || x.routeId === S.route)).length;
+    const counts = st => S.list.filter(x => x.state === st && (!S.route || routeKey(x) === S.route)).length;
     const list = shown();
     host.innerHTML = `<div class="qr-head"><div><span class="qr-eyebrow">Supplier rates per route</span><h2>Quote records</h2>
       <p>Write the supplier, pick the From → To route and scan the supplier's quotation — its rates are kept here. A request for the same route compares every supplier with a valid record (trips × vehicles × rate).</p></div>
       <button type="button" class="qr-btn primary" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button></div>
       <div class="qr-tools"><div class="qr-seg" role="group" aria-label="Show">${[['Valid', 'Valid'], ['Expired', 'Expired'], ['Withdrawn', 'Withdrawn'], ['', 'All']].map(([v, t]) => `<button type="button" data-qf="${v}" aria-pressed="${S.filter === v}">${t}${v ? ` <b>${counts(v)}</b>` : ''}</button>`).join('')}</div>
-      <select data-qroute aria-label="Route"><option value="">All routes</option>${routes().map(r => `<option value="${esc(r.id)}" ${S.route === r.id ? 'selected' : ''}>${esc(r.from)} → ${esc(r.to)}</option>`).join('')}</select>
+      <select data-qroute aria-label="Route"><option value="">All routes</option>${routes().map(r => `<option value="${esc(r.key)}" ${S.route === r.key ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
       <input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, QR no., quotation no., vehicle…" aria-label="Search quote records"></div>
       <div class="qr-body"><div class="qr-list">${list.length ? list.map(card).join('') : `<p class="qr-empty">${S.loaded ? (S.list.length ? 'Nothing matches.' : 'No quote records yet. Press “New quote record”, pick the route and scan a supplier’s quotation.') : 'Loading…'}</p>`}</div>
-      <div class="qr-detail">${S.form ? formHtml() : S.cur ? detailHtml(S.cur) : '<div class="qr-blank"><b>Pick a quote record</b><span>…or start a new one. Only routes in the master list can be used — a system administrator adds them in Master List.</span></div>'}</div></div>`;
+      <div class="qr-detail">${S.form ? formHtml() : S.cur ? detailHtml(S.cur) : '<div class="qr-blank"><b>Pick a quote record</b><span>…or start a new one: the supplier, From and To, then scan the supplier’s quotation.</span></div>'}</div></div>`;
+    if (S.form) attachPlaces();
+  }
+  // From / To: the same place suggestions as a request (towns, ports, industrial parks …) — a request on the same
+  // route then finds this record (same names, or map points within a few km)
+  function attachPlaces() {
+    const P = window.BMPlaces; if (!P) return;
+    host.querySelectorAll('[data-qplace]').forEach(input => { const k = input.dataset.qplace, g = k + 'Geo';
+      P.attach(input, { place: S.form[g] && S.form[g].name === input.value ? S.form[g] : null, extra: placesUsed,
+        onPick: pl => { S.form[k] = pl.name; S.form[g] = pl; }, onClear: () => { S.form[g] = null; } }); });
   }
   function card(x) {
     const ls = x.lines || [];
@@ -69,7 +94,8 @@
   function detailHtml(x) {
     const rows = (x.lines || []).map(l => `<tr><td>${esc(l.type)}</td><td class="num">${rm(l.rate, x.currency)}</td><td>${esc(l.uom || 'TRIP')}</td><td>${esc(l.note || '')}</td></tr>`).join('');
     const rev = window.BMReview ? BMReview.block(x, { id: x.id, allowed: x.state !== 'Withdrawn', empty: 'Not reviewed yet. Accounts with the Review right can mark it as reviewed.' }).replace('data-bm-review=', 'data-qa="review" data-bm-review=') : '';
-    return `<div class="qr-dhead"><div><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><small>${esc(x.origin)} → ${esc(x.destination)}${x.project ? ' · ' + esc(x.project) : ''}</small></div><span class="qr-state big st-${esc(String(x.state).toLowerCase())}">${esc(x.state)}</span></div>
+    const back = S.back && window.BMRequestView && BMRequestView.openRequest ? `<button type="button" class="qr-btn sm qr-back" data-qa="back">← Back to ${esc(S.back.no || 'the request')} — it compares this record now</button>` : '';
+    return `${back}<div class="qr-dhead"><div><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><small>${esc(x.origin)} → ${esc(x.destination)}${x.project ? ' · ' + esc(x.project) : ''}</small></div><span class="qr-state big st-${esc(String(x.state).toLowerCase())}">${esc(x.state)}</span></div>
       <dl class="qr-facts"><div><dt>Supplier quotation no.</dt><dd>${esc(x.quoteRef || '—')}</dd></div><div><dt>Quotation date</dt><dd>${day(x.quoteDate)}</dd></div><div><dt>Valid until</dt><dd>${day(x.validUntil)}</dd></div><div><dt>SST</dt><dd>${esc(x.sstPercent || 0)} %</dd></div>
       <div><dt>Scanned file</dt><dd>${esc((x.source || {}).name || '—')}${(x.source || {}).ai ? ' · read by AI' : ''}</dd></div><div><dt>Added</dt><dd>${esc(x.createdBy || '')} · ${day(String(x.createdAt || '').slice(0, 10))}</dd></div></dl>
       <table class="qr-table"><thead><tr><th>Vehicle / service</th><th class="num">Rate</th><th>Per</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table>
@@ -102,14 +128,16 @@
       <td><input data-lf="rate" value="${esc(l.rate)}" inputmode="decimal" placeholder="0.00" aria-label="Rate ${i + 1}"></td>
       <td><input data-lf="uom" value="${esc(l.uom || 'TRIP')}" aria-label="Per ${i + 1}"></td><td>${f.lines.length > 1 ? `<button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove line">×</button>` : ''}</td></tr>`).join('');
     const vehicles = (L() && L().PRESETS ? L().PRESETS.flatMap(g => g.items) : []).filter((v, i, a) => a.indexOf(v) === i);
-    // 1C52 (meeting): a quote record is 1 the supplier name, 2 the From → To route from the master list, 3 the scan of the
-    // supplier's quotation — the rates, quotation no. and dates are read from it and can be checked and corrected here.
+    // 1C52 (meeting): a quote record is 1 the supplier name, 2 From → To, 3 the scan of the supplier's quotation — the
+    // rates, quotation no. and dates are read from it and can be checked and corrected here.
     return `<form class="qr-form" data-qform novalidate><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : 'New quote record'}</h3>
       <p>The supplier, the route, then scan the supplier’s quotation — its rates, quotation no. and dates are read for you. Check them against the original.</p></div>
       <ol class="qr-steps">
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The transport company that quoted" required></label></div></li>
-      <li class="qr-step"><span class="qr-stepno" aria-hidden="true">2</span><div class="qr-stepbody qr-row"><label class="qr-f"><span>From → To <em>*</em></span>${routes().length ? `<select name="routeId" required><option value="">Choose the route…</option>${routes().map(r => `<option value="${esc(r.id)}" ${f.routeId === r.id ? 'selected' : ''}>${esc(r.from)} → ${esc(r.to)}</option>`).join('')}</select>` : '<em class="qr-warn">No routes yet — a system administrator adds them in Master List.</em>'}</label>
-        <label class="qr-f"><span>Project <small>optional</small></span>${projects().length ? `<select name="project"><option value="">— none —</option>${projects().map(p => `<option value="${esc(p.projectNo)}" ${f.project === p.projectNo ? 'selected' : ''}>${esc(p.projectNo)}${p.name ? ' · ' + esc(p.name) : ''}</option>`).join('')}</select>` : `<input name="project" value="${esc(f.project)}" placeholder="Optional">`}</label></div></li>
+      <li class="qr-step"><span class="qr-stepno" aria-hidden="true">2</span><div class="qr-stepbody qr-row3"><label class="qr-f"><span>From <em>*</em></span><input name="origin" data-qplace="origin" value="${esc(f.origin)}" autocomplete="off" placeholder="Town, port or site" required></label>
+        <label class="qr-f"><span>To <em>*</em></span><input name="destination" data-qplace="destination" value="${esc(f.destination)}" autocomplete="off" placeholder="Town, port or site" required></label>
+        <label class="qr-f"><span>Project <small>optional</small></span><input name="project" value="${esc(f.project)}" list="qrProjects" autocomplete="off" placeholder="e.g. PB0000"></label>
+        ${(S._used = usedRoutes(f)).length ? `<div class="qr-used" role="group" aria-label="Routes used before"><span>Routes used before</span>${S._used.map((r, i) => `<button type="button" class="qr-chip" data-qused="${i}" title="${esc(r.origin)} → ${esc(r.destination)}">${esc(r.origin)} <i aria-hidden="true">→</i> ${esc(r.destination)}</button>`).join('')}</div>` : ''}</div></li>
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">3</span><div class="qr-stepbody">
       <label class="qr-drop ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to replace the rates' : 'Scan the supplier’s quotation'}</b><small>PDF, Excel, Outlook e-mail or a photo · the rates are read into the lines below — check them against the original</small></label>
       <div class="qr-grid"><label class="qr-f"><span>Supplier quotation no.</span><input name="quoteRef" value="${esc(f.quoteRef)}" autocomplete="off"></label>
@@ -121,11 +149,13 @@
       <label class="qr-f"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Conditions, waiting time, inclusions…"></label></div></li></ol>
       <datalist id="qrVehicles">${vehicles.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="qrSuppliers">${[...new Set(S.list.map(x => x.supplier))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+      <datalist id="qrProjects">${projects().map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <div class="qr-dacts"><button type="button" class="qr-btn" data-qa="cancel">Cancel</button><button type="submit" class="qr-btn primary" ${S.busy ? 'disabled' : ''}>${S.busy === 'save' ? 'Saving…' : 'Save quote record'}</button></div></form>`;
   }
   function readForm() {
     const f = host.querySelector('[data-qform]'); if (!f || !S.form) return;
-    for (const k of ['supplier', 'routeId', 'project', 'quoteRef', 'quoteDate', 'validUntil', 'sstPercent', 'notes']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
+    for (const k of ['supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validUntil', 'sstPercent', 'notes']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
+    for (const k of ['origin', 'destination']) { const g = S.form[k + 'Geo']; if (g && g.name !== S.form[k]) S.form[k + 'Geo'] = null; }   // typed over the picked place
     host.querySelectorAll('[data-ql]').forEach(tr => { const l = S.form.lines[+tr.dataset.ql]; if (!l) return; tr.querySelectorAll('[data-lf]').forEach(i => { l[i.dataset.lf] = i.value; }); });
   }
   async function scan(file) {
@@ -167,18 +197,20 @@
   async function save() {
     readForm(); const f = S.form;
     if (!f.supplier.trim()) { toast('Write the supplier name', 'bad'); return; }
-    if (routes().length && !f.routeId) { toast('Pick the From → To route', 'bad'); return; }
+    if (!f.origin.trim() || !f.destination.trim()) { toast('Write From and To — pick them from the suggestions so requests on this route find the record', 'bad'); return; }
     S.busy = 'save'; render();
     try {
       const d = await api('/api/quote-records', { body: { ...f, lines: f.lines.filter(l => String(l.type).trim() || String(l.rate).trim()) } });
-      S.form = null; S.busy = ''; await refresh(); S.cur = S.list.find(x => x.id === d.record.id) || d.record; render();
+      const back = f.fromTrip || null;
+      S.form = null; S.busy = ''; S.back = back; await refresh(); S.cur = S.list.find(x => x.id === d.record.id) || d.record; render();
       toast(`✓ ${esc(d.record.recordNo)} saved — requests for this route can compare it`, 'good');
     } catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
   }
   async function act(a) {
     const x = S.cur;
     if (a === 'new') { S.form = blank(); S.cur = null; render(); host.querySelector('[name="supplier"]')?.focus(); return; }
-    if (a === 'cancel') { S.form = null; render(); return; }
+    if (a === 'cancel') { const back = S.form && S.form.fromTrip; S.form = null; render(); if (back && window.BMRequestView && BMRequestView.openRequest) BMRequestView.openRequest(back.id); return; }
+    if (a === 'back') { const back = S.back; S.back = null; render(); if (back && window.BMRequestView) BMRequestView.openRequest(back.id); return; }
     if (a === 'addline') { readForm(); S.form.lines.push({ type: '', rate: '', uom: 'TRIP' }); render(); return; }
     if (!x) return;
     if (a === 'edit') { S.form = { ...blank(), ...x, lines: (x.lines || []).map(l => ({ ...l, rate: String(l.rate) })), fileName: (x.source || {}).name || '', sstPercent: String(x.sstPercent || '') }; render(); return; }
@@ -203,7 +235,18 @@
     });
     host.addEventListener('input', e => { if (e.target.matches('[data-qq]')) { S.q = e.target.value; const pos = e.target.selectionStart; render(); const i = host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } } });
     host.addEventListener('submit', e => { if (e.target.matches('[data-qform]')) { e.preventDefault(); save(); } });
+    host.addEventListener('click', e => {   // 1C53: a route used before → From and To with their map points
+      const b = e.target.closest('[data-qused]'); if (!b || !S.form) return;
+      const r = (S._used || [])[+b.dataset.qused]; if (!r) return;
+      readForm(); Object.assign(S.form, { origin: r.origin, destination: r.destination, originGeo: r.originGeo || null, destinationGeo: r.destinationGeo || null }); render();
+    });
   }
   function mount(el) { host = el; el.classList.add('qr-app'); bind(); render(); refresh(); }
-  window.BMQuoteRecords = { mount, refresh, forRoute: (routeId) => api('/api/quote-records' + (routeId ? '?routeId=' + encodeURIComponent(routeId) : '')) };
+  // 1C53: a new record on a request's route (Request → step 3 → "Add a quote record for this route")
+  function newFor(pre) {
+    if (!host) return;
+    S.form = { ...blank(), ...(pre || {}) }; S.cur = null; render();
+    host.querySelector('[name="supplier"]')?.focus();
+  }
+  window.BMQuoteRecords = { mount, refresh, newFor };
 })();

@@ -223,6 +223,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             doc['pageDates'] = list(doc.get('pageDates') or [doc.get('invoiceDate') or '']) + [inv.get('invoiceDate') or '']
             doc['tableLines'] = list(doc.get('tableLines') or []) + list(inv.get('tableLines') or [])
             doc['printedRefs'] = list(doc.get('printedRefs') or []) + list(inv.get('printedRefs') or [])
+            doc['_ctx'] = list(doc.get('_ctx') or []) + list(inv.get('_ctx') or [])   # 1C53: route lines for the service codes
             doc['tablePages'] = list(doc.get('tablePages') or []) + list(inv.get('tablePages') or [])
             doc['sectionCuts'] = list(doc.get('sectionCuts') or []) + list(inv.get('sectionCuts') or [])
             doc['feePageAudits'].extend(inv.get('feePageAudits') or [])
@@ -235,6 +236,13 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             for field in ('origin','dest','container','invoiceDate','shipment','invoiceTerms'):
                 if not doc.get(field) and inv.get(field):
                     doc[field] = inv[field]
+            try:   # 1C53: the usual payment term wins over a misread one ("80 DAYS" on one page, "30 DAYS" on the next)
+                from invoice_scanner import usual_term
+                if doc.get('invoiceTerms') and inv.get('invoiceTerms') and not usual_term(doc['invoiceTerms']) and usual_term(inv['invoiceTerms']):
+                    for k in ('invoiceTerms', 'invoiceTermType', 'invoiceTermEvidence'):
+                        doc[k] = inv.get(k, doc.get(k))
+            except ImportError:
+                pass
             for field in ('sourceUserProjectReferences','projectCandidates'):
                 refs = list(doc.get(field) or [])
                 for ref_value in inv.get(field) or []:

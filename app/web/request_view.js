@@ -15,7 +15,7 @@ root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)re
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}#requestView #trApp[hidden],#requestView #qrApp[hidden]{display:none!important}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C52';let loading=null;
+const V='1C53';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -45,6 +45,10 @@ function hide(){root.classList.add('hide');document.body.classList.remove('bm-re
 document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-view]');if(!b||!nav.contains(b))return;
  if(b.dataset.view==='request'){e.preventDefault();e.stopImmediatePropagation();show();}else hide();},true);
 if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='request'){show();return;}hide();return prior.apply(this,arguments);};}
-window.BMRequestView={show,hide};
+// 1C53: from a request straight to a new quote record on its route (the Quote records tab, the form filled in)
+function tab(which){const b=root.querySelector(`[data-rq="${which}"]`);if(b&&b.getAttribute('aria-selected')!=='true')b.click();}
+function newQuoteRecord(prefill){tab('records');load().then(()=>{const go=()=>window.BMQuoteRecords&&window.BMQuoteRecords.newFor?window.BMQuoteRecords.newFor(prefill):setTimeout(go,120);go();});try{window.scrollTo({top:0,behavior:'smooth'});}catch(_){}}
+function openRequest(id){tab('requests');const go=(n=0)=>{if(window.BMTripRequests&&window.BMTripRequests.open&&window.BMTripRequests.open(id))return;if(n<25)setTimeout(()=>go(n+1),160);};go();}
+window.BMRequestView={show,hide,newQuoteRecord,openRequest};
 if(location.hash==='#request')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},400);
 })();

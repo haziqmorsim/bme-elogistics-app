@@ -1367,6 +1367,10 @@ html[data-theme="light"] #quoteEditor .bm-context-label{color:#147b78}
  .bm-print-grid .bm-print-money,.bm-print-totals td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
  .bm-print-grid .bm-print-section td,.bm-print-grid .bm-print-subtotal td{background:#eff2f3!important;font-weight:bold}
  .bm-print-grid tr,.bm-print-totals tr{break-inside:avoid;page-break-inside:avoid}
+ .bm-print-signoff{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:10px;border:1px solid #bcc8ce;font:9px/1.4 Arial,sans-serif;color:#182b35;break-inside:avoid;page-break-inside:avoid}
+ .bm-print-signoff>div{padding:6px 8px;border-left:1px solid #bcc8ce}.bm-print-signoff>div:first-child{border-left:0}
+ .bm-print-signoff b{display:block;font-size:8px;letter-spacing:.06em;text-transform:uppercase;color:#173443}
+ .bm-print-signoff .bm-print-reviewed{background:#d1fae5!important;color:#065f46!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .bm-print-newline{display:block}
  .bm-print-totals{margin-top:12px}
  #quoteEditor .editor-head,#quoteEditor .quote-workflow,#quoteEditor #approvalPanel{display:none!important}
@@ -1719,3 +1723,7 @@ html[data-theme="dark"] .quotation-status.status-wo{color:#a5b4fc;border-color:r
   html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button:nth-child(n+4){border-top:1px solid var(--mh-line)}
 }
 html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button:nth-child(6){--rc:#0e9f6e}
+
+/* 1C53: the review stamp under the quotation title */
+.editor-review-seal:empty{display:none}
+.editor-review-seal{margin:4px 0 6px}

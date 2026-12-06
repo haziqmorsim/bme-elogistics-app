@@ -118,6 +118,13 @@ body.bm-v130 .vx-node:focus-visible{box-shadow:var(--bm-focus)}
 .vx-node-coo .vx-node-step{color:#ffdca3;border-color:rgba(246,181,78,.45);background:rgba(246,181,78,.12)}
 .vx-node-done .vx-node-step{color:#b8f7dc;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.12)}
 .vx-node-done strong{color:#86efc0}
+/* 1C53: approved, not reviewed by the COO yet */
+.vx-node-toreview{border-style:dashed!important}
+.vx-node-toreview .vx-node-step{color:#fcd34d;border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.14)}
+.vx-node-toreview strong{color:#fbbf24}
+html:not([data-theme="dark"]) .vx-node-toreview strong{color:#b45309}
+.vx-review-seal:empty{display:none}.vx-review-seal{margin-left:auto;margin-right:12px;align-self:center}
+@media (max-width:760px){.vx-flow-head{flex-wrap:wrap}.vx-review-seal{order:3;margin:6px 0 0;flex-basis:100%}}
 body.bm-v130 .vx-node.vx-mine{border-color:rgba(45,212,191,.55);background:linear-gradient(160deg,rgba(45,212,191,.13),rgba(45,212,191,.02) 70%);box-shadow:0 10px 26px -16px rgba(45,212,191,.8)}
 body.bm-v130 .vx-node.vx-active{border-color:#5eead4;background:rgba(45,212,191,.16)}
 .vx-you{position:absolute;top:12px;right:12px;font-size:10px;font-weight:850;letter-spacing:.08em;text-transform:uppercase;color:#032622;background:#2dd4bf;border-radius:999px;padding:3px 8px}
@@ -473,6 +480,8 @@ html.vx-embedded .vx-hist-form{position:static!important;max-height:none!importa
    documents, photos and PDF previews are shown with their true colours. */
 html[data-theme="light"]{filter:invert(.96) hue-rotate(180deg);background:#0f2433}
 html[data-theme="light"] img,html[data-theme="light"] iframe,html[data-theme="light"] canvas,html[data-theme="light"] video,html[data-theme="light"] embed,html[data-theme="light"] object{filter:invert(1) hue-rotate(180deg)}
+/* 1C53: the review stamp and tags keep their own colours (green = reviewed, amber = waiting) in the light theme too */
+html[data-theme="light"] .bmr-seal,html[data-theme="light"] .bmr-tag{filter:invert(1) hue-rotate(180deg)}
 html[data-theme="light"] .vx-card,html[data-theme="light"] .vx-kpi,html[data-theme="light"] .vx-flow,html[data-theme="light"] .vx-hero,html[data-theme="light"] .bm-detail-side,html[data-theme="light"] .vx-top{box-shadow:none!important}
 
 /* Approved invoices use a compact, full-width Journey handoff. */

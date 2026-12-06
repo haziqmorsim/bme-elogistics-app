@@ -146,11 +146,13 @@ def labelled_projects(lines, known):
             continue
         parts = []
         for chunk in re.split(r'[/&,]', m.group(1)):
+            if re.match(r'^\s*[A-Z]{1,3}\d{4}-\d{2,4}\b', chunk):
+                continue    # 1C53: the forwarder's own job file ("JL2601-077"): its year-month digits are not a project
             digits = re.findall(r'\d{4,6}', chunk.replace('O', '0'))
             if not digits:
                 continue
             tail = digits[-1][-4:]
-            hits = sorted({k for k in known if re.fullmatch(r'[A-Z]{1,3}' + tail + r'[A-Z]?', k)})
+            hits = sorted({k for k in known if re.fullmatch(r'[A-Z]{1,3}' + tail + r'[A-Z]?', k) and k[:2] not in STOP_PREFIX})
             if len(hits) != 1:
                 parts = []
                 break

@@ -47,7 +47,7 @@ check('the bar counts the records left', 'RECORDS.filter(r => matches(r)).length
 check('chip text is escaped', 'esc(x.label)' in fb and 'esc(x.value)' in fb)
 css = read('bm_nav_1c50.css')
 check('shared search hidden on Manage Fees and Master list',
-      'body:is([data-bm-view="manage"],[data-bm-view="master"]) .workspace>section.main>:is(.search-context,.presetrow,.searchbar,#bmActiveFilters){display:none!important}' in css)
+      re.search(r'body:is\(\[data-bm-view="manage"\],\[data-bm-view="master"\]\) \.workspace>section\.main>:is\(\.search-context,\.presetrow,\.searchbar,#bmActiveFilters(?:,\.controlbar)?\)\{display:none!important\}', css))   # 1C53: + .controlbar
 check('filters bar styles, light and dark', '#bmActiveFilters .baf-chip{' in css and 'html[data-theme="dark"] body #bmActiveFilters .baf-chip' in css)
 check('registers striped and highlighted', 'tr:nth-child(even) > td{background:color-mix(in srgb,var(--bm-mod,#0d9488) 3.5%' in css and 'tr:hover > td{background:' in css)
 

@@ -26,8 +26,9 @@ const rec = { reviews: [{ by: 'Example Reviewer', role: 'User', userId: 22, at: 
   cooReview: { by: 'Example COO', at: '2026-12-06T01:00:00+00:00', note: 'ok' } };
 check('older COO reviews and new reviews, oldest first', R.list(rec).map(r => r.by).join() === 'Example COO,Example Reviewer', JSON.stringify(R.list(rec)));
 check('the text names who, as what and when', R.text(rec) === 'Reviewed by Example COO (COO) · 6 Dec 2026, Example Reviewer (User) · 7 Dec 2026', R.text(rec));
-check('the green tag: first reviewer + how many more', /Reviewed · Example COO <i>COO<\/i> \+1/.test(R.badge(rec)), R.badge(rec));
-check('no tag when nobody reviewed it', R.badge({}) === '' && /Not reviewed/.test(R.badge({}, { pending: true })));
+// 1C53: the tag names the COO first ("COO reviewed · 6 Dec +1"); when it is due and nobody reviewed it: "Waiting for review"
+check('the green tag: the COO first + how many more', /COO reviewed · 6 Dec \+1/.test(R.badge(rec)), R.badge(rec));
+check('no tag when nobody reviewed it', R.badge({}) === '' && /Waiting for review/.test(R.badge({}, { pending: true })));
 
 // ── the Review right ───────────────────────────────────────────────────────────────────────────
 check('administrator: always', R.can({ role: 'admin' }));

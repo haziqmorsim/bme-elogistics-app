@@ -56,10 +56,9 @@ OCR（图片 / 扫描 PDF / .msg 里的图片）——V1C
 · 审批只有两层（Quotation 和 AI Verification 一样）：1 · Prepared by（User 准备、送出）→ 2 · Approved by（Manager 批准或退回）。
 · User：准备 quotation、提交发票审核、写 Request 和 Quote records。
 · Manager：检查、退回、批准（批准就定案）；可以把已批准的发票加入 Journey。
-· COO：按 Review（看过）；管理 User / Manager 账号。
+· COO：按 Review（看过）；管理 User / Manager 账号。Review 过的记录标题旁边有绿色的 "COO REVIEWED" 章，列表有绿色标签（1C53）。
 · Review 权限（1C52）：User Management 编辑账号时 “Review records” 选 Yes，这个账号就可以 Review；COO 默认有（Admin 可以拿掉），
   User / Manager 要给了才有。只要一个人 Review 就算完成，大家都看得到谁（名字、角色、日期）Review 了。
-· Master List 的项目和 From → To 路线（1C52）：只有系统管理员（Admin）可以新增、修改、Archive。
 · Admin：全部权限，账号永久删除只限 Admin。
 · 每个人在侧栏 My Profile 改显示名、部门、职位和密码（改密码会登出所有设备）。
 
@@ -1392,6 +1391,45 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 53 版（1C53）——Master List 拿掉、Request / Quote records / Quotation / Work Orders 更顺手、OCR 关键字全面加强、COO Review 一眼看到、Vercel 和 Supabase 用量：
+         - Master List（项目 + From → To 路线）拿掉了：Request 和 Quote record 的 From / To 直接打或从地点提示选（有地图和路程），
+           Project 直接打（会提示以前用过的）。同一条路线的 Quote records 照样自动找到（名字一样，或地图上的点在 3 km 以内）。
+         - 更顺手：
+           · Request：From / To 上面有 "Recent routes"（最近用过的路线），按一下就填好。
+           · Request 里按 "+ Add a quote record for this route"：直接开新的 Quote record，供应商以外都填好（路线、项目）；
+             保存后有 "← Back to request" 回到那张 Request。Quote record 也有 "Routes used before" 可以按。
+           · Quotation 是从 Request 建立的，标题上面有 "From trip T-xxxx"，按一下回到那张 Request。
+           · Work Orders 一打开只列还在进行的（Draft + Issued）；上面可以换 Open / Draft / Issued / Cancelled / All。
+         - OCR 和 AI：扫描任何发票，关键字都读得更准（用 43 页、31 张发票、218 条费用的测试包量过，再用另一包 22 页检查）：
+           · Service code：49% → 96% 正确（前两位 stage：72% → 97%）。系统看整张发票再定：出口 / 进口 / 国内海运 / 只有陆运，
+             哪里开始是目的地费用（写 DESTINATION、D/O，或有 "DESTINATION CHARGES" 标题时同一种费用第二次出现），
+             扫描读歪的字也认得（"EDIFSE"、"OEPOTGATECHARGES"、"LEMBAGAPELABUHAN"、"MRPORT FEE"…）。
+             每个改过的 code 都写原因、保留原来的 code；人确认过的 code 绝不改。
+           · Payment terms：40% → 100%（没有冒号、"Tenns"、"$0 DAYS"、表格式 "Terms" 在下一行…）；真的读不到时，
+             同一次上传里同一个供应商的其他发票都写同一个 term 才拿来用，而且标出来请你核对。
+           · 目的地：68% → 96%（POL/POD 写在一起、FINAL DESTINATION 优先、表格式 Origin / Destination、费用或备注里写的
+             "SUBANG JAYA TO EXAMPLE TOWN"；地名后面的 "HBL NO"、扫描杂字会切掉；"MIRT" 这种差一个字母的会按地点清单改成 "MIRI"，并写警告）。
+           · 柜型 / 车型（40HC、40FR、20GP、40FT、LCL、FCL、TRUCK）：19% → 88%，显示在 Container / equipment。
+           · Project：只有印在发票上的才读得到——单独一行的 "PB…"、"Job : … - MP… -" 这种现在都读到；
+             货代自己的 job 号（像 "JL0000-000/…" 这种）不会再被当成项目；同一次上传里列着同样货柜号码的发票，项目跟着带过去（标出来请确认）。
+           · 发票号码、日期、供应商、费用金额（98% 找到）都没有变差。
+           · 修好：目的地标题下的燃油附加费以前会变成不存在的 code（07F），现在是 07D；看不出是什么的费用照同一张发票
+             其他费用给 code 时，以前同一张发票扫两次可能给不同的 code，现在每次都一样。
+         - COO Review 一眼看到：
+           · Quotation 和 AI Verification 打开记录时，标题旁边有大的绿色章 "COO REVIEWED · 名字 · 日期"
+             （别人也 Review 的话下面写 "also reviewed by …"）；轮到要 Review 还没人 Review 的，是橘色虚线的 "WAITING FOR REVIEW"。
+           · 所有列表的标签变成实心绿色 "✓ COO reviewed · 6 Dec"；到期还没 Review 的是橘色 "◷ Waiting for review"。
+           · AI Verification 上面的流程多了一格 "Waiting for COO review"（已批准、还没人 Review），按一下只列那些。
+           · 打印出来的 Quotation 下面多一栏：Prepared & sent / Approved / Reviewed（名字、角色、日期）。
+         - Vercel 和 Supabase 用量：
+           · Supabase 免费版一个星期没有数据库活动会被暂停（App 就打不开）。现在 Vercel 每天自动叫一次 /api/keepalive，
+             写一行很小的心跳，假期没人用也不会被暂停。（vercel.json 的 "crons"，Hobby 一天一次刚好；可以在 Vercel 加
+             CRON_SECRET，加了就只有 Vercel 自己的叫法有效。）
+           · 同一个 script / style 的 gzip 留在服务器记忆里，不用每次重新压（省 CPU）。
+           · 检查过：登录后 js / css 由浏览器的 service worker 供应（重新整理只剩 3 个文件 + 6 个 API 要叫服务器），
+             闲置时几乎没有请求；数据库每次登录约 180 KB、换页约 15 KB。最花 Vercel CPU 的是 OCR（每页约 12 CPU 秒），
+             Hobby 的 4 CPU 小时大约够每个月 1,200 页；同一页再扫描会用 OCR 记忆（120 天），不再花 CPU。
+         - 测试：新的 test_v1c53.py 和 test_v1c53_review.js（只用假资料）；test_v1c52 跟着更新；全部 116 个测试档案通过。
        · 第 52 版（1C52）——会议的四点：Master List（项目、From → To 路线）、Quote records、Request 的趟数和比较、两层审批 + Review 权限：
          - 1. Master List：Master List 页面最上面多了 "Projects and From → To routes"。只有系统管理员可以 + Add project、
            + Add route、Edit、Archive / Restore；其他人只能看、只能从清单里选。

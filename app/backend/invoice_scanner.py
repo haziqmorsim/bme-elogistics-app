@@ -1495,6 +1495,148 @@ def recover_wrapped_fee_descriptions(lines, fees, context=''):
    fee['descriptionComplete']='INCOMPLETE_REVIEW_REQUIRED'
  return fees
 
+# 1C53 · where the cargo goes, read the way the carriers print it: "POL/POD : PORT KLANG / SURABAYA" (also scanned as
+# "P.OLIP.OD"), "ORIGIN/DESTINATION : A / B", "FINAL DESTINATION" (preferred over the port of discharge — a cargo
+# discharged at the transhipment port still goes on), "FROM : …" / "TO : …". A value that is only the next printed
+# label ("Destination : Contents :"), a date or a reference is not a place.
+_ROUTE_STOP = re.compile(r'\s(?:POL|POD|ETA|ETD|ET[AD0O]\s*(?:/\s*ET[AD])?|ETADEST|ETDPOL|OBL\s*N[O0G]|HBL|H\s*B\s*L|HAWB|MAWB|BL\s*NO|O/?BL|B/L|M3|WT|KGS|WEIGHT|MEAS\w*|'
+                         r'VOLUME|PROJECT|BOOKING|VESSEL|VOYAGE|CONTENTS|COMMODITY|CONTAINER|DATE|INVOICE|TERMS?|SHIPPER|CONSIGNEE|NOTIFY|'
+                         r'PAGE|JOB|REF\w*|TEL|FAX|ATTN)\b.*$', re.I)
+_NOT_PLACE = re.compile(r'^(?:CONTENTS?|DESTINATION|ORIGIN|DATE|ETA|ETD|INVOICE|TERMS?|WEIGHT|MEAS\w*|VOLUME|QTY|RECEIVED|POSTED|'
+                        r'PAGE|JOB|REF|NIL|N/?A|TBA|TBC|-)\b', re.I)
+
+
+_JUNK_TOKEN = re.compile(r'^(?:[HOMB]?[BE8]\W?L\w*|[HM]AWB\w*|AWB|E[TF]D\w*|ET[A4]\w*|€TD|N[O0o]\.?|N[O0o]:|REF\w*|JOB|DATE|INV\w*|'
+                         r'TEL|FAX|VSL|VOY\w*|ATTN|SDN|BHD|PIC)$', re.I)
+
+
+def clean_place(val):
+    """'PORT KLANG, MALAYSIA ETD POL : 10-May-2026' → 'PORT KLANG, MALAYSIA'; '' when what is left is not a place.
+    1C53: the scan's leftovers after the place are cut too — the next label as scanned ("HeL NO", "HBLKO", "€TD"),
+    lower-case OCR noise ("SABAH ew 3", "SARAWAK tecoroaoas") and a reference ("No : DN-000…")."""
+    v = re.sub(r'^[\s:;>+~—_\-.,»«|\[\]{}()‘’“”"\'*#1]+(?=[A-Za-z])', '', str(val or '').strip())
+    v = _ROUTE_STOP.sub('', ' ' + v).strip()
+    v = re.sub(r'\s{2,}.*$', '', v)
+    keep = []
+    for tok in v.split():
+        bare = tok.strip(',.;:|~\'"“”‘’()[]{}')
+        if not bare:
+            continue
+        if _JUNK_TOKEN.match(bare) or (re.search(r'[a-z]', bare) and not re.match(r'^[A-Z][a-z]+\W*$', bare)) or \
+                (re.search(r'\d', bare) and re.search(r'[A-Za-z]', bare)) or re.fullmatch(r'[\d\W]+', bare):
+            break
+        keep.append(tok)
+    v = ' '.join(keep)
+    v = v.strip(' :;,.~|_—-»>+*\'"“”‘’[](){}/\\')
+    v = re.sub(r'\bPORT\s*K[EI]?LANG\b|\bPORT\s*KELANG\b|\bPORTKELANG\b|\bFORT\s*KLANG\b|\bPART\s*KLANG\b', 'PORT KLANG', v, flags=re.I)
+    if len(re.sub(r'[^A-Za-z]', '', v)) < 3 or _NOT_PLACE.search(v) or re.match(r'^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}', v) or \
+            re.match(r'^\d{1,2}[\s/.-]*[A-Za-z]{3,9}[\s/.-]*\d{2,4}\b', v):
+        return ''
+    return v[:80]
+
+
+_PAIR_LABEL = re.compile(r'(?:\bP\W{0,2}O\W{0,2}L\W{0,2}[/|I1l\\]\W{0,2}P\W{0,2}[O0Q]\W{0,3}[DO0Q]\b|\bPOL\s*/\s*POD\b|'
+                         r'\bORIGIN\s*[/\[|I\\]\s*DESTINATION\b)\W*', re.I)
+
+
+def route_fields(lines):
+    """{'origin', 'dest', 'originEvidence', 'destEvidence'} from the printed route labels (see above)."""
+    out = {'origin': '', 'dest': '', 'originEvidence': '', 'destEvidence': ''}
+    top = list(lines[:95])
+    final = None
+    for line in top:
+        m = _PAIR_LABEL.search(line)
+        if m and not (out['origin'] and out['dest']):
+            rest = line[m.end():]
+            parts = re.split(r'\s+/\s+|\s*/\s*(?=[A-Z])', rest, maxsplit=1)
+            if len(parts) == 2:
+                a, b = clean_place(parts[0]), clean_place(parts[1])
+                if a and b:
+                    out.update(origin=a, dest=b, originEvidence=line[:120], destEvidence=line[:120])
+        m = re.search(r'\bFINAL\s+DESTINATION\b\W*(.{2,120})', line, re.I) or re.search(r'\bFIRAL\s+DESTINATION\b\W*(.{2,120})', line, re.I)
+        if m and final is None:
+            v = clean_place(m.group(1))
+            if v:
+                final = (v, line[:120])
+    for key, rx in (('dest', r'(?:\bP\W{0,2}O\W{0,3}(?:DISCHARGE|DISCHARGING|DESTINATION)\b|\bPORT\s+OF\s+(?:DISCHARGE|DESTINATION)\b|\bPOD\b|(?<!FINAL\s)\bDESTINATION\b|^\W*TO\b)'),
+                    ('origin', r'(?:\bP\W{0,2}O\W{0,3}(?:LOADING|LOAD)\b|\bPORT\s+OF\s+(?:LOADING|LOAD)\b|\bPOL\b|\bORIGIN\b|^\W*FROM\b)')):
+        if out[key]:
+            continue
+        for line in top:
+            m = re.search(rx + r'\s*[:.;,>+]?\s*(.{2,120})', line, re.I)
+            if not m:
+                continue
+            if key == 'dest' and re.search(r'-\s*DESTINATION\b|\bCHARGES?\b.*\bDESTINATION\b|\bDESTINATION\s+(?:CHARGES?|ON)\b', line, re.I):
+                continue   # a fee line ("THC - DESTINATION ON 40HC"), not the route
+            v = clean_place(m.group(1))
+            if v:
+                out[key], out[key + 'Evidence'] = v, line[:120]
+                break
+    if final:
+        out['dest'], out['destEvidence'] = final
+    if not (out['origin'] and out['dest']):
+        for k, line in enumerate(top[:-1]):
+            if re.search(r'\bORIGIN\b', line, re.I) and re.search(r'\bDESTINATION\b', line, re.I) and \
+                    not re.search(r'\bDESTINATION\s*[:;>.]?\s*[A-Z]{3,}(?!\s*:)', re.sub(r'(?i)\bCONTENTS?\b.*$', '', line)):
+                pair = place_pairs(top[k + 1])
+                if len(pair) >= 2:
+                    out['origin'] = out['origin'] or pair[0]
+                    out['dest'] = out['dest'] or pair[1]
+                    out['originEvidence'] = out['originEvidence'] or top[k + 1][:120]
+                    out['destEvidence'] = out['destEvidence'] or top[k + 1][:120]
+                    break
+    if not out['dest']:
+        for line in top:
+            m = re.search(r'\bPLACE\s+OF\s+(?:SURVEY|DELIVERY|DISCHARGE|RECEIPT\s+AT\s+DESTINATION)\b\s*[:.]?\s*(.{3,120})', line, re.I)
+            if m and clean_place(m.group(1)):
+                out['dest'], out['destEvidence'] = clean_place(m.group(1)), line[:120]
+                break
+    return out
+
+
+_REGIONS = (r'MALAYSIA|SABAH|SARAWAK|JOHOR|SELANGOR|PAHANG|PERAK|KEDAH|PENANG|PULAU\s+PINANG|MELAKA|MALACCA|TERENGGANU|KELANTAN|'
+            r'PERLIS|NEGERI\s+SEMBILAN|LABUAN|KUALA\s+LUMPUR|SINGAPORE|BRUNEI|INDONESIA|THAILAND|VIETNAM|VIET\s+NAM|PHILIPPINES|'
+            r'CHINA|HONG\s+KONG|TAIWAN|KOREA|JAPAN|INDIA|BANGLADESH|SRI\s+LANKA|PAKISTAN|MYANMAR|CAMBODIA|AUSTRALIA|UAE|'
+            r'SAUDI\s+ARABIA|COLOMBIA|ECUADOR|HONDURAS|PERU|CHILE|MEXICO|BRAZIL|USA|U\.S\.A|NETHERLANDS|GERMANY|UNITED\s+KINGDOM|UK')
+
+
+def place_pairs(line):
+    """'PENANG, MALAYSIA SANDAKAN, SABAH EXAMPLE PARTS' → ['PENANG, MALAYSIA', 'SANDAKAN, SABAH'] (place, state / country)."""
+    t = re.sub(r'[‘’“”"]', ' ', str(line or '')).upper()
+    found = [re.sub(r'\s+', ' ', m.group(1)).strip(' ,.') for m in
+             re.finditer(r'([A-Z][A-Z .\'-]{1,30}?,\s*(?:' + _REGIONS + r'))(?=\b)', t)]
+    return [clean_place(x) for x in found if clean_place(x)]
+
+
+def route_from_text(text):
+    """('SUBANG JAYA', 'EXAMPLE CITY') from a fee / remark line: '… FROM EXAMPLECO, SUBANG JAYA TO EXAMPLE TOWN, JOHOR'
+    or '20FT - SUBANG JAYA TO EXAMPLE CITY'. None when no route is written."""
+    t = re.sub(r'\s+', ' ', str(text or '')).strip().lstrip(' ,.;:-|~')
+    m = re.search(r'\bFROM\s+(.{3,60}?)\s+TO\s+([A-Za-z][A-Za-z .,\'-]{2,40}?)(?=\s*(?:[.;:(]|\bON\b|\bFOR\b|\bBY\b|\bDATE\b|\bQTY\b|\bRM\b|\bMYR\b|\bTOTAL\b|\d|$))', t, re.I) or \
+        re.search(r'(?:^|-\s|\bEX\.?\s+|\b\d{2}\s?(?:FT|FEET|\'|’|GP|HC|HQ|FR)\s+|\b\d{1,2}\s?(?:TON|T)\s+(?:TRUCK|LORRY)\s+|\bLORRY\s+|\bTRUCK\s+)'
+                  r'([A-Za-z][A-Za-z ,.\']{2,40}?)\s+TO\s+([A-Za-z][A-Za-z .,\'-]{2,40}?)(?=\s*(?:[.;:(]|\bON\b|\bFOR\b|\bBY\b|\bDATE\b|\bQTY\b|\bRM\b|\bMYR\b|\bTOTAL\b|\d|$))', t, re.I)
+    if not m:
+        return None
+    a, b = m.group(1).strip(' ,.-'), m.group(2).strip(' ,.-')
+    a = re.sub(r'^.*\bEX\.?\s+', '', a, flags=re.I).strip(' ,.-')      # "ALL IN CHARGES EX. PORT KLANG" → PORT KLANG
+    if re.search(r'\b(?:LOAD|CARGO|ONTO|VESSEL)\b', b, re.I) or _NOT_ROUTE.search(a + ' ' + b):
+        return None
+    return a, b
+
+
+# 1C53: words that are never part of a place ("PREMIUM SUBJECT TO SERVICE TAX", "DOOR TO DOOR CHARGES")
+_NOT_ROUTE = re.compile(r'\b(?:TAX|SST|GST|CHARGES?|FEES?|PREMIUM|SUBJECT|SERVICE|RATES?|PAYMENTS?|AMOUNT|TOTAL|INVOICES?|CHANGE|'
+                        r'MONTHS?|DAYS?|PAGE|CONDITIONS?|TERMS?|NOTICE|INTEREST|OVERDUE|CHEQUES?|PAYABLE|UNITS?|QTY|PER|ACCORDING|'
+                        r'REFER|APPLY|APPLICABLE|EXCLUD\w*|INCLUD\w*|DOOR|UP|DATE|NO|COST|PRICE|SUBMIT\w*|ISSUED?)\b', re.I)
+
+
+def route_context(lines):
+    """1C53: the few printed lines that say where the cargo goes and how (for the service codes after the scan)."""
+    rx = re.compile(r'\b(?:POL|POD|P\W?O\W?L|P\W?O\W?D|PORT\s+OF|LOADING|DISCHARGE|[DO0]?ESTINATION|ORIGIN|FROM|TO|VIA|WAREHOUSE|JETTY|WHARF|'
+                    r'AIR(?:PORT|\s*FREIGHT)?|AWB|MAWB|HAWB|KLIA|IMPORT|EXPORT|VESSEL|VOYAGE|FLIGHT|DANGEROUS|DG|IMO)\b', re.I)
+    return [l[:160] for l in lines[:110] if rx.search(l)][:30]
+
+
 def detect_shipping_context(lines):
  """Read only explicitly labelled shipping header fields; never treat dates as ports.
 
@@ -1528,6 +1670,16 @@ def detect_shipping_context(lines):
    if len(val)>2:
     out[key]=val[:100]
     break
+ # 1C53: the route as the carriers print it (combined POL/POD, FINAL DESTINATION first, label-only values refused)
+ try:
+  rf=route_fields(lines)
+  junk=lambda v:not v or bool(re.search(r'\s/\s|\b(?:M3|WT|KGS|ETA|ETD|CONTENTS)\b',v,re.I)) or not clean_place(v)
+  if rf['origin'] and junk(out['origin']):out['origin']=rf['origin']
+  if rf['dest'] and (junk(out['dest']) or re.search(r'\bFINAL\s+DESTINATION\b',rf['destEvidence'],re.I)):out['dest']=rf['dest']
+  if out['origin']:out['origin']=clean_place(out['origin']) or rf['origin']
+  if out['dest']:out['dest']=clean_place(out['dest']) or rf['dest']
+ except Exception:
+  pass
  # 1C23: BoilerMech project numbers (MP0811T, PB0863): an O read for a 0 is a misread digit; when the label and the
  # value were split by the scan ("PROJECT NO" garbled), a project number on a line that still says PROJ is taken
  # 1C28: an S read for a 5 too ("PBO8S4T" = PB0854T)
@@ -1537,10 +1689,21 @@ def detect_shipping_context(lines):
   m=re.fullmatch(r'(MP|PB)\s?[O]?([0-9OILS]{4})(T?)',out['shipment'].upper())
   if m:out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3)
  else:
-  for line in lines[:95]:
+  for k,line in enumerate(lines[:95]):
    if not re.search(r'PR[O0Q]\s*J',line,re.I):continue
    m=bm.search(line.upper())
    if m and re.search(r'\d',m.group(2)):
+    out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3);break
+ # 1C53: the BoilerMech number printed under the PROJECT NO field, alone on its own line ("PB1234") or inside the job
+ # text ("Job : FCL Fumigation - MP0123 - 12X40'"), also when the PROJECT NO field holds the forwarder's job file
+ if not out['shipment'] or re.match(r'^[A-Z]{1,3}\d{4}-\d{2,4}',out['shipment'].upper()):
+  for k,line in enumerate(lines[:95]):
+   up=line.upper()
+   near=any(re.search(r'PR[O0Q]\s*J',x,re.I) for x in lines[max(0,k-2):k])
+   m=(re.fullmatch(r'\W{0,4}\w?\W{0,2}(MP|PB)\s?([0-9OoIlS]{4})(T?)\W{0,4}',up.strip()) or (bm.search(up) if near and len(line)<=40 else None)
+      or re.search(r'(?:^|[\s:(\[/&-])(MP|PB)\s?([01O][0-9OIlS]{3})(T?)(?=$|[\s,.;:)\]/&-])',up))
+   if m and sum(c.isdigit() for c in m.group(2))>=3:
+    if out['shipment'] and not out.get('supplierJobRef'):out['supplierJobRef']=out['shipment']
     out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3);break
  equipment,evidence,warnings=detect_equipment_context(lines)
  out['container']=equipment
@@ -2166,6 +2329,28 @@ def invoice_quality(doc):
 # V19A: collect a SOURCE-PRINTED invoice term, preserving whether it represents
 # payment timing or a shipping/Incoterm. No term inferred from filenames or route.
 _INCOTERM = re.compile(r'\b(?:EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b',re.I)
+def usual_term(val):
+    """1C53: a payment term invoices commonly print (7 / 14 / 15 / 21 / 30 / 45 / 60 / 90 / 120 days, COD, cash …)."""
+    v=re.sub(r'[^A-Z0-9 ]','',str(val or '').upper())
+    m=re.match(r'^(?:NET\s*)?(\d{1,3})\s*DAYS?\b',v)
+    if m:return int(m.group(1)) in (7,14,15,21,30,45,60,90,120)
+    return bool(re.match(r'^(?:COD|CASH|CASH ON DELIVERY|DUE ON RECEIPT|PREPAID|CASH IN ADVANCE|IMMEDIATE)\b',v))
+def _terms_digits(val):
+    """1C53: '$0 DAYS', 'SO DAYS', 'JODAYS', '30DAYS' → '30 DAYS' (a 3 read as $, S or J, a 0 as O); a number that is
+    already digits is kept as printed."""
+    m=re.match(r'^([0-9OoSs$JjIl]{1,3})\s*(DAYS?|DYS?|DAY\s*S)\b(.*)$',val,re.I)
+    if not m:
+        # "so desl" → 30 DAYS: a day count and a word starting with D that the scan broke, only for the usual terms
+        f=re.match(r'^([0-9OoSs$JjIl]{1,3})\s*(D[A-Za-z]{2,4})\b(.*)$',val,re.I)
+        if f and not re.match(r'(?i)^D(?:UE|ATE)',f.group(2)):
+            d=f.group(1).translate(str.maketrans('OoSs$JjIl','003333311'))
+            if d.isdigit() and usual_term(d+' DAYS'):
+                return d+' DAYS'+f.group(3)
+    if not m or not re.search(r'[OoSs$JjIl]',m.group(1)):
+        m2=re.match(r'^(\d{1,3})(DAYS?)\b(.*)$',val,re.I)
+        return (m2.group(1)+' '+m2.group(2).upper()+m2.group(3)) if m2 else val
+    d=m.group(1).translate(str.maketrans('OoSs$JjIl','003333311'))
+    return (d+' '+m.group(2).upper()+m.group(3)) if d.isdigit() else val
 _PAYMENT_VALUE = re.compile(r'^(?:\+?\s*)?(?:NET\s*)?\d{1,3}\s*(?:DAYS?|DYS?)\b|^(?:COD|C\.?O\.?D\.?|CASH\s+ON\s+DELIVERY|DUE\s+ON\s+RECEIPT|PREPAID|CASH\s+IN\s+ADVANCE|CASH)\b',re.I)
 def extract_invoice_terms(text):
     lines=[re.sub(r'\s+',' ',v).strip() for v in str(text or '').splitlines()]
@@ -2181,9 +2366,17 @@ def extract_invoice_terms(text):
         # Only printed labels, NOT generic route words or dates.
         # Scanned invoices often have BILL DATE and TERMS in adjacent columns,
         # so TERMS may not be the first token of the OCR line.
-        m=re.search(r'(?:^|\s)(?:PAYMENT\s+TERMS?|TERMS?\s+OF\s+PAYMENT|TERMS?)\s*[:\-]\s*(.*)$',line,re.I)
+        # 1C53: also without a colon ("TERMS 30 DAYS", "Term 30 DAYS", "CREDIT TERM : …", "PAY TERM"), with the scan's
+        # own marks in between ("TERMS ~ CASH", "Terms + 30 days") and as scanned ("Tenns")
+        m=re.search(r'(?:^|[\s\W])(?:PAYMENT\s+TERMS?|PAY\s+TERMS?|CREDIT\s+TERMS?|TERMS?\s+OF\s+PAYMENT|TERMS?|TENNS|TERNS)\b\s*[:\-;+~>“”"\'.,!]{0,3}\s*(.*)$',line,re.I)
         if not m:continue
-        val=m.group(1).strip(' :')
+        val=m.group(1).strip(' :+~>“”"\'.,;!-')
+        val=_terms_digits(val)
+        if (not val or re.match(r'^(?:DUE|DATE|PAGE|NO\b)',val,re.I)) and i+1<len(lines):
+            # 1C53: a table header ("Document Date  Terms  Due Date") with the values on the next line
+            nx=re.search(r'(?:^|\s)(C\W?[O0]\W?D\W?|CASH(?:\s+ON\s+DELIVERY)?|\d{1,3}\s*DAYS?)(?=\s|$)',lines[i+1],re.I)
+            if nx:val=nx.group(1).strip()
+            if re.fullmatch(r'C\W?[O0]\W?D\W?',val,re.I):val='C.O.D.'
         # Stop at the next header column; never store EX RATE / SALESMAN
         # alongside the actual payment term.
         val=re.split(r'\s{2,}|\s+(?:EX\s*RATE|SALESMAN|INVOICE\s*(?:NO|DATE)|BILL\s*DATE|CURRENCY)\s*:',val,maxsplit=1,flags=re.I)[0].strip()
@@ -2590,6 +2783,7 @@ def parse_page(page_no, text, method='OCR'):
    if _row.get('lineNumber')==11:_row.setdefault('warnings',[]).extend(repaired)
  unique[:]=drop_tax_summary_rows(unique)
  for _row in unique:tax_tail_fix(_row);reconcile_unit_price(_row)   # 1C23: qty x unit price must give the amount
+ context_fields['_ctx']=route_context(lines)   # 1C53: for the service codes after the scan (dropped before the answer)
  return {'page':page_no,**context_fields,'supplier':supplier,'supplierShort':short,'supplierEvidence':supp_evidence,'invoiceRef':inv_ref,'invoiceRefEvidence':inv_ev,'invoiceDate':dates['invoiceDate'],'serviceDate':dates['serviceDate'],'deliveryDate':dates['deliveryDate'],'arrivalDate':dates['arrivalDate'],'dateEvidence':dates['dateEvidence'],'summary':cls_summary(lines,unique) if short=='CLS' else fm_summary(lines,unique) if short=='FM GLOBAL' else nhs_trip_rows.summary(lines,invoice_summary(lines)) if trip_rows else invoice_summary(lines),'fees':unique,'sourceRowIndicators':source_indicators,'ocrMethod':method,'textPreview':text[:2200], 'fullText':text, 'shipmentMeasurements':extract_shipment_measurements(lines),**extract_invoice_terms(text)}
 
 def _parse_page_safely(page_no,text,method,exc):
@@ -4144,8 +4338,12 @@ def scan_pdf(blob,page_spec='',ocr=True):
     elif old.get(field) is not None and incoming.get(field) is not None and abs(old[field]-incoming[field])>.001:
      doc.setdefault('warnings',[]).append('Conflicting PDF '+field+' on page '+str(pg['page'])+'; verify the shipment before importing')
    doc['shipmentMeasurements']=old
+   doc['_ctx']=list(doc.get('_ctx') or [])+list(pg.get('_ctx') or [])   # 1C53
    if doc.get('invoiceTerms') and pg.get('invoiceTerms') and doc['invoiceTerms'].strip().casefold()!=pg['invoiceTerms'].strip().casefold():
     doc.setdefault('warnings',[]).append('Invoice terms differ across pages: '+doc['invoiceTerms']+' vs '+pg['invoiceTerms']+'; verify printed header')
+    # 1C53: the usual term wins (a 3 read as 8: "80 DAYS" on one page, "30 DAYS" on the next)
+    if not usual_term(doc['invoiceTerms']) and usual_term(pg['invoiceTerms']):
+     for k in ('invoiceTerms','invoiceTermType','invoiceTermEvidence'):doc[k]=pg.get(k,doc.get(k))
    for k in ('invoiceDate','serviceDate','deliveryDate','arrivalDate','shipment','origin','dest','container','equipmentEvidence','invoiceTerms','invoiceTermType','invoiceTermEvidence'):
     if not doc.get(k):doc[k]=pg.get(k,'')
    if pg['summary'].get('grossRM') is not None or (doc.get('summary',{}).get('netRM') is None and pg['summary'].get('netRM') is not None):doc['summary']=pg['summary']
@@ -4154,6 +4352,7 @@ def scan_pdf(blob,page_spec='',ocr=True):
    doc['pages']=[pg['page']];doc['fees']=pg['fees'];doc['feePageAudits']=[fee_page_audit(pg)]
    doc['tableLines']=list(pg.get('tableLines') or []);doc['tableCheck']=pg.get('tableCheck')
    doc['printedRefs']=list(pg.get('printedRefs') or [])
+   doc['_ctx']=list(pg.get('_ctx') or [])   # 1C53
    doc['tablePages']=list(pg.get('tablePages') or [])
    doc['sectionCuts']=list(pg.get('sectionCuts') or [])
    doc['requiresManualFeeAudit']=bool(pg.get('requiresManualFeeAudit'))

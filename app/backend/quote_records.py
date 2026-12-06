@@ -1,7 +1,8 @@
 """1C52 · Quote records — a supplier's rates for one From → To route, kept to build comparisons.
 
-The user writes the supplier name, picks the From → To route from the master list and scans the supplier's
-quotation; the rates read from it (one line per vehicle: "20T 40ft", "40HC container", "50T crane" …, rate and unit)
+The user writes the supplier name, the From and To (picked from the place suggestions, as in a request — 1C53: there is
+no master list of routes any more) and scans the supplier's quotation; the rates read from it (one line per vehicle:
+"20T 40ft", "40HC container", "50T crane" …, rate and unit)
 are checked and saved as a quote record. A request for that route then compares every supplier that has a valid
 quote record for it — trips × vehicles × rate — and the quotation is made from that comparison.
 
@@ -11,6 +12,7 @@ from.
 """
 import datetime
 import json
+import math
 import re
 import uuid
 
@@ -46,6 +48,38 @@ def _date(v):
     if v and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', v):
         raise ValueError('Dates must be YYYY-MM-DD')
     return v
+
+
+def _geo(v, name=''):
+    """A place picked from the suggestions: {lat, lon, name, area, kind} — anything else is dropped."""
+    if not isinstance(v, dict):
+        return None
+    try:
+        lat, lon = float(v.get('lat')), float(v.get('lon'))
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return {'lat': round(lat, 6), 'lon': round(lon, 6), 'name': _clean(v.get('name') or name, 200),
+            **{k: _clean(v.get(k), 120) for k in ('area', 'kind') if _clean(v.get(k), 120)}}
+
+
+def _km(a, b):
+    r = math.radians
+    h = math.sin(r(b['lat'] - a['lat']) / 2) ** 2 + math.cos(r(a['lat'])) * math.cos(r(b['lat'])) * math.sin(r(b['lon'] - a['lon']) / 2) ** 2
+    return 12742 * math.asin(min(1.0, math.sqrt(h)))
+
+
+NEAR_KM = 3.0   # two map points this close are the same pick-up / drop-off place
+
+
+def same_place(text_a, geo_a, text_b, geo_b):
+    """The same place: the same name (any capitals, spaces or punctuation) or, when both were picked from the
+    suggestions, map points within NEAR_KM (e.g. "Boilermech, Subang" and "Boilermech Sdn Bhd, Subang")."""
+    if _key(text_a) and _key(text_a) == _key(text_b):
+        return True
+    a, b = _geo(geo_a), _geo(geo_b)
+    return bool(a and b and _km(a, b) <= NEAR_KM)
 
 
 def _conn():
@@ -103,11 +137,9 @@ def _view(x):
     return {**x, 'state': state(x), 'reviews': record_review.summary(x)}
 
 
-def listing(route_id=''):
+def listing():
     with _conn() as c:
         rows = _all(c)
-    if route_id:
-        rows = [x for x in rows if x.get('routeId') == route_id]
     return sorted((_view(x) for x in rows), key=lambda x: (x['state'] != 'Valid', str(x.get('createdAt') or '')), reverse=False)
 
 
@@ -121,15 +153,17 @@ def get(rec_id):
     return _view(x)
 
 
-def for_route(origin='', dest='', route_id=''):
-    """The valid quote records for a route (by master route id, or the same From and To), the newest per supplier."""
-    a, b = _key(origin), _key(dest)
+def for_route(origin='', dest='', origin_geo=None, dest_geo=None):
+    """The valid quote records for a route (the same From and the same To — by name, or by map point when both were
+    picked from the suggestions), the newest per supplier."""
+    if not (_key(origin) or _geo(origin_geo)) or not (_key(dest) or _geo(dest_geo)):
+        return []
     best = {}
     for x in listing():
         if x['state'] != 'Valid':
             continue
-        same = (route_id and x.get('routeId') == route_id) or (a and b and _key(x.get('origin')) == a and _key(x.get('destination')) == b)
-        if not same:
+        if not (same_place(origin, origin_geo, x.get('origin'), x.get('originGeo'))
+                and same_place(dest, dest_geo, x.get('destination'), x.get('destinationGeo'))):
             continue
         k = _key(x.get('supplier'))
         if k not in best or str(x.get('createdAt')) > str(best[k].get('createdAt')):
@@ -140,25 +174,15 @@ def for_route(origin='', dest='', route_id=''):
 def save(data, actor):
     if not isinstance(data, dict):
         raise ValueError('Invalid quote record')
-    import master_data
     supplier = _clean(data.get('supplier'), 160)
     if not supplier:
         raise ValueError('Write the supplier name')
-    master = master_data.listing()   # read once, before this record's own transaction
-    route = master_data.find_route(_clean(data.get('routeId'), 40)) or master_data.route_for(data.get('origin'), data.get('destination'), master)
-    if route:
-        origin, dest = route['from'], route['to']
-    else:
-        if master['routes']:
-            raise ValueError('Pick the From → To route from the master list — only a system administrator can add a new route (Master List)')
-        origin, dest = _clean(data.get('origin'), 200), _clean(data.get('destination'), 200)
-        if not origin or not dest:
-            raise ValueError('From and To are required')
-    project = _clean(data.get('project'), 60)
-    if project and master['projects']:
-        if not master_data.project_known(project, master):
-            raise ValueError('Pick the project from the master list — only a system administrator can add a new project (Master List)')
-        project = next((x['projectNo'] for x in master['projects'] if master_data._key(x.get('projectNo')) == master_data._key(project)), project)
+    origin, dest = _clean(data.get('origin'), 200), _clean(data.get('destination'), 200)
+    if not origin or not dest:
+        raise ValueError('From and To are required')
+    if _key(origin) == _key(dest):
+        raise ValueError('From and To cannot be the same place')
+    project = _clean(data.get('project'), 60).upper()
     try:
         sst = float(data.get('sstPercent') or 0)
     except (TypeError, ValueError):
@@ -178,7 +202,9 @@ def save(data, actor):
             top = max([int(m.group(1)) for m in (re.fullmatch(r'QR-(\d+)', str(x.get('recordNo') or '')) for x in rows) if m] or [0])
             number = 'QR-%04d' % (top + 1)
         rec = dict(old or {})
-        rec.update({'recordNo': number, 'supplier': supplier, 'routeId': (route or {}).get('id') or '', 'origin': origin, 'destination': dest,
+        rec.pop('routeId', None)   # 1C53: the 1C52 master route link is gone
+        rec.update({'recordNo': number, 'supplier': supplier, 'origin': origin, 'destination': dest,
+                    'originGeo': _geo(data.get('originGeo'), origin), 'destinationGeo': _geo(data.get('destinationGeo'), dest),
                     'project': project, 'quoteRef': _clean(data.get('quoteRef'), 60), 'quoteDate': _date(data.get('quoteDate')),
                     'validUntil': _date(data.get('validUntil')), 'currency': (_clean(data.get('currency'), 3) or 'MYR').upper(),
                     'sstPercent': round(sst, 2), 'lines': _lines(data.get('lines')), 'notes': _clean(data.get('notes'), 1000),
@@ -201,7 +227,7 @@ def save(data, actor):
 
 
 def _changed(a, b):
-    keys = ('supplier', 'routeId', 'origin', 'destination', 'lines', 'validUntil', 'sstPercent', 'currency')
+    keys = ('supplier', 'origin', 'destination', 'lines', 'validUntil', 'sstPercent', 'currency')
     return any(a.get(k) != b.get(k) for k in keys)
 
 
@@ -247,7 +273,7 @@ def compare(trip, records=None):
     'cheapest'}."""
     import trip_requests
     trips = int(trip.get('trips') or 1)
-    recs = records if records is not None else for_route(trip.get('origin'), trip.get('destination'), trip.get('routeId') or '')
+    recs = records if records is not None else for_route(trip.get('origin'), trip.get('destination'), trip.get('originGeo'), trip.get('destinationGeo'))
     out = []
     for r in recs:
         lines, total, missing = [], 0.0, []

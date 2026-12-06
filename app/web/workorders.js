@@ -39,7 +39,7 @@ const I={
  warn:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg>'
 };
 let host=null,W=null;
-function reset(){W={orders:[],loaded:false,nextNumber:'',settings:null,vendors:[],filter:'all',q:'',cur:null,dirty:false,busy:'',mobileDetail:false}}
+function reset(){W={orders:[],loaded:false,nextNumber:'',settings:null,vendors:[],filter:'open',q:'',cur:null,dirty:false,busy:'',mobileDetail:false}}   // 1C53: opens on the open ones (draft + issued)
 async function api(path,opt={}){
   const o={cache:'no-store',credentials:'same-origin',...opt};
   if(o.body&&typeof o.body!=='string'&&!(o.body instanceof Blob)&&!(o.body instanceof ArrayBuffer)){o.body=JSON.stringify(o.body);o.headers={'Content-Type':'application/json',...(o.headers||{})}}
@@ -109,7 +109,7 @@ function render(){
 function visibleOrders(){
   const q=W.q.trim().toLowerCase();
   let t=W.orders.slice();
-  if(W.filter!=='all')t=t.filter(o=>o.status===W.filter);
+  if(W.filter==='open')t=t.filter(o=>o.status!=='Cancelled');else if(W.filter!=='all')t=t.filter(o=>o.status===W.filter);
   if(q)t=t.filter(o=>[o.woNo,o.supplier,o.vendorNo,o.requestor,o.firstLine,o.source&&o.source.number,...(o.projects||[])].join(' ').toLowerCase().includes(q));
   return t}
 // 1C44: the register as a CSV for Excel — the work orders the list shows (its filter and search), one row each
@@ -144,11 +144,11 @@ function context(){
 function listHtml(){
   const q=W.q.trim().toLowerCase();
   const t=visibleOrders();
-  const n=k=>k==='all'?W.orders.length:W.orders.filter(o=>o.status===k).length;
+  const n=k=>k==='all'?W.orders.length:k==='open'?W.orders.filter(o=>o.status!=='Cancelled').length:W.orders.filter(o=>o.status===k).length;
   const seg=(k,l)=>`<button type="button" class="${W.filter===k?'on':''}" data-filter="${k}" aria-pressed="${W.filter===k}">${l}<span>${n(k)}</span></button>`;
   let h=`<div class="wo-list-panel"><div class="wo-list-title"><h3>Work orders</h3><small>${W.orders.length} in BoilerMech${W.nextNumber?' · next '+esc(W.nextNumber):''}</small></div>
     <label class="wo-search">${I.search}<input type="search" placeholder="Search WO no., supplier, project…" value="${esc(W.q)}" data-search aria-label="Search work orders" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
-    <div class="wo-seg" role="group" aria-label="Show">${seg('all','All')}${seg('Draft','Draft')}${seg('Issued','Issued')}${seg('Cancelled','Cancelled')}</div><div class="wo-cards">`;
+    <div class="wo-seg" role="group" aria-label="Show">${seg('open','Open')}${seg('Draft','Draft')}${seg('Issued','Issued')}${seg('Cancelled','Cancelled')}${seg('all','All')}</div><div class="wo-cards">`;
   if(!W.loaded)h+='<div class="wo-skel"></div><div class="wo-skel"></div>';
   else if(W.loadError)h+=`<div class="wo-empty-list bad">${esc(W.loadError)}</div>`;
   else if(!t.length)h+=W.orders.length?'<div class="wo-empty-list">No work order matches.</div>':`<div class="wo-empty-list">${I.doc}<b>No work orders yet</b><span>Start a new one, or import an Excel work order.</span></div>`;
@@ -331,6 +331,7 @@ async function reloadList(){try{const d=await api('/api/quotation-workorders');W
 // 1C52: Review — anyone with the Review right marks a draft or issued work order as reviewed; everyone sees who did
 function reviewHtml(w){
   if(!window.BMReview||!w||w.isNew)return '';
+  if(w.status==='Cancelled'&&!BMReview.list(w).length)return '';   // 1C53: nothing to review on a cancelled order
   return BMReview.block(w,{id:w.id,allowed:w.status!=='Cancelled',empty:'Not reviewed yet. Accounts with the Review right can mark it as reviewed.'}).replace('data-bm-review=','data-act="review" data-bm-review=');
 }
 async function transition(act,reason){

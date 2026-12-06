@@ -97,7 +97,7 @@ def classify(desc, doc_side='export', neighbours=()):
             return codes[pick], 'classified automatically from the fee words (%s side)' % ('destination' if pick else 'origin')
     common = [c for c in neighbours if c]
     if common:
-        best = max(set(common), key=common.count)
+        best = max(dict.fromkeys(common), key=common.count)   # 1C53: a tie goes to the code seen first (was random per run)
         return best, 'classified automatically like the other fees on this invoice'
     return ('06C' if pick else '04C'), 'classified automatically as general forwarding (no fee words recognised)'
 
@@ -145,8 +145,9 @@ def fill(scan, service_names=None):
 # V1C22: a printed section heading ('DESTINATION CHARGES:') decides origin / destination for the rows under it.
 SECTION_DEST = re.compile(r'^\W*(?:DESTINATION|IMPORT|ARRIVAL|POD)\s+(?:CHARGES?|SERVICES?|COSTS?|FEES?)\s*:?\W*(?:\S{1,2}\W*)?$', re.I)
 SECTION_ORIGIN = re.compile(r'^\W*(?:ORIGIN|EXPORT|POL)\s+(?:CHARGES?|SERVICES?|COSTS?|FEES?)\s*:?\W*(?:\S{1,2}\W*)?$', re.I)
-TO_DEST = {'04A': '06A', '04B': '06B', '04C': '06C', '04D': '06D', '02G': '07A', '02H': '07F', '02D': '07A'}
-TO_ORIGIN = {v: k for k, v in TO_DEST.items() if k not in ('02D',)}
+# 1C53: trucking under the destination heading is 07D (07F does not exist in the code list)
+TO_DEST = {'04A': '06A', '04B': '06B', '04C': '06C', '04D': '06D', '02G': '07D', '02H': '07D', '02D': '07D'}
+TO_ORIGIN = {'06A': '04A', '06B': '04B', '06C': '04C', '06D': '04D', '07D': '02D'}
 
 
 def _key(text):

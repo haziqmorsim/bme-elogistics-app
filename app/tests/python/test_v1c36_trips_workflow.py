@@ -119,10 +119,6 @@ if os.environ.get('BM_V157A_DB_TESTS') != '1':
     print(f'V1C36 TRIPS / WORKFLOW TESTS: {passed} passed, {failed} failed (TEST database not enabled for the rest)')
     sys.exit(1 if failed else 0)
 
-# 1C52: these free-text trips are written as before the master list — routes or projects an administrator added to the
-# shared TEST database must not make them pick from it here (test_v1c52 covers the master list)
-import master_data
-master_data.listing = lambda include_archived=False: {'projects': [], 'routes': []}
 import quotation_board, invoice_verification as iv, db_backend as db
 user = {'id': 9101, 'role': 'user', 'username': 'user@example.test', 'displayName': 'Test User'}
 manager = {'id': 9102, 'role': 'manager', 'username': 'manager@example.test', 'displayName': 'Test Manager'}

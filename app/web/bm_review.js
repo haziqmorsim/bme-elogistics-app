@@ -1,7 +1,9 @@
 /* 1C52 · Review — shared by Quotation, AI Verification, Work Orders, Request and Quote records.
    Anyone with the Review right (User Management → Review records; COO accounts have it unless it was taken away)
    marks a record as reviewed. Everyone sees who reviewed it, as what and when: a green "Reviewed" tag in the lists
-   and the names in the record. Older records reviewed by the COO before 1C52 show that review too. */
+   and the names in the record. Older records reviewed by the COO before 1C52 show that review too.
+   1C53: made hard to miss — a solid green "✓ COO reviewed · 6 Dec" tag in the lists (amber "Waiting for review" when it
+   is due), and a large stamp next to the record's title (seal()). */
 (() => {
   'use strict';
   if (window.BMReview) return;
@@ -40,8 +42,34 @@
     const l = list(rec);
     return l.length ? 'Reviewed by ' + l.map(r => who(r) + (r.at ? ' · ' + day(r.at) : '')).join(', ') : '';
   }
-  /** the green tag for a list row ('' when nobody reviewed it) */
+  const isCoo = r => /\bcoo\b/i.test(String(r && r.role || ''));
+  /** the reviewer to name first: the COO when the COO reviewed it, else the first reviewer */
+  function lead(rec) { const l = list(rec); return l.find(isCoo) || l[0] || null; }
+  const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg>';
+  /** 1C53: the solid green tag for a list row — "✓ COO reviewed · 6 Dec" (or "✓ Reviewed · name"); with
+   *  opts.pending an amber "Waiting for review" when nobody reviewed it yet; '' otherwise */
   function badge(rec, opts = {}) {
+    const l = list(rec);
+    if (!l.length) return opts.pending ? '<span class="bmr-tag bmr-wait" title="Nobody has reviewed it yet">◷ Waiting for review</span>' : '';
+    const r = lead(rec);
+    const more = l.length > 1 ? ` +${l.length - 1}` : '';
+    const label = isCoo(r) ? 'COO reviewed' : 'Reviewed · ' + esc(r.by || 'Someone');
+    return `<span class="bmr-tag" title="${esc(text(rec))}">${tick}${label}${r.at ? ' · ' + esc(day(r.at).replace(/ \d{4}$/, '')) : ''}${more}</span>`;
+  }
+  /** 1C53: the big stamp next to a record's title: "COO REVIEWED · name · date" in green, or — with opts.pending —
+   *  "WAITING FOR REVIEW" in amber; '' when nobody reviewed it and it is not due yet */
+  function seal(rec, opts = {}) {
+    const l = list(rec);
+    if (!l.length) {
+      if (!opts.pending) return '';
+      return `<div class="bmr-seal wait" role="status" title="${esc(opts.waitTitle || 'Accounts with the Review right (the COO) mark it as reviewed')}"><span class="bmr-seal-ico" aria-hidden="true">◷</span><span class="bmr-seal-txt"><b>Waiting for review</b><small>${esc(opts.waitText || 'Not reviewed by the COO yet')}</small></span></div>`;
+    }
+    const r = lead(rec);
+    const others = l.filter(x => x !== r).map(x => x.by || 'Someone');
+    return `<div class="bmr-seal ok" role="status" title="${esc(text(rec))}"><span class="bmr-seal-ico" aria-hidden="true">${tick}</span><span class="bmr-seal-txt"><b>${isCoo(r) ? 'COO reviewed' : 'Reviewed'}</b><span>${esc(r.by || 'Someone')}${r.role && !isCoo(r) ? ' · ' + esc(r.role) : ''}${r.at ? ' · ' + esc(day(r.at)) : ''}</span>${others.length ? `<small>also reviewed by ${esc(others.join(', '))}</small>` : ''}</span></div>`;
+  }
+  /** the old light tag, kept for callers that pass opts.legacy */
+  function oldBadge(rec, opts = {}) {
     const l = list(rec);
     if (!l.length) return opts.pending ? '<span class="bmr-tag bmr-wait" title="Not reviewed yet">○ Not reviewed</span>' : '';
     const first = l[0];
@@ -65,17 +93,29 @@
     const l = list(rec);
     const may = opts.allowed !== false && can() && !mine(rec);
     if (!l.length && !may) return '';
-    const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg>';
     const chips = l.map(r => `<span class="bmr-chip" title="${esc(r.note || '')}">${tick}${esc(who(r))}${r.at ? '<small>' + esc(day(r.at)) + '</small>' : ''}</span>`).join('');
     return `<div class="bmr-strip ${l.length ? '' : 'wait'}" aria-label="Review">${l.length ? '<b>Reviewed</b>' + chips : '<span class="bmr-strip-wait">Not reviewed yet</span>'}${may ? `<button type="button" class="bmr-btn sm ${l.length ? 'more' : ''}" data-bm-review="${esc(opts.id || '')}">${l.length ? '✓ Add my review' : '✓ Mark as reviewed'}</button>` : ''}</div>`;
   }
-  const css = `.bmr-tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 6px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;white-space:nowrap;
- color:#047857;background:#d1fae5;border:1px solid #a7f3d0;vertical-align:middle}
-.bmr-tag svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-.bmr-tag i{font-style:normal;font-weight:700;opacity:.75}
-.bmr-tag.bmr-wait{color:#64748b;background:#f1f5f9;border-color:#e2e8f0}
-html[data-theme="dark"] .bmr-tag{color:#6ee7b7;background:rgba(16,185,129,.14);border-color:rgba(110,231,183,.3)}
-html[data-theme="dark"] .bmr-tag.bmr-wait{color:#94a3b8;background:rgba(148,163,184,.12);border-color:rgba(148,163,184,.25)}
+  const css = `.bmr-tag{display:inline-flex;align-items:center;gap:4px;margin-left:4px;padding:2px 9px 2px 6px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;white-space:nowrap;
+ color:#fff;background:#059669;border:1px solid #047857;vertical-align:middle;box-shadow:0 3px 8px -5px #047857}
+.bmr-tag svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.bmr-tag i{font-style:normal;font-weight:700;opacity:.8}
+.bmr-tag.bmr-wait{color:#92400e;background:#fffbeb;border:1px dashed #f59e0b;box-shadow:none}
+html[data-theme="dark"] .bmr-tag{color:#052e1f;background:#34d399;border-color:#10b981}
+html[data-theme="dark"] .bmr-tag.bmr-wait{color:#fcd34d;background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.55)}
+.bmr-seal{display:inline-flex;align-items:center;gap:10px;margin:6px 0 2px;padding:8px 16px 8px 10px;border-radius:14px;line-height:1.25;vertical-align:middle;max-width:100%}
+.bmr-seal.ok{color:#fff;background:linear-gradient(135deg,#047857,#10b981);box-shadow:0 10px 22px -12px #047857;border:2px solid #065f46}
+.bmr-seal-ico{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:16px;font-weight:900;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.75)}
+.bmr-seal-ico svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.bmr-seal-txt{display:grid;min-width:0}.bmr-seal-txt b{font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.bmr-seal-txt span{font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bmr-seal-txt small{font-size:11.5px;opacity:.9}
+.bmr-seal .bmr-seal-txt>*{color:inherit!important}
+.bmr-seal.wait{color:#92400e;background:#fffbeb;border:2px dashed #f59e0b}
+.bmr-seal.wait .bmr-seal-ico{color:#b45309;background:#fef3c7;border-color:#f59e0b}
+html[data-theme="dark"] .bmr-seal.ok{border-color:#34d399}
+html[data-theme="dark"] .bmr-seal.wait{color:#fcd34d;background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.6)}
+html[data-theme="dark"] .bmr-seal.wait .bmr-seal-ico{color:#fcd34d;background:rgba(245,158,11,.15);border-color:rgba(245,158,11,.6)}
+@media print{.bmr-seal{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .bmr-block{margin:12px 0;padding:12px 14px;border-radius:14px;border:1px solid #bbf7d0;background:linear-gradient(180deg,#f0fdf4,#fff)}
 html[data-theme="dark"] .bmr-block{border-color:rgba(110,231,183,.25);background:rgba(16,185,129,.07)}
 .bmr-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}.bmr-head b{font-size:13px}
@@ -103,5 +143,5 @@ html[data-theme="dark"] .bmr-chip{background:rgba(15,23,42,.6);border-color:rgba
 html[data-theme="dark"] .bmr-chip svg{stroke:#6ee7b7}`;
   function style() { if (document.getElementById('bmReviewStyle')) return; const s = document.createElement('style'); s.id = 'bmReviewStyle'; s.textContent = css; document.head.appendChild(s); }
   if (document.head) style(); else document.addEventListener('DOMContentLoaded', style);
-  window.BMReview = { list, can, mine, text, badge, block, strip, day };
+  window.BMReview = { list, can, mine, text, badge, oldBadge, seal, lead, block, strip, day };
 })();

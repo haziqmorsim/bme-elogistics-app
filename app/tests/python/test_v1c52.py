@@ -1,7 +1,8 @@
-"""1C52 tests (the meeting points): a master list of projects and From → To routes that only a system administrator
-adds to; quote records (supplier name, a route from the master list, the scanned quotation's rates); requests with
-the number of trips and of each vehicle that compare the suppliers' quote records; two approval layers and a Review
-right set per account — one review is enough and everyone sees who reviewed (name, role, date).
+"""1C52 tests (the meeting points): quote records (supplier name, From → To, the scanned quotation's rates); requests
+with the number of trips and of each vehicle that compare the suppliers' quote records; two approval layers and a
+Review right set per account — one review is enough and everyone sees who reviewed (name, role, date).
+1C53: the master list of projects and routes is gone again (not needed) — From and To are typed or picked from the
+place suggestions, and a request finds the quote records of the same route by name or by map point.
 Synthetic data only; the database parts run against the TEST database only."""
 import json
 import os
@@ -127,12 +128,10 @@ check('… the manager approves the one with him', counts['manager'] == 1, count
 
 # ── the server: routes, gates and the Review right ─────────────────────────────────────────
 srv = (ROOT / 'server.py').read_text(encoding='utf-8')
-check('master list and quote records sit behind Quotation access', "elif url.startswith('/api/master-data') or url.startswith('/api/quote-records'):module='quotation'" in srv)
+check('quote records sit behind Quotation access', "elif url.startswith('/api/quote-records'):module='quotation'" in srv)
+check('1C53: no master list routes any more', '/api/master-data' not in srv and not (ROOT / 'backend' / 'master_data.py').exists())
 check('reviewing needs the Review right, not edit access', 'access.can_review(user) and (re.fullmatch(' in srv and 'quote-records)/[a-fA-F0-9-]{36}/review' in srv)
 check('the quotation review is refused without the right', "if action=='coo_review' and not access.can_review(user):" in srv and 'record_review.NO_RIGHT' in srv)
-m = srv.index("if url=='/api/master-data':")
-check('the master list GET reads the signed-in account (GET handlers have no `user`)', 'u=self._current_user()' in srv[m:m + 400]
-      and "user['role']" not in srv[m:m + 900])
 
 # a name given a value inside do_GET / do_POST becomes local to the WHOLE handler: a module name used that way breaks
 # every other route that uses the module (1C52 found `quotes` — the supplier portal — shadowed in do_GET)
@@ -148,22 +147,19 @@ check('no request handler shadows a module name', not any(_clash.values()), _cla
 
 # ── the pages ──────────────────────────────────────────────────────────────────────────────
 idx = read('index.html')
-check('Master List panel and review helper load fresh', 'master_data_ui.js?v=1C52' in idx and 'master_data_ui.css?v=1C52' in idx and 'bm_review.js?v=1C52' in idx)
-md = read('master_data_ui.js')
-check('only administrators get the add / change buttons', 'S.canEdit ?' in md and 'data-mdl="add-route"' in md and "S.canEdit = !!d.canEdit" in md)
-check('the route dialog uses the place suggestions (road distance for requests) inside the modal', 'BMPlaces.attach(inp' in md and 'd.append(box)' in md
-      and 'document.body.append(adopted)' in md and 'distanceKm' in md)
-check('the import list can be filtered; "select all" ticks what is shown', 'data-imp-q' in md and 'Select all shown' in md)
-mcss = read('master_data_ui.css')
-check('the journey toolbar is not on the Master List page', 'body:is([data-bm-view="manage"],[data-bm-view="master"]) .workspace>section.main>.controlbar{display:none!important}' in mcss)
+check('the review helper loads fresh; the master list panel is gone', bool(re.search(r'bm_review\.js\?v=1C5\d', idx)) and 'master_data_ui' not in idx
+      and not (WEB / 'master_data_ui.js').exists() and not (WEB / 'master_data_ui.css').exists())
+check('the journey toolbar is not on the Master List page', '#bmActiveFilters,.controlbar){display:none!important}' in read('bm_nav_1c50.css') and 'bm_nav_1c50.css?v=1C53' in idx)
 rv = read('request_view.js')
 check('Request has Requests | Quote records, and the hidden one is really hidden', 'data-rq="records"' in rv and '#trApp[hidden]' in rv and '#qrApp[hidden]' in rv)
 qr = read('quote_records.js')
-check('a quote record: 1 supplier name, 2 route, 3 scan', all(x in qr for x in ('Supplier name <em>*</em>', 'From → To <em>*</em>', 'data-qfile', 'qr-stepno')))
+check('a quote record: 1 supplier name, 2 From and To, 3 scan', all(x in qr for x in ('Supplier name <em>*</em>', 'From <em>*</em>', 'To <em>*</em>', 'data-qfile', 'qr-stepno')))
+check('From / To from the place suggestions, projects already used offered', 'P.attach(input' in qr and 'data-qplace="origin"' in qr and 'qrProjects' in qr and 'api(\'/api/master-data' not in qr)
 check('the scan fills the quotation no., date and validity', 'isoDate(meta.date)' in qr and 'validTo(meta.validity' in qr and '.meta ||' in qr)
 check('one click, one review', 'S.reviewing' in qr)
 tr = read('trip_requests.js')
-check('a request picks its route and project from the master list', 'data-routepick' in tr and 'masterProjects()' in tr)
+check('a request types From / To again (place suggestions) and offers the projects already used', 'data-routepick' not in tr and 'masterRoutes' not in tr
+      and 'list="trProjects"' in tr and "/api/master-data" not in tr)
 check('a request has the number of trips (− n + stepper)', 'name="trips"' in tr and 'data-trips="1"' in tr and 'd.trips!==undefined' in tr)
 check('the quotation it creates multiplies by the trips', '(l.qty||1)*(t.trips||1)' in tr)
 check('the comparison of quote records is on the supplier-rates step', 'qrCompareHtml(t)' in tr and '/api/quote-records/compare?tripId=' in tr)
@@ -173,12 +169,11 @@ check('one review is enough: another reviewer only adds his own', '✓ Add my re
 adm = read('admin_accounts.js')
 check('User Management has the Review right as Yes / No', "review: 'Review records" in adm and "['edit', 'Yes — can mark as reviewed']" in adm)
 qwh = read('quotation_workbench.html')
-check('the quotation approval card: Review for anyone with the right', 'data-approval-role="review"' in qwh and 'bm_review.js?v=1C52' in qwh)
-check('the invoice review page loads the review helper', 'bm_review.js?v=1C52' in read('invoice_verification.html'))
+check('the quotation approval card: Review for anyone with the right', 'data-approval-role="review"' in qwh and bool(re.search(r'bm_review\.js\?v=1C5\d', qwh)))
+check('the invoice review page loads the review helper', bool(re.search(r'bm_review\.js\?v=1C5\d', read('invoice_verification.html'))))
 
 # ── the database part ─────────────────────────────────────────────────────────────────────────
 if os.environ.get('BM_V157A_DB_TESTS') == '1':
-    import master_data as MD   # noqa: E402
     import quote_records as QR   # noqa: E402
     import trip_requests as T   # noqa: E402
     import db_backend as db   # noqa: E402
@@ -186,69 +181,45 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     admin = {'id': 9200, 'role': 'admin', 'displayName': 'Example Admin', 'permissions': {}}
     user = dict(plain_user)
     tag = uuid.uuid4().hex[:6].upper()
-    made = {'master': [], 'records': [], 'trips': []}
+    made = {'records': [], 'trips': []}
+    FROM, TO = f'ZQX Depot {tag}', f'ZQX Wharf {tag}'
+    G_FROM, G_TO = {'lat': 1.45, 'lon': 103.90, 'name': FROM, 'area': 'Example State'}, {'lat': 3.00, 'lon': 101.40, 'name': TO}
     try:
-        # master list
-        check('only an administrator adds to the master list', raises(lambda: MD.save('route', {'from': 'A', 'to': 'B'}, user), PermissionError, 'system administrator'))
-        rt = MD.save('route', {'from': f'ZQX Depot {tag}', 'to': f'ZQX Wharf {tag}', 'notes': '',
-                               'fromGeo': {'lat': 1.5, 'lon': 103.9, 'name': f'ZQX Depot {tag}', 'area': 'Example State', 'kind': 'port'},
-                               'toGeo': {'lat': 3.0, 'lon': 101.4, 'name': f'ZQX Wharf {tag}'}, 'distanceKm': 350.25}, admin)
-        made['master'].append(rt['id'])
-        check('a route keeps its map points and road distance', rt['fromGeo']['area'] == 'Example State' and rt['distanceKm'] == 350.2 and rt['active'] is not False)
-        pj = MD.save('project', {'projectNo': f'zq{tag}t', 'name': 'Example project', 'customer': 'Example Customer'}, admin)
-        made['master'].append(pj['id'])
-        check('project numbers are kept in capitals', pj['projectNo'] == f'ZQ{tag}T')
-        check('the same route twice is refused, named as stored', raises(lambda: MD.save('route', {'from': f'zqx depot {tag}', 'to': f' ZQX  wharf {tag}'}, admin),
-                                                                       MD.Conflict, f'ZQX Depot {tag} → ZQX Wharf {tag} is already'))
-        check('From and To cannot be the same place', raises(lambda: MD.save('route', {'from': 'Same', 'to': 'same'}, admin), ValueError, 'same place'))
-        check('a route is found whatever the case', (MD.route_for(f'zqx depot {tag}', f'ZQX WHARF {tag}') or {}).get('id') == rt['id'])
-        check('a project is known whatever the case', MD.project_known(f'zq{tag}T'))
-        MD.set_active(rt['id'], False, admin)
-        check('an archived route is no longer offered', not any(x['id'] == rt['id'] for x in MD.listing()['routes'])
-              and any(x['id'] == rt['id'] for x in MD.listing(include_archived=True)['routes']))
-        check('… and adding it again says to restore it', raises(lambda: MD.save('route', {'from': f'ZQX Depot {tag}', 'to': f'ZQX Wharf {tag}'}, admin), MD.Conflict, 'restore it instead'))
-        MD.set_active(rt['id'], True, admin)
-        imp = MD.import_items([{'kind': 'route', 'from': f'ZQX Yard {tag}', 'to': f'ZQX Wharf {tag}', 'uses': 3},
-                               {'kind': 'route', 'from': f'ZQX Depot {tag}', 'to': f'ZQX Wharf {tag}', 'uses': 1}], admin)
-        check('import adds the new ones and leaves out what is there', imp['added'] == 1 and len(imp['skipped']) == 1, imp)
-        made['master'] += [x['id'] for x in MD.listing()['routes'] if x['from'] == f'ZQX Yard {tag}']
-
-        # requests: route and project from the master list, number of trips
-        check('a request cannot write a new route when the master list has routes',
-              raises(lambda: T.save({'customer': 'Example Customer', 'origin': f'Nowhere {tag}', 'destination': f'Elsewhere {tag}', 'lorries': [{'type': '20T 40ft'}]}, user),
-                     ValueError, 'only a system administrator can add a new route'))
-        t1 = T.save({'customer': 'Example Customer', 'routeId': rt['id'], 'origin': 'ignored', 'destination': 'ignored', 'trips': 3, 'project': f'ZQ{tag}T',
+        # requests: free From / To again, number of trips
+        t1 = T.save({'customer': 'Example Customer', 'origin': FROM, 'destination': TO, 'trips': 3, 'project': f'ZQ{tag}T',
+                     'originGeo': G_FROM, 'destinationGeo': G_TO,
                      'lorries': [{'type': '20T 40ft', 'qty': 2}, {'type': '10T 24ft', 'qty': 1}]}, user)
         made['trips'].append(t1['id'])
-        check('the master route fills From and To (and its map points)', t1['origin'] == f'ZQX Depot {tag}' and t1['destination'] == f'ZQX Wharf {tag}'
-              and t1['routeId'] == rt['id'] and (t1.get('originGeo') or {}).get('lat') == 1.5, t1)
+        check('a request keeps the From / To it was given (no master list)', t1['origin'] == FROM and t1['destination'] == TO and 'routeId' not in t1, t1)
         check('the number of trips is kept', t1['trips'] == 3)
-        t3 = T.save({'customer': 'Example Customer', 'routeId': rt['id'], 'project': f'zq{tag.lower()}t', 'lorries': [{'type': '20T 40ft'}]}, user)
-        made['trips'].append(t3['id'])
-        check('the project is written as in the master list', t3['project'] == f'ZQ{tag}T', t3.get('project'))
         t2 = T.save({'customer': 'Example Customer', 'origin': f'zqx depot {tag}', 'destination': f'zqx wharf {tag}', 'trips': '', 'lorries': [{'type': '20T 40ft'}]}, user)
         made['trips'].append(t2['id'])
-        check('the same route typed differently is the master route', t2['routeId'] == rt['id'] and t2['origin'] == f'ZQX Depot {tag}')
         check('no number of trips is one trip', t2['trips'] == 1)
         check('trips are a whole number 1 – 999', T._trips('12') == 12 and all(raises(lambda v=v: T._trips(v), ValueError, 'trips') for v in ('0', '1000', 'abc')))
-        check('a project not in the master list is refused',
-              raises(lambda: T.save({'customer': 'Example Customer', 'routeId': rt['id'], 'project': f'NOPE{tag}', 'lorries': [{'type': '20T 40ft'}]}, user),
-                     ValueError, 'only a system administrator can add a new project'))
+        check('a new project number is fine', T.save({**{k: t2[k] for k in ('customer', 'origin', 'destination')}, 'id': t2['id'], 'project': f'NEW{tag}', 'lorries': [{'type': '20T 40ft'}]}, user)['project'] == f'NEW{tag}')
 
         # quote records
-        check('a quote record needs the supplier', raises(lambda: QR.save({'routeId': rt['id'], 'lines': [{'type': '20T 40ft', 'rate': 100}]}, user), ValueError))
-        check('a quote record needs a route from the master list',
-              raises(lambda: QR.save({'supplier': 'ACME Example', 'origin': f'Nowhere {tag}', 'destination': 'X', 'lines': [{'type': '20T 40ft', 'rate': 100}]}, user), ValueError))
-        check('SST is 0 – 30 %', raises(lambda: QR.save({'supplier': 'ACME Example', 'routeId': rt['id'], 'sstPercent': 45, 'lines': [{'type': '20T 40ft', 'rate': 1}]}, user), ValueError, 'SST'))
-        a = QR.save({'supplier': 'ACME Example', 'routeId': rt['id'], 'quoteRef': 'EX-Q1', 'validUntil': '2099-12-31', 'sstPercent': 6,
+        check('a quote record needs the supplier', raises(lambda: QR.save({'origin': FROM, 'destination': TO, 'lines': [{'type': '20T 40ft', 'rate': 100}]}, user), ValueError, 'supplier'))
+        check('a quote record needs From and To', raises(lambda: QR.save({'supplier': 'ACME Example', 'origin': FROM, 'lines': [{'type': '20T 40ft', 'rate': 100}]}, user), ValueError, 'From and To'))
+        check('From and To cannot be the same place', raises(lambda: QR.save({'supplier': 'ACME Example', 'origin': 'Same', 'destination': ' same ', 'lines': [{'type': '20T 40ft', 'rate': 1}]}, user), ValueError, 'same place'))
+        check('SST is 0 – 30 %', raises(lambda: QR.save({'supplier': 'ACME Example', 'origin': FROM, 'destination': TO, 'sstPercent': 45, 'lines': [{'type': '20T 40ft', 'rate': 1}]}, user), ValueError, 'SST'))
+        a = QR.save({'supplier': 'ACME Example', 'origin': FROM, 'destination': TO, 'originGeo': G_FROM, 'destinationGeo': G_TO, 'quoteRef': 'EX-Q1', 'validUntil': '2099-12-31', 'sstPercent': 6,
                      'lines': [{'type': '20T 40ft', 'rate': '1,000.00'}, {'type': '10T 24ft', 'rate': 600}], 'source': {'name': 'example.pdf', 'sha': 'a' * 64}}, user)
-        b = QR.save({'supplier': 'ZQX Example Haulage', 'routeId': rt['id'], 'validUntil': '2099-12-31', 'lines': [{'type': '22T 40ft', 'rate': 1050}, {'type': '10T 24ft', 'rate': 640}]}, user)
-        c = QR.save({'supplier': 'GO Example', 'routeId': rt['id'], 'lines': [{'type': '20T 40ft', 'rate': 900}]}, user)
-        made['records'] += [a['id'], b['id'], c['id']]
-        check('quote records are numbered and valid', re.fullmatch(r'QR-\d{4}', a['recordNo']) and a['state'] == 'Valid' and a['origin'] == f'ZQX Depot {tag}')
+        # written differently, but picked from the suggestions a few hundred metres away: the same route
+        b = QR.save({'supplier': 'ZQX Example Haulage', 'origin': f'ZQX Depot Gate 2 {tag}', 'destination': f'ZQX Wharf Berth 3 {tag}',
+                     'originGeo': {'lat': 1.452, 'lon': 103.902, 'name': f'ZQX Depot Gate 2 {tag}'}, 'destinationGeo': {'lat': 3.003, 'lon': 101.401, 'name': f'ZQX Wharf Berth 3 {tag}'},
+                     'validUntil': '2099-12-31', 'lines': [{'type': '22T 40ft', 'rate': 1050}, {'type': '10T 24ft', 'rate': 640}]}, user)
+        c = QR.save({'supplier': 'GO Example', 'origin': f'zqx  depot {tag}', 'destination': f'ZQX-WHARF {tag}', 'lines': [{'type': '20T 40ft', 'rate': 900}]}, user)
+        far = QR.save({'supplier': 'Example Far Away', 'origin': f'Elsewhere {tag}', 'destination': TO, 'originGeo': {'lat': 1.60, 'lon': 103.90, 'name': f'Elsewhere {tag}'},
+                       'destinationGeo': G_TO, 'lines': [{'type': '20T 40ft', 'rate': 10}, {'type': '10T 24ft', 'rate': 10}]}, user)
+        made['records'] += [a['id'], b['id'], c['id'], far['id']]
+        check('quote records are numbered and valid', re.fullmatch(r'QR-\d{4}', a['recordNo']) and a['state'] == 'Valid' and a['origin'] == FROM and a['originGeo']['area'] == 'Example State')
         check('rates with thousands separators are read', a['lines'][0]['rate'] == 1000.0 and a['lines'][0]['uom'] == 'TRIP')
         cmp = QR.compare(t1)
         by = {s['supplier']: s for s in cmp['suppliers']}
+        check('the same route: same names in other capitals / spacing, or map points within a few km',
+              {'ACME Example', 'ZQX Example Haulage', 'GO Example'} <= set(by), sorted(by))
+        check('… not a place 17 km away', 'Example Far Away' not in by, sorted(by))
         check('the comparison is trips × number of each vehicle × rate', cmp['trips'] == 3 and by['ACME Example']['total'] == 3 * (2 * 1000 + 600)
               and by['ACME Example']['lines'][0]['qty'] == 6, by.get('ACME Example'))
         check('a bigger lorry of the same length fits', by['ZQX Example Haulage']['lines'][0]['quoted'] == '22T 40ft' and by['ZQX Example Haulage']['complete'])
@@ -266,7 +237,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         check('the same reviewer cannot review twice', raises(lambda: QR.review(a['id'], '', coo), ValueError, 'already reviewed'))
         r2 = QR.review(a['id'], '', rev_user)
         check('two reviewers, both shown', [x['by'] for x in r2['reviews']] == ['Example COO', 'Example Reviewer'])
-        changed = QR.save({**{k: a[k] for k in ('supplier', 'routeId', 'quoteRef', 'validUntil', 'sstPercent', 'source')}, 'id': a['id'],
+        changed = QR.save({**{k: a[k] for k in ('supplier', 'origin', 'destination', 'quoteRef', 'validUntil', 'sstPercent', 'source')}, 'id': a['id'],
                            'lines': [{'type': '20T 40ft', 'rate': 1100}, {'type': '10T 24ft', 'rate': 600}]}, user)
         check('a changed rate asks for a new review', not changed.get('reviews'))
         tr_rev = T.review(t1['id'], '', rev_user)
@@ -279,11 +250,9 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
                 T.delete(tid, admin)
             except Exception:   # noqa: BLE001
                 pass
-        with db.connect(MD.DB, timeout=20) as cx:
+        with db.connect(QR.DB, timeout=20) as cx:
             for i in made['records']:
                 cx.execute('DELETE FROM bm_quote_records WHERE id=?', (i,))
-            for i in made['master']:
-                cx.execute('DELETE FROM bm_master_data WHERE id=?', (i,))
             cx.commit()
 
 print(f'1C52: {passed} passed, {failed} failed')

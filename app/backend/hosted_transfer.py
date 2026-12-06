@@ -12,7 +12,9 @@ a cloud host (BM_HOSTED=1, with the storage bucket set up):
 On a PC (no BM_HOSTED) nothing here runs: requests and answers go exactly as before.
 """
 import datetime
+import collections
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -186,6 +188,33 @@ def _filename(disposition):
 
 GZIP_FROM = 8192
 
+# 1C53: the same scripts and styles are sent again and again (every new browser, every new build): their gzip is kept
+# in memory, so a warm server packs a 2 MB script once instead of on every request (≈ 40 ms of billed CPU each time).
+# Keyed by the body's hash (a changed file is a new key); at most MEMO_BYTES of packed bodies, oldest dropped first.
+MEMO_FROM = 32 * 1024
+MEMO_BYTES = 24 * 1024 * 1024
+_MEMO = collections.OrderedDict()
+_MEMO_LOCK = threading.Lock()
+
+
+def _packed(body):
+    if len(body) < MEMO_FROM:
+        return gzip.compress(body, 6)
+    key = hashlib.sha1(body).digest() + len(body).to_bytes(8, 'big')
+    with _MEMO_LOCK:
+        hit = _MEMO.get(key)
+        if hit is not None:
+            _MEMO.move_to_end(key)
+            return hit
+    packed = gzip.compress(body, 6)
+    with _MEMO_LOCK:
+        _MEMO[key] = packed
+        total = sum(len(v) for v in _MEMO.values())
+        while _MEMO and total > MEMO_BYTES:
+            _, old = _MEMO.popitem(last=False)
+            total -= len(old)
+    return packed
+
 
 def shrink(raw, accept_encoding=''):
     """One whole HTTP answer (status line, headers, body) → the same answer, small enough for the host."""
@@ -203,7 +232,7 @@ def shrink(raw, accept_encoding=''):
     ctype = low.get('content-type', '')
     keep = [ln for ln in headers if ln.split(':', 1)[0].strip().lower() not in ('content-length', 'content-encoding', 'vary')]
     if any(t in ctype.lower() for t in TEXT) and 'content-encoding' not in low and 'gzip' in (accept_encoding or '').lower():
-        packed = gzip.compress(body, 6)
+        packed = _packed(body)
         if len(packed) <= LIMIT:
             out = [status] + keep + ['Content-Encoding: gzip', 'Vary: Accept-Encoding', f'Content-Length: {len(packed)}']
             return '\r\n'.join(out).encode('latin-1') + b'\r\n\r\n' + packed

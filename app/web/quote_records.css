@@ -87,3 +87,13 @@ html body #requestView:not(#tr1):not(#tr2) .qr-app :is(.qr-f select,.qr-tools se
  .qr-app .qr-table.edit td{padding:0;border:0}
  .qr-app .qr-table.edit td:first-child{grid-column:1/-1}
 }
+.qr-app .qr-row3{grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,.8fr);gap:10px 14px}
+@media (max-width:760px){.qr-app .qr-row3{grid-template-columns:1fr}}
+/* 1C53 · routes used before, and the way back to the request */
+.qr-app .qr-used{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.qr-app .qr-used>span{font-size:11.5px;font-weight:700;opacity:.65;margin-right:2px}
+.qr-app .qr-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:5px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--qr) 25%,#cbd5e1);background:var(--v-s1,#fff);color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qr-app .qr-chip i{font-style:normal;color:var(--qr)}
+.qr-app .qr-chip:hover{border-color:var(--qr);background:color-mix(in srgb,var(--qr) 8%,transparent)}
+html[data-theme="dark"] .qr-app .qr-chip{background:#0f172a;border-color:#334155}
+.qr-app .qr-back{margin:0 0 10px}
