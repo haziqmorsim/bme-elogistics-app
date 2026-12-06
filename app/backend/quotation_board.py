@@ -10,6 +10,10 @@ MAX_DOCUMENT=8*1024*1024
 # 'COO Review' is kept for quotations that were already waiting for the COO before this version.
 STATUSES={'Preparing','Manager Review','Manager Approved','COO Review','Finalized'}
 
+def _review_summary(d):
+    import record_review
+    return record_review.summary(d)
+
 def current_status(doc):
     # Old approved quotations remain legally frozen; old rejections return for preparation.
     decision=doc.get('managementDecision') or {}
@@ -73,7 +77,7 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
                 raise ValueError('Selected supplier has missing Rate, QTY, UOM or valid FX on one or more fee lines')
             payload['selectedSupplierId']=supplier_id
             payload['finalizedAt']=now
-        if newstatus=='Preparing':payload.pop('cooReview',None)   # 1C37: returned — the next version is reviewed again
+        if newstatus=='Preparing':payload.pop('cooReview',None);payload.pop('reviews',None)   # 1C37/1C52: returned — the next version is reviewed again
         payload['managementDecision']={'status':newstatus,'by':actor_name,'at':now}
         payload['status']=newstatus
         history=payload.get('decisionHistory')
@@ -95,10 +99,10 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
     return {'ok':True,'status':newstatus,'updatedAt':now,'quotation':payload}
 
 def coo_review(doc_id,actor,note=''):
-    """1C36: the COO marks a finalized (manager-approved) quotation as reviewed. Nothing else changes."""
-    if (actor or {}).get('role') not in ('coo','admin'):raise PermissionError('Only the COO marks an approved quotation as reviewed')
+    """1C52: anyone with the Review right (not only the COO) marks the quotation as reviewed once it was sent to the
+    manager. Nothing else changes; several reviewers may each add their review and everybody sees who reviewed it."""
+    import record_review
     actor_name=audit_actor.actor_name(actor)
-    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
@@ -106,17 +110,19 @@ def coo_review(doc_id,actor,note=''):
         payload=json.loads(row[0])
         # 1C37: as soon as the user has sent it to the manager, or after the manager approved it
         if current_status(payload) not in ('Manager Review','COO Review','Manager Approved','Finalized'):
-            raise QuotationConflict('The COO reviews a quotation after it is sent to the manager')
-        if (payload.get('cooReview') or {}).get('at'):raise QuotationConflict('Already reviewed by the COO')
-        payload['cooReview']={'by':actor_name,'at':now,'note':str(note or '').strip()[:500]}
-        history=payload.get('decisionHistory') if isinstance(payload.get('decisionHistory'),list) else []
+            raise QuotationConflict('A quotation is reviewed after it is sent to the manager')
         stage=current_status(payload)
-        history.append({'action':'coo_review','from':stage,'status':stage,'at':now,'by':actor_name,'reason':str(note or '').strip()[:500]})
+        try:entry=record_review.add(payload,actor,note,stage)
+        except record_review.AlreadyReviewed as exc:raise QuotationConflict(str(exc))
+        if not (payload.get('cooReview') or {}).get('at'):   # older screens show the first review
+            payload['cooReview']={'by':entry['by'],'at':entry['at'],'note':entry['note'],'role':entry['role']}
+        history=payload.get('decisionHistory') if isinstance(payload.get('decisionHistory'),list) else []
+        history.append({'action':'coo_review','from':stage,'status':stage,'at':entry['at'],'by':actor_name,'role':entry['role'],'reason':entry['note']})
         payload['decisionHistory']=history[-150:]
-        audit_actor.log_event(conn,'quotation',doc_id,'COO_REVIEW',actor,detail={'status':'COO Reviewed'})
+        audit_actor.log_event(conn,'quotation',doc_id,'REVIEW',actor,detail={'status':'Reviewed','role':entry['role']})
         conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',
-                     (json.dumps(payload,ensure_ascii=False,separators=(',',':')),now,doc_id))
-    return {'ok':True,'status':'COO Reviewed','updatedAt':now,'quotation':payload}
+                     (json.dumps(payload,ensure_ascii=False,separators=(',',':')),entry['at'],doc_id))
+    return {'ok':True,'status':'COO Reviewed','review':entry,'reviews':record_review.reviews_of(payload),'updatedAt':entry['at'],'quotation':payload}
 
 def finalize_from_invoice(doc_id, supplier_id, actor, invoices):
     """1C23: the COO approved the invoice(s) of this quotation in AI Verification — the quotation is finalized and
@@ -354,6 +360,7 @@ def list_docs():
                  'decisionHistory', q.p->'decisionHistory',
                  'finalizedAt', q.p->'finalizedAt',
                  'cooReview', q.p->'cooReview',
+                 'reviews', q.p->'reviews',
                  'tripId', q.p->'meta'->>'tripId',
                  'selectedSupplierId', q.p->'selectedSupplierId',
                  'createdBy', q.p->>'createdBy',
@@ -385,7 +392,7 @@ def list_docs():
                  " || coalesce((SELECT string_agg(id::text || '@' || coalesce(updated_at::text,'') || display_name, ',' ORDER BY id) FROM bm_users),''))")
     plain=lambda v:v if v is None or isinstance(v,(str,int,float)) else str(v)
     with _connect() as conn:
-        rows=snapshots.cached(conn,'quotation_library_1c39',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
+        rows=snapshots.cached(conn,'quotation_library_1c52',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
     # Old documents occasionally lack a Q-number. Backfill only when needed,
     # then read the summaries again, with the same single-statement query.
     if any(not re.fullmatch(r'Q-\d+', str((json.loads(r[3]).get('quotationNumber') or ''))) for r in rows):
@@ -409,6 +416,7 @@ def list_docs():
                     'status':current_status(d),
                     'cooReviewed':bool((d.get('cooReview') or {}).get('at')) if isinstance(d.get('cooReview'),dict) else False,
                     'cooReviewedBy':(d.get('cooReview') or {}).get('by','') if isinstance(d.get('cooReview'),dict) else '',
+                    'reviews':_review_summary(d),
                     'tripId':d.get('tripId') or '',
                     'suppliers':d.get('suppliersCount',0),
                     'sections':d.get('sectionsCount',0),

@@ -748,6 +748,20 @@ WORKFLOW_STAGES=('USER_REVIEW','MANAGER_REVIEW','COO_REVIEW','COO_APPROVED','RET
 def _stage(rec):
     return rec.get('workflowStage') or 'USER_REVIEW'
 
+def _can_review(actor):
+    import access_control
+    return access_control.can_review(actor)
+
+def _reviewer_queue(actor):
+    """1C52: approved invoices that nobody reviewed yet wait for the accounts with the Review right (the COO by default).
+    One review is enough — once someone reviewed it, it leaves every reviewer's queue. An administrator stands in for
+    approvals; reviewing is not in his queue (he can still review an invoice he opens)."""
+    return _can_review(actor) and (actor or {}).get('role')!='admin'
+
+def _review_summary(rec):
+    import record_review
+    return record_review.summary(rec)
+
 def _workflow_actor(actor):
     return (actor or {}).get('role','')
 
@@ -884,7 +898,7 @@ def transition_review(rid, action, data, actor):
         if action=='user_complete':rec['userReviewedAt']=now;rec['userReviewedBy']=who
         if action=='manager_submit':rec['managerReviewedAt']=now;rec['managerReviewedBy']=who
         if action=='coo_finalize':rec['cooApprovedAt']=now;rec['cooApprovedBy']=who;rec['approvedByRole']=role
-        if next_stage=='RETURNED_USER':rec.pop('cooReviewedAt',None);rec.pop('cooReviewedBy',None)
+        if next_stage=='RETURNED_USER':rec.pop('cooReviewedAt',None);rec.pop('cooReviewedBy',None);rec.pop('cooReviewedRole',None);rec.pop('reviews',None)   # 1C52: the corrected version is reviewed again
         conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
         audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_'+action.upper(),actor,
                               detail={'from':current,'to':next_stage,'reason':reason})
@@ -892,23 +906,26 @@ def transition_review(rid, action, data, actor):
     return rec
 
 def coo_review(rid, actor, note=''):
-    """1C36: the COO marks an approved invoice review as reviewed. Nothing else changes."""
-    if _workflow_actor(actor) not in ('coo','admin'):raise PermissionError('Only the COO marks an approved invoice as reviewed')
+    """1C52: anyone with the Review right (not only the COO) marks the invoice review as reviewed once the user sent it
+    to the manager. Nothing else changes; several reviewers may each add their review."""
+    import record_review
     with db.connect(DB,timeout=20) as conn:
         conn.execute('BEGIN IMMEDIATE');_table(conn)
         row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
         if not row:raise KeyError('Verification not found')
         rec=json.loads(row[0])
         # 1C37: as soon as the user has sent it to the manager (approval step), or after the approval
-        if _stage(rec) not in ('COO_REVIEW','COO_APPROVED','MANAGER_REVIEW','RETURNED_MANAGER'):raise ValueError('The COO reviews an invoice after the user has sent it to the manager')
-        if rec.get('cooReviewedAt'):raise ValueError('Already reviewed by the COO')
-        now=utc();who=audit_actor.actor_name(actor)
-        rec['cooReviewedAt']=now;rec['cooReviewedBy']=who
-        st=_stage(rec);entry={'action':'COO_REVIEW','from':st,'to':st,'at':now,'by':who,'reason':str(note or '').strip()[:500]}
-        rec.setdefault('workflowHistory',[]).append(entry);rec['workflowHistory']=rec['workflowHistory'][-100:]
-        rec.setdefault('events',[]).append(entry)
-        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
-        audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_COO_REVIEW',actor,detail={'stage':st})
+        if _stage(rec) not in ('COO_REVIEW','COO_APPROVED','MANAGER_REVIEW','RETURNED_MANAGER'):raise ValueError('An invoice is reviewed after the user has sent it to the manager')
+        st=_stage(rec)
+        try:entry=record_review.add(rec,actor,note,st)
+        except record_review.AlreadyReviewed as exc:raise ValueError(str(exc))
+        if not rec.get('cooReviewedAt'):   # older screens show the first review
+            rec['cooReviewedAt']=entry['at'];rec['cooReviewedBy']=entry['by'];rec['cooReviewedRole']=entry['role']
+        log={'action':'COO_REVIEW','from':st,'to':st,'at':entry['at'],'by':entry['by'],'role':entry['role'],'reason':entry['note']}
+        rec.setdefault('workflowHistory',[]).append(log);rec['workflowHistory']=rec['workflowHistory'][-100:]
+        rec.setdefault('events',[]).append(log)
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),entry['at'],rid))
+        audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_REVIEW',actor,detail={'stage':st,'role':entry['role']})
         conn.commit()
     return rec
 
@@ -1768,7 +1785,7 @@ def review_metrics(rec):
     transport_open=sum(1 for x in lines if 'SERVICE_EVIDENCE_REQUIRED' in (x.get('flags') or []) and not x.get('evidenceVerified') and x.get('status')!='VerifiedQuotation')
     return {'id':rec.get('id'),'quotationNumber':rec.get('quotationNumber'),'invoiceRef':rec.get('invoiceRef'),'supplier':rec.get('supplier'),
             'project':rec.get('project'),'invoiceDate':invoice_date,'month':month,'stage':stage,'createdAt':rec.get('createdAt'),
-            'createdBy':rec.get('createdBy'),'cooReviewed':bool(rec.get('cooReviewedAt')),'cooReviewedBy':rec.get('cooReviewedBy') or '','stageSince':stage_since,'waitingDays':None if stage=='COO_APPROVED' else _days_between(stage_since),
+            'createdBy':rec.get('createdBy'),'cooReviewed':bool(rec.get('cooReviewedAt')),'cooReviewedBy':rec.get('cooReviewedBy') or '','reviews':_review_summary(rec),'stageSince':stage_since,'waitingDays':None if stage=='COO_APPROVED' else _days_between(stage_since),
             'cycleDays':_days_between(rec.get('createdAt'),rec.get('cooApprovedAt')) if rec.get('cooApprovedAt') else None,
             'journeyPosted':bool(rec.get('journeyPosting') or any(x.get('postedId') for x in lines)),
             'lineCount':len(lines),'approvedCount':approved,'exceptionCount':len(exceptions),'unexplainedCount':len(unexplained),
@@ -1788,12 +1805,13 @@ def awaiting_count(actor):
         _table(conn)
         texts=payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=1000)
     stages=ROLE_QUEUE_STAGES.get(role,())
+    rev=_reviewer_queue(actor)
     n=0
     for t in texts:
         try:rec=json.loads(t)
         except (TypeError,ValueError):continue
         st=_stage(rec)
-        if st in stages or (role=='coo' and st=='COO_APPROVED' and not rec.get('cooReviewedAt')):n+=1
+        if st in stages or (rev and st=='COO_APPROVED' and not _review_summary(rec)):n+=1   # 1C52: reviewers, not only the COO
     return {'role':role,'awaitingMe':n}
 
 def overview(actor):
@@ -1803,7 +1821,8 @@ def overview(actor):
         rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=1000)]
     metrics=[review_metrics(json.loads(r[0])) for r in rows]
     queue_stages=ROLE_QUEUE_STAGES.get(role,())
-    queue=sorted([m for m in metrics if m['stage'] in queue_stages or (role=='coo' and m['stage']=='COO_APPROVED' and not m.get('cooReviewed'))],key=lambda m:-(m['waitingDays'] or 0))   # 1C36: the COO's queue = approved, not yet reviewed
+    rev=_reviewer_queue(actor)
+    queue=sorted([m for m in metrics if m['stage'] in queue_stages or (rev and m['stage']=='COO_APPROVED' and not (m.get('reviews') or m.get('cooReviewed')))],key=lambda m:-(m['waitingDays'] or 0))   # 1C36/1C52: a reviewer's queue = approved, not reviewed yet (one review is enough)
     by_stage={s:{'count':0,'waitingDays':[]} for s in WORKFLOW_STAGES}
     suppliers={};months={};families={};reasons={}
     for m in metrics:

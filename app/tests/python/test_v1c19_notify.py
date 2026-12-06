@@ -101,7 +101,8 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         check('… the COO presses Review', 'press Review' in got[C]['text'] and 'approved by the manager' in got[U]['subject'])
         n, got = step('verification', 'rv-19', 'COO_REVIEWED', 'coo', base, 'COO_APPROVED')
         check('V5 COO reviewed → everyone told, nobody must act', acts(got) == [] and infos(got) == [C, M, U], list(got))
-        check('… as an update (reviewed by the COO)', all('reviewed by the COO' in x['subject'] for x in got.values()))
+        # 1C52: the subject names who reviewed it (anyone with the Review right — here the COO account)
+        check('… as an update (reviewed by the COO)', all('reviewed by COO19' in x['subject'] for x in got.values()), [x['subject'] for x in got.values()])
 
         # ── Quotation ──
         q = {'label': 'Q-2619', 'project': 'MP0815'}
@@ -112,7 +113,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         step('quotation', 'q-19', 'Manager Review', 'user', q, 'Preparing')
         n, got = step('quotation', 'q-19', 'Finalized', 'manager', dict(q, supplier='Example Haulage'), 'Manager Review')
         check('Q3 manager approves and locks → the COO reviews, manager confirmation, preparer told', acts(got) == [C] and infos(got) == [M, U]
-              and 'press COO Review' in got[C]['text'] and 'index.html#open=quotation:q-19' in got[C]['html'], list(got))
+              and 'press Review' in got[C]['text'] and 'index.html#open=quotation:q-19' in got[C]['html'], [(k, v['subject'], v['text'][:300]) for k, v in got.items()])
         n, got = step('quotation', 'q-19', 'COO Reviewed', 'coo', q, 'Finalized')
         check('Q4 COO reviewed → everyone told', acts(got) == [] and infos(got) == [C, M, U], list(got))
 

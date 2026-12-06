@@ -1,0 +1,54 @@
+/* 1C52 · Master List › Projects and From → To routes (master_data_ui.js) */
+#mdlPanel.mdl{margin:0 0 18px;padding:18px 20px;border-radius:18px;border:1px solid color-mix(in srgb,var(--bm-mod,#9333ea) 28%,#e2e8f0);
+ background:linear-gradient(135deg,color-mix(in srgb,var(--bm-mod,#9333ea) 6%,#fff),#fff 60%);box-shadow:0 10px 30px -22px rgba(15,23,42,.45)}
+html[data-theme="dark"] #mdlPanel.mdl{background:linear-gradient(135deg,color-mix(in srgb,var(--bm-mod,#c084fc) 10%,#0f172a),#0b1220 60%);border-color:color-mix(in srgb,var(--bm-mod,#c084fc) 30%,#1e293b)}
+#mdlPanel .mdl-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+#mdlPanel .mdl-eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--bm-mod,#9333ea)}
+#mdlPanel h3{margin:4px 0 4px;font-size:20px}#mdlPanel .mdl-head p{margin:0;max-width:720px;font-size:13px;opacity:.8}
+#mdlPanel .mdl-actions{display:flex;gap:8px;flex-wrap:wrap}
+.mdl-btn{border:1px solid color-mix(in srgb,var(--bm-mod,#9333ea) 35%,#cbd5e1);background:transparent;color:inherit;border-radius:10px;padding:8px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.mdl-btn.primary{background:var(--bm-mod,#9333ea);border-color:var(--bm-mod,#9333ea);color:#fff}
+.mdl-btn.sm{padding:4px 10px;font-size:12px}.mdl-btn.ghost{opacity:.75}.mdl-btn:disabled{opacity:.5;cursor:wait}
+.mdl-btn:focus-visible{outline:2px solid var(--bm-mod,#9333ea);outline-offset:2px}
+#mdlPanel .mdl-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 10px}
+#mdlPanel .mdl-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:color-mix(in srgb,var(--bm-mod,#9333ea) 8%,transparent)}
+#mdlPanel .mdl-tabs button{border:0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer}
+#mdlPanel .mdl-tabs button[aria-selected="true"]{background:var(--v-s1,#fff);box-shadow:0 2px 8px -4px rgba(15,23,42,.4);color:var(--bm-mod,#9333ea)}
+html[data-theme="dark"] #mdlPanel .mdl-tabs button[aria-selected="true"]{background:#1e293b}
+#mdlPanel .mdl-tabs b{margin-left:4px;font-size:11px;opacity:.8}
+#mdlPanel .mdl-search input{min-width:290px;padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;background:var(--v-s1,#fff);color:inherit;font:inherit}
+html[data-theme="dark"] #mdlPanel .mdl-search input{background:#0f172a;border-color:#334155}
+.mdl-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#mdlPanel .mdl-tablewrap{max-height:360px;overflow:auto;border-radius:12px;border:1px solid color-mix(in srgb,var(--bm-mod,#9333ea) 18%,#e2e8f0)}
+#mdlPanel .mdl-table{width:100%;border-collapse:collapse;font-size:13px}
+#mdlPanel .mdl-table th{position:sticky;top:0;background:var(--v-s1,#f8fafc);text-align:left;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;padding:9px 12px;opacity:.95;z-index:1}
+html[data-theme="dark"] #mdlPanel .mdl-table th{background:#111827}
+#mdlPanel .mdl-table td{padding:9px 12px;border-top:1px solid color-mix(in srgb,var(--bm-mod,#9333ea) 10%,#eef2f7);vertical-align:top}
+#mdlPanel .mdl-table tr:nth-child(even) td{background:color-mix(in srgb,var(--bm-mod,#9333ea) 3%,transparent)}
+#mdlPanel .mdl-arrow{color:var(--bm-mod,#9333ea);font-weight:900;width:24px;text-align:center}
+#mdlPanel .mdl-note{opacity:.75;max-width:320px}#mdlPanel .mdl-when small{display:block;opacity:.6}
+#mdlPanel .mdl-acts{white-space:nowrap;text-align:right}#mdlPanel .mdl-acts .mdl-btn+.mdl-btn{margin-left:6px}
+#mdlPanel tr.mdl-off td{opacity:.5;text-decoration:line-through}#mdlPanel tr.mdl-off td.mdl-acts{opacity:1;text-decoration:none}
+#mdlPanel .mdl-empty{padding:18px;text-align:center;opacity:.7}
+.mdl-dialog{border:0;border-radius:18px;padding:0;width:min(460px,94vw);box-shadow:0 30px 80px -30px rgba(15,23,42,.6);color:inherit;background:var(--v-s1,#fff)}
+html[data-theme="dark"] .mdl-dialog{background:#0f172a;color:#e2e8f0}
+.mdl-dialog.wide{width:min(720px,96vw)}.mdl-dialog::backdrop{background:rgba(2,8,23,.45)}
+.mdl-form{display:grid;gap:12px;padding:20px 22px}.mdl-form h3{margin:0;font-size:18px}.mdl-sub{margin:0;font-size:13px;opacity:.8}
+.mdl-f{display:grid;gap:5px;font-size:12px;font-weight:700}.mdl-f em{color:#e11d48;font-style:normal}
+.mdl-f input{padding:9px 11px;border-radius:10px;border:1px solid #cbd5e1;font:inherit;font-weight:500;background:transparent;color:inherit}
+.mdl-msg{margin:0;color:#e11d48;font-size:12.5px;min-height:1em}.mdl-form-btns{display:flex;justify-content:flex-end;gap:8px}
+.mdl-imp{max-height:50vh;overflow:auto;border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px}.mdl-imp ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}
+.mdl-imp-bar{display:flex;gap:10px;align-items:center;margin:0 0 8px}.mdl-imp-bar input{flex:1;padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;background:var(--v-s1,#fff);color:inherit;font:inherit}html[data-theme="dark"] .mdl-imp-bar input{background:#0f172a;border-color:#334155}.mdl-imp-count{font-size:12px;font-weight:800;color:#0f766e;white-space:nowrap}.mdl-imp li[hidden]{display:none}
+.mdl-imp li label{display:flex;gap:6px;align-items:baseline;font-size:13px}.mdl-imp small{opacity:.6}.mdl-imp-all{font-size:12px;font-weight:800}
+.mdl-kind{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--bm-mod,#9333ea)}
+.mdl-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:9999;padding:10px 16px;border-radius:12px;background:#0f172a;color:#fff;font-weight:700;font-size:13px;box-shadow:0 12px 30px -12px rgba(2,8,23,.6)}
+.mdl-toast.bad{background:#be123c}
+@media (max-width:760px){#mdlPanel.mdl{padding:14px}#mdlPanel .mdl-search input{min-width:0;width:100%}#mdlPanel .mdl-search{flex:1 1 100%}}
+
+/* the journey toolbar (sort / density / clear filters) belongs to the journey only — the Master List page opens without
+   going through the view switch that hides it, so it stayed on screen when coming from the journey */
+body:is([data-bm-view="manage"],[data-bm-view="master"]) .workspace>section.main>.controlbar{display:none!important}
+#mdlPanel ~ * .mdl-hint,.mdl-dialog .mdl-hint{margin:-2px 0 2px;font-size:12px;line-height:1.45;color:#64748b}
+.mdl-dialog .mdl-hint b{color:#0f766e}
+html[data-theme="dark"] .mdl-dialog .mdl-hint{color:#94a3b8}html[data-theme="dark"] .mdl-dialog .mdl-hint b{color:#2dd4bf}
+.mdl-dialog .bmp-list{position:fixed}

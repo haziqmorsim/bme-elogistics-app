@@ -33,16 +33,16 @@ ROUTES = {
         'COO_REVIEW': (('manager',), False, 'waiting for your approval'),   # 1C36: the manager approves
         'RETURNED_USER': ((), True, 'returned to you'),
         'RETURNED_MANAGER': (('manager',), False, 'returned to the manager'),
-        'COO_APPROVED': (('coo',), True, 'approved by the manager'),
-        'COO_REVIEWED': (('manager',), True, 'reviewed by the COO'),
+        'COO_APPROVED': (('reviewer',), True, 'approved by the manager'),
+        'COO_REVIEWED': (('manager', 'reviewer'), True, 'reviewed'),
     },
     'quotation': {
         'Manager Review': (('manager',), False, 'waiting for your review'),
         'COO Review': (('coo',), False, 'waiting for your approval'),
         'Manager Approved': ((), True, 'approved by the manager, waiting for the invoice'),
         'Preparing': ((), True, 'returned to you'),
-        'Finalized': (('coo',), True, 'approved by the manager'),
-        'COO Reviewed': (('manager',), True, 'reviewed by the COO'),
+        'Finalized': (('reviewer',), True, 'approved by the manager'),
+        'COO Reviewed': (('manager', 'reviewer'), True, 'reviewed'),
     },
 }
 
@@ -59,18 +59,19 @@ PLAN = {
         {'manager': '!{by} prepared it. Please approve it (this finalizes it) or return it to the user.',
          'creator': 'It was sent to the manager for approval. You will get an e-mail when the manager decides.',
          'actor': 'You sent it to the manager for approval. You will get an e-mail when the manager decides.'}),
-    ('verification', 'COO_APPROVED', '*'): (('coo',), ('manager',), True, 'approved by the manager — please review', 'approved by the manager',
-        {'coo': '!The manager ({by}) approved it. Please open it and press Review.',
+    # 1C52: 'reviewer' = every account with the Review right (User Management → Review records), not only the COO
+    ('verification', 'COO_APPROVED', '*'): (('reviewer',), ('manager',), True, 'approved by the manager — please review', 'approved by the manager',
+        {'reviewer': '!The manager ({by}) approved it. Please open it and press Review.',
          '*': 'The manager ({by}) approved it. Nothing more is needed.',
-         'actor': 'You approved it. The COO was asked to review it.'}),
-    ('verification', 'COO_REVIEWED', '*'): ((), ('manager',), True, 'reviewed by the COO', 'reviewed by the COO',
-        {'*': 'The COO ({by}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it.'}),
-    ('quotation', 'Finalized', '*'): (('coo',), ('manager',), True, 'approved by the manager — please review', 'approved and locked by the manager',
-        {'coo': '!The manager ({by}) approved and locked it. Please open it and press COO Review.',
+         'actor': 'You approved it. The reviewers were asked to review it.'}),
+    ('verification', 'COO_REVIEWED', '*'): ((), ('manager', 'reviewer'), True, 'reviewed by {by}', 'reviewed by {by}',
+        {'*': '{by} ({role}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it. Everyone on it can see your review.'}),
+    ('quotation', 'Finalized', '*'): (('reviewer',), ('manager',), True, 'approved by the manager — please review', 'approved and locked by the manager',
+        {'reviewer': '!The manager ({by}) approved and locked it. Please open it and press Review.',
          '*': 'The manager ({by}) approved it — it is finalized and locked. Nothing more is needed.',
-         'actor': 'You approved it — it is finalized and locked. The COO was asked to review it.'}),
-    ('quotation', 'COO Reviewed', '*'): ((), ('manager',), True, 'reviewed by the COO', 'reviewed by the COO',
-        {'*': 'The COO ({by}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it.'}),
+         'actor': 'You approved it — it is finalized and locked. The reviewers were asked to review it.'}),
+    ('quotation', 'COO Reviewed', '*'): ((), ('manager', 'reviewer'), True, 'reviewed by {by}', 'reviewed by {by}',
+        {'*': '{by} ({role}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it. Everyone on it can see your review.'}),
     ('verification', 'MANAGER_REVIEW', '*'): (('manager',), (), True, 'waiting for your check', 'sent to the manager',
         {'manager': '!{by} completed it. Please check it, then approve it (this finalizes it) or return it to the user.',
          'creator': 'It was sent to the manager for checking. You will get an e-mail when the manager has checked it.',
@@ -134,6 +135,8 @@ def todo(texts, person, roles=()):
         key = why
     elif why.startswith('admin'):
         key = roles[0] if roles else 'creator'
+    elif why == 'reviewer':
+        key = 'reviewer'
     else:
         key = person.get('role')
     t = texts.get(key) or texts.get('*') or ''
@@ -190,6 +193,19 @@ def _can_see(row, module):
     return p.get(module, 'edit' if module == 'verification' else 'none') in ('view', 'edit')
 
 
+def _is(r, role):
+    """1C52: 'reviewer' is every active account with the Review right (administrators are not asked)."""
+    if role != 'reviewer':
+        return r['role'] == role
+    if r['role'] == 'admin':
+        return False
+    return _perms(r).get('review', 'edit' if r['role'] == 'coo' else 'none') == 'edit'
+
+
+def _role_of(r, roles):
+    return next((x for x in roles if _is(r, x)), None)
+
+
 def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None, include_actor=False):
     """Who hears about this step: [{id,name,email,role,why}]. why = 'actor' (a confirmation for the person who pressed,
     only with include_actor), 'creator', a role, or 'admin (…)' standing in for a missing person."""
@@ -214,8 +230,9 @@ def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None,
             else:
                 seen.add(r['id'])
     for r in rows:
-        if r['role'] in act and _can_see(r, MODULE[kind]):
-            add(r, r['role'])
+        k = _role_of(r, act)
+        if k and _can_see(r, MODULE[kind]):
+            add(r, k)
     creator_found = False
     if creator and creator_id is not None:
         for r in rows:
@@ -223,8 +240,9 @@ def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None,
                 creator_found = True
                 add(r, 'creator')
     for r in rows:
-        if r['role'] in told and _can_see(r, MODULE[kind]):
-            add(r, r['role'])
+        k = _role_of(r, told)
+        if k and _can_see(r, MODULE[kind]):
+            add(r, k)
     must_creator = not act and creator and '!' in ((route[5].get('creator') or '')[:1])
     missing = (act and not any(o['why'] in act for o in out)) or (must_creator and not creator_found)
     if missing:
@@ -270,7 +288,9 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
     initialize(database)
     actor = actor or {}
     actor_name = str(actor.get('displayName') or actor.get('username') or 'Someone')[:120]
+    role_name = {'user': 'User', 'manager': 'Manager', 'coo': 'COO', 'admin': 'Administrator'}.get(actor.get('role'), actor.get('role') or '')
     title, body = _texts(kind, stage, info, actor_name, previous)
+    title = title.replace('{by}', actor_name)
     link = deep_link(base_url, kind, ref_id)
     mail = email_delivery.configured()
     with _open(database) as conn:
@@ -282,8 +302,8 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
             status = 'in BoilerMech only' if p['why'].startswith('admin') else (('queued' if mail else 'off') if p['email'] else 'no e-mail')
             p['emailStatus'] = status
             p['todo'], p['act'] = todo(route[5], p, route[0])
-            p['todo'] = p['todo'].replace('{by}', actor_name)
-            p['title'] = _title_for(kind, info, route, p['act'])
+            p['todo'] = p['todo'].replace('{by}', actor_name).replace('{role}', role_name)
+            p['title'] = _title_for(kind, info, route, p['act']).replace('{by}', actor_name)
             text = (('To do: ' if p['act'] else '') + p['todo'] + '\n' if p['todo'] else '') + body
             cur = conn.execute('''INSERT INTO bm_notifications(user_id,kind,ref_id,stage,title,body,actor_name,created_at,email_status)
                 VALUES(?,?,?,?,?,?,?,?,?) RETURNING id''', (p['id'], kind, str(ref_id), stage, p['title'][:300], text[:3000], actor_name, now(), status))
@@ -313,8 +333,8 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
 def _button(p, kind):
     if not p.get('act'):
         return 'Open in BoilerMech'
-    if p.get('role') == 'coo':
-        return 'Open to review'                     # 1C36: the COO only reviews
+    if p.get('why') == 'reviewer' or p.get('role') == 'coo':
+        return 'Open to review'                     # 1C36/1C52: reviewers only review
     if 'approve' in p.get('todo', ''):
         return 'Open to approve or return'
     return 'Open and check it' if kind == 'verification' else 'Open the quotation'
@@ -361,10 +381,11 @@ def list_for(user_id, limit=30, database=None, known=''):
             WHERE user_id=? ORDER BY id DESC LIMIT ?''', (user_id, int(limit))).fetchall()
         unread = conn.execute('SELECT COUNT(*) FROM bm_notifications WHERE user_id=? AND read_at IS NULL', (user_id,)).fetchone()[0]
         try:
-            me = conn.execute('SELECT role FROM bm_users WHERE id=?', (user_id,)).fetchone()
+            me = conn.execute('SELECT role,permissions FROM bm_users WHERE id=?', (user_id,)).fetchone()
         except Exception:   # noqa: BLE001 — no account table: every to-do stays open
             me = None
     role = (me['role'] if me else '') or ''
+    reviewer = bool(me) and _is(me, 'reviewer')   # 1C52: the Review right
     items = [{'id': r['id'], 'kind': r['kind'], 'refId': r['ref_id'], 'stage': r['stage'], 'title': r['title'], 'body': r['body'],
               'by': r['actor_name'], 'at': r['created_at'], 'read': bool(r['read_at']), 'email': r['email_status']} for r in rows]
     seen = set()
@@ -372,16 +393,19 @@ def list_for(user_id, limit=30, database=None, known=''):
         key = (x['kind'], x['refId'])
         later = key in seen
         seen.add(key)
-        x['todo'] = todo_state(x, role, later)
+        x['todo'] = todo_state(x, role, later, reviewer)
         if x['todo'] == 'rules':
-            x['todoBy'] = ' / '.join((PLAN.get((x['kind'], x['stage'], '*')) or ((),))[0]) or 'someone else'
+            x['todoBy'] = ' / '.join({'reviewer': 'a reviewer'}.get(a, a) for a in (PLAN.get((x['kind'], x['stage'], '*')) or ((),))[0]) or 'someone else'
     return {'items': items, 'unread': int(unread or 0), 'mail': email_delivery.configured(), 'v': fp}
 
 
-def todo_state(item, role, later=False):
+def todo_state(item, role, later=False, reviewer=None):
     """1C41: is the "To do" of this notice still for this person? None (no to-do), 'open', 'moved' (a newer notice
     about the same invoice or quotation came after it) or 'rules' (the step is someone else's under today's approval
-    steps — e.g. a COO "please approve" from before 1C36, when the manager became the approver)."""
+    steps — e.g. a COO "please approve" from before 1C36, when the manager became the approver).
+    1C52 reviewer: has this account the Review right (None: the default — COO accounts have it)."""
+    if reviewer is None:
+        reviewer = role == 'coo'
     if not str(item.get('body') or '').startswith('To do:'):
         return None
     if later:
@@ -390,7 +414,7 @@ def todo_state(item, role, later=False):
     if route and role != 'admin':
         act, texts = route[0], route[5]
         creator_acts = str(texts.get('creator') or '').startswith('!')
-        if role not in act and not creator_acts:
+        if role not in act and not (reviewer and 'reviewer' in act) and not creator_acts:
             return 'rules'
     return 'open'
 

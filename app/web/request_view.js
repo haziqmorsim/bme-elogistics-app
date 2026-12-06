@@ -8,16 +8,19 @@ const btn=document.createElement('button');btn.type='button';btn.className='view
 btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
 const q=nav.querySelector('.viewtab[data-view="quotation"]');if(q)q.after(btn);else nav.append(btn);
 const root=document.createElement('section');root.id='requestView';root.className='hide';root.setAttribute('aria-label','Transport requests');
-root.innerHTML='<div id="trApp"></div>';
+root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Request pages"><button type="button" role="tab" data-rq="requests" aria-selected="true">Requests</button><button type="button" role="tab" data-rq="records" aria-selected="false">Quote records</button></div><div id="trApp"></div><div id="qrApp" hidden></div>';
+// 1C52: Requests | Quote records (supplier rates per From → To route, used to compare the suppliers of a request)
+root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)return;const rec=b.dataset.rq==='records';root.querySelectorAll('[data-rq]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));$('trApp').hidden=rec;$('qrApp').hidden=!rec;
+ if(rec)load().then(()=>{if(!window.BMQuoteRecords)return;if(!$('qrApp').dataset.on){$('qrApp').dataset.on='1';window.BMQuoteRecords.mount($('qrApp'))}else window.BMQuoteRecords.refresh()});else if(window.BMTripRequests&&window.BMTripRequests.refresh)window.BMTripRequests.refresh()});
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
-const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C50';let loading=null;
+const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}#requestView #trApp[hidden],#requestView #qrApp[hidden]{display:none!important}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
+const V='1C52';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
-  for(const c of ['bm_places.css','trip_requests.css']){const l=document.createElement('link');l.rel='stylesheet';l.href=c+'?v='+V;document.head.append(l);}
-  const files=[...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','bm_places.js','trip_requests.js'];
+  for(const c of ['bm_places.css','trip_requests.css','quote_records.css']){const l=document.createElement('link');l.rel='stylesheet';l.href=c+'?v='+V;document.head.append(l);}
+  const files=[...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','bm_places.js','quote_records.js','trip_requests.js'];
   files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+'?v='+V;s.async=false;
    if(i===files.length-1){s.onload=()=>{try{window.BMTripRequests.mount($('trApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{loading=null;reject(new Error('The Request page could not load — check the connection and try again'))};}
    document.body.append(s);});

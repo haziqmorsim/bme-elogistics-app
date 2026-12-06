@@ -37,7 +37,10 @@ const I={
  spark:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>'
 };
 let host=null,S=null;
-const blankTrip=()=>({id:'',customer:'',project:'',origin:'Boilermech, Subang',destination:'',validUntil:'',lorries:[{type:'',qty:1}],notes:'',originGeo:null,destinationGeo:null,route:null});
+const blankTrip=()=>({id:'',customer:'',project:'',origin:masterRoutes().length?'':'Boilermech, Subang',destination:'',validUntil:'',lorries:[{type:'',qty:1}],trips:1,routeId:'',notes:'',originGeo:null,destinationGeo:null,route:null});
+// 1C52: the master list of projects and From → To routes (only a system administrator adds to it)
+const masterRoutes=()=>(((typeof S!=='undefined'&&S&&S.master)||{}).routes||[]).filter(r=>r.active!==false);
+const masterProjects=()=>(((typeof S!=='undefined'&&S&&S.master)||{}).projects||[]).filter(p=>p.active!==false);
 const P=()=>window.BMPlaces;
 const km=t=>t&&t.route&&t.route.km!=null&&P()?P().fmtKm(t.route.km):'';
 function reset(){S={trips:[],loaded:false,filter:'all',sort:'recent',q:'',trip:null,form:blankTrip(),step:1,similar:null,quotes:[],picks:{},histTab:0,hist:{},band:false,busy:'',mobileDetail:false,aiOn:null}}
@@ -58,6 +61,7 @@ const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.perm
 function mount(el){host=el;reset();el.innerHTML='';el.classList.add('tr-app');bind();render();refresh()}
 async function refresh(){
   try{const d=await api('/api/quotation-trips');S.trips=d.trips||[];S.loaded=true}catch(e){S.loaded=true;S.loadError=e.message}
+  try{S.master=await api('/api/master-data')}catch(_){S.master=S.master||{projects:[],routes:[]}}   // 1C52
   if(!S.qlib)api('/api/quotation-board/templates').then(d=>{S.qlib=(d.templates||d.quotations||[]).map(x=>({customer:x.customer,origin:x.origin,destination:x.destination,vehicles:(x.equipment||[]).filter(e=>L().parse(e).known&&!/^\d+(GP|HC|OT|FR|RF|TK)/.test(e))}))}).catch(()=>{S.qlib=[]});
   if(S.trip){const t=S.trips.find(x=>x.id===S.trip.id);if(t)S.trip=t}
   render();
@@ -149,10 +153,10 @@ function listHtml(){
       if(g!==lastGroup){h+=`<div class="tr-group">${g}</div>`;lastGroup=g}}
     const ls=x.lorries||[];
     h+=`<button type="button" class="tr-card tone-${tone} ${S.trip&&S.trip.id===x.id?'on':''}" data-trip="${esc(x.id)}" aria-current="${S.trip&&S.trip.id===x.id}">
-      <div class="tr-card-top"><span class="tr-no">${esc(x.tripNo||'')}</span>${statusChip(x)}</div>
+      <div class="tr-card-top"><span class="tr-no">${esc(x.tripNo||'')}</span>${window.BMReview?BMReview.badge(x):''}${statusChip(x)}</div>
       <b class="tr-card-cust">${esc(x.customer)}</b>
       <div class="tr-card-route"><i class="dot a"></i><span title="${esc(x.origin)}">${esc(x.origin)}</span><i class="line"></i><i class="dot b"></i><span title="${esc(x.destination)}">${esc(x.destination)}</span>${km(x)?`<em class="tr-km" title="Road distance">${km(x)}</em>`:''}</div>
-      <div class="tr-card-foot"><div class="tr-pills">${ls.slice(0,3).map(l=>`<span class="tr-pill">${vIcon(L().parse(l.type)).replace(/width="18" height="18"/,'width="12" height="12"')}${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}${ls.length>3?`<span class="tr-pill more">+${ls.length-3}</span>`:''}</div>
+      <div class="tr-card-foot"><div class="tr-pills">${ls.slice(0,3).map(l=>`<span class="tr-pill">${vIcon(L().parse(l.type)).replace(/width="18" height="18"/,'width="12" height="12"')}${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}${ls.length>3?`<span class="tr-pill more">+${ls.length-3}</span>`:''}${(+x.trips||1)>1?`<span class="tr-pill trips" title="Number of trips">${+x.trips} trips</span>`:''}</div>
       ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired '+fmtDate(x.validUntil):d===0?'Valid until today':d<=7?d+' day'+(d>1?'s':'')+' left':'Valid to '+fmtDate(x.validUntil)}</span>`:''}</div>
     </button>`;
   }
@@ -169,11 +173,11 @@ function detailHtml(){
   const t=S.trip;const steps=['Trip','Reuse','Supplier rates','History'];
   let h=`<div class="tr-detail-head">
     <button type="button" class="tr-back" data-act="back" aria-label="Back to trips">${I.back}</button>
-    <div class="tr-detail-title"><span class="tr-no">${t?esc(t.tripNo):'New trip'}</span><h2>${t?esc(t.customer):'Request a trip'}</h2>${t?`<small>${esc(t.origin)} → ${esc(t.destination)}${km(t)?' · '+km(t)+' by road':''}${t.validUntil?' · valid to '+fmtDate(t.validUntil):''}</small>`:'<small>Customer, from, to, validity date and the lorries</small>'}</div>
+    <div class="tr-detail-title"><span class="tr-no">${t?esc(t.tripNo):'New trip'}</span><h2>${t?esc(t.customer):'Request a trip'}</h2>${t?`<small>${esc(t.origin)} → ${esc(t.destination)}${km(t)?' · '+km(t)+' by road':''}${(+t.trips||1)>1?' · '+(+t.trips)+' trips':''}${t.validUntil?' · valid to '+fmtDate(t.validUntil):''}</small>`:'<small>Customer, from, to, validity date and the lorries</small>'}</div>
     ${t?statusChip(t):''}
-  </div>
+  </div>${t&&!S.editing&&window.BMReview?BMReview.strip(t,{id:t.id}).replace('data-bm-review=','data-act="review" data-bm-review='):''}
   <ol class="tr-steps" role="tablist">${steps.map((s,i)=>{const n=i+1;const dis=!t&&n>1;return `<li><button type="button" role="tab" data-step="${n}" aria-selected="${S.step===n}" ${dis?'disabled':''} class="${S.step===n?'on':''} ${t&&n<S.step?'done':''}"><i>${t&&n<S.step?I.check:n}</i><span>${s}</span></button></li>`}).join('')}</ol>`;
-  if(S.step===1)h+=tripForm();
+  if(S.step===1)h+=tripForm();   // 1C52: who reviewed the request is shown under its title, on every step
   else if(S.step===2)h+=reuseHtml();
   else if(S.step===3)h+=ratesHtml();
   else h+=historyHtml();
@@ -223,9 +227,10 @@ function tripForm(){
   return `<form class="tr-form" data-form novalidate>
     <div class="tr-grid">
       <label class="tr-field"><span>Customer <em>*</em></span><input name="customer" value="${esc(f.customer)}" placeholder="Customer / oil mill" list="trCustomers" autocomplete="off" required ${ro?'disabled':''}></label>
-      <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" ${ro?'disabled':''}></label>
+      ${masterProjects().length?`<label class="tr-field"><span>Project No.</span><select name="project" ${ro?'disabled':''}><option value="">— none —</option>${masterProjects().map(p=>`<option value="${esc(p.projectNo)}" ${p.projectNo===f.project?'selected':''}>${esc(p.projectNo)}${p.name?' · '+esc(p.name):''}</option>`).join('')}${f.project&&!masterProjects().some(p=>p.projectNo===f.project)?`<option value="${esc(f.project)}" selected>${esc(f.project)} (not in the master list)</option>`:''}</select></label>`
+        :`<label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" ${ro?'disabled':''}></label>`}
     </div>
-    <div class="tr-route">
+    ${masterRoutes().length?routePickHtml(f,ro):''}<div class="tr-route" ${masterRoutes().length?'hidden':''}>
       <label class="tr-field"><span>From <em>*</em></span><input name="origin" data-place="origin" value="${esc(f.origin)}" placeholder="Type a town, port, estate or postcode" autocomplete="off" required ${ro?'disabled':''}></label>
       <button type="button" class="tr-swap" data-act="swap" aria-label="Swap from and to" ${ro?'disabled':''}>${I.swap}</button>
       <label class="tr-field"><span>To <em>*</em></span><input name="destination" data-place="destination" value="${esc(f.destination)}" placeholder="Type a town, port, estate or postcode" autocomplete="off" required ${ro?'disabled':''}></label>
@@ -236,6 +241,9 @@ function tripForm(){
       <label class="tr-field"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Site access, timing, cargo…" ${ro?'disabled':''}></label>
     </div>
     <div class="tr-block"><div class="tr-block-head"><h3>Lorries &amp; vehicles</h3><small>One line per vehicle type — lorry, trailer, low loader, container, crane… with its tonnes / feet</small></div>
+      <div class="tr-trips"><div class="tr-trips-f"><span class="tr-trips-l" id="trTripsL">Number of trips</span>
+        <div class="tr-qty tr-qty-lg"><button type="button" data-trips="-1" aria-label="Fewer trips" ${ro?'disabled':''}>−</button><input type="number" name="trips" min="1" max="999" value="${esc(f.trips||1)}" aria-labelledby="trTripsL" ${ro?'disabled':''} style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;border-radius:0!important;width:58px!important;text-align:center;font-weight:700;font-size:15px"><button type="button" data-trips="1" aria-label="More trips" ${ro?'disabled':''}>+</button></div></div>
+        <p>Each trip uses all the vehicles below. The suppliers are compared for <b>${esc(f.trips||1)} trip${(f.trips||1)>1?'s':''}</b> × the vehicles — quantity = trips × number of each vehicle.</p></div>
       <div class="tr-lorries">${lor}</div>
       ${ro?'':presetsHtml()}
       <datalist id="trLorryTypes">${[...memo().vehicles,...L().PRESETS.flatMap(g=>g.items)].filter((v,i,a)=>a.indexOf(v)===i).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
@@ -244,6 +252,12 @@ function tripForm(){
     <div class="tr-actions">${S.trip&&canDelete(S.trip)?`<button type="button" class="tr-btn danger ghost" data-act="delete">Delete trip</button>`:'<span></span>'}
       ${ro?(S.trip?`<button type="button" class="tr-btn primary" data-step="2">Next · Reuse</button>`:''):`<button type="submit" class="tr-btn primary" ${S.busy?'disabled':''}>${S.busy==='save'?'<span class="tr-spin"></span>Saving…':(S.trip?'Save & find matches':'Request trip & find matches')}</button>`}</div>
   </form>`;
+}
+// 1C52: From → To is picked from the master list; only a system administrator adds routes (Master List)
+function routePickHtml(f,ro){
+  const rs=masterRoutes();const cur=rs.find(r=>r.id===f.routeId)||rs.find(r=>r.from.toLowerCase()===String(f.origin||'').toLowerCase()&&r.to.toLowerCase()===String(f.destination||'').toLowerCase());
+  return `<div class="tr-masterroute"><label class="tr-field"><span>From → To <em>*</em></span><select name="routeId" data-routepick ${ro?'disabled':''}><option value="">Choose the route…</option>${rs.map(r=>`<option value="${esc(r.id)}" ${cur&&cur.id===r.id?'selected':''}>${esc(r.from)} → ${esc(r.to)}</option>`).join('')}</select></label>
+    <small>Routes come from the master list — only a system administrator can add a new one.${!cur&&f.origin&&f.destination?` This request was written as <b>${esc(f.origin)} → ${esc(f.destination)}</b>; pick its route from the list when you change it.`:''}</small></div>`;
 }
 function reuseHtml(){
   const s=S.similar;
@@ -276,9 +290,37 @@ function reuseHtml(){
   h+=`<div class="tr-actions"><button type="button" class="tr-btn ghost" data-step="1">${I.back}<span>Trip</span></button><button type="button" class="tr-btn primary" data-step="3">${t.quotationId?'Supplier rates':'Continue · read supplier quotations'}</button></div></div>`;
   return h;
 }
+// 1C52: the quote records of this route compared for this request (trips × vehicles × rate), cheapest first
+function qrCompareHtml(t){
+  const c=(S.qrcmp||{})[t.id];
+  if(c===undefined){loadQrCompare(t);return '<div class="tr-qrcmp"><h4>Quote records for this route</h4><p>Looking for quote records…</p></div>'}
+  if(!c||!c.suppliers||!c.suppliers.length)return `<div class="tr-qrcmp"><h4>Quote records for this route</h4><p>No valid quote record for ${esc(t.origin)} → ${esc(t.destination)} yet. Add the suppliers' quotations under <b>Quote records</b> (top of this page) — or drop them below for this request only.</p></div>`;
+  const veh=(t.lorries||[]);
+  const added=s=>S.quotes.some(q=>q.recordId===s.recordId);
+  return `<div class="tr-qrcmp"><h4>Quote records for this route — ${c.trips} trip${c.trips>1?'s':''}</h4><p>Every supplier with a valid quote record for ${esc(t.origin)} → ${esc(t.destination)}: rate × number of each vehicle × ${c.trips} trip${c.trips>1?'s':''}.${c.cheapest?' Cheapest complete offer (SST included): <b>'+esc(c.cheapest)+'</b>.':''}</p>
+    <div style="overflow:auto"><table><thead><tr><th>Supplier</th>${veh.map(v=>`<th class="num">${esc(v.type)} × ${(v.qty||1)*c.trips}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+    ${c.suppliers.map(s=>`<tr class="${s.supplier===c.cheapest?'best':''}"><td>${esc(s.supplier)} <small>${esc(s.recordNo)}${s.validUntil?' · valid to '+fmtDate(s.validUntil):''}</small>${s.missing.length?`<div class="miss">No rate for ${s.missing.map(esc).join(', ')}</div>`:''}</td>${s.lines.map(l=>`<td class="num">${l.rate==null?'—':rm(l.amount)}<br><small>${l.rate==null?'':rm(l.rate)+' / '+esc(l.uom||'TRIP')}</small></td>`).join('')}<td class="num"><b>${s.complete?rm(s.totalWithSst!=null?s.totalWithSst:s.total):'—'}</b>${s.complete&&s.sstPercent?`<br><small>incl. SST ${s.sstPercent}%</small>`:''}</td></tr>`).join('')}</tbody></table></div>
+    ${canEdit()?`<div class="tr-actions"><span></span><button type="button" class="tr-btn" data-act="useqr" ${c.suppliers.every(added)?'disabled':''}>${c.suppliers.every(added)?'Added below':'Use these quote records in the quotation'}</button></div>`:''}</div>`;
+}
+async function loadQrCompare(t){
+  S.qrcmp=S.qrcmp||{};S.qrcmp[t.id]=null;
+  try{S.qrcmp[t.id]=await api('/api/quote-records/compare?tripId='+encodeURIComponent(t.id))}catch(_){S.qrcmp[t.id]={suppliers:[]}}
+  if(S.trip&&S.trip.id===t.id&&S.step===3)render();
+}
+async function useQuoteRecords(){
+  const t=S.trip;const c=(S.qrcmp||{})[t.id];if(!c)return;
+  let recs=[];try{recs=(await api('/api/quote-records')).records||[]}catch(e){toast(esc(e.message),'bad');return}
+  for(const s of c.suppliers){
+    if(S.quotes.some(q=>q.recordId===s.recordId))continue;
+    const r=recs.find(x=>x.id===s.recordId);if(!r)continue;
+    const offers=(r.lines||[]).map(l=>{const spec=L().parse(l.type);return {spec,label:spec.known?spec.label:l.type,rate:l.rate,qty:1,uom:l.uom||'TRIP',text:l.type,extra:false,currency:r.currency||'MYR',proved:true}});
+    S.quotes.push({key:uuid(),recordId:r.id,name:r.recordNo+' · '+r.supplier,state:'ready',progress:'',offers,supplier:r.supplier,ref:r.quoteRef||r.recordNo,sst:r.sstPercent||0,fromRecord:true});
+  }
+  render();toast(`${I.check} The quote records were added — check the rates, then create the quotation`,'good');
+}
 function ratesHtml(){
   const t=S.trip;const want=(t.lorries||[]);
-  let h=`<div class="tr-pane"><label class="tr-drop" data-drop tabindex="0"><input type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.png,.jpg,.jpeg,.webp" data-files hidden>
+  let h=`<div class="tr-pane">${qrCompareHtml(t)}<label class="tr-drop" data-drop tabindex="0"><input type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.png,.jpg,.jpeg,.webp" data-files hidden>
     <span class="tr-drop-ico">${I.up}</span><b>Drop the suppliers’ quotations here</b><span>PDF, Excel, Outlook e-mail or a photo · several at once · nothing is stored until you create the quotation</span></label>`;
   if(S.quotes.length){
     h+='<div class="tr-files">'+S.quotes.map((q,i)=>fileCard(q,i)).join('')+'</div>';
@@ -305,11 +347,11 @@ function ratesHtml(){
       });
       h+='</tr>';
     });
-    h+='</tbody><tfoot><tr><th scope="row">Total <small>per trip set</small></th>';
+    h+=`</tbody><tfoot><tr><th scope="row">Total <small>per trip set${(+t.trips||1)>1?` · × ${+t.trips} trips below`:''}</small></th>`;
     // compared with SST: a supplier charging 6% SST is dearer than the same rate without it
     const gross=totals.map((x,qi)=>x.missing?null:Math.round(x.sum*(1+(ok[qi].sst||0)/100)*100)/100);const okG=gross.filter(v=>v!=null);const best=okG.length>1?Math.min(...okG):null;
     totals.forEach((x,qi)=>{const q=ok[qi];const tax=q.sst?Math.round(x.sum*q.sst)/100:0;const isBest=best!=null&&gross[qi]===best;
-      h+=`<td class="${isBest?'low':''}" data-label="${esc(q.supplier||'Supplier')} · total"><b>${rm(x.sum)}</b>${x.per?`<small>includes rates per ${esc(x.per)} (× 1)</small>`:''}${q.sst?`<small>+ SST ${q.sst}% ${rm(tax)} = ${rm(x.sum+tax)}</small>`:'<small>No SST on the quotation</small>'}${x.missing?`<small class="warn">${x.missing} vehicle${x.missing>1?'s':''} not quoted</small>`:isBest?'<small class="good">Lowest total incl. SST</small>':''}${perKm(x)}</td>`});
+      h+=`<td class="${isBest?'low':''}" data-label="${esc(q.supplier||'Supplier')} · total"><b>${rm(x.sum)}</b>${x.per?`<small>includes rates per ${esc(x.per)} (× 1)</small>`:''}${q.sst?`<small>+ SST ${q.sst}% ${rm(tax)} = ${rm(x.sum+tax)}</small>`:'<small>No SST on the quotation</small>'}${(+t.trips||1)>1&&!x.missing?`<small class="tr-trips-total">× ${+t.trips} trips = <b>${rm(Math.round((x.sum+tax)*(+t.trips)*100)/100)}</b></small>`:''}${x.missing?`<small class="warn">${x.missing} vehicle${x.missing>1?'s':''} not quoted</small>`:isBest?'<small class="good">Lowest total incl. SST</small>':''}${perKm(x)}</td>`});
     h+='</tr></tfoot></table></div>';
     const extras=ok.flatMap(q=>q.offers.filter(o=>o.extra).map(o=>({q,o})));
     if(extras.length)h+=`<details class="tr-extras"><summary>Additional charges printed on the quotations (${extras.length})</summary><ul>${extras.map(x=>`<li><b>${esc(x.q.supplier)}</b> · ${esc(x.o.text)}</li>`).join('')}</ul><small>These are not put into the quotation — add the ones that apply in the quotation.</small></details>`;
@@ -449,20 +491,25 @@ async function backfill(r){
   try{const d=await api('/api/quotation-trips',{method:'POST',body:{...formOf(t),originGeo:f.originGeo,destinationGeo:f.destinationGeo,route:{...r,line:undefined,legs:r.legs?r.legs.map(l=>({...l,line:undefined})):undefined},id:t.id,date:t.date,requestedBy:t.requestedBy}});
     const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=d.trip;if(S.trip&&S.trip.id===t.id){S.trip={...d.trip,route:{...d.trip.route,line:r.line}}}
     const list=host.querySelector('.tr-list');if(list){const sc=list.querySelector('.tr-cards')?.scrollTop||0;list.innerHTML=listHtml();const c=list.querySelector('.tr-cards');if(c)c.scrollTop=sc}
-    const sm=host.querySelector('.tr-detail-title small');if(sm&&S.trip)sm.textContent=`${S.trip.origin} → ${S.trip.destination}${km(S.trip)?' · '+km(S.trip)+' by road':''}${S.trip.validUntil?' · valid to '+fmtDate(S.trip.validUntil):''}`;
+    const sm=host.querySelector('.tr-detail-title small');if(sm&&S.trip)sm.textContent=`${S.trip.origin} → ${S.trip.destination}${km(S.trip)?' · '+km(S.trip)+' by road':''}${(+S.trip.trips||1)>1?' · '+(+S.trip.trips)+' trips':''}${S.trip.validUntil?' · valid to '+fmtDate(S.trip.validUntil):''}`;
   }catch(_){}
 }
 function routeBoxHtml(){
   if(!P())return '';const f=S.form,a=f.originGeo,b=f.destinationGeo;
   if(a&&b)return P().routeCard(f.route,a,b,{w:640,h:380});
   const miss=[!a&&'From',!b&&'To'].filter(Boolean).join(' and ');
+  if(masterRoutes().length){   // 1C52: From / To come from the master route — nothing to type here
+    if(!f.routeId&&!f.origin)return '';
+    return `<div class="tr-route-hint"><span class="tr-route-pin">${I.spark}</span><div><b>No road distance for this route yet</b><span>It shows once a system administrator picks this route’s From and To from the place suggestions in the Master List.</span></div></div>`;
+  }
   return `<div class="tr-route-hint"><span class="tr-route-pin">${I.spark}</span><div><b>Road distance is worked out for you</b><span>Pick ${miss} from the suggestions — towns, ports, industrial areas, estates and postcodes. Nobody types a distance.</span></div></div>`;
 }
 function paintRoute(){const box=host&&host.querySelector('[data-routebox]');if(!box)return;box.innerHTML=routeBoxHtml();const c=box.querySelector('.bmp-card');if(c&&P().isDark(box))c.classList.add('dark');P().fit(box)}
 /* ───────── actions ───────── */
 function readForm(){
   const f=host.querySelector('[data-form]');if(!f)return;
-  for(const k of ['customer','project','origin','destination','validUntil','notes']){const i=f.elements[k];if(i)S.form[k]=i.value}
+  for(const k of ['customer','project','origin','destination','validUntil','notes','routeId']){const i=f.elements[k];if(i)S.form[k]=i.value}
+  if(f.elements.trips)S.form.trips=Math.max(1,Math.min(999,parseInt(f.elements.trips.value,10)||1));
   host.querySelectorAll('[data-lorry]').forEach(row=>{const i=+row.dataset.lorry;const l=S.form.lorries[i];if(!l)return;l.type=row.querySelector('[data-lf="type"]').value;l.qty=Math.max(1,Math.min(99,parseInt(row.querySelector('[data-lf="qty"]').value,10)||1))});
 }
 async function saveTrip(){
@@ -472,7 +519,7 @@ async function saveTrip(){
   const lorries=f.lorries.filter(l=>String(l.type).trim());
   if(!lorries.length){toast('Add at least one vehicle, e.g. 20T 40ft, 40HC container or 50T crane','bad');return}
   // 1C38: the road distance is worked out from the two places — pick them from the suggestions
-  if(P()){const nogeo=['origin','destination'].find(k=>!f[k+'Geo']);
+  if(P()&&!f.routeId){const nogeo=['origin','destination'].find(k=>!f[k+'Geo']);
     if(nogeo){toast(`Pick <b>${nogeo==='origin'?'From':'To'}</b> from the suggestions — the road distance is worked out from it`,'bad');const i=host.querySelector(`[name="${nogeo}"]`);if(i){i.focus();i.select&&i.select()}return}
     if(!f.route)await updateRoute();}
   S.busy='save';render();
@@ -492,7 +539,7 @@ async function loadSimilar(){
   try{const d=await api('/api/quotation-trips/similar',{method:'POST',body:t});if(S.trip&&S.trip.id===t.id){S.similar=d;if(S.step===2)render()}}
   catch(e){S.similar={matches:[]};if(S.step===2)render()}
 }
-const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1})),
+const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1})),trips:t.trips||1,routeId:t.routeId||'',
   originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route||null});
 function openTrip(id){
   const t=S.trips.find(x=>x.id===id);if(!t)return;
@@ -539,10 +586,10 @@ async function createQuotation(){
     while(sups.length<(ok.length?2:3))sups.push({id:uuid(),name:'',tax:'0',discount:'0',sstAmount:'0',equipmentPlan:[]});
     const rows=(t.lorries||[]).map((l,wi)=>{const spec=L().parse(l.type);const name=spec.known?L().rowName(spec):'Transportation — '+l.type;
       const cont=spec.container&&spec.container.length>2?spec.container:({lowloader:'Low loader',crane:'Crane',forklift:'Forklift',hiab:'Lorry crane (HIAB)'})[spec.kind]||'';
-      const row={id:uuid(),name,description:name+(l.qty>1?' × '+l.qty:''),explanation:'',tonnage:spec.tonnes!=null?spec.tonnes+'T':'',lengthFt:spec.feet!=null?spec.feet+'FT':'',container:cont,measurement:'',evidence:'',extraDetails:{trip:t.tripNo},images:[],bids:{}};
+      const row={id:uuid(),name,description:name+(l.qty>1?' × '+l.qty:'')+((t.trips||1)>1?' × '+t.trips+' trips':''),explanation:'',tonnage:spec.tonnes!=null?spec.tonnes+'T':'',lengthFt:spec.feet!=null?spec.feet+'FT':'',container:cont,measurement:'',evidence:'',extraDetails:{trip:t.tripNo},images:[],bids:{}};
       const ev=[];
       ok.forEach((q,qi)=>{const c=pickFor(q,wi,spec);if(!c.pick)return;
-        row.bids[sups[qi].id]={rate:String(c.pick.rate),qty:String(l.qty||1),uom:c.pick.uom||'TRIP',fx:'1'};
+        row.bids[sups[qi].id]={rate:String(c.pick.rate),qty:String((l.qty||1)*(t.trips||1)),uom:c.pick.uom||'TRIP',fx:'1'};
         ev.push(`${q.supplier}${q.ref?' ('+q.ref+')':''}: ${c.pick.manual?'typed in':'“'+c.pick.text+'”'}${c.pick.currency&&c.pick.currency!=='MYR'?' — '+c.pick.currency+' rate, enter the exchange rate':''}${c.pick.fit&&c.pick.fit.score<100&&c.pick.fit.why?' — '+c.pick.fit.why:''}`)});
       row.evidence=ev.join('\n').slice(0,1800);return row});
     const doc={id,version:59,status:'Preparing',managementDecision:{status:'Preparing'},
@@ -550,7 +597,7 @@ async function createQuotation(){
         preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,...routeMeta(t)},
       approvals:{},suppliers:sups,sections:[{id:uuid(),name:'Transport',rows}]};
     // 1 · the supplier quotations are taken for this quotation (refused when used elsewhere in the meantime)
-    const reg=ok.filter(q=>q.sha||q.ref).map(q=>({sha:q.sha,ref:q.ref,supplier:q.supplier}));
+    const reg=ok.filter(q=>!q.fromRecord&&(q.sha||q.ref)).map(q=>({sha:q.sha,ref:q.ref,supplier:q.supplier}));   // 1C52: a quote record is meant to be used again
     if(reg.length)await api('/api/quotation-trips/register',{method:'POST',body:{quotationId:id,tripId:t.id,quotes:reg}});
     // 2 · the quotation
     const saved=await api('/api/quotation-board',{method:'POST',body:doc});
@@ -560,6 +607,11 @@ async function createQuotation(){
     toast(`${I.check} ${esc(saved.quotationNumber||'Quotation')} created — opening it`,'good');
     S.busy='';render();setTimeout(()=>openQuotation(id),650);
   }catch(e){S.busy='';toast(esc(e.message),'bad');render()}
+}
+async function reviewTrip(){   // 1C52: anyone with the Review right; everyone sees who reviewed it
+  const t=S.trip;if(!t||S.reviewing)return;S.reviewing=true;host.querySelectorAll('[data-act="review"]').forEach(b=>{b.disabled=true;b.textContent='Saving…'});
+  try{const d=await api('/api/quotation-trips/'+encodeURIComponent(t.id)+'/review',{method:'POST',body:{note:''}});S.trip=d.trip;const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=d.trip;S.reviewing=false;render();toast(`${I.check} Marked as reviewed — everyone can see it`,'good')}
+  catch(e){S.reviewing=false;render();toast(esc(e.message),'bad')}
 }
 async function deleteTrip(){
   const t=S.trip;if(!t||!confirm('Delete '+t.tripNo+'?'))return;
@@ -576,7 +628,7 @@ function wire(){/* 1C37: every handler is delegated once from the page (see bind
 // one set of listeners for the whole page: a re-render never adds a second handler to anything
 function bind(){
   host.addEventListener('click',e=>{
-    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-openq],[data-openwo],[data-reuse],[data-rmq],[data-htab],[data-sort]');
+    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-trips],[data-openq],[data-openwo],[data-reuse],[data-rmq],[data-htab],[data-sort]');
     if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
@@ -585,6 +637,8 @@ function bind(){
     else if(d.act==='swap'){readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];[S.form.originGeo,S.form.destinationGeo]=[S.form.destinationGeo,S.form.originGeo];S.form.route=null;render();updateRoute()}
     else if(d.act==='addlorry'){readForm();S.form.lorries.push({type:'',qty:1});render();const ins=host.querySelectorAll('[data-lf="type"]');ins[ins.length-1]?.focus()}
     else if(d.act==='delete')deleteTrip();
+    else if(d.act==='review')reviewTrip();
+    else if(d.act==='useqr')useQuoteRecords();
     else if(d.act==='create')createQuotation();
     else if(d.act==='clearsearch'){S.q='';render()}
     else if(d.trip!==undefined&&!t.closest('.bmhc'))openTrip(d.trip);
@@ -593,6 +647,7 @@ function bind(){
     else if(d.step!==undefined){const n=+d.step;if(!S.trip&&n>1)return;if(S.step===1)readForm();S.step=n;if(n===2&&!S.similar)loadSimilar();render()}
     else if(d.preset!==undefined){readForm();const v=d.preset;const ex=S.form.lorries.find(l=>L().key(L().parse(l.type))===L().key(L().parse(v)));if(ex)ex.qty=(ex.qty||1)+1;else{const empty=S.form.lorries.find(l=>!String(l.type).trim());if(empty)empty.type=v;else S.form.lorries.push({type:v,qty:1})}render()}
     else if(d.rmlorry!==undefined){readForm();S.form.lorries.splice(+d.rmlorry,1);render()}
+    else if(d.trips!==undefined){readForm();S.form.trips=Math.max(1,Math.min(999,(parseInt(S.form.trips,10)||1)+(+d.trips)));render()}   // 1C52
     else if(d.qty!==undefined){readForm();const row=t.closest('[data-lorry]');const l=S.form.lorries[+row.dataset.lorry];l.qty=Math.max(1,Math.min(99,(l.qty||1)+(+d.qty)));render()}
     else if(d.openq!==undefined){e.preventDefault();openQuotation(d.openq)}
     else if(d.openwo!==undefined){e.preventDefault();try{window.BMWorkOrderView&&window.BMWorkOrderView.go({openWo:d.openwo})}catch(_){}}
@@ -608,6 +663,11 @@ function bind(){
   host.addEventListener('change',e=>{
     const t=e.target;const d=t.dataset||{};
     if(d.lf==='type'){readForm();refreshLorryRow(t.closest('[data-lorry]'))}   // no re-render: a click that caused this blur must still land
+    else if(d.routepick!==undefined){readForm();const r=masterRoutes().find(x=>x.id===t.value);   // 1C52: the master route fills From and To
+      if(r){S.form.origin=r.from;S.form.destination=r.to;S.form.originGeo=r.fromGeo?{...r.fromGeo,name:r.from}:null;S.form.destinationGeo=r.toGeo?{...r.toGeo,name:r.to}:null}
+      else{S.form.origin='';S.form.destination='';S.form.originGeo=null;S.form.destinationGeo=null}
+      S.form.route=null;render();if(S.form.originGeo&&S.form.destinationGeo)updateRoute()}
+    else if(t.name==='trips'&&t.closest('[data-form]')){readForm();render()}
     else if(d.files!==undefined){addFiles([...t.files]);t.value=''}
     else if(d.supname!==undefined){const q=S.quotes[+d.supname];if(q){q.supplier=t.value.trim();render()}}
     else if(d.pick!==undefined){const [qi,wi]=d.pick.split(':').map(Number);const q=S.quotes.filter(x=>x.state==='ready')[qi];const v=t.value;

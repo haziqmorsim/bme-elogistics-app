@@ -38,7 +38,8 @@ check('an administrator standing in keeps the task', wn.todo_state(todo('COO_REV
 check('quotations waiting for the COO from before 1C36 are still the COO\'s', wn.todo_state(todo('COO Review', 'quotation'), 'coo') == 'open')
 check('a notice without a to-do has no state', wn.todo_state({'kind': 'verification', 'stage': 'COO_APPROVED', 'body': 'You approved it.'}, 'manager') is None)
 src = (APP / 'backend' / 'workflow_notify.py').read_text(encoding='utf-8')
-check('list_for marks every item (newest first)', "x['todo'] = todo_state(x, role, later)" in src and "x['todoBy']" in src)
+# 1C52: … and passes whether this account has the Review right
+check('list_for marks every item (newest first)', "x['todo'] = todo_state(x, role, later, reviewer)" in src and "x['todoBy']" in src)
 nj = read('bm_notify.js')
 check('the bell shows the reviews waiting for you from the same count as AI Verification',
       'window.BMQueue' in nj and 'data-wait' in nj and "view('verification')" in nj and "addEventListener('bm-queue'" in nj)

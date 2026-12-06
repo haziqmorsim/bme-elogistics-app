@@ -154,7 +154,7 @@ function listHtml(){
   else if(!t.length)h+=W.orders.length?'<div class="wo-empty-list">No work order matches.</div>':`<div class="wo-empty-list">${I.doc}<b>No work orders yet</b><span>Start a new one, or import an Excel work order.</span></div>`;
   for(const o of t){
     h+=`<button type="button" class="wo-card st-${(o.status||'').toLowerCase()} ${W.cur&&W.cur.id===o.id?'on':''}" data-open="${esc(o.id)}">
-      <div class="wo-card-top"><span class="wo-no">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</span>${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}${o.signed?`<span class="wo-signchip" title="The signed copy is kept">${I.check}<span>Signed</span></span>`:''}${chip(o.status)}</div>
+      <div class="wo-card-top"><span class="wo-no">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</span>${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}${o.signed?`<span class="wo-signchip" title="The signed copy is kept">${I.check}<span>Signed</span></span>`:''}${window.BMReview?BMReview.badge(o):''}${chip(o.status)}</div>
       <b class="wo-card-sup">${esc(o.supplier||'—')}</b>
       <span class="wo-card-line">${esc(o.firstLine||'')}</span>
       <div class="wo-card-foot"><span>${fmtDate(o.poDate)}${(o.projects||[]).length?' · '+o.projects.slice(0,3).map(esc).join(', '):''}</span><b>${esc(o.currency||'MYR')} ${money(o.total)}</b></div>
@@ -220,7 +220,7 @@ function detailHtml(){
     </div>
     <div class="wo-actions-bar">${actionsHtml()}</div>
     ${w.source&&w.source.kind==='quotation'?`<div class="wo-source">${I.quote}<div><b>From quotation ${esc(w.source.number||'')}</b><span>The supplier, lines, rates and quantities were taken from the approved quotation${w.isNew?' — check them, then save':''}.</span></div><button type="button" class="wo-btn sm ghost" data-openq="${esc(w.source.id)}">Open the quotation</button></div>`:''}
-    ${status}${signedHtml(w)}
+    ${status}${signedHtml(w)}${reviewHtml(w)}
     <form class="wo-form" data-form novalidate onsubmit="return false">
       <fieldset class="wo-block order"><legend>Order</legend>
         <div class="wo-grid4"><label class="wo-f"><span>WO No. <em>*</em></span><input data-wo="woNo" value="${esc(w.woNo)}" ${dis} autocomplete="off"></label>
@@ -328,6 +328,11 @@ async function save(quiet){
 }
 async function reloadList(){try{const d=await api('/api/quotation-workorders');W.orders=d.orders||[];W.nextNumber=d.nextNumber||W.nextNumber;
   api('/api/quotation-workorders/vendors').then(v=>{W.vendors=v.vendors||[]}).catch(()=>{})}catch(_){}}
+// 1C52: Review — anyone with the Review right marks a draft or issued work order as reviewed; everyone sees who did
+function reviewHtml(w){
+  if(!window.BMReview||!w||w.isNew)return '';
+  return BMReview.block(w,{id:w.id,allowed:w.status!=='Cancelled',empty:'Not reviewed yet. Accounts with the Review right can mark it as reviewed.'}).replace('data-bm-review=','data-act="review" data-bm-review=');
+}
 async function transition(act,reason){
   try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(W.cur.id)+'/'+act,{method:'POST',body:{reason:reason||''}});W.cur=fromServer(d.order);W.dirty=false;await reloadList();render();return true}
   catch(e){toast(esc(e.message),'bad');return false}
@@ -340,6 +345,10 @@ async function act(a){
   if(a==='fromquote'){fromQuoteDialog();return}
   if(!w)return;
   if(a==='save'){await save();return}
+  if(a==='review'){if(W.dirty&&!confirm('There are unsaved changes. Review the saved work order?'))return;
+    if(W.reviewing)return;W.reviewing=true;host.querySelectorAll('[data-act="review"]').forEach(b=>{b.disabled=true;b.textContent='Saving…'});   // one click, one review
+    try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(w.id)+'/review',{method:'POST',body:{note:''}});W.cur=fromServer(d.order);W.dirty=false;await reloadList();W.reviewing=false;render();toast(`${I.check} Marked as reviewed — everyone can see it`,'good')}
+    catch(e){W.reviewing=false;render();toast(esc(e.message),'bad')}return}
   if(a==='issue'){if(!confirm(`Issue ${w.woNo}? It is locked afterwards — to change it you press Revise.`))return;
     if((W.dirty||w.isNew)&&!(await save(true)))return;if(await transition('issue'))toast(`${I.lock} ${esc(W.cur.woNo)} issued — print it for signing`,'good');return}
   if(a==='revise'){const r=prompt('What changes in this revision? (printed in the history, e.g. “Add payment term”)','');if(r==null)return;

@@ -223,7 +223,12 @@ def _summary(p):
             'currency': (p.get('header') or {}).get('currency') or 'MYR',
             'issuedAt': p.get('issuedAt'), 'updatedAt': p.get('updatedAt'), 'updatedBy': p.get('updatedBy'),
             'firstLine': ((p.get('lines') or [{}])[0].get('description') or '').split('\n')[0][:90],
-            'source': p.get('source') or None, 'signed': bool(p.get('signedCopy'))}
+            'source': p.get('source') or None, 'signed': bool(p.get('signedCopy')), 'reviews': _reviews(p)}
+
+
+def _reviews(p):
+    import record_review
+    return record_review.summary(p)
 
 
 # 1C44: the list, the supplier memory and the work orders made from each quotation come from one index. On the cloud
@@ -232,7 +237,7 @@ def _summary(p):
 VENDOR_FIELDS = ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')
 INDEX_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_work_orders"
 # the snapshot keeps summaries: when _summary() gains a field the key changes, so no older copy is ever used
-INDEX_KEY = 'work_orders_index_1c45'
+INDEX_KEY = 'work_orders_index_1c52'   # 1C52: summaries carry the reviews
 
 
 def _build_index(c):
@@ -363,6 +368,21 @@ def issue(wo_id, actor):
         wo['issuedBy'] = who
         return wo
     return _transition(wo_id, actor, go, 'Issued')
+
+
+def review(wo_id, note, actor):
+    """1C52: anyone with the Review right marks a draft or issued work order as reviewed (nothing else changes)."""
+    import record_review
+
+    def go(wo, now, who):
+        if wo.get('status') == 'Cancelled':
+            raise Conflict('A cancelled work order is not reviewed')
+        try:
+            record_review.add(wo, actor, note, wo.get('status'))
+        except record_review.AlreadyReviewed as exc:
+            raise Conflict(str(exc))
+        return wo
+    return _transition(wo_id, actor, go, 'Reviewed')
 
 
 def revise(wo_id, reason, actor):

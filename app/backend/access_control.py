@@ -10,7 +10,9 @@ from pathlib import Path
 # Module alias is needed: many functions use `db` as a database handle argument.
 _DB_INTEGRITY_ERROR = db.IntegrityError
 
-MODULES = ('quotation','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users')
+MODULES = ('quotation','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users','review')
+# 1C52: 'review' is not a page — 'edit' is the Review right (mark a quotation, invoice review, work order, request or
+# quote record as reviewed). An administrator sets it per account; COO accounts have it unless it was taken away.
 LEVELS = {'none': 0, 'view': 1, 'edit': 2}
 SESSION_SECONDS = 12*3600
 # Local-server login throttling (process memory, no passwords or secrets logged).
@@ -27,8 +29,8 @@ PREVIOUS_ROLE_DEFAULTS = {
  'manager': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'view','assistant':'view','manage':'view','master':'view'},
 }
 ROLE_DEFAULTS = {
- 'user': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none'},
- 'manager': {'quotation':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none'},
+ 'user': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none','review':'none'},
+ 'manager': {'quotation':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none','review':'none'},
  'coo': {key:'edit' for key in MODULES},
  'admin': {key:'edit' for key in MODULES},
 }
@@ -189,8 +191,19 @@ def check_permissions(permissions):
 
 def safe_user(row):
     return {'id':row['id'],'username':row['username'],'email':row['email'] if 'email' in row.keys() else None,'displayName':row['display_name'],'role':row['role'],
-            'permissions':{k:'edit' for k in MODULES} if row['role']=='admin' else {**({'users':'edit'} if row['role']=='coo' and 'users' not in json.loads(row['permissions']) else {}),**({'verification':'edit'} if 'verification' not in json.loads(row['permissions']) else {}),**json.loads(row['permissions'])},
+            'permissions':{k:'edit' for k in MODULES} if row['role']=='admin' else {**({'users':'edit'} if row['role']=='coo' and 'users' not in json.loads(row['permissions']) else {}),**({'review':'edit'} if row['role']=='coo' and 'review' not in json.loads(row['permissions']) else {}),**({'verification':'edit'} if 'verification' not in json.loads(row['permissions']) else {}),**json.loads(row['permissions'])},
             'active':bool(row['active'])}
+
+def can_review(user):
+    """1C52: the Review right. Administrators always; COO accounts unless an administrator took it away; anyone else
+    only when an administrator gave it (User Management → Review records)."""
+    if not isinstance(user, dict):
+        return False
+    if user.get('role') == 'admin':
+        return True
+    perms = user.get('permissions') if isinstance(user.get('permissions'), dict) else {}
+    return perms.get('review', 'edit' if user.get('role') == 'coo' else 'none') == 'edit'
+
 
 def can_manage_users(user):
     return user['role'] == 'admin' or (user['role'] == 'coo' and allowed(user, 'users', 'edit'))

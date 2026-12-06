@@ -5,7 +5,8 @@ const modules = {
   quotation: 'Quotation / Comparison', verification: 'AI Verification', journey: 'Journey',
   insights: 'Insights', table: 'Data Table', invoice: 'Invoice Intelligence / PDF Library',
   excel: 'Excel Import / Library', assistant: 'AI assistant (Ollie chat)', supplier: 'Supplier Form / Quotes',
-  manage: 'Manage Fees / Audit', master: 'Master List', users: 'User Management'
+  manage: 'Manage Fees / Audit', master: 'Master List', users: 'User Management',
+  review: 'Review records (mark quotations, invoice reviews, work orders and requests as reviewed)'
 };
 const levels = {none: 'No access', view: 'View only', edit: 'Edit'};
 const editor = byId('editor');
@@ -462,8 +463,10 @@ for (const [key, label] of Object.entries(modules)) {
   field.className = 'module';
   const select = element('select');
   select.id = 'perm_' + key;
-  select.replaceChildren(...Object.entries(levels)
+  // 1C52: the Review right is a yes / no — everybody sees the reviews; only these accounts can add one
+  select.replaceChildren(...(key === 'review' ? [['none', 'No'], ['edit', 'Yes — can mark as reviewed']] : Object.entries(levels))
     .map(([value, text]) => new Option(text, value)));
+  if (key === 'review') field.classList.add('module-review');
   field.append(select);
   byId('modules').append(field);
 }

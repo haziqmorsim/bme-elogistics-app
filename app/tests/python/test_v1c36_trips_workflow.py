@@ -93,14 +93,16 @@ finally:
 
 src = (ROOT / 'server.py').read_text(encoding='utf-8')
 check('extract says where a supplier quotation was used', "out['usedBefore']=trip_requests.check_used(" in src)
-check('trip routes behind Quotation edit access', "if url.startswith('/api/quotation-trips'):" in src and "access.allowed(user,'quotation','edit')" in src.split("if url.startswith('/api/quotation-trips'):")[1][:500])
+# 1C52: the review route comes first (the Review right is enough for it), every other trip route needs Quotation edit
+check('trip routes behind Quotation edit access', "if url.startswith('/api/quotation-trips'):" in src and "access.allowed(user,'quotation','edit')" in src.split("if url.startswith('/api/quotation-trips'):")[1][:1600])
 check('PDF scans take turns (PyMuPDF is not thread-safe)', '_PDF_TURN=threading.Lock()' in src and 'with _PDF_TURN:' in src)
 cs = (ROOT / 'backend' / 'cloud_store.py').read_text(encoding='utf-8')
 # 1C43: the hosted start now downloads only the small data files and the workbook list — the big workbook and the
 # quotation import payloads are fetched when used
 check('cloud server: no whole-bucket download, upload-only background pass', 'upload_only = hosted() and only is None' in cs
       and "rel == 'excel_source_library/versions/manifest.json'" in cs and 'rel not in LAZY_DATA' in cs)
-check('COO only reviews', "'finalize':('manager','admin'),'coo_review':('coo','admin')" in src)
+# 1C52: reviewing is the Review right (User Management) — the COO has it unless taken away, others when given
+check('COO only reviews', "'finalize':('manager','admin'),'coo_review':('user','manager','coo','admin')" in src and 'if action==\'coo_review\' and not access.can_review(user)' in src)
 wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
 check('a quotation from a trip has 2 to 6 suppliers', 'while(sups.length<(ok.length?2:3))' in (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8'))
 check('workbench refuses a used supplier quotation', 'Duplicate quotation — this supplier quotation' in wb and "'X-Quotation-Id':doc?.id||''" in wb)
@@ -117,6 +119,10 @@ if os.environ.get('BM_V157A_DB_TESTS') != '1':
     print(f'V1C36 TRIPS / WORKFLOW TESTS: {passed} passed, {failed} failed (TEST database not enabled for the rest)')
     sys.exit(1 if failed else 0)
 
+# 1C52: these free-text trips are written as before the master list — routes or projects an administrator added to the
+# shared TEST database must not make them pick from it here (test_v1c52 covers the master list)
+import master_data
+master_data.listing = lambda include_archived=False: {'projects': [], 'routes': []}
 import quotation_board, invoice_verification as iv, db_backend as db
 user = {'id': 9101, 'role': 'user', 'username': 'user@example.test', 'displayName': 'Test User'}
 manager = {'id': 9102, 'role': 'manager', 'username': 'manager@example.test', 'displayName': 'Test Manager'}

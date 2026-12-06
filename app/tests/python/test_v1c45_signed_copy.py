@@ -50,7 +50,7 @@ check('uploading needs Quotation Edit (the work-order POST gate) and is size-che
       "sc=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/signed-copy',url)" in srv
       and "if not 0<n<=workorders.SIGNED_MAX:return self.respond(413" in srv)
 check('the summary says whether a signed copy is kept, and the snapshot key follows the summary shape',
-      "'signed': bool(p.get('signedCopy'))" in src and "INDEX_KEY = 'work_orders_index_1c45'" in src)
+      "'signed': bool(p.get('signedCopy'))" in src and re.search(r"INDEX_KEY = 'work_orders_index_1c(4[5-9]|5\d)'", src))   # 1C52: + reviews
 
 if DBTEST:
     import workorders as wo

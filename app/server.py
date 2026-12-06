@@ -1016,6 +1016,7 @@ class Handler(SimpleHTTPRequestHandler):
         module='journey'
         if url.startswith('/api/invoice-verification'):module='verification'
         elif url.startswith('/api/quotation-') or url.startswith('/api/local/outlook-'):module='quotation'
+        elif url.startswith('/api/master-data') or url.startswith('/api/quote-records'):module='quotation'   # 1C52
         elif url.startswith('/api/supplier/'):module='supplier'
         elif url.startswith('/api/invoice/') or url.startswith('/api/pdf-library/'):module='invoice'
         elif url.startswith('/api/land/') or url.startswith('/api/excel-library/'):module='excel'
@@ -1032,6 +1033,11 @@ class Handler(SimpleHTTPRequestHandler):
             if module=='assistant' and url in ('/api/assistant','/api/assistant/status'):level='view'
             # V1C22: an automatic road-distance estimate changes no fee; typed distances still need edit (checked below)
             if url=='/api/road-km' and method=='POST':level='view'
+            # 1C52: reviewing changes nothing but the review itself — the Review right with view access is enough
+            # (the workflow handlers below still ask for edit access for every other step)
+            if method=='POST' and access.can_review(user) and (re.fullmatch(r'/api/(?:quotation-workorders|quotation-trips|quote-records)/[a-fA-F0-9-]{36}/review',url)
+                    or re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/management-decision',url) or re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/workflow',url)):
+                level='view'
             if not access.allowed(user,module,level):
                 self.respond(403,{'error':'Your account is not authorized for '+module+' ('+level+')'});return True
         if url.endswith('/management-decision'):
@@ -1662,6 +1668,25 @@ class Handler(SimpleHTTPRequestHandler):
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except ValueError as exc:return self.respond(422,{'error':str(exc)[:300]})
             return self.respond(404,{'error':'Not found'})
+        if url=='/api/quote-records':   # 1C52: supplier rates per From → To route
+            import quote_records
+            qs=parse_qs(urlsplit(self.path).query)
+            return self.respond(200,{'records':quote_records.listing((qs.get('routeId') or [''])[0][:40])})
+        if url=='/api/quote-records/compare':
+            import quote_records, trip_requests
+            tid=(parse_qs(urlsplit(self.path).query).get('tripId') or [''])[0]
+            trip=next((t for t in trip_requests.list_trips(1000) if t.get('id')==tid),None)
+            if not trip:return self.respond(404,{'error':'Request not found'})
+            return self.respond(200,quote_records.compare(trip))
+        if url=='/api/master-data':   # 1C52: projects and From → To routes (administrators also see the archived ones)
+            import master_data
+            u=self._current_user()
+            return self.respond(200,{**master_data.listing(include_archived=u['role']=='admin'),'canEdit':u['role']=='admin'})
+        if url=='/api/master-data/suggestions':
+            import master_data, trip_requests
+            if self._current_user()['role']!='admin':return self.respond(403,{'error':'Only a system administrator can add projects and routes'})
+            q_docs=[{'meta':{'project':q.get('project'),'customer':q.get('customer'),'origin':q.get('origin'),'destination':q.get('destination')}} for q in quotation_board.list_docs()] if hasattr(quotation_board,'list_docs') else []
+            return self.respond(200,master_data.suggestions(trip_requests.list_trips(1000),q_docs))   # (not `quotes`: that name is the supplier portal module)
         if url=='/api/quotation-trips':
             import trip_requests
             return self.respond(200,{'trips':trip_requests.list_trips()})
@@ -2038,6 +2063,8 @@ class Handler(SimpleHTTPRequestHandler):
                 n=int(self.headers.get('Content-Length','0'))
                 if not 0<n<=8192:return self.respond(413,{'error':'Workflow request too large'})
                 req=json.loads(self.rfile.read(n).decode('utf8'))
+                if str(req.get('action') or '')!='coo_review' and not access.allowed(user,'verification','edit'):   # 1C52: see the gate
+                    return self.respond(403,{'error':'Your account is not authorized for verification (edit)'})
                 try:before=verification.get_record(workflow_route.group(1)).get('workflowStage') or 'USER_REVIEW'   # V1C·19: reject vs. normal step
                 except Exception:before=''
                 rec=verification.transition_review(workflow_route.group(1),str(req.get('action') or ''),req,user)
@@ -2190,11 +2217,16 @@ class Handler(SimpleHTTPRequestHandler):
                 req=json.loads(self.rfile.read(n).decode('utf-8'))
                 if not isinstance(req,dict):raise ValueError('Invalid management decision')
                 action=req.get('action')
+                if action!='coo_review' and not access.allowed(user,'quotation','edit'):   # 1C52: see the gate
+                    return self.respond(403,{'error':'Your account is not authorized for quotation (edit)'})
                 # 1C36: two levels — the manager approves (finalize); the COO only reviews afterwards
                 expected={'to_manager':('user','manager','coo','admin'), 'to_coo':('manager','admin'),
-                          'to_preparing':('manager','admin'),'finalize':('manager','admin'),'coo_review':('coo','admin')}
+                          'to_preparing':('manager','admin'),'finalize':('manager','admin'),'coo_review':('user','manager','coo','admin')}
                 if action not in expected or user['role'] not in expected[action]:
                     return self.respond(403,{'error':'This workflow action requires the correct approval role'})
+                if action=='coo_review' and not access.can_review(user):   # 1C52: the Review right, set per account
+                    import record_review
+                    return self.respond(403,{'error':record_review.NO_RIGHT})
                 if user['role']=='coo' and action=='to_preparing' and quotation_board.get_status(m.group(1))=='Manager Approved':
                     # 1C23: the COO decides on the invoice, not on a quotation waiting for it
                     return self.respond(403,{'error':'The manager approved this quotation — it waits for the invoice. The COO approves it through AI Verification.'})
@@ -2585,6 +2617,15 @@ class Handler(SimpleHTTPRequestHandler):
         if url.startswith('/api/quotation-workorders'):
             # 1C37 · Work Orders: save / issue / revise / cancel, the letterhead & terms, and the Excel import
             import workorders
+            rv=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/review',url)
+            if rv:   # 1C52: the Review right is enough — no edit access needed to review
+                try:
+                    if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Quotation access is required'})
+                    return self.respond(200,{'order':workorders.review(rv.group(1),self._json_body(20000).get('note'),user)})
+                except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+                except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+                except workorders.Conflict as exc:return self.respond(409,{'error':str(exc)})
+                except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
             if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
                 return self.respond(403,{'error':'Quotation Edit access is required for work orders'})
             try:
@@ -2610,9 +2651,47 @@ class Handler(SimpleHTTPRequestHandler):
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except workorders.Conflict as exc:return self.respond(409,{'error':str(exc)})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url.startswith('/api/quote-records'):
+            # 1C52 · quote records: supplier + From → To (master list) + the scanned quotation's rates
+            import quote_records
+            try:
+                req=self._json_body(400000)
+                if url=='/api/quote-records':return self.respond(200,{'record':quote_records.save(req,user)})
+                qm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(withdraw|restore|review)',url)
+                if qm:
+                    rid,act=qm.groups()
+                    if act=='review':return self.respond(200,{'record':quote_records.review(rid,req.get('note'),user)})
+                    if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+                    return self.respond(200,{'record':quote_records.withdraw(rid,user,back=act=='restore')})
+                return self.respond(404,{'error':'Not found'})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url.startswith('/api/master-data'):
+            # 1C52 · master list of projects and routes — only a system administrator changes it
+            import master_data
+            try:
+                req=self._json_body(400000)
+                if url=='/api/master-data':return self.respond(200,{'item':master_data.save(str(req.get('kind') or ''),req.get('item') or {},user)})
+                if url=='/api/master-data/import':return self.respond(200,master_data.import_items(req.get('items') or [],user))
+                am=re.fullmatch(r'/api/master-data/([a-fA-F0-9-]{36})/(archive|restore)',url)
+                if am:return self.respond(200,{'item':master_data.set_active(am.group(1),am.group(2)=='restore',user)})
+                return self.respond(404,{'error':'Not found'})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except master_data.Conflict as exc:return self.respond(409,{'error':str(exc)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-trips'):
             # 1C36 · Request (trips) + the register of supplier quotations already used
             import trip_requests
+            rv=re.fullmatch(r'/api/quotation-trips/([a-fA-F0-9-]{36})/review',url)
+            if rv:   # 1C52: the Review right is enough — no edit access needed to review
+                try:
+                    if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Quotation access is required'})
+                    return self.respond(200,{'trip':trip_requests.review(rv.group(1),self._json_body(20000).get('note'),user)})
+                except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+                except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+                except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(409,{'error':str(exc)[:300]})
             if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
                 return self.respond(403,{'error':'Quotation Edit access required'})
             try:

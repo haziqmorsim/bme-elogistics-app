@@ -177,6 +177,17 @@ def lorry_fits(want, offer):
     return (0 if score < 40 else score), ', '.join(why)
 
 
+def _trips(v):
+    """1C52: how many times the same set of vehicles goes (the quotation quantity is trips × vehicles)."""
+    try:
+        n = int(float(v)) if v not in (None, '') else 1
+    except (TypeError, ValueError):
+        raise ValueError('Number of trips must be a whole number')
+    if not 1 <= n <= 999:
+        raise ValueError('Number of trips must be between 1 and 999')
+    return n
+
+
 def _lorries(items):
     out = []
     for x in (items or [])[:MAX_LORRIES]:
@@ -282,6 +293,11 @@ def save(data, actor):
     customer = _clean(data.get('customer'), 160)
     origin = _clean(data.get('origin'), 200)
     dest = _clean(data.get('destination'), 200)
+    # 1C52: From → To and the project come from the master list (only a system administrator adds to it)
+    import master_data
+    master_route = master_data.find_route(_clean(data.get('routeId'), 40))
+    if master_route:
+        origin, dest = master_route['from'], master_route['to']
     if not customer or not origin or not dest:
         raise ValueError('Customer, From and To are required')
     trip_id = _clean(data.get('id'), 40) or str(uuid.uuid4())
@@ -289,6 +305,15 @@ def save(data, actor):
         raise ValueError('Invalid trip id')
     now = _now()
     who = audit_actor.actor_name(actor)
+    # the master list is read once, before this trip's own transaction (never a second connection inside it)
+    master = master_data.listing()
+    listed_route = master_route or master_data.route_for(origin, dest, master)
+    if listed_route:   # written as in the master list (the same route typed in other capitals or spacing)
+        origin, dest = listed_route['from'], listed_route['to']
+    project = _clean(data.get('project'), 60)
+    project_listed = not project or not master['projects'] or master_data.project_known(project, master)
+    if project and project_listed:   # written as in the master list
+        project = next((x['projectNo'] for x in master['projects'] if master_data._key(x.get('projectNo')) == master_data._key(project)), project)
     with _conn() as c:
         row = c.execute('SELECT payload FROM bm_trip_requests WHERE id=?', (trip_id,)).fetchone()
         old = json.loads(row[0]) if row else {}
@@ -299,14 +324,25 @@ def save(data, actor):
                 m = re.fullmatch(r'T-(\d+)', str(json.loads(p).get('tripNo') or ''))
                 top = max(top, int(m.group(1)) if m else 0)
             number = 'T-%04d' % (top + 1)
+        changed_route = not row or (origin, dest) != (old.get('origin'), old.get('destination'))
+        if changed_route and master['routes']:
+            master_route = listed_route
+            if not master_route:
+                raise ValueError('Pick the From → To route from the master list — only a system administrator can add a new route (Master List)')
+        if project and (not row or project != old.get('project')) and not project_listed:
+            raise ValueError('Pick the project from the master list — only a system administrator can add a new project (Master List)')
         trip = dict(old)
         trip.update({'id': trip_id, 'tripNo': number, 'customer': customer, 'origin': origin, 'destination': dest,
-                     'project': _clean(data.get('project'), 60), 'validUntil': _date(data.get('validUntil')),
+                     'project': project, 'validUntil': _date(data.get('validUntil')),
                      'date': _date(data.get('date')) or old.get('date') or now[:10],
-                     'lorries': _lorries(data.get('lorries')), 'notes': _clean(data.get('notes'), 1000),
+                     'lorries': _lorries(data.get('lorries')), 'trips': _trips(data.get('trips')), 'notes': _clean(data.get('notes'), 1000),
+                     'routeId': (master_route or {}).get('id') or (old.get('routeId') if not changed_route else ''),
                      'requestedBy': _clean(data.get('requestedBy'), 80) or old.get('requestedBy') or who,
                      'updatedAt': now, 'updatedBy': who})
         og, dg = _geo(data.get('originGeo'), origin), _geo(data.get('destinationGeo'), dest)
+        if master_route and not (og and dg) and master_route.get('fromGeo') and master_route.get('toGeo'):   # 1C52: the route's own map points
+            og = {**master_route['fromGeo'], 'name': master_route['fromGeo'].get('name') or origin}
+            dg = {**master_route['toGeo'], 'name': master_route['toGeo'].get('name') or dest}
         rt = _road(data.get('route')) if og and dg else None
         trip.update({'originGeo': og, 'destinationGeo': dg, 'route': rt, 'distanceKm': rt.get('km') if rt else None})
         trip.setdefault('createdAt', now)
@@ -318,6 +354,24 @@ def save(data, actor):
         else:
             c.execute('INSERT INTO bm_trip_requests(id,payload,created_at,updated_at) VALUES(?,?,?,?)',
                       (trip_id, json.dumps(trip, ensure_ascii=False), now, now))
+        c.commit()
+    return trip
+
+
+def review(trip_id, note, actor):
+    """1C52: anyone with the Review right marks a request as reviewed (nothing else changes)."""
+    import record_review
+    with _conn() as c:
+        row = c.execute('SELECT payload FROM bm_trip_requests WHERE id=?', (trip_id,)).fetchone()
+        if not row:
+            raise KeyError('Request not found')
+        trip = json.loads(row[0])
+        try:
+            entry = record_review.add(trip, actor, note, trip.get('status') or '')
+        except record_review.AlreadyReviewed as exc:
+            raise ValueError(str(exc))
+        c.execute('UPDATE bm_trip_requests SET payload=?,updated_at=? WHERE id=?', (json.dumps(trip, ensure_ascii=False), entry['at'], trip_id))
+        audit_actor.log_event(c, 'trip_request', trip_id, 'REVIEW', actor, detail={'tripNo': trip.get('tripNo'), 'role': entry['role']})
         c.commit()
     return trip
 

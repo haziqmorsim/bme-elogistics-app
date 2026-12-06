@@ -233,12 +233,15 @@ async function loadLibraryWos(){try{const r=await fetch('/api/quotation-workorde
 async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));renderLibrary();refreshLibraryInfo();loadLibraryWos();}catch(e){online=false;items=[];renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
 function normalizedQuotationSearch(value){return String(value??'').toLowerCase().replace(/[\s_-]+/g,'');}
 // V1C·12: the page head carries the same figure ribbon as the other modules — quotations by status, one click filters
+// 1C52: sent to the manager (or later) and nobody reviewed it yet — one review is enough
+const notReviewed=x=>['Manager Review','COO Review','Manager Approved','Finalized'].includes(x.status||'Preparing')&&!(window.BMReview?BMReview.list(x).length:x.cooReviewed);
 function paintQuoteKpis(){const el=document.getElementById('quoteKpis');if(!el)return;const cur=$('#libraryStatus').value;const by=s=>items.filter(x=>(x.status||'Preparing')===s).length;
- const T=[['',items.length,'All quotations'],['Preparing',by('Preparing'),'Preparing'],['Manager Review',by('Manager Review'),'Manager review'],['Manager Approved',by('Manager Approved'),'Waiting for invoice'],['COO Review',by('COO Review'),'COO review'],['Finalized',by('Finalized'),'Finalized']];
+ const T=[['',items.length,'All quotations'],['Preparing',by('Preparing'),'Preparing'],['Manager Review',by('Manager Review'),'Manager review'],['Manager Approved',by('Manager Approved'),'Waiting for invoice'],['COO Review',by('COO Review'),'COO review'],['Finalized',by('Finalized'),'Finalized'],['~toreview',items.filter(notReviewed).length,'Not reviewed yet']]
+  .filter(([k,n])=>k!=='COO Review'||n>0);   // 'COO Review' is a stage from before the two approval layers
  el.innerHTML=T.map(([k,n,l])=>`<button type="button" data-kpi-status="${esc(k)}" aria-pressed="${cur===k}"><b>${n}</b><span>${esc(l)}</span></button>`).join('');
  if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('click',e=>{const b=e.target.closest('[data-kpi-status]');if(!b)return;const sel=$('#libraryStatus');sel.value=sel.value===b.dataset.kpiStatus?'':b.dataset.kpiStatus;renderLibrary()})}}
 function libraryResults(){const q=$('#librarySearch').value.trim().toLowerCase();const normalizedQ=normalizedQuotationSearch(q);const status=$('#libraryStatus').value;return items.filter(x=>{
- if(status&&(x.status||'Preparing')!==status)return false;
+ if(status==='~toreview'){if(!notReviewed(x))return false}else if(status&&(x.status||'Preparing')!==status)return false;
  const info=LIB_INFO.get(x.id);const fields=[x.quotationNumber,x.project,x.destination,x.customer,x.status,...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),...(info?[(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]:[])];
  return !q||fields.some(v=>String(v??'').toLowerCase().includes(q))||
   (normalizedQ&&fields.some(v=>normalizedQuotationSearch(v).includes(normalizedQ)));
@@ -246,10 +249,10 @@ function libraryResults(){const q=$('#librarySearch').value.trim().toLowerCase()
 // 1C44: the quotations in the list (its search and status) as a CSV for Excel — the top bar's export button on Quotation
 function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {count:0};
  const cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.\d+)?$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
- const head=['Quotation No.','Project','Customer','Destination','Origin','Distance km','Route','Suppliers','Supplier names','Equipment','Sections','Status','COO reviewed','Work orders','Created by','Created','Updated','Updated by'];
+ const head=['Quotation No.','Project','Customer','Destination','Origin','Distance km','Route','Suppliers','Supplier names','Equipment','Sections','Status','Reviewed by','Work orders','Created by','Created','Updated','Updated by'];
  const body=rows.map(x=>{const info=LIB_INFO.get(x.id)||{};return [x.quotationNumber||'',x.project||'',x.customer||'',x.destination||'',x.origin||'',x.distanceKm?Number(x.distanceKm).toFixed(1):'',x.routeMode||'',
   Number(x.suppliers)||0,(info.suppliers||[]).map(s=>s.name).filter(Boolean).join('; '),(info.equipment||[]).join('; '),Number(x.sections)||0,x.status==='Finalized'?'Approved & locked':x.status||'Preparing',
-  x.cooReviewed?'Yes':'',(LIB_WOS.get(x.id)||[]).map(o=>o.woNo+' ('+o.status+')').join('; '),x.createdBy||'',String(x.createdAt||'').slice(0,10),String(x.updatedAt||'').slice(0,10),x.updatedBy||'']});
+  window.BMReview?BMReview.list(x).map(r=>(r.by||'')+(r.role?' ('+r.role+')':'')).join('; '):(x.cooReviewed?(x.cooReviewedBy||'COO'):''),(LIB_WOS.get(x.id)||[]).map(o=>o.woNo+' ('+o.status+')').join('; '),x.createdBy||'',String(x.createdAt||'').slice(0,10),String(x.updatedAt||'').slice(0,10),x.updatedBy||'']});
  const csv='\ufeff'+[head,...body].map(r=>r.map(cell).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='quotations_'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return {count:rows.length}}
@@ -299,7 +302,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>';const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`})()}</td>
  <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}${x.distanceKm?` · <b class="q-km" title="${x.routeMode==='road+sea'||x.routeMode==='sea'?'Road + sea distance':'Road distance'}">${Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:1})} km${x.routeMode&&x.routeMode!=='road'?' · sea':''}</b>`:''}</small></td>
  <td class="quotation-numeric">${suppliers}</td><td class="quotation-numeric">${sections}</td>
- <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ COO Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</td>
+ <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
  <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled quotation')}">Open / Edit</button><button type="button" class="qa-icon" data-copy="${esc(x.id)}" title="Duplicate" aria-label="Duplicate ${esc(x.project||'Untitled quotation')}">${QA_ICON.copy}<span class="qa-l">Duplicate</span></button><button type="button" class="danger qa-icon" data-del="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.project||'Untitled quotation')}" hidden>${QA_ICON.del}<span class="qa-l">Delete</span></button></div></td>
@@ -780,7 +783,7 @@ function refreshManagementStatus(){
  const panel=$('#quoteEditor');
  panel.classList.toggle('management-locked',locked);
  const lastReturn=(doc.decisionHistory||[]).slice().reverse().find(event=>event.action==='to_preparing'&&event.reason);
- $('#finalStatus').textContent=(locked&&!waiting)?`Finalized & locked · ${doc.quotationNumber||''} · Winning supplier: ${doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'Previously finalized'}`:stage==='Manager Approved'?`Quotation approval: Manager Approved · waiting for the invoice — the COO's approval of the invoice in AI Verification finalizes and locks this quotation`:`Quotation approval: ${stage} · Editable until quotation lock${lastReturn&&stage==='Preparing'?` · Last revision request: ${lastReturn.reason}`:''}`;
+ $('#finalStatus').textContent=(locked&&!waiting)?`Finalized & locked · ${doc.quotationNumber||''} · Winning supplier: ${doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'Previously finalized'}`:stage==='Manager Approved'?`Quotation approval: Manager Approved · waiting for the invoice — the manager's approval of the invoice in AI Verification finalizes and locks this quotation`:`Quotation approval: ${stage} · Editable until quotation lock${lastReturn&&stage==='Preparing'?` · Last revision request: ${lastReturn.reason}`:''}`;
  const select=$('#finalSupplierSelect'),last=select.value||doc.selectedSupplierId||'';
  select.innerHTML='<option value="">Choose winning supplier</option>'+doc.suppliers.map((s,i)=>`<option value="${esc(s.id)}">${esc(s.name||'Supplier '+(i+1))}</option>`).join('');
  if(doc.suppliers.some(s=>s.id===last))select.value=last;
@@ -799,28 +802,29 @@ function refreshManagementStatus(){
  $('#sendManager').disabled=locked;
  $('#sendCoo').disabled=locked;
  $('#returnPrepare').disabled=locked&&!waiting;$('#cooSendBack').disabled=locked;
- const review=doc.cooReview||null,cooBtn=$('#cooReviewQuotation'),cooState=$('#cooReviewState');
- // 1C39: the COO review is its own step, beside the manager's approval — not after it. As soon as the user has sent
- // the quotation to the manager the COO can look through it and press the button, whether the manager has approved
- // it or not. It counts as reviewed only when the COO presses the button (an approval never marks it reviewed).
- const sent=['Manager Review','COO Review','Manager Approved','Finalized'].includes(stage),approved=stage==='Finalized';
- const isCoo=['coo','admin'].includes(role);
+ // 1C52: the Review right (User Management → Review records), not only the COO. Several reviewers can each review once;
+ // everybody who opens the quotation sees who reviewed it, as what and when.
+ const R=window.BMReview,reviews=R?R.list(doc):(doc.cooReview?.at?[doc.cooReview]:[]),cooBtn=$('#cooReviewQuotation'),cooState=$('#cooReviewState');
+ const sent=['Manager Review','COO Review','Manager Approved','Finalized'].includes(stage),approved=['Manager Approved','Finalized'].includes(stage);
+ const canRev=R?R.can():['coo','admin'].includes(role),mineDone=R?R.mine(doc):!!doc.cooReview?.at;
  const hist=(doc.decisionHistory||[]).slice().reverse();
  const prep=hist.find(h=>h.action==='to_manager'||h.action==='to_coo'),appr=hist.find(h=>['finalize','finalize_by_invoice'].includes(h.action));
  const when=x=>x?`${x.by||''}${x.by&&x.at?' · ':''}${String(x.at||'').slice(0,10)}`:'';
- if(cooBtn){cooBtn.hidden=!!review?.at||!isCoo||!sent;cooBtn.disabled=!sent||!!review?.at||!isCoo;cooBtn.textContent='✓ Mark as COO Reviewed';cooBtn.title='';}
- if(cooState)cooState.textContent=review?.at?`Reviewed by ${review.by||'the COO'} on ${String(review.at).slice(0,10)}.`
-  :!sent?'The user is still preparing it. The COO can review it as soon as it is sent to the manager.'
-  :isCoo?(approved?'The manager has approved it. Look through it and press the button when you are satisfied.':'It is with the manager. You do not have to wait for the approval — look through it and press the button when you are satisfied.')
-  :'With the COO. It counts as reviewed only when the COO presses “Mark as COO Reviewed”.';
+ const names=reviews.map(r=>`${r.by||'Someone'}${r.role?' ('+r.role+')':''}`);
+ if(cooBtn){cooBtn.hidden=mineDone||!canRev||!sent;cooBtn.disabled=!sent||mineDone||!canRev;cooBtn.textContent=reviews.length?'✓ Add my review':'✓ Mark as reviewed';cooBtn.title='';}
+ if(cooState)cooState.textContent=reviews.length?(R?R.text(doc):'Reviewed by '+names.join(', '))+'.'+(canRev&&!mineDone&&sent?' Nothing more is needed — you can add your own review too.':'')
+  :!sent?'Still being prepared. It can be reviewed as soon as it is sent to the manager.'
+  :canRev?(approved?'The manager has approved it. Look through it and press “Mark as reviewed” when you are satisfied.':'It is with the manager. You do not have to wait for the approval — look through it and press “Mark as reviewed” when you are satisfied.')
+  :'Not reviewed yet. Accounts with the Review right mark it as reviewed — everyone sees it here.';
  const steps=$('#cooReviewSteps');
  if(steps){
   const li=(state,mark,t,sub)=>`<li class="${state}"><i>${mark}</i><div>${t}${sub?`<small>${esc(sub)}</small>`:''}</div></li>`;
+  const last=reviews[reviews.length-1];
   steps.innerHTML=li(sent?'done':'now',sent?'✓':'1','Sent to the manager',sent?when(prep):'Not yet — still being prepared')
    +`<li class="coo-par-head"><span>Then, side by side</span></li>`
    +li(approved?'done':sent?'wait':'',approved?'✓':'M','Manager approval',approved?when(appr):sent?'Waiting for the manager':'—')
-   +li(review?.at?'done':sent?'now':'',review?.at?'✓':'C','COO review',review?.at?when(review):sent?'Waiting for the COO — does not need the approval first':'—');}
- const fs=$('#finalStatus');if(fs&&sent)fs.textContent+=review?.at?` · ✓ COO reviewed (${review.by||'COO'})`:' · COO review: not yet';
+   +li(reviews.length?'done':sent?'now':'',reviews.length?'✓':'R','Review',reviews.length?names.join(', ')+(last&&last.at?' · '+String(last.at).slice(0,10):''):sent?'Waiting for a reviewer — does not need the approval first':'—');}
+ const fs=$('#finalStatus');if(fs&&sent)fs.textContent+=reviews.length?` · ✓ Reviewed by ${names.join(', ')}`:' · Review: not yet';
  $('#returnPrepare').textContent=waiting?'↺ Withdraw approval · back to Preparing':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
 }
 async function workflowAction(action){
@@ -3501,7 +3505,7 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
  };
  const actionIds=['sendManager','sendCoo','returnPrepare','cooSendBack','finalizeQuotation','draftManagerEmail','draftCooEmail'];
  const cards=document.querySelectorAll('#approvalPanel [data-approval-role]');
- for(const card of cards){card.hidden=role!=='admin'&&card.dataset.approvalRole!==role;}
+ for(const card of cards){card.hidden=role!=='admin'&&card.dataset.approvalRole!==role&&card.dataset.approvalRole!=='review';}   // 1C52: everyone sees the Review card
  const grid=document.querySelector('#approvalPanel .final-review-grid');
  if(grid)grid.classList.toggle('bm-single-role',role!=='admin');
  let guard=false;

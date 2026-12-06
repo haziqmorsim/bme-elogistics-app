@@ -44,7 +44,7 @@ check('list, supplier memory and "made from this quotation" come from one index'
       and "return [dict(v) for v in _index()['vendors']]" in wsrc and "for w in _index()['orders']:" in wsrc)
 check('the index fingerprint is worked out inside PostgreSQL from every payload (a same-second edit is still seen)',
       "md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), ''))" in wsrc
-      and "snapshots.cached(c, INDEX_KEY, INDEX_VERSION_SQL, (), _build_index)" in wsrc and re.search(r"INDEX_KEY = 'work_orders_index_1c4[4-9]'", wsrc))
+      and "snapshots.cached(c, INDEX_KEY, INDEX_VERSION_SQL, (), _build_index)" in wsrc and re.search(r"INDEX_KEY = 'work_orders_index_1c(4[4-9]|5\d)'", wsrc))   # 1C52: the summary also carries the reviews
 check('the tables are made once per process', '_READY = set()' in wsrc and 'if key not in _READY:' in wsrc)
 tsrc = read('backend/trip_requests.py')
 check('trips are read through a fingerprinted snapshot too',

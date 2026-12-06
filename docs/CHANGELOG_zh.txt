@@ -53,9 +53,13 @@ OCR（图片 / 扫描 PDF / .msg 里的图片）——V1C
 
 二、角色和权限
 --------------
-· User：准备 quotation、提交发票审核。
-· Manager：检查、退回、交给 COO；可以把 COO 已批准的发票加入 Journey。
-· COO：选中标供应商、Finalize & Lock；最终批准发票；管理 User / Manager 账号。
+· 审批只有两层（Quotation 和 AI Verification 一样）：1 · Prepared by（User 准备、送出）→ 2 · Approved by（Manager 批准或退回）。
+· User：准备 quotation、提交发票审核、写 Request 和 Quote records。
+· Manager：检查、退回、批准（批准就定案）；可以把已批准的发票加入 Journey。
+· COO：按 Review（看过）；管理 User / Manager 账号。
+· Review 权限（1C52）：User Management 编辑账号时 “Review records” 选 Yes，这个账号就可以 Review；COO 默认有（Admin 可以拿掉），
+  User / Manager 要给了才有。只要一个人 Review 就算完成，大家都看得到谁（名字、角色、日期）Review 了。
+· Master List 的项目和 From → To 路线（1C52）：只有系统管理员（Admin）可以新增、修改、Archive。
 · Admin：全部权限，账号永久删除只限 Admin。
 · 每个人在侧栏 My Profile 改显示名、部门、职位和密码（改密码会登出所有设备）。
 
@@ -1388,6 +1392,40 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 52 版（1C52）——会议的四点：Master List（项目、From → To 路线）、Quote records、Request 的趟数和比较、两层审批 + Review 权限：
+         - 1. Master List：Master List 页面最上面多了 "Projects and From → To routes"。只有系统管理员可以 + Add project、
+           + Add route、Edit、Archive / Restore；其他人只能看、只能从清单里选。
+           · 加路线时 From / To 跟 Request 一样有地点提示（城镇、港口、工业区、邮区…）；两个都从提示里选，系统就算出路程（km），
+             以后这条路线的 Request 自动有地图和路程。也可以直接打任何名称。
+           · "Import from requests & quotations"：把以前 Request 和 Quotation 写过、还不在清单里的项目和路线列出来
+             （用得最多的在前面），可以打字筛选，"Select all shown" 只勾看得到的，一次加入。
+           · 同一个项目 / 同一条路线不能加两次（大小写、空格不同也算一样）；Archive 的不再出现在选单里，旧记录照样保留。
+           · 清单里有路线之后，新的 Request 和 Quote record 的 From → To 只能从清单选（打的名字跟清单一样也会自动对上）；
+             有项目之后 Project 也一样。清单还是空的时候照旧可以自己打。
+         - 2. Quote records（Request 页面上面的 "Quote records" 分页）：一张报价记录 =
+           ① 供应商名称 ② 从 Master List 选 From → To ③ 扫描供应商的报价单（PDF、Excel、Outlook e-mail、照片）。
+           · 系统读出每种车的价格（20T 40ft、40HC container、50T crane…）、报价单号、日期、有效期（"30 days" 这种会从报价日期算出日期）
+             和 SST；文字读不出价格时用 AI 再读。保存前对着原件检查，可以改、可以加行。
+           · 列表按 Valid / Expired / Withdrawn、路线、关键字筛选；过期自动变 Expired；不用的可以 Withdraw（保留，可以 Restore）。
+           · 改了价格或有效期的记录要重新 Review。
+         - 3. Request：多了 "Number of trips"（− n + 按钮），每一趟都用下面全部的车（车型 + 数量）。
+           · 第 3 步 Supplier rates 最上面自动列出这条路线所有有效的 Quote records：每个供应商 = 价格 × 每种车的数量 × 趟数，
+             SST 算在内，最便宜的完整报价标出来；缺某种车价格的供应商会写出缺哪一种。
+           · 按 "Use these quote records in the quotation" 就把这些供应商带进 quotation；建立 quotation 时数量 = 趟数 × 车数。
+           · 列表卡片和标题都显示趟数；价格表的 Total 下面写 "× 3 trips = RM …"。
+         - 4. 两层审批 + Review 权限：
+           · Quotation 和 AI Verification 都是两层：1 · Prepared by（User）→ 2 · Approved by（Manager）。
+           · Review 只有一步：有 Review 权限的人打开记录按 "✓ Mark as reviewed"。一个人 Review 就算完成；
+             其他人在列表看到绿色的 "Reviewed · 名字 角色" 标签，打开记录看到谁、什么角色、哪一天 Review 的。
+             别人已经 Review 过的，其他 reviewer 还是可以按 "✓ Add my review"（不需要，只是多一个名字）。
+           · 适用于 Quotation、AI Verification（发票审核）、Work Orders、Request、Quote records。
+           · Quotation 列表多了 "Not reviewed yet"（已送经理、还没有人 Review 的）。
+           · 通知：经理批准后，有 Review 权限的人收到 "please review"；有人 Review 了，经理和其他 reviewer 收到 "reviewed by 名字"。
+             等待 Review 的数字只算还没有人 Review 的；Admin 不会被列为要 Review 的人（打开记录时照样可以按）。
+         - 其他修好的：Master List 页面不再显示 Journey 的排序 / 卡片密度工具条；Request 页面切到 Quote records 时，
+           Requests 那部分不会再留在下面；Request 和 Quote record 的选单和输入框一样高、手机上也排好；
+           Quotation 页的 "Quotation review & lock" 写的是两层审批（以前还写 COO）。
+         - 测试：新的 test_v1c52.py 和 test_v1c52_review.js（只用假资料）；全部 114 个测试档案通过。
        · 第 51 版（1C51）——搜索和筛选全面检查、"Filters on" 筛选条、Data table 显示发票和金额、OCR 更快、Ollie 会先查好供应商和期间：
          - 搜索 / 筛选：自动测试了每一页的搜索框和筛选（Quotation、Request、Work Orders、Journey 的全部进阶筛选、
            Data table、Insights、Manage Fees、Master list、AI Verification），数量、内容、清除、导出 CSV 都对；
