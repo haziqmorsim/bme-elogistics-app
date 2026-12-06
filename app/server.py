@@ -245,6 +245,28 @@ def _known_projects_now():
     except Exception:
         pass
     return seen
+def known_suppliers():
+    """1C54: the supplier codes already used in Journey (CLS, CNC …) — a scanned invoice gets the same code as the
+    ledger, so one supplier is not split under two names in Insights and the lists. Kept as a snapshot like
+    known_projects() (a few bytes when nothing changed)."""
+    import snapshots
+    def now(_c=None):
+        seen=[]
+        try:
+            for r in unified_journey_records():
+                v=re.sub(r'\s+',' ',str(r.get('supplier') or '').strip().upper())
+                if v and len(v)<=40 and v not in seen:seen.append(v)
+        except Exception:
+            pass
+        return seen
+    try:
+        with db.connect(DB,timeout=15) as conn:
+            return snapshots.cached(conn,'known_suppliers',
+                "SELECT md5(coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM baseline_fees),'')"
+                " || coalesce((SELECT md5(payload) FROM app_state WHERE id=1),'')"
+                " || coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM land_records WHERE active=1),''))",(),now)
+    except Exception:
+        return now()
 def remember_scan(scan_result,blob):
     """V1C·21: apply what earlier confirmed invoices taught (stamp handwriting, fee names, project keys)."""
     if not os.environ.get('BM_KEEP_TABLE_LINES'):
@@ -285,7 +307,7 @@ def remember_scan(scan_result,blob):
         # then the service codes with the whole invoice in view (export / import, destination part, words as scanned)
         import scan_keywords,fee_codes
         from invoice_scanner import SERVICE
-        scan_keywords.apply(scan_result)
+        scan_keywords.apply(scan_result,known_suppliers())
         fee_codes.refine(scan_result,SERVICE)
     except Exception as exc:
         scan_result['classifierWarning']='Whole-invoice checks not applied: '+type(exc).__name__

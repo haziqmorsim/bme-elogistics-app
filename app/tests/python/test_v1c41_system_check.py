@@ -60,13 +60,11 @@ check('cache tokens follow', re.search(r'insights_map3d\.js\?v=1C(4[1-9]|[5-9]\d
 geo = read('bm_geo.js')
 check('Jakarta is a place on the map (not just "Indonesia")', "[['JAKARTA','TANJUNG PRIOK'" in geo)
 
-# ── every module has its number in the top-bar chip and the page heading
+# ── 1C54: no module numbers any more (top-bar chip, page heading and menu were decoration only)
 d = read('bm_v164_design.js')
-nums = dict(re.findall(r"(\w+):'(\d\d)'", d[d.index('const NUM='):d.index('};', d.index('const NUM='))]))
-check('Request is 13, Work Orders 14 (as their headings say)', nums.get('request') == '13' and nums.get('workorder') == '14', nums)
+check('no module numeral in the chip / heading', 'const NUM=' not in d and "const n='';" in d)
 fut = read('bm_v139_future.js')
-check('… the same as the module headings', "request:['13'," in fut and "workorder:['14'," in fut)
-check('… no two modules share a number', len(set(nums.values())) == len(nums), nums)
+check('… the heading names the module (its own list still has every module)', "request:['13'," in fut and "workorder:['14'," in fut and 'eb.textContent=m[1]' in fut)
 
 # ── phone: the dark tab bar rules match, "Work orders" fits
 mob = read('bm_mobile.css')

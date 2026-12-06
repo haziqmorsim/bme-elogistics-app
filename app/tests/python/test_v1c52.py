@@ -149,7 +149,7 @@ check('no request handler shadows a module name', not any(_clash.values()), _cla
 idx = read('index.html')
 check('the review helper loads fresh; the master list panel is gone', bool(re.search(r'bm_review\.js\?v=1C5\d', idx)) and 'master_data_ui' not in idx
       and not (WEB / 'master_data_ui.js').exists() and not (WEB / 'master_data_ui.css').exists())
-check('the journey toolbar is not on the Master List page', '#bmActiveFilters,.controlbar){display:none!important}' in read('bm_nav_1c50.css') and 'bm_nav_1c50.css?v=1C53' in idx)
+check('the journey toolbar is not on the Master List page', '#bmActiveFilters,.controlbar){display:none!important}' in read('bm_nav_1c50.css') and bool(re.search(r'bm_nav_1c50\.css\?v=1C5[3-9]', idx)))
 rv = read('request_view.js')
 check('Request has Requests | Quote records, and the hidden one is really hidden', 'data-rq="records"' in rv and '#trApp[hidden]' in rv and '#qrApp[hidden]' in rv)
 qr = read('quote_records.js')

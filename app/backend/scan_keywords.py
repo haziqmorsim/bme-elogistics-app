@@ -234,10 +234,34 @@ def _route_fill(doc):
         doc['origin'] = origins.most_common(1)[0][0]
 
 
-def apply(scan):
+# 1C54: the code a supplier already has in Journey, when the scanner's own name for it differs (the ledger's code wins)
+LEDGER_CODES = {'CARELINK': ('CLC', 'CARELINK'), 'FM GLOBAL': ('FM', 'FMG', 'FM GLOBAL')}
+
+
+def ledger_code(short, full, known):
+    """The supplier code to use: the scanner's code when Journey already uses it (or nothing is known), else the code
+    Journey uses for the same supplier (only the listed aliases — never a guess from initials, which could merge two
+    different suppliers)."""
+    short = str(short or '').strip()
+    known = {str(k).strip().upper() for k in known or () if str(k).strip()}
+    if not short or not known or short.upper() in known:
+        return short
+    for code in LEDGER_CODES.get(short.upper(), ()):
+        if code in known:
+            return code
+    return short
+
+
+def apply(scan, known_suppliers=None):
     """Fill / correct the key fields of every invoice of a scan result in place; returns the number of fields set."""
     docs = [d for d in scan.get('invoices') or [] if isinstance(d, dict)]
     n = 0
+    for d in docs:
+        code = ledger_code(d.get('supplierShort'), d.get('supplier'), known_suppliers)
+        if code and code != d.get('supplierShort'):
+            d.setdefault('ocrWarnings', []).append('Supplier code %s as already used in Journey (scanned as %s)' % (code, d.get('supplierShort')))
+            d['supplierShort'] = code
+            n += 1
     for d in docs:
         try:
             for key in ('origin', 'dest'):

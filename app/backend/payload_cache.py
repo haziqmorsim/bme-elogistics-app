@@ -8,14 +8,50 @@ server process. Each write in the app changes updated_at (or the payload's lengt
 import threading
 
 _CACHE = {}          # (table, id) -> (updated_at, length, payload text)
+_LISTS = {}          # (table, where, params, order, limit) -> (fingerprint, payload texts)  — 1C54
 _LOCK = threading.Lock()
 _TABLES = {'bm_invoice_verifications', 'quotation_documents'}
 
 
+def _fingerprint(conn, table, where, params):
+    """1C54: one short text that changes whenever a matching row is added, changed or removed (md5 of every row's id,
+    updated_at and payload length, worked out by the database) — about 40 bytes instead of every row's keys."""
+    try:
+        import snapshots
+        # only the app's own PostgreSQL connection (Supabase); any other connection keeps the plain path
+        if not snapshots.enabled() or type(conn).__name__ != '_PGConnection':
+            return None
+        row = conn.execute("SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || LENGTH(payload), ',' ORDER BY id), '')) || ':' || COUNT(*) FROM %s"
+                           % table + (' WHERE ' + where if where else ''), tuple(params)).fetchone()
+    except Exception:   # noqa: BLE001 — the plain path still works
+        return None
+    return str(row[0]) if row and row[0] else None
+
+
 def payloads(conn, table, where='', params=(), order='', limit=None):
-    """Payload texts of the matching rows, in order — like 'SELECT payload FROM table WHERE … ORDER BY … LIMIT …'."""
+    """Payload texts of the matching rows, in order — like 'SELECT payload FROM table WHERE … ORDER BY … LIMIT …'.
+    1C54: when nothing in those rows changed since this server last read them, not even their keys are read again
+    (the lists, the waiting-for-you badge and the overview call this every few minutes in every open tab)."""
     if table not in _TABLES:
         raise ValueError('table')
+    key = (table, where, tuple(params), order, limit)
+    stamp = _fingerprint(conn, table, where, params)
+    if stamp:
+        with _LOCK:
+            hit = _LISTS.get(key)
+            if hit and hit[0] == stamp:
+                return list(hit[1])
+    out = _payloads(conn, table, where, params, order, limit)
+    if stamp:
+        with _LOCK:
+            _LISTS[key] = (stamp, list(out))
+            if len(_LISTS) > 400:      # one entry per list shape — a review's own list (quote_id=…) adds one each
+                for k in list(_LISTS)[:100]:
+                    _LISTS.pop(k, None)
+    return out
+
+
+def _payloads(conn, table, where='', params=(), order='', limit=None):
     sql = 'SELECT id,updated_at,LENGTH(payload) FROM %s' % table + (' WHERE ' + where if where else '') + \
           (' ORDER BY ' + order if order else '') + (' LIMIT %d' % int(limit) if limit else '')
     keys = conn.execute(sql, tuple(params)).fetchall()

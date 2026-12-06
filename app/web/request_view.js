@@ -15,7 +15,7 @@ root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)re
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}#requestView #trApp[hidden],#requestView #qrApp[hidden]{display:none!important}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C53';let loading=null;
+const V='1C54';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{

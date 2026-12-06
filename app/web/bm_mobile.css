@@ -64,6 +64,8 @@
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="workorder"]:not(.bm-access-denied):not([disabled]){flex-basis:74px!important;min-width:74px!important}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls .bm-account-user{display:none!important}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls>a,html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls>button{width:38px!important;height:38px!important;margin:0!important}
+  /* 1C54: icons only on the phone bar, also when the menu was left open on a wide screen ("My Profile" / "Log out" overlapped) */
+  html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls .bm-account-label{display:none!important}
 
   /* header */
   .topbar{left:0!important;margin-left:0!important;padding:8px 12px!important;padding-top:calc(8px + env(safe-area-inset-top,0px))!important;gap:8px!important;min-height:0!important}

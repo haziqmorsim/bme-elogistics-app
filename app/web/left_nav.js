@@ -111,7 +111,6 @@
  };
  setCollapsed(minimized);
  toggle.addEventListener('click',()=>setCollapsed(!minimized));
- const NAV_NUM={journey:'01',quotation:'02',verification:'03',supplier:'04',insights:'05',table:'06',invoice:'07',land:'08',master:'09',manage:'10',packing:'12',request:'13',workorder:'14'};
  function decorate(){
   nav.querySelectorAll('.viewtab[data-view]').forEach(tab=>{
    const value=tab.dataset.view;
@@ -122,7 +121,6 @@
     const ico=document.createElement('span');ico.className='bm-nav-ico';ico.innerHTML=iconMap[value]||iconMap.master;ico.setAttribute('aria-hidden','true');
     const title=document.createElement('span');title.className='bm-nav-text';title.textContent=name||value;
     tab.append(ico,title);tab.title=name||value;tab.setAttribute('aria-label',name||value);
-    if(NAV_NUM[value])tab.dataset.num=NAV_NUM[value];   // 1C50: the page's module number, shown small at the right of the menu
    }
   });
  }
@@ -132,9 +130,11 @@
  // V81: keep modules invisible until the signed-in user's permission map arrives.
  document.body.classList.add('bm-nav-permissions-pending');
  const menuGroups=[
-  {id:'workspace',name:'WORKSPACE',items:['quotation','request','workorder','verification','journey','supplier','packing'],hint:'Daily operations'},
-  {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice','land'],hint:'Costs and evidence'},
-  {id:'admin',name:'TOOLS & ADMIN',items:['manage','master'],hint:'Configuration'},
+  // 1C54: fewer entries — Supplier Quotes is opened from Request → Quote records (one place for supplier rates),
+  // the Excel import sits with the other tools
+  {id:'workspace',name:'WORKSPACE',items:['quotation','request','workorder','verification','journey','packing','supplier'],hint:'Daily operations'},
+  {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice'],hint:'Costs and evidence'},
+  {id:'admin',name:'TOOLS & ADMIN',items:['land','manage','master'],hint:'Import and configuration'},
   {id:'other',name:'MORE',items:[],hint:'Additional pages'}
  ];
  const groupByView=new Map(menuGroups.flatMap(g=>g.items.map(v=>[v,g.id])));

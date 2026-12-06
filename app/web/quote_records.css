@@ -97,3 +97,7 @@ html body #requestView:not(#tr1):not(#tr2) .qr-app :is(.qr-f select,.qr-tools se
 .qr-app .qr-chip:hover{border-color:var(--qr);background:color-mix(in srgb,var(--qr) 8%,transparent)}
 html[data-theme="dark"] .qr-app .qr-chip{background:#0f172a;border-color:#334155}
 .qr-app .qr-back{margin:0 0 10px}
+
+/* 1C54: the head's buttons side by side (the supplier form link next to + New quote record) */
+.qr-head-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.qr-btn.ghost{background:transparent;border:1px solid color-mix(in srgb,currentColor 22%,transparent);box-shadow:none}

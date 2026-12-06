@@ -64,10 +64,12 @@
   function render() {
     if (!host) return;
     const counts = st => S.list.filter(x => x.state === st && (!S.route || routeKey(x) === S.route)).length;
+    // 1C54: the supplier form (rates suppliers send in themselves) and older supplier uploads — one place for supplier rates
+    const supplierFormLink = () => { try { const t = document.querySelector('.viewtab[data-view="supplier"]'); return t && !t.hidden && !t.classList.contains('bm-no-access') ? '<button type="button" class="qr-btn ghost" data-qa="supplierform" title="Supplier Quotes: submissions from the supplier form and older uploads">Supplier form submissions ↗</button>' : ''; } catch (_) { return ''; } };
     const list = shown();
     host.innerHTML = `<div class="qr-head"><div><span class="qr-eyebrow">Supplier rates per route</span><h2>Quote records</h2>
       <p>Write the supplier, pick the From → To route and scan the supplier's quotation — its rates are kept here. A request for the same route compares every supplier with a valid record (trips × vehicles × rate).</p></div>
-      <button type="button" class="qr-btn primary" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button></div>
+      <div class="qr-head-actions">${supplierFormLink()}<button type="button" class="qr-btn primary" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button></div></div>
       <div class="qr-tools"><div class="qr-seg" role="group" aria-label="Show">${[['Valid', 'Valid'], ['Expired', 'Expired'], ['Withdrawn', 'Withdrawn'], ['', 'All']].map(([v, t]) => `<button type="button" data-qf="${v}" aria-pressed="${S.filter === v}">${t}${v ? ` <b>${counts(v)}</b>` : ''}</button>`).join('')}</div>
       <select data-qroute aria-label="Route"><option value="">All routes</option>${routes().map(r => `<option value="${esc(r.key)}" ${S.route === r.key ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
       <input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, QR no., quotation no., vehicle…" aria-label="Search quote records"></div>
@@ -227,6 +229,7 @@
       if (d.qopen) { S.cur = S.list.find(x => x.id === d.qopen) || null; S.form = null; render(); return; }
       if (d.qf !== undefined) { S.filter = d.qf; render(); return; }
       if (d.qrm !== undefined) { readForm(); S.form.lines.splice(+d.qrm, 1); render(); return; }
+      if (d.qa === 'supplierform') { try { if (window.BMRequestView) BMRequestView.hide(); } catch (_) { } if (window.chooseView) chooseView('supplier'); return; }
       act(d.qa);
     });
     host.addEventListener('change', e => {

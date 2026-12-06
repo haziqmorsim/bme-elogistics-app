@@ -183,7 +183,7 @@ check('requests can be opened from outside', 'open:id=>' in read('trip_requests.
 # ── side menu, module colours, quotation row actions ──────────────────────────────────────────────────────────────
 nav = read('left_nav.js')
 check('menu head with brand mark', 'bm-brand-mark' in nav and 'Logistics workspace' in nav)
-check('menu numbers match the module numbers', "workorder:'14'" in nav and "request:'13'" in nav and 'tab.dataset.num=NAV_NUM[value]' in nav)
+check('1C54: no module numbers in the menu (decoration only)', 'NAV_NUM' not in nav and 'tab.dataset.num' not in nav)
 css = read('bm_nav_1c50.css')
 check('menu styles outrank the older skins (four IDs)', '#bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu' in css)
 check('hidden and folded items stay hidden', ':is([hidden],.bm-access-denied,.bm-group-hidden)' in css)
@@ -193,8 +193,8 @@ check('page chip and page head take the module colour', '.bm-x-page i{background
 check('reduced motion respected', 'prefers-reduced-motion' in css)
 idx = read('index.html')
 check('menu stylesheet loaded after the phone styles', idx.index('bm_mobile.css?v=') < idx.index('bm_nav_1c50.css?v='))
-for f in ('left_nav.js?v=1C50', 'bm_intro.js?v=1C50', 'bm3d_diorama.js?v=1C50', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):
-    check('fresh copy of ' + f.split('?')[0], f in idx)
+for f in ('left_nav.js?v=1C5', 'bm_intro.js?v=1C50', 'bm3d_diorama.js?v=1C50', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):
+    check('fresh copy of ' + f.split('?')[0], f in idx)   # 1C54: left_nav.js changed again (1C5x)
 qw = read('quotation_workbench.js')
 check('quotation row: icon buttons keep their words for screen readers', 'QA_ICON' in qw and 'class="qa-l">Duplicate</span>' in qw and 'class="qa-l">Delete</span>' in qw and 'title="Delete"' in qw)
 check('quotation row: duplicating shows its words', "lab.textContent='Duplicating…'" in qw and "b.classList.add('busy')" in qw)

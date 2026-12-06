@@ -183,7 +183,30 @@ def _skeleton(sections, supplier_ids):
 SUMMARY_TABLE = 'CREATE TABLE IF NOT EXISTS bm_quote_template_summaries (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, summary TEXT NOT NULL)'
 
 
+_INDEX = {'fp': None, 'text': None}     # 1C54: the last index built and the quotations' fingerprint it was built from
+
+
 def template_index():
+    """1C54: when no quotation changed since the last call, the same index comes back without reading the quotations'
+    keys again (one short fingerprint instead)."""
+    fp = None
+    with quotation_board._connect() as conn:
+        try:
+            import payload_cache
+            fp = payload_cache._fingerprint(conn, 'quotation_documents', '', ())
+        except Exception:   # noqa: BLE001
+            fp = None
+    with _LOCK:
+        if fp and _INDEX['fp'] == fp and _INDEX['text']:
+            return json.loads(_INDEX['text'])
+    value = _template_index()
+    if fp:
+        with _LOCK:
+            _INDEX.update(fp=fp, text=json.dumps(value, ensure_ascii=False, separators=(',', ':')))
+    return value
+
+
+def _template_index():
     with quotation_board._connect() as conn:
         stamps = conn.execute('SELECT id, updated_at FROM quotation_documents').fetchall()
         live = {str(i): u for i, u in stamps}

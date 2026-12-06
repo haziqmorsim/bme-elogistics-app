@@ -206,3 +206,10 @@ html:not(#zb1):not(#zb2):not(#zb3):not(#zb4) body #tableResults table.explore-ta
 /* 1C51 · the Data table shows the invoice and the NET of each fee line */
 html body #tableResults table.explore-table :is(th,td).num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 html body #tableResults table.explore-table .bm-inv{opacity:.85;white-space:nowrap}
+
+/* 1C54 · less on the screen: Supplier Quotes opens from Request → Quote records (one place for supplier rates);
+   no numbers next to the page names, no ticking clock in the page heading */
+html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab[data-view="supplier"]{display:none!important}
+html body .workspace-heading .workspace-hint:empty{display:none!important}
+/* Request and Work Orders have their own title, figures and buttons right below: the shared heading said the same twice */
+html body:is([data-bm-view="request"],[data-bm-view="workorder"]) .workspace-heading{display:none!important}

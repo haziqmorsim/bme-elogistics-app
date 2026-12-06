@@ -21,7 +21,6 @@ const META={
 };
 const $=s=>document.querySelector(s);
 function view(){return document.body.dataset.bmView||($('#bmSideMenu .viewtab.active[data-view]')?.dataset.view)||'journey';}
-function clock(){const d=new Date(),p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());}
 let last='';
 function paint(){
   const head=$('.workspace-heading');if(!head)return;
@@ -31,21 +30,18 @@ function paint(){
     last=v;
     let eb=box.querySelector('.eyebrow');
     if(!eb){eb=document.createElement('span');eb.className='eyebrow';box.prepend(eb);}
-    eb.textContent='MODULE '+m[0]+' · '+m[1];
+    eb.textContent=m[1];   // 1C54: the page name only
     let ds=box.querySelector('.bmq-desc');
     if(!ds){ds=document.createElement('p');ds.className='bmq-desc';box.append(ds);}
     ds.textContent=m[2];ds.hidden=!m[2];
   }
-  let hint=head.querySelector('.workspace-hint');
-  if(!hint){hint=document.createElement('span');hint.className='workspace-hint';head.append(hint);}
-  if(!hint.querySelector('.bmq-clock')){hint.innerHTML='<span class="bmq-live">LIVE</span><span class="bmq-sep"></span><span>SYS <b class="bmq-clock"></b></span>';}
-  hint.querySelector('.bmq-clock').textContent=clock();
+  // 1C54: the ticking "LIVE · SYS 21:07:26" clock is gone (it repainted the page every second for nothing)
+  head.querySelectorAll('.workspace-hint').forEach(x=>x.remove());
 }
 function start(){
   paint();
   new MutationObserver(()=>paint()).observe(document.body,{attributes:true,attributeFilter:['data-bm-view']});
   document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-view]'))setTimeout(paint,60);},true);
-  setInterval(()=>{if(!document.hidden)paint();},1000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();

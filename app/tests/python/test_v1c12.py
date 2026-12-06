@@ -83,8 +83,8 @@ check('the map falls back to the flat land when terrain cannot be built', re.sea
 check('pillars, hexes and the origin stand on the terrain', 'st.hAt(c.p[0],c.p[1])' in ins and 'st.hAt(x,z)' in ins and 'oy=lift(o[0],o[1],0)' in ins)
 
 css, qh, qj, vh = read('web/bm_v1c_pages.css'), read('web/quotation_workbench.html'), read('web/quotation_workbench.js'), read('web/invoice_verification.html')
-check('Quotation and AI Verification share one page head', 'class="page-head bm-mhead"' in qh and 'Module 02 · Quotation' in qh
-      and 'class="vx-top bm-mhead"' in vh and 'Module 03 · AI Verification' in vh and '.bm-mhead-eb::before' in css)
+check('Quotation and AI Verification share one page head', 'class="page-head bm-mhead"' in qh and '<span class="bm-mhead-eb">Quotation</span>' in qh
+      and 'class="vx-top bm-mhead"' in vh and '<span class="bm-mhead-eb">AI Verification</span>' in vh and '.bm-mhead-eb::before' in css)
 check('Quotation carries the figure ribbon (quotations by status, one click filters)', 'id="quoteKpis"' in qh and 'function paintQuoteKpis()' in qj and 'paintQuoteKpis();' in qj)
 check('one card and figure-tile style on both pages', '.bm-ribbon>button::before' in css and '.vx-kpi::before{left:16px!important;top:0!important' in css
       and '.vx-flow-card .vx-node::before' in css)

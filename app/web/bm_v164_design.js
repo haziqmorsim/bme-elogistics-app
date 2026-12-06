@@ -2,9 +2,8 @@
    Adds the module number used by the header numeral / page chip and a soft pointer spotlight
    on glass panels. Never touches data, filters, permissions or requests. */
 (()=>{'use strict';
-const NUM={journey:'01',quotation:'02',verification:'03',supplier:'04',insights:'05',table:'06',invoice:'07',land:'08',master:'09',manage:'10',assistant:'11',packing:'12',request:'13',workorder:'14'};
 const view=()=>document.body.dataset.bmView||'journey';
-function paint(){const n=NUM[view()]||'';
+function paint(){const n='';   // 1C54: no module numbers (the big numeral and the chip number were decoration only)
   const h=document.querySelector('.workspace-heading');if(h&&h.dataset.bmNum!==n)h.dataset.bmNum=n;
   const pg=document.querySelector('header.topbar .bm-x-page');if(pg&&pg.dataset.num!==n)pg.dataset.num=n}
 const SPOT='aside#filterPanel.filters,section.featurepanel,.invoice-workbench,.land-dashboard,.analytics-hero,.ai-hero,.sw-hero,.iw-intro,.taxonomy-panel,.bm-insight-box,.workspace>section.main';

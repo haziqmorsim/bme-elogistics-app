@@ -36,7 +36,7 @@ check('no Ask AI tab, page script or stylesheet any more', 'data-view="assistant
       and not (APP / 'web' / 'ai_widget.js').exists() and not (APP / 'web' / 'web_answer_ui.css').exists())
 check('anything that still asks for the old page opens the chat', "if(view==='assistant'){window.BMBuddy?.open();return;}" in idx
       and "if(m[1]==='chat'||m[1]==='assistant')" in read('web/bm_pwa.js'))
-check('the menu no longer lists Ask AI', "items:['manage','master'],hint:'Configuration'" in read('web/left_nav.js'))
+check('the menu no longer lists Ask AI', "'assistant'" not in read('web/left_nav.js').split('const menuGroups=[')[1].split('];')[0])   # 1C54: tools = land, manage, master
 mani = json.loads(read('web/manifest.webmanifest'))
 check('the app shortcut "Ask Ollie" opens the chat', any(s['name'] == 'Ask Ollie' and s['url'].endswith('#open=view:chat') for s in mani['shortcuts'])
       and not any(s['name'] == 'Ask AI' for s in mani['shortcuts']))

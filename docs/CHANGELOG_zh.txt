@@ -619,7 +619,7 @@ Finalize 之后不能改；要修改请 Duplicate 成新版本。
      不清楚的页面系统会用第二种方式再读一次，取比较清楚的那一次。
 3. COO 批准后，Manager / COO / Admin 按 Review & add to Journey → Confirm & add fees。
    同一张发票重复按不会重复加入；任何一行不合格整张保持 pending。
-4. Supplier Quotes：上传供应商报价 PDF / Excel（V1C：也可以是旧 .xls、Outlook 邮件 .msg、或报价的照片 / 截图），
+4. Supplier Quotes（1C54 起从 Request → Quote records 右上角 "Supplier form submissions ↗" 打开）：上传供应商报价 PDF / Excel（V1C：也可以是旧 .xls、Outlook 邮件 .msg、或报价的照片 / 截图），
    核对每一行后提交。邮件里每个附件（PDF / Excel / 图片）各变成一份草稿，logo 小图自动跳过；
    原始文件（含图片、邮件）保存在提交记录里，审核时可以再打开。同一份报价重复提交会被挡下。
    批准后报价留在 Supplier Quotes，不会写进 Journey（V1C：Journey 只放真正的发票 ACTUAL）。
@@ -1391,6 +1391,25 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 54 版（1C54）——画面更简洁、Supabase 用量再降、扫描的供应商代码跟 Journey 一样、手机底部修好：
+         - 拿掉 / 收起来的东西（资料一样都没有删）：
+           · 左边菜单：每一页旁边的号码（02、13、14…）拿掉；"Excel Import Center" 移到 TOOLS & ADMIN；
+             "Supplier Quotes" 跟 Request → Quote records 重复（都是上传供应商报价），所以不再单独放在菜单，
+             要看供应商从表格交来的报价：Request → Quote records 右上角按 "Supplier form submissions ↗"。
+           · 每一页的标题：拿掉 "MODULE 0X ·"、背景的大号码、每秒跳一次的 "LIVE · SYS 时钟"（白白让电脑每秒重画）、
+             "Explore · Filter · Inspect" 标签；最上面的 "OPERATIONS WORKSPACE" 标签也拿掉。
+           · Request 和 Work Orders 以前标题和说明讲两次（外面一次、里面一次），现在只留里面有数字和按钮的那个。
+         - 修好：手机上如果这个浏览器以前在宽画面把菜单打开过，底部的 "My Profile" / "Log out" 字会跟图示叠在一起；
+           现在手机底部只显示图示。
+         - 扫描：发票的 Supplier code 会用 Journey 里已经在用的代码（例如扫描认出 CARELINK，Journey 一直用 CLC，就用 CLC，
+           并写一行说明），同一个供应商不会在 Insights 和清单里分成两个名字。只用列好的对照，不会用缩写去猜
+           （避免把两个不同的供应商合在一起）。测试包的供应商：94% → 100%。
+         - Supabase 用量：AI Verification 的列表、等你处理的数字（每 3 分钟问一次）和 Quotation 的模板清单，
+           资料没有改变时只读一个很短的指纹（约 40 字节），不再每次读每一笔的 key。
+         - OCR 速度和用量量过：每页约 13 CPU 秒，两个 CPU 一起读约 7–8 秒一页；读取的次数没有再减，
+           因为试过少读一次会读错发票号码和日期——准确第一。
+         - 测试：新的 test_v1c54.py（只用假资料）；旧测试跟着更新；全部 117 个测试档案通过；
+           4 个角色 × 浅色 / 深色 × 电脑 / 手机，每一页都打开检查过，没有错误。
        · 第 53 版（1C53）——Master List 拿掉、Request / Quote records / Quotation / Work Orders 更顺手、OCR 关键字全面加强、COO Review 一眼看到、Vercel 和 Supabase 用量：
          - Master List（项目 + From → To 路线）拿掉了：Request 和 Quote record 的 From / To 直接打或从地点提示选（有地图和路程），
            Project 直接打（会提示以前用过的）。同一条路线的 Quote records 照样自动找到（名字一样，或地图上的点在 3 km 以内）。
