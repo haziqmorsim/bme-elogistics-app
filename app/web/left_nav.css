@@ -274,14 +274,17 @@ body.bm-left-nav-ready:not(.bm-nav-minimized){padding-left:var(--bm-nav-width)!i
 #bmSideMenu .bm-group-caption{display:block!important;min-width:0!important;max-width:100%!important;white-space:nowrap!important;overflow:visible!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none!important;line-height:1.25!important;font-size:10px!important;letter-spacing:.02em!important;font-weight:800!important}
 #bmSideMenu .bm-group-chevron{display:flex!important;width:16px!important;min-width:16px!important;justify-content:center!important;align-items:center!important;margin:0!important;line-height:1!important}
 #bmSideMenu .viewtabs > .viewtab{min-width:0!important;max-width:100%!important;box-sizing:border-box!important;flex:0 0 auto!important}
-#bmSideMenu .viewtabs > .bm-nav-group-head[data-group="workspace"]{order:10!important}
-#bmSideMenu .viewtabs > .viewtab[data-view="quotation"]{order:11!important}
-#bmSideMenu .viewtabs > .viewtab[data-view="request"]{order:11!important}   /* 1C37: inside WORKSPACE, under Quotation */
-#bmSideMenu .viewtabs > .viewtab[data-view="workorder"]{order:11!important}
-#bmSideMenu .viewtabs > .viewtab[data-view="verification"]{order:12!important}
-#bmSideMenu .viewtabs > .viewtab[data-view="journey"]{order:13!important}
-#bmSideMenu .viewtabs > .viewtab[data-view="supplier"]{order:14!important}
-#bmSideMenu .viewtabs > .viewtab[data-view="packing"]{order:15!important}
+#bmSideMenu .viewtabs > .bm-nav-group-head[data-group="workspace"]{order:10!important}   /* 1C59: Procurement › Quotation, AI Verification, Request · Shipping › Work Orders, Packing List, Deliveries */
+#bmSideMenu .viewtabs > .viewtab[data-view="quotation"]{order:12!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="request"]{order:14!important}   /* 1C37: inside WORKSPACE, under Quotation */
+#bmSideMenu .viewtabs > .viewtab[data-view="workorder"]{order:17!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="delivery"]{order:19!important}   /* 1C59: under Work Order */
+#bmSideMenu .viewtabs > .bm-nav-sub-head[data-sub="quote"]{order:11!important}
+#bmSideMenu .viewtabs > .bm-nav-sub-head[data-sub="wo"]{order:16!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="verification"]{order:13!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="journey"]{order:20!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="supplier"]{order:15!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="packing"]{order:18!important}
 #bmSideMenu .viewtabs > .bm-nav-group-head[data-group="data"]{order:20!important}
 #bmSideMenu .viewtabs > .viewtab[data-view="insights"]{order:21!important}
 #bmSideMenu .viewtabs > .viewtab[data-view="table"]{order:22!important}

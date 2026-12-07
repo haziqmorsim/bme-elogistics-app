@@ -15,7 +15,7 @@
 const num=s=>Number(String(s).replace(/,/g,''));
 const FT=/(\d{1,2}(?:\.\d)?)\s*(?:-\s*)?(?:ft\b|feet\b|foot\b|fts\b|'(?!\s*s\b)|’|′)/i;
 const MTR=/(?<![\d.])(\d{1,2}(?:\.\d)?)\s*(?:m|meter|metre|meters|metres)\b(?!\s*(?:3|³))/i;
-const TN=/(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt)(?![a-z])/i;
+const TN=/(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt|tan)(?![a-z])/i;
 const CONT=/(?<![\d.])(20|40|45)\s*(?:['’′]|ft\b|feet\b)?\s*-?\s*(gp|dc|dv|hc|hq|rf|reefer|ot|open\s*top|fr|flat\s*rack|iso\s*tank|tank|container|ctnr|cntr|box)\b/i;
 const KINDS=[
  ['hiab',/\b(hiab|lorry\s*(?:with\s*)?crane|crane\s*lorry|boom\s*truck|truck\s*(?:mounted\s*)?crane|self[\s-]*loader)\b/i,'lorry crane (HIAB)'],
@@ -28,6 +28,7 @@ const KINDS=[
  ['tipper',/\btipper\b|\bdump\s*truck\b/i,'tipper'],
  ['reefer',/\breefer\b|\brefrigerated\b|\bchiller\s*(?:lorry|truck)\b/i,'refrigerated'],
  ['primemover',/\bprime\s*-?\s*mover\b|\btractor\s*head\b|\bhaulier\b/i,'prime mover'],
+ ['highfence',/\bhigh\s*-?\s*(?:fence[ds]?|side[ds]?|sided)\b|\bpagar\s*tinggi\b/i,'high fence lorry'],   // 1C59: a lorry with high side fences — not an open lorry
  ['flatbed',/\bflat\s*-?\s*bed\b|\bflatbed\b|\bflat\s*deck\b|\bopen\s*(?:trailer|deck)\b/i,'flatbed'],
  ['trailer',/\b(?:semi[\s-]*)?trailer\b|\bextendable\b/i,'trailer'],
  ['van',/\bvan\b/i,'van'],
@@ -35,7 +36,7 @@ const KINDS=[
 ];
 const KIND_LABEL=Object.fromEntries(KINDS.map(k=>[k[0],k[2]]));
 // one family for road haulage: a 40ft lorry, a 40ft flatbed and a prime mover with a 40ft trailer do the same job
-const ROAD=new Set(['lorry','flatbed','trailer','primemover','']);
+const ROAD=new Set(['lorry','flatbed','trailer','primemover','highfence','']);
 const STOP=new Set(['the','and','of','a','for','to','from','with','per','trip','rate','rm','myr','price','charge','charges','transport','transportation','delivery','haulage','one','way','below','under','up','max','min','sdn','bhd']);
 const words=s=>String(s||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(w=>w&&w.length>1&&!STOP.has(w)&&!/^\d+(t|ft|m)?$/.test(w));
 function parse(text){
@@ -59,6 +60,8 @@ function parse(text){
 const key=sp=>[sp.kind||'',sp.tonnes??'',sp.feet??'',sp.container||'',sp.wheels??'',sp.axles??''].join('|');
 function sameKind(a,b){
   if(a===b)return 0;
+  if(a==='highfence')return null;                 // 1C59: a high fence lorry asked — an open lorry or a flatbed is not it
+  if((a==='lorry'||a==='')&&(b==='curtain'||b==='boxvan'))return 5;   // 1C59: a plain lorry asked — a curtain sider or a box van carries it too
   if(ROAD.has(a)&&ROAD.has(b))return a==='lorry'||a===''?(b==='primemover'?3:0):5;   // lorry ≈ flatbed ≈ trailer ≈ prime mover
   if((a==='boxvan'&&b==='van')||(a==='van'&&b==='boxvan'))return 5;
   if((a==='container'&&b==='primemover')||(a==='primemover'&&b==='container'))return 10;

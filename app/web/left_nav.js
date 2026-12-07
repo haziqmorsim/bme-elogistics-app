@@ -46,6 +46,7 @@
  }
 
  const iconMap={
+   delivery:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 15.5V7.5c0-.6.4-1 1-1h9c.6 0 1 .4 1 1v8"></path><path d="M13.5 10h3.4l2.6 3v2.5"></path><circle cx="6.5" cy="17" r="1.6"></circle><circle cx="16.5" cy="17" r="1.6"></circle><path d="M5.5 11.5l1.6 1.6 3-3"></path></svg>`,
    workorder:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"></path><path d="M3.5 8.5 6 11"></path></svg>`,
    request:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V7.8c0-.7.6-1.3 1.3-1.3h9.4c.7 0 1.3.6 1.3 1.3v8.7"></path><path d="M15 10h3.2l2.8 3.3v3.2h-6"></path><circle cx="7" cy="17.5" r="1.8"></circle><circle cx="17" cy="17.5" r="1.8"></circle><path d="M6.5 10.5h5M6.5 13h3"></path></svg>`,
    packing:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9Z"></path><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"></path><path d="m7.8 5.3 8.4 4.5"></path></svg>`,
@@ -132,11 +133,27 @@
  const menuGroups=[
   // 1C54: Supplier Quotes is opened from Request → Quote records (one place for supplier rates)
   // 1C55: Excel Import Center back under DATA & ANALYSIS (it brings data in)
-  {id:'workspace',name:'WORKSPACE',items:['quotation','request','workorder','verification','journey','packing','supplier'],hint:'Daily operations'},
+  {id:'workspace',name:'WORKSPACE',items:['quotation','request','verification','supplier','workorder','delivery','packing','journey'],hint:'Daily operations'},
   {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice','land'],hint:'Costs and evidence'},
   {id:'admin',name:'TOOLS & ADMIN',items:['manage','master'],hint:'Configuration'},
   {id:'other',name:'MORE',items:[],hint:'Additional pages'}
  ];
+ // 1C59: two families of pages under a heading of their own, drawn as a small tree (open menu, computer):
+ //   Procurement › Quotation, AI Verification, Request   ·   Shipping › Work Orders, Packing List, Deliveries
+ const navTree={quote:['quotation','verification','request'],wo:['workorder','packing','delivery']};   // Supplier Quotes opens from Request
+ const subNames={quote:'Procurement',wo:'Shipping'},subHints={quote:'Quotation, AI Verification, Request',wo:'Work Orders, Packing List, Deliveries'};
+ const subSvg={quote:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.4 6.4a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.6"/></svg>',
+  wo:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9M7.5 5.2l9 4.6"/></svg>'};
+ const subKey='bm_nav_subs_v1';let subPrefs={quote:true,wo:true};
+ try{const v=JSON.parse(localStorage.getItem(subKey)||'null');if(v&&typeof v==='object')for(const k in subPrefs)if(typeof v[k]==='boolean')subPrefs[k]=v[k]}catch(_){}
+ const subHeads=new Map();
+ // the tree is drawn only in the open menu on a computer; the narrow rail and the phone bar show every page as before
+ const treeOn=()=>window.innerWidth>820&&!document.body.classList.contains('bm-nav-minimized');
+ // 1C59d: folding works on a computer in both the open menu and the narrow rail (the rail shows the two group tiles;
+ // a click opens a small menu of their pages). The phone bar keeps every page.
+ const foldOn=()=>window.innerWidth>820;
+ const railOn=()=>foldOn()&&document.body.classList.contains('bm-nav-minimized');
+ const subOf=view=>Object.keys(navTree).find(k=>navTree[k].includes(view));
  const groupByView=new Map(menuGroups.flatMap(g=>g.items.map(v=>[v,g.id])));
  const savedGroupKey='bm_nav_groups_v83';
  let groupPrefs={workspace:true,data:false,admin:false,other:false};
@@ -160,12 +177,18 @@
     head=document.createElement('button');head.type='button';head.className='bm-nav-group-head';
     head.dataset.group=g.id;head.innerHTML=groupIcon(g.id)+'<span class="bm-group-caption"></span><span class="bm-group-chevron" aria-hidden="true">⌄</span>';
     head.querySelector('.bm-group-caption').textContent=g.name;
-    head.title=g.name+' · '+g.hint;
+    head.title=g.name+' · '+g.hint+' — click to fold or unfold';
     head.setAttribute('aria-label',g.name);
     head.addEventListener('click',()=>{groupPrefs[g.id]=!groupPrefs[g.id];persistGroups();syncGroups()});
     groupHeads.set(g.id,head);
    }
   }
+  for(const k of Object.keys(navTree)){if(subHeads.has(k))continue;
+   const h=document.createElement('button');h.type='button';h.className='bm-nav-sub-head';h.dataset.sub=k;
+   h.innerHTML='<span class="bm-nav-ico" aria-hidden="true">'+subSvg[k]+'</span><span class="bm-nav-text"></span><span class="bm-sub-chevron" aria-hidden="true">⌄</span>';
+   h.querySelector('.bm-nav-text').textContent=subNames[k];h.title=subNames[k]+' · '+subHints[k];h.setAttribute('aria-label',subNames[k]);
+   h.addEventListener('click',()=>{if(railOn())return openFly(k);setSub(k,!subPrefs[k])});
+   subHeads.set(k,h)}
   const tabs=Array.from(nav.querySelectorAll(':scope > .viewtab[data-view]'));
   for(const tab of tabs){tab.dataset.bmGroup=groupByView.get(tab.dataset.view)||'other'};
   // Assemble in one pass, but do not reparent tabs inside wrappers.
@@ -176,14 +199,30 @@
    head.hidden=items.every(tab=>tab.classList.contains('bm-access-denied'));
    head.setAttribute('aria-expanded',String(!!groupPrefs[g.id]));
    ordered.push(head,...items);
+   if(g.id==='workspace')ordered.push(...subHeads.values());
    for(const tab of items){
-    tab.classList.toggle('bm-group-hidden',!groupPrefs[g.id]||tab.classList.contains('bm-access-denied'));
-    tab.setAttribute('aria-hidden',String(!groupPrefs[g.id]||tab.classList.contains('bm-access-denied')));
-    tab.tabIndex=groupPrefs[g.id]&&!tab.classList.contains('bm-access-denied')?0:-1;
+    // 1C59d: a folded group (or Procurement / Shipping) keeps only the page in use — it no longer opens itself again
+    const sub=subOf(tab.dataset.view),here=tab.classList.contains('active');
+    const off=tab.classList.contains('bm-access-denied')||(!here&&(!groupPrefs[g.id]||(foldOn()&&sub&&!subPrefs[sub])));
+    tab.classList.toggle('bm-group-hidden',!!off);
+    tab.setAttribute('aria-hidden',String(!!off));
+    tab.tabIndex=off?-1:0;
    }
   }
   const current=Array.from(nav.children);
   if(current.length!==ordered.length||ordered.some((element,i)=>current[i]!==element))nav.replaceChildren(...ordered);
+  const usable=t=>t&&!t.hidden&&!t.classList.contains('bm-access-denied');
+  const byView=new Map(tabs.map(t=>[t.dataset.view,t]));
+  for(const [k,kids] of Object.entries(navTree)){
+   const h=subHeads.get(k),all=kids.map(v=>byView.get(v)).filter(usable),shown=all.filter(t=>!t.classList.contains('bm-group-hidden'));
+   h.hidden=!all.length||!groupPrefs.workspace||!foldOn();h.classList.toggle('bm-group-hidden',h.hidden);h.setAttribute('aria-expanded',String(!!subPrefs[k]));
+   if(railOn()){h.setAttribute('aria-haspopup','menu');h.title=subNames[k]+' — '+subHints[k]}else{h.removeAttribute('aria-haspopup');h.title=subNames[k]+' · '+subHints[k]+' — click to fold or unfold'}
+   h.dataset.count=String(all.length);
+   h.classList.toggle('has-active',all.some(t=>t.classList.contains('active')));
+   for(const v of kids){const t=byView.get(v);if(!t)continue;const child=foldOn()&&groupPrefs.workspace&&shown.includes(t);
+    t.classList.toggle('bm-nav-child',child);t.classList.remove('bm-nav-parent');
+    if(child){t.dataset.bmTree=t===shown[shown.length-1]?'last':'mid';t.dataset.bmParent=k}else{delete t.dataset.bmTree;delete t.dataset.bmParent}}
+  }
  };
  let lastRevealedView='';
  const revealActiveGroup=()=>{
@@ -191,8 +230,44 @@
   const group=active?.dataset.bmGroup;
   if(!active||active.dataset.view===lastRevealedView)return;
   lastRevealedView=active.dataset.view;
-  if(group&&!groupPrefs[group]){groupPrefs[group]=true;persistGroups();syncGroups()}
+  if(fly)closeFly();
  };
+ const setSub=(k,on)=>{subPrefs[k]=!!on;try{localStorage.setItem(subKey,JSON.stringify(subPrefs))}catch(_){}syncGroups()};
+ // 1C59d: the rail's group menu
+ let fly=null,flyFor='';
+ const flyItems=()=>fly?[...fly.querySelectorAll('button')]:[];
+ const flyOutside=e=>{if(fly&&!fly.contains(e.target)&&!e.target.closest?.('.bm-nav-sub-head'))closeFly()};
+ const flyKey=e=>{if(!fly)return;
+  if(e.key==='Escape'){e.preventDefault();const k=flyFor;closeFly();subHeads.get(k)?.focus();return}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Home'||e.key==='End'){e.preventDefault();const a=flyItems(),i=a.indexOf(document.activeElement);
+   const n=e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length;a[n]?.focus()}
+  if(e.key==='Tab'){closeFly()}};
+ function closeFly(){if(!fly)return;const k=flyFor;fly.remove();fly=null;flyFor='';subHeads.get(k)?.classList.remove('fly-open');
+  document.removeEventListener('pointerdown',flyOutside,true);document.removeEventListener('keydown',flyKey,true);removeEventListener('resize',closeFly)}
+ function openFly(k){
+  if(flyFor===k)return closeFly();closeFly();
+  const h=subHeads.get(k);if(!h)return;
+  const pages=navTree[k].map(v=>nav.querySelector(`:scope > .viewtab[data-view="${v}"]`)).filter(t=>t&&!t.hidden&&!t.classList.contains('bm-access-denied'));
+  fly=document.createElement('div');fly.className='bm-nav-fly';fly.dataset.sub=k;fly.setAttribute('role','menu');fly.setAttribute('aria-label',subNames[k]);
+  fly.style.setProperty('--nav',getComputedStyle(h).getPropertyValue('--nav')||'#2dd4bf');
+  const head=document.createElement('div');head.className='bm-fly-head';head.innerHTML='<span class="bm-fly-ico">'+subSvg[k]+'</span><b></b>';head.querySelector('b').textContent=subNames[k];fly.append(head);
+  for(const t of pages){
+   const b=document.createElement('button');b.type='button';b.className='bm-fly-item'+(t.classList.contains('active')?' active':'');b.setAttribute('role','menuitem');b.dataset.view=t.dataset.view;
+   b.style.setProperty('--nav',getComputedStyle(t).getPropertyValue('--nav')||'#2dd4bf');
+   b.innerHTML='<span class="bm-fly-ico">'+(t.querySelector('.bm-nav-ico')?.innerHTML||'')+'</span><span class="bm-fly-name"></span>';
+   b.querySelector('.bm-fly-name').textContent=t.querySelector('.bm-nav-text')?.textContent||t.dataset.view;
+   const badge=t.querySelector('.bm-queue-badge');const n=badge&&!badge.hidden&&getComputedStyle(badge).display!=='none'?badge.textContent.trim():'';
+   if(n&&n!=='0'){const s=document.createElement('span');s.className='bm-fly-badge';s.textContent=n;b.append(s)}
+   b.addEventListener('click',()=>{closeFly();t.click()});fly.append(b)}
+  const pin=document.createElement('button');pin.type='button';pin.className='bm-fly-pin';pin.setAttribute('role','menuitem');
+  pin.textContent=subPrefs[k]?'Fold — show only this tile':'Show its pages in the rail';
+  pin.addEventListener('click',()=>{const on=!subPrefs[k];closeFly();setSub(k,on)});fly.append(pin);
+  document.body.append(fly);flyFor=k;h.classList.add('fly-open');
+  const r=h.getBoundingClientRect();fly.style.left=Math.round(r.right+12)+'px';
+  fly.style.top=Math.round(Math.max(8,Math.min(r.top-6,innerHeight-fly.offsetHeight-8)))+'px';
+  document.addEventListener('pointerdown',flyOutside,true);document.addEventListener('keydown',flyKey,true);addEventListener('resize',closeFly);
+  (fly.querySelector('.bm-fly-item.active')||fly.querySelector('.bm-fly-item'))?.focus({preventScroll:true});
+ }
  syncGroups();
  revealActiveGroup();
  const setViewState=()=>{
@@ -202,7 +277,7 @@
   }
   const active=nav.querySelector('.viewtab.active[data-view]');
   const name=active?.dataset.view||'journey';
-  const labels={journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Quotation',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List',request:'Request · Trips',workorder:'Work Orders'};
+  const labels={journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Quotation',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List',request:'Request · Trips',workorder:'Work Orders',delivery:'Deliveries'};
   if(pageIndicator){
     pageIndicator.textContent=labels[name]||name;
     pageIndicator.dataset.view=name;
@@ -227,6 +302,9 @@
    requestAnimationFrame(()=>{scheduled=false;decorate();syncGroups();setViewState();revealActiveGroup()});
  });
  observer.observe(nav,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+ let treeWas=treeOn()+'|'+foldOn();const treeCheck=()=>{const t=treeOn()+'|'+foldOn();if(t!==treeWas){treeWas=t;closeFly();syncGroups()}};
+ nav.addEventListener('scroll',()=>closeFly(),{passive:true});
+ addEventListener('resize',treeCheck);new MutationObserver(treeCheck).observe(document.body,{attributes:true,attributeFilter:['class']});
  nav.addEventListener('click',e=>{
   if(e.target.closest('.viewtab[data-view]')){
    requestAnimationFrame(()=>{setViewState();revealActiveGroup()});
@@ -235,7 +313,7 @@
  });
  // V81: Never offer modules denied by the authoritative backend session.
  // This is navigation hygiene, not a replacement for server-side access checks.
- const permissionModules={request:'quotation',workorder:'quotation',packing:'quotation',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
+ const permissionModules={request:'quotation',workorder:'quotation',delivery:'quotation',packing:'quotation',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
  let grantedViews=null;
  let lastUser=null;
  // V136A: a tab added after the permission check (e.g. Excel Import Center) is judged from the

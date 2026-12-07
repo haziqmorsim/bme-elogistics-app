@@ -194,7 +194,7 @@ check('reduced motion respected', 'prefers-reduced-motion' in css)
 idx = read('index.html')
 check('menu stylesheet loaded after the phone styles', idx.index('bm_mobile.css?v=') < idx.index('bm_nav_1c50.css?v='))
 for f in ('left_nav.js?v=1C5', 'bm_intro.js?v=1C50', 'bm3d_diorama.js?v=1C50', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):
-    check('fresh copy of ' + f.split('?')[0], f in idx)   # 1C54: left_nav.js changed again (1C5x)
+    check('fresh copy of ' + f.split('?')[0], f in idx or (f.startswith('left_nav.js') and 'left_nav.js?v=1C6' in idx))   # 1C54: left_nav.js changed again (1C5x, 1C6x)
 qw = read('quotation_workbench.js')
 check('quotation row: icon buttons keep their words for screen readers', 'QA_ICON' in qw and 'class="qa-l">Duplicate</span>' in qw and 'class="qa-l">Delete</span>' in qw and 'title="Delete"' in qw)
 check('quotation row: duplicating shows its words', "lab.textContent='Duplicating…'" in qw and "b.classList.add('busy')" in qw)
@@ -202,7 +202,7 @@ qcss = read('quotation_workbench.css')
 check('quotation row: narrower actions column', '#quoteLibrary .quotation-actions{min-width:186px}' in qcss and '.qa-icon.busy .qa-l' in qcss)
 check('quotation row: words back on phones', re.search(r'@media \(max-width:760px\)\{\s*/\* phone cards', qcss) is not None)
 qhtml = read('quotation_workbench.html')
-check('fresh quotation files', re.search(r'quotation_workbench\.js\?v=1C5\d', qhtml) and re.search(r'quotation_workbench\.css\?v=1C5\d', qhtml))   # 1C52 and later
+check('fresh quotation files', re.search(r'quotation_workbench\.js\?v=1C[56]\d', qhtml) and re.search(r'quotation_workbench\.css\?v=1C[56]\d', qhtml))   # 1C52 and later
 
 # ── 3D: Journey islands, intro shots ──────────────────────────────────────────────────────────────────────────────
 jf = read('journey_flow3d.js')

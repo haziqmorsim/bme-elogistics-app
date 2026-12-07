@@ -39,6 +39,13 @@ from web_answer_synthesis import answer_public_web
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / 'web'
 DB = ROOT / 'postgresql_connection'
+# 1C59: a new version comes as program files only (the company data stays in the old folder). Unzipped into a new,
+# empty folder there is no data folder: say so plainly instead of a long error.
+if os.environ.get('BM_HOSTED')!='1' and not (ROOT/'data'/'Audited_Fee_Data.json').is_file():
+    print('\n[Startup] The data folder is missing: '+str(ROOT/'data'))
+    print('[Startup] Unzip the new version INTO your existing BoilerMech folder (choose "Replace the files"), so that the')
+    print('[Startup] program files are updated and the data folder you already have is kept. Then start again.\n')
+    raise SystemExit(3)
 PROJECT_MAP = json.loads((ROOT/'data'/'project_number_mapping.json').read_text(encoding='utf-8'))
 INVOICE_MAP = json.loads((ROOT/'data'/'invoice_number_mapping.json').read_text(encoding='utf-8'))
 import invoice_ref_fixes
@@ -601,6 +608,13 @@ def restore_record(history_index, record_id, actor=None):
         pass
     return {'ok':True,'recordId':str(record_id),'area':area,'notice':'Restored. Reload dashboard to read the saved state.'}
 
+def ai_agent_unavailable():
+    try:
+        import ai_agent
+        return ai_agent.AIUnavailable
+    except Exception:
+        return RuntimeError
+
 def needs_web_research(question, scope='auto', local_count=None):
     if scope == 'web':
         return True
@@ -1089,6 +1103,10 @@ class Handler(SimpleHTTPRequestHandler):
         if url.startswith('/api/invoice-verification'):module='verification'
         elif url.startswith('/api/quotation-') or url.startswith('/api/local/outlook-'):module='quotation'
         elif url.startswith('/api/quote-records'):module='quotation'   # 1C52
+        elif url.startswith('/api/deliveries'):
+            # 1C59 · Delivery log (same access as Request / Work Orders); AI Verification may read it to find the proof
+            module='quotation'
+            if method=='GET' and (url=='/api/deliveries/find' or '/photo/' in url) and not access.allowed(user,'quotation','view') and access.allowed(user,'verification','view'):module='verification'
         elif url.startswith('/api/fee-mapping'):module='master' if method!='GET' else 'journey'   # 1C58: Master List → Fee Name Mapping (reading: anyone who sees the fee records)
         elif url.startswith('/api/supplier/'):module='supplier'
         elif url.startswith('/api/invoice/') or url.startswith('/api/pdf-library/'):module='invoice'
@@ -1735,6 +1753,29 @@ class Handler(SimpleHTTPRequestHandler):
             # V164A: learned supplier wording -> quotation fee row (wording only, never prices).
             import quotation_fee_alias
             return self.respond(200,{'aliases':quotation_fee_alias.list_aliases()})
+        if url.startswith('/api/deliveries'):
+            # 1C59 · Delivery log: lorry details, times and photos of each trip
+            import deliveries
+            try:
+                q=parse_qs(urlsplit(self.path).query)
+                if url=='/api/deliveries':return self.respond(200,{'deliveries':deliveries.list_deliveries(),'options':deliveries.options()})
+                if url=='/api/deliveries/packing-lists':return self.respond(200,{'lists':deliveries.packing_lists()})
+                lm=re.fullmatch(r'/api/deliveries/packing-lists/([A-Za-z0-9-]{1,64})',url)
+                if lm:return self.respond(200,deliveries.packing_list(lm.group(1)))
+                if url=='/api/deliveries/find':return self.respond(200,{'deliveries':deliveries.find_for_refs((q.get('text') or [''])[0][:2000])})
+                dm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})',url)
+                if dm:return self.respond(200,{'delivery':deliveries.get_public(dm.group(1)),'options':deliveries.options()})
+                pm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/photo/([a-f0-9]{12})',url)
+                if pm:
+                    meta,kind,blob=deliveries.photo_bytes(pm.group(1),pm.group(2),thumb=(q.get('thumb') or [''])[0]=='1')
+                    ext=deliveries.TYPES.get(kind,'')
+                    self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(blob)))
+                    self.send_header('Cache-Control','private, max-age=31536000, immutable')   # named by the photo's id, never changes
+                    self.send_header('Content-Disposition','inline; filename="%s"'%re.sub(r'[^A-Za-z0-9._-]+','_',(meta.get('step') or 'photo')+'_'+pm.group(2)+ext))
+                    self.end_headers();return self.wfile.write(blob)
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url.startswith('/api/quotation-workorders'):
             # 1C37 · Work Orders (same access as Quotation)
             import workorders
@@ -2758,6 +2799,30 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'alternates':quote_pages.alternates_for(req.get('ref'))})
             except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+        if url.startswith('/api/deliveries'):
+            # 1C59 · Delivery log (Quotation edit, like Request / Work Orders — the gate checked it)
+            import deliveries
+            try:
+                ph=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/photo',url)
+                if ph:
+                    n=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<n<=deliveries.MAX_FILE:return self.respond(413,{'error':'A photo or PDF must be under 8 MB'})
+                    hd=lambda k:unquote(self.headers.get(k,'') or '')
+                    return self.respond(200,deliveries.add_photo(ph.group(1),self.rfile.read(n),hd('X-Step'),hd('X-Original-Filename'),
+                                                                 hd('X-Taken-At'),hd('X-Note'),user))
+                req=self._json_body(200000)
+                if url=='/api/deliveries':return self.respond(200,{'delivery':deliveries.save(req,user)})
+                pm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/photo/([a-f0-9]{12})/(delete|read)',url)
+                if pm:
+                    if pm.group(3)=='delete':return self.respond(200,{'delivery':deliveries.remove_photo(pm.group(1),pm.group(2),user)})
+                    return self.respond(200,deliveries.ai_read(pm.group(1),pm.group(2),user,auto=bool(req.get('auto'))))
+                dm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/delete',url)
+                if dm:return self.respond(200,deliveries.delete(dm.group(1),user))
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except deliveries.Conflict as exc:return self.respond(409,{'error':str(exc)})
+            except ai_agent_unavailable() as exc:return self.respond(503,{'error':str(exc)[:200]})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-workorders'):
             # 1C37 · Work Orders: save / issue / revise / cancel, the letterhead & terms, and the Excel import
             import workorders

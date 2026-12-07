@@ -236,3 +236,49 @@ html[data-theme="light"] .qt-scn.on{border-color:#0891b2;background:rgba(8,145,1
 html[data-theme="light"] #quotationList .lib-tag{color:#0e7490;border-color:rgba(8,145,178,.35)}
 #quotationList .lib-sup{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:360px;font-weight:600}
 #quotationList tr[aria-busy="true"]{opacity:.6}
+/* 1C59c · tidy filters: grouped equipment, container grid, live counts, folded long lists */
+.qt-reuse>.qt-filters{gap:14px;padding:14px 14px 16px}
+.qt-filters .qt-group{gap:10px;padding-top:12px;border-top:1px solid var(--wb-border)}
+.qt-filters .qt-group:first-of-type{border-top:0;padding-top:0}
+.qt-filters .qt-chip{min-height:28px;padding:3px 9px;font-size:12px;gap:5px}
+.qt-filters .qt-chip small{font-variant-numeric:tabular-nums}
+.qt-filters .qt-chip.zero{opacity:.42}
+.qt-filters .qt-chip.zero:hover{opacity:.8}
+.qt-sub{display:grid;gap:6px}
+.qt-sub+.qt-sub{padding-top:8px}
+.qt-sub-h{font-size:11.5px;font-weight:700;color:var(--wb-muted)}
+.qt-box{display:grid;gap:5px;padding:8px;border-radius:12px;background:var(--wb-base);border:1px solid var(--wb-border)}
+.qt-box-row{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:8px}
+.qt-box-row>b{font:700 12px/1 "Cascadia Mono",Consolas,monospace;color:var(--wb-muted);text-align:right}
+.qt-box .qt-chips{gap:5px}
+.qt-more{min-height:28px;padding:3px 10px;border-radius:99px;border:1px dashed var(--wb-border);background:transparent;color:var(--wb-accent);font-weight:700;font-size:12px;cursor:pointer}
+.qt-more:hover{border-color:var(--wb-accent)}
+.qt-picked{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;border:1px solid rgba(34,211,238,.35);background:rgba(34,211,238,.07)}
+.qt-picked>span{font-size:11.5px;font-weight:700;color:var(--wb-muted);margin-right:2px}
+.qt-picked .qt-link{margin-left:auto;font-size:12px}
+.qt-pill{min-height:24px;padding:2px 8px;border-radius:99px;border:1px solid #22d3ee;background:rgba(34,211,238,.16);color:var(--wb-ink);font-weight:700;font-size:11.5px;cursor:pointer}
+.qt-pill:hover{background:rgba(34,211,238,.26)}
+html[data-theme="light"] .qt-pill{border-color:#0891b2;background:rgba(8,145,178,.1);color:#0e4f63}
+html[data-theme="light"] .qt-box{background:#f6f9fc}
+@media (max-width:900px){.qt-filters .qt-chip{min-height:34px;padding:5px 11px}.qt-more{min-height:34px}}
+.qt-tag.qt-tag-more{border-style:solid;background:transparent;color:var(--wb-muted);cursor:help}
+.qt-ftoggle{display:none}
+@media (max-width:900px){
+ .qt-ftoggle{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--wb-border);background:var(--wb-base);color:var(--wb-ink);font-weight:700;font-size:13px;cursor:pointer}
+ .qt-ftoggle b{min-width:20px;padding:1px 6px;border-radius:99px;background:#22d3ee;color:#04202a;font-size:11px;text-align:center}
+ .qt-ftoggle span{margin-left:auto;color:var(--wb-muted)}
+ .qt-filters:not(.open) .qt-group,.qt-filters:not(.open) .qt-hint{display:none}
+ .qt-reuse{gap:12px}
+ .qt-head{padding:14px 16px 10px}.qt-head h2{font-size:20px}.qt-head p{display:none}
+ .qt-tabs{padding:8px 10px 0;gap:2px;overflow-x:auto;scrollbar-width:none}
+ .qt-tabs button{padding:9px 10px 11px;font-size:12.5px;white-space:nowrap}.qt-tabs button small{display:none}
+ .qt-body{padding:12px}
+}
+/* 1C60 · the quotation list shows 40 at a time */
+.library-more{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;padding:14px 12px 4px;color:var(--wb-muted,#64748b);font-size:13px}
+.library-more[hidden]{display:none}
+.library-more>span{margin-right:6px}
+.library-more button{min-height:38px;padding:0 16px;border-radius:10px;border:1px solid var(--wb-border,#cbd5e1);background:var(--wb-panel,#fff);color:var(--wb-ink,#0f172a);font-weight:700;font-size:13px;cursor:pointer}
+.library-more button:hover{border-color:var(--wb-accent,#0d9488);color:var(--wb-accent,#0d9488)}
+.library-more button.ghost{background:transparent}
+@media(max-width:760px){.library-more button{flex:1 1 140px}}

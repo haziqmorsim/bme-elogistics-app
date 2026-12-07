@@ -4,7 +4,12 @@ Imports are written in a single PostgreSQL transaction after independent server 
 import json, re, db_backend as db, datetime, hashlib, difflib, math
 from pathlib import Path
 from invoice_scanner import scan_pdf, parse_page
-PROJECT_MAP=json.loads((Path(__file__).resolve().parent.parent/'data'/'project_number_mapping.json').read_text(encoding='utf-8'))
+def _map(name):
+    # 1C59: a program folder without its data folder (a new folder instead of the old one) still starts
+    f=Path(__file__).resolve().parent.parent/'data'/name
+    try:return json.loads(f.read_text(encoding='utf-8'))
+    except (OSError,ValueError):return {}
+PROJECT_MAP=_map('project_number_mapping.json')
 
 DATE_PATTERN = re.compile(r'^\d{2}/\d{2}/\d{4}$')
 CODE_PATTERN = re.compile(r'^(?:0[1-9]|[1-9][0-9])[A-Z]{1,2}$')

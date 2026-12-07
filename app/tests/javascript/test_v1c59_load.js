@@ -1,0 +1,60 @@
+/* 1C59: the load planner's arithmetic (web/lorry_3d.js · BMLoadPlan) and the "high fence" vehicle kind. Synthetic packages only. */
+const path=require('path');
+global.window=globalThis;
+const L=require(path.join(__dirname,'..','..','web','bm_lorry.js'));
+const P=require(path.join(__dirname,'..','..','web','lorry_3d.js'));
+let passed=0,failed=0;
+const check=(name,ok,detail)=>{if(ok)passed++;else{failed++;console.log('FAIL',name,detail===undefined?'':JSON.stringify(detail).slice(0,300))}};
+// the vehicle from what is typed
+const v=t=>P.vehicle(t);
+check('10T 24ft → open lorry 7.32 m deck',v({text:'10T 24ft'}).body==='open'&&v({text:'10T 24ft'}).deckL===7.32&&v({text:'10T 24ft'}).payloadKg===10000);
+check('high fence type and fence height',v({type:'High fence lorry',feet:24,tonnes:10,fenceFt:7}).body==='fence'&&Math.abs(v({type:'High fence lorry',feet:24,tonnes:10,fenceFt:7}).wallH-2.13)<.01);
+check('"pagar tinggi" read as a high fence lorry',v({text:'lorry pagar tinggi 10 tan 24ft'}).body==='fence');
+check('40ft flatbed is a prime mover and trailer',v({text:'40ft flatbed trailer'}).artic&&v({text:'40ft flatbed trailer'}).body==='flat');
+check('40HC container: inside size',v({text:'40HC container'}).deckL===12.03&&v({text:'40HC container'}).maxH===2.69);
+check('20ft container',v({type:'Container',feet:20}).deckL===5.9&&v({type:'Container',feet:20}).maxH===2.39);
+check('box van keeps the load inside its height',v({type:'Box van',tonnes:3}).maxH===1.9);
+check('low loader is wide and low',v({type:'Low loader'}).deckW===2.9&&v({type:'Low loader'}).deckY===.95);
+check('a type chosen beats the text',v({type:'Box van',text:'10T 24ft flatbed'}).body==='box');
+check('nothing typed → a 10T 24ft lorry',v({}).label==='10T 24ft open lorry',v({}).label);
+check('tonnes only → a length that fits',v({text:'5T lorry'}).feet===17&&v({text:'3T lorry'}).feet===14);
+check('curtain sider, refrigerated truck and van keep the load inside',['Curtain sider','Refrigerated truck','Van'].every(t=>v({type:t}).closed&&v({type:t}).maxH===v({type:t}).wallH));
+check('a refrigerated truck has less room inside than a box van of the same size',v({type:'Refrigerated truck',tonnes:10,feet:24}).deckW<v({type:'Box van',tonnes:10,feet:24}).deckW);
+check('a van is small',v({type:'Van'}).payloadKg===1000&&v({type:'Van'}).deckL<3);
+check('tipper: open steel sides',v({type:'Tipper',tonnes:20}).body==='tipper'&&!v({type:'Tipper'}).closed&&v({type:'Tipper',tonnes:20}).wallH===1.2);
+check('extendable trailer is long and named so',v({type:'Extendable trailer'}).deckL>13&&/extendable trailer/.test(v({type:'Extendable trailer'}).label));
+check('"Other" draws an open lorry',v({type:'Other',tonnes:5}).body==='open');
+// the plan
+const V=v({text:'10T 24ft'});
+const p=P.plan(V,[{id:'C',n:8,L:1.2,W:1.0,H:1.1,kgEach:650},{id:'D',n:5,L:.9,W:.9,H:1,kgEach:220},{id:'B',n:1,L:9,W:.4,H:.4,kgEach:900},{id:'N',n:2}]);
+check('everything with a size is placed, the long beam is left off',p.count===13&&p.left.length===1&&p.left[0].why==='longer than the deck'&&p.unknown.length===2,{c:p.count,l:p.left,u:p.unknown.length});
+const inside=p.placed.every(q=>q.x>=-1e-6&&q.z>=-1e-6&&q.x+q.l<=V.deckL+1e-6&&q.z+q.w<=V.deckW+1e-6&&q.y+q.h<=V.maxH+1e-6);
+check('every package inside the deck and under the height',inside);
+let clash=false;for(const a of p.placed)for(const b of p.placed){if(a===b)continue;if(a.x<b.x+b.l-1e-6&&a.x+a.l>b.x+1e-6&&a.z<b.z+b.w-1e-6&&a.z+a.w>b.z+1e-6&&a.y<b.y+b.h-1e-6&&a.y+a.h>b.y+1e-6)clash=true}
+check('no two packages in the same place',!clash);
+const onTop=p.placed.filter(q=>q.y>0);
+check('anything stacked stands on a heavier package',onTop.every(q=>p.placed.some(s=>Math.abs(s.y+s.h-q.y)<1e-6&&s.u.kg>=q.u.kg&&q.x>=s.x-1e-6&&q.x+q.l<=s.x+s.l+1e-6&&q.z>=s.z-1e-6&&q.z+q.w<=s.z+s.w+1e-6)));
+check('figures: weight and floor',p.kg===650*8+220*5&&p.floorPct>.5&&p.floorPct<=1&&p.weightPct<1,{kg:p.kg,f:p.floorPct});
+check('loaded from the cab backwards',p.placed[0].x===0&&p.cog<V.deckL/2);
+check('warnings: does not fit, no size',p.warn.some(w=>/does not fit/.test(w.text))&&p.warn.some(w=>/no size/.test(w.text)));
+const heavy=P.plan(V,[{id:'S',n:12,L:1.2,W:1.1,H:.5,kgEach:1000}]);
+check('over the payload is flagged',heavy.warn.some(w=>w.level==='bad'&&/Over the payload/.test(w.text)),heavy.warn);
+const wide=P.plan(V,[{id:'W',n:1,L:3,W:2.8,H:1,kgEach:100}]);
+check('wider than the deck is left off with its reason',wide.left.length===1&&wide.left[0].why==='wider than the deck');
+const lowl=P.plan(v({type:'Low loader'}),[{id:'W',n:1,L:3,W:2.8,H:1,kgEach:100}]);
+check('the same wide package fits a low loader',lowl.count===1);
+const tall=P.plan(v({type:'Box van',tonnes:3}),[{id:'T',n:1,L:1,W:1,H:2.2,kgEach:100}]);
+check('too tall for a box van',tall.left.length===1&&tall.left[0].why==='taller than the space');
+const fence=P.plan(v({type:'High fence lorry',tonnes:10,feet:24,fenceFt:5}),[{id:'T',n:1,L:1,W:1,H:2.2,kgEach:100}]);
+check('above the fence is flagged',fence.warn.some(w=>/above the fence/.test(w.text)));
+const many=P.plan(v({type:'Container',feet:40}),[{id:'P',n:500,L:.4,W:.3,H:.3,kgEach:5}]);
+check('a very long list is capped and still answers fast',many.count+many.left.length<=300&&many.unknown.length===200);
+const back=P.plan(V,[{id:'A',n:1,L:1,W:1,H:1,kgEach:9000}]);
+check('a load against the cab is fine for one heavy piece',back.count===1);
+// the browser copy of the vehicle kinds knows high fence
+const hf=L.parse('High fence lorry 10T 24ft');
+check('high fence parsed',hf.kind==='highfence'&&hf.tonnes===10&&hf.feet===24,hf);
+check('an open lorry does not serve a high fence order',L.fit(hf,L.parse('open lorry 10T 24ft')).score===0);
+check('a high fence lorry serves an open lorry order',L.fit(L.parse('lorry 10T 24ft'),hf).score>=90);
+console.log(`V1C59 LOAD PLAN TESTS: ${passed} passed, ${failed} failed`);
+process.exit(failed?1:0);

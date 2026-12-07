@@ -270,7 +270,7 @@ check('part keys keep numbers, bulk families keep their family', pl.part_key('PL
 
 # ── front end: design layer, packing page, Insights, cinematic 3D ─────────────────────────────────
 links = re.findall(r'<link rel="stylesheet" href="([^"?]+)', idx)
-check('V1C design layer loaded last in the hub', links and [l for l in links if l not in ('bm_mobile.css', 'bm_nav_1c50.css')][-1] == 'bm_v1c_design.css', links[-3:])   # 1C50: the side-menu layer comes after it too   # 1C32: the phone layer (phone width only) comes after it
+check('V1C design layer loaded last in the hub', links and [l for l in links if l not in ('bm_mobile.css', 'bm_nav_1c50.css', 'bm_phone_bar.css', 'bm_find.css')][-1] == 'bm_v1c_design.css', links[-3:])   # 1C50: the side-menu layer comes after it too   # 1C32: the phone layer (phone width only) comes after it
 for page in ('web/quotation_workbench.html', 'web/invoice_verification.html', 'web/profile.html', 'web/admin.html', 'web/supplier_form.html'):
     ls = re.findall(r'<link rel="stylesheet" href="([^"?]+)', read(page))
     check(page + ' loads the V1C pages layer last', ls and [l for l in ls if not l.endswith('bm_mobile_frame.css')][-1].endswith('bm_v1c_pages.css'), ls[-2:])

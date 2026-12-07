@@ -20,6 +20,7 @@ html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="journ
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="quotation"]{--nav:#2dd4bf}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="request"]{--nav:#38bdf8}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="workorder"]{--nav:#818cf8}
+html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="delivery"]{--nav:#a3e635}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="verification"]{--nav:#a78bfa}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="supplier"]{--nav:#fbbf24}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="packing"]{--nav:#fb923c}
@@ -143,7 +144,7 @@ html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-acco
    top marker in the same hue (darker on the light theme so it reads on white) */
 @media (max-width:760px){
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="journey"]{--nav:#10b981}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="quotation"]{--nav:#0d9488}
-  html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="request"]{--nav:#0284c7}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="workorder"]{--nav:#6366f1}
+  html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="request"]{--nav:#0284c7}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="workorder"]{--nav:#6366f1}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="delivery"]{--nav:#65a30d}
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="verification"]{--nav:#8b5cf6}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="supplier"]{--nav:#d97706}
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="packing"]{--nav:#ea580c}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="insights"]{--nav:#0891b2}
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="table"]{--nav:#2563eb}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="invoice"]{--nav:#db2777}
@@ -161,11 +162,11 @@ html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-acco
    head, so the open module reads the same in the menu and on the page. Light pages use deeper hues than the navy menu. */
 body[data-bm-view]{--bm-mod:#0d9488}
 body[data-bm-view="journey"]{--bm-mod:#10b981}body[data-bm-view="quotation"]{--bm-mod:#0d9f94}body[data-bm-view="request"]{--bm-mod:#0284c7}
-body[data-bm-view="workorder"]{--bm-mod:#6366f1}body[data-bm-view="verification"]{--bm-mod:#8b5cf6}body[data-bm-view="supplier"]{--bm-mod:#d97706}
+body[data-bm-view="workorder"]{--bm-mod:#6366f1}body[data-bm-view="delivery"]{--bm-mod:#65a30d}body[data-bm-view="verification"]{--bm-mod:#8b5cf6}body[data-bm-view="supplier"]{--bm-mod:#d97706}
 body[data-bm-view="packing"]{--bm-mod:#ea580c}body[data-bm-view="insights"]{--bm-mod:#0891b2}body[data-bm-view="table"]{--bm-mod:#2563eb}
 body[data-bm-view="invoice"]{--bm-mod:#db2777}body[data-bm-view="land"]{--bm-mod:#16a34a}body[data-bm-view="manage"]{--bm-mod:#64748b}body[data-bm-view="master"]{--bm-mod:#9333ea}
 html[data-theme="dark"] body[data-bm-view="journey"]{--bm-mod:#34d399}html[data-theme="dark"] body[data-bm-view="quotation"]{--bm-mod:#2dd4bf}html[data-theme="dark"] body[data-bm-view="request"]{--bm-mod:#38bdf8}
-html[data-theme="dark"] body[data-bm-view="workorder"]{--bm-mod:#818cf8}html[data-theme="dark"] body[data-bm-view="verification"]{--bm-mod:#a78bfa}html[data-theme="dark"] body[data-bm-view="supplier"]{--bm-mod:#fbbf24}
+html[data-theme="dark"] body[data-bm-view="workorder"]{--bm-mod:#818cf8}html[data-theme="dark"] body[data-bm-view="delivery"]{--bm-mod:#a3e635}html[data-theme="dark"] body[data-bm-view="verification"]{--bm-mod:#a78bfa}html[data-theme="dark"] body[data-bm-view="supplier"]{--bm-mod:#fbbf24}
 html[data-theme="dark"] body[data-bm-view="packing"]{--bm-mod:#fb923c}html[data-theme="dark"] body[data-bm-view="insights"]{--bm-mod:#22d3ee}html[data-theme="dark"] body[data-bm-view="table"]{--bm-mod:#60a5fa}
 html[data-theme="dark"] body[data-bm-view="invoice"]{--bm-mod:#f472b6}html[data-theme="dark"] body[data-bm-view="land"]{--bm-mod:#4ade80}html[data-theme="dark"] body[data-bm-view="manage"]{--bm-mod:#94a3b8}html[data-theme="dark"] body[data-bm-view="master"]{--bm-mod:#c084fc}
 html:not(#mc1):not(#mc2):not(#mc3):not(#mc4) body[data-bm-view] header.topbar .bm-x-page i{background:var(--bm-mod)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--bm-mod) 18%,transparent),0 0 10px color-mix(in srgb,var(--bm-mod) 70%,transparent)!important;transition:background .3s ease,box-shadow .3s ease}
@@ -210,7 +211,7 @@ html body #tableResults table.explore-table .bm-inv{opacity:.85;white-space:nowr
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab[data-view="supplier"]{display:none!important}
 html body .workspace-heading .workspace-hint:empty{display:none!important}
 /* Request and Work Orders have their own title, figures and buttons right below: the shared heading said the same twice */
-html body:is([data-bm-view="request"],[data-bm-view="workorder"]) .workspace-heading{display:none!important}
+html body:is([data-bm-view="request"],[data-bm-view="workorder"],[data-bm-view="delivery"]) .workspace-heading{display:none!important}
 
 /* 1C55 · tidy folded rail: square tiles on one centre line, short even group rules, no scrollbar, a light account strip */
 @media (min-width:761px){
@@ -264,6 +265,7 @@ html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .view
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="quotation"]{--nav:#0d9488}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="request"]{--nav:#0284c7}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="workorder"]{--nav:#4f46e5}
+html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="delivery"]{--nav:#65a30d}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="verification"]{--nav:#7c3aed}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="supplier"]{--nav:#d97706}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="packing"]{--nav:#ea580c}
@@ -306,3 +308,87 @@ html[data-theme="light"] body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu
 /* 1C56: the group caption keeps its width — the rule starts after it, never through it */
 @media (min-width:761px){html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head .bm-group-caption{flex:none!important;overflow:visible!important;padding-right:2px}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head::after{min-width:8px}}
+
+/* 1C59 · two families of pages under a heading of their own, drawn as a small tree (open menu on a computer only;
+   the narrow rail and the phone bar show every page as before):
+   Procurement › Quotation, AI Verification, Request   ·   Shipping › Work Orders, Packing List, Deliveries */
+#bmSideMenu .viewtabs .bm-nav-sub-head{display:none}
+@media (min-width:821px){
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:not([hidden]):not(.bm-group-hidden){display:flex!important;align-items:center;gap:11px;width:auto;margin:6px 10px 1px;padding:4px 10px 4px 6px;min-height:40px;
+  border:0;border-radius:12px;background:transparent;color:var(--sb-ink);font:650 13.5px/1.2 Inter,system-ui,sans-serif;letter-spacing:0;text-align:left;cursor:pointer;transition:background .18s,color .18s}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:hover{background:rgba(255,255,255,.05);color:#fff}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:focus-visible{outline:2px solid color-mix(in srgb,var(--nav,#2dd4bf) 70%,#fff);outline-offset:1px}
+html body #bmSideMenu .bm-nav-sub-head[data-sub="quote"]{--nav:#2dd4bf}html body #bmSideMenu .bm-nav-sub-head[data-sub="wo"]{--nav:#a3e635}
+html[data-theme="light"] body #bmSideMenu .bm-nav-sub-head[data-sub="quote"]{--nav:#0d9488}html[data-theme="light"] body #bmSideMenu .bm-nav-sub-head[data-sub="wo"]{--nav:#65a30d}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-ico{width:32px;height:32px;flex:0 0 32px;border-radius:10px;display:grid;place-items:center;
+  color:var(--nav);background:color-mix(in srgb,var(--nav) 14%,transparent);border:1px solid color-mix(in srgb,var(--nav) 30%,transparent)}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-text{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-sub-chevron{color:var(--sb-ink-3);font-size:12px;line-height:1;transition:transform .2s}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="false"] .bm-sub-chevron{transform:rotate(-90deg)}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head.has-active{color:#fff}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head.has-active .bm-nav-ico{background:color-mix(in srgb,var(--nav) 24%,transparent);border-color:color-mix(in srgb,var(--nav) 50%,transparent)}
+html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:hover{background:rgba(15,23,42,.05);color:var(--sb-ink)}
+html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head.has-active{color:var(--sb-ink)}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child{margin-left:40px!important;min-height:36px!important;padding:2px 10px 2px 5px!important;font-size:13px!important;overflow:visible!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child .bm-nav-ico{width:26px!important;height:26px!important;flex:0 0 26px!important;border-radius:8px!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child .bm-nav-ico svg{width:14px!important;height:14px!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child::before{content:""!important;position:absolute!important;left:-19px!important;top:-3px!important;width:14px!important;pointer-events:none!important;
+  display:block!important;opacity:1!important;transform:none!important;border-radius:0!important;box-shadow:none!important;
+  background:linear-gradient(var(--sb-tree,rgba(148,190,214,.3)),var(--sb-tree,rgba(148,190,214,.3))) 0 0/1.5px 100% no-repeat,
+             linear-gradient(var(--sb-tree,rgba(148,190,214,.3)),var(--sb-tree,rgba(148,190,214,.3))) 0 calc(50% + 1.5px)/12px 1.5px no-repeat!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child[data-bm-tree="mid"]::before{bottom:-3px!important;height:auto!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child[data-bm-tree="last"]::before{height:calc(50% + 4.5px)!important;bottom:auto!important;
+  background:linear-gradient(var(--sb-tree,rgba(148,190,214,.3)),var(--sb-tree,rgba(148,190,214,.3))) 0 0/1.5px calc(100% - 7px) no-repeat,
+             radial-gradient(circle at 100% 0,transparent 5.2px,var(--sb-tree,rgba(148,190,214,.3)) 5.5px,var(--sb-tree,rgba(148,190,214,.3)) 7px,transparent 7.3px) 0 100%/7px 7px no-repeat,
+             linear-gradient(var(--sb-tree,rgba(148,190,214,.3)),var(--sb-tree,rgba(148,190,214,.3))) 6px 100%/8px 1.5px no-repeat!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child.active::before{--sb-tree:color-mix(in srgb,var(--nav,#2dd4bf) 70%,transparent)}
+html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child::before{--sb-tree:rgba(71,94,128,.28)}
+}
+/* 1C59d · narrow rail: Procurement / Shipping as group tiles; folded → only the tile (and the page in use) */
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:not([hidden]):not(.bm-group-hidden){display:grid!important;place-items:center;position:relative;width:42px;height:34px;margin:8px auto 2px;padding:0;
+  border-radius:11px;border:1px solid color-mix(in srgb,var(--nav) 42%,transparent);background:color-mix(in srgb,var(--nav) 9%,transparent);color:var(--nav);cursor:pointer;font:inherit;overflow:visible!important;transition:background .15s,border-color .15s,transform .15s}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:hover,
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head.fly-open{background:color-mix(in srgb,var(--nav) 20%,transparent);border-color:color-mix(in srgb,var(--nav) 70%,transparent)}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:focus-visible{outline:2px solid color-mix(in srgb,var(--nav) 70%,#fff);outline-offset:2px}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-text,
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-sub-chevron{display:none!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-ico{display:grid;place-items:center;width:auto;height:auto;background:none;border:0}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+/* folded: a small count of the pages inside; open: a small notch pointing down */
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="false"]::after{content:attr(data-count);position:absolute;right:-3px;bottom:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;
+  display:grid;place-items:center;box-sizing:border-box;background:var(--nav);color:#06121f;border:2px solid var(--sb-bg,#0b1526);font:800 10px/1 "Inter",system-ui,sans-serif!important;letter-spacing:0}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="true"]::after{content:"";position:absolute;left:50%;bottom:-4px;width:7px;height:7px;transform:translateX(-50%) rotate(45deg);
+  background:inherit;border-right:1px solid color-mix(in srgb,var(--nav) 42%,transparent);border-bottom:1px solid color-mix(in srgb,var(--nav) 42%,transparent)}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab[data-bm-tree="last"]{margin-bottom:6px!important}
+html[data-theme="light"] body.bm-nav-minimized #bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="false"]::after{color:#fff}
+/* the group menu that opens beside the rail */
+.bm-nav-fly{position:fixed;z-index:10050;min-width:232px;max-width:280px;padding:8px;border-radius:16px;border:1px solid rgba(148,163,184,.22);background:rgba(13,22,38,.97);color:#e2e8f0;
+  box-shadow:0 24px 60px -20px rgba(2,8,22,.75),0 0 0 1px rgba(255,255,255,.03) inset;backdrop-filter:blur(14px);animation:bmFlyIn .16s ease-out;font-family:"Inter",system-ui,sans-serif}
+@keyframes bmFlyIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+.bm-nav-fly::before{content:"";position:absolute;left:-6px;top:20px;width:10px;height:10px;transform:rotate(45deg);background:inherit;border-left:1px solid rgba(148,163,184,.22);border-bottom:1px solid rgba(148,163,184,.22)}
+.bm-fly-head{display:flex;align-items:center;gap:9px;padding:6px 8px 9px;margin-bottom:4px;border-bottom:1px solid rgba(148,163,184,.16);font-size:13px;color:#fff}
+.bm-fly-head .bm-fly-ico{color:var(--nav)}
+.bm-fly-ico{display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:color-mix(in srgb,var(--nav) 15%,transparent);color:var(--nav)}
+.bm-fly-ico svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.bm-fly-item{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:5px 8px;border:0;border-radius:10px;background:transparent;color:inherit;font:600 13.5px/1.2 "Inter",system-ui,sans-serif;text-align:left;cursor:pointer}
+.bm-fly-item:hover,.bm-fly-item:focus-visible{background:rgba(255,255,255,.06);outline:none}
+.bm-fly-item:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--nav) 60%,transparent)}
+.bm-fly-item.active{background:color-mix(in srgb,var(--nav) 16%,transparent);color:#fff}
+.bm-fly-item.active .bm-fly-name::after{content:"  ·  open";color:#94a3b8;font-weight:500;font-size:12px}
+.bm-fly-name{flex:1;min-width:0}
+.bm-fly-badge{min-width:20px;height:20px;padding:0 6px;border-radius:99px;display:grid;place-items:center;background:#f59e0b;color:#1f1300;font-size:11px;font-weight:800}
+.bm-fly-pin{display:block;width:100%;margin-top:6px;padding:8px;border:0;border-top:1px solid rgba(148,163,184,.16);border-radius:0 0 10px 10px;background:transparent;color:#94a3b8;font:600 12px/1.2 "Inter",system-ui,sans-serif;text-align:left;cursor:pointer}
+.bm-fly-pin:hover,.bm-fly-pin:focus-visible{color:#fff;outline:none}
+html[data-theme="light"] .bm-nav-fly{background:rgba(255,255,255,.98);color:#0f172a;border-color:rgba(15,23,42,.12);box-shadow:0 24px 60px -22px rgba(15,23,42,.35)}
+html[data-theme="light"] .bm-nav-fly::before{border-color:rgba(15,23,42,.12)}
+html[data-theme="light"] .bm-fly-head{color:#0f172a;border-color:rgba(15,23,42,.1)}
+html[data-theme="light"] .bm-fly-item:hover,html[data-theme="light"] .bm-fly-item:focus-visible{background:rgba(15,23,42,.05)}
+html[data-theme="light"] .bm-fly-item.active{color:#0f172a}
+html[data-theme="light"] .bm-fly-pin{color:#64748b;border-color:rgba(15,23,42,.1)}
+html[data-theme="light"] .bm-fly-pin:hover{color:#0f172a}
+@media (prefers-reduced-motion:reduce){.bm-nav-fly{animation:none}}
+/* the WORKSPACE heading reads as a button */
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head .bm-group-chevron{font-size:14px!important;width:18px;height:18px;display:grid;place-items:center;border-radius:6px}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:hover .bm-group-chevron{background:rgba(255,255,255,.08);color:var(--sb-ink)!important}
+html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:hover .bm-group-chevron{background:rgba(15,23,42,.06)}

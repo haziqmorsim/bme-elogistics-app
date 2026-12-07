@@ -272,3 +272,6 @@ html[data-theme="dark"] .wo-app{--goodInk:#3ddc97;--indigoInk:#9db3ff;--warnInk:
 .wo-card-top .wo-no{white-space:nowrap;flex:none}
 .wo-card-tags{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
 .wo-card-tags>*{margin:0!important;display:inline-flex!important;align-items:center;gap:4px;box-sizing:border-box;height:22px;padding:0 9px!important;border-radius:999px;font-size:11px!important;line-height:1!important;white-space:nowrap;max-width:100%}
+/* 1C60: on a phone the four buttons share two equal columns and never push past the card */
+@media (max-width:980px){.wo-hero-btns{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%}.wo-hero-btns>.wo-btn{min-width:0;white-space:normal;line-height:1.2;text-align:center}}
+@media (max-width:380px){.wo-hero-btns>.wo-btn{padding-left:8px;padding-right:8px;font-size:13px}}

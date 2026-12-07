@@ -27,11 +27,11 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['workOrderView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['deliveryView','workOrderView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='request';
- document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-workorder-active');document.body.classList.add('bm-request-active');
+ document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-request-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='request';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}

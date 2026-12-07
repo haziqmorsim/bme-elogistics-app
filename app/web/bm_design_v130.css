@@ -287,6 +287,7 @@ html[data-theme="dark"] .ai-followups button{color:#9ff2e4;border-color:rgba(45,
 .bm-proof-form{display:grid;gap:10px;background:var(--bm-surface);border:1px dashed rgba(244,123,147,.45);border-radius:14px;padding:14px}
 .bm-proof-form label{display:grid;gap:5px;font-size:12px;font-weight:650;color:var(--bm-text-2)}
 .bm-proof-form label.inline{display:flex;gap:8px;align-items:center}
+.bm-proof-dl{display:grid;gap:6px}.bm-proof-dl>button{justify-self:start}.bm-proof-dl-list:empty{display:none}.bm-proof-dl-list{display:grid;gap:6px;font-size:12.5px}.bm-proof-dl-row{padding:8px 10px;border-radius:10px;background:var(--bm-surface-2,rgba(76,111,255,.06))}.bm-proof-dl-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.bm-proof-dl .bad{color:#c93434}
 .bm-proof-form label.inline input{width:auto;accent-color:var(--bm-teal)}
 .bm-proof-grid{display:grid;grid-template-columns:minmax(150px,.7fr) 1fr;gap:10px}
 .bm-proof-form input,.bm-proof-form select{padding:8px 10px}

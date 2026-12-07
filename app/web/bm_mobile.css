@@ -41,7 +41,7 @@
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="journey"]{order:1!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="journey"]::after{content:"Journey"}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="quotation"]{order:2!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="quotation"]::after{content:"Quotes"}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="request"]{order:2!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="request"]::after{content:"Request"}
-  html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="workorder"]{order:3!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="workorder"]::after{content:"Work orders"}
+  html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="workorder"]{order:3!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="workorder"]::after{content:"Work orders"}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="delivery"]{order:2!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="delivery"]::after{content:"Deliveries"}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="verification"]{order:3!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="verification"]::after{content:"Verify"}
   
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="packing"]{order:5!important}html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab[data-view="packing"]::after{content:"Packing"}
@@ -62,6 +62,7 @@
   html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls{border-left-color:rgba(255,255,255,.10)!important}
   /* 1C41: "Work orders" is the longest label — give its tab the room so it isn't clipped */
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="workorder"]:not(.bm-access-denied):not([disabled]){flex-basis:74px!important;min-width:74px!important}
+  html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="delivery"]:not(.bm-access-denied):not([disabled]){flex-basis:74px!important;min-width:74px!important}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls .bm-account-user{display:none!important}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls>a,html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls>button{width:38px!important;height:38px!important;margin:0!important}
   /* 1C54: icons only on the phone bar, also when the menu was left open on a wide screen ("My Profile" / "Log out" overlapped) */

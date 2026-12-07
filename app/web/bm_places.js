@@ -336,10 +336,20 @@ function routeCard(r,a,b,opt={}){
     <div class="bmp-src">${r.estimated?'⚠ ':SVG('<path d="M5 12.5 10 17l9-10"/>',13)}<span>${esc(r.source||'')}${r.check?' · <b>'+esc(r.check)+'</b>':''}</span></div></div>`;
 }
 /* the larger map (with OpenStreetMap streets on request) */
-document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-bmp-big]');if(!t)return;const card=t.closest('.bmp-card');const v=card&&CARDS.get(card.dataset.bmpKey);if(!v)return;e.preventDefault();big({...v,dark:card.classList.contains('dark')})},true);
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-bmp-big]');if(!t)return;const card=t.closest('.bmp-card');const v=card&&CARDS.get(card.dataset.bmpKey);if(!v)return;e.preventDefault();
+  // 1C59: a page shown inside a frame (the Quotation workbench grows to its full height) would centre the map half a page
+  // away from where the user is — the larger map opens on the main page instead, over everything
+  const dark=card.classList.contains('dark');
+  if(window.top!==window){try{const T=window.top.BMPlaces;if(T&&T.big){T.big({...v,dark});return}}catch(_){}}
+  big({...v,dark})},true);
 function big({r,a,b,dark}){
   const ov=document.createElement('div');ov.className='bmp-overlay'+(dark?' dark':'');ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Route map');
   let street=false;
+  // 1C59: a saved route keeps only its figures (the drawn line is left out to keep the record small) — the larger map
+  // fetches the line again, so a sea trip follows the shipping lane and a road trip the road, never a straight line
+  const drawable=x=>!!(x&&((x.legs&&x.legs.some(l=>l.line&&l.line.length>1))||(x.line&&x.line.length>2)));
+  if(!drawable(r)&&a&&b&&isFinite(a.lat)&&isFinite(b.lat))route(a,b).then(full=>{if(!full||!drawable(full)||!ov.isConnected)return;
+    r=Object.assign({},r||{},{line:full.line,legs:full.legs||(r&&r.legs),km:(r&&r.km!=null)?r.km:full.km});draw();ov.querySelector('.bmp-x')?.focus()}).catch(()=>{});
   const draw=()=>{ov.innerHTML=`<div class="bmp-sheet"><div class="bmp-sheet-head"><b>${esc(a.name)} → ${esc(b.name)}</b>${r&&r.km!=null?`<span>${fmtKm(r.km)}${r.legs&&r.legs.some(l=>l.mode==='sea')?' · road + sea':' · ≈ '+fmtDur(r.lorryMin)+' by lorry'}</span>`:''}
     <div class="bmp-seg" role="group" aria-label="Map style"><button type="button" data-st="0" aria-pressed="${!street}">Map</button><button type="button" data-st="1" aria-pressed="${street}">Streets</button></div>
     <a class="bmp-tool" href="${gmaps(a,b)}" target="_blank" rel="noopener noreferrer">${SVG(IC.ext,15)}<span>Google Maps</span></a><button type="button" class="bmp-x" aria-label="Close">✕</button></div>${mapHtml(r,a,b,1280,760,{dark,street})}</div>`;fit(ov)};
@@ -440,5 +450,5 @@ function attach(input,opt={}){
   input.addEventListener('blur',()=>setTimeout(()=>{if(cur&&cur.input===input&&document.activeElement!==input)close()},120));
 }
 setTimeout(()=>{load().catch(()=>{})},0);   // the list is small and cached: ready before the first map / keystroke
-window.BMPlaces={isDark,fit,load,search:(q,n)=>load().then(()=>local(q,n)),resolve,attach,route,routeCard,mapHtml,fmtKm,fmtDur,band,remember,close,stale,KIND,ENGINE};
+window.BMPlaces={big,isDark,fit,load,search:(q,n)=>load().then(()=>local(q,n)),resolve,attach,route,routeCard,mapHtml,fmtKm,fmtDur,band,remember,close,stale,KIND,ENGINE};
 })();

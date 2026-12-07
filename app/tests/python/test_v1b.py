@@ -68,7 +68,7 @@ check('intro film waits for the workspace to load', 'bm-boot-ready' in read('web
 srv = read('server.py')
 # V1C·13: scripts and styles are revalidated on every load (304 when unchanged) — an old copy can no longer outlive an update
 check('versioned files revalidated by the browser (not the file the server rebuilds)', "'private, no-cache'" in srv and "endswith('excel_unified_records.js')" in srv)
-check('Packing List inside the Workspace group (menu order)', '.viewtab[data-view="packing"]{order:15!important}' in read('web/left_nav.css'))
+check('Packing List inside the Workspace group (menu order)', '.viewtab[data-view="packing"]{order:18!important}' in read('web/left_nav.css'))
 
 # ── packing list: findings, container fit, components
 import packing_insight as pi

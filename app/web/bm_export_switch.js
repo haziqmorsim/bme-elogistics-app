@@ -3,10 +3,12 @@
      Work Orders                        → the work orders in the list — its filter and search (CSV)
      Request                            → the trips in the list — its filter, search and order (CSV)
      Quotation                          → the quotations in the list — its search and status (CSV)
+     Deliveries (1C60)                  → the deliveries in the list — its filter, search and order (CSV)
    Elsewhere (AI Verification, Invoice Intelligence, …) there is nothing for it to export, so it is hidden. */
 (function(){
   const OWN={workorder:['↓ Export work orders','The work orders in the list (its filter and search), as a CSV for Excel',()=>window.BMWorkOrders],
              request:['↓ Export trips','The trips in the list (its filter, search and order), as a CSV for Excel',()=>window.BMTripRequests],
+             delivery:['↓ Export deliveries','The deliveries in the list (its filter, search and order), as a CSV for Excel',()=>window.BMDeliveries],
              quotation:['↓ Export quotations','The quotations in the list (its search and status), as a CSV for Excel',()=>{
                try{const f=document.getElementById('quotationFrame');const lib=f&&f.contentWindow&&f.contentWindow.BMQuotationLibrary;
                  return lib&&{exportCsv(){const r=lib.exportCsv()||{};if(typeof window.toast==='function')window.toast(r.count?r.count+' quotation'+(r.count===1?'':'s')+' exported':'No quotation to export')}}}

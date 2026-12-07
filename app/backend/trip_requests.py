@@ -44,7 +44,7 @@ def _date(v):
 # ── vehicle types (mirrors web/bm_lorry.js) ──────────────────────────────────────────────────────────────────────
 _FT = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:-\s*)?(?:ft\b|feet\b|foot\b|fts\b|'(?!\s*s\b)|’|′)", re.I)
 _MTR = re.compile(r'(?<![\d.])(\d{1,2}(?:\.\d)?)\s*(?:m|meter|metre|meters|metres)\b(?!\s*(?:3|³))', re.I)
-_T = re.compile(r'(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt)(?![a-z])', re.I)
+_T = re.compile(r'(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt|tan)(?![a-z])', re.I)
 _CONT = re.compile(r"(?<![\d.])(20|40|45)\s*(?:['’′]|ft\b|feet\b)?\s*-?\s*(gp|dc|dv|hc|hq|rf|reefer|ot|open\s*top|fr|flat\s*rack|iso\s*tank|tank|container|ctnr|cntr|box)\b", re.I)
 _KINDS = [
     ('hiab', r'\b(hiab|lorry\s*(?:with\s*)?crane|crane\s*lorry|boom\s*truck|truck\s*(?:mounted\s*)?crane|self[\s-]*loader)\b', 'lorry crane (HIAB)'),
@@ -57,6 +57,7 @@ _KINDS = [
     ('tipper', r'\btipper\b|\bdump\s*truck\b', 'tipper'),
     ('reefer', r'\breefer\b|\brefrigerated\b|\bchiller\s*(?:lorry|truck)\b', 'refrigerated'),
     ('primemover', r'\bprime\s*-?\s*mover\b|\btractor\s*head\b|\bhaulier\b', 'prime mover'),
+    ('highfence', r'\bhigh\s*-?\s*(?:fence[ds]?|side[ds]?|sided)\b|\bpagar\s*tinggi\b', 'high fence lorry'),   # 1C59
     ('flatbed', r'\bflat\s*-?\s*bed\b|\bflatbed\b|\bflat\s*deck\b|\bopen\s*(?:trailer|deck)\b', 'flatbed'),
     ('trailer', r'\b(?:semi[\s-]*)?trailer\b|\bextendable\b', 'trailer'),
     ('van', r'\bvan\b', 'van'),
@@ -64,7 +65,7 @@ _KINDS = [
 ]
 _KINDS = [(k, re.compile(p, re.I), lab) for k, p, lab in _KINDS]
 KIND_LABEL = {k: lab for k, _, lab in _KINDS}
-_ROAD = {'lorry', 'flatbed', 'trailer', 'primemover', ''}
+_ROAD = {'lorry', 'flatbed', 'trailer', 'primemover', 'highfence', ''}
 _CODES = {'gp': 'GP', 'dc': 'GP', 'dv': 'GP', 'box': 'GP', 'container': '', 'ctnr': '', 'cntr': '', 'hc': 'HC', 'hq': 'HC', 'rf': 'RF',
           'reefer': 'RF', 'ot': 'OT', 'opentop': 'OT', 'fr': 'FR', 'flatrack': 'FR', 'isotank': 'TANK', 'tank': 'TANK'}
 _STOP = {'the', 'and', 'of', 'a', 'for', 'to', 'from', 'with', 'per', 'trip', 'rate', 'rm', 'myr', 'price', 'charge', 'charges', 'transport',
@@ -117,6 +118,10 @@ def lorry(text):
 def _same_kind(a, b):
     if a == b:
         return 0
+    if a == 'highfence':
+        return None                # 1C59: a high fence lorry asked — an open lorry or a flatbed is not it
+    if a in ('lorry', '') and b in ('curtain', 'boxvan'):
+        return 5                   # 1C59: a plain lorry asked — a curtain sider or a box van carries it too
     if a in _ROAD and b in _ROAD:
         return (3 if b == 'primemover' else 0) if a in ('lorry', '') else 5
     if {a, b} == {'boxvan', 'van'}:

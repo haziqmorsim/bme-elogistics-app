@@ -196,7 +196,7 @@ for name, src, fn in (('work orders', wj, 'visibleOrders()'), ('trips', tj, 'vis
     check('the %s export guards against spreadsheet formulas and opens in Excel (BOM)' % name,
           "v=\"'\"+v" in src and "'\\ufeff'+" in src)
 check('the modules offer their export', 'exportCsv:()=>host?exportCsv():false' in wj and 'exportCsv:()=>host?exportCsv():false' in tj
-      and 'window.BMQuotationLibrary={exportCsv:exportLibraryCsv};' in qj)
+      and 'window.BMQuotationLibrary={exportCsv:exportLibraryCsv' in qj)
 check('fresh tokens for the changed pages',
       re.search(r"const V='1C(4[4-9]|[5-9]\d)'", read('web/workorder_view.js')) and re.search(r"const V='1C(4[4-9]|[5-9]\d)'", read('web/request_view.js'))
       and re.search(r'quotation_workbench\.js\?v=1C(4[4-9]|[5-9]\d)', read('web/quotation_workbench.html'))

@@ -105,7 +105,7 @@ async function api(path='',options={}){let r;try{
   const headers=new Headers(options.headers||{});headers.set('X-BM-CSRF',csrf);
   options={...options,headers,credentials:'same-origin'};
  }
- r=await fetch('/api/quotation-board'+path,{cache:'no-store',...options});}catch(e){throw new Error('Cannot connect to Python server. Start server.py to save quotation records.')}let j;try{j=await r.json()}catch(e){throw new Error('Invalid server response')}if(!r.ok)throw new Error(j.error||'Server error '+r.status);return j;}
+ r=await fetch('/api/quotation-board'+path,{cache:'no-store',...options});}catch(e){throw new Error('Cannot connect to Python server. Start server.py to save quotation records.')}let j;try{j=await r.json()}catch(e){throw new Error('Invalid server response')}if(!r.ok)throw new Error(j.error||'Server error '+r.status);if(options.method&&!/^(GET|HEAD)$/i.test(options.method)){try{QT.prefetched=null;LIB_INFO_AT=0;}catch(_){}}return j;}
 
 let linkedInvoiceRequest=null;
 function renderLinkedInvoices(markup){
@@ -256,7 +256,7 @@ function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {
  const csv='\ufeff'+[head,...body].map(r=>r.map(cell).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='quotations_'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return {count:rows.length}}
-window.BMQuotationLibrary={exportCsv:exportLibraryCsv};
+window.BMQuotationLibrary={exportCsv:exportLibraryCsv,open:id=>openById(id),create:()=>document.getElementById('createQuotation')?.click()};   // 1C60: open is used by Search (Ctrl K)
 // 1C49: what this page shows, for the chat (Ollie) in the hub — the open quotation (its suppliers, fees and totals),
 // or the library as searched. Plain data; the chat sends it with the question.
 window.BMPageContext=function(){
@@ -291,8 +291,18 @@ window.BMPageContext=function(){
 // 1C50: Duplicate and Delete are compact icon buttons (the words stay for screen readers and as tooltips)
 const QA_ICON={copy:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>',
  del:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/></svg>'};
-function renderLibrary(){const results=libraryResults();
-$('#libraryCount').textContent=`${results.length} quotation(s)`;paintQuoteKpis();
+// 1C60: the list draws 40 quotations, then more on request (186 cards made a phone page ~40,000 px tall);
+// a new search or status starts at 40 again
+let LIB_LIMIT=40,LIB_KEY='';
+function libraryMore(total,shown){let m=document.getElementById('libraryMore');
+ if(!m){m=document.createElement('div');m.id='libraryMore';m.className='library-more';$('.library-list-scroller')?.after(m);
+  m.addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(!b)return;LIB_LIMIT=b.dataset.more==='all'?1e9:LIB_LIMIT+40;renderLibrary()})}
+ const left=total-shown;m.hidden=left<=0;
+ if(left>0)m.innerHTML=`<span>Showing ${shown} of ${total}</span><button type="button" data-more="40">Show ${Math.min(40,left)} more</button>${left>40?`<button type="button" class="ghost" data-more="all">Show all ${total}</button>`:''}`;}
+function renderLibrary(){const all=libraryResults();
+const key=$('#librarySearch').value.trim()+'|'+$('#libraryStatus').value;if(key!==LIB_KEY){LIB_KEY=key;LIB_LIMIT=40}
+const results=all.slice(0,LIB_LIMIT);libraryMore(all.length,results.length);
+$('#libraryCount').textContent=`${all.length} quotation(s)`;paintQuoteKpis();
 $('#quotationList').innerHTML=results.map(x=>{
  const d=x.updatedAt?new Date(x.updatedAt):null;
  const updated=d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('en-GB'):'—';
@@ -316,7 +326,7 @@ const canDelete=window.BM_QUOTATION_CAN_DELETE===true;
    row.querySelectorAll('button').forEach(action=>action.disabled=true);
   }
  });
-$('#libraryEmpty').hidden=results.length>0;$('#libraryEmpty').textContent=items.length?'No matching quotations.':'No quotations yet. Click Create Quotation to start with a blank worksheet.';}
+$('#libraryEmpty').hidden=all.length>0;$('#libraryEmpty').textContent=items.length?'No matching quotations.':'No quotations yet. Click Create Quotation to start with a blank worksheet.';}
 // V93A: show immediate feedback while the new record is committed to PostgreSQL.
 let creatingQuotation=false;
 async function create(){
@@ -2391,18 +2401,24 @@ async function qtOpen(preselectId){
  if(preselectId)return qtPick(preselectId);
  // Reuse the index fetched in the background for the library (if recent): the dialog opens at once.
  if(LIB_INFO_LOADING){qtRender();await LIB_INFO_LOADING;if(QT.session!==session||m.hidden)return;}
- if(QT.prefetched&&Date.now()-QT.prefetched.at<120000){QT.index=QT.prefetched.index;qtRender();return;}
- qtRender();
+ // 1C59c: a recent copy opens the dialog at once, but the server is always asked too (a quotation made a minute ago
+ // — here, from a Request or by someone else — appears without reopening)
+ if(QT.prefetched&&Date.now()-QT.prefetched.at<600000){QT.index=QT.prefetched.index;qtRender();}
+ else qtRender();
+ const had=QT.index;
  try{
   if(!QT.loading)QT.loading=api('/templates').finally(()=>{QT.loading=null;});
   const index=await QT.loading;
   if(QT.session!==session||m.hidden)return;
+  QT.prefetched={index,at:Date.now()};
+  if(had&&qtSig(had)===qtSig(index))return;
   QT.index=index;
  }catch(error){
   if(QT.session!==session||m.hidden)return;
+  if(had)return;
   QT.indexError=error.message;
  }
- if(QT.tab==='reuse')qtRender();
+ if(QT.tab==='reuse'&&!QT.tpl&&!QT.view)qtRender();
 }
 function qtTabs(){$$('#qtDialog [data-qt-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.qtTab===QT.tab)));}
 function qtRender(){
@@ -2418,17 +2434,68 @@ function qtRender(){
   return;
  }
  const ix=QT.index;
- const chip=(kind,val,label,count,on)=>`<button type="button" class="qt-chip${on?' on':''}" data-qt-${kind}="${esc(val)}" aria-pressed="${on}">${esc(label)}<small>${count}</small></button>`;
+ const keep=$('#qtBody .qt-filters')?.scrollTop||0,focus=document.activeElement?.id==='qtSearch';
+ const picked=QT.eq.size+QT.sup.size;
  body.innerHTML=`<div class="qt-reuse">
-  <aside class="qt-filters">
+  <aside class="qt-filters${QT.fopen?' open':''}">
    <label class="qt-search"><span>Search</span><input id="qtSearch" type="search" value="${esc(QT.q)}" placeholder="Q-no., project, destination, fee…" autocomplete="off"></label>
-   <div class="qt-group"><div class="qt-group-head"><strong>Equipment / mode</strong>${QT.eq.size?'<button type="button" class="qt-link" data-qt-clear="eq">Clear</button>':''}</div><div class="qt-chips">${ix.equipment.map(x=>chip('eq',x.tag,x.tag,x.count,QT.eq.has(x.tag))).join('')||'<span class="qt-muted">No equipment found yet</span>'}</div></div>
-   <div class="qt-group"><div class="qt-group-head"><strong>Suppliers you received</strong>${QT.sup.size?'<button type="button" class="qt-link" data-qt-clear="sup">Clear</button>':''}</div><div class="qt-chips">${ix.suppliers.map(x=>chip('sup',x.key,x.label,x.count,QT.sup.has(x.key))).join('')||'<span class="qt-muted">No suppliers yet</span>'}</div></div>
-   <p class="qt-hint">Tip: pick the equipment, then the suppliers whose quotations you just received. Best matches come first.</p>
+   <button type="button" class="qt-ftoggle" data-qt-ftoggle aria-expanded="${!!QT.fopen}">${QT.fopen?'Hide filters':'Equipment &amp; supplier filters'}${picked?` <b>${picked}</b>`:''}<span aria-hidden="true">${QT.fopen?'▴':'▾'}</span></button>
+   ${picked?`<div class="qt-picked"><span>${picked} filter${picked===1?'':'s'}</span>${[...QT.eq].map(t=>`<button type="button" class="qt-pill" data-qt-eq="${esc(t)}" title="Remove">${esc(t)} ✕</button>`).join('')}${[...QT.sup].map(k=>`<button type="button" class="qt-pill" data-qt-sup="${esc(k)}" title="Remove">${esc(ix.suppliers.find(x=>x.key===k)?.label||k)} ✕</button>`).join('')}<button type="button" class="qt-link" data-qt-clear="all">Clear all</button></div>`:''}
+   <div class="qt-group"><div class="qt-group-head"><strong>Equipment / mode</strong>${QT.eq.size?'<button type="button" class="qt-link" data-qt-clear="eq">Clear</button>':''}</div>${qtEqHtml(ix.equipment)}</div>
+   <div class="qt-group"><div class="qt-group-head"><strong>Suppliers</strong>${QT.sup.size?'<button type="button" class="qt-link" data-qt-clear="sup">Clear</button>':''}</div>${qtMoreHtml('sup',ix.suppliers.map(x=>({val:x.key,label:x.label,count:x.count})),'sup',10,'No suppliers yet')}</div>
+   <p class="qt-hint">Pick the equipment, then the suppliers whose quotations you just received. The numbers show how many past quotations each choice leaves; best matches come first.</p>
   </aside>
   <div class="qt-results" id="qtResults" role="list"></div>
  </div>`;
+ const f=$('#qtBody .qt-filters');if(f)f.scrollTop=keep;
+ if(focus){const i=$('#qtSearch');i?.focus();i?.setSelectionRange?.(i.value.length,i.value.length);}
  qtRenderResults();
+}
+/* 1C59c: the equipment list grouped and tidy — containers as a size × type grid, vehicles by size, the rest after. */
+const qtSig=ix=>(ix?.templates||[]).map(t=>t.id+'@'+t.updatedAt).join(',');
+const QT_OPEN=new Set();
+function qtChip(kind,val,label,count,on){return `<button type="button" class="qt-chip${on?' on':''}" data-qt-${kind}="${esc(val)}" aria-pressed="${on}" title="${esc(val)}">${esc(label)}<small data-qt-n>${count}</small></button>`;}
+function qtMoreHtml(key,list,kind,max,empty){
+ if(!list.length)return `<span class="qt-muted">${esc(empty)}</span>`;
+ const on=v=>kind==='eq'?QT.eq.has(v):QT.sup.has(v);
+ const open=QT_OPEN.has(key)||list.length<=max+2;
+ const shown=open?list:list.filter((x,i)=>i<max||on(x.val));
+ const more=list.length-shown.length;
+ return `<div class="qt-chips">${shown.map(x=>qtChip(kind,x.val,x.label,x.count,on(x.val))).join('')}${more>0?`<button type="button" class="qt-more" data-qt-more="${key}">+ ${more} more</button>`:open&&list.length>max+2?`<button type="button" class="qt-more" data-qt-more="${key}">Show less</button>`:''}</div>`;
+}
+function qtEqKind(t){
+ if(/^\d+(GP|HC|OT|FR|RF|TK)( DG)?$/.test(t))return 'box';
+ if(/crane|forklift|hiab|lift/i.test(t))return 'lift';
+ if(/\d\s*(T|ton|tan)\b|\d\s*ft\b|lorry|truck|trailer|loader|prime|van|tipper|fence|curtain|flatbed|land transport/i.test(t))return 'road';
+ return 'other';
+}
+function qtSize(t){const n=String(t).match(/(\d+(?:\.\d+)?)\s*T\b/i),f=String(t).match(/(\d+)\s*ft/i);return [n?+n[1]:999,f?+f[1]:999,String(t)];}
+function qtEqHtml(list){
+ if(!list.length)return '<span class="qt-muted">No equipment found yet</span>';
+ const g={box:[],road:[],lift:[],other:[]};list.forEach(x=>g[qtEqKind(x.tag)].push(x));
+ const bySize=(a,b)=>{const x=qtSize(a.tag),y=qtSize(b.tag);return x[0]-y[0]||x[1]-y[1]||x[2].localeCompare(y[2]);};
+ g.road.sort(bySize);g.lift.sort(bySize);
+ const out=[];
+ if(g.box.length){
+  const sizes=[...new Set(g.box.map(x=>x.tag.match(/^\d+/)[0]))].sort((a,b)=>a-b);
+  const order=['GP','GP DG','HC','HC DG','OT','OT DG','FR','FR DG','RF','RF DG','TK','TK DG'];
+  out.push(`<div class="qt-sub"><span class="qt-sub-h">Containers</span><div class="qt-box">${sizes.map(sz=>{
+   const row=g.box.filter(x=>x.tag.startsWith(sz)).sort((a,b)=>order.indexOf(a.tag.slice(sz.length))-order.indexOf(b.tag.slice(sz.length)));
+   return `<div class="qt-box-row"><b>${sz}′</b><div class="qt-chips">${row.map(x=>qtChip('eq',x.tag,x.tag.slice(sz.length),x.count,QT.eq.has(x.tag))).join('')}</div></div>`}).join('')}</div></div>`);
+ }
+ const sub=(key,title,arr,max)=>arr.length?`<div class="qt-sub"><span class="qt-sub-h">${title}</span>${qtMoreHtml(key,arr.map(x=>({val:x.tag,label:x.tag,count:x.count})),'eq',max,'')}</div>`:'';
+ out.push(sub('road','Lorries &amp; trailers',g.road,8),sub('lift','Cranes &amp; lifting',g.lift,6),sub('other','Sea · air · other',g.other,8));
+ return out.join('');
+}
+/* how many past quotations each chip would leave, with the other filters as they are now */
+function qtFacetCounts(){
+ const all=QT.index?.templates||[];if(!all.length)return;
+ const q=QT.q.trim().toLowerCase(),words=q?q.split(/\s+/):[];
+ const base=all.filter(t=>{if(!words.length)return true;const hay=[t.quotationNumber,t.project,t.customer,t.destination,t.origin,t.term,...t.suppliers.map(s=>s.name),...t.equipment,...t.feePreview,...t.sections.map(s=>s.name)].join(' ').toLowerCase();return words.every(w=>hay.includes(w));});
+ const supOk=t=>!QT.sup.size||t.suppliers.some(s=>QT.sup.has(s.key));
+ const eqOk=(t,extra)=>[...QT.eq,...(extra?[extra]:[])].every(x=>t.equipment.includes(x));
+ $$('#qtBody [data-qt-eq]').forEach(b=>{if(b.classList.contains('qt-pill'))return;const tag=b.dataset.qtEq;const n=base.filter(t=>supOk(t)&&eqOk(t,tag)).length;const sm=b.querySelector('[data-qt-n]');if(sm)sm.textContent=n;b.classList.toggle('zero',!n&&!QT.eq.has(tag));});
+ $$('#qtBody [data-qt-sup]').forEach(b=>{if(b.classList.contains('qt-pill'))return;const k=b.dataset.qtSup;const n=base.filter(t=>eqOk(t)&&t.suppliers.some(s=>s.key===k)).length;const sm=b.querySelector('[data-qt-n]');if(sm)sm.textContent=n;b.classList.toggle('zero',!n&&!QT.sup.has(k));});
 }
 function qtScore(t){
  const keys=new Set(t.suppliers.map(s=>s.key));const supHit=[...QT.sup].filter(k=>keys.has(k)).length;const eqHit=[...QT.eq].filter(x=>t.equipment.includes(x)).length;const planHit=[...QT.eq].filter(x=>(t.planEquipment||[]).includes(x)).length;
@@ -2440,12 +2507,15 @@ function qtScore(t){
 }
 function qtRenderResults(){
  const host=$('#qtResults');if(!host)return;
+ qtFacetCounts();
  const list=(QT.index?.templates||[]).map(t=>({t,s:qtScore(t)})).filter(x=>x.s.ok).sort((a,b)=>b.s.score-a.s.score||String(b.t.updatedAt).localeCompare(String(a.t.updatedAt)));
  if(!list.length){host.innerHTML=`<div class="qt-empty"><strong>No past quotation matches.</strong><span>Clear a filter, or start a blank worksheet.</span><button type="button" data-qt-tab="blank">★ Standard scenario <small>or blank</small></button></div>`;return}
  const supTotal=QT.sup.size;
  host.innerHTML=`<div class="qt-results-head">${list.length} past quotation${list.length===1?'':'s'}${supTotal||QT.eq.size?' · best match first':''}</div>`+list.slice(0,60).map(({t,s})=>{
   const sups=t.suppliers.map(x=>`<span class="qt-sup${QT.sup.has(x.key)?' hit':''}" title="${esc(x.plan||'')}">${QT.sup.has(x.key)?'✓ ':''}${esc(x.name||'—')}</span>`).join('');
-  const eq=[...t.equipment].sort((a,b)=>((t.planEquipment||[]).includes(b)?1:0)-((t.planEquipment||[]).includes(a)?1:0)).map(x=>`<span class="qt-tag${QT.eq.has(x)?' hit':''}${(t.planEquipment||[]).includes(x)?' plan':''}" title="${(t.planEquipment||[]).includes(x)?'In a supplier equipment plan':'Mentioned in a fee'}">${esc(x)}</span>`).join('')||'<span class="qt-muted">Equipment not stated</span>';
+  const rank=x=>(QT.eq.has(x)?4:0)+((t.planEquipment||[]).includes(x)?2:0);
+  const eqAll=[...t.equipment].sort((a,b)=>rank(b)-rank(a)),eqRest=eqAll.slice(8);
+  const eq=eqAll.slice(0,8).map(x=>`<span class="qt-tag${QT.eq.has(x)?' hit':''}${(t.planEquipment||[]).includes(x)?' plan':''}" title="${(t.planEquipment||[]).includes(x)?'In a supplier equipment plan':'Mentioned in a fee'}">${esc(x)}</span>`).join('')+(eqRest.length?`<span class="qt-tag qt-tag-more" title="${esc(eqRest.join(', '))}">+${eqRest.length}</span>`:'')||'<span class="qt-muted">Equipment not stated</span>';
   const badge=supTotal?`<span class="qt-match${s.supHit===supTotal?' full':''}">${s.supHit}/${supTotal} suppliers</span>`:'';
   return `<article class="qt-card" role="listitem" tabindex="0" data-tpl="${esc(t.id)}">
    <div class="qt-card-top"><b>${esc(t.quotationNumber||'—')}</b><span class="qt-state">${esc(t.status||'')}</span>${badge}<time>${esc(displayQuoteDate(t.date||String(t.updatedAt||'').slice(0,10)))}</time></div>
@@ -2576,7 +2646,9 @@ async function qtClick(e){
  if(b.dataset.qtTab){QT.tab=b.dataset.qtTab;QT.view=null;qtTabs();return qtRender();}
  if(b.dataset.qtEq){QT.eq.has(b.dataset.qtEq)?QT.eq.delete(b.dataset.qtEq):QT.eq.add(b.dataset.qtEq);return qtRender();}
  if(b.dataset.qtSup){QT.sup.has(b.dataset.qtSup)?QT.sup.delete(b.dataset.qtSup):QT.sup.add(b.dataset.qtSup);return qtRender();}
- if(b.dataset.qtClear){QT[b.dataset.qtClear].clear();return qtRender();}
+ if(b.dataset.qtFtoggle!==undefined){QT.fopen=!QT.fopen;return qtRender();}
+ if(b.dataset.qtMore){QT_OPEN.has(b.dataset.qtMore)?QT_OPEN.delete(b.dataset.qtMore):QT_OPEN.add(b.dataset.qtMore);return qtRender();}
+ if(b.dataset.qtClear){if(b.dataset.qtClear==='all'){QT.eq.clear();QT.sup.clear();}else QT[b.dataset.qtClear].clear();return qtRender();}
  if(b.dataset.qtView)return qtView(b.dataset.qtView);
  if(b.dataset.qtViewBack!==undefined){QT.view=null;return qtRender();}
  if(b.dataset.qtUse){QT.fromLibrary=false;QT.view=null;return qtPick(b.dataset.qtUse);}
@@ -3612,3 +3684,6 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
 // is in the ledger; otherwise the short details open here
 document.addEventListener('click',e=>{const sm=e.target.closest('.history-details>summary');if(!sm)return;const box=sm.parentElement;if(box.open)return;
  const id=box.dataset.feeRecord;try{if(id&&window.parent!==window&&typeof window.parent.BMOpenFeeRecord==='function'&&window.parent.BMOpenFeeRecord(id)){e.preventDefault();}}catch(_){}},true);
+
+// 1C60: Ctrl K / ⌘ K inside this page opens the workspace Search of the main window
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&String(e.key).toLowerCase()==='k'){try{const top=window.parent!==window&&window.parent.BMFind;if(top){e.preventDefault();e.stopPropagation();top.open()}}catch(_){}}},true);

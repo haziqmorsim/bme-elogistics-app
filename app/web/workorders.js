@@ -184,10 +184,12 @@ function signedHtml(w){
   if(!w||!w.id||w.isNew)return '';
   const sc=w.signedCopy,up=canEdit()&&w.status==='Issued';
   const input=label=>`<label class="wo-btn sm ${sc?'ghost':'primary'} ${W.busy==='signed'?'disabled':''}">${W.busy==='signed'?'Uploading…':label}<input type="file" accept=".pdf,image/*" data-signed hidden ${W.busy?'disabled':''}></label>`;
-  if(sc)return `<div class="wo-signed done">${I.check}<div><b>Signed copy</b><span>${esc(sc.name||'Signed copy')} · ${fmtDate(String(sc.at||'').slice(0,10))}${sc.by?' · '+esc(sc.by):''}</span></div>
+  const dlv=w.status==='Issued'&&window.BMDeliveryView?`<div class="wo-signed">${I.up}<div><b>Delivery</b><span>The lorry that came, its times and photos (and the signed DO / POD) for this work order.</span></div>
+    <div class="wo-signed-btns"><button type="button" class="wo-btn sm" data-wo-delivery="${esc(w.woNo)}">Delivery &amp; photos</button></div></div>`:'';
+  if(sc)return dlv+`<div class="wo-signed done">${I.check}<div><b>Signed copy</b><span>${esc(sc.name||'Signed copy')} · ${fmtDate(String(sc.at||'').slice(0,10))}${sc.by?' · '+esc(sc.by):''}</span></div>
     <div class="wo-signed-btns"><a class="wo-btn sm" href="${signedUrl(w)}" target="_blank" rel="noopener">View</a>${up?input('Replace'):''}</div></div>`;
   if(w.status!=='Issued')return '';
-  return `<div class="wo-signed">${I.up}<div><b>Signed copy</b><span>Once it is signed, keep a scan or a photo of it here (PDF, JPG or PNG, up to 15 MB).</span></div>
+  return dlv+`<div class="wo-signed">${I.up}<div><b>Signed copy</b><span>Once it is signed, keep a scan or a photo of it here (PDF, JPG or PNG, up to 15 MB).</span></div>
     <div class="wo-signed-btns">${up?input('Upload the signed copy'):'<small>Not uploaded yet</small>'}</div></div>`}
 async function uploadSigned(file){
   const w=W.cur;if(!file||!w||!w.id)return;

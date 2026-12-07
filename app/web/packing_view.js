@@ -25,10 +25,10 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['requestView','workOrderView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['deliveryView','requestView','workOrderView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='packing';
- document.body.classList.remove('bm-quotation-active','bm-workorder-active','bm-request-active');document.body.classList.add('bm-packing-active');
+ document.body.classList.remove('bm-quotation-active','bm-workorder-active','bm-request-active','bm-delivery-active');document.body.classList.add('bm-packing-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='packing';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  // V1C·16: the Excel Import Center is shown by a class, not hidden by .hide — close it, or it stays on top
