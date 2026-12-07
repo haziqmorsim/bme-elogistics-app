@@ -465,6 +465,7 @@ def _saved_road_km():
 # deployments) keeps such a file for good; a new deployment downloads only the files that really changed instead of
 # every file again (each download is a billed call to the cloud server).
 _ASSET_HASHES={}
+_ASSET_NO_HASH=frozenset(('excel_unified_records.js','bm_company_data.js'))
 _ASSET_REF=re.compile(r'''(\b(?:src|href)=["'])(/?)([\w.-]+\.(?:js|css))(?:\?v=([\w.-]*))?(["'])''')
 def asset_hash(name,web_dir):
     p=Path(web_dir)/name
@@ -480,6 +481,7 @@ def asset_hash(name,web_dir):
     return h
 def hash_asset_refs(html,web_dir):
     def sub(m):
+        if m.group(3) in _ASSET_NO_HASH:return m.group(0)   # 1C56: made by the server per process — keeps its own ETag
         h=asset_hash(m.group(3),web_dir)
         if not h:return m.group(0)
         tok=re.sub(r'(?:^|\.)h[0-9a-f]{8}$','',m.group(4) or '')
@@ -821,9 +823,12 @@ class _AIContext:
     def history_entries(self):return self._get('history',cost_history_entries)
     def _payloads(self,table):
         def load():
+            # 1C56: through payload_cache like the pages — every Ask AI question used to download every quotation and
+            # every invoice review in full (Supabase egress); now only rows that changed since this server read them
             try:
+                import payload_cache
                 with db.connect(DB,timeout=15) as conn:
-                    return [json.loads(r[0]) for r in conn.execute('SELECT payload FROM '+table).fetchall()]
+                    return [json.loads(t) for t in payload_cache.payloads(conn,table)]
             except Exception:
                 return []
         return load
@@ -1956,7 +1961,15 @@ class Handler(SimpleHTTPRequestHandler):
                 with db.connect(DB,timeout=10) as _kc:
                     _kc.execute('CREATE TABLE IF NOT EXISTS bm_heartbeat (id INTEGER PRIMARY KEY, at TEXT NOT NULL)')
                     _kc.execute('INSERT INTO bm_heartbeat(id,at) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at',(stamp,))
-                return self.respond(200,{'ok':True,'at':stamp})
+                # 1C56: the weekly database copy runs here on the cloud host — one server, at most one try a day
+                copied=None
+                if os.environ.get('BM_HOSTED')=='1':
+                    try:
+                        import cloud_store
+                        r=cloud_store.weekly_backup(ROOT)
+                        copied=r and {'date':r['date'],'tables':r['tables']}
+                    except Exception as exc:copied={'error':type(exc).__name__}
+                return self.respond(200,{'ok':True,'at':stamp,'backup':copied})
             except Exception as exc:
                 return self.respond(503,{'ok':False,'error':type(exc).__name__})
         if url=='/api/health':

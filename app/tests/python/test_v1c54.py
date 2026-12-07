@@ -44,7 +44,7 @@ check('Quotation and AI Verification heads: the name only', '<span class="bm-mhe
 check('Request and Work Orders: one heading (their own)', 'body:is([data-bm-view="request"],[data-bm-view="workorder"]) .workspace-heading{display:none!important}' in css)
 check('phone bar: icons only for My Profile / Log out', '#bm-account-controls .bm-account-label{display:none!important}' in read('bm_mobile.css'))
 idx = read('index.html')
-check('changed files load fresh (1C54)', all(re.search(re.escape(f) + r'\?v=1C5[45]', idx) for f in ('left_nav.js', 'bm_nav_1c50.css', 'bm_mobile.css', 'bm_v139_future.js', 'bm_v164_design.js', 'request_view.js'))
+check('changed files load fresh (1C54)', all(re.search(re.escape(f) + r'\?v=1C5[456]', idx) for f in ('left_nav.js', 'bm_nav_1c50.css', 'bm_mobile.css', 'bm_v139_future.js', 'bm_v164_design.js', 'request_view.js'))
       and "const V='1C54'" in read('request_view.js'))
 
 # ------------------------------------------------------------------ lists read once while nothing changed

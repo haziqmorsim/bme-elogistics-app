@@ -154,7 +154,7 @@ function listHtml(){
   else if(!t.length)h+=W.orders.length?'<div class="wo-empty-list">No work order matches.</div>':`<div class="wo-empty-list">${I.doc}<b>No work orders yet</b><span>Start a new one, or import an Excel work order.</span></div>`;
   for(const o of t){
     h+=`<button type="button" class="wo-card st-${(o.status||'').toLowerCase()} ${W.cur&&W.cur.id===o.id?'on':''}" data-open="${esc(o.id)}">
-      <div class="wo-card-top"><span class="wo-no">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</span>${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}${o.signed?`<span class="wo-signchip" title="The signed copy is kept">${I.check}<span>Signed</span></span>`:''}${window.BMReview?BMReview.badge(o):''}${chip(o.status)}</div>
+      <div class="wo-card-top"><span class="wo-no">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</span><div class="wo-card-tags">${chip(o.status)}${window.BMReview?BMReview.badge(o):''}${o.signed?`<span class="wo-signchip" title="The signed copy is kept">${I.check}<span>Signed</span></span>`:''}${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}</div></div>
       <b class="wo-card-sup">${esc(o.supplier||'—')}</b>
       <span class="wo-card-line">${esc(o.firstLine||'')}</span>
       <div class="wo-card-foot"><span>${fmtDate(o.poDate)}${(o.projects||[]).length?' · '+o.projects.slice(0,3).map(esc).join(', '):''}</span><b>${esc(o.currency||'MYR')} ${money(o.total)}</b></div>
@@ -172,7 +172,7 @@ function blank(){
       poDate:today(),prNo:'',requestor:'',issuedBy:u.displayName||u.username||'',currency:'MYR',paymentTerms:''},
     lines:[newLine()],headNote:'',notes:'',terms:s.terms||'',sstMode:'none',sstPercent:0,sstAmount:0,supplierAcceptance:s.supplierAcceptance!==false};
 }
-function newLine(){return {id:uuid(),itemCode:(W.settings&&W.settings.itemCode)||'',description:'',taxCode:'',taskNo:'',projectNo:'',uom:'SET',qty:'',unitPrice:'',amount:null}}
+function newLine(prev){const p=prev||{};return {id:uuid(),itemCode:p.itemCode||(W.settings&&W.settings.itemCode)||'',description:'',taxCode:p.taxCode||'',taskNo:p.taskNo||'',projectNo:p.projectNo||'',uom:p.uom||'SET',qty:'',unitPrice:'',amount:null}}   // 1C56: a new item repeats the codes of the one above
 function lineAmount(l){const q=num(l.qty),p=num(l.unitPrice);return q!=null&&p!=null&&isFinite(q)&&isFinite(p)?Math.round(q*p*100)/100:null}
 function totals(wo){const lines=wo.lines||[];const sub=Math.round(lines.reduce((a,l)=>a+(lineAmount(l)||0),0)*100)/100;const qty=lines.reduce((a,l)=>a+(num(l.qty)||0),0);
   const sst=wo.sstMode==='percent'?Math.round(sub*(num(wo.sstPercent)||0))/100:wo.sstMode==='amount'?Math.round((num(wo.sstAmount)||0)*100)/100:0;
@@ -241,6 +241,7 @@ function detailHtml(){
       </div>
       <div class="wo-block wide"><div class="wo-block-head"><h3>Items</h3><small>Amount = Qty × Unit price · descriptions can have several lines</small></div>
         <label class="wo-f"><span>Note above the items <i>(e.g. “REVISION 1 : ADD PAYMENT TERM”)</i></span><textarea data-w="headNote" rows="1" ${dis}>${esc(w.headNote||'')}</textarea></label>
+        ${r?'':memoryHtml(w)}
         <div class="wo-items">${w.lines.map((l,i)=>lineHtml(l,i,r)).join('')}</div>
         ${r?'':`<button type="button" class="wo-btn ghost sm" data-act="addline">${I.plus}<span>Add item</span></button>`}
         <label class="wo-f"><span>Notes / payment milestones</span><textarea data-w="notes" rows="2" ${dis}>${esc(w.notes||'')}</textarea></label>
@@ -260,6 +261,50 @@ function detailHtml(){
     <datalist id="woCurrencies">${CURRENCIES.map(c=>`<option value="${c}">`).join('')}</datalist>
     <datalist id="woUoms">${UOMS.map(c=>`<option value="${c}">`).join('')}</datalist>
     <datalist id="woProjects">${[...new Set(W.orders.flatMap(o=>o.projects||[]))].map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`;
+}
+/* 1C56 · what this supplier was given before: one click adds the item (code, description, UOM, last price);
+   "Use all items of WO-…" copies the last work order's items. Paste rows copied from Excel into a description too. */
+function vendorOf(name){const k=String(name||'').trim().toLowerCase();return k?W.vendors.find(x=>String(x.supplier||'').toLowerCase()===k):null}
+function memoryHtml(w){
+  const v=vendorOf(w.header.supplier);if(!v)return '';
+  const mine=x=>x.woNo&&x.woNo===w.woNo&&!w.isNew;                          // this work order's own items are not "before"
+  const items=(v.items||[]).map((x,i)=>({x,i})).filter(({x})=>!mine(x));
+  const prev=(v.orders||[]).find(o=>o.id!==w.id&&o.woNo!==w.woNo);
+  if(!items.length&&!prev)return '';
+  const used=new Set(w.lines.map(l=>String(l.description||'').trim().toUpperCase()));
+  return `<div class="wo-memory"><div class="wo-memory-head"><span>Given to ${esc(v.supplier)} before</span>${prev?`<button type="button" class="wo-link" data-act="lastitems">Use all ${prev.n} item${prev.n>1?'s':''} of ${esc(prev.woNo)}</button>`:''}</div>
+    <div class="wo-memory-chips">${items.map(({x,i})=>`<button type="button" class="wo-mchip${used.has(String(x.description).trim().toUpperCase())?' used':''}" data-mitem="${i}" title="${esc(x.description)}${x.unitPrice!=null?' · '+esc(x.uom||'')+' '+money(x.unitPrice):''} · ${esc(x.woNo||'')}">${I.plus}<span>${esc(String(x.description).split('\n')[0].slice(0,46))}</span>${x.unitPrice!=null?`<i>${money(x.unitPrice)}</i>`:''}</button>`).join('')}</div></div>`;
+}
+function lineFromMemory(x,prev){const l=newLine(prev);return {...l,itemCode:x.itemCode||l.itemCode,description:x.description||'',taxCode:x.taxCode||l.taxCode,
+  taskNo:x.taskNo||l.taskNo,projectNo:x.projectNo||l.projectNo,uom:x.uom||l.uom,qty:x.qty??'',unitPrice:x.unitPrice??''}}
+function blankLine(l){return !String(l.description||'').trim()&&String(l.qty??'').trim()===''&&String(l.unitPrice??'').trim()===''}
+function addItems(list){const ls=W.cur.lines;
+  while(ls.length&&blankLine(ls[ls.length-1]))ls.pop();
+  for(const x of list)ls.push(lineFromMemory(x,ls[ls.length-1]));
+  if(!ls.length)ls.push(newLine());W.dirty=true;render()}
+const NUM_CELL=/^\(?-?(?:RM|MYR|USD|SGD)?\s*[\d,]+(?:\.\d+)?\)?$/i;
+function pasteRows(text){
+  // rows copied from Excel: tab-separated cells, one item per row
+  const rows=String(text||'').replace(/\r/g,'').split('\n').map(r=>r.split('\t').map(c=>c.trim())).filter(r=>r.some(Boolean));
+  if(!rows.length||!rows.some(r=>r.length>1))return null;
+  const UOMSET=new Set(UOMS.map(u=>u.toUpperCase()));
+  const out=[];
+  for(const r of rows){
+    const nums=[],texts=[];let uom='';
+    for(const c of r){if(!c)continue;
+      if(NUM_CELL.test(c)){nums.push(num(c.replace(/[()]/g,'').replace(/RM|MYR|USD|SGD/i,'')))}
+      else if(!uom&&c.length<=6&&UOMSET.has(c.toUpperCase()))uom=c.toUpperCase();
+      else texts.push(c)}
+    const desc=texts.sort((a,b)=>b.length-a.length)[0]||'';if(!desc)continue;
+    if(/^(no\.?|item|description|qty|uom|unit price|amount)$/i.test(desc))continue;   // a header row
+    let qty='',price='';
+    const ns=nums.filter(n=>n!=null&&isFinite(n));
+    if(ns.length>=3){const [a,b,c]=ns.slice(-3);if(Math.abs(a*b-c)<0.02){qty=a;price=b}else if(Math.abs(b*c-a)<0.02){qty=b;price=c}else{qty=ns[ns.length-2];price=ns[ns.length-1]}}
+    else if(ns.length===2){qty=ns[0];price=ns[1]}
+    else if(ns.length===1){price=ns[0];qty=1}
+    out.push({description:desc,uom,qty,unitPrice:price});
+  }
+  return out.length?out:null;
 }
 function lineHtml(l,i,r){
   const dis=r?'disabled':'';const a=lineAmount(l);
@@ -364,7 +409,11 @@ async function act(a){
     W.cur={...blank(),header:{...c.header,poDate:today(),issuedBy:blank().header.issuedBy},lines:c.lines.map(l=>({...l,id:uuid()})),headNote:'',notes:c.notes,terms:c.terms,
       sstMode:c.sstMode,sstPercent:c.sstPercent,sstAmount:c.sstAmount,supplierAcceptance:c.supplierAcceptance};W.dirty=true;render();toast('A new draft made from '+esc(w.woNo)+' — check it and save');return}
   if(a==='print'){if(w.status==='Draft'&&(W.dirty||w.isNew)&&canEdit()&&!(await save(true)))return;printPreview(W.cur);return}
-  if(a==='addline'){readAll();w.lines.push(newLine());W.dirty=true;render();const ts=host.querySelectorAll('[data-l="description"]');ts[ts.length-1]?.focus();return}
+  if(a==='lastitems'){const v=vendorOf(w.header.supplier);const prev=v&&(v.orders||[]).find(o=>o.id!==w.id&&o.woNo!==w.woNo);if(!prev)return;
+    try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(prev.id));const xs=(d.order&&d.order.lines)||[];
+      if(xs.length){addItems(xs);toast(`${xs.length} item${xs.length>1?'s':''} of ${esc(prev.woNo)} added — check the quantities and prices`,'good')}}
+    catch(e){toast(esc(e.message),'bad')}return}
+  if(a==='addline'){readAll();w.lines.push(newLine(w.lines[w.lines.length-1]));W.dirty=true;render();const ts=host.querySelectorAll('[data-l="description"]');ts[ts.length-1]?.focus();return}
   if(a==='stdterms'){if(w.terms&&!confirm('Replace the terms with the standard terms?'))return;w.terms=(W.settings&&W.settings.terms)||'';W.dirty=true;render();return}
 }
 function readAll(){/* every input writes the model on input — nothing to read */}
@@ -372,7 +421,7 @@ function vendorFill(name){
   const v=W.vendors.find(x=>x.supplier.toLowerCase()===String(name||'').trim().toLowerCase());if(!v)return;
   const h=W.cur.header;let n=0;
   for(const k of ['vendorNo','address','gstRegNo','attn','tel','fax','paymentTerms','currency'])if(v[k]&&!String(h[k]||'').trim()){h[k]=v[k];n++}
-  if(n){render();toast(`Filled from the last work order of ${esc(v.supplier)}`,'good')}
+  render();if(n)toast(`Filled from the last work order of ${esc(v.supplier)}`,'good')
 }
 async function importExcel(file){
   if(!file)return;if(!(await leaveOk()))return;
@@ -599,8 +648,9 @@ function printPreview(w){
 /* ───────── events ───────── */
 function bind(){
   host.addEventListener('click',e=>{
-    const t=e.target.closest('[data-act],[data-open],[data-filter],[data-sst],[data-lmove],[data-ldup],[data-ldel],[data-openq],[data-revcmp],[data-revprint]');if(!t||!host.contains(t)||t.disabled)return;
+    const t=e.target.closest('[data-act],[data-open],[data-filter],[data-sst],[data-lmove],[data-ldup],[data-ldel],[data-openq],[data-revcmp],[data-revprint],[data-mitem]');if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
+    if(d.mitem!==undefined){if(ro())return;const v=vendorOf(W.cur.header.supplier);const x=v&&(v.items||[])[+d.mitem];if(x){addItems([x]);toast('Item added — check the quantity and price','good')}return}
     if(d.openq){openQuotation(d.openq);return}
     if(d.revcmp!==undefined){compareDialog(+d.revcmp);return}
     if(d.revprint!==undefined){const r=(W.cur.revisions||[])[+d.revprint];if(r)printPreview({...W.cur,...r,status:'Issued',supersededBy:(Number(r.revision)||0)+1});return}
@@ -633,6 +683,14 @@ function bind(){
     if(el.matches('[data-signed]')){const f=el.files&&el.files[0];el.value='';uploadSigned(f);return}
     if(el.matches('[data-h="supplier"]'))vendorFill(el.value);
     if(el.matches('[data-w="supplierAcceptance"]')&&W.cur&&!ro()){W.cur.supplierAcceptance=el.checked;W.dirty=true;paintHeader()}
+  });
+  host.addEventListener('paste',e=>{
+    const el=e.target;if(!W.cur||ro()||!el.matches||!el.matches('[data-l]'))return;
+    const rows=pasteRows(e.clipboardData&&e.clipboardData.getData('text/plain'));if(!rows)return;   // ordinary text: pasted as usual
+    e.preventDefault();const i=+el.closest('[data-line]').dataset.line;const ls=W.cur.lines;
+    const fresh=rows.map(x=>({...lineFromMemory(x,ls[i]),qty:x.qty,unitPrice:x.unitPrice}));
+    if(blankLine(ls[i]))ls.splice(i,1,...fresh);else ls.splice(i+1,0,...fresh);   // a typed item stays; the rows come after it
+    W.dirty=true;render();toast(`${rows.length} item${rows.length>1?'s':''} pasted from Excel — check them`,'good');
   });
   addEventListener('beforeunload',e=>{if(W&&W.dirty){e.preventDefault();e.returnValue=''}});
 }

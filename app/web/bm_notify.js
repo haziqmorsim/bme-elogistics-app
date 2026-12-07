@@ -66,7 +66,7 @@ function start(){if(!mount()){setTimeout(start,800);return}load();
 // Vercel bills every minute it is kept busy); coming back to the tab refreshes at once
 let lastUse=Date.now();['pointerdown','keydown','wheel','touchstart'].forEach(ev=>addEventListener(ev,()=>{lastUse=Date.now()},{passive:true,capture:true}));
 window.BMLastUse=()=>lastUse;
-setInterval(()=>{if(!document.hidden&&Date.now()-lastUse<5*60000)load()},180000);
+setInterval(()=>{if(!document.hidden&&Date.now()-lastUse<2*60000)load()},180000);   // 1C56: only while someone is working (each call keeps a billed server copy up 5 min)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 addEventListener('resize',()=>{if(open)place()});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();

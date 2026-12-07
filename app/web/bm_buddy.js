@@ -222,8 +222,10 @@ async function send(text){
  log.insertAdjacentHTML('beforeend',`<div class="bmb-msg bot typing"><span class="bmb-avatar">${owl('mini thinking')}</span><div class="bmb-col"><div class="bmb-bubble"><span class="bmb-dots"><i></i><i></i><i></i></span><small class="bmb-stage">Reading ${escapeHtml(c.label||c.title)}…</small></div></div></div>`);
  const typing=log.lastElementChild;log.scrollTop=log.scrollHeight;root.classList.add('thinking');
  const ctl=new AbortController();busy=ctl;const timer=setTimeout(()=>ctl.abort(),200000);
- const poll=setInterval(async()=>{try{const r=await fetch('/api/scan/progress?job='+job,{cache:'no-store'});const p=await r.json();const st=String(p.stage||'');
-  if(st.startsWith('ai:')){const el=typing.querySelector('.bmb-stage');if(el)el.textContent=st.slice(3)+'…'}}catch(_){}},1200);
+ // 1C56: no more asking the server "where are you?" while it answers — on the cloud host each of those calls started a
+ // second server copy (billed for 5 more minutes). The steps are shown here instead.
+ const steps=['Looking through the records','Checking the numbers','Writing the answer'];let si=0;
+ const poll=setInterval(()=>{si=Math.min(si+1,steps.length-1);const el=typing.querySelector('.bmb-stage');if(el)el.textContent=steps[si]+'…'},6000);
  try{
   const page={view:c.view,title:c.title,facts:c.facts,text:c.text,selection:c.selection};
   let body=JSON.stringify({question,history:history.slice(-6),scope:'auto',page});

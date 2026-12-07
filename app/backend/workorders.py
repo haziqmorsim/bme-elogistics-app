@@ -237,7 +237,32 @@ def _reviews(p):
 VENDOR_FIELDS = ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')
 INDEX_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_work_orders"
 # the snapshot keeps summaries: when _summary() gains a field the key changes, so no older copy is ever used
-INDEX_KEY = 'work_orders_index_1c52'   # 1C52: summaries carry the reviews
+INDEX_KEY = 'work_orders_index_1c56b'   # 1C52: summaries carry the reviews · 1C56: each supplier's items
+
+
+ITEM_MEMORY = 30
+
+
+def _remember_items(vendor, w):
+    """1C56 · the items this supplier was given before (newest first, one per description) — picked again in a click.
+    'orders': its newest work orders (number, item count) — their items are read when "use all items" is pressed."""
+    items = vendor['items']
+    if len(vendor['orders']) < 3 and w.get('lines'):        # the newest work orders, whole ("use all items of WO-…")
+        vendor['orders'].append({'id': w.get('id') or '', 'woNo': w.get('woNo') or '', 'n': len(w.get('lines') or [])})
+    if len(items) >= ITEM_MEMORY:
+        return
+    have = {re.sub(r'\s+', ' ', i['description']).strip().upper() for i in items}
+    for l in w.get('lines') or []:
+        d = str(l.get('description') or '').strip()
+        k = re.sub(r'\s+', ' ', d).upper()
+        if not d or k in have:
+            continue
+        have.add(k)
+        items.append({'description': d[:600], 'itemCode': l.get('itemCode') or '', 'taxCode': l.get('taxCode') or '',
+                      'uom': l.get('uom') or '', 'qty': l.get('qty'), 'unitPrice': l.get('unitPrice'),
+                      'projectNo': l.get('projectNo') or '', 'taskNo': l.get('taskNo') or '', 'woNo': w.get('woNo') or ''})
+        if len(items) >= ITEM_MEMORY:
+            break
 
 
 def _build_index(c):
@@ -249,6 +274,10 @@ def _build_index(c):
         key = re.sub(r'[^A-Z0-9]', '', (h.get('supplier') or '').upper())
         if key and key not in seen:
             seen[key] = {k: h.get(k, '') for k in VENDOR_FIELDS}
+            seen[key]['items'] = []
+            seen[key]['orders'] = []
+        if key and w.get('status') != 'Cancelled':
+            _remember_items(seen[key], w)
     return {'orders': orders, 'vendors': sorted(seen.values(), key=lambda v: str(v.get('supplier') or '').lower())}
 
 

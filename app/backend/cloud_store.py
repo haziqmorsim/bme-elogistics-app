@@ -677,6 +677,12 @@ def status(root=ROOT):
 BACKUP_DAYS = 7
 BACKUP_KEEP = 8
 BACKUP_SKIP = ('bm_private_evidence_blobs',)
+# 1C56: the weekly copy read every table whole (Supabase egress, about the size of the database each time): files
+# (scanned PDFs and their pages — kept in the bucket or made again), caches, logs and the old app_state copies are left
+# out; a table with a file column (BYTEA) is never copied either
+BACKUP_SKIP_MORE = ('state_backups', 'bm_scan_sources', 'bm_scan_source_pages', 'bm_scan_page_results', 'bm_upload_parts',
+                    'bm_snapshots', 'bm_ocr_cache', 'bm_place_cache', 'bm_quote_template_summaries', 'bm_sessions',
+                    'bm_egress_stats', 'bm_cpu_stats', 'bm_heartbeat', 'bm_password_resets', 'bm_backup_claims')
 
 
 def _tables(c):
@@ -686,7 +692,38 @@ def _tables(c):
         c.rollback() if hasattr(c, 'rollback') else None
         rows = c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
     # evidence PDFs are kept as files in the bucket already — a weekly copy of them would only fill it up
-    return [r[0] for r in rows if str(r[0]).replace('_', '').isalnum() and r[0] not in BACKUP_SKIP]
+    files = set()
+    try:
+        files = {r[0] for r in c.execute("SELECT DISTINCT table_name FROM information_schema.columns "
+                                         "WHERE table_schema='public' AND data_type='bytea'").fetchall()}
+    except Exception:  # noqa: BLE001 — the test database
+        c.rollback() if hasattr(c, 'rollback') else None
+    return [r[0] for r in rows if str(r[0]).replace('_', '').isalnum() and r[0] not in BACKUP_SKIP
+            and r[0] not in BACKUP_SKIP_MORE and r[0] not in files]
+
+
+def claim_backup(root=ROOT, day=None):
+    """1C56 · One attempt per day, by one server only: several cloud instances (and a copy that never finished) each
+    started the whole weekly copy again."""
+    day = day or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
+    with _db(root) as c:
+        c.execute('CREATE TABLE IF NOT EXISTS bm_backup_claims (day TEXT PRIMARY KEY, at TEXT NOT NULL)')
+        r = c.execute('INSERT INTO bm_backup_claims(day,at) VALUES(?,?) ON CONFLICT(day) DO NOTHING RETURNING day',
+                      (day, datetime.datetime.now(datetime.timezone.utc).isoformat())).fetchone()
+        c.commit()
+    return bool(r)
+
+
+def weekly_backup(root=ROOT):
+    """The weekly copy when it is due and nobody tried today. On the cloud host only the daily scheduled call runs it."""
+    if not enabled() or not backup_due(root) or not claim_backup(root):
+        return None
+    try:
+        import db_backend
+        db_backend.meter_set('BG weekly database copy')
+    except Exception:  # noqa: BLE001
+        pass
+    return backup_database(root)
 
 
 def _plain(v):
@@ -776,8 +813,8 @@ def start_background(root=ROOT):
                     _state['lastError'] = str(exc)[:300]
             first = False
             try:
-                if backup_due(root):
-                    backup_database(root)
+                if not hosted():          # 1C56: on the cloud host the daily scheduled call does it (/api/keepalive)
+                    weekly_backup(root)
             except Exception as exc:  # noqa: BLE001
                 _state['lastError'] = 'Weekly database copy: ' + str(exc)[:300]
             time.sleep(SYNC_MINUTES * 60 * (6 if hosted() else 1))

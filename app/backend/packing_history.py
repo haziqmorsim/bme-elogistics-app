@@ -311,10 +311,30 @@ def correct(rec, edits):
     return out
 
 
+_ROWS_VERSION = ("SELECT md5(coalesce(string_agg(id || '@' || coalesce(saved_at,'') || '#' || md5(coalesce(label,'') || coalesce(info,'') "
+                 "|| coalesce(totals,'') || coalesce(packages,'')), ',' ORDER BY id), '')) FROM bm_packing_list_history")
+
+
+def _saved_rows(cx):
+    """1C56 · the saved lists through a compressed snapshot (snapshots.py): the packing page and every Ask AI question
+    that looked at packing lists downloaded every saved list with all its packages from Supabase each time."""
+    def build(c):
+        return [list(r) for r in c.execute('SELECT id,label,file,info,totals,saved_at,saved_by,packages FROM bm_packing_list_history '
+                                           'ORDER BY saved_at DESC LIMIT ?', (MAX_LISTS,)).fetchall()]
+    try:
+        import snapshots
+        return snapshots.cached(cx, 'packing_lists_1c56', _ROWS_VERSION, (), build)
+    except Exception:  # noqa: BLE001 — the plain read, as before
+        try:
+            cx.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return build(cx)
+
+
 def list_saved(with_packages=False):
     with _connect() as cx:
-        rows = cx.execute('SELECT id,label,file,info,totals,saved_at,saved_by,packages FROM bm_packing_list_history '
-                          'ORDER BY saved_at DESC LIMIT ?', (MAX_LISTS,)).fetchall()
+        rows = _saved_rows(cx)
     out = []
     for r in rows:
         pk = upgrade(json.loads(r[7] or '[]'))

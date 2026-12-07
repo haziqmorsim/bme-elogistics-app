@@ -56,7 +56,7 @@ check('the page snapshot never takes a password, stops at a limit and skips hidd
 check('suggestions follow the page', all(k in bud for k in ("quotation:['Which supplier is cheapest here?'", "workorder:['Summarise this work order'",
                                                             "verification:['Why is this invoice different from the quotation?'", "request:['Have we quoted a similar trip before?'")))
 check('it asks the same AI as before, with the page and the conversation, and shows its progress',
-      "fetch('/api/assistant',{method:'POST'" in bud and "history:history.slice(-6),scope:'auto',page" in bud and "'X-Scan-Job':job" in bud and "/api/scan/progress?job=" in bud)
+      "fetch('/api/assistant',{method:'POST'" in bud and "history:history.slice(-6),scope:'auto',page" in bud and "'X-Scan-Job':job" in bud and "const steps=" in bud)   # 1C56: no progress polling
 check('without an AI key the page itself answers what it can, else the built-in engine, else what the page is for',
       'const own=pageAnswer(question,c)' in bud and "No matching record or supported query" in bud and 'HELP[c.view]' in bud)
 check('the conversation is kept per person in this browser; New chat starts again; Esc closes',

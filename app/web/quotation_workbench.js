@@ -1335,7 +1335,7 @@ for(const [button,step] of [['#sheetMoveLeft',-1],['#sheetMoveRight',1]])$(butto
 let wbLastUse=Date.now();['pointerdown','keydown','wheel','touchstart'].forEach(ev=>addEventListener(ev,()=>{wbLastUse=Date.now()},{passive:true,capture:true}));
 function refreshVisibleInvoiceStatus(e){
  let used=wbLastUse;try{if(window.parent!==window&&window.parent.BMLastUse)used=Math.max(used,window.parent.BMLastUse())}catch(_){}
- if(!e&&Date.now()-used>4*60000)return;
+ if(!e&&Date.now()-used>2*60000)return;   // 1C56
  if(doc&&document.visibilityState==='visible'&&!$('#quoteEditor').hidden)refreshReconciliationMarks();
 }
 setInterval(()=>refreshVisibleInvoiceStatus(),60000);

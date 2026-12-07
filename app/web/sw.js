@@ -23,13 +23,34 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS && k !== HASHED).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+// 1C56 · one request at a time to the server. On the cloud host every request that arrives while the server is busy
+// starts ANOTHER server copy (2 GB each), and every copy stays billed for 5 more minutes after its last request
+// (Vercel "Fluid Provisioned Memory"). A page that asked for 10 things at once started up to 10 copies. Here this
+// browser's reads go one after another (all tabs and frames together), so one warm copy answers them all; a page
+// first, then the rest in order. Sends (POST, uploads, Ask AI) are not held back. A read that takes longer than
+// 20 s no longer holds the others.
+const lane = { busy: 0, queue: [] };
+const LANE_MAX = 1;
+function laneNext() {
+  while (lane.busy < LANE_MAX && lane.queue.length) {
+    const job = lane.queue.shift();
+    lane.busy++;
+    let done = false;
+    const release = () => { if (!done) { done = true; lane.busy--; laneNext(); } };
+    const guard = setTimeout(release, 20000);
+    job.run().then(r => { clearTimeout(guard); release(); job.ok(r); }, err => { clearTimeout(guard); release(); job.bad(err); });
+  }
+}
+function viaLane(run, first) {
+  return new Promise((ok, bad) => { const job = { run, ok, bad }; if (first) lane.queue.unshift(job); else lane.queue.push(job); laneNext(); });
+}
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(() => caches.match('/offline.html')));
+    e.respondWith(viaLane(() => fetch(req), true).catch(() => caches.match('/offline.html')));
     return;
   }
   if (SHELL.includes(url.pathname)) {
@@ -39,7 +60,7 @@ self.addEventListener('fetch', e => {
   if (BUILD.indexOf('__') !== 0 && url.searchParams.has('v') && KEEP.test(url.pathname) && !NEVER.test(url.pathname)
       && !url.pathname.startsWith('/api/')) {
     const hashed = IS_HASHED.test(url.searchParams.get('v') || '');
-    e.respondWith(caches.open(hashed ? HASHED : ASSETS).then(c => c.match(req).then(hit => hit || fetch(req).then(res => {
+    e.respondWith(caches.open(hashed ? HASHED : ASSETS).then(c => c.match(req).then(hit => hit || viaLane(() => fetch(req)).then(res => {
       if (res.ok && res.status === 200 && res.type === 'basic' && !res.redirected
           && !/text\/html/i.test(res.headers.get('Content-Type') || '')) {   // never a sign-in page
         c.put(req, res.clone());
@@ -48,5 +69,7 @@ self.addEventListener('fetch', e => {
       return res;
     }))));
   }
-  // everything else (/api/…, files without a version) goes straight to the server as before
+  // everything else (/api/… reads, files without a version): to the server, one at a time
+  if (url.pathname === '/sw.js') return;
+  e.respondWith(viaLane(() => fetch(req)));
 });
