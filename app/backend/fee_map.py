@@ -24,6 +24,12 @@ import fee_names
 # (type, label, pattern) — checked in this order on the standard spelling (fee_names.standard) of the fee words.
 # More specific charges come before the general ones they contain ("THC rate increase" before "THC").
 TYPES = (
+    ('REMOTE_AREA', 'Outskirt / remote area surcharge', r'\bOUTSKIRT\b|\bREMOTE\s+AREA\b|\bOUT\s+OF\s+TOWN\b|\bOUTSTATION\b'),
+    ('ADDITIONAL_JOB', 'Call-out / additional job', r'\bCALL\s*-?\s*OUT\b|\bADDITIONAL\s+(?:JOB|WORK)\b'),
+    ('AIRPORT', 'Airport fee', r'\bAIRPORT\s+(?:FEES?|CHARG\w*|TAX|HANDLING)\b'),
+    ('FREE_ZONE', 'Free zone (FCZ / FTZ) fee', r'\bFCZ\b|\bFTZ\b|\bFREE\s+(?:COMMERCIAL|TRADE|INDUSTRIAL)\s+ZONE\b'),
+    ('BREAKBULK', 'Breakbulk handling', r'\bBREAK\s*-?\s*BULK\b'),
+    ('TOLL', 'Toll / parking', r'\bTOLLS?\b|\bPARKING\b'),
     ('THC_RATE_INCREASE', 'THC rate increase', r'\b(?:THC|TERMINAL\s+HANDLING(?:\s+CHARG\w*)?)\s+RATE\s+INCREASE\b'),
     ('RATE_RESTORATION', 'Rate restoration surcharge', r'\bRATE\s+RESTORATION\b|\bRRS?\b(?=.*SURCHARGE)|^RR$'),
     ('FREIGHT_RATE_SURCHARGE', 'Freight rate surcharge', r'\bFREIGHT\s+RATE\s+SURCHARGE\b'),
@@ -58,7 +64,7 @@ TYPES = (
     ('TELEX', 'Telex / surrender release', r'\bTELEX\b|\bSURRENDER\w*\b|\bEXPRESS\s+RELEASE\b'),
     ('SMK', 'SMK (customs e-declaration)', r'\bSMK\b'),
     ('EDI', 'EDI / Dagang Net', r'\bEDI\b|\bDAGANG\s*NET\b|\bE\s*-\s*DECLARATION\b'),
-    ('BILL_OF_LADING', 'Bill of lading', r'\bB\s*/\s*L\b|\bBL\b|\bBILL\s+OF\s+LADING\b|\bBOL\b|\bSEA\s*WAY\s*BILL\b|\bHOUSE\s+B/L\b|\bMASTER\s+B/L\b'),
+    ('BILL_OF_LADING', 'Bill of lading (B/L)', r'\bB\s*[/-]\s*L\b|\bBL\b|\bBILL\s+OF\s+LADING\b|\bBOL\b|\bSEA\s*WAY\s*BILL\b|\bHOUSE\s+B/L\b|\bMASTER\s+B/L\b'),
     ('DELIVERY_ORDER', 'Delivery order (D/O)', r'\bD\s*/\s*O\b|\bDELIVERY\s+ORDER\b|\bOF\s+DO\b'),
     ('MANIFEST', 'Manifest', r'\bMANIFEST\b'),
     ('EFC', 'EFC', r'\bE\s*[/.-]?\s*F\s*[/.-]?\s*C\b'),
@@ -68,7 +74,7 @@ TYPES = (
     ('CUSTOMS_DECLARATION', 'Customs declaration (K1 / K2 / K8)', r'\bDECLARATION\b|\bK[1289]\b|\bCUSTOMS?\s+FORMS?\b'),
     ('CUSTOMS_CLEARANCE', 'Customs clearance / brokerage', r'\bCUSTOMS?\s+(?:CLEARANCE|BROKERAGE|FORMALIT\w*)\b|\bCLEARANCE\b'),
     ('IMPORT_DUTY', 'Import duty / tax', r'\bIMPORT\s+DUTY\b|\bDUT(?:Y|IES)\b'),
-    ('VAT', 'VAT / GST / sales tax', r'\bVAT\b|\bGST\b|\bSST\b|\bSALES\s+TAX\b|^TAX$'),
+    ('VAT', 'VAT / GST / sales tax', r'\bVAT\b|\bGST\b|\bSST\b|\bSALES\s+TAX\b|^TAX$|\bTAX\s+CODE\b'),
     ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\bINS\b'),
     ('FUMIGATION', 'Fumigation', r'\bFUMIGAT\w*\b'),
     ('SURVEY', 'Survey', r'\bSURVEY\w*\b'),
@@ -97,14 +103,34 @@ TYPES = (
     ('AIR_FREIGHT', 'Air freight', r'\bAIR\s*FREIGHT\b|\bAIR\s+CARGO\b'),
     ('OCEAN_FREIGHT', 'Ocean / sea freight',
      r'\b(?:OCEAN|SEA|DOMESTIC|COASTAL|BARGE|VESSEL|BASIC|MAIN|MARINE)\s+FREIGHT\b|\bSEAFREIGHT\b|\bTRANSPORT\w*\s*\(\s*SEA\s*\)'
-     r'|\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD|RATE))|\bDIRECT\s+LOADING(?:\s+TO\s+VESSEL)?\b|\bSHIPPING\s+CHARG\w*\b'),
+     r'|\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD|RATE))|\bDIRECT\s+LOADING(?:\s+TO\s+VESSEL)?\b|\bSHIPPING\s+CHARG\w*\b'
+     r'|\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b'),
     ('TRANSPORT', 'Land transport / haulage',
      r'\bTRANSPORT\w*\b|\bH(?:AU|UA)L(?:AGE|IER|ING)\b|\bTRUCK\w*\b|\bLORR(?:Y|IES)\b|\bTRAILERS?\b|\bLOW\s*-?\s*(?:LOADER|BED)S?\b'
      r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
-     r'|\bROAD\s+FREIGHT\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'),
+     r'|\bROAD\s+FREIGHT\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'
+     r'|\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b'),
     ('DISBURSEMENT', 'Disbursement', r'\bDISBURSEMENT\b'),
+    ('FOB_PACKAGE', 'FOB / port package', r'\bFOB\b'),
+    ('ALL_IN', 'All-in / lump sum', r'\bALL\s*-?\s*IN\b|\bLUMP\s+SUM\b|\bPACKAGE\s+(?:PRICE|RATE)\b'),
+    ('OTHER', 'Other / service charges', r'^(?:OTHER|MISC\w*|SUNDRY|SERVICE)\s+(?:CHARG\w*|FEES?|COSTS?|ITEMS?)$|\bMISCELLANEOUS\b|\bSUNDRIES\b'),
 )
 LABEL = {k: label for k, label, _ in TYPES}
+# 1C58: names a person mapped to a fee type in Master List → Fee name mapping (fee_aliases.py loads them)
+_CUSTOM = []
+
+
+def set_custom(pairs):
+    """[(alias, type)] — an alias found as whole words in a fee name makes that fee this type (before the rules)."""
+    global _CUSTOM
+    out = []
+    for alias, kind in pairs or ():
+        a = fee_names.standard(alias).strip()
+        if a and kind in LABEL:
+            out.append((re.compile(r'(?<![A-Z0-9])' + re.escape(a).replace(r'\ ', r'\s+') + r'(?![A-Z0-9])'), kind))
+    out.sort(key=lambda x: -len(x[0].pattern))
+    _CUSTOM = out
+    classify.cache_clear()
 _RX = [(k, re.compile(p)) for k, _, p in TYPES]
 # a fee type that only qualifies another one when both are written ("INS charges for OOG" is insurance)
 _SECONDARY = {'OOG', 'DG_SURCHARGE'}
@@ -243,6 +269,16 @@ def classify(text):
         placed = set(re.findall(r'[A-Z]+', origin + ' ' + destination))
         rest = ' '.join(w for w in re.findall(r"[A-Z0-9/'’()]+", s) if w not in placed)
         types, taken = _types(rest)
+    if not types:
+        # 1C58: a leg written as "A to B" names the fee itself ("Port to Port" = sea freight, "Land to Land" = haulage)
+        if re.search(r'\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b', s):
+            types = ['OCEAN_FREIGHT']
+        elif re.search(r'\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b'
+                       r'|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b'
+                       r'|·\s*(?:LAND|ROAD)\s+(?:TRANSPORT\w*|FREIGHT)\b|·\s*(?:HAULAGE|TRUCKING|DELIVERY)\b'
+                       r'|\bPICK\s*-?\s*UP\b|\bDROP\s*-?\s*OFF\b|\bLOW\s*LO[WA]DER\b'
+                       r'|^\s*(?:20|40|45)\s*(?:FT|GP|HC|HQ)\b.*\bTO\b|\bTO\b.*·\s*DO\s', s):
+            types = ['TRANSPORT']
     # "… + unloading at site": the part after a "+" is another fee of the same line (a bundle)
     if types:
         for extra in re.findall(r'\+\s*([^+]+)', s):
@@ -251,6 +287,9 @@ def classify(text):
     if not types and origin and destination and (vehicle or re.search(
             r'\b(?:CARGO|LL|LOW\s+LOADER|FLATBED\w*|PLATFORM|SELF\s+LOADER|LAND\s+TRANSPORT)\s*/|\b[A-Z]{1,3}\s?\d{3,4}\b|\(\d{2}\s*FT\)', s)):
         types = ['TRANSPORT']          # an Excel land-transport row: "A · place to B · place · CARGO / 20T/40FT · DO …"
+    custom = [k for rx, k in _CUSTOM if rx.search(s)]
+    if custom:
+        types = list(dict.fromkeys(custom + list(types)))
     words = tuple(w for w in re.findall(r'[A-Z]{3,}', taken) if w not in _NOISE)
     return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words)
 

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "flask",
+  "regions": [
+    "hnd1"
+  ],
+  "functions": {
+    "index.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{app/tests/**,docs/**,Dockerfile,START_HERE_WINDOWS.bat,README.md}"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/keepalive",
+      "schedule": "23 2 * * *"
+    }
+  ]
+}

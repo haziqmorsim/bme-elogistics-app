@@ -22,6 +22,7 @@ and runs the approval workflow (User → Manager → COO) with e-mail notificati
 README.md                    this file
 START_HERE_WINDOWS.bat       double-click to start the system on Windows
 Dockerfile, vercel.json      cloud deployment (Vercel container) — see "Deploy on Vercel"
+index.py, pyproject.toml     the cheaper Vercel Python-runtime set-up (docs/vercel.python.json)
 app/
   server.py                  web server (http://127.0.0.1:18765)
   pg_launcher.py             safe start-up: checks the .env files (or Environment Variables) and the database first
@@ -114,6 +115,12 @@ Settings you can add as environment variables: `BM_PORT` (default 18765), `BM_HO
 
 The repository deploys as a **container** (Vercel Container Runtime): `Dockerfile` installs Python and the
 **Tesseract OCR** engine, so scanned invoices, quotations and pictures are read exactly as on the PC.
+
+**Cheaper alternative (1C58):** Vercel's **Python runtime** — copy `docs/vercel.python.json` over `vercel.json`.
+`index.py` then answers every request with the same server, and the function is paused as soon as a request is
+answered. A container stays alive (2 GB billed) for 5 minutes after every request and takes one request at a time,
+which uses up the Hobby plan's 360 GB-Hrs a month. The Python runtime has no Tesseract: scanned pages are read by
+Claude (`ANTHROPIC_API_KEY`); without Claude, scan them on the PC version.
 
 1. **Vercel → Add New → Project → Import** this GitHub repository. Framework preset: **Container** (set by
    `vercel.json`). Leave Build / Output settings empty. Root Directory: the top folder (recommended) or `app` —

@@ -11,6 +11,10 @@ The cloud host (Vercel) starts new server processes all the time, and each one u
 
 The result is always the current data: a copy is only used when its fingerprint equals the live one. On a PC
 (SQLite / no md5) the data is simply read as before.
+
+1C58: when the file bucket (Cloudflare R2) is set up, the compressed copies are kept there instead of in bm_snapshots —
+reading from R2 costs nothing (no egress fees), reading from Supabase counts against the 5 GB a month. bm_snapshots is
+still read when the bucket has no copy (older copies, bucket not reachable).
 """
 import base64
 import gzip
@@ -53,8 +57,51 @@ def _ensure_table():
     return _READY['table']
 
 
+def _bucket():
+    try:
+        import cloud_store
+        return cloud_store if cloud_store.enabled() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _bucket_key(key):
+    import hashlib
+    return 'cache/snapshots/%s.json.gz' % hashlib.sha256(key.encode('utf-8')).hexdigest()[:40]
+
+
+def _bucket_get(key):
+    """(version, value) kept in the bucket, or None."""
+    cs = _bucket()
+    if cs is None:
+        return None
+    try:
+        blob = cs.get(_bucket_key(key))
+        if not blob:
+            return None
+        doc = json.loads(gzip.decompress(blob).decode('utf-8'))
+        return str(doc.get('version') or ''), doc.get('data')
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _bucket_put(key, version, value):
+    cs = _bucket()
+    if cs is None:
+        return False
+    try:
+        raw = json.dumps({'version': version, 'data': value}, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        cs.put(_bucket_key(key), gzip.compress(raw, 6), 'application/gzip')
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _store(key, version, value):
-    """Kept in its own short connection, so a caller's transaction is never touched."""
+    """Kept in its own short connection, so a caller's transaction is never touched. 1C58: in the bucket when it is
+    set up (free to read), else in bm_snapshots."""
+    if _bucket_put(key, version, value):
+        return
     if not _ensure_table():
         return
     try:
@@ -86,7 +133,10 @@ def cached(conn, key, version_sql, params, build):
     if hit and hit[0] == version:
         return hit[1]
     value = None
-    if _ensure_table():
+    got = _bucket_get(key)                       # 1C58: the bucket first (no Supabase egress)
+    if got and got[0] == version:
+        value = got[1]
+    if value is None and _ensure_table():
         try:
             row = conn.execute('SELECT version, data FROM bm_snapshots WHERE key=?', (key,)).fetchone()
             if row and row[0] == version:
@@ -95,7 +145,7 @@ def cached(conn, key, version_sql, params, build):
             value = None
     if value is None:
         value = build(conn)
-        threading.Thread(target=_store, args=(key, version, value), daemon=True, name='bm-snapshot-store').start()
+        _later(_store, key, version, value)
     with _LOCK:
         _MEM[key] = (version, value)
     return value
@@ -118,7 +168,12 @@ def app_state_row(conn):
 
 # ── loose copies: each entry is checked by the caller (row id + updated_at + length), so any age is safe ─────────
 def load_loose(conn, key):
-    if not enabled() or not _ensure_table():
+    if not enabled():
+        return None
+    got = _bucket_get(key)                       # 1C58: the bucket first (no Supabase egress)
+    if got is not None and got[1] is not None:
+        return got[1]
+    if not _ensure_table():
         return None
     try:
         row = conn.execute('SELECT data FROM bm_snapshots WHERE key=?', (key,)).fetchone()
@@ -129,4 +184,14 @@ def load_loose(conn, key):
 
 def save_loose(key, value):
     if enabled():
-        threading.Thread(target=_store, args=(key, 'loose', value), daemon=True, name='bm-snapshot-store').start()
+        _later(_store, key, 'loose', value)
+
+
+def _later(fn, *args):
+    """In the background on a server that keeps running; at once on a serverless host (1C58: a paused function would
+    not finish a background thread)."""
+    import os
+    if os.environ.get('BM_SERVERLESS') == '1':
+        fn(*args)
+    else:
+        threading.Thread(target=fn, args=args, daemon=True, name='bm-snapshot-store').start()

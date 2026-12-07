@@ -10,7 +10,9 @@ const CACHE = 'bm-shell-1C32';
 const ASSETS = 'bm-assets-' + BUILD;
 const SHELL = ['/offline.html', '/app-icon-192.png', '/app-icon-512.png', '/favicon.png'];
 const KEEP = /\.(?:js|css|png|jpe?g|svg|webp|woff2?)$/i;
-const NEVER = /excel_unified_records\.js$/i;          // rebuilt by the server from the records: always asked for
+// rebuilt by the server from the records, or company data (1C58: bm_company_data.js was kept here by mistake — a copy
+// from a moment the server had no data hid the fee ledger until the next build): always asked for, never kept
+const NEVER = /(?:excel_unified_records|bm_company_data)\.js$/i;
 // 1C55: files named by their content ("?v=….h1a2b3c4d", see server.py hash_asset_refs) stay across deployments —
 // a new build downloads only what changed. The rest stays per build as before.
 const HASHED = 'bm-assets-hashed';
@@ -21,6 +23,9 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS && k !== HASHED).map(k => caches.delete(k))))
+    // 1C58: drop any company-data copy an older version kept
+    .then(() => Promise.all([ASSETS, HASHED].map(n => caches.open(n).then(c => c.keys().then(ks => Promise.all(
+      ks.filter(r => NEVER.test(new URL(r.url).pathname)).map(r => c.delete(r))))))))
     .then(() => self.clients.claim()));
 });
 // 1C56 · one request at a time to the server. On the cloud host every request that arrives while the server is busy

@@ -53,6 +53,24 @@ RULES = [
     [r"\bW\s*/\s*HOUSE\b|\bWHSE\b\.?|\bWAREHSE\b", "WAREHOUSE"],
     [r"\bINSUR(?:ENCE|ANSE)\b", "INSURANCE"],
     [r"\bSTAND\s*-\s*BY\b", "STANDBY"],
+    # ── 1C58: more ways people write the same fee ──
+    [r"\bBILL(?:ING)?S?\s+OF\s+LA(?:N?DD?ING|DIN)\b|\bBILL\s+LADING\b", "BILL OF LADING"],   # billing of landing · bill of landing
+    [r"\bB\s*-\s*L\b", "B/L"],
+    [r"\bBL\s*(?=FEE|CHARG|CHG)", "B/L "],
+    [r"\bD\s*-\s*O\b", "D/O"],
+    [r"\bDELI?VE?RY\s+OR?DER\b|\bDELIVERY\s+ODER\b", "DELIVERY ORDER"],
+    [r"\bTERMIN(?:ALL|EL|L)\b", "TERMINAL"],
+    [r"\bDOCUM[AE]NTATION\b|\bDOCUMENTA?TION\b|\bDOCUMENTATON\b|\bDOCUMENTION\b", "DOCUMENTATION"],
+    [r"\bCUSTOM\s+(?=CLEAR|FORM|DECL|INSP|EXAM|BROK|ATTEND|DUTY)", "CUSTOMS "],
+    [r"\bFUMIGAT(?:ON|IOM|TION)\b", "FUMIGATION"],
+    [r"\bTRUKING\b|\bTRUCKIN\b", "TRUCKING"],
+    [r"\bHAUL{1,2}I?AGE\b|\bHAULAGES\b", "HAULAGE"],
+    [r"\bSTOR(?:GE|EAGE)\b", "STORAGE"],
+    [r"\bFORK\s*-\s*LIFTS?\b", "FORKLIFT"],
+    [r"\bOUTSKI?R?TS?\b", "OUTSKIRT"],
+    [r"\bLUMPSUM\b", "LUMP SUM"],
+    [r"\bWHARFAGES\b", "WHARFAGE"],
+    [r"\bLOW\s*-?\s*LOWDER\b", "LOW LOADER"],
 ]
 
 _RX = [(re.compile(p), re.sub(r'\$(\d)', r'\\\1', r)) for p, r in RULES]

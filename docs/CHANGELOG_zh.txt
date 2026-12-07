@@ -1391,6 +1391,33 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 58 版（1C58）——资料少了的原因与修好、费用名称对照（Data mapping）、Supabase 用量、Vercel 省钱的入口：
+         - 为什么资料少了（Journey 只剩 RM 1.36M）：第 57b 版的 zip 里放了 data 文件的 "空白占位文件"。解压覆盖后，
+           电脑上的程序把这些空白文件当成新资料上传到 R2，云端就拿到空白的 bm_company_data.js——页面上 218 条经过核对的
+           发票费用（底账）就不见了，只剩 Excel 运输记录和后来加的记录。资料库里的资料一条都没有少（218 条、费用 RM 636,696、
+           Excel 1 005 条都还在）。今天 13:55 真的文件已经重新传回 R2。
+           · 第 57c 版起：占位文件永远不会上传；zip 也不放 data 文件。
+           · 第 58 版：服务器发现 bm_company_data.js 只是占位文件时，直接用资料库里的底账，页面不会再少资料。
+           · 浏览器的 service worker 以前会把 bm_company_data.js 存起来（同一个版本内一直用旧的那份）——现在公司资料
+             永远不存在浏览器里，每次都向服务器拿；旧版本存过的也会被删掉。
+         - 费用名称对照（Master List → Fee Name Mapping，以及新的 "Standard Fees" 分类）——全部自动，不用人手归类：
+           · 每一个出现在记录里的费用名称，系统自动判断是哪一种标准费用（例如 "Billing of landing"、"Bill of landing"、
+             "BL fee"、"B-L" 都是 B/L 费）。内建的名单不认识的名称，由 AI（Haiku）自动判断一次并记住，下次不再问
+             （不会重复扣 token）；没有 AI 时归到 "Other / service charges"。发票扫描、Quotation 核对、价格历史都用这个结果。
+           · 真的分错了，才需要按 "Change" 改（可以随时改回 "自动"）。只能看的帐号只能看。
+           · 修好一个旧问题："Bill of lading" 以前被拼字修正改成 "Bill of loading"，Service Code 变成装卸（03B）；
+             现在是 B/L（04A）。
+           · 内建的对照补了很多：常见错字（billing of landing、delivery oder、documantation、custom clearance、
+             fumigaton、haulliage、storge、fork-lift、outskit、lumpsum、low lowder……）、"Port to Port"（海运）、
+             "Land to Land"、"Factory to Port"、"Port to Site"、"PickUp / DropOff"、Excel 运输行（陆运）、All-in / lump sum、
+             FOB、Outskirt surcharge、Call-out、Airport fee、FCZ / FTZ、Breakbulk、Toll / parking、Other / service charges。
+             新的种类也有自己的 Service Code。
+         - Supabase：大的资料（费用底账、Excel 记录、Quotation / AI Verification 的内容、价格历史）的压缩副本改存 R2
+           （下载不收钱），Supabase 只读一个几十个字的 "指纹" 来确认副本是最新的。
+         - Vercel：准备好了更省钱的 Python 函数入口（index.py、docs/vercel.python.json）——回答完请求就暂停、不算钱，
+           不像 Container 每个请求都让 2 GB 的服务器多开 5 分钟。但这个入口没有 Tesseract（云端扫描只靠 Claude），
+           所以还没换；你同意后把 docs/vercel.python.json 复制成 vercel.json 就会换过去。
+         - 测试：新的 test_v1c58.py。
        · 第 57 版修正（1C57c）——扫描每一页只读一次，不再重复、不再浪费 token：
          - 为什么以前一直重复、迟迟不填：多页 PDF 读完以后，只要有一页没通过检查，程序就把整份 PDF
            （全部页）再交给 Claude 读一次，然后再整份用 Tesseract 读一次——所以 14 页会被 Claude 读好几次、token 一直扣，

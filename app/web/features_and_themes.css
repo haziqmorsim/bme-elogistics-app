@@ -1003,3 +1003,37 @@ html[data-theme="dark"] #timelineShell .group-title[data-stage="08"] .sn {backgr
 
 /* V7 navigation: ID specificity must never override hide. */
 #supplierWorkflowView.hide,#masterListView.hide{display:none!important;}
+
+/* 1C58 · Master List → Fee Name Mapping */
+.ml-map-intro{font-size:13px;line-height:1.55;color:var(--muted,#4b6270);margin:2px 0 12px}
+.ml-map-intro strong{color:inherit;font-weight:800}
+.ml-map-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.ml-chip{border:1px solid #cfe2e4;border-radius:999px;background:#fff;color:#235366;font-size:12px;font-weight:750;padding:7px 13px;cursor:pointer}
+.ml-chip.active{background:#0f766e;border-color:#0f766e;color:#fff}
+.ml-map-table td{vertical-align:middle}
+.ml-map-select{width:100%;max-width:340px;min-height:36px;border:1px solid #cfe2e4;border-radius:9px;background:#fff;color:#16323d;font-size:12.5px;padding:6px 8px}
+.ml-map-select:disabled{opacity:.75}
+.ml-map-how{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:4px 9px;white-space:nowrap}
+.ml-map-rule,.ml-map-ai,.ml-map-other{background:#e7f3f2;color:#0a7773}
+.ml-map-label{font-weight:750}
+.ml-map-change{margin-top:6px;font-size:12px}
+.ml-map-change summary{cursor:pointer;color:#64808c;font-weight:700;width:max-content}
+.ml-map-change select{margin-top:6px}
+.ml-map-change .ml-action{margin-top:6px;min-height:30px;padding:5px 10px}
+.ml-map-custom{background:#e6efff;color:#1d4ed8}
+.ml-map-none{background:#fff1e6;color:#b45309}
+tr.ml-map-new td:first-child{box-shadow:inset 3px 0 0 #f59e0b}
+.ml-map-more{display:flex;justify-content:center;margin:12px 0}
+.ml-map-aliases{margin-top:14px;font-size:13px}
+.ml-map-aliases summary{cursor:pointer;font-weight:800}
+.ml-map-aliases ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+.ml-map-aliases li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ml-map-aliases li .ml-action{min-height:30px;padding:5px 10px}
+html[data-theme="dark"] .ml-map-intro{color:#a9bcc6}
+html[data-theme="dark"] .ml-chip{background:rgba(15,23,42,.6);border-color:rgba(148,163,184,.3);color:#dbe7ee}
+html[data-theme="dark"] .ml-chip.active{background:linear-gradient(135deg,rgba(45,212,191,.35),rgba(56,189,248,.25));border-color:rgba(94,234,212,.55);color:#fff}
+html[data-theme="dark"] .ml-map-select{background:#0f1b2b;border-color:rgba(148,163,184,.3);color:#e2edf3}
+html[data-theme="dark"] :is(.ml-map-rule,.ml-map-ai,.ml-map-other){background:rgba(45,212,191,.16);color:#5eead4}
+html[data-theme="dark"] .ml-map-change summary{color:#93a8b4}
+html[data-theme="dark"] .ml-map-custom{background:rgba(96,165,250,.18);color:#93c5fd}
+html[data-theme="dark"] .ml-map-none{background:rgba(245,158,11,.18);color:#fcd34d}

@@ -183,7 +183,7 @@ check('the batch merge carries the context lines', "doc['_ctx']" in (ROOT / 'bac
 # ------------------------------------------------------------------ the cloud host: keep-alive and gzip memory
 vj = json.loads((ROOT.parent / 'vercel.json').read_text(encoding='utf-8'))
 check('daily keep-alive call (Hobby allows once a day)', any(c['path'] == '/api/keepalive' and re.fullmatch(r'\d+ \d+ \* \* \*', c['schedule']) for c in vj.get('crons', [])), vj)
-check('the app copy of vercel.json matches', json.loads((ROOT / 'vercel.json').read_text(encoding='utf-8')) == vj)
+check('the app copy of vercel.json has the same daily call', json.loads((ROOT / 'vercel.json').read_text(encoding='utf-8')).get('crons') == vj.get('crons'))
 ka = srv[srv.index("if url=='/api/keepalive':"):srv.index("if url=='/api/health':")]
 check('keep-alive: only the host\'s scheduled call (CRON_SECRET when set), one tiny write',
       'CRON_SECRET' in ka and 'compare_digest' in ka and "startswith('vercel-cron/')" in ka and 'bm_heartbeat' in ka and "'/api/keepalive'" in srv[srv.index('def _auth_gate'):srv.index('def _auth_gate') + 900])

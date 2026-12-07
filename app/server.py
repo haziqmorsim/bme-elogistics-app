@@ -905,6 +905,9 @@ class Handler(SimpleHTTPRequestHandler):
         # 1C36: a request that keeps the server busy for long is written to the log (Vercel → Logs), so the time the
         # host bills can be traced to the page that caused it. 1C42: and counted per page (usage_meter → Server usage)
         _t=time.time();_u=usage_meter.begin();self._bm_sent=0
+        try:
+            import fee_aliases;fee_aliases.ensure_loaded()   # 1C58: fee names mapped by a person (one tiny query per 5 min)
+        except Exception:pass
         try:return self._bm_handle_one()
         finally:
             _s=time.time()-_t
@@ -1082,6 +1085,7 @@ class Handler(SimpleHTTPRequestHandler):
         if url.startswith('/api/invoice-verification'):module='verification'
         elif url.startswith('/api/quotation-') or url.startswith('/api/local/outlook-'):module='quotation'
         elif url.startswith('/api/quote-records'):module='quotation'   # 1C52
+        elif url.startswith('/api/fee-mapping'):module='master' if method!='GET' else 'journey'   # 1C58: Master List → Fee Name Mapping (reading: anyone who sees the fee records)
         elif url.startswith('/api/supplier/'):module='supplier'
         elif url.startswith('/api/invoice/') or url.startswith('/api/pdf-library/'):module='invoice'
         elif url.startswith('/api/land/') or url.startswith('/api/excel-library/'):module='excel'
@@ -1484,7 +1488,20 @@ class Handler(SimpleHTTPRequestHandler):
             path=ROOT/'data'/'bm_company_data.js'
             try:import cloud_store;cloud_store.ensure_data(path,ROOT)   # 1C46: not downloaded at start on a cloud server
             except Exception:pass
-            blob=path.read_bytes() if path.is_file() else b'/* no company data on this server yet */\n'
+            blob=path.read_bytes() if path.is_file() else b''
+            try:
+                import cloud_store as _cs
+                _ph=not blob or _cs.placeholder(path)
+            except Exception:_ph=not blob
+            if _ph:
+                # 1C58: the file is only the public placeholder here (a code-only copy, or the bucket not reachable) —
+                # the audited fee records come from the database instead, so the pages never lose them
+                try:recs=load_baseline_fees()
+                except Exception:recs=[]
+                blob=('/* BoilerMech company data: built from the database (the data file is not on this server) */\n'
+                      'window.BM_RECORDS='+json.dumps(recs,ensure_ascii=False,separators=(',',':'))+';\n'
+                      'window.BM_INVOICE_LABELS=window.BM_INVOICE_LABELS||{};window.BM_PROJECT_LABELS=window.BM_PROJECT_LABELS||{};'
+                      'window.BM_OFFLINE_INVOICE_ADDITIONS=window.BM_OFFLINE_INVOICE_ADDITIONS||{};\n').encode('utf-8')
             self.send_response(200);self.send_header('Content-Type','application/javascript; charset=utf-8')
             self.send_header('Cache-Control','private, no-cache');self.send_header('Content-Length',str(len(blob)));self.end_headers()
             return self.wfile.write(blob)
@@ -1943,6 +1960,26 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/land/summary':
             sheet=parse_qs(urlsplit(self.path).query).get('sheet',[''])[0]
             return self.respond(200,land.summary(ROOT,sheet))
+        if url=='/api/fee-mapping':
+            # 1C58: every fee name in the records, the standard fee it is, and the names a person mapped
+            import fee_aliases,collections
+            counts=collections.Counter()
+            amounts=collections.defaultdict(float)
+            for r in unified_journey_records([]):
+                if r.get('_archived'):continue
+                name=' '.join(str(r.get('description') or '').split())[:200]
+                if not name:continue
+                counts[name]+=1
+                try:amounts[name]+=float(r.get('netRM') or 0)
+                except (TypeError,ValueError):pass
+            # names nothing recognises yet are classified automatically (Claude, once) — nobody sorts fee names by hand
+            try:fee_aliases.auto_classify(list(counts))
+            except Exception:pass
+            m=fee_aliases.mapping(list(counts))
+            names=[{'name':n,'count':c,'netRM':round(amounts[n],2),**m[n]} for n,c in counts.items()]
+            names.sort(key=lambda x:(x['label'],-x['count'],x['name']))
+            return self.respond(200,{'types':fee_aliases.types(),'aliases':fee_aliases.listing(),'names':names,
+                                     'canEdit':access.allowed(self._current_user(),'master','edit')})
         if url=='/api/road-km':
             import road_km
             with db.connect(DB,timeout=15) as conn:routes=road_km.listed(conn)   # 1C44: fingerprinted snapshot
@@ -2087,6 +2124,17 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as exc:return self.respond(503,{'error':'Database: '+str(exc)[:200]})
         if url.endswith('/management-decision'):
             pass
+        if url in ('/api/fee-mapping','/api/fee-mapping/delete'):
+            # 1C58: map a fee name to a standard fee (or remove that mapping); master edit is checked by the gate
+            import fee_aliases
+            try:
+                req=self._json_body(8192)
+                if url.endswith('/delete'):
+                    fee_aliases.delete(req.get('alias'))
+                    return self.respond(200,{'ok':True})
+                who=str((user or {}).get('displayName') or (user or {}).get('username') or '')
+                return self.respond(200,{'ok':True,'alias':fee_aliases.save(req.get('alias'),req.get('type'),who)})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:200]})
         if url in ('/api/road-km','/api/road-km/forget'):
             import road_km
             try:
@@ -3093,18 +3141,9 @@ def _bm_run(self,fn,a,k):
 for _name in ('do_GET','do_POST','do_DELETE','do_PUT','do_PATCH'):
     if hasattr(Handler,_name):setattr(Handler,_name,_bm_safe_route(getattr(Handler,_name)))
 
-if __name__=='__main__':
-    import socket as _socket
-    _t0=time.time()
-    # V1C: an old server window still running would answer the browser (old version) and hold database
-    # connections / locks — say so at once instead of waiting.
-    try:
-        with _socket.create_connection(('127.0.0.1',BIND_PORT),timeout=1.0):
-            print(f'\n[Startup] Another BoilerMech server is already running on port {BIND_PORT}.',flush=True)
-            print('          Close the old black window (or restart the PC), then double-click START_HERE_WINDOWS.bat again.\n',flush=True)
-            raise SystemExit(1)
-    except OSError:
-        pass
+def bm_startup(serverless=False,_t0=None):
+    """Everything a new server does before it answers (1C58: also the serverless entry, ../index.py)."""
+    _t0=_t0 or time.time()
     print('[Startup] Connecting to Supabase…',flush=True)
     # Fail closed on a missing or incomplete PostgreSQL schema.
     with db.connect(DB,timeout=10) as _ready:
@@ -3160,7 +3199,7 @@ if __name__=='__main__':
             cloud_store.ensure_table(ROOT)
             _h=cloud_store.hydrate_now(ROOT)
             print(f'[Startup] Cloud files ({cloud_store.provider()}): '+(f"{_h.get('downloaded',0)} downloaded, {_h.get('uploaded',0)} sent" if _h else 'not reachable now — using the files on this PC')+f' ({time.time()-_t0:.1f} s).',flush=True)
-            cloud_store.start_background(ROOT)
+            if not serverless:cloud_store.start_background(ROOT)
         else:print('[Startup] Cloud files: not set up — files stay on this PC (add SUPABASE_SECRET_KEY to .env.supabase.postgres, or to the Environment Variables on a cloud host).',flush=True)
     except Exception as _exc:print('[Startup] Cloud files skipped:',type(_exc).__name__,flush=True)
     try:   # V1C·20: the e-mail account follows every new version (kept in the database, or taken from the older folder)
@@ -3193,7 +3232,7 @@ if __name__=='__main__':
         try:unified_excel.make_js(ROOT)       # 1C40: also when it was made by older rules (a trip counted twice)
         except Exception as exc:print('Excel cache generation deferred:',type(exc).__name__,str(exc)[:120],flush=True)
     import fee_list_live_refresh
-    fee_list_live_refresh.start_background_monitor()
+    if not serverless:fee_list_live_refresh.start_background_monitor()
     quotes.initialize()
     # V157A: one-time creation of the LCL 2026 Excel quotations (create-only, never overwrites).
     import quotation_lcl2026_import
@@ -3220,10 +3259,27 @@ if __name__=='__main__':
         t=threading.Thread(target=lambda:(usage_meter.flush(),db.meter_flush()),daemon=True,name='bm-final-flush')
         t.start();t.join(8)
         os._exit(0)
+    if not serverless:
+        try:
+            import signal as _signal
+            _signal.signal(_signal.SIGTERM,_bm_sigterm)
+        except Exception:pass
+    return _t0
+
+
+if __name__=='__main__':
+    import socket as _socket
+    _t0=time.time()
+    # V1C: an old server window still running would answer the browser (old version) and hold database
+    # connections / locks — say so at once instead of waiting.
     try:
-        import signal as _signal
-        _signal.signal(_signal.SIGTERM,_bm_sigterm)
-    except Exception:pass
+        with _socket.create_connection(('127.0.0.1',BIND_PORT),timeout=1.0):
+            print(f'\n[Startup] Another BoilerMech server is already running on port {BIND_PORT}.',flush=True)
+            print('          Close the old black window (or restart the PC), then double-click START_HERE_WINDOWS.bat again.\n',flush=True)
+            raise SystemExit(1)
+    except OSError:
+        pass
+    bm_startup(False,_t0)
     with ThreadingHTTPServer((BIND_HOST,BIND_PORT),Handler) as http:
         print(f'[Startup] Ready in {time.time()-_t0:.1f} s.',flush=True)
         print(f'BoilerMech Logistics AI running at http://{"127.0.0.1" if BIND_HOST in ("0.0.0.0","") else BIND_HOST}:{BIND_PORT}')

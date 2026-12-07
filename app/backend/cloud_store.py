@@ -111,15 +111,19 @@ _PLACEHOLDER_SHA = frozenset(('2c4e1923abc50b9a', '44136fa355b3678a', '4f53cda18
                               'f6a459f9b572ffae', 'feffa452de2e0205'))
 
 
+def _is_placeholder_blob(blob):
+    if len(blob) > 4096:
+        return False
+    return _h(blob)[:16] in _PLACEHOLDER_SHA or blob.strip().lstrip(b'\xef\xbb\xbf') in (b'', b'[]', b'{}') or b'Placeholder:' in blob
+
+
 def placeholder(path):
     """A data file that is only the public placeholder (or empty)."""
     try:
         blob = Path(path).read_bytes()
     except OSError:
         return True
-    if len(blob) > 4096:
-        return False
-    return _h(blob)[:16] in _PLACEHOLDER_SHA or blob.strip().lstrip(b'\xef\xbb\xbf') in (b'', b'[]', b'{}') or b'Placeholder:' in blob
+    return _is_placeholder_blob(blob)
 
 
 def _hmac(key, msg):
@@ -357,6 +361,8 @@ def push(path, root=ROOT):
         rel = _rel(path, root)
         if not _ok_path(rel) or not Path(path).is_file():
             return False
+        if rel in DATA_FILES and placeholder(path):   # 1C58: a placeholder never replaces the company's data file
+            return False
         blob = Path(path).read_bytes()
         sha = _h(blob)
         with _lock:
@@ -443,6 +449,9 @@ def ensure_data(path, root=ROOT):
         if blob is None or _h(blob) != want:
             _state['lastError'] = rel + ': missing or damaged in the bucket'
             return p.is_file()
+        if len(blob) <= 4096 and p.is_file() and not placeholder(p) and _is_placeholder_blob(blob):
+            _state['lastError'] = rel + ': the bucket holds only a placeholder — the copy here is kept'
+            return True
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + '.part')
         tmp.write_bytes(blob)

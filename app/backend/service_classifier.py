@@ -40,6 +40,9 @@ TYPE_CODE = {
     'STUFFING': ('03B', '03B'), 'LOADING_UNLOADING': ('03B', '08A'), 'CRANE': ('04F', '08A'),
     'FORKLIFT': ('03B', '08A'), 'LASHING': ('01A', '01A'), 'PACKING': ('01A', '01A'),
     'AIR_FREIGHT': ('05A', '05A'), 'OCEAN_FREIGHT': ('05A', '05A'),
+    # 1C58
+    'REMOTE_AREA': ('02G', '07A'), 'TOLL': ('02G', '07A'), 'ADDITIONAL_JOB': ('02G', '07A'), 'AIRPORT': ('04B', '06B'),
+    'FREE_ZONE': ('04C', '06C'), 'BREAKBULK': ('04B', '06B'), 'FOB_PACKAGE': ('04G', '04G'),
 }
 WORDS = ('TRANSPORT', 'TRANSPORTATION', 'CHARGES', 'CHARGE', 'FREIGHT', 'SURCHARGE', 'SURCHARGES', 'DOCUMENTATION',
          'CLEARANCE', 'CUSTOMS', 'CUSTOM', 'FUMIGATION', 'HANDLING', 'STORAGE', 'LENGTH', 'CERTIFICATE', 'TRUCKING',
@@ -60,11 +63,17 @@ FALLBACK = (
 )
 
 
+# 1C58: real fee words that look like another one — never "corrected" ("LADING" is not LOADING)
+KEEP = {'LADING', 'LANDING', 'BILLING', 'SEAWAY', 'TELEX', 'RELEASE', 'MANIFEST', 'DEMURRAGE', 'DETENTION', 'LASHING',
+        'WHARFAGE', 'CRANAGE', 'OUTSKIRT', 'BREAKBULK', 'BUNKER', 'SURRENDER', 'EXAMINATION', 'FORKLIFT', 'STUFFING',
+        'SURVEY', 'SEALING', 'PARKING', 'ESCORT', 'AIRPORT', 'LIFTING', 'RIGGING', 'DUNNAGE', 'PERMIT', 'MOBILE'}
+
+
 def spell(text):
     """Straighten OCR / typing slips in fee words: 'Trandport Charges' → 'TRANSPORT CHARGES'."""
     out = []
     for w in re.split(r'(\W+)', str(text or '').upper()):
-        if len(w) >= 6 and w.isalpha() and w not in WORDS:
+        if len(w) >= 6 and w.isalpha() and w not in WORDS and w not in KEEP:
             hit = difflib.get_close_matches(w, WORDS, n=1, cutoff=0.8)
             out.append(hit[0] if hit else w)
         else:
@@ -85,7 +94,9 @@ def classify(desc, doc_side='export', neighbours=()):
     text = spell(desc)
     side = side_of(text, doc_side)
     pick = 1 if side == 'import' else 0
-    f = fee_map.classify(text)
+    f = fee_map.classify(desc)            # 1C58: the words as written first (with the known misspellings), …
+    if not f.types:
+        f = fee_map.classify(text)        # … then with OCR slips straightened
     for t in f.types:
         if t in TYPE_CODE:
             return TYPE_CODE[t][pick], 'classified automatically as %s (%s side)' % (t.replace('_', ' ').lower(),
