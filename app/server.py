@@ -1475,7 +1475,10 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/upload/mode':
             # 1C26: how this server takes big files and long scans (bm_big_upload.js asks once per page)
             hosted=hosted_transfer.uploads_active()
-            return self.respond(200,{'hosted':hosted,'parallelPages':int(os.environ.get('BM_SCAN_PARALLEL') or 3) if hosted else 0})
+            # 1C57: pages go in groups, one request after the other (one server copy): with Claude reading 6 at a time
+            import scan_parts
+            return self.respond(200,{'hosted':hosted,'parallelPages':int(os.environ.get('BM_SCAN_PARALLEL') or 3) if hosted else 0,
+                                     'batchPages':scan_parts.batch_size() if hosted else 0})
         if url=='/bm_company_data.js':
             # 1C26: the company fee snapshot for the pages lives in data/ (private), only for signed-in users
             path=ROOT/'data'/'bm_company_data.js'
@@ -2837,7 +2840,7 @@ class Handler(SimpleHTTPRequestHandler):
                 name=unquote(self.headers.get('X-Original-Filename','')).strip()
                 return self.respond(200,sdi.extract(self.rfile.read(length),name))
             except ValueError as exc:return self.respond(422,{'error':str(exc)})
-        sp=re.fullmatch(r'/api/(?:invoice|invoice-verification)/scan-parts/(source|page|finish)',url)
+        sp=re.fullmatch(r'/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|finish)',url)
         if sp:
             # 1C26: a scan read page by page in separate requests (bm_big_upload.js, cloud host) — same result
             import scan_parts
@@ -2849,6 +2852,10 @@ class Handler(SimpleHTTPRequestHandler):
                 req=self._json_body(4096)
                 if sp.group(1)=='page':
                     return self.respond(200,scan_parts.page(req.get('ref'),int(req.get('page') or 0)))
+                if sp.group(1)=='pages':
+                    # 1C57: several pages in one request, read side by side (Claude reading: the server mostly waits)
+                    pages=[int(p) for p in (req.get('pages') or [])][:12]
+                    return self.respond(200,{'pages':scan_parts.pages(req.get('ref'),pages)})
                 scan_result,blob,name=scan_parts.finish(req.get('ref'))
                 remember_scan(scan_result,blob)
                 if name:
@@ -3109,9 +3116,36 @@ if __name__=='__main__':
             raise RuntimeError('PostgreSQL schema incomplete. Restore/verify the existing database; do not start a blank instance.')
     print(f'[Startup] Database reachable ({time.time()-_t0:.1f} s). Checking tables…',flush=True)
     try:
-        init_db()
-        access.initialize(DB)
-        audit_actor.initialize(DB)
+        # 1C57: the tables are only checked again when the program or the ledger file changed since the last start
+        # (about 30 table checks, each a round trip to Tokyo: 10–15 s at every start of a PC or cloud server)
+        _stamp=None
+        try:
+            import inspect as _insp
+            _h=hashlib.sha256(_insp.getsource(init_db).encode())
+            for _f in (Path(access.__file__),Path(audit_actor.__file__),Path(__file__).resolve().parent/'backend'/'cloud_store.py'):
+                _h.update(_f.read_bytes())
+            for _f in sorted((ROOT/'data').glob('*.json')):
+                try:_st=_f.stat();_h.update(f'{_f.name}:{_st.st_size}:{int(_st.st_mtime)}'.encode())
+                except OSError:pass
+            _stamp=_h.hexdigest()[:32]
+            with db.connect(DB,timeout=10) as _c:
+                _c.execute('CREATE TABLE IF NOT EXISTS bm_schema_stamp (id INTEGER PRIMARY KEY, stamp TEXT NOT NULL)')
+                _row=_c.execute('SELECT stamp FROM bm_schema_stamp WHERE id=1').fetchone()
+            _same=bool(_row and _row[0]==_stamp)
+        except Exception:
+            _same=False
+        if _same:
+            print('[Startup] Tables checked at an earlier start of this version — skipped.',flush=True)
+        else:
+            init_db()
+            access.initialize(DB)
+            audit_actor.initialize(DB)
+            if _stamp:
+                try:
+                    with db.connect(DB,timeout=10) as _c:
+                        _c.execute('INSERT INTO bm_schema_stamp(id,stamp) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET stamp=excluded.stamp',(_stamp,))
+                except Exception:
+                    pass
     except Exception as _exc:
         if 'lock' in str(_exc).lower() or type(_exc).__name__ in ('LockNotAvailable','QueryCanceled'):
             print('\n[Startup] The database is busy with another BoilerMech window (a table is locked).',flush=True)

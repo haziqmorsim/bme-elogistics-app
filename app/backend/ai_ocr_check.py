@@ -172,7 +172,10 @@ def check(scan_result, blob, progress=None):
     if not enabled():
         return 0
     # 1C33: every invoice is checked (OCR first, then the AI) — the ones whose lines do not add up first
-    todo = sorted([d for d in (scan_result or {}).get('invoices') or [] if d.get('pages') or d.get('page')],
+    # 1C57: Claude reads the pages first now — the double-check is only for invoices Tesseract read whose rows do not
+    # add up (each check is a paid call and the server waits for it)
+    todo = sorted([d for d in (scan_result or {}).get('invoices') or [] if (d.get('pages') or d.get('page')) and not d.get('aiRead')
+                   and not (d.get('tableCheck') or {}).get('validated')],
                   key=lambda d: bool((d.get('tableCheck') or {}).get('validated')))[:MAX_INVOICES]
     if not todo:
         return 0

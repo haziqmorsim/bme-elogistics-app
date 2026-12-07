@@ -174,8 +174,9 @@ def _load(ref):
     return blob, meta[0], json.loads(meta[1])
 
 
-def page(ref, page_no):
-    """Read one page (1-based) with the one-page OCR worker and keep the result."""
+def page(ref, page_no, ai=False):
+    """Read one page (1-based) with the one-page OCR worker and keep the result (1C57: ai — Claude reads it first;
+    'needsFull' in the answer: read it again with ai=False)."""
     index = int(page_no) - 1
     blob = _page_blob(ref, index)
     if blob is None:
@@ -194,7 +195,7 @@ def page(ref, page_no):
     try:
         with os.fdopen(fd, 'wb') as out:
             out.write(blob)
-        result = v46_batch_ocr.run_page(temp_name, index)
+        result = v46_batch_ocr.run_page(temp_name, index, ai=ai)
     finally:
         try:
             os.unlink(temp_name)
@@ -205,7 +206,39 @@ def page(ref, page_no):
         c.execute('INSERT INTO bm_scan_page_results(ref,page,result,created_at) VALUES(?,?,?,?) '
                   'ON CONFLICT(ref,page) DO UPDATE SET result=excluded.result,created_at=excluded.created_at',
                   (ref, index, json.dumps(result, ensure_ascii=False, default=str), _now().isoformat()))
-    return {'page': index + 1, 'invoices': len(result.get('invoices') or []), 'errors': result.get('pageErrors') or []}
+    return {'page': index + 1, 'invoices': len(result.get('invoices') or []), 'errors': result.get('pageErrors') or [],
+            'needsFull': bool(result.get('aiNeedsFull'))}
+
+
+def batch_size():
+    """1C57: pages per request on the cloud host — 4 while Claude reads the pages (they are read side by side, the
+    server mostly waits), 2 with Tesseract alone (one CPU: side by side would not be quicker)."""
+    try:
+        import ai_page_reader
+        return 4 if ai_page_reader.enabled() else 2
+    except Exception:  # noqa: BLE001
+        return 2
+
+
+def pages(ref, page_numbers):
+    """Several pages of one scan in one request (see batch_size)."""
+    nums = [int(p) for p in page_numbers if int(p) > 0]
+    if not nums:
+        raise ValueError('No pages')
+    workers = 1
+    try:
+        import ai_page_reader
+        if ai_page_reader.enabled():
+            workers = min(4, len(nums))
+    except Exception:  # noqa: BLE001
+        pass
+    if workers == 1:
+        return [page(ref, p) for p in nums]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        out = list(pool.map(lambda p: page(ref, p, ai=True), nums))
+    # what Claude's reading did not prove complete: the full Tesseract reading, one page after the other (one CPU)
+    return [page(ref, r['page']) if r.get('needsFull') else r for r in out]
 
 
 def finish(ref):

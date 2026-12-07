@@ -58,13 +58,35 @@ function local(q,n=8){
 }
 const pub=r=>({name:r.name,lat:r.lat,lon:r.lon,kind:r.kind,area:areaOf(r),approx:r.kind==='q',src:'list'});
 /* the place a free text clearly names: the whole text (or its part before / after a comma) is a town, alias or port */
+const COMPANY={' boilermech ':' boilermech subang ',' boilermech sdn bhd ':' boilermech subang '};   // 1C56: the company's own name stands for its works (Subang)
 async function resolve(text){
   await load().catch(()=>null);if(!rows)return null;
   const t=String(text||'').trim();if(!t)return null;
-  for(const part of [t,...t.split(/[,/(]|\s-\s/).map(x=>x.trim()).filter(Boolean)]){
-    const pn=norm(part);
-    const hit=rows.filter(r=>r.n===pn||r.na.includes(pn)).sort((a,b)=>b.rank-a.rank)[0];
+  const parts=[t,...t.split(/[,/(]|\s-\s/).map(x=>x.trim()).filter(Boolean)];
+  const exact=pn=>rows.filter(r=>r.n===pn||r.na.includes(pn)).sort((a,b)=>b.rank-a.rank)[0];
+  for(const part of parts){
+    const pn=COMPANY[norm(part)]||norm(part);
+    const hit=exact(pn);
     if(hit)return {...pub(hit),name:t,matched:hit.name};
+  }
+  // 1C56: older quotations name a mill or an estate with its town ("RETUS POM SIBU", "… OIL MILL, KM65, TAWAU"):
+  // a town, port or airport named by a whole word group inside the text (the longest one, the last part first)
+  const PLACE=new Set(['t','p','a']);
+  for(const part of parts.slice(1).reverse().concat([t])){
+    const toks=norm(part).trim().split(' ').filter(Boolean);
+    for(let len=Math.min(4,toks.length);len>=1;len--){
+      for(let i=toks.length-len;i>=0;i--){
+        const g=toks.slice(i,i+len).join(' ');if(g.length<4||/^\d+$/.test(g))continue;
+        const hit=rows.filter(r=>PLACE.has(r.kind)&&(r.n===' '+g+' '||r.na.includes(' '+g+' '))).sort((a,b)=>b.rank-a.rank)[0];
+        if(hit)return {...pub(hit),name:t,matched:hit.name,approx:true};
+      }
+    }
+  }
+  // one word that is the start of one well-known town ("Subang" → Subang Jaya)
+  for(const part of parts){
+    const pn=norm(part);if(pn.trim().split(' ').length!==1||pn.trim().length<4)continue;
+    const hit=rows.filter(r=>PLACE.has(r.kind)&&r.rank>=1&&r.n.startsWith(pn)).sort((a,b)=>b.rank-a.rank);
+    if(hit.length&&(hit.length===1||hit[0].rank>hit[1].rank))return {...pub(hit[0]),name:t,matched:hit[0].name,approx:true};
   }
   return null;
 }

@@ -23,7 +23,7 @@ from PIL import Image   # noqa: E402
 imgs = [Image.new('RGB', (200, 280), 'white') for _ in range(3)]
 buf = io.BytesIO(); imgs[0].save(buf, format='PDF', save_all=True, append_images=imgs[1:]); pdf = buf.getvalue()
 
-def fake_page(temp_name, index, light=False):
+def fake_page(temp_name, index, light=False, ai=False):
     ref = 'INV-%d' % (1 if index < 2 else 2)          # pages 1-2 = one invoice, page 3 = another
     return {'scanAudit': {'successfulPages': 1, 'failedPages': 0, 'feeCandidates': 1, 'unverifiedAmounts': 0},
             'invoices': [{'supplier': 'ACME', 'supplierShort': 'ACME', 'invoiceRef': ref, 'invoiceDate': '01/10/2026', 'pages': [index + 1],
@@ -101,7 +101,7 @@ check('PC: extra readings straight away (as before)', pg2.get('alternates') == [
 srv = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
 js = open(os.path.join(ROOT, 'web', 'bm_big_upload.js'), encoding='utf-8').read()
 wb = open(os.path.join(ROOT, 'web', 'quotation_workbench.js'), encoding='utf-8').read()
-check('server: page-by-page routes under the invoice / verification permissions', "/api/(?:invoice|invoice-verification)/scan-parts/(source|page|finish)" in srv)
+check('server: page-by-page routes under the invoice / verification permissions', "/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|finish)" in srv)   # 1C57: + pages
 check('page: several pages at the same time, progress answered locally', 'pagedScan' in js and "path === '/api/scan/progress'" in js and 'lane()' in js)
 check('quotation: extra readings only when the normal reading does not add up', 'async function qaFillAlternates' in wb and 'qaGrandOk(res)' in wb and 'await qaFillAlternates(d' in wb)
 check('price history: Details opens the fee source detail', 'BMOpenFeeRecord' in wb and 'BMOpenFeeRecord' in open(os.path.join(ROOT, 'web', 'index.html'), encoding='utf-8').read())

@@ -1391,6 +1391,53 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 57 版修正（1C57c）——扫描每一页只读一次，不再重复、不再浪费 token：
+         - 为什么以前一直重复、迟迟不填：多页 PDF 读完以后，只要有一页没通过检查，程序就把整份 PDF
+           （全部页）再交给 Claude 读一次，然后再整份用 Tesseract 读一次——所以 14 页会被 Claude 读好几次、token 一直扣，
+           进度一直回到 "0 of 14"。这个整份重读已经拿掉。
+         - 现在每一页：
+           · Haiku 读一次。发票号码（符合那家供应商的格式）、日期、每一行都有金额、加起来等于印出来的总数、没有看不清的字
+             ——全部有，就直接填进去。不再拿 Tesseract 来核对，也不再多跑 Tesseract。
+           · Haiku 没把握的页（模糊、有看不清的数字、加起来不对、没有发票号码或日期）才给 Sonnet 读一次，用比较好的那个；
+             还是不确定的地方会写 "check on the PDF: …"，让人看一下，不会再读第三次。
+           · Tesseract 只在不用 Claude 的时候读：没设定、这个月 1 000 页用完了、或 Claude 没回答（会写原因）。
+           · Claude 说太忙（429）：照它说的等几秒再送（被拒绝的请求不扣钱），每页最多等 45 秒，之后那页才交给 Tesseract。
+           · 同一页再扫一次：用这台电脑存着的读法，不再扣 token（存在暂存文件夹，最多 3 000 页）。
+           · 每月 1 000 页按 "页" 算（Sonnet 再看一次不另算）。
+         - 保护资料：代码包里的 data 文件只是空的占位文件；电脑上的程序不会再把这些占位文件传到 R2 盖掉真的资料，
+           而是当作 "这里没有"，从 R2 下载真的。这次的 zip 也不放 data 文件，解压覆盖不会动到你的资料。
+         - 用模拟的 Claude 服务测过（14 页）：每页只送一次给 Haiku，没把握的页送一次给 Sonnet，没有任何一页被重读；
+           同一份再扫一次 0 个请求。
+       · 第 57 版（1C57）——扫描：Claude 先读、Tesseract 核对；旧的 Quotation 补上地图地点；列表不再显示 km · sea：
+         - 为什么以前慢：Vercel 免费版每台服务器只有 1 个 CPU，Tesseract 完整读一页约 12 秒 CPU（14 页约 3 分钟），
+           每月 4 小时 CPU 也只够约 1 300 页。
+         - 现在（有 Claude key 时）：
+           · 每一张扫描页先给 Claude 读（几页同时读，服务器只是在等，几乎不用 CPU），同时 Tesseract 快速读一次（约 1 秒）。
+           · Claude 读到的发票号码、每一个金额，都要在 Tesseract 的读法里也找得到；发票号码要符合那家供应商的格式；
+             要有日期；费用加起来要等于印出来的总数。全部通过才用 Claude 的读法，并写明 "Read by Claude and checked against Tesseract"。
+           · 有任何一项不通过的页：再用原本完整的 Tesseract 方法读一次（等其他页读完后，一次一两页），用那个结果。
+             所以最差的情况跟以前一样准，只是那几页慢一点。
+           · 先给 Haiku 读（快又便宜）；Haiku 读的页过不了检查，再给 Sonnet 读一次；Sonnet 也过不了，才用完整的 Tesseract。
+             另外多一个检查：每一个金额要跟它的描述在 Tesseract 读法的同一行（防止金额放错行），Haiku 放错行的页就交给 Sonnet。
+             设定：BM_AI_OCR_MODEL=claude-haiku-5-5、BM_AI_OCR_MODEL2=claude-sonnet-5-5（off = 不用 Sonnet）。
+           · 每月最多给 Claude 读 1 000 页（全部人加起来，记在资料库）。用完了就自动只用 Tesseract，下个月再开始。
+             用 claude-haiku-5-5 大约每页 US$0.005–0.01。设定在 .env.ai.example（BM_AI_PAGE_READ、BM_AI_OCR_PAGES_MONTH）；
+             Vercel 上就在 Environment Variables 加同样的名字（不加就用预设：开、1 000 页）。
+           · 云端扫描：页数分组（Claude 读：每组 6 页同时读；只有 Tesseract：每组 2 页），一组读完再送下一组，
+             同一台服务器读完，不会一次开好几台。
+           · 以前每一张发票都另外叫 Claude（Sonnet）再核一次；现在只核 Tesseract 读、而且加起来不对的发票（省钱也省时间）。
+           · 用测试包（43 页 / 31 张发票）检查过：准确度跟以前完全一样（发票号码 28/31 + 3 个只差一点、日期 29/31、
+             费用 214/218、Service code 96%）。
+         - 旧的 Quotation：打开时会用它写的 Origin / Destination 名字找到地图上的地点（包括 "RETUS POM SIBU" 这种
+             厂名 + 城镇、"BOILERMECH" = 公司在 Subang 的地址），可以编辑的 Quotation 会自动存起来，之后就跟新的一样有地图和路程；
+             已经锁定的只显示，不改。
+         - Quotation 列表：Destination 下面不再显示 "1,819.7 km · sea"。
+         - 启动变快：
+           · 新的文件夹（解压新版本）以前在 "Database ready" 后面卡住好几分钟——它在下载 R2 里全部的 PDF 和 Excel。
+             现在只先下载资料文件，其他的一分钟后在背景慢慢下载；还没下载到的文件，打开时会马上抓下来。
+           · 资料表的检查（约 30 个，每个都要连到东京）只有程序或费用底账改过才做，平常启动省 10–15 秒
+             （云端每开一台新服务器也省这些时间）。
+         - 测试：新的 test_v1c57.py（只用假资料，不会真的叫 Claude）。
        · 第 56 版（1C56）——Supabase / Vercel 用量暴增的原因找到并修好、Work Orders 少打很多字、浅色模式的侧栏、整齐的工作单卡片：
          - 用量为什么突然跳（换版本后 +2 GB、问几个 Ask AI 问题又 +4 GB）：
            · 主要原因：每周一次的资料库备份。以前它在每一台新开的云端服务器上，开机 5 秒后就检查 "该备份了吗"，

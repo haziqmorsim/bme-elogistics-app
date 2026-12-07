@@ -93,8 +93,8 @@ saved = (ai_agent.provider, ai_agent.configured)
 ai_agent.provider = lambda: 'claude'; ai_agent.configured = lambda: True
 stages = []
 n = ai_ocr_check.check(scan, b'%PDF', stages.append)
-check('1C33: every invoice is checked; lines that already add up are kept', n == 1 and calls == [[1, 2]] and scan['invoices'][0]['fees'][0]['netRM'] == 1.0
-      and any('kept' in w for w in scan['invoices'][0].get('ocrWarnings', [])), (n, calls, scan['invoices'][0].get('ocrWarnings')))
+check('1C57: only invoices whose rows do not add up are checked; lines that already add up are kept', n == 1 and calls == [[1]] and scan['invoices'][0]['fees'][0]['netRM'] == 1.0
+      and not scan['invoices'][0].get('ocrWarnings'), (n, calls, scan['invoices'][0].get('ocrWarnings')))
 check('progress shows the AI double-check', stages == ['AI double-check'])
 calls.clear()
 ai_agent.provider = lambda: 'gemini'

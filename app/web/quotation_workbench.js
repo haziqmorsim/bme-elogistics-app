@@ -300,7 +300,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  return `<tr class="quotation-list-row">
  <td class="quotation-number"><strong>${esc(x.quotationNumber||'Pending')}</strong></td>
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>';const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`})()}</td>
- <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}${x.distanceKm?` · <b class="q-km" title="${x.routeMode==='road+sea'||x.routeMode==='sea'?'Road + sea distance':'Road distance'}">${Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:1})} km${x.routeMode&&x.routeMode!=='road'?' · sea':''}</b>`:''}</small></td>
+ <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}</small></td>
  <td class="quotation-numeric">${suppliers}</td><td class="quotation-numeric">${sections}</td>
  <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</div></td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
@@ -3497,6 +3497,14 @@ if(window.BMPlaces){try{
    if(g&&g.name===input.value){input._bmPlace=g;input._bmPicked=input.value;input.classList.add('bmp-picked')}
    else{input._bmPlace=null;input._bmPicked='';input.classList.remove('bmp-picked');if(g)doc.meta[GK[k]]=null;
     const r=await P.resolve(input.value);if(r)box[k==='origin'?'_a':'_b']=r}}
+  // 1C56: an older quotation (made before the map) gets its places kept — only when both names clearly name a
+  // place and the quotation can still be edited; a locked one just shows them
+  const editable=io&&id_&&!io.disabled&&!id_.disabled&&!(typeof isFinalLocked==='function'&&isFinalLocked());
+  if(editable&&box._a&&box._b&&!doc.meta.originGeo&&!doc.meta.destinationGeo){
+   doc.meta.originGeo={...box._a};doc.meta.destinationGeo={...box._b};
+   for(const [input,g] of [[io,box._a],[id_,box._b]]){input._bmPlace=g;input._bmPicked=input.value;input.classList.add('bmp-picked')}
+   box._a=box._b=box._r=null;paint();compute(true);return;
+  }
   paint();const {a,b}=shown();
   // an estimate (road service was not reachable then) is worked out again; a locked quotation only shows it
   const fresh=doc.meta.route&&P.stale(doc.meta.route)&&doc.meta.originGeo&&doc.meta.destinationGeo&&!(typeof isFinalLocked==='function'&&isFinalLocked());

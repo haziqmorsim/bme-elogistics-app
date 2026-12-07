@@ -17,7 +17,7 @@ const P = ctx.BMPlaces;
 check('a long sea route keeps its decimal (the same as the fee tile)', P.fmtKm(20605.8) === '20,605.8 km' && P.fmtKm(20650.94) === '20,650.9 km', P.fmtKm(20605.8));
 check('… short and whole numbers as before', P.fmtKm(45.1) === '45.1 km' && P.fmtKm(330) === '330 km' && P.fmtKm(1628.3) === '1,628.3 km');
 const qw = web('quotation_workbench.js'), rk = web('road_km.js');
-check('the quotation list shows the same one decimal', qw.includes("Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:1})") && !qw.includes("Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:0})"));
+check('the quotation list no longer shows km (1C57: not needed there)', !qw.includes("Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:0})") && !qw.includes('class="q-km"'));
 check('the road-km check shows one decimal', rk.includes("km.toLocaleString('en-MY',{maximumFractionDigits:1})"));
 
 // which fees are lorry trips — route_km_table.js

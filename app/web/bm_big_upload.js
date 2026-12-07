@@ -91,7 +91,7 @@
     if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
     return j;
   }
-  async function pagedScan(path, init, parallel) {
+  async function pagedScan(path, init, parallel, batch) {
     var h = new Headers(init.headers || {});
     var csrf = h.get('X-BM-CSRF') || window.BM_CSRF || '';
     var job = h.get('X-Scan-Job') || '';
@@ -123,9 +123,27 @@
         if (job) progress[job] = { stage: 'ocr', page: done, pages: pages.length };
       }
     }
-    var lanes = [];
-    for (var i = 0; i < Math.max(1, Math.min(parallel, pages.length)); i++) lanes.push(lane());
-    await Promise.all(lanes);
+    if (batch > 0) {
+      // 1C57: the pages in groups, one request after the other — one server copy reads a group side by side
+      for (var at = 0; at < pages.length; at += batch) {
+        var group = pages.slice(at, at + batch);
+        for (var attempt = 0; ; attempt++) {
+          try {
+            await json(await orig(base + 'pages', { method: 'POST', credentials: 'same-origin', headers: jh,
+                                                    body: JSON.stringify({ ref: src.ref, pages: group }), signal: init.signal }));
+            break;
+          } catch (e) {
+            if (attempt >= 1 || (init.signal && init.signal.aborted)) throw new Error('Pages ' + group.join(', ') + ': ' + e.message);
+          }
+        }
+        done += group.length;
+        if (job) progress[job] = { stage: 'ocr', page: done, pages: pages.length };
+      }
+    } else {
+      var lanes = [];
+      for (var i = 0; i < Math.max(1, Math.min(parallel, pages.length)); i++) lanes.push(lane());
+      await Promise.all(lanes);
+    }
     if (job) progress[job] = { stage: 'checking', page: pages.length, pages: pages.length };
     try {
       return await orig(base + 'finish', { method: 'POST', credentials: 'same-origin', headers: jh,
@@ -147,7 +165,7 @@
     }
     if (method === 'POST' && SCAN.test(path) && init.body) {
       return getMode().then(function (m) {
-        return m && m.parallelPages > 0 ? pagedScan(path, init, m.parallelPages) : bigFetch(input, init);
+        return m && m.parallelPages > 0 ? pagedScan(path, init, m.parallelPages, m.batchPages || 0) : bigFetch(input, init);
       });
     }
     return bigFetch(input, init);

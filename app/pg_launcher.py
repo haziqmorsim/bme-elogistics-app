@@ -45,6 +45,59 @@ def load_keys(files):
         if k not in os.environ:os.environ[k]=v;src[k]='app folder' if k in found else 'remembered copy'
     return src
 
+# 1C57c: settings files that follow the user from one version folder to the next.
+ENV_FILES=('.env.postgres','.env.supabase.postgres','.env.ai')
+# A filled-in example file stands in for its real file (people often type their settings straight into the example).
+EXAMPLE_FOR={'.env.ai.example':('.env.ai',),'.env.postgres.example':('.env.postgres','.env.supabase.postgres'),
+             '.env.supabase.postgres.example':('.env.supabase.postgres',)}
+_MAIN_KEYS=('BOILERMECH_DATABASE_URL','ANTHROPIC_API_KEY','GEMINI_API_KEY')
+
+def _text(p):
+    try:return Path(p).read_text(encoding='utf-8-sig')
+    except OSError:return ''
+
+def env_filled(text):
+    """True when the text sets a real database address or AI key (not an empty or placeholder value)."""
+    for raw in text.splitlines():
+        line=raw.strip()
+        if line.startswith('#') or '=' not in line:continue
+        k,v=line.split('=',1);v=v.strip().strip('"').strip("'")
+        if k.strip() in _MAIN_KEYS and v and not any(t in v for t in ('CHANGE_','YOUR_','<','...')):return True
+    return False
+
+def _put(p,text):
+    p=Path(p);p.parent.mkdir(parents=True,exist_ok=True)
+    tmp=p.with_name(p.name+'.tmp');tmp.write_text(text,encoding='utf-8')
+    try:os.chmod(tmp,0o600)
+    except OSError:pass
+    tmp.replace(p)
+
+def settle_env_files(app=None,home=None):
+    """Puts the settings where the program reads them, so a new version needs no copying by hand:
+    1) a filled-in example file (newer than its real file, or the real file missing/empty) becomes the real file;
+    2) a real file that is missing comes from the copy remembered in the home folder (~/.boilermech);
+    3) every filled real file is remembered there for the next version. Returns a list of what was done."""
+    if os.environ.get('BM_HOSTED')=='1' or os.environ.get('VERCEL'):return []
+    app=Path(app or root);home=Path(home or home_keys_file().parent);done=[]
+    try:
+        for ex,targets in EXAMPLE_FOR.items():
+            et=_text(app/ex)
+            if not env_filled(et):continue
+            for t in targets:
+                tp=app/t;tt=_text(tp)
+                if tt==et:continue
+                if not env_filled(tt) or (app/ex).stat().st_mtime>tp.stat().st_mtime:
+                    _put(tp,et);done.append(f'{t} ← {ex}')
+        for n in ENV_FILES:
+            p=app/n;saved=home/('app'+n);pt=_text(p)
+            if env_filled(pt):
+                if _text(saved)!=pt:_put(saved,pt)
+            elif env_filled(_text(saved)):
+                _put(p,_text(saved));done.append(f'{n} ← remembered copy')
+    except OSError as e:
+        done.append(f'settings files: {e.__class__.__name__}')
+    return done
+
 def _check_supabase(dsn):
     resolved=urlsplit(dsn)
     if not resolved.hostname or not (resolved.hostname.endswith('.supabase.com') or resolved.hostname.endswith('.supabase.co')):
@@ -103,6 +156,7 @@ def load_config():
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('action',choices=('check','serve','import-lcl2026'))
     action=parser.parse_args().action
+    for line in settle_env_files():print('[Startup] Settings:',line,flush=True)
     load_config()
     if action=='check':
         import psycopg

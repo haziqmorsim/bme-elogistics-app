@@ -103,6 +103,25 @@ def _h(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# 1C57c · the public code copy (and a code zip) holds small placeholders of the data files. A PC folder made from one
+# must never send them to the bucket over the company's real files: a placeholder counts as "missing here" (downloaded
+# from the bucket, never uploaded).
+_PLACEHOLDER_SHA = frozenset(('2c4e1923abc50b9a', '44136fa355b3678a', '4f53cda18c2baa0c', '5dd8f7eece7bec96',
+                              '86157c9ae547e937', 'b4442dd5b978491c', 'c5e5559819f4956d', 'f463a8733fe85a18',
+                              'f6a459f9b572ffae', 'feffa452de2e0205'))
+
+
+def placeholder(path):
+    """A data file that is only the public placeholder (or empty)."""
+    try:
+        blob = Path(path).read_bytes()
+    except OSError:
+        return True
+    if len(blob) > 4096:
+        return False
+    return _h(blob)[:16] in _PLACEHOLDER_SHA or blob.strip().lstrip(b'\xef\xbb\xbf') in (b'', b'[]', b'{}') or b'Placeholder:' in blob
+
+
 def _hmac(key, msg):
     return hmac.new(key, msg.encode(), hashlib.sha256).digest()
 
@@ -411,7 +430,7 @@ def ensure_data(path, root=ROOT):
         return p.is_file()
     if rel not in DATA_FILES:
         return ensure_local(p, root)
-    if rel in _FRESH or (p.is_file() and not hosted()):
+    if rel in _FRESH or (p.is_file() and not hosted() and not placeholder(p)):
         return p.is_file()
     want = bucket_sha(rel, root)
     if not want:
@@ -475,7 +494,7 @@ def _local_files(root):
     if not hosted():                       # the cloud server has only empty placeholders: it never sends them
         for name in DATA_FILES:
             p = Path(root) / name
-            if p.is_file():
+            if p.is_file() and not placeholder(p):   # 1C57c: nor does a PC folder made from a code-only copy
                 out[name] = p
     return out
 
@@ -835,7 +854,10 @@ def hydrate_now(root=ROOT):
             # payloads (about 3 MB) were downloaded by every new instance (storage egress, and a slower first answer);
             # they are fetched when used (ensure_local)
             return sync(root, only=lambda rel: (rel in DATA_FILES and rel not in LAZY_DATA) or rel == 'excel_source_library/versions/manifest.json')
-        return sync(root)
+        # 1C57: a PC too — a new folder (a new version unzipped) waited for every PDF and workbook in the bucket before
+        # the server answered (minutes, "stuck after Database ready"). Now only the data files first; the rest comes
+        # in the background a minute later (start_background), and any file opened before that is fetched at once.
+        return sync(root, only=lambda rel: rel in DATA_FILES or rel == 'excel_source_library/versions/manifest.json')
     except Exception as exc:  # noqa: BLE001
         _state['lastError'] = str(exc)[:300]
         return None

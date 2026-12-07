@@ -3040,7 +3040,7 @@ def table_check(parsed,text,image=None,page_no=1,more=None):
         parsed['tablePages'][0]['pos']=list(more.get('pos') or [])[:400]
         for alt in (more.get('pos'),more.get('lines')):
             if alt:readings.append(ocr_rows.read(alt,extra_totals=extra))
-        if not any(r.get('validated') for r in readings) and more.get('image') is not None:
+        if not any(r.get('validated') for r in readings) and more.get('image') is not None and 'blur' not in _os.environ.get('BM_OCR_SKIP',''):
             # dot-matrix / thin print on a black-and-white scan: a slightly blurred copy joins the broken strokes
             try:
                 import page_reread
@@ -3470,8 +3470,100 @@ def _prefetch_alternate_pass(page, parsed):
 
 
 _install_ocr_cache()
+_AI_READ=_threading.local()
+_AI_READ.on=True
+
+
+def _ai_fit_ref(parsed):
+ """1C57: the invoice number in the supplier's own format (aiRefFormat: True / False; absent when the format is unknown)."""
+ try:
+  import header_fields as _HF
+  short=parsed.get('supplierShort');ref=parsed.get('invoiceRef') or ''
+  if not (short and ref and _HF.shapes(short)):
+   return
+  if _HF.fits(short,ref):
+   parsed['aiRefFormat']=True;return
+  fixed=_HF.fit(short,ref,parsed.get('invoiceDate') or '')
+  if fixed and _HF.fits(short,fixed):
+   parsed['invoiceRef']=fixed;parsed['aiRefFormat']=True
+   parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Invoice number put in '+short+'\'s own format ('+ref+' → '+fixed+')']
+  else:
+   parsed['aiRefFormat']=False
+ except Exception:
+  pass
+
+
+def _ai_judge(parsed,text,page_no,_apr):
+ """(reasons the reading is not sure, its rank) — judged on a copy that went through the table total check."""
+ import copy
+ probe=copy.deepcopy(parsed)
+ try:
+  table_check(probe,text,None,page_no)
+ except Exception:
+  pass
+ why=_apr.sure(probe,text)
+ return why,_apr.rank(probe,why)
+
+
+def _ai_settle(page,page_no,parsed,text,png,_apr):
+ """1C57c: Haiku's reading is used as it is when it is sure by itself; else Sonnet reads the page once and the better
+ reading is kept; what is still unsure is marked for checking on the PDF. Never a Tesseract reading of this page."""
+ parsed['aiRead']=True;parsed['aiModel']=_apr.model(1)
+ _ai_fit_ref(parsed)
+ why,rk=_ai_judge(parsed,text,page_no,_apr)
+ tier=1;note=''
+ second=_apr.model(2) if why else ''
+ if why and png and second:
+  t2=_apr.transcribe(png,2)
+  if t2:
+   try:
+    p2=parse_page(page_no,t2,'Claude page reading')
+   except Exception:
+    p2=None
+   if p2 is not None:
+    p2['aiRead']=True;p2['aiModel']=second
+    _ai_fit_ref(p2)
+    why2,rk2=_ai_judge(p2,t2,page_no,_apr)
+    if rk2>rk:
+     note='; '+str(parsed['aiModel'])+' was not sure about: '+', '.join(why)
+     parsed,text,why,tier=p2,t2,why2,2
+    else:
+     note='; '+second+' also read it and was not better'
+  else:
+   note='; '+second+' gave no reading ('+(getattr(_apr.LAST,'why','') or 'no answer')[:80]+')'
+ parsed['aiUnsure']=list(why)
+ model=str(parsed.get('aiModel') or '')
+ if why:
+  msg='Read by Claude ('+model+') — check on the PDF: '+', '.join(why)+note
+ elif parsed.get('fees'):
+  msg='Read by Claude ('+model+'): invoice number, date and every amount read, and the rows add up to the printed total'+note
+ elif not str(text or '').strip():
+  msg='Claude found nothing readable on page '+str(page_no)+' (blank page?) — check it if it should hold an invoice'
+ else:
+  msg='Read by Claude ('+model+')'+note
+ parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+[msg]
+ return parsed,text,tier,why
+
 
 def scan_pdf(blob,page_spec='',ocr=True):
+ """1C57c: every scanned page is read once — by Claude (Haiku; Sonnet once only for a page Haiku was not sure of) or,
+ when Claude is not used or gave no reading, by Tesseract. Nothing is read again afterwards. In a page batch
+ (BM_AI_DEFER_FULL=1) a page Claude gave no reading for is left to Tesseract after the other pages (aiNeedsFull)."""
+ _AI_READ.failed=False
+ try:
+  res=_scan_pdf_core(blob,page_spec,ocr)
+ except ValueError:
+  if not getattr(_AI_READ,'failed',False):
+   raise
+  res={'invoices':[],'pageErrors':[]}     # the only page was left to Tesseract (Claude gave no reading)
+ if getattr(_AI_READ,'failed',False):
+  _AI_READ.failed=False
+  res['aiNeedsFull']=True
+  res['pageErrors']=[e for e in res.get('pageErrors') or [] if not str(e.get('error') or '').startswith('AI_NEEDS_FULL')]
+ return res
+
+
+def _scan_pdf_core(blob,page_spec='',ocr=True):
  if not blob.startswith(b'%PDF'):raise ValueError('Not a valid PDF document')
  # Hash once per scan rather than once per page. Source-specific expectations are never applied to unseen files.
  source_sha256=hashlib.sha256(blob).hexdigest()
@@ -3501,39 +3593,64 @@ def scan_pdf(blob,page_spec='',ocr=True):
    table_image=None
    text=page.get_text('text',sort=True)
    method='embedded PDF text'
+   _ai_png=None;_ai_why=''
    if len(text.strip())<50:
     if not ocr:result.append({'page':i+1,'error':'Scanned page requires OCR','fees':[]});continue
-    try:
-     import pytesseract
-     # Find Windows Tesseract installations even if the executable is not on PATH.
-     import os, shutil
-     # Tesseract's OpenMP threads can starve one another during multi-page scans.
-     os.environ.setdefault('OMP_THREAD_LIMIT','1')
-     # Locate the executable once for this PDF batch. Avoid redundant
-     # filesystem probing on every scanned page. No OCR settings change.
-     if not _tesseract_binary_ready():
-      import ocr_engine; raise RuntimeError(ocr_engine.message())
-     from PIL import Image, ImageOps, ImageEnhance
-     if _sp:_sp.tell('ocr',1,1)
-     pix=_raster_guarded(page,2.35,max_pixels=7000000)
-     image=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
-     # 1C28: a page scanned clearly turned (0.6° or more) is straightened before the first read — at that angle a
-     # description lands on the row below its amounts ("DOCUMENTATION" read with the next line's 50.00). Tesseract
-     # copes with smaller turns by itself, and straightening those changes good reads, so they are left as scanned.
-     skew=0.0
+    # 1C57c: Claude (the quick model) reads the page once; when it answers, Tesseract does not read this page at all
+    _ai_text=None
+    if getattr(_AI_READ,'on',True) and _os.environ.get('BM_AI_PAGE_READ','1')!='0':
      try:
-      turned,angle=_deskew(image)
-      if abs(angle)>=0.6:image,skew=turned,angle
-     except Exception:
-      pass
-     grey=ImageOps.grayscale(image)
-     grey=ImageEnhance.Contrast(grey).enhance(1.4)
-     table_image=grey
-     _prefetch_scanned_page(page)
-     text=pytesseract.image_to_string(grey,config='--psm 4',lang='eng',timeout=20)
-     method='Tesseract OCR (adaptive 235%-scale, contrast enhanced; PSM 4 table layout'+(', straightened %+.1f°'%skew if skew else '')+')'
-    except Exception as e:
-     result.append({'page':i+1,'error':'OCR failed: '+str(e)[:150],'fees':[]});continue
+      import ai_page_reader as _apr
+      _ai_png=_apr.prepare(page)
+      if _ai_png:
+       if _sp:_sp.tell('ocr',1,1)
+       _ai_text=_apr.transcribe(_ai_png,1)
+       if _ai_text is None:_ai_why=getattr(_apr.LAST,'why','') or 'no answer'
+     except Exception as _ai_err:
+      _ai_text=None;_ai_why=type(_ai_err).__name__
+    if _ai_text is not None:
+     text=_ai_text;method='Claude page reading'
+    elif _ai_png and _os.environ.get('BM_AI_DEFER_FULL')=='1':
+     # a page batch reads the pages Claude could not, by Tesseract, after the other pages (v46_batch_ocr / scan_parts)
+     _AI_READ.failed=True
+     result.append({'page':i+1,'error':'AI_NEEDS_FULL: '+_ai_why,'fees':[]});continue
+    if _ai_text is None:
+     try:
+      import pytesseract
+      # Find Windows Tesseract installations even if the executable is not on PATH.
+      import os, shutil
+      # Tesseract's OpenMP threads can starve one another during multi-page scans.
+      os.environ.setdefault('OMP_THREAD_LIMIT','1')
+      # Locate the executable once for this PDF batch. Avoid redundant
+      # filesystem probing on every scanned page. No OCR settings change.
+      if not _tesseract_binary_ready():
+       import ocr_engine; raise RuntimeError(ocr_engine.message())
+      from PIL import Image, ImageOps, ImageEnhance
+      if _sp:_sp.tell('ocr',1,1)
+      _p300=_os.environ.get('BM_OCR_PRIMARY300')=='1'
+      if _p300:
+       import page_reread as _prr
+       image=_prr.render(page).convert('RGB')
+      else:
+       pix=_raster_guarded(page,2.35,max_pixels=7000000)
+       image=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
+      # 1C28: a page scanned clearly turned (0.6° or more) is straightened before the first read — at that angle a
+      # description lands on the row below its amounts ("DOCUMENTATION" read with the next line's 50.00). Tesseract
+      # copes with smaller turns by itself, and straightening those changes good reads, so they are left as scanned.
+      skew=0.0
+      try:
+       turned,angle=_deskew(image)
+       if abs(angle)>=0.6:image,skew=turned,angle
+      except Exception:
+       pass
+      grey=ImageOps.grayscale(image)
+      if not _p300:grey=ImageEnhance.Contrast(grey).enhance(1.4)
+      table_image=grey
+      _prefetch_scanned_page(page)
+      text=pytesseract.image_to_string(grey,config='--psm 4',lang='eng',timeout=60 if _p300 else 20)
+      method='Tesseract OCR (adaptive 235%-scale, contrast enhanced; PSM 4 table layout'+(', straightened %+.1f°'%skew if skew else '')+')'
+     except Exception as e:
+      result.append({'page':i+1,'error':'OCR failed: '+str(e)[:150],'fees':[]});continue
    try:
     parsed=parse_page(i+1,text,method)
    except Exception as exc:
@@ -3543,6 +3660,13 @@ def scan_pdf(blob,page_spec='',ocr=True):
     except Exception:
      result.append({'page':i+1,'error':'Page parser failed: '+type(exc).__name__+': '+str(exc)[:160],'fees':[]})
      continue
+   if method.startswith('Claude'):
+    # 1C57c: the reading is used as it is when it checks out by itself; else the stronger model reads the page once
+    # and the better reading is kept. Tesseract does not read this page.
+    parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr)
+    method='Claude page reading ('+str(parsed.get('aiModel') or '')+')'
+   elif _ai_why and method.startswith('Tesseract'):
+    parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Read by Tesseract — Claude was not used for this page ('+_ai_why[:120]+')']
    if method=='embedded PDF text' and parsed.get('supplierShort') not in _V13_KNOWN:
     try:
      wt=words_layout_text(page)
@@ -3657,7 +3781,7 @@ def scan_pdf(blob,page_spec='',ocr=True):
    apply_stamp_project_candidate(parsed,text,'page '+str(i+1)+' recognized text')
    # Certification stamps are often at the lower part of scanned invoices.
    # Run a targeted supplementary pass only if the project isn't reliably identified.
-   if ocr and not parsed.get('shipment'):
+   if ocr and not parsed.get('shipment') and not method.startswith('Claude'):
     try:
      import pytesseract
      from PIL import Image,ImageOps,ImageEnhance,ImageFilter
@@ -3838,7 +3962,7 @@ def scan_pdf(blob,page_spec='',ocr=True):
    # V81: a second page-layout strategy for weak scans, not limited to 3 vendors.
    # This is a candidate pass ONLY: never combine monetary amounts across conflicting OCR rows.
    # Always keep a human-review status, even when arithmetic appears consistent.
-   if method.startswith('Tesseract') and parsed.get('supplierShort')!='CLS' and (
+   if method.startswith('Tesseract') and 'alt' not in _os.environ.get('BM_OCR_SKIP','') and parsed.get('supplierShort')!='CLS' and (
        len(parsed.get('fees') or [])<=3 or
        len(parsed.get('sourceRowIndicators') or [])>len(parsed.get('fees') or []) or
        any(f.get('netRM') is None for f in (parsed.get('fees') or [])) or
@@ -3942,7 +4066,7 @@ def scan_pdf(blob,page_spec='',ocr=True):
      try:
       # 1C51: after the 300 dpi re-read the rescue read only adds something on a turned scan (it straightens the
       # page first); on a straight page its two more 300 dpi reads found nothing new on the test bundle — skipped
-      parsed=_rescue_read(page,i,method,parsed,only_if_turned=_hr is not None)
+      if 'rescue' not in _os.environ.get('BM_OCR_SKIP',''):parsed=_rescue_read(page,i,method,parsed,only_if_turned=_hr is not None)
      except Exception as exc:
       parsed.setdefault('ocrWarnings',[]).append('300 dpi read unavailable: '+str(exc)[:90])
    apply_stamp_project_candidate(parsed,parsed.get('fullText',''),'final selected OCR page '+str(i+1))
@@ -4338,6 +4462,7 @@ def scan_pdf(blob,page_spec='',ocr=True):
     elif old.get(field) is not None and incoming.get(field) is not None and abs(old[field]-incoming[field])>.001:
      doc.setdefault('warnings',[]).append('Conflicting PDF '+field+' on page '+str(pg['page'])+'; verify the shipment before importing')
    doc['shipmentMeasurements']=old
+   if pg.get('aiRead'):doc['aiRead']=True;doc['aiUnsure']=list(doc.get('aiUnsure') or [])+[x for x in pg.get('aiUnsure') or [] if x not in (doc.get('aiUnsure') or [])]   # 1C57
    doc['_ctx']=list(doc.get('_ctx') or [])+list(pg.get('_ctx') or [])   # 1C53
    if doc.get('invoiceTerms') and pg.get('invoiceTerms') and doc['invoiceTerms'].strip().casefold()!=pg['invoiceTerms'].strip().casefold():
     doc.setdefault('warnings',[]).append('Invoice terms differ across pages: '+doc['invoiceTerms']+' vs '+pg['invoiceTerms']+'; verify printed header')
@@ -4358,6 +4483,7 @@ def scan_pdf(blob,page_spec='',ocr=True):
    doc['requiresManualFeeAudit']=bool(pg.get('requiresManualFeeAudit'))
    doc['feeSequenceAudits']=[pg['feeSequenceAudit']] if pg.get('feeSequenceAudit') else []
    doc['crossPassFeeDiscrepancies']=list(pg.get('crossPassFeeDiscrepancies') or [])
+   if pg.get('aiRead'):doc['aiRead']=True;doc['aiModel']=pg.get('aiModel');doc['aiUnsure']=list(pg.get('aiUnsure') or [])   # 1C57
    invoices.append(doc)
  # A source PDF may contain many genuine invoice groups (18 Nov has 12).
  # The old eight-invoice limit prevented processing the user's full document.

@@ -25,10 +25,15 @@ def _cpu_quota():
         return None
 
 
-def run_page(temp_name, page_index, light=False):
-    """OCR one page in its own worker process (hard time limit; a lighter retry without the 300 dpi re-read)."""
+def run_page(temp_name, page_index, light=False, ai=False):
+    """OCR one page in its own worker process (hard time limit; a lighter retry without the 300 dpi re-read).
+    1C57c: ai=True — Claude reads the page (Haiku, and Sonnet once when Haiku was not sure); only when Claude gave no
+    reading (busy, error) the result says so (aiNeedsFull) and the caller has Tesseract read the page, after the other
+    pages (never several full readings at once). A page Claude read is never read again."""
     worker = str(Path(__file__).with_name('v46_scan_worker.py'))
     page_seconds = _page_seconds()
+    if ai:
+        page_seconds = max(page_seconds, 240)   # Haiku (40 s) and, for an unsure page, Sonnet (75 s), each with up to 45 s waiting for a busy service
     try:
         # Isolate a whole process tree: Tesseract is a child of the
         # Python scan worker. subprocess.run(timeout=...) can leave
@@ -36,7 +41,8 @@ def run_page(temp_name, page_index, light=False):
         command=[sys.executable, worker, temp_name, str(page_index+1)]
         opts={'stdout':subprocess.PIPE,'stderr':subprocess.PIPE,
               'text':True,'cwd':str(Path(__file__).resolve().parent.parent),
-              'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',**({'BM_NO_REREAD':'1'} if light else {}))}
+              'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',**({'BM_NO_REREAD':'1'} if light else {}),
+                         **({'BM_AI_DEFER_FULL':'1'} if ai else {'BM_AI_PAGE_READ':'0'}))}
         if os.name == 'nt':
             opts['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
         else:
@@ -64,6 +70,8 @@ def run_page(temp_name, page_index, light=False):
                     'resolution — check the invoice number, the date and every amount on the PDF' % (page_index + 1)]
         return out
     except TimeoutError as error:
+        if ai:
+            return {'aiNeedsFull': True, 'invoices': [], 'pageErrors': []}
         if not light:
             return run_page(temp_name, page_index, light=True)
         return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
@@ -99,8 +107,15 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             # A page that still runs out of time is read once more without the re-read (the lighter first pass).
             page_seconds = max(30, int(os.environ.get('BM_OCR_PAGE_SECONDS') or 150))
 
+            use_ai=False
+            try:
+                import ai_page_reader
+                use_ai=ai_page_reader.enabled()
+            except Exception:
+                pass
+
             def process(page_index, light=False):
-                return run_page(temp_name, page_index, light)
+                return run_page(temp_name, page_index, light, ai=use_ai)
 
             # Scaled budget prevents 43-page invoices being prematurely cut off after 180s.
             # A document-level deadline guarantees that All Pages returns a
@@ -112,6 +127,9 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             workers=max(2,min(6,(os.cpu_count() or 2)-1,len(ordered_pages)))
             if _cpu_quota() is not None and _cpu_quota()<1.5:
                 workers=1   # 1C26: a cloud server with one CPU (Vercel): pages one after the other finish sooner each
+            full_workers=workers
+            if use_ai:
+                workers=max(workers,min(4,len(ordered_pages)))   # 1C57: Claude reads them; the server mostly waits (4: the AI service's per-minute limit)
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 waiting = iter(ordered_pages)
                 running = {}
@@ -149,6 +167,12 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
                     except Exception as error:
                         page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
                             'pageErrors':[{'page':page_index+1,'error':'Batch deadline / worker: '+type(error).__name__}] }
+            # 1C57: the pages Claude's reading did not prove complete — the full Tesseract reading, a few at a time
+            again=[p for p in ordered_pages if (page_map.get(p) or {}).get('aiNeedsFull')]
+            if again:
+                with ThreadPoolExecutor(max_workers=max(1,full_workers)) as pool2:
+                    for p,out in zip(again,pool2.map(lambda p:run_page(temp_name,p),again)):
+                        page_map[p]=out
             for page_index in ordered_pages:
                 if page_index not in page_map:
                     page_map[page_index]={ 'scanAudit': {'successfulPages':0,'failedPages':1},'invoices':[],
