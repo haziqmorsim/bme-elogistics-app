@@ -595,6 +595,10 @@ def restore_record(history_index, record_id, actor=None):
         conn.execute('INSERT INTO state_backups (payload,saved_at) VALUES (?,?)',(row[0],at))
         conn.execute('UPDATE app_state SET payload=?,saved_at=? WHERE id=1',(raw,at))
         conn.commit()
+    try:
+        import fee_list_live_refresh;fee_list_live_refresh.notify_change()   # 1C58: fee_data_list follows
+    except Exception:
+        pass
     return {'ok':True,'recordId':str(record_id),'area':area,'notice':'Restored. Reload dashboard to read the saved state.'}
 
 def needs_web_research(question, scope='auto', local_count=None):

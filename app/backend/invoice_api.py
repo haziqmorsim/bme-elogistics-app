@@ -241,4 +241,8 @@ def validate_and_import(db_path, baseline_path, request):
         con.execute('INSERT INTO app_state (id,payload,saved_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,saved_at=excluded.saved_at',(payload,at))
         con.execute('DELETE FROM state_backups WHERE id NOT IN (SELECT id FROM state_backups ORDER BY id DESC LIMIT 25)')
         con.commit()
+    try:
+        import fee_list_live_refresh;fee_list_live_refresh.notify_change()   # 1C58: fee_data_list follows
+    except Exception:
+        pass
     return {'ok':True,'imported':len(records),'ids':[r['id'] for r in records], 'invoiceRef':ref, 'notice':'Original baseline and other website pages were not modified.'}

@@ -1726,6 +1726,10 @@ def post_to_journey(rid, data, actor):
         conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
         audit_actor.log_event(conn,'invoice_verification',rid,'POST_TO_JOURNEY',actor,detail=rec['journeyPosting'])
         conn.commit()
+    try:
+        import fee_list_live_refresh;fee_list_live_refresh.notify_change()   # 1C58: fee_data_list follows
+    except Exception:
+        pass
     return rec
 
 

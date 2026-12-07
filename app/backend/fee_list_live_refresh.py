@@ -20,6 +20,13 @@ _LOCK=threading.Lock()
 _WAKE=threading.Event()
 
 def notify_change():
+    """1C58: the fees changed — public.fee_data_list is rebuilt inside the database at once (fee_list_sql.py: nothing
+    downloaded, a fraction of a second). The old background rebuild (BM_FEE_LIST_AUTO_REFRESH) stays off."""
+    try:
+        import fee_list_sql
+        fee_list_sql.refresh()
+    except Exception:
+        pass
     _WAKE.set()
 
 

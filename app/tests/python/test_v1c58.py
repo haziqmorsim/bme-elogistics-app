@@ -202,6 +202,19 @@ sw = (HERE / 'web' / 'sw.js').read_text()
 check('service worker: company data is never kept in the browser (and old copies are dropped)', 'bm_company_data' in sw.split('const NEVER')[1].split('\n')[0] and 'NEVER.test(new URL(r.url).pathname)' in sw)
 check('server: a placeholder company-data file is replaced by the ledger from the database', '_cs.placeholder(path)' in srv and "'window.BM_RECORDS='+json.dumps(recs" in srv)
 
+# ------------------------------------------------------------------ fee_data_list follows every change (inside the database)
+import fee_list_sql  # noqa: E402
+sqltext = fee_list_sql.NUM + fee_list_sql.FUNCTION
+check('fee_data_list: rebuilt by a function inside PostgreSQL (no placeholders that the driver would rewrite)', '?' not in sqltext and '%' not in sqltext
+      and 'CREATE OR REPLACE FUNCTION public.bm_refresh_fee_data_list()' in sqltext and '_copy_of' in sqltext and 'DISTINCT ON (trip)' in sqltext)
+fl = (HERE / 'backend' / 'fee_list_live_refresh.py').read_text()
+check('every fee change calls it: saves, invoice imports, posting from AI Verification, restores, Excel imports',
+      'fee_list_sql.refresh()' in fl.split('def notify_change')[1].split('def ')[0]
+      and 'notify_change()' in (HERE / 'backend' / 'invoice_api.py').read_text()
+      and 'notify_change()' in (HERE / 'backend' / 'invoice_verification.py').read_text().split('def post_to_journey')[1].split('\ndef ')[0]
+      and srv.count('fee_list_live_refresh.notify_change()') >= 3)
+check('on the PC test database (no PostgreSQL) nothing happens and nothing fails', fee_list_sql.refresh() is None)
+
 # ------------------------------------------------------------------ OCR on the Python runtime
 import subprocess  # noqa: E402
 ocr = TOP / 'vercel_ocr'
