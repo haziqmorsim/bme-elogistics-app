@@ -1,0 +1,7 @@
+#!/bin/sh
+# 1C58 · Tesseract for Vercel's Python runtime (no system packages there): the program with its own libraries and its
+# own loader, so it runs whatever the host's system libraries are. Called by pytesseract through TESSERACT_CMD.
+D="$(cd "$(dirname "$0")" && pwd)"
+export TESSDATA_PREFIX="$D/tessdata"
+export OMP_THREAD_LIMIT="${OMP_THREAD_LIMIT:-1}"
+exec "$D/lib/ld-linux-x86-64.so.2" --library-path "$D/lib" "$D/bin/tesseract" "$@"

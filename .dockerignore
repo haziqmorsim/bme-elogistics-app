@@ -19,3 +19,4 @@ app/postgresql_connection
 **/*.log
 **/*.pdf
 **/*.msg
+vercel_ocr

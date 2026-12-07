@@ -9,6 +9,10 @@ How: the same server (app/server.py) answers every request. Each request is hand
 had come over a socket, and the handler's answer goes back to Vercel. The program folder is read-only on Vercel, so it
 is copied once per new instance to /tmp (the server writes small files next to itself). Settings come from the
 project's Environment Variables, exactly as for the container.
+
+OCR: the Python runtime has no system packages, so Tesseract comes with the program (vercel_ocr/: the program, its
+libraries and its own loader, English + orientation data). Scanned pages are read by Claude first; when Claude is not
+used (the month's pages used, busy, error) Tesseract reads them here, as on the PC.
 """
 import io
 import os
@@ -44,12 +48,45 @@ def _copy_program():
         shutil.rmtree(part, ignore_errors=True)
 
 
+def _ocr():
+    """TESSERACT_CMD → the Tesseract that comes with the program (made executable in /tmp when the bundle lost the
+    file modes)."""
+    if os.environ.get('TESSERACT_CMD'):
+        return
+    src = os.path.join(_HERE, 'vercel_ocr')
+    exe = os.path.join(src, 'tesseract')
+    if not os.path.isfile(exe):
+        return
+    need = [exe, os.path.join(src, 'bin', 'tesseract'), os.path.join(src, 'lib', 'ld-linux-x86-64.so.2')]
+    if not all(os.access(x, os.X_OK) for x in need):
+        dst = '/tmp/bm_ocr'
+        if not os.path.isfile(os.path.join(dst, 'tesseract')):
+            part = dst + '.part%d' % os.getpid()
+            shutil.rmtree(part, ignore_errors=True)
+            shutil.copytree(src, part)
+            try:
+                os.rename(part, dst)
+            except OSError:
+                shutil.rmtree(part, ignore_errors=True)
+        for x in ('tesseract', 'bin/tesseract', 'lib/ld-linux-x86-64.so.2'):
+            try:
+                os.chmod(os.path.join(dst, x), 0o755)
+            except OSError:
+                pass
+        exe = os.path.join(dst, 'tesseract')
+    os.environ['TESSERACT_CMD'] = exe
+
+
 def _server():
     with _LOCK:
         if _STATE['server'] is not None:
             return _STATE['server']
         t0 = time.time()
         _copy_program()
+        try:
+            _ocr()
+        except Exception as exc:  # noqa: BLE001 — Claude still reads scanned pages
+            print('[Startup] Tesseract not available:', type(exc).__name__, flush=True)
         os.chdir(_RUN)
         for p in (os.path.join(_RUN, 'backend'), _RUN):
             if p not in sys.path:

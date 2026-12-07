@@ -202,5 +202,22 @@ sw = (HERE / 'web' / 'sw.js').read_text()
 check('service worker: company data is never kept in the browser (and old copies are dropped)', 'bm_company_data' in sw.split('const NEVER')[1].split('\n')[0] and 'NEVER.test(new URL(r.url).pathname)' in sw)
 check('server: a placeholder company-data file is replaced by the ledger from the database', '_cs.placeholder(path)' in srv and "'window.BM_RECORDS='+json.dumps(recs" in srv)
 
+# ------------------------------------------------------------------ OCR on the Python runtime
+import subprocess  # noqa: E402
+ocr = TOP / 'vercel_ocr'
+check('Tesseract comes with the program (own libraries and loader, English + orientation data)',
+      all((ocr / x).is_file() for x in ('tesseract', 'bin/tesseract', 'lib/ld-linux-x86-64.so.2', 'lib/libc.so.6', 'lib/libtesseract.so.5', 'tessdata/eng.traineddata', 'tessdata/osd.traineddata')))
+if sys.platform.startswith('linux'):
+    out = subprocess.run(['/bin/sh', str(ocr / 'tesseract'), '--list-langs'], capture_output=True, text=True, env={}, timeout=60)
+    check('… and runs with nothing from the host but /bin/sh', 'eng' in (out.stdout + out.stderr) and 'osd' in (out.stdout + out.stderr), out.stderr[-300:])
+saved_cmd = os.environ.pop('TESSERACT_CMD', None)
+index._ocr()
+check('the serverless entry points TESSERACT_CMD at it', os.environ.get('TESSERACT_CMD', '').endswith('tesseract') and 'bm_ocr' in os.environ['TESSERACT_CMD'] or os.environ.get('TESSERACT_CMD') == str(ocr / 'tesseract'), os.environ.get('TESSERACT_CMD'))
+if saved_cmd is None:
+    os.environ.pop('TESSERACT_CMD', None)
+else:
+    os.environ['TESSERACT_CMD'] = saved_cmd
+check('the Docker image leaves it out', 'vercel_ocr' in (TOP / '.dockerignore').read_text())
+
 print(f'test_v1c58: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

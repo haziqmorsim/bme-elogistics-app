@@ -305,6 +305,10 @@ def _candidate_paths():
 def _tesseract_path():
     """Tesseract already on this PC — PATH, TESSERACT_CMD, the installer's registry entries or the usual folders.
     When it is found it is used as it is: nothing is downloaded."""
+    # 1C58: a program named in TESSERACT_CMD comes first (the cloud host's own copy, vercel_ocr/tesseract)
+    env = os.environ.get('TESSERACT_CMD', '').strip().strip('"')
+    if env and os.path.isfile(env) and os.access(env, os.X_OK):
+        return env
     exe = shutil.which('tesseract')
     if exe:
         return exe
