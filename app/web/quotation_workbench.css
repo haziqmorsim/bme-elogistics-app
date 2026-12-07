@@ -1727,3 +1727,16 @@ html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button
 /* 1C53: the review stamp under the quotation title */
 .editor-review-seal:empty{display:none}
 .editor-review-seal{margin:4px 0 6px}
+
+/* 1C54: a quote record as the supplier's quote */
+.qa-record{display:grid;gap:8px}.qa-rec-note{margin:0;font-size:12px;opacity:.75;line-height:1.4}
+#qaRecFind{width:100%;box-sizing:border-box;padding:7px 10px;border-radius:9px;border:1px solid rgba(100,116,139,.35);background:transparent;color:inherit;font:inherit;font-size:13px}
+.qa-rec-list{display:grid;gap:6px;max-height:260px;overflow:auto;padding-right:2px}
+.qa-rec{display:grid;gap:2px;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid rgba(100,116,139,.28);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.qa-rec b{font-size:13px}.qa-rec span{font-size:12px}.qa-rec small{font-size:11px;opacity:.7}.qa-rec em{font-style:normal;font-weight:800;color:#059669}
+.qa-rec:hover{border-color:#0d9488}.qa-rec.fit{border-color:rgba(5,150,105,.55)}.qa-rec.on{background:rgba(13,148,136,.12);border-color:#0d9488}
+.qa-rec-empty{margin:0;font-size:12px;opacity:.75}
+
+/* 1C55: the status cell — status, review tag and work orders as one tidy column of same-size chips */
+#quoteLibrary .q-status-cell{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+#quoteLibrary .q-status-cell>:is(.quotation-status,.bmr-tag){margin:0!important;display:inline-flex;align-items:center;gap:4px;box-sizing:border-box;height:24px;padding:0 10px;border-radius:99px;font-size:11px;line-height:1;white-space:nowrap}

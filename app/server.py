@@ -460,6 +460,31 @@ def _saved_road_km():
     except Exception:
         _SAVED_KM['routes']=_SAVED_KM['routes'] or {}
     _SAVED_KM['at']=time.time();return _SAVED_KM['routes']
+# 1C55 · content-addressed scripts and styles. Every page names its .js / .css with "?v=<token>.h<8 hex of the file's
+# bytes>", so a file's address changes exactly when the file does. The browser (and the service worker, across
+# deployments) keeps such a file for good; a new deployment downloads only the files that really changed instead of
+# every file again (each download is a billed call to the cloud server).
+_ASSET_HASHES={}
+_ASSET_REF=re.compile(r'''(\b(?:src|href)=["'])(/?)([\w.-]+\.(?:js|css))(?:\?v=([\w.-]*))?(["'])''')
+def asset_hash(name,web_dir):
+    p=Path(web_dir)/name
+    try:st=p.stat()
+    except OSError:return ''
+    key=(name,st.st_mtime_ns,st.st_size)
+    h=_ASSET_HASHES.get(key)
+    if h is None:
+        try:h=hashlib.md5(p.read_bytes()).hexdigest()[:8]
+        except OSError:return ''
+        if len(_ASSET_HASHES)>2000:_ASSET_HASHES.clear()
+        _ASSET_HASHES[key]=h
+    return h
+def hash_asset_refs(html,web_dir):
+    def sub(m):
+        h=asset_hash(m.group(3),web_dir)
+        if not h:return m.group(0)
+        tok=re.sub(r'(?:^|\.)h[0-9a-f]{8}$','',m.group(4) or '')
+        return f'{m.group(1)}{m.group(2)}{m.group(3)}?v={tok+"." if tok else ""}h{h}{m.group(5)}'
+    return _ASSET_REF.sub(sub,html)
 _SW_BUILD=re.sub(r'[^\w.-]','',(os.environ.get('VERCEL_GIT_COMMIT_SHA') or os.environ.get('VERCEL_DEPLOYMENT_ID') or '')[:16]) or ('t%d'%int(time.time()))
 
 class StateConflict(Exception):
@@ -924,7 +949,8 @@ class Handler(SimpleHTTPRequestHandler):
             # 1C36 cloud host: every check is a billed call to the server — a file with a version token is kept by the
             # browser for 10 minutes (an update changes the token), pictures for a day
             hosted_cache=os.environ.get('BM_HOSTED')=='1'
-            self.send_header('Cache-Control', 'private, max-age=600' if (hosted_cache and versioned) else 'private, no-cache' if (versioned or (asset and code_file)) else ('private, max-age=86400' if (hosted_cache and asset) else 'private, max-age=30' if asset else 'no-store, max-age=0'))
+            hashed=versioned and re.search(r'(?:^|&)v=(?:[\w-]+\.)*h[0-9a-f]{8}(?:&|$)',parts.query or '')   # 1C55: content-addressed
+            self.send_header('Cache-Control', 'private, max-age=31536000, immutable' if (hosted_cache and hashed) else 'private, max-age=600' if (hosted_cache and versioned) else 'private, no-cache' if (versioned or (asset and code_file)) else ('private, max-age=86400' if (hosted_cache and asset) else 'private, max-age=30' if asset else 'no-store, max-age=0'))
             self._bm_no_cache_sent=True
         # 1C42: every answer — no MIME sniffing, no framing by other sites (the hub frames only its own pages),
         # no full addresses sent to other sites
@@ -1361,6 +1387,16 @@ class Handler(SimpleHTTPRequestHandler):
                 or (Path(requested).suffix.lower() not in self._PUBLIC_STATIC_EXTENSIONS
                     and requested != '/BoilerMech_Blank_Supplier_Quotation.xlsx')):   # 1C26: the blank quotation download
             self.send_error(403, 'Private or unsupported file'); return None
+        if requested.lower().endswith('.html'):
+            # 1C55: the page's scripts and styles get their content hash (see hash_asset_refs)
+            fp=self.translate_path(self.path)
+            if os.path.isfile(fp):
+                try:body=hash_asset_refs(Path(fp).read_text(encoding='utf-8'),os.path.dirname(fp)).encode('utf-8')
+                except (OSError,UnicodeDecodeError):body=None
+                if body is not None:
+                    self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8')
+                    self.send_header('Content-Length',str(len(body)));self.end_headers()
+                    return io.BytesIO(body)
         return super().send_head()
 
     def do_HEAD(self):

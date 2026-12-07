@@ -130,11 +130,11 @@
  // V81: keep modules invisible until the signed-in user's permission map arrives.
  document.body.classList.add('bm-nav-permissions-pending');
  const menuGroups=[
-  // 1C54: fewer entries — Supplier Quotes is opened from Request → Quote records (one place for supplier rates),
-  // the Excel import sits with the other tools
+  // 1C54: Supplier Quotes is opened from Request → Quote records (one place for supplier rates)
+  // 1C55: Excel Import Center back under DATA & ANALYSIS (it brings data in)
   {id:'workspace',name:'WORKSPACE',items:['quotation','request','workorder','verification','journey','packing','supplier'],hint:'Daily operations'},
-  {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice'],hint:'Costs and evidence'},
-  {id:'admin',name:'TOOLS & ADMIN',items:['land','manage','master'],hint:'Import and configuration'},
+  {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice','land'],hint:'Costs and evidence'},
+  {id:'admin',name:'TOOLS & ADMIN',items:['manage','master'],hint:'Configuration'},
   {id:'other',name:'MORE',items:[],hint:'Additional pages'}
  ];
  const groupByView=new Map(menuGroups.flatMap(g=>g.items.map(v=>[v,g.id])));

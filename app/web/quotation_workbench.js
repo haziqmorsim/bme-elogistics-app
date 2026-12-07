@@ -302,7 +302,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>';const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`})()}</td>
  <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}${x.distanceKm?` · <b class="q-km" title="${x.routeMode==='road+sea'||x.routeMode==='sea'?'Road + sea distance':'Road distance'}">${Number(x.distanceKm).toLocaleString('en-MY',{maximumFractionDigits:1})} km${x.routeMode&&x.routeMode!=='road'?' · sea':''}</b>`:''}</small></td>
  <td class="quotation-numeric">${suppliers}</td><td class="quotation-numeric">${sections}</td>
- <td><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</td>
+ <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</div></td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
  <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled quotation')}">Open / Edit</button><button type="button" class="qa-icon" data-copy="${esc(x.id)}" title="Duplicate" aria-label="Duplicate ${esc(x.project||'Untitled quotation')}">${QA_ICON.copy}<span class="qa-l">Duplicate</span></button><button type="button" class="danger qa-icon" data-del="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.project||'Untitled quotation')}" hidden>${QA_ICON.del}<span class="qa-l">Delete</span></button></div></td>
@@ -2907,7 +2907,7 @@ function qaRender(){
    <td class="qa-num"><input data-qa-f="qty" value="${esc(p.qty)}" inputmode="decimal" aria-label="Quantity" title="${esc(p.qtyHint||'')}"${p.qtyHint?' class="qa-hinted"':''}>${qtyNote}</td>
    <td><input data-qa-f="uom" value="${esc(p.uom)}" aria-label="Unit" list="qaUoms" title="${esc(p.uomHint||'')}"${p.uomHint?' class="qa-hinted"':''}></td>
    <td class="qa-target"><select data-qa-f="row" aria-label="Fee row">${qaRowOptions(p)}</select></td>
-   <td class="qa-kind"><span class="qa-pill qa-p-${k[1]}">${esc(k[0])}${pct}</span>${p.why&&p.action==='match'&&!p.edited.rowId?`<small>${esc(p.why)}</small>`:''}</td></tr>`;}).join(''):`<tr class="qa-empty"><td colspan="7"><b>Paste a quote or upload a file</b><span>Lines appear here with the fee row each one belongs to.</span></td></tr>`;
+   <td class="qa-kind"><span class="qa-pill qa-p-${k[1]}">${esc(k[0])}${pct}</span>${p.why&&p.action==='match'&&!p.edited.rowId?`<small>${esc(p.why)}</small>`:''}</td></tr>`;}).join(''):`<tr class="qa-empty"><td colspan="7"><b>Paste a quote, upload a file or pick a quote record</b><span>Lines appear here with the fee row each one belongs to.</span></td></tr>`;
  qaRenderGaps();qaSummary();qaRenderDoc();
 }
 function qaWhere(l){if(!l.page&&!l.section&&!l.sheet)return '';const w=[l.sheet?esc(l.sheet):l.page&&QA.doc&&QA.doc.pages>1?'p.'+l.page:'',l.section?esc(String(l.section).slice(0,48)):'',l.optional?'optional':'',l.confidence==='low'?'<b class="qa-low">low confidence</b>':''].filter(Boolean);return w.length?`<small class="qa-where">${w.join(' · ')}</small>`:'';}
@@ -3184,14 +3184,15 @@ function qaDialog(){
  m=document.createElement('div');m.id='qaDialog';m.className='qx-modal qa-modal';m.hidden=true;
  m.innerHTML=`<div class="qa-card" role="dialog" aria-modal="true" aria-labelledby="qaTitle">
   <header class="qa-head"><div><span class="qa-eyebrow">SUPPLIER QUOTE ALIGNER</span><h3 id="qaTitle">Map a supplier’s quote onto this sheet</h3>
-   <p>Paste the supplier’s email, WhatsApp or PDF text — or upload their PDF, Excel, Outlook e-mail (.msg) or a picture of the quote. Each line is matched to your fee rows by meaning (O/F = Ocean freight, B/L fee = Bill of Lading…). Check the matches, then apply them to one supplier column.</p></div>
+   <p>Paste the supplier’s email, WhatsApp or PDF text — or upload their PDF, Excel, Outlook e-mail (.msg) or a picture of the quote, or pick a saved quote record. Each line is matched to your fee rows by meaning (O/F = Ocean freight, B/L fee = Bill of Lading…). Check the matches, then apply them to one supplier column.</p></div>
    <button type="button" class="qa-x" data-qa-close aria-label="Close">×</button></header>
   <div class="qa-body">
    <aside class="qa-src">
     <div class="qa-step"><b>1</b>Supplier’s quote</div>
-    <div class="qa-tabs" role="tablist"><button type="button" role="tab" data-qa-src="paste" aria-selected="true">Paste text</button><button type="button" role="tab" data-qa-src="file" aria-selected="false">Upload file / e-mail</button></div>
+    <div class="qa-tabs" role="tablist"><button type="button" role="tab" data-qa-src="paste" aria-selected="true">Paste text</button><button type="button" role="tab" data-qa-src="file" aria-selected="false" title="PDF, Excel, Outlook e-mail (.msg) or a picture">Upload file</button><button type="button" role="tab" data-qa-src="record" aria-selected="false" title="A supplier quotation saved before in Request → Quote records">Quote record</button></div>
     <div class="qa-paste"><textarea id="qaText" spellcheck="false" placeholder="Paste the quote, e.g.&#10;Ocean Freight USD 350/20GP&#10;THC RM 450/20GP x 2&#10;B/L fee RM 200&#10;Trucking RM 1,350 per trip x 2&#10;Insurance: excluded"></textarea></div>
     <div class="qa-file" hidden><label class="qa-drop"><input type="file" id="qaFile" accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.png,.jpg,.jpeg"><b>Choose the supplier’s quote</b><span>PDF · Excel · Outlook e-mail (.msg) · picture — read on the server, nothing is saved</span></label><select id="qaDraft" hidden aria-label="Supplier in the file"></select><select id="qaMailSrc" hidden aria-label="Which part of the e-mail is the quote"></select><p id="qaFileInfo"></p></div>
+    <div class="qa-record" hidden><p class="qa-rec-note">Supplier rates saved in Request → Quote records. Records for this quotation’s route come first; nothing is used up — a quote record can be used in many quotations.</p><input id="qaRecFind" type="search" placeholder="Find supplier, place or record no." autocomplete="off"><div id="qaRecList" class="qa-rec-list" role="list"></div></div>
     <div class="qa-step"><b>2</b>Supplier column</div>
     <label class="qa-field">Apply to<select id="qaTarget"></select></label>
     <label class="qa-field">Supplier name<input id="qaNewName" maxlength="80" autocomplete="off"></label>
@@ -3216,7 +3217,9 @@ function qaDialog(){
   const fl=e.target.closest('[data-qa-fill]');if(fl&&e.target.matches('input')){QA.fill[fl.dataset.qaFill]=fl.checked;return;}
   const ai=e.target.closest('[data-qa-addign]');if(ai){qaAddIgnored(Number(ai.dataset.qaAddign));return;}
   const eq=e.target.closest('[data-qa-eq]');if(eq){qaSetEqMode(eq.dataset.qaEq);return;}
-  const t=e.target.closest('[data-qa-src]');if(t){QA.src=t.dataset.qaSrc;m.querySelectorAll('[data-qa-src]').forEach(b=>b.setAttribute('aria-selected',String(b===t)));m.querySelector('.qa-paste').hidden=QA.src!=='paste';m.querySelector('.qa-file').hidden=QA.src!=='file';if(QA.src==='paste')$('#qaText').focus();}});
+  const t=e.target.closest('[data-qa-src]');if(t){QA.src=t.dataset.qaSrc;m.querySelectorAll('[data-qa-src]').forEach(b=>b.setAttribute('aria-selected',String(b===t)));m.querySelector('.qa-paste').hidden=QA.src!=='paste';m.querySelector('.qa-file').hidden=QA.src!=='file';m.querySelector('.qa-record').hidden=QA.src!=='record';if(QA.src==='paste')$('#qaText').focus();if(QA.src==='record')qaLoadRecords();}
+  const rb=e.target.closest('[data-qa-rec]');if(rb){const r=(QA.records||[]).find(x=>x.id===rb.dataset.qaRec);if(r)qaUseRecord(r);}});
+ m.addEventListener('input',e=>{if(e.target&&e.target.id==='qaRecFind')qaRenderRecords();});
  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();qaClose();}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('#qaApply').disabled)qaApply();}});
  // focus can land on <body> (e.g. after a list re-renders) — Escape must still close the dialog
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!m.hidden&&!m.contains(document.activeElement)){e.preventDefault();qaClose();}});
@@ -3254,11 +3257,42 @@ async function qaOpen(){
  if(!doc)return;if(window.BM_QUOTATION_CAN_EDIT===false)return toast('Quotation Edit access is required to change supplier rates.');if(qxLocked())return toast('This quotation is finalized — reopen it before changing rates.');
  const m=qaDialog();QA.lines=[];QA.plan=[];QA.drafts=null;QA.doc=null;QA.mail=null;QA.fill={};$('#qaMailSrc')&&($('#qaMailSrc').hidden=true);QA.gap=new Map();QA.supplierHint='';QA.supplierHintManual=false;QA.targetManual=false;
  $('#qaText').value='';$('#qaFileInfo').textContent='';$('#qaDraft').hidden=true;
- QA.source=null;QA.dupBlock=null;QA.dupWarn=null;QA.dupWarnOk=false;QA.contentOk=false;QA.sourceOk=false;m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
+ QA.source=null;QA.dupBlock=null;QA.dupWarn=null;QA.dupWarnOk=false;QA.contentOk=false;QA.sourceOk=false;QA.records=null;QA.recordId='';QA.recordSst=0;m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
  qaFillTargets(false);qaRender();
  await qaLoadAliases();qaRenderLearned();
  if(QA.lines.length)qaBuildPlan(true);
  setTimeout(()=>$('#qaText').focus(),30);
+}
+// 1C54 · a quote record (Request → Quote records) as the supplier's quote: its rates are matched to the fee rows like a
+// pasted or uploaded quotation, then applied to one supplier column. Records for this quotation's route come first.
+const qaKey=v=>String(v||'').toUpperCase().replace(/\b(PORT|SDN|BHD|MALAYSIA)\b/g,' ').replace(/[^A-Z0-9]+/g,' ').trim();
+function qaSamePlace(a,b){a=qaKey(a);b=qaKey(b);return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a));}
+async function qaLoadRecords(){
+ const box=$('#qaRecList');if(!box)return;
+ if(!QA.records){box.innerHTML='<p class="qa-rec-empty">Loading quote records…</p>';
+  try{QA.records=((await api('/../quote-records')).records||[]).filter(r=>r.state==='Valid'&&(r.lines||[]).length);}catch(e){box.innerHTML=`<p class="qa-rec-empty">${esc(e.message||'Quote records could not be loaded')}</p>`;return;}}
+ qaRenderRecords();
+}
+function qaRenderRecords(){
+ const box=$('#qaRecList');if(!box||!QA.records)return;
+ const M=doc?.meta||{},q=($('#qaRecFind')?.value||'').trim().toLowerCase();
+ const fit=r=>qaSamePlace(r.origin,M.origin)&&qaSamePlace(r.destination,M.destination);
+ const list=QA.records.filter(r=>!q||[r.supplier,r.recordNo,r.origin,r.destination,r.project].join(' ').toLowerCase().includes(q))
+  .sort((a,b)=>(fit(b)-fit(a))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+ if(!list.length){box.innerHTML=`<p class="qa-rec-empty">${QA.records.length?'No quote record matches.':'No valid quote record yet — add them in Request → Quote records.'}</p>`;return;}
+ box.innerHTML=list.slice(0,60).map(r=>`<button type="button" class="qa-rec${fit(r)?' fit':''}${QA.recordId===r.id?' on':''}" data-qa-rec="${esc(r.id)}" role="listitem">
+  <b>${esc(r.supplier||'Supplier')}</b><span>${esc(r.origin||'?')} → ${esc(r.destination||'?')}</span>
+  <small>${esc(r.recordNo||'')} · ${(r.lines||[]).length} rate${(r.lines||[]).length>1?'s':''}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${fit(r)?' · <em>this route</em>':''}</small></button>`).join('');
+}
+function qaUseRecord(r){
+ QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;
+ QA.lines=(r.lines||[]).map(l=>({description:String(l.type||'').slice(0,300),rate:Number(l.rate)>0?Number(l.rate):null,qty:null,uom:QAE.normUom(l.uom||'TRIP'),total:null,currency:r.currency||'MYR',status:'',family:QAE.family(l.type||''),raw:[r.recordNo,l.note].filter(Boolean).join(' · ').slice(0,300),warnings:[]}));
+ // a quote record is meant to be used again: no "already used" check, nothing registered
+ QA.source=null;QA.sourceOk=true;QA.contentOk=true;QA.dupBlock=null;
+ QA.supplierHint=String(r.supplier||'').slice(0,80);QA.supplierHintManual=false;
+ qaFillTargets(false);const nm=$('#qaNewName');if(nm&&!nm.value.trim())nm.value=QA.supplierHint;
+ qaBuildPlan(false);qaRender();qaRenderRecords();
+ toast(`${r.recordNo||'Quote record'} · ${r.supplier||''}: check the matches, then apply`);
 }
 async function qaRenderLearned(){
  const box=$('#qaLearned');if(!box)return;let list=[];
@@ -3330,6 +3364,7 @@ function qaApply(){
  qxSnapshot('map supplier quote',true);
  if(!sup){sup={id:uuid(),name,tax:'0',discount:'0',sstAmount:'0',equipmentPlan:[]};doc.suppliers.push(sup);sid=sup.id;}
  else if(name&&!String(sup.name||'').trim())sup.name=name;
+ if(QA.src==='record'&&QA.recordSst&&!(Number(sup.tax)>0))sup.tax=String(QA.recordSst);   // 1C54: the record's SST %
  const replace=$('#qaReplace').checked;let written=0,kept=0,added=0,na=0,fxUsed=false;
  const bidFor=(x)=>{const raw=String(x.p.rate||'').replace(/,/g,'').trim(),cur=x.l.currency||'MYR',qty=String(x.p.qty||'').trim()||'1',uom=String(x.p.uom||'').trim().toUpperCase().slice(0,40)||'LOT';
   if(!raw&&x.l.status==='included')return {rate:'',qty:'',uom:'',fx:'1',notApplicable:true};

@@ -11,11 +11,16 @@ const ASSETS = 'bm-assets-' + BUILD;
 const SHELL = ['/offline.html', '/app-icon-192.png', '/app-icon-512.png', '/favicon.png'];
 const KEEP = /\.(?:js|css|png|jpe?g|svg|webp|woff2?)$/i;
 const NEVER = /excel_unified_records\.js$/i;          // rebuilt by the server from the records: always asked for
+// 1C55: files named by their content ("?v=….h1a2b3c4d", see server.py hash_asset_refs) stay across deployments —
+// a new build downloads only what changed. The rest stays per build as before.
+const HASHED = 'bm-assets-hashed';
+const IS_HASHED = /(?:^|\.)h[0-9a-f]{8}$/;
+const HASHED_MAX = 600;
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS && k !== HASHED).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
@@ -33,9 +38,13 @@ self.addEventListener('fetch', e => {
   }
   if (BUILD.indexOf('__') !== 0 && url.searchParams.has('v') && KEEP.test(url.pathname) && !NEVER.test(url.pathname)
       && !url.pathname.startsWith('/api/')) {
-    e.respondWith(caches.open(ASSETS).then(c => c.match(req).then(hit => hit || fetch(req).then(res => {
+    const hashed = IS_HASHED.test(url.searchParams.get('v') || '');
+    e.respondWith(caches.open(hashed ? HASHED : ASSETS).then(c => c.match(req).then(hit => hit || fetch(req).then(res => {
       if (res.ok && res.status === 200 && res.type === 'basic' && !res.redirected
-          && !/text\/html/i.test(res.headers.get('Content-Type') || '')) c.put(req, res.clone());   // never a sign-in page
+          && !/text\/html/i.test(res.headers.get('Content-Type') || '')) {   // never a sign-in page
+        c.put(req, res.clone());
+        if (hashed) c.keys().then(k => { if (k.length > HASHED_MAX) k.slice(0, k.length - HASHED_MAX + 100).forEach(r => c.delete(r)); }).catch(() => {});
+      }
       return res;
     }))));
   }

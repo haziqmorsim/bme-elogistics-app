@@ -50,7 +50,7 @@
    *  opts.pending an amber "Waiting for review" when nobody reviewed it yet; '' otherwise */
   function badge(rec, opts = {}) {
     const l = list(rec);
-    if (!l.length) return opts.pending ? '<span class="bmr-tag bmr-wait" title="Nobody has reviewed it yet">◷ Waiting for review</span>' : '';
+    if (!l.length) return opts.pending ? '<span class="bmr-tag bmr-wait" title="Nobody has reviewed it yet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Waiting for review</span>' : '';
     const r = lead(rec);
     const more = l.length > 1 ? ` +${l.length - 1}` : '';
     const label = isCoo(r) ? 'COO reviewed' : 'Reviewed · ' + esc(r.by || 'Someone');
@@ -96,9 +96,10 @@
     const chips = l.map(r => `<span class="bmr-chip" title="${esc(r.note || '')}">${tick}${esc(who(r))}${r.at ? '<small>' + esc(day(r.at)) + '</small>' : ''}</span>`).join('');
     return `<div class="bmr-strip ${l.length ? '' : 'wait'}" aria-label="Review">${l.length ? '<b>Reviewed</b>' + chips : '<span class="bmr-strip-wait">Not reviewed yet</span>'}${may ? `<button type="button" class="bmr-btn sm ${l.length ? 'more' : ''}" data-bm-review="${esc(opts.id || '')}">${l.length ? '✓ Add my review' : '✓ Mark as reviewed'}</button>` : ''}</div>`;
   }
-  const css = `.bmr-tag{display:inline-flex;align-items:center;gap:4px;margin-left:4px;padding:2px 9px 2px 6px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;white-space:nowrap;
+  const css = `.bmr-tag{display:inline-flex;align-items:center;gap:4px;margin-left:4px;vertical-align:middle;padding:2px 9px 2px 6px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;white-space:nowrap;
  color:#fff;background:#059669;border:1px solid #047857;vertical-align:middle;box-shadow:0 3px 8px -5px #047857}
 .bmr-tag svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.bmr-tag.bmr-wait svg{stroke-width:2.4}
 .bmr-tag i{font-style:normal;font-weight:700;opacity:.8}
 .bmr-tag.bmr-wait{color:#92400e;background:#fffbeb;border:1px dashed #f59e0b;box-shadow:none}
 html[data-theme="dark"] .bmr-tag{color:#052e1f;background:#34d399;border-color:#10b981}

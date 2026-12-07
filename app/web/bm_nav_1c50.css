@@ -136,8 +136,6 @@ html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-acco
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls .bm-account-user{display:none!important}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls :is(#bm-profile-link,#bm-admin-link,#bm-logout){width:34px!important;height:30px!important}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls .bm-account-identity{display:none!important}
-/* the rail shows every page the account may open (the groups fold only in the full menu) */
-html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-group-hidden:not([hidden]):not(.bm-access-denied){display:flex!important}
 }
 @media (min-width:761px) and (prefers-reduced-motion:reduce){html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-brand-mark::after{animation:none!important;display:none}}
 
@@ -213,3 +211,45 @@ html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab[data-v
 html body .workspace-heading .workspace-hint:empty{display:none!important}
 /* Request and Work Orders have their own title, figures and buttons right below: the shared heading said the same twice */
 html body:is([data-bm-view="request"],[data-bm-view="workorder"]) .workspace-heading{display:none!important}
+
+/* 1C55 · tidy folded rail: square tiles on one centre line, short even group rules, no scrollbar, a light account strip */
+@media (min-width:761px){
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs{padding:2px 0 20px!important;margin:0!important;width:100%!important;box-sizing:border-box!important;
+  overflow-x:hidden!important;overflow-y:auto!important;scrollbar-width:none!important;-ms-overflow-style:none!important;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 22px),transparent);mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab{width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;
+  margin:1px auto!important;padding:0!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:center!important;border-radius:12px!important;overflow:visible!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab:is([hidden],.bm-access-denied,.bm-group-hidden,[data-view="supplier"]){display:none!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab .bm-nav-ico{width:34px!important;height:34px!important;min-width:34px!important;flex:0 0 34px!important;margin:0!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.active::before{left:-10px!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab .bm-queue-badge{top:-3px!important;right:-3px!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head{width:24px!important;min-width:24px!important;max-width:24px!important;margin:7px auto 6px!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:first-child{visibility:hidden!important;margin:2px auto!important}
+/* a group folded in the full menu stays folded in the rail: one small group tile; a click opens the group */
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="false"]:not([hidden]){width:42px!important;min-width:42px!important;max-width:42px!important;height:30px!important;min-height:30px!important;
+  margin:6px auto!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:2px!important;
+  background:transparent!important;border:1px dashed var(--sb-line-2,rgba(148,163,184,.35))!important;border-radius:10px!important;overflow:visible!important;pointer-events:auto!important;cursor:pointer;opacity:.85}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="false"]:hover{opacity:1;border-style:solid!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="false"]>.bm-group-icon{display:grid!important;place-items:center!important;width:18px!important;height:18px!important;min-width:18px!important;flex:0 0 18px!important;margin:0 auto!important;order:0!important;position:static!important;transform:none!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#94a3b8!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="false"]>.bm-group-icon svg{width:16px!important;height:16px!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="false"]>:not(.bm-group-icon){display:none!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bmMenuToggle{margin:0 auto!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls{display:flex!important;flex-direction:column!important;align-items:center!important;gap:2px!important;
+  margin:auto 0 8px!important;padding:6px 0 0!important;border:0!important;border-top:1px solid var(--sb-line-2,rgba(148,163,184,.18))!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;width:100%!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls :is(#bm-profile-link,#bm-admin-link,#bm-logout){width:36px!important;height:32px!important;margin:0!important;padding:0!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;border-radius:10px!important;background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls :is(#bm-profile-link,#bm-admin-link){color:#cbd5e1!important;opacity:1!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls :is(#bm-profile-link,#bm-admin-link) :is(svg,.bm-account-icon){color:#cbd5e1!important;stroke:currentColor!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls :is(#bm-profile-link,#bm-admin-link,#bm-logout):is(:hover,:focus-visible){background:var(--sb-line-2,rgba(148,163,184,.16))!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-account-controls [hidden]{display:none!important}
+}
+/* the full menu: a thin quiet scrollbar instead of the system one with arrows */
+@media (min-width:761px){
+html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.28) transparent}
+html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs::-webkit-scrollbar{width:6px}
+html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs::-webkit-scrollbar-button{display:none;height:0}
+html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs::-webkit-scrollbar-thumb{background:rgba(148,163,184,.28);border-radius:6px}
+html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs::-webkit-scrollbar-track{background:transparent}
+}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[hidden]{display:none!important}

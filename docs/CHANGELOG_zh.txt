@@ -1391,9 +1391,27 @@ V140A/141A My Profile、User Management；UOM / fee / section 个人常用选项
 V133A–V136A fee 对比规则（CMC、LSF/LSS、RR、THC…）、价格提示只用同费用同路线同单位的实际价格、
         审批后加入 Journey、OCR 重量 / 体积小数点修正。
 V126A–V132A COO Decision Brief、发票对比看板、供应商颜色带、Excel 式输入。
+       · 第 55 版（1C55）——侧栏整齐、Excel Import 回到 Data & Analysis、Quotation 直接用 Quote record、状态栏整齐、换版本不再全部重新下载：
+         - 侧栏收起来的时候：每个图示一样大（方形）、对在同一条中线上；分组的线一样短；不再出现带上下箭头的捲轴
+           （画面太矮时一样可以用滑鼠滚轮往下，底部会淡出提示还有）；下面的帐号区不再是一个大框，只剩三个小图示。
+           打开的侧栏也换成细细的捲轴，没有箭头。
+           侧栏收起来时也跟着你的分组：只展开 WORKSPACE、另外两组收起来的话，收起的侧栏只显示 WORKSPACE 的页面，
+           另外两组各变成一个小的虚线图示（滑鼠停上去会写组名），按一下就展开那一组。打开的页面所在的组会自动展开。
+         - "Excel Import Center" 回到 DATA & ANALYSIS（Insights、Data Table、Invoice Intelligence、Excel Import Center）；
+           TOOLS & ADMIN 只有设定的页面。
+         - Quotation 用 Quote record：打开 Quotation → "Map supplier quote"（或 Alt + M）→ 选 "Quote record"：
+           先列出这张 Quotation 同一条路线（From → To）的 Quote records，也可以搜供应商、地点或号码；
+           按一下，那张记录的费率就像贴上的报价一样配到费用行，选好要放进哪一个供应商栏位，按 Apply。
+           供应商名字和 SST % 会自动带进去；同一张 Quote record 可以用在很多张 Quotation（不会被当成 "已经用过"）。
+           原本的路（Request → 打开 trip → Supplier rates → "Use these quote records in the quotation" → Create quotation）照样可以用。
+         - Quotation 列表的 Status：状态、"Waiting for review" / "COO reviewed"、Work order 号码，现在上下排、左边对齐、一样高。
+         - Vercel 用量：每个 js / css 的网址带上它内容的指纹（系统自动算，不用人手改版本号）。浏览器一直留着，
+           换新版本时只下载真的改过的几个文件，不再每个人每次换版本都重新下载 80 多个文件（每一个都是一次收费的呼叫）。
+           Supabase：开机只用一个连线、约 20 个很小的查询，已经很省，没有再改。
+         - 测试：新的 test_v1c55.py（只用假资料）；test_v1c54.py 跟着更新。
        · 第 54 版（1C54）——画面更简洁、Supabase 用量再降、扫描的供应商代码跟 Journey 一样、手机底部修好：
          - 拿掉 / 收起来的东西（资料一样都没有删）：
-           · 左边菜单：每一页旁边的号码（02、13、14…）拿掉；"Excel Import Center" 移到 TOOLS & ADMIN；
+           · 左边菜单：每一页旁边的号码（02、13、14…）拿掉；"Excel Import Center" 移到 TOOLS & ADMIN（第 55 版移回 DATA & ANALYSIS）；
              "Supplier Quotes" 跟 Request → Quote records 重复（都是上传供应商报价），所以不再单独放在菜单，
              要看供应商从表格交来的报价：Request → Quote records 右上角按 "Supplier form submissions ↗"。
            · 每一页的标题：拿掉 "MODULE 0X ·"、背景的大号码、每秒跳一次的 "LIVE · SYS 时钟"（白白让电脑每秒重画）、
