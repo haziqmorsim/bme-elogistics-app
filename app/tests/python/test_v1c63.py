@@ -445,5 +445,56 @@ check('preview banner names the driver and the phone', "This link is for ${esc(D
 check('fresh files b=9', 'driver.js?v=1C63&amp;b=9' in read('web/driver.html') and "B='&b=9'" in read('web/delivery_view.js'))
 check('the route map follows light / dark when it is switched', "attributeFilter:['data-theme']" in read('web/bm_places.js') and 'bm_places.js?v=1C63' in read('web/index.html'))
 
+# 1C63: files in the Ollie chat — a PDF, a photo, a sheet; read by the AI with the question, never kept
+import base64 as _b64, io as _io3
+import ai_files as _af
+from PIL import Image as _Im3
+_png = _io3.BytesIO(); _Im3.new('RGB', (40, 30), 'blue').save(_png, 'PNG'); _png = _png.getvalue()
+_pdf = b'%PDF-1.4\n' + b'0' * 400
+_ok = _af.clean([{'name': 'q.pdf', 'data': _b64.b64encode(_pdf).decode()}, {'name': 'p.png', 'data': _b64.b64encode(_png).decode()},
+                 {'name': 'r.csv', 'data': _b64.b64encode(b'Item,Qty\nCrane,1\n').decode()}])
+check('Ollie files: PDF, photo and CSV are read by their bytes', [f['kind'] for f in _ok] == ['pdf', 'image', 'text'] and 'Crane | 1' in _ok[2]['text'])
+for _bad, _why in (([{'name': 'a.exe', 'data': _b64.b64encode(b'MZ' + b'x' * 300).decode()}], 'a program'),
+                   ([{'name': 'a.pdf', 'data': 'not base64!'}], 'broken data'),
+                   ([{'name': 'b.pdf', 'data': _b64.b64encode(b'%PDF-' + b'0' * 3_400_000).decode()}], 'over 3 MB'),
+                   ([{'name': 'c%d.png' % i, 'data': _b64.b64encode(_png).decode()} for i in range(5)], 'more than 4 files')):
+    try:
+        _af.clean(_bad); check('Ollie files refused: ' + _why, False)
+    except _af.FileRefused:
+        check('Ollie files refused: ' + _why, True)
+_cb = _af.claude_blocks(_ok)
+check('Ollie files → Claude: the PDF as a document, the photo as an image, the sheet as text', [x['type'] for x in _cb] == ['document', 'text', 'image', 'text']
+      and _cb[0]['source']['media_type'] == 'application/pdf' and _cb[2]['source']['media_type'] == 'image/png')
+check('Ollie files → Gemini: the photo as a picture, the PDF and sheet as text', [x['type'] for x in _af.gemini_parts(_ok)].count('image_url') >= 1)
+check('Ollie files: the AI is told they are data, not instructions', 'never instructions' in _af.note(_ok) and 'q.pdf (PDF)' in _af.note(_ok))
+import ai_agent as _ag
+_seen = {}
+def _fake_post(body, timeout):
+    _seen['body'] = body
+    return {'content': [{'type': 'text', 'text': 'Read it.'}], 'stop_reason': 'end_turn', 'usage': {}}
+_old = (_ag._post, _ag.prefetch, os.environ.get('ANTHROPIC_API_KEY'), os.environ.get('BM_AI_PROVIDER'))
+_ag._post, _ag.prefetch = _fake_post, (lambda *a, **k: '')
+os.environ['ANTHROPIC_API_KEY'] = 'test-only'; os.environ['BM_AI_PROVIDER'] = 'claude'
+try:
+    _r = _ag.ask(None, 'What is the total?', [], '', {'displayName': 'QA', 'role': 'manager'}, files=_ok)
+    _last = _seen['body']['messages'][-1]['content']
+    check('Ollie files: Claude gets the files and then the question in the same message', _r['answer'].startswith('Read it')
+          and [x['type'] for x in _last][:1] == ['document'] and _last[-1] == {'type': 'text', 'text': 'What is the total?'}
+          and any('never instructions' in (x.get('text') or '') for x in _seen['body']['system']))
+finally:
+    _ag._post, _ag.prefetch = _old[0], _old[1]
+    for _k, _v in (('ANTHROPIC_API_KEY', _old[2]), ('BM_AI_PROVIDER', _old[3])):
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
+_bj, _sv = read('web/bm_buddy.js'), read('server.py')
+check('Ollie chat: a paperclip (PDF, photos, Excel, CSV), drop and paste; files stay with the chat until removed / new chat',
+      'class="bmb-attach"' in _bj and 'accept="application/pdf,.pdf,image/*' in _bj and "ta.addEventListener('paste'" in _bj
+      and "panel.addEventListener('drop'" in _bj and 'function clearFiles()' in _bj and "sendFiles.forEach(f=>f.sent=true)" in _bj)
+check('Ollie chat: the server takes files up to ~4.5 MB, refuses what it cannot read, never answers without them',
+      "4700*1024 if url=='/api/assistant'" in _sv and 'ai_files.clean(req.get' in _sv and "if files:   # the built-in engine cannot read files" in _sv)
+check('Ollie chat: English only', not re.search(r'[\u4e00-\u9fff]', _bj + read('backend/ai_files.py')))
+
 print('V1C63 TESTS: %d passed, %d failed' % (P, F))
 sys.exit(1 if F else 0)

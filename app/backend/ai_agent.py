@@ -514,9 +514,13 @@ def fast_model():
     return '' if v.lower() in ('0', 'off', 'none', 'no') or v.startswith(('gemini', 'gemma')) else v
 
 
-def _ask_gemini(ctx, question, history, memory, user, progress, page=None):
+def _ask_gemini(ctx, question, history, memory, user, progress, page=None, files=None):
     """The same tool loop on Gemini's OpenAI-compatible chat completions (no web search on the free tier)."""
     system, msgs = _system_and_messages(question, history, memory, user)
+    if files:
+        import ai_files
+        system += '\n\n' + ai_files.note(files)
+        msgs[-1] = {'role': 'user', 'content': [{'type': 'text', 'text': msgs[-1]['content']}] + ai_files.gemini_parts(files)}
     pb = page_block(page)
     if pb:
         system += '\n\n' + pb
@@ -533,7 +537,11 @@ def _ask_gemini(ctx, question, history, memory, user, progress, page=None):
     usage = {'input': 0, 'output': 0}
     text, m = '', models[0]
     kind = depth(question)
+    if files and kind == 'quick':
+        kind = 'deep'
     effort, rounds, seconds = _BUDGET[kind]
+    if files:
+        seconds += 30
     if os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT'):
         effort = gemini_effort()
     deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or seconds)
@@ -597,34 +605,41 @@ def _ask_gemini(ctx, question, history, memory, user, progress, page=None):
     return _finish(text, steps, refs, m, usage, [], 'BoilerMech AI · Gemini (%s, free tier)' % m)
 
 
-def ask(ctx, question, history=None, memory='', user=None, progress=None, page=None):
+def ask(ctx, question, history=None, memory='', user=None, progress=None, page=None, files=None):
     """One question → {'mode': 'ai', 'answer', 'followups', 'steps', 'refs', 'model', 'usage'}. Raises AIUnavailable.
-    1C49: page — what the person's page shows (see page_block)."""
+    1C49: page — what the person's page shows (see page_block). 1C63: files — attached in the chat (see ai_files)."""
     if not configured():
         raise AIUnavailable('No AI key configured.')
     if provider() == 'gemini':
-        return _ask_gemini(ctx, question, history, memory, user, progress, page)
+        return _ask_gemini(ctx, question, history, memory, user, progress, page, files)
     try:
-        return _ask_claude(ctx, question, history, memory, user, progress, page)
+        return _ask_claude(ctx, question, history, memory, user, progress, page, files)
     except AIUnavailable as exc:
         # 1C30: Claude out of credit or unreachable, a Gemini key also set: the free model answers instead
         if not gemini_key() or os.environ.get('BM_AI_DISABLED') == '1':
             raise
-        res = _ask_gemini(ctx, question, history, memory, user, progress, page)
+        res = _ask_gemini(ctx, question, history, memory, user, progress, page, files)
         res['aiNotice'] = 'Claude could not answer (%s) — answered with the free Gemini model.' % str(exc)[:160]
         return res
 
 
-def _ask_claude(ctx, question, history, memory, user, progress, page=None):
+def _ask_claude(ctx, question, history, memory, user, progress, page=None, files=None):
     main = model()
     kind = depth(question)
+    if files and kind == 'quick':
+        kind = 'files'                                  # a file is read by the main model, with more time
     # 1C50: a look-up ('quick' question) goes to the quicker model; reasoning stays with the main model
     fast = fast_model() if kind == 'quick' else ''
     m = fast if fast and fast != main else main
     eff = effort() if (os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT')) else ('low' if kind == 'quick' else 'medium')
     system, messages = _system_and_messages(question, history, memory, user)
+    if files:
+        import ai_files
+        messages[-1] = {'role': 'user', 'content': ai_files.claude_blocks(files) + [{'type': 'text', 'text': messages[-1]['content']}]}
     pb = page_block(page)
-    page_sys = [{'type': 'text', 'text': pb}] if pb else []   # after the cached part: the instructions stay cached
+    page_sys = [{'type': 'text', 'text': pb}] if pb else []
+    if files:
+        page_sys = page_sys + [{'type': 'text', 'text': ai_files.note(files)}]   # after the cached part: the instructions stay cached
     tools = ai_tools.schemas()
     tools[-1] = dict(tools[-1], cache_control={'type': 'ephemeral'})
     if web_enabled():
@@ -634,7 +649,7 @@ def _ask_claude(ctx, question, history, memory, user, progress, page=None):
     pre = prefetch(ctx, question, steps, refs, progress)
     if pre:
         page_sys = page_sys + [{'type': 'text', 'text': pre}]
-    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or (40 if kind == 'quick' else 60))
+    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or (40 if kind == 'quick' else 90 if files else 60))
     text = ''
     for step in range(MAX_STEPS + 1):
         last = step == MAX_STEPS or time.time() > deadline - 15

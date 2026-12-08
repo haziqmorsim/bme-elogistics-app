@@ -68,7 +68,7 @@ check('the owl sits above the phone tab bar and moves Back-to-top aside', 'botto
 
 # ── the server and the AI ────────────────────────────────────────────────────────────────────────────────────────
 check('the server passes the page (at most ~16 KB) to the AI', "page=req.get('page')" in srv and 'len(json.dumps(page,ensure_ascii=False,default=str))>16000' in srv
-      and 'progress=lambda stage:_sp.tell(\'ai:\'+stage[:36]),page=page)' in srv)
+      and 'progress=lambda stage:_sp.tell(\'ai:\'+stage[:36]),page=page' in srv)
 import ai_agent  # noqa: E402
 check('no page → nothing added', ai_agent.page_block(None) == '' and ai_agent.page_block({}) == '' and ai_agent.page_block('x') == '')
 pb = ai_agent.page_block({'view': 'quotation', 'title': 'Quotation', 'facts': {'openQuotation': {'number': 'Q-7', 'suppliers': [{'supplier': 'Example A', 'grandTotal': 100}]}},

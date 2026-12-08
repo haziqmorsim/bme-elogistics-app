@@ -167,7 +167,8 @@ root.innerHTML=`<div class="bmb-nudge" hidden><span>Hi! I'm <b>Ollie</b> — ask
    <button type="button" class="bmb-icon" data-bmb="close" title="Close (Esc)" aria-label="Close the chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
   <div class="bmb-where"><span>On this page</span><b class="bmb-page">—</b></div>
   <div class="bmb-log" aria-live="polite"></div>
-  <form class="bmb-form"><textarea rows="1" maxlength="1000" placeholder="Ask about this page, or anything else…" aria-label="Your message"></textarea>
+  <div class="bmb-files" hidden aria-label="Files in this chat"></div>
+  <form class="bmb-form"><label class="bmb-attach" title="Attach a PDF, a photo, Excel or CSV — Ollie reads it (or drop / paste it here)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.3 17a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/></svg><span class="bmb-sr">Attach files</span><input type="file" multiple accept="application/pdf,.pdf,image/*,.heic,.heif,.xlsx,.xlsm,.csv,.tsv,.txt" hidden></label><textarea rows="1" maxlength="1000" placeholder="Ask about this page, or anything else…" aria-label="Your message"></textarea>
    <button type="submit" class="bmb-send" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-2.5-6.5z"/></svg></button></form>
   <p class="bmb-foot">Ollie reads this page and your BoilerMech records. Check important figures before you act.</p></section>`;
 const $=s=>root.querySelector(s);
@@ -178,7 +179,7 @@ function greeting(c){const n=firstName();const k=askKey(c);
  const where=c.label&&c.label!==c.title?`I can see **${escapeMd(c.label)}** on your screen.`:`You're on **${escapeMd(c.title)}**.`;
  return {role:'bot',greet:true,text:`Hi${n?' '+n:''}! 👋 I'm Ollie, your BoilerMech assistant. How can I help you today?\n\n${where} Ask me about it — or about any fee, quotation, supplier or shipment.`,chips:(ASK[k]||ASK.any).slice(0,3),view:c.view,k,label:c.label||c.title,at:Date.now()}}
 function bubble(m){
- if(m.role==='me')return `<div class="bmb-msg me"><div class="bmb-bubble">${escapeHtml(m.text).replace(/\n/g,'<br>')}</div></div>`;
+ if(m.role==='me')return `<div class="bmb-msg me"><div class="bmb-bubble">${(m.files||[]).length?`<span class="bmb-sent-files">${m.files.map(f=>`<span>${CLIP}${escapeHtml(f)}</span>`).join('')}</span>`:''}${escapeHtml(m.text).replace(/\n/g,'<br>')}</div></div>`;
  const body=md(m.text,m.refs||{})+(m.extra||'');
  const steps=(m.steps||[]).length?`<details class="bmb-steps"><summary>Looked up ${m.steps.length} source${m.steps.length>1?'s':''}</summary><ol>${m.steps.map(s=>`<li>${escapeHtml(s.label||s.tool)}${s.input&&Object.keys(s.input).length?` · <small>${escapeHtml(Object.values(s.input).join(' · ').slice(0,90))}</small>`:''}</li>`).join('')}</ol></details>`:'';
  const chips=(m.chips||[]).length?`<div class="bmb-chips">${m.chips.map(x=>`<button type="button" data-ask="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}</div>`:'';
@@ -207,7 +208,7 @@ function show(){if(open)return;open=true;panel.hidden=false;root.classList.add('
  else if(!busy)follow(c)
  paint();loadStatus();setTimeout(()=>ta.focus({preventScroll:true}),40)}
 function hide(){if(!open)return;open=false;panel.hidden=true;watchWhere(false);root.classList.remove('open');fab.setAttribute('aria-expanded','false');fab.focus({preventScroll:true})}
-function newChat(){if(busy){busy.abort();busy=null}msgs=[greeting(refreshWhere())];store.write(msgs);paint();ta.focus()}
+function newChat(){if(busy){busy.abort();busy=null}clearFiles();msgs=[greeting(refreshWhere())];store.write(msgs);paint();ta.focus()}
 
 function openRef(ref){
  const [kind,id]=String(ref).split(':');const tab=v=>document.querySelector(`.viewtab[data-view="${v}"]`);
@@ -223,13 +224,49 @@ function openRef(ref){
   return}
  if(kind==='packing'){tab('packing')?.click();let n=0;const t=setInterval(()=>{if(window.BMPackingPage?.openSaved){clearInterval(t);window.BMPackingPage.openSaved(id)}else if(++n>40)clearInterval(t)},150)}}
 
+// ── 1C63: files in the chat — a PDF, a photo, an Excel / CSV sheet. They stay with the chat (sent with each question,
+// so follow-ups can use them) until removed or a new chat. Photos are made small here; nothing is kept on the server.
+const CLIP='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.3 17a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/></svg>';
+const MAXF=4,MAXB=3200000;let files=[];
+const kb=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const b64=buf=>{const a=new Uint8Array(buf);let s='';for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000));return btoa(s)};
+function photoSmall(file){return new Promise((ok,bad)=>{const u=URL.createObjectURL(file),im=new Image();
+ im.onload=()=>{const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  c.toBlob(b=>b?ok(b):bad(new Error('x')),'image/jpeg',.82)};im.onerror=()=>{URL.revokeObjectURL(u);bad(new Error('x'))};im.src=u})}
+function fileNote(t,bad){const n=$('.bmb-files');let e=n.querySelector('.bmb-file-msg');if(!e){e=document.createElement('p');e.className='bmb-file-msg';n.append(e)}e.textContent=t;e.classList.toggle('bad',!!bad);n.hidden=false;clearTimeout(e._t);e._t=setTimeout(()=>{e.remove();paintFiles()},bad?6000:2500)}
+async function addFiles(list){
+ if(list.length)fileNote(list.length===1?'Getting the file ready…':'Getting the files ready…');
+ for(const f of [...list]){
+  if(files.length>=MAXF){fileNote('At most '+MAXF+' files in one chat — remove one first.',true);break}
+  const nm=String(f.name||'pasted photo').slice(0,100),low=nm.toLowerCase();
+  try{let blob=f,type=f.type||'';
+   if(/^image\//.test(type)||/\.(heic|heif|png|jpe?g|webp|gif|bmp)$/.test(low)){
+    try{blob=await photoSmall(f);type='image/jpeg'}catch(_){if(!/^image\/(jpeg|png|webp|gif)$/.test(type))throw new Error(nm+': this photo could not be opened — send a JPG or PNG')}}
+   else if(type==='application/pdf'||low.endsWith('.pdf')){type='application/pdf'}
+   else if(!/\.(xlsx|xlsm|csv|tsv|txt)$/.test(low))throw new Error(nm+': Ollie reads PDFs, photos, Excel (.xlsx), CSV and text files');
+   const total=files.reduce((a,x)=>a+x.size,0)+blob.size;
+   if(total>MAXB)throw new Error(type==='application/pdf'?nm+' is too big — at most 3 MB in one chat (send fewer pages)':'The files are too big together — at most 3 MB');
+   const data=b64(await blob.arrayBuffer());
+   const thumb=type.startsWith('image/')?URL.createObjectURL(blob):'';
+   files.push({name:type==='image/jpeg'&&!/\.jpe?g$/.test(low)?nm.replace(/\.[a-z0-9]+$/i,'')+'.jpg':nm,size:blob.size,type,data,thumb,sent:false})}
+  catch(e){fileNote(e.message||'That file could not be added',true)}}
+ paintFiles();ta.focus()}
+function paintFiles(){const n=$('.bmb-files');const msg=n.querySelector('.bmb-file-msg');
+ n.replaceChildren(document.createRange().createContextualFragment(files.map((f,i)=>`<span class="bmb-file${f.sent?' sent':''}" title="${escapeHtml(f.name)} · ${kb(f.size)}${f.sent?' · in this chat — sent with each question':''}">${f.thumb?`<img src="${f.thumb}" alt="">`:`<i class="k-${f.type==='application/pdf'?'pdf':/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)?'xls':'txt'}">${f.type==='application/pdf'?'PDF':/\.(xlsx|xlsm)$/i.test(f.name)?'XLS':/\.(csv|tsv)$/i.test(f.name)?'CSV':'TXT'}</i>`}<span>${escapeHtml(f.name)}</span><small>${kb(f.size)}</small><button type="button" data-bmb-rmfile="${i}" aria-label="Remove ${escapeHtml(f.name)}">×</button></span>`).join('')));
+ if(msg)n.append(msg);n.hidden=!files.length&&!msg;const small=window.matchMedia&&matchMedia('(max-width:520px)').matches;
+ ta.placeholder=files.length?(small?'What should Ollie do?':'What should Ollie do with '+(files.length===1?'this file':'these files')+'?'):(small?'Ask Ollie anything…':'Ask about this page, or anything else…')}
+function clearFiles(){files.forEach(f=>{if(f.thumb)URL.revokeObjectURL(f.thumb)});files=[];paintFiles()}
 async function send(text){
- const question=String(text||'').trim().slice(0,1000);if(!question||busy)return;
+ let question=String(text||'').trim().slice(0,1000);if(busy)return;
+ if(!question&&files.length)question=files.length===1?'Read the attached file and tell me what is in it.':'Read the attached files and tell me what is in them.';
+ if(!question)return;
+ const sendFiles=files.slice();
  const c=refreshWhere();
  const history=[];for(let i=0;i<msgs.length;i++){const m=msgs[i];if(m.role==='me'){const a=msgs.slice(i+1).find(x=>x.role==='bot'&&!x.greet);if(a&&!a.error)history.push({question:m.text,answer:String(a.text||'').slice(0,2500)})}}
- add({role:'me',text:question,view:c.view,at:Date.now()});ta.value='';fit();
+ add({role:'me',text:question,files:sendFiles.map(f=>f.name),view:c.view,at:Date.now()});ta.value='';fit();
  const job='buddy'+Math.random().toString(36).slice(2,12);
- log.insertAdjacentHTML('beforeend',`<div class="bmb-msg bot typing"><span class="bmb-avatar">${owl('mini thinking')}</span><div class="bmb-col"><div class="bmb-bubble"><span class="bmb-dots"><i></i><i></i><i></i></span><small class="bmb-stage">Reading ${escapeHtml(c.label||c.title)}…</small></div></div></div>`);
+ log.insertAdjacentHTML('beforeend',`<div class="bmb-msg bot typing"><span class="bmb-avatar">${owl('mini thinking')}</span><div class="bmb-col"><div class="bmb-bubble"><span class="bmb-dots"><i></i><i></i><i></i></span><small class="bmb-stage">Reading ${escapeHtml(sendFiles.length?(sendFiles.length===1?sendFiles[0].name:sendFiles.length+' files'):(c.label||c.title))}…</small></div></div></div>`);
  const typing=log.lastElementChild;log.scrollTop=log.scrollHeight;root.classList.add('thinking');
  const ctl=new AbortController();busy=ctl;const timer=setTimeout(()=>ctl.abort(),200000);
  // 1C56: no more asking the server "where are you?" while it answers — on the cloud host each of those calls started a
@@ -240,9 +277,11 @@ async function send(text){
   const page={view:c.view,title:c.title,facts:c.facts,text:c.text,selection:c.selection};
   let body=JSON.stringify({question,history:history.slice(-6),scope:'auto',page});
   if(body.length>15000){page.text=String(page.text||'').slice(0,2500);body=JSON.stringify({question,history:history.slice(-6),scope:'auto',page})}
+  if(sendFiles.length)body=body.slice(0,-1)+',"files":'+JSON.stringify(sendFiles.map(f=>({name:f.name,data:f.data})))+'}';
   const r=await fetch('/api/assistant',{method:'POST',cache:'no-store',credentials:'same-origin',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Scan-Job':job},body});
   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('The assistant is not available right now (HTTP '+r.status+').'));
   if(busy!==ctl)return;typing.remove();
+  if(sendFiles.length){sendFiles.forEach(f=>f.sent=true);paintFiles()}
   if(d.mode==='ai'){add({role:'bot',text:String(d.answer||''),refs:Object.assign(refsFrom(c.facts),d.refs||{}),steps:d.steps||[],chips:(d.followups||[]).slice(0,3),engine:d.aiNotice?'':'AI',note:d.aiNotice||'',view:c.view,at:Date.now()})}
   else{
    // no AI key (or AI unreachable): the page itself answers what it can, else the built-in engine's answer
@@ -274,7 +313,14 @@ function fit(){ta.style.height='auto';ta.style.height=Math.min(140,ta.scrollHeig
 ta.addEventListener('input',fit);
 ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(ta.value)}});
 form.addEventListener('submit',e=>{e.preventDefault();send(ta.value)});
+paintFiles();
+$('.bmb-attach input').addEventListener('change',e=>{const l=[...(e.target.files||[])];e.target.value='';if(l.length)addFiles(l)});
+ta.addEventListener('paste',e=>{const l=[...((e.clipboardData&&e.clipboardData.files)||[])];if(l.length){e.preventDefault();addFiles(l)}});
+panel.addEventListener('dragover',e=>{if([...(e.dataTransfer&&e.dataTransfer.types||[])].includes('Files')){e.preventDefault();panel.classList.add('drop')}});
+panel.addEventListener('dragleave',e=>{if(!panel.contains(e.relatedTarget))panel.classList.remove('drop')});
+panel.addEventListener('drop',e=>{panel.classList.remove('drop');const l=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(l.length){e.preventDefault();addFiles(l)}});
 root.addEventListener('click',e=>{
+ const rm=e.target.closest('[data-bmb-rmfile]');if(rm){const f=files.splice(+rm.dataset.bmbRmfile,1)[0];if(f&&f.thumb)URL.revokeObjectURL(f.thumb);paintFiles();ta.focus();return}
  const b=e.target.closest('[data-bmb],[data-ask],[data-ai-ref]');if(!b)return;
  if(b.dataset.aiRef){e.preventDefault();openRef(b.dataset.aiRef);return}
  if(b.dataset.ask){send(b.dataset.ask);return}
@@ -288,7 +334,7 @@ root.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){e.stopPropagation
 new MutationObserver(()=>{if(open)refreshWhere()}).observe(document.body,{attributes:true,attributeFilter:['data-bm-view']});
 
 // the old Ask AI page is gone — anything that still asks for it opens the chat
-window.BMBuddy={open:show,close:hide,ask:q=>{show();send(q)},context:pageContext,_test:{md,pageAnswer,snapshot,greeting}};
+window.BMBuddy={open:show,close:hide,ask:q=>{show();send(q)},attach:l=>{show();return addFiles(l)},context:pageContext,_test:{md,pageAnswer,snapshot,greeting}};
 (window.BM_AUTH_READY||Promise.resolve(window.BM_CURRENT_USER)).then(u=>{
  user=u||window.BM_CURRENT_USER||null;
  const ok=!user||user.role==='admin'||['view','edit'].includes((user.permissions||{}).assistant);

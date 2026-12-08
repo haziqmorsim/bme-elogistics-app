@@ -3111,7 +3111,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.respond(404,{'error':'Unknown route'})
         try:
             n=int(self.headers.get('Content-Length','0'))
-            limit=MAX_STATE if url in ('/api/state','/api/invoice/import') else (512*1024 if url in ('/api/invoice/text','/api/supplier/submit','/api/supplier/review') else 64*1024 if url=='/api/assistant' else MAX_PDF)
+            limit=MAX_STATE if url in ('/api/state','/api/invoice/import') else (512*1024 if url in ('/api/invoice/text','/api/supplier/submit','/api/supplier/review') else 4700*1024 if url=='/api/assistant' else MAX_PDF)
             if not 0<n<=limit:
                 return self.respond(413,{'error':'Request too large'})
             body=self.rfile.read(n)
@@ -3224,6 +3224,16 @@ class Handler(SimpleHTTPRequestHandler):
                 # without a key, or when the AI service cannot be reached, the local engine below answers as before
                 ai_notice=''
                 import ai_agent
+                # 1C63: files attached in the chat (a PDF, a photo, a sheet) — read by the AI with this question only
+                files=[]
+                if req.get('files'):
+                    import ai_files
+                    try:files=ai_files.clean(req.get('files'))
+                    except ai_files.FileRefused as exc:return self.respond(422,{'error':str(exc)[:240]})
+                    if not ai_agent.configured():
+                        return self.respond(422,{'error':'Reading attached files needs the AI, which is not turned on here. Ask an admin to add an AI key.'})
+                elif len(body)>64*1024:
+                    return self.respond(413,{'error':'The question is too long.'})
                 if ai_agent.configured() and req.get('engine')!='local':
                     import scan_progress as _sp
                     job=re.sub(r'[^A-Za-z0-9-]','',self.headers.get('X-Scan-Job',''))[:40] or None
@@ -3232,7 +3242,7 @@ class Handler(SimpleHTTPRequestHandler):
                         user=self._current_user()
                         ctx=_AIContext(user,lambda q:_classic_answer(q))
                         hist=[h for h in history if isinstance(h,dict)]
-                        res=ai_agent.ask(ctx,question,hist,memory,user,progress=lambda stage:_sp.tell('ai:'+stage[:36]),page=page)
+                        res=ai_agent.ask(ctx,question,hist,memory,user,progress=lambda stage:_sp.tell('ai:'+stage[:36]),page=page,files=files)
                         res['usedConversationContext']=bool(hist)
                         return self.respond(200,res)
                     except ai_agent.AIUnavailable as exc:
@@ -3241,6 +3251,8 @@ class Handler(SimpleHTTPRequestHandler):
                         ai_notice='The AI answer failed (%s); answered with the built-in engine instead.'%type(exc).__name__
                     finally:
                         _sp.follow(None)
+                    if files:   # the built-in engine cannot read files: say so rather than answer without them
+                        return self.respond(503,{'error':'The AI could not read the file right now (%s). Try again in a moment.'%ai_notice[:160]})
                 import cost_history,assistant_plus
                 # 1C23: cost per km, project ranking, invoice counts, cheapest supplier — answered from the data first
                 if scope!='web':
