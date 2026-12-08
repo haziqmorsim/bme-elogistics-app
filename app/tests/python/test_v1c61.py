@@ -40,11 +40,11 @@ check('times: out of order or in the future pointed out', 'function paintTimeChe
 check('the trip in hours: factory, road (against the plan), site, total', all(x in dj for x in ("'At the factory'", "'On the road'", "'At the site'", 'planned ~', 'Arrived → delivered')))
 check('leaving a new unsaved delivery asks (create / discard / keep editing)', 'async function leaveEditor' in dj and "title:'Create this delivery?'" in dj and "alt:'Discard'" in dj)
 check('Ctrl S saves; closing the tab with changes asks', "String(e.key).toLowerCase()==='s'" in dj and "addEventListener('beforeunload'" in dj)
-check('each delivery has a link (#delivery/<id>), also when pasted into an open page', "'#delivery/'+id" in dj and "addEventListener('hashchange',fromHash)" in dv
+check('each delivery has a link (#delivery/<id>), also when pasted into an open page', "'#delivery/'+id" in dj and ("addEventListener('hashchange',fromHash)" in dv or "addEventListener('hashchange',()=>fromHash())" in dv)
       and "/^#delivery\\/([a-f0-9-]{36})$/i" in dv and 'bm-boot-ready' in dv)
 check('list: date filter (remembered)', "const WHENS=" in dj and 'bm_dl_when' in dj and 'inWhen(x)' in dj)
 check('hours rounded for reading (139.52 → 140)', 'const hh=h=>' in dj and '${hh(x.chargeableHours)} h' in dj)
-check('fresh delivery files', re.search(r"const V='1C6[1-9]'", dv) and re.search(r'delivery_view\.js\?v=1C6[1-9]', idx))
+check('fresh delivery files', re.search(r"const V='1C6[1-9][a-z]?'", dv) and re.search(r'delivery_view\.js\?v=1C6[1-9][a-z]?', idx))
 
 # ── Deliveries: phone ──────────────────────────────────────────────────────────────────────────────────────────
 check('phone: five tabs share the width (icon over a short name)', '.dl-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))' in dc and 'dl-tab-s' in dj)

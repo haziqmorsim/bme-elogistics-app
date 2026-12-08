@@ -63,3 +63,4 @@ html[data-theme="dark"] .bmn-panel .bmn-todo.done{color:#8fb0da}
 .bmn-wait:hover{background:#ffecd1}.bmn-wait:focus-visible{outline:2px solid #1c7ed6;outline-offset:2px}
 html[data-theme="dark"] .bmn-wait{background:#3a2410;border-color:#b8661e;color:#ffd8a8}html[data-theme="dark"] .bmn-wait em{color:#5eead4}
 html[data-theme="dark"] .bmn-wait:hover{background:#4a2e12}
+.bmn-ic.d{background:linear-gradient(135deg,#0b9e86,#2f6fed);font-size:10px}

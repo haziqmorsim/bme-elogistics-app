@@ -147,7 +147,7 @@ function textW(t,font){t=String(t||'');try{if(_tctx===null){const c=typeof docum
   const px=parseFloat((/(\d+(?:\.\d+)?)px/.exec(font)||[])[1])||11;return t.length*px*(/\b[78]00\b/.test(font)?.62:.57)}
 function mapHtml(r,a,b,w=640,h=320,opt={}){
   const dark=opt.dark!=null?opt.dark:document.documentElement.getAttribute('data-theme')==='dark';
-  const mkey='m'+(++mapSeq);MAPS.set(mkey,{r,a,b,dark,street:!!opt.street});if(MAPS.size>40)MAPS.delete(MAPS.keys().next().value);
+  const mkey='m'+(++mapSeq);MAPS.set(mkey,{r,a,b,dark,street:!!opt.street,auto:opt.dark==null||!!opt.autoDark});if(MAPS.size>40)MAPS.delete(MAPS.keys().next().value);
   if(!geo)loadGeo().catch(()=>{});
   const drawn=r&&r.legs?r.legs.filter(l=>l.line&&l.line.length>1):[];
   const legs=drawn.length?drawn:[{mode:'road',line:(r&&r.line&&r.line.length>1?r.line:[[a.lat,a.lon],[b.lat,b.lon]]),estimated:r&&(r.estimated||r.noRoad)}];
@@ -281,10 +281,16 @@ function scale(m){const w=+m.dataset.w||1,h=+m.dataset.h||1;const cw=m.clientWid
   // 1C49: … and a box much smaller or larger than the drawing (a phone) too, so the names keep their size
   const v=MAPS.get(m.dataset.k);const nw=Math.round(Math.min(1400,Math.max(300,cw)));
   if(v&&(m.dataset.redraw||(ch&&Math.abs((cw/ch)/(w/h)-1)>0.06)||Math.abs(nw-w)/w>0.22)){delete m.dataset.redraw;const nh=Math.round(ch?nw*ch/cw:h*nw/w);
-    const t=document.createElement('div');t.innerHTML=mapHtml(v.r,v.a,v.b,nw,nh,{dark:v.dark,street:v.street});const nm=t.firstElementChild;
+    const t=document.createElement('div');t.innerHTML=mapHtml(v.r,v.a,v.b,nw,nh,{dark:v.dark,street:v.street,autoDark:v.auto});const nm=t.firstElementChild;
     m.dataset.w=nw;m.dataset.h=nh;m.dataset.k=nm.dataset.k;m.className=nm.className;m.innerHTML=nm.innerHTML;return scale(m)}
   const inner=m.firstElementChild;
   const k=Math.max(cw/w,(ch||0)/h);inner.style.transform=`translate(${((cw-w*k)/2).toFixed(1)}px,${(((ch||h*k)-h*k)/2).toFixed(1)}px) scale(${k})`}
+// 1C63: light / dark changed while a route is on the page → its card and its map follow (they were drawn in the old one)
+if(typeof MutationObserver!=='undefined')new MutationObserver(()=>{const dk=document.documentElement.getAttribute('data-theme')==='dark';
+  document.querySelectorAll('.bmp-card').forEach(c=>c.classList.toggle('dark',dk));
+  document.querySelectorAll('.bmp-overlay').forEach(c=>c.classList.toggle('dark',dk));
+  document.querySelectorAll('.bmp-map[data-k]').forEach(m=>{const v=MAPS.get(m.dataset.k);if(!v||v.dark===dk)return;v.dark=dk;m.dataset.redraw='1';scale(m)})})
+  .observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 const gmaps=(a,b)=>'https://www.google.com/maps/dir/?api=1&origin='+a.lat+','+a.lon+'&destination='+b.lat+','+b.lon+'&travelmode=driving';
 const SVG=(p,sz=16)=>`<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const IC={road:'<path d="M5 21 9 3M19 21 15 3M12 4v2M12 10v3M12 17v3"/>',back:'<path d="M4 7h13a3 3 0 0 1 0 6H6M8 3 4 7l4 4"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -305,7 +311,7 @@ function routeCard(r,a,b,opt={}){
     <div class="bmp-arrow ${sea?'sea':''}"><span></span>${r&&r.km!=null?`<em>${fmtKm(r.km)}</em>`:''}</div>
     <div class="bmp-end b"><i>B</i><div><b title="${esc(b.name)}">${esc(b.name)}</b><span>${esc(b.area||'')}</span></div></div></div>`;
   const head=`<div class="bmp-head">${ends}<div class="bmp-tools"><button type="button" class="bmp-tool" data-bmp-big title="Larger map">${SVG(IC.full,15)}<span>Larger map</span></button>${sea||air?'':`<a class="bmp-tool" href="${gmaps(a,b)}" target="_blank" rel="noopener noreferrer" title="Check the route in Google Maps">${SVG(IC.ext,15)}<span>Google Maps</span></a>`}</div></div>`;
-  if(!r)return `<div class="bmp-card wait ${dark?'dark':''}" data-bmp-key="${key}">${head}<div class="bmp-loading"><span class="bmp-spin"></span><span>Working out the distance on the road map…</span></div></div>`;
+  if(!r)return `<div class="bmp-card wait ${dark?'dark':''}" data-bmp-key="${key}"${opt.dark==null?' data-bmp-auto="1"':''}>${head}<div class="bmp-loading"><span class="bmp-spin"></span><span>Working out the distance on the road map…</span></div></div>`;
   const stat=(icon,big,label,sub,cls='')=>`<div class="bmp-stat ${cls}"><i>${SVG(icon,17)}</i><div><span>${label}</span><b>${big}</b>${sub?`<small>${sub}</small>`:''}</div></div>`;
   let stats='',legsHtml='';
   if(r.noRoad){
@@ -331,8 +337,8 @@ function routeCard(r,a,b,opt={}){
       +stat(IC.line,fmtKm(r.straightKm),'Straight line',ratio?`Road is ${ratio.toFixed(2)}× the straight line`:'')
       +(bd?`<div class="bmp-stat band ${bd.k}"><i>${SVG(bd.k==='haul'||bd.k==='long'?IC.moon:IC.sun,17)}</i><div><span>Trip</span><b>${bd.t}</b><small>${esc(bd.d)}</small></div></div>`:'');
   }
-  return `<div class="bmp-card ${r.estimated?'est':''} ${r.noRoad?'noroad':''} ${sea?'seatrip':''} ${dark?'dark':''}" data-bmp-key="${key}">${head}
-    <div class="bmp-body">${opt.map===false?'':mapHtml(r,a,b,opt.w,opt.h,{dark})}<div class="bmp-stats">${stats}${legsHtml}</div></div>
+  return `<div class="bmp-card ${r.estimated?'est':''} ${r.noRoad?'noroad':''} ${sea?'seatrip':''} ${dark?'dark':''}" data-bmp-key="${key}"${opt.dark==null?' data-bmp-auto="1"':''}>${head}
+    <div class="bmp-body">${opt.map===false?'':mapHtml(r,a,b,opt.w,opt.h,{dark,autoDark:opt.dark==null})}<div class="bmp-stats">${stats}${legsHtml}</div></div>
     <div class="bmp-src">${r.estimated?'⚠ ':SVG('<path d="M5 12.5 10 17l9-10"/>',13)}<span>${esc(r.source||'')}${r.check?' · <b>'+esc(r.check)+'</b>':''}</span></div></div>`;
 }
 /* the larger map (with OpenStreetMap streets on request) */

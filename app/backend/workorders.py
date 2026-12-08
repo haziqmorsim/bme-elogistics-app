@@ -848,3 +848,302 @@ def import_excel(blob, name=''):
     return {'draft': draft, 'letterhead': lh, 'terms': term_text, 'footerNote': footer_note, 'itemCode': item_code,
             'printedTotal': next((float(v.replace(',', '')) for r in range(end_row, len(rows)) for _, v in vals(r, 0, 80)[-1:]
                                   if re.search(r'incl', ' '.join(x for _, x in vals(r, 0, 80)), re.I) and re.fullmatch(r'[\d,]+(\.\d+)?', v)), None)}
+
+
+# ── 1C63: items from a file, so nobody types them one by one ─────────────────────────────────────────────────────────
+# Any Excel (.xls / .xlsx), CSV or PDF with an item table — a supplier quotation, a BOQ, a price list, an earlier work
+# order. The table is the row with a description column plus a quantity, price or amount column; every row under it
+# with a description becomes an item (text-only rows continue the description above). An Excel work order form gives
+# the whole order (supplier, order details, items). A scanned PDF has no text to read and is refused with a plain message.
+_COLS = (('no', r'^(no|item|itemno|sn|sno|bil|line)$'), ('itemCode', r'^(itemcode|code|partno|partcode|stockcode|sku)'),
+         ('description', r'^(item)?(description|desc|particular|detail|scope|specification|service|work)|^items?(details?)?$'),
+         ('taxCode', r'^taxcode'), ('taskNo', r'^taskno'), ('projectNo', r'^(projno|projectno|project|proj)'),
+         ('qty', r'^(qty|quantity|qnty|qtys|quan)'),
+         ('unitPrice', r'^(unit(price|rate|cost)|rate|price|unitcost|priceunit|rateunit|ratemyr|ratem)'),
+         ('uom', r'^(uom|unit|units|unitofmeasure|measure)$'),
+         ('amount', r'^(amount|total|totalprice|amountrm|amountmyr|totalrm|totalamount|lineamount|nettamount|netamount|amt|extended)'))
+_TOTAL = re.compile(r'^\s*(grand\s+|nett?\s+|sub\s*-?\s*)?total\b|^\s*total\s+(amount|payable|price)|^\s*(sst|gst|service\s+tax|sales\s+tax|tax|vat|discount|less|rounding|deposit)\b', re.I)
+_STOP = re.compile(r'^\s*(terms?\s*(and|&)\s*conditions?|t\s*&\s*c\b|remarks?\b|notes?\s*:|bank\b|payment\s*terms?|validity|thank\s*you|prepared\s+by|yours\s+(faithfully|sincerely)|authori[sz]ed|signature|e\s*&\s*o\s*e)', re.I)
+_ITEMNO = re.compile(r'^(\d{1,3}(\.\d{1,3}){0,2}[.)]?|\(\d{1,3}\))$')
+_SECTION = re.compile(r'^\(?([A-Z]|[IVX]{1,4}|[a-z])[.)]?$')
+
+
+def _key(v):
+    return re.sub(r'[^a-z]', '', str(v or '').lower())
+
+
+def _n(v):
+    """'1,500.00' · 'RM 1,500.00' · '(200.00)' · '450/trip' → a number; anything else → None."""
+    s = str(v or '').strip()
+    if not s:
+        return None
+    s = re.sub(r'(?i)^(rm|myr|usd|sgd)\s*|\s*(rm|myr)$', '', s).replace(',', '').strip()
+    neg = s.startswith('(') and s.endswith(')')
+    s = re.sub(r'\s*/\s*[A-Za-z]+\.?$', '', s.strip('()').strip())
+    if not re.fullmatch(r'-?\d+(\.\d+)?', s):
+        return None
+    x = float(s)
+    return -x if neg else x
+
+
+def _qty(v):
+    """'3' → (3, '') · '2 nos' / '1 LOT' / '2.5 m3' → (2, 'NOS') …"""
+    s = str(v or '').strip().replace(',', '')
+    if not s:
+        return None, ''
+    x = _n(s)
+    if x is not None:
+        return x, ''
+    m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*([A-Za-z][A-Za-z0-9/.]{0,7})', s)
+    return (float(m.group(1)), m.group(2).upper().rstrip('.')) if m else (None, '')
+
+
+def _head(rows):
+    """Where the item table starts: (row, columns, rows the header takes). A header may take two rows ('Unit' over 'Price')."""
+    def match(row):
+        cols = {}
+        for c, v in enumerate(row):
+            k = _key(v)
+            if not k:
+                continue
+            for key, pat in _COLS:
+                if key not in cols and re.search(pat, k):
+                    cols[key] = c
+                    break
+        return cols
+    ok = lambda cols: 'description' in cols and bool({'qty', 'unitPrice', 'amount'} & set(cols))
+    for hr, row in enumerate(rows[:250]):
+        row = [str(v).strip() if v is not None else '' for v in row]
+        cols = match(row)
+        nxt = [str(v).strip() if v is not None else '' for v in rows[hr + 1]] if hr + 1 < len(rows) else []
+        if cols and nxt and any(nxt) and not any(_n(v) is not None or _ITEMNO.match(v) for v in nxt if v):
+            w = max(len(row), len(nxt))
+            two = match([(a + ' ' + b).strip() for a, b in zip(row + [''] * (w - len(row)), nxt + [''] * (w - len(nxt)))])
+            if ok(two) and len(two) > len(cols):
+                return hr, two, 2
+        if ok(cols):
+            return hr, cols, 1
+        if 'description' not in cols and 'no' in cols and _key(row[cols['no']]) in ('item', 'items') and {'qty', 'unitPrice', 'amount'} & set(cols):
+            cols['description'] = cols.pop('no')          # 'Item' is the description column here
+            return hr, cols, 1
+    return None
+
+
+def _table_items(rows, geom=None):
+    """rows of cell texts (and, for a PDF, where each row sits on the page) → {'items', 'subtotal', 'total'}.
+    Section titles, sub-totals and taxes are left out; the terms after the total end the table. In a PDF the lines of
+    one item are put back together by their spacing on the page (the numbers may sit on its first or middle line)."""
+    h = _head(rows)
+    if not h:
+        return None
+    hr, cols, hn = h
+    cell = lambda r, k: (str(r[cols[k]]).strip() if k in cols and cols[k] < len(r) and r[cols[k]] is not None else '')
+    recs = []
+    for i, r in enumerate(rows):
+        if i < hr + hn:
+            continue
+        r = [str(v).strip() if v is not None else '' for v in r]
+        if not any(r):
+            continue
+        desc, no = cell(r, 'description'), cell(r, 'no')
+        if not no and 'no' not in cols:                    # '1  Lorry 10T …' — the number printed in front of the text
+            m = re.match(r'^(\d{1,3}(?:\.\d{1,3}){0,2}[.)]?|\(\d{1,3}\))\s+(\S.*)$', desc)
+            if m:
+                no, desc = m.group(1), m.group(2)
+        if _key(desc) in ('description', 'descriptions', 'particulars', 'particular', 'details') or (no and _key(no) in ('no', 'item')):
+            continue                                       # the header again, on the next page
+        q, qu = _qty(cell(r, 'qty'))
+        recs.append({'i': i, 'no': no, 'desc': desc, 'qty': q, 'qu': qu, 'uom': cell(r, 'uom'), 'price': _n(cell(r, 'unitPrice')),
+                     'amt': _n(cell(r, 'amount')), 'text': ' '.join(v for v in r if v), 'first': next((v for v in r if v), ''),
+                     'code': cell(r, 'itemCode'), 'tax': cell(r, 'taxCode'), 'task': cell(r, 'taskNo'), 'proj': cell(r, 'projectNo')})
+    if geom and recs:                                      # a PDF: one item's lines sit closer together than two items
+        gaps = []
+        for a, b in zip(recs, recs[1:]):
+            ga, gb = geom[a['i']], geom[b['i']]
+            gaps.append(gb[1] - ga[2] if gb[0] == ga[0] else 999)
+        small = sorted(g for g in gaps if 0 <= g < 999)
+        lim = (small[len(small) // 4] * 1.6 + 1.5) if small else 0
+        blocks, cur = [], None
+        for k, r in enumerate(recs):
+            num = r['qty'] is not None or r['price'] is not None or r['amt'] is not None
+            special = bool(_TOTAL.match(r['desc'] or r['first']) or _STOP.match(r['first']) or (_SECTION.match(r['no'] or '') and not num))
+            if cur is None or special or cur['special'] or (k and gaps[k - 1] > lim) or (r['no'] and cur['no']) or (num and cur['num']):
+                cur = dict(r, lines=[r['desc']] if r['desc'] else [], num=num, special=special)
+                blocks.append(cur)
+                continue
+            if r['desc']:
+                cur['lines'].append(r['desc'])
+            for f in ('no', 'qty', 'qu', 'uom', 'price', 'amt', 'code', 'tax', 'task', 'proj'):
+                if cur.get(f) in (None, '') and r.get(f) not in (None, ''):
+                    cur[f] = r[f]
+            cur['num'] = cur['num'] or num
+            cur['text'] += ' ' + r['text']
+        for b in blocks:
+            b['desc'] = '\n'.join(b['lines'])
+        recs = blocks
+    numbered = sum(1 for r in recs if _ITEMNO.match(r['no'] or '')) >= 2
+    items, cur, pend, sub, total, after_total = [], None, [], None, None, False
+
+    def last_num(r):
+        for x in (r['amt'], r['price']):
+            if x is not None:
+                return x
+        return next((_n(t) for t in reversed(r['text'].split()) if _n(t) is not None), None)
+    for r in recs:
+        lead = r['desc'] or r['first']
+        if _TOTAL.match(lead) or (not r['desc'] and _TOTAL.match(r['text'])):
+            v = last_num(r)
+            if re.match(r'\s*sub', lead, re.I):
+                sub = v if sub is None else sub
+            elif re.match(r'\s*((grand|nett?)\s+)?total', lead, re.I):
+                total = v
+                after_total = True
+            cur, pend = None, []
+            continue
+        if _STOP.match(r['first']) or _STOP.match(lead):
+            break
+        num = r['qty'] is not None or r['price'] is not None or r['amt'] is not None
+        isno = bool(_ITEMNO.match(r['no'] or ''))
+        if after_total and not (isno and num):
+            break                                          # what follows the totals: terms, bank, signature
+        if not num and (_SECTION.match(r['no'] or '') or (not r['no'] and r['desc'].endswith(':'))
+                        or (not numbered and not pend and r['desc'].isupper() and len(r['desc']) < 60 and '\n' not in r['desc'])):
+            cur, pend = None, []                          # a section title ('A  TRANSPORTATION')
+            continue
+        if numbered:
+            if isno:
+                cur = {'r': r, 'desc': r['desc']}
+                items.append(cur)
+            elif cur is not None:
+                if r['desc']:
+                    cur['desc'] = (cur['desc'] + '\n' + r['desc']).strip()
+                for f in ('qty', 'qu', 'uom', 'price', 'amt'):
+                    if cur['r'].get(f) in (None, '') and r.get(f) not in (None, ''):
+                        cur['r'][f] = r[f]
+            continue
+        if num:
+            d = r['desc']
+            if not d and pend:
+                d, pend = '\n'.join(pend), []
+            elif pend and cur is not None:
+                cur['desc'] = (cur['desc'] + '\n' + '\n'.join(pend)).strip()
+                pend = []
+            elif pend:
+                d, pend = '\n'.join(pend + [d]), []
+            if not d:
+                continue
+            cur = {'r': r, 'desc': d}
+            items.append(cur)
+        elif r['desc']:
+            pend.append(r['desc'])
+    if pend and cur is not None:
+        cur['desc'] = (cur['desc'] + '\n' + '\n'.join(pend)).strip()
+    out = []
+    for it in items[:300]:
+        r = it['r']
+        qty, price, amt = r['qty'], r['price'], r['amt']
+        if price is None and amt is not None:
+            price = round(amt / qty, 4) if qty else amt
+            qty = qty if qty else 1
+        if qty is None and price is not None and amt is not None and price:
+            q = amt / price
+            qty = round(q, 4) if abs(q - round(q)) < 1e-6 else None
+        if qty is None and price is not None:
+            qty = 1
+        check = bool(amt is not None and qty is not None and price is not None and abs(qty * price - amt) > max(0.02, abs(amt) * 0.005))
+        desc = '\n'.join(re.sub(r'[ \t]+', ' ', x).strip() for x in it['desc'].split('\n') if x.strip())
+        if not desc:
+            continue
+        out.append({'itemCode': r['code'][:40], 'description': desc[:2000], 'taxCode': r['tax'][:20], 'taskNo': r['task'][:20], 'projectNo': r['proj'][:30],
+                    'uom': (r['uom'] or r['qu']).upper().strip('.')[:10], 'qty': qty, 'unitPrice': price,
+                    'amount': amt if amt is not None else (round(qty * price, 2) if qty is not None and price is not None else None),
+                    'no': r['no'], 'check': check})
+    return {'items': out, 'subtotal': sub, 'total': total}
+
+
+def _pdf_rows(blob):
+    """A PDF with text → rows of cells, by the positions of its words (the item table's header gives the columns)."""
+    import packing_pdf
+    try:
+        doc = packing_pdf._open(blob)
+    except ImportError:                                   # no PyMuPDF: read the words with pdfplumber instead
+        doc = None
+    if doc is not None:
+        try:
+            pages = [packing_pdf._lines(packing_pdf._page_words(p)) for p in doc]
+        finally:
+            try:
+                doc.close()
+            except Exception:
+                pass
+    else:
+        import pdfplumber
+        with pdfplumber.open(io.BytesIO(blob)) as pdf:
+            pages = [packing_pdf._lines([{'x0': float(w['x0']), 'y0': float(w['top']), 'x1': float(w['x1']), 'y1': float(w['bottom']), 't': str(w['text']).strip()}
+                                         for w in (pg.extract_words(keep_blank_chars=False, use_text_flow=False) or []) if str(w['text']).strip()]) for pg in pdf.pages]
+    if sum(len(ln['w']) for pg in pages for ln in pg) < 8:
+        raise ValueError('This PDF is a scan (a picture) — there is no text to read. Upload the Excel, or type the items.')
+    rows, bands, geom = [], None, []
+    for pno, lines in enumerate(pages):
+        for ln in lines:
+            gap = 0.9 * max(1.0, sorted(w['y1'] - w['y0'] for w in ln['w'])[len(ln['w']) // 2])
+            runs = _split_head(packing_pdf._runs(ln, gap))
+            y0, y1 = min(w['y0'] for w in ln['w']), max(w['y1'] for w in ln['w'])
+            geom.append((pno, y0, y1))
+            if bands is None or any(_key(r['t']) in ('description', 'descriptions', 'particulars', 'particular', 'details') for r in runs):
+                if any(re.search(_COLS[2][1], _key(r['t'])) for r in runs) and len(runs) >= 2:
+                    bands = [((r['x0'] + r['x1']) / 2, r['x0'], r['x1']) for r in runs]
+                    rows.append([r['t'] for r in runs])
+                    continue
+            if bands is None:
+                rows.append([r['t'] for r in runs])
+                continue
+            row = [''] * len(bands)
+            for r in runs:                                # each phrase goes to the column it overlaps most (or the nearest)
+                best = max(range(len(bands)), key=lambda i: (min(r['x1'], bands[i][2] + 8) - max(r['x0'], bands[i][1] - 8), -abs((r['x0'] + r['x1']) / 2 - bands[i][0])))
+                row[best] = (row[best] + ' ' + r['t']).strip()
+            rows.append(row)
+    return rows, geom
+
+
+def _split_head(runs):
+    """'Item Particulars' read as one phrase (the words sit close) → two header cells."""
+    out = []
+    for r in runs:
+        ws = r['t'].split()
+        if len(ws) >= 2 and re.fullmatch(_COLS[0][1], _key(ws[0])) and re.search(_COLS[2][1], _key(' '.join(ws[1:]))):
+            cut = r['x0'] + (r['x1'] - r['x0']) * (len(ws[0]) + 0.5) / max(1, len(r['t']))
+            out.append(dict(r, t=ws[0], x1=cut - 1))
+            out.append(dict(r, t=' '.join(ws[1:]), x0=cut + 1))
+        else:
+            out.append(r)
+    return out
+
+
+def import_items(blob, name=''):
+    """{'lines': [...], 'header': {...} (an Excel work order form only), 'kind': 'workorder' | 'table', 'count': n}"""
+    low = (name or '').lower()
+    geom = None
+    if blob[:5] == b'%PDF-' or low.endswith('.pdf'):
+        rows, geom = _pdf_rows(blob)
+    elif blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' or blob.startswith(b'PK'):
+        try:
+            d = import_excel(blob, name)
+            if d.get('draft', {}).get('lines'):
+                ls = [l for l in d['draft']['lines'] if str(l.get('description') or '').strip()]
+                return {'lines': ls, 'header': d['draft'].get('header') or {}, 'kind': 'workorder', 'count': len(ls)}
+        except ValueError:
+            pass
+        rows = [[_txt(v) for v in r] for r in _grid(blob, name)]
+    elif low.endswith('.csv') or low.endswith('.txt'):
+        import csv
+        text = blob.decode('utf-8-sig', errors='replace')
+        rows = list(csv.reader(io.StringIO(text), delimiter='\t' if text.count('\t') > text.count(',') else ','))
+    else:
+        raise ValueError('Choose an Excel (.xls / .xlsx), CSV or PDF file')
+    t = _table_items(rows, geom)
+    if t is None:
+        raise ValueError('No item table found — the file needs a Description column with a Qty, Price or Amount column')
+    if not t['items']:
+        raise ValueError('The item table is empty')
+    return {'lines': t['items'], 'header': {}, 'kind': 'table', 'count': len(t['items']), 'subtotal': t['subtotal'], 'total': t['total']}

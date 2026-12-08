@@ -387,3 +387,13 @@ html[data-theme="light"] body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu
 html[data-theme="light"] body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:not([hidden])::after{border-color:#64748b!important}
 html[data-theme="light"] body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:not([hidden]):hover{background:rgba(15,23,42,.05)!important}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:focus-visible{outline:2px solid rgba(45,212,191,.7)!important;outline-offset:2px}
+/* 1C63 · the top bar fits: when the room is short (menu open on a laptop) the buttons keep their icons and drop the words */
+@media (min-width:821px) and (max-width:1320px){
+ body:not(.bm-nav-minimized) .topbar .topright{gap:6px!important;flex-wrap:nowrap!important;min-width:0}
+ body:not(.bm-nav-minimized) .topbar .topright :is(.bmf-lab,.bmf-k,.bmn-lab,.theme-toggle-label){display:none!important}
+ body:not(.bm-nav-minimized) .topbar .topright #exportBtn{font-size:0!important;width:40px;padding:0!important;display:inline-grid;place-items:center}
+ body:not(.bm-nav-minimized) .topbar .topright #exportBtn::before{content:"↓";font-size:16px}
+}
+@media (min-width:821px) and (max-width:1000px){
+ body.bm-nav-minimized .topbar .topright :is(.bmf-k,.theme-toggle-label){display:none!important}
+}

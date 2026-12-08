@@ -92,11 +92,11 @@ function render(){
       <p>Subcontract work orders, typed once and printed like the Excel form — numbered by the system, locked when issued, revised with a stamp.</p></div>
     <div class="wo-hero-side">
       <div class="wo-kpis"><div class="wo-kpi"><b>${c.draft}</b><span>Drafts</span></div><div class="wo-kpi"><b>${c.issuedMonth}</b><span>Issued this month</span></div>
-        <div class="wo-kpi"><b>${c.valueMonth?'RM '+Math.round(c.valueMonth).toLocaleString('en-MY'):'—'}</b><span>Issued value this month</span></div></div>
+        <div class="wo-kpi"><b>RM ${Math.round(c.valueMonth||0).toLocaleString('en-MY')}</b><span>Issued value this month</span></div></div>
       ${trendHtml()}
       <div class="wo-hero-btns">
         <button type="button" class="wo-btn" data-act="settings" title="Letterhead and standard terms">${I.gear}<span>Letterhead &amp; terms</span></button>
-        <label class="wo-btn ${canEdit()?'':'disabled'}" title="Import an Excel work order (.xls / .xlsx)">${I.up}<span>Import Excel</span><input type="file" accept=".xls,.xlsx" data-import hidden ${canEdit()?'':'disabled'}></label>
+        <label class="wo-btn ${canEdit()?'':'disabled'}" title="A new work order from a file: an Excel work order, or the items of any Excel, CSV or PDF (a quotation, a BOQ)">${I.up}<span>Import Excel / PDF</span><input type="file" accept=".xls,.xlsx,.csv,.pdf" data-import hidden ${canEdit()?'':'disabled'}></label>
         <button type="button" class="wo-btn" data-act="fromquote" ${canEdit()?'':'disabled'} title="A work order from an approved quotation — its supplier, lines and rates">${I.quote}<span>From quotation</span></button>
         <button type="button" class="wo-btn primary lg" data-act="new" ${canEdit()?'':'disabled title="Quotation Edit access required"'}>${I.plus}<span>Create work order</span></button></div>
     </div>
@@ -349,7 +349,8 @@ function totalsHtml(w){const t=totals(w);const c=esc(w.header.currency||'MYR');
 function actionsHtml(){
   const w=W.cur,e=canEdit();const b=(act,label,icon,cls='',attrs='')=>`<button type="button" class="wo-btn ${cls}" data-act="${act}" ${attrs}>${icon||''}<span>${label}</span></button>`;
   let h='';
-  if(w.status==='Draft'&&e){h+=b('save',W.busy==='save'?'Saving…':'Save draft',I.check,W.dirty||w.isNew?'primary':'',W.busy?'disabled':'');h+=b('issue','Issue',I.lock,'',W.busy?'disabled':'')}
+  if(w.status==='Draft'&&e){h+=b('save',W.busy==='save'?'Saving…':'Save draft',I.check,W.dirty||w.isNew?'primary':'',W.busy?'disabled':'');h+=b('issue','Issue',I.lock,'',W.busy?'disabled':'');
+    h+=`<label class="wo-btn" title="Add the items from an Excel, CSV or PDF — a supplier quotation, a BOQ, an earlier work order">${I.up}<span>Import items (Excel / PDF)</span><input type="file" accept=".xls,.xlsx,.csv,.pdf" data-import-items hidden></label>`}
   h+=b('print','Print / PDF',I.print,w.status==='Issued'?'primary':'');
   if(w.status==='Issued'&&e)h+=b('revise','Revise','');
   if(e&&!w.isNew)h+=b('duplicate','Duplicate',I.copy,'ghost');
@@ -477,12 +478,63 @@ function vendorFill(name){
   for(const k of ['vendorNo','address','gstRegNo','attn','tel','fax','paymentTerms','currency'])if(v[k]&&!String(h[k]||'').trim()){h[k]=v[k];n++}
   setTimeout(renderKeep,0);if(n)toast(`Filled from the last work order of ${esc(v.supplier)}`,'good')   // after the cursor has moved on
 }
+// 1C63: the items of an Excel, CSV or PDF go into the open draft (an Excel work order form also fills the empty
+// order details), so nobody types them one by one
+async function importItems(file){
+  if(!file||!W.cur||ro())return false;
+  if(file.size>15*1024*1024){toast('The file must be under 15 MB','bad');return false}
+  toast('Reading '+esc(file.name)+'…');
+  let d;try{const buf=await file.arrayBuffer();
+    d=await api('/api/quotation-workorders/import-items',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name)},body:buf})}
+  catch(e){toast(esc(e.message),'bad');return false}
+  host.querySelector('.wo-toast')?.classList.remove('on');
+  const pick=await reviewImport(d,file.name);if(!pick)return false;
+  const h=W.cur.header;let filled=0;
+  for(const [k,v] of Object.entries(d.header||{}))if(v&&k in h&&!String(h[k]||'').trim()&&k!=='issuedBy'){h[k]=v;filled++}
+  if(pick.mode==='replace')W.cur.lines=[];
+  addItems(pick.lines);
+  toast(`${I.check} ${pick.lines.length} item${pick.lines.length===1?'':'s'} ${pick.mode==='replace'?'put in':'added'} from ${esc(file.name)}${filled?' · '+filled+' order detail'+(filled>1?'s':'')+' filled':''}`,'good');return true
+}
+// 1C63b: what was read from the file is shown first — tick, fix or leave out each item, and see that it adds up to the
+// file's own total — before anything goes into the work order
+function reviewImport(d,name){return new Promise(res=>{
+  const L=(d.lines||[]).map(l=>({on:true,description:l.description||'',qty:l.qty??'',uom:l.uom||'',unitPrice:l.unitPrice??'',amount:l.amount,no:l.no||'',check:!!l.check,itemCode:l.itemCode||'',taxCode:l.taxCode||'',taskNo:l.taskNo||'',projectNo:l.projectNo||''}));
+  const cur=(d.currency||W.cur.header.currency||'MYR');const has=W.cur.lines.some(l=>!blankLine(l));
+  const fileSum=d.subtotal!=null?['Sub-total in the file',d.subtotal]:d.total!=null?['Total in the file',d.total]:null;
+  const ov=sheet('Check the items from '+name,'',`<span class="wo-imp-sum" data-sum></span><button type="button" class="wo-btn ghost" data-close>Cancel</button>${has?'<button type="button" class="wo-btn" data-go="replace" title="Take out the items that are there now and put these in">Replace the items</button>':''}<button type="button" class="wo-btn primary" data-go="add">${I.check}<span>Add the items</span></button>`);
+  ov.classList.add('wo-imp-ov');const body=ov.querySelector('.wo-sheet-body');
+  const amt=l=>{const q=num(l.qty),p=num(l.unitPrice);return q!=null&&p!=null&&isFinite(q)&&isFinite(p)?Math.round(q*p*100)/100:null};
+  const paintSum=()=>{const on=L.filter(l=>l.on);const t=Math.round(on.reduce((a,l)=>a+(amt(l)||0),0)*100)/100;
+    const okSum=fileSum&&Math.abs(t-fileSum[1])<0.011;const el=ov.querySelector('[data-sum]');
+    el.innerHTML=`<b>${on.length}</b> of ${L.length} item${L.length===1?'':'s'} · ${esc(cur)} <b>${money(t)}</b>${fileSum?` · ${esc(fileSum[0])} ${money(fileSum[1])} <span class="${okSum?'ok':'bad'}">${okSum?I.check+' adds up':'does not add up — check the items'}</span>`:''}`;
+    ov.querySelectorAll('[data-go]').forEach(b=>b.disabled=!on.length);
+    const ab=ov.querySelector('[data-go="add"] span');if(ab)ab.textContent=on.length?`Add ${on.length} item${on.length===1?'':'s'}`:'Add the items'};
+  body.innerHTML=`<p class="wo-imp-lead">Read from the file — untick what you do not want, fix anything that was read wrong, then add them.${L.some(l=>l.check)?` <span class="wo-imp-warn">${I.warn} Rows marked in amber: the quantity × price is not the amount printed in the file.</span>`:''}</p>
+   <div class="wo-imp-table" role="table"><div class="wo-imp-row head" role="row"><span></span><span>No</span><span>Description</span><span class="r">Qty</span><span>UOM</span><span class="r">Unit price</span><span class="r">Amount</span></div>
+   ${L.map((l,i)=>`<div class="wo-imp-row ${l.check?'warn':''}" role="row" data-i="${i}">
+     <label class="wo-imp-tick"><input type="checkbox" data-f="on" checked aria-label="Take item ${i+1}"></label><span class="wo-imp-no">${esc(l.no||String(i+1))}</span>
+     <textarea data-f="description" rows="${Math.min(4,Math.max(1,String(l.description).split('\n').length))}" aria-label="Description">${esc(l.description)}</textarea>
+     <input data-f="qty" value="${esc(l.qty)}" inputmode="decimal" class="r" aria-label="Quantity"><input data-f="uom" value="${esc(l.uom)}" aria-label="Unit" maxlength="10">
+     <input data-f="unitPrice" value="${esc(l.unitPrice)}" inputmode="decimal" class="r" aria-label="Unit price"><span class="r wo-imp-amt" data-amt>${amt(l)==null?'—':money(amt(l))}</span></div>`).join('')}</div>`;
+  const done=v=>{ov.remove();res(v)};
+  ov.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b&&!b.disabled){const on=L.filter(l=>l.on&&String(l.description).trim());
+      done({mode:b.dataset.go,lines:on.map(l=>({itemCode:l.itemCode,description:String(l.description).trim(),taxCode:l.taxCode,taskNo:l.taskNo,projectNo:l.projectNo,uom:String(l.uom||'').toUpperCase()||'SET',qty:l.qty,unitPrice:l.unitPrice}))});return}
+    if(e.target===ov||e.target.closest('[data-close]'))res(null)},true);
+  ov.addEventListener('keydown',e=>{if(e.key==='Escape')res(null)});
+  body.addEventListener('input',e=>{const el=e.target,row=el.closest('[data-i]');if(!row)return;const l=L[+row.dataset.i],f=el.dataset.f;
+    l[f]=f==='on'?el.checked:el.value;row.classList.toggle('off',!l.on);
+    if(f==='qty'||f==='unitPrice'){l.check=false;row.classList.remove('warn');const a=amt(l);row.querySelector('[data-amt]').textContent=a==null?'—':money(a);el.classList.toggle('bad',String(el.value).trim()!==''&&isNaN(num(el.value)))}
+    paintSum()});
+  body.addEventListener('change',e=>{if(e.target.dataset.f==='on'){const row=e.target.closest('[data-i]');L[+row.dataset.i].on=e.target.checked;row.classList.toggle('off',!e.target.checked);paintSum()}});
+  paintSum();setTimeout(()=>ov.querySelector('[data-go="add"]')?.focus(),30)})}
+async function importNew(file){if(!(await leaveOk()))return;if(!W.settings)await refresh();W.cur=blank();W.dirty=false;render();toTop();
+  if(!(await importItems(file))){W.cur=null;W.dirty=false;render()}}   // nothing taken: back to the list
 async function importExcel(file){
   if(!file)return;if(!(await leaveOk()))return;
   if(file.size>15*1024*1024){toast('The Excel file must be under 15 MB','bad');return}
   toast('Reading '+esc(file.name)+'…');
   try{const buf=await file.arrayBuffer();
-    const d=await api('/api/quotation-workorders/import',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name)},body:buf});
+    const d=await api('/api/quotation-workorders/import',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name)},body:buf});if(d&&d.notWorkOrder){W.dirty=false;return importNew(file)}
     const dr=d.draft;const exists=W.orders.find(o=>String(o.woNo).replace(/[^A-Z0-9]/gi,'').toUpperCase()===String(dr.woNo||'').replace(/[^A-Z0-9]/gi,'').toUpperCase());
     W.cur={...blank(),...dr,id:'',status:'Draft',isNew:true,revision:dr.revision||0,
       header:{...blank().header,...dr.header},lines:(dr.lines||[]).map(l=>({...newLine(),...l,qty:l.qty??'',unitPrice:l.unitPrice??''})),
@@ -495,7 +547,7 @@ async function importExcel(file){
     render();
     const t=totals(W.cur);const pt=d.printedTotal;
     toast(`${I.check} ${esc(file.name)} read — ${t.items} item${t.items===1?'':'s'}${pt!=null?(Math.abs(pt-t.total)<0.01?' · the total matches the Excel ('+money(pt)+')':' · <b>check the total</b>: Excel '+money(pt)+', here '+money(t.total)):''}${exists?' · '+esc(dr.woNo)+' already exists, so it got '+esc(W.cur.woNo):''}. Check it, then save.`,pt!=null&&Math.abs(pt-t.total)>=0.01?'bad':'good');
-  }catch(e){toast(esc(e.message),'bad')}
+  }catch(e){if(/not look like a work order|blocks of the work order were not found/i.test(e.message||'')){W.dirty=false;return importNew(file)}toast(esc(e.message),'bad')}
 }
 /* 1C42 · a work order from an approved quotation: pick the quotation (and the supplier when it has no winner yet) —
    the draft has the supplier, the quoted lines, rates, quantities, discount and SST; it is checked and saved like any */
@@ -734,7 +786,8 @@ function bind(){
   });
   host.addEventListener('change',e=>{
     const el=e.target;
-    if(el.matches('[data-import]')){const f=el.files&&el.files[0];el.value='';importExcel(f);return}
+    if(el.matches('[data-import]')){const f=el.files&&el.files[0];el.value='';if(f&&!/\.xlsx?$/i.test(f.name)){importNew(f)}else importExcel(f);return}
+    if(el.matches('[data-import-items]')){const f=el.files&&el.files[0];el.value='';importItems(f);return}
     if(el.matches('[data-signed]')){const f=el.files&&el.files[0];el.value='';uploadSigned(f);return}
     if(el.matches('[data-h="supplier"]'))vendorFill(el.value);
     if(el.matches('[data-w="supplierAcceptance"]')&&W.cur&&!ro()){W.cur.supplierAcceptance=el.checked;W.dirty=true;paintHeader()}

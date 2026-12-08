@@ -417,3 +417,52 @@ html[data-theme="dark"] .tr-chip i{color:var(--accent)}
  .tr-detail-head{flex-wrap:wrap}
  .tr-dup span{display:none}.tr-dup{margin-left:0;padding:6px 9px}
 }
+
+/* ───────── 1C63 · colour: Request is blue / sky, a colour for each number, each step and each part of a trip ───────── */
+.tr-app{--c-blue:#2f6fed;--c-sky:#0ea5e9;--c-teal:#0b9e86;--c-amber:#d98a0b;--c-violet:#8b5cf6;--c-rose:#e0456b;--c-green:#10935a}
+html[data-theme="dark"] .tr-app{--c-blue:#6c9bff;--c-sky:#5ccbf5;--c-teal:#2ee6c5;--c-amber:#f5b84b;--c-violet:#b794ff;--c-rose:#ff7d9c;--c-green:#3ddc97}
+.tr-hero{border:1px solid color-mix(in srgb,var(--c-blue) 24%,var(--line))!important;
+ background:radial-gradient(120% 150% at 0% 0%,color-mix(in srgb,var(--c-blue) 16%,transparent),transparent 55%),radial-gradient(100% 160% at 100% 0%,color-mix(in srgb,var(--c-sky) 16%,transparent),transparent 60%),radial-gradient(80% 120% at 55% 100%,color-mix(in srgb,var(--c-teal) 9%,transparent),transparent 65%),var(--panel)!important}
+.tr-hero h1 em,.tr-hero h2 em{background:linear-gradient(90deg,var(--c-blue),var(--c-sky));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tr-eyebrow{color:var(--c-blue)!important}
+.tr-flow{flex-wrap:wrap;row-gap:6px;overflow:visible}
+.tr-flow>div{--k:var(--c-blue)}.tr-flow>div:nth-of-type(2){--k:var(--c-sky)}.tr-flow>div:nth-of-type(3){--k:var(--c-teal)}.tr-flow>div:nth-of-type(4){--k:var(--c-violet)}.tr-flow>div:nth-of-type(5){--k:var(--c-amber)}
+.tr-flow>div>i{background:color-mix(in srgb,var(--k) 18%,transparent)!important;color:var(--k)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 35%,transparent)}
+.tr-card{border-left:4px solid color-mix(in srgb,var(--c-blue) 55%,transparent)!important}
+.tr-card:hover{background:color-mix(in srgb,var(--c-blue) 5%,var(--panel))!important}
+.tr-card.on,.tr-card[aria-current="true"]{border-left-color:var(--c-blue)!important}
+.tr-detail{position:relative}
+.tr-detail::before{content:"";position:absolute;top:-1px;left:24px;width:56px;height:3px;border-radius:0 0 3px 3px;background:var(--c-blue);pointer-events:none}
+.tr-block{--k:var(--c-blue);position:relative;background:linear-gradient(90deg,color-mix(in srgb,var(--k) 6%,var(--panel2)),var(--panel2) 40%)!important}
+.tr-block-head h3{color:var(--k)!important}
+.tr-pane>.tr-block:nth-of-type(4n+2),.tr-form>.tr-block:nth-of-type(4n+2){--k:var(--c-teal)}.tr-pane>.tr-block:nth-of-type(4n+3),.tr-form>.tr-block:nth-of-type(4n+3){--k:var(--c-violet)}.tr-pane>.tr-block:nth-of-type(4n+4),.tr-form>.tr-block:nth-of-type(4n+4){--k:var(--c-amber)}
+.tr-btn.primary{background:linear-gradient(135deg,var(--c-blue),var(--c-sky))!important;border-color:transparent!important;color:#fff!important}
+
+
+/* 1C63b · the numbers at the top as one tidy strip: a coloured dot and label, the number large, thin dividers */
+html body .tr-app .tr-kpis{display:flex!important;align-items:stretch;gap:0!important;padding:4px;border-radius:16px;background:color-mix(in srgb,var(--panel) 70%,transparent);border:1px solid var(--line2);box-shadow:var(--hl,none)}
+html body .tr-app .tr-kpi{--k:var(--c-amber);flex:1 1 0;min-width:112px;padding:9px 16px!important;border:0!important;border-radius:12px!important;background:transparent!important;display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:2px;position:relative}
+html body .tr-app .tr-kpi+.tr-kpi::after{content:"";position:absolute;left:0;top:12px;bottom:12px;width:1px;background:var(--line2)}
+html body .tr-app .tr-kpi:nth-child(2){--k:var(--c-green)}html body .tr-app .tr-kpi:nth-child(3){--k:var(--c-rose)}
+html body .tr-app .tr-kpi span{display:flex;align-items:center;gap:6px;font-size:11.5px!important;font-weight:600;color:var(--muted)!important;white-space:nowrap}
+html body .tr-app .tr-kpi span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--k);box-shadow:0 0 0 3px color-mix(in srgb,var(--k) 22%,transparent);flex:none}
+html body .tr-app .tr-kpi b{font-size:22px!important;line-height:1.15;font-weight:750;letter-spacing:-.02em;color:var(--ink)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary{background:linear-gradient(135deg,var(--c-blue),var(--c-sky))!important;border:0!important;color:#fff!important;box-shadow:0 8px 22px -10px var(--c-blue)!important;font-weight:700}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary:hover{filter:brightness(1.06)}
+html body .tr-app .tr-hero .tr-btn:not(.primary){background:color-mix(in srgb,var(--panel) 80%,transparent)!important}
+@media (max-width:820px){html body .tr-app .tr-kpi{min-width:0;padding:8px 10px!important}html body .tr-app .tr-kpi b{font-size:18px!important}html body .tr-app .tr-kpi span{white-space:normal}}
+
+/* 1C63b · the head: the title on the left, the numbers on the right, the buttons in one row under them */
+@media (min-width:981px){
+ html body .tr-app .tr-hero{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"text nums" "btns btns";align-items:center;gap:16px 28px!important}
+ html body .tr-app .tr-hero>div:first-child{grid-area:text;min-width:0}
+ html body .tr-app .tr-hero{grid-template-areas:"text nums"!important}
+ html body .tr-app .tr-hero-side{grid-area:nums;display:flex!important;align-items:center;gap:14px;justify-self:end}
+ html body .tr-app .tr-kpi{flex:0 0 auto!important;min-width:128px}
+}
+@media (max-width:820px){html body .tr-app:has(.tr-body.detail-open) .tr-hero{display:none!important}}
+
+.tr-block::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--k);pointer-events:none}
+/* 1C63 · dark mode: the filled buttons are deep (not pastel) — calm on a dark page, white text stays clear (≥ 5:1) */
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary{background:linear-gradient(135deg,#2459d6,#0b74b0)!important;color:#fff!important;box-shadow:0 6px 16px -10px rgba(36,89,214,.7)!important}
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary:hover{background:linear-gradient(135deg,#2e65e6,#0f82c2)!important}

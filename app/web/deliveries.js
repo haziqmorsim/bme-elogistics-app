@@ -29,6 +29,7 @@ const I={
  pin:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
  shield:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/></svg>',
  cube:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
+ driver:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><circle cx="12" cy="10" r="2.6"/><path d="M8.6 14.8c.8-1.3 2-2 3.4-2s2.6.7 3.4 2"/></svg>',
  share:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
  more:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
  map:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5z"/><path d="M9 4v13M15 6.5v13"/></svg>',
@@ -85,7 +86,7 @@ async function sendQueue(){
     const j=await r.json().catch(()=>({}));
     if(!r.ok){if(r.status>=400&&r.status<500&&r.status!==408&&r.status!==429){await Q.del(it.qid);toast('Photo not kept: '+(j.error||r.status),true)}else break;continue}
     await Q.del(it.qid);
-    if(state.cur&&state.cur.id===it.dlId&&j.delivery){const keep=readForm(),tm=Object.assign({},keep.times);for(const [k,v] of Object.entries(j.delivery.times||{}))if(v)tm[k]=v;state.cur=merge(Object.assign({},j.delivery,{times:tm}));paintPhotos();paintTimes();paintChecks();refreshHead()}
+    if(state.cur&&state.cur.id===it.dlId&&j.delivery)applyLive(j.delivery,false);
     if(j.photo&&(it.step==='arrival'||it.step==='pod')&&it.autoRead)aiRead(it.dlId,j.photo.id,true);
    }catch(_){break}
   }
@@ -96,11 +97,13 @@ setInterval(()=>{if(state.pending)sendQueue()},30000);
 
 // a photo made small enough to send quickly: longest side 1600 px, JPEG — a few hundred KB
 async function shrink(file,stamp){
- if(file.type==='application/pdf')return file;
- if(!/^image\//.test(file.type))throw new Error('Choose a photo or a PDF');
+ // 1C63: any proof — a photo (JPG, PNG, WebP, HEIC…) or a PDF; some phones and PCs give no file type, the name tells
+ const nm=String(file.name||'').toLowerCase();
+ if(file.type==='application/pdf'||(!file.type&&nm.endsWith('.pdf')))return file.type?file:new File([file],file.name||'file.pdf',{type:'application/pdf'});
+ if(!/^image\//.test(file.type)&&!/\.(heic|heif|png|jpe?g|webp|gif|bmp|tiff?)$/.test(nm))throw new Error('Choose a photo (JPG, PNG…) or a PDF');
  let bmp;
  try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(_){
-  bmp=await new Promise((ok,bad)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>bad(new Error('The photo could not be opened'));im.src=URL.createObjectURL(file)})}
+  bmp=await new Promise((ok,bad)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>bad(new Error('This photo could not be opened here — send it as a JPG, PNG or PDF'));im.src=URL.createObjectURL(file)})}
  const w=bmp.width,h=bmp.height,k=Math.min(1,1600/Math.max(w,h));
  const cv=document.createElement('canvas');cv.width=Math.round(w*k);cv.height=Math.round(h*k);
  const g=cv.getContext('2d');g.drawImage(bmp,0,0,cv.width,cv.height);
@@ -131,7 +134,7 @@ async function addFiles(step,files){
 
 // ── list ────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function loadList(){
- try{const j=await api('/api/deliveries');state.list=j.deliveries||[];state.options=j.options;if(!state.cur)paintList()}
+ try{const j=await api('/api/deliveries');state.list=j.deliveries||[];state.options=j.options;if(j.stamp)state.listStamp=j.stamp;if(!state.cur)paintList()}
  catch(e){if(!state.cur)app.innerHTML=top()+'<p class="dl-empty">'+esc(e.message)+'</p>'}
 }
 const OPEN=x=>!['Delivered','Closed','Cancelled'].includes(x.status);
@@ -141,6 +144,7 @@ function top(){
  return `<header class="dl-top"><div class="dl-top-title"><span class="dl-eyebrow">${I.truck}Delivery log</span><h1>Deliveries</h1>
   <p>The lorry that came, its times and its photos — one record for every trip.</p></div>
   <div class="dl-top-act"><span class="dl-pending" id="dlPending" hidden>${I.cloud}<span></span></span>
+  ${canStandard()?`<button type="button" class="dl-btn" data-act="numbering" title="How new deliveries are numbered — next: ${esc((state.options||{}).nextNumber||'')}">${I.list}<span>Numbering</span></button>`:''}
   <button type="button" class="dl-btn" data-act="planner">${I.cube}<span>Load planner</span></button>
   <button type="button" class="dl-btn dl-primary" data-act="new">${I.plus}<span>New delivery</span></button></div></header>`}
 function stats(){
@@ -175,7 +179,7 @@ function paintList(){
   <div class="dl-seg" role="tablist" aria-label="Show">${GROUPS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${g===k}" data-group="${k}">${l}<em>${count(k)}</em></button>`).join('')}</div>
   <div class="dl-tools-end"><label class="dl-sort dl-when"><span class="sr">Date</span><select id="dlWhen">${WHENS.map(([k,l])=>`<option value="${k}"${(state.when||'any')===k?' selected':''}>${l}</option>`).join('')}</select></label><label class="dl-sort"><span class="sr">Sort</span><select id="dlSort">${SORTS.map(([k,l])=>`<option value="${k}"${(state.sort||'new')===k?' selected':''}>${l}</option>`).join('')}</select></label>
   <button type="button" class="dl-icon-btn" data-act="csv" title="Download this list (CSV, opens in Excel)" aria-label="Download this list as CSV"${rows.length?'':' disabled'}>${I.down}</button></div></div>
-  ${rows.length?`<div class="dl-table" role="table" aria-label="Deliveries"><div class="dl-row dl-row-head" role="row"><span role="columnheader">Delivery</span><span role="columnheader">Route</span><span role="columnheader">Vehicle</span><span role="columnheader">References</span><span role="columnheader">Photos</span><span role="columnheader">Status</span><span role="columnheader" class="c-act-h">Actions</span></div>${rows.map(card).join('')}</div>
+  ${rows.length?`<div class="dl-table" role="table" aria-label="Deliveries"><div class="dl-row dl-row-head" role="row"><span role="columnheader">Delivery</span><span role="columnheader">Route</span><span role="columnheader">Vehicle</span><span role="columnheader">References</span><span role="columnheader">Photos</span><span role="columnheader">Status</span><span role="columnheader">Last change</span><span role="columnheader" class="c-act-h">Actions</span></div>${rows.map(card).join('')}</div>
    <p class="dl-foot">${rows.length} of ${state.list.length} deliver${state.list.length===1?'y':'ies'}${state.filter?` · matching “${esc(state.filter)}”`:''}${(state.when||'any')!=='any'?` · ${esc((WHENS.find(w=>w[0]===state.when)||[])[1]||'')}`:''}</p>`
    :`<div class="dl-emptybox">${I.truck}<b>${state.list.length?'No delivery matches':'No deliveries yet'}</b><span>${state.list.length?'Try another word, another date, or show all.':'Start one when a lorry is booked — here, or with “Delivery & photos” on a Work Order or a Request.'}</span>${state.list.length?'':`<button type="button" class="dl-btn dl-primary" data-act="new">${I.plus}New delivery</button>`}</div>`}</section>`;
  paintPending();
@@ -190,12 +194,13 @@ function card(x){
  const refs=[doLabel(x.doNo),x.woNo,x.projectNo].filter(Boolean);
  // 1C60: a row (not one big button) so it can hold its own actions; the number is the keyboard way in
  return `<div class="dl-row dl-card" role="row" data-open="${esc(x.id)}">
-  <span class="c-no" role="cell"><button type="button" class="dl-open" data-open="${esc(x.id)}" aria-label="Open ${esc(x.no)}">${esc(x.no)}</button><small>${esc(fmtDate(x.date))}</small>${x.createdBy||x.updatedBy?`<small class="dl-who" title="${esc(whoTitle(x))}">${whoShort(x).map(t=>`<span>${esc(t)}</span>`).join('')}</small>`:''}</span>
+  <span class="c-no" role="cell"><button type="button" class="dl-open" data-open="${esc(x.id)}" aria-label="Open ${esc(x.no)}">${esc(x.no)}</button><small>${esc(fmtDate(x.date))}</small></span>
   <span class="c-route"><b>${esc(x.from||'—')}</b><small>${I.arrow}<span class="dl-ell">${esc(x.to||'—')}</span>${x.km!=null?`<em class="dl-km">· ${Math.round(x.km).toLocaleString('en-GB')} km</em>`:''}</small></span>
   <span class="c-veh">${x.plate?`<b class="dl-plate">${esc(x.plate)}</b>`:''}<small>${esc([x.type,x.haulier].filter(Boolean).join(' · ')||'Not recorded yet')}</small></span>
   <span class="c-ref">${refs.length?refs.map(r=>`<small>${esc(r)}</small>`).join(''):'<small class="dl-faint">—</small>'}</span>
   <span class="c-ph">${ring(ck.done,ck.total)}<small>${ck.done}/${ck.total}</small>${x.notes?`<em class="dl-mini note" title="${x.notes} note${x.notes>1?'s':''} on the photos">${I.note}${x.notes}</em>`:''}${x.pod?`<em class="dl-mini ok" title="Signed DO / POD kept">POD</em>`:''}</span>
-  <span class="c-st">${chip(x.status)}${x.mismatch?`<em class="dl-mini bad" title="${esc(x.mismatch)}">${I.warn}</em>`:''}${x.chargeableHours?`<em class="dl-mini warn" title="${x.chargeableHours} h of waiting over the free hours">${hh(x.chargeableHours)} h</em>`:''}</span>
+  <span class="c-st">${chip(x.status)}${x.driverLink?`<em class="dl-mini drv" title="A driver link is on — the driver can send photos and times">${I.driver}</em>`:''}${x.mismatch?`<em class="dl-mini bad" title="${esc(x.mismatch)}">${I.warn}</em>`:''}${x.chargeableHours?`<em class="dl-mini warn" title="${x.chargeableHours} h of waiting over the free hours">${hh(x.chargeableHours)} h</em>`:''}</span>
+  <span class="c-who" role="cell">${x.createdBy||x.updatedBy?`<small class="dl-who" title="${esc(whoTitle(x))}">${whoShort(x).map(t=>`<span>${esc(t)}</span>`).join('')}</small>`:'<small class="dl-faint">—</small>'}</span>
   <span class="c-act" role="cell"><button type="button" class="dl-icon-btn" data-row="edit" data-id="${esc(x.id)}" title="Edit ${esc(x.no)}" aria-label="Edit ${esc(x.no)}">${I.edit}</button><button type="button" class="dl-icon-btn" data-row="dup" data-id="${esc(x.id)}" title="Duplicate — a new delivery with the same route, vehicle and links" aria-label="Duplicate ${esc(x.no)}">${I.copy}</button><button type="button" class="dl-icon-btn dl-danger" data-row="del" data-id="${esc(x.id)}" title="${x.photos?'Has photos — it can be cancelled, not deleted':'Delete '+esc(x.no)}" aria-label="Delete ${esc(x.no)}">${I.trash}</button></span></div>`;
 }
 // ── 1C60: actions from the list ─────────────────────────────────────────────────────────────────────────────────
@@ -206,6 +211,107 @@ function ask(o){return new Promise(res=>{const m=document.createElement('div');m
   const key=e=>{if(e.key==='Escape'){e.preventDefault();done(null)}else if(e.key==='Tab'){const b=[...m.querySelectorAll('button')],i=b.indexOf(document.activeElement);e.preventDefault();b[(i+(e.shiftKey?-1:1)+b.length)%b.length].focus()}};
   m.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)done(b.dataset.a==='no'?null:b.dataset.a);else if(e.target===m)done(null)});
   document.addEventListener('keydown',key,true);app.append(m);(m.querySelector('[data-a="ok"]')||m.querySelector('button')).focus()})}
+// 1C63: a link for the driver — only this delivery's photos and times, no account, nothing else of the system; the
+// office stops it (or it stops by itself), and hears by e-mail and the bell what the driver sends
+function driverLinkDialog(made){
+ const d=state.cur;if(!d||!d.id)return;const L=d.driverLink&&d.driverLink.active?d.driverLink:null,v=d.vehicle||{};
+ const m=document.createElement('div');m.className='dl-ask';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','dlDrT');
+ const fmt=x=>x?new Date(x).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+ const sees=`<ul class="dl-dr-list"><li><b>The driver sees</b> only this delivery: its number, date, route and plate, the photo list and the times.</li>
+  <li><b>The driver can</b> take or attach photos and press <i>Now</i> for each time (with the place). Not what the office filled in, not the photos of others.</li>
+  <li><b>Never shown:</b> prices, DO, project, work order, haulier, phone numbers, notes, other deliveries, any menu.</li>
+  <li><b>Only the driver:</b> the first time, the driver types their name and this phone number. Then only that phone opens it — forwarded to anyone else, it shows nothing.</li>
+  <li><b>You hear</b> what the driver sends — in the bell and by e-mail.</li></ul>`;
+ let body;
+ if(made){const url=made.url||location.origin+made.path,wa=waNumber(v.phone);
+  body=`<h3 id="dlDrT">Send this link to the driver</h3><p>Only this delivery's photos and times open with it. Keep it to the driver — anyone with the link can add photos to this delivery.</p>
+   <div class="dl-dr-url"><input readonly value="${esc(url)}" aria-label="Driver link" id="dlDrUrl"><button type="button" class="dl-btn" data-dr="copy" disabled>${I.copy}<span>Copy</span></button></div>
+   <p class="dl-dr-check wait" id="dlDrCheck">${I.cloud||''}<span>Checking that the link opens…</span></p>
+   <div class="dl-dr-go"><a class="dl-btn dl-primary is-off" data-dr-wa href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">${I.share}<span>WhatsApp ${esc(wa?(v.driver||'the driver'):'')}</span></a>
+    <a class="dl-btn is-off" data-dr-see href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">${I.driver}<span>See what the driver sees</span></a></div>
+   <div id="dlDrWarn"></div>
+   <p class="dl-faint"><b>Only the driver:</b> the first time, the driver types their name and ${made.link&&made.link.checkPhone?'the phone number '+esc(made.link.checkPhone):'their phone number'}; then it opens only on that phone. Whoever opens the link — also here, signed in to BoilerMech — is asked the name and phone number first; the device that signs in keeps it. To look without signing in, use <b>See what the driver sees</b>. Works until ${esc(fmt(made.link&&made.link.expiresAt))}${made.link&&made.link.autoStop?', and stops 2 hours after the delivery is Delivered':''}. The link is shown only now; if it is lost, make a new one (the old one stops).</p>
+   <div class="dl-ask-btns"><button type="button" class="dl-btn" data-dr="close">Done</button></div>`}
+ else if(L){body=`<h3 id="dlDrT">A driver link is on</h3>
+   <dl class="dl-dr-info"><dt>Made</dt><dd>${esc(fmt(L.at))} by ${esc(L.by||'')}${L.label?' · for '+esc(L.label):''}</dd><dt>Works until</dt><dd>${esc(fmt(L.expiresAt))}${L.autoStop?' · or 2 hours after Delivered':''}</dd>
+    <dt>Last opened</dt><dd>${L.lastUsedAt?esc(fmt(L.lastUsedAt)):'Not yet'}${L.sent?' · '+L.sent+' photo'+(L.sent===1?'':'s')+' or time'+(L.sent===1?'':'s')+' sent':''}</dd>
+    <dt>Phone</dt><dd>${L.phone?`${esc(L.phone.name)} · since ${esc(fmt(L.phone.since))} <button type="button" class="dl-linkbtn" data-dr="release" title="The driver changed phone or browser">Let another phone open it</button>`:'Not opened yet — the driver types their name and phone number the first time'+(L.checkPhone?' (it must be '+esc(L.checkPhone)+')':'')}</dd></dl>${sees}
+   <div class="dl-ask-btns"><button type="button" class="dl-btn" data-dr="close">Close</button><button type="button" class="dl-btn" data-dr="new" title="The link the driver has now stops">Make a new link</button><button type="button" class="dl-btn dl-danger-btn" data-dr="stop">Stop the link</button></div>`}
+ else{body=`<h3 id="dlDrT">A link for the driver</h3><p>The driver opens it on the phone — no account needed — to take the photos and send the times of this delivery.</p>${sees}
+   <div class="dl-dr-form"><label class="dl-f"><span>Driver</span><input id="dlDrName" value="${esc(v.driver||'')}" maxlength="60" placeholder="Name (shown in your notices)"></label>
+    <label class="dl-f"><span>Driver's phone</span><input id="dlDrPhone" type="tel" value="${esc(v.phone||'')}" maxlength="30" placeholder="012-345 6789"></label>
+    <label class="dl-f"><span>Works for</span><select id="dlDrDays">${[[1,'1 day'],[3,'3 days'],[7,'7 days'],[14,'14 days'],[30,'30 days'],[60,'60 days'],[90,'90 days']].map(([n,l])=>`<option value="${n}"${n===30?' selected':''}>${l}</option>`).join('')}</select></label></div>
+   <p class="dl-faint">The driver types this phone number the first time they open the link — then it works on their phone only.</p>
+   <label class="dl-dr-auto"><input type="checkbox" id="dlDrAuto" checked><span>Stop it by itself 2 hours after the delivery is <b>Delivered</b></span></label>
+   <div class="dl-ask-btns"><button type="button" class="dl-btn" data-dr="close">Cancel</button><button type="button" class="dl-btn dl-primary" data-dr="make">${I.driver}<span>Make the link</span></button></div>`}
+ m.innerHTML=`<div class="dl-ask-box dl-dr-box"><div class="dl-ask-ico">${I.driver}</div>${body}</div>`;
+ const was=document.activeElement,close=()=>{m.remove();document.removeEventListener('keydown',key,true);try{was&&was.focus()}catch(_){}};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();close()}};
+ const make=async()=>{const b=m.querySelector('[data-dr="make"],[data-dr="new"]');if(b)b.disabled=true;
+  const ph=$('#dlDrPhone',m)?$('#dlDrPhone',m).value.trim():((L&&L.checkPhone)||v.phone||'');
+  if($('#dlDrPhone',m)&&ph.replace(/\D/g,'').length<7){toast("Type the driver's phone number — the driver types it to open the link",true);$('#dlDrPhone',m).focus();if(b)b.disabled=false;return}
+  const form={label:($('#dlDrName',m)||{}).value||(L&&L.label)||v.driver||'',days:+(($('#dlDrDays',m)||{}).value||(L&&L.days)||30),autoStop:$('#dlDrAuto',m)?$('#dlDrAuto',m).checked:(L?L.autoStop!==false:true)};
+  try{if(state.dirty){await save(true);if(state.dirty)throw new Error('Save the delivery first')}
+   const j=await post('/api/deliveries/'+d.id+'/driver-link',Object.assign(form,{phone:ph}));
+   state.cur=merge(j.delivery);close();paintEditor();driverLinkDialog(j)}
+  catch(e){toast(e.message,true);if(b)b.disabled=false;if(!m.isConnected)driverLinkDialog()}};
+ m.addEventListener('click',async e=>{const b=e.target.closest('[data-dr]');if(!b){if(e.target===m)close();return}const a=b.dataset.dr;
+  if(a==='close')return close();
+  if(a==='copy'){const i=$('#dlDrUrl',m);try{await navigator.clipboard.writeText(i.value);toast('Link copied')}catch(_){i.select();document.execCommand&&document.execCommand('copy');toast('Link copied')}return}
+  if(a==='make')return make();
+  if(a==='new'){if(!(await ask({title:'Make a new link?',body:'The link the driver has now stops working. Send the new one to the driver.',ok:'Make a new link'})))return;return make()}
+  if(a==='release'){if(!(await ask({title:'Let another phone open it?',body:'The phone that has the link now can no longer use it. The driver opens the link on the new phone and types their name and phone number again.',ok:'Let another phone open it'})))return;
+   try{const j=await post('/api/deliveries/'+d.id+'/driver-link/release',{});state.cur=merge(j.delivery);close();paintEditor();toast('The driver can now sign in on the new phone')}catch(err){toast(err.message,true)}return}
+  if(a==='stop'){if(!(await ask({title:'Stop the driver link?',body:'The driver can no longer open this delivery. You can make a new link later.',ok:'Stop the link',okClass:'dl-danger-btn',tone:'bad'})))return;
+   try{const j=await post('/api/deliveries/'+d.id+'/driver-link/stop',{});state.cur=merge(j.delivery);close();paintEditor();toast('The driver link is stopped')}catch(err){toast(err.message,true)}}});
+ document.addEventListener('keydown',key,true);app.append(m);(m.querySelector('[data-dr="make"],[data-dr="close"]')).focus();
+ if(made)checkLink(m,made,v)}
+// 1C63: before a link goes to a driver, check that its address opens it (the right version of BoilerMech, the same
+// records). A link that would not open is not offered for sending.
+function linkProbe(url){return new Promise(res=>{const u=url.replace(/\/driver\/([A-Za-z0-9_-]+).*$/,'/api/driver/$1/probe.css')+'?t='+Date.now();
+ const l=document.createElement('link');l.rel='stylesheet';l.media='print and (max-width:1px)';l.href=u;let done=false;const fin=v=>{if(done)return;done=true;l.remove();res(v)};
+ l.onload=()=>fin(true);l.onerror=()=>fin(false);setTimeout(()=>fin(false),9000);document.head.append(l)})}
+async function checkLink(m,made,v){
+ const box=$('#dlDrCheck',m);if(!box)return;const inp=$('#dlDrUrl',m);
+ const setUrl=u=>{inp.value=u;const msg=`Hello${v.driver?' '+v.driver:''}, this is BoilerMech. For delivery ${state.cur.no}${state.cur.from||state.cur.to?' ('+[state.cur.from,state.cur.to].filter(Boolean).join(' → ')+')':''}, please take the photos and press Now at each step here: ${u}`;
+  const wa=waNumber(v.phone);$('[data-dr-wa]',m).href='https://wa.me/'+(wa||'')+'?text='+encodeURIComponent(msg);$('[data-dr-see]',m).href=u+(u.includes('?')?'&':'?')+'preview=1';
+  // where a phone can open it: this computer only, the office network only, or anywhere
+  const local=/^https?:\/\/(127\.|localhost|\[::1\]|0\.0\.0\.0)/i.test(u),lan=!local&&/^https?:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u);
+  $('#dlDrWarn',m).innerHTML=local?`<p class="dl-dr-warn">${I.warn}<span>This address works only on this computer — a phone cannot open it. Make the link from the online BoilerMech, or set the public address (Users → E-mail notifications → link address).</span></p>`
+   :lan?`<p class="dl-dr-warn">${I.warn}<span>This address opens only on the office network (its Wi-Fi). For a driver on the road, make the link from the online BoilerMech, or set the public address (Users → E-mail notifications → link address).</span></p>`:''};
+ const onOff=on=>{$('[data-dr="copy"]',m).disabled=!on;m.querySelectorAll('[data-dr-wa],[data-dr-see]').forEach(a=>{a.classList.toggle('is-off',!on);a.setAttribute('aria-disabled',String(!on))})};
+ const run=async u=>{setUrl(u);onOff(false);box.className='dl-dr-check wait';box.innerHTML=`${I.cloud||''}<span>Checking that the link opens…</span>`;
+  const host=(()=>{try{return new URL(u).host}catch(_){return u}})();
+  if(await linkProbe(u)){box.className='dl-dr-check ok';box.innerHTML=`${I.ok}<span>Checked — the link opens on ${esc(host)}.</span>`;onOff(true);return}
+  const here=location.origin+made.path,other=u.indexOf(location.origin+'/')!==0;
+  box.className='dl-dr-check bad';
+  box.innerHTML=`${I.warn}<span>${other?`${esc(host)} cannot open this link — that BoilerMech is not updated to this version yet (or keeps other records). Update it first, or use this computer's address.`:'The link could not be opened here. Make a new link, or try again.'}</span>${other?'<button type="button" class="dl-btn dl-small" data-dr="here">Use this computer\'s address</button>':'<button type="button" class="dl-btn dl-small" data-dr="again">Try again</button>'}`;
+  const b=box.querySelector('[data-dr="here"]');if(b)b.onclick=()=>run(here);const a=box.querySelector('[data-dr="again"]');if(a)a.onclick=()=>run(u)};
+ m.addEventListener('click',e=>{const a=e.target.closest('[data-dr-wa],[data-dr-see]');if(a&&a.classList.contains('is-off'))e.preventDefault()},true);
+ run(inp.value)}
+// 1C63: the part of the number before the dash is yours to choose; the number after it runs on by itself
+const resolvePrefix=v=>{const t=new Date(),p=x=>String(x).padStart(2,'0');return String(v||'').toUpperCase().replace(/\s+/g,'').replace(/\{YYYY\}/g,t.getFullYear()).replace(/\{YY\}/g,p(t.getFullYear()%100)).replace(/\{MM\}/g,p(t.getMonth()+1))};
+function numberDialog(){
+ const o=state.options||{},cur=o.numberPrefix||'DL{YY}{MM}',def=o.defaultPrefix||'DL{YY}{MM}';
+ const m=document.createElement('div');m.className='dl-ask';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','dlNumT');
+ m.innerHTML=`<div class="dl-ask-box dl-num-box"><div class="dl-ask-ico">${I.list}</div><h3 id="dlNumT">Delivery numbers</h3>
+  <p>Choose the part before the dash. The number after it runs on by itself — 001, 002, 003 … — and starts again at 001 when the part before the dash changes (with {YY}{MM} that is every month).</p>
+  <label class="dl-f"><span>Prefix</span><input id="dlNumIn" value="${esc(cur)}" maxlength="30" autocomplete="off" spellcheck="false"></label>
+  <div class="dl-num-chips"><button type="button" data-tok="{YY}">{YY} year</button><button type="button" data-tok="{MM}">{MM} month</button><button type="button" data-tok="{YYYY}">{YYYY}</button></div>
+  <div class="dl-num-prev">The next delivery: <b id="dlNumPrev"></b></div><p class="dl-num-err" id="dlNumErr" hidden></p>
+  <div class="dl-ask-btns"><button type="button" class="dl-btn" data-a="no">Cancel</button>${cur!==def?`<button type="button" class="dl-btn" data-a="reset" title="Back to ${esc(def)}">Use ${esc(def)}</button>`:''}<button type="button" class="dl-btn dl-primary" data-a="ok">${I.check}<span>Save</span></button></div></div>`;
+ const inp=m.querySelector('#dlNumIn'),prev=m.querySelector('#dlNumPrev'),err=m.querySelector('#dlNumErr');
+ const paint=()=>{const v=inp.value.trim();prev.textContent=v.toUpperCase().replace(/\s+/g,'')===cur?(o.nextNumber||resolvePrefix(cur)+'-001'):(v?resolvePrefix(v)+'-001 (or the next free number)':'—')};
+ const was=document.activeElement,close=()=>{m.remove();document.removeEventListener('keydown',key,true);try{was&&was.focus()}catch(_){}};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();close()}else if(e.key==='Enter'&&e.target===inp){e.preventDefault();go(false)}};
+ const go=async reset=>{err.hidden=true;const btn=m.querySelector('[data-a="ok"]');btn.disabled=true;
+  try{const j=await post('/api/deliveries/numbering',reset?{reset:true}:{prefix:inp.value});state.options={...(state.options||{}),numberPrefix:j.prefix,nextNumber:j.nextNumber};close();
+   toast(`New deliveries are numbered ${j.nextNumber}, then on`,'good');if(state.cur)paintEditor();else paintList()}
+  catch(e){err.textContent=e.message||String(e);err.hidden=false;btn.disabled=false}};
+ m.addEventListener('click',e=>{const t=e.target.closest('[data-tok],[data-a]');if(!t){if(e.target===m)close();return}
+  if(t.dataset.tok){const a=inp.selectionStart??inp.value.length,b=inp.selectionEnd??a;inp.value=inp.value.slice(0,a)+t.dataset.tok+inp.value.slice(b);inp.focus();inp.setSelectionRange(a+t.dataset.tok.length,a+t.dataset.tok.length);paint();return}
+  if(t.dataset.a==='no')close();else if(t.dataset.a==='reset')go(true);else if(t.dataset.a==='ok')go(false)});
+ inp.addEventListener('input',paint);document.addEventListener('keydown',key,true);app.append(m);paint();inp.focus();inp.select()}
 async function removeDelivery(x){
  if(!x)return false;
  if(x.photos){
@@ -237,13 +343,86 @@ function paintPending(){const el=$('#dlPending',app);if(!el)return;el.hidden=!st
  if(state.pending)el.querySelector('span').textContent=state.pending+' photo'+(state.pending>1?'s':'')+(navigator.onLine===false?' waiting for signal':' sending…')}
 
 // ── one delivery ────────────────────────────────────────────────────────────────────────────────────────────────
-function merge(d){return Object.assign({links:{},vehicle:{},times:{},photos:[]},d)}
+function merge(d){if(d&&d.id&&d.updatedAt)state.server=formOf(d);return Object.assign({links:{},vehicle:{},times:{},photos:[]},d)}
+// 1C63: the form's fields as the server has them — to tell what this person typed from what came from the server
+const FORM=[['dlDate',d=>d.date],['dlFrom',d=>d.from],['dlTo',d=>d.to],['dlCargo',d=>d.cargo],['dlOrdered',d=>d.ordered],['dlNotes',d=>d.notes],
+ ['dlTrip',d=>(d.links||{}).tripLabel],['dlWo',d=>(d.links||{}).woNo],['dlProject',d=>(d.links||{}).projectNo],['dlDo',d=>(d.links||{}).doNo],
+ ['dlType',d=>(d.vehicle||{}).type],['dlFeet',d=>(d.vehicle||{}).feet],['dlTonnes',d=>(d.vehicle||{}).tonnes],['dlFence',d=>(d.vehicle||{}).fenceFt],
+ ['dlPlate',d=>(d.vehicle||{}).plate],['dlHaulier',d=>(d.vehicle||{}).haulier],['dlDriver',d=>(d.vehicle||{}).driver],['dlPhone',d=>(d.vehicle||{}).phone],
+ ['dlT_arrived',d=>(d.times||{}).arrived],['dlT_loaded',d=>(d.times||{}).loaded],['dlT_departed',d=>(d.times||{}).departed],
+ ['dlT_siteArrived',d=>(d.times||{}).siteArrived],['dlT_delivered',d=>(d.times||{}).delivered],['dlFree',d=>d.freeHours]];
+function formOf(d){const o={};for(const [id,f] of FORM){const v=f(d);o[id]=v==null?'':String(v)}return o}
+
+// ── 1C63: live — what the driver sends (photos, times) and what a colleague saves shows here by itself, every few
+// seconds, without a reload. What this person is typing is never overwritten: only the fields they have not touched
+// take the new values, and the save that follows carries both.
+const LIVE_MS=5000,LIST_MS=15000;let liveBusy=false,lastList=0,listFlash=null;
+const onScreen=()=>!!(app&&app.isConnected&&document.visibilityState!=='hidden'&&app.getClientRects().length);
+const typing=()=>{const a=document.activeElement;return !!(a&&app&&app.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))};
+const modalOpen=()=>!!document.querySelector('.dl-ask,.dl-viewer');
+async function liveTick(force){
+ if(liveBusy||!onScreen())return;liveBusy=true;
+ try{
+  const c=state.cur;
+  if(c&&c.id){
+   if(state.busy||sending)return;
+   const j=await api('/api/deliveries/stamp?id='+encodeURIComponent(c.id));
+   if(!j.stamp||!state.cur||state.cur.id!==c.id||j.stamp===state.cur.updatedAt)return;
+   const k=await api('/api/deliveries/'+c.id);
+   if(state.busy||!state.cur||state.cur.id!==c.id||!k.delivery)return;
+   applyLive(k.delivery,true);
+  }else if(!c){
+   if(!force&&Date.now()-lastList<LIST_MS)return;lastList=Date.now();
+   const j=await api('/api/deliveries/stamp');
+   if(!state.listStamp||j.stamp===state.listStamp)return;
+   if(typing()||$('.dl-menu:not([hidden])',app)||modalOpen())return;     // the next check paints it
+   const before={};for(const x of state.list)before[x.id]=x.updatedAt;
+   await loadList();
+   if(state.cur)return;
+   const fresh=state.list.filter(x=>before[x.id]!==x.updatedAt).map(x=>x.id);
+   for(const id of fresh)$(`.dl-row[data-open="${CSS.escape(id)}"]`,app)?.classList.add('dl-live-new');
+   if(fresh.length===1){const x=state.list.find(y=>y.id===fresh[0]);if(x&&x.updatedBy&&x.updatedBy!==meName())toast(`${x.no} updated by ${x.updatedBy}`)}
+  }
+ }catch(_){}finally{liveBusy=false}
+}
+const meName=()=>(window.BM_CURRENT_USER||{}).displayName||'';
+function applyLive(nd,announce){
+ const d=state.cur;if(!d||!nd||d.id!==nd.id)return;
+ const base=state.server||formOf(d),mine={};
+ for(const [id] of FORM){const el=$('#'+id,app);if(!el)continue;
+  if(el===document.activeElement||el.value!==(base[id]||'')||(id.startsWith('dlT_')&&(state.timesLoc||{})[id.slice(4)]))mine[id]=el.value}
+ const hist=nd.history||[],last=hist[hist.length-1]||{};
+ const keepGeo={fromGeo:d.fromGeo,toGeo:d.toGeo,route:d.route};
+ const quiet=!state.dirty&&!Object.keys(mine).length&&!Object.keys(state.noteDraft||{}).length&&!state.statusTouched&&!state.listEdit&&!modalOpen()&&!typing();
+ if(quiet){
+  const y=scrollY;state.cur=merge(nd);state.full=null;paintEditor();try{scrollTo(0,y)}catch(_){}
+ }else{
+  // this person is in the middle of something: refresh what the driver / a colleague changed, leave their typing
+  state.cur=merge(nd);
+  if('dlFrom' in mine){state.cur.fromGeo=keepGeo.fromGeo;state.cur.route=keepGeo.route}
+  if('dlTo' in mine){state.cur.toGeo=keepGeo.toGeo;state.cur.route=keepGeo.route}
+  for(const [id] of FORM){const el=$('#'+id,app);if(!el||id in mine)continue;if(el.value!==state.server[id])el.value=state.server[id]}
+  paintPhotos();paintTimes();paintChecks();refreshHead();
+  for(const [id,v] of Object.entries(mine)){const el=$('#'+id,app);if(el&&el!==document.activeElement&&el.value!==v)el.value=v}
+  for(const [k] of TIME_LABELS){if(('dlT_'+k) in mine)continue;const lab=$('#dlT_'+k,app)?.closest('.dl-f')?.querySelector('span');
+   if(lab){lab.querySelector('.dl-tby')?.remove();const t=document.createElement('div');t.innerHTML=whoTime(state.cur,k);if(t.firstElementChild)lab.append(t.firstElementChild)}}
+  paintEta();paintTimeChecks();
+  const w=$('.dl-head-who',app);if(w){const t=document.createElement('div');t.innerHTML=whoLine(state.cur);if(t.firstElementChild)w.replaceWith(t.firstElementChild)}
+ }
+ if(announce&&nd.updatedBy&&nd.updatedBy!==meName()){const w=String(last.what||''),v=/^Time from the driver/.test(w)?'sent a time':/^Photo added/.test(w)?'added a photo':/^Photo removed/.test(w)?'removed a photo':/^Saved$/.test(w)?'saved changes':/^Driver link opened by/.test(w)?'opened the driver link'+w.replace(/^Driver link opened by [^(]*/,' '):'changed this delivery'+(w?' ('+w+')':'');toast(`${nd.updatedBy} ${v}`)}
+}
+setInterval(()=>liveTick(),LIVE_MS);
+// a photo removed a moment ago on the driver's phone: no broken picture — it leaves and the page catches up now
+document.addEventListener('error',e=>{const im=e.target;if(!(im&&im.tagName==='IMG'&&app&&app.contains(im)&&/\/api\/deliveries\/.+\/photo\//.test(im.src)))return;
+ const f=im.closest('.dl-thumb');if(f)f.hidden=true;liveTick(true)},true);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastList=0;liveTick(true)}});
+addEventListener('focus',()=>{lastList=0;liveTick(true)});
 function blank(from){
  return merge({id:'',no:'',status:'Planned',date:new Date().toISOString().slice(0,10),freeHours:3,links:Object.assign({},from&&from.links||{}),
   from:from&&from.from||'',to:from&&from.to||'',ordered:from&&from.ordered||'',cargo:from&&from.cargo||''});
 }
 async function open(id){
- try{await flushNotes();state.noteDraft={};state.noteOpen={};state.listEdit=null;const j=await api('/api/deliveries/'+id);state.options=j.options||state.options;state.cur=merge(j.delivery);state.full=null;state.dirty=false;state.tab='photos';paintEditor();loadLinks();
+ try{await flushNotes();state.noteDraft={};state.noteOpen={};state.listEdit=null;state.timesLoc={};const j=await api('/api/deliveries/'+id);state.options=j.options||state.options;state.cur=merge(j.delivery);state.full=null;state.dirty=false;state.tab='photos';paintEditor();loadLinks();
   try{history.replaceState(null,'','#delivery/'+id)}catch(_){}}
  catch(e){toast(e.message,true)}
 }
@@ -273,10 +452,11 @@ async function save(quiet){
  if(state.busy)return;await flushNotes();if(state.busy)return;state.busy=true;const d=readForm();
  const body={id:d.id||undefined,updatedAt:d.updatedAt,date:d.date,from:d.from,to:d.to,cargo:d.cargo,ordered:d.ordered,notes:d.notes,links:d.links,vehicle:d.vehicle,times:d.times,freeHours:d.freeHours,fromGeo:d.fromGeo||null,toGeo:d.toGeo||null,route:d.route?slimRoute(d.route):null};
  if(d.steps&&d.steps.length)body.steps=d.steps;
+ const tl={};for(const [k,v] of Object.entries(state.timesLoc||{}))if(v&&!v.wait)tl[k]=v;if(Object.keys(tl).length)body.timesLoc=tl;
  const drafts=Object.keys(state.noteDraft);if(d.id&&drafts.length){body.stepNotes={};for(const k of drafts)body.stepNotes[k]=state.noteDraft[k]}
  if(['Closed','Cancelled'].includes(d.status)||state.statusTouched)body.status=d.status;
  const first=!d.id;
- try{const j=await post('/api/deliveries',body);state.cur=merge(j.delivery);try{if(location.hash!=='#delivery/'+state.cur.id)history.replaceState(null,'','#delivery/'+state.cur.id)}catch(_){}state.dirty=false;state.statusTouched=false;if(body.stepNotes)for(const k of Object.keys(body.stepNotes))if(state.noteDraft[k]===body.stepNotes[k])delete state.noteDraft[k];
+ try{const j=await post('/api/deliveries',body);state.cur=merge(j.delivery);if(body.timesLoc&&state.timesLoc)for(const k in body.timesLoc)delete state.timesLoc[k];try{if(location.hash!=='#delivery/'+state.cur.id)history.replaceState(null,'','#delivery/'+state.cur.id)}catch(_){}state.dirty=false;state.statusTouched=false;if(body.stepNotes)for(const k of Object.keys(body.stepNotes))if(state.noteDraft[k]===body.stepNotes[k])delete state.noteDraft[k];
   if(!quiet)toast(first?'Delivery '+state.cur.no+' created':'Saved');if(first&&!quiet)state.tab='photos';paintEditor()}
  catch(e){toast(e.message,true)}finally{state.busy=false}
 }
@@ -293,18 +473,23 @@ function tabs(d){const ck=d.checklist||{done:0,total:8};const t=state.tab||(d.id
   ['times','Times','Times',I.clock,d.waiting&&d.waiting.chargeableHours?`<em class="warn" title="${d.waiting.chargeableHours} h of waiting a haulier may charge">${hh(d.waiting.chargeableHours)} h</em>`:''],['load','Load','Load',I.cube,d.load&&d.load.summary&&d.load.summary.label?`<em>3D</em>`:''],['notes','Notes','Notes',I.file,'']];
  // 1C61: a short name and an icon for the phone, where the five tabs share the width
  return `<nav class="dl-tabs" role="tablist" aria-label="Delivery">${T.map(([k,l,sh,ic,b])=>`<button type="button" role="tab" id="dlTab_${k}" aria-controls="dlPanel_${k}" aria-selected="${t===k}" data-tab="${k}"><span class="dl-tab-ico">${ic}</span><span class="dl-tab-l">${l}</span><span class="dl-tab-s">${sh}</span>${b}</button>`).join('')}</nav>`}
-function panel(k,html){const t=state.tab||(state.cur.id?'photos':'details');return `<section class="dl-tabpanel" role="tabpanel" id="dlPanel_${k}" aria-labelledby="dlTab_${k}" ${t===k?'':'hidden'}>${html}</section>`}
+function panel(k,html){const t=state.tab||(state.cur.id?'photos':'details');
+ // 1C63: a Save under the forms too (the one at the top is far away on a long page)
+ const sv={details:'Save details',times:'Save the times',notes:'Save the notes'}[k];
+ const bar=sv?`<div class="dl-savebar"><span>${state.cur.id?'Changes on this page are kept when you save.':'Fill in the trip, then create the delivery.'}</span><button type="button" class="dl-btn dl-primary" data-act="save">${I.ok}<span>${state.cur.id?sv:'Create delivery'}</span></button></div>`:'';
+ return `<section class="dl-tabpanel" role="tabpanel" id="dlPanel_${k}" aria-labelledby="dlTab_${k}" ${t===k?'':'hidden'}>${html}${bar}</section>`}
 function paintEditor(){
  const d=state.cur,v=d.vehicle||{},L=d.links||{},o=state.options||{steps:[],vehicleTypes:[],statuses:[]};
  if(!d.id&&!state.tab)state.tab='details';
  const route=[d.from,d.to].filter(Boolean).join(' → ');
  app.innerHTML=`<header class="dl-head"><button type="button" class="dl-icon-btn" data-act="back" aria-label="Back to all deliveries" title="All deliveries">${I.back}</button>
-  <div class="dl-head-title"><div class="dl-head-line"><h2>${esc(d.no||'New delivery')}</h2>${d.no?chip(d.status):''}</div><p>${esc(route||'Fill in the trip, then take the photos')}</p>${whoLine(d)}</div>
+  <div class="dl-head-title"><div class="dl-head-line"><h2>${esc(d.no||'New delivery')}</h2>${d.no?chip(d.status):''}</div>${!d.id&&o.nextNumber?`<small class="dl-next-no">Number when saved: <b>${esc(o.nextNumber)}</b>${canStandard()?` · <button type="button" class="dl-linkbtn" data-act="numbering">change the prefix</button>`:''}</small>`:''}<p>${esc(route||'Fill in the trip, then take the photos')}</p>${whoLine(d)}</div>
   <div class="dl-head-act"><span class="dl-pending" id="dlPending" hidden>${I.cloud}<span></span></span>
-   ${d.id?`<button type="button" class="dl-btn dl-share" data-act="share" title="Send a summary — WhatsApp, e-mail…">${I.share}<span>Share</span></button>
+   ${d.id?`<button type="button" class="dl-btn dl-share ${d.driverLink&&d.driverLink.active?'on':''}" data-act="driverlink" title="A link for the driver: only this delivery's photos and times">${I.driver}<span>${d.driverLink&&d.driverLink.active?'Driver link on':'Driver link'}</span></button>
    <span class="dl-menu-wrap"><button type="button" class="dl-icon-btn" data-act="menu" aria-haspopup="menu" aria-expanded="false" aria-label="More actions" title="More">${I.more}</button>
     <div class="dl-menu" role="menu" hidden>
-     <button type="button" role="menuitem" data-act="share" class="dl-only-sm">${I.share}<span>Share<small>A summary for WhatsApp, Teams or e-mail</small></span></button>
+     <button type="button" role="menuitem" data-act="driverlink" class="dl-only-sm">${I.driver}<span>Driver link<small>Only this delivery's photos and times, for the driver</small></span></button>
+     <button type="button" role="menuitem" data-act="share">${I.share}<span>Share a summary<small>For colleagues — WhatsApp, Teams or e-mail</small></span></button>
      <button type="button" role="menuitem" data-act="print">${I.print}<span>Report<small>Print or save as PDF, with the photos</small></span></button>
      <button type="button" role="menuitem" data-act="dup">${I.copy}<span>Duplicate<small>Same route, vehicle and links — new date</small></span></button>
      <button type="button" role="menuitem" data-act="maps">${I.map}<span>Directions<small>Open the route in Google Maps</small></span></button>
@@ -341,7 +526,7 @@ function paintEditor(){
    ${field('dlDriver','Driver',v.driver,'placeholder="Name"')}
    ${field('dlPhone','Driver phone',v.phone,'type="tel" inputmode="tel" placeholder="012-345 6789"')}
    <div class="dl-contact" id="dlContact" hidden><a class="dl-link-btn" data-c="tel" href="#">${I.call}<span>Call</span></a><a class="dl-link-btn wa" data-c="wa" href="#" target="_blank" rel="noopener">${I.chat}<span>WhatsApp</span></a></div>
-  </div><p class="dl-note">${I.shield}No identity-card numbers — the plate, the haulier and the driver's name and phone are enough.</p></div></div>`)}
+  </div>${d.id?`<div class="dl-dr-cta"><div><b>${d.driverLink&&d.driverLink.active?'The driver has a link':'Let the driver send the photos and times'}</b><span>${d.driverLink&&d.driverLink.active?'Only this delivery\'s photos and times — stop it any time.':'A link for the phone: only this delivery\'s photos and times, nothing else.'}</span></div><button type="button" class="dl-btn" data-act="driverlink">${I.driver}<span>${d.driverLink&&d.driverLink.active?'Driver link':'Send the driver a link'}</span></button></div>`:''}<p class="dl-note">${I.shield}No identity-card numbers — the plate, the haulier and the driver's name and phone are enough.</p></div></div>`)}
  ${panel('times',`<div class="dl-two dl-two-times"><div class="dl-panel"><div class="dl-panel-head"><div><h3>Times</h3><p>Filled from the photos when empty — or press Now.</p></div></div>
    <ol class="dl-timeline">${TIME_LABELS.map(([k,l],i)=>`<li><i>${i+1}</i><label class="dl-f"><span>${l}${whoTime(d,k)}</span><span class="dl-time-row"><input id="dlT_${k}" type="datetime-local" value="${esc((d.times||{})[k]||'')}"><button type="button" class="dl-btn dl-small" data-now="${k}">Now</button></span></label></li>`).join('')}</ol><div id="dlTimeWarn" class="dl-time-warn" role="status"></div></div>
   <div class="dl-panel"><div class="dl-panel-head"><div><h3>Waiting</h3><p>Worked out from the times, not from the haulier's claim.</p></div></div>
@@ -594,7 +779,46 @@ function whoShort(x){const c=x.createdBy||'',u=x.updatedBy||'',ed=x.updatedAt&&x
 function whoTitle(x){return [x.createdBy?'Created by '+x.createdBy+(x.createdAt?' · '+new Date(x.createdAt).toLocaleString('en-GB'):''):'',x.updatedBy?'Last change by '+x.updatedBy+(x.updatedAt?' · '+new Date(x.updatedAt).toLocaleString('en-GB'):'')+(x.lastChange?' ('+x.lastChange+')':''):''].filter(Boolean).join('\n')}
 function whoLine(d){if(!d.id)return '';const h=d.history||[],last=h[h.length-1]||{};
  return `<small class="dl-head-who">${d.createdBy?'Created by <b>'+esc(d.createdBy)+'</b>'+(d.createdAt?' · '+esc(ago(d.createdAt)):''):''}${d.updatedBy&&d.updatedAt!==d.createdAt?' · last change by <b>'+esc(d.updatedBy)+'</b> · '+esc(ago(d.updatedAt))+(last.what&&last.what!=='Saved'?' ('+esc(last.what)+')':''):''}</small>`}
-function whoTime(d,k){const b=(d.timesBy||{})[k];return b&&b.by&&(d.times||{})[k]?`<small class="dl-tby">${b.from==='photo'?'from the photo · ':''}by ${esc(b.by)}</small>`:''}
+function whoTime(d,k){const b=(d.timesBy||{})[k];const pend=(state.timesLoc||{})[k];
+ if(pend&&pend.wait)return `<small class="dl-tby"><span class="dl-loc-wait">Finding where you are…</span></small>`;
+ if(!(b&&b.by&&(d.times||{})[k]))return '';
+ return `<small class="dl-tby">${b.from==='photo'?'from the photo · ':b.how==='now'?'Now · ':''}by ${esc(b.by)}${b.at?' · '+esc(ago(b.at)):''}${locHtml(d,b,k)}</small>`}
+// 1C63: Now keeps where it was pressed — near the factory / the site (from the places chosen on Trip), with a map link
+const kmBetween=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lon-a.lon);const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+function placeOf(d,l){const near=[['from',d.fromGeo],['to',d.toGeo]].filter(([,g])=>g&&g.lat!=null&&g.lon!=null).map(([k,g])=>({k,name:g.name||(k==='from'?d.from:d.to)||(k==='from'?'the factory':'the site'),km:kmBetween(l,g)})).sort((a,b)=>a.km-b.km)[0];
+ const ll=`${(+l.lat).toFixed(5)}, ${(+l.lon).toFixed(5)}`;if(!near)return ll;
+ return near.km<1?`at ${near.name}`:`${near.km<10?near.km.toFixed(1):Math.round(near.km)} km from ${near.name}`}
+function locHtml(d,b,k){
+ if(b.loc&&b.loc.lat!=null)return ` · <a class="dl-loc" href="https://www.google.com/maps?q=${encodeURIComponent(b.loc.lat+','+b.loc.lon)}" target="_blank" rel="noopener" title="${b.loc.chosen?'Place picked by '+esc(b.locBy||b.by||'')+' (no location on the device)':'Where Now was pressed'+(b.loc.acc?' (± '+b.loc.acc+' m)':'')} — open the map">${I.pin||''}<span>${esc(placeOf(d,b.loc))}${b.loc.chosen?' (picked)':''}</span></a>`;
+ if(b.locNote)return ` · <span class="dl-loc off" title="No location was recorded">${esc(b.locNote)}</span>${k&&state.cur&&state.cur.id===d.id?` <button type="button" class="dl-linkbtn dl-setplace" data-setplace="${esc(k)}">Set the place</button>`:''}`;return ''}
+// 1C63: the GPS first; a computer without one (or a slow fix) is asked again the ordinary way (Wi-Fi / network)
+function whereNow(){return new Promise(res=>{
+ if(!navigator.geolocation)return res({note:'No location on this device'});
+ if(window.isSecureContext===false)return res({note:'No location (the page needs https)'});
+ let done=false;const fin=v=>{if(!done){done=true;res(v)}};const t=setTimeout(()=>fin({note:'No location (took too long)'}),20000);
+ const ok=p=>{clearTimeout(t);fin({lat:+p.coords.latitude.toFixed(6),lon:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy||0)})};
+ const why=e=>e&&e.code===1?'Location blocked in the browser':e&&e.code===3?'No location (took too long)':'This device could not find its location';
+ navigator.geolocation.getCurrentPosition(ok,e=>{if(e&&e.code===1){clearTimeout(t);return fin({note:why(e)})}
+  navigator.geolocation.getCurrentPosition(ok,e2=>{clearTimeout(t);fin({note:why(e2)})},{enableHighAccuracy:false,timeout:11000,maximumAge:600000})},
+  {enableHighAccuracy:true,timeout:7000,maximumAge:60000})})}
+// the place of a time without one: picked (at the factory / at the site) or asked again
+function placeDialog(k){const d=state.cur;const ops=[['from',d.fromGeo,d.from],['to',d.toGeo,d.to]].filter(([,g])=>g&&g.lat!=null);
+ const m=document.createElement('div');m.className='dl-ask';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','dlPlT');
+ const lab=(TIME_LABELS.find(x=>x[0]===k)||[k,k])[1];
+ m.innerHTML=`<div class="dl-ask-box dl-place-box"><div class="dl-ask-ico">${I.pin||''}</div><h3 id="dlPlT">Where was “${esc(lab)}”?</h3>
+  <p>This device did not give its location. Pick the place, or try again${/blocked/i.test(((d.timesBy||{})[k]||{}).locNote||'')?' after allowing Location for this site in the browser (the icon left of the address)':' — on a computer, turn on Location in Windows Settings → Privacy & security'}.</p>
+  <div class="dl-place-ops">${ops.map(([w,g,n])=>`<button type="button" class="dl-btn" data-pl="${w}">${I.pin||''}<span>At ${esc(g.name||n||(w==='from'?'the factory':'the site'))}</span></button>`).join('')}
+  <button type="button" class="dl-btn" data-pl="again">${I.cloud||''}<span>Try my location again</span></button></div>
+  ${ops.length?'':'<p class="dl-faint">Pick From and To on Trip &amp; vehicle to choose the factory or the site here.</p>'}
+  <div class="dl-ask-btns"><button type="button" class="dl-btn" data-pl="no">Cancel</button></div></div>`;
+ const was=document.activeElement,close=()=>{m.remove();document.removeEventListener('keydown',key,true);try{was&&was.focus()}catch(_){}};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();close()}};
+ m.addEventListener('click',async e=>{const b=e.target.closest('[data-pl]');if(!b){if(e.target===m)close();return}const w=b.dataset.pl;if(w==='no')return close();
+  state.timesLoc=state.timesLoc||{};
+  if(w==='again'){b.disabled=true;b.querySelector('span').textContent='Finding where you are…';const r=await whereNow();if(r.note){b.disabled=false;b.querySelector('span').textContent='Try my location again';toast(r.note,true);return}state.timesLoc[k]=r}
+  else{const g=w==='from'?d.fromGeo:d.toGeo;state.timesLoc[k]={lat:g.lat,lon:g.lon,acc:null,chosen:w}}
+  close();state.dirty=true;await save(true);paintEditor()});
+ document.addEventListener('keydown',key,true);app.append(m);(m.querySelector('[data-pl]')||m.querySelector('button')).focus()}
 // ── 1C63: the list of photos / documents can be changed for this delivery (and, by a manager, for all new ones) ──
 function goStage(st){
  state.tab='photos';$$('.dl-tabs [data-tab]',app).forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab==='photos')));$$('.dl-tabpanel',app).forEach(p=>p.hidden=p.id!=='dlPanel_photos');
@@ -647,7 +871,7 @@ function paintPhotos(){
   return `<div class="dl-step${done?' done':''}${s.required?'':' opt'}" data-step-row="${esc(s.key)}"><div class="dl-step-main"><i class="dl-step-n">${done?I.ok:(s.required?n:'+')}</i>
    <div class="dl-step-text"><b>${esc(s.label)}${s.required?'':'<em class="dl-opt">if needed</em>'}</b>${s.hint?`<span>${esc(s.hint)}</span>`:''}</div>
    <div class="dl-step-act"><label class="dl-btn dl-cam" title="Take a photo">${I.cam}<span>${done?'Add':'Take photo'}</span><input type="file" accept="image/*" capture="environment" data-step="${esc(s.key)}" hidden></label>
-   <label class="dl-icon-btn" title="Attach photos or a PDF" aria-label="Attach photos or a PDF — ${esc(s.label)}">${I.clipx}<input type="file" accept="image/*,application/pdf" multiple data-step="${esc(s.key)}" hidden></label></div></div>
+   <label class="dl-icon-btn" title="Attach proof — a photo (JPG, PNG…) or a PDF" aria-label="Attach a photo or a PDF — ${esc(s.label)}">${I.clipx}<input type="file" accept="image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp,.heic,.heif" multiple data-step="${esc(s.key)}" hidden></label></div></div>
    ${ps.length?`<div class="dl-thumbs">${ps.map(p=>thumb(d,p,s.key)).join('')}</div>`:''}${d.id?noteHtml(d,s):''}</div>`};
  // grouped by the stage of the delivery — the stage it is in now is marked
  const curStage=d.status==='Closed'?'Delivered':d.status;let n=0;
@@ -682,18 +906,61 @@ function printReport(){
  const win=window.open('','_blank');if(!win){toast('Allow pop-ups to print the report',true);return}
  const sn=d.stepNotes||{};
  const photos=steps.map(s=>{const ps=(d.photos||[]).filter(p=>p.step===s.key),note=(sn[s.key]||{}).text;if(!ps.length&&!note)return '';
-  return `<section class="st"><h3>${esc(s.label)}</h3>${note?`<p class="note">${esc(note).replace(/\n/g,'<br>')}<small> — ${esc((sn[s.key]||{}).by||'')}${(sn[s.key]||{}).at?', '+esc(when(sn[s.key].at)):''}</small></p>`:''}<div class="grid">${ps.map(p=>`<figure><img src="/api/deliveries/${d.id}/photo/${p.id}${p.type==='application/pdf'?'?thumb=1':''}"><figcaption>${esc(String(p.takenAt||'').replace('T',' ').slice(0,16))}</figcaption></figure>`).join('')}</div></section>`}).join('');
+  return `<section class="st"><h3>${esc(s.label)}</h3>${note?`<p class="note">${esc(note).replace(/\n/g,'<br>')}<small> — ${esc((sn[s.key]||{}).by||'')}${(sn[s.key]||{}).at?', '+esc(when(sn[s.key].at)):''}</small></p>`:''}<div class="grid">${ps.map(p=>`<figure><img class="ph" src="/api/deliveries/${d.id}/photo/${p.id}${p.type==='application/pdf'?'?thumb=1':''}"><figcaption>${p.takenAt?esc(when(p.takenAt)):''}${p.by?' · '+esc(p.by):''}</figcaption></figure>`).join('')}</div></section>`}).join('');
+ // 1C63: the report on BoilerMech paper — the logo, the route, two blocks, the times as a timeline (who, where), the
+ // photos by stage and the signatures; no browser header / footer (the page has no margin, the body has)
+ const tb=d.timesBy||{},me=(window.BM_CURRENT_USER||{}).displayName||'';
+ const fmtT=v=>{if(!v)return '';const t=new Date(v);return isNaN(t)?String(v).replace('T',' '):t.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+ const tl=TIME_LABELS.map(([k,l],i)=>{const v=(d.times||{})[k],b=tb[k]||{};const where=b.loc&&b.loc.lat!=null?placeOf(d,b.loc):b.locNote||'';
+  return `<li class="${v?'on':''}"><i>${i+1}</i><b>${esc(l)}</b><span>${v?esc(fmtT(v)):'—'}</span>${v&&b.by?`<small>${b.from==='photo'?'from the photo · ':b.how==='now'?'Now · ':''}${esc(b.by)}</small>`:''}${v&&where?`<small class="loc">${esc(where)}</small>`:''}</li>`}).join('');
+ const blk=(t,rs)=>{rs=rs.filter(r=>r[1]);return rs.length?`<div class="blk"><h4>${t}</h4><dl>${rs.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl></div>`:''};
+ const trip=blk('Trip',[['Date',d.date?fmtDate(d.date):''],['Request',L.tripLabel],['Work order',L.woNo],['Project',L.projectNo],['DO no.',L.doNo],['Cargo',d.cargo]]);
+ const veh=blk('Vehicle',[['Ordered',d.ordered],['Came',rows[9][1]],['Plate',v.plate],['Haulier',v.haulier],['Driver',[v.driver,v.phone].filter(Boolean).join(' · ')]]);
+ const rt=d.route||{},km=rt.km!=null?Math.round(rt.km)+' km':'';
+ const st=String(d.status||'');const stc={Delivered:'#0b9e86',Closed:'#64748b',Cancelled:'#dc2626','On the way':'#d97706',Loaded:'#4f46e5',Planned:'#475569'}[st]||'#475569';
  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.no)} delivery report</title><style>
-  body{font:12px/1.45 Inter,'Segoe UI',Arial,sans-serif;color:#111;margin:18mm}h1{font-size:20px;margin:0 0 2px}.sub{color:#555;margin:0 0 12px}
-  table{border-collapse:collapse;width:100%;margin:8px 0 12px}td{border:1px solid #ccc;padding:4px 7px;vertical-align:top}td:first-child{width:34%;color:#444;background:#f6f6f6}
-  .warn{border:1px solid #c33;background:#fdecec;padding:6px 9px;margin:8px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .st{margin:10px 0 4px;break-inside:avoid}.st h3{font-size:13px;margin:0 0 4px}.note{margin:0 0 6px;padding:6px 9px;border-left:3px solid #0b9e86;background:#f3faf8;font-size:12px}.note small{color:#666}
-  figure{margin:0;break-inside:avoid}img{width:100%;height:150px;object-fit:cover;border:1px solid #ddd}figcaption{font-size:10.5px;color:#444}
-  @media print{body{margin:10mm}}</style></head><body><h1>Delivery ${esc(d.no)}</h1><p class="sub">${esc(d.status)} · printed ${esc(new Date().toLocaleString())}</p>
+  @page{size:A4;margin:0}*{box-sizing:border-box}
+  body{font:11.5px/1.45 Inter,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:0;padding:14mm 14mm 18mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hd{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:3px solid #0b9e86}
+  .hd img{height:52px}.hd .t{flex:1}.hd .k{font-size:10px;font-weight:800;letter-spacing:.16em;color:#0b9e86;text-transform:uppercase}
+  .hd h1{font-size:24px;margin:2px 0 0;letter-spacing:-.01em}.hd .r{text-align:right;font-size:10.5px;color:#475569}
+  .pill{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;background:${stc}}
+  .route{display:flex;align-items:center;gap:12px;margin:14px 0 10px;padding:12px 14px;border-radius:10px;background:linear-gradient(90deg,#ecfdf7,#eef2ff)}
+  .route .p{flex:1;min-width:0}.route small{display:block;font-size:9.5px;font-weight:700;letter-spacing:.1em;color:#64748b;text-transform:uppercase}
+  .route b{font-size:13.5px}.route .ar{color:#0b9e86;font-size:20px;font-weight:300}.route .km{font-size:11px;color:#475569;text-align:center}
+  .warn{border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;padding:7px 10px;border-radius:8px;margin:8px 0;font-weight:600}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+  .blk{border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;break-inside:avoid}
+  h4{margin:0 0 6px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#4f46e5}
+  dl{display:grid;grid-template-columns:34% 1fr;gap:3px 10px;margin:0}dt{color:#64748b}dd{margin:0;font-weight:600}
+  .tl{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin:4px 0 0;padding:0;counter-reset:x}
+  .tl li{position:relative;padding:22px 6px 0;text-align:center;font-size:10.5px;color:#64748b}
+  .tl li::before{content:"";position:absolute;top:9px;left:0;right:0;height:2px;background:#e2e8f0}.tl li:first-child::before{left:50%}.tl li:last-child::before{right:50%}
+  .tl li.on::before{background:#0b9e86}.tl i{position:absolute;top:0;left:50%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid #cbd5e1;font:700 10px/16px Inter,Arial;color:#64748b}
+  .tl li.on i{background:#0b9e86;border-color:#0b9e86;color:#fff}.tl b{display:block;color:#0f172a;font-size:10.5px;margin:2px 0 1px}.tl span{display:block;font-weight:600;color:#0f172a}
+  .tl small{display:block;font-size:9.5px}.tl small.loc{color:#0b9e86}
+  .wait{margin:8px 0 0;font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 10px}
+  .sec{margin:16px 0 6px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#0b9e86;border-bottom:1px solid #e2e8f0;padding-bottom:4px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .st{margin:10px 0 4px;break-inside:avoid}.st h3{font-size:12px;margin:0 0 5px}.note{margin:0 0 6px;padding:6px 9px;border-left:3px solid #0b9e86;background:#f0fdf9;font-size:11px}.note small{color:#64748b}
+  figure{margin:0;break-inside:avoid}img.ph{width:100%;height:140px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0}figcaption{font-size:9.5px;color:#64748b;margin-top:2px}
+  .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px;break-inside:avoid}.sign div{border-top:1px solid #94a3b8;padding-top:5px;font-size:10px;color:#64748b;height:52px}
+  .sign b{display:block;color:#0f172a;font-size:10.5px}
+  .ft{position:fixed;left:14mm;right:14mm;bottom:7mm;display:flex;justify-content:space-between;font-size:9px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:4px}
+  @media screen{body{max-width:210mm;margin:0 auto;box-shadow:0 0 0 1px #e2e8f0}}
+ </style></head><body>
+  <header class="hd"><img src="${location.origin}/boilermech_energy_logo.png" alt="BoilerMech"><div class="t"><div class="k">Delivery report</div><h1>${esc(d.no)}</h1><span class="pill">${esc(st)}</span></div>
+   <div class="r">${d.date?'Delivery date <b>'+esc(fmtDate(d.date))+'</b><br>':''}Printed ${esc(new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${me?'<br>by '+esc(me):''}</div></header>
+  <div class="route"><div class="p"><small>From</small><b>${esc(d.from||'—')}</b></div><div><div class="ar">→</div>${km?`<div class="km">${esc(km)}</div>`:''}</div><div class="p" style="text-align:right"><small>To</small><b>${esc(d.to||'—')}</b></div></div>
   ${d.mismatch?`<div class="warn">Vehicle not as ordered — ${esc(d.mismatch)}</div>`:''}
-  <table>${rows.filter(r=>r[1]).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>
-  <table>${times.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1]||'—')}</td></tr>`).join('')}${w.chargeableHours?`<tr><td>Waiting over the free hours</td><td>${esc(w.chargeableHours)} h (free ${esc(w.freeHours)} h at each place)</td></tr>`:''}</table>
-  ${photos}<script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
+  <div class="two">${trip}${veh}</div>
+  <div class="sec">Times</div><ol class="tl">${tl}</ol>
+  ${w.chargeableHours?`<div class="wait">Waiting over the free hours: <b>${esc(w.chargeableHours)} h</b> (free ${esc(w.freeHours)} h at each place)</div>`:''}
+  ${photos?`<div class="sec">Photos and documents</div>${photos}`:''}
+  ${d.notes?`<div class="sec">Notes</div><p>${esc(d.notes).replace(/\n/g,'<br>')}</p>`:''}
+  <div class="sign"><div><b>Driver</b>${esc(v.driver||'')}</div><div><b>Received at site</b>Name, signature and stamp</div><div><b>BoilerMech</b>Name and signature</div></div>
+  <div class="ft"><span>BoilerMech · Delivery ${esc(d.no)}</span><span>${esc([d.from,d.to].filter(Boolean).join(' → '))}</span></div>
+  <script>window.onload=()=>setTimeout(()=>print(),500)<\/script></body></html>`);
  win.document.close();
 }
 function toast(msg,bad){let t=$('.dl-toast',app);if(!t){t=document.createElement('div');t.className='dl-toast';t.setAttribute('role','status');app.append(t)}
@@ -728,13 +995,22 @@ function bind(){
   if(a0&&a0.dataset.act==='list-reset'){const src=(state.options&&(state.options.teamSteps||state.options.builtInSteps))||[];state.listEdit=src.map(s=>Object.assign({},s));paintPhotos();toast('The standard list is loaded — press Save the list to use it');return}
   const na=e.target.closest('[data-note-add]');if(na){const k=na.dataset.noteAdd;state.noteOpen[k]=true;paintPhotos();$(`[data-note="${k}"]`,app)?.focus();return}
   const ph=e.target.closest('[data-photo]');if(ph&&state.cur&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.button===0){e.preventDefault();viewer(ph.dataset.photo);return}
-  const a=e.target.closest('[data-act],[data-open],[data-now],[data-read],[data-del]');if(!a)return;
+  const a=e.target.closest('[data-act],[data-open],[data-now],[data-read],[data-del],[data-setplace]');if(!a)return;
   if(a.dataset.open){open(a.dataset.open);return}
-  if(a.dataset.now){const el=$('#dlT_'+a.dataset.now,app);const n=new Date(),p=x=>String(x).padStart(2,'0');
-   el.value=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}T${p(n.getHours())}:${p(n.getMinutes())}`;state.dirty=true;paintTimeChecks();if(state.cur.id)save(true);return}
+  if(a.dataset.now){const k=a.dataset.now;const el=$('#dlT_'+k,app);const n=new Date(),p=x=>String(x).padStart(2,'0');
+   el.value=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}T${p(n.getHours())}:${p(n.getMinutes())}`;state.dirty=true;paintTimeChecks();
+   // 1C63: where it was pressed (the phone asks once); the time is kept even without a location
+   state.timesLoc=state.timesLoc||{};state.timesLoc[k]={wait:true};const lab=el.closest('.dl-f')?.querySelector('span');
+   const paintLab=()=>{if(lab){lab.querySelector('.dl-tby')?.remove();const tmp=document.createElement('div');tmp.innerHTML=whoTime({...state.cur,times:{...(state.cur.times||{}),[k]:el.value},timesBy:{...(state.cur.timesBy||{}),[k]:{by:(window.BM_CURRENT_USER||{}).displayName||'you',how:'now',...(state.timesLoc[k].lat!=null?{loc:state.timesLoc[k]}:state.timesLoc[k].note?{locNote:state.timesLoc[k].note}:{})}}},k);if(tmp.firstElementChild)lab.append(tmp.firstElementChild)}};
+   paintLab();a.disabled=true;
+   const where=await whereNow();a.disabled=false;state.timesLoc[k]=where;paintLab();
+   if(state.cur.id)save(true);return}
+  if(a.dataset.setplace){placeDialog(a.dataset.setplace);return}
   if(a.dataset.read){aiRead(state.cur.id,a.dataset.read,false);return}
   if(a.dataset.del){if(!(await confirmRemove()))return;try{const j=await post('/api/deliveries/'+state.cur.id+'/photo/'+a.dataset.del+'/delete');state.cur=merge(j.delivery);paintEditor()}catch(err){toast(err.message,true)}return}
   const act=a.dataset.act;
+  if(act==='numbering'){numberDialog();return}
+  if(act==='driverlink'){const c=state.cur;if(c&&c.id&&c.driverLink&&c.driverLink.active){try{const j=await api('/api/deliveries/'+c.id);if(state.cur===c||state.cur.id===c.id)applyLive(j.delivery,false)}catch(_){}}driverLinkDialog();return}
   if(act==='new'){state.cur=blank();state.full=null;state.dirty=false;state.tab='details';paintEditor();loadLinks();return}
   if(act==='back'){if(!(await leaveEditor()))return;state.cur=null;state.dirty=false;state.tab='';paintList();loadList();try{history.replaceState(null,'','#delivery')}catch(_){}try{app.scrollIntoView({block:'start'})}catch(_){}return}
   if(act==='menu'){openMenu(a);return}
@@ -803,5 +1079,25 @@ async function go(msg){
  if(msg.tripId){const t=state.trips.find(x=>x.id===msg.tripId);if(t){b.links=Object.assign(b.links,{tripId:t.id,tripLabel:tripLabel(t),projectNo:t.project||''});b.from=t.origin||'';b.to=t.destination||'';b.ordered=tripOrdered(t);if(t.originGeo&&t.destinationGeo){b.fromGeo=t.originGeo;b.toGeo=t.destinationGeo;b.route=t.route||null}}}
  state.cur=b;state.tab='details';paintEditor();
 }
-root.BMDeliveries={mount,go,refresh(){if(!state.cur)loadList()},exportCsv(){if(!state.list.length){toast('No delivery to export',true);return}downloadCsv()},_shrink:shrink};
+// 1C63: what this page shows, for the chat (Ollie) — the delivery that is open, or the list as filtered
+function context(){
+ const d=state.cur;
+ if(d){const v=d.vehicle||{},L=d.links||{},ck=d.checklist||{},w=d.waiting||{},tb=d.timesBy||{},names={};for(const x of stepsOf(d))names[x.key]=x.label;
+  const photos={};for(const p of d.photos||[]){const k=names[p.step]||p.step;photos[k]=(photos[k]||0)+1}
+  const notes={};for(const [k,x] of Object.entries(d.stepNotes||{}))if(x&&x.text)notes[names[k]||k]=String(x.text).slice(0,300);
+  return {label:'Delivery '+(d.no||'(new)')+(d.status?' · '+d.status:''),facts:{page:'Deliveries',openDelivery:{
+   no:d.no||null,unsaved:!d.id||!!state.dirty,status:d.status,date:d.date||'',from:d.from||'',to:d.to||'',roadKm:(d.route||{}).km??null,lorryMinutes:(d.route||{}).lorryMin??null,
+   cargo:d.cargo||'',vehicleOrdered:d.ordered||'',vehicleThatCame:{type:v.type||'',feet:v.feet||null,tonnes:v.tonnes||null,plate:v.plate||'',haulier:v.haulier||'',driver:v.driver||''},
+   notAsOrdered:d.mismatch||null,doNo:L.doNo||'',projectNo:L.projectNo||'',workOrder:L.woNo||'',request:L.tripLabel||'',
+   times:Object.fromEntries(TIME_LABELS.map(([k,l])=>[l,(d.times||{})[k]?{at:String(d.times[k]).replace('T',' '),by:(tb[k]||{}).by||'',how:(tb[k]||{}).from==='photo'?'from the photo':(tb[k]||{}).how||'',place:(tb[k]||{}).loc&&(tb[k]||{}).loc.lat!=null?placeOf(d,tb[k].loc):((tb[k]||{}).locNote||'')}:null])),
+   waitingOverFreeHours:w.chargeableHours||0,freeHours:w.freeHours??d.freeHours??null,
+   photos:{needed:ck.total||0,done:ck.done||0,missing:ck.missing||[],byItem:photos},notesOnPhotos:notes,notes:String(d.notes||'').slice(0,600),
+   driverLink:d.driverLink&&d.driverLink.active?{on:true,madeBy:d.driverLink.by,until:d.driverLink.expiresAt,lastOpened:d.driverLink.lastUsedAt||null}:{on:false},
+   createdBy:d.createdBy||'',lastChangeBy:d.updatedBy||'',history:(d.history||[]).slice(-8).map(h=>({at:String(h.at||'').slice(0,16).replace('T',' '),by:h.by,what:h.what}))}}}}
+ const rows=visibleRows();const n=k=>state.list.filter(x=>x.status===k).length;
+ return {label:'Deliveries · list',facts:{page:'Deliveries',list:{shown:rows.length,all:state.list.length,search:state.filter||'',show:state.group,period:state.when,sort:state.sort,
+  counts:{planned:n('Planned'),atFactory:n('At factory'),loaded:n('Loaded'),onTheWay:n('On the way'),atSite:n('At site'),delivered:n('Delivered'),closed:n('Closed'),cancelled:n('Cancelled')},
+  deliveries:rows.slice(0,30).map(x=>({no:x.no,status:x.status,date:x.date,from:x.from,to:x.to,km:x.km==null?null:Math.round(x.km),plate:x.plate,haulier:x.haulier,doNo:x.doNo,projectNo:x.projectNo,workOrder:x.woNo,
+   photos:((x.checklist||{}).done||0)+' of '+((x.checklist||{}).total||0),signedPOD:!!x.pod,notAsOrdered:x.mismatch||null,waitingHoursCharged:x.chargeableHours||0,lastChange:x.lastChange,by:x.updatedBy}))}}}}
+root.BMDeliveries={mount,go,context:()=>app?context():null,refresh(){if(!state.cur)loadList()},exportCsv(){if(!state.list.length){toast('No delivery to export',true);return}downloadCsv()},_shrink:shrink};
 })(window);

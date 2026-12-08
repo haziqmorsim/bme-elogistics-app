@@ -12,13 +12,13 @@ root.innerHTML='<div id="dlApp"></div>';
 const anchor=$('workOrderView')||$('requestView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#deliveryView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-delivery-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C63';let loading=null;
+const V='1C63',B='&b=9';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
-  const l=document.createElement('link');l.rel='stylesheet';l.href='deliveries.css?v='+V;document.head.append(l);
+  const l=document.createElement('link');l.rel='stylesheet';l.href='deliveries.css?v='+V+B;document.head.append(l);
   const need=window.BMLorry?[]:['bm_lorry.js?v=1C59'];
-  const files=need.concat(['deliveries.js?v='+V]);let i=0;
+  const files=need.concat(['deliveries.js?v='+V+B]);let i=0;
   const next=()=>{if(i>=files.length){try{window.BMDeliveries.mount($('dlApp'));resolve()}catch(e){reject(e)}return}
    const s=document.createElement('script');s.src=files[i++];s.async=false;s.onload=next;
    s.onerror=()=>{loading=null;reject(new Error('The Deliveries page could not load — check the connection and try again'))};document.body.append(s)};
@@ -51,8 +51,12 @@ window.BMDeliveryView={show,hide,go};
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-wo-delivery],[data-trip-delivery]');if(!b)return;e.preventDefault();
  go(b.dataset.woDelivery!==undefined?{woNo:b.dataset.woDelivery}:{tripId:b.dataset.tripDelivery,woNo:b.dataset.woNo||''})});
 // 1C61: a link #delivery/<id> (Copy link, Share) opens that delivery — when the page loads, and when the link is pasted into a page already open
-window.addEventListener('hashchange',fromHash);
-function fromHash(){if(btn.hidden||btn.disabled)return;const m=/^#delivery\/([a-f0-9-]{36})$/i.exec(location.hash);if(m)go({id:m[1]});else if(/^#delivery/.test(location.hash))show()}
+window.addEventListener('hashchange',()=>fromHash());
+// 1C63: a link (#delivery/<id>) waits for the sign-in and the page rights to arrive (up to 20 s) — it no longer gives up
+// when the Deliveries button is not there yet
+function fromHash(tries=0){if(!/^#delivery/.test(location.hash))return;
+ if(btn.hidden||btn.disabled||btn.classList.contains('bm-access-denied')||document.body.classList.contains('bm-nav-permissions-pending')){if(tries<50)setTimeout(()=>fromHash(tries+1),400);return}
+ const m=/^#delivery\/([a-f0-9-]{36})$/i.exec(location.hash);if(m)go({id:m[1]});else show()}
 // on load: after the hub has started (it opens Journey first), as the Approvals bell does with its links
 if(/^#delivery/.test(location.hash)){const ready=()=>setTimeout(fromHash,500);if(document.body.classList.contains('bm-boot-ready'))ready();
  else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},300);setTimeout(()=>{clearInterval(t);if(root.classList.contains('hide'))fromHash()},12000)}}

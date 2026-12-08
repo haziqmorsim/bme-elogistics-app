@@ -343,3 +343,99 @@ html[data-theme="dark"] .wo-app{--goodInk:#3ddc97;--indigoInk:#9db3ff;--warnInk:
  .wo-c-proj{display:none}
  .wo-ib{width:38px;height:38px}
 }
+
+/* ───────── 1C63 · colour: Work Orders is indigo / violet, a colour for each number and each part of the form ───────── */
+.wo-app{--c-indigo:#5b5bf0;--c-violet:#8b5cf6;--c-teal:#0b9e86;--c-amber:#d98a0b;--c-sky:#0ea5e9;--c-rose:#e0456b;--c-green:#10935a}
+html[data-theme="dark"] .wo-app{--c-indigo:#8f8dff;--c-violet:#b794ff;--c-teal:#2ee6c5;--c-amber:#f5b84b;--c-sky:#5ccbf5;--c-rose:#ff7d9c;--c-green:#3ddc97}
+.wo-hero{border:1px solid color-mix(in srgb,var(--c-indigo) 24%,var(--line))!important;
+ background:radial-gradient(120% 150% at 0% 0%,color-mix(in srgb,var(--c-indigo) 17%,transparent),transparent 55%),radial-gradient(100% 160% at 100% 0%,color-mix(in srgb,var(--c-violet) 15%,transparent),transparent 60%),radial-gradient(80% 120% at 60% 100%,color-mix(in srgb,var(--c-sky) 10%,transparent),transparent 65%),var(--panel)!important}
+.wo-hero h1 em{background:linear-gradient(90deg,var(--c-indigo),var(--c-violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.wo-eyebrow{color:var(--c-indigo)!important}
+.wo-btn.primary{background:linear-gradient(135deg,var(--c-indigo),var(--c-violet))!important;border-color:transparent!important;color:#fff!important}
+
+.wo-row-head{background:linear-gradient(90deg,color-mix(in srgb,var(--c-indigo) 10%,var(--panel2)),color-mix(in srgb,var(--c-violet) 8%,var(--panel2)));border-radius:10px;color:color-mix(in srgb,var(--c-indigo) 70%,var(--ink))!important;border-bottom:0!important}
+.wo-card:hover{background:color-mix(in srgb,var(--c-indigo) 6%,var(--panel))!important}
+.wo-card .wo-no{color:var(--c-indigo)!important}
+.wo-seg button.on{color:var(--c-indigo)!important;box-shadow:0 1px 2px rgba(11,19,32,.12),inset 0 -2px 0 var(--c-indigo)!important}
+.wo-block{--k:var(--c-indigo);position:relative;background:linear-gradient(90deg,color-mix(in srgb,var(--k) 6%,var(--panel2)),var(--panel2) 40%)!important}
+.wo-block>legend,.wo-block-head h3,.wo-block-head h4,.wo-block-head b{color:var(--k)!important}
+.wo-block.order{--k:var(--c-indigo)}.wo-blocks>.wo-block:nth-child(2n+1):not(.order){--k:var(--c-teal)}.wo-blocks>.wo-block:nth-child(2n):not(.order){--k:var(--c-sky)}
+.wo-block.wide{--k:var(--c-violet)}.wo-block.wide+.wo-block,.wo-terms{--k:var(--c-amber)}
+.wo-detail{position:relative}
+.wo-detail::before{content:"";position:absolute;top:-1px;left:24px;width:56px;height:3px;border-radius:0 0 3px 3px;background:var(--c-indigo);pointer-events:none}
+.wo-item-no{background:color-mix(in srgb,var(--c-indigo) 15%,var(--panel3))!important;color:var(--c-indigo)!important}
+/* 1C63 · the work order list fits its space too (menu open or folded): columns step aside, the actions stay */
+.wo-cards{container-type:inline-size;container-name:wolist}
+@container wolist (max-width:1100px){
+ .wo-row-head,.wo-card{grid-template-columns:minmax(108px,.9fr) minmax(170px,2fr) minmax(110px,1fr) minmax(100px,.9fr) minmax(120px,1fr) 146px}
+ .wo-row-head>:nth-child(3),.wo-c-proj{display:none}}
+@container wolist (max-width:900px){
+ .wo-row-head,.wo-card{grid-template-columns:minmax(104px,.9fr) minmax(160px,2fr) minmax(100px,1fr) minmax(100px,.9fr) 142px}
+ .wo-row-head>:nth-child(6),.wo-c-who{display:none}}
+@container wolist (max-width:700px){
+ .wo-row-head{display:none}
+ .wo-card{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"no tot" "sup sup" "st st" "who act";gap:6px 10px;padding:12px 12px 10px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+ .wo-cards{gap:10px}.wo-c-no{grid-area:no}.wo-c-sup{grid-area:sup}.wo-c-st{grid-area:st}.wo-c-tot{grid-area:tot}.wo-c-who{display:flex!important;grid-area:who;align-self:end}.wo-c-act{grid-area:act;align-self:end}}
+
+/* 1C63b · the numbers at the top as one tidy strip: a coloured dot and label, the number large, thin dividers */
+html body .wo-app .wo-kpis{display:flex!important;align-items:stretch;gap:0!important;padding:4px;border-radius:16px;background:color-mix(in srgb,var(--panel) 70%,transparent);border:1px solid var(--line2);box-shadow:var(--hl,none)}
+html body .wo-app .wo-kpi{--k:var(--c-indigo);flex:1 1 0;min-width:112px;padding:9px 16px!important;border:0!important;border-radius:12px!important;background:transparent!important;display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:2px;position:relative}
+html body .wo-app .wo-kpi+.wo-kpi::after{content:"";position:absolute;left:0;top:12px;bottom:12px;width:1px;background:var(--line2)}
+html body .wo-app .wo-kpi:nth-child(2){--k:var(--c-green)}html body .wo-app .wo-kpi:nth-child(3){--k:var(--c-amber)}
+html body .wo-app .wo-kpi span{display:flex;align-items:center;gap:6px;font-size:11.5px!important;font-weight:600;color:var(--muted)!important;white-space:nowrap}
+html body .wo-app .wo-kpi span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--k);box-shadow:0 0 0 3px color-mix(in srgb,var(--k) 22%,transparent);flex:none}
+html body .wo-app .wo-kpi b{font-size:22px!important;line-height:1.15;font-weight:750;letter-spacing:-.02em;color:var(--ink)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-app .wo-btn.primary{background:linear-gradient(135deg,var(--c-indigo),var(--c-violet))!important;border:0!important;color:#fff!important;box-shadow:0 8px 22px -10px var(--c-indigo)!important;font-weight:700}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-app .wo-btn.primary:hover{filter:brightness(1.06)}
+html body .wo-app .wo-hero .wo-btn:not(.primary){background:color-mix(in srgb,var(--panel) 80%,transparent)!important}
+@media (max-width:820px){html body .wo-app .wo-kpi{min-width:0;padding:8px 10px!important}html body .wo-app .wo-kpi b{font-size:18px!important}html body .wo-app .wo-kpi span{white-space:normal}}
+
+/* 1C63b · the head: the title on the left, the numbers on the right, the buttons in one row under them */
+@media (min-width:981px){
+ html body .wo-app .wo-hero{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"text nums" "btns btns";align-items:center;gap:16px 28px!important}
+ html body .wo-app .wo-hero>div:first-child{grid-area:text;min-width:0}
+ html body .wo-app .wo-hero-side{display:contents!important}
+ html body .wo-app .wo-kpis{grid-area:nums;justify-self:end}
+ html body .wo-app .wo-hero-btns{grid-area:btns;justify-content:flex-end!important;padding-top:14px;border-top:1px solid var(--line)}
+ html body .wo-app .wo-kpi{flex:0 0 auto!important;min-width:128px}
+}
+/* 1C63b · check the items read from a file before they go in */
+.wo-imp-ov .wo-sheet{width:min(1040px,96vw)!important;max-width:none!important;max-height:min(88vh,900px)}
+.wo-imp-ov .wo-sheet-body{overflow:auto}
+.wo-imp-lead{font-size:13px;color:var(--muted);margin:0 0 10px}
+.wo-imp-warn{display:inline-flex;align-items:center;gap:5px;color:var(--warn);font-weight:600}
+.wo-imp-table{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.wo-imp-row{display:grid;grid-template-columns:34px 46px minmax(220px,1fr) 78px 74px 108px 108px;gap:8px;align-items:start;padding:8px 10px;border-top:1px solid var(--line);background:var(--panel)}
+.wo-imp-row.head{border-top:0;background:color-mix(in srgb,var(--c-indigo,#5b5bf0) 9%,var(--panel2));font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);align-items:center}
+.wo-imp-row .r{text-align:right;justify-self:stretch}
+.wo-imp-row.warn{background:color-mix(in srgb,var(--warn) 9%,var(--panel));box-shadow:inset 3px 0 0 var(--warn)}
+.wo-imp-row.off{opacity:.45}.wo-imp-row.off textarea{text-decoration:line-through}
+.wo-imp-tick{display:grid;place-items:center;height:34px}.wo-imp-tick input{width:18px;height:18px;accent-color:var(--c-indigo,#5b5bf0)}
+.wo-imp-no{height:34px;display:flex;align-items:center;font-size:12.5px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.wo-imp-row textarea,.wo-imp-row input:not([type=checkbox]){width:100%;min-width:0;padding:7px 9px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;line-height:1.35}
+.wo-imp-row textarea{resize:vertical;min-height:34px}
+.wo-imp-row input.r{font-variant-numeric:tabular-nums}.wo-imp-row input.bad{border-color:var(--bad)}
+.wo-imp-row :is(textarea,input):focus{outline:none;border-color:var(--c-indigo,#5b5bf0);box-shadow:0 0 0 3px color-mix(in srgb,var(--c-indigo,#5b5bf0) 20%,transparent)}
+.wo-imp-amt{height:34px;display:flex;align-items:center;justify-content:flex-end;font-weight:650;font-variant-numeric:tabular-nums}
+.wo-imp-sum{margin-right:auto;font-size:13px;color:var(--muted)}.wo-imp-sum b{color:var(--ink)}
+.wo-imp-sum .ok{display:inline-flex;align-items:center;gap:4px;color:var(--good);font-weight:650}.wo-imp-sum .bad{color:var(--warn);font-weight:650}
+@media (max-width:760px){
+ .wo-imp-row.head{display:none}
+ .wo-imp-row{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"t d d d" "t q u p" "t n n a"}
+ .wo-imp-tick{grid-area:t}.wo-imp-row textarea{grid-area:d}.wo-imp-row [data-f=qty]{grid-area:q}.wo-imp-row [data-f=uom]{grid-area:u}.wo-imp-row [data-f=unitPrice]{grid-area:p}
+ .wo-imp-no{grid-area:n;height:auto}.wo-imp-amt{grid-area:a;height:auto}
+ .wo-imp-row :is(textarea,input){font-size:16px}
+ .wo-imp-ov .wo-sheet-foot{flex-wrap:wrap}.wo-imp-sum{flex-basis:100%}
+}
+.wo-imp-ov .wo-sheet{--warn:#a86a12;--good:#10935a;--c-indigo:#5b5bf0;--c-violet:#8b5cf6}
+html[data-theme="dark"] .wo-imp-ov .wo-sheet{--warn:#f5b84b;--good:#3ddc97;--c-indigo:#8f8dff;--c-violet:#b794ff}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-overlay .wo-btn.primary{background:linear-gradient(135deg,var(--c-indigo,#5b5bf0),var(--c-violet,#8b5cf6))!important;border:0!important;color:#fff!important}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-overlay .wo-btn.primary:disabled{opacity:.45}
+html body .wo-app:has(.wo-body.detail-open) :is(.wo-hero,.wo-banner){display:none!important}
+
+.wo-block::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--k);pointer-events:none}
+/* 1C63 · dark mode: the filled buttons are deep (not pastel) — calm on a dark page, white text stays clear (≥ 6:1) */
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-app .wo-btn.primary,
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-overlay .wo-btn.primary{background:linear-gradient(135deg,#4f46e5,#6d3fd6)!important;color:#fff!important;box-shadow:0 6px 16px -10px rgba(79,70,229,.7)!important}
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-app .wo-btn.primary:hover,
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-overlay .wo-btn.primary:hover{background:linear-gradient(135deg,#5a52ee,#7a4be3)!important}

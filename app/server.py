@@ -1058,6 +1058,15 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             print('Notification deferred:',type(exc).__name__);return {'stage':stage,'recipients':[],'mail':False,'mailto':'','error':'Notification could not be recorded'}
 
+    def log_message(self, format, *args):
+        # 1C63: a driver link's key never goes into the server log
+        try:
+            msg=format%args
+        except Exception:
+            msg=format
+        msg=re.sub(r'(/(?:api/)?driver/)[A-Za-z0-9_-]{20,}',r'\1•••',msg)
+        _sys.stderr.write('%s - - [%s] %s\n'%(self.address_string(),self.log_date_time_string(),msg))
+
     def respond(self, status, payload):
         if status==200 and isinstance(payload,dict) and isinstance(payload.get('record'),dict) and str(getattr(self,'path','')).startswith('/api/invoice-verification'):
             try:payload['record']=verification.annotate_blockers(payload['record'])
@@ -1478,8 +1487,96 @@ class Handler(SimpleHTTPRequestHandler):
         try:return self.respond(200,quotation_board.delete_doc(m.group(1),actor=self._current_user()))
         except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc)})
         except KeyError as exc:return self.respond(404,{'error':str(exc)})
+    # 1C63 · the driver link: one delivery's photos and times, without an account, nothing else of the system
+    _DRIVER_FILES={'/driver.js':('driver.js','application/javascript; charset=utf-8'),'/driver.css':('driver.css','text/css; charset=utf-8')}
+    def _driver(self,method,url):
+        """True when this request was the driver page's (answered here, before the sign-in gate)."""
+        if not (url.startswith('/driver/') or url.startswith('/api/driver/') or url in self._DRIVER_FILES):return False
+        import deliveries
+        # 1C63: the phone is known by a random key in a cookie of its own; a link works on the first phone that opens it
+        from http.cookies import SimpleCookie
+        jar=SimpleCookie()
+        try:jar.load(self.headers.get('Cookie','') or '')
+        except Exception:pass
+        device=jar['bm_drv'].value if 'bm_drv' in jar else ''
+        new_device=None
+        ua=self.headers.get('User-Agent','')[:300]
+        def staff():
+            try:return bool(self._current_user())
+            except Exception:return False
+        def plain(code,body,kind):
+            self.send_response(code);self._bm_no_cache_sent=True
+            if new_device:
+                https=(self.headers.get('X-Forwarded-Proto','').split(',')[0].strip()=='https' and TRUST_PROXY) or os.environ.get('BM_SECURE_COOKIES')=='1'
+                self.send_header('Set-Cookie','bm_drv=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s'%(new_device,100*86400,'; Secure' if https else ''))
+            self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)))
+            self.send_header('Cache-Control','no-store');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Robots-Tag','noindex, nofollow')
+            self.send_header('X-Frame-Options','DENY');self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers();self.wfile.write(body)
+        web=Path(__file__).resolve().parent/'web'
+        if method=='GET' and url in self._DRIVER_FILES:
+            f,kind=self._DRIVER_FILES[url]
+            try:return plain(200,(web/f).read_bytes(),kind) or True
+            except OSError:return self.respond(404,{'error':'Not found'}) or True
+        m=re.fullmatch(r'/driver/([A-Za-z0-9_-]{30,64})/?',url)
+        if m and method=='GET':
+            if not re.fullmatch(r'[A-Za-z0-9_-]{30,64}',device or ''):
+                import secrets as _secrets
+                new_device=_secrets.token_urlsafe(32)
+            try:return plain(200,(web/'driver.html').read_bytes(),'text/html; charset=utf-8') or True
+            except OSError:return self.respond(404,{'error':'Not found'}) or True
+        m=re.fullmatch(r'/api/driver/([A-Za-z0-9_-]{30,64})(/.*)?',url)
+        if not m:return self.respond(404,{'error':'Not found'}) or True
+        tok,rest=m.group(1),m.group(2) or ''
+        stopped={'error':'This link is no longer active — ask BoilerMech for a new one.','stopped':True}
+        # a signed-in BoilerMech person sees the page as the driver does, without taking the phone's place, and sends nothing
+        # 1C63: the link itself always asks the name and phone number — also in a browser signed in to BoilerMech (the
+        # office may open it on the driver's phone or hand it on); only "See what the driver sees" (…?preview=1) previews
+        preview=staff() and (parse_qs(urlsplit(self.path).query).get('preview') or [''])[0]=='1'
+        if preview and method=='POST':return self.respond(403,{'error':'This is a preview of what the driver sees — nothing is sent from here.','preview':True}) or True
+        try:
+            if method=='GET' and rest=='':
+                live=(parse_qs(urlsplit(self.path).query).get('live') or [''])[0]=='1'
+                return self.respond(200,deliveries.driver_view(tok,device,ua,preview,touch=not live)) or True
+            if method=='GET' and rest=='/probe.css':   # 1C63: the office page checks that this server opens the link (no data)
+                deliveries.driver_probe(tok);plain(200,b'/* ok */','text/css; charset=utf-8');return True
+            pm=re.fullmatch(r'/photo/([a-f0-9]{12})',rest)
+            if method=='GET' and pm:
+                q=parse_qs(urlsplit(self.path).query)
+                meta,kind,blob=deliveries.driver_photo_bytes(tok,pm.group(1),thumb=(q.get('thumb') or [''])[0]=='1',device=device,ua=ua,preview=preview)
+                plain(200,blob,kind);return True
+            if method=='POST' and rest=='/photo':
+                n=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<n<=deliveries.MAX_FILE:return self.respond(413,{'error':'A photo or PDF must be under 8 MB'}) or True
+                hd=lambda k:unquote(self.headers.get(k,'') or '')
+                return self.respond(200,deliveries.driver_photo(tok,self.rfile.read(n),hd('X-Step'),hd('X-Original-Filename'),hd('X-Taken-At'),self._base_url(),device,ua)) or True
+            dm=re.fullmatch(r'/photo/([a-f0-9]{12})/delete',rest)
+            if method=='POST' and dm:return self.respond(200,deliveries.driver_remove(tok,dm.group(1),device,ua)) or True
+            if method=='POST' and rest=='/sign-in':
+                req=self._json_body(2000)
+                return self.respond(200,deliveries.driver_sign_in(tok,str(req.get('name') or ''),str(req.get('phone') or ''),device,ua)) or True
+            if method=='POST' and rest=='/time':
+                req=self._json_body(4000)
+                return self.respond(200,deliveries.driver_time(tok,str(req.get('key') or ''),req.get('value'),req.get('loc'),self._base_url(),device,ua)) or True
+            return self.respond(404,{'error':'Not found'}) or True
+        except deliveries.LinkOtherPhone as exc:
+            if str(exc)=='nocookie':return self.respond(403,{'error':'This page needs cookies to know your phone — allow cookies for this site, then open the link again.','otherPhone':True,'cookies':True}) or True
+            return self.respond(403,{'error':'This link is already in use on another phone. Only the driver it was sent to can use it.','otherPhone':True}) or True
+        except deliveries.LinkNeedsSignIn:
+            return self.respond(401,{'error':'Type your name and phone number to open this delivery.','signIn':True}) or True
+        except deliveries.LinkSignInLocked:
+            return self.respond(429,{'error':'Too many wrong numbers. Wait 15 minutes, or ask BoilerMech to send the link again.','locked':True}) or True
+        except deliveries.LinkStopped:
+            if rest=='/probe.css':plain(410,b'/* stopped */','text/css; charset=utf-8');return True
+            return self.respond(410,stopped) or True
+        except PermissionError as exc:return self.respond(403,{'error':str(exc)[:200]}) or True
+        except KeyError:return self.respond(404,{'error':'Not found'}) or True
+        except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]}) or True
+        except deliveries.Conflict as exc:return self.respond(409,{'error':str(exc)[:200]}) or True
+
     def do_GET(self):
         url=urlsplit(self.path).path
+        if self._driver('GET',url):return
         if url=='/sw.js':
             # 1C39: the service worker carries the build: a new deployment (or a restart here) gives the browsers a new
             # one, which drops the scripts / styles kept from the old build. Until then those come from the browser,
@@ -1758,8 +1855,14 @@ class Handler(SimpleHTTPRequestHandler):
             import deliveries
             try:
                 q=parse_qs(urlsplit(self.path).query)
-                if url=='/api/deliveries':return self.respond(200,{'deliveries':deliveries.list_deliveries(),'options':deliveries.options()})
+                if url=='/api/deliveries':
+                    st=deliveries.stamp()['stamp']   # taken first: a change made while the list is read shows on the next check
+                    return self.respond(200,{'deliveries':deliveries.list_deliveries(),'options':deliveries.options(),'stamp':st})
                 if url=='/api/deliveries/packing-lists':return self.respond(200,{'lists':deliveries.packing_lists()})
+                if url=='/api/deliveries/stamp':
+                    sid=(q.get('id') or [''])[0]
+                    if sid and not re.fullmatch(r'[a-fA-F0-9-]{36}',sid):return self.respond(400,{'error':'Bad id'})
+                    return self.respond(200,deliveries.stamp(sid or None))
                 lm=re.fullmatch(r'/api/deliveries/packing-lists/([A-Za-z0-9-]{1,64})',url)
                 if lm:return self.respond(200,deliveries.packing_list(lm.group(1)))
                 if url=='/api/deliveries/find':return self.respond(200,{'deliveries':deliveries.find_for_refs((q.get('text') or [''])[0][:2000])})
@@ -2148,6 +2251,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.command!='HEAD':self.wfile.write(body)
     def do_POST(self):
         url=urlsplit(self.path).path
+        if self._driver('POST',url):return
         if url.startswith('/api/auth/'):return self._auth_api_safe('POST',url)
         if self._auth_gate('POST',url):return
         user=self._current_user()
@@ -2813,7 +2917,17 @@ class Handler(SimpleHTTPRequestHandler):
                 req=self._json_body(200000)
                 if url=='/api/deliveries':return self.respond(200,{'delivery':deliveries.save(req,user)})
                 # 1C63: the standard photo / document list for new deliveries (managers and admins)
+                dk=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/driver-link(/stop|/release)?',url)
+                if dk:   # 1C63: a link for the driver (photos and times of this delivery only), or stop it
+                    if dk.group(2)=='/stop':return self.respond(200,{'delivery':deliveries.driver_link_stop(dk.group(1),user)})
+                    if dk.group(2)=='/release':return self.respond(200,{'delivery':deliveries.driver_link_release(dk.group(1),user)})
+                    out=deliveries.driver_link_make(dk.group(1),user,req.get('label') or '',req.get('days') or 7,req.get('autoStop',True)!=False,req.get('phone'))
+                    base=self._base_url()
+                    if base:out['url']=base.rstrip('/')+out['path']   # the address phones can reach (BM_PUBLIC_URL), else this one
+                    return self.respond(200,out)
                 if url=='/api/deliveries/steps':return self.respond(200,{'teamSteps':deliveries.set_team_steps(None if req.get('reset') else req.get('steps'),user)})
+                # 1C63: the part of the delivery number before the dash (managers and admins); the number after it runs on
+                if url=='/api/deliveries/numbering':return self.respond(200,deliveries.set_number_prefix(None if req.get('reset') else req.get('prefix'),user))
                 pm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/photo/([a-f0-9]{12})/(delete|read)',url)
                 if pm:
                     if pm.group(3)=='delete':return self.respond(200,{'delivery':deliveries.remove_photo(pm.group(1),pm.group(2),user)})
@@ -2841,10 +2955,18 @@ class Handler(SimpleHTTPRequestHandler):
             if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
                 return self.respond(403,{'error':'Quotation Edit access is required for work orders'})
             try:
+                if url=='/api/quotation-workorders/import-items':   # 1C63: items from an Excel, CSV or PDF
+                    n=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<n<=15*1024*1024:return self.respond(413,{'error':'The file must be under 15 MB'})
+                    return self.respond(200,workorders.import_items(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))))
                 if url=='/api/quotation-workorders/import':
                     n=int(self.headers.get('Content-Length','0') or 0)
                     if not 0<n<=15*1024*1024:return self.respond(413,{'error':'The Excel file must be under 15 MB'})
-                    return self.respond(200,workorders.import_excel(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))))
+                    blob,fname=self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))
+                    try:return self.respond(200,workorders.import_excel(blob,fname))
+                    except ValueError as exc:   # 1C63b: not a work order form — the page reads its items instead (no error)
+                        if re.search(r'not look like a work order|blocks of the work order were not found',str(exc),re.I):return self.respond(200,{'notWorkOrder':True,'error':str(exc)[:300]})
+                        raise
                 sc=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/signed-copy',url)
                 if sc:
                     n=int(self.headers.get('Content-Length','0') or 0)

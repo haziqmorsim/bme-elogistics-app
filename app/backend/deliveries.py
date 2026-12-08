@@ -20,6 +20,7 @@ import io
 import json
 import os
 import re
+import secrets
 import uuid
 from pathlib import Path
 
@@ -135,6 +136,8 @@ def _conn():
         c.execute('CREATE TABLE IF NOT EXISTS bm_private_evidence_blobs (sha256 TEXT PRIMARY KEY, data BYTEA NOT NULL, '
                   'size_bytes BIGINT NOT NULL, created_at TEXT NOT NULL)')
         c.execute('CREATE TABLE IF NOT EXISTS bm_app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)')
+        c.execute(LINK_TABLE)
+        c.execute(DEVICE_TABLE)
         try:
             audit_actor._ensure(c)
         except Exception:  # noqa: BLE001 — the audit table is made elsewhere too
@@ -149,16 +152,70 @@ def _who(actor):
     return _clean(a.get('displayName') or a.get('username') or 'Someone', 80)
 
 
-def next_number(today=None, conn=None):
-    """DL{yymm}-{nnn}: one more than the highest number of this month (read in the saving transaction)."""
-    stamp = (today or datetime.date.today()).strftime('%y%m')
+# 1C63: the part before the dash is the team's choice (Deliveries → Numbering); the number after it runs on by itself.
+# {YY} {MM} {YYYY} become the year and month, so the default DL{YY}{MM} gives DL2612-001, DL2612-002 … and starts
+# again at 001 the next month; a fixed prefix such as BM-DL gives BM-DL-001, BM-DL-002 … for good.
+PREFIX_KEY = 'delivery_no_prefix'
+DEFAULT_PREFIX = 'DL{YY}{MM}'
+
+
+def clean_prefix(v):
+    v = re.sub(r'\s+', '', str(v or '')).upper()
+    v = v.replace('{YYYY}', '\x01').replace('{YY}', '\x02').replace('{MM}', '\x03')
+    if not v or len(v) > 30 or not re.fullmatch(r'[A-Z0-9/_.\x01\x02\x03-]+', v) or v.endswith('-'):
+        raise ValueError('The prefix may use letters, digits and / _ . - (up to 20), with {YY} {MM} {YYYY} for the year and month — e.g. DL{YY}{MM} or BM-DL')
+    v = v.replace('\x01', '{YYYY}').replace('\x02', '{YY}').replace('\x03', '{MM}')
+    if len(re.sub(r'\{Y+\}|\{MM\}', 'xx', v)) > 20:
+        raise ValueError('The prefix is too long (up to 20 characters)')
+    return v
+
+
+def _prefix(c):
+    try:
+        row = c.execute('SELECT value FROM bm_app_settings WHERE key=?', (PREFIX_KEY,)).fetchone()
+        return clean_prefix(json.loads(row[0])) if row else DEFAULT_PREFIX
+    except Exception:  # noqa: BLE001 — no setting yet, or one that no longer reads
+        return DEFAULT_PREFIX
+
+
+def _resolve(pattern, today=None):
+    t = today or datetime.date.today()
+    return pattern.replace('{YYYY}', t.strftime('%Y')).replace('{YY}', t.strftime('%y')).replace('{MM}', t.strftime('%m'))
+
+
+def next_number(today=None, conn=None, prefix=None):
+    """{prefix}-{nnn}: one more than the highest number with this prefix (read in the saving transaction)."""
+    c = conn or _conn()
+    pre = _resolve(prefix or _prefix(c), today)
     top = 0
-    rows = (conn or _conn()).execute("SELECT dl_no FROM bm_deliveries WHERE dl_no LIKE ?", ('DL%s-%%' % stamp,)).fetchall()
+    rows = c.execute("SELECT dl_no FROM bm_deliveries WHERE dl_no LIKE ?", (pre + '-%',)).fetchall()
     for (no,) in rows:
-        m = re.fullmatch(r'DL%s-(\d{1,5})' % stamp, str(no or ''))
+        m = re.fullmatch(re.escape(pre) + r'-(\d{1,6})', str(no or ''))
         if m:
             top = max(top, int(m.group(1)))
-    return 'DL%s-%03d' % (stamp, top + 1)
+    return '%s-%03d' % (pre, top + 1)
+
+
+def number_prefix():
+    with _conn() as c:
+        return _prefix(c)
+
+
+def set_number_prefix(prefix, actor):
+    """The part before the dash for new deliveries (None: back to DL{YY}{MM}). Managers and admins."""
+    if str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
+        raise PermissionError('Only a manager or an admin can change the numbering')
+    with _conn() as c:
+        if prefix is None or str(prefix).strip().upper() == DEFAULT_PREFIX:
+            c.execute('DELETE FROM bm_app_settings WHERE key=?', (PREFIX_KEY,))
+            pre = DEFAULT_PREFIX
+        else:
+            pre = clean_prefix(prefix)
+            c.execute('INSERT INTO bm_app_settings(key, value, updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, '
+                      'updated_at=excluded.updated_at', (PREFIX_KEY, json.dumps(pre), _now()))
+        audit_actor.log_event(c, 'delivery_settings', PREFIX_KEY, 'NUMBERING', actor, detail={'prefix': pre})
+        c.commit()
+        return {'prefix': pre, 'nextNumber': next_number(conn=c, prefix=pre)}
 
 
 # ── what the record says ─────────────────────────────────────────────────────────────────────────────────────────
@@ -237,6 +294,25 @@ def _fmt(x):
         return str(x or '')
 
 
+def _time_loc(v):
+    """1C63: where Now was pressed — {'how': 'now', 'loc': {lat, lon, acc}} or {'how': 'now', 'locNote': 'Location not shared'}."""
+    if not isinstance(v, dict):
+        return None
+    try:
+        lat, lon = float(v.get('lat')), float(v.get('lon'))
+        if -90 <= lat <= 90 and -180 <= lon <= 180 and (lat, lon) != (0.0, 0.0):
+            acc = v.get('acc')
+            acc = int(max(0, min(float(acc), 100000))) if isinstance(acc, (int, float)) else None
+            out = {'how': 'now', 'loc': {'lat': round(lat, 6), 'lon': round(lon, 6), 'acc': acc}}
+            if v.get('chosen') in ('from', 'to'):          # no location on this device: the place was picked (factory / site)
+                out['loc']['chosen'] = v['chosen']
+            return out
+    except (TypeError, ValueError):
+        pass
+    note = str(v.get('note') or '').strip()[:60]
+    return {'how': 'now', 'locNote': note} if note else None
+
+
 def checklist(d):
     have = {}
     for p in d.get('photos') or []:
@@ -271,11 +347,14 @@ def _summary(d):
             'chargeableHours': w['chargeableHours'], 'mismatch': vehicle_check(d),
             'pod': any(p.get('step') == 'pod' for p in d.get('photos') or []), 'updatedAt': d.get('updatedAt'),
             'createdAt': d.get('createdAt') or '', 'createdBy': d.get('createdBy') or '', 'updatedBy': d.get('updatedBy') or '',
-            'lastChange': ((d.get('history') or [{}])[-1] or {}).get('what') or ''}
+            'lastChange': ((d.get('history') or [{}])[-1] or {}).get('what') or '',
+            'driverLink': bool(isinstance(d.get('driverLink'), dict) and _link_live(d['driverLink'], d))}
 
 
 def _public(d):
     out = dict(d)
+    if isinstance(d.get('driverLink'), dict):
+        out['driverLink'] = dict(d['driverLink'], active=_link_live(d['driverLink'], d))
     out['waiting'] = waiting(d)
     out['checklist'] = checklist(d)
     out['mismatch'] = vehicle_check(d)
@@ -471,6 +550,18 @@ def list_deliveries(limit=400):
     return [_summary(json.loads(r[0])) for r in rows]
 
 
+def stamp(dl_id=None):
+    """1C63: a tiny check the open pages make every few seconds — has anything changed? (one delivery, or the list)"""
+    with _conn() as c:
+        if dl_id:
+            row = c.execute('SELECT updated_at FROM bm_deliveries WHERE id=?', (str(dl_id),)).fetchone()
+            if not row:
+                raise KeyError('Delivery not found')
+            return {'stamp': row[0]}
+        row = c.execute('SELECT COUNT(*), MAX(updated_at) FROM bm_deliveries').fetchone()
+    return {'stamp': '%s|%s' % (int(row[0] or 0), row[1] or '')}
+
+
 def get(dl_id):
     with _conn() as c:
         row = c.execute('SELECT payload FROM bm_deliveries WHERE id=?', (str(dl_id),)).fetchone()
@@ -480,7 +571,19 @@ def get(dl_id):
 
 
 def get_public(dl_id):
-    return _public(get(dl_id))
+    pub = _public(get(dl_id))
+    if isinstance(pub.get('driverLink'), dict) and pub['driverLink'].get('active'):
+        try:                                               # when the driver last opened it, and how much was sent
+            with _conn() as c:
+                row = c.execute('SELECT last_used_at, uses FROM bm_delivery_links WHERE link_id=? AND delivery_id=?', (pub['driverLink']['id'], pub['id'])).fetchone()
+            if row:
+                pub['driverLink'] = dict(pub['driverLink'], lastUsedAt=row[0], sent=int(row[1] or 0))
+            with _conn() as c:
+                dev = c.execute('SELECT info, bound_at FROM bm_delivery_link_devices WHERE link_id=?', (pub['driverLink']['id'],)).fetchone()
+            pub['driverLink'] = dict(pub['driverLink'], phone=({'name': dev[0], 'since': dev[1]} if dev else None))
+        except Exception:  # noqa: BLE001
+            pass
+    return pub
 
 
 def save(data, actor):
@@ -517,6 +620,8 @@ def save(data, actor):
             d['id'] = str(uuid.uuid4())
             d['no'] = next_number(conn=c)
             d['createdAt'], d['createdBy'] = now, who
+            if (actor or {}).get('id') is not None:
+                d['createdById'] = actor['id']
             d.setdefault('photos', [])
             d.setdefault('date', datetime.date.today().isoformat())
         d['updatedAt'], d['updatedBy'] = now, who
@@ -527,8 +632,18 @@ def save(data, actor):
             if a != b:
                 if b:
                     tb[k] = {'by': who, 'at': now}
+                    loc = _time_loc((data.get('timesLoc') or {}).get(k) if isinstance(data.get('timesLoc'), dict) else None)
+                    if loc:
+                        tb[k].update(loc)
                 else:
                     tb.pop(k, None)
+            elif b and isinstance(data.get('timesLoc'), dict) and isinstance(tb.get(k), dict):
+                # 1C63: the place of a time already written (tried again, or picked: at the factory / at the site)
+                loc = _time_loc(data['timesLoc'].get(k))
+                if loc:
+                    e = dict(tb[k]); e.pop('loc', None); e.pop('locNote', None); e.update(loc); e['how'] = tb[k].get('how') or loc['how']
+                    e['locBy'], e['locAt'] = who, now
+                    tb[k] = e
         d['timesBy'] = tb
         listed = old is not None and 'steps' in data and steps_of(old) != steps_of(d)
         what = 'Saved' if old else 'Created'
@@ -630,7 +745,7 @@ def _store(c, blob):
     return digest
 
 
-def add_photo(dl_id, blob, step, filename, taken_at, note, actor):
+def add_photo(dl_id, blob, step, filename, taken_at, note, actor, via=None):
     """Keep one photo (or the signed DO / POD as a PDF) of a delivery step. The same file twice is kept once."""
     if not isinstance(blob, (bytes, bytearray)) or not 200 <= len(blob) <= MAX_FILE:
         raise ValueError('A photo or PDF must be under 8 MB')
@@ -662,6 +777,8 @@ def add_photo(dl_id, blob, step, filename, taken_at, note, actor):
         p = {'id': uuid.uuid4().hex[:12], 'step': step, 'sha': digest, 'thumb': tdigest, 'type': kind, 'size': len(blob),
              'w': w, 'h': h, 'name': re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', _clean(filename, 100)),
              'takenAt': taken or now, 'at': now, 'by': who, 'note': _clean(note, 300)}
+        if via:
+            p['via'] = via                                 # sent through a driver link
         photos.append(p)
         # the times follow the photos when nobody typed them: the lorry's photo is its arrival, the signed POD its delivery
         t = d.setdefault('times', {})
@@ -670,7 +787,7 @@ def add_photo(dl_id, blob, step, filename, taken_at, note, actor):
         for keys, k in ((('arrival',), 'arrived'), (('front', 'back', 'left', 'right'), 'loaded'), (('unload',), 'siteArrived'), (('pod',), 'delivered')):
             if step in keys and not t.get(k):
                 t[k] = local
-                tb[k] = {'by': who, 'at': now, 'from': 'photo'}
+                tb[k] = {'by': who, 'at': now, 'from': 'photo', **({'via': via} if via else {})}
         return p
     pub, photo = _change(dl_id, actor, go, 'Photo added')
     return {'delivery': pub, 'photo': photo}
@@ -838,5 +955,409 @@ def options():
         team = team_steps()
     except Exception:  # noqa: BLE001
         team = None
-    return {'steps': team or DEFAULT_STEPS, 'builtInSteps': DEFAULT_STEPS, 'teamSteps': team, 'stages': list(STAGES),
+    nb = {}
+    try:
+        with _conn() as c:
+            pre = _prefix(c)
+            nb = {'numberPrefix': pre, 'nextNumber': next_number(conn=c, prefix=pre), 'defaultPrefix': DEFAULT_PREFIX}
+    except Exception:  # noqa: BLE001
+        nb = {'numberPrefix': DEFAULT_PREFIX, 'defaultPrefix': DEFAULT_PREFIX}
+    return {**nb, 'steps': team or DEFAULT_STEPS, 'builtInSteps': DEFAULT_STEPS, 'teamSteps': team, 'stages': list(STAGES),
             'vehicleTypes': list(VEHICLE_TYPES), 'statuses': list(STATUSES)}
+
+
+# ── 1C63: a driver link — one delivery, the photos and the times, nothing else ─────────────────────────────────────
+# The office makes a link for the driver of a delivery and sends it (WhatsApp). The driver needs no account: the link
+# opens a page with this delivery's number, date, route and plate, its photo list and its times — no prices, no DO /
+# project / work order, no other delivery, no menu. The driver can take or attach photos (and remove only their own)
+# and press Now for a time (with where it was pressed); a time the office wrote stays as it is. The link is a long
+# random key of which only a fingerprint (SHA-256) is kept, so the database alone gives nobody a working link. It stops
+# when the office stops it, when a new one is made, when its days run out, when the delivery is Closed or Cancelled,
+# and (unless the office turned that off) two hours after the delivery is Delivered.
+LINK_TABLE = ('CREATE TABLE IF NOT EXISTS bm_delivery_links (token_hash TEXT PRIMARY KEY, link_id TEXT NOT NULL, delivery_id TEXT NOT NULL, '
+              'created_at TEXT NOT NULL, created_by TEXT NOT NULL, created_by_id TEXT, expires_at TEXT NOT NULL, auto_stop INTEGER NOT NULL, '
+              'label TEXT, revoked_at TEXT, revoked_by TEXT, last_used_at TEXT, uses INTEGER NOT NULL)')
+LINK_DAYS = (1, 3, 7, 14, 30, 60, 90)
+SIGNIN_TRIES, SIGNIN_LOCK_MIN = 5, 15
+LINK_GRACE_H = 2
+LINK_MAX_WRITES = 400
+
+
+class LinkStopped(Exception):
+    """The driver link is no longer active."""
+
+
+class LinkOtherPhone(Exception):
+    """The driver link is in use on another phone (or this browser keeps no cookie)."""
+
+
+class LinkNeedsSignIn(Exception):
+    """1C63: the driver types their name and phone number once, on their phone, before the delivery opens."""
+
+
+class LinkSignInLocked(Exception):
+    """Too many wrong phone numbers in a row — wait a while (or the office makes a new link)."""
+
+
+def _digits(phone):
+    """A phone number to compare: digits only, without +60 / the leading 0 (012-345 6789 = +6012 345 6789)."""
+    d = re.sub(r'\D', '', str(phone or ''))
+    if d.startswith('60') and len(d) >= 10:
+        d = d[2:]
+    return d.lstrip('0')
+
+
+# 1C63: a link works on one phone only — the first that opens it. Forwarded to anyone else it shows nothing. The
+# phone is known by a random key in a cookie of its own (only its fingerprint is kept here); the office can let
+# another phone open it (a new phone, another browser).
+DEVICE_TABLE = ('CREATE TABLE IF NOT EXISTS bm_delivery_link_devices (link_id TEXT PRIMARY KEY, device_hash TEXT NOT NULL, '
+                'info TEXT, bound_at TEXT NOT NULL)')
+
+
+def _dhash(device):
+    return hashlib.sha256(('bm-driver-device:' + str(device or '')).encode()).hexdigest()
+
+
+def _phone_name(ua):
+    ua = str(ua or '')
+    os_ = ('iPhone' if 'iPhone' in ua else 'iPad' if 'iPad' in ua else 'Android phone' if 'Android' in ua else 'Windows PC' if 'Windows' in ua
+           else 'Mac' if 'Macintosh' in ua else 'Device')
+    br = ('Samsung Internet' if 'SamsungBrowser' in ua else 'Edge' if 'Edg/' in ua else 'Firefox' if ('Firefox' in ua or 'FxiOS' in ua)
+          else 'Chrome' if ('Chrome' in ua or 'CriOS' in ua) else 'Safari' if 'Safari' in ua else 'browser')
+    if 'WhatsApp' in ua or 'FBAN' in ua or 'Instagram' in ua:
+        br = 'in-app browser'
+    return os_ + ' · ' + br
+
+
+def _bind(c, link_id, device, ua, need=False, check='', signin=None):
+    """The first phone that opens the link keeps it; any other is refused.
+    1C63: on a link that asks for it (need), the phone is kept only after the driver typed their name and phone number,
+    and the number is the one the office has for the driver (check) — 5 wrong numbers wait 15 minutes."""
+    if not device or not re.fullmatch(r'[A-Za-z0-9_-]{30,64}', str(device)):
+        raise LinkOtherPhone('nocookie')
+    h = _dhash(device)
+    row = c.execute('SELECT device_hash FROM bm_delivery_link_devices WHERE link_id=?', (link_id,)).fetchone()
+    if row:
+        if row[0] != h:
+            raise LinkOtherPhone('other')
+        return False
+    info = _phone_name(ua)
+    if need:
+        if signin is None:
+            raise LinkNeedsSignIn('sign in')
+        name, num = signin
+        key = 'dlsign:' + link_id
+        tr = c.execute('SELECT value FROM bm_app_settings WHERE key=?', (key,)).fetchone()
+        tr = json.loads(tr[0]) if tr else {}
+        since = _parse(tr.get('at')) if tr.get('at') else None
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        if since and (now_dt - since).total_seconds() > SIGNIN_LOCK_MIN * 60:
+            tr = {}
+        if int(tr.get('n') or 0) >= SIGNIN_TRIES:
+            raise LinkSignInLocked('locked')
+        if check and num != check:
+            tr = {'n': int(tr.get('n') or 0) + 1, 'at': tr.get('at') or _iso(now_dt)}
+            c.execute('INSERT INTO bm_app_settings(key, value, updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, '
+                      'updated_at=excluded.updated_at', (key, json.dumps(tr), _now()))
+            c.commit()
+            if tr['n'] >= SIGNIN_TRIES:
+                raise LinkSignInLocked('locked')
+            raise ValueError('This phone number is not the one BoilerMech has for this delivery. Check it and try again.')
+        c.execute('DELETE FROM bm_app_settings WHERE key=?', (key,))
+        info = name + ' · ' + info
+    try:
+        c.execute('INSERT INTO bm_delivery_link_devices(link_id, device_hash, info, bound_at) VALUES(?,?,?,?)', (link_id, h, info[:80], _now()))
+        c.commit()
+    except Exception:  # noqa: BLE001 — two first requests at once: the one that was kept decides
+        try:
+            c.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        row = c.execute('SELECT device_hash FROM bm_delivery_link_devices WHERE link_id=?', (link_id,)).fetchone()
+        if not row or row[0] != h:
+            raise LinkOtherPhone('other')
+    return True
+
+
+def driver_link_release(dl_id, actor):
+    """Let another phone open the driver link (the driver changed phone or browser)."""
+    d0 = get(dl_id)
+    link = d0.get('driverLink') or {}
+    if not link.get('id') or not _link_live(link, d0):
+        raise Conflict('There is no driver link on to release')
+    with _conn() as c:
+        c.execute('DELETE FROM bm_delivery_link_devices WHERE link_id=?', (link['id'],))
+        c.commit()
+    _change(dl_id, actor, lambda d, now, who: True, 'Driver link opened for another phone')
+    return get_public(dl_id)
+
+
+def _hash(tok):
+    return hashlib.sha256(('bm-driver-link:' + str(tok or '')).encode()).hexdigest()
+
+
+def _iso(dt):
+    return dt.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+
+
+def _parse(iso):
+    try:
+        return datetime.datetime.fromisoformat(str(iso).replace('Z', '+00:00'))
+    except (TypeError, ValueError):
+        return None
+
+
+def _link_live(link, d, now=None):
+    """Is this link still on? (stopped, expired, delivery closed / cancelled, two hours after Delivered)"""
+    if not link or link.get('stoppedAt'):
+        return False
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    exp = _parse(link.get('expiresAt'))
+    if not exp or now >= exp:
+        return False
+    if (d.get('status') or '') in ('Closed', 'Cancelled'):
+        return False
+    if link.get('autoStop', True):
+        dv = (d.get('times') or {}).get('delivered')
+        if dv:
+            try:
+                t = datetime.datetime.strptime(dv, '%Y-%m-%dT%H:%M').replace(tzinfo=datetime.timezone(datetime.timedelta(hours=8)))
+            except ValueError:
+                t = None
+            if t and now >= t + datetime.timedelta(hours=LINK_GRACE_H):
+                return False
+    return True
+
+
+def driver_link_make(dl_id, actor, label='', days=7, auto_stop=True, phone=None):
+    """A new link for the driver (any earlier one stops). The key is given back once; only its fingerprint is kept."""
+    days = int(days) if str(days).isdigit() and int(days) in LINK_DAYS else 7
+    if not (actor or {}).get('id'):
+        raise PermissionError('Sign in to make a driver link')
+    label = _clean(label, 60)
+    tok = secrets.token_urlsafe(32)
+    link_id = uuid.uuid4().hex[:10]
+    now_dt = datetime.datetime.now(datetime.timezone.utc)
+    d0 = get(dl_id)
+    # 1C63: the driver types their name and this phone number to open the link (once, on their phone)
+    phone = _clean(phone if phone is not None else ((d0.get('vehicle') or {}).get('phone') or ''), 30)
+    if phone and not (7 <= len(_digits(phone)) <= 12 and re.fullmatch(r'[0-9+\-() ]{6,30}', phone)):
+        raise ValueError("Type the driver's phone number (for example 012-345 6789)")
+    info = {'id': link_id, 'by': _who(actor), 'at': _iso(now_dt), 'expiresAt': _iso(now_dt + datetime.timedelta(days=days)),
+            'days': days, 'autoStop': bool(auto_stop), 'label': label, 'signIn': True, 'checkPhone': phone}
+
+    if (d0.get('status') or '') in ('Closed', 'Cancelled'):
+        raise Conflict('This delivery is %s — a driver link is not needed' % d0['status'].lower())
+    who0 = _who(actor)
+    with _conn() as c:
+        c.execute('UPDATE bm_delivery_links SET revoked_at=?, revoked_by=? WHERE delivery_id=? AND revoked_at IS NULL', (info['at'], who0, d0['id']))
+        c.execute('INSERT INTO bm_delivery_links(token_hash, link_id, delivery_id, created_at, created_by, created_by_id, expires_at, auto_stop, label, uses) '
+                  'VALUES(?,?,?,?,?,?,?,?,?,0)', (_hash(tok), link_id, d0['id'], info['at'], who0, str(actor.get('id')), info['expiresAt'], 1 if auto_stop else 0, label))
+        c.commit()
+
+    def go(d, now, who):
+        d['driverLink'] = dict(info)
+        v = d.setdefault('vehicle', {})
+        if phone and not v.get('phone'):
+            v['phone'] = phone
+        if label and not v.get('driver'):
+            v['driver'] = label
+        return info
+    pub, info = _change(dl_id, actor, go, 'Driver link made' + (' for ' + label if label else ''))
+    return {'token': tok, 'path': '/driver/' + tok, 'link': pub.get('driverLink'), 'delivery': pub}
+
+
+def driver_link_stop(dl_id, actor):
+    d0 = get(dl_id)
+    with _conn() as c:
+        c.execute('UPDATE bm_delivery_links SET revoked_at=?, revoked_by=? WHERE delivery_id=? AND revoked_at IS NULL', (_now(), _who(actor), d0['id']))
+        c.commit()
+
+    def go(d, now, who):
+        if isinstance(d.get('driverLink'), dict) and not d['driverLink'].get('stoppedAt'):
+            d['driverLink'] = dict(d['driverLink'], stoppedAt=now, stoppedBy=who)
+        return True
+    pub, _ = _change(dl_id, actor, go, 'Driver link stopped')
+    return pub
+
+
+def driver_probe(tok):
+    """Does this server open the link? (LinkStopped when not; nothing is counted, changed or bound to a phone)"""
+    _link(tok, touch=False, preview=True)
+    return True
+
+
+def _link(tok, write=False, touch=True, device=None, ua='', preview=False, signin=None):
+    """The link of a key, with its delivery — or LinkStopped (one plain message: nothing about why or what)."""
+    if not isinstance(tok, str) or not re.fullmatch(r'[A-Za-z0-9_-]{30,64}', tok):
+        raise LinkStopped('stopped')
+    with _conn() as c:
+        row = c.execute('SELECT link_id, delivery_id, created_by, created_by_id, expires_at, auto_stop, label, revoked_at, uses FROM bm_delivery_links '
+                        'WHERE token_hash=?', (_hash(tok),)).fetchone()
+        if not row or row[7]:
+            raise LinkStopped('stopped')
+        drow = c.execute('SELECT payload FROM bm_deliveries WHERE id=?', (row[1],)).fetchone()
+        if not drow:
+            raise LinkStopped('stopped')
+        d = json.loads(drow[0])
+        link = {'id': row[0], 'expiresAt': row[4], 'autoStop': bool(row[5]), 'label': row[6] or ''}
+        if not _link_live(link, d):
+            raise LinkStopped('stopped')
+        if write and int(row[8] or 0) >= LINK_MAX_WRITES:
+            raise LinkStopped('stopped')
+        if not preview:
+            dlk = d.get('driverLink') or {}
+            mine_ = dlk.get('id') == row[0]
+            _bind(c, row[0], device, ua, need=bool(mine_ and dlk.get('signIn')), check=_digits(dlk.get('checkPhone')) if mine_ else '', signin=signin)
+        if touch:
+            c.execute('UPDATE bm_delivery_links SET last_used_at=?, uses=uses+? WHERE token_hash=?', (_now(), 1 if write else 0, _hash(tok)))
+            c.commit()
+    actor = {'id': row[3], 'displayName': 'Driver' + (' ' + row[6] if row[6] else ''), 'username': 'driver-link:' + row[0], 'role': 'driver-link'}
+    link['makerId'] = row[3]
+    return link, d, actor
+
+
+def driver_sign_in(tok, name, phone, device=None, ua=''):
+    """1C63: the driver types their name and phone number; the phone is kept for the link (only that phone opens it)."""
+    name = _clean(name, 40)
+    if len(name) < 2:
+        raise ValueError('Type your name')
+    num = _digits(phone)
+    if not 7 <= len(num) <= 12:
+        raise ValueError('Type your phone number (for example 012-345 6789)')
+    link, d, actor = _link(tok, device=device, ua=ua, signin=(name, num))
+    try:   # the office page and the list show it at once (and the history keeps it)
+        _change(d['id'], actor, lambda dd, now, who: None, 'Driver link opened by %s (%s)' % (name, _phone_name(ua)))
+    except Exception:  # noqa: BLE001
+        pass
+    return driver_view(tok, device, ua)
+
+
+def driver_view(tok, device=None, ua='', preview=False, touch=True):
+    """What the driver sees: this delivery's number, date, route and plate, its photo list and its times — nothing else.
+    touch=False: the page checking every few seconds for what the office changed (not counted as a use)."""
+    link, d, _ = _link(tok, touch=touch, device=device, ua=ua, preview=preview)
+    mine = lambda x: x.get('via') == link['id']
+    tb = d.get('timesBy') or {}
+    v = d.get('vehicle') or {}
+    return {'no': d.get('no'), 'date': d.get('date') or '', 'status': d.get('status') or 'Planned', 'from': d.get('from') or '', 'to': d.get('to') or '',
+            'plate': v.get('plate') or '', 'expiresAt': link['expiresAt'], 'autoStop': link['autoStop'], 'driver': link['label'],
+            'steps': [{k: x.get(k) for k in ('key', 'label', 'hint', 'required', 'stage')} for x in steps_of(d)],
+            'photos': [{'id': p['id'], 'step': p.get('step'), 'type': p.get('type'), 'takenAt': p.get('takenAt'), 'mine': mine(p)} for p in d.get('photos') or []],
+            'times': {k: (d.get('times') or {}).get(k) or '' for k in TIMES},
+            'timesBy': {k: {'mine': mine(tb[k]), 'how': tb[k].get('how') or tb[k].get('from') or '',
+                            'place': bool((tb[k].get('loc') or {}).get('lat') is not None)} for k in TIMES if isinstance(tb.get(k), dict)},
+            'checklist': checklist(d), 'stamp': d.get('updatedAt') or '', 'preview': bool(preview), 'phone': _link_phone(link['id']) if preview else None}
+
+
+def _link_phone(link_id):
+    """Office preview only: which phone the driver opened the link on (None = not opened yet)."""
+    try:
+        with _conn() as c:
+            dev = c.execute('SELECT info, bound_at FROM bm_delivery_link_devices WHERE link_id=?', (link_id,)).fetchone()
+        return {'name': dev[0], 'since': dev[1]} if dev else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def driver_photo(tok, blob, step, filename, taken, base_url='', device=None, ua=''):
+    link, d, actor = _link(tok, write=True, device=device, ua=ua)
+    r = add_photo(d['id'], blob, step, filename, taken, '', actor, via=link['id'])
+    _tell(r['delivery'], link, actor, None, base_url)
+    return {'photo': {'id': r['photo']['id'], 'step': r['photo']['step'], 'type': r['photo']['type'], 'takenAt': r['photo'].get('takenAt'), 'mine': True}}
+
+
+def driver_photo_bytes(tok, photo_id, thumb=False, device=None, ua='', preview=False):
+    _, d, _ = _link(tok, touch=False, device=device, ua=ua, preview=preview)
+    return photo_bytes(d['id'], photo_id, thumb=thumb)
+
+
+def driver_remove(tok, photo_id, device=None, ua=''):
+    link, d, actor = _link(tok, write=True, device=device, ua=ua)
+    p = next((x for x in d.get('photos') or [] if x.get('id') == photo_id), None)
+    if not p or p.get('via') != link['id']:
+        raise PermissionError('Only a photo sent from this link can be removed here')
+    remove_photo(d['id'], photo_id, actor)
+    return {'ok': True}
+
+
+def driver_time(tok, key, value, loc, base_url='', device=None, ua=''):
+    """A time pressed (or picked) by the driver. A time the office wrote is not changed from the link."""
+    link, d, actor = _link(tok, write=True, device=device, ua=ua)
+    if key not in TIMES:
+        raise ValueError('Unknown time')
+    val = _time(value)
+    if not val:
+        raise ValueError('Pick a date and a time')
+    old = (d.get('timesBy') or {}).get(key) or {}
+    if (d.get('times') or {}).get(key) and old.get('via') != link['id']:
+        raise PermissionError('The office has filled this time already')
+
+    def go(dd, now, who):
+        dd.setdefault('times', {})[key] = val
+        e = {'by': who, 'at': now, 'how': 'now', 'via': link['id']}
+        l = _time_loc(loc)
+        if l:
+            e.update(l)
+        dd.setdefault('timesBy', {})[key] = e
+        return e
+    pub, _ = _change(d['id'], actor, go, 'Time from the driver link')
+    _tell(pub, link, actor, key, base_url)
+    return driver_view(tok, device, ua)
+
+
+# ── 1C63: the office hears what the driver sends — a time at once, photos at most every ten minutes (one e-mail
+# listing them) — in the bell and by e-mail, to who made the driver link and who made the delivery
+TIME_WORDS = {'arrived': 'arrived at the factory', 'loaded': 'loaded and secured the lorry', 'departed': 'left the factory',
+              'siteArrived': 'arrived at the site', 'delivered': 'unloaded / delivered'}
+PHOTO_MAIL_MIN = 10
+
+
+def _tell(d, link, actor, key, base_url=''):
+    try:
+        import workflow_notify
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        skey = 'dlmail:' + d['id']
+        with _conn() as c:
+            row = c.execute('SELECT value FROM bm_app_settings WHERE key=?', (skey,)).fetchone()
+        last = _parse(json.loads(row[0]).get('at')) if row else None
+        fresh = [p for p in d.get('photos') or [] if p.get('via') == link['id'] and (not last or (_parse(p.get('at')) or now_dt) > last)]
+        if key is None and last and now_dt - last < datetime.timedelta(minutes=PHOTO_MAIL_MIN):
+            return                                         # photos: the next e-mail lists these too
+        if key is None and not fresh:
+            return
+        names = {x['key']: x['label'] for x in steps_of(d)}
+        counts = {}
+        for p in fresh:
+            counts[names.get(p.get('step'), p.get('step'))] = counts.get(names.get(p.get('step'), p.get('step')), 0) + 1
+        who = actor.get('displayName') or 'The driver'
+        route = ' → '.join(x for x in (d.get('from'), d.get('to')) if x)
+        lines = []
+        if key:
+            e = (d.get('timesBy') or {}).get(key) or {}
+            when = (d.get('times') or {}).get(key, '').replace('T', ' ')
+            place = ''
+            if (e.get('loc') or {}).get('lat') is not None:
+                place = ' · place: https://www.google.com/maps?q=%s,%s' % (e['loc']['lat'], e['loc']['lon'])
+            elif e.get('locNote'):
+                place = ' · ' + e['locNote']
+            title = '%s · %s %s' % (d.get('no'), who, TIME_WORDS.get(key, key))
+            lines.append('%s %s at %s%s.' % (who, TIME_WORDS.get(key, key), when, place))
+        else:
+            title = '%s · %s sent %d photo%s' % (d.get('no'), who, len(fresh), '' if len(fresh) == 1 else 's')
+        if counts:
+            lines.append('Photos from the driver: ' + ', '.join('%s (%d)' % (k, v) for k, v in counts.items()) + '.')
+        ck = checklist(d)
+        lines.append('Status: %s · photos needed: %d of %d.' % (d.get('status'), ck['done'], ck['total']))
+        if route:
+            lines.append('Route: ' + route)
+        if d.get('vehicle', {}).get('plate'):
+            lines.append('Lorry: ' + d['vehicle']['plate'])
+        people = [x for x in (link.get('makerId'), d.get('createdById')) if x not in (None, '')]
+        workflow_notify.delivery_event(d['id'], people, title, '\n'.join(lines), base_url, stage='driver-' + (key or 'photos'))
+        with _conn() as c:
+            c.execute('INSERT INTO bm_app_settings(key, value, updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
+                      (skey, json.dumps({'at': _iso(now_dt)}), _now()))
+            c.commit()
+    except Exception:  # noqa: BLE001 — a notice must never stop the driver's photo or time
+        pass

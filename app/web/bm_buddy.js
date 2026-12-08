@@ -7,15 +7,16 @@
 if(window.BMBuddy||!document.body)return;
 const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const VIEWS={journey:'Journey',insights:'Insights',table:'Data Table',invoice:'Invoice Intelligence',land:'Excel Import Center',quotation:'Quotation',
-  verification:'AI Verification',supplier:'Supplier Quotes',packing:'Packing Lists',manage:'Manage Fees',master:'Master List',request:'Request',workorder:'Work Orders'};
+  verification:'AI Verification',supplier:'Supplier Quotes',packing:'Packing Lists',manage:'Manage Fees',master:'Master List',request:'Request',workorder:'Work Orders',delivery:'Deliveries'};
 const ROOTS={journey:'timelineShell',insights:'insightsView',table:'tableView',invoice:'invoiceView',land:'landDashboard',supplier:'supplierWorkflowView',
-  packing:'packingView',manage:'manageView',master:'masterListView',request:'requestView',workorder:'workOrderView'};
+  packing:'packingView',manage:'manageView',master:'masterListView',request:'requestView',workorder:'workOrderView',delivery:'deliveryView'};
 const FRAMES={quotation:'quotationFrame',verification:'verificationFrame'};
 // what each page is for — shown when there is no AI to explain it, and the questions worth asking there
 const HELP={
  quotation:['Create Quotation starts a new one; open a quotation to compare its suppliers line by line.','Type each supplier\'s rate and quantity in its column — fees subtotal, SST, grand total and the lowest supplier update by themselves.','Map supplier quote reads a supplier\'s PDF, Excel or e-mail into its column.','When it is complete, submit it for approval; once approved it is locked and a work order can be made from it.'],
  workorder:['New work order starts a blank one; From quotation fills the supplier, lines, rates and SST from an approved quotation.','Save keeps a draft; Issue locks it and it can be printed for signing.','After signing, Upload the signed copy (a scan or a phone photo) on the issued work order.','Revise makes the next revision — the issued copy stays under Earlier issued copies.'],
  request:['New trip: the customer, From and To (the road distance is worked out), the vehicles and how long the price must be valid.','Then scan the suppliers\' quotations — their vehicle rates fall into place — and confirm.','A quoted trip links to its quotation and, later, its work order.'],
+delivery:['New delivery: the trip (From and To — the road distance and the lorry\'s driving time are worked out), the vehicle ordered and the one that came.','Photos: one list by stage — take or attach them; the times fill in from the photos, or press Now.','Driver link: send the driver a link for this delivery\'s photos and times only; stop it any time.'],
  verification:['Scan the supplier\'s invoice and choose its quotation (Q-number).','Each fee is compared with the quotation: matched fees are fine, differences need a reason.','Submit the review for manager approval; the COO reviews it afterwards.'],
  invoice:['Drop invoices (PDF or photos) — the fee lines, service codes and segments are read for you.','Check the lines, then confirm to add them to the records.'],
  insights:['Totals, charts and the cost map for the records that match the filters.','Change the filters to focus on a project, supplier, route or period.'],
@@ -31,6 +32,8 @@ const ASK={
  quotationLibrary:['Which quotations are waiting for approval?','Find the latest quotation for a project','What can I do on this page?'],
  workorder:['Summarise this work order','Does it match its quotation?','What do I do after it is signed?'],
  workorderList:['Which work orders are still drafts?','How much did we issue this month?','How do I make a work order from a quotation?'],
+delivery:['Which deliveries are still missing photos?','Which lorries were not as ordered?','Where did the lorries wait longest?'],
+ deliveryOne:['Summarise this delivery','Which photos are still missing?','Was the lorry as ordered, and how long did it wait?'],
  request:['Have we quoted a similar trip before?','What should I do next for this trip?','Which vehicle is right for this cargo?'],
  verification:['Why is this invoice different from the quotation?','Which fees still need a reason?','Is this invoice ready to submit?'],
  verificationList:['Which invoice reviews still need attention?','How do I check a new invoice?','What does each review stage mean?'],
@@ -77,7 +80,7 @@ function snapshot(root,limit){
 function view(){return (document.body.dataset.bmView||'journey')}
 function pageLabel(){const v=view(),title=VIEWS[v]||'BoilerMech';
  try{if(FRAMES[v]){const w=document.getElementById(FRAMES[v])?.contentWindow;if(w&&typeof w.BMPageContext==='function')return w.BMPageContext()?.label||title}
-  const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:null;if(mod&&typeof mod.context==='function')return mod.context()?.label||title}catch(_){}
+  const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:v==='delivery'?window.BMDeliveries:null;if(mod&&typeof mod.context==='function')return mod.context()?.label||title}catch(_){}
  return title}
 function pageContext(){
  const v=view(),title=VIEWS[v]||'BoilerMech';let facts=null,label=title,text='',sel='';
@@ -85,7 +88,7 @@ function pageContext(){
   if(FRAMES[v]){const f=document.getElementById(FRAMES[v]);const w=f&&f.contentWindow;const d=f&&f.contentDocument;
    if(w&&typeof w.BMPageContext==='function'){const c=w.BMPageContext()||{};facts=c.facts||null;label=c.label||label}
    if(d&&d.body)text=snapshot(d.body,facts?3500:6000);try{sel=String(w.getSelection()||'').trim()}catch(_){}}
-  else{const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:null;
+  else{const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:v==='delivery'?window.BMDeliveries:null;
    if(mod&&typeof mod.context==='function'){const c=mod.context()||{};facts=c.facts||null;label=c.label||label}
    text=snapshot(document.getElementById(ROOTS[v])||document.querySelector('main'),facts?3000:6000)}
   if(!sel)sel=String(window.getSelection?window.getSelection():'').trim();
@@ -93,7 +96,7 @@ function pageContext(){
  if(sel&&document.getElementById('bmBuddy')?.contains(window.getSelection().anchorNode))sel='';
  return {view:v,title,label,facts,text,selection:sel.slice(0,1500)}}
 const askKey=(c)=>c.view==='quotation'?(c.facts&&c.facts.openQuotation?'quotation':'quotationLibrary'):c.view==='workorder'?(c.facts&&c.facts.openWorkOrder?'workorder':'workorderList')
-  :c.view==='verification'?(c.facts&&c.facts.openReview?'verification':'verificationList'):(ASK[c.view]?c.view:'any');
+  :c.view==='verification'?(c.facts&&c.facts.openReview?'verification':'verificationList'):c.view==='delivery'?(c.facts&&c.facts.openDelivery?'deliveryOne':'delivery'):(ASK[c.view]?c.view:'any');
 
 // ── markdown → safe HTML (escaped first; record references become buttons) ────────────────────────────────────────
 const REF_RX=/\[((?:fee|quote|review|packing|wo|trip):[\w-]{1,64})\]/g;
@@ -173,7 +176,7 @@ const log=$('.bmb-log'),ta=$('textarea'),form=$('form'),panel=$('.bmb-panel'),fa
 function firstName(){const n=String(user&&(user.displayName||user.username)||'').trim();return n?n.split(/[\s@.]/)[0].replace(/^./,c=>c.toUpperCase()):''}
 function greeting(c){const n=firstName();const k=askKey(c);
  const where=c.label&&c.label!==c.title?`I can see **${escapeMd(c.label)}** on your screen.`:`You're on **${escapeMd(c.title)}**.`;
- return {role:'bot',greet:true,text:`Hi${n?' '+n:''}! 👋 I'm Ollie, your BoilerMech assistant. How can I help you today?\n\n${where} Ask me about it — or about any fee, quotation, supplier or shipment.`,chips:(ASK[k]||ASK.any).slice(0,3),view:c.view,at:Date.now()}}
+ return {role:'bot',greet:true,text:`Hi${n?' '+n:''}! 👋 I'm Ollie, your BoilerMech assistant. How can I help you today?\n\n${where} Ask me about it — or about any fee, quotation, supplier or shipment.`,chips:(ASK[k]||ASK.any).slice(0,3),view:c.view,k,label:c.label||c.title,at:Date.now()}}
 function bubble(m){
  if(m.role==='me')return `<div class="bmb-msg me"><div class="bmb-bubble">${escapeHtml(m.text).replace(/\n/g,'<br>')}</div></div>`;
  const body=md(m.text,m.refs||{})+(m.extra||'');
@@ -186,7 +189,14 @@ function paint(){log.innerHTML=msgs.map(bubble).join('');log.scrollTop=log.scrol
 function add(m){msgs.push(m);store.write(msgs.filter(x=>!x.temp));log.insertAdjacentHTML('beforeend',bubble(m));log.scrollTop=log.scrollHeight}
 function refreshWhere(){const c=pageContext();$('.bmb-page').textContent=c.label||c.title;return c}
 let whereTimer=0;
-function watchWhere(on){clearInterval(whereTimer);if(on)whereTimer=setInterval(()=>{if(document.hidden)return;const l=pageLabel();const el=$('.bmb-page');if(el&&el.textContent!==l)el.textContent=l},1500)}
+function watchWhere(on){clearInterval(whereTimer);if(on)whereTimer=setInterval(()=>{if(document.hidden)return;const l=pageLabel();const el=$('.bmb-page');if(el&&el.textContent!==l){el.textContent=l;if(!busy&&follow(pageContext()))paint()}},1500)}
+// 1C63: the greeting and its questions follow the page (and what is open on it) until the chat really starts;
+// after that a short "You're now on …" with the questions of the new page is added once
+function follow(c){const k=askKey(c),last=msgs[msgs.length-1];if(!last)return false;
+ if(last.greet&&(last.view!==c.view||last.k!==k||last.label!==(c.label||c.title))){const only=msgs.length===1;
+  msgs[msgs.length-1]=only?greeting(c):Object.assign(greeting(c),{text:`You're now on **${escapeMd(c.label||c.title)}**. What would you like to know about it?`});store.write(msgs);return true}
+ if(!last.greet&&last.view!==c.view){msgs.push(Object.assign(greeting(c),{text:`You're now on **${escapeMd(c.label||c.title)}**. What would you like to know about it?`}));store.write(msgs);return true}
+ return false}
 async function loadStatus(){if(status)return status;
  try{const r=await fetch('/api/assistant/status',{cache:'no-store',credentials:'same-origin'});status=r.ok?await r.json():{}}catch(_){status={}}
  $('.bmb-engine').textContent=status.claude?'BoilerMech assistant · AI on':'BoilerMech assistant · built-in answers';return status}
@@ -194,7 +204,7 @@ async function loadStatus(){if(status)return status;
 function show(){if(open)return;open=true;panel.hidden=false;root.classList.add('open');fab.setAttribute('aria-expanded','true');$('.bmb-nudge').hidden=true;watchWhere(true);
  const c=refreshWhere();
  if(!msgs.length){msgs=[greeting(c)];store.write(msgs)}
- else if(msgs[msgs.length-1].view!==c.view&&!busy){msgs.push(Object.assign(greeting(c),{text:`You're now on **${escapeMd(c.label||c.title)}**. What would you like to know about it?`}));store.write(msgs)}
+ else if(!busy)follow(c)
  paint();loadStatus();setTimeout(()=>ta.focus({preventScroll:true}),40)}
 function hide(){if(!open)return;open=false;panel.hidden=true;watchWhere(false);root.classList.remove('open');fab.setAttribute('aria-expanded','false');fab.focus({preventScroll:true})}
 function newChat(){if(busy){busy.abort();busy=null}msgs=[greeting(refreshWhere())];store.write(msgs);paint();ta.focus()}
