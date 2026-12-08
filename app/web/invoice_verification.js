@@ -148,6 +148,12 @@ function vxReadHeaderDate(id,label){
  input.focus();
  throw Error(label+' must be a valid date in DD/MM/YYYY format.');
 }
+// 1C64: an invoice for a lorry shared by several jobs (from the quotation): each job's share of the NET
+function vxSharedTrip(rec){const t=rec&&rec.sharedTrip;if(!t||!(t.count>1))return '';
+ const net=(rec.lines||[]).reduce((a,l)=>{const v=Number(String(l.netRM??'').replace(/,/g,''));return a+(isFinite(v)?v:0)},0);
+ const money=v=>Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const parts=(t.jobs||[]).map(j=>{const rm=net?Math.round(net*(j.share||0))/100:null;return `<li><b>${esc(j.project||j.wo||j.doNo||'Job')}</b><span>${j.share??'—'} %</span>${rm!=null?`<em>RM ${money(rm)}</em>`:''}${j.drop?`<small>${esc(j.drop)}</small>`:''}</li>`}).join('');
+ return `<section class="vx-shared" aria-label="Shared lorry"><div><b>One lorry, ${t.count} jobs</b><span>The quotation shares this lorry ${esc(t.label||'')} — each job's part of the invoice NET${net?' (RM '+money(net)+')':''}. Journey keeps the invoice whole under ${esc(rec.project||'its project')}; the shares are kept with every fee.</span></div><ul>${parts}</ul></section>`}
 function vxSavedShipmentDetails(rec){
  const measure=rec.shipmentMeasurements||{};
  const fields=[
@@ -1086,7 +1092,7 @@ E('overall').textContent=`${rec.quotationNumber||''} · ${rec.lines.filter(x=>['
 const verified=rec.lines.filter(x=>['Confirmed','VerifiedQuotation'].includes(x.status)).length;
 const variance=rec.lines.filter(x=>x.status!=='VerifiedQuotation'&&(x.flags||[]).some(f=>['PRICE_VARIANCE','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','UNMATCHED_FEE','SERVICE_EVIDENCE_REQUIRED'].includes(f))).length;
 const header=typeof vxWorkflowHtml==='function'?vxWorkflowHtml(rec):workflowPanel(rec);
-E('review').innerHTML=header+vxSavedShipmentDetails(rec)+dashboardHtml(rec)+`<div class="bm-detail-editor" id="bmDetailEditor" ${state.showAllFees?'':'hidden'}><div class="workbench-guide"><b>Invoice details saved · AI comparison ready</b><br>AI pre-matches the fees. Only open rows with a price, quantity, equipment or service question. Confirming here never posts to Journey.<div class="inline" style="margin-top:9px">${can('user','admin')&&['USER_REVIEW','RETURNED_USER'].includes(stageOf())?'<button type="button" data-action="rematch">Refresh AI matching</button>':''}<button type="button" class="ghost" data-review-jump="flagged">Show flagged / exceptions</button></div></div>`+rec.lines.map((r,i)=>{const confirmed=['Confirmed','VerifiedQuotation'].includes(r.status);const isFlagged=r.status==='Flagged';const options=rec.quoteFeeOptions||[];
+E('review').innerHTML=header+vxSharedTrip(rec)+vxSavedShipmentDetails(rec)+dashboardHtml(rec)+`<div class="bm-detail-editor" id="bmDetailEditor" ${state.showAllFees?'':'hidden'}><div class="workbench-guide"><b>Invoice details saved · AI comparison ready</b><br>AI pre-matches the fees. Only open rows with a price, quantity, equipment or service question. Confirming here never posts to Journey.<div class="inline" style="margin-top:9px">${can('user','admin')&&['USER_REVIEW','RETURNED_USER'].includes(stageOf())?'<button type="button" data-action="rematch">Refresh AI matching</button>':''}<button type="button" class="ghost" data-review-jump="flagged">Show flagged / exceptions</button></div></div>`+rec.lines.map((r,i)=>{const confirmed=['Confirmed','VerifiedQuotation'].includes(r.status);const isFlagged=r.status==='Flagged';const options=rec.quoteFeeOptions||[];
 const choices=options.map(x=>`<option value="${esc(x.id)}" ${x.id===r.quoteRowId?'selected':''}>${esc(x.description)} · ${x.total===null?'No quoted total':'RM '+Number(x.total).toFixed(2)} · ${esc(x.uom)}</option>`).join('');
 const originalQuote=options.find(x=>x.id===r.quoteRowId);const quotedAmount=originalQuote?.total;const invAmount=(r.netRM===null || r.netRM===undefined || String(r.netRM).trim()==='')?NaN:Number(r.netRM);
 const hasComparison=quotedAmount!==null && quotedAmount!==undefined && Number.isFinite(Number(quotedAmount)) && Number.isFinite(invAmount);

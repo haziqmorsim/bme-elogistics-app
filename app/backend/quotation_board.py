@@ -296,6 +296,13 @@ def validate(doc):
     if len(json.dumps(doc,ensure_ascii=False))>MAX_DOCUMENT:raise ValueError('Quotation exceeds the 8 MB document safety limit')
     if doc.get('version')!=59:raise ValueError('Unsupported quotation format')
     if not isinstance(doc.get('meta'),dict):raise ValueError('Missing project details')
+    meta=doc['meta']
+    if any(k in meta for k in ('jobs','stops','split')):   # 1C64: jobs on the trip and drops (see trip_jobs)
+      import trip_jobs
+      meta['stops']=trip_jobs.clean_stops(meta.get('stops'))
+      jobs=trip_jobs.clean_jobs(meta.get('jobs'),meta['stops'])
+      meta['jobs']=jobs if len(jobs)>1 else []
+      meta['split']=trip_jobs.clean_split(meta.get('split'))
     if not isinstance(doc.get('sections'),list) or len(doc['sections'])>40:raise ValueError('Invalid sections')
     supp=doc.get('suppliers')
     if not isinstance(supp,list) or not 2<=len(supp)<=6:raise ValueError('2–6 suppliers required')

@@ -202,6 +202,13 @@ def _normalise(data, old=None):
     wo['sstPercent'] = _num(data.get('sstPercent')) or 0
     wo['sstAmount'] = _num(data.get('sstAmount')) or 0
     wo['supplierAcceptance'] = bool(data.get('supplierAcceptance', True))
+    # 1C64: the jobs this work order serves on one lorry (several projects, several drops) and how the cost is shared
+    if any(k in data for k in ('jobs', 'stops', 'split')):
+        import trip_jobs
+        wo['stops'] = trip_jobs.clean_stops(data.get('stops') if 'stops' in data else wo.get('stops'))
+        jobs = trip_jobs.clean_jobs(data.get('jobs') if 'jobs' in data else wo.get('jobs'), wo['stops'])
+        wo['jobs'] = jobs if len(jobs) > 1 else []
+        wo['split'] = trip_jobs.clean_split(data.get('split') if 'split' in data else wo.get('split'))
     # 1C42: where it came from (an approved quotation) — kept once set; a duplicate starts without it
     src = data.get('source') if isinstance(data.get('source'), dict) else None
     if src and src.get('kind') == 'quotation' and re.fullmatch(r'[0-9a-fA-F-]{36}', str(src.get('id') or '')):
@@ -668,6 +675,14 @@ def from_quotation(doc, actor, supplier_id=''):
         'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': number, 'supplierId': sid},
         **sst,
     }
+    if len(meta.get('jobs') or []) > 1:     # 1C64: a quotation for several jobs on one lorry: the work order keeps them
+        import trip_jobs
+        try:
+            wo['stops'] = trip_jobs.clean_stops(meta.get('stops'))
+            wo['jobs'] = trip_jobs.clean_jobs(meta.get('jobs'), wo['stops'])
+            wo['split'] = trip_jobs.clean_split(meta.get('split'))
+        except ValueError:
+            pass
     wo['totals'] = totals(wo)
     return {'order': wo, 'left': left, 'quotedTotal': round(sum(l['myr'] * l['qty'] for l in lines) - discount, 2)}
 

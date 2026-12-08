@@ -377,6 +377,29 @@ function supplementMp0815Header(d){
  if(/^\d{2}[\/.-]\d{2}[\/.-]\d{4}$/.test(String(d.meta.date||''))){d.meta.date=toInputDate(d.meta.date);updated=true;}
  return updated;
 }
+// ── 1C64: one lorry, several jobs — and several drops (bm_jobs.js, the same as Request and Deliveries). Each supplier's
+// total is shown shared between the jobs (projects), by weight, volume, weight × distance or the % typed.
+let qxJobsEd=null,qxStopsEd=null,qxRouteTurn=0;
+const qxNamed=()=>((doc&&doc.meta.stops)||[]).filter(x=>String(x.name||'').trim());
+function initQxJobs(d){
+ qxJobsEd=qxStopsEd=null;const J=window.BMJobs,jb=$('#qxJobs'),sb=$('#qxStops');if(!J||!jb||!sb||!d)return;
+ const m=d.meta,locked=['Finalized','Approved'].includes(d.managementDecision?.status);m.jobs=m.jobs||[];m.stops=m.stops||[];
+ const sig=l=>(l||[]).map(x=>x.geo?x.geo.lat+','+x.geo.lon:'-').join('|');let last=sig(m.stops);
+ qxStopsEd=J.stopsEditor(sb,{stops:m.stops,toName:m.destination||'',readOnly:locked,onChange:list=>{m.stops=list;qxJobsEd&&qxJobsEd.set({stops:qxNamed()});changed();const n=sig(list);if(n!==last){last=n;qxDropKm()}}});
+ qxJobsEd=J.editor(jb,{jobs:m.jobs,stops:qxNamed(),split:m.split||'auto',totalKm:m.route&&m.route.km,toName:m.destination||'',readOnly:locked,title:'Jobs on this trip',
+  hint:'Two projects on one lorry, or a lorry that unloads at more than one place: list each job — every supplier\'s total below is shared between them.',
+  firstJob:()=>({project:m.project||'',customer:m.customer||'',cargo:m.cargo||'',weightKg:qxNum(m.weight),cbm:qxNum(m.cbm)}),
+  onChange:({jobs,split})=>{m.jobs=jobs;m.split=split;changed();renderTotals()}});
+ qxDropKm()}
+const qxNum=v=>{const x=parseFloat(String(v??'').replace(/,/g,''));return isFinite(x)?x:null};
+async function qxDropKm(){const P=window.BMPlaces,m=doc&&doc.meta;if(!P||!m||!window.BMJobs||!m.originGeo||!m.destinationGeo||!qxNamed().length)return;const turn=++qxRouteTurn;
+ try{const r=await BMJobs.routeThrough(P,m.originGeo,m.stops,m.destinationGeo,{from:m.origin,to:m.destination});if(turn!==qxRouteTurn)return;
+  qxStopsEd&&qxStopsEd.setKm(Object.fromEntries(m.stops.map(x=>[x.id,x.km])));qxJobsEd&&qxJobsEd.set({stops:qxNamed(),totalKm:r.km});m.tripKm=r.km;renderTotals()}catch(_){}}
+/** the share of one supplier's total for each job — '' when there is one job */
+function qxSplitHtml(gross){const m=doc&&doc.meta;if(!window.BMJobs||!m||!(m.jobs||[]).length||m.jobs.length<2||gross==null)return '';
+ const sh=BMJobs.shares(m.jobs,qxNamed(),m.split,m.tripKm||(m.route&&m.route.km));if(!sh.ok)return `<br><span class="qx-split bad">Shares do not add up to 100 % — see Jobs on this trip</span>`;
+ const rm=BMJobs.splitAmount(gross,sh.shares);
+ return `<br><span class="qx-split" title="Shared ${esc(sh.label)}">${m.jobs.map(j=>`<span class="qx-sj"><em>${esc(j.project||j.wo||j.doNo||'Job')}</em> RM ${MONEY(rm[j.id])} <small>(${sh.shares[j.id]} %)</small></span>`).join(' · ')}</span>`}
 // 1C53: a quotation made from a request (Request → Create quotation) links back to it
 function fromTripLink(d){const el=document.getElementById('editorFromTrip');if(!el)return;const tid=d&&d.meta&&d.meta.tripId;
  const no=(String((d&&d.meta&&d.meta.notes)||'').match(/From trip (T-\d+)/)||[])[1]||'';
@@ -384,7 +407,7 @@ function fromTripLink(d){const el=document.getElementById('editorFromTrip');if(!
  el.hidden=!(tid&&ok);el.innerHTML=tid&&ok?`<button type="button" class="from-trip-link" data-trip-open="${esc(tid)}" title="Open the request this quotation was made from">FROM REQUEST ${esc(no)} ↗</button>`:'';}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-trip-open]');if(!b)return;
  try{const P=window.parent;P.BMRequestView.show();P.BMRequestView.openRequest(b.dataset.tripOpen)}catch(_){}});
-function openEditor(d){reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';fromTripLink(d);syncProjectInputs(d.meta);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
+function openEditor(d){reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';fromTripLink(d);syncProjectInputs(d.meta);initQxJobs(d);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
 function changed(){revision++;dirty=true;refreshWorkflow();status('Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),900)}
 async function save(){if(!doc)return false;if(busy){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;save()},400);return false;}clearTimeout(saveTimer);saveTimer=null;busy=true;const at=revision;const snapshot=JSON.stringify(doc);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:snapshot});refreshPresetLists(saved.presets);doc._dbRevision=saved.updatedAt;if(saved.quotationNumber){doc.quotationNumber=saved.quotationNumber;$('#editorQuoteNumber').textContent=saved.quotationNumber;}if(saved.status&&doc.managementDecision?.status!==saved.status){doc.managementDecision={status:saved.status};doc.status=saved.status;refreshManagementStatus();}if(at===revision){dirty=false;status('Saved in database',true)}else{dirty=true;status('Saving newer changes…');saveTimer=setTimeout(()=>{saveTimer=null;save()},250)}return true;}catch(e){dirty=true;status('Not saved: '+e.message);toast('Quotation not saved. Export JSON as backup.');return false;}finally{busy=false;}}
 // V157A: quotations imported from Excel add the unrounded line amounts like Excel does
@@ -753,7 +776,7 @@ function renderTotals(){try{updateGrandTotals();}catch(_){}
  <span>${esc(s.name||'Supplier '+(i+1))}</span>
  <strong>${v.priced>0?MONEY(v.gross):'Not quoted'}</strong>
  <small>Equipment: ${esc((s.equipmentPlan||[]).filter(e=>Number(e.qty)>0&&String(e.type||'').trim()).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')}${sqActive(doc)&&Array.isArray(s.quotedEquipmentPlan)?`<br><span class="sq-note">Same-quantity comparison · supplier quoted ${esc(s.quotedEquipmentPlan.filter(e=>Number(e.qty)>0).map(e=>e.qty+' × '+e.type).join(', '))}</span>`:''}
- <br>NET: RM ${MONEY(v.net)} · SST: RM ${MONEY(v.sst)}${comparable&&v.gross===lowest?'<br><span class="eligible">Lowest displayed total · verify scope</span>':''}</small>
+ <br>NET: RM ${MONEY(v.net)} · SST: RM ${MONEY(v.sst)}${comparable&&v.gross===lowest?'<br><span class="eligible">Lowest displayed total · verify scope</span>':''}${v.priced>0?qxSplitHtml(v.gross):''}</small>
  <div class="bm-tax-entry">
  <label>Discount (RM)<input type="number" data-supplier="${s.id}" data-field="discount" min="0" step="0.01" value="${esc(s.discount??'0')}"></label>
  <label>SST Calculation Base (RM)<input type="number" data-supplier="${s.id}" data-field="sstCalcBase" min="0" step="0.01" placeholder="e.g. 50000" value="${esc(v.sstCalcBase)}"></label>
@@ -1184,6 +1207,7 @@ $$('[data-meta]').forEach(el=>el.addEventListener('input',()=>{
   doc.meta.enteredProjectText={...doc.meta.enteredProjectText,[field]:true};
  }
  doc.meta[field]=el.value;
+ if(field==='destination'){qxStopsEd&&qxStopsEd.set({toName:el.value});qxJobsEd&&qxJobsEd.set({toName:el.value})}
  if(field==='project')$('#editorTitle').textContent=el.value||'New Quotation';
  changed();
 }));
@@ -3506,6 +3530,114 @@ function qaLikeForLike(){
    <td>${o.gap?'+ RM '+MONEY(o.gap):'—'}</td><td class="qa-strong">RM ${MONEY(o.comparable)}</td><td${id===L.bestCommon?' class="qa-best-cell"':''}>${L.commonRows?'RM '+MONEY(o.common):'—'}</td></tr>`;}).join('')}</tbody></table></div>`;
 }
 {const _renderTotals=renderTotals;renderTotals=function(){_renderTotals.apply(this,arguments);try{qaLikeForLike();}catch(e){console.warn('like-for-like',e);}};}
+/* ── 1C64 · Price change vs earlier invoices ──────────────────────────────────────────────────────────────────────────
+   For every fee line and supplier, the rate quoted now against the same supplier's last invoice for the same fee,
+   route, unit and equipment (the History check's strict rule: fee-level verified ACTUAL invoices only), with the
+   difference in RM and % and the invoice it is compared with. No own invoice: the latest invoice of any supplier, said
+   so. No verified invoice: said so — never a guess. Worked out by itself (one call for all the lines) when the fees,
+   suppliers, units or route change; typing a rate only recomputes the difference. */
+const PC={data:null,key:'',want:'',busy:false,timer:0,err:'',errKey:''};
+const PC_MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const pcDate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));return m?`${+m[3]} ${PC_MON[+m[2]-1]} ${m[1]}`:String(d||'')};
+const pcShort=s=>String(s||'').replace(/\s*\((?:M\)|Malaysia\)).*$/i,'').replace(/\b(Sdn\.?\s*Bhd\.?|Berhad|Bhd\.?)\b/gi,'').replace(/\s+/g,' ').trim();
+function pcUnit(b){if(!b||b.notApplicable)return null;const p=rateAmount(b.rate),fx=amount(b.fx||'1');if(!p||!(p.value>0)||fx===null||fx<=0)return null;if(p.currency!=='MYR'&&p.currency!=='RM'&&!(fx>1))return null;return Math.round(p.value*fx*100)/100}
+function pcLines(){const out=[];if(!doc)return out;
+ for(const {r} of flatRows()){const fee=String(r.name||'').split('\n')[0].trim();if(!fee)continue;
+  const suppliers=doc.suppliers.map(sp=>{const b=r.bids?.[sp.id],u=pcUnit(b);return u==null?null:{id:sp.id,name:String(sp.name||'').trim(),uom:String(b.uom||'').trim(),now:u,qty:amount(b.qty)||1}}).filter(Boolean);
+  if(!suppliers.length)continue;
+  out.push({key:r.id,fee,tonnage:r.tonnage||'',lengthFt:r.lengthFt||'',container:r.container||'',equipment:String(r.container||[r.tonnage,r.lengthFt].filter(Boolean).join(' ')||''),suppliers})}
+ return out}
+function pcKey(){return doc?JSON.stringify([doc.id,doc.meta.origin||'',doc.meta.destination||'',pcLines().map(l=>[l.key,l.fee,l.tonnage,l.lengthFt,l.container,l.suppliers.map(s=>[s.id,s.name,s.uom.toUpperCase()])])]):''}
+async function pcLoad(force){if(!doc)return;const key=pcKey();if(!force&&(key===PC.key||key===PC.want))return;PC.want=key;PC.busy=true;PC.err='';qxPriceChange();
+ try{const lines=pcLines().map(({key,fee,tonnage,lengthFt,container,suppliers})=>({key,fee,tonnage,lengthFt,container,suppliers:suppliers.map(({id,name,uom})=>({id,name,uom}))}));
+  let csrf=window.BM_CSRF||'';try{if(!csrf&&window.parent!==window)csrf=window.parent.BM_CSRF||''}catch(_){}
+  const r=await fetch('/api/quotation-history/batch',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-BM-CSRF':csrf},
+   body:JSON.stringify({origin:doc.meta.origin||'',destination:doc.meta.destination||'',lines})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'The earlier invoices could not be read');
+  if(PC.want===key){PC.data=j;PC.key=key}}
+ catch(e){if(PC.want===key){PC.err=e.message||'The earlier invoices could not be read';PC.errKey=key}}
+ finally{if(PC.want===key){PC.busy=false;PC.want=''}qxPriceChange()}}
+/** the verdict for one supplier on one fee line */
+function pcVerdict(l,s){const h=PC.data&&PC.data.lines&&PC.data.lines[l.key]&&PC.data.lines[l.key].suppliers&&PC.data.lines[l.key].suppliers[s.id];
+ if(!h)return {kind:'none',why:'Not checked yet'};
+ const own=(h.own||[]).filter(x=>x.unitRate>0),any=(h.any||[]).filter(x=>x.unitRate>0);
+ const ref=own[0]||any[0];if(!ref)return {kind:'none',why:h.why||'No verified invoice for this fee, route, unit and equipment',h};
+ const d=Math.round((s.now-ref.unitRate)*100)/100,p=d/ref.unitRate*100;
+ return {kind:Math.abs(p)<0.5?'same':d>0?'up':'down',base:own.length?'own':'any',ref,d,p,own,any,h,uom:h.uom||s.uom}}
+function pcChange(v){if(v.kind==='none')return '<span class="qx-pc-chg none">—</span>';
+ if(v.kind==='same')return `<span class="qx-pc-chg same">= Same<small>${v.d?(v.d>0?'+':'−')+'RM '+MONEY(Math.abs(v.d)):'no change'}</small></span>`;
+ const up=v.kind==='up';return `<span class="qx-pc-chg ${v.kind}">${up?'▲':'▼'} ${up?'+':'−'}RM ${MONEY(Math.abs(v.d))}<small>${up?'+':'−'}${Math.abs(v.p).toFixed(1)}% ${up?'higher':'lower'}</small></span>`}
+function pcRef(x,lead){const route=[x.origin,x.destination].filter(Boolean).join(' → ');
+ const eq=[/^\d+$/.test(String(x.container||''))&&x.lengthFt?'':x.container,x.tonnage,x.lengthFt].filter(Boolean).join(' · ');   // a lorry's "40" is its length
+ return `<div class="qx-pc-ref" title="${esc('Source: '+(x.source||'—')+' · '+(x.auditEvidence||''))}">${lead?`<em>${esc(lead)}</em>`:''}<b>${esc(x.invoice||'No ref')}</b><span>${esc(pcDate(x.date))}</span>`
+  +`<small>${esc(pcShort(x.supplier))}${route?' · '+esc(route):''}${x.quantity!=null?' · '+esc(String(x.quantity))+' '+esc(x.uom||''):''}${eq?' · '+esc(eq):''}${x.project?' · '+esc(x.project):''}</small></div>`}
+function pcRow(l,s,first,n){const v=pcVerdict(l,s);
+ const feeCell=first?`<td class="qx-pc-fee" rowspan="${n}"><b>${esc(l.fee)}</b>${l.equipment?`<small>${esc(l.equipment)}</small>`:''}</td>`:'';
+ const before=v.kind==='none'?`<span class="qx-pc-none">${esc(v.why)}</span>`
+  :`<b>RM ${MONEY(v.ref.unitRate)}</b><small>/ ${esc(v.uom||'')}${v.base==='own'&&v.own.length>1?` · latest of ${v.h.ownCount||v.own.length}`:''}</small>`;
+ const ref=v.kind==='none'?'':pcRef(v.ref,v.base==='any'?'Another supplier — this one has not invoiced it before':'')
+  +(v.base==='own'&&v.own.length>1?`<details class="qx-pc-more"><summary>${v.own.length-1} earlier invoice${v.own.length>2?'s':''}</summary><ol>${v.own.slice(1).map(x=>`<li><b>RM ${MONEY(x.unitRate)}</b> ${esc(x.invoice)} · ${esc(pcDate(x.date))}</li>`).join('')}</ol></details>`:'')
+  +(v.base==='own'&&v.any[0]&&!v.own.some(o=>o.invoice===v.any[0].invoice)&&v.any[0].unitRate<v.ref.unitRate?`<div class="qx-pc-also">Latest from another supplier: <b>RM ${MONEY(v.any[0].unitRate)}</b> · ${esc(pcShort(v.any[0].supplier))} · ${esc(v.any[0].invoice)} · ${esc(pcDate(v.any[0].date))}</div>`:'');
+ return `<tr class="k-${v.kind}">${feeCell}<td class="qx-pc-sup">${esc(s.name||'Supplier')}</td><td class="qx-pc-num"><b>RM ${MONEY(s.now)}</b><small>/ ${esc((s.uom||'').toUpperCase())}</small></td><td class="qx-pc-num">${before}</td><td>${pcChange(v)}</td><td>${ref}</td></tr>`}
+/** per supplier, the rates above what we paid before — for the e-mail */
+function pcAsks(){const out={};if(!PC.data||!doc)return out;
+ for(const l of pcLines())for(const s of l.suppliers){const v=pcVerdict(l,s);if(v.kind!=='up')continue;
+  const a=out[s.id]||(out[s.id]={sp:doc.suppliers.find(x=>x.id===s.id)||{name:s.name},items:[],save:0});
+  const u=v.uom?' / '+String(v.uom).toUpperCase():'';
+  a.items.push({fee:l.fee,equipment:l.equipment,uom:String(s.uom||'').toUpperCase(),quoted:s.now,ask:v.ref.unitRate,qty:s.qty,
+   why:v.base==='own'?`You invoiced us RM ${MONEY(v.ref.unitRate)}${u} for this on ${pcDate(v.ref.date)} (ref ${v.ref.invoice})`:`We paid RM ${MONEY(v.ref.unitRate)}${u} for the same service on ${pcDate(v.ref.date)}`});
+  a.save=Math.round((a.save+v.d*s.qty)*100)/100}
+ return out}
+function ngMail(a){const m=doc.meta,me=(()=>{try{return (window.parent.BM_CURRENT_USER||{}).displayName||''}catch(_){return ''}})()||m.preparedBy||'';
+ const subject=`Request to review your rates — ${[m.project,[m.origin,m.destination].filter(Boolean).join(' → ')].filter(Boolean).join(' · ')||'our shipment'}`;
+ const body=[`Dear ${a.sp.name||'Sir / Madam'},`,'',`Thank you for your quotation${m.project?' for '+m.project:''}${m.origin&&m.destination?' ('+m.origin+' → '+m.destination+')':''}.`,
+  'Before we decide, could you review these rates:','',
+  ...a.items.map(x=>`• ${x.fee}${x.equipment?' ('+x.equipment+')':''}: quoted RM ${MONEY(x.quoted)}${x.uom?' / '+x.uom:''}. ${x.why}. Could you revise it to RM ${MONEY(x.ask)}?`),
+  '',`Please send the revised quotation${m.validUntil?' before '+m.validUntil:' this week'}.`,'','Best regards,',me,'BoilerMech'].filter((x,i,arr)=>!(x===''&&arr[i-1]===''));
+ return {subject,body:body.join('\n')}}
+function qxPriceChange(){
+ if(!doc)return;let host=$('#qxPriceChange');
+ if(!host){const after=$('#qaLikeForLike')||$('#supplierTotals');if(!after)return;host=document.createElement('section');host.id='qxPriceChange';host.className='qx-pc';after.after(host)}
+ const lines=pcLines();if(!lines.length){host.hidden=true;return}host.hidden=false;
+ const key=pcKey(),fresh=PC.data&&PC.key===key;
+ const failed=!!PC.err&&PC.errKey===key;
+ if(!fresh&&!PC.busy&&!failed){clearTimeout(PC.timer);PC.timer=setTimeout(()=>pcLoad(),900)}
+ let up=0,down=0,same=0,none=0,more=0;const rows=[],empty=[];
+ if(fresh)for(const l of lines){const vs=l.suppliers.map(s=>pcVerdict(l,s));
+  for(const v of vs){if(v.kind==='up'){up++;const s=l.suppliers[vs.indexOf(v)];more+=v.d*s.qty}else if(v.kind==='down')down++;else if(v.kind==='same')same++;else none++}
+  if(vs.every(v=>v.kind==='none')){empty.push({l,why:vs[0].why});continue}
+  l.suppliers.forEach((s,i)=>rows.push(pcRow(l,s,i===0,l.suppliers.length)))}
+ const asks=fresh?pcAsks():{};
+ const verdict=!fresh?(failed?`<h3>The earlier invoices could not be read</h3>`:`<h3>Checking earlier invoices…</h3>`)
+  :`<h3>${up?`<span class="up">${up} rate${up>1?'s':''} higher</span>`:''}${down?`<span class="down">${down} lower</span>`:''}${same?`<span class="same">${same} the same</span>`:''}${!up&&!down&&!same?'<span>No earlier invoice to compare with</span>':''}${none&&(up||down||same)?`<span class="none">${none} without an earlier invoice</span>`:''}</h3>`
+   +(up?`<p class="qx-pc-sum">Quoted <b>RM ${MONEY(Math.round(more*100)/100)}</b> more than the earlier invoices, at the quantities in this quotation.</p>`:'');
+ const head=`<header><div><span class="qa-eyebrow">PRICE CHANGE VS EARLIER INVOICES</span>${verdict}
+   <p>Compared with the last verified invoice for the same fee, route, unit and equipment — the same supplier's first. The invoice is shown beside each change.</p></div>
+  <button type="button" class="qx-pc-btn" data-pc="check" ${PC.busy?'disabled':''} title="Read the invoices again">${PC.busy?'<i class="qx-pc-spin"></i>Checking…':'↻ Check again'}</button></header>`;
+ if(!fresh){host.innerHTML=head+(failed?`<p class="qx-pc-hint bad">${esc(PC.err)}</p>`:'');return}
+ const ids=Object.keys(asks);
+ host.innerHTML=head
+  +(rows.length?`<div class="qx-pc-wrap"><table class="qx-pc-table"><thead><tr><th>Fee</th><th>Supplier</th><th>Quoted now</th><th>Before</th><th>Change</th><th>Compared with</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`:'')
+  +(empty.length?`<div class="qx-pc-empty"><b>No earlier invoice to compare with</b><ul>${empty.map(e=>`<li><span>${esc(e.l.fee)}${e.l.equipment?' · '+esc(e.l.equipment):''}</span><small>${esc(e.why)}</small></li>`).join('')}</ul></div>`:'')
+  +(ids.length?`<div class="qx-pc-ask"><span>Ask to review the higher rates:</span>${ids.map(id=>`<button type="button" class="qx-pc-btn sm" data-ng="mail" data-sid="${esc(id)}">✉ E-mail ${esc(asks[id].sp.name||'Supplier')} · ${asks[id].items.length} rate${asks[id].items.length>1?'s':''}</button>`).join('')}</div>`:'')
+  +`<p class="qx-pc-basis">${esc(PC.data.basis||'')}</p>`}
+document.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest('[data-pc="check"]');if(p){PC.err='';PC.errKey='';pcLoad(true);return}
+ const b=e.target.closest&&e.target.closest('[data-ng]');if(!b)return;
+ if(b.dataset.ng==='mail'){const a=pcAsks()[b.dataset.sid];if(!a)return;const {subject,body}=ngMail(a);
+  const ov=document.createElement('div');ov.className='qx-ng-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','E-mail to '+(a.sp.name||'the supplier'));
+  ov.innerHTML=`<div class="qx-ng-box"><h3>E-mail to ${esc(a.sp.name||'the supplier')}</h3><label>Subject<input value="${esc(subject)}" data-ngs></label><label>Message<textarea rows="14" data-ngb>${esc(body)}</textarea></label>
+   <div class="qx-ng-acts"><button type="button" data-ngx="close">Close</button><button type="button" data-ngx="copy">Copy</button><a class="primary" data-ngx="out" href="#">Open in Outlook</a></div></div>`;
+  document.body.append(ov);
+  // the page is in a tall frame: put the dialog where the person is looking
+  try{const f=window.frameElement;if(f&&window.parent!==window){const r=f.getBoundingClientRect(),top=Math.max(0,-r.top),vis=Math.min(window.parent.innerHeight-Math.max(0,r.top),r.height-top);
+   if(vis>0){ov.style.top=top+'px';ov.style.bottom='auto';ov.style.height=vis+'px'}}}catch(_){}
+  const close=()=>ov.remove();ov.querySelector('[data-ngb]').focus({preventScroll:true});
+  ov.addEventListener('keydown',ev=>{if(ev.key==='Escape')close()});
+  ov.addEventListener('click',async ev=>{const x=ev.target.closest('[data-ngx]');if(ev.target===ov)return close();if(!x)return;const sj=ov.querySelector('[data-ngs]').value,bd=ov.querySelector('[data-ngb]').value;
+   if(x.dataset.ngx==='close')close();
+   else if(x.dataset.ngx==='copy'){try{await navigator.clipboard.writeText('Subject: '+sj+'\n\n'+bd);toast('Copied — paste it in Outlook')}catch(_){ov.querySelector('[data-ngb]').select();toast('Select all and copy')}}
+   else{ev.preventDefault();window.open('mailto:?subject='+encodeURIComponent(sj)+'&body='+encodeURIComponent(bd),'_blank')}})}});
+{const _rt=renderTotals;renderTotals=function(){_rt.apply(this,arguments);try{qxPriceChange()}catch(e){console.warn('price change',e)}}}
 /* V1C·7 — Supplier dashboard (quote_dashboard.js): one line per supplier across the fees, tiles and the same numbers
    as a table. It sits in step 03 under the totals and is redrawn with them. */
 function qdRender(){
@@ -3570,7 +3702,7 @@ if(window.BMPlaces){try{
  function wire(input,k){
   if(!input)return;
   P.attach(input,{
-   onPick:p=>{if(!doc||input.disabled)return;doc.meta[k]=p.name;doc.meta[GK[k]]=p;box._a=box._b=box._r=null;compute(true)},
+   onPick:p=>{if(!doc||input.disabled)return;doc.meta[k]=p.name;doc.meta[GK[k]]=p;box._a=box._b=box._r=null;compute(true);setTimeout(qxDropKm,0)},
    onClear:()=>{if(!doc)return;doc.meta[GK[k]]=null;doc.meta.route=null;doc.meta.distanceKm='';box._r=null;line=null;paint()}});
  }
  wire(io,'origin');wire(id_,'destination');

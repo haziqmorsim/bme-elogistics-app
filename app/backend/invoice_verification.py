@@ -705,6 +705,15 @@ def create(data,actor):
         }
         quote_meta = quotation.get('meta') or {}
         quotation_project = clean(quote_meta.get('projectNo') or quote_meta.get('project'), 120)
+        shared_trip = None                 # 1C64: a quotation for several jobs on one lorry — how this invoice is shared
+        if len(quote_meta.get('jobs') or []) > 1:
+            try:
+                import trip_jobs
+                st_ = trip_jobs.clean_stops(quote_meta.get('stops'))
+                shared_trip = trip_jobs.summary(trip_jobs.clean_jobs(quote_meta.get('jobs'), st_), st_, trip_jobs.clean_split(quote_meta.get('split')),
+                                                quote_meta.get('tripKm') or (quote_meta.get('route') or {}).get('km'))
+            except (ValueError, TypeError):
+                shared_trip = None
         project = clean(invoice['shipment'], 120) if 'shipment' in invoice else quotation_project
         default_container = clean(invoice.get('defaultContainer'), 80)
         if default_container and invoice.get('defaultContainerVerified') is not True:
@@ -721,7 +730,7 @@ def create(data,actor):
         payload={'id':rid,'quoteId':quote_id,'quotationNumber':quotation.get('quotationNumber'),
                  'supplierId':supplier_id,'supplier':supplier.get('name'),'invoiceRef':ref,**header_dates,
                  'invoiceTerms':clean(invoice.get('invoiceTerms'),80),
-                 'project':project,'quotationProject':quotation_project,
+                 'project':project,'quotationProject':quotation_project,'sharedTrip':shared_trip,
                  'defaultContainer':default_container,'defaultContainerVerified':bool(default_container),
                  'origin':clean(quotation.get('meta',{}).get('origin'),200),'dest':clean(quotation.get('meta',{}).get('destination'),200),
                  'pdfDocumentId':evidence_id,'sourceFile':clean(data.get('sourceFile'),180),
@@ -1513,6 +1522,10 @@ def _journey_fee(rec, line, service, fee_id, actor, now):
                                     'differenceRM':recon.get('difference'),'explicitMismatchAccepted':False}}
     if road_km:
         extra['roadKm']=road_km
+    # 1C64: a fee of a lorry shared by several jobs keeps the shares (the fee itself stays whole, under its project)
+    if (rec.get('sharedTrip') or {}).get('count',0)>1:
+        extra['sharedTrip']={'basis':rec['sharedTrip'].get('basis'),'shares':[{'project':j.get('project') or '','wo':j.get('wo') or '','share':j.get('share')}
+                                                                             for j in rec['sharedTrip'].get('jobs') or []]}
     fee={'id':fee_id,'basis':'ACTUAL','shipment':rec['project'],'projectNo':'MP0815' if str(rec['project']).startswith('MP0815-') else rec['project'],
             'supplier':rec['supplier'],'stage':code[:2],'code':code,'service':service,
             'description':clean(line['description'],900),'displayDescription':clean(line['description'],900),

@@ -96,15 +96,21 @@ function recent(){try{return JSON.parse(localStorage.getItem(RKEY)||'[]').filter
 function remember(p){try{const l=recent().filter(x=>!(x.name===p.name&&Math.abs(x.lat-p.lat)<1e-4));l.unshift({name:p.name,lat:p.lat,lon:p.lon,area:p.area||'',kind:p.kind||'o'});localStorage.setItem(RKEY,JSON.stringify(l.slice(0,12)))}catch(_){}}
 
 async function api(path){const r=await fetch(path,{credentials:'same-origin',cache:'no-store'});let d={};try{d=await r.json()}catch(_){}if(!r.ok)throw new Error(d.error||('Request failed ('+r.status+')'));return d}
-const ENGINE=3;
-/** A stored route to work out again: an estimate, “no route” (before sea legs), or a sea route of an older engine. */
-const stale=r=>!r||!!r.estimated||!!r.noRoad||(r.mode&&r.mode!=='road'&&(Number(r.engine)||0)<ENGINE);
+const ENGINE=4,FAR_KM=1500,OFFLINE_KM=500;
+/** A stored route to work out again: an estimate, “no route” (before sea legs), a sea route of an older engine, or (1C64)
+ *  a lorry route between places too far apart for a lorry (Subang → Abidjan) — those go by sea now. */
+const stale=r=>!r||!!r.estimated||!!r.noRoad||(r.mode&&r.mode!=='road'&&(Number(r.engine)||0)<ENGINE)
+  ||((!r.mode||r.mode==='road')&&Number(r.straightKm)>FAR_KM);
 const routeMem=new Map();
 async function route(a,b){
   const k=[a.lat,a.lon,b.lat,b.lon].map(x=>Number(x).toFixed(5)).join(',');
   if(routeMem.has(k))return routeMem.get(k);
   const p=api('/api/places/route?'+new URLSearchParams({from:a.lat+','+a.lon,to:b.lat+','+b.lon})).then(d=>d.route).catch(e=>{
     routeMem.delete(k);const line=hav(a,b),km=line*(line>30?1.25:1.35);   // offline: estimate, clearly marked
+    // 1C64: far apart (another state across the sea, another country): the browser cannot tell road from sea, so no
+    // lorry estimate — say the distance could not be worked out, with the straight line only
+    if(line>OFFLINE_KM)return {km:null,noRoad:true,offline:true,overseas:line>FAR_KM,straightKm:Math.round(line*10)/10,estimated:true,
+      source:'The distance could not be worked out just now ('+e.message+') — it is tried again next time',line:[[a.lat,a.lon],[b.lat,b.lon]],from:[a.lat,a.lon],to:[b.lat,b.lon]};
     return {km:Math.round(km*10)/10,straightKm:Math.round(line*10)/10,carMin:Math.round(km/80*60),lorryMin:Math.round(km/60*60),estimated:true,
       source:'Estimated from the straight line — '+e.message,line:[[a.lat,a.lon],[b.lat,b.lon]],from:[a.lat,a.lon],to:[b.lat,b.lon]}});
   routeMem.set(k,p);return p;
@@ -200,7 +206,7 @@ function mapHtml(r,a,b,w=640,h=320,opt={}){
   const midAlong=src=>{const q=(src||[]).filter(p=>isFinite(p[0])&&isFinite(p[1])).map(([la,lo])=>px(la,lo));if(q.length<2)return null;let L=0;for(let i=1;i<q.length;i++)L+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);
     let half=L/2;for(let i=1;i<q.length;i++){const d=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);if(half<=d){const t=d?half/d:0;return [q[i-1][0]+(q[i][0]-q[i-1][0])*t,q[i-1][1]+(q[i][1]-q[i-1][1])*t]}half-=d}return q[q.length-1]};
   const mid=midAlong(seaLeg?seaLeg.line:legs.flatMap(l=>l.line||[]))||[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
-  const kmTxt=r&&r.km!=null?fmtKm(r.km):r&&r.noRoad?'No route':'';
+  const kmTxt=r&&r.km!=null?fmtKm(r.km):r&&r.noRoad?(r.offline?'':'No route'):'';
   let mid2='';
   if(kmTxt){const tw0=Math.max(64,textW(kmTxt,'800 11.5px'+FN)+22),hw=tw0/2;
     const up=[mid[0]-hw,mid[1]-28,mid[0]+hw,mid[1]-6],dn=[mid[0]-hw,mid[1]+6,mid[0]+hw,mid[1]+28];
@@ -314,7 +320,10 @@ function routeCard(r,a,b,opt={}){
   if(!r)return `<div class="bmp-card wait ${dark?'dark':''}" data-bmp-key="${key}"${opt.dark==null?' data-bmp-auto="1"':''}>${head}<div class="bmp-loading"><span class="bmp-spin"></span><span>Working out the distance on the road map…</span></div></div>`;
   const stat=(icon,big,label,sub,cls='')=>`<div class="bmp-stat ${cls}"><i>${SVG(icon,17)}</i><div><span>${label}</span><b>${big}</b>${sub?`<small>${sub}</small>`:''}</div></div>`;
   let stats='',legsHtml='';
-  if(r.noRoad){
+  if(r.noRoad&&r.offline){
+    stats=stat(r.overseas?IC.ship:IC.road,'Not worked out','Distance',r.overseas?'Far apart — it goes by sea; the route is worked out when the map service answers':'The map service could not be reached','bad')
+      +stat(IC.line,fmtKm(r.straightKm),'Straight line','');
+  }else if(r.noRoad){
     stats=stat(IC.road,'No route','Between these places',esc(r.source||''),'bad')+stat(IC.line,fmtKm(r.straightKm),'Straight line','');
   }else if(air){
     stats=stat(IC.plane,fmtKm(r.km),'Air distance','Great circle between the airports','hero')

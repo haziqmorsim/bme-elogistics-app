@@ -323,6 +323,16 @@ def save(data, actor):
                      'lorries': _lorries(data.get('lorries')), 'trips': _trips(data.get('trips')), 'notes': _clean(data.get('notes'), 1000),
                      'requestedBy': _clean(data.get('requestedBy'), 80) or old.get('requestedBy') or who,
                      'updatedAt': now, 'updatedBy': who})
+        # 1C64: drops on the way and several jobs on the lorry (see trip_jobs)
+        import trip_jobs
+        if 'stops' in data:
+            trip['stops'] = trip_jobs.clean_stops(data.get('stops'))
+        if 'jobs' in data or 'stops' in data:
+            jobs = trip_jobs.clean_jobs(data.get('jobs') if 'jobs' in data else trip.get('jobs'), trip.get('stops') or [])
+            trip['jobs'] = jobs if len(jobs) > 1 else []
+        if 'split' in data:
+            trip['split'] = trip_jobs.clean_split(data.get('split'))
+        trip['projects'] = trip_jobs.projects(trip.get('jobs') or [], trip.get('project') or '')
         og, dg = _geo(data.get('originGeo'), origin), _geo(data.get('destinationGeo'), dest)
         rt = _road(data.get('route')) if og and dg else None
         trip.update({'originGeo': og, 'destinationGeo': dg, 'route': rt, 'distanceKm': rt.get('km') if rt else None})

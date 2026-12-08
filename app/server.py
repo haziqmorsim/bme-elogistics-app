@@ -1555,6 +1555,11 @@ class Handler(SimpleHTTPRequestHandler):
             if method=='POST' and rest=='/sign-in':
                 req=self._json_body(2000)
                 return self.respond(200,deliveries.driver_sign_in(tok,str(req.get('name') or ''),str(req.get('phone') or ''),device,ua)) or True
+            if method=='POST' and rest=='/note':   # 1C64: a note from the driver
+                req=self._json_body(8000)
+                return self.respond(200,deliveries.driver_note(tok,str(req.get('text') or ''),str(req.get('cid') or ''),self._base_url(),device,ua)) or True
+            nm=re.fullmatch(r'/note/([a-f0-9]{12})/delete',rest)
+            if method=='POST' and nm:return self.respond(200,deliveries.driver_note_remove(tok,nm.group(1),device,ua)) or True
             if method=='POST' and rest=='/time':
                 req=self._json_body(4000)
                 return self.respond(200,deliveries.driver_time(tok,str(req.get('key') or ''),req.get('value'),req.get('loc'),self._base_url(),device,ua)) or True
@@ -1573,6 +1578,19 @@ class Handler(SimpleHTTPRequestHandler):
         except KeyError:return self.respond(404,{'error':'Not found'}) or True
         except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]}) or True
         except deliveries.Conflict as exc:return self.respond(409,{'error':str(exc)[:200]}) or True
+
+    def _history_ledger(self):
+        """The fee ledger the History check compares with: the baseline fees with their overrides (read-only)."""
+        baseline=load_baseline_fees();state=get_state()
+        overrides=state.get('overrides') or {};archived=state.get('archived') or {}
+        full=[];baseids=set()
+        for record in baseline:
+            key=str(record.get('id'));baseids.add(key)
+            entry=overrides.get(key,record)
+            if isinstance(entry,dict):full.append({**entry,'_archived':key in archived})
+        for key,entry in overrides.items():
+            if key not in baseids and isinstance(entry,dict):full.append({**entry,'_archived':key in archived})
+        return full
 
     def do_GET(self):
         url=urlsplit(self.path).path
@@ -1661,15 +1679,7 @@ class Handler(SimpleHTTPRequestHandler):
             args=parse_qs(urlsplit(self.path).query)
             val=lambda name:args.get(name,[''])[0][:200]
             # Read-only: use the current fee ledger, overrides, and Excel source records.
-            baseline=load_baseline_fees();state=get_state()
-            overrides=state.get('overrides') or {};archived=state.get('archived') or {}
-            full=[];baseids=set()
-            for record in baseline:
-                key=str(record.get('id'));baseids.add(key)
-                entry=overrides.get(key,record)
-                if isinstance(entry,dict):full.append({**entry,'_archived':key in archived})
-            for key,entry in overrides.items():
-                if key not in baseids and isinstance(entry,dict):full.append({**entry,'_archived':key in archived})
+            full=self._history_ledger()
             # Fast default: in-memory ledger + overrides. The Excel database
             # traversal was performed on EVERY History click and could block for
             # a long time. Extended Excel search is explicitly opt-in.
@@ -3001,6 +3011,18 @@ class Handler(SimpleHTTPRequestHandler):
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url=='/api/quotation-history/batch':
+            # 1C64 · Price change vs earlier invoices: the History check's strict rule, every fee line at once (read-only)
+            if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Quotation history permission required'})
+            try:
+                req=self._json_body(200000)
+                lines=[l for l in (req.get('lines') or []) if isinstance(l,dict)][:40]
+                import fee_map
+                full=self._history_ledger()
+                if any(fee_map.classify(str(l.get('fee') or '')).primary=='TRANSPORT' for l in lines):full.extend(_excel_land_rows())
+                return self.respond(200,quotation_price_history.batch(full,origin=str(req.get('origin') or '')[:200],
+                    destination=str(req.get('destination') or '')[:200],lines=lines,saved=_saved_road_km()))
+            except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-trips'):
             # 1C36 · Request (trips) + the register of supplier quotations already used
             import trip_requests

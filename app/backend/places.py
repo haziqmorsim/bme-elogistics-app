@@ -216,7 +216,10 @@ def _road_leg_measured(a, b, label_a, label_b, line):
 
 
 SEA_KMH = 14 * 1.852          # a feeder / general cargo ship at about 14 knots
-ENGINE = 3          # route results: 3 = 1C39 (sea lanes + open-water shortcuts); a stored sea route of an older engine is worked out again
+ENGINE = 4          # route results: 3 = 1C39 (sea lanes + open-water shortcuts); 4 = 1C64 (far places on one continent go by sea)
+# 1C64: on one piece of land but farther apart than this (Subang → Abidjan, Shanghai, Chennai, Dubai…) the goods go by
+# sea: road to the nearest port, the shipping lane, road from the port. Never a lorry estimate across continents.
+FAR_KM = 1500
 
 
 def _sea_trip(a, b, ma, mb):
@@ -267,7 +270,7 @@ def route(a, b):
     base = {'straightKm': round(line, 1), 'from': list(a), 'to': list(b)}
     if line < 0.05:
         return {**base, 'km': 0.0, 'carMin': 0, 'lorryMin': 0, 'source': 'Same place', 'estimated': False, 'line': [list(a), list(b)]}
-    key = 'route3:%.5f,%.5f;%.5f,%.5f' % (a[0], a[1], b[0], b[1])     # route3: 1C39 sea lanes with open-water shortcuts
+    key = 'route4:%.5f,%.5f;%.5f,%.5f' % (a[0], a[1], b[0], b[1])     # route4: 1C64 far places by sea
     hit = _cache_get(key)
     if hit:
         return {**hit, 'cached': True}
@@ -276,7 +279,8 @@ def route(a, b):
     except Exception:                                                  # no land data: the old Peninsula / Borneo rule
         ma, mb = island(a), island(b)
     out = None
-    if ma is not None and ma == mb:
+    far = line > FAR_KM
+    if ma is not None and ma == mb and not far:
         leg = _road_leg(a, b)
         if leg:
             out = {**base, 'km': leg['km'], 'carMin': leg['carMin'], 'lorryMin': leg['lorryMin'], 'estimated': leg['estimated'],
@@ -287,6 +291,13 @@ def route(a, b):
                 out['check'] = 'Unusual detour for this distance — check the From / To places'
     if out is None:                                                    # across the sea, or no road between them
         trip = _sea_trip(a, b, ma, mb)
+        if trip is not None and far and ma is not None and ma == mb:
+            trip['source'] = ('Overseas — %s km apart in a straight line, so by sea: lorry to the port, the shipping lane, '
+                              'lorry from the port. ' % format(round(line), ',')) + trip['source']
+            trip['overseas'] = True
+        if trip is None and far and ma is not None and ma == mb:      # no port found: say so, never a lorry estimate
+            return {**base, 'km': None, 'noRoad': True, 'overseas': True, 'estimated': False, 'line': [list(a), list(b)],
+                    'source': 'Overseas — no shipping lane could be worked out between these places'}
         if trip is None:
             return {**base, 'km': None, 'noRoad': True, 'estimated': False, 'line': [list(a), list(b)],
                     'source': 'No road and no shipping lane found between these places'}

@@ -282,7 +282,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         check('sign in: another phone, even with the right number, is refused', True)
     v_ = dl.driver_view(tok, DEV)
     check('driver link: the driver sees only the number, date, route, plate, photo list and times',
-          set(v_) == {'no', 'date', 'status', 'from', 'to', 'plate', 'expiresAt', 'autoStop', 'driver', 'steps', 'photos', 'times', 'timesBy', 'checklist', 'preview', 'stamp', 'phone'} and v_['phone'] is None
+          set(v_) == {'no', 'date', 'status', 'from', 'to', 'plate', 'expiresAt', 'autoStop', 'driver', 'steps', 'photos', 'times', 'timesBy', 'checklist', 'preview', 'stamp', 'phone', 'stops', 'notes'} and v_['phone'] is None
           and not any(x in _json.dumps(v_) for x in ('DO-EX-0001', 'PB1234', 'SECRET CARGO', 'INTERNAL QA', 'HAULIER QA', '012-000', 'Manager QA')))
     b_ = _io2.BytesIO(); _Im.new('RGB', (300, 200), 'red').save(b_, 'JPEG')
     ph_ = dl.driver_photo(tok, b_.getvalue(), 'arrival', 'a.jpg', '', device=DEV)['photo']
@@ -442,7 +442,7 @@ check('dark mode: filled buttons are deep (Work Orders indigo, Requests blue, De
 check('proof: PNG / JPG / HEIC / PDF accepted on both pages; other photo kinds become a JPG on the phone', "accept=\"image/*,application/pdf,.pdf,.png" in dv_
       and 'const must=!/^image\\/(jpeg|png|webp)$/.test(file.type)' in dv_ and "new File([file],file.name||'file.pdf',{type:'application/pdf'})" in dj_)
 check('preview banner names the driver and the phone', "This link is for ${esc(D.driver||'the driver')}" in dv_)
-check('fresh files b=9', 'driver.js?v=1C63&amp;b=9' in read('web/driver.html') and "B='&b=9'" in read('web/delivery_view.js'))
+check('fresh files b=12', 'driver.js?v=1C63&amp;b=12' in read('web/driver.html') and "B='&b=12'" in read('web/delivery_view.js'))
 check('the route map follows light / dark when it is switched', "attributeFilter:['data-theme']" in read('web/bm_places.js') and 'bm_places.js?v=1C63' in read('web/index.html'))
 
 # 1C63: files in the Ollie chat — a PDF, a photo, a sheet; read by the AI with the question, never kept

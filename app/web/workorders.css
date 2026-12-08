@@ -439,3 +439,6 @@ html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#b
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-overlay .wo-btn.primary{background:linear-gradient(135deg,#4f46e5,#6d3fd6)!important;color:#fff!important;box-shadow:0 6px 16px -10px rgba(79,70,229,.7)!important}
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-app .wo-btn.primary:hover,
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .wo-overlay .wo-btn.primary:hover{background:linear-gradient(135deg,#5a52ee,#7a4be3)!important}
+/* 1C64 · jobs on this lorry */
+.wo-block.wo-jobs{margin-top:14px}
+.wo-app .bmj{--j-accent:var(--c-indigo,#5b5bf0);--j-soft:color-mix(in srgb,var(--c-indigo,#5b5bf0) 12%,transparent)}

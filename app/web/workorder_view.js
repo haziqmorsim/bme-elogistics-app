@@ -12,11 +12,13 @@ root.innerHTML='<div id="woApp"></div>';
 const anchor=$('requestView')||$('quotationView')||$('verificationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#workOrderView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-workorder-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C63',B='&b=9';let loading=null;
+const V='1C63',B='&b=12';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
   const l=document.createElement('link');l.rel='stylesheet';l.href='workorders.css?v='+V+B;document.head.append(l);
+  if(!document.querySelector('link[href^="bm_jobs.css"]')){const j=document.createElement('link');j.rel='stylesheet';j.href='bm_jobs.css?v='+V+B;document.head.append(j)}
+  if(!window.BMJobs){const j=document.createElement('script');j.src='bm_jobs.js?v='+V+B;j.async=false;document.body.append(j)}
   const s=document.createElement('script');s.src='workorders.js?v='+V+B;s.async=false;
   s.onload=()=>{try{window.BMWorkOrders.mount($('woApp'));resolve()}catch(e){reject(e)}};
   s.onerror=()=>{loading=null;reject(new Error('The Work Orders page could not load — check the connection and try again'))};

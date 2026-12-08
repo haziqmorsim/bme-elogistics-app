@@ -85,8 +85,8 @@ check('the survey says where its sea km come from', all('sea-lane engine' in v['
 
 # ── the server marks its route results, so a stored sea route of an older engine is worked out again ─────────────
 src = (APP / 'backend' / 'places.py').read_text(encoding='utf-8')
-check('route results carry the engine version', "out['engine'] = ENGINE" in src and re.search(r'^ENGINE = 3\b', src, re.M))
-check('the cache key changed with the engine (old sea routes are not reused)', "'route3:" in src and "'route2:" not in src)
+check('route results carry the engine version', "out['engine'] = ENGINE" in src and re.search(r'^ENGINE = [34]\b', src, re.M))   # 1C64: 4 = far places on one continent by sea
+check('the cache key changed with the engine (old sea routes are not reused)', "'route4:" in src and "'route3:" not in src and "'route2:" not in src)
 import trip_requests as T  # noqa: E402
 check('a trip keeps the engine version of its route', T._road({'km': 1583, 'mode': 'road+sea', 'engine': 3}).get('engine') == 3)
 

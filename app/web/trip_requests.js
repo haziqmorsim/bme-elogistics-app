@@ -88,7 +88,7 @@ function render(){
     <section class="tr-detail" aria-live="polite">${detailHtml()}</section>
   </div>`;
   if(tst)host.append(tst);
-  wire();attachPlaces();
+  wire();attachPlaces();attachJobs();
   if(S.step===4&&S.trip)drawHistory();
 }
 function visibleTrips(){
@@ -153,7 +153,7 @@ function listHtml(){
       <div class="tr-card-top"><span class="tr-no">${esc(x.tripNo||'')}</span>${window.BMReview?BMReview.badge(x):''}${statusChip(x)}</div>
       <b class="tr-card-cust">${esc(x.customer)}</b>
       <div class="tr-card-route"><i class="dot a"></i><span title="${esc(x.origin)}">${esc(x.origin)}</span><i class="line"></i><i class="dot b"></i><span title="${esc(x.destination)}">${esc(x.destination)}</span>${km(x)?`<em class="tr-km" title="Road distance">${km(x)}</em>`:''}</div>
-      <div class="tr-card-foot"><div class="tr-pills">${ls.slice(0,3).map(l=>`<span class="tr-pill">${vIcon(L().parse(l.type)).replace(/width="18" height="18"/,'width="12" height="12"')}${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}${ls.length>3?`<span class="tr-pill more">+${ls.length-3}</span>`:''}${(+x.trips||1)>1?`<span class="tr-pill trips" title="Number of trips">${+x.trips} trips</span>`:''}</div>
+      <div class="tr-card-foot"><div class="tr-pills">${ls.slice(0,3).map(l=>`<span class="tr-pill">${vIcon(L().parse(l.type)).replace(/width="18" height="18"/,'width="12" height="12"')}${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}${ls.length>3?`<span class="tr-pill more">+${ls.length-3}</span>`:''}${(x.jobs||[]).length>1||(x.stops||[]).length?`<span class="tr-pill jobs" title="${esc([(x.jobs||[]).length>1?x.jobs.length+' jobs on the lorry: '+x.jobs.map(j=>j.project||j.wo||'job').join(', '):'',(x.stops||[]).length?((x.stops.length+1)+' drops'):''].filter(Boolean).join(' · '))}">${[(x.jobs||[]).length>1?x.jobs.length+' jobs':'',(x.stops||[]).length?(x.stops.length+1)+' drops':''].filter(Boolean).join(' · ')}</span>`:''}${(+x.trips||1)>1?`<span class="tr-pill trips" title="Number of trips">${+x.trips} trips</span>`:''}</div>
       ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired '+fmtDate(x.validUntil):d===0?'Valid until today':d<=7?d+' day'+(d>1?'s':'')+' left':'Valid to '+fmtDate(x.validUntil)}</span>`:''}</div>
     </button>`;
   }
@@ -232,8 +232,9 @@ function tripForm(){
       <button type="button" class="tr-swap" data-act="swap" aria-label="Swap from and to" ${ro?'disabled':''}>${I.swap}</button>
       <label class="tr-field"><span>To <em>*</em></span><input name="destination" data-place="destination" value="${esc(f.destination)}" placeholder="Type a town, port, estate or postcode" autocomplete="off" required ${ro?'disabled':''}></label>
     </div>
+    <div data-trstops></div>
     ${ro?'':recentRoutesHtml(f)}
-    <div class="tr-routebox" data-routebox>${routeBoxHtml()}</div>
+    <div class="tr-routebox" data-routebox>${routeBoxHtml()}</div><div class="tr-legs" data-trlegs>${legsHtml()}</div>
     <div class="tr-grid">
       <label class="tr-field"><span>Validity date</span><input type="date" name="validUntil" value="${esc(f.validUntil)}" ${ro?'disabled':''}></label>
       <label class="tr-field"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Site access, timing, cargo…" ${ro?'disabled':''}></label>
@@ -246,6 +247,7 @@ function tripForm(){
       ${ro?'':presetsHtml()}
       <datalist id="trLorryTypes">${[...memo().vehicles,...L().PRESETS.flatMap(g=>g.items)].filter((v,i,a)=>a.indexOf(v)===i).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
     </div>
+    <div class="tr-block tr-jobs" data-trjobs></div>
     <datalist id="trCustomers">${memo().customers.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
     <datalist id="trProjects">${memo().projects.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
     <div class="tr-actions">${S.trip&&canDelete(S.trip)?`<button type="button" class="tr-btn danger ghost" data-act="delete">Delete trip</button>`:'<span></span>'}
@@ -462,6 +464,20 @@ function docText(d){const out=[String(d.body||'')];const add=pages=>{for(const p
 /* ───────── 1C38 · From / To like a map app + road distance ───────── */
 const GEO={origin:'originGeo',destination:'destinationGeo'};
 function tripPlaces(){const m=new Map();for(const t of S.trips)for(const g of [t.originGeo,t.destinationGeo])if(g&&g.name&&!m.has(g.name))m.set(g.name,{...g,area:g.area||''});return [...m.values()].slice(0,8)}
+// 1C64: drops on the way and several jobs on one lorry (bm_jobs.js — the same as Deliveries)
+let stopsEd=null,jobsEd=null;
+function attachJobs(){
+  stopsEd=jobsEd=null;const J=window.BMJobs;if(!J||!host)return;const sb=host.querySelector('[data-trstops]'),jb=host.querySelector('[data-trjobs]');if(!sb&&!jb)return;
+  const f=S.form,ro=!canEdit()||(S.trip&&S.trip.quotationId&&me().role!=='admin');f.stops=f.stops||[];f.jobs=f.jobs||[];
+  const named=()=>f.stops.filter(x=>String(x.name||'').trim());const sig=l=>(l||[]).map(x=>x.geo?x.geo.lat+','+x.geo.lon:'-').join('|');let last=sig(f.stops);
+  if(sb)stopsEd=J.stopsEditor(sb,{stops:f.stops,toName:f.destination||'',readOnly:ro,onChange:list=>{f.stops=list;jobsEd&&jobsEd.set({stops:named()});const n=sig(list);if(n!==last){last=n;f.route=null;updateRoute()}}});
+  if(jb)jobsEd=J.editor(jb,{jobs:f.jobs,stops:named(),split:f.split||'auto',totalKm:f.route&&f.route.km,toName:f.destination||'',readOnly:ro,
+    hint:'Two projects on one lorry, or a lorry that unloads at more than one place: list each job — the quotation is shared between them.',
+    firstJob:()=>({project:(host.querySelector('[name="project"]')||{}).value||f.project||'',customer:(host.querySelector('[name="customer"]')||{}).value||f.customer||''}),
+    onChange:({jobs,split})=>{f.jobs=jobs;f.split=split}});
+}
+function legsHtml(){const r=S.form&&S.form.route;if(!r||!r.via||r.via.length<2)return '';
+  return `<ol class="tr-leglist">${r.via.map((l,i)=>`<li><i>${i+1}</i><span>${esc(l.from)} → ${esc(l.to)}</span><b>${Math.round(l.km).toLocaleString('en-GB')} km</b></li>`).join('')}</ol>`}
 function attachPlaces(){
   if(!P())return;
   host.querySelectorAll('[data-place]').forEach(input=>{const k=input.dataset.place;
@@ -486,8 +502,8 @@ async function updateRoute(keep){
   const a=S.form.originGeo,b=S.form.destinationGeo;const turn=++routeTurn;
   if(!a||!b||!P()){paintRoute();return}
   if(!keep){S.form.route=null;paintRoute()}
-  const r=await P().route(a,b);if(turn!==routeTurn||S.form.originGeo!==a||S.form.destinationGeo!==b)return;
-  S.form.route=r;paintRoute();
+  const r=window.BMJobs&&(S.form.stops||[]).length?await BMJobs.routeThrough(P(),a,S.form.stops,b,{from:S.form.origin,to:S.form.destination}):await P().route(a,b);if(turn!==routeTurn||S.form.originGeo!==a||S.form.destinationGeo!==b)return;
+  S.form.route=r;paintRoute();if(stopsEd&&(S.form.stops||[]).length)stopsEd.setKm(Object.fromEntries(S.form.stops.map(x=>[x.id,x.km])));if(jobsEd)jobsEd.set({totalKm:r.km});
   if(S.trip&&S.trip.originGeo&&S.trip.destinationGeo&&S.trip.originGeo.lat===a.lat&&S.trip.destinationGeo.lat===b.lat&&!(S.trip.route&&S.trip.route.line))S.trip.route={...(S.trip.route||{}),line:r.line};
   backfill(r);
 }
@@ -507,7 +523,7 @@ function routeBoxHtml(){
   const miss=[!a&&'From',!b&&'To'].filter(Boolean).join(' and ');
   return `<div class="tr-route-hint"><span class="tr-route-pin">${I.spark}</span><div><b>Road distance is worked out for you</b><span>Pick ${miss} from the suggestions — towns, ports, industrial areas, estates and postcodes. Nobody types a distance.</span></div></div>`;
 }
-function paintRoute(){const box=host&&host.querySelector('[data-routebox]');if(!box)return;box.innerHTML=routeBoxHtml();const c=box.querySelector('.bmp-card');if(c&&P().isDark(box))c.classList.add('dark');P().fit(box)}
+function paintRoute(){const lg=host&&host.querySelector('[data-trlegs]');if(lg)lg.innerHTML=legsHtml();const box=host&&host.querySelector('[data-routebox]');if(!box)return;box.innerHTML=routeBoxHtml();const c=box.querySelector('.bmp-card');if(c&&P().isDark(box))c.classList.add('dark');P().fit(box)}
 /* ───────── actions ───────── */
 function readForm(){
   const f=host.querySelector('[data-form]');if(!f)return;
@@ -528,7 +544,8 @@ async function saveTrip(){
   S.busy='save';render();
   try{
     const route=f.route?{...f.route,line:undefined,legs:f.route.legs?f.route.legs.map(l=>({...l,line:undefined})):undefined}:null;
-    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',lorries}});
+    const stops=(f.stops||[]).filter(x=>String(x.name||'').trim()).map(x=>({id:x.id,name:x.name,geo:x.geo||null,km:x.km??null}));
+    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',lorries,stops,jobs:(f.jobs||[]).length>1?f.jobs:[],split:f.split||'auto'}});
     const line=f.route&&f.route.line;S.trip=d.trip;S.form=formOf(d.trip);if(line&&S.form.route)S.form.route.line=line;S.editing=false;S.similar=null;S.step=2;
     const i=S.trips.findIndex(x=>x.id===d.trip.id);if(i>=0)S.trips[i]=d.trip;else S.trips.unshift(d.trip);
     toast(`${I.check} ${esc(d.trip.tripNo)} saved`,'good');
@@ -543,7 +560,8 @@ async function loadSimilar(){
   catch(e){S.similar={matches:[]};if(S.step===2)render()}
 }
 const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1})),trips:t.trips||1,
-  originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route||null});
+  originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route||null,
+  stops:(t.stops||[]).map(x=>({...x})),jobs:(t.jobs||[]).map(x=>({...x})),split:t.split||'auto'});
 function openTrip(id){
   const t=S.trips.find(x=>x.id===id);if(!t)return;
   if(!S.trip||S.trip.id!==id){S.quotes=[];S.picks={};S.hist={};S.histTab=0}
@@ -563,7 +581,7 @@ async function reuse(qid){
   try{
     const r=await api('/api/quotation-board/'+encodeURIComponent(qid)+'/duplicate',{method:'POST'});
     // the copy takes this trip's customer, route, validity and lorries
-    try{const g=await api('/api/quotation-board/'+encodeURIComponent(r.id));const doc=g.quotation;Object.assign(doc.meta,{customer:t.customer,origin:t.origin,destination:t.destination,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,project:t.project||doc.meta.project||'',date:today(),...routeMeta(t)});
+    try{const g=await api('/api/quotation-board/'+encodeURIComponent(r.id));const doc=g.quotation;Object.assign(doc.meta,{customer:t.customer,origin:t.origin,destination:t.destination,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,project:t.project||doc.meta.project||'',date:today(),...jobsMeta(t),...routeMeta(t)});
       await api('/api/quotation-board',{method:'POST',body:doc})}catch(_){}
     const l=await api('/api/quotation-trips/link',{method:'POST',body:{tripId:t.id,quotationId:r.id,quotationNumber:r.quotationNumber,how:'reuse'}});
     S.trip=l.trip;const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=l.trip;
@@ -572,6 +590,8 @@ async function reuse(qid){
   }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
 }
 /* 1C38: the quotation keeps the places and the road distance of its trip */
+// 1C64: the jobs and drops of the trip go with it into the quotation
+const jobsMeta=t=>((t.jobs||[]).length>1||(t.stops||[]).length?{jobs:(t.jobs||[]).map(j=>({...j})),stops:(t.stops||[]).map(x=>({...x})),split:t.split||'auto'}:{});
 const routeMeta=t=>({originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route?{...t.route,line:undefined,legs:t.route.legs?t.route.legs.map(l=>({...l,line:undefined})):undefined}:null,distanceKm:t.route&&t.route.km!=null?t.route.km:''});
 const lorryText=t=>(t.lorries||[]).map(l=>l.type+(l.qty>1?' ×'+l.qty:'')).join(' · ');
 async function createQuotation(){
@@ -597,7 +617,7 @@ async function createQuotation(){
       row.evidence=ev.join('\n').slice(0,1800);return row});
     const doc={id,version:59,status:'Preparing',managementDecision:{status:'Preparing'},
       meta:{project:t.project||'',customer:t.customer,origin:t.origin,destination:t.destination,term:'',requestedBy:t.requestedBy||'',date:today(),cbm:'',weight:'',cargo:'',
-        preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,...routeMeta(t)},
+        preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,...routeMeta(t),...jobsMeta(t)},
       approvals:{},suppliers:sups,sections:[{id:uuid(),name:'Transport',rows}]};
     // 1 · the supplier quotations are taken for this quotation (refused when used elsewhere in the meantime)
     const reg=ok.filter(q=>!q.fromRecord&&(q.sha||q.ref)).map(q=>({sha:q.sha,ref:q.ref,supplier:q.supplier}));   // 1C52: a quote record is meant to be used again

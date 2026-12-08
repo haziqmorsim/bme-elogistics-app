@@ -72,6 +72,8 @@ def _clean_steps(v):
         if not isinstance(x, dict):
             raise ValueError('Invalid list item')
         key = str(x.get('key') or '').strip().lower()
+        if key.startswith('sp_'):
+            continue                       # 1C64: the POD of a drop on the way comes from the drops, not from the list
         if not re.fullmatch(r'[a-z0-9_]{1,24}', key) or key in seen:
             raise ValueError('Invalid list item')
         label = _clean(x.get('label'), 60)
@@ -80,15 +82,33 @@ def _clean_steps(v):
         stage = x.get('stage') if x.get('stage') in STAGES else 'Any time'
         seen.add(key)
         out.append({'key': key, 'label': label, 'hint': _clean(x.get('hint'), 160), 'required': bool(x.get('required')), 'stage': stage})
+    if not out:
+        raise ValueError('The list needs 1 to %d items' % MAX_STEPS)
     return out
 
 
-def steps_of(d):
+def base_steps(d):
     """The list this delivery uses: its own, or the built-in one."""
     own = (d or {}).get('steps')
     if isinstance(own, list) and own:
         return own
     return DEFAULT_STEPS
+
+
+def stop_step_key(stop_id):
+    return 'sp_' + re.sub(r'[^a-z0-9]', '', str(stop_id))[:12]
+
+
+def steps_of(d):
+    """1C64: the list, and the signed DO / POD of every drop on the way (the last drop has the list's own POD)."""
+    base = base_steps(d)
+    stops = (d or {}).get('stops') or []
+    if not stops:
+        return base
+    extra = [{'key': stop_step_key(s['id']), 'label': 'Signed DO / POD — drop %d · %s' % (i + 1, s.get('name') or ''),
+              'hint': 'The DO signed at this drop, or a photo of the goods unloaded there', 'required': True, 'stage': 'At site', 'stop': s['id']}
+             for i, s in enumerate(stops)]
+    return list(base) + extra
 TIMES = ('arrived', 'loaded', 'departed', 'siteArrived', 'delivered')
 TYPES = {'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp'}
 
@@ -344,11 +364,18 @@ def _summary(d):
             'from': d.get('from') or '', 'to': d.get('to') or '', 'km': (d.get('route') or {}).get('km'), 'lorryMin': (d.get('route') or {}).get('lorryMin'), 'plate': v.get('plate') or '', 'type': v.get('type') or '',
             'haulier': v.get('haulier') or '', 'photos': len(d.get('photos') or []), 'checklist': ck,
             'notes': len([1 for x in (d.get('stepNotes') or {}).values() if isinstance(x, dict) and x.get('text')]),
+            'driverNotes': len([1 for x in d.get('driverNotes') or [] if isinstance(x, dict) and x.get('text')]),
             'chargeableHours': w['chargeableHours'], 'mismatch': vehicle_check(d),
             'pod': any(p.get('step') == 'pod' for p in d.get('photos') or []), 'updatedAt': d.get('updatedAt'),
             'createdAt': d.get('createdAt') or '', 'createdBy': d.get('createdBy') or '', 'updatedBy': d.get('updatedBy') or '',
             'lastChange': ((d.get('history') or [{}])[-1] or {}).get('what') or '',
-            'driverLink': bool(isinstance(d.get('driverLink'), dict) and _link_live(d['driverLink'], d))}
+            'driverLink': bool(isinstance(d.get('driverLink'), dict) and _link_live(d['driverLink'], d)),
+            'jobs': _jobs_summary(d), 'drops': len(d.get('stops') or []) + 1}
+
+
+def _jobs_summary(d):
+    import trip_jobs
+    return trip_jobs.summary(d.get('jobs') or [], d.get('stops') or [], d.get('split') or 'auto', (d.get('route') or {}).get('km'))
 
 
 def _public(d):
@@ -358,6 +385,7 @@ def _public(d):
     out['waiting'] = waiting(d)
     out['checklist'] = checklist(d)
     out['mismatch'] = vehicle_check(d)
+    out['jobSummary'] = _jobs_summary(d)
     return out
 
 
@@ -412,8 +440,46 @@ def _normalise(data, old=None):
         d['route'] = _route(data.get('route'))
     if 'freeHours' in data:
         d['freeHours'] = _num(data.get('freeHours'), 0, 48)
-    if 'steps' in data:
-        if data.get('steps') is None:
+    # 1C64: one lorry, several jobs and several drops (see trip_jobs)
+    import trip_jobs
+    if 'stops' in data:
+        d['stops'] = trip_jobs.clean_stops(data.get('stops'))
+        ids = {x['id'] for x in d['stops']}
+        d['stopTimes'] = {k: v for k, v in (d.get('stopTimes') or {}).items() if k in ids}
+        d['stopTimesBy'] = {k: v for k, v in (d.get('stopTimesBy') or {}).items() if k in ids}
+    if 'jobs' in data:
+        d['jobs'] = trip_jobs.clean_jobs(data.get('jobs'), d.get('stops') or [])
+        if len(d['jobs']) == 1:        # one job is the delivery itself: its project, work order, DO and cargo
+            j0 = d['jobs'][0]
+            links.update({'projectNo': j0.get('project') or links.get('projectNo') or '', 'woNo': j0.get('wo') or links.get('woNo') or '',
+                          'doNo': j0.get('doNo') or links.get('doNo') or ''})
+            if j0.get('cargo'):
+                d['cargo'] = j0['cargo']
+            d['jobs'] = []
+    elif 'stops' in data and d.get('jobs'):
+        d['jobs'] = trip_jobs.clean_jobs(d['jobs'], d.get('stops') or [])     # a job of a removed drop goes to the last drop
+    if 'split' in data:
+        d['split'] = trip_jobs.clean_split(data.get('split'))
+    if d.get('jobs'):
+        j0 = d['jobs'][0]                # the first job is shown where one project / WO / DO is (lists, search, older pages)
+        links.update({'projectNo': j0.get('project') or '', 'woNo': j0.get('wo') or '', 'doNo': j0.get('doNo') or ''})
+        d['projects'] = trip_jobs.projects(d['jobs'])
+    else:
+        d.pop('projects', None)
+    if 'stopTimes' in data and isinstance(data.get('stopTimes'), dict):
+        ids = {x['id'] for x in d.get('stops') or []}
+        st = {k: dict(v) for k, v in (d.get('stopTimes') or {}).items()}
+        for k, v in data['stopTimes'].items():
+            if k in ids and isinstance(v, dict):
+                cur = st.setdefault(k, {})
+                for kind in ('arrived', 'delivered'):
+                    if kind in v:
+                        cur[kind] = _time(v[kind])
+        d['stopTimes'] = st
+    if 'steps' in data or 'stops' in data:
+        if 'steps' not in data:
+            pass
+        elif data.get('steps') is None:
             d.pop('steps', None)
         else:
             d['steps'] = _clean_steps(data.get('steps'))
@@ -423,7 +489,7 @@ def _normalise(data, old=None):
         lost = {k: v for k, v in (d.get('stepNotes') or {}).items() if k not in keys and isinstance(v, dict) and v.get('text')}
         if orphans or lost:
             if 'other' not in keys:
-                d['steps'] = list(steps_of(d)) + [{'key': 'other', 'label': 'Other', 'hint': 'Kept from items taken off the list',
+                d['steps'] = list(base_steps(d)) + [{'key': 'other', 'label': 'Other', 'hint': 'Kept from items taken off the list',
                                                     'required': False, 'stage': 'Any time'}]
             d['photos'] = [dict(p, step='other', fromStep=p.get('step')) if p.get('step') not in keys else p for p in d.get('photos') or []]
             if lost:
@@ -645,6 +711,17 @@ def save(data, actor):
                     e['locBy'], e['locAt'] = who, now
                     tb[k] = e
         d['timesBy'] = tb
+        sb = {k: dict(v) for k, v in ((old or {}).get('stopTimesBy') or {}).items() if k in (d.get('stopTimes') or {})}
+        for sid, cur in (d.get('stopTimes') or {}).items():
+            was = ((old or {}).get('stopTimes') or {}).get(sid) or {}
+            for kind in ('arrived', 'delivered'):
+                a, b = was.get(kind) or '', cur.get(kind) or ''
+                if a != b:
+                    if b:
+                        sb.setdefault(sid, {})[kind] = {'by': who, 'at': now}
+                    else:
+                        (sb.get(sid) or {}).pop(kind, None)
+        d['stopTimesBy'] = sb
         listed = old is not None and 'steps' in data and steps_of(old) != steps_of(d)
         what = 'Saved' if old else 'Created'
         if listed:
@@ -907,12 +984,13 @@ def find_for_refs(text):
     for (raw,) in rows:
         d = json.loads(raw)
         keys = {re.sub(r'[^A-Z0-9]', '', str(x or '').upper()) for x in (
-            (d.get('links') or {}).get('doNo'), (d.get('vehicle') or {}).get('plate'), d.get('no'))}
+            (d.get('links') or {}).get('doNo'), (d.get('vehicle') or {}).get('plate'), d.get('no'),
+            *[j.get('doNo') for j in d.get('jobs') or []])}      # 1C64: the DO of every job on the lorry
         keys.discard('')
         if keys & words:
             s = _summary(d)
             s['podPhotos'] = [{'id': p['id'], 'type': p['type'], 'name': p.get('name') or '', 'step': p['step']}
-                              for p in d.get('photos') or [] if p.get('step') in ('pod', 'arrival', 'unload', 'docs')]
+                              for p in d.get('photos') or [] if p.get('step') in ('pod', 'arrival', 'unload', 'docs') or str(p.get('step')).startswith('sp_')]
             names = {x['key']: x['label'] for x in steps_of(d)}
             s['stepNotes'] = {names.get(k, k): v.get('text') for k, v in (d.get('stepNotes') or {}).items() if isinstance(v, dict) and v.get('text')}
             out.append(s)
@@ -1247,6 +1325,13 @@ def driver_view(tok, device=None, ua='', preview=False, touch=True):
             'times': {k: (d.get('times') or {}).get(k) or '' for k in TIMES},
             'timesBy': {k: {'mine': mine(tb[k]), 'how': tb[k].get('how') or tb[k].get('from') or '',
                             'place': bool((tb[k].get('loc') or {}).get('lat') is not None)} for k in TIMES if isinstance(tb.get(k), dict)},
+            'stops': [{'id': x['id'], 'name': x.get('name') or '', 'times': {k: ((d.get('stopTimes') or {}).get(x['id']) or {}).get(k) or '' for k in ('arrived', 'delivered')},
+                       'by': {k: {'mine': mine(e), 'place': bool((e.get('loc') or {}).get('lat') is not None)}
+                              for k, e in ((d.get('stopTimesBy') or {}).get(x['id']) or {}).items() if isinstance(e, dict)}}
+                      for x in d.get('stops') or []],
+            # 1C64: the notes the driver wrote from this link (notes of an earlier driver's link are not shown)
+            'notes': [{'id': n['id'], 'text': n.get('text') or '', 'at': n.get('at') or '', 'cid': n.get('cid') or ''}
+                      for n in d.get('driverNotes') or [] if isinstance(n, dict) and mine(n)],
             'checklist': checklist(d), 'stamp': d.get('updatedAt') or '', 'preview': bool(preview), 'phone': _link_phone(link['id']) if preview else None}
 
 
@@ -1281,9 +1366,54 @@ def driver_remove(tok, photo_id, device=None, ua=''):
     return {'ok': True}
 
 
+NOTE_MAX = 1000
+NOTES_MAX = 60
+
+
+def driver_note(tok, text, cid='', base_url='', device=None, ua=''):
+    """1C64: a note the driver writes (a delay, a road closed, damage, who signed). cid: the phone's own id for the note,
+    so a note sent again after no signal is kept once."""
+    link, d, actor = _link(tok, write=True, device=device, ua=ua)
+    text = re.sub(r'[ \t]+', ' ', str(text or '').replace('\r', '')).strip()
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    if not text:
+        raise ValueError('Type the note first')
+    if len(text) > NOTE_MAX:
+        raise ValueError('A note is at most %d characters — split it in two' % NOTE_MAX)
+    cid = str(cid or '')[:40] if re.fullmatch(r'[A-Za-z0-9_-]{6,40}', str(cid or '')) else ''
+    if cid and any(isinstance(n, dict) and n.get('cid') == cid and n.get('via') == link['id'] for n in d.get('driverNotes') or []):
+        return driver_view(tok, device, ua)                       # already here (sent again after no signal)
+
+    def go(dd, now, who):
+        notes = [n for n in dd.get('driverNotes') or [] if isinstance(n, dict)]
+        if sum(1 for n in notes if n.get('via') == link['id']) >= NOTES_MAX:
+            raise ValueError('Too many notes on this delivery — call BoilerMech')
+        n = {'id': uuid.uuid4().hex[:12], 'text': text, 'at': now, 'by': who, 'via': link['id'], 'cid': cid}
+        dd['driverNotes'] = notes + [n]
+        return n
+    pub, n = _change(d['id'], actor, go, 'Driver note')
+    _tell(pub, link, actor, 'note:' + n['id'], base_url)
+    return driver_view(tok, device, ua)
+
+
+def driver_note_remove(tok, note_id, device=None, ua=''):
+    """The driver takes back a note sent from this link (the history keeps that it was written)."""
+    link, d, actor = _link(tok, write=True, device=device, ua=ua)
+    if not any(isinstance(n, dict) and n.get('id') == note_id and n.get('via') == link['id'] for n in d.get('driverNotes') or []):
+        raise PermissionError('Only a note written from this link can be removed here')
+
+    def go(dd, now, who):
+        dd['driverNotes'] = [n for n in dd.get('driverNotes') or [] if not (isinstance(n, dict) and n.get('id') == note_id)]
+    _change(d['id'], actor, go, 'Driver note removed')
+    return driver_view(tok, device, ua)
+
+
 def driver_time(tok, key, value, loc, base_url='', device=None, ua=''):
     """A time pressed (or picked) by the driver. A time the office wrote is not changed from the link."""
     link, d, actor = _link(tok, write=True, device=device, ua=ua)
+    m = re.fullmatch(r'stop:([a-z0-9]{6,16}):(arrived|delivered)', str(key or ''))
+    if m:
+        return _driver_stop_time(tok, link, d, actor, m.group(1), m.group(2), value, loc, base_url, device, ua)
     if key not in TIMES:
         raise ValueError('Unknown time')
     val = _time(value)
@@ -1304,6 +1434,44 @@ def driver_time(tok, key, value, loc, base_url='', device=None, ua=''):
     pub, _ = _change(d['id'], actor, go, 'Time from the driver link')
     _tell(pub, link, actor, key, base_url)
     return driver_view(tok, device, ua)
+
+
+def _driver_stop_time(tok, link, d, actor, sid, kind, value, loc, base_url, device, ua):
+    """1C64: arrived at / unloaded at a drop on the way."""
+    stop = next((x for x in d.get('stops') or [] if x['id'] == sid), None)
+    if not stop:
+        raise ValueError('That drop is no longer on this delivery — reload the page')
+    val = _time(value)
+    if not val:
+        raise ValueError('Pick a date and a time')
+    old = ((d.get('stopTimesBy') or {}).get(sid) or {}).get(kind) or {}
+    if ((d.get('stopTimes') or {}).get(sid) or {}).get(kind) and old.get('via') != link['id']:
+        raise PermissionError('The office has filled this time already')
+
+    def go(dd, now, who):
+        if not any(x['id'] == sid for x in dd.get('stops') or []):
+            raise ValueError('That drop is no longer on this delivery — reload the page')
+        dd.setdefault('stopTimes', {}).setdefault(sid, {})[kind] = val
+        e = {'by': who, 'at': now, 'how': 'now', 'via': link['id']}
+        l = _time_loc(loc)
+        if l:
+            e.update(l)
+        dd.setdefault('stopTimesBy', {}).setdefault(sid, {})[kind] = e
+        return e
+    pub, _ = _change(d['id'], actor, go, 'Time from the driver link')
+    _tell(pub, link, actor, 'stop:%s:%s' % (sid, kind), base_url)
+    return driver_view(tok, device, ua)
+
+
+def _stop_word(d, key):
+    """'arrived at drop 1 (EXAMPLE TOWN)' for a time key of a drop on the way."""
+    m = re.fullmatch(r'stop:([a-z0-9]{6,16}):(arrived|delivered)', str(key or ''))
+    if not m:
+        return None
+    stops = d.get('stops') or []
+    i = next((n for n, x in enumerate(stops) if x['id'] == m.group(1)), None)
+    name = 'drop %d (%s)' % (i + 1, stops[i].get('name') or '') if i is not None else 'a drop'
+    return ('arrived at ' if m.group(2) == 'arrived' else 'unloaded at ') + name
 
 
 # ── 1C63: the office hears what the driver sends — a time at once, photos at most every ten minutes (one e-mail
@@ -1333,16 +1501,27 @@ def _tell(d, link, actor, key, base_url=''):
         who = actor.get('displayName') or 'The driver'
         route = ' → '.join(x for x in (d.get('from'), d.get('to')) if x)
         lines = []
-        if key:
-            e = (d.get('timesBy') or {}).get(key) or {}
-            when = (d.get('times') or {}).get(key, '').replace('T', ' ')
+        if key and key.startswith('note:'):                # 1C64: a note from the driver
+            n = next((x for x in d.get('driverNotes') or [] if isinstance(x, dict) and x.get('id') == key[5:]), {})
+            title = '%s · %s wrote a note' % (d.get('no'), who)
+            lines.append('%s wrote: “%s”' % (who, (n.get('text') or '')[:600]))
+        elif key:
+            word = _stop_word(d, key)
+            if word:                                       # 1C64: a drop on the way
+                sid, kind = key.split(':')[1:]
+                e = ((d.get('stopTimesBy') or {}).get(sid) or {}).get(kind) or {}
+                when = (((d.get('stopTimes') or {}).get(sid) or {}).get(kind) or '').replace('T', ' ')
+            else:
+                word = TIME_WORDS.get(key, key)
+                e = (d.get('timesBy') or {}).get(key) or {}
+                when = (d.get('times') or {}).get(key, '').replace('T', ' ')
             place = ''
             if (e.get('loc') or {}).get('lat') is not None:
                 place = ' · place: https://www.google.com/maps?q=%s,%s' % (e['loc']['lat'], e['loc']['lon'])
             elif e.get('locNote'):
                 place = ' · ' + e['locNote']
-            title = '%s · %s %s' % (d.get('no'), who, TIME_WORDS.get(key, key))
-            lines.append('%s %s at %s%s.' % (who, TIME_WORDS.get(key, key), when, place))
+            title = '%s · %s %s' % (d.get('no'), who, word)
+            lines.append('%s %s at %s%s.' % (who, word, when, place))
         else:
             title = '%s · %s sent %d photo%s' % (d.get('no'), who, len(fresh), '' if len(fresh) == 1 else 's')
         if counts:
@@ -1354,7 +1533,7 @@ def _tell(d, link, actor, key, base_url=''):
         if d.get('vehicle', {}).get('plate'):
             lines.append('Lorry: ' + d['vehicle']['plate'])
         people = [x for x in (link.get('makerId'), d.get('createdById')) if x not in (None, '')]
-        workflow_notify.delivery_event(d['id'], people, title, '\n'.join(lines), base_url, stage='driver-' + (key or 'photos'))
+        workflow_notify.delivery_event(d['id'], people, title, '\n'.join(lines), base_url, stage='driver-' + ('note' if (key or '').startswith('note:') else key or 'photos'))
         with _conn() as c:
             c.execute('INSERT INTO bm_app_settings(key, value, updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
                       (skey, json.dumps({'at': _iso(now_dt)}), _now()))

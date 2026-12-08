@@ -466,3 +466,13 @@ html body .tr-app .tr-hero .tr-btn:not(.primary){background:color-mix(in srgb,va
 /* 1C63 · dark mode: the filled buttons are deep (not pastel) — calm on a dark page, white text stays clear (≥ 5:1) */
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary{background:linear-gradient(135deg,#2459d6,#0b74b0)!important;color:#fff!important;box-shadow:0 6px 16px -10px rgba(36,89,214,.7)!important}
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary:hover{background:linear-gradient(135deg,#2e65e6,#0f82c2)!important}
+/* 1C64 · drops on the way, jobs on the lorry */
+.tr-legs:empty{display:none}
+.tr-leglist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tr-leglist li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 12px;border-radius:11px;background:var(--panel2,#f5f7fa);border:1px solid var(--line,rgba(13,23,38,.08));font-size:13px}
+.tr-leglist i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:11px;background:color-mix(in srgb,var(--c-blue,#2f6fed) 14%,transparent);color:var(--c-blue,#2f6fed)}
+.tr-leglist span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-leglist b{font-variant-numeric:tabular-nums}
+.tr-block.tr-jobs{margin-top:14px}
+.tr-app .bmj,.tr-app .bmj-stops{--j-accent:var(--c-blue,#2f6fed);--j-soft:color-mix(in srgb,var(--c-blue,#2f6fed) 12%,transparent)}
+.tr-pill.jobs{background:color-mix(in srgb,var(--c-violet,#8b5cf6) 14%,transparent);color:color-mix(in srgb,var(--c-violet,#8b5cf6) 85%,var(--ink));font-weight:700}

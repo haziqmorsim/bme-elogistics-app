@@ -191,14 +191,15 @@ const doLabel=v=>!v?'':/^D\/?O\b/i.test(String(v))?String(v):'DO '+v;
 function fmtDate(d){if(!d)return '';const t=new Date(d+'T00:00:00');return isNaN(t)?d:t.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}
 function card(x){
  const ck=x.checklist||{done:0,total:0};
- const refs=[doLabel(x.doNo),x.woNo,x.projectNo].filter(Boolean);
+ const J=x.jobs&&x.jobs.count>1?x.jobs:null;
+ const refs=J?J.jobs.map(j=>[j.project||j.wo||j.doNo||'Job',j.share!=null?j.share+' %':''].filter(Boolean).join(' · ')):[doLabel(x.doNo),x.woNo,x.projectNo].filter(Boolean);
  // 1C60: a row (not one big button) so it can hold its own actions; the number is the keyboard way in
  return `<div class="dl-row dl-card" role="row" data-open="${esc(x.id)}">
   <span class="c-no" role="cell"><button type="button" class="dl-open" data-open="${esc(x.id)}" aria-label="Open ${esc(x.no)}">${esc(x.no)}</button><small>${esc(fmtDate(x.date))}</small></span>
   <span class="c-route"><b>${esc(x.from||'—')}</b><small>${I.arrow}<span class="dl-ell">${esc(x.to||'—')}</span>${x.km!=null?`<em class="dl-km">· ${Math.round(x.km).toLocaleString('en-GB')} km</em>`:''}</small></span>
   <span class="c-veh">${x.plate?`<b class="dl-plate">${esc(x.plate)}</b>`:''}<small>${esc([x.type,x.haulier].filter(Boolean).join(' · ')||'Not recorded yet')}</small></span>
-  <span class="c-ref">${refs.length?refs.map(r=>`<small>${esc(r)}</small>`).join(''):'<small class="dl-faint">—</small>'}</span>
-  <span class="c-ph">${ring(ck.done,ck.total)}<small>${ck.done}/${ck.total}</small>${x.notes?`<em class="dl-mini note" title="${x.notes} note${x.notes>1?'s':''} on the photos">${I.note}${x.notes}</em>`:''}${x.pod?`<em class="dl-mini ok" title="Signed DO / POD kept">POD</em>`:''}</span>
+  <span class="c-ref">${J?`<em class="dl-mini jobs" title="${esc(J.count+' jobs on this lorry, shared '+J.label+(x.drops>1?' · '+x.drops+' drops':''))}">${I.box}${J.count} jobs${x.drops>1?' · '+x.drops+' drops':''}</em>`:''}${refs.length?refs.map(r=>`<small>${esc(r)}</small>`).join(''):'<small class="dl-faint">—</small>'}</span>
+  <span class="c-ph">${ring(ck.done,ck.total)}<small>${ck.done}/${ck.total}</small>${x.notes?`<em class="dl-mini note" title="${x.notes} note${x.notes>1?'s':''} on the photos">${I.note}${x.notes}</em>`:''}${x.driverNotes?`<em class="dl-mini note drv" title="${x.driverNotes} note${x.driverNotes>1?'s':''} from the driver">${I.truck}${x.driverNotes}</em>`:''}${x.pod?`<em class="dl-mini ok" title="Signed DO / POD kept">POD</em>`:''}</span>
   <span class="c-st">${chip(x.status)}${x.driverLink?`<em class="dl-mini drv" title="A driver link is on — the driver can send photos and times">${I.driver}</em>`:''}${x.mismatch?`<em class="dl-mini bad" title="${esc(x.mismatch)}">${I.warn}</em>`:''}${x.chargeableHours?`<em class="dl-mini warn" title="${x.chargeableHours} h of waiting over the free hours">${hh(x.chargeableHours)} h</em>`:''}</span>
   <span class="c-who" role="cell">${x.createdBy||x.updatedBy?`<small class="dl-who" title="${esc(whoTitle(x))}">${whoShort(x).map(t=>`<span>${esc(t)}</span>`).join('')}</small>`:'<small class="dl-faint">—</small>'}</span>
   <span class="c-act" role="cell"><button type="button" class="dl-icon-btn" data-row="edit" data-id="${esc(x.id)}" title="Edit ${esc(x.no)}" aria-label="Edit ${esc(x.no)}">${I.edit}</button><button type="button" class="dl-icon-btn" data-row="dup" data-id="${esc(x.id)}" title="Duplicate — a new delivery with the same route, vehicle and links" aria-label="Duplicate ${esc(x.no)}">${I.copy}</button><button type="button" class="dl-icon-btn dl-danger" data-row="del" data-id="${esc(x.id)}" title="${x.photos?'Has photos — it can be cancelled, not deleted':'Delete '+esc(x.no)}" aria-label="Delete ${esc(x.no)}">${I.trash}</button></span></div>`;
@@ -409,7 +410,7 @@ function applyLive(nd,announce){
   paintEta();paintTimeChecks();
   const w=$('.dl-head-who',app);if(w){const t=document.createElement('div');t.innerHTML=whoLine(state.cur);if(t.firstElementChild)w.replaceWith(t.firstElementChild)}
  }
- if(announce&&nd.updatedBy&&nd.updatedBy!==meName()){const w=String(last.what||''),v=/^Time from the driver/.test(w)?'sent a time':/^Photo added/.test(w)?'added a photo':/^Photo removed/.test(w)?'removed a photo':/^Saved$/.test(w)?'saved changes':/^Driver link opened by/.test(w)?'opened the driver link'+w.replace(/^Driver link opened by [^(]*/,' '):'changed this delivery'+(w?' ('+w+')':'');toast(`${nd.updatedBy} ${v}`)}
+ if(announce&&nd.updatedBy&&nd.updatedBy!==meName()){const w=String(last.what||''),v=/^Time from the driver/.test(w)?'sent a time':/^Photo added/.test(w)?'added a photo':/^Photo removed/.test(w)?'removed a photo':/^Saved$/.test(w)?'saved changes':/^Driver note removed/.test(w)?'took back a note':/^Driver note/.test(w)?'wrote a note':/^Driver link opened by/.test(w)?'opened the driver link'+w.replace(/^Driver link opened by [^(]*/,' '):'changed this delivery'+(w?' ('+w+')':'');toast(`${nd.updatedBy} ${v}`)}
 }
 setInterval(()=>liveTick(),LIVE_MS);
 // a photo removed a moment ago on the driver's phone: no broken picture — it leaves and the page catches up now
@@ -429,7 +430,7 @@ async function open(id){
 async function loadLinks(){
  if(state.trips.length&&state.orders.length)return;
  try{const [t,o]=await Promise.all([api('/api/quotation-trips').catch(()=>({trips:[]})),api('/api/quotation-workorders').catch(()=>({orders:[]}))]);
-  state.trips=t.trips||[];state.orders=o.orders||[];fillLists()}catch(_){}
+  state.trips=t.trips||[];state.orders=o.orders||[];fillLists();if(jobsEd&&state.cur){const wt=woTotal(state.cur);jobsEd.set({amount:wt?wt.amount:null})}}catch(_){}
 }
 function fillLists(){const dl=$('#dlTripList',app),wl=$('#dlWoList',app);
  if(dl&&state.trips.length)dl.innerHTML=state.trips.slice(0,300).map(x=>`<option value="${esc(tripLabel(x))}">`).join('');
@@ -446,12 +447,17 @@ function readForm(){
  const t={};for(const [k] of TIME_LABELS)t[k]=val('#dlT_'+k);d.times=t;
  d.freeHours=val('#dlFree');
  const st=val('#dlStatusSel');if(st)d.status=st;
+ if((d.stops||[]).length){const stt={};app.querySelectorAll('[data-stoptime]').forEach(el=>{const [sid,kind]=el.dataset.stoptime.split(':');(stt[sid]=stt[sid]||{})[kind]=el.value});
+  if(Object.keys(stt).length)d.stopTimes=Object.assign({},d.stopTimes||{},stt)}
  return d;
 }
 async function save(quiet){
  if(state.busy)return;await flushNotes();if(state.busy)return;state.busy=true;const d=readForm();
  const body={id:d.id||undefined,updatedAt:d.updatedAt,date:d.date,from:d.from,to:d.to,cargo:d.cargo,ordered:d.ordered,notes:d.notes,links:d.links,vehicle:d.vehicle,times:d.times,freeHours:d.freeHours,fromGeo:d.fromGeo||null,toGeo:d.toGeo||null,route:d.route?slimRoute(d.route):null};
  if(d.steps&&d.steps.length)body.steps=d.steps;
+ body.stops=(d.stops||[]).filter(x=>String(x.name||'').trim()).map(x=>({id:x.id,name:x.name,geo:x.geo||null,km:x.km??null}));
+ body.jobs=(d.jobs||[]).length>1?d.jobs:((d.jobs||[]).length===1?d.jobs:[]);body.split=d.split||'auto';
+ if(d.stopTimes)body.stopTimes=d.stopTimes;
  const tl={};for(const [k,v] of Object.entries(state.timesLoc||{}))if(v&&!v.wait)tl[k]=v;if(Object.keys(tl).length)body.timesLoc=tl;
  const drafts=Object.keys(state.noteDraft);if(d.id&&drafts.length){body.stepNotes={};for(const k of drafts)body.stepNotes[k]=state.noteDraft[k]}
  if(['Closed','Cancelled'].includes(d.status)||state.statusTouched)body.status=d.status;
@@ -470,7 +476,7 @@ function stepper(d){
   return `<li class="${st}" data-stage-go="${esc(name)}" role="button" tabindex="0" title="Photos and files — ${esc(name)}${t&&(d.timesBy||{})[k]?' · time by '+esc(d.timesBy[k].by):''}"><i>${i<cur&&!off?I.ok:icon}</i><b>${name}</b><small>${t?esc(hm(t)):eta?'ETA '+esc(hm(eta)):(i===0&&d.date?esc(fmtDate(d.date)):'')}</small></li>`}).join('')}</ol>`}
 function tabs(d){const ck=d.checklist||{done:0,total:8};const t=state.tab||(d.id?'photos':'details');
  const T=[['photos','Photos','Photos',I.cam,`<em class="${ck.done===ck.total&&ck.total?'ok':''}">${ck.done}/${ck.total}</em>`],['details','Trip & vehicle','Trip',I.truck,d.mismatch?`<em class="bad">!</em>`:''],
-  ['times','Times','Times',I.clock,d.waiting&&d.waiting.chargeableHours?`<em class="warn" title="${d.waiting.chargeableHours} h of waiting a haulier may charge">${hh(d.waiting.chargeableHours)} h</em>`:''],['load','Load','Load',I.cube,d.load&&d.load.summary&&d.load.summary.label?`<em>3D</em>`:''],['notes','Notes','Notes',I.file,'']];
+  ['times','Times','Times',I.clock,d.waiting&&d.waiting.chargeableHours?`<em class="warn" title="${d.waiting.chargeableHours} h of waiting a haulier may charge">${hh(d.waiting.chargeableHours)} h</em>`:''],['load','Load','Load',I.cube,d.load&&d.load.summary&&d.load.summary.label?`<em>3D</em>`:''],['notes','Notes','Notes',I.file,(d.driverNotes||[]).length?`<em class="note" title="${d.driverNotes.length} note${d.driverNotes.length>1?'s':''} from the driver">${d.driverNotes.length}</em>`:'']];
  // 1C61: a short name and an icon for the phone, where the five tabs share the width
  return `<nav class="dl-tabs" role="tablist" aria-label="Delivery">${T.map(([k,l,sh,ic,b])=>`<button type="button" role="tab" id="dlTab_${k}" aria-controls="dlPanel_${k}" aria-selected="${t===k}" data-tab="${k}"><span class="dl-tab-ico">${ic}</span><span class="dl-tab-l">${l}</span><span class="dl-tab-s">${sh}</span>${b}</button>`).join('')}</nav>`}
 function panel(k,html){const t=state.tab||(state.cur.id?'photos':'details');
@@ -503,15 +509,17 @@ function paintEditor(){
    <div class="dl-steps" id="dlSteps"></div></div>`)}
  ${panel('details',`<div class="dl-panel dl-routepanel"><div class="dl-panel-head"><div><h3>Route</h3><p>Pick the places from the suggestions — the road distance and the driving time are worked out for you.</p></div></div>
   <div class="dl-fields">${field('dlFrom','From',d.from,'placeholder="Factory / pick-up — town, estate, port, postcode" data-place="from"')}${field('dlTo','To',d.to,'placeholder="Site / delivery address" data-place="to"')}</div>
-  <div class="dl-routebox" data-routebox></div><div class="dl-eta" id="dlEta"></div>
+  <div id="dlStops"></div>
+  <div class="dl-routebox" data-routebox></div><div class="dl-legs" id="dlLegs"></div><div class="dl-eta" id="dlEta"></div>
   <a class="dl-link-btn" id="dlMaps" href="#" target="_blank" rel="noopener" hidden>${I.map}<span>Open in Google Maps</span></a></div>
  <div class="dl-two">
   <div class="dl-panel"><div class="dl-panel-head"><h3>Trip</h3></div><div class="dl-fields">
    ${field('dlDate','Date',d.date,'type="date"')}
    <label class="dl-f"><span>Status</span><select id="dlStatusSel">${(o.statuses||[]).map(s=>`<option${s===d.status?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
-   ${field('dlDo','DO no.',L.doNo,'placeholder="Delivery order number"')}
+   <div class="dl-one-job" ${(d.jobs||[]).length>1?'hidden':''}>${field('dlDo','DO no.',L.doNo,'placeholder="Delivery order number"')}
    ${field('dlProject','Project no.',L.projectNo,'placeholder="e.g. PB1234"')}
-   ${field('dlWo','Work order',L.woNo,'list="dlWoList" placeholder="WO26-0001"')}<datalist id="dlWoList"></datalist>
+   ${field('dlWo','Work order',L.woNo,'list="dlWoList" placeholder="WO26-0001"')}</div><datalist id="dlWoList"></datalist>
+   <p class="dl-per-job" ${(d.jobs||[]).length>1?'':'hidden'}>${I.box}<span>Project, work order and DO are per job — see <b>Jobs on this lorry</b> below.</span></p>
    ${field('dlTrip','Request (trip)',L.tripLabel,'list="dlTripList" placeholder="Choose the request"')}<datalist id="dlTripList"></datalist>
    ${field('dlCargo','Cargo',d.cargo,'placeholder="What is carried"',true)}
   </div></div>
@@ -526,17 +534,19 @@ function paintEditor(){
    ${field('dlDriver','Driver',v.driver,'placeholder="Name"')}
    ${field('dlPhone','Driver phone',v.phone,'type="tel" inputmode="tel" placeholder="012-345 6789"')}
    <div class="dl-contact" id="dlContact" hidden><a class="dl-link-btn" data-c="tel" href="#">${I.call}<span>Call</span></a><a class="dl-link-btn wa" data-c="wa" href="#" target="_blank" rel="noopener">${I.chat}<span>WhatsApp</span></a></div>
-  </div>${d.id?`<div class="dl-dr-cta"><div><b>${d.driverLink&&d.driverLink.active?'The driver has a link':'Let the driver send the photos and times'}</b><span>${d.driverLink&&d.driverLink.active?'Only this delivery\'s photos and times — stop it any time.':'A link for the phone: only this delivery\'s photos and times, nothing else.'}</span></div><button type="button" class="dl-btn" data-act="driverlink">${I.driver}<span>${d.driverLink&&d.driverLink.active?'Driver link':'Send the driver a link'}</span></button></div>`:''}<p class="dl-note">${I.shield}No identity-card numbers — the plate, the haulier and the driver's name and phone are enough.</p></div></div>`)}
+  </div>${d.id?`<div class="dl-dr-cta"><div><b>${d.driverLink&&d.driverLink.active?'The driver has a link':'Let the driver send the photos and times'}</b><span>${d.driverLink&&d.driverLink.active?'Only this delivery\'s photos and times — stop it any time.':'A link for the phone: only this delivery\'s photos and times, nothing else.'}</span></div><button type="button" class="dl-btn" data-act="driverlink">${I.driver}<span>${d.driverLink&&d.driverLink.active?'Driver link':'Send the driver a link'}</span></button></div>`:''}<p class="dl-note">${I.shield}No identity-card numbers — the plate, the haulier and the driver's name and phone are enough.</p></div></div>
+ <div class="dl-panel dl-jobspanel"><div id="dlJobs"></div></div>`)}
  ${panel('times',`<div class="dl-two dl-two-times"><div class="dl-panel"><div class="dl-panel-head"><div><h3>Times</h3><p>Filled from the photos when empty — or press Now.</p></div></div>
-   <ol class="dl-timeline">${TIME_LABELS.map(([k,l],i)=>`<li><i>${i+1}</i><label class="dl-f"><span>${l}${whoTime(d,k)}</span><span class="dl-time-row"><input id="dlT_${k}" type="datetime-local" value="${esc((d.times||{})[k]||'')}"><button type="button" class="dl-btn dl-small" data-now="${k}">Now</button></span></label></li>`).join('')}</ol><div id="dlTimeWarn" class="dl-time-warn" role="status"></div></div>
+   <ol class="dl-timeline">${timeline(d).map((r,i)=>r.stop?`<li class="dl-stoptime"><i>${i+1}</i><label class="dl-f"><span>${esc(r.label)}${whoStop(d,r.stop,r.kind)}</span><span class="dl-time-row"><input id="dlST_${r.stop}_${r.kind}" data-stoptime="${r.stop}:${r.kind}" type="datetime-local" value="${esc(((d.stopTimes||{})[r.stop]||{})[r.kind]||'')}"><button type="button" class="dl-btn dl-small" data-now-stop="${r.stop}:${r.kind}">Now</button></span></label></li>`
+     :`<li><i>${i+1}</i><label class="dl-f"><span>${esc(r.label)}${whoTime(d,r.k)}</span><span class="dl-time-row"><input id="dlT_${r.k}" type="datetime-local" value="${esc((d.times||{})[r.k]||'')}"><button type="button" class="dl-btn dl-small" data-now="${r.k}">Now</button></span></label></li>`).join('')}</ol><div id="dlTimeWarn" class="dl-time-warn" role="status"></div></div>
   <div class="dl-panel"><div class="dl-panel-head"><div><h3>Waiting</h3><p>Worked out from the times, not from the haulier's claim.</p></div></div>
    <div id="dlWaiting" class="dl-waiting"></div>${field('dlFree','Free hours at each place',d.freeHours==null?3:d.freeHours,'inputmode="decimal"')}
    <h4 class="dl-sub">The trip in hours</h4><div id="dlSpans" class="dl-spans"></div></div></div>`)}
  ${panel('load',loadPanel(d))}
- ${panel('notes',`<div class="dl-panel"><div class="dl-panel-head"><h3>Notes</h3></div><textarea id="dlNotes" rows="4" placeholder="Anything to remember about this trip">${esc(d.notes||'')}</textarea>
+ ${panel('notes',`<div class="dl-panel"><div class="dl-panel-head"><h3>Notes</h3></div><div id="dlDrvNotes"></div><textarea id="dlNotes" rows="4" placeholder="Anything to remember about this trip">${esc(d.notes||'')}</textarea>
   ${d.history&&d.history.length?`<h4 class="dl-sub">History</h4><ul class="dl-hist">${d.history.slice().reverse().slice(0,30).map(h=>`<li><time>${esc(String(h.at||'').replace('T',' ').slice(0,16))}</time><span>${esc(h.what)}</span><small>${esc(h.by)}</small></li>`).join('')}</ul>`:''}
   ${d.id?`<div class="dl-danger-zone">${d.status==='Cancelled'?`<span>This delivery is cancelled. Choose another status above to bring it back.</span>`:(d.photos||[]).length?`<span>It has photos, so it is kept — cancelling marks it Cancelled.</span><button type="button" class="dl-btn dl-danger" data-act="delete">${I.trash}Cancel this delivery</button>`:`<button type="button" class="dl-btn dl-danger" data-act="delete">${I.trash}Delete this delivery</button>`}</div>`:''}</div>`)}`;
- paintPhotos();paintTimes();paintChecks();paintBanners();paintPending();fillLists();attachPlaces();paintMaps();paintContact();
+ paintPhotos();paintTimes();paintChecks();paintBanners();paintPending();fillLists();attachPlaces();attachJobs();paintMaps();paintContact();
 }
 // ── 1C61: share, directions, the driver, the photo viewer, the ⋯ menu ─────────────────────────────────────────────
 function mapsUrl(){const d=state.cur;if(!d)return '';const from=val('#dlFrom')||d.from,to=val('#dlTo')||d.to;
@@ -559,7 +569,11 @@ function summaryText(){
  const ft=g('#dlFeet',v.feet),tn=g('#dlTonnes',v.tonnes);
  const veh=[[g('#dlType',v.type),ft?ft+'ft':'',tn?tn+'T':''].filter(Boolean).join(' '),g('#dlPlate',v.plate),g('#dlHaulier',v.haulier)].filter(Boolean).join(' · ');if(veh)out.push('Vehicle: '+veh);
  const drv=[g('#dlDriver',v.driver),g('#dlPhone',v.phone)].filter(Boolean).join(' · ');if(drv)out.push('Driver: '+drv);
- const dn=g('#dlDo',L.doNo);const refs=[dn?doLabel(dn):'',g('#dlProject',L.projectNo),g('#dlWo',L.woNo)].filter(Boolean).join(' · ');if(refs)out.push(refs);
+ const dn=g('#dlDo',L.doNo);const refs=[dn?doLabel(dn):'',g('#dlProject',L.projectNo),g('#dlWo',L.woNo)].filter(Boolean).join(' · ');
+ if((d.jobs||[]).length>1&&window.BMJobs){const sh=BMJobs.shares(d.jobs,d.stops||[],d.split,(d.route||{}).km);out.push('Jobs on this lorry ('+sh.label+'):');
+  for(const j of d.jobs)out.push('• '+[j.project,j.wo,j.doNo?doLabel(j.doNo):'',j.customer,j.cargo,BMJobs.size?BMJobs.size(j):''].filter(Boolean).join(' · ')+' — '+(sh.shares[j.id]??'—')+' %'+(j.drop?' · '+((d.stops||[]).find(x=>x.id===j.drop)||{}).name:''))}
+ else if(refs)out.push(refs);
+ if((d.stops||[]).length)out.push('Drops: '+[...d.stops.map(x=>x.name),d.to].filter(Boolean).map((n,i)=>(i+1)+'. '+n).join(' → '));
  const t=liveTimes(),tl=TIME_LABELS.filter(([k])=>t[k]).map(([k,l])=>l+' '+when(t[k]));if(tl.length)out.push('Times: '+tl.join(' · '));
  const eta=!t.siteArrived&&etaOf(Object.assign({},d,{times:t}));if(eta)out.push('Expected at site: '+when(eta));
  const ck=d.checklist;if(ck&&ck.total)out.push(`Photos: ${ck.done} of ${ck.total} required`);
@@ -625,6 +639,23 @@ function attachPlaces(){
    onClear:()=>{state.cur[gk]=null;state.cur.route=null;state.full=null;paintRoute()}})}
  ensureGeo();
 }
+// 1C64: drops on the way and jobs on the lorry (bm_jobs.js)
+let stopsEd=null,jobsEd=null;
+const woTotal=d=>{const nos=[...new Set([(d.links||{}).woNo,...(d.jobs||[]).map(j=>j.wo)].filter(Boolean))];if(nos.length!==1)return null;
+ const w=state.orders.find(x=>x.woNo===nos[0]);return w&&w.subtotal!=null?{amount:+w.subtotal,no:w.woNo}:null};
+function attachJobs(){
+ const J=window.BMJobs,d=state.cur;stopsEd=jobsEd=null;if(!J||!d)return;
+ const sb=$('#dlStops',app),jb=$('#dlJobs',app);
+ const sig=l=>(l||[]).map(x=>x.geo?x.geo.lat+','+x.geo.lon:'-').join('|');let last=sig(d.stops);
+ if(sb)stopsEd=J.stopsEditor(sb,{stops:d.stops||[],toName:d.to||'',onChange:list=>{d.stops=list;state.dirty=true;jobsEd&&jobsEd.set({stops:list.filter(x=>String(x.name||'').trim())});
+  const now=sig(list);if(now!==last){last=now;updateRoute()}}});
+ if(jb){const wt=woTotal(d);
+  jobsEd=J.editor(jb,{jobs:d.jobs||[],stops:(d.stops||[]).filter(x=>String(x.name||'').trim()),split:d.split||'auto',totalKm:(d.route||{}).km,toName:d.to||'',amount:wt?wt.amount:null,
+   hint:'Two projects on one lorry, or a lorry that unloads at more than one place: list each job with its weight — the cost is shared between them'+(wt?` (from ${wt.no}, before SST)`:'')+'.',
+   firstJob:()=>({project:val('#dlProject')||(d.links||{}).projectNo||'',wo:val('#dlWo')||(d.links||{}).woNo||'',doNo:val('#dlDo')||(d.links||{}).doNo||'',cargo:val('#dlCargo')||d.cargo||''}),
+   onChange:({jobs,split})=>{d.jobs=jobs;d.split=split;state.dirty=true;const many=jobs.length>1;
+    $('.dl-one-job',app)?.toggleAttribute('hidden',many);$('.dl-per-job',app)?.toggleAttribute('hidden',!many);
+    if(jobs.length===1){const j=jobs[0];for(const [id,v] of [['#dlProject',j.project],['#dlWo',j.wo],['#dlDo',j.doNo]]){const el=$(id,app);if(el&&v)el.value=v}}}})}}
 let geoTurn=0,routeTurn=0;
 async function ensureGeo(){
  const P=PL(),d=state.cur;if(!P||!d)return;const turn=++geoTurn;let changed=false;
@@ -638,21 +669,32 @@ async function updateRoute(keep){
  const P=PL(),d=state.cur;if(!P||!d)return;const a=d.fromGeo,b=d.toGeo,turn=++routeTurn;
  if(!a||!b){paintRoute();return}
  if(!keep){state.full=null;paintRoute()}
- let r;try{r=await P.route(a,b)}catch(_){return}
+ let r;try{r=window.BMJobs?await tripRoute(P,d):await P.route(a,b)}catch(_){return}
  if(turn!==routeTurn||state.cur!==d||d.fromGeo!==a||d.toGeo!==b)return;
  state.full=Object.assign({},r,{_for:d.id});const old=JSON.stringify(slimRoute(d.route)||{});d.route=slimRoute(r);paintRoute();paintEta();
  if(d.id&&!keep&&JSON.stringify(d.route)!==old&&!r.estimated)save(true);       // keep the distance with the delivery
 }
+// 1C64: with drops on the way the road goes through them, leg by leg; each drop keeps its km from the start
+async function tripRoute(P,d){
+ const r=await BMJobs.routeThrough(P,d.fromGeo,d.stops||[],d.toGeo,{from:d.from,to:d.to});
+ if(stopsEd&&(d.stops||[]).length)stopsEd.setKm(Object.fromEntries((d.stops||[]).map(x=>[x.id,x.km])));
+ return r}
+function paintLegs(){const el=$('#dlLegs',app),d=state.cur;if(!el||!d)return;const r=state.full;
+ if(!r||!r.via||r.via.length<2){el.innerHTML='';return}
+ el.innerHTML=`<ol class="dl-leglist">${r.via.map((l,i)=>`<li><i>${i+1}</i><span>${esc(l.from)} → ${esc(l.to)}</span><b>${Math.round(l.km).toLocaleString('en-GB')} km</b><small>≈ ${dur(l.lorryMin)}</small></li>`).join('')}</ol>`;
+ if(jobsEd)jobsEd.set({stops:(d.stops||[]).filter(x=>String(x.name||'').trim()),totalKm:r.km})}
 function paintRoute(){
  paintMaps();
  const P=PL(),box=$('[data-routebox]',app),d=state.cur;if(!box||!P||!d)return;
+ paintLegs();
  if(d.fromGeo&&d.toGeo){const r=state.full||(d.route?Object.assign({},d.route):null);box.innerHTML=P.routeCard(r,d.fromGeo,d.toGeo,{w:900,h:360,dark:P.isDark(box)});const c=box.querySelector('.bmp-card');if(c&&P.isDark(box))c.classList.add('dark');P.fit(box)}
  else{const miss=[!d.fromGeo&&'From',!d.toGeo&&'To'].filter(Boolean).join(' and ');
   box.innerHTML=`<div class="dl-route-hint">${I.pin}<div><b>Distance and driving time</b><span>Pick ${miss} from the suggestions (town, port, industrial area, estate or postcode) and the map shows the road, the kilometres and how long the lorry takes.</span></div></div>`}
  paintEta();
 }
 const dur=m=>{m=Math.round(m||0);const h=Math.floor(m/60),mm=m%60;return h?h+' h'+(mm?' '+mm+' min':''):mm+' min'};
-function etaOf(d){const r=d.route||state.full;if(!r||r.lorryMin==null)return null;const t=d.times||{};const from=t.departed||t.loaded;if(!from)return null;
+function etaOf(d){const r=d.route||state.full;if(!r||r.lorryMin==null||(r.mode&&r.mode!=='road'))return null;   // 1C64: a sea trip has no lorry ETA
+const t=d.times||{};const from=t.departed||t.loaded;if(!from)return null;
  const at=new Date(new Date(from).getTime()+(r.lorryMin||0)*60000);return isNaN(at)?null:at}
 function paintEta(){const el=$('#dlEta',app),d=state.cur;if(!el||!d)return;const r=d.route||state.full;
  if(!r||r.km==null){el.innerHTML='';return}
@@ -699,8 +741,16 @@ function paintBanners(){
  const b=(cls,icon,title,body,go)=>`<div class="dl-banner ${cls}" data-banner tabindex="0" role="button" aria-expanded="false">${icon}<div><b>${title}</b><span>${body}</span></div>${go?`<button type="button" class="dl-banner-go" data-tab="${go}">Open</button>`:''}<i class="dl-banner-more" aria-hidden="true">${I.right}</i></div>`;
  if(d.mismatch)out.push(b('bad',I.warn,'Not the vehicle ordered',`${esc(d.mismatch)}. Check it before the haulier's invoice is paid at the ordered rate.`,'details'));
  const ck=d.checklist;if(['Delivered','Closed'].includes(d.status)&&ck&&ck.missing&&ck.missing.length)out.push(b('warn',I.cam,`Delivered, ${ck.missing.length} photo${ck.missing.length>1?'s':''} missing`,esc(ck.missing.join(' · ')),'photos'));
+ // 1C64: the driver's latest note, until the trip is closed
+ const dn=(d.driverNotes||[]).filter(x=>x&&x.text),ln=dn[dn.length-1];
+ if(ln&&!['Closed','Cancelled'].includes(d.status))out.push(b('note',I.note,`Note from ${esc(ln.by||'the driver')} · ${esc(fmtAt(ln.at))}${dn.length>1?` <em>(${dn.length} notes)</em>`:''}`,esc(ln.text).replace(/\n/g,'<br>'),'notes'));
  el.innerHTML=out.join('');
+ paintDriverNotes();
 }
+const fmtAt=v=>{const t=new Date(v);return isNaN(t)?String(v||''):t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})};
+/** 1C64: what the driver wrote from the link (newest first) — kept with the delivery, only the driver can take one back */
+function paintDriverNotes(){const el=$('#dlDrvNotes',app),d=state.cur;if(!el||!d)return;const dn=(d.driverNotes||[]).filter(x=>x&&x.text);
+ el.innerHTML=dn.length?`<h4 class="dl-sub">From the driver</h4><ul class="dl-drvnotes">${dn.slice().reverse().map(x=>`<li><div><b>${esc(x.by||'Driver')}</b><time>${esc(fmtAt(x.at))}</time></div><p>${esc(x.text).replace(/\n/g,'<br>')}</p></li>`).join('')}</ul><h4 class="dl-sub">Office notes</h4>`:''}
 function paintChecks(){const el=$('#dlChecks',app);if(!el)return;const ck=state.cur.checklist||{done:0,total:8};
  el.innerHTML=`${ring(ck.done,ck.total)}<span><b>${ck.done} of ${ck.total}</b> required</span>`}
 function paintTimes(){
@@ -766,7 +816,11 @@ async function saveNote(k,again){
 }
 // 1C63: the photo / document list of this delivery (its own, the team's standard one, or the built-in one)
 const STAGE_NAMES=['Planned','At factory','Loaded','On the way','At site','Delivered','Any time'];
-function stepsOf(d){return (d&&d.steps&&d.steps.length)?d.steps:((state.options&&state.options.steps)||[])}
+function baseSteps(d){return (d&&d.steps&&d.steps.length)?d.steps:((state.options&&state.options.steps)||[])}
+// 1C64: the signed DO / POD of every drop on the way (the same keys as the server: sp_ + the drop's id)
+const stopKey=id=>'sp_'+String(id).replace(/[^a-z0-9]/g,'').slice(0,12);
+function stepsOf(d){const base=baseSteps(d),st=(d&&d.stops)||[];if(!st.length)return base;
+ return base.concat(st.map((x,i)=>({key:stopKey(x.id),label:`Signed DO / POD — drop ${i+1} · ${x.name||''}`,hint:'The DO signed at this drop, or a photo of the goods unloaded there',required:true,stage:'At site',stop:x.id})))}
 const stepLabel=(d,k)=>(stepsOf(d).find(s=>s.key===k)||{}).label||k;
 const canStandard=()=>['admin','manager','coo'].includes(String((window.BM_CURRENT_USER||{}).role||'').toLowerCase());
 const slug=t=>String(t).toLowerCase().replace(/[^a-z]+/g,'-');
@@ -779,6 +833,12 @@ function whoShort(x){const c=x.createdBy||'',u=x.updatedBy||'',ed=x.updatedAt&&x
 function whoTitle(x){return [x.createdBy?'Created by '+x.createdBy+(x.createdAt?' · '+new Date(x.createdAt).toLocaleString('en-GB'):''):'',x.updatedBy?'Last change by '+x.updatedBy+(x.updatedAt?' · '+new Date(x.updatedAt).toLocaleString('en-GB'):'')+(x.lastChange?' ('+x.lastChange+')':''):''].filter(Boolean).join('\n')}
 function whoLine(d){if(!d.id)return '';const h=d.history||[],last=h[h.length-1]||{};
  return `<small class="dl-head-who">${d.createdBy?'Created by <b>'+esc(d.createdBy)+'</b>'+(d.createdAt?' · '+esc(ago(d.createdAt)):''):''}${d.updatedBy&&d.updatedAt!==d.createdAt?' · last change by <b>'+esc(d.updatedBy)+'</b> · '+esc(ago(d.updatedAt))+(last.what&&last.what!=='Saved'?' ('+esc(last.what)+')':''):''}</small>`}
+// 1C64: the times in order — the drops on the way come after leaving the factory, before the last drop
+function timeline(d){const st=d.stops||[],out=[];const last=st.length?(' — last drop'+(d.to?' · '+d.to:'')):'';
+ for(const [k,l] of TIME_LABELS){if(k==='siteArrived')st.forEach((x,i)=>{out.push({stop:x.id,kind:'arrived',label:`Arrived at drop ${i+1} · ${x.name||''}`},{stop:x.id,kind:'delivered',label:`Unloaded at drop ${i+1} · ${x.name||''}`})});
+  out.push({k,label:(k==='siteArrived'||k==='delivered')&&last?l+last:l})}return out}
+function whoStop(d,sid,kind){const b=((d.stopTimesBy||{})[sid]||{})[kind];if(!b||!b.by||!(((d.stopTimes||{})[sid]||{})[kind]))return '';
+ return `<small class="dl-tby">${b.how==='now'?'Now · ':''}by ${esc(b.by)}${b.at?' · '+esc(ago(b.at)):''}${b.loc&&b.loc.lat!=null?` · <a class="dl-loc" href="https://www.google.com/maps?q=${encodeURIComponent(b.loc.lat+','+b.loc.lon)}" target="_blank" rel="noopener">${I.pin||''}<span>${esc(placeOf(d,b.loc))}</span></a>`:''}</small>`}
 function whoTime(d,k){const b=(d.timesBy||{})[k];const pend=(state.timesLoc||{})[k];
  if(pend&&pend.wait)return `<small class="dl-tby"><span class="dl-loc-wait">Finding where you are…</span></small>`;
  if(!(b&&b.by&&(d.times||{})[k]))return '';
@@ -825,7 +885,7 @@ function goStage(st){
  const sec=$('#dlStage_'+slug(st),app);
  if(sec){sec.scrollIntoView({block:'start',behavior:'smooth'});sec.classList.add('flash');setTimeout(()=>sec.classList.remove('flash'),1200)}
  else{$('.dl-list-bar',app)?.scrollIntoView({block:'start',behavior:'smooth'});toast(`Nothing to attach at “${st}” yet — Customise the list to add an item`)}}
-function startListEdit(){state.listEdit=stepsOf(state.cur).map(s=>Object.assign({stage:'Any time',hint:''},s));state.listStd=false;paintPhotos();setTimeout(()=>$('.dl-le-name',app)?.focus(),30)}
+function startListEdit(){state.listEdit=baseSteps(state.cur).map(s=>Object.assign({stage:'Any time',hint:''},s));state.listStd=false;paintPhotos();setTimeout(()=>$('.dl-le-name',app)?.focus(),30)}
 function leMove(i,dir){const L=state.listEdit,st=L[i].stage;let j=i+dir;while(j>=0&&j<L.length&&L[j].stage!==st)j+=dir;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];paintPhotos();$(`[data-le-${dir<0?'up':'down'}="${j}"]`,app)?.focus()}
 function paintListEdit(){
  const d=state.cur,el=$('#dlSteps',app),L=state.listEdit;if(!el||!L)return;
@@ -911,10 +971,19 @@ function printReport(){
  // photos by stage and the signatures; no browser header / footer (the page has no margin, the body has)
  const tb=d.timesBy||{},me=(window.BM_CURRENT_USER||{}).displayName||'';
  const fmtT=v=>{if(!v)return '';const t=new Date(v);return isNaN(t)?String(v).replace('T',' '):t.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
- const tl=TIME_LABELS.map(([k,l],i)=>{const v=(d.times||{})[k],b=tb[k]||{};const where=b.loc&&b.loc.lat!=null?placeOf(d,b.loc):b.locNote||'';
+ const tlRows=timeline(d);
+ const tl=tlRows.map((r,i)=>{const k=r.k,l=r.label;const v=r.stop?((d.stopTimes||{})[r.stop]||{})[r.kind]:(d.times||{})[k],b=(r.stop?((d.stopTimesBy||{})[r.stop]||{})[r.kind]:tb[k])||{};const where=b.loc&&b.loc.lat!=null?placeOf(d,b.loc):b.locNote||'';
   return `<li class="${v?'on':''}"><i>${i+1}</i><b>${esc(l)}</b><span>${v?esc(fmtT(v)):'—'}</span>${v&&b.by?`<small>${b.from==='photo'?'from the photo · ':b.how==='now'?'Now · ':''}${esc(b.by)}</small>`:''}${v&&where?`<small class="loc">${esc(where)}</small>`:''}</li>`}).join('');
  const blk=(t,rs)=>{rs=rs.filter(r=>r[1]);return rs.length?`<div class="blk"><h4>${t}</h4><dl>${rs.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl></div>`:''};
- const trip=blk('Trip',[['Date',d.date?fmtDate(d.date):''],['Request',L.tripLabel],['Work order',L.woNo],['Project',L.projectNo],['DO no.',L.doNo],['Cargo',d.cargo]]);
+ const many=(d.jobs||[]).length>1;
+ const trip=blk('Trip',[['Date',d.date?fmtDate(d.date):''],['Request',L.tripLabel],...(many?[['Jobs',d.jobs.length+' on this lorry — see below']]:[['Work order',L.woNo],['Project',L.projectNo],['DO no.',L.doNo]]),['Cargo',d.cargo]]);
+ // 1C64: the jobs on the lorry and how the cost is shared
+ let jobsHtml='';
+ if(many&&window.BMJobs){const sh=BMJobs.shares(d.jobs,d.stops||[],d.split,(d.route||{}).km),wt=woTotal(d),rm=wt?BMJobs.splitAmount(wt.amount,sh.shares):{};
+  const dn=id=>{if(!id)return d.to||'Last drop';const i=(d.stops||[]).findIndex(x=>x.id===id);return i<0?(d.to||'Last drop'):'Drop '+(i+1)+' · '+d.stops[i].name};
+  jobsHtml=`<div class="sec">Jobs on this lorry · shared ${esc(sh.label)}${wt?' · '+esc(wt.no)+' RM '+wt.amount.toLocaleString('en-MY',{minimumFractionDigits:2})+' before SST':''}</div>
+   <table class="jobs"><thead><tr><th>#</th><th>Project</th><th>Work order</th><th>DO no.</th><th>Customer</th><th>Cargo</th><th>Size</th><th>Unloaded at</th><th>Share</th>${wt?'<th>RM</th>':''}</tr></thead><tbody>
+   ${d.jobs.map((j,i)=>`<tr><td>${i+1}</td><td>${esc(j.project||'')}</td><td>${esc(j.wo||'')}</td><td>${esc(j.doNo||'')}</td><td>${esc(j.customer||'')}</td><td>${esc(j.cargo||'')}</td><td>${esc(BMJobs.size(j))}</td><td>${esc(dn(j.drop))}</td><td><b>${sh.shares[j.id]??'—'} %</b></td>${wt?`<td>${rm[j.id]!=null?rm[j.id].toLocaleString('en-MY',{minimumFractionDigits:2}):''}</td>`:''}</tr>`).join('')}</tbody></table>`}
  const veh=blk('Vehicle',[['Ordered',d.ordered],['Came',rows[9][1]],['Plate',v.plate],['Haulier',v.haulier],['Driver',[v.driver,v.phone].filter(Boolean).join(' · ')]]);
  const rt=d.route||{},km=rt.km!=null?Math.round(rt.km)+' km':'';
  const st=String(d.status||'');const stc={Delivered:'#0b9e86',Closed:'#64748b',Cancelled:'#dc2626','On the way':'#d97706',Loaded:'#4f46e5',Planned:'#475569'}[st]||'#475569';
@@ -939,6 +1008,8 @@ function printReport(){
   .tl li.on::before{background:#0b9e86}.tl i{position:absolute;top:0;left:50%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid #cbd5e1;font:700 10px/16px Inter,Arial;color:#64748b}
   .tl li.on i{background:#0b9e86;border-color:#0b9e86;color:#fff}.tl b{display:block;color:#0f172a;font-size:10.5px;margin:2px 0 1px}.tl span{display:block;font-weight:600;color:#0f172a}
   .tl small{display:block;font-size:9.5px}.tl small.loc{color:#0b9e86}
+  table.jobs{width:100%;border-collapse:collapse;margin:4px 0 10px;font-size:10.5px;break-inside:avoid}table.jobs th{text-align:left;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding:4px 5px}
+  table.jobs td{padding:5px;border-bottom:1px solid #e2e8f0}table.jobs td b{color:#0b9e86}
   .wait{margin:8px 0 0;font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 10px}
   .sec{margin:16px 0 6px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#0b9e86;border-bottom:1px solid #e2e8f0;padding-bottom:4px}
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -953,10 +1024,11 @@ function printReport(){
    <div class="r">${d.date?'Delivery date <b>'+esc(fmtDate(d.date))+'</b><br>':''}Printed ${esc(new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${me?'<br>by '+esc(me):''}</div></header>
   <div class="route"><div class="p"><small>From</small><b>${esc(d.from||'—')}</b></div><div><div class="ar">→</div>${km?`<div class="km">${esc(km)}</div>`:''}</div><div class="p" style="text-align:right"><small>To</small><b>${esc(d.to||'—')}</b></div></div>
   ${d.mismatch?`<div class="warn">Vehicle not as ordered — ${esc(d.mismatch)}</div>`:''}
-  <div class="two">${trip}${veh}</div>
-  <div class="sec">Times</div><ol class="tl">${tl}</ol>
+  <div class="two">${trip}${veh}</div>${jobsHtml}
+  <div class="sec">Times</div><ol class="tl" style="grid-template-columns:repeat(${Math.min(tlRows.length,7)},1fr)">${tl}</ol>
   ${w.chargeableHours?`<div class="wait">Waiting over the free hours: <b>${esc(w.chargeableHours)} h</b> (free ${esc(w.freeHours)} h at each place)</div>`:''}
   ${photos?`<div class="sec">Photos and documents</div>${photos}`:''}
+  ${(d.driverNotes||[]).length?`<div class="sec">Notes from the driver</div>${d.driverNotes.map(x=>`<p><b>${esc(x.by||'Driver')}</b> · ${esc(fmtAt(x.at))}<br>${esc(x.text).replace(/\n/g,'<br>')}</p>`).join('')}`:''}
   ${d.notes?`<div class="sec">Notes</div><p>${esc(d.notes).replace(/\n/g,'<br>')}</p>`:''}
   <div class="sign"><div><b>Driver</b>${esc(v.driver||'')}</div><div><b>Received at site</b>Name, signature and stamp</div><div><b>BoilerMech</b>Name and signature</div></div>
   <div class="ft"><span>BoilerMech · Delivery ${esc(d.no)}</span><span>${esc([d.from,d.to].filter(Boolean).join(' → '))}</span></div>
@@ -995,7 +1067,9 @@ function bind(){
   if(a0&&a0.dataset.act==='list-reset'){const src=(state.options&&(state.options.teamSteps||state.options.builtInSteps))||[];state.listEdit=src.map(s=>Object.assign({},s));paintPhotos();toast('The standard list is loaded — press Save the list to use it');return}
   const na=e.target.closest('[data-note-add]');if(na){const k=na.dataset.noteAdd;state.noteOpen[k]=true;paintPhotos();$(`[data-note="${k}"]`,app)?.focus();return}
   const ph=e.target.closest('[data-photo]');if(ph&&state.cur&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.button===0){e.preventDefault();viewer(ph.dataset.photo);return}
-  const a=e.target.closest('[data-act],[data-open],[data-now],[data-read],[data-del],[data-setplace]');if(!a)return;
+  const a=e.target.closest('[data-act],[data-open],[data-now],[data-now-stop],[data-read],[data-del],[data-setplace]');if(!a)return;
+  if(a.dataset.nowStop){const el=$('#dlST_'+a.dataset.nowStop.replace(':','_'),app);if(!el)return;const n=new Date(),p=x=>String(x).padStart(2,'0');
+   el.value=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}T${p(n.getHours())}:${p(n.getMinutes())}`;state.dirty=true;if(state.cur.id)save(true);return}
   if(a.dataset.open){open(a.dataset.open);return}
   if(a.dataset.now){const k=a.dataset.now;const el=$('#dlT_'+k,app);const n=new Date(),p=x=>String(x).padStart(2,'0');
    el.value=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}T${p(n.getHours())}:${p(n.getMinutes())}`;state.dirty=true;paintTimeChecks();
@@ -1051,7 +1125,7 @@ function bind(){
   else if(e.target.dataset&&e.target.dataset.note){const k=e.target.dataset.note;state.noteDraft[k]=e.target.value;noteStatus(k,'typing');queueNote(k,1200);
    const lines=e.target.value.split('\n').length;e.target.rows=Math.min(8,Math.max(2,lines))}
   else if(app.querySelector('.dl-head')){state.dirty=true;const id=e.target.id||'';
-   if(id.startsWith('dlT_'))paintTimeChecks();else if(id==='dlPhone'||id==='dlDriver')paintContact();else if(id==='dlFrom'||id==='dlTo')paintMaps()}});
+   if(id.startsWith('dlT_'))paintTimeChecks();else if(id==='dlPhone'||id==='dlDriver')paintContact();else if(id==='dlFrom'||id==='dlTo'){paintMaps();if(id==='dlTo'){stopsEd&&stopsEd.set({toName:e.target.value});jobsEd&&jobsEd.set({toName:e.target.value})}}}});
  app.addEventListener('keydown',e=>{const sg=e.target.closest&&e.target.closest('[data-stage-go]');if(sg&&e.target===sg&&(e.key==='Enter'||e.key===' ')){e.preventDefault();goStage(sg.dataset.stageGo);return}
   const bn=e.target.closest&&e.target.closest('[data-banner]');if(bn&&e.target===bn&&(e.key==='Enter'||e.key===' ')){e.preventDefault();bn.click()}});
  app.addEventListener('focusout',e=>{const k=e.target.dataset&&e.target.dataset.note;if(k&&noteTimers[k])queueNote(k,0)});
@@ -1076,7 +1150,7 @@ async function go(msg){
  if(match){open(match.id);return}
  const b=blank();
  if(msg.woNo){const w=state.orders.find(x=>x.woNo===msg.woNo)||{};b.links={woNo:msg.woNo,woId:w.id||'',projectNo:(w.projects||[])[0]||''};b.vehicle={haulier:w.supplier||''}}
- if(msg.tripId){const t=state.trips.find(x=>x.id===msg.tripId);if(t){b.links=Object.assign(b.links,{tripId:t.id,tripLabel:tripLabel(t),projectNo:t.project||''});b.from=t.origin||'';b.to=t.destination||'';b.ordered=tripOrdered(t);if(t.originGeo&&t.destinationGeo){b.fromGeo=t.originGeo;b.toGeo=t.destinationGeo;b.route=t.route||null}}}
+ if(msg.tripId){const t=state.trips.find(x=>x.id===msg.tripId);if(t){b.links=Object.assign(b.links,{tripId:t.id,tripLabel:tripLabel(t),projectNo:t.project||''});b.from=t.origin||'';b.to=t.destination||'';b.ordered=tripOrdered(t);if((t.stops||[]).length)b.stops=t.stops.map(x=>Object.assign({},x));if((t.jobs||[]).length>1){b.jobs=t.jobs.map(x=>Object.assign({},x));b.split=t.split||'auto'}if(t.originGeo&&t.destinationGeo){b.fromGeo=t.originGeo;b.toGeo=t.destinationGeo;b.route=t.route||null}}}
  state.cur=b;state.tab='details';paintEditor();
 }
 // 1C63: what this page shows, for the chat (Ollie) — the delivery that is open, or the list as filtered
@@ -1091,7 +1165,7 @@ function context(){
    notAsOrdered:d.mismatch||null,doNo:L.doNo||'',projectNo:L.projectNo||'',workOrder:L.woNo||'',request:L.tripLabel||'',
    times:Object.fromEntries(TIME_LABELS.map(([k,l])=>[l,(d.times||{})[k]?{at:String(d.times[k]).replace('T',' '),by:(tb[k]||{}).by||'',how:(tb[k]||{}).from==='photo'?'from the photo':(tb[k]||{}).how||'',place:(tb[k]||{}).loc&&(tb[k]||{}).loc.lat!=null?placeOf(d,tb[k].loc):((tb[k]||{}).locNote||'')}:null])),
    waitingOverFreeHours:w.chargeableHours||0,freeHours:w.freeHours??d.freeHours??null,
-   photos:{needed:ck.total||0,done:ck.done||0,missing:ck.missing||[],byItem:photos},notesOnPhotos:notes,notes:String(d.notes||'').slice(0,600),
+   photos:{needed:ck.total||0,done:ck.done||0,missing:ck.missing||[],byItem:photos},notesOnPhotos:notes,notes:String(d.notes||'').slice(0,600),driverNotes:(d.driverNotes||[]).slice(-10).map(x=>({by:x.by,at:x.at,text:String(x.text||'').slice(0,400)})),
    driverLink:d.driverLink&&d.driverLink.active?{on:true,madeBy:d.driverLink.by,until:d.driverLink.expiresAt,lastOpened:d.driverLink.lastUsedAt||null}:{on:false},
    createdBy:d.createdBy||'',lastChangeBy:d.updatedBy||'',history:(d.history||[]).slice(-8).map(h=>({at:String(h.at||'').slice(0,16).replace('T',' '),by:h.by,what:h.what}))}}}}
  const rows=visibleRows();const n=k=>state.list.filter(x=>x.status===k).length;

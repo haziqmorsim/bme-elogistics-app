@@ -107,8 +107,16 @@ function render(){
     <section class="wo-detail" aria-live="polite">${detailHtml()}</section>
   </div>`;
   if(tst)host.append(tst);
-  autosize();
+  autosize();attachJobs();
 }
+// 1C64: one lorry, several jobs (projects / drops) — the work order's amount shared between them (bm_jobs.js)
+let jobsEd=null;
+function attachJobs(){jobsEd=null;const J=window.BMJobs,box=host.querySelector('[data-wojobs]'),w=W.cur;if(!J||!box||!w)return;
+  const t=totals(w);
+  jobsEd=J.editor(box,{jobs:w.jobs||[],stops:w.stops||[],split:w.split||'auto',totalKm:null,amount:t.subtotal||null,readOnly:ro(),
+    title:'Jobs on this lorry',hint:'One work order for a lorry carrying several jobs (projects, or drops at different places): list them — the amount before SST is shared between them, and the share prints with the work order.',
+    firstJob:()=>({project:((w.lines||[]).find(l=>l.projectNo)||{}).projectNo||''}),
+    onChange:({jobs,split})=>{w.jobs=jobs;w.split=split;W.dirty=true;paintHeader&&paintHeader()}})}
 function visibleOrders(){
   const q=W.q.trim().toLowerCase();
   let t=W.orders.slice();
@@ -269,6 +277,7 @@ function detailHtml(){
         ${r?'':`<button type="button" class="wo-btn ghost sm" data-act="addline">${I.plus}<span>Add item</span></button>`}
         <label class="wo-f"><span>Notes / payment milestones</span><textarea data-w="notes" rows="2" ${dis}>${esc(w.notes||'')}</textarea></label>
       </div>
+      <div class="wo-block wide wo-jobs" data-wojobs></div>
       <div class="wo-split">
         <div class="wo-block"><div class="wo-block-head"><h3>Terms &amp; conditions</h3>${r?'':`<button type="button" class="wo-link" data-act="stdterms">Use the standard terms</button>`}</div>
           <textarea data-w="terms" rows="8" class="wo-terms" ${dis} placeholder="The standard terms come from Letterhead &amp; terms">${esc(w.terms||'')}</textarea>
@@ -363,7 +372,7 @@ function paintHeader(){
   const w=W.cur;if(!w)return;const t=totals(w);
   const sm=host.querySelector('.wo-detail-title small');if(sm)sm.innerHTML=`${fmtDate(w.header.poDate)} · ${t.items} item${t.items===1?'':'s'} · <b>${esc(w.header.currency||'MYR')} ${money(t.total)}</b>${W.dirty?' · <span class="wo-unsaved">unsaved changes</span>':''}`;
   const h2=host.querySelector('.wo-detail-title h2');if(h2)h2.textContent=w.header.supplier||'New work order';
-  const tb=host.querySelector('[data-totals]');if(tb)tb.innerHTML=totalsHtml(w);
+  const tb=host.querySelector('[data-totals]');if(tb)tb.innerHTML=totalsHtml(w);if(jobsEd)jobsEd.set({amount:totals(w).subtotal||null});
   const ab=host.querySelector('.wo-actions-bar');if(ab)ab.innerHTML=actionsHtml();
 }
 
@@ -409,6 +418,7 @@ async function listAct(a,id){
 }
 async function leaveOk(){return !W.dirty||confirm('This work order has unsaved changes. Leave without saving?')}
 function payload(){const w=W.cur;return {id:w.id||'',revision:w.isNew?(w.revision||0):undefined,woNo:w.woNo,header:w.header,lines:w.lines,headNote:w.headNote,notes:w.notes,terms:w.terms,
+  jobs:(w.jobs||[]).length>1?w.jobs:[],stops:w.stops||[],split:w.split||'auto',
   sstMode:w.sstMode,sstPercent:w.sstPercent,sstAmount:w.sstAmount,supplierAcceptance:w.supplierAcceptance!==false,updatedAt:w.updatedAt||'',source:w.source||null,
   autoNumber:!!(w.isNew&&w.autoNo&&w.woNo===w.autoNo)}}
 function check(){const w=W.cur;
@@ -692,6 +702,12 @@ function printBlocks(w){
     blocks.push({kind:'gap',html:'<div class="wop-gap"></div>'});
   });
   if(String(w.notes||'').trim()){for(const x of L(w.notes))blocks.push(descRow(x));blocks.push({kind:'gap',html:'<div class="wop-gap"></div>'})}
+  // 1C64: the jobs on this lorry and their share of the amount before SST
+  if((w.jobs||[]).length>1&&window.BMJobs){const sh=BMJobs.shares(w.jobs,w.stops||[],w.split),t=totals(w),rm=BMJobs.splitAmount(t.subtotal||0,sh.shares);
+    const dn=id=>{const i=(w.stops||[]).findIndex(x=>x.id===id);return i<0?'':' · drop '+(i+1)+' '+w.stops[i].name};
+    blocks.push(descRow('JOBS ON THIS LORRY — the amount before SST shared '+sh.label+':'));
+    w.jobs.forEach((j,i)=>blocks.push(descRow(`${i+1}. ${[j.project&&'Proj. '+j.project,j.doNo&&'DO '+j.doNo,j.customer,j.cargo,window.BMJobs&&BMJobs.size?BMJobs.size(j):''].filter(Boolean).join(' · ')||'Job'}${dn(j.drop)} — ${sh.shares[j.id]} % = ${(w.header&&w.header.currency)||'MYR'} ${money(rm[j.id])}`)));
+    blocks.push({kind:'gap',html:'<div class="wop-gap"></div>'})}
   if(String(w.terms||'').trim()){blocks.push(descRow('T & C :'));for(const x of L(w.terms))blocks.push(descRow(x))}
   return blocks;
 }

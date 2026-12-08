@@ -20,6 +20,7 @@ const I={
  check:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>',
  lock:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
  arrow:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+ note:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
  shield:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/></svg>'
 };
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -34,7 +35,7 @@ async function api(path,opts={}){const r=await fetch(Q(API+path),{cache:'no-stor
  if(r.status===403&&j.otherPhone){otherPhone(j);throw new Error('stopped')}
  if(r.status===401&&j.signIn){signIn();throw new Error('stopped')}
  if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
-function forget(){queue=[];QDB.all().then(xs=>xs.forEach(x=>QDB.del(x.id)));try{localStorage.removeItem('bm-drv-t-'+tok)}catch(_){}}
+function forget(){queue=[];QDB.all().then(xs=>xs.forEach(x=>QDB.del(x.id)));try{['bm-drv-t-','bm-drv-n-','bm-drv-nq-'].forEach(k=>localStorage.removeItem(k+tok))}catch(_){}}
 function stopped(){D=null;forget();app.innerHTML=`<div class="dv-stop"><img src="/boilermech_energy_logo.png" alt="BoilerMech"><h1>This link is no longer active</h1>
  <p>The office stopped it, or the delivery is finished. If you still need to send photos or times, ask BoilerMech for a new link.</p></div>`}
 // 1C63: the link works on the driver's phone only — forwarded to anyone else, this is all they see
@@ -83,11 +84,34 @@ async function restore(){if(!D||D.preview)return;const saved=await QDB.all();let
 async function live(){if(!D||sending||busyTime||document.visibilityState==='hidden')return;
  try{const n=await api('?live=1');if(!D||sending||busyTime||!n||n.stamp===D.stamp)return;const y=scrollY;D=n;paint();try{scrollTo(0,y)}catch(_){}}catch(_){}}
 setInterval(live,12000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){pump();sendTimes();live()}});
-async function load(){try{D=await api('');paint();restore();sendTimes()}catch(e){if(e.message!=='stopped')app.innerHTML=`<div class="dv-stop"><img src="/boilermech_energy_logo.png" alt="BoilerMech"><h1>Could not open the delivery</h1><p>${esc(e.message)}</p><button type="button" class="dv-btn primary" onclick="location.reload()">Try again</button></div>`}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){pump();sendTimes();sendNotes();live()}});
+async function load(){try{D=await api('');paint();restore();sendTimes();sendNotes()}catch(e){if(e.message!=='stopped')app.innerHTML=`<div class="dv-stop"><img src="/boilermech_energy_logo.png" alt="BoilerMech"><h1>Could not open the delivery</h1><p>${esc(e.message)}</p><button type="button" class="dv-btn primary" onclick="location.reload()">Try again</button></div>`}}
 
+// 1C64: the drops on the way come after leaving the factory — each with its own arrival and unloading
+function rows(){const st=(D&&D.stops)||[],out=[];
+ for(const [k,l] of TIMES){if(k==='siteArrived')st.forEach((x,i)=>{for(const [kind,w] of [['arrived','Arrived at'],['delivered','Unloaded at']])
+   out.push(['stop:'+x.id+':'+kind,`${w} drop ${i+1} · ${x.name}`,(x.times||{})[kind]||'',(x.by||{})[kind]||{}])});
+  out.push([k,st.length&&(k==='siteArrived'||k==='delivered')?l.replace('the site','the last drop')+(D.to?' · '+D.to:''):l])}
+ return out}
+// 1C64: notes — the text being typed is kept on the phone (and through a repaint); with no signal a note waits and sends by itself
+const NKEY='bm-drv-n-'+tok,NQKEY='bm-drv-nq-'+tok;let noteDraft='',noteWait=[];
+try{noteDraft=localStorage.getItem(NKEY)||'';noteWait=JSON.parse(localStorage.getItem(NQKEY)||'[]')||[]}catch(_){}
+const saveN=()=>{try{noteDraft?localStorage.setItem(NKEY,noteDraft):localStorage.removeItem(NKEY);noteWait.length?localStorage.setItem(NQKEY,JSON.stringify(noteWait)):localStorage.removeItem(NQKEY)}catch(_){}};
+function notesList(){const sent=(D.notes||[]),wait=noteWait.filter(w=>!sent.some(n=>n.cid===w.cid));
+ if(!sent.length&&!wait.length)return '';
+ return `<ol class="dv-notes">${sent.map(n=>`<li><div><time>${esc(fmtT(n.at))}</time>${D.preview?'':`<button type="button" class="dv-note-x" data-note-del="${esc(n.id)}" aria-label="Remove this note">${I.x}</button>`}</div><p>${esc(n.text)}</p></li>`).join('')}
+  ${wait.map(w=>`<li class="wait"><div><time>${esc(fmtT(w.at))} · waiting for signal</time></div><p>${esc(w.text)}</p></li>`).join('')}</ol>`}
+let sendingN=false;
+async function sendNotes(){if(sendingN||!D||D.preview||!noteWait.length)return;sendingN=true;
+ try{for(const w of noteWait.slice()){
+  try{D=await api('/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:w.text,cid:w.cid})});noteWait=noteWait.filter(x=>x.cid!==w.cid);saveN();toast('Note sent')}
+  catch(e){if(e instanceof TypeError)break;if(e.message==='stopped'){noteWait=[];saveN();return}noteWait=noteWait.filter(x=>x.cid!==w.cid);saveN();toast(e.message,true)}}}
+ finally{sendingN=false;if(D)paint()}}
 function paint(){
- if(!D)return;const ck=D.checklist||{done:0,total:0};const pct=ck.total?Math.round(ck.done/ck.total*100):0;
+ if(!D)return;const ae=document.activeElement,nf=ae&&ae.id==='dvNote'?[ae.selectionStart,ae.selectionEnd]:null;
+ paintPage();
+ if(nf){const t=document.getElementById('dvNote');if(t){t.focus({preventScroll:true});try{t.setSelectionRange(nf[0],nf[1])}catch(_){}}}}
+function paintPage(){const ck=D.checklist||{done:0,total:0};const pct=ck.total?Math.round(ck.done/ck.total*100):0;
  const byStage={};for(const s of D.steps||[]){(byStage[s.stage||'Any time']=byStage[s.stage||'Any time']||[]).push(s)}
  const pend=k=>queue.filter(q=>q.step===k).length;
  app.innerHTML=`${D.preview?`<div class="dv-preview"><b>Preview for the office.</b> This link is for ${esc(D.driver||'the driver')}. ${D.phone?`It is in use on ${esc(D.driver||'the driver')}'s phone (${esc(D.phone.name)}, since ${esc(fmtT(D.phone.since))}).`:`It has not been opened on ${esc(D.driver||'the driver')}'s phone yet — it will work on the first phone that opens it.`} Nothing can be sent from here, and this preview does not use up the link.</div>`:''}
@@ -100,9 +124,13 @@ function paint(){
  </header>
  ${queue.length?`<div class="dv-queue">${navigator.onLine?'Sending':'No signal — waiting to send'} ${queue.length} photo${queue.length>1?'s':''}… they are kept on the phone and go by themselves</div>`:''}
  <section class="dv-card"><h2>${I.clock}Times</h2><p class="dv-sub">Press <b>Now</b> when it happens. Your place is kept with the time.</p>
-  <ol class="dv-times">${TIMES.map(([k,l],i)=>{const w=waitT[k],v=(D.times||{})[k]||(w&&w.value),b=w?{mine:true,place:!!(w.loc&&w.loc.lat!=null)}:(D.timesBy||{})[k]||{};const locked=v&&!b.mine;
+  <ol class="dv-times">${rows().map(([k,l,sv,sb],i)=>{const w=waitT[k],v=(sv!==undefined?sv:(D.times||{})[k])||(w&&w.value),b=w?{mine:true,place:!!(w.loc&&w.loc.lat!=null)}:(sb!==undefined?sb:(D.timesBy||{})[k])||{};const locked=v&&!b.mine;
    return `<li class="${v?'done':''}${w?' wait':''}"><i>${v?I.check:i+1}</i><div class="dv-t"><b>${esc(l)}</b><span>${v?esc(fmtT(v)):'Not yet'}${w?' · waiting for signal':''}${v&&b.mine&&!w?(D.preview?' · by the driver':' · you'):''}${v&&b.mine&&b.place?` · ${I.pin}place kept`:''}${locked?` · ${I.lock}filled by BoilerMech`:''}</span></div>
     ${locked?'':`<button type="button" class="dv-btn ${v?'':'primary'}" data-now="${k}" ${busyTime?'disabled':''}>${busyTime===k?'Finding your place…':v?'Again':'Now'}</button>`}</li>`}).join('')}</ol></section>
+ <section class="dv-card" id="dvNotes"><h2>${I.note}Notes</h2><p class="dv-sub">Write what BoilerMech should know — a delay, a road closed, damage, who signed, where the goods were left. The office sees it at once.</p>
+  ${notesList()}
+  <label class="dv-note-in"><span class="dv-sr">Note</span><textarea id="dvNote" rows="3" maxlength="1000" placeholder="Type a note…" ${D.preview?'disabled':''}>${esc(noteDraft)}</textarea></label>
+  <div class="dv-note-acts"><small id="dvNoteN">${noteDraft.length?noteDraft.length+' / 1000':''}</small><button type="button" class="dv-btn primary" data-note-add ${!noteDraft.trim()||D.preview?'disabled':''}>${I.note}<span>Add note</span></button></div></section>
  <section class="dv-card"><h2>${I.cam}Photos</h2><p class="dv-sub">Take each one here, or attach a photo or a PDF (the DO, the POD). With no signal they wait and send by themselves.</p>
   ${STAGES.filter(st=>byStage[st]).map(st=>`<div class="dv-stage" style="--st:${STAGE_C[st]}"><h3>${esc(st)}</h3>${byStage[st].map(s=>{const ps=(D.photos||[]).filter(p=>p.step===s.key),n=pend(s.key);
    return `<div class="dv-step ${ps.length?'has':''}"><div class="dv-step-h"><i>${ps.length?I.check:''}</i><div><b>${esc(s.label)}${s.required?'':' <em>if needed</em>'}</b>${s.hint?`<span>${esc(s.hint)}</span>`:''}</div></div>
@@ -132,7 +160,7 @@ async function pump(){if(sending||!queue.length)return;sending=true;
    if(!net)q.tries++;if(!net&&(/must be|Send a photo|no longer on the list|at most/i.test(e.message)||q.tries>=6)){queue.shift();QDB.del(q.id);toast(e.message,true);paint();continue}
    sending=false;paint();setTimeout(pump,net?10000:6000);return}}
  sending=false;if(D)paint();sendTimes()}
-addEventListener('online',()=>{pump();sendTimes()});
+addEventListener('online',()=>{pump();sendTimes();sendNotes()});
 // 1C63: a time pressed with no signal is kept on the phone, with the minute it was pressed, and sent when there is signal
 const TKEY='bm-drv-t-'+tok;let waitT={};try{waitT=JSON.parse(localStorage.getItem(TKEY)||'{}')||{}}catch(_){}
 const saveT=()=>{try{Object.keys(waitT).length?localStorage.setItem(TKEY,JSON.stringify(waitT)):localStorage.removeItem(TKEY)}catch(_){}};
@@ -153,9 +181,20 @@ app.addEventListener('click',async e=>{
   catch(err){if(err instanceof TypeError){waitT[k]={value:val,loc};saveT();toast('No signal — '+fmtT(val)+' is kept on the phone and sends by itself')}
    else if(err.message!=='stopped')toast(err.message,true)}
   busyTime='';if(D)paint();return}
+ const na=e.target.closest('[data-note-add]');
+ if(na){const text=noteDraft.trim();if(!text||D.preview)return;const cid='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  na.disabled=true;
+  try{D=await api('/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,cid})});noteDraft='';saveN();toast('Note sent to BoilerMech')}
+  catch(err){if(err instanceof TypeError){noteWait.push({cid,text,at:new Date().toISOString()});noteDraft='';saveN();toast('No signal — the note is kept on the phone and sends by itself')}
+   else if(err.message!=='stopped')toast(err.message,true)}
+  paint();return}
+ const nd=e.target.closest('[data-note-del]');
+ if(nd){if(!confirm('Remove this note?'))return;try{D=await api('/note/'+nd.dataset.noteDel+'/delete',{method:'POST'});paint();toast('Note removed')}catch(err){if(err.message!=='stopped')toast(err.message,true)}return}
  const d=e.target.closest('[data-del]');
  if(d){if(!confirm('Remove this photo?'))return;try{await api('/photo/'+d.dataset.del+'/delete',{method:'POST'});D=await api('');paint();toast('Removed')}catch(err){if(err.message!=='stopped')toast(err.message,true)}}
 });
+app.addEventListener('input',e=>{if(e.target.id!=='dvNote')return;noteDraft=e.target.value.slice(0,1000);saveN();
+ const b=app.querySelector('[data-note-add]');if(b)b.disabled=!noteDraft.trim();const n=document.getElementById('dvNoteN');if(n)n.textContent=noteDraft.length?noteDraft.length+' / 1000':''});
 app.addEventListener('change',e=>{const el=e.target;if(el.matches('input[type=file][data-step]')){const fs=[...(el.files||[])];el.value='';if(fs.length)addFiles(fs,el.dataset.step,!!el.dataset.cam)}});
 addEventListener('beforeunload',e=>{if(queue.length){e.preventDefault();e.returnValue=''}});
 if(!tok)stopped();else load();

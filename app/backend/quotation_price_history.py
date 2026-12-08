@@ -244,3 +244,55 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
             'feeType':want.label or 'Not recognised — matched by spelling','route':{'origin':route_o,'destination':route_d,'fromFeeName':bool(want.origin or want.destination)},
             'criteria':{'fee':fee,'feeType':want.label,'origin':route_o,'destination':route_d,'supplier':supplier or 'Any supplier','uom':uom,'tonnage':tonnage,'lengthFt':length_ft,'container':container,'currency':'MYR'},
             'note':note}
+
+
+def _slim(x):
+    return {k: x.get(k) for k in ('invoice', 'date', 'supplier', 'fee', 'unitRate', 'uom', 'quantity', 'net', 'origin', 'destination',
+                                  'project', 'source', 'auditEvidence', 'tonnage', 'lengthFt', 'container')}
+
+
+def batch(rows, *, origin, destination, lines, saved=None, limit_lines=40):
+    """1C64 · Price change vs earlier invoices, for every fee line of a quotation at once.
+
+    lines: [{key, fee, tonnage, lengthFt, container, suppliers: [{id, name, uom, rate}]}]. For each line and supplier
+    only the strict comparable ACTUAL invoices count (query(): same fee, same route, same unit, same equipment,
+    fee-level verified) — the same rule as the History check. Per supplier: its own earlier invoices (the latest is
+    the price it is compared with) and the latest of any supplier. Nothing is asserted without a reference."""
+    from cost_history import strict_uom, supplier_history_matches
+    out = {}
+    for ln in (lines or [])[:limit_lines]:
+        if not isinstance(ln, dict):
+            continue
+        key = str(ln.get('key') or '')[:80]
+        fee = str(ln.get('fee') or '').strip()[:200]
+        if not key or not fee:
+            continue
+        sups = [s for s in (ln.get('suppliers') or []) if isinstance(s, dict)][:12]
+        by_uom = {}
+        for s in sups:
+            by_uom.setdefault(strict_uom(s.get('uom')), []).append(s)
+        res = {'fee': fee, 'suppliers': {}}
+        for u, group in by_uom.items():
+            if not u:
+                for s in group:
+                    res['suppliers'][str(s.get('id') or '')] = {'uom': str(s.get('uom') or ''), 'own': [], 'any': [],
+                                                                'why': 'No unit on this rate — rates are only compared per the same unit'}
+                continue
+            q = query(rows, fee=fee, origin=origin, destination=destination, supplier='', uom=u,
+                      tonnage=str(ln.get('tonnage') or ''), length_ft=str(ln.get('lengthFt') or ''),
+                      container=str(ln.get('container') or ''), limit=400, saved=saved)
+            res.setdefault('feeType', q.get('feeType'))
+            res.setdefault('route', q.get('route'))
+            strict = q.get('comparable') or []
+            for s in group:
+                name = str(s.get('name') or '').strip()
+                own = [x for x in strict if name and supplier_history_matches(name, x.get('supplier'))]
+                why = '' if strict else ('Fill Origin and Destination to compare' if not (q.get('route') or {}).get('destination') or not (q.get('route') or {}).get('origin')
+                                         else 'No verified invoice for this fee, route, unit and equipment')
+                if strict and not own:
+                    why = 'This supplier has not invoiced this fee on this route in this unit before'
+                res['suppliers'][str(s.get('id') or '')] = {'uom': u, 'own': [_slim(x) for x in own[:6]], 'ownCount': len(own),
+                                                            'any': [_slim(x) for x in strict[:3]], 'anyCount': len(strict), 'why': why}
+        out[key] = res
+    return {'lines': out, 'basis': 'Only fee-level verified ACTUAL invoices with the same fee, route, unit and equipment count '
+                                   '(the same rule as the History check)'}
