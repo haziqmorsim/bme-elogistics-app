@@ -101,3 +101,6 @@ html[data-theme="dark"] .qr-app .qr-chip{background:#0f172a;border-color:#334155
 /* 1C54: the head's buttons side by side (the supplier form link next to + New quote record) */
 .qr-head-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
 .qr-btn.ghost{background:transparent;border:1px solid color-mix(in srgb,currentColor 22%,transparent);box-shadow:none}
+/* 1C61 · phone / narrow: no empty "Pick a quote record" box under the list; the head's long text folds away */
+@media (max-width:900px){.qr-app .qr-detail:has(> .qr-blank){display:none}}
+@media (max-width:760px){.qr-app .qr-head p,.qr-app .qr-top p{display:none}}

@@ -36,10 +36,13 @@ const I={
  back:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18 9 12l6-6"/></svg>',
  upArrow:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
  downArrow:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+ edit:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
+ trash:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
+ ban:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></svg>',
  warn:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01"/></svg>'
 };
 let host=null,W=null;
-function reset(){W={orders:[],loaded:false,nextNumber:'',settings:null,vendors:[],filter:'open',q:'',cur:null,dirty:false,busy:'',mobileDetail:false}}   // 1C53: opens on the open ones (draft + issued)
+function reset(){W={orders:[],loaded:false,nextNumber:'',settings:null,vendors:[],filter:'open',q:'',cur:null,dirty:false,busy:''}}   // 1C53: opens on the open ones (draft + issued)
 async function api(path,opt={}){
   const o={cache:'no-store',credentials:'same-origin',...opt};
   if(o.body&&typeof o.body!=='string'&&!(o.body instanceof Blob)&&!(o.body instanceof ArrayBuffer)){o.body=JSON.stringify(o.body);o.headers={'Content-Type':'application/json',...(o.headers||{})}}
@@ -95,11 +98,11 @@ function render(){
         <button type="button" class="wo-btn" data-act="settings" title="Letterhead and standard terms">${I.gear}<span>Letterhead &amp; terms</span></button>
         <label class="wo-btn ${canEdit()?'':'disabled'}" title="Import an Excel work order (.xls / .xlsx)">${I.up}<span>Import Excel</span><input type="file" accept=".xls,.xlsx" data-import hidden ${canEdit()?'':'disabled'}></label>
         <button type="button" class="wo-btn" data-act="fromquote" ${canEdit()?'':'disabled'} title="A work order from an approved quotation — its supplier, lines and rates">${I.quote}<span>From quotation</span></button>
-        <button type="button" class="wo-btn primary lg" data-act="new" ${canEdit()?'':'disabled title="Quotation Edit access required"'}>${I.plus}<span>New work order</span></button></div>
+        <button type="button" class="wo-btn primary lg" data-act="new" ${canEdit()?'':'disabled title="Quotation Edit access required"'}>${I.plus}<span>Create work order</span></button></div>
     </div>
   </header>
   ${noLetter?`<div class="wo-banner">${I.warn}<div><b>Set the letterhead and the standard terms once</b><span>Import one of your Excel work orders — its letterhead and T &amp; C can become the standard — or type them in Letterhead &amp; terms.</span></div><button type="button" class="wo-btn sm" data-act="settings">Open</button></div>`:''}
-  <div class="wo-body ${W.mobileDetail?'detail-open':''}">
+  <div class="wo-body ${W.cur?'detail-open':''}">
     <aside class="wo-list" aria-label="Work orders">${listHtml()}</aside>
     <section class="wo-detail" aria-live="polite">${detailHtml()}</section>
   </div>`;
@@ -141,6 +144,12 @@ function context(){
     counts:{all:W.orders.length,draft:n('Draft'),issued:n('Issued'),cancelled:n('Cancelled')},nextNumber:W.nextNumber||'',
     workOrders:t.slice(0,25).map(o=>({woNo:o.woNo,status:o.status,supplier:o.supplier,poDate:o.poDate||'',currency:o.currency||'MYR',total:o.total,
       fromQuotation:o.source&&o.source.number||null,signed:!!o.signed,issuedAt:String(o.issuedAt||'').slice(0,10)}))}}}}
+const ago=iso=>{if(!iso)return '';const t=new Date(iso),n=new Date();if(isNaN(t))return '';if(t.toDateString()===n.toDateString())return t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const y=new Date(n);y.setDate(n.getDate()-1);if(t.toDateString()===y.toDateString())return 'yesterday';return t.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})};
+function whoRows(o){const c=o.createdBy||'',u=o.updatedBy||'';const a=[];if(c)a.push('By '+c);
+  if(o.updatedAt&&(o.updatedAt!==o.createdAt||!c))a.push((u&&u!==c?'Edited by '+u:c?'Edited':'By '+(u||'—'))+' · '+ago(o.updatedAt));
+  return a.length?a.map(x=>`<small>${esc(x)}</small>`).join(''):'<span class="wo-muted">—</span>'}
+function whoTitle(o){return [o.createdBy?'Created by '+o.createdBy+(o.createdAt?' · '+new Date(o.createdAt).toLocaleString('en-GB'):''):'',o.updatedBy?'Last change by '+o.updatedBy+(o.updatedAt?' · '+new Date(o.updatedAt).toLocaleString('en-GB'):''):''].filter(Boolean).join('\n')}
 function listHtml(){
   const q=W.q.trim().toLowerCase();
   const t=visibleOrders();
@@ -148,17 +157,29 @@ function listHtml(){
   const seg=(k,l)=>`<button type="button" class="${W.filter===k?'on':''}" data-filter="${k}" aria-pressed="${W.filter===k}">${l}<span>${n(k)}</span></button>`;
   let h=`<div class="wo-list-panel"><div class="wo-list-title"><h3>Work orders</h3><small>${W.orders.length} in BoilerMech${W.nextNumber?' · next '+esc(W.nextNumber):''}</small></div>
     <label class="wo-search">${I.search}<input type="search" placeholder="Search WO no., supplier, project…" value="${esc(W.q)}" data-search aria-label="Search work orders" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
-    <div class="wo-seg" role="group" aria-label="Show">${seg('open','Open')}${seg('Draft','Draft')}${seg('Issued','Issued')}${seg('Cancelled','Cancelled')}${seg('all','All')}</div><div class="wo-cards">`;
+    <div class="wo-seg" role="group" aria-label="Show">${seg('open','Open')}${seg('Draft','Draft')}${seg('Issued','Issued')}${seg('Cancelled','Cancelled')}${seg('all','All')}</div><div class="wo-cards" role="table" aria-label="Work orders">`;
   if(!W.loaded)h+='<div class="wo-skel"></div><div class="wo-skel"></div>';
   else if(W.loadError)h+=`<div class="wo-empty-list bad">${esc(W.loadError)}</div>`;
-  else if(!t.length)h+=W.orders.length?'<div class="wo-empty-list">No work order matches.</div>':`<div class="wo-empty-list">${I.doc}<b>No work orders yet</b><span>Start a new one, or import an Excel work order.</span></div>`;
+  else if(!t.length)h+=W.orders.length?'<div class="wo-empty-list">No work order matches.</div>':`<div class="wo-empty-list">${I.doc}<b>No work orders yet</b><span>Create one, start from an approved quotation, or import an Excel work order.</span>${canEdit()?`<button type="button" class="wo-btn primary" data-act="new">${I.plus}<span>Create work order</span></button>`:''}</div>`;
+  if(W.loaded&&t.length)h+=`<div class="wo-row-head" role="row"><span role="columnheader">WO No.</span><span role="columnheader">Supplier · first item</span><span role="columnheader">Project</span><span role="columnheader">Status</span><span role="columnheader" class="r">Total</span><span role="columnheader">Last change</span><span role="columnheader" class="r">Actions</span></div>`;
+  const e=canEdit();
   for(const o of t){
-    h+=`<button type="button" class="wo-card st-${(o.status||'').toLowerCase()} ${W.cur&&W.cur.id===o.id?'on':''}" data-open="${esc(o.id)}">
-      <div class="wo-card-top"><span class="wo-no">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</span><div class="wo-card-tags">${chip(o.status)}${window.BMReview?BMReview.badge(o):''}${o.signed?`<span class="wo-signchip" title="The signed copy is kept">${I.check}<span>Signed</span></span>`:''}${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}</div></div>
-      <b class="wo-card-sup">${esc(o.supplier||'—')}</b>
-      <span class="wo-card-line">${esc(o.firstLine||'')}</span>
-      <div class="wo-card-foot"><span>${fmtDate(o.poDate)}${(o.projects||[]).length?' · '+o.projects.slice(0,3).map(esc).join(', '):''}</span><b>${esc(o.currency||'MYR')} ${money(o.total)}</b></div>
-    </button>`;
+    const del=neverIssued(o)?['del','Delete the draft',I.trash]:o.status!=='Cancelled'?['del','Cancel this work order (it is kept)',I.ban]:null;
+    const ed=e&&o.status==='Draft'?'Edit':'Open';
+    h+=`<div class="wo-card st-${(o.status||'').toLowerCase()} ${W.cur&&W.cur.id===o.id?'on':''}" role="row" data-open="${esc(o.id)}">
+      <span class="wo-c-no" role="cell"><button type="button" class="wo-no" data-open="${esc(o.id)}" aria-label="Open ${esc(o.woNo)}">${esc(o.woNo)}${o.revision?`<em>R${o.revision}</em>`:''}</button><small>${fmtDate(o.poDate)}</small></span>
+      <span class="wo-c-sup" role="cell"><b class="wo-card-sup">${esc(o.supplier||'—')}</b><span class="wo-card-line">${esc(o.firstLine||'')}</span></span>
+      <span class="wo-c-proj" role="cell">${(o.projects||[]).length?o.projects.slice(0,3).map(esc).join(', ')+(o.projects.length>3?' +'+(o.projects.length-3):''):'<span class="wo-muted">—</span>'}</span>
+      <span class="wo-c-st" role="cell"><span class="wo-card-tags">${chip(o.status)}${window.BMReview?BMReview.badge(o):''}${o.signed?`<span class="wo-signchip" title="The signed copy is kept">${I.check}<span>Signed</span></span>`:''}${o.source&&o.source.number?`<span class="wo-qchip" title="From quotation ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}</span></span>
+      <span class="wo-c-tot" role="cell"><b>${esc(o.currency||'MYR')} ${money(o.total)}</b><small>${o.items||0} item${o.items===1?'':'s'}</small></span>
+      <span class="wo-c-who" role="cell" title="${esc(whoTitle(o))}">${whoRows(o)}</span>
+      <span class="wo-c-act" role="cell">
+        <button type="button" class="wo-ib" data-lact="edit" data-id="${esc(o.id)}" title="${ed} ${esc(o.woNo)}" aria-label="${ed} ${esc(o.woNo)}">${I.edit}</button>
+        ${e?`<button type="button" class="wo-ib" data-lact="dup" data-id="${esc(o.id)}" title="Duplicate — a new draft with the same supplier and items" aria-label="Duplicate ${esc(o.woNo)}">${I.copy}</button>`:''}
+        <button type="button" class="wo-ib" data-lact="print" data-id="${esc(o.id)}" title="Print / PDF" aria-label="Print ${esc(o.woNo)}">${I.print}</button>
+        ${e&&del?`<button type="button" class="wo-ib danger" data-lact="${del[0]}" data-id="${esc(o.id)}" title="${del[1]}" aria-label="${del[1]} ${esc(o.woNo)}">${del[2]}</button>`:''}
+      </span>
+    </div>`;
   }
   return h+'</div></div>';
 }
@@ -215,7 +236,7 @@ function detailHtml(){
     :w.status==='Cancelled'?`<div class="wo-state cancelled">${I.x}<div><b>Cancelled</b><span>${esc(w.cancelReason||'')}</span></div></div>`
     :w.revision?`<div class="wo-state rev">${I.warn}<div><b>Revision ${w.revision}${w.revisionNote?' · '+esc(w.revisionNote):''}</b><span>“REVISED” is printed on this work order.</span></div></div>`:'';
   return `<div class="wo-detail-head">
-      <button type="button" class="wo-back" data-act="back" aria-label="Back to the list">${I.back}</button>
+      <button type="button" class="wo-back" data-act="back" aria-label="Back to the list" title="Back to the list">${I.back}</button>
       <div class="wo-detail-title"><span class="wo-no">${esc(w.woNo||'New work order')}${w.revision?`<em>R${w.revision}</em>`:''}</span><h2>${esc(h.supplier||'New work order')}</h2>
         <small>${fmtDate(h.poDate)} · ${t.items} item${t.items===1?'':'s'} · <b>${esc(h.currency||'MYR')} ${money(t.total)}</b>${W.dirty?' · <span class="wo-unsaved">unsaved changes</span>':''}</small></div>
       ${chip(w.status)}
@@ -348,10 +369,43 @@ function paintHeader(){
 /* ───────── actions ───────── */
 async function open(id){
   if(!(await leaveOk()))return;
-  try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(id));W.cur=fromServer(d.order);W.dirty=false;W.mobileDetail=true;render();
-    host.querySelector('.wo-detail')?.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(e){toast(esc(e.message),'bad')}
+  try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(id));W.cur=fromServer(d.order);W.dirty=false;render();toTop()}catch(e){toast(esc(e.message),'bad')}
 }
 const fromServer=o=>({...o,lines:(o.lines||[]).map(l=>({...l,qty:l.qty??'',unitPrice:l.unitPrice??''}))});
+// 1C63: redraw the form and keep the cursor where it was (choosing a supplier fills its details and redraws — the
+// field you moved on to keeps the focus, so what you type next is not lost)
+function renderKeep(){
+  const el=document.activeElement;let key=null,pos=null;
+  if(el&&host.contains(el)){const d=el.dataset||{};const row=el.closest('[data-line]');
+    key=d.h?`[data-h="${d.h}"]`:d.l&&row?`[data-line="${row.dataset.line}"] [data-l="${d.l}"]`:d.w?`[data-w="${d.w}"]`:d.wo!==undefined?'[data-wo]':null;
+    try{pos=[el.selectionStart,el.selectionEnd]}catch(_){}}
+  render();
+  if(key){const n=host.querySelector(key);if(n){n.focus({preventScroll:true});try{if(pos&&pos[0]!=null)n.setSelectionRange(pos[0],pos[1])}catch(_){}}}
+}
+function toTop(){try{const r=host.getBoundingClientRect();if(r.top<0)scrollBy({top:r.top-8,behavior:'smooth'})}catch(_){}}
+function copyOf(w){const c=JSON.parse(JSON.stringify(w)),b=blank();
+  return {...b,header:{...c.header,poDate:today(),issuedBy:b.header.issuedBy},lines:(c.lines||[]).map(l=>({...l,id:uuid()})),headNote:'',notes:c.notes,terms:c.terms,
+    sstMode:c.sstMode,sstPercent:c.sstPercent,sstAmount:c.sstAmount,supplierAcceptance:c.supplierAcceptance}}
+// 1C63: the actions on each row of the list — open / edit, duplicate, print, delete a draft (or cancel an issued one)
+const neverIssued=o=>o.status==='Draft'&&!o.revision&&!o.issuedAt;
+async function listAct(a,id){
+  const o=W.orders.find(x=>x.id===id);if(!o)return;
+  if(a==='edit'){open(id);return}
+  if(a==='dup'||a==='print'){
+    if(a==='dup'&&!(await leaveOk()))return;
+    try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(id));const w=fromServer(d.order);
+      if(a==='print'){printPreview(w);return}
+      if(!W.settings)await refresh();W.cur=copyOf(w);W.dirty=true;render();toTop();toast('A new draft made from '+esc(o.woNo)+' — check it and save')}
+    catch(e){toast(esc(e.message),'bad')}return}
+  if(a==='del'){
+    if(neverIssued(o)){if(!confirm('Delete the draft '+o.woNo+'? This cannot be undone.'))return;
+      try{await api('/api/quotation-workorders/'+encodeURIComponent(id),{method:'DELETE'});await reloadList();render();toast('Draft '+esc(o.woNo)+' deleted')}catch(e){toast(esc(e.message),'bad')}return}
+    if(o.status==='Cancelled')return;
+    const r=prompt('Why is '+o.woNo+' cancelled? (an issued work order is kept, marked Cancelled)','');if(r==null)return;
+    if(r.trim().length<5){toast('Write why it is cancelled','bad');return}
+    try{await api('/api/quotation-workorders/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:{reason:r.trim()}});await reloadList();render();toast(esc(o.woNo)+' cancelled')}
+    catch(e){toast(esc(e.message),'bad')}return}
+}
 async function leaveOk(){return !W.dirty||confirm('This work order has unsaved changes. Leave without saving?')}
 function payload(){const w=W.cur;return {id:w.id||'',revision:w.isNew?(w.revision||0):undefined,woNo:w.woNo,header:w.header,lines:w.lines,headNote:w.headNote,notes:w.notes,terms:w.terms,
   sstMode:w.sstMode,sstPercent:w.sstPercent,sstAmount:w.sstAmount,supplierAcceptance:w.supplierAcceptance!==false,updatedAt:w.updatedAt||'',source:w.source||null,
@@ -387,8 +441,8 @@ async function transition(act,reason){
 }
 async function act(a){
   const w=W.cur;
-  if(a==='new'){if(!(await leaveOk()))return;if(!W.settings)await refresh();W.cur=blank();W.dirty=false;W.mobileDetail=true;render();setTimeout(()=>host.querySelector('[data-h="supplier"]')?.focus(),40);return}
-  if(a==='back'){if(!(await leaveOk()))return;W.mobileDetail=false;if(W.cur&&W.cur.isNew)W.cur=null;W.dirty=false;render();return}
+  if(a==='new'){if(!(await leaveOk()))return;if(!W.settings)await refresh();W.cur=blank();W.dirty=false;render();toTop();setTimeout(()=>host.querySelector('[data-h="supplier"]')?.focus(),40);return}
+  if(a==='back'){if(!(await leaveOk()))return;W.cur=null;W.dirty=false;render();toTop();return}
   if(a==='settings'){settingsDialog();return}
   if(a==='fromquote'){fromQuoteDialog();return}
   if(!w)return;
@@ -407,9 +461,7 @@ async function act(a){
     if(await transition('cancel',r.trim()))toast(esc(w.woNo)+' cancelled');return}
   if(a==='delete'){if(!confirm('Delete the draft '+w.woNo+'? This cannot be undone.'))return;
     try{await api('/api/quotation-workorders/'+encodeURIComponent(w.id),{method:'DELETE'});W.cur=null;W.dirty=false;await reloadList();render();toast('Draft deleted')}catch(e){toast(esc(e.message),'bad')}return}
-  if(a==='duplicate'){if(!(await leaveOk()))return;const c=JSON.parse(JSON.stringify(w));
-    W.cur={...blank(),header:{...c.header,poDate:today(),issuedBy:blank().header.issuedBy},lines:c.lines.map(l=>({...l,id:uuid()})),headNote:'',notes:c.notes,terms:c.terms,
-      sstMode:c.sstMode,sstPercent:c.sstPercent,sstAmount:c.sstAmount,supplierAcceptance:c.supplierAcceptance};W.dirty=true;render();toast('A new draft made from '+esc(w.woNo)+' — check it and save');return}
+  if(a==='duplicate'){if(!(await leaveOk()))return;W.cur=copyOf(w);W.dirty=true;render();toTop();toast('A new draft made from '+esc(w.woNo)+' — check it and save');return}
   if(a==='print'){if(w.status==='Draft'&&(W.dirty||w.isNew)&&canEdit()&&!(await save(true)))return;printPreview(W.cur);return}
   if(a==='lastitems'){const v=vendorOf(w.header.supplier);const prev=v&&(v.orders||[]).find(o=>o.id!==w.id&&o.woNo!==w.woNo);if(!prev)return;
     try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(prev.id));const xs=(d.order&&d.order.lines)||[];
@@ -423,7 +475,7 @@ function vendorFill(name){
   const v=W.vendors.find(x=>x.supplier.toLowerCase()===String(name||'').trim().toLowerCase());if(!v)return;
   const h=W.cur.header;let n=0;
   for(const k of ['vendorNo','address','gstRegNo','attn','tel','fax','paymentTerms','currency'])if(v[k]&&!String(h[k]||'').trim()){h[k]=v[k];n++}
-  render();if(n)toast(`Filled from the last work order of ${esc(v.supplier)}`,'good')
+  setTimeout(renderKeep,0);if(n)toast(`Filled from the last work order of ${esc(v.supplier)}`,'good')   // after the cursor has moved on
 }
 async function importExcel(file){
   if(!file)return;if(!(await leaveOk()))return;
@@ -435,7 +487,7 @@ async function importExcel(file){
     W.cur={...blank(),...dr,id:'',status:'Draft',isNew:true,revision:dr.revision||0,
       header:{...blank().header,...dr.header},lines:(dr.lines||[]).map(l=>({...newLine(),...l,qty:l.qty??'',unitPrice:l.unitPrice??''})),
       woNo:exists?W.nextNumber:(dr.woNo||W.nextNumber),autoNo:exists||!dr.woNo?W.nextNumber:''};
-    W.dirty=true;W.mobileDetail=true;
+    W.dirty=true;
     const st=W.settings||{};const noStd=!st.letterhead||!st.letterhead.company||!st.terms;
     if(noStd&&(d.letterhead?.company||d.terms)&&confirm('Use the letterhead and the terms of this Excel work order as the company standard for new work orders?\n\n'+(d.letterhead?.company||'')+'\n'+(d.letterhead?.lines||[]).join('\n'))){
       try{W.settings=await api('/api/quotation-workorders/settings',{method:'POST',body:{...st,letterhead:d.letterhead,terms:d.terms||st.terms||'',footerNote:d.footerNote||st.footerNote||'',itemCode:d.itemCode||st.itemCode||'',supplierAcceptance:st.supplierAcceptance!==false}});
@@ -453,7 +505,7 @@ async function fromQuotation(id,supplierId){
   if(!W.settings)await refresh();
   try{const d=await api('/api/quotation-workorders/from-quotation/'+encodeURIComponent(id)+(supplierId?'?supplier='+encodeURIComponent(supplierId):''));
     if(d.needSupplier){supplierDialog(id,d.needSupplier);return false}
-    const o=d.order;W.cur=fromServer({...o,isNew:true,id:'',autoNo:o.woNo||''});W.dirty=true;W.mobileDetail=true;render();
+    const o=d.order;W.cur=fromServer({...o,isNew:true,id:'',autoNo:o.woNo||''});W.dirty=true;render();toTop();
     const t=totals(W.cur);const q=d.quotedTotal;
     toast(`${I.check} Draft from ${esc(o.source&&o.source.number||'the quotation')} — ${t.items} item${t.items===1?'':'s'}${q!=null?(Math.abs(q-t.subtotal)<0.02?' · the total matches the quotation':' · quotation '+money(q)+', here '+money(t.subtotal)):''}${(d.left||[]).length?' · '+d.left.length+' line'+(d.left.length>1?'s':'')+' not included (see the notes)':''}. Check it, then save.`,'good');
     return true}
@@ -650,9 +702,10 @@ function printPreview(w){
 /* ───────── events ───────── */
 function bind(){
   host.addEventListener('click',e=>{
-    const t=e.target.closest('[data-act],[data-open],[data-filter],[data-sst],[data-lmove],[data-ldup],[data-ldel],[data-openq],[data-revcmp],[data-revprint],[data-mitem]');if(!t||!host.contains(t)||t.disabled)return;
+    const t=e.target.closest('[data-lact],[data-act],[data-open],[data-filter],[data-sst],[data-lmove],[data-ldup],[data-ldel],[data-openq],[data-revcmp],[data-revprint],[data-mitem]');if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     if(d.mitem!==undefined){if(ro())return;const v=vendorOf(W.cur.header.supplier);const x=v&&(v.items||[])[+d.mitem];if(x){addItems([x]);toast('Item added — check the quantity and price','good')}return}
+    if(d.lact){listAct(d.lact,d.id);return}
     if(d.openq){openQuotation(d.openq);return}
     if(d.revcmp!==undefined){compareDialog(+d.revcmp);return}
     if(d.revprint!==undefined){const r=(W.cur.revisions||[])[+d.revprint];if(r)printPreview({...W.cur,...r,status:'Issued',supersededBy:(Number(r.revision)||0)+1});return}

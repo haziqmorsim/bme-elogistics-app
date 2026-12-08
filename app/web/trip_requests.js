@@ -171,7 +171,7 @@ function detailHtml(){
   let h=`<div class="tr-detail-head">
     <button type="button" class="tr-back" data-act="back" aria-label="Back to trips">${I.back}</button>
     <div class="tr-detail-title"><span class="tr-no">${t?esc(t.tripNo):'New trip'}</span><h2>${t?esc(t.customer):'Request a trip'}</h2>${t?`<small>${esc(t.origin)} → ${esc(t.destination)}${km(t)?' · '+km(t)+' by road':''}${(+t.trips||1)>1?' · '+(+t.trips)+' trips':''}${t.validUntil?' · valid to '+fmtDate(t.validUntil):''}</small>`:'<small>Customer, from, to, validity date and the lorries</small>'}</div>
-    ${t?statusChip(t):''}
+    ${t?statusChip(t):''}${t&&canEdit()&&!S.editing?`<button type="button" class="tr-btn ghost sm tr-dup" data-act="dup" title="Ask for the same trip again — same customer, route and vehicles, a new request">${I.copy}<span>Duplicate</span></button>`:''}
   </div>${t&&!S.editing&&window.BMReview?BMReview.strip(t,{id:t.id}).replace('data-bm-review=','data-act="review" data-bm-review='):''}
   <ol class="tr-steps" role="tablist">${steps.map((s,i)=>{const n=i+1;const dis=!t&&n>1;return `<li><button type="button" role="tab" data-step="${n}" aria-selected="${S.step===n}" ${dis?'disabled':''} class="${S.step===n?'on':''} ${t&&n<S.step?'done':''}"><i>${t&&n<S.step?I.check:n}</i><span>${s}</span></button></li>`}).join('')}</ol>`;
   if(S.step===1)h+=tripForm();   // 1C52: who reviewed the request is shown under its title, on every step
@@ -635,6 +635,9 @@ function bind(){
     if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
+    // 1C61: the same trip again — customer, route, vehicles and notes copied; a new validity date, a new number
+    if(d.act==='dup'&&S.trip){const src=S.trip;S.form=Object.assign(blankTrip(),formOf(src),{id:'',validUntil:''});S.trip=null;S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();
+      toast('Copy of '+(src.tripNo||'the trip')+' — set the validity date, then Request trip');setTimeout(()=>host.querySelector('[name="validUntil"]')?.focus(),40);return}
     if(d.act==='new'){S.trip=null;S.form=blankTrip();S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)}
     else if(d.act==='back'){S.mobileDetail=false;if(!S.trip)S.editing=false;render()}
     else if(d.act==='swap'){readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];[S.form.originGeo,S.form.destinationGeo]=[S.form.destinationGeo,S.form.originGeo];S.form.route=null;render();updateRoute()}

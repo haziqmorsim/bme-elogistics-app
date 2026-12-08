@@ -70,3 +70,19 @@ html[data-theme="dark"] .bpb-row .bc{color:#64748b}
 html[data-theme="dark"] .bpb-acc{--nav:#94a3b8}
 html[data-theme="dark"] .bpb-acc.out{--nav:#f87171}html[data-theme="dark"] .bpb-acc.out .bt b{color:#f87171}
 @media (prefers-reduced-motion:reduce){.bpb-sheet,.bpb-scrim{transition:none}}
+/* 1C61 · the round buttons at the bottom right step aside while scrolling down or typing */
+@media (max-width:760px){
+ html body #backTop,html body .bmb-fab{transition:opacity .2s,transform .2s!important}
+ html body.bpb-float-hide #backTop,html body.bpb-float-hide .bmb-fab{opacity:0!important;pointer-events:none!important;transform:translateY(24px) scale(.9)!important}
+ html body .bmb-fab{width:48px!important;height:48px!important}
+ html body #backTop{width:38px!important;height:38px!important}
+}
+/* 1C61 · phone: page descriptions in the shared page head (Packing List and others) fold away */
+@media (max-width:760px){html body .bmq-desc{display:none!important}}
+/* 1C61 · phone: Packing List counts in three short columns */
+@media (max-width:760px){
+ html body #pkRibbon.pk-ribbon{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ html body #pkRibbon.pk-ribbon>*{padding:10px 9px!important;min-height:0!important;border-left:0!important;border-top:0!important}
+ html body #pkRibbon.pk-ribbon b,html body #pkRibbon.pk-ribbon strong{font-size:18px!important}
+ html body #pkRibbon.pk-ribbon span,html body #pkRibbon.pk-ribbon small{font-size:9.5px!important;letter-spacing:.06em!important;line-height:1.25!important}
+}

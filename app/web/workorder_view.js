@@ -12,7 +12,7 @@ root.innerHTML='<div id="woApp"></div>';
 const anchor=$('requestView')||$('quotationView')||$('verificationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#workOrderView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-workorder-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C60';let loading=null;
+const V='1C63';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -52,6 +52,7 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.
  const qf=document.getElementById('quotationFrame'),vf=document.getElementById('verificationFrame');
  if(qf&&e.source===qf.contentWindow){go(e.data);return}
  if(vf&&e.source===vf.contentWindow&&UUID.test(e.data.openWo||''))go({openWo:e.data.openWo})});
+window.addEventListener('hashchange',()=>{if(location.hash==='#workorder'&&!btn.hidden&&!btn.disabled)show()});   // 1C61: a pasted link works in an open page too
 window.BMWorkOrderView={show,hide,go};
 const fromHash=/^#workorder-from=([a-f0-9-]{36})$/i.exec(location.hash||'');
 if(fromHash)setTimeout(()=>go({fromQuote:fromHash[1]}),650);

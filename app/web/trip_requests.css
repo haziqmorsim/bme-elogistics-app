@@ -401,3 +401,19 @@ html[data-theme="dark"] .tr-pill.trips{color:var(--accent)}
 .tr-chip i{font-style:normal;color:var(--accent2)}
 .tr-chip:hover{border-color:var(--accent);color:var(--ink);background:var(--accentSoft)}
 html[data-theme="dark"] .tr-chip i{color:var(--accent)}
+/* 1C61 · Duplicate in the trip head; a compact head on a phone (the page starts with the trips, not with the title) */
+.tr-dup{margin-left:6px;white-space:nowrap}
+.tr-dup svg{flex:none}
+@media (max-width:760px){
+ .tr-hero{padding:14px 14px 12px!important;gap:10px!important}
+ .tr-hero-text p{display:none}
+ .tr-hero-text h1{font-size:24px!important}
+ .tr-hero-side{width:100%;gap:10px!important}
+ .tr-kpis{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px!important;width:100%}
+ .tr-kpi{min-width:0!important;padding:8px 10px!important}
+ .tr-kpi b{font-size:18px!important}.tr-kpi span{font-size:11px!important;line-height:1.25}
+ .tr-flow{display:none!important}
+ .tr-app:has(.tr-body.detail-open) .tr-hero{display:none}
+ .tr-detail-head{flex-wrap:wrap}
+ .tr-dup span{display:none}.tr-dup{margin-left:0;padding:6px 9px}
+}

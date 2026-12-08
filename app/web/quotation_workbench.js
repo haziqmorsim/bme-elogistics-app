@@ -240,12 +240,21 @@ function paintQuoteKpis(){const el=document.getElementById('quoteKpis');if(!el)r
   .filter(([k,n])=>k!=='COO Review'||n>0);   // 'COO Review' is a stage from before the two approval layers
  el.innerHTML=T.map(([k,n,l])=>`<button type="button" data-kpi-status="${esc(k)}" aria-pressed="${cur===k}"><b>${n}</b><span>${esc(l)}</span></button>`).join('');
  if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('click',e=>{const b=e.target.closest('[data-kpi-status]');if(!b)return;const sel=$('#libraryStatus');sel.value=sel.value===b.dataset.kpiStatus?'':b.dataset.kpiStatus;renderLibrary()})}}
-function libraryResults(){const q=$('#librarySearch').value.trim().toLowerCase();const normalizedQ=normalizedQuotationSearch(q);const status=$('#libraryStatus').value;return items.filter(x=>{
+// 1C61: the list can be sorted (remembered): last updated (as before), Q-number, project or customer
+const LIB_SORTS=[['updated','Last updated'],['qno','Q-number (newest)'],['project','Project A–Z'],['customer','Customer A–Z']];
+let LIB_SORT=(()=>{try{const v=localStorage.getItem('bm_q_sort');return LIB_SORTS.some(x=>x[0]===v)?v:'updated'}catch(_){return 'updated'}})();
+function librarySorted(list){if(LIB_SORT==='updated')return list;const num=x=>parseInt(String(x.quotationNumber||'').replace(/\D+/g,''),10)||0,txt=v=>String(v||'').toLowerCase();
+ const by={qno:(a,b)=>num(b)-num(a),project:(a,b)=>txt(a.project).localeCompare(txt(b.project))||num(b)-num(a),customer:(a,b)=>txt(a.customer).localeCompare(txt(b.customer))||num(b)-num(a)}[LIB_SORT];
+ return list.slice().sort(by)}
+(function librarySortControl(){const st=document.getElementById('libraryStatus');if(!st||document.getElementById('librarySort'))return;
+ const l=document.createElement('label');l.className='library-sort';l.innerHTML='Sort<select id="librarySort">'+LIB_SORTS.map(([k,t])=>`<option value="${k}"${k===LIB_SORT?' selected':''}>${t}</option>`).join('')+'</select>';
+ st.closest('label').after(l);l.querySelector('select').addEventListener('change',e=>{LIB_SORT=e.target.value;try{localStorage.setItem('bm_q_sort',LIB_SORT)}catch(_){}LIB_LIMIT=40;renderLibrary()})})();
+function libraryResults(){const q=$('#librarySearch').value.trim().toLowerCase();const normalizedQ=normalizedQuotationSearch(q);const status=$('#libraryStatus').value;return librarySorted(items.filter(x=>{
  if(status==='~toreview'){if(!notReviewed(x))return false}else if(status&&(x.status||'Preparing')!==status)return false;
  const info=LIB_INFO.get(x.id);const fields=[x.quotationNumber,x.project,x.destination,x.customer,x.status,...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),...(info?[(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]:[])];
  return !q||fields.some(v=>String(v??'').toLowerCase().includes(q))||
   (normalizedQ&&fields.some(v=>normalizedQuotationSearch(v).includes(normalizedQ)));
-})}
+}))}
 // 1C44: the quotations in the list (its search and status) as a CSV for Excel — the top bar's export button on Quotation
 function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {count:0};
  const cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.\d+)?$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
@@ -257,6 +266,9 @@ function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='quotations_'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return {count:rows.length}}
 window.BMQuotationLibrary={exportCsv:exportLibraryCsv,open:id=>openById(id),create:()=>document.getElementById('createQuotation')?.click()};   // 1C60: open is used by Search (Ctrl K)
+// 1C61: Ctrl S / ⌘ S saves the open quotation (the same as Save quotation)
+document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||String(e.key).toLowerCase()!=='s')return;
+ if(!doc||$('#quoteEditor')?.hidden)return;e.preventDefault();const b=document.getElementById('saveQuotation');if(b&&!b.disabled)b.click();else save()},true);
 // 1C49: what this page shows, for the chat (Ollie) in the hub — the open quotation (its suppliers, fees and totals),
 // or the library as searched. Plain data; the chat sends it with the question.
 window.BMPageContext=function(){

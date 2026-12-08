@@ -49,6 +49,45 @@ STEPS = (
     ('other', 'Other', False, 'Weighbridge ticket, gate pass, permit …'),
 )
 STEP_KEYS = {s[0] for s in STEPS}
+# 1C63: the photo / document list goes by the stages of a delivery, and each delivery may have its own list
+# (items deleted, added, renamed, moved, made required or not). Without one it uses the team's standard list,
+# or this built-in one. The keys of the built-in items stay as they were (old deliveries keep their photos).
+STAGES = ('Planned', 'At factory', 'Loaded', 'On the way', 'At site', 'Delivered', 'Any time')
+STEP_STAGE = {'docs': 'Planned', 'arrival': 'At factory', 'deck': 'At factory', 'front': 'Loaded', 'back': 'Loaded', 'left': 'Loaded',
+              'right': 'Loaded', 'marks': 'Loaded', 'unload': 'At site', 'pod': 'Delivered', 'damage': 'Any time', 'other': 'Any time'}
+DEFAULT_STEPS = [{'key': 'docs', 'label': 'Documents', 'required': False, 'stage': 'Planned',
+                  'hint': 'The order, DO, packing list or a permit — a photo or a PDF'}] + \
+    [{'key': k, 'label': l, 'required': r, 'hint': h, 'stage': STEP_STAGE.get(k, 'Any time')} for k, l, r, h in STEPS]
+MAX_STEPS = 40
+SETTING_KEY = 'delivery_steps'
+
+
+def _clean_steps(v):
+    """A photo / document list from the page: 1–40 items, each with a key, a name, a stage and whether it is needed."""
+    if not isinstance(v, list) or not 1 <= len(v) <= MAX_STEPS:
+        raise ValueError('The list needs 1 to %d items' % MAX_STEPS)
+    out, seen = [], set()
+    for x in v:
+        if not isinstance(x, dict):
+            raise ValueError('Invalid list item')
+        key = str(x.get('key') or '').strip().lower()
+        if not re.fullmatch(r'[a-z0-9_]{1,24}', key) or key in seen:
+            raise ValueError('Invalid list item')
+        label = _clean(x.get('label'), 60)
+        if not label:
+            raise ValueError('Every item needs a name')
+        stage = x.get('stage') if x.get('stage') in STAGES else 'Any time'
+        seen.add(key)
+        out.append({'key': key, 'label': label, 'hint': _clean(x.get('hint'), 160), 'required': bool(x.get('required')), 'stage': stage})
+    return out
+
+
+def steps_of(d):
+    """The list this delivery uses: its own, or the built-in one."""
+    own = (d or {}).get('steps')
+    if isinstance(own, list) and own:
+        return own
+    return DEFAULT_STEPS
 TIMES = ('arrived', 'loaded', 'departed', 'siteArrived', 'delivered')
 TYPES = {'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp'}
 
@@ -58,7 +97,7 @@ class Conflict(Exception):
 
 
 def _now():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
 
 
 def _clean(v, n=200):
@@ -95,6 +134,7 @@ def _conn():
         c.execute(TABLE)
         c.execute('CREATE TABLE IF NOT EXISTS bm_private_evidence_blobs (sha256 TEXT PRIMARY KEY, data BYTEA NOT NULL, '
                   'size_bytes BIGINT NOT NULL, created_at TEXT NOT NULL)')
+        c.execute('CREATE TABLE IF NOT EXISTS bm_app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)')
         try:
             audit_actor._ensure(c)
         except Exception:  # noqa: BLE001 — the audit table is made elsewhere too
@@ -181,6 +221,14 @@ def vehicle_check(d):
     return 'Ordered: %s — came: %s' % (ordered, came or 'not recorded')
 
 
+def _note_text(v):
+    """A step note: plain text, line breaks kept, at most 1,000 characters."""
+    t = str(v or '').replace('\r\n', '\n').replace('\r', '\n')
+    t = re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', '', t)
+    t = re.sub(r'\n{3,}', '\n\n', t).strip()
+    return t[:1000]
+
+
 def _fmt(x):
     try:
         f = float(x)
@@ -193,8 +241,8 @@ def checklist(d):
     have = {}
     for p in d.get('photos') or []:
         have[p.get('step')] = have.get(p.get('step'), 0) + 1
-    req = [s for s in STEPS if s[2]]
-    missing = [s[1] for s in req if not have.get(s[0])]
+    req = [s for s in steps_of(d) if s.get('required')]
+    missing = [s['label'] for s in req if not have.get(s['key'])]
     return {'done': len(req) - len(missing), 'total': len(req), 'missing': missing}
 
 
@@ -219,8 +267,11 @@ def _summary(d):
             'woNo': (d.get('links') or {}).get('woNo') or '', 'tripId': (d.get('links') or {}).get('tripId') or '', 'tripLabel': (d.get('links') or {}).get('tripLabel') or '',
             'from': d.get('from') or '', 'to': d.get('to') or '', 'km': (d.get('route') or {}).get('km'), 'lorryMin': (d.get('route') or {}).get('lorryMin'), 'plate': v.get('plate') or '', 'type': v.get('type') or '',
             'haulier': v.get('haulier') or '', 'photos': len(d.get('photos') or []), 'checklist': ck,
+            'notes': len([1 for x in (d.get('stepNotes') or {}).values() if isinstance(x, dict) and x.get('text')]),
             'chargeableHours': w['chargeableHours'], 'mismatch': vehicle_check(d),
-            'pod': any(p.get('step') == 'pod' for p in d.get('photos') or []), 'updatedAt': d.get('updatedAt')}
+            'pod': any(p.get('step') == 'pod' for p in d.get('photos') or []), 'updatedAt': d.get('updatedAt'),
+            'createdAt': d.get('createdAt') or '', 'createdBy': d.get('createdBy') or '', 'updatedBy': d.get('updatedBy') or '',
+            'lastChange': ((d.get('history') or [{}])[-1] or {}).get('what') or ''}
 
 
 def _public(d):
@@ -282,6 +333,46 @@ def _normalise(data, old=None):
         d['route'] = _route(data.get('route'))
     if 'freeHours' in data:
         d['freeHours'] = _num(data.get('freeHours'), 0, 48)
+    if 'steps' in data:
+        if data.get('steps') is None:
+            d.pop('steps', None)
+        else:
+            d['steps'] = _clean_steps(data.get('steps'))
+        keys = {x['key'] for x in steps_of(d)}
+        # nothing is thrown away: photos of a removed item go to "Other" (added back when needed), its note too
+        orphans = [p for p in (d.get('photos') or []) if p.get('step') not in keys]
+        lost = {k: v for k, v in (d.get('stepNotes') or {}).items() if k not in keys and isinstance(v, dict) and v.get('text')}
+        if orphans or lost:
+            if 'other' not in keys:
+                d['steps'] = list(steps_of(d)) + [{'key': 'other', 'label': 'Other', 'hint': 'Kept from items taken off the list',
+                                                    'required': False, 'stage': 'Any time'}]
+            d['photos'] = [dict(p, step='other', fromStep=p.get('step')) if p.get('step') not in keys else p for p in d.get('photos') or []]
+            if lost:
+                labels = {x['key']: x['label'] for x in steps_of(old)}
+                notes = dict(d.get('stepNotes') or {})
+                extra = '\n'.join('%s: %s' % (labels.get(k, k), v['text']) for k, v in lost.items())
+                cur = (notes.get('other') or {}).get('text') or ''
+                notes['other'] = dict(notes.get('other') or {}, text=_note_text((cur + '\n' if cur else '') + extra))
+                for k in lost:
+                    notes.pop(k, None)
+                d['stepNotes'] = notes
+    if 'stepNotes' in data:
+        # 1C62: a note under each photo step — what others should know about that part (who / when added in save())
+        keys = {x['key'] for x in steps_of(d)}
+        notes = {k: dict(v) for k, v in (d.get('stepNotes') or {}).items() if isinstance(v, dict) and k in keys}
+        new = data.get('stepNotes')
+        if not isinstance(new, dict):
+            raise ValueError('Invalid step notes')
+        for k, v in new.items():
+            if k not in keys:
+                continue
+            text = v.get('text') if isinstance(v, dict) else v
+            text = _note_text(text)
+            if text:
+                notes[k] = dict(notes.get(k) or {}, text=text)
+            else:
+                notes.pop(k, None)
+        d['stepNotes'] = notes
     if data.get('status'):
         s = _clean(data['status'], 20)
         if s not in STATUSES:
@@ -403,9 +494,25 @@ def save(data, actor):
         if dl_id and not row:
             raise KeyError('Delivery not found')
         old = json.loads(row[0]) if row else None
-        if old and old.get('updatedAt') and data.get('updatedAt') and data['updatedAt'] != old['updatedAt']:
+        # 1C62: a save of notes only changes those notes — nothing else can be overwritten, so it does not wait for
+        # the latest version (a photo may have arrived a second ago); the same note: the last one written counts
+        notes_only = set(data) <= {'id', 'updatedAt', 'stepNotes'}
+        if old and old.get('updatedAt') and data.get('updatedAt') and data['updatedAt'] != old['updatedAt'] and not notes_only:
             raise Conflict('Someone else changed this delivery a moment ago — reload it and make your change again')
+        if not old and 'steps' not in data:
+            team = _team_steps(c)
+            if team:
+                data = dict(data, steps=team)
         d = _normalise(data, old)
+        noted = []
+        if 'stepNotes' in data:
+            before = (old or {}).get('stepNotes') or {}
+            labels = {x['key']: x['label'] for x in steps_of(old) + steps_of(d)}
+            for k, v in (d.get('stepNotes') or {}).items():
+                if (before.get(k) or {}).get('text') != v.get('text'):
+                    v['at'], v['by'] = now, who
+                    noted.append(labels.get(k, k))
+            noted += ['%s (removed)' % labels.get(k, k) for k in before if k not in (d.get('stepNotes') or {})]
         if not old:
             d['id'] = str(uuid.uuid4())
             d['no'] = next_number(conn=c)
@@ -413,7 +520,25 @@ def save(data, actor):
             d.setdefault('photos', [])
             d.setdefault('date', datetime.date.today().isoformat())
         d['updatedAt'], d['updatedBy'] = now, who
-        d['history'] = ((old or {}).get('history') or [])[-80:] + [{'at': now, 'by': who, 'what': 'Saved' if old else 'Created'}]
+        # 1C63: who wrote each time (Now, typed, or filled from a photo)
+        tb = dict((old or {}).get('timesBy') or {})
+        for k in TIMES:
+            a, b = ((old or {}).get('times') or {}).get(k) or '', (d.get('times') or {}).get(k) or ''
+            if a != b:
+                if b:
+                    tb[k] = {'by': who, 'at': now}
+                else:
+                    tb.pop(k, None)
+        d['timesBy'] = tb
+        listed = old is not None and 'steps' in data and steps_of(old) != steps_of(d)
+        what = 'Saved' if old else 'Created'
+        if listed:
+            what = 'Photo list changed' if set(data) <= {'id', 'updatedAt', 'steps'} else what + ' · photo list changed'
+        if old and noted and set(data) <= {'id', 'updatedAt', 'stepNotes'}:
+            what = 'Note — ' + ', '.join(noted)[:150]
+        elif noted:
+            what += ' · note — ' + ', '.join(noted)[:120]
+        d['history'] = ((old or {}).get('history') or [])[-80:] + [{'at': now, 'by': who, 'what': what}]
         raw = json.dumps(d, ensure_ascii=False, separators=(',', ':'))
         if row:
             c.execute('UPDATE bm_deliveries SET dl_no=?, status=?, payload=?, updated_at=? WHERE id=?',
@@ -513,11 +638,9 @@ def add_photo(dl_id, blob, step, filename, taken_at, note, actor):
     kind = _sniff(blob)
     if not kind:
         raise ValueError('Send a photo (JPG, PNG, WebP) or a PDF')
-    step = _clean(step, 20)
-    if step not in STEP_KEYS:
+    step = _clean(step, 24)
+    if not re.fullmatch(r'[a-z0-9_]{1,24}', step or ''):
         raise ValueError('Unknown photo step')
-    if kind == 'application/pdf' and step not in ('pod', 'other', 'damage'):
-        raise ValueError('A PDF can be the signed DO / POD or an other document')
     taken = _clean(taken_at, 25)
     if taken and not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?', taken):
         taken = ''
@@ -528,6 +651,8 @@ def add_photo(dl_id, blob, step, filename, taken_at, note, actor):
         c.commit()
 
     def go(d, now, who):
+        if step not in {x['key'] for x in steps_of(d)}:
+            raise ValueError('That item is no longer on the list of this delivery — reload it')
         photos = d.setdefault('photos', [])
         same = next((p for p in photos if p.get('sha') == digest and p.get('step') == step), None)
         if same:
@@ -540,15 +665,12 @@ def add_photo(dl_id, blob, step, filename, taken_at, note, actor):
         photos.append(p)
         # the times follow the photos when nobody typed them: the lorry's photo is its arrival, the signed POD its delivery
         t = d.setdefault('times', {})
+        tb = d.setdefault('timesBy', {})
         local = _local(p['takenAt'])
-        if step == 'arrival' and not t.get('arrived'):
-            t['arrived'] = local
-        if step in ('front', 'back', 'left', 'right') and not t.get('loaded'):
-            t['loaded'] = local
-        if step == 'unload' and not t.get('siteArrived'):
-            t['siteArrived'] = local
-        if step == 'pod' and not t.get('delivered'):
-            t['delivered'] = local
+        for keys, k in ((('arrival',), 'arrived'), (('front', 'back', 'left', 'right'), 'loaded'), (('unload',), 'siteArrived'), (('pod',), 'delivered')):
+            if step in keys and not t.get(k):
+                t[k] = local
+                tb[k] = {'by': who, 'at': now, 'from': 'photo'}
         return p
     pub, photo = _change(dl_id, actor, go, 'Photo added')
     return {'delivery': pub, 'photo': photo}
@@ -673,11 +795,48 @@ def find_for_refs(text):
         if keys & words:
             s = _summary(d)
             s['podPhotos'] = [{'id': p['id'], 'type': p['type'], 'name': p.get('name') or '', 'step': p['step']}
-                              for p in d.get('photos') or [] if p.get('step') in ('pod', 'arrival', 'unload')]
+                              for p in d.get('photos') or [] if p.get('step') in ('pod', 'arrival', 'unload', 'docs')]
+            names = {x['key']: x['label'] for x in steps_of(d)}
+            s['stepNotes'] = {names.get(k, k): v.get('text') for k, v in (d.get('stepNotes') or {}).items() if isinstance(v, dict) and v.get('text')}
             out.append(s)
     return out[:10]
 
 
+def _team_steps(c):
+    try:
+        row = c.execute('SELECT value FROM bm_app_settings WHERE key=?', (SETTING_KEY,)).fetchone()
+        return _clean_steps(json.loads(row[0])) if row else None
+    except Exception:  # noqa: BLE001 — no setting yet, or an old one that no longer reads: the built-in list
+        return None
+
+
+def team_steps():
+    with _conn() as c:
+        return _team_steps(c)
+
+
+def set_team_steps(steps, actor):
+    """Make a list the standard one for new deliveries (or go back to the built-in list with None). Managers and admins."""
+    if str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
+        raise PermissionError('Only a manager or an admin can change the standard list')
+    now = _now()
+    with _conn() as c:
+        if steps is None:
+            c.execute('DELETE FROM bm_app_settings WHERE key=?', (SETTING_KEY,))
+        else:
+            raw = json.dumps(_clean_steps(steps), ensure_ascii=False)
+            c.execute('INSERT INTO bm_app_settings(key, value, updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, '
+                      'updated_at=excluded.updated_at', (SETTING_KEY, raw, now))
+        audit_actor.log_event(c, 'delivery_steps', SETTING_KEY, 'RESET' if steps is None else 'SAVE', actor, detail={'items': len(steps or [])})
+        c.commit()
+    return team_steps()
+
+
 def options():
-    return {'steps': [{'key': k, 'label': l, 'required': r, 'hint': h} for k, l, r, h in STEPS],
+    team = None
+    try:
+        team = team_steps()
+    except Exception:  # noqa: BLE001
+        team = None
+    return {'steps': team or DEFAULT_STEPS, 'builtInSteps': DEFAULT_STEPS, 'teamSteps': team, 'stages': list(STAGES),
             'vehicleTypes': list(VEHICLE_TYPES), 'statuses': list(STATUSES)}

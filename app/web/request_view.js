@@ -15,7 +15,7 @@ root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)re
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}#requestView #trApp[hidden],#requestView #qrApp[hidden]{display:none!important}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C54';let loading=null;
+const V='1C61';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -49,6 +49,7 @@ if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x)
 function tab(which){const b=root.querySelector(`[data-rq="${which}"]`);if(b&&b.getAttribute('aria-selected')!=='true')b.click();}
 function newQuoteRecord(prefill){tab('records');load().then(()=>{const go=()=>window.BMQuoteRecords&&window.BMQuoteRecords.newFor?window.BMQuoteRecords.newFor(prefill):setTimeout(go,120);go();});try{window.scrollTo({top:0,behavior:'smooth'});}catch(_){}}
 function openRequest(id){tab('requests');const go=(n=0)=>{if(window.BMTripRequests&&window.BMTripRequests.open&&window.BMTripRequests.open(id))return;if(n<25)setTimeout(()=>go(n+1),160);};go();}
+window.addEventListener('hashchange',()=>{if(location.hash==='#request'&&!btn.hidden&&!btn.disabled)show()});   // 1C61: a pasted link works in an open page too
 window.BMRequestView={show,hide,newQuoteRecord,openRequest};
 if(location.hash==='#request')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},400);
 })();

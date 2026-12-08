@@ -119,8 +119,19 @@ function sync(){
  const on=MQ.matches;document.body.classList.toggle('bm-phone-bar',on);
  if(on&&!bar)build();if(!on)closeSheet(true);if(on)paint();
 }
+// 1C61: on a phone the round buttons at the bottom right (the assistant, back to top) step aside while you scroll down
+// or type, so they never sit on a field or a button; they come back when you scroll up or stop for a moment
+function floaters(){
+ let lastY=window.scrollY,timer=null;
+ const isField=t=>!!t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+ const hide=v=>document.body.classList.toggle('bpb-float-hide',!!v);
+ window.addEventListener('scroll',()=>{if(!MQ.matches)return;const y=window.scrollY;if(y>lastY+6)hide(true);else if(y<lastY-6&&!isField(document.activeElement))hide(false);lastY=y;
+  clearTimeout(timer);timer=setTimeout(()=>{if(!isField(document.activeElement))hide(false)},1200)},{passive:true});
+ document.addEventListener('focusin',e=>{if(MQ.matches&&isField(e.target))hide(true)});
+ document.addEventListener('focusout',()=>{if(MQ.matches)setTimeout(()=>{if(!isField(document.activeElement))hide(false)},200)});
+}
 function start(){
- sync();
+ sync();floaters();
  (MQ.addEventListener?MQ.addEventListener('change',sync):MQ.addListener(sync));
  const watch=()=>{const m=menu();if(!m)return setTimeout(watch,400);
   new MutationObserver(()=>{if(bar)schedule()}).observe(m,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden','disabled']});schedule()};

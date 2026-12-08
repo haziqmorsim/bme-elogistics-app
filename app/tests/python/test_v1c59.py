@@ -122,11 +122,11 @@ else:
     _, kind2, full = dl.photo_bytes(a['id'], r['photo']['id'])
     check('the photo comes back as it was sent', full == jpg and kind2 == 'image/jpeg')
     pdf = b'%PDF-1.4\n1 0 obj<<>>endobj\n' + b' ' * 400 + b'\n%%EOF\n'
-    try:
-        dl.add_photo(a['id'], pdf, 'front', 'x.pdf', '', '', actor)
-        check('a PDF only as the DO / POD', False)
-    except ValueError:
-        check('a PDF only as the DO / POD', True)
+    # 1C63: any item takes a photo or a PDF (the user's request); it is taken away again so the counts below stay
+    rp = dl.add_photo(a['id'], pdf, 'front', 'x.pdf', '', '', actor)
+    check('a PDF on any item (1C63)', rp['photo']['type'] == 'application/pdf' and rp['photo']['step'] == 'front')
+    rm = dl.remove_photo(a['id'], rp['photo']['id'], actor)
+    rm['removedPhotos'] = []
     try:
         dl.add_photo(a['id'], b'not a picture' * 40, 'pod', 'x.txt', '', '', actor)
         check('other files refused', False)
@@ -146,7 +146,7 @@ else:
     except dl.Conflict:
         check('a delivery with photos is not deleted', True)
     removed = dl.remove_photo(a['id'], r['photo']['id'], actor)
-    check('a removed photo stays in the history', len(removed['photos']) == 1 and removed['removedPhotos'][0]['id'] == r['photo']['id'])
+    check('a removed photo stays in the history', len(removed['photos']) == 1 and any(x['id'] == r['photo']['id'] for x in removed['removedPhotos']))
     check('an empty delivery can be deleted', dl.delete(b['id'], actor)['ok'])
     s = dl.save({'id': a['id'], 'updatedAt': removed['updatedAt'], 'load': {'listId': '', 'doNo': 'DO-EX-0001', 'packages': [{'id': 'Crate', 'L': 1.2, 'W': 1, 'H': 1, 'n': 2}],
                  'summary': {'label': '10T 24ft open lorry', 'count': 2, 'total': 2, 'kg': 0, 'spacePct': 10}}}, actor)

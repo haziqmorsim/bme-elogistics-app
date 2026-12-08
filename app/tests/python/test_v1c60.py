@@ -34,17 +34,15 @@ check('a folded group keeps only the page in use (no longer opens itself again)'
       and 'if(group&&!groupPrefs[group]){groupPrefs[group]=true' not in nav)
 check('Procurement / Shipping fold on a computer in the open menu and the rail', 'const foldOn=()=>window.innerWidth>820;' in nav
       and "h.hidden=!all.length||!groupPrefs.workspace||!foldOn()" in nav)
-check('rail: a group tile opens a menu of its pages', "if(railOn())return openFly(k)" in nav and 'function openFly(k)' in nav and "role','menu'" in nav)
-check('rail menu: keyboard, Esc, outside click, resize close it', all(x in nav for x in ("e.key==='Escape'", "'ArrowDown'", 'flyOutside', "addEventListener('resize',closeFly)")))
-check('rail menu can pin the pages in the rail', 'bm-fly-pin' in nav and "Show its pages in the rail" in nav)
-check('rail tiles and menu styled (count, light theme)', '.bm-nav-sub-head[aria-expanded="false"]::after{content:attr(data-count)' in navcss
-      and 'html[data-theme="light"] .bm-nav-fly' in navcss and '.bm-nav-fly{position:fixed' in navcss)
+check('rail: a group tile folds / unfolds its pages (1C63: right there, no menu)', "h.addEventListener('click',()=>setSub(k,!subPrefs[k]))" in nav and 'openFly' not in nav)
+check('rail: no menu beside the rail any more (1C63: the tile folds right there; Enter works as a button)', 'flyOutside' not in nav and 'bm-fly-pin' not in nav)
+check('rail tiles styled (1C63: folded = dashed, no page count)', '.bm-nav-sub-head[aria-expanded="false"]:not([hidden]){border-style:dashed!important' in navcss and 'data-count' not in navcss)
 check('menu fonts set explicitly (no invalid "font: … inherit" shorthand)', not re.search(r'font:\s*\d[^;]*\binherit\s*[;}]', navcss.split('1C59d')[-1] + read('web/bm_find.css') + read('web/bm_phone_bar.css')))
-check('fresh menu files', 'left_nav.js?v=1C60' in idx and 'bm_nav_1c50.css?v=1C60' in idx)
+check('fresh menu files', re.search(r'left_nav\.js\?v=1C6\d', idx) and re.search(r'bm_nav_1c50\.css\?v=1C6\d', idx))
 
 # ── phone bar ──────────────────────────────────────────────────────────────────────────────────────────────────
 pb, pbc = read('web/bm_phone_bar.js'), read('web/bm_phone_bar.css')
-check('phone bar loaded', 'bm_phone_bar.js?v=1C60' in idx and 'bm_phone_bar.css?v=1C60' in idx)
+check('phone bar loaded', re.search(r'bm_phone_bar\.js\?v=1C6\d', idx) and re.search(r'bm_phone_bar\.css\?v=1C6\d', idx))
 check('four tabs: Journey, Procurement, Shipping, More', all("label:'%s'" % x in pb for x in ('Journey', 'Procurement', 'Shipping', 'More')))
 check('families match the computer menu', "views:['quotation','verification','request']" in pb and "views:['workorder','packing','delivery']" in pb
       and "navTree={quote:['quotation','verification','request'],wo:['workorder','packing','delivery']}" in nav)
@@ -69,7 +67,7 @@ check('matches highlighted safely (escaped first)', 'function mark(' in fj and '
 check('recent records remembered (8)', 'bm_find_recent_v1' in fj and 'slice(0,8)' in fj)
 check('a save makes the copies stale', "/\\/api\\/(quotation-board|quotation-workorders|deliveries|quotation-trips)/" in fj)
 check('Ctrl K also works with the focus inside Quotation / AI Verification', all('window.parent.BMFind' in read(f) for f in ('web/quotation_workbench.js', 'web/invoice_verification.js'))
-      and 'invoice_verification.js?v=1C60' in read('web/invoice_verification.html'))
+      and re.search(r'invoice_verification\.js\?v=1C6\d', read('web/invoice_verification.html')))
 check('phone: full screen', '.bmf-box{width:100%;max-height:none;height:100%' in fc)
 check('the box is not outlined by the page-wide focus ring', 'html:not(#f1):not(#f2):not(#f3) body .bmf-wrap .bmf-in input' in fc)
 
@@ -87,7 +85,7 @@ check('the top-bar export works on Deliveries', "delivery:['↓ Export deliverie
 check('the editor has the same delete / cancel', "Cancel this delivery" in dj and "This delivery is cancelled" in dj)
 check('phone card: actions at the top right', 'grid-template-areas:"no act" "route route" "veh veh" "ph st"' in dc)
 check('long names end with … instead of being cut', '.dl-row .c-veh small,.dl-row .c-ref small{display:block}' in dc and '.dl-ell{' in dc)
-check('fresh delivery files', "const V='1C60'" in read('web/delivery_view.js') and 'delivery_view.js?v=1C60' in idx)
+check('fresh delivery files', re.search(r"const V='1C6\d'", read('web/delivery_view.js')) and re.search(r'delivery_view\.js\?v=1C6\d', idx))
 
 import deliveries as dl   # noqa: E402
 vc = dl.vehicle_check
@@ -106,7 +104,7 @@ check('the export still takes every match', 'function exportLibraryCsv(){const r
 
 # ── Work Orders on a phone ────────────────────────────────────────────────────────────────────────────────────
 check('work-order buttons never push past the card on a phone', '.wo-hero-btns{grid-template-columns:repeat(2,minmax(0,1fr))!important' in read('web/workorders.css')
-      and "const V='1C60'" in read('web/workorder_view.js'))
+      and re.search(r"const V='1C6\d'", read('web/workorder_view.js')))
 
 # ── English only ──────────────────────────────────────────────────────────────────────────────────────────────
 for f in ('web/bm_phone_bar.js', 'web/bm_find.js', 'web/deliveries.js', 'web/left_nav.js'):

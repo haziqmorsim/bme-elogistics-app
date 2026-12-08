@@ -282,3 +282,19 @@ html[data-theme="light"] .qt-box{background:#f6f9fc}
 .library-more button:hover{border-color:var(--wb-accent,#0d9488);color:var(--wb-accent,#0d9488)}
 .library-more button.ghost{background:transparent}
 @media(max-width:760px){.library-more button{flex:1 1 140px}}
+/* 1C61 · the list: Sort beside Status; on a phone the six counts sit in two short rows and the page text folds away */
+.library-tools .library-sort{min-width:170px}
+@media (max-width:760px){
+ html:not(#v1c):not(#q61) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ html:not(#v1c):not(#q61) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button{padding:9px 9px 8px!important;min-height:0!important;border-left:0!important;border-top:0!important}
+ html:not(#v1c):not(#q61) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button b{font-size:19px!important}
+ html:not(#v1c):not(#q61) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button span{font-size:9.5px!important;letter-spacing:.08em!important;line-height:1.25!important}
+ #quoteLibrary .page-head .bm-mhead-t p{display:none}
+ .library-tools .library-sort{min-width:0}
+}
+@media (max-width:760px){
+ #quoteLibrary .page-head.bm-mhead{align-items:stretch!important}
+ #quoteLibrary .page-head .bm-mhead-t{align-self:stretch!important;width:100%}
+ #quoteLibrary .library-tools{grid-template-columns:1fr 1fr!important}
+ #quoteLibrary .library-tools>label:first-child,#quoteLibrary .library-tools>#libraryCount{grid-column:1/-1}
+}

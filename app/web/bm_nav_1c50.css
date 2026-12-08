@@ -348,47 +348,42 @@ html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSi
 /* 1C59d · narrow rail: Procurement / Shipping as group tiles; folded → only the tile (and the page in use) */
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:not([hidden]):not(.bm-group-hidden){display:grid!important;place-items:center;position:relative;width:42px;height:34px;margin:8px auto 2px;padding:0;
   border-radius:11px;border:1px solid color-mix(in srgb,var(--nav) 42%,transparent);background:color-mix(in srgb,var(--nav) 9%,transparent);color:var(--nav);cursor:pointer;font:inherit;overflow:visible!important;transition:background .15s,border-color .15s,transform .15s}
-html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:hover,
-html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head.fly-open{background:color-mix(in srgb,var(--nav) 20%,transparent);border-color:color-mix(in srgb,var(--nav) 70%,transparent)}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:hover{background:color-mix(in srgb,var(--nav) 20%,transparent);border-color:color-mix(in srgb,var(--nav) 70%,transparent)}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:focus-visible{outline:2px solid color-mix(in srgb,var(--nav) 70%,#fff);outline-offset:2px}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-text,
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-sub-chevron{display:none!important}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-ico{display:grid;place-items:center;width:auto;height:auto;background:none;border:0}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head .bm-nav-ico svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-/* folded: a small count of the pages inside; open: a small notch pointing down */
-html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="false"]::after{content:attr(data-count);position:absolute;right:-3px;bottom:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;
-  display:grid;place-items:center;box-sizing:border-box;background:var(--nav);color:#06121f;border:2px solid var(--sb-bg,#0b1526);font:800 10px/1 "Inter",system-ui,sans-serif!important;letter-spacing:0}
+/* 1C63 · narrow rail: Procurement / Shipping fold and unfold right there; folded = dashed tile (no page count), open = a notch pointing down */
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="false"]:not([hidden]){border-style:dashed!important;opacity:.9}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="false"]:hover{opacity:1;border-style:solid!important}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="true"]::after{content:"";position:absolute;left:50%;bottom:-4px;width:7px;height:7px;transform:translateX(-50%) rotate(45deg);
   background:inherit;border-right:1px solid color-mix(in srgb,var(--nav) 42%,transparent);border-bottom:1px solid color-mix(in srgb,var(--nav) 42%,transparent)}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab[data-bm-tree="last"]{margin-bottom:6px!important}
-html[data-theme="light"] body.bm-nav-minimized #bmSideMenu .viewtabs .bm-nav-sub-head[aria-expanded="false"]::after{color:#fff}
-/* the group menu that opens beside the rail */
-.bm-nav-fly{position:fixed;z-index:10050;min-width:232px;max-width:280px;padding:8px;border-radius:16px;border:1px solid rgba(148,163,184,.22);background:rgba(13,22,38,.97);color:#e2e8f0;
-  box-shadow:0 24px 60px -20px rgba(2,8,22,.75),0 0 0 1px rgba(255,255,255,.03) inset;backdrop-filter:blur(14px);animation:bmFlyIn .16s ease-out;font-family:"Inter",system-ui,sans-serif}
-@keyframes bmFlyIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
-.bm-nav-fly::before{content:"";position:absolute;left:-6px;top:20px;width:10px;height:10px;transform:rotate(45deg);background:inherit;border-left:1px solid rgba(148,163,184,.22);border-bottom:1px solid rgba(148,163,184,.22)}
-.bm-fly-head{display:flex;align-items:center;gap:9px;padding:6px 8px 9px;margin-bottom:4px;border-bottom:1px solid rgba(148,163,184,.16);font-size:13px;color:#fff}
-.bm-fly-head .bm-fly-ico{color:var(--nav)}
-.bm-fly-ico{display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:color-mix(in srgb,var(--nav) 15%,transparent);color:var(--nav)}
-.bm-fly-ico svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.bm-fly-item{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:5px 8px;border:0;border-radius:10px;background:transparent;color:inherit;font:600 13.5px/1.2 "Inter",system-ui,sans-serif;text-align:left;cursor:pointer}
-.bm-fly-item:hover,.bm-fly-item:focus-visible{background:rgba(255,255,255,.06);outline:none}
-.bm-fly-item:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--nav) 60%,transparent)}
-.bm-fly-item.active{background:color-mix(in srgb,var(--nav) 16%,transparent);color:#fff}
-.bm-fly-item.active .bm-fly-name::after{content:"  ·  open";color:#94a3b8;font-weight:500;font-size:12px}
-.bm-fly-name{flex:1;min-width:0}
-.bm-fly-badge{min-width:20px;height:20px;padding:0 6px;border-radius:99px;display:grid;place-items:center;background:#f59e0b;color:#1f1300;font-size:11px;font-weight:800}
-.bm-fly-pin{display:block;width:100%;margin-top:6px;padding:8px;border:0;border-top:1px solid rgba(148,163,184,.16);border-radius:0 0 10px 10px;background:transparent;color:#94a3b8;font:600 12px/1.2 "Inter",system-ui,sans-serif;text-align:left;cursor:pointer}
-.bm-fly-pin:hover,.bm-fly-pin:focus-visible{color:#fff;outline:none}
-html[data-theme="light"] .bm-nav-fly{background:rgba(255,255,255,.98);color:#0f172a;border-color:rgba(15,23,42,.12);box-shadow:0 24px 60px -22px rgba(15,23,42,.35)}
-html[data-theme="light"] .bm-nav-fly::before{border-color:rgba(15,23,42,.12)}
-html[data-theme="light"] .bm-fly-head{color:#0f172a;border-color:rgba(15,23,42,.1)}
-html[data-theme="light"] .bm-fly-item:hover,html[data-theme="light"] .bm-fly-item:focus-visible{background:rgba(15,23,42,.05)}
-html[data-theme="light"] .bm-fly-item.active{color:#0f172a}
-html[data-theme="light"] .bm-fly-pin{color:#64748b;border-color:rgba(15,23,42,.1)}
-html[data-theme="light"] .bm-fly-pin:hover{color:#0f172a}
-@media (prefers-reduced-motion:reduce){.bm-nav-fly{animation:none}}
 /* the WORKSPACE heading reads as a button */
 html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head .bm-group-chevron{font-size:14px!important;width:18px;height:18px;display:grid;place-items:center;border-radius:6px}
 html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:hover .bm-group-chevron{background:rgba(255,255,255,.08);color:var(--sb-ink)!important}
 html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:hover .bm-group-chevron{background:rgba(15,23,42,.06)}
+/* 1C61: the note about cost figures belongs to the analysis pages, not to the forms of Deliveries, Request and Work Orders */
+html body:is(.bm-delivery-active,.bm-request-active,.bm-workorder-active) details.bm-scope-details{display:none!important}
+
+/* 1C63 · narrow rail: every heading (WORKSPACE, DATA & ANALYSIS, TOOLS & ADMIN) folds and unfolds right there —
+   open: a small heading button (its icon and an up-arrow) above its pages; folded: the dashed tile (a click opens it) */
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:not([hidden]),
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:first-child:not([hidden]){visibility:visible!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;
+  width:42px!important;min-width:42px!important;max-width:42px!important;height:22px!important;min-height:22px!important;margin:6px auto 4px!important;padding:0!important;
+  background:transparent!important;border:1px solid transparent!important;border-radius:8px!important;box-shadow:none!important;overflow:visible!important;pointer-events:auto!important;cursor:pointer;opacity:.72;transition:opacity .15s,background .15s,border-color .15s}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:not([hidden]):hover,html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:focus-visible{opacity:1;background:rgba(255,255,255,.05)!important;border-color:var(--sb-line-2,rgba(148,163,184,.3))!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]>.bm-group-icon{display:grid!important;place-items:center!important;width:14px!important;height:14px!important;min-width:14px!important;flex:0 0 14px!important;margin:0!important;order:0!important;
+  position:static!important;transform:none!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#94a3b8!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]>.bm-group-icon svg{width:13px!important;height:13px!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]>:is(.bm-group-chevron,.bm-group-caption){display:none!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:not([hidden])::after{content:""!important;display:block!important;position:static!important;order:1;flex:0 0 5px!important;min-width:0!important;max-width:5px!important;width:5px!important;height:5px!important;margin:3px 0 0!important;padding:0!important;
+  border:0!important;border-left:1.6px solid #94a3b8!important;border-top:1.6px solid #94a3b8!important;background:none!important;transform:rotate(45deg)!important;opacity:1!important;visibility:visible!important;box-shadow:none!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]::before{content:"";position:absolute;left:-6px;right:-6px;top:-4px;border-top:1px solid var(--sb-line-2,rgba(148,163,184,.18));pointer-events:none}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:first-child::before{display:none}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]{position:relative!important}
+html[data-theme="light"] body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]>.bm-group-icon{color:#64748b!important}
+html[data-theme="light"] body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:not([hidden])::after{border-color:#64748b!important}
+html[data-theme="light"] body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head[aria-expanded="true"]:not([hidden]):hover{background:rgba(15,23,42,.05)!important}
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:focus-visible{outline:2px solid rgba(45,212,191,.7)!important;outline-offset:2px}

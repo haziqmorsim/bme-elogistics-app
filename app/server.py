@@ -2812,6 +2812,8 @@ class Handler(SimpleHTTPRequestHandler):
                                                                  hd('X-Taken-At'),hd('X-Note'),user))
                 req=self._json_body(200000)
                 if url=='/api/deliveries':return self.respond(200,{'delivery':deliveries.save(req,user)})
+                # 1C63: the standard photo / document list for new deliveries (managers and admins)
+                if url=='/api/deliveries/steps':return self.respond(200,{'teamSteps':deliveries.set_team_steps(None if req.get('reset') else req.get('steps'),user)})
                 pm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/photo/([a-f0-9]{12})/(delete|read)',url)
                 if pm:
                     if pm.group(3)=='delete':return self.respond(200,{'delivery':deliveries.remove_photo(pm.group(1),pm.group(2),user)})
@@ -2821,6 +2823,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(404,{'error':'Not found'})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except deliveries.Conflict as exc:return self.respond(409,{'error':str(exc)})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except ai_agent_unavailable() as exc:return self.respond(503,{'error':str(exc)[:200]})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-workorders'):

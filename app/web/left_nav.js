@@ -150,7 +150,7 @@
  // the tree is drawn only in the open menu on a computer; the narrow rail and the phone bar show every page as before
  const treeOn=()=>window.innerWidth>820&&!document.body.classList.contains('bm-nav-minimized');
  // 1C59d: folding works on a computer in both the open menu and the narrow rail (the rail shows the two group tiles;
- // a click opens a small menu of their pages). The phone bar keeps every page.
+ // 1C63: a click folds or unfolds it right there, like the open menu). The phone bar keeps every page.
  const foldOn=()=>window.innerWidth>820;
  const railOn=()=>foldOn()&&document.body.classList.contains('bm-nav-minimized');
  const subOf=view=>Object.keys(navTree).find(k=>navTree[k].includes(view));
@@ -187,7 +187,7 @@
    const h=document.createElement('button');h.type='button';h.className='bm-nav-sub-head';h.dataset.sub=k;
    h.innerHTML='<span class="bm-nav-ico" aria-hidden="true">'+subSvg[k]+'</span><span class="bm-nav-text"></span><span class="bm-sub-chevron" aria-hidden="true">⌄</span>';
    h.querySelector('.bm-nav-text').textContent=subNames[k];h.title=subNames[k]+' · '+subHints[k];h.setAttribute('aria-label',subNames[k]);
-   h.addEventListener('click',()=>{if(railOn())return openFly(k);setSub(k,!subPrefs[k])});
+   h.addEventListener('click',()=>setSub(k,!subPrefs[k]));
    subHeads.set(k,h)}
   const tabs=Array.from(nav.querySelectorAll(':scope > .viewtab[data-view]'));
   for(const tab of tabs){tab.dataset.bmGroup=groupByView.get(tab.dataset.view)||'other'};
@@ -198,6 +198,8 @@
    const head=groupHeads.get(g.id);
    head.hidden=items.every(tab=>tab.classList.contains('bm-access-denied'));
    head.setAttribute('aria-expanded',String(!!groupPrefs[g.id]));
+   // 1C63: in the narrow rail every heading folds and unfolds right there (before, an open one was only a thin line)
+   head.title=railOn()?g.name+(groupPrefs[g.id]?' — click to fold':' — click to show its pages'):g.name+' · '+g.hint+' — click to fold or unfold';
    ordered.push(head,...items);
    if(g.id==='workspace')ordered.push(...subHeads.values());
    for(const tab of items){
@@ -216,8 +218,7 @@
   for(const [k,kids] of Object.entries(navTree)){
    const h=subHeads.get(k),all=kids.map(v=>byView.get(v)).filter(usable),shown=all.filter(t=>!t.classList.contains('bm-group-hidden'));
    h.hidden=!all.length||!groupPrefs.workspace||!foldOn();h.classList.toggle('bm-group-hidden',h.hidden);h.setAttribute('aria-expanded',String(!!subPrefs[k]));
-   if(railOn()){h.setAttribute('aria-haspopup','menu');h.title=subNames[k]+' — '+subHints[k]}else{h.removeAttribute('aria-haspopup');h.title=subNames[k]+' · '+subHints[k]+' — click to fold or unfold'}
-   h.dataset.count=String(all.length);
+   h.title=subNames[k]+' · '+subHints[k]+(railOn()?(subPrefs[k]?' — click to fold':' — click to show its pages'):' — click to fold or unfold');
    h.classList.toggle('has-active',all.some(t=>t.classList.contains('active')));
    for(const v of kids){const t=byView.get(v);if(!t)continue;const child=foldOn()&&groupPrefs.workspace&&shown.includes(t);
     t.classList.toggle('bm-nav-child',child);t.classList.remove('bm-nav-parent');
@@ -230,44 +231,8 @@
   const group=active?.dataset.bmGroup;
   if(!active||active.dataset.view===lastRevealedView)return;
   lastRevealedView=active.dataset.view;
-  if(fly)closeFly();
  };
  const setSub=(k,on)=>{subPrefs[k]=!!on;try{localStorage.setItem(subKey,JSON.stringify(subPrefs))}catch(_){}syncGroups()};
- // 1C59d: the rail's group menu
- let fly=null,flyFor='';
- const flyItems=()=>fly?[...fly.querySelectorAll('button')]:[];
- const flyOutside=e=>{if(fly&&!fly.contains(e.target)&&!e.target.closest?.('.bm-nav-sub-head'))closeFly()};
- const flyKey=e=>{if(!fly)return;
-  if(e.key==='Escape'){e.preventDefault();const k=flyFor;closeFly();subHeads.get(k)?.focus();return}
-  if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Home'||e.key==='End'){e.preventDefault();const a=flyItems(),i=a.indexOf(document.activeElement);
-   const n=e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length;a[n]?.focus()}
-  if(e.key==='Tab'){closeFly()}};
- function closeFly(){if(!fly)return;const k=flyFor;fly.remove();fly=null;flyFor='';subHeads.get(k)?.classList.remove('fly-open');
-  document.removeEventListener('pointerdown',flyOutside,true);document.removeEventListener('keydown',flyKey,true);removeEventListener('resize',closeFly)}
- function openFly(k){
-  if(flyFor===k)return closeFly();closeFly();
-  const h=subHeads.get(k);if(!h)return;
-  const pages=navTree[k].map(v=>nav.querySelector(`:scope > .viewtab[data-view="${v}"]`)).filter(t=>t&&!t.hidden&&!t.classList.contains('bm-access-denied'));
-  fly=document.createElement('div');fly.className='bm-nav-fly';fly.dataset.sub=k;fly.setAttribute('role','menu');fly.setAttribute('aria-label',subNames[k]);
-  fly.style.setProperty('--nav',getComputedStyle(h).getPropertyValue('--nav')||'#2dd4bf');
-  const head=document.createElement('div');head.className='bm-fly-head';head.innerHTML='<span class="bm-fly-ico">'+subSvg[k]+'</span><b></b>';head.querySelector('b').textContent=subNames[k];fly.append(head);
-  for(const t of pages){
-   const b=document.createElement('button');b.type='button';b.className='bm-fly-item'+(t.classList.contains('active')?' active':'');b.setAttribute('role','menuitem');b.dataset.view=t.dataset.view;
-   b.style.setProperty('--nav',getComputedStyle(t).getPropertyValue('--nav')||'#2dd4bf');
-   b.innerHTML='<span class="bm-fly-ico">'+(t.querySelector('.bm-nav-ico')?.innerHTML||'')+'</span><span class="bm-fly-name"></span>';
-   b.querySelector('.bm-fly-name').textContent=t.querySelector('.bm-nav-text')?.textContent||t.dataset.view;
-   const badge=t.querySelector('.bm-queue-badge');const n=badge&&!badge.hidden&&getComputedStyle(badge).display!=='none'?badge.textContent.trim():'';
-   if(n&&n!=='0'){const s=document.createElement('span');s.className='bm-fly-badge';s.textContent=n;b.append(s)}
-   b.addEventListener('click',()=>{closeFly();t.click()});fly.append(b)}
-  const pin=document.createElement('button');pin.type='button';pin.className='bm-fly-pin';pin.setAttribute('role','menuitem');
-  pin.textContent=subPrefs[k]?'Fold — show only this tile':'Show its pages in the rail';
-  pin.addEventListener('click',()=>{const on=!subPrefs[k];closeFly();setSub(k,on)});fly.append(pin);
-  document.body.append(fly);flyFor=k;h.classList.add('fly-open');
-  const r=h.getBoundingClientRect();fly.style.left=Math.round(r.right+12)+'px';
-  fly.style.top=Math.round(Math.max(8,Math.min(r.top-6,innerHeight-fly.offsetHeight-8)))+'px';
-  document.addEventListener('pointerdown',flyOutside,true);document.addEventListener('keydown',flyKey,true);addEventListener('resize',closeFly);
-  (fly.querySelector('.bm-fly-item.active')||fly.querySelector('.bm-fly-item'))?.focus({preventScroll:true});
- }
  syncGroups();
  revealActiveGroup();
  const setViewState=()=>{
@@ -302,8 +267,7 @@
    requestAnimationFrame(()=>{scheduled=false;decorate();syncGroups();setViewState();revealActiveGroup()});
  });
  observer.observe(nav,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
- let treeWas=treeOn()+'|'+foldOn();const treeCheck=()=>{const t=treeOn()+'|'+foldOn();if(t!==treeWas){treeWas=t;closeFly();syncGroups()}};
- nav.addEventListener('scroll',()=>closeFly(),{passive:true});
+ let treeWas=treeOn()+'|'+foldOn();const treeCheck=()=>{const t=treeOn()+'|'+foldOn();if(t!==treeWas){treeWas=t;syncGroups()}};
  addEventListener('resize',treeCheck);new MutationObserver(treeCheck).observe(document.body,{attributes:true,attributeFilter:['class']});
  nav.addEventListener('click',e=>{
   if(e.target.closest('.viewtab[data-view]')){

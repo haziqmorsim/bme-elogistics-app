@@ -12,7 +12,7 @@ root.innerHTML='<div id="dlApp"></div>';
 const anchor=$('workOrderView')||$('requestView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#deliveryView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-delivery-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C60';let loading=null;
+const V='1C63';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -38,7 +38,7 @@ function show(){
  root.classList.remove('hide');
  load().then(()=>{if(mounted&&window.BMDeliveries.refresh)window.BMDeliveries.refresh();mounted=true}).catch(e=>{$('dlApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
  try{window.scrollTo({top:0});}catch(_){}
- try{history.replaceState(null,'','#delivery');}catch(_){}
+ try{if(!/^#delivery\//.test(location.hash))history.replaceState(null,'','#delivery');}catch(_){}
 }
 function hide(){root.classList.add('hide');document.body.classList.remove('bm-delivery-active');if(/^#delivery/.test(location.hash)){try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}}}
 document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-view]');if(!b||!nav.contains(b))return;
@@ -50,5 +50,10 @@ window.BMDeliveryView={show,hide,go};
 /* the Work Order and Request pages open the delivery of their trip */
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-wo-delivery],[data-trip-delivery]');if(!b)return;e.preventDefault();
  go(b.dataset.woDelivery!==undefined?{woNo:b.dataset.woDelivery}:{tripId:b.dataset.tripDelivery,woNo:b.dataset.woNo||''})});
-if(/^#delivery/.test(location.hash))setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},450);
+// 1C61: a link #delivery/<id> (Copy link, Share) opens that delivery — when the page loads, and when the link is pasted into a page already open
+window.addEventListener('hashchange',fromHash);
+function fromHash(){if(btn.hidden||btn.disabled)return;const m=/^#delivery\/([a-f0-9-]{36})$/i.exec(location.hash);if(m)go({id:m[1]});else if(/^#delivery/.test(location.hash))show()}
+// on load: after the hub has started (it opens Journey first), as the Approvals bell does with its links
+if(/^#delivery/.test(location.hash)){const ready=()=>setTimeout(fromHash,500);if(document.body.classList.contains('bm-boot-ready'))ready();
+ else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},300);setTimeout(()=>{clearInterval(t);if(root.classList.contains('hide'))fromHash()},12000)}}
 })();

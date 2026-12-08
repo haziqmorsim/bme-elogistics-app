@@ -222,6 +222,7 @@ def _summary(p):
             'items': t['items'], 'subtotal': t['subtotal'], 'sst': t['sst'], 'total': t['total'],
             'currency': (p.get('header') or {}).get('currency') or 'MYR',
             'issuedAt': p.get('issuedAt'), 'updatedAt': p.get('updatedAt'), 'updatedBy': p.get('updatedBy'),
+            'createdAt': p.get('createdAt'), 'createdBy': p.get('createdBy'),   # 1C63: the list says who made it
             'firstLine': ((p.get('lines') or [{}])[0].get('description') or '').split('\n')[0][:90],
             'source': p.get('source') or None, 'signed': bool(p.get('signedCopy')), 'reviews': _reviews(p)}
 
@@ -237,7 +238,7 @@ def _reviews(p):
 VENDOR_FIELDS = ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')
 INDEX_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_work_orders"
 # the snapshot keeps summaries: when _summary() gains a field the key changes, so no older copy is ever used
-INDEX_KEY = 'work_orders_index_1c56b'   # 1C52: summaries carry the reviews · 1C56: each supplier's items
+INDEX_KEY = 'work_orders_index_1c63'   # 1C52: summaries carry the reviews · 1C56: each supplier's items · 1C63: who created it
 
 
 ITEM_MEMORY = 30

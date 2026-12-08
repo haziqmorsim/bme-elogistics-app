@@ -29,6 +29,21 @@ const I={
  pin:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
  shield:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/></svg>',
  cube:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
+ share:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
+ more:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
+ map:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5z"/><path d="M9 4v13M15 6.5v13"/></svg>',
+ call:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+ chat:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.1z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>',
+ link:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+ left:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>',
+ right:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+ cal:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+ clipx:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.3 17a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/></svg>',
+ up:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>',
+ down2:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+ plus:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+ list:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
+ note:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8.5 12h7M8.5 15.5h5"/></svg>',
  edit:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
  copy:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
  trash:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
@@ -36,7 +51,7 @@ const I={
  cloud:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-8 6 6 0 0 1 11.3 1.5A3.3 3.3 0 0 1 17.5 18z"/><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/></svg>'
 };
 const TIME_LABELS=[['arrived','Arrived at factory'],['loaded','Loaded & secured'],['departed','Left the factory'],['siteArrived','Arrived at site'],['delivered','Unloaded / delivered']];
-let app=null,state={list:[],options:null,cur:null,dirty:false,filter:'',group:'all',sort:'new',tab:'',trips:[],orders:[],pending:0,busy:false};
+let app=null,state={list:[],options:null,cur:null,dirty:false,filter:'',group:'all',sort:'new',when:'any',tab:'',noteDraft:{},noteOpen:{},listEdit:null,trips:[],orders:[],pending:0,busy:false};
 
 // ── the server ──────────────────────────────────────────────────────────────────────────────────────────────────
 async function api(path,opts){
@@ -102,7 +117,7 @@ async function addFiles(step,files){
  for(const f of files){
   try{
    if(f.size>40*1024*1024)throw new Error('That file is too large');
-   const when=new Date(f.lastModified||Date.now()),stepName=(((state.options&&state.options.steps)||[]).find(x=>x.key===step)||{}).label||step;
+   const when=new Date(f.lastModified||Date.now()),stepName=stepLabel(state.cur,step);
    const blob=await shrink(f,[when.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),state.cur.no,stepName,
      state.cur.links&&state.cur.links.doNo?'DO '+state.cur.links.doNo:'',state.cur.links&&state.cur.links.projectNo||''].filter(Boolean).join('  ·  '));
    if(blob.size>8*1024*1024)throw new Error('A PDF must be under 8 MB');
@@ -134,31 +149,40 @@ function stats(){
  const missing=L.filter(x=>!OPEN(x)&&x.status!=='Cancelled'&&x.checklist&&x.checklist.done<x.checklist.total).length,mism=L.filter(x=>x.mismatch).length;
  const tile=(n,label,icon,cls)=>`<div class="dl-stat ${cls||''}"><i>${icon}</i><div><b>${n}</b><span>${label}</span></div></div>`;
  return `<div class="dl-stats">${tile(open,'On the way',I.truck,'')}${tile(done,'Delivered · 30 days',I.ok,'good')}${tile(missing,'Photos missing',I.cam,missing?'warn':'')}${tile(mism,'Not as ordered',I.warn,mism?'bad':'')}</div>`}
-const SORTS=[['new','Newest first'],['old','Oldest first'],['status','By status'],['photos','Photos missing first']];
+const SORTS=[['new','Newest'],['old','Oldest'],['status','Status'],['photos','Missing photos']];
 const ST_ORDER=['At site','On the way','Loaded','At factory','Planned','Delivered','Closed','Cancelled'];
 function sorted(rows){const k=state.sort||'new',d=x=>String(x.date||'')+String(x.no||'');
  const by={new:(a,b)=>d(b).localeCompare(d(a)),old:(a,b)=>d(a).localeCompare(d(b)),
   status:(a,b)=>ST_ORDER.indexOf(a.status)-ST_ORDER.indexOf(b.status)||d(b).localeCompare(d(a)),
   photos:(a,b)=>((b.checklist||{}).total-(b.checklist||{}).done)-((a.checklist||{}).total-(a.checklist||{}).done)||d(b).localeCompare(d(a))}[k];
  return rows.slice().sort(by)}
+const WHENS=[['any','Any date'],['today','Today'],['week','This week'],['month','This month'],['30','Last 30 days']];
+function inWhen(x){const k=state.when||'any';if(k==='any')return true;const d=String(x.date||'').slice(0,10);if(!d)return false;
+ const now=new Date(),iso=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`,today=iso(now);
+ if(k==='today')return d===today;
+ if(k==='week'){const m=new Date(now);m.setDate(now.getDate()-((now.getDay()+6)%7));return d>=iso(m)&&d<=today}
+ if(k==='month')return d.slice(0,7)===today.slice(0,7);
+ if(k==='30'){const m=new Date(now);m.setDate(now.getDate()-30);return d>=iso(m)}
+ return true}
 function visibleRows(){const q=state.filter.toLowerCase().trim(),g=state.group||'all',words=q?q.split(/\s+/):[];
- return sorted(state.list.filter(x=>inGroup(x,g)&&(!words.length||(t=>words.every(w=>t.includes(w)))([x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status].join(' ').toLowerCase()))))}
+ return sorted(state.list.filter(x=>inGroup(x,g)&&inWhen(x)&&(!words.length||(t=>words.every(w=>t.includes(w)))([x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status].join(' ').toLowerCase()))))}
 function paintList(){
  const g=state.group||'all';
  const rows=visibleRows();
- const count=k=>state.list.filter(x=>inGroup(x,k)).length;
+ const count=k=>state.list.filter(x=>inGroup(x,k)&&inWhen(x)).length;
  app.innerHTML=top()+stats()+`<section class="dl-panel dl-listpanel"><div class="dl-tools">
   <label class="dl-search">${I.search}<span class="sr">Search</span><input type="search" id="dlSearch" value="${esc(state.filter)}" placeholder="Search DL no., DO, project, plate, haulier, place" autocomplete="off"></label>
   <div class="dl-seg" role="tablist" aria-label="Show">${GROUPS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${g===k}" data-group="${k}">${l}<em>${count(k)}</em></button>`).join('')}</div>
-  <div class="dl-tools-end"><label class="dl-sort"><span class="sr">Sort</span><select id="dlSort">${SORTS.map(([k,l])=>`<option value="${k}"${(state.sort||'new')===k?' selected':''}>${l}</option>`).join('')}</select></label>
+  <div class="dl-tools-end"><label class="dl-sort dl-when"><span class="sr">Date</span><select id="dlWhen">${WHENS.map(([k,l])=>`<option value="${k}"${(state.when||'any')===k?' selected':''}>${l}</option>`).join('')}</select></label><label class="dl-sort"><span class="sr">Sort</span><select id="dlSort">${SORTS.map(([k,l])=>`<option value="${k}"${(state.sort||'new')===k?' selected':''}>${l}</option>`).join('')}</select></label>
   <button type="button" class="dl-icon-btn" data-act="csv" title="Download this list (CSV, opens in Excel)" aria-label="Download this list as CSV"${rows.length?'':' disabled'}>${I.down}</button></div></div>
   ${rows.length?`<div class="dl-table" role="table" aria-label="Deliveries"><div class="dl-row dl-row-head" role="row"><span role="columnheader">Delivery</span><span role="columnheader">Route</span><span role="columnheader">Vehicle</span><span role="columnheader">References</span><span role="columnheader">Photos</span><span role="columnheader">Status</span><span role="columnheader" class="c-act-h">Actions</span></div>${rows.map(card).join('')}</div>
-   <p class="dl-foot">${rows.length} of ${state.list.length} deliver${state.list.length===1?'y':'ies'}${state.filter?` · matching “${esc(state.filter)}”`:''}</p>`
-   :`<div class="dl-emptybox">${I.truck}<b>${state.list.length?'No delivery matches':'No deliveries yet'}</b><span>${state.list.length?'Try another word or show all.':'Start one when a lorry is booked — here, or with “Delivery & photos” on a Work Order or a Request.'}</span>${state.list.length?'':`<button type="button" class="dl-btn dl-primary" data-act="new">${I.plus}New delivery</button>`}</div>`}</section>`;
+   <p class="dl-foot">${rows.length} of ${state.list.length} deliver${state.list.length===1?'y':'ies'}${state.filter?` · matching “${esc(state.filter)}”`:''}${(state.when||'any')!=='any'?` · ${esc((WHENS.find(w=>w[0]===state.when)||[])[1]||'')}`:''}</p>`
+   :`<div class="dl-emptybox">${I.truck}<b>${state.list.length?'No delivery matches':'No deliveries yet'}</b><span>${state.list.length?'Try another word, another date, or show all.':'Start one when a lorry is booked — here, or with “Delivery & photos” on a Work Order or a Request.'}</span>${state.list.length?'':`<button type="button" class="dl-btn dl-primary" data-act="new">${I.plus}New delivery</button>`}</div>`}</section>`;
  paintPending();
 }
 function chip(status){const k={'Planned':'plan','At factory':'go','Loaded':'go','On the way':'go','At site':'go','Delivered':'done','Closed':'done','Cancelled':'off'}[status]||'plan';return `<span class="dl-chip dl-chip-${k}"><i></i>${esc(status)}</span>`}
 function ring(done,total){const c=2*Math.PI*9,k=total?done/total:0;return `<svg class="dl-ring${done===total&&total?' ok':''}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9" class="fg" stroke-dasharray="${(c*k).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 12 12)"/></svg>`}
+const hh=h=>{h=+h||0;return h>=10?Math.round(h):Math.round(h*10)/10};   // 1C61: 139.52 h → 140 h, 2.25 h → 2.3 h
 const doLabel=v=>!v?'':/^D\/?O\b/i.test(String(v))?String(v):'DO '+v;
 function fmtDate(d){if(!d)return '';const t=new Date(d+'T00:00:00');return isNaN(t)?d:t.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}
 function card(x){
@@ -166,12 +190,12 @@ function card(x){
  const refs=[doLabel(x.doNo),x.woNo,x.projectNo].filter(Boolean);
  // 1C60: a row (not one big button) so it can hold its own actions; the number is the keyboard way in
  return `<div class="dl-row dl-card" role="row" data-open="${esc(x.id)}">
-  <span class="c-no" role="cell"><button type="button" class="dl-open" data-open="${esc(x.id)}" aria-label="Open ${esc(x.no)}">${esc(x.no)}</button><small>${esc(fmtDate(x.date))}</small></span>
+  <span class="c-no" role="cell"><button type="button" class="dl-open" data-open="${esc(x.id)}" aria-label="Open ${esc(x.no)}">${esc(x.no)}</button><small>${esc(fmtDate(x.date))}</small>${x.createdBy||x.updatedBy?`<small class="dl-who" title="${esc(whoTitle(x))}">${whoShort(x).map(t=>`<span>${esc(t)}</span>`).join('')}</small>`:''}</span>
   <span class="c-route"><b>${esc(x.from||'—')}</b><small>${I.arrow}<span class="dl-ell">${esc(x.to||'—')}</span>${x.km!=null?`<em class="dl-km">· ${Math.round(x.km).toLocaleString('en-GB')} km</em>`:''}</small></span>
   <span class="c-veh">${x.plate?`<b class="dl-plate">${esc(x.plate)}</b>`:''}<small>${esc([x.type,x.haulier].filter(Boolean).join(' · ')||'Not recorded yet')}</small></span>
   <span class="c-ref">${refs.length?refs.map(r=>`<small>${esc(r)}</small>`).join(''):'<small class="dl-faint">—</small>'}</span>
-  <span class="c-ph">${ring(ck.done,ck.total)}<small>${ck.done}/${ck.total}</small>${x.pod?`<em class="dl-mini ok" title="Signed DO / POD kept">POD</em>`:''}</span>
-  <span class="c-st">${chip(x.status)}${x.mismatch?`<em class="dl-mini bad" title="${esc(x.mismatch)}">${I.warn}</em>`:''}${x.chargeableHours?`<em class="dl-mini warn" title="Waiting over the free hours">${x.chargeableHours} h</em>`:''}</span>
+  <span class="c-ph">${ring(ck.done,ck.total)}<small>${ck.done}/${ck.total}</small>${x.notes?`<em class="dl-mini note" title="${x.notes} note${x.notes>1?'s':''} on the photos">${I.note}${x.notes}</em>`:''}${x.pod?`<em class="dl-mini ok" title="Signed DO / POD kept">POD</em>`:''}</span>
+  <span class="c-st">${chip(x.status)}${x.mismatch?`<em class="dl-mini bad" title="${esc(x.mismatch)}">${I.warn}</em>`:''}${x.chargeableHours?`<em class="dl-mini warn" title="${x.chargeableHours} h of waiting over the free hours">${hh(x.chargeableHours)} h</em>`:''}</span>
   <span class="c-act" role="cell"><button type="button" class="dl-icon-btn" data-row="edit" data-id="${esc(x.id)}" title="Edit ${esc(x.no)}" aria-label="Edit ${esc(x.no)}">${I.edit}</button><button type="button" class="dl-icon-btn" data-row="dup" data-id="${esc(x.id)}" title="Duplicate — a new delivery with the same route, vehicle and links" aria-label="Duplicate ${esc(x.no)}">${I.copy}</button><button type="button" class="dl-icon-btn dl-danger" data-row="del" data-id="${esc(x.id)}" title="${x.photos?'Has photos — it can be cancelled, not deleted':'Delete '+esc(x.no)}" aria-label="Delete ${esc(x.no)}">${I.trash}</button></span></div>`;
 }
 // ── 1C60: actions from the list ─────────────────────────────────────────────────────────────────────────────────
@@ -203,9 +227,9 @@ async function duplicate(id){
  catch(e){toast(e.message,true)}
 }
 function downloadCsv(){
- const rows=visibleRows(),cols=[['DL no.','no'],['Date','date'],['Status','status'],['From','from'],['To','to'],['km','km'],['Vehicle type','type'],['Plate','plate'],['Haulier','haulier'],['DO','doNo'],['Work order','woNo'],['Project','projectNo'],['Request','tripLabel'],['Photo steps done','ck'],['Waiting over free hours (h)','chargeableHours'],['Not as ordered','mismatch']];
+ const rows=visibleRows(),cols=[['DL no.','no'],['Date','date'],['Status','status'],['From','from'],['To','to'],['km','km'],['Vehicle type','type'],['Plate','plate'],['Haulier','haulier'],['DO','doNo'],['Work order','woNo'],['Project','projectNo'],['Request','tripLabel'],['Photo steps done','ck'],['Waiting over free hours (h)','chargeableHours'],['Not as ordered','mismatch'],['Notes on photos','notes'],['Created by','createdBy'],['Created','createdAt'],['Last change by','updatedBy'],['Last change','updatedAt']];
  const cell=v=>{v=v==null?'':String(v);if(/^[=+\-@]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const out=[cols.map(c=>c[0]).join(',')].concat(rows.map(x=>cols.map(([,k])=>cell(k==='ck'?`${(x.checklist||{}).done||0}/${(x.checklist||{}).total||0}`:k==='km'&&x.km!=null?Math.round(x.km):x[k])).join(',')));
+ const out=[cols.map(c=>c[0]).join(',')].concat(rows.map(x=>cols.map(([,k])=>cell(k==='ck'?`${(x.checklist||{}).done||0}/${(x.checklist||{}).total||0}`:k==='km'&&x.km!=null?Math.round(x.km):(k==='createdAt'||k==='updatedAt')&&x[k]?new Date(x[k]).toLocaleString('en-GB'):x[k])).join(',')));
  const blob=new Blob(['\ufeff'+out.join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');
  a.href=URL.createObjectURL(blob);a.download='deliveries-'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
  toast(rows.length+' deliver'+(rows.length===1?'y':'ies')+' downloaded')}
@@ -219,7 +243,8 @@ function blank(from){
   from:from&&from.from||'',to:from&&from.to||'',ordered:from&&from.ordered||'',cargo:from&&from.cargo||''});
 }
 async function open(id){
- try{const j=await api('/api/deliveries/'+id);state.options=j.options||state.options;state.cur=merge(j.delivery);state.full=null;state.dirty=false;state.tab='photos';paintEditor();loadLinks()}
+ try{await flushNotes();state.noteDraft={};state.noteOpen={};state.listEdit=null;const j=await api('/api/deliveries/'+id);state.options=j.options||state.options;state.cur=merge(j.delivery);state.full=null;state.dirty=false;state.tab='photos';paintEditor();loadLinks();
+  try{history.replaceState(null,'','#delivery/'+id)}catch(_){}}
  catch(e){toast(e.message,true)}
 }
 async function loadLinks(){
@@ -245,11 +270,13 @@ function readForm(){
  return d;
 }
 async function save(quiet){
- if(state.busy)return;state.busy=true;const d=readForm();
+ if(state.busy)return;await flushNotes();if(state.busy)return;state.busy=true;const d=readForm();
  const body={id:d.id||undefined,updatedAt:d.updatedAt,date:d.date,from:d.from,to:d.to,cargo:d.cargo,ordered:d.ordered,notes:d.notes,links:d.links,vehicle:d.vehicle,times:d.times,freeHours:d.freeHours,fromGeo:d.fromGeo||null,toGeo:d.toGeo||null,route:d.route?slimRoute(d.route):null};
+ if(d.steps&&d.steps.length)body.steps=d.steps;
+ const drafts=Object.keys(state.noteDraft);if(d.id&&drafts.length){body.stepNotes={};for(const k of drafts)body.stepNotes[k]=state.noteDraft[k]}
  if(['Closed','Cancelled'].includes(d.status)||state.statusTouched)body.status=d.status;
  const first=!d.id;
- try{const j=await post('/api/deliveries',body);state.cur=merge(j.delivery);state.dirty=false;state.statusTouched=false;
+ try{const j=await post('/api/deliveries',body);state.cur=merge(j.delivery);try{if(location.hash!=='#delivery/'+state.cur.id)history.replaceState(null,'','#delivery/'+state.cur.id)}catch(_){}state.dirty=false;state.statusTouched=false;if(body.stepNotes)for(const k of Object.keys(body.stepNotes))if(state.noteDraft[k]===body.stepNotes[k])delete state.noteDraft[k];
   if(!quiet)toast(first?'Delivery '+state.cur.no+' created':'Saved');if(first&&!quiet)state.tab='photos';paintEditor()}
  catch(e){toast(e.message,true)}finally{state.busy=false}
 }
@@ -260,21 +287,30 @@ function stepper(d){
  const hm=v=>v?new Date(v).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
  return `<ol class="dl-stepper${off?' off':''}" aria-label="Progress">${STAGES.map(([name,k,icon],i)=>{const st=off?'':i<cur?'done':i===cur?'now':'';const t=k&&(d.times||{})[k];
   const eta=k==='siteArrived'&&!t?etaOf(d):null;
-  return `<li class="${st}"><i>${i<cur&&!off?I.ok:icon}</i><b>${name}</b><small>${t?esc(hm(t)):eta?'ETA '+esc(hm(eta)):(i===0&&d.date?esc(fmtDate(d.date)):'')}</small></li>`}).join('')}</ol>`}
+  return `<li class="${st}" data-stage-go="${esc(name)}" role="button" tabindex="0" title="Photos and files — ${esc(name)}${t&&(d.timesBy||{})[k]?' · time by '+esc(d.timesBy[k].by):''}"><i>${i<cur&&!off?I.ok:icon}</i><b>${name}</b><small>${t?esc(hm(t)):eta?'ETA '+esc(hm(eta)):(i===0&&d.date?esc(fmtDate(d.date)):'')}</small></li>`}).join('')}</ol>`}
 function tabs(d){const ck=d.checklist||{done:0,total:8};const t=state.tab||(d.id?'photos':'details');
- const T=[['photos','Photos',`<em class="${ck.done===ck.total&&ck.total?'ok':''}">${ck.done}/${ck.total}</em>`],['details','Trip & vehicle',d.mismatch?`<em class="bad">!</em>`:''],
-  ['times','Times',d.waiting&&d.waiting.chargeableHours?`<em class="warn">${d.waiting.chargeableHours} h</em>`:''],['load','Load',d.load&&d.load.summary&&d.load.summary.label?`<em>3D</em>`:''],['notes','Notes','']];
- return `<nav class="dl-tabs" role="tablist" aria-label="Delivery">${T.map(([k,l,b])=>`<button type="button" role="tab" id="dlTab_${k}" aria-controls="dlPanel_${k}" aria-selected="${t===k}" data-tab="${k}">${l}${b}</button>`).join('')}</nav>`}
+ const T=[['photos','Photos','Photos',I.cam,`<em class="${ck.done===ck.total&&ck.total?'ok':''}">${ck.done}/${ck.total}</em>`],['details','Trip & vehicle','Trip',I.truck,d.mismatch?`<em class="bad">!</em>`:''],
+  ['times','Times','Times',I.clock,d.waiting&&d.waiting.chargeableHours?`<em class="warn" title="${d.waiting.chargeableHours} h of waiting a haulier may charge">${hh(d.waiting.chargeableHours)} h</em>`:''],['load','Load','Load',I.cube,d.load&&d.load.summary&&d.load.summary.label?`<em>3D</em>`:''],['notes','Notes','Notes',I.file,'']];
+ // 1C61: a short name and an icon for the phone, where the five tabs share the width
+ return `<nav class="dl-tabs" role="tablist" aria-label="Delivery">${T.map(([k,l,sh,ic,b])=>`<button type="button" role="tab" id="dlTab_${k}" aria-controls="dlPanel_${k}" aria-selected="${t===k}" data-tab="${k}"><span class="dl-tab-ico">${ic}</span><span class="dl-tab-l">${l}</span><span class="dl-tab-s">${sh}</span>${b}</button>`).join('')}</nav>`}
 function panel(k,html){const t=state.tab||(state.cur.id?'photos':'details');return `<section class="dl-tabpanel" role="tabpanel" id="dlPanel_${k}" aria-labelledby="dlTab_${k}" ${t===k?'':'hidden'}>${html}</section>`}
 function paintEditor(){
  const d=state.cur,v=d.vehicle||{},L=d.links||{},o=state.options||{steps:[],vehicleTypes:[],statuses:[]};
  if(!d.id&&!state.tab)state.tab='details';
  const route=[d.from,d.to].filter(Boolean).join(' → ');
  app.innerHTML=`<header class="dl-head"><button type="button" class="dl-icon-btn" data-act="back" aria-label="Back to all deliveries" title="All deliveries">${I.back}</button>
-  <div class="dl-head-title"><div class="dl-head-line"><h2>${esc(d.no||'New delivery')}</h2>${d.no?chip(d.status):''}</div><p>${esc(route||'Fill in the trip, then take the photos')}</p></div>
+  <div class="dl-head-title"><div class="dl-head-line"><h2>${esc(d.no||'New delivery')}</h2>${d.no?chip(d.status):''}</div><p>${esc(route||'Fill in the trip, then take the photos')}</p>${whoLine(d)}</div>
   <div class="dl-head-act"><span class="dl-pending" id="dlPending" hidden>${I.cloud}<span></span></span>
-   ${d.id?`<button type="button" class="dl-btn dl-hide-sm" data-act="print">${I.print}<span>Report</span></button>`:''}
-   <button type="button" class="dl-btn dl-primary" data-act="save">${I.ok}<span>${d.id?'Save':'Create delivery'}</span></button></div></header>
+   ${d.id?`<button type="button" class="dl-btn dl-share" data-act="share" title="Send a summary — WhatsApp, e-mail…">${I.share}<span>Share</span></button>
+   <span class="dl-menu-wrap"><button type="button" class="dl-icon-btn" data-act="menu" aria-haspopup="menu" aria-expanded="false" aria-label="More actions" title="More">${I.more}</button>
+    <div class="dl-menu" role="menu" hidden>
+     <button type="button" role="menuitem" data-act="share" class="dl-only-sm">${I.share}<span>Share<small>A summary for WhatsApp, Teams or e-mail</small></span></button>
+     <button type="button" role="menuitem" data-act="print">${I.print}<span>Report<small>Print or save as PDF, with the photos</small></span></button>
+     <button type="button" role="menuitem" data-act="dup">${I.copy}<span>Duplicate<small>Same route, vehicle and links — new date</small></span></button>
+     <button type="button" role="menuitem" data-act="maps">${I.map}<span>Directions<small>Open the route in Google Maps</small></span></button>
+     <button type="button" role="menuitem" data-act="copylink">${I.link}<span>Copy link<small>Opens this delivery for a colleague</small></span></button>
+    </div></span>`:''}
+   <button type="button" class="dl-btn dl-primary" data-act="save" title="Save (Ctrl S)">${I.ok}<span>${d.id?'Save':'Create delivery'}</span></button></div></header>
  ${d.id?stepper(d):''}
  <div class="dl-banners" id="dlBanners"></div>
  ${tabs(d)}
@@ -282,7 +318,8 @@ function paintEditor(){
    <div class="dl-steps" id="dlSteps"></div></div>`)}
  ${panel('details',`<div class="dl-panel dl-routepanel"><div class="dl-panel-head"><div><h3>Route</h3><p>Pick the places from the suggestions — the road distance and the driving time are worked out for you.</p></div></div>
   <div class="dl-fields">${field('dlFrom','From',d.from,'placeholder="Factory / pick-up — town, estate, port, postcode" data-place="from"')}${field('dlTo','To',d.to,'placeholder="Site / delivery address" data-place="to"')}</div>
-  <div class="dl-routebox" data-routebox></div><div class="dl-eta" id="dlEta"></div></div>
+  <div class="dl-routebox" data-routebox></div><div class="dl-eta" id="dlEta"></div>
+  <a class="dl-link-btn" id="dlMaps" href="#" target="_blank" rel="noopener" hidden>${I.map}<span>Open in Google Maps</span></a></div>
  <div class="dl-two">
   <div class="dl-panel"><div class="dl-panel-head"><h3>Trip</h3></div><div class="dl-fields">
    ${field('dlDate','Date',d.date,'type="date"')}
@@ -303,17 +340,96 @@ function paintEditor(){
    ${field('dlHaulier','Haulier',v.haulier,'placeholder="Transport company"')}
    ${field('dlDriver','Driver',v.driver,'placeholder="Name"')}
    ${field('dlPhone','Driver phone',v.phone,'type="tel" inputmode="tel" placeholder="012-345 6789"')}
+   <div class="dl-contact" id="dlContact" hidden><a class="dl-link-btn" data-c="tel" href="#">${I.call}<span>Call</span></a><a class="dl-link-btn wa" data-c="wa" href="#" target="_blank" rel="noopener">${I.chat}<span>WhatsApp</span></a></div>
   </div><p class="dl-note">${I.shield}No identity-card numbers — the plate, the haulier and the driver's name and phone are enough.</p></div></div>`)}
  ${panel('times',`<div class="dl-two dl-two-times"><div class="dl-panel"><div class="dl-panel-head"><div><h3>Times</h3><p>Filled from the photos when empty — or press Now.</p></div></div>
-   <ol class="dl-timeline">${TIME_LABELS.map(([k,l],i)=>`<li><i>${i+1}</i><label class="dl-f"><span>${l}</span><span class="dl-time-row"><input id="dlT_${k}" type="datetime-local" value="${esc((d.times||{})[k]||'')}"><button type="button" class="dl-btn dl-small" data-now="${k}">Now</button></span></label></li>`).join('')}</ol></div>
+   <ol class="dl-timeline">${TIME_LABELS.map(([k,l],i)=>`<li><i>${i+1}</i><label class="dl-f"><span>${l}${whoTime(d,k)}</span><span class="dl-time-row"><input id="dlT_${k}" type="datetime-local" value="${esc((d.times||{})[k]||'')}"><button type="button" class="dl-btn dl-small" data-now="${k}">Now</button></span></label></li>`).join('')}</ol><div id="dlTimeWarn" class="dl-time-warn" role="status"></div></div>
   <div class="dl-panel"><div class="dl-panel-head"><div><h3>Waiting</h3><p>Worked out from the times, not from the haulier's claim.</p></div></div>
-   <div id="dlWaiting" class="dl-waiting"></div>${field('dlFree','Free hours at each place',d.freeHours==null?3:d.freeHours,'inputmode="decimal"')}</div></div>`)}
+   <div id="dlWaiting" class="dl-waiting"></div>${field('dlFree','Free hours at each place',d.freeHours==null?3:d.freeHours,'inputmode="decimal"')}
+   <h4 class="dl-sub">The trip in hours</h4><div id="dlSpans" class="dl-spans"></div></div></div>`)}
  ${panel('load',loadPanel(d))}
  ${panel('notes',`<div class="dl-panel"><div class="dl-panel-head"><h3>Notes</h3></div><textarea id="dlNotes" rows="4" placeholder="Anything to remember about this trip">${esc(d.notes||'')}</textarea>
   ${d.history&&d.history.length?`<h4 class="dl-sub">History</h4><ul class="dl-hist">${d.history.slice().reverse().slice(0,30).map(h=>`<li><time>${esc(String(h.at||'').replace('T',' ').slice(0,16))}</time><span>${esc(h.what)}</span><small>${esc(h.by)}</small></li>`).join('')}</ul>`:''}
   ${d.id?`<div class="dl-danger-zone">${d.status==='Cancelled'?`<span>This delivery is cancelled. Choose another status above to bring it back.</span>`:(d.photos||[]).length?`<span>It has photos, so it is kept — cancelling marks it Cancelled.</span><button type="button" class="dl-btn dl-danger" data-act="delete">${I.trash}Cancel this delivery</button>`:`<button type="button" class="dl-btn dl-danger" data-act="delete">${I.trash}Delete this delivery</button>`}</div>`:''}</div>`)}`;
- paintPhotos();paintTimes();paintChecks();paintBanners();paintPending();fillLists();attachPlaces();
+ paintPhotos();paintTimes();paintChecks();paintBanners();paintPending();fillLists();attachPlaces();paintMaps();paintContact();
 }
+// ── 1C61: share, directions, the driver, the photo viewer, the ⋯ menu ─────────────────────────────────────────────
+function mapsUrl(){const d=state.cur;if(!d)return '';const from=val('#dlFrom')||d.from,to=val('#dlTo')||d.to;
+ const pt=(g,n)=>g&&g.lat!=null&&g.lon!=null&&(!n||n===g.name)?g.lat+','+g.lon:n;const o=pt(d.fromGeo,from),t=pt(d.toGeo,to);if(!o||!t)return '';
+ return 'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(o)+'&destination='+encodeURIComponent(t)+'&travelmode=driving'}
+function paintMaps(){const a=$('#dlMaps',app);if(!a)return;const u=mapsUrl();a.hidden=!u;if(u)a.href=u}
+function waNumber(p){let d=String(p||'').replace(/[^\d+]/g,'');if(!d)return '';if(d.startsWith('+'))d=d.slice(1);else if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='6'+d;return /^\d{9,15}$/.test(d)?d:''}
+function paintContact(){const box=$('#dlContact',app);if(!box)return;const n=waNumber(val('#dlPhone'));box.hidden=!n;if(!n)return;
+ const d=state.cur,who=val('#dlDriver'),route=[val('#dlFrom'),val('#dlTo')].filter(Boolean).join(' → ');
+ box.querySelector('[data-c="tel"]').href='tel:+'+n;
+ box.querySelector('[data-c="wa"]').href='https://wa.me/'+n+'?text='+encodeURIComponent(`Hello${who?' '+who:''}, about ${d.no?'delivery '+d.no:'the delivery'}${route?' ('+route+')':''}: `)}
+const deepLink=id=>location.origin+location.pathname+'#delivery/'+id;
+const when=v=>new Date(v).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+function summaryText(){
+ const d=state.cur,v=d.vehicle||{},L=d.links||{},g=(sel,old)=>$(sel,app)?val(sel):(old||''),out=[];
+ out.push(`Delivery ${d.no} · ${d.status}`);
+ const from=g('#dlFrom',d.from),to=g('#dlTo',d.to),r=d.route||state.full;
+ if(from||to)out.push(`${from||'?'} → ${to||'?'}${r&&r.km!=null?` (${Math.round(r.km)} km${r.lorryMin?', about '+dur(r.lorryMin)+' by lorry':''})`:''}`);
+ const date=g('#dlDate',d.date);if(date)out.push('Date: '+fmtDate(date));
+ const ft=g('#dlFeet',v.feet),tn=g('#dlTonnes',v.tonnes);
+ const veh=[[g('#dlType',v.type),ft?ft+'ft':'',tn?tn+'T':''].filter(Boolean).join(' '),g('#dlPlate',v.plate),g('#dlHaulier',v.haulier)].filter(Boolean).join(' · ');if(veh)out.push('Vehicle: '+veh);
+ const drv=[g('#dlDriver',v.driver),g('#dlPhone',v.phone)].filter(Boolean).join(' · ');if(drv)out.push('Driver: '+drv);
+ const dn=g('#dlDo',L.doNo);const refs=[dn?doLabel(dn):'',g('#dlProject',L.projectNo),g('#dlWo',L.woNo)].filter(Boolean).join(' · ');if(refs)out.push(refs);
+ const t=liveTimes(),tl=TIME_LABELS.filter(([k])=>t[k]).map(([k,l])=>l+' '+when(t[k]));if(tl.length)out.push('Times: '+tl.join(' · '));
+ const eta=!t.siteArrived&&etaOf(Object.assign({},d,{times:t}));if(eta)out.push('Expected at site: '+when(eta));
+ const ck=d.checklist;if(ck&&ck.total)out.push(`Photos: ${ck.done} of ${ck.total} required`);
+ if(d.mismatch)out.push('Note: '+d.mismatch);
+ const steps=stepsOf(d),sn=steps.map(s=>[s.label,noteText(d,s.key)]).filter(x=>x[1]&&x[1].trim());
+ if(sn.length){out.push('Notes:');for(const [l,t] of sn)out.push('• '+l+': '+t.replace(/\s*\n+\s*/g,' / ').slice(0,200))}
+ out.push(deepLink(d.id));return out.join('\n')}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(_){}
+ try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(_){return false}}
+function showText(title,t){const m=document.createElement('div');m.className='dl-ask';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',title);
+ m.innerHTML=`<div class="dl-ask-box"><h3>${esc(title)}</h3><p>Copy it from here:</p><textarea class="dl-copybox" rows="9" readonly>${esc(t)}</textarea><div class="dl-ask-btns"><button type="button" class="dl-btn dl-primary" data-a="ok">Done</button></div></div>`;
+ const done=()=>{m.remove();document.removeEventListener('keydown',k,true)},k=e=>{if(e.key==='Escape'){e.preventDefault();done()}};
+ m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-a]'))done()});document.addEventListener('keydown',k,true);app.append(m);const ta=m.querySelector('textarea');ta.focus();ta.select()}
+async function share(){const text=summaryText(),title='Delivery '+state.cur.no;
+ if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title,text});return}catch(e){if(e&&e.name==='AbortError')return}}
+ if(await copyText(text))toast('Summary copied — paste it in WhatsApp, Teams or an e-mail');else showText(title,text)}
+let menuOff=null;
+function closeMenu(){const m=$('.dl-menu:not([hidden])',app);if(m){m.hidden=true;m.parentElement.querySelector('[data-act="menu"]')?.setAttribute('aria-expanded','false')}if(menuOff){document.removeEventListener('pointerdown',menuOff,true);document.removeEventListener('keydown',menuKey,true);menuOff=null}}
+const menuItems=m=>[...m.querySelectorAll('[role=menuitem]')].filter(x=>x.offsetParent!==null);
+function menuKey(e){const m=$('.dl-menu:not([hidden])',app);if(!m)return;const items=menuItems(m),i=items.indexOf(document.activeElement);
+ if(e.key==='Escape'){e.preventDefault();const b=m.parentElement.querySelector('[data-act="menu"]');closeMenu();b&&b.focus()}
+ else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus()}
+ else if(e.key==='Tab')closeMenu()}
+function openMenu(btn){const m=btn.parentElement.querySelector('.dl-menu');if(!m)return;if(!m.hidden)return closeMenu();closeMenu();m.hidden=false;btn.setAttribute('aria-expanded','true');
+ menuOff=e=>{if(!m.contains(e.target)&&!btn.contains(e.target))closeMenu()};document.addEventListener('pointerdown',menuOff,true);document.addEventListener('keydown',menuKey,true);
+ menuItems(m)[0]?.focus()}
+function viewer(photoId){
+ const d=state.cur,steps=stepsOf(d),order=steps.map(s=>s.key),label=k=>(steps.find(s=>s.key===k)||{}).label||k;
+ const all=(d.photos||[]).slice().sort((a,b)=>(order.indexOf(a.step)-order.indexOf(b.step))||String(a.takenAt||'').localeCompare(String(b.takenAt||'')));
+ let i=all.findIndex(p=>p.id===photoId);if(i<0)return;const was=document.activeElement;
+ const m=document.createElement('div');m.className='dl-viewer';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label','Photos of '+(d.no||'the delivery'));
+ const draw=()=>{const p=all[i],src='/api/deliveries/'+d.id+'/photo/'+p.id,pdf=p.type==='application/pdf';
+  const ai=p.ai&&(p.ai.plate||p.ai.doNumber)?' · AI read '+[p.ai.plate,p.ai.doNumber?'DO '+p.ai.doNumber:''].filter(Boolean).join(' · '):'';
+  m.innerHTML=`<div class="dl-v-top"><span><b>${esc(label(p.step))}</b><small>${esc(p.takenAt?when(p.takenAt):'')}${p.by?' · added by '+esc(p.by):''}${esc(ai)} · ${i+1} of ${all.length}</small></span>
+   <a class="dl-v-btn" href="${src}" target="_blank" rel="noopener" title="Open the original" aria-label="Open the original">${I.link}</a><button type="button" class="dl-v-btn" data-v="x" aria-label="Close" title="Close (Esc)">${I.x}</button></div>
+   <div class="dl-v-stage">${pdf?`<a class="dl-v-pdf" href="${src}" target="_blank" rel="noopener">${I.file}<b>Open the PDF</b></a>`:`<img src="${src}" alt="${esc(label(p.step))}">`}</div>
+   ${noteText(d,p.step)?`<p class="dl-v-note">${I.note}<span><b>Note</b> ${esc(noteText(d,p.step))}</span></p>`:''}
+   ${all.length>1?`<button type="button" class="dl-v-nav prev" data-v="p" aria-label="Previous photo">${I.left}</button><button type="button" class="dl-v-nav next" data-v="n" aria-label="Next photo">${I.right}</button>
+   <div class="dl-v-strip">${all.map((q,j)=>`<button type="button" data-vi="${j}" class="${j===i?'on':''}" aria-label="Photo ${j+1}: ${esc(label(q.step))}"><img src="/api/deliveries/${d.id}/photo/${q.id}?thumb=1" alt=""></button>`).join('')}</div>`:''}`;
+  m.querySelector('.dl-v-strip .on')?.scrollIntoView({inline:'center',block:'nearest'})};
+ const go=n=>{i=(i+n+all.length)%all.length;draw()};
+ const close=()=>{m.remove();document.removeEventListener('keydown',key,true);document.body.classList.remove('dl-v-open');try{was&&was.focus()}catch(_){}};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();close()}else if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}else if(e.key==='ArrowRight'){e.preventDefault();go(1)}};
+ m.addEventListener('click',e=>{const b=e.target.closest('[data-v],[data-vi]');if(b){if(b.dataset.vi!=null){i=+b.dataset.vi;draw();return}const v=b.dataset.v;if(v==='x')close();else go(v==='n'?1:-1);return}
+  if(e.target===m||e.target.classList.contains('dl-v-stage'))close()});
+ let x0=null;m.addEventListener('pointerdown',e=>{if(e.target.closest('.dl-v-stage'))x0=e.clientX});m.addEventListener('pointerup',e=>{if(x0==null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>50)go(dx<0?1:-1)});
+ document.addEventListener('keydown',key,true);document.body.classList.add('dl-v-open');document.body.append(m);draw();m.querySelector('[data-v="x"]').focus()}
+async function leaveEditor(){const c=state.cur;if(!c)return true;await flushNotes();
+ if(state.listEdit){if((await ask({title:'Leave without saving the list?',body:'The changes to the list of photos are not saved yet.',ok:'Leave',no:'Stay',icon:I.list}))!=='ok')return false;state.listEdit=null}
+ if(Object.keys(state.noteDraft).length&&c.id){await save(true);if(Object.keys(state.noteDraft).length)return (await ask({title:'A note was not saved',body:'Stay and try again, or leave without it.',ok:'Leave',no:'Stay',icon:I.note}))==='ok'}
+ if(c.id){if(state.dirty)await save(true);return !state.dirty}
+ if(!state.dirty)return true;
+ const v=await ask({title:'Create this delivery?',body:'It has not been saved yet. Create it now, or leave without it.',ok:'Create it',alt:'Discard',no:'Keep editing',icon:I.ok});
+ if(v==='ok'){await save(true);return !!(state.cur&&state.cur.id)}
+ return v==='alt'}
 // ── the route: places like a map app, the road distance and the driving time (bm_places.js, the same as Request) ──
 const PL=()=>window.BMPlaces||null;
 function slimRoute(r){return r?Object.assign({},r,{line:undefined,legs:r.legs?r.legs.map(l=>({mode:l.mode,km:l.km})):undefined}):null}
@@ -343,6 +459,7 @@ async function updateRoute(keep){
  if(d.id&&!keep&&JSON.stringify(d.route)!==old&&!r.estimated)save(true);       // keep the distance with the delivery
 }
 function paintRoute(){
+ paintMaps();
  const P=PL(),box=$('[data-routebox]',app),d=state.cur;if(!box||!P||!d)return;
  if(d.fromGeo&&d.toGeo){const r=state.full||(d.route?Object.assign({},d.route):null);box.innerHTML=P.routeCard(r,d.fromGeo,d.toGeo,{w:900,h:360,dark:P.isDark(box)});const c=box.querySelector('.bmp-card');if(c&&P.isDark(box))c.classList.add('dark');P.fit(box)}
  else{const miss=[!d.fromGeo&&'From',!d.toGeo&&'To'].filter(Boolean).join(' and ');
@@ -393,38 +510,161 @@ function refreshHead(){const d=state.cur;if(!d||!app.querySelector('.dl-head'))r
  paintBanners()}
 function paintBanners(){
  const d=state.cur,el=$('#dlBanners',app);if(!el)return;const out=[];
- if(d.mismatch)out.push(`<div class="dl-banner bad">${I.warn}<div><b>Not the vehicle ordered</b><span>${esc(d.mismatch)}. Check it before the haulier's invoice is paid at the ordered rate.</span></div></div>`);
- const ck=d.checklist;if(['Delivered','Closed'].includes(d.status)&&ck&&ck.missing&&ck.missing.length)out.push(`<div class="dl-banner warn">${I.cam}<div><b>Delivered, ${ck.missing.length} photo${ck.missing.length>1?'s':''} missing</b><span>${esc(ck.missing.join(' · '))}</span></div></div>`);
+ // 1C61: on a phone a banner is one line; a tap shows the rest
+ const b=(cls,icon,title,body,go)=>`<div class="dl-banner ${cls}" data-banner tabindex="0" role="button" aria-expanded="false">${icon}<div><b>${title}</b><span>${body}</span></div>${go?`<button type="button" class="dl-banner-go" data-tab="${go}">Open</button>`:''}<i class="dl-banner-more" aria-hidden="true">${I.right}</i></div>`;
+ if(d.mismatch)out.push(b('bad',I.warn,'Not the vehicle ordered',`${esc(d.mismatch)}. Check it before the haulier's invoice is paid at the ordered rate.`,'details'));
+ const ck=d.checklist;if(['Delivered','Closed'].includes(d.status)&&ck&&ck.missing&&ck.missing.length)out.push(b('warn',I.cam,`Delivered, ${ck.missing.length} photo${ck.missing.length>1?'s':''} missing`,esc(ck.missing.join(' · ')),'photos'));
  el.innerHTML=out.join('');
 }
 function paintChecks(){const el=$('#dlChecks',app);if(!el)return;const ck=state.cur.checklist||{done:0,total:8};
  el.innerHTML=`${ring(ck.done,ck.total)}<span><b>${ck.done} of ${ck.total}</b> required</span>`}
 function paintTimes(){
  const d=state.cur;for(const [k] of TIME_LABELS){const el=$('#dlT_'+k,app);if(el&&document.activeElement!==el)el.value=(d.times||{})[k]||''}
- paintEta();
+ paintEta();paintTimeChecks();
  const w=d.waiting,el=$('#dlWaiting',app);if(!el)return;
  if(!w||(w.factoryHours==null&&w.siteHours==null)){el.innerHTML=`<div class="dl-emptybox small">${I.clock}<span>Shown when the arrival and leaving times are in.</span></div>`;return}
  const part=(label,h,over)=>h==null?'':`<div class="dl-wait${over?' over':''}"><span>${label}</span><b>${h} h</b><em>${over?over+' h over':'within the free hours'}</em></div>`;
  el.innerHTML=part('At the factory',w.factoryHours,w.factoryOver)+part('At the site',w.siteHours,w.siteOver)+(w.chargeableHours?`<div class="dl-wait total"><span>Waiting a haulier may charge</span><b>${w.chargeableHours} h</b></div>`:'');
 }
+// 1C61: the times in order, and how long each part of the trip took (worked out as you type)
+function liveTimes(){const t={};for(const [k] of TIME_LABELS){const el=$('#dlT_'+k,app);t[k]=el?el.value:((state.cur.times||{})[k]||'')}return t}
+const hrs=ms=>Math.round(ms/36e5*10)/10;
+function fmtH(h){if(h==null)return '—';if(h<1)return Math.round(h*60)+' min';return (Math.round(h*10)/10)+' h'}
+function paintTimeChecks(){
+ const t=liveTimes(),warn=$('#dlTimeWarn',app),spans=$('#dlSpans',app);
+ const msgs=[];let prev=null;
+ for(const [k,l] of TIME_LABELS){const v=t[k];if(!v)continue;const ms=Date.parse(v);if(isNaN(ms))continue;
+  if(prev&&ms<prev.ms)msgs.push(`<b>${esc(l)}</b> is before <b>${esc(prev.l)}</b>`);
+  if(ms>Date.now()+3600e3)msgs.push(`<b>${esc(l)}</b> is in the future`);
+  prev={ms,l}}
+ if(warn)warn.innerHTML=msgs.length?`${I.warn}<span>Check the times: ${msgs.join(' · ')}.</span>`:'';
+ if(!spans)return;
+ const at=k=>t[k]?Date.parse(t[k]):NaN,gap=(a,b)=>{const x=at(a),y=at(b);return isNaN(x)||isNaN(y)||y<x?null:hrs(y-x)};
+ const r=state.cur.route||state.full,plan=r&&r.lorryMin!=null?Math.round(r.lorryMin/6)/10:null;
+ const parts=[['At the factory',gap('arrived','departed'),'f'],['On the road',gap('departed','siteArrived'),'r'],['At the site',gap('siteArrived','delivered'),'s']];
+ const total=gap('arrived','delivered');const sum=parts.reduce((a,p)=>a+(p[1]||0),0);
+ if(!parts.some(p=>p[1]!=null)){spans.innerHTML=`<p class="dl-faint">Shown when two times in a row are in — e.g. arrived and left the factory.</p>`;return}
+ const road=parts[1][1];
+ spans.innerHTML=`<div class="dl-span-bar" aria-hidden="true">${parts.filter(p=>p[1]).map(p=>`<i class="${p[2]}" style="flex:${Math.max(p[1],sum*0.04)}"></i>`).join('')}</div>
+  <ul class="dl-span-list">${parts.map(p=>`<li class="${p[2]}"><i></i><span>${p[0]}</span><b>${fmtH(p[1])}</b>${p[2]==='r'&&road!=null&&plan!=null?`<em class="${road>plan*1.5?'slow':''}">planned ~${fmtH(plan)}</em>`:''}</li>`).join('')}
+  ${total!=null?`<li class="t"><i></i><span>Arrived → delivered</span><b>${fmtH(total)}</b></li>`:''}</ul>`;
+}
+// 1C62: each photo step can carry a note for the others — what happened, what to look at. It saves itself.
+const NOTE_HINT={arrival:'e.g. arrived 40 min early, waited at gate 2',front:'e.g. two crates re-strapped before leaving',back:'e.g. tail lift used',left:'e.g. tarpaulin torn on the left, taped',right:'',
+ marks:'e.g. case 7 label missing — written by hand',unload:'e.g. unloaded with the site crane, 2 h',pod:'e.g. signed by the site clerk, stamp unclear',damage:'What is damaged, how it happened, who was told',deck:'e.g. deck wet, cleaned first',other:'e.g. weighbridge 18.2 t'};
+function noteText(d,k){return state.noteDraft[k]!=null?state.noteDraft[k]:(((d.stepNotes||{})[k]||{}).text||'')}
+function noteMeta(d,k){const n=(d.stepNotes||{})[k];return n&&n.text&&n.at?`${esc(n.by||'')} · ${esc(when(n.at))}`:''}
+function noteHtml(d,s){const k=s.key,t=noteText(d,k);
+ if(!t&&!state.noteOpen[k])return `<button type="button" class="dl-note-add" data-note-add="${k}">${I.note}<span>Add a note</span></button>`;
+ return `<div class="dl-step-note"><label class="sr" for="dlNote_${k}">Note — ${esc(s.label)}</label>
+  <textarea id="dlNote_${k}" data-note="${k}" rows="${Math.min(6,Math.max(2,t.split('\n').length))}" maxlength="1000" placeholder="${esc(NOTE_HINT[k]?NOTE_HINT[k]:'What should the others know about this part?')}">${esc(t)}</textarea>
+  <small class="dl-note-st" data-note-st="${k}" aria-live="polite">${noteMeta(d,k)}</small></div>`}
+let noteChain=Promise.resolve();const noteTimers={};
+const sleepMs=ms=>new Promise(r=>setTimeout(r,ms));
+function noteStatus(k,st,msg){const el=$(`[data-note-st="${k}"]`,app);if(!el)return;el.classList.toggle('bad',st==='error');
+ el.innerHTML=st==='saving'?'Saving…':st==='typing'?'':st==='error'?esc('Not saved — '+(msg||'try again'))+' · it is kept here and saved with the next Save':(state.cur?noteMeta(state.cur,k)||'Saved':'')}
+function queueNote(k,delay){clearTimeout(noteTimers[k]);noteTimers[k]=setTimeout(()=>{delete noteTimers[k];noteChain=noteChain.then(()=>saveNote(k)).catch(()=>{})},delay)}
+function flushNotes(){for(const k of Object.keys(noteTimers)){clearTimeout(noteTimers[k]);delete noteTimers[k];noteChain=noteChain.then(()=>saveNote(k)).catch(()=>{})}return noteChain}
+async function saveNote(k,again){
+ const d=state.cur;if(!d||!d.id)return;const text=state.noteDraft[k];if(text==null)return;
+ const id=d.id;for(let i=0;state.busy&&i<80;i++)await sleepMs(150);
+ const cur=state.cur&&state.cur.id===id?state.cur:null;if(!cur)return;
+ if(text.trim()===(((cur.stepNotes||{})[k]||{}).text||'').trim()){if(state.noteDraft[k]===text)delete state.noteDraft[k];noteStatus(k,'saved');return}
+ noteStatus(k,'saving');
+ try{const j=await post('/api/deliveries',{id,updatedAt:cur.updatedAt,stepNotes:{[k]:text}});const c=state.cur;
+  if(c&&c.id===id){c.updatedAt=j.delivery.updatedAt;c.stepNotes=j.delivery.stepNotes||{};c.history=j.delivery.history;c.status=j.delivery.status}
+  if(state.noteDraft[k]===text)delete state.noteDraft[k];noteStatus(k,'saved')}
+ catch(e){
+  // a photo arrived (or a colleague saved) a moment ago: take the new version and try once more
+  if(!again&&/changed this delivery/i.test(e.message||'')){try{const f=await api('/api/deliveries/'+id);const c=state.cur;if(c&&c.id===id){c.updatedAt=f.delivery.updatedAt;c.stepNotes=f.delivery.stepNotes||{}}return saveNote(k,true)}catch(_){}}
+  noteStatus(k,'error',e.message)}
+}
+// 1C63: the photo / document list of this delivery (its own, the team's standard one, or the built-in one)
+const STAGE_NAMES=['Planned','At factory','Loaded','On the way','At site','Delivered','Any time'];
+function stepsOf(d){return (d&&d.steps&&d.steps.length)?d.steps:((state.options&&state.options.steps)||[])}
+const stepLabel=(d,k)=>(stepsOf(d).find(s=>s.key===k)||{}).label||k;
+const canStandard=()=>['admin','manager','coo'].includes(String((window.BM_CURRENT_USER||{}).role||'').toLowerCase());
+const slug=t=>String(t).toLowerCase().replace(/[^a-z]+/g,'-');
+// who did what
+function ago(iso){if(!iso)return '';const t=new Date(iso),n=new Date();if(isNaN(t))return '';const same=t.toDateString()===n.toDateString();
+ const y=new Date(n);y.setDate(n.getDate()-1);if(same)return t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});if(t.toDateString()===y.toDateString())return 'yesterday';
+ return t.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}
+function whoShort(x){const c=x.createdBy||'',u=x.updatedBy||'',ed=x.updatedAt&&x.updatedAt!==x.createdAt;
+ return [c?'By '+c:'',ed?(u&&u!==c?'Edited by '+u:'Edited')+' · '+ago(x.updatedAt):''].filter(Boolean)}
+function whoTitle(x){return [x.createdBy?'Created by '+x.createdBy+(x.createdAt?' · '+new Date(x.createdAt).toLocaleString('en-GB'):''):'',x.updatedBy?'Last change by '+x.updatedBy+(x.updatedAt?' · '+new Date(x.updatedAt).toLocaleString('en-GB'):'')+(x.lastChange?' ('+x.lastChange+')':''):''].filter(Boolean).join('\n')}
+function whoLine(d){if(!d.id)return '';const h=d.history||[],last=h[h.length-1]||{};
+ return `<small class="dl-head-who">${d.createdBy?'Created by <b>'+esc(d.createdBy)+'</b>'+(d.createdAt?' · '+esc(ago(d.createdAt)):''):''}${d.updatedBy&&d.updatedAt!==d.createdAt?' · last change by <b>'+esc(d.updatedBy)+'</b> · '+esc(ago(d.updatedAt))+(last.what&&last.what!=='Saved'?' ('+esc(last.what)+')':''):''}</small>`}
+function whoTime(d,k){const b=(d.timesBy||{})[k];return b&&b.by&&(d.times||{})[k]?`<small class="dl-tby">${b.from==='photo'?'from the photo · ':''}by ${esc(b.by)}</small>`:''}
+// ── 1C63: the list of photos / documents can be changed for this delivery (and, by a manager, for all new ones) ──
+function goStage(st){
+ state.tab='photos';$$('.dl-tabs [data-tab]',app).forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab==='photos')));$$('.dl-tabpanel',app).forEach(p=>p.hidden=p.id!=='dlPanel_photos');
+ const sec=$('#dlStage_'+slug(st),app);
+ if(sec){sec.scrollIntoView({block:'start',behavior:'smooth'});sec.classList.add('flash');setTimeout(()=>sec.classList.remove('flash'),1200)}
+ else{$('.dl-list-bar',app)?.scrollIntoView({block:'start',behavior:'smooth'});toast(`Nothing to attach at “${st}” yet — Customise the list to add an item`)}}
+function startListEdit(){state.listEdit=stepsOf(state.cur).map(s=>Object.assign({stage:'Any time',hint:''},s));state.listStd=false;paintPhotos();setTimeout(()=>$('.dl-le-name',app)?.focus(),30)}
+function leMove(i,dir){const L=state.listEdit,st=L[i].stage;let j=i+dir;while(j>=0&&j<L.length&&L[j].stage!==st)j+=dir;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];paintPhotos();$(`[data-le-${dir<0?'up':'down'}="${j}"]`,app)?.focus()}
+function paintListEdit(){
+ const d=state.cur,el=$('#dlSteps',app),L=state.listEdit;if(!el||!L)return;
+ L.sort((a,b)=>STAGE_NAMES.indexOf(a.stage)-STAGE_NAMES.indexOf(b.stage));
+ const count=k=>(d.photos||[]).filter(p=>p.step===k).length;
+ const first=i=>!L.slice(0,i).some(x=>x.stage===L[i].stage),last=i=>!L.slice(i+1).some(x=>x.stage===L[i].stage);
+ const row=i=>{const s=L[i],c=count(s.key);return `<div class="dl-le-row" data-le="${i}">
+  <div class="dl-le-move"><button type="button" class="dl-icon" data-le-up="${i}" aria-label="Move up"${first(i)?' disabled':''}>${I.up}</button><button type="button" class="dl-icon" data-le-down="${i}" aria-label="Move down"${last(i)?' disabled':''}>${I.down2}</button></div>
+  <div class="dl-le-fields"><input class="dl-le-name" data-le-f="label" data-i="${i}" value="${esc(s.label)}" maxlength="60" placeholder="Name — e.g. Cargo on the lorry" aria-label="Name">
+   <input class="dl-le-hint" data-le-f="hint" data-i="${i}" value="${esc(s.hint||'')}" maxlength="160" placeholder="What to take (optional)" aria-label="What to take"></div>
+  <div class="dl-le-opts"><select class="dl-le-stage" data-le-f="stage" data-i="${i}" aria-label="Stage">${STAGE_NAMES.map(st=>`<option${st===s.stage?' selected':''}>${st}</option>`).join('')}</select>
+   <label class="dl-le-req" title="Needed for the photo count"><input type="checkbox" data-le-f="required" data-i="${i}"${s.required?' checked':''}><span>Needed</span></label>
+   ${c?`<em class="dl-le-n" title="${c} file${c>1?'s':''} in this item">${I.cam}${c}</em>`:''}
+   <button type="button" class="dl-icon dl-le-del" data-le-del="${i}" aria-label="Delete ${esc(s.label||'this item')}" title="Delete this item">${I.trash}</button></div></div>`};
+ el.innerHTML=`<div class="dl-listedit" role="group" aria-label="Customise the list"><div class="dl-le-head"><b>${I.list}Customise the list${d.no?' of '+esc(d.no):''}</b>
+   <span>Delete what you do not need, add your own (for example the cargo on the lorry), rename, or move an item to another stage. Nothing is lost — the files and note of a deleted item move to “Other”.</span></div>
+  ${STAGE_NAMES.map(st=>{const idx=L.map((s,i)=>i).filter(i=>L[i].stage===st);
+   return `<section class="dl-le-group${idx.length?'':' is-blank'}" data-le-group="${esc(st)}"><h4>${esc(st)}</h4>${idx.map(row).join('')}<button type="button" class="dl-note-add" data-le-add="${esc(st)}">${I.plus}<span>Add an item${idx.length?'':' at '+esc(st)}</span></button></section>`}).join('')}
+  <div class="dl-le-extra">${canStandard()?`<label class="dl-le-std"><input type="checkbox" id="dlLeStd"${state.listStd?' checked':''}><span>Also make this the standard list for new deliveries</span></label>`:''}
+   <button type="button" class="dl-btn dl-small" data-act="list-reset" title="Load the standard list (then Save)">Load the standard list</button></div>
+  <div class="dl-le-foot"><span class="dl-le-sp"></span><button type="button" class="dl-btn" data-act="list-cancel">Cancel</button><button type="button" class="dl-btn dl-primary" data-act="list-save">${I.ok}<span>Save the list</span></button></div></div>`}
+async function saveListEdit(){
+ const d=state.cur,L=state.listEdit.map(s=>({key:s.key,label:String(s.label||'').trim(),hint:String(s.hint||'').trim(),required:!!s.required,stage:s.stage||'Any time'}));
+ const blank=L.findIndex(s=>!s.label);if(blank>=0){toast('Every item needs a name',true);$(`.dl-le-name[data-i="${blank}"]`,app)?.focus();return}
+ if(!L.length){toast('Keep at least one item',true);return}
+ const std=!!$('#dlLeStd',app)?.checked;
+ try{
+  // saved with the rest of the form (anything typed and not saved yet goes along, nothing is overwritten)
+  const before=d.steps;d.steps=L;
+  if(d.id){state.dirty=true;await save(true);if(state.dirty){d.steps=before;return}}
+  else state.dirty=true;
+  if(std){const r=await post('/api/deliveries/steps',{steps:L});state.options.teamSteps=r.teamSteps;state.options.steps=r.teamSteps||state.options.builtInSteps;toast('Saved — and it is now the standard list for new deliveries')}
+  else toast(d.id?'List saved':'List set — it is kept when the delivery is created');
+  state.listEdit=null;state.tab='photos';paintEditor()}
+ catch(e){toast(e.message,true)}
+}
 function paintPhotos(){
- const d=state.cur,el=$('#dlSteps',app);if(!el)return;const steps=(state.options&&state.options.steps)||[];
+ const d=state.cur,el=$('#dlSteps',app);if(!el)return;
+ const ae=document.activeElement,focusNote=ae&&ae.dataset&&ae.dataset.note,sel=focusNote?[ae.selectionStart,ae.selectionEnd]:null;const steps=stepsOf(d);
+ if(state.listEdit){paintListEdit();return}
  const row=(s,n)=>{
-  const ps=(d.photos||[]).filter(p=>p.step===s.key),canPdf=['pod','other','damage'].includes(s.key),done=ps.length>0;
-  return `<div class="dl-step${done?' done':''}${s.required?'':' opt'}"><div class="dl-step-main"><i class="dl-step-n">${done?I.ok:(s.required?n:'+')}</i>
-   <div class="dl-step-text"><b>${esc(s.label)}</b><span>${esc(s.hint)}</span></div>
-   <div class="dl-step-act"><label class="dl-btn dl-cam" title="Take a photo">${I.cam}<span>${done?'Add':'Take photo'}</span><input type="file" accept="image/*" capture="environment" data-step="${s.key}" hidden></label>
-   <label class="dl-icon-btn" title="${canPdf?'Choose a photo or a PDF':'Choose from the gallery'}" aria-label="${canPdf?'Choose a photo or a PDF':'Choose from the gallery'}">${canPdf?I.file:I.gallery}<input type="file" accept="${canPdf?'image/*,application/pdf':'image/*'}" multiple data-step="${s.key}" hidden></label></div></div>
-   ${ps.length?`<div class="dl-thumbs">${ps.map(p=>thumb(d,p,s.key)).join('')}</div>`:''}</div>`};
- const req=steps.filter(s=>s.required),opt=steps.filter(s=>!s.required);
- el.innerHTML=req.map((s,i)=>row(s,i+1)).join('')+(opt.length?`<h4 class="dl-sub">If needed</h4>`+opt.map(s=>row(s,0)).join(''):'');
+  const ps=(d.photos||[]).filter(p=>p.step===s.key),done=ps.length>0;
+  return `<div class="dl-step${done?' done':''}${s.required?'':' opt'}" data-step-row="${esc(s.key)}"><div class="dl-step-main"><i class="dl-step-n">${done?I.ok:(s.required?n:'+')}</i>
+   <div class="dl-step-text"><b>${esc(s.label)}${s.required?'':'<em class="dl-opt">if needed</em>'}</b>${s.hint?`<span>${esc(s.hint)}</span>`:''}</div>
+   <div class="dl-step-act"><label class="dl-btn dl-cam" title="Take a photo">${I.cam}<span>${done?'Add':'Take photo'}</span><input type="file" accept="image/*" capture="environment" data-step="${esc(s.key)}" hidden></label>
+   <label class="dl-icon-btn" title="Attach photos or a PDF" aria-label="Attach photos or a PDF — ${esc(s.label)}">${I.clipx}<input type="file" accept="image/*,application/pdf" multiple data-step="${esc(s.key)}" hidden></label></div></div>
+   ${ps.length?`<div class="dl-thumbs">${ps.map(p=>thumb(d,p,s.key)).join('')}</div>`:''}${d.id?noteHtml(d,s):''}</div>`};
+ // grouped by the stage of the delivery — the stage it is in now is marked
+ const curStage=d.status==='Closed'?'Delivered':d.status;let n=0;
+ const head=`<div class="dl-list-bar"><span>${I.list}<b>${steps.length} item${steps.length===1?'':'s'}</b>${d.steps&&d.steps.length?'<em>own list</em>':(state.options&&state.options.teamSteps?'<em>standard list</em>':'')}</span>
+  <button type="button" class="dl-btn dl-small" data-act="list-edit">${I.edit}<span>Customise the list</span></button></div>`;
+ el.innerHTML=head+STAGE_NAMES.map(st=>{const items=steps.filter(s=>(s.stage||'Any time')===st);if(!items.length)return '';
+  const got=items.reduce((a,s)=>a+(d.photos||[]).filter(p=>p.step===s.key).length,0);
+  return `<section class="dl-stage${st===curStage?' now':''}" id="dlStage_${slug(st)}" data-stage="${esc(st)}"><h4 class="dl-stage-h"><i aria-hidden="true"></i>${esc(st)}${st===curStage?'<em>now</em>':''}<small>${got?got+' file'+(got===1?'':'s'):''}</small></h4>
+   ${items.map(s=>row(s,s.required?++n:0)).join('')}</section>`}).join('');
+ if(focusNote){const t=$(`[data-note="${focusNote}"]`,app);if(t){t.focus({preventScroll:true});try{t.setSelectionRange(sel[0],sel[1])}catch(_){}}}
 }
 function thumb(d,p,step){
  const src='/api/deliveries/'+d.id+'/photo/'+p.id;
  const ai=p.ai&&(p.ai.plate||p.ai.doNumber)?`<span class="dl-ai">${I.ai}${esc([p.ai.plate,p.ai.doNumber?'DO '+p.ai.doNumber:''].filter(Boolean).join(' · '))}</span>`:'';
  const when=p.takenAt?new Date(p.takenAt).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
- return `<figure class="dl-thumb"><a href="${src}" target="_blank" rel="noopener" title="Open">${`<img src="${src}?thumb=1" alt="${esc(step)} ${p.type==='application/pdf'?'PDF':'photo'}" loading="lazy">`}${p.type==='application/pdf'?'<span class="dl-pdf">PDF</span>':''}</a>
-  <figcaption>${esc(when)}${ai}</figcaption>
+ return `<figure class="dl-thumb"><a href="${src}" target="_blank" rel="noopener" title="Open" data-photo="${esc(p.id)}">${`<img src="${src}?thumb=1" alt="${esc(step)} ${p.type==='application/pdf'?'PDF':'photo'}" loading="lazy">`}${p.type==='application/pdf'?'<span class="dl-pdf">PDF</span>':''}</a>
+  <figcaption>${esc(when)}${p.by?`<span class="dl-by" title="Added by ${esc(p.by)}${p.at?' · '+esc(new Date(p.at).toLocaleString('en-GB')):''}">${esc(p.by)}</span>`:''}${ai}</figcaption>
   <div class="dl-thumb-act">${['arrival','pod'].includes(step)?`<button type="button" class="dl-icon" data-read="${p.id}" title="Read the ${step==='pod'?'DO number':'number plate'} with AI" aria-label="Read with AI">${I.ai}</button>`:''}
   <button type="button" class="dl-icon" data-del="${p.id}" title="Remove this photo" aria-label="Remove">${I.x}</button></div></figure>`;
 }
@@ -435,22 +675,25 @@ async function aiRead(dlId,photoId,quiet){
  catch(e){if(!quiet)toast(e.message,true)}
 }
 function printReport(){
- const d=state.cur;if(!d||!d.id)return;const v=d.vehicle||{},L=d.links||{},w=d.waiting||{};const steps=(state.options&&state.options.steps)||[];
+ const d=state.cur;if(!d||!d.id)return;const v=d.vehicle||{},L=d.links||{},w=d.waiting||{};const steps=stepsOf(d);
  const rows=[['Date',d.date],['Request',L.tripLabel],['Work order',L.woNo],['Project',L.projectNo],['DO no.',L.doNo],['From',d.from],['To',d.to],['Cargo',d.cargo],['Vehicle ordered',d.ordered],
   ['Vehicle that came',[v.type,v.feet?v.feet+'ft':'',v.tonnes?v.tonnes+'T':'',v.fenceFt?'fence '+v.fenceFt+'ft':''].filter(Boolean).join(' · ')],['Plate',v.plate],['Haulier',v.haulier],['Driver',[v.driver,v.phone].filter(Boolean).join(' · ')]];
  const times=TIME_LABELS.map(([k,l])=>[l,String((d.times||{})[k]||'').replace('T',' ')]);
  const win=window.open('','_blank');if(!win){toast('Allow pop-ups to print the report',true);return}
- const photos=steps.map(s=>(d.photos||[]).filter(p=>p.step===s.key).map(p=>`<figure><img src="/api/deliveries/${d.id}/photo/${p.id}${p.type==='application/pdf'?'?thumb=1':''}"><figcaption>${esc(s.label)} · ${esc(String(p.takenAt||'').replace('T',' ').slice(0,16))}</figcaption></figure>`).join('')).join('');
+ const sn=d.stepNotes||{};
+ const photos=steps.map(s=>{const ps=(d.photos||[]).filter(p=>p.step===s.key),note=(sn[s.key]||{}).text;if(!ps.length&&!note)return '';
+  return `<section class="st"><h3>${esc(s.label)}</h3>${note?`<p class="note">${esc(note).replace(/\n/g,'<br>')}<small> — ${esc((sn[s.key]||{}).by||'')}${(sn[s.key]||{}).at?', '+esc(when(sn[s.key].at)):''}</small></p>`:''}<div class="grid">${ps.map(p=>`<figure><img src="/api/deliveries/${d.id}/photo/${p.id}${p.type==='application/pdf'?'?thumb=1':''}"><figcaption>${esc(String(p.takenAt||'').replace('T',' ').slice(0,16))}</figcaption></figure>`).join('')}</div></section>`}).join('');
  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.no)} delivery report</title><style>
   body{font:12px/1.45 Inter,'Segoe UI',Arial,sans-serif;color:#111;margin:18mm}h1{font-size:20px;margin:0 0 2px}.sub{color:#555;margin:0 0 12px}
   table{border-collapse:collapse;width:100%;margin:8px 0 12px}td{border:1px solid #ccc;padding:4px 7px;vertical-align:top}td:first-child{width:34%;color:#444;background:#f6f6f6}
   .warn{border:1px solid #c33;background:#fdecec;padding:6px 9px;margin:8px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .st{margin:10px 0 4px;break-inside:avoid}.st h3{font-size:13px;margin:0 0 4px}.note{margin:0 0 6px;padding:6px 9px;border-left:3px solid #0b9e86;background:#f3faf8;font-size:12px}.note small{color:#666}
   figure{margin:0;break-inside:avoid}img{width:100%;height:150px;object-fit:cover;border:1px solid #ddd}figcaption{font-size:10.5px;color:#444}
   @media print{body{margin:10mm}}</style></head><body><h1>Delivery ${esc(d.no)}</h1><p class="sub">${esc(d.status)} · printed ${esc(new Date().toLocaleString())}</p>
   ${d.mismatch?`<div class="warn">Vehicle not as ordered — ${esc(d.mismatch)}</div>`:''}
   <table>${rows.filter(r=>r[1]).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>
   <table>${times.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1]||'—')}</td></tr>`).join('')}${w.chargeableHours?`<tr><td>Waiting over the free hours</td><td>${esc(w.chargeableHours)} h (free ${esc(w.freeHours)} h at each place)</td></tr>`:''}</table>
-  <div class="grid">${photos}</div><script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
+  ${photos}<script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
  win.document.close();
 }
 function toast(msg,bad){let t=$('.dl-toast',app);if(!t){t=document.createElement('div');t.className='dl-toast';t.setAttribute('role','status');app.append(t)}
@@ -459,23 +702,47 @@ function toast(msg,bad){let t=$('.dl-toast',app);if(!t){t=document.createElement
 // ── events ──────────────────────────────────────────────────────────────────────────────────────────────────────
 function bind(){
  app.addEventListener('click',async e=>{
-  const tb=e.target.closest('[data-tab]');if(tb){state.tab=tb.dataset.tab;$$('.dl-tabs [data-tab]',app).forEach(b=>b.setAttribute('aria-selected',String(b===tb)));$$('.dl-tabpanel',app).forEach(p=>p.hidden=p.id!=='dlPanel_'+state.tab);return}
+  const bn=e.target.closest('[data-banner]');if(bn&&!e.target.closest('[data-tab]')){const o=bn.classList.toggle('open');bn.setAttribute('aria-expanded',String(o));return}
+  const tb=e.target.closest('[data-tab]');if(tb){state.tab=tb.dataset.tab;$$('.dl-tabs [data-tab]',app).forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===state.tab)));$$('.dl-tabpanel',app).forEach(p=>p.hidden=p.id!=='dlPanel_'+state.tab);
+   if(!tb.closest('.dl-tabs'))try{$('.dl-tabs',app).scrollIntoView({block:'start',behavior:'smooth'})}catch(_){}return}
   const gb=e.target.closest('[data-group]');if(gb&&!state.cur){state.group=gb.dataset.group;paintList();return}
+  const a0=e.target.closest('[data-act]');
   const ra=e.target.closest('[data-row]');
   if(ra&&!state.cur){const id=ra.dataset.id,x=state.list.find(r=>r.id===id);
    if(ra.dataset.row==='edit'){await open(id);state.tab='details';$$('.dl-tabs [data-tab]',app).forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab==='details')));$$('.dl-tabpanel',app).forEach(p=>p.hidden=p.id!=='dlPanel_details');return}
    if(ra.dataset.row==='dup'){duplicate(id);return}
    if(ra.dataset.row==='del'){if(await removeDelivery(x))loadList();return}
    return}
+  const sg=e.target.closest('[data-stage-go]');if(sg){goStage(sg.dataset.stageGo);return}
+  const le=e.target.closest('[data-le-up],[data-le-down],[data-le-del],[data-le-add]');
+  if(le&&state.listEdit){const L=state.listEdit,ds=le.dataset;
+   if(ds.leUp!=null)return leMove(+ds.leUp,-1);if(ds.leDown!=null)return leMove(+ds.leDown,1);
+   if(ds.leAdd!=null){const k='c_'+Math.random().toString(36).slice(2,8);L.push({key:k,label:'',hint:'',required:false,stage:ds.leAdd});paintPhotos();const i=L.findIndex(x=>x.key===k);$(`.dl-le-name[data-i="${i}"]`,app)?.focus();return}
+   if(ds.leDel!=null){const i=+ds.leDel,s=L[i],c=(state.cur.photos||[]).filter(p=>p.step===s.key).length,nt=noteText(state.cur,s.key);
+    if(L.length===1){toast('Keep at least one item',true);return}
+    if(c||nt){const v=await ask({title:`Delete “${s.label||'this item'}”?`,body:`${c?c+' file'+(c>1?'s':''):''}${c&&nt?' and ':''}${nt?'its note':''} will move to “Other” — nothing is thrown away. The list changes when you press Save the list.`,ok:'Delete',okClass:'dl-danger-btn',icon:I.trash,tone:'bad'});if(v!=='ok')return}
+    L.splice(i,1);paintPhotos();return}}
+  if(a0&&a0.dataset.act==='list-edit'){startListEdit();return}
+  if(a0&&a0.dataset.act==='list-cancel'){state.listEdit=null;paintPhotos();return}
+  if(a0&&a0.dataset.act==='list-save'){saveListEdit();return}
+  if(a0&&a0.dataset.act==='list-reset'){const src=(state.options&&(state.options.teamSteps||state.options.builtInSteps))||[];state.listEdit=src.map(s=>Object.assign({},s));paintPhotos();toast('The standard list is loaded — press Save the list to use it');return}
+  const na=e.target.closest('[data-note-add]');if(na){const k=na.dataset.noteAdd;state.noteOpen[k]=true;paintPhotos();$(`[data-note="${k}"]`,app)?.focus();return}
+  const ph=e.target.closest('[data-photo]');if(ph&&state.cur&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.button===0){e.preventDefault();viewer(ph.dataset.photo);return}
   const a=e.target.closest('[data-act],[data-open],[data-now],[data-read],[data-del]');if(!a)return;
   if(a.dataset.open){open(a.dataset.open);return}
   if(a.dataset.now){const el=$('#dlT_'+a.dataset.now,app);const n=new Date(),p=x=>String(x).padStart(2,'0');
-   el.value=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}T${p(n.getHours())}:${p(n.getMinutes())}`;state.dirty=true;if(state.cur.id)save(true);return}
+   el.value=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}T${p(n.getHours())}:${p(n.getMinutes())}`;state.dirty=true;paintTimeChecks();if(state.cur.id)save(true);return}
   if(a.dataset.read){aiRead(state.cur.id,a.dataset.read,false);return}
   if(a.dataset.del){if(!(await confirmRemove()))return;try{const j=await post('/api/deliveries/'+state.cur.id+'/photo/'+a.dataset.del+'/delete');state.cur=merge(j.delivery);paintEditor()}catch(err){toast(err.message,true)}return}
   const act=a.dataset.act;
   if(act==='new'){state.cur=blank();state.full=null;state.dirty=false;state.tab='details';paintEditor();loadLinks();return}
-  if(act==='back'){if(state.dirty&&state.cur.id)await save(true);state.cur=null;state.tab='';paintList();loadList();try{app.scrollIntoView({block:'start'})}catch(_){}return}
+  if(act==='back'){if(!(await leaveEditor()))return;state.cur=null;state.dirty=false;state.tab='';paintList();loadList();try{history.replaceState(null,'','#delivery')}catch(_){}try{app.scrollIntoView({block:'start'})}catch(_){}return}
+  if(act==='menu'){openMenu(a);return}
+  if(a.closest('.dl-menu'))closeMenu();
+  if(act==='share'){share();return}
+  if(act==='dup'){if(state.dirty)await save(true);duplicate(state.cur.id);return}
+  if(act==='maps'){const u=mapsUrl();if(u)window.open(u,'_blank','noopener');else toast('Pick From and To from the suggestions first (Trip & vehicle)',true);return}
+  if(act==='copylink'){if(await copyText(deepLink(state.cur.id)))toast('Link copied');else showText('Link to '+state.cur.no,deepLink(state.cur.id));return}
   if(act==='save'){save();return}
   if(act==='print'){printReport();return}
   if(act==='planner'){openPlanner(false);return}
@@ -488,6 +755,7 @@ function bind(){
   const f=e.target.closest('input[type=file][data-step]');
   if(f){const files=[...(f.files||[])];f.value='';if(files.length)addFiles(f.dataset.step,files);return}
   if(e.target.id==='dlType'){const f=$('#dlFenceF',app);if(f)f.hidden=e.target.value!=='High fence lorry'}
+  if(e.target.id==='dlWhen'){state.when=e.target.value;try{localStorage.setItem('bm_dl_when',state.when)}catch(_){}paintList();$('#dlWhen',app)?.focus();return}
   if(e.target.id==='dlSort'){state.sort=e.target.value;try{localStorage.setItem('bm_dl_sort',state.sort)}catch(_){}paintList();$('#dlSort',app)?.focus();return}
   if(e.target.id==='dlStatusSel')state.statusTouched=true;
   if(e.target.id==='dlTrip'){const t=state.trips.find(x=>tripLabel(x)===e.target.value);if(t){
@@ -497,15 +765,28 @@ function bind(){
     if(t.originGeo&&t.destinationGeo&&!state.cur.fromGeo&&!state.cur.toGeo){state.cur.from=t.origin;state.cur.to=t.destination;state.cur.fromGeo=t.originGeo;state.cur.toGeo=t.destinationGeo;$('#dlFrom',app).value=t.origin||'';$('#dlTo',app).value=t.destination||'';attachPlaces();updateRoute()}}}
   if(e.target.id==='dlWo'){const w=state.orders.find(x=>x.woNo===e.target.value);if(w){state.cur.links=Object.assign({},state.cur.links,{woId:w.id});
     if(!val('#dlProject')&&(w.projects||[]).length)$('#dlProject',app).value=w.projects[0];if(!val('#dlHaulier')&&w.supplier)$('#dlHaulier',app).value=w.supplier}}
-  if(app.querySelector('.dl-head'))state.dirty=true;
+  if(e.target.dataset&&e.target.dataset.leF&&state.listEdit){const i=+e.target.dataset.i,f=e.target.dataset.leF,L=state.listEdit;if(!L[i])return;
+   if(f==='required')L[i].required=e.target.checked;else if(f==='stage'){const k=L[i].key;L[i].stage=e.target.value;const it=L.splice(i,1)[0];L.push(it);paintPhotos();$(`.dl-le-stage[data-i="${L.findIndex(x=>x.key===k)}"]`,app)?.focus()}else L[i][f]=e.target.value;return}
+  if(e.target.id==='dlLeStd'){state.listStd=e.target.checked;return}
+  if(app.querySelector('.dl-head')&&!(e.target.dataset&&e.target.dataset.note))state.dirty=true;
  });
  app.addEventListener('input',e=>{if(e.target.id==='dlSearch'){state.filter=e.target.value;const pos=e.target.selectionStart;paintList();const s=$('#dlSearch',app);s.focus();try{s.setSelectionRange(pos,pos)}catch(_){}}
-  else if(app.querySelector('.dl-head'))state.dirty=true});
+  else if(e.target.dataset&&e.target.dataset.leF&&state.listEdit){const i=+e.target.dataset.i,f=e.target.dataset.leF;if(state.listEdit[i]&&f!=='stage'&&f!=='required')state.listEdit[i][f]=e.target.value}
+  else if(e.target.dataset&&e.target.dataset.note){const k=e.target.dataset.note;state.noteDraft[k]=e.target.value;noteStatus(k,'typing');queueNote(k,1200);
+   const lines=e.target.value.split('\n').length;e.target.rows=Math.min(8,Math.max(2,lines))}
+  else if(app.querySelector('.dl-head')){state.dirty=true;const id=e.target.id||'';
+   if(id.startsWith('dlT_'))paintTimeChecks();else if(id==='dlPhone'||id==='dlDriver')paintContact();else if(id==='dlFrom'||id==='dlTo')paintMaps()}});
+ app.addEventListener('keydown',e=>{const sg=e.target.closest&&e.target.closest('[data-stage-go]');if(sg&&e.target===sg&&(e.key==='Enter'||e.key===' ')){e.preventDefault();goStage(sg.dataset.stageGo);return}
+  const bn=e.target.closest&&e.target.closest('[data-banner]');if(bn&&e.target===bn&&(e.key==='Enter'||e.key===' ')){e.preventDefault();bn.click()}});
+ app.addEventListener('focusout',e=>{const k=e.target.dataset&&e.target.dataset.note;if(k&&noteTimers[k])queueNote(k,0)});
+ // 1C61: Ctrl S saves; closing the tab with unsaved changes asks first
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&String(e.key).toLowerCase()==='s'&&state.cur&&app.offsetParent!==null&&app.querySelector('.dl-head')){e.preventDefault();save()}});
+ window.addEventListener('beforeunload',e=>{if(state.cur&&(state.dirty||Object.keys(state.noteDraft).length)&&app.isConnected){flushNotes();e.preventDefault();e.returnValue=''}});
 }
 function confirmRemove(){return ask({title:'Remove this photo?',body:'It leaves the photo steps; the delivery history still records it.',ok:'Remove',okClass:'dl-danger-btn',icon:I.trash,tone:'bad'}).then(v=>v==='ok')}
 
 function mount(el){
- app=el;app.className='dl-app';bind();try{const s=localStorage.getItem('bm_dl_sort');if(SORTS.some(x=>x[0]===s))state.sort=s}catch(_){}
+ app=el;app.className='dl-app';bind();try{const s=localStorage.getItem('bm_dl_sort');if(SORTS.some(x=>x[0]===s))state.sort=s;const w=localStorage.getItem('bm_dl_when');if(WHENS.some(x=>x[0]===w))state.when=w}catch(_){}
  app.innerHTML=top()+'<p class="dl-empty">Loading…</p>';
  loadList();Q.all().then(x=>{state.pending=x.length;paintPending();if(x.length)sendQueue()});
 }
