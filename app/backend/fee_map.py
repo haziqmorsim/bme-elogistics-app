@@ -31,13 +31,17 @@ TYPES = (
     ('BREAKBULK', 'Breakbulk handling', r'\bBREAK\s*-?\s*BULK\b'),
     ('TOLL', 'Toll / parking', r'\bTOLLS?\b|\bPARKING\b'),
     ('THC_RATE_INCREASE', 'THC rate increase', r'\b(?:THC|TERMINAL\s+HANDLING(?:\s+CHARG\w*)?)\s+RATE\s+INCREASE\b'),
-    ('RATE_RESTORATION', 'Rate restoration surcharge', r'\bRATE\s+RESTORATION\b|\bRRS?\b(?=.*SURCHARGE)|^RR$'),
+    ('RATE_RESTORATION', 'Rate restoration surcharge', r'\bRATE\s+RESTORATION\b|\bRRS?\b(?=.*SURCHARGE)|^RR$|(?<=[/+&,])\s*RR\b|\bRR\s*(?=[/+&,])'),
     ('FREIGHT_RATE_SURCHARGE', 'Freight rate surcharge', r'\bFREIGHT\s+RATE\s+SURCHARGE\b'),
     ('HAULAGE_RECOVERY', 'Haulage recovery surcharge', r'\b(?:HAULAGE|HUALAGE|TRANSPORT)\s+RECOVERY\b'),
     ('AGENCY_RECOVERY', 'Agency recovery cost', r'\bAGENCY\s+RECOVERY\b'),
     ('EMERGENCY_SURCHARGE', 'Emergency bunker / cost recovery surcharge',
      r'\bEMERGENCY\s+(?:BUNKER|FUEL|COST\s+RECOVERY|RECOVERY)\b|\bEBS\b|\bBRS\b|\bECRS\b|\bEFS\b'),
-    ('LOW_SULPHUR', 'Low sulphur surcharge (LSF / LSS)', r'\bLSF\b|\bLSS\b|\bLOW\s+SUL(?:PH|F)UR\b'),
+    # 1C64d: one supplier bills "LSF" and "LSS" side by side (FM GLOBAL: RM 28 and RM 13 per CBM) — two charges, not one
+    ('LOW_SULPHUR_FUEL', 'Low sulphur fuel (LSF)', r'\bLSF\b|\bLOW\s+SUL(?:PH|F)UR\s+FUEL\b'),
+    ('LOW_SULPHUR', 'Low sulphur surcharge (LSS)', r'\bLSS\b'),
+    # written out with neither "LSF" nor "LSS": either one (an invoice's "Low sulphur surcharge" for a quoted "LSF")
+    ('LOW_SULPHUR_ANY', 'Low sulphur surcharge', r'\bLOW\s+SUL(?:PH|F)UR\b'),
     ('BAF', 'Bunker adjustment factor', r'\bBAF\b|\bBUNKER\b|\bBUC\b'),
     ('TAF', 'Transport adjustment factor', r'\bTRANSPORT\s+ADJUSTMENT\s+FACTOR\b|\bTAF\b'),
     ('FAF', 'Fuel adjustment factor', r'\bFAF\b|\bFUEL\s+(?:ADJUSTMENT|SURCHARGE)\b|\bFSC\b'),
@@ -52,6 +56,8 @@ TYPES = (
     ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b'),
     ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENGTH\b'),
     ('OVERWEIGHT', 'Overweight surcharge', r'\bOVER\s*WEIGHT\b|\bHEAVY\s*LIFT\s+SURCHARGE\b'),
+    # 1C64b: "INS charges for OOG", "OOG inspection / surveyor certificate": the inspection of the out-of-gauge cargo
+    ('OOG_INSPECTION', 'OOG inspection / survey', r'\b(?:OOG|OUT\s+OF\s+GAUGE)\s+(?:INSPECTION|SURVEY\w*)\b|\bINSPECTION\b(?=.*\b(?:OOG|OUT\s+OF\s+GAUGE)\b)'),
     ('OOG', 'Out of gauge (OOG) surcharge', r'\bOOG\b|\bOUT\s+OF\s+GAUGE\b|\bOVER\s*(?:WIDTH|HEIGHT|DIMENSION)\b'),
     ('DG_SUBMISSION', 'DG submission / port approval', r'\bDG\s+(?:SUBMISSION|APPROVAL|DECLARATION|PERMIT)\b|\bLPK\b|\bLEMBAGA\s+PELABUHAN\b'),
     ('DG_SURVEY', 'DG survey / inspection', r'\bDG\s+(?:SURVEY\w*|CARGO\s+INSPECTION|INSPECTION)\b'),
@@ -59,8 +65,10 @@ TYPES = (
     ('CONTAINER_MAINTENANCE', 'Container maintenance (CMC)', r'\bCMC\b|\bCONTAINER\s+MAINT[AE]N[AE]NCE\b'),
     ('CHANNEL_MAINTENANCE', 'Channel maintenance', r'\bCHANNEL\s+MAINT[AE]N[AE]NCE\b'),
     ('CONTAINER_CLEANING', 'Container cleaning / ARC', r'\bCLEANING\b|\bWASHING\b|\bARC\b'),
+    # 1C64b: the cargo tracking note West African ports ask for (Côte d'Ivoire "BSC", ECTN) — one per B/L
+    ('CARGO_TRACKING_NOTE', 'Cargo tracking note (ECTN / BSC)', r'\bECTN\b|\bBSC\b|\bCARGO\s+TRACKING\s+NOTE\b|\bBORDEREAU\b'),
     ('SEAL', 'Container seal', r'\bSEALS?\b'),
-    ('VGM', 'VGM / SOLAS weighing', r'\bVGM\b|\bSOLAS\b|\bVERIFIED\s+GROSS\s+MASS\b|\bWEIGH(?:T|ING)?\s*BRIDGE\b'),
+    ('VGM', 'VGM / SOLAS weighing', r'\bVGM\b|\bSOLAS\b|\bSOLAR\s+(?:CHARG\w*|FEES?)\b|\bVERIFIED\s+GROSS\s+MASS\b|\bWEIGH(?:T|ING)?\s*BRIDGE\b'),
     ('TELEX', 'Telex / surrender release', r'\bTELEX\b|\bSURRENDER\w*\b|\bEXPRESS\s+RELEASE\b'),
     ('SMK', 'SMK (customs e-declaration)', r'\bSMK\b'),
     ('EDI', 'EDI / Dagang Net', r'\bEDI\b|\bDAGANG\s*NET\b|\bE\s*-\s*DECLARATION\b'),
@@ -93,7 +101,9 @@ TYPES = (
     ('LASHING', 'Lashing / securing', r'\bLASHING\b|\bSECURING\b|\bCHOCKING\b|\bDUNNAGE\b'),
     ('PACKING', 'Packing / crating', r'\bPACKING\b|\bCRATING\b|\bWOODEN\s+(?:CASE|CRATE|BOX)\w*\b'),
     ('THC', 'Terminal handling (THC)', r'\bTHC\b|\bTERMINAL\s+HANDLING\b|\bTERMINAL\s+CHARG\w*\b'),
-    ('LCL_HANDLING', 'LCL / CFS handling', r'\b(?:LOCAL\s+)?LCL\s+(?:HANDLING|CHARG\w*)\b|\bCFS\b|\bLCHC\b|\bLOCAL\s+CONTAINER\s+HANDLING\b'),
+    # 1C64d: "Local container handling" (CLS RM 6 / CBM) sits beside "LCL handling" (RM 130 / CBM) in the same quotation
+    ('LOCAL_CONTAINER_HANDLING', 'Local container handling (LCHC)', r'\bLOCAL\s+CONTAINER\s+HANDLING\b|\bLCHC\b'),
+    ('LCL_HANDLING', 'LCL / CFS handling', r'\b(?:LOCAL\s+)?L\.?\s?C\.?\s?L\.?\s*(?:HANDLING|CHARG\w*)|\bCFS\b'),
     ('PORT_CHARGES', 'Port charges / port dues', r'\bPORT\s+(?:CHARG\w*|DUES?)\b|\bWHARFAGE\b'),
     ('LOCAL_CHARGES', 'Local charges', r'\bLOCAL\s+CHARG\w*\b'),
     ('HANDLING', 'Handling', r'\bHANDLING\b|\bHANDLE\b'),
@@ -110,7 +120,8 @@ TYPES = (
      r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
      r'|\bROAD\s+FREIGHT\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'
      r'|\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b'),
-    ('DISBURSEMENT', 'Disbursement', r'\bDISBURSEMENT\b'),
+    ('DISBURSEMENT', 'Disbursement', r'\bDISBURSEMENTS?\b'),
+    ('CARGO_VALUE', 'Cargo value (not a fee)', r'^\s*CARGO\s+VALUE\s*$|\bVALUE\s+OF\s+(?:THE\s+)?(?:CARGO|GOODS)\b'),
     ('FOB_PACKAGE', 'FOB / port package', r'\bFOB\b'),
     ('ALL_IN', 'All-in / lump sum', r'\bALL\s*-?\s*IN\b|\bLUMP\s+SUM\b|\bPACKAGE\s+(?:PRICE|RATE)\b'),
     ('OTHER', 'Other / service charges', r'^(?:OTHER|MISC\w*|SUNDRY|SERVICE)\s+(?:CHARG\w*|FEES?|COSTS?|ITEMS?)$|\bMISCELLANEOUS\b|\bSUNDRIES\b'),
@@ -132,7 +143,7 @@ def set_custom(pairs):
     _CUSTOM = out
     classify.cache_clear()
 _RX = [(k, re.compile(p)) for k, _, p in TYPES]
-# a fee type that only qualifies another one when both are written ("INS charges for OOG" is insurance)
+# a fee type that only qualifies another one when both are written ("OOG surcharge for DG")
 _SECONDARY = {'OOG', 'DG_SURCHARGE'}
 # extra words of a fee that never make it another fee
 _NOISE = {'FEE', 'FEES', 'CHARGE', 'CHARGES', 'CHARGER', 'CHARGERS', 'CHG', 'CHGS', 'COST', 'COSTS', 'SERVICE', 'SERVICES',
@@ -168,7 +179,12 @@ class Fee(tuple):
         return ' + '.join(LABEL.get(t, t) for t in self.types) if self.types else ''
 
 
-_ROUTE_END = re.compile(r"\s+(?:-\s*)?(?:\d{1,2}\s*['’′]?\s*(?:GP|HC|HQ|FT|FR|OT|DC)\b|\d{2}\s*['’′](?=\s|$)|\d+\s*(?:T|TON\w*|FT)\b|DATED\b|ON\s+\d|DO\s+\S+|D/O\b|INV\b|\(|\+|,\s*(?:INCLUDED|INCL)\b|-\s+(?=[^-]*\d{3,})).*$")
+_ROUTE_END = re.compile(r"\s+(?:-\s*)?(?:\d{1,2}\s*['’′]?\s*(?:GP|HC|HQ|FT|FR|OT|DC)\b|\d{2}\s*['’′](?=\s|$)|\d+\s*(?:T|TON\w*|FT)\b|DATED\b|ON\s+\d|DO\s+\S+|D/O\b|INV\b|\(|\+|,\s*(?:INCLUDED|INCL)\b|-\s+(?=[^-]*\d{3,})"
+                        # 1C64b: "… to POD, Abidjan INCLUDED EBS - Flat Rack": what follows the place is not the place
+                        r"|,?\s*(?:INCL(?:UDED|UDING|USIVE)?|EXCL(?:UDED|UDING|USIVE)?)\.?\b|-\s*(?:OPEN\s*TOP|FLAT\s*RACK|HIGH\s*CUBE|DG\b|REEFER|DRY|GENERAL\s+PURPOSE|STANDARD)\b"
+                        r"|-\s*(?:20|40|45)\b).*$")
+# "POD, Abidjan", "Port of discharge: Abidjan": the word for the end of the route is not part of the place
+_END_WORD = re.compile(r"^(?:POD|POL|PORT\s+OF\s+(?:DISCHARGE|LOADING|DESTINATION|ORIGIN)|DESTINATION|ORIGIN)\s*[,:\-]?\s+")
 _NOT_A_PLACE = re.compile(r'^\s*(?:CARRY|LOAD|UNLOAD|DELIVER|PICK|COLLECT|MOVE|SHIFT|TRANSFER|LIFT|SUPPLY|PROVIDE|BE|THE\s+SITE\s+FOR)\b')
 
 
@@ -179,7 +195,9 @@ def _place(text):
             break
         segs.append(seg)
     t = re.sub(r'\s+', ' ', ' '.join(segs)).strip(" -·,.:;/")
+    t = re.sub(r"^(?:(?:20|40|45)\s*['’′]?\s*(?:GP|HC|HQ|FT|FR|OT|DC)?\s+)+", '', t)   # "40HC Port Klang": the box, then the place
     t = _ROUTE_END.sub('', ' ' + t).strip(" -·,.:;/")
+    t = _END_WORD.sub('', t).strip(" -·,.:;/")
     words = t.split()
     while words and (words[0] in _NOISE or words[0] in ('EX', 'FROM', '-', 'ONE', 'WAY')):   # "charges BSB", "ex Subang"
         words.pop(0)
@@ -225,20 +243,28 @@ def classify(text):
     s = re.sub(r'\bCHARGERS?\b', 'CHARGES', s)
     s = re.sub(r'\bPKLG\b|\bPKL\b|\bP\.?\s*KLANG\b', 'PORT KLANG', s)
     s = re.sub(r'\bW\s*/\s*H\b', 'WAREHOUSE', s)
+    s = re.sub(r'\bINS\b(?=.*\b(?:OOG|OUT\s+OF\s+GAUGE)\b)', 'INSPECTION', s)   # 1C64b: "INS charges for OOG" is the OOG inspection
+    # 1C64c: "per B/L", "/ per BL" say what the price is per, not that it is the B/L fee ("Service fee per BSC per BL",
+    # "Import custom clearance … / per B/L"); "DO + EDI fee" is the D/O fee with the EDI
+    s = re.sub(r'(?:/\s*)?\b(?:PER|EACH|/)\s*(?:B\s*/\s*L|BL)\b(?!\s*(?:FEES?|CHARGES?)\b)', ' ', s)
+    s = re.sub(r'\bDO\s*(?=[+&/]|\s+(?:FEES?|CHARGES?)\b)', 'D/O ', s)
     fee_part, origin, destination = _route(s)
     # equipment
     containers = set()
-    for size, kind in re.findall(r"(?<![A-Z0-9.])(20|40|45)\s*['’′`]?\s*(GP|HC|HQ|DC|DV|FR|OT|RF|FT|FLAT\s*RACK)?(?:DG)?(?![A-Z0-9])", s):
-        k = {'HQ': 'HC', 'DC': 'GP', 'DV': 'GP', 'FT': '', '': ''}.get(kind.replace(' ', ''), kind.replace(' ', ''))
-        if kind.replace(' ', '') == 'FLATRACK':
-            k = 'FR'
+    # 1C64b: the kind may follow the length ("40FT FR", "40' FLAT RACK", "20FT DG" is a 20 ft DG box)
+    for size, kind in re.findall(r"(?<![A-Z0-9.])(20|40|45)\s*(?:['’′`]|\s*FT\b|\s*FEET\b)?\s*-?\s*(GP|HC|HQ|DC|DV|FR|OT|RF|FLAT\s*RACK|OPEN\s*TOP|HIGH\s*CUBE)?(?:\s*DG)?(?![A-Z0-9])", s):
+        kind = kind.replace(' ', '')
+        k = {'HQ': 'HC', 'DC': 'GP', 'DV': 'GP', 'FLATRACK': 'FR', 'OPENTOP': 'OT', 'HIGHCUBE': 'HC', '': ''}.get(kind, kind)
         containers.add(size + k)
-    if re.search(r'\bFLAT\s*RACK\b', s):
-        containers.add('FR')
-    if re.search(r'\bOPEN\s*TOP\b', s):
-        containers.add('OT')
-    if re.search(r'\bHIGH\s*CUBE\b', s):
-        containers.add('HC')
+    for rx, k in ((r'\bFLAT\s*RACK\b', 'FR'), (r'\bOPEN\s*TOP\b', 'OT'), (r'\bHIGH\s*CUBE\b', 'HC')):
+        if re.search(rx, s) and not any(c.endswith(k) for c in containers):
+            # a size without a kind and the kind written apart: "40FT … - Flat Rack" is one 40 ft flat rack
+            sized = [c for c in containers if c.isdigit()]
+            if len(sized) == 1:
+                containers.discard(sized[0])
+                containers.add(sized[0] + k)
+            else:
+                containers.add(k)
     vehicle = []
     for name, rx in (('LOW_LOADER', r'\bLOW\s*-?\s*(?:LOADER|BED)|·\s*LL\s*/'), ('FLATBED', r'\bFLATBED'), ('SELF_LOADER', r'\bSELF\s+LOADER'),
                      ('TRAILER', r'\bTRAILER|\bPLATFORM\b'), ('PRIME_MOVER', r'\bPRIME\s+MOVER'),
@@ -259,6 +285,7 @@ def classify(text):
             side = name if not side else 'BOTH'
     # "… at agent warehouse", "… at site", "(jetty handling)" say where or about what — not another fee
     part = re.sub(r'\bTRANSPORT\w*\s*\(\s*SEA\s*\)', ' SEA FREIGHT ', fee_part)
+    part = re.sub(r'\(\s*(LSS|LSF)\s*\)', r' \1 ', part)   # 1C64d: "Low sulphur surcharge (LSS)" names which one
     part = re.sub(r'\([^)]*\)', ' ', part)
     part = re.sub(r"\bAT\s+(?!RM\b|\d)[A-Z'’ .]+?(?=$|[-+,/;:]|\s+(?:AND|WITH)\s)", ' ', part)
     # "INS charges for OOG", "BAF surcharge for mobile crane": what comes after FOR only qualifies the fee
@@ -287,6 +314,13 @@ def classify(text):
     if not types and origin and destination and (vehicle or re.search(
             r'\b(?:CARGO|LL|LOW\s+LOADER|FLATBED\w*|PLATFORM|SELF\s+LOADER|LAND\s+TRANSPORT)\s*/|\b[A-Z]{1,3}\s?\d{3,4}\b|\(\d{2}\s*FT\)', s)):
         types = ['TRANSPORT']          # an Excel land-transport row: "A · place to B · place · CARGO / 20T/40FT · DO …"
+    # 1C64b: "Ocean freight … INCLUDED EBS" is the freight with the EBS in it — a bundle, not the bare freight
+    if types:
+        for inc in re.findall(r'\bINCL(?:UDED|UDING|USIVE)?\.?\s+(?:OF\s+)?([A-Z/&, ]{2,40}?)(?=\s+-|\s+\d|$|\s*[(,;])', s):
+            if re.search(r'\b(?:NOT|EXCL\w*)\s+INCL', s):
+                break
+            more, _ = _types(inc)
+            types += [t for t in more if t not in types and t not in ('HANDLING', 'OTHER')]
     custom = [k for rx, k in _CUSTOM if rx.search(s)]
     if custom:
         types = list(dict.fromkeys(custom + list(types)))
@@ -306,7 +340,7 @@ def _types(text):
             continue
         if key == 'LOADING_UNLOADING' and ('STUFFING' in types or re.search(r'\bDIRECT\s+LOADING\b', taken)):
             continue
-        if key == 'HANDLING' and any(t in types for t in ('THC', 'LCL_HANDLING', 'DOCUMENTATION', 'LOCAL_CHARGES', 'PORT_CHARGES')):
+        if key == 'HANDLING' and any(t in types for t in ('THC', 'LCL_HANDLING', 'LOCAL_CONTAINER_HANDLING', 'DOCUMENTATION', 'LOCAL_CHARGES', 'PORT_CHARGES')):
             continue
         if key == 'TRANSPORT' and any(t in types for t in ('TAF', 'HAULAGE_RECOVERY', 'OCEAN_FREIGHT', 'AIR_FREIGHT')):
             continue
@@ -314,11 +348,15 @@ def _types(text):
             continue
         if key == 'CUSTOMS_CLEARANCE' and 'CUSTOMS_DECLARATION' in types:
             continue
+        if key == 'LOW_SULPHUR_ANY' and ('LOW_SULPHUR' in types or 'LOW_SULPHUR_FUEL' in types):
+            continue
         types.append(key)
         taken = taken[:m.start()] + ' ' + taken[m.end():]
     # "Surrender B/L", "B/L telex release": the release of the B/L is the telex fee ("B/L / SMK / Telex" stays a bundle)
     if 'TELEX' in types and 'BILL_OF_LADING' in types and not re.search(r'[/+,&]\s*\S|\bAND\b', re.sub(r'\bB\s*/\s*L\b', 'BL', text)):
         types.remove('BILL_OF_LADING')
+    if 'OOG_INSPECTION' in types and 'OOG' in types:
+        types.remove('OOG')            # the inspection of OOG cargo is not the OOG surcharge
     if len(types) > 1 and 'HANDLING' in types:
         types.remove('HANDLING')       # "VGM handling", "forklift handling" are that fee
     if len(types) > 1:
@@ -337,10 +375,18 @@ def same_fee(a, b):
     fa, fb = (a if isinstance(a, Fee) else classify(a)), (b if isinstance(b, Fee) else classify(b))
     if not fa.types or not fb.types:
         return ''
+    # 1C64d: "Low sulphur surcharge" written out is whichever of LSF / LSS the other one names
+    if ({fa.types, fb.types} & {('LOW_SULPHUR_ANY',)} and len(fa.types) == len(fb.types) == 1
+            and {fa.types[0], fb.types[0]} <= {'LOW_SULPHUR_ANY', 'LOW_SULPHUR', 'LOW_SULPHUR_FUEL'}):
+        fa, fb = Fee(('LOW_SULPHUR',), *fa[1:]), Fee(('LOW_SULPHUR',), *fb[1:])
     if fa.primary != fb.primary and not (set(fa.types) & set(fb.types)):
         return ''
     if fa.side in ('ORIGIN', 'DESTINATION') and fb.side in ('ORIGIN', 'DESTINATION') and fa.side != fb.side:
         return ''
+    # 1C64c: a charge written as the destination one ("THC - destination") is not the same as one with no side
+    # written (on a quotation from the loading port that is the origin charge): related, never compared as the same
+    if (fa.side == 'DESTINATION') != (fb.side == 'DESTINATION'):
+        return 'related'
     if fa.dg != fb.dg and (fa.primary not in ('TRANSPORT',) or 'DG_SURCHARGE' in fa.types + fb.types):
         return 'related'
     if fa.containers and fb.containers and not _containers_agree(fa.containers, fb.containers):
@@ -356,6 +402,9 @@ def same_fee(a, b):
 
 
 _SUB = {'AMENDMENT', 'AMEND', 'CORRECTION', 'SWITCH', 'COURIER', 'REISSUE', 'CANCELLATION', 'ADDITIONAL', 'EXTRA', 'RETURN',
+        'UNSTUFFING', 'UNSTUFF', 'ENDORSEMENT', 'PHARMACY', 'SPECIAL', 'CARPENTER',
+        # 1C64d: billed beside the plain fee by the same supplier in one quotation — another charge
+        'APPLICATION', 'MOBILIZATION', 'MOBILISATION', 'WOODEN', 'CERTIFICATE', 'CERTIFICATES', 'SURVEYOR',
         'EMPTY', 'OVERTIME', 'HOLIDAY', 'SUNDAY', 'NIGHT', 'URGENT', 'EXPRESS', 'ROUND'}
 
 

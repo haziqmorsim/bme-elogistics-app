@@ -16,12 +16,12 @@ import fee_map
 
 # fee type → (origin / export code, destination / import code)
 TYPE_CODE = {
-    'THC_RATE_INCREASE': ('04B', '06B'), 'THC': ('04B', '06B'), 'LCL_HANDLING': ('03B', '06B'),
+    'THC_RATE_INCREASE': ('04B', '06B'), 'THC': ('04B', '06B'), 'LCL_HANDLING': ('03B', '06B'), 'LOCAL_CONTAINER_HANDLING': ('04B', '06B'),
     'HANDLING': ('04B', '06B'), 'PORT_CHARGES': ('04B', '06B'), 'ISPS': ('04B', '06B'),
     'CHANNEL_MAINTENANCE': ('04B', '06B'), 'JETTY': ('04B', '06B'), 'GATE_PASS': ('04B', '06B'),
     'DEPOT_GATE': ('04B', '06B'), 'LIFT_ON_OFF': ('04B', '06B'), 'CONTAINER_MAINTENANCE': ('04B', '06B'),
     'CONTAINER_CLEANING': ('04B', '06B'), 'SEAL': ('04A', '06A'),
-    'RATE_RESTORATION': ('05B', '05B'), 'FREIGHT_RATE_SURCHARGE': ('05B', '05B'), 'LOW_SULPHUR': ('05B', '05B'),
+    'RATE_RESTORATION': ('05B', '05B'), 'FREIGHT_RATE_SURCHARGE': ('05B', '05B'), 'LOW_SULPHUR': ('05B', '05B'), 'LOW_SULPHUR_FUEL': ('05B', '05B'), 'LOW_SULPHUR_ANY': ('05B', '05B'),
     'BAF': ('05B', '05B'), 'TAF': ('05B', '05B'), 'FAF': ('05B', '05B'), 'CAF': ('05B', '05B'), 'GRI': ('05B', '05B'),
     'PEAK_SEASON': ('05B', '05B'), 'WAR_RISK': ('05B', '05B'), 'CONGESTION': ('05B', '05B'),
     'IMBALANCE': ('05B', '05B'), 'SABAH_SURCHARGE': ('05B', '05B'), 'COST_RECOVERY': ('05B', '05B'),

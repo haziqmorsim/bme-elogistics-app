@@ -747,7 +747,7 @@ function paintBanners(){
  el.innerHTML=out.join('');
  paintDriverNotes();
 }
-const fmtAt=v=>{const t=new Date(v);return isNaN(t)?String(v||''):t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})};
+function fmtAt(v){const t=new Date(v);return isNaN(t)?String(v||''):t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}
 /** 1C64: what the driver wrote from the link (newest first) — kept with the delivery, only the driver can take one back */
 function paintDriverNotes(){const el=$('#dlDrvNotes',app),d=state.cur;if(!el||!d)return;const dn=(d.driverNotes||[]).filter(x=>x&&x.text);
  el.innerHTML=dn.length?`<h4 class="dl-sub">From the driver</h4><ul class="dl-drvnotes">${dn.slice().reverse().map(x=>`<li><div><b>${esc(x.by||'Driver')}</b><time>${esc(fmtAt(x.at))}</time></div><p>${esc(x.text).replace(/\n/g,'<br>')}</p></li>`).join('')}</ul><h4 class="dl-sub">Office notes</h4>`:''}

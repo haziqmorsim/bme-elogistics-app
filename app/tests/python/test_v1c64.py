@@ -104,7 +104,7 @@ check('Deliveries list and report show the jobs and their share', "class=\"dl-mi
 check('Quotation: every supplier\'s total shared between the jobs', 'function qxSplitHtml(gross)' in qw and 'qxSplitHtml(v.gross)' in qw)
 check('Quotation: Price change vs earlier invoices replaces "Ask for a better price" (strict history only, no other quotation as a basis)',
       'function qxPriceChange()' in qw and "'/api/quotation-history/batch'" in qw and 'Another quotation for the same scope' not in qw
-      and 'fee-check' not in qw and 'Dear ${a.sp.name' in qw and 'PRICE CHANGE VS EARLIER INVOICES' in qw)
+      and 'fee-check' not in qw and 'Dear ${a.sp.name' in qw and 'PRICE CHANGE VS EARLIER INVOICES &amp; QUOTATIONS' in qw)
 check('Quotation: the jobs editor asks tonnes, deck length, pieces, biggest piece and customer',
       all(x in bj for x in ("fld('weightT','Weight (t)'", "fld('lengthFt','Deck length (ft)'", "fld('pieces','Pieces'", "fld('dims','Biggest piece", "fld('customer','Customer / consignee'")))
 check('Quotation dark: the jobs / drops panel uses a brighter teal', 'html:not([data-theme="light"]) .qx-jobs-panel .bmj-add' in read('web/quotation_workbench.css'))
@@ -136,14 +136,117 @@ L1 = bt['lines'].get('r1', {}).get('suppliers', {})
 check('price change: the supplier\'s own verified invoices, newest first (the 20 ft lorry and the unverified one left out)',
       [x['invoice'] for x in L1.get('s1', {}).get('own', [])] == ['INV-EX-0002', 'INV-EX-0001'] and L1['s1']['own'][0]['unitRate'] == 3800, L1.get('s1'))
 check('price change: the unit is compared as the same unit (trip = TRIP)', [x['invoice'] for x in L1.get('s2', {}).get('own', [])] == ['INV-EX-0003'])
-check('price change: a supplier with no invoice of its own gets the latest of any supplier, and is told so',
-      not L1['s3']['own'] and L1['s3']['any'][0]['invoice'] == 'INV-EX-0002' and 'not invoiced' in L1['s3']['why'], L1.get('s3'))
-check('price change: another unit, or no unit, is never compared', not L1['s4']['own'] and not L1['s4']['any'] and not L1['s5']['any'] and 'unit' in L1['s5']['why'])
+check('price change: a supplier with no earlier price of its own is not compared with another supplier (1C64c)',
+      not L1['s3']['own'] and not L1['s3'].get('quotes') and 'any' not in L1['s3'] and 'New Co' in L1['s3']['why'], L1.get('s3'))
+check('price change: another unit, or no unit, is never compared', not L1['s4']['own'] and not L1['s5']['own'] and 'unit' in L1['s5']['why'])
 check('price change: lines without a key or a fee are skipped', list(bt['lines']) == ['r1'])
 srv = read('server.py')
 check('price change: one read-only call for every line (at most 40), anyone who may view quotations; the old fee-check is gone',
       "url=='/api/quotation-history/batch'" in srv and "access.allowed(user,'quotation','view')" in srv.split("url=='/api/quotation-history/batch'")[1][:400]
       and 'fee-check' not in srv and 'def fee_check' not in read('backend/trip_requests.py'))
+
+# ── 1C64b: how fee lines are read, and what a price depends on ─────────────────────────────────────────────────────
+import fee_map as fm   # noqa: E402
+import price_scope as ps   # noqa: E402
+c_ = fm.classify('Ocean Freight From Pklg to POD, ABIDJAN INCLUDED EBS - Flat Rack')
+check('fee name: "From Pklg to POD, Abidjan INCLUDED EBS - Flat Rack" → Port Klang → Abidjan, a flat rack, the freight with the EBS in it',
+      (c_.origin, c_.destination) == ('PORT KLANG', 'ABIDJAN') and c_.containers == {'FR'} and c_.types == ('OCEAN_FREIGHT', 'EMERGENCY_SURCHARGE'), c_)
+check('fee name: "THC 40FT FR" is a 40 ft flat rack; "THC 20FT DG" a 20 ft DG box; "40HC Port Klang to Surabaya" keeps Port Klang',
+      fm.classify('THC 40FT FR').containers == {'40FR'} and fm.classify('THC 20FT DG').dg and fm.classify('Ocean freight 40HC Port Klang to Surabaya').origin == 'PORT KLANG')
+check('fee name: "INS charges for OOG" is the OOG inspection (not insurance); "BSC application" the cargo tracking note',
+      fm.classify('INS Charges for OOG').types == ('OOG_INSPECTION',) and fm.classify('Insurance').types == ('INSURANCE',)
+      and fm.classify('BSC Application').types == ('CARGO_TRACKING_NOTE',))
+check('where a price is set: freight by lane, THC / seal / telex / B/L at the loading port, D/O at the destination, transport by the two places',
+      [ps.scope(fm.classify(x)) for x in ('Ocean freight', 'EBS charges', 'THC 20ft', 'Container seal', 'Telex release', 'B/L fee', 'THC destination', 'D/O fee', 'Transport 20T')]
+      == ['LANE', 'LANE', 'ORIGIN', 'ORIGIN', 'ORIGIN', 'ORIGIN', 'DEST', 'DEST', 'TRANSPORT'])
+check('places: Boilermech Subang ships through Port Klang; Abidjan is abroad, Sibu is not',
+      ps.port_area('Boilermech, Subang') == ps.port_area('Westport') == 'PORT KLANG' and ps.domestic('Port of Abidjan') is False
+      and ps.domestic('Sibu') is True and ps.country('Guayaquil') == 'Ecuador')
+check('units: "UN" on a THC line is one container, "SET" on a B/L one shipment, "M3" a CBM; "40\'FR" a container',
+      [ps.unit(u, fm.classify(f)) for u, f in (('UN', 'THC 40HC'), ('SET', 'Bill of lading'), ('JOB', 'Telex'), ('M3', 'Ocean freight'), ("40'FR", 'Ocean freight'))]
+      == ['CONTAINER', 'SHIPMENT', 'SHIPMENT', 'CBM', 'CONTAINER'])
+check('boxes: "20" is a 20 ft general box; a flat rack with no size is never the same box', ps.boxes_agree('20', '20GP') and not ps.boxes_agree('FR', '40FR')
+      and not ps.boxes_agree('40HC', '40GP'))
+def _r(i, desc, dest, net, uom='UN', cont='', verified=True, sup='Sample Freight'):
+    r = {'id': 'm%d' % i, 'basis': 'ACTUAL', 'description': desc, 'supplier': sup, 'invoiceDate': '2026-0%d-01' % (i % 9 + 1), 'invoiceRef': 'INV-EX-1%03d' % i,
+         'netRM': net, 'quantity': 1, 'uom': uom, 'origin': 'Boilermech, Subang', 'dest': dest, 'container': cont, 'currency': 'MYR'}
+    if verified:
+        r.update(verificationId='v%d' % i, auditStatus='FEE_LEVEL_VERIFIED')
+    return r
+hist = [_r(1, "THC-20'GP", 'Port of Abidjan', 700, cont='20GP'), _r(2, 'TERMINAL HANDLING CHARGES ON 20GP', 'Sibu', 300, cont='20GP'),
+        _r(3, "THC 40'HC", 'Port of Abidjan', 1100, cont='40HC'), _r(4, 'TELEX RELEASE FEES', 'Abidjan', 150, uom='SET', verified=False),
+        _r(5, "OCEAN FREIGHT -40'FLAT RACK", 'Port of Abidjan', 21000, cont='40FR'), _r(6, 'BL FEE', 'Abidjan, Ivory Coast', 180, uom='JOB'),
+        _r(9, 'TELEX RELEASE FEES', 'Guayaquil', 120, uom='SET'), _r(10, 'BL FEE', 'Surabaya', 170, uom='JOB')]
+bq = qph.batch(hist, origin='BoilerMech Subang', destination='Port of Abidjan', lines=[
+    {'key': 'thc', 'fee': 'THC 20ft', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'CONTAINER'}]},
+    {'key': 'tlx', 'fee': 'TELEX RELEASE', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'SET'}]},
+    {'key': 'of', 'fee': 'Ocean Freight From Pklg to POD, ABIDJAN - Flat Rack', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': "40'FR"}, {'id': 'n', 'name': 'Sample Freight', 'uom': 'CONTAINER'}]},
+    {'key': 'bl', 'fee': 'Bill of Lading', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'B/L'}]}])
+T_ = bq['lines']
+check('1C64d: THC on the same route only — the Abidjan invoice counts (20 ft); Sibu is another route; the 40HC is another box',
+      [x['invoice'] for x in T_['thc']['suppliers']['s']['own']] == ['INV-EX-1001']
+      and {x['code'] for x in T_['thc']['suppliers']['s']['onRecord']} == {'route', 'equipment'}, T_['thc']['suppliers']['s'].get('onRecord'))
+check('how the THC line was read is sent with it (THC · Boilermech Subang → Port of Abidjan · 20GP · per container)',
+      T_['thc']['mapping']['origin'] == 'BoilerMech Subang' and T_['thc']['mapping']['destination'] == 'Port of Abidjan'
+      and T_['thc']['mapping']['box'] == '20GP' and T_['thc']['suppliers']['s']['unit'] == 'CONTAINER', T_['thc']['mapping'])
+check('telex: on the same route, an invoice not verified yet is a guide only; a verified one to Guayaquil is another route, never compared',
+      not T_['tlx']['suppliers']['s']['own'] and [x['guideRate'] for x in T_['tlx']['suppliers']['s']['guideOwn']] == [150], T_['tlx']['suppliers']['s'])
+check('ocean freight to Abidjan: a 40 ft flat rack compares with the 40\'FR invoice; with no size written it does not',
+      T_['of']['suppliers']['s']['own'][0]['invoice'] == 'INV-EX-1005' and not T_['of']['suppliers']['n']['own']
+      and any(x['code'] == 'size' for x in T_['of']['suppliers']['n']['onRecord']), T_['of']['suppliers'])
+check('B/L per B/L = per job (one shipment), same route only (not the Surabaya one)', [x['invoice'] for x in T_['bl']['suppliers']['s']['own']] == ['INV-EX-1006'], T_['bl']['suppliers']['s'])
+rt_ = [_r(11, 'BL FEE', 'RETUS POM SIBU', 100, uom='SET'), _r(12, 'B/L FEE', 'Kuching Port', 90, uom='SET'), _r(13, 'Bill of lading', 'Sibu Port', 95, uom='SET')]
+for dest_, want_ in (('Sibu', ['INV-EX-1013', 'INV-EX-1011']), ('Kuching', ['INV-EX-1012']), ('Bintulu', [])):
+    got_ = qph.batch(rt_, origin='Boilermech Sdn Bhd', destination=dest_, lines=[{'key': 'b', 'fee': 'Bill of Lading/SMK/Telex' if False else 'B/L fee', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'SET'}]}])
+    check('1C64d: same "from" and same "to" — B/L for %s compares only with %s' % (dest_, want_ or 'nothing'),
+          sorted(x['invoice'] for x in got_['lines']['b']['suppliers']['s']['own']) == sorted(want_), got_['lines']['b']['suppliers']['s']['own'])
+# 1C64c: earlier quotations of the same supplier count; the quotation being checked is left out
+qent = [{'source': 'quotation', 'basis': 'QUOTED', 'id': 'Qold:r1:s1', 'fee': 'THC 20ft', 'supplier': 'Sample Freight', 'date': '2026-10-01', 'ref': 'Q-11',
+         'unitRate': 650.0, 'uom': 'CONTAINER', 'origin': 'BoilerMech Subang', 'dest': 'Port of Abidjan', 'equipment': {'20'}, 'project': 'PB1234', 'status': 'Finalized'},
+        {'source': 'quotation', 'basis': 'QUOTED', 'id': 'Qthis:r1:s1', 'fee': 'THC 20ft', 'supplier': 'Sample Freight', 'date': '2026-12-01', 'ref': 'Q-12',
+         'unitRate': 999.0, 'uom': 'CONTAINER', 'origin': 'BoilerMech Subang', 'dest': 'Port of Abidjan', 'equipment': {'20'}},
+        {'source': 'quotation', 'basis': 'QUOTED', 'id': 'Qold:r1:s2', 'fee': 'THC 20ft', 'supplier': 'Example Shipping', 'date': '2026-10-01', 'ref': 'Q-11',
+         'unitRate': 500.0, 'uom': 'CONTAINER', 'origin': 'BoilerMech Subang', 'dest': 'Port of Abidjan', 'equipment': {'20'}}]
+qr = qph.quote_rows(qent, 'this')
+bq2 = qph.batch(hist + qr, origin='BoilerMech Subang', destination='Port of Abidjan', lines=[
+    {'key': 'thc', 'fee': 'THC 20ft', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'CONTAINER'}, {'id': 'x', 'name': 'New Co', 'uom': 'CONTAINER'}]}])['lines']['thc']['suppliers']
+check('earlier quotations: its own (Q-11 at RM 650) counts, the quotation being checked (Q-12) does not, another supplier\'s never',
+      [x['invoice'] for x in bq2['s']['quotes']] == ['Q-11'] and bq2['s']['quotes'][0]['unitRate'] == 650 and not bq2['x']['quotes'] and not bq2['x']['own'], bq2)
+check('details: every earlier price of the supplier for the fee, with why it does or does not count',
+      {x['invoice'] for x in bq2['s']['details']} >= {'INV-EX-1001', 'Q-11'} and all(not x.get('miss') for x in bq2['s']['details'] if x['invoice'] in ('INV-EX-1001', 'Q-11'))
+      and {x['kind'] for x in bq2['s']['details']} == {'invoice', 'quote'}, bq2['s']['details'])
+check('mapping: "Service fee per BSC per BL" is the cargo tracking note, "… custom clearance / per B/L" customs clearance, "DO + EDI fee" D/O + EDI; "BL FEE" stays the B/L',
+      fm.classify('SERVICE FEE PER BSC PER BL').types == ('CARGO_TRACKING_NOTE',) and fm.classify('Import custom clearance at Pulau Pisau Port / per B/L').types == ('CUSTOMS_CLEARANCE',)
+      and set(fm.classify('DO + EDI Fee').types) == {'EDI', 'DELIVERY_ORDER'} and fm.classify('BL FEE').types == ('BILL_OF_LADING',) and fm.classify('THC RATE').types == ('THC',))
+check('mapping: B/L never matches THC; a bundle (THC + B/L) is only related', fm.same_fee('BL FEE', 'THC') == '' and fm.same_fee('BL FEE', 'THC / BL FEE') == 'related')
+check('places: "PT. Boilermech" is the Indonesian company, not Boilermech Subang', ps.country('PT. BOILERMECH (ADDRESS NOT PRINTED)') == 'Indonesia' and ps.country('BOILERMECH, SUBANG') == 'Malaysia')
+qwb = read('web/quotation_workbench.js')
+check('the panel: own prices only, a Details button per fee, up red and down teal (guides too)',
+      'function pcDrawer(key,focusSid)' in qwb and 'data-pcdet' in qwb and 'function pcRefOpen(l,s,v)' in qwb and "data-pc=\"fold\"" in qwb and 'Another supplier' not in qwb and "kind:'guide'" in qwb
+      and '.qx-pc-chg.down{color:#2dd4bf}' in read('web/quotation_workbench.css'))
+check('1C64d: the like-for-like table is no longer shown; a price 3× (or a third of) the earlier one is "to check", never higher / lower',
+      "qaLikeForLike();}catch" not in qwb and 'const PC_ODD=3' in qwb and "kind==='odd'" in qwb)
+check('the panel shows how each line was read, guides apart, and the lines with nothing to compare with what is on record',
+      'function pcMap(l)' in qwb and "kind:'guide'" in qwb and 'function pcRecord(l)' in qwb and 'nothing to compare yet' in qwb)
+
+# ── 1C64b: packing lists that are scans ───────────────────────────────────────────────────────────────────────────
+import packing_scan as pks   # noqa: E402
+rows_ = [['', '', '', 0, '', 0, 0, 0, 0, 0, ''] for _ in range(14)]
+cells_ = {}
+for i in range(12):                                         # a column of sizes printed with two decimals
+    cells_[(i, 7)] = {'role': 'h', 'state': 'proved', 'reads': ['1.%02d' % (10 + i)]}
+cells_[(12, 7)] = {'role': 'h', 'state': 'doubt', 'reads': ['1.17', '1.17', '1.177']}
+cells_[(13, 6)] = {'role': 'w', 'state': 'doubt', 'reads': ['1.25', '125,']}
+for i in range(12):
+    cells_[(i, 6)] = {'role': 'w', 'state': 'proved', 'reads': ['0.%02d' % (50 + i)]}
+pks._drop_specks(rows_, cells_)
+check('scan: "1.177" in a column printed with two decimals is a speck — 1.17 stands; "125," next to "1.25" lost its point',
+      rows_[12][7] == 1.17 and cells_[(12, 7)]['state'] == 'voted' and rows_[13][6] == 1.25 and cells_[(13, 6)]['state'] == 'voted', (rows_[12], rows_[13]))
+check('scan: one size one character off is put right from the volume printed on the row when the volumes add up to the total row',
+      'and the volumes add up to the total row' in read('backend/packing_scan.py') and 'and the weights add up to the total row' in read('backend/packing_scan.py'))
+check('scan: every quantity is read alone too (two readings that agree on another number dispute it); "1/1" keeps its stroke; a 4 needs its cross-bar',
+      'challenge.add(k)' in read('backend/packing_scan.py') and '"/" if numeric == "qty"' in read('backend/packing_scan.py') and 'def _bar(' in read('backend/packing_scan.py'))
+check('scan: METER, LGHT and LGH are known units', all(u in pks.UOMS for u in ('METER', 'LGHT', 'LGH')) and pks.fix_uom('METER') == 'METER')
 
 # ── maps: never a lorry across continents ──────────────────────────────────────────────────────────────────────
 import places   # noqa: E402
@@ -256,6 +359,39 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     srv_ = read('server.py')
     check('driver note routes on the link (no office sign-in), the office hears it', "rest=='/note'" in srv_ and "/note/([a-f0-9]{12})/delete" in srv_
           and "'note:' + n['id']" in read('backend/deliveries.py'))
+
+# ── 1C64c (own-only): what is on record is the supplier's own; duty / tax / insurance are not rates; quotation boxes ──
+own_ = hist + [_r(7, "THC-20'GP", 'Surabaya', 640, cont='20GP', sup='Other Co'), _r(8, 'OCEAN FREIGHT -40\'OPEN TOP', 'Port of Abidjan', 19000, cont='40OT', sup='Other Co')]
+bo_ = qph.batch(own_, origin='BoilerMech Subang', destination='Port of Abidjan', lines=[
+    {'key': 'ot', 'fee': 'Ocean Freight - 40ft Open Top', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'CONTAINER'}, {'id': 'n', 'name': 'Example Shipping', 'uom': 'CONTAINER'}]},
+    {'key': 'thc', 'fee': 'THC 20ft', 'suppliers': [{'id': 'n', 'name': 'Example Shipping', 'uom': 'CONTAINER'}]},
+    {'key': 'ins', 'fee': 'Insurance', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'LOT'}]},
+    {'key': 'dt', 'fee': 'Duty & Tax', 'suppliers': [{'id': 's', 'name': 'Sample Freight', 'uom': 'LOT'}]}])['lines']
+check('own-only: a supplier with no record of its own is never compared with another supplier\'s invoice (Other Co THC RM 640)',
+      bo_['thc']['suppliers']['n']['own'] == [] and bo_['thc']['suppliers']['n']['guideOwn'] == [] and bo_['thc']['suppliers']['n']['onRecord'] == []
+      and bo_['thc']['suppliers']['n']['details'] == [], bo_['thc']['suppliers']['n'])
+check('own-only: what is on record counts the supplier\'s own lines (its 40 ft flat rack is another box), never another supplier\'s open top',
+      bo_['ot']['suppliers']['s']['onRecord'] == [{'code': 'equipment', 'count': 1, 'label': 'another container / lorry size'}]
+      and bo_['ot']['suppliers']['n']['onRecord'] == [] and bo_['ot']['suppliers']['s']['own'] == [], [bo_['ot']['suppliers'][k]['onRecord'] for k in 'sn'])
+check('duty, tax and insurance follow the value of the goods: never higher / lower',
+      bo_['ins']['mapping'].get('valueBased') and bo_['dt']['mapping'].get('valueBased') and bo_['ins']['suppliers']['s']['own'] == []
+      and 'value of the goods' in bo_['dt']['suppliers']['s']['why'])
+qr_ = qph.quote_rows([{'basis': 'QUOTED', 'source': 'quotation', 'id': 'Qd1:r1:s2', 'fee': 'THC 20ft', 'supplier': 'Example Shipping', 'unitRate': 650.0,
+                       'date': '2026-10-02', 'ref': 'Q-7', 'uom': 'CONTAINER', 'equipment': ['20FT'], 'origin': 'BoilerMech Subang', 'dest': 'Port of Abidjan'},
+                      {'basis': 'QUOTED', 'source': 'quotation', 'id': 'Qd2:r1:s2', 'fee': 'THC 20ft', 'supplier': 'Example Shipping', 'unitRate': 600.0,
+                       'date': '2026-10-03', 'ref': 'Q-8', 'uom': 'CONTAINER', 'equipment': ['20FT'], 'origin': 'BoilerMech Subang', 'dest': 'Port of Abidjan'}], 'd2')
+check('an earlier quotation\'s "20FT" is a 20GP box; the quotation being checked is left out', [x['container'] for x in qr_] == ['20GP'] and qr_[0]['invoiceRef'] == 'Q-7', qr_)
+bq_ = qph.batch(hist + qr_, origin='BoilerMech Subang', destination='Port of Abidjan', lines=[
+    {'key': 'thc', 'fee': 'THC 20ft', 'suppliers': [{'id': 'n', 'name': 'Example Shipping', 'uom': 'CONTAINER'}, {'id': 's', 'name': 'Sample Freight', 'uom': 'CONTAINER'}]}])['lines']['thc']['suppliers']
+check('Example Shipping against its own earlier quotation (RM 650); Sample Freight against its own invoice (RM 700) — never each other\'s',
+      [x['invoice'] for x in bq_['n']['quotes']] == ['Q-7'] and bq_['n']['own'] == [] and [x['invoice'] for x in bq_['s']['own']] == ['INV-EX-1001']
+      and bq_['s']['quotes'] == [], bq_)
+
+qe_ = [{'basis': 'QUOTED', 'source': 'quotation', 'id': 'Q%s:r1:s' % d, 'fee': 'THC 20ft', 'supplier': 'Example Shipping', 'unitRate': r, 'date': dt,
+         'ref': ref, 'uom': 'CONTAINER', 'equipment': ['20FT']} for d, r, dt, ref in (('cur', 690.0, '2026-12-09', 'Q-74'), ('a', 650.0, '2026-12-09', 'Q-73'),
+                                                                                      ('b', 640.0, '2026-12-09', 'Q-75'), ('c', 600.0, '2026-12-10', 'Q-76'), ('d', 620.0, '2026-11-01', 'Q-80'))]
+check('only an EARLIER quotation counts: before this one\'s date, or the same day with a lower number (never a later copy)',
+      sorted(x['invoiceRef'] for x in qph.quote_rows(qe_, 'cur')) == ['Q-73', 'Q-80'], [x['invoiceRef'] for x in qph.quote_rows(qe_, 'cur')])
 
 print('V1C64 TESTS: %d passed, %d failed' % (P, F))
 sys.exit(1 if F else 0)

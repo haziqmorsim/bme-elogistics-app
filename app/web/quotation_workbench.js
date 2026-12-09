@@ -3510,7 +3510,7 @@ function qaApply(){
  if($('#qaLearn').checked&&learn.length)api('/fee-aliases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pairs:learn.slice(0,200)})}).then(()=>qaLoadAliases(true)).catch(()=>{});
  const gaps=[...document.querySelectorAll('#qaGaps [data-qa-gap]')].filter(s=>s.value==='blank').length;
  toast(`${sup.name||'Supplier'}: ${written} rate${written===1?'':'s'} filled${added?` · ${added} new fee${added>1?'s':''}`:''}${filled.length?' · '+filled.join(', ')+' filled':''}${na?` · ${na} marked N/A`:''}${kept?` · ${kept} kept`:''}${gaps?` · ${gaps} gap${gaps>1?'s':''} left blank`:''}. Ctrl+Z to undo.`);
- setTimeout(()=>$('#qaLikeForLike')?.scrollIntoView?.({block:'nearest',behavior:'smooth'}),350);
+ setTimeout(()=>$('#qxPriceChange')?.scrollIntoView?.({block:'nearest',behavior:'smooth'}),350);
 }
 /* Like-for-like: the same scope for every supplier (fees only, before discount and SST). */
 function qaLikeForLike(){
@@ -3529,14 +3529,15 @@ function qaLikeForLike(){
    <td>${o.missing.length?`<details><summary>${o.missing.length} fee${o.missing.length>1?'s':''}</summary><ul>${o.missing.slice(0,25).map(x=>`<li>${esc(x.name)} <small>≈ RM ${MONEY(x.estimate)}</small></li>`).join('')}</ul></details>`:'<span class="qa-okay">✓ full scope</span>'}</td>
    <td>${o.gap?'+ RM '+MONEY(o.gap):'—'}</td><td class="qa-strong">RM ${MONEY(o.comparable)}</td><td${id===L.bestCommon?' class="qa-best-cell"':''}>${L.commonRows?'RM '+MONEY(o.common):'—'}</td></tr>`;}).join('')}</tbody></table></div>`;
 }
-{const _renderTotals=renderTotals;renderTotals=function(){_renderTotals.apply(this,arguments);try{qaLikeForLike();}catch(e){console.warn('like-for-like',e);}};}
+// 1C64d: the like-for-like table is no longer shown (the price change panel answers "is this a fair price?")
 /* ── 1C64 · Price change vs earlier invoices ──────────────────────────────────────────────────────────────────────────
    For every fee line and supplier, the rate quoted now against the same supplier's last invoice for the same fee,
    route, unit and equipment (the History check's strict rule: fee-level verified ACTUAL invoices only), with the
    difference in RM and % and the invoice it is compared with. No own invoice: the latest invoice of any supplier, said
    so. No verified invoice: said so — never a guess. Worked out by itself (one call for all the lines) when the fees,
    suppliers, units or route change; typing a rate only recomputes the difference. */
-const PC={data:null,key:'',want:'',busy:false,timer:0,err:'',errKey:''};
+const PC={data:null,key:'',want:'',busy:false,timer:0,err:'',errKey:'',refOpen:new Set(),collapsed:(()=>{try{return localStorage.getItem('bm-qx-pc-collapsed')==='1'}catch(_){return false}})()};
+const PC_ODD=3;   // 1C64d: three times (or a third of) the earlier price is not a price change — most likely another charge or unit
 const PC_MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const pcDate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||''));return m?`${+m[3]} ${PC_MON[+m[2]-1]} ${m[1]}`:String(d||'')};
 const pcShort=s=>String(s||'').replace(/\s*\((?:M\)|Malaysia\)).*$/i,'').replace(/\b(Sdn\.?\s*Bhd\.?|Berhad|Bhd\.?)\b/gi,'').replace(/\s+/g,' ').trim();
@@ -3552,40 +3553,115 @@ async function pcLoad(force){if(!doc)return;const key=pcKey();if(!force&&(key===
  try{const lines=pcLines().map(({key,fee,tonnage,lengthFt,container,suppliers})=>({key,fee,tonnage,lengthFt,container,suppliers:suppliers.map(({id,name,uom})=>({id,name,uom}))}));
   let csrf=window.BM_CSRF||'';try{if(!csrf&&window.parent!==window)csrf=window.parent.BM_CSRF||''}catch(_){}
   const r=await fetch('/api/quotation-history/batch',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-BM-CSRF':csrf},
-   body:JSON.stringify({origin:doc.meta.origin||'',destination:doc.meta.destination||'',lines})});
+   body:JSON.stringify({docId:doc.id||'',origin:doc.meta.origin||'',destination:doc.meta.destination||'',lines})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'The earlier invoices could not be read');
   if(PC.want===key){PC.data=j;PC.key=key}}
  catch(e){if(PC.want===key){PC.err=e.message||'The earlier invoices could not be read';PC.errKey=key}}
  finally{if(PC.want===key){PC.busy=false;PC.want=''}qxPriceChange()}}
 /** the verdict for one supplier on one fee line */
-function pcVerdict(l,s){const h=PC.data&&PC.data.lines&&PC.data.lines[l.key]&&PC.data.lines[l.key].suppliers&&PC.data.lines[l.key].suppliers[s.id];
+function pcVerdict(l,s){const line=PC.data&&PC.data.lines&&PC.data.lines[l.key],h=line&&line.suppliers&&line.suppliers[s.id];
  if(!h)return {kind:'none',why:'Not checked yet'};
- const own=(h.own||[]).filter(x=>x.unitRate>0),any=(h.any||[]).filter(x=>x.unitRate>0);
- const ref=own[0]||any[0];if(!ref)return {kind:'none',why:h.why||'No verified invoice for this fee, route, unit and equipment',h};
- const d=Math.round((s.now-ref.unitRate)*100)/100,p=d/ref.unitRate*100;
- return {kind:Math.abs(p)<0.5?'same':d>0?'up':'down',base:own.length?'own':'any',ref,d,p,own,any,h,uom:h.uom||s.uom}}
+ // 1C64c: each supplier against ITS OWN earlier prices only — the latest of its verified invoices and its earlier quotations
+ const own=(h.own||[]).filter(x=>x.unitRate>0),quotes=(h.quotes||[]).filter(x=>x.unitRate>0);
+ const uom=h.unitLabel?h.unitLabel.replace(/^per /,''):(h.uom||s.uom);
+ const ref=[own[0],quotes[0]].filter(Boolean).sort((x,y)=>String(y.date).localeCompare(String(x.date))||(x.kind==='quote'?1:-1))[0];
+ if(!ref){
+  const g=(h.guideOwn||[])[0];      // its own invoice, not verified at fee level yet: a guide, never a conclusion
+  if(g&&g.guideRate>0){const d=Math.round((s.now-g.guideRate)*100)/100;return {kind:'guide',why:h.why,ref:{...g,unitRate:g.guideRate},d,p:d/g.guideRate*100,base:'guide',own:[],quotes:[],h,uom}}
+  return {kind:'none',why:h.why||'No earlier invoice or quotation of this supplier',h}}
+ const d=Math.round((s.now-ref.unitRate)*100)/100,p=d/ref.unitRate*100,x=s.now/ref.unitRate;
+ const odd=x>=PC_ODD||x<=1/PC_ODD;
+ return {kind:Math.abs(p)<0.5?'same':odd?'odd':d>0?'up':'down',base:ref.kind==='quote'?'quote':'invoice',ref,d,p,x,own,quotes,h,uom}}
 function pcChange(v){if(v.kind==='none')return '<span class="qx-pc-chg none">—</span>';
+ if(v.kind==='odd'){const up=v.d>0;return `<span class="qx-pc-chg odd" title="Far from the earlier price — check it is the same charge and the same unit before you rely on it">⚠ ${up?'+':'−'}RM ${MONEY(Math.abs(v.d))}<small>${up?v.x.toFixed(1)+'× the earlier price':'1/'+(1/v.x).toFixed(1)+' of the earlier price'} · check it is the same charge</small></span>`}
+ if(v.kind==='guide'){const same=Math.abs(v.p)<0.5,up=v.d>0;return `<span class="qx-pc-chg ${same?'same':up?'up':'down'} guide">${same?'≈ Same':(up?'▲ +':'▼ −')+'RM '+MONEY(Math.abs(v.d))}<small>${same?'':(up?'+':'−')+Math.abs(v.p).toFixed(1)+'% · '}guide only</small></span>`}
  if(v.kind==='same')return `<span class="qx-pc-chg same">= Same<small>${v.d?(v.d>0?'+':'−')+'RM '+MONEY(Math.abs(v.d)):'no change'}</small></span>`;
  const up=v.kind==='up';return `<span class="qx-pc-chg ${v.kind}">${up?'▲':'▼'} ${up?'+':'−'}RM ${MONEY(Math.abs(v.d))}<small>${up?'+':'−'}${Math.abs(v.p).toFixed(1)}% ${up?'higher':'lower'}</small></span>`}
 function pcRef(x,lead){const route=[x.origin,x.destination].filter(Boolean).join(' → ');
  const eq=[/^\d+$/.test(String(x.container||''))&&x.lengthFt?'':x.container,x.tonnage,x.lengthFt].filter(Boolean).join(' · ');   // a lorry's "40" is its length
- return `<div class="qx-pc-ref" title="${esc('Source: '+(x.source||'—')+' · '+(x.auditEvidence||''))}">${lead?`<em>${esc(lead)}</em>`:''}<b>${esc(x.invoice||'No ref')}</b><span>${esc(pcDate(x.date))}</span>`
-  +`<small>${esc(pcShort(x.supplier))}${route?' · '+esc(route):''}${x.quantity!=null?' · '+esc(String(x.quantity))+' '+esc(x.uom||''):''}${eq?' · '+esc(eq):''}${x.project?' · '+esc(x.project):''}</small></div>`}
+ return `<div class="qx-pc-ref" title="${esc('Source: '+(x.source||'—')+' · '+(x.auditEvidence||'')+(x.fee?' · as written: '+x.fee:''))}">${lead?`<em>${esc(lead)}</em>`:''}<b>${esc(x.invoice||'No ref')}</b><span>${esc(pcDate(x.date))}</span>`
+  +`<small>${esc(pcShort(x.supplier))}${route?' · '+esc(route):''}${x.quantity!=null?' · '+esc(String(x.quantity))+' '+esc(x.uom||''):''}${eq?' · '+esc(eq):''}${x.project?' · '+esc(x.project):''}</small>`
+  +(x.fee?`<small class="qx-pc-as">On the ${x.kind==='quote'?'quotation':'invoice'}: “${esc(String(x.fee).slice(0,90))}”</small>`:'')+`</div>`}
+/** 1C64b: how a fee line was read — so a wrong reading can be seen (and fixed in the fee map) before it matters */
+function pcMap(l){const line=PC.data&&PC.data.lines&&PC.data.lines[l.key],m=line&&line.mapping;if(!m)return '';
+ if(!m.recognised)return `<small class="qx-pc-map bad">Not recognised as a known fee — compared by spelling only</small>`;
+ if(m.valueBased)return `<small class="qx-pc-map">Read as: ${esc(m.feeType)} · follows the value of the goods</small>`;
+ const s0=line.suppliers&&Object.values(line.suppliers)[0]||{};
+ // 1C64d: every fee is compared on the same route — the same "from" and the same "to"
+ const where=m.origin&&m.destination?`${titleCase(m.origin)} → ${titleCase(m.destination)}`:'route not filled';
+ const bits=[m.feeType+(m.bundle?' (bundle)':''),where,m.box||'',m.dg?'DG':'',s0.unitLabel||''].filter(Boolean);
+ return `<small class="qx-pc-map" title="${esc((m.scopeLabel||'')+(m.fromFeeName?' · route read from the fee name':''))}">Read as: ${bits.map(esc).join(' · ')}</small>`}
+const titleCase=t=>String(t||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()).replace(/\b(Of|And|To|The)\b/g,w=>w.toLowerCase()).replace(/\b(Thc|Bsb|Pkg|Ptp)\b/g,w=>w.toUpperCase());
 function pcRow(l,s,first,n){const v=pcVerdict(l,s);
- const feeCell=first?`<td class="qx-pc-fee" rowspan="${n}"><b>${esc(l.fee)}</b>${l.equipment?`<small>${esc(l.equipment)}</small>`:''}</td>`:'';
+ const feeCell=first?`<td class="qx-pc-fee" rowspan="${n}"><b>${esc(l.fee)}</b>${pcMap(l)}<button type="button" class="qx-pc-det" data-pcdet="${esc(l.key)}">Details</button></td>`:'';
  const before=v.kind==='none'?`<span class="qx-pc-none">${esc(v.why)}</span>`
-  :`<b>RM ${MONEY(v.ref.unitRate)}</b><small>/ ${esc(v.uom||'')}${v.base==='own'&&v.own.length>1?` · latest of ${v.h.ownCount||v.own.length}`:''}</small>`;
- const ref=v.kind==='none'?'':pcRef(v.ref,v.base==='any'?'Another supplier — this one has not invoiced it before':'')
-  +(v.base==='own'&&v.own.length>1?`<details class="qx-pc-more"><summary>${v.own.length-1} earlier invoice${v.own.length>2?'s':''}</summary><ol>${v.own.slice(1).map(x=>`<li><b>RM ${MONEY(x.unitRate)}</b> ${esc(x.invoice)} · ${esc(pcDate(x.date))}</li>`).join('')}</ol></details>`:'')
-  +(v.base==='own'&&v.any[0]&&!v.own.some(o=>o.invoice===v.any[0].invoice)&&v.any[0].unitRate<v.ref.unitRate?`<div class="qx-pc-also">Latest from another supplier: <b>RM ${MONEY(v.any[0].unitRate)}</b> · ${esc(pcShort(v.any[0].supplier))} · ${esc(v.any[0].invoice)} · ${esc(pcDate(v.any[0].date))}</div>`:'');
- return `<tr class="k-${v.kind}">${feeCell}<td class="qx-pc-sup">${esc(s.name||'Supplier')}</td><td class="qx-pc-num"><b>RM ${MONEY(s.now)}</b><small>/ ${esc((s.uom||'').toUpperCase())}</small></td><td class="qx-pc-num">${before}</td><td>${pcChange(v)}</td><td>${ref}</td></tr>`}
+  :`<b>RM ${MONEY(v.ref.unitRate)}</b><small>/ ${esc(v.uom||'')}${v.kind==='guide'?' · not verified yet':v.base==='quote'?' · its quotation':' · its invoice'}</small>`;
+ const lead=v.kind==='guide'?'Its invoice — not verified at fee level yet':v.base==='quote'?`Its earlier quotation${v.ref.quoteStatus?' · '+v.ref.quoteStatus:''}`:'Its invoice — verified';
+ const rk=l.key+'|'+s.id,open=PC.refOpen.has(rk);
+ // 1C64d: the card itself opens — the price it is compared with, and this supplier's other prices on this route
+ const ref=v.kind==='none'?'':`<button type="button" class="qx-pc-refbtn" data-pcref="${esc(rk)}" aria-expanded="${open}" title="${open?'Hide':'Show'} the details of this price">${pcRef(v.ref,lead)}<i class="qx-pc-caret" aria-hidden="true">${open?'▴':'▾'}</i></button>${open?pcRefOpen(l,s,v):''}`;
+ return `<tr class="k-${v.kind}">${feeCell}<td class="qx-pc-sup">${esc(s.name||'Supplier')}</td><td class="qx-pc-num"><b>RM ${MONEY(s.now)}</b><small>/ ${esc((s.uom||'').toUpperCase())}</small></td><td class="qx-pc-num">${before}</td><td>${pcChange(v)}</td><td class="qx-pc-cw">${ref}</td></tr>`}
+const PC_MISS={unverified:'Not verified at fee level yet — a guide only',route:'Another route',trade:'Another route',size:'Container size not on the quotation line',
+ equipment:'Another container / lorry size',nobox:'No container size on the invoice line',unit:'Another unit',spec:'No container or CBM written',other:'Not like-for-like'};
+const pcWhat=x=>x.kind==='quote'?`Quotation${x.quoteStatus?' · '+x.quoteStatus:''}`:x.evidenceTrusted?'Invoice · verified':'Invoice · not verified yet';
+const pcRate=x=>{const r=x.unitRate||x.guideRate;return r?`RM ${MONEY(r)}`:`RM ${MONEY(x.net||0)} in total`};
+const pcBox=x=>[/^\d+$/.test(String(x.container||''))&&x.lengthFt?'':x.container,x.tonnage,x.lengthFt].filter(Boolean).join(' · ');
+/** the earlier prices of one supplier for one fee line, split into this route and the others (never compared) */
+function pcRecs(l,s){const line=PC.data&&PC.data.lines&&PC.data.lines[l.key],h=line&&line.suppliers&&line.suppliers[s.id]||{};
+ const all=h.details||[];return {h,here:all.filter(x=>x.miss!=='route'&&x.miss!=='trade'),away:all.filter(x=>x.miss==='route'||x.miss==='trade')}}
+/** 1C64d · opened under the "Compared with" card: that price in full, then this supplier's other prices on this route */
+function pcRefOpen(l,s,v){const x=v.ref,{here}=pcRecs(l,s),others=here.filter(r=>r.id!==x.id);
+ const row=(k,val)=>val?`<div><small>${k}</small><b>${esc(val)}</b></div>`:'';
+ return `<div class="qx-pc-open">
+  <div class="qx-pc-ogrid">${row('Rate',pcRate(x)+(v.uom?' / '+v.uom:''))}${row('Quantity',x.quantity!=null?String(x.quantity)+' '+(x.uom||''):'')}${row('Line total',x.net?'RM '+MONEY(x.net):'')}${row('What',pcWhat(x))}
+   ${row('Route',[x.origin,x.destination].filter(Boolean).join(' → '))}${row('Box / vehicle',pcBox(x))}${row('Project',x.project)}${row('Source',/not specified/i.test(x.source||'')?'':x.source)}</div>
+  ${x.fee?`<p class="qx-pc-oas">As written: “${esc(String(x.fee).slice(0,160))}”</p>`:''}
+  ${others.length?`<div class="qx-pc-olist"><small>Its other prices for this fee on this route</small>${others.slice(0,6).map(r=>`<div class="qx-pc-oli"><span>${esc(pcDate(r.date))}</span><b class="mono">${esc(r.invoice||'')}</b><span>${esc(pcWhat(r))}</span><b>${pcRate(r)}</b><em class="${r.miss?'no':'ok'}">${r.miss?esc(PC_MISS[r.miss]||r.miss):'Counts'}</em></div>`).join('')}</div>`:''}
+  <button type="button" class="qx-pc-link" data-pcdet="${esc(l.key)}" data-pcsid="${esc(s.id)}">All earlier prices of this fee ›</button></div>`}
+/** 1C64d · Details: a panel at the side (like the fee source detail of the main page) — every earlier price of each supplier
+ *  for this fee on this route as a card, and the ones on other routes apart (never compared) */
+function pcDrawer(key,focusSid){const l=pcLines().find(x=>x.key===key)||PC.emptyLines&&PC.emptyLines.find(x=>x.key===key);if(!l)return;
+ document.querySelector('.qx-pcd-ov')?.remove();
+ const line=PC.data&&PC.data.lines&&PC.data.lines[key]||{};
+ const card=(x,uom)=>`<article class="qx-pcd-card ${x.miss?'no':'ok'}">
+   <div class="qx-pcd-money ${x.kind==='quote'?'quote':''}"><strong>${pcRate(x)}${(x.unitRate||x.guideRate)&&uom?` <span>/ ${esc(uom)}</span>`:''}</strong><small>${esc(pcWhat(x))} · NET RM · excludes SST</small></div>
+   <div class="qx-pcd-grid"><div><small>Reference</small><b class="mono">${esc(x.invoice||'Not recorded')}</b></div><div><small>${x.kind==='quote'?'Quotation date':'Invoice date'}</small><b>${esc(pcDate(x.date))}</b></div>
+    <div><small>Route</small><b>${esc([x.origin,x.destination].filter(Boolean).join(' → ')||'Not recorded')}</b></div><div><small>Quantity · box</small><b>${esc([x.quantity!=null?x.quantity+' '+(x.uom||''):'',pcBox(x)].filter(Boolean).join(' · ')||'—')}</b></div></div>
+   <p class="qx-pcd-as">As written: “${esc(String(x.fee||'').slice(0,200))}”${x.source&&!/not specified/i.test(x.source)?` · ${esc(x.source)}`:''}</p>
+   <p class="qx-pcd-count ${x.miss?'no':'ok'}">${x.miss?'Not compared — '+esc(PC_MISS[x.miss]||x.miss):'✓ Compared — the same fee, route, unit and box'}</p></article>`;
+ const sups=l.suppliers.slice().sort((a,b)=>(b.id===focusSid)-(a.id===focusSid)).map(s=>{const {h,here,away}=pcRecs(l,s),v=pcVerdict(l,s);
+  const uom=h.unitLabel?h.unitLabel.replace(/^per /,''):'';
+  return `<section class="qx-pcd-sup"><header><div><small>Supplier</small><h3>${esc(s.name||'Supplier')}</h3></div><div class="qx-pcd-now"><small>Quoted now</small><b>RM ${MONEY(s.now)} <span>/ ${esc((s.uom||'').toUpperCase())}</span></b>${pcChange(v)}</div></header>
+   ${here.length?here.map(x=>card(x,uom)).join(''):`<p class="qx-pcd-none">No earlier invoice or quotation of ${esc(s.name||'this supplier')} for this fee on this route.</p>`}
+   ${away.length?`<details class="qx-pcd-away"><summary>${away.length} on other routes — never compared</summary>${away.map(x=>`<div class="qx-pc-oli"><span>${esc(pcDate(x.date))}</span><b class="mono">${esc(x.invoice||'')}</b><span>${esc([x.origin,x.destination].filter(Boolean).join(' → '))}</span><b>${pcRate(x)}</b></div>`).join('')}</details>`:''}</section>`}).join('');
+ const m=line.mapping||{};
+ const ov=document.createElement('div');ov.className='qx-pcd-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Earlier prices of '+l.fee);
+ ov.innerHTML=`<aside class="qx-pcd"><div class="qx-pcd-head"><div><span class="qx-pcd-eye">Earlier prices · same supplier, same route</span><h2>${esc(l.fee)}</h2>${pcMap(l)}</div><button type="button" class="qx-pcd-x" data-pcdx aria-label="Close">×</button></div>
+  <div class="qx-pcd-body">${m.origin&&m.destination?`<p class="qx-pcd-route">Route of this quotation: <b>${esc(titleCase(m.origin))} → ${esc(titleCase(m.destination))}</b>. Each supplier is compared only with its own earlier prices on this route.</p>`:''}${sups}</div></aside>`;
+ document.body.append(ov);
+ const place=()=>{try{const f=window.frameElement;if(f&&window.parent!==window){const r=f.getBoundingClientRect(),top=Math.max(0,-r.top),vis=Math.min(window.parent.innerHeight-Math.max(0,r.top),r.height-top);
+  if(vis>0){ov.style.top=top+'px';ov.style.bottom='auto';ov.style.height=vis+'px'}}}catch(_){}};
+ place();let pw=null;try{pw=window.parent!==window?window.parent:null;pw&&pw.addEventListener('scroll',place,{passive:true})}catch(_){pw=null}
+ const close=()=>{ov.remove();try{pw&&pw.removeEventListener('scroll',place)}catch(_){}};
+ requestAnimationFrame(()=>ov.classList.add('open'));
+ ov.addEventListener('click',ev=>{if(ev.target===ov||ev.target.closest('[data-pcdx]'))close()});
+ ov.addEventListener('keydown',ev=>{if(ev.key==='Escape')close()});ov.querySelector('[data-pcdx]').focus({preventScroll:true})}
+/** what is on record for a line with nothing to compare — "2 not verified at fee level yet · 3 another route" */
+function pcRecord(l){const line=PC.data&&PC.data.lines&&PC.data.lines[l.key];
+ if(line&&line.mapping&&line.mapping.valueBased)return '<span class="qx-pc-rec0">Duty, tax and insurance follow the value of the goods — not compared as a rate</span>';
+ // 1C64c: per supplier, only its own records — never another supplier's
+ return l.suppliers.map(s=>{const sv=line&&line.suppliers&&line.suppliers[s.id];const rec=(sv&&sv.onRecord)||[];
+  const who=`<b class="qx-pc-recwho">${esc(pcShort(s.name))}</b>`;
+  if(!rec.length)return `<div class="qx-pc-recline">${who}<span class="qx-pc-rec0">nothing of this fee on record yet</span></div>`;
+  const n=rec.reduce((a,x)=>a+x.count,0);
+  return `<div class="qx-pc-recline">${who}<span class="qx-pc-rec">${n} earlier line${n>1?'s':''} of this fee, none like-for-like:</span> ${rec.map(x=>`<em class="c-${esc(x.code)}">${x.count} ${esc(x.label)}</em>`).join('')}</div>`}).join('')}
 /** per supplier, the rates above what we paid before — for the e-mail */
 function pcAsks(){const out={};if(!PC.data||!doc)return out;
  for(const l of pcLines())for(const s of l.suppliers){const v=pcVerdict(l,s);if(v.kind!=='up')continue;
   const a=out[s.id]||(out[s.id]={sp:doc.suppliers.find(x=>x.id===s.id)||{name:s.name},items:[],save:0});
   const u=v.uom?' / '+String(v.uom).toUpperCase():'';
   a.items.push({fee:l.fee,equipment:l.equipment,uom:String(s.uom||'').toUpperCase(),quoted:s.now,ask:v.ref.unitRate,qty:s.qty,
-   why:v.base==='own'?`You invoiced us RM ${MONEY(v.ref.unitRate)}${u} for this on ${pcDate(v.ref.date)} (ref ${v.ref.invoice})`:`We paid RM ${MONEY(v.ref.unitRate)}${u} for the same service on ${pcDate(v.ref.date)}`});
+   why:v.base==='quote'?`You quoted us RM ${MONEY(v.ref.unitRate)}${u} for this on ${pcDate(v.ref.date)} (quotation ${v.ref.invoice})`:`You invoiced us RM ${MONEY(v.ref.unitRate)}${u} for this on ${pcDate(v.ref.date)} (ref ${v.ref.invoice})`});
   a.save=Math.round((a.save+v.d*s.qty)*100)/100}
  return out}
 function ngMail(a){const m=doc.meta,me=(()=>{try{return (window.parent.BM_CURRENT_USER||{}).displayName||''}catch(_){return ''}})()||m.preparedBy||'';
@@ -3602,26 +3678,36 @@ function qxPriceChange(){
  const key=pcKey(),fresh=PC.data&&PC.key===key;
  const failed=!!PC.err&&PC.errKey===key;
  if(!fresh&&!PC.busy&&!failed){clearTimeout(PC.timer);PC.timer=setTimeout(()=>pcLoad(),900)}
- let up=0,down=0,same=0,none=0,more=0;const rows=[],empty=[];
+ let up=0,down=0,same=0,none=0,guide=0,odd=0,more=0;const rows=[],empty=[];
  if(fresh)for(const l of lines){const vs=l.suppliers.map(s=>pcVerdict(l,s));
-  for(const v of vs){if(v.kind==='up'){up++;const s=l.suppliers[vs.indexOf(v)];more+=v.d*s.qty}else if(v.kind==='down')down++;else if(v.kind==='same')same++;else none++}
+  for(const v of vs){if(v.kind==='up'){up++;const s=l.suppliers[vs.indexOf(v)];more+=v.d*s.qty}else if(v.kind==='down')down++;else if(v.kind==='same')same++;else if(v.kind==='guide')guide++;else if(v.kind==='odd')odd++;else none++}
   if(vs.every(v=>v.kind==='none')){empty.push({l,why:vs[0].why});continue}
   l.suppliers.forEach((s,i)=>rows.push(pcRow(l,s,i===0,l.suppliers.length)))}
  const asks=fresh?pcAsks():{};
- const verdict=!fresh?(failed?`<h3>The earlier invoices could not be read</h3>`:`<h3>Checking earlier invoices…</h3>`)
-  :`<h3>${up?`<span class="up">${up} rate${up>1?'s':''} higher</span>`:''}${down?`<span class="down">${down} lower</span>`:''}${same?`<span class="same">${same} the same</span>`:''}${!up&&!down&&!same?'<span>No earlier invoice to compare with</span>':''}${none&&(up||down||same)?`<span class="none">${none} without an earlier invoice</span>`:''}</h3>`
-   +(up?`<p class="qx-pc-sum">Quoted <b>RM ${MONEY(Math.round(more*100)/100)}</b> more than the earlier invoices, at the quantities in this quotation.</p>`:'');
- const head=`<header><div><span class="qa-eyebrow">PRICE CHANGE VS EARLIER INVOICES</span>${verdict}
-   <p>Compared with the last verified invoice for the same fee, route, unit and equipment — the same supplier's first. The invoice is shown beside each change.</p></div>
-  <button type="button" class="qx-pc-btn" data-pc="check" ${PC.busy?'disabled':''} title="Read the invoices again">${PC.busy?'<i class="qx-pc-spin"></i>Checking…':'↻ Check again'}</button></header>`;
+ const verdict=!fresh?(failed?`<h3>The earlier prices could not be read</h3>`:`<h3>Checking earlier invoices and quotations…</h3>`)
+  :`<h3>${up?`<span class="up">${up} rate${up>1?'s':''} higher</span>`:''}${down?`<span class="down">${down} lower</span>`:''}${same?`<span class="same">${same} the same</span>`:''}${odd?`<span class="odd">${odd} to check</span>`:''}${!up&&!down&&!same&&!odd?'<span>No earlier verified price to compare with yet</span>':''}${guide?`<span class="none">${guide} guide${guide>1?'s':''} from invoices not verified yet</span>`:''}${none&&(up||down||same||guide||odd)?`<span class="none">${none} without an earlier price</span>`:''}</h3>`
+   +(up?`<p class="qx-pc-sum">Quoted <b>RM ${MONEY(Math.round(more*100)/100)}</b> more than the same suppliers' earlier prices, at the quantities in this quotation.</p>`:'');
+ const fold=`<button type="button" class="qx-pc-btn qx-pc-fold" data-pc="fold" aria-expanded="${!PC.collapsed}" title="${PC.collapsed?'Show':'Hide'} the price change table">${PC.collapsed?'▸ Show':'▾ Hide'}</button>`;
+ const head=`<header><div><span class="qa-eyebrow">PRICE CHANGE VS EARLIER INVOICES &amp; QUOTATIONS</span>${verdict}
+   ${PC.collapsed?'':`<p>Each supplier against its own earlier prices for the same fee on the same route (the same “from” and “to”) — its verified invoices and its earlier quotations — with the same unit and box. Click a “Compared with” card to open that price; “Details” shows every earlier price.</p>`}</div>
+  <div class="qx-pc-acts"><button type="button" class="qx-pc-btn" data-pc="check" ${PC.busy?'disabled':''} title="Read the invoices again">${PC.busy?'<i class="qx-pc-spin"></i>Checking…':'↻ Check again'}</button>${fold}</div></header>`;
+ host.classList.toggle('folded',!!PC.collapsed);
  if(!fresh){host.innerHTML=head+(failed?`<p class="qx-pc-hint bad">${esc(PC.err)}</p>`:'');return}
+ if(PC.collapsed){host.innerHTML=head;return}
  const ids=Object.keys(asks);
  host.innerHTML=head
   +(rows.length?`<div class="qx-pc-wrap"><table class="qx-pc-table"><thead><tr><th>Fee</th><th>Supplier</th><th>Quoted now</th><th>Before</th><th>Change</th><th>Compared with</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`:'')
-  +(empty.length?`<div class="qx-pc-empty"><b>No earlier invoice to compare with</b><ul>${empty.map(e=>`<li><span>${esc(e.l.fee)}${e.l.equipment?' · '+esc(e.l.equipment):''}</span><small>${esc(e.why)}</small></li>`).join('')}</ul></div>`:'')
+  +(empty.length?`<details class="qx-pc-empty" ${rows.length?'':'open'}><summary><b>${empty.length} line${empty.length>1?'s':''} with nothing to compare yet</b><span>— how each was read, and what is on record</span></summary>
+     <div class="qx-pc-wrap"><table class="qx-pc-table qx-pc-etable"><thead><tr><th>Fee</th><th>Read as</th><th>On record</th></tr></thead><tbody>${empty.map(e=>`<tr><td class="qx-pc-fee"><b>${esc(e.l.fee)}</b><button type="button" class="qx-pc-det" data-pcdet="${esc(e.l.key)}">Details</button></td><td>${pcMap(e.l).replace('Read as: ','')}</td><td class="qx-pc-recs">${pcRecord(e.l)}</td></tr>`).join('')}</tbody></table></div></details>`:'')
   +(ids.length?`<div class="qx-pc-ask"><span>Ask to review the higher rates:</span>${ids.map(id=>`<button type="button" class="qx-pc-btn sm" data-ng="mail" data-sid="${esc(id)}">✉ E-mail ${esc(asks[id].sp.name||'Supplier')} · ${asks[id].items.length} rate${asks[id].items.length>1?'s':''}</button>`).join('')}</div>`:'')
   +`<p class="qx-pc-basis">${esc(PC.data.basis||'')}</p>`}
 document.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest('[data-pc="check"]');if(p){PC.err='';PC.errKey='';pcLoad(true);return}
+ const fo=e.target.closest&&e.target.closest('[data-pc="fold"]');
+ if(fo){PC.collapsed=!PC.collapsed;try{localStorage.setItem('bm-qx-pc-collapsed',PC.collapsed?'1':'0')}catch(_){}qxPriceChange();return}
+ const dt=e.target.closest&&e.target.closest('[data-pcdet]');
+ if(dt){pcDrawer(dt.dataset.pcdet,dt.dataset.pcsid||'');return}
+ const rf=e.target.closest&&e.target.closest('[data-pcref]');
+ if(rf){const k=rf.dataset.pcref;PC.refOpen.has(k)?PC.refOpen.delete(k):PC.refOpen.add(k);qxPriceChange();return}
  const b=e.target.closest&&e.target.closest('[data-ng]');if(!b)return;
  if(b.dataset.ng==='mail'){const a=pcAsks()[b.dataset.sid];if(!a)return;const {subject,body}=ngMail(a);
   const ov=document.createElement('div');ov.className='qx-ng-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','E-mail to '+(a.sp.name||'the supplier'));

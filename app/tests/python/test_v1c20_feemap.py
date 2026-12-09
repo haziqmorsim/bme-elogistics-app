@@ -36,12 +36,12 @@ SAME = [
     ('Forwarding charges', 'FWDG'), ('Forwarding chargers', 'Forwarding fees'), ('Documentation fees', 'DOC FEE'),
     ('Custom examination', 'Customs inspection'), ('Customs examination fee', 'Custom attendance fee'),
     ('Declaration fees', 'K1 declaration'), ('Custom clearance chargers', 'Customs brokerage'),
-    ('CMC', 'Container maintanence cost'), ('LSF', 'LSS'), ('LSF / LSS', 'Low sulphur surcharge'),
+    ('CMC', 'Container maintanence cost'), ('LSF', 'Low sulphur surcharge'), ('LSS', 'Low sulphur surcharge'),
     ('EBS', 'Emergency bunker surcharge'), ('EBS', 'BRS'), ('FAF', 'Fuel adjustment factor'), ('BAF', 'Bunker surcharge'),
     ('Depot gate charges', 'Depoh gate'), ('Seal charges', 'Container seal'), ('Lift on', 'L/O'), ('Lift off', 'LOLO'),
     ('Crane hire chargers', 'Crane'), ('Crane hire', 'Cranage'), ('Forklift', 'Fork lift'),
-    ('Stuffing and unstuffing on 40HC', 'Stuffing 40\'HC'), ('Supply labour and stuffing', 'Stuffing'),
-    ('Warehouse storage', 'Stroage fee'), ('Insurance', 'INS charges for OOG'),
+    ('Stuffing and unstuffing on 40HC', 'Stuffing and unstuffing 40\'HC'), ('Supply labour and stuffing', 'Stuffing'),
+    ('Warehouse storage', 'Stroage fee'), ('OOG inspection', 'INS charges for OOG'),
     ('LCL handling chargers', 'LCL charges'), ('Local container handling chargers', 'LCHC'),
     ('Rate restoration surcharge', 'RR surcharge'), ('Overlength surcharge', 'Over length'),
     ('Low loader', 'Lowbed'), ('Fumigation', 'Fumigated'),
@@ -60,6 +60,7 @@ for a, b in SAME:
 for a, b in DIFFERENT:
     check(f'different fees: {a!r} ≠ {b!r}', fm.same_fee(a, b) != 'same', (fm.classify(a), fm.classify(b)))
 check('a bundle is only related: haulage + unloading at site', fm.same_fee("Hualage chargers from port to agent's warehouse 40'HC + unloading at site", 'Haulage 40HC') == 'related')
+check('1C64c: stuffing AND unstuffing is not the price of stuffing alone (related only)', fm.same_fee('Stuffing and unstuffing on 40HC', "Stuffing 40'HC") == 'related')
 check('a combined B/L / SMK / Telex line is only related to the B/L fee', fm.same_fee('Bill of Lading/SMK/Telex', 'B/L fee') == 'related')
 check('“BL Telex” is not the B/L fee', fm.same_fee('BL TELEX', 'BL fee') != 'same')
 
@@ -120,6 +121,25 @@ src = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
 check('a transport fee also looks in the Excel transport register (cached 10 min)', "transport=fee_map.classify(val('fee')).primary=='TRANSPORT'" in src and 'def _excel_land_rows(max_age=600)' in src)
 js = open(os.path.join(ROOT, 'web/quotation_workbench.js'), encoding='utf-8').read()
 check('the page shows how the fee was recognised and accepts a route in the fee name', 'Recognised as' in js and 'history-mapped' in js and '(?:TO|FROM)' in js)
+
+# ── 1C64d: names that look alike but are billed side by side by the same supplier are two charges ──
+check('1C64d: "LSF" and "LSS" are two charges (FM GLOBAL bills both); "LSF/ LSS" is the bundle of both; "Low sulphur surcharge" written out is either',
+      fm.same_fee('LSF', 'Low sulphur surchange (LSS)') == '' and fm.same_fee('LSF', 'LOW SULPHUR SURCHARGE') == 'same' and fm.same_fee('LSF/ LSS', 'LSF') == 'related' and fm.same_fee('LSF', "LSF 20'GP") == 'same'
+      and fm.same_fee('LOW SULPHUR SURCHARGE', 'Low sulphur surchange (LSS)') == 'same' and set(fm.classify('LSF/ LSS').types) == {'LOW_SULPHUR_FUEL', 'LOW_SULPHUR'} and fm.classify('Low sulphur surchange (LSS)').types == ('LOW_SULPHUR',))
+check('1C64d: "Local container handling" (RM 6 / CBM) is not "LCL handling" (RM 130 / CBM); "LCHC" is the local container handling',
+      fm.same_fee('LCL Handling Chargers', 'Local container handling chargers') == '' and fm.same_fee('LCHC - All Sabah Port', 'Local container handling chargers') == 'same'
+      and fm.same_fee('LCL Handling Chargers', 'LCL Charges') == 'same' and fm.same_fee('Local LCL chargers', 'LCL Handling Chargers') == 'same')
+check('1C64d: "L.C.L.CHARGES/THC" is LCL handling + THC (a bundle), never the bare THC', set(fm.classify('L.C.L.CHARGES/THC').types) == {'THC', 'LCL_HANDLING'}
+      and fm.same_fee('L.C.L.CHARGES/THC', 'THC') == 'related')
+check('1C64d: "Solar chargers" is the SOLAS (VGM) fee; "Cargo value" is not a fee', fm.classify('Solar chargers').types == ('VGM',) and fm.classify('Cargo Value').types == ('CARGO_VALUE',))
+check('1C64d: "Document fee - disbursements" is a disbursement of a document fee (like "Disbursement fee - document fee")',
+      set(fm.classify('DOCUMENT FEE - DISBURSEMENTS (REFER ASTRO INV NO. D/O2026040)').types) == set(fm.classify('DISBURSEMENT FEE - DOCUMENT FEE; REFER HARBOUR INV NO. EPK26').types) == {'DOCUMENTATION', 'DISBURSEMENT'})
+check('1C64d: billed side by side by one supplier, so never the same: "BSC application" / "service fee per BSC", "INS charges for OOG" / "OOG inspection / surveyor certificate", "Fumigation wooden choking" / "Fumigation", "Crane mobilization" / "Cranage"',
+      fm.same_fee('BSC Application', 'SERVICE FEE PER BSC PER BL') != 'same' and fm.same_fee('INS Charges for OOG', 'OOG INSPECTION  / SURVEYOR CERTIFICATE') != 'same'
+      and fm.same_fee('Fumigation Wooden Choking for securing and tier block', 'FUMIGATION') != 'same' and fm.same_fee('CRANE MOBILIZATION', 'CRANAGE') != 'same')
+check('1C64d: a special handling fee or a drawback examination with SSR and carpenter is only related to the plain fee',
+      fm.same_fee('SPECIAL HANDLING FEE FOR 45 HC / 40FT FR', 'HANDLING  IN & OUT') == 'related'
+      and fm.same_fee('Customs Examination Fee', 'For Draw Back Container that need examine, SSR and Carpenter') == 'related')
 
 print(f'V1C20 FEE MAP TESTS: {P} passed, {F} failed')
 sys.exit(1 if F else 0)

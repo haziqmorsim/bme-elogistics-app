@@ -3020,6 +3020,9 @@ class Handler(SimpleHTTPRequestHandler):
                 import fee_map
                 full=self._history_ledger()
                 if any(fee_map.classify(str(l.get('fee') or '')).primary=='TRANSPORT' for l in lines):full.extend(_excel_land_rows())
+                # 1C64c: the suppliers' earlier quotations count too (each supplier against its own), this one left out
+                try:full.extend(quotation_price_history.quote_rows(cost_history_entries(),str(req.get('docId') or '')[:80]))
+                except Exception:pass
                 return self.respond(200,quotation_price_history.batch(full,origin=str(req.get('origin') or '')[:200],
                     destination=str(req.get('destination') or '')[:200],lines=lines,saved=_saved_road_km()))
             except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})

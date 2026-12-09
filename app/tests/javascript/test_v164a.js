@@ -111,7 +111,8 @@ const wb=read('quotation_workbench.js');
 check('aligner button + dialog',wb.includes("b.id='qaOpenBtn'")&&wb.includes("m.id='qaDialog'")&&wb.includes('function qaApply'));
 check('apply takes an undo snapshot that includes suppliers',wb.includes("qxSnapshot('map supplier quote',true)")&&/if\(last\.suppliers\)\{doc\.suppliers=JSON\.parse/.test(wb));
 check('aligner hidden for view-only users',wb.includes("classList.toggle('bm-quote-view-only',!quoteEdit)")&&read('quote_aligner.css').includes('html.bm-quote-view-only #qaOpenBtn'));
-check('like-for-like hooked after renderTotals',wb.includes('renderTotals=function(){_renderTotals.apply'));
+// 1C64d: the like-for-like table is no longer shown on the page (the engine above stays); the price change panel follows the totals
+check('like-for-like table no longer drawn; the price change panel follows renderTotals',!wb.includes("qaLikeForLike();}catch")&&wb.includes("try{qxPriceChange()}catch"));
 check('aligner dialog positioned inside the embedded iframe',wb.includes("quoteDialogs.push('#qaDialog')")&&wb.includes("prepareDialog('#qaDialog')"));
 const qh=read('quotation_workbench.html');
 check('page loads engine before workbench',qh.indexOf('quote_aligner.js')>0&&qh.indexOf('quote_aligner.js')<qh.search(/quotation_workbench\.js\?v=(16[4-9][A-Z]|[1-9][A-Z])/));

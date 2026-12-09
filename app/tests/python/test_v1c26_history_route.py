@@ -29,7 +29,8 @@ d = qh.query(rows, fee='THC', origin='Boilermech Sdn Bhd', destination='Kuching 
 seen = {x['invoice'] for x in d['comparable'] + d['review']}
 check('same lane (to Kuching) is listed', 'K1' in seen, seen)
 check('other lanes (to Surabaya) are not listed', 'S1' not in seen and 'S2' not in seen, seen)
-check('… and counted in the note', d.get('otherRouteCount') == 2 and 'other routes are not rates for this route' in d['note'], (d.get('otherRouteCount'), d['note']))
+# 1C64d: every fee is compared on the same route only — the Surabaya lines are another route
+check('… and counted in the note', d.get('otherRouteCount', 0) == 2 and 'on other routes are not rates for this route' in d['note'], (d.get('otherRouteCount'), d.get('otherTradeCount'), d['note']))
 n1 = next((x for x in d['review'] if x['invoice'] == 'N1'), None)
 check('a line with no route recorded stays as a reference', n1 is not None and 'Route not recorded' in n1['reason'], n1)
 k1 = next(x for x in d['comparable'] + d['review'] if x['invoice'] == 'K1')

@@ -284,6 +284,26 @@ def _ink(clean, box):
     return bb, w / h
 
 
+def _bar(clean, box, bb, lo=0.35, hi=1.0):
+    """The longest run of ink across a band of a figure (by default its lower two thirds), as a share of its width: a 4
+    has its cross-bar (about 1.0), a 1 only its stem and foot (well under)."""
+    c = clean.crop(box).crop(bb)
+    w, h = c.size
+    if w < 3 or h < 6:
+        return 1.0
+    px, best = c.load(), 0
+    for y in range(int(h * lo), max(int(h * lo) + 1, int(h * hi))):
+        run = cur = 0
+        for x in range(w):
+            if px[x, y] < 128:
+                cur += 1
+                run = max(run, cur)
+            else:
+                cur = 0
+        best = max(best, run)
+    return best / w
+
+
 def _cell_text(tess, grey, clean, box, numeric, engine, scale=3, mode='sharp'):
     """One cell alone: cut out around its ink, enlarged, read as a single line. None = nothing printed in the cell.
     Modes fail in different places, which is what makes a second reading worth having:
@@ -306,7 +326,8 @@ def _cell_text(tess, grey, clean, box, numeric, engine, scale=3, mode='sharp'):
     if mode in ('sharp', 'char'):
         c = c.filter(ImageFilter.UnsharpMask(*SHARP))
     white = numeric and engine == 'tesseract' and mode != 'soft'
-    cfg = f'--psm {10 if mode == "char" else 8 if mode == "word" else 7}' + (f' -c tessedit_char_whitelist={DIGITS}' if white else '')
+    # 1C64b: a quantity may be printed "1/1" (one short, one long): its cells keep the stroke instead of reading "11"
+    cfg = f'--psm {10 if mode == "char" else 8 if mode == "word" else 7}' + (f' -c tessedit_char_whitelist={DIGITS}{"/" if numeric == "qty" else ""}' if white else '')
     return str(tess.image_to_string(c, config=cfg)).strip()
 
 
@@ -480,7 +501,7 @@ def read_page(img, tess, engine, pool, carry=None):
 
     def alone(job):
         bi, si, mode, scale = job
-        return _cell_text(tess, grey, clean, box_of(bi, si), True, engine, scale * fit, mode)
+        return _cell_text(tess, grey, clean, box_of(bi, si), 'qty' if si == qty_col else True, engine, scale * fit, mode)
 
     def cells_read(jobs):
         jobs = [j for j in dict.fromkeys(jobs) if (TAG[j[2]] + str(j[3])) not in R[(j[0], j[1])]]
@@ -499,11 +520,16 @@ def read_page(img, tess, engine, pool, carry=None):
         return x if x is not None and x == y else None
     # where the column readings differ, one of them is missing although the cell shows ink, or a quantity is wider or
     # narrower than its ink: the cell alone, both ways
-    todo = []
+    todo, challenge = [], set()
     for k in R:
         v = agreed(k, 'cp', 'cs')
         if (v is None and (ink[k] or R[k]['cp'] or R[k]['cs'])) or (v is not None and k[1] == qty_col and not fits(k, v)):
             todo += pair(k)
+        elif v is not None and k[1] == qty_col and ink[k]:
+            # 1C64b: a quantity has no sum to prove it, and the two column readings can share a mistake ("2" as "11", both
+            # times). Every quantity is also read alone, twice: only where those two agree on another number is it disputed
+            todo += pair(k)
+            challenge.add(k)
     cells_read(todo)
     # a row of a package proves itself: L × W × H × packages = volume, weight × packages = total weight. Where it does not,
     # every cell of the row is read alone, both ways and at another size, so that the right figure is among the readings
@@ -527,7 +553,7 @@ def read_page(img, tess, engine, pool, carry=None):
     if qty_col is not None:
         for bi in body:
             k = (bi, qty_col)
-            if 'p2' in R[k] and (agreed(k, 'p2', 's2') is None or not fits(k, agreed(k, 'p2', 's2'))):
+            if 'p2' in R[k] and k not in challenge and (agreed(k, 'p2', 's2') is None or not fits(k, agreed(k, 'p2', 's2'))):
                 more += [(bi, qty_col, 'soft', 3), (bi, qty_col, 'plain', 3), (bi, qty_col, 'sharp', 3)] + ([(bi, qty_col, 'char', 2)] if ink[k] and ink[k][1] < 0.9 else [])
     cells_read(more)
     # the figures of a package row once more, read as single words: a reading that fails in other places than the line
@@ -569,8 +595,8 @@ def read_page(img, tess, engine, pool, carry=None):
             texts.append(w2)
         cell, col_ = agreed(k, 'p2', 's2'), agreed(k, 'cp', 'cs')
         v, state = None, 'empty'
-        if 'p2' not in r:                                  # the two column readings agreed and nothing spoke against them
-            v, state = col_, ('same' if col_ is not None else 'empty')
+        if 'p2' not in r or (k in challenge and (cell is None or cell == col_)):
+            v, state = col_, ('same' if col_ is not None else 'empty')   # the column readings agreed and nothing spoke against them
         elif cell is not None and (col_ is None or col_ == cell):
             v, state = cell, 'same'
         elif texts:
@@ -581,10 +607,12 @@ def read_page(img, tess, engine, pool, carry=None):
                 c_ = _candidates(texts, 'qty')
                 if len(c_) == 1 and c_[0][1] >= 2:
                     v, state = c_[0][0], 'same'
+                elif c_ and col_ is not None and c_[0][0] == col_ and c_[0][1] >= 3 and len(c_) == 2 and c_[1][1] == 1:
+                    v, state = col_, 'voted'               # 1C64b: both column readings and one cell reading against a single other
                 elif c_:
                     v = c_[0][0] if c_[0][1] > (c_[1][1] if len(c_) > 1 else 0) else v
         if role == 'qty' and texts:
-            m = re.fullmatch(r'(\d{1,3})\s*/\s*(\d{1,3})', r.get('x3', '').strip())
+            m = next((m_ for m_ in (re.fullmatch(r'(\d{1,3})\s*/\s*(\d{1,3})', str(r.get(t_) or '').strip()) for t_ in ('x3', 'p2', 's2', 'p3', 's3', 'c2')) if m_), None)
             if m and all(re.sub(r'\D', '', x) in (m.group(1) + m.group(2), m.group(1), m.group(2)) for x in texts):
                 v, state, texts = f'{m.group(1)}/{m.group(2)}', 'same', [f'{m.group(1)}/{m.group(2)}']   # "1/1": one short, one long
             elif ink[k] and (state == 'doubt' or (v is not None and not fits(k, v))):
@@ -597,6 +625,16 @@ def read_page(img, tess, engine, pool, carry=None):
                 state = 'doubt' if (ink[k] or texts) else 'empty'
         if v is None and state == 'empty' and ink[k] and role == 'qty':
             state = 'doubt'                                # ink in the cell and no reading gave a number
+        if role == 'qty' and ink[k] and isinstance(v, (int, float)):
+            # 1C64b: a "1" with a long flag is read as 4. A 4 has its cross-bar low and a narrow top; a 1 a wide flag on top
+            # and only its stem and foot below. Read as 4 without that shape: flagged; read both ways: the shape decides
+            got = {num(t, k[1]) for t in texts} - {None}
+            low, top = _bar(clean, box_of(*k), ink[k][0]), _bar(clean, box_of(*k), ink[k][0], 0, 0.3)
+            is4, is1 = low >= 0.9 and top <= 0.6, low < 0.9 and top >= 0.7
+            if got and got <= {1.0, 4.0} and len(got) == 2 and is1 != is4:
+                v, state = (4.0 if is4 else 1.0), 'voted'
+            elif v == 4 and state in ('same', 'voted') and not is4:
+                state = 'odd'
         if role == 'qty' and k in vote:
             alts = [t for t in (r.get(x) for x in r) if t and num(t, k[1]) is not None]
             texts = list(dict.fromkeys(texts + alts))
@@ -855,7 +893,8 @@ def _fill_roles(roles, text, bs, hdr_end):
 # ───────── the words that carry the structure: package numbers, counts, units ─────────
 PACK_WORDS = ('PACKAGE', 'PACKAGES', 'CASE', 'CASES', 'CRATE', 'CRATES', 'PALLET', 'PALLETS', 'BUNDLE', 'BUNDLES', 'SKID', 'SKIDS', 'BOX', 'BOXES',
               'UNIT', 'UNITS', 'PCS', 'DRUM', 'DRUMS', 'ROLL', 'ROLLS', 'COIL', 'COILS', 'PKG', 'PKGS')
-UOMS = ('PCS', 'PC', 'NOS', 'NO', 'SET', 'SETS', 'UNIT', 'UNITS', 'LGHS', 'LGTHS', 'LGTH', 'LENGTH', 'LENGTHS', 'BAGS', 'BAG', 'BALES', 'BALE', 'ROLLS', 'ROLL', 'PAILS', 'PAIL',
+UOMS = ('PCS', 'PC', 'NOS', 'NO', 'SET', 'SETS', 'UNIT', 'UNITS', 'LGHS', 'LGTHS', 'LGTH', 'LGHT', 'LGH', 'LENGTH', 'LENGTHS', 'BAGS', 'BAG', 'BALES', 'BALE', 'ROLLS', 'ROLL', 'PAILS', 'PAIL',
+        'METER', 'METERS', 'FT', 'SHTS', 'CAN', 'CANS',
         'TINS', 'TIN', 'COILS', 'COIL', 'SEC', 'LOT', 'LOTS', 'KG', 'KGS', 'MTR', 'M', 'PRS', 'PAIRS', 'PAIR', 'SHT', 'SHEETS', 'SHEET', 'BOX', 'BOXES', 'DRUM', 'DRUMS',
         'CTN', 'CTNS', 'PKT', 'PKTS', 'BTL', 'BTLS', 'LITRE', 'LTR', 'EA', 'X')
 _TO_LETTER = str.maketrans({'0': 'O', '1': 'I', '5': 'S', '8': 'B', '6': 'G', '2': 'Z', '|': 'I', '!': 'I', '$': 'S'})
@@ -1351,6 +1390,44 @@ def _num_text(v):
     return f'{v:,.0f}' if isinstance(v, (int, float)) and float(v).is_integer() else (f'{v:,.2f}' if isinstance(v, float) else str(v))
 
 
+def _drop_specks(rows, cells):
+    """1C64b: a size or volume read with more decimals than its column is printed with ("1.177" where the column shows
+    1.17, 0.87, 7.93) is a speck of dirt read as a digit: that reading is dropped, and when the readings left agree the
+    value stands."""
+    def dec(t):
+        t = number(t, None)[1]
+        return len(t.split('.')[1]) if '.' in t else 0
+    seen, size = {}, {}
+    for c in cells.values():
+        if isinstance(c, dict) and c.get('role') in ('l', 'w', 'h', 'cbm') and c.get('state') in ('proved', 'same', 'voted', 'arith') and c.get('reads'):
+            seen.setdefault(c['role'], []).append(dec(c['reads'][0]))
+            v = number(c['reads'][0], None)[0]
+            if v is not None:
+                size.setdefault(c['role'], []).append(v)
+    for (ri, ci), c in cells.items():
+        if not (isinstance(c, dict) and c.get('role') in ('l', 'w', 'h', 'cbm') and c.get('state') == 'doubt'):
+            continue
+        col = seen.get(c['role']) or []
+        if len(col) < 8:
+            continue
+        top = sorted(col)[int(len(col) * 0.97)]            # the decimals the column is printed with
+        keep = [t for t in c['reads'] if dec(t) <= top]
+        vals_ = size.get(c['role']) or []
+        if c['role'] in ('l', 'w', 'h') and vals_ and sorted(vals_)[int(len(vals_) * 0.97)] < 30:
+            # sizes in metres: "125," next to "1.25" is the same figure with its decimal point lost
+            keep = [t for t in keep if (number(t, None)[0] or 0) < 30]
+        vals = {number(t, None)[0] for t in keep} - {None}
+        if keep and len(vals) == 1 and len(keep) < len(c['reads']):
+            v = vals.pop()
+            rows[ri][ci] = v
+            c['state'] = 'voted'
+            ways = cells.get((ri, 'ways'))
+            if isinstance(ways, list):
+                left = [w for w in ways if w.get(c['role']) == v]
+                if left:
+                    cells[(ri, 'ways')] = left
+
+
 def settle(name, rows):
     """A scanned table -> the sheet as packing_list reads it (or None), with r['scan']: how it was read, what arithmetic put
     right, and the short list of values a person should look at — each with the line of the scan it came from."""
@@ -1364,6 +1441,7 @@ def settle(name, rows):
             open_w[ri] = rows[ri][C['kgTotal']]
             rows[ri][C['kgTotal']] = ''
     _unnumbered(rows, cells)
+    _drop_specks(rows, cells)
     r = PL.read_sheet(name, rows, printed=True)
     if not r:
         return None
@@ -1451,6 +1529,74 @@ def settle(name, rows):
                 r = PL.read_sheet(name, rows, printed=True)
                 grand = r.get('grand')
                 kg_off = (sum(p['kg'] for p in r['packages']) - grand['kg']) if grand else None
+    # 1C64b: a size one character off ("1.77" for "1.17") on a row whose volume is right: when the printed volumes of the
+    # packages add up to the total row, the volume of the row is proved, and changing ONE size by one character so that
+    # L × W × H × packages gives it exactly is the reading (the same rule as _solve, which needs the row's own weights)
+    if grand and grand.get('cbm'):
+        pk0 = r['packages']
+        s_sheet = sum((p['cbmSheet'] if p['cbmSheet'] is not None else p['cbm']) for p in pk0)
+        changed = False
+        if abs(s_sheet - grand['cbm']) <= max(0.05, 0.005 * len(pk0)):
+            for (ri, what), failed in list(cells.items()):
+                if what != 'row' or 'volume' not in failed:
+                    continue
+                p = next((p for p in pk0 if p['line'] - 1 == ri), None)
+                row = rows[ri]
+                l, w, h, read = (row[C[x]] for x in ('l', 'w', 'h', 'cbm'))
+                if not p or not all(isinstance(v, (int, float)) and v > 0 for v in (l, w, h, read)):
+                    continue
+                n, hits = p['n'], []
+                for role, others in (('l', w * h), ('w', l * h), ('h', l * w)):
+                    x = round(read / (n * others), 2)
+                    if 0.02 <= x <= 40 and x != row[C[role]] and abs(round(x * others * n, 2) - read) <= 0.006 and _near(x, row[C[role]]):
+                        hits.append((role, x))
+                if len(hits) != 1:
+                    continue
+                role, x = hits[0]
+                fixes.append({'id': p['id'], 'row': ri, 'text': f'{p["id"]}: {FIELD[role]} {x:g} m (read as {row[C[role]]:g}) — with it L × W × H gives the '
+                                                                f'volume printed on the row, and the volumes add up to the total row'})
+                row[C[role]] = x
+                for y in ('l', 'w', 'h', 'cbm'):
+                    if (ri, C[y]) in cells and isinstance(cells[(ri, C[y])], dict):
+                        cells[(ri, C[y])]['state'] = 'arith' if y == role else 'proved'
+                rest = tuple(f for f in failed if f != 'volume')
+                if rest:
+                    cells[(ri, 'row')] = rest
+                else:
+                    cells.pop((ri, 'row'), None)
+                changed = True
+        if changed:
+            r = PL.read_sheet(name, rows, printed=True)
+            grand = r.get('grand')
+            kg_off = (sum(p['kg'] for p in r['packages']) - grand['kg']) if grand else None
+    # 1C64b: the weights proved by the total row — a TOTAL WEIGHT cell that is one character off weight × packages
+    # ("7,100" for "1,100") was misread, not mistyped on the sheet: it is set to what the row gives, and said so
+    if grand and kg_off is not None and abs(kg_off) <= 1:
+        changed = False
+        for (ri, what), failed in list(cells.items()):
+            if what != 'row' or 'weight' not in failed:
+                continue
+            p = next((p for p in r['packages'] if p['line'] - 1 == ri), None)
+            kt = rows[ri][C['kgTotal']]
+            if not p or not isinstance(kt, (int, float)) or not isinstance(p['kgEach'], (int, float)):
+                continue
+            want = p['kgEach'] * p['n']
+            if abs(kt - want) > 1 and _near(want, kt):
+                fixes.append({'id': p['id'], 'row': ri, 'text': f'{p["id"]}: total weight {_num_text(int(want))} kg (read as {_num_text(kt)}) — '
+                                                                f'it is weight × packages, and the weights add up to the total row'})
+                rows[ri][C['kgTotal']] = int(want) if float(want).is_integer() else want
+                if (ri, C['kgTotal']) in cells and isinstance(cells[(ri, C['kgTotal'])], dict):
+                    cells[(ri, C['kgTotal'])]['state'] = 'arith'
+                rest = tuple(f for f in failed if f != 'weight')
+                if rest:
+                    cells[(ri, 'row')] = rest
+                else:
+                    cells.pop((ri, 'row'), None)
+                changed = True
+        if changed:
+            r = PL.read_sheet(name, rows, printed=True)
+            grand = r.get('grand')
+            kg_off = (sum(p['kg'] for p in r['packages']) - grand['kg']) if grand else None
     total_ok = None
     if grand:
         total_ok = not any(i.get('kind') == 'total' for i in r['issues'])
@@ -1492,7 +1638,7 @@ def settle(name, rows):
         elif len(seen) > 1:
             text = f'{head}: quantity read as {v} (also read as {", ".join(x for x in seen if x != str(v))})'
         elif c['state'] == 'odd':
-            text = f'{head}: quantity read as {v}, but the print looks wider or narrower than that number'
+            text = f'{head}: quantity read as {v}, but the shape of the print does not fit that number'
         else:
             text = f'{head}: quantity read as {v}, by one reading only'
         entry('qty', ri, text, c['box'], field='qty', value=v, reads=seen, **more)
