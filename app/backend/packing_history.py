@@ -332,6 +332,20 @@ def _saved_rows(cx):
         return build(cx)
 
 
+def list_totals():
+    """1C65: the saved packing lists with their totals only (no package rows) — for the quotation header's CBM / weight."""
+    with _connect() as cx:
+        rows = _saved_rows(cx)
+    out = []
+    for r in rows:
+        info = json.loads(r[3] or '{}')
+        t = json.loads(r[4] or '{}')
+        out.append({'id': r[0], 'label': r[1], 'file': r[2], 'project': info.get('project') or '', 'endUser': info.get('endUser') or '',
+                    'savedAt': r[5], 'savedBy': r[6], 'packages': t.get('packages'), 'kg': t.get('kg'), 'cbm': t.get('cbm'),
+                    'freightTons': t.get('freightTons')})
+    return out
+
+
 def list_saved(with_packages=False):
     with _connect() as cx:
         rows = _saved_rows(cx)

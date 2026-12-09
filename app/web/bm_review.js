@@ -64,7 +64,7 @@
       if (!opts.pending) return '';
       return `<div class="bmr-seal wait" role="status" title="${esc(opts.waitTitle || 'Accounts with the Review right (the COO) mark it as reviewed')}"><span class="bmr-seal-ico" aria-hidden="true">◷</span><span class="bmr-seal-txt"><b>Waiting for review</b><small>${esc(opts.waitText || 'Not reviewed by the COO yet')}</small></span></div>`;
     }
-    const r = lead(rec);
+    const r = l.find(isCoo) || l[0];   // 1C65: from the same list — the lead was listed again under "also reviewed by"
     const others = l.filter(x => x !== r).map(x => x.by || 'Someone');
     return `<div class="bmr-seal ok" role="status" title="${esc(text(rec))}"><span class="bmr-seal-ico" aria-hidden="true">${tick}</span><span class="bmr-seal-txt"><b>${isCoo(r) ? 'COO reviewed' : 'Reviewed'}</b><span>${esc(r.by || 'Someone')}${r.role && !isCoo(r) ? ' · ' + esc(r.role) : ''}${r.at ? ' · ' + esc(day(r.at)) : ''}</span>${others.length ? `<small>also reviewed by ${esc(others.join(', '))}</small>` : ''}</span></div>`;
   }

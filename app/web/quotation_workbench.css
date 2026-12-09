@@ -1951,3 +1951,57 @@ html[data-theme="light"] .qx-pc-ogrid>div{border-bottom-color:#e3eaf2}
 .qx-pc-ogrid>div small{flex:none;margin-top:2px}
 .qx-pc-ogrid>div b{margin:0;text-align:right;font-size:12px}
 .qx-pc header>div.qx-pc-acts{flex:none;margin-left:auto}
+
+/* ── 1C65 · safe autosave: changes kept on this computer, someone else's save ─────────────────────────────────── */
+.qx-draft-banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px;padding:12px 16px;border-radius:14px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.12);color:inherit;font-size:13.5px}
+.qx-draft-banner span{flex:1 1 320px}
+html[data-theme="light"] .qx-draft-banner{background:#fff7e6;border-color:#f3cf80}
+.qx-sv-ask{max-width:460px;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:22px 24px;background:#1b2a42;color:#e6eef8;box-shadow:0 30px 80px -20px rgba(2,8,23,.7)}
+html[data-theme="light"] .qx-sv-ask{background:#fff;color:#17324a;border-color:#dfe8ef}
+.qx-sv-ask::backdrop{background:rgba(2,8,23,.5)}
+.qx-sv-ask h3{margin:0 0 8px;font-size:18px}.qx-sv-ask p{margin:0 0 14px;line-height:1.5}
+.qx-sv-acts{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}.qx-sv-ask small{opacity:.8}
+/* 1C65 · the list: price (chosen / lowest), from which request, validity */
+.quotation-price{min-width:150px}
+.lib-price{display:flex;flex-direction:column;gap:2px;line-height:1.25}
+.lib-price b{font-size:14px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.lib-price small{font-size:11.5px;opacity:.78;max-width:210px;line-height:1.3}
+.lib-price small.warn{opacity:1;color:#fbbf24}html[data-theme="light"] .lib-price small.warn{color:#b45309}
+.lib-price.chosen b{color:#2dd4bf}html[data-theme="light"] .lib-price.chosen b{color:#0d9488}
+.lib-price.open b{opacity:.75}.lib-price.none{opacity:.5}
+.lib-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.lib-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.02em;border:1px solid rgba(96,165,250,.45);color:#93c5fd;background:rgba(96,165,250,.1)}
+html[data-theme="light"] .lib-chip{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}
+.lib-chip.warn{color:#fbbf24;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.1)}
+html[data-theme="light"] .lib-chip.warn{color:#b45309;border-color:#fcd9a0;background:#fff7e6}
+.lib-chip.bad{color:#f87171;border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.1)}
+html[data-theme="light"] .lib-chip.bad{color:#b91c1c;border-color:#fecaca;background:#fef2f2}
+.qx-final-why{display:block;margin:6px 0 10px;font-size:12px;line-height:1.45;opacity:.85}
+/* 1C65 · ask the suppliers for their rates */
+.qx-rfq-sups{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.qx-rfq-sup{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;border:1px solid var(--qx-line-2,rgba(255,255,255,.12))}
+.qx-rfq-sup span{display:flex;gap:6px}
+.qx-rfq-sup button{min-height:32px;padding:0 12px;border-radius:9px;font-weight:650;font-size:12.5px}
+.qx-rfq-sup button.on{outline:2px solid #2dd4bf;outline-offset:1px}
+.qx-rfq textarea{width:100%;box-sizing:border-box;font:12.5px/1.5 "Cascadia Mono",Consolas,monospace;padding:12px;border-radius:12px;resize:vertical;min-height:260px}
+#qxRfqBtn{font-weight:700}
+.qt-dupe{margin:10px 0 0;padding:10px 12px;border-radius:12px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.1);font-size:13px;line-height:1.5}
+html[data-theme="light"] .qt-dupe{background:#fff7e6;border-color:#f3cf80}
+.qt-dupe .qt-link{all:unset;cursor:pointer;font-weight:700;color:#2dd4bf;margin-right:8px}
+html[data-theme="light"] .qt-dupe .qt-link{color:#0f766e}
+.qt-dupe .qt-link:hover{text-decoration:underline}.qt-dupe span{opacity:.8}
+/* 1C65 · CBM / weight from a saved packing list */
+.qx-pl-btn{all:unset;cursor:pointer;display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#5eead4}
+html[data-theme="light"] .qx-pl-btn{color:#0f766e}
+.qx-pl-btn:hover{text-decoration:underline}.qx-pl-btn:disabled{opacity:.4;cursor:default;text-decoration:none}
+.qx-pl-note{display:block;margin-top:4px;font-size:11.5px;opacity:.75}
+.qx-pl-pick{grid-column:1/-1;margin:-4px 0 6px;padding:10px;border-radius:14px;border:1px solid rgba(94,234,212,.3);background:#1b2a42;max-height:360px;overflow:auto}
+html[data-theme="light"] .qx-pl-pick{background:#fff;border-color:#cfe9e4;box-shadow:0 12px 30px -16px rgba(15,40,60,.35)}
+.qx-pl-pick header{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:2px 4px 8px}
+.qx-pl-pick header small{opacity:.75;font-size:12px}
+.qx-pl-row{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) auto;gap:4px 12px;align-items:baseline;width:100%;padding:8px 10px;border-radius:10px;font-size:12.5px}
+.qx-pl-row:hover,.qx-pl-row:focus-visible{background:rgba(94,234,212,.08)}
+html[data-theme="light"] .qx-pl-row:hover{background:#f0faf8}
+.qx-pl-row.mine b{color:#2dd4bf}html[data-theme="light"] .qx-pl-row.mine b{color:#0d9488}
+.qx-pl-row small{opacity:.7;white-space:nowrap}
+@media (max-width:700px){.qx-pl-row{grid-template-columns:1fr}}

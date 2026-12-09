@@ -87,7 +87,88 @@ def _plan_text(plan):
     return ', '.join(out)
 
 
-SUMMARY_VERSION = '1c37b'   # bump when summarize() changes, so the stored summaries are made again
+SUMMARY_VERSION = '1c65'   # bump when summarize() changes, so the stored summaries are made again
+
+
+_RATE = re.compile(r'^(?:(RM|MYR|US|USD|SGD|EUR)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(?:/|per)\s*[A-Za-z][A-Za-z0-9 -]{0,20})?$', re.I)
+
+
+def _num(v):
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f == f and f not in (float('inf'), float('-inf')) else None
+
+
+def _r2(x):
+    import decimal
+    return float(decimal.Decimal(repr(x)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP))
+
+
+def _line(b, exact=False):
+    """The worksheet's price() — rate × qty × FX, or None when the line is not complete (mirrors quotation_workbench.js)."""
+    if not isinstance(b, dict) or b.get('notApplicable'):
+        return None
+    m = _RATE.match(str(b.get('rate') if b.get('rate') is not None else '').strip())
+    qty, fx = _num(b.get('qty')), _num(b.get('fx') if str(b.get('fx') or '').strip() else '1')
+    if not m or qty is None or fx is None or qty <= 0 or fx <= 0 or not str(b.get('uom') or '').strip():
+        return None
+    value = float(m.group(2).replace(',', ''))
+    cur = 'USD' if (m.group(1) or '').upper() in ('US', 'USD') else (m.group(1) or 'MYR').upper()
+    if cur not in ('MYR', 'RM') and not fx > 1:
+        return None
+    return value * qty * fx if exact else _r2(value * qty * fx)
+
+
+def doc_totals(doc):
+    """1C65: each supplier's NET / SST / GROSS like the worksheet's tot(); the worksheet's own figures (doc['totals'],
+    saved with the quotation since 1C65) are used when they are there."""
+    saved = doc.get('totals') if isinstance(doc.get('totals'), dict) else None
+    if saved and isinstance(saved.get('suppliers'), list):
+        return {'suppliers': [{k: x.get(k) for k in ('id', 'name', 'gross', 'net', 'priced', 'na', 'total', 'complete')}
+                              for x in saved['suppliers'] if isinstance(x, dict)][:6], 'by': 'worksheet'}
+    exact = (doc.get('meta') or {}).get('lineRounding') == 'excel'
+    sections = [s for s in (doc.get('sections') or []) if isinstance(s, dict)]
+    rows = [r for s in sections for r in (s.get('rows') or []) if isinstance(r, dict)]
+    out = []
+    for i, s in enumerate([s for s in (doc.get('suppliers') or []) if isinstance(s, dict)][:6]):
+        sid = s.get('id')
+        sub = 0.0
+        priced = na = missing = 0
+        for r in rows:
+            b = (r.get('bids') or {}).get(sid)
+            if isinstance(b, dict) and b.get('notApplicable'):
+                na += 1
+                continue
+            p = _line(b, exact)
+            if p is None:
+                missing += 1
+            else:
+                sub += p
+                priced += 1
+        if not exact:
+            sub = _r2(sub)
+        disc, tax = _num(s.get('discount')) or 0, _num(s.get('tax')) or 0
+        net_exact = max(0.0, sub - disc)
+        net = _r2(net_exact)
+        basis = str(s.get('taxBasis') or 'subtotal')
+        valid = True
+        if basis.startswith('section:'):
+            sec = next((x for x in sections if x.get('id') == basis[8:]), None)
+            amounts = [_line((r.get('bids') or {}).get(sid), exact) for r in (sec or {}).get('rows') or [] if not ((r.get('bids') or {}).get(sid) or {}).get('notApplicable')]
+            base = _r2(sum(a for a in amounts if a is not None)) if sec else 0
+            valid = bool(sec) and all(a is not None for a in amounts)
+        else:
+            base = net if basis == 'net' else _r2(sub)
+        manual = s.get('sstAmount') is not None and str(s.get('sstAmount')).strip() != ''
+        sst_exact = max(0.0, _num(s.get('sstAmount')) or 0) if manual else base * tax / 100
+        gross = _r2(net_exact + sst_exact) if exact else _r2(net + _r2(sst_exact))
+        out.append({'id': sid, 'name': str(s.get('name') or '').strip() or 'Supplier %d' % (i + 1), 'gross': gross, 'net': net,
+                    'priced': priced, 'na': na, 'total': len(rows), 'complete': missing == 0 and priced > 0 and (manual or valid)})
+    return {'suppliers': out, 'by': 'server'}
 
 
 def summarize(doc_id, updated_at, doc):
@@ -147,6 +228,10 @@ def summarize(doc_id, updated_at, doc):
         'feeCount': len(rows), 'pricedBids': priced,
         'feePreview': [str(r.get('name', '')).split('\n')[0][:60] for r in rows[:10]],
         'basedOn': (meta.get('basedOn') or {}).get('quotationNumber', '') if isinstance(meta.get('basedOn'), dict) else '',
+        # 1C65: each supplier's total for the list (as worked out by the worksheet when it was last saved)
+        'totals': doc_totals(doc), 'selectedSupplierId': doc.get('selectedSupplierId') or '', 'tripId': meta.get('tripId') or '',
+        'validUntil': meta.get('validUntil') or '',
+        'tripNo': str(meta.get('tripNo') or (re.search(r'From trip (T-\d+)', str(meta.get('notes') or '')) or [None, ''])[1] or ''),
         # Fee skeleton for the standard-scenario starter (removed before the template list is sent).
         '_skeleton': _skeleton(sections, supplier_ids),
     }

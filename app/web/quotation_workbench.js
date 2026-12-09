@@ -105,7 +105,7 @@ async function api(path='',options={}){let r;try{
   const headers=new Headers(options.headers||{});headers.set('X-BM-CSRF',csrf);
   options={...options,headers,credentials:'same-origin'};
  }
- r=await fetch('/api/quotation-board'+path,{cache:'no-store',...options});}catch(e){throw new Error('Cannot connect to Python server. Start server.py to save quotation records.')}let j;try{j=await r.json()}catch(e){throw new Error('Invalid server response')}if(!r.ok)throw new Error(j.error||'Server error '+r.status);if(options.method&&!/^(GET|HEAD)$/i.test(options.method)){try{QT.prefetched=null;LIB_INFO_AT=0;}catch(_){}}return j;}
+ r=await fetch('/api/quotation-board'+path,{cache:'no-store',...options});}catch(e){if(e&&e.status)throw e;const x=new Error('Cannot connect to Python server. Start server.py to save quotation records.');x.offline=true;throw x}let j;try{j=await r.json()}catch(e){throw new Error('Invalid server response')}if(!r.ok){const x=new Error(j.error||'Server error '+r.status);x.status=r.status;throw x}if(options.method&&!/^(GET|HEAD)$/i.test(options.method)){try{QT.prefetched=null;LIB_INFO_AT=0;}catch(_){}}return j;}
 
 let linkedInvoiceRequest=null;
 function renderLinkedInvoices(markup){
@@ -249,9 +249,27 @@ function librarySorted(list){if(LIB_SORT==='updated')return list;const num=x=>pa
 (function librarySortControl(){const st=document.getElementById('libraryStatus');if(!st||document.getElementById('librarySort'))return;
  const l=document.createElement('label');l.className='library-sort';l.innerHTML='Sort<select id="librarySort">'+LIB_SORTS.map(([k,t])=>`<option value="${k}"${k===LIB_SORT?' selected':''}>${t}</option>`).join('')+'</select>';
  st.closest('label').after(l);l.querySelector('select').addEventListener('change',e=>{LIB_SORT=e.target.value;try{localStorage.setItem('bm_q_sort',LIB_SORT)}catch(_){}LIB_LIMIT=40;renderLibrary()})})();
+/* 1C65: the list shows the price without opening the quotation — the chosen supplier once approved, otherwise the
+   lowest supplier that priced every fee — where it came from (the request) and when the rates stop being valid */
+function libPrice(x){const info=LIB_INFO.get(x.id),T=info&&info.totals&&info.totals.suppliers;
+ if(!T||!T.length)return '<span class="lib-price none">—</span>';
+ const sel=x.selectedSupplierId&&T.find(t=>t.id===x.selectedSupplierId);
+ if(sel)return `<span class="lib-price chosen" title="Approved with ${esc(sel.name)}"><b>RM ${MONEY(sel.gross)}</b><small>✓ ${esc(sel.name)}</small></span>`;
+ const done=T.filter(t=>t.complete&&t.gross>0).sort((a,b)=>a.gross-b.gross);
+ // a supplier that marked fees "not applicable" is complete with fewer fees — say so, the scope may differ
+ const most=Math.max(...done.map(t=>t.priced||0)),thin=done[0].priced<most;
+ if(done.length)return `<span class="lib-price low" title="${done.map(t=>esc(t.name)+' RM '+MONEY(t.gross)+' · '+t.priced+' fees priced').join(' · ')}"><b>RM ${MONEY(done[0].gross)}</b><small>Lowest · ${esc(done[0].name)}${done.length>1?` · ${done.length} of ${T.length} complete`:''}</small>${thin?`<small class="warn">prices ${done[0].priced} fees, others ${most} — check the scope</small>`:''}</span>`;
+ const top=T.reduce((a,t)=>Math.max(a,t.priced||0),0),of=T[0].total||0;
+ return `<span class="lib-price open"><b>${top} / ${of}</b><small>fees priced · not complete yet</small></span>`}
+function libChips(x,info){const out=[];
+ const tno=info&&info.tripNo;if(x.tripId||tno)out.push(`<span class="lib-chip trip" title="Made from request ${esc(tno||'')}">From request ${esc(tno||'')}</span>`);
+ const v=info&&info.validUntil;if(v&&x.status!=='Finalized'){const d=Math.round((Date.parse(v+'T00:00:00')-Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00'))/864e5);
+  if(d<0)out.push(`<span class="lib-chip bad" title="The rates were valid until ${esc(v)}">Validity ended ${esc(fmtDay(v))}</span>`);else if(d<=7)out.push(`<span class="lib-chip warn" title="The rates are valid until ${esc(v)}">Valid ${d===0?'today only':d===1?'1 more day':d+' more days'}</span>`)}
+ return out.length?`<small class="lib-chips">${out.join('')}</small>`:''}
+const fmtDay=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?`${+m[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]} ${m[1]}`:v};
 function libraryResults(){const q=$('#librarySearch').value.trim().toLowerCase();const normalizedQ=normalizedQuotationSearch(q);const status=$('#libraryStatus').value;return librarySorted(items.filter(x=>{
  if(status==='~toreview'){if(!notReviewed(x))return false}else if(status&&(x.status||'Preparing')!==status)return false;
- const info=LIB_INFO.get(x.id);const fields=[x.quotationNumber,x.project,x.destination,x.customer,x.status,...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),...(info?[(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]:[])];
+ const info=LIB_INFO.get(x.id);const fields=[x.quotationNumber,x.project,x.destination,x.customer,x.status,info&&info.tripNo,...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),...(info?[(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]:[])];
  return !q||fields.some(v=>String(v??'').toLowerCase().includes(q))||
   (normalizedQ&&fields.some(v=>normalizedQuotationSearch(v).includes(normalizedQ)));
 }))}
@@ -321,9 +339,9 @@ $('#quotationList').innerHTML=results.map(x=>{
  const suppliers=Number(x.suppliers)||0, sections=Number(x.sections)||0;
  return `<tr class="quotation-list-row">
  <td class="quotation-number"><strong>${esc(x.quotationNumber||'Pending')}</strong></td>
- <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>';const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`})()}</td>
+ <td class="quotation-project"><strong title="${esc(x.project||'Untitled quotation')}">${esc(x.project||'Untitled quotation')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>'+libChips(x,null);const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`+libChips(x,info)})()}</td>
  <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}</small></td>
- <td class="quotation-numeric">${suppliers}</td><td class="quotation-numeric">${sections}</td>
+ <td class="quotation-numeric">${suppliers}</td><td class="quotation-price">${libPrice(x)}</td>
  <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</div></td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
@@ -407,9 +425,66 @@ function fromTripLink(d){const el=document.getElementById('editorFromTrip');if(!
  el.hidden=!(tid&&ok);el.innerHTML=tid&&ok?`<button type="button" class="from-trip-link" data-trip-open="${esc(tid)}" title="Open the request this quotation was made from">FROM REQUEST ${esc(no)} ↗</button>`:'';}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-trip-open]');if(!b)return;
  try{const P=window.parent;P.BMRequestView.show();P.BMRequestView.openRequest(b.dataset.tripOpen)}catch(_){}});
-function openEditor(d){reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';fromTripLink(d);syncProjectInputs(d.meta);initQxJobs(d);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
-function changed(){revision++;dirty=true;refreshWorkflow();status('Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),900)}
-async function save(){if(!doc)return false;if(busy){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;save()},400);return false;}clearTimeout(saveTimer);saveTimer=null;busy=true;const at=revision;const snapshot=JSON.stringify(doc);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:snapshot});refreshPresetLists(saved.presets);doc._dbRevision=saved.updatedAt;if(saved.quotationNumber){doc.quotationNumber=saved.quotationNumber;$('#editorQuoteNumber').textContent=saved.quotationNumber;}if(saved.status&&doc.managementDecision?.status!==saved.status){doc.managementDecision={status:saved.status};doc.status=saved.status;refreshManagementStatus();}if(at===revision){dirty=false;status('Saved in database',true)}else{dirty=true;status('Saving newer changes…');saveTimer=setTimeout(()=>{saveTimer=null;save()},250)}return true;}catch(e){dirty=true;status('Not saved: '+e.message);toast('Quotation not saved. Export JSON as backup.');return false;}finally{busy=false;}}
+function openEditor(d){try{SV.base=svContent(d);SV.fails=0;clearTimeout(SV.retry)}catch(_){}try{$('#finalSupplierSelect').dataset.picked=''}catch(_){}reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Quotation';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW QUOTATION';fromTripLink(d);syncProjectInputs(d.meta);initQxJobs(d);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);try{svOffer(d)}catch(_){}if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
+function changed(){revision++;dirty=true;refreshWorkflow();status('Saving…');clearTimeout(SV.keep);SV.keep=setTimeout(svDraftKeep,300);clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),900)}
+async function save(){if(!doc)return false;if(busy){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;save()},400);return false;}clearTimeout(saveTimer);saveTimer=null;clearTimeout(SV.retry);busy=true;const at=revision;doc.totals=qxTotalsSummary();const snapshot=JSON.stringify(doc);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:snapshot});refreshPresetLists(saved.presets);doc._dbRevision=saved.updatedAt;if(saved.quotationNumber){doc.quotationNumber=saved.quotationNumber;$('#editorQuoteNumber').textContent=saved.quotationNumber;}if(saved.status&&doc.managementDecision?.status!==saved.status){doc.managementDecision={status:saved.status};doc.status=saved.status;refreshManagementStatus();}SV.base=svContent(JSON.parse(snapshot));SV.fails=0;if(at===revision){dirty=false;svDraftDrop(doc.id);status('Saved in database',true)}else{dirty=true;status('Saving newer changes…');saveTimer=setTimeout(()=>{saveTimer=null;save()},250)}return true;}catch(e){dirty=true;svDraftKeep();return await svFailed(e,at);}finally{busy=false;}}
+/* 1C65 · safe autosave. Every change is also kept on this computer until the database has it (a closed browser or a
+   dropped connection loses nothing); a failed save is tried again by itself; when someone else saved the quotation in
+   the meantime, a review or an approval is merged without asking, and only a real change by another person asks
+   which version to keep (the other one is downloaded as a file). */
+const SV={base:'',fails:0,retry:0,asking:false};
+const SV_SERVER=['_dbRevision','updatedAt','updatedBy','updatedByUserId','managementDecision','decisionHistory','reviews','cooReview','cooReviewed','cooReviewedAt','cooReviewedBy','cooReviewedRole','selectedSupplierId','finalizedAt','status','quotationNumber','createdAt','createdBy','createdByUserId','excelSource','totals','approvals','requestedQuotationNumber'];
+function svContent(d){const o={};for(const k of Object.keys(d||{}).sort())if(!SV_SERVER.includes(k))o[k]=d[k];return JSON.stringify(o)}
+const svKey=id=>'bm-qdraft-'+id;
+function svDraftKeep(){if(!doc||!doc.id)return;try{localStorage.setItem(svKey(doc.id),JSON.stringify({at:new Date().toISOString(),rev:doc._dbRevision||'',number:doc.quotationNumber||'',doc}))}catch(_){try{const lite=structuredClone(doc);for(const sec of lite.sections||[])for(const r of sec.rows||[])r.images=[];localStorage.setItem(svKey(doc.id),JSON.stringify({at:new Date().toISOString(),rev:doc._dbRevision||'',number:doc.quotationNumber||'',doc:lite,noImages:true}))}catch(__){}}}
+function svDraftDrop(id){try{localStorage.removeItem(svKey(id))}catch(_){}}
+function svDraftOf(id){try{return JSON.parse(localStorage.getItem(svKey(id))||'null')}catch(_){return null}}
+function svBackupFile(d,tag){try{const blob=new Blob([JSON.stringify(d,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${d.quotationNumber||'quotation'}_${tag}_${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}.json`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}catch(_){}}
+async function svFailed(e,at){
+ const id=doc&&doc.id;if(!id)return false;
+ if(e.status===409&&/another session/i.test(e.message||''))return await svConflict(at);
+ if(e.status===409&&/locked|Finalized/i.test(e.message||'')){
+  try{const r=await api('/'+encodeURIComponent(id));if(doc&&doc.id===id){svBackupFile(doc,'my-unsaved-copy');svDraftDrop(id);openEditor(r.quotation);toast('This quotation was approved and locked meanwhile — it is shown as approved. Your unsaved changes were downloaded as a file.')}}catch(_){}
+  return false}
+ if(e.offline||!e.status||e.status>=500||e.status===429){
+  SV.fails++;const wait=[3,8,20,45,60][Math.min(SV.fails-1,4)];
+  status(`Not saved yet — trying again in ${wait} s · your changes are kept on this computer`);
+  clearTimeout(SV.retry);SV.retry=setTimeout(()=>{if(doc&&doc.id===id&&dirty)save()},wait*1000);return false}
+ status('Not saved: '+e.message);toast('Quotation not saved: '+e.message+' — your changes are kept on this computer.');return false}
+async function svConflict(at){
+ const id=doc.id;let latest;
+ try{latest=(await api('/'+encodeURIComponent(id))).quotation}catch(e){status('Not saved — the newer version could not be read');return false}
+ if(!doc||doc.id!==id)return false;
+ // someone only reviewed / approved / sent it on — nothing of the content changed: take their workflow, keep my edits
+ if(svContent(latest)===SV.base||svContent(latest)===svContent(doc)){
+  for(const k of SV_SERVER)if(k!=='excelSource'&&k!=='totals'){if(k in latest)doc[k]=latest[k];else delete doc[k]}
+  refreshManagementStatus();refreshWorkflow();
+  if(String(latest.status||latest.managementDecision?.status||'')==='Finalized'){svDraftDrop(id);openEditor(latest);toast('Approved and locked meanwhile — shown as approved.');return false}
+  busy=false;setTimeout(()=>save(),0);return true}
+ if(SV.asking)return false;SV.asking=true;
+ const who=latest.updatedBy||'Someone else',when=(()=>{const d=new Date(latest.updatedAt||'');return Number.isNaN(d.getTime())?'':d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})();
+ const choice=await svAsk(who,when);SV.asking=false;
+ if(!doc||doc.id!==id)return false;
+ if(choice==='mine'){doc._dbRevision=latest._dbRevision;for(const k of ['managementDecision','decisionHistory','reviews','cooReview','selectedSupplierId','finalizedAt','status'])if(k in latest)doc[k]=latest[k];svBackupFile(latest,'their-version');busy=false;setTimeout(()=>save(),0);toast('Your version is kept — theirs was downloaded as a file.');return true}
+ svBackupFile(doc,'my-unsaved-copy');svDraftDrop(id);dirty=false;openEditor(latest);toast(`${who}'s version is shown — your copy was downloaded as a file.`);return false}
+function svAsk(who,when){return new Promise(res=>{const d=document.createElement('dialog');d.className='qx-sv-ask';
+ d.innerHTML=`<form method="dialog"><h3>Someone else changed this quotation</h3><p><b>${esc(who)}</b> saved it at ${esc(when)} while you were editing it. Which version should stay?</p>
+  <div class="qx-sv-acts"><button value="mine" class="primary">Keep my version</button><button value="theirs">Show their version</button></div>
+  <small>The version you do not keep is downloaded as a file, so nothing is lost.</small></form>`;
+ document.body.append(d);d.addEventListener('close',()=>{const v=d.returnValue==='mine'?'mine':'theirs';d.remove();res(v)});try{d.showModal()}catch(_){d.setAttribute('open','')}})}
+/* when the quotation is opened: changes kept on this computer that never reached the database */
+function svOffer(d){const id=d&&d.id;if(!id)return;const k=svDraftOf(id);const host=$('#qxDraftBanner');
+ if(!k||!k.doc||svContent(k.doc)===svContent(d)){svDraftDrop(id);if(host)host.hidden=true;return}
+ let el=host;if(!el){el=document.createElement('div');el.id='qxDraftBanner';el.className='qx-draft-banner';el.setAttribute('role','status');$('#quoteEditor').prepend(el)}
+ el.hidden=false;el.innerHTML=`<span><b>Unsaved changes found on this computer</b> — from ${esc((()=>{const d=new Date(k.at||'');return Number.isNaN(d.getTime())?'':d.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})())}${k.noImages?' (without the photos)':''}. They never reached the database.</span>
+  <button type="button" class="primary" data-sv="restore">Restore my changes</button><button type="button" data-sv="drop">Discard them</button>`}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-sv]');if(!b||!doc)return;const k=svDraftOf(doc.id);const el=$('#qxDraftBanner');
+ if(b.dataset.sv==='restore'&&k&&k.doc){const keep={};for(const f of SV_SERVER)if(f in doc)keep[f]=doc[f];const next=Object.assign(structuredClone(k.doc),keep);
+  if(k.noImages)for(const sec of next.sections||[])for(const r of sec.rows||[]){const old=(doc.sections||[]).flatMap(x=>x.rows||[]).find(x=>x.id===r.id);if(old)r.images=old.images||[]}
+  openEditor(next);changed();toast('Your changes are back — saving them now.')}
+ else if(b.dataset.sv==='drop'){svDraftDrop(doc.id);toast('Discarded.')}
+ if(el)el.hidden=true});
+window.addEventListener('online',()=>{if(doc&&dirty){clearTimeout(SV.retry);save()}});
 // V157A: quotations imported from Excel add the unrounded line amounts like Excel does
 // (meta.lineRounding==='excel'); every other quotation keeps rounding each line.
 const excelSum=()=>doc?.meta?.lineRounding==='excel';
@@ -448,6 +523,8 @@ function tot(s){
  const sstPercent=String(s.sstPercent??s.tax??'6').trim();
  return {priced,na,missing,total:flatRows().length,subtotal:round(subtotal),net,taxableBase,taxBasisLabel:basis.label,taxBasisValid:manualSst||basis.valid,sst,manualSst,sstCalcBase,sstPercent,gross:round(exact?netExact+sstExact:net+sst),complete:missing===0&&priced>0&&(manualSst||basis.valid)};
 }
+/* 1C65: what the list of quotations shows without opening one — each supplier's total, how many fees it priced */
+function qxTotalsSummary(){try{if(!doc)return null;return {at:new Date().toISOString(),suppliers:doc.suppliers.map((s,i)=>{const t=tot(s);return {id:s.id,name:String(s.name||'').trim()||'Supplier '+(i+1),gross:t.gross,net:t.net,priced:t.priced,na:t.na,total:t.total,complete:!!t.complete}})}}catch(_){return null}}
 function renderSupplierBar(){const list=doc.suppliers.map((s,i)=>`<label>Supplier ${i+1}<input data-supplier="${s.id}" data-field="name" value="${esc(s.name)}" placeholder="Enter supplier name"></label>`).join('');$('#supplierBar').innerHTML='<span>Compare suppliers →</span>'+list;renderEquipmentPlans();$('#addSupplier').disabled=doc.suppliers.length>=MAX_SUPPLIERS;$('#removeSupplier').disabled=doc.suppliers.length<=2;}
 const equipmentTypes=['20GP','20GPDG','20DG','20FT','20OT','20FR','20HC','40GP','40HC','40HQ','40HCDG','40FT FR','40FT OT','40FT LL','40FR','40OT','40FT','45HC','20FT DG','40FT HQ','40FT OT','20FT FR','40FT FR','FLAT RACK','OPEN TOP','CONVENTIONAL VESSEL','BARGE','LCL','BREAKBULK','LOW LOADER','FLATBED','LORRY CRANE','OTHER'];
 let selectedEquipmentSupplierId='';
@@ -823,6 +900,10 @@ $('#detailImages').addEventListener('change',async e=>{try{const files=[...e.tar
 $('#detailImageGallery').addEventListener('click',e=>{const b=e.target.closest('[data-remove-image]');if(!b)return;pendingImages.splice(Number(b.dataset.removeImage),1);renderEvidenceGallery({images:pendingImages})});
 // V18A: no signatures or approve/reject workflow. Finalization is a protected
 // server-side decision. All non-finalized documents remain editable.
+/* 1C65: the lowest total among the suppliers that priced every fee (null when none did) */
+function qxRecommended(){if(!doc)return null;const c=doc.suppliers.map((s,i)=>({id:s.id,name:String(s.name||'').trim(),t:tot(s)})).filter(x=>x.name&&x.t.complete&&x.t.gross>0).sort((a,b)=>a.t.gross-b.t.gross);
+ return c.length?{id:c[0].id,name:c[0].name,gross:c[0].t.gross}:null}
+const meName=()=>{try{const u=window.BM_CURRENT_USER||(window.parent!==window?window.parent.BM_CURRENT_USER:null)||{};return String(u.displayName||u.username||'').trim()}catch(_){return ''}};
 function myRole(){try{return window.BM_CURRENT_ROLE||window.BM_CURRENT_USER?.role||''}catch(_){return ''}}
 (window.BM_AUTH_READY||Promise.resolve()).then(()=>{try{if(doc)refreshManagementStatus()}catch(_){}}).catch(()=>{});
 function refreshManagementStatus(){
@@ -836,9 +917,13 @@ function refreshManagementStatus(){
  panel.classList.toggle('management-locked',locked);
  const lastReturn=(doc.decisionHistory||[]).slice().reverse().find(event=>event.action==='to_preparing'&&event.reason);
  $('#finalStatus').textContent=(locked&&!waiting)?`Finalized & locked · ${doc.quotationNumber||''} · Winning supplier: ${doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'Previously finalized'}`:stage==='Manager Approved'?`Quotation approval: Manager Approved · waiting for the invoice — the manager's approval of the invoice in AI Verification finalizes and locks this quotation`:`Quotation approval: ${stage} · Editable until quotation lock${lastReturn&&stage==='Preparing'?` · Last revision request: ${lastReturn.reason}`:''}`;
- const select=$('#finalSupplierSelect'),last=select.value||doc.selectedSupplierId||'';
- select.innerHTML='<option value="">Choose winning supplier</option>'+doc.suppliers.map((s,i)=>`<option value="${esc(s.id)}">${esc(s.name||'Supplier '+(i+1))}</option>`).join('');
- if(doc.suppliers.some(s=>s.id===last))select.value=last;
+ const select=$('#finalSupplierSelect'),last=select.dataset.picked||doc.selectedSupplierId||'';
+ // 1C65: the supplier that priced every fee at the lowest total is chosen for the manager (who can still pick another)
+ const rec=qxRecommended();
+ select.innerHTML='<option value="">Choose winning supplier</option>'+doc.suppliers.map((s,i)=>{const t=tot(s);return `<option value="${esc(s.id)}">${esc(s.name||'Supplier '+(i+1))}${t.priced?` · RM ${MONEY(t.gross)}${t.complete?'':' · '+t.priced+'/'+t.total+' priced'}`:''}${rec&&rec.id===s.id?' · lowest complete':''}</option>`}).join('');
+ if(doc.suppliers.some(s=>s.id===last))select.value=last;else if(rec&&!locked)select.value=rec.id;
+ try{const nm=meName();if(nm){const mi=$('[data-meta="managerName"]'),pi=$('[data-meta="preparedBy"]');if(mi&&!mi.value)mi.placeholder=`${nm} — filled in when you approve`;if(pi&&!pi.value)pi.placeholder=`${nm} — filled in when you send it`}}catch(_){}
+ const why=$('#finalSupplierWhy');if(why)why.textContent=rec?(select.value===rec.id?`Chosen for you: ${rec.name} has the lowest total of the suppliers that priced every fee (RM ${MONEY(rec.gross)}). Pick another if the scope differs.`:`Lowest complete total: ${rec.name} · RM ${MONEY(rec.gross)}.`):'No supplier has priced every fee yet.';
  // 1C23: a locked quotation can still be compared with past prices (the History panel only reads)
  panel.querySelectorAll('input,textarea,select').forEach(el=>{el.disabled=locked&&!el.closest('#historyPricePanel')});
  panel.querySelectorAll('button').forEach(el=>{
@@ -883,6 +968,11 @@ function refreshManagementStatus(){
 }
 async function workflowAction(action){
  if(!doc)return;
+ // 1C65: whoever sends it is the preparer, whoever approves it is the manager — when the names were not typed
+ const nm=meName();
+ if(nm&&action==='to_manager'&&!String(doc.meta.preparedBy||'').trim()){doc.meta.preparedBy=nm;syncProjectInputs(doc.meta);dirty=true}
+ if(nm&&action==='finalize'&&!String(doc.meta.managerName||'').trim()){doc.meta.managerName=nm;syncProjectInputs(doc.meta);dirty=true}
+ if(action==='finalize'&&!String(doc.meta.preparedBy||'').trim()){const by=String(doc.createdBy||'').trim();const pb=by&&!/^Legacy/.test(by)?by:nm;if(pb){doc.meta.preparedBy=pb;syncProjectInputs(doc.meta);dirty=true}}
  if(dirty&&action!=='coo_review'&&!(await save()))return;
  let credential='',supplier_id='',reason='';
  if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(!reason && !['coo','admin'].includes(myRole()))reason=String(prompt('Reason for returning quotation for revision:')||'').trim();if(reason.length<10)return toast('Please give a reason (at least 10 characters) before sending back.');}
@@ -968,6 +1058,7 @@ $('#cooSendBack').onclick=()=>workflowAction('to_preparing');
 $('#finalizeQuotation').onclick=()=>workflowAction('finalize');
 $('#cooReviewQuotation').onclick=()=>workflowAction('coo_review');
 $('#finalSupplierSelect').addEventListener('focus',()=>{if(doc)refreshManagementStatus()});
+$('#finalSupplierSelect').addEventListener('change',e=>{e.target.dataset.picked=e.target.value;const rec=qxRecommended(),why=$('#finalSupplierWhy');if(why&&rec)why.textContent=e.target.value===rec.id?`${rec.name} has the lowest total of the suppliers that priced every fee (RM ${MONEY(rec.gross)}).`:`Lowest complete total: ${rec.name} · RM ${MONEY(rec.gross)}.`});
 function addFee(sectionId,name=''){if(doc?.managementDecision?.status==='Finalized'||doc?.managementDecision?.status==='Approved')return;const s=doc.sections.find(x=>x.id===sectionId);if(!s)return;if(s.rows.length>=200)return toast('Maximum 200 fee rows per section');const fee=rowFactory(name);s.rows.push(fee);renderSections();renderTotals();changed();const inp=$(`[data-name="${fee.id}"]`);inp?.focus();}
 // Direct Add fee: create a blank fee immediately, without asking for a section.
 // The underlying schema still groups rows in sections; use the last existing section
@@ -1200,6 +1291,44 @@ $('#quotationList').onclick=async e=>{const b=e.target.closest('button');if(!b)r
  }
 };
 $('#backLibrary').onclick=saveThenLeave;
+/* 1C65: the CBM or weight in the header changed (e.g. a newer packing list): every line billed per CBM / per RT that
+   still carries the quantity worked out from the old figures takes the new one — lines typed differently stay */
+function qxQtyFollow(b){if(!doc||doc.managementDecision?.status==='Finalized'||!b)return 0;
+ const oldC=String(b.cbm||'').trim(),newC=String(doc.meta.cbm||'').trim(),oldR=qxChargeable(b.cbm,b.weight,b.ft),newR=qxChargeable(doc.meta.cbm,doc.meta.weight,doc.meta.freightTons);
+ const same=(a,x)=>{const A=amount(String(a).trim()),X=amount(String(x).trim());return A!==null&&X!==null&&Math.abs(A-X)<1e-9};
+ let n=0;for(const {r} of flatRows())for(const bid of Object.values(r.bids||{})){if(!bid||bid.notApplicable)continue;const u=String(bid.uom||'').trim(),q=String(bid.qty||'').trim();
+  if(QX_PER_CBM.test(u)&&oldC&&newC&&oldC!==newC&&same(q,oldC)){bid.qty=newC;n++}
+  else if(QX_PER_RT.test(u)&&oldR&&newR&&oldR!==newR&&(same(q,oldR)||same(q,oldC))){bid.qty=newR;n++}}
+ if(n){renderSections();renderTotals();toast(`QTY updated on ${n} line${n>1?'s':''} billed per CBM / RT — to ${newC||'—'} CBM${newR!==newC?' · '+newR+' RT':''}`)}
+ return n}
+$$('[data-meta="cbm"],[data-meta="weight"]').forEach(el=>{el.addEventListener('input',()=>{if(doc&&doc.meta.freightTons){delete doc.meta.freightTons;delete doc.meta.packingList}});
+ el.addEventListener('focus',()=>{if(doc)el.dataset.before=JSON.stringify({cbm:doc.meta.cbm||'',weight:doc.meta.weight||'',ft:doc.meta.freightTons||''})});
+ el.addEventListener('change',()=>{let b;try{b=JSON.parse(el.dataset.before||'null')}catch(_){b=null}
+  const n=qxQtyFollow(b);el.dataset.before=JSON.stringify({cbm:doc&&doc.meta.cbm||'',weight:doc&&doc.meta.weight||'',ft:doc&&doc.meta.freightTons||''});if(n)changed()})});
+/* 1C65 · CBM and weight from a saved packing list (Packing List page): the totals, and the W/M freight tons package by
+   package — the lines billed per CBM / per RT follow */
+let QX_PL={at:0,lists:null};
+async function qxPackingPick(btn){if(!doc)return;const box=$('#qxPlPick');if(box&&!box.hidden){box.hidden=true;return}
+ let el=box;if(!el){el=document.createElement('div');el.id='qxPlPick';el.className='qx-pl-pick';el.setAttribute('role','dialog');el.setAttribute('aria-label','Saved packing lists');btn.closest('label').after(el)}
+ el.hidden=false;el.innerHTML='<p class="qx-dim">Reading the saved packing lists…</p>';
+ try{if(!QX_PL.lists||Date.now()-QX_PL.at>60000){const r=await fetch('/api/quotation-board/packing-list/totals',{cache:'no-store',credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.error||'Not available');QX_PL={at:Date.now(),lists:d.lists||[]}}}
+ catch(e){el.innerHTML=`<p class="qx-dim">${esc(e.message)}</p>`;return}
+ const pj=String(doc.meta.project||'').toUpperCase().replace(/\s+/g,'');
+ const hit=x=>pj.length>=3&&(String(x.project||'').toUpperCase().replace(/\s+/g,'').includes(pj)||String(x.label||'').toUpperCase().replace(/\s+/g,'').includes(pj)||String(x.file||'').toUpperCase().replace(/\s+/g,'').includes(pj));
+ const L=QX_PL.lists.slice().sort((a,b)=>(hit(b)-hit(a))||String(b.savedAt||'').localeCompare(String(a.savedAt||''))).slice(0,14);
+ const n=v=>v==null?'—':Number(v).toLocaleString('en-MY',{maximumFractionDigits:3});
+ el.innerHTML=L.length?`<header><b>Saved packing lists</b><small>${pj?'This project’s first · ':''}CBM, weight and the W/M freight tons go into the header</small></header>${L.map(x=>`<button type="button" class="qx-pl-row ${hit(x)?'mine':''}" data-pl="${esc(x.id)}"><b>${esc(x.label||x.file||'Packing list')}</b><span>${n(x.packages)} packages · ${n(x.cbm)} CBM · ${n(x.kg)} kg${x.freightTons?' · '+n(x.freightTons)+' W/M':''}</span><small>${esc(String(x.savedAt||'').slice(0,10))}${x.savedBy?' · '+esc(x.savedBy):''}${hit(x)?' · this project':''}</small></button>`).join('')}`
+  :'<p class="qx-dim">No packing list saved yet — save one on the Packing List page first.</p>'}
+document.addEventListener('click',e=>{const pb=e.target.closest&&e.target.closest('#qxPlBtn');if(pb){e.preventDefault();qxPackingPick(pb);return}
+ const r=e.target.closest&&e.target.closest('[data-pl]');if(r&&doc){const x=(QX_PL.lists||[]).find(l=>l.id===r.dataset.pl);if(!x)return;
+  const b={cbm:doc.meta.cbm||'',weight:doc.meta.weight||'',ft:doc.meta.freightTons||''};
+  doc.meta.cbm=x.cbm!=null?String(Math.round(x.cbm*1000)/1000):doc.meta.cbm;doc.meta.weight=x.kg!=null?String(Math.round(x.kg)):doc.meta.weight;
+  if(x.freightTons)doc.meta.freightTons=String(x.freightTons);else delete doc.meta.freightTons;doc.meta.packingList={id:x.id,label:x.label||x.file||''};
+  syncProjectInputs(doc.meta);qxQtyFollow(b);changed();$('#qxPlPick').hidden=true;qxPlNote();toast(`From ${x.label||'the packing list'}: ${doc.meta.cbm} CBM · ${Number(doc.meta.weight).toLocaleString('en-MY')} kg`);return}
+ const box=$('#qxPlPick');if(box&&!box.hidden&&!e.target.closest('#qxPlPick'))box.hidden=true});
+function qxPlNote(){const lab=$('[data-meta="cbm"]')?.closest('label');if(!lab)return;let nb=lab.querySelector('.qx-pl-note');const pl=doc&&doc.meta.packingList;
+ if(!pl){if(nb)nb.remove();return}if(!nb){nb=document.createElement('small');nb.className='qx-pl-note';lab.append(nb)}nb.textContent='From '+(pl.label||'a packing list')+(doc.meta.freightTons?' · '+doc.meta.freightTons+' W/M':'')}
+(function(){const cbm=$('[data-meta="cbm"]');if(!cbm||$('#qxPlBtn'))return;const b=document.createElement('button');b.type='button';b.id='qxPlBtn';b.className='qx-pl-btn';b.textContent='From packing list';b.title='Fill CBM and weight from a saved packing list';cbm.after(b)})();
 $$('[data-meta]').forEach(el=>el.addEventListener('input',()=>{
  if(!doc)return;
  const field=el.dataset.meta;
@@ -1234,7 +1363,7 @@ $('#removeSupplier').onclick=()=>{if(doc.suppliers.length<=2)return;if(!confirm(
 // V36A: The embedded iframe grows to the full document height. A fixed modal
 // otherwise centers within that *huge iframe* rather than the outer viewport.
 // Position the dialog overlay inside the currently visible part of the iframe.
-const quoteDialogs=['#sectionModal','#feePickerModal','#feeModal','#qtDialog','#qxPasteDialog','#qxKeys'];
+const quoteDialogs=['#sectionModal','#feePickerModal','#feeModal','#qtDialog','#qxPasteDialog','#qxKeys','#qxRfqDialog'];
 function syncEmbeddedDialogPosition(){
  if(!document.body.classList.contains('embedded')||document.body.classList.contains('worksheet-focus'))return;
  try{
@@ -1643,7 +1772,7 @@ $('#saveQuotation').onclick=save;
  });
 }
 $('#duplicateQuotation').onclick=async()=>{const btn=$('#duplicateQuotation');if(btn.disabled)return;btn.disabled=true;const label=btn.textContent;btn.textContent='Duplicating…';try{await duplicateCurrent();}finally{btn.disabled=false;btn.textContent=label;}};
-async function duplicateCurrent(){if(dirty&&!(await save()))return;const copy=structuredClone(doc);copy.id=uuid();delete copy.excelSource;delete copy.meta.sourceImportKey;delete copy.meta.enteredProjectText;copy.meta.project=(copy.meta.project||'Untitled')+' - Copy';delete copy.quotationNumber;delete copy.finalizedAt;delete copy.selectedSupplierId;copy.status='Preparing';copy.managementDecision={status:'Preparing'};copy.approvals={};copy.decisionHistory=[];try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(copy)});copy._dbRevision=saved.updatedAt;copy.quotationNumber=saved.quotationNumber;openEditor(copy);toast(`Duplicated as ${saved.quotationNumber}`)}catch(e){toast(e.message)}}
+async function duplicateCurrent(){if(dirty&&!(await save()))return;const copy=structuredClone(doc);copy.id=uuid();delete copy.excelSource;delete copy.meta.sourceImportKey;delete copy.meta.enteredProjectText;copy.meta.project=(copy.meta.project||'Untitled')+' - Copy';delete copy.quotationNumber;delete copy.finalizedAt;delete copy.selectedSupplierId;copy.status='Preparing';copy.managementDecision={status:'Preparing'};copy.approvals={};copy.decisionHistory=[];for(const k of ['reviews','cooReview','cooReviewed','cooReviewedAt','cooReviewedBy','cooReviewedRole','totals'])delete copy[k];try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(copy)});copy._dbRevision=saved.updatedAt;copy.quotationNumber=saved.quotationNumber;openEditor(copy);toast(`Duplicated as ${saved.quotationNumber}`)}catch(e){toast(e.message)}}
 $('#exportJson').onclick=()=>download('BoilerMech_Quotation_'+safeFile()+'.json','application/json',JSON.stringify(doc,null,2));
 $('#exportCsv').onclick=()=>download('BoilerMech_Quotation_'+safeFile()+'.csv','text/csv;charset=utf-8',csv(exportRows()));
 $('#exportExcel').onclick=async()=>{
@@ -2234,6 +2363,41 @@ function qxParseBulk(text){
   return {name,bids:bids.slice(0,doc.suppliers.length)};}).filter(l=>l.name);
  return {lines,header,suppliers:Math.max(0,...lines.map(l=>l.bids.length))};
 }
+/* 1C65 · asking the suppliers for their rates: the e-mail is written from the quotation (project, route, cargo,
+   equipment, every fee with its unit and quantity) — one per supplier, to copy or open in the mail program. Nothing
+   is sent by the system. */
+function qxRfqText(s){const m=doc.meta||{},me=meName();
+ const plan=(s&&s.equipmentPlan||[]).filter(e=>e.qty&&e.type).map(e=>e.qty+' x '+e.type).join(', ');
+ const lines=[];let n=0;
+ for(const sec of doc.sections||[]){const rows=(sec.rows||[]).filter(r=>String(r.name||'').trim());if(!rows.length)continue;lines.push('',String(sec.name||'Charges').toUpperCase());
+  for(const r of rows){const b=s&&r.bids&&r.bids[s.id]||{};const u=String(b.uom||'').trim(),q=String(b.qty||'').trim();
+   lines.push(`${++n}. ${String(r.name).split('\n')[0].trim()}${u?' — per '+u.replace(/^per\s+/i,''):''}${q&&q!=='1'?' (qty '+q+')':''}`)}}
+ const fmt=v=>{const d=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');return d?`${+d[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+d[2]-1]} ${d[1]}`:v||''};
+ const subject=`Request for quotation · ${m.project||'BoilerMech'} · ${m.origin||''} → ${m.destination||''}`.replace(/ · +→ +$/,'');
+ const body=[`Dear ${s&&s.name?s.name:'Sir / Madam'},`,'',`Please quote your best rates for the shipment below.`,'',
+  `Project: ${m.project||'—'}`,`From: ${m.origin||'—'}`,`To: ${m.destination||'—'}`,...(m.term?[`Term: ${m.term}`]:[]),
+  ...(m.cargo?[`Cargo: ${m.cargo}`]:[]),...(m.cbm||m.weight?[`Volume / weight: ${[m.cbm?m.cbm+' CBM':'',m.weight?Number(String(m.weight).replace(/,/g,'')).toLocaleString('en-MY')+' kg':''].filter(Boolean).join(' · ')}`]:[]),
+  ...(plan||m.lorry?[`Equipment: ${plan||m.lorry}`]:[]),...(m.validUntil?[`Rates needed valid until: ${fmt(m.validUntil)}`]:[]),'',
+  'Charges to quote (rate per unit):',...lines,'',
+  'Please also state the validity of your rates, the currency, and anything that is not included.','','Thank you.',...(me?['',me]:[]),'BoilerMech Sdn Bhd'].join('\n');
+ return {subject,body}}
+function qxRfq(){if(!doc)return;
+ let dlg=$('#qxRfqDialog');
+ if(!dlg){dlg=document.createElement('div');dlg.id='qxRfqDialog';dlg.className='qx-modal';dlg.hidden=true;document.body.append(dlg);
+  dlg.addEventListener('click',async e=>{if(e.target===dlg||e.target.closest('[data-qx-close]')){dlg.hidden=true;return}
+   const b=e.target.closest('[data-rfq]');if(!b)return;const s=doc.suppliers.find(x=>x.id===b.dataset.sid)||null;const t=qxRfqText(s);
+   if(b.dataset.rfq==='copy'){try{await navigator.clipboard.writeText(t.subject+'\n\n'+t.body);toast('Copied — paste it into the e-mail or WhatsApp')}catch(_){const ta=dlg.querySelector('textarea');ta.value=t.subject+'\n\n'+t.body;ta.select();document.execCommand('copy');toast('Copied')}}
+   else if(b.dataset.rfq==='show'){dlg.querySelector('textarea').value=t.subject+'\n\n'+t.body;dlg.querySelectorAll('[data-rfq="show"]').forEach(x=>x.classList.toggle('on',x===b))}
+   else if(b.dataset.rfq==='mail'){let body=t.body;if(encodeURIComponent(body).length>1800){try{await navigator.clipboard.writeText(body)}catch(_){}body='(The full list of charges is on your clipboard — paste it here.)'}
+    const a=document.createElement('a');a.href='mailto:?subject='+encodeURIComponent(t.subject)+'&body='+encodeURIComponent(body);a.target='_top';document.body.append(a);a.click();a.remove();toast(encodeURIComponent(t.body).length>1800?'E-mail opened — the list of charges is on your clipboard, paste it in':'E-mail opened — choose the supplier’s address and send it')}});
+  dlg.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();dlg.hidden=true}})}
+ const sups=doc.suppliers.map((s,i)=>({s,name:String(s.name||'').trim()||'Supplier '+(i+1)}));
+ const first=qxRfqText(sups[0]?sups[0].s:null);
+ dlg.innerHTML=`<div class="qx-modal-card qx-rfq" role="dialog" aria-modal="true" aria-labelledby="qxRfqTitle"><header><div><h3 id="qxRfqTitle">Ask the suppliers for their rates</h3><p>The e-mail is written from this quotation — the route, the cargo and every fee with its unit. Copy it, or open it in your e-mail; nothing is sent by the system.</p></div><button type="button" class="qx-x" data-qx-close aria-label="Close">×</button></header>
+  <div class="qx-rfq-sups">${sups.map((x,i)=>`<div class="qx-rfq-sup"><b>${esc(x.name)}</b><span><button type="button" data-rfq="show" data-sid="${esc(x.s.id)}" class="${i===0?'on':''}">Show</button><button type="button" data-rfq="copy" data-sid="${esc(x.s.id)}">Copy</button><button type="button" class="primary" data-rfq="mail" data-sid="${esc(x.s.id)}">Open e-mail</button></span></div>`).join('')}</div>
+  <textarea readonly rows="16" aria-label="The e-mail">${esc(first.subject+'\n\n'+first.body)}</textarea>
+  <small class="qx-dim">${flatRows().length} fee${flatRows().length===1?'':'s'} listed. Add or remove fees in the worksheet first if the suppliers should quote something else.</small></div>`;
+ dlg.hidden=false;prepareDialog('#qxRfqDialog')}
 function qxOpenPaste(prefill=''){
  if(!doc||qxLocked())return;
  let dlg=$('#qxPasteDialog');
@@ -2388,9 +2552,10 @@ function qxOpenUnits(cell=QX.cell){
 (function qxPowerBar(){
  const list=$('#sectionList');if(!list||$('#qxPowerBar'))return;
  const bar=document.createElement('div');bar.id='qxPowerBar';bar.className='qx-powerbar';
- bar.innerHTML=`<div class="qx-keys-inline" aria-label="Keyboard shortcuts"><span><kbd>↵</kbd> next cell</span><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>=</kbd> formula</span><span><kbd>Ctrl</kbd><kbd>D</kbd> fill down</span><span><kbd>Ctrl</kbd><kbd>V</kbd> paste Excel</span><span><kbd>F2</kbd> edit</span></div><div class="qx-power-actions"><button type="button" id="qxPriceBtn">Last Price</button><button type="button" id="qxUomBtn">UOM options</button><button type="button" id="qxPasteBtn">Templates / paste Excel</button><button type="button" id="qxKeysBtn" title="All keyboard shortcuts (F1)">⌨ Shortcuts</button></div><div id="qxCellStatus" class="qx-cell-status">Select a cell to start entering a quote.</div>`;
+ bar.innerHTML=`<div class="qx-keys-inline" aria-label="Keyboard shortcuts"><span><kbd>↵</kbd> next cell</span><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>=</kbd> formula</span><span><kbd>Ctrl</kbd><kbd>D</kbd> fill down</span><span><kbd>Ctrl</kbd><kbd>V</kbd> paste Excel</span><span><kbd>F2</kbd> edit</span></div><div class="qx-power-actions"><button type="button" id="qxPriceBtn">Last Price</button><button type="button" id="qxUomBtn">UOM options</button><button type="button" id="qxRfqBtn" title="The e-mail asking each supplier for its rates — written from this quotation">✉ Ask suppliers for rates</button><button type="button" id="qxPasteBtn">Templates / paste Excel</button><button type="button" id="qxKeysBtn" title="All keyboard shortcuts (F1)">⌨ Shortcuts</button></div><div id="qxCellStatus" class="qx-cell-status">Select a cell to start entering a quote.</div>`;
  (list.parentElement.querySelector('.worksheet-utility')||list.parentElement).append?.(bar);if(!bar.isConnected)list.parentElement.insertBefore(bar,list);
  $('#qxPasteBtn').addEventListener('click',()=>qxOpenPaste(''));
+ $('#qxRfqBtn').addEventListener('click',()=>qxRfq());
  $('#qxKeysBtn').addEventListener('click',qxShortcuts);
  $('#qxPriceBtn').addEventListener('click',()=>qxShowActivePrice());
  $('#qxUomBtn').addEventListener('click',()=>qxOpenUnits());
@@ -2427,6 +2592,7 @@ function qtDialog(){
  return m;
 }
 function qtClose(){const m=$('#qtDialog');if(m)m.hidden=true;document.body.classList.remove('qt-open');}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qt-open]');if(!b)return;e.preventDefault();qtClose();openById(b.dataset.qtOpen)});   // 1C65
 async function qtOpen(preselectId){
  const m=qtDialog();m.hidden=false;document.body.classList.add('qt-open');
  QT.tab='reuse';QT.tpl=null;QT.src=null;QT.view=null;QT.eq.clear();QT.sup.clear();QT.q='';QT.fromLibrary=!!preselectId;
@@ -2608,6 +2774,12 @@ function qtRenderBlank(){
   <div class="qt-grid qs-grid"><label>Project No.<input id="qtBProject" placeholder="e.g. PB0950" autocomplete="off"></label><label>Customer / Site<input id="qtBCustomer" autocomplete="off"></label><label>Destination<input id="qtBDestination" autocomplete="off"></label><label>Term<input id="qtBTerm" placeholder="CIF / FOB / D2D" autocomplete="off"></label><label>CBM<input id="qtBCbm" inputmode="decimal" autocomplete="off"></label><label>Weight / KG<input id="qtBWeight" inputmode="decimal" autocomplete="off"></label></div>
   <div class="qt-foot"><span class="qt-muted">${sc?`${QS.fees.size} fee${QS.fees.size===1?'':'s'} · ${Math.max(2,QS.sups.length)} supplier columns`:'An empty worksheet with 3 supplier columns'}</span><button type="button" class="primary" data-qt-create-blank>${sc?'Create quotation →':'Create blank quotation →'}</button></div></div>`;
  const set=(id,v)=>{const el=$('#'+id);if(el&&v!==undefined)el.value=v;};
+ // 1C65: the project already has a quotation — say so (open it, or carry on with a new one)
+ const pin=$('#qtBProject');if(pin&&!pin.dataset.dupe){pin.dataset.dupe='1';const show=()=>{const v=pin.value.trim().toUpperCase().replace(/\s+/g,'');let el=$('#qtBDupe');
+   if(!el){el=document.createElement('div');el.id='qtBDupe';el.className='qt-dupe';el.setAttribute('role','status');pin.closest('.qt-grid').after(el)}
+   const hits=v.length>=3?items.filter(x=>String(x.project||'').toUpperCase().replace(/\s+/g,'').split(/[,&/]|\bAND\b/).some(p=>p===v||p.replace(/-COPY$/,'')===v)).slice(0,4):[];
+   el.hidden=!hits.length;el.innerHTML=hits.length?`<b>${esc(pin.value.trim())} already has ${hits.length===1?'a quotation':hits.length+' quotations'}:</b> ${hits.map(x=>`<button type="button" class="qt-link" data-qt-open="${esc(x.id)}">${esc(x.quotationNumber||'')} · ${esc(x.status==='Finalized'?'Approved':x.status||'Preparing')}${x.destination?' · '+esc(x.destination):''}</button>`).join(' ')} <span>— open it, or carry on to make another one.</span>`:''};
+  pin.addEventListener('input',show);setTimeout(show,0)}
  set('qtBProject',keep.p);set('qtBCustomer',keep.c);set('qtBDestination',keep.d);set('qtBTerm',keep.t);set('qtBCbm',keep.cbm);set('qtBWeight',keep.w);
  $('#qsEq')?.addEventListener('input',e=>{QS.eq=e.target.value;});
  $('#qsSupAdd')?.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=e.target.value.trim();if(!v)return;if(QS.sups.length>=MAX_SUPPLIERS)return toast(`Up to ${MAX_SUPPLIERS} suppliers`);if(!QS.sups.some(x=>qsNorm(x)===qsNorm(v)))QS.sups.push(v);qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20);});
@@ -2621,11 +2793,18 @@ function qsClick(b){
  if(b.dataset.qsAll!==undefined){const sc=qsScenario();if(!sc)return true;QS.fees=new Set();sc.sections.forEach((sec,si)=>sec.fees.forEach((f,fi)=>{if(b.dataset.qsAll==='1'||(b.dataset.qsAll==='common'&&(f.share>=45||sc.count<=2)))QS.fees.add(si+':'+fi);}));qtRenderBlank();return true;}
  return false;
 }
+let qsWeight='';
+/* 1C65: revenue tonnes (W/M): the bigger of the volume in CBM and the weight in tonnes */
+function qxChargeable(cbm,kg,ft){const f=amount(String(ft||'').trim());if(f!==null&&f>0)return String(Math.round(f*1000)/1000);   // the packing list's own W/M, package by package
+ const c=amount(String(cbm||'').replace(/,/g,'').trim()),w=amount(String(kg||'').replace(/,/g,'').trim());
+ const t=w!==null?w/1000:null;const v=Math.max(c||0,t||0);return v>0?String(Math.round(v*1000)/1000):String(cbm||'').trim()}
+const QX_PER_CBM=/^(cbm|m3|m³|per\s*cbm|per\s*m3)$/i,QX_PER_RT=/^(rt|frt|w\/m|per\s*rt|per\s*w\/m)$/i;
 function qsQty(f,plan,cbm){
  const u=String(f.uom||'').trim();if(!u)return '';
  const tag=equipNormalize(u);const hit=plan.find(p=>p.type.toUpperCase()===tag.toUpperCase()||p.type.toUpperCase().replace(/\s/g,'')===u.toUpperCase().replace(/[\s']/g,''));
  if(hit)return hit.qty;
- if(/^(cbm|m3|m³|rt|frt|w\/m|per\s*rt|per\s*cbm)$/i.test(u))return String(cbm||'').trim();
+ if(/^(rt|frt|w\/m|per\s*rt|per\s*w\/m)$/i.test(u))return qxChargeable(cbm,qsWeight);   // 1C65: the bigger of CBM and tonnes
+ if(/^(cbm|m3|m³|per\s*cbm)$/i.test(u))return String(cbm||'').trim();
  if(/^(cont|container|unit|units)$/i.test(u)&&plan.length===1)return plan[0].qty;
  if(/^1(\.0+)?$/.test(String(f.qty||'').trim())||/^(trip|set|bl|b\/l|per\s*bl|per\s*set|shp|shpt|job|lump\s*sum|lot|doc|entry|per\s*entry)$/i.test(u))return '1';
  return '';
@@ -2817,7 +2996,7 @@ async function qtCreateBlank(btn){
   const plan=equipParse(($('#qsEq')?.value||QS.eq||'').trim());
   d.suppliers=names.map(n=>({id:uuid(),name:n,tax:'0',discount:'0',sstAmount:'0',equipmentPlan:plan.map(x=>({...x}))}));
   d.sections=sc.sections.map((sec,si)=>({id:uuid(),name:sec.name,rows:sec.fees.map((f,fi)=>QS.fees.has(si+':'+fi)?f:null).filter(Boolean).map(f=>{
-   const row=rowFactory(f.name);const qty=qsQty(f,plan,d.meta.cbm);
+   const row=rowFactory(f.name);qsWeight=d.meta.weight;const qty=qsQty(f,plan,d.meta.cbm);
    for(const sp of d.suppliers)row.bids[sp.id]={rate:'',qty,uom:f.uom||'',fx:'1'};return row;})})).filter(x=>x.rows.length);
   d.meta.scenario=sc.label;
  }
@@ -2849,6 +3028,7 @@ $('#sectionList').addEventListener('input',e=>{
  clearTimeout(qtBanner._t);qtBanner._t=setTimeout(qtBanner,250);
 },true);
 {const _qtOpenEditor=openEditor;openEditor=function(d){_qtOpenEditor(d);qtBanner();};}
+{const _oe2=openEditor;openEditor=function(d){_oe2(d);try{const b=$('#qxPlPick');if(b)b.hidden=true;qxPlNote()}catch(_){}};}   // 1C65
 {const _qtRender=renderSections;renderSections=function(){_qtRender();qtBanner();};}
 $('#createQuotation').onclick=()=>qtOpen();
 
@@ -3447,6 +3627,16 @@ async function qaRegisterSource(supplierName){
 }
 // the supplier's own quotation number printed on it (same rule as trip_requests.quote_ref on the server)
 function qaQuoteRef(text){const t=String(text||'');for(const re of [/(?:ref(?:erence)?\s*no|quot(?:ation|e)\s*(?:no|number|ref)|our\s*ref|q(?:uote|tn)\s*#)\s*\.?\s*[:#.]?\s*([A-Z0-9][A-Z0-9/\-().]{3,30})/i,/\bquotation\s*[:#]\s*([A-Z0-9][A-Z0-9/\-().]{3,30})/i]){const m=re.exec(t);if(m){const r=m[1].replace(/^[ .()]+|[ .()]+$/g,'');if(/\d/.test(r)&&!/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(r))return r}}return ''}
+/* 1C65: "Validity: 31 Dec 2026", "valid till 31/12/2026", "30 days" (from the quote's date) → YYYY-MM-DD, or '' */
+function qaValidUntil(text,base){const t=String(text||'').trim();if(!t)return '';const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+ const iso=(y,m,d)=>{y=+y;if(y<100)y+=2000;const dt=new Date(Date.UTC(y,m-1,+d));return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===+d&&y>=2020&&y<=2100?dt.toISOString().slice(0,10):''};
+ let m=/(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);if(m)return iso(m[1],+m[2],m[3]);
+ m=/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(t);if(m)return iso(m[3],+m[2],m[1]);
+ m=/(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3})[a-z]*[\s,-]+(\d{2,4})/.exec(t);if(m&&MON[m[2].toLowerCase()])return iso(m[3],MON[m[2].toLowerCase()],m[1]);
+ m=/([A-Za-z]{3})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/.exec(t);if(m&&MON[m[1].toLowerCase()])return iso(m[3],MON[m[1].toLowerCase()],m[2]);
+ m=/(\d{1,3})\s*(days?|weeks?|months?)/i.exec(t);if(m){const b0=qaValidUntil(base,'')||new Date().toISOString().slice(0,10);const d=new Date(b0+'T00:00:00Z');const n=+m[1];
+  if(/day/i.test(m[2]))d.setUTCDate(d.getUTCDate()+n);else if(/week/i.test(m[2]))d.setUTCDate(d.getUTCDate()+7*n);else d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10)}
+ return ''}
 function qaApply(){
  if(!doc||qxLocked())return;
  if(QA.dupBlock)return toast('Duplicate quotation — already used in '+(QA.dupBlock.quotationNumber||'another quotation'));
@@ -3506,6 +3696,10 @@ function qaApply(){
   if(P.details&&on('details')){for(const [k,v] of P.details.fields)if(!String(doc.meta[k]||'').trim())doc.meta[k]=String(v).slice(0,120);filled.push(P.details.fields.map(([k])=>QA_FIELD[k]).join(', '));syncProjectInputs(doc.meta);}
   if(P.sst&&on('sst')){sup.sstAmount=String(P.sst.amount);if(P.sst.percent)sup.sstPercent=String(P.sst.percent);filled.push('SST');}}
  if(fxUsed&&!doc.meta.showFx){doc.meta.showFx=true;if($('#showFxColumn'))$('#showFxColumn').checked=true;}
+ // 1C65: the supplier's printed validity becomes the quotation's when it has none (the earliest one is pointed out)
+ try{const vm=QA.doc&&QA.doc.meta||{},vu=qaValidUntil(vm.validity,vm.date);
+  if(vu&&!doc.meta.validUntil){doc.meta.validUntil=vu;syncProjectInputs(doc.meta);setTimeout(()=>toast(`Validity ${vu} taken from the supplier’s quotation`),1600)}
+  else if(vu&&doc.meta.validUntil&&vu<doc.meta.validUntil)setTimeout(()=>toast(`This supplier’s rates are only valid until ${vu} — earlier than the quotation’s ${doc.meta.validUntil}`),1600)}catch(_){}
  qaClose();renderSupplierBar();renderSections();renderTotals();scheduleSupplierFit();changed();
  if($('#qaLearn').checked&&learn.length)api('/fee-aliases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pairs:learn.slice(0,200)})}).then(()=>qaLoadAliases(true)).catch(()=>{});
  const gaps=[...document.querySelectorAll('#qaGaps [data-qa-gap]')].filter(s=>s.value==='blank').length;
@@ -3724,6 +3918,14 @@ document.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest
    else if(x.dataset.ngx==='copy'){try{await navigator.clipboard.writeText('Subject: '+sj+'\n\n'+bd);toast('Copied — paste it in Outlook')}catch(_){ov.querySelector('[data-ngb]').select();toast('Select all and copy')}}
    else{ev.preventDefault();window.open('mailto:?subject='+encodeURIComponent(sj)+'&body='+encodeURIComponent(bd),'_blank')}})}});
 {const _rt=renderTotals;renderTotals=function(){_rt.apply(this,arguments);try{qxPriceChange()}catch(e){console.warn('price change',e)}}}
+// 1C65: the approval's supplier list follows the totals (its labels show each total; the recommendation moves with it)
+{const _rt=renderTotals;renderTotals=function(){_rt.apply(this,arguments);try{qxWinnerLabels()}catch(_){}}}
+function qxWinnerLabels(){const sel=$('#finalSupplierSelect');if(!doc||!sel||document.activeElement===sel)return;const rec=qxRecommended();
+ for(const o of sel.options){const s=doc.suppliers.find(x=>x.id===o.value);if(!s)continue;const i=doc.suppliers.indexOf(s),t=tot(s);
+  o.textContent=`${s.name||'Supplier '+(i+1)}${t.priced?` · RM ${MONEY(t.gross)}${t.complete?'':' · '+t.priced+'/'+t.total+' priced'}`:''}${rec&&rec.id===s.id?' · lowest complete':''}`}
+ const locked=doc.managementDecision?.status==='Finalized';
+ if(!sel.dataset.picked&&!locked&&rec&&sel.value!==rec.id)sel.value=rec.id;
+ const why=$('#finalSupplierWhy');if(why)why.textContent=rec?(sel.value===rec.id?`Chosen for you: ${rec.name} has the lowest total of the suppliers that priced every fee (RM ${MONEY(rec.gross)}). Pick another if the scope differs.`:`Lowest complete total: ${rec.name} · RM ${MONEY(rec.gross)}.`):'No supplier has priced every fee yet.'}
 /* V1C·7 — Supplier dashboard (quote_dashboard.js): one line per supplier across the fees, tiles and the same numbers
    as a table. It sits in step 03 under the totals and is redrawn with them. */
 function qdRender(){
@@ -3859,9 +4061,12 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
  document.documentElement.classList.toggle('bm-quote-view-only',!quoteEdit);
  document.querySelectorAll('#quotationList [data-del]').forEach(button=>{button.hidden=!window.BM_QUOTATION_CAN_DELETE;button.disabled=!window.BM_QUOTATION_CAN_DELETE;});
  const permitted={
+  // 1C65: the 1C36 flow — the user sends it to the manager; the manager approves it (picks the supplier, finalizes and
+  // locks) or sends it back; the COO only reviews (its own button). The older two-level gate disabled the manager's
+  // "Approve · Finalize & Lock" ("Not authorized for this role").
   user:['sendManager','draftManagerEmail'],
-  manager:['sendCoo','draftCooEmail','returnPrepare'],
-  coo:['finalizeQuotation','cooSendBack','draftCooEmail'],
+  manager:['sendManager','finalizeQuotation','returnPrepare','draftManagerEmail','sendCoo','draftCooEmail'],
+  coo:['draftCooEmail'],
   admin:['sendManager','sendCoo','returnPrepare','cooSendBack','finalizeQuotation','draftManagerEmail','draftCooEmail']
  };
  const actionIds=['sendManager','sendCoo','returnPrepare','cooSendBack','finalizeQuotation','draftManagerEmail','draftCooEmail'];
@@ -3879,7 +4084,7 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
     const allowed=quoteEdit&&(permitted[role]||[]).includes(id);
     const stageAllowed=id==='sendManager'?stage.includes('Preparing'):
       id==='sendCoo'?(stage.includes('Manager Review')||(stage.includes('Preparing')&&(role==='manager'||role==='admin'))):
-      id==='finalizeQuotation'?stage.includes('COO Review'):
+      id==='finalizeQuotation'?(/Manager Review|COO Review|Manager Approved/.test(stage)||(stage.includes('Preparing')&&(role==='manager'||role==='admin'))):
       (id==='returnPrepare'||id==='cooSendBack')?((role==='manager'&&(stage.includes('Manager Review')||stage.includes('Manager Approved')))||(role==='coo'&&stage.includes('COO Review'))||role==='admin'):
       true;
     el.disabled=!allowed||!stageAllowed;

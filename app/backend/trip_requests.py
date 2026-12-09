@@ -384,6 +384,99 @@ def link_quotation(trip_id, quotation_id, quotation_number, how, actor):
     return trip
 
 
+def chains(trips, quotes, templates, orders, deliveries):
+    """1C65: where each request has got to — its quotation (status, chosen or lowest supplier and total), other
+    quotations made for it (revisions), the work orders made from them and the deliveries on the road for it.
+    quotes: quotation_board.list_docs(); templates: quotation_templates index (totals); orders: workorders.list_orders();
+    deliveries: deliveries.list_deliveries(). Returns {tripId: chain}."""
+    qby = {q.get('id'): q for q in quotes or []}
+    info = {t.get('id'): t for t in templates or []}
+    for_trip = {}
+    for q in quotes or []:
+        if q.get('tripId'):
+            for_trip.setdefault(q['tripId'], []).append(q)
+    def price(q):
+        t = (info.get(q.get('id')) or {}).get('totals') or {}
+        sups = [x for x in t.get('suppliers') or [] if isinstance(x, dict)]
+        chosen = next((x for x in sups if q.get('selectedSupplierId') and x.get('id') == q.get('selectedSupplierId')), None)
+        done = sorted([x for x in sups if x.get('complete') and (x.get('gross') or 0) > 0], key=lambda x: x.get('gross') or 0)
+        return ({'name': chosen.get('name'), 'gross': chosen.get('gross')} if chosen else None,
+                {'name': done[0].get('name'), 'gross': done[0].get('gross'), 'of': len(sups), 'complete': len(done)} if done else None)
+    out = {}
+    for t in trips or []:
+        tid = t.get('id')
+        mine = [q for q in for_trip.get(tid, [])]
+        main = qby.get(t.get('quotationId')) if t.get('quotationId') else None
+        if main and main not in mine:
+            mine.insert(0, main)
+        if not main and mine:
+            main = mine[0]
+        qids = {q.get('id') for q in mine}
+        wos = [o for o in orders or [] if ((o.get('source') or {}).get('id') in qids) and o.get('status') != 'Cancelled']
+        wonos = {o.get('woNo') for o in wos if o.get('woNo')}
+        dls = [d for d in deliveries or [] if d.get('status') != 'Cancelled' and (d.get('tripId') == tid or (d.get('woNo') and d.get('woNo') in wonos))]
+        chosen, low = price(main) if main else (None, None)
+        st = (main or {}).get('status') or ''
+        if any(d.get('status') in ('Delivered', 'Closed') for d in dls):
+            stage = 'Delivered'
+        elif dls:
+            stage = 'On the road'
+        elif wos:
+            stage = 'Work order'
+        elif st == 'Finalized':
+            stage = 'Approved'
+        elif main:
+            stage = 'Quotation'
+        else:
+            stage = 'Requested'
+        out[tid] = {
+            'stage': stage,
+            'quotation': {'id': main.get('id'), 'number': main.get('quotationNumber') or '', 'status': st, 'chosen': chosen, 'lowest': low,
+                          'reviewed': bool(main.get('reviews') or main.get('cooReviewed'))} if main else None,
+            'missing': bool(t.get('quotationId') and t.get('quotationId') not in qby),
+            'revisions': [{'id': q.get('id'), 'number': q.get('quotationNumber') or '', 'status': q.get('status') or ''} for q in mine if q is not main][:6],
+            'workOrders': [{'id': o.get('id'), 'woNo': o.get('woNo') or '', 'status': o.get('status') or '', 'signed': bool(o.get('signed')),
+                            'supplier': o.get('supplier') or '', 'total': o.get('total')} for o in wos][:6],
+            'deliveries': [{'id': d.get('id'), 'no': d.get('no') or '', 'status': d.get('status') or '', 'date': d.get('date') or '',
+                            'woNo': d.get('woNo') or '', 'pod': bool(d.get('pod'))} for d in dls][:8],
+        }
+    return out
+
+
+def quotation_deleted(quotation_id, quotation_number, actor, others=()):
+    """1C65: a quotation was deleted — the request it was made for no longer points to it. When another quotation was
+    made for the same request (a duplicate / revision: others = [(id, number)] newest first) the request points to that
+    one; otherwise it is open again and says which quotation was deleted."""
+    quotation_id = _clean(quotation_id, 40)
+    if not quotation_id:
+        return []
+    now = _now()
+    changed = []
+    with _conn() as c:
+        rows = c.execute('SELECT id,payload FROM bm_trip_requests WHERE payload LIKE ?', ('%' + quotation_id + '%',)).fetchall()
+        for tid, payload in rows:
+            trip = json.loads(payload)
+            if trip.get('quotationId') != quotation_id:
+                continue
+            nxt = next(((i, n) for i, n in others if i and i != quotation_id), None)
+            log = trip.get('quotationLog') if isinstance(trip.get('quotationLog'), list) else []
+            log.append({'at': now, 'by': audit_actor.actor_name(actor), 'what': 'deleted', 'quotationNumber': _clean(quotation_number, 20)})
+            trip['quotationLog'] = log[-20:]
+            if nxt:
+                trip['quotationId'], trip['quotationNumber'] = _clean(nxt[0], 40), _clean(nxt[1], 20)
+                trip['status'] = 'Quotation created'
+            else:
+                trip.pop('quotationId', None)
+                trip.pop('quotationNumber', None)
+                trip['status'] = 'Open'
+            trip['updatedAt'] = now
+            trip['updatedBy'] = audit_actor.actor_name(actor)
+            c.execute('UPDATE bm_trip_requests SET payload=?,updated_at=? WHERE id=?', (json.dumps(trip, ensure_ascii=False), now, tid))
+            changed.append(trip)
+        c.commit()
+    return changed
+
+
 # 1C44: the trips are read through a compressed snapshot (snapshots.py) whose fingerprint is worked out inside
 # PostgreSQL — opening Requests, or the "similar trips" check while a trip is typed, no longer downloads every trip
 # from Supabase each time; only after a trip changed

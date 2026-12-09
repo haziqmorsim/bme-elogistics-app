@@ -456,7 +456,7 @@ def duplicate_doc(doc_id,actor=None):
     for key in ('sourceImportKey','enteredProjectText','basedOn'):   # lineRounding stays: same arithmetic as the original
         meta.pop(key,None)
     meta['project']=(meta.get('project') or 'Untitled')+' - Copy'
-    dup.pop('cooReview',None)   # 1C36
+    for key in REVIEW_FIELDS:dup.pop(key,None)   # 1C36 / 1C65: the copy is not reviewed yet
     for key in ('quotationNumber','finalizedAt','selectedSupplierId','_dbRevision','requestedQuotationNumber','createdAt','createdBy','createdByUserId'):
         dup.pop(key,None)
     dup['status']='Preparing';dup['managementDecision']={'status':'Preparing'};dup['approvals']={};dup['decisionHistory']=[]
@@ -540,6 +540,9 @@ def user_presets(user_id):
         return _read_presets(conn, user_id)
 
 
+REVIEW_FIELDS=('reviews','cooReview','cooReviewed','cooReviewedAt','cooReviewedBy','cooReviewedRole')
+
+
 def save_doc(doc,actor=None):
     validate(doc)
     doc_id=str(doc.get('id') or uuid.uuid4())
@@ -568,6 +571,10 @@ def save_doc(doc,actor=None):
             doc['decisionHistory']=old.get('decisionHistory',[])
             doc['selectedSupplierId']=old.get('selectedSupplierId','')
             doc['finalizedAt']=old.get('finalizedAt','')
+            # 1C65: reviews are written only by the Review action — an editor's copy can neither add nor drop one
+            for key in REVIEW_FIELDS:
+                doc.pop(key,None)
+                if key in old:doc[key]=old[key]
         else:
             doc['quotationNumber']=_apply_requested_number(conn,doc,doc_id,'') or _next_quotation_number(conn)
             doc['createdBy']=actor_name
@@ -577,6 +584,7 @@ def save_doc(doc,actor=None):
             doc['decisionHistory']=[]
             doc['selectedSupplierId']=''
             doc['finalizedAt']=''
+            for key in REVIEW_FIELDS:doc.pop(key,None)   # 1C65: a new (or duplicated) quotation is not reviewed yet
         doc['updatedBy']=actor_name
         doc['updatedByUserId']=(actor or {}).get('id')
         doc['updatedAt']=now
@@ -612,6 +620,14 @@ def delete_doc(doc_id,actor=None):
         verification_table=conn.execute("SELECT to_regclass('bm_invoice_verifications')").fetchone()[0]
         if verification_table and conn.execute('SELECT 1 FROM bm_invoice_verifications WHERE quote_id=? LIMIT 1',(doc_id,)).fetchone():
             raise QuotationConflict('This quotation is linked to an Invoice Verification. Deletion is blocked to preserve approved fee evidence and audit history.')
+        # 1C65: a work order made from it keeps pointing at it — cancel or delete the work order first
+        wo_table=conn.execute("SELECT to_regclass('bm_work_orders')").fetchone()[0]
+        if wo_table:
+            for (wo_payload,) in conn.execute("SELECT payload FROM bm_work_orders WHERE status<>'Cancelled' AND payload LIKE ?",('%'+doc_id+'%',)).fetchall():
+                try:wo=json.loads(wo_payload)
+                except ValueError:continue
+                if ((wo.get('source') or {}).get('id')==doc_id) and wo.get('status')!='Cancelled':
+                    raise QuotationConflict('Work order %s was made from this quotation. Cancel or delete the work order first.'%(wo.get('woNo') or ''))
         number=json.loads(row[0]).get('quotationNumber','')
         audit_actor.log_event(conn,'quotation',doc_id,'DELETE',actor,before=json.loads(row[0]),
                               detail={'quotationNumber':number})

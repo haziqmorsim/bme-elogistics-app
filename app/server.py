@@ -1484,7 +1484,17 @@ class Handler(SimpleHTTPRequestHandler):
         m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})',url)
         if not m:return self.respond(404,{'error':'Unknown route'})
         if self._current_user()['role'] not in ('admin','coo','manager') or not access.allowed(self._current_user(),'quotation','edit'):return self.respond(403,{'error':'Manager, COO or Admin with Quotation Edit access required'})
-        try:return self.respond(200,quotation_board.delete_doc(m.group(1),actor=self._current_user()))
+        try:
+            before=quotation_board.get_doc(m.group(1),include_source=False)
+            out=quotation_board.delete_doc(m.group(1),actor=self._current_user())
+            # 1C65: the request it was made for no longer points to it (to a revision of it when there is one)
+            tid=str((before.get('meta') or {}).get('tripId') or '')
+            try:
+                import trip_requests
+                others=[(x['id'],x.get('quotationNumber','')) for x in quotation_board.list_docs() if tid and x.get('tripId')==tid and x['id']!=m.group(1)]
+                trip_requests.quotation_deleted(m.group(1),out.get('quotationNumberReleased',''),self._current_user(),others)
+            except Exception:pass
+            return self.respond(200,out)
         except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc)})
         except KeyError as exc:return self.respond(404,{'error':str(exc)})
     # 1C63 · the driver link: one delivery's photos and times, without an account, nothing else of the system
@@ -1849,6 +1859,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'components':packing_methods.components([{'label':h['label'],'packages':h['packages']} for h in saved],pins)[:400],
                                          'lists':[h['label'] for h in saved],'pinned':len(pins)})
             except Exception as exc:return self.respond(503,{'error':'Saved packing lists unavailable: '+str(exc)[:160]})
+        if url=='/api/quotation-board/packing-list/totals':
+            # 1C65: the saved packing lists' totals for the quotation header (CBM, weight, freight tons) — no package rows
+            import packing_history
+            try:return self.respond(200,{'lists':packing_history.list_totals()})
+            except Exception as exc:return self.respond(503,{'error':'Saved packing lists unavailable: '+str(exc)[:160]})
         if url=='/api/quotation-board/packing-list/history':
             # V165B: saved packing lists (parsed package rows only, never the Excel file).
             import packing_history
@@ -1933,6 +1948,15 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/quotation-trips':
             import trip_requests
             return self.respond(200,{'trips':trip_requests.list_trips()})
+        if url=='/api/quotation-trips/chains':
+            # 1C65: each request → its quotation → work order → delivery, in one small answer for the Request page
+            import trip_requests,quotation_templates
+            parts={}
+            for k,fn in (('quotes',quotation_board.list_docs),('templates',lambda:quotation_templates.template_index().get('templates') or []),
+                         ('orders',lambda:__import__('workorders').list_orders()),('deliveries',lambda:__import__('deliveries').list_deliveries())):
+                try:parts[k]=fn()
+                except Exception:parts[k]=[]
+            return self.respond(200,{'chains':trip_requests.chains(trip_requests.list_trips(),parts['quotes'],parts['templates'],parts['orders'],parts['deliveries'])})
         if url=='/api/quotation-trips/fee-history':
             import trip_requests
             q=parse_qs(urlsplit(self.path).query or '')
