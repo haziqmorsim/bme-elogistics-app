@@ -34,7 +34,7 @@ studio, l3d, iv = read('web/lorry_studio.js'), read('web/lorry_3d.js'), read('we
 
 # ── the page and its routes ──────────────────────────────────────────────────────────────────────────────────────
 check('Deliveries in the navigation, same access as Request / Work Orders', "'delivery'" in nav and "delivery:'quotation'" in nav and "delivery:'Deliveries'" in nav)
-check('the loader is on the main page and lazy-loads the page', re.search(r'delivery_view\.js\?v=1C(59|6\d)', read('web/index.html')) and "deliveries.js?v='+V" in view)
+check('the loader is on the main page and lazy-loads the page', re.search(r'delivery_view\.js\?v=1C(59|[6-9]\d)', read('web/index.html')) and "deliveries.js?v='+V" in view)
 check('the other workspace pages hide the delivery page', all("'deliveryView'" in read('web/' + f) for f in ('request_view.js', 'workorder_view.js', 'packing_view.js')))
 check('routes: list, one, find, photo, packing lists', all(x in srv for x in ("'/api/deliveries/find'", "/api/deliveries/packing-lists", "/photo/([a-f0-9]{12})", "deliveries.add_photo(")))
 check('AI Verification may read a delivery only to find the proof', "url=='/api/deliveries/find' or '/photo/' in url" in srv)
@@ -47,7 +47,7 @@ check('the delivery proof can be attached in AI Verification from the log', 'dat
 check('the 3D planner loads with the app\'s own renderer, no outside library', "'bm3d.js'" in page and 'lorry_3d.js?v=1C59' in page and 'cdn' not in (l3d + studio).lower())
 check('the larger map opens on the main page when the card is inside a frame', "window.top!==window" in read('web/bm_places.js') and 'window.BMPlaces={big,' in read('web/bm_places.js'))
 check('photos carry a printed time, delivery and step', "async function shrink(file,stamp)" in page and "toLocaleString('en-GB'" in page)
-check('Work Order and Request open their delivery', 'data-wo-delivery' in read('web/workorders.js') and 'data-trip-delivery' in read('web/trip_requests.js') and '[data-wo-delivery],[data-trip-delivery]' in view)
+check('Work Order and Request open their delivery', 'data-wo-delivery' in read('web/workorders.js') and ('data-trip-delivery' in read('web/trip_requests.js') or 'data-opendl' in read('web/trip_requests.js')) and '[data-wo-delivery],[data-trip-delivery]' in view)
 check('the larger map fetches the drawn route again when only the figures were kept', 'drawable(r)' in read('web/bm_places.js') and 'route(a,b).then(full' in read('web/bm_places.js'))
 check('more vehicle types: curtain sider, refrigerated truck, tipper, van, extendable trailer', all(t in src for t in ("'Curtain sider'", "'Refrigerated truck'", "'Tipper'", "'Van'", "'Extendable trailer'")))
 check('Deliveries sits under Work Orders in the menu (its own place, its own colour)', 'viewtab[data-view="delivery"]{order:19!important}' in read('web/left_nav.css') and 'data-view="delivery"]{--nav:' in read('web/bm_nav_1c50.css') and 'viewtab[data-view="delivery"]::after{content:"Deliveries"}' in read('web/bm_mobile.css'))
@@ -189,7 +189,7 @@ check('a save or delete makes the cached list stale', 'QT.prefetched=null;LIB_IN
 check('opening always checks with the server (made a minute ago appears)', 'qtSig(had)===qtSig(index)' in qwb)
 check('cards show 8 equipment tags at most (+n)', 'qt-tag-more' in qwb and 'eqAll.slice(0,8)' in qwb)
 check('phone: filters fold behind one button', 'data-qt-ftoggle' in qwb and '.qt-filters:not(.open) .qt-group' in qcss)
-check('new files loaded', re.search(r'quotation_workbench\.js\?v=1C(59|6\d)', read('web/quotation_workbench.html')) and re.search(r'quotation_templates\.css\?v=1C(59|6\d)', read('web/quotation_workbench.html')))
+check('new files loaded', re.search(r'quotation_workbench\.js\?v=1C(59|[6-9]\d)', read('web/quotation_workbench.html')) and re.search(r'quotation_templates\.css\?v=1C(59|6\d)', read('web/quotation_workbench.html')))
 
 print('V1C59 TESTS: %d passed, %d failed' % (P, F))
 sys.exit(1 if F else 0)

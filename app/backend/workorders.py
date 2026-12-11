@@ -231,7 +231,20 @@ def _summary(p):
             'issuedAt': p.get('issuedAt'), 'updatedAt': p.get('updatedAt'), 'updatedBy': p.get('updatedBy'),
             'createdAt': p.get('createdAt'), 'createdBy': p.get('createdBy'),   # 1C63: the list says who made it
             'firstLine': ((p.get('lines') or [{}])[0].get('description') or '').split('\n')[0][:90],
-            'source': p.get('source') or None, 'signed': bool(p.get('signedCopy')), 'reviews': _reviews(p)}
+            **_route_of(p),   # 1C69: the list search reads "from A to B"
+            'source': p.get('source') or None, 'signed': bool(p.get('signedCopy')), 'reviews': _reviews(p),
+            'signedAt': (p.get('signedCopy') or {}).get('at') or '', 'auto': bool(p.get('autoFromApproval')),   # 1C70: the progress
+            'cancelReason': _clean(p.get('cancelReason'), 160) if p.get('status') == 'Cancelled' else ''}
+
+
+def _route_of(p):
+    """1C69 · where a work order goes: the route its job wrote at the top ("A → B · as quoted in Q-12"), else the ship-to
+    address as the destination."""
+    note = str(p.get('headNote') or '').split(' · ')[0]
+    if ' → ' in note:
+        a, b = note.split(' → ', 1)
+        return {'origin': a.strip()[:160], 'destination': b.strip()[:160]}
+    return {'origin': '', 'destination': str((p.get('header') or {}).get('shipAddress') or '').strip()[:160]}
 
 
 def _reviews(p):
@@ -245,7 +258,7 @@ def _reviews(p):
 VENDOR_FIELDS = ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')
 INDEX_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_work_orders"
 # the snapshot keeps summaries: when _summary() gains a field the key changes, so no older copy is ever used
-INDEX_KEY = 'work_orders_index_1c63'   # 1C52: summaries carry the reviews · 1C56: each supplier's items · 1C63: who created it
+INDEX_KEY = 'work_orders_index_1c70'   # 1C52: summaries carry the reviews · 1C56: each supplier's items · 1C63: who created it · 1C69: the route · 1C70: signed when, made by the approval
 
 
 ITEM_MEMORY = 30
@@ -331,6 +344,7 @@ def save(data, actor):
         if old and data.get('updatedAt') and old.get('updatedAt') and data['updatedAt'] != old['updatedAt']:
             raise Conflict('Someone else saved this work order a moment ago — open it again')
         wo = _normalise(data, old)
+        wo.pop('autoFromApproval', None)   # 1C68: a person saved it — no longer only "made by the approval"
         renumbered = ''
         try:
             _unique(c, wo_id, wo['woNo'])
@@ -570,6 +584,8 @@ def quote_supplier_lines(doc, supplier_id):
     """The fee lines of one supplier of a quotation, as work-order items: [{description, uom, qty, rate, currency, fx,
     myr}], the lines left out ({name, why}) and the supplier's discount / SST as quoted."""
     out, left = [], []
+    row_names = {str(r.get('id')): (_clean(str(r.get('name') or '').split('\n')[0], 120) or 'Fee')
+                 for sec in doc.get('sections') or [] for r in sec.get('rows') or [] if r.get('id')}
     for sec in doc.get('sections') or []:
         for r in sec.get('rows') or []:
             name = _clean(r.get('name') or r.get('description'), 400) or 'Fee'
@@ -578,7 +594,7 @@ def quote_supplier_lines(doc, supplier_id):
                 left.append({'name': name, 'why': 'not quoted by this supplier'})
                 continue
             if b.get('notApplicable'):
-                inc = _clean(b.get('includedIn'), 120)
+                inc = row_names.get(str(b.get('includedIn') or '')) or _clean(b.get('includedIn'), 120)   # 1C68: the fee's name, not its id
                 left.append({'name': name, 'why': ('included in ' + inc) if inc else 'not applicable'})
                 continue
             rate, cur = _rate(b.get('rate'))
@@ -590,6 +606,9 @@ def quote_supplier_lines(doc, supplier_id):
             details = [x for x in (_clean(r.get('tonnage'), 20), (_clean(r.get('lengthFt'), 10) + 'FT') if _clean(r.get('lengthFt'), 10) else '',
                                    _clean(r.get('measurement'), 40)) if x and x.upper() not in name.upper()]
             desc = name + (' (' + ' · '.join(details) + ')' if details else '')
+            inc = [_clean(x, 60) for x in (b.get('includes') or []) if _clean(x, 60)][:12]
+            if inc and 'incl' not in desc.lower():   # 1C68: an inclusive price says on the work order what it covers
+                desc += '\nIncluding ' + ', '.join(inc)
             out.append({'description': desc, 'section': _clean(sec.get('name'), 80), 'uom': uom, 'qty': qty, 'rate': rate, 'currency': cur,
                         'fx': fx if cur != 'MYR' else 1.0, 'myr': round(rate * (fx if cur != 'MYR' else 1.0), 4)})
     return out, left
@@ -619,7 +638,7 @@ def from_quotation(doc, actor, supplier_id=''):
     status = quotation_board.current_status(doc)
     number = _clean(doc.get('quotationNumber'), 30)
     if status not in FROM_STATUSES:
-        raise ValueError('%s is “%s” — a work order is made from a quotation the manager has approved' % (number or 'This quotation', status))
+        raise ValueError('%s is “%s” — a work order is made from a job the manager has approved' % (number or 'This job', status))
     sups = [s for s in doc.get('suppliers') or [] if isinstance(s, dict) and _clean(s.get('name'), 160)]
     sid = _clean(supplier_id, 40) or _clean(doc.get('selectedSupplierId'), 40)
     if not sid or not any(s.get('id') == sid for s in sups):
@@ -631,7 +650,7 @@ def from_quotation(doc, actor, supplier_id=''):
     sup = next(s for s in sups if s.get('id') == sid)
     lines, left = quote_supplier_lines(doc, sid)
     if not lines:
-        raise ValueError('%s has no complete quoted line for %s' % (number or 'The quotation', _clean(sup.get('name'), 160)))
+        raise ValueError('%s has no complete quoted line for %s' % (number or 'The job', _clean(sup.get('name'), 160)))
     discount = max(0.0, _f(sup.get('discount'), 0.0) or 0.0)
     currencies = {l['currency'] for l in lines}
     one = len(currencies) == 1 and not discount
@@ -650,7 +669,7 @@ def from_quotation(doc, actor, supplier_id=''):
                       'taskNo': '', 'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(price, 4),
                       'amount': round(l['qty'] * round(price, 4), 2)})
     if discount:
-        items.append({'id': str(uuid.uuid4()), 'itemCode': '', 'description': 'Less discount (as quoted in %s)' % (number or 'the quotation'), 'taxCode': '',
+        items.append({'id': str(uuid.uuid4()), 'itemCode': '', 'description': 'Less discount (as quoted in %s)' % (number or 'the job'), 'taxCode': '',
                       'taskNo': '', 'projectNo': project, 'uom': 'LOT', 'qty': 1, 'unitPrice': -round(discount, 2), 'amount': -round(discount, 2)})
     sst_amount = str(sup.get('sstAmount') if sup.get('sstAmount') is not None else '').strip()
     if sst_amount != '':
@@ -668,8 +687,8 @@ def from_quotation(doc, actor, supplier_id=''):
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': datetime.date.today().isoformat(), 'prNo': '',
                    'requestor': who, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
-        'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the quotation'),
-        'notes': 'Based on quotation %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', str(approved.get('at') or '')[:10])) if approved.get('by') else '')
+        'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the job'),
+        'notes': 'Based on job %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', str(approved.get('at') or '')[:10])) if approved.get('by') else '')
                  + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in left[:12]) if left else ''),
         'terms': settings.get('terms') or '', 'supplierAcceptance': settings.get('supplierAcceptance', True) is not False,
         'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': number, 'supplierId': sid},
@@ -685,6 +704,56 @@ def from_quotation(doc, actor, supplier_id=''):
             pass
     wo['totals'] = totals(wo)
     return {'order': wo, 'left': left, 'quotedTotal': round(sum(l['myr'] * l['qty'] for l in lines) - discount, 2)}
+
+
+def ensure_from_quotation(doc, actor):
+    """1C68: the moment the manager approves a quotation, its work order exists — a Draft made from the approved supplier's
+    lines (the same as "From approved quotation"), to be checked, issued, printed and signed. Nothing is made when the
+    quotation already has a work order that is not cancelled, or when no supplier was chosen.
+    Returns {'made': {...}} / {'existing': {...}} / {'skipped': why}."""
+    import quotation_board
+    if quotation_board.current_status(doc) not in FROM_STATUSES:
+        return {'skipped': 'not approved'}
+    qid = _clean(doc.get('id'), 40)
+    for o in list_orders():
+        if (o.get('source') or {}).get('id') == qid and o.get('status') != 'Cancelled':
+            return {'existing': {'id': o.get('id'), 'woNo': o.get('woNo'), 'status': o.get('status')}}
+    r = from_quotation(doc, actor, doc.get('selectedSupplierId') or '')
+    if 'order' not in r:
+        return {'skipped': 'no supplier chosen'}
+    wo = dict(r['order'])
+    wo.pop('isNew', None)
+    wo['id'] = ''
+    wo['autoNumber'] = True
+    saved = save(wo, actor)
+    with _conn() as c:   # marked as made by the approval — until a person saves it (save() drops the mark)
+        row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (saved['id'],)).fetchone()
+        if row:
+            p = json.loads(row[0])
+            p['autoFromApproval'] = True
+            c.execute('UPDATE bm_work_orders SET payload=? WHERE id=?', (json.dumps(p, ensure_ascii=False), saved['id']))
+            c.commit()
+    return {'made': {'id': saved.get('id'), 'woNo': saved.get('woNo'), 'status': saved.get('status'), 'left': len(r.get('left') or [])}}
+
+
+def drop_auto_drafts(quotation_id, actor):
+    """1C68: the approval was taken back — the draft work order made by that approval goes with it (only an untouched-by-
+    issue Draft made automatically; an issued or hand-made one stays). Returns the numbers removed."""
+    gone = []
+    for o in list_orders():
+        if (o.get('source') or {}).get('id') != quotation_id or o.get('status') != 'Draft':
+            continue
+        try:
+            full = get(o['id'])
+        except KeyError:
+            continue
+        if full.get('autoFromApproval') and not full.get('issuedAt') and not full.get('revision'):
+            try:
+                delete(o['id'], actor)
+                gone.append(o.get('woNo'))
+            except (Conflict, KeyError):
+                pass
+    return gone
 
 
 # ── import of an Excel work order (.xls / .xlsx) ─────────────────────────────────────────────────────────────────
@@ -1162,3 +1231,134 @@ def import_items(blob, name=''):
     if not t['items']:
         raise ValueError('The item table is empty')
     return {'lines': t['items'], 'header': {}, 'kind': 'table', 'count': len(t['items']), 'subtotal': t['subtotal'], 'total': t['total']}
+
+
+# ── 1C70 · where each work order has got to ─────────────────────────────────────────────────────────────────────────
+# (The supplier's invoice is not part of it: it was taken off the work order on request in 1C66 — AI Verification and
+# the Request's "Where this request is" show it.)
+DELIVERED = ('Delivered', 'Closed')
+STAGES = ('Draft', 'To sign', 'To deliver', 'On the road', 'Delivered', 'Cancelled')
+
+
+def _day(v):
+    m = re.match(r'(\d{4})-(\d{2})-(\d{2})', str(v or ''))
+    if not m:
+        return None
+    try:
+        return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def _since(v, today):
+    d = _day(v)
+    return max(0, (today - d).days) if d else None
+
+
+def progress(orders, quotes=None, templates=None, deliveries=None, today=None):
+    """Where each work order has got to — for the list, its overview and the work order itself: {woId: {...}}.
+      job         the approved job it was made from: number, status, and that supplier's approved amount before SST
+                  (the job's own totals, as on the worksheet) — diff = the work order's amount before SST minus it
+                  (MYR only; None when it cannot be told)
+      deliveries  the lorries planned or sent for it (Delivery log, by its WO number)
+      stage       Draft · To sign · To deliver · On the road · Delivered · Cancelled; days = since the step it waits on began
+                  (Delivered = every lorry planned for it has delivered)
+      unsigned    on the road or delivered while the signed copy is not kept yet
+    Read only; built from the summaries the pages already read (no job is opened)."""
+    today = today or datetime.date.today()
+    qby = {q.get('id'): q for q in quotes or [] if isinstance(q, dict)}
+    tby = {t.get('id'): t for t in templates or [] if isinstance(t, dict)}
+    dby = {}
+    for d in deliveries or []:
+        k = _wo_key(d.get('woNo'))
+        if k and d.get('status') != 'Cancelled':
+            dby.setdefault(k, []).append(d)
+    out = {}
+    for o in orders or []:
+        src = o.get('source') or {}
+        cur = (o.get('currency') or 'MYR').upper()
+        sub = float(o.get('subtotal') if o.get('subtotal') is not None else (o.get('total') or 0))
+        job = None
+        if src.get('kind') == 'quotation' and src.get('id'):
+            q, t = qby.get(src['id']), tby.get(src['id'])
+            sups = ((t or {}).get('totals') or {}).get('suppliers') or []
+            sp = next((x for x in sups if isinstance(x, dict) and x.get('id') == src.get('supplierId')), None)
+            net = sp.get('net') if sp and isinstance(sp.get('net'), (int, float)) else None
+            job = {'id': src['id'], 'number': src.get('number') or (q or {}).get('quotationNumber') or '',
+                   'status': (q or {}).get('status') or '', 'gone': q is None and t is None,
+                   'supplier': (sp or {}).get('name') or '', 'net': net,
+                   'diff': round(sub - net, 2) if net is not None and cur == 'MYR' else None}
+        dls = sorted(dby.get(_wo_key(o.get('woNo')), []), key=lambda d: str(d.get('date') or ''))
+        dl = [{'id': d.get('id'), 'no': d.get('no') or '', 'status': d.get('status') or 'Planned', 'date': d.get('date') or '',
+               'plate': d.get('plate') or '', 'pod': bool(d.get('pod')), 'photos': d.get('photos') or 0} for d in dls]
+        status = o.get('status')
+        if status == 'Cancelled':
+            stage, since = 'Cancelled', None
+        elif status == 'Draft':
+            stage, since = 'Draft', _since(o.get('createdAt') or o.get('updatedAt'), today)
+        elif dl and all(d['status'] in DELIVERED for d in dl):
+            stage, since = 'Delivered', None
+        elif dl:   # one lorry still out is "on the road", even when another has delivered; days = the earliest still out
+            stage, since = 'On the road', _since(next(d['date'] for d in dl if d['status'] not in DELIVERED), today)
+        elif o.get('signed'):
+            stage, since = 'To deliver', _since(o.get('signedAt'), today)
+        else:
+            stage, since = 'To sign', _since(o.get('issuedAt'), today)
+        out[o.get('id')] = {'stage': stage, 'days': since, 'job': job, 'deliveries': dl, 'signed': bool(o.get('signed')),
+                            'unsigned': status == 'Issued' and not o.get('signed') and stage in ('On the road', 'Delivered')}
+    return out
+
+
+def _desc_key(v):
+    return re.sub(r'\s+', ' ', str(v or '').split('\n')[0]).strip().lower()
+
+
+def job_check(wo, doc):
+    """What the work order says against what the manager approved in its job (the same supplier's lines, rates and
+    quantities, its discount): {job, approved, amount, diff, lines: [{what: changed|added|missing, ...}]}. MYR, or the
+    one currency the supplier quoted in. Read only."""
+    import quotation_board
+    src = wo.get('source') or {}
+    sid = src.get('supplierId') or ''
+    sup = next((x for x in doc.get('suppliers') or [] if isinstance(x, dict) and x.get('id') == sid), None)
+    out = {'job': {'id': doc.get('id'), 'number': _clean(doc.get('quotationNumber'), 30), 'status': quotation_board.current_status(doc),
+                   'supplier': _clean((sup or {}).get('name'), 160), 'chosen': doc.get('selectedSupplierId') == sid},
+           'lines': []}
+    if not sup:
+        out['note'] = 'The supplier of this work order is no longer in the job'
+        return out
+    lines, left = quote_supplier_lines(doc, sid)
+    cur = (wo.get('header') or {}).get('currency') or 'MYR'
+    curs = {l['currency'] for l in lines}
+    same_cur = len(curs) == 1 and next(iter(curs)) == cur
+    if cur != 'MYR' and not same_cur:
+        out['note'] = 'The work order is in %s and the job in another currency — not compared' % cur
+        return out
+    price = (lambda l: l['rate']) if same_cur else (lambda l: l['myr'])
+    discount = max(0.0, _f(sup.get('discount'), 0.0) or 0.0)
+    want = [{'description': l['description'], 'qty': l['qty'], 'uom': l['uom'], 'rate': round(price(l), 4), 'amount': round(l['qty'] * round(price(l), 4), 2)} for l in lines]
+    if discount:
+        want.append({'description': 'Less discount', 'qty': 1, 'uom': 'LOT', 'rate': -round(discount, 2), 'amount': -round(discount, 2), 'discount': True})
+    have = [dict(l) for l in wo.get('lines') or []]
+    used = set()
+    for w in want:
+        k = _desc_key(w['description'])
+        j = next((i for i, l in enumerate(have) if i not in used and (_desc_key(l.get('description')) == k or (w.get('discount') and _desc_key(l.get('description')).startswith('less discount')))), None)
+        if j is None:
+            out['lines'].append({'what': 'missing', 'description': w['description'].split('\n')[0], 'job': w})
+            continue
+        used.add(j)
+        l = have[j]
+        a = round(float(l.get('amount') or 0), 2)
+        if abs(a - w['amount']) >= 0.005 or abs(float(l.get('qty') or 0) - w['qty']) > 1e-6 or (str(l.get('uom') or '').upper() != w['uom'] and not w.get('discount')):
+            out['lines'].append({'what': 'changed', 'description': w['description'].split('\n')[0], 'job': w,
+                                 'wo': {'qty': l.get('qty'), 'uom': l.get('uom') or '', 'rate': l.get('unitPrice'), 'amount': a, 'no': j + 1}})
+    for i, l in enumerate(have):
+        if i not in used and (l.get('amount') or 0):
+            out['lines'].append({'what': 'added', 'description': str(l.get('description') or '').split('\n')[0][:160],
+                                 'wo': {'qty': l.get('qty'), 'uom': l.get('uom') or '', 'rate': l.get('unitPrice'), 'amount': round(float(l.get('amount') or 0), 2), 'no': i + 1}})
+    approved = round(sum(w['amount'] for w in want), 2)
+    amount = totals(wo)['subtotal']
+    out.update({'currency': cur, 'approved': approved, 'amount': amount, 'diff': round(amount - approved, 2), 'left': left[:12],
+                'approvedLines': want[:MAX_LINES]})   # the page compares the lines as they are typed, before a save
+    return out

@@ -71,5 +71,9 @@ setInterval(()=>{if(!document.hidden&&Date.now()-lastUse<2*60000)load()},180000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 addEventListener('resize',()=>{if(open)place()});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
-window.BMNotify={load,go,state:()=>data};
+// 1C66: open AI Verification ready to check a supplier's invoice — the quotation and the approved supplier already chosen
+function check(quoteId,supplierId,via){const f=document.getElementById('verificationFrame');if(!f||!UUID.test(quoteId||'')||!/^[A-Za-z0-9_-]{1,40}$/.test(supplierId||''))return false;
+ const base=(f.getAttribute('src')||'invoice_verification.html').split('#')[0].replace(/[?&]returnQuote=[^&#]*/,'');
+ f.src=base+'#check='+quoteId+':'+supplierId+(via?':'+encodeURIComponent(String(via).slice(0,40)):'');view('verification');return true}
+window.BMNotify={load,go,check,state:()=>data};
 })();

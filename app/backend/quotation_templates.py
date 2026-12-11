@@ -87,7 +87,7 @@ def _plan_text(plan):
     return ', '.join(out)
 
 
-SUMMARY_VERSION = '1c65'   # bump when summarize() changes, so the stored summaries are made again
+SUMMARY_VERSION = '1c65'   # bump when summarize() changes, so the stored summaries are made again (1C69's validFrom needs no rebuild: a job gets it when it is saved)
 
 
 _RATE = re.compile(r'^(?:(RM|MYR|US|USD|SGD|EUR)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(?:/|per)\s*[A-Za-z][A-Za-z0-9 -]{0,20})?$', re.I)
@@ -230,7 +230,7 @@ def summarize(doc_id, updated_at, doc):
         'basedOn': (meta.get('basedOn') or {}).get('quotationNumber', '') if isinstance(meta.get('basedOn'), dict) else '',
         # 1C65: each supplier's total for the list (as worked out by the worksheet when it was last saved)
         'totals': doc_totals(doc), 'selectedSupplierId': doc.get('selectedSupplierId') or '', 'tripId': meta.get('tripId') or '',
-        'validUntil': meta.get('validUntil') or '',
+        'validUntil': meta.get('validUntil') or '', 'validFrom': meta.get('validFrom') or '',   # 1C69: a range
         'tripNo': str(meta.get('tripNo') or (re.search(r'From trip (T-\d+)', str(meta.get('notes') or '')) or [None, ''])[1] or ''),
         # Fee skeleton for the standard-scenario starter (removed before the template list is sent).
         '_skeleton': _skeleton(sections, supplier_ids),

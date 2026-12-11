@@ -1,4 +1,4 @@
-/* 1C51 · Filters in view.
+/* 1C51 · Filters in view. (1C70: a search for a route or dates shows Route · Dates · Search chips)
    A bar under the search box on Journey, Data table and Insights lists every filter that is on (search words, project,
    invoice, supplier ticks, stages turned off, dates, cost and weight ranges …) with the number of fee records left.
    Each chip removes its own filter; "Clear all" resets everything. It reads the filter controls themselves, so a filter
@@ -41,7 +41,13 @@
   function chips() {
     const out = [];
     const add = (key, label, value, clear) => out.push({ key, label, value, clear });
-    if (val('search')) add('search', 'Search', `“${val('search')}”`, () => { const s = $('search'); s.value = ''; fire(s); });
+    // 1C70: a search read as a route / dates shows what was understood, one chip each (× takes out only that part)
+    const P = val('search') && window.BMJourneySearch ? window.BMJourneySearch.query(val('search')) : null;
+    const ORDER = { route: 0, period: 1, words: 2, ignored: 3 };   // read as it is said: the route, the dates, then the words
+    const parts = P ? [...P.parts, ...((P.ignored || []).length ? [{ kind: 'ignored', label: P.ignored.join(', '), text: P.ignored.join(' ') }] : [])] : [];   // 1C71: the words no record has
+    if (P) for (const part of parts.sort((a, b) => (ORDER[a.kind] ?? 3) - (ORDER[b.kind] ?? 3))) add('search-' + part.kind, part.kind === 'route' ? 'Route' : part.kind === 'period' ? 'Dates' : part.kind === 'ignored' ? 'Left out' : 'Search',
+      part.kind === 'words' || part.kind === 'ignored' ? `“${part.label}”` : part.label, () => { const s = $('search'); s.value = window.BMJourneySearch.without(s.value, part); fire(s); });
+    else if (val('search')) add('search', 'Search', `“${val('search')}”`, () => { const s = $('search'); s.value = ''; fire(s); });
     if (!isDefault('shipment')) add('shipment', 'Project', optText('shipment'), () => clearIds(['shipment']));
     if (val('invoiceNumberFilter')) add('invoice', 'Invoice', optText('invoiceNumberFilter'), () => clearIds(['invoiceNumberFilter']));
     if (val('costMinFilter') || val('costMaxFilter')) add('cost', 'NET per fee', range(val('costMinFilter'), val('costMaxFilter'), money), () => clearIds(['costMinFilter', 'costMaxFilter']));

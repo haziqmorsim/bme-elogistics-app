@@ -1,0 +1,320 @@
+/* BoilerMech 1C70 — Job › Analysis page (job_analysis.js). One screen: unit economics left, the fee you pick right
+   (over time, or by km — one chart at a time, as plain as the first version). */
+.ja{--ja-bg:#0f1b2a;--ja-card:#16263a;--ja-card2:#1c2f46;--ja-ink:#eef2f6;--ja-muted:#9aa7bd;--ja-line:rgba(255,255,255,.09);--ja-grid:rgba(255,255,255,.07);--ja-axis:#475569;
+ --ja-acc:#338ced;--ja-low:#3ddc97;--ja-lowbg:rgba(61,220,151,.12);--ja-up:#ff7a59;--ja-down:#3ddc97;--ja-hi:rgba(51,140,237,.16);
+ position:fixed;inset:0;z-index:2147483000;background:var(--ja-bg);color:var(--ja-ink);display:flex;flex-direction:column;font-variant-numeric:normal;min-width:0}
+html[data-theme="light"] .ja{--ja-bg:#eef3f8;--ja-card:#fff;--ja-card2:#f6f8fb;--ja-ink:#0b1320;--ja-muted:#56698a;--ja-line:rgba(11,19,32,.10);--ja-grid:rgba(11,19,32,.07);--ja-axis:#c2c8d2;
+ --ja-acc:#257de0;--ja-low:#0b7a3e;--ja-lowbg:#e7f7ee;--ja-up:#d4532f;--ja-down:#10935a;--ja-hi:#e8f1fd}
+.ja[hidden]{display:none!important}
+body.ja-open{overflow:hidden}
+.ja *{box-sizing:border-box}
+.ja button{font:inherit}
+.ja-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--ja-line);background:var(--ja-card)}
+.ja-back{border:1px solid var(--ja-line);background:transparent;color:var(--ja-ink);border-radius:10px;padding:7px 12px;font-weight:650;font-size:13px;cursor:pointer;min-height:34px}
+.ja-back:hover,.ja-back:focus-visible{border-color:var(--ja-acc);outline:none}
+.ja-title{display:flex;flex-direction:column;min-width:0;flex:1 1 280px}
+.ja-eyebrow{font:700 10px/1.2 "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ja-acc)}
+.ja-title h2{margin:2px 0 0;font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ja-ink)}
+.ja-title h2 small{font-size:13px;font-weight:500;color:var(--ja-muted);margin-left:6px}
+.ja-cmp{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ja-muted);font-weight:600}
+.ja-seg{display:inline-flex;border:1px solid var(--ja-line);border-radius:999px;overflow:hidden;flex:none}
+.ja-seg button{border:0;background:transparent;color:var(--ja-muted);font-size:12px;font-weight:650;padding:6px 12px;cursor:pointer;min-height:30px;white-space:nowrap}
+.ja-seg button[aria-pressed="true"]{background:var(--ja-acc);color:#fff}
+.ja-seg button:not([aria-pressed="true"]):hover{color:var(--ja-ink);background:var(--ja-hi)}
+.ja-qty{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--ja-ink)}
+.ja-qty[hidden]{display:none}
+.ja-qty input{width:74px;padding:5px 8px;border-radius:8px;border:1px solid var(--ja-line);background:var(--ja-card2);color:var(--ja-ink);font:inherit;font-weight:650;min-height:30px}
+.ja .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ja-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);gap:12px;padding:12px}
+.ja-left,.ja-right{background:var(--ja-card);border:1px solid var(--ja-line);border-radius:16px;min-height:0;min-width:0;display:flex;flex-direction:column;padding:12px 14px;gap:10px}
+.ja-right{overflow:auto;position:relative}   /* 1C71: the point's card is placed in it */
+.ja-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ja-card-head h3{margin:0;font-size:14px;font-weight:700;color:var(--ja-ink);letter-spacing:-.005em}
+.ja-card-head h3 small{font-weight:500;color:var(--ja-muted);font-size:12px}
+.ja-tool{border:1px solid var(--ja-line);background:transparent;color:var(--ja-muted);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:650;cursor:pointer;flex:none}
+.ja-tool:hover{color:var(--ja-ink)}
+.ja-scroll{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid var(--ja-line);border-radius:12px}
+.ja-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
+.ja-table thead th{position:sticky;top:0;z-index:2;background:var(--ja-card2);color:var(--ja-ink);font-size:12px;font-weight:700;text-align:right;padding:8px 10px;border-bottom:1px solid var(--ja-line);white-space:nowrap}
+.ja-table thead th:first-child{text-align:left}
+.ja-key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.ja-table .ja-sec th{position:sticky;top:33px;z-index:1;background:var(--ja-card);text-align:left;font:700 10.5px/1.3 "Cascadia Mono",Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ja-muted);padding:7px 10px;border-bottom:1px solid var(--ja-line)}
+.ja-table tbody tr[data-ja-row]{cursor:pointer;outline:none}
+.ja-table tbody tr[data-ja-row]>*{border-bottom:1px solid var(--ja-line);padding:6px 10px;vertical-align:middle}
+.ja-table tbody tr[data-ja-row]:hover>*{background:var(--ja-hi)}
+.ja-table tbody tr[data-ja-row].on>*{background:var(--ja-hi)}
+.ja-table tbody tr[data-ja-row].on>th{box-shadow:inset 3px 0 0 var(--ja-acc)}
+.ja-table tbody tr[data-ja-row]:focus-visible>th{box-shadow:inset 3px 0 0 var(--ja-acc),inset 0 0 0 2px var(--ja-acc)}
+.ja-table tbody th{text-align:left;font-weight:600;min-width:150px}
+.ja-table tbody th b{font-weight:650;color:var(--ja-ink)}
+.ja-no{display:inline-block;min-width:20px;color:var(--ja-muted);font-weight:500;font-size:11px}
+.ja-warn{display:block;color:#d28e05;font-weight:650;font-size:10.5px;margin:2px 0 0 20px}
+html[data-theme="light"] .ja-warn{color:#9a6700}
+.ja-c{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ja-c small{display:block;color:var(--ja-muted);font-size:10.5px;line-height:1.3}
+.ja-c b{font-size:13.5px;font-weight:700;color:var(--ja-ink)}
+.ja-c em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ja-low)}
+.ja-c.low{background:var(--ja-lowbg)!important}
+.ja-c.na span,.ja-c.none span{color:var(--ja-muted)}
+.ja-c.incl span{font-size:11px;color:var(--ja-muted);font-style:italic}
+.ja-table tfoot th,.ja-table tfoot td{position:sticky;bottom:0;background:var(--ja-card2);padding:8px 10px;border-top:1px solid var(--ja-line);text-align:right;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ja-table tfoot th{text-align:left}
+.ja-table tfoot small{display:block;font-weight:500;color:var(--ja-muted);font-size:10.5px}
+.ja-empty{color:var(--ja-muted);font-size:13px;padding:14px}
+.ja-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ja-checks{display:inline-flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ja-muted);font-weight:600}
+.ja-checks label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.ja-checks input{width:15px;height:15px;margin:0;accent-color:var(--ja-acc)}
+.ja-sups{display:flex;gap:6px;flex-wrap:wrap}
+.ja-sups button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ja-line);background:transparent;color:var(--ja-ink);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:650;cursor:pointer}
+.ja-sups button i{width:10px;height:10px;border-radius:3px}
+.ja-sups button small{color:var(--ja-muted);font-weight:600}
+.ja-sups button[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+.ja-plot{position:relative;min-height:220px}
+.ja-wait{display:grid;place-items:center;text-align:center;color:var(--ja-muted);font-size:13px;border:1px dashed var(--ja-line);border-radius:12px;padding:20px}
+.ja-wait.bad{color:#dc3c3d}
+.ja-svg{display:block;width:100%;height:auto;overflow:visible}
+.ja-grid line{stroke:var(--ja-grid);stroke-width:1}
+.ja-base{stroke:var(--ja-axis);stroke-width:1}
+.ja-ax{fill:var(--ja-muted);font-size:11px}
+.ja-today{stroke:var(--ja-muted);stroke-width:1;stroke-dasharray:3 4}
+.ja-today-l{font-weight:700}
+.ja-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ja-line.dash{stroke-dasharray:5 5;opacity:.8}
+.ja-pt{stroke:var(--ja-card);stroke-width:2}
+.ja-pt.q{fill:var(--ja-card);stroke-width:2.2}
+.ja-pt.now{stroke:var(--ja-card);stroke-width:2}
+.ja-end{fill:var(--ja-ink);font-size:11.5px;font-weight:650}
+.ja-cross{stroke:var(--ja-muted);stroke-width:1;stroke-dasharray:2 3;opacity:0}
+.ja-tip{position:absolute;z-index:5;pointer-events:none;background:var(--ja-card);border:1px solid var(--ja-line);box-shadow:0 12px 30px -12px rgba(4,14,32,.45);border-radius:10px;padding:8px 10px;font-size:12px;min-width:190px;opacity:0;transition:opacity .08s}
+.ja-tip.on{opacity:1}
+.ja-tip b{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.ja-tip b i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.ja-tip div{display:flex;justify-content:space-between;gap:12px;color:var(--ja-muted)}
+.ja-tip .v{color:var(--ja-ink);font-weight:700;font-variant-numeric:tabular-nums}
+.ja-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ja-muted)}
+.ja-legend span{display:inline-flex;align-items:center;gap:6px}
+.ja-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.ja-legend svg{overflow:visible}
+.ja-legend .q{fill:var(--ja-card);stroke:var(--ja-muted);stroke-width:2}
+.ja-legend .inv,.ja-legend .now{fill:var(--ja-muted)}
+.ja-stats{border:1px solid var(--ja-line);border-radius:12px;overflow:auto}
+.ja-stats table,.ja-tablev table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.ja-stats th,.ja-stats td,.ja-tablev th,.ja-tablev td{padding:6px 9px;border-bottom:1px solid var(--ja-line);text-align:right;white-space:nowrap}
+.ja-stats thead th,.ja-tablev thead th{background:var(--ja-card2);color:var(--ja-muted);font-weight:650;font-size:11px}
+.ja-stats tbody th,.ja-tablev td:nth-child(2),.ja-tablev th:nth-child(2),.ja-stats thead th:first-child{text-align:left}
+.ja-stats td small{display:block;color:var(--ja-muted);font-size:10.5px}
+.ja-stats .up{color:var(--ja-up);font-weight:700}.ja-stats .down{color:var(--ja-down);font-weight:700}.ja-stats .same{color:var(--ja-muted);font-weight:650}
+.ja-tablev{overflow:auto;max-height:340px;border:1px solid var(--ja-line);border-radius:12px;min-height:0}
+.ja-note{margin:0;color:var(--ja-muted);font-size:12.5px}
+.ja-link{border:0;background:none;color:var(--ja-acc);font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+@media (max-width:1100px){.ja-body{grid-template-columns:1fr;overflow:auto}.ja-left{max-height:60vh}.ja-title h2{white-space:normal}}
+@media (max-width:640px){.ja-top{padding:8px 10px;gap:8px}.ja-body{padding:8px;gap:8px}.ja-cmp>span:first-child{display:none}}
+@media print{.ja{position:static}.ja-back,.ja-filters,.ja-sups,.ja-tool{display:none!important}}
+
+/* the button that opens it, in the worksheet toolbar: easy to see */
+html body #quoteEditor #worksheetPanel #jaOpenBtn,#jaOpenBtn{display:inline-flex;align-items:center;gap:7px;border:0!important;border-radius:11px!important;padding:0 16px!important;min-height:36px;font-weight:800!important;letter-spacing:.01em;color:#fff!important;cursor:pointer;
+ background:linear-gradient(135deg,#6a4ce2,#257de0)!important;box-shadow:0 8px 20px -10px rgba(106,76,226,.85)!important}
+html body #quoteEditor #worksheetPanel #jaOpenBtn:hover,html body #quoteEditor #worksheetPanel #jaOpenBtn:focus-visible{filter:brightness(1.08);outline:2px solid rgba(106,76,226,.45);outline-offset:2px}
+#jaOpenBtn svg{flex:none}
+
+/* the page's own type: no upper-case / mono headings from the worksheet styles, plain checkboxes */
+html body .ja th,html body .ja td{text-transform:none;letter-spacing:normal;font-family:inherit}
+html body .ja .ja-table tbody th b{font-size:12.5px}
+html body .ja .ja-sec th{font:700 10.5px/1.3 "Cascadia Mono",Consolas,monospace;letter-spacing:.1em;text-transform:uppercase}
+html body .ja .ja-stats thead th,html body .ja .ja-tablev thead th{text-transform:none;letter-spacing:normal}
+html body .ja label{margin:0}
+html body .ja .ja-checks label,html body .ja .ja-qty{display:inline-flex!important;flex-direction:row!important;align-items:center!important;gap:5px!important;font-size:12px!important;font-weight:650!important;width:auto!important}
+html body .ja .ja-qty[hidden]{display:none!important}
+html body .ja input[type="checkbox"]{appearance:auto!important;-webkit-appearance:checkbox!important;width:15px!important;height:15px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;box-shadow:none!important;border-radius:3px!important;flex:none}
+html body .ja .ja-qty input{width:74px!important;min-height:30px!important;padding:4px 8px!important}
+/* the worksheet page sets every table heading to small mono capitals (bm_v139_frame.css) — not on this page */
+html body.bm-v130q .ja table th{font-family:inherit!important;letter-spacing:normal!important;text-transform:none!important;font-size:12.5px!important}
+html body.bm-v130q .ja .ja-table thead th{font-size:12px!important}
+html body.bm-v130q .ja .ja-table .ja-sec th{font:700 10.5px/1.3 "Cascadia Mono",Consolas,monospace!important;letter-spacing:.1em!important;text-transform:uppercase!important}
+html body.bm-v130q .ja .ja-stats thead th,html body.bm-v130q .ja .ja-tablev thead th{font-size:11px!important}
+html body.bm-v130q .ja .ja-table tfoot th{font-size:12px!important}
+
+/* ── 1C70 · the right card: one chart at a time (Over time / By km), a steady height, the legend and the table under it ── */
+@media (min-width:1101px){.ja-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}}   /* 1C71: below 1100 px one card above the other (this rule had undone that) */
+.ja-right{gap:9px}
+.ja-tools{display:inline-flex;align-items:center;gap:8px;flex:none}
+/* the chart takes the room the card has left under its filters and above the legend and the table — never less than
+   about a third of the screen, never taller than 560 px (a big screen does not stretch it) */
+.ja-plot[data-plot],.ja-right>.ja-plot.ja-wait{position:relative;flex:1 1 auto;height:auto;min-height:clamp(210px,33vh,390px);max-height:min(560px,60vh)}
+.ja-plot[data-plot]{overflow:hidden}
+.ja-plot[data-plot]>svg{position:absolute;left:0;top:0;width:auto;height:auto}
+.ja-plot[data-plot]>.ja-wait{position:absolute;inset:0}
+.ja-right>.ja-tablev{flex:1 1 auto;height:auto;min-height:clamp(210px,33vh,390px);max-height:min(560px,60vh)}
+.ja-right .ja-stats{flex:none}
+.ja-right .ja-stats th,.ja-right .ja-stats td{padding:5px 9px}
+.ja-right .ja-stats td small{display:block;margin-top:1px}
+.ja-legend{flex:none;padding:0 2px}
+.ja-legend svg{flex:none}
+.ja-legend .now{fill:var(--ja-muted);stroke:none}
+
+.ja-sups{align-items:center}
+.ja-fit{fill:none;stroke:var(--ja-ink);stroke-width:1.5;stroke-dasharray:6 5;opacity:.55}
+.ja-fitkey{display:inline-block;width:18px;height:0;border-top:2px dashed var(--ja-ink);opacity:.6;margin-right:6px;vertical-align:middle;flex:none}
+.ja-pt.other{opacity:.6}
+.ja-stats tr.ja-typ th,.ja-stats tr.ja-typ td{color:var(--ja-muted);font-weight:650;background:var(--ja-card2)}
+.ja-stats tr.ja-typ th{display:table-cell}
+.ja-fitsvg{vertical-align:middle;margin-right:6px}
+.ja-legend .ja-fit{stroke-width:2;opacity:.7}
+.ja-cap{margin:0;font-size:11.5px;line-height:1.45;color:var(--ja-muted)}
+.ja-cap b{color:var(--ja-ink);font-variant-numeric:tabular-nums}
+.ja-cap .warn{color:#d28e05;font-weight:650}
+html[data-theme="light"] .ja-cap .warn{color:#9a6700}
+@media (max-width:1100px){.ja-right{overflow:visible}.ja-body{grid-auto-rows:max-content;align-content:start}}   /* 1C71: one card above the other, each its full height — the rows were squeezed into the screen and the chart ran out of its card */
+
+/* the fee table's heading row and its total in the worksheet's small capitals (the fee names stay as typed) */
+html body .ja .ja-table thead th,html body.bm-v130q .ja .ja-table thead th{font:700 10.5px/1.25 "Cascadia Mono",Consolas,monospace!important;letter-spacing:.07em!important;text-transform:uppercase!important;color:var(--ja-ink)}
+html body .ja .ja-table tfoot th,html body.bm-v130q .ja .ja-table tfoot th{font:700 10.5px/1.25 "Cascadia Mono",Consolas,monospace!important;letter-spacing:.07em!important;text-transform:uppercase!important}
+html body .ja .ja-table tbody tr[data-ja-row]>*{padding:6px 9px}
+html body .ja .ja-table tbody th{min-width:130px}
+html body .ja .ja-table tbody th b{font-size:13px}
+/* the supplier names in the heading may take two lines, so the table fits its card without a sideways scroll */
+html body .ja .ja-table thead th:not(:first-child):not(.ja-tk-h){white-space:normal;min-width:84px;max-width:150px;line-height:1.35}
+html body .ja .ja-table.has-tk thead th:nth-child(2){text-align:left}
+.ja-c b{font-size:13px}
+.ja-c small{font-size:10px}
+
+/* ── 1C70 · the manager's (M, violet) and the COO's (C, gold) tick, fee by fee — your own to click, the other one only once given ── */
+.ja{--ja-mgr:#a78bfa;--ja-mgr-bg:rgba(167,139,250,.16);--ja-coo:#f5b83d;--ja-coo-bg:rgba(245,184,61,.16);--ja-on-ink:#10131c}
+html[data-theme="light"] .ja{--ja-mgr:#6d4ed8;--ja-mgr-bg:#efeafe;--ja-coo:#b7791f;--ja-coo-bg:#fdf3dc;--ja-on-ink:#ffffff}
+html body .ja .ja-table td.ja-tk,html body .ja .ja-table thead th.ja-tk-h{white-space:nowrap;text-align:left!important;padding:4px 2px 4px 9px!important}
+html body .ja .ja-table td.ja-tk.n1,html body .ja .ja-table thead th.ja-tk-h.n1{width:36px}
+html body .ja .ja-table td.ja-tk.n2,html body .ja .ja-table thead th.ja-tk-h.n2{width:58px}
+.ja-tk-h span{display:inline-block;width:22px;text-align:center;font:800 11px/1 inherit}
+.ja-tk-h .m{color:var(--ja-mgr)}.ja-tk-h .c{color:var(--ja-coo)}
+html body .ja button.ja-tick,.ja-tmark,.ja-tslot{display:inline-grid;place-items:center;width:20px;height:20px;margin:0 2px 0 0;vertical-align:middle;flex:none}
+html body .ja button.ja-tick{appearance:none;min-height:0!important;min-width:0!important;padding:0!important;border-radius:50%!important;
+  border:1.5px solid currentColor!important;background:transparent!important;font:800 10px/1 inherit;cursor:pointer;box-shadow:none!important;transition:transform .08s,opacity .08s}
+html body .ja button.ja-tick.manager,.ja-tmark.manager{color:var(--ja-mgr)}
+html body .ja button.ja-tick.coo,.ja-tmark.coo{color:var(--ja-coo)}
+html body .ja button.ja-tick:not(.on){opacity:.3}
+html body .ja tr[data-ja-row]:hover button.ja-tick:not(.on),html body .ja tr[data-ja-row].on button.ja-tick:not(.on){opacity:.75}
+html body .ja button.ja-tick:not(:disabled):hover{opacity:1!important;transform:scale(1.1)}
+html body .ja button.ja-tick:focus-visible{outline:2px solid var(--ja-acc);outline-offset:2px;opacity:1}
+html body .ja button.ja-tick.on.manager{background:var(--ja-mgr)!important;border-color:var(--ja-mgr)!important;color:var(--ja-on-ink)}
+html body .ja button.ja-tick.on.coo{background:var(--ja-coo)!important;border-color:var(--ja-coo)!important;color:var(--ja-on-ink)}
+html body .ja button.ja-tick.on.chg{background:transparent!important;border-style:dashed!important;opacity:1}
+html body .ja button.ja-tick.on.chg.manager{color:var(--ja-mgr)}
+html body .ja button.ja-tick.on.chg.coo{color:var(--ja-coo)}
+html body .ja button.ja-tick.busy{opacity:.4;cursor:progress}
+.ja-tmark{border-radius:50%;font:800 10px/1 inherit;color:var(--ja-on-ink)}
+.ja-tmark.manager{background:var(--ja-mgr);color:var(--ja-on-ink)}
+.ja-tmark.coo{background:var(--ja-coo);color:var(--ja-on-ink)}
+.ja-tmark.chg{background:transparent;border:1.5px dashed currentColor}
+.ja-tmark.chg.manager{color:var(--ja-mgr)}.ja-tmark.chg.coo{color:var(--ja-coo)}
+.ja-tkn{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--ja-ink);flex:none}
+.ja-tkn>span{display:inline-flex;align-items:center;gap:5px;padding:2px 8px 2px 3px;border-radius:999px;font-variant-numeric:tabular-nums}
+.ja-tkn>span i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font:800 9.5px/1 inherit;font-style:normal;color:var(--ja-on-ink)}
+.ja-tkn .manager{background:var(--ja-mgr-bg)}.ja-tkn .manager i{background:var(--ja-mgr)}
+.ja-tkn .coo{background:var(--ja-coo-bg)}.ja-tkn .coo i{background:var(--ja-coo)}
+.ja-tkn .chg{color:#d28e05;padding-left:8px;border:1px dashed currentColor}
+html[data-theme="light"] .ja-tkn .chg{color:#9a6700}
+
+/* the page's own buttons in both themes (the job page's light-theme button style must not reach them) */
+html body .ja .ja-seg button{background:transparent!important;color:var(--ja-muted)!important;border:0!important;box-shadow:none!important;border-radius:0!important;min-height:30px!important;padding:5px 12px!important;font-size:12px!important;font-weight:650!important;text-transform:none!important;letter-spacing:normal!important}
+html body .ja .ja-seg button[aria-pressed="true"]{background:var(--ja-acc)!important;color:#fff!important}
+html body .ja .ja-seg button:not([aria-pressed="true"]):not(:disabled):hover{background:var(--ja-hi)!important;color:var(--ja-ink)!important}
+html body .ja .ja-seg button:disabled{opacity:.4!important;cursor:not-allowed}
+html body .ja .ja-seg.ja-view button{min-height:28px!important;padding:4px 11px!important}
+html body .ja .ja-sups button{background:transparent!important;border:1px solid var(--ja-line)!important;box-shadow:none!important;color:var(--ja-ink)!important;border-radius:999px!important;min-height:0!important;padding:4px 10px!important;font-size:12px!important;font-weight:650!important}
+html body .ja .ja-sups button:hover{border-color:var(--ja-acc)!important}
+html body .ja .ja-tool{background:transparent!important;box-shadow:none!important;border:1px solid var(--ja-line)!important;color:var(--ja-muted)!important;border-radius:999px!important;min-height:0!important;padding:5px 11px!important;font-size:12px!important;font-weight:650!important}
+html body .ja .ja-tool:hover,html body .ja .ja-tool[aria-pressed="true"]{color:var(--ja-ink)!important;border-color:var(--ja-acc)!important}
+html body .ja .ja-back{background:transparent!important;box-shadow:none!important;color:var(--ja-ink)!important;border:1px solid var(--ja-line)!important}
+/* the prices take the room they need; the fee names get the rest (one line where it fits) */
+html body .ja .ja-table td.ja-c{width:1%}
+
+/* ── 1C71 · the charts: quieter axes with the unit written on them, the supplier you point at in front (the others fade),
+   a halo on the point under the pointer, a ring on the one picked, and a card with that point's details ── */
+.ja-svg{cursor:default;outline:none;-webkit-tap-highlight-color:transparent}
+.ja-svg.pt{cursor:pointer}
+.ja-svg:focus-visible{outline:2px solid var(--ja-acc);outline-offset:3px;border-radius:8px}
+.ja-svg .ja-grid line{stroke:var(--ja-grid);stroke-width:1;shape-rendering:crispEdges}
+.ja-svg .ja-base{stroke:var(--ja-axis);stroke-width:1;shape-rendering:crispEdges}
+.ja-svg .ja-ax{fill:var(--ja-muted);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
+.ja-svg .ja-today-l{font-weight:700;letter-spacing:.02em}
+.ja-svg .ja-unit{fill:var(--ja-muted);font:700 9.5px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}
+.ja-svg .ja-line{stroke-width:2.25;transition:opacity .15s,stroke-width .15s}
+.ja-svg .ja-line.dash{stroke-width:1.75;stroke-dasharray:4 5;opacity:.75}
+.ja-svg [data-k]{transition:opacity .15s}
+.ja-svg.focus [data-k]:not(.hl){opacity:.16}
+.ja-svg.focus .ja-line.hl:not(.dash){stroke-width:3}
+.ja-svg .ja-pt{stroke:var(--ja-card);stroke-width:2}
+.ja-svg .ja-pt.q{fill:var(--ja-card);stroke-width:2.25}
+.ja-svg .ja-halo{fill:currentColor;opacity:0;pointer-events:none;transition:opacity .1s}
+.ja-svg .ja-halo.on{opacity:.2}
+.ja-svg .ja-selring{fill:none;stroke:var(--ja-ink);stroke-width:1.75;opacity:0;pointer-events:none}
+.ja-svg .ja-selring.on{opacity:.9}
+.ja-svg .ja-cross{stroke:var(--ja-muted);stroke-width:1;stroke-dasharray:2 3}
+.ja-svg .ja-end{fill:var(--ja-ink);font-size:11.5px;font-weight:700}
+.ja-svg .ja-end .v{fill:var(--ja-muted);font-weight:600;font-variant-numeric:tabular-nums}
+/* the hover card */
+.ja-tip{min-width:176px;max-width:250px;padding:9px 11px;border-radius:12px;box-shadow:0 16px 36px -14px rgba(4,14,32,.5),0 1px 3px rgba(4,14,32,.12);line-height:1.35}
+.ja-tip b{display:flex;align-items:center;gap:7px;margin-bottom:4px;font-size:12.5px;color:var(--ja-ink)}
+.ja-tip b>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ja-tip b i{width:9px;height:9px;border-radius:3px;flex:none}
+.ja-tip div{display:flex;justify-content:space-between;gap:12px;color:var(--ja-muted);font-size:11.5px}
+.ja-tip .d{margin-bottom:5px}
+.ja-tip .big{color:var(--ja-ink);font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;align-items:baseline}
+.ja-tip .big span+span{font-size:11px;font-weight:600;color:var(--ja-muted)}
+.ja-tip .hint{margin-top:6px;padding-top:5px;border-top:1px solid var(--ja-line);font-size:10.5px;font-weight:600;justify-content:flex-start}
+.ja-tip .k,.ja-pop .k{flex:none;font:700 9.5px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;font-style:normal;padding:3px 6px;border-radius:999px;background:var(--ja-hi);color:var(--ja-muted)}
+.ja-tip .k.inv,.ja-pop .k.inv{background:rgba(0,184,148,.16);color:#00a888}
+.ja-tip .k.now,.ja-pop .k.now{background:rgba(51,140,237,.16);color:var(--ja-acc)}
+html[data-theme="light"] .ja-tip .k.inv,html[data-theme="light"] .ja-pop .k.inv{background:#dcf5ee;color:#00785f}
+/* the card of a point you clicked */
+.ja-pop{position:absolute;z-index:7;width:min(318px,calc(100% - 8px));overflow:auto;background:var(--ja-card);color:var(--ja-ink);border:1px solid var(--ja-line);border-radius:14px;
+  box-shadow:0 24px 52px -18px rgba(4,14,32,.6),0 2px 8px rgba(4,14,32,.14);padding:12px 14px 12px;font-size:12.5px;line-height:1.4;animation:jaPop .12s ease-out}
+@keyframes jaPop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.ja-pop.sheet{position:fixed;left:10px;right:10px;top:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:auto;max-height:min(66vh,470px);
+  z-index:60;box-shadow:0 -10px 40px -10px rgba(4,14,32,.55),0 2px 10px rgba(4,14,32,.2);animation:jaSheet .16s ease-out}
+@keyframes jaSheet{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ja-pop,.ja-pop.sheet{animation:none}.ja-svg .ja-line,.ja-svg [data-k]{transition:none}}
+.ja-pop header{display:flex;align-items:flex-start;gap:9px;margin-bottom:9px}
+.ja-pop header>i{width:11px;height:11px;border-radius:3px;margin-top:4px;flex:none}
+.ja-pop header>div{flex:1;min-width:0;display:grid;gap:4px}
+.ja-pop header b{font-size:14px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.ja-pop header span{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--ja-muted);font-size:11.5px}
+html body .ja .ja-pop-x{appearance:none;flex:none;width:26px;height:26px;min-height:0!important;padding:0!important;border-radius:8px!important;border:1px solid var(--ja-line)!important;
+  background:transparent!important;color:var(--ja-muted)!important;font:600 16px/1 inherit;cursor:pointer;box-shadow:none!important}
+html body .ja .ja-pop-x:hover{color:var(--ja-ink)!important;border-color:var(--ja-acc)!important}
+.ja-pop dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;padding-top:9px;border-top:1px solid var(--ja-line)}
+.ja-pop dt{color:var(--ja-muted);font-size:11.5px;font-weight:600;white-space:nowrap}
+.ja-pop dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ja-pop dd b{font-size:13.5px;font-weight:800}
+.ja-pop dd small{display:block;color:var(--ja-muted);font-size:10.5px}
+.ja-pop dd .up{color:var(--ja-up);font-weight:700}.ja-pop dd .down{color:var(--ja-down);font-weight:700}.ja-pop dd .same{color:var(--ja-muted);font-weight:650}
+.ja-pop dd span+small{display:inline;margin-left:3px}
+.ja-pop .ja-pop-note{margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--ja-line);color:var(--ja-muted);font-size:10.5px;line-height:1.4}
+.ja-pop footer{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;padding-top:10px;border-top:1px solid var(--ja-line)}
+.ja-pop footer a{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;border:1px solid var(--ja-line);color:var(--ja-acc);font-size:12px;font-weight:700;text-decoration:none}
+.ja-pop footer a:hover{border-color:var(--ja-acc);background:var(--ja-hi)}
+.ja-pop footer a:focus-visible{outline:2px solid var(--ja-acc);outline-offset:2px}
+/* "◆ This job" with the supplier chips (what is drawn) */
+html body .ja .ja-nowchip{appearance:none;display:inline-flex;align-items:center;gap:5px;background:transparent!important;border:1px dashed var(--ja-line)!important;box-shadow:none!important;
+  color:var(--ja-ink)!important;border-radius:999px!important;min-height:0!important;padding:4px 10px!important;font-size:12px!important;font-weight:650!important;cursor:pointer}
+html body .ja .ja-nowchip:hover{border-color:var(--ja-acc)!important}
+html body .ja .ja-nowchip[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+/* the legend: the line through the quotes, and where to click */
+.ja-legend .ln{stroke:var(--ja-muted);stroke-width:2;fill:none}
+.ja-legend span[data-k]{cursor:default}
+/* the tables under the charts: the last quote / last invoice can be clicked — it shows that point */
+html body .ja .ja-pick{appearance:none;display:inline-grid;justify-items:end;gap:1px;min-height:0!important;padding:2px 6px!important;margin:-2px -6px!important;border-radius:8px!important;
+  border:1px solid transparent!important;background:transparent!important;box-shadow:none!important;color:var(--ja-ink)!important;font:inherit;text-align:right;cursor:pointer}
+html body .ja .ja-pick:hover{border-color:var(--ja-line)!important;background:var(--ja-hi)!important}
+html body .ja .ja-pick:focus-visible{outline:2px solid var(--ja-acc);outline-offset:1px}
+.ja-pick b{font-weight:700;font-variant-numeric:tabular-nums}
+.ja-pick small{color:var(--ja-muted);font-size:10.5px;font-weight:500}
+.ja-stats td>b{font-weight:700}
+.ja-stats tbody th small{display:block;color:var(--ja-muted);font-size:10.5px;font-weight:500;margin-top:1px}
+.ja-stats tbody tr{transition:background .12s}
+.ja-stats tbody tr[data-k]:hover{background:var(--ja-hi)}
+.ja-none{color:var(--ja-muted)}
+/* the supplier chips a little tighter, so five fit one row on a 1366 screen */
+html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:3px 9px!important;font-size:11.5px!important}
+.ja-sups{gap:5px}

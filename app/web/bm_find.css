@@ -70,3 +70,10 @@ html body .bmf-wrap .bmf-in input,html body .bmf-wrap .bmf-in input:focus,html b
 .bmf-box:focus-within .bmf-in{box-shadow:inset 0 -2px 0 #0d9488}
 html[data-theme="dark"] .bmf-box:focus-within .bmf-in{box-shadow:inset 0 -2px 0 #2dd4bf}
 html:not(#f1):not(#f2):not(#f3) body .bmf-wrap .bmf-in input:is(:focus,:focus-visible){outline:none!important;outline-offset:0!important}
+/* 1C71 · what the search understood (a sentence read as route, dates, status, which list, words) */
+.bmf-understood{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;margin:6px 8px 2px;font-size:11.5px;color:#64748b}
+.bmf-uc{display:inline-flex;align-items:baseline;gap:6px;padding:3px 9px;border-radius:999px;background:#e6f6f4;color:#0f5f58;font-weight:650}
+.bmf-uc b{font:700 9.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.bmf-ign{font-style:italic}.bmf-ign b{font-style:normal}
+html[data-theme="dark"] .bmf-understood{color:#94a3b8}
+html[data-theme="dark"] .bmf-uc{background:rgba(45,212,191,.14);color:#ccfbf1}

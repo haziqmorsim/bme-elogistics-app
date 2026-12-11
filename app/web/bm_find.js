@@ -4,7 +4,12 @@
    plus a few quick actions (new delivery, new work order, new trip, create quotation, light / dark).
    Every result opens through the page's own door (its menu tab and the same "open" the page uses), so it shows
    exactly what the page would show; a page the account may not open is not searched. Lists are read when the box
-   opens (a copy younger than 15 s is reused). Nothing is sent anywhere else. */
+   opens (a copy younger than 15 s is reused). Nothing is sent anywhere else.
+   1C71 · it reads the way the lists read (bm_smart_search.js), so a whole sentence finds it: "show me the approved jobs
+   from subang to sibu last month", "work orders for sample freight in march", "deliveries to kuching yesterday",
+   and a little Chinese and Malay. The name of a list says where to look (jobs, work orders, deliveries, requests, invoices /
+   fee records); a route, dates and a status are matched as such; a word no record has is left out and said so. The fee
+   records (Journey) are counted too — one line opens them in the Data table with the same search. */
 (function(){
 'use strict';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19,29 +24,36 @@ const can=v=>usable(tabOf(v));
 const icoOf=v=>tabOf(v)?.querySelector('.bm-nav-ico')?.innerHTML||I.search;
 const colOf=v=>{try{return getComputedStyle(tabOf(v)).getPropertyValue('--nav').trim()}catch(_){return ''}};
 const nameOf=t=>(t.querySelector('.bm-nav-text')?.textContent||t.getAttribute('aria-label')||t.dataset.view||'').trim();
-const HINT={quotation:'Build, compare and send quotations',verification:'Check supplier invoices against the quotation',request:'Trips and the suppliers’ quote records',
+const HINT={quotation:'Build, compare and approve jobs',verification:'Check supplier invoices against the job',request:'Trips and the suppliers’ quote records',
  workorder:'Subcontract work orders',packing:'Packing lists, volume and 3D packing',delivery:'The lorry, its times and photos',journey:'The whole route, stage by stage',
  insights:'Costs by stage, supplier and project',table:'Every cost record',invoice:'Invoices read and matched',land:'Bring Excel files in',manage:'Fees and tax settings',master:'The master list'};
 const route=(a,b)=>[a,b].filter(Boolean).join(' → ');
+const day=v=>String(v||'').slice(0,10);
+const STATUS_WORD={Finalized:'Approved & locked','Manager Approved':'Approved','Manager Review':'In review'};
 const SOURCES=[
- {k:'quotation',label:'Quotations',url:'/api/quotation-board',arr:'quotations',
-  map:x=>({id:x.id,title:x.quotationNumber||'Quotation',sub:[x.project,x.customer,route(x.origin,x.destination)].filter(Boolean).join(' · '),tag:x.status||'',
-   hay:[x.quotationNumber,x.project,x.customer,x.origin,x.destination,x.status,x.createdBy].join(' '),at:x.updatedAt||''})},
+ {k:'quotation',label:'Jobs',url:'/api/quotation-board',arr:'quotations',
+  map:x=>({id:x.id,title:x.quotationNumber||'Job',sub:[x.project,x.customer,route(x.origin,x.destination)].filter(Boolean).join(' · '),tag:STATUS_WORD[x.status]||x.status||'',
+   hay:[x.quotationNumber,x.project,x.customer,x.origin,x.destination,x.status,x.createdBy].join(' '),at:x.updatedAt||'',
+   rec:{origin:x.origin||'',destination:x.destination||'',date:day((x.meta&&x.meta.date)||x.createdAt||x.updatedAt),status:x.status||'Preparing',text:[x.quotationNumber,x.project,x.customer,x.origin,x.destination,STATUS_WORD[x.status]||x.status,x.createdBy]}})},
  {k:'workorder',label:'Work orders',url:'/api/quotation-workorders',arr:'orders',
   map:x=>({id:x.id,title:x.woNo||'Work order (draft)',sub:[x.supplier,(x.projects||[]).join(', '),x.firstLine].filter(Boolean).join(' · '),tag:x.status||'',
-   hay:[x.woNo,x.supplier,(x.projects||[]).join(' '),x.firstLine,x.status,x.vendorNo,x.requestor].join(' '),at:x.updatedAt||''})},
+   hay:[x.woNo,x.supplier,(x.projects||[]).join(' '),x.firstLine,x.status,x.vendorNo,x.requestor].join(' '),at:x.updatedAt||'',
+   rec:{origin:x.origin||'',destination:x.destination||'',date:x.poDate||day(x.issuedAt||x.createdAt),text:[x.woNo,x.supplier,...(x.projects||[]),x.firstLine,x.status,x.vendorNo,x.requestor,x.source&&x.source.number,x.origin,x.destination,
+     x.status==='Draft'?'to issue not issued':x.status==='Issued'&&!x.signed?'to sign unsigned not signed':'']}})},   // 1C71: "unsigned work orders"
  {k:'delivery',label:'Deliveries',url:'/api/deliveries',arr:'deliveries',
   map:x=>({id:x.id,title:x.no||'Delivery',sub:[route(x.from,x.to),x.plate,x.doNo,x.projectNo].filter(Boolean).join(' · '),tag:x.status||'',
-   hay:[x.no,x.from,x.to,x.plate,x.doNo,x.woNo,x.projectNo,x.haulier,x.type,x.status,x.tripLabel].join(' '),at:x.updatedAt||x.date||''})},
+   hay:[x.no,x.from,x.to,x.plate,x.doNo,x.woNo,x.projectNo,x.haulier,x.type,x.status,x.tripLabel].join(' '),at:x.updatedAt||x.date||'',
+   rec:{origin:x.from||'',destination:x.to||'',date:day(x.date||x.createdAt),text:[x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status]}})},
  {k:'request',label:'Requests',url:'/api/quotation-trips',arr:'trips',
   map:x=>({id:x.id,title:x.tripNo||x.customer||'Trip request',sub:[x.tripNo?x.customer:'',route(x.origin,x.destination),x.project].filter(Boolean).join(' · '),tag:x.status||'',
-   hay:[x.tripNo,x.customer,x.origin,x.destination,x.project,x.status].join(' '),at:x.updatedAt||x.createdAt||''})}
+   hay:[x.tripNo,x.customer,x.origin,x.destination,x.project,x.status].join(' '),at:x.updatedAt||x.createdAt||'',
+   rec:{origin:x.origin||'',destination:x.destination||'',date:x.date||day(x.createdAt),text:[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,x.requestedBy,x.status,...(x.lorries||[]).map(l=>l.type)]}})}
 ];
 const ACTIONS=[
  {id:'new-delivery',title:'New delivery',sub:'Start a delivery record — lorry, times and photos',view:'delivery',words:'new delivery add lorry photo',run:()=>window.BMDeliveryView&&window.BMDeliveryView.go({create:true})},
  {id:'new-wo',title:'New work order',sub:'A blank work order',view:'workorder',words:'new work order wo add subcontract',run:()=>{window.BMWorkOrderView&&window.BMWorkOrderView.show();clickWhen('#workOrderView [data-act="new"]')}},
  {id:'new-trip',title:'New trip request',sub:'Ask for a trip on a route',view:'request',words:'new trip request lorry route add',run:()=>{tabOf('request')?.click();clickWhen('#requestView [data-act="new"]')}},
- {id:'new-quote',title:'Create quotation',sub:'Reuse a past one, a standard scenario or Excel',view:'quotation',words:'new create quotation quote',run:()=>{tabOf('quotation')?.click();inQuotation(lib=>lib.create&&lib.create())}},
+ {id:'new-quote',title:'Create job',sub:'Reuse a past one, a standard scenario or Excel',view:'quotation',words:'new create job quotation quote',run:()=>{tabOf('quotation')?.click();inQuotation(lib=>lib.create&&lib.create())}},
  {id:'planner',title:'Load planner (3D)',sub:'How the cargo fits on the lorry',view:'delivery',words:'load planner 3d lorry cargo pack fit',run:()=>{window.BMDeliveryView&&window.BMDeliveryView.show();clickWhen('#deliveryView [data-act="planner"]')}},
  {id:'theme',title:'Switch light / dark',sub:'The same as the top-bar button',view:null,words:'theme dark light mode night',run:()=>document.getElementById('bmThemeToggle')?.click(),icon:I.moon}
 ];
@@ -81,6 +93,25 @@ function score(it,words,hay){
  for(const w of words){if(!hay.includes(w))return -1;if(t===w)sc+=120;else if(t.startsWith(w))sc+=60;else if(t.includes(w))sc+=30;else sc+=8}
  return sc+(it.at?Math.min(10,Math.max(0,10-(Date.now()-Date.parse(it.at))/864e5/30)):0);
 }
+/* 1C71 · the query read like the lists read it: route, dates, status, the list's name, the words around it */
+const todayIso=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+let LAST={q:null,P:null};
+function understood(q){const SS=window.BMSmartSearch;if(!SS||!q.trim())return null;if(LAST.q===q)return LAST.P;
+ const places=new Set();for(const s of SOURCES){for(const r of (cache[s.k]&&cache[s.k].rows)||[]){if(r.rec&&r.rec.origin)places.add(r.rec.origin);if(r.rec&&r.rec.destination)places.add(r.rec.destination)}}
+ let P=null;try{P=SS.parse(q,{today:todayIso(),own:'all',places:[...places]})}catch(_){P=null}
+ LAST={q,P};return P}
+/* the fee records (Journey) that the same search finds — counted on the page itself, opened in the Data table */
+function feeCount(q){try{if(typeof RECORDS==='undefined'||!Array.isArray(RECORDS)||!window.BMJourneySearch||typeof bmDetailSearch!=='function')return null;
+ if(RECORDS.length>40000)return null;let n=0;for(const r of RECORDS)if(window.BMJourneySearch.test(r,q,bmDetailSearch))n++;return n}catch(_){return null}}
+/* "Show all … in <list>": the list itself, its search box filled with the same words (the list reads them the same way) */
+function openList(k,q){
+ if(k==='quotation'){tabOf('quotation')?.click();inQuotation(lib=>lib.list&&lib.list(q));return}
+ const host={workorder:'#workOrderView',delivery:'#deliveryView',request:'#requestView'}[k];if(!host)return;
+ if(k==='workorder'&&window.BMWorkOrderView)window.BMWorkOrderView.show();else if(k==='delivery'&&window.BMDeliveryView)window.BMDeliveryView.show();else tabOf(k)?.click();
+ const fill=n=>{const i=[...document.querySelectorAll(host+' input[type="search"]')].find(x=>x.offsetParent!==null&&!x.closest('[role="dialog"]'));if(!i){if(n<40)setTimeout(()=>fill(n+1),150);return}
+  i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}))};fill(0)}
+function openFees(q){const v=tabOf('table')||tabOf('journey');if(!v)return;const k=v.dataset.view;if(!v.classList.contains('active'))v.click();
+ const go=(n)=>{const i=document.getElementById('search');if(!i){if(n<20)setTimeout(()=>go(n+1),150);return}i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}))};setTimeout(()=>go(0),k==='table'?250:150)}
 function results(q){
  const words=norm(q).split(/[\s,]+/).filter(Boolean);const groups=[];
  const pages=[...document.querySelectorAll('#bmSideMenu .viewtabs > .viewtab[data-view]')].filter(usable).filter(t=>t.dataset.view!=='supplier')
@@ -92,11 +123,35 @@ function results(q){
  const pick=(list,hayOf,n)=>list.map(it=>({it,s:score(it,words,norm(hayOf(it)))})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s).slice(0,n).map(x=>x.it);
  const pg=pick(pages,p=>p.title+' '+p.sub+' '+p.k,4);const ac=pick(acts,a=>a.title+' '+a.words,3);
  const recs=[];
+ const SS=window.BMSmartSearch;let P=understood(q);
+ const smart=!!(SS&&P&&(P.route||P.period||P.status||P.kinds.length||P.terms.join(' ').toLowerCase()!==q.trim().replace(/\s+/g,' ').toLowerCase()));
+ if(smart){
+  // where to look: the lists named ("jobs", "work orders" …), else every list the account may open
+  const want=P.kinds.length?new Set(P.kinds):null;const srcs=SOURCES.filter(s=>can(s.k)&&(!want||want.has(s.k)));
+  const rowsOf=s=>((cache[s.k]&&cache[s.k].rows)||[]).filter(r=>r.rec);
+  const hitAll=PP=>srcs.map(s=>[s,rowsOf(s).filter(r=>SS.test(r.rec,PP,{ignoreStatus:s.k!=='quotation'}))]);
+  let found=hitAll(P);
+  if(!found.some(([,h])=>h.length)&&P.terms.length){const R=SS.relax(P,srcs.flatMap(s=>rowsOf(s).map(r=>r.rec)));if(R){P=R;LAST.P=R;found=hitAll(P)}}
+  const tw=P.terms.map(norm);
+  const rank=r=>(tw.length?Math.max(0,score(r,tw,norm(r.hay))):0)+(r.at?Math.min(10,Math.max(0,10-(Date.now()-Date.parse(r.at))/864e5/30)):0);
+  for(const [s,h] of found){if(!h.length)continue;const top=h.map(r=>({kind:'record',k:s.k,...r,_s:rank(r)})).sort((a,b)=>b._s-a._s);
+   const more=h.length>6?[{kind:'action',id:'all-'+s.k,title:`Show all ${h.length} in ${s.label}`,sub:'The list itself, with this search',view:s.k,icon:icoOf(s.k),run:()=>openList(s.k,q)}]:[];
+   recs.push([s.label+(h.length>6?` · ${h.length}`:''),[...top.slice(0,6),...more],top[0]._s])}
+  recs.sort((a,b)=>b[2]-a[2]);
+  if(!want||want.has('fees')){const n=(can('table')||can('journey'))?feeCount(q):null;
+   if(n)recs.push(['Fee records',[{kind:'action',id:'fees',title:`${n} fee record${n===1?'':'s'}`,sub:'Open them in the Data table — the same search',view:can('table')?'table':'journey',icon:icoOf(can('table')?'table':'journey'),run:()=>openFees(q)}],0])}
+  for(const g of recs)groups.push([g[0],g[1]]);
+  const named=[...(want||[])].map(k=>pages.find(p=>p.k===k)).filter(Boolean);
+  if(named.length&&!recs.length)groups.push(['Pages',named]);
+  else if(pg.length)groups.push(['Pages',pg]);
+  groups.understood=P;return groups}
  for(const s of SOURCES){if(!can(s.k))continue;const rows=(cache[s.k]&&cache[s.k].rows)||[];
   const hits=pick(rows.map(r=>({kind:'record',k:s.k,...r})),r=>r.hay,6);if(hits.length)recs.push([s.label,hits,hits[0]._s])}
  // the group whose best hit is best comes first; a number typed in full puts its record on top
  recs.forEach(g=>g[2]=score(g[1][0],words,norm(g[1][0].hay)));recs.sort((a,b)=>b[2]-a[2]);
  for(const g of recs)groups.push([g[0],g[1]]);
+ if(!recs.length&&words.length){const n=(can('table')||can('journey'))?feeCount(q):null;   // 1C71: no list has it — the fee records may
+  if(n)groups.push(['Fee records',[{kind:'action',id:'fees',title:`${n} fee record${n===1?'':'s'}`,sub:'Open them in the Data table — the same search',view:can('table')?'table':'journey',icon:icoOf(can('table')?'table':'journey'),run:()=>openFees(q)}]])}
  if(pg.length)groups.push(['Pages',pg]);if(ac.length)groups.push(['Actions',ac]);
  return groups;
 }
@@ -105,8 +160,12 @@ function results(q){
 let wrap=null,input=null,list=null,flat=[],sel=0,lastFocus=null,btn=null;
 function mark(text,words){let h=esc(text);for(const w of words.filter(x=>x.length>1).sort((a,b)=>b.length-a.length)){const re=new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');h=h.replace(/(<[^>]*>)|([^<]+)/g,(m,tag,txt)=>tag?tag:txt.replace(re,'<mark>$1</mark>'))}return h}
 function draw(){
- if(!wrap)return;const q=input.value;const words=norm(q).split(/[\s,]+/).filter(Boolean);
+ if(!wrap)return;const q=input.value;let words=norm(q).split(/[\s,]+/).filter(Boolean);
  const groups=results(q);flat=[];let html='';
+ const P=groups.understood;if(P){words=P.terms.map(norm);   // 1C71: what was understood, as the lists say it
+  const KIND={quotation:'Jobs',workorder:'Work orders',delivery:'Deliveries',request:'Requests',fees:'Fee records',quote:'Quote records'};
+  const bits=[...(P.kinds||[]).map(k=>['In',KIND[k]||k]),...P.parts.filter(x=>x.kind!=='words').map(x=>[x.kind==='route'?'Route':x.kind==='period'?'Dates':x.kind==='status'?'Status':x.kind,x.label]),...(P.terms.length?[['Words',P.terms.join(' ')]]:[])];
+  if(bits.length||(P.ignored||[]).length)html+='<div class="bmf-understood" role="status"><span>Searching</span>'+bits.map(([k,v])=>'<span class="bmf-uc"><b>'+esc(k)+'</b>'+esc(v)+'</span>').join('')+((P.ignored||[]).length?'<span class="bmf-ign">Left out: <b>'+esc(P.ignored.join(', '))+'</b></span>':'')+'</div>'}
  for(const [label,items] of groups){if(!items.length)continue;
   html+='<div class="bmf-group" role="group" aria-label="'+esc(label)+'"><p class="bmf-gl">'+esc(label)+'</p>';
   for(const it of items){const i=flat.length;flat.push(it);
@@ -118,7 +177,7 @@ function draw(){
     +'<span class="bmf-go" aria-hidden="true">'+(it.kind==='action'?'Run':'Open')+' ↵</span></div>'}
   html+='</div>'}
  const busy=!!loadingAll,failed=SOURCES.filter(s=>can(s.k)&&cache[s.k]&&cache[s.k].failed).map(s=>s.label.toLowerCase());
- if(!flat.length)html='<div class="bmf-empty">'+(busy?'<span class="bmf-spin" aria-hidden="true"></span>Looking…':'<b>Nothing found for “'+esc(q)+'”</b><span>Try a number (Q-12, WO26-0003, DL2612-004), a project, a customer, a plate or a place.</span>')+'</div>';
+ if(!flat.length)html+='<div class="bmf-empty">'+(busy?'<span class="bmf-spin" aria-hidden="true"></span>Looking…':'<b>Nothing found for “'+esc(q)+'”</b><span>Try a number (Q-12, WO26-0003, DL2612-004), a project, a customer, a plate or a place — or say it: “jobs from subang to sibu last month”.</span>')+'</div>';
  list.innerHTML=html;sel=Math.min(sel,Math.max(0,flat.length-1));select(sel,false);
  const st=wrap.querySelector('.bmf-status');st.textContent=busy?'Reading the lists…':failed.length?'Could not read '+failed.join(', '):'';
 }
@@ -138,7 +197,7 @@ function open(){
  lastFocus=document.activeElement;
  wrap=document.createElement('div');wrap.className='bmf-wrap';
  wrap.innerHTML='<div class="bmf-box" role="dialog" aria-modal="true" aria-label="Search the workspace"><label class="bmf-in"><span class="bmf-lens">'+I.search+'</span>'
-  +'<input type="search" role="combobox" aria-expanded="true" aria-controls="bmfList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search quotations, work orders, deliveries, requests…">'
+  +'<input type="search" role="combobox" aria-expanded="true" aria-controls="bmfList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search anything — “jobs from subang to sibu last month”, WO26-0003, a plate…">'
   +'<button type="button" class="bmf-esc" aria-label="Close">Esc</button></label><div class="bmf-list" id="bmfList" role="listbox" aria-label="Results"></div>'
   +'<div class="bmf-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>'+(IS_MAC?'⌘':'Ctrl')+'</kbd><kbd>K</kbd> from any page</span><span class="bmf-status" role="status"></span></div></div>';
  document.body.append(wrap);document.body.classList.add('bmf-locked');
@@ -175,7 +234,7 @@ function mount(n){
  n=n||0;const theme=document.getElementById('bmThemeToggle');if(!theme){if(n<40)setTimeout(()=>mount(n+1),250);return}
  if(document.getElementById('bmFindBtn'))return;
  btn=document.createElement('button');btn.type='button';btn.id='bmFindBtn';btn.className='bmf-btn';btn.setAttribute('aria-label','Search the workspace ('+(IS_MAC?'⌘':'Ctrl')+' K)');btn.setAttribute('aria-haspopup','dialog');
- btn.title='Search quotations, work orders, deliveries and requests — '+(IS_MAC?'⌘':'Ctrl')+' K or /';
+ btn.title='Search jobs, work orders, deliveries and requests — '+(IS_MAC?'⌘':'Ctrl')+' K or /';
  btn.innerHTML=I.search+'<span class="bmf-lab">Search</span><kbd class="bmf-k">'+(IS_MAC?'⌘':'Ctrl')+' K</kbd>';
  const bar=theme.parentNode;bar.insertBefore(btn,bar.firstChild);btn.addEventListener('click',open);
 }

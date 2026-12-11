@@ -12,13 +12,13 @@ root.innerHTML='<div id="dlApp"></div>';
 const anchor=$('workOrderView')||$('requestView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#deliveryView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-delivery-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C63',B='&b=12';let loading=null;
+const V='1C71',B='';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
   const l=document.createElement('link');l.rel='stylesheet';l.href='deliveries.css?v='+V+B;document.head.append(l);
   if(!document.querySelector('link[href^="bm_jobs.css"]')){const j=document.createElement('link');j.rel='stylesheet';j.href='bm_jobs.css?v='+V+B;document.head.append(j)}
-  const need=(window.BMLorry?[]:['bm_lorry.js?v=1C59']).concat(window.BMJobs?[]:['bm_jobs.js?v='+V+B]);
+  const need=(window.BMLorry?[]:['bm_lorry.js?v=1C59']).concat(window.BMJobs?[]:['bm_jobs.js?v='+V+B]).concat(window.BMSmartSearch?[]:['bm_smart_search.js?v='+V+B]);   // 1C69
   const files=need.concat(['deliveries.js?v='+V+B]);let i=0;
   const next=()=>{if(i>=files.length){try{window.BMDeliveries.mount($('dlApp'));resolve()}catch(e){reject(e)}return}
    const s=document.createElement('script');s.src=files[i++];s.async=false;s.onload=next;

@@ -442,3 +442,155 @@ html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#b
 /* 1C64 · jobs on this lorry */
 .wo-block.wo-jobs{margin-top:14px}
 .wo-app .bmj{--j-accent:var(--c-indigo,#5b5bf0);--j-soft:color-mix(in srgb,var(--c-indigo,#5b5bf0) 12%,transparent)}
+/* 1C67 · a work order not made from a quotation says so — the quotation (approved) normally comes first */
+.wo-source.none{background:transparent;border-style:dashed;border-color:var(--line,rgba(148,163,184,.45))}
+.wo-source.none>svg{opacity:.55}
+
+/* ───────── 1C70 · the head in one row; a small overview over the list (like Jobs); where each work order has got to ───────── */
+html body .wo-app .wo-hero.wo-hero70{display:flex!important;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px!important;padding:18px 22px!important}
+html body .wo-app .wo-hero.wo-hero70 .wo-hero-text{max-width:660px;display:flex;flex-direction:column;gap:5px;min-width:0}
+html body .wo-app .wo-hero.wo-hero70 .wo-hero-side{display:flex!important;flex-direction:column;align-items:flex-end;gap:0}
+html body .wo-app .wo-hero.wo-hero70 .wo-hero-btns{border-top:0!important;padding-top:0!important;justify-content:flex-end!important}
+@media (max-width:980px){html body .wo-app .wo-hero.wo-hero70 .wo-hero-side{width:100%;align-items:stretch}}
+.wo-app:has(.wo-body.detail-open) .wo-ov{display:none!important}
+.wo-ov{display:flex;flex-direction:column;gap:9px}
+.wo-ov-head{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;padding:0 4px;font-size:12.5px;color:var(--muted)}
+.wo-ov-head b{color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.01em}
+.wo-ov-tog{margin-left:auto;border:1px solid var(--line2);background:var(--panel);color:var(--muted);border-radius:999px;padding:4px 11px;font-size:12px;font-weight:650;cursor:pointer}
+.wo-ov-tog:hover{color:var(--ink);border-color:var(--c-indigo)}
+.wo-ov-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr) minmax(0,4fr);gap:12px}
+.wo-ov-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow),var(--hl);display:flex;flex-direction:column;gap:8px;min-width:0}
+.wo-ov-card h3{font-size:13.5px;font-weight:700;letter-spacing:-.005em}
+.wo-ov-card h3 small{font-weight:500;color:var(--muted);font-size:11.5px;margin-left:4px}
+.wo-ov-rows{display:flex;flex-direction:column;gap:1px}
+.wo-ov-row{display:grid;grid-template-columns:minmax(92px,auto) minmax(40px,1fr) auto;align-items:center;gap:10px;border:0;background:transparent;padding:4px 6px;border-radius:8px;cursor:pointer;text-align:left;font-size:12.5px;font-weight:600;color:var(--ink)}
+.wo-ov-row:hover{background:var(--panel2)}
+.wo-ov-row.on{background:color-mix(in srgb,var(--c-indigo) 11%,var(--panel));box-shadow:inset 3px 0 0 var(--c-indigo)}
+.wo-ov-row:focus-visible{outline:2px solid var(--c-indigo);outline-offset:1px}
+.wo-ov-row i{display:block;height:8px;border-radius:4px;background:var(--panel3);overflow:hidden}
+.wo-ov-row i b{display:block;height:100%;border-radius:4px;background:var(--c-indigo)}
+.wo-ov-row i b.done{background:var(--c-green)}
+.wo-ov-row em{font-style:normal;font-weight:750;font-variant-numeric:tabular-nums;text-align:right;min-width:22px;white-space:nowrap}
+.wo-ov-row.sup{grid-template-columns:minmax(0,1.2fr) minmax(36px,1fr) auto}
+.wo-ov-row.sup span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wo-ov-row.sup em{font-weight:650;font-size:12px}.wo-ov-row.sup em small{margin-left:6px;color:var(--muted);font-weight:600;font-size:11px}
+.wo-ov-warn{display:flex;align-items:center;gap:6px;border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);background:var(--warnSoft);color:var(--warn);border-radius:10px;padding:5px 9px;font-size:12px;font-weight:650;cursor:pointer;text-align:left}
+.wo-ov-warn.on{border-style:solid}
+.wo-ov-none{margin:0;color:var(--muted);font-size:12.5px}
+.wo-ov-card .wo-trend{max-width:none;width:100%;padding:0;border:0;background:transparent;box-shadow:none}
+.wo-ov-card .wo-trend-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.wo-ov-card .wo-trend-head b{font-size:13px}
+.wo-ov-card .wo-trend svg{margin-top:6px}
+.wo-trend-foot{font-size:11.5px;color:var(--muted);margin-top:2px}.wo-trend-foot b{color:var(--ink);font-variant-numeric:tabular-nums}
+.wo-ov-card .wo-trend text{font-size:9px}
+@media (max-width:1180px){.wo-ov-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.wo-ov-grid>:first-child{grid-column:1/-1}}
+@media (max-width:820px){.wo-ov-grid{grid-template-columns:minmax(0,1fr)}.wo-ov-grid>:not(:first-child){display:none}}
+/* the row: the status, the job it came from, "≠ job" when it no longer says what was approved, then where it has got to */
+.wo-c-st{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+.wo-prog{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:650;color:var(--muted);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.wo-dots{display:inline-flex;gap:3px;flex:none}
+.wo-dots i{width:7px;height:7px;border-radius:50%;background:var(--panel3);box-shadow:inset 0 0 0 1px var(--line2)}
+.wo-dots i.on{background:var(--c-green);box-shadow:none}
+.wo-dots i.half{background:linear-gradient(90deg,var(--c-green) 50%,var(--panel3) 50%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c-green) 60%,transparent)}
+.wo-prog.late{color:var(--warn)}
+.wo-prog.st-invoice-checked{color:var(--good)}
+html body .wo-app .wo-card-tags>.wo-diffchip{background:var(--warnSoft);color:var(--warn);font-weight:750;font-variant-numeric:tabular-nums}
+.wo-stagechip{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--c-indigo) 8%,var(--panel2))}
+.wo-stagechip b{color:var(--ink)}
+/* the work order: where it is — job · work order · delivery · the supplier's invoice */
+.wo-pg ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel2)}
+.wo-pg.four ol{grid-template-columns:repeat(4,minmax(0,1fr))}
+.wo-pg li{display:flex;gap:10px;padding:12px 14px;min-width:0;border-left:1px solid var(--line)}
+.wo-pg li:first-child{border-left:0}
+.wo-pg li>i{flex:none;display:grid;place-items:center;width:22px;height:22px;margin-top:1px;border-radius:50%;border:2px solid var(--line2);font-style:normal;font-size:12px;font-weight:800;color:var(--muted);background:var(--panel)}
+.wo-pg li>i svg{width:12px;height:12px}
+.wo-pg li.done>i{background:var(--c-green);border-color:var(--c-green);color:#fff}
+.wo-pg li.now>i{border-color:var(--c-indigo);box-shadow:0 0 0 3px color-mix(in srgb,var(--c-indigo) 18%,transparent)}
+.wo-pg li.warn>i{background:var(--warnSoft);border-color:var(--warn);color:var(--warn)}
+.wo-pg li.bad>i{background:var(--badSoft);border-color:var(--bad);color:var(--bad)}
+.wo-pg li.none>i{border-style:dashed}
+.wo-pg li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wo-pg small{font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.wo-pg b{font-size:13.5px;font-weight:700;color:var(--ink);overflow-wrap:anywhere;line-height:1.35}
+.wo-pg li>div>span{font-size:12px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+.wo-pg .ok{color:var(--good);font-weight:650}.wo-pg .ok svg{width:12px;height:12px;vertical-align:-1px}
+.wo-pg .warn{color:var(--warn);font-weight:650}
+.wo-pg .bad{color:var(--bad);font-weight:650}
+.wo-pg-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.wo-pg .wo-btn.sm{height:28px;padding:0 10px;font-size:12px;border-radius:8px}
+.wo-pg a.wo-btn{text-decoration:none}.wo-pg label.wo-btn{cursor:pointer}
+.wo-pg .wo-link{font-size:13.5px}
+@media (max-width:1180px){.wo-pg.four ol{grid-template-columns:repeat(2,minmax(0,1fr))}.wo-pg.four li:nth-child(3){border-left:0}.wo-pg.four li:nth-child(n+3){border-top:1px solid var(--line)}}
+@media (max-width:700px){.wo-pg ol,.wo-pg.four ol{grid-template-columns:minmax(0,1fr)}.wo-pg li{border-left:0!important;border-top:1px solid var(--line)}.wo-pg li:first-child{border-top:0}}
+@media print{.wo-pg{display:none}}
+/* What differs: the work order against the approved job */
+.wo-sheet{--warn:#a86a12;--good:#10935a;--bad:#c93434;--c-indigo:#5b5bf0}
+html[data-theme="dark"] .wo-sheet{--warn:#f5b84b;--good:#3ddc97;--bad:#ff6b6b;--c-indigo:#8f8dff}
+.wo-jc td small{display:block;color:var(--muted);font-size:11.5px;font-weight:500}
+.wo-jc td:nth-child(n+2),.wo-jc th:nth-child(n+2){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wo-jc td:first-child{width:auto}
+.wo-jc tr.changed td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.wo-jc tr.added td:first-child{box-shadow:inset 3px 0 0 var(--c-indigo)}
+.wo-jc tr.missing td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+.wo-jc td.up{color:var(--warn);font-weight:750}.wo-jc td.down{color:var(--good);font-weight:750}
+/* the bars start and end at the same place in every row */
+.wo-ov-row{grid-template-columns:112px minmax(40px,1fr) 30px}
+.wo-ov-row.sup{grid-template-columns:minmax(0,132px) minmax(36px,1fr) 124px}
+.wo-ov-card .wo-trend path{fill:var(--c-indigo);opacity:.45}
+.wo-ov-card .wo-trend .now path{opacity:1}
+/* the row's progress may take two lines in a narrow column — never cut */
+.wo-prog{white-space:normal;align-items:flex-start;overflow:visible;line-height:1.35}
+.wo-prog .wo-dots{margin-top:4px}
+
+/* ───────── 1C70 · the items: one row each, the Excel form's columns, the headings once ───────── */
+.wo-items.grid{container-type:inline-size;container-name:woitems;display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.wo-items.grid{--wo-cols:30px 92px minmax(200px,1fr) 66px 70px 88px 66px 62px 96px 100px 28px}
+.wo-items.grid>.wo-ihead,.wo-items.grid>.wo-item{display:grid!important;grid-template-columns:var(--wo-cols)!important;gap:6px;align-items:start}
+.wo-items.grid>.wo-ihead{padding:7px 8px;background:color-mix(in srgb,var(--c-indigo) 8%,var(--panel2));font-size:10.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.wo-items.grid>.wo-ihead .r{text-align:right}
+.wo-items.grid>.wo-item{padding:6px 8px!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.wo-items.grid>.wo-item:focus-within{background:color-mix(in srgb,var(--c-indigo) 5%,var(--panel))!important}
+.wo-items.grid .c-no{width:28px!important;height:28px!important;margin-top:3px;border-radius:8px!important;font-size:12px!important}
+html body #workOrderView:not(#w1):not(#w2) .wo-items.grid .wo-item textarea,html body #workOrderView:not(#w1):not(#w2) .wo-items.grid .wo-item input{min-height:34px!important;padding:6px 8px!important;font-size:13px!important}
+html body #workOrderView:not(#w1):not(#w2) .wo-items.grid .wo-item textarea{min-height:34px!important;resize:vertical;line-height:1.4!important}
+.wo-items.grid input.num{text-align:right;font-variant-numeric:tabular-nums}
+.wo-items.grid input::placeholder{color:transparent}
+.wo-items.grid textarea::placeholder{color:var(--faint)}
+.wo-items.grid .c-amt{align-self:center;text-align:right;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wo-items.grid .c-tools{flex-direction:column;align-self:start}
+.wo-items.grid .wo-line-tools button{width:26px;height:22px}
+.wo-items.grid .wo-line-tools{opacity:0}
+.wo-items.grid .wo-item:hover .wo-line-tools,.wo-items.grid .wo-line-tools:focus-within{opacity:1}
+@media (hover:none){.wo-items.grid .wo-line-tools{opacity:.7}}
+/* narrower: the description and the money on the first line, the codes under them */
+@container woitems (max-width:980px){
+ .wo-items.grid>.wo-ihead{display:none!important}
+ .wo-items.grid>.wo-item{grid-template-columns:28px repeat(4,minmax(0,1fr)) 28px!important;grid-template-areas:"no desc desc desc desc tools" ". uom qty price amt tools" ". code tax task proj tools";row-gap:6px}
+ .wo-items.grid .c-no{grid-area:no}.wo-items.grid .c-desc{grid-area:desc}.wo-items.grid .c-code{grid-area:code}.wo-items.grid .c-tax{grid-area:tax}.wo-items.grid .c-task{grid-area:task}
+ .wo-items.grid .c-proj{grid-area:proj}.wo-items.grid .c-uom{grid-area:uom}.wo-items.grid .c-qty{grid-area:qty}.wo-items.grid .c-price{grid-area:price}.wo-items.grid .c-amt{grid-area:amt}.wo-items.grid .c-tools{grid-area:tools}
+ .wo-items.grid input::placeholder{color:var(--faint)}
+ .wo-items.grid>.wo-item{padding:9px 8px!important}
+}
+@container woitems (max-width:520px){
+ .wo-items.grid>.wo-item{grid-template-columns:28px repeat(2,minmax(0,1fr)) 28px!important;grid-template-areas:"no desc desc tools" ". qty price tools" ". uom amt tools" ". code proj tools" ". tax task tools"}
+ .wo-items.grid .wo-line-tools{opacity:1}
+}
+@media print{.wo-items.grid .c-tools{display:none}}
+/* the line tools two by two (a row stays one line high), shown when the row is pointed at */
+.wo-items.grid{--wo-cols:30px 92px minmax(200px,1fr) 66px 70px 88px 66px 62px 96px 100px 50px}
+.wo-items.grid .wo-line-tools.c-tools{display:grid!important;grid-template-columns:repeat(2,23px);gap:2px;align-self:center;padding:0}
+.wo-items.grid .wo-line-tools button{width:23px!important;height:18px!important;border-radius:6px}
+.wo-items.grid .wo-line-tools button svg{width:12px;height:12px}
+html body #workOrderView:not(#w1):not(#w2) .wo-items.grid input::placeholder{color:transparent!important;opacity:0!important}
+@container woitems (max-width:980px){
+ .wo-items.grid>.wo-item{grid-template-columns:28px repeat(4,minmax(0,1fr)) 50px!important}
+ html body #workOrderView:not(#w1):not(#w2) .wo-items.grid input::placeholder{color:var(--faint)!important;opacity:1!important}
+ .wo-items.grid .wo-line-tools.c-tools{align-self:start}
+}
+@container woitems (max-width:520px){.wo-items.grid>.wo-item{grid-template-columns:28px repeat(2,minmax(0,1fr)) 50px!important}}
+/* a phone: the line tools in a row under the item, so the fields get the width */
+@container woitems (max-width:520px){
+ .wo-items.grid>.wo-item{grid-template-columns:28px repeat(2,minmax(0,1fr))!important;grid-template-areas:"no desc desc" ". qty price" ". uom amt" ". code proj" ". tax task" ". tools tools"}
+ .wo-items.grid .wo-line-tools.c-tools{grid-template-columns:repeat(4,34px);justify-content:end;opacity:1}
+ .wo-items.grid .wo-line-tools button{width:34px!important;height:30px!important}
+}

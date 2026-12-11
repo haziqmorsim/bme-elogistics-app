@@ -147,7 +147,7 @@ check('no request handler shadows a module name', not any(_clash.values()), _cla
 
 # ── the pages ──────────────────────────────────────────────────────────────────────────────
 idx = read('index.html')
-check('the review helper loads fresh; the master list panel is gone', bool(re.search(r'bm_review\.js\?v=1C5\d', idx)) and 'master_data_ui' not in idx
+check('the review helper loads fresh; the master list panel is gone', bool(re.search(r'bm_review\.js\?v=1C(?:5|6)\d', idx)) and 'master_data_ui' not in idx
       and not (WEB / 'master_data_ui.js').exists() and not (WEB / 'master_data_ui.css').exists())
 check('the journey toolbar is not on the Master List page', '#bmActiveFilters,.controlbar){display:none!important}' in read('bm_nav_1c50.css') and bool(re.search(r'bm_nav_1c50\.css\?v=1C(5[3-9]|6\d)', idx)))
 rv = read('request_view.js')
@@ -169,8 +169,8 @@ check('one review is enough: another reviewer only adds his own', '✓ Add my re
 adm = read('admin_accounts.js')
 check('User Management has the Review right as Yes / No', "review: 'Review records" in adm and "['edit', 'Yes — can mark as reviewed']" in adm)
 qwh = read('quotation_workbench.html')
-check('the quotation approval card: Review for anyone with the right', 'data-approval-role="review"' in qwh and bool(re.search(r'bm_review\.js\?v=1C5\d', qwh)))
-check('the invoice review page loads the review helper', bool(re.search(r'bm_review\.js\?v=1C5\d', read('invoice_verification.html'))))
+check('the quotation approval card: Review for anyone with the right', 'data-approval-role="review"' in qwh and bool(re.search(r'bm_review\.js\?v=1C(?:5|6)\d', qwh)))
+check('the invoice review page loads the review helper', bool(re.search(r'bm_review\.js\?v=1C(?:5|6)\d', read('invoice_verification.html'))))
 
 # ── the database part ─────────────────────────────────────────────────────────────────────────
 if os.environ.get('BM_V157A_DB_TESTS') == '1':

@@ -83,9 +83,9 @@ check('the map falls back to the flat land when terrain cannot be built', re.sea
 check('pillars, hexes and the origin stand on the terrain', 'st.hAt(c.p[0],c.p[1])' in ins and 'st.hAt(x,z)' in ins and 'oy=lift(o[0],o[1],0)' in ins)
 
 css, qh, qj, vh = read('web/bm_v1c_pages.css'), read('web/quotation_workbench.html'), read('web/quotation_workbench.js'), read('web/invoice_verification.html')
-check('Quotation and AI Verification share one page head', 'class="page-head bm-mhead"' in qh and '<span class="bm-mhead-eb">Quotation</span>' in qh
+check('Jobs and AI Verification share one page head', 'class="page-head bm-mhead"' in qh and '<span class="bm-mhead-eb">Jobs</span>' in qh
       and 'class="vx-top bm-mhead"' in vh and '<span class="bm-mhead-eb">AI Verification</span>' in vh and '.bm-mhead-eb::before' in css)
-check('Quotation carries the figure ribbon (quotations by status, one click filters)', 'id="quoteKpis"' in qh and 'function paintQuoteKpis()' in qj and 'paintQuoteKpis();' in qj)
+check('Jobs: the small overview replaces the count boxes (jobs by status, one click filters)', 'id="quoteKpis"' not in qh and 'id="jobDash"' in qh and 'function renderJobDash(' in qj and 'onStatus:' in qj)   # 1C69
 check('one card and figure-tile style on both pages', '.bm-ribbon>button::before' in css and '.vx-kpi::before{left:16px!important;top:0!important' in css
       and '.vx-flow-card .vx-node::before' in css)
 check('AI Verification keeps its inverted light mode, with neutral paper instead of a blue wash',

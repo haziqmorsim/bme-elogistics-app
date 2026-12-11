@@ -452,13 +452,25 @@ html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.prim
 html body .tr-app .tr-hero .tr-btn:not(.primary){background:color-mix(in srgb,var(--panel) 80%,transparent)!important}
 @media (max-width:820px){html body .tr-app .tr-kpi{min-width:0;padding:8px 10px!important}html body .tr-app .tr-kpi b{font-size:18px!important}html body .tr-app .tr-kpi span{white-space:normal}}
 
-/* 1C63b · the head: the title on the left, the numbers on the right, the buttons in one row under them */
-@media (min-width:981px){
- html body .tr-app .tr-hero{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"text nums" "btns btns";align-items:center;gap:16px 28px!important}
- html body .tr-app .tr-hero>div:first-child{grid-area:text;min-width:0}
- html body .tr-app .tr-hero{grid-template-areas:"text nums"!important}
- html body .tr-app .tr-hero-side{grid-area:nums;display:flex!important;align-items:center;gap:14px;justify-self:end}
- html body .tr-app .tr-kpi{flex:0 0 auto!important;min-width:128px}
+/* 1C69 · the head: title + New trip on the first line, the four numbers as an even strip under them — at every width
+   (1C63b put the numbers beside the title; with four numbers the title column was left one word wide) */
+html body .tr-app .tr-hero{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:16px!important}
+html body .tr-app .tr-hero-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;min-width:0}
+html body .tr-app .tr-hero-text{flex:1 1 420px;min-width:0;max-width:none}
+html body .tr-app .tr-hero-text p{max-width:640px}
+html body .tr-app .tr-hero-head>.tr-btn{flex:0 0 auto;align-self:center}
+html body .tr-app .tr-hero .tr-kpis{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px!important;width:100%}
+html body .tr-app .tr-hero .tr-kpi{min-width:0!important;flex:none!important}
+html body .tr-app .tr-hero .tr-kpi span{white-space:normal}
+@media (max-width:760px){
+ html body .tr-app .tr-hero{gap:10px!important}
+ html body .tr-app .tr-hero .tr-kpis{grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px!important}
+ html body .tr-app .tr-hero .tr-kpi{padding:8px 10px!important}
+ html body .tr-app .tr-hero .tr-kpi span{font-size:11px!important;line-height:1.25!important}
+ html body .tr-app .tr-hero-head{flex-wrap:nowrap;align-items:center}
+ html body .tr-app .tr-hero-text{flex:1 1 auto}
+ html body .tr-app .tr-hero-text p{display:none}   /* a phone keeps the head short: the title, New trip and the numbers */
+ html body .tr-app .tr-hero-head>.tr-btn{width:auto}
 }
 @media (max-width:820px){html body .tr-app:has(.tr-body.detail-open) .tr-hero{display:none!important}}
 
@@ -507,3 +519,14 @@ html[data-theme="dark"] .tr-link{color:var(--accent)}
 .tr-link:hover{text-decoration:underline}
 @media (max-width:1100px){.tr-chain ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.tr-chain ol{grid-template-columns:1fr}}
+/* 1C66 · five steps with the supplier's invoice: one row on a wide screen (the "also made for it" line keeps its own row) */
+@media (min-width:1101px){.tr-chain ol.tr-five{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.tr-chain ol.tr-five li>div{min-width:0}.tr-chain ol.tr-five .tr-btn{max-width:100%;padding-left:9px;padding-right:9px;gap:5px}.tr-chain ol.tr-five .tr-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* 1C69 · validity is a range: from … to */
+.tr-app .tr-validity small{font-weight:500;color:var(--muted);margin-left:4px}
+.tr-app .tr-vrange{display:flex!important;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.tr-app .tr-vrange input{flex:1 1 0;min-width:0}
+.tr-app .tr-vrange i{font-style:normal;font-weight:600}
+/* 1C70 · the chain's buttons are never cut ("Supplier r…", "Plan deliv…"): the label may take two lines in a narrow step */
+.tr-chain li .tr-btn{max-width:100%;height:auto!important;min-height:30px;padding:5px 10px!important;white-space:normal!important;text-align:left;line-height:1.25}
+.tr-chain li .tr-btn span{overflow:visible!important;text-overflow:clip!important;white-space:normal!important}

@@ -114,6 +114,7 @@ def _other_route_entry(row, got, fee, tonnage, length_ft, container, supplier, s
     description=str(row.get('description') or row.get('displayDescription') or '')
     if _mirror(seen,_trip_identity(row,vendor,date,value),row):return None
     entry={'id':str(row.get('id') or ''),'invoice':str(row.get('invoiceRef') or 'Not stated'),'date':date,'supplier':vendor,'fee':description,
+           'kind':'quote' if row.get('_quote') else 'invoice',   # 1C69: the by-km chart marks quotes and invoices apart
            'mappedAs':got.label,'net':round(value,2),'quantity':num(row.get('quantity')),'uom':str(row.get('uom') or ''),
            'origin':next((str(v) for v in (row.get('origin'),row.get('sourceFrom'),got.origin) if v),''),
            'destination':next((str(v) for v in (row.get('dest'),row.get('sourceTo'),got.destination) if v),''),
@@ -130,7 +131,7 @@ def _no_box(text):
     return _BOX_WORDS.sub(' ', str(text or ''))
 
 
-def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', length_ft='', container='', limit=25, saved=None):
+def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', length_ft='', container='', limit=25, saved=None, any_route=False):
     """Candidates split into strict and review, with no falsely asserted historical price equivalence.
 
     V1C·20: the fee is matched through the fee map (fee_map.py) — every name a fee goes by — and the route written in the
@@ -179,9 +180,12 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
         # 1C64d: every fee is compared on the SAME route only — the same "from" and the same "to" (two places in the same
         # town / port area count as one: Kuching Port = Kuching, Boilermech Subang = Port Klang). A port or document charge
         # for a shipment to Sibu is not compared with one to Kuching.
-        route_matches=route_complete and o_ok and d_ok
+        same_route=route_complete and o_ok and d_ok
+        # 1C67: "Any route" — the same supplier's same fee (same unit and box) on every route; each record says its route
+        route_matches=True if any_route else same_route
+        if any_route:trade_ok=True
         wrong_way=bool((row_to and not d_ok) or (row_from and not o_ok))
-        if route_complete and not route_matches and wrong_way:
+        if not any_route and route_complete and not route_matches and wrong_way:
             other_route+=1   # 1C26: another lane (e.g. to Surabaya when Kuching was asked) — not a rate for this route
             if relation=='same':
                 k=(str(row.get('supplier') or ''),'route');other_by[k]=other_by.get(k,0)+1
@@ -272,7 +276,7 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
                     'supplier':vendor,'fee':description,'mappedAs':got.label,'net':round(value,2),'quantity':qty,'uom':str(row.get('uom') or ''),
                     'unitRate':round(value/qty,2) if comparable else None,'source':source,'year':date[:4],
                     'auditEvidence':audit_state or ('Verification record' if evidence_trusted else 'Not independently verified'),
-                    'comparable':comparable,'routeMatches':bool(route_matches),'reason':why,'miss':miss,
+                    'comparable':comparable,'routeMatches':bool(route_matches),'sameRoute':bool(same_route),'reason':why,'miss':miss,
                     'unitKey':unit_r,'guideRate':round(value/qty,2) if miss=='unverified' and qty else None,
                     'origin':row_from,'destination':row_to,'container':observed_container,'tonnage':observed_t,'lengthFt':observed_ft,
                     'project':str(row.get('projectNo') or row.get('shipment') or ''),'evidenceTrusted':evidence_trusted,
@@ -286,7 +290,8 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
     review=[x for x in out if not x['comparable']][:limit]
     note=('No certified same-route ACTUAL rate available; reference records below are not directly comparable.' if not comparable else
           'Comparable rates require fee-level verification, exact route, same fee, UOM and equipment; other records are shown separately for review.')
-    if not route_complete:note='Fill Origin and Destination (or write the route in the fee name, e.g. “Transport BSB to Soon Hoe Packing”) to compare rates. '+note
+    if any_route:note='Any route: the same fee on every route, the route of each record shown — a longer or other lane can cost more. '+note
+    elif not route_complete:note='Fill Origin and Destination (or write the route in the fee name, e.g. “Transport BSB to Soon Hoe Packing”) to compare rates. '+note
     others=[o for o in others if o.get('perKm')]
     others.sort(key=lambda x:x['date'],reverse=True)
     if other_trade:note+=' %d record(s) of this fee at the same port were for %s shipments, not rates for this one.'%(
@@ -300,7 +305,7 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
     route_km={'km':rk.get('km'),'mode':rk.get('mode'),'label':rk.get('label') or rk.get('reason') or '',
               'legs':[{'mode':l.get('mode'),'km':l.get('km'),'from':fee_km.place(l.get('from')).split(',')[0],'to':fee_km.place(l.get('to')).split(',')[0]}
                       for l in (rk.get('legs') or [])]} if rk else None
-    return {'comparable':comparable,'review':review,'matchingCount':len(out),'otherRouteCount':other_route,'otherTradeCount':other_trade,'otherBy':[[v,c,n] for (v,c),n in other_by.items()],'otherRows':other_rows,'otherRoutes':others[:60],'routeKm':route_km,
+    return {'anyRoute':bool(any_route),'comparable':comparable,'review':review,'matchingCount':len(out),'otherRouteCount':other_route,'otherTradeCount':other_trade,'otherBy':[[v,c,n] for (v,c),n in other_by.items()],'otherRows':other_rows,'otherRoutes':others[:60],'routeKm':route_km,
             'scope':sc,'scopeLabel':price_scope.scope_label(sc),'unitAsked':price_scope.unit(uom,want,container) if sc!='TRANSPORT' else strict_uom(uom),
             'boxAsked':price_scope.asked_box(container,uom) if sc!='TRANSPORT' else container,'dg':bool(want.dg),
             'port':price_scope.port_area(route_o) if sc in ('ORIGIN','LANE') else price_scope.port_area(route_d) if sc=='DEST' else '',
@@ -313,7 +318,7 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
 def _slim(x):
     return {k: x.get(k) for k in ('invoice', 'date', 'supplier', 'fee', 'unitRate', 'uom', 'quantity', 'net', 'origin', 'destination',
                                   'project', 'source', 'auditEvidence', 'tonnage', 'lengthFt', 'container', 'guideRate', 'mappedAs',
-                                  'kind', 'quoteStatus', 'miss', 'evidenceTrusted')}
+                                  'kind', 'quoteStatus', 'miss', 'evidenceTrusted', 'sameRoute')}
 
 
 MISS_LABEL = {'unverified': 'not verified at fee level yet', 'route': 'another route', 'trade': 'another kind of trade (domestic vs export)',
@@ -379,7 +384,29 @@ def quote_rows(entries, exclude_doc=''):
     return out
 
 
-def batch(rows, *, origin, destination, lines, saved=None, limit_lines=40):
+def review_rows(entries):
+    """1C71: invoices checked in AI Verification and not posted to Journey yet (cost_history entries of source review —
+    a posted line is already in the ledger and is left out there) as ledger rows for query(), for the Analysis by km:
+    its "Last invoice" is then the same invoice as over time's. An approved line counts as verified evidence; a line still
+    being checked stays a guide only ("not verified at fee level yet")."""
+    out = []
+    for e in entries or ():
+        if e.get('source') != 'review' or e.get('excludedForLastPrice'):
+            continue
+        net = e.get('net')
+        if not isinstance(net, (int, float)) or net <= 0 or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(e.get('date') or '')):
+            continue
+        rid = str(e.get('id') or '')[1:].split(':')[0]
+        approved = str(e.get('status') or '').upper() == 'COO_APPROVED' and str(e.get('label') or '') == 'Verified invoice'
+        out.append({'id': e.get('id'), 'basis': 'ACTUAL', 'description': e.get('fee') or '', 'supplier': e.get('supplier') or '',
+                    'invoiceDate': e.get('date'), 'invoiceRef': e.get('ref') or 'Not stated', 'netRM': net, 'quantity': e.get('qty'),
+                    'uom': e.get('uom') or '', 'origin': e.get('origin') or '', 'dest': e.get('dest') or '', 'currency': 'MYR',
+                    'projectNo': e.get('project') or '', 'verificationId': rid if approved else '',
+                    'sourceDocument': 'Invoice check (approved)' if approved else 'Invoice check (not approved yet)'})
+    return out
+
+
+def batch(rows, *, origin, destination, lines, saved=None, limit_lines=40, any_route=False):
     """1C64 · Price change vs earlier invoices, for every fee line of a quotation at once.
 
     lines: [{key, fee, tonnage, lengthFt, container, suppliers: [{id, name, uom}]}]. For each line and supplier only the
@@ -417,7 +444,7 @@ def batch(rows, *, origin, destination, lines, saved=None, limit_lines=40):
             if uom.upper() not in cache:
                 cache[uom.upper()] = query(rows, fee=fee, origin=origin, destination=destination, supplier='', uom=uom,
                                            tonnage=str(ln.get('tonnage') or ''), length_ft=str(ln.get('lengthFt') or ''),
-                                           container=str(ln.get('container') or ''), limit=400, saved=saved)
+                                           container=str(ln.get('container') or ''), limit=400, saved=saved, any_route=any_route)
             q = cache[uom.upper()]
             if 'mapping' not in res:
                 f = fee_map.classify(fee)
@@ -448,10 +475,10 @@ def batch(rows, *, origin, destination, lines, saved=None, limit_lines=40):
             unit_asked = q.get('unitAsked') or ''
             if not unit_asked:
                 why = 'The unit of this rate cannot be told — write it (per container, per B/L, per CBM …)'
-            elif not q.get('scope') or not (q.get('route') or {}).get('origin') or not (q.get('route') or {}).get('destination'):
+            elif not any_route and (not q.get('scope') or not (q.get('route') or {}).get('origin') or not (q.get('route') or {}).get('destination')):
                 why = 'Fill Origin and Destination to compare'
             elif not strict and not guides:
-                why = ('No earlier invoice or quotation of %s for this' % name) if name else 'No earlier price of this supplier'
+                why = (('No earlier invoice or quotation of %s for this fee' % name) if name else 'No earlier price of this supplier') + ('' if any_route else ' on this route')
             else:
                 why = ''
             res['suppliers'][str(s.get('id') or '')] = {
@@ -460,6 +487,6 @@ def batch(rows, *, origin, destination, lines, saved=None, limit_lines=40):
                 'guideOwn': [_slim(x) for x in guides[:3]], 'details': [_slim(x) for x in records[:30]] + away, 'detailsCount': len(records) + len(away),
                 'onRecord': _on_record(q, is_mine), 'why': why}
         out[key] = res
-    return {'lines': out, 'basis': 'Each supplier is compared with its own earlier prices only: its fee-level verified invoices and its '
+    return {'lines': out, 'anyRoute': bool(any_route), 'basis': ('Any route: each supplier against its own earlier prices of the same fee on every route (the route of each is shown). ' if any_route else '') + 'Each supplier is compared with its own earlier prices only: its fee-level verified invoices and its '
                                    'earlier quotations of the same fee, with the places the price depends on, the same unit and the same '
                                    'box. Its invoices that are not verified yet are a guide only. Another supplier\'s price is never used.'}

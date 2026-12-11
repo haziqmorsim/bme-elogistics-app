@@ -738,6 +738,7 @@ def search(entries, *, fee, origin='', destination='', equipment='', supplier=''
                                   'unitRate', 'ref', 'project', 'doRef', 'status', 'feeScore', 'routeScore', 'matched')}
         item['equipment'] = equipment_label(e['equipment'])
         item['unitRate'] = round(e['unitRate'], 2) if e.get('unitRate') is not None else None
+        item['id'] = str(e.get('id') or '')          # 1C71: where the price came from (Q<job>:…, R<invoice check>:…, J<record>) — the Analysis card opens it
         results.append(item)
     return {
         'criteria': {'fee': fee, 'feeFamily': _fee_family(fee) or 'GENERAL', 'feeWords': fee_words(fee), 'origin': origin,

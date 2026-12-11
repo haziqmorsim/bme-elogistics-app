@@ -168,17 +168,24 @@ function inWhen(x){const k=state.when||'any';if(k==='any')return true;const d=St
  if(k==='month')return d.slice(0,7)===today.slice(0,7);
  if(k==='30'){const m=new Date(now);m.setDate(now.getDate()-30);return d>=iso(m)}
  return true}
+// 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last week" …
+const dlRec=x=>({origin:x.from||'',destination:x.to||'',date:String(x.date||x.createdAt||'').slice(0,10),
+  text:[x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status]});
+let SSD={P:null,back:0};
 function visibleRows(){const q=state.filter.toLowerCase().trim(),g=state.group||'all',words=q?q.split(/\s+/):[];
- return sorted(state.list.filter(x=>inGroup(x,g)&&inWhen(x)&&(!words.length||(t=>words.every(w=>t.includes(w)))([x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status].join(' ').toLowerCase()))))}
+ const base=state.list.filter(x=>inGroup(x,g)&&inWhen(x));SSD={P:null,back:0};
+ if(q&&window.BMSmartSearch){const r=window.BMSmartSearch.filter(base,state.filter,dlRec,{own:'delivery'});SSD={P:r.P,back:r.back};return sorted(r.rows)}
+ return sorted(base.filter(x=>(!words.length||(t=>words.every(w=>t.includes(w)))([x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status].join(' ').toLowerCase()))))}
 function paintList(){
  const g=state.group||'all';
  const rows=visibleRows();
  const count=k=>state.list.filter(x=>inGroup(x,k)&&inWhen(x)).length;
  app.innerHTML=top()+stats()+`<section class="dl-panel dl-listpanel"><div class="dl-tools">
-  <label class="dl-search">${I.search}<span class="sr">Search</span><input type="search" id="dlSearch" value="${esc(state.filter)}" placeholder="Search DL no., DO, project, plate, haulier, place" autocomplete="off"></label>
+  <label class="dl-search">${I.search}<span class="sr">Search</span><input type="search" id="dlSearch" value="${esc(state.filter)}" placeholder="DL no., DO, plate, haulier, or “subang to sibu”…" autocomplete="off"></label>
   <div class="dl-seg" role="tablist" aria-label="Show">${GROUPS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${g===k}" data-group="${k}">${l}<em>${count(k)}</em></button>`).join('')}</div>
   <div class="dl-tools-end"><label class="dl-sort dl-when"><span class="sr">Date</span><select id="dlWhen">${WHENS.map(([k,l])=>`<option value="${k}"${(state.when||'any')===k?' selected':''}>${l}</option>`).join('')}</select></label><label class="dl-sort"><span class="sr">Sort</span><select id="dlSort">${SORTS.map(([k,l])=>`<option value="${k}"${(state.sort||'new')===k?' selected':''}>${l}</option>`).join('')}</select></label>
   <button type="button" class="dl-icon-btn" data-act="csv" title="Download this list (CSV, opens in Excel)" aria-label="Download this list as CSV"${rows.length?'':' disabled'}>${I.down}</button></div></div>
+  ${window.BMSmartSearch&&SSD.P?window.BMSmartSearch.chips(SSD.P,SSD.back):''}
   ${rows.length?`<div class="dl-table" role="table" aria-label="Deliveries"><div class="dl-row dl-row-head" role="row"><span role="columnheader">Delivery</span><span role="columnheader">Route</span><span role="columnheader">Vehicle</span><span role="columnheader">References</span><span role="columnheader">Photos</span><span role="columnheader">Status</span><span role="columnheader">Last change</span><span role="columnheader" class="c-act-h">Actions</span></div>${rows.map(card).join('')}</div>
    <p class="dl-foot">${rows.length} of ${state.list.length} deliver${state.list.length===1?'y':'ies'}${state.filter?` · matching “${esc(state.filter)}”`:''}${(state.when||'any')!=='any'?` · ${esc((WHENS.find(w=>w[0]===state.when)||[])[1]||'')}`:''}</p>`
    :`<div class="dl-emptybox">${I.truck}<b>${state.list.length?'No delivery matches':'No deliveries yet'}</b><span>${state.list.length?'Try another word, another date, or show all.':'Start one when a lorry is booked — here, or with “Delivery & photos” on a Work Order or a Request.'}</span>${state.list.length?'':`<button type="button" class="dl-btn dl-primary" data-act="new">${I.plus}New delivery</button>`}</div>`}</section>`;
@@ -427,10 +434,10 @@ async function open(id){
   try{history.replaceState(null,'','#delivery/'+id)}catch(_){}}
  catch(e){toast(e.message,true)}
 }
-async function loadLinks(){
- if(state.trips.length&&state.orders.length)return;
+async function loadLinks(force){
+ if(!force&&state.trips.length&&state.orders.length)return;
  try{const [t,o]=await Promise.all([api('/api/quotation-trips').catch(()=>({trips:[]})),api('/api/quotation-workorders').catch(()=>({orders:[]}))]);
-  state.trips=t.trips||[];state.orders=o.orders||[];fillLists();if(jobsEd&&state.cur){const wt=woTotal(state.cur);jobsEd.set({amount:wt?wt.amount:null})}}catch(_){}
+  state.trips=t.trips||[];state.orders=o.orders||[];fillLists();if(state.cur)paintBanners();if(jobsEd&&state.cur){const wt=woTotal(state.cur);jobsEd.set({amount:wt?wt.amount:null})}}catch(_){}
 }
 function fillLists(){const dl=$('#dlTripList',app),wl=$('#dlWoList',app);
  if(dl&&state.trips.length)dl.innerHTML=state.trips.slice(0,300).map(x=>`<option value="${esc(tripLabel(x))}">`).join('');
@@ -1150,9 +1157,34 @@ async function go(msg){
  if(match){open(match.id);return}
  const b=blank();
  if(msg.woNo){const w=state.orders.find(x=>x.woNo===msg.woNo)||{};b.links={woNo:msg.woNo,woId:w.id||'',projectNo:(w.projects||[])[0]||''};b.vehicle={haulier:w.supplier||''}}
- if(msg.tripId){const t=state.trips.find(x=>x.id===msg.tripId);if(t){b.links=Object.assign(b.links,{tripId:t.id,tripLabel:tripLabel(t),projectNo:t.project||''});b.from=t.origin||'';b.to=t.destination||'';b.ordered=tripOrdered(t);if((t.stops||[]).length)b.stops=t.stops.map(x=>Object.assign({},x));if((t.jobs||[]).length>1){b.jobs=t.jobs.map(x=>Object.assign({},x));b.split=t.split||'auto'}if(t.originGeo&&t.destinationGeo){b.fromGeo=t.originGeo;b.toGeo=t.destinationGeo;b.route=t.route||null}}}
+ if(msg.tripId){const t=state.trips.find(x=>x.id===msg.tripId);if(t)applyTrip(b,t)}
  state.cur=b;state.tab='details';paintEditor();
+ if(msg.woNo&&!msg.tripId)fillFromWo(b,msg.woNo).catch(()=>{});
 }
+function applyTrip(b,t){b.links=Object.assign(b.links||{},{tripId:t.id,tripLabel:tripLabel(t),projectNo:(b.links||{}).projectNo||t.project||''});b.from=t.origin||'';b.to=t.destination||'';b.ordered=tripOrdered(t);if((t.stops||[]).length)b.stops=t.stops.map(x=>Object.assign({},x));if((t.jobs||[]).length>1){b.jobs=t.jobs.map(x=>Object.assign({},x));b.split=t.split||'auto'}if(t.originGeo&&t.destinationGeo){b.fromGeo=t.originGeo;b.toGeo=t.destinationGeo;b.route=t.route||null}}
+// 1C66: a delivery planned from a work order takes the route, cargo and request of the quotation the work order was made
+// from (and its delivery date when it is a date) — only into what is still empty, and only while nothing was typed
+async function fillFromWo(b,woNo){
+ let w=state.orders.find(x=>x.woNo===woNo);
+ if(!w){await loadLinks(true);w=state.orders.find(x=>x.woNo===woNo);      // a work order made after this page read the list
+  if(w&&state.cur===b){b.links=Object.assign({},b.links,{woId:w.id,projectNo:b.links.projectNo||(w.projects||[])[0]||''});b.vehicle=Object.assign({},b.vehicle,{haulier:(b.vehicle||{}).haulier||w.supplier||''})}}
+ if(!w||!w.id)return;
+ const full=(await api('/api/quotation-workorders/'+encodeURIComponent(w.id))).order||{};
+ const src=full.source||{},h=full.header||{},got=[];
+ let q=null;if(src.kind==='quotation'&&src.id){try{q=(await api('/api/quotation-board/'+encodeURIComponent(src.id))).quotation}catch(_){q=null}}
+ if(state.cur!==b||state.dirty)return;
+ const m=(q&&q.meta)||{};
+ const t=m.tripId&&state.trips.find(x=>x.id===m.tripId);
+ if(t){applyTrip(b,t);got.push('the request '+tripLabel(t))}
+ else if(q){if(!b.from&&m.origin){b.from=m.origin;if(m.originGeo)b.fromGeo=m.originGeo}if(!b.to&&m.destination){b.to=m.destination;if(m.destinationGeo)b.toGeo=m.destinationGeo}
+  if(b.fromGeo&&b.toGeo&&m.route&&m.route.km)b.route=m.route;if(!(b.stops||[]).length&&(m.stops||[]).length)b.stops=m.stops.map(x=>Object.assign({},x));if(b.from||b.to)got.push('the route')}
+ if(q&&!b.cargo&&m.cargo){b.cargo=String(m.cargo).slice(0,300);got.push('the cargo')}
+ const dd=String(h.deliveryDate||'').trim(),iso=/^\d{4}-\d{2}-\d{2}$/.test(dd)?dd:(x=>x?`${x[3]}-${x[2].padStart(2,'0')}-${x[1].padStart(2,'0')}`:'')(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(dd));
+ if(iso&&!isNaN(new Date(iso+'T00:00:00'))){b.date=iso;got.push('the delivery date')}
+ if(!b.links.projectNo&&(m.projectNo||m.project))b.links.projectNo=m.projectNo||m.project;
+ if(!got.length)return;
+ paintEditor();if(b.fromGeo&&b.toGeo&&!b.route)try{updateRoute()}catch(_){}
+ toast(`Filled from ${esc(w.woNo)}${q?' / '+esc(q.quotationNumber||''):''}: ${got.join(', ')}. Check and save.`)}
 // 1C63: what this page shows, for the chat (Ollie) — the delivery that is open, or the list as filtered
 function context(){
  const d=state.cur;

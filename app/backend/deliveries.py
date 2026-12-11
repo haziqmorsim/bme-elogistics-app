@@ -972,6 +972,34 @@ def ai_read(dl_id, photo_id, actor, auto=False):
 
 
 # ── for AI Verification: the delivery that proves a transport fee ───────────────────────────────────────────────
+_REF_IDX = {'stamp': None, 'rows': []}
+
+
+def ref_index():
+    """1C67: the references of every delivery (number, DO numbers, plate, work order) — read again only when a delivery
+    was added or changed (one tiny stamp query), not on every invoice scan (Supabase egress). 1C70: with its status,
+    date and proof-of-delivery photo too — the Work Orders page shows each work order's lorry from here, not by reading
+    every delivery again each time it opens."""
+    st = stamp()['stamp']
+    if _REF_IDX['stamp'] != st:
+        with _conn() as c:
+            raws = c.execute('SELECT payload FROM bm_deliveries ORDER BY updated_at DESC LIMIT 2000').fetchall()
+        rows = []
+        for (raw,) in raws:
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                continue
+            L = d.get('links') or {}
+            rows.append({'id': d.get('id'), 'no': d.get('no') or '', 'plate': (d.get('vehicle') or {}).get('plate') or '',
+                         'doNos': [x for x in [L.get('doNo'), *[j.get('doNo') for j in d.get('jobs') or [] if isinstance(j, dict)]] if x],
+                         'woNo': L.get('woNo') or '', 'woId': L.get('woId') or '',
+                         'status': d.get('status') or 'Planned', 'date': d.get('date') or '',
+                         'pod': any(isinstance(x, dict) and x.get('step') == 'pod' for x in d.get('photos') or []), 'photos': len(d.get('photos') or [])})
+        _REF_IDX.update(stamp=st, rows=rows)
+    return _REF_IDX['rows']
+
+
 def find_for_refs(text):
     """Deliveries whose DO number, plate, project or delivery number appears in the text of a fee line."""
     words = {re.sub(r'[^A-Z0-9]', '', w) for w in re.split(r'[\s,;/·]+', str(text or '').upper())}
@@ -979,21 +1007,23 @@ def find_for_refs(text):
     if not words:
         return []
     out = []
-    with _conn() as c:
-        rows = c.execute('SELECT payload FROM bm_deliveries ORDER BY updated_at DESC LIMIT 2000').fetchall()
-    for (raw,) in rows:
-        d = json.loads(raw)
-        keys = {re.sub(r'[^A-Z0-9]', '', str(x or '').upper()) for x in (
-            (d.get('links') or {}).get('doNo'), (d.get('vehicle') or {}).get('plate'), d.get('no'),
-            *[j.get('doNo') for j in d.get('jobs') or []])}      # 1C64: the DO of every job on the lorry
+    hits = []
+    for r in ref_index():
+        keys = {re.sub(r'[^A-Z0-9]', '', str(x or '').upper()) for x in (r['plate'], r['no'], *r['doNos'])}   # 1C64: every job's DO
         keys.discard('')
         if keys & words:
-            s = _summary(d)
-            s['podPhotos'] = [{'id': p['id'], 'type': p['type'], 'name': p.get('name') or '', 'step': p['step']}
-                              for p in d.get('photos') or [] if p.get('step') in ('pod', 'arrival', 'unload', 'docs') or str(p.get('step')).startswith('sp_')]
-            names = {x['key']: x['label'] for x in steps_of(d)}
-            s['stepNotes'] = {names.get(k, k): v.get('text') for k, v in (d.get('stepNotes') or {}).items() if isinstance(v, dict) and v.get('text')}
-            out.append(s)
+            hits.append(r['id'])
+    for dl_id in hits[:10]:
+        try:
+            d = get(dl_id)
+        except KeyError:
+            continue
+        s = _summary(d)
+        s['podPhotos'] = [{'id': p['id'], 'type': p['type'], 'name': p.get('name') or '', 'step': p['step']}
+                          for p in d.get('photos') or [] if p.get('step') in ('pod', 'arrival', 'unload', 'docs') or str(p.get('step')).startswith('sp_')]
+        names = {x['key']: x['label'] for x in steps_of(d)}
+        s['stepNotes'] = {names.get(k, k): v.get('text') for k, v in (d.get('stepNotes') or {}).items() if isinstance(v, dict) and v.get('text')}
+        out.append(s)
     return out[:10]
 
 

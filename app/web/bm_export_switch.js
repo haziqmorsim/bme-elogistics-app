@@ -9,9 +9,9 @@
   const OWN={workorder:['↓ Export work orders','The work orders in the list (its filter and search), as a CSV for Excel',()=>window.BMWorkOrders],
              request:['↓ Export trips','The trips in the list (its filter, search and order), as a CSV for Excel',()=>window.BMTripRequests],
              delivery:['↓ Export deliveries','The deliveries in the list (its filter, search and order), as a CSV for Excel',()=>window.BMDeliveries],
-             quotation:['↓ Export quotations','The quotations in the list (its search and status), as a CSV for Excel',()=>{
+             quotation:['↓ Export jobs','The jobs in the list (its search and status), as a CSV for Excel',()=>{
                try{const f=document.getElementById('quotationFrame');const lib=f&&f.contentWindow&&f.contentWindow.BMQuotationLibrary;
-                 return lib&&{exportCsv(){const r=lib.exportCsv()||{};if(typeof window.toast==='function')window.toast(r.count?r.count+' quotation'+(r.count===1?'':'s')+' exported':'No quotation to export')}}}
+                 return lib&&{exportCsv(){const r=lib.exportCsv()||{};if(typeof window.toast==='function')window.toast(r.count?r.count+' job'+(r.count===1?'':'s')+' exported':'No job to export')}}}
                catch(_){return null}}]};
   const TABLE=new Set(['journey','insights','table','land']);
   const view=()=>(document.body&&document.body.dataset.bmView)||'journey';

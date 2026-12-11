@@ -29,11 +29,44 @@ def tokens(v):return set(normalized(v).split())
 SUPPLIER_LEGAL_ALIASES={
     'CLS': {'COMPLETE LOGISTIC SPECIALISTS SDN BHD','COMPLETE LOGISTIC SPECIALISTS'},
 }
+# 1C66: company names are compared as company names, not with the fee-word rules ("Sample Freight" and "CNC Freight
+# Services" are two companies; "FM GLOBAL" is "FM GLOBAL LOGISTICS (M) SDN BHD"; "S4MPLE FRE1GHT" is OCR for "SAMPLE FREIGHT")
+_CO_LEGAL={'SDN','BHD','BERHAD','PTE','LTD','LIMITED','CO','COMPANY','CORP','CORPORATION','INC','LLC','PLC','M','MSIA','MALAYSIA','TBK','PT'}
+_CO_TRADE={'SERVICES','SERVICE','SVCS','LOGISTIC','LOGISTICS','FREIGHT','FORWARDING','FORWARDER','FORWARDERS','TRANSPORT','TRANSPORTATION',
+           'SHIPPING','HAULAGE','HAULIER','AGENCY','AGENCIES','ENTERPRISE','ENTERPRISES','TRADING','AND','THE','OF','INTERNATIONAL','INTL','SOLUTIONS','GROUP'}
+_OCR_FIX=str.maketrans({'4':'A','1':'I','0':'O','5':'S','8':'B','3':'E','7':'T','6':'G','|':'I'})
+def _co_tokens(v):
+    out=[]
+    for t in normalized(str(v or '').replace('&',' AND ')).split():
+        if re.search(r'[A-Z]',t) and re.search(r'\d',t) and sum(ch.isdigit() for ch in t)*2<len(t):t=t.translate(_OCR_FIX)   # S4MPLE → SAMPLE
+        out.append(t)
+    return out
+def _company_parts(v):
+    toks=[t for t in _co_tokens(v) if t not in _CO_LEGAL]
+    return toks,[t for t in toks if t not in _CO_TRADE]
 def supplier_name_matches(ocr_name,quote_name):
     a,b=normalized(ocr_name),normalized(quote_name)
     if not a or not b:return False
     if a==b or a in SUPPLIER_LEGAL_ALIASES.get(b,set()) or b in SUPPLIER_LEGAL_ALIASES.get(a,set()):return True
-    return match_score(ocr_name,quote_name)>=.45
+    (fa,da),(fb,db_)=_company_parts(ocr_name),_company_parts(quote_name)
+    if not fa or not fb:return False
+    if ' '.join(fa)==' '.join(fb):return True
+    # a short name that is the initials of the other ("CLS" = Complete Logistic Specialists)
+    for short,full in ((fa,fb),(fb,fa)):
+        if len(short)==1 and 2<=len(short[0])<=5 and len(full)>=2 and ''.join(t[0] for t in full)==short[0]:return True
+    if not da or not db_:   # nothing but trade words ("Freight Services"): the whole name must agree
+        return difflib.SequenceMatcher(None,' '.join(fa),' '.join(fb)).ratio()>=.92
+    sa,sb=set(da),set(db_)
+    small,big=(sa,sb) if len(sa)<=len(sb) else (sb,sa)
+    if small<=big and len(''.join(small))>=3:return True          # "VANGUARD" ⊂ "VANGUARD LOGISTICS SERVICES"
+    shared=sa&sb
+    if shared and max(len(t) for t in shared)>=3 and len(shared)/len(sa|sb)>=.5:return True
+    return difflib.SequenceMatcher(None,' '.join(da),' '.join(db_)).ratio()>=.86     # one or two letters misread
+def supplier_name_similarity(ocr_name,quote_name):
+    """0..1, for ranking only: how alike the distinctive words of two company names are (0 when none is shared)."""
+    (fa,da),(fb,db_)=_company_parts(ocr_name),_company_parts(quote_name)
+    if not da or not db_:return 0.0
+    return round(difflib.SequenceMatcher(None,' '.join(da),' '.join(db_)).ratio(),3)
 
 # Fee aliases, not price approvals. Preserve distinct charge families.
 FEE_STOPWORDS={'FEE','FEES','CHARGE','CHARGES','CHARGER','CHARGERS','COST','COSTS','SERVICE','SERVICES','THE','OF','FOR','AND','PER','UNIT','BY','RM','MYR'}
@@ -557,8 +590,8 @@ def _supplier_name_score(ocr_name, short, quote_name):
     if not quote_name:return 0.0
     qn=normalized(quote_name);qt=set(qn.split())
     if short and normalized(short) and (normalized(short)==qn or set(normalized(short).split())<=qt):return 1.0
-    if supplier_name_matches(ocr_name,quote_name):return max(.8,min(1.0,match_score(ocr_name,quote_name)))
-    return min(.6,match_score(ocr_name,quote_name))
+    if supplier_name_matches(ocr_name,quote_name):return 1.0 if normalized(ocr_name)==qn else max(.8,supplier_name_similarity(ocr_name,quote_name))
+    return min(.6,supplier_name_similarity(ocr_name,quote_name)*.6)
 
 def quotation_index():
     """Every quotation as a compact entry: number, project and each supplier's quoted rows (description, rate, qty, total).
@@ -574,11 +607,12 @@ def quotation_index():
             index.append({'id':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','updatedAt':doc.get('updatedAt') or '',
                 'label':' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title'))),
                 'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
+                'finalized':quotation_board.current_status(doc)=='Finalized','winner':doc.get('selectedSupplierId') or '',   # 1C66
                 'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None]}
                              for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
         return index
     with db.connect(DB,timeout=15) as conn:
-        return snapshots.cached(conn,'quotation_suggest_index',
+        return snapshots.cached(conn,'quotation_suggest_index_1c66',
             "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
 
 def suggest_quotations(invoice):
@@ -597,19 +631,28 @@ def suggest_quotations(invoice):
                       'uom':clean(f.get('uom'),30),'tonnage':clean(f.get('tonnage'),30),'container':clean(f.get('container'),60),'lengthFt':clean(f.get('lengthFt'),30),
                       'tripDetails':f.get('tripDetails') is True,'origin':clean(f.get('origin'),200),'dest':clean(f.get('dest'),200)})
     docs=quotation_index()
+    linked=work_links(invoice)                 # 1C66: work orders and deliveries printed on the invoice → (quotation, supplier)
     out=[]
     for doc in docs:
         label=doc['label']
         project_hit=bool(projects and any(p in normalized(label).split() or p in normalized(label) for p in projects))
         for sup in doc['suppliers']:
+            # 1C66: a finalized quotation can only be checked against the supplier that was approved on it
+            if doc.get('finalized') and doc.get('winner') and doc['winner']!=sup['id']:continue
             ns=_supplier_name_score(name,short,sup.get('name'))
             rows=sup['rows']
             fee_hits=len(proposed_matches(lines,rows)) if lines and rows else 0
             amount_hits=sum(1 for l in lines if l['netRM'] and any(money_equal(l['netRM'],q['total']) for q in rows))
             cover=fee_hits/len(lines) if lines else 0
             score=.45*ns+.35*cover+.12*(1 if project_hit else 0)+.08*(amount_hits/len(lines) if lines else 0)
-            if ns<.5 and fee_hits<2:continue
+            link=linked.get((doc.get('id'),sup['id']))
+            approved=bool(doc.get('finalized') and doc.get('winner')==sup['id'])
+            if link:score+=.4
+            if approved:score+=.08
+            if ns<.5 and fee_hits<2 and not link:continue
             reasons=[]
+            if link:reasons.append(link)
+            if approved:reasons.append('This supplier was approved on this quotation')
             if ns>=.8:reasons.append('Supplier name matches the printed issuer')
             elif ns>=.5:reasons.append('Supplier name is similar to the printed issuer')
             if project_hit:reasons.append('Project number on the invoice matches this quotation')
@@ -617,11 +660,86 @@ def suggest_quotations(invoice):
             if amount_hits:reasons.append(f'{amount_hits} amount(s) equal a quoted total')
             out.append({'quotationId':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','project':doc.get('project') or '',
                         'supplierId':sup['id'],'supplierName':sup.get('name') or '','score':round(score,3),'feeMatches':fee_hits,'feeCount':len(lines),
-                        'nameScore':round(ns,2),'projectMatch':project_hit,'reasons':reasons,'updatedAt':doc.get('updatedAt') or ''})
+                        'nameScore':round(ns,2),'projectMatch':project_hit,'reasons':reasons,'updatedAt':doc.get('updatedAt') or '',
+                        'workLink':bool(link),'approved':approved})
     out.sort(key=lambda c:(-c['score'],-c['feeMatches'],str(c['updatedAt'])),reverse=False)
     top=out[0] if out else None
-    confident=bool(top and top['score']>=.55 and top['nameScore']>=.5 and (len(out)==1 or top['score']-out[1]['score']>=.12))
-    return {'candidates':out[:6],'confident':confident}
+    confident=bool(top and top['score']>=.55 and (top['nameScore']>=.5 or top['workLink']) and (len(out)==1 or top['score']-out[1]['score']>=.12))
+    dup=[]
+    try:   # under the printed name, and under the supplier it was matched to (a misread name is still the same supplier)
+        names=[n for n in (name,short,top['supplierName'] if confident else '') if n]
+        for n in names or ['']:
+            dup+=[d for d in duplicates(invoice.get('invoiceRef'),n) if d['id'] not in {x['id'] for x in dup}]
+    except Exception:dup=[]
+    return {'candidates':out[:6],'confident':confident,'duplicates':dup}
+
+_WO_RX=re.compile(r'\bWO\s*-?\s*\d{2}\s*-\s*\d{3,6}\b',re.I)
+def _key(v):return re.sub(r'[^A-Z0-9]','',str(v or '').upper())
+
+def work_links(invoice):
+    """1C66: the work orders (our PO numbers) and deliveries (DO, lorry plate, DL number) named on the invoice, each
+    traced to the quotation and supplier the work order was made from: {(quotationId, supplierId): reason}.
+    Read only. A DO or plate only counts when it is on a fee row or a printed reference line, not anywhere on the page."""
+    texts=[str(x or '') for x in (invoice.get('printedRefs') or [])[:20]]
+    texts.append(str(invoice.get('invoiceRef') or ''))
+    for f in (invoice.get('fees') or [])[:80]:
+        if isinstance(f,dict):texts+= [str(f.get('description') or ''),str(f.get('deliveryOrderRefs') or '')]
+    blob=' '.join(texts)[:20000]
+    lines_c=[_key(t) for t in texts if t]           # each reference line without spaces: "ABC 1234" → ABC1234
+    words={_key(w) for w in re.split(r'[\s,;:/·()\[\]#]+',blob.upper())}
+    words={w for w in words if len(w)>=4}
+    wos={_key(m.group(0)) for m in _WO_RX.finditer(blob)}
+    if not words and not wos:return {}
+    out={}
+    try:
+        import workorders
+        orders=workorders.list_orders()
+    except Exception:
+        return {}
+    by_no={}
+    for o in orders:
+        src=o.get('source') or {}
+        if src.get('kind')=='quotation' and src.get('id') and o.get('status')!='Cancelled':by_no[_key(o.get('woNo'))]=(src['id'],src.get('supplierId') or '',o.get('woNo'))
+    for k,(qid,sid,no) in by_no.items():
+        if k and (k in wos or k in words) and sid:out.setdefault((qid,sid),'Work order %s (our PO, made from this quotation for this supplier) is printed on the invoice'%no)
+    try:
+        import deliveries
+        rows=deliveries.ref_index()      # 1C67: kept in the server until a delivery changes
+    except Exception:
+        rows=[]
+    for r in rows:
+        wo=by_no.get(_key(r.get('woNo')))
+        if not wo:continue
+        def seen(v):
+            k=_key(v)
+            if len(k)<4:return False
+            if k in words:return True
+            # spaced out on the invoice ("ABC 1234", "DO 7788 1"): only a mix of letters and digits, long enough not to be a number
+            return len(k)>=6 and re.search(r'[A-Z]',k) and re.search(r'\d',k) and any(k in l for l in lines_c)
+        hit=[('DO',x) for x in r.get('doNos') or [] if seen(x)]
+        if seen(r.get('plate')):hit.append(('lorry',r.get('plate')))
+        if _key(r.get('no')) and _key(r.get('no')) in words:hit.append(('delivery',r.get('no')))
+        if hit:
+            what,val=hit[0]
+            out.setdefault((wo[0],wo[1]),'%s %s on the invoice is delivery %s of work order %s, made from this quotation'%(what,val,r.get('no') or '',wo[2]))
+    return out
+
+def duplicates(invoice_ref,supplier_name,exclude=None):
+    """1C66: the same invoice number from the same supplier already being checked (under any quotation) — paid twice otherwise."""
+    ref=_key(invoice_ref)
+    if len(ref)<3:return []
+    out=[]
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=2000)]
+    for (raw,) in rows:
+        r=json.loads(raw)
+        if r.get('id')==exclude or _key(r.get('invoiceRef'))!=ref:continue
+        names=[r.get('supplier'),r.get('supplierOCRName')]
+        if supplier_name and not any(n and (supplier_name_matches(supplier_name,n) or normalized(n)==normalized(supplier_name)) for n in names):continue
+        out.append({'id':r.get('id'),'invoiceRef':r.get('invoiceRef'),'quotationNumber':r.get('quotationNumber') or '','supplier':r.get('supplier') or '',
+                    'stage':_stage(r),'createdAt':r.get('createdAt') or '','createdBy':r.get('createdBy') or ''})
+    return out[:5]
 
 def _quote(conn,quote_id):
     row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(quote_id,)).fetchone()
@@ -697,6 +815,18 @@ def create(data,actor):
             raise ValueError('OCR supplier differs from quotation supplier. Explain the mismatch.')
         existing=conn.execute('SELECT id FROM bm_invoice_verifications WHERE lower(invoice_ref)=lower(?) AND quote_id=? AND supplier_id=?',(ref,quote_id,supplier_id)).fetchone()
         if existing:raise ValueError('Invoice already in verification for this quotation and supplier')
+    # 1C66: the same invoice number of the same supplier under another quotation is stopped (it would be paid twice),
+    # unless the person says it is a different invoice that happens to have the same number
+    if data.get('duplicateOk') is not True:
+        dup=duplicates(ref,supplier.get('name'))
+        if dup:
+            d=dup[0]
+            raise ValueError('Invoice %s of %s is already being checked under %s (%s, added by %s). Open that review, or tick "This is a different invoice with the same number".'
+                             %(d['invoiceRef'],d['supplier'] or supplier.get('name'),d['quotationNumber'] or 'another quotation',_STAGE_WORD.get(d['stage'],d['stage']),d['createdBy'] or 'someone'))
+    with db.connect(DB,timeout=15) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        existing=conn.execute('SELECT id FROM bm_invoice_verifications WHERE lower(invoice_ref)=lower(?) AND quote_id=? AND supplier_id=?',(ref,quote_id,supplier_id)).fetchone()
+        if existing:raise ValueError('Invoice already in verification for this quotation and supplier')
         now=utc();rid=str(uuid.uuid4());lines=preview(invoice,quotation,supplier_id)
         header_dates = {
             field: _invoice_header_date(invoice.get(field), label)
@@ -751,6 +881,8 @@ def create(data,actor):
 
 # Four-stage approval: OCR -> user review -> manager -> COO. These decisions
 # are separate from any Journey / ACTUAL posting or invoice payment approval.
+_STAGE_WORD={'USER_REVIEW':'being prepared','MANAGER_REVIEW':'with the manager','COO_REVIEW':'with the COO','COO_APPROVED':'approved',
+             'RETURNED_USER':'returned to the user','RETURNED_MANAGER':'returned to the manager'}
 APPROVER_ROLES=('manager','admin')   # 1C36: who decides fees and approves an invoice review (was the COO)
 WORKFLOW_STAGES=('USER_REVIEW','MANAGER_REVIEW','COO_REVIEW','COO_APPROVED','RETURNED_USER','RETURNED_MANAGER')
 
@@ -1026,6 +1158,16 @@ def records_for_quote(quote_id):
         rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications','quote_id=?',(str(quote_id),))]
     return [{'id':r.get('id'),'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r.get('invoiceRef'),'workflowStage':_stage(r)}
             for (raw,) in rows for r in [json.loads(raw)]]
+
+def invoices_brief(limit=3000):
+    """1C66: every invoice review in short (which quotation and supplier, invoice no., stage) — for the Request chain,
+    the work order and the delivery."""
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        rows=[json.loads(t) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=limit)]
+    return [{'id':r.get('id'),'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r.get('invoiceRef'),'supplier':r.get('supplier') or '',
+             'quotationNumber':r.get('quotationNumber') or '','workflowStage':_stage(r),'createdAt':r.get('createdAt') or '',
+             'invoiceDate':r.get('invoiceDate') or '','net':round(sum((numeric(l.get('netRM')) or 0) for l in r.get('lines') or [] if isinstance(l,dict)),2)} for r in rows]
 
 def list_records():
     with db.connect(DB,timeout=15) as conn:

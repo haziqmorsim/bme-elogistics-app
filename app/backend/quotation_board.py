@@ -540,7 +540,60 @@ def user_presets(user_id):
         return _read_presets(conn, user_id)
 
 
-REVIEW_FIELDS=('reviews','cooReview','cooReviewed','cooReviewedAt','cooReviewedBy','cooReviewedRole')
+REVIEW_FIELDS=('reviews','cooReview','cooReviewed','cooReviewedAt','cooReviewedBy','cooReviewedRole',
+               'feeChecks')   # 1C69: the manager's / COO's tick per fee — written only by fee_check()
+
+# 1C69 · fee by fee: the manager and the COO each tick the fees they find right (Analysis page). A tick keeps what the
+# fee was when it was ticked (name, and per supplier its rate, QTY, UOM, Ex rate or N/A), so a fee changed afterwards
+# shows as "changed since ticked". Ticks are not content: they never move the job's revision (an open editor keeps
+# saving without a conflict) and an editor's save can neither add nor remove one (REVIEW_FIELDS).
+FEE_CHECK_ROLES={'manager':('manager','admin'),'coo':('coo','admin')}
+
+
+def _fee_snap(row,suppliers):
+    bids=row.get('bids') if isinstance(row.get('bids'),dict) else {}
+    out={}
+    for sp in suppliers or []:
+        sid=str((sp or {}).get('id') or '')[:40]
+        if not sid:continue
+        b=bids.get(sid) if isinstance(bids.get(sid),dict) else {}
+        if b.get('notApplicable'):
+            out[sid]={'na':True,'in':str(b.get('includedIn') or '')[:80]}
+        else:
+            val=lambda k,d='':str(b.get(k) if b.get(k) not in (None,'') else d).strip()[:40]
+            out[sid]={'r':val('rate'),'q':val('qty'),'u':val('uom').upper(),'x':val('fx','1')}
+    return {'n':str(row.get('name') or '').split('\n')[0].strip()[:200],'s':out}
+
+
+def fee_check(doc_id,row_id,as_,on,actor=None):
+    """Tick (on) or untick one fee as the manager or the COO. Returns {'feeChecks': …} — every tick of the job."""
+    if as_ not in FEE_CHECK_ROLES:raise ValueError('Unknown check')
+    role=str((actor or {}).get('role') or '')
+    if role not in FEE_CHECK_ROLES[as_]:raise PermissionError('Only the %s can tick this' % ('manager' if as_=='manager' else 'COO'))
+    row_id=str(row_id or '')[:80]
+    now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+    with _connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        got=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        if got is None:raise KeyError('Quotation not found')
+        doc=json.loads(got[0])
+        rows=[r for sec in doc.get('sections') or [] for r in (sec.get('rows') or []) if isinstance(r,dict)]
+        row=next((r for r in rows if str(r.get('id') or '')==row_id),None)
+        if row is None:raise ValueError('This fee is not saved in the job yet — save the job, then tick it')
+        ids={str(r.get('id') or '') for r in rows}
+        checks={k:v for k,v in (doc.get('feeChecks') or {}).items() if k in ids and isinstance(v,dict)} if isinstance(doc.get('feeChecks'),dict) else {}
+        entry=dict(checks.get(row_id) or {})
+        if on:
+            entry[as_]={'by':audit_actor.actor_name(actor),'byId':(actor or {}).get('id'),'role':role,'at':now,'snap':_fee_snap(row,doc.get('suppliers') or [])}
+        else:
+            entry.pop(as_,None)
+        if entry:checks[row_id]=entry
+        else:checks.pop(row_id,None)
+        doc['feeChecks']=checks
+        conn.execute('UPDATE quotation_documents SET payload=? WHERE id=?',(json.dumps(doc,ensure_ascii=False,separators=(',',':')),doc_id))
+        audit_actor.log_event(conn,'quotation',doc_id,'FEE_CHECK',actor,
+                              detail={'quotationNumber':doc.get('quotationNumber'),'fee':str(row.get('name') or '').split('\n')[0][:120],'as':as_,'on':bool(on)})
+    return {'feeChecks':checks,'row':row_id}
 
 
 def save_doc(doc,actor=None):

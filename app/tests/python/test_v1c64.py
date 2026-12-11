@@ -110,7 +110,7 @@ check('Quotation: the jobs editor asks tonnes, deck length, pieces, biggest piec
 check('Quotation dark: the jobs / drops panel uses a brighter teal', 'html:not([data-theme="light"]) .qx-jobs-panel .bmj-add' in read('web/quotation_workbench.css'))
 check('Work Orders: the jobs print with their share of the amount before SST', 'JOBS ON THIS LORRY — the amount before SST shared' in wo)
 check('the loaders bring bm_jobs', "bm_jobs.js" in read('web/delivery_view.js') and "bm_jobs.js" in read('web/request_view.js')
-      and "bm_jobs.js" in read('web/workorder_view.js') and 'bm_jobs.js?v=1C64' in read('web/quotation_workbench.html'))
+      and "bm_jobs.js" in read('web/workorder_view.js') and re.search(r'bm_jobs\.js\?v=1C(6[4-9]|[7-9]\d)', read('web/quotation_workbench.html')))   # 1C69: newer stamp
 iv, ivj = read('backend/invoice_verification.py'), read('web/invoice_verification.js')
 check('AI Verification: an invoice of a shared lorry shows each job\'s part of the NET; Journey keeps the invoice whole, the shares go with each fee',
       "'sharedTrip':shared_trip" in iv and "extra['sharedTrip']=" in iv and 'function vxSharedTrip(rec)' in ivj and 'vxSharedTrip(rec)+vxSavedShipmentDetails(rec)' in ivj)

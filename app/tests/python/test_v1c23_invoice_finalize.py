@@ -37,7 +37,7 @@ check("notifications for 'Manager Approved' and invoice finalize", "('quotation'
 check('library filter has Manager Approved', '<option>Manager Approved</option>' in wbhtml)
 check('1C36: the manager approves, finalizes and locks', 'Approve · Finalize &amp; Lock' in wbhtml or 'Approve · Finalize & Lock' in wbhtml)
 check('COO and manager cards carry no long explanation (1C26: removed on request)', 'finalized and locked automatically when you approve' not in wbhtml and 'Check or adjust details and pricing' not in wbhtml)
-check('KPI tile for waiting quotations', "['Manager Approved',by('Manager Approved'),'Waiting for invoice']" in wbjs)
+check('the overview counts the jobs waiting for the invoice', "['Manager Approved','Waiting for invoice',count('Manager Approved')]" in read('web/job_dashboard.js'))   # 1C69: was a count box
 check('a quotation waiting for the invoice is locked for editing', "const waiting=stage==='Manager Approved',locked=stage==='Finalized'||waiting;" in wbjs)
 check('manager may withdraw the approval', "stage.includes('Manager Approved')" in wbjs and 'Withdraw approval' in wbjs)
 check('status line explains the wait', 'waiting for the invoice' in wbjs)

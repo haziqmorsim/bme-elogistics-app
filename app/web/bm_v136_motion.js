@@ -18,7 +18,7 @@ try{
 function endBoot(){if(!boot)return;const b=boot;boot=null;b.classList.add('out');setTimeout(()=>b.remove(),700);}
 
 /* 2 ─ Current page name in the top bar */
-const NAMES={journey:'Journey',quotation:'Quotation',verification:'AI Verification',supplier:'Supplier Quotes',insights:'Insights',table:'Data Table',invoice:'Invoice Intelligence',land:'Excel Import Center',master:'Master List',manage:'Manage fees',assistant:'Ask AI'};
+const NAMES={journey:'Journey',quotation:'Jobs',verification:'AI Verification',supplier:'Supplier Quotes',insights:'Insights',table:'Data Table',invoice:'Invoice Intelligence',land:'Excel Import Center',master:'Master List',manage:'Manage fees',assistant:'Ask AI'};
 function pageLabel(){
   const host=$('header.topbar .logo');if(!host)return;
   let el=$('header.topbar .bm-x-page');

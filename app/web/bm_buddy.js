@@ -6,7 +6,7 @@
 (()=>{'use strict';
 if(window.BMBuddy||!document.body)return;
 const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const VIEWS={journey:'Journey',insights:'Insights',table:'Data Table',invoice:'Invoice Intelligence',land:'Excel Import Center',quotation:'Quotation',
+const VIEWS={journey:'Journey',insights:'Insights',table:'Data Table',invoice:'Invoice Intelligence',land:'Excel Import Center',quotation:'Jobs',
   verification:'AI Verification',supplier:'Supplier Quotes',packing:'Packing Lists',manage:'Manage Fees',master:'Master List',request:'Request',workorder:'Work Orders',delivery:'Deliveries'};
 const ROOTS={journey:'timelineShell',insights:'insightsView',table:'tableView',invoice:'invoiceView',land:'landDashboard',supplier:'supplierWorkflowView',
   packing:'packingView',manage:'manageView',master:'masterListView',request:'requestView',workorder:'workOrderView',delivery:'deliveryView'};

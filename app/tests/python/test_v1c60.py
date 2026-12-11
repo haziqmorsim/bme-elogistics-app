@@ -54,7 +54,7 @@ check('no plain black shades', 'rgba(0,0,0' not in pbc)
 
 # ── Search (Ctrl K) ────────────────────────────────────────────────────────────────────────────────────────────
 fj, fc = read('web/bm_find.js'), read('web/bm_find.css')
-check('search loaded', 'bm_find.js?v=1C60' in idx and 'bm_find.css?v=1C60' in idx)
+check('search loaded', re.search(r'bm_find\.js\?v=1C(6\d|[7-9]\d)', idx) and re.search(r'bm_find\.css\?v=1C(6\d|[7-9]\d)', idx))   # 1C69 / 1C71: newer stamps
 check('Ctrl K / ⌘ K and "/" open it', "(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&String(e.key).toLowerCase()==='k'" in fj and "e.key==='/'" in fj)
 check('"/" does not fire while typing or over another dialog', 'typing(e.target)' in fj and 'modalOpen()' in fj)
 check('searches quotations, work orders, deliveries and requests', all(u in fj for u in ("'/api/quotation-board'", "'/api/quotation-workorders'", "'/api/deliveries'", "'/api/quotation-trips'")))
@@ -85,7 +85,7 @@ check('the top-bar export works on Deliveries', "delivery:['↓ Export deliverie
 check('the editor has the same delete / cancel', "Cancel this delivery" in dj and "This delivery is cancelled" in dj)
 check('phone card: actions at the top right', 'grid-template-areas:"no act" "route route" "veh veh" "ph st"' in dc)
 check('long names end with … instead of being cut', '.dl-row .c-veh small,.dl-row .c-ref small{display:block}' in dc and '.dl-ell{' in dc)
-check('fresh delivery files', re.search(r"const V='1C6\d'", read('web/delivery_view.js')) and re.search(r'delivery_view\.js\?v=1C6\d', idx))
+check('fresh delivery files', re.search(r"const V='1C[6-9]\d'", read('web/delivery_view.js')) and re.search(r'delivery_view\.js\?v=1C[6-9]\d', idx))   # 1C71: newer stamps
 
 import deliveries as dl   # noqa: E402
 vc = dl.vehicle_check
@@ -104,7 +104,7 @@ check('the export still takes every match', 'function exportLibraryCsv(){const r
 
 # ── Work Orders on a phone ────────────────────────────────────────────────────────────────────────────────────
 check('work-order buttons never push past the card on a phone', '.wo-hero-btns{grid-template-columns:repeat(2,minmax(0,1fr))!important' in read('web/workorders.css')
-      and re.search(r"const V='1C6\d'", read('web/workorder_view.js')))
+      and re.search(r"const V='1C[6-9]\d'", read('web/workorder_view.js')))   # 1C70: newer stamps
 
 # ── English only ──────────────────────────────────────────────────────────────────────────────────────────────
 for f in ('web/bm_phone_bar.js', 'web/bm_find.js', 'web/deliveries.js', 'web/left_nav.js'):

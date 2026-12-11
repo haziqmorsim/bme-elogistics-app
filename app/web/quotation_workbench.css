@@ -2005,3 +2005,40 @@ html[data-theme="light"] .qx-pl-row:hover{background:#f0faf8}
 .qx-pl-row.mine b{color:#2dd4bf}html[data-theme="light"] .qx-pl-row.mine b{color:#0d9488}
 .qx-pl-row small{opacity:.7;white-space:nowrap}
 @media (max-width:700px){.qx-pl-row{grid-template-columns:1fr}}
+/* 1C66 · seven or eight figures (with rates ending) stay on one row on a wide screen */
+@media (min-width:1101px){
+  html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon:has(>button:nth-child(7)){grid-template-columns:repeat(7,minmax(0,1fr))}
+  html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon:has(>button:nth-child(8)){grid-template-columns:repeat(8,minmax(0,1fr))}
+  html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button:nth-child(n+7){border-top:0}
+}
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) #quoteKpis.bm-ribbon>button[data-kpi-status="~ending"]{--rc:#d97706}
+/* 1C67 · a button that cannot be pressed now looks it (the green "Approve · Finalize & Lock" on a finalized quotation looked live) */
+html:not(#v1c):not(#q67) body #approvalPanel button:disabled{opacity:.42!important;filter:grayscale(.55)!important;cursor:not-allowed!important;box-shadow:none!important}
+#qxJobsPanel[hidden]{display:none!important}
+/* 1C67 · the container plans stay one line until they are needed */
+.supplier-equipment-panel[hidden]{display:none!important}
+.supplier-equipment-panel.eq-shut #supplierEquipmentPlans,.supplier-equipment-panel.eq-shut #sameQtyPanel,.supplier-equipment-panel.eq-shut .supplier-equipment-heading span{display:none!important}
+.supplier-equipment-panel .eq-open{display:block;margin-top:6px;background:none;border:0;padding:4px 0;font:inherit;font-size:12.5px;font-weight:650;color:var(--teal,#0f766e);cursor:pointer;text-align:left}
+.supplier-equipment-panel .eq-open[hidden]{display:none}
+/* 1C67 · a locked (approved) quotation shows only what can still be done: reading, comparing, printing, the work order —
+   the editing tools are hidden instead of sitting there greyed out */
+#quoteEditor.management-locked :is([data-add-fee],#addSupplier,#removeSupplier,#reorderFees,#addFeeQuick,#addSection,#goToMissing,#qaOpenBtn,#qxPriceBtn,#qxUomBtn,#qxRfqBtn,#qxPasteBtn,#qxKeysBtn,#qxPlBtn,#worksheetCommands,.remove-fee,.section-delete-icon,.section-add-fee,.equip-add,.equip-remove,#sendManager){display:none!important}
+#quoteEditor.management-locked #saveQuotation,#quoteEditor.qx-final #finalizeQuotation,#quoteEditor.qx-final #returnPrepare,#quoteEditor.qx-final label:has(> #cooReturnReason){display:none!important}
+/* 1C67 · Price change: the same route only, or any route (the same supplier, the same fee) */
+.qx-pc-seg{display:inline-flex;margin-right:6px}
+.qx-pc-seg .qx-pc-btn{border-radius:0;margin:0}
+.qx-pc-seg .qx-pc-btn:first-child{border-radius:9px 0 0 9px}.qx-pc-seg .qx-pc-btn:last-child{border-radius:0 9px 9px 0;margin-left:-1px}
+.qx-pc-seg .qx-pc-btn[aria-pressed="true"]{background:#0f766e;color:#fff;border-color:#0f766e}
+.qx-pc-ref em.qx-pc-other{display:inline-block;width:max-content;background:rgba(217,119,6,.16);color:#b45309;font-style:normal;font-size:10.5px;font-weight:700;border-radius:5px;padding:1px 6px;margin-right:4px}
+/* 1C67 · the verdict words filter the table: press "3 lower" to see only those; again (or "Show all") for every line */
+.qx-pc h3 .qx-pc-show{font:inherit;letter-spacing:inherit;background:none;border:0;padding:2px 4px;margin:0 -4px;border-radius:8px;cursor:pointer;text-decoration:underline dotted 1.5px;text-underline-offset:4px}
+.qx-pc h3 .qx-pc-show:hover{background:rgba(148,163,184,.14)}
+.qx-pc h3 .qx-pc-show[aria-pressed="true"]{background:rgba(148,163,184,.2);text-decoration:underline solid 2px}
+.qx-pc h3 .qx-pc-show.all{font-size:13px;font-weight:650;color:var(--qx-ink-3,#9fb0c6);align-self:center;text-decoration:none;border:1px solid rgba(148,163,184,.35);padding:3px 10px}
+.qx-pc-alt{display:block;margin-top:3px;color:var(--qx-ink-3,#9fb0c6)}
+.qx-pc-alt .up{color:#f87171;font-weight:700}.qx-pc-alt .down{color:#2dd4bf;font-weight:700}
+html[data-theme="light"] .qx-pc-alt .up{color:#dc2626}html[data-theme="light"] .qx-pc-alt .down{color:#0d9488}
+/* 1C67 · the one-line check lists invoices and quotations — each says which */
+.history-kind{display:inline-block;margin-top:3px;font-size:10.5px;font-weight:750;letter-spacing:.02em;border-radius:5px;padding:1px 6px}
+.history-kind.i{background:rgba(45,212,191,.16);color:#14b8a6}.history-kind.q{background:rgba(147,197,253,.18);color:#60a5fa}.history-kind.o{background:rgba(217,119,6,.16);color:#d97706}
+html[data-theme="light"] .history-kind.i{color:#0f766e}html[data-theme="light"] .history-kind.q{color:#1d4ed8}html[data-theme="light"] .history-kind.o{color:#b45309}

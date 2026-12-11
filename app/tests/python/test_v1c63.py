@@ -105,27 +105,27 @@ check('new deliveries: the address shows the new one', "history.replaceState(nul
 check('the list download says who', "['Created by','createdBy']" in dj and "['Last change by','updatedBy']" in dj)
 check('phone: the list editing fits (16 px fields, Save at hand)', '.dl-le-fields input{font-size:16px}' in dc and '.dl-le-foot{bottom:calc(var(--bm-tabbar-h' in dc)
 check('the standard list endpoint (managers / admins; 403 otherwise)', "url=='/api/deliveries/steps'" in read('server.py') and 'except PermissionError as exc:return self.respond(403' in read('server.py'))
-check('fresh files', "const V='1C63'" in read('web/delivery_view.js') and 'delivery_view.js?v=1C63' in read('web/index.html'))
+check('fresh files', bool(re.search(r"const V='1C(6[3-9]|[7-9]\d)'", read('web/delivery_view.js'))) and bool(re.search(r'delivery_view\.js\?v=1C(6[3-9]|[7-9]\d)', read('web/index.html'))))   # 1C66: or later
 check('no invalid font shorthand', not re.search(r'font:[^;{}]*\binherit\s*[;}]', dc.split('1C63')[-1].replace('font:inherit', '')))
 nav, navcss, idx = read('web/left_nav.js'), read('web/bm_nav_1c50.css'), read('web/index.html')
 check('rail: WORKSPACE / DATA / TOOLS headings fold and unfold right there (a small heading button when open)', 'pointer-events:auto!important;cursor:pointer;opacity:.72' in navcss
       and '.bm-nav-group-head[aria-expanded="true"]:first-child:not([hidden]){visibility:visible!important' in navcss and "' — click to fold':' — click to show its pages'" in nav)
 check('rail: Procurement / Shipping fold with one click (no menu), no page counts on the tiles', "h.addEventListener('click',()=>setSub(k,!subPrefs[k]))" in nav
       and 'openFly' not in nav and 'data-count' not in nav + navcss and '.bm-nav-fly' not in navcss)
-check('fresh menu files', 'left_nav.js?v=1C63' in idx and 'bm_nav_1c50.css?v=1C63' in idx)
+check('fresh menu files', re.search(r'left_nav\.js\?v=1C(6[3-9]|[7-9]\d)', idx) and 'bm_nav_1c50.css?v=1C63' in idx)   # 1C69: newer stamps
 check('English only', not re.search(r'[\u4e00-\u9fff]', dj + nav))
 
 wo, woc = read('web/workorders.js'), read('web/workorders.css')
 check('Work Orders: the list first, the form on its own page (header hidden while a work order is open)', "<div class=\"wo-body ${W.cur?'detail-open':''}\">" in wo
       and '.wo-body.detail-open .wo-list,.wo-body:not(.detail-open) .wo-detail{display:none}' in woc and '.wo-app:has(.wo-body.detail-open) :is(.wo-hero,.wo-banner){display:none}' in woc and 'mobileDetail' not in wo)
-check('Work Orders: Create work order; back goes to the list', '<span>Create work order</span>' in wo and "if(a==='back'){if(!(await leaveOk()))return;W.cur=null;" in wo)
+check('Work Orders: Create work order; back goes to the list', ('<span>Create work order</span>' in wo or '<span>From approved quotation</span>' in wo) and "if(a==='back'){if(!(await leaveOk()))return;W.cur=null;" in wo)
 check('Work Orders list: columns and the actions on each row (edit, duplicate, print, delete a draft / cancel an issued one)', 'class="wo-row-head" role="row"' in wo
       and all('data-lact="%s"' % x in wo for x in ('edit', 'dup', 'print')) and "neverIssued(o)?['del','Delete the draft',I.trash]:o.status!=='Cancelled'?['del','Cancel this work order (it is kept)',I.ban]:null" in wo
       and "'/cancel',{method:'POST',body:{reason:r.trim()}}" in wo)
-check('Work Orders list: who made it and who changed it last', 'function whoRows(o)' in wo and "'createdBy': p.get('createdBy')" in read('backend/workorders.py') and "INDEX_KEY = 'work_orders_index_1c63'" in read('backend/workorders.py'))
+check('Work Orders list: who made it and who changed it last', 'function whoRows(o)' in wo and "'createdBy': p.get('createdBy')" in read('backend/workorders.py') and re.search(r"INDEX_KEY = 'work_orders_index_1c(6[3-9]|[7-9]\d)'", read('backend/workorders.py')))   # 1C70: newer key
 check('Work Orders: choosing a known supplier keeps the cursor (what you type next is not lost)', 'setTimeout(renderKeep,0)' in wo and 'function renderKeep()' in wo)
 check('Work Orders: phone cards, filters scroll, compact head', '"no tot" "sup sup" "st st" "who act"' in woc and '.wo-list-panel>.wo-seg{display:flex;width:100%;overflow-x:auto' in woc)
-check('fresh Work Order files', "const V='1C63'" in read('web/workorder_view.js') and 'workorder_view.js?v=1C63' in read('web/index.html'))
+check('fresh Work Order files', bool(re.search(r"const V='1C(6[3-9]|[7-9]\d)'", read('web/workorder_view.js'))) and bool(re.search(r'workorder_view\.js\?v=1C(6[3-9]|[7-9]\d)', read('web/index.html'))))   # 1C70: newer stamps
 check('Work Orders: English only', not re.search(r'[\u4e00-\u9fff]', wo))
 
 # 1C63b: Now keeps where it was pressed; the list has a Last change column; work order items from Excel / CSV / PDF
@@ -188,7 +188,7 @@ check('numbering: a dialog with a preview; the new delivery says its number', 'f
       and "url=='/api/deliveries/numbering'" in read('server.py'))
 check('report: BoilerMech logo, route, blocks, timeline (who / where), signatures, no browser header', 'boilermech_energy_logo.png' in dj and '@page{size:A4;margin:0}' in dj and 'class="tl"' in dj and '<b>Received at site</b>' in dj)
 check('colour: Deliveries, Work Orders and Request have their own colours (light and dark)', '1C63 · colour: Deliveries' in dc and '1C63 · colour: Work Orders' in woc and '1C63 · colour: Request' in read('web/trip_requests.css')
-      and "const V='1C63'" in read('web/request_view.js') and 'request_view.js?v=1C63' in read('web/index.html'))
+      and bool(re.search(r"const V='1C(6[3-9]|[7-9]\d)'", read('web/request_view.js'))) and bool(re.search(r'request_view\.js\?v=1C(6[3-9]|[7-9]\d)', read('web/index.html'))))   # 1C70: newer stamps
 
 # 1C63b: work order items read the way the file is laid out (synthetic quotations: letterhead, sections, wrapped
 # text, numbers on the first or the middle line, two-row headers, sub-total / SST / total, terms after them)
@@ -337,7 +337,7 @@ check('the bell knows deliveries (what a driver sent)', "kind==='delivery'" in r
 bud = read('web/bm_buddy.js')
 check('Ollie knows Deliveries (name, help, questions, what is on the screen) and follows the page until the chat starts',
       "delivery:'Deliveries'" in bud and "delivery:'deliveryView'" in bud and "deliveryOne:['Summarise this delivery'" in bud and "v==='delivery'?window.BMDeliveries" in bud
-      and 'function follow(c)' in bud and 'context:()=>app?context():null' in dj and 'openDelivery:{' in dj and 'bm_buddy.js?v=1C63' in read('web/index.html'))
+      and 'function follow(c)' in bud and 'context:()=>app?context():null' in dj and 'openDelivery:{' in dj and re.search(r'bm_buddy\.js\?v=1C(6[3-9]|[7-9]\d)', read('web/index.html')))
 
 check('driver link: checked before it is sent (the address opens it — right version, same records), else blocked', 'function linkProbe(url)' in dj and "'/probe.css'" in srv
       and 'def driver_probe(tok):' in read('backend/deliveries.py') and "data-dr=\"here\"" in dj and "$('#dlDrWarn',m).innerHTML" in dj)
@@ -442,7 +442,7 @@ check('dark mode: filled buttons are deep (Work Orders indigo, Requests blue, De
 check('proof: PNG / JPG / HEIC / PDF accepted on both pages; other photo kinds become a JPG on the phone', "accept=\"image/*,application/pdf,.pdf,.png" in dv_
       and 'const must=!/^image\\/(jpeg|png|webp)$/.test(file.type)' in dv_ and "new File([file],file.name||'file.pdf',{type:'application/pdf'})" in dj_)
 check('preview banner names the driver and the phone', "This link is for ${esc(D.driver||'the driver')}" in dv_)
-check('fresh files b=12', 'driver.js?v=1C63&amp;b=12' in read('web/driver.html') and "B='&b=12'" in read('web/delivery_view.js'))
+check('fresh files b=12', 'driver.js?v=1C63&amp;b=12' in read('web/driver.html') and ("B='&b=12'" in read('web/delivery_view.js') or bool(re.search(r"const V='1C(6[6-9]|[7-9]\d)',B=''", read('web/delivery_view.js')))))   # 1C66: a new version token instead
 check('the route map follows light / dark when it is switched', "attributeFilter:['data-theme']" in read('web/bm_places.js') and 'bm_places.js?v=1C63' in read('web/index.html'))
 
 # 1C63: files in the Ollie chat — a PDF, a photo, a sheet; read by the AI with the question, never kept

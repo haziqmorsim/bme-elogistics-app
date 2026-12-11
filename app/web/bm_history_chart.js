@@ -23,6 +23,9 @@ const CSS=`
 .bmhc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .bmhc-route{display:flex;flex-direction:column;gap:2px;min-width:0}
 .bmhc-route b{font-size:14px;font-weight:650;letter-spacing:-.01em}
+.bmhc-seg{display:inline-flex;gap:0;border-radius:9px;overflow:hidden}.bmhc-seg .bmhc-btn{border-radius:0}.bmhc-seg .bmhc-btn:first-child{border-radius:9px 0 0 9px}.bmhc-seg .bmhc-btn:last-child{border-radius:0 9px 9px 0}
+.bmhc-seg .bmhc-btn[aria-pressed="true"]{background:var(--hc-accent,#0d9488);color:var(--hc-panel,#fff);border-color:transparent}
+.bmhc-empty .bmhc-btn{margin-left:8px}
 .bmhc-route span{font-size:12px;color:var(--hc-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bmhc-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bmhc-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--hc-muted);cursor:pointer;user-select:none}
@@ -85,7 +88,8 @@ function mount(el,opts){
   // the suppliers with history, then the suppliers being compared now that have none yet
   const sups=()=>{const have=state.data.suppliers||[];const extra=Object.keys(state.current).filter(k=>!have.some(s=>{const a=norm(k),b=norm(s.supplier);return a&&b&&(a===b||a.includes(b)||b.includes(a))})).map(k=>({supplier:k,points:[],n:0,empty:true}));return have.concat(extra)};
   // start with the supplier being compared now, otherwise the one with the most history
-  const prefer=Object.keys(state.current)[0];if(prefer){const i=sups().findIndex(s=>norm(s.supplier)===norm(prefer)||norm(s.supplier).includes(norm(prefer))||norm(prefer).includes(norm(s.supplier)));if(i>=0)state.sel=i}
+  const prefer=opts.selected||Object.keys(state.current)[0];   // 1C67: the supplier picked before a switch stays picked
+  if(prefer){const i=sups().findIndex(s=>norm(s.supplier)===norm(prefer)||norm(s.supplier).includes(norm(prefer))||norm(prefer).includes(norm(s.supplier)));if(i>=0)state.sel=i}
   const currentFor=s=>{if(!s)return null;for(const [k,v] of Object.entries(state.current)){const a=norm(k),b=norm(s.supplier);if(a&&b&&(a===b||a.includes(b)||b.includes(a)))return Number(v)}return null};
   let ro=null;
   function dark(){
@@ -95,20 +99,23 @@ function mount(el,opts){
     return false}
   function render(){
     const d=state.data,list=sups();const s=list[state.sel];
-    const route=`${esc(d.origin||'—')} ⇄ ${esc(d.destination||'—')}`;
-    let h=`<div class="bmhc"><div class="bmhc-top"><div class="bmhc-route"><b>Price history · ${esc(d.lorry||'')}</b><span title="Same route in either direction">${route}</span></div><div class="bmhc-tools">`;
+    const any=!!d.anyRoute,where=any?'this':'this route and';
+    const route=any?'Any route — each record shows its own':`${esc(d.origin||'—')} ⇄ ${esc(d.destination||'—')}`;
+    let h=`<div class="bmhc"><div class="bmhc-top"><div class="bmhc-route"><b>Price history · ${esc(d.lorry||'')}</b><span title="${any?'The same supplier and the same fee on every route':'Same route in either direction'}">${route}</span></div><div class="bmhc-tools">`;
+    // 1C67: the same route only, or any route (the same supplier and the same fee wherever it went)
+    if(opts.onRoute)h+=`<div class="bmhc-seg" role="group" aria-label="Which routes"><button type="button" class="bmhc-btn" data-route="same" aria-pressed="${!any}" title="Only this route (either direction)">Same route</button><button type="button" class="bmhc-btn" data-route="any" aria-pressed="${any}" title="Every route — the same supplier and the same fee">Any route</button></div>`;
     if(opts.onBand)h+=`<label class="bmhc-toggle" title="Also show the same length with up to 4 tonnes more (each point keeps its own lorry type)"><input type="checkbox" data-band ${state.band?'checked':''}>Include close sizes (+4T)</label>`;
     if(s&&!s.empty)h+=`<button type="button" class="bmhc-btn" data-table aria-pressed="${state.table}">${state.table?'Show graph':'Show table'}</button>`;
     h+='</div></div>';
     if(!(state.data.suppliers||[]).length&&!list.length){
-      h+=`<div class="bmhc-empty"><b>No price history for this route and vehicle yet</b>Records appear here once a quotation or an invoice with the same route (either direction) and the same vehicle type is saved.${opts.onBand&&!state.band?' Try “Include close sizes”.':''}</div></div>`;
+      h+=`<div class="bmhc-empty"><b>No price history for ${any?'this fee':'this route'} yet</b>${any?'No quotation or invoice of this fee with the same equipment and unit is on record.':'Records appear here once a quotation or an invoice with the same route (either direction) is saved.'}${opts.onBand&&!state.band?' Try “Include close sizes”.':''}${opts.onRoute&&!any?' Try “Any route”.':''}</div></div>`;
       el.innerHTML=h;wire();el.firstElementChild.classList.toggle('dark',dark());return;
     }
     h+='<div class="bmhc-sups" role="tablist" aria-label="Supplier">'+list.map((x,i)=>{const c=currentFor(x);return `<button type="button" role="tab" class="bmhc-sup${x.empty?' new':''}" data-sup="${i}" aria-selected="${i===state.sel}"><b title="${esc(x.supplier)}">${esc(x.supplier)}</b><small>${x.empty?'No history yet':`${x.n} record${x.n>1?'s':''} · latest ${rm(x.latest.rate)}`}${c!=null?` · <span class="bmhc-now">now ${rm(c)}</span>`:''}</small></button>`}).join('')+'</div>';
     if(s.empty){
       const others=(state.data.suppliers||[]).map(o=>`<li><b>${esc(o.supplier)}</b> · latest ${rm(o.latest.rate)} <span class="bmhc-note">(${fmtDate(o.latest.date)}, ${o.latest.basis==='ACTUAL'?'invoiced':'quoted'})</span></li>`).join('');
       const c=currentFor(s);
-      h+=`<div class="bmhc-empty"><b>No earlier price from ${esc(s.supplier)} for this route and vehicle</b>${c!=null?`This quotation (${rm(c)}) will be its first record.`:''}${others?`<ul class="bmhc-others">${others}</ul>`:''}</div>`;
+      h+=`<div class="bmhc-empty"><b>No earlier price from ${esc(s.supplier)} for ${where} fee</b>${c!=null?`This quotation (${rm(c)}) will be its first record.`:''}${opts.onRoute&&!any?' <button type="button" class="bmhc-btn" data-route="any">Look on any route</button>':''}${others?`<ul class="bmhc-others">${others}</ul>`:''}</div>`;
       if(d.note)h+=`<div class="bmhc-note">${esc(d.note)}</div>`;
       el.innerHTML=h+'</div>';wire();el.firstElementChild.classList.toggle('dark',dark());return;
     }
@@ -167,6 +174,7 @@ function mount(el,opts){
     el.querySelectorAll('[data-sup]').forEach(b=>b.onclick=()=>{state.sel=+b.dataset.sup;render()});
     const t=el.querySelector('[data-table]');if(t)t.onclick=()=>{state.table=!state.table;render()};
     const bd=el.querySelector('[data-band]');if(bd)bd.onchange=()=>{state.band=bd.checked;opts.onBand&&opts.onBand(state.band)};
+    el.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{const any=b.dataset.route==='any';if(any===!!state.data.anyRoute)return;const s=sups()[state.sel];opts.onRoute&&opts.onRoute(any,s&&s.supplier)});
     // keyboard: ← → between suppliers
     const tl=el.querySelector('.bmhc-sups');if(tl)tl.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();state.sel=(state.sel+(e.key==='ArrowRight'?1:-1)+sups().length)%sups().length;render();el.querySelector(`[data-sup="${state.sel}"]`)?.focus()}};
   }

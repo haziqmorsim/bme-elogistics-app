@@ -36,7 +36,7 @@ async function api(url,opt={}){let headers={...(opt.headers||{})};if(opt.method 
 const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...opt,headers});const v=await r.json();if(!r.ok)throw Error(v.error||`HTTP ${r.status}`);return v;}
 async function busy(button,action){button.disabled=true;try{await action()}catch(e){msg(e.message,true);const f=E('flowCreate');if(f){f.disabled=false;f.textContent='Continue to AI Comparison →';const v=E('flowValidation');if(v)v.textContent='Cannot save yet: '+e.message;}}finally{button.disabled=false}}
 async function init(){state.guideHtml=state.guideHtml||E('review').innerHTML;try{const a=await api('/api/auth/me'),q=await api('/api/quotation-board');state.csrf=a.csrf;state.role=a.user?.role||'';state.user=a.user||{};state.quotes=q.quotations||[];const chip=E('vxRole');if(chip){chip.hidden=false;chip.textContent=({user:'User',manager:'Manager',coo:'COO',admin:'Administrator'}[state.role]||state.role)+' · '+(a.user?.displayName||a.user?.username||'');}
-E('quote').innerHTML='<option value="">Choose Q-number</option>'+state.quotes.map(x=>`<option value="${esc(x.id)}">${esc(x.quotationNumber||x.project||x.id)} · ${esc(x.project||'')}</option>`).join('');await loadRecords();const start=(location.hash||'').replace('#','');if(/^review=[a-f0-9-]{36}$/i.test(start))await openReview(start.slice(7));else wizard(['details','history'].includes(start)?start:'overview');}catch(e){msg(e.message,true);const o=E('overviewView');if(o)o.innerHTML=`<div class="vx-empty"><b>Could not load verification data</b><span>${esc(e.message)}</span></div>`;}}
+E('quote').innerHTML='<option value="">Choose Q-number</option>'+state.quotes.map(x=>`<option value="${esc(x.id)}">${esc(x.quotationNumber||x.project||x.id)} · ${esc(x.project||'')}</option>`).join('');await loadRecords();const start=(location.hash||'').replace('#','');if(/^review=[a-f0-9-]{36}$/i.test(start))await openReview(start.slice(7));else if(/^check=/i.test(start))await vxCheckFor(start);else wizard(['details','history'].includes(start)?start:'overview');}catch(e){msg(e.message,true);const o=E('overviewView');if(o)o.innerHTML=`<div class="vx-empty"><b>Could not load verification data</b><span>${esc(e.message)}</span></div>`;}}
 E('supplier').addEventListener('change',()=>{if(state.selecting||!state.ocr||state.record||!state.quote||!E('supplier').value)return;if(state.ocr.invoices?.length===1)vxRenderScan(state.ocr).catch(e=>msg(e.message,true));});
 E('quote').onchange=async()=>{const id=E('quote').value;state.quote=null;E('supplier').innerHTML='<option value="">Loading…</option>';if(!id)return;
 try{const o=await api('/api/quotation-board/'+id);state.quote=o.quotation;E('supplier').innerHTML='<option value="">Choose supplier</option>'+state.quote.suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}catch(e){msg(e.message,true)}};
@@ -62,7 +62,7 @@ E('pageRange').addEventListener('input',()=>{E('pagesReviewed').checked=false;E(
 function resetScanPreview(){
  scanRequest?.abort();
  state.record=null;state.ocr=null;state.previewEdits={};state.scanToken='';state.evidence=null;state.sourceFile='';
- state.quoteMatches=[];state.aiPickNote='';state.dashboardFilter='all';state.showAllFees=false;
+ state.quoteMatches=[];state.aiPickNote='';state.dashboardFilter='all';state.showAllFees=false;state.dups=[];
  E('invoiceRef').value='';E('feeCount').value='';E('supplierReason').value='';
  E('pagesReviewed').checked=false;E('currencyVerified').checked=false;E('completeInvoice').checked=false;
  E('create').disabled=true;
@@ -113,7 +113,9 @@ E('scan').onclick=()=>busy(E('scan'),async()=>{
   const result=await api('/api/invoice-verification/scan',{method:'POST',headers:{'Content-Type':'application/pdf','X-Original-Filename':encodeURIComponent(file.name),'X-OCR':'1','X-Pages':pages,'X-Scan-Job':scanJob},body:file,signal});
   if(signal.aborted)return;
   state.ocr=result;state.scanToken=result.pdfScanToken;state.sourceFile=result.sourceFile||file.name;
+  state.dups=[];
   if(result.invoices?.length===1&&(!state.quote||!E('supplier').value))await vxAutoPick(result,signal);
+  else if(result.invoices?.length===1)await vxCheckDuplicates(result.invoices[0]);
   if(!signal.aborted)await vxRenderScan(result);
  }catch(error){
   if(signal.aborted)return;
@@ -176,10 +178,14 @@ function vxTripSummary(row){
   ${(row.warnings||row.ocrWarnings||[]).length?`<div class="notes">${esc((row.warnings||row.ocrWarnings).join(' · '))}</div>`:''}`;
 }
 function vxQuotePicker(){
- // V1B: the quotation and supplier are chosen on the left (Q-number → Supplier); no second picker here
- const n=(state.quoteMatches||[]).length;
- return `<div class="notes vx-pick-hint">Choose the <b>Q-number</b> and <b>supplier</b> on the left — the comparison opens here as soon as both are chosen.${n?` Likely matches are marked ★ at the top of the Q-number list.`:''}</div>`;
+ // V1B: the quotation and supplier are chosen on the left (Q-number → Supplier); 1C66: the likely ones are listed here, with why
+ const c=(state.quoteMatches||[]).slice(0,4);
+ const list=c.length?`<ul class="vx-pick-list">${c.map(m=>`<li><button type="button" class="vx-pick-use" data-vx-use="${esc(m.quotationId)}:${esc(m.supplierId)}"><b>${esc(m.quotationNumber||'Quotation')}</b> · ${esc(m.supplierName)}${m.project?' · '+esc(m.project):''}<span>Use</span></button><small>${esc((m.reasons||[]).join(' · '))}</small></li>`).join('')}</ul>`:'';
+ return `<div class="notes vx-pick-hint">${c.length?'<b>Likely quotations for this invoice</b> — choose one, or pick the Q-number and supplier on the left.':'Choose the <b>Q-number</b> and <b>supplier</b> on the left — the comparison opens here as soon as both are chosen.'}${list}</div>`;
 }
+document.addEventListener('click',e=>{const o=e.target.closest&&e.target.closest('[data-dup-open]');if(o)openReview(o.dataset.dupOpen).catch(err=>msg(err.message,true))});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vx-use]');if(!b)return;const [q,sp]=b.dataset.vxUse.split(':');b.disabled=true;
+ vxSelectQuote(q,sp).then(()=>state.ocr&&vxRenderScan(state.ocr)).catch(err=>{b.disabled=false;msg(err.message,true)})});
 async function vxRenderScan(x){
 const hasQuote=Boolean(state.quote&&E('supplier').value);
 if(!x.invoices?.length){E('review').innerHTML='<div class="notes">OCR finished but found no invoice candidate. Try another page or inspect the PDF manually.</div>';throw Error('No invoice candidates. Review PDF manually.');}
@@ -255,6 +261,7 @@ const flow=`<div class="scan-flow" id="scanFlow" role="region" aria-label="Proce
  ${pageChoice?'<label class="checkline wide"><input id="flowCompleteInvoice" type="checkbox"> These selected pages contain the complete invoice and totals</label>':''}
  </div>
  ${unresolved?`<div class="advice">${unresolved} fee amount(s) are missing. Review and correct the original source before any approval.</div>`:''}
+ ${vxDupHtml()}
  ${hasQuote?'<button type="button" id="flowCreate" class="flow-primary">Continue to AI Comparison →</button>':''}
  <p class="advice" id="flowValidation" role="status">${hasQuote?'This saves a review draft.':'Select a quotation and supplier to start comparison.'}</p>
  </div>`;
@@ -271,13 +278,25 @@ async function vxSelectQuote(quoteId,supplierId){
  if(E('supplier').value!==supplierId)throw Error('Supplier column not found in this quotation');
  state.selecting=true;try{E('supplier').dispatchEvent(new Event('change',{bubbles:true}));}finally{state.selecting=false;}
 }
+// 1C66: what the quotation pick reads — the printed references and DO numbers too (our work order / PO, the lorry)
+function vxPickBody(inv){return {supplier:inv.supplier,supplierShort:inv.supplierShort,invoiceRef:inv.invoiceRef||'',projectCandidates:inv.projectCandidates||[],printedRefs:(inv.printedRefs||[]).slice(0,20),
+ fees:(inv.fees||[]).map(f=>({description:f.description,netRM:f.netRM,quantity:f.quantity,uom:f.uom,tonnage:f.tonnage,container:f.container,lengthFt:f.lengthFt,tripDetails:f.tripDetails,origin:f.origin,dest:f.dest,deliveryOrderRefs:f.deliveryOrderRefs||''}))}}
+// 1C66: the same invoice number of the same supplier already being checked (any quotation) — shown at once after the scan
+async function vxCheckDuplicates(inv){
+ const ref=(inv&&inv.invoiceRef)||'';if(!ref){state.dups=[];return}
+ try{const o=await api('/api/invoice-verification/duplicates?'+new URLSearchParams({ref,supplier:inv.supplier||inv.supplierShort||''}));state.dups=o.duplicates||[]}catch(_){state.dups=state.dups||[]}}
+const VX_DUP_STAGE={USER_REVIEW:'being prepared',MANAGER_REVIEW:'with the manager',COO_REVIEW:'with the COO',COO_APPROVED:'approved',RETURNED_USER:'returned to the user',RETURNED_MANAGER:'returned to the manager'};
+function vxDupHtml(){const d=state.dups||[];if(!d.length)return '';
+ return `<div class="vx-dup" role="alert"><b>This invoice is already being checked</b><ul>${d.map(x=>`<li><button type="button" class="vx-dup-open" data-dup-open="${esc(x.id)}">${esc(x.invoiceRef)} · ${esc(x.supplier)} · ${esc(x.quotationNumber||'')}</button> <span>${esc(VX_DUP_STAGE[x.stage]||x.stage)}${x.createdBy?' · added by '+esc(x.createdBy):''}${x.createdAt?' · '+esc(String(x.createdAt).slice(0,10)):''}</span></li>`).join('')}</ul>
+ <p>Paying it again would pay it twice. Open the review above, or — only if the supplier really used the same number for another invoice — tick:</p>
+ <label class="checkline"><input id="flowDupOk" type="checkbox"> This is a different invoice with the same number</label></div>`}
 async function vxAutoPick(x,signal){
  const inv=x.invoices[0];
- let out;try{out=await api('/api/invoice-verification/suggest-quotation',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice:{supplier:inv.supplier,supplierShort:inv.supplierShort,projectCandidates:inv.projectCandidates||[],fees:(inv.fees||[]).map(f=>({description:f.description,netRM:f.netRM,quantity:f.quantity,uom:f.uom,tonnage:f.tonnage,container:f.container,lengthFt:f.lengthFt,tripDetails:f.tripDetails,origin:f.origin,dest:f.dest}))}})});}
+ let out;try{out=await api('/api/invoice-verification/suggest-quotation',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice:vxPickBody(inv)})});}
  catch(e){out={candidates:[],confident:false};}
  if(signal.aborted)return;
- const c=out.candidates||[];
- if(out.confident&&c[0]){await vxSelectQuote(c[0].quotationId,c[0].supplierId);state.aiPickNote=`AI matched ${c[0].quotationNumber} · ${c[0].supplierName} (${c[0].feeMatches}/${c[0].feeCount} fees).`;return true;}
+ const c=out.candidates||[];state.dups=out.duplicates||[];
+ if(out.confident&&c[0]){await vxSelectQuote(c[0].quotationId,c[0].supplierId);state.aiPickNote=`AI matched ${c[0].quotationNumber} · ${c[0].supplierName} (${c[0].workLink?(c[0].reasons[0]||'work order on the invoice'):c[0].feeMatches+'/'+c[0].feeCount+' fees'}).`;return true;}
  state.quoteMatches=c;
  try{const sel=E('quote'),ids=[...new Set(c.map(m=>m.quotationId))];
   for(const id of ids.slice().reverse()){const o=[...sel.options].find(x=>x.value===id);if(o){if(!o.textContent.startsWith('★ '))o.textContent='★ '+o.textContent;sel.insertBefore(o,sel.options[1]||null);}}}catch(_){}
@@ -316,6 +335,7 @@ E('review').addEventListener('click',e=>{
  if(!(Number(E('feeCount').value)>0))issues.push('Confirm the number of billable fee rows');
  if(!E('pagesReviewed').checked||!E('currencyVerified').checked)issues.push('Confirm invoice details against the original PDF');
  if(E('pageMode').value==='selected'&&!E('completeInvoice').checked)issues.push('Confirm the selected pages contain the full invoice');
+ if((state.dups||[]).length&&!E('flowDupOk')?.checked)issues.push('This invoice number is already being checked — open that review, or tick that it is a different invoice');
  if(E('flowSupplierReason'))E('supplierReason').value=E('flowSupplierReason').value.trim();
  if(issues.length){E('flowValidation').textContent='Before continuing: '+issues.join(' · ');E('flowValidation').focus();return;}
  E('flowCreate').disabled=true;E('flowCreate').textContent='Saving review & opening workbench…';
@@ -386,7 +406,7 @@ inv.shipmentMeasurements={...(inv.shipmentMeasurements||{}),shipmentWeightKg:wei
 if(!state.evidence){const r=await api('/api/invoice-verification/evidence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pdfScanToken:state.scanToken,sourceFile:state.sourceFile})});state.evidence=r.evidence;}
 // The evidence library de-duplicates by file content; use the name it stored for this exact PDF.
 const d={quoteId:state.quote.id,supplierId:E('supplier').value,invoiceRef,invoice:inv,sourceFile:state.evidence.name||state.sourceFile,pdfDocumentId:state.evidence.id,
-sourcePagesReviewed:true,sourcePageSelection:E('pageMode').value==='selected'?selectedPages():'',selectedInvoiceComplete:E('pageMode').value!=='selected'||E('completeInvoice').checked,currencyConfirmedRM:E('currencyVerified').checked,verifiedSourceFeeCount:Number(E('feeCount').value),supplierMismatchReason:E('supplierReason').value};
+sourcePagesReviewed:true,sourcePageSelection:E('pageMode').value==='selected'?selectedPages():'',selectedInvoiceComplete:E('pageMode').value!=='selected'||E('completeInvoice').checked,currencyConfirmedRM:E('currencyVerified').checked,verifiedSourceFeeCount:Number(E('feeCount').value),supplierMismatchReason:E('supplierReason').value,duplicateOk:!!E('flowDupOk')?.checked};
 const x=await api('/api/invoice-verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
 state.record=x.record;
 const queued=Object.entries(state.previewEdits).sort((a,b)=>Number(a[0])-Number(b[0]));
@@ -1863,7 +1883,21 @@ E('bmDetailSide').addEventListener('click',e=>{
  fit();
 })();
 /* V1C·20: the Approvals bell (or an e-mail link) opens a review while this page is already open */
-addEventListener('hashchange',()=>{const h=(location.hash||'').replace('#','');if(/^review=[a-f0-9-]{36}$/i.test(h))openReview(h.slice(7)).catch(e=>msg(e.message,true));});
+addEventListener('hashchange',()=>{const h=(location.hash||'').replace('#','');if(/^review=[a-f0-9-]{36}$/i.test(h))openReview(h.slice(7)).catch(e=>msg(e.message,true));else if(/^check=/i.test(h))vxCheckFor(h).catch(e=>msg(e.message,true));});
+// 1C66: "Check the supplier's invoice" from a work order, a delivery or a request — the quotation and the approved
+// supplier are chosen already; only the invoice PDF is left to pick
+async function vxCheckFor(h){
+ const m=/^check=([a-f0-9-]{36}):([A-Za-z0-9_-]{1,40})(?::(.{0,60}))?$/i.exec(h);if(!m){wizard('overview');return}
+ resetScanPreview();wizard('details');
+ E('review').innerHTML=state.guideHtml||'';
+ try{await vxSelectQuote(m[1],m[2])}catch(e){msg(e.message,true);return}
+ const q=state.quote||{},sup=(q.suppliers||[]).find(x=>x.id===m[2])||{},via=decodeURIComponent(m[3]||'');
+ const box=document.createElement('div');box.className='vx-checkfor';box.setAttribute('role','status');
+ box.innerHTML=`<b>Checking the invoice of ${esc(sup.name||'the supplier')}</b><span>${esc(q.quotationNumber||'')}${via?' · '+esc(via):''} — choose the invoice PDF (or a photo of it) on the left and press Scan.</span>`;
+ E('review').prepend(box);
+ try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}
+ setTimeout(()=>E('pdf')?.focus(),60);
+}
 init();
 })();
 

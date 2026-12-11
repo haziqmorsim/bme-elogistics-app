@@ -11,7 +11,7 @@
   html[data-theme="dark"] table.quotation-list-table tr.quotation-list-row{border-color:rgba(255,255,255,.10);background:rgba(255,255,255,.03)}
   table.quotation-list-table tr.quotation-list-row>td{display:block!important;padding:0!important;border:0!important;min-width:0!important;width:auto!important;max-width:none!important;white-space:normal!important}
   table.quotation-list-table td.quotation-number{grid-column:1;grid-row:1;font-size:15px}
-  table.quotation-list-table tr.quotation-list-row>td:nth-child(6){grid-column:2;grid-row:1;justify-self:end}
+  table.quotation-list-table tr.quotation-list-row>td:nth-child(5){grid-column:2;grid-row:1;justify-self:end}   /* 1C67: no Price column: status is the 5th */
   table.quotation-list-table td.quotation-project{grid-column:1/-1;grid-row:2}
   table.quotation-list-table td.quotation-project strong{font-size:16px!important;white-space:normal!important}
   table.quotation-list-table td.quotation-project .lib-meta{display:flex!important;flex-wrap:wrap;gap:4px 6px;white-space:normal!important}
@@ -19,10 +19,10 @@
   table.quotation-list-table td.quotation-customer{grid-column:1/-1;grid-row:3;font-size:14px}
   table.quotation-list-table td.quotation-customer small{display:inline!important;margin-left:6px}
   table.quotation-list-table td.quotation-customer small::before{content:"· "}
-  table.quotation-list-table tr.quotation-list-row>td:nth-child(4),table.quotation-list-table tr.quotation-list-row>td:nth-child(5),
-  table.quotation-list-table tr.quotation-list-row>td:nth-child(7){display:none!important}
-  table.quotation-list-table tr.quotation-list-row>td:nth-child(8){grid-column:1/-1;grid-row:4;font-size:13px;opacity:.8}
-  table.quotation-list-table tr.quotation-list-row>td:nth-child(8) small{display:inline!important;margin-left:6px}
+  table.quotation-list-table tr.quotation-list-row>td:nth-child(4),
+  table.quotation-list-table tr.quotation-list-row>td:nth-child(6){display:none!important}
+  table.quotation-list-table tr.quotation-list-row>td:nth-child(7){grid-column:1/-1;grid-row:4;font-size:13px;opacity:.8}
+  table.quotation-list-table tr.quotation-list-row>td:nth-child(7) small{display:inline!important;margin-left:6px}
   table.quotation-list-table td.quotation-actions{grid-column:1/-1;grid-row:5;margin-top:6px!important}
   table.quotation-list-table .quotation-row-actions{display:flex!important;gap:8px;flex-wrap:wrap}
   table.quotation-list-table .quotation-row-actions button:not([hidden]){flex:1 1 0;min-height:42px;font-size:14px!important}

@@ -42,7 +42,7 @@ for name in ['index.html', 'login.html', 'register.html', 'forgot-password.html'
 idx = (W / 'index.html').read_text(encoding='utf-8')
 check('phone layout loaded last in the hub', idx.rindex('bm_mobile.css?v=1C') > idx.rindex('left_nav.css') and re.search(r'bm_mobile\.css\?v=1C(3[2-9]|[4-9]\d)', idx))
 for name in ['quotation_workbench.html', 'invoice_verification.html', 'quotation_packing_list.html']:
-    check(name + ': phone layout', 'bm_mobile_frame.css?v=1C32' in (W / name).read_text(encoding='utf-8'))
+    check(name + ': phone layout', any(('bm_mobile_frame.css?v=' + v) in (W / name).read_text(encoding='utf-8') for v in ('1C32', '1C67')))   # 1C67: newer version
 css = (W / 'bm_mobile.css').read_text(encoding='utf-8')
 check('phone css only at phone width', css.count('@media (max-width:760px)') >= 1 and not re.search(r'^\s*[#.a-z][^@{}]*\{', css.split('@media', 1)[0], re.M))
 check('bottom tab bar with short labels', 'bottom:0!important' in css and 'content:"Work orders"' in css and 'content:"Ask AI"' not in css and 'env(safe-area-inset-bottom' in css)

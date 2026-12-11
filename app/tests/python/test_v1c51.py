@@ -33,7 +33,7 @@ check('lanes only on the Journey page', "const onJourney=typeof ACTIVE_VIEW!=='s
       and "$('timelineShell').classList.toggle('hide',!onJourney||filtered.length===0)" in idx
       and "$('emptyAll').classList.toggle('hide',!onJourney||filtered.length>0)" in idx)
 check('quick filters keep the Data table or Insights', "chooseView(['journey','table','insights'].includes(ACTIVE_VIEW)?ACTIVE_VIEW:'journey')" in idx)
-check('filters bar loaded', 'bm_filters_1c51.js?v=1C51' in idx)
+check('filters bar loaded', bool(re.search(r'bm_filters_1c51\.js\?v=1C(51|[5-9]\d)', idx)))   # 1C70: newer stamp
 fb = read('bm_filters_1c51.js')
 check('filters bar sits under the search box', ".workspace>section.main>.searchbar" in fb and 'anchor.after(bar)' in fb)
 check('filters bar only on the pages that share the filters', "new Set(['journey', 'table', 'insights'])" in fb)

@@ -1043,7 +1043,11 @@ class Handler(SimpleHTTPRequestHandler):
                       'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),''),
                       'reason':'Finalized with invoice '+', '.join(str(r.get('invoiceRef') or '') for r in linked)+' (approved by the COO in AI Verification)'}
                 notified=self._notify('quotation',qid,'Finalized',user,info,q.get('createdByUserId'))
-                return {'status':'finalized','quotationNumber':q.get('quotationNumber'),'notified':notified}
+                try:   # 1C68: an approved quotation always has its work order (made now if an older approval had none)
+                    import workorders
+                    wo=workorders.ensure_from_quotation(q,user)
+                except Exception as exc:wo={'skipped':str(exc)[:160]}
+                return {'status':'finalized','quotationNumber':q.get('quotationNumber'),'notified':notified,'workOrder':wo}
             if before=='COO_APPROVED' and stage!='COO_APPROVED':
                 q=quotation_board.reopen_from_invoice(qid,user,'Invoice '+str(rec.get('invoiceRef') or ''))
                 if q:return {'status':'reopened','quotationNumber':q.get('quotationNumber')}
@@ -1083,6 +1087,17 @@ class Handler(SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             # Browser cancelled an obsolete request; DB health itself did not fail.
             pass
+    def _wo_progress(self,orders):
+        """1C70 · workorders.progress() with what it reads: the jobs, their totals and the deliveries — each from the copy
+        the server keeps until something changes (a tiny check, not every record again: Supabase egress). The supplier's
+        invoice is not shown on the work order (taken off on request in 1C66)."""
+        import workorders,quotation_templates
+        parts={}
+        for k,fn in (('quotes',quotation_board.list_docs),('templates',lambda:quotation_templates.template_index().get('templates') or []),
+                     ('deliveries',lambda:__import__('deliveries').ref_index())):
+            try:parts[k]=fn()
+            except Exception:parts[k]=[]
+        return workorders.progress(orders,parts['quotes'],parts['templates'],parts['deliveries'])
     def _current_user(self):
         # One DB-backed authentication check per HTTP request; NEVER cache between
         # requests, so account deactivation/permissions take effect on next request.
@@ -1138,6 +1153,8 @@ class Handler(SimpleHTTPRequestHandler):
             if method=='POST' and access.can_review(user) and (re.fullmatch(r'/api/(?:quotation-workorders|quotation-trips|quote-records)/[a-fA-F0-9-]{36}/review',url)
                     or re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/management-decision',url) or re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/workflow',url)):
                 level='view'
+            # 1C69: a manager's / COO's tick on a fee changes no content — view access is enough (the role is checked there)
+            if method=='POST' and re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/fee-tick',url):level='view'
             if not access.allowed(user,module,level):
                 self.respond(403,{'error':'Your account is not authorized for '+module+' ('+level+')'});return True
         if url.endswith('/management-decision'):
@@ -1699,7 +1716,17 @@ class Handler(SimpleHTTPRequestHandler):
             transport=fee_map.classify(val('fee')).primary=='TRANSPORT'
             if val('deep')=='1' or transport:
                 full.extend(_excel_land_rows())
-            answer=quotation_price_history.query(full,fee=val('fee'),origin=val('origin'),destination=val('destination'),supplier=val('supplier'),uom=val('uom'),tonnage=val('tonnage'),length_ft=val('lengthFt'),container=val('container'),saved=_saved_road_km())
+            # 1C67: the one-line check compares with the suppliers' earlier quotations too, not only invoices (this one left out)
+            try:full.extend(quotation_price_history.quote_rows(cost_history_entries(),val('docId')[:80]))
+            except Exception:pass
+            # 1C71: the Analysis (by km) — the invoices checked in AI Verification but not posted to Journey yet count too
+            # (over time shows them), and more of the earlier trips than the one-line check needs
+            if val('reviews')=='1':
+                try:full.extend(quotation_price_history.review_rows(cost_history_entries()))
+                except Exception:pass
+            try:limit=max(5,min(int(val('limit') or 25),150))
+            except ValueError:limit=25
+            answer=quotation_price_history.query(full,fee=val('fee'),origin=val('origin'),destination=val('destination'),supplier=val('supplier'),uom=val('uom'),tonnage=val('tonnage'),length_ft=val('lengthFt'),container=val('container'),saved=_saved_road_km(),any_route=val('anyRoute')=='1',limit=limit)
             if val('deep')!='1' and not transport:answer['note']=str(answer.get('note') or '')+' Quick lookup excludes Excel records; use extended search for those.'
             return self.respond(200,answer)
         if url=='/api/quotation-board/lcl2026-import':
@@ -1808,6 +1835,9 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/notifications':
             try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB,known=(parse_qs(urlsplit(self.path).query).get('v') or [''])[0][:200]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/invoice-verification/duplicates':
+            q=parse_qs(urlsplit(self.path).query or '')
+            return self.respond(200,{'duplicates':verification.duplicates((q.get('ref') or [''])[0][:100],(q.get('supplier') or [''])[0][:160])})
         if url=='/api/invoice-verification/queue-count':
             try:return self.respond(200,verification.awaiting_count(self._current_user()))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
@@ -1909,6 +1939,9 @@ class Handler(SimpleHTTPRequestHandler):
             import workorders
             try:
                 if url=='/api/quotation-workorders':return self.respond(200,{'orders':workorders.list_orders(),'nextNumber':workorders.next_number()})
+                # 1C70: where each work order has got to — its job, the lorry, the supplier's invoice (one small answer)
+                if url=='/api/quotation-workorders/progress':
+                    return self.respond(200,{'progress':self._wo_progress(workorders.list_orders())})
                 if url=='/api/quotation-workorders/settings':return self.respond(200,workorders.get_settings())
                 if url=='/api/quotation-workorders/vendors':return self.respond(200,{'vendors':workorders.vendors()})
                 # 1C42: a work order from an approved quotation (a draft to check and save — nothing is stored here)
@@ -1918,7 +1951,19 @@ class Handler(SimpleHTTPRequestHandler):
                     sid=(parse_qs(urlsplit(self.path).query).get('supplier') or [''])[0][:40]
                     return self.respond(200,workorders.from_quotation(quotation_board.get_doc(fq.group(1),include_source=False),self._current_user(),sid))
                 wm=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})',url)
-                if wm:return self.respond(200,{'order':workorders.get(wm.group(1))})
+                if wm:
+                    order=workorders.get(wm.group(1));out={'order':order}
+                    # 1C70: the work order with where it has got to, and what it says against the job it was made from
+                    try:
+                        summ=next((o for o in workorders.list_orders() if o.get('id')==order.get('id')),None)
+                        if summ:out['progress']=self._wo_progress([summ]).get(order['id'])
+                    except Exception as exc:print('[workorders] progress:',str(exc)[:160],flush=True)
+                    src=order.get('source') or {}
+                    if src.get('kind')=='quotation' and re.fullmatch(r'[0-9a-fA-F-]{36}',str(src.get('id') or '')):
+                        try:out['jobCheck']=workorders.job_check(order,quotation_board.get_doc(src['id'],include_source=False))
+                        except KeyError:out['jobCheck']={'gone':True,'job':{'id':src.get('id'),'number':src.get('number') or ''}}
+                        except Exception as exc:print('[workorders] job check:',str(exc)[:160],flush=True)
+                    return self.respond(200,out)
                 # 1C45: the signed copy of an issued work order (or of an earlier issued revision: ?revision=N)
                 sg=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/signed-copy',url)
                 if sg:
@@ -1956,12 +2001,16 @@ class Handler(SimpleHTTPRequestHandler):
                          ('orders',lambda:__import__('workorders').list_orders()),('deliveries',lambda:__import__('deliveries').list_deliveries())):
                 try:parts[k]=fn()
                 except Exception:parts[k]=[]
-            return self.respond(200,{'chains':trip_requests.chains(trip_requests.list_trips(),parts['quotes'],parts['templates'],parts['orders'],parts['deliveries'])})
+            invs=None
+            if access.allowed(self._current_user(),'verification','view'):     # 1C66: the supplier's invoice, for those who may see it
+                try:invs=verification.invoices_brief()
+                except Exception:invs=None
+            return self.respond(200,{'chains':trip_requests.chains(trip_requests.list_trips(),parts['quotes'],parts['templates'],parts['orders'],parts['deliveries'],invs)})
         if url=='/api/quotation-trips/fee-history':
             import trip_requests
             q=parse_qs(urlsplit(self.path).query or '')
             g=lambda k:(q.get(k) or [''])[0][:200]
-            try:return self.respond(200,trip_requests.fee_history(cost_history_entries(),g('fee'),g('origin'),g('destination'),g('equipment'),g('uom'),g('exclude')[:20]))
+            try:return self.respond(200,trip_requests.fee_history(cost_history_entries(),g('fee'),g('origin'),g('destination'),g('equipment'),g('uom'),g('exclude')[:20],any_route=g('anyRoute')=='1'))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-trips/history':
             # 1C36: price history of one route + lorry type, per supplier (Request page and the quotation's history graph)
@@ -1969,7 +2018,7 @@ class Handler(SimpleHTTPRequestHandler):
             q=parse_qs(urlsplit(self.path).query or '')
             g=lambda k:(q.get(k) or [''])[0][:200]
             if not g('lorry').strip():return self.respond(422,{'error':'Choose a lorry type, e.g. 20T 40ft'})
-            try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20]))
+            try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20],any_route=g('anyRoute')=='1'))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-board':
             return self.respond(200,{'quotations':quotation_board.list_docs()})
@@ -2532,6 +2581,23 @@ class Handler(SimpleHTTPRequestHandler):
             try:return self.respond(200,quotation_board.duplicate_doc(m.group(1),actor=user))
             except KeyError as exc:return self.respond(404,{'error':str(exc)})
             except (ValueError,TypeError) as exc:return self.respond(400,{'error':str(exc)})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/fee-tick',url)
+        if m:
+            # 1C69 · the manager's / the COO's tick on one fee (Analysis page) — each role ticks only its own
+            n=int(self.headers.get('Content-Length','0') or 0)
+            if not 0<n<=4096:return self.respond(413,{'error':'Tick request too large'})
+            try:req=json.loads(self.rfile.read(n).decode('utf-8'))
+            except (ValueError,UnicodeDecodeError):return self.respond(400,{'error':'Invalid tick request'})
+            if not isinstance(req,dict):return self.respond(400,{'error':'Invalid tick request'})
+            if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Your account cannot open jobs'})
+            as_=str(req.get('as') or '')
+            if as_ not in quotation_board.FEE_CHECK_ROLES:return self.respond(400,{'error':'Tick as the manager or as the COO'})
+            if user['role'] not in quotation_board.FEE_CHECK_ROLES[as_]:
+                return self.respond(403,{'error':'Only the %s can tick this' % ('manager' if as_=='manager' else 'COO')})
+            try:return self.respond(200,quotation_board.fee_check(m.group(1),str(req.get('rowId') or ''),as_,bool(req.get('on')),actor=user))
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except ValueError as exc:return self.respond(400,{'error':str(exc)})
         m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/management-decision',url)
         if m:
             try:
@@ -2564,6 +2630,14 @@ class Handler(SimpleHTTPRequestHandler):
                 info={'label':q.get('quotationNumber') or meta.get('project') or 'New quotation','project':meta.get('project') or '','reason':str(req.get('reason') or '')[:500],'from':before,
                       'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),'') if result.get('status')=='Finalized' else ''}
                 result['notified']=self._notify('quotation',m.group(1),result.get('status'),user,info,q.get('createdByUserId'))
+                # 1C68: approved → its work order is there at once (a Draft to check and issue); never stops the approval
+                import workorders
+                if result.get('status') in workorders.FROM_STATUSES and before not in workorders.FROM_STATUSES:
+                    try:result['workOrder']=workorders.ensure_from_quotation(quotation_board.get_doc(m.group(1)),user)
+                    except Exception as exc:result['workOrder']={'skipped':str(exc)[:200]}
+                elif before in workorders.FROM_STATUSES and result.get('status') not in workorders.FROM_STATUSES:
+                    try:result['workOrderRemoved']=workorders.drop_auto_drafts(m.group(1),user)
+                    except Exception:pass
                 if result.get('status')=='Manager Approved':
                     # 1C23: the invoice may already have been approved by the COO — then the quotation is finalized now
                     linked=[r for r in verification.records_for_quote(m.group(1))]
@@ -3035,6 +3109,15 @@ class Handler(SimpleHTTPRequestHandler):
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/arrange-fees':
+            # 1C69 · the worksheet's fees sorted into sections (rules, the Master List mapping, Claude for unknown names)
+            if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Job edit access is required'})
+            try:
+                req=self._json_body(200000)
+                import fee_sections
+                names=[str(x)[:200] for x in (req.get('names') or []) if isinstance(x,str)][:400]
+                return self.respond(200,fee_sections.arrange(names,use_ai=req.get('ai') is not False))
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url=='/api/quotation-history/batch':
             # 1C64 · Price change vs earlier invoices: the History check's strict rule, every fee line at once (read-only)
             if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Quotation history permission required'})
@@ -3048,7 +3131,7 @@ class Handler(SimpleHTTPRequestHandler):
                 try:full.extend(quotation_price_history.quote_rows(cost_history_entries(),str(req.get('docId') or '')[:80]))
                 except Exception:pass
                 return self.respond(200,quotation_price_history.batch(full,origin=str(req.get('origin') or '')[:200],
-                    destination=str(req.get('destination') or '')[:200],lines=lines,saved=_saved_road_km()))
+                    destination=str(req.get('destination') or '')[:200],lines=lines,saved=_saved_road_km(),any_route=req.get('anyRoute') is True))
             except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-trips'):
             # 1C36 · Request (trips) + the register of supplier quotations already used

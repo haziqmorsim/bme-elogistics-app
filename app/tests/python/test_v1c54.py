@@ -39,13 +39,13 @@ fut = read('bm_v139_future.js')
 check('page heading: the page name only, no ticking clock', "eb.textContent=m[1]" in fut and 'setInterval' not in fut.split('/* V139B')[0] and 'bmq-clock' not in fut.split('/* V139B')[0].replace("x.closest('.workspace-hint')", ''))
 check('no module numeral in the heading / top bar chip', "const n='';" in read('bm_v164_design.js') and 'NUM[' not in read('bm_v164_design.js'))
 check('top bar: no "OPERATIONS WORKSPACE" label, no "Explore · Filter · Inspect"', 'OPERATIONS WORKSPACE' not in read('index.html') and 'Explore · Filter · Inspect' not in read('index.html'))
-check('Quotation and AI Verification heads: the name only', '<span class="bm-mhead-eb">Quotation</span>' in read('quotation_workbench.html')
+check('Jobs and AI Verification heads: the name only', '<span class="bm-mhead-eb">Jobs</span>' in read('quotation_workbench.html')
       and '<span class="bm-mhead-eb">AI Verification</span>' in read('invoice_verification.html'))
 check('Request and Work Orders: one heading (their own)', re.search(r'body:is\(\[data-bm-view="request"\],\[data-bm-view="workorder"\][^)]*\) \.workspace-heading\{display:none!important\}', css))   # 1C59: + Deliveries
 check('phone bar: icons only for My Profile / Log out', '#bm-account-controls .bm-account-label{display:none!important}' in read('bm_mobile.css'))
 idx = read('index.html')
-check('changed files load fresh (1C54)', all(re.search(re.escape(f) + r'\?v=1C(5[4-9]|6\d)', idx) for f in ('left_nav.js', 'bm_nav_1c50.css', 'bm_mobile.css', 'bm_v139_future.js', 'bm_v164_design.js', 'request_view.js'))
-      and re.search(r"const V='1C(5[4-9]|6\d)'", read('request_view.js')))
+check('changed files load fresh (1C54)', all(re.search(re.escape(f) + r'\?v=1C(5[4-9]|[6-9]\d)', idx) for f in ('left_nav.js', 'bm_nav_1c50.css', 'bm_mobile.css', 'bm_v139_future.js', 'bm_v164_design.js', 'request_view.js'))
+      and re.search(r"const V='1C(5[4-9]|[6-9]\d)'", read('request_view.js')))
 
 # ------------------------------------------------------------------ lists read once while nothing changed
 import payload_cache as PC   # noqa: E402

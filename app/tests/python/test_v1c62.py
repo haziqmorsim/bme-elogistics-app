@@ -72,7 +72,7 @@ check('the notes are in the report, the summary and the photo viewer', '<p class
 check('the list shows how many notes', 'dl-mini note' in dj)
 check('AI Verification shows the notes beside the delivery', 'Notes on the photos' in read('web/invoice_verification.js'))
 check('phone: 16 px in the note box (no zoom on iPhone)', '.dl-step-note textarea{font-size:16px}' in dc)
-check('fresh files', re.search(r"const V='1C6[2-9][a-z]?'", read('web/delivery_view.js')) and re.search(r'delivery_view\.js\?v=1C6[2-9][a-z]?', read('web/index.html'))
+check('fresh files', re.search(r"const V='1C(6[2-9]|[7-9]\d)[a-z]?'", read('web/delivery_view.js')) and re.search(r'delivery_view\.js\?v=1C(6[2-9]|[7-9]\d)[a-z]?', read('web/index.html'))
       and re.search(r'invoice_verification\.js\?v=1C6[2-9][a-z]?', read('web/invoice_verification.html')))
 check('English only', not re.search(r'[一-鿿]', dj))
 

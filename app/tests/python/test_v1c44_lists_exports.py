@@ -44,7 +44,7 @@ check('list, supplier memory and "made from this quotation" come from one index'
       and "return [dict(v) for v in _index()['vendors']]" in wsrc and "for w in _index()['orders']:" in wsrc)
 check('the index fingerprint is worked out inside PostgreSQL from every payload (a same-second edit is still seen)',
       "md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), ''))" in wsrc
-      and "snapshots.cached(c, INDEX_KEY, INDEX_VERSION_SQL, (), _build_index)" in wsrc and re.search(r"INDEX_KEY = 'work_orders_index_1c(4[4-9]|[56]\d)b?'", wsrc))   # 1C52: the summary also carries the reviews
+      and "snapshots.cached(c, INDEX_KEY, INDEX_VERSION_SQL, (), _build_index)" in wsrc and re.search(r"INDEX_KEY = 'work_orders_index_1c(4[4-9]|[5-9]\d)b?'", wsrc))   # 1C52: the summary also carries the reviews · 1C70: newer key
 check('the tables are made once per process', '_READY = set()' in wsrc and 'if key not in _READY:' in wsrc)
 tsrc = read('backend/trip_requests.py')
 check('trips are read through a fingerprinted snapshot too',
@@ -185,7 +185,7 @@ sw = read('web/bm_export_switch.js')
 idx = read('web/index.html')
 check('the switch is loaded by the hub', re.search(r'bm_export_switch\.js\?v=1C(4[4-9]|[5-9]\d)', idx))
 check('work orders, trips and quotations export their own list; the table views keep the filtered CSV; elsewhere hidden',
-      "workorder:['↓ Export work orders'" in sw and "request:['↓ Export trips'" in sw and "quotation:['↓ Export quotations'" in sw
+      "workorder:['↓ Export work orders'" in sw and "request:['↓ Export trips'" in sw and "quotation:['↓ Export jobs'" in sw
       and "new Set(['journey','insights','table','land'])" in sw and 'b.hidden=!(own||TABLE.has(v));' in sw
       and 'html body #exportBtn[hidden]{display:none!important}' in sw and "e.preventDefault();e.stopPropagation();" in sw)
 wj = read('web/workorders.js')

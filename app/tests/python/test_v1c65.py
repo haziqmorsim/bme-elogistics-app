@@ -54,7 +54,7 @@ check('safe autosave: kept on this computer, tried again, merged or asked on a c
       'function svFailed(e,at)' in qwb and 'function svConflict(at)' in qwb and "const svKey=id=>'bm-qdraft-'+id;" in qwb and 'function svOffer(d)' in qwb
       and "x.status=r.status;throw x" in qwb and "window.addEventListener('online'" in qwb)
 check('the list: price column (chosen / lowest complete), from which request, validity', 'function libPrice(x)' in qwb and 'function libChips(x,info)' in qwb
-      and '<th scope="col" class="quotation-price-heading">Price</th>' in read('web/quotation_workbench.html') and 'doc.totals=qxTotalsSummary()' in qwb)
+      and 'doc.totals=qxTotalsSummary()' in qwb)   # 1C67: the Price column itself was taken off the list (not wanted)
 check('ask the suppliers for their rates: one e-mail per supplier written from the quotation', 'function qxRfqText(s)' in qwb and 'id="qxRfqBtn"' in qwb)
 check('CBM / weight from a saved packing list; W/M lines follow the freight tons', 'function qxPackingPick(btn)' in qwb and "'/api/quotation-board/packing-list/totals'" in qwb
       and "'/api/quotation-board/packing-list/totals'" in srv and 'function qxQtyFollow(b)' in qwb)

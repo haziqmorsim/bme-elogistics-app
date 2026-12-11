@@ -45,7 +45,7 @@
   }
   const placesUsed = () => { const m = new Map(); for (const x of S.list) for (const g of [x.originGeo, x.destinationGeo]) if (g && g.name && !m.has(g.name)) m.set(g.name, { ...g, area: g.area || '' }); return [...m.values()].slice(0, 8); };
   const blank = () => { const r = routes().find(x => x.key === S.route);   // a new record starts on the route the list is filtered to
-    return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: '', quoteRef: '', quoteDate: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [{ type: '', rate: '', uom: 'TRIP' }], source: null, reading: '', fileName: '' }; };
+    return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: '', quoteRef: '', quoteDate: '', validFrom: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [{ type: '', rate: '', uom: 'TRIP' }], source: null, reading: '', fileName: '' }; };
 
   async function refresh() {
     try {
@@ -55,11 +55,17 @@
     } catch (e) { S.error = e.message; S.loaded = true; }
     render();
   }
+  // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last 3 months" …
+  const recOf = x => ({ origin: x.origin || '', destination: x.destination || '', date: x.quoteDate || x.validFrom || String(x.createdAt || '').slice(0, 10),
+    text: [x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, ...(x.lines || []).map(l => l.type)] });
+  let SSQ = { P: null, back: 0 };
   function shown() {
     const q = S.q.trim().toLowerCase();
-    return S.list.filter(x => (!S.filter || x.state === S.filter) && (!S.route || routeKey(x) === S.route))
-      .filter(x => !q || JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, (x.lines || []).map(l => l.type)]).toLowerCase().includes(q))
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    let list = S.list.filter(x => (!S.filter || x.state === S.filter) && (!S.route || routeKey(x) === S.route));
+    SSQ = { P: null, back: 0 };
+    if (q && window.BMSmartSearch) { const r = window.BMSmartSearch.filter(list, S.q, recOf, { own: 'quote' }); list = r.rows; SSQ = { P: r.P, back: r.back }; }
+    else if (q) list = list.filter(x => JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, (x.lines || []).map(l => l.type)]).toLowerCase().includes(q));
+    return list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
   function render() {
     if (!host) return;
@@ -72,7 +78,8 @@
       <div class="qr-head-actions">${supplierFormLink()}<button type="button" class="qr-btn primary" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button></div></div>
       <div class="qr-tools"><div class="qr-seg" role="group" aria-label="Show">${[['Valid', 'Valid'], ['Expired', 'Expired'], ['Withdrawn', 'Withdrawn'], ['', 'All']].map(([v, t]) => `<button type="button" data-qf="${v}" aria-pressed="${S.filter === v}">${t}${v ? ` <b>${counts(v)}</b>` : ''}</button>`).join('')}</div>
       <select data-qroute aria-label="Route"><option value="">All routes</option>${routes().map(r => `<option value="${esc(r.key)}" ${S.route === r.key ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
-      <input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, QR no., quotation no., vehicle…" aria-label="Search quote records"></div>
+      <input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, QR no., vehicle, or “subang to sibu”…" aria-label="Search quote records"></div>
+      ${window.BMSmartSearch && SSQ.P ? window.BMSmartSearch.chips(SSQ.P, SSQ.back) : ''}
       <div class="qr-body"><div class="qr-list">${list.length ? list.map(card).join('') : `<p class="qr-empty">${S.loaded ? (S.list.length ? 'Nothing matches.' : 'No quote records yet. Press “New quote record”, pick the route and scan a supplier’s quotation.') : 'Loading…'}</p>`}</div>
       <div class="qr-detail">${S.form ? formHtml() : S.cur ? detailHtml(S.cur) : '<div class="qr-blank"><b>Pick a quote record</b><span>…or start a new one: the supplier, From and To, then scan the supplier’s quotation.</span></div>'}</div></div>`;
     if (S.form) attachPlaces();
@@ -91,14 +98,14 @@
       <div class="qr-card-top"><span class="qr-no">${esc(x.recordNo)}</span>${window.BMReview ? BMReview.badge(x) : ''}<span class="qr-state">${esc(x.state)}</span></div>
       <b class="qr-sup">${esc(x.supplier)}</b><span class="qr-route">${esc(x.origin)} → ${esc(x.destination)}</span>
       <span class="qr-lines">${ls.slice(0, 3).map(l => `${esc(l.type)} <i>${rm(l.rate, x.currency)}</i>`).join(' · ')}${ls.length > 3 ? ` · +${ls.length - 3}` : ''}</span>
-      <span class="qr-foot">${x.validUntil ? 'Valid until ' + day(x.validUntil) : 'No validity date'}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}</span></button>`;
+      <span class="qr-foot">${x.validUntil ? (x.validFrom ? 'Valid ' + day(x.validFrom) + ' – ' + day(x.validUntil) : 'Valid until ' + day(x.validUntil)) : 'No validity date'}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}</span></button>`;
   }
   function detailHtml(x) {
     const rows = (x.lines || []).map(l => `<tr><td>${esc(l.type)}</td><td class="num">${rm(l.rate, x.currency)}</td><td>${esc(l.uom || 'TRIP')}</td><td>${esc(l.note || '')}</td></tr>`).join('');
     const rev = window.BMReview ? BMReview.block(x, { id: x.id, allowed: x.state !== 'Withdrawn', empty: 'Not reviewed yet. Accounts with the Review right can mark it as reviewed.' }).replace('data-bm-review=', 'data-qa="review" data-bm-review=') : '';
     const back = S.back && window.BMRequestView && BMRequestView.openRequest ? `<button type="button" class="qr-btn sm qr-back" data-qa="back">← Back to ${esc(S.back.no || 'the request')} — it compares this record now</button>` : '';
     return `${back}<div class="qr-dhead"><div><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><small>${esc(x.origin)} → ${esc(x.destination)}${x.project ? ' · ' + esc(x.project) : ''}</small></div><span class="qr-state big st-${esc(String(x.state).toLowerCase())}">${esc(x.state)}</span></div>
-      <dl class="qr-facts"><div><dt>Supplier quotation no.</dt><dd>${esc(x.quoteRef || '—')}</dd></div><div><dt>Quotation date</dt><dd>${day(x.quoteDate)}</dd></div><div><dt>Valid until</dt><dd>${day(x.validUntil)}</dd></div><div><dt>SST</dt><dd>${esc(x.sstPercent || 0)} %</dd></div>
+      <dl class="qr-facts"><div><dt>Supplier quotation no.</dt><dd>${esc(x.quoteRef || '—')}</dd></div><div><dt>Quotation date</dt><dd>${day(x.quoteDate)}</dd></div><div><dt>${x.validFrom ? 'Valid from – to' : 'Valid until'}</dt><dd>${x.validFrom ? day(x.validFrom) + ' – ' : ''}${day(x.validUntil)}</dd></div><div><dt>SST</dt><dd>${esc(x.sstPercent || 0)} %</dd></div>
       <div><dt>Scanned file</dt><dd>${esc((x.source || {}).name || '—')}${(x.source || {}).ai ? ' · read by AI' : ''}</dd></div><div><dt>Added</dt><dd>${esc(x.createdBy || '')} · ${day(String(x.createdAt || '').slice(0, 10))}</dd></div></dl>
       <table class="qr-table"><thead><tr><th>Vehicle / service</th><th class="num">Rate</th><th>Per</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table>
       ${x.notes ? `<p class="qr-notes">${esc(x.notes)}</p>` : ''}${rev}
@@ -144,7 +151,7 @@
       <label class="qr-drop ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to replace the rates' : 'Scan the supplier’s quotation'}</b><small>PDF, Excel, Outlook e-mail or a photo · the rates are read into the lines below — check them against the original</small></label>
       <div class="qr-grid"><label class="qr-f"><span>Supplier quotation no.</span><input name="quoteRef" value="${esc(f.quoteRef)}" autocomplete="off"></label>
       <label class="qr-f"><span>Quotation date</span><input type="date" name="quoteDate" value="${esc(f.quoteDate)}"></label>
-      <label class="qr-f"><span>Valid until</span><input type="date" name="validUntil" value="${esc(f.validUntil)}"></label>
+      <label class="qr-f qr-validity"><span>Valid from – to</span><span class="qr-vrange"><input type="date" name="validFrom" value="${esc(f.validFrom || '')}" aria-label="Valid from"><i aria-hidden="true">to</i><input type="date" name="validUntil" value="${esc(f.validUntil)}" aria-label="Valid until"></span></label>
       <label class="qr-f"><span>SST %</span><input name="sstPercent" value="${esc(f.sstPercent)}" inputmode="decimal" placeholder="0"></label></div>
       <table class="qr-table edit"><thead><tr><th>Vehicle / service</th><th>Rate (${esc(f.currency || 'MYR')})</th><th>Per</th><th></th></tr></thead><tbody>${lines}</tbody></table>
       <button type="button" class="qr-btn ghost sm qr-addline" data-qa="addline">+ Add a rate</button>
@@ -156,7 +163,7 @@
   }
   function readForm() {
     const f = host.querySelector('[data-qform]'); if (!f || !S.form) return;
-    for (const k of ['supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validUntil', 'sstPercent', 'notes']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
+    for (const k of ['supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
     for (const k of ['origin', 'destination']) { const g = S.form[k + 'Geo']; if (g && g.name !== S.form[k]) S.form[k + 'Geo'] = null; }   // typed over the picked place
     host.querySelectorAll('[data-ql]').forEach(tr => { const l = S.form.lines[+tr.dataset.ql]; if (!l) return; tr.querySelectorAll('[data-lf]').forEach(i => { l[i.dataset.lf] = i.value; }); });
   }

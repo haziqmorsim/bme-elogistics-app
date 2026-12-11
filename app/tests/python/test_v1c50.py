@@ -202,7 +202,7 @@ qcss = read('quotation_workbench.css')
 check('quotation row: narrower actions column', '#quoteLibrary .quotation-actions{min-width:186px}' in qcss and '.qa-icon.busy .qa-l' in qcss)
 check('quotation row: words back on phones', re.search(r'@media \(max-width:760px\)\{\s*/\* phone cards', qcss) is not None)
 qhtml = read('quotation_workbench.html')
-check('fresh quotation files', re.search(r'quotation_workbench\.js\?v=1C[56]\d', qhtml) and re.search(r'quotation_workbench\.css\?v=1C[56]\d', qhtml))   # 1C52 and later
+check('fresh quotation files', re.search(r'quotation_workbench\.js\?v=1C[5-9]\d', qhtml) and re.search(r'quotation_workbench\.css\?v=1C[5-9]\d', qhtml))   # 1C52 and later
 
 # ── 3D: Journey islands, intro shots ──────────────────────────────────────────────────────────────────────────────
 jf = read('journey_flow3d.js')

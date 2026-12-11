@@ -160,7 +160,7 @@ if (APP / 'data' / 'quotation_source_payloads.json').stat().st_size > 10000:   #
         shutil.rmtree(t2, ignore_errors=True)
 
 # ── Request shows a signed work order ────────────────────────────────────────────────────────────────────────────
-check('Request: the trip\'s chain says when a work order is signed', "(o.signed?', signed':'')" in read('web/trip_requests.js'))
+check('Request: the trip\'s chain says when a work order is signed', ("(o.signed?', signed':'')" in read('web/trip_requests.js') or "o.signed?' · signed':''" in read('web/trip_requests.js')))   # 1C67: in the chain
 
 log = read('../docs/CHANGELOG_zh.txt')
 check('the changelog explains 1C46', '第 46 版（1C46）' in log and log.index('第 46 版') < log.index('第 45 版'))

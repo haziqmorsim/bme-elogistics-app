@@ -37,7 +37,7 @@ const I={
  spark:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>'
 };
 let host=null,S=null;
-const blankTrip=()=>({id:'',customer:'',project:'',origin:'Boilermech, Subang',destination:'',validUntil:'',lorries:[{type:'',qty:1}],trips:1,notes:'',originGeo:null,destinationGeo:null,route:null});
+const blankTrip=()=>({id:'',customer:'',project:'',origin:'Boilermech, Subang',destination:'',validFrom:'',validUntil:'',lorries:[{type:'',qty:1}],trips:1,notes:'',originGeo:null,destinationGeo:null,route:null});
 const P=()=>window.BMPlaces;
 const km=t=>t&&t.route&&t.route.km!=null&&P()?P().fmtKm(t.route.km):'';
 function reset(){S={trips:[],loaded:false,filter:'all',sort:'recent',q:'',trip:null,form:blankTrip(),step:1,similar:null,quotes:[],picks:{},histTab:0,hist:{},band:false,busy:'',mobileDetail:false,aiOn:null}}
@@ -71,19 +71,20 @@ function render(){
   const tst=host.querySelector('.tr-toast');   // 1C43: a message shown just before the page is redrawn stays on screen
   host.innerHTML=`
   <header class="tr-hero">
-    <div class="tr-hero-text"><div class="tr-eyebrow">${I.truck}<span>Workspace · Request</span></div>
-      <h1>Transport <em>requests</em></h1>
-      <p>Someone asks Logistics for transport: the customer, from where to where, by when and which lorries. Logistics answers it with a quotation — the approved quotation becomes a work order, and the work order a delivery. Each request shows how far it has got.</p></div>
-    <div class="tr-hero-side">
-      <div class="tr-kpis">
-        <div class="tr-kpi"><b>${c.open}</b><span>Waiting for a quotation</span></div>
-        <div class="tr-kpi"><b>${c.quoted}</b><span>Quoted</span></div>${S.chains?`<div class="tr-kpi"><b>${Object.values(S.chains).filter(x=>x.stage==='Approved').length}</b><span>Approved · no work order yet</span></div>`:''}
-        <div class="tr-kpi ${c.expiring?'warn':''}"><b>${c.expiring}</b><span>Validity ends ≤ 7 days</span></div>
-      </div>
-      <button type="button" class="tr-btn primary lg" data-act="new" ${canEdit()?'':'disabled title="Quotation Edit access required"'}>${I.plus}<span>New trip</span></button>
+    <!-- 1C69: the title and New trip on one line, the numbers on the line under it (the text was squeezed to one word a line) -->
+    <div class="tr-hero-head">
+      <div class="tr-hero-text"><div class="tr-eyebrow">${I.truck}<span>Workspace · Request</span></div>
+        <h1>Transport <em>requests</em></h1>
+        <p>Someone asks for a lorry. Answer it with a job — each request then shows how far it has got.</p></div>
+      <button type="button" class="tr-btn primary lg" data-act="new" ${canEdit()?'':'disabled title="Job edit access required"'}>${I.plus}<span>New trip</span></button>
+    </div>
+    <div class="tr-kpis">
+      <div class="tr-kpi"><b>${c.open}</b><span>Waiting for a job</span></div>
+      <div class="tr-kpi"><b>${c.quoted}</b><span>Job made</span></div>${S.chains?`<div class="tr-kpi"><b>${Object.values(S.chains).filter(x=>x.stage==='Approved').length}</b><span>Approved · no work order yet</span></div>`:''}
+      <div class="tr-kpi ${c.expiring?'warn':''}"><b>${c.expiring}</b><span>Validity ends ≤ 7 days</span></div>
     </div>
   </header>
-  <div class="tr-flow" aria-label="How a request goes">${[['Request','what is needed'],['Quotation','the suppliers’ rates compared'],['Approved','the manager picks a supplier'],['Work order','sent to that supplier'],['Delivery','the lorry on the road']].map((x,i)=>`<div><i>${i+1}</i><span><b>${x[0]}</b> · ${x[1]}</span></div>`).join('<b aria-hidden="true"></b>')}</div>
+  <!-- 1C67: the 5-step legend is gone: each request's own chain ("Where this request is") shows the steps -->
   <div class="tr-body ${S.mobileDetail?'detail-open':''}">
     <aside class="tr-list" aria-label="Trips">${listHtml()}</aside>
     <section class="tr-detail" aria-live="polite">${detailHtml()}</section>
@@ -92,10 +93,16 @@ function render(){
   wire();attachPlaces();attachJobs();
   if(S.step===4&&S.trip)drawHistory();
 }
+// 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last month" …
+const tripRec=x=>({origin:x.origin||'',destination:x.destination||'',date:x.date||String(x.createdAt||'').slice(0,10),
+  text:[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,x.requestedBy,x.notes,...(x.lorries||[]).map(l=>l.type)]});
+let SSR={P:null,back:0};
 function visibleTrips(){
   const q=S.q.trim().toLowerCase();
   let t=S.filter==='open'?S.trips.filter(x=>!x.quotationId):S.filter==='quoted'?S.trips.filter(x=>x.quotationId):S.trips.slice();
-  if(q)t=t.filter(x=>[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,...(x.lorries||[]).map(l=>l.type)].join(' ').toLowerCase().includes(q));
+  SSR={P:null,back:0};
+  if(q&&window.BMSmartSearch){const r=window.BMSmartSearch.filter(t,S.q,tripRec,{own:'request'});t=r.rows;SSR={P:r.P,back:r.back}}
+  else if(q)t=t.filter(x=>[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,...(x.lorries||[]).map(l=>l.type)].join(' ').toLowerCase().includes(q));
   if(S.sort==='validity')t.sort((a,b)=>String(a.validUntil||'9999').localeCompare(String(b.validUntil||'9999')));
   else if(S.sort==='customer')t.sort((a,b)=>String(a.customer).localeCompare(String(b.customer)));
   return t}
@@ -104,10 +111,10 @@ const csvCell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.
 function exportCsv(){
   if(!S.loaded){toast('The trips are still loading','bad');return false}
   const t=visibleTrips();if(!t.length){toast('No trip to export','bad');return false}
-  const head=['Trip No.','Date','Customer','Project','From','To','Road km','Vehicles','Valid until','Quotation','Status','Requested by','Notes'];
+  const head=['Trip No.','Date','Customer','Project','From','To','Road km','Vehicles','Valid from','Valid until','Job','Status','Requested by','Notes'];
   const rows=t.map(x=>[x.tripNo||'',x.date||String(x.createdAt||'').slice(0,10),x.customer||'',x.project||'',x.origin||'',x.destination||'',
-    x.route&&x.route.km!=null?Number(x.route.km).toFixed(1):'',(x.lorries||[]).map(l=>l.type+(l.qty>1?' x'+l.qty:'')).join('; '),x.validUntil||'',x.quotationNumber||'',
-    x.quotationId?'Quoted':'Waiting for a quotation',x.requestedBy||'',x.notes||'']);
+    x.route&&x.route.km!=null?Number(x.route.km).toFixed(1):'',(x.lorries||[]).map(l=>l.type+(l.qty>1?' x'+l.qty:'')).join('; '),x.validFrom||'',x.validUntil||'',x.quotationNumber||'',
+    x.quotationId?'Quoted':'Waiting for a job',x.requestedBy||'',x.notes||'']);
   const csv='\ufeff'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='trips_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
@@ -137,7 +144,8 @@ function listHtml(){
   let h=`<div class="tr-list-panel">
     <div class="tr-list-title"><div><h3>Trips</h3><small>${S.trips.length} request${S.trips.length===1?'':'s'} · ${open.length} open</small></div>
       <div class="tr-sort" role="group" aria-label="Sort">${sortBtn('recent','Recent')}${sortBtn('validity','Validity')}${sortBtn('customer','A–Z')}</div></div>
-    <label class="tr-search">${I.search}<input type="search" placeholder="Search customer, place, vehicle, T-no…" value="${esc(S.q)}" data-search aria-label="Search trips" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important">${S.q?`<button type="button" class="tr-search-x" data-act="clearsearch" aria-label="Clear search">${I.x}</button>`:''}</label>
+    <label class="tr-search">${I.search}<input type="search" placeholder="Customer, T-no., or “subang to sibu”…" value="${esc(S.q)}" data-search aria-label="Search trips" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important">${S.q?`<button type="button" class="tr-search-x" data-act="clearsearch" aria-label="Clear search">${I.x}</button>`:''}</label>
+    ${window.BMSmartSearch&&SSR.P?window.BMSmartSearch.chips(SSR.P,SSR.back):''}
     <div class="tr-seg" role="group" aria-label="Show">${seg('all','All',S.trips.length)}${seg('open','Open',open.length)}${seg('quoted','Quoted',quoted.length)}</div>
     <div class="tr-cards">`;
   if(!S.loaded)h+='<div class="tr-skel"></div><div class="tr-skel"></div><div class="tr-skel"></div>';
@@ -155,21 +163,22 @@ function listHtml(){
       <b class="tr-card-cust">${esc(x.customer)}</b>${chainDots(x)}
       <div class="tr-card-route"><i class="dot a"></i><span title="${esc(x.origin)}">${esc(x.origin)}</span><i class="line"></i><i class="dot b"></i><span title="${esc(x.destination)}">${esc(x.destination)}</span>${km(x)?`<em class="tr-km" title="Road distance">${km(x)}</em>`:''}</div>
       <div class="tr-card-foot"><div class="tr-pills">${ls.slice(0,3).map(l=>`<span class="tr-pill">${vIcon(L().parse(l.type)).replace(/width="18" height="18"/,'width="12" height="12"')}${esc(l.type)}${l.qty>1?` <em>×${l.qty}</em>`:''}</span>`).join('')}${ls.length>3?`<span class="tr-pill more">+${ls.length-3}</span>`:''}${(x.jobs||[]).length>1||(x.stops||[]).length?`<span class="tr-pill jobs" title="${esc([(x.jobs||[]).length>1?x.jobs.length+' jobs on the lorry: '+x.jobs.map(j=>j.project||j.wo||'job').join(', '):'',(x.stops||[]).length?((x.stops.length+1)+' drops'):''].filter(Boolean).join(' · '))}">${[(x.jobs||[]).length>1?x.jobs.length+' jobs':'',(x.stops||[]).length?(x.stops.length+1)+' drops':''].filter(Boolean).join(' · ')}</span>`:''}${(+x.trips||1)>1?`<span class="tr-pill trips" title="Number of trips">${+x.trips} trips</span>`:''}</div>
-      ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired '+fmtDate(x.validUntil):d===0?'Valid until today':d<=7?d+' day'+(d>1?'s':'')+' left':'Valid to '+fmtDate(x.validUntil)}</span>`:''}</div>
+      ${x.validUntil?`<span class="tr-valid ${tone}">${d<0?'Expired '+fmtDate(x.validUntil):d===0?'Valid until today':d<=7?d+' day'+(d>1?'s':'')+' left':(x.validFrom?'Valid '+fmtDate(x.validFrom)+' – '+fmtDate(x.validUntil):'Valid to '+fmtDate(x.validUntil))}</span>`:''}</div>
     </button>`;
   }
   return h+'</div></div>';
 }
 function statusChip(x){
   const c=chainOf(x);
-  if(c&&c.stage&&c.stage!=='Requested'){const tone={Quotation:'quote',Approved:'done','Work order':'done','On the road':'road',Delivered:'done'}[c.stage]||'done';
+  if(c&&c.stage&&c.stage!=='Requested'){const tone={Quotation:'quote',Approved:'done','Work order':'done','On the road':'road',Delivered:'done','Invoice checked':'done'}[c.stage]||'done';
     const what=c.stage==='Quotation'?`${c.quotation.number} · ${qStatus(c.quotation.status)}`:c.stage==='Approved'?`${c.quotation.number} · Approved`:c.stage==='Work order'?(c.workOrders[0].woNo||'Work order'):c.stage;
-    return `<span class="tr-status ${tone}" title="Where this request is: ${esc(c.stage)}">${c.stage==='Quotation'?'':I.check}${esc(what)}</span>`}
-  if(x.quotationId)return `<span class="tr-status done">${I.check}${esc(x.quotationNumber||'Quotation')}</span>`;
+    return `<span class="tr-status ${tone}" title="Where this request is: ${esc(c.stage==='Quotation'?'Job':c.stage)}">${c.stage==='Quotation'?'':I.check}${esc(what)}</span>`}
+  if(x.quotationId)return `<span class="tr-status done">${I.check}${esc(x.quotationNumber||'Job')}</span>`;
   return '<span class="tr-status new">Open</span>';
 }
 /* 1C65 · where a request has got to: Request → Quotation → Approved → Work order → Delivered (server: /chains) */
-const CHAIN=['Requested','Quotation','Approved','Work order','Delivered'];
+const CHAIN=['Requested','Quotation','Approved','Work order','Delivered','Invoice checked'];
+const stageName=s=>s==='Quotation'?'Job':s;   // 1C69: the stage key stays (it comes from the server); people read "Job"   // 1C66: the supplier's invoice checked in AI Verification
 const qStatus=s=>({Preparing:'Preparing','Manager Review':'With the manager','COO Review':'With the manager','Manager Approved':'Approved · waiting for the invoice',Finalized:'Approved'})[s]||s||'Preparing';
 function chainOf(x){return S.chains&&x&&S.chains[x.id]||null}
 async function loadChains(){try{const d=await api('/api/quotation-trips/chains');S.chains=d.chains||{};
@@ -177,23 +186,30 @@ async function loadChains(){try{const d=await api('/api/quotation-trips/chains')
   const ae=document.activeElement,inList=ae&&ae.closest&&ae.closest('.tr-list'),busy=ae&&ae.closest&&ae.closest('.tr-detail')&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName);
   if(S.editing||S.step===1||busy){const l=host.querySelector('.tr-list');if(l&&!inList)l.innerHTML=listHtml()}else if(!inList)render()}catch(_){S.chains=S.chains||null}}
 function chainDots(x){const c=chainOf(x);if(!c)return '';const at=c.stage==='On the road'?3.5:CHAIN.indexOf(c.stage);
-  return `<div class="tr-chain-mini" title="${esc(CHAIN.join(' → '))} · now: ${esc(c.stage)}">${CHAIN.map((s,i)=>`<i class="${i<=at?'on':''} ${Math.ceil(at)===i||(at===3.5&&i===4)?'now':''}"></i>`).join('')}<span>${esc(c.stage==='Requested'?'Waiting for a quotation':c.stage)}</span></div>`}
+  return `<div class="tr-chain-mini" title="${esc(CHAIN.map(stageName).join(' → '))} · now: ${esc(stageName(c.stage))}">${CHAIN.map((s,i)=>`<i class="${i<=at?'on':''} ${Math.ceil(at)===i||(at===3.5&&i===4)?'now':''}"></i>`).join('')}<span>${esc(c.stage==='Requested'?'Waiting for a job':stageName(c.stage))}</span></div>`}
 const rmx=v=>v==null?'':'RM '+Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
 function chainHtml(t){const c=chainOf(t);if(!c)return '';
   const q=c.quotation,wos=c.workOrders||[],dls=c.deliveries||[];
   const node=(state,label,main,sub,btn)=>`<li class="${state}"><i>${state==='done'?I.check:''}</i><div><small>${label}</small><b>${main}</b>${sub?`<span>${sub}</span>`:''}${btn||''}</div></li>`;
   const qSub=q?(q.chosen?`Approved with ${esc(q.chosen.name)} · ${rmx(q.chosen.gross)}`:q.lowest?`Lowest so far: ${esc(q.lowest.name)} · ${rmx(q.lowest.gross)}`:'Supplier rates not complete yet'):'';
-  let h=`<section class="tr-chain" aria-label="Where this request is"><header><b>Where this request is</b><span>A request is answered by a quotation; the approved quotation becomes a work order, and the work order a delivery.</span></header><ol>`;
+  let h=`<section class="tr-chain" aria-label="Where this request is"><header><b>Where this request is</b></header><ol>`;
   h+=node('done','Request',esc(t.tripNo||'Request'),`${esc(t.customer||'')}${t.requestedBy?' · asked by '+esc(t.requestedBy):''}`);
-  h+=node(q?(q.status==='Finalized'?'done':'now'):'now','Quotation',q?`${esc(q.number)} · ${esc(qStatus(q.status))}`:'Not made yet',q?qSub:(c.missing?'The quotation it had was deleted':(()=>{const g=(t.quotationLog||[]).slice().reverse().find(x=>x.what==='deleted');return g?`${esc(g.quotationNumber||'Its quotation')} was deleted${g.by?' by '+esc(g.by):''} — make a new one`:'Read the suppliers’ quotations, then create it'})()),
+  h+=node(q?(q.status==='Finalized'?'done':'now'):'now','Job',q?`${esc(q.number)} · ${esc(qStatus(q.status))}`:'Not made yet',q?qSub:(c.missing?'The job it had was deleted':(()=>{const g=(t.quotationLog||[]).slice().reverse().find(x=>x.what==='deleted');return g?`${esc(g.quotationNumber||'Its job')} was deleted${g.by?' by '+esc(g.by):''} — make a new one`:'Read the suppliers’ quotations, then create it'})()),
     q?`<button type="button" class="tr-btn sm ghost" data-openq="${esc(q.id)}">${I.open}<span>Open</span></button>`:(canEdit()?`<button type="button" class="tr-btn sm" data-step="3">${I.plus}<span>Supplier rates</span></button>`:''));
   if(c.revisions&&c.revisions.length)h+=`<li class="rev"><i></i><div><small>Also made for it</small><span>${c.revisions.map(r=>`<button type="button" class="tr-link" data-openq="${esc(r.id)}">${esc(r.number)} · ${esc(qStatus(r.status))}</button>`).join(' ')}</span></div></li>`;
   const qDone=q&&q.status==='Finalized';
-  h+=node(wos.length?'done':qDone?'now':'',`Work order`,wos.length?wos.map(o=>esc(o.woNo)).join(', '):'Not made yet',wos.length?wos.map(o=>`${esc(o.status)}${o.signed?' · signed':''}${o.total!=null?' · '+rmx(o.total):''}`).join(' / '):qDone?'Made from the approved quotation':'After the quotation is approved',
+  h+=node(wos.length?'done':qDone?'now':'',`Work order`,wos.length?wos.map(o=>esc(o.woNo)).join(', '):'Not made yet',wos.length?wos.map(o=>`${esc(o.status)}${o.signed?' · signed':''}${o.total!=null?' · '+rmx(o.total):''}`).join(' / '):qDone?'Made from the approved job':'After the job is approved',
     wos.length?`<button type="button" class="tr-btn sm ghost" data-openwo="${esc(wos[0].id)}">${I.open}<span>Open</span></button>`:(qDone&&canEdit()?`<button type="button" class="tr-btn sm" data-makewo="${esc(q.id)}">${I.plus}<span>Make work order</span></button>`:''));
   const done=dls.find(d=>d.status==='Delivered'||d.status==='Closed');
   h+=node(done?'done':dls.length?'now':'','Delivery',dls.length?dls.map(d=>esc(d.no||'Delivery')+' · '+esc(d.status)).join(', '):'Not planned yet',dls.length?(done&&done.pod?'Proof of delivery photo in':''):'The lorry on the road, with the driver’s photos',
     `<button type="button" class="tr-btn sm ${dls.length?'ghost':''}" data-opendl="${esc(dls.length?dls[0].id:'')}" data-dltrip="${esc(t.id)}">${dls.length?I.open+'<span>Open</span>':I.plus+'<span>Plan delivery</span>'}</button>`);
+  // 1C66: the supplier's invoice, checked in AI Verification (only for those who may see AI Verification)
+  if(c.invoices){const iv=c.invoices,ok=iv.length&&iv.every(r=>r.stage==='COO_APPROVED'),ck=c.checkable;
+    const W={USER_REVIEW:'being checked',RETURNED_USER:'returned for changes',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'returned to the manager',COO_REVIEW:'with the COO',COO_APPROVED:'approved'};
+    h+=node(ok?'done':iv.length||done?'now':'','Supplier\'s invoice',iv.length?iv.map(r=>`<button type="button" class="tr-link" data-openinv="${esc(r.id)}">${esc(r.invoiceRef)}</button>`).join(', '):'Not checked yet',
+      iv.length?iv.map(r=>`${esc(r.supplier)} · ${esc(W[r.stage]||r.stage)}`).join(' / '):ck?'Checked in AI Verification against the approved job':'After the job is approved',
+      ck?`<button type="button" class="tr-btn sm ${iv.length?'ghost':''}" data-chkinv="${esc(ck.quoteId)}:${esc(ck.supplierId)}" title="${iv.length?'Check another invoice of this supplier':'Check the supplier\'s invoice in AI Verification'}">${iv.length?I.plus+'<span>Another</span>':I.check+'<span>Check it</span>'}</button>`:'')}
+  if(c.invoices)h=h.replace('<ol>','<ol class="tr-five">');
   return h+'</ol></section>';
 }
 /* ───────── detail: stepper ───────── */
@@ -240,10 +256,10 @@ function presetsHtml(){
 function canDelete(t){const u=me();return canEdit()&&(!t.createdByUserId||t.createdByUserId===u.id||['manager','admin','coo'].includes(u.role))}
 function emptyDetail(){
   return `<div class="tr-blank"><div class="tr-blank-art">${I.truck}</div><h2>Pick a trip, or request a new one</h2>
-  <p>A request is where someone asks Logistics for transport — the customer, from where to where, by when and which lorries. Logistics answers it with a quotation; the approved quotation becomes a work order, and the work order a delivery. Every request shows how far it has got, and the next request on the same route finds the earlier ones and their prices.</p>
+  <p>A request is where someone asks Logistics for transport — the customer, from where to where, by when and which lorries. Logistics answers it with a job; the approved job becomes a work order, and the work order a delivery. Every request shows how far it has got, and the next request on the same route finds the earlier ones and their prices.</p>
   <button type="button" class="tr-btn primary" data-act="new" ${canEdit()?'':'disabled'}>${I.plus}<span>New trip</span></button>
   <div class="tr-blank-tiles">
-    <div class="tr-blank-tile"><i>${I.copy}</i><b>Reuse what was quoted</b><span>Earlier trips and quotations of the same customer or route (either direction) come first.</span></div>
+    <div class="tr-blank-tile"><i>${I.copy}</i><b>Reuse what was quoted</b><span>Earlier trips and jobs of the same customer or route (either direction) come first.</span></div>
     <div class="tr-blank-tile"><i>${I.truck}</i><b>Rates fall into place</b><span>Drop the suppliers’ quotations — each vehicle gets the fitting rate: same kind, same length, enough tonnes.</span></div>
     <div class="tr-blank-tile"><i>${I.spark}</i><b>Price history</b><span>Every supplier’s earlier price for the same route and vehicle, one supplier at a time.</span></div>
   </div></div>`;
@@ -270,7 +286,7 @@ function tripForm(){
     ${ro?'':recentRoutesHtml(f)}
     <div class="tr-routebox" data-routebox>${routeBoxHtml()}</div><div class="tr-legs" data-trlegs>${legsHtml()}</div>
     <div class="tr-grid">
-      <label class="tr-field"><span>Validity date</span><input type="date" name="validUntil" value="${esc(f.validUntil)}" ${ro?'disabled':''}></label>
+      <label class="tr-field tr-validity"><span>Validity <small>from – to</small></span><span class="tr-vrange"><input type="date" name="validFrom" value="${esc(f.validFrom||'')}" aria-label="Valid from" ${ro?'disabled':''}><i aria-hidden="true">to</i><input type="date" name="validUntil" value="${esc(f.validUntil)}" aria-label="Valid until" ${ro?'disabled':''}></span></label>
       <label class="tr-field"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Site access, timing, cargo…" ${ro?'disabled':''}></label>
     </div>
     <div class="tr-block"><div class="tr-block-head"><h3>Lorries &amp; vehicles</h3><small>One line per vehicle type — lorry, trailer, low loader, container, crane… with its tonnes / feet</small></div>
@@ -303,7 +319,7 @@ function recentRoutesHtml(f){
   return `<div class="tr-recent" role="group" aria-label="Recent routes"><span>Recent routes</span>${rs.map((r,i)=>`<button type="button" class="tr-chip" data-recent="${i}" title="${esc(r.origin)} → ${esc(r.destination)}">${esc(shortPlace(r.origin))} <i aria-hidden="true">→</i> ${esc(shortPlace(r.destination))}</button>`).join('')}</div>`}
 function reuseHtml(){
   const s=S.similar;
-  if(!s)return '<div class="tr-pane"><div class="tr-loading"><span class="tr-spin"></span>Looking for earlier trips and quotations…</div></div>';
+  if(!s)return '<div class="tr-pane"><div class="tr-loading"><span class="tr-spin"></span>Looking for earlier trips and jobs…</div></div>';
   const t=S.trip;
   let h='<div class="tr-pane">';
   // 1C41: the quotation can be edited after it was made — say so when its route is no longer the trip's
@@ -311,25 +327,25 @@ function reuseHtml(){
   const sameText=(a,b)=>String(a||'').trim().toLowerCase().replace(/\s+/g,' ')===String(b||'').trim().toLowerCase().replace(/\s+/g,' ');
   const moved=own&&own.destination&&(!sameText(own.destination,t.destination)||(own.origin&&!sameText(own.origin,t.origin)));
   // 1C42: the whole chain — trip → quotation → work order(s)
-  const wos=t.quotationId?(S.wos||[]).filter(o=>o.source&&o.source.id===t.quotationId):[];
-  if(t.quotationId)h+=`<div class="tr-banner good">${I.check}<div><b>This trip already has ${esc(t.quotationNumber||'a quotation')}${wos.length?' · '+wos.map(o=>esc(o.woNo)+' ('+esc(o.status)+(o.signed?', signed':'')+')').join(', '):''}</b><span>${t.status==='Reused quotation'?'Reused from an earlier quotation.':'Created from this trip.'}${moved?` Its route was changed in the quotation: now ${own.origin?esc(own.origin)+' → ':''}${esc(own.destination)} (this trip: ${esc(t.origin)} → ${esc(t.destination)}).`:''}${wos.length?` Work order${wos.length>1?'s':''} made from it: ${wos.map(o=>esc(o.woNo)).join(', ')}.`:''}</span></div><button type="button" class="tr-btn sm" data-openq="${esc(t.quotationId)}">${I.open}<span>Open</span></button>${wos.map(o=>`<button type="button" class="tr-btn sm ghost" data-openwo="${esc(o.id)}">${I.open}<span>${esc(o.woNo)}</span></button>`).join('')}<button type="button" class="tr-btn sm ghost" data-trip-delivery="${esc(t.id)}" data-wo-no="${esc((wos[0]||{}).woNo||'')}">${I.open}<span>Delivery &amp; photos</span></button></div>`;
+  // 1C67: the quotation, work orders and deliveries are in "Where this request is" above — only a changed route is said here
+  if(t.quotationId&&moved)h+=`<div class="tr-banner warn">${I.check}<div><b>The route was changed in ${esc(t.quotationNumber||'the job')}</b><span>Now ${own.origin?esc(own.origin)+' → ':''}${esc(own.destination)} (this trip: ${esc(t.origin)} → ${esc(t.destination)}).</span></div></div>`;
   // 1C65: its own quotation (and the quotations made for it) are in the banner / the chain, not "seen before"
   const mineQ=new Set([t.quotationId,...((chainOf(t)||{}).revisions||[]).map(r=>r.id)].filter(Boolean));
   const seen=s.matches.filter(m=>!(m.kind==='quotation'&&mineQ.has(m.id)));
   const trips=seen.filter(m=>m.kind==='trip'),quotes=seen.filter(m=>m.kind==='quotation');
   if(!seen.length&&t.quotationId){/* nothing else seen before: the banner above says it all */}
   else if(!seen.length){
-    h+=`<div class="tr-new-route"><div class="tr-new-route-art">${I.spark}</div><div><h3>Nothing like this before</h3><p>No earlier trip or quotation for this customer or route. Read the suppliers’ quotations next — the quotation is created from them.</p></div></div>`;
+    h+=`<div class="tr-new-route"><div class="tr-new-route-art">${I.spark}</div><div><h3>Nothing like this before</h3><p>No earlier trip or job for this customer or route. Read the suppliers’ quotations next — the job is created from them.</p></div></div>`;
   }else{
     h+=`<div class="tr-block-head"><h3>Seen before</h3><small>Same customer or same route · best match first</small></div><div class="tr-matches">`;
     for(const m of [...quotes,...trips]){
       const tags=[m.sameRoute?'<span class="tr-tag good">Same route</span>':'',m.sameLorries?'<span class="tr-tag good">Same lorries</span>':'',m.cooReviewed?'<span class="tr-tag">COO reviewed</span>':''].join('');
       h+=`<div class="tr-match"><div class="tr-match-score" style="--p:${Math.min(100,m.score)}"><b>${Math.min(100,m.score)}</b><span>match</span></div>
-        <div class="tr-match-main"><div class="tr-match-top"><span class="tr-kind ${m.kind}">${m.kind==='trip'?'Trip':'Quotation'}</span><b>${esc(m.number||'')}</b>${m.status?`<span class="tr-tag">${esc(m.status)}</span>`:''}${tags}</div>
+        <div class="tr-match-main"><div class="tr-match-top"><span class="tr-kind ${m.kind}">${m.kind==='trip'?'Trip':'Job'}</span><b>${esc(m.number||'')}</b>${m.status?`<span class="tr-tag">${esc(m.status)}</span>`:''}${tags}</div>
           <div class="tr-match-sub">${esc(m.customer||'')}${m.project?' · '+esc(m.project):''}</div>
           <div class="tr-match-sub">${m.origin?esc(m.origin)+' → ':''}${esc(m.destination||'')}${m.lorries?' · '+m.lorries.map(esc).join(', '):''} · ${fmtDate(m.date)}</div></div>
         <div class="tr-match-act">${m.kind==='quotation'?`<button type="button" class="tr-btn sm ghost" data-openq="${esc(m.id)}">${I.open}<span>Open</span></button>${canEdit()&&!t.quotationId?`<button type="button" class="tr-btn sm" data-reuse="${esc(m.id)}">${I.copy}<span>Reuse as new</span></button>`:''}`
-          :(m.quotationId?`<button type="button" class="tr-btn sm ghost" data-openq="${esc(m.quotationId)}">${I.open}<span>${esc(m.quotationNumber||'Quotation')}</span></button>${canEdit()&&!t.quotationId?`<button type="button" class="tr-btn sm" data-reuse="${esc(m.quotationId)}">${I.copy}<span>Reuse as new</span></button>`:''}`:`<button type="button" class="tr-btn sm ghost" data-trip="${esc(m.id)}">View trip</button>`)}</div></div>`;
+          :(m.quotationId?`<button type="button" class="tr-btn sm ghost" data-openq="${esc(m.quotationId)}">${I.open}<span>${esc(m.quotationNumber||'Job')}</span></button>${canEdit()&&!t.quotationId?`<button type="button" class="tr-btn sm" data-reuse="${esc(m.quotationId)}">${I.copy}<span>Reuse as new</span></button>`:''}`:`<button type="button" class="tr-btn sm ghost" data-trip="${esc(m.id)}">View trip</button>`)}</div></div>`;
     }
     h+='</div>';
   }
@@ -347,7 +363,7 @@ function qrCompareHtml(t){
   return `<div class="tr-qrcmp"><h4>Quote records for this route — ${c.trips} trip${c.trips>1?'s':''}</h4><p>Every supplier with a valid quote record for ${esc(t.origin)} → ${esc(t.destination)}: rate × number of each vehicle × ${c.trips} trip${c.trips>1?'s':''}.${c.cheapest?' Cheapest complete offer (SST included): <b>'+esc(c.cheapest)+'</b>.':''}</p>
     <div style="overflow:auto"><table><thead><tr><th>Supplier</th>${veh.map(v=>`<th class="num">${esc(v.type)} × ${(v.qty||1)*c.trips}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
     ${c.suppliers.map(s=>`<tr class="${s.supplier===c.cheapest?'best':''}"><td>${esc(s.supplier)} <small>${esc(s.recordNo)}${s.validUntil?' · valid to '+fmtDate(s.validUntil):''}</small>${s.missing.length?`<div class="miss">No rate for ${s.missing.map(esc).join(', ')}</div>`:''}</td>${s.lines.map(l=>`<td class="num">${l.rate==null?'—':rm(l.amount)}<br><small>${l.rate==null?'':rm(l.rate)+' / '+esc(l.uom||'TRIP')}</small></td>`).join('')}<td class="num"><b>${s.complete?rm(s.totalWithSst!=null?s.totalWithSst:s.total):'—'}</b>${s.complete&&s.sstPercent?`<br><small>incl. SST ${s.sstPercent}%</small>`:''}</td></tr>`).join('')}</tbody></table></div>
-    ${canEdit()?`<div class="tr-actions"><span>${addBtn}</span><button type="button" class="tr-btn" data-act="useqr" ${c.suppliers.every(added)?'disabled':''}>${c.suppliers.every(added)?'Added below':'Use these quote records in the quotation'}</button></div>`:''}</div>`;
+    ${canEdit()?`<div class="tr-actions"><span>${addBtn}</span><button type="button" class="tr-btn" data-act="useqr" ${c.suppliers.every(added)?'disabled':''}>${c.suppliers.every(added)?'Added below':'Use these quote records in the job'}</button></div>`:''}</div>`;
 }
 async function loadQrCompare(t){
   S.qrcmp=S.qrcmp||{};S.qrcmp[t.id]=null;
@@ -363,12 +379,12 @@ async function useQuoteRecords(){
     const offers=(r.lines||[]).map(l=>{const spec=L().parse(l.type);return {spec,label:spec.known?spec.label:l.type,rate:l.rate,qty:1,uom:l.uom||'TRIP',text:l.type,extra:false,currency:r.currency||'MYR',proved:true}});
     S.quotes.push({key:uuid(),recordId:r.id,name:r.recordNo+' · '+r.supplier,state:'ready',progress:'',offers,supplier:r.supplier,ref:r.quoteRef||r.recordNo,sst:r.sstPercent||0,fromRecord:true});
   }
-  render();toast(`${I.check} The quote records were added — check the rates, then create the quotation`,'good');
+  render();toast(`${I.check} The quote records were added — check the rates, then create the job`,'good');
 }
 function ratesHtml(){
   const t=S.trip;const want=(t.lorries||[]);
   let h=`<div class="tr-pane">${qrCompareHtml(t)}<label class="tr-drop" data-drop tabindex="0"><input type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.png,.jpg,.jpeg,.webp" data-files hidden>
-    <span class="tr-drop-ico">${I.up}</span><b>Drop the suppliers’ quotations here</b><span>PDF, Excel, Outlook e-mail or a photo · several at once · nothing is stored until you create the quotation</span></label>`;
+    <span class="tr-drop-ico">${I.up}</span><b>Drop the suppliers’ quotations here</b><span>PDF, Excel, Outlook e-mail or a photo · several at once · nothing is stored until you create the job</span></label>`;
   if(S.quotes.length){
     h+='<div class="tr-files">'+S.quotes.map((q,i)=>fileCard(q,i)).join('')+'</div>';
   }
@@ -401,15 +417,15 @@ function ratesHtml(){
       h+=`<td class="${isBest?'low':''}" data-label="${esc(q.supplier||'Supplier')} · total"><b>${rm(x.sum)}</b>${x.per?`<small>includes rates per ${esc(x.per)} (× 1)</small>`:''}${q.sst?`<small>+ SST ${q.sst}% ${rm(tax)} = ${rm(x.sum+tax)}</small>`:'<small>No SST on the quotation</small>'}${(+t.trips||1)>1&&!x.missing?`<small class="tr-trips-total">× ${+t.trips} trips = <b>${rm(Math.round((x.sum+tax)*(+t.trips)*100)/100)}</b></small>`:''}${x.missing?`<small class="warn">${x.missing} vehicle${x.missing>1?'s':''} not quoted</small>`:isBest?'<small class="good">Lowest total incl. SST</small>':''}${perKm(x)}</td>`});
     h+='</tr></tfoot></table></div>';
     const extras=ok.flatMap(q=>q.offers.filter(o=>o.extra).map(o=>({q,o})));
-    if(extras.length)h+=`<details class="tr-extras"><summary>Additional charges printed on the quotations (${extras.length})</summary><ul>${extras.map(x=>`<li><b>${esc(x.q.supplier)}</b> · ${esc(x.o.text)}</li>`).join('')}</ul><small>These are not put into the quotation — add the ones that apply in the quotation.</small></details>`;
+    if(extras.length)h+=`<details class="tr-extras"><summary>Additional charges printed on the quotations (${extras.length})</summary><ul>${extras.map(x=>`<li><b>${esc(x.q.supplier)}</b> · ${esc(x.o.text)}</li>`).join('')}</ul><small>These are not put into the job — add the ones that apply in the job.</small></details>`;
   }else if(!S.quotes.length){
-    h+=`<div class="tr-hint">${I.spark}<span>No supplier quotation yet? You can still create the quotation — a row for each vehicle is ready, the suppliers fill in later.</span></div>`;
+    h+=`<div class="tr-hint">${I.spark}<span>No supplier quotation yet? You can still create the job — a row for each vehicle is ready, the suppliers fill in later.</span></div>`;
   }
   const blocked=S.quotes.some(q=>q.state==='used');const reading=S.quotes.some(q=>q.state==='reading');
   h+=`<div class="tr-actions"><button type="button" class="tr-btn ghost" data-step="2">${I.back}<span>Reuse</span></button>
     <div class="tr-actions-right"><button type="button" class="tr-btn ghost" data-step="4">Price history</button>
     ${t.quotationId?`<button type="button" class="tr-btn primary" data-openq="${esc(t.quotationId)}">${I.open}<span>Open ${esc(t.quotationNumber||'quotation')}</span></button>`
-      :`<button type="button" class="tr-btn primary" data-act="create" ${!canEdit()||reading||S.busy?'disabled':''} title="${blocked?'Quotations already used are left out':''}">${S.busy==='create'?'<span class="tr-spin"></span>Creating…':`${I.check}<span>Create quotation${ok.length?` · ${ok.length} supplier${ok.length>1?'s':''}`:''}</span>`}</button>`}</div></div></div>`;
+      :`<button type="button" class="tr-btn primary" data-act="create" ${!canEdit()||reading||S.busy?'disabled':''} title="${blocked?'Supplier quotations already used are left out':''}">${S.busy==='create'?'<span class="tr-spin"></span>Creating…':`${I.check}<span>Create job${ok.length?` · ${ok.length} supplier${ok.length>1?'s':''}`:''}</span>`}</button>`}</div></div></div>`;
   return h;
 }
 /* 1C38: what a supplier asks per km of road, per vehicle — comparable across routes */
@@ -510,7 +526,7 @@ function attachJobs(){
   const named=()=>f.stops.filter(x=>String(x.name||'').trim());const sig=l=>(l||[]).map(x=>x.geo?x.geo.lat+','+x.geo.lon:'-').join('|');let last=sig(f.stops);
   if(sb)stopsEd=J.stopsEditor(sb,{stops:f.stops,toName:f.destination||'',readOnly:ro,onChange:list=>{f.stops=list;jobsEd&&jobsEd.set({stops:named()});const n=sig(list);if(n!==last){last=n;f.route=null;updateRoute()}}});
   if(jb)jobsEd=J.editor(jb,{jobs:f.jobs,stops:named(),split:f.split||'auto',totalKm:f.route&&f.route.km,toName:f.destination||'',readOnly:ro,
-    hint:'Two projects on one lorry, or a lorry that unloads at more than one place: list each job — the quotation is shared between them.',
+    hint:'Two projects on one lorry, or a lorry that unloads at more than one place: list each project — they share one job.',
     firstJob:()=>({project:(host.querySelector('[name="project"]')||{}).value||f.project||'',customer:(host.querySelector('[name="customer"]')||{}).value||f.customer||''}),
     onChange:({jobs,split})=>{f.jobs=jobs;f.split=split}});
 }
@@ -565,7 +581,7 @@ function paintRoute(){const lg=host&&host.querySelector('[data-trlegs]');if(lg)l
 /* ───────── actions ───────── */
 function readForm(){
   const f=host.querySelector('[data-form]');if(!f)return;
-  for(const k of ['customer','project','origin','destination','validUntil','notes']){const i=f.elements[k];if(i)S.form[k]=i.value}
+  for(const k of ['customer','project','origin','destination','validFrom','validUntil','notes']){const i=f.elements[k];if(i)S.form[k]=i.value}
   if(f.elements.trips)S.form.trips=Math.max(1,Math.min(999,parseInt(f.elements.trips.value,10)||1));
   host.querySelectorAll('[data-lorry]').forEach(row=>{const i=+row.dataset.lorry;const l=S.form.lorries[i];if(!l)return;l.type=row.querySelector('[data-lf="type"]').value;l.qty=Math.max(1,Math.min(99,parseInt(row.querySelector('[data-lf="qty"]').value,10)||1))});
 }
@@ -590,14 +606,12 @@ async function saveTrip(){
   }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
   render();loadSimilar();
 }
-async function loadWos(){try{const d=await api('/api/quotation-workorders');S.wos=d.orders||[];if(S.step===2)render()}catch(_){S.wos=[]}}
 async function loadSimilar(){
   const t=S.trip;if(!t)return;
-  if(t.quotationId&&!S.wos)loadWos();
   try{const d=await api('/api/quotation-trips/similar',{method:'POST',body:t});if(S.trip&&S.trip.id===t.id){S.similar=d;if(S.step===2)render()}}
   catch(e){S.similar={matches:[]};if(S.step===2)render()}
 }
-const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1})),trips:t.trips||1,
+const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validFrom:t.validFrom||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1})),trips:t.trips||1,
   originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route||null,
   stops:(t.stops||[]).map(x=>({...x})),jobs:(t.jobs||[]).map(x=>({...x})),split:t.split||'auto'});
 function openTrip(id){
@@ -614,7 +628,7 @@ function openQuotation(id){
 }
 async function reuse(qid){
   const t=S.trip;if(!t||!qid)return;
-  if(!confirm('Make a new quotation from this earlier one for '+t.tripNo+'?\nThe earlier quotation stays as it is.'))return;
+  if(!confirm('Make a new job from this earlier one for '+t.tripNo+'?\nThe earlier job stays as it is.'))return;
   S.busy='reuse';
   try{
     const r=await api('/api/quotation-board/'+encodeURIComponent(qid)+'/duplicate',{method:'POST'});
@@ -623,7 +637,7 @@ async function reuse(qid){
       await api('/api/quotation-board',{method:'POST',body:doc})}catch(_){}
     const l=await api('/api/quotation-trips/link',{method:'POST',body:{tripId:t.id,quotationId:r.id,quotationNumber:r.quotationNumber,how:'reuse'}});
     S.trip=l.trip;const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=l.trip;
-    toast(`${I.check} ${esc(r.quotationNumber)} created from the earlier quotation`,'good');render();
+    toast(`${I.check} ${esc(r.quotationNumber)} created from the earlier job`,'good');render();
     setTimeout(()=>openQuotation(r.id),500);
   }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
 }
@@ -643,7 +657,7 @@ async function createQuotation(){
     const u=me();const id=uuid();
     const sups=ok.map(q=>({id:uuid(),name:q.supplier||'Supplier',tax:String(q.sst||0),discount:'0',sstAmount:q.sst?'':'0',equipmentPlan:[]}));
     // a quotation compares 2 to 6 suppliers: empty columns are added for the ones still to come
-    if(ok.length>6)throw new Error('A quotation compares up to 6 suppliers — remove '+(ok.length-6)+' of the supplier quotations');
+    if(ok.length>6)throw new Error('A job compares up to 6 suppliers — remove '+(ok.length-6)+' of the supplier quotations');
     while(sups.length<(ok.length?2:3))sups.push({id:uuid(),name:'',tax:'0',discount:'0',sstAmount:'0',equipmentPlan:[]});
     const rows=(t.lorries||[]).map((l,wi)=>{const spec=L().parse(l.type);const name=spec.known?L().rowName(spec):'Transportation — '+l.type;
       const cont=spec.container&&spec.container.length>2?spec.container:({lowloader:'Low loader',crane:'Crane',forklift:'Forklift',hiab:'Lorry crane (HIAB)'})[spec.kind]||'';
@@ -655,7 +669,7 @@ async function createQuotation(){
       row.evidence=ev.join('\n').slice(0,1800);return row});
     const doc={id,version:59,status:'Preparing',managementDecision:{status:'Preparing'},
       meta:{project:t.project||'',customer:t.customer,origin:t.origin,destination:t.destination,term:'',requestedBy:t.requestedBy||'',date:today(),cbm:'',weight:'',cargo:'',
-        preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,...routeMeta(t),...jobsMeta(t)},
+        preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validFrom:t.validFrom||'',validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,...routeMeta(t),...jobsMeta(t)},
       approvals:{},suppliers:sups,sections:[{id:uuid(),name:'Transport',rows}]};
     // 1 · the supplier quotations are taken for this quotation (refused when used elsewhere in the meantime)
     const reg=ok.filter(q=>!q.fromRecord&&(q.sha||q.ref)).map(q=>({sha:q.sha,ref:q.ref,supplier:q.supplier}));   // 1C52: a quote record is meant to be used again
@@ -665,7 +679,7 @@ async function createQuotation(){
     // 3 · the trip points to it
     const l=await api('/api/quotation-trips/link',{method:'POST',body:{tripId:t.id,quotationId:id,quotationNumber:saved.quotationNumber||'',how:'create'}});
     S.trip=l.trip;const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=l.trip;
-    toast(`${I.check} ${esc(saved.quotationNumber||'Quotation')} created — opening it`,'good');
+    toast(`${I.check} ${esc(saved.quotationNumber||'Job')} created — opening it`,'good');
     S.busy='';render();setTimeout(()=>openQuotation(id),650);
   }catch(e){S.busy='';toast(esc(e.message),'bad');render()}
 }
@@ -689,12 +703,12 @@ function wire(){/* 1C37: every handler is delegated once from the page (see bind
 // one set of listeners for the whole page: a re-render never adds a second handler to anything
 function bind(){
   host.addEventListener('click',e=>{
-    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-trips],[data-recent],[data-openq],[data-openwo],[data-makewo],[data-opendl],[data-reuse],[data-rmq],[data-htab],[data-sort]');
+    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-trips],[data-recent],[data-openq],[data-openwo],[data-makewo],[data-opendl],[data-chkinv],[data-openinv],[data-reuse],[data-rmq],[data-htab],[data-sort]');
     if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
     // 1C61: the same trip again — customer, route, vehicles and notes copied; a new validity date, a new number
-    if(d.act==='dup'&&S.trip){const src=S.trip;S.form=Object.assign(blankTrip(),formOf(src),{id:'',validUntil:''});S.trip=null;S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();
+    if(d.act==='dup'&&S.trip){const src=S.trip;S.form=Object.assign(blankTrip(),formOf(src),{id:'',validFrom:'',validUntil:''});S.trip=null;S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();
       toast('Copy of '+(src.tripNo||'the trip')+' — set the validity date, then Request trip');setTimeout(()=>host.querySelector('[name="validUntil"]')?.focus(),40);return}
     if(d.act==='new'){S.trip=null;S.form=blankTrip();S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)}
     else if(d.act==='back'){S.mobileDetail=false;if(!S.trip)S.editing=false;render()}
@@ -721,6 +735,8 @@ function bind(){
     else if(d.openq!==undefined){e.preventDefault();openQuotation(d.openq)}
     else if(d.openwo!==undefined){e.preventDefault();try{window.BMWorkOrderView&&window.BMWorkOrderView.go({openWo:d.openwo})}catch(_){}}
     else if(d.makewo!==undefined){e.preventDefault();try{window.BMWorkOrderView&&window.BMWorkOrderView.go({fromQuote:d.makewo})}catch(_){}}   // 1C65
+    else if(d.chkinv!==undefined){e.preventDefault();const [q,sp]=d.chkinv.split(':');if(!(window.BMNotify&&window.BMNotify.check(q,sp,(S.trip&&S.trip.tripNo)||'')))toast('Open AI Verification to check the invoice','bad')}   // 1C66
+    else if(d.openinv!==undefined){e.preventDefault();window.BMNotify&&window.BMNotify.go('verification',d.openinv)}
     else if(d.opendl!==undefined){e.preventDefault();try{window.BMDeliveryView&&window.BMDeliveryView.go(d.opendl?{id:d.opendl}:{tripId:d.dltrip})}catch(_){}}
     else if(d.reuse!==undefined)reuse(d.reuse);
     else if(d.rmq!==undefined){S.quotes.splice(+d.rmq,1);render()}

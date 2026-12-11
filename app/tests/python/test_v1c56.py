@@ -136,7 +136,7 @@ check('paste: one number is the price', r and r[3] == [{'description': 'Example 
 wcss = read('workorders.css')
 check('item row: two even rows of fields, nothing under the move / remove buttons', '.wo-item-fields{grid-template-columns:repeat(4,minmax(0,1fr))!important}' in wcss and '.wo-item{grid-template-columns:34px minmax(0,1fr) 30px}' in wcss)
 check('card: tags stacked on the right, same height', '.wo-card-tags{display:flex;flex-direction:column;align-items:flex-end' in wcss and 'class="wo-card-tags"' in wo)
-check('changed work-order files load fresh', re.search(r"const V='1C(5[6-9]|6\d)'", read('workorder_view.js')) is not None)
+check('changed work-order files load fresh', re.search(r"const V='1C(5[6-9]|[6-9]\d)'", read('workorder_view.js')) is not None)   # 1C70: newer stamps
 
 # ------------------------------------------------------------------ light menu
 nav = read('bm_nav_1c50.css')

@@ -32,7 +32,7 @@ TYPES = (
     ('TOLL', 'Toll / parking', r'\bTOLLS?\b|\bPARKING\b'),
     ('THC_RATE_INCREASE', 'THC rate increase', r'\b(?:THC|TERMINAL\s+HANDLING(?:\s+CHARG\w*)?)\s+RATE\s+INCREASE\b'),
     ('RATE_RESTORATION', 'Rate restoration surcharge', r'\bRATE\s+RESTORATION\b|\bRRS?\b(?=.*SURCHARGE)|^RR$|(?<=[/+&,])\s*RR\b|\bRR\s*(?=[/+&,])'),
-    ('FREIGHT_RATE_SURCHARGE', 'Freight rate surcharge', r'\bFREIGHT\s+RATE\s+SURCHARGE\b'),
+    ('FREIGHT_RATE_SURCHARGE', 'Freight rate surcharge', r'\bFREIGHT\s+(?:RATE\s+)?SURCHARGES?\b'),   # 1C67: "Freight surcharge" too (not the freight itself)
     ('HAULAGE_RECOVERY', 'Haulage recovery surcharge', r'\b(?:HAULAGE|HUALAGE|TRANSPORT)\s+RECOVERY\b'),
     ('AGENCY_RECOVERY', 'Agency recovery cost', r'\bAGENCY\s+RECOVERY\b'),
     ('EMERGENCY_SURCHARGE', 'Emergency bunker / cost recovery surcharge',
@@ -53,7 +53,7 @@ TYPES = (
     ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|\bSECURITY\s+SURCHARGE\b|\bCSF\b'),
     ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
     ('SABAH_SURCHARGE', 'Sabah surcharge', r'\bSABAH\s+(?:PORT\s+)?SURCHARGE\b'),
-    ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b'),
+    ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b|^\s*OCRS?\s*(?:SURCHARGES?|CHARGES?|FEES?)?\s*$'),   # 1C67: "OCR" alone
     ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENGTH\b'),
     ('OVERWEIGHT', 'Overweight surcharge', r'\bOVER\s*WEIGHT\b|\bHEAVY\s*LIFT\s+SURCHARGE\b'),
     # 1C64b: "INS charges for OOG", "OOG inspection / surveyor certificate": the inspection of the out-of-gauge cargo
@@ -201,7 +201,12 @@ def _place(text):
     words = t.split()
     while words and (words[0] in _NOISE or words[0] in ('EX', 'FROM', '-', 'ONE', 'WAY')):   # "charges BSB", "ex Subang"
         words.pop(0)
-    return ' '.join(words)[:80]
+    out = ' '.join(words)[:80]
+    # 1C67: "POD", "POL", "port of discharge", "destination" stand for the quotation's own places, not a place —
+    # left empty, the quotation's from / to is used ("Ocean Freight From Pklg to POD" found nothing before)
+    if re.fullmatch(r'(?:THE\s+)?(?:POD|POL|POE|FPD|PORT\s+OF\s+(?:DISCHARGE|LOADING|DESTINATION|ENTRY)|(?:FINAL\s+)?DESTINATION|ORIGIN|DEST|SITE|JOB\s*SITE|CUSTOMER(?:\s+SITE)?|CONSIGNEE)(?:\s+PORT)?', out):
+        return ''
+    return out
 
 
 def _route(text):
@@ -228,6 +233,20 @@ def _route(text):
                     hit = h.end()
         if hit is not None:
             return left[:hit], _place(left[hit:]), _place(right)
+        # 1C67: "Port Klang to Bintulu ocean freight" — the route first, the fee name at the end of it
+        tail = None
+        if '·' not in right:
+            for key, rx in _RX:
+                if key in ('PACKING', 'STORAGE', 'JETTY', 'CRANE', 'LIFT_ON_OFF', 'FORWARDING'):
+                    continue   # words that also end a place or company name ("… Klang Warehouse", "… Soon Hoe Packing")
+                for h in rx.finditer(right):
+                    # only when the fee words close the line ("… Bintulu ocean freight", "… Kuching THC charges"),
+                    # never a word inside a place or company name ("Soon Hoe Packing Sdn Bhd · Klang")
+                    if h.start() > 0 and re.fullmatch(r'[\s,.]*(?:(?:CHARGES?|FEES?|SURCHARGES?|COST|RATE)\s*)*', right[h.end():]) \
+                            and (tail is None or h.start() < tail):
+                        tail = h.start()
+        if tail is not None and _place(right[:tail]):
+            return right[tail:], _place(left), _place(right[:tail])
         return left, _place(left), _place(right)     # "Boilermech · Subang to …": the whole left side is the start
     return text, '', ''
 

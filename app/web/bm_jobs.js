@@ -64,6 +64,10 @@ function editor(box,opt){
  const changed=()=>{opt.onChange&&opt.onChange({jobs:st.jobs.map(j=>Object.assign({},j)),split:st.split})};
  const dropName=id=>{if(!id)return st.toName||'Last drop (To)';const i=st.stops.findIndex(s=>s.id===id);return i<0?(st.toName||'Last drop (To)'):`Drop ${i+1} · ${st.stops[i].name}`};
  function render(){
+  // 1C69: "Jobs on this lorry" is not offered any more (nobody needs it) — the box only shows for a record that
+  // already has two or more jobs, so that its shares can still be seen and the jobs removed
+  if(st.jobs.length<2&&!opt.offer){box.hidden=true;box.style.display='none';box.innerHTML='';return}
+  box.hidden=false;box.style.display='';
   const ro=!!opt.readOnly,many=st.jobs.length>1,manual=st.split==='manual',drops=st.stops.length>0;
   const opts=id=>[['',st.toName?`Last drop · ${st.toName}`:'Last drop (To)'],...st.stops.map((s,i)=>[s.id,`Drop ${i+1} · ${s.name}`])].map(([v,l])=>`<option value="${esc(v)}"${(id||'')===v?' selected':''}>${esc(l)}</option>`).join('');
   box.classList.add('bmj');box.classList.toggle('bmj-ro',ro);

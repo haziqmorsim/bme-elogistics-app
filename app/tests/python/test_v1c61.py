@@ -44,7 +44,7 @@ check('each delivery has a link (#delivery/<id>), also when pasted into an open 
       and "/^#delivery\\/([a-f0-9-]{36})$/i" in dv and 'bm-boot-ready' in dv)
 check('list: date filter (remembered)', "const WHENS=" in dj and 'bm_dl_when' in dj and 'inWhen(x)' in dj)
 check('hours rounded for reading (139.52 → 140)', 'const hh=h=>' in dj and '${hh(x.chargeableHours)} h' in dj)
-check('fresh delivery files', re.search(r"const V='1C6[1-9][a-z]?'", dv) and re.search(r'delivery_view\.js\?v=1C6[1-9][a-z]?', idx))
+check('fresh delivery files', re.search(r"const V='1C(6[1-9]|[7-9]\d)[a-z]?'", dv) and re.search(r'delivery_view\.js\?v=1C(6[1-9]|[7-9]\d)[a-z]?', idx))   # 1C71: newer stamps
 
 # ── Deliveries: phone ──────────────────────────────────────────────────────────────────────────────────────────
 check('phone: five tabs share the width (icon over a short name)', '.dl-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))' in dc and 'dl-tab-s' in dj)
@@ -56,7 +56,7 @@ check('phone: the date under the number on a card', '.dl-row .c-no{flex-directio
 # ── Request ────────────────────────────────────────────────────────────────────────────────────────────────────
 tj, tc = read('web/trip_requests.js'), read('web/trip_requests.css')
 check('Request: Duplicate a trip (same customer, route, vehicles; new validity and number)', 'data-act="dup"' in tj
-      and "S.form=Object.assign(blankTrip(),formOf(src),{id:'',validUntil:''})" in tj)
+      and "S.form=Object.assign(blankTrip(),formOf(src),{id:'',validFrom:'',validUntil:''})" in tj)   # 1C69: validity is a range
 check('Request phone: compact head, folded while a trip is open, no cut step strip', '.tr-app:has(.tr-body.detail-open) .tr-hero{display:none}' in tc and '.tr-flow{display:none!important}' in tc)
 check('Quote records phone: no empty box under the list', '.qr-app .qr-detail:has(> .qr-blank){display:none}' in read('web/quote_records.css'))
 check('pasted #request / #workorder links work in an open page', "location.hash==='#request'" in read('web/request_view.js') and "addEventListener('hashchange'" in read('web/request_view.js')
@@ -69,7 +69,7 @@ check('Quotation: Ctrl S saves the open quotation (inside the page scope)', "doc
       and qj.index('1C61: Ctrl S') > qj.index('window.BMQuotationLibrary='))
 check('Quotation phone: counts in three columns, Status and Sort side by side', '#quoteKpis.bm-ribbon{grid-template-columns:repeat(3,minmax(0,1fr))!important}' in qc
       and '#quoteLibrary .library-tools{grid-template-columns:1fr 1fr!important}' in qc)
-check('fresh quotation files', 'quotation_workbench.js?v=1C64' in read('web/quotation_workbench.html') and 'quotation_templates.css?v=1C61' in read('web/quotation_workbench.html'))
+check('fresh quotation files', bool(re.search(r'quotation_workbench\.js\?v=1C(6[4-9]|[7-9]\d)', read('web/quotation_workbench.html'))) and 'quotation_templates.css?v=1C61' in read('web/quotation_workbench.html'))   # 1C70: newer stamps
 
 # ── phone tidy across pages ───────────────────────────────────────────────────────────────────────────────────
 pb, pbc = read('web/bm_phone_bar.js'), read('web/bm_phone_bar.css')

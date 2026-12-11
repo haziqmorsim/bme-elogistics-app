@@ -206,9 +206,12 @@ def save(data, actor):
         rec.update({'recordNo': number, 'supplier': supplier, 'origin': origin, 'destination': dest,
                     'originGeo': _geo(data.get('originGeo'), origin), 'destinationGeo': _geo(data.get('destinationGeo'), dest),
                     'project': project, 'quoteRef': _clean(data.get('quoteRef'), 60), 'quoteDate': _date(data.get('quoteDate')),
-                    'validUntil': _date(data.get('validUntil')), 'currency': (_clean(data.get('currency'), 3) or 'MYR').upper(),
+                    'validUntil': _date(data.get('validUntil')), 'validFrom': _date(data.get('validFrom')),   # 1C69: from … to
+                    'currency': (_clean(data.get('currency'), 3) or 'MYR').upper(),
                     'sstPercent': round(sst, 2), 'lines': _lines(data.get('lines')), 'notes': _clean(data.get('notes'), 1000),
                     'updatedBy': who})
+        if rec.get('validFrom') and rec.get('validUntil') and rec['validFrom'] > rec['validUntil']:
+            raise ValueError('“Valid from” is after “valid until” — check the validity dates')
         src = data.get('source')
         if isinstance(src, dict) and not rec.get('source'):
             rec['source'] = {'sha': _clean(src.get('sha'), 64), 'name': _clean(src.get('name'), 200), 'ai': bool(src.get('ai'))}
@@ -227,7 +230,7 @@ def save(data, actor):
 
 
 def _changed(a, b):
-    keys = ('supplier', 'origin', 'destination', 'lines', 'validUntil', 'sstPercent', 'currency')
+    keys = ('supplier', 'origin', 'destination', 'lines', 'validFrom', 'validUntil', 'sstPercent', 'currency')
     return any(a.get(k) != b.get(k) for k in keys)
 
 

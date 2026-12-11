@@ -1,0 +1,129 @@
+/* BoilerMech 1C69 — Jobs (was Quotation): the list's smart search and dashboard, the header's validity range and the
+   blocks that are gone. Loaded last, so it wins over the older layers without !important where it can. */
+
+/* ── the search: what it understood, as chips ── */
+#quoteLibrary .library-tools .lib-search{flex:1 1 420px}
+.lib-understood{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0;font-size:12.5px;color:#56698a}
+html[data-theme="dark"] .lib-understood{color:#9aa7bd}
+.lib-understood[hidden]{display:none}
+.lib-u-lead{font-weight:600;margin-right:2px}
+.lib-u-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:999px;border:1px solid rgba(37,125,224,.35);background:rgba(37,125,224,.07);color:#0b1320;font-weight:650}
+html[data-theme="dark"] .lib-u-chip{color:#eef2f6;border-color:rgba(51,140,237,.45);background:rgba(51,140,237,.12)}
+.lib-u-chip em{font-style:normal;font-weight:600;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#56698a}
+html[data-theme="dark"] .lib-u-chip em{color:#9aa7bd}
+.lib-u-chip button{width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font-size:15px;line-height:1;cursor:pointer}
+.lib-u-chip button:hover,.lib-u-chip button:focus-visible{background:rgba(37,125,224,.18)}
+.lib-u-both{border:1px dashed rgba(37,125,224,.5);background:transparent;color:inherit;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:650;cursor:pointer;min-height:0}
+.lib-u-both[aria-pressed="true"]{border-style:solid;background:rgba(37,125,224,.1)}
+#jobDash:empty{display:none}
+
+/* ── header: validity is a range (from … to) ── */
+#projectPanel .qx-validity small{font-weight:500;opacity:.7;margin-left:4px;font-size:.85em}
+#projectPanel .qx-vrange{display:flex;align-items:center;gap:8px}
+#projectPanel .qx-vrange input{flex:1 1 0;min-width:0}
+#projectPanel .qx-vrange i{font-style:normal;font-weight:600;opacity:.7;font-size:12px}
+#projectPanel .qx-vrange input[aria-invalid]{border-color:#dc3c3d!important;box-shadow:0 0 0 3px rgba(220,60,61,.15)!important}
+#projectPanel .qx-vbad{display:block;color:#dc3c3d;font-weight:650;font-size:12px;margin-top:4px}
+
+/* ── gone: the road map, the equipment / container plans, the History Graph, jobs on the lorry ── */
+#quoteEditor .qroute,#quoteEditor .supplier-equipment-panel,#historyPricePanel,#quoteEditor .qx-jobs-panel[hidden]{display:none!important}
+
+/* ── the worksheet: compact, so three suppliers and the whole sheet fit one screen ── */
+html body #quoteEditor #worksheetPanel{--sheet-fee:calc(220px * var(--sheet-zoom,1));--sheet-supplier:calc(304px * var(--sheet-zoom,1))}
+html body #quoteEditor #worksheetPanel .has-fx{--sheet-supplier:calc(352px * var(--sheet-zoom,1))}
+html body #worksheetPanel .quote-grid .worksheet-uom-col{width:calc(74px * var(--sheet-zoom,1))!important}
+html body #worksheetPanel .quote-grid .worksheet-qty-col{width:calc(44px * var(--sheet-zoom,1))!important}
+html body #quoteEditor #worksheetPanel #sectionList .quote-grid td.amount{position:relative;padding-top:2px!important;padding-bottom:2px!important}
+/* "+ incl." sits over the cell corner on hover instead of adding a second line to every row (rows were ~59 px) */
+html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){position:absolute;left:3px;top:3px;margin:0;z-index:3;background:var(--panel,#fff)}
+html[data-theme="dark"] body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){background:#1f3346}
+html body #quoteEditor .quote-grid td.amount .qi-add.hint,html body #quoteEditor .quote-grid td.amount .qi-chip{display:inline-block;margin:0 4px 0 0;vertical-align:middle;font-size:10px;line-height:15px;padding:0 6px}
+html body #quoteEditor .quote-grid td.amount .qi-in{font-size:11px;padding:1px 6px}
+html body #quoteEditor .quote-grid td.amount .qi-est{margin-top:1px}
+
+/* ── full screen: the table gets the whole screen (no inclusive-price box, review bar or banner under it) ── */
+html body #worksheetPanel.worksheet-expanded #qiCompare,html body #worksheetPanel.worksheet-expanded .sheet-review-bar,html body #worksheetPanel.worksheet-expanded #qtBanner,
+html body #worksheetPanel.worksheet-expanded .worksheet-tips,html body #worksheetPanel.worksheet-expanded .help-bar{display:none!important}
+html body #worksheetPanel.worksheet-expanded>#sectionList{flex:1 1 auto!important;min-height:0!important;display:flex!important;flex-direction:column}
+html body #worksheetPanel.worksheet-expanded>#sectionList>*{min-height:0}
+html body #worksheetPanel.worksheet-expanded>#sectionList .continuous-sheet{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+html body #worksheetPanel.worksheet-expanded>#sectionList .sheet-scroller{flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:auto!important}
+
+/* ── Arrange fees: the button in the tool row and its preview ── */
+#qxArrangeBtn{display:inline-flex;align-items:center;gap:6px;font-weight:750}
+#qxArrangeBtn[aria-busy="true"]{opacity:.6;cursor:progress}
+.qx-arr{width:min(860px,100%)}
+.qx-arr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-height:56vh;overflow:auto;padding:2px}
+.qx-arr-sec{border:1px solid var(--qx-line-2,rgba(255,255,255,.14));border-radius:12px;padding:9px 11px}
+.qx-arr-sec h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.qx-arr-sec h4 small{font-weight:600;opacity:.6}
+.qx-arr-sec ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
+.qx-arr-sec li{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;line-height:1.35}
+.qx-arr-sec li small{opacity:.65;white-space:nowrap}
+.qx-arr-sec li.moved span{font-weight:650}
+.qx-arr-sec li.moved::before{content:"→";color:#257de0;font-weight:800;margin-right:4px}
+.qx-arr-warn{margin:10px 0 0;color:#b45309;font-size:12.5px;font-weight:600}
+html[data-theme="dark"] .qx-arr-warn{color:#fcd34d}
+.qx-arr footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+html body .qx-arr .qx-arr-sec li{display:block;text-align:left}
+html body .qx-arr .qx-arr-sec li small{display:block;margin-left:16px;font-size:11px}
+
+/* 1C69 · Found earlier — jobs of the same project / route and valid quote records, under the job header */
+html body .qx-matches{margin:12px 0 0;padding:10px 12px 8px;border-radius:12px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.07);font-size:12.5px;line-height:1.45}
+html[data-theme="light"] body .qx-matches{background:#f1f8fe;border-color:#bcdcf5}
+html body .qx-matches[hidden]{display:none!important}
+html body .qx-matches .qm-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:4px}
+html body .qx-matches .qm-head b{font-size:13px}
+html body .qx-matches .qm-head span{color:var(--qx-ink-3,#8ea6ba);font-size:12px}
+html body .qx-matches .qm-list{list-style:none;margin:0;padding:0}
+html body .qx-matches .qm-list li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:5px 0;border-top:1px dashed rgba(148,163,184,.25)}
+html body .qx-matches .qm-list li:first-child{border-top:0}
+html body .qx-matches .qm-why{display:inline-block;min-width:92px;padding:1px 8px;border-radius:999px;background:rgba(56,189,248,.16);color:#7dd3fc;font-size:11px;font-weight:700;text-align:center}
+html[data-theme="light"] body .qx-matches .qm-why{background:#dbeefc;color:#0b5c9e}
+html body .qx-matches .qm-why.rec{background:rgba(16,185,129,.16);color:#6ee7b7}
+html[data-theme="light"] body .qx-matches .qm-why.rec{background:#d8f5ea;color:#05704d}
+html body .qx-matches .qm-acts{margin-left:auto;display:inline-flex;gap:6px}
+html body .qx-matches .qm-acts button{min-height:28px!important;padding:3px 10px!important;border-radius:8px!important;font-size:12px!important;font-weight:700!important}
+.qt-route{border-color:rgba(56,189,248,.45)!important;background:rgba(56,189,248,.08)!important}
+html[data-theme="light"] .qt-route{background:#f1f8fe!important;border-color:#bcdcf5!important}
+.qt-route[hidden]{display:none!important}
+.qt-route .qt-link{margin:0 4px}
+
+/* 1C69 · the approval card says how many fees the manager and the COO ticked (Analysis page) */
+html body #approvalPanel .qx-feechecks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:8px 10px;border-radius:12px;border:1px solid rgba(148,163,184,.28);font-size:12.5px}
+html body #approvalPanel .qx-feechecks[hidden]{display:none!important}
+html body #approvalPanel .qx-fc-t{font-weight:700;margin-right:4px}
+html body #approvalPanel .qx-fc{display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 3px;border-radius:999px;font-weight:700;font-variant-numeric:tabular-nums}
+html body #approvalPanel .qx-fc i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font:800 10px/1 inherit;font-style:normal;color:#10131c}
+html body #approvalPanel .qx-fc.manager{background:rgba(167,139,250,.16)}html body #approvalPanel .qx-fc.manager i{background:#a78bfa}
+html body #approvalPanel .qx-fc.coo{background:rgba(245,184,61,.16)}html body #approvalPanel .qx-fc.coo i{background:#f5b83d}
+html[data-theme="light"] body #approvalPanel .qx-fc.manager{background:#efeafe}html[data-theme="light"] body #approvalPanel .qx-fc.manager i{background:#6d4ed8;color:#fff}
+html[data-theme="light"] body #approvalPanel .qx-fc.coo{background:#fdf3dc}html[data-theme="light"] body #approvalPanel .qx-fc.coo i{background:#b7791f;color:#fff}
+html body #approvalPanel .qx-fc-open{margin-left:auto;min-height:28px!important;padding:3px 10px!important;border-radius:8px!important;font-size:12px!important;font-weight:700!important}
+html body .qx-matches .qm-head{position:relative;padding-right:60px}
+html body .qx-matches .qm-x{position:absolute;right:0;top:-2px;min-height:24px!important;padding:2px 9px!important;border-radius:7px!important;font-size:11.5px!important;font-weight:650!important}
+
+/* 1C70 · the start dialog: Project No. · Customer / Site · Origin → Destination side by side on one row, then Term · CBM · Weight */
+.qt-grid.qs-grid.qs-project{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+@media (max-width:1100px){.qt-grid.qs-grid.qs-project{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:640px){.qt-grid.qs-grid.qs-project{grid-template-columns:1fr!important}}
+
+/* 1C70 · the worksheet toolbar: the Ex Rate box takes only its own width, the buttons the rest (no lone button on a second line) */
+#quoteEditor #worksheetPanel:not(.worksheet-expanded)>.worksheet-toolbar{grid-template-columns:auto minmax(0,1fr)}
+@media (max-width:1100px){#quoteEditor #worksheetPanel:not(.worksheet-expanded)>.worksheet-toolbar{grid-template-columns:1fr}}
+/* 1C71 · the words no job has, left out of the search (said, not hidden) */
+.lib-u-ign{font-size:12px;font-style:italic;opacity:.8}
+.lib-u-ign b{font-style:normal}
+/* 1C71 · on a phone or a narrow window the worksheet's quick-add bar takes one row each (its three fixed columns —
+   220 + 320 + 220 px — pushed "Quick add fee" off the screen; the older phone rule lost to a desktop !important) */
+@media (max-width:900px){#quoteEditor .worksheet-command-bar{grid-template-columns:minmax(0,1fr)!important}#quoteEditor .worksheet-command-bar>*{min-width:0}}
+/* 1C71 · the job list's icon buttons hold their hidden labels: the labels (absolute) were placed against the page and
+   pushed it sideways (a 900 px window scrolled left–right by 200 px) */
+html body #quoteLibrary .library-list-scroller{position:relative}
+html body #quoteLibrary .quotation-row-actions .qa-icon{position:relative}
+/* 1C71 · on a phone the job's header fields keep to the card (one column of "1fr" grew to the inputs' own width) */
+@media (max-width:700px){#quoteEditor .project-fields{grid-template-columns:minmax(0,1fr)!important}#quoteEditor .project-fields>*{min-width:0}#quoteEditor .project-fields input,#quoteEditor .project-fields select{width:100%;min-width:0;box-sizing:border-box}}
+/* 1C71 · "+ incl." on the row you point at is a small round "+" in the cell's corner — the pill covered the first
+   digits of the total (4,400.00 read ",400.00"); its words stay for the tooltip and screen readers */
+html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){left:2px;top:2px;width:17px;height:17px;min-height:0!important;padding:0!important;border-radius:50%!important;font-size:0!important;line-height:0!important;display:grid;place-items:center}
+html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint)::before{content:'+';font-size:12px;font-weight:800;line-height:1}

@@ -141,7 +141,7 @@
  // 1C59: two families of pages under a heading of their own, drawn as a small tree (open menu, computer):
  //   Procurement › Quotation, AI Verification, Request   ·   Shipping › Work Orders, Packing List, Deliveries
  const navTree={quote:['quotation','verification','request'],wo:['workorder','packing','delivery']};   // Supplier Quotes opens from Request
- const subNames={quote:'Procurement',wo:'Shipping'},subHints={quote:'Quotation, AI Verification, Request',wo:'Work Orders, Packing List, Deliveries'};
+ const subNames={quote:'Procurement',wo:'Shipping'},subHints={quote:'Jobs, AI Verification, Request',wo:'Work Orders, Packing List, Deliveries'};
  const subSvg={quote:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.4 6.4a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.6"/></svg>',
   wo:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9M7.5 5.2l9 4.6"/></svg>'};
  const subKey='bm_nav_subs_v1';let subPrefs={quote:true,wo:true};
@@ -242,7 +242,7 @@
   }
   const active=nav.querySelector('.viewtab.active[data-view]');
   const name=active?.dataset.view||'journey';
-  const labels={journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Quotation',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List',request:'Request · Trips',workorder:'Work Orders',delivery:'Deliveries'};
+  const labels={journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Jobs',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List',request:'Request · Trips',workorder:'Work Orders',delivery:'Deliveries'};
   if(pageIndicator){
     pageIndicator.textContent=labels[name]||name;
     pageIndicator.dataset.view=name;

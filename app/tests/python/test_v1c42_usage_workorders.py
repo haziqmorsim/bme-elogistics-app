@@ -230,7 +230,7 @@ check('the hub takes Work Order requests only from its own quotation page (and o
       "e.data.type!=='BM_WORKORDER_NAV'" in wv and 'if(qf&&e.source===qf.contentWindow){go(e.data);return}' in wv
       and "if(vf&&e.source===vf.contentWindow&&UUID.test(e.data.openWo||''))go({openWo:e.data.openWo})" in wv and 'W.fromQuotation(msg.fromQuote)' in wv)
 tj = read('web/trip_requests.js')
-check('Request: the trip shows its quotation’s work orders', 'S.wos' in tj and 'data-openwo' in tj and 'BMWorkOrderView.go({openWo:' in tj)
+check('Request: the trip shows its quotation’s work orders', ('S.wos' in tj or 'const q=c.quotation,wos=c.workOrders' in tj) and 'data-openwo' in tj and 'BMWorkOrderView.go({openWo:' in tj)
 
 log = read('../docs/CHANGELOG_zh.txt')
 check('the changelog explains 1C42', '第 42 版（1C42）' in log and log.index('第 42 版') < log.index('第 41 版'))

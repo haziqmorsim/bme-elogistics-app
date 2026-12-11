@@ -50,7 +50,7 @@ check('uploading needs Quotation Edit (the work-order POST gate) and is size-che
       "sc=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/signed-copy',url)" in srv
       and "if not 0<n<=workorders.SIGNED_MAX:return self.respond(413" in srv)
 check('the summary says whether a signed copy is kept, and the snapshot key follows the summary shape',
-      "'signed': bool(p.get('signedCopy'))" in src and re.search(r"INDEX_KEY = 'work_orders_index_1c(4[5-9]|[56]\d)b?'", src))   # 1C52: + reviews
+      "'signed': bool(p.get('signedCopy'))" in src and re.search(r"INDEX_KEY = 'work_orders_index_1c(4[5-9]|[5-9]\d)b?'", src))   # 1C52: + reviews · 1C70: newer key
 
 if DBTEST:
     import workorders as wo
@@ -107,9 +107,9 @@ if DBTEST:
                 pass
 
 wj = read('web/workorders.js')
-check('the page: upload / replace for an issued work order, view it, open earlier revisions\' copies, a Signed chip in the list',
+check('the page: upload / replace for an issued work order, view it, open earlier revisions\' copies, signed shown in the list',
       'function signedHtml(w){' in wj and 'async function uploadSigned(file){' in wj and "if(el.matches('[data-signed]'))" in wj
-      and 'accept=".pdf,image/*" data-signed' in wj and "signedUrl(w,r.revision||0)" in wj and 'wo-signchip' in wj)
+      and 'accept=".pdf,image/*" data-signed' in wj and "signedUrl(w,r.revision||0)" in wj and ("['Signed copy',!!o.signed,false]" in wj or 'wo-signchip' in wj))   # 1C70: a dot of the row's progress
 check('the register export says whether the signed copy is kept', "'Signed copy'" in wj and "o.signed?'Yes':''" in wj)
 check('fresh files for Work Orders and AI Verification', re.search(r"const V='1C(4[5-9]|[5-9]\d)'", read('web/workorder_view.js'))
       and re.search(r'invoice_verification\.js\?v=1C(4[5-9]|[5-9]\d)', read('web/invoice_verification.html')))

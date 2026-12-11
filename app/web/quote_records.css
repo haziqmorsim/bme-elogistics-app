@@ -104,3 +104,7 @@ html[data-theme="dark"] .qr-app .qr-chip{background:#0f172a;border-color:#334155
 /* 1C61 · phone / narrow: no empty "Pick a quote record" box under the list; the head's long text folds away */
 @media (max-width:900px){.qr-app .qr-detail:has(> .qr-blank){display:none}}
 @media (max-width:760px){.qr-app .qr-head p,.qr-app .qr-top p{display:none}}
+/* 1C69 · validity is a range: from … to */
+.qr-app .qr-vrange{display:flex;align-items:center;gap:6px;font-weight:500}
+.qr-app .qr-vrange input{flex:1 1 0;min-width:0}
+.qr-app .qr-vrange i{font-style:normal;opacity:.7}

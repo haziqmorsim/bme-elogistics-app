@@ -9,7 +9,7 @@ const MQ=window.matchMedia('(max-width:760px)');
 const SVG=p=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>';
 const GROUPS=[
  {id:'journey',label:'Journey',views:['journey'],direct:true},
- {id:'quote',label:'Procurement',hint:'Quotations, invoice checks and trip requests',views:['quotation','verification','request'],
+ {id:'quote',label:'Procurement',hint:'Jobs, invoice checks and trip requests',views:['quotation','verification','request'],
   icon:SVG('<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.4 6.4a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.6"/>')},
  {id:'wo',label:'Shipping',hint:'Work orders, packing lists and deliveries',views:['workorder','packing','delivery'],
   icon:SVG('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9M7.5 5.2l9 4.6"/>')},
@@ -17,7 +17,7 @@ const GROUPS=[
   sections:[['Data & analysis',['insights','table','invoice','land']],['Tools & admin',['manage','master']]],
   icon:SVG('<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>')}
 ];
-const HINT={quotation:'Build, compare and send quotations',verification:'Check supplier invoices against the quotation',request:'Trips, and the suppliers’ quote records',
+const HINT={quotation:'Build, compare and approve jobs',verification:'Check supplier invoices against the job',request:'Trips, and the suppliers’ quote records',
  workorder:'Subcontract work orders, printed like the Excel form',packing:'Packing lists, volume and 3D packing',delivery:'The lorry, its times and photos for every trip',
  journey:'The whole route, stage by stage',insights:'Costs by stage, supplier and project',table:'Every cost record, with filters',invoice:'Invoices read and matched',
  land:'Bring Excel files in',manage:'Fees and tax settings',master:'The master list'};
