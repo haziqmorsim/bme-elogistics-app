@@ -154,7 +154,8 @@ check('Malay dates and lists (bulan lepas, minggu ini, bulan Mac, arahan kerja, 
       'const MS=[' in ss and 'for(const [rx,to] of MS)t=t.replace(rx,to);' in ss and "'deliver ship send '" in ss and "'kerja rekod maklumat butiran'" in ss)
 check('"waiting for approval", "pending the COO approval", "to approve": all of it the status',
       "(?:(?:waiting|awaiting|pending|needs?)\\s+(?:for\\s+)?|for\\s+)(?:(?:the\\s+)?(?:manager|coo)(?:'s)?\\s+)?approvals?" in ss)
-check('"from Sample Freight" alone, no place of that name: a supplier (words), not a route', "if(!r.bare&&opt.places&&opt.places.length&&!(f&&t)){const side=f||t;" in ss)
+check('"from Sample Freight" alone, no place of that name: a supplier (words), not a route; "to sibu blahblah": the route and a word',
+      "if(!r.bare&&opt.places&&opt.places.length&&!(f&&t)){const side=f||t,w=side.split(' ');let best=0;" in ss)
 check('a month inside a name ("MEI HUA TRANSPORT"): read again as a word when the dates find nothing (lists, Ctrl K, Journey)',
       "if(P.period&&P.period.word&&P.opt&&H.some(h=>hasWord(h,P.period.word))){const Q=parse(P.raw,{...P.opt,bareMonth:false});return relax(Q,recs)||Q}" in ss
       and "if(!R.some(r=>fits(r,P,rest))&&R.some(r=>has(r,P.period.word)))" in jsrch)

@@ -200,10 +200,13 @@ function parse(text,opt){
       if(r.bare&&opt.places&&f.split(' ').length>1){const w=f.split(' ');for(let k=1;k<=w.length;k++){const cand=w.slice(w.length-k).join(' ');if(opt.places.some(p=>placeMatch(p,cand))){f=cand;lead=w.slice(0,w.length-k).join(' ')}else if(k>1)break}}
       // 1C70: "B/L fee to Sibu", "transport to sibu" — the left side names no place of the list: it is words, the route "to Sibu"
       if(r.bare&&opt.places&&opt.places.length&&f&&!opt.places.some(p=>placeMatch(p,f))){lead=[lead,f].filter(Boolean).join(' ');f=''}
-      // 1C71: "invoices from Sample Freight", "jobs for … to EXAMPLE CO" — one side alone that names no place of the list
-      // is a name (a supplier, a customer): words, not a route
-      if(!r.bare&&opt.places&&opt.places.length&&!(f&&t)){const side=f||t;if(!opt.places.some(p=>placeMatch(p,side))){lead=[lead,side].filter(Boolean).join(' ');f=t=''}}
       if(opt.places&&t.split(' ').length>1){const w=t.split(' ');let best=0;for(let k=1;k<=w.length;k++){if(opt.places.some(p=>placeMatch(p,w.slice(0,k).join(' '))))best=k}if(best&&best<w.length){tail=w.slice(best).join(' ');t=w.slice(0,best).join(' ')}}
+      // 1C71: one side alone ("from Sample Freight", "to sibu blahblah"): the longest start of it that names a place of the
+      // list is the place (the rest words); none — a name (a supplier, a customer): words, not a route
+      if(!r.bare&&opt.places&&opt.places.length&&!(f&&t)){const side=f||t,w=side.split(' ');let best=0;
+        for(let k=1;k<=w.length;k++){if(opt.places.some(p=>placeMatch(p,w.slice(0,k).join(' '))))best=k}
+        if(!best){lead=[lead,side].filter(Boolean).join(' ');f=t=''}
+        else if(f&&best<w.length){tail=[w.slice(best).join(' '),tail].filter(Boolean).join(' ');f=w.slice(0,best).join(' ')}}
       lead=[lead0,lead].join(' ').trim();
       if(!f&&!t){rest=[r.before,lead,tail,r.after].join(' ')}else{
       out.route={from:f,to:t};const tc=x=>x.replace(/\b([a-z])([a-z]*)/g,(m0,c,rest)=>c.toUpperCase()+rest);   // "subang" → "Subang" on the chip

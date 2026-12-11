@@ -40,6 +40,9 @@ q=P('invoices from sample freight last month',{own:'all',places:PL});ok(!q.route
 q=P('jobs from subang',{places:PL});ok(q.route&&q.route.from==='subang'&&!q.terms.length,'… "from Subang" — a place of the list stays the route');
 q=P('quotes from example haulage to sibu',{places:PL});ok(q.route&&q.route.from==='example haulage'&&q.route.to==='sibu','… both sides written: the route as written');
 q=P('to sign',{own:'workorder',places:PL});ok(!q.route&&q.terms.join()==='sign','… "to sign" on the work orders: words');
+q=P('jobs to sibu blahblahxyz',{places:PL});ok(q.route&&q.route.to==='sibu'&&q.terms.join()==='blahblahxyz','… "to sibu blahblahxyz": the route, then a word');
+q=P('jobs from subang kindly',{places:PL});ok(q.route&&q.route.from==='subang'&&!q.route.to&&!q.terms.length,'… "from subang kindly": the place, the filler gone');
+q=P('from port klang 40ft',{places:PL});ok(q.route&&q.route.from==='port klang'&&q.terms.join()==='40ft','… "from port klang 40ft": the place, then the size');
 // a month that is part of a name ("MEI HUA TRANSPORT"): read as dates nothing, a record has the word
 {const rows=[{o:'Port Klang',d:'Kuching',dt:'2026-02-01',t:'MEI HUA TRANSPORT SDN BHD'},{o:'Port Klang',d:'Kuching',dt:'2026-05-03',t:'Example Haulage'}];
  const map=x=>({origin:x.o,destination:x.d,date:x.dt,text:[x.t]});
