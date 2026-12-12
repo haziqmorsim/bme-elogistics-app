@@ -395,3 +395,4 @@ html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:3px 9px!importan
 .ja-stats.ja-vt tbody th,.ja-stats.ja-vt thead th:first-child{position:sticky;left:0;z-index:1;background:var(--ja-card)}
 .ja-stats.ja-vt thead th:first-child{background:var(--ja-card2)}
 .ja-stats.ja-vt tbody tr[data-k]:hover th{box-shadow:inset 0 0 0 999px var(--ja-hi)}
+.ja-pop dd small.in{display:inline;margin-left:4px}

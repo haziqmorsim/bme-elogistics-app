@@ -678,7 +678,8 @@ function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase
     rows.push(['Per trip',`<b>RM ${MONEY(h.v)}</b>`]);rows.push(['Per km',`<b>RM ${MONEY(h.perKm)}</b>`])}
   else{rows.push([`Per ${esc(u)}`,`<b>RM ${MONEY(h.v)}</b>`]);
     if(h.qty>1&&h.net>0)rows.push(['Billed',`${fmtQty(h.qty)} × ${MONEY(h.v)} = RM ${MONEY(h.net)}`])}
-  if(h.now&&h.fair>0&&isKm(plot))rows.push(['Fair price',`RM ${MONEY(h.fair)} <small>(RM ${MONEY(h.typ)} / km)</small>${h.verdict?` <span class="ja-verdict ${h.verdict.k}">${h.verdict.word}</span>`:''}`]);
+  if(h.now&&h.fair>0&&isKm(plot)){rows.push(['Fair price',`RM ${MONEY(h.fair)} <small class="in">· ${MONEY(h.typ)} / km</small>`]);
+    if(h.verdict)rows.push(['Verdict',`<span class="ja-verdict ${h.verdict.k}">${h.verdict.word}</span> ${Math.abs(h.verdict.d)<0.5?'the fair price':`${rmDiff(h.verdict.d)} · ${h.verdict.pct>0?'+':'−'}${Math.abs(h.verdict.pct).toFixed(1)}%`}`])}
   if(h.route)rows.push(['Route',esc(h.route)+(h.same===false?' <small>another route</small>':'')]);
   // an invoice from AI Verification carries the job it was checked against (Q-75), not a project number
   if(h.project)rows.push([/^R[a-f0-9-]{36}:/i.test(String(h.id||''))?'Job':'Project',esc(h.project)]);

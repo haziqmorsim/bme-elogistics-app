@@ -61,7 +61,8 @@ check('… the words in the chart only when no mark is on the row (never over a 
       "if(!r.lq&&!r.li)g+=`<text class=\"ja-bs\"" in ja)
 check('… a supplier\'s usual rate: the median per km of its trips of this distance',
       'usual:mine.length?median(mine.map(p=>p.perKm)):null' in ja)
-check('… this job\'s card says the fair price and the verdict', "rows.push(['Fair price',`RM ${MONEY(h.fair)}" in ja and 'fair:F.fair,verdict:V,' in ja)
+check('… this job\'s card says the fair price and the verdict', "rows.push(['Fair price',`RM ${MONEY(h.fair)}" in ja
+      and "rows.push(['Verdict',`<span class=\"ja-verdict ${h.verdict.k}\">" in ja and 'fair:F.fair,verdict:V,' in ja)
 
 # ── the table ────────────────────────────────────────────────────────────────────────────────────────────────────
 check('the table: this job, against the fair price, usually vs market, last quote, last invoice (a click shows it on the chart)',
