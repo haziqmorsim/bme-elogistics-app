@@ -27,7 +27,7 @@ check('one chart at a time: a switch Over time / By km (remembered), no second c
       'data-ja-view="time"' in ja and 'data-ja-view="km"' in ja and "localStorage.setItem('bm_ja_view'" in ja
       and '<section class="ja-km"' not in ja and 'ja-rcol' not in ja and 'ja-rcol' not in jacss)
 check('by km only for lorry and transport fees (the same words as the per-km check); otherwise the switch is off',
-      'function kmFits(rowId)' in ja and "title=\"${kmOk?'The same fee on every route, by the km driven':'By km is for lorry and transport fees'}\"" in ja
+      'function kmFits(rowId)' in ja and "'Every earlier trip of this fee by the km driven, on every route':'By distance is for lorry and transport fees'" in ja   # 1C72: Per km · By distance
       and "${kmOk?'':'disabled'}" in ja)
 check('the over-time view as in the first version: legend and the table with the dates under the chart',
       'function legendHtml(list,km)' in ja and "legendHtml(vis,false)" in ja and '.ja-right .ja-stats td small{display:block' in jacss
@@ -44,9 +44,9 @@ check('the top of the axis is above the highest point (it was cut off); zero is 
 check('by km: the trips set the height, the dashed line drawn only over the distances there are trips for',
       'let yhi=Math.max(...ys)*1.1||1' in ja and 'M.fit.at(xhi):0' not in ja)
 check('by km: "typical" — a straight line when the price rises with the km, else the trips at about this job\'s km, else RM / km',
-      "return {kind:'near'" in ja and 'Math.abs(p.km-jobKm)<=jobKm*.3' in ja and 'function fitLine(pts,jobKm)' in ja and 'fitLine(pts,job&&job.km)' in ja)
+      "return {kind:'near'" in ja and 'Math.abs(p.km-jobKm)<=jobKm*.3' in ja and 'function fitLine(pts,jobKm)' in ja and 'fitLine(base,job&&job.km)' in ja)   # 1C72: from every supplier's trips (the market)
 check('by km: under the chart each supplier\'s RM / km against the typical one, and one line on how it was measured',
-      'function kmStatsHtml(M)' in ja and 'Last quote · RM / km' in ja and 'Last invoice · RM / km' in ja and 'function kmCaption(M)' in ja and 'function kmTableView(M)' in ja)
+      'function kmStatsHtml(M,v,B)' in ja and 'Last quote · RM / km' in ja and 'Last invoice · RM / km' in ja and 'function kmCaption(M,v,B)' in ja and 'function kmTableView(M,B)' in ja)
 check('a quantity typed in "Qty" does not redraw the chart under the next click', 'if(v>0&&v!==S.qty){S.qty=v;paintLeft();paintRight()}' in ja)
 
 # ── three slips put right ───────────────────────────────────────────────────────────────────────────────────────

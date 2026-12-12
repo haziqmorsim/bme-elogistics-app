@@ -318,3 +318,34 @@ html body .ja .ja-pick:focus-visible{outline:2px solid var(--ja-acc);outline-off
 /* the supplier chips a little tighter, so five fit one row on a 1366 screen */
 html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:3px 9px!important;font-size:11.5px!important}
 .ja-sups{gap:5px}
+
+/* 1C72 · the ticks are optional */
+.ja-tkn .opt{font-size:11px;font-weight:600;color:var(--ja-muted);letter-spacing:.01em}
+.ja-tkn>span.opt{padding:2px 4px}
+.ja-tkn.none>span.opt{padding:2px 9px;border:1px dashed var(--ja-line);border-radius:999px}
+
+/* 1C72 · Per km: a row per supplier on one RM / km scale (the market on top), and one line that says what it shows */
+.ja-plot.bench[data-plot]{flex:none;min-height:0;max-height:none}
+.ja-svg .ja-rowbg{fill:var(--ja-card2);opacity:.7}
+.ja-svg .ja-mk-box,.ja-legend .ja-mk-box{fill:var(--ja-hi);stroke:var(--ja-acc);stroke-width:1.25}
+.ja-svg .ja-mk-w{stroke:var(--ja-muted);stroke-width:1.5;shape-rendering:crispEdges}
+.ja-svg .ja-mk-med{stroke:var(--ja-ink);stroke-width:2.5}
+.ja-svg .ja-bl{fill:var(--ja-ink);font-size:12px;font-weight:700}
+.ja-svg .ja-bs{fill:var(--ja-muted);font-size:10.5px;font-weight:500}
+.ja-svg .ja-bv{fill:var(--ja-ink);font-size:12.5px;font-weight:750;font-variant-numeric:tabular-nums}
+.ja-svg .ja-bd{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.ja-svg .ja-bd.up{fill:var(--ja-up)}.ja-svg .ja-bd.down{fill:var(--ja-down)}.ja-svg .ja-bd.same{fill:var(--ja-muted)}
+.ja-svg .ja-rng{stroke-width:4;stroke-linecap:round;opacity:.28}
+.ja-svg .ja-typ{opacity:.75}
+.ja-svg .ja-typ-l{fill:var(--ja-ink);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.ja-insight{margin:0;font-size:12.5px;line-height:1.45;color:var(--ja-muted)}
+.ja-insight b{color:var(--ja-ink)}
+.ja-insight .ja-key{margin:0 5px 0 2px}
+.ja-insight .up{color:var(--ja-up);font-weight:700}.ja-insight .down{color:var(--ja-down);font-weight:700}.ja-insight .same{color:var(--ja-muted);font-weight:650}
+.ja-svg .ja-pt.bnow{stroke:var(--ja-ink);stroke-width:1.6}   /* this job's ◆ among the trips around it */
+/* 1C72 · three views: on a narrow card the switch goes under the title (it pushed the title into one word a line) */
+.ja-card-head{flex-wrap:wrap}
+.ja-card-head h3{flex:1 1 220px;min-width:0}
+@media (max-width:700px){.ja-right .ja-card-head{flex-direction:column;align-items:stretch}.ja-right .ja-card-head h3{flex:none}.ja-right .ja-tools{flex-wrap:wrap}
+  .ja-right .ja-tools .ja-view{flex:1 1 auto;display:flex}.ja-right .ja-tools .ja-view button{flex:1 1 0;padding-left:6px;padding-right:6px}}
+.ja-right.km .ja-plot[data-plot="dist"]{min-height:clamp(200px,31vh,390px)}   /* 1C72: with the line above it, By distance fits 1366 × 768 */

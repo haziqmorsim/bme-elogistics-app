@@ -30,8 +30,8 @@ qwb, jobs_css, idx, qhtml = read('web/quotation_workbench.js'), read('web/jobs_1
 
 # ── Analysis · over time: one fee, every price for ONE unit ───────────────────────────────────────────────────────
 check('over time is for one unit — "Compare at" × 3 is the table\'s only (no line adds up several trips)',
-      "if(row)list.forEach((s,i)=>{const c=cell(row,s);if(c.kind==='price')out[i].now=c.unit});" in ja and 'p.v*=mult' not in ja and 'x.now*=mult' not in ja
-      and "const sub=v==='km'?'RM per trip · by km, every route':`RM per ${uom?esc(uom):'unit'} · over time`;" in ja)
+      "if(row)list.forEach((s,i)=>{const c=cell(row,s);if(c.kind==='price'){out[i].now=c.unit;" in ja and 'p.v*=mult' not in ja and 'x.now*=mult' not in ja
+      and "`RM per ${uom?esc(uom):'unit'} · over time`" in ja)
 check('the unit is written on the axis (RM / TRIP), from the left edge', '<text class="ja-unit" x="2" y="${pt-14}">RM / ${esc(unit||\'unit\')}</text>' in ja and '.ja-svg .ja-unit{' in jacss)
 check('Quotes · Invoices · Both (remembered); the line runs through the quotes, an invoice is a dot',
       'data-ja-kind="${k}"' in ja and "localStorage.setItem('bm_ja_kind',S.kind)" in ja and "const xy=pts.filter(p=>p.inv===lineInv)" in ja
@@ -40,7 +40,7 @@ check('the filters fit one row: 6M · 1Y · 2Y · All; ◆ This job sits with th
       "[['6','6M','The last 6 months'],['12','1Y','The last 12 months'],['24','2Y','The last 24 months'],['all','All','Every date']]" in ja
       and 'class="ja-nowchip" data-ja-now' in ja and "b.hasAttribute('data-ja-now')" in ja)
 check("today's quotes named at the end with their price, spread apart rather than left out",
-      '<tspan class="v">${short(e.s.now)}</tspan>' in ja and 'for(let i=1;i<E.length;i++)if(E[i].y-E[i-1].y<14)E[i].y=E[i-1].y+14;' in ja)
+      '<tspan class="v">${short(e.s.now)}' in ja and 'for(let i=1;i<E.length;i++)if(E[i].y-E[i-1].y<14)E[i].y=E[i-1].y+14;' in ja)
 
 # ── Analysis · every point clickable ─────────────────────────────────────────────────────────────────────────────
 check('a click on a point: its card (price, as billed, route, project, equipment, where from, this job against it)',
@@ -63,13 +63,13 @@ check('by km: each supplier now, at its last quote and its last invoice — RM /
       and "const lq=mine.filter(p=>!p.inv).pop(),li=mine.filter(p=>p.inv).pop();" in ja and '${fmtDate(p.date)} · ${fmtKm(p.km)} km' in ja)
 check("the km card stays short: the distance's route under the details; an invoice from the invoice check names its job",
       '<p class="ja-pop-note">${esc(h.kmLabel)}</p>' in ja and '.ja-pop .ja-pop-note{' in jacss and "?'Job':'Project'" in ja
-      and "let from=h.label||(plot==='km'?h.source:'');" in ja and 'Chosen in ${h.ref}' in ja)
+      and "let from=h.label||(isKm(plot)?h.source:'');" in ja and 'Chosen in ${h.ref}' in ja)
 check('the card sits in the chart\'s card: below a short chart it reaches over the legend (its links in sight); on a phone a sheet at the bottom',
       'const popHost=box=>box.closest(\'.ja-right\')||box;' in ja and 'function placeCard(el,h,box,gap)' in ja and ".ja-right{overflow:auto;position:relative}" in jacss
       and "const sheet=box.clientWidth<520;" in ja and '.ja-pop.sheet{position:fixed;' in jacss)
 check('on a narrow window each card keeps its full height (the chart ran out of its card)', '.ja-body{grid-auto-rows:max-content;align-content:start}' in jacss)
 check('… a click on one shows that trip on the chart (the same key in the table and the chart)',
-      'data-ja-pick="km" data-key="${esc(hitKey(k,p))}"' in ja and 'function pickPoint(plot,key)' in ja and 'const hitKey=(k,p)=>' in ja)
+      'data-ja-pick="${plot}" data-key="${esc(hitKey(k,p))}"' in ja and 'function pickPoint(plot,key)' in ja and 'const hitKey=(k,p)=>' in ja)
 check("a lorry's size written the way people do (10T · 20ft, a container of the same length not twice)", 'function sizeOf(x){' in ja)
 check('the Analysis on a narrow window or a phone: one card above the other (a later rule had undone it)',
       '@media (min-width:1101px){.ja-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}}' in jacss
@@ -182,8 +182,8 @@ check('"+ incl." is a small round + in the corner — it covered the first digit
       "html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint)::before{content:'+'" in jobs_css)
 
 # ── fresh files ───────────────────────────────────────────────────────────────────────────────────────────────────
-check('the changed files load fresh (1C71)', all(x in qhtml for x in ('job_analysis.js?v=1C71', 'job_analysis.css?v=1C71', 'quotation_workbench.js?v=1C71', 'jobs_1c69.css?v=1C71', 'bm_smart_search.js?v=1C71'))
-      and all(x in idx for x in ('bm_smart_search.js?v=1C71', 'bm_journey_search.js?v=1C71', 'bm_filters_1c51.js?v=1C71', 'bm_find.js?v=1C71', 'bm_find.css?v=1C71', 'quotation_workbench.html?v=1C71'))
+check('the changed files load fresh (1C71 or later)', all(re.search(re.escape(x) + r'\?v=1C(7[1-9]|[89]\d)', qhtml) for x in ('job_analysis.js', 'job_analysis.css', 'quotation_workbench.js', 'jobs_1c69.css', 'bm_smart_search.js'))
+      and all(x in idx for x in ('bm_smart_search.js?v=1C71', 'bm_journey_search.js?v=1C71', 'bm_filters_1c51.js?v=1C71', 'bm_find.js?v=1C71', 'bm_find.css?v=1C71')) and re.search(r'quotation_workbench\.html\?v=1C(7[1-9]|[89]\d)', idx)
       and all("const V='1C71'" in read('web/' + f) for f in ('workorder_view.js', 'request_view.js', 'delivery_view.js')))
 
 print('%d checks passed' % passed)

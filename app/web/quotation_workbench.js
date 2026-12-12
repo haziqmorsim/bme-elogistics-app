@@ -4107,10 +4107,12 @@ async function qxFeeCheck(rowId,as,on){if(!doc)return null;
  doc.feeChecks=j.feeChecks||{};qxFeeCheckSummary();return j}
 function qxFeeCheckCounts(){const ids=new Set(flatRows().filter(({r})=>Object.values(r.bids||{}).some(b=>b&&!b.notApplicable&&String(b.rate??'').trim())).map(({r})=>r.id));
  const fc=doc&&doc.feeChecks||{};const n=k=>[...ids].filter(id=>fc[id]&&fc[id][k]).length;return {total:ids.size,manager:n('manager'),coo:n('coo')}}
+// 1C72: the ticks are optional — nothing ticked is a quiet line, not "0 / 14" waiting to be filled; approving never needs them
 function qxFeeCheckSummary(){const panel=$('#approvalPanel');if(!panel||!doc)return;let el=$('#qxFeeChecks');
  if(!el){el=document.createElement('div');el.id='qxFeeChecks';el.className='qx-feechecks';el.setAttribute('role','status');(panel.querySelector('.final-review-grid')||panel.lastElementChild)?.before(el)}
- const c=qxFeeCheckCounts();if(!c.total){el.hidden=true;return}el.hidden=false;
- el.innerHTML=`<span class="qx-fc-t">Checked fee by fee</span><span class="qx-fc manager"><i>M</i>Manager ${c.manager} / ${c.total}</span><span class="qx-fc coo"><i>C</i>COO ${c.coo} / ${c.total}</span><button type="button" class="qx-fc-open" data-fc-open>Tick in Analysis</button>`}
+ const c=qxFeeCheckCounts();if(!c.total){el.hidden=true;return}el.hidden=false;const none=!c.manager&&!c.coo;el.classList.toggle('none',none);
+ el.innerHTML=none?`<span class="qx-fc-t">Fee-by-fee ticks</span><span class="qx-fc-opt">Optional — the manager and the COO can tick the fees they have checked. Approving does not need them.</span><button type="button" class="qx-fc-open" data-fc-open>Open Analysis</button>`
+  :`<span class="qx-fc-t">Ticked fee by fee <small>optional</small></span><span class="qx-fc manager"><i>M</i>Manager ${c.manager} of ${c.total}</span><span class="qx-fc coo"><i>C</i>COO ${c.coo} of ${c.total}</span><button type="button" class="qx-fc-open" data-fc-open>Open Analysis</button>`}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-fc-open]')){try{JA&&JA.open()}catch(_){}}});
 if(typeof window.BMJobAnalysisInstall==='function'){try{JA=window.BMJobAnalysisInstall({get doc(){return doc},esc,toast,MONEY,price:b=>price(b,excelSum()),amount,hgItems,hostFull:qxHostFull,today:todayIso,
   role:()=>myRole(),feeCheck:qxFeeCheck,
