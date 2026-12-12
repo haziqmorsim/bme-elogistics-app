@@ -8,6 +8,8 @@ Insurance → "Insurance", B/L fee → "B/L / Documents", THC → "THC / Port / 
 arrange(names) -> {'map': {name: {'section', 'type', 'label', 'how'}}, 'order': [section names], 'ai': n}
 Nothing is saved here; the worksheet shows the result first and the user applies it (and can undo it).
 """
+import re
+
 import fee_map
 
 # (section, fee types) in the order a shipment happens; a type not listed goes to "Other charges"
@@ -40,13 +42,26 @@ def section_for(fee_type):
     return _BY_TYPE.get(str(fee_type or '').upper(), OTHER)
 
 
+# 1C73: a line that names several fees it includes ("Inclusive of forwarding fee, custom documentation, examination and
+# haulage", "ALL IN charges inclusive of freight, clearance, trucking") is a package, whatever fee it names first
+_PACKAGE = re.compile(r'(?<![A-Z])INCLUSIVE\s+(?:OF|FROM)\b|\bINCLUDING\b|\bINCL\.?\s+(?:OF\s+)?[A-Z]|\bLU?[MI]PS?\s*-?\s*SUM\b.*\bINCLU', re.I)
+
+
+def _package(name, types):
+    kinds = {section_for(t) for t in types if t not in ('ALL_IN', 'FOB_PACKAGE')}
+    return ('ALL_IN' in types and len(kinds) >= 1) or (bool(_PACKAGE.search(str(name))) and len(kinds) >= 2)
+
+
 def _type_of(name, mapped):
     """The fee's type: a person's / Claude's mapping first, then the built-in rules. A transport line that also names a
-    surcharge ("Transportation subject to 26% FAF surcharge") is the transport (the surcharge is part of its price)."""
+    surcharge ("Transportation subject to 26% FAF surcharge") is the transport (the surcharge is part of its price).
+    A package (several fees it includes, 1C73) is "All-in / Package" — unless a person mapped the name."""
     m = mapped.get(name) or {}
     t = m.get('type') or ''
     f = fee_map.classify(name)
     types = list(f.types or ())
+    if m.get('how') != 'custom' and _package(name, types):
+        return 'ALL_IN', m.get('how') or 'rule'
     if 'TRANSPORT' in types and t in ('FAF', 'BAF', 'TAF', '') and not str(name).strip().upper().startswith(('FAF', 'BAF', 'FUEL')):
         t = 'TRANSPORT'
     if not t or t == 'OTHER':
@@ -74,3 +89,14 @@ def arrange(names, use_ai=True):
         t, how = _type_of(n, mapped)
         out[n] = {'section': section_for(t), 'type': t, 'label': fee_map.LABEL.get(t, 'Other / service charges'), 'how': how}
     return {'map': out, 'order': ORDER, 'ai': ai}
+
+
+def kinds(names):
+    """1C73 · the section of each name for reading (the Analysis "By kind", the job's quick add) — the rules and the names
+    people / Claude mapped, never a new Claude call: {name: {'section', 'type', 'label', 'how'}}"""
+    names = [str(n or '').split('\n')[0].strip()[:200] for n in (names or [])]
+    names = [n for n in dict.fromkeys(names) if n]
+    out = {}
+    for i in range(0, len(names), 400):              # arrange() reads 400 names at a time
+        out.update(arrange(names[i:i + 400], use_ai=False)['map'])
+    return out

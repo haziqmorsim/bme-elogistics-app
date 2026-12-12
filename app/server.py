@@ -1155,6 +1155,7 @@ class Handler(SimpleHTTPRequestHandler):
                 level='view'
             # 1C69: a manager's / COO's tick on a fee changes no content — view access is enough (the role is checked there)
             if method=='POST' and re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/fee-tick',url):level='view'
+            if method=='POST' and url=='/api/quotation-board/fee-kinds':level='view'   # 1C73: reads the sections, saves nothing
             if not access.allowed(user,module,level):
                 self.respond(403,{'error':'Your account is not authorized for '+module+' ('+level+')'});return True
         if url.endswith('/management-decision'):
@@ -2203,13 +2204,25 @@ class Handler(SimpleHTTPRequestHandler):
                 counts[name]+=1
                 try:amounts[name]+=float(r.get('netRM') or 0)
                 except (TypeError,ValueError):pass
-            # names nothing recognises yet are classified automatically (Claude, once) — nobody sorts fee names by hand
-            try:fee_aliases.auto_classify(list(counts))
+            # 1C73: the fee names written in the jobs too (the suppliers' quotes) — the same sorting puts a job's fees in its
+            # sections, so a name mapped here moves there as well
+            import fee_sections
+            jobs=collections.defaultdict(set)
+            try:
+                for e in cost_history_entries():
+                    if e.get('source')!='quotation':continue
+                    name=' '.join(str(e.get('fee') or '').split('\n')[0].split())[:200]
+                    if name:jobs[name].add(str(e.get('id') or '')[1:].split(':')[0])
             except Exception:pass
-            m=fee_aliases.mapping(list(counts))
-            names=[{'name':n,'count':c,'netRM':round(amounts[n],2),**m[n]} for n,c in counts.items()]
-            names.sort(key=lambda x:(x['label'],-x['count'],x['name']))
-            return self.respond(200,{'types':fee_aliases.types(),'aliases':fee_aliases.listing(),'names':names,
+            every=list(dict.fromkeys([*counts,*jobs]))
+            # names nothing recognises yet are classified automatically (Claude, once) — nobody sorts fee names by hand
+            try:fee_aliases.auto_classify(every)
+            except Exception:pass
+            m=fee_aliases.mapping(every);k=fee_sections.kinds(every)   # the standard fee (the history checks) · its section (the jobs)
+            names=[{'name':n,'count':counts.get(n,0),'jobs':len(jobs.get(n,())),'netRM':round(amounts.get(n,0),2),**m[n],'section':(k.get(n) or {}).get('section','Other charges')} for n in every]
+            names.sort(key=lambda x:(fee_sections.ORDER.index(x['section']) if x['section'] in fee_sections.ORDER else 99,x['label'],-x['count']-x['jobs'],x['name']))
+            types=[{**t,'section':fee_sections.section_for(t.get('type'))} for t in fee_aliases.types()]
+            return self.respond(200,{'types':types,'sections':fee_sections.ORDER,'aliases':fee_aliases.listing(),'names':names,
                                      'canEdit':access.allowed(self._current_user(),'master','edit')})
         if url=='/api/road-km':
             import road_km
@@ -3108,6 +3121,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(404,{'error':'Not found'})
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/fee-kinds':
+            # 1C73 · the section of each fee name, for reading (the Analysis "By kind", a fee typed into a sorted job) —
+            # the rules and the names people mapped; no Claude call, nothing saved
+            try:
+                req=self._json_body(200000)
+                import fee_sections
+                names=[str(x)[:200] for x in (req.get('names') or []) if isinstance(x,str)][:400]
+                return self.respond(200,{'map':fee_sections.kinds(names),'order':fee_sections.ORDER})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url=='/api/quotation-board/arrange-fees':
             # 1C69 · the worksheet's fees sorted into sections (rules, the Master List mapping, Claude for unknown names)

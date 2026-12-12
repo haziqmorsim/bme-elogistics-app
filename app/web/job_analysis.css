@@ -332,7 +332,6 @@ html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:3px 9px!importan
 .ja-svg .ja-mk-med{stroke:var(--ja-ink);stroke-width:2.5}
 .ja-svg .ja-bl{fill:var(--ja-ink);font-size:12px;font-weight:700}
 .ja-svg .ja-bs{fill:var(--ja-muted);font-size:10.5px;font-weight:500}
-.ja-svg .ja-bv{fill:var(--ja-ink);font-size:12.5px;font-weight:750;font-variant-numeric:tabular-nums}
 .ja-svg .ja-bd{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .ja-svg .ja-bd.up{fill:var(--ja-up)}.ja-svg .ja-bd.down{fill:var(--ja-down)}.ja-svg .ja-bd.same{fill:var(--ja-muted)}
 .ja-svg .ja-rng{stroke-width:4;stroke-linecap:round;opacity:.28}
@@ -349,3 +348,50 @@ html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:3px 9px!importan
 @media (max-width:700px){.ja-right .ja-card-head{flex-direction:column;align-items:stretch}.ja-right .ja-card-head h3{flex:none}.ja-right .ja-tools{flex-wrap:wrap}
   .ja-right .ja-tools .ja-view{flex:1 1 auto;display:flex}.ja-right .ja-tools .ja-view button{flex:1 1 0;padding-left:6px;padding-right:6px}}
 .ja-right.km .ja-plot[data-plot="dist"]{min-height:clamp(200px,31vh,390px)}   /* 1C72: with the line above it, By distance fits 1366 × 768 */
+
+/* 1C73 · figures over the charts; Per km as the gap to the typical rate (no cloud of trips) */
+.ja-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;flex:none}
+.ja-kpi{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 12px;border:1px solid var(--ja-line);border-radius:12px;background:var(--ja-card2)}
+.ja-kpi>span{font:700 9.5px/1.25 "Cascadia Mono",Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--ja-muted)}
+.ja-kpi>b{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:750;color:var(--ja-ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+.ja-kpi>b i{font-style:normal;font-size:12px;font-weight:600;color:var(--ja-muted);margin-left:-4px}
+.ja-kpi>b em{font-style:normal}
+.ja-kpi>small{font-size:11px;line-height:1.35;color:var(--ja-muted);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ja-kpi small em{font-style:normal;font-weight:700}
+.ja-kpi .up{color:var(--ja-up)}.ja-kpi .down{color:var(--ja-down)}.ja-kpi .same{color:var(--ja-muted)}
+.ja-kpi .warn{color:#d28e05;font-weight:650}html[data-theme="light"] .ja-kpi .warn{color:#9a6700}
+.ja-kpi .ja-key{width:8px;height:8px;margin:0 4px 0 0;vertical-align:0}
+.ja-svg .ja-band,.ja-legend .ja-band{fill:var(--ja-acc);opacity:.13}
+.ja-svg .ja-zero{stroke:var(--ja-ink);stroke-width:1.5;stroke-dasharray:5 4;opacity:.7}
+.ja-svg .ja-rowline{stroke:var(--ja-line);stroke-width:1;shape-rendering:crispEdges}
+.ja-svg .ja-mk{stroke-width:2.2}.ja-svg .ja-mk.q{fill:var(--ja-card)}.ja-svg .ja-mk.inv{stroke:var(--ja-card);stroke-width:1.75}
+.ja-legend .ja-lgq{fill:none;stroke:var(--ja-muted);stroke-width:2}.ja-legend .ja-lgi{fill:var(--ja-muted)}
+/* 1C73 · the left table by kind, each group with what every supplier quoted for it */
+.ja-lhead{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.ja-grp button{padding:3px 9px;font-size:11.5px}
+.ja-table .ja-sec td.ja-sub{position:sticky;top:33px;z-index:1;background:var(--ja-card);text-align:right;padding:7px 10px;border-bottom:1px solid var(--ja-line);font-size:11.5px;font-weight:700;color:var(--ja-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ja-table .ja-sec td.ja-sub small{display:block;font-size:10px;font-weight:600;color:var(--ja-muted)}
+.ja-table .ja-sec td.ja-sub.low{color:var(--ja-low)}
+.ja-table .ja-sec th small{font:600 10px/1 inherit;letter-spacing:0;text-transform:none;opacity:.75;margin-left:4px}
+
+/* 1C74 · Per km: the fair price for this trip, a verdict a supplier */
+.ja-svg .ja-stem{stroke-width:3;stroke-linecap:round;opacity:.55}
+.ja-svg .ja-stem.down{stroke:var(--ja-down)}.ja-svg .ja-stem.up{stroke:var(--ja-up)}.ja-svg .ja-stem.same{stroke:var(--ja-muted)}
+.ja-svg .ja-vchip{stroke-width:1}
+.ja-svg .ja-vchip.good{fill:rgba(16,185,129,.14);stroke:rgba(16,185,129,.55)}.ja-svg .ja-vchip.fair{fill:var(--ja-card2);stroke:var(--ja-line)}.ja-svg .ja-vchip.high{fill:rgba(249,115,22,.14);stroke:rgba(249,115,22,.55)}
+.ja-svg .ja-vword{font-size:10.5px;font-weight:750;letter-spacing:.01em}
+.ja-svg .ja-vword.good{fill:var(--ja-down)}.ja-svg .ja-vword.fair{fill:var(--ja-ink)}.ja-svg .ja-vword.high{fill:var(--ja-up)}
+.ja-verdict{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:750;border:1px solid var(--ja-line);background:var(--ja-card2);color:var(--ja-ink);white-space:nowrap}
+.ja-verdict.good{color:var(--ja-down);border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.12)}
+.ja-verdict.high{color:var(--ja-up);border-color:rgba(249,115,22,.5);background:rgba(249,115,22,.12)}
+.ja-stats td b.up{color:var(--ja-up)}.ja-stats td b.down{color:var(--ja-down)}.ja-stats td b.same{color:var(--ja-ink)}
+.ja-mini{flex:none;overflow:visible}.ja-mini rect{fill:var(--ja-muted);opacity:.38}.ja-mini rect.on{fill:var(--ja-acc);opacity:1}
+.ja-svg .ja-vchip.none{fill:none;stroke:var(--ja-line);stroke-dasharray:3 2}.ja-svg .ja-vword.none{fill:var(--ja-muted);font-weight:650}
+.ja-kpi>b .ja-mini{margin-left:auto}
+.ja-right .ja-stats.ja-vt th,.ja-right .ja-stats.ja-vt td{padding:5px 8px}
+.ja-stats.ja-vt td .ja-verdict+small{margin-top:2px}
+.ja-kpi small .nw{white-space:nowrap}
+/* a narrow panel scrolls the verdict table sideways — the supplier stays in view */
+.ja-stats.ja-vt tbody th,.ja-stats.ja-vt thead th:first-child{position:sticky;left:0;z-index:1;background:var(--ja-card)}
+.ja-stats.ja-vt thead th:first-child{background:var(--ja-card2)}
+.ja-stats.ja-vt tbody tr[data-k]:hover th{box-shadow:inset 0 0 0 999px var(--ja-hi)}

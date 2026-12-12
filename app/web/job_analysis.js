@@ -1,4 +1,4 @@
-/* BoilerMech 1C72 — Job › Analysis (the page drawn on the whiteboard: "Analysis of quote — unit economics").
+/* BoilerMech 1C74 — Job › Analysis (the page drawn on the whiteboard: "Analysis of quote — unit economics").
 
    One screen, two cards — kept as plain as the first version:
      left  · the supplier comparison worksheet as unit economics — every fee, every supplier: what it quoted
@@ -16,10 +16,11 @@
                          price; Quotes · Invoices · Both (the line runs through the quotes, an invoice is a dot); period, same
                          route / any route, which suppliers; under it each supplier's last quote / last invoice / lowest /
                          median.
-             Per km    — (1C72, lorry and transport fees) each supplier's rate per km against the usual rate for a trip of
-                         this distance: a row each on one RM / km scale — the market on top (the middle half, the range, the
-                         median), each supplier's earlier trips of about this distance and ◆ this job, the typical rate as a
-                         dashed line; on the right this job's rate and its gap to the typical. One line above says the lowest.
+             Per km    — (1C74, lorry and transport fees) is each quote a fair price for this trip? In ringgit: the fair
+                         price (the typical rate per km of the trips of about this distance × this trip's km) with its usual
+                         range, each supplier's quote against it with a verdict (Good price · Fair · High), its last quote
+                         and last invoice at this trip's km, what it usually charges against the market, and the rate per
+                         km by distance.
              By distance — the same fee on every route, one point per earlier trip — x the km,
                          y what one trip cost — the dashed line is the typical price for the distance, ◆ this job's quotes
                          at this job's km; under it each supplier's RM / km now, at its last quote and its last invoice
@@ -68,7 +69,7 @@ const fitWords=f=>f.kind==='line'?`drawn through ${f.n} trip${f.n===1?'':'s'}`:f
 window.BMJobAnalysisInstall=function(api){
 const esc=api.esc,MONEY=api.MONEY;
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(_){return d}};
-const S={open:false,mode:'unit',qty:2,period:ls('bm_ja_period','12'),view:['km','dist'].includes(ls('bm_ja_view','time'))?ls('bm_ja_view','time'):'time',
+const S={open:false,mode:'unit',qty:2,group:ls('bm_ja_group','job')==='kind'?'kind':'job',kindMap:new Map(),kindBusy:false,kindErr:false,period:ls('bm_ja_period','12'),view:['km','dist'].includes(ls('bm_ja_view','time'))?ls('bm_ja_view','time'):'time',
   kind:['both','quote','inv'].includes(ls('bm_ja_kind','both'))?ls('bm_ja_kind','both'):'both',sel:null,
   show:{now:true},any:false,row:null,hide:new Set(),others:false,kmOthers:true,cache:new Map(),seq:0,table:false,wasFull:false,data:null,err:'',
   kmCache:new Map(),kmData:null,kmErr:'',kmSeq:0,ticking:new Set()};
@@ -187,9 +188,9 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
   const keep=host.querySelector('.ja-scroll')?.scrollTop||0;
   const modeWord=S.mode==='unit'?'per 1 unit':S.mode==='qty'?`for ${S.qty} unit${S.qty==1?'':'s'}`:'as quoted';
   const cols=tickCols();const tk=cols.length>0;const span=list.length+1+(tk?1:0);
-  let body='',n=0;
-  for(const sec of doc().sections||[]){if(!(sec.rows||[]).length)continue;
-    body+=`<tr class="ja-sec"><th colspan="${span}">${esc(sec.name||'Fees')}</th></tr>`;
+  let body='',n=0;const G=groupsOf();
+  for(const sec of G||[]){
+    body+=secRow(sec,list,tk);
     for(const r of sec.rows){n++;const cells=list.map(s=>cell(r,s));const pr=cells.filter(c=>c.kind==='price');
       const vals=pr.map(shown);const lo=vals.length>1?Math.min(...vals):null,hi=vals.length>1?Math.max(...vals):null;
       const uoms=[...new Set(pr.map(c=>c.uom).filter(Boolean))];const mixed=uoms.length>1;
@@ -202,11 +203,34 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
          const sub=S.mode==='quoted'?`${MONEY(c.unit)} × ${fmtQty(c.qty)} ${esc(c.uom||'')}`:S.mode==='qty'?`${MONEY(c.unit)} × ${fmtQty(S.qty)}`:`${MONEY(c.total)} / ${fmtQty(c.qty)} ${esc(c.uom||'')}`;
          return `<td class="ja-c price${low?' low':''}"><small>${sub}</small><b>${S.mode==='unit'?'= ':''}${MONEY(v)}</b>${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}}
   const totals=list.map(s=>{let t=0,k=0;for(const {r} of rowsAll()){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}}return {t,k}});
-  host.innerHTML=`<div class="ja-card-head"><h3>Supplier comparison <small>${esc(modeWord)} · click a fee to see it over time</small></h3>${tickCountHtml(cols)}</div>
+  const grp=api.kinds?`<span class="ja-seg ja-grp" role="group" aria-label="Sections">${[['job','Job sections','The sections as they are in the job'],['kind','By kind','Every fee in the section of its kind — Transport, Customs, THC / Port, B/L / Documents … (the same sorting as Arrange fees and Fee Name Mapping)']].map(([k,l,t])=>`<button type="button" data-ja-group="${k}" aria-pressed="${S.group===k}" title="${t}">${l}</button>`).join('')}</span>`:'';
+  if(!G)body=`<tr><td colspan="${span}" class="ja-empty">Sorting the fees by kind…</td></tr>`;
+  host.innerHTML=`<div class="ja-card-head"><h3>Supplier comparison <small>${esc(modeWord)} · click a fee to see it over time</small></h3><span class="ja-lhead">${grp}${tickCountHtml(cols)}</span></div>
    <div class="ja-scroll"><table class="ja-table${tk?' has-tk':''}"><thead><tr>${tk?`<th scope="col" class="ja-tk-h n${cols.length}" title="Ticked as right, fee by fee — M the manager, C the COO">${cols.map(as=>`<span class="${as==='manager'?'m':'c'}">${as==='manager'?'M':'C'}</span>`).join('')}</th>`:''}<th scope="col">Fee</th>${list.map(s=>`<th scope="col"><i class="ja-key" style="background:${s.color}"></i>${esc(s.name)}</th>`).join('')}</tr></thead>
    <tbody>${body||`<tr><td colspan="${span}" class="ja-empty">No fees yet.</td></tr>`}</tbody>
    <tfoot><tr>${tk?'<td></td>':''}<th scope="row">Total as quoted</th>${totals.map(x=>`<td>${x.k?'RM '+MONEY(x.t):'—'}<small>${x.k} fee${x.k===1?'':'s'} priced</small></td>`).join('')}</tr></tfoot></table></div>`;
   const sc=host.querySelector('.ja-scroll');if(sc&&keep)sc.scrollTop=keep}
+/** 1C73 · the groups of the table: the job's sections, or every fee in the section of its kind (Transport, Customs,
+ *  THC / Port … — the same sorting as Arrange fees and Fee Name Mapping, read from the server once). null: still sorting */
+function groupsOf(){const secs=(doc().sections||[]).filter(s=>(s.rows||[]).length);
+  if(S.group!=='kind'||!api.kinds)return secs.map(s=>({name:s.name||'Fees',rows:s.rows}));
+  const names=secs.flatMap(s=>s.rows.map(feeName));
+  if(names.some(n=>!S.kindMap.has(n))&&!S.kindErr){if(!S.kindBusy){S.kindBusy=true;
+      Promise.resolve(api.kinds(names)).then(m=>{for(const [n,v] of Object.entries(m||{}))S.kindMap.set(n,(v&&v.section)||'Other charges')}).catch(()=>{S.kindErr=true;api.toast&&api.toast('The fees could not be sorted by kind — shown in the job’s sections')})
+        .finally(()=>{S.kindBusy=false;if(S.open)paintLeft()})}
+    return null}
+  if(S.kindErr)return secs.map(s=>({name:s.name||'Fees',rows:s.rows}));
+  const order=api.kindOrder||[],by=new Map();
+  for(const s of secs)for(const r of s.rows){const k=S.kindMap.get(feeName(r))||'Other charges';if(!by.has(k))by.set(k,[]);by.get(k).push(r)}
+  const rank=k=>{const i=order.indexOf(k);return i<0?order.length:i};
+  return [...by].sort((a,b)=>rank(a[0])-rank(b[0])).map(([name,rows])=>({name,rows,kind:true}))}
+/** a group's heading row, with what each supplier quoted for it (as quoted) — the lowest of the suppliers that priced
+ *  every fee of it marked; a fee a supplier left out is said ("2 not priced") */
+function secRow(g,list,tk){const rows=g.rows.filter(priced);
+  const sub=list.map(s=>{let t=0,k=0,miss=0;for(const r of rows){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}else if(c.kind==='none')miss++}return {t,k,miss}});
+  const full=sub.filter(x=>x.k&&!x.miss);const lo=full.length>1?Math.min(...full.map(x=>x.t)):null;const many=new Set(full.map(x=>x.t.toFixed(2))).size>1;
+  return `<tr class="ja-sec${g.kind?' kind':''}"><th colspan="${tk?2:1}">${esc(g.name)} <small>${rows.length} fee${rows.length===1?'':'s'}</small></th>${sub.map(x=>{const low=lo!=null&&many&&!x.miss&&x.k&&Math.abs(x.t-lo)<0.005;
+    return `<td class="ja-sub${low?' low':''}" title="${x.k?`RM ${MONEY(x.t)} as quoted for the ${x.k} fee${x.k===1?'':'s'} it priced in ${esc(g.name)}${x.miss?` — ${x.miss} not priced`:''}`:'Nothing priced here'}">${x.k?`RM ${MONEY(x.t)}`:'—'}${x.miss&&x.k?`<small>${x.miss} not priced</small>`:''}</td>`}).join('')}</tr>`}
 function paintLeftSel(){document.querySelectorAll('#jaPage tr[data-ja-row]').forEach(tr=>{const on=tr.dataset.jaRow===S.row;tr.classList.toggle('on',on);tr.setAttribute('aria-selected',String(on))})}
 
 /* ── right: the fee you picked — over time (1C71: one fee, every price for ONE unit) ── */
@@ -284,7 +308,7 @@ function paintRight(){const host=document.querySelector('#jaPage .ja-right');if(
   if(!row){host.innerHTML='<p class="ja-empty">Add fees to the worksheet to analyse them.</p>';return}
   const kmOk=kmFits(S.row),v=view();
   const it=itemFor(S.row);const uom=unitOf(row);
-  const sub=v==='km'?'RM per km · against the typical rate':v==='dist'?'RM per trip · by the km driven, every route':`RM per ${uom?esc(uom):'unit'} · over time`;
+  const sub=v==='km'?'is each quote a fair price for this trip?':v==='dist'?'RM per trip · by the km driven, every route':`RM per ${uom?esc(uom):'unit'} · over time`;
   host.classList.toggle('km',v!=='time');
   host.innerHTML=`<div class="ja-card-head"><h3>${esc(feeName(row))}${it&&it.equipment?` <small>${esc(it.equipment)}</small>`:''} <small>· ${sub}</small></h3>${toolsHtml(v,kmOk)}</div>`+(v!=='time'?kmBody(row,v):timeBody());
   drawPlots()}
@@ -300,18 +324,30 @@ function timeBody(){
   else if(S.table)chart=tableView(mine,other);
   else chart='<div class="ja-plot" data-plot="time"></div>';
   const vis=visible(mine,other).list;
-  return `${filters}${S.data&&!S.err&&!S.table?timeHead(mine,other):''}${chart}${S.data&&!S.err&&!S.table&&vis.length?legendHtml(vis,false):''}${statsHtml(mine,other)}
+  return `${filters}${S.data&&!S.err&&!S.table?timeTiles(mine,other):''}${chart}${S.data&&!S.err&&!S.table&&vis.length?legendHtml(vis,false):''}${statsHtml(mine,other)}
    ${S.data&&!S.err&&!any?`<p class="ja-note">No earlier quote or invoice of this fee${S.any?'':' on this route'} yet${S.any?'':' — try <button type="button" class="ja-link" data-ja-route="any">Any route</button>'}.</p>`:''}`}
 
-/** 1C72 · one line above the chart: the lowest price of this job for one unit, against the median of the earlier prices shown
- *  (the same unit only — a price per LCL is not set against prices per trip) */
-function timeHead(mine,other){const unit=unitOf(curRow());const {list}=visible(mine,other);
-  const now=list.filter(s=>s.mine&&s.now>0&&(!unit||!s.nowUom||s.nowUom===unit));if(!now.length)return '';   // a quote in another unit is not "lowest"
-  const low=now.slice().sort((a,b)=>a.now-b.now)[0];
-  const all=list.flatMap(s=>s.pts.filter(p=>!unit||!p.uom||p.uom===unit).map(p=>p.v)).filter(v=>v>0);const m=all.length>=3?median(all):null;const off=pctOff(low.now,m);
-  const per={'6':'the last 6 months','12':'the last 12 months','24':'the last 24 months'}[S.period]||'every date';
-  const cls=off==null||Math.abs(off)<0.5?'same':off>0?'up':'down';
-  return `<p class="ja-insight" title="The median of the earlier prices shown (${per})">Lowest for this job: <i class="ja-key" style="background:${low.color}"></i><b>${esc(low.name)}</b> RM ${MONEY(low.now)} / ${esc((unit||'unit').toLowerCase())}${m?` — <span class="${cls}">${Math.abs(off)<0.5?'about the median':`${Math.abs(off).toFixed(1)}% ${off>0?'above':'below'} the median`}</span> of ${all.length} earlier prices, RM ${MONEY(m)}`:''}</p>`}
+/** 1C73 · three figures above the chart: the lowest of this job for one unit, the median of the earlier prices shown and
+ *  the latest invoice (the latest quote when only quotes are shown) — the same unit only (a price per LCL is not set
+ *  against prices per trip) */
+function timeTiles(mine,other){const unit=unitOf(curRow());const {list}=visible(mine,other);const u=(unit||'unit').toLowerCase();
+  const sameU=p=>!unit||!p.uom||p.uom===unit;
+  const now=list.filter(s=>s.mine&&s.now>0&&(!unit||!s.nowUom||s.nowUom===unit)).sort((a,b)=>a.now-b.now);const low=now[0];   // a quote in another unit is not "lowest"
+  const pts=list.flatMap(s=>s.pts.filter(sameU).map(p=>({p,s})));const all=pts.map(x=>x.p.v).filter(v=>v>0);const m=all.length?median(all):null;const off=low?pctOff(low.now,m):null;
+  const per={'6':'last 6 months','12':'last 12 months','24':'last 24 months'}[S.period]||'every date';
+  const inv=showI(),last=pts.filter(x=>inv?x.p.inv:!x.p.inv).sort((a,b)=>String(b.p.date).localeCompare(String(a.p.date)))[0];
+  const lastOff=low&&last?pctOff(low.now,last.p.v):null;
+  return kpis([
+    low?{k:'Lowest for this job',v:`RM ${MONEY(low.now)}`,u:`/ ${u}`,sub:`${key(low.color)}${esc(low.name)}${off!=null?` · ${offEm(off,'median')}`:''}`}
+       :{k:'Lowest for this job',v:'—',sub:`no price per ${esc(u)} in this job`},
+    m?{k:'Median before',v:`RM ${MONEY(m)}`,u:`/ ${u}`,sub:`${all.length} earlier price${all.length===1?'':'s'} · ${per}`}:{k:'Median before',v:'—',sub:'no earlier price for these filters'},
+    last?{k:`Latest ${inv?'invoice':'quote'}`,v:`RM ${MONEY(last.p.v)}`,u:`/ ${u}`,sub:`${key(last.s.color)}${esc(last.s.mine?last.s.name:(last.p.sup||'Other supplier'))} · ${fmtDate(last.p.date)}${lastOff!=null?` · lowest now ${offEm(lastOff,'')}`:''}`}
+        :{k:`Latest ${inv?'invoice':'quote'}`,v:'—',sub:'none for these filters'}])}
+const key=c=>`<i class="ja-key" style="background:${c}"></i>`;
+const offEm=(p,word)=>p==null?'':`<em class="${offCls(p)}">${Math.abs(p)<0.5?`≈ ${word||'same'}`:`${p>0?'▲ +':'▼ −'}${Math.abs(p).toFixed(1)}%${word?' vs '+word:''}`}</em>`;
+const offCls=p=>p==null||Math.abs(p)<0.5?'same':p>0?'up':'down';
+/** figure tiles: [{k: what, v: the figure, u: its unit, sub: one line under it, svg}] */
+const kpis=list=>`<div class="ja-kpis">${list.map(t=>`<div class="ja-kpi"><span>${t.k}</span><b>${t.v}${t.u?`<i> ${t.u}</i>`:''}${t.svg||''}</b><small>${t.sub||''}</small></div>`).join('')}</div>`;
 
 /* the chart over time — x the date, y the price for ONE unit; a line per supplier through its quotes (through its
    invoices when only invoices are shown), ● a checked invoice, ◆ this job's quote at today */
@@ -435,24 +471,30 @@ function kmModel(){const d=S.kmData;const row=curRow();if(!row||!d)return null;
 function kmBody(row,v){
   const M=S.kmData&&!S.kmErr?kmModel():null;const list=sups();const B=M&&M.transport?benchOf(M):null;
   const chips=`<div class="ja-sups" role="group" aria-label="Suppliers">${list.map(s=>`<button type="button" data-ja-sup="${esc(s.id)}" data-k="${esc(s.id)}" aria-pressed="${!S.hide.has(s.id)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${M?(M.counts.get(s.id)||0):''}</small></button>`).join('')}${M&&M.counts.get('~other')?`<button type="button" data-ja-sup="~kmother" data-k="~other" aria-pressed="${S.kmOthers}"><i style="background:${OTHER[dark()?'dark':'light']}"></i>Other suppliers<small>${M.counts.get('~other')}</small></button>`:''}${nowChip()}</div>`;
+  // Per km compares this job's suppliers: "Other suppliers" (they are in the typical rate) and "This job" are By distance's
+  const kmChips=`<div class="ja-sups" role="group" aria-label="Suppliers">${list.map(s=>`<button type="button" data-ja-sup="${esc(s.id)}" data-k="${esc(s.id)}" aria-pressed="${!S.hide.has(s.id)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${M?(M.counts.get(s.id)||0):''}</small></button>`).join('')}</div>`;
   const filters=`<div class="ja-filters">${periodSeg()}${kindSeg()}</div>`;
   let chart,below='';
   if(S.kmData===null)chart='<div class="ja-plot ja-wait">Measuring the earlier trips by km…</div>';
   else if(S.kmErr)chart=`<div class="ja-plot ja-wait bad">${esc(S.kmErr)}</div>`;
   else if(M&&!M.transport)chart=`<div class="ja-plot ja-wait">Per km is for lorry and transport fees — ${esc(feeName(row))} does not depend on the distance.</div>`;
   else if(S.table)chart=kmTableView(M,v==='km'?B:null);
-  else if(v==='km'){const n=benchRows(M,B).length;chart=`<div class="ja-plot bench" data-plot="km" style="height:${Math.round(n*40+52)}px"></div>`;below=benchLegend()}
+  else if(v==='km'){const n=B?benchRows(M,B).length:0;chart=`<div class="ja-plot bench" data-plot="km" style="height:${Math.round(Math.max(1,n)*44+54)}px"></div>`;below=n?benchLegend():''}
   else{chart='<div class="ja-plot" data-plot="dist"></div>';
         // the chips above name the suppliers in their colours — the legend keeps to the marks (one line)
     if(M&&(M.pts.length||M.now.length))below=legendHtml(S.kmOthers&&M.counts.get('~other')?[{key:'~other',name:'Other suppliers',color:OTHER[dark()?'dark':'light']}]:[],!!M.fit)}
-  return `${filters}${chips}${M&&M.transport&&!S.table?kmHead(M,B):''}${chart}${below}${M&&M.transport?kmStatsHtml(M,v,B)+kmCaption(M,v,B):''}`}
+  return `${filters}${v==='km'?kmChips:chips}${M&&M.transport&&!S.table?kmTiles(M,B):''}${chart}${below}${M&&M.transport?(v==='km'&&B?verdictTable(M,B):kmStatsHtml(M,v,B))+kmCaption(M,v,B):''}`}
 
-/* ── Per km (1C72): each supplier's rate per km against the usual rate for a trip of this distance — a row each on one
-   RM / km scale, nothing to read off a scatter. The top row is the market: every supplier's trips of about this distance
-   (within ±30 % of this job's km — ±50 % when that finds fewer than 3 — and every trip on this route), the middle half a
-   bar, the lowest to the highest a thin line, the median a tick. The dashed line through every row is the typical rate
-   (the same "typical" as the table under it and the dashed line By distance). A supplier's row: its earlier trips of
-   that distance (○ quote, ● invoice), ◆ this job; on the right this job's rate and how far it is from the typical. ── */
+/* ── Per km (1C74): is each quote a fair price for this trip? Said in ringgit, not read off a chart of km:
+   · three figures — the fair price for this trip (the typical rate per km of the trips of about this distance × this
+     trip's km, with its usual range and where the market is going), the best quote with its verdict, and the rate per
+     km by distance (short trips cost more per km — where this trip sits)
+   · a row per supplier, the best first, on one ringgit scale for this trip: the usual range (the middle half of the
+     market), the fair price (the dashed line), ◆ its quote, ○ its last quote and ● its last invoice of this distance (at
+     this trip's km), and the verdict on the right — Good price (below the usual range), Fair (in it), High (above it)
+   · the table: the verdict, what the supplier usually charges against the market (its trips of this distance), its
+     last quote and last invoice. The trips compared: this route, and within ±30 % of this job's km (±50 % when that
+     finds fewer than 3), every supplier. Every trip one by one: By distance or Table view. ── */
 const quant=(a,p)=>{const s=[...a].sort((x,y)=>x-y);if(!s.length)return null;const i=(s.length-1)*p,lo=Math.floor(i);return s[lo]+(s[Math.min(s.length-1,lo+1)]-s[lo])*(i-lo)};
 function benchOf(M){const jk=M.job?M.job.km:0;const base=M.base;let band=null;
   if(jk>0)for(const f of [.3,.5]){const b=base.filter(p=>p.same||Math.abs(p.km-jk)<=jk*f);if(b.length>=3||(f===.5&&b.length)){band={pts:b,f};break}}
@@ -462,59 +504,98 @@ function benchOf(M){const jk=M.job?M.job.km:0;const base=M.base;let band=null;
   const inBand=p=>!!band.all||p.same||Math.abs(p.km-jk)<=jk*band.f;
   return {...band,inBand,n:per.length,lo:km.length?Math.min(...km):null,hi:km.length?Math.max(...km):null,min:per.length?Math.min(...per):null,max:per.length?Math.max(...per):null,
     q1:quant(per,.25),q3:quant(per,.75),med:median(per),typ:typ>0?typ:null,jk}}
-/** the rows of Per km: the market, each supplier of this job shown (with trips of this distance or a price now), the others */
-function benchRows(M,B){const nowBy=new Map((S.show.now?M.now:[]).map(n=>[n.s.id,n]));const rows=[{key:'~mkt',market:true}];
-  for(const s of sups()){if(S.hide.has(s.id))continue;const trips=M.base.filter(p=>p.own&&p.own.id===s.id&&B.inBand(p));if(trips.length||nowBy.has(s.id))rows.push({key:s.id,s,trips,now:nowBy.get(s.id)||null})}
-  const oth=S.kmOthers?M.base.filter(p=>!p.own&&B.inBand(p)):[];if(oth.length)rows.push({key:'~other',other:true,trips:oth});
-  return rows}
+/** the rows: each supplier of this job shown with a price for this trip or an earlier trip of this distance — the best
+ *  first (a price per LCL … last); usual: the median rate per km of its trips of this distance */
+function benchRows(M,B){const rows=[];
+  for(const s of sups()){if(S.hide.has(s.id))continue;const now=M.now.find(n=>n.s.id===s.id)||null;
+    const mine=M.pts.filter(p=>p.own&&p.own.id===s.id&&B.inBand(p)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const lq=showQ()?mine.filter(p=>!p.inv).pop()||null:null,li=showI()?mine.filter(p=>p.inv).pop()||null:null;
+    if(now||lq||li)rows.push({s,now:now&&!now.notTrip?now:null,other:now&&now.notTrip?now:null,lq,li,n:mine.length,usual:mine.length?median(mine.map(p=>p.perKm)):null})}
+  return rows.sort((a,b)=>(a.now?a.now.perKm:1e12)-(b.now?b.now.perKm:1e12))}
 const pctOff=(a,b)=>a>0&&b>0?(a-b)/b*100:null;
-const offWords=(p,word)=>p==null?'':Math.abs(p)<0.5?`≈ ${word}`:`${p>0?'▲':'▼'} ${Math.abs(p).toFixed(1)}% ${p>0?'above':'below'} ${word}`;
-function plotBench(W,H){const M=kmModel();if(!M)return {html:'',hits:[]};const B=benchOf(M);const rows=benchRows(M,B);
-  if(!B.n&&!rows.some(r=>r.now&&!r.now.notTrip))return {html:`<div class="ja-wait">${M.all?'No earlier trip for these filters.':'No earlier trip of this fee with a km yet — Per km fills as trips are invoiced or quoted.'}</div>`,hits:[]};
-  const narrow=W<470,L=narrow?112:156,R=narrow?10:118,pt=28,pb=24;const ih=Math.max(40,H-pt-pb),rh=ih/rows.length;const iw=Math.max(60,W-L-R);
-  const vals=[...B.pts.map(p=>p.perKm),...rows.filter(r=>r.now&&!r.now.notTrip).map(r=>r.now.perKm),...rows.flatMap(r=>(r.trips||[]).map(p=>p.perKm)),B.typ].filter(x=>x>0);
-  let lo=Math.min(...vals),hi=Math.max(...vals);if(!(hi>lo)){lo=lo*.8;hi=hi*1.2||1}const pad=(hi-lo)*.06;lo=Math.max(0,lo-pad);hi+=pad;
-  const step=niceStep(hi-lo,Math.max(2,Math.min(6,Math.floor(iw/78))));lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
-  const X=v=>L+(v-lo)/(hi-lo)*iw,Yr=i=>pt+rh*(i+.5);const tick=v=>step<1?v.toFixed(step<.1?2:1):Math.round(v).toLocaleString('en-MY');
-  const fit=(t,max)=>t.length>max?t.slice(0,max-1)+'…':t;const nameMax=Math.max(8,Math.floor((L-26)/7));
-  let g='';rows.forEach((r,i)=>{if(i%2===0)g+=`<rect class="ja-rowbg" x="0" y="${(pt+rh*i).toFixed(1)}" width="${W}" height="${rh.toFixed(1)}"/>`});
-  g+=`<g class="ja-grid">`;for(let v=lo;v<=hi+step*.01;v+=step)g+=`<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${pt}" y2="${pt+ih}"/>`;g+='</g>';
-  for(let v=lo,i=0;v<=hi+step*.01;v+=step,i++)g+=`<text class="ja-ax" x="${X(v).toFixed(1)}" y="${pt+ih+16}" text-anchor="middle">${tick(v)}</text>`;
-  g+=`<text class="ja-unit" x="8" y="${pt+ih+16}">RM / km</text>`;
-  if(!narrow)g+=`<text class="ja-unit" x="${W-6}" y="${pt-14}" text-anchor="end">This job</text>`;
-  const hits=[];let marks='';const grey=OTHER[dark()?'dark':'light'];
-  rows.forEach((r,i)=>{const y=Yr(i);
-    if(r.market){g+=`<text class="ja-bl" x="8" y="${(y-2).toFixed(1)}">All suppliers</text><text class="ja-bs" x="8" y="${(y+11).toFixed(1)}">${B.n?`${B.n} trip${B.n===1?'':'s'}${narrow?'':` · ${B.all?'every distance':`${fmtKm(B.lo)}${B.hi-B.lo>=1?'–'+fmtKm(B.hi):''} km`}`}`:'no trip at this distance'}</text>`;
-      if(B.n){g+=`<line class="ja-mk-w" x1="${X(B.min).toFixed(1)}" x2="${X(B.max).toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`
-        +`<line class="ja-mk-w" x1="${X(B.min).toFixed(1)}" x2="${X(B.min).toFixed(1)}" y1="${(y-5).toFixed(1)}" y2="${(y+5).toFixed(1)}"/><line class="ja-mk-w" x1="${X(B.max).toFixed(1)}" x2="${X(B.max).toFixed(1)}" y1="${(y-5).toFixed(1)}" y2="${(y+5).toFixed(1)}"/>`
-        +`<rect class="ja-mk-box" x="${X(B.q1).toFixed(1)}" y="${(y-8).toFixed(1)}" width="${Math.max(3,X(B.q3)-X(B.q1)).toFixed(1)}" height="16" rx="4"><title>The middle half of ${B.n} trips: RM ${MONEY(B.q1)} – ${MONEY(B.q3)} / km</title></rect>`
-        +`<line class="ja-mk-med" x1="${X(B.med).toFixed(1)}" x2="${X(B.med).toFixed(1)}" y1="${(y-10).toFixed(1)}" y2="${(y+10).toFixed(1)}"><title>Median RM ${MONEY(B.med)} / km</title></line>`}
-      if(!narrow&&B.typ)g+=`<text class="ja-bv" x="${W-10}" y="${(y-2).toFixed(1)}" text-anchor="end">${MONEY(B.typ)}</text><text class="ja-bs" x="${W-10}" y="${(y+11).toFixed(1)}" text-anchor="end">typical / km</text>`;
-      return}
-    const k=r.other?'~other':r.s.id,c=r.other?grey:r.s.color,name=r.other?'Other suppliers':r.s.name;
-    g+=`<g data-k="${esc(k)}"><circle cx="13" cy="${(y-6).toFixed(1)}" r="4.5" style="fill:${c}"/><text class="ja-bl" x="23" y="${(y-2).toFixed(1)}">${esc(fit(name,nameMax))}<title>${esc(name)}</title></text><text class="ja-bs" x="23" y="${(y+11).toFixed(1)}">${r.trips.length?`${r.trips.length} earlier trip${r.trips.length===1?'':'s'}`:'no earlier trip here'}</text></g>`;
-    const ts=r.trips.slice().sort((a,b)=>a.perKm-b.perKm);
-    if(ts.length>1)marks+=`<line class="ja-rng" data-k="${esc(k)}" x1="${X(ts[0].perKm).toFixed(1)}" x2="${X(ts[ts.length-1].perKm).toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" style="stroke:${c}"/>`;
-    // trips at the same rate side by side, not on top of each other
-    const lanes=[0,-6,6,-11,11].filter(o=>Math.abs(o)<rh/2-5),last=new Map();
-    for(const p of ts){const x=X(p.perKm);let off=0;for(const o of lanes){if(!(last.get(o)>x-8)){off=o;break}off=o}last.set(off,x);const yy=y+off;
-      marks+=p.inv?`<circle class="ja-pt inv${r.other?' other':''}" data-k="${esc(k)}" cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" r="4.5" style="fill:${c}"/>`:`<circle class="ja-pt q${r.other?' other':''}" data-k="${esc(k)}" cx="${x.toFixed(1)}" cy="${yy.toFixed(1)}" r="4.2" style="stroke:${c}"/>`;
-      hits.push({key:hitKey(k,p),k,row:i,x,y:yy,c,s:p.own?p.own.name:p.sup||'Supplier not recorded',sup:p.sup,kind:p.inv?'Invoice':'Quote',inv:p.inv,ref:p.ref,date:p.date,route:p.route,km:p.km,v:p.v,trips:p.trips,perKm:p.perKm,
-        kmLabel:p.label,same:p.same,eq:p.size,id:p.id,source:p.source,project:p.project,fee:p.fee,net:p.net,qty:p.qty,uom:'TRIP',nowPerKm:r.now&&!r.now.notTrip?r.now.perKm:null})}
-    if(r.now&&!r.now.notTrip){const n=r.now,x=X(n.perKm);marks+=`<path class="ja-pt now bnow" data-k="${esc(k)}" d="M${x.toFixed(1)},${(y-9).toFixed(1)} L${(x+9).toFixed(1)},${y.toFixed(1)} L${x.toFixed(1)},${(y+9).toFixed(1)} L${(x-9).toFixed(1)},${y.toFixed(1)} Z" style="fill:${c}"/>`;
-      hits.push({key:n.s.id+'|now',k,row:i,x,y,c,s:n.s.name,sup:n.s.name,kind:'This job',now:true,ref:doc().quotationNumber||'',date:api.today(),route:[doc().meta?.origin,doc().meta?.destination].filter(Boolean).join(' → '),
-        km:n.km,v:n.v,trips:n.trips,perKm:n.perKm,kmLabel:M.job?.label||'',same:true,project:doc().meta?.project||'',uom:'TRIP'})}
-    if(!narrow){if(r.now&&r.now.notTrip)g+=`<g data-k="${esc(k)}"><text class="ja-bv" x="${W-10}" y="${(y-2).toFixed(1)}" text-anchor="end">per ${esc(r.now.uom)}</text><text class="ja-bs" x="${W-10}" y="${(y+11).toFixed(1)}" text-anchor="end">not a trip price</text></g>`;
-      else if(r.now){const off=pctOff(r.now.perKm,B.typ);g+=`<g data-k="${esc(k)}"><text class="ja-bv" x="${W-10}" y="${(y-2).toFixed(1)}" text-anchor="end">◆ ${MONEY(r.now.perKm)}</text>${off!=null?`<text class="ja-bd ${Math.abs(off)<0.5?'same':off>0?'up':'down'}" x="${W-10}" y="${(y+11).toFixed(1)}" text-anchor="end">${Math.abs(off)<0.5?'≈ typical':`${off>0?'▲ +':'▼ −'}${Math.abs(off).toFixed(1)}% vs typical`}</text>`:''}</g>`}
-      else g+=`<text class="ja-bs" x="${W-10}" y="${(y+4).toFixed(1)}" text-anchor="end">—</text>`}});
-  if(B.typ){const x=X(B.typ);marks=`<line class="ja-fit ja-typ" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${pt-4}" y2="${pt+ih}"/><text class="ja-typ-l" x="${Math.min(L+iw-4,Math.max(L+4,x)).toFixed(1)}" y="${pt-10}" text-anchor="${x>L+iw-60?'end':x<L+60?'start':'middle'}">Typical ${MONEY(B.typ)} / km</text>`+marks}
-  return {html:svgWrap(W,H,pt,ih,g,marks,`Rate per km: ${B.n} trips of about this distance and this job`),hits,tip:tipHtml}}
-function benchLegend(){return `<div class="ja-legend">${showQ()?'<span><svg width="12" height="12" aria-hidden="true"><circle class="q" cx="6" cy="6" r="4"/></svg>Quote</span>':''}${showI()?'<span><svg width="12" height="12" aria-hidden="true"><circle class="inv" cx="6" cy="6" r="4.5"/></svg>Invoice (checked)</span>':''}${S.show.now?'<span><svg width="12" height="12" aria-hidden="true"><path class="now" d="M6 .5 11.5 6 6 11.5 .5 6Z"/></svg>This job</span>':''}<span><svg width="22" height="12" aria-hidden="true"><rect class="ja-mk-box" x="1" y="2" width="20" height="8" rx="2.5"/></svg>Middle half of the trips</span><span><svg width="12" height="14" aria-hidden="true"><path class="ja-fit" d="M6 0 V14" style="stroke-dasharray:3 2.5"/></svg>Typical rate</span></div>`}
-/** one line above the chart: the lowest rate per km of this job and how far it is from the typical */
-function kmHead(M,B){const now=M.now.filter(n=>n.perKm>0&&!n.notTrip);if(!M.job)return '';if(!now.length)return '';
-  const low=now.slice().sort((a,b)=>a.perKm-b.perKm)[0];const off=pctOff(low.perKm,B&&B.typ);
-  const cls=off==null||Math.abs(off)<0.5?'same':off>0?'up':'down';
-  return `<p class="ja-insight">Lowest for this job: <i class="ja-key" style="background:${low.s.color}"></i><b>${esc(low.s.name)}</b> RM ${MONEY(low.perKm)} / km${off!=null&&B.typ?` — <span class="${cls}">${Math.abs(off)<0.5?'about the typical':`${Math.abs(off).toFixed(1)}% ${off>0?'above':'below'} the typical`}</span> RM ${MONEY(B.typ)} / km for ${fmtKm(M.job.km)} km`:''}</p>`}
+/** where the market is going: the trips of the recent half of the period against the earlier half (said on the fair
+ *  price) */
+function trendOf(B){const pts=B.pts.filter(p=>/^\d{4}-\d{2}/.test(p.date||''));if(pts.length<4)return null;
+  const ds=pts.map(p=>dayNo(p.date)),t1=dayNo(api.today()),cut=periodCut(),t0=cut?dayNo(cut):Math.min(...ds);const mid=(t0+t1)/2;
+  const early=pts.filter(p=>dayNo(p.date)<mid).map(p=>p.perKm),late=pts.filter(p=>dayNo(p.date)>=mid).map(p=>p.perKm);
+  if(early.length<2||late.length<2)return null;const pct=pctOff(median(late),median(early));
+  const by=new Map();for(const p of pts){const m=p.date.slice(0,7);if(!by.has(m))by.set(m,[]);by.get(m).push(p.perKm)}
+  const months=[...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([m,v])=>({m,v:median(v)}));
+  const half=S.period==='all'?'the recent half against the earlier half':`the last ${Math.round((+S.period)/2)} months against the ${Math.round((+S.period)/2)} before`;
+  return {pct,months,half,n:pts.length}}
+/** the fair price of this trip and its usual range, in ringgit (the rate per km × this trip's km) — fewer than 3 trips:
+ *  ±5 % of the fair price */
+function fairOf(B){const jk=B&&B.jk;if(!(jk>0)||!B.typ)return null;const fair=B.typ*jk;
+  const ranged=B.n>=3&&B.q3>B.q1;return {fair,lo:ranged?Math.min(B.q1*jk,fair):fair*.95,hi:ranged?Math.max(B.q3*jk,fair):fair*1.05,ranged,jk}}
+/** the verdict on a price for this trip: Good price below the usual range, Fair in it, High above it */
+function verdict(v,F){if(!F||!(v>0))return null;const d=v-F.fair,pct=d/F.fair*100;
+  const k=v<F.lo-0.005?'good':v>F.hi+0.005?'high':'fair';return {k,word:{good:'Good price',fair:'Fair',high:'High'}[k],d,pct}}
+const vCls=V=>V?{good:'down',fair:'same',high:'up'}[V.k]:'same';
+const rmDiff=d=>`${d<0?'−':'+'}RM ${short(Math.abs(d))}`;
+/** the trips of every distance in bands — the median rate per km of each (short trips cost more per km) */
+const KM_BANDS=[[0,25,'< 25'],[25,50,'25–50'],[50,100,'50–100'],[100,200,'100–200'],[200,400,'200–400'],[400,1e9,'400+']];
+function distBands(M){const out=[];for(const [a,b,l] of KM_BANDS){const ps=M.base.filter(p=>p.km>=a&&p.km<b);if(ps.length)out.push({a,b,l,n:ps.length,med:median(ps.map(p=>p.perKm))})}return out}
+function bandsSvg(bands,jk){const W=Math.min(84,bands.length*14),H=24,hi=Math.max(...bands.map(b=>b.med))||1,w=(W-(bands.length-1)*3)/bands.length;
+  return `<svg class="ja-mini" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${bands.map((b,i)=>{const h=Math.max(2,b.med/hi*(H-2));const on=jk>=b.a&&jk<b.b;
+    return `<rect class="${on?'on':''}" x="${(i*(w+3)).toFixed(1)}" y="${(H-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${b.l} km: RM ${MONEY(b.med)} / km · ${b.n} trip${b.n===1?'':'s'}</title></rect>`}).join('')}</svg>`}
+/** three figures above Per km: the fair price for this trip, the best quote and its verdict, the rate per km by distance */
+function kmTiles(M,B){const j=M.job;const F=fairOf(B);const T=B?trendOf(B):null;const rows=B?benchRows(M,B).filter(r=>r.now):[];const best=rows[0];
+  const bands=distBands(M);const jb=j?bands.find(b=>j.km>=b.a&&j.km<b.b):null,far=bands[bands.length-1];
+  return kpis([
+    F?{k:'Fair price for this trip',v:`RM ${MONEY(F.fair)}`,u:'/ trip',sub:`${F.ranged?`usual ${short(F.lo)}–${short(F.hi)} · `:''}${B.n} trip${B.n===1?'':'s'} of ~${fmtKm(j.km)} km${T&&Math.abs(T.pct)>=0.5?` · market <em class="${offCls(T.pct)}" title="The rate per km of these trips, ${esc(T.half)}">${T.pct>0?'▲ +':'▼ −'}${Math.abs(T.pct).toFixed(1)}%</em>`:''}`}
+     :{k:'Fair price for this trip',v:'—',sub:!j?'<em class="warn">this job’s km is not known — pick Origin and Destination from the suggestions</em>':M.all?'no earlier trip for these filters':'no earlier trip of this fee with a km yet'},
+    best?(V=>({k:'Best quote',v:`RM ${MONEY(best.now.v)}`,u:'/ trip',sub:`${key(best.s.color)}${esc(best.s.name)}${V?` — <em class="${vCls(V)}">${V.word}</em>, ${Math.abs(V.d)<0.5?'the fair price':`RM ${MONEY(Math.abs(V.d))} ${V.d<0?'under':'over'} the fair price`}`:''}`}))(verdict(best.now.v,F))
+        :{k:'Best quote',v:'—',sub:'no trip price in this job'},
+    bands.length>=2?{k:'RM / km by distance',v:jb?`RM ${MONEY(jb.med)}`:'—',u:jb?'/ km':'',svg:bandsSvg(bands,j?j.km:0),sub:`${jb?`trips of ${jb.l} km, like this one`:'this job’s km is not known'}${far&&far!==jb?` · <span class="nw">${far.l} km: RM ${MONEY(far.med)} / km</span>`:''}`}
+      :{k:'RM / km by distance',v:'—',sub:'every trip is about this distance'}])}
+function plotBench(W,H){const M=kmModel();if(!M)return {html:'',hits:[]};const B=benchOf(M);const rows=benchRows(M,B);const F=fairOf(B);
+  if(!rows.length)return {html:'<div class="ja-wait">No supplier of this job has a trip price or an earlier trip of this distance.</div>',hits:[]};
+  if(!F)return {html:'<div class="ja-wait">No fair price yet — no earlier trip of this fee with a km for these filters.</div>',hits:[]};
+  const jk=F.jk,narrow=W<470,L=narrow?104:172,R=narrow?70:112,pt=30,pb=22;const ih=Math.max(30,H-pt-pb),rh=ih/rows.length,iw=Math.max(80,W-L-R);
+  const vals=[F.lo,F.hi,F.fair,...rows.flatMap(r=>[r.now&&r.now.v,r.lq&&r.lq.perKm*jk,r.li&&r.li.perKm*jk])].filter(v=>v>0);
+  let lo=Math.min(...vals),hi=Math.max(...vals);const pad=Math.max((hi-lo)*.1,F.fair*.04);lo=Math.max(0,lo-pad);hi+=pad;
+  const step=niceStep(hi-lo,narrow?3:Math.max(3,Math.min(6,Math.floor(iw/90))));lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+  const X=v=>L+(v-lo)/(hi-lo)*iw,Yr=i=>pt+rh*(i+.5),xf=X(F.fair);
+  const fit=(t,max)=>t.length>max?t.slice(0,max-1)+'…':t,nameMax=Math.max(8,Math.floor((L-18)/7));
+  let g=`<rect class="ja-band" x="${X(F.lo).toFixed(1)}" y="${pt-4}" width="${Math.max(2,X(F.hi)-X(F.lo)).toFixed(1)}" height="${ih+4}"><title>Usual range for this trip: RM ${MONEY(F.lo)} – ${MONEY(F.hi)}${F.ranged?` (the middle half of ${B.n} trips)`:' (± 5 % — too few trips for a range)'}</title></rect>`;
+  g+='<g class="ja-grid">';for(let v=lo;v<=hi+step*.01;v+=step)g+=`<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${pt}" y2="${pt+ih}"/>`;g+='</g>';
+  for(let v=lo;v<=hi+step*.01;v+=step)g+=`<text class="ja-ax" x="${X(v).toFixed(1)}" y="${pt+ih+15}" text-anchor="middle">${short(v)}</text>`;
+  g+=`<text class="ja-unit" x="8" y="${pt+ih+15}">RM / trip</text>`;
+  g+=`<text class="ja-typ-l" x="${Math.min(L+iw-4,Math.max(L+4,xf)).toFixed(1)}" y="${pt-12}" text-anchor="${xf>L+iw-70?'end':xf<L+70?'start':'middle'}">Fair price ${short(F.fair)}</text>`;
+  if(!narrow)g+=`<text class="ja-unit" x="${W-4}" y="${pt-12}" text-anchor="end">Verdict</text>`;
+  const hits=[];let marks='';
+  rows.forEach((r,i)=>{const y=Yr(i),k=r.s.id,c=r.s.color;if(i)g+=`<line class="ja-rowline" x1="0" x2="${W}" y1="${(pt+rh*i).toFixed(1)}" y2="${(pt+rh*i).toFixed(1)}"/>`;
+    g+=`<g data-k="${esc(k)}"><circle cx="7" cy="${(y-5).toFixed(1)}" r="4.5" style="fill:${c}"/><text class="ja-bl" x="17" y="${(y-1).toFixed(1)}">${esc(fit(r.s.name,nameMax))}<title>${esc(r.s.name)}</title></text>`
+      +`<text class="ja-bs" x="17" y="${(y+12).toFixed(1)}">${r.now?`RM ${short(r.now.v)} · ${MONEY(r.now.perKm)}/km`:r.other?`per ${esc(r.other.uom)}`:'no price in this job'}</text></g>`;
+    // the supplier's last quote and last invoice of this distance, at this trip's km
+    for(const p of [r.lq,r.li]){if(!p)continue;const x=X(p.perKm*jk);
+      marks+=`<circle class="ja-mk ${p.inv?'inv':'q'}" data-k="${esc(k)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" style="${p.inv?`fill:${c}`:`stroke:${c}`}"/>`;
+      hits.push({key:hitKey(k,p),k,row:i,x,y,c,s:r.s.name,sup:p.sup,kind:p.inv?'Invoice':'Quote',inv:p.inv,ref:p.ref,date:p.date,route:p.route,km:p.km,v:p.v,trips:p.trips,perKm:p.perKm,
+        kmLabel:p.label,same:p.same,eq:p.size,id:p.id,source:p.source,project:p.project,fee:p.fee,net:p.net,qty:p.qty,uom:'TRIP',nowPerKm:r.now?r.now.perKm:null})}
+    if(r.now){const V=verdict(r.now.v,F),x=X(r.now.v);
+      marks+=`<line class="ja-stem ${vCls(V)}" data-k="${esc(k)}" x1="${xf.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`
+        +`<path class="ja-pt now bnow" data-k="${esc(k)}" d="M${x.toFixed(1)},${(y-8).toFixed(1)} L${(x+8).toFixed(1)},${y.toFixed(1)} L${x.toFixed(1)},${(y+8).toFixed(1)} L${(x-8).toFixed(1)},${y.toFixed(1)} Z" style="fill:${c}"/>`;
+      hits.push({key:k+'|now',k,row:i,x,y,c,s:r.s.name,sup:r.s.name,kind:'This job',now:true,ref:doc().quotationNumber||'',date:api.today(),route:[doc().meta?.origin,doc().meta?.destination].filter(Boolean).join(' → '),
+        km:r.now.km,v:r.now.v,trips:r.now.trips,perKm:r.now.perKm,typ:B.typ,fair:F.fair,verdict:V,kmLabel:M.job?.label||'',same:true,project:doc().meta?.project||'',uom:'TRIP'});
+      if(V){const cw=narrow?58:76;g+=`<g data-k="${esc(k)}"><rect class="ja-vchip ${V.k}" x="${(W-4-cw).toFixed(1)}" y="${(y-15).toFixed(1)}" width="${cw}" height="17" rx="8.5"/><text class="ja-vword ${V.k}" x="${(W-4-cw/2).toFixed(1)}" y="${(y-3).toFixed(1)}" text-anchor="middle">${narrow&&V.k==='good'?'Good':V.word}</text>`
+        +`<text class="ja-bd ${vCls(V)}" x="${(W-4-cw/2).toFixed(1)}" y="${(y+13).toFixed(1)}" text-anchor="middle">${Math.abs(V.d)<0.5?'= fair':rmDiff(V.d)}</text></g>`}}
+    else{const cw=narrow?58:76;g+=`<g data-k="${esc(k)}"><rect class="ja-vchip none" x="${(W-4-cw).toFixed(1)}" y="${(y-15).toFixed(1)}" width="${cw}" height="17" rx="8.5"/><text class="ja-vword none" x="${(W-4-cw/2).toFixed(1)}" y="${(y-3).toFixed(1)}" text-anchor="middle">${r.other?`per ${esc(String(r.other.uom).slice(0,6))}`:'No price'}</text>`
+        +`<text class="ja-bd same" x="${(W-4-cw/2).toFixed(1)}" y="${(y+13).toFixed(1)}" text-anchor="middle">${r.other?'not a trip':'in this job'}</text></g>`;
+      if(!r.lq&&!r.li)g+=`<text class="ja-bs" data-k="${esc(k)}" x="${(L+6).toFixed(1)}" y="${(y+4).toFixed(1)}">${r.other?(narrow?'Not a trip price':`Quoted per ${esc(r.other.uom)} — not a trip price`):(narrow?'No price here':'No price for this trip in this job')}</text>`}});
+  marks=`<line class="ja-zero" x1="${xf.toFixed(1)}" x2="${xf.toFixed(1)}" y1="${pt-4}" y2="${pt+ih}"/>`+marks;
+  return {html:svgWrap(W,H,pt,ih,g,marks,`Each supplier's quote for this ${fmtKm(jk)} km trip against its fair price of RM ${MONEY(F.fair)}, the best first`),hits,tip:tipHtml}}
+function benchLegend(){return `<div class="ja-legend"><span><svg width="12" height="12" aria-hidden="true"><path class="now" d="M6 .5 11.5 6 6 11.5 .5 6Z"/></svg>This job’s quote</span>${showQ()?'<span><svg width="12" height="12" aria-hidden="true"><circle class="ja-lgq" cx="6" cy="6" r="4.2"/></svg>Last quote</span>':''}${showI()?'<span><svg width="12" height="12" aria-hidden="true"><circle class="ja-lgi" cx="6" cy="6" r="4.5"/></svg>Last invoice</span>':''}<span><svg width="20" height="12" aria-hidden="true"><rect x="1" y="1" width="18" height="10" rx="2" class="ja-band"/></svg>Usual range</span><span><svg width="12" height="14" aria-hidden="true"><path class="ja-fit" d="M6 0 V14" style="stroke-dasharray:3 2.5"/></svg>Fair price (at this trip’s km)</span></div>`}
+/** Per km's table: the verdict of each quote, what the supplier usually charges against the market (its trips of this
+ *  distance), its last quote and last invoice (a click shows it on the chart) */
+function verdictTable(M,B){const F=fairOf(B);const rows=benchRows(M,B);if(!rows.length)return '';const jk=F?F.jk:0;
+  const pick=(p,k)=>p?`<button type="button" class="ja-pick" data-ja-pick="km" data-key="${esc(hitKey(k,p))}" title="${fmtKm(p.km)} km · RM ${MONEY(p.perKm)} / km${p.route?' · '+esc(p.route):''} — show it on the chart"><b>${MONEY(p.v)}</b><small>${fmtDate(p.date)}</small></button>`:'<span class="ja-none">—</span>';
+  const body=rows.map(r=>{const k=r.s.id;const V=r.now&&F?verdict(r.now.v,F):null;const u=r.usual&&B.typ?pctOff(r.usual,B.typ):null;const nowPct=r.now&&B.typ?pctOff(r.now.perKm,B.typ):null;
+    return `<tr data-k="${esc(k)}"><th scope="row"><i class="ja-key" style="background:${r.s.color}"></i>${esc(r.s.name)}</th>
+      <td>${r.now?`<b>${MONEY(r.now.v)}</b><small>RM ${MONEY(r.now.perKm)} / km</small>`:r.other?`<span class="ja-none">per ${esc(r.other.uom)}</span><small>not a trip price</small>`:'<span class="ja-none">—</span>'}</td>
+      <td>${V?`<span class="ja-verdict ${V.k}">${V.word}</span><small>${Math.abs(V.d)<0.5?'the fair price':`${rmDiff(V.d)} · ${V.pct>0?'+':'−'}${Math.abs(V.pct).toFixed(1)}%`}</small>`:'<span class="ja-none">—</span>'}</td>
+      <td title="${u!=null?`Its ${r.n} earlier trip${r.n===1?'':'s'} of this distance: a median RM ${MONEY(r.usual)} / km, against the market’s RM ${MONEY(B.typ)} / km${nowPct!=null?` — this quote RM ${MONEY(r.now.perKm)} / km`:''}`:''}">${u!=null?`<b class="${offCls(u)}">${Math.abs(u)<0.5?'≈ market':`${u>0?'+':'−'}${Math.abs(u).toFixed(1)}%`}</b><small>${r.n} trip${r.n===1?'':'s'}${nowPct!=null&&Math.abs(nowPct-u)>=1?` · now ${nowPct-u>0?'higher':'lower'}`:''}</small>`:'<span class="ja-none">—</span>'}</td>
+      <td>${pick(r.lq,k)}</td><td>${pick(r.li,k)}</td></tr>`}).join('');
+  return `<div class="ja-stats ja-vt"><table><thead><tr><th scope="col">Supplier</th><th scope="col">This job</th><th scope="col">Against fair price</th><th scope="col" title="What the supplier usually charges per km on trips of this distance, against the market — and whether this quote is higher or lower than it usually charges">Usually vs market</th><th scope="col">Last quote</th><th scope="col">Last invoice</th></tr></thead><tbody>${body}</tbody></table></div>`}
 /** by km, each supplier of this job: its rate now, at its last quote and its last invoice — RM per km, with the km and the
  *  date under it (a click shows that trip) — and against the typical rate. Per km: the trips of about this distance. */
 function kmStatsHtml(M,v,B){const j=M.job;const typKm=B&&B.typ?B.typ:null;const typ=typKm&&j?typKm*j.km:null;const plot=v==='km'?'km':'dist';
@@ -526,15 +607,16 @@ function kmStatsHtml(M,v,B){const j=M.job;const typKm=B&&B.typ?B.typ:null;const 
       <td>${n.notTrip?`<span class="ja-none" title="Quoted per ${esc(n.uom)} — not the price of a trip, so not set against trips per km">per ${esc(n.uom)}</span><small>RM ${short(n.v)} — not a trip</small>`:`<b>${MONEY(n.perKm)}</b><small>RM ${short(n.v)} / trip${n.trips>1?` × ${fmtQty(n.trips)}`:''}</small>`}</td>
       <td>${showQ()?pick(lq,n.s.id):'<span class="ja-none">—</span>'}</td><td>${showI()?pick(li,n.s.id):'<span class="ja-none">—</span>'}</td>
       <td>${typKm&&!n.notTrip?chg(n.perKm,typKm,'typical')||'—':'—'}</td></tr>`}).join('');
-  const typRow=typKm&&j?`<tr class="ja-typ"><th scope="row"><svg width="20" height="10" aria-hidden="true" class="ja-fitsvg"><path class="ja-fit" d="M1 5 H19"/></svg>Typical at ${fmtKm(j.km)} km<small>${M.fit?`${M.fit.n} trip${M.fit.n===1?'':'s'}${(M.fit.routes??M.routes)>1?` · ${M.fit.routes??M.routes} routes`:''}`:`${B.n} trips`}</small></th><td><b>${MONEY(typKm)}</b><small>RM ${short(typ)} / trip</small></td><td></td><td></td><td></td></tr>`:'';
+  const typRow=typKm&&j&&v!=='km'?`<tr class="ja-typ"><th scope="row"><svg width="20" height="10" aria-hidden="true" class="ja-fitsvg"><path class="ja-fit" d="M1 5 H19"/></svg>Typical at ${fmtKm(j.km)} km<small>${M.fit?`${M.fit.n} trip${M.fit.n===1?'':'s'}${(M.fit.routes??M.routes)>1?` · ${M.fit.routes??M.routes} routes`:''}`:`${B.n} trips`}</small></th><td><b>${MONEY(typKm)}</b><small>RM ${short(typ)} / trip</small></td><td></td><td></td><td></td></tr>`:'';
   if(!rows&&!typRow)return '';
   return `<div class="ja-stats"><table><thead><tr><th scope="col">Supplier</th><th scope="col">This job · RM / km</th><th scope="col">Last quote · RM / km</th><th scope="col">Last invoice · RM / km</th><th scope="col">vs typical</th></tr></thead><tbody>${rows}${typRow}</tbody></table></div>`}
 function kmCaption(M,v,B){const j=M.job;const bits=[];
-  bits.push(j?`This job <b>${fmtKm(j.km)} km</b>${j.trips>1?` × ${fmtQty(j.trips)} trips`:''} — ${esc(j.label||'road distance')}`:'<span class="warn">This job’s km is not known — pick Origin and Destination from the suggestions in the job header</span>');
-  bits.push(M.spec.known?`lorry <b>${esc(M.spec.label)}</b> — only this size compared`:'<span class="warn">no lorry size on this fee — every size is shown; write it (e.g. 20ft, 10T) to compare the same lorry</span>');
-  if(v==='km'&&B&&B.n)bits.push(B.all?'compared with trips of every distance (none near this one)':`compared with trips of ${fmtKm(B.lo)}${B.hi-B.lo>=1?'–'+fmtKm(B.hi):''} km (this route and ±${Math.round(B.f*100)}% of the km)`);
-  if(M.fit&&!(v==='km'&&M.fit.kind==='near'))bits.push(`typical: ${fitWords(M.fit)}`);   // Per km: the trips it is the median of are said just before
-  else if(!M.pts.length)bits.push(M.all?'no earlier trip for these filters':'no earlier trip of this fee with a km yet');
+  if(v==='dist')bits.push(j?`This job <b>${fmtKm(j.km)} km</b>${j.trips>1?` × ${fmtQty(j.trips)} trips`:''} — ${esc(j.label||'road distance')}`:'<span class="warn">This job’s km is not known — pick Origin and Destination from the suggestions in the job header</span>');
+  else if(j)bits.push(`This trip <b>${fmtKm(j.km)} km</b>${j.trips>1?` × ${fmtQty(j.trips)}`:''} — ${esc(j.label||'road distance')}`);
+  bits.push(M.spec.known?`lorry <b>${esc(M.spec.label)}</b> — only this size compared`:'<span class="warn">no lorry size on this fee — every size is in; write it (e.g. 20ft, 10T) to compare the same lorry</span>');
+  if(v==='km'&&B&&B.n)bits.push(B.all?`fair price from ${B.n} trips of every distance (none near this one)`:`fair price${B.n>=3?' and usual range (the middle half)':''} from ${B.n} trip${B.n===1?'':'s'} of ${fmtKm(B.lo)}${B.hi-B.lo>=1?'–'+fmtKm(B.hi):''} km by every supplier — this route, and within ±${Math.round(B.f*100)}% of the km`);
+  if(M.fit&&!(v==='km'&&M.fit.kind==='near'))bits.push(`typical: ${fitWords(M.fit)}`);
+  else if(!M.pts.length&&!(B&&B.n))bits.push(M.all?'no earlier trip for these filters':'no earlier trip of this fee with a km yet');
   return `<p class="ja-cap">${bits.join(' · ')}</p>`}
 function kmTableView(M,B){const rows=(M?(B?M.pts.filter(p=>B.inBand(p)):M.pts):[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   if(!rows.length)return '<div class="ja-plot ja-wait">Nothing to list for these filters.</div>';
@@ -596,6 +678,7 @@ function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase
     rows.push(['Per trip',`<b>RM ${MONEY(h.v)}</b>`]);rows.push(['Per km',`<b>RM ${MONEY(h.perKm)}</b>`])}
   else{rows.push([`Per ${esc(u)}`,`<b>RM ${MONEY(h.v)}</b>`]);
     if(h.qty>1&&h.net>0)rows.push(['Billed',`${fmtQty(h.qty)} × ${MONEY(h.v)} = RM ${MONEY(h.net)}`])}
+  if(h.now&&h.fair>0&&isKm(plot))rows.push(['Fair price',`RM ${MONEY(h.fair)} <small>(RM ${MONEY(h.typ)} / km)</small>${h.verdict?` <span class="ja-verdict ${h.verdict.k}">${h.verdict.word}</span>`:''}`]);
   if(h.route)rows.push(['Route',esc(h.route)+(h.same===false?' <small>another route</small>':'')]);
   // an invoice from AI Verification carries the job it was checked against (Q-75), not a project number
   if(h.project)rows.push([/^R[a-f0-9-]{36}:/i.test(String(h.id||''))?'Job':'Project',esc(h.project)]);
@@ -678,6 +761,7 @@ function onClick(e){const b=e.target.closest('button,tr[data-ja-row]');if(!b||b.
   if(b.dataset.ja==='table'){S.table=!S.table;S.sel=null;paintRight();return}
   if(b.dataset.jaView){S.view=['km','dist'].includes(b.dataset.jaView)?b.dataset.jaView:'time';S.sel=null;try{localStorage.setItem('bm_ja_view',S.view)}catch(_){}paintRight();ensure();return}
   if(b.dataset.jaMode){S.mode=b.dataset.jaMode;paint();return}
+  if(b.dataset.jaGroup){S.group=b.dataset.jaGroup==='kind'?'kind':'job';S.kindErr=false;try{localStorage.setItem('bm_ja_group',S.group)}catch(_){}paintLeft();return}   // 1C73
   if(b.dataset.jaPeriod){S.period=b.dataset.jaPeriod;S.sel=null;try{localStorage.setItem('bm_ja_period',S.period)}catch(_){}paintRight();return}
   if(b.dataset.jaKind){S.kind=b.dataset.jaKind;S.sel=null;try{localStorage.setItem('bm_ja_kind',S.kind)}catch(_){}paintRight();return}   // 1C71: quotes · invoices · both
   if(b.dataset.jaRoute){S.any=b.dataset.jaRoute==='any';S.sel=null;paintRight();load();return}

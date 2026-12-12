@@ -1184,6 +1184,8 @@ function addFeeQuickCommand(raw){
  if(targetSection.rows.length>=200){worksheetCommandStatus('This section already has 200 fee rows. Add another section first.');toast('Section limit reached: add another section');return false;}
  addFee(targetSection.id,feeName);
  worksheetCommandStatus(`Added fee "${feeName}" to section ${targetSection.name}. Continue typing and press Enter.`);
+ // 1C73: a job sorted by kind stays sorted — the fee goes to the section of its kind (unless "Section > fee" said where)
+ if(!text.includes('>')&&qxSortedByKind()){const rid=targetSection.rows.at(-1)?.id;if(rid)qxPlaceByKind(rid).then(to=>{if(to)worksheetCommandStatus(`Added fee "${feeName}" to ${to} — the section of its kind. Continue typing and press Enter.`)})}
  const input=$('#feeQuickCommand');if(input){input.value='';input.focus();}
  return true;
 }
@@ -1217,8 +1219,9 @@ function openFeePicker(sectionId, chooseSection = false) {
  $('#feeQuickSectionWrap').hidden = !chooseSection;
  $('#feeQuickNewSection').value = section ? '' : 'Fees';
  const select = $('#feeQuickSection');
- select.replaceChildren(...doc.sections.map(value => new Option(value.name,value.id)),new Option('Create a new section','__new__'));
- select.value = section?.id || '__new__';
+ const byKind = chooseSection && qxSortedByKind();   // 1C73
+ select.replaceChildren(...(byKind ? [new Option('Sort by kind (automatic)','__kind__')] : []),...doc.sections.map(value => new Option(value.name,value.id)),new Option('Create a new section','__new__'));
+ select.value = byKind ? '__kind__' : section?.id || '__new__';
  $('#feeQuickNewSectionWrap').hidden = Boolean(section);
  $('#feePickerTitle').textContent = chooseSection ? 'Add fee' : 'Add fee · '+section.name;
  $('#feeSearchInput').value = '';
@@ -1789,7 +1792,8 @@ $('#feePickerAdd').onclick=()=>{
  let section=feePickSection;
  if(!$('#feeQuickSectionWrap').hidden){
   const pick=$('#feeQuickSection').value;
-  if(pick==='__new__'){
+  if(pick==='__kind__')section=(doc.sections.at(-1)||(doc.sections.push(sectionFactory('Fees')),doc.sections.at(-1))).id;
+  else if(pick==='__new__'){
    const name=$('#feeQuickNewSection').value.trim();
    if(!name)return toast('Enter a section name first');
    if(name.length>100)return toast('Section name is too long');
@@ -1801,8 +1805,10 @@ $('#feePickerAdd').onclick=()=>{
  if(!doc.sections.some(s=>s.id===section))return toast('Choose a valid section');
  const target=doc.sections.find(s=>s.id===section);
  if(target.rows.length>=200)return toast('Maximum 200 fee rows per section');
+ const byKind=!$('#feeQuickSectionWrap').hidden&&$('#feeQuickSection').value==='__kind__';
  $('#feePickerModal').hidden=true;$('#feeQuickSectionWrap').hidden=true;feePickSection=null;
  addFee(section,selected);
+ if(byKind){const rid=target.rows.at(-1)?.id;if(rid)qxPlaceByKind(rid).then(to=>{if(to)toast(`Added to ${to} — the section of its kind`)})}
 };
 $('#detailFeeType').onchange=setFields;$('#detailFeeName').oninput=setFields;
 $('#feeModalClose').onclick=$('#feeModalCancel').onclick=closeFee;
@@ -4115,7 +4121,7 @@ function qxFeeCheckSummary(){const panel=$('#approvalPanel');if(!panel||!doc)ret
   :`<span class="qx-fc-t">Ticked fee by fee <small>optional</small></span><span class="qx-fc manager"><i>M</i>Manager ${c.manager} of ${c.total}</span><span class="qx-fc coo"><i>C</i>COO ${c.coo} of ${c.total}</span><button type="button" class="qx-fc-open" data-fc-open>Open Analysis</button>`}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-fc-open]')){try{JA&&JA.open()}catch(_){}}});
 if(typeof window.BMJobAnalysisInstall==='function'){try{JA=window.BMJobAnalysisInstall({get doc(){return doc},esc,toast,MONEY,price:b=>price(b,excelSum()),amount,hgItems,hostFull:qxHostFull,today:todayIso,
-  role:()=>myRole(),feeCheck:qxFeeCheck,
+  role:()=>myRole(),feeCheck:qxFeeCheck,kinds:names=>qxKinds(names),get kindOrder(){return QX_KINDS},
   // the km and the trips of this job's quote for one fee — the same rules as the per-km history check (quoteMeasures)
   measure:(rid,sid,known)=>{const f=flatRows().find(x=>x.r.id===rid);const b=f&&f.r.bids?.[sid];if(!b||b.notApplicable)return null;return quoteMeasures({row:f.r,sec:f.sec},b,known)}});
  window.BMJobAnalysis=JA}catch(err){console.warn('analysis unavailable',err)}}
@@ -4127,6 +4133,31 @@ const JA_ICON='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" strok
   b.innerHTML=JA_ICON+'<span>Analysis</span>';
   b.addEventListener('click',()=>{if(!doc||!JA)return;const tr=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#sectionList tr[data-fee-row]');JA.open(tr&&tr.dataset.feeRow)});
   ex.before(b);return true};if(!add())document.addEventListener('DOMContentLoaded',add)})();
+
+/* 1C73 · the sections by kind — the same names and order as backend/fee_sections.py (a test keeps them the same) — and
+   where one fee goes. A job whose fees are sorted by kind (one of its sections is one of these) keeps them sorted: a fee
+   typed with Quick add (or "Sort by kind" in Add fee) goes straight to the section of its kind. */
+const QX_KINDS=['All-in / Package','Transport / Haulage','Customs / Forwarding','THC / Port / Terminal','B/L / Documents','Ocean / Air Freight','Freight Surcharges','Crane / Lifting / Labour','Insurance','Fumigation / Survey','Storage / Waiting / Demurrage','Duties & Taxes','Other charges'];
+const qxKindOf=new Map();
+const qxCsrf=()=>window.BM_CSRF||(()=>{try{return window.parent.BM_CSRF||''}catch(_){return ''}})();
+async function qxKinds(names){const clean=names.map(n=>String(n||'').split('\n')[0].trim()).filter(Boolean);const want=[...new Set(clean)].filter(n=>!qxKindOf.has(n)).slice(0,400);
+ if(want.length){const res=await fetch('/api/quotation-board/fee-kinds',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-BM-CSRF':qxCsrf()},body:JSON.stringify({names:want})});
+  const j=await res.json().catch(()=>({}));if(!res.ok)throw Error(j.error||'The fee kinds could not be read');for(const [n,v] of Object.entries(j.map||{}))qxKindOf.set(n,v)}
+ const out={};for(const n of clean)out[n]=qxKindOf.get(n)||{section:'Other charges',label:''};return out}
+const qxSortedByKind=()=>!!doc&&doc.sections.some(s=>s.rows.length&&QX_KINDS.includes(String(s.name||'').trim()));
+async function qxPlaceByKind(rowId){if(!doc||isFinalLocked())return null;const f=flatRows().find(x=>x.r.id===rowId);if(!f)return null;
+ const nm=String(f.r.name||'').split('\n')[0].trim();if(!nm)return null;
+ let to;try{to=(await qxKinds([nm]))[nm].section}catch(_){return null}
+ const now=flatRows().find(x=>x.r.id===rowId);if(!now||!to||isFinalLocked())return null;   // removed or locked meanwhile
+ if(String(now.sec.name||'').trim().toLowerCase()===to.toLowerCase())return to;
+ let sec=doc.sections.find(s=>String(s.name||'').trim().toLowerCase()===to.toLowerCase());
+ if(!sec){sec=sectionFactory(to);const rank=n=>{const i=QX_KINDS.indexOf(String(n||'').trim());return i<0?QX_KINDS.length:i};
+  const at=doc.sections.findIndex(s=>rank(s.name)>QX_KINDS.indexOf(to));if(at<0)doc.sections.push(sec);else doc.sections.splice(at,0,sec)}
+ if(sec.rows.length>=200)return null;
+ now.sec.rows=now.sec.rows.filter(r=>r.id!==rowId);sec.rows.push(now.r);
+ // the neutral "Fees" section Quick add opened goes once it is empty (unless a supplier's SST is worked out on it)
+ if(!now.sec.rows.length&&/^fees$/i.test(String(now.sec.name||'').trim())&&!doc.suppliers.some(sp=>sp.taxBasis==='section:'+now.sec.id))doc.sections=doc.sections.filter(s=>s!==now.sec);
+ renderSections();renderTotals();changed();return to}
 
 /* Arrange fees: every fee goes to the section of its kind (Insurance → Insurance, B/L fee → B/L / Documents …).
    The server reads the names (fee_sections.py: the rules, the Master List mapping, Claude for names nothing knows). */

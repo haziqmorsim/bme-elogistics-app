@@ -38,7 +38,7 @@ check('ticks: your own to click, the other one only once given — no column for
       "const tickCols=()=>['manager','coo'].filter(as=>canTick(as)||rowsAll().some(({r})=>checksOf(r)[as]));" in ja
       and 'function tickMark(r,as)' in ja and "cols.map(as=>canTick(as)?tickBtn(r,as):tickMark(r,as))" in ja
       and 'ja-sumhost' not in ja and 'tickCountHtml(cols)' in ja)
-check('the short subtitle of the first version', "click a fee to see it over time</small></h3>${tickCountHtml(cols)}" in ja and 'tick the fees that are right (you tick as' not in ja)
+check('the short subtitle of the first version', "click a fee to see it over time</small></h3>" in ja and '${tickCountHtml(cols)}' in ja and 'tick the fees that are right (you tick as' not in ja)
 check('the top of the axis is above the highest point (it was cut off); zero is "0", not "0K"',
       'const t0=Math.floor(lo/step)*step,t1=Math.ceil(hi/step)*step' in ja and "const axisNum=(v,big)=>!v?'0':" in ja)
 check('by km: the trips set the height, the dashed line drawn only over the distances there are trips for',

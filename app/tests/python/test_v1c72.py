@@ -48,26 +48,21 @@ check('Over time · Per km · By distance (remembered); Per km and By distance o
 # ── Per km ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 check('Per km: the trips of about this distance — this route, and within ±30 % of the km (±50 % when fewer than 3)',
       'function benchOf(M){' in ja and 'for(const f of [.3,.5]){const b=base.filter(p=>p.same||Math.abs(p.km-jk)<=jk*f);' in ja)
-check('… the market row (the middle half, the lowest–highest, the median) and the typical rate through every row',
-      "class=\"ja-mk-box\"" in ja and "class=\"ja-mk-med\"" in ja and 'Typical ${MONEY(B.typ)} / km' in ja and '.ja-svg .ja-mk-box' in jacss)
-check('… a row per supplier: its earlier trips (○ quote, ● invoice), ◆ this job standing out, this job\'s gap to the typical on the right',
-      'function benchRows(M,B)' in ja and "class=\"ja-pt now bnow\"" in ja and '.ja-svg .ja-pt.bnow{' in jacss and "vs typical`}</text>" in ja)
-check('… trips at the same rate side by side, every mark clickable and reached with the keys row by row',
-      'const lanes=[0,-6,6,-11,11]' in ja and 'hits.push({key:hitKey(k,p),k,row:i,' in ja and '(hits[a].row??0)-(hits[b].row??0)' in ja)
+# 1C73 drew Per km again (the gap to the typical rate), 1C74 in ringgit (the fair price — test_v1c74); what stays from 1C72:
+check('… a row per supplier and a typical rate (1C74: as the fair price for this trip)', 'function benchRows(M,B)' in ja and 'fair=B.typ*jk' in ja
+      and '(hits[a].row??0)-(hits[b].row??0)' in ja)
 check('… the typical rate is the market\'s: every supplier\'s trips of these dates, whichever chips are off',
       'const base=raw.filter(p=>keepKind(p)&&(!cut||p.date>=cut));' in ja and 'const fit=fitLine(base,job&&job.km);' in ja)
 check('… the table and the trips list keep to the trips it compares; its picks open the point on the view shown',
       "const pool=v==='km'&&B?M.pts.filter(p=>B.inBand(p)):M.pts;" in ja and 'data-ja-pick="${plot}"' in ja and 'function kmTableView(M,B)' in ja)
-check('… a legend for the market bar and the typical line; the caption says which trips were compared',
-      'Middle half of the trips' in ja and '>Typical rate</span>' in ja and 'compared with trips of ${fmtKm(B.lo)}' in ja)
+check('… the caption says which trips were compared', 'fair price${B.n>=3?\' and usual range (the middle half)\':\'\'} from' in ja)
 check('… a quote per LCL / CBM / tonne is not a trip: "per LCL", no ◆, not the lowest, no gap to the typical',
-      'const TRIP_UOM=' in ja and 'notTrip:!!u&&!TRIP_UOM.test(u)' in ja and 'not a trip price' in ja and 'const now=M.now.filter(n=>n.perKm>0&&!n.notTrip);' in ja)
-check('… it fits a 1366 × 768 screen (a row 40 px), By distance a little lower', 'style="height:${Math.round(n*40+52)}px"' in ja
-      and '.ja-right.km .ja-plot[data-plot="dist"]{min-height:clamp(200px,31vh,390px)}' in jacss and '.ja-plot.bench[data-plot]{flex:none;min-height:0;max-height:none}' in jacss)
+      'const TRIP_UOM=' in ja and 'notTrip:!!u&&!TRIP_UOM.test(u)' in ja and 'not a trip price' in ja and 'now:now&&!now.notTrip?now:null' in ja)
+check('… By distance fits 1366 × 768', '.ja-right.km .ja-plot[data-plot="dist"]{min-height:clamp(200px,31vh,390px)}' in jacss and '.ja-plot.bench[data-plot]{flex:none;min-height:0;max-height:none}' in jacss)
 
 # ── one line above each chart ──────────────────────────────────────────────────────────────────────────────────────
-check('one line says what the chart shows: the lowest of this job against the median (over time) / the typical (per km)',
-      'function timeHead(mine,other)' in ja and 'function kmHead(M,B)' in ja and 'Lowest for this job: ' in ja and '.ja-insight{' in jacss)
+check('what the chart shows is said above it: the lowest of this job against the median / the typical (1C73: as figures)',
+      'function timeTiles(mine,other)' in ja and 'function kmTiles(M,B)' in ja and "k:'Lowest for this job'" in ja)
 check('over time: a quote in another unit is said to be (2,950 / LCL), is not "lowest", and "vs last" is against the same unit',
       "${e.s.nowUom&&unit&&e.s.nowUom!==unit?' / '+esc(e.s.nowUom):''}" in ja and 's.nowUom===unit' in ja
       and 'const other=s.nowUom&&unit&&s.nowUom!==unit,same=p=>!s.nowUom||!p.uom||p.uom===s.nowUom;' in ja)
@@ -76,7 +71,7 @@ check('over time: a quote in another unit is said to be (2,950 / LCL), is not "l
 check('on a narrow card the view switch goes under the title (the title was one word a line)',
       '@media (max-width:700px){.ja-right .ja-card-head{flex-direction:column;align-items:stretch}.ja-right .ja-card-head h3{flex:none}' in jacss)
 check('no Chinese on the page', not re.search(r'[㐀-鿿]', ja))
-check('the changed files load fresh (1C72)', all(x in qhtml for x in ('job_analysis.js?v=1C72', 'job_analysis.css?v=1C72', 'quotation_workbench.js?v=1C72', 'jobs_1c69.css?v=1C72'))
-      and 'quotation_workbench.html?v=1C72' in idx)
+check('the changed files load fresh (1C72 or later)', all(re.search(re.escape(x) + r'\?v=1C(7[2-9]|[89]\d)', qhtml) for x in ('job_analysis.js', 'job_analysis.css', 'quotation_workbench.js', 'jobs_1c69.css'))
+      and re.search(r'quotation_workbench\.html\?v=1C(7[2-9]|[89]\d)', idx))
 
 print('%d checks passed' % passed)

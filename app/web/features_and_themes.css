@@ -1037,3 +1037,10 @@ html[data-theme="dark"] :is(.ml-map-rule,.ml-map-ai,.ml-map-other){background:rg
 html[data-theme="dark"] .ml-map-change summary{color:#93a8b4}
 html[data-theme="dark"] .ml-map-custom{background:rgba(96,165,250,.18);color:#93c5fd}
 html[data-theme="dark"] .ml-map-none{background:rgba(245,158,11,.18);color:#fcd34d}
+
+/* 1C73 · Fee Name Mapping: the section each fee goes to in a job, one section at a time */
+.ml-map-secs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.ml-map-secs .ml-chip{padding:5px 11px;font-size:11.5px}
+.ml-map-secs .ml-chip em{font-style:normal;opacity:.7;margin-left:3px;font-variant-numeric:tabular-nums}
+.ml-map-sec{display:inline-block;font-size:11.5px;font-weight:700;border-radius:8px;padding:3px 8px;background:#eef4f7;color:#35566a;white-space:nowrap}
+html[data-theme="dark"] .ml-map-sec{background:rgba(148,163,184,.14);color:#cfe0ea}
