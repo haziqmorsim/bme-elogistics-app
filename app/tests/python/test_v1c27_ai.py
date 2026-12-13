@@ -122,7 +122,8 @@ check('price history needs a fee', 'error' in run('price_history', {}))
 r = run('project_summary', {'project': 'tp1001t'})
 check('project total', r['totalNetRM'] == 4150.0 and r['feeLines'] == 2, r)
 check('project invoices grouped', len(r['invoices']) == 1 and r['invoices'][0]['lines'] == 2, r.get('invoices'))
-check('project brings its quotation, review and packing list', r['quotations'][0]['quotationNumber'] == 'Q-7' and r['invoiceReviews'][0]['invoiceRef'] == 'INV-A1'
+check('project brings its quotation, review and packing list', r['quotations'][0]['quotationNumber'] == 'J-7' and   # 1C75: the model reads job numbers as J-<n>
+       r['invoiceReviews'][0]['invoiceRef'] == 'INV-A1'
       and r['packingLists'][0]['ref'] == 'packing:pk1', r)
 r = run('list_projects', {'sort': 'cost_desc'})
 check('projects by cost', [p['project'] for p in r['projects']] == ['TP1001T', 'TP2002T'], r)
@@ -136,7 +137,7 @@ check('USD without exchange rate is not priced', tot['Gamma Freight']['missingLi
 check('lowest complete offer ignores incomplete ones', q['lowestCompleteSupplier'] == 'Beta Lines', q)
 check('status from the management decision', q['status'] == 'Manager Review', q)
 r = run('get_quotation', {'id_or_number': 'Q-7'})
-check('quotation by number with fee rows', r['quotationNumber'] == 'Q-7' and len(r['fees']) == 2 and r['fees'][1]['bids'][1].get('notApplicable'), r)
+check('quotation by number with fee rows (1C75: shown as J-7)', r['quotationNumber'] == 'J-7' and len(r['fees']) == 2 and r['fees'][1]['bids'][1].get('notApplicable'), r)
 check('unknown quotation', 'error' in run('get_quotation', {'id_or_number': 'Q-999'}))
 
 # ── invoice reviews

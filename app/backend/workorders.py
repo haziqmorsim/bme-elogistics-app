@@ -212,7 +212,9 @@ def _normalise(data, old=None):
     # 1C42: where it came from (an approved quotation) — kept once set; a duplicate starts without it
     src = data.get('source') if isinstance(data.get('source'), dict) else None
     if src and src.get('kind') == 'quotation' and re.fullmatch(r'[0-9a-fA-F-]{36}', str(src.get('id') or '')):
-        wo['source'] = {'kind': 'quotation', 'id': str(src['id']), 'number': _clean(src.get('number'), 30), 'supplierId': _clean(src.get('supplierId'), 40)}
+        import job_numbers   # 1C75: the job's number comes back as J-<n> from the page — kept as Q-<n>
+        wo['source'] = {'kind': 'quotation', 'id': str(src['id']), 'number': job_numbers.stored(src.get('number')) or _clean(src.get('number'), 30),
+                        'supplierId': _clean(src.get('supplierId'), 40)}
     elif 'source' in data and not src:
         wo.pop('source', None)
     wo['totals'] = totals(wo)
@@ -635,8 +637,9 @@ def from_quotation(doc, actor, supplier_id=''):
     quoted rates and quantities, its discount and SST, the customer and route as delivery. Returns {'order': draft}
     or {'needSupplier': [...]} when the quotation has no winner yet and none was chosen."""
     import quotation_board
+    import job_numbers
     status = quotation_board.current_status(doc)
-    number = _clean(doc.get('quotationNumber'), 30)
+    number = job_numbers.display(_clean(doc.get('quotationNumber'), 30))   # 1C75: J-<n>, as people see it
     if status not in FROM_STATUSES:
         raise ValueError('%s is “%s” — a work order is made from a job the manager has approved' % (number or 'This job', status))
     sups = [s for s in doc.get('suppliers') or [] if isinstance(s, dict) and _clean(s.get('name'), 160)]
@@ -679,19 +682,31 @@ def from_quotation(doc, actor, supplier_id=''):
         pct = max(0.0, _f(sup.get('tax'), 0.0) or 0.0)
         sst = {'sstMode': 'percent' if pct else 'none', 'sstPercent': pct, 'sstAmount': 0}
     route = ' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)
+    # 1C75: the person who asked for the job is the requestor (the one who approves issues it); the supplier's own
+    # quotation number (read when its quotation was added to the job) is "Your reference"
+    requestor = _clean(meta.get('requestedBy'), 80) or _clean(doc.get('createdBy'), 80) or who
+    your_ref = ''
+    try:
+        import trip_requests
+        key = re.sub(r'[^A-Z0-9]', '', _clean(sup.get('name'), 160).upper())
+        refs = trip_requests.quote_refs_of(doc.get('id'))
+        mine = [r['quoteRef'] for r in refs if key and re.sub(r'[^A-Z0-9]', '', str(r['supplier']).upper()) == key]
+        your_ref = _clean(mine[0] if len(mine) == 1 else '', 80)
+    except Exception:
+        pass
     approved = next((h for h in reversed(doc.get('decisionHistory') or []) if isinstance(h, dict) and h.get('action') in ('finalize', 'to_coo', 'finalize_by_invoice')), {})
     wo = {
         'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
         'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': _clean(sup.get('name'), 160), 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
-                   'yourReference': '', 'deliveryDate': '', 'shipTo': _clean(meta.get('customer'), 120), 'shipAddress': _clean(meta.get('destination'), 400),
+                   'yourReference': your_ref, 'deliveryDate': '', 'shipTo': _clean(meta.get('customer'), 120), 'shipAddress': _clean(meta.get('destination'), 400),
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': datetime.date.today().isoformat(), 'prNo': '',
-                   'requestor': who, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
+                   'requestor': requestor, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
         'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the job'),
         'notes': 'Based on job %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', str(approved.get('at') or '')[:10])) if approved.get('by') else '')
                  + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in left[:12]) if left else ''),
         'terms': settings.get('terms') or '', 'supplierAcceptance': settings.get('supplierAcceptance', True) is not False,
-        'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': number, 'supplierId': sid},
+        'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': _clean(doc.get('quotationNumber'), 30), 'supplierId': sid},
         **sst,
     }
     if len(meta.get('jobs') or []) > 1:     # 1C64: a quotation for several jobs on one lorry: the work order keeps them

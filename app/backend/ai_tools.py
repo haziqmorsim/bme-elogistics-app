@@ -20,6 +20,8 @@ import operator
 import re
 from collections import OrderedDict
 
+import job_numbers
+
 MAX_ROWS = 60
 
 
@@ -457,7 +459,7 @@ def get_quotation(ctx, a):
     if not ctx.can('quotation'):
         return {'error': 'This account cannot see quotations.'}
     want = _s(a.get('id_or_number'), 80)
-    k = _key(want)
+    k = _key(job_numbers.stored(want) or want)   # 1C75: J-12 (or the old Q-12) is the job kept as Q-12
     doc = None
     for d in ctx.quotations():
         if str(d.get('id')) == want.replace('quote:', '') or (k and _key(d.get('quotationNumber')) == k):
@@ -845,6 +847,7 @@ def run(ctx, name, args):
         out = tool['fn'](ctx, args if isinstance(args, dict) else {})
     except Exception as exc:  # a tool failing must not end the conversation
         out = {'error': '%s failed: %s' % (name, str(exc)[:200])}
+    out = job_numbers.tree(out)   # 1C75: the model reads (and says) job numbers as J-<n>
     text = json.dumps(out, ensure_ascii=False, default=str)
     if len(text) > 24000:     # keep each result readable for the model
         if isinstance(out, dict):

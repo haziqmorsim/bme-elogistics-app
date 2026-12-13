@@ -67,7 +67,7 @@ check('matches highlighted safely (escaped first)', 'function mark(' in fj and '
 check('recent records remembered (8)', 'bm_find_recent_v1' in fj and 'slice(0,8)' in fj)
 check('a save makes the copies stale', "/\\/api\\/(quotation-board|quotation-workorders|deliveries|quotation-trips)/" in fj)
 check('Ctrl K also works with the focus inside Quotation / AI Verification', all('window.parent.BMFind' in read(f) for f in ('web/quotation_workbench.js', 'web/invoice_verification.js'))
-      and re.search(r'invoice_verification\.js\?v=1C6\d', read('web/invoice_verification.html')))
+      and re.search(r'invoice_verification\.js\?v=1C[6-9]\d', read('web/invoice_verification.html')))
 check('phone: full screen', '.bmf-box{width:100%;max-height:none;height:100%' in fc)
 check('the box is not outlined by the page-wide focus ring', 'html:not(#f1):not(#f2):not(#f3) body .bmf-wrap .bmf-in input' in fc)
 

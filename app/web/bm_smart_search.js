@@ -8,7 +8,7 @@
      "jan 2026", "Mar–May 2025", "2026", "Q3", "last month", "this year", "last 3 months", "since June"
      "01/03/2026 to 15/04/2026"     → a day range (day first, as in Malaysia)
      "approved", "preparing", "manager review", "waiting for invoice", "not reviewed", "ending"
-   Everything else is a word to find (project, customer, supplier, Q-number, equipment …): every word must be found.
+   Everything else is a word to find (project, customer, supplier, job number J-12, equipment …): every word must be found.
    They combine: "40HC subang to sibu from jan to jun 2026 approved".
    1C71 · a whole sentence works too: "can you show me the approved jobs from subang to sibu last month please" — the words
    around what is looked for are left out (show me, the, please, can you …, in Malay saya nak, tunjuk, semua …), a word
@@ -88,6 +88,7 @@ const MS=[[/\bbulan\s+(?:lepas|lalu|sudah)\b/gi,' last month '],[/\bbulan\s+ini\
 function prep(text,opt){let t=' '+String(text||'')+' ';
   if(/[\u3400-\u9fff]/.test(t))for(const [rx,to] of ZH)t=t.replace(rx,to);
   for(const [rx,to] of MS)t=t.replace(rx,to);
+  t=t.replace(/(^|[\s(])q(?:\s?-\s?(\d{1,15})|(\d{2,15}))(?=[\s),.]|$)/gi,(m,a,x,y)=>a+'J-'+(x||y));   // 1C75: a job number typed the old way (Q-12, Q12) is J-12 — Q1…Q4 stay quarters
   t=t.replace(/[“”"«»]/g,' ').replace(FILLER_RX,' ').replace(/\bwaiting\s+for\s+(?:the\s+)?invoices?\b|\bno\s+invoice\s+yet\b/gi,' waitingforinvoice ');
   const kinds=[];const own=opt&&opt.own||'quotation';
   for(const [k,rx] of Object.entries(KINDS)){rx.lastIndex=0;if(own!=='all'&&k!==own)continue;if(rx.test(t)){kinds.push(k);rx.lastIndex=0;t=t.replace(rx,' ')}}

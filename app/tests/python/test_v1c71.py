@@ -98,7 +98,7 @@ check('vehicle history points: id, quantity and amount as billed, where from', p
       and any(p['qty'] == 2 and abs(p['net'] - 2000) < 0.01 for p in pts), pts)
 fh = T.fee_history(E, 'THC 20GP', 'Example Yard', 'Example Port', '20GP', 'CNTR')
 fpts = [p for s in fh['suppliers'] for p in s['points']]
-check('fee history points too', fpts and all(p['id'].startswith('Q') and p['label'].startswith('Quotation Q-X') for p in fpts), fpts)
+check('fee history points too', fpts and all(p['id'].startswith('Q') and p['label'].startswith('Job Q-X') for p in fpts), fpts)   # 1C75: 'Job …'
 
 # ── by km: an invoice checked in AI Verification (not posted to Journey yet) counts, as it does over time ────────────
 import quotation_price_history as QPH
@@ -183,7 +183,7 @@ check('"+ incl." is a small round + in the corner — it covered the first digit
 
 # ── fresh files ───────────────────────────────────────────────────────────────────────────────────────────────────
 check('the changed files load fresh (1C71 or later)', all(re.search(re.escape(x) + r'\?v=1C(7[1-9]|[89]\d)', qhtml) for x in ('job_analysis.js', 'job_analysis.css', 'quotation_workbench.js', 'jobs_1c69.css', 'bm_smart_search.js'))
-      and all(x in idx for x in ('bm_smart_search.js?v=1C71', 'bm_journey_search.js?v=1C71', 'bm_filters_1c51.js?v=1C71', 'bm_find.js?v=1C71', 'bm_find.css?v=1C71')) and re.search(r'quotation_workbench\.html\?v=1C(7[1-9]|[89]\d)', idx)
-      and all("const V='1C71'" in read('web/' + f) for f in ('workorder_view.js', 'request_view.js', 'delivery_view.js')))
+      and all(re.search(re.escape(x) + r'\?v=1C(7[1-9]|[89]\d)', idx) for x in ('bm_smart_search.js', 'bm_journey_search.js', 'bm_filters_1c51.js', 'bm_find.js', 'bm_find.css')) and re.search(r'quotation_workbench\.html\?v=1C(7[1-9]|[89]\d)', idx)
+      and all(re.search(r"const V='1C(7[1-9]|[89]\d)'", read('web/' + f)) for f in ('workorder_view.js', 'request_view.js', 'delivery_view.js')))
 
 print('%d checks passed' % passed)

@@ -23,6 +23,7 @@ from ai_model_optional import enrich as narrate_decision
 from invoice_api import scan_pdf, scan_text, validate_and_import
 import quotation_portal as quotes
 import quotation_board as quotation_board
+import job_numbers   # 1C75: J-<n> on screen, Q-<n> in the database
 import invoice_verification as verification
 import quotation_price_history as quotation_price_history
 import outlook_classic
@@ -1039,7 +1040,7 @@ class Handler(SimpleHTTPRequestHandler):
                 done=quotation_board.finalize_from_invoice(qid,rec.get('supplierId'),user,[{'id':r.get('id'),'invoiceRef':r.get('invoiceRef')} for r in linked])
                 if not done:return {'status':'already-finalized'}
                 q,previous=done;meta=q.get('meta') or {}
-                info={'label':q.get('quotationNumber') or meta.get('project') or 'Quotation','project':meta.get('project') or '','from':previous,
+                info={'label':job_numbers.display(q.get('quotationNumber')) or meta.get('project') or 'Job','project':meta.get('project') or '','from':previous,
                       'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),''),
                       'reason':'Finalized with invoice '+', '.join(str(r.get('invoiceRef') or '') for r in linked)+' (approved by the COO in AI Verification)'}
                 notified=self._notify('quotation',qid,'Finalized',user,info,q.get('createdByUserId'))
@@ -1076,6 +1077,9 @@ class Handler(SimpleHTTPRequestHandler):
             try:payload['record']=verification.annotate_blockers(payload['record'])
             except Exception:pass
         blob=json.dumps(payload,ensure_ascii=False).encode('utf-8')
+        if b'"Q-' in blob:   # 1C75: job numbers are shown as J-<n> (kept as Q-<n> in the database — see job_numbers)
+            try:blob=json.dumps(job_numbers.tree(payload),ensure_ascii=False).encode('utf-8')
+            except Exception:pass
         self.send_response(status)
         self.send_header('Content-Type','application/json; charset=utf-8')
         self.send_header('Cache-Control','no-store')
@@ -2640,7 +2644,7 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception:before=''
                 result=quotation_board.decision_action(m.group(1),action,req.get('credential'),req.get('signature',''),req.get('reason',''),req.get('supplier_id',''),actor=user)
                 q=result.get('quotation') or {};meta=q.get('meta') or {}
-                info={'label':q.get('quotationNumber') or meta.get('project') or 'New quotation','project':meta.get('project') or '','reason':str(req.get('reason') or '')[:500],'from':before,
+                info={'label':job_numbers.display(q.get('quotationNumber')) or meta.get('project') or 'New job','project':meta.get('project') or '','reason':str(req.get('reason') or '')[:500],'from':before,
                       'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),'') if result.get('status')=='Finalized' else ''}
                 result['notified']=self._notify('quotation',m.group(1),result.get('status'),user,info,q.get('createdByUserId'))
                 # 1C68: approved → its work order is there at once (a Draft to check and issue); never stops the approval

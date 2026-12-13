@@ -256,12 +256,14 @@ function buildHex(vis,max){for(const o of hexObjs)eng.remove(o.mesh);hexObjs=[];
 function buildRoutes(vis){for(const o of routeObjs)eng.remove(o);routeObjs=[];const v=VIEWS[st.view];const o=proj(GEO.ORIGIN.lon,GEO.ORIGIN.lat,v);
   const top=vis.slice().sort((a,b)=>b.v-a.v).slice(0,st.view==='world'?24:30);
   for(const s of top){const p=proj(s.geo.lon,s.geo.lat,v);const d=Math.hypot(p[0]-o[0],p[1]-o[1]);if(d<1.2)continue;const hgt=Math.min(st.view==='world'?40:16,1.5+d*.32);const pts=[];for(let i=0;i<=40;i++){const t=i/40;pts.push([o[0]+(p[0]-o[0])*t,.5+Math.sin(t*Math.PI)*hgt,o[1]+(p[1]-o[1])*t])}
-    const m=eng.mesh(BM3D.geo.tube(pts,st.view==='world'?.16:.07,5),{type:'flow',color:'#5eead4',color2:'#fbbf24',blend:'add',depthWrite:false,speed:st.view==='world'?14:6,dash:st.view==='world'?14:5,duty:.3,base:.16,edge:0,bloomK:.7});m.order=4;eng.add(m);routeObjs.push(m)}}
+    // 1C75: on the light map an added glow is white on white — the routes are drawn darker and blended there
+    const lt=st.theme==='light';
+    const m=eng.mesh(BM3D.geo.tube(pts,(st.view==='world'?.16:.07)*(lt?1.35:1),5),{type:'flow',color:lt?'#0f766e':'#5eead4',color2:lt?'#c2410c':'#fbbf24',blend:lt?'premul':'add',depthWrite:false,speed:st.view==='world'?14:6,dash:st.view==='world'?14:5,duty:.3,base:lt?.42:.16,edge:0,bloomK:lt?.25:.7});m.order=4;eng.add(m);routeObjs.push(m)}}
 function buildHeat(vis,max){if(heatObj){eng.remove(heatObj);heatObj=null}const v=VIEWS[st.view];const b=v.bounds;const a=proj(b[0],b[3],v),c=proj(b[2],b[1],v);const W=c[0]-a[0],H=c[1]-a[1];
   const TW=st.view==='world'?1024:640,TH=Math.round(TW*H/W);const k=TW/W;
   const pts=vis.map(s=>{const p=proj(s.geo.lon,s.geo.lat,v);const f=Math.max(0,s.v)/max;return{x:(p[0]-a[0])*k,y:(p[1]-a[1])*k,v:Math.pow(f,.45),r:v.heatR*k*(1+Math.pow(f,.5)*1.4)}});
   const cv=BM3D.heatCanvas([TW,TH],pts);const g=BM3D.geo.plane(W,H,1,1);// uv: u along +x (west→east), v along +z (north→south) = canvas rows
-  heatObj=eng.mesh(g,{type:'tex',tex:cv,blend:'add',depthWrite:false,opacity:st.theme==='light'?.85:.95,bloomK:.55});heatObj.position=[a[0]+W/2,.42,a[1]+H/2];heatObj.order=2;eng.add(heatObj)}
+  heatObj=eng.mesh(g,{type:'tex',tex:cv,blend:st.theme==='light'?'premul':'add',depthWrite:false,opacity:st.theme==='light'?.6:.95,bloomK:.55});/* 1C75: light map — blended, not added (white on white) */heatObj.position=[a[0]+W/2,.42,a[1]+H/2];heatObj.order=2;eng.add(heatObj)}
 function applyLayers(){const L=st.layers;for(const o of colObjs){o.mesh.visible=L.cols&&!L.hex;o.base.visible=L.cols&&!L.hex;if(o.cap)o.cap.visible=L.cols&&!L.hex}for(const o of hexObjs)o.mesh.visible=!!L.hex;for(const o of routeObjs)o.visible=!!L.routes;if(heatObj)heatObj.visible=!!L.heat;for(const S of siteLabels)S.when=()=>(L.cols&&!L.hex)}
 function frame(t,dt){const k=Math.min(1,dt*3.2);if(st.built&&st.data&&orbit&&!st.crT){const r=clusterR();if(r!==st.cr){st.crT=setTimeout(()=>{st.crT=0;placeColumns()},220)}}
   for(const o of colObjs){if(Math.abs(o.h-o.cur)>.001){o.cur+=(o.h-o.cur)*k;o.mesh.scale=[o.mesh.scale[0],o.cur,o.mesh.scale[2]];o.mesh.dirty=true;if(o.cap){o.cap.position=[o.cap.position[0],.36+o.cur,o.cap.position[2]];o.cap.dirty=true}}

@@ -55,7 +55,8 @@ function view(v){const t=[...document.querySelectorAll(`.viewtab[data-view="${v}
 function go(kind,ref){
  if(kind==='verification'){const f=document.getElementById('verificationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'invoice_verification.html').split('#')[0].replace(/[?&]returnQuote=[^&#]*/,'');f.src=base+'#review='+ref}view('verification')}
  else if(kind==='delivery'){if(UUID.test(ref)){location.hash='#delivery/'+ref}view('delivery')}   // 1C63: what a driver sent
- else if(kind==='quotation'){const f=document.getElementById('quotationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'quotation_workbench.html').split('#')[0];f.src=base+'#quote='+ref}view('quotation')}}
+ else if(kind==='quotation'){const f=document.getElementById('quotationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'quotation_workbench.html').split('#')[0];f.src=base+'#quote='+ref;
+   try{f.contentWindow&&f.contentWindow.postMessage({type:'BM_QUOTE_SHOWN',id:ref},location.origin)}catch(_){}}view('quotation')}}   // 1C75: the same job open already — it refreshes its work order
 /* a link from an e-mail: index.html#open=verification:<id> */
 function fromHash(){const m=/^#open=(verification|quotation):([a-f0-9-]{36})$/i.exec(location.hash||'');if(!m)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}go(m[1].toLowerCase(),m[2])}
 /* the pages in the frames tell the hub after a step was sent, so the count follows at once */

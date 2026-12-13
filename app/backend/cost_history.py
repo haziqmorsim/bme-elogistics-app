@@ -24,6 +24,7 @@ import statistics
 
 from invoice_verification import SUPPLIER_LEGAL_ALIASES, canonical_fee, _fee_family, supplier_name_matches
 import fee_names
+import job_numbers   # 1C75
 import place_canon
 from invoice_scanner import VENDORS
 
@@ -564,7 +565,7 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
                     supplier = suppliers.get(sid) or {}
                     entries.append({
                         'source': 'quotation', 'basis': 'QUOTED',
-                        'label': 'Quotation ' + str(doc.get('quotationNumber') or '') + (' · selected' if selected == sid and decision == 'Finalized' else ''),
+                        'label': 'Job ' + str(job_numbers.display(doc.get('quotationNumber')) or '') + (' · selected' if selected == sid and decision == 'Finalized' else ''),
                         'date': date, 'supplier': str(supplier.get('name') or ''), 'supplierShort': '',
                         'fee': name[:220], 'feeText': name, 'origin': str(meta.get('origin') or ''), 'dest': str(meta.get('destination') or ''),
                         'equipment': equipment_set(name + ' ' + spec + ' ' + str(bid.get('uom') or '')),

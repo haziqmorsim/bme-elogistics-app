@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" data-bm-skin="atlas"><head>
-<script src="bm_big_upload.js?v=1C57"></script><script src="bm_fast_compare.js?v=1C17"></script><script src="bm_smart_search.js?v=1C71"></script><script src="bm_journey_search.js?v=1C71"></script><style id="bm-v84-boot-css">
+<script src="bm_big_upload.js?v=1C57"></script><script src="bm_fast_compare.js?v=1C17"></script><script src="bm_smart_search.js?v=1C75"></script><script src="bm_journey_search.js?v=1C71"></script><style id="bm-v84-boot-css">
 html{background:#102637}
 body.bm-boot-pending{background:#102637!important;min-height:100vh}
 body.bm-boot-pending > :not(#bmStartupOverlay){visibility:hidden!important}
@@ -553,8 +553,8 @@ html[data-theme="light"] .ai-compare-note{color:#46758f;}
 <div class="pills" id="stagePills"></div>
 <div id="emptyAll" class="noresults hide"><h3>No matching fee records</h3><p>Try a different keyword, remove a checkbox, or reset the filter workspace.</p><button class="btn primary" id="emptyReset">Reset filters</button></div>
 <div class="timeline-shell" id="timelineShell"><div class="timeline-caption"><strong>Shipment journey</strong><span>Scroll horizontally to follow the operational flow →</span></div><div class="timeline-scroll"><div class="timeline-grid" id="lanes"></div></div></div>
-<section id="verificationView" class="hide" aria-label="AI Invoice Verification"><iframe id="verificationFrame" src="invoice_verification.html?v=1C49" title="AI Invoice Verification" loading="lazy" style="width:100%;height:calc(100dvh - 135px);border:0;border-radius:12px;background:#102c3e"></iframe></section>
-<section id="quotationView" class="hide" aria-label="Jobs workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C74" title="Jobs" loading="lazy"></iframe></section>
+<section id="verificationView" class="hide" aria-label="AI Invoice Verification"><iframe id="verificationFrame" src="invoice_verification.html?v=1C75" title="AI Invoice Verification" loading="lazy" style="width:100%;height:calc(100dvh - 135px);border:0;border-radius:12px;background:#102c3e"></iframe></section>
+<section id="quotationView" class="hide" aria-label="Jobs workspace"><iframe id="quotationFrame" src="quotation_workbench.html?v=1C75" title="Jobs" loading="lazy"></iframe></section>
 <section id="insightsView" class="hide" aria-labelledby="insightsTitle"><div class="featurepanel bm-insight-dashboard">
 <div class="analytics-hero"><h2 id="insightsTitle">Cost Insights</h2><span class="hero-indicator" id="financeMode"></span></div>
 <div class="analytics-stat-grid" id="finMetrics"></div>
@@ -1558,7 +1558,7 @@ render();
 html[data-theme="light"] #insightsView .bm-focused-chart{background:#fff;color:#173c51;border-color:#cfdee7}
 @media(max-width:1050px){#insightsView .bm-focused-charts{grid-template-columns:1fr}}
 @media(max-width:650px){#insightsView .bm-stage-graph-row{grid-template-columns:95px 1fr 100px;gap:7px;font-size:10px}#insightsView .bm-stage-graph-row strong{font-size:10px}}
-</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C73"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C39"></script><script src="request_view.js?v=1C71"></script><script src="workorder_view.js?v=1C71"></script><script src="delivery_view.js?v=1C71"></script><script src="bm_export_switch.js?v=1C69"></script><link rel="stylesheet" href="bm_buddy.css?v=1C63&amp;b=12"><script src="bm_buddy.js?v=1C69&amp;b=12"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
+</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C73"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C39"></script><script src="request_view.js?v=1C71"></script><script src="workorder_view.js?v=1C75"></script><script src="delivery_view.js?v=1C71"></script><script src="bm_export_switch.js?v=1C69"></script><link rel="stylesheet" href="bm_buddy.css?v=1C63&amp;b=12"><script src="bm_buddy.js?v=1C75&amp;b=12"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
 /* Invoice Review Step 03: designed for light and dark themes without changing OCR functionality. */
 #invoiceView .iw-review{padding:clamp(20px,2.6vw,32px)!important;border-radius:19px!important;overflow:hidden}
 #invoiceView .iw-review-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:22px!important;padding:0 0 22px!important;border-bottom:1px solid #dce8ee!important;background:transparent!important}
@@ -2120,7 +2120,7 @@ window.addEventListener('message',(event)=>{
  const reviewFrame=document.getElementById('verificationFrame');
  const linked=event.source===qf&&view==='verification'&&uuid.test(linkedReview||'')&&uuid.test(quote||'');
  const returning=event.source===vf&&view==='quotation'&&uuid.test(returnFromReview||'');
- if(linked)reviewFrame.src='invoice_verification.html?v=1C49&returnQuote='+quote+'#review='+linkedReview;
+ if(linked)reviewFrame.src='invoice_verification.html?v=1C75&returnQuote='+quote+'#review='+linkedReview;
  if(typeof chooseView==='function')chooseView(view);
  // Reconcile legacy navigation hooks after their queued callbacks.
  requestAnimationFrame(()=>{
@@ -2352,10 +2352,10 @@ setTimeout(refresh,1500);setInterval(()=>{if(!document.hidden&&(!window.BMLastUs
 <link rel="stylesheet" href="bm_v139_future.css?v=1C17"><script src="bm_v139_future.js?v=1C54"></script>
 <!-- V164A: 3D journey flow, insights heat map, cinematic intro, new design layer -->
 <link rel="stylesheet" href="journey_flow3d.css?v=1C17"><link rel="stylesheet" href="insights_map3d.css?v=1C49">
-<script src="bm3d.js?v=1C17"></script><script src="bm3d_world.js?v=1C50"></script><script src="bm3d_cine.js?v=1C29"></script><script src="bm3d_diorama.js?v=1C50"></script><script src="journey_guide_data.js?v=1C17"></script>
-<script src="journey_flow3d.js?v=1C50"></script><script src="bm_geo.js?v=1C41"></script><link rel="stylesheet" href="bm_notify.css?v=1C63&amp;b=12"><script src="bm_notify.js?v=1C66" defer></script><script src="bm_notify_sent.js?v=1C17" defer></script><script src="bm_terrain.js?v=1C17"></script><script src="insights_map3d.js?v=1C49"></script>
+<script src="bm3d.js?v=1C75"></script><script src="bm3d_world.js?v=1C50"></script><script src="bm3d_cine.js?v=1C75"></script><script src="bm3d_diorama.js?v=1C50"></script><script src="journey_guide_data.js?v=1C17"></script>
+<script src="journey_flow3d.js?v=1C50"></script><script src="bm_geo.js?v=1C41"></script><link rel="stylesheet" href="bm_notify.css?v=1C63&amp;b=12"><script src="bm_notify.js?v=1C75" defer></script><script src="bm_notify_sent.js?v=1C17" defer></script><script src="bm_terrain.js?v=1C17"></script><script src="insights_map3d.js?v=1C75"></script>
 <link rel="stylesheet" href="bm_v164_design.css?v=1C17"><link rel="stylesheet" href="bm_v1c_design.css?v=1C47"><script src="bm_v164_design.js?v=1C54"></script>
-<script src="bm_ocr_status.js?v=1C42"></script><script src="bm_filters_1c51.js?v=1C71"></script><script src="bm_review.js?v=1C66"></script><link rel="stylesheet" href="bm_mobile.css?v=1C59"><link rel="stylesheet" href="bm_nav_1c50.css?v=1C63&amp;b=12"><link rel="stylesheet" href="bm_phone_bar.css?v=1C61"><script defer src="bm_phone_bar.js?v=1C69"></script><link rel="stylesheet" href="bm_find.css?v=1C71"><script defer src="bm_find.js?v=1C71"></script>
+<script src="bm_ocr_status.js?v=1C42"></script><script src="bm_filters_1c51.js?v=1C71"></script><script src="bm_review.js?v=1C66"></script><link rel="stylesheet" href="bm_mobile.css?v=1C59"><link rel="stylesheet" href="bm_nav_1c50.css?v=1C63&amp;b=12"><link rel="stylesheet" href="bm_phone_bar.css?v=1C61"><script defer src="bm_phone_bar.js?v=1C69"></script><link rel="stylesheet" href="bm_find.css?v=1C71"><script defer src="bm_find.js?v=1C75"></script>
 <script id="bm-1c49-view-guard">(()=>{
 'use strict';
 // 1C49 · the last word on which page shows. Some older page switches answer for their own page and stop, so a page

@@ -347,7 +347,7 @@ GEMINI_STEPS = 6
 # (WO26-1422), a transport request (T-0011) or a project (MP0776T, PB0911) — is looked up at once and handed to the
 # model with the question, so it can answer in one step instead of asking for the record first (one round trip less).
 _PREFETCH = (
-    (re.compile(r'(?<![\w/])Q\s?-\s?(\d{1,5})\b', re.I), 'get_quotation', lambda m: {'id_or_number': 'Q-%s' % m.group(1)}),
+    (re.compile(r'(?<![\w/])[JQ]\s?-\s?(\d{1,5})\b', re.I), 'get_quotation', lambda m: {'id_or_number': 'Q-%s' % m.group(1)}),   # 1C75: a job J-12 (or Q-12)
     (re.compile(r'(?<![\w/])WO\s?(\d{2})\s?-\s?(\d{3,6})\b', re.I), 'get_work_order', lambda m: {'id_or_number': 'WO%s-%s' % (m.group(1), m.group(2))}),
     (re.compile(r'(?<![\w/])T\s?-\s?(\d{3,5})\b', re.I), 'get_trip_request', lambda m: {'id_or_number': 'T-%04d' % int(m.group(1))}),
     (re.compile(r'(?<![\w/-])((?:MP|PB|ST|PX|SB|BP)\d{3,5}[A-Z]?)\b'), 'project_summary', lambda m: {'project': m.group(1)}),

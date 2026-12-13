@@ -97,12 +97,12 @@ PLAN = {
          'actor': 'You sent it to the manager. You will get an e-mail when the manager has reviewed it.'}),
     # 1C23: the manager's approval ends the quotation's own approval; the COO approves the invoice later
     ('quotation', 'Manager Approved', '*'): ((), ('manager',), True, 'approved by the manager', 'approved by the manager — waiting for the invoice',
-        {'creator': 'The manager ({by}) approved it. It now waits for the supplier\'s invoice: once the invoice is checked in AI Verification and approved by the COO, this quotation is finalized and locked.',
+        {'creator': 'The manager ({by}) approved it. It now waits for the supplier\'s invoice: once the invoice is checked in AI Verification and approved by the COO, this job is finalized and locked.',
          'manager': '{by} approved it. It waits for the invoice. Nothing is needed from you.',
-         'actor': 'You approved it. It now waits for the invoice — the COO approves the invoice in AI Verification, and that finalizes and locks this quotation.'}),
+         'actor': 'You approved it. It now waits for the invoice — the COO approves the invoice in AI Verification, and that finalizes and locks this job.'}),
     ('quotation', 'Finalized', 'Manager Approved'): ((), ('manager',), True, 'finalized with the invoice', 'finalized and locked with the approved invoice',
-        {'*': 'The COO ({by}) approved the invoice in AI Verification, so this quotation is now finalized and locked with that supplier. Nothing more is needed.',
-         'actor': 'You approved the invoice, so this quotation is now finalized and locked with that supplier.'}),
+        {'*': 'The COO ({by}) approved the invoice in AI Verification, so this job is now finalized and locked with that supplier. Nothing more is needed.',
+         'actor': 'You approved the invoice, so this job is now finalized and locked with that supplier.'}),
     ('quotation', 'COO Review', '*'): (('coo',), ('manager',), True, 'waiting for your approval', 'reviewed by the manager, now with the COO',
         {'coo': '!{by} sent it to you. Please approve (finalize) or reject it.',
          'manager': '{by} sent it to the COO. Nothing is needed from you.',
@@ -143,7 +143,7 @@ def todo(texts, person, roles=()):
     return t.lstrip('!'), t.startswith('!')
 
 
-NAME = {'verification': 'Invoice review', 'quotation': 'Quotation'}
+NAME = {'verification': 'Invoice review', 'quotation': 'Job'}   # 1C75: the Quotation module is called Job
 _ready = False
 _lock = threading.Lock()
 SYNC = os.environ.get('BM_ACCOUNT_MAIL_SYNC') == '1' or os.environ.get('BM_HOSTED') == '1'   # tests and hosted (Vercel) mode: send e-mail in the same thread
@@ -253,9 +253,18 @@ def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None,
     return out
 
 
+def _label(kind, info):
+    """1C75: a job is named by its number as people see it (J-12 — kept as Q-12, see job_numbers)."""
+    label = info.get('label') or NAME[kind]
+    if kind == 'quotation':
+        import job_numbers
+        label = job_numbers.text(label)
+    return label
+
+
 def _texts(kind, stage, info, actor_name, previous=None):
     route = plan(kind, stage, previous)
-    label = info.get('label') or NAME[kind]
+    label = _label(kind, info)
     title = f"{NAME[kind]} {label} — {route[4]}"
     lines = [f"{NAME[kind]}: {label}"]
     for k, v in (('Supplier', info.get('supplier')), ('Project', info.get('project')), ('Amount', info.get('amount'))):
@@ -269,7 +278,7 @@ def _texts(kind, stage, info, actor_name, previous=None):
 
 
 def _title_for(kind, info, route, act):
-    return f"{NAME[kind]} {info.get('label') or NAME[kind]} — {route[3] if act else route[4]}"
+    return f"{NAME[kind]} {_label(kind, info)} — {route[3] if act else route[4]}"
 
 
 def deep_link(base, kind, ref_id):
@@ -337,7 +346,7 @@ def _button(p, kind):
         return 'Open to review'                     # 1C36/1C52: reviewers only review
     if 'approve' in p.get('todo', ''):
         return 'Open to approve or return'
-    return 'Open and check it' if kind == 'verification' else 'Open the quotation'
+    return 'Open and check it' if kind == 'verification' else 'Open the job'
 
 
 def _send_all(jobs, title, body, link, database=None, kind='verification'):

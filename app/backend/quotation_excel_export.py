@@ -57,7 +57,8 @@ def make_excel(doc):
         ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)
         ws.cell(r,2,txt(v));ws.cell(r,2).alignment=Alignment(wrap_text=True,vertical='center')
         ws.row_dimensions[r].height=24
-    ws.cell(3,6,'Quotation No.');ws.cell(3,8,txt(doc.get('quotationNumber')))
+    import job_numbers
+    ws.cell(3,6,'Job No.');ws.cell(3,8,txt(job_numbers.display(doc.get('quotationNumber'))))   # 1C75: J-<n>
     ws.cell(4,6,'Date');ws.cell(4,8,txt(meta.get('date')))
     ws.cell(5,6,'CBM / m³');ws.cell(5,8,num(meta.get('cbm')))
     ws.cell(6,6,'Weight / KG');ws.cell(6,8,num(meta.get('weight')))

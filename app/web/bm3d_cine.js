@@ -211,11 +211,13 @@ function logistics(eng,o){o=o||{};const day=o.theme==='light';const P=THEMES[day
    B.cyl(2.3,.12,{seg:20,x:X-58,y:26,z:Z-12,c:'#4a5058'});B.box(.2,.4,.2,{x:X-58,y:40.4,z:Z-12,c:'#ff3b2f',e:1.4});
    for(const x of[-24,0,24])B.box(.8,.35,.5,{x:X+x,y:HH-3.6,z:Z+HW/2+.4,c:'#fff1d6',e:1});
    for(let k=0;k<6;k++)B.box(.15,.9,.14,{x:X-52+(k%3-1)*4,y:6+Math.floor(k/3)*6,z:Z+4.05,c:'#ffd9a6',e:.7});
-   for(const [x,z] of[[-40,40],[40,40],[-40,-30],[48,-24]]){B.box(.5,18,.5,{x:X+x,z:Z+z,c:'#59606a'});B.box(2.6,.8,1,{x:X+x,y:17.6,z:Z+z,c:'#2b3036'})}
+   // 1C75: the front-left mast stood in the opening shot's path (a pole across the middle of the sign-in film) — moved to the yard's corner
+   const FLOOD=[[-66,10],[40,40],[-40,-30],[48,-24]];
+   for(const [x,z] of FLOOD){B.box(.5,18,.5,{x:X+x,z:Z+z,c:'#59606a'});B.box(2.6,.8,1,{x:X+x,y:17.6,z:Z+z,c:'#2b3036'})}
    for(let i=0;i<14;i++){const x=X+30+(i%4)*3,z=Z-40+Math.floor(i/4)*13;B.box(2.44,2.6,12.2,{x,z,c:MUTED[i%MUTED.length]});if(i%3===0)B.box(2.44,2.6,12.2,{x,z,y:2.62,c:MUTED[(i+5)%MUTED.length]})}
    for(let i=0;i<140;i++){const a=R()*Math.PI*2,r=140+R()*260;const x=X+Math.cos(a)*r,z=Z+Math.sin(a)*r*.8;if(Math.abs(x-X-74)<14)continue;const h=6+R()*9,rr=2.4+R()*2.2;R();tree(B,x,z,h,rr,RT)}
    std(B.build(),{metal:.32,rough:.6,detail:.9,panel:1.3});
-   glow([[-40,40],[40,40],[-40,-30],[48,-24]].map(([x,z])=>({pos:[F[0]+x,17.4,F[2]+z+.6],size:2.4,color:P.lamp})),{bloomK:1.1});
+   glow(FLOOD.map(([x,z])=>({pos:[F[0]+x,17.4,F[2]+z+.6],size:2.4,color:P.lamp})),{bloomK:1.1});
    glow([{pos:[F[0]-58,40.6,F[2]-12],size:1.6,color:'#ff3b2f'},{pos:[F[0]+HL/2+.9,9.4,F[2]+4],size:2,color:P.lamp},...[-24,0,24].map(x=>({pos:[F[0]+x,HH-3.8,F[2]+HW/2+.9],size:1.8,color:P.lamp}))],{bloomK:1.3});
    glow(Array.from({length:21},(_,i)=>({pos:[F[0]-28+(i%7)*8+((i%7)*8>56?0:0),HH-.6,F[2]+[-8,0,8][Math.floor(i/7)]],size:2.6,color:'#ffd9a2'})),{opacity:.55,bloomK:.9});
    // welding sparks and steam

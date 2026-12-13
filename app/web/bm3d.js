@@ -475,7 +475,7 @@ class Engine{
       if(r.b.idx){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,r.b.idx);if(r.itype===gl.UNSIGNED_INT&&!this.ext.uint)continue;gl.drawElements(gl.TRIANGLES,r.count,r.itype,0)}else gl.drawArrays(gl.TRIANGLES,0,r.count)}}
   _attr(info,name,buf,size){const gl=this.gl,loc=info.a[name];if(loc===undefined||loc<0)return;if(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0)}else{gl.disableVertexAttribArray(loc);if(size===4)gl.vertexAttrib4f(loc,1,1,1,info===this.progs.std?0:1);else if(size===3)gl.vertexAttrib3f(loc,0,1,0);else gl.vertexAttrib2f(loc,0,0)}}
   _draw(o,bloom){const gl=this.gl,m=o.mat,type=m.type;if(bloom&&m.noBloom)return;
-    if(bloom&&(m.blend==='alpha')&&!m.bloomK)return;
+    if(bloom&&(m.blend==='alpha'||m.blend==='premul')&&!m.bloomK)return;
     const info=this.prog(type);gl.useProgram(info.p);if(this._curProg!==info){this._curProg=info;this._common(info,bloom)}
     const g=o.geo,r=this.upload(g),u=info.u;
     this._attr(info,'aPos',r.b.aPos,3);this._attr(info,'aNrm',r.b.aNrm,3);this._attr(info,'aCol',r.b.aCol,4);this._attr(info,'aUV',r.b.aUV,2);this._attr(info,'aVel',r.b.aVel,3);this._attr(info,'aCorner',r.b.aCorner,2);this._attr(info,'aSpr',r.b.aSpr,4);
@@ -492,7 +492,9 @@ class Engine{
     if(type==='tex'&&m.tex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this._tex(m));gl.uniform1i(u.uTex,0)}
     // state
     const blend=m.blend||'opaque';if(bloom){gl.disable(gl.BLEND);if(blend==='add'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)}}
-    else if(blend==='add'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)}else if(blend==='alpha'){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}else gl.disable(gl.BLEND);
+    else if(blend==='add'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)}else if(blend==='alpha'){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+    else if(blend==='premul'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}   // 1C75: shaders that give colour × alpha (flow, tex) over a light ground
+    else gl.disable(gl.BLEND);
     gl.depthMask(m.depthWrite!==undefined?!!m.depthWrite:blend==='opaque');if(m.depthTest===false)gl.disable(gl.DEPTH_TEST);else gl.enable(gl.DEPTH_TEST);
     if(m.cull===false||type==='sprite'||type==='flow'||type==='tex'||type==='ground'||type==='water')gl.disable(gl.CULL_FACE);else{gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}
     const mode=g.mode==='lines'?gl.LINES:gl.TRIANGLES;

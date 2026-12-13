@@ -681,13 +681,13 @@ function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase
   if(h.now&&h.fair>0&&isKm(plot)){rows.push(['Fair price',`RM ${MONEY(h.fair)} <small class="in">· ${MONEY(h.typ)} / km</small>`]);
     if(h.verdict)rows.push(['Verdict',`<span class="ja-verdict ${h.verdict.k}">${h.verdict.word}</span> ${Math.abs(h.verdict.d)<0.5?'the fair price':`${rmDiff(h.verdict.d)} · ${h.verdict.pct>0?'+':'−'}${Math.abs(h.verdict.pct).toFixed(1)}%`}`])}
   if(h.route)rows.push(['Route',esc(h.route)+(h.same===false?' <small>another route</small>':'')]);
-  // an invoice from AI Verification carries the job it was checked against (Q-75), not a project number
+  // an invoice from AI Verification carries the job it was checked against (J-75), not a project number
   if(h.project)rows.push([/^R[a-f0-9-]{36}:/i.test(String(h.id||''))?'Job':'Project',esc(h.project)]);
   if(h.eq)rows.push([isKm(plot)?'Lorry':'Equipment',esc(h.eq)]);
   if(h.fee&&row&&normFee(h.fee)!==normFee(feeName(row)))rows.push(['Written as',esc(h.fee)]);
-  // where it came from — not when the header says it already ("QUOTE · Q-74"); a quote the job chose says so
+  // where it came from — not when the header says it already ("QUOTE · J-74"); a quote the job chose says so
   let from=h.label||(isKm(plot)?h.source:'');
-  if(from&&h.ref&&/^Quotation\b/i.test(from)&&from.includes(h.ref))from=/·\s*selected/i.test(from)?`Chosen in ${h.ref}`:'';
+  if(from&&h.ref&&/^(?:Quotation|Job)\b/i.test(from)&&from.includes(h.ref))from=/·\s*selected/i.test(from)?`Chosen in ${h.ref}`:'';
   if(from&&!h.now)rows.push(['From',esc(from)]);
   if(!h.now&&h.sup&&normSup(h.sup)!==normSup(h.s))rows.push(['Named',esc(h.sup)]);
   // against this job's quote of the same supplier

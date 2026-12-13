@@ -266,13 +266,14 @@ def _assign_missing_numbers(conn):
 QUOTATION_NUMBER_PATTERN=re.compile(r'Q-\d{1,15}')
 
 def normalize_requested_number(value):
-    """Accept Q-7, q 1234, 1234567 -> Q-1234567. Any 1-15 digit length; no padding imposed."""
+    """Accept J-7, Q-7, q 1234, 1234567 -> Q-1234567 (1C75: shown as J-1234567, kept as Q- — see job_numbers).
+    Any 1-15 digit length; no padding imposed."""
     text=re.sub(r'\s+','',str(value or '')).upper()
     if not text:return ''
     if text.isdigit():text='Q-'+text
-    elif text.startswith('Q') and not text.startswith('Q-'):text='Q-'+text[1:]
+    elif text[:1] in ('J','Q'):text='Q-'+text[1:].lstrip('-')
     if not QUOTATION_NUMBER_PATTERN.fullmatch(text) or int(text[2:])<1:
-        raise ValueError('Q-number must be Q- followed by 1 to 15 digits, e.g. Q-1234 or Q-1000000')
+        raise ValueError('The job number must be J- followed by 1 to 15 digits, e.g. J-1234 or J-1000000')
     return text
 
 def _apply_requested_number(conn,doc,doc_id,current):
@@ -282,7 +283,7 @@ def _apply_requested_number(conn,doc,doc_id,current):
     rows=conn.execute("SELECT id,payload::jsonb->>'quotationNumber' FROM quotation_documents").fetchall()
     for other_id,num in rows:
         if str(other_id)!=doc_id and isinstance(num,str) and num.upper()==requested:
-            raise ValueError(requested+' is already used by another quotation')
+            raise ValueError('J-'+requested[2:]+' is already used by another job')
     return requested
 
 def _next_quotation_number(conn):

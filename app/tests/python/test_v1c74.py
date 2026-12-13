@@ -76,8 +76,8 @@ check('… the caption says which trips the fair price is from', 'fair price${B.
 
 # ── English only, fresh files ────────────────────────────────────────────────────────────────────────────────────
 check('Analysis is in English (no CJK)', not re.search(r'[㐀-鿿豈-﫿]', ja + jacss))
-check('the changed files load fresh (1C74)', 'job_analysis.js?v=1C74' in qhtml and 'job_analysis.css?v=1C74' in qhtml
-      and 'quotation_workbench.html?v=1C74' in idx)
+check('the changed files load fresh (1C74 or later)', re.search(r'job_analysis\.js\?v=1C(7[4-9]|[89]\d)', qhtml) and re.search(r'job_analysis\.css\?v=1C(7[4-9]|[89]\d)', qhtml)
+      and re.search(r'quotation_workbench\.html\?v=1C(7[4-9]|[89]\d)', idx))
 check('the header of job_analysis.js names 1C74 and says what Per km shows', ja.startswith('/* BoilerMech 1C74') and 'Per km    — (1C74' in ja)
 
 print('%d checks passed' % passed)

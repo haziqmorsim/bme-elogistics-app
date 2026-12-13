@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f2a3d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="BoilerMech"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><script src="/bm_pwa.js?v=1C49" defer></script>
 <title>BoilerMech Energy | Create account</title><link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="/bm_auth_v136.css?v=1C17"><link rel="stylesheet" href="/bm_auth_v164.css?v=1C17"><script src="/bm_auth_v136.js?v=1C17"></script></head>
+<link rel="stylesheet" href="/bm_auth_v136.css?v=1C17"><link rel="stylesheet" href="/bm_auth_v164.css?v=1C75"><script src="/bm_auth_v136.js?v=1C17"></script></head>
 <body>
 <div class="bm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="auth wide">
@@ -87,5 +87,5 @@ $('checkStatus').onclick=async()=>{$('statusResult').textContent='';try{const ou
 $('verifyEmail').onclick=async()=>{const btn=$('verifyEmail');BMAuth.busy(btn,true,'Verifying…');try{await post('/api/auth/verify-email',{trackingCode:window.registrationTrackingCode,code:$('emailCode').value.trim()});window.__bmGoing=1;BMAuth.busy(btn,true,'Opening sign in…');let em='';try{em=$('email').value.trim()}catch(x){}location.replace('/login.html?verified=1'+(em?'&email='+encodeURIComponent(em):''));return}catch(e){fail(e)}finally{if(!window.__bmGoing)BMAuth.busy(btn,false,'Verify email')}};
 $('resendEmail').onclick=async()=>{try{const d=await post('/api/auth/resend-verification',{trackingCode:window.registrationTrackingCode});ok(d.message)}catch(e){fail(e)}};
 </script>
-<script src="/bm3d.js?v=1C17"></script><script src="/bm3d_world.js?v=1C17"></script><script src="/bm3d_cine.js?v=1C29"></script><script src="/bm_login3d.js?v=1C17"></script>
+<script src="/bm3d.js?v=1C75"></script><script src="/bm3d_world.js?v=1C17"></script><script src="/bm3d_cine.js?v=1C75"></script><script src="/bm_login3d.js?v=1C17"></script>
 </body></html>

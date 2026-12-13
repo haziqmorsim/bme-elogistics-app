@@ -52,3 +52,9 @@ html:not([data-theme="light"]) .auth .input{background:rgba(4,6,9,.6)!important;
 .auth .btn:hover{filter:brightness(1.06)}
 html[data-theme="light"] .auth .btn{background:linear-gradient(180deg,#14b399,#0b9e86)!important;color:#fff!important}
 .auth .headline{letter-spacing:-.05em!important}
+
+/* 1C75 · the words over the film stay readable whatever passes behind them: a soft scrim on the story column only */
+.bml3d-shade::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse 44% 58% at 23% 50%,rgba(4,6,9,.62) 0%,rgba(4,6,9,.38) 45%,transparent 75%)}
+html[data-theme="light"] .bml3d-shade::after{background:radial-gradient(ellipse 44% 58% at 23% 50%,rgba(246,247,249,.84) 0%,rgba(246,247,249,.55) 45%,transparent 75%)}
+@media (max-width:900px){.bml3d-shade::after{background:none}}

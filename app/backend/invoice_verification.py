@@ -822,7 +822,7 @@ def create(data,actor):
         if dup:
             d=dup[0]
             raise ValueError('Invoice %s of %s is already being checked under %s (%s, added by %s). Open that review, or tick "This is a different invoice with the same number".'
-                             %(d['invoiceRef'],d['supplier'] or supplier.get('name'),d['quotationNumber'] or 'another quotation',_STAGE_WORD.get(d['stage'],d['stage']),d['createdBy'] or 'someone'))
+                             %(d['invoiceRef'],d['supplier'] or supplier.get('name'),__import__('job_numbers').display(d['quotationNumber']) or 'another job',_STAGE_WORD.get(d['stage'],d['stage']),d['createdBy'] or 'someone'))
     with db.connect(DB,timeout=15) as conn:
         conn.execute('BEGIN IMMEDIATE');_table(conn)
         existing=conn.execute('SELECT id FROM bm_invoice_verifications WHERE lower(invoice_ref)=lower(?) AND quote_id=? AND supplier_id=?',(ref,quote_id,supplier_id)).fetchone()

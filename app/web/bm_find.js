@@ -1,5 +1,5 @@
 /* 1C60 · Search — Ctrl K (⌘ K on a Mac), "/" or the Search button in the top bar.
-   One box for the whole workspace: quotations (Q-no., project, customer, route), work orders (WO no., supplier,
+   One box for the whole workspace: jobs (J-no., project, customer, route), work orders (WO no., supplier,
    project), deliveries (DL no., DO, plate, route), requests (trip no., customer, route) and the pages themselves,
    plus a few quick actions (new delivery, new work order, new trip, create quotation, light / dark).
    Every result opens through the page's own door (its menu tab and the same "open" the page uses), so it shows
@@ -83,7 +83,7 @@ window.fetch=function(u,o){const p=origFetch.apply(this,arguments);try{const m=S
 
 // ── recent ───────────────────────────────────────────────────────────────────────────────────────────────────
 const RKEY='bm_find_recent_v1';
-const recent=()=>{try{const v=JSON.parse(localStorage.getItem(RKEY)||'[]');return Array.isArray(v)?v:[]}catch(_){return []}};
+const recent=()=>{try{const v=JSON.parse(localStorage.getItem(RKEY)||'[]');return Array.isArray(v)?v.map(x=>x&&typeof x.title==='string'?{...x,title:x.title.replace(/^Q-(\d+)$/,'J-$1')}:x):[]}catch(_){return []}};   // 1C75: a job opened before is J-<n>
 function remember(it){if(!it.k||!it.id)return;try{const r=recent().filter(x=>!(x.k===it.k&&x.id===it.id));r.unshift({k:it.k,id:it.id,title:it.title,sub:it.sub,tag:it.tag});localStorage.setItem(RKEY,JSON.stringify(r.slice(0,8)))}catch(_){}}
 
 // ── search ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -177,7 +177,7 @@ function draw(){
     +'<span class="bmf-go" aria-hidden="true">'+(it.kind==='action'?'Run':'Open')+' ↵</span></div>'}
   html+='</div>'}
  const busy=!!loadingAll,failed=SOURCES.filter(s=>can(s.k)&&cache[s.k]&&cache[s.k].failed).map(s=>s.label.toLowerCase());
- if(!flat.length)html+='<div class="bmf-empty">'+(busy?'<span class="bmf-spin" aria-hidden="true"></span>Looking…':'<b>Nothing found for “'+esc(q)+'”</b><span>Try a number (Q-12, WO26-0003, DL2612-004), a project, a customer, a plate or a place — or say it: “jobs from subang to sibu last month”.</span>')+'</div>';
+ if(!flat.length)html+='<div class="bmf-empty">'+(busy?'<span class="bmf-spin" aria-hidden="true"></span>Looking…':'<b>Nothing found for “'+esc(q)+'”</b><span>Try a number (J-12, WO26-0003, DL2612-004), a project, a customer, a plate or a place — or say it: “jobs from subang to sibu last month”.</span>')+'</div>';
  list.innerHTML=html;sel=Math.min(sel,Math.max(0,flat.length-1));select(sel,false);
  const st=wrap.querySelector('.bmf-status');st.textContent=busy?'Reading the lists…':failed.length?'Could not read '+failed.join(', '):'';
 }

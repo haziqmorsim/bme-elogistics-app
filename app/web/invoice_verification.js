@@ -36,7 +36,7 @@ async function api(url,opt={}){let headers={...(opt.headers||{})};if(opt.method 
 const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...opt,headers});const v=await r.json();if(!r.ok)throw Error(v.error||`HTTP ${r.status}`);return v;}
 async function busy(button,action){button.disabled=true;try{await action()}catch(e){msg(e.message,true);const f=E('flowCreate');if(f){f.disabled=false;f.textContent='Continue to AI Comparison →';const v=E('flowValidation');if(v)v.textContent='Cannot save yet: '+e.message;}}finally{button.disabled=false}}
 async function init(){state.guideHtml=state.guideHtml||E('review').innerHTML;try{const a=await api('/api/auth/me'),q=await api('/api/quotation-board');state.csrf=a.csrf;state.role=a.user?.role||'';state.user=a.user||{};state.quotes=q.quotations||[];const chip=E('vxRole');if(chip){chip.hidden=false;chip.textContent=({user:'User',manager:'Manager',coo:'COO',admin:'Administrator'}[state.role]||state.role)+' · '+(a.user?.displayName||a.user?.username||'');}
-E('quote').innerHTML='<option value="">Choose Q-number</option>'+state.quotes.map(x=>`<option value="${esc(x.id)}">${esc(x.quotationNumber||x.project||x.id)} · ${esc(x.project||'')}</option>`).join('');await loadRecords();const start=(location.hash||'').replace('#','');if(/^review=[a-f0-9-]{36}$/i.test(start))await openReview(start.slice(7));else if(/^check=/i.test(start))await vxCheckFor(start);else wizard(['details','history'].includes(start)?start:'overview');}catch(e){msg(e.message,true);const o=E('overviewView');if(o)o.innerHTML=`<div class="vx-empty"><b>Could not load verification data</b><span>${esc(e.message)}</span></div>`;}}
+E('quote').innerHTML='<option value="">Choose job no.</option>'+state.quotes.map(x=>`<option value="${esc(x.id)}">${esc(x.quotationNumber||x.project||x.id)} · ${esc(x.project||'')}</option>`).join('');await loadRecords();const start=(location.hash||'').replace('#','');if(/^review=[a-f0-9-]{36}$/i.test(start))await openReview(start.slice(7));else if(/^check=/i.test(start))await vxCheckFor(start);else wizard(['details','history'].includes(start)?start:'overview');}catch(e){msg(e.message,true);const o=E('overviewView');if(o)o.innerHTML=`<div class="vx-empty"><b>Could not load verification data</b><span>${esc(e.message)}</span></div>`;}}
 E('supplier').addEventListener('change',()=>{if(state.selecting||!state.ocr||state.record||!state.quote||!E('supplier').value)return;if(state.ocr.invoices?.length===1)vxRenderScan(state.ocr).catch(e=>msg(e.message,true));});
 E('quote').onchange=async()=>{const id=E('quote').value;state.quote=null;E('supplier').innerHTML='<option value="">Loading…</option>';if(!id)return;
 try{const o=await api('/api/quotation-board/'+id);state.quote=o.quotation;E('supplier').innerHTML='<option value="">Choose supplier</option>'+state.quote.suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}catch(e){msg(e.message,true)}};
@@ -178,10 +178,10 @@ function vxTripSummary(row){
   ${(row.warnings||row.ocrWarnings||[]).length?`<div class="notes">${esc((row.warnings||row.ocrWarnings).join(' · '))}</div>`:''}`;
 }
 function vxQuotePicker(){
- // V1B: the quotation and supplier are chosen on the left (Q-number → Supplier); 1C66: the likely ones are listed here, with why
+ // V1B: the quotation and supplier are chosen on the left (job number → Supplier); 1C66: the likely ones are listed here, with why
  const c=(state.quoteMatches||[]).slice(0,4);
  const list=c.length?`<ul class="vx-pick-list">${c.map(m=>`<li><button type="button" class="vx-pick-use" data-vx-use="${esc(m.quotationId)}:${esc(m.supplierId)}"><b>${esc(m.quotationNumber||'Quotation')}</b> · ${esc(m.supplierName)}${m.project?' · '+esc(m.project):''}<span>Use</span></button><small>${esc((m.reasons||[]).join(' · '))}</small></li>`).join('')}</ul>`:'';
- return `<div class="notes vx-pick-hint">${c.length?'<b>Likely quotations for this invoice</b> — choose one, or pick the Q-number and supplier on the left.':'Choose the <b>Q-number</b> and <b>supplier</b> on the left — the comparison opens here as soon as both are chosen.'}${list}</div>`;
+ return `<div class="notes vx-pick-hint">${c.length?'<b>Likely quotations for this invoice</b> — choose one, or pick the job number and supplier on the left.':'Choose the <b>Q-number</b> and <b>supplier</b> on the left — the comparison opens here as soon as both are chosen.'}${list}</div>`;
 }
 document.addEventListener('click',e=>{const o=e.target.closest&&e.target.closest('[data-dup-open]');if(o)openReview(o.dataset.dupOpen).catch(err=>msg(err.message,true))});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vx-use]');if(!b)return;const [q,sp]=b.dataset.vxUse.split(':');b.disabled=true;
@@ -1053,16 +1053,16 @@ E('review').addEventListener('keydown',e=>{
  const all=[...E('review').querySelectorAll('.bm-dash-fee')];const i=all.indexOf(row);const next=all[i+(e.key==='ArrowDown'?1:-1)];
  if(next){e.preventDefault();next.focus();}
 });
-// Type-to-find quotation: "Q-1000", project or customer → Enter. Supplier auto-picked when only one.
+// Type-to-find job: "J-1000" (or the old "Q-1000"), project or customer → Enter. Supplier auto-picked when only one.
 (function quoteFinder(){
  const find=E('quoteFind'),select=E('quote');if(!find||!select)return;
  const box=document.createElement('ul');box.className='bm-palette';box.id='quoteFindList';box.setAttribute('role','listbox');box.hidden=true;find.insertAdjacentElement('afterend',box);
  let items=[],active=0;
- const label=x=>`${x.quotationNumber||'No Q-number'} · ${x.project||''}${x.customer?' · '+x.customer:''}`;
+ const label=x=>`${x.quotationNumber||'No job no.'} · ${x.project||''}${x.customer?' · '+x.customer:''}`;
  const draw=()=>{
-  const q=find.value.trim().toLowerCase().replace(/^q-?0*/,'');
+  const q=find.value.trim().toLowerCase().replace(/^[jq]-?0*/,'');
   const words=q.split(/\s+/).filter(Boolean);
-  items=state.quotes.filter(x=>{const t=[x.quotationNumber,x.project,x.customer,x.destination].join(' ').toLowerCase().replace(/\bq-0*/g,'q-');return words.every(w=>t.includes(w));}).slice(0,8);
+  items=state.quotes.filter(x=>{const t=[x.quotationNumber,x.project,x.customer,x.destination].join(' ').toLowerCase().replace(/\b[jq]-0*/g,'j-');return words.every(w=>t.includes(w));}).slice(0,8);
   if(active>=items.length)active=0;
   box.innerHTML=items.map((x,i)=>`<li role="option" data-i="${i}" aria-selected="${i===active}">${esc(label(x))}${i===active?'<kbd>Enter</kbd>':''}</li>`).join('')||'<li class="empty">No quotation matches</li>';
   box.hidden=document.activeElement!==find;

@@ -720,7 +720,7 @@ function supplierDialog(id,list){
     <div class="wo-qlist">${list.map(s=>`<button type="button" class="wo-qrow" data-sup="${esc(s.id)}"><b>${esc(s.name)}</b><span>MYR ${money(s.total)} quoted</span></button>`).join('')}</div>`);
   ov.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sup]');if(!b)return;ov.remove();await fromQuotation(id,b.dataset.sup)})}
 async function fromQuoteDialog(){
-  const ov=sheet('A work order from an approved job',`<label class="wo-search">${I.search}<input type="search" data-qq placeholder="Q-number, customer, project, place…" aria-label="Search jobs" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
+  const ov=sheet('A work order from an approved job',`<label class="wo-search">${I.search}<input type="search" data-qq placeholder="Job no., customer, project, place…" aria-label="Search jobs" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
     <div class="wo-qlist" data-qlist><div class="wo-skel"></div><div class="wo-skel"></div></div>`);
   let all=[];const paint=()=>{const q=String(ov.querySelector('[data-qq]').value||'').trim().toLowerCase();
     const t=all.filter(x=>!q||[x.quotationNumber,x.customer,x.project,x.origin,x.destination].join(' ').toLowerCase().includes(q));

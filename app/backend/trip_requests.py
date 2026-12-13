@@ -378,7 +378,8 @@ def link_quotation(trip_id, quotation_id, quotation_number, how, actor):
             raise KeyError('Trip not found')
         trip = json.loads(row[0])
         trip['quotationId'] = _clean(quotation_id, 40)
-        trip['quotationNumber'] = _clean(quotation_number, 20)
+        import job_numbers
+        trip['quotationNumber'] = _clean(job_numbers.stored(quotation_number) or quotation_number, 20)   # 1C75: kept as Q-<n>
         trip['status'] = 'Reused quotation' if how == 'reuse' else 'Quotation created'
         trip['updatedAt'] = now
         trip['updatedBy'] = audit_actor.actor_name(actor)
@@ -726,6 +727,26 @@ def registry_keys(sha='', supplier='', ref=''):
     return keys
 
 
+def quote_refs_of(quotation_id):
+    """1C75: the suppliers' own quotation numbers used in a job — [{supplier, quoteRef}] (for the work order's
+    "Your reference")."""
+    if not quotation_id:
+        return []
+    try:
+        with _conn() as c:
+            rows = c.execute("SELECT supplier,quote_ref FROM bm_supplier_quote_registry WHERE quotation_id=? AND quote_ref IS NOT NULL AND quote_ref<>''",
+                             (str(quotation_id),)).fetchall()
+    except Exception:
+        return []
+    seen, out = set(), []
+    for sup, ref in rows:
+        k = (_norm(sup), str(ref).strip().upper())
+        if k not in seen:
+            seen.add(k)
+            out.append({'supplier': sup or '', 'quoteRef': str(ref).strip()})
+    return out
+
+
 def check_used(sha='', supplier='', ref='', quotation_id=''):
     """Where this supplier quotation was used before (not counting the quotation being edited)."""
     keys = registry_keys(sha, supplier, ref)
@@ -755,7 +776,7 @@ def register(sha, supplier, ref, quotation_id, trip_id, actor):
     if used:
         u = used[0]
         raise PermissionError('This supplier quotation%s was already used in %s%s on %s — it cannot be used again.' % (
-            (' (' + u['quoteRef'] + ')') if u.get('quoteRef') else '', u.get('quotationNumber') or 'another quotation',
+            (' (' + u['quoteRef'] + ')') if u.get('quoteRef') else '', __import__('job_numbers').display(u.get('quotationNumber')) or 'another job',
             (' · ' + u['project']) if u.get('project') else '', str(u.get('usedAt') or '')[:10]))
     now = _now()
     who = audit_actor.actor_name(actor)

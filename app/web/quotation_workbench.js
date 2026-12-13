@@ -175,7 +175,7 @@ let woRequest=0;
 async function refreshWorkOrders(){
  const box=$('#linkedWorkOrders'),rows=$('#linkedWoRows');if(!box||!rows)return;
  const st=doc?.managementDecision?.status||doc?.status||'';const ok=doc&&['Finalized','Manager Approved','Approved'].includes(st);
- box.hidden=!ok;if(!ok)return;
+ box.hidden=!ok;if(!ok){paintNextStep(null);return}
  const req=++woRequest,id=doc.id;
  try{const r=await fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('');const d=await r.json();
   if(req!==woRequest||doc?.id!==id)return;
@@ -183,12 +183,38 @@ async function refreshWorkOrders(){
   // 1C68: the work order is made when the quotation is approved — the button opens it instead of making a second one
   const live=mine.find(o=>o.status!=='Cancelled'),cb=$('#createWorkOrder');
   if(cb){cb.dataset.openWo=live?live.id:'';cb.textContent=live?`Open work order ${live.woNo}`:'Create work order'}
+  paintNextStep({live,any:mine.length});
   rows.innerHTML=mine.length?mine.map(o=>`<div class="qx-invoice-row"><div class="qx-invoice-id"><strong>${esc(o.woNo)}${o.revision?' R'+o.revision:''}</strong><span>${esc(o.supplier||'')}</span></div>
    <div class="qx-invoice-progress"><span class="qx-invoice-chip ${o.status==='Issued'?'qx-invoice-approved':''}">${esc(o.status)}</span><small>${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</small></div>
    <a class="qx-invoice-link" href="index.html#workorder" data-open-wo="${esc(o.id)}">Open</a></div>`).join('')
    :'<p class="qx-invoice-empty">No work order yet — it is made when the job is approved; “Create work order” makes one for the '+(doc.selectedSupplierId?'winning supplier':'supplier you choose')+'.</p>';
- }catch(_){if(req===woRequest)rows.innerHTML='<p class="qx-invoice-empty">Work orders are not available.</p>'}
+ }catch(_){if(req===woRequest){rows.innerHTML='<p class="qx-invoice-empty">Work orders are not available.</p>';paintNextStep(null)}}
 }
+/* 1C75 · after the approval the job's next step is its work order: a bar under the job's title (where it has got to,
+   and the one button to it) and the fifth step of the job's workflow — the job → work order path in one place */
+function paintNextStep(w){
+ const bar=$('#qxNext'),step=$('#wfWorkOrder');
+ if(step){const sm=step.querySelector('small');step.disabled=!w;step.classList.toggle('workflow-complete',!!(w&&w.live&&w.live.status==='Issued'&&w.live.signed));
+  step.dataset.openWo=w&&w.live?w.live.id:'';
+  if(sm)sm.textContent=!w?'':w.live?`${w.live.woNo} · ${w.live.status==='Issued'?(w.live.signed?'signed':'issued'):w.live.status.toLowerCase()}`:'not made yet';
+  step.title=!w?'After the approval: the order to the chosen supplier':w.live?`Open work order ${w.live.woNo}`:'Make the work order'}
+ if(!bar)return;
+ if(!w){bar.hidden=true;bar.innerHTML='';return}
+ const o=w.live;const can=!$('#createWorkOrder')||!$('#createWorkOrder').disabled;
+ const [state,what]=!o?['not made yet',`No work order for this job yet${w.any?' (the last one was cancelled)':''} — make the order to ${esc(doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'the chosen supplier')}.`]
+  :o.status==='Draft'?['draft',`Made from this job when it was approved — check it, then issue it.`]
+  :o.signed?['signed',`Issued and signed by the supplier — ready for the delivery.`]
+  :['issued',`Issued — print it, have the supplier sign it, then attach the signed copy.`];
+ bar.hidden=false;bar.dataset.state=o?(o.signed?'signed':o.status.toLowerCase()):'none';
+ bar.innerHTML=`<span class="qx-next-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"/></svg></span>
+  <div class="qx-next-txt"><small>Next step · work order</small><b>${o?esc(o.woNo)+(o.revision?' R'+o.revision:''):'Work order'} <em class="st-${esc(bar.dataset.state)}">${esc(state)}</em>${o?` <span>${esc(o.supplier||'')} · ${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`:''}</b><p>${what}</p></div>
+  ${can||o?`<button type="button" class="primary qx-next-go" data-next-wo="${o?esc(o.id):''}">${o?'Open work order':'Create work order'} <span aria-hidden="true">→</span></button>`:''}`}
+$('#qxNext')?.addEventListener('click',e=>{const b=e.target.closest('[data-next-wo]');if(!b)return;const id=b.dataset.nextWo;
+ if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder');return}
+ $('#createWorkOrder')?.click()});
+$('#wfWorkOrder')?.addEventListener('click',()=>{const id=$('#wfWorkOrder').dataset.openWo;
+ if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder');return}
+ const t=$('#linkedWorkOrders');if(t&&!t.hidden)t.scrollIntoView({behavior:'smooth',block:'center'})});
 function woNav(msg){if(window.parent!==window&&window.frameElement?.id==='quotationFrame'){window.parent.postMessage({type:'BM_WORKORDER_NAV',...msg},location.origin);return true}return false}
 $('#createWorkOrder')?.addEventListener('click',async()=>{if(!doc)return;
  const ex=$('#createWorkOrder').dataset.openWo;if(ex){if(!woNav({openWo:ex}))location.assign('index.html#workorder');return}
@@ -279,8 +305,8 @@ function renderUnderstood(){let el=document.getElementById('libraryUnderstood');
   (LIB_SEARCH.fallback?'':q.parts.map((p,k)=>`<span class="lib-u-chip ${p.kind}"><em>${KIND[p.kind]}</em>${esc(p.label)}<button type="button" data-part="${k}" aria-label="Remove ${esc(KIND[p.kind])}: ${esc(p.label)}" title="Remove from the search">×</button></span>`).join(''))+
   (q.route&&q.route.from&&q.route.to&&(LIB_SEARCH.reverse||LIB_SEARCH.both)?`<button type="button" class="lib-u-both" data-both aria-pressed="${LIB_SEARCH.both}">${LIB_SEARCH.both?'✓ Both ways':`+ ${LIB_SEARCH.reverse} the other way (${esc((q.parts.find(x=>x.kind==='route')||{label:''}).label.split(' → ').reverse().join(' → '))})`}</button>`:'')+
   ((q.ignored||[]).length?`<span class="lib-u-ign" title="No job has these words, so they were left out">Left out: <b>${esc(q.ignored.join(', '))}</b></span>`:'')}   // 1C71
-// 1C61: the list can be sorted (remembered): last updated (as before), Q-number, project or customer
-const LIB_SORTS=[['updated','Last updated'],['qno','Q-number (newest)'],['project','Project A–Z'],['customer','Customer A–Z']];
+// 1C61: the list can be sorted (remembered): last updated (as before), job number, project or customer
+const LIB_SORTS=[['updated','Last updated'],['qno','Job no. (newest)'],['project','Project A–Z'],['customer','Customer A–Z']];
 let LIB_SORT=(()=>{try{const v=localStorage.getItem('bm_q_sort');return LIB_SORTS.some(x=>x[0]===v)?v:'updated'}catch(_){return 'updated'}})();
 function librarySorted(list){if(LIB_SORT==='updated')return list;const num=x=>parseInt(String(x.quotationNumber||'').replace(/\D+/g,''),10)||0,txt=v=>String(v||'').toLowerCase();
  const by={qno:(a,b)=>num(b)-num(a),project:(a,b)=>txt(a.project).localeCompare(txt(b.project))||num(b)-num(a),customer:(a,b)=>txt(a.customer).localeCompare(txt(b.customer))||num(b)-num(a)}[LIB_SORT];
@@ -394,7 +420,8 @@ $('#quotationList').innerHTML=results.map(x=>{
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled job')}">${esc(x.project||'Untitled job')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>'+libChips(x,null);const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`+libChips(x,info)})()}</td>
  <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${esc(x.destination||'No destination yet')}</small></td>
  <td class="quotation-numeric">${suppliers}</td>
- <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>`<span class="quotation-status status-wo" title="Work order ${esc(o.woNo)} · ${esc(o.status)} · ${esc(o.supplier||'')}">${esc(o.woNo)}</span>`).join('')}</div></td>
+ <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>{const w=o.status==='Issued'?(o.signed?'signed':'issued'):String(o.status||'').toLowerCase();   // 1C75: where its work order has got to — a click opens it
+  return `<span role="button" tabindex="0" class="quotation-status status-wo wo-${esc(w)}" data-wo-chip="${esc(o.id)}" title="Open work order ${esc(o.woNo)} · ${esc(o.status)}${o.signed?' · signed':''} · ${esc(o.supplier||'')}">${esc(o.woNo)}<small>${esc(w)}</small></span>`}).join('')}</div></td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
  <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled job')}">Open / Edit</button><button type="button" class="qa-icon" data-copy="${esc(x.id)}" title="Duplicate" aria-label="Duplicate ${esc(x.project||'Untitled job')}">${QA_ICON.copy}<span class="qa-l">Duplicate</span></button><button type="button" class="danger qa-icon" data-del="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.project||'Untitled job')}" hidden>${QA_ICON.del}<span class="qa-l">Delete</span></button></div></td>
@@ -440,7 +467,7 @@ function syncProjectInputs(meta){
 function supplementMp0815Header(d){
  // Fill only independently documented blank header fields for the user's existing Q-02.
  // Never change any fee, supplier bid, workflow status, or nonblank user-entered field.
- if(d?.quotationNumber!=='Q-02'||String(d?.meta?.project||'').trim().toUpperCase()!=='MP0815'||['Finalized','Approved'].includes(d.managementDecision?.status))return false;
+ if(!['Q-02','J-02'].includes(d?.quotationNumber)||String(d?.meta?.project||'').trim().toUpperCase()!=='MP0815'||['Finalized','Approved'].includes(d.managementDecision?.status))return false;
  let updated=false;
  const known={date:'2026-09-03',customer:'RETUS POM SIBU',destination:'RETUS POM SIBU',term:'DOOR TO DOOR',requestedBy:'DVEN',cbm:'407.630',weight:'163188',cargo:'Door-to-door shipment to RETUS POM SIBU. Equipment is supplier-specific; refer to the equipment plans below.',notes:'Original MP0815 source (03/09/2026), pages 1–3. Aftersales shipping budget: RM250,000.00. Proposed / Approved signature fields on source are blank; final approval must follow the application workflow.'};
  for(const [key,value] of Object.entries(known))if(d.meta.enteredProjectText?.[key]!==true&&!String(d.meta?.[key]??'').trim()){d.meta[key]=value;updated=true;}
@@ -1061,7 +1088,8 @@ async function workflowAction(action){
   // 1C68: approving made its work order (a Draft) — say so, with the way to it
   const wm=result.workOrder&&result.workOrder.made;
   if(wm){try{refreshWorkOrders()}catch(_){}
-   setTimeout(()=>toast(`Work order ${wm.woNo} made from this job (Draft) — check it, then issue it. It is under “Work orders” below.`),1600)}
+   setTimeout(()=>toast(`Work order ${wm.woNo} made from this job (Draft) — “Open work order” at the top takes you to it.`),1600);
+   setTimeout(()=>{try{const b=$('#qxNext');if(b&&!b.hidden){b.scrollIntoView({behavior:'smooth',block:'center'});b.classList.add('flash');setTimeout(()=>b.classList.remove('flash'),2400)}}catch(_){}},900)}
   const told=result.notified&&(result.notified.recipients||[]).length&&(result.notified.mail||result.notified.mailto);
   // When a reviewer address is present, request an Outlook draft after the internal handoff — only when the server
   // could not e-mail anyone itself. The user must still press Send in Outlook; do not mark an email as delivered.
@@ -1332,7 +1360,11 @@ $('#importLegacy').onclick=async()=>{if(!oldSheets||!online)return;if(!confirm(`
  let imported=0;try{for(const sh of oldSheets){const fresh=docFactory();fresh.meta={...fresh.meta,...(sh.meta||{}),cargo:sh.meta?.equipment||sh.meta?.cargo||''};const originalSuppliers=Array.isArray(sh.suppliers)?sh.suppliers.slice(0,MAX_SUPPLIERS):[];if(originalSuppliers.length<2)continue;
  fresh.suppliers=originalSuppliers.map(s=>({id:uuid(),name:s.name||'',tax:String(s.tax||0),discount:String(s.discount||0)}));const sid=new Map(originalSuppliers.map((s,i)=>[s.id,fresh.suppliers[i].id]));const grouped=new Map();for(const r of sh.rows||[]){const name=String(r.group||'Other charges');if(!grouped.has(name))grouped.set(name,sectionFactory(name));const row=rowFactory(r.description||r.name||'');Object.assign(row,{explanation:r.explanation||'',tonnage:r.tonnage||'',lengthFt:r.lengthFt||'',container:r.spec||'',measurement:r.spec||''});for(const [oldId,bid] of Object.entries(r.bids||{}))if(sid.has(oldId))row.bids[sid.get(oldId)]={...bid};grouped.get(name).rows.push(row)}fresh.sections=[...grouped.values()];await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fresh)});imported++;}toast(`${imported} old sheets imported. Original V58 drafts remain in browser.`);loadLibrary()}catch(e){toast(`Imported ${imported} before error: ${e.message}`);loadLibrary()}};
 
-$('#quotationList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.open||b.dataset.copy||b.dataset.del;if(!id)return;
+$('#quotationList').addEventListener('keydown',e=>{const wc=e.target.closest&&e.target.closest('[data-wo-chip]');if(wc&&(e.key==='Enter'||e.key===' ')){e.preventDefault();wc.click()}});
+$('#quotationList').onclick=async e=>{const wc=e.target.closest('[data-wo-chip]');   // 1C75: a job's work order — opened from the list
+ if(wc){e.stopPropagation();if(!woNav({openWo:wc.dataset.woChip}))location.assign('index.html#workorder');return}
+ const b=e.target.closest('button');if(!b)return;
+ const id=b.dataset.open||b.dataset.copy||b.dataset.del;if(!id)return;
  if(b.dataset.open)return openById(id);
  if(b.dataset.copy){
   // V163A: copied on the server in one request, then opened for editing straight away.
@@ -1765,16 +1797,16 @@ function focusNewestFeeRate(){
 }
 installCommandPalette($('#sectionQuickCommand'),sectionPaletteChoices,(value)=>{addSectionQuick(value);});
 installCommandPalette($('#feeQuickCommand'),feePaletteChoices,(value,jump)=>{const lastFeeId=()=>[...(doc?.sections||[])].flatMap(s=>s.rows).length;const before=lastFeeId();if(addFeeQuickCommand(value)&&jump&&lastFeeId()>before)setTimeout(focusNewestFeeRate,0);});
-// Q-number: any number of digits (Q-7, Q-1234, Q-1000000). Unique, saved by the server.
+// Job number: any number of digits (J-7, J-1234, J-1000000 — 1C75: J- on screen, Q- in the database). Unique, saved by the server.
 (function quoteNumberEditor(){
  const input=$('#quoteNumberInput'),label=$('#editorQuoteNumber');if(!input||!label)return;
- const sync=()=>{if(document.activeElement!==input)input.value=/^Q-\d+$/.test(label.textContent.trim())?label.textContent.trim():'';};
+ const sync=()=>{if(document.activeElement!==input)input.value=/^[JQ]-\d+$/.test(label.textContent.trim())?label.textContent.trim():'';};
  new MutationObserver(sync).observe(label,{childList:true,characterData:true,subtree:true});sync();
  const apply=async()=>{
   if(!doc)return;
-  let v=input.value.replace(/\s+/g,'').toUpperCase();if(/^\d+$/.test(v))v='Q-'+v;else if(/^Q\d+$/.test(v))v='Q-'+v.slice(1);
+  let v=input.value.replace(/\s+/g,'').toUpperCase();if(/^\d+$/.test(v))v='J-'+v;else if(/^[JQ]-?\d+$/.test(v))v='J-'+v.replace(/^[JQ]-?/,'');
   if(v===(doc.quotationNumber||'')){input.value=v;return;}
-  if(!/^Q-\d{1,15}$/.test(v)||/^Q-0+$/.test(v)){toast('Q-number must be Q- followed by 1–15 digits, e.g. Q-1234 or Q-1000000');input.focus();return;}
+  if(!/^J-\d{1,15}$/.test(v)||/^J-0+$/.test(v)){toast('The job number is J- followed by 1–15 digits, e.g. J-1234 or J-1000000');input.focus();return;}
   if(isFinalLocked&&isFinalLocked()){toast('This job is approved & locked');sync();return;}
   doc.requestedQuotationNumber=v;changed();const ok=await save();delete doc.requestedQuotationNumber;
   if(ok){toast('Job number set to '+(doc.quotationNumber||v));sync();}
@@ -2730,7 +2762,7 @@ function qtRender(){
  const picked=QT.eq.size+QT.sup.size;
  body.innerHTML=`<div class="qt-reuse">
   <aside class="qt-filters${QT.fopen?' open':''}">
-   <label class="qt-search"><span>Search</span><input id="qtSearch" type="search" value="${esc(QT.q)}" placeholder="Q-no., project, destination, fee…" autocomplete="off"></label>
+   <label class="qt-search"><span>Search</span><input id="qtSearch" type="search" value="${esc(QT.q)}" placeholder="Job no., project, destination, fee…" autocomplete="off"></label>
    <button type="button" class="qt-ftoggle" data-qt-ftoggle aria-expanded="${!!QT.fopen}">${QT.fopen?'Hide filters':'Equipment &amp; supplier filters'}${picked?` <b>${picked}</b>`:''}<span aria-hidden="true">${QT.fopen?'▴':'▾'}</span></button>
    ${picked?`<div class="qt-picked"><span>${picked} filter${picked===1?'':'s'}</span>${[...QT.eq].map(t=>`<button type="button" class="qt-pill" data-qt-eq="${esc(t)}" title="Remove">${esc(t)} ✕</button>`).join('')}${[...QT.sup].map(k=>`<button type="button" class="qt-pill" data-qt-sup="${esc(k)}" title="Remove">${esc(ix.suppliers.find(x=>x.key===k)?.label||k)} ✕</button>`).join('')}<button type="button" class="qt-link" data-qt-clear="all">Clear all</button></div>`:''}
    <div class="qt-group"><div class="qt-group-head"><strong>Equipment / mode</strong>${QT.eq.size?'<button type="button" class="qt-link" data-qt-clear="eq">Clear</button>':''}</div>${qtEqHtml(ix.equipment)}</div>
@@ -4321,7 +4353,10 @@ if(window.BMPlaces){try{
 }catch(err){console.warn('places unavailable',err)}}
 window.BM_QUOTE_TEST={addFee,price,tot,docFactory,sectionFactory,rowFactory,get:()=>doc,types:CATS,historyMonthly,historyChart,buildFromTemplate,qtOpen,qaOpen,qaApply,qaLikeForLike,QA};
 loadLibrary();
-addEventListener('hashchange',()=>{const m=/^#quote=([a-f0-9-]{36})$/i.exec(location.hash);if(m&&doc?.id!==m[1])openById(m[1]).catch(()=>{});});   // V1C·20: the Approvals bell while this page is open
+addEventListener('hashchange',()=>{const m=/^#quote=([a-f0-9-]{36})$/i.exec(location.hash);if(m&&doc?.id!==m[1])openById(m[1]).catch(()=>{});});
+// 1C75: back from its work order (issued, signed …) to the job that is open already — where the work order has got to is read again
+addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='BM_QUOTE_SHOWN')return;
+ if(doc&&doc.id===e.data.id&&!$('#quoteEditor').hidden){try{refreshWorkOrders()}catch(_){}}});   // V1C·20: the Approvals bell while this page is open
 const returnQuote=/^#quote=([a-f0-9-]{36})$/i.exec(location.hash);
 if(returnQuote)openById(returnQuote[1]).then(()=>{
  if(doc?.id===returnQuote[1])$('#approvalPanel').scrollIntoView({block:'start',behavior:'instant'});
