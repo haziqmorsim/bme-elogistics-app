@@ -57,7 +57,7 @@ check('… Per km and By distance: per km against this job and against the typic
       and 'typ:M.fit&&p.km>0?M.fit.at(p.km)/p.km:null' in ja and "cmpCell('vs the fair price',h.v,h.fair,'')" in ja)
 check('the chart gets the room: slim figures, the hint in the Details heading, a floor for the chart card (≥ 200 px chart; 150 on a short window)',
       'html body .ja .ja-body{grid-template-rows:minmax(400px,1fr) auto}' in css and 'html body .ja .ja-body.sel{grid-template-rows:minmax(330px,1fr) auto}' in css
-      and "const DHINT='';" in ja and '<b>click a point on the chart or a price in the table</b>' in ja)
+      and "const DHINT='';" in ja and '<b>click a point or a price</b>' in ja)
 check('… a hint until a price is clicked; Esc closes the details first; the keys stay on the chart when it is drawn again',
       'const DHINT=' in ja and "if(popOf()){closePop(document.querySelector('#jaPage .ja-plot[data-plot]'));return}" in ja
       and "if(had)box.querySelector('svg')?.focus({preventScroll:true})" in ja)
@@ -94,10 +94,10 @@ check('the Jobs overview writes no money (no "RM …" in the line, the table vie
       'RM ${money' not in jd and 'Approved RM' not in jd.split("data-jd-chart=\"value\"")[0] and 'id="libraryCount" hidden' in read('web/quotation_workbench.html'))
 check('Analysis shows a job as J-74 (stored Q-74) in Details and on "Open J-74", over time and per km alike',
       "const jref=r=>String(r||'').trim().replace(/^Q-(\\d+)$/i,'J-$1');" in ja and "ref:jref(p.ref)" in ja and "?jref(x.invoice):''" in ja)
-check('the legend keeps to the marks (the suppliers are the chips above it)', 'legendHtml([],false)' in ja)
+check('the key under the chart: the suppliers\' chips, then the marks (1C77: the chips moved down from the filters)', 'keyRow(chips,S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false,true)' in ja)
 
 # ── fresh files, English ─────────────────────────────────────────────────────────────────────────────────────────
-check('the changed files load fresh (1C76)', 'job_analysis.js?v=1C76' in qhtml and 'job_analysis.css?v=1C76' in qhtml and 'quotation_workbench.html?v=1C76' in idx and 'job_dashboard.js?v=1C76' in qhtml)
+check('the changed files load fresh (1C76 or later)', re.search(r'job_analysis\.js\?v=1C(7[6-9]|[89]\d)\b', qhtml) and re.search(r'job_analysis\.css\?v=1C(7[6-9]|[89]\d)\b', qhtml) and re.search(r'quotation_workbench\.html\?v=1C(7[6-9]|[89]\d)\b', idx) and re.search(r'job_dashboard\.js\?v=1C(7[6-9]|[89]\d)\b', qhtml))
 check('English only', not re.search(r'[㐀-鿿豈-﫿]', ja + css))
-check('the header names 1C76', ja.startswith('/* BoilerMech 1C76'))
+check('the header names 1C76 or later', re.match(r'/\* BoilerMech 1C(7[6-9]|[89]\d)', ja))
 print('%d checks passed' % passed)

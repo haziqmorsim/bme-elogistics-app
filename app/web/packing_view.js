@@ -12,14 +12,16 @@ root.innerHTML='<div id="pkApp" class="pk-app"></div>';
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#packingView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-packing-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C17';let loading=null;
+const V='1C77';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
   const l=document.createElement('link');l.rel='stylesheet';l.href='packing_page.css?v='+V;document.head.append(l);
   // V1C·5: the 3D packing page needs its fit engine, viewer and board; they run in this order, the page last
-  const files=[...(window.BM3D?[]:['bm3d.js']),'packing_fit.js','packing_shapes.js','packing_3d.js','packing_board.js','packing_page.js'];
-  files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+'?v='+V;s.async=false;
+  // 1C77: the Photos tab (its own version token: the page's files keep theirs)
+  const p=document.createElement('link');p.rel='stylesheet';p.href='packing_photos.css?v=1C78';document.head.append(p);
+  const files=[...(window.BM3D?[]:['bm3d.js']),'packing_fit.js','packing_shapes.js','packing_3d.js','packing_board.js','packing_photos.js?v=1C78','packing_page.js'];
+  files.forEach((f,i)=>{const s=document.createElement('script');s.src=f.includes('?')?f:f+'?v='+V;s.async=false;
    if(i===files.length-1){s.onload=()=>{try{window.BMPackingPage.mount($('pkApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>reject(new Error('Packing list page could not load'));}
    document.body.append(s);});
  });

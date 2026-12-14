@@ -46,6 +46,7 @@
  }
 
  const iconMap={
+   lorry:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15.5V8.5c0-.6.4-1 1-1h10c.6 0 1 .4 1 1v7"></path><path d="M14 10.5h3.6l2.9 3.2v1.8"></path><circle cx="6" cy="17" r="1.6"></circle><circle cx="17" cy="17" r="1.6"></circle><path d="M5.5 11h5M5.5 13.2h3"></path></svg>`,   // 1C77: Lorry Quotes
    delivery:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 15.5V7.5c0-.6.4-1 1-1h9c.6 0 1 .4 1 1v8"></path><path d="M13.5 10h3.4l2.6 3v2.5"></path><circle cx="6.5" cy="17" r="1.6"></circle><circle cx="16.5" cy="17" r="1.6"></circle><path d="M5.5 11.5l1.6 1.6 3-3"></path></svg>`,
    workorder:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"></path><path d="M3.5 8.5 6 11"></path></svg>`,
    request:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V7.8c0-.7.6-1.3 1.3-1.3h9.4c.7 0 1.3.6 1.3 1.3v8.7"></path><path d="M15 10h3.2l2.8 3.3v3.2h-6"></path><circle cx="7" cy="17.5" r="1.8"></circle><circle cx="17" cy="17.5" r="1.8"></circle><path d="M6.5 10.5h5M6.5 13h3"></path></svg>`,
@@ -133,15 +134,15 @@
  const menuGroups=[
   // 1C54: Supplier Quotes is opened from Request → Quote records (one place for supplier rates)
   // 1C55: Excel Import Center back under DATA & ANALYSIS (it brings data in)
-  {id:'workspace',name:'WORKSPACE',items:['quotation','request','verification','supplier','workorder','delivery','packing','journey'],hint:'Daily operations'},
+  {id:'workspace',name:'WORKSPACE',items:['quotation','request','verification','supplier','workorder','delivery','lorry','packing','journey'],hint:'Daily operations'},
   {id:'data',name:'DATA & ANALYSIS',items:['insights','table','invoice','land'],hint:'Costs and evidence'},
   {id:'admin',name:'TOOLS & ADMIN',items:['manage','master'],hint:'Configuration'},
   {id:'other',name:'MORE',items:[],hint:'Additional pages'}
  ];
  // 1C59: two families of pages under a heading of their own, drawn as a small tree (open menu, computer):
  //   Procurement › Quotation, AI Verification, Request   ·   Shipping › Work Orders, Packing List, Deliveries
- const navTree={quote:['quotation','verification','request'],wo:['workorder','packing','delivery']};   // Supplier Quotes opens from Request
- const subNames={quote:'Procurement',wo:'Shipping'},subHints={quote:'Jobs, AI Verification, Request',wo:'Work Orders, Packing List, Deliveries'};
+ const navTree={quote:['quotation','verification','request'],wo:['workorder','packing','delivery','lorry']};   // Supplier Quotes opens from Request
+ const subNames={quote:'Procurement',wo:'Shipping'},subHints={quote:'Jobs, AI Verification, Request',wo:'Work Orders, Packing List, Deliveries, Lorry Quotes'};
  const subSvg={quote:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.4 6.4a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.6"/></svg>',
   wo:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9M7.5 5.2l9 4.6"/></svg>'};
  const subKey='bm_nav_subs_v1';let subPrefs={quote:true,wo:true};
@@ -242,7 +243,7 @@
   }
   const active=nav.querySelector('.viewtab.active[data-view]');
   const name=active?.dataset.view||'journey';
-  const labels={journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Jobs',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List',request:'Request · Trips',workorder:'Work Orders',delivery:'Deliveries'};
+  const labels={lorry:'Lorry Quotes',journey:'Journey',insights:'Insights',table:'Data Table',quotation:'Jobs',verification:'AI Verification',invoice:'Invoice Intelligence',manage:'Manage Fees',assistant:'Ask AI',master:'Master List',supplier:'Supplier Quotes',land:'Excel Import Center',packing:'Packing List',request:'Request · Trips',workorder:'Work Orders',delivery:'Deliveries'};
   if(pageIndicator){
     pageIndicator.textContent=labels[name]||name;
     pageIndicator.dataset.view=name;
@@ -277,7 +278,7 @@
  });
  // V81: Never offer modules denied by the authoritative backend session.
  // This is navigation hygiene, not a replacement for server-side access checks.
- const permissionModules={request:'quotation',workorder:'quotation',delivery:'quotation',packing:'quotation',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
+ const permissionModules={lorry:'quotation',request:'quotation',workorder:'quotation',delivery:'quotation',packing:'quotation',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
  let grantedViews=null;
  let lastUser=null;
  // V136A: a tab added after the permission check (e.g. Excel Import Center) is judged from the

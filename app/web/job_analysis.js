@@ -1,4 +1,4 @@
-/* BoilerMech 1C76 — Job › Analysis (the page drawn on the whiteboard: "Analysis of quote — unit economics").
+/* BoilerMech 1C77 — Job › Analysis (the page drawn on the whiteboard: "Analysis of quote — unit economics").
 
    One view, nothing to scroll (1C76): the table on the left, the chart top right, the Details under it (the price you
    click, and every supplier's table) — the table tightens itself to fit, the chart takes the room left; below 1100 px
@@ -71,7 +71,7 @@ const fitWords=f=>f.kind==='line'?`drawn through ${f.n} trip${f.n===1?'':'s'}`:f
 window.BMJobAnalysisInstall=function(api){
 const esc=api.esc,MONEY=api.MONEY;
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(_){return d}};
-const S={open:false,mode:'unit',qty:2,group:ls('bm_ja_group','job')==='kind'?'kind':'job',kindMap:new Map(),kindBusy:false,kindErr:false,period:['3','6','12','24','all'].includes(ls('bm_ja_period','12'))?ls('bm_ja_period','12'):'12',view:['km','dist'].includes(ls('bm_ja_view','time'))?ls('bm_ja_view','time'):'time',
+const S={open:false,edit:false,dirty:false,mode:'unit',qty:2,group:ls('bm_ja_group','job')==='kind'?'kind':'job',kindMap:new Map(),kindBusy:false,kindErr:false,period:['3','6','12','24','all'].includes(ls('bm_ja_period','12'))?ls('bm_ja_period','12'):'12',view:['km','dist'].includes(ls('bm_ja_view','time'))?ls('bm_ja_view','time'):'time',
   kind:['both','quote','inv'].includes(ls('bm_ja_kind','both'))?ls('bm_ja_kind','both'):'both',sel:null,
   show:{now:true},any:false,row:null,hide:new Set(),others:false,kmOthers:true,cache:new Map(),seq:0,table:false,wasFull:false,data:null,err:'',
   kmCache:new Map(),kmData:null,kmErr:'',kmSeq:0,ticking:new Set()};
@@ -153,7 +153,15 @@ function shell(){let el=document.getElementById('jaPage');if(el)return el;
   el.addEventListener('click',onClick);el.addEventListener('input',onInput);el.addEventListener('change',onInput);
   el.addEventListener('pointerover',e=>{const t=e.target.closest&&e.target.closest('[data-k]');if(t&&!t.closest('svg'))focusK(t.dataset.k)});
   el.addEventListener('pointerout',e=>{const t=e.target.closest&&e.target.closest('[data-k]');if(t&&!t.closest('svg')&&!t.contains(e.relatedTarget))focusK('')});
-  el.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();const box=plotOfPop(el.querySelector('.ja-pop'));if(box&&closePop(box)){box.querySelector('svg')?.focus({preventScroll:true});return}close();return}
+  el.addEventListener('focusin',e=>{const t=e.target;if(t.matches&&t.matches('[data-ja-rate]')){if(t.dataset.was==null)t.dataset.was=t.value;if(t.dataset.row!==S.row)pick(t.dataset.row)}});
+  el.addEventListener('focusout',e=>{const t=e.target;if(t.matches&&t.matches('[data-ja-rate]')&&t.isConnected)delete t.dataset.was});
+  el.addEventListener('keydown',e=>{const t=e.target;
+    if(t.matches&&t.matches('[data-ja-rate]')){   // 1C77: Enter / Shift+Enter down and up the supplier's column, Esc puts back what was there
+      if(e.key==='Enter'){e.preventDefault();moveIn(t,e.shiftKey?-1:1);return}
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();moveIn(t,e.key==='ArrowDown'?1:-1);return}
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(t.value!==(t.dataset.was??t.value)){t.value=t.dataset.was;typed(t)}else t.blur();return}
+      return}
+    if(e.key==='Escape'){e.preventDefault();const box=plotOfPop(el.querySelector('.ja-pop'));if(box&&closePop(box)){box.querySelector('svg')?.focus({preventScroll:true});return}close();return}
     if(e.target.closest&&e.target.closest('button'))return;
     const tr=e.target.closest&&e.target.closest('tr[data-ja-row]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(tr.dataset.jaRow)}
     if(tr&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const all=[...el.querySelectorAll('tr[data-ja-row]')];const i=all.indexOf(tr)+(e.key==='ArrowDown'?1:-1);if(all[i]){all[i].focus();pick(all[i].dataset.jaRow)}}});
@@ -164,7 +172,8 @@ function open(rowId){const d=doc();if(!d)return;const el=shell();
   const first=rowsAll().find(x=>priced(x.r));
   S.row=rowId||S.row&&rowsAll().some(x=>x.r.id===S.row)&&S.row||first?.r.id||rowsAll()[0]?.r.id||null;
   paint();ensure();setTimeout(()=>el.querySelector('.ja-back')?.focus(),30)}
-function close(){const el=document.getElementById('jaPage');if(!el||el.hidden)return;el.hidden=true;S.open=false;document.body.classList.remove('ja-open');if(!S.wasFull)api.hostFull(false);
+function close(){const el=document.getElementById('jaPage');if(!el||el.hidden)return;el.hidden=true;S.open=false;S.edit=false;document.body.classList.remove('ja-open');if(!S.wasFull)api.hostFull(false);
+  if(S.dirty){S.dirty=false;try{api.edited&&api.edited()}catch(_){}}   // 1C77: the worksheet shows what was typed here
   document.getElementById('jaOpenBtn')?.focus()}
 function pick(id){if(!id||id===S.row)return;S.row=id;S.hide.clear();S.sel=null;paintLeftSel();paintRight();ensure()}
 /** read what the chart on show needs (the other one is read when it is switched to) */
@@ -192,8 +201,31 @@ function fitLayout(){const host=document.querySelector('#jaPage .ja-left');if(!h
   const wide=()=>t.offsetWidth>w.clientWidth+1,tall=()=>t.offsetHeight>w.clientHeight+1;
   if(wide()||tall())host.classList.add('c1');if(wide())host.classList.add('c2');if(tall())host.classList.add('over')}
 
+/* ── 1C77 · typing the rates in Analysis: the same change as typing in the worksheet (api.setBid — saved the same way),
+   and the table, the chart and the details follow while you type. Only the rate is typed here (QTY, UOM and Ex rate stay
+   in the worksheet); a locked job, or a reader without Quotation Edit, has no "Edit prices". ── */
+const canEdit=()=>{try{return !!(api.canEdit&&api.setBid&&api.canEdit())}catch(_){return false}};
+function editCell(r,s,c,lo,hi){const b=r.bids?.[s.id]||{};const rate=String(b.rate??'');
+  const v=c.kind==='price'?shown(c):null;const low=v!=null&&lo!=null&&Math.abs(v-lo)<0.005&&hi-lo>0.005;
+  const q=num(b.qty);const qty=q&&q>0?q:1;const u=String(b.uom||'').trim().toUpperCase();
+  const sub=c.kind==='price'?(S.mode==='unit'&&qty!==1?`÷ ${fmtQty(qty)} ${esc(u)} = ${MONEY(c.unit)}`:`× ${fmtQty(qty)} ${esc(u)}`):b.notApplicable?'N/A':'';
+  return `<td class="ja-c edit${low?' low':''}${c.kind==='price'?'':' empty'}"><input class="ja-in" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" title="${esc(sub.replace(/&[a-z]+;/g,''))}" data-ja-rate data-row="${esc(r.id)}" data-sid="${esc(s.id)}" value="${esc(rate)}" placeholder="${b.notApplicable?'N/A':'—'}" aria-label="${esc(`Rate of ${feeName(r)} for ${s.name}`)}">${sub?`<small>${sub}</small>`:''}</td>`}
+let liveT=0;
+/** after a rate is typed: the table (the caret stays where it was), then the chart and the details of that fee */
+function leftKeep(){const a=document.activeElement;
+  const at=a&&a.matches&&a.matches('[data-ja-rate]')?{r:a.dataset.row,s:a.dataset.sid,p:a.selectionStart,q:a.selectionEnd,was:a.dataset.was,bad:a.classList.contains('bad'),v:a.value}:null;
+  paintLeft();
+  if(at){const i=document.querySelector(`#jaPage [data-ja-rate][data-row="${CSS.escape(at.r)}"][data-sid="${CSS.escape(at.s)}"]`);
+    if(i){if(at.bad){i.value=at.v;i.classList.add('bad')}if(at.was!=null)i.dataset.was=at.was;i.focus({preventScroll:true});try{i.setSelectionRange(at.p,at.q)}catch(_){}}}}
+function live(rid){clearTimeout(liveT);liveT=setTimeout(()=>{if(!S.open)return;leftKeep();if(rid===S.row)paintRight()},160)}
+function typed(t){const ok=!String(t.value).trim()||num(t.value)!=null;t.classList.toggle('bad',!ok);t.setAttribute('aria-invalid',String(!ok));
+  if(!ok)return;if(api.setBid(t.dataset.row,t.dataset.sid,'rate',t.value.trim())){S.dirty=true;live(t.dataset.row)}}
+function moveIn(t,d){const all=[...document.querySelectorAll(`#jaPage [data-ja-rate][data-sid="${CSS.escape(t.dataset.sid)}"]`)];const n=all[all.indexOf(t)+d];
+  if(n){n.focus();n.select()}}
+
 /* ── left: the worksheet as unit economics, with the ticks ── */
 function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!host)return;const list=sups().filter((s,i)=>i<6);
+  const can=canEdit();if(!can)S.edit=false;const ed=S.edit;
   const keep=host.querySelector('.ja-scroll')?.scrollTop||0;
   const modeWord=S.mode==='unit'?'per 1 unit':S.mode==='qty'?`for ${S.qty} unit${S.qty==1?'':'s'}`:'as quoted';
   const cols=tickCols();const tk=cols.length>0;const span=list.length+1+(tk?1:0);
@@ -203,10 +235,11 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
     for(const r of sec.rows){n++;const cells=list.map(s=>cell(r,s));const pr=cells.filter(c=>c.kind==='price');
       const vals=pr.map(shown);const lo=vals.length>1?Math.min(...vals):null,hi=vals.length>1?Math.max(...vals):null;
       const uoms=[...new Set(pr.map(c=>c.uom).filter(Boolean))];const mixed=uoms.length>1;
-      body+=`<tr data-ja-row="${esc(r.id)}" tabindex="0" class="${S.row===r.id?'on':''}" aria-selected="${S.row===r.id}">
+      body+=`<tr data-ja-row="${esc(r.id)}" tabindex="${ed?'-1':'0'}" class="${S.row===r.id?'on':''}" aria-selected="${S.row===r.id}">
        ${tk?`<td class="ja-tk n${cols.length}">${tickCell(r,cols)}</td>`:''}
        <th scope="row"><span class="ja-no">${n}</span><b>${esc(feeName(r))}</b>${mixed?`<small class="ja-warn" title="The suppliers quote this fee in different units (${esc(uoms.join(' / '))}) — check what one unit is before comparing">units differ: ${esc(uoms.join(' / '))}</small>`:''}</th>
-       ${cells.map(c=>{if(c.kind==='incl')return `<td class="ja-c incl"><span>in ${esc(c.host)}</span></td>`;
+       ${cells.map((c,ci)=>{if(c.kind==='incl')return `<td class="ja-c incl"><span>in ${esc(c.host)}</span></td>`;
+         if(ed)return editCell(r,list[ci],c,lo,hi);
          if(c.kind==='na')return '<td class="ja-c na"><span>N/A</span></td>';if(c.kind!=='price')return '<td class="ja-c none"><span>—</span></td>';
          const v=shown(c);const low=lo!=null&&Math.abs(v-lo)<0.005&&hi-lo>0.005;
          const sub=S.mode==='quoted'?`${MONEY(c.unit)} × ${fmtQty(c.qty)} ${esc(c.uom||'')}`:S.mode==='qty'?`${MONEY(c.unit)} × ${fmtQty(S.qty)}`:`${MONEY(c.total)} / ${fmtQty(c.qty)} ${esc(c.uom||'')}`;
@@ -214,7 +247,9 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
   const totals=list.map(s=>{let t=0,k=0;for(const {r} of rowsAll()){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}}return {t,k}});
   const grp=api.kinds?`<span class="ja-seg ja-grp" role="group" aria-label="Sections">${[['job','Job sections','The sections as they are in the job'],['kind','By kind','Every fee in the section of its kind — Transport, Customs, THC / Port, B/L / Documents … (the same sorting as Arrange fees and Fee Name Mapping)']].map(([k,l,t])=>`<button type="button" data-ja-group="${k}" aria-pressed="${S.group===k}" title="${t}">${l}</button>`).join('')}</span>`:'';
   if(!G)body=`<tr><td colspan="${span}" class="ja-empty">Sorting the fees by kind…</td></tr>`;
-  host.innerHTML=`<div class="ja-card-head"><h3>Supplier comparison <small>${esc(modeWord)} · click a fee to see it over time</small></h3><span class="ja-lhead">${grp}${tickCountHtml(cols)}</span></div>
+  const editBtn=can?`<button type="button" class="ja-editbtn${ed?' on':''}" data-ja="edit" aria-pressed="${ed}" title="${ed?'Stop typing prices here (everything typed is saved already)':'Type the rates here — the chart, the totals and the job follow as you type (saved like the worksheet)'}">${ed?'✓ Done':'<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> Edit prices'}</button>`:'';
+  host.classList.toggle('editing',ed);
+  host.innerHTML=`<div class="ja-card-head"><h3 title="${ed?'Type a rate: Enter goes down, Shift+Enter up, Esc puts back what was there':'Click a fee to see it over time'}">Supplier comparison <small>${esc(modeWord)}${ed?' · <b>typing rates</b>':''}</small></h3><span class="ja-lhead">${editBtn}${grp}${tickCountHtml(cols)}</span></div>
    <div class="ja-scroll"><table class="ja-table${tk?' has-tk':''}"><thead><tr>${tk?`<th scope="col" class="ja-tk-h n${cols.length}" title="Ticked as right, fee by fee — M the manager, C the COO">${cols.map(as=>`<span class="${as==='manager'?'m':'c'}">${as==='manager'?'M':'C'}</span>`).join('')}</th>`:''}<th scope="col">Fee</th>${list.map(s=>`<th scope="col"><i class="ja-key" style="background:${s.color}"></i>${esc(s.name)}</th>`).join('')}</tr></thead>
    <tbody>${body||`<tr><td colspan="${span}" class="ja-empty">No fees yet.</td></tr>`}</tbody>
    <tfoot><tr>${tk?'<td></td>':''}<th scope="row">Total as quoted</th>${totals.map(x=>`<td>${x.k?'RM '+MONEY(x.t):'—'}<small>${x.k} fee${x.k===1?'':'s'} priced</small></td>`).join('')}</tr></tfoot></table></div>`;
@@ -299,12 +334,14 @@ function visible(mine,other){const cut=periodCut();
 const periodSeg=()=>`<span class="ja-seg" role="group" aria-label="Period">${[['3','3M','The last 3 months'],['6','6M','The last 6 months'],['12','12M','The last 12 months'],['24','24M','The last 24 months'],['all','All','Every date']].map(([k,l,t])=>`<button type="button" data-ja-period="${k}" aria-pressed="${S.period===k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}</span>`;   // 1C71: short, so one row holds the filters
 const kindSeg=()=>`<span class="ja-seg ja-kind" role="group" aria-label="Which prices">${[['quote','Quotes','The suppliers’ quotes only'],['inv','Invoices','Checked invoices only — what was billed'],['both','Both','The quotes (the line) and the checked invoices (●)']].map(([k,l,t])=>`<button type="button" data-ja-kind="${k}" aria-pressed="${S.kind===k}" title="${t}">${l}</button>`).join('')}</span>`;
 const nowChip=()=>`<button type="button" class="ja-nowchip" data-ja-now aria-pressed="${S.show.now}" title="This job’s quotes (◆) at today">◆ This job</button>`;   // with the supplier chips: what is drawn
-function legendHtml(list,km){
+/** 1C77 · the key under the chart: the suppliers (click to hide / show a line) and then what the marks mean */
+const keyRow=(chips,legend)=>`<div class="ja-keyrow">${chips}${legend?`<span class="ja-keysep" aria-hidden="true"></span>${legend}`:''}</div>`;
+function legendHtml(list,km,noNow){   // noNow: the "◆ This job" chip is beside it already (1C77)
   const keys=list.map(s=>`<span data-k="${esc(s.key||'')}"><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
   const lineQ=!km&&S.kind!=='inv',lineI=!km&&S.kind==='inv';
   const glyph=(cls,line)=>`<svg width="${line?22:12}" height="12" aria-hidden="true">${line?'<path class="ln" d="M1 6 H21"/>':''}<circle class="${cls}" cx="${line?11:6}" cy="6" r="${cls==='inv'?4.5:4}"/></svg>`;
   const marks=(showQ()?`<span>${glyph('q',lineQ)}Quote</span>`:'')+(showI()?`<span>${glyph('inv',lineI)}Invoice (checked)</span>`:'')
-    +(S.show.now?'<span><svg width="12" height="12" aria-hidden="true"><path class="now" d="M6 .5 11.5 6 6 11.5 .5 6Z"/></svg>This job</span>':'')
+    +(S.show.now&&!noNow?'<span><svg width="12" height="12" aria-hidden="true"><path class="now" d="M6 .5 11.5 6 6 11.5 .5 6Z"/></svg>This job</span>':'')
     +(!km?'<span><svg width="20" height="12" aria-hidden="true"><path class="ja-medk" d="M1 6 H19"/></svg>Median before</span>':'')
     +(km?'<span><svg width="20" height="12" aria-hidden="true"><path class="ja-fit" d="M1 6 H19"/></svg>Typical for the distance</span>':'');
   return `<div class="ja-legend">${keys}${marks}</div>`}   // "click for the details" is said by the card under the pointer
@@ -318,11 +355,11 @@ function paintRight(){const host=document.querySelector('#jaPage .ja-right');if(
   if(!row){host.innerHTML='<p class="ja-empty">Add fees to the worksheet to analyse them.</p>';if(det)det.innerHTML='';return}
   const kmOk=kmFits(S.row),v=view();
   const it=itemFor(S.row);const uom=unitOf(row);
-  const sub=v==='km'?'is each quote a fair price for this trip?':v==='dist'?'RM per trip · by the km driven, every route':`RM per ${uom?esc(uom):'unit'} · over time`;
+  const sub=v==='km'?'a fair price for this trip?':v==='dist'?'RM per trip · by the km driven, every route':`RM per ${uom?esc(uom):'unit'} · over time`;
   host.classList.toggle('km',v!=='time');
   const [top,bottom]=v!=='time'?kmBody(row,v):timeBody();
   host.innerHTML=`<div class="ja-card-head"><h3>${esc(feeName(row))}${it&&it.equipment?` <small>${esc(it.equipment)}</small>`:''} <small>· ${sub}</small></h3>${toolsHtml(v,kmOk)}</div>`+top;
-  if(det)det.innerHTML=`<div class="ja-card-head"><h3>Details <small>· <b>click a point on the chart or a price in the table</b> to see where ${v==='time'?'it':'that trip'} came from and how it compares</small></h3></div>
+  if(det)det.innerHTML=`<div class="ja-card-head"><h3 title="Click a point on the chart or a price in the table to see where ${v==='time'?'it':'that trip'} came from and how it compares">Details <small>· <b>click a point or a price</b> to see where it came from and how it compares</small></h3></div>
     <div class="ja-dslot">${DHINT}</div>${bottom}`;
   drawPlots()}
 const DHINT='';   // 1C76: the hint is the Details' heading (the room is the chart's)
@@ -330,9 +367,11 @@ const DHINT='';   // 1C76: the hint is the Details' heading (the room is the cha
 const jref=r=>String(r||'').trim().replace(/^Q-(\d+)$/i,'J-$1');
 function timeBody(){
   const {mine,other}=series();const any=[...mine,other].some(x=>x.pts.length);const {keep}=visible(mine,other);
+  // 1C77: one row of controls over the chart — the period, the route, which prices; the suppliers (they switch their line
+  // on and off) sit with the marks in the key under the chart, so the chart has every row it can get
   const filters=`<div class="ja-filters">${periodSeg()}
-    <span class="ja-seg" role="group" aria-label="Route">${[['same','Same route'],['any','Any route']].map(([k,l])=>`<button type="button" data-ja-route="${k}" aria-pressed="${(k==='any')===S.any}">${l}</button>`).join('')}</span>${kindSeg()}</div>
-   <div class="ja-sups" role="group" aria-label="Suppliers">${mine.map(s=>`<button type="button" data-ja-sup="${esc(s.key)}" data-k="${esc(s.key)}" aria-pressed="${!S.hide.has(s.key)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${s.pts.filter(keep).length}</small></button>`).join('')}${other.pts.length?`<button type="button" data-ja-sup="~other" data-k="~other" aria-pressed="${S.others}"><i style="background:${other.color}"></i>Other suppliers<small>${other.pts.filter(keep).length}</small></button>`:''}${nowChip()}</div>`;
+    <span class="ja-seg" role="group" aria-label="Route">${[['same','Same route','This job’s route only'],['any','Any route','Every route']].map(([k,l,t])=>`<button type="button" data-ja-route="${k}" aria-pressed="${(k==='any')===S.any}" title="${t}">${l}</button>`).join('')}</span>${kindSeg()}</div>`;
+  const chips=`<span class="ja-sups" role="group" aria-label="Suppliers — click to hide or show a line">${mine.map(s=>`<button type="button" data-ja-sup="${esc(s.key)}" data-k="${esc(s.key)}" aria-pressed="${!S.hide.has(s.key)}" title="${S.hide.has(s.key)?'Show':'Hide'} ${esc(s.name)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${s.pts.filter(keep).length}</small></button>`).join('')}${other.pts.length?`<button type="button" data-ja-sup="~other" data-k="~other" aria-pressed="${S.others}" title="${S.others?'Hide':'Show'} the other suppliers' prices"><i style="background:${other.color}"></i>Other suppliers<small>${other.pts.filter(keep).length}</small></button>`:''}${nowChip()}</span>`;
   let chart;
   if(S.data===null)chart='<div class="ja-plot ja-wait">Looking for earlier quotes and invoices…</div>';
   else if(S.err==='route')chart='<div class="ja-plot ja-wait">Fill in Origin and Destination to see this route’s earlier prices — or choose <b>Any route</b>.</div>';
@@ -340,7 +379,7 @@ function timeBody(){
   else if(S.table)chart=tableView(mine,other);
   else chart='<div class="ja-plot" data-plot="time"></div>';
   const vis=visible(mine,other).list;
-  return [`${filters}${S.data&&!S.err&&!S.table?timeTiles(mine,other):''}${chart}${S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false):''}
+  return [`${filters}${S.data&&!S.err&&!S.table?timeTiles(mine,other):''}${chart}${keyRow(chips,S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false,true):'')}
    ${S.data&&!S.err&&!any?`<p class="ja-note">No earlier quote or invoice of this fee${S.any?'':' on this route'} yet${S.any?'':' — try <button type="button" class="ja-link" data-ja-route="any">Any route</button>'}.</p>`:''}`,
    statsHtml(mine,other)]}
 
@@ -376,7 +415,11 @@ function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine
   const allPts=list.flatMap(s=>s.pts.filter(p=>p.date));const nowVals=ends.map(s=>s.now);
   const vals=[...allPts.map(p=>p.v),...nowVals];
   if(!vals.length)return {html:`<div class="ja-wait">Nothing to draw for these filters${nowVals.length||!S.show.now?'':' — no supplier priced this fee yet'}.</div>`,hits:[]};
-  let x0=cut?dayNo(cut):Math.min(...allPts.map(p=>dayNo(p.date)),dayNo(today)-30);const x1=dayNo(today)+Math.max(6,(dayNo(today)-x0)*.03);
+  // 1C78: the time axis starts where the prices start (a little before), not at the start of the period — three months
+  // of prices in a 12-month window filled only the right quarter of the chart; the period still decides what is shown
+  const first=allPts.length?Math.min(...allPts.map(p=>dayNo(p.date))):dayNo(today)-30;
+  let x0=Math.max(cut?dayNo(cut):-Infinity,first-Math.max(10,(dayNo(today)-first)*.06));if(dayNo(today)-x0<60)x0=dayNo(today)-60;
+  const x1=dayNo(today)+Math.max(6,(dayNo(today)-x0)*.03);
   if(!isFinite(x0))x0=dayNo(today)-365;
   let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<1e-6){lo=lo*.9;hi=hi*1.1||1}const pad=(hi-lo)*.16;lo=Math.max(0,lo-pad);hi=hi+pad;
   const step=niceStep(hi-lo,ih<150?3:ih>=250?5:4);
@@ -506,9 +549,9 @@ function kmModel(){const d=S.kmData;const row=curRow();if(!row||!d)return null;
   return {pts,base,now,fit,transport,job,routes:new Set(base.map(p=>p.route)).size,all:raw.length,counts,spec:lorrySpec(row)}}
 function kmBody(row,v){
   const M=S.kmData&&!S.kmErr?kmModel():null;const list=sups();const B=M&&M.transport?benchOf(M):null;
-  const chips=`<div class="ja-sups" role="group" aria-label="Suppliers">${list.map(s=>`<button type="button" data-ja-sup="${esc(s.id)}" data-k="${esc(s.id)}" aria-pressed="${!S.hide.has(s.id)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${M?(M.counts.get(s.id)||0):''}</small></button>`).join('')}${M&&M.counts.get('~other')?`<button type="button" data-ja-sup="~kmother" data-k="~other" aria-pressed="${S.kmOthers}"><i style="background:${OTHER[dark()?'dark':'light']}"></i>Other suppliers<small>${M.counts.get('~other')}</small></button>`:''}${nowChip()}</div>`;
+  const chips=`<span class="ja-sups" role="group" aria-label="Suppliers">${list.map(s=>`<button type="button" data-ja-sup="${esc(s.id)}" data-k="${esc(s.id)}" aria-pressed="${!S.hide.has(s.id)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${M?(M.counts.get(s.id)||0):''}</small></button>`).join('')}${M&&M.counts.get('~other')?`<button type="button" data-ja-sup="~kmother" data-k="~other" aria-pressed="${S.kmOthers}"><i style="background:${OTHER[dark()?'dark':'light']}"></i>Other suppliers<small>${M.counts.get('~other')}</small></button>`:''}${nowChip()}</span>`;
   // Per km compares this job's suppliers: "Other suppliers" (they are in the typical rate) and "This job" are By distance's
-  const kmChips=`<div class="ja-sups" role="group" aria-label="Suppliers">${list.map(s=>`<button type="button" data-ja-sup="${esc(s.id)}" data-k="${esc(s.id)}" aria-pressed="${!S.hide.has(s.id)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${M?(M.counts.get(s.id)||0):''}</small></button>`).join('')}</div>`;
+  const kmChips=`<span class="ja-sups" role="group" aria-label="Suppliers">${list.map(s=>`<button type="button" data-ja-sup="${esc(s.id)}" data-k="${esc(s.id)}" aria-pressed="${!S.hide.has(s.id)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${M?(M.counts.get(s.id)||0):''}</small></button>`).join('')}</span>`;
   const filters=`<div class="ja-filters">${periodSeg()}${kindSeg()}</div>`;
   let chart,below='';
   if(S.kmData===null)chart='<div class="ja-plot ja-wait">Measuring the earlier trips by km…</div>';
@@ -518,8 +561,8 @@ function kmBody(row,v){
   else if(v==='km'){const n=B?benchRows(M,B).length:0;chart=`<div class="ja-plot bench" data-plot="km" style="height:${Math.round(Math.max(1,n)*44+54)}px"></div>`;below=n?benchLegend():''}
   else{chart='<div class="ja-plot" data-plot="dist"></div>';
         // the chips above name the suppliers in their colours — the legend keeps to the marks (one line)
-    if(M&&(M.pts.length||M.now.length))below=legendHtml(S.kmOthers&&M.counts.get('~other')?[{key:'~other',name:'Other suppliers',color:OTHER[dark()?'dark':'light']}]:[],!!M.fit)}
-  return [`${filters}${v==='km'?kmChips:chips}${M&&M.transport&&!S.table?kmTiles(M,B):''}${chart}${below}`,
+    if(M&&(M.pts.length||M.now.length))below=legendHtml([],!!M.fit,true)}   // "Other suppliers" is a chip beside it
+  return [`${filters}${M&&M.transport&&!S.table?kmTiles(M,B):''}${chart}${M&&!M.transport?'':keyRow(v==='km'?kmChips:chips,below)}`,
     M&&M.transport?(v==='km'&&B?verdictTable(M,B):kmStatsHtml(M,v,B))+kmCaption(M,v,B):'']}
 
 /* ── Per km (1C74): is each quote a fair price for this trip? Said in ringgit, not read off a chart of km:
@@ -706,7 +749,9 @@ function tipHtml(h){const km=h.km!=null;
    <div class="hint">${h.now?'This job’s quote — click for the details':'Click for the details'}</div>`}
 /** where a point can be opened: the job it was quoted in, the invoice's review, or the invoice in Journey (a new tab) */
 function linksOf(h){const out=[];const id=String(h.id||'');
-  let m=/^Q([a-f0-9-]{36}):/i.exec(id);if(m&&m[1]!==doc().id)out.push({href:'index.html#open=quotation:'+m[1],label:`Open ${h.ref||'the job'}`});
+  // 1C77: the job opens at the fee the price came from (Q<job>:<fee row>:<supplier>), lit up in its worksheet
+  let m=/^Q([a-f0-9-]{36}):([A-Za-z0-9_-]{1,64})?(?::([A-Za-z0-9_-]{1,64}))?/i.exec(id);
+  if(m&&m[1]!==doc().id)out.push({href:'index.html#open=quotation:'+m[1]+(m[2]?'&fee='+m[2]:'')+(m[2]&&m[3]?'&sup='+m[3]:''),label:`Open ${h.ref||'the job'}`,title:`Open ${h.ref||'the job'} in a new tab, at this fee${h.s?' ('+h.s+')':''}`});
   m=/^R([a-f0-9-]{36}):/i.exec(id);if(m)out.push({href:'index.html#open=verification:'+m[1],label:'Open the invoice check'});
   if(h.inv&&h.ref&&!m)out.push({href:'index.html?journeyInvoice='+encodeURIComponent(h.ref),label:'Show the invoice in Journey'});
   return out}
@@ -740,7 +785,7 @@ function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase
   // against this job's quote of the same supplier (Per km and By distance — over time says it in the figures)
   // this job against it is in the figures above (per km)
   const links=linksOf(h);cmp=cmp.filter(Boolean);
-  const acts=links.map(l=>`<a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join('');
+  const acts=links.map(l=>`<a href="${esc(l.href)}" target="_blank" rel="noopener"${l.title?` title="${esc(l.title)}"`:''}>${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join('');
   return `<header><i style="background:${h.c}"></i><div><b>${esc(h.s)}</b><span><em class="k ${kindCls(h)}">${esc(h.kind)}</em>${fmtDate(h.date)}${h.ref?' · '+esc(h.ref):''}</span></div><span class="ja-pop-acts">${acts}<button type="button" class="ja-pop-x" data-ja="pop-close" aria-label="Close the details">×</button></span></header>
    <div class="ja-pop-main">${fig}${cmp.length?`<ul class="ja-pop-cmp">${cmp.join('')}</ul>`:''}</div>
    ${rows.length?`<dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`:''}${km&&h.kmLabel?`<p class="ja-pop-note">${esc(h.kmLabel)}</p>`:''}`}
@@ -803,6 +848,7 @@ function onClick(e){const b=e.target.closest('button,tr[data-ja-row]');if(!b||b.
   if(b.dataset.jaTick){e.stopPropagation();tick(b.dataset.row,b.dataset.jaTick);return}
   if(b.matches('tr[data-ja-row]')){pick(b.dataset.jaRow);return}
   if(b.dataset.ja==='close'){close();return}
+  if(b.dataset.ja==='edit'){S.edit=!S.edit&&canEdit();paintLeft();if(S.edit){const i=document.querySelector(`#jaPage [data-ja-rate][data-row="${CSS.escape(S.row||'')}"]`)||document.querySelector('#jaPage [data-ja-rate]');if(i){i.focus();i.select()}}else document.querySelector('#jaPage [data-ja="edit"]')?.focus();return}
   if(b.dataset.ja==='pop-close'){const box=plotOfPop(b);closePop(box);box?.querySelector('svg')?.focus({preventScroll:true});return}
   if(b.dataset.jaPick){pickPoint(b.dataset.jaPick,b.dataset.key);return}
   if(b.dataset.ja==='table'){S.table=!S.table;S.sel=null;paintRight();return}
@@ -815,12 +861,13 @@ function onClick(e){const b=e.target.closest('button,tr[data-ja-row]');if(!b||b.
   if(b.hasAttribute('data-ja-now')){S.show.now=!S.show.now;S.sel=null;paintRight();return}
   if(b.dataset.jaSup){const k=b.dataset.jaSup;if(k==='~other')S.others=!S.others;else if(k==='~kmother')S.kmOthers=!S.kmOthers;else S.hide.has(k)?S.hide.delete(k):S.hide.add(k);S.sel=null;paintRight();return}}
 function onInput(e){const t=e.target;
+  if(t.matches('[data-ja-rate]')){if(e.type==='input')typed(t);return}
   if(t.matches('[data-ja-qty]')){const v=Number(t.value);if(v>0&&v!==S.qty){S.qty=v;paintLeft();paintRight()}return}   // the change on blur repeats the input: no redraw under the next click
   if(t.matches('[data-ja-show]')&&e.type==='change'){S.show[t.dataset.jaShow]=t.checked;S.sel=null;paintRight()}}
 
 document.addEventListener('keydown',e=>{if(S.open&&e.key==='Escape'&&!document.getElementById('jaPage')?.contains(document.activeElement)){e.preventDefault();
   if(popOf()){closePop(document.querySelector('#jaPage .ja-plot[data-plot]'));return}   // 1C76: Esc closes the details first
   close()}});
-return {open,close,isOpen:()=>S.open,refresh:()=>{if(S.open){paintLeft();paintRight()}}}};
+return {open,close,isOpen:()=>S.open,refresh:()=>{if(S.open){leftKeep();paintRight()}}}};
 window.BMJobAnalysisInstall._test={fitLine,fitWords,axisNum};
 })();

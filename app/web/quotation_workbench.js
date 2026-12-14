@@ -1442,7 +1442,14 @@ function qxValidityCheck(){const f=$('[data-meta="validFrom"]'),u=$('[data-meta=
  if(n){n.hidden=!bad;n.textContent=bad?'“From” is after “to” — check the dates.':''}}
 function qxPlNote(){const lab=$('[data-meta="cbm"]')?.closest('label');if(!lab)return;let nb=lab.querySelector('.qx-pl-note');const pl=doc&&doc.meta.packingList;
  if(!pl){if(nb)nb.remove();return}if(!nb){nb=document.createElement('small');nb.className='qx-pl-note';lab.append(nb)}nb.textContent='From '+(pl.label||'a packing list')+(doc.meta.freightTons?' · '+doc.meta.freightTons+' W/M':'')}
-(function(){const cbm=$('[data-meta="cbm"]');if(!cbm||$('#qxPlBtn'))return;const b=document.createElement('button');b.type='button';b.id='qxPlBtn';b.className='qx-pl-btn';b.textContent='From packing list';b.title='Fill CBM and weight from a saved packing list';cbm.after(b)})();
+// 1C78: the "From packing list" button beside CBM is gone (asked for) — CBM and weight are typed
+// 1C78: "Lorry rates for this route" under Lorry / vehicle — opens Shipping › Lorry Quotes › Plan a trip with this job's
+// origin and destination (and its date), so the hauliers' rates are one click from the job. Only inside the hub.
+(function(){const b=document.getElementById('qxLorryRates');if(!b)return;
+ const hub=()=>{try{const h=window.parent!==window&&window.parent;const t=h&&h.BMLorryView&&h.document.querySelector('.viewtab[data-view="lorry"]');return t&&!t.hidden&&!t.disabled?h:null}catch(_){return null}};
+ const sync=()=>{b.hidden=!hub()};sync();setTimeout(sync,1500);setTimeout(sync,5000);   // the hub's menu may finish after this page
+ b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const h=hub();if(!h)return;const v=k=>(document.querySelector(`[data-meta="${k}"]`)||{}).value||'';
+  const kg=parseFloat(String(v('weight')).replace(/,/g,''));try{h.BMLorryView.go({plan:{from:v('origin'),to:v('destination'),date:v('date'),t:kg>0?String(Math.round(kg/100)/10):''}})}catch(_){}})})();
 $$('[data-meta]').forEach(el=>el.addEventListener('input',()=>{
  if(!doc)return;
  const field=el.dataset.meta;
@@ -4135,7 +4142,7 @@ function qxHostFull(on){try{const host=window.parent!==window?window.parent.docu
   if(on)hostScrollBeforeFull=window.parent.scrollY;
   host.documentElement.classList.toggle('bm-quote-fullscreen',!!on);host.body.classList.toggle('bm-quote-fullscreen',!!on);frame.classList.toggle('bm-quote-fullscreen-frame',!!on);
   if(!on&&hostScrollBeforeFull!=null){const y=hostScrollBeforeFull;hostScrollBeforeFull=null;requestAnimationFrame(()=>requestAnimationFrame(()=>{try{window.parent.scrollTo(0,y)}catch(_){}}))}}catch(_){}}
-let JA=null;
+let JA=null,JA_QUIET=false;   // 1C77: JA_QUIET — a price typed in Analysis redraws Analysis itself, not twice
 // 1C69 · the manager's / the COO's tick on one fee (Analysis page): saved on the server at once, never moves the job
 async function qxFeeCheck(rowId,as,on){if(!doc)return null;
  if(!doc._dbRevision&&!dirty)return toast('Save the job first, then tick its fees'),null;
@@ -4155,10 +4162,20 @@ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[da
 if(typeof window.BMJobAnalysisInstall==='function'){try{JA=window.BMJobAnalysisInstall({get doc(){return doc},esc,toast,MONEY,price:b=>price(b,excelSum()),amount,hgItems,hostFull:qxHostFull,today:todayIso,
   role:()=>myRole(),feeCheck:qxFeeCheck,kinds:names=>qxKinds(names),get kindOrder(){return QX_KINDS},
   // the km and the trips of this job's quote for one fee — the same rules as the per-km history check (quoteMeasures)
-  measure:(rid,sid,known)=>{const f=flatRows().find(x=>x.r.id===rid);const b=f&&f.r.bids?.[sid];if(!b||b.notApplicable)return null;return quoteMeasures({row:f.r,sec:f.sec},b,known)}});
+  measure:(rid,sid,known)=>{const f=flatRows().find(x=>x.r.id===rid);const b=f&&f.r.bids?.[sid];if(!b||b.notApplicable)return null;return quoteMeasures({row:f.r,sec:f.sec},b,known)},
+  // 1C77: the prices can be typed in Analysis too — the same change as typing in the worksheet (saved the same way)
+  canEdit:()=>!!doc&&!isFinalLocked()&&doc.managementDecision?.status!=='Manager Approved'&&!!document.querySelector('#sectionList input[data-bid]:not(:disabled)'),
+  setBid:(rid,sid,key,value)=>{if(!doc||isFinalLocked())return false;const f=findFee(rid);const supplier=doc.suppliers.find(s=>s.id===sid);if(!f||!supplier||!['rate','qty','uom'].includes(key))return false;
+   const bid=f.row.bids[sid]||(f.row.bids[sid]={rate:'',qty:'',uom:'',fx:'1'});bid[key]=String(value??'');if(String(value??'').trim()){bid.notApplicable=false;delete bid.includedIn}
+   const el=document.querySelector(`#sectionList [data-bid="${CSS.escape(rid)}"][data-sid="${CSS.escape(sid)}"][data-key="${key}"]`);if(el&&el.value!==bid[key])el.value=bid[key];
+   JA_QUIET=true;try{updateComputed(f.row,supplier)}finally{JA_QUIET=false}changed();return true},
+  // the worksheet is drawn again when Analysis closes after prices were typed there (N/A, units, totals all follow)
+  edited:()=>{try{renderSections();renderTotals();applyFeeSearch()}catch(_){}}});
  window.BMJobAnalysis=JA}catch(err){console.warn('analysis unavailable',err)}}
 {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{qxFeeCheckSummary()}catch(_){}return o}}
-{const _rt=renderTotals;renderTotals=function(){_rt.apply(this,arguments);try{qxFeeCheckSummary()}catch(_){}}}
+{const _rt=renderTotals;renderTotals=function(){_rt.apply(this,arguments);try{qxFeeCheckSummary()}catch(_){}
+  // 1C77: Analysis follows the job — a change made anywhere else (the job read again, a draft restored, another tab's save) shows there at once
+  if(!JA_QUIET)try{JA&&JA.isOpen()&&JA.refresh()}catch(_){}}}
 const JA_ICON='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg>';
 (function jaButton(){const add=()=>{const ex=$('#worksheetExpand');if(!ex||$('#jaOpenBtn'))return !!ex;
   const b=document.createElement('button');b.type='button';b.id='jaOpenBtn';b.title='Analysis — every supplier per unit side by side, and each fee over time (earlier quotes and invoices)';
@@ -4353,13 +4370,41 @@ if(window.BMPlaces){try{
 }catch(err){console.warn('places unavailable',err)}}
 window.BM_QUOTE_TEST={addFee,price,tot,docFactory,sectionFactory,rowFactory,get:()=>doc,types:CATS,historyMonthly,historyChart,buildFromTemplate,qtOpen,qaOpen,qaApply,qaLikeForLike,QA};
 loadLibrary();
-addEventListener('hashchange',()=>{const m=/^#quote=([a-f0-9-]{36})$/i.exec(location.hash);if(m&&doc?.id!==m[1])openById(m[1]).catch(()=>{});});
+/* 1C77 · "Open J-41" in Analysis opens that job at the fee the price came from: #quote=<job>&fee=<fee row>&sup=<supplier>.
+   The fee is scrolled to the middle of the worksheet and lit up, with that supplier's rate cell (a fee filter that
+   hides it is cleared). A fee that is no longer in the job says so. */
+const QUOTE_HASH=/^#quote=([a-f0-9-]{36})(?:&fee=([A-Za-z0-9_-]{1,64}))?(?:&sup=([A-Za-z0-9_-]{1,64}))?$/i;
+function focusFee(rid,sid){if(!doc||!rid)return false;const f=findFee(rid);if(!f){toast('That fee is no longer in this job');return false}
+ const q=$('#feeQuickSearch');if(q&&q.value){q.value='';applyFeeSearch()}
+ const tr=document.querySelector(`#sectionList tr[data-fee-row="${CSS.escape(rid)}"]`);if(!tr)return false;
+ const cell=sid&&tr.querySelector(`[data-bid="${CSS.escape(rid)}"][data-sid="${CSS.escape(sid)}"][data-key="rate"]`);
+ const target=cell||tr;target.scrollIntoView({block:'center',inline:cell?'center':'nearest',behavior:'smooth'});
+ // 1C78: parts of the job above the worksheet still arrive after this (the earlier jobs found, the work orders …) and
+ // push the fee down off the screen — keep it in the middle while the page settles, unless the user scrolls meanwhile
+ {let moved=false;const stop=()=>{moved=true};const evs=['wheel','touchstart','keydown','pointerdown'];
+  const wins=[window];try{if(window.parent!==window&&window.parent.document)wins.push(window.parent)}catch(_){}
+  wins.forEach(w=>evs.forEach(ev=>w.addEventListener(ev,stop,{capture:true,passive:true})));
+  const where=()=>{const r=target.getBoundingClientRect();let top=r.top+r.height/2,vh=innerHeight;
+   try{if(window.frameElement&&window.parent!==window){top+=window.frameElement.getBoundingClientRect().top;vh=window.parent.innerHeight}}catch(_){}return top/vh};
+  [500,1100,1900,3000,4500].forEach(ms=>setTimeout(()=>{if(moved||!target.isConnected)return;const y=where();if(y<.2||y>.8)target.scrollIntoView({block:'center',inline:'nearest',behavior:'auto'})},ms));
+  setTimeout(()=>wins.forEach(w=>evs.forEach(ev=>w.removeEventListener(ev,stop,{capture:true}))),4600)}
+ document.querySelectorAll('#sectionList .qx-goto,#sectionList .qx-goto-cell').forEach(x=>x.classList.remove('qx-goto','qx-goto-cell'));
+ tr.classList.add('qx-goto');const td=cell&&cell.closest('td');if(td)td.classList.add('qx-goto-cell');
+ setTimeout(()=>tr.classList.remove('qx-goto'),6500);   // the row glows a while; the supplier's cell stays ringed until you click somewhere
+ if(td){const off=()=>{td.classList.remove('qx-goto-cell');document.removeEventListener('pointerdown',off,true)};setTimeout(()=>document.addEventListener('pointerdown',off,true),400);setTimeout(off,30000)}
+ const name=String(f.row.name||'').split('\n')[0].trim();const sup=sid&&doc.suppliers.find(s=>s.id===sid);
+ toast(`${name||'The fee'}${sup&&sup.name?' · '+sup.name:''}`);return true}
+async function openAtFee(id,rid,sid){if(doc&&doc.id===id&&!$('#quoteEditor').hidden){try{JA&&JA.isOpen()&&JA.close()}catch(_){}}else{if(doc&&dirty)await save();await openById(id)}
+ if(doc?.id===id&&rid)setTimeout(()=>focusFee(rid,sid),120)}
+addEventListener('hashchange',()=>{const m=QUOTE_HASH.exec(location.hash);if(!m)return;if(m[2])openAtFee(m[1],m[2],m[3]).catch(()=>{});else if(doc?.id!==m[1])openById(m[1]).catch(()=>{});});
 // 1C75: back from its work order (issued, signed …) to the job that is open already — where the work order has got to is read again
 addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.type!=='BM_QUOTE_SHOWN')return;
  if(doc&&doc.id===e.data.id&&!$('#quoteEditor').hidden){try{refreshWorkOrders()}catch(_){}}});   // V1C·20: the Approvals bell while this page is open
-const returnQuote=/^#quote=([a-f0-9-]{36})$/i.exec(location.hash);
+const returnQuote=QUOTE_HASH.exec(location.hash);
 if(returnQuote)openById(returnQuote[1]).then(()=>{
- if(doc?.id===returnQuote[1])$('#approvalPanel').scrollIntoView({block:'start',behavior:'instant'});
+ if(doc?.id!==returnQuote[1])return;
+ if(returnQuote[2]){try{history.replaceState(history.state,'','#quote='+returnQuote[1])}catch(_){}setTimeout(()=>focusFee(returnQuote[2],returnQuote[3]),200);return}   // 1C77: opened at a fee
+ $('#approvalPanel').scrollIntoView({block:'start',behavior:'instant'});
 });
 
 api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});

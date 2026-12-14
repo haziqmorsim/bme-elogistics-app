@@ -37,7 +37,7 @@ check('… no cloud of trips: on a row only its last quote (○) and last invoic
 check('… the usual range (the middle half of the trips) behind; a legend for the marks', 'class="ja-band"' in ja and '>Usual range</span>' in ja)
 check('… a quote per LCL is not a trip price, never drawn', 'Quoted per ${esc(r.other.uom)} — not a trip price' in ja
       and 'now:now&&!now.notTrip?now:null,other:now&&now.notTrip?now:null' in ja)
-check('… only this job\'s suppliers as chips there (the other suppliers are in the typical rate)', 'const kmChips=' in ja and "${v==='km'?kmChips:chips}" in ja)
+check('… only this job\'s suppliers as chips there (the other suppliers are in the typical rate)', 'const kmChips=' in ja and "keyRow(v==='km'?kmChips:chips,below)" in ja)   # 1C77: in the key under the chart
 check('… this job\'s card on Per km says the fair price', "rows.push(['Fair price'," in ja and 'typ:B.typ,fair:F.fair,' in ja)
 
 # ── over time ────────────────────────────────────────────────────────────────────────────────────────────────────

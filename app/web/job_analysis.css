@@ -587,3 +587,57 @@ html body .ja .ja-dslot:empty{display:none}
  html body .ja .ja-body.sel .ja-right .ja-legend{display:none}
  html body .ja .ja-detail .ja-pop dl{max-height:2.9em;overflow:hidden}
 }
+
+/* ── 1C77 · type the rates in Analysis; the filters and the suppliers in one row; a tidier page ── */
+html body .ja .ja-editbtn{display:inline-flex!important;align-items:center;gap:6px;border:1px solid var(--ja-line)!important;background:transparent!important;color:var(--ja-ink)!important;
+  border-radius:999px!important;padding:4px 12px!important;min-height:28px!important;font-size:12px!important;font-weight:700!important;cursor:pointer;box-shadow:none!important;white-space:nowrap;flex:none}
+html body .ja .ja-editbtn:hover{border-color:var(--ja-acc)!important;color:var(--ja-acc)!important}
+html body .ja .ja-editbtn.on{background:var(--ja-acc)!important;border-color:var(--ja-acc)!important;color:#fff!important}
+html body .ja .ja-editbtn:focus-visible{outline:2px solid var(--ja-acc);outline-offset:2px}
+.ja-left .ja-lhead{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.ja-left.editing .ja-card-head h3 small b{color:var(--ja-acc);font-weight:700}
+html body .ja .ja-table td.ja-c.edit{padding:4px 6px!important;vertical-align:middle}
+.ja-c.edit .ja-in{width:100%;min-width:76px;max-width:124px;box-sizing:border-box;text-align:right;font:inherit;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;
+  color:var(--ja-ink);background:var(--ja-card2);border:1px solid var(--ja-line);border-radius:7px;padding:4px 7px;min-height:28px;margin-left:auto;display:block;transition:border-color .12s,box-shadow .12s}
+.ja-c.edit .ja-in::placeholder{color:var(--ja-muted);font-weight:500}
+.ja-c.edit .ja-in:hover{border-color:color-mix(in srgb,var(--ja-acc) 55%,var(--ja-line))}
+.ja-c.edit .ja-in:focus{outline:none;border-color:var(--ja-acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--ja-acc) 28%,transparent);background:var(--ja-card)}
+.ja-c.edit .ja-in.bad{border-color:var(--ja-up);box-shadow:0 0 0 3px color-mix(in srgb,var(--ja-up) 25%,transparent)}
+.ja-c.edit small{margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ja-c.edit.low .ja-in{border-color:color-mix(in srgb,var(--ja-low) 60%,var(--ja-line))}
+/* the filters (period · route · which prices) and the suppliers: one row; only the suppliers wrap under them */
+html body .ja .ja-right .ja-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;row-gap:6px}
+html body .ja .ja-right .ja-filters>.ja-seg{flex:none}
+html body .ja .ja-right .ja-filters>.ja-sups{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0}
+@media (min-width:1101px){html body .ja .ja-right .ja-filters .ja-seg button{padding:3px 10px!important;min-height:26px!important;font-size:11.5px!important}}
+/* typing rates: one line a fee — the "× 1 TRIP" line shows on the fee you are on only (and in the box's tooltip) */
+html body .ja .ja-left.editing .ja-table tbody tr:not(.on) td.ja-c.edit small{display:none}
+.ja-c.edit .ja-in{min-height:26px;padding:3px 7px}
+@media (min-width:1101px) and (max-width:1440px){html body .ja .ja-right .ja-sups button,html body .ja .ja-right .ja-nowchip{padding:2px 8px!important;font-size:11.5px!important}
+ html body .ja .ja-right .ja-filters>.ja-sups{gap:4px}}
+/* the key under the chart: the suppliers' chips (they hide / show a line), a thin rule, then what the marks mean */
+html body .ja .ja-keyrow{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;flex:none;min-width:0}
+html body .ja .ja-keyrow>.ja-sups{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0}
+html body .ja .ja-keyrow>.ja-legend{flex:0 1 auto;padding:0;gap:4px 12px}
+html body .ja .ja-keyrow>.ja-keysep{width:1px;align-self:stretch;min-height:16px;background:var(--ja-line);margin:2px 2px}
+html body .ja .ja-right .ja-filters{flex-wrap:wrap;gap:6px}
+html body .ja .ja-body.sel .ja-right .ja-keysep{display:none}
+html body .ja .ja-keyrow .ja-sups button,html body .ja .ja-keyrow .ja-nowchip{padding:2px 9px!important;font-size:11.5px!important;min-height:24px!important}
+html body .ja .ja-keyrow .ja-legend{font-size:11.5px}
+/* ── 1C78 · the chart gets the room: every supplier's table under it is one line a supplier (the date beside the
+   price, not under it, where the screen is wide enough — on a narrower one it stays under, so the table never
+   slides sideways), and the chart never drops below 300 px on a computer screen of normal height ── */
+@media (min-width:1600px){
+ html body .ja .ja-detail .ja-stats td small,html body .ja .ja-detail .ja-stats th small{display:inline!important;margin-left:6px;font-size:10.5px!important;opacity:.85}
+ html body .ja .ja-detail .ja-stats td,html body .ja .ja-detail .ja-stats th{padding-top:5px!important;padding-bottom:5px!important}
+}
+@media (min-width:1101px) and (min-height:860px){
+ html body .ja .ja-plot[data-plot],html body .ja .ja-right>.ja-plot.ja-wait{min-height:250px}
+}
+@media (min-width:1101px) and (min-height:1000px){
+ html body .ja .ja-plot[data-plot],html body .ja .ja-right>.ja-plot.ja-wait{min-height:300px}
+}
+@media (min-width:1600px){
+ html body .ja .ja-detail .ja-stats .ja-pick{display:inline-flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:baseline!important;justify-content:flex-end;gap:0 6px}
+ html body .ja .ja-detail .ja-stats .ja-pick small{margin:0!important}
+}

@@ -409,3 +409,4 @@ body.bm-left-nav-ready .workspace.bm-is-journey .main > #stagePills {
   margin-bottom:14px;
   row-gap:6px;
 }
+#bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:19!important}   /* 1C78: Lorry Quotes under Deliveries (Shipping) */

@@ -1,0 +1,212 @@
+/* BoilerMech 1C77 — Packing List › Photos (packing_photos.js). Scoped to .pk-app .pkp; the page's own tokens. */
+.pk-app .pkp{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pk-app .pkp-top .pk-head{margin-bottom:0;align-items:flex-start}
+.pk-app .pkp-top h2 small{font-size:13px;font-weight:500;letter-spacing:0}
+.pk-app .pkp-top p{max-width:78ch;margin-top:4px}
+.pk-app .pkp-h{display:flex;align-items:baseline;gap:8px;margin:6px 2px 0;font-size:14px}
+.pk-app .pkp-h small{font-size:12px;font-weight:500;color:var(--muted)}
+.pk-app .pkp-hint{padding:4px 2px}
+.pk-app .pkp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;min-width:0}
+.pk-app .pkp-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 12px 12px;display:flex;flex-direction:column;gap:10px;min-width:0;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
+.pk-app .pkp-card.drop{border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+.pk-app .pkp-card.lost{border-style:dashed}
+.pk-app .pkp-card>header{display:flex;align-items:center;gap:10px;min-width:0}
+.pk-app .pkp-card>header>div{min-width:0;flex:1;display:flex;flex-direction:column}
+.pk-app .pkp-card>header b{font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-app .pkp-card>header small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-app .pkp-hacts{display:flex;gap:4px;flex:none}
+.pk-app .pkp-ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--accentSoft);color:var(--accent)}
+.pk-app .pkp-ic.lorry{background:rgba(76,111,255,.10);color:var(--indigo)}
+.pk-app .pkp-ic.ship{background:var(--panel2);color:var(--muted)}
+.pk-app .pkp-ic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pk-app .pkp-no{flex:none;min-width:38px;height:28px;padding:0 8px;border-radius:8px;display:grid;place-items:center;font:700 11.5px/1 var(--mono);background:var(--panel2);border:1px solid var(--line2);color:var(--ink2)}
+.pk-app .pkp-pkg.has .pkp-no{background:var(--accentSoft);border-color:color-mix(in srgb,var(--accent) 40%,transparent);color:var(--accent2)}
+.pk-app .pkp-count{flex:none;display:inline-flex;align-items:center;gap:4px;font:600 11.5px/1 var(--mono);color:var(--accent2);padding:4px 7px;border-radius:999px;background:var(--accentSoft)}
+.pk-app .pkp-count svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8}
+.pk-app .pkp-strip{display:flex;flex-wrap:wrap;gap:8px;min-height:0}
+.pk-app .pkp-ph{position:relative;margin:0;width:112px;display:flex;flex-direction:column;gap:4px}
+.pk-app .pkp-img{display:block;width:112px;height:84px;padding:0;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--panel2);cursor:zoom-in}
+.pk-app .pkp-img img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
+.pk-app .pkp-img:hover img{transform:scale(1.04)}
+.pk-app .pkp-img:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pk-app .pkp-ph figcaption{font-size:11px;line-height:1.3;color:var(--ink2);min-width:0}
+.pk-app .pkp-ph figcaption span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-app .pkp-ph figcaption i{color:var(--faint);font-style:normal}
+.pk-app .pkp-cap{width:100%;border:1px solid transparent;border-radius:6px;background:transparent;padding:2px 5px;font-size:11px!important;color:var(--ink2);min-height:22px}
+.pk-app .pkp-cap:hover{border-color:var(--line2)}
+.pk-app .pkp-cap:focus{outline:none;border-color:var(--accent);background:var(--panel)}
+.pk-app .pkp-cap::placeholder{color:var(--faint)}
+.pk-app .pkp-acts{position:absolute;top:4px;right:4px;display:flex;gap:3px;opacity:0;transition:opacity .15s}
+.pk-app .pkp-ph:hover .pkp-acts,.pk-app .pkp-ph:focus-within .pkp-acts{opacity:1}
+.pk-app .pkp-acts button{width:22px;height:22px;border-radius:6px;border:0;padding:0;display:grid;place-items:center;cursor:pointer;background:rgba(8,14,24,.72);color:#fff;font-size:15px;line-height:1;font-weight:700}
+.pk-app .pkp-acts button:hover{background:rgba(8,14,24,.92)}
+.pk-app .pkp-acts .pkp-del:hover,.pk-app .pkp-acts .pkp-del.armed{background:var(--bad)}
+.pk-app .pkp-acts .pkp-del.armed{width:auto;padding:0 6px;font-size:11px}
+@media (hover:none){.pk-app .pkp-acts{opacity:1}}
+.pk-app .pkp-add{width:112px;height:84px;border:1.5px dashed var(--line2);border-radius:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;color:var(--muted);font-size:11.5px;font-weight:600;background:transparent;transition:border-color .15s,color .15s,background .15s}
+.pk-app .pkp-add:hover,.pk-app .pkp-add:focus-within{border-color:var(--accent);color:var(--accent);background:var(--accentSoft)}
+.pk-app .pkp-add input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pk-app .pkp-add svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pk-app .pkp-none{font-size:12px;color:var(--faint);margin:0}
+.pk-app .pkp-aform{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}
+.pk-app .pkp-aform input,.pk-app .pkp-aform select{border:1px solid var(--line2);border-radius:8px;background:var(--panel2);padding:5px 8px;font-size:12.5px;min-height:30px}
+.pk-app .pkp-aform input[name=name]{flex:1 1 180px}.pk-app .pkp-aform input[name=note]{flex:1 1 200px}
+.pk-app .pkp-pkhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:4px}
+.pk-app .pkp-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pk-app .pkp-q{border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:6px 10px;min-width:240px;font-size:13px;min-height:32px}
+.pk-app .pkp-q:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+.pk-app .pkp-seg{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;background:var(--panel)}
+.pk-app .pkp-seg button{border:0;background:transparent;padding:5px 12px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;min-height:30px}
+.pk-app .pkp-seg button[aria-pressed="true"]{background:var(--accent);color:var(--onAccent)}
+.pk-app .pkp-progress{position:relative;margin-top:12px;border-radius:8px;background:var(--panel2);overflow:hidden;font-size:12px;font-weight:600;color:var(--ink2)}
+.pk-app .pkp-progress span{position:relative;z-index:1;display:block;padding:6px 10px}
+.pk-app .pkp-progress i{position:absolute;inset:0 auto 0 0;background:var(--accentSoft);transition:width .3s}
+.pk-app .pkp-empty{text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:34px 22px}
+.pk-app .pkp-empty .pk-tools{margin-top:6px}
+.pk-app .pkp-big{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:var(--accentSoft);color:var(--accent)}
+.pk-app .pkp-big svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6}
+.pk-app .pk-bad{color:var(--bad)}
+/* the photo, large */
+.pk-app .pkp-lb{position:fixed;inset:0;z-index:2147483000;background:rgba(5,10,18,.82);display:flex;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(3px)}
+.pk-app .pkp-lbin{width:min(1180px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line2);border-radius:16px;overflow:hidden;box-shadow:0 30px 80px -20px rgba(2,8,22,.6)}
+.pk-app .pkp-lbin>header{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}
+.pk-app .pkp-lbin>header b{font-size:14px}
+.pk-app .pkp-lbin>header .pk-btn{margin-left:auto}
+.pk-app .pkp-x{width:32px;height:32px;border-radius:9px;border:1px solid var(--line2);background:transparent;font-size:20px;line-height:1;cursor:pointer;color:var(--ink)}
+.pk-app .pkp-x:hover{border-color:var(--accent)}
+.pk-app .pkp-lbimg{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#0a0f18}
+.pk-app .pkp-lbimg img{max-width:100%;max-height:calc(100vh - 200px);object-fit:contain;display:block}
+.pk-app .pkp-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;font-size:34px;line-height:1;cursor:pointer}
+.pk-app .pkp-nav:hover{background:rgba(255,255,255,.24)}
+.pk-app .pkp-nav.prev{left:12px}.pk-app .pkp-nav.next{right:12px}
+.pk-app .pkp-lbin>footer{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.pk-app .pkp-lbin>footer .pkp-cap{flex:1 1 280px;font-size:13px!important;min-height:32px;border-color:var(--line2);background:var(--panel2)}
+.pk-app .pkp-mv{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:600}
+.pk-app .pkp-mv select{border:1px solid var(--line2);border-radius:8px;background:var(--panel2);padding:5px 8px;font-size:12.5px;max-width:280px;min-height:32px;color:var(--ink)}
+@media (max-width:640px){.pk-app .pkp-grid{grid-template-columns:1fr}.pk-app .pkp-ph,.pk-app .pkp-img,.pk-app .pkp-add{width:calc((100vw - 92px)/3);max-width:112px}
+ .pk-app .pkp-img,.pk-app .pkp-add{height:calc((100vw - 92px)/4)}.pk-app .pkp-q{min-width:0;flex:1}.pk-app .pkp-lb{padding:0}.pk-app .pkp-lbin{border-radius:0;height:100%}}
+/* small icon buttons on a container's card (rename / remove): the name keeps the room */
+.pk-app .pkp-ibtn{width:30px;height:30px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
+.pk-app .pkp-ibtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pk-app .pkp-ibtn:hover{border-color:var(--accent);color:var(--accent)}
+.pk-app .pkp-ibtn.pkp-idel:hover,.pk-app .pkp-ibtn.armed{border-color:var(--bad);color:var(--bad)}
+.pk-app .pkp-ibtn.armed{width:auto;padding:0 10px;font-size:12px;font-weight:700}
+.pk-app .pkp-ibtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* the caption: a box to type in on a computer; on a phone the text (typed in the large view — a 16 px box does not fit a tile) */
+.pk-app .pkp-captxt.ed{display:none}
+@media (max-width:640px){
+ .pk-app .pkp-ph .pkp-cap{display:none}
+ .pk-app .pkp-captxt.ed{display:block}
+ .pk-app .pkp-pkhead{flex-direction:column;align-items:stretch}
+ .pk-app .pkp-filters{width:100%}
+ .pk-app .pkp-q{flex:1 1 100%;min-width:0;width:100%}
+ .pk-app .pkp-seg{flex:none}
+ .pk-app .pkp-lbin>footer .pkp-cap{display:block}
+}
+/* Shipments: a list's photos, one click away */
+.pk-app .pk-photobtn{display:inline-flex;align-items:center;gap:5px}
+.pk-app .pk-photobtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* 1C77 · a figure and its unit stay on one line (31.8 m³, 2.2 m³, 4.20 × 1.10 × 1.00 m) */
+.pk-app .pk-ship td.r,.pk-app .pk-table td.r{white-space:nowrap}
+.pkb .pkb-c2 b,.pk-app .pkb-c2 b{white-space:nowrap}
+.pkb .pkb-c2,.pk-app .pkb-c2{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:2px}
+
+/* ── 1C77 · Packing List opens like the other Shipping pages (Work Orders, Deliveries, Lorry Quotes): a card with the
+   page's name, what it is for and the upload button; then the figures, then the page tabs ── */
+html body.bm-packing-active .workspace-heading,html body[data-bm-view="packing"] .workspace-heading{display:none!important}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-top2{grid-row:1;grid-column:1/-1;justify-content:space-between;align-items:center;gap:14px 24px;
+ padding:20px 22px;border-radius:20px;border:1px solid color-mix(in srgb,#f97316 24%,var(--line));overflow:hidden;
+ background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,#f97316 13%,transparent),transparent 55%),radial-gradient(90% 140% at 100% 0%,color-mix(in srgb,#0b9e86 12%,transparent),transparent 60%),var(--panel)}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 420px}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title .pk-eyebrow{color:#c2410c}
+html[data-theme="dark"][data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title .pk-eyebrow{color:#fdba74}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title h1{margin:0;font-size:clamp(26px,2.4vw,32px);line-height:1.1;font-weight:750;letter-spacing:-.03em;
+ background:linear-gradient(90deg,var(--ink) 30%,#ea580c);-webkit-background-clip:text;background-clip:text;color:transparent}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title p{color:var(--muted);max-width:78ch;margin:0;font-size:14px}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-ribbon{grid-row:2}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-tabs{grid-row:3;grid-column:1/-1}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-status{grid-row:4}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-hero-actions{flex-direction:row;width:auto}
+@media (max-width:760px){
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-top2{grid-row:1;padding:16px}
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title p{display:none}
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title h1{font-size:24px}
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-hero-actions{width:100%}
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-ribbon{grid-row:2}
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-tabs{grid-row:3}
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-status{grid-row:4}}
+/* 1C78 · "On this page" stays where it is (it no longer follows the page down) */
+html body .pk-app .pk-secnav{position:static!important;top:auto!important}
+
+/* ── 1C78 · Photos as the packing list itself: a row a package (its no., what is inside, size and weight, its photos) ── */
+.pk-app .pkp-tophead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px 24px;flex-wrap:wrap}
+.pk-app .pkp-tophead h2{margin:2px 0 4px}
+.pk-app .pkp-tophead p{max-width:70ch}
+.pk-app .pkp-meter{min-width:230px;display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
+.pk-app .pkp-meter b{font:800 26px/1.1 var(--sans,inherit);color:var(--accent2);font-variant-numeric:tabular-nums}
+.pk-app .pkp-meter b small{font-size:15px;color:var(--muted);font-weight:650}
+.pk-app .pkp-meter span{font-size:12px;color:var(--muted);font-weight:600}
+.pk-app .pkp-meter i{display:block;height:6px;border-radius:3px;background:var(--panel3,rgba(96,140,170,.2));overflow:hidden}
+.pk-app .pkp-meter em{display:block;height:100%;background:var(--accent);border-radius:3px}
+.pk-app .pkp-top .pkp-pkhead{margin-top:12px}
+.pk-app .pkp-count{font-size:12.5px;color:var(--muted);font-weight:600}
+.pk-app .pkp-table{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+.pk-app .pkp-row{display:grid;grid-template-columns:120px minmax(0,1.6fr) minmax(170px,.9fr) minmax(250px,1.3fr);gap:14px;align-items:start;padding:12px 16px;border-top:1px solid var(--line)}
+.pk-app .pkp-row.pkp-th{border-top:0;background:var(--panel2);padding-top:9px;padding-bottom:9px;font:700 11px/1.3 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pk-app .pkp-row[data-pkg]:hover{background:color-mix(in srgb,var(--accent) 4%,var(--panel))}
+.pk-app .pkp-row.drop{background:var(--accentSoft);box-shadow:inset 0 0 0 2px var(--accent)}
+.pk-app .pkp-sec{display:flex;align-items:baseline;gap:10px;padding:8px 16px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--accent) 6%,var(--panel2))}
+.pk-app .pkp-sec span{font:700 12px/1.3 var(--mono,monospace);letter-spacing:.06em;text-transform:uppercase;color:var(--accent2)}
+.pk-app .pkp-sec small{font-size:11.5px;color:var(--muted)}
+.pk-app .pkp-r-no{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.pk-app .pkp-r-no b{font:800 15px/1.1 var(--mono,monospace);padding:5px 9px;border-radius:8px;background:var(--panel2);border:1px solid var(--line2);color:var(--ink)}
+.pk-app .pkp-row.has .pkp-r-no b{background:var(--accentSoft);border-color:color-mix(in srgb,var(--accent) 40%,transparent);color:var(--accent2)}
+.pk-app .pkp-r-no small{font-size:11.5px;color:var(--muted);font-weight:600}
+.pk-app .pkp-ok{display:inline-flex;align-items:center;gap:4px;font:700 11.5px/1 var(--mono,monospace);color:var(--accent2)}
+.pk-app .pkp-ok svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8}
+.pk-app .pkp-need{font-size:11px;font-weight:700;color:var(--warn,#a8650c);background:var(--warnSoft,rgba(214,150,40,.14));padding:2px 7px;border-radius:999px}
+.pk-app .pkp-r-what{min-width:0}
+.pk-app .pkp-r-what>b{display:block;font-size:14px;font-weight:700;margin-bottom:4px;overflow-wrap:anywhere}
+.pk-app .pkp-r-what ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.pk-app .pkp-r-what li{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--ink2);padding:2px 0;border-bottom:1px dashed var(--line)}
+.pk-app .pkp-r-what li:last-child{border-bottom:0}
+.pk-app .pkp-r-what li span{min-width:0;overflow-wrap:anywhere}
+.pk-app .pkp-r-what li em{font-style:normal;font-weight:650;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pk-app .pkp-more{all:unset;cursor:pointer;margin-top:4px;font-size:12px;font-weight:700;color:var(--accent2)}
+.pk-app .pkp-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.pk-app .pkp-r-meta{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.pk-app .pkp-r-meta span:first-child{font-weight:650;color:var(--ink)}
+.pk-app .pkp-strip.sm{gap:6px}
+.pk-app .pkp-strip.sm .pkp-ph{width:84px}
+.pk-app .pkp-strip.sm .pkp-img{width:84px;height:63px}
+.pk-app .pkp-strip.sm .pkp-add{width:84px;height:63px;font-size:11px}
+.pk-app .pkp-strip.sm .pkp-ph figcaption{display:none}
+.pk-app .pkp-boxes{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:0 14px;box-shadow:var(--shadow)}
+.pk-app .pkp-boxes>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;cursor:pointer;list-style:none}
+.pk-app .pkp-boxes>summary::-webkit-details-marker{display:none}
+.pk-app .pkp-boxes>summary>span:first-child{display:flex;flex-direction:column}
+.pk-app .pkp-boxes>summary b{font-size:14px}.pk-app .pkp-boxes>summary small{font-size:12px;color:var(--muted)}
+.pk-app .pkp-boxes[open]>summary{border-bottom:1px solid var(--line);margin-bottom:12px}
+.pk-app .pkp-boxes .pkp-albums{padding-bottom:14px}
+@media (max-width:1100px){.pk-app .pkp-row{grid-template-columns:100px minmax(0,1fr) minmax(0,1fr)}.pk-app .pkp-r-ph{grid-column:2 / -1}.pk-app .pkp-row.pkp-th span:last-child{display:none}}
+@media (max-width:640px){
+ .pk-app .pkp-row{grid-template-columns:76px minmax(0,1fr);gap:8px 10px;padding:10px 12px}
+ .pk-app .pkp-r-meta{grid-column:2;flex-direction:row;flex-wrap:wrap;gap:2px 10px}
+ .pk-app .pkp-r-ph{grid-column:1 / -1}
+ .pk-app .pkp-row.pkp-th{display:none}
+ .pk-app .pkp-strip.sm .pkp-ph,.pk-app .pkp-strip.sm .pkp-img,.pk-app .pkp-strip.sm .pkp-add{width:calc((100vw - 110px)/4);height:calc((100vw - 110px)/5.3)}
+ .pk-app .pkp-meter{min-width:0;width:100%}
+}
+.pk-app .pkp-meter b small{display:inline!important}
+.pk-app .pkp-count:empty{display:none}
+/* 1C78 · many photos at once, each to the package in its file name */
+.pk-app .pkp-bulk{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 12px;border:1px solid var(--line2);border-radius:10px;
+ background:var(--panel);color:var(--ink);font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap;margin-left:auto}
+.pk-app .pkp-bulk:hover{border-color:var(--accent,#14a38b)}
+.pk-app .pkp-bulk:focus-within{outline:2px solid var(--accent,#14a38b);outline-offset:2px}
+.pk-app .pkp-bulk input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pk-app .pkp-bulk svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pk-app .pkp-q{min-width:300px}
+@media (max-width:720px){.pk-app .pkp-bulk{margin-left:0;justify-content:center;width:100%}.pk-app .pkp-q{min-width:0}}
+/* 1C78 · the page's tabs stay at the top of the page too — nothing follows the scroll over the list */
+html body .pk-app .pk-tabs{position:static!important;top:auto!important}

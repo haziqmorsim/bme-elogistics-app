@@ -194,7 +194,7 @@ check('reduced motion respected', 'prefers-reduced-motion' in css)
 idx = read('index.html')
 check('menu stylesheet loaded after the phone styles', idx.index('bm_mobile.css?v=') < idx.index('bm_nav_1c50.css?v='))
 for f in ('left_nav.js?v=1C5', 'bm_intro.js?v=1C50', 'bm3d_diorama.js?v=1C50', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):
-    check('fresh copy of ' + f.split('?')[0], f in idx or (f.startswith('left_nav.js') and 'left_nav.js?v=1C6' in idx))   # 1C54: left_nav.js changed again (1C5x, 1C6x)
+    check('fresh copy of ' + f.split('?')[0], f in idx or (f.startswith('left_nav.js') and re.search(r'left_nav\.js\?v=1C[67]\d', idx)))   # 1C54: left_nav.js changed again (1C5x, 1C6x)
 qw = read('quotation_workbench.js')
 check('quotation row: icon buttons keep their words for screen readers', 'QA_ICON' in qw and 'class="qa-l">Duplicate</span>' in qw and 'class="qa-l">Delete</span>' in qw and 'title="Delete"' in qw)
 check('quotation row: duplicating shows its words', "lab.textContent='Duplicating…'" in qw and "b.classList.add('busy')" in qw)

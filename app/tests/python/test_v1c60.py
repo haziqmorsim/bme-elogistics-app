@@ -38,14 +38,14 @@ check('rail: a group tile folds / unfolds its pages (1C63: right there, no menu)
 check('rail: no menu beside the rail any more (1C63: the tile folds right there; Enter works as a button)', 'flyOutside' not in nav and 'bm-fly-pin' not in nav)
 check('rail tiles styled (1C63: folded = dashed, no page count)', '.bm-nav-sub-head[aria-expanded="false"]:not([hidden]){border-style:dashed!important' in navcss and 'data-count' not in navcss)
 check('menu fonts set explicitly (no invalid "font: … inherit" shorthand)', not re.search(r'font:\s*\d[^;]*\binherit\s*[;}]', navcss.split('1C59d')[-1] + read('web/bm_find.css') + read('web/bm_phone_bar.css')))
-check('fresh menu files', re.search(r'left_nav\.js\?v=1C6\d', idx) and re.search(r'bm_nav_1c50\.css\?v=1C6\d', idx))
+check('fresh menu files', re.search(r'left_nav\.js\?v=1C(6|7)\d', idx) and re.search(r'bm_nav_1c50\.css\?v=1C6\d', idx))
 
 # ── phone bar ──────────────────────────────────────────────────────────────────────────────────────────────────
 pb, pbc = read('web/bm_phone_bar.js'), read('web/bm_phone_bar.css')
-check('phone bar loaded', re.search(r'bm_phone_bar\.js\?v=1C6\d', idx) and re.search(r'bm_phone_bar\.css\?v=1C6\d', idx))
+check('phone bar loaded', re.search(r'bm_phone_bar\.js\?v=1C(6|7)\d', idx) and re.search(r'bm_phone_bar\.css\?v=1C6\d', idx))
 check('four tabs: Journey, Procurement, Shipping, More', all("label:'%s'" % x in pb for x in ('Journey', 'Procurement', 'Shipping', 'More')))
-check('families match the computer menu', "views:['quotation','verification','request']" in pb and "views:['workorder','packing','delivery']" in pb
-      and "navTree={quote:['quotation','verification','request'],wo:['workorder','packing','delivery']}" in nav)
+check('families match the computer menu', "views:['quotation','verification','request']" in pb and "views:['workorder','packing','delivery','lorry']" in pb
+      and "navTree={quote:['quotation','verification','request'],wo:['workorder','packing','delivery','lorry']}" in nav)
 check('rows click the menu tab (same door as the menu; denied pages not listed)', "const usable=t=>" in pb and "bm-access-denied" in pb and 't.click()' in pb)
 check('More holds profile, user management and log out', all(x in pb for x in ('bm-profile-link', 'bm-admin-link', 'bm-logout')))
 check('sheet: dialog, Esc, focus kept inside, pull down to close', all(x in pb for x in ("aria-modal", "e.key==='Escape'", "e.key==='Tab'", 'function dragToClose')))

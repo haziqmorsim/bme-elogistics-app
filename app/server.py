@@ -1152,6 +1152,8 @@ class Handler(SimpleHTTPRequestHandler):
             if module=='assistant' and url in ('/api/assistant','/api/assistant/status'):level='view'
             # V1C22: an automatic road-distance estimate changes no fee; typed distances still need edit (checked below)
             if url=='/api/road-km' and method=='POST':level='view'
+            # 1C77: opening a saved packing list reads it (and plans it against the others) — nothing is changed; a reader may open it
+            if url=='/api/quotation-board/packing-list/open' and method=='POST':level='view'
             # 1C52: reviewing changes nothing but the review itself — the Review right with view access is enough
             # (the workflow handlers below still ask for edit access for every other step)
             if method=='POST' and access.can_review(user) and (re.fullmatch(r'/api/(?:quotation-workorders|quotation-trips|quote-records)/[a-fA-F0-9-]{36}/review',url)
@@ -1500,7 +1502,12 @@ class Handler(SimpleHTTPRequestHandler):
         pm=re.fullmatch(r'/api/quotation-board/packing-list/history/([a-fA-F0-9-]{36})',url)
         if pm:
             import packing_history
-            try:return self.respond(200,packing_history.delete(pm.group(1),actor=self._current_user()))
+            try:
+                out=packing_history.delete(pm.group(1),actor=self._current_user())
+                try:
+                    import packing_photos;packing_photos.drop(pm.group(1))   # 1C77: its photo record goes with it
+                except Exception:pass
+                return self.respond(200,out)
             except KeyError as exc:return self.respond(404,{'error':str(exc)})
             except packing_history.HistoryError as exc:return self.respond(400,{'error':str(exc)})
         m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})',url)
@@ -1910,6 +1917,46 @@ class Handler(SimpleHTTPRequestHandler):
             # V164A: learned supplier wording -> quotation fee row (wording only, never prices).
             import quotation_fee_alias
             return self.respond(200,{'aliases':quotation_fee_alias.list_aliases()})
+        if url.startswith('/api/quotation-lorry-quotes'):
+            # 1C77 · Shipping › Lorry Quotes: the hauliers' rate cards (same access as the other Shipping pages)
+            import lorry_quotes
+            try:
+                if url=='/api/quotation-lorry-quotes':
+                    names=[]
+                    try:
+                        with db.connect(DB,timeout=15) as conn:
+                            for (payload,) in conn.execute('SELECT payload FROM quotation_documents').fetchall():
+                                try:
+                                    for x in (json.loads(payload or '{}').get('suppliers') or []):
+                                        v=' '.join(str(x.get('name') or '').split())
+                                        if 2<=len(v)<=60 and v.upper() not in {n.upper() for n in names}:names.append(v)
+                                except Exception:pass
+                    except Exception:pass
+                    return self.respond(200,{'quotes':lorry_quotes.list_quotes(),'suppliers':names[:400],'today':lorry_quotes._today()})
+                gm=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})',url)
+                if gm:return self.respond(200,{'quote':lorry_quotes.get(gm.group(1))})
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+        if url.startswith('/api/quotation-packing-photos'):
+            # 1C77 · photos of a saved packing list: its packages and its containers / lorries (same access as Packing List)
+            import packing_photos
+            try:
+                if url=='/api/quotation-packing-photos/counts':return self.respond(200,{'counts':packing_photos.counts()})
+                gm=re.fullmatch(r'/api/quotation-packing-photos/([a-fA-F0-9-]{36})',url)
+                if gm:return self.respond(200,packing_photos.get(gm.group(1)))
+                pm=re.fullmatch(r'/api/quotation-packing-photos/([a-fA-F0-9-]{36})/([a-f0-9]{12})',url)
+                if pm:
+                    q=parse_qs(urlsplit(self.path).query)
+                    meta,kind,blob=packing_photos.photo_bytes(pm.group(1),pm.group(2),thumb=(q.get('thumb') or [''])[0]=='1')
+                    ext=packing_photos.TYPES.get(kind,'.jpg')
+                    self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(blob)))
+                    self.send_header('Cache-Control','private, max-age=31536000, immutable')   # named by the photo's id, never changes
+                    self.send_header('X-Content-Type-Options','nosniff')
+                    self.send_header('Content-Disposition','inline; filename="%s"'%re.sub(r'[^A-Za-z0-9._-]+','_','packing_'+pm.group(2)+ext))
+                    self.end_headers();return self.wfile.write(blob)
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url.startswith('/api/deliveries'):
             # 1C59 · Delivery log: lorry details, times and photos of each trip
             import deliveries
@@ -3028,6 +3075,41 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'alternates':quote_pages.alternates_for(req.get('ref'))})
             except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+        if url.startswith('/api/quotation-lorry-quotes'):
+            # 1C77 · Shipping › Lorry Quotes (Quotation edit — the gate checked it)
+            import lorry_quotes
+            try:
+                req=self._json_body(200000)
+                if url=='/api/quotation-lorry-quotes':return self.respond(200,{'quote':lorry_quotes.create(req.get('quote'),user)})
+                um=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})(/delete)?',url)
+                if um:
+                    if um.group(2):return self.respond(200,lorry_quotes.delete(um.group(1),user))
+                    return self.respond(200,{'quote':lorry_quotes.update(um.group(1),req.get('quote'),user)})
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except lorry_quotes.QuoteError as exc:return self.respond(409 if 'a moment ago' in str(exc) else 422,{'error':str(exc)[:300]})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url.startswith('/api/quotation-packing-photos'):
+            # 1C77 · photos of a saved packing list (Quotation edit, like the Packing List — the gate checked it)
+            import packing_photos
+            try:
+                ph=re.fullmatch(r'/api/quotation-packing-photos/([a-fA-F0-9-]{36})/photo',url)
+                if ph:
+                    n=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<n<=packing_photos.MAX_FILE:return self.respond(413,{'error':'A photo must be under 8 MB'})
+                    hd=lambda k:unquote(self.headers.get(k,'') or '')
+                    return self.respond(200,packing_photos.add_photo(ph.group(1),self.rfile.read(n),hd('X-Target'),hd('X-Original-Filename'),hd('X-Caption'),user))
+                req=self._json_body(60000)
+                am=re.fullmatch(r'/api/quotation-packing-photos/([a-fA-F0-9-]{36})/albums',url)
+                if am:return self.respond(200,packing_photos.save_albums(am.group(1),req.get('albums'),user))
+                pm=re.fullmatch(r'/api/quotation-packing-photos/([a-fA-F0-9-]{36})/([a-f0-9]{12})/(edit|delete)',url)
+                if pm:
+                    if pm.group(3)=='delete':return self.respond(200,packing_photos.remove_photo(pm.group(1),pm.group(2),user))
+                    return self.respond(200,packing_photos.edit_photo(pm.group(1),pm.group(2),req,user))
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except packing_photos.PhotoError as exc:return self.respond(409 if 'same moment' in str(exc) else 422,{'error':str(exc)[:300]})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/deliveries'):
             # 1C59 · Delivery log (Quotation edit, like Request / Work Orders — the gate checked it)
             import deliveries

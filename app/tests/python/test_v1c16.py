@@ -61,7 +61,7 @@ check('.env.mail is never committed', '.env*' in read('../.gitignore'))
 pv, ld = read('web/packing_view.js'), read('web/land_dashboard.js')
 check('Excel Import Center can be closed from outside', 'window.BMLandView={show,hide' in ld)
 check('Packing List closes it', 'window.BMLandView.hide()' in pv and "classList.remove('land-active')" in pv)
-check('fresh tokens for the two pages', re.search(r'land_dashboard\.js\?v=1C(?:1[6-9]|[23]\d)', idx) and re.search(r'packing_view\.js\?v=1C(?:1[6-9]|[23]\d)', idx))
+check('fresh tokens for the two pages', re.search(r'land_dashboard\.js\?v=1C(?:1[6-9]|[23]\d)', idx) and re.search(r'packing_view\.js\?v=1C(?:1[6-9]|[2-9]\d)', idx))
 
 # ── e-mail settings file (a temporary file — never the real .env.mail) ──────────────────────────────
 import email_delivery as ed   # noqa: E402

@@ -37,7 +37,7 @@ function seedColours(lists){const tot={};for(const h of lists)for(const v of (h.
  Object.entries(tot).sort((a,b)=>b[1]-a[1]).forEach(([v])=>{if(!vreg.has(v))vreg.set(v,vreg.size)})}
 const vcol=v=>{if(!vreg.has(v))vreg.set(v,vreg.size);const i=vreg.get(v);return i<8?`var(--s${i+1})`:'var(--sOther)'};
 const store={get(k,d){try{const v=localStorage.getItem('bm_packing_'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('bm_packing_'+k,v)}catch(e){}}};
-const TABS=['shipments','analysis','pack','plan','compare','standards'];
+const TABS=['shipments','analysis','pack','plan','compare','photos','standards'];   // 1C77: Photos (packing_photos.js)
 
 let shipQ='',history=[],R=null,active=0,tab='shipments',pick=new Set(),cmp=null,stds=null,stdQ='',dimQ='',dimAll=false;
 let dxOpen=new Set(),dxSeed='',dxMore=new Set(),dxFilter='changed',dxDir='any',dxMin=0,dxSort='sheet',mth=null,mthQ='',mthOpen=new Set(),mthOnly=false;
@@ -70,6 +70,7 @@ const chip=m=>m?`<span class="pk-model" title="Boiler model">${esc(m)}</span>`:'
 
 /* ───────── tabs ───────── */
 function setTab(t){
+ if(tab==='photos'&&t!=='photos')loadPhotoCounts();
  if(tab==='pack'&&t!=='pack'&&board())board().pause();
  tab=t;root.querySelectorAll('.pk-tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
  for(const k of TABS)$('#tab-'+k).hidden=k!==t;
@@ -77,13 +78,16 @@ function setTab(t){
  if(t==='standards'&&!mth)loadMethods();
  render();try{const top=root.getBoundingClientRect().top+window.scrollY-12;if(window.scrollY>top)window.scrollTo({top})}catch(e){}}
 function tabState(){
- root.querySelectorAll('[data-tab="analysis"],[data-tab="pack"],[data-tab="plan"]').forEach(b=>b.disabled=!cur());
+ root.querySelectorAll('[data-tab="analysis"],[data-tab="pack"],[data-tab="plan"],[data-tab="photos"]').forEach(b=>b.disabled=!cur());
  const c=compareData();$('[data-tab="compare"]').disabled=!c;$('#pkCmpChip').textContent=c?c.labels.length:'';
  $('#pkActiveChip').textContent=cur()?cur().label:'';$('#pkCountChip').textContent=history.length||'';ribbon()}
 
 /* ───────── data ───────── */
+let photoN={};   // 1C77: how many photos each saved list has (Shipments shows it)
+async function loadPhotoCounts(){try{const r=await fetch('/api/quotation-packing-photos/counts',{credentials:'same-origin'});if(r.ok){photoN=(await r.json()).counts||{};if(tab==='shipments')render()}}catch(e){}}
 async function loadHistory(){
  try{history=(await api('/history')).lists||[]}catch(e){history=[];status(e.message,'bad')}
+ loadPhotoCounts();
  seedColours(history);
  for(const id of [...pick])if(!history.some(h=>h.id===id))pick.delete(id);
  tabState();render()}
@@ -225,6 +229,9 @@ function render(){
   else host.innerHTML=cur()?'<section class="pk-card"><p class="pk-muted">The 3D packing page could not load — reload the page.</p></section>':''}
  if(tab==='plan')$('#tab-plan').innerHTML=cur()?planTabHtml():'';
  if(tab==='compare')$('#tab-compare').innerHTML=compareTabHtml();
+ if(tab==='photos'){const host=$('#tab-photos');const x=cur();   // 1C77: the photos of the open list (it must be in the library)
+  if(window.BMPackingPhotos)window.BMPackingPhotos.render(host,{list:x,savedId:x?((history.find(h=>h.label===x.label)||{}).id||''):'',toast,saveList:()=>save()});
+  else host.innerHTML='<section class="pk-card"><p class="pk-muted">The photos could not load — reload the page.</p></section>'}
  if(tab==='standards')$('#tab-standards').innerHTML=standardsHtml()}
 
 function densBar(v,max){if(v==null)return '—';return `<span class="pk-dens"><b>${n2(v)}</b><span class="track"><i style="width:${Math.min(100,v/max*100).toFixed(1)}%"></i></span></span>`}
@@ -252,7 +259,7 @@ function shipmentsHtml(){
      :'<span class="pk-bare" title="Saved by an earlier version: package rows only, no item lines. Upload the Excel file again to get the contents, the 3D packing and the proven repacks.">no item lines · upload again</span>'):''}</td>
    <td>${chip(h.model)}</td><td class="pk-nowrap">${esc(i.date||'—')}</td><td class="r"><b>${n0(t.packages)}</b></td><td class="r">${t1(t.kg)} t</td><td class="r"><b>${n1(t.cbm)}</b> m³</td>
    <td class="r">${densBar(m3t(t),mx)}</td><td class="pk-vcell">${vendorStrip(h.vendors,num(t.cbm))}</td>
-   <td><div class="pk-acts"><button type="button" class="pk-btn pk-sm" data-open="${esc(h.id)}">Open</button><button type="button" class="pk-btn pk-sm" data-edit="${esc(h.id)}" aria-expanded="${editId===h.id}" title="Change the name, customer, serial no., date or boiler model of ${esc(h.label)}">Edit</button><button type="button" class="pk-btn pk-sm pk-danger ${delArm===h.id?'armed':''}" data-del="${esc(h.id)}">${delArm===h.id?'Confirm':'Delete'}</button></div></td></tr>
+   <td><div class="pk-acts"><button type="button" class="pk-btn pk-sm" data-open="${esc(h.id)}">Open</button><button type="button" class="pk-btn pk-sm pk-photobtn" data-photos="${esc(h.id)}" title="Photos of the packages and containers of ${esc(h.label)}${photoN[String(h.id).toLowerCase()]?` (${photoN[String(h.id).toLowerCase()]})`:''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>${photoN[String(h.id).toLowerCase()]||'Photos'}</button><button type="button" class="pk-btn pk-sm" data-edit="${esc(h.id)}" aria-expanded="${editId===h.id}" title="Change the name, customer, serial no., date or boiler model of ${esc(h.label)}">Edit</button><button type="button" class="pk-btn pk-sm pk-danger ${delArm===h.id?'armed':''}" data-del="${esc(h.id)}">${delArm===h.id?'Confirm':'Delete'}</button></div></td></tr>
    ${editId===h.id?`<tr class="pk-editrow"><td colspan="10"><form class="pk-editform" data-editform="${esc(h.id)}" novalidate>
      <div class="pk-edith"><b>Edit ${esc(h.label)}</b><span>Only the name and the heading of the list change. Packages, sizes and weights stay as they were read from the file.</span></div>
      <label class="w2">Name of the list (project · shipment)<input name="label" maxlength="80" required value="${esc(h.label)}" autocomplete="off"></label>
@@ -1030,8 +1037,8 @@ function exportCsv(kind){
 /* ───────── shell, events, mount ───────── */
 const UP='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>';
 const SHELL=`<header class="pk-top2">
-  <div class="pk-title"><span class="pk-eyebrow">Packing intelligence</span><h1>Why is this shipment <em>this</em> big?</h1>
-   <p>Each boiler ships with a different number of packages and a different volume. Upload a packing list to see where the m³ and the packages come from — by supplier, by component, crate by crate — and how to bring it down.</p></div>
+  <div class="pk-title"><span class="pk-eyebrow">Shipping · Packing intelligence</span><h1>Packing List</h1>
+   <p>Why each boiler ships with the volume and the packages it does — by supplier, by component, crate by crate — and how to bring it down. Upload a packing list (Excel, PDF or a scan) to see it.</p></div>
   <div class="pk-hero-actions"><label class="pk-btn pk-primary pk-lg" id="pkUploadBtn" title="Excel, PDF or a scan (PDF / JPG / PNG) · several at once · the file is not stored"><input type="file" id="pkFiles" accept=".xls,.xlsx,.xlsm,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" multiple>${UP}<span>Upload packing list</span></label><small>Excel or PDF · several at once · the file is not stored</small></div>
  </header>
  <div class="pk-ribbon" id="pkRibbon"></div>
@@ -1042,13 +1049,14 @@ const SHELL=`<header class="pk-top2">
   <button type="button" role="tab" data-tab="pack" aria-selected="false" disabled>3D packing</button>
   <button type="button" role="tab" data-tab="plan" aria-selected="false" disabled>Plan shipment</button>
   <button type="button" role="tab" data-tab="compare" aria-selected="false" disabled>Compare <span id="pkCmpChip" class="pk-chip"></span></button>
+  <button type="button" role="tab" data-tab="photos" aria-selected="false" disabled title="Photos of the packages and of the containers / lorries of the open packing list">Photos</button>
   <button type="button" role="tab" data-tab="standards" aria-selected="false">Standards</button>
  </nav>
  ${TABS.map(t=>`<section id="tab-${t}" class="pk-tab" role="tabpanel" ${t==='shipments'?'':'hidden'}></section>`).join('')}
  <div id="pkDrop" class="pk-dropmask" hidden><div>${UP}<b>Drop the packing lists</b><span>Excel or PDF</span></div></div>
  <div id="pkToast" role="status" aria-live="polite"></div>`;
 function onClick(e){
- if(e.target.closest('.pkb'))return;                       // the 3D packing board handles its own events
+ if(e.target.closest('.pkb')||e.target.closest('.pkp'))return;   // the 3D packing board and the Photos handle their own events
  const t=e.target.closest('button,[data-goto],tr[data-pkg],tr[data-dx],tr[data-mth]');if(!t||!root.contains(t))return;
  if(t.dataset.pack3d!==undefined)return open3d(t.dataset.pack3d);
  if(t.dataset.dxmore!==undefined){const k=t.dataset.dxmore;dxMore.has(k)?dxMore.delete(k):dxMore.add(k);return render()}
@@ -1084,6 +1092,7 @@ function onClick(e){
  if(t.matches('tr[data-pkg]')){if(e.target.closest('button,input,a'))return;openPkg=openPkg===t.dataset.pkg?null:t.dataset.pkg;return render()}
  if(t.dataset.tab!==undefined&&t.closest('.pk-tabs')){if(!t.disabled)setTab(t.dataset.tab);return}
  if(t.dataset.open)return openSaved(t.dataset.open);
+ if(t.dataset.photos)return openSaved(t.dataset.photos).then(()=>{if(cur())setTab('photos')});   // 1C77
  if(t.dataset.del)return del(t.dataset.del,t);
  if(t.id==='pkCompareBtn')return compare();
  if(t.dataset.clearpick!==undefined){pick.clear();return render()}
@@ -1112,7 +1121,7 @@ function onClick(e){
 }
 function onChange(e){
  const t=e.target;
- if(t.closest('.pkb'))return;
+ if(t.closest('.pkb')||t.closest('.pkp'))return;
  if(t.matches('[data-dxmin]')){dxMin=+t.value||0;return render()}
  if(t.matches('[data-dxsort]')){dxSort=t.value==='size'?'size':'sheet';return render()}
  if(t.type==='file')return readFiles(t.files||[]);
@@ -1155,10 +1164,10 @@ function mount(el){
  root.addEventListener('toggle',e=>{const d=e.target;if(!d||!d.dataset||!d.dataset.fold)return;const had=folds.has(d.dataset.fold);
   if(d.open===had)return;d.open?folds.add(d.dataset.fold):folds.delete(d.dataset.fold);saveFolds();
   const b=root.querySelector('[data-foldall]');if(b){const have=FOLDS.filter(f=>root.querySelector(`details[data-fold="${f}"]`));b.textContent=have.every(f=>folds.has(f))?'Close all':'Open all'}},true);
- window.addEventListener('dragenter',e=>{if(shown()&&[...(e.dataTransfer?.types||[])].includes('Files')){dragN++;$('#pkDrop').hidden=false}});
+ window.addEventListener('dragenter',e=>{if(shown()&&tab!=='photos'&&[...(e.dataTransfer?.types||[])].includes('Files')){dragN++;$('#pkDrop').hidden=false}});   // 1C77: on Photos a photo is dropped on its card
  window.addEventListener('dragleave',()=>{if(!root)return;if(--dragN<=0){dragN=0;$('#pkDrop').hidden=true}});
  window.addEventListener('dragover',e=>{if(shown())e.preventDefault()});
- window.addEventListener('drop',e=>{if(!shown())return;e.preventDefault();dragN=0;$('#pkDrop').hidden=true;if(e.dataTransfer?.files?.length)readFiles(e.dataTransfer.files)});
+ window.addEventListener('drop',e=>{if(!shown())return;e.preventDefault();dragN=0;$('#pkDrop').hidden=true;if(tab==='photos')return;if(e.dataTransfer?.files?.length)readFiles(e.dataTransfer.files)});
  try{new MutationObserver(()=>{if(tab==='pack')render()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})}catch(e){}
  tabState();setTab('shipments');loadHistory();return root}
 window.BMPackingPage={mount,state:()=>({tab,R,history,cmp,stds,mth,off:[...off],deferred:[...deferred]}),readFiles,openSaved,setTab,open3d,refresh:()=>root&&loadHistory()};

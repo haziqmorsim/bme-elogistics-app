@@ -52,13 +52,14 @@ async function onPanel(e){
  toggle(false);go(it.dataset.kind,it.dataset.ref)}
 const UUID=/^[a-f0-9-]{36}$/i;
 function view(v){const t=[...document.querySelectorAll(`.viewtab[data-view="${v}"],[data-view="${v}"]`)].find(x=>x.offsetParent)||document.querySelector(`[data-view="${v}"]`);if(t)t.click();else if(typeof chooseView==='function')chooseView(v)}
-function go(kind,ref){
+function go(kind,ref,at){
  if(kind==='verification'){const f=document.getElementById('verificationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'invoice_verification.html').split('#')[0].replace(/[?&]returnQuote=[^&#]*/,'');f.src=base+'#review='+ref}view('verification')}
  else if(kind==='delivery'){if(UUID.test(ref)){location.hash='#delivery/'+ref}view('delivery')}   // 1C63: what a driver sent
- else if(kind==='quotation'){const f=document.getElementById('quotationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'quotation_workbench.html').split('#')[0];f.src=base+'#quote='+ref;
+ else if(kind==='quotation'){const f=document.getElementById('quotationFrame');if(f&&UUID.test(ref)){const base=(f.getAttribute('src')||'quotation_workbench.html').split('#')[0];f.src=base+'#quote='+ref+(/^(?:&(?:fee|sup)=[A-Za-z0-9_-]{1,64}){1,2}$/.test(at||'')?at:'');
    try{f.contentWindow&&f.contentWindow.postMessage({type:'BM_QUOTE_SHOWN',id:ref},location.origin)}catch(_){}}view('quotation')}}   // 1C75: the same job open already — it refreshes its work order
 /* a link from an e-mail: index.html#open=verification:<id> */
-function fromHash(){const m=/^#open=(verification|quotation):([a-f0-9-]{36})$/i.exec(location.hash||'');if(!m)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}go(m[1].toLowerCase(),m[2])}
+// 1C77: …#open=quotation:<id>&fee=<fee row>&sup=<supplier> opens the job at that fee (Analysis → "Open J-41")
+function fromHash(){const m=/^#open=(verification|quotation):([a-f0-9-]{36})((?:&(?:fee|sup)=[A-Za-z0-9_-]{1,64}){0,2})$/i.exec(location.hash||'');if(!m)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}go(m[1].toLowerCase(),m[2],m[1].toLowerCase()==='quotation'?m[3]:'')}
 /* the pages in the frames tell the hub after a step was sent, so the count follows at once */
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='BM_NOTIFY_REFRESH')setTimeout(load,600)});
 window.addEventListener('bm-queue',()=>render());
