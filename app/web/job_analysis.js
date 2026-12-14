@@ -1,6 +1,8 @@
-/* BoilerMech 1C74 — Job › Analysis (the page drawn on the whiteboard: "Analysis of quote — unit economics").
+/* BoilerMech 1C76 — Job › Analysis (the page drawn on the whiteboard: "Analysis of quote — unit economics").
 
-   One screen, two cards — kept as plain as the first version:
+   One view, nothing to scroll (1C76): the table on the left, the chart top right, the Details under it (the price you
+   click, and every supplier's table) — the table tightens itself to fit, the chart takes the room left; below 1100 px
+   the cards go one under the other. The cards:
      left  · the supplier comparison worksheet as unit economics — every fee, every supplier: what it quoted
              (600 / 3 TRIP) and what one unit costs (= 200). "Compare at" turns every price into the same quantity:
              per 1 unit, as quoted, or a quantity you type (× 2 = 400) — the lowest of each fee is marked.
@@ -69,7 +71,7 @@ const fitWords=f=>f.kind==='line'?`drawn through ${f.n} trip${f.n===1?'':'s'}`:f
 window.BMJobAnalysisInstall=function(api){
 const esc=api.esc,MONEY=api.MONEY;
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(_){return d}};
-const S={open:false,mode:'unit',qty:2,group:ls('bm_ja_group','job')==='kind'?'kind':'job',kindMap:new Map(),kindBusy:false,kindErr:false,period:ls('bm_ja_period','12'),view:['km','dist'].includes(ls('bm_ja_view','time'))?ls('bm_ja_view','time'):'time',
+const S={open:false,mode:'unit',qty:2,group:ls('bm_ja_group','job')==='kind'?'kind':'job',kindMap:new Map(),kindBusy:false,kindErr:false,period:['3','6','12','24','all'].includes(ls('bm_ja_period','12'))?ls('bm_ja_period','12'):'12',view:['km','dist'].includes(ls('bm_ja_view','time'))?ls('bm_ja_view','time'):'time',
   kind:['both','quote','inv'].includes(ls('bm_ja_kind','both'))?ls('bm_ja_kind','both'):'both',sel:null,
   show:{now:true},any:false,row:null,hide:new Set(),others:false,kmOthers:true,cache:new Map(),seq:0,table:false,wasFull:false,data:null,err:'',
   kmCache:new Map(),kmData:null,kmErr:'',kmSeq:0,ticking:new Set()};
@@ -178,10 +180,17 @@ function paint(){const el=shell(),d=doc();const m=d.meta||{};
      <span class="ja-seg"><button type="button" data-ja-mode="unit" aria-pressed="${S.mode==='unit'}" title="Every price for one unit (one trip, one container, one CBM …)">Per 1 unit</button><button type="button" data-ja-mode="qty" aria-pressed="${S.mode==='qty'}" title="Every price for the same quantity">Qty</button><button type="button" data-ja-mode="quoted" aria-pressed="${S.mode==='quoted'}" title="As each supplier quoted it (its own quantity)">As quoted</button></span>
      <label class="ja-qty" ${S.mode==='qty'?'':'hidden'}><span class="sr">Quantity</span>× <input type="number" min="0.01" step="any" value="${S.qty}" data-ja-qty aria-label="Quantity to compare at"></label></div>
   </header>
-  <div class="ja-body"><section class="ja-left" aria-label="Unit economics"></section><section class="ja-right" aria-label="The fee you picked"></section></div>`;
+  <div class="ja-body"><section class="ja-left" aria-label="Unit economics"></section><section class="ja-right" aria-label="The fee you picked"></section><section class="ja-detail" aria-label="Details"></section></div>`;
   paintLeft();paintRight();
-  if(!RO&&window.ResizeObserver){RO=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(drawPlots)})}
-  const rc=el.querySelector('.ja-right');if(RO&&rc){RO.disconnect();RO.observe(rc)}}
+  if(!RO&&window.ResizeObserver){RO=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{fitLayout();drawPlots()})})}
+  const rc=el.querySelector('.ja-right'),bd=el.querySelector('.ja-body');if(RO&&rc){RO.disconnect();RO.observe(rc);if(bd)RO.observe(bd)}}
+/* 1C76 · the page itself never scrolls; the table never slides sideways: when it is wider than its column (or taller
+   than its card) it goes one line a fee (c1), and when still wider, smaller (c2). A job with more fees than the card
+   holds scrolls up and down inside the table only ("over") — its heading row stays on top, the section rows do not */
+function fitLayout(){const host=document.querySelector('#jaPage .ja-left');if(!host)return;const w=host.querySelector('.ja-scroll'),t=host.querySelector('.ja-table');if(!w||!t)return;
+  host.classList.remove('c1','c2','over');if(matchMedia('(max-width:1100px)').matches)return;
+  const wide=()=>t.offsetWidth>w.clientWidth+1,tall=()=>t.offsetHeight>w.clientHeight+1;
+  if(wide()||tall())host.classList.add('c1');if(wide())host.classList.add('c2');if(tall())host.classList.add('over')}
 
 /* ── left: the worksheet as unit economics, with the ticks ── */
 function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!host)return;const list=sups().filter((s,i)=>i<6);
@@ -201,7 +210,7 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
          if(c.kind==='na')return '<td class="ja-c na"><span>N/A</span></td>';if(c.kind!=='price')return '<td class="ja-c none"><span>—</span></td>';
          const v=shown(c);const low=lo!=null&&Math.abs(v-lo)<0.005&&hi-lo>0.005;
          const sub=S.mode==='quoted'?`${MONEY(c.unit)} × ${fmtQty(c.qty)} ${esc(c.uom||'')}`:S.mode==='qty'?`${MONEY(c.unit)} × ${fmtQty(S.qty)}`:`${MONEY(c.total)} / ${fmtQty(c.qty)} ${esc(c.uom||'')}`;
-         return `<td class="ja-c price${low?' low':''}"><small>${sub}</small><b>${S.mode==='unit'?'= ':''}${MONEY(v)}</b>${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}}
+         return `<td class="ja-c price${low?' low':''}" title="${sub}${low?' · the lowest':''}"><small>${sub}</small><b>${S.mode==='unit'?'= ':''}${MONEY(v)}</b>${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}}
   const totals=list.map(s=>{let t=0,k=0;for(const {r} of rowsAll()){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}}return {t,k}});
   const grp=api.kinds?`<span class="ja-seg ja-grp" role="group" aria-label="Sections">${[['job','Job sections','The sections as they are in the job'],['kind','By kind','Every fee in the section of its kind — Transport, Customs, THC / Port, B/L / Documents … (the same sorting as Arrange fees and Fee Name Mapping)']].map(([k,l,t])=>`<button type="button" data-ja-group="${k}" aria-pressed="${S.group===k}" title="${t}">${l}</button>`).join('')}</span>`:'';
   if(!G)body=`<tr><td colspan="${span}" class="ja-empty">Sorting the fees by kind…</td></tr>`;
@@ -209,7 +218,7 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
    <div class="ja-scroll"><table class="ja-table${tk?' has-tk':''}"><thead><tr>${tk?`<th scope="col" class="ja-tk-h n${cols.length}" title="Ticked as right, fee by fee — M the manager, C the COO">${cols.map(as=>`<span class="${as==='manager'?'m':'c'}">${as==='manager'?'M':'C'}</span>`).join('')}</th>`:''}<th scope="col">Fee</th>${list.map(s=>`<th scope="col"><i class="ja-key" style="background:${s.color}"></i>${esc(s.name)}</th>`).join('')}</tr></thead>
    <tbody>${body||`<tr><td colspan="${span}" class="ja-empty">No fees yet.</td></tr>`}</tbody>
    <tfoot><tr>${tk?'<td></td>':''}<th scope="row">Total as quoted</th>${totals.map(x=>`<td>${x.k?'RM '+MONEY(x.t):'—'}<small>${x.k} fee${x.k===1?'':'s'} priced</small></td>`).join('')}</tr></tfoot></table></div>`;
-  const sc=host.querySelector('.ja-scroll');if(sc&&keep)sc.scrollTop=keep}
+  const sc=host.querySelector('.ja-scroll');if(sc&&keep)sc.scrollTop=keep;fitLayout()}
 /** 1C73 · the groups of the table: the job's sections, or every fee in the section of its kind (Transport, Customs,
  *  THC / Port … — the same sorting as Arrange fees and Fee Name Mapping, read from the server once). null: still sorting */
 function groupsOf(){const secs=(doc().sections||[]).filter(s=>(s.rows||[]).length);
@@ -273,7 +282,7 @@ function series(){const list=sups();const out=list.map(s=>({key:s.id,name:s.name
   for(const h of (S.data&&S.data.suppliers)||[]){const k=normSup(h.supplier);let t=by.get(k);
     if(!t){for(const [kk,v] of by)if(kk&&k&&(kk.includes(k)||k.includes(kk))&&Math.min(kk.length,k.length)>=4){t=v;break}}
     for(const p of h.points||[]){if(!(p.rate>0))continue;
-      (t||other).pts.push({date:p.date||'',v:p.rate,inv:String(p.basis||'').toUpperCase()==='ACTUAL',ref:p.ref||'',project:p.project||'',route:p.route||'',
+      (t||other).pts.push({date:p.date||'',v:p.rate,inv:String(p.basis||'').toUpperCase()==='ACTUAL',ref:jref(p.ref),project:p.project||'',route:p.route||'',
         uom:String(p.uom||'').toUpperCase(),sup:h.supplier,id:p.id||'',source:p.source||'',qty:Number(p.qty)||null,net:Number(p.net)||null,label:p.label||'',fee:p.fee||'',eq:p.equipment||''})}}
   const row=curRow();
   // 1C71: today's quote for ONE unit too — "Compare at" (× 3) is the table's, a line never adds up several trips
@@ -287,7 +296,7 @@ function visible(mine,other){const cut=periodCut();
   const list=[...mine.filter(s=>!S.hide.has(s.key)),...(S.others?[other]:[])];
   return {cut,keep,list:list.map(s=>({...s,pts:s.pts.filter(keep)}))}}
 
-const periodSeg=()=>`<span class="ja-seg" role="group" aria-label="Period">${[['6','6M','The last 6 months'],['12','1Y','The last 12 months'],['24','2Y','The last 24 months'],['all','All','Every date']].map(([k,l,t])=>`<button type="button" data-ja-period="${k}" aria-pressed="${S.period===k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}</span>`;   // 1C71: short, so one row holds the filters
+const periodSeg=()=>`<span class="ja-seg" role="group" aria-label="Period">${[['3','3M','The last 3 months'],['6','6M','The last 6 months'],['12','12M','The last 12 months'],['24','24M','The last 24 months'],['all','All','Every date']].map(([k,l,t])=>`<button type="button" data-ja-period="${k}" aria-pressed="${S.period===k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}</span>`;   // 1C71: short, so one row holds the filters
 const kindSeg=()=>`<span class="ja-seg ja-kind" role="group" aria-label="Which prices">${[['quote','Quotes','The suppliers’ quotes only'],['inv','Invoices','Checked invoices only — what was billed'],['both','Both','The quotes (the line) and the checked invoices (●)']].map(([k,l,t])=>`<button type="button" data-ja-kind="${k}" aria-pressed="${S.kind===k}" title="${t}">${l}</button>`).join('')}</span>`;
 const nowChip=()=>`<button type="button" class="ja-nowchip" data-ja-now aria-pressed="${S.show.now}" title="This job’s quotes (◆) at today">◆ This job</button>`;   // with the supplier chips: what is drawn
 function legendHtml(list,km){
@@ -296,6 +305,7 @@ function legendHtml(list,km){
   const glyph=(cls,line)=>`<svg width="${line?22:12}" height="12" aria-hidden="true">${line?'<path class="ln" d="M1 6 H21"/>':''}<circle class="${cls}" cx="${line?11:6}" cy="6" r="${cls==='inv'?4.5:4}"/></svg>`;
   const marks=(showQ()?`<span>${glyph('q',lineQ)}Quote</span>`:'')+(showI()?`<span>${glyph('inv',lineI)}Invoice (checked)</span>`:'')
     +(S.show.now?'<span><svg width="12" height="12" aria-hidden="true"><path class="now" d="M6 .5 11.5 6 6 11.5 .5 6Z"/></svg>This job</span>':'')
+    +(!km?'<span><svg width="20" height="12" aria-hidden="true"><path class="ja-medk" d="M1 6 H19"/></svg>Median before</span>':'')
     +(km?'<span><svg width="20" height="12" aria-hidden="true"><path class="ja-fit" d="M1 6 H19"/></svg>Typical for the distance</span>':'');
   return `<div class="ja-legend">${keys}${marks}</div>`}   // "click for the details" is said by the card under the pointer
 function toolsHtml(v,kmOk){
@@ -303,15 +313,21 @@ function toolsHtml(v,kmOk){
     <button type="button" data-ja-view="time" aria-pressed="${v==='time'}" title="This fee's earlier quotes and invoices, month by month — for one unit">Over time</button><button type="button" data-ja-view="km" aria-pressed="${v==='km'}" ${kmOk?'':'disabled'} title="${kmOk?'Each supplier’s rate per km against the usual rate for a trip of this distance':'Per km is for lorry and transport fees'}">Per km</button><button type="button" data-ja-view="dist" aria-pressed="${v==='dist'}" ${kmOk?'':'disabled'} title="${kmOk?'Every earlier trip of this fee by the km driven, on every route':'By distance is for lorry and transport fees'}">By distance</button></span>
     <button type="button" class="ja-tool" data-ja="table" aria-pressed="${S.table}">${S.table?'Graph':'Table view'}</button></span>`}
 
-function paintRight(){const host=document.querySelector('#jaPage .ja-right');if(!host)return;
+function paintRight(){const host=document.querySelector('#jaPage .ja-right');if(!host)return;const det=document.querySelector('#jaPage .ja-detail');selMode(!!S.sel);
   const row=curRow();
-  if(!row){host.innerHTML='<p class="ja-empty">Add fees to the worksheet to analyse them.</p>';return}
+  if(!row){host.innerHTML='<p class="ja-empty">Add fees to the worksheet to analyse them.</p>';if(det)det.innerHTML='';return}
   const kmOk=kmFits(S.row),v=view();
   const it=itemFor(S.row);const uom=unitOf(row);
   const sub=v==='km'?'is each quote a fair price for this trip?':v==='dist'?'RM per trip · by the km driven, every route':`RM per ${uom?esc(uom):'unit'} · over time`;
   host.classList.toggle('km',v!=='time');
-  host.innerHTML=`<div class="ja-card-head"><h3>${esc(feeName(row))}${it&&it.equipment?` <small>${esc(it.equipment)}</small>`:''} <small>· ${sub}</small></h3>${toolsHtml(v,kmOk)}</div>`+(v!=='time'?kmBody(row,v):timeBody());
+  const [top,bottom]=v!=='time'?kmBody(row,v):timeBody();
+  host.innerHTML=`<div class="ja-card-head"><h3>${esc(feeName(row))}${it&&it.equipment?` <small>${esc(it.equipment)}</small>`:''} <small>· ${sub}</small></h3>${toolsHtml(v,kmOk)}</div>`+top;
+  if(det)det.innerHTML=`<div class="ja-card-head"><h3>Details <small>· <b>click a point on the chart or a price in the table</b> to see where ${v==='time'?'it':'that trip'} came from and how it compares</small></h3></div>
+    <div class="ja-dslot">${DHINT}</div>${bottom}`;
   drawPlots()}
+const DHINT='';   // 1C76: the hint is the Details' heading (the room is the chart's)
+// a job is J-12 on screen (stored Q-12 — 1C75); invoice numbers stay as they are
+const jref=r=>String(r||'').trim().replace(/^Q-(\d+)$/i,'J-$1');
 function timeBody(){
   const {mine,other}=series();const any=[...mine,other].some(x=>x.pts.length);const {keep}=visible(mine,other);
   const filters=`<div class="ja-filters">${periodSeg()}
@@ -324,8 +340,9 @@ function timeBody(){
   else if(S.table)chart=tableView(mine,other);
   else chart='<div class="ja-plot" data-plot="time"></div>';
   const vis=visible(mine,other).list;
-  return `${filters}${S.data&&!S.err&&!S.table?timeTiles(mine,other):''}${chart}${S.data&&!S.err&&!S.table&&vis.length?legendHtml(vis,false):''}${statsHtml(mine,other)}
-   ${S.data&&!S.err&&!any?`<p class="ja-note">No earlier quote or invoice of this fee${S.any?'':' on this route'} yet${S.any?'':' — try <button type="button" class="ja-link" data-ja-route="any">Any route</button>'}.</p>`:''}`}
+  return [`${filters}${S.data&&!S.err&&!S.table?timeTiles(mine,other):''}${chart}${S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false):''}
+   ${S.data&&!S.err&&!any?`<p class="ja-note">No earlier quote or invoice of this fee${S.any?'':' on this route'} yet${S.any?'':' — try <button type="button" class="ja-link" data-ja-route="any">Any route</button>'}.</p>`:''}`,
+   statsHtml(mine,other)]}
 
 /** 1C73 · three figures above the chart: the lowest of this job for one unit, the median of the earlier prices shown and
  *  the latest invoice (the latest quote when only quotes are shown) — the same unit only (a price per LCL is not set
@@ -334,14 +351,14 @@ function timeTiles(mine,other){const unit=unitOf(curRow());const {list}=visible(
   const sameU=p=>!unit||!p.uom||p.uom===unit;
   const now=list.filter(s=>s.mine&&s.now>0&&(!unit||!s.nowUom||s.nowUom===unit)).sort((a,b)=>a.now-b.now);const low=now[0];   // a quote in another unit is not "lowest"
   const pts=list.flatMap(s=>s.pts.filter(sameU).map(p=>({p,s})));const all=pts.map(x=>x.p.v).filter(v=>v>0);const m=all.length?median(all):null;const off=low?pctOff(low.now,m):null;
-  const per={'6':'last 6 months','12':'last 12 months','24':'last 24 months'}[S.period]||'every date';
+  const per={'3':'last 3 months','6':'last 6 months','12':'last 12 months','24':'last 24 months'}[S.period]||'every date';
   const inv=showI(),last=pts.filter(x=>inv?x.p.inv:!x.p.inv).sort((a,b)=>String(b.p.date).localeCompare(String(a.p.date)))[0];
   const lastOff=low&&last?pctOff(low.now,last.p.v):null;
   return kpis([
-    low?{k:'Lowest for this job',v:`RM ${MONEY(low.now)}`,u:`/ ${u}`,sub:`${key(low.color)}${esc(low.name)}${off!=null?` · ${offEm(off,'median')}`:''}`}
+    low?{k:'Lowest for this job',v:`RM ${MONEY(low.now)}`,u:`/ ${u}`,sub:`${off!=null?`${offEm(off,'median')} · `:''}${now.filter(s=>Math.abs(s.now-low.now)<0.005).map(s=>key(s.color)+esc(s.name)).join(' = ')}`}   // 1C76: a tie names both
        :{k:'Lowest for this job',v:'—',sub:`no price per ${esc(u)} in this job`},
     m?{k:'Median before',v:`RM ${MONEY(m)}`,u:`/ ${u}`,sub:`${all.length} earlier price${all.length===1?'':'s'} · ${per}`}:{k:'Median before',v:'—',sub:'no earlier price for these filters'},
-    last?{k:`Latest ${inv?'invoice':'quote'}`,v:`RM ${MONEY(last.p.v)}`,u:`/ ${u}`,sub:`${key(last.s.color)}${esc(last.s.mine?last.s.name:(last.p.sup||'Other supplier'))} · ${fmtDate(last.p.date)}${lastOff!=null?` · lowest now ${offEm(lastOff,'')}`:''}`}
+    last?{k:`Latest ${inv?'invoice':'quote'}`,v:`RM ${MONEY(last.p.v)}`,u:`/ ${u}`,sub:`${lastOff!=null?`lowest now ${offEm(lastOff,'')} · `:''}${key(last.s.color)}${esc(last.s.mine?last.s.name:(last.p.sup||'Other supplier'))} · ${fmtDate(last.p.date)}`}
         :{k:`Latest ${inv?'invoice':'quote'}`,v:'—',sub:'none for these filters'}])}
 const key=c=>`<i class="ja-key" style="background:${c}"></i>`;
 const offEm=(p,word)=>p==null?'':`<em class="${offCls(p)}">${Math.abs(p)<0.5?`≈ ${word||'same'}`:`${p>0?'▲ +':'▼ −'}${Math.abs(p).toFixed(1)}%${word?' vs '+word:''}`}</em>`;
@@ -361,7 +378,7 @@ function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine
   if(!vals.length)return {html:`<div class="ja-wait">Nothing to draw for these filters${nowVals.length||!S.show.now?'':' — no supplier priced this fee yet'}.</div>`,hits:[]};
   let x0=cut?dayNo(cut):Math.min(...allPts.map(p=>dayNo(p.date)),dayNo(today)-30);const x1=dayNo(today)+Math.max(6,(dayNo(today)-x0)*.03);
   if(!isFinite(x0))x0=dayNo(today)-365;
-  let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<1e-6){lo=lo*.9;hi=hi*1.1||1}const pad=(hi-lo)*.12;lo=Math.max(0,lo-pad);hi=hi+pad;
+  let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<1e-6){lo=lo*.9;hi=hi*1.1||1}const pad=(hi-lo)*.16;lo=Math.max(0,lo-pad);hi=hi+pad;
   const step=niceStep(hi-lo,ih<150?3:ih>=250?5:4);
   const t0=Math.floor(lo/step)*step,t1=Math.ceil(hi/step)*step,ticks=[];for(let v=t0;v<=t1+step*.01;v+=step)ticks.push(Math.round(v*100)/100);lo=ticks[0];hi=ticks[ticks.length-1];   // 1C70: the top tick is above the highest point (it was cut off)
   const X=d=>pl+(d-x0)/(x1-x0)*iw,Y=v=>pt+ih-(v-lo)/(hi-lo||1)*ih;
@@ -374,19 +391,38 @@ function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine
   g+=mt.map(t=>`<text class="ja-ax" x="${X(t.d).toFixed(1)}" y="${H-7}" text-anchor="middle">${t.l}</text>`).join('');
   g+=`<line class="ja-base" x1="${pl}" x2="${pl+iw}" y1="${pt+ih}" y2="${pt+ih}"/>`;
   const tx=X(dayNo(today));g+=`<line class="ja-today" x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${pt}" y2="${pt+ih}"/><text class="ja-ax ja-today-l" x="${(tx-5).toFixed(1)}" y="${pt-5}" text-anchor="end">Today</text>`;
-  const hits=[];let marks='';const lineInv=S.kind==='inv';
-  for(const s of list){const pts=s.pts.filter(p=>p.date);const k=esc(s.key);
-    const xy=pts.filter(p=>p.inv===lineInv).map(p=>[X(dayNo(p.date)),Y(p.v)]);
-    if(xy.length>1)g+=`<path class="ja-line" data-k="${k}" style="stroke:${s.color}" d="M${xy.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' L')}"/>`;
-    if(S.show.now&&s.now!=null){const last=(xy.length?xy:pts.map(p=>[X(dayNo(p.date)),Y(p.v)])).slice(-1)[0];
-      if(last)g+=`<path class="ja-line dash" data-k="${k}" style="stroke:${s.color}" d="M${last[0].toFixed(1)},${last[1].toFixed(1)} L${tx.toFixed(1)},${Y(s.now).toFixed(1)}"/>`}
-    for(const p of pts){const x=X(dayNo(p.date)),y=Y(p.v);
-      marks+=p.inv?`<circle class="ja-pt inv" data-k="${k}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" style="fill:${s.color}"/>`:`<circle class="ja-pt q" data-k="${k}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" style="stroke:${s.color}"/>`;
+  // 1C76 · the look: a band a month (every other one shaded), the median of the earlier prices as a dashed line
+  for(let i=0;i<mt.length;i++)if(i%2===0){const xa=Math.max(pl,X(mt[i].d)),xb=Math.min(pl+iw,i+1<mt.length?X(mt[i+1].d):pl+iw);if(xb>xa)g=`<rect class="ja-mband" x="${xa.toFixed(1)}" y="${pt}" width="${(xb-xa).toFixed(1)}" height="${ih}"/>`+g}
+  const sameU=p=>!unit||!p.uom||p.uom===unit;const medVals=allPts.filter(sameU).map(p=>p.v);const med=medVals.length>=2?median(medVals):null;
+  if(med!=null){const ym=Y(med);g+=`<line class="ja-med" x1="${pl}" x2="${(tx).toFixed(1)}" y1="${ym.toFixed(1)}" y2="${ym.toFixed(1)}"/>`}
+  // 1C76 · two suppliers at the same price on the same day were drawn one on top of the other (one colour showed):
+  // points that meet are set a few px apart, each line beside the other
+  const D=7,DN=9,lane=new Map(),seat=(x,y,i,dd)=>{const k=Math.round(x/3)+'|'+Math.round(y/3);if(!lane.has(k))lane.set(k,[]);const l=lane.get(k);if(!l.includes(i))l.push(i);return ()=>{const n=l.length,r=l.indexOf(i);return n>1?(r-(n-1)/2)*dd:0}};
+  const plan=list.map((s,i)=>{const pts=s.pts.filter(p=>p.date).map(p=>({p,x:X(dayNo(p.date)),y:Y(p.v)}));for(const q of pts)q.off=seat(q.x,q.y,i,D);
+    const nowY=S.show.now&&s.now!=null?Y(s.now):null;const nowOff=nowY!=null?seat(tx,nowY,i,DN):null;return {s,pts,nowY,nowOff}});
+  const hits=[];let marks='',areas='',defs='';const lineInv=S.kind==='inv';
+  plan.forEach(({s,pts,nowY,nowOff},si)=>{const k=esc(s.key);const at=q=>q.y+q.off();
+    const onLine=pts.filter(q=>q.p.inv===lineInv);const xy=onLine.map(q=>[q.x,at(q)]);
+    if(xy.length>1){defs+=`<linearGradient id="jaA${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".24"/><stop offset=".85" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
+      areas+=`<path class="ja-area${list.length>1?' many':''}" data-k="${k}" fill="url(#jaA${si})" d="M${xy[0][0].toFixed(1)},${(pt+ih).toFixed(1)} L${xy.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' L')} L${xy[xy.length-1][0].toFixed(1)},${(pt+ih).toFixed(1)} Z"/>`;
+      g+=`<path class="ja-line" data-k="${k}" style="stroke:${s.color}" d="M${xy.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' L')}"/>`}
+    const ny=nowY!=null?nowY+nowOff():null;
+    if(ny!=null){const last=(xy.length?xy:pts.map(q=>[q.x,at(q)])).slice(-1)[0];
+      if(last)g+=`<path class="ja-line dash" data-k="${k}" style="stroke:${s.color}" d="M${last[0].toFixed(1)},${last[1].toFixed(1)} L${tx.toFixed(1)},${ny.toFixed(1)}"/>`}
+    pts.forEach((q,qi)=>{const p=q.p,x=q.x,y=at(q);const prev=qi?pts[qi-1].p:null;
+      marks+=p.inv?`<circle class="ja-pt inv" data-k="${k}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.2" style="fill:${s.color}"/>`:`<circle class="ja-pt q" data-k="${k}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.6" style="stroke:${s.color}"/>`;
       hits.push({key:hitKey(s.key,p),k:s.key,x,y,c:s.color,s:s.name,kind:p.inv?'Invoice':'Quote',inv:p.inv,date:p.date,v:p.v,ref:p.ref,project:p.project,route:p.route,sup:p.sup,
-        id:p.id,source:p.source,qty:p.qty,net:p.net,label:p.label,fee:p.fee,eq:p.eq,uom:p.uom||unit,nowV:s.now})}
-    if(S.show.now&&s.now!=null){const y=Y(s.now);marks+=`<path class="ja-pt now" data-k="${k}" d="M${tx.toFixed(1)},${(y-7).toFixed(1)} L${(tx+7).toFixed(1)},${y.toFixed(1)} L${tx.toFixed(1)},${(y+7).toFixed(1)} L${(tx-7).toFixed(1)},${y.toFixed(1)} Z" style="fill:${s.color}"/>`;
+        id:p.id,source:p.source,qty:p.qty,net:p.net,label:p.label,fee:p.fee,eq:p.eq,uom:p.uom||unit,nowV:s.now,med,prevV:prev&&sameU(prev)&&sameU(p)?prev.v:null,prevDate:prev?prev.date:'',prevInv:prev?prev.inv:false,mine:s.mine})});
+    if(ny!=null){const y=ny;marks+=`<path class="ja-pt now" data-k="${k}" d="M${tx.toFixed(1)},${(y-7).toFixed(1)} L${(tx+7).toFixed(1)},${y.toFixed(1)} L${tx.toFixed(1)},${(y+7).toFixed(1)} L${(tx-7).toFixed(1)},${y.toFixed(1)} Z" style="fill:${s.color}"/>`;
+      const last=pts.length?pts[pts.length-1].p:null;const lq=[...pts].reverse().find(q=>!q.p.inv),li=[...pts].reverse().find(q=>q.p.inv);
       hits.push({key:s.key+'|now',k:s.key,x:tx,y,c:s.color,s:s.name,kind:'This job',now:true,inv:false,date:today,v:s.now,ref:doc().quotationNumber||'',project:doc().meta?.project||'',
-        route:[doc().meta?.origin,doc().meta?.destination].filter(Boolean).join(' → '),sup:s.name,uom:unit})}}
+        route:[doc().meta?.origin,doc().meta?.destination].filter(Boolean).join(' → '),sup:s.name,uom:s.nowUom||unit,med:s.nowUom&&unit&&s.nowUom!==unit?null:med,
+        lastQ:lq&&sameU(lq.p)?{v:lq.p.v,date:lq.p.date}:null,lastI:li&&sameU(li.p)?{v:li.p.v,date:li.p.date}:null,mine:true})}});
+  if(defs)g=`<defs>${defs}</defs>`+g.replace('<g class="ja-grid">',areas+'<g class="ja-grid">');
+  // the median's tag on the axis (as a price tag), its line across — the tick under it gives way
+  if(med!=null){const ym=Y(med),txt=axisNum(med,big),tw=Math.max(34,txt.length*6.4+12);
+    g=g.replace(/<text class="ja-ax" x="[\d.]+" y="([\d.]+)" text-anchor="end">[^<]*<\/text>/g,(m,y)=>Math.abs(+y-4-ym)<11?'':m);
+    g+=`<g class="ja-medtag"><title>The median of the earlier prices shown: RM ${MONEY(med)}</title><rect x="${(pl-tw-3).toFixed(1)}" y="${(ym-8.5).toFixed(1)}" width="${tw.toFixed(1)}" height="17" rx="4"/><text x="${(pl-tw/2-3).toFixed(1)}" y="${(ym+3.8).toFixed(1)}" text-anchor="middle">${txt}</text></g>`}
   // today's quotes named at the end with their price, spread apart (14 px) rather than left out
   const E=ends.map(s=>({s,y:Y(s.now)})).sort((a,b)=>a.y-b.y);
   for(let i=1;i<E.length;i++)if(E[i].y-E[i-1].y<14)E[i].y=E[i-1].y+14;
@@ -446,7 +482,7 @@ function kmPoints(){const d=S.kmData||{};const all=[...(d.comparable||[]),...(d.
   const seen=new Set(),out=[];
   for(const x of all){if(!fine(x))continue;const k=[x.invoice,x.date,normSup(x.supplier),Number(x.net).toFixed(2),Number(x.km).toFixed(1)].join('|');if(seen.has(k))continue;seen.add(k);
     const trips=Number(x.trips)>0?Number(x.trips):1;
-    out.push({km:Number(x.km),v:Number(x.net)/trips,trips,perKm:Number(x.net)/trips/Number(x.km),date:x.date,sup:x.supplier||'',inv:x.kind!=='quote',ref:x.invoice&&x.invoice!=='Not stated'?x.invoice:'',
+    out.push({km:Number(x.km),v:Number(x.net)/trips,trips,perKm:Number(x.net)/trips/Number(x.km),date:x.date,sup:x.supplier||'',inv:x.kind!=='quote',ref:x.invoice&&x.invoice!=='Not stated'?jref(x.invoice):'',
       route:[x.origin,x.destination].filter(Boolean).join(' → '),same:!x.otherRoute,label:x.kmLabel||'',checked:!!x.comparable,size:sizeOf(x),
       id:x.id||'',source:x.source||'',project:x.project||'',fee:x.fee||'',net:Number(x.net)||null,qty:Number(x.quantity)||null})}
   return out}
@@ -483,7 +519,8 @@ function kmBody(row,v){
   else{chart='<div class="ja-plot" data-plot="dist"></div>';
         // the chips above name the suppliers in their colours — the legend keeps to the marks (one line)
     if(M&&(M.pts.length||M.now.length))below=legendHtml(S.kmOthers&&M.counts.get('~other')?[{key:'~other',name:'Other suppliers',color:OTHER[dark()?'dark':'light']}]:[],!!M.fit)}
-  return `${filters}${v==='km'?kmChips:chips}${M&&M.transport&&!S.table?kmTiles(M,B):''}${chart}${below}${M&&M.transport?(v==='km'&&B?verdictTable(M,B):kmStatsHtml(M,v,B))+kmCaption(M,v,B):''}`}
+  return [`${filters}${v==='km'?kmChips:chips}${M&&M.transport&&!S.table?kmTiles(M,B):''}${chart}${below}`,
+    M&&M.transport?(v==='km'&&B?verdictTable(M,B):kmStatsHtml(M,v,B))+kmCaption(M,v,B):'']}
 
 /* ── Per km (1C74): is each quote a fair price for this trip? Said in ringgit, not read off a chart of km:
    · three figures — the fair price for this trip (the typical rate per km of the trips of about this distance × this
@@ -571,7 +608,7 @@ function plotBench(W,H){const M=kmModel();if(!M)return {html:'',hits:[]};const B
     for(const p of [r.lq,r.li]){if(!p)continue;const x=X(p.perKm*jk);
       marks+=`<circle class="ja-mk ${p.inv?'inv':'q'}" data-k="${esc(k)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" style="${p.inv?`fill:${c}`:`stroke:${c}`}"/>`;
       hits.push({key:hitKey(k,p),k,row:i,x,y,c,s:r.s.name,sup:p.sup,kind:p.inv?'Invoice':'Quote',inv:p.inv,ref:p.ref,date:p.date,route:p.route,km:p.km,v:p.v,trips:p.trips,perKm:p.perKm,
-        kmLabel:p.label,same:p.same,eq:p.size,id:p.id,source:p.source,project:p.project,fee:p.fee,net:p.net,qty:p.qty,uom:'TRIP',nowPerKm:r.now?r.now.perKm:null})}
+        kmLabel:p.label,same:p.same,eq:p.size,id:p.id,source:p.source,project:p.project,fee:p.fee,net:p.net,qty:p.qty,uom:'TRIP',nowPerKm:r.now?r.now.perKm:null,typ:B.typ})}
     if(r.now){const V=verdict(r.now.v,F),x=X(r.now.v);
       marks+=`<line class="ja-stem ${vCls(V)}" data-k="${esc(k)}" x1="${xf.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`
         +`<path class="ja-pt now bnow" data-k="${esc(k)}" d="M${x.toFixed(1)},${(y-8).toFixed(1)} L${(x+8).toFixed(1)},${y.toFixed(1)} L${x.toFixed(1)},${(y+8).toFixed(1)} L${(x-8).toFixed(1)},${y.toFixed(1)} Z" style="fill:${c}"/>`;
@@ -617,7 +654,7 @@ function kmCaption(M,v,B){const j=M.job;const bits=[];
   if(v==='km'&&B&&B.n)bits.push(B.all?`fair price from ${B.n} trips of every distance (none near this one)`:`fair price${B.n>=3?' and usual range (the middle half)':''} from ${B.n} trip${B.n===1?'':'s'} of ${fmtKm(B.lo)}${B.hi-B.lo>=1?'–'+fmtKm(B.hi):''} km by every supplier — this route, and within ±${Math.round(B.f*100)}% of the km`);
   if(M.fit&&!(v==='km'&&M.fit.kind==='near'))bits.push(`typical: ${fitWords(M.fit)}`);
   else if(!M.pts.length&&!(B&&B.n))bits.push(M.all?'no earlier trip for these filters':'no earlier trip of this fee with a km yet');
-  return `<p class="ja-cap">${bits.join(' · ')}</p>`}
+  return `<p class="ja-cap" title="${esc(bits.join(' · ').replace(/<[^>]+>/g,''))}">${bits.join(' · ')}</p>`}
 function kmTableView(M,B){const rows=(M?(B?M.pts.filter(p=>B.inBand(p)):M.pts):[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   if(!rows.length)return '<div class="ja-plot ja-wait">Nothing to list for these filters.</div>';
   return `<div class="ja-plot ja-tablev"><table><thead><tr><th>Date</th><th>Supplier</th><th>Kind</th><th>Ref</th><th>Route</th><th>km</th><th>RM / trip</th><th>RM / km</th></tr></thead><tbody>${rows.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${p.own?`<i class="ja-key" style="background:${p.own.color}"></i>`:''}${esc(p.sup||'—')}</td><td>${p.inv?'Invoice':'Quote'}</td><td>${esc(p.ref||'')}</td><td>${esc(p.route||'')}${p.same?'':' <small>(another route)</small>'}</td><td>${fmtKm(p.km)}</td><td>${MONEY(p.v)}</td><td>${MONEY(p.perKm)}</td></tr>`).join('')}</tbody></table></div>`}
@@ -647,7 +684,7 @@ function plotKm(W,H){const M=kmModel();if(!M)return {html:'',hits:[]};
   for(const p of [...pts].sort((a,b)=>(a.own?1:0)-(b.own?1:0))){const x=X(p.km),y=Y(p.v);const c=p.own?p.own.color:grey;const k=p.own?p.own.id:'~other';
     marks+=p.inv?`<circle class="ja-pt inv${p.own?'':' other'}" data-k="${esc(k)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.own?5:4}" style="fill:${c}"/>`:`<circle class="ja-pt q${p.own?'':' other'}" data-k="${esc(k)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.own?4.5:3.5}" style="stroke:${c}"/>`;
     hits.push({key:hitKey(k,p),k,x,y,c,s:p.own?p.own.name:p.sup||'Supplier not recorded',sup:p.sup,kind:p.inv?'Invoice':'Quote',inv:p.inv,ref:p.ref,date:p.date,route:p.route,km:p.km,v:p.v,trips:p.trips,perKm:p.perKm,
-      kmLabel:p.label,same:p.same,eq:p.size,id:p.id,source:p.source,project:p.project,fee:p.fee,net:p.net,qty:p.qty,uom:'TRIP',nowPerKm:p.own?nowBy.get(p.own.id)?.perKm:null})}
+      kmLabel:p.label,same:p.same,eq:p.size,id:p.id,source:p.source,project:p.project,fee:p.fee,net:p.net,qty:p.qty,uom:'TRIP',nowPerKm:p.own?nowBy.get(p.own.id)?.perKm:null,typ:M.fit&&p.km>0?M.fit.at(p.km)/p.km:null})}
   const lab=[];
   for(const n of now){const x=X(n.km),y=Y(n.v);marks+=`<path class="ja-pt now" data-k="${esc(n.s.id)}" d="M${x.toFixed(1)},${(y-7).toFixed(1)} L${(x+7).toFixed(1)},${y.toFixed(1)} L${x.toFixed(1)},${(y+7).toFixed(1)} L${(x-7).toFixed(1)},${y.toFixed(1)} Z" style="fill:${n.s.color}"/>`;lab.push({n,x,y});
     hits.push({key:n.s.id+'|now',k:n.s.id,x,y,c:n.s.color,s:n.s.name,sup:n.s.name,kind:'This job',now:true,ref:doc().quotationNumber||'',date:api.today(),route:[doc().meta?.origin,doc().meta?.destination].filter(Boolean).join(' → '),
@@ -673,52 +710,61 @@ function linksOf(h){const out=[];const id=String(h.id||'');
   m=/^R([a-f0-9-]{36}):/i.exec(id);if(m)out.push({href:'index.html#open=verification:'+m[1],label:'Open the invoice check'});
   if(h.inv&&h.ref&&!m)out.push({href:'index.html?journeyInvoice='+encodeURIComponent(h.ref),label:'Show the invoice in Journey'});
   return out}
-function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase();const row=curRow();
-  if(isKm(plot)){rows.push(['Distance',`${fmtKm(h.km)} km${h.trips>1?` · ${fmtQty(h.trips)} trips`:''}`]);
-    rows.push(['Per trip',`<b>RM ${MONEY(h.v)}</b>`]);rows.push(['Per km',`<b>RM ${MONEY(h.perKm)}</b>`])}
-  else{rows.push([`Per ${esc(u)}`,`<b>RM ${MONEY(h.v)}</b>`]);
-    if(h.qty>1&&h.net>0)rows.push(['Billed',`${fmtQty(h.qty)} × ${MONEY(h.v)} = RM ${MONEY(h.net)}`])}
-  if(h.now&&h.fair>0&&isKm(plot)){rows.push(['Fair price',`RM ${MONEY(h.fair)} <small class="in">· ${MONEY(h.typ)} / km</small>`]);
+/* 1C76 · the details of the price you click, in the Details card under the chart (it covered the chart before):
+   the price in large, how it compares (this job, the median, its own previous price — or, for this job's quote, its
+   last quote and last invoice), where it came from, and where to open it */
+function cmpCell(label,v,base,when){if(!(v>0)||!(base>0))return '';const p=(v-base)/base*100,d=v-base;const cls=Math.abs(p)<0.5?'same':p>0?'up':'down';
+  return `<li class="${cls}"><small>${label}</small><b>${Math.abs(p)<0.5?'≈ same':`${p>0?'▲ +':'▼ −'}${Math.abs(p).toFixed(1)}%`}</b><span>${Math.abs(p)<0.5?`RM ${MONEY(base)}`:`${d>0?'+':'−'}RM ${MONEY(Math.abs(d))} · vs RM ${MONEY(base)}`}${when?` <i>${when}</i>`:''}</span></li>`}
+function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase();const row=curRow();const km=isKm(plot);
+  let fig='',cmp=[];
+  if(km){if(h.trips>1)rows.push(['Trips',`${fmtQty(h.trips)} trips of ${fmtKm(h.km)} km`]);
+    fig=`<div class="ja-pop-fig"><small>Per trip</small><b>RM ${MONEY(h.v)}</b><span>RM ${MONEY(h.perKm)} / km · ${fmtKm(h.km)} km</span></div>`;
+    // 1C76: how it compares, in figures — this job's rate against it, the typical rate for the distance
+    if(h.now)cmp.push(cmpCell('vs the fair price',h.v,h.fair,''),cmpCell('per km vs typical',h.perKm,h.typ,''));
+    else cmp.push(cmpCell('This job vs this (per km)',h.nowPerKm,h.perKm,''),cmpCell('vs typical (per km)',h.perKm,h.typ,''))}
+  else{fig=`<div class="ja-pop-fig"><small>Per ${esc(u)}</small><b>RM ${MONEY(h.v)}</b>${h.qty>1&&h.net>0?`<span>Billed ${fmtQty(h.qty)} × ${MONEY(h.v)} = RM ${MONEY(h.net)}</span>`:''}</div>`;
+    if(h.now){cmp.push(cmpCell('vs median before',h.v,h.med,''),cmpCell('vs its last quote',h.v,h.lastQ&&h.lastQ.v,h.lastQ?fmtDate(h.lastQ.date):''),cmpCell('vs its last invoice',h.v,h.lastI&&h.lastI.v,h.lastI?fmtDate(h.lastI.date):''))}
+    else{cmp.push(cmpCell('This job vs this',h.nowV,h.v,''),cmpCell('vs median before',h.v,h.med,''),cmpCell(`vs its ${h.prevInv?'invoice':'quote'} before`,h.v,h.prevV,h.prevDate?fmtDate(h.prevDate):''))}}
+  if(h.now&&h.fair>0&&km){rows.push(['Fair price',`RM ${MONEY(h.fair)} <small class="in">· ${MONEY(h.typ)} / km</small>`]);
     if(h.verdict)rows.push(['Verdict',`<span class="ja-verdict ${h.verdict.k}">${h.verdict.word}</span> ${Math.abs(h.verdict.d)<0.5?'the fair price':`${rmDiff(h.verdict.d)} · ${h.verdict.pct>0?'+':'−'}${Math.abs(h.verdict.pct).toFixed(1)}%`}`])}
   if(h.route)rows.push(['Route',esc(h.route)+(h.same===false?' <small>another route</small>':'')]);
   // an invoice from AI Verification carries the job it was checked against (J-75), not a project number
   if(h.project)rows.push([/^R[a-f0-9-]{36}:/i.test(String(h.id||''))?'Job':'Project',esc(h.project)]);
-  if(h.eq)rows.push([isKm(plot)?'Lorry':'Equipment',esc(h.eq)]);
+  if(h.eq)rows.push([km?'Lorry':'Equipment',esc(h.eq)]);
   if(h.fee&&row&&normFee(h.fee)!==normFee(feeName(row)))rows.push(['Written as',esc(h.fee)]);
   // where it came from — not when the header says it already ("QUOTE · J-74"); a quote the job chose says so
-  let from=h.label||(isKm(plot)?h.source:'');
+  let from=h.label||(km?h.source:'');
   if(from&&h.ref&&/^(?:Quotation|Job)\b/i.test(from)&&from.includes(h.ref))from=/·\s*selected/i.test(from)?`Chosen in ${h.ref}`:'';
   if(from&&!h.now)rows.push(['From',esc(from)]);
   if(!h.now&&h.sup&&normSup(h.sup)!==normSup(h.s))rows.push(['Named',esc(h.sup)]);
-  // against this job's quote of the same supplier
-  const cmp=h.now?'':isKm(plot)?(h.nowPerKm>0&&h.perKm>0?`RM ${MONEY(h.nowPerKm)} / km ${chg(h.nowPerKm,h.perKm)} <small>vs this</small>`:'')
-    :(h.nowV>0?`RM ${MONEY(h.nowV)} ${chg(h.nowV,h.v)} <small>vs this</small>`:'');
-  if(cmp)rows.push(['This job',cmp]);
-  const links=linksOf(h);
-  return `<header><i style="background:${h.c}"></i><div><b>${esc(h.s)}</b><span><em class="k ${kindCls(h)}">${esc(h.kind)}</em>${fmtDate(h.date)}${h.ref?' · '+esc(h.ref):''}</span></div><button type="button" class="ja-pop-x" data-ja="pop-close" aria-label="Close the details">×</button></header>
-   <dl>${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${isKm(plot)&&h.kmLabel?`<p class="ja-pop-note">${esc(h.kmLabel)}</p>`:''}${links.length?`<footer>${links.map(l=>`<a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join('')}</footer>`:''}`}
+  // against this job's quote of the same supplier (Per km and By distance — over time says it in the figures)
+  // this job against it is in the figures above (per km)
+  const links=linksOf(h);cmp=cmp.filter(Boolean);
+  const acts=links.map(l=>`<a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join('');
+  return `<header><i style="background:${h.c}"></i><div><b>${esc(h.s)}</b><span><em class="k ${kindCls(h)}">${esc(h.kind)}</em>${fmtDate(h.date)}${h.ref?' · '+esc(h.ref):''}</span></div><span class="ja-pop-acts">${acts}<button type="button" class="ja-pop-x" data-ja="pop-close" aria-label="Close the details">×</button></span></header>
+   <div class="ja-pop-main">${fig}${cmp.length?`<ul class="ja-pop-cmp">${cmp.join('')}</ul>`:''}</div>
+   ${rows.length?`<dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`:''}${km&&h.kmLabel?`<p class="ja-pop-note">${esc(h.kmLabel)}</p>`:''}`}
+/** the hover tip beside the point, inside the chart */
 function placeIn(el,h,box,gap){const bw=box.clientWidth,bh=box.clientHeight,w=el.offsetWidth,ht=el.offsetHeight;
   let left=h.x+gap;if(left+w>bw-4)left=h.x-w-gap;if(left<4)left=Math.max(4,Math.min(bw-w-4,h.x-w/2));
   let top=h.y-ht/2;top=Math.max(4,Math.min(bh-ht-4,top));el.style.left=left+'px';el.style.top=top+'px'}
-/** the card lives in the chart's card (.ja-right), not in the chart: below a short chart it may reach over the legend
- *  rather than scroll inside itself with its links out of sight */
-const popHost=box=>box.closest('.ja-right')||box;
-const popOf=box=>popHost(box).querySelector('.ja-pop');
-const plotOfPop=p=>p?(p.closest('.ja-right')?.querySelector('.ja-plot[data-plot]')||p.closest('.ja-plot')):null;
-function placeCard(el,h,box,gap){const host=popHost(box),bx=host===box?0:box.offsetLeft,by=host===box?0:box.offsetTop;
-  const bw=box.clientWidth,w=el.offsetWidth,ht=el.offsetHeight,room=(host===box?box.clientHeight:host.scrollHeight-by)-4;
-  let left=h.x+gap;if(left+w>bw-4)left=h.x-w-gap;if(left<4)left=Math.max(4,Math.min(bw-w-4,h.x-w/2));
-  let top=h.y-ht/2;top=Math.max(4,Math.min(room-ht,top));el.style.left=(bx+left)+'px';el.style.top=(by+top)+'px'}
-function closePop(box){if(!box)return false;const p=popOf(box);const ring=box.querySelector('.ja-selring');if(ring)ring.classList.remove('on');S.sel=null;if(!p)return false;p.remove();return true}
-function openPop(box,plot,h,quiet){if(!box||!h)return;let p=popOf(box);if(!p){p=document.createElement('div');p.className='ja-pop';p.setAttribute('role','dialog');p.setAttribute('aria-label','The point’s details');popHost(box).append(p)}
-  // a narrow chart (a phone): the card is a sheet at the bottom of the screen — inside the chart it would cover all of
-  // it and its links would be out of reach
-  const sheet=box.clientWidth<520;p.classList.toggle('sheet',sheet);p.innerHTML=popHtml(h,plot);
-  if(sheet){p.style.maxHeight=p.style.left=p.style.top=''}
-  else{const host=popHost(box);p.style.maxHeight=Math.max(160,(host===box?box.clientHeight:host.scrollHeight-box.offsetTop)-8)+'px';placeCard(p,h,box,18)}
-  const ring=box.querySelector('.ja-selring');if(ring){ring.setAttribute('cx',h.x);ring.setAttribute('cy',h.y);ring.classList.add('on')}
-  const tip=box.querySelector('.ja-tip');if(tip)tip.classList.remove('on');
-  S.sel={plot,key:h.key};if(!quiet)p.querySelector('.ja-pop-x')?.focus({preventScroll:true})}
+/** the details live in the Details card (.ja-dslot); the chart keeps a ring on the point */
+const popHost=()=>document.querySelector('#jaPage .ja-detail .ja-dslot');
+const popOf=()=>popHost()?.querySelector('.ja-pop')||null;
+const plotOfPop=el=>{const p=el&&el.closest?el.closest('.ja-pop'):null;if(!p)return null;return document.querySelector(`#jaPage .ja-right .ja-plot[data-plot="${p.dataset.plot||''}"]`)||document.querySelector('#jaPage .ja-right .ja-plot[data-plot]')};
+function closePop(box){const ring=box&&box.querySelector('.ja-selring');if(ring)ring.classList.remove('on');S.sel=null;const p=popOf();if(!p)return false;
+  const host=popHost();p.remove();if(host&&!host.firstElementChild)host.innerHTML=DHINT;selMode(false);return true}
+/** a price clicked: its details stand in for the three figures above the chart (the chart keeps its room) */
+function selMode(on){const bd=document.querySelector('#jaPage .ja-body');if(bd&&bd.classList.contains('sel')!==on)bd.classList.toggle('sel',on)}
+function openPop(box,plot,h,quiet,reveal){if(!box||!h)return;const host=popHost();if(!host)return;let p=popOf();
+  if(!p){host.innerHTML='';p=document.createElement('div');p.className='ja-pop';p.setAttribute('role','region');p.setAttribute('aria-label','The point’s details');host.append(p)}
+  // the same price again (the chart drawn again): the details stay as they are — the × keeps the focus
+  if(p.dataset.key!==h.key||p.dataset.plot!==plot){const kept=p.contains(document.activeElement);p.dataset.plot=plot;p.dataset.key=h.key;p.style.setProperty('--c',h.c||'var(--ja-acc)');p.innerHTML=popHtml(h,plot);if(kept)p.querySelector('.ja-pop-x')?.focus({preventScroll:true})}
+  selMode(true);
+  const ring=box.querySelector('.ja-selring');if(ring){ring.setAttribute('cx',h.x);ring.setAttribute('cy',h.y);ring.style.color=h.c;ring.classList.add('on')}
+  S.sel={plot,key:h.key};
+  if(reveal){const r=p.getBoundingClientRect();if(r.bottom>innerHeight-8||r.top<0)p.scrollIntoView({block:'nearest',behavior:'smooth'})}
+  if(!quiet)p.querySelector('.ja-pop-x')?.focus({preventScroll:true})}
 /** the other suppliers fade while one is pointed at (a point, its chip, its row in the table) */
 function focusK(k){document.querySelectorAll('#jaPage .ja-svg').forEach(svg=>{svg.classList.toggle('focus',!!k);svg.querySelectorAll('[data-k]').forEach(e=>e.classList.toggle('hl',!!k&&e.dataset.k===k))})}
 
@@ -726,7 +772,8 @@ function focusK(k){document.querySelectorAll('#jaPage .ja-svg').forEach(svg=>{sv
 function drawPlots(){if(!S.open)return;
   for(const [plot,fn] of [['time',plotTime],['km',plotBench],['dist',plotKm]]){const box=document.querySelector(`#jaPage [data-plot="${plot}"]`);if(!box)continue;
     const W=Math.floor(box.clientWidth),H=Math.floor(box.clientHeight);if(W<80||H<60)continue;
-    const r=fn(W,H);box.innerHTML=r.html;box._hits=r.hits;wireChart(box,plot,r.hits,r.tip)}}
+    const had=box.contains(document.activeElement);   // 1C76: drawn again (the details opened, a resize) — the keys stay on the chart
+    const r=fn(W,H);box.innerHTML=r.html;box._hits=r.hits;wireChart(box,plot,r.hits,r.tip);if(had)box.querySelector('svg')?.focus({preventScroll:true})}}
 function wireChart(box,plot,hits,tip){const svg=box.querySelector('svg'),tp=box.querySelector('.ja-tip'),cross=box.querySelector('.ja-cross'),halo=box.querySelector('.ja-halo');
   if(!svg||!tp||!hits.length)return;
   const order=hits.map((h,i)=>i).sort((a,b)=>(hits[a].row??0)-(hits[b].row??0)||hits[a].x-hits[b].x||hits[a].y-hits[b].y);let cur=-1;
@@ -735,11 +782,10 @@ function wireChart(box,plot,hits,tip){const svg=box.querySelector('svg'),tp=box.
     if(!h){tp.classList.remove('on');cross.style.opacity=0;halo.classList.remove('on');svg.classList.remove('pt');focusK('');return}
     cross.setAttribute('x1',h.x);cross.setAttribute('x2',h.x);cross.style.opacity=.5;
     halo.setAttribute('cx',h.x);halo.setAttribute('cy',h.y);halo.style.color=h.c;halo.classList.add('on');svg.classList.add('pt');focusK(h.k);
-    if(popOf(box)&&!kb){tp.classList.remove('on');return}
     tp.innerHTML=tip(h);tp.classList.add('on');placeIn(tp,h,box,12)};
   svg.addEventListener('pointermove',e=>{const r=svg.getBoundingClientRect();const i=near(e.clientX-r.left,e.clientY-r.top);if(i!==cur)show(i)});
   svg.addEventListener('pointerleave',()=>show(-1));
-  svg.addEventListener('click',e=>{const r=svg.getBoundingClientRect();const i=near(e.clientX-r.left,e.clientY-r.top);if(i<0){closePop(box);return}openPop(box,plot,hits[i],true)});
+  svg.addEventListener('click',e=>{const r=svg.getBoundingClientRect();const i=near(e.clientX-r.left,e.clientY-r.top);if(i<0){closePop(box);return}openPop(box,plot,hits[i],true,true)});
   svg.addEventListener('keydown',e=>{const k=e.key;
     if(['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Home','End'].includes(k)){e.preventDefault();e.stopPropagation();const pos=cur<0?-1:order.indexOf(cur);
       let n=k==='Home'?0:k==='End'?order.length-1:pos<0?0:pos+((k==='ArrowRight'||k==='ArrowDown')?1:-1);n=Math.max(0,Math.min(order.length-1,n));show(order[n],true);return}
@@ -751,7 +797,7 @@ function wireChart(box,plot,hits,tip){const svg=box.querySelector('svg'),tp=box.
   else closePop(box)}
 /** a click on a "last quote / last invoice" in the table: that point on the chart, with its details */
 function pickPoint(plot,key){const box=document.querySelector(`#jaPage [data-plot="${plot}"]`);const h=box&&(box._hits||[]).find(x=>x.key===key);if(!h)return;
-  box.scrollIntoView({block:'nearest',behavior:'smooth'});openPop(box,plot,h)}
+  openPop(box,plot,h,false,true)}   // 1C76: the details open in their card (the table is in it) — the chart keeps a ring on the point
 
 function onClick(e){const b=e.target.closest('button,tr[data-ja-row]');if(!b||b.disabled)return;
   if(b.dataset.jaTick){e.stopPropagation();tick(b.dataset.row,b.dataset.jaTick);return}
@@ -772,7 +818,9 @@ function onInput(e){const t=e.target;
   if(t.matches('[data-ja-qty]')){const v=Number(t.value);if(v>0&&v!==S.qty){S.qty=v;paintLeft();paintRight()}return}   // the change on blur repeats the input: no redraw under the next click
   if(t.matches('[data-ja-show]')&&e.type==='change'){S.show[t.dataset.jaShow]=t.checked;S.sel=null;paintRight()}}
 
-document.addEventListener('keydown',e=>{if(S.open&&e.key==='Escape'&&!document.getElementById('jaPage')?.contains(document.activeElement)){e.preventDefault();close()}});
+document.addEventListener('keydown',e=>{if(S.open&&e.key==='Escape'&&!document.getElementById('jaPage')?.contains(document.activeElement)){e.preventDefault();
+  if(popOf()){closePop(document.querySelector('#jaPage .ja-plot[data-plot]'));return}   // 1C76: Esc closes the details first
+  close()}});
 return {open,close,isOpen:()=>S.open,refresh:()=>{if(S.open){paintLeft();paintRight()}}}};
 window.BMJobAnalysisInstall._test={fitLine,fitWords,axisNum};
 })();

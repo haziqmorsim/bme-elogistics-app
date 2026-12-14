@@ -44,7 +44,7 @@ ok(M.months.length===12&&M.months[11].key==='2026-12'&&M.months[10].progress===1
 const st=Object.fromEntries(M.stand.map(x=>[x.key,x.n]));
 ok(st.Preparing===1&&st['Manager Review']===1&&st['Manager Approved']===1&&st.Finalized===2&&st['~toreview']===1&&st['~ending']===1,'where the jobs stand (the six old count boxes)');
 ok(M.routes[0].from==='Boilermech, Subang'&&M.routes[0].to==='SIBU'&&M.routes[0].n===2,'busiest route first');
-ok(M.undated===1&&M.outside===1&&M.approved===3&&M.value===6500,'undated / outside the months / the approved value');
+ok(M.undated===1&&M.older===1&&M.approved===2&&M.value===6500,'undated / older than the period (1C76: "+ 1 older") / the approved value of the period');
 ok(JSON.stringify(D.niceTicks(3,4,true))==='[0,1,2,3]','counts on the axis are whole numbers');
 
 // ── supplier dashboard: each supplier's own earlier price ────────────────────────────────────────────────────

@@ -30,7 +30,7 @@ check('by km only for lorry and transport fees (the same words as the per-km che
       'function kmFits(rowId)' in ja and "'Every earlier trip of this fee by the km driven, on every route':'By distance is for lorry and transport fees'" in ja   # 1C72: Per km · By distance
       and "${kmOk?'':'disabled'}" in ja)
 check('the over-time view as in the first version: legend and the table with the dates under the chart',
-      'function legendHtml(list,km)' in ja and "legendHtml(vis,false)" in ja and '.ja-right .ja-stats td small{display:block' in jacss
+      'function legendHtml(list,km)' in ja and "legendHtml([],false)" in ja   # 1C76: the legend keeps to the marks (the suppliers are the chips) and '.ja-right .ja-stats td small{display:block' in jacss
       and '@media (max-width:1500px){.ja-rcol .ja-stats td small{display:none}}' not in jacss)
 check('the chart fills the card\'s free room, with a floor and a ceiling (a big screen does not stretch it)',
       '.ja-plot[data-plot],.ja-right>.ja-plot.ja-wait{position:relative;flex:1 1 auto;height:auto;min-height:clamp(210px,33vh,390px);max-height:min(560px,60vh)}' in jacss)   # 1C71: a little lower floor (1366 × 768)

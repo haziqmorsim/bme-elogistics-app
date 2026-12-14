@@ -50,7 +50,7 @@ check('request chain: the supplier\'s invoice step', "'Invoice checked'" in tr_j
 qwb = read('web/quotation_workbench.js')
 check('delivery from a work order: the quotation\'s route, cargo, request and the delivery date; a new work order is read again',
       'async function fillFromWo(b,woNo)' in dl_js and 'await loadLinks(true)' in dl_js)
-check('quotation list: rates ending or ended; no "Approved · no work order"', "status==='~ending'" in qwb and 'ending:ratesEnding(x)' in qwb and "['~ending','Validity ending ≤ 7 days',records.filter(r=>r.ending).length]" in read('web/job_dashboard.js')   # 1C69: the overview counts them
+check('quotation list: rates ending or ended; no "Approved · no work order"', "status==='~ending'" in qwb and 'ending:ratesEnding(x)' in qwb and "['~ending','Validity ending ≤ 7 days',all.filter(r=>r.ending).length]" in read('web/job_dashboard.js')   # 1C69: the overview counts them
       and '~nowo' not in qwb and '~nowo' not in read('web/quotation_workbench.html'))
 check('the suggestion index is rebuilt for the new fields (finalized, winner)', "'quotation_suggest_index_1c66'" in read('backend/invoice_verification.py'))
 

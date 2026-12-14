@@ -23,30 +23,48 @@ function monthsBetween(from,to){const out=[];let [y,m]=from.split('-').map(Numbe
   let guard=0;while((y<ty||(y===ty&&m<=tm))&&guard++<400){out.push(`${y}-${String(m).padStart(2,'0')}`);m++;if(m>12){m=1;y++}}return out}
 function shortRoute(s){return String(s||'').replace(/\b(?:sdn\.?\s*bhd\.?|berhad)\b/ig,'').replace(/\s+/g,' ').replace(/^[\s,]+|[\s,]+$/g,'').trim()}
 
+/** 1C76 · the period: 1 or 3 months in weeks (a column a week, Monday to Sunday), 6 or 12 months and All in months; a
+ *  searched period as it is. Every box counts the jobs of the period — "Where the jobs stand" counts every job (it says
+ *  where they are now) */
+const iso=d=>d.toISOString().slice(0,10);
+const addDays=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return iso(d)};
+const monday=s=>{const d=new Date(String(s).slice(0,10)+'T00:00:00Z');if(isNaN(d))return '';const k=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-k);return iso(d)};
+const backMonths=(s,n)=>{const [y,m,d]=s.split('-').map(Number);const t=new Date(Date.UTC(y,m-1-n,1));const last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();t.setUTCDate(Math.min(d,last));return iso(t)};
+const dayLabel=s=>`${+s.slice(8,10)} ${MN[+s.slice(5,7)-1]}`;
 function model(records,opt){
   opt=opt||{};records=Array.isArray(records)?records:[];const today=opt.today||new Date().toISOString().slice(0,10);
-  // the months: the searched period, else the last 12 months up to this one (older jobs still count in the other charts)
-  let from,to;
-  if(opt.from&&opt.to&&opt.from>'0000-01-01'&&opt.to<'9999-12-31'){from=opt.from.slice(0,7);to=opt.to.slice(0,7)}
-  else{const dated=records.map(r=>monthKey(r.date)).filter(Boolean).sort();const [y,m]=today.split('-').map(Number);let fy=y,fm=m-11;if(fm<1){fm+=12;fy--}
-    from=`${fy}-${String(fm).padStart(2,'0')}`;to=today.slice(0,7);
-    if(opt.all&&dated.length){from=dated[0];to=dated[dated.length-1]>to?dated[dated.length-1]:to}}
-  let keys=monthsBetween(from,to);if(keys.length>36)keys=keys.slice(-36);
-  const months=keys.map(k=>({key:k,label:MN[+k.slice(5)-1]+(k.endsWith('-01')||k===keys[0]?' '+k.slice(2,4):''),long:MN[+k.slice(5)-1]+' '+k.slice(0,4),progress:0,waiting:0,locked:0,total:0,value:0,approved:0}));
+  const n=Math.max(1,Math.min(36,Math.round(+opt.months||12)));const weeks=!opt.all&&!(opt.from&&opt.to)&&n<=3;
+  let from,to,keys,months,first='',bucket;
+  if(weeks){first=backMonths(today,n);const w0=monday(first);keys=[];for(let w=w0,g=0;w<=today&&g<30;w=addDays(w,7),g++)keys.push(w);
+    bucket=r=>{const d=String(r.date||'').slice(0,10);return d&&d>=first&&d<=today?monday(d):''};
+    months=keys.map((k,i)=>{const e=addDays(k,6);return {key:k,label:dayLabel(k<first?first:k),long:`from ${k<first?first:k} to ${e>today?today:e}`,week:true,progress:0,waiting:0,locked:0,total:0,value:0,approved:0}});
+    from=first.slice(0,7);to=today.slice(0,7)}
+  else{
+    if(opt.from&&opt.to&&opt.from>'0000-01-01'&&opt.to<'9999-12-31'){from=opt.from.slice(0,7);to=opt.to.slice(0,7)}
+    else{const dated=records.map(r=>monthKey(r.date)).filter(Boolean).sort();const [y,m]=today.split('-').map(Number);
+      let fy=y,fm=m-(n-1);while(fm<1){fm+=12;fy--}   // the last 6 / 12 months, this one included
+      from=`${fy}-${String(fm).padStart(2,'0')}`;to=today.slice(0,7);
+      if(opt.all&&dated.length){from=dated[0];to=dated[dated.length-1]>to?dated[dated.length-1]:to}}
+    keys=monthsBetween(from,to);if(keys.length>36)keys=keys.slice(-36);
+    bucket=r=>monthKey(r.date);
+    months=keys.map(k=>({key:k,label:MN[+k.slice(5)-1]+(k.endsWith('-01')||k===keys[0]?' '+k.slice(2,4):''),long:MN[+k.slice(5)-1]+' '+k.slice(0,4),progress:0,waiting:0,locked:0,total:0,value:0,approved:0}))}
+  const inPeriod=r=>opt.all?true:!!bucket(r)&&(weeks||keys.includes(bucket(r)));
   const byKey=new Map(months.map(m=>[m.key,m]));let undated=0,outside=0;
-  for(const r of records){const m=byKey.get(monthKey(r.date));if(!r.date){undated++;continue}if(!m){outside++;continue}
+  for(const r of records){const m=byKey.get(bucket(r));if(!r.date){undated++;continue}if(!m){outside++;continue}
     const st=stageOf(r.status);m[st]++;m.total++;if(st!=='progress'&&r.value>0){m.value+=r.value;m.approved++}}
   for(const m of months)m.value=Math.round(m.value*100)/100;
-  const count=k=>records.filter(r=>(r.status||'Preparing')===k).length;
+  // where the jobs stand: every job (where they are now); the rest: the jobs of the period
+  const all=records;const count=k=>all.filter(r=>(r.status||'Preparing')===k).length;
   const stand=[['Preparing','Preparing',count('Preparing')],['Manager Review','Manager review',count('Manager Review')+count('COO Review')],['Manager Approved','Waiting for invoice',count('Manager Approved')],
-    ['Finalized','Approved & locked',count('Finalized')],['~toreview','Not reviewed yet',records.filter(r=>r.reviewPending).length],['~ending','Validity ending ≤ 7 days',records.filter(r=>r.ending).length]]
+    ['Finalized','Approved & locked',count('Finalized')],['~toreview','Not reviewed yet',all.filter(r=>r.reviewPending).length],['~ending','Validity ending ≤ 7 days',all.filter(r=>r.ending).length]]
     .map(([key,label,n])=>({key,label,n}));
+  records=opt.all?records:records.filter(inPeriod);
   const rmap=new Map();for(const r of records){const a=shortRoute(r.origin),b=shortRoute(r.destination);if(!a&&!b)continue;const k=(a+'>'+b).toLowerCase();const x=rmap.get(k)||{from:a,to:b,n:0,value:0};x.n++;if(stageOf(r.status)!=='progress'&&r.value>0)x.value+=r.value;rmap.set(k,x)}
   const routes=[...rmap.values()].sort((p,q)=>q.n-p.n||String(p.from+p.to).localeCompare(q.from+q.to));
   const smap=new Map();for(const r of records){if(stageOf(r.status)==='progress'||!r.supplier)continue;const k=String(r.supplier).trim().toUpperCase();const x=smap.get(k)||{name:String(r.supplier).trim(),n:0,value:0};x.n++;x.value+=r.value>0?r.value:0;smap.set(k,x)}
   const suppliers=[...smap.values()].sort((p,q)=>q.n-p.n||q.value-p.value);
   const approved=records.filter(r=>stageOf(r.status)!=='progress');
-  return {months,stand,routes,suppliers,total:records.length,undated,outside,approved:approved.length,value:Math.round(approved.reduce((a,r)=>a+(r.value>0?r.value:0),0)*100)/100,from,to}}
+  return {months,stand,routes,suppliers,total:records.length,undated,outside:opt.all?outside:0,older:opt.all||(opt.from&&opt.to)?0:outside,weeks,approved:approved.length,value:Math.round(approved.reduce((a,r)=>a+(r.value>0?r.value:0),0)*100)/100,from,to}}
 
 /* "nice" axis top and ticks */
 function niceTicks(max,n,whole){n=n||4;if(!(max>0))return [0,1];const raw=max/n,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p;let step=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;
@@ -63,11 +81,15 @@ html[data-theme="dark"] .jd{--jd-ink:#eef2f6;--jd-muted:#9aa7bd;--jd-line:rgba(2
 .jd-head>div:first-child{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;min-width:0}
 .jd-head h2{margin:0;font-size:13.5px;font-weight:700;letter-spacing:-.01em;color:var(--jd-ink)}
 .jd-head p{margin:0;font-size:12px;color:var(--jd-muted)}
+.jd-older{all:unset;cursor:pointer;color:var(--jd-s1);font-weight:600;text-decoration:underline;text-underline-offset:2px}.jd-older:hover{text-decoration-thickness:2px}.jd-older:focus-visible{outline:2px solid var(--jd-s1);outline-offset:2px;border-radius:3px}
 .jd-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .jd-seg{display:inline-flex;border:1px solid var(--jd-line);border-radius:999px;overflow:hidden}
 .jd-seg button,.jd-tool{border:0;background:transparent;color:var(--jd-muted);font:inherit;font-size:11.5px;font-weight:650;padding:4px 10px;cursor:pointer;min-height:26px}
 .jd-tool{border:1px solid var(--jd-line);border-radius:999px}
 .jd-seg button[aria-pressed="true"]{background:var(--jd-s1);color:#fff}
+html body .jd .jd-seg button{background:transparent!important;color:var(--jd-muted)!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-height:26px!important;padding:4px 10px!important}
+html body .jd .jd-seg button[aria-pressed="true"]{background:var(--jd-s1)!important;color:#fff!important}
+html body .jd .jd-seg button:not([aria-pressed="true"]):hover{color:var(--jd-ink)!important;background:var(--jd-hit)!important}
 .jd-seg button:not([aria-pressed="true"]):hover,.jd-tool:hover{color:var(--jd-ink);background:var(--jd-hit)}
 .jd-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}
 .jd-card{grid-column:span 4;background:var(--jd-card);border:1px solid var(--jd-line);border-radius:14px;padding:10px 12px 8px;min-width:0;position:relative;display:flex;flex-direction:column;gap:5px}
@@ -127,7 +149,7 @@ function columnsSvg(data,series,o){
   const W=o.width||640,H=o.height||190,padL=o.money?46:26,padR=6,padT=14,padB=20;const iw=W-padL-padR,ih=H-padT-padB;
   const max=Math.max(0,...data.map(d=>d.total));const t=niceTicks(max||1,Math.min(4,Math.max(1,o.money?4:Math.ceil(max)||1)),!o.money),top=t[t.length-1]||1;
   const band=iw/Math.max(1,data.length),bw=Math.min(24,Math.max(4,band*.62));const y=v=>padT+ih-v/top*ih;
-  const every=Math.ceil(data.length/(iw/38));let g=`<g class="grid">${t.map(v=>`<line x1="${padL}" x2="${W-padR}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>`;
+  const every=Math.max(1,Math.ceil(data.length/(iw/46)));let g=`<g class="grid">${t.map(v=>`<line x1="${padL}" x2="${W-padR}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>`;
   g+=t.map(v=>`<text x="${padL-6}" y="${y(v)+4}" text-anchor="end">${o.money?compact(v):v}</text>`).join('');
   data.forEach((d,i)=>{const x=padL+i*band+(band-bw)/2;let acc=0;let segs='';
     const parts=d.parts.map((v,si)=>({v,si})).filter(q=>q.v>0);
@@ -135,7 +157,7 @@ function columnsSvg(data,series,o){
       if(top){const r=Math.min(4,h/2,bw/2);   // the rounded data-end, square at the baseline
         segs+=`<path class="${series[q.si].cls}" d="M${x},${y0} V${y1+r} Q${x},${y1} ${x+r},${y1} H${x+bw-r} Q${x+bw},${y1} ${x+bw},${y1+r} V${y0} Z"/>`}
       else segs+=`<rect class="${series[q.si].cls}" x="${x}" y="${y1+2}" width="${bw}" height="${Math.max(.5,h-2)}"/>`});   // 2px surface gap between the parts
-    const label=(i%every===0||i===data.length-1)?`<text x="${x+bw/2}" y="${H-6}" text-anchor="middle">${esc(d.label)}</text>`:'';
+    const label=((data.length-1-i)%every===0)?`<text x="${x+bw/2}" y="${H-6}" text-anchor="middle">${esc(d.label)}</text>`:'';
     g+=`<g class="col" tabindex="0" role="img" data-i="${i}" aria-label="${esc(o.aria(d))}"><rect class="hit" x="${padL+i*band}" y="${padT}" width="${band}" height="${ih}"/>${segs}${label}</g>`});
   g+=`<line class="base" x1="${padL}" x2="${W-padR}" y1="${y(0)}" y2="${y(0)}"/>`;
   // one direct label: the highest column
@@ -149,40 +171,40 @@ function barsHtml(list,o){if(!list.length)return `<p class="jd-empty">${esc(o.em
 function render(host,records,opt){
   opt=opt||{};if(!host)return;injectCss(host.ownerDocument||document);
   const money=opt.money||(v=>Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}));
-  const st=host._jd||(host._jd={range:(()=>{try{return localStorage.getItem('bm_jd_range')||'12'}catch(_){return '12'}})(),table:false,folded:(()=>{try{return localStorage.getItem('bm_jd_fold')==='1'}catch(_){return false}})()});
+  const st=host._jd||(host._jd={range:(()=>{try{const v=localStorage.getItem('bm_jd_range');return ['1','3','6','12','all'].includes(v)?v:'12'}catch(_){return '12'}})(),table:false,folded:(()=>{try{return localStorage.getItem('bm_jd_fold')==='1'}catch(_){return false}})()});
   const p=opt.period;const today=opt.today||new Date().toISOString().slice(0,10);
   const year=today.slice(0,4);
-  const range=p?{from:p.from,to:p.to}:st.range==='year'?{from:year+'-01-01',to:year+'-12-31'}:st.range==='all'?{all:true}:{};
+  const range=p?{from:p.from,to:p.to}:st.range==='all'?{all:true}:{months:+st.range||12};   // 1C76: 1 / 3 / 6 / 12 months or all (“this year” was too close to “12 months”)
   const M=model(records,{...range,today});
   host.classList.add('jd');host.classList.toggle('folded',!!st.folded);
   const w=Math.max(320,Math.round((host.clientWidth||1100)));
   const wideW=Math.round(w*(w>1100?5/12:1))-26;
-  const span=p?p.label:st.range==='year'?year:st.range==='all'?'All dates':'Last 12 months';
+  const span=p?p.label:st.range==='all'?'All dates':+st.range===1?'Last month':`Last ${+st.range||12} months`;
   const ser=[{name:STAGES[0][1],cls:'s1'},{name:STAGES[1][1],cls:'s2'},{name:STAGES[2][1],cls:'s3'}];
   const cols=M.months.map(m=>({...m,parts:[m.progress,m.waiting,m.locked]}));
   const vals=M.months.map(m=>({...m,parts:[m.value],total:m.value}));
-  const head=`<div class="jd-head"><div><h2>Overview</h2><p>${M.total} job${M.total===1?'':'s'}${opt.caption?' · '+esc(opt.caption):''} · ${esc(span)}${M.approved?` · ${M.approved} approved · RM ${money(M.value)}`:''}</p></div>
-   <div class="jd-tools">${p?'':`<span class="jd-seg" role="group" aria-label="Months shown">${[['12','12 months'],['year','This year'],['all','All']].map(([k,l])=>`<button type="button" data-jd-range="${k}" aria-pressed="${st.range===k}">${l}</button>`).join('')}</span>`}
+  const head=`<div class="jd-head"><div><h2>Overview</h2><p>${M.total} job${M.total===1?'':'s'}${opt.caption?' · '+esc(opt.caption):''} · ${esc(span)}${M.approved?` · ${M.approved} approved`:''}${M.older&&opt.caption?` · <button type="button" class="jd-older" data-jd-older title="These jobs are older than the period — show all dates">+ ${M.older} older</button>`:''}</p></div>
+   <div class="jd-tools">${p?'':`<span class="jd-seg" role="group" aria-label="Months shown">${[['1','1 month'],['3','3 months'],['6','6 months'],['12','12 months'],['all','All']].map(([k,l])=>`<button type="button" data-jd-range="${k}" aria-pressed="${st.range===k}">${l}</button>`).join('')}</span>`}
     <button type="button" class="jd-tool" data-jd-table aria-pressed="${st.table}">${st.table?'Charts':'Table view'}</button>
     <button type="button" class="jd-tool" data-jd-fold aria-expanded="${!st.folded}">${st.folded?'Show ▾':'Hide ▴'}</button></div></div>`;
   host.classList.toggle('jd-tablev',!!st.table);
   if(st.table){
-    host.innerHTML=head+`<div class="jd-grid"><div class="jd-card wide"><h3>Jobs per month</h3><div class="jd-table-wrap"><table class="jd-table"><thead><tr><th>Month</th><th>In progress</th><th>Waiting for invoice</th><th>Approved &amp; locked</th><th>Total</th><th>Approved RM</th></tr></thead><tbody>${M.months.map(m=>`<tr><td>${esc(m.long)}</td><td>${m.progress}</td><td>${m.waiting}</td><td>${m.locked}</td><td>${m.total}</td><td>${m.value?money(m.value):'—'}</td></tr>`).join('')}</tbody></table></div></div>
+    host.innerHTML=head+`<div class="jd-grid"><div class="jd-card wide"><h3>Jobs per ${M.weeks?'week':'month'}</h3><div class="jd-table-wrap"><table class="jd-table"><thead><tr><th>${M.weeks?'Week':'Month'}</th><th>In progress</th><th>Waiting for invoice</th><th>Approved &amp; locked</th><th>Total</th></tr></thead><tbody>${M.months.map(m=>`<tr><td>${esc(m.long)}</td><td>${m.progress}</td><td>${m.waiting}</td><td>${m.locked}</td><td>${m.total}</td></tr>`).join('')}</tbody></table></div></div>
      <div class="jd-card"><h3>Where the jobs stand</h3><table class="jd-table"><tbody>${M.stand.map(s=>`<tr><td>${esc(s.label)}</td><td>${s.n}</td></tr>`).join('')}</tbody></table></div>
-     <div class="jd-card"><h3>Busiest routes</h3><table class="jd-table"><thead><tr><th>Route</th><th>Jobs</th><th>Approved RM</th></tr></thead><tbody>${M.routes.slice(0,12).map(r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${r.n}</td><td>${r.value?money(r.value):'—'}</td></tr>`).join('')||'<tr><td colspan="3">—</td></tr>'}</tbody></table></div>
-     <div class="jd-card"><h3>Suppliers chosen</h3><table class="jd-table"><thead><tr><th>Supplier</th><th>Jobs</th><th>Approved RM</th></tr></thead><tbody>${M.suppliers.slice(0,12).map(s=>`<tr><td>${esc(s.name)}</td><td>${s.n}</td><td>${money(s.value)}</td></tr>`).join('')||'<tr><td colspan="3">—</td></tr>'}</tbody></table></div></div>`;
+     <div class="jd-card"><h3>Busiest routes</h3><table class="jd-table"><thead><tr><th>Route</th><th>Jobs</th></tr></thead><tbody>${M.routes.slice(0,12).map(r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${r.n}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div>
+     <div class="jd-card"><h3>Suppliers chosen</h3><table class="jd-table"><thead><tr><th>Supplier</th><th>Jobs</th></tr></thead><tbody>${M.suppliers.slice(0,12).map(s=>`<tr><td>${esc(s.name)}</td><td>${s.n}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div></div>`;
     wire(host,opt,M);return}
   const curStatus=opt.status||'';
   host.innerHTML=head+`<div class="jd-grid">
-   <section class="jd-card wide" data-jd-chart="months"><h3>Jobs per month<small>by the job's date</small><span class="jd-legend">${ser.map(s=>`<span><i class="${s.cls}-key"></i>${esc(s.name)}</span>`).join('')}</span></h3>
-    ${columnsSvg(cols,ser,{width:wideW,height:128,title:'Jobs per month',peak:true,aria:d=>`${d.long}: ${d.total} jobs — ${d.progress} in progress, ${d.waiting} waiting for invoice, ${d.locked} approved and locked`})}
-    ${M.undated||M.outside?`<p class="jd-note">${[M.outside?`${M.outside} job${M.outside>1?'s':''} outside these months`:'',M.undated?`${M.undated} without a date`:''].filter(Boolean).join(' · ')} — counted in the other boxes.</p>`:''}
+   <section class="jd-card wide" data-jd-chart="months"><h3>Jobs per ${M.weeks?'week':'month'}<small>by the job's date</small><span class="jd-legend">${ser.map(s=>`<span><i class="${s.cls}-key"></i>${esc(s.name)}</span>`).join('')}</span></h3>
+    ${columnsSvg(cols,ser,{width:wideW,height:128,title:M.weeks?'Jobs per week':'Jobs per month',peak:true,aria:d=>`${d.long}: ${d.total} jobs — ${d.progress} in progress, ${d.waiting} waiting for invoice, ${d.locked} approved and locked`})}
+    ${M.undated?`<p class="jd-note">${M.undated} job${M.undated>1?'s':''} without a date — only in “Where the jobs stand”.</p>`:''}
     <div class="jd-tip" aria-hidden="true"></div></section>
-   <section class="jd-card" data-jd-chart="stand"><h3>Where the jobs stand<small>click to filter</small></h3>
+   <section class="jd-card" data-jd-chart="stand"><h3>Where the jobs stand<small>every job, now · click to filter</small></h3>
     ${barsHtml(M.stand.map(s=>({key:s.key,label:s.label,n:s.n,on:curStatus===s.key,title:`Show only: ${s.label}`})),{kind:'jd-status'})}</section>
    <section class="jd-card narrow" data-jd-chart="routes"><h3>Busiest routes<small>click to search</small></h3>
     ${barsHtml(M.routes.slice(0,5).map((r,i)=>({key:i,label:`${r.from||'?'} → ${r.to||'?'}`,n:r.n,title:`Search: from ${r.from} to ${r.to}`})),{kind:'jd-route',empty:'No route written on these jobs yet.'})}
-    ${M.suppliers.length?`<div class="jd-total" title="${esc(M.suppliers.slice(0,6).map(x=>`${x.name}: ${x.n} job${x.n===1?'':'s'} · RM ${money(x.value)}`).join('\n'))}"><span>Chosen most</span><b>${esc(M.suppliers[0].name)} · ${M.suppliers[0].n}</b></div>`:''}</section>
+    ${M.suppliers.length?`<div class="jd-total" title="${esc(M.suppliers.slice(0,6).map(x=>`${x.name}: ${x.n} job${x.n===1?'':'s'}`).join('\n'))}"><span>Chosen most</span><b>${esc(M.suppliers[0].name)} · ${M.suppliers[0].n}</b></div>`:''}</section>
   </div>`;
   // the colour keys and fills (CSS classes, so light / dark swap in one place)
   const sty=host.querySelector('style.jd-fills')||Object.assign(document.createElement('style'),{className:'jd-fills'});
@@ -192,6 +214,7 @@ function render(host,records,opt){
 function wire(host,opt,M,cols,vals,money){
   host.onclick=e=>{const b=e.target.closest('button,[data-i]');if(!b)return;const st=host._jd;
     if(b.dataset.jdRange){st.range=b.dataset.jdRange;try{localStorage.setItem('bm_jd_range',st.range)}catch(_){}opt.redraw&&opt.redraw();return}
+    if(b.hasAttribute('data-jd-older')){st.range='all';try{localStorage.setItem('bm_jd_range','all')}catch(_){}opt.redraw&&opt.redraw();return}
     if(b.hasAttribute('data-jd-table')){st.table=!st.table;opt.redraw&&opt.redraw();return}
     if(b.hasAttribute('data-jd-fold')){st.folded=!st.folded;try{localStorage.setItem('bm_jd_fold',st.folded?'1':'0')}catch(_){}opt.redraw&&opt.redraw();return}
     if(b.dataset.jdStatus!==undefined){opt.onStatus&&opt.onStatus(b.dataset.jdStatus);return}
@@ -205,8 +228,7 @@ function wire(host,opt,M,cols,vals,money){
       card.querySelectorAll('.col.on').forEach(c=>c.classList.remove('on'));g.classList.add('on')};
     const hide=()=>{tip.classList.remove('on');card.querySelectorAll('.col.on').forEach(c=>c.classList.remove('on'))};
     card.querySelectorAll('.col').forEach(g=>{g.addEventListener('pointerenter',()=>show(g));g.addEventListener('focus',()=>show(g));g.addEventListener('pointerleave',hide);g.addEventListener('blur',hide)})};
-  tipFor(host.querySelector('[data-jd-chart="months"]'),cols,d=>`<b>${esc(d.long)} · ${d.total} job${d.total===1?'':'s'}</b><div><span><i class="s1-key"></i>In progress</span><span>${d.progress}</span></div><div><span><i class="s2-key"></i>Waiting for invoice</span><span>${d.waiting}</span></div><div><span><i class="s3-key"></i>Approved &amp; locked</span><span>${d.locked}</span></div>${opt.onMonth?'<div><span>Click to show this month</span><span></span></div>':''}`);
-  if(host.querySelector('[data-jd-chart="value"]'))tipFor(host.querySelector('[data-jd-chart="value"]'),vals,d=>`<b>${esc(d.long)}</b><div><span>Approved</span><span>RM ${money(d.value)}</span></div><div><span>Jobs</span><span>${d.approved}</span></div>`)}
+  tipFor(host.querySelector('[data-jd-chart="months"]'),cols,d=>`<b>${esc(d.long)} · ${d.total} job${d.total===1?'':'s'}</b><div><span><i class="s1-key"></i>In progress</span><span>${d.progress}</span></div><div><span><i class="s2-key"></i>Waiting for invoice</span><span>${d.waiting}</span></div><div><span><i class="s3-key"></i>Approved &amp; locked</span><span>${d.locked}</span></div>${opt.onMonth?`<div><span>Click to show this ${d.week?'week':'month'}</span><span></span></div>`:''}`);}
 
 const api={model,render,niceTicks,stageOf,STAGES};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMJobDash=api;
