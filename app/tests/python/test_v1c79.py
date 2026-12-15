@@ -30,12 +30,12 @@ cb, cbcss, page, board, view = read('web/packing_combine.js'), read('web/packing
 ja, lq, lqcss, srv = read('web/job_analysis.js'), read('web/lorry_quotes.js'), read('web/lorry_quotes.css'), read('server.py')
 
 # ── the page and where it is ───────────────────────────────────────────────
-check('a Combine tab between 3D packing and Plan shipment, with the number of steps on it',
-      "const TABS=['shipments','analysis','pack','combine','plan','compare','photos','standards'];" in page
+check('a Combine page of the open list, with the number of steps on its tab (1C80: the list has its own pages)',
+      "LIST=['draft','analysis','photos','combine','load','pack']" in page
       and 'data-tab="combine"' in page and 'id="pkCombChip"' in page and 'function combineChip()' in page)
-check('… also in the page opened on its own', 'packing_combine.js?v=1C79' in read('web/quotation_packing_list.html') and 'packing_combine.css?v=1C79' in read('web/quotation_packing_list.html'))
-check('… its files load with the page (new version token)', "'packing_combine.js','packing_page.js'" in view and "packing_combine.css?v=1C79" in view
-      and "const V='1C79';" in view and 'packing_view.js?v=1C79' in read('web/index.html'))
+check('… also in the page opened on its own', re.search(r'packing_combine\.js\?v=1C(79|[89]\d)', read('web/quotation_packing_list.html')) and re.search(r'packing_combine\.css\?v=1C(79|[89]\d)', read('web/quotation_packing_list.html')))
+check('… its files load with the page (new version token)', "'packing_combine.js'," in view and re.search(r"packing_combine\.css\?v=1C(79|[89]\d)", view)
+      and re.search(r"const V='1C(79|[89]\d)';", view) and re.search(r'packing_view\.js\?v=1C(79|[89]\d)', read('web/index.html')))
 check('3D packing lists the same steps ("Half-full — go together"), applies them as item lines moved, and a card says where it can go',
       "type:'combine'" in board and 'function combineInto(h,guests)' in board and "combine:'Half-full — go together'" in board
       and '→ can go into ${esc(base(c.host).id)}' in board and '← ${esc(c.guests.map(g=>base(g).id).join(\', \'))} can go into it' in board)
@@ -253,7 +253,7 @@ check('M and C ticks: both always shown to everyone; the manager ticks only M, t
 # ── containers: how the draft loads, now and after the steps (packing_load.js) ──
 load = read('web/packing_load.js')
 check('the container estimate loads with Combine, in the app and in the page opened on its own',
-      "'packing_load.js','packing_combine.js'" in view and 'packing_load.js?v=1C79' in read('web/quotation_packing_list.html')
+      "'packing_load.js','packing_combine.js'" in view and re.search(r'packing_load\.js\?v=1C(79|[89]\d)', read('web/quotation_packing_list.html'))
       and read('web/quotation_packing_list.html').index('packing_load.js') < read('web/quotation_packing_list.html').index('packing_combine.js'))
 check('… 20\' GP, 40\' GP and 40\' HC with their door and payload; the choice kept on this computer; "As it is" / "After the steps"',
       all(k in load for k in ("'20GP'", "'40GP'", "'40HC'", 'doorH', 'doorW', 'kg:')) and "'bm.combine.ct'" in cb and 'data-pkl-view="now"' in cb and 'data-pkl-view' in cb)

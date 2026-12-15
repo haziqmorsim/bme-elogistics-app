@@ -81,15 +81,19 @@ function albumCard(a,edit){const t='box:'+a.id;const n=photosOf(t).length;const 
    ${edit?`<span class="pkp-hacts"><button type="button" class="pkp-ibtn" data-pkp-albumedit="${esc(a.id)}" title="Rename — or add the container no. / seal no." aria-label="Rename ${esc(a.name)}">${ICON.pen}</button><button type="button" class="pkp-ibtn pkp-idel" data-pkp-albumdel="${esc(a.id)}" title="Take this ${esc(a.kind.toLowerCase())} off the list — its photos stay, under The shipment" aria-label="Remove ${esc(a.name)}">${ICON.bin}</button></span>`:''}`}</header>
   ${strip(t,edit)}</section>`}
 
+const marksOf=x=>{const m=S.ctx&&S.ctx.marks;return (m&&m[x.i])||[]};
 function pkgRow(x,edit){const t='pkg:'+x.key;const p=x.p;const ph=photosOf(t);const open=S.more.has(x.key);
- const items=(p.items||[]).filter(i=>String(i.desc||'').trim());const shown=open?items:items.slice(0,4);
+ const items=(p.items||[]).filter(i=>String(i.desc||'').trim());const shown=open?items:items.slice(0,3);
  const dims=p.L?`${fmt(p.L,2)} × ${fmt(p.W,2)} × ${fmt(p.H,2)} m`:'';const kg=num(p.kg||p.kgEach*(p.n||1));
- return `<div class="pkp-row${ph.length?' has':''}" data-pkg="${esc(x.key)}" role="row">
-  <div class="pkp-r-no" role="cell"><b>${esc(x.key)}</b>${p.n>1?`<small>× ${p.n} pcs</small>`:''}${ph.length?`<span class="pkp-ok" title="${ph.length} photo${ph.length===1?'':'s'}">${ICON.cam}${ph.length}</span>`:'<span class="pkp-need">no photo</span>'}</div>
+ const mk=marksOf(x);
+ return `<div class="pkp-row${ph.length?' has':''}${mk.some(m=>m.k==='new')?' isnew':''}" data-pkg="${esc(x.key)}" role="row">
+  <div class="pkp-r-no" role="cell"><b>${esc(x.key)}</b>${p.n>1?`<small>× ${p.n} packages</small>`:''}</div>
   <div class="pkp-r-what" role="cell"><b title="${esc(p.desc||'')}">${esc(p.desc||'Package')}</b>
-   ${items.length?`<ul>${shown.map(i=>`<li><span>${esc(i.desc)}</span><em>${i.qty!=null&&i.qty!==''?`${fmt(i.qty,Number(i.qty)%1?2:0)} ${esc(i.uom||'')}`:''}</em></li>`).join('')}</ul>${items.length>4?`<button type="button" class="pkp-more" data-pkp-more="${esc(x.key)}">${open?'Show less':`+ ${items.length-4} more line${items.length-4===1?'':'s'}`}</button>`:''}`:''}</div>
-  <div class="pkp-r-meta" role="cell">${[dims,kg?fmt(kg,0)+' kg':'',p.pickup?esc(p.pickup):'',p.doNo?'DO '+esc(p.doNo):'',p.lorry?esc(p.lorry):''].filter(Boolean).map(v=>`<span>${v}</span>`).join('')}</div>
-  <div class="pkp-r-ph" role="cell"><div class="pkp-strip sm" data-pkp-drop="${esc(t)}">${ph.map(q=>tile(q,edit)).join('')}${addTile(t,edit)}${!ph.length&&!edit?'<span class="pkp-none">—</span>':''}</div></div>
+   ${mk.length?`<span class="pkp-marks">${mk.map(m=>`<em class="pkp-mark ${m.k}" title="${esc(m.tip||m.t)}">${esc(m.t)}</em>`).join('')}</span>`:''}
+   ${items.length?`<ul>${shown.map(i=>`<li><span>${esc(i.desc)}</span><em>${i.qty!=null&&i.qty!==''?`${fmt(i.qty,Number(i.qty)%1?2:0)} ${esc(i.uom||'')}`:''}</em></li>`).join('')}</ul>${items.length>3?`<button type="button" class="pkp-more" data-pkp-more="${esc(x.key)}">${open?'Show less':`+ ${items.length-3} more line${items.length-3===1?'':'s'}`}</button>`:''}`:''}</div>
+  <div class="pkp-r-meta" role="cell">${[dims,kg?fmt(kg,0)+' kg':'',p.pickup?esc(p.pickup):'',p.doNo?'DO '+esc(p.doNo):'',p.lorry?esc(p.lorry):''].filter(Boolean).map(v=>`<span>${v}</span>`).join('')}
+   ${S.ctx&&S.ctx.open3d&&p.L?`<button type="button" class="pkp-more" data-pkp-3d="${esc(p.id||'')}" title="See ${esc(x.key)} to scale">See in 3D</button>`:''}</div>
+  <div class="pkp-r-ph" role="cell">${S.listId?`<div class="pkp-strip sm" data-pkp-drop="${esc(t)}">${ph.map(q=>tile(q,edit)).join('')}${addTile(t,edit)}${!ph.length&&!edit?'<span class="pkp-none">—</span>':''}</div>`:'<span class="pkp-none" title="Photos are kept once the list is saved">—</span>'}</div>
  </div>`}
 function pkgCard(x,edit){const t='pkg:'+x.key;const p=x.p;const n=photosOf(t).length;
  const dims=p.L?`${fmt(p.L,2)} × ${fmt(p.W,2)} × ${fmt(p.H,2)} m`:'';
@@ -99,37 +103,40 @@ function pkgCard(x,edit){const t='pkg:'+x.key;const p=x.p;const n=photosOf(t).le
 
 function body(){
  const ctx=S.ctx||{};const l=ctx.list;
- if(!l)return `<section class="pk-card"><p class="pk-muted">Open a packing list first (Shipments), then come back here to add its photos.</p></section>`;
- if(!S.listId)return `<section class="pk-card pkp-empty"><span class="pkp-big">${ICON.cam}</span><h2>Save this packing list first</h2><p class="pk-muted">Photos are kept with a packing list in the library. Save <b>${esc(l.label)}</b> to the library, then add the photos of its packages and containers here.</p>
-  <div class="pk-tools"><button type="button" class="pk-btn pk-primary" data-pkp-savelist>Save to library</button></div></section>`;
- if(S.err&&!S.set)return `<section class="pk-card"><p class="pk-bad">${esc(S.err)}</p><button type="button" class="pk-btn pk-sm" data-pkp-reload>Try again</button></section>`;
- if(!S.set)return `<section class="pk-card"><p class="pk-muted">Loading the photos…</p></section>`;
- const edit=canEdit();const all=packages();const q=S.q.trim().toLowerCase();
- const want=all.filter(x=>(!q||x.key.toLowerCase().includes(q)||String(x.p.desc||'').toLowerCase().includes(q)||String(x.p.pickup||'').toLowerCase().includes(q)||(x.p.items||[]).some(i=>String(i.desc||'').toLowerCase().includes(q)))
-   &&(S.show==='all'||(S.show==='with')===(photosOf('pkg:'+x.key).length>0)));
+ if(!l)return `<section class="pk-card"><p class="pk-muted">Open a packing list first (Shipments).</p></section>`;
+ if(S.listId&&S.err&&!S.set)return `<section class="pk-card"><p class="pk-bad">${esc(S.err)}</p><button type="button" class="pk-btn pk-sm" data-pkp-reload>Try again</button></section>`;
+ if(S.listId&&!S.set)return `<section class="pk-card"><p class="pk-muted">Loading the packages…</p></section>`;
+ const saved=!!S.listId;if(!saved)S.set={photos:[],albums:[]};
+ const edit=saved&&canEdit();const all=packages();const q=S.q.trim().toLowerCase();
+ const has=(x,ks)=>marksOf(x).some(m=>ks.includes(m.k));
+ const nChg=all.filter(x=>has(x,['new','chg'])).length,nCmb=all.filter(x=>has(x,['cmb','host'])).length;
+ if((S.show==='chg'&&!nChg)||(S.show==='cmb'&&!nCmb)||(!saved&&(S.show==='with'||S.show==='without')))S.show='all';
+ const pass=x=>S.show==='all'||(S.show==='chg'?has(x,['new','chg']):S.show==='cmb'?has(x,['cmb','host']):(S.show==='with')===(photosOf('pkg:'+x.key).length>0));
+ const want=all.filter(x=>(!q||x.key.toLowerCase().includes(q)||String(x.p.desc||'').toLowerCase().includes(q)||String(x.p.pickup||'').toLowerCase().includes(q)||(x.p.items||[]).some(i=>String(i.desc||'').toLowerCase().includes(q)))&&pass(x));
  const total=S.set.photos.length,withP=all.filter(x=>photosOf('pkg:'+x.key).length).length;
  const lost=[...new Set(S.set.photos.map(p=>p.target).filter(t=>t.startsWith('pkg:')&&!all.some(x=>'pkg:'+x.key===t)))];
  const progress=S.queue?`<div class="pkp-progress" role="status"><span>Sending photos — ${S.sent} of ${S.queue}</span><i style="width:${Math.round(S.sent/S.queue*100)}%"></i></div>`:'';
  const share=all.length?Math.round(withP/all.length*100):0;
  const albums=S.set.albums||[];const boxN=albums.reduce((a,x)=>a+photosOf('box:'+x.id).length,0)+photosOf('list').length;
+ const seg=[['all',`All ${all.length}`],...(nChg?[['chg',`New or changed ${nChg}`]]:[]),...(nCmb?[['cmb',`Can combine ${nCmb}`]]:[]),...(saved?[['without',`No photo ${all.length-withP}`],['with',`With photos ${withP}`]]:[])];
  return `<section class="pk-card pkp-top">
-  <div class="pkp-tophead"><div><span class="pk-eyebrow">Photos · ${esc(l.label)}</span><h2>A photo for every package</h2>
-   <p class="pk-muted">The packing list as it is on the sheet — each package, what is inside it, and its photos. Add them as the crates are packed; a photo can be moved to another package if the list is re-packed.</p></div>
-   <div class="pkp-meter" title="${withP} of ${all.length} packages have a photo"><b>${withP}<small> / ${all.length}</small></b><span>packages photographed · ${total} photo${total===1?'':'s'}</span><i><em style="width:${share}%"></em></i></div></div>
+  <div class="pkp-tophead"><div><h2>Packages</h2><p class="pk-muted">The list as it is on the sheet — every package, what is inside it, its photos.</p></div>
+   ${saved?`<div class="pkp-meter" title="${withP} of ${all.length} packages have a photo"><b>${withP}<small> / ${all.length}</small></b><span>photographed · ${total} photo${total===1?'':'s'}</span><i><em style="width:${share}%"></em></i></div>`
+    :`<div class="pkp-unsaved"><span>Photos are kept once the list is saved.</span><button type="button" class="pk-btn pk-sm pk-primary" data-pkp-savelist>Save the list</button></div>`}</div>
   <div class="pkp-pkhead"><span class="pkp-filters"><input type="search" class="pkp-q" data-pkp-q value="${esc(S.q)}" placeholder="Package no. or an item inside" aria-label="Find a package">
-   <span class="pkp-seg" role="group" aria-label="Show">${[['all',`All ${all.length}`],['without',`No photo yet ${all.length-withP}`],['with',`With photos ${withP}`]].map(([k,t])=>`<button type="button" data-pkp-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span></span>
+   <span class="pkp-seg" role="group" aria-label="Show">${seg.map(([k,t])=>`<button type="button" data-pkp-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span></span>
    <span class="pkp-count">${want.length===all.length?'':`${want.length} of ${all.length} shown`}</span>
    ${edit&&all.length?`<label class="pkp-bulk" title="Choose many photos at once: each goes to the package in its file name — e.g. ${esc(all[0].key)}.jpg, ${esc(all[0].key)} (2).jpg"><input type="file" accept="image/*" multiple data-pkp-bulk>${ICON.cam}<span>Add photos by package no.</span></label>`:''}</div>
   ${progress}</section>
- ${want.length?`<div class="pkp-table" role="table" aria-label="Packages and their photos">
-  <div class="pkp-row pkp-th" role="row"><span role="columnheader">Package</span><span role="columnheader">What is inside</span><span role="columnheader">Size · weight · picked by</span><span role="columnheader">Photos</span></div>
+ ${want.length?`<div class="pkp-table${saved?'':' nophoto'}" role="table" aria-label="Packages and their photos">
+  <div class="pkp-row pkp-th" role="row"><span role="columnheader">Package</span><span role="columnheader">What is inside</span><span role="columnheader">Size · weight · packed by</span><span role="columnheader">Photos</span></div>
   ${(()=>{let html='',last=null;for(const x of want){const sec=x.p.sec||x.p.cat||'';if(sec!==last){const n=want.filter(y=>(y.p.sec||y.p.cat||'')===sec).length;html+=`<div class="pkp-sec" role="row"><span role="cell">${esc(sec||'Packages')}</span><small>${n} package${n===1?'':'s'}</small></div>`;last=sec}html+=pkgRow(x,edit)}return html})()}
  </div>`:'<section class="pk-card"><p class="pk-muted pkp-hint">No package matches.</p></section>'}
  ${lost.length?`<h3 class="pkp-h">No longer on the list <small>the package was renumbered or taken off — move these photos to the right package</small></h3><div class="pkp-grid">${lost.map(t=>`<section class="pkp-card pkp-pkg lost"><header><span class="pkp-no">${esc(t.slice(4))}</span><div><b>Package ${esc(t.slice(4))}</b><small>not on the list now</small></div></header>${strip(t,edit)}</section>`).join('')}</div>`:''}
- <details class="pkp-boxes"${albums.length||photosOf('list').length?' open':''}><summary><span><b>Containers, lorries and the shipment</b><small>how each container or lorry was loaded — the inside, the doors, the seal · ${albums.length} container${albums.length===1?'':'s'} / lorr${albums.length===1?'y':'ies'} · ${boxN} photo${boxN===1?'':'s'}</small></span>
+ ${saved?`<details class="pkp-boxes"${albums.length||photosOf('list').length?' open':''}><summary><span><b>Containers, lorries and the shipment</b><small>how each container or lorry was loaded — the inside, the doors, the seal · ${albums.length} container${albums.length===1?'':'s'} / lorr${albums.length===1?'y':'ies'} · ${boxN} photo${boxN===1?'':'s'}</small></span>
    ${edit?`<span class="pk-tools"><button type="button" class="pk-btn pk-sm" data-pkp-addalbum="Container">+ Container</button><button type="button" class="pk-btn pk-sm" data-pkp-addalbum="Lorry">+ Lorry</button></span>`:''}</summary>
   <div class="pkp-grid pkp-albums">${albums.map(a=>albumCard(a,edit)).join('')}
-   <section class="pkp-card pkp-album pkp-whole" data-album="list"><header><span class="pkp-ic ship">${ICON.ship}</span><div><b>The shipment</b><small>Anything about the whole list · ${photosOf('list').length} photo${photosOf('list').length===1?'':'s'}</small></div></header>${strip('list',edit)}</section></div></details>
+   <section class="pkp-card pkp-album pkp-whole" data-album="list"><header><span class="pkp-ic ship">${ICON.ship}</span><div><b>The shipment</b><small>Anything about the whole list · ${photosOf('list').length} photo${photosOf('list').length===1?'':'s'}</small></div></header>${strip('list',edit)}</section></div></details>`:''}
  ${lightbox()}`}
 
 function lightbox(){const L=S.lb;if(!L)return '';const p=S.set.photos.find(x=>x.id===L.id);if(!p)return '';
@@ -151,7 +158,7 @@ function draw(){if(!S.host)return;const a=document.activeElement;
  if(S.lb){const now=document.activeElement;const x=S.host.querySelector('.pkp-lb .pkp-x');if(x&&!(now&&now.closest&&now.closest('.pkp-lb')))x.focus({preventScroll:true})}}
 // Esc closes the large view wherever the focus is (a redraw can leave it on the page)
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!S.lb||!S.host||!S.host.isConnected)return;if(S.host.contains(e.target))return;e.preventDefault();S.host.querySelector('[data-pkp-lbclose]')?.click()});
-async function load(){if(!S.listId)return draw();const id=S.listId;S.err='';
+async function load(){if(!S.listId){S.set=null;return draw()}const id=S.listId;S.err='';
  try{const d=await call('/'+id);if(S.listId===id){S.set=d;S.loadedFor=id}}catch(e){S.err=e.message;if(S.set&&S.ctx&&S.ctx.toast)S.ctx.toast(e.message)}draw()}
 async function upload(t,files,quiet){if(!canEdit())return;files=[...files].slice(0,40);if(!files.length)return;
  S.queue+=files.length;draw();
@@ -175,6 +182,7 @@ function wire(host){if(host._pkp)return;host._pkp=true;
   if(t.dataset.pkpMove)return edit(t.dataset.id,{move:t.dataset.pkpMove});
   if(t.dataset.pkpDel){if(t.dataset.arm!=='1'){t.dataset.arm='1';t.classList.add('armed');t.textContent=t.closest('.pkp-lb')?'Remove — sure?':'Sure?';setTimeout(()=>{if(t.isConnected){t.dataset.arm='';t.classList.remove('armed');t.textContent=t.closest('.pkp-lb')?'Remove':'×'}},3500);return}return remove(t.dataset.pkpDel)}
   if(t.dataset.pkpShow){S.show=t.dataset.pkpShow;return draw()}
+  if(t.dataset.pkp3d!==undefined){if(S.ctx&&S.ctx.open3d)S.ctx.open3d(t.dataset.pkp3d);return}
   if(t.dataset.pkpMore){const k=t.dataset.pkpMore;S.more.has(k)?S.more.delete(k):S.more.add(k);return draw()}
   if(t.dataset.pkpAddalbum){const kind=t.dataset.pkpAddalbum;const have=(S.set.albums||[]).filter(a=>a.kind===kind).length;
    const name=`${kind} ${have+1}`;return albums([...(S.set.albums||[]),{name,kind,note:''}]).then(()=>{const a=(S.set.albums||[]).find(x=>x.name===name);if(a){S.albumEdit=a.id;draw();const i=host.querySelector('.pkp-aform input[name=name]');if(i){i.focus();i.select()}}})}
@@ -201,7 +209,7 @@ function wire(host){if(host._pkp)return;host._pkp=true;
 
 /** ctx: {list (the open packing list), savedId (its id in the library, or ''), toast, saveList} */
 function render(host,ctx){S.host=host;S.ctx=ctx||{};wire(host);
- const id=String(ctx&&ctx.savedId||'');if(id!==S.listId){S.listId=id;S.set=null;S.lb=null;S.albumEdit=null;S.q='';S.show='all'}
+ const id=String(ctx&&ctx.savedId||'');if(id!==S.listId||ctx.list!==S.lastList){S.q=id!==S.listId?'':S.q;if(id!==S.listId){S.listId=id;S.set=null;S.lb=null;S.albumEdit=null;S.show='all'}S.lastList=ctx.list}
  if(S.listId&&S.loadedFor!==S.listId){S.loadedFor=S.listId;draw();load()}else draw()}
 window.BMPackingPhotos={render,count:()=>S.set?S.set.photos.length:null,_test:{pkgKey,pkgOfName}};
 })();

@@ -14,13 +14,16 @@ const lerp=(a,b,k)=>a+(b-a)*k,c01=x=>x<0?0:x>1?1:x,ease=x=>{x=c01(x);return x*x*
 const seg=(p,a,b)=>c01((p-a)/(b-a)),L3=(a,b,k)=>[lerp(a[0],b[0],k),lerp(a[1],b[1],k),lerp(a[2],b[2],k)];
 
 /* one brand colour on a white world */
-const C={blue:'#1f50c2',blue2:'#3368da',navy:'#1d2942',white:'#f5f7f9',paper:'#e4e8ec',light:'#e1e6eb',concrete:'#d7dce1',gray:'#bac2ca',mid:'#8f98a2',
-  dark:'#4b525a',ink:'#2b3037',glass:'#2f3740',road:'#cfd5db',warm:'#ffd88c',wood:'#c99b62',steel:'#d3d9df',
-  grass:['#b4daa6','#a6d297','#bfe0b3','#9ccb8e'],teal:['#2fac90','#25987f','#3cbf9f','#47a982'],palm:['#3f9d5e','#4aab68','#378f55'],sand:'#efe5cb'};
-const THEMES={day:{theme:{bg:'#dfe7ee',fog:'#e2e9f0',fogSun:'#eef0ee',hor:'#eef3f7',fogNear:1100,fogFar:4600,sky:'#f4f8fc',gnd:'#a9b3be',
-   light:[-.46,.82,-.36],lightC:'#fff5e4',lightK:.7,rim:0,rimC:'#ffffff',spec:.22,bloom:.16,emisBoost:1,pbr:true,metal:.04,rough:.72,detail:0,panel:4,ao:.34,
-   grade:{exposure:1.1,contrast:1.17,sat:1.12,lift:[.006,.009,.016],gain:[1,1,1]},vignette:.16,grain:.01,
-   shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.6},cine:{ca:0,flare:0,letter:0,rays:0,tilt:.34,tiltC:.5,tiltW:.27}}}};
+/* 1C80: the ground is a soft green land (it was white paper), the roads and yards read against it, the greens are fuller */
+const C={blue:'#1b4fd0',blue2:'#3a72e8',navy:'#1d2942',white:'#f7f8fa',paper:'#d5e6c6',light:'#e3e8ec',concrete:'#d9dde2',gray:'#b4bdc6',mid:'#8a949f',
+  dark:'#474e57',ink:'#2b3037',glass:'#2b3440',road:'#bcc4cc',warm:'#ffcf73',wood:'#cf9a58',steel:'#d0d7de',
+  grass:['#a9d795','#98cc84','#b6dfa3','#8cc479'],teal:['#22a37a','#1b8f69','#30b78a','#3da06f'],palm:['#389a58','#45ab64','#2f8a4f'],sand:'#f0e2bd'};
+/* 1C80 · the film was a white model under a white sky — pale, and the foreground faded out. Now: a clear morning.
+   Sky-blue haze far away only, warm low sun, deeper shadows, fuller colour; the lens keeps more of the picture sharp. */
+const THEMES={day:{theme:{bg:'#cfe4f5',fog:'#d3e7f6',fogSun:'#fff0d4',hor:'#e6f2fb',fogNear:1500,fogFar:5200,sky:'#eaf4fd',gnd:'#9fb0bf',
+   light:[-.5,.74,-.4],lightC:'#fff0d2',lightK:.86,rim:0,rimC:'#ffffff',spec:.26,bloom:.2,emisBoost:1,pbr:true,metal:.04,rough:.7,detail:0,panel:4,ao:.42,
+   grade:{exposure:1.05,contrast:1.26,sat:1.3,lift:[.004,.007,.014],gain:[1.02,1,.98]},vignette:.2,grain:.008,
+   shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.74},cine:{ca:0,flare:.06,letter:0,rays:0,tilt:.2,tiltC:.5,tiltW:.34}}}};
 
 /* ── shapes ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 // a faceted blob (icosphere with flat faces): tree crowns, hills of the islands, bushes
@@ -96,13 +99,13 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
 
   /* ground: four pieces of land on a bright sea; the edges are the sides of a model */
   {const B=new BM3D.Builder();
-   const land=(x0,x1,z0,z1)=>{B.box(x1-x0,3.4,z1-z0,{x:(x0+x1)/2,y:-3.4,z:(z0+z1)/2,c:'#c8cfd6'});B.box(x1-x0,.02,z1-z0,{x:(x0+x1)/2,y:-.02,z:(z0+z1)/2,c:C.paper})};
+   const land=(x0,x1,z0,z1)=>{B.box(x1-x0,3.4,z1-z0,{x:(x0+x1)/2,y:-3.4,z:(z0+z1)/2,c:'#d8c9a3'});B.box(x1-x0,.02,z1-z0,{x:(x0+x1)/2,y:-.02,z:(z0+z1)/2,c:C.paper})};
    land(-330,470,-420,210);land(470,705,-420,40);land(1140,1395,-420,40);land(1395,2050,-420,210);
    // quay walls with fenders and bollards
    for(const [x0,x1] of[[480,700],[1145,1390]]){B.box(x1-x0,3.0,.8,{x:(x0+x1)/2,y:-3.0,z:40.2,c:'#9ba4ad'});for(let x=x0+6;x<x1;x+=12){B.box(.9,1.6,.5,{x,y:-2.2,z:40.75,c:C.ink});B.cyl(.35,.6,{seg:8,x:x+6,y:0,z:38.8,c:C.dark})}}
    std(B.build(),{rough:.85});}
   // the sea: bright, rippled, light cells drifting
-  {const sea=add(eng.mesh(G.plane(9000,9000,60,60),{type:'water',deep:'#1d6fc9',shallow:'#3f98e6',skyC:'#d6ebff',amp:0,spec:.55,glitter:.25,micro:.7,microS:.8,cells:.5,cellS:.055}));sea.position=[800,-1.1,0];sea.order=-8;
+  {const sea=add(eng.mesh(G.plane(9000,9000,60,60),{type:'water',deep:'#0e5cb4',shallow:'#2c9fe0',skyC:'#cfe8ff',amp:0,spec:.62,glitter:.4,micro:.75,microS:.8,cells:.55,cellS:.055}));sea.position=[800,-1.1,0];sea.order=-8;
    // white foam along the quays and the beaches
    const F=new BM3D.Builder();for(const [x0,x1] of[[480,700],[1145,1390]])F.box(x1-x0,.06,2.2,{x:(x0+x1)/2,y:-.98,z:42,c:'#ffffff',e:.75});
    for(const [x0,x1,z] of[[-330,470,210],[1395,2050,210]])F.box(x1-x0,.06,3,{x:(x0+x1)/2,y:-.98,z:z+2,c:'#ffffff',e:.6});

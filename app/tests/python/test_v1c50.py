@@ -194,7 +194,7 @@ check('reduced motion respected', 'prefers-reduced-motion' in css)
 idx = read('index.html')
 check('menu stylesheet loaded after the phone styles', idx.index('bm_mobile.css?v=') < idx.index('bm_nav_1c50.css?v='))
 for f in ('left_nav.js?v=1C5', 'bm_intro.js?v=1C50', 'bm3d_diorama.js?v=1C50', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):
-    check('fresh copy of ' + f.split('?')[0], f in idx or (f.startswith('left_nav.js') and re.search(r'left_nav\.js\?v=1C[67]\d', idx)))   # 1C54: left_nav.js changed again (1C5x, 1C6x)
+    check('fresh copy of ' + f.split('?')[0], f in idx or re.search(re.escape(f.split('?')[0]) + r'\?v=1C[5-9]\d', idx))   # 1C80: newer since   # 1C54: left_nav.js changed again (1C5x, 1C6x)
 qw = read('quotation_workbench.js')
 check('quotation row: icon buttons keep their words for screen readers', 'QA_ICON' in qw and 'class="qa-l">Duplicate</span>' in qw and 'class="qa-l">Delete</span>' in qw and 'title="Delete"' in qw)
 check('quotation row: duplicating shows its words', "lab.textContent='Duplicating…'" in qw and "b.classList.add('busy')" in qw)
@@ -207,13 +207,13 @@ check('fresh quotation files', re.search(r'quotation_workbench\.js\?v=1C[5-9]\d'
 # ── 3D: Journey islands, intro shots ──────────────────────────────────────────────────────────────────────────────
 jf = read('journey_flow3d.js')
 check('Journey: a ring of light around each island', 'a ring of light in the stage' in jf and 'routeObjs.push(r1,r2)' in jf)
-check('Journey: the first view leaves room for the labels', '(span/2)/(Math.tan(fov/2)*aspect)*1.1+16' in jf)
+check('Journey: the first view leaves room for the labels', '(span/2)/(Math.tan(fov/2)*aspect)*1.06+DEPTH*1.6' in jf)   # 1C80: the route winds, the camera stands closer
 wd = read('bm3d_world.js')
 check('Journey: clearer dusk and day light', "grade:{exposure:1.36,contrast:1.13" in wd and "grade:{exposure:1.17,contrast:1.15" in wd)
 dio = read('bm3d_diorama.js')
 check('Intro: opening shot over the hills to the port', 'at([420+Math.sin(t*.05)*30,0,-30],760' in dio)
 check('Intro: haulage shot follows the low-loader', 'lerp(270,s.tA[0],.82)' in dio)
-check('Intro: crisper grade and quieter sea pattern', 'contrast:1.17' in dio and 'cells:.5,cellS:.055' in dio)
+check('Intro: crisper grade and quieter sea pattern', 'contrast:1.26' in dio and 'cells:.55,cellS:.055' in dio)   # 1C80: a clear morning — fuller colour
 intro = read('bm_intro.js')
 check('Intro: the camera follows faster once it has arrived', '1.55+2.75*near' in intro)
 

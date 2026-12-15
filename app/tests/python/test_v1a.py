@@ -96,7 +96,7 @@ pv = read('web/packing_view.js')
 check('packing view: inside the workspace (one scroll bar), files load on first open', '<iframe' not in pv and ('packing_page.js?v=' in pv or ("'packing_page.js'" in pv and "+'?v='+V" in pv)) and 'BMPackingPage.mount' in pv and "'#packing'" in pv)
 pg = read('web/quotation_packing_list.html')
 check('page: styles scoped to .pk-app (no effect on the workspace page)', '.pk-app{--bg:' in read('web/packing_page.css') and ':root' not in read('web/packing_page.css') and 'id="pkApp"' in pg)
-check('page: four tabs', all(f'data-tab="{t}"' in read('web/packing_page.js') for t in ('shipments', 'analysis', 'plan', 'standards')))
+check('page: four tabs', all(f'data-tab="{t}"' in read('web/packing_page.js') for t in ('shipments', 'analysis', 'load', 'standards')))   # 1C80: Plan shipment is the second half of Containers ('load')
 js = read('web/packing_page.js')
 for f in ('/insight', '/compare', '/standards', '/open', '/history', '/analyze'):
     check('page uses ' + f, f"'{f}" in js)

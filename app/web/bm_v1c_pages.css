@@ -156,3 +156,8 @@ html[data-theme="light"]:not(#v1c) body.bm-v130:not(#v1c){--vx-card:#040609;--vx
  html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-top-actions{justify-self:start!important}
  html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t h1{font-size:32px!important}
  html:not(#v1c) body.bm-v130:not(#v1c) .vx-top.bm-mhead .vx-tabs{max-width:100%;overflow-x:auto}}
+
+/* ── 1C80 · tidy: the same title size and the same main button as the rest of the system ── */
+html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t h1{font-size:34px!important;line-height:1.08!important;letter-spacing:-.035em!important}
+@media (max-width:900px){html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t h1{font-size:28px!important}}
+html:not([data-theme="dark"]):not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary,#quoteEditor) button.primary:not(.quotation-row-actions *){background:linear-gradient(180deg,#09856f,#077a66)!important;color:#fff!important;box-shadow:0 8px 18px -12px rgba(7,122,102,.85),inset 0 1px 0 rgba(255,255,255,.2)!important}

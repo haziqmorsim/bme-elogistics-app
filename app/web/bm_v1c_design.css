@@ -324,3 +324,16 @@ html[data-bm-skin]:not([data-theme="dark"]):not(#v1c):not(#v1c) body :is(.pk-btn
 html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body #masterListView .ml-side-label{color:var(--v-ink3)!important}
 html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body #packingView .pk-eyebrow{color:#08735f!important}
 html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c) body .bm-scope-details p{color:var(--v-ink3)!important}
+
+/* ── 1C80 · tidy ─────────────────────────────────────────────────────────────────────────────────────────────────
+   One size for every page title (they ran from 32 to 50 px, page by page) and one main button in the whole system
+   (the hub's ran teal → blue → violet; Jobs, Lorry Quotes and Verification were plain green). */
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body .workspace-heading h2,
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body .main :is(.iw-intro,.sw-hero,.ai-hero,.analytics-hero) :is(h1,h2){font-size:34px!important;line-height:1.08!important;letter-spacing:-.035em!important}
+@media (max-width:900px){html[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body .workspace-heading h2,
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body .main :is(.iw-intro,.sw-hero,.ai-hero,.analytics-hero) :is(h1,h2){font-size:28px!important}}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body :is(.pk-btn.pk-primary,#exploreWorkspace,#createQuotation,.btn-primary,button.primary,#supplierWorkflowView .sw-btn.primary,:is(#invoiceView,#landDashboard) .iw-primary:enabled,#invoiceView :is(#iwScan,#iwConfirmContext):enabled){
+  background-image:linear-gradient(180deg,#34d8c2,#14b8a6)!important;background-color:#14b8a6!important;color:#03261f!important;box-shadow:0 8px 18px -12px rgba(20,184,166,.8),inset 0 1px 0 rgba(255,255,255,.3)!important}
+html[data-bm-skin]:not([data-theme="dark"]):not(#v1c):not(#v1c):not(#t80) body :is(.pk-btn.pk-primary,#exploreWorkspace,#createQuotation,.btn-primary,button.primary,#supplierWorkflowView .sw-btn.primary,:is(#invoiceView,#landDashboard) .iw-primary:enabled,#invoiceView :is(#iwScan,#iwConfirmContext):enabled){
+  background-image:linear-gradient(180deg,#09856f,#077a66)!important;background-color:#077a66!important;color:#fff!important;box-shadow:0 8px 18px -12px rgba(7,122,102,.85),inset 0 1px 0 rgba(255,255,255,.2)!important}
+html[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body :is(.pk-btn.pk-primary,#exploreWorkspace,#createQuotation,.btn-primary,button.primary,#supplierWorkflowView .sw-btn.primary,:is(#invoiceView,#landDashboard) .iw-primary:enabled,#invoiceView :is(#iwScan,#iwConfirmContext):enabled):hover{filter:brightness(.95)}

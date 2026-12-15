@@ -454,7 +454,7 @@ check('For management uses the same split as the difference check', abs(A2['adde
       and abs(A2['pending']['cbm'] + X['pending']) < 0.06 and A2['pending']['ids'] == ['A-3'], (A2['added'], A2['removed'], A2['pending'], A2['likeForLike']))
 F0 = next((f for f in ins['findings'] if f.get('kind') == 'summary'), {'detail': ''})
 check('AI review says the same split', 'not measured yet' in F0['detail'] and f"{X['packing']:+,.0f} m³" in F0['detail'] and f"{X['scope']:+,.0f} m³" in F0['detail'], F0)
-check('categories also on Compare and the record on Standards', 'Category by category' in page and 'How each component was packed' in page and 'data-pin=' in page and "api('/standard'" in page)
+check('categories also on Compare and the record on Standards', 'Where the volume sits on each shipment' in page and 'How each component was packed' in page and 'data-pin=' in page and "api('/standard'" in page)
 check('a package number opens the package in 3D', 'data-pack3d' in page and 'open3d' in page and 'focus(' in board)
 check('the board: plan, drag, undo, save, export', all(s in board for s in ('ondragstart', 'tryNest', 'moveLine', "data-b=\"undo\"", "api('/plan'", "api('/size'", 'exportCsv', 'nestPlan')))
 check('the board never calls a package with unknown items empty', 'room unknown' in board and "(r.room||[])[0]" in board)

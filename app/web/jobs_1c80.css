@@ -1,0 +1,17 @@
+/* 1C80 · Jobs — a calmer list and a shorter head on the job page. Loaded last in quotation_workbench.html. */
+
+/* the list: one quiet "Open" a row (a column of bright buttons shouted louder than the jobs themselves) */
+html:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{background:color-mix(in srgb,#14b8a6 11%,transparent)!important;background-image:none!important;color:#0f766e!important;
+ border:1px solid color-mix(in srgb,#14b8a6 46%,transparent)!important;box-shadow:none!important;font-weight:700!important;min-width:64px}
+html:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary:hover{background:color-mix(in srgb,#14b8a6 20%,transparent)!important}
+html[data-theme="dark"]:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary,html:not([data-theme="light"]):not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{color:#5eead4!important}
+html[data-theme="light"]:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{color:#0f766e!important}
+
+/* the job page: its head in one band — who and what on the left, the actions on the right; the filler sentence is gone */
+@media (min-width:980px){
+ html:not(#j80):not(#j81) body #quoteEditor .editor-head{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:end!important;gap:10px 24px!important;padding:18px 22px!important}
+ html:not(#j80):not(#j81) body #quoteEditor .editor-head>.editor-actions{justify-content:flex-end!important;align-self:end!important;margin:0!important}
+}
+html:not(#j80):not(#j81) body #quoteEditor .editor-head>div:first-child>p{display:none!important}
+html:not(#j80):not(#j81) body #quoteEditor .editor-head h1{margin:4px 0 8px!important}
+html:not(#j80):not(#j81) body #quoteEditor .editor-head .quotation-back-link{margin-bottom:8px!important}

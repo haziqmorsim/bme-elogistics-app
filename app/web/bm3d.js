@@ -381,11 +381,13 @@ class Engine{
   remove(o){if(o&&o.parent)o.parent.remove(o)}
   onFrame(fn){this.frameFns.push(fn);return()=>{const i=this.frameFns.indexOf(fn);if(i>=0)this.frameFns.splice(i,1)}}
   /* ── sizing / visibility ── */
-  _observe(){const c=this.canvas;if(window.ResizeObserver){this._ro=new ResizeObserver(()=>this.resize());this._ro.observe(c)}else window.addEventListener('resize',()=>this.resize());
+  _observe(){const c=this.canvas;if(window.ResizeObserver){this._ro=new ResizeObserver(()=>{this._cleared=false;this.resize();
+      // 1C80: the same when the window is re-sized — the emptied canvas is drawn again before it is shown
+      const ex=window.BM3D&&BM3D.exclusive;if(this._cleared&&this.running&&this._last&&this.visible&&!document.hidden&&this.active&&c.offsetParent!==null&&(!ex||ex===this)){this._cleared=false;try{this.renderFrame()}catch(e){}}});this._ro.observe(c)}else window.addEventListener('resize',()=>this.resize());
     if(window.IntersectionObserver){this._io=new IntersectionObserver(es=>{for(const e of es)this.visible=e.isIntersecting;if(this.visible)this._kick()},{threshold:0});this._io.observe(c)}
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)this._kick()})}
   resize(force){const c=this.canvas,w=Math.max(1,c.clientWidth),h=Math.max(1,c.clientHeight);const W=Math.round(w*this.dpr),H=Math.round(h*this.dpr);
-    if(!force&&c.width===W&&c.height===H)return;c.width=W;c.height=H;this.w=w;this.h=h;this._fboSize=null;}
+    if(!force&&c.width===W&&c.height===H)return;c.width=W;c.height=H;this.w=w;this.h=h;this._fboSize=null;this._cleared=true}
   setActive(on){this.active=!!on;if(on)this._kick()}
   _kick(){if(this.running&&!this._raf&&this.active)this._raf=requestAnimationFrame(t=>this._loop(t))}
   start(){if(this.running)return;this.running=true;this._last=performance.now();this._kick()}
@@ -394,7 +396,10 @@ class Engine{
     if(!vis){this._last=ts;setTimeout(()=>this._kick(),400);return}
     const dt=Math.min(.05,Math.max(0,(ts-(this._last||ts))/1000));this._last=ts;this.dt=dt;this.time+=dt;
     try{this.renderFrame()}catch(e){console.warn('BM3D frame',e);if(++this._errs>5){this.stop();return}}
-    this._perfCheck(dt);this._govern(ts);this._raf=requestAnimationFrame(t=>this._loop(t))}
+    /* 1C80: when the quality or the resolution steps down the canvas is re-sized, which empties it — draw it
+       again at once (on a slow PC the picture went black until the next frame, exactly when frames are slow) */
+    this._cleared=false;this._perfCheck(dt);this._govern(ts);if(this._cleared){this._cleared=false;try{this.renderFrame()}catch(e){}}
+    this._raf=requestAnimationFrame(t=>this._loop(t))}
   _govern(ts){const g=this._gov||(this._gov={n:0,t:0,fast:0,prev:0});const raw=g.prev?ts-g.prev:0;g.prev=ts;if(!raw||raw>400)return;const q=this.quality;
     g.n++;g.t+=raw;if(g.n<40)return;const avg=g.t/g.n;g.n=0;g.t=0;const since=performance.now()-(this._qAt||0);
     if(avg>30&&q>0&&since>1500){this._qMax=q;this.quality=q-1;g.fast=0}

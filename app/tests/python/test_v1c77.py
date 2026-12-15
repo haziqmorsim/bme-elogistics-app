@@ -61,13 +61,13 @@ if m:
 
 # ── Packing List › Photos ────────────────────────────────────────────────────────────────────────────────────────
 pp, ppcss, pg = read('web/packing_photos.js'), read('web/packing_photos.css'), read('web/packing_page.js')
-check('Packing List: a Photos tab right after Compare', re.search(r"const TABS=\['shipments','analysis','pack',(?:'combine',)?'plan','compare','photos','standards'\];", pg)
+check('Packing List: a page for the photos (1C80: "Packages", a page of the open list)', "LIST=['draft','analysis','photos','combine','load','pack']" in pg
       and 'data-tab="photos"' in pg)
 check('… containers & lorries, the shipment, and a card a package — photos added (several, or dropped), captioned, moved, put first, opened large, removed (asked twice)',
       all(x in pp for x in ('data-pkp-addalbum="Container"', 'data-pkp-addalbum="Lorry"', "pkgCard(x,edit)", 'multiple data-pkp-file', "host.addEventListener('drop'",
                             'data-pkp-cap=', 'data-pkp-target=', 'data-pkp-move="first"', 'class="pkp-lb"', "t.dataset.arm!=='1'")))
 check('… a photo is made small in the browser before it is sent (longest side 2000 px)', 'k=Math.min(1,2000/Math.max(w,h))' in pp)
-check('… Shipments: each saved list has a Photos button with its count', 'data-photos="${esc(h.id)}"' in pg and "/api/quotation-packing-photos/counts" in pg)
+check('… the photo counts are read (1C80: the Photos button on every Shipments row is gone — Overview says how many)', 'data-photos=' not in pg and "/api/quotation-packing-photos/counts" in pg)
 check('… the packing files load fresh', re.search(r"const V='1C(7[7-9]|[89]\d)'", read('web/packing_view.js')) and re.search(r'packing_photos\.js\?v=1C(7[7-9]|[89]\d)', read('web/quotation_packing_list.html')))
 check('… the API: same access as the Packing List (/api/quotation-…), 8 MB, a photo checked by its bytes',
       "if url.startswith('/api/quotation-packing-photos'):" in srv and "packing_photos.MAX_FILE" in srv and 'def _sniff(blob):' in read('backend/packing_photos.py'))
@@ -79,7 +79,7 @@ check('Lorry Quotes in the menu: Shipping › Work Orders, Packing List, Deliver
       and "views:['workorder','packing','delivery','lorry']" in read('web/bm_phone_bar.js')
       and "{k:'lorry',label:'Lorry quotes',url:'/api/quotation-lorry-quotes'" in read('web/bm_find.js') and "id:'new-lorry'" in read('web/bm_find.js'))
 check('… the page loads with the hub (lorry_view.js) and its files the first time it is opened',
-      'lorry_view.js?v=1C7' in idx and "'lorry_quotes.js?v='+V" in lv and "window.BMLorryView={show,hide,go};" in lv
+      re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and "'lorry_quotes.js?v='+V" in lv and "window.BMLorryView={show,hide,go};" in lv
       and 'left_nav.js?v=1C77' in idx and 'bm_phone_bar.js?v=1C77' in idx and 'bm_find.js?v=1C77' in idx)
 check('… another page opened by code: this one steps aside', "/\\bbm-(quotation|packing|request|workorder|delivery)-active\\b/" in lv)
 check('Compare: a card a lorry (written any way: 10T lorry · 10 ton lorry · 10T 24ft), per trip and per day apart, the suppliers as bars',

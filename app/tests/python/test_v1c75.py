@@ -134,7 +134,7 @@ check('the light Insights map draws its routes and heat (darker, blended — the
       "color:lt?'#0f766e':'#5eead4',color2:lt?'#c2410c':'#fbbf24',blend:lt?'premul':'add'" in im and "blend:st.theme==='light'?'premul':'add'" in im)
 idx, lg = read('web/index.html'), read('web/login.html')
 check('the changed files load fresh (1C75 or later)', re.search(r'quotation_workbench\.html\?v=1C(7[5-9]|[89]\d)', idx) and all(x in idx for x in ('bm_smart_search.js?v=1C75', 
-      'invoice_verification.html?v=1C75', 'bm_buddy.js?v=1C75', 'insights_map3d.js?v=1C75',       'bm3d.js?v=1C75', 'bm3d_cine.js?v=1C75')) and 'bm_auth_v164.css?v=1C75' in lg and re.search(r'quotation_workbench\.js\?v=1C(7[5-9]|[89]\d)\b', wbh)
+      'invoice_verification.html?v=1C75', 'bm_buddy.js?v=1C75', 'insights_map3d.js?v=1C75', 'bm3d_cine.js?v=1C75')) and re.search(r'["/]bm3d\.js\?v=1C(7[5-9]|[89]\d)\b', idx) and 'bm_auth_v164.css?v=1C75' in lg and re.search(r'quotation_workbench\.js\?v=1C(7[5-9]|[89]\d)\b', wbh)
       and re.search(r"const V='1C(7[5-9]|[89]\d)'", read('web/workorder_view.js')) and re.search(r'workorder_view\.js\?v=1C(7[5-9]|[89]\d)', idx))   # 1C79: newer since
 cjk = re.compile(r'[㐀-鿿豈-﫿]')
 check('English only in what changed', not any(cjk.search(read(p)) for p in ('backend/job_numbers.py', 'web/bm_notify.js', 'web/insights_map3d.js', 'web/bm_auth_v164.css')))

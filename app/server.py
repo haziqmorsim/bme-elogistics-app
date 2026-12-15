@@ -1156,6 +1156,8 @@ class Handler(SimpleHTTPRequestHandler):
             if url=='/api/quotation-board/packing-list/open' and method=='POST':level='view'
             # 1C79: the AI check of which packages can go together changes nothing (the plan is saved on its own)
             if url=='/api/quotation-board/packing-list/combine-ai' and method=='POST':level='view'
+            # 1C80: comparing a list just read with a saved one (what changed since that draft) changes nothing
+            if url=='/api/quotation-board/packing-list/drafts/diff' and method=='POST':level='view'
             # 1C52: reviewing changes nothing but the review itself — the Review right with view access is enough
             # (the workflow handlers below still ask for edit access for every other step)
             if method=='POST' and access.can_review(user) and (re.fullmatch(r'/api/(?:quotation-workorders|quotation-trips|quote-records)/[a-fA-F0-9-]{36}/review',url)
@@ -1889,6 +1891,14 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/quotation-board/packing-list/combine-ai':
             import packing_combine_ai
             return self.respond(200,{'on':bool(packing_combine_ai.enabled())})
+        if url=='/api/quotation-board/packing-list/drafts':
+            # 1C80: the drafts of one saved packing list and what changed since the draft before (or since ?against=<no>)
+            import packing_drafts
+            q=parse_qs(urlsplit(self.path).query)
+            try:return self.respond(200,packing_drafts.overview((q.get('id') or [''])[0],(q.get('against') or [''])[0] or None))
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (packing_drafts.DraftError,ValueError,TypeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+            except Exception as exc:return self.respond(503,{'error':'The drafts are unavailable: '+str(exc)[:160]})
         if url=='/api/quotation-board/packing-list/standards':
             # V1A: smallest packing size already used for every component (all saved packing lists)
             import packing_history, packing_insight
@@ -1914,7 +1924,13 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/quotation-board/packing-list/history':
             # V165B: saved packing lists (parsed package rows only, never the Excel file).
             import packing_history
-            try:return self.respond(200,{'lists':packing_history.list_saved()})
+            try:
+                lists=packing_history.list_saved()
+                try:
+                    import packing_drafts
+                    st=packing_drafts.states()                 # 1C80: Draft 3 / Final beside each saved list
+                except Exception:st={}
+                return self.respond(200,{'lists':lists,'drafts':st})
             except Exception as exc:return self.respond(503,{'error':'Saved packing lists unavailable: '+str(exc)[:160]})
         if url=='/api/quotation-board/presets':
             return self.respond(200,{'presets':quotation_board.user_presets(self._current_user()['id'])})
@@ -2964,6 +2980,23 @@ class Handler(SimpleHTTPRequestHandler):
                 pins=packing_api.pinned()
                 return self.respond(200,packing_api.decorate(packing_list.analyze_saved(cur,saved,str(body.get('ref') or '')[:80] or None,pins),saved,pins))
             except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url in ('/api/quotation-board/packing-list/drafts/diff','/api/quotation-board/packing-list/drafts/status','/api/quotation-board/packing-list/drafts/restore'):
+            # 1C80: a list read from a file against the saved list it is the next draft of · mark a list final (or a
+            # draft again) · bring an earlier draft back (the current rows are kept as a draft first)
+            import packing_drafts,packing_history
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=8*1024*1024:return self.respond(413,{'error':'Request too large'})
+                req=json.loads(self.rfile.read(length).decode('utf-8'))
+                if not isinstance(req,dict):return self.respond(400,{'error':'Nothing to do'})
+                kind=url.rsplit('/',1)[1]
+                if kind=='diff':
+                    lst=req.get('list') if isinstance(req.get('list'),dict) else {}
+                    return self.respond(200,packing_drafts.compare_upload(req.get('id'),lst.get('packages')))
+                if kind=='status':return self.respond(200,packing_drafts.set_status(req.get('id'),req.get('status'),actor=self._current_user()))
+                return self.respond(200,packing_drafts.restore(req.get('id'),req.get('no'),actor=self._current_user()))
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (packing_drafts.DraftError,packing_history.HistoryError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
         if url=='/api/quotation-board/packing-list/combine-ai':
             # 1C79: Claude checks the combine steps of a draft list and adds ideas (packing_combine_ai.py) — nothing is saved
             import packing_combine_ai
@@ -3082,7 +3115,8 @@ class Handler(SimpleHTTPRequestHandler):
                 length=int(self.headers.get('Content-Length','0') or 0)
                 if not 0<length<=8*1024*1024:return self.respond(413,{'error':'Packing list too large'})
                 req=json.loads(self.rfile.read(length).decode('utf-8')) or {}
-                return self.respond(200,packing_history.save(req.get('list'),actor=self._current_user()))
+                as_label=req.get('as') if isinstance(req.get('as'),str) and 2<=len(req.get('as').strip())<=80 else None   # 1C80: the next draft of this saved list
+                return self.respond(200,packing_history.save(req.get('list'),actor=self._current_user(),as_label=as_label))
             except (packing_history.HistoryError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
         if url=='/api/quotation-board/supplier-quote/alternates':
             # 1C26 cloud: the extra readings of a quotation picture, made only when the normal reading does not add up

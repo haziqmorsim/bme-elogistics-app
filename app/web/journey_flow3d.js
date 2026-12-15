@@ -83,8 +83,11 @@ function setMode(m){st.mode='actual';try{localStorage.setItem('bmFlowMode',m)}ca
 function paintHud(){$$('button[data-mode]',hud).forEach(b=>{const on=b.dataset.mode===st.mode;b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on))});root.dataset.flowMode=st.mode}
 
 /* ───── 3D world ───── */
-const SPACING=15.5;
-function layout(n){const pts=[];for(let i=0;i<n;i++){const x=(i-(n-1)/2)*SPACING;const z=(i%2?-1:1)*3.6+Math.sin(i*.7)*1.2;pts.push([x,0,z])}return pts}
+/* 1C80 · the route winds: the stations stand in two staggered rows (front, back, front …) instead of one long line.
+   The whole journey is two thirds as wide, so the camera stands much closer — every island is bigger and the scene has
+   depth, where it was a thin row of small islands in a wide empty sea. */
+const SPACING=11.6,DEPTH=8.6;
+function layout(n){const pts=[];for(let i=0;i<n;i++){const x=(i-(n-1)/2)*SPACING;const z=(i%2?-1:1)*DEPTH+Math.sin(i*.9)*1.1;pts.push([x,0,z])}return pts}
 /* V1C·16: dusk in the dark app theme, a bright day in the light theme (the same islands, the same sea) */
 function themeName(){return document.documentElement.dataset.theme==='light'?'light':'dark'}
 function stageClass(){document.body.classList.toggle('bm-stage-light',st.theme==='light')}
@@ -98,16 +101,18 @@ function initEngine(){if(!BM3D||!W||!BM3D.supported()){root.classList.add('bmf-n
 function clearWorld(){if(!eng)return;if(st.inspect){st.inspect=null;root.classList.remove('inspecting');$('.bmf-ibar',root).hidden=true;restoreOrbit()}for(const c of [...eng.scene.children])eng.remove(c);eng.clearLabels();st.stations=[];routeObjs=[];bars=[];cargo=null}
 function buildWorld(){if(!eng)return;clearWorld();const day=st.theme==='light'&&!!W.themes.cineDay;const theme=(day?W.themes.cineDay:W.themes.cine)||W.themes[st.theme];eng.theme=Object.assign({},eng.theme,theme);
   // V1C·9: photographed like a real place — a tilt-shift lens keeps the middle sharp and lets near and far soften
-  eng.theme.cine={tilt:.8,tiltC:.4,tiltW:.22,ca:.45,flare:.35};eng.sky=day?{top:'#4f9be0',horizon:'#e9f5ff',bottom:'#cfe5f6',sun:[-.45,.5,.74],sunC:'#fff3d8',stars:0,clouds:.62}:{top:'#1a2a40',horizon:'#c08a64',bottom:'#1e242c',sun:[-.55,.16,.82],sunC:'#ffbf86',stars:.4,clouds:.45};
-  if(day)eng.theme.cine={tilt:.3,tiltC:.42,tiltW:.3,ca:.12,flare:.1};
+  eng.theme.cine={tilt:.5,tiltC:.44,tiltW:.34,ca:.3,flare:.35};eng.sky=day?{top:'#2f7fd6',horizon:'#dff0ff',bottom:'#bfe0f7',sun:[-.45,.5,.74],sunC:'#fff3d8',stars:0,clouds:.5}:{top:'#1a2a40',horizon:'#c08a64',bottom:'#1e242c',sun:[-.55,.16,.82],sunC:'#ffbf86',stars:.4,clouds:.45};
+  if(day){eng.theme.cine={tilt:.14,tiltC:.46,tiltW:.42,ca:.06,flare:.12};eng.theme.fogNear=250;eng.theme.fogFar=900;
+    eng.theme.sea={deep:'#05407f',shallow:'#1596cf',sky:'#bfe2ff'};eng.theme.grade={exposure:1.14,contrast:1.2,sat:1.2,lift:[.008,.01,.016],gain:[1,1.01,1.03]}}
   const list=stageList();const n=Math.max(1,list.length);const pts=layout(n);st.layoutPts=pts;
   if(orbit&&pts.length){const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[2]);orbit.bounds=[Math.min(...xs)-24,Math.min(...zs)-24,Math.max(...xs)+24,Math.max(...zs)+24]}
   if(pts.length&&theme.pbr){const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[2]);const cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
     eng.theme.shadow={center:[cx,0,cz],radius:Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))/2+16,size:2048,bias:.0016,strength:.78}}
+  const sea=(day&&eng.theme.sea)||theme.sea;
   if(theme.pbr&&theme.sea){
     // V1C·11: the stations are islands in a sea at dusk — moving water with the low sun in it, instead of a floor grid
-    const near=eng.mesh(BM3D.geo.plane(700,700,140,140),{type:'water',deep:theme.sea.deep,shallow:theme.sea.shallow,skyC:theme.sea.sky,amp:.32,spec:.55,glitter:1,micro:.85,microS:2.2});near.position=[0,-.05,0];near.order=-10;eng.add(near);
-    const far=eng.mesh(BM3D.geo.plane(6000,6000,24,24),{type:'water',deep:theme.sea.deep,shallow:theme.sea.shallow,skyC:theme.sea.sky,amp:0,spec:.35,glitter:.6});far.position=[0,-.4,0];far.order=-11;eng.add(far)}
+    const near=eng.mesh(BM3D.geo.plane(700,700,140,140),{type:'water',deep:sea.deep,shallow:sea.shallow,skyC:sea.sky,amp:.32,spec:.55,glitter:1,micro:.85,microS:2.2});near.position=[0,-.05,0];near.order=-10;eng.add(near);
+    const far=eng.mesh(BM3D.geo.plane(6000,6000,24,24),{type:'water',deep:sea.deep,shallow:sea.shallow,skyC:sea.sky,amp:0,spec:.35,glitter:.6});far.position=[0,-.4,0];far.order=-11;eng.add(far)}
   else{const ground=eng.mesh(BM3D.geo.plane(900,900,1,1),{type:'ground',color:theme.ground,lineC:theme.grid,lineC2:theme.grid2,cell:2.5,major:4,fade:Math.max(150,n*SPACING*.9),lineK:theme.pbr?.3:st.theme==='light'?.5:.42,noBloom:!!theme.pbr});ground.order=-10;eng.add(ground)}
   // route: smooth path through every station, flowing ribbons between consecutive stations
   const path=BM3D.sampleCurve(pts.map(p=>[p[0],.09,p[2]]),Math.max(40,n*26));st.path=path;st.pathL=BM3D.pathLengths(path);
@@ -123,9 +128,11 @@ function buildWorld(){if(!eng)return;clearWorld();const day=st.theme==='light'&&
     // price columns behind the station (actual = teal, quoted = violet)
     const mk=(col,dx)=>{const m=eng.mesh(BM3D.geo.box(1,1,1),{type:'std',color:col,emissive:col,emissiveK:.5,rim:.6});m.position=[pts[i][0]+dx,.01,pts[i][2]-7.2];m.scale=[.85,.01,.85];m.userData.code=s.code;m.pickable=true;eng.add(m);return m};
     const ba=mk('#2dd4bf',-.6),bq=mk('#a78bfa',.6);const cap=document.createElement('div');cap.className='bmf-barcap';
-    const lab=document.createElement('div');lab.className='bmf-label';lab.dataset.code=s.code;lab.innerHTML=`<div class="bmf-card" style="--c:${s.color}"><div class="bmf-card-h"><b>${esc(s.num)}</b><span>${esc(s.name)}</span></div><div class="bmf-card-p"></div></div>`;
+    const front=pts[i][2]>0;const lab=document.createElement('div');lab.className='bmf-label'+(front&&!st.port?' below':'');lab.dataset.code=s.code;
+    // 1C80: the front row is named in front of its island (over it, the name covered the island behind)
+    lab.innerHTML=`<div class="bmf-card" style="--c:${s.color}"><div class="bmf-card-h"><b>${esc(s.num)}</b><span>${esc(s.name)}</span></div><div class="bmf-card-p"></div></div>`;
     lab.querySelector('.bmf-card').addEventListener('click',()=>{stopTour();select(s.code,true)});
-    sta.label=eng.label(lab,[pts[i][0],(pts[i][2]<0?11.2:9.4)+(i%2?3.6:0),pts[i][2]],{when:()=>!st.inspect});sta.cap=eng.label(cap,()=>[pts[i][0],(sta.barTop||0)+1.2,pts[i][2]-7.2],{when:()=>!st.inspect});
+    sta.front=front;sta.label=eng.label(lab,()=>(front&&!st.port)?[pts[i][0],.2,pts[i][2]+7.6]:[pts[i][0],10.2,pts[i][2]],{when:()=>!st.inspect});sta.cap=eng.label(cap,()=>[pts[i][0],(sta.barTop||0)+1.2,pts[i][2]-7.2],{when:()=>!st.inspect});
     // 1C50: a ring of light in the stage's colour on the water around each island; it turns slowly
     if(theme.pbr){const ring=[];for(let k=0;k<=56;k++){const a=k/56*Math.PI*2;ring.push([pts[i][0]+Math.cos(a)*7.3,.1,pts[i][2]+Math.sin(a)*7.3])}
       const r1=eng.mesh(BM3D.geo.ribbon(ring,.34),{type:'flow',color:s.vivid,color2:s.vivid,blend:'add',depthWrite:false,speed:1.6,dash:2.3,duty:.5,base:day?.3:.26,bloomK:.7});r1.order=3;eng.add(r1);
@@ -142,9 +149,12 @@ function buildWorld(){if(!eng)return;clearWorld();const day=st.theme==='light'&&
   paintRail();updateData(true);fit(true)}
 function fit(first){if(!orbit||!st.layoutPts)return;const n=st.layoutPts.length;const span=(n-1)*SPACING+16;const aspect=(eng.w||1200)/(eng.h||600);const fov=eng.cam.fov*Math.PI/180;
   /* V164C: on a portrait screen the route runs top → bottom (stage 01 at the top) instead of shrinking to fit the width */
-  const port=aspect<.85;const H=port?{target:[-3,4,-4],dist:Math.max(48,(span/2)/Math.tan(fov/2)*1.12+10),theta:Math.PI/2,phi:.8}:{target:[0,7.5,-4],dist:Math.max(48,(span/2)/(Math.tan(fov/2)*aspect)*1.1+16),theta:0,phi:1.04};const dist=H.dist;
+  const port=aspect<.85;
+  /* 1C80: on a tall screen the two rows are a left and a right column; every name sits over its own island */
+  if(st.port!==port){st.port=port;for(const s of st.stations)if(s.label&&s.front)s.label.el.classList.toggle('below',!port)}
+  const H=port?{target:[-3,4,-.6],dist:Math.max(52,(span/2)/Math.tan(fov/2)*1.12+14),theta:Math.PI/2,phi:.8}:{target:[0,4.6,-1.5],dist:Math.max(46,(span/2)/(Math.tan(fov/2)*aspect)*1.06+DEPTH*1.6),theta:0,phi:1.0};const dist=H.dist;
   orbit.home=H;orbit.maxDist=Math.max(dist*1.9,120);
-  if(first){orbit.target=H.target.slice();orbit.dist=dist*1.4;orbit.theta=H.theta-.42;orbit.phi=.78;orbit.flyTo({target:H.target,distance:dist,theta:H.theta,phi:H.phi},reduce?10:2800)}else orbit.flyTo({target:H.target,distance:dist,theta:port?H.theta:orbit.theta,phi:port?H.phi:orbit.phi},600)}
+  if(first){orbit.target=H.target.slice();orbit.dist=dist*1.55;orbit.theta=H.theta-.5;orbit.phi=.7;orbit.flyTo({target:H.target,distance:dist,theta:H.theta,phi:H.phi},reduce?10:2800)}else orbit.flyTo({target:H.target,distance:dist,theta:port?H.theta:orbit.theta,phi:port?H.phi:orbit.phi},600)}
 function frame(t,dt){for(const s of st.stations){s.update(t);const b=s.bars;if(b){const k=Math.min(1,dt*4.5);b.ha+=(b.ta-b.ha)*k;b.hq+=(b.tq-b.hq)*k;
       b.a.scale=[.85,Math.max(.01,b.ha),.85];b.a.position[1]=b.ha/2+.01;b.a.dirty=true;b.q.scale=[.85,Math.max(.01,b.hq),.85];b.q.position[1]=b.hq/2+.01;b.q.dirty=true;s.barTop=Math.max(b.ha,b.hq)}
     const hi=(st.hover===s.code?1:0)+(st.sel===s.code?.8:0);if(s.cap){const sh=st.hover===s.code||st.sel===s.code;if(s.cap._sh!==sh){s.cap._sh=sh;s.cap.el.classList.toggle('show',sh)}}s._hi=(s._hi||0)+((hi)-(s._hi||0))*Math.min(1,dt*8);s.highlight(Math.min(1.4,s._hi))}

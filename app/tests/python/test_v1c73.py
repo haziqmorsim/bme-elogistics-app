@@ -75,7 +75,7 @@ check('Fee Name Mapping: the names written in jobs too, and the section each fee
 check('… one section at a time, "In jobs", the section column; "Change" lists the standard fees by section', "data-map-sec=" in ml and "['jobs','In jobs']" in ml
       and '<th>Section in a job</th>' in ml and '<optgroup label="${esc(sec)}">' in ml and '.ml-map-sec{' in feat)
 check('no Chinese on the pages', not re.search(r'[㐀-鿿]', ja + ml))
-check('the changed files load fresh (1C73 or later)', all(x in qhtml for x in ('job_analysis.js?v=1C7', 'job_analysis.css?v=1C7', 'quotation_workbench.js?v=1C7'))
-      and all(x in idx for x in ('quotation_workbench.html?v=1C7', 'master_list.js?v=1C73', 'features_and_themes.css?v=1C73')))
+check('the changed files load fresh (1C73 or later)', all(x in qhtml for x in ('job_analysis.js?v=1C7', 'job_analysis.css?v=1C7')) and re.search(r'quotation_workbench\.js\?v=1C(7|8|9)', qhtml)
+      and re.search(r'quotation_workbench\.html\?v=1C(7|8|9)', idx) and all(x in idx for x in ('master_list.js?v=1C73', 'features_and_themes.css?v=1C73')))
 
 print('%d checks passed' % passed)

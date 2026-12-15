@@ -18,7 +18,7 @@ ok(w.chapters.length===6&&w.chapters.every((c,i)=>Math.abs(c.t-i/6)<1e-9),'six c
 ok(['update','camera','overview','shot'].every(k=>typeof w[k]==='function'),'same interface as the film');
 ok(eng.sky===null&&eng.cam.fov<=26,'a map from above: no sky, a long lens');
 const T=eng.theme;ok(T.cine&&T.cine.letter===0&&T.cine.rays===0&&T.cine.tilt>0,'no letterbox, no light shafts, a tilt-shift miniature look');
-ok(T.ao>0&&T.shadow&&T.shadow.strength<.7&&T.grade.exposure>1,'soft daylight: contact shading, light shadows, bright exposure');
+ok(T.ao>0&&T.shadow&&T.shadow.strength<=.8&&T.grade.exposure>1,'daylight: contact shading, shadows that read (1C80: deeper than before), bright exposure');
 let verts=0;for(const m of meshes)if(m.geo&&m.geo.pos)verts+=m.geo.pos.length/3;
 ok(verts>150000&&verts<900000,'a rich map within a sensible budget ('+verts+' vertices)');
 const sea=meshes.filter(m=>m.mat.type==='water');ok(sea.length>=1&&sea.some(m=>m.mat.cells>0),'the sea has its drifting light cells');

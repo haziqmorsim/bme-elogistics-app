@@ -135,11 +135,11 @@ for bad, word in (('3x', 'not a number'), ('1000', '')):
 
 # ── Packing List › Photos: the list itself ─────────────────────────────────
 check('Photos: a row a package, in the order of the sheet, grouped by its section',
-      'function pkgRow(x,edit)' in pp and 'class="pkp-table"' in pp and 'pkp-sec' in pp and '.pkp-row' in ppcss)
+      'function pkgRow(x,edit)' in pp and 'class="pkp-table${saved' in pp and 'pkp-sec' in pp and '.pkp-row' in ppcss)
 check('… each row: the package number, what is inside (its lines), size · weight · pickup · DO, its photos and Add photos',
       'pkp-r-no' in pp and 'pkp-r-what' in pp and 'pkp-r-meta' in pp and 'pkp-r-ph' in pp and 'data-pkp-more' in pp)
 check('… how many are photographed, said on top with a bar; a filter for those without a photo',
-      'packages photographed' in pp and 'No photo yet' in pp and 'pkp-meter' in ppcss)
+      'photographed · ${total} photo' in pp and '`No photo ${all.length-withP}`' in pp and 'pkp-meter' in ppcss)   # 1C80: shorter words
 check('… containers and lorries folded away below the list', 'class="pkp-boxes"' in pp and 'Containers, lorries and the shipment' in pp)
 
 check('… many photos at once: each goes to the package in its file name ("G-01.jpg", "G01 (2).jpeg"); the ones without a number are said',

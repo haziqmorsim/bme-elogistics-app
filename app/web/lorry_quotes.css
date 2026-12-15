@@ -575,3 +575,26 @@ html body .lq-app svg.lq-chart text{font-family:var(--sans,inherit)}
 /* 1C79: how the supplier's rate moved since its earlier quotation of the same lorry */
 .lq-app .lq-prev{font-style:normal;font-size:10.5px;font-weight:800;margin-left:4px;vertical-align:1px}
 .lq-app .lq-prev.up{color:var(--bad,#c0392b)}.lq-app .lq-prev.down{color:var(--good,#10935a)}
+
+/* 1C80 · Compare as a table */
+.lq-app .lq-subbar .lq-seg.sm{margin-right:auto}
+.lq-app .lq-tblcard{padding:6px 6px 4px}
+.lq-app .lq-cmp{width:100%}
+.lq-app .lq-cmp th[scope="row"] small{display:block;font-weight:500;color:var(--muted);font-size:11px}
+.lq-app .lq-cmp td button{display:grid;grid-template-columns:auto auto;justify-content:end;align-items:center;gap:1px 6px;width:100%;text-align:right}
+.lq-app .lq-cmp td button b{font-weight:700;font-variant-numeric:tabular-nums}
+.lq-app .lq-cmp td button small{grid-column:1/-1;font-size:10.5px;font-weight:650;color:var(--muted);min-height:13px;text-transform:none}
+.lq-app .lq-cmp td.low button small{color:var(--good)}
+.lq-app .lq-cmp td.off button b{color:var(--faint);text-decoration:line-through;text-decoration-thickness:1px}
+.lq-app .lq-cmp td.odd button::after{content:none}
+.lq-app .lq-cmp td.odd button small::before{content:"check";text-transform:uppercase;letter-spacing:.05em;font-weight:800}
+.lq-app .lq-cmp td.best{text-align:right;white-space:nowrap;border-left:1px solid var(--line2)}
+.lq-app .lq-cmp td.best b{display:block;color:var(--good);font-variant-numeric:tabular-nums}
+.lq-app .lq-cmp td.best small{display:block;color:var(--muted);font-size:11px}
+.lq-app .lq-cmp th:last-child{text-align:right}
+
+/* 1C80 · tidy: the title and the main button match the rest of the system */
+.lq-app .lq-top h1{font-size:34px;line-height:1.08;letter-spacing:-.035em}
+@media (max-width:900px){.lq-app .lq-top h1{font-size:28px}}
+html:not([data-theme="dark"]) .lq-app .lq-primary{background:linear-gradient(180deg,#09856f,#077a66);color:#fff;box-shadow:0 8px 18px -12px rgba(7,122,102,.85),inset 0 1px 0 rgba(255,255,255,.2)}
+html:not([data-theme="dark"]) .lq-app .lq-primary:hover{background:linear-gradient(180deg,#088069,#06705d)}

@@ -181,12 +181,13 @@ const SECPAL=['#2f7fd1','#e07a3f','#2aa876','#b05cc6','#d1a52f','#d9547a','#3db4
 const CT_KEY='bm.combine.ct';
 function ctType(){try{const t=localStorage.getItem(CT_KEY);if(t&&window.BMPackLoad&&window.BMPackLoad.TYPES[t])return t}catch(e){}return '40HC'}
 const LOADC=new Map();   // the last plans worked out, by what they were worked out from
-function loadPlans(x,plan,steps,type){
+function loadPlans(x,plan,steps,type,later){
   const L=window.BMPackLoad;if(!L)return null;
-  const without=new Set(steps.flatMap(s=>s.guests));
-  const key=JSON.stringify([x.label,type,plan&&plan.moves,plan&&plan.dims,plan&&plan.nest,[...without].sort(),(x.packages||[]).length]);
+  const hold=later instanceof Set?later:new Set();            // 1C80: packages that ship later are in no container of this shipment
+  const without=new Set([...steps.flatMap(s=>s.guests),...hold]);
+  const key=JSON.stringify([x.label,type,plan&&plan.moves,plan&&plan.dims,plan&&plan.nest,[...without].sort(),[...hold].sort(),(x.packages||[]).length]);
   if(LOADC.has(key))return LOADC.get(key);
-  const now=L.plan(L.boxesOf(x,plan),type),after=without.size?L.plan(L.boxesOf(x,plan,{without}),type):now;
+  const now=L.plan(L.boxesOf(x,plan,hold.size?{without:hold}:undefined),type),after=steps.length?L.plan(L.boxesOf(x,plan,{without}),type):now;
   const r={now,after};LOADC.clear();LOADC.set(key,r);return r}
 function contSvg(c,T,col){
   const W=600,H=Math.round(W*T.W/T.L),k=W/T.L;
@@ -201,9 +202,10 @@ function contSvg(c,T,col){
     return `<g class="pkl-st${st.boxes.length>1?' tall':''}"><title>${esc(tip)}</title><rect x="${(x+.75).toFixed(1)}" y="${(y+.75).toFixed(1)}" width="${Math.max(1,w-1.5).toFixed(1)}" height="${Math.max(1,h-1.5).toFixed(1)}" rx="3" fill="${f}" fill-opacity="${st.boxes.length>1?.95:.72}"/>${st.boxes.length>1?`<rect x="${(x+3).toFixed(1)}" y="${(y+3).toFixed(1)}" width="${Math.max(1,w-6).toFixed(1)}" height="${Math.max(1,h-6).toFixed(1)}" rx="2" fill="none" class="pkl-in"/>`:''}${show?`<text x="${(x+w/2).toFixed(1)}" y="${(y+h/2+fs*.36).toFixed(1)}" font-size="${fs.toFixed(1)}" text-anchor="middle"${rot?` transform="rotate(-90 ${(x+w/2).toFixed(1)} ${(y+h/2).toFixed(1)})"`:''}>${esc(txt)}</text>`:''}</g>`}).join('');
   return `<svg class="pkl-svg" viewBox="-2 -2 ${W+16} ${H+4}" preserveAspectRatio="xMinYMid meet" role="img" aria-label="Floor of container ${c.no}: ${c.n} packages, ${Math.round(c.floor*100)}% of the floor">
    <rect x="0" y="0" width="${W}" height="${H}" rx="4" class="pkl-box"/>${r}<path d="M${W+3} 6 v${H-12}" class="pkl-door"/><text x="${W+9}" y="${H/2+3}" class="pkl-doort" font-size="9" text-anchor="middle" transform="rotate(90 ${W+9} ${H/2})">door</text></svg>`}
-function loadHtml(x,plan,R,open,S){
-  const L=window.BMPackLoad;if(!L)return '';const type=ctType(),T=L.TYPES[type];
-  const P=loadPlans(x,plan,open,type);if(!P||!P.now.boxes)return '';
+function loadHtml(x,plan,R,open,S,opt){
+  opt=opt||{};const L=window.BMPackLoad;if(!L)return '';const type=ctType(),T=L.TYPES[type];
+  const P=loadPlans(x,plan,open,type,opt.later);if(!P)return '';
+  if(!P.now.boxes)return `<section class="pk-card pkl"><div class="pkl-head"><div><h2>Containers</h2><p>No package of this list has a size yet — the containers cannot be estimated.</p></div></div></section>`;
   const view=S.loadView==='after'&&open.length?'after':'now',V=P[view];
   const secs=[...new Set(R.P.map(q=>q.p.sec||q.p.cat||''))].sort(),col=sec=>SECPAL[Math.max(0,secs.indexOf(sec))%SECPAL.length];
   const nN=P.now.containers.length,nA=P.after.containers.length,list=V.containers,last=list[list.length-1];
@@ -211,18 +213,20 @@ function loadHtml(x,plan,R,open,S){
   const heavy=list.filter(c=>c.kg>=V.maxKg*.92&&c.floor<.7);
   const light=last&&list.length>1&&last.floor<.35?last:null;
   const small=light&&type!=='20GP'&&L.smaller(light,'20GP');
+  const laterN=opt.later instanceof Set?opt.later.size:0;
   const lines=[];
-  if(open.length&&nA<nN)lines.push(`<b class="good">With the ${open.length} step${open.length>1?'s':''} below: ${nA} × ${esc(T.name)} — ${nN-nA} container${nN-nA>1?'s':''} fewer.</b>`);
-  else if(open.length)lines.push(`The ${open.length} step${open.length>1?'s':''} below save packages and m³, but not a whole ${esc(T.name)}${light?` — the last one still carries ${light.n} package${light.n>1?'s':''}`:''}.`);
+  if(open.length&&nA<nN)lines.push(`<b class="good">Combining the ${open.length} half-full package${open.length>1?'s':''} saves ${nN-nA} container${nN-nA>1?'s':''}: ${nA} × ${esc(T.name)}.</b> <button type="button" class="pkc-link" data-pkl-go="combine">Open Combine</button>`);
+  else if(open.length)lines.push(`Combining the ${open.length} half-full package${open.length>1?'s':''} saves packages and m³, but not a whole ${esc(T.name)}${light?` — the last one still carries ${light.n} package${light.n>1?'s':''}`:''}. <button type="button" class="pkc-link" data-pkl-go="combine">Open Combine</button>`);
   if(light)lines.push(`Container ${light.no} is light: ${Math.round(light.floor*100)}% of the floor, ${t1(light.kg)} t — ${light.stacks.flatMap(st=>st.boxes).slice(0,6).map(b=>esc(b.label)).join(', ')}${light.n>6?' …':''}.${small?` It fits in a 20' GP.`:' Combine or hold these back and one container less is needed.'}`);
   if(heavy.length)lines.push(`${heavy.length} container${heavy.length>1?'s are':' is'} full by weight (${t1(V.maxKg)} t) before the floor is — heavy crates decide the count there, not the room.`);
   if(V.oversize.length)lines.push(`${V.oversize.length} package${V.oversize.length>1?'s do':' does'} not go in a ${esc(T.name)}: flat rack, open top or break bulk.`);
+  if(laterN)lines.push(`Without the ${laterN} package line${laterN>1?'s':''} marked to ship later (below).`);
   return `<section class="pk-card pkl">
-   <div class="pkl-head"><div><span class="pk-eyebrow">Containers · estimate</span><h3>How ${esc(x.label)} loads</h3>
-     <p>From the outer sizes: upright, turned on the floor only, through the door, the heavier below and at most 3 high, a crate or case under (never a single machine), up to ${t1(V.maxKg)} t a container. The forwarder's load plan decides.</p></div>
-    <div class="pkl-kpi"><b>${nN}</b><span>× ${esc(T.name)} now</span>${open.length?`<b class="${nA<nN?'good':''}">${nA}</b><span>after the steps</span>`:''}${V.oversize.length?`<b class="warn">${V.oversize.length}</b><span>do not go in</span>`:''}</div></div>
+   <div class="pkl-head"><div><h2>Containers <small class="pkl-est">estimate</small></h2>
+     <p>How many containers this draft needs, worked out from the outer size and weight of every package.</p></div>
+    <div class="pkl-kpi"><b>${nN}</b><span>× ${esc(T.name)} now</span>${open.length?`<b class="${nA<nN?'good':''}">${nA}</b><span>after combining</span>`:''}${V.oversize.length?`<b class="warn">${V.oversize.length}</b><span>do not go in</span>`:''}</div></div>
    <div class="pkl-bar"><span class="pkl-seg" role="group" aria-label="Container">${Object.keys(L.TYPES).map(t=>`<button type="button" data-pkl-type="${t}" aria-pressed="${t===type}">${esc(L.TYPES[t].name)}</button>`).join('')}</span>
-    ${open.length?`<span class="pkl-seg" role="group" aria-label="Which list"><button type="button" data-pkl-view="now" aria-pressed="${view==='now'}">As it is</button><button type="button" data-pkl-view="after" aria-pressed="${view==='after'}">After the steps</button></span>`:''}
+    ${open.length?`<span class="pkl-seg" role="group" aria-label="Which list"><button type="button" data-pkl-view="now" aria-pressed="${view==='now'}">As it is</button><button type="button" data-pkl-view="after" aria-pressed="${view==='after'}">After combining</button></span>`:''}
     <span class="pkl-keys">${secs.filter(sc=>V.containers.some(c=>c.stacks.some(st=>st.boxes.some(b=>b.sec===sc)))).slice(0,8).map(sc=>`<span><i style="background:${col(sc)}"></i>${esc(sc||'Other')}</span>`).join('')}<span><i class="tall"></i>stacked</span></span></div>
    ${lines.length?`<ul class="pkl-say">${lines.map(l=>`<li>${l}</li>`).join('')}</ul>`:''}
    <ol class="pkl-list">${shown.map((c,k)=>`${!showAll&&k===3?`<li class="pkl-gap"><button type="button" class="pkc-link" data-pkl-all>Show all ${list.length} containers</button></li>`:''}<li class="pkl-c${c===light?' light':''}">
@@ -232,6 +236,7 @@ function loadHtml(x,plan,R,open,S){
       <span class="pkl-m"><span class="pkl-mt w" title="Payload used"><i style="width:${Math.min(100,c.kg/V.maxKg*100).toFixed(0)}%"></i></span><small>weight ${Math.round(c.kg/V.maxKg*100)}%</small></span></div>
      ${contSvg(c,T,col)}</li>`).join('')}${showAll&&list.length>6?`<li class="pkl-gap"><button type="button" class="pkc-link" data-pkl-all>Show fewer</button></li>`:''}</ol>
    ${V.oversize.length?`<details class="pkl-over"><summary>Not in a ${esc(T.name)} <span class="pk-chip">${V.oversize.length}</span></summary><ul>${V.oversize.slice(0,60).map(o=>`<li><b>${esc(o.b.label)}</b><span>${esc(o.b.desc)} — ${esc(o.why)}</span></li>`).join('')}</ul></details>`:''}
+   <details class="pkl-rules"><summary>How this is estimated</summary><p>Every package stands upright and is turned on the floor only. It must pass the door. The heavier goes below, at most 3 high, and only a crate, case or pallet carries another (never a single machine; paint and chemicals are neither stacked on nor under). A container carries up to ${t1(V.maxKg)} t. It is an estimate — the forwarder's load plan decides.</p></details>
   </section>`}
 const t1=kg=>(Math.round(num(kg)/100)/10).toLocaleString('en-MY',{minimumFractionDigits:1,maximumFractionDigits:1});
 
@@ -261,24 +266,26 @@ function stepHtml(s,k,A,edit){
   const h=s.h,sameSec=s.parts.every(x=>x.q.sec===h.sec);
   const title=`Put ${s.guestIds.map(esc).map(x=>`<b>${x}</b>`).join(s.guestIds.length>2?', ':' and ')} into <b>${esc(s.hostId)}</b>`;
   const kgLine=s.kgRef?`${n0(s.kgAfter)} kg — ${esc(s.kgRef.id)}, the same size, carries ${n0(s.kgRef.kg)} kg`:`${n0(s.kgAfter)} kg — no package of this size on the list to compare the weight with: confirm the ${esc(typeOf(h))} carries it`;
+  // 1C80: the card says the step in one line; how it was worked out opens on demand
   return `<li class="pkc-step" data-pkc-step="${esc(s.id)}">
    <div class="pkc-n">${k+1}</div>
    <div class="pkc-main">
     <div class="pkc-t"><h3>${title}</h3><span class="pkc-how ${s.how==='counted'?'counted':'estimate'}" title="${s.how==='counted'?'Counted from the same goods in a package of the same size on this list':'Estimated from weight or size — confirm with the packer'}">${s.how==='counted'?'Counted':'Estimate'}</span></div>
+    <p class="pkc-line">${esc(s.hostId)} is <b>${pc(s.before)}</b> full → <b>${pc(s.after)}</b> with ${esc(s.guestIds.join(', '))} · ${n0(s.kgAfter)} kg · same packer${sameSec?', same goods':''}</p>
     ${bar(s)}
+    ${aiFor(s,A)}
+    <details class="pkc-work"><summary>How it was worked out</summary>
     <ul class="pkc-why">
      <li><span class="k">${esc(s.hostId)}</span><span>${esc(h.desc)} · ${dimTxt(h.d)} · ${pc(s.before)} full: ${fillWords(h,s.hostFill,h.d)}</span></li>
      ${s.parts.map(x=>`<li><span class="k g">${esc(x.q.id)}</span><span>${esc(x.q.desc)} · ${dimTxt(x.q.d)} · ${n0(x.q.kg)} kg → ${pc(x.fg.f)} of ${esc(s.hostId)}: ${fillWords(x.q,x.fg,h.d)}</span></li>`).join('')}
      <li><span class="k">After</span><span>${esc(s.hostId)} ${pc(s.after)} full · ${kgLine}</span></li>
      <li><span class="k">Why</span><span>same packer (${esc(h.p.pickup||'—')}) · ${sameSec?`same goods (${esc(h.p.sec||h.p.cat||'—')})`:`the same kind of goods (${esc(h.p.cat)})`}</span></li>
-    </ul>
-    ${aiFor(s,A)}
+    </ul></details>
    </div>
    <div class="pkc-side">
     <div class="pkc-save"><b>−${s.pkgs}</b><span>package${s.pkgs>1?'s':''}</span><b>−${n2(s.save)}</b><span>m³</span></div>
     ${edit?`<button type="button" class="pk-btn pk-primary pk-sm" data-pkc-apply="${esc(s.id)}">Add to plan</button>`:''}
-    <button type="button" class="pk-btn pk-sm" data-pkc-3d="${esc(s.hostId)}">See in 3D</button>
-    ${edit?`<button type="button" class="pkc-link" data-pkc-skip="${esc(s.id)}">Not this one</button>`:''}
+    <span class="pkc-sidelinks"><button type="button" class="pkc-link" data-pkc-3d="${esc(s.hostId)}">See in 3D</button>${edit?`<button type="button" class="pkc-link" data-pkc-skip="${esc(s.id)}">Not this one</button>`:''}</span>
    </div></li>`}
 
 function draw(){
@@ -289,25 +296,27 @@ function draw(){
   const cut=open.reduce((a,s)=>a+s.save,0),dn=open.reduce((a,s)=>a+s.pkgs,0);
   const ideas=A?(A.ideas||[]).map(d=>({...d,g:R.P.find(q=>q.id===d.guest),h:R.P.find(q=>q.id===d.host)}))
     .filter(d=>d.g&&d.h&&!R.busy.has(d.g.i)&&!/dangerous|packed by/.test(mix(d.g,d.h))&&!R.steps.some(s=>s.guests.includes(d.g.i)&&s.host===d.h.i)):[];   // the AI never overrides these rules
+  // 1C80: the containers have their own page; here one line says what the steps do to them
+  let contLine='';try{const L=window.BMPackLoad;if(L){const t=ctType(),P=loadPlans(x,plan,open,t,ctx.later);if(P&&P.now.boxes){const a=P.now.containers.length,b=P.after.containers.length;
+    contLine=`<p class="pkc-cont"><span>Containers</span> <b>${a} × ${esc(L.TYPES[t].name)}</b> as it is${open.length?` → <b class="${b<a?'good':''}">${b}</b> after these steps${b<a?` — ${a-b} fewer`:''}`:''} <button type="button" class="pkc-link" data-pkc-go="load">See Containers</button></p>`}}}catch(e){}
+  const aN=R.applied.reduce((a,v)=>a+v.pkgs,0),aC=R.applied.reduce((a,v)=>a+v.save,0),tN=aN+dn,tC=aC+cut,N0=nowN+aN,C0=nowCbm+aC;
   el.innerHTML=`<div class="pkc">
   <section class="pk-card pkc-top">
-   <div class="pkc-head"><div><span class="pk-eyebrow">Combine · ${esc(x.label)}</span><h2>Packages that can go together</h2>
-     <p>A draft often ends with crates and cases only partly filled. Each step below is worked out from this list itself — how full a package is, measured against the same goods in a package of the same size — and checked for packer, goods and weight. Nothing changes on the list: a step goes into the packing plan.</p></div>
-    <div class="pkc-kpi" title="Against the list as it was drawn: the steps in the plan and the steps still to decide">${(()=>{const aN=R.applied.reduce((a,x)=>a+x.pkgs,0),aC=R.applied.reduce((a,x)=>a+x.save,0),tN=aN+dn,tC=aC+cut,N0=nowN+aN,C0=nowCbm+aC;
-      return `<b>${tN?`−${tN}`:'0'}</b><span>package${tN===1?'':'s'}</span><b>${tN?`−${n1(tC)}`:'0'}</b><span>m³</span>
-     <small>${N0} → ${N0-tN} packages · ${n1(C0)} → ${n1(C0-tC)} m³${aN?` · ${aN} already in the plan`:''}</small>`})()}</div></div>
+   <div class="pkc-head"><div><h2>Combine</h2>
+     <p>Half-full packages of this draft that can go together — same packer, same goods, room and weight checked. Nothing changes on the list: a step goes into the packing plan.</p></div>
+    <div class="pkc-kpi" title="Against the list as it was drawn: the steps in the plan and the steps still to decide"><b>${tN?`−${tN}`:'0'}</b><span>package${tN===1?'':'s'}</span><b>${tN?`−${n1(tC)}`:'0'}</b><span>m³</span>
+     <small>${N0} → ${N0-tN} packages · ${n1(C0)} → ${n1(C0-tC)} m³${aN?` · ${aN} already in the plan`:''}</small></div></div>
    <div class="pkc-actions">
     ${edit&&open.length>1?`<button type="button" class="pk-btn pk-primary" data-pkc-all>Add all ${open.length} to the plan</button>`:''}
     <button type="button" class="pk-btn${open.length?'':' pk-primary'}" data-pkc-ai ${S.aiBusy?'disabled':''} title="Claude checks every step and looks for more (the list is sent, nothing is saved)">${S.aiBusy?'<span class="pkc-spin" aria-hidden="true"></span>AI is checking…':A?'Ask AI again':'Ask AI to check'}</button>
     ${R.applied.length||open.length?`<button type="button" class="pk-btn" data-pkc-print title="One page for the packer: what goes into what, item by item, with a box to tick — the steps in the plan, and the ones still to decide">Print for the packer</button>`:''}
     ${R.applied.length?`<span class="pkc-done">${R.applied.length} step${R.applied.length>1?'s':''} in the plan</span>`:''}
-    <span class="pkc-legend"><span class="pkc-how counted">Counted</span> the same goods in a package of the same size on this list · <span class="pkc-how estimate">Estimate</span> by weight or size — confirm with the packer</span>
    </div>
+   ${contLine}
    ${x.planNote&&window.BMPlanNote?`<p class="pkc-note warn pkc-follow" role="note">${window.BMPlanNote(x.planNote,'combine')}</p>`:''}
    ${S.aiErr?`<p class="pkc-note bad" role="alert">${esc(S.aiErr)}</p>`:''}
    ${A&&A.summary?`<p class="pkc-aisum"><b>AI</b> ${esc(A.summary)}<small>${esc(A.model||'')}${A.seconds?` · ${A.seconds} s`:''}</small></p>`:''}
   </section>
-  ${loadHtml(x,plan,R,open,S)}
   ${open.length?`<ol class="pkc-list">${open.map((s,k)=>stepHtml(s,k,A,edit)).join('')}</ol>`
    :`<section class="pk-card pkc-empty"><h3>${R.applied.length?'Every step found is in the plan':'Nothing to combine by the numbers'}</h3><p>${R.applied.length?'See 3D packing for the plan, or ask the AI for further ideas.':'No partly filled package has a partner of the same packer and goods with room for it. The AI can still look for combinations the arithmetic cannot prove.'}</p></section>`}
   ${ideas.length?`<section class="pk-card pkc-ideas"><h3>AI ideas — check with the packer first</h3><ol>${ideas.map(d=>`<li><div><b>${esc(d.guest)} → into ${esc(d.host)}</b><span>${esc(d.g.desc)} (${dimTxt(d.g.d)}, ${n0(d.g.kg)} kg) into ${esc(d.h.desc)} (${dimTxt(d.h.d)}, ${n0(d.h.kg)} kg)</span><p>${esc(d.why)}</p>${d.check?`<p class="chk"><b>Confirm:</b> ${esc(d.check)}</p>`:''}${!fitsIn(d.g.d,d.h.d)&&vol(d.g.d)>vol(d.h.d)?'<p class="chk">'+esc(d.guest)+' is bigger than '+esc(d.host)+' — only its contents could move</p>':''}</div>
@@ -404,14 +413,27 @@ function onClick(e){
   if(d.pkcIdea){applyIdea(d.pkcIdea);return}
   if(d.pkc3d){if(ctx.open3d)ctx.open3d(d.pkc3d);return}
   if(d.pkcAi!==undefined){askAI();return}
-  if(d.pklType){try{localStorage.setItem(CT_KEY,d.pklType)}catch(e){}return draw()}
-  if(d.pklView){S.loadView=d.pklView;return draw()}
-  if(d.pklAll!==undefined){S.loadAll=!S.loadAll;return draw()}
+  if(d.pkcGo){if(ctx.goTab)ctx.goTab(d.pkcGo);return}
   if(t.tagName==='SUMMARY'&&t.parentElement.classList.contains('pkc-rest')){S.showAlone=!t.parentElement.open}}
+/* 1C80 · the Containers page: the estimate on its own (how the draft loads, as it is and after combining), without
+   what ships later (ctx.later: a Set of package places held back) */
+let lel=null,lctx=null;
+function drawLoad(){if(!lel||!lctx||!lctx.list)return;const keep=ctx;ctx=lctx;
+  try{const x=lctx.list,S=state(),plan=boardPlan(),R=engine(x,plan),open=R.steps.filter(s=>!S.skip.has(s.id));
+    lel.innerHTML=`<div class="pkc pkc-loadpage">${loadHtml(x,plan,R,open,S,{later:lctx.later})||'<section class="pk-card"><p class="pk-muted">The container estimate could not load — reload the page.</p></section>'}</div>`}
+  finally{ctx=keep}}
+function renderLoad(host,c){lel=host;lctx=c;
+  if(!host._pkl){host._pkl=true;host.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||!lel||!lel.contains(t))return;const d=t.dataset;
+    const keep=ctx;ctx=lctx;let S;try{S=state()}finally{ctx=keep}
+    if(d.pklType){try{localStorage.setItem(CT_KEY,d.pklType)}catch(_){}drawLoad();if(lctx.changed)lctx.changed();return}
+    if(d.pklView){S.loadView=d.pklView;return drawLoad()}
+    if(d.pklAll!==undefined){S.loadAll=!S.loadAll;return drawLoad()}
+    if(d.pklGo){if(lctx.goTab)lctx.goTab(d.pklGo);return}})}
+  drawLoad()}
 function render(host,c){
   ctx=c;if(!c||!c.list){host.innerHTML='';return}
   if(el!==host){el=host;el.addEventListener('click',onClick)}
   draw();aiStatus()}
 
-window.BMPackCombine={find,render,_test:{printSheet,ikey,engine,prep,same,fitsIn,mix}};
+window.BMPackCombine={find,render,renderLoad,_test:{printSheet,ikey,engine,prep,same,fitsIn,mix}};
 })();

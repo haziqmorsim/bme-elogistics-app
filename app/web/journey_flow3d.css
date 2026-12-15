@@ -258,3 +258,20 @@ html[data-theme="light"] body.bm-stage-light #bmAttention .bma-i.warn b{backgrou
 html[data-theme="light"] body.bm-stage-light #bmAttention .bma-i.info b{background:#e6e9ff;color:#3f4fc7}
 html[data-theme="light"] body.bm-stage-light #bmAttention .bma-i.ok b{background:#dcf7ea;color:#047857}
 html[data-theme="light"] body.bm-stage-light .bmf-vignette{background:radial-gradient(120% 90% at 55% 60%,transparent 60%,rgba(222,238,252,.55) 100%),linear-gradient(90deg,rgba(234,244,253,.88) 0%,rgba(234,244,253,.35) 30%,transparent 50%)}
+
+/* 1C80 · the stage cards over the islands: smaller, lighter, one look in both themes */
+.bmf-card{min-width:0;padding:6px 10px 7px;border-radius:11px;backdrop-filter:blur(6px)}
+.bmf-card-h{font-size:12px;gap:6px;white-space:nowrap}
+.bmf-card-h b{min-width:22px;height:18px;font-size:10px;border-radius:5px}
+.bmf-card-p{margin-top:3px;font-size:10.5px;gap:8px}
+.bmf-card::after{bottom:-12px;height:12px;width:1.5px}
+.bmf-label.below .bmf-card{transform:translate(-50%,10px)}
+.bmf-label.below .bmf-card::after{bottom:auto;top:-12px;background:linear-gradient(transparent,var(--c))}
+.bmf-label.below.hover .bmf-card,.bmf-label.below.sel .bmf-card{transform:translate(-50%,10px) scale(1.07)}
+/* 1C80 · the camera buttons are a column at the right edge, under Tour (at the bottom left they covered the first island's name) */
+@media (min-width:761px){.bmf-pad{left:auto;right:22px;bottom:auto;top:112px;flex-direction:column;gap:2px;padding:5px}
+  .bmf-pad .sep{width:22px;height:1px;margin:3px 0}.bmf-pad-v button{width:34px}
+  .bmf.inspecting .bmf-pad{bottom:auto}}
+/* 1C80 · the wash behind the headline stays in the top-left corner (it ran down the whole left side and faded the first island) */
+@media (min-width:981px){.bmf:not(.touring) .bmf-vignette{background:radial-gradient(120% 90% at 55% 60%,transparent 58%,rgba(26,40,64,.62) 100%),radial-gradient(64% 60% at 0% 0%,rgba(29,44,70,.9) 0%,rgba(29,44,70,.5) 46%,transparent 76%)}
+  html[data-theme="light"] body.bm-stage-light .bmf:not(.touring) .bmf-vignette{background:radial-gradient(120% 90% at 55% 60%,transparent 62%,rgba(222,238,252,.5) 100%),radial-gradient(64% 60% at 0% 0%,rgba(236,246,254,.94) 0%,rgba(236,246,254,.5) 46%,transparent 76%)}}

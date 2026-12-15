@@ -179,6 +179,11 @@ function render(host,records,opt){
   host.classList.add('jd');host.classList.toggle('folded',!!st.folded);
   const w=Math.max(320,Math.round((host.clientWidth||1100)));
   const wideW=Math.round(w*(w>1100?5/12:1))-26;
+  // 1C80: the chart is drawn for the width it has. Drawn while the page was hidden (no width yet) or before the window
+  // was resized, it came out small with tiny words — so it is drawn again when its width really changes.
+  st.args=[records,opt];st.w=host.clientWidth||0;
+  if(!st.ro&&typeof ResizeObserver==='function'){let t=0;st.ro=new ResizeObserver(()=>{const cw=host.clientWidth||0;if(!cw||Math.abs(cw-(st.w||0))<24)return;
+    clearTimeout(t);t=setTimeout(()=>{if(host.isConnected&&st.args)render(host,st.args[0],st.args[1])},120)});st.ro.observe(host)}
   const span=p?p.label:st.range==='all'?'All dates':+st.range===1?'Last month':`Last ${+st.range||12} months`;
   const ser=[{name:STAGES[0][1],cls:'s1'},{name:STAGES[1][1],cls:'s2'},{name:STAGES[2][1],cls:'s3'}];
   const cols=M.months.map(m=>({...m,parts:[m.progress,m.waiting,m.locked]}));

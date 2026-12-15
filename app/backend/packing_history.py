@@ -35,6 +35,11 @@ def _connect():
                            'file TEXT NOT NULL DEFAULT \'\', info TEXT NOT NULL DEFAULT \'{}\', totals TEXT NOT NULL DEFAULT \'{}\', '
                            'packages TEXT NOT NULL DEFAULT \'[]\', saved_at TEXT NOT NULL, saved_by TEXT NOT NULL DEFAULT \'\')')
                 cx.commit()
+                try:
+                    import packing_drafts
+                    packing_drafts.ensure(cx)                 # 1C80: the earlier drafts of a list, and whether it is final
+                except Exception:  # noqa: BLE001
+                    pass
                 _ready = True
     return cx
 
@@ -404,13 +409,26 @@ def list_saved(with_packages=False):
     return out
 
 
-def save(item, actor=None):
+def save(item, actor=None, as_label=None):
+    if as_label and isinstance(item, dict):
+        item = dict(item, label=str(as_label))               # 1C80: saved as the next draft of this saved list
     rec = clean_list(item)
     at = datetime.now(timezone.utc).isoformat()
     who = audit_actor.actor_name(actor)
     with _connect() as cx:
-        old = cx.execute('SELECT id FROM bm_packing_list_history WHERE label=?', (rec['label'],)).fetchone()
+        old = cx.execute('SELECT id,file,totals,packages,saved_at,saved_by FROM bm_packing_list_history WHERE label=?', (rec['label'],)).fetchone()
         rid = old[0] if old else str(uuid.uuid4())
+        draft = None
+        if old:
+            # 1C80: a list stays a draft and is saved again and again — the copy before is kept as an earlier draft
+            # (only when the package rows really differ), so the page can say what changed
+            try:
+                import packing_drafts
+                before = json.loads(old[3] or '[]')
+                if not packing_drafts.same(before, rec['packages']):
+                    draft = packing_drafts.archive(cx, rid, old[1:], who)
+            except Exception:  # noqa: BLE001 — keeping the earlier draft must never stop the save
+                draft = None
         if old:
             cx.execute('UPDATE bm_packing_list_history SET file=?,info=?,totals=?,packages=?,saved_at=?,saved_by=? WHERE id=?',
                        (rec['file'], json.dumps(rec['info']), json.dumps(rec['totals']), json.dumps(rec['packages']), at, who, rid))
@@ -421,7 +439,7 @@ def save(item, actor=None):
             audit_actor.log_event(cx, 'packing-list', rid, 'replace' if old else 'save', actor,
                                   after={'label': rec['label'], 'cbm': rec['totals']['cbm'], 'kg': rec['totals']['kg']})
         cx.commit()
-    return {'id': rid, 'label': rec['label'], 'replaced': bool(old), 'totals': rec['totals']}
+    return {'id': rid, 'label': rec['label'], 'replaced': bool(old), 'totals': rec['totals'], 'draft': draft}
 
 
 EDITABLE = (('endUser', 80), ('serial', 40), ('date', 20), ('capacity', 30), ('project', 40))
@@ -481,6 +499,11 @@ def delete(rid, actor=None):
         if not row:
             raise KeyError('Packing list not found')
         cx.execute('DELETE FROM bm_packing_list_history WHERE id=?', (rid,))
+        try:
+            import packing_drafts
+            packing_drafts.forget(cx, rid)                    # 1C80: its earlier drafts go with it
+        except Exception:  # noqa: BLE001
+            pass
         if (actor or {}).get('id'):
             audit_actor.log_event(cx, 'packing-list', rid, 'delete', actor, before={'label': row[0]})
         cx.commit()

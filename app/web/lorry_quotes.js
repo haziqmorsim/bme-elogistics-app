@@ -106,7 +106,7 @@ function kpis(){const qs=S.quotes;const st=qs.map(stateOf);
 function toolbar(){
  return `<div class="lq-bar">
   <span class="lq-seg" role="tablist" aria-label="Show">${[['compare','Compare'],['plan','Plan a trip'],['insights','Insights'],['quotes','Quotations']].map(([k,t])=>`<button type="button" role="tab" data-lq-tab="${k}" aria-selected="${S.tab===k}">${t}${k==='quotes'?` <small>${S.quotes.length}</small>`:''}</button>`).join('')}</span>
-  <label class="lq-search">${ICON.search}<input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang" aria-label="Find a supplier, lorry or place" autocomplete="off"></label>
+  <label class="lq-search">${ICON.search}<input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang" aria-label="Find a supplier, lorry or place" autocomplete="off" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important;-webkit-appearance:none;appearance:none"></label>
   <span class="lq-seg sm" role="group" aria-label="Which quotations">${[['valid','Valid now'],['all','All, with expired']].map(([k,t])=>`<button type="button" data-lq-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span>
   </div>`}
 
@@ -119,10 +119,24 @@ function compareHtml(){const all=offers();
  const byRoute=new Map();for(const g of G){if(!byRoute.has(g.rk))byRoute.set(g.rk,{label:g.rlabel,gs:[]});byRoute.get(g.rk).gs.push(g)}
  const allSups=[...new Set(S.quotes.map(q=>String(q.supplier).trim()))].sort((a,b)=>a.localeCompare(b));   // one colour a supplier, the same on every chart
  const order=[...byRoute.entries()].sort((a,b)=>(a[0].startsWith('* → *')?1:0)-(b[0].startsWith('* → *')?1:0)||b[1].gs.length-a[1].gs.length||a[1].label.localeCompare(b[1].label));
- return `<div class="lq-subbar">${routeSel}<span class="lq-legend"><span><i class="lq-dot ok"></i>Available</span><span><i class="lq-dot mid"></i>Limited</span><span><i class="lq-dot ask"></i>On request</span><span><i class="lq-dot no"></i>Not available</span><span><i class="lq-bar-k low"></i>Lowest that can be used</span></span></div>
+ const cv=cview();
+ return `<div class="lq-subbar">${routeSel}<span class="lq-seg sm" role="group" aria-label="Show the rates as"><button type="button" data-lq-cview="cards" aria-pressed="${cv==='cards'}">Cards</button><button type="button" data-lq-cview="table" aria-pressed="${cv==='table'}" title="One table a route: a row a lorry, a column a supplier">Table</button></span><span class="lq-legend"><span><i class="lq-dot ok"></i>Available</span><span><i class="lq-dot mid"></i>Limited</span><span><i class="lq-dot ask"></i>On request</span><span><i class="lq-dot no"></i>Not available</span><span><i class="lq-bar-k low"></i>Lowest that can be used</span></span></div>
   ${order.map(([rk,r])=>`<section class="lq-route-sec"><h3 class="lq-h">${rk.startsWith('* → *')?'<span class="lq-any">Any route</span> <small>the supplier gave no route</small>':`${esc(r.label)}`} <small>${r.gs.length} lorr${r.gs.length===1?'y':'ies'}</small></h3>
    ${r.gs.some(g=>g.items.length>1)||r.gs.length>1?chartCard(r.gs,allSups):''}
-   <div class="lq-grid">${r.gs.map(groupCard).join('')}</div></section>`).join('')}`}
+   ${cv==='table'?tableCard(r.gs,allSups):`<div class="lq-grid">${r.gs.map(groupCard).join('')}</div>`}</section>`).join('')}`}
+/* 1C80 · Compare as a table: a route, a row a lorry, a column a supplier — each supplier's lowest usable rate, the lowest
+   of the row in green, what it is against the lowest, a rate to check marked, the lowest again at the end of the row */
+const CVIEW_KEY='bm.lq.cview';
+function cview(){try{return localStorage.getItem(CVIEW_KEY)==='table'?'table':'cards'}catch(_){return 'cards'}}
+function tableCard(gs,allSups){const col=supColors(allSups);
+ const sups=[...new Set(gs.flatMap(g=>g.items.map(o=>o.q.supplier.trim())))].sort((a,b)=>a.localeCompare(b));
+ const rows=gs.map(g=>{const by=new Map();for(const o of g.items){const k=o.q.supplier.trim().toUpperCase(),c=by.get(k);if(!c||(o.use&&!c.use)||(o.use===c.use&&o.rate<c.rate))by.set(k,o)}
+   const use=[...by.values()].filter(o=>o.use&&!o.odd),hi=use.length?Math.max(...use.map(o=>o.rate)):null;
+   return `<tr><th scope="row"><b>${esc(g.label)}</b><small>per ${esc(g.per.toLowerCase())}</small></th>${sups.map(n=>{const o=by.get(n.toUpperCase());if(!o)return '<td class="none">—</td>';
+     const low=g.low===o,av=o.l.availability||'Available';const diff=g.low&&!low&&o.use&&!o.odd?Math.round((o.rate/g.low.rate-1)*100):null;
+     return `<td class="${low?'low':''}${o.use?'':' off'}${o.odd?' odd':''}"><button type="button" data-lq-open="${esc(o.q.id)}" data-line="${esc(o.l.id)}" title="${esc(o.q.supplier)} · ${esc(g.label)} — ${esc(av)}${o.l.availNote?' ('+esc(o.l.availNote)+')':''} · ${o.st==='expired'?'expired '+esc(dlabel(o.q.validUntil)):'until '+esc(dlabel(o.q.validUntil))} — open the quotation"><b>${money(o.rate)}</b><i class="lq-dot ${AV_CLS[av]||'ok'}"></i><small>${low?'lowest':o.odd?'':o.st==='expired'?'expired':av==='Not available'?'not available':diff!=null?'+'+diff+'%':''}</small></button></td>`}).join('')}
+    <td class="best">${g.low?`<b>RM ${money(g.low.rate)}</b><small>${esc(g.low.q.supplier)}${hi&&hi>g.low.rate?` · highest +${Math.round((hi/g.low.rate-1)*100)}%`:''}</small>`:'<small>no usable rate</small>'}</td></tr>`}).join('');
+ return `<div class="lq-card lq-tblcard"><div class="lq-mxwrap"><table class="lq-mx lq-cmp"><thead><tr><th scope="col">Lorry</th>${sups.map(n=>`<th scope="col" title="${esc(n)}"><i style="background:${col.get(n.toUpperCase())||'#888'}"></i>${esc(n)}</th>`).join('')}<th scope="col">Lowest</th></tr></thead><tbody>${rows}</tbody></table></div></div>`}
 /* 1C79 · the rates side by side as a chart — route by route, a row a lorry, a bar a supplier (its lowest usable rate),
    from zero; "per tonne" divides by what the lorry carries, so a 10T and a 20T can be set against each other. Per trip
    and per day are never on one axis. */
@@ -634,6 +648,7 @@ function wire(host){if(host._lq)return;host._lq=true;
   if(t.dataset.lqEdit)return openEditor(S.quotes.find(x=>x.id===t.dataset.lqEdit),'edit');
   if(t.dataset.lqRenew)return openEditor(S.quotes.find(x=>x.id===t.dataset.lqRenew),'renew');
   if(t.dataset.lqChart){try{localStorage.setItem(CHART_KEY,t.dataset.lqChart)}catch(_){}return draw()}
+  if(t.dataset.lqCview){try{localStorage.setItem(CVIEW_KEY,t.dataset.lqCview)}catch(_){}return draw()}
   if(t.dataset.lqKgo){S.tab='quotes';S.q='';if(t.dataset.lqKgo==='expired')S.show='all';const f=S.quotes.find(q=>stateOf(q)===t.dataset.lqKgo&&askable(q));S.ask=f?f.id:'';draw();
    const c=f&&S.host.querySelector(`.lq-quote[data-q="${CSS.escape(f.id)}"]`);if(c)try{c.scrollIntoView({block:'center',behavior:'smooth'})}catch(_){}return}
   if(t.dataset.lqAsk){S.ask=S.ask===t.dataset.lqAsk?'':t.dataset.lqAsk;return draw()}

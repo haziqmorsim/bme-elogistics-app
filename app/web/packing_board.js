@@ -188,7 +188,7 @@ function propose(list,insight){
     for(const p of list.packages||[])if(!Array.isArray(p.items))p.items=[];
     for(const u of list.unmeasured||[])if(!Array.isArray(u.items))u.items=[];
     S={label:list.label,src:list,bare:!(list.packages||[]).some(p=>p.items.length),pk:list.packages||[],um:list.unmeasured||[],insight:insight||{},plan:null,undo:[],sel:null,line:null,
-       q:'',sec:'',room:false,lay:new Map(),ai:true,aiAll:false,edit:null,move:null,adding:false,dirty:false,saved:!!list.plan,sugg:null,keepView:null};
+       q:'',sec:'',room:false,lay:new Map(),ai:false,aiAll:false,edit:null,move:null,adding:false,dirty:false,saved:!!list.plan,sugg:null,keepView:null};
     S.plan=normalize(list.plan);                       // a saved plan is read against THIS list's packages, so only after S is set
     return suggestions().map(s=>({id:s.id,type:s.type,save:s.save||0,pkgs:s.pkgs||0,applied:!!s.applied,title:s.title,text:s.text,
       pkg:s.idx>=0&&S.pk[s.idx]?S.pk[s.idx].id:'',sec:s.idx>=0&&S.pk[s.idx]?S.pk[s.idx].sec||'':'',vendor:s.idx>=0&&S.pk[s.idx]?S.pk[s.idx].pickup||'':'',
@@ -463,12 +463,12 @@ function mount(host){
   for(const p of x.packages||[])if(!Array.isArray(p.items))p.items=[];
   for(const u of x.unmeasured||[])if(!Array.isArray(u.items))u.items=[];
   const bare=!(x.packages||[]).some(p=>p.items.length);
-  S={label:x.label,src:x,bare,pk:x.packages||[],um:x.unmeasured||[],insight:ctx.insight,plan:null,undo:[],sel:null,line:null,q:'',sec:'',room:false,lay:new Map(),ai:true,aiAll:false,edit:null,move:null,adding:false,dirty:false,saved:!!x.plan,sugg:null,keepView:null};
+  S={label:x.label,src:x,bare,pk:x.packages||[],um:x.unmeasured||[],insight:ctx.insight,plan:null,undo:[],sel:null,line:null,q:'',sec:'',room:false,lay:new Map(),ai:false,aiAll:false,edit:null,move:null,adding:false,dirty:false,saved:!!x.plan,sugg:null,keepView:null};
   S.plan=normalize(x.plan);
   const secs=(x.sections||[]).map(s=>s.sec);
   el.innerHTML=`<div class="pkb">
-   <div class="pkb-head"><div><span class="pk-eyebrow">3D packing · ${esc(x.label)}</span><h2>See every package to scale — and plan a tighter shipment</h2>
-     <p>Every package to scale, each item drawn as what it is. Drag a case or an item line, change a size or apply an AI step — the total follows.</p></div></div>
+   <div class="pkb-head"><div><h2>3D view</h2>
+     <p>Every package to scale. Choose one on the left; drag an item line or a whole case onto another package to try it — the total follows.</p></div></div>
    ${x.planNote?`<div class="pkb-note warn pkb-follow" role="note">${planNoteHtml(x.planNote)}</div>`:''}
    ${bare?`<div class="pkb-note warn pkb-bare" role="note"><b>This list was saved without its item lines.</b> An earlier version kept only the package rows, so the packages are drawn at their real outer size but what is inside them is not known here. Upload the Excel file again and press “Save to library” — the contents, the room left and the suggestions then appear.</div>`:''}
    <div class="pkb-bar"></div>

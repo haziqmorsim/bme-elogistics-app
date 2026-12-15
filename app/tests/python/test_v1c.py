@@ -273,14 +273,14 @@ links = re.findall(r'<link rel="stylesheet" href="([^"?]+)', idx)
 check('V1C design layer loaded last in the hub', links and [l for l in links if l not in ('bm_mobile.css', 'bm_nav_1c50.css', 'bm_phone_bar.css', 'bm_find.css')][-1] == 'bm_v1c_design.css', links[-3:])   # 1C50: the side-menu layer comes after it too   # 1C32: the phone layer (phone width only) comes after it
 for page in ('web/quotation_workbench.html', 'web/invoice_verification.html', 'web/profile.html', 'web/admin.html', 'web/supplier_form.html'):
     ls = re.findall(r'<link rel="stylesheet" href="([^"?]+)', read(page))
-    check(page + ' loads the V1C pages layer last', ls and [l for l in ls if not l.endswith(('bm_mobile_frame.css', 'job_analysis.css', 'jobs_1c69.css'))][-1].endswith('bm_v1c_pages.css'), ls[-2:])   # 1C69: the Jobs layer after it
+    check(page + ' loads the V1C pages layer last', ls and [l for l in ls if not l.endswith(('bm_mobile_frame.css', 'job_analysis.css', 'jobs_1c69.css', 'jobs_1c80.css'))][-1].endswith('bm_v1c_pages.css'), ls[-2:])   # 1C69: the Jobs layer after it
 css = read('web/bm_v1c_design.css')
 check('design layer outranks the Atlas layer', css.count('html[data-bm-skin]:not(#v1c):not(#v1c)') > 40)
 check('design layer: light and dark tokens', 'html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c){' in css and '--v-acc:' in css)
 pj, pc = read('web/packing_page.js'), read('web/packing_page.css')
-check('packing tabs incl. Compare', all(t in pj for t in ("data-tab=\"shipments\"", "data-tab=\"analysis\"", "data-tab=\"plan\"", "data-tab=\"compare\"", "data-tab=\"standards\"")))
+check('packing tabs incl. Compare', all(t in pj for t in ("data-tab=\"shipments\"", "data-tab=\"analysis\"", "data-tab=\"load\"", "data-tab=\"compare\"", "data-tab=\"standards\"")))
 check('packing: supplier colours from the validated palette', '--s1:#257de0' in pc and 'var(--s${i+1})' in pj)
-check('packing: crate sizes item by item', 'Crate sizes item by item' in pj and 'pk-bestcell' in pj)
+check('packing: crate sizes item by item', 'Crate sizes, item by item' in pj and 'pk-bestcell' in pj)
 check('packing view version', re.search(r"const V='1C\w*'", read('web/packing_view.js')) is not None)
 check('packing: printed report and supplier sheets', all(k in pj for k in ('function bossReport(', 'data-boss="print"', "kind==='suppliers'", "kind==='stdsuppliers'", 'Print report'))
       and '.pk-boss{' in pc and '@page{size:A4' in pj)

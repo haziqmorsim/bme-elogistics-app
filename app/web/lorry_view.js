@@ -15,7 +15,7 @@ const css=document.createElement('style');
 css.textContent='#lorryView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-lorry-active .main>'+x).join(',')+'{display:none!important}'
  +'html body.bm-lorry-active details.bm-scope-details,html body[data-bm-view="lorry"] .workspace-heading,html body.bm-lorry-active .workspace-heading{display:none!important}';
 document.head.append(css);
-const V='1C79';let loading=null;
+const V='1C80';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{

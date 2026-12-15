@@ -37,7 +37,11 @@ function seedColours(lists){const tot={};for(const h of lists)for(const v of (h.
  Object.entries(tot).sort((a,b)=>b[1]-a[1]).forEach(([v])=>{if(!vreg.has(v))vreg.set(v,vreg.size)})}
 const vcol=v=>{if(!vreg.has(v))vreg.set(v,vreg.size);const i=vreg.get(v);return i<8?`var(--s${i+1})`:'var(--sOther)'};
 const store={get(k,d){try{const v=localStorage.getItem('bm_packing_'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('bm_packing_'+k,v)}catch(e){}}};
-const TABS=['shipments','analysis','pack','combine','plan','compare','photos','standards'];   // 1C77: Photos (packing_photos.js) · 1C79: Combine (packing_combine.js)
+/* 1C80 · two levels. All shipments: Shipments · Compare · Standards. One list open: its own bar (name, draft, totals)
+   and its own pages — Draft (packing_draft.js) · Analysis · Packages (packing_photos.js) · Combine (packing_combine.js) ·
+   Containers (the load estimate, and what ships later) · 3D view (packing_board.js). */
+const LIB=['shipments','compare','standards'],LIST=['draft','analysis','photos','combine','load','pack'];
+const TABS=[...LIB,...LIST];
 
 let shipQ='',history=[],R=null,active=0,tab='shipments',pick=new Set(),cmp=null,stds=null,stdQ='',dimQ='',dimAll=false;
 let dxOpen=new Set(),dxSeed='',dxMore=new Set(),dxFilter='changed',dxDir='any',dxMin=0,dxSort='sheet',mth=null,mthQ='',mthOpen=new Set(),mthOnly=false;
@@ -70,27 +74,117 @@ const chip=m=>m?`<span class="pk-model" title="Boiler model">${esc(m)}</span>`:'
 
 /* ───────── tabs ───────── */
 function setTab(t){
+ if(LIST.includes(t)&&!cur())t='shipments';
  if(tab==='photos'&&t!=='photos')loadPhotoCounts();
  if(tab==='pack'&&t!=='pack'&&board())board().pause();
- tab=t;root.querySelectorAll('.pk-tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+ tab=t;if(LIST.includes(t))lastListTab=t;root.querySelectorAll('.pk-tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
  for(const k of TABS)$('#tab-'+k).hidden=k!==t;
+ const inList=LIST.includes(t);root.classList.toggle('pk-inlist',inList);
+ for(const [id,on] of [['#pkHero',!inList],['#pkRibbon',!inList],['#pkLibTabs',!inList],['#pkListBar',inList],['#pkListTabs',inList]])$(id).hidden=!on;
+ listBar();
  if(t==='standards'&&!stds)loadStandards();
  if(t==='standards'&&!mth)loadMethods();
  render();try{const top=root.getBoundingClientRect().top+window.scrollY-12;if(window.scrollY>top)window.scrollTo({top})}catch(e){}}
 function tabState(){
- root.querySelectorAll('[data-tab="analysis"],[data-tab="pack"],[data-tab="combine"],[data-tab="plan"],[data-tab="photos"]').forEach(b=>b.disabled=!cur());
+ root.querySelectorAll('#pkListTabs [data-tab]').forEach(b=>b.disabled=!cur());
  combineChip();
- const c=compareData();$('[data-tab="compare"]').disabled=!c;$('#pkCmpChip').textContent=c?c.labels.length:'';
- $('#pkActiveChip').textContent=cur()?cur().label:'';$('#pkCountChip').textContent=history.length||'';ribbon()}
+ /* 1C80: ticking two shipments opens the Compare page too (it stayed grey until the button in the bar was pressed) */
+ const c=compareData(),np=pickedIds().length;const ct=$('[data-tab="compare"]');ct.disabled=!c&&np<2;ct.title=ct.disabled?'Tick two or more shipments to compare them':'';$('#pkCmpChip').textContent=np>=2?np:c?c.labels.length:'';
+ $('#pkCountChip').textContent=history.length||'';ribbon();listBar()}
+/* 1C80 · the open list, in one line above its pages: its name, which draft it is, final or not, its totals */
+let DST={},lastListTab='draft';   // {saved list id: {no, status, reopened}} — from /history
+const savedOf=x=>x?history.find(h=>h.label===x.label)||null:null;
+const draftOf=x=>{const h=savedOf(x);if(!h)return null;const d=DST[h.id]||DST[String(h.id).toLowerCase()]||{no:1,status:'draft'};return {...d,id:h.id,saved:h}};
+function draftChip(x,small){const d=draftOf(x);const up=R&&R.source==='upload'&&x&&(x.changed||!d||!R.sameAsSaved);
+ if(!d)return `<span class="pk-dchip new" title="Read from a file — not in the library yet">Not saved</span>`;
+ return `<span class="pk-dchip ${d.status==='final'?'final':'draft'}" title="${d.status==='final'?'Marked final':'A draft: it can still change'}">${d.status==='final'?(small?'Final':`Final · draft ${d.no}`):`Draft ${d.no}`}</span>${up&&R.source==='upload'?'<span class="pk-dchip new" title="What is on the page was read from a file and is not saved yet">new file, not saved</span>':''}`}
+function containersOf(x){try{const L=window.BMPackLoad;if(!L||!x)return null;const B=board(),p=B&&B.planOf?B.planOf(x):x.plan;let t='40HC';try{const v=localStorage.getItem('bm.combine.ct');if(v&&L.TYPES[v])t=v}catch(e){}
+  const r=L.plan(L.boxesOf(x,p||null),t);return {n:r.containers.length,type:L.TYPES[t].name,over:r.oversize.length}}catch(e){return null}}
+function listBar(){const el=$('#pkListBar');if(!el)return;const x=cur();
+ const res=$('#pkResume');if(res){res.hidden=!x;if(x)res.innerHTML=`<span>Open list</span><b>${esc(x.label)}</b>${draftChip(x,true)}<i aria-hidden="true">→</i>`}
+ if(!x){el.innerHTML='';return}
+ const t=x.totals||{},c=containersOf(x),d=draftOf(x),many=R.lists.length>1;
+ const needSave=R.source==='saved'?!!x.changed:(!x.savedNow||!!x.changed);
+ el.innerHTML=`<button type="button" class="pk-back" data-tab="shipments" title="Back to all shipments — it stays open">${BACK}<span>All shipments</span></button>
+  <div class="pk-lb-name"><span class="pk-eyebrow">${R.source==='upload'?'Read from '+esc(x.file||'a file'):'Packing list'}</span><h2 title="${esc(x.label)}">${esc(x.label)}</h2></div>
+  <div class="pk-lb-state">${draftChip(x)}</div>
+  <dl class="pk-lb-nums"><div><dt>Packages</dt><dd>${n0(t.packages)}</dd></div><div><dt>Volume</dt><dd>${n1(t.cbm)}<small> m³</small></dd></div><div><dt>Weight</dt><dd>${t1(t.kg)}<small> t</small></dd></div>
+   ${c?`<div title="An estimate from the outer sizes — see Containers"><dt>Containers</dt><dd>${c.n}<small> × ${esc(c.type)}${c.over?` · ${c.over} too big`:''}</small></dd></div>`:''}</dl>
+  <div class="pk-lb-acts">${many?`<label class="pk-lb-switch"><span>Uploaded</span><select data-listsel aria-label="Which uploaded packing list">${R.lists.map((l,i)=>`<option value="${i}"${i===active?' selected':''}>${esc(l.label)}</option>`).join('')}</select></label>`:''}
+   ${needSave?(()=>{const h=R.source==='upload'?continues(x):savedOf(x),no=h?((DST[h.id]||{no:1}).no+1):0;
+     return `<button type="button" class="pk-btn pk-primary" data-save title="${h?`Keep what is on the page as Draft ${no} of ${esc(h.label)} — Draft ${no-1} stays in its history`:'Keep '+esc(x.label)+' in Shipments (your library)'}">${h?`Save as Draft ${no}`:'Save to library'}</button>`})():''}</div>`}
+const BACK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
 
 // 1C79: how many combine steps the open list has (the tab says it before it is opened)
 function combineChip(){const c=$('#pkCombChip');if(!c)return;let n=0;try{const x=cur();if(x&&window.BMPackCombine){const B=board(),p=B&&B.planOf?B.planOf(x):null;n=window.BMPackCombine.find(x,p||x.plan).length}}catch(e){}c.textContent=n||''}
+
+/* 1C80 · drafts. A saved list: its drafts and what changed since the one before (DOV). A list just read from a file:
+   what changed against the saved list it is the next draft of (UPD) — the same name, else the saved list of the same
+   project, else the one the person chooses on Overview. */
+let DOV=null,UPD=null,nextOf={},against=null;
+const projOf=l=>{const m=/\b([A-Z]{1,4}\s?-?\d{3,6}[A-Z]?)\b/.exec(String(l||'').toUpperCase());return m?m[1].replace(/[\s-]/g,''):''};
+function continues(x){   // the saved list an uploaded one is the next draft of (null: a new list)
+ if(!x||R.source!=='upload')return null;
+ if(x.label in nextOf)return nextOf[x.label]?history.find(h=>h.id===nextOf[x.label])||null:null;
+ const same=history.find(h=>h.label===x.label);if(same)return same;
+ const pj=projOf(x.label)||projOf((x.info||{}).serial)||projOf(x.file);if(!pj)return null;
+ const c=history.filter(h=>projOf(h.label)===pj||projOf((h.info||{}).serial)===pj);return c.length===1?c[0]:null}
+async function loadOverview(force){
+ const x=cur();if(!x)return;
+ if(R.source==='saved'){const h=savedOf(x);if(!h)return;const key=h.id+'|'+(against||'');
+  if(!force&&DOV&&DOV.key===key)return;DOV={key,id:h.id,loading:true,data:DOV&&DOV.id===h.id?DOV.data:null};
+  try{const d=await api('/drafts?id='+encodeURIComponent(h.id)+(against?'&against='+encodeURIComponent(against):''));if(DOV&&DOV.key===key)DOV={key,id:h.id,data:d}}
+  catch(e){if(DOV&&DOV.key===key)DOV={key,id:h.id,error:e.message}}}
+ else{const h=continues(x);if(!h){UPD=null;return}const key=x.label+'|'+h.id+'|'+(x.rev||0);
+  if(!force&&UPD&&UPD.key===key)return;UPD={key,id:h.id,loading:true};
+  try{const d=await api('/drafts/diff',{method:'POST',body:{id:h.id,list:slim(x)}});if(UPD&&UPD.key===key)UPD={key,id:h.id,data:d}}
+  catch(e){if(UPD&&UPD.key===key)UPD={key,id:h.id,error:e.message}}}
+ if(cur()===x&&(tab==='draft'||tab==='photos'))render()}
+const changesOf=x=>{if(!x||!R)return null;if(R.source==='saved'){const h=savedOf(x);return h&&DOV&&DOV.id===h.id&&DOV.data?DOV.data.changes:null}
+ const h=continues(x);return h&&UPD&&UPD.id===h.id&&UPD.data?UPD.data.changes:null};
+/* what to say beside a package on the Packages page: new or changed on this draft, can go into another, emptied by the plan */
+function pkgMarks(x){const out={};if(!x)return out;const add=(i,k,t,tip)=>{(out[i]=out[i]||[]).push({k,t,tip:tip||''})};
+ const ch=changesOf(x);
+ if(ch)for(const r of ch.rows||[]){if(r.at==null)continue;
+  if(r.kind==='added')add(r.at,'new','New on this draft');
+  else if(r.kind==='changed')add(r.at,'chg','Changed',(r.what||[]).join(' · '));
+  else if(r.kind==='renumbered')add(r.at,'ren','Was '+(r.was||'—'),'Only the number changed')}
+ try{const B=board(),p=B&&B.planOf?B.planOf(x):x.plan;
+  if(window.BMPackCombine){for(const st of window.BMPackCombine.find(x,p||null)){for(let k=0;k<st.guests.length;k++)add(st.guests[k],'cmb','Can go into '+st.hostId,st.text);add(st.host,'host',st.guestIds.join(', ')+' can go into it',st.text)}}
+  const pk=x.packages||[],moved=new Map();for(const m of (p&&p.moves)||[]){if(m&&m.qty==null&&pk[m.from]&&pk[m.to]){const a=moved.get(m.from)||new Set();a.add(m.to);moved.set(m.from,a)}}
+  for(const [g,hs] of moved)if(hs.size===1)add(g,'plan','Plan: into '+pk[[...hs][0]].id,'The packing plan empties this package into '+pk[[...hs][0]].id);
+  for(const n of (p&&p.nest)||[])if(pk[n.g]&&pk[n.h])add(n.g,'plan','Plan: inside '+pk[n.h].id,'The packing plan puts this case inside '+pk[n.h].id)}catch(e){}
+ return out}
+/* the places (on the list) of the packages of the components marked "ships later" */
+function laterIdx(){const x=cur(),I=ins()||{},out=new Set();if(!x||!deferred.size)return out;
+ const ids=new Set();for(const c of I.components||[])if(deferred.has(c.key))for(const id of c.ids||[])ids.add(String(id));
+ (x.packages||[]).forEach((p,i)=>{if(ids.has(String(p.id)))out.add(i)});return out}
+/* what the Overview page needs to know and may do */
+function factsOf(x){const F={};
+ try{const B=board(),p=B&&B.planOf?B.planOf(x):x.plan;const steps=window.BMPackCombine?window.BMPackCombine.find(x,p||null):[];
+  F.combine={n:steps.length,pkgs:steps.reduce((a,v)=>a+v.pkgs,0),cbm:steps.reduce((a,v)=>a+v.save,0),first:steps[0]?steps[0].title:''};
+  const L=window.BMPackLoad;if(L){let t='40HC';try{const v=localStorage.getItem('bm.combine.ct');if(v&&L.TYPES[v])t=v}catch(e){}
+   const now=L.plan(L.boxesOf(x,p||null),t),after=steps.length?L.plan(L.boxesOf(x,p||null,{without:new Set(steps.flatMap(v=>v.guests))}),t):now;
+   F.load={type:L.TYPES[t].name,now:now.containers.length,after:after.containers.length,over:now.oversize.length,boxes:now.boxes}}
+  const mv=new Set();for(const m of (p&&p.moves)||[])if(m&&m.qty==null)mv.add(m.from+'>'+m.to);F.plan={steps:mv.size+((p&&p.nest)||[]).length+Object.keys((p&&p.dims)||{}).length,note:x.planNote||null}}catch(e){}
+ const pk=x.packages||[];F.noSize=(x.unmeasured||[]).length+pk.filter(q=>!(num(q.L)>0&&num(q.W)>0&&num(q.H)>0)).length;F.noKg=pk.filter(q=>!(num(q.kgEach)>0||num(q.kg)>0)).length;
+ F.noItems=pk.filter(q=>!(q.items||[]).length).length;F.read=readData(x);
+ const h=savedOf(x);F.photos=h?(photoN[String(h.id).toLowerCase()]||0):null;return F}
+function draftCtx(){const x=cur(),h=savedOf(x),cont=continues(x);
+ return {list:x,source:R.source,saved:h,draft:draftOf(x),history,overview:R.source==='saved'?DOV:null,upload:R.source==='upload'?{continues:cont,diff:UPD,savedNow:!!x.savedNow,candidates:history.map(k=>({id:k.id,label:k.label,no:(DST[k.id]||{no:1}).no}))}:null,
+  facts:factsOf(x),api,toast,goTab:t=>setTab(t),against,
+  pickAgainst:no=>{against=no||null;loadOverview(true)},
+  pickNext:id=>{nextOf[x.label]=id||'';UPD=null;render();loadOverview(true)},
+  save:()=>save(),saveNew:()=>save(null,{asNew:true}),
+  setStatus:async st=>{try{await api('/drafts/status',{method:'POST',body:{id:h.id,status:st}});toast(st==='final'?`${x.label} marked final`:`${x.label} is a draft again`);await loadHistory();loadOverview(true)}catch(e){toast(e.message)}},
+  restore:async no=>{try{const d=await api('/drafts/restore',{method:'POST',body:{id:h.id,no}});toast(`Draft ${no} brought back as Draft ${d.no||''} — the one before is kept`);stds=null;mth=null;against=null;DOV=null;await loadHistory();await openSaved(h.id,'draft')}catch(e){toast(e.message)}},
+  pickFile:()=>{const i=$('#pkFiles');if(i)i.click()}}}
 
 /* ───────── data ───────── */
 let photoN={};   // 1C77: how many photos each saved list has (Shipments shows it)
 async function loadPhotoCounts(){try{const r=await fetch('/api/quotation-packing-photos/counts',{credentials:'same-origin'});if(r.ok){photoN=(await r.json()).counts||{};if(tab==='shipments')render()}}catch(e){}}
 async function loadHistory(){
- try{history=(await api('/history')).lists||[]}catch(e){history=[];status(e.message,'bad')}
+ try{const d=await api('/history');history=d.lists||[];DST=d.drafts||{}}catch(e){history=[];status(e.message,'bad')}
  loadPhotoCounts();
  seedColours(history);
  for(const id of [...pick])if(!history.some(h=>h.id===id))pick.delete(id);
@@ -118,25 +212,29 @@ async function readFiles(list){
   load(d,'upload');
   status(`${d.lists.length} packing list${d.lists.length>1?'s':''} read`+(d.errors.length?` · could not read: ${d.errors.map(e=>e.file+' ('+e.error+')').join('; ')}`:'')+(d.historyWarning?' · '+d.historyWarning:''),d.errors.length?'bad':'');
  }catch(e){status(e.message,'bad')}finally{clearInterval(tick);busy=false;root.querySelectorAll('input[type=file]').forEach(i=>i.value='')}}
-function load(d,source){
+function load(d,source,keep){
  seedColours((d.lists||[]).map(l=>({vendors:(l.summary||{}).vendors||[]})));
- R=d;R.source=source;active=0;off=new Set();diffKind='all';diffQ='';pkgQ='';showAll=false;editPkg=null;addPkg=false;scanAll=false;deferred=loadDeferred();
+ R=d;R.source=source;active=0;DOV=null;UPD=null;against=null;laterOpen=null;off=new Set();diffKind='all';diffQ='';pkgQ='';showAll=false;editPkg=null;addPkg=false;scanAll=false;deferred=loadDeferred();
  // something to correct on the sheet (a package without a size, a sum that does not add up): the reading check opens by itself
  if(source==='upload'&&(d.lists||[]).some(l=>readData(l).todo))folds.add('read');
- tabState();setTab('analysis')}
-async function openSaved(id){
+ tabState();setTab(keep&&LIST.includes(keep)?keep:'draft');loadOverview()}
+async function openSaved(id,keep){
  if(busy)return;busy=true;status('Opening the saved packing list…','busy');
- try{load(await api('/open',{method:'POST',body:{id}}),'saved');status('')}catch(e){status(e.message,'bad')}finally{busy=false}}
+ try{load(await api('/open',{method:'POST',body:{id}}),'saved',keep);status('')}catch(e){status(e.message,'bad')}finally{busy=false}}
 async function setRef(label){
  const x=cur();if(!x)return;status(`Comparing with ${label}…`,'busy');
  try{
   if(R.source==='saved'){const h=history.find(h=>h.label===x.label);const d=await api('/open',{method:'POST',body:{id:h.id,ref:label}});R.insight[x.label]=d.insight[x.label]}
   else R.insight[x.label]=await api('/insight',{method:'POST',body:{list:slim(x),issues:x.issues||[],ref:label,extra:R.lists.filter(y=>y!==x).map(slim)}});
   off=new Set();status('');render()}catch(e){status(e.message,'bad')}}
-async function save(i){
+async function save(i,opt){
  const x=i==null?cur():R&&R.lists[i];if(!x)return;
- try{const d=await api('/history',{method:'POST',body:{list:slim(x)}});x.changed=false;
-  toast(d.replaced?`${x.label}: saved copy updated`:`${x.label} saved to the library — new packing lists are now compared with it`);stds=null;mth=null;await loadHistory()}catch(e){toast(e.message)}}
+ const h=R.source==='upload'&&!(opt&&opt.asNew)?continues(x):null,as=h&&h.label!==x.label?h.label:null;
+ if(opt&&opt.asNew&&history.some(k=>k.label===x.label)){toast(`“${x.label}” is already a saved list — it would become its next draft. Rename one of them first.`);return}
+ try{const d=await api('/history',{method:'POST',body:as?{list:slim(x),as}:{list:slim(x)}});x.changed=false;x.savedNow=true;
+  toast(d.draft?`Saved as Draft ${d.draft} of ${d.label} — Draft ${d.draft-1} is kept in its history`:d.replaced?`${d.label}: saved (nothing changed in the packages)`:`${d.label} saved to the library as Draft 1`);
+  stds=null;mth=null;DOV=null;UPD=null;await loadHistory();
+  if(R&&R.lists.length===1&&x===cur())await openSaved(d.id,tab);else render()}catch(e){toast(e.message)}}
 async function saveAll(){
  if(!R||busy)return;busy=true;let n=0;
  try{for(const x of R.lists){if(history.some(h=>h.label===x.label))continue;await api('/history',{method:'POST',body:{list:slim(x)}});x.changed=false;n++}
@@ -180,7 +278,7 @@ async function correct(edits,msg){
   const touched=new Set(edits.filter(e=>e.op!=='add').map(e=>e.id));
   nx.issues=(x.issues||[]).filter(i=>!touched.has(i.pkg));nx.sheets=x.sheets||[];if(x.reading)nx.reading=x.reading;
   if(x.scan){nx.scan=x.scan;nx.info=nx.info||{};nx.info.scan={...((x.info||{}).scan||{}),open:scanLeft(x).length}}
-  nx.changed=true;if(R.source!=='saved')nx.fromHistory=false;
+  nx.changed=true;nx.rev=(x.rev||0)+1;if(R.source!=='saved')nx.fromHistory=false;
   R.lists[active]=nx;R.insight[nx.label]=d.insight[nx.label];if(d.plans&&d.plans[nx.label]){R.plans=R.plans||{};R.plans[nx.label]=d.plans[nx.label]}
   editPkg=null;addPkg=false;status('');
   toast(`${msg} Press “${history.some(h=>h.label===nx.label)?'Update saved copy':'Save to library'}” to keep it.`);tabState();render();return true
@@ -206,9 +304,11 @@ async function saveEdit(form){
 async function del(id,btn){
  if(delArm!==id){delArm=id;render();setTimeout(()=>{if(delArm===id){delArm=null;render()}},4000);return}
  delArm=null;try{const d=await api('/history/'+id,{method:'DELETE'});toast(`${d.label} deleted`);pick.delete(id);cmp=null;stds=null;mth=null;await loadHistory()}catch(e){toast(e.message)}}
+function pickedIds(){return history.filter(h=>pick.has(h.id)).map(h=>h.id)}
+var cmpFor='';
 async function compare(){
- const ids=history.filter(h=>pick.has(h.id)).map(h=>h.id);if(ids.length<2)return;
- cmp={loading:true};tabState();setTab('compare');
+ const ids=pickedIds();if(ids.length<2)return;
+ cmp={loading:true};cmpFor=ids.join(',');tabState();setTab('compare');
  try{cmp=await api('/compare',{method:'POST',body:{ids}})}catch(e){cmp={error:e.message}}tabState();render()}
 function compareData(){
  if(cmp&&(cmp.loading||cmp.error))return {labels:[],state:cmp};
@@ -232,12 +332,21 @@ function render(){
   if(cur()&&board())board().sync(host,{list:cur(),insight:ins(),api,toast,theme});
   else host.innerHTML=cur()?'<section class="pk-card"><p class="pk-muted">The 3D packing page could not load — reload the page.</p></section>':''}
  if(tab==='combine'){const host=$('#tab-combine');   // 1C79: half-full packages that can go together (packing_combine.js)
-  if(cur()&&window.BMPackCombine)window.BMPackCombine.render(host,{list:cur(),api,toast,board,open3d,planChanged:()=>{try{PROP.delete(ins()||cur())}catch(e){}combineChip()}});
+  if(cur()&&window.BMPackCombine)window.BMPackCombine.render(host,{list:cur(),api,toast,board,open3d,later:laterIdx(),goTab:t=>setTab(t),planChanged:()=>{try{PROP.delete(ins()||cur())}catch(e){}combineChip();listBar()}});
   else host.innerHTML=cur()?'<section class="pk-card"><p class="pk-muted">This page could not load — reload the page.</p></section>':''}
- if(tab==='plan')$('#tab-plan').innerHTML=cur()?planTabHtml():'';
+ if(tab==='draft'){const host=$('#tab-draft');   // 1C80: the drafts of the open list, what changed, what to check (packing_draft.js)
+  if(cur()&&window.BMPackDraft)window.BMPackDraft.render(host,draftCtx());
+  else host.innerHTML=cur()?'<section class="pk-card"><p class="pk-muted">This page could not load — reload the page.</p></section>':''}
+ if(tab==='load'){const host=$('#tab-load');   // 1C80: the containers of the open list (packing_load.js), and what ships later
+  if(!cur())host.innerHTML='';
+  else{if(!host.querySelector('#pkLoadHost'))host.innerHTML='<div id="pkLoadHost"></div><div id="pkLaterHost"></div>';
+   const later=laterIdx();
+   if(window.BMPackCombine&&window.BMPackCombine.renderLoad)window.BMPackCombine.renderLoad($('#pkLoadHost'),{list:cur(),api,toast,board,later,goTab:t=>setTab(t),changed:()=>listBar()});
+   else $('#pkLoadHost').innerHTML='<section class="pk-card"><p class="pk-muted">The container estimate could not load — reload the page.</p></section>';
+   $('#pkLaterHost').innerHTML=laterHtml()}}
  if(tab==='compare')$('#tab-compare').innerHTML=compareTabHtml();
  if(tab==='photos'){const host=$('#tab-photos');const x=cur();   // 1C77: the photos of the open list (it must be in the library)
-  if(window.BMPackingPhotos)window.BMPackingPhotos.render(host,{list:x,savedId:x?((history.find(h=>h.label===x.label)||{}).id||''):'',toast,saveList:()=>save()});
+  if(window.BMPackingPhotos)window.BMPackingPhotos.render(host,{list:x,savedId:x?((history.find(h=>h.label===x.label)||{}).id||''):'',toast,saveList:()=>save(),marks:pkgMarks(x),open3d,goTab:t=>setTab(t)});
   else host.innerHTML='<section class="pk-card"><p class="pk-muted">The photos could not load — reload the page.</p></section>'}
  if(tab==='standards')$('#tab-standards').innerHTML=standardsHtml()}
 
@@ -264,10 +373,10 @@ function shipmentsHtml(){
    <td class="pk-check-cell"><input type="checkbox" data-pick="${esc(h.id)}" ${pick.has(h.id)?'checked':''} aria-label="Select ${esc(h.label)} to compare"></td>
    <td><b class="pk-lab">${esc(h.label)}</b><small>${esc(i.endUser||h.file||'')}</small>${hit(h)}${h.itemLines===0?((h.copyOf||[]).length?`<span class="pk-bare" title="An earlier copy of ${esc(h.copyOf.join(', '))}, saved without item lines. The newer list replaces it — this one can be deleted.">earlier copy of ${esc(h.copyOf[0])}${h.copyOf.length>1?' +'+(h.copyOf.length-1):''} · can be deleted</span>`
      :'<span class="pk-bare" title="Saved by an earlier version: package rows only, no item lines. Upload the Excel file again to get the contents, the 3D packing and the proven repacks.">no item lines · upload again</span>'):''}</td>
-   <td>${chip(h.model)}</td><td class="pk-nowrap">${esc(i.date||'—')}</td><td class="r"><b>${n0(t.packages)}</b></td><td class="r">${t1(t.kg)} t</td><td class="r"><b>${n1(t.cbm)}</b> m³</td>
+   <td>${(d=>`<span class="pk-dchip ${d.status==='final'?'final':'draft'}" title="${d.status==='final'?`Marked final (draft ${d.no})`:`Draft ${d.no} — it can still change`}">${d.status==='final'?'Final':'Draft '+d.no}</span>`)(DST[h.id]||{no:1,status:'draft'})}</td><td>${chip(h.model)}</td><td class="pk-nowrap">${esc(i.date||'—')}</td><td class="r"><b>${n0(t.packages)}</b></td><td class="r">${t1(t.kg)} t</td><td class="r"><b>${n1(t.cbm)}</b> m³</td>
    <td class="r">${densBar(m3t(t),mx)}</td><td class="pk-vcell">${vendorStrip(h.vendors,num(t.cbm))}</td>
-   <td><div class="pk-acts"><button type="button" class="pk-btn pk-sm" data-open="${esc(h.id)}">Open</button><button type="button" class="pk-btn pk-sm pk-photobtn" data-photos="${esc(h.id)}" title="Photos of the packages and containers of ${esc(h.label)}${photoN[String(h.id).toLowerCase()]?` (${photoN[String(h.id).toLowerCase()]})`:''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>${photoN[String(h.id).toLowerCase()]||'Photos'}</button><button type="button" class="pk-btn pk-sm" data-edit="${esc(h.id)}" aria-expanded="${editId===h.id}" title="Change the name, customer, serial no., date or boiler model of ${esc(h.label)}">Edit</button><button type="button" class="pk-btn pk-sm pk-danger ${delArm===h.id?'armed':''}" data-del="${esc(h.id)}">${delArm===h.id?'Confirm':'Delete'}</button></div></td></tr>
-   ${editId===h.id?`<tr class="pk-editrow"><td colspan="10"><form class="pk-editform" data-editform="${esc(h.id)}" novalidate>
+   <td><div class="pk-acts"><button type="button" class="pk-btn pk-sm" data-open="${esc(h.id)}">Open</button><button type="button" class="pk-btn pk-sm" data-edit="${esc(h.id)}" aria-expanded="${editId===h.id}" title="Change the name, customer, serial no., date or boiler model of ${esc(h.label)}">Edit</button><button type="button" class="pk-btn pk-sm pk-danger ${delArm===h.id?'armed':''}" data-del="${esc(h.id)}">${delArm===h.id?'Confirm':'Delete'}</button></div></td></tr>
+   ${editId===h.id?`<tr class="pk-editrow"><td colspan="11"><form class="pk-editform" data-editform="${esc(h.id)}" novalidate>
      <div class="pk-edith"><b>Edit ${esc(h.label)}</b><span>Only the name and the heading of the list change. Packages, sizes and weights stay as they were read from the file.</span></div>
      <label class="w2">Name of the list (project · shipment)<input name="label" maxlength="80" required value="${esc(h.label)}" autocomplete="off"></label>
      <label>Customer / end user<input name="endUser" maxlength="80" value="${esc(i.endUser||'')}" autocomplete="off"></label>
@@ -278,10 +387,10 @@ function shipmentsHtml(){
      <div class="pk-editacts"><button type="submit" class="pk-btn pk-primary pk-sm">Save changes</button><button type="button" class="pk-btn pk-ghost pk-sm" data-editcancel>Cancel</button><small>The model decides which shipments a new list is compared with first (same model, then same steam class).</small></div></form></td></tr>`:''}`}).join('');
  const n=pick.size,bareN=history.filter(h=>h.itemLines===0).length;
  return `${up}<section class="pk-card">
-  <div class="pk-head"><div><span class="pk-eyebrow">Library</span><h2>Saved shipments</h2><p>New lists are compared with the closest saved one (same boiler model first). Tick two or more to compare.</p></div>
+  <div class="pk-head"><div><h2>Saved shipments</h2><p>Open a list to work on it. Tick two or more to compare them.</p></div>
    <div class="pk-tools">${history.length?`<label class="pk-shipsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="pkShipQ" type="search" value="${esc(shipQ)}" placeholder="Search shipment, customer, model, item…" autocomplete="off" aria-label="Search saved shipments"></label>`:''}<label class="pk-btn pk-ghost pk-upmini"><input type="file" id="pkFiles2" accept=".xls,.xlsx,.xlsm,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" multiple><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Add files</span></label></div></div>
   ${bareN?`<div class="pk-verdict gap pk-barenote"><b>${bareN} saved list${bareN>1?'s come':' comes'} from an earlier version and ${bareN>1?'have':'has'} no item lines</b> (${esc(history.filter(h=>h.itemLines===0).slice(0,5).map(h=>h.label).join(', '))}${bareN>5?' …':''}). Sizes, weights and categories are there, but not what is inside each package — so 3D packing draws ${bareN>1?'them':'it'} without contents and no repack can be proven. Upload the Excel file${bareN>1?'s':''} again (Add files) and press “Save to library”.</div>`:''}
-  ${history.length?`<div class="pk-tablewrap"><table class="pk-table pk-ship"><thead><tr><th></th><th>Shipment</th><th>Model</th><th>Date</th><th class="r">Packages</th><th class="r">Weight</th><th class="r">Volume</th><th class="r">m³ / t</th><th>Packed by (m³)</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="10" class="pk-muted pk-noship">No saved shipment matches “${esc(shipQ)}”.</td></tr>`}</tbody></table></div>${qWords.length?`<p class="pk-shipcount">${shown.length} of ${history.length} shipments match “${esc(shipQ)}”.</p>`:''}`
+  ${history.length?`<div class="pk-tablewrap"><table class="pk-table pk-ship"><thead><tr><th></th><th>Shipment</th><th>Draft</th><th>Model</th><th>Date</th><th class="r">Packages</th><th class="r">Weight</th><th class="r">Volume</th><th class="r">m³ / t</th><th>Packed by (m³)</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="11" class="pk-muted pk-noship">No saved shipment matches “${esc(shipQ)}”.</td></tr>`}</tbody></table></div>${qWords.length?`<p class="pk-shipcount">${shown.length} of ${history.length} shipments match “${esc(shipQ)}”.</p>`:''}`
    :`<label class="pk-drop"><input type="file" id="pkFiles3" accept=".xls,.xlsx,.xlsm,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" multiple><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><div><b>No saved shipments yet — drop packing lists here</b><small>Each file is read and checked; press “Save to library” on each to build the library.</small></div></label>`}
  </section>
  <div class="pk-selbar ${n>=1?'on':''}" role="region" aria-label="Selection"><span>${n} selected</span><button type="button" class="pk-btn pk-ghost pk-sm" data-clearpick>Clear</button><button type="button" class="pk-btn pk-primary" id="pkCompareBtn" ${n>=2?'':'disabled'}>Compare ${n>=2?n+' shipments':'(select 2+)'}</button></div>`}
@@ -889,39 +998,40 @@ function suggestPlan(){
  for(const k of [...deferred]){deferred.delete(k);const E=over();if(E.cbm||E.n||E.kg)deferred.add(k)}
  saveDeferred();const E=over();
  toast(E.cbm||E.n||E.kg?'Even sending everything later would not meet every target — see the bars':`${deferred.size} component${deferred.size===1?'':'s'} marked “Later” to meet the targets`);render()}
-function planTabHtml(){
+/* 1C80 · "Plan shipment" is now the second half of Containers: what ships later. One line says where it stands; the
+   limits and the list of components open on demand (they were a page of their own, always all on show). */
+let laterOpen=null;   // null: open by itself when something is held back or a limit is set
+function laterHtml(){
  const x=cur(),I=ins()||{},C=I.components||[],P=planNumbers();
- const G={cbm:goal('target'),n:goal('pkgs'),t:goal('tonnes')};
+ const G={cbm:goal('target'),n:goal('pkgs'),t:goal('tonnes')},anyG=!!(G.cbm||G.n||G.t),open=laterOpen==null?(deferred.size>0||anyG):laterOpen;
  const meter=(lab,base,now,g,unit,d)=>{const mx=Math.max(base,g||0)*1.04||1;const ok=g?now<=g+1e-9:null;
-  return `<div class="pk-mrow pk-goalrow"><span class="lab">${lab}<small>${g?`target ${d?n1(g):n0(g)} ${unit}`:'no target set'}</small></span>
+  return `<div class="pk-mrow pk-goalrow"><span class="lab">${lab}<small>${g?`limit ${d?n1(g):n0(g)} ${unit}`:'no limit set'}</small></span>
    <div class="pk-mbar"><i style="width:${(base/mx*100).toFixed(2)}%"></i><i class="a" style="width:${(now/mx*100).toFixed(2)}%"></i>${g?`<span class="tl" style="left:${(g/mx*100).toFixed(2)}%"></span>`:''}</div>
-   <span class="v ${ok===false?'up':ok?'down':''}">${d?n1(now):n0(now)} ${unit}<small>${ok===null?'':ok?'✓ within target':'over by '+(d?n1(now-g):n0(now-g))}</small></span></div>`};
+   <span class="v ${ok===false?'up':ok?'down':''}">${d?n1(now):n0(now)} ${unit}<small>${ok===null?'':ok?'✓ within the limit':'over by '+(d?n1(now-g):n0(now-g))}</small></span></div>`};
  const q=planQ.trim().toLowerCase(),rows=C.filter(c=>!q||(c.item+' '+c.cat).toLowerCase().includes(q));
  const cats=[...new Set(C.map(c=>c.cat))].map(cat=>{const items=C.filter(c=>c.cat===cat),all=items.every(c=>deferred.has(c.key)),some=items.some(c=>deferred.has(c.key));return {cat,all,some,cbm:items.reduce((s,c)=>s+c.cbm,0)}}).sort((a,b)=>b.cbm-a.cbm);
- return `<section class="pk-card">
-  <div class="pk-head"><div><span class="pk-eyebrow">Plan this shipment · ${esc(x.label)}</span><h2>What do you need this shipment to be?</h2><p>Set the limits you have — space on the vessel or containers (m³), number of packages, weight (tonnes). The plan first uses the repacks already achieved before, then shows what has to go on a later shipment. “Suggest” picks the fewest components; change any of them yourself.</p></div></div>
-  <div class="pk-goals">
-   <label class="pk-field">Volume<span class="pk-unit"><input data-goal="target" type="number" min="0" step="10" inputmode="decimal" value="${G.cbm||''}" placeholder="e.g. 900"><span>m³</span></span></label>
-   <label class="pk-field">Packages<span class="pk-unit"><input data-goal="pkgs" type="number" min="0" step="1" inputmode="numeric" value="${G.n||''}" placeholder="e.g. 180"><span>pkg</span></span></label>
-   <label class="pk-field">Weight<span class="pk-unit"><input data-goal="tonnes" type="number" min="0" step="1" inputmode="decimal" value="${G.t||''}" placeholder="e.g. 300"><span>t</span></span></label>
-   <label class="pk-check"><input type="checkbox" id="pkPlanRep" ${P.useRep?'checked':''}> Use the proven repacks (${P.reps.length}, −${n1(P.reps.reduce((s,a)=>s+a.save,0))} m³)</label>
-   <div class="pk-tools pk-push"><button type="button" class="pk-btn pk-primary" data-plan="suggest">Suggest</button><button type="button" class="pk-btn" data-plan="clear" ${deferred.size?'':'disabled'}>Ship everything</button><button type="button" class="pk-btn" data-csv="plan">Export plan</button></div>
+ if(!C.length)return '';
+ return `<section class="pk-card pk-later">
+  <div class="pk-head"><div><h2>What ships later</h2><p>When the vessel or the budget has a limit, hold whole components back — the containers above are counted without them.</p></div>
+   <div class="pk-tools">${deferred.size?`<button type="button" class="pk-btn" data-plan="clear">Ship everything</button>`:''}<button type="button" class="pk-btn" data-latertoggle aria-expanded="${open}">${open?'Close':'Choose what ships later'}</button></div></div>
+  <div class="pk-laterline ${P.later.length?'on':''}">${P.later.length?`<b>${P.later.length} component${P.later.length===1?'':'s'} later</b> — ${n1(P.L.cbm)} m³ · ${n0(P.L.n)} packages · ${t1(P.L.kg)} t <span>This shipment: ${n1(P.now.cbm)} m³ · ${n0(P.now.n)} packages · ${t1(P.now.kg)} t</span>`
+    :`<b>Everything ships now</b> — ${n1(P.now.cbm)} m³ · ${n0(P.now.n)} packages · ${t1(P.now.kg)} t`}</div>
+  ${open?`<div class="pk-goals">
+   <label class="pk-field">Volume limit<span class="pk-unit"><input data-goal="target" type="number" min="0" step="10" inputmode="decimal" value="${G.cbm||''}" placeholder="e.g. 900"><span>m³</span></span></label>
+   <label class="pk-field">Packages limit<span class="pk-unit"><input data-goal="pkgs" type="number" min="0" step="1" inputmode="numeric" value="${G.n||''}" placeholder="e.g. 180"><span>pkg</span></span></label>
+   <label class="pk-field">Weight limit<span class="pk-unit"><input data-goal="tonnes" type="number" min="0" step="1" inputmode="decimal" value="${G.t||''}" placeholder="e.g. 300"><span>t</span></span></label>
+   <div class="pk-tools pk-push"><button type="button" class="pk-btn pk-primary" data-plan="suggest" title="Marks the fewest components as later so that every limit is met">Suggest</button><button type="button" class="pk-btn" data-csv="plan">Export</button></div>
   </div>
-  <div class="pk-meter">${meter('Volume',P.base.cbm,P.now.cbm,G.cbm,'m³',1)}${meter('Packages',P.base.n,P.now.n,G.n,'pkg',0)}${meter('Weight',P.base.kg/1000,P.now.kg/1000,G.t,'t',1)}</div>
-  <div class="pk-story"><p><b>This shipment:</b> ${n1(P.now.cbm)} m³ · ${n0(P.now.n)} packages · ${t1(P.now.kg)} t${P.useRep&&P.cut?` — after ${P.reps.length} proven repacks (−${n1(P.cut)} m³${P.dn?`, ${sg(P.dn,0)} pkg`:''}${rate()?', '+rm(P.cut):''})`:''}.</p>
-   <p><b>Later shipment:</b> ${P.later.length?`${P.later.length} component${P.later.length===1?'':'s'} — ${n1(P.L.cbm)} m³ · ${n0(P.L.n)} packages · ${t1(P.L.kg)} t.`:'nothing — everything ships now.'}</p></div>
- </section>
- <section class="pk-card">
-  <div class="pk-head"><div><span class="pk-eyebrow">Scope</span><h2>Components — ship now or later</h2><p>Tick “Later” for what can wait. Whole groups can be moved with the chips.</p></div>
-   <div class="pk-tools"><input class="pk-input" id="pkPlanQ" type="search" placeholder="Search component" value="${esc(planQ)}"></div></div>
-  <div class="pk-chips" style="margin-bottom:12px">${cats.map(c=>`<button type="button" data-plancat="${esc(c.cat)}" aria-pressed="${c.all}" class="${c.some&&!c.all?'part':''}">${esc(c.cat)}<span>${n0(c.cbm)} m³</span></button>`).join('')}</div>
-  <div class="pk-tablewrap"><table class="pk-table"><thead><tr><th>Later</th><th>Component</th><th class="r">Packages</th><th class="r">Weight</th><th class="r">Volume</th><th class="r">kg / m³</th></tr></thead><tbody>
-  ${rows.length?(showPlanAll||q?rows:rows.filter((c,i)=>i<30||deferred.has(c.key))).map(c=>{const d=c.cbm?c.kg/c.cbm:0;return `<tr class="${deferred.has(c.key)?'sel':''}"><td class="pk-check-cell"><input type="checkbox" data-later="${esc(c.key)}" ${deferred.has(c.key)?'checked':''} aria-label="Send ${esc(c.item)} later"></td>
-   <td><b>${esc(c.item)}</b><small>${esc(c.cat)} · ${esc(c.ids.slice(0,6).join(', '))}${c.ids.length>6?' …':''}</small></td><td class="r">${n0(c.n)}</td><td class="r">${t1(c.kg)} t</td><td class="r"><b>${n1(c.cbm)} m³</b></td><td class="r ${d<AIR?'pk-air':''}">${n0(d)}</td></tr>`}).join('')
-   :'<tr><td colspan="6" class="pk-muted">Nothing matches.</td></tr>'}</tbody></table></div>
-  ${rows.length>30&&!q?`<div class="pk-more"><button type="button" class="pk-btn pk-sm" data-showall="plan">${showPlanAll?'Show the 30 biggest only':`Show all ${rows.length} components`}</button></div>`:''}
+  ${anyG?`<div class="pk-meter">${meter('Volume',P.base.cbm,P.now.cbm,G.cbm,'m³',1)}${meter('Packages',P.base.n,P.now.n,G.n,'pkg',0)}${meter('Weight',P.base.kg/1000,P.now.kg/1000,G.t,'t',1)}</div>`:''}
+  ${P.reps.length?`<label class="pk-check pk-repcheck"><input type="checkbox" id="pkPlanRep" ${P.useRep?'checked':''}> Count the ${P.reps.length} proven repack${P.reps.length>1?'s':''} of the Analysis (−${n1(P.reps.reduce((s,a)=>s+a.save,0))} m³)</label>`:''}
+  <div class="pk-laterpick"><div class="pk-chips">${cats.map(c=>`<button type="button" data-plancat="${esc(c.cat)}" aria-pressed="${c.all}" class="${c.some&&!c.all?'part':''}" title="Hold back every component of ${esc(c.cat)}">${esc(c.cat)}<span>${n0(c.cbm)} m³</span></button>`).join('')}</div>
+   <input class="pk-input" id="pkPlanQ" type="search" placeholder="Search component" value="${esc(planQ)}" aria-label="Search component"></div>
+  <div class="pk-tablewrap"><table class="pk-table"><thead><tr><th>Later</th><th>Component</th><th class="r">Packages</th><th class="r">Weight</th><th class="r">Volume</th></tr></thead><tbody>
+  ${rows.length?(showPlanAll||q?rows:rows.filter((c,i)=>i<12||deferred.has(c.key))).map(c=>`<tr class="${deferred.has(c.key)?'sel':''}"><td class="pk-check-cell"><input type="checkbox" data-later="${esc(c.key)}" ${deferred.has(c.key)?'checked':''} aria-label="Send ${esc(c.item)} later"></td>
+   <td><b>${esc(c.item)}</b><small>${esc(c.cat)} · ${esc(c.ids.slice(0,6).join(', '))}${c.ids.length>6?' …':''}</small></td><td class="r">${n0(c.n)}</td><td class="r">${t1(c.kg)} t</td><td class="r"><b>${n1(c.cbm)} m³</b></td></tr>`).join('')
+   :'<tr><td colspan="5" class="pk-muted">Nothing matches.</td></tr>'}</tbody></table></div>
+  ${rows.length>12&&!q?`<div class="pk-more"><button type="button" class="pk-btn pk-sm" data-showall="plan">${showPlanAll?'Show the 12 biggest only':`Show all ${rows.length} components`}</button></div>`:''}`:''}
  </section>`}
-
 /* ───────── compare shipments ───────── */
 function compareTabHtml(){
  const D=compareData();
@@ -947,21 +1057,25 @@ function compareTabHtml(){
  const rows=(D.dims||[]).filter(d=>(dimAll||!d.sameSize)&&(!q||(d.item+' '+d.cat).toLowerCase().includes(q)));
  const dimRows=rows.slice(0,dimAll?200:40).map(d=>`<tr><td><b>${esc(d.item)}</b><small>${esc(d.cat)}${d.similarWeight?'':' · weights differ'}</small></td>${L.map(l=>{const v=d.lists[l];if(!v)return '<td class="r pk-muted">—</td>';const best=d.best===l;return `<td class="r ${best?'pk-bestcell':''}"><b>${esc(dims(v.typical))}</b><small>${n2(v.typical.cbmEach)} m³ · ${t1(v.typical.kgEach)} t${v.n>1?` · ${v.n} pkg`:''}</small></td>`}).join('')}<td class="r"><b>${n1(d.spreadEach)}</b><small>m³ per pkg</small></td></tr>`).join('');
  const SEC=D.sections||[];
- const secTable=SEC.length?`<section class="pk-card"><div class="pk-head"><div><span class="pk-eyebrow">Category by category</span><h2>Where the volume sits on each shipment</h2><p>Every list sorted into the same categories, in the order of the packing list sheet. The biggest and the smallest of a category are marked; a dash means the category is not on that shipment.</p></div>
+ const secTable=SEC.length?`<section class="pk-card"><div class="pk-head"><div><h2>Where the volume sits on each shipment</h2><p>Every list sorted into the same categories. The biggest and the smallest of a category are marked; a dash means it is not on that shipment.</p></div>
    <div class="pk-tools"><button type="button" class="pk-btn" data-csv="cmpsec">Export</button></div></div>
   <div class="pk-tablewrap"><table class="pk-table pk-dims"><thead><tr><th>Category (sheet order)</th>${L.map(l=>`<th class="r">${esc(l)}</th>`).join('')}<th class="r">Spread</th></tr></thead><tbody>
   ${SEC.map(c=>{const vals=L.map(l=>c.lists[l]?c.lists[l].cbm:null).filter(v=>v!=null),hi=Math.max(...vals),lo=Math.min(...vals);
    return `<tr><td><b>${esc(c.sec)}</b></td>${L.map(l=>{const v=c.lists[l];return v?`<td class="r"><b class="${vals.length>1&&hi-lo>=3?(v.cbm===hi?'pk-hi':v.cbm===lo?'pk-lo':''):''}">${n1(v.cbm)} m³</b><small>${v.n} pkg · ${t1(v.kg)} t</small></td>`:'<td class="r pk-muted">—</td>'}).join('')}<td class="r"><b>${n1(c.spread)}</b><small>m³</small></td></tr>`}).join('')}</tbody>
   <tfoot><tr><td>Total</td>${L.map(l=>{const o=O.find(o=>o.label===l)||{};return `<td class="r">${n1(o.cbm)} m³<small>${n0(o.packages)} pkg</small></td>`}).join('')}<td></td></tr></tfoot></table></div></section>`:'';
- return `<section class="pk-card"><div class="pk-head"><div><span class="pk-eyebrow">Compare</span><h2>${L.length} shipments side by side</h2><p>Lists of the same boiler model are the fair comparison. Volume follows what is shipped (scope) and how it is packed — not the weight.</p></div><div class="pk-tools">${cmp?'<button type="button" class="pk-btn" data-closecmp>Clear</button>':''}</div></div>
-  <div class="pk-ocards">${cards}</div></section>
- ${findingsHtml(D.findings,'Why they differ','Read from the lists: who packed what (pick-up point), what is only on some shipments, and the same item packed at different sizes.')}
- ${secTable}
- <section class="pk-card"><div class="pk-head"><div><span class="pk-eyebrow">Scope</span><h2>Who packed what</h2><p>Each colour is a supplier / pick-up point. A supplier that is not on every list usually means different scope (for example a dust collector or a vibrating grate supplied on one contract only).</p></div></div>${vmatrix}${vtable}</section>
- <section class="pk-card"><div class="pk-head"><div><span class="pk-eyebrow">Same item, different size</span><h2>Crate sizes item by item</h2><p>The typical package of each item on every list, L × W × H in metres. Green is the tightest packing already used (least m³ per tonne) — make it the standard.</p></div>
+ const p0=`<section class="pk-card"><div class="pk-head"><div><h2>${L.length} shipments side by side</h2><p>Lists of the same boiler model are the fair comparison.</p></div><div class="pk-tools">${cmp?'<button type="button" class="pk-btn" data-closecmp>Clear</button>':''}</div></div>
+  <div class="pk-ocards">${cards}</div></section>`;
+ const p1=`${findingsHtml(D.findings,'Why they differ','Read from the lists: who packed what (pick-up point), what is only on some shipments, and the same item packed at different sizes.')}`;
+ const p2=`<section class="pk-card"><div class="pk-head"><div><h2>Who packed what</h2><p>Each colour is a supplier (pick-up point). A supplier missing from a list usually means another scope.</p></div></div>${vmatrix}${vtable}</section>`;
+ const p3=`<section class="pk-card"><div class="pk-head"><div><h2>Crate sizes, item by item</h2><p>The typical package of each item on every list (L × W × H, m). Green is the tightest packing already used.</p></div>
   <div class="pk-tools"><input class="pk-input" id="pkDimQ" type="search" placeholder="Search item" value="${esc(dimQ)}"><label class="pk-check"><input type="checkbox" id="pkDimAll" ${dimAll?'checked':''}> include same sizes</label><button type="button" class="pk-btn" data-csv="dims">Export</button></div></div>
   <div class="pk-tablewrap"><table class="pk-table pk-dims"><thead><tr><th>Item</th>${L.map(l=>`<th class="r">${esc(l)}</th>`).join('')}<th class="r">Spread</th></tr></thead><tbody>${dimRows||`<tr><td colspan="${L.length+2}" class="pk-muted">Nothing matches.</td></tr>`}</tbody></table></div>
-  ${rows.length>40&&!dimAll?`<p class="pk-note">Showing 40 of ${rows.length}. Tick “include same sizes” or search to see more.</p>`:''}</section>`}
+  ${rows.length>40&&!dimAll?`<p class="pk-note">Showing 40 of ${rows.length}. Tick “include same sizes” or search to see more.</p>`:''}</section>`;
+ // 1C80: one part at a time (they were five cards one under the other)
+ const CV=[['overview','Overview'],...(SEC.length?[['cats','By category']]:[]),['who','By supplier'],['sizes','Crate sizes']];if(!CV.some(v=>v[0]===cmpView))cmpView='overview';
+ const nav=`<div class="pk-subnav" role="group" aria-label="Compare — which view">${CV.map(([k,t])=>`<button type="button" data-cmpview="${k}" aria-pressed="${cmpView===k}">${t}</button>`).join('')}</div>`;
+ return nav+(cmpView==='cats'?secTable:cmpView==='who'?p2:cmpView==='sizes'?p3:p0+p1)}
+let cmpView='overview';
 
 /* ───────── standards ───────── */
 // How every component was packed on every saved shipment, and the shipment whose packing is the standard for it.
@@ -980,26 +1094,31 @@ function methodsHtml(){
      ${o?`<small class="pk-mdims">${e.ptype?esc(e.ptype.toLowerCase())+'<br>':''}${e.dims.map((d,i)=>`${esc(e.ids[i]||'')} · ${esc(d)}`).join('<br>')}${e.n>e.dims.length?'<br>…':''}</small>`:''}</td>`}).join('')}
    <td><select class="pk-pin" data-pin="${esc(c.key)}" aria-label="Standard packing for ${esc(c.item)}"><option value="">Tightest · ${esc(c.tightest)}</option>${c.lists.map(e=>`<option value="${esc(e.list)}" ${std===e.list?'selected':''}>${esc(e.list)}</option>`).join('')}</select></td></tr>`}).join('');
  return `<section class="pk-card">
-  <div class="pk-head"><div><span class="pk-eyebrow">Packing record</span><h2>How each component was packed — and which packing is the standard</h2><p>Every saved shipment is the record: how many packages, their size, the weight, m³ per tonne. “Tightest” is the least m³ per tonne, so shipments of different weight compare fairly. A new packing list is measured against the tightest earlier packing; choose a shipment in the last column to make its packing the standard for that component instead — the repack suggestions and the 3D packing page then refer to it. Click a row for the package sizes.</p></div>
+  <div class="pk-head"><div><h2>How each component was packed</h2><p>One row a component, one column a saved shipment. “Tightest” is the least m³ per tonne. The last column sets which shipment's packing is the standard for that component — new lists are measured against it. Click a row for the package sizes.</p></div>
    <div class="pk-tools"><input class="pk-input" id="pkMthQ" type="search" placeholder="Search component" value="${esc(mthQ)}"><label class="pk-check"><input type="checkbox" id="pkMthOnly" ${mthOnly?'checked':''}> only chosen standards (${pins})</label><button type="button" class="pk-btn" data-csv="methods" ${mth.rows.length?'':'disabled'}>Export</button></div></div>
   ${mth.rows.length?`<div class="pk-tablewrap"><table class="pk-table pk-mth"><thead><tr><th>Component (sheet order)</th>${L.map(l=>`<th class="r">${esc(l)}</th>`).join('')}<th>Standard</th></tr></thead><tbody>${body||`<tr><td colspan="${L.length+2}" class="pk-muted">Nothing matches.</td></tr>`}</tbody></table></div>`
    :'<div class="pk-empty"><b>Not enough saved shipments yet</b>The record starts when a component is on two or more saved packing lists.</div>'}
  </section>`}
+/* 1C80: one section at a time (they were three long cards one under the other) */
+let stdView='methods';
+const STDV=[['methods','By component'],['sizes','Standard sizes'],['suppliers','By supplier']];
 function standardsHtml(){
- if(!stds||stds.loading)return '<section class="pk-card"><p class="pk-status busy">Loading the saved shipments…</p></section>';
- if(stds.error)return `<section class="pk-card"><p class="pk-status bad">${esc(stds.error)}</p></section>`;
+ const nav=`<div class="pk-subnav" role="group" aria-label="Standards — which view">${STDV.map(([k,t])=>`<button type="button" data-stdview="${k}" aria-pressed="${stdView===k}">${t}</button>`).join('')}</div>`;
+ if(stdView==='methods')return nav+methodsHtml();
+ if(!stds||stds.loading)return nav+'<section class="pk-card"><p class="pk-status busy">Loading the saved shipments…</p></section>';
+ if(stds.error)return `${nav}<section class="pk-card"><p class="pk-status bad">${esc(stds.error)}</p></section>`;
  const q=stdQ.trim().toLowerCase(),rows=stds.rows.filter(s=>!q||(s.item+' '+s.cat).toLowerCase().includes(q));
  const mx=Math.max(1,...rows.map(s=>s.range[1]));
  const S=stds.suppliers||[],smx=Math.max(1,...S.map(s=>s.maxCbm));
- return `${methodsHtml()}<section class="pk-card">
-  <div class="pk-head"><div><span class="pk-eyebrow">Plan before packing</span><h2>What each supplier usually sends</h2><p>A shipment's volume is mostly the sum of the suppliers in its scope. Use this to forecast the space before the packing list exists — and to see which scope makes one shipment 800 m³ and another 1,100 m³.</p></div></div>
+ return nav+(stdView==='suppliers'?`<section class="pk-card">
+  <div class="pk-head"><div><h2>What each supplier usually sends</h2><p>To forecast the space before a packing list exists: a shipment's volume is mostly the sum of the suppliers in its scope.</p></div>
+   <div class="pk-tools"><button type="button" class="pk-btn" data-csv="stdsuppliers" ${stds.rows.length?'':'disabled'}>Export</button></div></div>
   ${S.length?`<div class="pk-tablewrap"><table class="pk-table"><thead><tr><th>Supplier (pick-up point)</th><th>What it is</th><th class="r">Shipments</th><th class="r">Typical m³</th><th class="r">Range</th><th class="r">Typical packages</th><th class="r">kg / m³</th></tr></thead><tbody>
    ${S.map(s=>`<tr><td><span class="pk-dot" style="--c:${vcol(s.vendor)}"></span><b>${esc(s.vendor)}</b></td><td><small class="pk-inline">${esc(s.what.join(' · '))}</small></td><td class="r">${s.shipments} of ${s.of}</td><td class="r"><b>${n0(s.medianCbm)} m³</b></td>
     <td class="r"><span class="pk-dens"><span>${n0(s.minCbm)}–${n0(s.maxCbm)}</span><span class="pk-range"><i style="left:${(s.minCbm/smx*100).toFixed(1)}%;width:${Math.max(1,(s.maxCbm-s.minCbm)/smx*100).toFixed(1)}%"></i></span></span></td><td class="r">${n0(s.medianPackages)}</td><td class="r">${n0(s.kgPerM3)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="pk-empty"><b>No supplier data yet</b>Save packing lists that have the PICK-UP POINT column.</div>'}
- </section>
- <section class="pk-card">
-  <div class="pk-head"><div><span class="pk-eyebrow">Standards</span><h2>Standard packing sizes</h2><p>For every component on two or more saved shipments: the tightest single package already used (least m³ per kg), the shipment that packed the whole component tightest, and how much the volume varied. Give this to the packer before the next shipment.</p></div>
-   <div class="pk-tools"><input class="pk-input" id="pkStdQ" type="search" placeholder="Search component" value="${esc(stdQ)}"><button type="button" class="pk-btn" data-csv="standards" ${rows.length?'':'disabled'}>Export</button><button type="button" class="pk-btn" data-csv="stdsuppliers" ${rows.length?'':'disabled'}>By supplier</button></div></div>
+ </section>`:`<section class="pk-card">
+  <div class="pk-head"><div><h2>Standard packing sizes</h2><p>For the packer, before the next shipment: the tightest package already used for each component, and the shipment that packed the whole component tightest.</p></div>
+   <div class="pk-tools"><input class="pk-input" id="pkStdQ" type="search" placeholder="Search component" value="${esc(stdQ)}" aria-label="Search component"><button type="button" class="pk-btn" data-csv="standards" ${rows.length?'':'disabled'}>Export</button></div></div>
   ${stds.rows.length?`<div class="pk-tablewrap"><table class="pk-table"><thead><tr><th>Component</th><th class="r">Shipments</th><th>Tightest package used</th><th>Tightest whole component</th><th class="r">Median</th><th class="r">Range (m³)</th></tr></thead><tbody>
    ${rows.map(s=>`<tr><td><b>${esc(s.item)}</b><small>${esc(s.cat)}${s.vendor?` · <span class="pk-dot" style="--c:${vcol(s.vendor)}"></span>${esc(s.vendor)}`:''}</small></td><td class="r">${s.lists}</td>
     <td><b>${esc(s.best.dims)}</b><small>${n2(s.best.cbm)} m³ · ${n0(s.best.kg)} kg · ${esc(s.best.list)} ${esc(s.best.id||'')}</small></td>
@@ -1007,7 +1126,7 @@ function standardsHtml(){
     <td class="r">${n1(s.medianCbm)} m³</td>
     <td class="r"><span class="pk-dens"><span>${n1(s.range[0])}–${n1(s.range[1])}</span><span class="pk-range"><i style="left:${(s.range[0]/mx*100).toFixed(1)}%;width:${Math.max(1,(s.range[1]-s.range[0])/mx*100).toFixed(1)}%"></i></span></span></td></tr>`).join('')||'<tr><td colspan="6" class="pk-muted">Nothing matches.</td></tr>'}
    </tbody></table></div>`:`<div class="pk-empty"><b>Not enough saved shipments yet</b>Standard sizes appear once a component has been shipped on two or more saved packing lists.</div>`}
- </section>`}
+ </section>`)}
 
 /* ───────── exports ───────── */
 function exportCsv(kind){
@@ -1044,28 +1163,35 @@ function exportCsv(kind){
 
 /* ───────── shell, events, mount ───────── */
 const UP='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>';
-const SHELL=`<header class="pk-top2">
-  <div class="pk-title"><span class="pk-eyebrow">Shipping · Packing intelligence</span><h1>Packing List</h1>
-   <p>Why each boiler ships with the volume and the packages it does — by supplier, by component, crate by crate — and how to bring it down. Upload a packing list (Excel, PDF or a scan) to see it.</p></div>
+const SHELL=`<header class="pk-top2" id="pkHero">
+  <div class="pk-title"><span class="pk-eyebrow">Shipping · Packing lists</span><h1>Packing List</h1>
+   <p>Every boiler's packing list, draft by draft — what changed, what can go together, how many containers it needs.</p></div>
   <div class="pk-hero-actions"><label class="pk-btn pk-primary pk-lg" id="pkUploadBtn" title="Excel, PDF or a scan (PDF / JPG / PNG) · several at once · the file is not stored"><input type="file" id="pkFiles" accept=".xls,.xlsx,.xlsm,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" multiple>${UP}<span>Upload packing list</span></label><small>Excel or PDF · several at once · the file is not stored</small></div>
  </header>
  <div class="pk-ribbon" id="pkRibbon"></div>
+ <div class="pk-listbar" id="pkListBar" hidden></div>
  <p id="pkStatus" class="pk-status" role="status" aria-live="polite"></p>
- <nav class="pk-tabs" role="tablist" aria-label="Packing list pages">
-  <button type="button" role="tab" data-tab="shipments" aria-selected="true">Shipments <span id="pkCountChip" class="pk-chip"></span></button>
-  <button type="button" role="tab" data-tab="analysis" aria-selected="false" disabled>Analysis <span id="pkActiveChip" class="pk-chip"></span></button>
-  <button type="button" role="tab" data-tab="pack" aria-selected="false" disabled>3D packing</button>
-  <button type="button" role="tab" data-tab="combine" aria-selected="false" disabled title="Half-full packages of the open list that can go together">Combine <span id="pkCombChip" class="pk-chip"></span></button>
-  <button type="button" role="tab" data-tab="plan" aria-selected="false" disabled>Plan shipment</button>
-  <button type="button" role="tab" data-tab="compare" aria-selected="false" disabled>Compare <span id="pkCmpChip" class="pk-chip"></span></button>
-  <button type="button" role="tab" data-tab="photos" aria-selected="false" disabled title="Photos of the packages and of the containers / lorries of the open packing list">Photos</button>
-  <button type="button" role="tab" data-tab="standards" aria-selected="false">Standards</button>
+ <div class="pk-navrow" id="pkLibTabs">
+  <nav class="pk-tabs" role="tablist" aria-label="All packing lists">
+   <button type="button" role="tab" data-tab="shipments" aria-selected="true">Shipments <span id="pkCountChip" class="pk-chip"></span></button>
+   <button type="button" role="tab" data-tab="compare" aria-selected="false" disabled title="Tick two or more shipments to compare them">Compare <span id="pkCmpChip" class="pk-chip"></span></button>
+   <button type="button" role="tab" data-tab="standards" aria-selected="false">Standards</button>
+  </nav>
+  <button type="button" class="pk-resume" id="pkResume" data-resume hidden></button>
+ </div>
+ <nav class="pk-tabs pk-listtabs" id="pkListTabs" role="tablist" aria-label="Pages of the open packing list" hidden>
+  <button type="button" role="tab" data-tab="draft" aria-selected="false" title="Which draft this is, what changed since the one before, what to do next">Overview</button>
+  <button type="button" role="tab" data-tab="analysis" aria-selected="false" title="Where the volume comes from, against the earlier shipments">Analysis</button>
+  <button type="button" role="tab" data-tab="photos" aria-selected="false" title="Every package as on the sheet, with its photos">Packages</button>
+  <button type="button" role="tab" data-tab="combine" aria-selected="false" title="Half-full packages that can go together">Combine <span id="pkCombChip" class="pk-chip"></span></button>
+  <button type="button" role="tab" data-tab="load" aria-selected="false" title="How many containers this draft needs, and what can ship later">Containers</button>
+  <button type="button" role="tab" data-tab="pack" aria-selected="false" title="Every package to scale, in 3D">3D view</button>
  </nav>
  ${TABS.map(t=>`<section id="tab-${t}" class="pk-tab" role="tabpanel" ${t==='shipments'?'':'hidden'}></section>`).join('')}
  <div id="pkDrop" class="pk-dropmask" hidden><div>${UP}<b>Drop the packing lists</b><span>Excel or PDF</span></div></div>
  <div id="pkToast" role="status" aria-live="polite"></div>`;
 function onClick(e){
- if(e.target.closest('.pkb')||e.target.closest('.pkp')||e.target.closest('.pkc'))return;   // the 3D packing board, Photos and Combine handle their own events
+ if(e.target.closest('.pkb')||e.target.closest('.pkp')||e.target.closest('.pkc')||e.target.closest('.pkd'))return;   // the 3D packing board, Photos and Combine handle their own events
  const t=e.target.closest('button,[data-goto],tr[data-pkg],tr[data-dx],tr[data-mth]');if(!t||!root.contains(t))return;
  if(t.dataset.gotab&&TABS.includes(t.dataset.gotab)){setTab(t.dataset.gotab);return}   // 1C79: Analysis → Combine
  if(t.dataset.pack3d!==undefined)return open3d(t.dataset.pack3d);
@@ -1100,14 +1226,16 @@ function onClick(e){
  if(t.dataset.dxdir){dxDir=t.dataset.dxdir;return render()}
  if(t.dataset.dxall!==undefined){const D=(ins()||{}).diff;if(D){if(dxOpen.size)dxOpen=new Set();else dxOpen=new Set(D.rows.filter(DXF[dxFilter]||dxMoved).map(r=>r.sec))}return render()}
  if(t.matches('tr[data-pkg]')){if(e.target.closest('button,input,a'))return;openPkg=openPkg===t.dataset.pkg?null:t.dataset.pkg;return render()}
- if(t.dataset.tab!==undefined&&t.closest('.pk-tabs')){if(!t.disabled)setTab(t.dataset.tab);return}
+ if(t.dataset.tab!==undefined&&(t.closest('.pk-tabs')||t.closest('.pk-listbar'))){if(t.disabled)return;
+  if(t.dataset.tab==='compare'){const ids=pickedIds();if(ids.length>=2&&ids.join(',')!==cmpFor)return compare()}
+  setTab(t.dataset.tab);return}
+ if(t.dataset.resume!==undefined){if(cur())setTab(lastListTab&&LIST.includes(lastListTab)?lastListTab:'draft');return}
  if(t.dataset.open)return openSaved(t.dataset.open);
- if(t.dataset.photos)return openSaved(t.dataset.photos).then(()=>{if(cur())setTab('photos')});   // 1C77
  if(t.dataset.del)return del(t.dataset.del,t);
  if(t.id==='pkCompareBtn')return compare();
- if(t.dataset.clearpick!==undefined){pick.clear();return render()}
+ if(t.dataset.clearpick!==undefined){pick.clear();tabState();return render()}
  if(t.dataset.closecmp!==undefined){cmp=null;tabState();return render()}
- if(t.dataset.goto!==undefined){active=+t.dataset.goto;off=new Set();deferred=loadDeferred();tabState();return setTab('analysis')}
+ if(t.dataset.goto!==undefined){active=+t.dataset.goto;off=new Set();deferred=loadDeferred();tabState();return setTab('draft')}
  if(t.dataset.list!==undefined){active=+t.dataset.list;off=new Set();diffKind='all';deferred=loadDeferred();tabState();return render()}
  if(t.dataset.save!==undefined)return save();
  if(t.dataset.saveidx!==undefined)return save(+t.dataset.saveidx);
@@ -1122,6 +1250,9 @@ function onClick(e){
  if(t.dataset.pkgview){pkgView=t.dataset.pkgview;showPkAll=false;return render()}
  if(t.dataset.showall==='diff'){showDiffAll=!showDiffAll;return render()}
  if(t.dataset.kind){diffKind=t.dataset.kind;return render()}
+ if(t.dataset.latertoggle!==undefined){const o=laterOpen==null?(deferred.size>0||!!(goal('target')||goal('pkgs')||goal('tonnes'))):laterOpen;laterOpen=!o;return render()}
+ if(t.dataset.stdview){stdView=t.dataset.stdview;return render()}
+ if(t.dataset.cmpview){cmpView=t.dataset.cmpview;return render()}
  if(t.dataset.plan==='suggest')return suggestPlan();
  if(t.dataset.plan==='clear'){deferred=new Set();saveDeferred();return render()}
  if(t.dataset.plancat!==undefined){const C=((ins()||{}).components||[]).filter(c=>c.cat===t.dataset.plancat);const all=C.every(c=>deferred.has(c.key));C.forEach(c=>all?deferred.delete(c.key):deferred.add(c.key));saveDeferred();return render()}
@@ -1131,14 +1262,15 @@ function onClick(e){
 }
 function onChange(e){
  const t=e.target;
- if(t.closest('.pkb')||t.closest('.pkp'))return;
+ if(t.closest('.pkb')||t.closest('.pkp')||t.closest('.pkd'))return;
  if(t.matches('[data-dxmin]')){dxMin=+t.value||0;return render()}
  if(t.matches('[data-dxsort]')){dxSort=t.value==='size'?'size':'sheet';return render()}
  if(t.type==='file')return readFiles(t.files||[]);
+ if(t.dataset.listsel!==undefined){active=+t.value||0;off=new Set();diffKind='all';deferred=loadDeferred();UPD=null;tabState();render();loadOverview();return}
  if(t.dataset.pin!==undefined)return pin(t.dataset.pin,t.value);
  if(t.id==='pkMthOnly'){mthOnly=t.checked;return render()}
  if(t.dataset.refsel!==undefined)return setRef(t.value);
- if(t.dataset.pick){t.checked?pick.add(t.dataset.pick):pick.delete(t.dataset.pick);return render()}
+ if(t.dataset.pick){t.checked?pick.add(t.dataset.pick):pick.delete(t.dataset.pick);tabState();return render()}
  if(t.dataset.act){const id=+t.dataset.act;t.checked?off.delete(id):off.add(id);return render()}
  if(t.dataset.opt!==undefined){const raw=t.dataset.opt,id=/^\d+$/.test(raw)?+raw:raw;t.checked?off.delete(id):off.add(id);return render()}
  if(t.dataset.later){t.checked?deferred.add(t.dataset.later):deferred.delete(t.dataset.later);saveDeferred();return render()}
