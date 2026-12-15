@@ -343,6 +343,9 @@ html body .lq-app .lq-search input{border:0!important;background:transparent!imp
 .lq-app .lq-mx td{font-variant-numeric:tabular-nums;font-weight:650;background:color-mix(in srgb,var(--c-rose) calc(var(--t,0) * 12%),transparent)}
 .lq-app .lq-mx td.low{background:var(--goodSoft);color:var(--good);font-weight:800}
 .lq-app .lq-mx td.high{color:var(--bad)}
+.lq-app .lq-mx td.odd{background:#fef3c7;color:#92400e;font-weight:800;box-shadow:inset 0 0 0 1px #fcd34d}
+html[data-theme="dark"] .lq-app .lq-mx td.odd{background:rgba(245,158,11,.16);color:#fde68a;box-shadow:inset 0 0 0 1px rgba(245,158,11,.45)}
+.lq-app .lq-mx td.odd button::after{content:"check";display:block;font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:800}
 .lq-app .lq-mx td.none{color:var(--faint);background:transparent}
 .lq-app .lq-mx td button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:1px 4px}
 .lq-app .lq-mx td button:hover{text-decoration:underline}
@@ -395,6 +398,8 @@ html body .lq-app .lq-mx thead th{font-size:12px!important;font-weight:700!impor
 .lq-app .lq-tltoday{z-index:0}
 .lq-app .lq-tlaxis>div i::before{content:"";position:absolute;left:50%;top:16px;width:1px;height:6px;background:var(--line2)}
 html body .lq-app svg.lq-tsvg{fill:currentColor;stroke:none;stroke-width:0}
+html body .lq-app svg.lq-tsvg .lq-todd{fill:#b45309;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+html[data-theme="dark"] body .lq-app svg.lq-tsvg .lq-todd{fill:#fbbf24}
 html:not(#lq1):not(#lq2):not(#lq3) body .lq-app .lq-search input{border:0!important;background:transparent!important;box-shadow:none!important;padding:7px 0!important;min-height:0!important;height:auto!important;outline:0!important;border-radius:0!important}
 
 /* ───────── terms ───────── */
@@ -512,3 +517,61 @@ html[data-theme="dark"] .lq-app .lq-fromfile b{color:var(--accent)}
 .lq-app .lq-tlbar.out.r button{left:100%}
 .lq-app .lq-tlbar.out.l button{right:100%;text-align:right}
 .lq-app .lq-tlrow.soon .lq-tlbar.out button{color:var(--warn)}
+/* 1C79 · "Ending soon" / "Expired" open those quotations; "Ask for new rates" — the message to the haulier */
+.lq-app button.lq-kpi.go{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%;transition:transform .15s,box-shadow .15s}
+.lq-app button.lq-kpi.go:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(15,40,70,.12)}
+.lq-app button.lq-kpi.go:focus-visible{outline:2px solid var(--k);outline-offset:2px}
+.lq-app .lq-askbtn{flex:none;align-self:center;border:1px solid color-mix(in srgb,var(--warn,#b7791f) 45%,var(--line));background:color-mix(in srgb,var(--warn,#b7791f) 10%,var(--panel));
+ color:var(--warn,#b7791f);font:650 12.5px/1 var(--sans,inherit);padding:8px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.lq-app .lq-quote.expired .lq-askbtn{color:var(--bad,#d23c3c);border-color:color-mix(in srgb,var(--bad,#d23c3c) 40%,var(--line));background:color-mix(in srgb,var(--bad,#d23c3c) 8%,var(--panel))}
+.lq-app .lq-askbtn[aria-expanded="true"]{box-shadow:inset 0 0 0 1px currentColor}
+.lq-app .lq-ask{margin:4px 14px 14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2,rgba(127,150,190,.06));display:flex;flex-direction:column;gap:10px}
+.lq-app .lq-askh{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.lq-app .lq-asktx{width:100%;box-sizing:border-box;resize:vertical;font:13.5px/1.5 var(--sans,inherit);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.lq-app .lq-askb{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lq-app .lq-askb a.lq-btn{text-decoration:none}
+.lq-app .lq-askb small{color:var(--muted);margin-left:4px}
+@media (max-width:720px){.lq-app .lq-askbtn{order:3;margin:0 8px 8px auto}.lq-app .lq-ask{margin:4px 8px 10px}.lq-app .lq-askb small{flex-basis:100%;margin:0}}
+/* 1C79 · Compare: the rates side by side as a chart */
+.lq-app .lq-chcard{padding:16px 18px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.lq-app .lq-chh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.lq-app .lq-chh h4{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.lq-app .lq-chh h4 small{font-weight:500;color:var(--muted);font-size:12.5px;margin-left:6px}
+.lq-app .lq-seg.sm button{min-height:28px;padding:4px 11px;font-size:12.5px}
+.lq-app .lq-seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(13,23,38,.08),inset 0 0 0 1px var(--line2)}
+.lq-app .lq-chper{margin:6px 0 0;font:700 11px/1 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lq-app .lq-chsay{margin:0;font-size:13.5px;color:var(--ink2)}
+.lq-app .lq-chsay b{color:var(--ink)}
+.lq-app .lq-chnote{margin:0;font-size:13px;color:var(--muted)}
+.lq-app .lq-chart{width:100%;height:auto;display:block;overflow:visible}
+.lq-app .lq-chart .lq-cg{stroke:var(--line2);stroke-width:1}
+.lq-app .lq-chart .lq-ct{fill:var(--faint);font-size:11px;font-variant-numeric:tabular-nums}
+.lq-app .lq-chart .lq-cl{fill:var(--ink);font-size:12.5px;font-weight:650}
+.lq-app .lq-chart .lq-cls{fill:var(--muted);font-weight:500;font-size:11.5px}
+.lq-app .lq-chart .lq-cv{fill:var(--ink2);font-size:11.5px;font-variant-numeric:tabular-nums}
+.lq-app .lq-chart .lq-cb{cursor:pointer}
+.lq-app .lq-chart .lq-cb rect{transition:opacity .15s}
+.lq-app .lq-chart .lq-cb:hover rect{opacity:.82}
+.lq-app .lq-chart .lq-cb.lo .lq-cv{fill:var(--ink);font-weight:800}
+.lq-app .lq-chart .lq-cb.off rect{opacity:.32}
+.lq-app .lq-chart .lq-cb.off .lq-cv{fill:var(--faint)}
+.lq-app .lq-oddtag{font-style:normal;font-weight:800;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:999px;padding:1px 7px}
+html[data-theme="dark"] .lq-app .lq-oddtag{color:#fde68a;background:rgba(245,158,11,.16);border-color:rgba(245,158,11,.45)}
+.lq-app .lq-chart .lq-codd{fill:#b45309;font-weight:800}
+html[data-theme="dark"] .lq-app .lq-chart .lq-codd{fill:#fbbf24}
+.lq-app .lq-chart .lq-cbrk{stroke:var(--panel,#fff);stroke-width:3;fill:none}
+.lq-app .lq-chart .lq-cin{fill:#fff;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:rgba(13,23,38,.35);stroke-width:2px}
+.lq-app .lq-chodd{border-left:3px solid #f59e0b;padding-left:9px}
+.lq-app .lq-chkey{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink2);align-items:center}
+.lq-app .lq-chkey span{display:inline-flex;align-items:center;gap:6px}
+.lq-app .lq-chkey i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.lq-app .lq-chkey .lq-chunit{margin-left:auto;color:var(--muted);font-size:12px}
+@media (max-width:720px){.lq-app .lq-chcard{padding:12px}.lq-app .lq-chart .lq-cl{font-size:14px}.lq-app .lq-chart .lq-cv,.lq-app .lq-chart .lq-ct{font-size:13px}}
+html body .lq-app svg.lq-chart{width:100%;height:auto;fill:currentColor;stroke:none;stroke-width:0;flex:none}
+html body .lq-app svg.lq-chart text,html body .lq-app svg.lq-chart rect{stroke:none}
+html body .lq-app svg.lq-chart .lq-cg{stroke:var(--line2);stroke-width:1}
+html body .lq-app svg.lq-chart text{font-family:var(--sans,inherit)}
+
+/* 1C79: how the supplier's rate moved since its earlier quotation of the same lorry */
+.lq-app .lq-prev{font-style:normal;font-size:10.5px;font-weight:800;margin-left:4px;vertical-align:1px}
+.lq-app .lq-prev.up{color:var(--bad,#c0392b)}.lq-app .lq-prev.down{color:var(--good,#10935a)}

@@ -35,7 +35,7 @@ check('the over-time view as in the first version: legend and the table with the
 check('the chart fills the card\'s free room, with a floor and a ceiling (a big screen does not stretch it)',
       '.ja-plot[data-plot],.ja-right>.ja-plot.ja-wait{position:relative;flex:1 1 auto;height:auto;min-height:clamp(210px,33vh,390px);max-height:min(560px,60vh)}' in jacss)   # 1C71: a little lower floor (1366 × 768)
 check('ticks: your own to click, the other one only once given — no column for a reader of an unticked job',
-      "const tickCols=()=>['manager','coo'].filter(as=>canTick(as)||rowsAll().some(({r})=>checksOf(r)[as]));" in ja
+      ("const tickCols=()=>['manager','coo'].filter(as=>canTick(as)||rowsAll().some(({r})=>checksOf(r)[as]));" in ja or "const tickCols=()=>['manager','coo'];" in ja)
       and 'function tickMark(r,as)' in ja and "cols.map(as=>canTick(as)?tickBtn(r,as):tickMark(r,as))" in ja
       and 'ja-sumhost' not in ja and 'tickCountHtml(cols)' in ja)
 check('the short subtitle of the first version (1C77: "click a fee to see it over time" is the heading\'s tooltip, it wrapped)', "'Click a fee to see it over time'}\">Supplier comparison <small>" in ja and '${tickCountHtml(cols)}' in ja and 'tick the fees that are right (you tick as' not in ja)

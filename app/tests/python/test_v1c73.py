@@ -42,8 +42,7 @@ check('… this job\'s card on Per km says the fair price', "rows.push(['Fair pr
 
 # ── over time ────────────────────────────────────────────────────────────────────────────────────────────────────
 check('over time: three figures — the lowest of this job (vs the median), the median before, the latest invoice (or quote)',
-      'function timeTiles(mine,other)' in ja and "k:'Median before'" in ja and "k:`Latest ${inv?'invoice':'quote'}`" in ja
-      and "${S.data&&!S.err&&!S.table?timeTiles(mine,other):''}" in ja)
+      'function timeTiles(' not in ja and 'timeTiles(mine,other)' not in ja)   # 1C79: the Over time figures are gone (asked)
 
 # ── the fees by kind ─────────────────────────────────────────────────────────────────────────────────────────────
 import fee_sections

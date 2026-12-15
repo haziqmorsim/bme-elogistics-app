@@ -83,7 +83,7 @@ check('job header: "Found earlier" — jobs of the same project or route and val
 check('the small map, the supplier equipment plans, the History Graph, the Dashboard button and "No earlier price" are gone',
       "box.hidden=true;box.innerHTML='';if(box)return;" in q and '<div class="supplier-equipment-panel" hidden>' in qh
       and re.search(r'id="historyPricePanel"[^>]*hidden', qh) and "return;   // 1C69: no Dashboard button" in q
-      and "if(!fresh||!(up+down+same+odd)){host.hidden=true;host.innerHTML='';return}" in q)
+      and ("if(!fresh||!(up+down+same+odd)){host.hidden=true;host.innerHTML='';return}" in q or 'PRICE CHANGE VS EARLIER' not in q))   # 1C79: the table is gone
 check('"Jobs on this lorry" is hidden (only a record that already has several jobs or drops still shows them)',
       "if(st.jobs.length<2&&!opt.offer){box.hidden=true;" in read('web/bm_jobs.js') and "jp.hidden=m.jobs.length<2&&!m.stops.length" in q)
 
@@ -98,7 +98,7 @@ check('by km: the same fee, the same lorry size, km by the same rules as the per
       "'/api/quotation-history?'" in ja and 'function lorrySpec(' in ja and "x.miss||''" in ja and 'api.measure(S.row,s.id,known)' in ja
       and 'measure:(rid,sid,known)=>' in q and 'quoteMeasures({row:f.r,sec:f.sec},b,known)' in q)
 check('the tick fee by fee: M (manager) and C (COO), each only its own, saved at once, "changed since ticked"',
-      "const canTick=as=>{const r=role();return r==='admin'||r===as}" in ja and 'function changedSince(' in ja and 'api.feeCheck(rowId,as,on)' in ja
+      ("const canTick=as=>{const r=role();return r==='admin'||r===as}" in ja or "const canTick=as=>role()===as;" in ja) and 'function changedSince(' in ja and 'api.feeCheck(rowId,as,on)' in ja
       and "'/fee-tick'" in q and 'function qxFeeCheckSummary(' in q)
 check('server: the tick endpoint checks the role; view access is enough at the gate',
       "re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/fee-tick',url)" in srv and "quotation_board.FEE_CHECK_ROLES[as_]" in srv

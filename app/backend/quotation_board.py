@@ -73,8 +73,10 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
                 raise ValueError('Select a named winning supplier before finalizing')
             rows=[r for sec in payload.get('sections',[]) for r in sec.get('rows',[])]
             if not rows:raise ValueError('Add fee lines before finalization')
-            if any(not _bid_is_complete(r.get('bids',{}).get(supplier_id)) for r in rows):
-                raise ValueError('Selected supplier has missing Rate, QTY, UOM or valid FX on one or more fee lines')
+            # 1C79: a supplier rarely prices every fee of the job — the approval no longer asks for every line; it needs
+            # one priced line of the chosen supplier (a line with a rate, a quantity and a unit) to mean anything
+            if not any(_bid_is_complete(r.get('bids',{}).get(supplier_id)) and not (r.get('bids',{}).get(supplier_id) or {}).get('notApplicable') for r in rows):
+                raise ValueError('The chosen supplier has no priced fee line — enter at least one rate before approving')
             payload['selectedSupplierId']=supplier_id
             payload['finalizedAt']=now
         if newstatus=='Preparing':payload.pop('cooReview',None);payload.pop('reviews',None)   # 1C37/1C52: returned — the next version is reviewed again
@@ -187,6 +189,38 @@ def _parse_quote_rate(raw):
     if currency=='RM':currency='MYR'
     if currency=='US':currency='USD'
     return float(match.group(2).replace(',','')),currency
+
+def covers(doc, supplier_id):
+    """1C79: {row id: [fee names]} — what each inclusive (lump-sum) price of one supplier covers: the contents written on
+    the price itself (bid.includes: THC, B/L fee …) and the fees of this job marked "included in" it, each name once."""
+    out = {}
+    secs = (doc or {}).get('sections') if isinstance(doc, dict) else None
+    rows = [r for sec in (secs if isinstance(secs, list) else []) if isinstance(sec, dict)
+            for r in (sec.get('rows') if isinstance(sec.get('rows'), list) else []) if isinstance(r, dict)]
+    names = {str(r.get('id')): ' '.join(str(r.get('name') or '').split('\n')[0].split())[:120] for r in rows}
+
+    def add(rid, name):
+        name = ' '.join(str(name or '').split())[:80]
+        if not name:
+            return
+        lst = out.setdefault(rid, [])
+        n = name.lower()   # "THC" and "THC charges" are the same fee: named once
+        if not any(n in x.lower() or x.lower() in n for x in lst):
+            lst.append(name)
+    bid = lambda r: (r.get('bids') if isinstance(r.get('bids'), dict) else {}).get(supplier_id)
+    for r in rows:
+        b = bid(r)
+        if isinstance(b, dict) and not b.get('notApplicable'):
+            for x in (b.get('includes') if isinstance(b.get('includes'), list) else [])[:20]:
+                if isinstance(x, str):
+                    add(str(r.get('id')), x)
+    for r in rows:
+        b = bid(r)
+        host = str((b or {}).get('includedIn') or '') if isinstance(b, dict) and b.get('notApplicable') else ''
+        if host and host in names:
+            add(host, names.get(str(r.get('id'))))
+    return {k: v[:20] for k, v in out.items() if v}
+
 
 def _bid_is_complete(b):
     # V164E: a charge the supplier covers inside another inclusive price is complete
@@ -548,7 +582,7 @@ REVIEW_FIELDS=('reviews','cooReview','cooReviewed','cooReviewedAt','cooReviewedB
 # fee was when it was ticked (name, and per supplier its rate, QTY, UOM, Ex rate or N/A), so a fee changed afterwards
 # shows as "changed since ticked". Ticks are not content: they never move the job's revision (an open editor keeps
 # saving without a conflict) and an editor's save can neither add nor remove one (REVIEW_FIELDS).
-FEE_CHECK_ROLES={'manager':('manager','admin'),'coo':('coo','admin')}
+FEE_CHECK_ROLES={'manager':('manager',),'coo':('coo',)}   # 1C79: each only its own tick — nobody ticks for another (an admin neither)
 
 
 def _fee_snap(row,suppliers):

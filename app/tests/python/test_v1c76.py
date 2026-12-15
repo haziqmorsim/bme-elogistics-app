@@ -66,7 +66,7 @@ check('… every supplier\'s table is in the Details card, under the details', "
 # ── the chart ────────────────────────────────────────────────────────────────────────────────────────────────────
 check('two suppliers at the same price on the same day: set a few px apart (one hid the other) — lines, points and diamonds',
       'const D=7,DN=9,lane=new Map(),seat=(x,y,i,dd)=>' in ja and 'const at=q=>q.y+q.off();' in ja and 'const ny=nowY!=null?nowY+nowOff():null;' in ja)
-check('… a tie for the lowest names both suppliers', "now.filter(s=>Math.abs(s.now-low.now)<0.005).map(s=>key(s.color)+esc(s.name)).join(' = ')" in ja)
+check('… (1C79) the figures that named a tie for the lowest are gone — the legend names each supplier', 'function timeTiles(' not in ja)
 check('a band every other month, a soft area under each line (fainter when there are several; the pointed one in full)',
       'class="ja-mband"' in ja and "class=\"ja-area${list.length>1?' many':''}\"" in ja and '.ja-svg .ja-area.many{opacity:.38}' in css and '.ja-svg.focus .ja-area.hl{opacity:1}' in css)
 check('the median before: a dashed line, its tag on the axis like a price tag (the tick under it gives way), in the legend',
@@ -76,7 +76,7 @@ check('no text runs into the next cell: every cell holds its own text (names wra
       'html body .ja .ja-table td,html body .ja .ja-table th{overflow:hidden}' in css and 'html body .ja .ja-table .ja-warn{display:block;' in css
       and 'html body .ja .ja-table tbody th{white-space:normal;overflow-wrap:anywhere}' in css and 'html body .ja .ja-table tbody th{min-width:200px}' in css)
 check('… a figure tile puts its figure first (a narrow tile cuts the name at the end, not the figure)',
-      "sub:`${off!=null?`${offEm(off,'median')} · `:''}" in ja and "sub:`${lastOff!=null?`lowest now ${offEm(lastOff,'')} · `:''}" in ja)
+      'function timeTiles(' not in ja)   # 1C79: those figures are gone
 check('the period in months ("this year" was too close to "12 months"): the Jobs dashboard 1 · 3 · 6 · 12 months · All, Analysis 3M · 6M · 12M · 24M · All',
       "[['1','1 month'],['3','3 months'],['6','6 months'],['12','12 months'],['all','All']]" in read('web/job_dashboard.js') and "['3','3M','The last 3 months']" in ja
       and "{months:+st.range||12}" in read('web/job_dashboard.js') and 'This year' not in read('web/job_dashboard.js'))

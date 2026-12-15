@@ -641,3 +641,8 @@ html body .ja .ja-keyrow .ja-legend{font-size:11.5px}
  html body .ja .ja-detail .ja-stats .ja-pick{display:inline-flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:baseline!important;justify-content:flex-end;gap:0 6px}
  html body .ja .ja-detail .ja-stats .ja-pick small{margin:0!important}
 }
+/* 1C79 · a tick nobody has given yet: a faint ring to see, nothing to click */
+html body .ja .ja-tmark.none{background:transparent!important;border:1.5px dashed currentColor;opacity:.5;box-sizing:border-box;font:600 9.5px/1 inherit}
+html body .ja .ja-tmark.none.manager{color:var(--ja-mgr)!important}html body .ja .ja-tmark.none.coo{color:var(--ja-coo)!important}
+/* 1C79 · an approved job: "Locked" instead of "Edit prices" */
+html body .ja .ja-lockchip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font:650 12px/1 inherit;color:var(--ja-muted);border:1px solid var(--ja-line);background:transparent;white-space:nowrap}

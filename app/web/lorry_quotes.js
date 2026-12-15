@@ -85,7 +85,12 @@ function groups(list){const m=new Map();
   g.items.push(o);g.labels.set(o.vlabel,(g.labels.get(o.vlabel)||0)+1)}
  for(const g of m.values()){g.label=[...g.labels.entries()].sort((a,b)=>b[1]-a[1])[0][0];
   g.items.sort((a,b)=>(b.use-a.use)||(a.rate-b.rate)||String(a.q.supplier).localeCompare(b.q.supplier));
-  const use=g.items.filter(x=>x.use);g.low=use[0]||null;g.high=use.length?use[use.length-1]:null;g.max=Math.max(...g.items.map(x=>x.rate),1)}
+  // 1C79: a rate far out of line with the other suppliers' rates for the same lorry (18500 for 1850, 0.01 …) is marked "check":
+  // never the lowest, never the scale of the bars
+  for(const o of g.items){const ot=g.items.filter(x=>String(x.q.supplier).trim().toUpperCase()!==String(o.q.supplier).trim().toUpperCase()).map(x=>x.rate).sort((a,b)=>a-b);
+   const m=ot.length?(ot.length%2?ot[(ot.length-1)/2]:(ot[ot.length/2-1]+ot[ot.length/2])/2):0;o.odd=m>0&&o.rate>m*5?'high':m>0&&o.rate<m/5?'low':null}
+  const use=g.items.filter(x=>x.use&&!x.odd);g.low=use[0]||null;g.high=use.length?use[use.length-1]:null;
+  const sane=g.items.filter(x=>x.odd!=='high');g.max=Math.max(...(sane.length?sane:g.items).map(x=>x.rate),1)}
  const size=k=>{const p=String(k).split('|');return [p[0],+p[1]||0,+p[2]||0]};
  return [...m.values()].sort((a,b)=>{const x=size(a.vk),y=size(b.vk);return String(x[0]).localeCompare(String(y[0]))||x[1]-y[1]||x[2]-y[2]||a.label.localeCompare(b.label)||a.per.localeCompare(b.per)})}
 
@@ -94,9 +99,10 @@ function kpis(){const qs=S.quotes;const st=qs.map(stateOf);
  const valid=qs.filter((q,i)=>usableState(st[i]));const sup=new Set(valid.map(q=>q.supplier.toUpperCase()));
  const soon=st.filter(x=>x==='soon').length,exp=st.filter(x=>x==='expired').length;
  const lorries=new Set(valid.flatMap(q=>(q.lines||[]).filter(l=>l.rate!=null).map(l=>vehicleKey(l.vehicle).key)));
- const tile=(k,v,sub,cls,ic)=>`<div class="lq-kpi ${cls||''}"><i aria-hidden="true">${ic}</i><div><b>${v}</b><span>${k}</span><small>${sub}</small></div></div>`;
+ // 1C79: "Ending soon" and "Expired" open those quotations (each with "Ask for new rates")
+ const tile=(k,v,sub,cls,ic,go)=>`<${go?`button type="button" data-lq-kgo="${go}" title="Show ${go==='soon'?'the quotations ending soon':'the expired quotations'}"`:'div'} class="lq-kpi ${cls||''}${go?' go':''}"><i aria-hidden="true">${ic}</i><div><b>${v}</b><span>${k}</span><small>${sub}</small></div></${go?'button':'div'}>`;
  return `<div class="lq-kpis">${tile('Suppliers quoting',sup.size,`${valid.length} valid quotation${valid.length===1?'':'s'}`,'',ICON.truck)}${tile('Lorries priced',lorries.size,'with a valid rate','blue',ICON.tag)}
-  ${tile('Ending soon',soon,soon?'within 14 days — ask for new rates':'nothing in the next 14 days',soon?'warn':'calm',ICON.cal)}${tile('Expired',exp,exp?'kept, never the lowest':'nothing expired',exp?'bad':'calm',ICON.clock)}</div>`}
+  ${tile('Ending soon',soon,soon?'within 14 days — ask for new rates':'nothing in the next 14 days',soon?'warn':'calm',ICON.cal,soon?'soon':'')}${tile('Expired',exp,exp?'kept, never the lowest':'nothing expired',exp?'bad':'calm',ICON.clock,exp?'expired':'')}</div>`}
 function toolbar(){
  return `<div class="lq-bar">
   <span class="lq-seg" role="tablist" aria-label="Show">${[['compare','Compare'],['plan','Plan a trip'],['insights','Insights'],['quotes','Quotations']].map(([k,t])=>`<button type="button" role="tab" data-lq-tab="${k}" aria-selected="${S.tab===k}">${t}${k==='quotes'?` <small>${S.quotes.length}</small>`:''}</button>`).join('')}</span>
@@ -111,10 +117,73 @@ function compareHtml(){const all=offers();
  const routeSel=routes.length>1?`<label class="lq-route">Route <select data-lq-route><option value="">Every route (${routes.length})</option>${routes.map(r=>`<option value="${esc(r.rk)}"${r.rk===S.route?' selected':''}>${esc(r.label)} · ${r.n}</option>`).join('')}</select></label>`:'';
  if(!G.length)return `${routeSel?`<div class="lq-subbar">${routeSel}</div>`:''}<section class="lq-card lq-none"><p>${S.q?`No rate matches “${esc(S.q)}”.`:S.show==='valid'?'No valid rate now — every quotation has expired. Show <button type="button" class="lq-link" data-lq-show="all">all, with expired</button>, or ask the suppliers for new rates.':'No rates yet.'}</p></section>`;
  const byRoute=new Map();for(const g of G){if(!byRoute.has(g.rk))byRoute.set(g.rk,{label:g.rlabel,gs:[]});byRoute.get(g.rk).gs.push(g)}
+ const allSups=[...new Set(S.quotes.map(q=>String(q.supplier).trim()))].sort((a,b)=>a.localeCompare(b));   // one colour a supplier, the same on every chart
  const order=[...byRoute.entries()].sort((a,b)=>(a[0].startsWith('* → *')?1:0)-(b[0].startsWith('* → *')?1:0)||b[1].gs.length-a[1].gs.length||a[1].label.localeCompare(b[1].label));
  return `<div class="lq-subbar">${routeSel}<span class="lq-legend"><span><i class="lq-dot ok"></i>Available</span><span><i class="lq-dot mid"></i>Limited</span><span><i class="lq-dot ask"></i>On request</span><span><i class="lq-dot no"></i>Not available</span><span><i class="lq-bar-k low"></i>Lowest that can be used</span></span></div>
   ${order.map(([rk,r])=>`<section class="lq-route-sec"><h3 class="lq-h">${rk.startsWith('* → *')?'<span class="lq-any">Any route</span> <small>the supplier gave no route</small>':`${esc(r.label)}`} <small>${r.gs.length} lorr${r.gs.length===1?'y':'ies'}</small></h3>
+   ${r.gs.some(g=>g.items.length>1)||r.gs.length>1?chartCard(r.gs,allSups):''}
    <div class="lq-grid">${r.gs.map(groupCard).join('')}</div></section>`).join('')}`}
+/* 1C79 · the rates side by side as a chart — route by route, a row a lorry, a bar a supplier (its lowest usable rate),
+   from zero; "per tonne" divides by what the lorry carries, so a 10T and a 20T can be set against each other. Per trip
+   and per day are never on one axis. */
+const CHART_KEY='bm.lq.chart';
+function chartMode(){try{return localStorage.getItem(CHART_KEY)||'trip'}catch(_){return 'trip'}}
+const tonnesOf=g=>{try{const sp=window.BMLorry&&window.BMLorry.parse(g.items[0].l.vehicle);return sp&&sp.tonnes>0&&(sp.kind==='lorry'||sp.kind==='hiab'||!sp.kind)?sp.tonnes:null}catch(_){return null}};
+function niceStep(v){if(!(v>0))return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));for(const m of [1,2,2.5,5,10])if(m*p>=v)return m*p;return 10*p}
+function rateChart(gs,col,per){
+ const mode=chartMode(),perT=mode==='tonne'&&per==='Trip';
+ const rows=gs.map(g=>{const t=tonnesOf(g),val=o=>perT&&!o.perTon?(t?o.rate/t:null):o.rate,by=new Map();
+   for(const o of g.items){if(!o.use&&S.show==='valid')continue;if(val(o)==null)continue;const k=o.q.supplier.trim().toUpperCase();const c=by.get(k);if(!c||(o.use&&!c.use)||(o.use===c.use&&val(o)<val(c)))by.set(k,o)}
+   const bars=[...by.values()].map(o=>({o,v:val(o)})).sort((a,b)=>String(a.o.q.supplier).localeCompare(b.o.q.supplier));
+   return {g,t,bars}}).filter(r=>r.bars.length);
+ if(!rows.length)return perT?'<p class="lq-chnote">None of these lorries says what it carries (10T, 20 ton …) — per tonne needs it.</p>':'';
+ if(!perT&&rows.every(r=>r.bars.length<2))return '';   // 1C79: one supplier a lorry — nothing to put side by side (the card below says it)
+ const sups=[...new Set(rows.flatMap(r=>r.bars.map(b=>b.o.q.supplier.trim())))].sort((a,b)=>a.localeCompare(b));
+ // drawn at the width it is shown (no scaling: the words keep their size), the axis in round steps
+ // a rate far out of line with the other suppliers' rates for the same lorry (a typing slip: 18500 for 1850, 0.01 …) is
+ // marked "check" and does not set the scale — one slip would otherwise flatten every other bar
+ for(const r of rows)for(const b of r.bars){const o=r.bars.filter(x=>x!==b).map(x=>x.v).sort((a,c)=>a-c);if(!o.length)continue;
+  const m=o.length%2?o[(o.length-1)/2]:(o[o.length/2-1]+o[o.length/2])/2;b.odd=m>0&&(b.v>m*5?'high':b.v<m/5?'low':null)}
+ const ok=rows.flatMap(r=>r.bars.filter(b=>b.odd!=='high').map(b=>b.v)),top=Math.max(...(ok.length?ok:rows.flatMap(r=>r.bars.map(b=>b.v)))),step=niceStep(top/4),max=Math.ceil(top/step)*step||1;
+ const W=Math.max(300,Math.min(1400,((S.host&&S.host.clientWidth)||900)-(innerWidth<=720?40:76))),LW=Math.round(Math.min(170,W*.3)),RW=78,BW=W-LW-RW,bh=13,gap=3,pad=12;
+ let y=8;const parts=[];
+ for(const r of rows){const use=r.bars.filter(b=>b.o.use&&!b.odd),lo=use.length?Math.min(...use.map(b=>b.v)):null;const h=r.bars.length*(bh+gap)-gap;   // a rate marked "check" is never called the lowest
+  const lab=r.g.label.length>Math.floor(LW/7.5)?r.g.label.slice(0,Math.floor(LW/7.5)-1)+'…':r.g.label;
+  parts.push(`<text class="lq-cl" x="${LW-10}" y="${(y+h/2+4).toFixed(1)}" text-anchor="end"><title>${esc(r.g.label)}</title>${esc(lab)}</text>`);
+  r.bars.forEach((b,i)=>{const yy=y+i*(bh+gap),cut=b.v>max*1.0001,w=cut?BW:Math.max(2,b.v/max*BW),isLo=b.o.use&&!b.odd&&lo!=null&&Math.abs(b.v-lo)<0.005&&use.length>1;
+   const c=col.get(b.o.q.supplier.trim().toUpperCase())||'#888';const val=perT?`${money(b.v)}`:money(b.v);
+   const tip=`${b.o.q.supplier} · ${r.g.label}: RM ${money(b.o.rate)} per ${String(b.o.per).toLowerCase()}${perT&&r.t&&!b.o.perTon?` = RM ${money(b.v)} a tonne (${r.t} t)`:''}${!b.o.use?' · '+(b.o.st==='expired'?'expired':b.o.l.availability):''}${isLo?' · the lowest':''}${b.odd?` · far ${b.odd==='high'?'above':'below'} the other rates for this lorry — check the quotation`:''}`;
+   const brk=cut?`<path class="lq-cbrk" d="M${(LW+BW-22).toFixed(1)} ${yy+bh+1} l5 ${-bh-2} M${(LW+BW-16).toFixed(1)} ${yy+bh+1} l5 ${-bh-2}"/>`:'';
+   const lbl=cut?`<text class="lq-cv lq-codd" x="${(LW+BW+6).toFixed(1)}" y="${yy+bh-3}">check</text><text class="lq-cin" x="${(LW+BW-30).toFixed(1)}" y="${yy+bh-3}" text-anchor="end">${val}</text>`
+     :`<text class="lq-cv" x="${(LW+w+6).toFixed(1)}" y="${yy+bh-3}">${val}${isLo?' lowest':''}${b.odd?'<tspan class="lq-codd"> check</tspan>':''}</text>`;
+   parts.push(`<g class="lq-cb${b.o.use?'':' off'}${isLo?' lo':''}${b.odd?' odd':''}" data-lq-open="${esc(b.o.q.id)}" data-line="${esc(b.o.l.id)}"><title>${esc(tip)}</title><rect x="${LW}" y="${yy}" width="${w.toFixed(1)}" height="${bh}" rx="4" fill="${c}"/>${brk}${lbl}</g>`)});
+  y+=h+pad}
+ const H=y+16,ticks=[];for(let v=0;v<=max+1e-9;v+=step)ticks.push(v);
+ const axis=ticks.map(v=>{const x=LW+v/max*BW;return `<line class="lq-cg" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="2" y2="${H-18}"/><text class="lq-ct" x="${x.toFixed(1)}" y="${H-4}" text-anchor="middle">${v>=1000?(v/1000).toLocaleString('en-MY',{maximumFractionDigits:2})+'k':v.toLocaleString('en-MY',{maximumFractionDigits:1})}</text>`}).join('');
+ // one sentence: the cheapest per tonne, against the dearest size
+ let say='';if(perT){const best=rows.flatMap(r=>r.bars.filter(b=>b.o.use&&!b.odd).map(b=>({r,b}))).sort((a,b)=>a.b.v-b.b.v);const first=best[0],worst=best.filter(x=>x.r.g!==first?.r.g).pop();
+  if(first)say=`<p class="lq-chsay">Cheapest a tonne: <b>${esc(first.r.g.label)}</b> from ${esc(first.b.o.q.supplier)} — RM ${money(first.b.v)} a tonne${worst?`; a ${esc(worst.r.g.label)} costs up to RM ${money(worst.b.v)} a tonne`:''}.</p>`}
+ else{const lows=rows.map(r=>({r,b:r.bars.filter(b=>b.o.use&&!b.odd).sort((a,b)=>a.v-b.v)[0]})).filter(x=>x.b&&x.r.bars.filter(b=>b.o.use&&!b.odd).length>1);
+  if(lows.length&&lows.length<=4)say=`<p class="lq-chsay">Lowest: ${lows.map(x=>`<b>${esc(x.b.o.q.supplier)}</b> for the ${esc(x.r.g.label)}`).join(', ')}.</p>`;
+  else if(lows.length){const cnt=new Map();for(const x of lows){const k=x.b.o.q.supplier.trim();cnt.set(k,(cnt.get(k)||0)+1)}
+   say=`<p class="lq-chsay">Lowest most often: ${[...cnt.entries()].sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<b>${esc(k)}</b> ${n}×`).join(' · ')} (of ${lows.length} lorries with more than one rate).</p>`}}
+ const odd=rows.flatMap(r=>r.bars.filter(b=>b.odd).map(b=>({r,b})));
+ if(odd.length)say=`<p class="lq-chsay lq-chodd"><b>Check:</b> ${odd.slice(0,3).map(x=>`RM ${money(x.b.o.rate)} per ${esc(String(x.b.o.per).toLowerCase())} for the ${esc(x.r.g.label)} from ${esc(x.b.o.q.supplier)} is far ${x.b.odd==='high'?'above':'below'} the other rates`).join('; ')}${odd.length>3?` (and ${odd.length-3} more)`:''} — a typing slip? Open it to correct.</p>`+say;
+ return `${say}<svg class="lq-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Rates ${perT?'per tonne':'per '+per.toLowerCase()}, lorry by lorry, supplier by supplier">${axis}${parts.join('')}</svg>
+  <div class="lq-chkey">${sups.map(n=>`<span><i style="background:${col.get(n.toUpperCase())||'#888'}"></i>${esc(n)}</span>`).join('')}<span class="lq-chunit">RM ${perT?'a tonne':'per '+per.toLowerCase()}${S.show==='all'?' · faded: expired or not available':''}</span></div>`}
+function chartCard(gs,allSups){
+ const col=supColors(allSups);const byPer=new Map();for(const g of gs){if(!byPer.has(g.per))byPer.set(g.per,[]);byPer.get(g.per).push(g)}
+ const mode=chartMode(),hasT=gs.some(g=>g.per==='Trip'&&tonnesOf(g));
+ // per tonne: a rate quoted per ton sits beside the trip rates of the same lorry worked out per tonne — one comparison
+ if(mode==='tonne'&&hasT&&byPer.has('Ton')){const m=byPer.get('Trip').map(g=>({...g,items:[...g.items]}));
+  for(const g of byPer.get('Ton')){const its=g.items.map(o=>({...o,perTon:true}));const k=m.find(x=>String(x.label).toUpperCase()===String(g.label).toUpperCase());
+   if(k)k.items.push(...its);else m.push({...g,items:its})}
+  byPer.set('Trip',m);byPer.delete('Ton')}
+ const parts=[...byPer.entries()].sort((a,b)=>PER.indexOf(a[0])-PER.indexOf(b[0])).map(([per,list])=>[per,rateChart(list,col,per)]).filter(x=>x[1]);
+ if(!parts.length)return '';
+ return `<section class="lq-card lq-chcard"><div class="lq-chh"><h4>Rates side by side <small>each supplier's lowest usable rate · click a bar to open its quotation</small></h4>
+   ${hasT?`<span class="lq-seg sm" role="group" aria-label="Show"><button type="button" data-lq-chart="trip" aria-pressed="${mode!=='tonne'}">Per trip</button><button type="button" data-lq-chart="tonne" aria-pressed="${mode==='tonne'}" title="The rate divided by what the lorry carries">Per tonne</button></span>`:''}</div>
+  ${parts.map(([per,h])=>`${parts.length>1?`<h5 class="lq-chper">Per ${esc(per.toLowerCase())}</h5>`:''}${h}`).join('')}</section>`}
 function groupCard(g){const n=g.items.length,low=g.low,hi=g.high;
  const spread=low&&hi&&hi!==low?Math.round((hi.rate/low.rate-1)*100):null;
  const sup=new Set(g.items.map(x=>x.q.supplier.toUpperCase())).size;
@@ -122,14 +191,40 @@ function groupCard(g){const n=g.items.length,low=g.low,hi=g.high;
   <header><span class="lq-vic">${ICON.truck}</span><div><b>${esc(g.label)}</b><small>per ${esc(g.per.toLowerCase())} · ${sup} supplier${sup===1?'':'s'}${n>sup?` · ${n} rates`:''}</small></div>
    ${low?`<span class="lq-best" title="The lowest rate that can be used now: ${esc(low.q.supplier)}"><small>Lowest</small><b>RM ${money(low.rate)}</b>${spread?`<small class="lq-spread" title="The highest usable rate is ${spread}% above the lowest">highest +${spread}%</small>`:''}</span>`:'<span class="lq-best none"><small>No usable rate</small></span>'}</header>
   <ol class="lq-offers">${g.items.map(o=>offerRow(o,g)).join('')}</ol></article>`}
-function offerRow(o,g){const isLow=g.low===o;const w=Math.max(4,Math.round(o.rate/g.max*100));const av=o.l.availability||'Available';
- const diff=g.low&&!isLow&&o.use?Math.round((o.rate/g.low.rate-1)*100):null;
+/* 1C79 · the same supplier's earlier rate for the same lorry, route and unit (an older quotation): how this rate moved */
+let PREV={src:null,m:null};
+function prevOf(o){
+ if(PREV.src!==S.quotes){const m=new Map();for(const q of S.quotes){const d=q.quoteDate||q.validFrom||String(q.createdAt||'').slice(0,10);if(!d)continue;
+   for(const l of q.lines||[]){if(l.rate==null)continue;const k=[String(q.supplier).trim().toUpperCase(),routeKey(l.from,l.to),vehicleKey(l.vehicle).key,l.per||'Trip'].join('#');
+    (m.get(k)||m.set(k,[]).get(k)).push({q,d,rate:+l.rate})}}
+  for(const a of m.values())a.sort((x,y)=>x.d.localeCompare(y.d));PREV={src:S.quotes,m}}
+ const d=o.q.quoteDate||o.q.validFrom||String(o.q.createdAt||'').slice(0,10);if(!d)return null;
+ const a=PREV.m.get([String(o.q.supplier).trim().toUpperCase(),o.rk,o.vk,o.per].join('#'))||[];
+ const e=a.filter(x=>x.q.id!==o.q.id&&x.d<d).pop();return e&&e.rate>0&&Math.abs(o.rate/e.rate-1)>=0.005?e:null}
+function offerRow(o,g){const isLow=g.low===o;const w=Math.min(100,Math.max(4,Math.round(o.rate/g.max*100)));const av=o.l.availability||'Available';
+ const diff=g.low&&!isLow&&o.use&&!o.odd?Math.round((o.rate/g.low.rate-1)*100):null;
  return `<li class="lq-offer${isLow?' low':''}${o.use?'':' off'}${o.st==='expired'?' exp':''}"><button type="button" data-lq-open="${esc(o.q.id)}" data-line="${esc(o.l.id)}" title="${esc(o.q.supplier)}${o.q.ref?' · ref '+o.q.ref:''} — open the quotation">
   <span class="lq-o-sup"><b>${esc(o.q.supplier)}</b><small>${o.written&&o.written.toUpperCase()!==String(g.label).toUpperCase()?`“${esc(o.written)}” · `:''}${o.st==='expired'?`<em class="bad">expired ${esc(dlabel(o.q.validUntil))}</em>`:o.st==='soon'?`<em class="warn">until ${esc(dlabel(o.q.validUntil))}</em>`:o.st==='future'?`<em class="ind">from ${esc(dlabel(o.q.validFrom))}</em>`:`until ${esc(dlabel(o.q.validUntil))}`}${o.l.note?` · ${esc(o.l.note)}`:''}${o.q.terms&&o.q.terms.toll==='At cost'?' · <em class="warn">+ toll</em>':''}</small></span>
   <span class="lq-o-bar" aria-hidden="true"><i style="width:${w}%"></i></span>
-  <span class="lq-o-rate"><b>RM ${money(o.rate)}</b><small>${isLow?'<em class="lq-lowtag">Lowest</em>':diff!=null?`+${diff}%`:''}</small></span>
+  <span class="lq-o-rate"><b>RM ${money(o.rate)}</b><small>${o.odd?`<em class="lq-oddtag" title="Far ${o.odd==='high'?'above':'below'} the other rates for this lorry — a typing slip? Open the quotation to correct it">Check</em>`:isLow?'<em class="lq-lowtag">Lowest</em>':diff!=null?`+${diff}%`:''}${(()=>{const e=o.odd?null:prevOf(o);if(!e)return '';const ch=o.rate/e.rate-1;
+    return ` <em class="lq-prev ${ch>0?'up':'down'}" title="${esc(o.q.supplier)} quoted RM ${money(e.rate)} on ${esc(dlabel(e.d))}${e.q.ref?' ('+esc(e.q.ref)+')':''}">${ch>0?'▲':'▼'}${Math.abs(Math.round(ch*100))||'<1'}% since ${MON[+e.d.slice(5,7)-1]||''}${e.d.slice(0,4)!==String(S.today||'').slice(0,4)?" '"+e.d.slice(2,4):''}</em>`})()}</small></span>
   <span class="lq-o-av" title="${esc(av)}${o.l.units!=null?` · ${o.l.units} lorr${o.l.units===1?'y':'ies'}`:''}${o.l.availNote?' — '+esc(o.l.availNote):''}"><i class="lq-dot ${AV_CLS[av]||'ok'}"></i><span>${o.l.units!=null?`<b>${o.l.units}</b> lorr${o.l.units===1?'y':'ies'} · `:''}${esc(o.l.availNote||av)}</span></span></button></li>`}
 
+/* 1C79 · a rate that is ending (or has ended): the message asking the haulier for new rates, ready to send by WhatsApp,
+   e-mail or to copy — every lorry and route of the quotation with today's rate, and what the new quotation should say */
+function renewedBy(q){return S.quotes.some(x=>x.id!==q.id&&String(x.supplier).trim().toUpperCase()===String(q.supplier).trim().toUpperCase()&&String(x.validUntil||'')>String(q.validUntil||'')&&stateOf(x)!=='expired')}
+const askable=q=>{const st=stateOf(q);return (st==='soon'||st==='expired')&&!renewedBy(q)};
+function askText(q){const st=stateOf(q),L=(q.lines||[]).filter(l=>l.vehicle);
+ return [`Hi${q.contact?' '+q.contact:''},`,'',
+  `Our lorry rates from ${q.supplier}${q.ref?` (quotation ${q.ref})`:''} ${st==='expired'?'ended':'are valid until'} ${dlabel(q.validUntil)}. Could you send us your updated rates for:`,
+  ...L.map(l=>`- ${l.vehicle}${l.from||l.to?`, ${routeLabel(l.from,l.to)}`:''}${l.rate!=null?` (now RM ${money(l.rate)} / ${String(l.per||'trip').toLowerCase()})`:''}`),'',
+  'Please include the validity date, toll and waiting charges, payment terms and how many lorries of each you can give.','','Thank you.','BoilerMech Logistics'].join('\n')}
+function askHtml(q){const t=askText(q),ph=String(q.phone||'').replace(/[^\d]/g,'').replace(/^0/,'60');
+ return `<div class="lq-ask" role="group" aria-label="Ask ${esc(q.supplier)} for new rates"><div class="lq-askh"><b>Ask ${esc(q.supplier)} for new rates</b><button type="button" class="lq-link" data-lq-ask="${esc(q.id)}">Close</button></div>
+  <textarea class="lq-asktx" rows="${Math.min(14,8+(q.lines||[]).length)}" data-lq-asktx="${esc(q.id)}" aria-label="The message">${esc(t)}</textarea>
+  <div class="lq-askb">${ph.length>=9?`<a class="lq-btn lq-primary" href="https://wa.me/${esc(ph)}?text=${encodeURIComponent(t)}" target="_blank" rel="noopener" data-lq-wa="${esc(q.id)}">WhatsApp ${esc(q.phone)}</a>`:''}
+   <a class="lq-btn" href="mailto:?subject=${encodeURIComponent('Updated lorry rates — '+q.supplier)}&body=${encodeURIComponent(t)}" data-lq-mail="${esc(q.id)}">E-mail</a>
+   <button type="button" class="lq-btn" data-lq-copy="${esc(q.id)}">Copy</button><small>Change the words as you like before sending.</small></div></div>`}
 function quotesHtml(){if(!S.quotes.length)return emptyHtml();
  const rank={soon:0,valid:1,future:2,expired:3};
  const list=S.quotes.filter(q=>(S.show==='all'||usableState(stateOf(q)))&&matchQ(q)).sort((a,b)=>rank[stateOf(a)]-rank[stateOf(b)]||String(a.supplier).localeCompare(b.supplier)||String(b.validUntil).localeCompare(a.validUntil));
@@ -141,7 +236,9 @@ function quoteCard(q){const ed=canEdit();const open=S.open.has(q.id);const st=st
    <span class="lq-qic">${esc(String(q.supplier).trim().slice(0,2).toUpperCase())}</span>
    <span class="lq-qt"><b>${esc(q.supplier)}</b><small>${[q.ref?'Ref '+esc(q.ref):'',q.quoteDate?'Quoted '+esc(dlabel(q.quoteDate)):'',`${priced.length} rate${priced.length===1?'':'s'}`].filter(Boolean).join(' · ')}</small></span>
    ${validityPill(q)}<svg class="lq-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+   ${askable(q)?`<button type="button" class="lq-askbtn" data-lq-ask="${esc(q.id)}" aria-expanded="${S.ask===q.id}">Ask for new rates</button>`:''}
    ${ed?`<span class="lq-qacts"><button type="button" class="lq-ibtn" data-lq-edit="${esc(q.id)}" title="Edit" aria-label="Edit ${esc(q.supplier)}">${ICON.pen}</button><button type="button" class="lq-ibtn" data-lq-renew="${esc(q.id)}" title="Renew — the same rates with a new validity (a new quotation; this one stays as it was)" aria-label="Renew ${esc(q.supplier)}">${ICON.renew}</button><button type="button" class="lq-ibtn lq-del" data-lq-del="${esc(q.id)}" title="Delete" aria-label="Delete ${esc(q.supplier)}">${ICON.bin}</button></span>`:''}</header>
+  ${S.ask===q.id&&askable(q)?askHtml(q):''}
   ${open?`<div class="lq-qbody"><div class="lq-tablewrap"><table class="lq-table"><thead><tr><th>Lorry</th><th>Route</th><th class="r">Rate (RM)</th><th>Per</th><th class="r">Lorries</th><th>Availability</th><th>Note</th></tr></thead><tbody>
     ${(q.lines||[]).map(l=>`<tr class="${S.flash===q.id+':'+l.id?'flash':''}"><td><b>${esc(l.vehicle)}</b></td><td>${esc(routeLabel(l.from,l.to))}</td><td class="r num">${l.rate!=null?money(l.rate):'—'}</td><td>${esc(l.per)}</td><td class="r num">${l.units!=null?l.units:'—'}</td>
      <td><span class="lq-av"><i class="lq-dot ${AV_CLS[l.availability]||'ok'}"></i>${esc(l.availability)}${l.availNote?` <small>${esc(l.availNote)}</small>`:''}</span></td><td>${esc(l.note||'')}</td></tr>`).join('')}</tbody></table></div>
@@ -174,6 +271,10 @@ function planModel(){const P=S.plan;const d=P.date||S.today;const W=+String(P.t)
    const vk=vehicleKey(l.vehicle);const sp=window.BMLorry?window.BMLorry.parse(l.vehicle):null;
    const x={q,l,okDate,exact:!!(lf||lt),rate:+l.rate,vk:vk.key,name:vk.name,t:sp&&sp.tonnes!=null?+sp.tonnes:null,ok:okDate&&l.availability!=='Not available'};
    const k=q.supplier.toUpperCase();(by.get(k)||by.set(k,{name:q.supplier,lines:[]}).get(k)).lines.push(x)}}
+ // 1C79: a rate far out of line with the other suppliers' rates for the same lorry is marked "check" and never called the cheapest
+ const rv=new Map();for(const s of by.values())for(const x of s.lines)if(x.ok){const a=rv.get(x.vk)||[];a.push({k:s.name.toUpperCase(),r:x.rate});rv.set(x.vk,a)}
+ for(const s of by.values())for(const x of s.lines){const ot=(rv.get(x.vk)||[]).filter(o=>o.k!==s.name.toUpperCase()).map(o=>o.r).sort((a,b)=>a-b);
+  const m=ot.length?(ot.length%2?ot[(ot.length-1)/2]:(ot[ot.length/2-1]+ot[ot.length/2])/2):0;x.odd=m>0&&(x.rate>m*5||x.rate<m/5)}
  const rows=[];
  for(const s of by.values()){
   // a rate for this exact route beats one the supplier gave for any route
@@ -185,17 +286,17 @@ function planModel(){const P=S.plan;const d=P.date||S.today;const W=+String(P.t)
    for(const B of Z){cands.push(opt([{x:B,n:Math.ceil(W/B.t-1e-9)}]));const nB=Math.floor(W/B.t+1e-9),rem=W-nB*B.t;
     if(nB>0&&rem>1e-9)for(const Sm of Z)if(Sm.t<B.t)cands.push(opt([{x:B,n:nB},{x:Sm,n:Math.ceil(rem/Sm.t-1e-9)}]))}
    best=cands.sort((a,b)=>a.total-b.total||a.lorries-b.lorries)[0]||null}
-  if(best){const q0=best.parts[0].x.q;rows.push({name:s.name,...best,q:q0,anyRoute:best.parts.some(p=>!p.x.exact),avail:best.parts.map(p=>p.x.l.availability),terms:q0.terms||{},use:true});continue}
+  if(best){const q0=best.parts[0].x.q;rows.push({name:s.name,...best,q:q0,anyRoute:best.parts.some(p=>!p.x.exact),avail:best.parts.map(p=>p.x.l.availability),terms:q0.terms||{},use:true,odd:best.parts.some(p=>p.x.odd)});continue}
   // why this supplier cannot do it
   const want=P.vk?L.filter(x=>x.vk===P.vk):L.filter(x=>x.t>0);if(!want.length||(!P.vk&&!W))continue;
   const w0=want[0];const why=!w0.okDate?(w0.q.validUntil<d?`its rate ended ${dlabel(w0.q.validUntil)}`:`its rate starts ${dlabel(w0.q.validFrom)}`):w0.l.availability==='Not available'?`no lorry${w0.l.availNote?' — '+w0.l.availNote:''}`:'';
   rows.push({name:s.name,parts:[{x:w0,n:P.vk?N:1}],total:null,q:w0.q,why,use:false})}
- rows.sort((a,b)=>(b.use-a.use)||((a.total??1e12)-(b.total??1e12))||a.name.localeCompare(b.name));
+ rows.sort((a,b)=>(b.use-a.use)||(!!a.odd-!!b.odd)||((a.total??1e12)-(b.total??1e12))||a.name.localeCompare(b.name));
  return {rows,W,N,d,fr,to}}
 function planHtml(){if(!S.quotes.length)return emptyHtml();
  const P=S.plan;const LS=planLorries();if(P.vk&&!LS.some(x=>x.key===P.vk))P.vk='';
  const places=[...new Set(S.quotes.flatMap(q=>(q.lines||[]).flatMap(l=>[l.from,l.to])).filter(Boolean))].sort();
- const M=planModel();const use=M.rows.filter(r=>r.use),off=M.rows.filter(r=>!r.use);const lo=use[0];const max=Math.max(...use.map(r=>r.total),1);
+ const M=planModel();const use=M.rows.filter(r=>r.use),off=M.rows.filter(r=>!r.use);const fair=use.filter(r=>!r.odd),lo=fair[0];const max=Math.max(...(fair.length?fair:use).map(r=>r.total),1);
  const ask=!P.vk&&!M.W;
  const what=P.vk?`${M.N} × ${esc((LS.find(x=>x.key===P.vk)||{}).name||'lorry')}`:M.W?`${String(P.t).replace(/\.0+$/,'')} t of cargo`:'';
  return `<section class="lq-card lq-plan">
@@ -211,7 +312,7 @@ function planHtml(){if(!S.quotes.length)return emptyHtml();
   </div>
   ${ask?`<p class="lq-plan-ask">Choose a lorry, or type the cargo weight — the cheapest lorries for it are worked out for each supplier (for 18 t: one 20T, or two 10T, whichever costs less).</p>`
   :!M.rows.length?`<p class="lq-plan-ask">No supplier has a rate for ${esc(what)}${M.fr||M.to?` from ${esc(P.from||'anywhere')} to ${esc(P.to||'anywhere')}`:''}. Try <b>Any place</b>, another lorry, or ask the suppliers for a quotation.</p>`
-  :`<p class="lq-plan-sum">${use.length?`<b>${use.length} supplier${use.length===1?'':'s'}</b> can carry ${esc(what)}${M.fr||M.to?` from <b>${esc(P.from||'anywhere')}</b> to <b>${esc(P.to||'anywhere')}</b>`:''} on <b>${esc(dlabel(M.d))}</b>.${lo&&use[1]?` <b>${esc(lo.name)}</b> is the cheapest — RM ${money(use[1].total-lo.total)} less than ${esc(use[1].name)}.`:''}`:'No supplier can do it on that date.'}</p>
+  :`<p class="lq-plan-sum">${use.length?`<b>${use.length} supplier${use.length===1?'':'s'}</b> can carry ${esc(what)}${M.fr||M.to?` from <b>${esc(P.from||'anywhere')}</b> to <b>${esc(P.to||'anywhere')}</b>`:''} on <b>${esc(dlabel(M.d))}</b>.${lo&&fair[1]?` <b>${esc(lo.name)}</b> is the cheapest — RM ${money(fair[1].total-lo.total)} less than ${esc(fair[1].name)}.`:''}${use.length>fair.length?` <span class="lq-oddtag">Check</span> ${use.filter(r=>r.odd).map(r=>esc(r.name)).join(', ')}: a rate far out of line with the others — a typing slip?`:''}`:'No supplier can do it on that date.'}</p>
    <ol class="lq-prank">${use.map((r,i)=>planRow(r,i,lo,max)).join('')}</ol>
    ${off.length?`<details class="lq-poff"><summary>${off.length} cannot be used for this trip</summary><ul>${off.map(r=>`<li><b>${esc(r.name)}</b> — ${esc(r.parts[0].x.name)}: ${esc(r.why)} <button type="button" class="lq-link" data-lq-open="${esc(r.q.id)}" data-line="${esc(r.parts[0].x.l.id)}">open</button></li>`).join('')}</ul></details>`:''}`}
  </section>`}
@@ -220,18 +321,20 @@ function planRow(r,i,lo,max){const best=r===lo;const tw=termsWords(r.terms);cons
  const per=r.lorries>0?r.total/r.lorries:null;const pt=S.plan.vk?null:(+String(S.plan.t).replace(',','.')||0);
  return `<li class="${best?'best':''}">
   <span class="lq-rank">${i+1}</span>
-  <div class="lq-p-who"><b>${esc(r.name)}${best?' <em class="lq-lowtag">Cheapest</em>':''}</b>
+  <div class="lq-p-who"><b>${esc(r.name)}${best?' <em class="lq-lowtag">Cheapest</em>':r.odd?' <em class="lq-oddtag" title="A rate far out of line with the other suppliers\' rates for this lorry — open the quotation to check it">Check</em>':''}</b>
    <small>${r.parts.map(p=>`${p.n} × ${esc(p.x.name)} <span class="lq-muted">(RM ${money(p.x.rate)})</span>${p.x.l.units!=null&&p.n>p.x.l.units?` <em class="warn">they have ${p.x.l.units}</em>`:''}`).join(' + ')}${r.anyRoute?' · <em class="ind">any-route rate</em>':''}</small>
    <small>${left<=14?`<em class="warn">valid until ${esc(dlabel(r.q.validUntil))}</em>`:`valid until ${esc(dlabel(r.q.validUntil))}`}${av.length?` · <em class="warn">${esc(av.join(', ').toLowerCase())}</em>`:''}${tw.length?' · '+tw.map(esc).join(' · '):''}</small></div>
-  <div class="lq-p-bar" aria-hidden="true"><i style="width:${Math.max(4,Math.round(r.total/max*100))}%"></i></div>
-  <div class="lq-p-tot"><b>RM ${money(r.total)}</b><small>${best?'the lowest':`+RM ${money(r.total-lo.total)} · ${pct(r.total/lo.total-1)}`}${pt?` · RM ${money(r.total/pt)}/t`:''}</small></div>
+  <div class="lq-p-bar" aria-hidden="true"><i style="width:${Math.min(100,Math.max(4,Math.round(r.total/max*100)))}%"></i></div>
+  <div class="lq-p-tot"><b>RM ${money(r.total)}</b><small>${best?'the lowest':lo&&!r.odd?`+RM ${money(r.total-lo.total)} · ${pct(r.total/lo.total-1)}`:''}${pt?`${best||(lo&&!r.odd)?' · ':''}RM ${money(r.total/pt)}/t`:''}</small></div>
   <div class="lq-p-act">${ph?`<a class="lq-ibtn" href="tel:${esc(ph)}" title="Call ${esc(r.q.contact||r.name)} — ${esc(r.q.phone)}" aria-label="Call ${esc(r.name)}">${ICON.phone}</a>`:''}<button type="button" class="lq-ibtn" data-lq-open="${esc(r.q.id)}" data-line="${esc(r.parts[0].x.l.id)}" title="Open the quotation" aria-label="Open the quotation of ${esc(r.name)}">${ICON.pen}</button></div>
  </li>`}
 
 /* ───────── Insights: which supplier for which lorry, how far apart, how long the rates last, how they moved ───────── */
 const PAL={light:['#2f6fed','#e8590c','#0b9e86','#8b5cf6','#d6336c','#0891b2','#a16207','#64748b'],dark:['#6c9bff','#ff8a4c','#2ee6c5','#b794ff','#ff7d9c','#5ccbf5','#f5b84b','#9aa7bd']};
 const darkUi=()=>document.documentElement.dataset.theme==='dark';
-function supColors(names){const pal=PAL[darkUi()?'dark':'light'];const m=new Map();names.forEach((n,i)=>m.set(n.toUpperCase(),pal[i%pal.length]));return m}
+// 1C79: a supplier keeps its colour everywhere (Compare, Insights): by its place among all suppliers, A to Z
+function supColors(names){const pal=PAL[darkUi()?'dark':'light'];const all=[...new Set([...S.quotes.map(q=>String(q.supplier).trim().toUpperCase()),...names.map(n=>String(n).trim().toUpperCase())])].sort();
+ const m=new Map();for(const n of names){const k=String(n).trim().toUpperCase();m.set(k,pal[all.indexOf(k)%pal.length])}return m}
 const median=a=>{const s=[...a].sort((x,y)=>x-y);const n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):null};
 const pct=v=>{const r=Math.round(v*100);return r===0?'±0%':(r>0?'+':'−')+Math.abs(r)+'%'};
 function insightModel(){
@@ -241,7 +344,7 @@ function insightModel(){
  const sup=new Map();const key=n=>String(n).toUpperCase();
  for(const g of G){const use=g.items.filter(x=>x.use);const med=median(use.map(x=>x.rate));
   for(const o of use){const k=key(o.q.supplier);const s=sup.get(k)||{name:o.q.supplier,lorries:0,wins:0,offs:[],avail:0,lines:0,ends:o.q.validUntil,quotes:new Set()};
-   s.lorries++;s.lines++;if(o.l.availability==='Available')s.avail++;if(g.low===o)s.wins++;if(use.length>1&&med)s.offs.push(o.rate/med-1);
+   s.lorries++;s.lines++;if(o.l.availability==='Available')s.avail++;if(g.low===o)s.wins++;if(use.length>1&&med&&!o.odd)s.offs.push(o.rate/med-1);
    if(o.q.validUntil<s.ends)s.ends=o.q.validUntil;s.quotes.add(o.q.id);sup.set(k,s)}}
  const sups=[...sup.values()].map(s=>({...s,vs:s.offs.length?s.offs.reduce((a,b)=>a+b,0)/s.offs.length:null}))
   .sort((a,b)=>b.wins-a.wins||(a.vs??0)-(b.vs??0)||b.lorries-a.lorries||a.name.localeCompare(b.name));
@@ -276,10 +379,10 @@ function insightsHtml(){if(!S.quotes.length)return emptyHtml();
  </div>`}
 function matrixHtml(M,col){const sups=M.sups;
  const rows=M.G.map(g=>{const by=new Map();for(const o of g.items)if(o.use){const k=o.q.supplier.toUpperCase();if(!by.has(k)||by.get(k).rate>o.rate)by.set(k,o)}
-  const vals=[...by.values()].map(o=>o.rate);const lo=Math.min(...vals),hi=Math.max(...vals);
+  const fair=[...by.values()].filter(o=>!o.odd),vals=(fair.length?fair:[...by.values()]).map(o=>o.rate);const lo=Math.min(...vals),hi=Math.max(...vals);   // 1C79: a rate marked "Check" sets neither end
   return `<tr><th scope="row"><b>${esc(g.label)}</b><small>${g.rk.startsWith('* → *')?'any route':esc(g.rlabel)} · per ${esc(g.per.toLowerCase())}</small></th>${sups.map(s=>{const o=by.get(s.name.toUpperCase());if(!o)return '<td class="none">—</td>';
-   const t=hi>lo?(o.rate-lo)/(hi-lo):0;const cls=o.rate===lo&&vals.length>1?'low':o.rate===hi&&vals.length>1?'high':'';
-   return `<td class="${cls}" style="--t:${t.toFixed(3)}" title="${esc(s.name)} · ${esc(g.label)}: RM ${money(o.rate)} per ${esc(g.per.toLowerCase())}${vals.length>1&&o.rate>lo?` (${pct(o.rate/lo-1)} above the lowest)`:''} · ${esc(o.l.availability)}"><button type="button" data-lq-open="${esc(o.q.id)}" data-line="${esc(o.l.id)}">${money(o.rate)}${o.l.availability!=='Available'?`<i class="lq-dot ${AV_CLS[o.l.availability]}"></i>`:''}</button></td>`}).join('')}</tr>`}).join('');
+   const t=o.odd?(o.odd==='high'?1:0):hi>lo?(o.rate-lo)/(hi-lo):0;const cls=o.odd?'odd':o.rate===lo&&vals.length>1?'low':o.rate===hi&&vals.length>1?'high':'';
+   return `<td class="${cls}" style="--t:${t.toFixed(3)}" title="${esc(s.name)} · ${esc(g.label)}: RM ${money(o.rate)} per ${esc(g.per.toLowerCase())}${vals.length>1&&o.rate>lo?` (${pct(o.rate/lo-1)} above the lowest)`:''} · ${esc(o.l.availability)}${o.odd?` · far ${o.odd==='high'?'above':'below'} the other rates — check the quotation`:''}"><button type="button" data-lq-open="${esc(o.q.id)}" data-line="${esc(o.l.id)}">${money(o.rate)}${o.l.availability!=='Available'?`<i class="lq-dot ${AV_CLS[o.l.availability]}"></i>`:''}</button></td>`}).join('')}</tr>`}).join('');
  return `<div class="lq-mxwrap"><table class="lq-mx"><thead><tr><th scope="col">Lorry</th>${sups.map(s=>`<th scope="col" title="${esc(s.name)}"><i style="background:${col.get(s.name.toUpperCase())}"></i>${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`}
 function timelineHtml(col){const qs=[...S.quotes].filter(q=>q.validUntil).sort((a,b)=>String(a.supplier).localeCompare(b.supplier)||String(a.validUntil).localeCompare(b.validUntil));
  if(!qs.length)return '';const t=dayNo(S.today);const start=q=>dayNo(q.validFrom||q.quoteDate||String(q.createdAt||'').slice(0,10))??dayNo(q.validUntil)-30;
@@ -301,10 +404,13 @@ function drawTrend(){const box=S.host&&S.host.querySelector('[data-lq-trendbox]'
  const names=[...new Set(M.sups.map(s=>s.name).concat(pts.map(p=>p.q.supplier)))];const col=supColors(names);
  const by=new Map();for(const p of pts){const k=p.q.supplier.toUpperCase();(by.get(k)||by.set(k,[]).get(k)).push(p)}
  const t=dayNo(S.today);let x0=Math.min(...pts.map(p=>p.d),t-30),x1=Math.max(...pts.map(p=>p.d),t);if(x1-x0<60){x0-=30;x1+=30}
- const v=pts.map(p=>p.rate);let y0=Math.min(...v),y1=Math.max(...v);const pad=(y1-y0)*.18||y1*.1||10;y0=Math.max(0,y0-pad);y1+=pad;
+ // 1C79: a rate far out of line (5× the middle, or under a fifth) does not set the scale: drawn at the edge, marked, named in the tip
+ const mid=(a=>a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2)([...pts.map(p=>p.rate)].sort((a,b)=>a-b));
+ for(const p of pts)p.odd=pts.length>2&&mid>0&&(p.rate>mid*5?'high':p.rate<mid/5?'low':null);
+ const v=pts.filter(p=>!p.odd).map(p=>p.rate);let y0=Math.min(...v),y1=Math.max(...v);const pad=(y1-y0)*.18||y1*.1||10;y0=Math.max(0,y0-pad);y1+=pad;
  const step=(()=>{const r=(y1-y0)/4;const p=10**Math.floor(Math.log10(r));return [1,2,2.5,5,10].map(m=>m*p).find(m=>m>=r)||r})();
  const ticks=[];for(let y=Math.ceil(y0/step)*step;y<=y1;y+=step)ticks.push(y);
- const L=58,R=16,T=14,B=30;const X=d=>L+(d-x0)/(x1-x0)*(W-L-R),Y=r=>T+(1-(r-y0)/(y1-y0))*(H-T-B);
+ const L=58,R=16,T=14,B=30;const X=d=>L+(d-x0)/(x1-x0)*(W-L-R),Y=r=>T+(1-(Math.min(y1,Math.max(y0,r))-y0)/(y1-y0))*(H-T-B);
  const months=[];{const d=new Date(x0*864e5);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const n=(x1-x0)/30;const every=n>18?3:n>9?2:1;
   while(d.getTime()/864e5<=x1){months.push({x:X(d.getTime()/864e5),l:MON[d.getUTCMonth()]+(d.getUTCMonth()===0?' '+String(d.getUTCFullYear()).slice(2):'')});d.setUTCMonth(d.getUTCMonth()+every)}}
  let g=`<g class="grid">${ticks.map(y=>`<line x1="${L}" x2="${W-R}" y1="${Y(y).toFixed(1)}" y2="${Y(y).toFixed(1)}"/><text x="${L-8}" y="${(Y(y)+4).toFixed(1)}" text-anchor="end">${Math.round(y).toLocaleString('en-MY')}</text>`).join('')}</g>`;
@@ -312,7 +418,8 @@ function drawTrend(){const box=S.host&&S.host.querySelector('[data-lq-trendbox]'
  g+=`<line class="today" x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${T}" y2="${H-B}"/><text class="todayl" x="${X(t).toFixed(1)}" y="${T-2}" text-anchor="middle">Today</text>`;
  const hits=[];
  for(const [k,arr] of by){arr.sort((a,b)=>a.d-b.d);const c=col.get(k)||'#888';
-  if(arr.length>1)g+=`<path class="ln" stroke="${c}" d="${arr.map((p,i)=>(i?'L':'M')+X(p.d).toFixed(1)+' '+Y(p.rate).toFixed(1)).join(' ')}"/>`;
+  const ok=arr.filter(p=>!p.odd);if(ok.length>1)g+=`<path class="ln" stroke="${c}" d="${ok.map((p,i)=>(i?'L':'M')+X(p.d).toFixed(1)+' '+Y(p.rate).toFixed(1)).join(' ')}"/>`;
+  for(const p of arr.filter(p=>p.odd))g+=`<text class="lq-todd" x="${X(p.d).toFixed(1)}" y="${(Y(p.rate)+(p.odd==='high'?20:-10)).toFixed(1)}" text-anchor="middle">check</text>`;
   for(const p of arr){const st=stateOf(p.q);hits.push({x:X(p.d),y:Y(p.rate),p,c});
    g+=`<circle class="pt${st==='expired'?' exp':''}" cx="${X(p.d).toFixed(1)}" cy="${Y(p.rate).toFixed(1)}" r="5" fill="${st==='expired'?'var(--panel)':c}" stroke="${c}"/>`}}
  const leg=[...by.keys()].map(k=>{const s=by.get(k)[0].q.supplier;return `<span><i style="background:${col.get(k)}"></i>${esc(s)}</span>`}).join('')+'<span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>expired</span>';
@@ -321,7 +428,7 @@ function drawTrend(){const box=S.host&&S.host.querySelector('[data-lq-trendbox]'
  svg.addEventListener('pointermove',e=>{const r=svg.getBoundingClientRect();const mx=e.clientX-r.left,my=e.clientY-r.top;let best=null,bd=400;
   for(const h of hits){const d=(h.x-mx)**2+(h.y-my)**2;if(d<bd){bd=d;best=h}}
   if(!best){tip.hidden=true;return}const p=best.p;const host=box.getBoundingClientRect(),card=box.parentElement.getBoundingClientRect();
-  tip.innerHTML=`<b><i style="background:${best.c}"></i>${esc(p.q.supplier)}</b><span>RM ${money(p.rate)} per ${esc((p.l.per||'Trip').toLowerCase())}</span><small>quoted ${esc(dlabel(p.date))} · ${stateOf(p.q)==='expired'?'expired '+esc(dlabel(p.q.validUntil)):'until '+esc(dlabel(p.q.validUntil))}${p.q.ref?' · '+esc(p.q.ref):''}</small>`;
+  tip.innerHTML=`<b><i style="background:${best.c}"></i>${esc(p.q.supplier)}</b><span>RM ${money(p.rate)} per ${esc((p.l.per||'Trip').toLowerCase())}${p.odd?` — far ${p.odd==='high'?'above':'below'} the others, check it`:''}</span><small>quoted ${esc(dlabel(p.date))} · ${stateOf(p.q)==='expired'?'expired '+esc(dlabel(p.q.validUntil)):'until '+esc(dlabel(p.q.validUntil))}${p.q.ref?' · '+esc(p.q.ref):''}</small>`;
   tip.hidden=false;const tw=tip.offsetWidth;let lx=host.left-card.left+best.x+12;if(lx+tw>card.width-8)lx=host.left-card.left+best.x-tw-12;tip.style.left=lx+'px';tip.style.top=(host.top-card.top+best.y-10)+'px'});
  svg.addEventListener('pointerleave',()=>{tip.hidden=true})}
 
@@ -526,6 +633,12 @@ function wire(host){if(host._lq)return;host._lq=true;
   if(t.dataset.lqToggle){const id=t.dataset.lqToggle;S.open.has(id)?S.open.delete(id):S.open.add(id);draw();host.querySelector(`[data-lq-toggle="${CSS.escape(id)}"]`)?.focus({preventScroll:true});return}
   if(t.dataset.lqEdit)return openEditor(S.quotes.find(x=>x.id===t.dataset.lqEdit),'edit');
   if(t.dataset.lqRenew)return openEditor(S.quotes.find(x=>x.id===t.dataset.lqRenew),'renew');
+  if(t.dataset.lqChart){try{localStorage.setItem(CHART_KEY,t.dataset.lqChart)}catch(_){}return draw()}
+  if(t.dataset.lqKgo){S.tab='quotes';S.q='';if(t.dataset.lqKgo==='expired')S.show='all';const f=S.quotes.find(q=>stateOf(q)===t.dataset.lqKgo&&askable(q));S.ask=f?f.id:'';draw();
+   const c=f&&S.host.querySelector(`.lq-quote[data-q="${CSS.escape(f.id)}"]`);if(c)try{c.scrollIntoView({block:'center',behavior:'smooth'})}catch(_){}return}
+  if(t.dataset.lqAsk){S.ask=S.ask===t.dataset.lqAsk?'':t.dataset.lqAsk;return draw()}
+  if(t.dataset.lqCopy){const ta=S.host&&S.host.querySelector(`[data-lq-asktx="${CSS.escape(t.dataset.lqCopy)}"]`);const v=ta?ta.value:'';
+   (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast('Message copied — paste it in WhatsApp or an e-mail')).catch(()=>{if(ta){ta.select();try{document.execCommand('copy');toast('Message copied')}catch(e){toast('Select the text and copy it')}}});return}
   if(t.dataset.lqDel){const id=t.dataset.lqDel;if(t.dataset.arm!=='1'){t.dataset.arm='1';t.classList.add('armed');t.innerHTML='Delete — sure?';setTimeout(()=>{if(t.isConnected&&t.dataset.arm==='1')draw()},3500);return}
    call('/'+id+'/delete',{json:{}}).then(()=>{const q=S.quotes.find(x=>x.id===id);S.quotes=S.quotes.filter(x=>x.id!==id);S.open.delete(id);draw();toast(`${q?q.supplier:'The quotation'}: deleted`)}).catch(err=>{toast(err.message);draw()});return}
   if(t.hasAttribute('data-lq-csv'))return csv();
@@ -568,7 +681,9 @@ function wire(host){if(host._lq)return;host._lq=true;
  host.addEventListener('drop',e=>{host.classList.remove('lq-dropping');const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f||!canEdit())return;e.preventDefault();importFile(f)})}
 
 try{new MutationObserver(()=>{if(S.host&&S.host.isConnected&&S.tab==='insights'&&!S.ed)draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})}catch(_){}   // the colours of light / dark
-let rzT=0;window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(S.host&&S.host.isConnected&&S.tab==='insights')drawTrend()},150)});
+let rzT=0,rzW=0;window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(!S.host||!S.host.isConnected)return;if(S.tab==='insights')drawTrend();
+ // 1C79: the Compare chart is drawn at its width — again when the width really changed, never while typing in a form
+ const w=S.host.clientWidth;if(S.tab==='compare'&&!S.ed&&Math.abs(w-rzW)>30&&S.host.querySelector('.lq-chart')){rzW=w;draw()}else if(!rzW)rzW=w},150)});
 function mount(el){S.host=el;wire(el);draw();load();return el}
 function refresh(){if(S.host&&!S.ed)load()}
 /** other pages: go({create:true}) · go({id}) · go({q:'20T'}) */

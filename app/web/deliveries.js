@@ -170,12 +170,12 @@ function inWhen(x){const k=state.when||'any';if(k==='any')return true;const d=St
  return true}
 // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last week" …
 const dlRec=x=>({origin:x.from||'',destination:x.to||'',date:String(x.date||x.createdAt||'').slice(0,10),
-  text:[x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status]});
+  text:[x.no,x.projectNo,projOfLinks(x).join(' '),x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status]});
 let SSD={P:null,back:0};
 function visibleRows(){const q=state.filter.toLowerCase().trim(),g=state.group||'all',words=q?q.split(/\s+/):[];
  const base=state.list.filter(x=>inGroup(x,g)&&inWhen(x));SSD={P:null,back:0};
  if(q&&window.BMSmartSearch){const r=window.BMSmartSearch.filter(base,state.filter,dlRec,{own:'delivery'});SSD={P:r.P,back:r.back};return sorted(r.rows)}
- return sorted(base.filter(x=>(!words.length||(t=>words.every(w=>t.includes(w)))([x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status].join(' ').toLowerCase()))))}
+ return sorted(base.filter(x=>(!words.length||(t=>words.every(w=>t.includes(w)))([x.no,x.projectNo,projOfLinks(x).join(' '),x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status].join(' ').toLowerCase()))))}
 function paintList(){
  const g=state.group||'all';
  const rows=visibleRows();
@@ -196,13 +196,17 @@ function ring(done,total){const c=2*Math.PI*9,k=total?done/total:0;return `<svg 
 const hh=h=>{h=+h||0;return h>=10?Math.round(h):Math.round(h*10)/10};   // 1C61: 139.52 h → 140 h, 2.25 h → 2.3 h
 const doLabel=v=>!v?'':/^D\/?O\b/i.test(String(v))?String(v):'DO '+v;
 function fmtDate(d){if(!d)return '';const t=new Date(d+'T00:00:00');return isNaN(t)?d:t.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}
+/* 1C79: no project no. written on the delivery — the one of its work order (its projects), else of its request */
+function projOfLinks(x){const w=x.woNo?state.orders.find(o=>o.woNo===x.woNo):null;if(w&&(w.projects||[]).length)return w.projects;
+ const t=x.tripId?state.trips.find(o=>o.id===x.tripId||o.tripNo===x.tripId):null;return t&&t.project?[t.project]:[]}
 function card(x){
  const ck=x.checklist||{done:0,total:0};
  const J=x.jobs&&x.jobs.count>1?x.jobs:null;
- const refs=J?J.jobs.map(j=>[j.project||j.wo||j.doNo||'Job',j.share!=null?j.share+' %':''].filter(Boolean).join(' · ')):[doLabel(x.doNo),x.woNo,x.projectNo].filter(Boolean);
+ const refs=J?J.jobs.map(j=>[j.project||j.wo||j.doNo||'Job',j.share!=null?j.share+' %':''].filter(Boolean).join(' · ')):[doLabel(x.doNo),x.woNo].filter(Boolean);   // 1C79: the project no. stands under the DL no. now
  // 1C60: a row (not one big button) so it can hold its own actions; the number is the keyboard way in
  return `<div class="dl-row dl-card" role="row" data-open="${esc(x.id)}">
-  <span class="c-no" role="cell"><button type="button" class="dl-open" data-open="${esc(x.id)}" aria-label="Open ${esc(x.no)}">${esc(x.no)}</button><small>${esc(fmtDate(x.date))}</small></span>
+  <span class="c-no" role="cell"><button type="button" class="dl-open" data-open="${esc(x.id)}" aria-label="Open ${esc(x.no)}">${esc(x.no)}</button>${(()=>{const pj=[...new Set((J?J.jobs.map(j=>j.project):[x.projectNo]).concat(J||x.projectNo?[]:projOfLinks(x)).map(v=>String(v||'').trim()).filter(Boolean))];   // 1C79: the project no. under the DL no. (the date is in the tooltip)
+   return pj.length?`<small class="c-proj" title="Project ${esc(pj.join(', '))}${x.date?' · '+esc(fmtDate(x.date)):''}">${esc(pj.slice(0,2).join(', '))}${pj.length>2?` +${pj.length-2}`:''}</small>`:`<small class="c-proj none" title="No project no. yet${x.date?' · '+esc(fmtDate(x.date)):''}">No project no.</small>`})()}</span>
   <span class="c-route"><b>${esc(x.from||'—')}</b><small>${I.arrow}<span class="dl-ell">${esc(x.to||'—')}</span>${x.km!=null?`<em class="dl-km">· ${Math.round(x.km).toLocaleString('en-GB')} km</em>`:''}</small></span>
   <span class="c-veh">${x.plate?`<b class="dl-plate">${esc(x.plate)}</b>`:''}<small>${esc([x.type,x.haulier].filter(Boolean).join(' · ')||'Not recorded yet')}</small></span>
   <span class="c-ref">${J?`<em class="dl-mini jobs" title="${esc(J.count+' jobs on this lorry, shared '+J.label+(x.drops>1?' · '+x.drops+' drops':''))}">${I.box}${J.count} jobs${x.drops>1?' · '+x.drops+' drops':''}</em>`:''}${refs.length?refs.map(r=>`<small>${esc(r)}</small>`).join(''):'<small class="dl-faint">—</small>'}</span>
@@ -1145,7 +1149,8 @@ function confirmRemove(){return ask({title:'Remove this photo?',body:'It leaves 
 function mount(el){
  app=el;app.className='dl-app';bind();try{const s=localStorage.getItem('bm_dl_sort');if(SORTS.some(x=>x[0]===s))state.sort=s;const w=localStorage.getItem('bm_dl_when');if(WHENS.some(x=>x[0]===w))state.when=w}catch(_){}
  app.innerHTML=top()+'<p class="dl-empty">Loading…</p>';
- loadList();Q.all().then(x=>{state.pending=x.length;paintPending();if(x.length)sendQueue()});
+ loadList();loadLinks().then(()=>{if(!state.cur&&state.list.length)paintList()});   // 1C79: the work orders and requests give the project no. of a delivery that has none written
+ Q.all().then(x=>{state.pending=x.length;paintPending();if(x.length)sendQueue()});
 }
 async function go(msg){
  // 1C60: Search (Ctrl K) opens one delivery by its id

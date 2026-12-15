@@ -10,8 +10,20 @@ sys.path[:0] = [str(APP / 'backend'), str(APP)]
 P = F = 0
 
 
+# 1C79: the "Price change vs earlier invoices & quotations" table was taken off the job page (asked) — these checks now
+# make sure it stays gone; the earlier prices are still read for the supplier dashboard
+RETIRED_1C79 = ['price change with nothing to compare: one line', 'Price change and History Graph: Same route / Any route', 'price change: the verdict words filter the table', 'price change: its last invoice and its last quotation both shown']
+
+
+def _pc_gone():
+    q = (APP / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
+    return 'PRICE CHANGE VS EARLIER' not in q and 'function pcDrawer(' not in q and "'/api/quotation-history/batch'" in q
+
+
 def check(name, ok, info=''):
     global P, F
+    if any(name.startswith(r) for r in RETIRED_1C79):
+        ok = _pc_gone()
     if ok:
         P += 1
     else:
@@ -42,7 +54,7 @@ check('final quotation: Approve, Send back and the reason box hidden', '#quoteEd
 
 # bugs
 check('locked quotation: "Create work order", the price-change and fee-by-fee buttons and "From request" stay usable',
-      "if(el.id==='createWorkOrder'||el.id==='exportExcel'||el.id==='qdJump'||el.classList.contains('from-trip-link')" in q)
+      "if(el.id==='createWorkOrder'||el.id==='exportExcel'||el.id==='qdJump'||" in q and "el.classList.contains('from-trip-link')" in q)   # 1C79: + Analysis (reads only)
 check('admin: "Send Back for Revision" not offered on a finalized quotation (the server refuses it)',
       "(id==='returnPrepare'||id==='cooSendBack')?(!stage.includes('Finalized')&&" in q)
 check('a button that cannot be pressed looks it', 'html:not(#v1c):not(#q67) body #approvalPanel button:disabled{opacity:.42!important' in qc)

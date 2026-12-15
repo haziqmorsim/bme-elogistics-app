@@ -111,6 +111,16 @@ def _id(v):
     return s.lower()
 
 
+PER_WORDS = {'TRIP': 'Trip', 'TRIPS': 'Trip', 'JOB': 'Trip', 'DAY': 'Day', 'DAYS': 'Day', 'HOUR': 'Hour', 'HOURS': 'Hour', 'HR': 'Hour', 'HRS': 'Hour',
+             'TON': 'Ton', 'TONS': 'Ton', 'TONNE': 'Ton', 'TONNES': 'Ton', 'MT': 'Ton', 'T': 'Ton', 'MONTH': 'Month', 'MONTHS': 'Month', 'LOT': 'Lot', 'LUMP SUM': 'Lot'}
+
+
+def _per(v):
+    """1C79: the unit a rate is for — "tonne", "per trip", "TRIPS" read as the known unit (an unknown word stays a trip)."""
+    w = re.sub(r'^PER\s+', '', re.sub(r'\s+', ' ', str(v if isinstance(v, (str, int, float)) else '').strip().upper()))
+    return v if v in PER else PER_WORDS.get(w, 'Trip')
+
+
 def clean_quote(q):
     """What may be saved: bounded fields, a known unit and availability, dates as dates, at least one priced line."""
     if not isinstance(q, dict):
@@ -123,7 +133,7 @@ def clean_quote(q):
     if valid_from and valid_from > valid_until:
         raise QuoteError('"Valid until" is before "Valid from"')
     lines, seen = [], set()
-    for i, ln in enumerate((q.get('lines') or [])[:MAX_LINES + 1]):
+    for i, ln in enumerate((q.get('lines') if isinstance(q.get('lines'), list) else [])[:MAX_LINES + 1]):
         if not isinstance(ln, dict):
             continue
         vehicle = _clean(ln.get('vehicle'), 60)
@@ -132,7 +142,7 @@ def clean_quote(q):
             continue                                           # an empty row left at the end of the table
         if not vehicle:
             raise QuoteError('Line %d: which lorry? (e.g. 10T lorry, 20T 40ft, lorry crane)' % (i + 1))
-        per = ln.get('per') if ln.get('per') in PER else 'Trip'
+        per = _per(ln.get('per'))
         avail = ln.get('availability') if ln.get('availability') in AVAIL else 'Available'
         lid = str(ln.get('id') or '')
         if not re.fullmatch(r'[a-f0-9]{10}', lid) or lid in seen:
@@ -142,7 +152,7 @@ def clean_quote(q):
         if units:
             try:
                 units = int(float(units))
-            except ValueError:
+            except (ValueError, OverflowError):
                 raise QuoteError('Line %d: how many lorries — "%s" is not a number' % (i + 1, _clean(ln.get('units'), 12))) from None
             if not 0 <= units <= 999:
                 raise QuoteError('Line %d: how many lorries — out of range' % (i + 1))

@@ -40,7 +40,7 @@ check('… on a short window with a price open, the marks give way — the suppl
 check('… the headings fit one line ("a fair price for this trip?", "click a point or a price")',
       "'a fair price for this trip?'" in ja and '<b>click a point or a price</b>' in ja)
 check('the prices can be typed in Analysis too (Edit prices: the same change as in the worksheet, saved the same way)',
-      "data-ja=\"edit\"" in ja and 'api.setBid(t.dataset.row,t.dataset.sid,' in ja and 'setBid:(rid,sid,key,value)=>' in wb and 'canEdit:()=>!!doc&&!isFinalLocked()' in wb)
+      "data-ja=\"edit\"" in ja and 'api.setBid(t.dataset.row,t.dataset.sid,' in ja and 'setBid:(rid,sid,key,value)=>' in wb and ('canEdit:()=>!!doc&&!isFinalLocked()' in wb or 'canEdit:()=>jaEditable(),' in wb))   # 1C79: one rule, jaEditable
 
 # ── "Open J-41" → that fee ───────────────────────────────────────────────────────────────────────────────────────
 check('"Open J-…" carries the job, the fee row and the supplier of the price (Q<job>:<fee>:<supplier>)',
@@ -61,14 +61,14 @@ if m:
 
 # ── Packing List › Photos ────────────────────────────────────────────────────────────────────────────────────────
 pp, ppcss, pg = read('web/packing_photos.js'), read('web/packing_photos.css'), read('web/packing_page.js')
-check('Packing List: a Photos tab right after Compare', "const TABS=['shipments','analysis','pack','plan','compare','photos','standards'];" in pg
+check('Packing List: a Photos tab right after Compare', re.search(r"const TABS=\['shipments','analysis','pack',(?:'combine',)?'plan','compare','photos','standards'\];", pg)
       and 'data-tab="photos"' in pg)
 check('… containers & lorries, the shipment, and a card a package — photos added (several, or dropped), captioned, moved, put first, opened large, removed (asked twice)',
       all(x in pp for x in ('data-pkp-addalbum="Container"', 'data-pkp-addalbum="Lorry"', "pkgCard(x,edit)", 'multiple data-pkp-file', "host.addEventListener('drop'",
                             'data-pkp-cap=', 'data-pkp-target=', 'data-pkp-move="first"', 'class="pkp-lb"', "t.dataset.arm!=='1'")))
 check('… a photo is made small in the browser before it is sent (longest side 2000 px)', 'k=Math.min(1,2000/Math.max(w,h))' in pp)
 check('… Shipments: each saved list has a Photos button with its count', 'data-photos="${esc(h.id)}"' in pg and "/api/quotation-packing-photos/counts" in pg)
-check('… the packing files load fresh', "const V='1C77'" in read('web/packing_view.js') and 'packing_photos.js?v=1C77' in read('web/quotation_packing_list.html'))
+check('… the packing files load fresh', re.search(r"const V='1C(7[7-9]|[89]\d)'", read('web/packing_view.js')) and re.search(r'packing_photos\.js\?v=1C(7[7-9]|[89]\d)', read('web/quotation_packing_list.html')))
 check('… the API: same access as the Packing List (/api/quotation-…), 8 MB, a photo checked by its bytes',
       "if url.startswith('/api/quotation-packing-photos'):" in srv and "packing_photos.MAX_FILE" in srv and 'def _sniff(blob):' in read('backend/packing_photos.py'))
 
@@ -98,7 +98,7 @@ check('the API: /api/quotation-lorry-quotes (same access as the other Shipping p
 check('Insights: suppliers ranked, a matrix, the validity on a timeline, the rates over time (1C78: the list of findings is gone, asked for)',
       all(x in lq for x in ('class="lq-sups"', 'function matrixHtml(M,col)', 'function timelineHtml(col)', 'function drawTrend()')) and 'function insightNotes(M)' not in lq)
 check('Plan a trip: route, date, a lorry or the cargo weight → each supplier\'s total (one 20T or two 10T, whichever costs less), valid on that date, the cheapest and by how much',
-      all(x in lq for x in ('function planModel()', 'okDate=(!q.validFrom||q.validFrom<=d)&&q.validUntil>=d', "cands.push(opt([{x:B,n:nB},{x:Sm,n:Math.ceil(rem/Sm.t-1e-9)}]))", 'is the cheapest — RM ${money(use[1].total-lo.total)} less than', 'cannot be used for this trip')))
+      all(x in lq for x in ('function planModel()', 'okDate=(!q.validFrom||q.validFrom<=d)&&q.validUntil>=d', "cands.push(opt([{x:B,n:nB},{x:Sm,n:Math.ceil(rem/Sm.t-1e-9)}]))", 'is the cheapest — RM ${money(fair[1].total-lo.total)} less than', 'cannot be used for this trip')))
 check('Terms on a quotation: toll & permits, free waiting, waiting per hour, payment days — shown beside the rates',
       "name=\"terms.toll\"" in lq and 'function termsWords(t)' in lq and "TOLL = ('Included', 'At cost', 'Not stated')" in read('backend/lorry_quotes.py'))
 for f in ('web/lorry_quotes.js', 'web/lorry_view.js', 'web/lorry_quotes.css', 'web/packing_photos.js', 'web/packing_photos.css'):

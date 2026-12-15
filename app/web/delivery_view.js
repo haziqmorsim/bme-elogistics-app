@@ -12,7 +12,7 @@ root.innerHTML='<div id="dlApp"></div>';
 const anchor=$('workOrderView')||$('requestView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#deliveryView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-delivery-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C71',B='';let loading=null;
+const V='1C79',B='';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{

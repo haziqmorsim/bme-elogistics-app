@@ -588,6 +588,8 @@ def quote_supplier_lines(doc, supplier_id):
     out, left = [], []
     row_names = {str(r.get('id')): (_clean(str(r.get('name') or '').split('\n')[0], 120) or 'Fee')
                  for sec in doc.get('sections') or [] for r in sec.get('rows') or [] if r.get('id')}
+    import quotation_board
+    cover = quotation_board.covers(doc, supplier_id)   # 1C79: a lump sum says everything it covers, also the fees marked "included in" it
     for sec in doc.get('sections') or []:
         for r in sec.get('rows') or []:
             name = _clean(r.get('name') or r.get('description'), 400) or 'Fee'
@@ -608,9 +610,12 @@ def quote_supplier_lines(doc, supplier_id):
             details = [x for x in (_clean(r.get('tonnage'), 20), (_clean(r.get('lengthFt'), 10) + 'FT') if _clean(r.get('lengthFt'), 10) else '',
                                    _clean(r.get('measurement'), 40)) if x and x.upper() not in name.upper()]
             desc = name + (' (' + ' · '.join(details) + ')' if details else '')
-            inc = [_clean(x, 60) for x in (b.get('includes') or []) if _clean(x, 60)][:12]
-            if inc and 'incl' not in desc.lower():   # 1C68: an inclusive price says on the work order what it covers
-                desc += '\nIncluding ' + ', '.join(inc)
+            inc = [_clean(x, 60) for x in cover.get(str(r.get('id')), []) if _clean(x, 60)][:16]
+            if inc:   # 1C68: an inclusive price says on the work order what it covers (1C79: every fee, even when the name says "incl.")
+                have = desc.lower()
+                inc = [x for x in inc if x.lower() not in have]
+                if inc:
+                    desc += '\nIncluding ' + ', '.join(inc)
             out.append({'description': desc, 'section': _clean(sec.get('name'), 80), 'uom': uom, 'qty': qty, 'rate': rate, 'currency': cur,
                         'fx': fx if cur != 'MYR' else 1.0, 'myr': round(rate * (fx if cur != 'MYR' else 1.0), 4)})
     return out, left

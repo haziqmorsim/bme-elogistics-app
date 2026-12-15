@@ -630,3 +630,7 @@ html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#b
 .dl-mini.jobs svg{width:13px;height:13px}
 .dl-timeline li.dl-stoptime>i{background:color-mix(in srgb,var(--c-violet) 14%,var(--panel));color:var(--c-violet);border-color:color-mix(in srgb,var(--c-violet) 45%,transparent)}
 @media (max-width:560px){.dl-leglist li{grid-template-columns:24px minmax(0,1fr) auto}.dl-leglist small{display:none}}
+
+/* 1C79: the project no. under the DL no. */
+.dl-row .c-no small.c-proj{font-variant-numeric:tabular-nums;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dl-row .c-no small.c-proj.none{opacity:.6;font-style:italic}

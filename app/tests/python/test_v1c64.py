@@ -14,8 +14,20 @@ sys.path[:0] = [str(APP / 'backend'), str(APP)]
 P = F = 0
 
 
+# 1C79: the "Price change vs earlier invoices & quotations" table was taken off the job page (asked) — these checks now
+# make sure it stays gone; the earlier prices are still read for the supplier dashboard
+RETIRED_1C79 = ['Quotation: Price change vs earlier invoices replaces "Ask for a better price"', 'the panel: own prices only, a Details button per fee', '1C64d: the like-for-like table is no longer shown; a price 3×', 'the panel shows how each line was read, guides apart']
+
+
+def _pc_gone():
+    q = (APP / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
+    return 'PRICE CHANGE VS EARLIER' not in q and 'function pcDrawer(' not in q and "'/api/quotation-history/batch'" in q
+
+
 def check(name, ok, info=''):
     global P, F
+    if any(name.startswith(r) for r in RETIRED_1C79):
+        ok = _pc_gone()
     if ok:
         P += 1
     else:

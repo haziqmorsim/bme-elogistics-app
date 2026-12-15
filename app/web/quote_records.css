@@ -108,3 +108,7 @@ html[data-theme="dark"] .qr-app .qr-chip{background:#0f172a;border-color:#334155
 .qr-app .qr-vrange{display:flex;align-items:center;gap:6px;font-weight:500}
 .qr-app .qr-vrange input{flex:1 1 0;min-width:0}
 .qr-app .qr-vrange i{font-style:normal;opacity:.7}
+/* 1C79 · "Valid from – to" ran past the form (two date boxes in one narrow cell): a row of its own, both boxes inside */
+.qr-app .qr-grid>.qr-validity{grid-column:1/-1;min-width:0}
+.qr-app .qr-validity .qr-vrange{max-width:560px;flex-wrap:wrap}
+.qr-app .qr-validity .qr-vrange input{flex:1 1 180px;min-width:0;width:100%;box-sizing:border-box}

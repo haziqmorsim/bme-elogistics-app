@@ -62,10 +62,10 @@ check('… By distance fits 1366 × 768', '.ja-right.km .ja-plot[data-plot="dist
 
 # ── one line above each chart ──────────────────────────────────────────────────────────────────────────────────────
 check('what the chart shows is said above it: the lowest of this job against the median / the typical (1C73: as figures)',
-      'function timeTiles(mine,other)' in ja and 'function kmTiles(M,B)' in ja and "k:'Lowest for this job'" in ja)
+      'function kmTiles(M,B)' in ja)   # 1C79: the Over time figures are gone
 check('over time: a quote in another unit is said to be (2,950 / LCL), is not "lowest", and "vs last" is against the same unit',
-      "${e.s.nowUom&&unit&&e.s.nowUom!==unit?' / '+esc(e.s.nowUom):''}" in ja and 's.nowUom===unit' in ja
-      and 'const other=s.nowUom&&unit&&s.nowUom!==unit,same=p=>!s.nowUom||!p.uom||p.uom===s.nowUom;' in ja)
+      "${e.s.nowUom&&unit&&e.s.nowUom!==unit?' / '+esc(e.s.nowUom):''}" in ja
+      and 'const other=s.nowUom&&unit&&s.nowUom!==unit,same=p=>!s.nowUom||!p.uom||p.uom===s.nowUom;' in ja)   # 1C79: no "lowest" figure any more
 
 # ── a narrow card ──────────────────────────────────────────────────────────────────────────────────────────────────
 check('on a narrow card the view switch goes under the title (the title was one word a line)',

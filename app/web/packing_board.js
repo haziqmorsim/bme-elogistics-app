@@ -18,6 +18,14 @@
 'use strict';
 const PAL=['#2f7fd1','#e07a3f','#2aa876','#b05cc6','#d1a52f','#d9547a','#3db4c9','#8a7f6a','#5b6ee1','#c2552d','#1f9d8b','#9a6b3f'];
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* 1C79 · the list was saved again (a new draft) after its plan: what the plan did with it (the server matched every package) */
+const planNoteHtml=(n,here)=>{if(!n||typeof n!=='object')return '';const k=+n.kept||0,d=+n.dropped||0,ids=Array.isArray(n.changed)?n.changed.map(String):[],more=+n.more||0,nw=+n.added||0;
+  const pl=(v,a,b)=>v===1?a:b;let t='<b>This list changed since its packing plan was saved.</b> ';
+  if(d)t+=`${k?`${k} ${pl(k,'step follows its packages','steps follow their packages')}${n.moved?' to their new place':''}; `:''}${d} ${pl(d,'step was','steps were')} left out — ${ids.map(esc).join(', ')||'its packages'}${more?` and ${more} more`:''} changed (size, count or items) or ${pl(ids.length+more,'is','are')} no longer on the list. Plan ${pl(ids.length+more,'it','them')} again.`;
+  else t+=`The plan follows each package${n.moved?' to its new place':''}.`;
+  if(nw)t+=` ${nw} ${pl(nw,'package is','packages are')} new or changed — ${here==='combine'?'the steps below are worked out on the list as it is now':'see Combine for what can go together now'}.`;
+  return t};
+window.BMPlanNote=planNoteHtml;
 const num=v=>Number(v)||0;
 const fx=(v,d)=>num(v).toLocaleString('en-MY',{minimumFractionDigits:d,maximumFractionDigits:d});
 const n1=v=>fx(v,1),n2=v=>fx(v,2);
@@ -147,6 +155,9 @@ function suggestions(){
     out.push({id:'nest:'+s.host+':'+s.guests.join(','),type:'nest',host:s.host,guests:s.guests,save:s.save,pkgs:s.pkgs,idx:s.host,
       title:`${ids.length>3?ids.slice(0,3).join(', ')+' +'+(ids.length-3):ids.join(', ')} → into ${h.id}`,
       text:`Free floor in ${h.id} (${short(h.desc,26)}): ${n2(s.space.sx)} × ${n2(s.space.sz)} m, ${n2(s.space.sy)} m high. Same supplier, same goods — pack the contents there.`})}
+  // 1C79: half-full packages that can go together — counted against the same goods on this list (packing_combine.js)
+  if(window.BMPackCombine&&!S.bare)for(const c of window.BMPackCombine.find(S.src,S.plan))
+    out.push({id:c.id,type:'combine',host:c.host,guests:c.guests,idx:c.host,save:c.save,pkgs:c.pkgs,title:c.title,text:c.text});
   // nests already in the plan stay listed as applied
   const byHost={};for(const n of S.plan.nest)(byHost[n.h]=byHost[n.h]||[]).push(n.g);
   for(const [h,gs] of Object.entries(byHost))out.push({id:'nested:'+h,type:'nest',host:+h,guests:gs,applied:true,idx:+h,save:sum(gs.map(g=>base(g).cbm)),pkgs:gs.length,
@@ -160,13 +171,13 @@ function suggestions(){
         text:`${a.from} → ${a.to} m. ${a.refList} ${a.refPkg} held the same in that size.`})}
     else if(a.type==='regroup')out.push({id:'ad:'+a.type+':'+a.key,type:'advice',idx:i,save:a.save,applied:S.plan.ticks.includes('ad:'+a.type+':'+a.key),
         title:short(a.item,44),text:a.what+'.'})}
-  const rank={missing:0,nest:1,resize:1,advice:2};
+  const rank={missing:0,nest:1,combine:1,resize:1,advice:2};
   out.sort((x,y)=>(rank[x.type]-rank[y.type])||(y.save-x.save));
   S.sugg=out;return out}
 // every proven step at once: the sizes an earlier shipment managed, and the cases that fit into free room
 function applyAll(){
   if(!S)return 0;let n=0;
-  for(const s of suggestions().filter(s=>!s.applied&&(s.type==='resize'||s.type==='nest'))){if(s.type==='resize'){setDims(s.idx,s.to);n++}else for(const g of s.guests)if(tryNest(g,s.host))n++}
+  for(const s of suggestions().filter(s=>!s.applied&&(s.type==='resize'||s.type==='nest'||s.type==='combine'))){if(s.type==='resize'){setDims(s.idx,s.to);n++}else if(s.type==='combine'){combineInto(s.host,s.guests);n++}else for(const g of s.guests)if(tryNest(g,s.host))n++}
   ctx.toast(n?`${n} step${n>1?'s':''} applied — see the plan total`:'Nothing to apply');paint();return n}
 /* V1C·8 — the same suggestions without the page: the Analysis tab asks what can be gained before 3D packing is opened.
    Works on a state of its own and puts the mounted one back, so an open board is not disturbed. */
@@ -184,8 +195,11 @@ function propose(list,insight){
       guests:(s.guests||[]).map(g=>S.pk[g]?S.pk[g].id:'').filter(Boolean)}))
   }catch(e){try{console.error('3D packing · propose',e)}catch(_){}return []}
   finally{S=keep}}
+/* 1C79: every item line of the guests packed into the host — the guests are no longer packages */
+function combineInto(h,guests){push();for(const g of guests)base(g).items.forEach((it,k)=>{if(!S.plan.moves.some(m=>m.from===g&&m.item===k))S.plan.moves.push({from:g,item:k,to:h,qty:null})});touch(h,...guests)}
 function apply(id){
   const s=suggestions().find(x=>x.id===id);if(!s)return;
+  if(s.type==='combine'){combineInto(s.host,s.guests);ctx.toast(`${s.guests.map(g=>base(g).id).join(', ')} packed into ${base(s.host).id} — ${s.pkgs} package${s.pkgs>1?'s':''} fewer. Save the plan to keep it.`);select(s.host);paint();return}
   if(s.type==='resize'){if(s.applied){setDims(s.idx,[base(s.idx).L,base(s.idx).W,base(s.idx).H])}else setDims(s.idx,s.to);select(s.idx)}
   else if(s.type==='nest'){if(s.applied){for(const g of s.guests.slice())unNest(g)}else{let ok=0;for(const g of s.guests)if(tryNest(g,s.host))ok++;if(ok)ctx.toast(`${ok} case${ok>1?'s':''} moved inside ${base(s.host).id} — ${ok} package${ok>1?'s':''} fewer.`+(S.note||''))}select(s.host)}
   else if(s.type==='advice'){push();const k=S.plan.ticks.indexOf(s.id);if(k>=0)S.plan.ticks.splice(k,1);else S.plan.ticks.push(s.id);S.sugg=null;if(s.idx>=0)select(s.idx,true)}
@@ -225,7 +239,7 @@ function bar(){
 function aiPanel(){
   const p=$('.pkb-ai');p.hidden=!S.ai;if(!S.ai)return;
   const L=suggestions(),open=L.filter(s=>!s.applied&&s.type!=='missing'),pot=sum(open.map(s=>s.save)),done=L.filter(s=>s.applied).length,bareRefs=(S.insight&&S.insight.bareRefs)||[];
-  const lab={missing:'No size yet',nest:'Use the room',resize:'Pack like before',advice:'Fewer crates, like before'};
+  const lab={missing:'No size yet',nest:'Use the room',combine:'Half-full — go together',resize:'Pack like before',advice:'Fewer crates, like before'};
   const card=s=>`<li class="pkb-s ${s.type}${s.applied?' done':''}" data-sid="${esc(s.id)}">
      <div class="pkb-s1"><em>${s.applied?'In the plan':lab[s.type]}</em><span>${s.save>0?'−'+n1(s.save)+' m³':''}${s.pkgs?` · −${s.pkgs} pkg`:''}</span></div>
      <b>${esc(s.title)}</b><p>${esc(s.text)}</p>
@@ -236,6 +250,10 @@ function aiPanel(){
        ${L.length>3?`<button type="button" class="pk-btn pk-ghost pk-sm" data-b="aiall" aria-expanded="${S.aiAll}">${S.aiAll?'Show one row':'Show all '+L.length}</button>`:''}</div></div>
     <ul class="pkb-sl${S.aiAll?' all':''}">${(S.aiAll?L:L.slice(0,24)).map(card).join('')||`<li class="pkb-none">${S.bare?'The item lines of this list were not saved, so nothing can be proven on it. Upload the Excel file again — the steps then appear here.'
       :'A step is suggested only when an earlier shipment packed the same contents smaller, or a case with known contents has free floor for goods of the same kind.'+(bareRefs.length?` ${bareRefs.length} saved list${bareRefs.length>1?'s have':' has'} no item lines (${esc(bareRefs.slice(0,4).join(', '))}) — upload ${bareRefs.length>1?'them':'it'} again, nothing can be proven against ${bareRefs.length>1?'them':'it'}.`:' Save more packing lists to compare with.')}</li>`}</ul>`}
+// 1C79: a half-full package says which package it can go into (or which can join it) — the Combine steps
+function cbOf(i){if(isGone(i))return '';const c=suggestions().find(s=>s.type==='combine'&&(s.host===i||s.guests.includes(i)));if(!c)return '';
+  return c.host===i?`<div class="pkb-cb" title="${esc(c.text)}">← ${esc(c.guests.map(g=>base(g).id).join(', '))} can go into it</div>`
+    :`<div class="pkb-cb" title="${esc(c.text)}">→ can go into ${esc(base(c.host).id)}</div>`}
 function list(){
   const q=S.q.trim().toUpperCase(),secs=S.src.sections&&S.src.sections.length?S.src.sections.map(s=>s.sec):[...new Set(S.pk.map(p=>p.sec))];
   let html='',shown=0;
@@ -254,7 +272,7 @@ function list(){
       rows.push(`<div class="pkb-card${S.sel===i?' sel':''}${gone?' gone':''}${chg?' chg':''}" data-pkg="${i}" draggable="${p.n===1&&!gone}" tabindex="0" role="option" aria-selected="${S.sel===i}">
         <div class="pkb-c1"><b>${esc(p.id)}</b>${p.n>1?`<span class="pkb-n">× ${p.n}</span>`:''}<em>${esc(short(p.desc,44))}</em></div>
         <div class="pkb-c2">${gone?(h!=null?`inside ${esc(base(h).id)}`:'emptied'):`${n2(dimsOf(i).L)} × ${n2(dimsOf(i).W)} × ${n2(dimsOf(i).H)} m · <b>${n1(v)} m³</b>`}
-          <span class="pkb-fill ${f.k}" title="${esc(f.tip)}">${esc(f.label)}</span></div></div>`)});
+          <span class="pkb-fill ${f.k}" title="${esc(f.tip)}">${esc(f.label)}</span></div>${cbOf(i)}</div>`)});
     if(!rows.length)continue;shown+=rows.length;
     const raw=(S.src.sections||[]).find(s=>s.sec===sec);
     html+=`<div class="pkb-sec"><header><b>${esc(raw&&raw.raw?raw.raw:sec)}</b><span>${n1(cbm)} m³ · ${n} pkg</span></header>${rows.join('')}</div>`}
@@ -352,7 +370,8 @@ function select(i,keep){if(i==null||!S.pk[i])return;if(S.sel!==i){S.line=null;S.
 /* ───────── save / export ───────── */
 async function save(){
   const t=totals(),value=Object.assign(clone(S.plan),{totals:{cbmBefore:t.cb,cbmAfter:t.ca,pkgBefore:t.nb,pkgAfter:t.na}});
-  try{await ctx.api('/plan',{method:'POST',body:{label:S.label,value:changed()?value:null}});S.dirty=false;S.saved=changed();ctx.toast(changed()?'Packing plan saved for '+S.label:'Plan cleared');bar()}catch(e){ctx.toast(e.message)}}
+  if(S.pk.length&&S.pk.every(p=>/^[0-9a-f]{12}$/.test(p.sig||'')))value.ref=S.pk.map(p=>[String(p.id||'').replace(/\s+/g,' ').trim().slice(0,80),p.sig]);   // 1C79: the packages this plan was made for
+  try{await ctx.api('/plan',{method:'POST',body:{label:S.label,value:changed()?value:null}});S.dirty=false;S.saved=changed();S.src.plan=changed()?value:null;S.src.planNote=null;const fn=el&&el.querySelector('.pkb-follow');if(fn)fn.remove();ctx.toast(changed()?'Packing plan saved for '+S.label:'Plan cleared');bar()}catch(e){ctx.toast(e.message)}}
 function exportCsv(){
   const n2=v=>(Math.round(num(v)*100)/100).toFixed(2);          // a file for Excel: plain numbers, no thousands separator
   const t=totals(),rows=[['Packing plan',S.label],['As on the sheet (m3)',n2(t.cb),'Packages',t.nb],['This plan (m3)',n2(t.ca),'Packages',t.na],['Difference (m3)',n2(t.ca-t.cb)],[],
@@ -450,6 +469,7 @@ function mount(host){
   el.innerHTML=`<div class="pkb">
    <div class="pkb-head"><div><span class="pk-eyebrow">3D packing · ${esc(x.label)}</span><h2>See every package to scale — and plan a tighter shipment</h2>
      <p>Every package to scale, each item drawn as what it is. Drag a case or an item line, change a size or apply an AI step — the total follows.</p></div></div>
+   ${x.planNote?`<div class="pkb-note warn pkb-follow" role="note">${planNoteHtml(x.planNote)}</div>`:''}
    ${bare?`<div class="pkb-note warn pkb-bare" role="note"><b>This list was saved without its item lines.</b> An earlier version kept only the package rows, so the packages are drawn at their real outer size but what is inside them is not known here. Upload the Excel file again and press “Save to library” — the contents, the room left and the suggestions then appear.</div>`:''}
    <div class="pkb-bar"></div>
    <div class="pkb-ai"></div>
@@ -496,8 +516,11 @@ function sync(host,c){
   if(S.insight!==c.insight){S.insight=c.insight;S.sugg=null;paint()}
   if(viewer){viewer.theme(c.theme());viewer.active(true);viewer.resize()}}
 function pause(){if(viewer)viewer.active(false)}
+/* 1C79: the Combine page reads the plan as it is on this page (saved or not) and hands a saved one back */
+function planOf(list){return S&&S.src===list?clone(S.plan):null}
+function replan(list){if(!S||S.src!==list)return;S.plan=normalize(list.plan);S.saved=!!list.plan;S.dirty=false;S.undo=[];S.lay=new Map();S.sugg=null;if(el&&el.isConnected&&el.querySelector('.pkb'))try{paint()}catch(e){}}
 // open on one package (from the AI difference check: a package number is a link to its 3D view)
 function focus(id){if(!S)return false;const i=targetIdx(id);if(i<0)return false;S.q='';S.sec='';S.room=false;const q=$('#pkbQ');if(q)q.value='';const c=$('#pkbSec');if(c)c.value='';const r=$('#pkbRoom');if(r)r.checked=false;select(i);return true}
-window.BMPackBoard={sync,pause,focus,propose,applyAll,state:()=>S?{label:S.label,sel:S.sel,plan:clone(S.plan),totals:totals(),suggestions:suggestions().map(s=>({id:s.id,type:s.type,save:s.save,applied:!!s.applied,title:s.title})),fill:S.sel==null?null:fillOf(S.sel)}:null,
+window.BMPackBoard={sync,pause,focus,propose,applyAll,planOf,replan,state:()=>S?{label:S.label,sel:S.sel,plan:clone(S.plan),totals:totals(),suggestions:suggestions().map(s=>({id:s.id,type:s.type,save:s.save,applied:!!s.applied,title:s.title})),fill:S.sel==null?null:fillOf(S.sel)}:null,
   _test:{select:i=>select(i),apply,tryNest:(g,h)=>{const ok=tryNest(g,h);paint();return ok},moveLine:(a,k,b,q)=>{const ok=moveLine(a,k,b,q);paint();return ok},setDims:(i,d)=>{setDims(i,d);paint()},layoutOf:i=>layoutOf(i)}};
 })();

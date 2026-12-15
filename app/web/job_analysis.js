@@ -8,9 +8,9 @@
              per 1 unit, as quoted, or a quantity you type (× 2 = 400) — the lowest of each fee is marked.
              Fee by fee the manager (M, violet) and the COO (C, gold) may tick what they find right — optional (1C72), the
              job is approved without them: each sees only its
-             own tick to click, and the other's tick only once it is given. A tick keeps what the fee was, so a fee
+             own tick to click; the other's (and, for everyone else, both) only to see — ticked or not (1C79). A tick keeps what the fee was, so a fee
              changed afterwards shows "!" (changed since ticked). Only the manager can set M, only the COO can set C
-             (an admin both); the server checks it again. Nobody who can tick and nothing ticked → no tick column.
+             (1C79: not an admin either); the server checks it again. Both columns are always shown (1C79).
      right · the fee you click, one chart at a time (the switch at the top right, remembered):
              Over time — one fee, every price for ONE unit (one trip, one CBM … — "Compare at" × 3 is the table's, a line
                          never adds up several trips): a line per supplier of this job (A, B, C … in the worksheet's colours)
@@ -96,7 +96,8 @@ const priced=r=>Object.values(r.bids||{}).some(b=>b&&!b.notApplicable&&String(b.
 
 /* ── the manager's / the COO's tick, fee by fee ── */
 const role=()=>{try{return String(api.role?api.role():'')}catch(_){return ''}};
-const canTick=as=>{const r=role();return r==='admin'||r===as};
+// 1C79: strictly one's own tick — the manager sets M, the COO sets C; nobody ticks for anyone else (an admin or a user only sees them)
+const canTick=as=>role()===as;
 const checksOf=r=>((doc()?.feeChecks||{})[r.id])||{};
 // what the fee is now, the way the server keeps it with a tick (quotation_board._fee_snap)
 function snapNow(r){const out={};for(const sp of doc()?.suppliers||[]){const b=r.bids?.[sp.id]||{};
@@ -113,12 +114,12 @@ function changedSince(t,r){const a=t&&t.snap;if(!a)return false;const b=snapNow(
     if(!sameNum(p.r,q.r)||!sameNum(p.q,q.q)||String(p.u||'').toUpperCase()!==String(q.u||'').toUpperCase()||!sameNum(p.x||'1',q.x||'1'))return true}
   return false}
 /** the tick columns shown: your own (to click), and the other one's only once somebody has ticked — none for a reader of an unticked job */
-const tickCols=()=>['manager','coo'].filter(as=>canTick(as)||rowsAll().some(({r})=>checksOf(r)[as]));
+const tickCols=()=>['manager','coo'];   // 1C79: always both — everyone sees whether the manager and the COO have ticked
 function tickBtn(r,as){const t=checksOf(r)[as];const chg=t?changedSince(t,r):false;const busy=S.ticking.has(r.id+':'+as);
   const title=t?`${WHO[as]} ✓ ${t.by||''} · ${fmtWhen(t.at)}${chg?' — the fee changed after this tick: click to tick it again as it is now':' · click to take the tick off'}`
     :`Optional — tick when you have checked this fee (${WHO[as]})`;
   return `<button type="button" class="ja-tick ${as}${t?' on':''}${chg?' chg':''}${busy?' busy':''}" data-ja-tick="${as}" data-row="${esc(r.id)}" aria-pressed="${!!t}" ${busy?'disabled':''} title="${esc(title)}" aria-label="${esc(`${WHO[as]} tick for ${feeName(r)}: ${t?(chg?'ticked, changed since':'ticked'):'not ticked'}`)}">${t?(chg?'!':'✓'):as==='manager'?'M':'C'}</button>`}
-function tickMark(r,as){const t=checksOf(r)[as];if(!t)return '<span class="ja-tslot" aria-hidden="true"></span>';const chg=changedSince(t,r);
+function tickMark(r,as){const t=checksOf(r)[as];if(!t)return `<span class="ja-tmark ${as} none" role="img" title="${esc(WHO[as]+' — not ticked')}" aria-label="${esc(WHO[as]+' not ticked')}">${as==='manager'?'M':'C'}</span>`;const chg=changedSince(t,r);
   return `<span class="ja-tmark ${as}${chg?' chg':''}" role="img" title="${esc(`${WHO[as]} ✓ ${t.by||''} · ${fmtWhen(t.at)}${chg?' — the fee changed after this tick':''}`)}" aria-label="${esc(`${WHO[as]} ticked${chg?', changed since':''}`)}">${chg?'!':'✓'}</span>`}
 const tickCell=(r,cols)=>priced(r)?cols.map(as=>canTick(as)?tickBtn(r,as):tickMark(r,as)).join(''):'';
 function tickCounts(){const rows=rowsAll().map(x=>x.r).filter(priced);const n={total:rows.length,manager:0,coo:0,chg:0};
@@ -205,6 +206,8 @@ function fitLayout(){const host=document.querySelector('#jaPage .ja-left');if(!h
    and the table, the chart and the details follow while you type. Only the rate is typed here (QTY, UOM and Ex rate stay
    in the worksheet); a locked job, or a reader without Quotation Edit, has no "Edit prices". ── */
 const canEdit=()=>{try{return !!(api.canEdit&&api.setBid&&api.canEdit())}catch(_){return false}};
+// 1C79: an approved (locked) job: no "Edit prices" — a Locked chip says why
+const locked=()=>{try{return !!(api.locked&&api.locked())}catch(_){return false}};
 function editCell(r,s,c,lo,hi){const b=r.bids?.[s.id]||{};const rate=String(b.rate??'');
   const v=c.kind==='price'?shown(c):null;const low=v!=null&&lo!=null&&Math.abs(v-lo)<0.005&&hi-lo>0.005;
   const q=num(b.qty);const qty=q&&q>0?q:1;const u=String(b.uom||'').trim().toUpperCase();
@@ -247,7 +250,7 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
   const totals=list.map(s=>{let t=0,k=0;for(const {r} of rowsAll()){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}}return {t,k}});
   const grp=api.kinds?`<span class="ja-seg ja-grp" role="group" aria-label="Sections">${[['job','Job sections','The sections as they are in the job'],['kind','By kind','Every fee in the section of its kind — Transport, Customs, THC / Port, B/L / Documents … (the same sorting as Arrange fees and Fee Name Mapping)']].map(([k,l,t])=>`<button type="button" data-ja-group="${k}" aria-pressed="${S.group===k}" title="${t}">${l}</button>`).join('')}</span>`:'';
   if(!G)body=`<tr><td colspan="${span}" class="ja-empty">Sorting the fees by kind…</td></tr>`;
-  const editBtn=can?`<button type="button" class="ja-editbtn${ed?' on':''}" data-ja="edit" aria-pressed="${ed}" title="${ed?'Stop typing prices here (everything typed is saved already)':'Type the rates here — the chart, the totals and the job follow as you type (saved like the worksheet)'}">${ed?'✓ Done':'<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> Edit prices'}</button>`:'';
+  const editBtn=can?`<button type="button" class="ja-editbtn${ed?' on':''}" data-ja="edit" aria-pressed="${ed}" title="${ed?'Stop typing prices here (everything typed is saved already)':'Type the rates here — the chart, the totals and the job follow as you type (saved like the worksheet)'}">${ed?'✓ Done':'<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> Edit prices'}</button>`:locked()?'<span class="ja-lockchip" title="The job is approved and locked — prices cannot be changed here or in the worksheet. Duplicate the job for a revision."><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Locked</span>':'';
   host.classList.toggle('editing',ed);
   host.innerHTML=`<div class="ja-card-head"><h3 title="${ed?'Type a rate: Enter goes down, Shift+Enter up, Esc puts back what was there':'Click a fee to see it over time'}">Supplier comparison <small>${esc(modeWord)}${ed?' · <b>typing rates</b>':''}</small></h3><span class="ja-lhead">${editBtn}${grp}${tickCountHtml(cols)}</span></div>
    <div class="ja-scroll"><table class="ja-table${tk?' has-tk':''}"><thead><tr>${tk?`<th scope="col" class="ja-tk-h n${cols.length}" title="Ticked as right, fee by fee — M the manager, C the COO">${cols.map(as=>`<span class="${as==='manager'?'m':'c'}">${as==='manager'?'M':'C'}</span>`).join('')}</th>`:''}<th scope="col">Fee</th>${list.map(s=>`<th scope="col"><i class="ja-key" style="background:${s.color}"></i>${esc(s.name)}</th>`).join('')}</tr></thead>
@@ -379,28 +382,13 @@ function timeBody(){
   else if(S.table)chart=tableView(mine,other);
   else chart='<div class="ja-plot" data-plot="time"></div>';
   const vis=visible(mine,other).list;
-  return [`${filters}${S.data&&!S.err&&!S.table?timeTiles(mine,other):''}${chart}${keyRow(chips,S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false,true):'')}
+  return [`${filters}${chart}${keyRow(chips,S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false,true):'')}
    ${S.data&&!S.err&&!any?`<p class="ja-note">No earlier quote or invoice of this fee${S.any?'':' on this route'} yet${S.any?'':' — try <button type="button" class="ja-link" data-ja-route="any">Any route</button>'}.</p>`:''}`,
    statsHtml(mine,other)]}
 
-/** 1C73 · three figures above the chart: the lowest of this job for one unit, the median of the earlier prices shown and
- *  the latest invoice (the latest quote when only quotes are shown) — the same unit only (a price per LCL is not set
- *  against prices per trip) */
-function timeTiles(mine,other){const unit=unitOf(curRow());const {list}=visible(mine,other);const u=(unit||'unit').toLowerCase();
-  const sameU=p=>!unit||!p.uom||p.uom===unit;
-  const now=list.filter(s=>s.mine&&s.now>0&&(!unit||!s.nowUom||s.nowUom===unit)).sort((a,b)=>a.now-b.now);const low=now[0];   // a quote in another unit is not "lowest"
-  const pts=list.flatMap(s=>s.pts.filter(sameU).map(p=>({p,s})));const all=pts.map(x=>x.p.v).filter(v=>v>0);const m=all.length?median(all):null;const off=low?pctOff(low.now,m):null;
-  const per={'3':'last 3 months','6':'last 6 months','12':'last 12 months','24':'last 24 months'}[S.period]||'every date';
-  const inv=showI(),last=pts.filter(x=>inv?x.p.inv:!x.p.inv).sort((a,b)=>String(b.p.date).localeCompare(String(a.p.date)))[0];
-  const lastOff=low&&last?pctOff(low.now,last.p.v):null;
-  return kpis([
-    low?{k:'Lowest for this job',v:`RM ${MONEY(low.now)}`,u:`/ ${u}`,sub:`${off!=null?`${offEm(off,'median')} · `:''}${now.filter(s=>Math.abs(s.now-low.now)<0.005).map(s=>key(s.color)+esc(s.name)).join(' = ')}`}   // 1C76: a tie names both
-       :{k:'Lowest for this job',v:'—',sub:`no price per ${esc(u)} in this job`},
-    m?{k:'Median before',v:`RM ${MONEY(m)}`,u:`/ ${u}`,sub:`${all.length} earlier price${all.length===1?'':'s'} · ${per}`}:{k:'Median before',v:'—',sub:'no earlier price for these filters'},
-    last?{k:`Latest ${inv?'invoice':'quote'}`,v:`RM ${MONEY(last.p.v)}`,u:`/ ${u}`,sub:`${lastOff!=null?`lowest now ${offEm(lastOff,'')} · `:''}${key(last.s.color)}${esc(last.s.mine?last.s.name:(last.p.sup||'Other supplier'))} · ${fmtDate(last.p.date)}`}
-        :{k:`Latest ${inv?'invoice':'quote'}`,v:'—',sub:'none for these filters'}])}
+/* 1C79: the three figures above the Over time chart (lowest for this job, median before, latest) are gone — asked
+   for; the chart has their room. The legend under the chart still names each supplier with its price. */
 const key=c=>`<i class="ja-key" style="background:${c}"></i>`;
-const offEm=(p,word)=>p==null?'':`<em class="${offCls(p)}">${Math.abs(p)<0.5?`≈ ${word||'same'}`:`${p>0?'▲ +':'▼ −'}${Math.abs(p).toFixed(1)}%${word?' vs '+word:''}`}</em>`;
 const offCls=p=>p==null||Math.abs(p)<0.5?'same':p>0?'up':'down';
 /** figure tiles: [{k: what, v: the figure, u: its unit, sub: one line under it, svg}] */
 const kpis=list=>`<div class="ja-kpis">${list.map(t=>`<div class="ja-kpi"><span>${t.k}</span><b>${t.v}${t.u?`<i> ${t.u}</i>`:''}${t.svg||''}</b><small>${t.sub||''}</small></div>`).join('')}</div>`;

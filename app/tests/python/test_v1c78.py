@@ -45,7 +45,7 @@ for line in lv.split('\n'):
     m = re.search(r'//[^\n]*$', line)
     if m and re.search(r'(let|const|var)\s+\w+\s*=', m.group(0)) and 'http' not in m.group(0):
         check('… no code hidden after a // comment', False, line)
-check('… and the reader of quotations is loaded with it', "window.BMQuoteDoc?[]:['quote_doc_parser.js?v=1C33']" in lv and "const V='1C78'" in lv)
+check('… and the reader of quotations is loaded with it', "window.BMQuoteDoc?[]:['quote_doc_parser.js?v=1C33']" in lv and re.search(r"const V='1C(7[89]|[89]\d)'", lv))
 
 # ── Lorry Quotes: how many lorries, import ─────────────────────────────────
 check('a line keeps how many lorries they have (form column "Lorries", compare, quotation, CSV)',
@@ -173,8 +173,8 @@ check('Jobs editor: empty UOM boxes no longer say "UOM" in every cell; the SST n
 check('a job\'s "Lorry rates for this route" opens Lorry Quotes › Plan a trip with its origin and destination (only where the menu has Lorry Quotes)',
       'id="qxLorryRates" hidden' in qhtml and "h.BMLorryView.go({plan:{from:v('origin'),to:v('destination'),date:v('date'),t:kg>0?" in wb
       and "if(msg.plan){S.tab='plan';" in lq and 'a job dated in the past: plan for today' in lq)
-check('new files are fetched (versions)', 'quotation_workbench.css?v=1C78' in qhtml and 'quotation_workbench.js?v=1C78' in qhtml
-      and 'packing_view.js?v=1C78' in idx and 'lorry_view.js?v=1C78' in idx)
+check('new files are fetched (versions)', re.search(r'quotation_workbench\.css\?v=1C(7[89]|[89]\d)', qhtml) and re.search(r'quotation_workbench\.js\?v=1C(7[89]|[89]\d)', qhtml)
+      and re.search(r'packing_view\.js\?v=1C(7[89]|[89]\d)', idx) and re.search(r'lorry_view\.js\?v=1C(7[89]|[89]\d)', idx))   # 1C79 or later
 
 # English only in the new pages
 for p in ('web/lorry_quotes.js', 'web/lorry_quotes.css', 'web/lorry_view.js', 'web/packing_photos.js', 'web/packing_photos.css'):

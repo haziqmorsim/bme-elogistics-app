@@ -230,8 +230,8 @@ function listHtml(){
   const q=W.q.trim().toLowerCase();
   const t=visibleOrders();
   const n=k=>k==='all'?W.orders.length:k==='open'?W.orders.filter(o=>o.status!=='Cancelled').length:W.orders.filter(o=>o.status===k).length;
-  const seg=(k,l)=>`<button type="button" class="${W.filter===k?'on':''}" data-filter="${k}" aria-pressed="${W.filter===k}">${l}<span>${n(k)}</span></button>`;
-  let h=`<div class="wo-list-panel"><div class="wo-list-title"><h3>Work orders</h3><small>${W.orders.length} in BoilerMech${W.nextNumber?' · next '+esc(W.nextNumber):''}</small></div>
+  const seg=(k,l)=>`<button type="button" class="${W.filter===k?'on':''}" data-filter="${k}" aria-pressed="${W.filter===k}">${l}<span>${W.loaded?n(k):'·'}</span></button>`;
+  let h=`<div class="wo-list-panel"><div class="wo-list-title"><h3>Work orders</h3><small>${W.loaded?`${W.orders.length} in BoilerMech${W.nextNumber?' · next '+esc(W.nextNumber):''}`:'Loading…'}</small></div>
     <label class="wo-search">${I.search}<input type="search" placeholder="WO no., supplier, project, or “subang to sibu”…" value="${esc(W.q)}" data-search aria-label="Search work orders" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
     ${window.BMSmartSearch&&SSW.P?window.BMSmartSearch.chips(SSW.P,SSW.back):''}
     ${W.stage?`<div class="wo-stagechip"><span>Showing: <b>${esc(W.stage==='~unsigned'?'without a signed copy':STAGE_TXT[W.stage]||W.stage)}</b></span><button type="button" class="wo-link" data-wo-stage="${esc(W.stage)}" aria-label="Show all again">Show all</button></div>`:''}

@@ -37,7 +37,7 @@ function seedColours(lists){const tot={};for(const h of lists)for(const v of (h.
  Object.entries(tot).sort((a,b)=>b[1]-a[1]).forEach(([v])=>{if(!vreg.has(v))vreg.set(v,vreg.size)})}
 const vcol=v=>{if(!vreg.has(v))vreg.set(v,vreg.size);const i=vreg.get(v);return i<8?`var(--s${i+1})`:'var(--sOther)'};
 const store={get(k,d){try{const v=localStorage.getItem('bm_packing_'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('bm_packing_'+k,v)}catch(e){}}};
-const TABS=['shipments','analysis','pack','plan','compare','photos','standards'];   // 1C77: Photos (packing_photos.js)
+const TABS=['shipments','analysis','pack','combine','plan','compare','photos','standards'];   // 1C77: Photos (packing_photos.js) · 1C79: Combine (packing_combine.js)
 
 let shipQ='',history=[],R=null,active=0,tab='shipments',pick=new Set(),cmp=null,stds=null,stdQ='',dimQ='',dimAll=false;
 let dxOpen=new Set(),dxSeed='',dxMore=new Set(),dxFilter='changed',dxDir='any',dxMin=0,dxSort='sheet',mth=null,mthQ='',mthOpen=new Set(),mthOnly=false;
@@ -78,9 +78,13 @@ function setTab(t){
  if(t==='standards'&&!mth)loadMethods();
  render();try{const top=root.getBoundingClientRect().top+window.scrollY-12;if(window.scrollY>top)window.scrollTo({top})}catch(e){}}
 function tabState(){
- root.querySelectorAll('[data-tab="analysis"],[data-tab="pack"],[data-tab="plan"],[data-tab="photos"]').forEach(b=>b.disabled=!cur());
+ root.querySelectorAll('[data-tab="analysis"],[data-tab="pack"],[data-tab="combine"],[data-tab="plan"],[data-tab="photos"]').forEach(b=>b.disabled=!cur());
+ combineChip();
  const c=compareData();$('[data-tab="compare"]').disabled=!c;$('#pkCmpChip').textContent=c?c.labels.length:'';
  $('#pkActiveChip').textContent=cur()?cur().label:'';$('#pkCountChip').textContent=history.length||'';ribbon()}
+
+// 1C79: how many combine steps the open list has (the tab says it before it is opened)
+function combineChip(){const c=$('#pkCombChip');if(!c)return;let n=0;try{const x=cur();if(x&&window.BMPackCombine){const B=board(),p=B&&B.planOf?B.planOf(x):null;n=window.BMPackCombine.find(x,p||x.plan).length}}catch(e){}c.textContent=n||''}
 
 /* ───────── data ───────── */
 let photoN={};   // 1C77: how many photos each saved list has (Shipments shows it)
@@ -227,6 +231,9 @@ function render(){
  if(tab==='pack'){const host=$('#tab-pack');
   if(cur()&&board())board().sync(host,{list:cur(),insight:ins(),api,toast,theme});
   else host.innerHTML=cur()?'<section class="pk-card"><p class="pk-muted">The 3D packing page could not load — reload the page.</p></section>':''}
+ if(tab==='combine'){const host=$('#tab-combine');   // 1C79: half-full packages that can go together (packing_combine.js)
+  if(cur()&&window.BMPackCombine)window.BMPackCombine.render(host,{list:cur(),api,toast,board,open3d,planChanged:()=>{try{PROP.delete(ins()||cur())}catch(e){}combineChip()}});
+  else host.innerHTML=cur()?'<section class="pk-card"><p class="pk-muted">This page could not load — reload the page.</p></section>':''}
  if(tab==='plan')$('#tab-plan').innerHTML=cur()?planTabHtml():'';
  if(tab==='compare')$('#tab-compare').innerHTML=compareTabHtml();
  if(tab==='photos'){const host=$('#tab-photos');const x=cur();   // 1C77: the photos of the open list (it must be in the library)
@@ -471,6 +478,7 @@ function optData(x,I){
  for(const a of A)if(a.proven&&a.save>0)steps.push({id:a.id,kind:a.type==='regroup'?'crates':'bigger',pkg:a.pkg||'',item:a.item,sec:a.cat||'',vendor:a.vendor||'',save:num(a.save),dN:num(a.dN),
    problem:a.type==='regroup'?`${a.nowN} packages here; ${a.refList} shipped the same in ${a.refN}`:a.pkg?`packed ${dimTxt(a.from)} — ${a.refList} ${a.refPkg||''} held the same contents in ${dimTxt(a.to)}`:`${dimTxt(a.from)} here against ${dimTxt(a.to)} on ${a.refList}`,
    fix:a.type==='regroup'?`Pack as ${a.refN} package${a.refN===1?'':'s'}, like ${a.refList}`:`Pack ${a.pkg||'it'} in ${dimTxt(a.to)}`});
+ for(const s of P)if(s.type==='combine'&&!s.applied&&s.save>0)steps.push({id:s.id,kind:'combine',pkg:s.pkg,item:s.title,sec:s.sec||'',vendor:s.vendor||'',save:num(s.save),dN:-num(s.pkgs),problem:s.text,fix:`Pack ${s.guests.join(', ')} into ${s.pkg}`});
  for(const s of P)if(s.type==='nest'&&!s.applied&&s.save>0)steps.push({id:s.id,kind:'room',pkg:s.pkg,item:s.title,sec:s.sec||'',vendor:s.vendor||'',save:num(s.save),dN:-num(s.pkgs),problem:s.text,fix:`Pack ${s.guests.join(', ')} inside ${s.pkg}`});
  steps.sort((a,b)=>b.save-a.save);
  const on=steps.filter(s=>!off.has(s.id)),cut=on.reduce((a,s)=>a+s.save,0),dn=on.reduce((a,s)=>a+s.dN,0);
@@ -484,7 +492,7 @@ function optData(x,I){
  return {A,D,P,steps,on,cut,dn,cats,ask,light,total,sum,flag:steps.length?`<span class="pk-secflag good">−${n1(steps.reduce((a,s)=>a+s.save,0))} m³</span>`:''}}
 function optHtml(x,I,O){
  const {D,steps,on,cut,dn,cats,ask,light,total}=O,T=target(),after=total-cut,bare=!!(x.noItems||I.bare),ref=D?D.ref.label:'';
- const KT={bigger:['Packed bigger than before','k-bigger'],crates:['More crates than before','k-bigger'],room:['Free room not used','k-review']};
+ const KT={bigger:['Packed bigger than before','k-bigger'],crates:['More crates than before','k-bigger'],room:['Free room not used','k-review'],combine:['Half-full packages','k-review']};
  // (a) the diagnosis: what is shipped against how it is packed
  let diag='';
  if(D){const sc=num(D.scope),pk=num(D.packing),pe=num(D.pending),mx=Math.max(Math.abs(sc),Math.abs(pk),Math.abs(pe),1e-9);
@@ -511,7 +519,7 @@ function optHtml(x,I,O){
  const TOP=4,list=showAll?steps:steps.slice(0,TOP);
  const stepRow=(s,i)=>`<li class="pk-optstep ${off.has(s.id)?'off':''}"><input type="checkbox" data-opt="${esc(s.id)}" ${off.has(s.id)?'':'checked'} aria-label="Count step ${i+1}"><span class="no">${i+1}</span>
    <div class="what"><div class="meta"><span class="pk-tag ${KT[s.kind][1]}">${KT[s.kind][0]}</span>${s.pkg?`<button type="button" class="pk-dxid" data-pack3d="${esc(s.pkg)}" title="Show ${esc(s.pkg)} in 3D packing">${esc(s.pkg)}</button>`:''}<b>${esc(s.item)}</b>${s.vendor?`<small><span class="pk-dot" style="--c:${vcol(s.vendor)}"></span>${esc(s.vendor)}</small>`:''}</div>
-    <p><span class="pb">Problem</span>${esc(s.problem)}</p><p><span class="fx">Fix</span><b>${esc(s.fix)}</b></p></div>
+    <p><span class="pb">Problem</span>${esc(s.problem)}</p><p><span class="fx">Fix</span><b>${esc(s.fix)}</b>${s.kind==='combine'?` <button type="button" class="pk-link" data-gotab="combine" title="Every step with its numbers, how it loads into containers, and the AI check">See it in Combine</button>`:''}</p></div>
    <div class="save">−${n1(s.save)} m³${s.dN?`<small>${sg(s.dN,0)} pkg</small>`:''}${rate()?`<small>${rm(s.save)}</small>`:''}</div></li>`;
  let verdict='';
  if(T){const gap=after-T;verdict=gap<=0?`<div class="pk-verdict good"><b>Target ${n0(T)} m³ is reachable</b> with the ticked steps (${n1(after)} m³).</div>`
@@ -1047,6 +1055,7 @@ const SHELL=`<header class="pk-top2">
   <button type="button" role="tab" data-tab="shipments" aria-selected="true">Shipments <span id="pkCountChip" class="pk-chip"></span></button>
   <button type="button" role="tab" data-tab="analysis" aria-selected="false" disabled>Analysis <span id="pkActiveChip" class="pk-chip"></span></button>
   <button type="button" role="tab" data-tab="pack" aria-selected="false" disabled>3D packing</button>
+  <button type="button" role="tab" data-tab="combine" aria-selected="false" disabled title="Half-full packages of the open list that can go together">Combine <span id="pkCombChip" class="pk-chip"></span></button>
   <button type="button" role="tab" data-tab="plan" aria-selected="false" disabled>Plan shipment</button>
   <button type="button" role="tab" data-tab="compare" aria-selected="false" disabled>Compare <span id="pkCmpChip" class="pk-chip"></span></button>
   <button type="button" role="tab" data-tab="photos" aria-selected="false" disabled title="Photos of the packages and of the containers / lorries of the open packing list">Photos</button>
@@ -1056,8 +1065,9 @@ const SHELL=`<header class="pk-top2">
  <div id="pkDrop" class="pk-dropmask" hidden><div>${UP}<b>Drop the packing lists</b><span>Excel or PDF</span></div></div>
  <div id="pkToast" role="status" aria-live="polite"></div>`;
 function onClick(e){
- if(e.target.closest('.pkb')||e.target.closest('.pkp'))return;   // the 3D packing board and the Photos handle their own events
+ if(e.target.closest('.pkb')||e.target.closest('.pkp')||e.target.closest('.pkc'))return;   // the 3D packing board, Photos and Combine handle their own events
  const t=e.target.closest('button,[data-goto],tr[data-pkg],tr[data-dx],tr[data-mth]');if(!t||!root.contains(t))return;
+ if(t.dataset.gotab&&TABS.includes(t.dataset.gotab)){setTab(t.dataset.gotab);return}   // 1C79: Analysis → Combine
  if(t.dataset.pack3d!==undefined)return open3d(t.dataset.pack3d);
  if(t.dataset.dxmore!==undefined){const k=t.dataset.dxmore;dxMore.has(k)?dxMore.delete(k):dxMore.add(k);return render()}
  if(t.dataset.foldall!==undefined){const have=FOLDS.filter(f=>root.querySelector(`details[data-fold="${f}"]`));if(have.every(f=>folds.has(f)))folds=new Set();else folds=new Set(FOLDS);saveFolds();return render()}

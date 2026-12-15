@@ -1154,6 +1154,8 @@ class Handler(SimpleHTTPRequestHandler):
             if url=='/api/road-km' and method=='POST':level='view'
             # 1C77: opening a saved packing list reads it (and plans it against the others) — nothing is changed; a reader may open it
             if url=='/api/quotation-board/packing-list/open' and method=='POST':level='view'
+            # 1C79: the AI check of which packages can go together changes nothing (the plan is saved on its own)
+            if url=='/api/quotation-board/packing-list/combine-ai' and method=='POST':level='view'
             # 1C52: reviewing changes nothing but the review itself — the Review right with view access is enough
             # (the workflow handlers below still ask for edit access for every other step)
             if method=='POST' and access.can_review(user) and (re.fullmatch(r'/api/(?:quotation-workorders|quotation-trips|quote-records)/[a-fA-F0-9-]{36}/review',url)
@@ -1884,6 +1886,9 @@ class Handler(SimpleHTTPRequestHandler):
             import packing_scan
             job=re.sub(r'[^A-Za-z0-9-]','',(parse_qs(urlsplit(self.path).query).get('job') or [''])[0])[:40]
             return self.respond(200,dict(packing_scan.PROGRESS.get(job) or {}))
+        if url=='/api/quotation-board/packing-list/combine-ai':
+            import packing_combine_ai
+            return self.respond(200,{'on':bool(packing_combine_ai.enabled())})
         if url=='/api/quotation-board/packing-list/standards':
             # V1A: smallest packing size already used for every component (all saved packing lists)
             import packing_history, packing_insight
@@ -2959,6 +2964,18 @@ class Handler(SimpleHTTPRequestHandler):
                 pins=packing_api.pinned()
                 return self.respond(200,packing_api.decorate(packing_list.analyze_saved(cur,saved,str(body.get('ref') or '')[:80] or None,pins),saved,pins))
             except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/packing-list/combine-ai':
+            # 1C79: Claude checks the combine steps of a draft list and adds ideas (packing_combine_ai.py) — nothing is saved
+            import packing_combine_ai
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=400*1024:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                if not packing_combine_ai.enabled():return self.respond(200,{'off':True,'error':'The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)'})
+                return self.respond(200,packing_combine_ai.review(body))
+            except (packing_combine_ai.CombineError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+            except Exception as exc:
+                return self.respond(502,{'error':'The AI check did not answer — try again in a minute ('+type(exc).__name__+')'})
         if url in ('/api/quotation-board/packing-list/insight','/api/quotation-board/packing-list/compare'):
             # V1A: explain a list against another saved list / compare saved lists side by side (nothing is saved)
             import packing_history, packing_list, packing_insight

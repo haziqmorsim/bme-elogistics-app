@@ -37,6 +37,9 @@ def make_excel(doc):
     fees=sum(len(sec.get('rows') or []) for sec in sections if isinstance(sec,dict))
     if fees>12000:raise ValueError('Too many fee lines')
     meta=doc.get('meta') or {};n=len(suppliers)
+    import quotation_board
+    cover={s.get('id'):quotation_board.covers(doc,s.get('id')) for s in suppliers}   # 1C79: what each lump sum covers
+    names={str(r.get('id')):txt(str(r.get('name') or '').split('\n')[0],80) for sec in sections if isinstance(sec,dict) for r in sec.get('rows') or [] if isinstance(r,dict)}
     wb=Workbook();ws=wb.active;ws.title='Supplier Comparison'
     # Uploaded reference workbooks use a wide fee-description block, supplier groups
     # of five cost columns separated by one narrow gutter, and shipment details above.
@@ -87,9 +90,13 @@ def make_excel(doc):
             if not isinstance(fee,dict):continue
             ws.merge_cells(start_row=row,start_column=1,end_row=row,end_column=5)
             desc=txt(fee.get('name') or fee.get('description') or '')
+            # 1C79: a lump sum (inclusive price) says what it covers, supplier by supplier
+            for s in suppliers:
+                inc=cover.get(s.get('id'),{}).get(str(fee.get('id')),[])
+                if inc:desc+='\n'+(txt(s.get('name'),60)+' includes: ' if n>1 else 'Includes: ')+', '.join(inc)
             dc=ws.cell(row,1,desc);dc.alignment=Alignment(wrap_text=True,vertical='top')
             dc.font=Font(name='Arial',size=10,color=INK)
-            ws.row_dimensions[row].height=min(100,max(28,15*(1+len(desc)//72)))
+            ws.row_dimensions[row].height=min(140,max(28,15*(1+len(desc)//72+desc.count('\n'))))
             # Keep body rows unfilled for a calm, print-friendly worksheet.
             for i,s in enumerate(suppliers):
                 start=6+6*i; bid=(fee.get('bids') or {}).get(s.get('id'),{}) or {}
@@ -100,6 +107,8 @@ def make_excel(doc):
                 qty=num(bid.get('qty'));fx=num(bid.get('fx'))
                 if currency!='MYR' and (fx is None or fx<=1):rate=None
                 vals=(rate if currency=='MYR' else txt(bid.get('rate')),qty,txt(bid.get('uom')),fx if fx and fx>0 else 1)
+                if bid.get('notApplicable') and str(bid.get('includedIn') or '') in names:   # 1C79: covered by another price
+                    vals=('Incl. in '+names[str(bid.get('includedIn'))],None,'',None)
                 for offset,v in enumerate(vals):
                     c=ws.cell(row,start+offset,v)
                     c.alignment=Alignment(vertical='top',horizontal='center' if offset>0 else 'right',wrap_text=True)
