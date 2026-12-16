@@ -39,9 +39,9 @@ check('the open list has its own bar: back to all shipments, its name, which dra
       and "for(const [id,on] of [['#pkHero',!inList],['#pkRibbon',!inList],['#pkLibTabs',!inList],['#pkListBar',inList],['#pkListTabs',inList]])" in page)
 check('… "Open list …" on the library level brings it back on the page it was left on', 'id="pkResume"' in page and 'lastListTab' in page)
 check('the page is a plain column in the workspace (the fixed grid rows are gone), and its new files load — in the app and on its own',
-      '#packingView .pk-app{display:flex;flex-direction:column' in css and "'packing_draft.js','packing_page.js'" in view and "packing_list.css?v=1C80" in view
-      and "const V='1C80';" in view and 'packing_view.js?v=1C80' in read('web/index.html')
-      and 'packing_draft.js?v=1C80' in alone and 'packing_list.css?v=1C80' in alone and alone.index('packing_draft.js') < alone.index('packing_page.js'))
+      '#packingView .pk-app{display:flex;flex-direction:column' in css and "'packing_draft.js','packing_page.js'" in view and 'packing_list.css?v=1C8' in view
+      and re.search(r"const V='1C(8\d)';", view) and re.search(r'packing_view\.js\?v=1C8\d', read('web/index.html'))
+      and re.search(r'packing_draft\.js\?v=1C8\d', alone) and re.search(r'packing_list\.css\?v=1C8\d', alone) and alone.index('packing_draft.js') < alone.index('packing_page.js'))
 check('nothing follows the scroll: the tabs, the 3D totals bar, the table heads and the selection bar stay where they are',
       '.pk-app .pk-tabs,.pk-app .pkb-bar,.pk-app .pk-selbar,.pk-app .pk-table th,.pk-app .pk-table tfoot td,.pk-app .pkb-sec>header{position:static!important' in css)
 check('the Photos button on every Shipments row is gone (photos are on the Packages page of the list)', 'pk-photobtn' not in page and 'data-photos=' not in page)
@@ -202,7 +202,7 @@ check('… the camera buttons are a column at the right edge and the wash behind
 ic, dio = read('web/bm_intro.css'), read('web/bm3d_diorama.js')
 check('opening film: a clear morning — fuller colour, deeper shadows, a green land and a blue sea (it was a white model under a white sky)',
       "grade:{exposure:1.05,contrast:1.26,sat:1.3" in dio and "shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.74}" in dio and "paper:'#d5e6c6'" in dio
-      and "deep:'#0e5cb4',shallow:'#2c9fe0'" in dio and 'bm3d_diorama.js?v=1C80' in idx)
+      and "deep:'#0e5cb4',shallow:'#2c9fe0'" in dio and bool(re.search(r'bm3d_diorama\.js\?v=1C8\d', idx)))
 check('… its words sit on one glass card and the chapters are a route along the bottom; no white wash over the picture',
       '#bmIntro.day .bmi-stage{left:clamp(16px,3.4vw,48px)' in ic and 'backdrop-filter:blur(18px) saturate(1.5)' in ic and '#bmIntro.day .bmi-index{left:clamp(16px,3.4vw,48px);right:clamp(16px,3.4vw,48px)' in ic
       and '#bmIntro.day .bmi-index button{flex:1 1 0' in ic and '#bmIntro.day .bmi-aurora{display:none}' in ic and '#bmIntro.day .bmi-title em{display:block}' in ic
@@ -234,6 +234,6 @@ check('English only in what 1C80 added to the film, the Journey and the design l
 eng = read('web/bm3d.js')
 check('3D engine: when the quality or resolution steps down (or the window is re-sized) the emptied canvas is drawn again at once (it went black until the next frame)',
       'this._cleared=false;this._perfCheck(dt);this._govern(ts);if(this._cleared){this._cleared=false;try{this.renderFrame()}catch(e){}}' in eng and 'this._fboSize=null;this._cleared=true}' in eng
-      and all(re.search(r'bm3d\.js\?v=1C80\b', read('web/' + h)) for h in ('index.html', 'login.html', 'register.html', 'forgot-password.html', 'quotation_packing_list.html')))
+      and all(re.search(r'bm3d\.js\?v=1C8\d\b', read('web/' + h)) for h in ('index.html', 'login.html', 'register.html', 'forgot-password.html', 'quotation_packing_list.html')))
 
 print('%d checks passed' % passed)

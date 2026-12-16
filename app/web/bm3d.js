@@ -401,22 +401,28 @@ class Engine{
     this._cleared=false;this._perfCheck(dt);this._govern(ts);if(this._cleared){this._cleared=false;try{this.renderFrame()}catch(e){}}
     this._raf=requestAnimationFrame(t=>this._loop(t))}
   _govern(ts){const g=this._gov||(this._gov={n:0,t:0,fast:0,prev:0});const raw=g.prev?ts-g.prev:0;g.prev=ts;if(!raw||raw>400)return;const q=this.quality;
-    g.n++;g.t+=raw;if(g.n<40)return;const avg=g.t/g.n;g.n=0;g.t=0;const since=performance.now()-(this._qAt||0);
-    if(avg>30&&q>0&&since>1500){this._qMax=q;this.quality=q-1;g.fast=0}
-    else if(avg<13&&q<Math.min(3,this._qMax)&&since>6000){if(++g.fast>=3){this.quality=q+1;g.fast=0}}else g.fast=0}
+    /* 1C81: the first look comes after 16 frames (was 40) and a very slow start drops two steps at once, so a film that
+       starts too heavy for the PC settles within a second instead of stuttering for several; the level it settles on is
+       remembered for this graphics card, so the next 3D view starts there straight away */
+    g.n++;g.t+=raw;const early=!g.seen;if(g.n<(early?16:40))return;const avg=g.t/g.n;g.n=0;g.t=0;g.seen=true;const since=performance.now()-(this._qAt||0);
+    if(avg>30&&q>0&&since>(early?500:1500)){this._qMax=q;this.quality=q-(avg>55&&q>1?2:1);g.fast=0;this._learn()}
+    else if(avg<13&&q<Math.min(3,this._qMax)&&since>6000){if(++g.fast>=3){this.quality=q+1;g.fast=0;this._learn()}}else g.fast=0}
+  _learn(){try{localStorage.setItem('bm3d_qlearn',JSON.stringify({gpu:this.gpu||'',q:this._q,at:Date.now()}))}catch(e){}}
   /* V1C quality ladder — 3 full (shadows 2048, bloom, grade, grain) · 2 shadows 1024 · 1 no shadows / grain, 1× pixels
      · 0 no bloom / post, reduced pixels. Starts from the GPU, then follows the measured frame time. */
   _tier(){let q=3;try{const gl=this.gl,x=gl.getExtension('WEBGL_debug_renderer_info');const r=x?String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)||''):'';this.gpu=r;
       if(/SwiftShader|llvmpipe|softpipe|Basic Render|Microsoft Basic|Mesa Offscreen|Software/i.test(r))q=0;
       else if(/Intel.*(GMA|HD Graphics( [2-5]\d{2,3})?\b(?! ?[6-9]\d{2})|G41|Q45)|Mali-[T4]|Adreno \(TM\) [2-4]\d\d|PowerVR/i.test(r))q=1;
-      else if(/Intel|Mali|Adreno|Apple GPU/i.test(r))q=2;
+      else if(/Intel|Mali|Adreno|Apple GPU|Radeon\(TM\) Graphics|Radeon Vega|Radeon Graphics/i.test(r))q=2;   // 1C81: AMD built-in graphics as Intel's
       const mem=navigator.deviceMemory||8,cores=navigator.hardwareConcurrency||8;if(mem<=4||cores<=4)q=Math.min(q,2);if(mem<=2)q=Math.min(q,1)}catch(e){q=2}
+    // 1C81: start from the level this graphics card settled on last time (within 30 days)
+    try{const L=JSON.parse(localStorage.getItem('bm3d_qlearn')||'null');if(L&&L.gpu===(this.gpu||'')&&/^[0-3]$/.test(String(L.q))&&Date.now()-(L.at||0)<2592e6)q=Math.min(q,+L.q)}catch(e){}
     try{const f=localStorage.getItem('bm3d_quality');if(f!==null&&/^[0-3]$/.test(f))q=+f}catch(e){}return q}
   get quality(){if(this._q===null){this._q=this._tier();this._qMax=3;this._applyQ()}return this._q}
   set quality(q){q=Math.max(0,Math.min(3,q|0));if(q===this._q)return;this._q=q;this._applyQ()}
   _applyQ(){const q=this._q;const want=q>=3?this.dprBase:q===2?Math.min(this.dprBase,1.25):q===1?1:.75;this.dprMax=want;this.minDpr=Math.min(this.minDpr,want);
     this.dpr=Math.min(window.devicePixelRatio||1,want);if(this.w)this.resize(true);this._qAt=performance.now()}
-  _perfCheck(dt){const p=this._perf;p.n++;p.t+=dt;if(p.n>=(this._perfSeen?60:24)){const avg=p.t/p.n;p.n=0;p.t=0;this._perfSeen=true;
+  _perfCheck(dt){const p=this._perf;p.n++;p.t+=dt;if(p.n>=(this._perfSeen?60:16)){const avg=p.t/p.n;p.n=0;p.t=0;this._perfSeen=true;
       // V1B: react quickly to a slow first second, and never step back up after a drop (re-sizing
       // the canvas back and forth was itself a visible stutter)
       if(avg>0.034&&this.dpr>this.minDpr){this.dpr=Math.max(this.minDpr,this.dpr-(avg>0.06?.5:.25));this.dprMax=this.dpr;this.resize(true)}

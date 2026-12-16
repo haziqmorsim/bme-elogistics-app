@@ -13,16 +13,17 @@ const setOff=v=>{try{v?localStorage.setItem(OFF_KEY,'1'):localStorage.removeItem
 const DAY=()=>!!(window.BM3D&&BM3D.cine&&BM3D.cine.diorama);
 const theme=()=>DAY()?'light':'dark';
 const durOf=c=>c.dur*(DAY()?1.4:1);   // the map has more to watch in each place
+// 1C81: the chapters where the lorry, the crane or the ship moves are longer — they drove and sailed too fast
 
 /* Film chapters. 01–06 follow the camera path of BM3D.world.cinematic (factory → site). */
 const CH=[
  {id:'start',label:'Start',eye:'BoilerMech Energy · Logistics Intelligence',title:['From factory',{em:'to site.'}],line:'Every shipment, every fee and every supplier — one journey.',dur:3.6},
- {id:'factory',label:'Factory',eye:'Origin · Subang, Selangor',title:['Factory'],line:'Boilers and parts are packed, crated and lifted onto the trailer.',dur:3.3},
- {id:'haulage',label:'Haulage',eye:'Inland transport',title:['Haulage'],line:'Prime movers and low-loaders carry the load to the port, with escorts and permits for oversize cargo.',dur:3.2},
- {id:'port',label:'Port',eye:'Port of loading',title:['Port Klang'],line:'Export declaration, VGM, terminal handling and loading on board.',dur:3.4},
- {id:'ocean',label:'Ocean',eye:'Ocean freight',title:['Ocean'],line:'FCL, LCL or breakbulk — across the sea to the port of discharge.',dur:3.3},
- {id:'arrival',label:'Arrival',eye:'Port of discharge',title:['Arrival'],line:'Delivery order, import clearance and discharge at the destination port.',dur:3.2},
- {id:'site',label:'Site',eye:'Delivery & installation',title:['Site'],line:'Crane, riggers and the boiler set down on its foundation.',dur:3.4},
+ {id:'factory',label:'Factory',eye:'Origin · Subang, Selangor',title:['Factory'],line:'Boilers and parts are packed, crated and lifted onto the trailer.',dur:3.9},
+ {id:'haulage',label:'Haulage',eye:'Inland transport',title:['Haulage'],line:'Prime movers and low-loaders carry the load to the port, with escorts and permits for oversize cargo.',dur:5.4},
+ {id:'port',label:'Port',eye:'Port of loading',title:['Port Klang'],line:'Export declaration, VGM, terminal handling and loading on board.',dur:4.4},
+ {id:'ocean',label:'Ocean',eye:'Ocean freight',title:['Ocean'],line:'FCL, LCL or breakbulk — across the sea to the port of discharge.',dur:5.6},
+ {id:'arrival',label:'Arrival',eye:'Port of discharge',title:['Arrival'],line:'Delivery order, import clearance and discharge at the destination port.',dur:4.3},
+ {id:'site',label:'Site',eye:'Delivery & installation',title:['Site'],line:'Crane, riggers and the boiler set down on its foundation.',dur:4.6},
  {id:'glance',label:'At a glance',final:true}
 ];
 const FILM=CH.filter(c=>!c.final).length-1; // numbered chapters (01–06)
@@ -96,7 +97,7 @@ function play(opt){if(S)return;opt=opt||{};
   // the titles show straight away, the 3D fades in behind them
   const whenFree=fn=>{const b=document.body;if(!b||b.classList.contains('bm-boot-ready')){(window.requestIdleCallback||setTimeout)(fn,{timeout:300});return}
     let done=false;const go_=()=>{if(done)return;done=true;mo.disconnect();(window.requestIdleCallback||setTimeout)(fn,{timeout:300})};
-    const mo=new MutationObserver(()=>{if(b.classList.contains('bm-boot-ready'))go_()});mo.observe(b,{attributes:true,attributeFilter:['class']});setTimeout(go_,3500)};
+    const mo=new MutationObserver(()=>{if(b.classList.contains('bm-boot-ready'))go_()});mo.observe(b,{attributes:true,attributeFilter:['class']});setTimeout(go_,1100)};   // 1C81: at most ~1 s (was 3.5 s) — the film no longer waits for the whole workspace
   if(window.BM3D&&BM3D.world)whenFree(start3D);else if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>whenFree(start3D),{once:true});else el.classList.add('nogl');
   document.addEventListener('bm:v84:ledger-ready',()=>{if(S===s&&CH[s.ch]&&CH[s.ch].final)fillStats(s)});
   return true}

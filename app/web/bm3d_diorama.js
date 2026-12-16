@@ -57,7 +57,7 @@ function signCanvas(text,sub,w,h,bg,fg,up){try{const c=document.createElement('c
   x.font=`800 ${Math.round(h*.6)}px "Inter","Segoe UI",Arial,sans-serif`;
   x.fillText(text,w/2,h*(sub?.42:.55));if(sub){x.font=`600 ${Math.round(h*.18)}px "Inter","Segoe UI",Arial,sans-serif`;x.fillText(sub,w/2,h*.82)}return c}catch(e){return null}}
 
-function wheel(B,x,y,z,r,w){B.cyl(r,w,{seg:12,x,y,z:z-w/2,rx:Math.PI/2,c:'#24282d'});B.cyl(r*.5,w+.04,{seg:8,x,y,z:z-w/2-.02,rx:Math.PI/2,c:'#9aa2aa'})}
+function wheel(B,x,y,z,r,w){B.cyl(r,w,{seg:9,x,y,z:z-w/2,rx:Math.PI/2,c:'#24282d'});B.cyl(r*.5,w+.04,{seg:6,x,y,z:z-w/2-.02,rx:Math.PI/2,c:'#9aa2aa'})}
 // a prime mover and its trailer, front at +x, centred on the middle of the rig
 function truckGeo(kind,cab){const B=new BM3D.Builder();cab=cab||C.blue;
   B.box(3.2,.6,2.4,{x:6.3,y:.5,c:C.ink});B.box(2.7,2.8,2.5,{x:6.6,y:1.05,c:cab});B.box(.06,1.15,2.2,{x:7.97,y:2.35,c:C.glass});B.box(2.7,.55,2.5,{x:6.6,y:3.85,c:C.white});
@@ -88,12 +88,14 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
   eng.cam.near=1;eng.cam.far=6000;eng.cam.fov=24;eng.sky=null;
   const grp=eng.group();eng.add(grp);const add=m=>{grp.add(m);return m};
   const std=(g,m)=>add(eng.mesh(g,Object.assign({type:'std',color:'#ffffff'},m||{})));
-  const FAC=[0,1,2,3,4,5].map(()=>facetGeo(RT,1));
-  const tree=(B,x,z,s,y)=>{s=(s||1)*1.7;y=y||0;B.cyl(.2*s,2.4*s,{seg:5,x,y,z,c:'#8b8178'});B.part(FAC[Math.floor(RT()*FAC.length)],{x,y:y+3.5*s,z,sx:1.55*s,sy:2.1*s,sz:1.55*s,ry:RT()*6.283,c:C.teal[Math.floor(RT()*4)]})};
-  const bush=(B,x,z,s)=>{s=(s||1)*1.5;B.part(FAC[Math.floor(RT()*FAC.length)],{x,y:.55*s,z,sx:1.3*s,sy:.75*s,sz:1.3*s,ry:RT()*6.283,c:C.teal[Math.floor(RT()*4)]})};
+  /* 1C81: tree crowns are one icosahedron (20 faces, was 80) and palms have six fronds (was eight): the model looks the same
+     from the camera, the film builds about twice as fast and draws far fewer triangles (it was slow to start and stuttered) */
+  const FAC=[0,1,2,3,4,5].map(()=>facetGeo(RT,0));
+  const tree=(B,x,z,s,y)=>{s=(s||1)*1.7;y=y||0;B.cyl(.2*s,2.4*s,{seg:4,x,y,z,c:'#8b8178'});B.part(FAC[Math.floor(RT()*FAC.length)],{x,y:y+3.55*s,z,sx:1.72*s,sy:2.3*s,sz:1.72*s,ry:RT()*6.283,c:C.teal[Math.floor(RT()*4)]})};
+  const bush=(B,x,z,s)=>{s=(s||1)*1.5;B.part(FAC[Math.floor(RT()*FAC.length)],{x,y:.55*s,z,sx:1.44*s,sy:.83*s,sz:1.44*s,ry:RT()*6.283,c:C.teal[Math.floor(RT()*4)]})};
   const palm=(B,x,z,s)=>{s=s||1;const h=(4.6+RT()*2.2)*s,lean=(RT()-.5)*.16;B.cyl(.34*s,h,{seg:5,rt:.24*s,x,z,rz:lean,c:'#8a7a68'});const tx=x-Math.sin(lean)*h;
-    const n=8,a0=RT()*6.28;for(let k=0;k<n;k++){const a=a0+k/n*Math.PI*2+(RT()-.5)*.25;B.part(G.box(4.3*s,.13,.95*s),{x:tx+Math.cos(a)*1.95*s,y:h+.15,z:z+Math.sin(a)*1.95*s,ry:-a,rz:-.36-RT()*.12,c:C.palm[Math.floor(RT()*3)]})}
-    B.sphere(.6*s,{ws:6,hs:4,x:tx,y:h,z,c:'#4b6b3a'})};
+    const n=6,a0=RT()*6.28;for(let k=0;k<n;k++){const a=a0+k/n*Math.PI*2+(RT()-.5)*.25;B.part(G.box(4.5*s,.13,1.1*s),{x:tx+Math.cos(a)*1.95*s,y:h+.15,z:z+Math.sin(a)*1.95*s,ry:-a,rz:-.36-RT()*.12,c:C.palm[Math.floor(RT()*3)]})}
+    B.sphere(.6*s,{ws:5,hs:3,x:tx,y:h,z,c:'#4b6b3a'})};
   const person=(x,z,yaw,vest,y)=>{const m=std(personGeo(vest),{rough:.8});m.set([x,y||0,z],[0,yaw||0,0]);return m};
   const shipsAndCranes=[];
 
@@ -321,8 +323,8 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
   const escort=[std(carGeo('#ffffff'),{rough:.5,metal:.2}),std(carGeo('#ffffff'),{rough:.5,metal:.2})];
   const bc=()=>add(eng.mesh(G.sprites([{pos:[0,2.2,0],size:1.1,color:'#ffb020'}]),{type:'sprite',blend:'add',depthWrite:false,soft:1.6,core:1,bloomK:1.4,opacity:.9}));const beacons=[bc(),bc()];
   const cable=std(G.box(.14,1,.14),{color:C.ink,rough:.6});cable.visible=false;
-  const traffic=[];for(let k=0;k<3;k++)traffic.push({m:std(truckGeo(k%2?'box':'flat'),{rough:.45,metal:.15}),u0:k*.33,sp:.016+k*.003,back:k!==1});
-  for(let k=0;k<4;k++)traffic.push({m:std(carGeo([C.white,'#c9cfd5','#2f3640',C.blue][k]),{rough:.5,metal:.2}),u0:.15+k*.24,sp:.026+k*.004,back:k%2===0});
+  const traffic=[];for(let k=0;k<3;k++)traffic.push({m:std(truckGeo(k%2?'box':'flat'),{rough:.45,metal:.15}),u0:k*.33,sp:.009+k*.002,back:k!==1});
+  for(let k=0;k<4;k++)traffic.push({m:std(carGeo([C.white,'#c9cfd5','#2f3640',C.blue][k]),{rough:.5,metal:.2}),u0:.15+k*.24,sp:.015+k*.003,back:k%2===0});
   const yardTrucks=[0,1,2].map(k=>({m:std(truckGeo('box'),{rough:.45,metal:.15}),ph:k/3}));
   const ffb=std(truckGeo('ffb','#2a5fcf'),{rough:.5,metal:.1});
 
@@ -354,7 +356,7 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
   const setCable=(x,z,top,y)=>{cable.visible=true;cable.set([x,(top+y)/2,z],[0,0,0],[1,Math.max(.05,top-y),1])};
   function update(t){const s=story(K);
     place(ship,s.ship[0],s.ship[1],s.ship[2],0);place(wake,s.ship[0],-.95,s.ship[2],0);wake.visible=K>CH(3)[0]+.03/N&&K<CH(3)[1]-.07/N;
-    const z2=300-((t*7)%760);place(ship2,1100,-1.1,z2,Math.PI/2);place(wake2,1100,-.95,z2,Math.PI/2);
+    const z2=300-((t*4)%760);   // 1C81: the ship in the background sails slowerplace(ship2,1100,-1.1,z2,Math.PI/2);place(wake2,1100,-.95,z2,Math.PI/2);
     place(truckA,s.tA[0],0,s.tA[2],s.tA[3]);place(truckB,s.tB[0],0,s.tB[2],s.tB[3]);place(boiler,s.boiler[0],s.boiler[1],s.boiler[2],s.boiler[3]);
     // the escorts drive with the rig, beacons flashing
     const onRoad=K>=CH(1)[0]&&K<CH(2)[0],u0=.05+.95*easeIO(seg(K,CH(1)[0],CH(1)[1]));
@@ -377,8 +379,8 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
     // traffic on the hill road (on the left, as in Malaysia), the yard tractors, a fruit truck at the mill
     for(const v of traffic){const u=(v.u0+t*v.sp)%1,back=v.back;const uu=back?1-u:u;v.m.visible=uu>.07&&uu<.93;if(!v.m.visible)continue;
       const q=pathAt(road,roadAcc,uu),yaw=q.yaw+(back?Math.PI:0),off=back?2.2:-2.2;place(v.m,q.x+Math.sin(q.yaw)*off,0,q.z+Math.cos(q.yaw)*off,yaw)}
-    yardTrucks.forEach((y,i)=>{const u=(t*.035+y.ph)%1;place(y.m,lerp(495,690,u),0,[30,-60,-115][i],0)});
-    {const q=pathAt(SITE,pathLen(SITE),1-(t*.03)%1);place(ffb,q.x,0,q.z-2.2,q.yaw+Math.PI)}
+    yardTrucks.forEach((y,i)=>{const u=(t*.02+y.ph)%1;place(y.m,lerp(495,690,u),0,[30,-60,-115][i],0)});
+    {const q=pathAt(SITE,pathLen(SITE),1-(t*.018)%1);place(ffb,q.x,0,q.z-2.2,q.yaw+Math.PI)}
     // shadows follow the shot: tighter close up, wider from high up
     if(eng.theme.shadow){const e=eng.cam.eye,tg=eng.cam.target;eng.theme.shadow.radius=Math.max(130,Math.min(600,Math.hypot(e[0]-tg[0],e[1]-tg[1],e[2]-tg[2])*.62))}}
 

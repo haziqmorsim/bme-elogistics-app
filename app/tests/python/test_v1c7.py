@@ -203,8 +203,8 @@ check('…styled as a link in both themes', '.pk-app .pk-keymore,.pk-app .pk-dxm
 # ── 8. the Analysis page: one key card, the rest folds ───────────────────────────────────────────────────
 a0, a1 = page.index('function analysisHtml('), page.index('function keyHtml(')
 body = page[a0:a1]
-check('the page is the summary card plus titled parts', '${keyHtml(x,I,RD)}' in body and body.count("['") >= 7 and 'data-foldall' in body and 'function sect(no,id,title,sum,body,flag)' in page)
-for fid in ('read', 'chart', 'opt', 'dx', 'sup', 'fit', 'pkgs'):
+check('the page is the summary card plus titled parts', '${keyHtml(x,I,RD)}' in body and body.count("['") >= 6 and 'data-foldall' in body and 'function sect(no,id,title,sum,body,flag)' in page)
+for fid in ('read', 'chart', 'dx', 'sup', 'fit', 'pkgs'):   # 1C81: no 'opt'
     check(f'part "{fid}"', f"['{fid}'," in body)
 check('parts remember whether they are open', "store.get('folds2'," in page and "root.addEventListener('toggle'" in page and "folds.has(id)?' open':''" in page)
 k0, k1 = page.index('function keyHtml('), page.index('/* 2 · Reading check')

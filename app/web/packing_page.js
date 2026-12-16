@@ -399,8 +399,8 @@ function shipmentsHtml(){
    V1C·7 — the answer first. One card says how big the list is, why it differs from the benchmark and what can be
    done about it. Every other block (category by category, the repacks, step by step and by supplier, the notes, the
    containers, every package) is one line that opens on a click and stays open while you work in it. */
-let folds=new Set((()=>{try{const v=JSON.parse(store.get('folds2','["chart","opt"]'));return Array.isArray(v)?v:[]}catch(e){return ['chart','opt']}})());
-const FOLDS=['read','chart','opt','dx','sup','fit','pkgs'];
+let folds=new Set((()=>{try{const v=JSON.parse(store.get('folds2','["chart"]'));return Array.isArray(v)?v.filter(f=>f!=='opt'):[]}catch(e){return ['chart']}})());
+const FOLDS=['read','chart','dx','sup','fit','pkgs'];
 const saveFolds=()=>store.set('folds2',JSON.stringify([...folds]));
 let chartMetric=store.get('chartMetric','cbm'),chartLevel=store.get('chartLevel','prod'),chartAll=false,editId=null;
 const PROP=new WeakMap();
@@ -419,11 +419,11 @@ function analysisHtml(){
  const x=cur(),I=ins()||{},D=I.diff&&(I.diff.rows||[]).length?I.diff:null,B=I.bridge;
  const switcher=R.lists.length>1?`<div class="pk-chips pk-switch" role="group" aria-label="Uploaded packing lists">${R.lists.map((l,i)=>`<button type="button" data-list="${i}" aria-pressed="${i===active}">${esc(l.label)}<span>${n0(l.totals.cbm)} m³</span></button>`).join('')}</div>`:'';
  const nSec=(x.sections||[]).length,fit=I.fit||[],odd=fit.filter(f=>/OPEN|FLAT|BREAK/.test(f.kind)).reduce((s,f)=>s+f.packages,0);
- const V=(B&&B.vendors)||[],RD=readData(x),O=optData(x,I);
+ const V=(B&&B.vendors)||[],RD=readData(x);
  const parts=[
   ['read','Reading check',RD.sum,readHtml(x,I,RD),RD.flag],
   ['chart','Product comparison',D?`${esc(D.ref.label)} against ${esc(x.label)} — volume, quantity, packages, weight`:`the biggest categories of ${esc(x.label)}`,chartHtml(x,I),''],
-  ['opt','AI optimiser',O.sum,optHtml(x,I,O),O.flag],
+  /* 1C81: the optimiser part is gone — the Combine page does that job now, step by step */
   ['dx','Category comparison',D?`${D.rows.filter(dxMoved).length} of ${D.rows.length} categories differ from ${esc(D.ref.label)}`:`${nSec} categor${nSec===1?'y':'ies'}, in the order of the sheet`,
     D?aiDiffHtml(x,I):sectionsOnlyHtml(x)+(B&&(B.rows||[]).length?`<h3 class="pk-sub">Component by component, against ${esc(B.ref)}</h3>${diffHtml(B)}`:''),''],
   ['sup','Supplier comparison',V.length?`${V.length} supplier${V.length===1?'':'s'} (pick-up points) against ${esc(B.ref)}`:'',whyHtml(x,I),''],
@@ -435,7 +435,7 @@ function analysisHtml(){
  return `${switcher}${nav}${keyHtml(x,I,RD)}
  <div class="pk-foldlist">${parts.map((p,i)=>sect(i+2,p[0],p[1],p[2],p[3],p[4])).join('')}</div>`}
 /* 1 · Summary — the list, its size, the verdict against the benchmark in one line and four figures. Nothing else:
-   the proof of the reading, the chart, the optimiser and the tables each have their own titled part below. */
+   the proof of the reading, the chart and the tables each have their own titled part below. */
 function keyHtml(x,I,RD){
  const t=x.totals||{},B=I.bridge,D=I.diff&&(I.diff.rows||[]).length?I.diff:null,F=bossFacts(x,I),saved=history.some(h=>h.label===x.label);
  const entered=(x.packages||[]).filter(p=>p.entered);

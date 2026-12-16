@@ -272,7 +272,7 @@ check('the For-management waterfall and the AI-review notes are gone from Analys
 a0, a1 = page.index('function analysisHtml('), page.index('function keyHtml(')
 body = page[a0:a1]
 order = [m for m in re.findall(r"\['(read|chart|opt|dx|sup|fit|pkgs)','([^']+)'", body)]
-check('every part has a title, in this order', order == [('read', 'Reading check'), ('chart', 'Product comparison'), ('opt', 'AI optimiser'), ('dx', 'Category comparison'), ('sup', 'Supplier comparison'),
+check('every part has a title, in this order', order == [('read', 'Reading check'), ('chart', 'Product comparison'), ('dx', 'Category comparison'), ('sup', 'Supplier comparison'),
                                                          ('fit', 'Container fit'), ('pkgs', 'All packages')], order)
 check('a bar of parts to jump with, numbered like the parts', 'class="pk-secnav"' in body and 'data-secgo="${p[0]}"' in body and 'data-secgo="sum"' in body and '<i>${i+2}</i>' in body and 'sect(i+2,' in body
       and '.pk-secnav{' in css and 'position:sticky' in css[css.index('.pk-secnav{'):css.index('.pk-secnav{') + 400])
@@ -281,10 +281,9 @@ check('a saved list sends how it was read', 'reading:x.reading.map(slimRd)' in p
 check('product chart: horizontal bars, four measures, by product or by category', all(k in page for k in ('function chartHtml(x,I)', 'function chartRows(x,I)', "data-chm", "data-chl", 'pk-hbar', "['qty','Quantity']", "['prod','By product']"))
       and '.pk-hbar.ref i{background:var(--s1)}' in css and '.pk-hbar.cur i{background:var(--s4)}' in css and 'pk-hleg' in page)
 check('the chart names both lists in its legend', '<i class="ref"></i>${esc(refL)}' in page and '<i class="cur"></i>${esc(curL)}' in page)
-check('optimiser: the split, the steps with problem and fix, the result, apply in 3D', all(k in page for k in ('function optData(x,I)', 'function optHtml(x,I,O)', 'Where the problem is', '<span class="pb">Problem</span>',
-                                                                                                       '<span class="fx">Fix</span>', 'data-optapply', 'data-opt="${esc(s.id)}"', 'board().propose(x,ins())')))
+# 1C81: the AI optimiser part was taken off the Analysis page (the Combine page does that job)
+check('the AI optimiser part is gone from Analysis', "['opt'," not in body and 'AI optimiser' not in body)
 check('a list with something to correct opens its reading check by itself', "if(source==='upload'&&(d.lists||[]).some(l=>readData(l).todo))folds.add('read');" in page)
-check('…and it only lists what is proven', 'a.proven&&a.save>0' in page[page.index('function optData('):page.index('function optHtml(')] and 'no saving is claimed' in page)
 check('the board answers without being opened, and applies everything at once', 'function propose(list,insight)' in board and 'finally{S=keep}' in board and 'function applyAll()' in board
       and 'window.BMPackBoard={sync,pause,focus,propose,applyAll,' in board)
 check('"inside another package" has its own words', "inside:['Packed inside another package'" in page and "own:['A package of its own'" in page)
