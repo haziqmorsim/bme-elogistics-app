@@ -7,7 +7,7 @@
   "functions": {
     "index.py": {
       "maxDuration": 300,
-      "excludeFiles": "{app/tests/**,docs/**,Dockerfile,START_HERE_WINDOWS.bat,README.md}"
+      "excludeFiles": "{app/tests/**,docs/**,Dockerfile,START_HERE_WINDOWS.bat,README.md,app/Dockerfile,app/.dockerignore,app/RUN_ALL_TESTS.py,app/*.bat,app/*.ps1,vercel_ocr/stubs/**,vercel_ocr/README.txt}"
     }
   },
   "crons": [

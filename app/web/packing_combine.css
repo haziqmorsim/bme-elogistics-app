@@ -148,3 +148,81 @@ html[data-theme="dark"] .pk-app .pkb-cb{color:#f0a860}
  .pk-app .pkl-over li{grid-template-columns:minmax(0,1fr)}
 }
 .pk-app .pk-link{border:0;background:none;padding:0;margin-left:6px;color:var(--accent);font:600 12.5px/1.4 var(--sans);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+/* 1C82 · a step in 3D (packing_combine3d.js) */
+.pk-app .pkc-3d{padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.pk-app .pkc-3dhead{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.pk-app .pkc-3dhead h3{margin:0 0 3px;font-size:16px}.pk-app .pkc-3dhead p{margin:0;font-size:13px;color:var(--muted);max-width:720px}
+.pk-app .pkc-3dhost{position:relative;height:340px;border-radius:14px;overflow:hidden;background:var(--panel2);border:1px solid var(--line)}
+.pk-app .pkc-3dnote{margin:0;font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.pk-app .pkc-3dnote i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:3px;vertical-align:-1px}
+.pk-app .pkc-3dnote i.g0{background:#e0814a}.pk-app .pkc-3dnote i.g1{background:#2fa37c}.pk-app .pkc-3dnote i.g2{background:#b764c9}.pk-app .pkc-3dnote i.g3{background:#d6a533}
+.pk-app .pkc-step{cursor:pointer}
+.pk-app .pkc-step.sel{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent)}
+.pk-app .pkc-3d .lz3-lab>span{transform:translate(-50%,-100%);padding:3px 8px;border-radius:8px;font:600 11.5px/1.25 var(--sans);background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.pk-app .pkc-3d .lz3-lab.ok>span,.pk-app .pkc-3d .lz3-lab.warn>span{transform:translate(8px,-50%);font-family:var(--mono)}
+.pk-app .pkc-3d .lz3-lab.side>span{transform:translate(calc(-100% - 8px),-50%)}
+.pk-app .pkc-3d .lz3-lab.ok>span{color:var(--down)}.pk-app .pkc-3d .lz3-lab.warn>span{color:var(--warn)}
+.pk-app .pkc-3d .lz3-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}.pk-app .pkc-3d .lz3-lab{position:absolute;left:0;top:0;will-change:transform}
+.pk-app .pkc-3d .lz3-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+@media (max-width:760px){.pk-app .pkc-3dhead{flex-direction:column}.pk-app .pkc-3dhost{height:280px}}
+
+/* 1C82 · the 3D view picks any step or AI idea; the ideas say little and are checked */
+.pk-app .pkc-3dpick{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.pk-app .pkc-3dpick button{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink2);font:inherit;cursor:pointer;text-align:left}
+.pk-app .pkc-3dpick button b{font-size:12px}.pk-app .pkc-3dpick button span{font:500 11px/1.2 var(--mono);color:var(--muted)}
+.pk-app .pkc-3dpick button.ai b{color:var(--indigo)}
+.pk-app .pkc-3dpick button[aria-selected="true"]{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.pk-app .pkc-ideas h3 small{font-weight:500;font-size:12px;color:var(--muted);margin-left:6px}
+.pk-app .pkc-idea{cursor:pointer;border-radius:12px}
+.pk-app .pkc-idea.sel{box-shadow:0 0 0 2px var(--accent)}
+.pk-app .pkc-fillchip{font:600 11.5px/1 var(--mono);padding:3px 7px;border-radius:99px;background:var(--panel2);color:var(--ink2);margin-left:6px}
+.pk-app .pkc-idea p{margin:4px 0 0;font-size:12.5px;color:var(--muted)}.pk-app .pkc-idea p em{font-style:normal;color:var(--warn)}
+.pk-app .pkc-aino{margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+
+/* 1C82 · Combine in 3D: one view of every step, ticks to show or hide */
+.pk-app .pkc-3dhost{height:460px}
+.pk-app .pkc-ticks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px}
+.pk-app .pkc-ticks li label{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font-size:13px;min-width:0;flex-wrap:wrap}
+.pk-app .pkc-ticks li.off label{opacity:.55}
+.pk-app .pkc-ticks li.ai label{border-color:color-mix(in srgb,var(--indigo) 40%,var(--line))}
+.pk-app .pkc-ticks input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.pk-app .pkc-ticks .n{font:700 11px/1 var(--mono);color:var(--muted);min-width:20px}.pk-app .pkc-ticks li.ai .n{color:var(--indigo)}
+.pk-app .pkc-ticks b{font-family:var(--mono);font-size:12.5px}
+.pk-app .pkc-ticks .f{font:500 11.5px/1 var(--mono);color:var(--muted)}
+.pk-app .pkc-v{font:600 10.5px/1 var(--sans);font-style:normal;padding:3px 7px;border-radius:99px;background:var(--panel2);color:var(--muted)}
+.pk-app .pkc-v.do{color:var(--down)}.pk-app .pkc-v.check{color:var(--warn)}.pk-app .pkc-v.skip{color:var(--bad)}
+.pk-app .pkc-3dacts{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pk-app .pkc-3dacts .sp{flex:1}
+.pk-app .pkc-3dacts .pkc-aino{margin:0}
+.pk-app .pkc-3d .lz3-lab em{font-style:normal;font:700 10px/1 var(--mono);color:var(--indigo);margin-left:4px}
+@media (max-width:760px){.pk-app .pkc-3dhost{height:320px}.pk-app .pkc-ticks{grid-template-columns:minmax(0,1fr)}}
+
+.pk-app .pkc-fitck{font-style:normal;font:600 11px/1 var(--mono);margin-left:6px}.pk-app .pkc-fitck.ok{color:var(--down)}.pk-app .pkc-fitck.bad{color:var(--bad)}
+.pk-app .pkc-ticks li.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.pk-app .pkc-3d .lz3-lab.bad>span{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}
+
+/* 1C82 · package by package: a card per receiving package, its 3D on the right (like the lorries on the Load plan) */
+.pk-app .pkc-pcs-list{display:flex;flex-direction:column;gap:10px}
+.pk-app .pkc-pc{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:14px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.pk-app .pkc-pc.sel{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent)}
+.pk-app .pkc-pc.off .pkc-pci h3,.pk-app .pkc-pc.off .pkc-bar{opacity:.55}
+.pk-app .pkc-pci{display:flex;flex-direction:column;gap:7px;min-width:0}
+.pk-app .pkc-pci h3{margin:0;font-size:15.5px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.pk-app .pkc-pci h3 .no{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:7px;background:var(--panel2);font:700 12px/1 var(--mono);color:var(--muted)}
+.pk-app .pkc-pci h3 small{font:500 12px/1.2 var(--mono);color:var(--muted)}
+.pk-app .pkc-pcs{margin:0;font-size:13px;color:var(--muted)}.pk-app .pkc-pcs b{color:var(--ink);font-family:var(--mono);font-size:12.5px}
+.pk-app .pkc-bar{display:grid;grid-template-columns:minmax(0,1fr) 54px auto;align-items:center;gap:8px;font:500 12px/1 var(--mono)}
+.pk-app .pkc-bar i{height:7px;border-radius:5px;background:var(--panel2);overflow:hidden;display:block}
+.pk-app .pkc-bar i b{display:block;height:100%;border-radius:5px;background:var(--accent)}
+.pk-app .pkc-bar.kg i b{background:#e2a93b}.pk-app .pkc-bar.kg.hi i b{background:var(--warn)}
+.pk-app .pkc-bar span{color:var(--muted)}.pk-app .pkc-bar em{font-style:normal;color:var(--ink);white-space:nowrap}
+.pk-app .pkc-pc .pkc-ticks{grid-template-columns:minmax(0,1fr)}
+.pk-app .pkc-pv{position:relative;min-height:250px;border-radius:12px;overflow:hidden;background:var(--panel2);border:1px solid var(--line);cursor:pointer}
+.pk-app .pkc-pv.live{cursor:default}
+.pk-app .pkc-pv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pk-app .pkc-pv .pkc-3dhost{position:absolute;inset:0;height:auto;border:0;border-radius:0}
+.pk-app .pkc-pvwait{position:absolute;inset:0;display:grid;place-items:center;font-size:12.5px;color:var(--muted)}
+.pk-app .pkc-pv:not(.live)::after{content:'Click to turn';position:absolute;right:8px;bottom:8px;padding:3px 8px;border-radius:7px;font:600 11px/1.2 var(--sans);background:color-mix(in srgb,var(--panel) 85%,transparent);color:var(--muted);opacity:0;transition:opacity .15s}
+.pk-app .pkc-pv:not(.live):hover::after{opacity:1}
+.pk-app .pkc-snaphost{position:fixed;left:-10000px;top:0;width:640px;height:360px;pointer-events:none}
+@media (max-width:860px){.pk-app .pkc-pc{grid-template-columns:minmax(0,1fr)}.pk-app .pkc-pv{min-height:230px}}

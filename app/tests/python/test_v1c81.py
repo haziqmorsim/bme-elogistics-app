@@ -44,7 +44,17 @@ check('… the level it settles on is remembered for the graphics card (30 days)
       "localStorage.setItem('bm3d_qlearn'" in eng and "L.gpu===(this.gpu||'')" in eng and 'Date.now()-(L.at||0)<2592e6' in eng and 'q=Math.min(q,+L.q)' in eng)
 check('… a forced setting still wins over the remembered one', eng.index("localStorage.getItem('bm3d_qlearn')") < eng.index("localStorage.getItem('bm3d_quality')"))
 check('… AMD built-in graphics start one step lower, like Intel', 'Radeon\\(TM\\) Graphics|Radeon Vega|Radeon Graphics' in eng)
-check('the new files are picked up afresh', all(f + '?v=1C81' in idx for f in ('bm3d.js', 'bm3d_diorama.js', 'bm_intro.js', 'packing_view.js')))
+check('the new files are picked up afresh', all(re.search(re.escape(f) + r'\?v=1C8[1-9]', idx) for f in ('bm3d.js', 'bm3d_diorama.js', 'bm_intro.js', 'packing_view.js')))   # 1C82 and later bump
 check('English only in what changed', not re.search('[一-鿿]', intro + dio))
+
+# a code comment once swallowed the rest of its line: the background ship was never placed and stood next to the factory
+check('the background ship is placed every frame (its line is code, not part of a comment)',
+      re.search(r'^\s*const z2=300-\(\(t\*4\)%760\);place\(ship2,', dio, re.M) is not None)
+CALL_AFTER_COMMENT = re.compile(r'//[^\n]*[A-Za-z_$][\w.$]*\([^()\n]*\)\s*;')
+check('… the test itself recognises that mistake', CALL_AFTER_COMMENT.search('x=1;   // slower' + 'place(ship2,1,2);') is not None)
+for name, src in (('bm3d_diorama.js', dio), ('bm_intro.js', intro), ('bm3d.js', eng), ('journey_flow3d.js', read('web/journey_flow3d.js')), ('lorry_3d.js', read('web/lorry_3d.js'))):
+    bad = [l for l in src.split('\n') if CALL_AFTER_COMMENT.search(l) and not l.strip().startswith('//') and not re.search(r"['\"`][^'\"`\n]*//", l) and 'http' not in l]
+    check('no code hidden behind a // comment on the same line in ' + name, not bad, bad[:2])
+check('map pins in the film are hidden while the edge of the screen would cut them', "eng.label(el,pos,{when,inside:true})" in dio and 'if(show&&L.inside&&this.labelLayer)' in eng)
 
 print('1C81: %d checks passed' % passed)

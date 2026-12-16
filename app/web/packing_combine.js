@@ -147,7 +147,7 @@ function engine(list,plan){
     alone.push({q,f,why})}
   alone.sort((a,b)=>a.f.f-b.f.f);
   const unknown=E.filter(q=>!F.has(q.i)&&st.get(q.i).role!=='guest').map(q=>({q,why:q.unit?'one machine crated on its own':'no package of the same size and goods on the list to compare with'}));
-  return {P,steps,alone,unknown,applied:appliedSteps(P,plan),busy,fill:F}}
+  return {P,steps,alone,unknown,applied:appliedSteps(P,plan),busy,fill:F,fillOf:(q,d,ex)=>fillAt(q,d,ex),kgRefOf:(d,sec,ex)=>kgRefAt(d,sec,ex)}}
 
 /* steps already in the plan: every line of a guest moved into the same host */
 function appliedSteps(P,plan){
@@ -288,7 +288,9 @@ function stepHtml(s,k,A,edit){
     <span class="pkc-sidelinks"><button type="button" class="pkc-link" data-pkc-3d="${esc(s.hostId)}">See in 3D</button>${edit?`<button type="button" class="pkc-link" data-pkc-skip="${esc(s.id)}">Not this one</button>`:''}</span>
    </div></li>`}
 
-function draw(){
+function draw(){drawPage();try{mount3d(lastItems)}catch(e){}}
+let lastItems=[];
+function drawPage(){
   if(!el||!ctx||!ctx.list)return;
   const x=ctx.list,S=state(),plan=boardPlan(),R=engine(x,plan),A=S.ai,edit=ctx.canEdit?ctx.canEdit():true;
   const open=R.steps.filter(s=>!S.skip.has(s.id)),skipped=R.steps.filter(s=>S.skip.has(s.id));
@@ -296,9 +298,24 @@ function draw(){
   const cut=open.reduce((a,s)=>a+s.save,0),dn=open.reduce((a,s)=>a+s.pkgs,0);
   const ideas=A?(A.ideas||[]).map(d=>({...d,g:R.P.find(q=>q.id===d.guest),h:R.P.find(q=>q.id===d.host)}))
     .filter(d=>d.g&&d.h&&!R.busy.has(d.g.i)&&!/dangerous|packed by/.test(mix(d.g,d.h))&&!R.steps.some(s=>s.guests.includes(d.g.i)&&s.host===d.h.i)):[];   // the AI never overrides these rules
+  // 1C82: every AI idea is checked like a step — the host's fill and the guest's contents in it, the weight against a
+  // package of the same size — and only what fits is drawn and offered; the rest is named with the reason
+  const aiOk=[],aiNo=[];
+  for(const d of ideas){const H=R.fill.get(d.h.i),ex=[d.g.i,d.h.i],fg=R.fillOf(d.g,d.h.d,ex);
+    if(!H){aiNo.push({d,why:`how full ${d.host} is is not known`});continue}
+    if(!fg){aiNo.push({d,why:`how much room the contents of ${d.guest} take is not known`});continue}
+    // a host that already takes a step: the idea comes on top of it
+    const base=open.find(st=>st.host===d.h.i),before=base?base.after:H.f,kg0=base?base.kgAfter:d.h.kg;
+    const after=before+fg.f,kgAfter=kg0+d.g.kg,kr=R.kgRefOf(d.h.d,d.h.sec,ex),kgMax=kr?kr.kg*1.05:Math.min(2500,1400*vol(d.h.d));
+    if(after>1.001){aiNo.push({d,why:`${d.host} would be ${pc(after)} full`});continue}
+    if(kgAfter>kgMax){aiNo.push({d,why:`${n0(kgAfter)} kg — more than ${d.host}'s size carries`});continue}
+    const fc=fitCheck({h:d.h,parts:[{q:d.g}]});if(fc&&fc.over>0&&!fc.tight){aiNo.push({d,why:`laid in item by item, ${fc.over} piece${fc.over>1?'s':''} do not fit`});continue}
+    aiOk.push({id:'ai:'+d.guest+'>'+d.host,ai:true,hostId:d.host,guestIds:[d.guest],guests:[d.g.i],host:d.h.i,h:d.h,before,parts:[{q:d.g,fg}],after,kgAfter,how:fg.how,why:d.why,check:d.check,on:base?base.id:'',alone:H.f})}
   // 1C80: the containers have their own page; here one line says what the steps do to them
-  let contLine='';try{const L=window.BMPackLoad;if(L){const t=ctType(),P=loadPlans(x,plan,open,t,ctx.later);if(P&&P.now.boxes){const a=P.now.containers.length,b=P.after.containers.length;
-    contLine=`<p class="pkc-cont"><span>Containers</span> <b>${a} × ${esc(L.TYPES[t].name)}</b> as it is${open.length?` → <b class="${b<a?'good':''}">${b}</b> after these steps${b<a?` — ${a-b} fewer`:''}`:''} <button type="button" class="pkc-link" data-pkc-go="load">See Containers</button></p>`}}}catch(e){}
+  let contLine='';try{const LP=window.BMLoadPlanPage;if(LP&&LP.quickC){
+    // 1C82: containers placed one by one, 20' and 40' mixed (the Load plan's own answer); before and after these steps
+    const later=ctx.later instanceof Set?ctx.later:new Set(),a=LP.quickC(x,plan,later),g=open.flatMap(s=>s.guests),b=g.length?LP.quickC(x,plan,new Set([...later,...g])):a;
+    if(a&&a.n){contLine=`<p class="pkc-cont"><span>Containers</span> <b>${esc(a.types)}</b> as it is${g.length&&b?` → <b class="${b.n<a.n?'good':''}">${esc(b.types)}</b> after these steps${b.n<a.n?` — ${a.n-b.n} fewer`:''}`:''} <button type="button" class="pkc-link" data-pkc-go="load" data-pkc-mode="container">See them in 3D</button></p>`}}}catch(e){}
   const aN=R.applied.reduce((a,v)=>a+v.pkgs,0),aC=R.applied.reduce((a,v)=>a+v.save,0),tN=aN+dn,tC=aC+cut,N0=nowN+aN,C0=nowCbm+aC;
   el.innerHTML=`<div class="pkc">
   <section class="pk-card pkc-top">
@@ -307,7 +324,6 @@ function draw(){
     <div class="pkc-kpi" title="Against the list as it was drawn: the steps in the plan and the steps still to decide"><b>${tN?`−${tN}`:'0'}</b><span>package${tN===1?'':'s'}</span><b>${tN?`−${n1(tC)}`:'0'}</b><span>m³</span>
      <small>${N0} → ${N0-tN} packages · ${n1(C0)} → ${n1(C0-tC)} m³${aN?` · ${aN} already in the plan`:''}</small></div></div>
    <div class="pkc-actions">
-    ${edit&&open.length>1?`<button type="button" class="pk-btn pk-primary" data-pkc-all>Add all ${open.length} to the plan</button>`:''}
     <button type="button" class="pk-btn${open.length?'':' pk-primary'}" data-pkc-ai ${S.aiBusy?'disabled':''} title="Claude checks every step and looks for more (the list is sent, nothing is saved)">${S.aiBusy?'<span class="pkc-spin" aria-hidden="true"></span>AI is checking…':A?'Ask AI again':'Ask AI to check'}</button>
     ${R.applied.length||open.length?`<button type="button" class="pk-btn" data-pkc-print title="One page for the packer: what goes into what, item by item, with a box to tick — the steps in the plan, and the ones still to decide">Print for the packer</button>`:''}
     ${R.applied.length?`<span class="pkc-done">${R.applied.length} step${R.applied.length>1?'s':''} in the plan</span>`:''}
@@ -317,10 +333,8 @@ function draw(){
    ${S.aiErr?`<p class="pkc-note bad" role="alert">${esc(S.aiErr)}</p>`:''}
    ${A&&A.summary?`<p class="pkc-aisum"><b>AI</b> ${esc(A.summary)}<small>${esc(A.model||'')}${A.seconds?` · ${A.seconds} s`:''}</small></p>`:''}
   </section>
-  ${open.length?`<ol class="pkc-list">${open.map((s,k)=>stepHtml(s,k,A,edit)).join('')}</ol>`
-   :`<section class="pk-card pkc-empty"><h3>${R.applied.length?'Every step found is in the plan':'Nothing to combine by the numbers'}</h3><p>${R.applied.length?'See 3D packing for the plan, or ask the AI for further ideas.':'No partly filled package has a partner of the same packer and goods with room for it. The AI can still look for combinations the arithmetic cannot prove.'}</p></section>`}
-  ${ideas.length?`<section class="pk-card pkc-ideas"><h3>AI ideas — check with the packer first</h3><ol>${ideas.map(d=>`<li><div><b>${esc(d.guest)} → into ${esc(d.host)}</b><span>${esc(d.g.desc)} (${dimTxt(d.g.d)}, ${n0(d.g.kg)} kg) into ${esc(d.h.desc)} (${dimTxt(d.h.d)}, ${n0(d.h.kg)} kg)</span><p>${esc(d.why)}</p>${d.check?`<p class="chk"><b>Confirm:</b> ${esc(d.check)}</p>`:''}${!fitsIn(d.g.d,d.h.d)&&vol(d.g.d)>vol(d.h.d)?'<p class="chk">'+esc(d.guest)+' is bigger than '+esc(d.host)+' — only its contents could move</p>':''}</div>
-    <div class="pkc-side">${edit?`<button type="button" class="pk-btn pk-sm" data-pkc-idea="${esc(d.guest)}>${esc(d.host)}">Add to plan</button>`:''}<button type="button" class="pk-btn pk-sm" data-pkc-3d="${esc(d.host)}">See in 3D</button></div></li>`).join('')}</ol></section>`:''}
+  ${(lastItems=open.concat(aiOk).map((t,i,all)=>Object.assign(t,{tag:t.ai?'AI':''}))).length?c3Html(lastItems,A,edit,aiNo)
+   :`<section class="pk-card pkc-empty"><h3>${R.applied.length?'Every step found is in the plan':'Nothing to combine by the numbers'}</h3><p>${R.applied.length?'See 3D packing for the plan, or ask the AI for further ideas.':'No partly filled package has a partner of the same packer and goods with room for it. The AI can still look for combinations the arithmetic cannot prove.'}</p>${aiNo.length?`<p class="pkc-aino">AI ideas that do not check out: ${aiNo.map(t=>`<b>${esc(t.d.guest)} → ${esc(t.d.host)}</b> (${esc(t.why)})`).join(' · ')}</p>`:''}</section>`}
   ${R.applied.length?`<section class="pk-card pkc-applied"><h3>In the plan</h3><ul>${R.applied.map(a=>`<li><span><b>${a.guestIds.map(esc).join(', ')}</b> → into <b>${esc(a.hostId)}</b> · −${a.pkgs} package${a.pkgs>1?'s':''} · −${n2(a.save)} m³</span>${edit?`<button type="button" class="pkc-link" data-pkc-undo="${a.host}:${a.guests.join(',')}">Take out of the plan</button>`:''}</li>`).join('')}</ul></section>`:''}
   ${R.alone.length||R.unknown.length||skipped.length?`<details class="pk-card pkc-rest"${S.showAlone?' open':''}><summary>Left as they are, and why <span class="pk-chip">${R.alone.length+R.unknown.length+skipped.length}</span></summary>
    <ul>${skipped.map(s=>`<li><b>${s.guestIds.map(esc).join(', ')} → ${esc(s.hostId)}</b><span>you said not this one</span>${edit?`<button type="button" class="pkc-link" data-pkc-unskip="${esc(s.id)}">Show again</button>`:''}</li>`).join('')}
@@ -366,14 +380,15 @@ async function askAI(){
     packages:single.map(q=>{const f=R.fill.get(q.i);return {id:q.id,type:q.p.ptype||'',sec:q.p.sec||q.p.cat||'',packer:q.p.pickup||'',dims:[q.d.L,q.d.W,q.d.H],kg:q.kg,
       fill:f?pc(f.f)+(f.how==='counted'?' counted':' estimate'):q.unit?'one machine':'not known',items:q.items.slice(0,6).map(it=>`${qt(it.per)} ${it.uom} ${it.desc}`)}}),
     steps:R.steps.flatMap(s=>s.parts.map(p=>({guest:p.q.id,host:s.hostId,fill:`${pc(s.before)} + ${pc(p.fg.f)} = ${pc(s.after)}`,kg:`${n0(s.kgAfter)} kg${s.kgRef?' (same size carries '+n0(s.kgRef.kg)+')':''}`,how:s.how})))};
-  // 1C79: how it loads into containers (the estimate on this page), so the AI can say what frees a container
-  try{const type=ctType(),P=loadPlans(x,boardPlan(),R.steps.filter(st=>!S.skip.has(st.id)),type);if(P){const C=P.now.containers,last=C[C.length-1],T=window.BMPackLoad.TYPES[type];
-    body.load=`${C.length} x ${T.name}${P.after.containers.length!==C.length?`, ${P.after.containers.length} after the steps`:''}${last&&C.length>1?`; the last one ${Math.round(last.floor*100)}% floor, ${t1(last.kg)} t: ${last.stacks.flatMap(st=>st.boxes).slice(0,12).map(b=>b.label).join(', ')}`:''}${P.now.oversize.length?`; ${P.now.oversize.length} do not go in a container`:''}`}}catch(e){}
+  // 1C82: how it loads into containers (placed one by one, 20' and 40' mixed), so the AI can say what frees a container
+  try{const LP=window.BMLoadPlanPage;if(LP&&LP.quickC){const later=ctx.later instanceof Set?ctx.later:new Set(),a=LP.quickC(x,boardPlan(),later),g=R.steps.filter(st=>!S.skip.has(st.id)).flatMap(st=>st.guests),b=g.length?LP.quickC(x,boardPlan(),new Set([...later,...g])):null;
+    if(a)body.load=`${a.types}${b&&b.n!==a.n?`; ${b.types} after the steps`:''}`}}catch(e){}
   S.aiBusy=true;S.aiErr='';draw();
   try{const r=await ctx.api('/combine-ai',{method:'POST',body});if(r.off||r.error&&!r.review)throw new Error(r.error||'The AI check is off');S.ai=r;
-    ctx.toast(`AI checked ${r.review.length} step${r.review.length===1?'':'s'}${r.ideas.length?` and has ${r.ideas.length} idea${r.ideas.length>1?'s':''}`:''}.`)}
+    ctx.toast(`AI checked ${r.review.length} step${r.review.length===1?'':'s'}${r.ideas.length?` and has ${r.ideas.length} idea${r.ideas.length>1?'s':''}`:''} — shown in 3D.`);S.showAI=true}
   catch(e){S.aiErr=e.message||'The AI check did not answer'}
-  finally{S.aiBusy=false;draw()}}
+  finally{S.aiBusy=false;draw();
+    if(S.showAI){S.showAI=false;if(lastItems.length){c3phase='after';c3id=null;const fa=lastItems.find(t=>t.ai);if(fa)c3sel=fa.hostId;draw();const p=el.querySelector(fa?`[data-pkc-card="${CSS.escape(fa.hostId)}"]`:'.pkc-3d');if(p&&p.scrollIntoView)p.scrollIntoView({behavior:'smooth',block:'start'})}}}}
 /* 1C79 · the sheet for the packer: the steps in the plan (to do) and the ones still to decide (to confirm), item line by item line,
    with the fill and the weight after, and boxes to tick — the packer's answer comes back on paper */
 function printSheet(){
@@ -402,8 +417,22 @@ function printSheet(){
    <div class="sig"><div>Packed by</div><div>Checked by</div><div>Date</div></div></body></html>`;
   const w=window.open('','_blank');if(!w){ctx.toast('Allow pop-ups for this page to print the sheet');return}
   w.document.open();w.document.write(html);w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},350)}
+/* 1C82: what is ticked in the 3D goes into the plan — the steps, then the AI ideas that check out */
+async function addTicked(){const S=state();S.off=S.off||new Set();const on=lastItems.filter(t=>!S.off.has(t.id));if(!on.length)return;
+  const st=on.filter(t=>!t.ai).map(t=>t.id),ai=on.filter(t=>t.ai);
+  if(st.length)await apply(st);
+  for(const t of ai)await applyIdea(t.guestIds[0]+'>'+t.hostId)}
+function onTick(e){const t=e.target;if(!t||!t.dataset||t.dataset.pkcTick==null)return;const S=state();S.off=S.off||new Set();if(t.checked)S.off.delete(t.dataset.pkcTick);else S.off.add(t.dataset.pkcTick);draw()}
 function onClick(e){
+  const li=e.target.closest('.pkc-step,.pkc-idea');
+  if(li&&!e.target.closest('button,summary,a,details')){const S=state();if(S.c3!==li.dataset.pkcStep){S.c3=li.dataset.pkcStep;draw();const p=el.querySelector('.pkc-3d');if(p&&p.scrollIntoView)p.scrollIntoView({behavior:'smooth',block:'nearest'})}return}
+  {const pv=e.target.closest('[data-pkc-pv]');if(pv&&!pv.classList.contains('live')){c3sel=pv.dataset.pkcPv;c3id=null;return draw()}}   // a picture: the live 3D moves there
   const t=e.target.closest('button,summary');if(!t||!el.contains(t))return;const S=state(),d=t.dataset;
+  if(d.pkcTickall!==undefined){state().off=new Set();return draw()}
+  if(d.pkcTicknone!==undefined){state().off=new Set(lastItems.map(t=>t.id));return draw()}
+  if(d.pkcAddticked!==undefined){addTicked();return}
+  if(d.pkcShow){S.c3=d.pkcShow;draw();const p=el.querySelector('.pkc-3d');if(p&&p.scrollIntoView)p.scrollIntoView({behavior:'smooth',block:'nearest'});return}
+  if(d.pkcPh){c3phase=d.pkcPh;c3id=null;return draw()}
   if(d.pkcApply){apply([d.pkcApply]);return}
   if(d.pkcPrint!==undefined){printSheet();return}
   if(d.pkcAll!==undefined){const R=engine(ctx.list,boardPlan());apply(R.steps.filter(s=>!S.skip.has(s.id)).map(s=>s.id));return}
@@ -413,7 +442,7 @@ function onClick(e){
   if(d.pkcIdea){applyIdea(d.pkcIdea);return}
   if(d.pkc3d){if(ctx.open3d)ctx.open3d(d.pkc3d);return}
   if(d.pkcAi!==undefined){askAI();return}
-  if(d.pkcGo){if(ctx.goTab)ctx.goTab(d.pkcGo);return}
+  if(d.pkcGo){if(d.pkcMode)try{localStorage.setItem('bm.lp.mode',d.pkcMode)}catch(_){}if(ctx.goTab)ctx.goTab(d.pkcGo);return}
   if(t.tagName==='SUMMARY'&&t.parentElement.classList.contains('pkc-rest')){S.showAlone=!t.parentElement.open}}
 /* 1C80 · the Containers page: the estimate on its own (how the draft loads, as it is and after combining), without
    what ships later (ctx.later: a Set of package places held back) */
@@ -430,10 +459,85 @@ function renderLoad(host,c){lel=host;lctx=c;
     if(d.pklAll!==undefined){S.loadAll=!S.loadAll;return drawLoad()}
     if(d.pklGo){if(lctx.goTab)lctx.goTab(d.pklGo);return}})}
   drawLoad()}
+/* 1C82 · a step in 3D (packing_combine3d.js): the receiving package with what it holds and what goes in, before → after.
+   One viewer for the page; it keeps its element across redraws. */
+let c3=null,c3el=null,c3id=null,c3phase='after';
+/* 1C82 · one card per receiving package, like the lorries on the Load plan: on the left what goes into it, how full and
+   how heavy it gets, the steps ticked one by one; on the right that package in 3D with its items in their own shapes.
+   One live viewer (turn it, labels) sits in the card you click; the other cards show a picture drawn by a second viewer. */
+let c3s=null,c3sel='';const SNAP=new Map();
+function groupsOf(items){const S=state();S.off=S.off||new Set();const G=new Map();
+  for(const t of items){let g=G.get(t.hostId);if(!g){g={hostId:t.hostId,h:t.h,steps:[]};G.set(t.hostId,g)}g.steps.push(t)}
+  const ids=new Set(items.filter(t=>!S.off.has(t.id)).map(t=>t.id));
+  for(const g of G.values()){const on=g.steps.filter(t=>ids.has(t.id));g.on=on;
+    // the ticked steps of this package as one: from the package as it is when a step it follows is not ticked
+    const base=on.length?Math.min(...on.map(t=>t.on&&!ids.has(t.on)?t.alone:t.before)):(g.steps[0].before);
+    const parts=on.flatMap(t=>t.parts);g.before=base;g.after=base+parts.reduce((a,x)=>a+x.fg.f,0);
+    const kg0=on.length?Math.min(...on.map(t=>t.kgAfter-t.parts.reduce((a,x)=>a+x.q.kg,0))):g.h.kg;g.kgAfter=kg0+parts.reduce((a,x)=>a+x.q.kg,0);
+    const kr=g.steps.find(t=>t.kgRef)?.kgRef;g.kgMax=kr?kr.kg*1.05:Math.min(2500,1400*vol(g.h.d));
+    g.save=parts.reduce((a,x)=>a+vol(x.q.d),0);g.draw=on.length?[Object.assign({},on[0],{id:'g:'+g.hostId,parts,guestIds:on.flatMap(t=>t.guestIds),before:base,after:g.after,tag:on.some(t=>t.ai)?'AI':''})]:[Object.assign({},g.steps[0],{id:'g:'+g.hostId,parts:[],guestIds:[],after:base,tag:''})];
+    g.key=g.hostId+'|'+on.map(t=>t.id).join(',')}
+  return [...G.values()]}
+function c3Html(items,A,edit,aiNo){const S=state();S.off=S.off||new Set();const on=items.filter(t=>!S.off.has(t.id)),nS=items.filter(t=>!t.ai).length;
+  const verdict=t=>{if(!A||t.ai)return '';const ids=t.guestIds.map(g=>g+'>'+t.hostId),rs=(A.review||[]).filter(r=>ids.includes(r.step));if(!rs.length)return '';
+    const w=rs.find(r=>r.verdict==='skip')||rs.find(r=>r.verdict==='check')||rs[0];return `<em class="pkc-v ${w.verdict}" title="${esc(rs.map(r=>r.why).join(' '))}">${{do:'AI: do it',check:'AI: check',skip:'AI: skip'}[w.verdict]}</em>`};
+  const G=groupsOf(items);if(!G.some(g=>g.hostId===c3sel))c3sel=(G.find(g=>g.on.length)||G[0]||{}).hostId||'';
+  const bar=(cls,v,lab,txt)=>`<div class="pkc-bar ${cls}"><i><b style="width:${Math.max(0,Math.min(100,v*100)).toFixed(1)}%"></b></i><span>${lab}</span><em>${txt}</em></div>`;
+  const card=(g,k)=>{const d=g.h.d,full=Math.min(1,g.after),kgp=g.kgMax?g.kgAfter/g.kgMax:0;
+    return `<article class="pkc-pc${g.on.length?'':' off'}${g.hostId===c3sel?' sel':''}" data-pkc-card="${esc(g.hostId)}">
+     <div class="pkc-pci"><h3><span class="no">${k+1}</span>${esc(g.hostId)}<small>${esc((g.h.type||'package').toLowerCase())} · ${n2(d.L)} × ${n2(d.W)} × ${n2(d.H)} m</small></h3>
+      <p class="pkc-pcs">${g.on.length?`takes <b>${g.on.flatMap(t=>t.guestIds).map(esc).join(', ')}</b> · −${g.on.reduce((a,t)=>a+t.parts.length,0)} package${g.on.reduce((a,t)=>a+t.parts.length,0)>1?'s':''} · −${n2(g.save)} m³`:'nothing ticked — as it is'}</p>
+      ${bar('room',full,'room',`${pc(g.before)} → ${pc(full)}`)}${bar('kg'+(kgp>.95?' hi':''),kgp,'weight',`${n0(g.kgAfter)} kg · ${pc(kgp)}`)}
+      <ul class="pkc-ticks">${g.steps.map(t=>{const i=items.indexOf(t);return `<li class="${t.ai?'ai':''}${S.off.has(t.id)?' off':''}"><label><input type="checkbox" data-pkc-tick="${esc(t.id)}"${S.off.has(t.id)?'':' checked'}><span class="n">${t.ai?'AI '+(i-nS+1):i+1}</span><b>${t.guestIds.map(esc).join(', ')}</b><span class="f">+${pc(t.after-t.before)}${t.on?` · after step ${items.findIndex(x=>x.id===t.on)+1}`:''}</span>${verdict(t)}${t.ai&&t.check?`<em class="pkc-v check" title="${esc(t.why)}">confirm: ${esc(t.check)}</em>`:''}</label></li>`}).join('')}</ul></div>
+     <div class="pkc-pv" data-pkc-pv="${esc(g.hostId)}" title="Click to turn it">${SNAP.get(g.key+'|'+c3phase+'|'+themeNow())?`<img alt="${esc(g.hostId)} in 3D" src="${SNAP.get(g.key+'|'+c3phase+'|'+themeNow())}">`:'<span class="pkc-pvwait">Drawing…</span>'}</div></article>`};
+  return `<section class="pk-card pkc-3d"><div class="pkc-3dhead"><div><h3>Package by package</h3><p>Each receiving package with what goes into it, its items in their own shapes. Tick a step to take it in or out; click a picture to turn it.</p></div>
+    <span class="pkl-seg" role="group" aria-label="Before or after"><button type="button" data-pkc-ph="before" aria-pressed="${c3phase==='before'}">Before</button><button type="button" data-pkc-ph="after" aria-pressed="${c3phase==='after'}">After</button></span></div>
+   <div class="pkc-pcs-list">${G.map(card).join('')}</div>
+   <div class="pkc-3dacts"><button type="button" class="pkc-link" data-pkc-tickall>Tick all</button><button type="button" class="pkc-link" data-pkc-ticknone>None</button>${aiNo&&aiNo.length?`<span class="pkc-aino">AI ideas that do not check out: ${aiNo.map(t=>`<b>${esc(t.d.guest)} → ${esc(t.d.host)}</b> (${esc(t.why)})`).join(' · ')}</span>`:''}<span class="sp"></span>
+    ${edit?`<button type="button" class="pk-btn pk-primary" data-pkc-addticked ${on.length?'':'disabled'}>Add the ${on.length} ticked to the plan</button>`:''}</div></section>`}
+const themeNow=()=>document.documentElement.dataset.theme==='dark'?'dark':'light';
+let snapJob=0;
+function mount3d(items){if(!el)return;const G=groupsOf(items),theme=themeNow();
+  // the live viewer, in the chosen card
+  const g=G.find(x=>x.hostId===c3sel),slot=g&&el.querySelector(`[data-pkc-pv="${CSS.escape(g.hostId)}"]`);
+  if(!c3el){c3el=document.createElement('div');c3el.className='pkc-3dhost'}
+  if(slot){slot.innerHTML='';slot.append(c3el);slot.classList.add('live')}
+  if(!c3&&window.BMCombine3D){try{c3=window.BMCombine3D.create(c3el,{theme})}catch(e){c3=null}}
+  if(!c3){c3el.innerHTML='<p class="pk-muted" style="padding:20px">3D is not available in this browser.</p>';markChecks();return}
+  c3.active(true);
+  if(g){const key=g.key+'|'+c3phase;if(c3id!==key){c3id=key;c3.show(g.draw,c3phase)}}
+  markChecks();
+  // the pictures for the other cards, a few at a time so the page stays quick
+  const job=++snapJob,todo=G.filter(x=>x!==g&&!SNAP.has(x.key+'|'+c3phase+'|'+theme));if(!todo.length)return;
+  if(!c3s&&window.BMCombine3D){const h=document.createElement('div');h.className='pkc-snaphost';h.setAttribute('aria-hidden','true');(el.querySelector('.pkc')||el).append(h);
+    try{c3s=window.BMCombine3D.create(h,{theme,preserve:true,dpr:1.5})}catch(e){c3s=null}}
+  if(!c3s)return;
+  if(!document.body.contains(c3s.engine.canvas)){const h=c3s.engine.canvas.closest('.pkc-snaphost');if(h)(el.querySelector('.pkc')||el).append(h)}
+  // the pictures at the size of the cards' 3D panes
+  {const pv=el.querySelector('.pkc-pv:not(.live)')||el.querySelector('.pkc-pv'),hs=c3s.engine.canvas.closest('.pkc-snaphost');if(pv&&hs){const r=pv.getBoundingClientRect();if(r.width>50){hs.style.width=Math.round(r.width)+'px';hs.style.height=Math.round(r.height)+'px'}}}
+  const step=()=>{if(job!==snapJob||!todo.length)return;const x=todo.shift(),k=x.key+'|'+c3phase+'|'+theme;
+    try{c3s.theme(theme)}catch(_){}const url=c3s.snapshot(x.draw,c3phase);if(url){SNAP.set(k,url);if(SNAP.size>160)SNAP.delete(SNAP.keys().next().value)}
+    const pv=el.querySelector(`[data-pkc-pv="${CSS.escape(x.hostId)}"]`);if(pv&&!pv.classList.contains('live')&&url)pv.innerHTML=`<img alt="${esc(x.hostId)} in 3D" src="${url}">`;
+    if(todo.length)setTimeout(step,30)};
+  setTimeout(step,60)}
+/* what the 3D found when it laid the items in: a step whose items do not all fit is marked on its row */
+/* item by item, before anything is drawn: the receiving package's own items and the guests' laid out together by the fit
+   engine (packing_fit.js) at their real size — a step where pieces are left over does not really fit */
+function fitCheck(t){const F=window.BMPackFit;if(!F||!t||!t.h)return null;
+  const its=q=>{const n=Math.max(1,+(q&&q.n)||1);return (Array.isArray(q&&q.p&&q.p.items)?q.p.items:[]).filter(it=>it&&typeof it==='object')
+    .map(it=>({g:it.g||{k:'unknown'},n:it.each!=null?+it.each:it.qty!=null?(+it.qty)/n:0}))};
+  const lines=its(t.h).concat(...t.parts.map(x=>its(x.q))).map((l,k)=>({line:k,g:l.g,n:isFinite(l.n)&&l.n>0?l.n:0}));
+  if(!lines.some(l=>l.g&&l.g.k!=='unknown'))return null;
+  try{const d=t.h.d,lay=F.layout({L:d.L,W:d.W,H:d.H},lines);return {over:(lay.unplaced||[]).reduce((a,u)=>a+(+u.n||0),0),unknown:(lay.unknown||[]).length,tight:!!lay.tight}}catch(e){return null}}
+function markChecks(){if(!el)return;for(const t of lastItems||[]){const li=el.querySelector(`.pkc-ticks [data-pkc-tick="${CSS.escape(t.id)}"]`);const row=li&&li.closest('li');if(!row)continue;
+  if(!t._fit)t._fit=fitCheck(t)||{none:true};const ck=t._fit,bad=!ck.none&&ck.over>0&&!ck.tight;
+  row.classList.toggle('bad',bad);let n=row.querySelector('.pkc-fitck');if(!n){n=document.createElement('em');row.querySelector('label').append(n)}
+  n.textContent=ck.none?'sizes of the items not known':bad?`${ck.over} piece${ck.over>1?'s':''} do not fit`:ck.unknown?'fits (some items without a size)':'fits item by item';n.className='pkc-fitck '+(ck.none?'':bad?'bad':'ok')}}
 function render(host,c){
   ctx=c;if(!c||!c.list){host.innerHTML='';return}
-  if(el!==host){el=host;el.addEventListener('click',onClick)}
+  if(el!==host){el=host;el.addEventListener('click',onClick);el.addEventListener('change',onTick)}
   draw();aiStatus()}
+function active(on){if(c3)try{c3.active(!!on)}catch(_){}}
 
-window.BMPackCombine={find,render,renderLoad,_test:{printSheet,ikey,engine,prep,same,fitsIn,mix}};
+window.BMPackCombine={find,render,renderLoad,active,_test:{printSheet,ikey,engine,prep,same,fitsIn,mix}};
 })();

@@ -726,7 +726,7 @@ function loadLine(d){return ''}
 let studio=null;
 function loadStudio(){if(studio)return studio;
  studio=new Promise((ok,bad)=>{const l=document.createElement('link');l.rel='stylesheet';l.href='lorry_studio.css?v=1C59';document.head.append(l);
-  const files=[...(window.BM3D?[]:['bm3d.js']),...(window.BMLorry?[]:['bm_lorry.js?v=1C59']),'lorry_3d.js?v=1C59','lorry_studio.js?v=1C59'];let i=0;
+  const files=[...(window.BM3D?[]:['bm3d.js']),...(window.BMLorry?[]:['bm_lorry.js?v=1C59']),'lorry_3d.js?v=1C82','lorry_studio.js?v=1C59'];let i=0;
   const next=()=>{if(i>=files.length){ok(window.BMLorryStudio);return}const s=document.createElement('script');s.src=files[i++];s.async=false;s.onload=next;
    s.onerror=()=>{studio=null;bad(new Error('The 3D planner could not load — check the connection'))};document.body.append(s)};next()});
  return studio}

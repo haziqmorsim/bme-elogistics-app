@@ -638,5 +638,50 @@ const PAINT={drum:'#96a1ab',tank:'#96a1ab',chimney:'#7f8992',platform:'#9a4b3c',
   compressor:'#2f7c9a',pump:'#2f5f9e',motor:'#3a6e8f',hopper:'#9a4b3c',chute:'#9a4b3c',duct:'#8a959e',transition:'#8a959e',duct3:'#8a959e',elbow:'#8a959e',bellows:'#8a959e',
   damper:'#8a959e',flapValve:'#4f6070',valve:'#4f6070',grate:'#5d6770',structure:'#9a4b3c',screw:'#9a4b3c',trough:'#9a4b3c',cyclone:'#8a959e',door:'#5d6770',ladder:'#c9a332',
   header:'#5c6670',burner:'#b8432f',panel:'#9a4b3c',pipes:'#7d8790',machine:'#6f8090'};
-window.BMPackShapes={form,label:f=>LABEL[f]||'piece',paint:f=>PAINT[f]||null,draw,crate,shade,mix,_test:{frustum,rbox,rdome,helicoid,tris,RULES,EQUIP}};
+/* 1C82 · a whole package drawn as it is: its packaging (crate, case, pallet) and what is inside it, each item in its own
+   shape and laid out by the fit engine at its real size (packing_fit.js) — used by the lorry / container view and Combine.
+   b: a BM3D.Builder · p: the package {ptype, desc, items:[{desc, qty, each, g}], n} · d: {L, W, H} (x along L, z across W)
+   The package is centred on x and z; y runs from oy (default -H/2) to oy + H. Returns what was drawn: 'items' | 'shape' | 'block'. */
+function packageInto(b,p,d,col,o){o=o||{};const L=+d.L||1,W=+d.W||1,H=+d.H||1,oy=o.oy==null?-H/2:o.oy,F=window.BMPackFit;
+  const kind=String((p&&p.ptype)||'').toUpperCase(),boxed=/CRATE|CASE|\bBOX|PALLET|SKID|CARTON/.test(kind),n=Math.max(1,+(p&&p.n)||1);
+  const items=Array.isArray(p&&p.items)?p.items:[];let drew='',lay=null;
+  const budget=o.budget||1600;
+  // bare steel (a bundle of tubes or pipes, not in a crate) is drawn in steel, not in the colour of its group
+  const bareSteel=!boxed&&(/BUNDLE/.test(kind)||/\bTUBES?\b|\bPIPES?\b/i.test(String((p&&p.desc)||'')+' '+items.map(it=>it&&it.desc||'').join(' ')))&&!/DRUM|TANK|VESSEL/i.test(String((p&&p.desc)||''));
+  if(!o.noContents&&F&&items.some(it=>it&&it.g)){
+    const lines=items.map((it,k)=>{const each=it&&it.each!=null?+it.each:it&&it.qty!=null?(+it.qty)/n:0;return {line:k,g:(it&&it.g)||{k:'unknown'},n:isFinite(each)&&each>0?each:0}});
+    try{lay=F.layout({L,W,H},lines)}catch(e){lay=null}
+    if(lay&&(lay.blocks||[]).length){let left=budget;
+      for(const blk of lay.blocks){const it=items[blk.line]||{},P=F.pieces(blk,Math.max(1,Math.min(left,blk.n)));left-=P.length;
+        const c=o.colorOf?o.colorOf(it,blk.line):bareSteel?'#9aa5ae':col;
+        for(const q of P)try{draw(b,blk,[q[0]-L/2,q[1]+oy,q[2]-W/2],c,{desc:it.desc||'',n:blk.n})}catch(e){}
+        if(left<=0)break}
+      if(lay.bent)for(const t of lay.bent.tubes)try{b.add(geo().tube(t.path.map(q=>[q[0]-L/2,q[1]+oy,q[2]-W/2]),t.d/2,6),null,col)}catch(e){}
+      drew='items'}}
+  if(!drew&&o.noContents)drew='none';
+  if(!drew&&!boxed){// a bare package (a drum, a bundle, a skid): its own shape over the whole package
+    const desc=String((p&&p.desc)||'')+' '+items.map(it=>it&&it.desc||'').join(' ');
+    let fm=form(desc,{main:true,k:'box'});if(fm==='machine'&&/\bTUBES?\b|\bPIPES?\b/i.test(desc))fm='pipes';
+    try{draw(b,{o:[L,H,W],kind:'box',g:{main:true},n:1,line:0},[0,oy+H/2,0],fm==='pipes'||bareSteel?'#9aa5ae':col,{form:fm,desc});drew='shape'}catch(e){}}
+  // nothing with a size to lay out: a block — as high as the package is known to be full (o.fill), else the whole of it
+  if(!drew){const k=boxed?.9:1,f=o.fill>0&&o.fill<1?o.fill:1;b.part(memo('ub',()=>geo().box(1,1,1)),{x:0,y:oy+H*k*f/2+(boxed?.03:0),z:0,sx:L*k,sy:H*k*f,sz:W*k,c:col});drew='block'}
+  // o.open: the frame without its boards and plywood, so what is inside shows (Combine)
+  if(boxed){const pb={part:(g,q)=>b.part(g,Object.assign({},q,{y:(q.y||0)+oy})),add:(...a)=>b.add(...a)},sb=o.open?{part(){},add(){}}:pb;try{crate(pb,sb,L,W,H,kind,o.wood)}catch(e){}}
+  // how a bare piece really travels: a tube bundle on timber bearers with steel bands round it; a drum, tank or shell
+  // section in timber saddles so it cannot roll
+  if(!boxed&&!o.noContents){const desc=String((p&&p.desc)||'')+' '+items.map(it=>it&&it.desc||'').join(' ');let fm='';try{fm=form(desc,{main:true,k:'box'})}catch(e){}
+    if(fm==='machine'&&/\bTUBES?\b|\bPIPES?\b/i.test(desc))fm='pipes';
+    const B=(x,y,z,sx,sy,sz,c)=>b.part(memo('ub',()=>geo().box(1,1,1)),{x,y:y+oy,z,sx,sy,sz,c});
+    if(/BUNDLE/.test(kind)||fm==='pipes'){const nb=Math.max(2,Math.round(L/1.6)),wd=shade(o.wood||C.wood,-.15),st='#59626b';
+      for(let i=0;i<nb;i++){const x=-L/2+L*(i+.5)/nb;
+        B(x,.04,0,.1,.08,W+.04,wd);B(x,H-.03,0,.09,.06,W+.02,wd);                       // bearers under and spacers on top
+        for(const z of [-W/2-.012,W/2+.012])B(x+.07,H/2,z,.035,H,.006,st);B(x+.07,H+.003,0,.035,.006,W+.03,st);B(x+.07,.003,0,.035,.006,W+.03,st)}   // the band
+      drew=drew||'bundle'}
+    else if(/^(drum|tank|chimney)$/.test(fm)&&L>=W){const sh=Math.min(.45,H*.3),wd=shade(o.wood||C.wood,-.2);
+      for(const x of [-L*.32,L*.32])for(const z of [-W*.36,W*.36])B(x,sh/2,z,.22,sh,W*.28,wd);
+      for(const x of [-L*.32,L*.32])B(x,.04,0,.26,.08,W,wd)}}
+  // what the fit engine found: pieces that do not fit, item lines without a size, how full
+  return {drew,over:lay?(lay.unplaced||[]).reduce((a,u)=>a+(+u.n||0),0):0,unknown:lay?(lay.unknown||[]).length:0,fill:lay&&lay.fill!=null?lay.fill:null,tight:!!(lay&&lay.tight)}}
+
+window.BMPackShapes={form,label:f=>LABEL[f]||'piece',paint:f=>PAINT[f]||null,draw,crate,shade,mix,packageInto,_test:{frustum,rbox,rdome,helicoid,tris,RULES,EQUIP}};
 })();

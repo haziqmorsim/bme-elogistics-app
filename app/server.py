@@ -1156,6 +1156,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url=='/api/quotation-board/packing-list/open' and method=='POST':level='view'
             # 1C79: the AI check of which packages can go together changes nothing (the plan is saved on its own)
             if url=='/api/quotation-board/packing-list/combine-ai' and method=='POST':level='view'
+            if url=='/api/quotation-board/packing-list/load-ai' and method=='POST':level='view'   # 1C82: reads a plan, saves nothing
             # 1C80: comparing a list just read with a saved one (what changed since that draft) changes nothing
             if url=='/api/quotation-board/packing-list/drafts/diff' and method=='POST':level='view'
             # 1C52: reviewing changes nothing but the review itself — the Review right with view access is enough
@@ -1891,6 +1892,13 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/quotation-board/packing-list/combine-ai':
             import packing_combine_ai
             return self.respond(200,{'on':bool(packing_combine_ai.enabled())})
+        if url=='/api/quotation-board/packing-list/load-ai':
+            import packing_load_ai
+            return self.respond(200,{'on':bool(packing_load_ai.enabled())})
+        if url=='/api/quotation-board/lorry-fleet':
+            # 1C82: the company's lorry types as their plates say (BDM, BTM, BG1 …) for the load plan
+            import lorry_fleet
+            return self.respond(200,lorry_fleet.get())
         if url=='/api/quotation-board/packing-list/drafts':
             # 1C80: the drafts of one saved packing list and what changed since the draft before (or since ?against=<no>)
             import packing_drafts
@@ -2997,6 +3005,27 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,packing_drafts.restore(req.get('id'),req.get('no'),actor=self._current_user()))
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except (packing_drafts.DraftError,packing_history.HistoryError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/packing-list/load-ai':
+            # 1C82: Claude checks a lorry load plan (packing_load_ai.py): stacking rules per package, and tips — nothing is saved
+            import packing_load_ai
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=600*1024:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                if not packing_load_ai.enabled():return self.respond(200,{'off':True,'error':'The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)'})
+                return self.respond(200,packing_load_ai.review(body))
+            except (packing_load_ai.LoadAIError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+            except Exception as exc:
+                return self.respond(200,{'error':'The AI check did not answer — try again in a minute ('+type(exc).__name__+')'})
+        if url=='/api/quotation-board/lorry-fleet':
+            # 1C82: save the lorry types (every figure checked; edit access on the quotation board)
+            import lorry_fleet
+            try:
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=200*1024:return self.respond(413,{'error':'Request too large'})
+                body=json.loads(self.rfile.read(length).decode('utf-8')) or {}
+                return self.respond(200,lorry_fleet.save(body.get('fleet') if isinstance(body,dict) else None,actor=self._current_user()))
+            except (lorry_fleet.FleetError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
         if url=='/api/quotation-board/packing-list/combine-ai':
             # 1C79: Claude checks the combine steps of a draft list and adds ideas (packing_combine_ai.py) — nothing is saved
             import packing_combine_ai

@@ -1,0 +1,140 @@
+/* 1C82 · Packing List › Load plan — the lorries a draft needs, in 3D and from above (packing_loadplan.js) */
+.pk-app .lp{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pk-app .lp-top{display:flex;flex-direction:column;gap:14px;padding:22px 24px}
+.pk-app .lp-head{display:flex;justify-content:space-between;gap:24px;align-items:flex-start}
+.pk-app .lp-head h2{margin:4px 0 4px;font-size:22px;letter-spacing:-.01em;line-height:1.25}
+.pk-app .lp-head p{margin:0;max-width:760px;color:var(--muted);font-size:14px}
+.pk-app .lp .pkl-kpi b.sm{font-size:18px}
+.pk-app .lp-acts{display:inline-flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.pk-app .lp-fleet{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pk-app .lp-type{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;text-align:left;font:inherit;min-width:150px}
+.pk-app .lp-type b{font-size:13px;color:var(--muted);font-weight:650}.pk-app .lp-type span{font:500 11.5px/1.2 var(--mono)}
+.pk-app .lp-type.on{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--panel));color:var(--ink2)}
+.pk-app .lp-type.on b{color:var(--ink)}
+.pk-app .lp-type:not(.on){opacity:.75}.pk-app .lp-type:not(.on) b{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
+.pk-app .lp-type.bad{border-color:color-mix(in srgb,var(--bad) 60%,var(--line))}
+.pk-app .lp-type:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pk-app .lp-typical{font:600 11px/1 var(--mono);color:var(--warn);border:1px dashed color-mix(in srgb,var(--warn) 60%,transparent);border-radius:99px;padding:5px 9px}
+.pk-app .lp .bad{color:var(--bad)}
+/* the lorry in 3D, with the strip of lorries above it and its axles beside it */
+.pk-app .lp-view{padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px}
+.pk-app .lp-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.pk-app .lp-strip button{position:relative;flex:none;display:flex;align-items:center;gap:9px;padding:8px 12px 11px 9px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink2);cursor:pointer;font:inherit;text-align:left;overflow:hidden}
+.pk-app .lp-strip button>b{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--panel3);font:700 13px/1 var(--mono);color:var(--ink)}
+.pk-app .lp-strip button span{display:flex;flex-direction:column;font-size:12.5px;font-weight:600;line-height:1.25}
+.pk-app .lp-strip button small{font:500 11px/1.2 var(--mono);color:var(--muted)}
+.pk-app .lp-strip button i{position:absolute;left:0;bottom:0;height:3px;width:var(--f);background:var(--accent);border-radius:0 3px 3px 0}
+.pk-app .lp-strip button[aria-selected="true"]{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.pk-app .lp-strip button[aria-selected="true"]>b{background:var(--accent);color:#fff}
+.pk-app .lp-strip button.bad{border-color:color-mix(in srgb,var(--bad) 60%,var(--line))}
+.pk-app .lp-vgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:stretch}
+.pk-app .lp-3dw{position:relative;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pk-app .lp-3d{position:relative;height:460px;border-radius:14px;overflow:hidden;background:var(--panel2);border:1px solid var(--line)}
+.pk-app .lp-vctl{position:absolute;left:10px;top:10px;display:flex;gap:8px;align-items:center;z-index:2}
+.pk-app .lp-vctl .pkl-seg{background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(6px)}
+.pk-app .lp-vctl .pk-btn{background:color-mix(in srgb,var(--panel) 88%,transparent)}
+.pk-app .lp-pick{margin:0;font-size:12.5px;color:var(--muted);min-height:18px}.pk-app .lp-pick b{font-family:var(--mono);color:var(--ink)}
+.pk-app .lp-fence{margin:0;font-size:12.5px;padding:7px 10px;border-radius:10px;background:var(--panel2)}
+.pk-app .lp-fence.ok{color:var(--ink2)}.pk-app .lp-fence.warn{color:var(--warn)}.pk-app .lp-fence.bad{color:var(--bad)}
+.pk-app .lp-fz{font:500 11px/1.2 var(--mono);color:var(--muted)}
+.pk-app .lp-door{fill:none;stroke:var(--ink2);stroke-width:3;stroke-linecap:round;opacity:.6}
+.pk-app .lp-fl{fill:none;stroke:var(--ink2);stroke-width:2.6;stroke-dasharray:6 3;opacity:.55}
+.pk-app .lz3-lab.lz3-ptag>span{transform:translate(-50%,-100%);padding:2px 6px;border-radius:6px;font:700 10.5px/1.2 var(--mono);background:color-mix(in srgb,var(--panel) 80%,transparent)}
+.pk-app .lz3-lab.lz3-ptag.lz3-palone>span{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));color:var(--bad)}
+.pk-app .lp-nogl{padding:30px;text-align:center}
+.pk-app .lp-side{display:flex;flex-direction:column;gap:10px;min-width:0;font-size:13px}
+.pk-app .lp-sidehead{display:flex;flex-direction:column;gap:3px}.pk-app .lp-sidehead b{font-size:14.5px}.pk-app .lp-sidehead span{color:var(--muted);font-size:12.5px}
+.pk-app .lp-axt{width:100%;border-collapse:collapse;font-size:12.5px}
+.pk-app .lp-axt th{font:600 11px/1 var(--sans);color:var(--muted);text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+.pk-app .lp-axt td{padding:5px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.pk-app .lp-axt td.r{white-space:nowrap}
+.pk-app .lp-axt td.r,.pk-app .lp-axt th.r{text-align:right}.pk-app .lp-axt td:last-child{width:70px}
+.pk-app .lp-axt tr.warn td:first-child{color:var(--warn);font-weight:650}.pk-app .lp-axt tr.bad td{color:var(--bad);font-weight:650}
+.pk-app .lp-axt tr.gross td{color:var(--muted)}
+.pk-app .lp-cog{margin:0;color:var(--muted);font-size:12px}
+.pk-app .lp-pk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;max-height:190px;overflow:auto;font-size:12.5px}
+.pk-app .lp-pk li{display:flex;gap:7px;align-items:baseline;min-width:0}.pk-app .lp-pk li b{font-family:var(--mono);font-size:12px;flex:none}
+.pk-app .lp-pk li span{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-app .lp-rule{font:600 10.5px/1 var(--sans);font-style:normal;padding:3px 6px;border-radius:99px;flex:none;margin-left:auto}
+.pk-app .lp-rule.alone{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+.pk-app .lp-rule.top{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+/* bars: floor · length · weight · axle */
+.pk-app .lp-m{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:8px;align-items:center}
+.pk-app .lp-m small{font:500 11px/1 var(--mono);color:var(--muted);white-space:nowrap}
+.pk-app .lp-mt{display:block;height:6px;border-radius:3px;background:var(--panel3);overflow:hidden}
+.pk-app .lp-mt i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.pk-app .lp-mt.ln i{background:var(--indigo)}.pk-app .lp-mt.kg i{background:var(--warn)}.pk-app .lp-mt.ax i{background:#16a36b}
+.pk-app .lp-mt.ax.warn i{background:var(--warn)}.pk-app .lp-mt.ax.bad i{background:var(--bad)}
+.pk-app .lp-axt tr.warn .lp-mt.ax i{background:var(--warn)}.pk-app .lp-axt tr.bad .lp-mt.ax i{background:var(--bad)}
+/* the lorries from above, as a load sheet */
+.pk-app .lp-cards{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.pk-app .lp-cardhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.pk-app .lp-cardhead h3{margin:0;font-size:16px}
+.pk-app .lp .pkl-keys i.alone{background:transparent;border:1.5px dashed var(--bad)}
+.pk-app .lp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pk-app .lp-c{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);cursor:pointer}
+.pk-app .lp-c:hover{border-color:var(--line2)}
+.pk-app .lp-c.sel{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent)}
+.pk-app .lp-c.bad{border-color:color-mix(in srgb,var(--bad) 60%,var(--line))}
+.pk-app .lp-c:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pk-app .lp-ct{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pk-app .lp-ct>b{font-size:14px}.pk-app .lp-ct>span{font-size:12.5px;color:var(--muted);margin-bottom:3px}
+.pk-app .lp-dec{color:var(--muted);font-size:11.5px;margin-top:2px}.pk-app .lp-dec b{color:var(--ink2)}
+.pk-app .lp-svg{height:auto;display:block}
+.pk-app .lp-svgw{min-width:0;overflow-x:auto;scrollbar-width:thin}   /* a phone scrolls the plan sideways inside its card, so the names stay readable */
+.pk-app .lp-deck{fill:var(--panel2);stroke:var(--line2);stroke-width:1.5}
+.pk-app .lp-cab{fill:var(--panel3);stroke:var(--line2)}.pk-app .lp-cabt{fill:var(--muted);font-family:var(--mono)}
+.pk-app .lp-st rect{stroke:var(--panel);stroke-width:1}
+.pk-app .lp-st .lp-in{stroke:rgba(255,255,255,.85);stroke-width:1.2}
+.pk-app .lp-st.alone rect:first-of-type{stroke:#fff;stroke-dasharray:4 3;stroke-width:1.6}
+.pk-app .lp-st text{fill:#fff;font-family:var(--mono);font-weight:700;pointer-events:none}
+.pk-app .lp-st:hover rect:first-of-type{fill-opacity:1}
+.pk-app .lp-ax circle{stroke:var(--panel);stroke-width:1.5}
+.pk-app .lp-ax.ok circle{fill:#16a36b}.pk-app .lp-ax.warn circle{fill:var(--warn)}.pk-app .lp-ax.bad circle{fill:var(--bad)}
+/* AI · stacking · not loaded · editor */
+.pk-app .lp-ai{padding:18px 20px;display:flex;flex-direction:column;gap:8px}
+.pk-app .lp-ai h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:baseline}.pk-app .lp-ai h3 small{font:500 11.5px/1 var(--mono);color:var(--muted)}
+.pk-app .lp-sum{margin:0;font-size:14px;font-weight:550}
+.pk-app .lp-tips{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.pk-app .lp-chips{display:inline-flex;gap:5px;margin-left:8px;flex-wrap:wrap}.pk-app .lp-chips .pk-chip{cursor:pointer}
+.pk-app .lp-aih{font-size:13px;padding:10px 12px;border-radius:12px;background:var(--panel2)}
+.pk-app .lp-aih ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px}.pk-app .lp-aih li span{color:var(--muted)}.pk-app .lp-aih li em{color:var(--muted);font-style:normal}
+.pk-app .lp-err{color:var(--bad);font-size:13px;margin:0}
+.pk-app .lp-hand,.pk-app .lp-left{padding:16px 20px}
+.pk-app .lp-hand>summary,.pk-app .lp-left>summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-size:14px}
+.pk-app .lp-hand>p{margin:8px 0}
+.pk-app .lp-ht td{vertical-align:middle}.pk-app .lp .pkl-seg.sm button{padding:5px 8px;font-size:11.5px}
+.pk-app .lp-why{font-size:12px;color:var(--muted);max-width:340px}
+.pk-app .lp-why em.src{font:600 10px/1 var(--mono);font-style:normal;text-transform:uppercase;padding:2px 5px;border-radius:5px;background:var(--panel3);color:var(--muted)}
+.pk-app .lp-why em.src.ai{background:color-mix(in srgb,var(--indigo) 16%,transparent);color:var(--indigo)}
+.pk-app .lp-why em.src.me{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.pk-app .lp-left ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:13px}
+.pk-app .lp-left li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px}.pk-app .lp-left li b{font-family:var(--mono);font-size:12.5px}.pk-app .lp-left li span{color:var(--muted)}
+.pk-app .lp-edit{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.pk-app .lp-ed{border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+.pk-app .lp-ed legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 6px}
+.pk-app .lp-name{font:650 14px/1.2 var(--sans);padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-width:200px}
+.pk-app .lp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px}
+.pk-app .lp-f{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--muted);min-width:0}
+.pk-app .lp-f i{font-style:normal;font-family:var(--mono);opacity:.8}
+.pk-app .lp-f input{font:500 13px/1.2 var(--mono);padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-width:0;width:100%;box-sizing:border-box}
+.pk-app .lp-f input:focus{outline:2px solid color-mix(in srgb,var(--accent) 45%,transparent);border-color:var(--accent)}
+.pk-app .lp-axh{font-size:13px}.pk-app .lp-axh .pk-muted{font-size:12px}
+.pk-app .lp-axl{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.pk-app .lp-axe{display:grid;grid-template-columns:70px 100px 80px auto;gap:6px;align-items:end;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.pk-app .lp-edsay{margin:0;font-size:13px}.pk-app .lp-edsay.bad{color:var(--bad)}
+.pk-app .lp-edacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pk-app .lp-edacts .sp{flex:1}
+/* labels in the 3D lorry (lorry_3d.js) — here without the studio page's styles */
+.pk-app .lz3{position:relative}.pk-app .lz3-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.pk-app .lz3-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pk-app .lz3-lab{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;font:600 11.5px/1.25 var(--sans)}
+.pk-app .lz3-lab>span{display:flex;flex-direction:column;align-items:center;gap:1px;transform:translate(-50%,-115%);padding:4px 9px;border-radius:9px;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);box-shadow:0 6px 16px -10px rgba(10,20,40,.5);color:var(--ink);font-variant-numeric:tabular-nums}
+.pk-app .lz3-lab.dim>span{transform:translate(-50%,8px);font-weight:600;color:var(--ink2)}
+.pk-app .lz3-lab.sel>span{border-color:var(--accent)}
+.pk-app .lz3-lab.ok>span,.pk-app .lz3-lab.warn>span,.pk-app .lz3-lab.bad>span{transform:translate(-50%,6px);font:600 11px/1.2 var(--mono)}
+.pk-app .lz3-lab.ok>span{color:var(--down)}.pk-app .lz3-lab.warn>span{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,var(--line))}
+.pk-app .lz3-lab.bad>span{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}
+@media (max-width:1100px){.pk-app .lp-vgrid{grid-template-columns:minmax(0,1fr)}.pk-app .lp-3d{height:360px}}
+@media (max-width:760px){
+ .pk-app .lp-top{padding:16px}.pk-app .lp-head{flex-direction:column}.pk-app .lp .pkl-kpi{align-self:stretch}.pk-app .lp-acts{margin-left:0}
+ .pk-app .lp-c{grid-template-columns:minmax(0,1fr)}.pk-app .lp-3d{height:300px}.pk-app .lp-left li{grid-template-columns:minmax(0,1fr)}
+ .pk-app .lp-type{min-width:0;flex:1 1 140px}.pk-app .lp-axe{grid-template-columns:60px 1fr 1fr auto}}

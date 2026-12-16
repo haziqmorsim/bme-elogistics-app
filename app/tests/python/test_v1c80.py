@@ -33,7 +33,7 @@ alone = read('web/quotation_packing_list.html')
 check('all shipments: Shipments · Compare · Standards; one open list: Overview · Analysis · Packages · Combine · Containers · 3D view',
       "const LIB=['shipments','compare','standards'],LIST=['draft','analysis','photos','combine','load','pack'];" in page
       and 'id="pkLibTabs"' in page and 'id="pkListTabs"' in page and all(('data-tab="%s"' % t) in page for t in ('draft', 'analysis', 'photos', 'combine', 'load', 'pack'))
-      and '>Overview</button>' in page and '>Packages</button>' in page and '>Containers</button>' in page and '>3D view</button>' in page)
+      and '>Overview</button>' in page and '>Packages</button>' in page and ('>Containers</button>' in page or '>Load plan</button>' in page) and '>3D view</button>' in page)   # 1C82: Containers → Load plan
 check('the open list has its own bar: back to all shipments, its name, which draft, packages / volume / weight / containers, Save as the next draft',
       'function listBar()' in page and 'class="pk-back" data-tab="shipments"' in page and 'pk-lb-nums' in page and 'Save as Draft ${no}' in page
       and "for(const [id,on] of [['#pkHero',!inList],['#pkRibbon',!inList],['#pkLibTabs',!inList],['#pkListBar',inList],['#pkListTabs',inList]])" in page)
@@ -169,7 +169,7 @@ check('Containers: a page of its own (the estimate, as it is and after combining
 check('3D view: the AI suggestions open on demand (Combine is their page)', re.search(r"lay:new Map\(\),ai:false,aiAll:false,edit:null,move:null,adding:false,dirty:false,saved:!!x\.plan", board) is not None
       and '<h2>3D view</h2>' in board)
 check('Standards and Compare: one part at a time, with a small switch', "let stdView='methods';" in page and 'data-stdview=' in page and 'data-cmpview=' in page and '.pk-app .pk-subnav' in css)
-check('Shipments: which draft each list is (or Final), in a column of its own', '<th>Draft</th>' in page and "DST[h.id]||{no:1,status:'draft'}" in page)
+check('Shipments: no Draft column (1C81: taken off — the draft shows on the list itself)', '<th>Draft</th>' not in page and "DST[h.id]||{no:1,status:'draft'}" not in page and 'colspan="11"' not in page)
 
 # ── the rest of 1C80: Compare tab, Lorry Quotes, Jobs, Journey 3D, the opening film, one look for the whole system ──
 check('Shipments: ticking two lists opens the Compare page too (it stayed grey until the button in the bar was pressed)',

@@ -443,7 +443,11 @@ class Engine{
   _labels(){const placed=[];const order=this.labels.some(L=>L.collide)?this.labels.slice().sort((a,b)=>(b.prio||0)-(a.prio||0)):this.labels;
     for(const L of order){let p=typeof L.pos==='function'?L.pos():L.pos;if(L.obj){p=M4.point(L.obj.world,p||[0,0,0])}
       const q=this.project(p);let show=q.visible&&(!L.when||L.when());
-      if(show&&L.collide){if(!L.w){L.el.style.display='';const m=L.self||!L.el.firstElementChild?L.el:L.el.firstElementChild;const r=m.getBoundingClientRect();L.w=r.width||m.offsetWidth;L.h=r.height||m.offsetHeight;if(!L.w){L.w=120;L.h=30}}
+      // 1C81: a label that must be read whole is hidden while any part of it would be cut by the edge of the view
+      if(show&&L.inside&&this.labelLayer){if(!L.w||!L.h){const m=L.el.firstElementChild||L.el;const r=m.getBoundingClientRect();L.w=r.width||m.offsetWidth||0;L.h=r.height||m.offsetHeight||0}
+        const ax=L.ax==null?.5:L.ax,ay=L.ay==null?1:L.ay,vw=this.labelLayer.clientWidth,vh=this.labelLayer.clientHeight;
+        if(L.w&&vw&&(q.x-L.w*ax<6||q.x+L.w*(1-ax)>vw-6||q.y-L.h*ay<6||q.y+L.h*(1-ay)>vh-6))show=false}
+      if(show&&L.collide){if(!L.w){L.el.style.display='';const m=L.self||!L.el.firstElementChild?L.el:L.el.firstElementChild;const r=m.getBoundingClientRect();L.w=r.width||m.offsetWidth;L.h=r.height||m.offsetHeight;if(!L.w){L.w=120;L.h=30}if(L.shown===false)L.el.style.display='none'}   // 1C82: measured, then hidden again if it was
         const ax=L.ax==null?.5:L.ax,ay=L.ay==null?1:L.ay;const rx=q.x-L.w*ax,ry=q.y-L.h*ay;const hit=placed.some(r=>rx<r[0]+r[2]+4&&rx+L.w+4>r[0]&&ry<r[1]+r[3]+3&&ry+L.h+3>r[1]);if(hit)show=false;else placed.push([rx,ry,L.w,L.h])}if(L.shown!==show){L.el.style.display=show?'':'none';L.shown=show}if(!show)continue;
       const x=Math.round(q.x+(L.off[0]||0)),y=Math.round(q.y+(L.off[1]||0));if(L.x!==x||L.y!==y){L.el.style.transform=`translate3d(${x}px,${y}px,0)`;L.x=x;L.y=y}
       const z=Math.round((1-q.depth)*100000);if(L.z!==z){L.el.style.zIndex=String(z);L.z=z}}}

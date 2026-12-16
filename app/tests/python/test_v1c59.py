@@ -44,7 +44,7 @@ check('photos are kept like the other evidence (R2 when set up), never in the re
 check('no identity-card number is asked for', not re.search(r'\b(ic|nric|identity)\b.*input', page, re.I) and 'No identity-card numbers' in page)
 check('location only when Now is pressed (1C63, asked for): one place asks for it (1C63b: tried again the ordinary way)', len(re.findall(r'getCurrentPosition', page)) == 2 and 'function whereNow()' in page and 'getCurrentPosition' not in studio and 'const where=await whereNow()' in page)
 check('the delivery proof can be attached in AI Verification from the log', 'data-proof-find' in iv and "/api/deliveries/find?text=" in iv and "docType:step==='pod'?'POD':'TRIP_RECORD'" in iv)
-check('the 3D planner loads with the app\'s own renderer, no outside library', "'bm3d.js'" in page and 'lorry_3d.js?v=1C59' in page and 'cdn' not in (l3d + studio).lower())
+check('the 3D planner loads with the app\'s own renderer, no outside library', "'bm3d.js'" in page and re.search(r'lorry_3d\.js\?v=1C\d+', page) and 'cdn' not in (l3d + studio).lower())
 check('the larger map opens on the main page when the card is inside a frame', "window.top!==window" in read('web/bm_places.js') and 'window.BMPlaces={big,' in read('web/bm_places.js'))
 check('photos carry a printed time, delivery and step', "async function shrink(file,stamp)" in page and "toLocaleString('en-GB'" in page)
 check('Work Order and Request open their delivery', 'data-wo-delivery' in read('web/workorders.js') and ('data-trip-delivery' in read('web/trip_requests.js') or 'data-opendl' in read('web/trip_requests.js')) and '[data-wo-delivery],[data-trip-delivery]' in view)

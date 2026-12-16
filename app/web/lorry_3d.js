@@ -214,7 +214,7 @@ function create(host,opt){
     const S={paint:new B3.Builder(),metal:new B3.Builder(),rubber:new B3.Builder(),trim:new B3.Builder(),glass:new B3.Builder(),lamp:new B3.Builder(),
       body:new B3.Builder(),cut:new B3.Builder(),fence:new B3.Builder()};
     const fenceLines=[];const r=V.wheelR,L=V.deckL,W=V.deckW,Y=V.deckY,small=V.tonnes<=1.5&&!V.artic,hw=Math.max(W,small?1.8:2.44)/2;
-    let front=L,minX=-.1;
+    let front=L,minX=-.1,steerX=null,driveX=null;   // 1C82: where the steering and drive axles are (for their load labels)
     const chassis=(x0,x1,y)=>{for(const z of [-.45,.45])S.trim.part(G.box(x1-x0,.26,.12),{x:(x0+x1)/2,y,z,c:T.chassis})};
     const tail=(x,y)=>{for(const z of [-1,1]){S.lamp.part(G.box(.05,.12,.26),{x:x-.02,y,z:z*(hw-.25),c:'#ff3b3b',e:1});S.lamp.part(G.box(.05,.08,.08),{x:x-.02,y,z:z*(hw-.45),c:'#ffb340',e:1})}
       S.trim.part(G.box(.08,.12,W-.2),{x:x+.02,y:y-.32,z:0,c:'#3a4049'})};
@@ -223,9 +223,11 @@ function create(host,opt){
       const gap=V.body==='hiab'?1.05:V.body==='reefer'?.2:.14,cl=small?1.55:V.tonnes<=5?1.75:V.tonnes<=12?2.05:2.25,cw=small?1.85:V.tonnes<=5?2.05:2.35,y0=r*1.55,yt=y0+(small?1.5:V.tonnes<=5?1.72:2.02);
       const xr=L+gap;cab(S,xr,cl,cw,y0,yt);front=xr+cl+.2;
       chassis(-.05,xr+cl-.25,r+.12);
-      const fx=xr+cl-.82;axle(S,fx,r,cw/2+.05,false);if(V.tonnes>22)axle(S,fx-1.45,r,cw/2+.05,false);
+      const fx=xr+cl-.82;axle(S,fx,r,cw/2+.05,false);if(V.tonnes>22)axle(S,fx-1.45,r,cw/2+.05,false);steerX=V.tonnes>22?fx-.725:fx;
       const rc=L*.3,dual=V.tonnes>3.5;
-      if(V.tonnes>14){axle(S,rc-.67,r,hw,dual);axle(S,rc+.67,r,hw,dual);guard(rc,2.6,2*r+.1)}else{axle(S,rc,r,hw,dual);guard(rc,1.3,2*r+.1)}
+      // 1C82: the rear axles where the lorry's plate puts them (metres from the front of the deck), when they are given
+      if(Array.isArray(V.axleAt)&&V.axleAt.length){const xs=V.axleAt.map(a=>L-a);for(const x of xs)axle(S,x,r,hw,dual);guard((Math.min(...xs)+Math.max(...xs))/2,Math.max(...xs)-Math.min(...xs)+1.3,2*r+.1)}
+      else if(V.tonnes>14){axle(S,rc-.67,r,hw,dual);axle(S,rc+.67,r,hw,dual);guard(rc,2.6,2*r+.1)}else{axle(S,rc,r,hw,dual);guard(rc,1.3,2*r+.1)}
       // fuel tank and battery box
       S.metal.part(G.cyl(.27,.27,1.05,20,{center:true}),{x:xr-.2,y:r+.18,z:-(.45+.38),rz:Math.PI/2,c:'#d4d9df'});
       S.trim.part(G.box(.7,.45,.4),{x:xr-.2,y:r+.15,z:.45+.35,c:'#30353d'});
@@ -234,8 +236,10 @@ function create(host,opt){
       const low=V.body==='low',neckL=low?2.8:0,kx=L+neckL-.9;
       // trailer frame and axles
       const tr=low?.42:r,n=low?4:3,c=low?2.2:2.5;
-      for(let i=0;i<n;i++)axle(S,c+(i-(n-1)/2)*1.31,tr,hw,true);
-      if(!low)guard(c,1.31*n+.3,2*tr+.12);
+      if(Array.isArray(V.axleAt)&&V.axleAt.length){const xs=V.axleAt.map(a=>L-a);for(const x of xs)axle(S,x,tr,hw,true);   // 1C82: as on the plate
+        if(!low)guard((Math.min(...xs)+Math.max(...xs))/2,Math.max(...xs)-Math.min(...xs)+1.6,2*tr+.12)}
+      else{for(let i=0;i<n;i++)axle(S,c+(i-(n-1)/2)*1.31,tr,hw,true);
+      if(!low)guard(c,1.31*n+.3,2*tr+.12)}
       if(V.body==='container'){for(const z of [-.5,.5])S.trim.part(G.box(L+.3,.32,.16),{x:L/2,y:Y-.32,z,c:T.chassis});for(let x=.3;x<L;x+=1.6)S.trim.part(G.box(.12,.12,W),{x,y:Y-.2,z:0,c:T.chassis})}
       else chassis(0,L+neckL,Y-.33);
       if(low){S.body.part(G.box(neckL,.16,W),{x:L+neckL/2,y:1.45-.08,z:0,c:T.frame});S.body.part(G.box(.16,1.45-Y,W),{x:L+.08,y:(1.45+Y)/2,z:0,c:T.frame});
@@ -244,7 +248,7 @@ function create(host,opt){
       // the tractor
       const cl=2.3,cw=2.45,y0=.95,yt=y0+2.1,xr=kx+.95;cab(S,xr,cl,cw,y0,yt,{sleeper:true,stack:true});front=xr+cl+.2;
       chassis(kx-1.3,xr+cl-.25,.64);S.trim.part(G.box(1.1,.12,1.2),{x:kx,y:.98,z:0,c:'#3a4049'});
-      axle(S,xr+cl-1.0,.52,cw/2+.05,false);axle(S,kx-.62,.52,hw,true);axle(S,kx+.72,.52,hw,true);
+      axle(S,xr+cl-1.0,.52,cw/2+.05,false);axle(S,kx-.62,.52,hw,true);axle(S,kx+.72,.52,hw,true);steerX=xr+cl-1.0;driveX=kx+.05;
       S.metal.part(G.cyl(.3,.3,1.1,20,{center:true}),{x:xr-.4,y:.72,z:-(.45+.42),rz:Math.PI/2,c:'#d4d9df'});
       tail(low?-1.6:0,Y-.25);minX=low?-1.7:-.1;
     }
@@ -253,21 +257,31 @@ function create(host,opt){
     if(deck){S.body.part(G.box(L,.12,W),{x:L/2,y:Y-.06,z:0,c:T.deck});for(const z of [-1,1])S.trim.part(G.box(L,.1,.05),{x:L/2,y:Y-.1,z:z*(W/2+.02),c:'#3a4049'})}
     const near=-1;                 // the side towards the camera (the lorry is turned round in the scene)
     const wall=(b,len,h,x,z,c)=>b.part(G.box(len,h,.04),{x,y:Y+h/2,z,c});
-    if(['open','fence','hiab'].includes(V.body)){
+    if(['open','fence','hiab'].includes(V.body)&&V.body!=='fence'){
       const bh=.6;wall(S.body,L,bh,L/2,-near*(W/2+.02),T.panel);wall(S.cut,L,bh,L/2,near*(W/2+.02),T.panel);
       for(let x=.6;x<L;x+=.9)for(const z of [-1,1])(z===near?S.cut:S.body).part(G.box(.05,bh,.05),{x,y:Y+bh/2,z:z*(W/2+.045),c:T.rib});
       S.body.part(G.box(.04,bh,W),{x:.0,y:Y+bh/2,z:0,c:T.panel});
-      const hb=V.body==='fence'?V.wallH:1.2;S.body.part(G.box(.06,hb,W),{x:L-.03,y:Y+hb/2,z:0,c:T.panel});
-      for(let k=1;k<4;k++)S.body.part(G.box(.07,.04,W),{x:L-.03,y:Y+hb*k/4,z:0,c:T.rib});
-      if(V.body==='fence'){
-        const fh=V.wallH,posts=[];for(let x=0;x<=L+1e-6;x+=L/Math.max(2,Math.round(L/1.2)))posts.push(x);
-        for(const z of [-1,1]){const b=z===near?S.cut:S.body;for(const x of posts)b.part(G.box(.07,fh,.07),{x:Math.min(L-.04,Math.max(.04,x)),y:Y+fh/2,z:z*(W/2+.05),c:T.frame});
-          for(const yy of [bh,(bh+fh)/2,fh])b.part(G.box(L,.05,.06),{x:L/2,y:Y+yy,z:z*(W/2+.05),c:T.frame});
-          S.fence.part(G.box(L,fh-bh,.01),{x:L/2,y:Y+bh+(fh-bh)/2,z:z*(W/2+.05),c:T.frame});
-          for(let x=0;x<=L;x+=.15)fenceLines.push([[x,Y+bh,z*(W/2+.06)],[x,Y+fh,z*(W/2+.06)]]);
-          for(let yy=bh;yy<=fh;yy+=.15)fenceLines.push([[0,Y+yy,z*(W/2+.06)],[L,Y+yy,z*(W/2+.06)]])}
-        for(const yy of [bh,(bh+fh)/2,fh])S.body.part(G.box(.06,.05,W),{x:.03,y:Y+yy,z:0,c:T.frame});
-        for(const z of [-1,1])S.body.part(G.box(.07,fh,.07),{x:.04,y:Y+fh/2,z:z*(W/2+.05),c:T.frame})}
+      S.body.part(G.box(.06,1.2,W),{x:L-.03,y:Y+.6,z:0,c:T.panel});
+      for(let k=1;k<4;k++)S.body.part(G.box(.07,.04,W),{x:L-.03,y:Y+1.2*k/4,z:0,c:T.rib});
+    }
+    if(V.body==='fence'){
+      /* 1C82: the high fence as Malaysian lorries and trailers have it — solid boards below, open horizontal rails above,
+         steel stakes along the whole length, a full-height headboard at the front and a gate of the same at the back */
+      const fh=V.wallH,lb=Math.min(1.2,fh*.5),paint=T.fence||'#3d78ad',dark=T.fenceDark||'#2f5f8a',sp=L/Math.max(2,Math.round(L/1.25));
+      for(const z of [-1,1]){const b=z===near?S.cut:S.body,zz=z*(W/2+.03);
+        b.part(G.box(L,lb,.05),{x:L/2,y:Y+lb/2,z:zz,c:paint});                                        // the boards
+        for(let yy=.2;yy<lb-.05;yy+=.2)b.part(G.box(L,.018,.06),{x:L/2,y:Y+yy,z:zz,c:dark});           // their seams
+        const n=4;for(let k=1;k<=n;k++){const y=lb+(fh-lb)*k/n;b.part(G.box(L,.09,.06),{x:L/2,y:Y+y-.045,z:zz,c:paint})}   // the rails
+        for(let x=0;x<=L+1e-6;x+=sp)b.part(G.box(.09,fh+.06,.09),{x:Math.min(L-.045,Math.max(.045,x)),y:Y+(fh+.06)/2,z:z*(W/2+.045),c:dark})}   // the stakes
+      // the headboard (front): solid, a little higher than the sides, with ribs
+      S.body.part(G.box(.08,fh+.12,W+.1),{x:L-.04,y:Y+(fh+.12)/2,z:0,c:paint});
+      for(let k=1;k<6;k++)S.body.part(G.box(.1,.035,W+.1),{x:L-.04,y:Y+(fh+.12)*k/6,z:0,c:dark});
+      for(const z of [-1,0,1])S.body.part(G.box(.1,fh+.12,.08),{x:L-.04,y:Y+(fh+.12)/2,z:z*(W/2),c:dark});
+      // the gate (back): boards and rails across, on its two posts
+      S.cut.part(G.box(.05,lb,W),{x:.02,y:Y+lb/2,z:0,c:paint});
+      for(let k=1;k<=4;k++){const y=lb+(fh-lb)*k/4;S.cut.part(G.box(.06,.09,W),{x:.02,y:Y+y-.045,z:0,c:paint})}
+      for(const z of [-1,1])S.body.part(G.box(.09,fh+.06,.09),{x:.045,y:Y+(fh+.06)/2,z:z*(W/2+.045),c:dark});
+    }
       if(V.body==='hiab'){const cx=L+.52,cc=T.crane;
         S.paint.part(G.box(.9,.5,W+.3),{x:cx,y:r+.45,z:0,c:'#3a4049'});
         for(const z of [-1,1]){S.paint.part(G.box(.22,.16,.5),{x:cx,y:r+.42,z:z*(W/2+.1),c:cc});S.trim.part(G.box(.16,.5,.16),{x:cx,y:r+.12,z:z*(W/2+.28),c:'#30353d'})}
@@ -275,7 +289,6 @@ function create(host,opt){
         S.paint.part(G.box(.36,.36,2.4),{x:cx,y:r+2.4,z:-.3,c:cc});S.paint.part(G.box(.3,.3,2.0),{x:cx,y:r+2.0,z:-.1,c:cc});
         S.metal.part(G.cyl(.06,.06,1.2,10,{center:true}),{x:cx+.2,y:r+1.8,z:.4,rx:-.45,c:'#e8ebee'});
         S.trim.part(G.box(.14,.3,.14),{x:cx,y:r+2.12,z:-1.45,c:'#30353d'})}
-    }
     if(V.body==='flat'||V.body==='low'){S.body.part(G.box(.08,1.1,W),{x:L-.04,y:Y+.55,z:0,c:T.frame});
       for(let x=.5;x<L;x+=1.0)for(const z of [-1,1])S.trim.part(G.box(.06,.16,.06),{x,y:Y+.02,z:z*(W/2+.04),c:'#3a4049'})}
     if(V.closed){
@@ -315,11 +328,21 @@ function create(host,opt){
       S.body.part(G.box(.9,.06,W+.1),{x:L+.35,y:Y+H+.32,z:0,c:steel});            // the cab shield
       S.trim.part(G.cyl(.09,.09,1.1,12),{x:L*.72,y:r+.25,z:0,rz:-.35,c:'#3a4049'})}   // the tipping ram
     const maxY=Math.max(V.artic?3.05+.6:(small?.5+1.5:V.tonnes<=5?.59+1.72:.71+2.02),Y+(V.wallH||1.2)+.1+(V.body==='reefer'?.1:0));
-    return {meshes,minX,maxX:front,maxY};
+    return {meshes,minX,maxX:front,maxY,steerX,driveX};
   }
 
   /* one package: its box with lighter edges (a crate gets timber battens) */
+  const shapeCache=new Map();
   function packageMesh(p,col){
+    // 1C82: a package drawn as what it is — its crate or case and the items inside it in their own shapes (a tube a tube,
+    // a brick a brick, a drum a drum), or a bare package (a drum, a bundle of tubes) in its own shape (packing_shapes.js)
+    const SH=root.BMPackShapes;
+    if(SH&&SH.packageInto&&cur&&cur.shapes&&p.u&&(p.u.items||p.u.ptype)){
+      const key=[p.u.key,p.l,p.w,p.h,col].join('|');let geo=shapeCache.get(key);
+      if(!geo){const b=new B3.Builder();try{SH.packageInto(b,{ptype:p.u.ptype,desc:p.u.desc,items:p.u.items,n:p.u.n},{L:p.l*.99,W:p.w*.99,H:p.h*.99},col,{budget:900})}catch(e){}
+        if(b.n){geo=b.build();shapeCache.set(key,geo);if(shapeCache.size>400)shapeCache.delete(shapeCache.keys().next().value)}}
+      if(geo){const m=eng.mesh(geo,{type:'std',color:'#ffffff',spec:.3,rough:.6,metal:.1});m.order=2;m.pickable=true;
+        m.hitBox={min:[-p.l/2,-p.h/2,-p.w/2],max:[p.l/2,p.h/2,p.w/2]};return m}}
     const b=new B3.Builder(),l=p.l*.985,h=p.h*.985,w=p.w*.985,crate=/CRATE|CASE|WOOD|PALLET|SKID/i.test(p.u.ptype);
     const body=crate?'#c89a62':col,edge=crate?'#8d6236':B3.hex(B3.mix(col,'#ffffff',.55));
     b.part(G.box(l,h,w),{c:body});
@@ -353,7 +376,7 @@ function create(host,opt){
     // the packages, in their groups' colours
     const groups=[...new Set(P.placed.map(p=>p.u.group||'—'))];
     for(const p of P.placed){
-      const col=PALETTE[groups.indexOf(p.u.group||'—')%PALETTE.length];
+      const col=(data.colors&&data.colors[p.u.group||'—'])||PALETTE[groups.indexOf(p.u.group||'—')%PALETTE.length];   // 1C82: the page's own colours, when it gives them
       const m=packageMesh(p,col);
       const lx=V.deckL-(p.x+p.l/2),ly=V.deckY+p.y+p.h/2,lz=-V.deckW/2+p.z+p.w/2;
       m.userData={key:p.key};m._y=ly;m.set([lx,ly,lz]);grp.add(m);cargo.push({m,p,col,pos:[lx,ly,lz]})}
@@ -366,9 +389,24 @@ function create(host,opt){
     // the lorry itself can be clicked to look inside
     hitLorry=new B3.Obj(null,null);hitLorry.pickable=true;hitLorry.hitBox={min:[model.minX,0,-1.3],max:[model.maxX,model.maxY,1.3]};hitLorry.userData={lorry:true};grp.add(hitLorry);
     // labels: the deck's size, shown with the load
-    const dl=lab(`Deck ${V.deckL.toFixed(2)} × ${V.deckW.toFixed(2)} m`,'dim');dimLabels.push(eng.label(dl,()=>toWorld([V.deckL/2,V.deckY+.02,-V.deckW/2-.2]),{ax:.5,ay:0,when:()=>mode==='load'}));
+    const dl=lab(`Deck ${V.deckL.toFixed(2)} × ${V.deckW.toFixed(2)} m`,'dim');if(!Array.isArray(data.tags))dimLabels.push(eng.label(dl,()=>toWorld([V.deckL/2,V.deckY+.02,Array.isArray(data.axles)?V.deckW/2+.2:-V.deckW/2-.2]),{ax:.5,ay:0,when:()=>mode==='load'}));
     const hh=V.closed||['fence','tipper'].includes(V.body)?V.wallH:null;
-    if(hh){const hl=lab(`${V.closed?'Inside':'Body'} height ${hh.toFixed(2)} m`,'dim');dimLabels.push(eng.label(hl,()=>toWorld([0,V.deckY+hh,V.deckW/2]),{ax:0,ay:.5,when:()=>mode==='load'}))}
+    if(hh){const hl=lab(V.body==='fence'?`Fence ${hh.toFixed(2)} m`:`${V.closed?'Inside':'Body'} height ${hh.toFixed(2)} m`,'dim');if(!Array.isArray(data.tags))dimLabels.push(eng.label(hl,()=>toWorld([0,V.deckY+hh,V.deckW/2]),{ax:0,ay:.5,when:()=>mode==='load'}))}   // 1C82: with names on the stacks, the side panel says the height
+    // 1C82: the weight on each axle against its limit, under the wheels (from the load plan)
+    if(Array.isArray(data.axles)&&Array.isArray(V.axleAt)){const tr=data.axles.filter(a=>a.unit!=='prime mover'),rear=V.artic?tr:tr.filter((a,k)=>k>=tr.length-V.axleAt.length);
+      // axles closer than 1.85 m share their load: one label for the group, under its middle
+      const grpA=[];rear.forEach((a,k)=>{const x=V.axleAt[k];if(x==null)return;const g=grpA[grpA.length-1];if(g&&x-g.x1<=1.85){g.list.push(a);g.x1=x}else grpA.push({x0:x,x1:x,list:[a]})});
+      // the steering axle (and the prime mover's drive axles): under the cab, where the model has them
+      const fr=V.artic?data.axles.filter(a=>a.unit==='prime mover'):tr.filter((a,k)=>k<tr.length-V.axleAt.length);
+      const put=(list,x)=>{if(!list.length||x==null)return;const worst=Math.max(...list.map(a=>a.pct));const el=lab(list.map(a=>esc(a.label)).join('<br>'),worst>1?'bad':worst>.95?'warn':'ok');
+        dimLabels.push(eng.label(el,()=>toWorld([x,0,-V.deckW/2-.5]),{ax:.5,ay:0,when:()=>mode==='load',collide:true,prio:1e6}))};
+      if(V.artic)put(fr,model.steerX!=null&&model.driveX!=null?(model.steerX+model.driveX)/2:model.steerX);else put(fr,model.steerX);   // the prime mover's axles in one label, under it
+      for(const g of grpA){const worst=Math.max(...g.list.map(a=>a.pct)),txt=g.list.map(a=>esc(a.label)).join('<br>');
+        const el=lab(txt,worst>1?'bad':worst>.95?'warn':'ok'),x=(g.x0+g.x1)/2;
+        dimLabels.push(eng.label(el,()=>toWorld([V.deckL-x,0,-V.deckW/2-.5]),{ax:.5,ay:0,when:()=>mode==='load',collide:true,prio:1e6}))}}
+    // 1C82: a short name on each stack of the load (the page gives them), shown with the load
+    if(Array.isArray(data.tags))for(const t of data.tags.slice(0,40)){const el=lab(esc(t.text),'lz3-ptag'+(t.cls?' lz3-p'+t.cls:''));
+      dimLabels.push(eng.label(el,()=>toWorld([V.deckL-t.x,V.deckY+t.y,-V.deckW/2+t.z]),{ax:.5,ay:1,when:()=>mode==='load'&&!sel,inside:true,collide:true,prio:t.prio||0}))}
     // shadows and framing
     const R=.5*Math.hypot(world.len,world.maxY,3)+.4;world.R=R;
     eng.theme.shadow=Object.assign({},T.shadow,{center:[0,1.2,0],radius:Math.max(6,R*1.15)});
@@ -382,7 +420,8 @@ function create(host,opt){
     applySel();eng.renderOnce()}
 
   function views(){if(!world)return {};const R=world.R,V=world.V,dc=toWorld([V.deckL/2,V.deckY+.8,0]),mid=[0,world.maxY*.45,0];
-    const fit=k=>{const asp=Math.max(.5,(canvas.clientWidth||1)/Math.max(1,canvas.clientHeight||1)),hf=eng.cam.fov*Math.PI/360;return R/Math.sin(Math.min(hf,Math.atan(Math.tan(hf)*asp)))*k*(asp<.9?1.12:1)};
+    const z=(cur&&cur.zoom>0)?cur.zoom:1;   // 1C82: a page may frame the lorry tighter
+    const fit=k=>z*_fit(k),_fit=k=>{const asp=Math.max(.5,(canvas.clientWidth||1)/Math.max(1,canvas.clientHeight||1)),hf=eng.cam.fov*Math.PI/360;return R/Math.sin(Math.min(hf,Math.atan(Math.tan(hf)*asp)))*k*(asp<.9?1.12:1)};
     const up=[0,world.maxY*.5,0];
     return {hero:{target:up,distance:fit(.92),theta:-.55,phi:1.25},side:{target:up,distance:fit(.9),theta:0,phi:1.5},top:{target:[0,0,0],distance:fit(.95),theta:0,phi:.05},
       back:{target:[mid[0],mid[1],0],distance:fit(.8),theta:Math.PI/2,phi:1.38},inside:{target:[dc[0],dc[1]+.3,dc[2]],distance:fit(.78),theta:.42,phi:.95}}}
@@ -419,7 +458,7 @@ function create(host,opt){
   let downAt=null;
   canvas.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY]});
   canvas.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;downAt=null;
-    const h=eng.pick(e.clientX,e.clientY,o=>o.visible);
+    const h=eng.pick(e.clientX,e.clientY,o=>o.visible&&!(mode==='load'&&o.userData&&o.userData.lorry));   // 1C82: with the load shown, the lorry's own hit box does not hide the packages
     if(h&&h.obj.userData.key){sel=h.obj.userData.key;applySel();if(opt.onPick)opt.onPick(sel);return}
     if(h&&h.obj.userData.lorry&&mode!=='load'){setMode('load');return}
     if(sel){sel=null;applySel();if(opt.onPick)opt.onPick(null)}});
@@ -428,7 +467,7 @@ function create(host,opt){
   const api={
     show(data){build(data)},
     update(data){build(Object.assign({},data,{keepView:true}))},
-    mode(m){setMode(m)},
+    mode(m,fly){setMode(m,fly)},   // 1C82: fly=false keeps the camera where it is
     view(v){if(v==='inside'&&mode!=='load'){setMode('load');return}go(v)},
     select(key){sel=key||null;applySel();const c=cargo.find(x=>x.p.key===sel);if(c&&mode==='load'){const q=c.m.position;orbit.flyTo({target:[world.cx-q[0],q[1],-q[2]],distance:Math.max(3.2,world.R*.75)},700)}},
     replay(){if(mode!=='load')setMode('load',false);drop()},
@@ -440,5 +479,5 @@ function create(host,opt){
     get modeName(){return mode},engine:eng,orbit};
   return api}
 
-root.BMLorry3D={create};
+root.BMLorry3D={create,TH};   // 1C82: the scene colours, shared with the Combine view
 })(typeof window!=='undefined'?window:globalThis);

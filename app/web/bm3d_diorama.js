@@ -356,7 +356,8 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
   const setCable=(x,z,top,y)=>{cable.visible=true;cable.set([x,(top+y)/2,z],[0,0,0],[1,Math.max(.05,top-y),1])};
   function update(t){const s=story(K);
     place(ship,s.ship[0],s.ship[1],s.ship[2],0);place(wake,s.ship[0],-.95,s.ship[2],0);wake.visible=K>CH(3)[0]+.03/N&&K<CH(3)[1]-.07/N;
-    const z2=300-((t*4)%760);   // 1C81: the ship in the background sails slowerplace(ship2,1100,-1.1,z2,Math.PI/2);place(wake2,1100,-.95,z2,Math.PI/2);
+    // 1C81: the ship in the background sails slower
+    const z2=300-((t*4)%760);place(ship2,1100,-1.1,z2,Math.PI/2);place(wake2,1100,-.95,z2,Math.PI/2);
     place(truckA,s.tA[0],0,s.tA[2],s.tA[3]);place(truckB,s.tB[0],0,s.tB[2],s.tB[3]);place(boiler,s.boiler[0],s.boiler[1],s.boiler[2],s.boiler[3]);
     // the escorts drive with the rig, beacons flashing
     const onRoad=K>=CH(1)[0]&&K<CH(2)[0],u0=.05+.95*easeIO(seg(K,CH(1)[0],CH(1)[1]));
@@ -387,7 +388,7 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
   /* place pins, as on a company's map site: a white pill with a blue dot over each place, and one over the boiler ──── */
   let inOverview=true;
   const pin=(text,pos,when,cls)=>{if(!eng.labelLayer||typeof document==='undefined'||!document.createElement)return;const el=document.createElement('div');el.className='bm3d-pin'+(cls?' '+cls:'');
-    el.innerHTML='<div><span></span><i></i><b></b></div>';el.querySelector('span').textContent=text;eng.label(el,pos,{when})};
+    el.innerHTML='<div><span></span><i></i><b></b></div>';el.querySelector('span').textContent=text;eng.label(el,pos,{when,inside:true})};
   // one place pin at a time — the place the chapter is about — so the map never fills up with labels
   const at_=i=>()=>!inOverview&&shot===i;
   pin('BoilerMech · Subang',[-58,24,-20],at_(0));pin('Port Klang',[590,52,24],at_(2));pin('Port of discharge',[1205,16,-70],at_(4));pin('Palm-oil mill',[1640,22,-82],at_(5));
