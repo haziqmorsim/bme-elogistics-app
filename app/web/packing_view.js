@@ -12,7 +12,7 @@ root.innerHTML='<div id="pkApp" class="pk-app"></div>';
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='#packingView{width:100%;min-width:0;margin-bottom:24px}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-packing-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C82';let loading=null;
+const V='1C83';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
@@ -20,8 +20,8 @@ function load(){
   // V1C·5: the 3D packing page needs its fit engine, viewer and board; they run in this order, the page last
   // 1C77: the Photos tab (its own version token: the page's files keep theirs)
   const p=document.createElement('link');p.rel='stylesheet';p.href='packing_photos.css?v=1C80';document.head.append(p);
-  const c=document.createElement('link');c.rel='stylesheet';c.href='packing_combine.css?v=1C82';document.head.append(c);   // 1C79: Combine
-  const lp=document.createElement('link');lp.rel='stylesheet';lp.href='packing_loadplan.css?v=1C82';document.head.append(lp);   // 1C82: Load plan
+  const c=document.createElement('link');c.rel='stylesheet';c.href='packing_combine.css?v=1C83';document.head.append(c);   // 1C79: Combine
+  const lp=document.createElement('link');lp.rel='stylesheet';lp.href='packing_loadplan.css?v=1C83';document.head.append(lp);   // 1C82: Load plan
   const n=document.createElement('link');n.rel='stylesheet';n.href='packing_list.css?v=1C82';document.head.append(n);    // 1C80: the open list (bar, Overview, Packages, Containers) — loaded last
   const files=[...(window.BM3D?[]:['bm3d.js']),'packing_fit.js','packing_shapes.js','packing_3d.js','packing_board.js','packing_photos.js?v=1C80','packing_load.js','packing_combine.js',...(window.BMLorry?[]:['bm_lorry.js']),'lorry_3d.js','packing_combine3d.js','packing_lorry.js','packing_loadplan.js','packing_draft.js','packing_page.js'];
   files.forEach((f,i)=>{const s=document.createElement('script');s.src=f.includes('?')?f:f+'?v='+V;s.async=false;

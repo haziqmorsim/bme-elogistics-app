@@ -179,7 +179,7 @@ check('Shipments: ticking two lists opens the Compare page too (it stayed grey u
 
 lq, lqc = read('web/lorry_quotes.js'), read('web/lorry_quotes.css')
 check('Lorry Quotes: Compare as cards or as one table (the choice is remembered); the search is one box, not a box in a box',
-      "CVIEW_KEY='bm.lq.cview'" in lq and 'function tableCard(' in lq and 'data-lq-cview' in lq and '.lq-tblcard' in lqc and "const V='1C80';" in read('web/lorry_view.js'))
+      "CVIEW_KEY='bm.lq.cview'" in lq and 'function tableCard(' in lq and 'data-lq-cview' in lq and '.lq-tblcard' in lqc and re.search(r"const V='1C(8\d)';", read('web/lorry_view.js')))   # 1C83: or later
 
 wb, jd, jc = read('web/quotation_workbench.html'), read('web/job_dashboard.js'), read('web/jobs_1c80.css')
 check('Jobs: a calm "Open" on every row, the job page head in one band, and the overview charts redraw when their box gets its width',

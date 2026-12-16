@@ -4,6 +4,7 @@
   "regions": [
     "hnd1"
   ],
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)docs' ':(exclude)app/tests' ':(exclude)README.md' ':(exclude)START_HERE_WINDOWS.bat' ':(exclude)app/*.bat' ':(exclude)app/*.ps1' ':(exclude)app/RUN_ALL_TESTS.py'",
   "functions": {
     "index.py": {
       "maxDuration": 300,

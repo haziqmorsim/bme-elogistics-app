@@ -189,7 +189,7 @@ check('a save or delete makes the cached list stale', 'QT.prefetched=null;LIB_IN
 check('opening always checks with the server (made a minute ago appears)', 'qtSig(had)===qtSig(index)' in qwb)
 check('cards show 8 equipment tags at most (+n)', 'qt-tag-more' in qwb and 'eqAll.slice(0,8)' in qwb)
 check('phone: filters fold behind one button', 'data-qt-ftoggle' in qwb and '.qt-filters:not(.open) .qt-group' in qcss)
-check('new files loaded', re.search(r'quotation_workbench\.js\?v=1C(59|[6-9]\d)', read('web/quotation_workbench.html')) and re.search(r'quotation_templates\.css\?v=1C(59|6\d)', read('web/quotation_workbench.html')))
+check('new files loaded', re.search(r'quotation_workbench\.js\?v=1C(59|[6-9]\d)', read('web/quotation_workbench.html')) and re.search(r'quotation_templates\.css\?v=1C(59|[6-9]\d)', read('web/quotation_workbench.html')))
 
 print('V1C59 TESTS: %d passed, %d failed' % (P, F))
 sys.exit(1 if F else 0)

@@ -4,7 +4,10 @@ The browser works the steps out itself from the list — how full each package i
 size and goods on the same list — and checks packer, goods and weight. Claude gets those steps with the packages and:
   · says for each step: do it / check first / skip, and why, in one sentence a packer understands
   · adds ideas the arithmetic cannot see (a dryer that may fit beside a compressor, parts of one machine packed apart),
-    each naming exactly which package goes into which, and what to confirm before doing it.
+    each naming exactly which package goes into which, and what to confirm before doing it — 1C83: also several small
+    packages into one (three cartons of fittings into a crate), told the size of each item where the list or 3D packing
+    gives it. The page checks every idea (room counted or every item laid out at its real size, weight, packer, goods)
+    before it offers it.
 Claude may only name packages that are on the list; anything else is dropped. Nothing is saved.
 Only with a Claude key (ANTHROPIC_API_KEY). BM_AI_PACK_COMBINE=0 turns it off.
 """
@@ -30,7 +33,7 @@ Fill % comes from the same goods in a package of the same size elsewhere on the 
 Return ONLY one JSON object, no other text:
 {"summary": "2 sentences at most: what to do first and how much it saves",
  "review": [{"step": "GUEST>HOST", "verdict": "do" | "check" | "skip", "why": "one sentence, 25 words at most"}],
- "ideas": [{"guest": "package no.", "host": "package no.", "why": "one sentence, 30 words at most",
+ "ideas": [{"guests": ["package no.", ...], "host": "package no.", "why": "one sentence, 30 words at most",
             "check": "what the packer must confirm first, 15 words at most"}]}
 Rules:
 - review: one entry for EVERY step given, same "step" text.
@@ -39,8 +42,11 @@ Rules:
   "check" when it is right in principle but a size or the room is not known.
 - ideas: 0 to 6 further combinations the arithmetic could not prove, only between packages on the list, only when a
   packer would really do it (an accessory that usually fits beside the main unit, two light cases of the same goods,
-  spares that belong to a unit). Never repeat a step. Never suggest putting anything into a drum, a bundle, a bare
-  package or a single machine crated on its own unless that crate clearly has room. Never mix dangerous goods.
+  spares that belong to a unit). "guests" is one package, or up to 4 small ones that go into the same host together
+  (cartons of the same goods into one crate) — judge the room from the outer sizes and the item sizes given in
+  brackets (mm). A package is a guest in one idea only. Never repeat a step. Never suggest putting anything into a drum,
+  a bundle, a bare package or a single machine crated on its own unless that crate clearly has room. Never mix
+  dangerous goods.
 - When CONTAINERS shows a light last container, the summary says which steps or ideas would empty it (name the packages).
 - Use package numbers exactly as written. Be concrete: name both packages and the reason. No general advice."""
 
@@ -137,14 +143,23 @@ def parse(text, c):
         if st in want and st not in seen and v in ('do', 'check', 'skip'):
             seen.add(st)
             review.append({'step': st, 'verdict': v, 'why': _s(r.get('why'), 220)})
-    ideas, pairs = [], set(want)
+    ideas, pairs, guests_used, hosts = [], set(want), set(), set()
     for r in (ans.get('ideas') if isinstance(ans.get('ideas'), list) else []):
         if not isinstance(r, dict) or len(ideas) >= 6:
             continue
-        g, h = _s(r.get('guest'), 30), _s(r.get('host'), 30)
-        if g in c['ids'] and h in c['ids'] and g != h and g + '>' + h not in pairs:
-            pairs.add(g + '>' + h)
-            ideas.append({'guest': g, 'host': h, 'why': _s(r.get('why'), 240), 'check': _s(r.get('check'), 140)})
+        h = _s(r.get('host'), 30)
+        named = r.get('guests') if isinstance(r.get('guests'), list) else [r.get('guest')]   # 1C83: several into one
+        gs = []
+        for g in named[:4]:
+            g = _s(g, 30)
+            if g in c['ids'] and g != h and g not in gs and g not in guests_used and g not in hosts and g + '>' + h not in pairs:
+                gs.append(g)
+        if h in c['ids'] and gs and h not in guests_used:
+            for g in gs:
+                pairs.add(g + '>' + h)
+                guests_used.add(g)
+            hosts.add(h)
+            ideas.append({'guest': gs[0], 'guests': gs, 'host': h, 'why': _s(r.get('why'), 240), 'check': _s(r.get('check'), 140)})
     return {'summary': _s(ans.get('summary'), 400), 'review': review, 'ideas': ideas}
 
 

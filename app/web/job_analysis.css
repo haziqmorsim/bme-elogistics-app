@@ -646,3 +646,29 @@ html body .ja .ja-tmark.none{background:transparent!important;border:1.5px dashe
 html body .ja .ja-tmark.none.manager{color:var(--ja-mgr)!important}html body .ja .ja-tmark.none.coo{color:var(--ja-coo)!important}
 /* 1C79 · an approved job: "Locked" instead of "Edit prices" */
 html body .ja .ja-lockchip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font:650 12px/1 inherit;color:var(--ja-muted);border:1px solid var(--ja-line);background:transparent;white-space:nowrap}
+/* 1C83 · the comparison table with lines everywhere (rows and columns), the grand total under the supplier names,
+   and fumigation & insurance (other suppliers) under the fees */
+html body .ja .ja-table{border:1px solid var(--ja-line2)}
+.ja{--ja-line2:rgba(255,255,255,.16)}
+html[data-theme="light"] .ja{--ja-line2:rgba(11,19,32,.18)}
+html body .ja .ja-table th,html body .ja .ja-table td{border-right:1px solid var(--ja-line2);border-bottom:1px solid var(--ja-line2)}
+html body .ja .ja-table tr>:last-child{border-right:0}
+html body .ja .ja-table thead th{border-bottom:1px solid var(--ja-line2)}
+html body .ja .ja-table tbody tr[data-ja-row]>*{border-bottom:1px solid var(--ja-line2)}
+html body .ja .ja-table tfoot th,html body .ja .ja-table tfoot td{border-top:2px solid var(--ja-line2)}
+html body .ja .ja-table .ja-sec th,html body .ja .ja-table .ja-sec td.ja-sub{top:var(--ja-hh,33px);border-bottom:1px solid var(--ja-line2)}
+html body .ja .ja-table thead tr.ja-grand th{top:var(--ja-h1,33px);z-index:2;background:var(--ja-card);text-align:right;padding:6px 10px;font:inherit!important;letter-spacing:normal!important;text-transform:none!important;border-bottom:2px solid var(--ja-line2)}
+html body .ja .ja-table thead tr.ja-grand th[scope="row"]{text-align:left;font:700 10.5px/1.25 "Cascadia Mono",Consolas,monospace!important;letter-spacing:.07em!important;text-transform:uppercase!important;color:var(--ja-ink)}
+html body .ja .ja-table thead tr.ja-grand th small{display:block;font:500 10px/1.3 system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--ja-muted);white-space:normal}
+html body .ja .ja-table thead tr.ja-grand th.ja-gt b{font-size:14px;font-weight:800;color:var(--ja-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+html body .ja .ja-table thead tr.ja-grand th.ja-gt em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ja-low)}
+html body .ja .ja-table thead tr.ja-grand th.ja-gt.low{background:var(--ja-lowbg)}
+html body .ja .ja-table thead tr.ja-grand th.ja-gt.low b{color:var(--ja-low)}
+html body .ja .ja-table thead tr.ja-grand th.ja-gt.none b{color:var(--ja-muted)}
+html body .ja .ja-table tr.ja-svc th{color:#fbbf24}
+html[data-theme="light"] body .ja .ja-table tr.ja-svc th{color:#92400e}
+html body .ja .ja-table tr.ja-svc td.ja-sub{text-align:center}
+html body .ja .ja-table tr.ja-svc-row>*{padding:6px 10px;background:rgba(251,191,36,.05)}
+html body .ja .ja-table tr.ja-svc-row th{text-align:left;font-weight:600}
+html body .ja .ja-table tr.ja-svc-row th small.ja-svc-who{display:block;font-size:10.5px;color:var(--ja-muted)}
+html body .ja .ja-table tr.ja-svc-row td.svc{text-align:center}

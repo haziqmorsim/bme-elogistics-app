@@ -3278,6 +3278,10 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 req=self._json_body(400000)
                 if url=='/api/quote-records':return self.respond(200,{'record':quote_records.save(req,user)})
+                rm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/replace',url)   # 1C83: a new quotation replaces the rates (reason required)
+                if rm:
+                    if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+                    return self.respond(200,{'record':quote_records.replace(rm.group(1),req.get('record'),req.get('reason'),user)})
                 qm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(withdraw|restore|review)',url)
                 if qm:
                     rid,act=qm.groups()

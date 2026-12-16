@@ -651,6 +651,10 @@ function packageInto(b,p,d,col,o){o=o||{};const L=+d.L||1,W=+d.W||1,H=+d.H||1,oy
   if(!o.noContents&&F&&items.some(it=>it&&it.g)){
     const lines=items.map((it,k)=>{const each=it&&it.each!=null?+it.each:it&&it.qty!=null?(+it.qty)/n:0;return {line:k,g:(it&&it.g)||{k:'unknown'},n:isFinite(each)&&each>0?each:0}});
     try{lay=F.layout({L,W,H},lines)}catch(e){lay=null}
+    // nothing is drawn sticking out of its package: a layout that would reach past the package's own size (an item
+    // given bigger than the package on the sheet) is not drawn piece by piece — the package is drawn whole instead
+    if(lay&&(lay.blocks||[]).some(k=>{const d=k.o||[0,0,0],nx=Math.max(1,k.nx||1),nz=Math.max(1,k.nz||1),ny=Math.ceil((k.n||1)/(nx*nz));
+      return k.at[0]+nx*d[0]>L+.03||k.at[1]+ny*d[1]>H+.03||k.at[2]+nz*d[2]>W+.03||k.at[0]<-.03||k.at[2]<-.03}))lay=Object.assign({},lay,{blocks:[],bent:null,overflow:true});
     if(lay&&(lay.blocks||[]).length){let left=budget;
       for(const blk of lay.blocks){const it=items[blk.line]||{},P=F.pieces(blk,Math.max(1,Math.min(left,blk.n)));left-=P.length;
         const c=o.colorOf?o.colorOf(it,blk.line):bareSteel?'#9aa5ae':col;

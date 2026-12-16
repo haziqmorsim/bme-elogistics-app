@@ -39,6 +39,7 @@ ok(C({desc:'FIREBRICKS'})==='stack','crated bricks carry and ride');
 ok(C({desc:'PAINT',haz:true})==='alone','dangerous goods go alone');
 ok(C({desc:'STEAM DRUM',ptype:'PACKAGE',kg:10900})==='alone','a heavy piece that is not a crate goes alone');
 ok(C({desc:'BOLTS',ptype:'BAG'})==='top','not a crate: rides on top only');
+ok(C({desc:'GRATING',ptype:'LOOSE'})==='alone'&&C({desc:'PLATFORM RING SEGMENT',ptype:''})==='alone','a bare, loose piece stays on the deck (it would slide or blow off the top)');
 
 // ── stacks: never on what may not carry, never heavier on lighter, never above the fence + allowance ─────────
 const box=(id,L,W,H,kg,rule)=>({id,label:id,short:id,L,W,H,kg,rule,sec:'S',desc:id});
@@ -49,7 +50,9 @@ ok(st.find(s=>s.boxes.some(b=>b.id==='T')).boxes.length===1,'"alone" stands on i
 ok(st.every(s=>s.h<=T40.maxH),'within the load height');
 const fenced=P.vehicle(Object.assign({},FLEET.find(t=>t.id==='r24'),{fenceH:1.5,overFence:.2}));
 st=P.stacksFor([box('A',1.3,1.3,.8,900,'stack'),box('B',1.3,1.3,.8,500,'stack')],fenced);
-ok(st.length===1,'a 1.5 m fence with 0.2 m allowance: two 0.8 m crates (1.6 m) are stacked');
+ok(st.length===2,'a 1.5 m fence: two 0.8 m crates (1.6 m) would put the top one above the fence — kept side by side');
+st=P.stacksFor([box('A',1.3,1.3,.7,900,'stack'),box('B',1.3,1.3,.7,500,'stack')],fenced);
+ok(st.length===1,'… two 0.7 m crates (1.4 m) stay inside it: stacked');
 st=P.stacksFor([box('A',1.3,1.3,1,900,'stack'),box('B',1.3,1.3,1,500,'stack')],fenced);
 ok(st.length===2,'… two 1.0 m crates (2.0 m) would rise 0.5 m above the fence: kept side by side');
 st=P.stacksFor([box('A',1.3,1.3,1,900,'stack'),box('B',1.3,1.3,1,500,'stack')],R24);
@@ -71,8 +74,10 @@ ok(R.lorries.length<=3&&R.lorries.length>=Math.max(R.bound.byKg,R.bound.byFloor)
 ok(R.lorries.some(l=>l.boxes.some(b=>b.id[0]==='S')&&l.boxes.some(b=>b.id[0]==='P')),'… a trailer carries steel and pipes together');
 ok(R.lorries.every(l=>['weight','floor','both'].includes(l.decides)),'each lorry says what fills it');
 // what nothing carries
-const R2=P.optimize([box('X',14,2,1,500,'stack'),box('Y',2,2,1,60000,'stack')],only,{ms:300});
-ok(R2.lorries.length===0&&R2.left.length===2&&R2.left.every(x=>x.why),'too long or too heavy for any lorry: listed with the reason',R2.left);
+const R2=P.optimize([box('X',14,2,1,500,'stack'),box('Y',2,2,1,60000,'stack')],only,{ms:300,special:false});
+ok(R2.lorries.length===0&&R2.left.length===2&&R2.left.every(x=>x.why),'too long or too heavy for the chosen lorries (no special trailers): listed with the reason',R2.left);
+const R2b=P.optimize([box('Z',40,2,1,500,'stack')],only,{ms:300});
+ok(R2b.left.length===1&&/specialist/.test(R2b.left[0].why),'longer than any trailer at all: listed, a specialist haulier',R2b.left);
 // downsizing: a small load goes on the smaller lorry when it carries it
 const R3=P.optimize([box('Q',1,1,1,800,'stack')],FLEET,{ms:300});
 ok(R3.lorries.length===1&&R3.lorries[0].V.id!=='t40','one small crate: not a 40ft trailer');
@@ -97,8 +102,8 @@ for(const f of ['packing_lorry.js','packing_loadplan.js','packing_loadplan.css',
 const page=fs.readFileSync(W+'packing_loadplan.js','utf8');
 ok(/\/api\/quotation-board\/lorry-fleet/.test(page)&&/'\/load-ai'/.test(page),'the page reads and saves the lorry types, and asks the AI');
 ok(/position:\s*sticky/.test(fs.readFileSync(W+'packing_loadplan.css','utf8'))===false,'nothing sticky');
-ok(/noSize\(ctx\.list\)/.test(page)&&/no size or weight on the sheet/.test(page),'packages the sheet gives no size for are listed as not on a lorry');
-ok(/function planOf\(/.test(page)&&/sum\(planOf\(planKey\(list,bx,F\),bx,F\)\)/.test(page),'the Overview and the page share one plan');
+ok(/function estimate\(x,bx,P,S\)/.test(page)&&/noSize\(x\)/.test(page)&&/no size or weight on the sheet/.test(page)&&/lp-est/.test(page),'packages the sheet gives no size for go on a lorry at the size of their kind, marked est.');
+ok(/function planOf\(/.test(page)&&/function planFor\(/.test(page)&&/sum\(planFor\(list,bx,F,kind\|\|'lorry'\)\)/.test(page)&&/const R=planFor\(ctx\.list,B\.bx,F\)/.test(page),'the Overview and the page share one plan (1C83: the AI plan chosen, else the planner\'s)');
 const l3=fs.readFileSync(W+'lorry_3d.js','utf8'),e3=fs.readFileSync(W+'bm3d.js','utf8');
 ok(/!\(mode==='load'&&o\.userData&&o\.userData\.lorry\)/.test(l3),'with the load shown, a click reaches the package');
 ok(/if\(L\.shown===false\)L\.el\.style\.display='none'/.test(e3),'a label measured for overlap is hidden again (no stray label in the corner)');
@@ -113,4 +118,12 @@ ss=P.stacksFor([pb('T1',.6,.6,1.2,300,'CRATE'),pb('T2',.6,.6,1.2,200,'CRATE')],V
 ok(ss.length===2,'a narrow crate is not stacked into a tower that can topple');
 const few=P.optimize([pb('A',1.2,1,1,1000,'CRATE'),pb('B',1.2,1,1,900,'CRATE')],[FLEET.find(t=>t.id==='r24')],{ms:300});
 ok(few.lorries.length===1&&few.lorries[0].stacks.every(st=>st.boxes.length===1),'with room on the deck nothing is stacked');
+// ── every package on a lorry: a special trailer is brought in for what no chosen type carries ──
+const odd=[pb('LONG',15,1,1,3000,'BUNDLE'),pb('TALL',5,2.4,3.1,12000,'SKID'),pb('HEAVY',7,2.6,3.4,32000,'SKID'),pb('C1',1.2,1,1,400,'CRATE')];
+const Ro=P.optimize(odd,FLEET,{ms:600});
+ok(Ro.left.length===0&&Ro.lorries.filter(l=>l.auto).length>=2&&Ro.lorries.every(l=>!l.auto||l.needs.length),'too long, too high, too heavy: each on a special trailer brought in for it, nothing left',Ro.left);
+ok(P.optimize(odd,FLEET,{ms:300,special:false}).left.length===3,'… without the special trailers they would be left');
+ok(P._test.costIdx(P.vehicle(FLEET.find(t=>t.id==='r17')))<P._test.costIdx(P.vehicle(FLEET.find(t=>t.id==='t40f'))),'a 5-ton lorry costs less than a 40ft trailer (when no rate is set)');
+ss=P.stacksFor([pb('BIG',1.3,1.3,1.2,900,'CRATE'),pb('SMALL',.5,.4,.3,40,'CRATE')],V24);
+ok(ss.length===2,'a small, light package does not ride on top (it would shift or blow off)');
 console.log('test_v1c82.js:',n,'checks passed');

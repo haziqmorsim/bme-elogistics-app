@@ -87,7 +87,7 @@ def _plan_text(plan):
     return ', '.join(out)
 
 
-SUMMARY_VERSION = '1c65'   # bump when summarize() changes, so the stored summaries are made again (1C69's validFrom needs no rebuild: a job gets it when it is saved)
+SUMMARY_VERSION = '1c65'   # (1C83: services joined the skeleton — no rebuild needed: only jobs saved since have them) · bump when summarize() changes, so the stored summaries are made again (1C69's validFrom needs no rebuild: a job gets it when it is saved)
 
 
 _RATE = re.compile(r'^(?:(RM|MYR|US|USD|SGD|EUR)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(?:/|per)\s*[A-Za-z][A-Za-z0-9 -]{0,20})?$', re.I)
@@ -233,8 +233,20 @@ def summarize(doc_id, updated_at, doc):
         'validUntil': meta.get('validUntil') or '', 'validFrom': meta.get('validFrom') or '',   # 1C69: a range
         'tripNo': str(meta.get('tripNo') or (re.search(r'From trip (T-\d+)', str(meta.get('notes') or '')) or [None, ''])[1] or ''),
         # Fee skeleton for the standard-scenario starter (removed before the template list is sent).
-        '_skeleton': _skeleton(sections, supplier_ids),
+        '_skeleton': _skeleton(sections, supplier_ids) + _services_skeleton(doc, len(sections)),
     }
+
+
+def _services_skeleton(doc, si):
+    """1C83: fumigation and insurance kept beside the comparison (doc['services']) are still fees of the job — a standard
+    scenario learns them too (they come back in Start a job, in the "other suppliers" group)."""
+    out = []
+    for ri, x in enumerate([x for x in (doc.get('services') or []) if isinstance(x, dict)][:20]):
+        name = str(x.get('name') or x.get('kind') or '').split('\n')[0].strip()
+        if name:
+            out.append({'section': 'Fumigation / Insurance', 'name': name[:160], 'uom': str(x.get('uom') or '').strip()[:30],
+                        'qty': str(x.get('qty') or '').strip()[:20], 'quoted': 1 if str(x.get('rate') or '').strip() else 0, 'si': si, 'ri': ri})
+    return out
 
 
 def _skeleton(sections, supplier_ids):

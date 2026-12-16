@@ -35,9 +35,9 @@ check('… it draws the Load plan page, Containers stay inside it for sea freigh
 check('… the 3D rests while the tab is hidden', "BMLoadPlanPage.active(false)" in page and "BMPackCombine.active(false)" in page)
 for f in ('lorry_3d.js', 'packing_combine3d.js', 'packing_lorry.js', 'packing_loadplan.js'):
     check('the app loads ' + f, ("'%s'" % f) in view)
-    check('the stand-alone page loads ' + f, ('src="%s?v=1C82"' % f) in alone)
+    check('the stand-alone page loads ' + f, re.search(re.escape('src="%s?v=' % f) + r'1C8[2-9]"', alone) is not None)   # 1C83: or later
 check('the stand-alone page: every packing file on one version', len(set(re.findall(r'packing_[a-z0-9_]+\.(?:js|css)\?v=([A-Z0-9]+)', alone))) == 1)
-check('the Load plan styles are loaded', 'packing_loadplan.css?v=1C82' in view and 'packing_loadplan.css?v=1C82' in alone)
+check('the Load plan styles are loaded', re.search(r'packing_loadplan\.css\?v=1C8[2-9]', view) and re.search(r'packing_loadplan\.css\?v=1C8[2-9]', alone))   # 1C83: or later
 check('the Overview says the lorries too', 'BMLoadPlanPage.quick(x,p||null,laterIdx()' in page and 'function planOf(' in lp and "See the lorries in 3D" in read('web/packing_draft.js'))
 
 # ── the page: plate figures, AI, stacking, fence, print ──
@@ -65,11 +65,15 @@ check('… Before / After', 'data-pkc-ph="before"' in comb and 'data-pkc-ph="aft
 check('… every step and every AI idea that checks out at once, ticked to show or hide — no text cards', 'data-pkc-tick=' in comb and 'data-pkc-tickall' in comb and 'data-pkc-ticknone' in comb and 'pkc-idea"' not in comb)
 check('… each package drawn with its own items in their real shapes (packageInto), the guests laid into the host for "After"', 'SH().packageInto(' in c3d and 'guestItems' in c3d and 'noContents:o.empty' in c3d)
 check('… one card per receiving package with its own 3D (a live viewer in the chosen card, a picture in each other)', 'data-pkc-card=' in comb and 'data-pkc-pv=' in comb and 'c3s.snapshot(' in comb and 'snapshot(s,p)' in c3d)
-check('… every step and AI idea laid out item by item; an AI idea that does not fit is named, not drawn', 'function fitCheck(t)' in comb and 'do not fit' in comb and 'fitCheck({h:d.h,parts:[{q:d.g}]})' in comb)
+check('… every step and AI idea laid out item by item; an AI idea that does not fit is named, not drawn', 'function fitCheck(t)' in comb and 'do not fit' in comb and 'fitCheck({h:d.h,parts:d.gs.map(q=>({q}))})' in comb)   # 1C83: an idea may have several packages
 check('… the engine runs, a frame never renders', 'eng.start();' in c3d and 'onFrame' not in c3d.split('function set(')[1].split('\n')[0])
 shp = read('web/packing_shapes.js')
 check('shapes: a tube bundle on bearers with bands, a drum in saddles, a case drawn open in Combine', "/BUNDLE/.test(kind)" in shp and 'saddles' in shp and 'o.open?' in shp)
 lor = read('web/packing_lorry.js')
+check('load plan: every package on a lorry — special trailers brought in for what no chosen type carries, a size estimated for a package the sheet gives none', "const SPECIAL=" in lor and 'c.auto=true' in lor and 'function estimate(x,bx,P,S)' in lp and 'lp-est' in lp)
+check('load plan: more lorry sizes (1-ton, 3-ton, 12-wheeler, 45ft, lowbed 30ft, heavy-haul) and a trip cost index by size', all(("id:'%s'" % i) in lor for i in ('r10', 'r14', 'r28', 't45', 'lb30', 'hh')) and 'const costIdx=' in lor and 'r.score=r.cost+.25*unitCost' in lor)
+check('load plan: what rides on top is strapped down in 3D; a bare or loose piece stays on the deck', 'ratchet straps' in l3d and "a bare piece, not in a crate" in lor)
+check('combine: a package the numbers cannot judge is laid out item by item to prove a step', 'function laidOut(h,gs,R,open)' in comb and "id:'lo:'" not in comb or 'lo:' in comb)
 check('load plan: nothing crushed, no stack that topples, stacked only where the deck is full', 'function bear(j)' in lor and '2.2*Math.min(s.L,s.W)' in lor and 'function settle(l)' in lor and 'function spread(lorries)' in lor)
 
 # ── server ──
@@ -82,6 +86,7 @@ import packing_load_ai as la
 T = {'id': 'tx', 'name': 'Test lorry 24ft', 'kind': 'rigid', 'deckL': 7.3, 'deckW': 2.4, 'maxH': 2.5, 'gross': 21000, 'tare': 9000,
      'tareFront': .45, 'fenceH': 1.8, 'overFence': .4, 'axles': [{'name': 'BG1', 'limit': 6000, 'x': -1.1}, {'name': 'BG2', 'limit': 8000, 'x': 4.6}]}
 c = lf.clean_type(T)
+check('a type sent with no permit width and no cost index (0) is kept, a special one keeps both', lf.clean_type(dict(T, permitW=0, cost=0))['permitW'] == 0 and lf.clean_type(dict(T, special=True, permitW=3.5, cost=2.1))['permitW'] == 3.5 and lf.clean_type(dict(T, special=True, permitW=3.5, cost=2.1))['special'] is True)
 check('a lorry type keeps its plate and its fence', c['gross'] == 21000 and c['tare'] == 9000 and c['fenceH'] == 1.8 and c['overFence'] == .4 and len(c['axles']) == 2, c)
 for bad, why in ((dict(T, gross=8000), 'BDM'), (dict(T, fenceH=3), 'fence'), (dict(T, axles=[{'name': 'BG1', 'limit': 6000, 'x': -1.1}]), 'axle'), (dict(T, deckL='abc'), 'deck length')):
     try:

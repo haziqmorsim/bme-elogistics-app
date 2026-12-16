@@ -138,3 +138,15 @@
  .pk-app .lp-top{padding:16px}.pk-app .lp-head{flex-direction:column}.pk-app .lp .pkl-kpi{align-self:stretch}.pk-app .lp-acts{margin-left:0}
  .pk-app .lp-c{grid-template-columns:minmax(0,1fr)}.pk-app .lp-3d{height:300px}.pk-app .lp-left li{grid-template-columns:minmax(0,1fr)}
  .pk-app .lp-type{min-width:0;flex:1 1 140px}.pk-app .lp-axe{grid-template-columns:60px 1fr 1fr auto}}
+
+.pk-app .lp-est{font-style:normal;font:700 10px/1 var(--mono);color:var(--warn);margin-left:5px;padding:2px 5px;border-radius:5px;background:color-mix(in srgb,var(--warn) 14%,transparent)}
+/* 1C83 · the AI's moves and lorry types, checked by the planner: offered only when they hold and save a lorry or money */
+.pk-app .lp-aip{font-size:13px;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2)}
+.pk-app .lp-aip ul{margin:6px 0;padding-left:18px;display:flex;flex-wrap:wrap;gap:3px 16px}
+.pk-app .lp-aip p{margin:4px 0 0;color:var(--muted)}
+.pk-app .lp-aip p b{color:var(--ink,inherit)}
+.pk-app .lp-aip.good{border-color:var(--down);background:var(--downSoft)}
+.pk-app .lp-aip.good>b{color:var(--down)}
+.pk-app .lp-aip.no{border-color:var(--warn);background:var(--warnSoft)}
+.pk-app .lp-aip .pk-btn{margin-top:8px}
+.pk-app .lp-pinned{font-weight:700;color:var(--down)}

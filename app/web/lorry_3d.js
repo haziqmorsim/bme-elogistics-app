@@ -379,7 +379,15 @@ function create(host,opt){
       const col=(data.colors&&data.colors[p.u.group||'—'])||PALETTE[groups.indexOf(p.u.group||'—')%PALETTE.length];   // 1C82: the page's own colours, when it gives them
       const m=packageMesh(p,col);
       const lx=V.deckL-(p.x+p.l/2),ly=V.deckY+p.y+p.h/2,lz=-V.deckW/2+p.z+p.w/2;
-      m.userData={key:p.key};m._y=ly;m.set([lx,ly,lz]);grp.add(m);cargo.push({m,p,col,pos:[lx,ly,lz]})}
+      m.userData={key:p.key};m._y=ly;m.set([lx,ly,lz]);grp.add(m);cargo.push({m,p,col,pos:[lx,ly,lz]});
+      // 1C82: lashing — a package riding on another, or standing higher than the fence, is strapped down to the deck:
+      // ratchet straps over its top and down both sides (orange), so nothing on top can slide or blow off
+      const onTop=p.y>.01&&!V.closed,above=!V.closed&&V.wallH>0&&p.y+p.h>V.wallH-.05;
+      if(onTop||above){const sb=new B3.Builder(),down=p.y+p.h,top=p.h/2,n=p.l>1.6?2:1,c='#e8892b',w=p.w;
+        for(let k=0;k<n;k++){const x=n===1?0:(k?1:-1)*p.l/4;
+          sb.box(.05,.014,w+.03,{x,y:top+.007,z:0,c,center:true});
+          for(const sz of [-1,1])sb.box(.05,down,.012,{x,y:top-down/2,z:sz*(w/2+.009),c,center:true})}
+        const sm=eng.mesh(sb.build(),{type:'std',color:'#ffffff',spec:.2,rough:.6,metal:0});sm.order=3;m.add(sm)}}
     // what does not fit stands on the ground beside the lorry
     let gx=V.deckL;
     for(const u of (P.left||[]).slice(0,24)){if(!u.l)continue;const l=Math.min(u.l,6),w=Math.min(u.w,3),h=Math.min(u.h,3.5);

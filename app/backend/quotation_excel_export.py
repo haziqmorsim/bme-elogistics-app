@@ -2,6 +2,7 @@
 Only the quotation supplied to this endpoint is used; no template sample prices are copied.
 """
 from io import BytesIO
+import re
 from quotation_board import _parse_quote_rate
 from math import isfinite
 from openpyxl import Workbook
@@ -65,6 +66,7 @@ def make_excel(doc):
     ws.cell(4,6,'Date');ws.cell(4,8,txt(meta.get('date')))
     ws.cell(5,6,'CBM / m³');ws.cell(5,8,num(meta.get('cbm')))
     ws.cell(6,6,'Weight / KG');ws.cell(6,8,num(meta.get('weight')))
+    if str(meta.get('trips') or '').strip():ws.cell(8,6,'No. of trips');ws.cell(8,8,num(meta.get('trips')) or txt(meta.get('trips')));ws.cell(8,6).font=Font(name='Arial',size=10,bold=True,color=INK)   # 1C83
     ws.cell(7,6,'Cargo');ws.merge_cells(start_row=7,start_column=8,end_row=7,end_column=min(last,15));ws.cell(7,8,txt(meta.get('cargo')))
     ws.row_dimensions[7].height=32
     for r in (3,4,5,6,7):ws.cell(r,6).font=Font(name='Arial',size=10,bold=True,color=INK)
@@ -157,10 +159,53 @@ def make_excel(doc):
         for r in rows_totals:
             c=ws.cell(r,col);heading(c,bg=NAVY if r==grand_r else 'DCEDEB',color=WHITE if r==grand_r else INK)
             c.alignment=Alignment(horizontal='right',vertical='center');money(c)
+    # 1C83: fumigation & insurance — quoted by other suppliers, not in the comparison — listed under the totals and
+    # added to every supplier's total: the grand total incl. fumigation & insurance
+    services=[x for x in (doc.get('services') or []) if isinstance(x,dict)][:20]
+    end_r=grand_r
+    if services:
+        row=grand_r+1
+        def svc_amount(x):
+            try:v,cur=_parse_quote_rate(x.get('rate'))
+            except ValueError:return None
+            q=num(str(x.get('qty') if str(x.get('qty') or '').strip() else '1').replace(',',''))
+            return round(v*q,2) if cur=='MYR' and v>=0 and q is not None and q>0 else None
+        svc_r=row;tot_r=row+1
+        for r,label in ((svc_r,'FUMIGATION & INSURANCE (MYR) · OTHER SUPPLIERS'),(tot_r,'GRAND TOTAL INCL. FUMIGATION & INSURANCE (MYR)')):
+            ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
+            heading(ws.cell(r,1,label),bg=NAVY if r==tot_r else 'FFF4DE',color=WHITE if r==tot_r else INK)
+        list_r=tot_r+2
+        ws.merge_cells(start_row=list_r,start_column=1,end_row=list_r,end_column=5)
+        heading(ws.cell(list_r,1,'FUMIGATION & INSURANCE — OTHER SUPPLIERS, NOT IN THE COMPARISON'),bg='FFF4DE',color=INK)
+        ws.merge_cells(start_row=list_r,start_column=6,end_row=list_r,end_column=7)
+        for col,label in ((6,'SUPPLIER'),(8,'RATE'),(9,'QTY / UOM'),(10,'TOTAL (MYR)')):heading(ws.cell(list_r,col,label),bg='FFF4DE',color=INK)
+        ws.row_dimensions[list_r].height=27
+        first=list_r+1
+        for k,x in enumerate(services):
+            r=first+k;a=svc_amount(x)
+            ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
+            ws.cell(r,1,txt(' · '.join(v for v in (str(x.get('kind') or '').strip(),str(x.get('name') or '').strip()) if v),300)).alignment=Alignment(wrap_text=True,vertical='top')
+            ws.merge_cells(start_row=r,start_column=6,end_row=r,end_column=7)
+            ws.cell(r,6,txt(x.get('supplier') or '—',120))
+            try:rv,rc=_parse_quote_rate(x.get('rate'))
+            except ValueError:rv,rc=None,''
+            rc_=ws.cell(r,8,rv if rv is not None and rc=='MYR' and re.fullmatch(r'\d+(?:,\d{3})*(?:\.\d+)?',str(x.get('rate')).strip()) else txt(x.get('rate') or '',40))
+            rc_.alignment=Alignment(horizontal='right')
+            if isinstance(rc_.value,float):money(rc_)
+            ws.cell(r,9,txt(' '.join(v for v in (str(x.get('qty') or '1'),str(x.get('uom') or '')) if v.strip()),40))
+            c=ws.cell(r,10,a if a is not None else None);money(c);c.font=Font(name='Arial',bold=True,color=INK,size=10)
+        svc_sum=f'=SUM(J{first}:J{first+len(services)-1})'
+        for i in range(n):
+            col=10+6*i;letter=get_column_letter(col)
+            ws.cell(svc_r,col,svc_sum);ws.cell(tot_r,col,f'={letter}{grand_r}+{letter}{svc_r}')
+            for r in (svc_r,tot_r):
+                c=ws.cell(r,col);heading(c,bg=NAVY if r==tot_r else 'FFF4DE',color=WHITE if r==tot_r else INK)
+                c.alignment=Alignment(horizontal='right',vertical='center');money(c)
+        end_r=first+len(services)-1
     ws.freeze_panes='F12';ws.print_options.horizontalCentered=True
     ws.print_title_rows='1:11';ws.sheet_properties.pageSetUpPr.fitToPage=True
     ws.page_setup.orientation='landscape';ws.page_setup.paperSize=ws.PAPERSIZE_A3
     ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0
-    ws.print_area=f'A1:{get_column_letter(last)}{grand_r}'
+    ws.print_area=f'A1:{get_column_letter(last)}{end_r}'
     ws.page_margins=PageMargins(left=.25,right=.25,top=.3,bottom=.35,header=.15,footer=.15)
     output=BytesIO();wb.save(output);return output.getvalue()

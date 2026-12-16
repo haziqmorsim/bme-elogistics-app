@@ -8,7 +8,10 @@ lorries it filled (type, what decides it — floor or weight —, axle loads, wh
   · tips: at most 6 concrete things a load planner would do — which package to move to which lorry to save one, what
     to load first, which load needs a permit, crane or forklift, lashing of tall or narrow stacks — each naming the lorry
     numbers and packages
-Claude may only name packages and lorries that exist; anything else is dropped. Nothing is saved.
+  · 1C83: moves (a package to another lorry of the plan) and retypes (a lorry on another of the lorry types) that save a
+    lorry or money — the page applies them to the plan and has the planner check them (deck, stacking rules, axles,
+    gross weight, fence) before it offers "Use the AI plan"; what does not hold is shown with the reason and not used
+Claude may only name packages, lorries and lorry types that exist; anything else is dropped. Nothing is saved.
 Only with a Claude key (ANTHROPIC_API_KEY). BM_AI_PACK_LOAD=0 turns it off.
 """
 import json
@@ -33,15 +36,27 @@ heavy but short; fragile tubes or panels under other cargo; heavy loads over the
 Return ONLY one JSON object, no other text:
 {"summary": "2 sentences at most: how good the plan is and the most useful change",
  "handling": [{"id": "package no.", "rule": "stack" | "top" | "alone", "why": "one sentence, 18 words at most"}],
- "tips": [{"text": "one sentence, 35 words at most", "lorries": [lorry numbers], "packages": ["package no."]}]}
+ "tips": [{"text": "one sentence, 35 words at most", "lorries": [lorry numbers], "packages": ["package no."]}],
+ "moves": [{"package": "package no.", "to": lorry number}],
+ "retype": [{"lorry": lorry number, "type": "a lorry type name exactly as in LORRY TYPES"}]}
 Rules:
 - handling: ONLY packages whose rule given is wrong for what they are. Boiler tubes, thin-wall pipes, glass, sight
   glasses, instruments, gauges, control or electrical panels, electronics → alone. Insulation, ceramic fibre, gaskets,
   cladding sheet → top. A strong timber crate or pallet of steel parts, bricks or bagged cement → stack. A single machine
-  crated on its own → top. Paint, chemicals, gas cylinders → alone. When unsure, leave it out.
+  crated on its own → top. Paint, chemicals, gas cylinders → alone. A loose, light or odd-shaped piece (a grating, a
+  ring segment, a ladder, a small carton) that could slide or blow off an open lorry → alone (it rides on the deck, not
+  on top). A plywood case of light goods → top (its lid is weak). When unsure, leave it out.
+- The plan already keeps every stack inside the fence, never puts more on a package than its own weight or its lid
+  takes, only stacks where the deck is full, and straps what rides on top: do not repeat these.
 - tips: 0 to 6, the most useful first. Concrete: name lorries by their number and packages by their number. Say when a
   load is wider than 2.5 m (permit), higher than 4.0 m above the road (route check), or a single piece is heavy enough to
-  need a crane. Never repeat what the plan already says. No general advice."""
+  need a crane. Never repeat what the plan already says. No general advice.
+- moves and retype: ONLY a change that saves a whole lorry or puts a lorry on a cheaper (smaller) type; leave both empty
+  when the plan is already the least possible. To empty a lorry, move every one of its packages to lorries that have
+  the room (see "free": deck length and weight left) — a package of several pieces (R-1 TO R-4) moves as a whole. A
+  retype names a type from LORRY TYPES exactly. Every change is checked by the planner against the deck, the stacking
+  rules, each axle, the gross weight and the fence before it is offered, so propose only what you see the room for.
+  At most 20 moves and 6 retypes."""
 
 
 class LoadAIError(ValueError):
@@ -101,10 +116,18 @@ def clean(body):
         nos.add(no)
         lorries.append({'no': no, 'type': _s(l.get('type'), 40), 'kg': round(_f(l.get('kg')) or 0), 'payMax': round(_f(l.get('payMax')) or 0),
                         'floor': _s(l.get('floor'), 8), 'len': _s(l.get('len'), 8), 'decides': _s(l.get('decides'), 8),
-                        'axles': _s(l.get('axles'), 160), 'packages': [_s(x, 40) for x in lst(l.get('packages'))[:80] if _s(x, 40)]})
+                        'axles': _s(l.get('axles'), 160), 'packages': [_s(x, 40) for x in lst(l.get('packages'))[:80] if _s(x, 40)],
+                        'free': _s(l.get('free'), 80), 'stacked': _s(l.get('stacked'), 300)})
+    # 1C83: the lorry types the AI may put a lorry on (by name), each with its id for the page
+    types, names = [], {}
+    for t in lst(body.get('types'))[:30]:
+        if isinstance(t, dict) and _s(t.get('id'), 20) and _s(t.get('name'), 60) and _s(t.get('name'), 60).lower() not in names:
+            types.append({'id': _s(t.get('id'), 20), 'name': _s(t.get('name'), 60)})
+            names[_s(t.get('name'), 60).lower()] = _s(t.get('id'), 20)
     left = [{'id': _s(x.get('id'), 40), 'why': _s(x.get('why'), 120)} for x in lst(body.get('left'))[:40] if isinstance(x, dict) and _s(x.get('id'), 40)]
     return {'label': _s(body.get('label'), 80), 'packages': pk, 'ids': ids, 'lorries': lorries, 'nos': nos, 'left': left,
-            'bound': _s(body.get('bound'), 200), 'fleet': _s(body.get('fleet'), 600)}
+            'bound': _s(body.get('bound'), 200), 'fleet': _s(body.get('fleet'), 600), 'types': types, 'typeIds': names,
+            'cost': round(_f(body.get('cost')) or 0) if body.get('rated') else 0}
 
 
 def _text(c):
@@ -114,9 +137,12 @@ def _text(c):
         d = ' x '.join('%.2f' % x for x in p['dims']) if p['dims'] else '?'
         out.append(' | '.join([p['id'], str(p['n']), p['type'] or '?', p['sec'] or '?', (p['desc'] + ('; ' + '; '.join(p['items']) if p['items'] else '')) or '?',
                                d, str(p['kg']), p['rule'] or '?']))
-    out += ['', 'LORRIES PLANNED (no. | type | kg on it / most it carries | floor used | deck length used | what decides it | axle loads | packages):']
+    out += ['', 'LORRIES PLANNED (no. | type | kg on it / most it carries | floor used | deck length used | what decides it | free | axle loads | stacked | packages):']
     for l in c['lorries']:
-        out.append(' | '.join([str(l['no']), l['type'], '%d / %d' % (l['kg'], l['payMax']), l['floor'], l['len'], l['decides'], l['axles'], ', '.join(l['packages'])]))
+        out.append(' | '.join([str(l['no']), l['type'], '%d / %d' % (l['kg'], l['payMax']), l['floor'], l['len'], l['decides'], l.get('free') or '?', l['axles'],
+                               l.get('stacked') or 'nothing stacked', ', '.join(l['packages'])]))
+    if c.get('cost'):
+        out += ['', 'COST OF THE TRIPS: RM %d' % c['cost']]
     if c['left']:
         out += ['', 'NOT LOADED: ' + '; '.join('%s (%s)' % (x['id'], x['why']) for x in c['left'])]
     if c['bound']:
@@ -158,7 +184,37 @@ def parse(text, c):
         ls = [int(x) for x in (t.get('lorries') if isinstance(t.get('lorries'), list) else []) if isinstance(x, (int, float)) and not isinstance(x, bool) and int(x) in c['nos']]
         ps = [_base(_s(x, 40)) for x in (t.get('packages') if isinstance(t.get('packages'), list) else [])]
         tips.append({'text': txt, 'lorries': sorted(set(ls))[:8], 'packages': [p for p in dict.fromkeys(ps) if p in c['ids']][:12]})
-    return {'summary': _s(ans.get('summary'), 400), 'handling': handling, 'tips': tips}
+    # 1C83: the moves and retypes — only packages, lorries and types that exist; one move per package, never to the lorry
+    # it is on already; the page checks the result with the planner before anything is offered
+    on = {}
+    for l in c['lorries']:
+        for p in l['packages']:
+            on.setdefault(_base(p), set()).add(l['no'])
+    moves, moved = [], set()
+    for m in (ans.get('moves') if isinstance(ans.get('moves'), list) else []):
+        if not isinstance(m, dict) or len(moves) >= 20:
+            continue
+        pid, to = _base(_s(m.get('package'), 40)), m.get('to')
+        if isinstance(to, bool) or not isinstance(to, (int, float)) or int(to) != to:
+            continue
+        to = int(to)
+        if pid in c['ids'] and pid not in moved and to in c['nos'] and on.get(pid) and on[pid] != {to}:
+            moved.add(pid)
+            moves.append({'package': pid, 'to': to})
+    retype, done = [], set()
+    for r in (ans.get('retype') if isinstance(ans.get('retype'), list) else []):
+        if not isinstance(r, dict) or len(retype) >= 6:
+            continue
+        no, name = r.get('lorry'), _s(r.get('type'), 60).lower()
+        if isinstance(no, bool) or not isinstance(no, (int, float)) or int(no) != no:
+            continue
+        no = int(no)
+        tid = c.get('typeIds', {}).get(name)
+        cur = next((l for l in c['lorries'] if l['no'] == no), None)
+        if tid and cur and no not in done and cur['type'].lower() != name:
+            done.add(no)
+            retype.append({'lorry': no, 'type': tid})
+    return {'summary': _s(ans.get('summary'), 400), 'handling': handling, 'tips': tips, 'moves': moves, 'retype': retype}
 
 
 def review(body):

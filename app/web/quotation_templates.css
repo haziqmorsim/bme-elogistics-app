@@ -298,3 +298,146 @@ html[data-theme="light"] .qt-box{background:#f6f9fc}
  #quoteLibrary .library-tools{grid-template-columns:1fr 1fr!important}
  #quoteLibrary .library-tools>label:first-child,#quoteLibrary .library-tools>#libraryCount{grid-column:1/-1}
 }
+/* ── 1C83 · Start a job: the lorry typed, the lorry quotes of the route (job_lorry_pick.js), fees typed, fumigation &
+   insurance on their own ── */
+.qs-lorry{display:grid;grid-template-columns:auto minmax(180px,420px);align-items:center;gap:6px 12px;padding:10px 12px;border:1px dashed var(--wb-border);border-radius:12px;background:var(--wb-panel)}
+.qs-lorry label{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0;font-size:13px;color:var(--wb-ink)}
+.qs-lorry label small{color:var(--wb-muted);font-size:11.5px;font-weight:500}
+.qs-lorry input{width:100%;box-sizing:border-box}
+@media (max-width:760px){.qs-lorry{grid-template-columns:1fr}}
+.qs-lq{display:grid;gap:8px;padding:12px;border:1px solid rgba(34,211,238,.35);border-radius:14px;background:linear-gradient(180deg,rgba(34,211,238,.06),transparent 60%),var(--wb-panel)}
+.qs-lq[hidden]{display:none}
+html[data-theme="light"] .qs-lq{border-color:rgba(8,145,178,.35);background:linear-gradient(180deg,rgba(8,145,178,.05),transparent 60%),var(--wb-panel)}
+.lqp{display:grid;gap:10px;min-width:0}
+/* a wide table scrolls inside its own box — it never widens the dialog (grid items keep a 0 minimum width) */
+.qt-blank>*,.qs-lq>*,.lqp>*,#lqpTable{min-width:0;max-width:100%}
+.lqp-lab{overflow-wrap:anywhere}
+.lqp-wait,.lqp-hint,.lqp-none{margin:0;font-size:12.5px}
+.lqp-warn{margin:0;font-size:12px;color:#fbbf24}
+html[data-theme="light"] .lqp-warn{color:#92400e}
+.lqp-types{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.lqp-lab{flex:0 0 100%;font:700 10.5px/1.3 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--wb-muted)}
+.lqp-type{display:inline-flex;align-items:center;gap:4px;border-radius:99px}
+.lqp-type.on{padding-right:4px;background:rgba(34,211,238,.08);box-shadow:0 0 0 1px rgba(34,211,238,.3)}
+.lqp-n{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--wb-ink)}
+.lqp-n b{min-width:56px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.lqp-n button{width:26px;height:26px;border-radius:8px;border:1px solid var(--wb-border);background:var(--wb-raised);color:var(--wb-ink);font-weight:800;cursor:pointer;line-height:1}
+.lqp-n button:hover{border-color:var(--wb-accent)}
+.lqp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.lqp-seg{display:inline-flex;border:1px solid var(--wb-border);border-radius:10px;overflow:hidden}
+.lqp-seg button{min-height:32px;padding:0 12px;border:0;background:transparent;color:var(--wb-muted);font-weight:700;font-size:12.5px;cursor:pointer}
+.lqp-seg button+button{border-left:1px solid var(--wb-border)}
+.lqp-seg button[aria-pressed="true"]{background:rgba(34,211,238,.16);color:var(--wb-ink)}
+html[data-theme="light"] .lqp-seg button[aria-pressed="true"]{background:rgba(8,145,178,.12)}
+.lqp-seg button:disabled{opacity:.45;cursor:not-allowed}
+.lqp-seg.sm button{min-height:28px;font-size:12px;padding:0 10px}
+.lqp-num{display:inline-flex!important;align-items:center;gap:6px;margin:0!important;font-size:12.5px;font-weight:700;color:var(--wb-ink)}
+.lqp-num input{width:64px!important;min-height:32px;text-align:right;font-variant-numeric:tabular-nums}
+.lqp-scroll{overflow:auto;max-height:340px;border:1px solid var(--wb-border);border-radius:12px;isolation:isolate}   /* its sticky head stays under the dialog's footer */
+.lqp-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.lqp-table th,.lqp-table td{border:1px solid var(--wb-border);padding:6px 9px;vertical-align:top;text-align:left}
+.lqp-table thead th{position:sticky;top:0;z-index:1;background:var(--wb-raised);font-size:11.5px;color:var(--wb-ink);white-space:nowrap}
+.lqp-table thead th small{display:block;font-weight:500;color:var(--wb-muted);font-size:10.5px}
+.lqp .lqp-table tbody th{font-family:inherit!important;font-weight:700!important;font-size:13px!important;line-height:1.35!important;letter-spacing:normal!important;text-transform:none!important;color:var(--wb-ink);min-width:140px}
+.lqp-table .lqp-tick{width:30px;text-align:center}
+.lqp-table .lqp-tick input{width:16px;height:16px;accent-color:#14b8a6}
+.lqp-table tr.on>*{background:rgba(20,184,166,.10)}
+.lqp-table tr.stale>*{opacity:.78}
+.lqp-table tr.stale.on>*{opacity:1}
+.lqp-grp td{background:var(--wb-panel);font:700 10.5px/1.3 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#5eead4}
+.lqp-grp.old td{color:#fbbf24}
+html[data-theme="light"] .lqp-grp td{color:#0f766e}
+html[data-theme="light"] .lqp-grp.old td{color:#92400e}
+.lqp-c b{display:block;font-size:13px;color:var(--wb-ink)}
+.lqp-c b small{font-weight:500;color:var(--wb-muted);margin-left:3px}
+.lqp-c span{display:block;font-size:11.5px;color:var(--wb-muted)}
+.lqp-c i{display:block;font-style:normal;font-size:11px;color:var(--wb-muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lqp-c select{display:block;margin-top:4px;max-width:260px;min-height:28px;font-size:11.5px}
+.lqp-c.none{color:var(--wb-muted);font-style:italic}
+.lqp-c.old b{text-decoration:line-through;text-decoration-color:rgba(251,191,36,.6)}
+.lqp-st{display:inline-block!important;margin:3px 4px 0 0;padding:1px 7px;border-radius:99px;font-size:10.5px!important;font-weight:700;white-space:nowrap}
+.lqp-st.ok{background:rgba(16,185,129,.16);color:#34d399!important}
+.lqp-st.warn{background:rgba(251,191,36,.16);color:#fbbf24!important}
+.lqp-st.bad{background:rgba(248,113,113,.16);color:#f87171!important}
+html[data-theme="light"] .lqp-st.ok{background:#dcfce7;color:#166534!important}
+html[data-theme="light"] .lqp-st.warn{background:#fef3c7;color:#92400e!important}
+html[data-theme="light"] .lqp-st.bad{background:#fee2e2;color:#991b1b!important}
+.lqp-low{margin-left:6px;padding:1px 6px;border-radius:6px;background:rgba(16,185,129,.18);color:#34d399;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+html[data-theme="light"] .lqp-low{background:#dcfce7;color:#166534}
+.lqp-tot{text-align:right!important;font-weight:800;color:var(--wb-ink);white-space:nowrap}
+.lqp-tot small{display:block;font-weight:600;color:#fbbf24;font-size:10.5px}
+.lqp-foot{margin:0;font-size:12px;color:var(--wb-muted)}
+.lqp-foot b{color:var(--wb-ink)}
+.qt-chip small[title="From the lorry quotes"]{background:rgba(34,211,238,.2);color:#67e8f9}
+html[data-theme="light"] .qt-chip small[title="From the lorry quotes"]{background:#cffafe;color:#0e7490}
+.qt-chip i{font-style:normal;font-weight:800;opacity:.7;margin-left:-2px}
+.qs-eq-read{display:block;min-height:16px;font-size:11.5px;color:#5eead4}
+.qs-eq-read.bad{color:#fbbf24}
+html[data-theme="light"] .qs-eq-read{color:#0f766e}
+html[data-theme="light"] .qs-eq-read.bad{color:#92400e}
+.qs-fee-add{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:6px;align-items:center;padding-top:6px;border-top:1px dashed var(--wb-border)}
+.qs-fee-add input{min-width:0;box-sizing:border-box}
+.qs-fee.mine{cursor:default;grid-template-columns:auto minmax(0,1fr) auto auto}
+.qs-mine-dot{width:9px;height:9px;margin:0 3px;border-radius:50%;background:#14b8a6}
+.qt-blank .qs-fee .qs-x{width:24px!important;height:24px!important;min-width:0!important;min-height:0!important;padding:0!important;border-radius:7px!important;border:1px solid transparent!important;background:transparent!important;box-shadow:none!important;color:var(--wb-muted)!important;font-size:15px!important;line-height:1!important;cursor:pointer}
+.qt-blank .qs-fee .qs-x:hover,.qt-blank .qs-fee .qs-x:focus-visible{border-color:#f87171!important;color:#f87171!important}
+.qs-lqtag{font-style:normal;font-size:10px!important;font-weight:800!important;padding:1px 6px;border-radius:6px;background:rgba(34,211,238,.16);color:#67e8f9!important;white-space:nowrap}
+html[data-theme="light"] .qs-lqtag{background:#cffafe;color:#0e7490!important}
+.qs-sec.qs-svc{margin-top:10px;padding:6px 8px 8px;border:1px dashed rgba(251,191,36,.45);border-radius:10px;background:rgba(251,191,36,.05)}
+.qs-sec.qs-svc .qs-sec-head{color:#fbbf24;border-bottom-color:rgba(251,191,36,.3)}
+.qs-sec.qs-svc .qs-sec-head span{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:600;opacity:.85}
+html[data-theme="light"] .qs-sec.qs-svc{border-color:rgba(180,83,9,.35);background:#fffbeb}
+html[data-theme="light"] .qs-sec.qs-svc .qs-sec-head{color:#92400e}
+.qs-svc-note{margin:2px 0 4px;font-size:11.5px;line-height:1.45;color:var(--wb-muted)}
+.qs-nofees{font-size:12.5px;margin:6px 0}
+
+/* ── 1C83 · the worksheet: fumigation & insurance beside the comparison, the grand total, where a lorry rate came from ── */
+.qx-svc{margin:14px 0 4px;padding:12px 14px;border:1px solid rgba(251,191,36,.42);border-radius:14px;background:linear-gradient(180deg,rgba(251,191,36,.07),transparent 70%),var(--wb-panel,#233149);color:var(--wb-ink,#edf4fa)}
+html[data-theme="light"] .qx-svc{border-color:rgba(180,83,9,.3);background:linear-gradient(180deg,#fffbeb,transparent 70%),var(--wb-panel,#fff)}
+.qx-svc.shut{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-style:dashed;background:transparent}
+.qx-svc-lead{font-size:12.5px;color:var(--wb-muted,#a3b7c9)}
+.qx-svc-lead b{color:var(--wb-ink,#edf4fa)}
+.qx-svc button{min-height:30px;padding:0 11px;border-radius:9px;border:1px solid var(--wb-border,rgba(150,190,235,.15));background:var(--wb-raised,#25395b);color:var(--wb-ink,#edf4fa);font-weight:700;font-size:12px;cursor:pointer}
+.qx-svc button:hover{border-color:#fbbf24}
+.qx-svc button.primary{background:#f59e0b;border-color:#f59e0b;color:#1c1302}
+.qx-svc-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px}
+.qx-svc-head h3{margin:0;font-size:14px;font-weight:800;color:var(--wb-ink,#edf4fa)}
+.qx-svc-head h3 small{margin-left:6px;font:700 10.5px/1.3 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#fbbf24}
+html[data-theme="light"] .qx-svc-head h3 small{color:#92400e}
+.qx-svc-head p{margin:3px 0 0;font-size:12px;color:var(--wb-muted,#a3b7c9)}
+.qx-svc-adds{display:flex;flex-wrap:wrap;gap:6px}
+.qx-svc-move{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(251,191,36,.12);font-size:12.5px}
+html[data-theme="light"] .qx-svc-move{background:#fef3c7}
+.qx-svc-scroll{margin-top:10px;overflow-x:auto}
+.qx-svc-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.qx-svc-table th,.qx-svc-table td{border:1px solid var(--wb-border,rgba(150,190,235,.15));padding:5px 7px;text-align:left;vertical-align:middle}
+.qx-svc-table thead th{background:var(--wb-raised,#25395b);font-size:11px;font-weight:700;color:var(--wb-muted,#a3b7c9);white-space:nowrap}
+.qx-svc-table .num{text-align:right}
+.qx-svc-table input,.qx-svc-table select{width:100%;min-width:70px;min-height:30px;box-sizing:border-box;font-size:12.5px}
+.qx-svc-table td:nth-child(2) input{min-width:180px}
+.qx-svc-table td.num input{text-align:right}
+.qx-svc-table td.amt{font-weight:800;white-space:nowrap;min-width:96px}
+.qx-svc-table tfoot th{text-align:right;font-weight:800;background:var(--wb-raised,#25395b)}
+.qx-svc-table tfoot td{font-weight:800;background:var(--wb-raised,#25395b)}
+.qx-svc-table input[aria-invalid]{border-color:#f87171!important}
+.qx-svc-x{min-height:26px!important;width:28px;padding:0!important;font-size:15px!important}
+.qx-svc-x:hover{border-color:#f87171!important;color:#f87171}
+.qx-svc .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr.xl-total-svc td{font-weight:600;color:#fbbf24}
+html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot tr.xl-total-svc td{color:#92400e}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr.xl-total-grand2 td{font-size:15px!important;font-weight:800!important;border-top:2px solid var(--line,#41697d);border-bottom:3px double var(--line,#41697d)}
+.total-card .qx-grand{display:grid;gap:1px;margin:4px 0 6px;padding:6px 8px;border-radius:9px;background:rgba(251,191,36,.10);font-size:12px}
+.total-card .qx-grand span{color:var(--wb-muted,#a3b7c9)}
+.total-card .qx-grand b{font-size:14px;color:var(--wb-ink,#edf4fa)}
+html[data-theme="light"] .total-card .qx-grand{background:#fffbeb}
+#quoteEditor .bid-rate-wrap .qx-qsrc{flex:0 0 auto;align-self:center;min-width:0;height:17px;padding:0 4px!important;border-radius:5px;border:1px solid rgba(34,211,238,.55);background:rgba(34,211,238,.14);color:#67e8f9;font:800 9.5px/15px "Cascadia Mono",Consolas,monospace;letter-spacing:.04em;cursor:pointer}
+#quoteEditor .bid-rate-wrap .qx-qsrc:focus-visible{outline:2px solid #22d3ee;outline-offset:1px}
+#quoteEditor .bid-rate-wrap .qx-qsrc.edited{border-style:dashed;opacity:.85}
+#quoteEditor .bid-rate-wrap .qx-qsrc.expired{border-color:rgba(251,191,36,.7);background:rgba(251,191,36,.16);color:#fbbf24}
+html[data-theme="light"] #quoteEditor .bid-rate-wrap .qx-qsrc{background:#cffafe;color:#0e7490;border-color:rgba(8,145,178,.5)}
+html[data-theme="light"] #quoteEditor .bid-rate-wrap .qx-qsrc.expired{background:#fef3c7;color:#92400e;border-color:rgba(180,83,9,.5)}
+@media print{.qx-svc,.qx-qsrc{display:none!important}}
+
+/* 1C83 · on a phone the dialog's body has 12 px padding: its footer covers the full width (nothing shows beside it) */
+@media (max-width:900px){.qt-blank .qt-foot,.qt-body>.qt-foot,.qt-body .qt-foot{margin:0 -12px -12px;bottom:-12px;padding:12px}}
+.lqp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

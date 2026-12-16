@@ -192,7 +192,7 @@ function paint(){const el=shell(),d=doc();const m=d.meta||{};
   </header>
   <div class="ja-body"><section class="ja-left" aria-label="Unit economics"></section><section class="ja-right" aria-label="The fee you picked"></section><section class="ja-detail" aria-label="Details"></section></div>`;
   paintLeft();paintRight();
-  if(!RO&&window.ResizeObserver){RO=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{fitLayout();drawPlots()})})}
+  if(!RO&&window.ResizeObserver){RO=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{fitLayout();stickyTops();drawPlots()})})}
   const rc=el.querySelector('.ja-right'),bd=el.querySelector('.ja-body');if(RO&&rc){RO.disconnect();RO.observe(rc);if(bd)RO.observe(bd)}}
 /* 1C76 · the page itself never scrolls; the table never slides sideways: when it is wider than its column (or taller
    than its card) it goes one line a fee (c1), and when still wider, smaller (c2). A job with more fees than the card
@@ -248,15 +248,30 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
          const sub=S.mode==='quoted'?`${MONEY(c.unit)} × ${fmtQty(c.qty)} ${esc(c.uom||'')}`:S.mode==='qty'?`${MONEY(c.unit)} × ${fmtQty(S.qty)}`:`${MONEY(c.total)} / ${fmtQty(c.qty)} ${esc(c.uom||'')}`;
          return `<td class="ja-c price${low?' low':''}" title="${sub}${low?' · the lowest':''}"><small>${sub}</small><b>${S.mode==='unit'?'= ':''}${MONEY(v)}</b>${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}}
   const totals=list.map(s=>{let t=0,k=0;for(const {r} of rowsAll()){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}}return {t,k}});
+  // 1C83: every supplier's grand total (its total with discount and SST, and fumigation & insurance of the other
+  // suppliers when the job has them) — at the top, under the names; the lowest complete one marked
+  const svc=(()=>{try{return api.services?api.services():[]}catch(_){return []}})();
+  const GT=list.map(s=>{try{return api.grand?api.grand(s.id):null}catch(_){return null}});
+  const gFull=GT.filter(g=>g&&g.priced&&!g.missing);const gLo=gFull.length>1?Math.min(...gFull.map(g=>g.grand)):null;const gMany=new Set(gFull.map(g=>g.grand.toFixed(2))).size>1;
+  const svcSum=GT.find(g=>g)?.svc||0;
+  const grandRow=GT.some(g=>g)?`<tr class="ja-grand">${tk?'<th class="ja-tk-h" aria-hidden="true"></th>':''}<th scope="row" title="What each supplier's whole quote comes to: the fees, less the discount, plus SST${svc.length?', plus fumigation & insurance from their own suppliers':''}">Grand total<small>${svc.length?`incl. SST · fumigation &amp; insurance RM ${MONEY(svcSum)}`:'incl. discount &amp; SST'}</small></th>${list.map((s,i)=>{const g=GT[i];
+      if(!g||!g.priced)return '<th class="ja-gt none"><b>—</b><small>not quoted</small></th>';const low=gLo!=null&&gMany&&!g.missing&&Math.abs(g.grand-gLo)<0.005;
+      return `<th class="ja-gt${low?' low':''}" title="${esc(s.name)}: fees RM ${MONEY(g.net+(g.discount||0))}${g.discount?` − discount RM ${MONEY(g.discount)}`:''}${g.sst?` + SST RM ${MONEY(g.sst)}`:''}${g.svc?` + fumigation & insurance RM ${MONEY(g.svc)}`:''} = RM ${MONEY(g.grand)}${g.missing?` — ${g.missing} fee${g.missing===1?'':'s'} not priced`:''}"><b>RM ${MONEY(g.grand)}</b>${low?'<em>lowest</em>':''}${g.missing?`<small>${g.missing} not priced</small>`:''}</th>`}).join('')}</tr>`:'';
+  if(svc.length){const span=list.length;
+    body+=`<tr class="ja-sec ja-svc"><th colspan="${tk?2:1}">Fumigation &amp; insurance <small>other suppliers · not in the comparison</small></th><td class="ja-sub" colspan="${span}" title="Quoted by their own suppliers — the same for every supplier above, added to every grand total">RM ${MONEY(svcSum)}<small>added to every grand total</small></td></tr>`
+     +svc.map(x=>{const a=api.svcAmount?api.svcAmount(x):null;return `<tr class="ja-svc-row">${tk?'<td></td>':''}<th scope="row"><b>${esc(x.name||x.kind||'Service')}</b><small class="ja-svc-who">${esc(x.kind||'')}${x.supplier?' · '+esc(x.supplier):' · supplier not typed'}</small></th><td class="ja-c svc" colspan="${span}"><small>${x.rate?`${esc(x.rate)} × ${esc(x.qty||'1')} ${esc(x.uom||'')}`:'no rate yet'}</small><b>${a==null?'—':'RM '+MONEY(a)}</b></td></tr>`}).join('')}
   const grp=api.kinds?`<span class="ja-seg ja-grp" role="group" aria-label="Sections">${[['job','Job sections','The sections as they are in the job'],['kind','By kind','Every fee in the section of its kind — Transport, Customs, THC / Port, B/L / Documents … (the same sorting as Arrange fees and Fee Name Mapping)']].map(([k,l,t])=>`<button type="button" data-ja-group="${k}" aria-pressed="${S.group===k}" title="${t}">${l}</button>`).join('')}</span>`:'';
   if(!G)body=`<tr><td colspan="${span}" class="ja-empty">Sorting the fees by kind…</td></tr>`;
   const editBtn=can?`<button type="button" class="ja-editbtn${ed?' on':''}" data-ja="edit" aria-pressed="${ed}" title="${ed?'Stop typing prices here (everything typed is saved already)':'Type the rates here — the chart, the totals and the job follow as you type (saved like the worksheet)'}">${ed?'✓ Done':'<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> Edit prices'}</button>`:locked()?'<span class="ja-lockchip" title="The job is approved and locked — prices cannot be changed here or in the worksheet. Duplicate the job for a revision."><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Locked</span>':'';
   host.classList.toggle('editing',ed);
   host.innerHTML=`<div class="ja-card-head"><h3 title="${ed?'Type a rate: Enter goes down, Shift+Enter up, Esc puts back what was there':'Click a fee to see it over time'}">Supplier comparison <small>${esc(modeWord)}${ed?' · <b>typing rates</b>':''}</small></h3><span class="ja-lhead">${editBtn}${grp}${tickCountHtml(cols)}</span></div>
-   <div class="ja-scroll"><table class="ja-table${tk?' has-tk':''}"><thead><tr>${tk?`<th scope="col" class="ja-tk-h n${cols.length}" title="Ticked as right, fee by fee — M the manager, C the COO">${cols.map(as=>`<span class="${as==='manager'?'m':'c'}">${as==='manager'?'M':'C'}</span>`).join('')}</th>`:''}<th scope="col">Fee</th>${list.map(s=>`<th scope="col"><i class="ja-key" style="background:${s.color}"></i>${esc(s.name)}</th>`).join('')}</tr></thead>
+   <div class="ja-scroll"><table class="ja-table${tk?' has-tk':''}"><thead><tr>${tk?`<th scope="col" class="ja-tk-h n${cols.length}" title="Ticked as right, fee by fee — M the manager, C the COO">${cols.map(as=>`<span class="${as==='manager'?'m':'c'}">${as==='manager'?'M':'C'}</span>`).join('')}</th>`:''}<th scope="col">Fee</th>${list.map(s=>`<th scope="col"><i class="ja-key" style="background:${s.color}"></i>${esc(s.name)}</th>`).join('')}</tr>${grandRow}</thead>
    <tbody>${body||`<tr><td colspan="${span}" class="ja-empty">No fees yet.</td></tr>`}</tbody>
    <tfoot><tr>${tk?'<td></td>':''}<th scope="row">Total as quoted</th>${totals.map(x=>`<td>${x.k?'RM '+MONEY(x.t):'—'}<small>${x.k} fee${x.k===1?'':'s'} priced</small></td>`).join('')}</tr></tfoot></table></div>`;
-  const sc=host.querySelector('.ja-scroll');if(sc&&keep)sc.scrollTop=keep;fitLayout()}
+  const sc=host.querySelector('.ja-scroll');if(sc&&keep)sc.scrollTop=keep;fitLayout();stickyTops()}
+/** 1C83 · the head is two rows (names, grand total): the second row and the section rows stick under the real height */
+function stickyTops(){const t=document.querySelector('#jaPage .ja-table');if(!t||!t.tHead)return;const r1=t.tHead.rows[0];
+  t.style.setProperty('--ja-h1',(r1?r1.offsetHeight:33)+'px');t.style.setProperty('--ja-hh',t.tHead.offsetHeight+'px')}
 /** 1C73 · the groups of the table: the job's sections, or every fee in the section of its kind (Transport, Customs,
  *  THC / Port … — the same sorting as Arrange fees and Fee Name Mapping, read from the server once). null: still sorting */
 function groupsOf(){const secs=(doc().sections||[]).filter(s=>(s.rows||[]).length);

@@ -100,6 +100,12 @@ def clean_type(t):
     out['overFence'] = _n(t.get('overFence'), who + ': above the fence (m)', 0, 3, required=False)
     if out['overFence'] is None:
         out['overFence'] = .5
+    # 1C82: a special trailer (extendable, low loader: brought in for what no other type carries), how wide a load it may
+    # take with a permit, and how its trip compares with a 40ft trailer (1) when it has no rate
+    out['special'] = bool(t.get('special'))
+    # 0 (or nothing) means none: the page sends 0 for a type without a permit width or a cost index
+    out['permitW'] = _n(t.get('permitW') or None, who + ': width with a permit (m)', 1, 6, required=False) or 0
+    out['cost'] = _n(t.get('cost') or None, who + ': trip compared with a 40ft trailer', .05, 20, required=False) or 0
     if out['fenceH'] and out['fenceH'] > out['maxH'] + .001:
         raise FleetError(who + ': the fence is higher than the load height')
     if out['gross'] <= out['tare']:

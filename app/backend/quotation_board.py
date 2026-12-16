@@ -365,6 +365,15 @@ def validate(doc):
             if not isinstance(r,dict) or not isinstance(r.get('bids',{}),dict):raise ValueError('Invalid fee')
             if any(key not in ids for key in r['bids']):raise ValueError('Unknown supplier in fee')
     if sum(len(s['rows']) for s in doc['sections'])>500:raise ValueError('Too many fee lines')
+    # 1C83: fumigation & insurance — quoted by their own suppliers, kept beside the comparison (added to every total)
+    svc=doc.get('services')
+    if svc is not None:
+        if not isinstance(svc,list) or len(svc)>20:raise ValueError('Up to 20 fumigation / insurance lines')
+        for x in svc:
+            if not isinstance(x,dict):raise ValueError('Invalid fumigation / insurance line')
+            for k,v in x.items():
+                if v is not None and not isinstance(v,(str,int,float,bool)):raise ValueError('Invalid fumigation / insurance line')
+                if isinstance(v,str) and len(v)>(800 if k=='note' else 200):raise ValueError('Fumigation / insurance line too long')
     for sec in doc['sections']:
         for r in sec['rows']:
             photos=r.get('images') or []

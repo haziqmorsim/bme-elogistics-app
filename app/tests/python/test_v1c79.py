@@ -151,7 +151,7 @@ for bad in ('no json here', '{"review": [}'):
     except A.CombineError:
         check('… a broken answer is refused', True)
 check('… the page also drops ideas mixing dangerous goods or packers, whatever the AI says',
-      "!/dangerous|packed by/.test(mix(d.g,d.h))" in cb)
+      "!/dangerous|packed by/.test(mix(g,d.h))" in cb)   # 1C83: every one of several packages put into one
 check('… a route that reads (view access), says when Claude is not set up', "if url=='/api/quotation-board/packing-list/combine-ai' and method=='POST':level='view'" in srv
       and "return self.respond(200,{'on':bool(packing_combine_ai.enabled())})" in srv and "'off':True" in srv)
 
@@ -375,12 +375,12 @@ check('… Plan a trip never calls such a rate the cheapest; it is listed after 
 qr, qrcss = read('web/quote_records.js'), read('web/quote_records.css')
 check('New quote record: "Valid from – to" has a row of its own (it ran past the form), SST beside the quotation date',
       '.qr-app .qr-grid>.qr-validity{grid-column:1/-1;min-width:0}' in qrcss and qr.index('name="sstPercent"') < qr.index('class="qr-f qr-validity"')
-      and "const V='1C79',B=''" in read('web/request_view.js'))
+      and re.search(r"const V='1C(79|[89]\d)',B=''", read('web/request_view.js')))   # 1C83: or later
 
 dj = read('web/deliveries.js')
 check('Deliveries: under the DL no. the project no. (every project of a shared lorry), the date in its tooltip; "No project no." when there is none',
       '<small class="c-proj" title="Project ${esc(pj.join(\', \'))}' in dj and 'No project no.' in dj and "J?J.jobs.map(j=>j.project):[x.projectNo]" in dj
-      and "const V='1C79',B=''" in read('web/delivery_view.js') and 'delivery_view.js?v=1C79' in read('web/index.html'))
+      and re.search(r"const V='1C(79|[89]\d)',B=''", read('web/delivery_view.js')) and re.search(r'delivery_view\.js\?v=1C(79|[89]\d)', read('web/index.html')))   # 1C83: or later
 
 check('Combine: "Print for the packer" — one sheet: the steps in the plan and those to confirm, item line by item line, fill and weight after, boxes to tick, the containers',
       'data-pkc-print' in cb and 'function printSheet()' in cb and '&#9744; Done' in cb and '&#9744; Not possible — why:' in cb and "'to confirm'" in cb and 'Containers (estimate,' in cb)

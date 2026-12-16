@@ -69,7 +69,7 @@ check('Quotation: Ctrl S saves the open quotation (inside the page scope)', "doc
       and qj.index('1C61: Ctrl S') > qj.index('window.BMQuotationLibrary='))
 check('Quotation phone: counts in three columns, Status and Sort side by side', '#quoteKpis.bm-ribbon{grid-template-columns:repeat(3,minmax(0,1fr))!important}' in qc
       and '#quoteLibrary .library-tools{grid-template-columns:1fr 1fr!important}' in qc)
-check('fresh quotation files', bool(re.search(r'quotation_workbench\.js\?v=1C(6[4-9]|[7-9]\d)', read('web/quotation_workbench.html'))) and 'quotation_templates.css?v=1C61' in read('web/quotation_workbench.html'))   # 1C70: newer stamps
+check('fresh quotation files', bool(re.search(r'quotation_workbench\.js\?v=1C(6[4-9]|[7-9]\d)', read('web/quotation_workbench.html'))) and bool(re.search(r'quotation_templates\.css\?v=1C(6[1-9]|[7-9]\d)', read('web/quotation_workbench.html'))))   # 1C70: newer stamps
 
 # ── phone tidy across pages ───────────────────────────────────────────────────────────────────────────────────
 pb, pbc = read('web/bm_phone_bar.js'), read('web/bm_phone_bar.css')

@@ -229,6 +229,61 @@ def save(data, actor):
     return get(rec_id)
 
 
+MAX_HISTORY = 20
+
+
+def replace(rec_id, data, reason, actor):
+    """1C83 · the supplier sent a new quotation for this route: it replaces the record's rates. The record keeps its
+    number (QR-0007), its supplier and its route; the user says why (required); what it had before — the rates, the
+    validity, the reference, the file — is kept in its history, newest first, with who replaced it, when and why.
+    A withdrawn or expired record is usable again with the new rates; its reviews start again."""
+    if not isinstance(data, dict):
+        raise ValueError('Invalid quote record')
+    why = _clean(reason, 300)
+    if len(why) < 3:
+        raise ValueError('Write why this quotation is replaced — e.g. "new rates from 1 Jan"')
+    lines = _lines(data.get('lines'))
+    try:
+        sst = float(data.get('sstPercent') or 0)
+    except (TypeError, ValueError):
+        raise ValueError('SST must be a percentage')
+    if not 0 <= sst <= 30:
+        raise ValueError('SST must be between 0 and 30 %')
+    vf, vu = _date(data.get('validFrom')), _date(data.get('validUntil'))
+    if vf and vu and vf > vu:
+        raise ValueError('“Valid from” is after “valid until” — check the validity dates')
+    now, who = _now(), audit_actor.actor_name(actor)
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # one writer at a time
+        row = c.execute('SELECT payload FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone()
+        if not row:
+            raise KeyError('Quote record not found')
+        rec = json.loads(row[0])
+        named = _clean(data.get('supplier'), 160)
+        if named and _key(named) != _key(rec.get('supplier')) and not (_key(rec.get('supplier')) and (_key(rec.get('supplier')) in _key(named) or _key(named) in _key(rec.get('supplier')))):
+            raise ValueError(f'This quotation is from {named}, the record is {rec.get("supplier")}\'s — save it as a new quote record instead')
+        before = {k: rec.get(k) for k in ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'lines', 'notes', 'source')}
+        before.update({'replacedAt': now, 'replacedBy': who, 'replacedByUserId': (actor or {}).get('id'), 'reason': why,
+                       'wasState': state(rec)})
+        history = [h for h in (rec.get('history') or []) if isinstance(h, dict)]
+        rec['history'] = [before] + history[:MAX_HISTORY - 1]
+        rec.update({'quoteRef': _clean(data.get('quoteRef'), 60), 'quoteDate': _date(data.get('quoteDate')),
+                    'validFrom': vf, 'validUntil': vu, 'currency': (_clean(data.get('currency'), 3) or rec.get('currency') or 'MYR').upper(),
+                    'sstPercent': round(sst, 2), 'lines': lines, 'notes': _clean(data.get('notes'), 1000),
+                    'withdrawn': False, 'withdrawnAt': '', 'replacedAt': now, 'updatedBy': who})
+        src = data.get('source')
+        rec['source'] = {'sha': _clean(src.get('sha'), 64), 'name': _clean(src.get('name'), 200), 'ai': bool(src.get('ai'))} if isinstance(src, dict) and (src.get('sha') or src.get('name')) else None
+        if not rec['source']:
+            rec.pop('source')
+        rec.pop('reviews', None)   # new rates are reviewed again
+        for k in ('id', 'updatedAt', 'state'):
+            rec.pop(k, None)
+        c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), now, rec_id))
+        audit_actor.log_event(c, 'quote_record', rec_id, 'REPLACE', actor, detail={'recordNo': rec.get('recordNo'), 'reason': why})
+        c.commit()
+    return get(rec_id)
+
+
 def _changed(a, b):
     keys = ('supplier', 'origin', 'destination', 'lines', 'validFrom', 'validUntil', 'sstPercent', 'currency')
     return any(a.get(k) != b.get(k) for k in keys)

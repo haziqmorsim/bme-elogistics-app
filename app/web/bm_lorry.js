@@ -90,18 +90,28 @@ function fit(want,offer){
   return score<40?{score:0,why:why.filter(Boolean).join(', ')||'size not printed'}:{score,why:why.filter(Boolean).join(', ')};
 }
 /* money printed on a line, not counting the figures of the vehicle itself */
+// 1C83: the unit printed right after a price ("1950 Trip", "950 Day", "/ day") — a table's Per column
+const UNIT_AFTER=/^\s*(?:\/|per\b)?\s*(trips?|days?|hours?|hrs?|lots?|months?|tons?|tonnes?|loads?|lorry|truck|units?|sets?|ways?|ls)\b/i;
 function money(line){
-  const out=[];const re=/(RM|MYR|USD|US\$|SGD|S\$)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2}|\d{3,7})(?![\d.,]*\s*(?:ft\b|feet|foot|'|’|′|t\b|ton|tonne|mt\b|m\b|meter|metre|kg|cbm|m3|%|km\b|days?\b|hrs?\b|hours?\b|wheel|axle|pcs|units?\b|nos?\b))/gi;
+  const out=[];const re=/(RM|MYR|USD|US\$|SGD|S\$)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2}|\d{3,7})(?![\d.,]*\s*(?:ft\b|feet|foot|'|’|′|t\b|ton|tonne|mt\b|m\b|meter|metre|kg|cbm|m3|%|km\b|days\b|hrs\b|hours\b|wheel|axle|pcs|units?\b|nos?\b))/gi;
   let m;while((m=re.exec(line))){
     const v=num(m[2]);if(!(v>=20&&v<1e7))continue;
     const plain=!m[1]&&!/[.,]/.test(m[2]);
-    if(plain&&/^(19|20)\d{2}$/.test(m[2]))continue;                         // a year
-    if(plain&&/[A-Za-z]-?$/.test(line.slice(Math.max(0,m.index-2),m.index)))continue;   // part of a code (NPR400)
+    const at=m.index+m[0].length-m[2].length,after=line.slice(m.index+m[0].length);   // where the digits start; what follows
+    const unit=UNIT_AFTER.exec(after);
+    // a year (2026) — unless a unit follows it: "1950 Trip" is a rate (1C83)
+    if(plain&&/^(19|20)\d{2}$/.test(m[2])&&!(unit&&!/^\s*\//.test(after)))continue;
+    if(plain&&/[A-Za-z]-?$/.test(line.slice(Math.max(0,at-2),at)))continue;   // part of a code (NPR400) — the letter right before the digits
     if(plain&&/\d{3,}[-/]|[-/]\d{3,}/.test(line.slice(Math.max(0,m.index-6),m.index+m[0].length+6)))continue;   // a reference
-    out.push({value:v,marked:!!m[1]||/[.,]/.test(m[2]),at:m.index,currency:/US/i.test(m[1]||'')?'USD':/^S/i.test(m[1]||'')?'SGD':'MYR'});
+    out.push({value:v,marked:!!m[1]||/[.,]/.test(m[2]),at:m.index,end:m.index+m[0].length,unit:unit?unit[1].toLowerCase():'',currency:/US/i.test(m[1]||'')?'USD':/^S/i.test(m[1]||'')?'SGD':'MYR'});
   }
   return out;
 }
+/* the unit of a rate: the one printed right after it ("950 Day"), else what the line says (per day, daily …) */
+function unitAt(c,line){const u=c&&c.unit||'';
+  if(/^days?$/.test(u))return 'DAY';if(/^(hours?|hrs?)$/.test(u))return 'HOUR';if(/^months?$/.test(u))return 'MONTH';if(/^(tons?|tonnes?)$/.test(u))return 'TON';if(/^(lots?|ls)$/.test(u))return 'LOT';
+  if(/^(trips?|loads?|ways?)$/.test(u))return 'TRIP';if(/^(lorry|truck|units?|sets?)$/.test(u))return 'LORRY';
+  return unitOf(line)}
 const EXTRA_HEAD=/^\s*(?:\d+[.)]\s*)?(additional|addition|remarks?|pick\s*-?\s*up|note[s]?|terms?|conditions?|exclu\w*|optional|surcharge|other\s+charges?)\b/i;
 const QTY=/\b(\d{1,3})\s*(trips?|lorr(?:y|ies)|units?|loads?|nos?|days?|vehicles?|trucks?)\b/i;
 const unitOf=l=>/\b(per\s*day|\/\s*day|daily|a\s+day|per\s+shift)\b/i.test(l)?'DAY':/\b(per\s*(?:hour|hr)|\/\s*(?:hour|hr)|hourly)\b/i.test(l)?'HOUR':/\b(per\s*month|monthly)\b/i.test(l)?'MONTH':/\bper\s*(?:ton|tonne|mt)\b/i.test(l)?'TON':/\b(lump\s*sum)\b/i.test(l)?'LOT':/\bper\s*(lorry|truck|vehicle|unit)\b/i.test(l)?'LORRY':'TRIP';
@@ -126,7 +136,8 @@ function ratesFromText(text){
     const q=QTY.exec(line);const qty=q?Number(q[1]):1;
     let rate=cash[0].value;
     if(cash.length>=2){const a=cash[cash.length-2].value,b=cash[cash.length-1].value;rate=Math.abs(a*qty-b)<.01?a:(qty>1&&Math.abs(b/qty-a)<.01?a:cash[0].value)}
-    out.push({spec,label:spec.label,rate,qty,uom:unitOf(line),text:line.slice(0,220),extra:extra||EXTRA_WORDS.test(line),currency:cash[0].currency});
+    const rc=cash.find(c=>c.value===rate)||cash[0];
+    out.push({spec,label:spec.label,rate,qty,uom:unitAt(rc,line),text:line.slice(0,220),extra:extra||EXTRA_WORDS.test(line),currency:cash[0].currency});
   }
   const seen=new Set();return out.filter(o=>{const k=key(o.spec)+'|'+o.rate+'|'+o.uom+'|'+o.extra;if(seen.has(k))return false;seen.add(k);return true});
 }
