@@ -301,13 +301,16 @@ QUOTATION_NUMBER_PATTERN=re.compile(r'Q-\d{1,15}')
 
 def normalize_requested_number(value):
     """Accept J-7, Q-7, q 1234, 1234567 -> Q-1234567 (1C75: shown as J-1234567, kept as Q- — see job_numbers).
-    Any 1-15 digit length; no padding imposed."""
+    Any 1-15 digit length; no padding imposed. 1C85: J2612-01 (a job of the month) -> Q-261201."""
+    import job_numbers
     text=re.sub(r'\s+','',str(value or '')).upper()
     if not text:return ''
+    dated=job_numbers.stored(text)
+    if dated and job_numbers._dated(dated[2:]):return dated
     if text.isdigit():text='Q-'+text
     elif text[:1] in ('J','Q'):text='Q-'+text[1:].lstrip('-')
     if not QUOTATION_NUMBER_PATTERN.fullmatch(text) or int(text[2:])<1:
-        raise ValueError('The job number must be J- followed by 1 to 15 digits, e.g. J-1234 or J-1000000')
+        raise ValueError('The job number must be like J2612-01 (the year and month, and a count) or J- followed by 1 to 15 digits, e.g. J-1234')
     return text
 
 def _apply_requested_number(conn,doc,doc_id,current):
@@ -317,14 +320,15 @@ def _apply_requested_number(conn,doc,doc_id,current):
     rows=conn.execute("SELECT id,payload::jsonb->>'quotationNumber' FROM quotation_documents").fetchall()
     for other_id,num in rows:
         if str(other_id)!=doc_id and isinstance(num,str) and num.upper()==requested:
-            raise ValueError('J-'+requested[2:]+' is already used by another job')
+            import job_numbers
+            raise ValueError(str(job_numbers.display(requested))+' is already used by another job')
     return requested
 
 def _next_quotation_number(conn):
     _assign_missing_numbers(conn)
-    next_n=_smallest_available(_used_quotation_numbers(conn))
-    # Minimum two digits for legacy Q-01 / Q-02; no maximum digit width.
-    return f'Q-{next_n:02d}'
+    # 1C85: numbered by the month it is made — J2612-01, J2612-02 … (kept as Q-261201, see job_numbers)
+    import job_numbers
+    return job_numbers.next_stored(_used_quotation_numbers(conn))
 
 def validate(doc):
     if not isinstance(doc,dict):raise ValueError('Quotation must be an object')
@@ -401,10 +405,12 @@ def list_docs():
         SELECT q.id, q.created_at, q.updated_at,
                jsonb_build_object(
                  'quotationNumber', q.p->>'quotationNumber',
+                 'formerNumbers', q.p->'formerNumbers',
                  'meta', jsonb_build_object('project', q.p->'meta'->>'project',
                                             'destination', q.p->'meta'->>'destination',
                                             'origin', q.p->'meta'->>'origin',
                                             'customer', q.p->'meta'->>'customer',
+                                            'site', q.p->'meta'->>'site',
                                             'distanceKm', q.p->'meta'->>'distanceKm',
                                             'routeMode', q.p->'meta'->'route'->>'mode'),
                  'managementDecision', q.p->'managementDecision',
@@ -443,7 +449,7 @@ def list_docs():
                  " || coalesce((SELECT string_agg(id::text || '@' || coalesce(updated_at::text,'') || display_name, ',' ORDER BY id) FROM bm_users),''))")
     plain=lambda v:v if v is None or isinstance(v,(str,int,float)) else str(v)
     with _connect() as conn:
-        rows=snapshots.cached(conn,'quotation_library_1c52',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
+        rows=snapshots.cached(conn,'quotation_library_1c85',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
     # Old documents occasionally lack a Q-number. Backfill only when needed,
     # then read the summaries again, with the same single-statement query.
     if any(not re.fullmatch(r'Q-\d+', str((json.loads(r[3]).get('quotationNumber') or ''))) for r in rows):
@@ -457,11 +463,13 @@ def list_docs():
         # Respect user edits and legacy evidence, never mutate stored actor audit.
         out.append({'hasApprovalHistory':_has_final_history(d),
                     'quotationNumber':d.get('quotationNumber',''),
+                    'formerNumbers':d.get('formerNumbers') or [],   # 1C85: J-12 before it was numbered by the month
                     'selectedSupplierId':d.get('selectedSupplierId',''),
                     'id':doc_id,'project':meta.get('project',''),
                     'destination':meta.get('destination',''),
                     'origin':meta.get('origin',''),
                     'customer':meta.get('customer',''),
+                    'site':meta.get('site') or '',   # 1C84: the site apart from the customer
                     'distanceKm':_km(meta.get('distanceKm')),
                     'routeMode':meta.get('routeMode') or '',
                     'status':current_status(d),

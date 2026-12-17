@@ -598,3 +598,25 @@ html body .lq-app svg.lq-chart text{font-family:var(--sans,inherit)}
 @media (max-width:900px){.lq-app .lq-top h1{font-size:28px}}
 html:not([data-theme="dark"]) .lq-app .lq-primary{background:linear-gradient(180deg,#09856f,#077a66);color:#fff;box-shadow:0 8px 18px -12px rgba(7,122,102,.85),inset 0 1px 0 rgba(255,255,255,.2)}
 html:not([data-theme="dark"]) .lq-app .lq-primary:hover{background:linear-gradient(180deg,#088069,#06705d)}
+/* 1C85 · a haulier's new quotation replaces its old one: what changes, rate by rate, and why */
+#lqRep.lq-rmodal{position:fixed;inset:0;max-width:none;margin:0;z-index:2147482300;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,10,18,.6);backdrop-filter:blur(3px);color:var(--ink);font-size:14px}
+#lqRep .lq-rbox{width:min(860px,100%);max-height:calc(100vh - 40px);overflow:auto;box-sizing:border-box;padding:20px 22px;border-radius:18px;background:var(--panel);border:1px solid var(--line2);box-shadow:0 30px 60px -20px rgba(2,6,23,.6);display:grid;gap:10px}
+#lqRep h2{margin:0;font-size:19px}
+#lqRep .lq-muted{margin:0;color:var(--muted);font-size:13px}
+#lqRep .lq-rpick{display:flex;flex-wrap:wrap;gap:6px}
+#lqRep .lq-rwas{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+#lqRep .lq-rwas>div{padding:7px 10px;border-radius:10px;background:var(--panel2)}
+#lqRep .lq-rwas dt{font-size:11px;font-weight:700;color:var(--muted)}
+#lqRep .lq-rwas dd{margin:2px 0 0}
+#lqRep .lq-table td small{color:var(--muted)}
+#lqRep .lq-rwhy{display:grid;gap:4px;font-weight:700;font-size:13px}
+#lqRep .lq-rwhy em{color:var(--c-rose);font-style:normal}
+#lqRep .lq-rwhy textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);color:inherit;font:inherit;font-weight:500}
+#lqRep .lq-racts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#lqRep .lq-btn[disabled]{opacity:.5;cursor:not-allowed}
+.lq-app .lq-hist{margin:10px 0 0;padding:8px 12px;border:1px solid var(--line2);border-radius:12px;font-size:13px}
+.lq-app .lq-hist summary{cursor:pointer;font-weight:750}
+.lq-app .lq-hist ol{margin:8px 0 0;padding-left:18px;display:grid;gap:8px}
+.lq-app .lq-hch{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px}
+.lq-app .lq-hch small{color:var(--muted)}
+html[data-theme="dark"] #lqRep tr:nth-child(even){background-color:rgba(255,255,255,.025)!important}

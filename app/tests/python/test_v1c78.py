@@ -33,7 +33,7 @@ ja, jacss = read('web/job_analysis.js'), read('web/job_analysis.css')
 
 # ── menu, removed things ───────────────────────────────────────────────────
 check('Lorry Quotes sits with Shipping in the menu (an order of its own), not on top',
-      '#bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:19!important}' in nav and 'left_nav.css?v=1C78' in idx)
+      '#bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:1' in nav and re.search(r'left_nav\.css\?v=1C(7|8)\d', idx))   # 1C84: in the place of Request
 check('no "What stands out" list on Insights', 'What stands out' not in lq and 'insightNotes' not in lq)
 check('no "From packing list" button beside CBM in a job', "b.id='qxPlBtn'" not in wb and 'id="qxPlBtn"' not in wb)
 check('the packing page\'s "On this page" bar and its tabs stay in place (not sticky)',

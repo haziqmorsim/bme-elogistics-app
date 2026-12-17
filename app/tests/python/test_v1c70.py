@@ -86,7 +86,7 @@ check('worksheet toolbar: the Ex Rate box takes its own width, the buttons the r
 # ── Journey: the search reads routes and dates (asked in 1C69 for every page, Journey included) ─────────────────────
 idx = read('web/index.html')
 check('Journey loads the route / date search before its own script',
-      idx.index('bm_smart_search.js?v=1C7') < idx.index('const RECORDS=') and idx.index('bm_journey_search.js?v=1C7') < idx.index('const RECORDS='))   # 1C71: newer stamps
+      re.search(r'bm_smart_search\.js\?v=1C[78]', idx).start() < idx.index('const RECORDS=') and idx.index('bm_journey_search.js?v=1C7') < idx.index('const RECORDS='))   # 1C71: newer stamps
 check('… the fee records, the Data table and Insights use it (the shared filter), the old search for the words left',
       'BMJourneySearch.test(r,S.search,bmDetailSearch)' in idx and 'BMJourneySearch.words(S.search)' in idx)
 check('… Manage fees too', 'BMJourneySearch.test(r,q,mgText)' in idx)

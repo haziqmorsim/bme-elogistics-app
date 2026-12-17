@@ -80,8 +80,8 @@ def _blocks_for(blob, name):
     if low.endswith('.msg') or blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and not low.endswith('.xls'):
         import ole_files
         msg = ole_files.read_msg(blob)
-        out = [{'type': 'text', 'text': 'E-mail from %s <%s>\nSubject: %s\n\n%s' % (
-            msg.get('from', ''), msg.get('fromEmail', ''), msg.get('subject', ''), (msg.get('body') or '')[:30000])}]
+        out = [{'type': 'text', 'text': 'E-mail from %s <%s>\nSent: %s\nSubject: %s\n\n%s' % (
+            msg.get('from', ''), msg.get('fromEmail', ''), msg.get('sent', '') or 'not known', msg.get('subject', ''), (msg.get('body') or '')[:30000])}]
         for att in (msg.get('attachments') or [])[:6]:
             data = att.get('data') or b''
             if len(data) < 2000 and _image_type(data):
@@ -147,3 +147,289 @@ def read(blob, name=''):
     out['seconds'] = round(time.time() - started, 1)
     out['model'] = ai_agent.model()
     return {'reading': out}
+
+
+# ── 1C85: a supplier quotation read into a Quote record (Request › Quote Data › Quote records) ──────────────────────
+PROMPT_RECORD = """You are reading ONE supplier quotation sent to BoilerMech (a Malaysian boiler maker) by a forwarder, haulier or
+shipping company. If the file is an e-mail thread, read the LATEST quotation in it (a requote replaces the first quote;
+its rates may be in a table, in the text or in a picture). Return ONLY one JSON object, no other text:
+{"supplier": "company that quotes (not BoilerMech)", "quotationNo": str, "date": "YYYY-MM-DD" or "",
+ "validFrom": "YYYY-MM-DD" or "", "validUntil": "YYYY-MM-DD" or "", "validityNote": "validity as written, e.g. end of the month",
+ "validityDays": number or null,
+ "mode": "LCL"|"FCL"|"Land"|"Air"|"Conventional"|"Courier"|"Other", "direction": "Export"|"Import"|"Domestic",
+ "term": "e.g. Door to door, DAP, CIF Port Klang, FOT", "origin": "pick-up place or port", "destination": "delivery place or port",
+ "pol": "port of loading", "pod": "port of discharge", "project": "BoilerMech project / PO / ST number if written",
+ "consignee": "who receives it", "contact": "BoilerMech person addressed", "payment": "credit term",
+ "cargo": {"pkgs": str, "kg": number or null, "cbm": number or null, "text": "cargo description / dimensions"},
+ "sstPercent": number or null,
+ "quotedTotal": {"before": number or null, "sst": number or null, "total": number or null},
+ "lines": [{"section": "the heading the fee is under, e.g. Ocean freight, Destination charges - Miri, Import handling at Port Klang, Delivery, Incidental charges",
+            "description": str, "rate": number or null, "unit": "CBM"|"W/M"|"KG"|"TON"|"BL"|"SET"|"SHPT"|"TRIP"|"CONT"|"DAY"|"HOUR"|"LOT"|"UNIT"|"TXN"|"%",
+            "min": number or null, "currency": "MYR"|"USD"|..., "exRate": number or null, "sst": true|false,
+            "cond": ""|"if"|"cost"|"tba", "alt": true|false, "note": str,
+            "amount": number or null, "tax": number or null}],
+ "terms": "the terms and conditions in short"}
+Rules:
+- One line per charge, in printed order. Leave out totals rows, bank details and signatures.
+- "rate" is the price per unit BEFORE tax. If a printed amount includes SST, give the rate before tax and sst=true.
+- unit: "per m3 or MT whichever is higher", "per RT", "M3/MT", "per W/M" -> "W/M"; "per cbm" only -> "CBM"; "per shipment"/"shpt" -> "SHPT"; "per B/L" -> "BL".
+- "min": the minimum charge as an AMOUNT (e.g. "MIN 1 CBM" at RM 280 per CBM -> 280; "Minimum 200" -> 200).
+- "cond": "if" for charges only when incurred / if required / if applicable / optional; "cost" for at cost / as per receipt /
+  disbursement; "tba" for to be advised / TBA / price on request. A line with no price must have a cond.
+- "alt": true for an alternative that is NOT in the supplier's own total (e.g. tailgate truck when the total uses the normal
+  truck; "option 2" when the total takes option 1). The option the total uses is alt=false.
+- "sst": true when the quotation says SST is charged on that line (e.g. "SST 6% apply on item 3 & 4" -> only those);
+  freight lines are often without SST — follow the quotation; if it does not say, use true for local charges.
+- "amount": the line's own printed amount BEFORE tax when the quotation prints one (e.g. 2.03 RT x 54.00 = 109.62 -> 109.62);
+  "tax": the tax printed for that line (e.g. 6.58). null when not printed. A printed tax above 0 means sst=true, whatever
+  its tax code says (SST-NA with a tax of 183.31 is taxed).
+- A vehicle in the description or unit of a transport line ("1 TON", "3 ton lorry", "10 wheeler") is the lorry size,
+  charged per trip: unit "TRIP", not "TON".
+- A line marked "applicable if any …" whose amount IS added in the printed total is cond "" (it is charged).
+- "quotedTotal": the totals exactly as printed — "total" the final amount payable incl. tax (check it against the amount in
+  words when there is one), "before" the total before tax, "sst" the tax. Do not compute them.
+- Dates: "date" is the quotation date; when none is printed, the date the e-mail with the latest quotation was sent
+  ("Sent:" of that message). "validFrom" is when the rates start if stated (e.g. "valid on 1st Nov to 30th Nov" -> 1 Nov),
+  else the quotation date. "validUntil": the end date if stated ("valid till 30-11-2026", "Expiration Date: 23/11/2026",
+  "until end November 2026" -> 2026-11-30, "end of the month of the quotation date" -> the last day of that month).
+  "validityDays": when the validity is a period ("valid for 90 days", "validity 30 days", "2 weeks" -> 14, "1 month" -> 30),
+  else null. If several validities are written, take the one for the whole quotation (or the shortest). Never invent one:
+  no validity written -> validUntil "" and validityDays null, validityNote "not stated".
+- Copy figures exactly as printed; never guess. Unreadable -> null. Dates as YYYY-MM-DD (dd/mm/yyyy is day first)."""
+
+PROMPT_RECHECK = """Check your reading against the quotation once more. {why}
+Look again, line by line: the printed grand total (and the amount in words), each line's unit (per W/M, per CBM, per B/L,
+per shipment, per trip — a lorry size such as "1 TON" is per trip), each minimum charge, which lines carry SST (a printed
+tax amount means SST), lines marked if incurred / at cost / alternative, and lines you may have missed or read twice.
+Answer with the complete corrected JSON object only, in the same form."""
+
+
+def _ask(body, deadline):
+    import ai_agent
+    res = ai_agent._send(body, deadline)
+    text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
+    m = re.search(r'\{.*\}', text, re.S)
+    if not m:
+        raise ValueError('The AI could not read this quotation')
+    try:
+        r = json.loads(m.group(0))
+    except ValueError:
+        raise ValueError('The AI answer could not be read')
+    if not isinstance(r, dict) or not isinstance(r.get('lines'), list):
+        raise ValueError('The AI could not read the rates of this quotation')
+    return r, text
+
+
+def read_record(blob, name=''):
+    """{'record': {...}} — a quote record draft read by Claude from the supplier's file (nothing is stored).
+    1C85 (second round): what was read is checked against the supplier's own printed total — the printed line amounts and
+    taxes correct a unit, a minimum or an SST flag read wrong; when it still does not add up, Claude reads it once more,
+    told what does not add up, and the reading that adds up is kept. The validity period becomes an end date."""
+    if not enabled():
+        raise ValueError('The AI reading needs Claude (ANTHROPIC_API_KEY)')
+    if not blob or len(blob) > MAX_FILE:
+        raise ValueError('File must be under 12 MB for the AI reading')
+    import ai_agent
+    content = _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT_RECORD}]
+    body = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
+            'messages': [{'role': 'user', 'content': content}]}
+    started = time.time()
+    r, text = _ask(body, started + TIME_LIMIT)
+    rec = reconcile(record_from(r))
+    rounds = 1
+    if not rec.get('check', {}).get('ok') and time.time() - started < TIME_LIMIT * 0.55:
+        why = rec.get('check', {}).get('why') or 'The fees do not add up to the printed total.'
+        body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]},
+                            {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
+        try:
+            r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+            rec2 = reconcile(record_from(r2))
+            rounds = 2
+            if rec2.get('check', {}).get('ok') or abs(rec2.get('check', {}).get('diff') or 1e9) < abs(rec.get('check', {}).get('diff') or 1e9):
+                rec = rec2
+        except Exception:   # noqa: BLE001 — the first reading is kept
+            pass
+    return {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds}
+
+
+def record_from(r):
+    """The AI's (or any) reading → the fields of a quote record, bounded; the record is checked again when saved."""
+    import quote_records as Q
+
+    def num(v):
+        try:
+            return None if v in (None, '') else round(float(str(v).replace(',', '').replace('RM', '').strip()), 4)
+        except ValueError:
+            return None
+
+    def day(v):
+        v = str(v or '').strip()[:10]
+        return v if re.fullmatch(r'\d{4}-\d{2}-\d{2}', v) else ''
+    s = lambda v, n=200: re.sub(r'\s+', ' ', str(v or '')).strip()[:n]
+    lines = []
+    for x in (r.get('lines') or [])[:Q.MAX_LINES]:
+        if not isinstance(x, dict) or not s(x.get('description')):
+            continue
+        rate, cond = num(x.get('rate')), x.get('cond') if x.get('cond') in Q.COND else ''
+        if (rate is None or rate == 0) and not cond:
+            cond = 'tba'
+        cur = s(x.get('currency'), 3).upper() or 'MYR'
+        line = {'section': s(x.get('section'), 60), 'type': s(x.get('description')), 'rate': rate, 'uom': Q.unit(x.get('unit')),
+                'min': num(x.get('min')), 'currency': cur, 'fx': num(x.get('exRate')) if cur != 'MYR' else None,
+                'sst': bool(x.get('sst')), 'cond': cond, 'alt': bool(x.get('alt')), 'note': s(x.get('note')),
+                '_amount': num(x.get('amount')), '_tax': num(x.get('tax'))}
+        lines.append({k: v for k, v in line.items() if v not in (None, '', False) or k in ('type', 'rate', 'uom')})
+    cg = r.get('cargo') if isinstance(r.get('cargo'), dict) else {}
+    qt = r.get('quotedTotal') if isinstance(r.get('quotedTotal'), dict) else {}
+    out = {'supplier': s(r.get('supplier'), 160), 'quoteRef': s(r.get('quotationNo'), 60), 'quoteDate': day(r.get('date')),
+           'validFrom': day(r.get('validFrom')), 'validUntil': day(r.get('validUntil')), 'validityNote': s(r.get('validityNote'), 160),
+           'mode': r.get('mode') if r.get('mode') in Q.MODES else '', 'direction': r.get('direction') if r.get('direction') in Q.DIRECTIONS else '',
+           'term': s(r.get('term'), 40), 'origin': s(r.get('origin'), 200), 'destination': s(r.get('destination'), 200),
+           'pol': s(r.get('pol'), 80), 'pod': s(r.get('pod'), 80), 'project': s(r.get('project'), 60).upper(), 'consignee': s(r.get('consignee'), 160),
+           'contact': s(r.get('contact'), 120), 'payment': s(r.get('payment'), 60), 'terms': str(r.get('terms') or '').strip()[:3000],
+           'sstPercent': num(r.get('sstPercent')),
+           'cargo': {k: v for k, v in (('pkgs', s(cg.get('pkgs'), 40)), ('kg', num(cg.get('kg'))), ('cbm', num(cg.get('cbm'))), ('text', s(cg.get('text')))) if v not in (None, '')},
+           'quotedTotal': {k: num(qt.get(k)) for k in ('before', 'sst', 'total') if num(qt.get(k)) is not None},
+           'lines': lines}
+    validity(out, num(r.get('validityDays')))
+    return out
+
+
+def _end_of_month(d):
+    import datetime
+    n = (d.replace(day=28) + datetime.timedelta(days=4))
+    return n - datetime.timedelta(days=n.day)
+
+
+def validity(rec, days=None, set_from=True):
+    """1C85 · the validity as dates: it starts when stated, else on the quotation date; it ends on the date written, else
+    the period written is counted from the start ("90 days", "2 weeks", "1 month", "end of the month"). Nothing written
+    stays open (never guessed)."""
+    import datetime
+    note = str(rec.get('validityNote') or '').lower()
+    q = rec.get('quoteDate') or ''
+    if not rec.get('validFrom') and q and set_from:
+        rec['validFrom'] = q
+    start = rec.get('validFrom') or q
+    if rec.get('validUntil') or not start:
+        if rec.get('validUntil') and rec.get('validFrom') and rec['validFrom'] > rec['validUntil']:
+            rec['validFrom'] = q if q and q <= rec['validUntil'] else ''
+        return rec
+    d0 = datetime.date.fromisoformat(start)
+    if not days:
+        m = re.search(r'(\d{1,3})\s*(working\s+)?(day|week|month)s?\b', note)
+        if m and not re.search(r'(booking|notice|before|eta|storage|free)', note[max(0, m.start() - 30):m.end() + 20]):
+            n = int(m.group(1))
+            days = n * 7 if m.group(3) == 'week' else n * 30 if m.group(3) == 'month' else n
+    if days and 0 < days <= 730:
+        rec['validUntil'] = (d0 + datetime.timedelta(days=int(days))).isoformat()
+        rec['validityCounted'] = f'{int(days)} days from {start}'
+    elif re.search(r'end\s+of\s+(the\s+)?month|month[- ]end', note):
+        rec['validUntil'] = _end_of_month(d0).isoformat()
+        rec['validityCounted'] = 'end of the month of ' + start
+    return rec
+
+
+def _matches(a, b):
+    return a is not None and b is not None and abs(a - b) <= max(1.0, abs(b) * 0.005)
+
+
+def reconcile(rec):
+    """1C85 · what was read, checked against the supplier's own printed total. A printed line amount and tax correct a
+    unit ("1 TON" was the lorry, per trip), an SST flag, and the quantity the supplier priced (their total for 3 W/M);
+    then the usual misreadings are tried — a minimum of one unit not read, SST read where none is charged, a charge
+    marked "if incurred" that the total does include — and the first that adds up to their total is kept.
+    rec['check'] = {ok, mine, theirs, diff, why, fixed: [what was corrected]}."""
+    import copy
+    import quote_changes as QC
+    rec = copy.deepcopy(rec)
+    lines = rec.get('lines') or []
+    cargo = dict(rec.get('cargo') or {})
+    qt = rec.get('quotedTotal') or {}
+    fixed = []
+    TRANSPORT = re.compile(r'transport|haulage|lorry|truck|trucking|delivery', re.I)
+    used = []
+    for l in lines:
+        a, t = l.pop('_amount', None), l.pop('_tax', None)
+        if t is not None and a:
+            if t > 0 and not l.get('sst'):
+                l['sst'] = True
+                fixed.append(f"{l['type']}: SST (a tax is printed on it)")
+            elif t == 0 and l.get('sst'):
+                l['sst'] = False
+        r, fx = l.get('rate'), (l.get('fx') if (l.get('currency') or 'MYR') != 'MYR' else 1)
+        if a and r and r > 0 and fx:
+            q = a / (r * fx)
+            u = str(l.get('uom') or '').upper()
+            if u in ('TON', 'KG', 'CBM', 'W/M') and abs(q - 1) < 0.005 and abs(QC._qty(l, {'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')}) - 1) > 0.02 \
+                    and TRANSPORT.search(l.get('type') or ''):
+                l['uom'] = 'TRIP'
+                fixed.append(f"{l['type']}: per trip (the printed amount is one trip)")
+            elif u in ('CBM', 'W/M') and not (l.get('min') and abs(a - l['min'] * fx) < 0.01):
+                used.append(round(q, 3))
+    # the quantity the supplier priced the cargo at, when every per-CBM / W/M line says the same
+    if used and max(used) - min(used) < 0.01:
+        q = used[0]
+        have = max(cargo.get('cbm') or 0, (cargo.get('kg') or 0) / 1000)
+        if q > 0 and abs(q - have) > 0.01:
+            cargo['cbm'] = q
+            if (cargo.get('kg') or 0) / 1000 > q:
+                cargo.pop('kg', None)
+            fixed.append(f'their total is for {q:g} W/M')
+            rec['cargo'] = cargo
+    theirs = qt.get('total') if qt.get('total') is not None else qt.get('before')
+    with_tax = qt.get('total') is not None
+
+    def total(r):
+        e = QC.estimate(r, r.get('cargo') or {})
+        return e['total'] if with_tax else e['fees']
+
+    def v_min(r):
+        c = r.get('cargo') or {}
+        for l in r['lines']:
+            if not l.get('min') and str(l.get('uom')).upper() in ('CBM', 'W/M', 'TON', 'KG') and (l.get('rate') or 0) > 0 \
+                    and QC._qty(l, {'cbm': c.get('cbm'), 'kg': c.get('kg')}) < 1:
+                l['min'] = l['rate'] * (l.get('fx') or 1 if (l.get('currency') or 'MYR') != 'MYR' else 1)
+        return 'a minimum of one unit'
+
+    def v_nosst(r):
+        for l in r['lines']:
+            l['sst'] = False
+        return 'no SST on these fees'
+
+    def v_counted(r):
+        for l in r['lines']:
+            if l.get('cond') == 'if' and (l.get('rate') or 0) > 0:
+                l['cond'] = ''
+        return 'the charges marked "if" are in their total'
+    tries = [(), (v_min,), (v_nosst,), (v_min, v_nosst), (v_counted,), (v_min, v_counted), (v_nosst, v_counted), (v_min, v_nosst, v_counted)]
+    best = None
+    if theirs is not None and lines:
+        for t in tries:
+            r = copy.deepcopy(rec)
+            r['lines'] = copy.deepcopy(lines)
+            what = [f(r) for f in t]
+            if t == (v_nosst,) and (qt.get('sst') or 0) > 0:
+                continue
+            mine = total(r)
+            if _matches(mine, theirs):
+                best = (r, what, mine)
+                break
+            if best is None:
+                best = (None, None, mine)
+    if best and best[0] is not None:
+        out, what, mine = best
+        out['check'] = {'ok': True, 'mine': mine, 'theirs': theirs, 'diff': round(mine - theirs, 2), 'fixed': fixed + what}
+        return out
+    rec['lines'] = lines
+    mine = total(rec) if lines else 0
+    why = ''
+    if theirs is not None:
+        e = QC.estimate(rec, rec.get('cargo') or {})
+        why = (f"The fees you read come to RM {e['fees']:,.2f} before tax and RM {e['total']:,.2f} with SST, but the printed "
+               f"{'total' if with_tax else 'total before tax'} you read is RM {theirs:,.2f}.")
+    else:
+        why = 'No printed total was read — find the final total of the quotation.'
+    rec['check'] = {'ok': theirs is None and bool(lines), 'mine': mine, 'theirs': theirs,
+                    'diff': round(mine - theirs, 2) if theirs is not None else None, 'why': why, 'fixed': fixed}
+    return rec

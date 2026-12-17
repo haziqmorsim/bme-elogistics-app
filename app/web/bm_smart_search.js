@@ -88,7 +88,7 @@ const MS=[[/\bbulan\s+(?:lepas|lalu|sudah)\b/gi,' last month '],[/\bbulan\s+ini\
 function prep(text,opt){let t=' '+String(text||'')+' ';
   if(/[\u3400-\u9fff]/.test(t))for(const [rx,to] of ZH)t=t.replace(rx,to);
   for(const [rx,to] of MS)t=t.replace(rx,to);
-  t=t.replace(/(^|[\s(])q(?:\s?-\s?(\d{1,15})|(\d{2,15}))(?=[\s),.]|$)/gi,(m,a,x,y)=>a+'J-'+(x||y));   // 1C75: a job number typed the old way (Q-12, Q12) is J-12 — Q1…Q4 stay quarters
+  t=t.replace(/(^|[\s(])q(?:\s?-\s?(\d{1,15})|(\d{2,15}))(?=[\s),.]|$)/gi,(m,a,x,y)=>y&&(y.length>=6||(y.length>=4&&+y.slice(0,2)>=20&&+y.slice(2,4)>=1&&+y.slice(2,4)<=12))?m:a+'J-'+(x||y));   // 1C75: a job number typed the old way (Q-12, Q12) is J-12 — Q1…Q4 stay quarters; 1C85: Q2612 (a month) is a quote record of that month
   t=t.replace(/[“”"«»]/g,' ').replace(FILLER_RX,' ').replace(/\bwaiting\s+for\s+(?:the\s+)?invoices?\b|\bno\s+invoice\s+yet\b/gi,' waitingforinvoice ');
   const kinds=[];const own=opt&&opt.own||'quotation';
   for(const [k,rx] of Object.entries(KINDS)){rx.lastIndex=0;if(own!=='all'&&k!==own)continue;if(rx.test(t)){kinds.push(k);rx.lastIndex=0;t=t.replace(rx,' ')}}

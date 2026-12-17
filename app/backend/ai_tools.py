@@ -462,7 +462,7 @@ def get_quotation(ctx, a):
     k = _key(job_numbers.stored(want) or want)   # 1C75: J-12 (or the old Q-12) is the job kept as Q-12
     doc = None
     for d in ctx.quotations():
-        if str(d.get('id')) == want.replace('quote:', '') or (k and _key(d.get('quotationNumber')) == k):
+        if str(d.get('id')) == want.replace('quote:', '') or (k and (_key(d.get('quotationNumber')) == k or any(_key(x) == k for x in d.get('formerNumbers') or []))):   # 1C85: J-12 before
             doc = d
             break
     if doc is None:
@@ -482,11 +482,12 @@ def get_quotation(ctx, a):
                 cells.append({'supplier': _s(s.get('name'), 40), 'rate': _s(b.get('rate'), 20), 'qty': _s(b.get('qty'), 10), 'uom': _s(b.get('uom'), 12),
                               **({'fx': _s(b.get('fx'), 8)} if str(b.get('fx') or '1') not in ('1', '') else {}),
                               'amountRM': round(amt, 2) if amt is not None else None,
-                              **({'quotedQty': _s(b.get('quotedQty'), 10)} if b.get('quotedQty') is not None else {})})
+                              **({'quotedQty': _s(b.get('quotedQty'), 10)} if b.get('quotedQty') is not None else {}),
+                              **({'quotedUom': _s(b.get('quotedUom'), 12)} if b.get('quotedUom') is not None else {})})
             rows.append({'section': _s(sec.get('name'), 50), 'fee': _s(r.get('name'), 80), 'bids': cells})
     hist = [{'at': _s(h.get('at'), 25), 'by': _s(h.get('by') or h.get('actor'), 40), 'status': _s(h.get('status') or h.get('action'), 30),
              'note': _s(h.get('note') or h.get('comment'), 120)} for h in (doc.get('decisionHistory') or [])[-6:]]
-    return {**_quote_brief(doc), 'meta': {k: _s(meta.get(k), 80) for k in ('project', 'customer', 'origin', 'destination', 'term', 'cbm', 'weight', 'cargo', 'requestedBy', 'preparedBy', 'notes') if meta.get(k)},
+    return {**_quote_brief(doc), 'meta': {k: _s(meta.get(k), 80) for k in ('project', 'customer', 'site', 'origin', 'destination', 'term', 'cbm', 'weight', 'cargo', 'requestedBy', 'preparedBy', 'notes') if meta.get(k)},
             'supplierTotals': _supplier_totals(doc), 'fees': rows[:80], 'decisionHistory': hist}
 
 

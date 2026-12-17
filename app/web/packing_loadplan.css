@@ -58,6 +58,7 @@
 .pk-app .lp-rule{font:600 10.5px/1 var(--sans);font-style:normal;padding:3px 6px;border-radius:99px;flex:none;margin-left:auto}
 .pk-app .lp-rule.alone{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
 .pk-app .lp-rule.top{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+.pk-app .lp-rule.like{background:color-mix(in srgb,var(--accent,#0f766e) 14%,transparent);color:var(--accent,#0f766e)}
 /* bars: floor · length · weight · axle */
 .pk-app .lp-m{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:8px;align-items:center}
 .pk-app .lp-m small{font:500 11px/1 var(--mono);color:var(--muted);white-space:nowrap}

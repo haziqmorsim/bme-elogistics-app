@@ -41,7 +41,7 @@ check('no "quotation" left for our own document on the page (a supplier\'s quota
 check('menu, top bar, phone bar, Search (Ctrl K) and Export say Jobs',
       "quotation:'Jobs'" in read('web/left_nav.js') and "quotation:'Jobs'" in read('web/bm_v136_motion.js') and "label:'Jobs'" in read('web/bm_find.js')
       and "title:'Create job'" in read('web/bm_find.js') and "['↓ Export jobs'" in read('web/bm_export_switch.js')
-      and 'hint:\'Jobs, invoice checks and trip requests\'' in read('web/bm_phone_bar.js') and '<span class="bm-nav-text">Jobs</span>' in read('web/index.html'))
+      and ('hint:\'Jobs, invoice checks and trip requests\'' in read('web/bm_phone_bar.js') or 'hint:\'Jobs, invoice checks and the suppliers’ rates\'' in read('web/bm_phone_bar.js')) and '<span class="bm-nav-text">Jobs</span>' in read('web/index.html'))
 tr, wo = read('web/trip_requests.js'), read('web/workorders.js')
 check('Request and Work orders point to jobs', "'Waiting for a job'" in tr and "stageName=s=>s==='Quotation'?'Job':s" in tr and '<span>Create job${' in tr
       and '>From approved job<' in wo and 'Not made from a job' in wo and 'aria-label="Search jobs"' in wo)

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" data-bm-skin="atlas"><head>
-<script src="bm_big_upload.js?v=1C57"></script><script src="bm_fast_compare.js?v=1C17"></script><script src="bm_smart_search.js?v=1C75"></script><script src="bm_journey_search.js?v=1C71"></script><style id="bm-v84-boot-css">
+<script src="bm_big_upload.js?v=1C57"></script><script src="bm_fast_compare.js?v=1C17"></script><script src="bm_smart_search.js?v=1C85"></script><script src="bm_journey_search.js?v=1C71"></script><style id="bm-v84-boot-css">
 html{background:#102637}
 body.bm-boot-pending{background:#102637!important;min-height:100vh}
 body.bm-boot-pending > :not(#bmStartupOverlay){visibility:hidden!important}
@@ -412,7 +412,7 @@ html[data-theme="dark"] #manageView .bm-fee-ledger-head h2{color:#f0fbff!importa
 @media(max-width:640px){#manageView #taxonomyPanel{padding:21px 16px}#manageView .taxonomy-catalog{grid-template-columns:1fr}#manageView .taxonomy-toolbar{grid-template-columns:1fr 1fr}#manageView .taxonomy-toolbar button{min-width:0;font-size:11px}#manageView .bm-fee-ledger-head{gap:14px;flex-wrap:wrap}}
 
 </style>
-<link rel="stylesheet" href="left_nav.css?v=1C78"><style id="bm-insights-contrast-fix">
+<link rel="stylesheet" href="left_nav.css?v=1C84"><style id="bm-insights-contrast-fix">
 /* Insights: prevent bright hover stripes in dark mode, without affecting chart click events. */
 html[data-theme="dark"] #stageChart .chart-row:hover,
 html[data-theme="dark"] #stageChart .chart-row:focus-visible,
@@ -1558,7 +1558,7 @@ render();
 html[data-theme="light"] #insightsView .bm-focused-chart{background:#fff;color:#173c51;border-color:#cfdee7}
 @media(max-width:1050px){#insightsView .bm-focused-charts{grid-template-columns:1fr}}
 @media(max-width:650px){#insightsView .bm-stage-graph-row{grid-template-columns:95px 1fr 100px;gap:7px;font-size:10px}#insightsView .bm-stage-graph-row strong{font-size:10px}}
-</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C73"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C83"></script><script src="request_view.js?v=1C83"></script><script src="workorder_view.js?v=1C79"></script><script src="delivery_view.js?v=1C83"></script><script src="lorry_view.js?v=1C83"></script><script src="bm_export_switch.js?v=1C69"></script><link rel="stylesheet" href="bm_buddy.css?v=1C63&amp;b=12"><script src="bm_buddy.js?v=1C75&amp;b=12"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
+</style><link rel="stylesheet" href="insights_bundle.css?v=1C17"><script src="unit_quantity.js?v=1C17"></script><script src="master_list.js?v=1C73"></script><script src="journey_expand.js?v=1C17"></script><script src="supplier_workflow.js?v=1C17"></script><script src="packing_view.js?v=1C83"></script><script src="request_view.js?v=1C85"></script><script src="workorder_view.js?v=1C79"></script><script src="delivery_view.js?v=1C83"></script><script src="lorry_view.js?v=1C85"></script><script src="bm_export_switch.js?v=1C69"></script><link rel="stylesheet" href="bm_buddy.css?v=1C63&amp;b=12"><script src="bm_buddy.js?v=1C75&amp;b=12"></script><script src="supplier_form_embedded.js?v=1C17"></script><script src="form_editor.js?v=1C17"></script><style id="iw-review-ui-refinement">
 /* Invoice Review Step 03: designed for light and dark themes without changing OCR functionality. */
 #invoiceView .iw-review{padding:clamp(20px,2.6vw,32px)!important;border-radius:19px!important;overflow:hidden}
 #invoiceView .iw-review-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:22px!important;padding:0 0 22px!important;border-bottom:1px solid #dce8ee!important;background:transparent!important}
@@ -1862,7 +1862,7 @@ html:not([data-theme="dark"]) #drawer .bm-source-pdf-meta span{color:#668395;}
 html:not([data-theme="dark"]) #drawer .bm-source-pdf-meta strong{color:#224458;}
 @media(max-width:500px){#drawer .bm-source-grid{grid-template-columns:1fr 1fr}#drawer .bm-source-section{padding:12px!important}#drawer .bm-source-pdf-meta{grid-template-columns:1fr}}
 
-</style><link rel="stylesheet" href="operations_bundle.css?v=1C17"><script defer src="p1_assurance.js?v=1C42"></script><script src="left_nav.js?v=1C77&amp;b=12"></script><script id="bm-anchor-analytics-js">(function(){'use strict';
+</style><link rel="stylesheet" href="operations_bundle.css?v=1C17"><script defer src="p1_assurance.js?v=1C42"></script><script src="left_nav.js?v=1C85&amp;b=12"></script><script id="bm-anchor-analytics-js">(function(){'use strict';
 const $=id=>document.getElementById(id),safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const root=$('bmAnchorInsights');if(!root||typeof RECORDS==='undefined'||typeof matches!=='function')return;
 const priced=r=>typeof r.netRM==='number'&&Number.isFinite(r.netRM)&&r.netRM>=0&&(!r.excludeOperationalCost||r.isExcelSource)&&!r.statutoryNotOperational;
@@ -2353,9 +2353,9 @@ setTimeout(refresh,1500);setInterval(()=>{if(!document.hidden&&(!window.BMLastUs
 <!-- V164A: 3D journey flow, insights heat map, cinematic intro, new design layer -->
 <link rel="stylesheet" href="journey_flow3d.css?v=1C80"><link rel="stylesheet" href="insights_map3d.css?v=1C49">
 <script src="bm3d.js?v=1C82"></script><script src="bm3d_world.js?v=1C50"></script><script src="bm3d_cine.js?v=1C75"></script><script src="bm3d_diorama.js?v=1C82"></script><script src="journey_guide_data.js?v=1C17"></script>
-<script src="journey_flow3d.js?v=1C80"></script><script src="bm_geo.js?v=1C41"></script><link rel="stylesheet" href="bm_notify.css?v=1C63&amp;b=12"><script src="bm_notify.js?v=1C77" defer></script><script src="bm_notify_sent.js?v=1C17" defer></script><script src="bm_terrain.js?v=1C17"></script><script src="insights_map3d.js?v=1C75"></script>
+<script src="journey_flow3d.js?v=1C80"></script><script src="bm_geo.js?v=1C41"></script><link rel="stylesheet" href="bm_notify.css?v=1C63&amp;b=12"><script src="bm_notify.js?v=1C85" defer></script><script src="bm_notify_sent.js?v=1C17" defer></script><script src="bm_terrain.js?v=1C17"></script><script src="insights_map3d.js?v=1C75"></script>
 <link rel="stylesheet" href="bm_v164_design.css?v=1C17"><link rel="stylesheet" href="bm_v1c_design.css?v=1C80"><script src="bm_v164_design.js?v=1C54"></script>
-<script src="bm_ocr_status.js?v=1C42"></script><script src="bm_filters_1c51.js?v=1C71"></script><script src="bm_review.js?v=1C66"></script><link rel="stylesheet" href="bm_mobile.css?v=1C59"><link rel="stylesheet" href="bm_nav_1c50.css?v=1C63&amp;b=12"><link rel="stylesheet" href="bm_phone_bar.css?v=1C61"><script defer src="bm_phone_bar.js?v=1C77"></script><link rel="stylesheet" href="bm_find.css?v=1C71"><script defer src="bm_find.js?v=1C77"></script>
+<script src="bm_ocr_status.js?v=1C42"></script><script src="bm_filters_1c51.js?v=1C71"></script><script src="bm_review.js?v=1C66"></script><link rel="stylesheet" href="bm_mobile.css?v=1C59"><link rel="stylesheet" href="bm_nav_1c50.css?v=1C63&amp;b=12"><link rel="stylesheet" href="bm_phone_bar.css?v=1C61"><script defer src="bm_phone_bar.js?v=1C85"></script><link rel="stylesheet" href="bm_find.css?v=1C71"><script defer src="bm_find.js?v=1C85"></script>
 <script id="bm-1c49-view-guard">(()=>{
 'use strict';
 // 1C49 · the last word on which page shows. Some older page switches answer for their own page and stop, so a page

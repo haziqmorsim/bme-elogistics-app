@@ -46,7 +46,7 @@ check('the prices can be typed in Analysis too (Edit prices: the same change as 
 check('"Open J-…" carries the job, the fee row and the supplier of the price (Q<job>:<fee>:<supplier>)',
       "out.push({href:'index.html#open=quotation:'+m[1]+(m[2]?'&fee='+m[2]:'')+(m[2]&&m[3]?'&sup='+m[3]:'')" in ja)
 check('… the hub hands them to the job page (only these two words, ids only)',
-      "/^#open=(verification|quotation):([a-f0-9-]{36})((?:&(?:fee|sup)=[A-Za-z0-9_-]{1,64}){0,2})$/i" in notify
+      any(f"/^#open=({k}):([a-f0-9-]{{36}})((?:&(?:fee|sup)=[A-Za-z0-9_-]{{1,64}}){{0,2}})$/i" in notify for k in ('verification|quotation', 'verification|quotation|quote'))   # 1C85: + quote
       and "f.src=base+'#quote='+ref+(/^(?:&(?:fee|sup)=[A-Za-z0-9_-]{1,64}){1,2}$/.test(at||'')?at:'')" in notify)
 check('… the job opens at that fee: scrolled to the middle, the row lit, the supplier\'s rate ringed until a click',
       'const QUOTE_HASH=/^#quote=([a-f0-9-]{36})(?:&fee=([A-Za-z0-9_-]{1,64}))?(?:&sup=([A-Za-z0-9_-]{1,64}))?$/i;' in wb
@@ -75,12 +75,12 @@ check('… the API: same access as the Packing List (/api/quotation-…), 8 MB, 
 # ── Shipping › Lorry Quotes ──────────────────────────────────────────────────────────────────────────────────────
 lv, lq, lqcss, nav = read('web/lorry_view.js'), read('web/lorry_quotes.js'), read('web/lorry_quotes.css'), read('web/left_nav.js')
 check('Lorry Quotes in the menu: Shipping › Work Orders, Packing List, Deliveries, Lorry Quotes (computer, phone, Ctrl K)',
-      "wo:['workorder','packing','delivery','lorry']" in nav and "lorry:'Lorry Quotes'" in nav and "lorry:'quotation'" in nav
-      and "views:['workorder','packing','delivery','lorry']" in read('web/bm_phone_bar.js')
+      ("wo:['workorder','packing','delivery','lorry']" in nav or "quote:['quotation','verification','lorry','request']" in nav) and ("lorry:'Lorry Quotes'" in nav or "lorry:'Quote Data'" in nav) and "lorry:'quotation'" in nav
+      and ("views:['workorder','packing','delivery','lorry']" in read('web/bm_phone_bar.js') or "views:['quotation','verification','lorry']" in read('web/bm_phone_bar.js'))   # 1C84: under Procurement
       and "{k:'lorry',label:'Lorry quotes',url:'/api/quotation-lorry-quotes'" in read('web/bm_find.js') and "id:'new-lorry'" in read('web/bm_find.js'))
 check('… the page loads with the hub (lorry_view.js) and its files the first time it is opened',
-      re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and "'lorry_quotes.js?v='+V" in lv and "window.BMLorryView={show,hide,go};" in lv
-      and 'left_nav.js?v=1C77' in idx and 'bm_phone_bar.js?v=1C77' in idx and 'bm_find.js?v=1C77' in idx)
+      re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and "'lorry_quotes.js?v='+V" in lv and re.search(r"window\.BMLorryView=\{show,hide,go(,open)?\};", lv)
+      and re.search(r'left_nav\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_phone_bar\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_find\.js\?v=1C(7[7-9]|8\d)', idx))
 check('… another page opened by code: this one steps aside', "/\\bbm-(quotation|packing|request|workorder|delivery)-active\\b/" in lv)
 check('Compare: a card a lorry (written any way: 10T lorry · 10 ton lorry · 10T 24ft), per trip and per day apart, the suppliers as bars',
       "const k=o.rk+'#'+o.vk+'#'+o.per;" in lq and 'class="lq-o-bar"' in lq and 'L.parse(raw)' in lq)

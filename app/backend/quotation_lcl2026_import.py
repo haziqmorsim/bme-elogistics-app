@@ -138,8 +138,11 @@ def create_docs(conn, docs, who, source_file):
         doc = copy.deepcopy(src)
         if conn.execute('SELECT 1 FROM quotation_documents WHERE id=?', (doc['id'],)).fetchone():
             continue
-        n = board._smallest_available(used); used.add(n)
-        doc['quotationNumber'] = f'Q-{n:02d}'
+        # 1C85: numbered by the month of its quotation, like every job (J2610-01, kept as Q-261001)
+        import job_numbers, job_renumber
+        d = job_renumber._day((doc.get('meta') or {}).get('date'))
+        doc['quotationNumber'] = job_numbers.next_stored(used, d if job_renumber._ok_day(d) else None)
+        used.add(int(doc['quotationNumber'][2:]))
         doc.update({'createdBy': name, 'createdByUserId': who['id'], 'createdAt': now,
                     'updatedBy': name, 'updatedByUserId': who['id'], 'updatedAt': now,
                     'managementDecision': {'status': 'Preparing'}, 'decisionHistory': [],

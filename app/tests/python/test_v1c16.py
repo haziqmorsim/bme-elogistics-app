@@ -53,7 +53,7 @@ check('AI Verification shows the notification after each step', vj.count('BMNoti
 check('Quotation shows it, and drafts an Outlook e-mail only when the server could not tell anyone', 'BMNotifySent(result.notified)' in qj and '&&!told)' in qj)
 check('an e-mail link survives the sign-in page', "#open=" in read('web/login.html') and "#open=" in read('web/auth_bootstrap.js'))
 nj = read('web/bm_notify.js')
-check('the bell opens the invoice review or the quotation', "'#review='+ref" in nj and "'#quote='+ref" in nj and '#open=(verification|quotation)' in nj)
+check('the bell opens the invoice review or the quotation', "'#review='+ref" in nj and "'#quote='+ref" in nj and ('#open=(verification|quotation)' in nj or '#open=(verification|quotation|quote)' in nj))   # 1C85: + a quote record
 check('admin page has the e-mail settings', 'id="mailPanel"' in read('web/admin.html') and re.search(r'admin_mail\.js\?v=1C(1[6-9]|2\d)', read('web/admin.html')))
 check('.env.mail is never committed', '.env*' in read('../.gitignore'))
 

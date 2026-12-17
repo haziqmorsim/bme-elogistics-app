@@ -213,7 +213,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         far = QR.save({'supplier': 'Example Far Away', 'origin': f'Elsewhere {tag}', 'destination': TO, 'originGeo': {'lat': 1.60, 'lon': 103.90, 'name': f'Elsewhere {tag}'},
                        'destinationGeo': G_TO, 'lines': [{'type': '20T 40ft', 'rate': 10}, {'type': '10T 24ft', 'rate': 10}]}, user)
         made['records'] += [a['id'], b['id'], c['id'], far['id']]
-        check('quote records are numbered and valid', re.fullmatch(r'QR-\d{4}', a['recordNo']) and a['state'] == 'Valid' and a['origin'] == FROM and a['originGeo']['area'] == 'Example State')
+        check('quote records are numbered and valid', re.fullmatch(r'QR-\d{4}|QR?\d{4}(\d{2})?-\d{2,3}', a['recordNo']) and a['state'] == 'Valid' and a['origin'] == FROM and a['originGeo']['area'] == 'Example State')   # 1C85: Q2612-01 (by the month)
         check('rates with thousands separators are read', a['lines'][0]['rate'] == 1000.0 and a['lines'][0]['uom'] == 'TRIP')
         cmp = QR.compare(t1)
         by = {s['supplier']: s for s in cmp['suppliers']}

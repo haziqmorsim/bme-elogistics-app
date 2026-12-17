@@ -89,7 +89,7 @@ window.fetch=function(u,o){const p=origFetch.apply(this,arguments);try{const m=S
 
 // ── recent ───────────────────────────────────────────────────────────────────────────────────────────────────
 const RKEY='bm_find_recent_v1';
-const recent=()=>{try{const v=JSON.parse(localStorage.getItem(RKEY)||'[]');return Array.isArray(v)?v.map(x=>x&&typeof x.title==='string'?{...x,title:x.title.replace(/^Q-(\d+)$/,'J-$1')}:x):[]}catch(_){return []}};   // 1C75: a job opened before is J-<n>
+const recent=()=>{try{const v=JSON.parse(localStorage.getItem(RKEY)||'[]');return Array.isArray(v)?v.map(x=>x&&typeof x.title==='string'?{...x,title:x.title.replace(/^Q-(\d+)$/,(_,d)=>(d=>{const m=/^(\d{2})(\d{2})(\d{2})(\d{2,3})$/.exec(d);return m&&+m[1]>=20&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31&&+m[4]>=1&&(m[4].length===2||+m[4]>=100)?'J'+m[1]+m[2]+m[3]+'-'+m[4]:'J-'+d})(d))}:x):[]}catch(_){return []}};   // 1C75: a job opened before is J-<n>
 function remember(it){if(!it.k||!it.id)return;try{const r=recent().filter(x=>!(x.k===it.k&&x.id===it.id));r.unshift({k:it.k,id:it.id,title:it.title,sub:it.sub,tag:it.tag});localStorage.setItem(RKEY,JSON.stringify(r.slice(0,8)))}catch(_){}}
 
 // ── search ───────────────────────────────────────────────────────────────────────────────────────────────────

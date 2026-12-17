@@ -368,8 +368,8 @@ html[data-theme="light"] .lqp-low{background:#dcfce7;color:#166534}
 .lqp-tot small{display:block;font-weight:600;color:#fbbf24;font-size:10.5px}
 .lqp-foot{margin:0;font-size:12px;color:var(--wb-muted)}
 .lqp-foot b{color:var(--wb-ink)}
-.qt-chip small[title="From the lorry quotes"]{background:rgba(34,211,238,.2);color:#67e8f9}
-html[data-theme="light"] .qt-chip small[title="From the lorry quotes"]{background:#cffafe;color:#0e7490}
+.qt-chip small[title="From the quotes of the route"]{background:rgba(34,211,238,.2);color:#67e8f9}
+html[data-theme="light"] .qt-chip small[title="From the quotes of the route"]{background:#cffafe;color:#0e7490}
 .qt-chip i{font-style:normal;font-weight:800;opacity:.7;margin-left:-2px}
 .qs-eq-read{display:block;min-height:16px;font-size:11.5px;color:#5eead4}
 .qs-eq-read.bad{color:#fbbf24}
@@ -441,3 +441,55 @@ html[data-theme="light"] #quoteEditor .bid-rate-wrap .qx-qsrc.expired{background
 /* 1C83 · on a phone the dialog's body has 12 px padding: its footer covers the full width (nothing shows beside it) */
 @media (max-width:900px){.qt-blank .qt-foot,.qt-body>.qt-foot,.qt-body .qt-foot{margin:0 -12px -12px;bottom:-12px;padding:12px}}
 .lqp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ── 1C84 · Start a job: the quotes of the route for any kind of job (lorry, barge, containers, LCL …) — a supplier row
+   shows what it quoted; "Review" opens its quote under the row ── */
+.qs-lorry[data-kind="vessel"]{border-color:rgba(96,165,250,.5)}
+.qs-lorry[data-kind="container"]{border-color:rgba(167,139,250,.5)}
+.lqp-types.other .qt-chip{opacity:.85}
+.lqp-types .lqp-lab i{font-style:normal;text-transform:none;letter-spacing:0;font-family:inherit;font-weight:500}
+.lqp .lqp-table tbody th .lqp-sname{display:block}
+.lqp .lqp-table tbody th .lqp-srcs{display:block;margin-top:2px;font:500 11px/1.35 "Cascadia Mono",Consolas,monospace;color:var(--wb-muted);letter-spacing:0}
+.lqp .lqp-table tbody th .bmr-tag,.lqp .lqp-table tbody th .lqp-st{margin-top:4px}
+.lqp-rates{min-width:240px}
+.lqp-rate{display:inline-flex;align-items:baseline;gap:4px;margin:2px 6px 2px 0;padding:2px 8px;border-radius:8px;background:var(--wb-raised);border:1px solid var(--wb-border);font-size:11.5px;color:var(--wb-ink);white-space:nowrap}
+.lqp-rate b{font-weight:800}
+.lqp-rate small{color:var(--wb-muted);font-size:10.5px}
+.lqp-rate.dim{opacity:.7}
+.lqp-rate.old b{text-decoration:line-through;text-decoration-color:rgba(251,191,36,.7)}
+.lqp-more{font-size:11px;color:var(--wb-muted)}
+.lqp-val{white-space:nowrap}
+.lqp-table td.lqp-rvb{width:1%;white-space:nowrap;text-align:right;vertical-align:middle}
+.lqp-rvrow>td{padding:0!important;background:var(--wb-panel)}
+.lqp-rv{display:grid;gap:6px;padding:10px 12px;border-left:3px solid #22d3ee}
+.lqp-rv+.lqp-rv{border-top:1px dashed var(--wb-border)}
+.lqp-rv-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:12.5px;color:var(--wb-ink)}
+.lqp-rv-top>span:not(.lqp-st):not(.bmr-tag){color:var(--wb-muted);font-size:11.5px}
+.lqp-rv-top .lqp-st{margin:0}
+.lqp-rv-facts,.lqp-rv-who,.lqp-rv-note{margin:0;font-size:11.5px;line-height:1.45;color:var(--wb-muted)}
+.lqp-rv-note{white-space:pre-wrap;color:var(--wb-ink)}
+.lqp-rv-lines{border-collapse:collapse;font-size:12px;max-width:560px}
+.lqp-rv-lines td{border:0!important;border-bottom:1px solid var(--wb-border)!important;padding:4px 10px 4px 0!important;vertical-align:middle!important}
+.lqp-rv-lines td.num{text-align:right;font-weight:800;white-space:nowrap}
+.lqp-rv-lines small{color:var(--wb-muted);font-weight:500}
+.lqp-rv-acts{display:flex;flex-wrap:wrap;gap:6px 16px}
+html[data-theme="light"] .lqp-rv{border-left-color:#0891b2}
+@media (max-width:760px){.lqp-rates{min-width:180px}.lqp-rv-lines{max-width:100%}}
+/* the trips box beside its label; the − / + of a count centred */
+.qt-blank .lqp .lqp-num{display:inline-flex!important;flex-direction:row!important;align-items:center!important;gap:6px!important}
+.qt-blank .lqp .lqp-n button{display:inline-grid!important;place-items:center!important;padding:0!important;min-height:0!important;line-height:1!important;font-size:15px!important}
+/* a phone: the review of a supplier stays in view while the wide table scrolls sideways */
+@media (max-width:760px){.lqp-rvrow>td>.lqp-rv{position:sticky;left:0;width:calc(100vw - 72px);max-width:100%;box-sizing:border-box}.lqp-rv-facts{overflow-wrap:anywhere}}
+
+/* 1C85 · two suppliers quoting the same service: the one not counted says so, with "use this" */
+.qx-svc-alt{display:block;font-size:10.5px;font-weight:600;color:var(--wb-muted,#a3b7c9)}
+.qx-svc .qx-svc-usebtn{min-height:0!important;padding:0 4px!important;border:0!important;background:none!important;color:#fbbf24!important;font-size:10.5px!important;text-decoration:underline;cursor:pointer}
+html[data-theme="light"] .qx-svc .qx-svc-usebtn{color:#92400e!important}
+/* 1C85 · whole quotations of the route in Start a job */
+.lqp .lqp-whole{margin:0 0 14px}
+.lqp .lqp-wtable td small,.lqp .lqp-wtable th small{display:block;font-size:11px;font-weight:500;opacity:.75;text-transform:none;letter-spacing:0}
+.lqp .lqp-wtable td.num{text-align:right;white-space:nowrap}
+.lqp .lqp-wtable tr.on td,.lqp .lqp-wtable tr.on th{background:color-mix(in srgb,#0d9488 8%,transparent)}
+.lqp .lqp-wtable tr.stale td,.lqp .lqp-wtable tr.stale th{opacity:.7}
+.lqp .lqp-wh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:0 0 6px}
+.lqp .lqp-wh .lqp-lab{margin:0}

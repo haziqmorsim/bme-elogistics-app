@@ -260,9 +260,53 @@ def update(qid, q, actor):
             raise QuoteError('Someone changed this quotation a moment ago — it was read again; make your change once more')
         old = json.loads(r[0] or '{}')
         rec.update({'createdBy': old.get('createdBy') or '', 'updatedBy': who})
+        if old.get('history'):
+            rec['history'] = old['history']          # 1C85: an edit keeps what the quotation replaced before
         c.execute('UPDATE bm_lorry_quotes SET supplier=?, valid_until=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
                   (rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, who, qid))
         audit_actor.log_event(c, 'lorry_quote', qid, 'UPDATE', actor, before=old, after=rec, coalesce_minutes=10)
+        c.commit()
+    return get(qid)
+
+
+MAX_HISTORY = 20
+
+
+def _sup_key(v):
+    return re.sub(r'[^A-Z0-9]', '', re.sub(r'\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b', '', str(v or '').upper()))
+
+
+def replace(qid, q, reason, actor):
+    """1C85 · the haulier sent a new quotation: it replaces this one. The record keeps its place; what it said before —
+    the rates, the validity, the reference, the file — is kept in its history with who replaced it, when and why, and
+    rate by rate what went up or down. The supplier must be the same."""
+    qid = _id(qid)
+    why = _clean(reason, 300)
+    if len(why) < 3:
+        raise QuoteError('Write why this quotation is replaced — e.g. "new rates from 1 Jan"')
+    rec = clean_quote(q)
+    now, who = _now(), _who(actor)
+    import quote_changes
+    with _conn() as c:
+        r = c.execute('SELECT payload FROM bm_lorry_quotes WHERE id=?', (qid,)).fetchone()
+        if not r:
+            raise KeyError('Lorry quote not found')
+        old = json.loads(r[0] or '{}')
+        a, b = _sup_key(old.get('supplier')), _sup_key(rec['supplier'])
+        if a and b and a != b and a not in b and b not in a:
+            raise QuoteError(f'This quotation is from {rec["supplier"]}, the one to replace is {old.get("supplier")}\'s — save it as a new quotation instead')
+        route = lambda l: ' → '.join(x for x in (l.get('from'), l.get('to')) if x) if (l.get('from') or l.get('to')) else ''
+        changes = quote_changes.diff(old.get('lines'), rec['lines'], type_k='vehicle', unit_k='per', route=route)
+        before = {k: old.get(k) for k in ('ref', 'quoteDate', 'validFrom', 'validUntil', 'lines', 'terms', 'notes', 'source', 'contact', 'phone')}
+        before.update({'replacedAt': now, 'replacedBy': who, 'replacedByUserId': (actor or {}).get('id'), 'reason': why, 'wasState': state(old),
+                       'changes': changes[:60], 'changeSummary': quote_changes.summary(changes)['text'],
+                       'newRef': rec.get('ref'), 'newValidFrom': rec.get('validFrom'), 'newValidUntil': rec.get('validUntil')})
+        history = [h for h in (old.get('history') or []) if isinstance(h, dict)]
+        rec.update({'supplier': old.get('supplier') or rec['supplier'], 'createdBy': old.get('createdBy') or '', 'updatedBy': who,
+                    'replacedAt': now, 'history': [before] + history[:MAX_HISTORY - 1]})
+        c.execute('UPDATE bm_lorry_quotes SET supplier=?, valid_until=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
+                  (rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, who, qid))
+        audit_actor.log_event(c, 'lorry_quote', qid, 'REPLACE', actor, before=old, after=rec)
         c.commit()
     return get(qid)
 

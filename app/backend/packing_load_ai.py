@@ -22,26 +22,32 @@ import time
 TIME_LIMIT = 55
 MAX_PACKAGES = 220
 MAX_LORRIES = 40
-RULES = ('stack', 'top', 'alone')
+RULES = ('stack', 'top', 'like', 'alone')
 
 PROMPT = """LORRY-LOAD-REVIEW
 You are an experienced load planner for BoilerMech (Malaysian boiler maker). A DRAFT packing list is being planned onto
 lorries from the factory. The plan above was worked out by arithmetic from the outer size and weight of every package,
 the plate of every lorry type (BDM gross, BTM unladen, each axle limit BG1, BG2 …) and a stacking rule per package:
   stack = may carry another package and may ride on one; top = may ride on a stronger package but carries nothing;
-  alone = neither (fragile or dangerous).
+  like = long steel or plate stacked ONLY on its own kind with timber between (tube bundles on tube bundles, two high;
+  pipes on pipes, steel sections on sections, plates on plates, three high) — never under or on a crate;
+  alone = neither (fragile, dangerous, or an odd-shaped bare piece).
 Typical mistakes people make: 7 lorries where 5 would do, because some lorries are full by length but light, others
 heavy but short; fragile tubes or panels under other cargo; heavy loads over the front of a trailer (drive axle over).
 
 Return ONLY one JSON object, no other text:
 {"summary": "2 sentences at most: how good the plan is and the most useful change",
- "handling": [{"id": "package no.", "rule": "stack" | "top" | "alone", "why": "one sentence, 18 words at most"}],
+ "handling": [{"id": "package no.", "rule": "stack" | "top" | "like" | "alone", "why": "one sentence, 18 words at most"}],
  "tips": [{"text": "one sentence, 35 words at most", "lorries": [lorry numbers], "packages": ["package no."]}],
  "moves": [{"package": "package no.", "to": lorry number}],
  "retype": [{"lorry": lorry number, "type": "a lorry type name exactly as in LORRY TYPES"}]}
 Rules:
-- handling: ONLY packages whose rule given is wrong for what they are. Boiler tubes, thin-wall pipes, glass, sight
-  glasses, instruments, gauges, control or electrical panels, electronics → alone. Insulation, ceramic fibre, gaskets,
+- handling: ONLY packages whose rule given is wrong for what they are. Bundles of boiler tubes, pipes, steel sections
+  (I, H, C beams, columns, the boiler structure) and steel plates or casing plates, bare or strapped → like. A single
+  loose thin-wall tube, glass, sight glasses, instruments, gauges, control or electrical panels, electronics → alone. A
+  drum, vessel, fan, duct, damper, hopper or conveyor trough on its own (not crated) → alone. Go by the packing given:
+  "like" is only for bare or strapped steel (packing PACKAGE, BUNDLE or none); anything in a CRATE, CASE, BOX or on a
+  PALLET is a crate (stack, or top / alone for soft or fragile contents) whatever is inside. Insulation, ceramic fibre, gaskets,
   cladding sheet → top. A strong timber crate or pallet of steel parts, bricks or bagged cement → stack. A single machine
   crated on its own → top. Paint, chemicals, gas cylinders → alone. A loose, light or odd-shaped piece (a grating, a
   ring segment, a ladder, a small carton) that could slide or blow off an open lorry → alone (it rides on the deck, not
@@ -51,8 +57,12 @@ Rules:
 - tips: 0 to 6, the most useful first. Concrete: name lorries by their number and packages by their number. Say when a
   load is wider than 2.5 m (permit), higher than 4.0 m above the road (route check), or a single piece is heavy enough to
   need a crane. Never repeat what the plan already says. No general advice.
-- moves and retype: ONLY a change that saves a whole lorry or puts a lorry on a cheaper (smaller) type; leave both empty
-  when the plan is already the least possible. To empty a lorry, move every one of its packages to lorries that have
+- moves and retype: ONLY a change that saves a whole lorry or makes the plan cheaper — a lorry put on a cheaper type, or
+  packages moved so that a lorry can go on a cheaper type or be left out (each lorry also costs about a quarter of a
+  40ft trip for the driver, the loading bay and the lashing, so fewer lorries usually wins); leave both empty when the
+  plan is already the least possible. The planner has already tried hundreds of such changes: look for what it cannot
+  see — two half-empty lorries of the same route whose loads fit one deck together, a long light load and a short heavy
+  one that share a trailer. To empty a lorry, move every one of its packages to lorries that have
   the room (see "free": deck length and weight left) — a package of several pieces (R-1 TO R-4) moves as a whole. A
   retype names a type from LORRY TYPES exactly. Every change is checked by the planner against the deck, the stacking
   rules, each axle, the gross weight and the fence before it is offered, so propose only what you see the room for.
@@ -222,7 +232,7 @@ def review(body):
         raise LoadAIError('The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)')
     c = clean(body)
     import ai_agent
-    req = {'model': ai_agent.model(), 'max_tokens': 4000, 'output_config': {'effort': 'low'},
+    req = {'model': ai_agent.model(), 'max_tokens': 4000, 'output_config': {'effort': os.environ.get('BM_AI_PACK_EFFORT', 'low')},
            'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': _text(c) + '\n\n' + PROMPT}]}]}
     started = time.time()
     res = ai_agent._send(req, started + TIME_LIMIT)

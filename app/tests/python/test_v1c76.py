@@ -93,7 +93,7 @@ jd = read('web/job_dashboard.js')
 check('the Jobs overview writes no money (no "RM …" in the line, the table view or the tooltips); no "N jobs" under the search box',
       'RM ${money' not in jd and 'Approved RM' not in jd.split("data-jd-chart=\"value\"")[0] and 'id="libraryCount" hidden' in read('web/quotation_workbench.html'))
 check('Analysis shows a job as J-74 (stored Q-74) in Details and on "Open J-74", over time and per km alike',
-      "const jref=r=>String(r||'').trim().replace(/^Q-(\\d+)$/i,'J-$1');" in ja and "ref:jref(p.ref)" in ja and "?jref(x.invoice):''" in ja)
+      ("const jref=r=>String(r||'').trim().replace(/^Q-(\\d+)$/i,'J-$1');" in ja or "const jref=r=>String(r||'').trim().replace(/^Q-(\\d+)$/i,(_,d)=>jnum(d));" in ja) and "ref:jref(p.ref)" in ja and "?jref(x.invoice):''" in ja)
 check('the key under the chart: the suppliers\' chips, then the marks (1C77: the chips moved down from the filters)', 'keyRow(chips,S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false,true)' in ja)
 
 # ── fresh files, English ─────────────────────────────────────────────────────────────────────────────────────────

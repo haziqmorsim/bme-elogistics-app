@@ -21,12 +21,12 @@ const n0=v=>Math.round(num(v)).toLocaleString('en-MY');
 const t1=kg=>(Math.round(num(kg)/100)/10).toLocaleString('en-MY',{minimumFractionDigits:1,maximumFractionDigits:1});
 const pc=v=>Math.round(num(v)*100)+'%';
 const m2=v=>num(v).toFixed(2);
-const RULE_LABEL={stack:'Stack',top:'On top only',alone:'Alone'};
-const RULE_SAY={stack:'may carry others and ride on one',top:'may ride on a stronger package, carries nothing',alone:'nothing on it, never on another'};
+const RULE_LABEL={stack:'Stack',top:'On top only',like:'Like on like',alone:'Alone'};
+const RULE_SAY={stack:'may carry others and ride on one',top:'may ride on a stronger package, carries nothing',like:'stacked only with its own kind — tube bundles on tube bundles (2 high), pipes on pipes, steel sections on sections, plates on plates — timber between; nothing else on it',alone:'nothing on it, never on another'};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const jget=(k,d)=>{try{const v=JSON.parse(store.get(k,''));return v==null?d:v}catch(e){return d}};
 
-let el=null,ctx=null,viewer=null,sel=1,fleet=null,fleetMeta={},fleetAsked=false,editing=null,editErr='',saving=false,aiOn=null,aiBusy=false,aiErr='',memo=null,quotes=null;
+let el=null,ctx=null,viewer=null,sel=1,fleet=null,fleetMeta={},fleetAsked=false,editing=null,editErr='',saving=false,aiOn=null,aiBusy=false,aiDeep=false,aiErr='',memo=null,quotes=null;
 const ST=new Map();   // per list label: {ai, user:{pkgId:rule}}
 function stateOf(l){l=l||'';if(!ST.has(l))ST.set(l,{ai:jget('bm.lp.ai.'+l,null),user:jget('bm.lp.rules.'+l,{}),pin:jget('bm.lp.pin.'+l,null)});return ST.get(l)}
 function state(){return stateOf(ctx.list&&ctx.list.label)}
@@ -157,7 +157,8 @@ function topHtml(m){
   if(R.pinned)lines.unshift(`<span class="lp-pinned">The AI's plan is used (chosen ${esc(new Date(R.pinned.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}) — checked again with the packages and ${U().many} as they are now.</span> <button type="button" class="pkc-link" data-lp-unpin>Back to the planner's own plan</button>`);
   else if(pinLost)lines.unshift(`<span class="warn">${esc(pinLost)}</span>`);
   if(nl)lines.push(`<span class="bad">${nl} package${nl>1?'s are':' is'} on no ${U().one}</span> — see "Not on a ${U().one}" below.`);
-  const alone=m.B.bx.filter(x=>x.rule==='alone').length;if(alone)lines.push(`${alone} package${alone>1?'s':''} (fragile or dangerous) ${alone>1?'stand':'stands'} on the deck with nothing on ${alone>1?'them':'it'} — each still on ${isC()?'a container':'a lorry'} with the rest.`);
+  const alone=m.B.bx.filter(x=>x.rule==='alone').length;if(alone)lines.push(`${alone} package${alone>1?'s':''} (fragile, dangerous or an odd bare piece) ${alone>1?'stand':'stands'} on the deck with nothing on ${alone>1?'them':'it'} — each still on ${isC()?'a container':'a lorry'} with the rest.`);
+  const likeN=m.B.bx.filter(x=>x.rule==='like').length;if(likeN)lines.push(`${likeN} package${likeN>1?'s':''} of long steel or plate (tube bundles, pipes, steel sections, plates) ${likeN>1?'are':'is'} stacked only like on like, with timber between.`);
   const est=m.B.bx.filter(x=>x.est);if(est.length)lines.push(`<span class="warn">${est.length} package${est.length>1?'s have':' has'} no size or weight on the sheet</span> (${est.slice(0,8).map(x=>esc(x.label)).join(', ')}${est.length>8?' …':''}) — planned at the size of the packages of the same kind (marked <i>est.</i>); enter the real size for an exact plan.`);
   const sp=L.filter(l=>l.auto);if(sp.length)lines.push(`${sp.length} special ${unit(sp.length)} brought in for what no chosen type carries: ${sp.map(l=>`${esc(l.name)} for ${l.needs.slice(0,4).map(x=>`<b>${esc(x.id)}</b> (${esc(x.why.split(' — ')[0])})`).join(', ')}${l.needs.length>4?' …':''}`).join('; ')}.`);
   const wide=L.filter(l=>l.wide&&l.wide.length);if(wide.length)lines.push(`Wide load on ${unit(wide.length)} ${wide.map(l=>l.no).join(', ')} (${wide.flatMap(l=>l.wide).slice(0,6).map(esc).join(', ')}): wider than the deck — a permit and an escort.`);
@@ -199,10 +200,15 @@ function listHtml(m){const L=m.R.lorries;if(!L.length)return '';const col=colOf(
    holds and saves a lorry or money */
 let aiTryMemo=null;
 function aiTry(m,A){
-  if(!A||!((A.moves||[]).length||(A.retype||[]).length))return null;
+  if(!A||!((A.moves||[]).length||(A.retype||[]).length||(A.deep||[]).length))return null;
   const k=m.key+'|'+A.at;if(aiTryMemo&&aiTryMemo.k===k)return aiTryMemo.v;
   const P=window.BMPackLorry,R=m.R;let v;
   if(!P.fixed){v={ok:false,why:'this page needs reloading'};aiTryMemo={k,v};return v}
+  // 1C85: the planner's deeper search (run with the AI check, three times as long) — offered when it holds and is cheaper,
+  // or when the AI's own changes are not
+  const deep=(A.deep||[]).length?(()=>{const X=P.fixed(m.B.bx,m.F,A.deep);if(!X.ok)return null;const a=P.scoreOf(R),b=P.scoreOf(X),fewer=R.lorries.length-X.lorries.length;
+    return fewer>0||b<a-1?{ok:true,said:[`a deeper search by the planner (three times as long): ${X.lorries.length} ${unit(X.lorries.length)}`],X,groups:A.deep,fewer,better:true,cost:X.cost,cost0:R.cost,deep:true}:null})():null;
+  if(!((A.moves||[]).length||(A.retype||[]).length)){v=deep||{ok:false,none:true,why:'the plan above is already the best the planner and the AI found'};aiTryMemo={k,v};return v}
   const groups=R.lorries.map(l=>({no:l.no,type:l.V.id,keys:l.boxes.map(P.boxKey),pids:l.boxes.map(b=>b.pid)})),said=[];
   for(const mv of A.moves||[]){const to=groups.find(g=>g.no===mv.to);if(!to)continue;let n=0;
     for(const g of groups){if(g===to)continue;const keep=[],kp=[];g.keys.forEach((key,i)=>{if(g.pids[i]===mv.package){to.keys.push(key);to.pids.push(g.pids[i]);n++}else{keep.push(key);kp.push(g.pids[i])}});g.keys=keep;g.pids=kp}
@@ -214,6 +220,7 @@ function aiTry(m,A){
   if(!X.ok)v={ok:false,said,why:X.why};
   else{const a=P.scoreOf(R),b=P.scoreOf(X),fewer=R.lorries.length-X.lorries.length;
     v={ok:true,said,X,groups:gs,fewer,better:fewer>0||b<a-1,cost:X.cost,cost0:R.cost}}
+  if(deep&&(!v.ok||!v.better||P.scoreOf(deep.X)<P.scoreOf(v.X)-1))v=deep;
   aiTryMemo={k,v};return v}
 function aiPlanHtml(m,A){const t=aiTry(m,A);if(!t)return '';
   if(t.none)return `<div class="lp-aip"><b>The AI's changes</b> <span>${esc(t.why)}.</span></div>`;
@@ -227,7 +234,7 @@ function aiPlanHtml(m,A){const t=aiTry(m,A);if(!t)return '';
 function aiHtml(m){const S=state(),A=S.ai;
   if(!A&&!aiErr&&!aiBusy)return '';
   return `<section class="pk-card lp-ai"><h3>AI check ${A&&A.at?`<small>${esc(new Date(A.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>`:''}</h3>
-   ${aiBusy?'<p class="pk-muted">Claude is reading the packages and the lorries …</p>':''}${aiErr?`<p class="lp-err">${esc(aiErr)}</p>`:''}
+   ${aiBusy?`<p class="pk-muted">${aiDeep?'The planner is searching three times as long with the stacking the AI checked …':'Claude is reading the packages and the lorries …'}</p>`:''}${aiErr?`<p class="lp-err">${esc(aiErr)}</p>`:''}
    ${A&&A.summary?`<p class="lp-sum">${esc(A.summary)}</p>`:''}
    ${A&&A.tips&&A.tips.length?`<ol class="lp-tips">${A.tips.map(t=>`<li>${esc(t.text)}${(t.lorries||[]).length?`<span class="lp-chips">${t.lorries.filter(n=>n<=m.R.lorries.length).map(n=>`<button type="button" class="pk-chip" data-lp-sel="${n}">Lorry ${n}</button>`).join('')}</span>`:''}</li>`).join('')}</ol>`:''}
    ${A?aiPlanHtml(m,A):''}
@@ -235,13 +242,13 @@ function aiHtml(m){const S=state(),A=S.ai;
 
 function handlingHtml(m){
   const seen=new Map();for(const b of m.B.bx)if(!seen.has(b.pid))seen.set(b.pid,b);
-  const all=[...seen.values()].sort((a,b)=>({alone:0,top:1,stack:2}[a.rule]-{alone:0,top:1,stack:2}[b.rule])||String(a.pid).localeCompare(String(b.pid),undefined,{numeric:true}));
-  const special=all.filter(b=>b.rule!=='stack').length;
+  const all=[...seen.values()].sort((a,b)=>({alone:0,top:1,like:2,stack:3}[a.rule]-{alone:0,top:1,like:2,stack:3}[b.rule])||String(a.pid).localeCompare(String(b.pid),undefined,{numeric:true}));
+  const special=all.filter(b=>b.rule==='alone'||b.rule==='top').length;
   return `<details class="pk-card lp-hand"${store.get('bm.lp.handOpen','')==='1'?' open':''}><summary><b>How each package may be stacked</b><span class="pk-chip">${special} not stacked on</span></summary>
-   <p class="pk-muted">From what the package is (tubes, glass, instruments and panels are loaded alone; insulation goes on top only; crates and pallets carry), corrected by the AI check, and by you. Change one and the plan follows.</p>
+   <p class="pk-muted">From what the package is (glass, instruments, panels, drums, fans and bare odd pieces are loaded alone; insulation goes on top only; crates and pallets carry; tube bundles, pipes, steel sections and plates are stacked like on like, with timber between), corrected by the AI check, and by you. Change one and the plan follows.</p>
    <div class="pk-tablewrap"><table class="pk-table lp-ht"><thead><tr><th>Package</th><th>What it is</th><th class="r">Size (m)</th><th class="r">kg</th><th>Stacking</th><th>Why</th></tr></thead><tbody>
    ${all.slice(0,300).map(b=>`<tr><td><b>${esc(b.pid)}</b></td><td>${esc((b.desc||b.sec||'').slice(0,60))}</td><td class="r">${m2(b.L)} × ${m2(b.W)} × ${m2(b.H)}</td><td class="r">${n0(b.kg)}</td>
-     <td><span class="pkl-seg sm" role="group" aria-label="Stacking of ${esc(b.pid)}">${['stack','top','alone'].map(r=>`<button type="button" data-lp-rule="${esc(b.pid)}" data-r="${r}" aria-pressed="${b.rule===r}" title="${esc(RULE_SAY[r])}">${RULE_LABEL[r]}</button>`).join('')}</span></td>
+     <td><span class="pkl-seg sm" role="group" aria-label="Stacking of ${esc(b.pid)}">${['stack','top','like','alone'].map(r=>`<button type="button" data-lp-rule="${esc(b.pid)}" data-r="${r}" aria-pressed="${b.rule===r}" title="${esc(RULE_SAY[r])}">${RULE_LABEL[r]}</button>`).join('')}</span></td>
      <td class="lp-why"><em class="src ${b.ruleSrc==='you'?'me':b.ruleSrc==='AI'?'ai':''}">${b.ruleSrc==='you'?'you':b.ruleSrc==='AI'?'AI':'rule'}</em> ${esc(b.ruleWhy||'')}${b.ruleSrc==='you'?` <button type="button" class="pkc-link" data-lp-rule="${esc(b.pid)}" data-r="">back to automatic</button>`:''}</td></tr>`).join('')}</tbody></table></div></details>`}
 
 /* packages the sheet gives no size or weight for: on no ${U().one} until they are measured */
@@ -249,7 +256,7 @@ const noSize=x=>{const u=(x&&(x.unmeasured||(x.info&&x.info.unmeasured)))||[];re
 function leftHtml(m){const L=m.R.left;if(!L.length)return '';
   return `<details class="pk-card lp-left" open><summary><b>Not on a ${U().one}</b><span class="pk-chip warn">${L.length}</span></summary><ul>${L.slice(0,80).map(x=>`<li><b>${esc(x.b.label)}</b><span>${esc(x.b.desc||x.b.sec||'')}${x.b.L?` · ${m2(x.b.L)} × ${m2(x.b.W)} × ${m2(x.b.H)} m · ${n0(x.b.kg)} kg`:''} — ${esc(x.why)}</span></li>`).join('')}</ul></details>`}
 
-function rulesHtml(){return `<details class="pk-card pkl-rules"><summary>How the plan is worked out</summary><p>Every package stands upright and is turned on the deck only. Packages are stacked only where the deck is full — first every package goes on the floor of a lorry of the plan that has room — and then only when their rule allows: at most 3 high, the upper one no heavier and standing fully on the lower one, never more on a package than it can carry (its own weight at most; a timber crate or pallet 1,500 kg per m² of lid, a plywood case or box 600 kg per m²), no stack taller than about twice its base, within the lorry's load height and the fence. The weight on every axle is worked out from where each package stands on the deck (a beam on its axle groups; the unladen weight spread as set in Lorry types); the load is moved along the deck until every axle and the gross weight are within the plate, and the steering axle keeps at least a fifth of the weight. The lorries are filled one by one so that each uses both its floor and its weight — light, long packages go with heavy, short ones — then the emptiest lorry is emptied into the others when it can be, and each lorry is put on the cheapest type that still carries its load. It is a plan for the transport company: the lashing and the final positions are theirs.</p></details>`}
+function rulesHtml(){return `<details class="pk-card pkl-rules"><summary>How the plan is worked out</summary><p>Every package stands upright and is turned on the deck only. Packages are stacked only where the deck is full — first every package goes on the floor of a lorry of the plan that has room — and then only when their rule allows: at most 3 high, the upper one no heavier and standing fully on the lower one, never more on a package than it can carry (its own weight at most — a bundle of steel plates, sections or pipes twice its own; a timber crate or pallet 1,500 kg per m² of lid, a plywood case or box 600 kg per m²), no stack taller than about twice its base, within the lorry's load height and the fence. Tube bundles, pipes, steel sections and plates are stacked like on like only (a tube bundle on a tube bundle, two high; the others three high), with timber between, never under or on a crate. The weight on every axle is worked out from where each package stands on the deck (a beam on its axle groups; the unladen weight spread as set in Lorry types); the load is moved along the deck until every axle and the gross weight are within the plate, and the steering axle keeps at least a fifth of the weight. The lorries are filled one by one so that each uses both its floor and its weight — light, long packages go with heavy, short ones — then the emptiest lorry is emptied into the others when it can be, and each lorry is put on the cheapest type that still carries its load. Last, two to four lorries at a time are emptied and loaded again in several ways, hundreds of times, and a change is kept only when the plan costs less (each lorry counted with its trip rate, or its size when no rate is set, and a quarter of a 40ft trip for the driver, the loading bay and the lashing). It is a plan for the transport company: the lashing and the final positions are theirs.</p></details>`}
 
 /* ── the lorry types editor ── */
 const F=(lab,path,v,unit,hint)=>`<label class="lp-f"><span>${lab}${unit?` <i>${unit}</i>`:''}</span><input data-lp-f="${path}" value="${esc(v==null?'':v)}" inputmode="decimal"${hint?` title="${esc(hint)}"`:''}></label>`;
@@ -326,9 +333,13 @@ async function askAI(){
       free:`${m2(l.freeL)} m of deck and ${t1(l.freeKg)} t free`,stacked:l.stacks.filter(st=>st.boxes.length>1).map(st=>st.boxes.map(b=>b.pid).join(' on ')).slice(0,12).join('; ')})),
     types:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>({id:V.id,name:V.name})),rated:!!R.rated,cost:R.cost||null,
     left:R.left.map(x=>({id:x.b.pid,why:x.why})),bound:R.bound?`${R.bound.byKg} by weight, ${R.bound.byFloor} by floor (${R.bound.type})`:'',
-    fleet:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>`${V.name}: deck ${m2(V.deckL)}x${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries ${t1(V.payMax)} t${V.fenceH>0?`, fence ${m2(V.fenceH)} m`:''}${V.rate?`, RM ${n0(V.rate)} a trip`:''}${V.count!=null?`, ${V.count} available`:''}`).join('; ')};
+    fleet:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>`${V.name}: deck ${m2(V.deckL)}x${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries ${t1(V.payMax)} t${V.fenceH>0?`, fence ${m2(V.fenceH)} m`:''}${V.rate?`, RM ${n0(V.rate)} a trip`:V.cost>0?`, trip cost ${V.cost} of a 40ft trip`:''}${V.count!=null?`, ${V.count} available`:''}`).join('; ')};
   try{const r=await ctx.api('/load-ai',{method:'POST',body});if(r.off||(r.error&&!r.tips)){aiErr=r.error||'The AI check is off';aiOn=false}
     else{const S=state();S.ai={summary:r.summary||'',tips:r.tips||[],handling:r.handling||[],moves:r.moves||[],retype:r.retype||[],planNo:R.lorries.length,at:Date.now()};saveState();memo=null;
+      // 1C85: with the stacking the AI corrected, the planner searches three times as long — kept when it is cheaper
+      try{aiDeep=true;draw();await new Promise(res=>setTimeout(res,40));const m2=compute(),P=window.BMPackLorry,D=P.optimize(m2.B.bx,m2.F,{ms:7500});
+        if(!D.left.length||D.left.length<=m2.R.left.length){if(P.scoreOf(D)<P.scoreOf(m2.R)-1)S.ai.deep=D.lorries.map(l=>({type:l.V.id,keys:l.boxes.map(P.boxKey)}))}
+        saveState();memo=null}catch(e){}finally{aiDeep=false}
       const n=(r.handling||[]).length,k=(r.moves||[]).length+(r.retype||[]).length;
       ctx.toast(n||k?`AI check done — ${n?`${n} stacking rule${n>1?'s':''} corrected, the plan follows`:''}${n&&k?'; ':''}${k?`${k} change${k>1?'s':''} to the plan proposed — checked below`:''}`:'AI check done')}}
   catch(e){aiErr=e.message||'The AI check did not answer'}

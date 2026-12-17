@@ -304,6 +304,23 @@ def _rtf_to_text(rtf):
     return re.sub(r'\n\s*\n+', '\n', text).strip()
 
 
+def _sent(ole):
+    """1C85 · when the e-mail was sent (PR_CLIENT_SUBMIT_TIME, else delivered): 'YYYY-MM-DD HH:MM' in Malaysian time, or ''."""
+    import datetime
+    i = ole.find(0, '__properties_version1.0')
+    if i is None:
+        return ''
+    raw = ole.read(ole.entries[i])
+    for want in (0x00390040, 0x0E060040):
+        for off in range(32, len(raw) - 15, 16):
+            if int.from_bytes(raw[off:off + 4], 'little') == want:
+                ft = int.from_bytes(raw[off + 8:off + 16], 'little')
+                if ft:
+                    t = datetime.datetime(1601, 1, 1) + datetime.timedelta(microseconds=ft // 10) + datetime.timedelta(hours=8)
+                    return t.strftime('%Y-%m-%d %H:%M')
+    return ''
+
+
 def read_msg(blob):
     ole = Ole(blob)
     if ole.find(0, '__properties_version1.0') is None:
@@ -339,6 +356,7 @@ def read_msg(blob):
         'from': (_prop(ole, 0, '0C1A') or _prop(ole, 0, '0042') or '').strip(),
         'fromEmail': (_prop(ole, 0, '5D01') or _prop(ole, 0, '0C1F') or '').strip(),
         'to': (_prop(ole, 0, '0E04') or '').strip(),
+        'sent': _sent(ole),
         # V1C22: the text rebuilt from the HTML / RTF keeps table rows together; use it whenever the mail has a table
         'body': html_text if html_text and (not body.strip() or re.search(r'(?m)^[^\n]*\t[^\n]*\t', html_text)) else body,
         'plainBody': body,

@@ -54,7 +54,7 @@ def _find_header(ws):
 
 def _meta(ws, header_row):
     meta = {}
-    keys = {'projectno': 'project', 'customer': 'customer', 'destinationfrom': 'origin', 'destinationto': 'destination',
+    keys = {'projectno': 'project', 'customer': 'customer', 'site': 'site', 'destinationfrom': 'origin', 'destinationto': 'destination',
             'term': 'term', 'estimatesmeasurement': 'cbm', 'estimatemeasurement': 'cbm', 'estimateweight': 'weight',
             'quantity': 'cargo', 'boilerno': 'boiler'}
     for r in range(1, header_row):

@@ -410,3 +410,10 @@ body.bm-left-nav-ready .workspace.bm-is-journey .main > #stagePills {
   row-gap:6px;
 }
 #bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:19!important}   /* 1C78: Lorry Quotes under Deliveries (Shipping) */
+/* 1C84: Lorry Quotes (with its Quote records tab) in the place of Request — Procurement › Jobs, AI Verification, Lorry Quotes */
+#bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:14!important}
+#bmSideMenu .viewtabs > .viewtab[data-view="request"].bm-merged{display:none!important}
+/* 1C84: Lorry Quotes takes Request's colour (it is in Request's place) — before it had none, and in the light theme the
+   page in use was drawn white on white in the narrow menu */
+html:not(#n1) body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="lorry"]{--nav:#38bdf8}
+html[data-theme="light"]:not(#n1) body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="lorry"]{--nav:#0284c7}

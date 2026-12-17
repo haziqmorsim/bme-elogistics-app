@@ -62,7 +62,7 @@ check('a read-only lookup of the kinds (view access, no Claude call, nothing sav
 check('Analysis: "Job sections | By kind" (remembered), the kinds read once', "data-ja-group=\"${k}\"" in ja and "localStorage.setItem('bm_ja_group',S.group)" in ja
       and 'function groupsOf(){' in ja and 'kinds:names=>qxKinds(names),get kindOrder(){return QX_KINDS},' in qwb)
 check('… every section / kind says what each supplier quoted for it, the lowest of those that priced all of it marked, a fee left out said',
-      'function secRow(g,list,tk){' in ja and 'not priced</small>' in ja and '.ja-table .ja-sec td.ja-sub.low{' in jacss)
+      ('function secRow(g,list,tk){' in ja or 'function secTotal(g,list,tk){' in ja) and 'not priced</small>' in ja and '.ja-table .ja-sec td.ja-sub.low{' in jacss)
 check('a job sorted by kind stays sorted: a fee typed with Quick add goes to the section of its kind ("Section > fee" still says where)',
       "if(!text.includes('>')&&qxSortedByKind()){const rid=targetSection.rows.at(-1)?.id;if(rid)qxPlaceByKind(rid)" in qwb and 'async function qxPlaceByKind(rowId){' in qwb)
 check('… Add fee offers "Sort by kind (automatic)" first in such a job', "new Option('Sort by kind (automatic)','__kind__')" in qwb and "if(pick==='__kind__')" in qwb)

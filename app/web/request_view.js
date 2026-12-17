@@ -7,20 +7,24 @@ const nav=document.querySelector('.viewtabs');if(!nav||$('requestView'))return;
 const btn=document.createElement('button');btn.type='button';btn.className='viewtab';btn.dataset.view='request';btn.textContent='Request';
 btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
 const q=nav.querySelector('.viewtab[data-view="quotation"]');if(q)q.after(btn);else nav.append(btn);
+// 1C84: Requests are not used any more — the menu shows Lorry Quotes in this place, with Lorry Quotes | Quote records on
+// top; this page is its Quote records tab (and a request opened from an old link still opens here)
+btn.classList.add('bm-merged');btn.setAttribute('aria-hidden','true');btn.tabIndex=-1;btn.style.setProperty('display','none','important');
 const root=document.createElement('section');root.id='requestView';root.className='hide';root.setAttribute('aria-label','Transport requests');
-root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Request pages"><button type="button" role="tab" data-rq="requests" aria-selected="true">Requests</button><button type="button" role="tab" data-rq="records" aria-selected="false">Quote records</button></div><div id="trApp"></div><div id="qrApp" hidden></div>';
+root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-rq="records" aria-selected="true">Quote records</button><button type="button" role="tab" data-rq="lorry" aria-selected="false">Lorry Quotes</button><button type="button" role="tab" data-rq="requests" aria-selected="false" hidden>Request</button></div><div id="trApp" hidden></div><div id="qrApp"></div>';
 // 1C52: Requests | Quote records (supplier rates per From → To route, used to compare the suppliers of a request)
-root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)return;const rec=b.dataset.rq==='records';root.querySelectorAll('[data-rq]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));$('trApp').hidden=rec;$('qrApp').hidden=!rec;
+root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)return;try{if(b.dataset.rq==='records')localStorage.setItem('bm.qd.tab','records')}catch(_){}if(b.dataset.rq==='lorry'){try{window.BMLorryView&&window.BMLorryView.show()}catch(_){}return}const rec=b.dataset.rq==='records';
+ root.querySelector('[data-rq="requests"]').hidden=rec;root.querySelectorAll('[data-rq]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));$('trApp').hidden=rec;$('qrApp').hidden=!rec;
  if(rec)load().then(()=>{if(!window.BMQuoteRecords)return;if(!$('qrApp').dataset.on){$('qrApp').dataset.on='1';window.BMQuoteRecords.mount($('qrApp'))}else window.BMQuoteRecords.refresh()});else if(window.BMTripRequests&&window.BMTripRequests.refresh)window.BMTripRequests.refresh()});
 const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
-const css=document.createElement('style');css.textContent='#requestView{width:100%;min-width:0;margin-bottom:24px}#requestView #trApp[hidden],#requestView #qrApp[hidden]{display:none!important}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
-const V='1C83',B='';let loading=null;
+const css=document.createElement('style');css.textContent='.viewtabs .viewtab.bm-merged{display:none!important}#requestView{width:100%;min-width:0;margin-bottom:24px}#requestView #trApp[hidden],#requestView #qrApp[hidden]{display:none!important}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
+const V='1C85',B='';let loading=null;
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
   for(const c of ['bm_places.css','bm_jobs.css','trip_requests.css','quote_records.css']){const l=document.createElement('link');l.rel='stylesheet';l.href=c+'?v='+V+B;document.head.append(l);}
-  const files=[...(window.BMSmartSearch?[]:['bm_smart_search.js']),...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','bm_places.js',...(window.BMJobs?[]:['bm_jobs.js']),'quote_records.js','trip_requests.js'];
+  const files=[...(window.BMSmartSearch?[]:['bm_smart_search.js']),...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','bm_places.js',...(window.BMJobs?[]:['bm_jobs.js']),...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),'quote_records.js','trip_requests.js'];
   files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+'?v='+V+B;s.async=false;
    if(i===files.length-1){s.onload=()=>{try{window.BMTripRequests.mount($('trApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{loading=null;reject(new Error('The Request page could not load — check the connection and try again'))};}
    document.body.append(s);});
@@ -32,12 +36,13 @@ let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='request';
  document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-request-active');
- nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='request';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
+ nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='lorry';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});   // 1C84: shown as Lorry Quotes › Quote records
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}
  try{window.BMPackingView&&window.BMPackingView.hide()}catch(_){}
  root.classList.remove('hide');
- load().then(()=>{if(mounted&&window.BMTripRequests.refresh)window.BMTripRequests.refresh();mounted=true}).catch(e=>{$('trApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
+ load().then(()=>{if(!$('trApp').hidden&&mounted&&window.BMTripRequests.refresh)window.BMTripRequests.refresh();mounted=true;
+  if(!$('qrApp').hidden&&window.BMQuoteRecords){if(!$('qrApp').dataset.on){$('qrApp').dataset.on='1';window.BMQuoteRecords.mount($('qrApp'))}else window.BMQuoteRecords.refresh()}}).catch(e=>{$('qrApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
  try{window.scrollTo({top:0});}catch(_){}
  try{history.replaceState(null,'','#request');}catch(_){}
 }
@@ -46,12 +51,14 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-
  if(b.dataset.view==='request'){e.preventDefault();e.stopImmediatePropagation();show();}else hide();},true);
 if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='request'){show();return;}hide();return prior.apply(this,arguments);};}
 // 1C53: from a request straight to a new quote record on its route (the Quote records tab, the form filled in)
-function tab(which){const b=root.querySelector(`[data-rq="${which}"]`);if(b&&b.getAttribute('aria-selected')!=='true')b.click();}
+function tab(which){if(root.classList.contains('hide'))show();const b=root.querySelector(`[data-rq="${which}"]`);if(b&&b.getAttribute('aria-selected')!=='true'){b.hidden=false;b.click()}}
 function newQuoteRecord(prefill){tab('records');load().then(()=>{const go=()=>window.BMQuoteRecords&&window.BMQuoteRecords.newFor?window.BMQuoteRecords.newFor(prefill):setTimeout(go,120);go();});try{window.scrollTo({top:0,behavior:'smooth'});}catch(_){}}
 function openRequest(id){tab('requests');const go=(n=0)=>{if(window.BMTripRequests&&window.BMTripRequests.open&&window.BMTripRequests.open(id))return;if(n<25)setTimeout(()=>go(n+1),160);};go();}
 window.addEventListener('hashchange',()=>{if(location.hash==='#request'&&!btn.hidden&&!btn.disabled)show()});   // 1C61: a pasted link works in an open page too
 // 1C83: a job's lorry rate taken from a quote record → that record (Request › Quote records, its detail open)
 function openQuoteRecord(id){tab('records');load().then(()=>{const go=(n=0)=>{if(window.BMQuoteRecords&&window.BMQuoteRecords.open&&$('qrApp').dataset.on){window.BMQuoteRecords.open(id);return}if(n<25)setTimeout(()=>go(n+1),160)};go()});try{window.scrollTo({top:0,behavior:'smooth'})}catch(_){}}
-window.BMRequestView={show,hide,newQuoteRecord,openRequest,openQuoteRecord};
+/** 1C84 · Lorry Quotes › Quote records */
+function records(){tab('records');try{window.scrollTo({top:0})}catch(_){}}
+window.BMRequestView={show,hide,newQuoteRecord,openRequest,openQuoteRecord,records};
 if(location.hash==='#request')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},400);
 })();

@@ -55,7 +55,8 @@ def make_excel(doc):
     ws.column_dimensions['A'].width=27
     ws.merge_cells('A1:E2');ws['A1']='BOILERMECH  |  SUPPLIER COST COMPARISON';heading(ws['A1'],size=14)
     ws.row_dimensions[1].height=27;ws.row_dimensions[2].height=17
-    info=[(3,'Project no.',meta.get('project')),(4,'Customer / Site',meta.get('customer')),(5,'Origin',meta.get('origin')),(6,'Destination',meta.get('destination')),(7,'Term',meta.get('term')),(8,'Requested by',meta.get('requestedBy'))]
+    # 1C84: the customer and the site apart
+    info=[(3,'Project no.',meta.get('project')),(4,'Customer',meta.get('customer')),(5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
     for r,k,v in info:
         ws.cell(r,1,k).font=Font(name='Arial',bold=True,size=10,color=INK)
         ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)
@@ -170,6 +171,16 @@ def make_excel(doc):
             except ValueError:return None
             q=num(str(x.get('qty') if str(x.get('qty') or '').strip() else '1').replace(',',''))
             return round(v*q,2) if cur=='MYR' and v>=0 and q is not None and q>0 else None
+        # 1C85: two suppliers quoting the same service — one is counted (the one chosen, else the lowest supplier)
+        sk=lambda x:str(x.get('supplier') or '').strip().upper()
+        def counted(x):
+            same=[y for y in services if (y.get('kind') or 'Other service')==(x.get('kind') or 'Other service')]
+            sups=list(dict.fromkeys(sk(y) for y in same))
+            if len(sups)<2:return True
+            pick=next((y for y in same if y.get('pick')),None)
+            if pick:return sk(x)==sk(pick)
+            tot=lambda n:sum((svc_amount(y) if svc_amount(y) is not None else float('inf')) for y in same if sk(y)==n)
+            return sk(x)==min(sups,key=tot)
         svc_r=row;tot_r=row+1
         for r,label in ((svc_r,'FUMIGATION & INSURANCE (MYR) · OTHER SUPPLIERS'),(tot_r,'GRAND TOTAL INCL. FUMIGATION & INSURANCE (MYR)')):
             ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
@@ -186,7 +197,7 @@ def make_excel(doc):
             ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
             ws.cell(r,1,txt(' · '.join(v for v in (str(x.get('kind') or '').strip(),str(x.get('name') or '').strip()) if v),300)).alignment=Alignment(wrap_text=True,vertical='top')
             ws.merge_cells(start_row=r,start_column=6,end_row=r,end_column=7)
-            ws.cell(r,6,txt(x.get('supplier') or '—',120))
+            ws.cell(r,6,txt((x.get('supplier') or '—')+('' if counted(x) else ' (not counted)'),120))
             try:rv,rc=_parse_quote_rate(x.get('rate'))
             except ValueError:rv,rc=None,''
             rc_=ws.cell(r,8,rv if rv is not None and rc=='MYR' and re.fullmatch(r'\d+(?:,\d{3})*(?:\.\d+)?',str(x.get('rate')).strip()) else txt(x.get('rate') or '',40))
@@ -194,7 +205,8 @@ def make_excel(doc):
             if isinstance(rc_.value,float):money(rc_)
             ws.cell(r,9,txt(' '.join(v for v in (str(x.get('qty') or '1'),str(x.get('uom') or '')) if v.strip()),40))
             c=ws.cell(r,10,a if a is not None else None);money(c);c.font=Font(name='Arial',bold=True,color=INK,size=10)
-        svc_sum=f'=SUM(J{first}:J{first+len(services)-1})'
+        used=[f'J{first+k}' for k,x in enumerate(services) if counted(x)]
+        svc_sum='='+'+'.join(used) if used else 0
         for i in range(n):
             col=10+6*i;letter=get_column_letter(col)
             ws.cell(svc_r,col,svc_sum);ws.cell(tot_r,col,f'={letter}{grand_r}+{letter}{svc_r}')

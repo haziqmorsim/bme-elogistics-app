@@ -672,3 +672,53 @@ html body .ja .ja-table tr.ja-svc-row>*{padding:6px 10px;background:rgba(251,191
 html body .ja .ja-table tr.ja-svc-row th{text-align:left;font-weight:600}
 html body .ja .ja-table tr.ja-svc-row th small.ja-svc-who{display:block;font-size:10.5px;color:var(--ja-muted)}
 html body .ja .ja-table tr.ja-svc-row td.svc{text-align:center}
+
+/* ═══ 1C84 · read top to bottom: each section's name, its fees, then its total under them; at the bottom the fees as
+   quoted, the discount and SST, fumigation & insurance, and the grand total — the last line, kept in view ═══ */
+html body .ja .ja-table tr.ja-sec>th{text-align:left;background:var(--ja-card);border-bottom:1px solid var(--ja-line2)}
+html body .ja .ja-table tr.ja-subtot>*{background:var(--ja-card2);padding:6px 10px;border-top:1px solid var(--ja-line2);border-bottom:2px solid var(--ja-line2);font-variant-numeric:tabular-nums}
+html body .ja .ja-table tr.ja-subtot>th{text-align:left;font:700 10.5px/1.3 "Cascadia Mono",Consolas,monospace!important;letter-spacing:.06em!important;text-transform:uppercase!important;color:var(--ja-ink)}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub{text-align:right;font-size:12.5px;font-weight:800;color:var(--ja-ink);white-space:nowrap}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub small{display:block;font-size:10px;font-weight:600;color:var(--ja-muted)}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub em{display:block;font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ja-low)}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub.low{background:var(--ja-lowbg);color:var(--ja-low)}
+html body .ja .ja-table tr.ja-svc-tot>th{color:#fbbf24!important}
+html[data-theme="light"] body .ja .ja-table tr.ja-svc-tot>th{color:#92400e!important}
+html body .ja .ja-table tr.ja-svc-tot>td.ja-sub{text-align:center}
+html body .ja .ja-table tr.ja-sec.ja-svc>th{color:#fbbf24}
+html[data-theme="light"] body .ja .ja-table tr.ja-sec.ja-svc>th{color:#92400e}
+/* the bottom lines scroll with the table; only the grand total sticks to the bottom of the box */
+html body .ja .ja-table tfoot tr>*{position:static}
+html body .ja .ja-table tfoot tr.ja-foot-adj>*{font-weight:600;color:var(--ja-muted);border-top:1px solid var(--ja-line2)}
+html body .ja .ja-table tfoot tr.ja-foot-svc>*{color:#fbbf24}
+html[data-theme="light"] body .ja .ja-table tfoot tr.ja-foot-svc>*{color:#92400e}
+html body .ja .ja-table tfoot tr.ja-grand>*{position:static;background:var(--ja-card);text-align:right;padding:10px 10px 12px;border-top:3px double var(--ja-line2)!important;font:inherit!important;letter-spacing:normal!important;text-transform:none!important;white-space:nowrap}
+html body .ja .ja-table tfoot tr.ja-grand>th[scope="row"]{text-align:left;font:800 11px/1.25 "Cascadia Mono",Consolas,monospace!important;letter-spacing:.07em!important;text-transform:uppercase!important;color:var(--ja-ink);white-space:normal}
+html body .ja .ja-table tfoot tr.ja-grand>th small{display:block;font:500 10px/1.3 system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--ja-muted);white-space:normal}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt b{font-size:15px;font-weight:800;color:var(--ja-ink);font-variant-numeric:tabular-nums}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt em{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ja-low)}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt.low{background:var(--ja-lowbg)}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt.low b{color:var(--ja-low)}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt.none b{color:var(--ja-muted)}
+
+/* 1C85 · the grand total is the last line and scrolls with the table (kept in view it covered the lines above it);
+   fumigation & insurance compared supplier against supplier in their own view */
+html body .ja .ja-left .ja-scroll{padding-bottom:4px}
+html body .ja .ja-grp i{font-style:normal;margin-left:4px;padding:0 6px;border-radius:999px;background:rgba(251,191,36,.18);color:#fbbf24;font-size:10.5px;font-weight:800}
+html[data-theme="light"] body .ja .ja-grp i{background:#fef3c7;color:#92400e}
+html body .ja .ja-svcv-empty{display:grid;gap:6px;margin:10px 0;padding:18px;border:1px dashed var(--ja-line2);border-radius:12px;color:var(--ja-muted);font-size:12.5px;line-height:1.5}
+html body .ja .ja-svcv-empty b{color:var(--ja-ink);font-size:13.5px}
+html body .ja .ja-svcv .ja-table td,html body .ja .ja-svcv .ja-table th{vertical-align:middle}
+html body .ja .ja-svcv tr.ja-svcv-row>th{text-align:left}
+html body .ja .ja-svcv tr.ja-svcv-row>th small{display:block;font-weight:500;font-size:11px;color:var(--ja-muted);white-space:normal}
+html body .ja .ja-svcv tr.ja-svcv-row:not(.used)>*{opacity:.72}
+html body .ja .ja-svcv tr.ja-svcv-row.used>th{box-shadow:inset 3px 0 0 #fbbf24}
+html body .ja .ja-svcv .ja-svcv-st{text-align:left;white-space:nowrap}
+html body .ja .ja-svcv .ja-svcv-use{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;border:1px solid var(--ja-line2);background:transparent;color:var(--ja-muted);font:700 11.5px/1.3 inherit;cursor:default}
+html body .ja .ja-svcv button.ja-svcv-use{cursor:pointer;color:var(--ja-ink)}
+html body .ja .ja-svcv button.ja-svcv-use:hover{border-color:#fbbf24}
+html body .ja .ja-svcv .ja-svcv-use.on{border-color:rgba(251,191,36,.6);background:rgba(251,191,36,.14);color:#fbbf24}
+html[data-theme="light"] body .ja .ja-svcv .ja-svcv-use.on{background:#fef3c7;color:#92400e;border-color:#f59e0b}
+html body .ja .ja-svcv .ja-svcv-note{text-align:left;font-size:11.5px;color:var(--ja-muted);white-space:normal;min-width:120px}
+html body .ja .ja-svcv tr.ja-subtot small{font-size:10.5px;color:var(--ja-muted);font-weight:500}
+html body .ja .ja-svcv tr.ja-svcv-row>th{padding-left:12px!important}

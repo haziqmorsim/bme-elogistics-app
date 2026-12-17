@@ -496,3 +496,78 @@ def delivery_event(ref_id, user_ids, title, body, base_url='', database=None, st
         return len(people)
     except Exception:   # noqa: BLE001
         return 0
+
+
+# ── 1C85: a supplier's quotation replaced by a new one ──────────────────────────────────────────────────────────────
+def quote_replaced(kind, ref_id, info, actor, base_url='', database=None):
+    """Tell the managers and the COO that a quotation was replaced: which record, which supplier, from where to where,
+    what it was and what it is now, every rate that went up or down, and why. The bell in BoilerMech and an e-mail with
+    a button that opens the record. kind: 'quote' (a Quote record) or 'lorryquote' (a Lorry Quotes rate card).
+    Returns [{name, role, email, emailStatus}]. Never raises — the replacement itself is already saved."""
+    try:
+        import quote_changes
+        initialize(database)
+        actor = actor or {}
+        who = str(actor.get('displayName') or actor.get('username') or 'Someone')[:120]
+        label = str(info.get('label') or ('Quote record' if kind == 'quote' else 'Lorry quote'))
+        what = 'Quote record' if kind == 'quote' else 'Lorry quote'
+        # the subject says which quotation, which supplier, from where to where
+        title = ' — '.join(x for x in (f"{what} {label} replaced" if label != what else f"{what} replaced", str(info.get('supplier') or ''), str(info.get('route') or '')) if x)[:240]
+        changes = info.get('changes') or []
+        summ = quote_changes.summary(changes) if changes else {'text': ''}
+        rows = [('Record', label), ('Supplier', info.get('supplier')), ('Route', info.get('route')), ('Replaced by', who),
+                ('Why', info.get('reason')), ('Was', info.get('was')), ('Now', info.get('now'))] + ([('Total', info['total'])] if info.get('total') else []) + [('Rates', summ.get('text'))]
+        rows += [('', t) for t in quote_changes.lines_text(changes, info.get('currency') or 'RM')]
+        body = '\n'.join(f'{k}: {v}' if k else str(v) for k, v in rows if v not in (None, ''))
+        base = (base_url or '').rstrip('/')
+        link = (f'{base}/index.html#open=quote:{ref_id}' if kind == 'quote' else f'{base}/index.html#lorry/{ref_id}') if base else ''
+        mail = email_delivery.configured()
+        with _open(database) as conn:
+            _ensure(conn)
+            people = [r for r in conn.execute('SELECT id,username,display_name,email,role,permissions,active FROM bm_users').fetchall()
+                      if int(r['active'] or 0) == 1 and r['id'] != actor.get('id')]
+            told = [r for r in people if r['role'] in ('manager', 'coo') and _can_see(r, 'quotation')]
+            if not told:                                  # nobody holds the role yet: the administrators hear it instead
+                told = [r for r in people if r['role'] == 'admin']
+            out, jobs = [], []
+            for r in told:
+                email = (r['email'] or '').strip()
+                status = ('queued' if mail else 'off') if email else 'no e-mail'
+                cur = conn.execute('INSERT INTO bm_notifications(user_id,kind,ref_id,stage,title,body,actor_name,created_at,email_status) '
+                                   'VALUES(?,?,?,?,?,?,?,?,?) RETURNING id', (r['id'], kind, str(ref_id), 'replaced', title[:300], body[:3000], who, now(), status))
+                row = cur.fetchone()
+                p = {'name': r['display_name'] or r['username'], 'email': email, 'role': r['role'], 'emailStatus': status}
+                out.append(p)
+                if mail and email:
+                    jobs.append((row[0] if row else None, p))
+            conn.commit()
+        if jobs:
+            def run():
+                for nid, p in jobs:
+                    status = 'sent'
+                    try:
+                        try:
+                            designed = email_templates.layout(title, f"Hello {p['name']}, {who} replaced {info.get('supplier') or 'a supplier'}'s quotation"
+                                                              + (f" for {info.get('route')}" if info.get('route') else '') + ' with a new one.',
+                                                              rows=rows, button=('Open the quotation', link) if link else None,
+                                                              note='You receive this because you are a manager or the COO: a supplier quotation that jobs take their rates from was replaced. The old rates are kept in its history.',
+                                                              eyebrow='Quotation replaced', preheader=f"{label} · {info.get('reason') or ''}")
+                        except Exception:   # noqa: BLE001 — the plain text still goes
+                            designed = None
+                        email_delivery.send_notice(p['email'], 'BoilerMech · ' + title, f"Hello {p['name']},\n\n{body}\n\n" + (f'Open: {link}\n\n' if link else '')
+                                                   + 'You get this e-mail because a supplier quotation was replaced in BoilerMech.', designed, kind='quotation replaced')
+                    except Exception:   # noqa: BLE001 — an e-mail never undoes the replacement
+                        status = 'failed'
+                    try:
+                        with _open(database) as conn:
+                            conn.execute('UPDATE bm_notifications SET email_status=? WHERE id=?', (status, nid))
+                            conn.commit()
+                    except Exception:   # noqa: BLE001
+                        pass
+            if SYNC or os.environ.get('BM_TEST_SQLITE'):
+                run()
+            else:
+                threading.Thread(target=run, daemon=True, name='bm-replace-mail').start()
+        return out
+    except Exception:   # noqa: BLE001
+        return []

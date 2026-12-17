@@ -23,7 +23,7 @@ from pathlib import Path
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
 TABLE = '''CREATE TABLE IF NOT EXISTS bm_quote_records (id TEXT PRIMARY KEY, payload TEXT NOT NULL,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)'''
-MAX_LINES = 40
+MAX_LINES = 80
 _READY = set()
 
 
@@ -91,12 +91,45 @@ def _conn():
     return c
 
 
+# 1C85 · a supplier quotation as forwarders write it: fees under their headings (ocean freight, origin / destination
+# charges, delivery …), each a rate per unit (per CBM, per W/M — the bigger of CBM and tonnes —, per B/L, per shipment,
+# per trip …), a minimum, the currency (and its exchange rate), whether SST is charged on it, and whether it is charged
+# always, only if incurred, at cost / as per receipt, or to be advised — and alternatives (normal or tailgate truck).
+UNITS = {'CBM': ('CBM', 'M3', 'M³', 'CUBIC METER', 'CUBIC METRE'), 'W/M': ('W/M', 'WM', 'RT', 'FRT', 'M3/MT', 'M3/TON', 'CBM/MT', 'M3/TONNE', 'REVENUE TON'),
+         'KG': ('KG', 'KGS', 'KILO'), 'TON': ('TON', 'TONS', 'TONNE', 'TONNES', 'MT'), 'BL': ('BL', 'B/L', 'BILL', 'BOL'),
+         'SET': ('SET', 'SETS'), 'SHPT': ('SHPT', 'SHIPMENT', 'SHIPMENTS', 'JOB', 'CONSIGNMENT', 'SHIPME'), 'TRIP': ('TRIP', 'TRIPS', 'TRP'),
+         'CONT': ('CONT', 'CNTR', 'CONTAINER', 'CONTAINERS', 'BOX'), 'DAY': ('DAY', 'DAYS'), 'HOUR': ('HOUR', 'HOURS', 'HR', 'HRS'),
+         'LOT': ('LOT', 'LS', 'LUMP SUM', 'LUMPSUM'), 'UNIT': ('UNIT', 'UNITS', 'NOS', 'PCS'), 'TXN': ('TXN', 'TRANSACTION', 'TRANSA'), '%': ('%', 'PERCENT')}
+_UNIT = {w: k for k, ws in UNITS.items() for w in ws}
+COND = ('', 'if', 'cost', 'tba')          # always · only if incurred · at cost / as per receipt · to be advised
+MODES = ('', 'LCL', 'FCL', 'Land', 'Air', 'Conventional', 'Courier', 'Other')
+DIRECTIONS = ('', 'Export', 'Import', 'Domestic')
+
+
+def unit(v):
+    u = re.sub(r'^PER\s+|^/\s*', '', _clean(v, 40).upper()).strip()
+    return _UNIT.get(u, u[:20] or 'TRIP')
+
+
+def _num(v, what, lo=0.0, hi=10_000_000):
+    if v in (None, ''):
+        return None
+    try:
+        x = round(float(str(v).replace(',', '').replace('RM', '').replace('MYR', '').strip()), 4)
+    except (TypeError, ValueError):
+        raise ValueError(f'{what}: "{_clean(v, 20)}" is not a number')
+    if not lo <= x < hi:
+        raise ValueError(f'{what}: out of range')
+    return x
+
+
 def _lines(items):
     out = []
-    for x in (items or [])[:MAX_LINES]:
+    for x in (items or [])[:MAX_LINES + 1]:
         if not isinstance(x, dict):
             continue
-        typ = _clean(x.get('type'), 120)
+        typ = _clean(x.get('type'), 200)
+        cond = x.get('cond') if x.get('cond') in COND else ''
         try:
             rate = round(float(str(x.get('rate')).replace(',', '')), 2)
         except (TypeError, ValueError):
@@ -104,13 +137,62 @@ def _lines(items):
         if not typ and rate is None:
             continue
         if not typ:
-            raise ValueError('Every rate needs its vehicle or service, e.g. "20T 40ft"')
-        if rate is None or not 0 < rate < 10_000_000:
+            raise ValueError('Every rate needs its description, e.g. "Ocean freight" or "20T 40ft"')
+        if rate is not None and not 0 <= rate < 10_000_000:
             raise ValueError(f'The rate of "{typ}" must be a positive amount')
-        out.append({'type': typ, 'rate': rate, 'uom': _clean(x.get('uom'), 20).upper() or 'TRIP', 'note': _clean(x.get('note'), 200)})
+        if (rate is None or rate == 0) and not cond:
+            raise ValueError(f'The rate of "{typ}": write it — or mark the line "At cost", "If incurred" or "To be advised"')
+        line = {'type': typ, 'rate': rate, 'uom': unit(x.get('uom')), 'note': _clean(x.get('note'), 200)}
+        # 1C85: the rest only when said (older records keep their three fields)
+        sec = _clean(x.get('section'), 60)
+        if sec:
+            line['section'] = sec
+        mn = _num(x.get('min'), f'The minimum of "{typ}"')
+        if mn:
+            line['min'] = mn
+        cur = _clean(x.get('currency'), 3).upper()
+        if cur and cur != 'MYR':
+            line['currency'] = cur
+            fx = _num(x.get('fx'), f'The exchange rate of "{typ}"', 0, 100000)
+            if fx:
+                line['fx'] = fx
+        if x.get('sst') in (True, 'true', 1, '1', 'yes'):
+            line['sst'] = True
+        if cond:
+            line['cond'] = cond
+        if x.get('alt') in (True, 'true', 1, '1', 'yes'):
+            line['alt'] = True
+        out.append(line)
+    if len(out) > MAX_LINES:
+        raise ValueError(f'At most {MAX_LINES} lines on one quote record')
     if not out:
-        raise ValueError('Add at least one rate — the vehicle (e.g. 20T 40ft) and its price')
+        raise ValueError('Add at least one rate — what it is (e.g. Ocean freight, 20T 40ft) and its price')
     return out
+
+
+def _shipment(data):
+    """1C85 · what the quotation is for: the mode and the direction, the term, the ports, who receives it, the cargo it
+    was quoted for, and the supplier's own total (to check the reading against)."""
+    mode = data.get('mode') if data.get('mode') in MODES else ''
+    direction = data.get('direction') if data.get('direction') in DIRECTIONS else ''
+    cg = data.get('cargo') if isinstance(data.get('cargo'), dict) else {}
+    cargo = {k: v for k, v in (('pkgs', _clean(cg.get('pkgs'), 40)), ('kg', _num(cg.get('kg'), 'Cargo weight (kg)', 0, 10_000_000)),
+                                ('cbm', _num(cg.get('cbm'), 'Cargo volume (CBM)', 0, 100_000)), ('text', _clean(cg.get('text'), 200))) if v not in (None, '')}
+    qt = data.get('quotedTotal') if isinstance(data.get('quotedTotal'), dict) else {}
+    quoted = {k: v for k, v in (('before', _num(qt.get('before'), 'Their total before SST')), ('sst', _num(qt.get('sst'), 'Their SST')),
+                                ('total', _num(qt.get('total'), 'Their total'))) if v is not None}
+    out = {'mode': mode, 'direction': direction, 'term': _clean(data.get('term'), 40), 'pol': _clean(data.get('pol'), 80), 'pod': _clean(data.get('pod'), 80),
+           'consignee': _clean(data.get('consignee'), 160), 'contact': _clean(data.get('contact'), 120), 'validityNote': _clean(data.get('validityNote'), 160),
+           'payment': _clean(data.get('payment'), 60), 'terms': re.sub(r'[ \t]+', ' ', str(data.get('terms') or '')).strip()[:3000]}
+    out = {k: v for k, v in out.items() if v}
+    if cargo:
+        out['cargo'] = cargo
+    if quoted:
+        out['quotedTotal'] = quoted
+    return out
+
+
+SHIPMENT_KEYS = ('mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'validityNote', 'payment', 'terms', 'cargo', 'quotedTotal')
 
 
 def _all(c):
@@ -171,9 +253,22 @@ def for_route(origin='', dest='', origin_geo=None, dest_geo=None):
     return sorted(best.values(), key=lambda x: str(x.get('supplier') or '').lower())
 
 
+def next_number(rows, day=None):
+    """1C85 · numbered by the month it is added, like the jobs (J2612-01): Q2612-01, Q2612-02 … (job_renumber gave the
+    earlier records their numbers by the month). After 99 in a month it runs on with three digits."""
+    import job_numbers
+    pre = 'Q' + (day or job_numbers.today()).strftime('%y%m') + '-'
+    used = {int(m.group(1)) for m in (re.fullmatch(re.escape(pre) + r'(\d{2,3})', str(x.get('recordNo') or '')) for x in rows) if m}
+    seq = next(i for i in range(1, 100000) if i not in used)
+    return pre + '%02d' % seq
+
+
 def save(data, actor):
     if not isinstance(data, dict):
         raise ValueError('Invalid quote record')
+    if not data.get('validUntil') and data.get('validityNote'):   # 1C85: "valid 90 days" / "end of the month" → the end date
+        import ai_quote_read
+        data = ai_quote_read.validity(dict(data), set_from=False)
     supplier = _clean(data.get('supplier'), 160)
     if not supplier:
         raise ValueError('Write the supplier name')
@@ -199,8 +294,7 @@ def save(data, actor):
             raise KeyError('Quote record not found')
         number = (old or {}).get('recordNo')
         if not number:
-            top = max([int(m.group(1)) for m in (re.fullmatch(r'QR-(\d+)', str(x.get('recordNo') or '')) for x in rows) if m] or [0])
-            number = 'QR-%04d' % (top + 1)
+            number = next_number(rows)
         rec = dict(old or {})
         rec.pop('routeId', None)   # 1C53: the 1C52 master route link is gone
         rec.update({'recordNo': number, 'supplier': supplier, 'origin': origin, 'destination': dest,
@@ -210,6 +304,9 @@ def save(data, actor):
                     'currency': (_clean(data.get('currency'), 3) or 'MYR').upper(),
                     'sstPercent': round(sst, 2), 'lines': _lines(data.get('lines')), 'notes': _clean(data.get('notes'), 1000),
                     'updatedBy': who})
+        for k in SHIPMENT_KEYS:          # 1C85
+            rec.pop(k, None)
+        rec.update(_shipment(data))
         if rec.get('validFrom') and rec.get('validUntil') and rec['validFrom'] > rec['validUntil']:
             raise ValueError('“Valid from” is after “valid until” — check the validity dates')
         src = data.get('source')
@@ -262,15 +359,32 @@ def replace(rec_id, data, reason, actor):
         named = _clean(data.get('supplier'), 160)
         if named and _key(named) != _key(rec.get('supplier')) and not (_key(rec.get('supplier')) and (_key(rec.get('supplier')) in _key(named) or _key(named) in _key(rec.get('supplier')))):
             raise ValueError(f'This quotation is from {named}, the record is {rec.get("supplier")}\'s — save it as a new quote record instead')
-        before = {k: rec.get(k) for k in ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'lines', 'notes', 'source')}
+        before = {k: rec.get(k) for k in ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'lines', 'notes', 'source') + SHIPMENT_KEYS if rec.get(k) not in (None, '')}
         before.update({'replacedAt': now, 'replacedBy': who, 'replacedByUserId': (actor or {}).get('id'), 'reason': why,
                        'wasState': state(rec)})
+        # 1C85: rate by rate, what the new quotation changes (up / down / new / left out) — kept with the history entry and
+        # sent to the managers and the COO with the reason
+        import quote_changes
+        changes = quote_changes.diff(rec.get('lines'), lines)
+        # what the whole quotation comes to, before and after, for the cargo of the new one (or the old one's)
+        new_cargo = _shipment(data).get('cargo') if 'cargo' in data else None
+        cargo = new_cargo if new_cargo and (new_cargo.get('cbm') or new_cargo.get('kg')) else (rec.get('cargo') or {})
+        e_old = quote_changes.estimate(rec, cargo)
+        e_new = quote_changes.estimate({'lines': lines, 'sstPercent': sst}, cargo)
+        if e_old['total'] or e_new['total']:
+            before['totals'] = {'was': e_old['total'], 'now': e_new['total'], 'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')}
+        before.update({'changes': changes[:60], 'changeSummary': quote_changes.summary(changes)['text'],
+                       'newRef': _clean(data.get('quoteRef'), 60), 'newValidFrom': vf, 'newValidUntil': vu})
         history = [h for h in (rec.get('history') or []) if isinstance(h, dict)]
         rec['history'] = [before] + history[:MAX_HISTORY - 1]
         rec.update({'quoteRef': _clean(data.get('quoteRef'), 60), 'quoteDate': _date(data.get('quoteDate')),
                     'validFrom': vf, 'validUntil': vu, 'currency': (_clean(data.get('currency'), 3) or rec.get('currency') or 'MYR').upper(),
                     'sstPercent': round(sst, 2), 'lines': lines, 'notes': _clean(data.get('notes'), 1000),
                     'withdrawn': False, 'withdrawnAt': '', 'replacedAt': now, 'updatedBy': who})
+        for k in SHIPMENT_KEYS:          # 1C85: the new quotation's details (the cargo, the term …) when it says them
+            if k in data:
+                rec.pop(k, None)
+        rec.update({k: v for k, v in _shipment(data).items() if k in data})
         src = data.get('source')
         rec['source'] = {'sha': _clean(src.get('sha'), 64), 'name': _clean(src.get('name'), 200), 'ai': bool(src.get('ai'))} if isinstance(src, dict) and (src.get('sha') or src.get('name')) else None
         if not rec['source']:
@@ -298,11 +412,30 @@ def _update(rec_id, actor, fn, action):
             raise KeyError('Quote record not found')
         rec = json.loads(row[0])
         fn(rec)
-        rec['updatedBy'] = audit_actor.actor_name(actor)
+        if action != 'REVIEW':
+            rec['updatedBy'] = audit_actor.actor_name(actor)
         c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), now, rec_id))
         audit_actor.log_event(c, 'quote_record', rec_id, action, actor, detail={'recordNo': rec.get('recordNo')})
         c.commit()
     return get(rec_id)
+
+
+def delete(rec_id, actor):
+    """1C85 · a quote record deleted for good (the audit log keeps what it was). Jobs that took a rate from it keep the
+    rate; "open the quote" then says it is not there any more. A manager, the COO or an administrator only."""
+    if str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
+        raise PermissionError('Only a manager, the COO or an administrator can delete a quote record')
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute('SELECT payload FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone()
+        if not row:
+            raise KeyError('Quote record not found')
+        rec = json.loads(row[0])
+        c.execute('DELETE FROM bm_quote_records WHERE id=?', (rec_id,))
+        audit_actor.log_event(c, 'quote_record', rec_id, 'DELETE', actor, before=rec,
+                              detail={'recordNo': rec.get('recordNo'), 'supplier': rec.get('supplier')})
+        c.commit()
+    return {'deleted': True, 'id': rec_id, 'recordNo': rec.get('recordNo')}
 
 
 def withdraw(rec_id, actor, back=False):
@@ -362,3 +495,124 @@ def compare(trip, records=None):
     complete = [x for x in out if x['complete'] and x['total'] > 0]
     cheapest = min(complete, key=lambda x: x['totalWithSst'])['supplier'] if complete else ''
     return {'trips': trips, 'suppliers': sorted(out, key=lambda x: (not x['complete'], x['totalWithSst'])), 'cheapest': cheapest}
+
+
+# ── 1C85: the company's own supplier quotations, read once into Quote records ──────────────────────────────────────
+IMPORT_FILE = Path(__file__).resolve().parent.parent / 'data' / 'quote_records_1C85.json'
+
+
+def import_actor():
+    """The audit log needs an account: the first active administrator, named as the import."""
+    with _conn() as c:
+        r = c.execute("SELECT id FROM bm_users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1").fetchone()
+    if not r:
+        raise ValueError('No administrator account yet — the quotations are added at the next start')
+    return {'id': r[0], 'displayName': 'Import (supplier quotation files)', 'username': 'import', 'role': 'admin'}
+
+
+def import_file(path=None, actor=None):
+    """Create the quote records of an import file (app/data, kept on this computer only) that are not there yet: the
+    same supplier with the same quotation no. is there already → skipped, so it runs once. A record with
+    "replaceWith" is the supplier's first quotation, replaced by its requote (the reason kept in the history).
+    Returns the record numbers created."""
+    path = Path(path or IMPORT_FILE)
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding='utf-8'))
+    actor = actor or import_actor()
+    with _conn() as c:
+        have = _all(c)
+    seen = set()
+    for x in have:
+        for ref in [x.get('quoteRef')] + [h.get('quoteRef') for h in x.get('history') or [] if isinstance(h, dict)]:
+            if ref:
+                seen.add((_key(x.get('supplier')), _key(ref)))
+    made = []
+    version = int(data.get('version') or 1)
+    for r in data.get('records') or []:
+        if not isinstance(r, dict):
+            continue
+        rw0 = r.get('replaceWith') if isinstance(r.get('replaceWith'), dict) else None   # anything else is ignored
+        refs = {_key(r.get('quoteRef'))} | ({_key(rw0.get('quoteRef'))} if rw0 else set())
+        if any((_key(r.get('supplier')), ref) in seen for ref in refs if ref):
+            # 1C85 · a corrected file (a higher "version"): a record the import made and nobody has changed since takes
+            # the corrected dates, totals and fees — what a person typed or replaced is never overwritten
+            now_ref = _key((rw0 or r).get('quoteRef'))
+            old = next((x for x in have if _key(x.get('supplier')) == _key(r.get('supplier')) and _key(x.get('quoteRef')) == now_ref), None)
+            reviewers = {x.get('by') for x in old.get('reviews') or [] if isinstance(x, dict)} if old else set()
+            if old and version > int(old.get('importVersion') or 1) and old.get('createdBy') == actor.get('displayName') \
+                    and (old.get('updatedBy') == actor.get('displayName') or old.get('updatedBy') in reviewers):   # a review is not a change
+                _refresh(old['id'], {**{k: v for k, v in r.items() if k not in ('key', 'replaceWith', 'reason')}, **(rw0 or {})}, version)
+                made.append(old.get('recordNo') + ' (corrected)')
+            continue
+        body = {k: v for k, v in r.items() if k not in ('key', 'replaceWith', 'reason')}
+        rec = save(body, actor)
+        _refresh(rec['id'], {}, version)
+        if isinstance(r.get('replaceWith'), dict):
+            rw = dict(r['replaceWith'])
+            rec = replace(rec['id'], {k: v for k, v in rw.items() if k != 'reason'}, rw.get('reason') or 'Requote', actor)
+        made.append(rec.get('recordNo'))
+        for ref in refs:
+            seen.add((_key(r.get('supplier')), ref))
+    return made
+
+
+REFRESH_KEYS = ('quoteDate', 'validFrom', 'validUntil', 'validityNote', 'sstPercent', 'notes') + SHIPMENT_KEYS
+
+
+def _refresh(rec_id, data, version):
+    """The corrected fields of an imported record (no history entry: it is the same quotation, read better)."""
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute('SELECT payload FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone()
+        if not row:
+            return
+        rec = json.loads(row[0])
+        for k in ('quoteDate', 'validFrom', 'validUntil'):
+            if k in data:
+                rec[k] = _date(data.get(k))
+        if 'sstPercent' in data:
+            rec['sstPercent'] = round(float(data.get('sstPercent') or 0), 2)
+        for k in ('validityNote', 'notes'):
+            if k in data:
+                rec[k] = _clean(data.get(k), 1000)
+        if 'lines' in data:
+            rec['lines'] = _lines(data.get('lines'))
+        rec.update({k: v for k, v in _shipment(data).items() if k in data})
+        rec['importVersion'] = version
+        for k in ('id', 'updatedAt', 'state'):
+            rec.pop(k, None)
+        c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), _now(), rec_id))
+        c.commit()
+
+
+IMPORT_FLAG = 'quote_records_import_1C85'
+
+
+def auto_import_on_start():
+    """Called by server.py at start-up: the quotations of the import file that are not in Quote records yet are added
+    (or corrected, when the file is a newer version). Done once per version of the file: after that only one small
+    setting is read (the file and the records are not). Never raises into the server. BM_IMPORT_QUOTE_RECORDS=0 turns it off."""
+    import os
+    if os.environ.get('BM_IMPORT_QUOTE_RECORDS', '1') == '0' or not IMPORT_FILE.exists():
+        return
+    try:
+        version = int(json.loads(IMPORT_FILE.read_text(encoding='utf-8')).get('version') or 1)
+        with _conn() as c:
+            c.execute('CREATE TABLE IF NOT EXISTS bm_app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)')
+            row = c.execute('SELECT value FROM bm_app_settings WHERE key=?', (IMPORT_FLAG,)).fetchone()
+        if row and int(json.loads(row[0]) or 0) >= version:
+            return
+        made = import_file()
+        with _conn() as c:
+            c.execute('INSERT INTO bm_app_settings(key, value, updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, '
+                      'updated_at=excluded.updated_at', (IMPORT_FLAG, json.dumps(version), _now()))
+            c.commit()
+        new = [m for m in made if not m.endswith('(corrected)')]
+        fixed = len(made) - len(new)
+        if new:
+            print(f'[Startup] Quote records: {len(new)} supplier quotation(s) added ({new[0]} … {new[-1]}) — once; they are in the database now.', flush=True)
+        if fixed:
+            print(f'[Startup] Quote records: {fixed} imported quotation(s) corrected (dates, a total) — once.', flush=True)
+    except Exception as exc:   # noqa: BLE001
+        print('[Startup] Quote records import skipped:', type(exc).__name__, str(exc)[:240], flush=True)

@@ -996,6 +996,31 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self,*args,**kwargs):
         super().__init__(*args,directory=str(WEB),**kwargs)
+    def _tell_replaced(self,kind,rec,user):
+        """1C85 · a supplier's quotation was replaced: the managers and the COO get the bell and an e-mail (who, what, why)."""
+        try:
+            h=(rec.get('history') or [{}])[0]
+            day=lambda v:str(v or '')[:10]
+            span=lambda f,u:(f'valid {day(f)} – {day(u)}' if f else f'valid until {day(u)}') if u else 'no validity date'
+            if kind=='quote':
+                info={'label':rec.get('recordNo'),'route':f"{rec.get('origin','')} → {rec.get('destination','')}",'currency':'RM' if (rec.get('currency') or 'MYR')=='MYR' else rec.get('currency')}
+                was=' · '.join(x for x in (h.get('quoteRef'),span(h.get('validFrom'),h.get('validUntil'))) if x)
+                now_=' · '.join(x for x in (rec.get('quoteRef'),span(rec.get('validFrom'),rec.get('validUntil'))) if x)
+            else:
+                routes=sorted({' → '.join(x for x in (l.get('from'),l.get('to')) if x) for l in rec.get('lines') or [] if l.get('from') or l.get('to')})
+                info={'label':rec.get('ref') or 'Lorry quote','route':', '.join(routes[:4])+(' …' if len(routes)>4 else '') or 'any route','currency':'RM'}
+                was=' · '.join(x for x in (h.get('ref'),span(h.get('validFrom'),h.get('validUntil'))) if x)
+                now_=' · '.join(x for x in (rec.get('ref'),span(rec.get('validFrom'),rec.get('validUntil'))) if x)
+            info.update({'supplier':rec.get('supplier'),'reason':h.get('reason'),'was':was,'now':now_,'changes':h.get('changes') or []})
+            t=h.get('totals') or {}
+            if t.get('was') or t.get('now'):   # 1C85: the whole quotation, before and after, for the same cargo
+                cg=' · '.join(x for x in ((f"{t['cbm']:g} CBM" if t.get('cbm') else ''),(f"{t['kg']:,.0f} kg" if t.get('kg') else '')) if x) or 'one shipment'
+                d=(t.get('now') or 0)-(t.get('was') or 0);p=f" ({'+' if d>0 else ''}{d/t['was']*100:.1f} %)" if t.get('was') else ''
+                info['total']=f"For {cg}: RM {t.get('was') or 0:,.2f} → RM {t.get('now') or 0:,.2f}{p}"
+            return workflow_notify.quote_replaced(kind,rec.get('id'),info,user,base_url=self._base_url(),database=DB)
+        except Exception:   # noqa: BLE001 — the replacement is saved; telling people never breaks it
+            return []
+
     def _base_url(self):
         """The address people use to reach this server — for the links in notification e-mails."""
         fixed=(os.environ.get('BM_PUBLIC_URL','') or email_delivery.settings().get('BM_PUBLIC_URL','')).strip().rstrip('/')
@@ -3161,6 +3186,10 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 req=self._json_body(200000)
                 if url=='/api/quotation-lorry-quotes':return self.respond(200,{'quote':lorry_quotes.create(req.get('quote'),user)})
+                rq=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})/replace',url)   # 1C85: a new quotation replaces it (reason required)
+                if rq:
+                    q=lorry_quotes.replace(rq.group(1),req.get('quote'),req.get('reason'),user)
+                    return self.respond(200,{'quote':q,'told':self._tell_replaced('lorryquote',q,user)})
                 um=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})(/delete)?',url)
                 if um:
                     if um.group(2):return self.respond(200,lorry_quotes.delete(um.group(1),user))
@@ -3275,13 +3304,29 @@ class Handler(SimpleHTTPRequestHandler):
         if url.startswith('/api/quote-records'):
             # 1C52 · quote records: supplier + From → To (master list) + the scanned quotation's rates
             import quote_records
+            if url=='/api/quote-records/read':
+                # 1C85: the supplier's quotation file → a quote record draft read by Claude (nothing is stored)
+                try:
+                    import ai_quote_read
+                    if not ai_quote_read.enabled():return self.respond(409,{'error':'The AI reading needs Claude (ANTHROPIC_API_KEY)'})
+                    length=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
+                    name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                    return self.respond(200,ai_quote_read.read_record(self.rfile.read(length),name))
+                except ValueError as exc:return self.respond(422,{'error':str(exc)})
+                except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
             try:
                 req=self._json_body(400000)
                 if url=='/api/quote-records':return self.respond(200,{'record':quote_records.save(req,user)})
                 rm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/replace',url)   # 1C83: a new quotation replaces the rates (reason required)
                 if rm:
                     if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
-                    return self.respond(200,{'record':quote_records.replace(rm.group(1),req.get('record'),req.get('reason'),user)})
+                    rec=quote_records.replace(rm.group(1),req.get('record'),req.get('reason'),user)
+                    return self.respond(200,{'record':rec,'told':self._tell_replaced('quote',rec,user)})   # 1C85: the managers and the COO are told
+                dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
+                if dm:   # a manager, the COO or an administrator only
+                    if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})
+                    return self.respond(200,quote_records.delete(dm.group(1),user))
                 qm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(withdraw|restore|review)',url)
                 if qm:
                     rid,act=qm.groups()
@@ -3764,9 +3809,25 @@ def bm_startup(serverless=False,_t0=None):
     import fee_list_live_refresh
     if not serverless:fee_list_live_refresh.start_background_monitor()
     quotes.initialize()
-    # V157A: one-time creation of the LCL 2026 Excel quotations (create-only, never overwrites).
-    import quotation_lcl2026_import
-    quotation_lcl2026_import.auto_import_on_start()
+    # 1C85: the work done once (the LCL 2026 Excel jobs, the company's supplier quotations, the numbers by the month) —
+    # when it is done already each step only reads one small setting (well under a second); the first time it runs
+    # before the server answers (never beside it: the database would be changed under the first requests), and a step
+    # that takes a while says how long.
+    def _once():
+        import time as _tm
+        def step(label,fn):
+            t=_tm.time()
+            try:fn()
+            except Exception as exc:print(f'[Startup] {label} skipped:',type(exc).__name__,str(exc)[:160],flush=True)
+            if _tm.time()-t>=2:print(f'[Startup] {label}: {_tm.time()-t:.1f} s',flush=True)
+        import quotation_lcl2026_import, quote_records, job_renumber
+        step('LCL 2026 Excel check',quotation_lcl2026_import.auto_import_on_start)   # V157A: create-only, never overwrites
+        step('Supplier quotations',quote_records.auto_import_on_start)
+        def _renumber():
+            _rn=job_renumber.run()
+            if _rn['jobs'] or _rn['quotes']:print(f"[Startup] Numbers by the month: {len(_rn['jobs'])} job(s) and {len(_rn['quotes'])} quote record(s) renumbered — once (the old numbers still find them).",flush=True)
+        step('Numbers by the month',_renumber)
+    _once()
     # V1C: find the OCR engine (Tesseract, else Windows' built-in OCR) in the background — never delays start-up
     def _ocr_probe():
         try:

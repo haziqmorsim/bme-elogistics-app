@@ -66,7 +66,8 @@ except ValueError as e:
     bad = str(e)
 check('… a wrong one says how to write it', 'J- followed by 1 to 15 digits' in bad, bad)
 check('the database keeps Q-<n> (new jobs too) — an earlier version on the same database never renumbers them',
-      "return f'Q-{next_n:02d}'" in read('backend/quotation_board.py') and "QUOTATION_NUMBER_PATTERN=re.compile(r'Q-\\d{1,15}')" in read('backend/quotation_board.py'))
+      ("return f'Q-{next_n:02d}'" in read('backend/quotation_board.py') or "return job_numbers.next_stored(_used_quotation_numbers(conn))" in read('backend/quotation_board.py'))   # 1C85: Q-<YYMMDDnn>, digits still
+      and "QUOTATION_NUMBER_PATTERN=re.compile(r'Q-\\d{1,15}')" in read('backend/quotation_board.py'))
 wn = read('backend/workflow_notify.py')
 check('approval e-mails name a Job and its J- number', "NAME = {'verification': 'Invoice review', 'quotation': 'Job'}" in wn
       and 'label = job_numbers.text(label)' in wn and "'Open the job'" in wn)
@@ -80,8 +81,8 @@ check('a trip, a work order linked to a job keep its number as Q-<n> (the page s
       "trip['quotationNumber'] = _clean(job_numbers.stored(quotation_number) or quotation_number, 20)" in read('backend/trip_requests.py')
       and "'number': job_numbers.stored(src.get('number')) or _clean(src.get('number'), 30)" in read('backend/workorders.py'))
 wb, wbh = read('web/quotation_workbench.js'), read('web/quotation_workbench.html')
-check('the job page: "Job no." J-…, typed J-12 / Q-12 / 12', '<label for="quoteNumberInput">Job no.</label>' in wbh and 'placeholder="Auto · or type e.g. J-1000000"' in wbh
-      and "v='J-'+v.replace(/^[JQ]-?/,'')" in wb and "toast('The job number is J- followed by 1–15 digits" in wb)
+check('the job page: "Job no." J-…, typed J-12 / Q-12 / 12', '<label for="quoteNumberInput">Job no.</label>' in wbh and ('placeholder="Auto · or type e.g. J-1000000"' in wbh or 'placeholder="Auto · e.g. J261217-01"' in wbh or 'placeholder="Auto · e.g. J2612-01"' in wbh)
+      and "v='J-'+v.replace(/^[JQ]-?/,'')" in wb and ("toast('The job number is J- followed by 1–15 digits" in wb or "toast('The job number is like J261217-01" in wb or "toast('The job number is like J2612-01" in wb))
 out = subprocess.run(['node', '-e', r"""const S=require(process.argv[1]);const r=q=>S.parse(q,{today:'2026-12-12'});
 console.log(JSON.stringify([r('Q-73').terms,r('q73').terms,r('Q1 2026').period&&r('Q1 2026').period.label,r('PB1409 Q-2').terms]))""",
                       os.path.join(ROOT, 'web', 'bm_smart_search.js')], capture_output=True, text=True, timeout=60)
@@ -133,7 +134,7 @@ im = read('web/insights_map3d.js')
 check('the light Insights map draws its routes and heat (darker, blended — they were white on white)',
       "color:lt?'#0f766e':'#5eead4',color2:lt?'#c2410c':'#fbbf24',blend:lt?'premul':'add'" in im and "blend:st.theme==='light'?'premul':'add'" in im)
 idx, lg = read('web/index.html'), read('web/login.html')
-check('the changed files load fresh (1C75 or later)', re.search(r'quotation_workbench\.html\?v=1C(7[5-9]|[89]\d)', idx) and all(x in idx for x in ('bm_smart_search.js?v=1C75', 
+check('the changed files load fresh (1C75 or later)', re.search(r'quotation_workbench\.html\?v=1C(7[5-9]|[89]\d)', idx) and re.search(r'bm_smart_search\.js\?v=1C(7[5-9]|8\d)', idx) and all(x in idx for x in (
       'invoice_verification.html?v=1C75', 'bm_buddy.js?v=1C75', 'insights_map3d.js?v=1C75', 'bm3d_cine.js?v=1C75')) and re.search(r'["/]bm3d\.js\?v=1C(7[5-9]|[89]\d)\b', idx) and 'bm_auth_v164.css?v=1C75' in lg and re.search(r'quotation_workbench\.js\?v=1C(7[5-9]|[89]\d)\b', wbh)
       and re.search(r"const V='1C(7[5-9]|[89]\d)'", read('web/workorder_view.js')) and re.search(r'workorder_view\.js\?v=1C(7[5-9]|[89]\d)', idx))   # 1C79: newer since
 cjk = re.compile(r'[㐀-鿿豈-﫿]')

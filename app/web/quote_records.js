@@ -1,4 +1,4 @@
-/* BoilerMech 1C52 — Request › Quote records.
+/* BoilerMech 1C52 — Quote records (1C84: Lorry Quotes › Quote records; Request › Quote records before).
    A quote record = the supplier name + From and To (picked from the place suggestions, as in a request — 1C53: no
    master list of routes) + the supplier's quotation scanned: its rates (one line per vehicle — 20T 40ft, 40HC container, 50T crane … — rate and unit) are read, checked
    and saved. A request for the same route then compares every supplier with a valid quote record:
@@ -13,7 +13,11 @@
   const L = () => window.BMLorry;
   const me = () => window.BM_CURRENT_USER || {};
   const canEdit = () => { const u = me(); return u.role === 'admin' || ['edit'].includes((u.permissions || {}).quotation); };
-  const S = { list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false };
+  // 1C85: deleting a quote record for good is for a manager, the COO or an administrator
+  const canDelete = () => ['admin', 'manager', 'coo'].includes(String(me().role || '').toLowerCase());
+  const S = { list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false, gHide: (() => { try { return localStorage.getItem('bm.qr.gantt') === 'off'; } catch (_) { return false; } })(), gAll: false,
+    // 1C85: many quotations — the list order, a mode, routes folded or opened in the list and on the timeline, its window
+    sort: (() => { try { return localStorage.getItem('bm.qr.sort') || 'ends'; } catch (_) { return 'ends'; } })(), mode: '', fold: new Set(), more: new Set(), gFold: new Set(), gRange: (() => { try { return localStorage.getItem('bm.qr.grange') ?? '1y'; } catch (_) { return '1y'; } })(), calc: null };
   let host = null;
 
   async function api(url, opt = {}) {
@@ -45,44 +49,183 @@
   }
   const placesUsed = () => { const m = new Map(); for (const x of S.list) for (const g of [x.originGeo, x.destinationGeo]) if (g && g.name && !m.has(g.name)) m.set(g.name, { ...g, area: g.area || '' }); return [...m.values()].slice(0, 8); };
   const blank = () => { const r = routes().find(x => x.key === S.route);   // a new record starts on the route the list is filtered to
-    return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: '', quoteRef: '', quoteDate: '', validFrom: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [{ type: '', rate: '', uom: 'TRIP' }], source: null, reading: '', fileName: '' }; };
+    return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: '', quoteRef: '', quoteDate: '', validFrom: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [blankLine('')], source: null, reading: '', fileName: '', readBy: '', mode: '', direction: '', term: '', pol: '', pod: '', consignee: '', contact: '', payment: '', validityNote: '', terms: '', cargo: {}, quotedTotal: {} }; };
 
+  const wide = () => { try { return window.matchMedia('(min-width: 901px)').matches; } catch (_) { return true; } };
   async function refresh() {
     try {
       const a = await api('/api/quote-records');
-      S.list = a.records || []; S.loaded = true;
+      S.list = a.records || []; S.loaded = true; S.error = '';
+      if (!S._gAuto && S.list.length > 16) { S._gAuto = true; for (const x of S.list) S.gFold.add(routeKey(x)); }   // many quotations: one timeline line per route
       if (S.cur) S.cur = S.list.find(x => x.id === S.cur.id) || null;
+      // 1C84: no valid quote yet but older ones — show them all rather than an empty page; a wide screen opens the first
+      if (!S.fTouched && S.filter === 'Valid' && S.list.length && !S.list.some(x => x.state === 'Valid')) S.filter = '';
+      if (!S.cur && !S.form && wide()) { const f = shown(); if (f.length) S.cur = byRoute(f)[0].rows[0]; }
     } catch (e) { S.error = e.message; S.loaded = true; }
     render();
   }
   // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last 3 months" …
   const recOf = x => ({ origin: x.origin || '', destination: x.destination || '', date: x.quoteDate || x.validFrom || String(x.createdAt || '').slice(0, 10),
-    text: [x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, ...(x.lines || []).map(l => l.type)] });
+    text: [x.recordNo, ...(x.formerNumbers || []), x.supplier, x.origin, x.destination, x.project, x.quoteRef, x.mode, x.consignee, x.pol, x.pod, ...(x.lines || []).map(l => l.type)] });
   let SSQ = { P: null, back: 0 };
+
+  /* ── 1C84 · validity: how long each quote still holds — the tiles, the timeline, the cards and the record use it ── */
+  const SOON = 30;
+  const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dnum = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5) : null; };
+  const isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
+  const startOf = x => x.validFrom || x.quoteDate || String(x.createdAt || '').slice(0, 10) || '';
+  const daysLeft = x => { const e = dnum(x.validUntil), t = dnum(todayIso()); return e == null ? null : e - t; };
+  const isSoon = x => x.state === 'Valid' && daysLeft(x) != null && daysLeft(x) <= SOON;
+  /** valid · soon (ends within 30 days) · future (not valid yet) · expired · withdrawn */
+  const stKey = x => x.state === 'Withdrawn' ? 'withdrawn' : x.state === 'Expired' ? 'expired' : x.validFrom && x.validFrom > todayIso() ? 'future' : isSoon(x) ? 'soon' : 'valid';
+  const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
+  /** the state in words: "Valid · 104 days left", "Ends in 12 days", "Expired 3 Dec 2026" … */
+  function stWords(x) {
+    const k = stKey(x), n = daysLeft(x);
+    if (k === 'withdrawn') return 'Withdrawn';
+    if (k === 'expired') return 'Expired ' + day(x.validUntil);
+    if (k === 'future') return 'Valid from ' + day(x.validFrom);
+    if (k === 'soon') return 'Ends ' + inDays(n);
+    return n == null ? 'Valid · no end date' : `Valid · ${n} days left`;
+  }
+  const pill = (x, big) => `<span class="qr-pill st-${stKey(x)}${big ? ' big' : ''}">${esc(stWords(x))}</span>`;
+  /** how far into its validity a quote is (0 – 100 %), for the small bars */
+  function elapsed(x) { const s = dnum(startOf(x)), e = dnum(x.validUntil), t = dnum(todayIso()); if (s == null || e == null || e <= s) return x.state === 'Expired' ? 100 : null; return Math.max(0, Math.min(100, (t - s) / (e - s) * 100)); }
+  const matches = (x, f) => !f || (f === 'Soon' ? isSoon(x) : x.state === f);
+
   function shown() {
     const q = S.q.trim().toLowerCase();
-    let list = S.list.filter(x => (!S.filter || x.state === S.filter) && (!S.route || routeKey(x) === S.route));
+    let list = S.list.filter(x => matches(x, S.filter) && (!S.route || routeKey(x) === S.route) && (!S.mode || x.mode === S.mode));
     SSQ = { P: null, back: 0 };
     if (q && window.BMSmartSearch) { const r = window.BMSmartSearch.filter(list, S.q, recOf, { own: 'quote' }); list = r.rows; SSQ = { P: r.P, back: r.back }; }
     else if (q) list = list.filter(x => JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, (x.lines || []).map(l => l.type)]).toLowerCase().includes(q));
     return list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
+  /** the records of a list by route — the routes with the most valid quotes first; in a route, the chosen order */
+  function byRoute(list) {
+    const m = new Map();
+    for (const x of list) { const k = routeKey(x); if (!m.has(k)) m.set(k, { key: k, origin: x.origin, destination: x.destination, rows: [] }); m.get(k).rows.push(x); }
+    const rank = x => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(x)];
+    const tot = x => { const t = totalOf(x); return t == null ? Infinity : t.v; };
+    const by = { ends: (a, b) => rank(a) - rank(b) || String(b.validUntil || '9').localeCompare(String(a.validUntil || '9')),
+      cheap: (a, b) => rank(a) - rank(b) || tot(a) - tot(b), newest: (a, b) => String(b.quoteDate || b.createdAt || '').localeCompare(String(a.quoteDate || a.createdAt || '')),
+      supplier: (a, b) => String(a.supplier).localeCompare(String(b.supplier)) };
+    const f = by[S.sort] || by.ends;
+    for (const g of m.values()) g.rows.sort((a, b) => f(a, b) || String(a.supplier).localeCompare(String(b.supplier)));
+    return [...m.values()].sort((a, b) => b.rows.filter(x => x.state === 'Valid').length - a.rows.filter(x => x.state === 'Valid').length || b.rows.length - a.rows.length || `${a.origin}${a.destination}`.localeCompare(`${b.origin}${b.destination}`));
+  }
+  /** what a quotation comes to: their own total when written, else the fees read for the cargo it was quoted for */
+  function totalOf(x) {
+    const qt = x.quotedTotal || {}; if (qt.total > 0) return { v: qt.total, how: 'their total' }; if (qt.before > 0) return { v: qt.before, how: 'their total before SST' };
+    if (!C()) return null; const e = C().estimate(x); return e.total > 0 ? { v: e.total, how: 'the fees read' } : null;
+  }
+  const cargoLine = x => { const c = x.cargo || {}; const p = [c.pkgs, c.cbm ? c.cbm + ' CBM' : '', c.kg ? Number(c.kg).toLocaleString('en-MY') + ' kg' : ''].filter(Boolean); return p.join(' · '); };
+  /** the cheapest valid quotation on a route — "lowest RM 924.32 · FTL" */
+  function routeLow(rows) {
+    const v = rows.filter(x => x.state === 'Valid').map(x => ({ x, t: totalOf(x) })).filter(r => r.t).sort((a, b) => a.t.v - b.t.v)[0];
+    return v ? `lowest <b>${rm(v.t.v)}</b> · ${esc(short(v.x.supplier))}` : '';
+  }
+  const short = s => String(s || '').replace(/\s+(sdn\.?\s*bhd\.?|berhad|\(m\)|m\.?)\.?$/i, '').replace(/\s+(sdn\.?\s*bhd\.?)\.?$/i, '');
+  const modeOf = x => [x.mode, x.direction].filter(Boolean).join(' · ');
+  const MAX_IN_ROUTE = 4;
+
   function render() {
     if (!host) return;
-    const counts = st => S.list.filter(x => x.state === st && (!S.route || routeKey(x) === S.route)).length;
+    const inRoute = x => !S.route || routeKey(x) === S.route;
+    const count = f => S.list.filter(x => inRoute(x) && matches(x, f)).length;
     // 1C54: the supplier form (rates suppliers send in themselves) and older supplier uploads — one place for supplier rates
     const supplierFormLink = () => { try { const t = document.querySelector('.viewtab[data-view="supplier"]'); return t && !t.hidden && !t.classList.contains('bm-no-access') ? '<button type="button" class="qr-btn ghost" data-qa="supplierform" title="Supplier Quotes: submissions from the supplier form and older uploads">Supplier form submissions ↗</button>' : ''; } catch (_) { return ''; } };
     const list = shown();
-    host.innerHTML = `<div class="qr-head"><div><span class="qr-eyebrow">Supplier rates per route</span><h2>Quote records</h2>
-      <p>Write the supplier, pick the From → To route and scan the supplier's quotation — its rates are kept here. A request for the same route compares every supplier with a valid record (trips × vehicles × rate).</p></div>
+    const valid = S.list.filter(x => x.state === 'Valid');
+    const nSup = new Set(valid.map(x => norm(x.supplier))).size, nRoute = new Set(valid.map(routeKey)).size;
+    const tiles = [['', 'All records', 'every state', 'all'], ['Valid', 'Valid', 'offered to new jobs', 'valid'], ['Soon', `Ending in ${SOON} days`, 'ask for new rates', 'soon'], ['Expired', 'Expired', 'for reference', 'expired'], ['Withdrawn', 'Withdrawn', 'not compared', 'withdrawn']];
+    const kpis = `<div class="qr-kpis" role="group" aria-label="Show the quote records">${tiles.map(([f, t, s, k]) => `<button type="button" class="qr-kpi k-${k}" data-qf="${f}" aria-pressed="${S.filter === f}"><b>${count(f)}</b><span>${t}</span><small>${s}</small></button>`).join('')}</div>`;
+    const modes = [...new Set(S.list.map(x => x.mode).filter(Boolean))];
+    const none = S.loaded && !S.list.length;
+    const groups = byRoute(list);
+    host.innerHTML = `<div class="qr-head"><div><span class="qr-eyebrow">Supplier quotations per route</span><h2>Quote records</h2>
+      <p>${S.loaded && S.list.length ? `<b>${valid.length}</b> valid quotation${valid.length === 1 ? '' : 's'} from <b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'} — Start a job takes its suppliers and rates from here.` : 'Every supplier’s quotation per route — Start a job takes its suppliers and rates from here.'}</p></div>
       <div class="qr-head-actions">${supplierFormLink()}<button type="button" class="qr-btn primary" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button></div></div>
-      <div class="qr-tools"><div class="qr-seg" role="group" aria-label="Show">${[['Valid', 'Valid'], ['Expired', 'Expired'], ['Withdrawn', 'Withdrawn'], ['', 'All']].map(([v, t]) => `<button type="button" data-qf="${v}" aria-pressed="${S.filter === v}">${t}${v ? ` <b>${counts(v)}</b>` : ''}</button>`).join('')}</div>
-      <select data-qroute aria-label="Route"><option value="">All routes</option>${routes().map(r => `<option value="${esc(r.key)}" ${S.route === r.key ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
-      <input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, QR no., vehicle, or “subang to sibu”…" aria-label="Search quote records"></div>
-      ${window.BMSmartSearch && SSQ.P ? window.BMSmartSearch.chips(SSQ.P, SSQ.back) : ''}
-      <div class="qr-body"><div class="qr-list">${list.length ? list.map(card).join('') : `<p class="qr-empty">${S.loaded ? (S.list.length ? 'Nothing matches.' : 'No quote records yet. Press “New quote record”, pick the route and scan a supplier’s quotation.') : 'Loading…'}</p>`}</div>
-      <div class="qr-detail">${S.form ? formHtml() : S.cur ? detailHtml(S.cur) : '<div class="qr-blank"><b>Pick a quote record</b><span>…or start a new one: the supplier, From and To, then scan the supplier’s quotation.</span></div>'}</div></div>`;
+      ${none || S.error ? '' : kpis}
+      ${none || S.error ? '' : `<div class="qr-tools"><select data-qroute aria-label="Route"><option value="">All routes (${routes().length})</option>${routes().map(r => `<option value="${esc(r.key)}" ${S.route === r.key ? 'selected' : ''}>${esc(r.label)} (${r.n})</option>`).join('')}</select>
+      ${modes.length > 1 ? `<select data-qmode aria-label="Mode"><option value="">All modes</option>${modes.map(m => `<option ${S.mode === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : ''}
+      <input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, QR no., fee, project, or “subang to miri”…" aria-label="Search quote records">
+      <select data-qsort aria-label="Order"><option value="ends" ${S.sort === 'ends' ? 'selected' : ''}>Valid first, ending last</option><option value="cheap" ${S.sort === 'cheap' ? 'selected' : ''}>Cheapest first</option><option value="newest" ${S.sort === 'newest' ? 'selected' : ''}>Newest quotation first</option><option value="supplier" ${S.sort === 'supplier' ? 'selected' : ''}>Supplier A–Z</option></select>
+      <button type="button" class="qr-btn ghost sm qr-gtoggle" data-qa="gfold" aria-expanded="${!S.gHide}">${S.gHide ? 'Show the timeline' : 'Hide the timeline'}</button></div>
+      ${window.BMSmartSearch && SSQ.P ? window.BMSmartSearch.chips(SSQ.P, SSQ.back) : ''}`}
+      ${S.error ? `<div class="qr-onboard bad"><h3>The quote records could not be read</h3><p>${esc(S.error)}</p><button type="button" class="qr-btn" data-qa="reload">Try again</button></div>` : ''}
+      ${none && !S.form ? onboardHtml() : `${S.gHide || !list.length || S.form ? '' : ganttHtml(list)}
+      <div class="qr-body"><div class="qr-list">${list.length ? `${groups.length > 1 ? `<div class="qr-lhead"><span>${list.length} quotation${list.length === 1 ? '' : 's'} · ${groups.length} routes</span><button type="button" class="qr-btn ghost sm" data-qa="foldall">${groups.every(g => S.fold.has(g.key)) ? 'Open all routes' : 'Fold all routes'}</button></div>` : ''}${groups.map(routeHtml).join('')}`
+        : `<div class="qr-empty">${S.loaded ? `Nothing ${S.filter === 'Soon' ? `ends in the next ${SOON} days` : 'matches'}${S.route || S.q || S.mode ? ' here' : ''}.${S.filter || S.route || S.q || S.mode ? ' <button type="button" class="qr-btn sm ghost" data-qa="showall">Show all records</button>' : ''}` : '<span class="qr-loading">Loading the quote records…</span>'}</div>`}</div>
+      <div class="qr-detail">${S.form ? formHtml() : S.cur ? detailHtml(S.cur) : '<div class="qr-blank"><b>Pick a quote record</b><span>…or start a new one: scan the supplier’s quotation and check what is read.</span></div>'}</div></div>`}`;
     if (S.form) attachPlaces();
+    // a narrow screen: the timeline scrolled so that today is in view (a little after the left edge)
+    const gs = host.querySelector('.qr-g-scroll'), gg = gs && gs.querySelector('.qr-g');
+    if (gs && gg && gs.scrollWidth > gs.clientWidth + 4) { const lab = gg.querySelector('.qr-g-lab'), tr = gg.querySelector('.qr-g-axis .qr-g-track'); const now = parseFloat(gg.style.getPropertyValue('--qr-now')) || 0;
+      if (tr) gs.scrollLeft = Math.max(0, (lab ? lab.offsetWidth : 0) + tr.offsetWidth * now / 100 - gs.clientWidth * .45); }
+  }
+  /** one route: its heading (the quotes, how many valid, the lowest), folded or open; the first few quotes, then "+ n more" */
+  function routeHtml(g) {
+    const fold = S.fold.has(g.key) && !(S.cur && g.rows.includes(S.cur)), all = S.more.has(g.key) || g.rows.length <= MAX_IN_ROUTE + 1;
+    let rows = all ? g.rows : g.rows.slice(0, MAX_IN_ROUTE);
+    if (!all && S.cur && g.rows.includes(S.cur) && !rows.includes(S.cur)) rows = [...rows, S.cur];
+    const nv = g.rows.filter(x => x.state === 'Valid').length, low = routeLow(g.rows);
+    return `<section class="qr-rgroup${fold ? ' fold' : ''}" aria-label="${esc(g.origin)} to ${esc(g.destination)}"><button type="button" class="qr-rhead" data-qfold="${esc(g.key)}" aria-expanded="${!fold}">
+      <span class="qr-rcar" aria-hidden="true">${fold ? '▸' : '▾'}</span><b>${esc(g.origin)} <i aria-hidden="true">→</i> ${esc(g.destination)}</b>
+      <small>${g.rows.length} quotation${g.rows.length === 1 ? '' : 's'}${nv !== g.rows.length ? ` · ${nv} valid` : ''}${low ? ' · ' + low : ''}</small></button>
+      ${fold ? '' : rows.map(card).join('') + (all ? (g.rows.length > MAX_IN_ROUTE + 1 ? `<button type="button" class="qr-more-btn" data-qmore="${esc(g.key)}">Show fewer</button>` : '') : `<button type="button" class="qr-more-btn" data-qmore="${esc(g.key)}">+ ${g.rows.length - rows.length} more on this route</button>`)}</section>`;
+  }
+  /** no record yet: what a quote record is, in three steps, and the button */
+  function onboardHtml() {
+    return `<div class="qr-onboard"><svg class="qr-ob-art" viewBox="0 0 220 90" aria-hidden="true"><rect x="8" y="14" width="204" height="62" rx="10" class="b"/><line x1="20" y1="34" x2="200" y2="34" class="g"/><line x1="20" y1="50" x2="200" y2="50" class="g"/><line x1="20" y1="66" x2="200" y2="66" class="g"/>
+      <rect x="28" y="28" width="96" height="12" rx="6" class="v"/><rect x="60" y="44" width="120" height="12" rx="6" class="s"/><rect x="20" y="60" width="54" height="12" rx="6" class="x"/><line x1="112" y1="20" x2="112" y2="72" class="t"/></svg>
+      <h3>No quote records yet</h3><p>Keep every supplier’s quotation here, per route. A job from Subang to Miri then shows every supplier with a quotation for that route — its fees, what it comes to and how long it is valid — to pick and compare.</p>
+      <ol class="qr-ob-steps"><li><b>1</b><span>Scan the supplier’s quotation</span></li><li><b>2</b><span>Check the route, the cargo and the fees read</span></li><li><b>3</b><span>Save — jobs on the route can use it</span></li></ol>
+      ${canEdit() ? '<button type="button" class="qr-btn primary" data-qa="new">+ New quote record</button>' : '<p class="qr-muted">Ask someone with edit access to Jobs to add them.</p>'}</div>`;
+  }
+  /** 1C84 · the validity timeline: one bar per quote, from when it is valid to when it ends, by route; today a line.
+   *  1C85: many quotations stay tidy — a route can be folded to one line (its quotes stacked thin in it), a window of
+   *  6 months / 1 year / 2 years / all, the first 24 quotes then "show all". */
+  function ganttHtml(list) {
+    const t = dnum(todayIso());
+    const rows = list.map(x => { const s = dnum(startOf(x)), e = dnum(x.validUntil); return { x, s: s == null ? (e == null ? t : Math.min(t, e)) : s, e, open: e == null }; });
+    const W = { '6m': [60, 120], '1y': [120, 240], '2y': [240, 480] }[S.gRange];
+    let lo, hi;
+    if (W) { lo = t - W[0]; hi = t + W[1]; }
+    else { lo = Math.min(t - 30, ...rows.map(r => r.s)); hi = Math.max(t + 90, ...rows.map(r => r.e == null ? t + 90 : r.e)); lo = Math.max(lo, t - 400); hi = Math.min(hi, t + 540); }
+    const a = new Date(lo * 864e5); a.setUTCDate(1); lo = Math.round(a.getTime() / 864e5);
+    const b = new Date(hi * 864e5); b.setUTCMonth(b.getUTCMonth() + 1, 1); hi = Math.round(b.getTime() / 864e5);
+    const span = hi - lo, pc = n => Math.max(0, Math.min(100, (n - lo) / span * 100));
+    const ticks = []; for (const m = new Date(lo * 864e5); m.getTime() / 864e5 < hi; m.setUTCMonth(m.getUTCMonth() + 1)) ticks.push({ at: pc(m.getTime() / 864e5), mo: MONTHS[m.getUTCMonth()], y: m.getUTCMonth() === 0 || !ticks.length ? m.getUTCFullYear() : '' });
+    const now = pc(t).toFixed(2);
+    const grid = ticks.map(k => `linear-gradient(90deg,transparent calc(${k.at.toFixed(2)}% - .5px),var(--qr-gline) calc(${k.at.toFixed(2)}% - .5px),var(--qr-gline) calc(${k.at.toFixed(2)}% + .5px),transparent calc(${k.at.toFixed(2)}% + .5px))`).join(',');
+    // 1C85: a quotation with no end date written is a short dashed stub from its start (not a bar to the end of the
+    // timeline); a bar too short for its words has them beside it
+    const bar = (x, thin) => { const r = rows.find(y => y.x === x), s = r.s, e = r.e == null ? Math.min(hi, s + 21) : r.e, k = stKey(x);
+      if (e < lo || s > hi) return ''; const L0 = pc(s), Wd = Math.max(pc(e + 1) - L0, .8), cutL = s < lo, cutR = r.e != null && r.e > hi;
+      const lab = r.open ? 'no end date written' : k === 'expired' ? 'ended ' + day(x.validUntil).replace(/ \d{4}$/, '') : k === 'withdrawn' ? 'withdrawn' : k === 'soon' ? 'ends ' + inDays(daysLeft(x)) : 'to ' + day(x.validUntil);
+      const narrow = !thin && (r.open || Wd < 3 + lab.length * .62), flip = narrow && L0 + Wd > 72;
+      return `<span class="qr-g-bar st-${k}${r.open ? ' open' : ''}${cutL ? ' cutl' : ''}${cutR ? ' cutr' : ''}${thin ? ' thin' : ''}${narrow ? ' narrow' : ''}${flip ? ' flip' : ''}" style="left:${L0.toFixed(2)}%;width:${Wd.toFixed(2)}%">${thin ? '' : `<i>${esc(lab)}</i>`}</span>`; };
+    const G = byRoute(list); const MAXR = S.gAll ? 400 : 24; let n = 0, cut = 0;
+    const body = G.map(g => { const fold = S.gFold.has(g.key);
+      const head = `<button type="button" class="qr-g-route${fold ? '' : ' open'}" data-qgfold="${esc(g.key)}" aria-expanded="${!fold}" title="${esc(g.origin)} → ${esc(g.destination)} — ${fold ? 'show each quotation' : 'one line for this route'}"><span class="qr-g-rt"><span aria-hidden="true">${fold ? '▸' : '▾'}</span> ${esc(g.origin)} <i aria-hidden="true">→</i> ${esc(g.destination)} <small>${g.rows.length}</small></span>${fold ? `<span class="qr-g-track qr-g-stack">${g.rows.slice(0, 8).map(x => bar(x, true)).join('')}</span>` : ''}</button>`;
+      if (fold) return head;
+      const rs = g.rows.filter(() => { if (n >= MAXR) { cut++; return false; } n++; return true; }); if (!rs.length) return head;
+      return head + rs.map(x => {
+        const tip = `${x.recordNo} · ${x.supplier} · ${x.origin} → ${x.destination} · ${startOf(x) ? day(startOf(x)) : '?'} – ${x.validUntil ? day(x.validUntil) : 'no end date'} · ${stWords(x)}`;
+        return `<button type="button" class="qr-g-row${S.cur && S.cur.id === x.id ? ' on' : ''}" data-qopen="${esc(x.id)}" title="${esc(tip)}"><span class="qr-g-lab"><b>${esc(short(x.supplier))}</b><small>${esc(x.recordNo)}${x.mode ? ' · ' + esc(x.mode) : ''}</small></span>
+          <span class="qr-g-track">${bar(x)}</span></button>`; }).join(''); }).join('');
+    const legend = [['valid', 'Valid'], ['soon', `Ends within ${SOON} days`], ['future', 'Not valid yet'], ['expired', 'Expired'], ['withdrawn', 'Withdrawn']].filter(([k]) => list.some(x => stKey(x) === k));
+    const ranges = [['6m', '6 months'], ['1y', '1 year'], ['2y', '2 years'], ['', 'All']];
+    return `<section class="qr-gantt" aria-label="Validity timeline"><div class="qr-g-head"><h3>Validity timeline <small>${day(isoOf(lo)).replace(/^\d+ /, '')} – ${day(isoOf(hi - 1)).replace(/^\d+ /, '')}</small></h3>
+      <span class="qr-g-range" role="group" aria-label="Time window">${ranges.map(([k, l]) => `<button type="button" data-qgrange="${k}" aria-pressed="${(S.gRange || '') === k}">${l}</button>`).join('')}</span>
+      ${G.length > 1 ? `<button type="button" class="qr-btn ghost sm" data-qa="gfoldall">${G.every(g => S.gFold.has(g.key)) ? 'Open every route' : 'One line per route'}</button>` : ''}
+      <span class="qr-g-legend">${legend.map(([k, l]) => `<span><i class="st-${k}"></i>${l}</span>`).join('')}<span><i class="now"></i>Today</span></span></div>
+      <div class="qr-g-scroll"><div class="qr-g" style="--qr-now:${now}%;--qr-grid:${grid || 'none'}">
+       <div class="qr-g-axis"><span class="qr-g-lab"></span><span class="qr-g-track">${ticks.map(k => `<i style="left:${k.at.toFixed(2)}%">${k.mo}${k.y ? ' <b>' + k.y + '</b>' : ''}</i>`).join('')}<em style="left:${now}%">Today</em></span></div>
+       ${body}</div></div>
+      ${cut ? `<button type="button" class="qr-btn ghost sm qr-g-more" data-qa="gall">Show all ${n + cut} quotes on the timeline</button>` : S.gAll && n > 24 ? '<button type="button" class="qr-btn ghost sm qr-g-more" data-qa="gall">Show fewer</button>' : ''}</section>`;
   }
   // From / To: the same place suggestions as a request (towns, ports, industrial parks …) — a request on the same
   // route then finds this record (same names, or map points within a few km)
@@ -92,25 +235,89 @@
       P.attach(input, { place: S.form[g] && S.form[g].name === input.value ? S.form[g] : null, extra: placesUsed,
         onPick: pl => { S.form[k] = pl.name; S.form[g] = pl; }, onClear: () => { S.form[g] = null; } }); });
   }
+  const perW = u => C() ? C().unitWord(u) : String(u || 'TRIP').toLowerCase();
+  /** one quotation in the list: the supplier and its state, the number, mode and reference, what it comes to */
   function card(x) {
-    const ls = x.lines || [];
-    return `<button type="button" class="qr-card st-${esc(String(x.state).toLowerCase())} ${S.cur && S.cur.id === x.id ? 'on' : ''}" data-qopen="${esc(x.id)}">
-      <div class="qr-card-top"><span class="qr-no">${esc(x.recordNo)}</span>${window.BMReview ? BMReview.badge(x) : ''}<span class="qr-state">${esc(x.state)}</span>${(x.history || []).length ? `<span class="qr-repl" title="Replaced by a newer quotation ${x.history.length} time${x.history.length === 1 ? '' : 's'}">replaced${x.history.length > 1 ? ' ×' + x.history.length : ''}</span>` : ''}</div>
-      <b class="qr-sup">${esc(x.supplier)}</b><span class="qr-route">${esc(x.origin)} → ${esc(x.destination)}</span>
-      <span class="qr-lines">${ls.slice(0, 3).map(l => `${esc(l.type)} <i>${rm(l.rate, x.currency)}</i>`).join(' · ')}${ls.length > 3 ? ` · +${ls.length - 3}` : ''}</span>
-      <span class="qr-foot">${x.validUntil ? (x.validFrom ? 'Valid ' + day(x.validFrom) + ' – ' + day(x.validUntil) : 'Valid until ' + day(x.validUntil)) : 'No validity date'}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}</span></button>`;
+    const ls = x.lines || [], k = stKey(x), el = elapsed(x), t = totalOf(x), cg = cargoLine(x);
+    const first = ls.find(l => l.rate > 0 && !l.cond && !l.alt);
+    return `<button type="button" class="qr-card st-${esc(String(x.state).toLowerCase())} k-${k} ${S.cur && S.cur.id === x.id ? 'on' : ''}" data-qopen="${esc(x.id)}">
+      <span class="qr-card-main"><b class="qr-sup">${esc(x.supplier)}</b>
+       <span class="qr-card-sub"><span class="qr-no">${esc(x.recordNo)}</span>${modeOf(x) ? `<span class="qr-mode">${esc(modeOf(x))}</span>` : ''}${x.quoteRef ? `<span class="qr-ref" title="Supplier quotation no.">${esc(x.quoteRef)}</span>` : ''}${x.project ? `<span class="qr-ref">${esc(x.project)}</span>` : ''}</span></span>
+      <span class="qr-card-amt">${t ? `<b>${rm(t.v)}</b><small>${cg ? esc(cg) : esc(t.how)}</small>` : first ? `<b>${rm(first.rate, first.currency || x.currency)}</b><small>${esc(first.type).slice(0, 40)} / ${esc(perW(first.uom))}</small>` : '<small>no rates</small>'}</span>
+      <span class="qr-card-top">${pill(x)}${(x.history || []).length ? `<span class="qr-repl" title="Replaced by a newer quotation ${x.history.length} time${x.history.length === 1 ? '' : 's'}">replaced${x.history.length > 1 ? ' ×' + x.history.length : ''}</span>` : ''}<span class="qr-nfee">${ls.length} fee${ls.length === 1 ? '' : 's'}</span></span>
+      ${el == null ? '' : `<span class="qr-vbar" aria-hidden="true"><i style="width:${el.toFixed(1)}%"></i></span>`}</button>`;
+  }
+  /** the validity of one record: the days left, a bar from its start to its end with today on it */
+  function validityHtml(x) {
+    const k = stKey(x), s = startOf(x), n = daysLeft(x), el = elapsed(x);
+    const big = k === 'withdrawn' ? 'Withdrawn — new jobs do not offer it' : k === 'expired' ? `Expired ${Math.abs(n)} day${Math.abs(n) === 1 ? '' : 's'} ago` : k === 'future' ? `Valid from ${day(x.validFrom)}` : n == null ? 'Valid — no end date written' : k === 'soon' ? `Ends ${inDays(n)} — ask ${esc(x.supplier)} for new rates` : `${n} days left`;
+    return `<div class="qr-valid st-${k}"><div class="qr-valid-top"><b>${big}</b><span>${s ? day(s) : '—'} <i aria-hidden="true">→</i> ${x.validUntil ? day(x.validUntil) : 'open'}</span></div>
+      ${x.validityNote ? `<div class="qr-valid-note">As written: “${esc(x.validityNote)}”</div>` : ''}
+      ${el == null ? '' : `<div class="qr-valid-bar" role="img" aria-label="${Math.round(el)} % of its validity has passed"><i style="width:${el.toFixed(1)}%"></i>${k !== 'expired' && k !== 'withdrawn' ? `<em style="left:${el.toFixed(1)}%" title="Today"></em>` : ''}</div>
+      <div class="qr-valid-ends"><span>${x.validFrom ? 'valid from' : x.quoteDate ? 'quoted' : 'added'} ${s ? day(s) : ''}</span><span>${x.validUntil ? 'until ' + day(x.validUntil) : ''}</span></div>`}</div>`;
+  }
+  // the kinds of fee compared between suppliers (quote_record_calc.js — the same in Start a job)
+  const bucketOf = l => (C() ? C().bucketOf(l) : 'other');
+  /** the other suppliers' quotations on the same route, for the same cargo: what each comes to, by kind of fee */
+  function compareHtml(x) {
+    const same = S.list.filter(y => routeKey(y) === routeKey(x));
+    if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(x.origin)} → ${esc(x.destination)} yet — add one to compare.</p></div>`;
+    const calc = C(); if (!calc) return '';
+    const cargo = S.calc && S.calc.id === x.id ? S.calc.cargo : calc.cargoOf(x);
+    const rank = y => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(y)];
+    const rows = same.slice().sort((a, b) => (a.id === x.id ? -1 : b.id === x.id ? 1 : 0) || rank(a) - rank(b)).map(y => { const e = calc.estimate(y, cargo);
+      const by = {}; for (const s of e.sections) for (const r of s.rows) if (r.counted) { const k = bucketOf(r.line); by[k] = (by[k] || 0) + r.amount; }
+      return { y, e, by, open: y.lines.filter(l => l.cond).length }; });
+    const cols = calc.BUCKETS.filter(([k]) => rows.some(r => r.by[k]));
+    const live = rows.filter(r => r.y.state === 'Valid' && r.e.total > 0);
+    const low = live.length > 1 ? Math.min(...live.map(r => r.e.total)) : null;
+    return `<div class="qr-cmp"><h4>Other suppliers on this route <small>${same.length - 1} other quotation${same.length === 2 ? '' : 's'} · for ${esc(cargoWords(cargo))}${cargo.trips > 1 ? ' · ' + cargo.trips + ' trips' : ''}</small></h4>
+      <div class="qr-cmp-scroll"><table class="qr-table qr-cmp-t"><thead><tr><th>Supplier</th>${cols.map(([, l]) => `<th class="num">${esc(l)}</th>`).join('')}<th class="num">Total incl. SST</th><th>Validity</th></tr></thead><tbody>
+      ${rows.map(r => { const y = r.y; const isLow = low != null && y.state === 'Valid' && Math.abs(r.e.total - low) < 0.005;
+        return `<tr class="${y.id === x.id ? 'me' : ''} k-${stKey(y)}"${y.id === x.id ? '' : ` data-qopen="${esc(y.id)}" tabindex="0" title="Open ${esc(y.recordNo)}"`}><td><b>${esc(short(y.supplier))}</b><small>${esc(y.recordNo)}${y.id === x.id ? ' · this record' : ''}</small></td>
+        ${cols.map(([k]) => `<td class="num">${r.by[k] ? rm(r.by[k]) : '<span class="qr-muted">—</span>'}</td>`).join('')}
+        <td class="num${isLow ? ' low' : ''}"><b>${r.e.total ? rm(r.e.total) : '—'}</b>${isLow ? '<em>lowest</em>' : ''}${r.open ? `<small>+ ${r.open} if incurred</small>` : ''}</td><td>${pill(y)}</td></tr>`; }).join('')}</tbody></table></div>
+      <p class="qr-muted">Each quotation's own fees for the same cargo; fees only if incurred, at cost or to be advised are not in the totals.</p></div>`;
+  }
+  /** the fees of a record under their headings: rate, per, minimum, how it is charged, and what it comes to for the cargo */
+  function feesTable(x, cargo) {
+    const calc = C(); const e = calc ? calc.estimate(x, cargo) : null; const cur = x.currency || 'MYR';
+    if (!e) return '';
+    const body = e.sections.map(s => `${e.sections.length > 1 || s.name !== 'Charges' ? `<tr class="qr-sec"><th colspan="4">${esc(s.name)}</th><th class="num">${s.total ? rm(s.total) : ''}</th></tr>` : ''}
+      ${s.rows.map(r => { const l = r.line; const lc = l.currency && l.currency !== 'MYR' ? l.currency : cur;
+        const how = l.alt ? 'alternative — not counted' : l.cond ? calc.condWord(l.cond).toLowerCase() : '';
+        return `<tr class="${r.counted ? '' : 'nc'}"><td>${esc(l.type)}${l.note ? `<small>${esc(l.note)}</small>` : ''}</td>
+          <td class="num">${l.rate != null && l.rate > 0 ? rm(l.rate, lc) : '<span class="qr-muted">—</span>'}${l.fx && lc !== 'MYR' ? `<small>× ${esc(l.fx)}</small>` : ''}</td>
+          <td>${esc(perW(l.uom))}${l.min && !(l.rate > 0 && Math.abs(l.min - l.rate) < 0.005) ? `<small>min ${rm(l.min, lc)}</small>` : ''}</td>
+          <td>${l.sst ? '<span class="qr-tag">SST</span>' : ''}${how ? `<span class="qr-tag soft">${esc(how)}</span>` : ''}</td>
+          <td class="num">${r.counted ? `${rm(r.amount)}${r.qty != null && !/^(BL|SET|SHPT|LOT|UNIT|TXN)$/.test(String(l.uom).toUpperCase()) ? `<small>× ${+r.qty.toFixed(3)}</small>` : ''}` : '<span class="qr-muted">—</span>'}</td></tr>`; }).join('')}`).join('');
+    const ck = e.check && (!S.calc || S.calc.id !== x.id || S.calc.own);
+    // a minimum of one unit on the per-CBM / W/M fees is said once, above the table
+    const one = (x.lines || []).filter(l => l.min && l.rate > 0 && Math.abs(l.min - l.rate) < 0.005 && !/^(BL|SET|SHPT|LOT|UNIT|TXN|TRIP)$/i.test(String(l.uom)));
+    return `${one.length ? `<p class="qr-minnote">Minimum one unit (1 ${esc(perW(one[0].uom))}) on ${one.length === (x.lines || []).filter(l => /^(CBM|W\/M|KG|TON)$/i.test(String(l.uom))).length ? 'every per-' + esc(perW(one[0].uom)) + ' fee' : one.length + ' fee' + (one.length === 1 ? '' : 's')}.</p>` : ''}<div class="qr-fees-wrap"><table class="qr-table qr-rates-t"><thead><tr><th>Fee</th><th class="num">Rate</th><th>Per</th><th></th><th class="num">Comes to</th></tr></thead><tbody>${body || '<tr><td colspan="5" class="qr-muted">No fees written.</td></tr>'}</tbody>
+      <tfoot><tr><th colspan="4">Fees</th><td class="num">${rm(e.fees)}</td></tr>${e.sst ? `<tr><th colspan="4">SST ${esc(e.sstPercent)} %</th><td class="num">${rm(e.sst)}</td></tr>` : ''}<tr class="qr-total"><th colspan="4">Total</th><td class="num">${rm(e.total)}</td></tr></tfoot></table>
+      ${ck ? (e.check.ok ? `<p class="qr-ok">✓ The same as the supplier’s own total ${rm(e.check.theirs)}</p>` : `<p class="qr-bad">The supplier’s own total is ${rm(e.check.theirs)} — check the fees against the quotation</p>`) : ''}</div>`;
   }
   function detailHtml(x) {
-    const rows = (x.lines || []).map(l => `<tr><td>${esc(l.type)}</td><td class="num">${rm(l.rate, x.currency)}</td><td>${esc(l.uom || 'TRIP')}</td><td>${esc(l.note || '')}</td></tr>`).join('');
-    const rev = window.BMReview ? BMReview.block(x, { id: x.id, allowed: x.state !== 'Withdrawn', empty: 'Not reviewed yet. Accounts with the Review right can mark it as reviewed.' }).replace('data-bm-review=', 'data-qa="review" data-bm-review=') : '';
+    // 1C85: quote records are not reviewed any more (the Review block is gone)
     const back = S.back && window.BMRequestView && BMRequestView.openRequest ? `<button type="button" class="qr-btn sm qr-back" data-qa="back">← Back to ${esc(S.back.no || 'the request')} — it compares this record now</button>` : '';
-    return `${back}<div class="qr-dhead"><div><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><small>${esc(x.origin)} → ${esc(x.destination)}${x.project ? ' · ' + esc(x.project) : ''}</small></div><span class="qr-state big st-${esc(String(x.state).toLowerCase())}">${esc(x.state)}</span></div>
-      <dl class="qr-facts"><div><dt>Supplier quotation no.</dt><dd>${esc(x.quoteRef || '—')}</dd></div><div><dt>Quotation date</dt><dd>${day(x.quoteDate)}</dd></div><div><dt>${x.validFrom ? 'Valid from – to' : 'Valid until'}</dt><dd>${x.validFrom ? day(x.validFrom) + ' – ' : ''}${day(x.validUntil)}</dd></div><div><dt>SST</dt><dd>${esc(x.sstPercent || 0)} %</dd></div>
+    const calc = C(); const own = calc ? calc.cargoOf(x) : {}; const cargo = S.calc && S.calc.id === x.id ? S.calc.cargo : own;
+    const fact = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '';
+    const ports = x.pol || x.pod ? `${esc(x.pol || '—')} <i aria-hidden="true">→</i> ${esc(x.pod || '—')}` : '';
+    const cg = x.cargo || {};
+    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div></div>${pill(x, true)}</div>
+      ${validityHtml(x)}
+      <dl class="qr-facts qr-ship">${fact('Mode', esc(modeOf(x)))}${fact('Term', esc(x.term || ''))}${fact('Ports', ports)}${fact('Consignee / site', esc(x.consignee || ''))}${fact('Cargo quoted', esc(cargoLine(x) || cg.text || ''))}${fact('Contact', esc(x.contact || ''))}${fact('Payment', esc(x.payment || ''))}</dl>
+      <h4 class="qr-subh">Fees <small>${(x.lines || []).length} · ${esc(x.currency || 'MYR')}${Number(x.sstPercent) ? ' · SST ' + esc(x.sstPercent) + ' % on the fees marked' : ''}</small></h4>
+      <div class="qr-calc" role="group" aria-label="What it comes to for another cargo"><span>For</span><label><input data-qcalc="cbm" value="${esc(cargo.cbm ?? '')}" inputmode="decimal" placeholder="CBM" aria-label="Volume (CBM)"> CBM</label><label><input data-qcalc="kg" value="${esc(cargo.kg ?? '')}" inputmode="decimal" placeholder="kg" aria-label="Weight (kg)"> kg</label><label><input data-qcalc="trips" value="${esc(cargo.trips ?? 1)}" inputmode="numeric" aria-label="Trips"> trip(s)</label>${S.calc && S.calc.id === x.id && !S.calc.own ? '<button type="button" class="qr-btn ghost sm" data-qa="calcreset">The cargo quoted</button>' : '<small>the cargo quoted — change it to see another load</small>'}</div>
+      <div id="qrFees">${feesTable(x, cargo)}</div>
+      <dl class="qr-facts"><div><dt>Supplier quotation no.</dt><dd>${esc(x.quoteRef || '—')}</dd></div><div><dt>Quotation date</dt><dd>${day(x.quoteDate)}</dd></div><div><dt>${x.validFrom ? 'Valid from – to' : 'Valid until'}</dt><dd>${x.validFrom ? day(x.validFrom) + ' – ' : ''}${x.validUntil ? day(x.validUntil) : 'not written'}</dd></div><div><dt>SST</dt><dd>${esc(x.sstPercent || 0)} %</dd></div>
       <div><dt>Scanned file</dt><dd>${esc((x.source || {}).name || '—')}${(x.source || {}).ai ? ' · read by AI' : ''}</dd></div><div><dt>Added</dt><dd>${esc(x.createdBy || '')} · ${day(String(x.createdAt || '').slice(0, 10))}</dd></div>${x.replacedAt ? `<div><dt>Replaced</dt><dd>${esc(x.updatedBy || '')} · ${day(String(x.replacedAt).slice(0, 10))}</dd></div>` : ''}</dl>
-      <table class="qr-table"><thead><tr><th>Vehicle / service</th><th class="num">Rate</th><th>Per</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table>
-      ${x.notes ? `<p class="qr-notes">${esc(x.notes)}</p>` : ''}${rev}
+      ${x.notes ? `<p class="qr-notes">${esc(x.notes)}</p>` : ''}${x.terms ? `<details class="qr-terms"><summary>The supplier’s terms</summary><p>${esc(x.terms)}</p></details>` : ''}
+      <div id="qrCmp">${compareHtml(x)}</div>
       ${historyHtml(x)}
-      <div class="qr-dacts">${canEdit() ? `<label class="qr-btn primary qr-replace" title="The supplier sent a new quotation for this route: scan it — you see the old and the new rates, write why, and overwrite">Replace with a new quotation<input type="file" data-qreplace accept=".pdf,.xlsx,.xls,.msg,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"></label><button type="button" class="qr-btn" data-qa="edit">Edit</button><button type="button" class="qr-btn ghost" data-qa="${x.state === 'Withdrawn' ? 'restore' : 'withdraw'}">${x.state === 'Withdrawn' ? 'Restore' : 'Withdraw'}</button>` : ''}</div>`;
+      <div class="qr-dacts">${canEdit() ? `<label class="qr-btn primary qr-replace" title="The supplier sent a new quotation for this route: scan it, check it, see every rate that went up or down, write why, and overwrite">Replace with a new quotation<input type="file" data-qreplace accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"></label><button type="button" class="qr-btn" data-qa="edit">Edit</button><button type="button" class="qr-btn ghost" data-qa="${x.state === 'Withdrawn' ? 'restore' : 'withdraw'}">${x.state === 'Withdrawn' ? 'Restore' : 'Withdraw'}</button>${canDelete() ? '<button type="button" class="qr-btn ghost danger" data-qa="delask">Delete</button>' : ''}` : ''}</div>
+      ${S.delAsk === x.id ? `<div class="qr-delask" role="alertdialog" aria-labelledby="qrDelT"><b id="qrDelT">Delete ${esc(x.recordNo)} for good?</b><span>${esc(x.supplier)} · ${esc(x.origin)} → ${esc(x.destination)} — it cannot be brought back. Jobs that took a rate from it keep their rates. To stop offering it but keep it, use Withdraw.</span><div class="qr-dacts"><button type="button" class="qr-btn" data-qa="delno">Keep it</button><button type="button" class="qr-btn primary danger" data-qa="delyes" ${S.busy === 'del' ? 'disabled' : ''}>${S.busy === 'del' ? 'Deleting…' : 'Delete for good'}</button></div></div>` : ''}`;
   }
   // dates written in a quotation: 2026-12-31, 31/12/2026 (day first, as in Malaysia), 31 Dec 2026, Dec 31, 2026
   const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -132,69 +339,163 @@
     return t.toISOString().slice(0, 10);
   }
   window.BMQuoteRecordDates = { isoDate, validTo };
+  /* ── 1C85 · the form, as forwarders write their quotations: who quotes, the route and the shipment, the scan, the cargo
+     it was quoted for and their own total, then the fees under their headings — each a rate per unit, a minimum, SST,
+     always / if incurred / at cost / to be advised, or an alternative. A live check: what the fees come to against the
+     supplier's own total. ── */
+  const C = () => window.BMQuoteCalc;
+  const UNITS = ['W/M', 'CBM', 'KG', 'TON', 'BL', 'SET', 'SHPT', 'TRIP', 'CONT', 'DAY', 'HOUR', 'LOT', 'UNIT', 'TXN', '%'];
+  const MODES = ['LCL', 'FCL', 'Land', 'Air', 'Conventional', 'Courier', 'Other'];
+  const SECTIONS = ['Ocean freight', 'Origin charges', 'Destination charges', 'Local charges at Port Klang', 'Import handling at Port Klang', 'Delivery', 'Haulage', 'Incidental charges (only when applicable)', 'Charges'];
+  const blankLine = sec => ({ section: sec || '', type: '', rate: '', uom: 'W/M', min: '', currency: 'MYR', fx: '', sst: false, cond: '', alt: false, note: '' });
+  const formLines = lines => (lines || []).map(l => ({ ...blankLine(l.section), ...l, rate: l.rate == null ? '' : String(l.rate), min: l.min == null ? '' : String(l.min), fx: l.fx == null ? '' : String(l.fx), currency: l.currency || 'MYR', uom: l.uom || 'TRIP' }));
+  function lineRow(l, i) {
+    const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
+    const u = String(l.uom || 'TRIP').toUpperCase(); const units = UNITS.includes(u) ? UNITS : [u, ...UNITS];
+    return `<div class="qr-fee${l.cond ? ' cond' : ''}${l.alt ? ' alt' : ''}" data-ql="${i}">
+      <div class="qr-fee-a"><input data-lf="type" value="${esc(l.type)}" list="qrFees" placeholder="Fee — e.g. Ocean freight, BL fee, Delivery charges" aria-label="Fee ${i + 1}">
+       <span class="qr-fee-rate"><input data-lf="rate" value="${esc(l.rate)}" inputmode="decimal" placeholder="${l.cond ? '—' : '0.00'}" aria-label="Rate ${i + 1}"><select data-lf="uom" aria-label="Per, fee ${i + 1}" title="${esc((C() && C().UNIT_HINT[u]) || '')}">${units.map(x => opt(x, 'per ' + (C() ? C().unitWord(x) : x), u)).join('')}</select></span>
+       <button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove fee ${i + 1}">×</button></div>
+      <div class="qr-fee-b"><label title="Minimum charge (amount)">Min<input data-lf="min" value="${esc(l.min)}" inputmode="decimal" placeholder="—" aria-label="Minimum, fee ${i + 1}"></label>
+       <label>Cur<select data-lf="currency" aria-label="Currency, fee ${i + 1}">${['MYR', 'USD', 'SGD', 'EUR', 'CNY'].map(x => opt(x, x, l.currency || 'MYR')).join('')}</select></label>
+       ${(l.currency || 'MYR') !== 'MYR' ? `<label title="MYR for 1 ${esc(l.currency)}">Ex. rate<input data-lf="fx" value="${esc(l.fx)}" inputmode="decimal" placeholder="e.g. 4.30" aria-label="Exchange rate, fee ${i + 1}"></label>` : ''}
+       <label class="qr-ck"><input type="checkbox" data-lf="sst" ${l.sst ? 'checked' : ''}>SST</label>
+       <label>Charged<select data-lf="cond" aria-label="Charged, fee ${i + 1}">${[['', 'Always'], ['if', 'If incurred'], ['cost', 'At cost / as per receipt'], ['tba', 'To be advised']].map(([v, t]) => opt(v, t, l.cond || '')).join('')}</select></label>
+       <label class="qr-ck" title="An alternative to another fee (e.g. tailgate instead of the normal truck) — not counted"><input type="checkbox" data-lf="alt" ${l.alt ? 'checked' : ''}>Alternative</label>
+       <input data-lf="note" class="qr-fee-note" value="${esc(l.note || '')}" placeholder="Note — e.g. per m3 or MT, whichever is higher" aria-label="Note, fee ${i + 1}"></div></div>`;
+  }
+  function feesHtml(f) {
+    const groups = []; const at = new Map();
+    f.lines.forEach((l, i) => { const k = String(l.section || '').trim(); if (!at.has(k)) { at.set(k, groups.length); groups.push({ name: k, idx: [] }); } groups[at.get(k)].idx.push(i); });
+    return groups.map(g => `<section class="qr-fsec"><div class="qr-fsec-h"><input data-secname="${esc(g.name)}" value="${esc(g.name)}" list="qrSections" placeholder="Heading — e.g. Ocean freight, Destination charges" aria-label="Heading of these fees"><button type="button" class="qr-btn ghost sm" data-qa="addline" data-sec="${esc(g.name)}">+ Fee</button></div>
+      ${g.idx.map(i => lineRow(f.lines[i], i)).join('')}</section>`).join('');
+  }
+  function checkHtml(f) {
+    if (!C()) return '';
+    const rec = recOfForm(f); const e = C().estimate(rec, C().cargoOf(rec)); const ck = e.check;
+    const n = rec.lines.filter(l => !l.cond && !l.alt).length, cond = rec.lines.filter(l => l.cond).length, alt = rec.lines.filter(l => l.alt).length;
+    return `<div class="qr-check${ck ? (ck.ok ? ' ok' : ' bad') : ''}" role="status"><b>${n} fee${n === 1 ? '' : 's'} come to ${rm(e.fees)}${e.sst ? ` + SST ${rm(e.sst)} = ${rm(e.total)}` : ''}</b>
+      <span>for the cargo above${cond ? ` · ${cond} only if incurred / at cost` : ''}${alt ? ` · ${alt} alternative${alt === 1 ? '' : 's'} not counted` : ''}</span>
+      ${ck ? (ck.ok ? `<span class="qr-ok">✓ the same as their total ${rm(ck.theirs)}</span>` : `<span class="qr-bad">Their total is ${rm(ck.theirs)} — ${ck.diff > 0 ? rm(ck.diff) + ' more' : rm(-ck.diff) + ' less'} here: check the rates, the units, SST or the cargo</span>`) : '<span>Type their total to check the reading</span>'}</div>`;
+  }
+  /** the form as a record (numbers as numbers), for the live check and for saving */
+  function recOfForm(f) {
+    const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(x) ? x : null; };
+    const cargo = f.cargo || {}; const qt = f.quotedTotal || {};
+    return { ...f, sstPercent: num(f.sstPercent) || 0, cargo: { pkgs: cargo.pkgs || '', kg: num(cargo.kg), cbm: num(cargo.cbm), text: cargo.text || '' },
+      quotedTotal: { before: num(qt.before), sst: num(qt.sst), total: num(qt.total) },
+      lines: f.lines.filter(l => String(l.type).trim() || String(l.rate).trim()).map(l => ({ ...l, rate: num(l.rate), min: num(l.min), fx: num(l.fx), sst: !!l.sst, alt: !!l.alt, cond: l.cond || '' })) };
+  }
   function formHtml() {
-    const f = S.form;
-    const lines = f.lines.map((l, i) => `<tr data-ql="${i}"><td><input data-lf="type" value="${esc(l.type)}" list="qrVehicles" placeholder="e.g. 20T 40ft" aria-label="Vehicle ${i + 1}"></td>
-      <td><input data-lf="rate" value="${esc(l.rate)}" inputmode="decimal" placeholder="0.00" aria-label="Rate ${i + 1}"></td>
-      <td><input data-lf="uom" value="${esc(l.uom || 'TRIP')}" aria-label="Per ${i + 1}"></td><td>${f.lines.length > 1 ? `<button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove line">×</button>` : ''}</td></tr>`).join('');
-    const vehicles = (L() && L().PRESETS ? L().PRESETS.flatMap(g => g.items) : []).filter((v, i, a) => a.indexOf(v) === i);
+    const f = S.form; if (!f.cargo) f.cargo = {}; if (!f.quotedTotal) f.quotedTotal = {};
+    const fees = [...new Set([...S.list.flatMap(x => (x.lines || []).map(l => l.type)), ...((L() && L().PRESETS) ? L().PRESETS.flatMap(g => g.items) : [])])].slice(0, 400);
+    const sel = (name, list, cur, blankText) => `<select name="${name}">${blankText != null ? `<option value="">${esc(blankText)}</option>` : ''}${list.map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+    const conflict = !f.id ? conflictsOf(f) : [];
     // 1C52 (meeting): a quote record is 1 the supplier name, 2 From → To, 3 the scan of the supplier's quotation — the
     // rates, quotation no. and dates are read from it and can be checked and corrected here.
-    return `<form class="qr-form" data-qform novalidate><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : 'New quote record'}</h3>
-      <p>The supplier, the route, then scan the supplier’s quotation — its rates, quotation no. and dates are read for you. Check them against the original.</p></div>
+    return `<form class="qr-form" data-qform novalidate><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
+      <p>Scan the supplier’s quotation — PDF, Excel, an Outlook e-mail or a photo: the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.</p></div>
+      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
+      ${conflict.length ? `<div class="qr-conflict" role="status"><b>${esc(conflict[0].supplier)} already has ${conflict.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${conflict.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span></div>` : ''}
       <ol class="qr-steps">
-      <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The transport company that quoted" required></label></div></li>
+      <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><div class="qr-grid"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The company that quoted" required></label>
+        <label class="qr-f"><span>Contact <small>optional</small></span><input name="contact" value="${esc(f.contact || '')}" autocomplete="off" placeholder="Who it was addressed to"></label></div></div></li>
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">2</span><div class="qr-stepbody qr-row3"><label class="qr-f"><span>From <em>*</em></span><input name="origin" data-qplace="origin" value="${esc(f.origin)}" autocomplete="off" placeholder="Town, port or site" required></label>
         <label class="qr-f"><span>To <em>*</em></span><input name="destination" data-qplace="destination" value="${esc(f.destination)}" autocomplete="off" placeholder="Town, port or site" required></label>
-        <label class="qr-f"><span>Project <small>optional</small></span><input name="project" value="${esc(f.project)}" list="qrProjects" autocomplete="off" placeholder="e.g. PB0000"></label>
-        ${(S._used = usedRoutes(f)).length ? `<div class="qr-used" role="group" aria-label="Routes used before"><span>Routes used before</span>${S._used.map((r, i) => `<button type="button" class="qr-chip" data-qused="${i}" title="${esc(r.origin)} → ${esc(r.destination)}">${esc(r.origin)} <i aria-hidden="true">→</i> ${esc(r.destination)}</button>`).join('')}</div>` : ''}</div></li>
+        <label class="qr-f"><span>Project <small>optional</small></span><input name="project" value="${esc(f.project)}" list="qrProjects" autocomplete="off" placeholder="e.g. ST7085, PO26-2175"></label>
+        ${(S._used = usedRoutes(f)).length ? `<div class="qr-used" role="group" aria-label="Routes used before"><span>Routes used before</span>${S._used.map((r, i) => `<button type="button" class="qr-chip" data-qused="${i}" title="${esc(r.origin)} → ${esc(r.destination)}">${esc(r.origin)} <i aria-hidden="true">→</i> ${esc(r.destination)}</button>`).join('')}</div>` : ''}
+        <label class="qr-f"><span>Mode</span>${sel('mode', MODES, f.mode || '', '—')}</label>
+        <label class="qr-f"><span>Direction</span>${sel('direction', ['Export', 'Import', 'Domestic'], f.direction || '', '—')}</label>
+        <label class="qr-f"><span>Term</span><input name="term" value="${esc(f.term || '')}" autocomplete="off" placeholder="Door to door, DAP, CIF, FOT…"></label>
+        <label class="qr-f"><span>Port of loading</span><input name="pol" value="${esc(f.pol || '')}" autocomplete="off" placeholder="e.g. Port Klang"></label>
+        <label class="qr-f"><span>Port of discharge</span><input name="pod" value="${esc(f.pod || '')}" autocomplete="off" placeholder="e.g. Bintulu"></label>
+        <label class="qr-f"><span>Consignee / site</span><input name="consignee" value="${esc(f.consignee || '')}" autocomplete="off" placeholder="Who receives it"></label></div></li>
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">3</span><div class="qr-stepbody">
-      <label class="qr-drop ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to replace the rates' : 'Scan the supplier’s quotation'}</b><small>PDF, Excel, Outlook e-mail or a photo · the rates are read into the lines below — check them against the original</small></label>
       <div class="qr-grid"><label class="qr-f"><span>Supplier quotation no.</span><input name="quoteRef" value="${esc(f.quoteRef)}" autocomplete="off"></label>
       <label class="qr-f"><span>Quotation date</span><input type="date" name="quoteDate" value="${esc(f.quoteDate)}"></label>
       <label class="qr-f"><span>SST %</span><input name="sstPercent" value="${esc(f.sstPercent)}" inputmode="decimal" placeholder="0"></label>
-      <label class="qr-f qr-validity"><span>Valid from – to</span><span class="qr-vrange"><input type="date" name="validFrom" value="${esc(f.validFrom || '')}" aria-label="Valid from"><i aria-hidden="true">to</i><input type="date" name="validUntil" value="${esc(f.validUntil)}" aria-label="Valid until"></span></label></div>
-      <table class="qr-table edit"><thead><tr><th>Vehicle / service</th><th>Rate (${esc(f.currency || 'MYR')})</th><th>Per</th><th></th></tr></thead><tbody>${lines}</tbody></table>
-      <button type="button" class="qr-btn ghost sm qr-addline" data-qa="addline">+ Add a rate</button>
-      <label class="qr-f"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Conditions, waiting time, inclusions…"></label></div></li></ol>
-      <datalist id="qrVehicles">${vehicles.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+      <label class="qr-f"><span>Payment</span><input name="payment" value="${esc(f.payment || '')}" autocomplete="off" placeholder="e.g. 30 days"></label>
+      <label class="qr-f qr-validity"><span>Valid from – to</span><span class="qr-vrange"><input type="date" name="validFrom" value="${esc(f.validFrom || '')}" aria-label="Valid from"><i aria-hidden="true">to</i><input type="date" name="validUntil" value="${esc(f.validUntil)}" aria-label="Valid until"></span></label>
+      ${f.validityCounted ? `<p class="qr-counted qr-wide">Valid until counted: ${esc(f.validityCounted.replace(/(\d{4}-\d{2}-\d{2})/, d => day(d)))}</p>` : ''}
+      <label class="qr-f qr-wide"><span>Validity as written <small>optional — "90 days", "end of the month": the end date is counted</small></span><input name="validityNote" value="${esc(f.validityNote || '')}" autocomplete="off" placeholder="e.g. End of the month of the quotation date"></label></div></div></li>
+      <li class="qr-step"><span class="qr-stepno" aria-hidden="true">4</span><div class="qr-stepbody"><div class="qr-sub">The cargo it was quoted for · their own total <small>— to check the reading</small></div>
+      <div class="qr-grid qr-grid-s"><label class="qr-f"><span>Packages</span><input name="cargo.pkgs" value="${esc(f.cargo.pkgs || '')}" placeholder="e.g. 1 case"></label>
+       <label class="qr-f"><span>Weight (kg)</span><input name="cargo.kg" value="${esc(f.cargo.kg ?? '')}" inputmode="decimal"></label>
+       <label class="qr-f"><span>Volume (CBM)</span><input name="cargo.cbm" value="${esc(f.cargo.cbm ?? '')}" inputmode="decimal"></label>
+       <label class="qr-f"><span>Their total before SST</span><input name="qt.before" value="${esc(f.quotedTotal.before ?? '')}" inputmode="decimal"></label>
+       <label class="qr-f"><span>Their SST</span><input name="qt.sst" value="${esc(f.quotedTotal.sst ?? '')}" inputmode="decimal"></label>
+       <label class="qr-f"><span>Their total</span><input name="qt.total" value="${esc(f.quotedTotal.total ?? '')}" inputmode="decimal"></label></div></div></li>
+      <li class="qr-step"><span class="qr-stepno" aria-hidden="true">5</span><div class="qr-stepbody"><div class="qr-sub">The fees <small>— under the quotation's own headings</small></div>
+      <div class="qr-fees">${feesHtml(f)}</div>
+      <div class="qr-fee-adds"><button type="button" class="qr-btn ghost sm qr-addline" data-qa="addline">+ Add a fee</button><button type="button" class="qr-btn ghost sm" data-qa="addsec">+ Add a heading</button></div>
+      <div id="qrCheck">${checkHtml(f)}</div>
+      <label class="qr-f"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Conditions, waiting time, inclusions…"></label>
+      <label class="qr-f"><span>Terms <small>optional</small></span><textarea name="terms" rows="3" placeholder="The supplier's terms and conditions in short">${esc(f.terms || '')}</textarea></label></div></li></ol>
+      <datalist id="qrFees">${fees.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+      <datalist id="qrSections">${[...new Set([...SECTIONS, ...S.list.flatMap(x => (x.lines || []).map(l => l.section).filter(Boolean))])].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="qrSuppliers">${[...new Set(S.list.map(x => x.supplier))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="qrProjects">${projects().map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <div class="qr-dacts"><button type="button" class="qr-btn" data-qa="cancel">Cancel</button><button type="submit" class="qr-btn primary" ${S.busy ? 'disabled' : ''}>${S.busy === 'save' ? 'Saving…' : 'Save quote record'}</button></div></form>`;
   }
   function readForm() {
     const f = host.querySelector('[data-qform]'); if (!f || !S.form) return;
-    for (const k of ['supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
+    for (const k of ['supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes', 'contact', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'payment', 'validityNote', 'terms']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
+    S.form.cargo = S.form.cargo || {}; S.form.quotedTotal = S.form.quotedTotal || {};
+    for (const k of ['pkgs', 'kg', 'cbm']) { const i = f.elements['cargo.' + k]; if (i) S.form.cargo[k] = i.value; }
+    for (const k of ['before', 'sst', 'total']) { const i = f.elements['qt.' + k]; if (i) S.form.quotedTotal[k] = i.value; }
     for (const k of ['origin', 'destination']) { const g = S.form[k + 'Geo']; if (g && g.name !== S.form[k]) S.form[k + 'Geo'] = null; }   // typed over the picked place
-    host.querySelectorAll('[data-ql]').forEach(tr => { const l = S.form.lines[+tr.dataset.ql]; if (!l) return; tr.querySelectorAll('[data-lf]').forEach(i => { l[i.dataset.lf] = i.value; }); });
+    host.querySelectorAll('[data-ql]').forEach(tr => { const l = S.form.lines[+tr.dataset.ql]; if (!l) return; tr.querySelectorAll('[data-lf]').forEach(i => { l[i.dataset.lf] = i.type === 'checkbox' ? i.checked : i.value; }); });
+    host.querySelectorAll('[data-secname]').forEach(i => { const old = i.dataset.secname; if (i.value !== old) for (const l of S.form.lines) if (String(l.section || '').trim() === old) l.section = i.value; });
   }
-  /** 1C83 · a supplier's quotation file → what it says: its rates (one line per vehicle), supplier, quotation no., dates,
-   *  SST — read from the text, or by AI when the text does not show them. Nothing is saved here. */
+  const UNIT_OF = { CBM: 'CBM', 'W/M': 'W/M', BL: 'BL', SET: 'SET', TRIP: 'TRIP', CNTR: 'CONT', TON: 'TON', KG: 'KG', DAY: 'DAY', HOUR: 'HOUR', 'LUMP SUM': 'LOT', SHIPMENT: 'SHPT', UNIT: 'UNIT', TRUCK: 'TRIP', DECLARATION: 'SET', PERMIT: 'SET' };
+  const NOISE = /\b(tel|fax|phone|e-?mail|www\.|website|jalan|lot\s*\d|taman|selangor|kuala lumpur|sdn\s*bhd|berhad|page\s*\d|attn|dear|regards|quotation\s*no|ref(erence)?\s*no|date|validity|total|sub-?total|grand|amount in words|ringgit|thank|signature|chop|bank|account)\b/i;
+  /** 1C85 · a supplier's quotation file → a quote record draft: read by AI (the whole quotation: the route, the cargo, every
+   *  fee with its unit, minimum, SST and condition); without AI, the fee lines of the text. Nothing is saved here. */
   async function readQuote(file, progress) {
     const buf = await file.arrayBuffer();
-    const r = await fetch('/api/quotation-board/supplier-quote/extract', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Original-Filename': encodeURIComponent(file.name), 'X-BM-CSRF': window.BM_CSRF || '' }, body: buf });
-    let d = {}; try { d = await r.json(); } catch (_) { /* empty */ }
-    if (!r.ok) throw new Error(d.error || 'This file could not be read');
-    const out = [String(d.body || '')]; const add = pages => { for (const p of pages || []) for (const l of p.lines || []) out.push((l.cells || []).map(c => c.t).join(' ')); };
-    add(d.pages); for (const s of d.sources || []) add(s.pages);
-    const text = out.filter(Boolean).join('\n');
+    const hdr = { 'Content-Type': 'application/octet-stream', 'X-Original-Filename': encodeURIComponent(file.name), 'X-BM-CSRF': window.BM_CSRF || '' };
+    let extract = null;
+    const getText = async () => { if (extract) return extract;
+      const r = await fetch('/api/quotation-board/supplier-quote/extract', { method: 'POST', credentials: 'same-origin', headers: hdr, body: buf });
+      let d = {}; try { d = await r.json(); } catch (_) { /* empty */ }
+      if (!r.ok) throw new Error(d.error || 'This file could not be read');
+      const out = [String(d.body || '')]; const add = pages => { for (const p of pages || []) for (const l of p.lines || []) out.push((l.cells || []).map(c => c.t).join(' ')); };
+      add(d.pages); for (const s of d.sources || []) add(s.pages);
+      return (extract = { d, text: out.filter(Boolean).join('\n') }); };
+    if (progress) progress('AI is reading ' + file.name + ' — the route, the cargo and every fee…');
+    try {
+      const a = await fetch('/api/quote-records/read', { method: 'POST', credentials: 'same-origin', headers: hdr, body: buf });
+      const ad = await a.json().catch(() => ({}));
+      if (a.ok && ad.record && (ad.record.lines || []).length) {
+        let sha = ''; try { sha = (await getText()).d.sha || ''; } catch (_) { /* the fingerprint is optional */ }
+        const r = ad.record;
+        return { ...r, lines: formLines(r.lines), sstPercent: r.sstPercent != null ? String(r.sstPercent) : '', cargo: r.cargo || {}, quotedTotal: r.quotedTotal || {},
+          source: { sha, name: file.name, ai: true }, fileName: file.name, readBy: 'ai', text: extract ? extract.text.slice(0, 40000) : '' };
+      }
+    } catch (_) { /* AI not available — read the text */ }
+    if (progress) progress('Reading the text of ' + file.name + '…');
+    const { d, text } = await getText();
     let meta = {}; try { if (window.BMQuoteDoc) meta = { ...((BMQuoteDoc.parse(text, { senderCompany: d.senderCompany, subject: d.subject }) || {}).meta || {}) }; } catch (_) { /* optional */ }
-    let offers = L() ? L().ratesFromText(text).filter(o => !o.extra) : [];
-    let ai = false;
-    if (!offers.length) {
-      if (progress) progress('Not clear in the text — AI is reading it…');
-      try {
-        const a = await fetch('/api/quotation-board/supplier-quote/ai-read', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Original-Filename': encodeURIComponent(file.name), 'X-BM-CSRF': window.BM_CSRF || '' }, body: buf });
-        const ad = await a.json().catch(() => ({}));
-        if (a.ok && ad.reading) { ai = true; offers = L().fromAiLines(ad.reading.lines, text).filter(o => !o.extra); if (!meta.supplier && ad.reading.supplier) meta.supplier = ad.reading.supplier; if (!meta.quotationNo && ad.reading.quotationNo) meta.quotationNo = ad.reading.quotationNo; }
-      } catch (_) { /* AI not available */ }
+    // the fee lines of the text — only the latest message of an e-mail thread, never addresses, phones or totals
+    const latest = text.split(/\n\s*(?:From:|-----Original Message-----|On .{6,60} wrote:)/i)[0];
+    let lines = [];
+    if (window.BMQuoteAligner) {
+      for (const it of BMQuoteAligner.parseText(latest)) {
+        const fam = BMQuoteAligner.family(it.description); const u = UNIT_OF[it.uom] || '';
+        if (it.status === 'excluded' || NOISE.test(it.description) || it.description.length < 3) continue;
+        if (!fam && !u && !/\b(rm|myr|usd)\b/i.test(it.raw || '')) continue;
+        if (it.rate != null && (it.rate > 500000 || /^\d{5,}$/.test(String(it.rate)))) continue;
+        const cond = it.status === 'tba' ? 'tba' : /cost|receipt/.test(it.status || '') ? 'cost' : (/\bif\s+(required|incur\w*|applicable|any)\b|optional/i.test(it.raw || '') ? 'if' : '');
+        if ((it.rate == null || it.rate === 0) && !cond) continue;
+        lines.push({ ...blankLine(''), type: it.description.replace(/^[.\s]+/, '').slice(0, 200), rate: it.rate == null ? '' : String(it.rate), uom: u || 'SHPT', currency: it.currency || 'MYR', cond, sst: /\bsst\b/i.test(it.raw || '') });
+      }
     }
+    if (!lines.length && L()) lines = L().ratesFromText(text).filter(o => !o.extra).map(o => ({ ...blankLine(''), type: (o.spec && o.spec.known ? o.spec.label : o.label) || String(o.text || '').slice(0, 80), rate: String(o.rate), uom: o.uom || 'TRIP' }));
     const quoteDate = isoDate(meta.date) || isoDate(d.date) || '';
-    return {
-      lines: offers.slice(0, 40).map(o => ({ type: (o.spec && o.spec.known ? o.spec.label : o.label) || String(o.text || '').slice(0, 80), rate: String(o.rate), uom: o.uom || 'TRIP' })),
-      supplier: meta.supplier || d.senderCompany || '', quoteRef: String(d.quoteRef || meta.quotationNo || meta.ref || '').slice(0, 60), quoteDate,
+    return { lines: lines.slice(0, 80), supplier: meta.supplier || d.senderCompany || '', quoteRef: String(d.quoteRef || meta.quotationNo || meta.ref || '').slice(0, 60), quoteDate,
       validUntil: validTo(meta.validity || (text.match(/valid(?:ity)?\b[^\n]{0,90}/i) || [''])[0], quoteDate),
-      sstPercent: L() && L().sst ? String(L().sst(text) || '') : '', source: { sha: d.sha || '', name: file.name, ai }, fileName: file.name, text: text.slice(0, 40000) };
+      sstPercent: L() && L().sst ? String(L().sst(text) || '') : '', source: { sha: d.sha || '', name: file.name, ai: false }, fileName: file.name, readBy: 'text', text: text.slice(0, 40000) };
   }
   async function scan(file) {
     if (!file) return;
@@ -204,165 +505,208 @@
       const got = await readQuote(file, msg => { S.form.reading = msg; render(); });
       const f = S.form;
       if (got.lines.length) f.lines = got.lines;
-      if (!f.supplier) f.supplier = got.supplier;
-      if (!f.quoteRef) f.quoteRef = got.quoteRef;
-      if (!f.quoteDate) f.quoteDate = got.quoteDate;
-      if (!f.validUntil) f.validUntil = got.validUntil;
-      if (!f.sstPercent && got.sstPercent) f.sstPercent = got.sstPercent;
-      f.source = got.source; f.fileName = got.fileName;
+      for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms'])
+        if (!String(f[k] || '').trim() && got[k]) f[k] = got[k];
+      if (!String(f.sstPercent || '').trim() && got.sstPercent) f.sstPercent = got.sstPercent;
+      f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
+      f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
+      f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readSupplier = got.supplier || '';
+      f.aiCheck = got.check || null; f.validityCounted = got.validityCounted || '';
       f.reading = '';
-      toast(got.lines.length ? `✓ ${got.lines.length} rate${got.lines.length > 1 ? 's' : ''} read — check them against the quotation` : 'No rates found in it — type them in', got.lines.length ? 'good' : 'bad');
+      toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad');
     } catch (e) { S.form.reading = ''; toast(esc(e.message), 'bad'); }
     render();
   }
+  /** 1C85 · a saved quote record of the same supplier on the same route (not withdrawn): the new quotation may replace it */
+  const supKey = v => norm(String(v || '').toUpperCase().replace(/\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b/g, ''));
+  function conflictsOf(f) {
+    if (!f || !String(f.supplier || '').trim() || !String(f.origin || '').trim() || !String(f.destination || '').trim()) return [];
+    return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && supKey(x.supplier) === supKey(f.supplier) && routeKey(x) === routeKey(f));
+  }
 
-  /* ── 1C83 · Replace: the supplier sent a new quotation for this route. Scan it on the record → "Overwrite QR-0007?" —
-     the old and the new rates side by side (the new ones can be corrected), the reason is required — Overwrite. The
-     record keeps its number, supplier and route; the old rates stay in its history. ── */
-  const vkey = t => { try { const p = L() && L().parse(t); if (p && p.known) return 'V:' + String(p.label).toUpperCase(); } catch (_) { /* plain text */ } return 'T:' + norm(t); };
+  /* ── 1C85 · Replace: the supplier sent a new quotation. Two ways in — "Scan a new quotation" on a record, or saving a
+     quotation of a supplier that already has one on the route (the conflict check). The new quotation is checked in the
+     full form first; then "Overwrite QR-0007 with the new quotation?": each fee beside the one it replaces — up (dearer,
+     red), down (cheaper, green), unchanged, new, left out — what the quotation comes to before and after for the same
+     cargo, and the reason (required). The record keeps its number; the old quotation stays in its history; the managers
+     and the COO get an e-mail saying which quotation was replaced, from where to where, which supplier, what changed and
+     why. ── */
   async function scanReplace(file) {
     const x = S.cur; if (!file || !x) return;
     if (file.size > 25 * 1024 * 1024) { toast(esc(file.name) + ' is over 25 MB', 'bad'); return; }
-    S.rep = { x, reading: 'Reading ' + file.name + '…', got: null, reason: '', busy: false }; repPaint();
-    try {
-      const got = await readQuote(file, msg => { if (S.rep) { S.rep.reading = msg; repPaint(); } });
-      if (!S.rep || S.rep.x !== x) return;
-      got.none = !got.lines.length; if (got.none) got.lines = [{ type: '', rate: '', uom: 'TRIP' }];
-      S.rep.got = { ...got, validFrom: '', sstPercent: got.sstPercent !== '' ? got.sstPercent : String(x.sstPercent ?? 0), notes: x.notes || '' }; S.rep.reading = '';
-      repPaint(); setTimeout(() => document.querySelector('#qrRep [data-rep-reason]')?.focus(), 30);
-    } catch (e) { S.rep = null; repPaint(); toast(esc(e.message), 'bad'); }
+    // the new quotation is read into the full form, with the record's supplier and route — then Save asks to overwrite it
+    const keep = {}; for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact']) keep[k] = x[k] || (k.endsWith('Geo') ? null : '');
+    S.form = { ...blank(), ...keep, lines: [blankLine('')], replaceOf: x.id, replaceNo: x.recordNo }; S.cur = null; render();
+    await scan(file);
   }
-  function repRead() {
-    const m = document.getElementById('qrRep'); const R = S.rep; if (!m || !R || !R.got) return;
-    m.querySelectorAll('[data-rep-f]').forEach(i => { R.got[i.dataset.repF] = i.value; });
-    m.querySelectorAll('[data-rep-l]').forEach(tr => { const l = R.got.lines[+tr.dataset.repL]; if (!l) return; tr.querySelectorAll('[data-rep-lf]').forEach(i => { l[i.dataset.repLf] = i.value; }); });
-    const r = m.querySelector('[data-rep-reason]'); if (r) R.reason = r.value;
+  const payloadOf = f => { const r = recOfForm(f); const out = {};
+    for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes', 'currency', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'validityNote', 'terms', 'cargo', 'quotedTotal', 'source', 'lines']) if (r[k] !== undefined) out[k] = r[k];
+    if (f.id) out.id = f.id; return out; };
+  function repOpen(f, cands) {
+    const pre = cands.find(c => c.id === f.replaceOf) || cands[0];
+    S.rep = { cands, x: pre, got: payloadOf(f), form: f, reason: '', busy: false };
+    repPaint(); setTimeout(() => document.querySelector('#qrRep [data-rep-reason]')?.focus(), 30);
   }
+  function repRead() { const m = document.getElementById('qrRep'); const R = S.rep; if (!m || !R) return; const r = m.querySelector('[data-rep-reason]'); if (r) R.reason = r.value; }
   function repHtml() {
-    const R = S.rep, x = R.x;
-    if (!R.got) return `<div class="qr-mbox" role="document"><h3 id="qrRepTitle">Replace ${esc(x.recordNo)}</h3><p class="qr-mread" role="status">${esc(R.reading || 'Reading…')}</p><div class="qr-dacts"><button type="button" class="qr-btn" data-rep="cancel">Cancel</button></div></div>`;
-    const g = R.got, cur = x.currency || 'MYR';
-    // each new rate beside the old rate of the same vehicle: the same name first, then the closest size ("20T 40ft flatbed"
-    // is the "20T 40ft" of before) — each old rate used once
-    const olds = (x.lines || []).slice(), used = new Set(), pair = new Map();
-    const spec = t => { try { return L() ? L().parse(t) : null; } catch (_) { return null; } };
-    g.lines.forEach((l, i) => { const k = vkey(l.type); const j = olds.findIndex((o, oi) => !used.has(oi) && vkey(o.type) === k && String(o.uom || 'TRIP').toUpperCase() === String(l.uom || 'TRIP').toUpperCase()); if (j >= 0) { used.add(j); pair.set(i, olds[j]); } });
-    g.lines.forEach((l, i) => { if (pair.has(i) || !String(l.type).trim()) return; const a = spec(l.type); if (!a || !a.known) return; let best = null;
-      olds.forEach((o, oi) => { if (used.has(oi)) return; const b = spec(o.type); if (!b || !b.known) return; let f = 0; try { const r = L().fit(a, b); f = Number(r && typeof r === 'object' ? r.score : r) || 0; } catch (_) { f = 0; }
-        if (f >= 70 && String(o.uom || 'TRIP').toUpperCase() === String(l.uom || 'TRIP').toUpperCase() && (!best || f > best.f)) best = { oi, f }; });
-      if (best) { used.add(best.oi); pair.set(i, olds[best.oi]); } });
-    const rows = g.lines.map((l, i) => { const o = pair.get(i); const nv = parseFloat(String(l.rate).replace(/,/g, ''));
-      const ch = o && isFinite(nv) && o.rate > 0 ? Math.round((nv - o.rate) / o.rate * 1000) / 10 : null;
-      return `<tr data-rep-l="${i}"><td><input data-rep-lf="type" value="${esc(l.type)}" list="qrVehicles" aria-label="Vehicle ${i + 1}" placeholder="e.g. 20T 40ft"></td>
-        <td class="num ${o ? 'old' : 'isnew'}">${o ? rm(o.rate, cur) + ' <small>/ ' + esc(String(o.uom || 'TRIP').toLowerCase()) + '</small>' : '<span class="qr-new">new</span>'}</td>
-        <td class="num"><input data-rep-lf="rate" value="${esc(l.rate)}" inputmode="decimal" aria-label="New rate ${i + 1}" placeholder="0.00"></td>
-        <td><input data-rep-lf="uom" value="${esc(l.uom || 'TRIP')}" aria-label="Per ${i + 1}"></td>
-        <td class="num ${ch == null ? '' : ch > 0 ? 'up' : ch < 0 ? 'down' : ''}">${ch == null ? '' : (ch > 0 ? '+' : '') + ch + ' %'}</td>
-        <td>${g.lines.length > 1 ? `<button type="button" class="qr-x" data-rep-rm="${i}" aria-label="Remove line ${i + 1}">×</button>` : ''}</td></tr>`; }).join('');
-    const gone = olds.filter((_, oi) => !used.has(oi));
-    // the record's supplier should be named in the file (its letterhead); when it is not, say so before overwriting
-    const named = norm(g.text || '').includes(norm(x.supplier)) || (g.supplier && (norm(g.supplier).includes(norm(x.supplier)) || norm(x.supplier).includes(norm(g.supplier))));
-    const supWarn = !named && norm(x.supplier)
-      ? `<p class="qr-mwarn" role="alert"><b>${esc(x.supplier)}</b> is not named in ${esc(g.fileName || 'this file')}${g.supplier ? ` (it reads like <b>${esc(g.supplier)}</b>'s)` : ''}. Overwrite only if it is their quotation; otherwise save it as a new quote record.</p>` : '';
-    const ok = String(R.reason || '').trim().length >= 3 && g.lines.some(l => String(l.type).trim() && parseFloat(String(l.rate).replace(/,/g, '')) > 0);
-    return `<div class="qr-mbox" role="document"><h3 id="qrRepTitle">Overwrite ${esc(x.recordNo)} with the new quotation?</h3>
-      <p class="qr-msub">${esc(x.supplier)} · ${esc(x.origin)} → ${esc(x.destination)} · from <b>${esc(g.fileName || 'the file')}</b>. The record keeps its number; the old rates stay in its history.</p>
-      ${supWarn}${g.none ? `<p class="qr-mwarn" role="status">No rates could be read from ${esc(g.fileName || 'this file')} — type them below: the vehicle, the rate and per what.</p>` : ''}
-      <div class="qr-mgrid"><label class="qr-f"><span>Supplier quotation no. <small>was ${esc(x.quoteRef || '—')}</small></span><input data-rep-f="quoteRef" value="${esc(g.quoteRef)}" autocomplete="off"></label>
-       <label class="qr-f"><span>Quotation date <small>was ${day(x.quoteDate)}</small></span><input type="date" data-rep-f="quoteDate" value="${esc(g.quoteDate)}"></label>
-       <label class="qr-f"><span>Valid from <small>was ${x.validFrom ? day(x.validFrom) : '—'}</small></span><input type="date" data-rep-f="validFrom" value="${esc(g.validFrom)}"></label>
-       <label class="qr-f"><span>Valid until <small>was ${day(x.validUntil)}</small></span><input type="date" data-rep-f="validUntil" value="${esc(g.validUntil)}"></label>
-       <label class="qr-f"><span>SST % <small>was ${esc(x.sstPercent || 0)}</small></span><input data-rep-f="sstPercent" value="${esc(g.sstPercent)}" inputmode="decimal"></label></div>
-      <div class="qr-mscroll"><table class="qr-table edit qr-rep-table"><thead><tr><th>Vehicle / service</th><th class="num">Old rate</th><th class="num">New rate (${esc(cur)})</th><th>Per</th><th class="num">Change</th><th><span class="qr-sr">Remove</span></th></tr></thead><tbody>${rows}
-       ${gone.map(l => `<tr class="gone"><td>${esc(l.type)}</td><td class="num old">${rm(l.rate, cur)}</td><td colspan="4"><i>not in the new quotation — it will be left out</i></td></tr>`).join('')}</tbody></table></div>
-      <button type="button" class="qr-btn ghost sm" data-rep="addline">+ Add a rate</button>
-      <label class="qr-f qr-reason"><span>Why is it replaced? <em>*</em></span><textarea data-rep-reason rows="2" maxlength="300" placeholder="e.g. New rates from 1 Jan — the supplier's quotation of 15 Dec" required>${esc(R.reason)}</textarea></label>
-      <div class="qr-dacts"><button type="button" class="qr-btn" data-rep="cancel">Cancel</button><button type="button" class="qr-btn primary danger" data-rep="go" ${ok && !R.busy ? '' : 'disabled'}>${R.busy ? 'Replacing…' : 'Overwrite ' + esc(x.recordNo)}</button></div></div>`;
+    const R = S.rep, x = R.x, g = R.got, cur = x.currency || 'MYR';
+    const D = window.BMQuoteDiff; const changes = D ? D.diff(x.lines, g.lines) : []; const sum = D ? D.summary(changes) : null;
+    // what both quotations come to for the cargo of the new one (or the old one's when the new says none)
+    const calc = C(); const cargo = calc ? (g.cargo && (g.cargo.cbm || g.cargo.kg) ? calc.cargoOf(g) : calc.cargoOf(x)) : null;
+    const eo = calc ? calc.estimate(x, cargo) : null, en = calc ? calc.estimate(g, cargo) : null;
+    const tdiff = eo && en && eo.total ? Math.round((en.total - eo.total) * 100) / 100 : null;
+    // the supplier named in the file read (its letterhead) — not the name kept from the record
+    const who = R.form.readSupplier || g.supplier;
+    const named = !who || supKey(who) === supKey(x.supplier) || supKey(who).includes(supKey(x.supplier)) || supKey(x.supplier).includes(supKey(who));
+    const rows = changes.map(c => `<tr class="qd-${c.dir}"><td>${esc(c.type)}${c.oldType && norm(c.oldType) !== norm(c.type) ? `<small>was “${esc(c.oldType)}”</small>` : ''}${c.section && norm(c.section) !== norm(c.type) ? `<small>${esc(c.section)}</small>` : ''}</td>
+      <td class="num">${c.old != null ? rm(c.old, cur) : '—'} <small>/ ${esc(C() ? C().unitWord(c.unit) : c.unit)}</small></td><td class="num">${c.new != null ? rm(c.new, cur) : '—'}</td><td class="num">${D ? D.cell(c, cur) : ''}</td></tr>`).join('');
+    const ok = String(R.reason || '').trim().length >= 3;   // a misread letterhead is warned about, not blocked
+    const was = (a, b) => (a || '—') === (b || '—') ? `<b>${esc(b || '—')}</b>` : `<s>${esc(a || '—')}</s> <b>${esc(b || '—')}</b>`;
+    return `<div class="qr-mbox wide" role="document"><h3 id="qrRepTitle">Overwrite ${esc(x.recordNo)} with the new quotation?</h3>
+      <p class="qr-msub">${esc(x.supplier)} already has ${R.cands.length > 1 ? R.cands.length + ' quote records' : esc(x.recordNo)} for <b>${esc(x.origin)} → ${esc(x.destination)}</b>. Replace it — the record keeps its number and the old quotation stays in its history — or keep both.</p>
+      ${R.cands.length > 1 ? `<div class="qr-mpick" role="radiogroup" aria-label="Which quote record it replaces">${R.cands.map(c => `<button type="button" role="radio" aria-checked="${c.id === x.id}" class="qr-chip${c.id === x.id ? ' on' : ''}" data-rep-pick="${esc(c.id)}">${esc(c.recordNo)} · ${esc(stWords(c))}${c.quoteRef ? ' · ' + esc(c.quoteRef) : ''}</button>`).join('')}</div>` : ''}
+      ${named ? '' : `<p class="qr-mwarn" role="alert">The file reads like <b>${esc(who)}</b>'s quotation, ${esc(x.recordNo)} is <b>${esc(x.supplier)}</b>'s — check the file; if it is another supplier's, go back and save it as a new quote record.</p>`}
+      <dl class="qr-mwas"><div><dt>Quotation no.</dt><dd>${was(x.quoteRef, g.quoteRef)}</dd></div><div><dt>Quotation date</dt><dd>${was(x.quoteDate ? day(x.quoteDate) : '', g.quoteDate ? day(g.quoteDate) : '')}</dd></div>
+       <div><dt>Valid until</dt><dd>${was(x.validUntil ? day(x.validUntil) : '', g.validUntil ? day(g.validUntil) : '')}</dd></div><div><dt>SST</dt><dd>${was(String(x.sstPercent || 0) + ' %', String(g.sstPercent || 0) + ' %')}</dd></div>
+       ${eo && en ? `<div class="qr-mtot"><dt>For ${esc(cargoWords(cargo))}</dt><dd><s>${rm(eo.total, cur)}</s> <b>${rm(en.total, cur)}</b> ${tdiff == null || Math.abs(tdiff) < 0.005 ? '<span class="qd same">= the same</span>' : `<span class="qd ${tdiff > 0 ? 'up' : 'down'}">${tdiff > 0 ? '▲ +' : '▼ −'}${rm(Math.abs(tdiff), cur)}<b>${eo.total ? (tdiff > 0 ? '+' : '') + Math.round(tdiff / eo.total * 1000) / 10 + ' %' : ''}</b></span>`}</dd></div>` : ''}</dl>
+      ${sum && D ? D.chips(sum) : ''}
+      <div class="qr-mscroll"><table class="qr-table qr-rep-table qr-rep2"><thead><tr><th>Fee</th><th class="num">${esc(x.recordNo)} (now)</th><th class="num">New quotation</th><th class="num">Change</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No fees to compare</td></tr>'}</tbody></table></div>
+      <label class="qr-f qr-reason"><span>Why is it replaced? <em>*</em></span><textarea data-rep-reason rows="2" maxlength="300" placeholder="e.g. Requote — the crane option is dropped; new rates from 23 Nov" required>${esc(R.reason)}</textarea></label>
+      <p class="qr-mtell">The managers and the COO get an e-mail: which quotation was replaced, ${esc(x.origin)} → ${esc(x.destination)}, ${esc(x.supplier)}, each rate that changed, and why.</p>
+      <div class="qr-dacts"><button type="button" class="qr-btn" data-rep="cancel">Back to the form</button>${R.form.replaceOf ? '' : `<button type="button" class="qr-btn" data-rep="keep" ${R.busy ? 'disabled' : ''}>Keep both — save as a new record</button>`}<button type="button" class="qr-btn primary danger" data-rep="go" ${ok && !R.busy ? '' : 'disabled'}>${R.busy === 'go' ? 'Replacing…' : 'Overwrite ' + esc(x.recordNo)}</button></div></div>`;
   }
+  const cargoWords = c => { const p = []; if (c && c.cbm) p.push(c.cbm + ' CBM'); if (c && c.kg) p.push(Number(c.kg).toLocaleString('en-MY') + ' kg'); return p.length ? p.join(' · ') : 'one shipment'; };
   function repPaint() {
     let m = document.getElementById('qrRep');
     if (!S.rep) { if (m) { m.remove(); try { S.repBack && S.repBack.focus(); } catch (_) { /* gone */ } } return; }
     if (!m) { m = document.createElement('div'); m.id = 'qrRep'; m.className = 'qr-modal qr-app'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qrRepTitle'); document.body.appendChild(m); repBind(m); }
-    const a = document.activeElement, keep = a && m.contains(a) ? { sel: a.dataset.repReason !== undefined ? '[data-rep-reason]' : a.dataset.repF ? `[data-rep-f="${a.dataset.repF}"]` : a.dataset.repLf ? `[data-rep-l="${a.closest('[data-rep-l]')?.dataset.repL}"] [data-rep-lf="${a.dataset.repLf}"]` : '', s: a.selectionStart, e: a.selectionEnd } : null;
-    m.innerHTML = repHtml() + `<datalist id="qrVehicles">${(L() && L().PRESETS ? L().PRESETS.flatMap(g => g.items) : []).filter((v, i, z) => z.indexOf(v) === i).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
-    if (keep && keep.sel) { const i = m.querySelector(keep.sel); if (i) { i.focus(); try { i.setSelectionRange(keep.s, keep.e); } catch (_) { /* date */ } } }
+    const a = document.activeElement, keep = a && m.contains(a) && a.dataset.repReason !== undefined ? { s: a.selectionStart, e: a.selectionEnd } : null;
+    m.innerHTML = repHtml();
+    if (keep) { const i = m.querySelector('[data-rep-reason]'); if (i) { i.focus(); try { i.setSelectionRange(keep.s, keep.e); } catch (_) { /* gone */ } } }
   }
+  const toldWords = told => (told || []).length ? ' — e-mailed ' + told.map(t => { const r = String(t.role || '').toLowerCase(); return `${esc(t.name)}${r ? ' (' + esc(r === 'coo' ? 'COO' : r.charAt(0).toUpperCase() + r.slice(1)) + ')' : ''}`; }).join(', ') : '';
   function repBind(m) {
     m.addEventListener('click', async e => {
       if (e.target === m) { S.rep = null; repPaint(); return; }
-      const b = e.target.closest('[data-rep],[data-rep-rm]'); if (!b || b.disabled) return;
-      repRead();
-      if (b.dataset.repRm !== undefined) { S.rep.got.lines.splice(+b.dataset.repRm, 1); repPaint(); return; }
-      const a = b.dataset.rep;
+      const p = e.target.closest('[data-rep-pick]'); if (p) { repRead(); S.rep.x = S.rep.cands.find(c => c.id === p.dataset.repPick) || S.rep.x; repPaint(); return; }
+      const b = e.target.closest('[data-rep]'); if (!b || b.disabled) return;
+      repRead(); const R = S.rep; const a = b.dataset.rep;
       if (a === 'cancel') { S.rep = null; repPaint(); return; }
-      if (a === 'addline') { S.rep.got.lines.push({ type: '', rate: '', uom: 'TRIP' }); repPaint(); m.querySelector(`[data-rep-l="${S.rep.got.lines.length - 1}"] [data-rep-lf="type"]`)?.focus(); return; }
+      if (a === 'keep') { S.rep = null; repPaint(); await save(true); return; }
       if (a === 'go') {
-        const R = S.rep; const why = String(R.reason || '').trim();
+        const why = String(R.reason || '').trim();
         if (why.length < 3) { toast('Write why it is replaced', 'bad'); return; }
-        R.busy = true; repPaint();
+        R.busy = 'go'; repPaint();
         try {
-          const g = R.got;
-          const d = await api(`/api/quote-records/${encodeURIComponent(R.x.id)}/replace`, { body: { reason: why, record: { quoteRef: g.quoteRef, quoteDate: g.quoteDate, validFrom: g.validFrom, validUntil: g.validUntil, sstPercent: g.sstPercent, currency: R.x.currency || 'MYR', notes: g.notes, source: g.source, lines: g.lines.filter(l => String(l.type).trim() || String(l.rate).trim()) } } });
-          S.rep = null; repPaint(); S.cur = d.record; await refresh();
-          toast(`✓ ${esc(d.record.recordNo)} replaced — the old rates are kept in its history`, 'good');
+          const d = await api(`/api/quote-records/${encodeURIComponent(R.x.id)}/replace`, { body: { reason: why, record: { ...R.got, currency: R.got.currency || R.x.currency || 'MYR', lines: R.got.lines } } });
+          S.rep = null; repPaint(); S.form = null; S.cur = d.record; await refresh();
+          toast(`✓ ${esc(d.record.recordNo)} replaced — the old quotation is kept in its history${toldWords(d.told)}`, 'good');
         } catch (err) { R.busy = false; repPaint(); toast(esc(err.message), 'bad'); }
       }
     });
-    m.addEventListener('input', e => { if (!S.rep || !S.rep.got) return; repRead();
-      if (e.target.matches('[data-rep-reason]')) { const go = m.querySelector('[data-rep="go"]'); const ok = String(S.rep.reason).trim().length >= 3 && S.rep.got.lines.some(l => String(l.type).trim() && parseFloat(String(l.rate).replace(/,/g, '')) > 0); if (go) go.disabled = !ok; return; }
-      clearTimeout(m._t); m._t = setTimeout(repPaint, 350); });
+    m.addEventListener('input', e => { if (!S.rep || !e.target.matches('[data-rep-reason]')) return; repRead();
+      const go = m.querySelector('[data-rep="go"]'); if (go) go.disabled = String(S.rep.reason).trim().length < 3; });
     m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); S.rep = null; repPaint(); } });
   }
   /** what the record had before each replacement — newest first */
   function historyHtml(x) {
     const H = (x.history || []).filter(h => h && typeof h === 'object'); if (!H.length) return '';
-    const cur = x.currency || 'MYR';
-    return `<details class="qr-hist"><summary>Replaced ${H.length} time${H.length === 1 ? '' : 's'} — earlier quotations</summary><ol>${H.map(h => `<li><div class="qr-hist-top"><b>${day(String(h.replacedAt || '').slice(0, 10))}</b> · ${esc(h.replacedBy || '')}<span class="qr-hist-why">“${esc(h.reason || '')}”</span></div>
+    const cur = x.currency || 'MYR'; const D = window.BMQuoteDiff;
+    const cg = t => [t.cbm ? t.cbm + ' CBM' : '', t.kg ? Number(t.kg).toLocaleString('en-MY') + ' kg' : ''].filter(Boolean).join(' · ') || 'one shipment';
+    // 1C85: each replacement with what changed — the whole quotation for the same cargo, and rate by rate
+    return `<details class="qr-hist"><summary>Replaced ${H.length} time${H.length === 1 ? '' : 's'} — earlier quotations</summary><ol>${H.map(h => { const t = h.totals || {}; const ch = (h.changes || []).filter(c => c.dir !== 'same');
+      return `<li><div class="qr-hist-top"><b>${day(String(h.replacedAt || '').slice(0, 10))}</b> · ${esc(h.replacedBy || '')}<span class="qr-hist-why">“${esc(h.reason || '')}”</span></div>
       <div class="qr-hist-was">Was: ${esc(h.quoteRef || 'no quotation no.')}${h.validUntil ? ' · valid ' + (h.validFrom ? day(h.validFrom) + ' – ' : 'until ') + day(h.validUntil) : ''}${(h.source || {}).name ? ' · ' + esc(h.source.name) : ''}</div>
-      <div class="qr-hist-lines">${(h.lines || []).map(l => `${esc(l.type)} <i>${rm(l.rate, cur)}</i>`).join(' · ')}</div></li>`).join('')}</ol></details>`;
+      ${t.was || t.now ? `<div class="qr-hist-tot">For ${esc(cg(t))}: <s>${rm(t.was, cur)}</s> → <b>${rm(t.now, cur)}</b></div>` : ''}
+      ${h.changeSummary ? `<div class="qr-hist-sum">${esc(h.changeSummary)}</div>` : ''}
+      ${ch.length && D ? `<ul class="qr-hist-ch">${ch.slice(0, 12).map(c => `<li><span>${esc(c.type)}</span>${D.cell({ ...c, diff: c.diff }, cur)}${c.old != null || c.new != null ? `<small>${c.old != null ? rm(c.old, cur) : '—'} → ${c.new != null ? rm(c.new, cur) : '—'}</small>` : ''}</li>`).join('')}${ch.length > 12 ? `<li><small>… and ${ch.length - 12} more</small></li>` : ''}</ul>`
+        : `<div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rm(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div>`}</li>`; }).join('')}</ol></details>`;
   }
-  async function save() {
+  async function save(asNew) {
     readForm(); const f = S.form;
     if (!f.supplier.trim()) { toast('Write the supplier name', 'bad'); return; }
-    if (!f.origin.trim() || !f.destination.trim()) { toast('Write From and To — pick them from the suggestions so requests on this route find the record', 'bad'); return; }
+    if (!f.origin.trim() || !f.destination.trim()) { toast('Write From and To — pick them from the suggestions so jobs on this route find the record', 'bad'); return; }
+    const rec = recOfForm(f);
+    if (!rec.lines.length) { toast('Add the fees — scan the quotation or type them', 'bad'); return; }
+    if (rec.lines.some(l => String(l.type || '').trim() && (l.rate == null || l.rate <= 0) && !l.cond)) { toast('A fee has no rate — type it, or set “Charged” to if incurred, at cost or to be advised', 'bad'); return; }
+    // 1C85: the same supplier already has a quotation on this route → replace it (with a reason) or keep both
+    if (!f.id && asNew !== true) { const c = conflictsOf(f); if (c.length) { repOpen(f, c); return; } }
     S.busy = 'save'; render();
     try {
-      const d = await api('/api/quote-records', { body: { ...f, lines: f.lines.filter(l => String(l.type).trim() || String(l.rate).trim()) } });
+      const d = await api('/api/quote-records', { body: payloadOf(f) });
       const back = f.fromTrip || null;
       S.form = null; S.busy = ''; S.back = back; await refresh(); S.cur = S.list.find(x => x.id === d.record.id) || d.record; render();
-      toast(`✓ ${esc(d.record.recordNo)} saved — requests for this route can compare it`, 'good');
+      toast(`✓ ${esc(d.record.recordNo)} saved — jobs on this route can use it`, 'good');
     } catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
   }
-  async function act(a) {
+  async function act(a, sec_) {
     const x = S.cur;
     if (a === 'new') { S.form = blank(); S.cur = null; render(); host.querySelector('[name="supplier"]')?.focus(); return; }
     if (a === 'cancel') { const back = S.form && S.form.fromTrip; S.form = null; render(); if (back && window.BMRequestView && BMRequestView.openRequest) BMRequestView.openRequest(back.id); return; }
     if (a === 'back') { const back = S.back; S.back = null; render(); if (back && window.BMRequestView) BMRequestView.openRequest(back.id); return; }
-    if (a === 'addline') { readForm(); S.form.lines.push({ type: '', rate: '', uom: 'TRIP' }); render(); return; }
+    if (a === 'addline') { readForm(); const L0 = S.form.lines; const sec = sec_ != null ? sec_ : (L0.length ? L0[L0.length - 1].section || '' : '');
+      let at = -1; L0.forEach((l, i) => { if (String(l.section || '').trim() === String(sec).trim()) at = i; });
+      const pre = at >= 0 ? L0[at] : null; const nl = { ...blankLine(sec), uom: pre ? pre.uom : 'W/M', sst: pre ? !!pre.sst : false };
+      if (at >= 0) L0.splice(at + 1, 0, nl); else L0.push(nl); render();
+      host.querySelector(`[data-ql="${at >= 0 ? at + 1 : L0.length - 1}"] [data-lf="type"]`)?.focus(); return; }
+    if (a === 'addsec') { readForm(); S.form.lines.push(blankLine('New heading')); render(); const i = host.querySelectorAll('[data-secname]'); const last = i[i.length - 1]; if (last) { last.focus(); last.select(); } return; }
+    if (a === 'gfold') { S.gHide = !S.gHide; try { localStorage.setItem('bm.qr.gantt', S.gHide ? 'off' : 'on'); } catch (_) { /* private mode */ } render(); return; }
+    if (a === 'gall') { S.gAll = !S.gAll; render(); return; }
+    if (a === 'foldall' || a === 'gfoldall') { const set = a === 'foldall' ? S.fold : S.gFold; const keys = byRoute(shown()).map(g => g.key); const all = keys.every(k => set.has(k)); keys.forEach(k => all ? set.delete(k) : set.add(k)); render(); return; }
+    if (a === 'calcreset') { S.calc = null; render(); return; }
+    if (a === 'delask' && S.cur && canDelete()) { S.delAsk = S.cur.id; render(); host.querySelector('[data-qa="delno"]')?.focus(); host.querySelector('.qr-delask')?.scrollIntoView({ block: 'nearest' }); return; }
+    if (a === 'delno') { S.delAsk = null; render(); return; }
+    if (a === 'delyes' && S.cur && S.delAsk === S.cur.id) {
+      const x0 = S.cur; S.busy = 'del'; render();
+      try { await api(`/api/quote-records/${encodeURIComponent(x0.id)}/delete`, { body: {} }); S.busy = ''; S.delAsk = null; S.cur = null; await refresh(); toast(`${esc(x0.recordNo)} deleted`, 'good'); }
+      catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
+      return; }
+    if (a === 'showall') { S.filter = ''; S.route = ''; S.q = ''; S.mode = ''; S.fTouched = true; render(); return; }
+    if (a === 'reload') { S.error = ''; S.loaded = false; render(); refresh(); return; }
     if (!x) return;
-    if (a === 'edit') { S.form = { ...blank(), ...x, lines: (x.lines || []).map(l => ({ ...l, rate: String(l.rate) })), fileName: (x.source || {}).name || '', sstPercent: String(x.sstPercent || '') }; render(); return; }
+    if (a === 'edit') { S.form = { ...blank(), ...x, cargo: { ...(x.cargo || {}) }, quotedTotal: { ...(x.quotedTotal || {}) }, lines: formLines(x.lines), fileName: (x.source || {}).name || '', sstPercent: String(x.sstPercent || '') }; render(); return; }
     try {
       if (a === 'review') { if (S.reviewing) return; S.reviewing = true; host.querySelectorAll('[data-bm-review]').forEach(b => { b.disabled = true; b.textContent = 'Saving…'; }); let d; try { d = await api(`/api/quote-records/${encodeURIComponent(x.id)}/review`, { body: { note: '' } }); } finally { S.reviewing = false; } toast('✓ Marked as reviewed — everyone can see it', 'good'); S.cur = d.record; }
-      if (a === 'withdraw' || a === 'restore') { if (a === 'withdraw' && !confirm(`Withdraw ${x.recordNo}? Requests stop comparing it; it is kept and can be restored.`)) return; const d = await api(`/api/quote-records/${encodeURIComponent(x.id)}/${a}`, { body: {} }); S.cur = d.record; toast(a === 'withdraw' ? 'Withdrawn' : 'Restored'); }
+      if (a === 'withdraw' || a === 'restore') { if (a === 'withdraw' && !confirm(`Withdraw ${x.recordNo}? New jobs stop offering it; it is kept and can be restored.`)) return; const d = await api(`/api/quote-records/${encodeURIComponent(x.id)}/${a}`, { body: {} }); S.cur = d.record; toast(a === 'withdraw' ? 'Withdrawn' : 'Restored'); }
       await refresh();
     } catch (e) { toast(esc(e.message), 'bad'); if (a === 'review') render(); }
   }
   function bind() {
     host.addEventListener('click', e => {
-      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm]'); if (!t || !host.contains(t) || t.disabled) return;
+      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qfold],[data-qmore],[data-qgfold],[data-qgrange]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
-      if (d.qopen) { S.cur = S.list.find(x => x.id === d.qopen) || null; S.form = null; render(); return; }
-      if (d.qf !== undefined) { S.filter = d.qf; render(); return; }
+      // 1C85: a route folded / opened in the list or on the timeline, more of a route, the timeline's window
+      const flip = (set, k) => { if (set.has(k)) set.delete(k); else set.add(k); render(); };
+      if (d.qfold !== undefined) return flip(S.fold, d.qfold);
+      if (d.qmore !== undefined) return flip(S.more, d.qmore);
+      if (d.qgfold !== undefined) return flip(S.gFold, d.qgfold);
+      if (d.qgrange !== undefined) { S.gRange = d.qgrange; try { localStorage.setItem('bm.qr.grange', S.gRange); } catch (_) { /* private mode */ } render(); return; }
+      if (d.qopen) { S.cur = S.list.find(x => x.id === d.qopen) || null; S.form = null; if (S.calc && (!S.cur || S.calc.id !== S.cur.id)) S.calc = null; render(); if (!wide()) host.querySelector('.qr-detail')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (t.closest('.qr-gantt,.qr-cmp')) host.querySelector('.qr-card.on')?.scrollIntoView({ block: 'nearest' }); return; }
+      if (d.qf !== undefined) { S.filter = d.qf; S.fTouched = true; render(); return; }
       if (d.qrm !== undefined) { readForm(); S.form.lines.splice(+d.qrm, 1); render(); return; }
       if (d.qa === 'supplierform') { try { if (window.BMRequestView) BMRequestView.hide(); } catch (_) { } if (window.chooseView) chooseView('supplier'); return; }
-      act(d.qa);
+      act(d.qa, d.sec);
     });
     host.addEventListener('change', e => {
       if (e.target.matches('[data-qfile]')) { scan(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('[data-qreplace]')) { S.repBack = e.target.closest('label'); scanReplace(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('[data-qroute]')) { S.route = e.target.value; render(); }
+      else if (e.target.matches('[data-qmode]')) { S.mode = e.target.value; render(); }
+      else if (e.target.matches('[data-qsort]')) { S.sort = e.target.value; try { localStorage.setItem('bm.qr.sort', S.sort); } catch (_) { /* private mode */ } render(); }
     });
+    host.addEventListener('input', e => {   // 1C85: the live check of the fees against their total
+      if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
+      clearTimeout(S._ck); S._ck = setTimeout(() => { readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); }, 250); });
+    host.addEventListener('change', e => {   // a fee's unit, currency or condition changes what the row shows
+      if (S.form && e.target.matches('[data-lf="currency"],[data-lf="cond"],[data-lf="alt"],[data-lf="uom"]')) { readForm(); const y = window.scrollY; render(); window.scrollTo(0, y); } });
+    host.addEventListener('input', e => {   // 1C85: the record's fees for another cargo (CBM, kg, trips)
+      if (!e.target.matches('[data-qcalc]') || !S.cur) return; const x = S.cur; const box = e.target.closest('.qr-calc');
+      const v = k => { const i = box.querySelector(`[data-qcalc="${k}"]`); const n = parseFloat(String(i ? i.value : '').replace(/,/g, '')); return isFinite(n) && n > 0 ? n : null; };
+      const own = C() ? C().cargoOf(x) : {}; const cargo = { cbm: v('cbm'), kg: v('kg'), trips: v('trips') || 1, conts: 1 };
+      S.calc = { id: x.id, cargo, own: cargo.cbm === own.cbm && cargo.kg === own.kg && cargo.trips === 1 };
+      clearTimeout(S._ct); S._ct = setTimeout(() => { const f = host.querySelector('#qrFees'), c = host.querySelector('#qrCmp'); if (f) f.innerHTML = feesTable(x, cargo); if (c) c.innerHTML = compareHtml(x); }, 200); });
     host.addEventListener('input', e => { if (e.target.matches('[data-qq]')) { S.q = e.target.value; const pos = e.target.selectionStart; render(); const i = host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } } });
+    host.addEventListener('keydown', e => { const r = e.target.closest && e.target.closest('tr[data-qopen]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
     host.addEventListener('submit', e => { if (e.target.matches('[data-qform]')) { e.preventDefault(); save(); } });
     host.addEventListener('click', e => {   // 1C53: a route used before → From and To with their map points
       const b = e.target.closest('[data-qused]'); if (!b || !S.form) return;

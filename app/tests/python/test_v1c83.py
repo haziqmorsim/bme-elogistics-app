@@ -32,9 +32,8 @@ wbh, wb, lp, ja, jacss, qr, qrcss, rv, srv, tcss = (read('web/quotation_workbenc
                                                     read('web/request_view.js'), read('server.py'), read('web/quotation_templates.css'))
 
 # ── the files are loaded fresh ─────────────────────────────────────────────────────────────────────────────
-check('the job page loads the lorry quotes picker and the new stamps', 'job_lorry_pick.js?v=1C83' in wbh and 'quotation_workbench.js?v=1C83' in wbh
-      and 'job_analysis.js?v=1C83' in wbh and 'job_analysis.css?v=1C83' in wbh and 'quotation_templates.css?v=1C83' in wbh)
-check('Request loads its files fresh (quote records)', "const V='1C83'" in rv and 'request_view.js?v=1C83' in read('web/index.html'))
+check('the job page loads the lorry quotes picker and the new stamps', all(re.search(re.escape(f) + r'\?v=1C8[3-9]', wbh) for f in ('job_lorry_pick.js', 'quotation_workbench.js', 'job_analysis.js', 'job_analysis.css', 'quotation_templates.css')))   # 1C84: or later
+check('Request loads its files fresh (quote records)', re.search(r"const V='1C8[3-9]'", rv) and re.search(r'request_view\.js\?v=1C8[3-9]', read('web/index.html')))
 for f in ('web/job_lorry_pick.js', 'web/quote_records.js', 'web/job_analysis.js', 'web/quotation_templates.css', 'web/quote_records.css', 'web/job_analysis.css',
           'backend/quote_records.py', 'backend/packing_load_ai.py', 'backend/packing_combine_ai.py', 'backend/quotation_excel_export.py'):
     check('English only: ' + f, not re.search('[㐀-鿿]', read(f)))
@@ -45,12 +44,12 @@ check('the job has a "No. of trips" field (header), Start a job asks it, a reuse
 check('the per-trip fees follow the trips (× the lorries of the line)', 'function qxTripsFollow(before)' in wb and 'b.quote&&b.quote.lorries>0?n*b.quote.lorries' in wb)
 
 # ── 2 · the lorry typed, the quotes of the route ───────────────────────────────────────────────────────────
-check('a lorry typed in (free text) brings the quotes of the route', 'id="qsLorry"' in wb and 'LP.setText(li.value)' in wb and 'id="qsLq"' in wb)
+check('a lorry typed in (free text) brings the quotes of the route', 'id="qsLorry"' in wb and 'LP.setText(li.value' in wb and 'id="qsLq"' in wb)
 check('the quotes come from both places they are kept', "get('/api/quotation-lorry-quotes')" in lp and "get('/api/quote-records')" in lp)
 check('valid and expired / not yet valid listed apart, by trip or by day, this route or any',
       'Valid quotes' in lp and 'Expired or not valid yet' in lp and 'data-lqp-basis="Trip"' in lp and 'data-lqp-basis="Day"' in lp and 'data-lqp-any' in lp)
 check('the suppliers ticked are the suppliers of the job; each rate keeps the quote it came from',
-      'onSuppliers' in wb and 'quote:c.quote' in wb and "name:'Lorry transport'" in wb)
+      'onSuppliers' in wb and 'quote:c.quote' in wb and ("name:'Lorry transport'" in wb or "t.section||'Lorry transport'" in wb))   # 1C84: one section per kind
 check('the worksheet marks a rate taken from a quote and opens it', 'function qxQuoteMarks()' in wb and 'openQuoteRecord(q.id)' in wb and 'BMLorryView.go({id:q.id})' in wb
       and 'openQuoteRecord' in rv)
 
@@ -90,7 +89,7 @@ check('Excel without services: as before (no extra rows)', 'FUMIGATION & INSURAN
 
 # ── Analysis: lines everywhere, the grand total at the top ──────────────────────────────────────────────────
 check('Analysis: every cell has its lines (rows and columns)', 'html body .ja .ja-table th,html body .ja .ja-table td{border-right:1px solid var(--ja-line2);border-bottom:1px solid var(--ja-line2)}' in jacss)
-check('Analysis: the grand total row stays under the names while scrolling (sticky under the real head height)', 'top:var(--ja-h1,33px)' in jacss and 'top:var(--ja-hh,33px)' in jacss and 'function stickyTops()' in ja)
+check('Analysis: the grand total row stays in view while scrolling (1C84: at the bottom)', ('top:var(--ja-h1,33px)' in jacss or 'tfoot tr.ja-grand>*{position:sticky;bottom:0' in jacss) and 'function stickyTops()' in ja)
 
 # ── 6 · Quote records: replace with a new quotation, a reason, the history ───────────────────────────────────
 check('the record: "Replace with a new quotation" scans the file and asks "Overwrite?" with a reason',

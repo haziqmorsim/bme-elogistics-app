@@ -23,4 +23,25 @@
 .qx-units h3 { margin:0; }
 .qx-units select,.qx-units input { width:100%; }
 .qx-units select option { padding:5px 8px; }
+/* 1C85: Same QTY for all suppliers (every fee at once) */
+.qx-sameqty { max-width:min(860px,calc(100vw - 32px)); }
+.qx-sameqty .sqf-lead { margin:0; font-size:12.5px; line-height:1.45; color:var(--qx-muted,#64748b); }
+.qx-sameqty .sqf-set { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 16px; }
+.qx-sameqty .sqf-set label { display:grid; gap:5px; font-size:12px; font-weight:700; min-width:240px; }
+.qx-sameqty .sqf-set .sqf-lead { flex:1 1 220px; }
+.qx-sameqty table { width:100%; border-collapse:collapse; font-size:12.5px; }
+.qx-sameqty th,.qx-sameqty td { padding:6px 6px; border-bottom:1px solid var(--qx-line); text-align:left; vertical-align:middle; }
+.qx-sameqty th { position:sticky; top:0; background:var(--qx-card-2); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; opacity:.9; z-index:1; }
+.qx-sameqty td.n,.qx-sameqty th.n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.qx-sameqty td small { display:block; font-size:11px; opacity:.8; }
+.qx-sameqty input[type=checkbox] { display:inline-block; width:16px; height:16px; min-height:0; margin:0; padding:0; flex:none; }
+.qx-sameqty input.sqf-q { width:76px; min-height:0; padding:5px 8px; text-align:right; }
+.qx-sameqty input:disabled { opacity:.45; }
+.qx-sameqty tr.sqf-offrow td { opacity:.62; }
+.qx-sameqty tr.sqf-offrow td:first-child { opacity:1; }
+.qx-sameqty td.sqf-skip { text-decoration:line-through; text-decoration-thickness:1px; opacity:.7; }
+.qx-sameqty .sqf-ud { color:#b45309; font-weight:600; }
+.qx-sameqty .sqf-none { margin:0; font-size:13px; }
+.qx-sameqty .sqf-tablewrap { max-height:min(52vh,440px); overflow:auto; border:1px solid var(--qx-line); border-radius:10px; }
+@media(max-width:560px){ .qx-sameqty .sqf-hide-sm { display:none; } .qx-sameqty .sqf-set label { min-width:0; width:100%; } }
 @media(max-width:650px) { .qx-power-actions button { flex:1; } }

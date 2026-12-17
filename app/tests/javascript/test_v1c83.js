@@ -32,7 +32,7 @@ global.fetch=async u=>({ok:true,status:200,json:async()=>/lorry-quotes/.test(u)?
   await LP.load(true);
   const offers=LP._test.S.data.offers;
   ok(!offers.some(o=>o.vehicle===true||o.vehicle===false)&&offers.every(o=>typeof o.vehicle==='string'),'an offer keeps the vehicle as quoted (text), not a yes/no');
-  ok(!offers.some(o=>/customs/i.test(o.vehicle)),'a customs line of a quote record is not a lorry');
+  ok(offers.filter(o=>/customs/i.test(o.vehicle)).every(o=>o.kind==='service'&&!o.isVeh),'a customs line of a quote record is not a lorry (1C84: it is kept as another charge of the route)');
   LP.update({origin:'EXAMPLE SITE',destination:'EXAMPLE PORT',trips:'3'});
   LP.setText('20t');
   const R=LP.rows();
@@ -82,7 +82,7 @@ global.fetch=async u=>({ok:true,status:200,json:async()=>/lorry-quotes/.test(u)?
   // ── the page files are wired ──────────────────────────────────────────────────────────────────────────────
   const lp=fs.readFileSync(W+'packing_loadplan.js','utf8'),wb=fs.readFileSync(W+'quotation_workbench.js','utf8'),ja=fs.readFileSync(W+'job_analysis.js','utf8'),qr=fs.readFileSync(W+'quote_records.js','utf8');
   ok(/function aiTry\(m,A\)/.test(lp)&&/P\.fixed\(m\.B\.bx,m\.F,gs\)/.test(lp)&&/data-lp-aiuse/.test(lp)&&/data-lp-unpin/.test(lp),'the AI moves are checked by the planner before "Use the AI plan"');
-  ok(/class="ja-grand"/.test(wb)===false&&/tr class="ja-grand"/.test(ja)&&/ja-svc-row/.test(ja),'Analysis: the grand total under the supplier names, fumigation & insurance under the fees');
+  ok(/class="ja-grand"/.test(wb)===false&&/tr class="ja-grand"/.test(ja)&&/ja-svc-row|ja-svcv/.test(ja),'Analysis: the grand total under the supplier names, fumigation & insurance under the fees');
   ok(/function scanReplace\(/.test(qr)&&/data-rep-reason/.test(qr)&&/\/replace`/.test(qr),'Quote records: a new quotation scanned on the record replaces it, with a reason');
   ok(/function qxServicesRender\(/.test(wb)&&/\['grand2','Grand total \(MYR\)'\]/.test(wb),'the worksheet: fumigation & insurance beside the comparison, the grand total');
   for(const f of ['job_lorry_pick.js','quote_records.js','packing_loadplan.js','job_analysis.js','quotation_workbench.js','packing_combine.js'])ok(!/[㐀-鿿]/.test(fs.readFileSync(W+f,'utf8')),f+': English only');

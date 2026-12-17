@@ -218,7 +218,7 @@ def summarize(doc_id, updated_at, doc):
         'id': doc_id, 'updatedAt': updated_at,
         'quotationNumber': doc.get('quotationNumber', ''),
         'status': quotation_board.current_status(doc),
-        'project': meta.get('project', ''), 'customer': meta.get('customer', ''),
+        'project': meta.get('project', ''), 'customer': meta.get('customer', ''), 'site': meta.get('site', ''),
         'origin': meta.get('origin', ''), 'destination': meta.get('destination', ''),
         'term': meta.get('term', ''), 'date': meta.get('date', ''),
         'suppliers': [{'name': s.get('name', ''), 'key': supplier_key(s.get('name')), 'plan': _plan_text(s.get('equipmentPlan'))} for s in suppliers],
