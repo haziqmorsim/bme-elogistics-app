@@ -142,7 +142,7 @@ function render(){
   <header class="wo-hero wo-hero70">
     <div class="wo-hero-text"><div class="wo-eyebrow">${I.doc}<span>Workspace · Work Orders</span></div>
       <h1>Work <em>orders</em></h1>
-      <p>The order to the supplier the manager chose — made <b>by itself when the job is approved</b>, then checked, issued, printed, signed and delivered.</p></div>
+      <p>One work order for each supplier of a job — the forwarder chosen, and each fumigation or insurance supplier — made <b>by itself when the job is approved</b>, then checked, issued, printed, signed and delivered.</p></div>
     <div class="wo-hero-side">
       <div class="wo-hero-btns">
         <button type="button" class="wo-btn" data-act="settings" title="Letterhead and standard terms">${I.gear}<span>Letterhead &amp; terms</span></button>
@@ -705,6 +705,7 @@ async function fromQuotation(id,supplierId){
   if(!W.settings)await refresh();
   try{const d=await api('/api/quotation-workorders/from-quotation/'+encodeURIComponent(id)+(supplierId?'?supplier='+encodeURIComponent(supplierId):''));
     if(d.needSupplier){supplierDialog(id,d.needSupplier);return false}
+    if(d.chooseSupplier){jobSuppliersDialog(id,d.number,d.chooseSupplier);return false}
     const o=d.order;W.cur=fromServer({...o,isNew:true,id:'',autoNo:o.woNo||''});W.dirty=true;render();toTop();
     const t=totals(W.cur);const q=d.quotedTotal;
     toast(`${I.check} Draft from ${esc(o.source&&o.source.number||'the job')} — ${t.items} item${t.items===1?'':'s'}${q!=null?(Math.abs(q-t.subtotal)<0.02?' · the total matches the job':' · job '+money(q)+', here '+money(t.subtotal)):''}${(d.left||[]).length?' · '+d.left.length+' line'+(d.left.length>1?'s':'')+' not included (see the notes)':''}. Check it, then save.`,'good');
@@ -719,6 +720,16 @@ function supplierDialog(id,list){
   const ov=sheet('Which supplier gets the work order?',`<p class="wo-muted">This job has no winning supplier yet. Choose the supplier the work goes to — its quoted lines are used.</p>
     <div class="wo-qlist">${list.map(s=>`<button type="button" class="wo-qrow" data-sup="${esc(s.id)}"><b>${esc(s.name)}</b><span>MYR ${money(s.total)} quoted</span></button>`).join('')}</div>`);
   ov.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sup]');if(!b)return;ov.remove();await fromQuotation(id,b.dataset.sup)})}
+/* 1C85 · a job gives work to several suppliers — the forwarder chosen and each fumigation / insurance supplier: each has a
+   work order of its own (never two suppliers on one). The list: every supplier, what it was quoted, its work order. */
+function jobSuppliersDialog(id,number,list){
+  const kind=k=>k==='service'?'Fumigation / insurance':k==='quoted'?'Forwarder (quoted)':'Forwarder';
+  const ov=sheet(`Work orders of ${number||'the job'} — one for each supplier`,`<p class="wo-muted">Each supplier gets its own work order with only its own lines.</p>
+    <div class="wo-qlist wo-sups">${list.map(s=>{const live=(s.workOrders||[]).find(w=>w.status!=='Cancelled');
+      return `<button type="button" class="wo-qrow" ${live?`data-openwo="${esc(live.id)}"`:`data-sup="${esc(s.id)}"`}><div class="wo-qrow-top"><b>${esc(s.name)}</b><span class="wo-chip ${s.kind==='service'?'draft':'issued'}">${kind(s.kind)}</span>${live?`<span class="wo-qchip">${esc(live.woNo)} · ${esc(live.status)}</span>`:''}</div>
+        <span>MYR ${money(s.total)} quoted</span><small>${live?'Open its work order':'Make its work order'} →</small></button>`}).join('')}</div>`);
+  ov.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sup],[data-openwo]');if(!b)return;ov.remove();
+    if(b.dataset.openwo)await open(b.dataset.openwo);else await fromQuotation(id,b.dataset.sup)})}
 async function fromQuoteDialog(){
   const ov=sheet('A work order from an approved job',`<label class="wo-search">${I.search}<input type="search" data-qq placeholder="Job no., customer, project, place…" aria-label="Search jobs" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
     <div class="wo-qlist" data-qlist><div class="wo-skel"></div><div class="wo-skel"></div></div>`);
@@ -729,7 +740,7 @@ async function fromQuoteDialog(){
       :`<p class="wo-muted">${all.length?'No approved job matches.':'No approved job yet. A job the manager has approved can become a work order here.'}</p>`};
   ov.addEventListener('input',ev=>{if(ev.target.matches('[data-qq]'))paint()});
   ov.addEventListener('click',async ev=>{const b=ev.target.closest('[data-qid]');if(!b)return;
-    const x=all.find(y=>y.id===b.dataset.qid);if(x&&(x.workOrders||[]).length&&!confirm(`${x.quotationNumber} already has ${x.workOrders.map(w=>w.woNo).join(', ')}. Make another work order from it?`))return;
+    // 1C85: the job's suppliers are listed next (each with its own work order) — no "make another" question here
     ov.remove();await fromQuotation(b.dataset.qid)});
   ov.querySelector('[data-qq]').focus();
   try{const d=await api('/api/quotation-workorders/quotations');all=d.quotations||[];paint()}

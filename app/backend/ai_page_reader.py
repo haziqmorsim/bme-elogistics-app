@@ -120,6 +120,11 @@ def model(tier=1):
     """tier 1: the quick model (Haiku) reads every page; tier 2: the stronger model (Sonnet) reads only a page the quick
     one could not prove (BM_AI_OCR_MODEL / BM_AI_OCR_MODEL2; BM_AI_OCR_MODEL2=off skips the second reading)."""
     import ai_agent
+    if tier == 1 and _setting('BM_AI_OCR_FORCE2') == '1':
+        # 1C85 (5): a page read again because its invoice did not add up — the stronger model reads it (no second look)
+        v = _setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-5')
+        if v and v.lower() not in ('0', 'off', 'none', 'no'):
+            return v
     if tier == 2:
         v = _setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-5')
         return '' if v.lower() in ('0', 'off', 'none', 'no') or v == model(1) else v

@@ -5,6 +5,7 @@ three figures above the Over time chart are gone. Lorry Quotes: "Ask for new rat
 Synthetic data only."""
 import json
 import os
+os.environ['BM_AI_ANSWER_CACHE'] = 'off'   # 1C85 (5): made-up AI answers are never kept between test runs
 import re
 import subprocess
 import sys

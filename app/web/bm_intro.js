@@ -10,7 +10,9 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const isOff=()=>{try{return localStorage.getItem(OFF_KEY)==='1'}catch(e){return false}};
 const setOff=v=>{try{v?localStorage.setItem(OFF_KEY,'1'):localStorage.removeItem(OFF_KEY)}catch(e){}};
 /* V1C·14: the intro is the bright miniature world (BM3D.cine.diorama) when it is loaded, the dusk film otherwise */
-const DAY=()=>!!(window.BM3D&&BM3D.cine&&BM3D.cine.diorama);
+// 1C85: bright from the first moment — the 3D scripts load after this one, and until they had, the film started on the
+// dark background (a black screen for a second or two, then a jump to the bright one). The main page always has the map.
+const DAY=()=>{const B=window.BM3D;return !(B&&B.cine&&!B.cine.diorama)};
 const theme=()=>DAY()?'light':'dark';
 const durOf=c=>c.dur*(DAY()?1.4:1);   // the map has more to watch in each place
 // 1C81: the chapters where the lorry, the crane or the ship moves are longer — they drove and sailed too fast
@@ -87,7 +89,9 @@ function play(opt){if(S)return;opt=opt||{};
     else if(['ArrowLeft','ArrowUp','PageUp'].includes(k)){e.preventDefault();e.stopPropagation();go(s.ch-1)}
     else if(k==='Enter'&&CH[s.ch]&&CH[s.ch].final){e.preventDefault();close()}};
   document.addEventListener('keydown',s.onKey,true);
-  requestAnimationFrame(()=>{el.classList.add('on');setTimeout(()=>{if(S===s)el.classList.add('open')},380)});
+  requestAnimationFrame(()=>{el.classList.add('on');setTimeout(()=>{if(S===s)el.classList.add('open')},380);
+    // 1C85: once the film covers the screen, the workspace below is laid out but not painted (it kept the graphics busy)
+    setTimeout(()=>{if(S===s&&!s.closing)document.documentElement.classList.add('bm-intro-cover')},900)});
   go(0);setTimeout(()=>{if(S===s)try{el.focus({preventScroll:true})}catch(e){}},60);
   s.raf=requestAnimationFrame(tick);
   // personalise the opening line once the session is known
@@ -144,11 +148,15 @@ function init3D(s){if(S!==s||s.eng)return;const B=window.BM3D;if(!B||!B.world||!
       const rem=Math.hypot(d.target[0]-s.cam.target[0],d.target[1]-s.cam.target[1],d.target[2]-s.cam.target[2]),near=1-Math.min(1,Math.max(0,(rem-60)/110));
       const a=1-Math.exp(-(s.world.glide?Math.max(dt||.016,rt):(dt||.016))*(s.world.glide?1.55+2.75*near:1.9));for(let i=0;i<3;i++){s.cam.eye[i]+=(d.eye[i]-s.cam.eye[i])*a;s.cam.target[i]+=(d.target[i]-s.cam.target[i])*a}}
     eng.cam.eye=s.cam.eye.slice();eng.cam.target=s.cam.target.slice()});
-  eng.start();requestAnimationFrame(()=>{if(S===s)s.el.classList.add('gl')});
+  // 1C85: the picture fades in once it has really been drawn a few times (the first frame compiles the shaders and sends
+  // the shapes to the graphics card — shown at once it was a blank, then a jerk); at most 2.5 s later in any case
+  let drawn=0;const show=()=>{if(S===s&&!s.el.classList.contains('gl')){s.el.classList.add('gl');setTimeout(()=>{if(S===s)s.el.classList.add('glon')},1700)}};
+  eng.onFrame(()=>{if(++drawn===4)requestAnimationFrame(show)});setTimeout(show,2500);
+  eng.start();
   s.mo=new MutationObserver(()=>{if(S!==s||!s.eng)return;const th=theme();if(th===s.th)return;s.th=th;for(const c of [...eng.scene.children])eng.remove(c);build();
     const st=s.el.querySelector('.bmi-stage');if(st&&!CH[s.ch].final)st.querySelector('.bmi-title').innerHTML=titleHTML(CH[s.ch].title)});
   s.th=theme();s.mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})}
-function close(){const s=S;if(!s||s.closing)return;s.closing=true;s.el.classList.add('out');document.removeEventListener('keydown',s.onKey,true);
+function close(){const s=S;if(!s||s.closing)return;s.closing=true;document.documentElement.classList.remove('bm-intro-cover');s.el.classList.add('out');document.removeEventListener('keydown',s.onKey,true);
   if(s.statWait)clearInterval(s.statWait);clearTimeout(s.swapT);
   setTimeout(()=>{cancelAnimationFrame(s.raf);if(s.mo)s.mo.disconnect();try{if(s.eng)s.eng.dispose()}catch(e){}if(window.BM3D&&BM3D.exclusive===s.eng)BM3D.exclusive=null;
     s.el.remove();document.documentElement.classList.remove('bm-intro-open');if(S===s)S=null;

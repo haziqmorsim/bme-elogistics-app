@@ -621,6 +621,86 @@ def quote_supplier_lines(doc, supplier_id):
     return out, left
 
 
+def _svc_amount(x):
+    rate, cur = _rate(x.get('rate'))
+    q = _f(x.get('qty'), None) if str(x.get('qty') if x.get('qty') is not None else '').strip() else 1.0
+    return round(rate * q, 2) if rate is not None and rate >= 0 and q and q > 0 and cur != 'USD' else None
+
+
+def _svc_counted(doc):
+    """1C85: the fumigation / insurance / other service lines of a job that count — the same rule as the job page: per
+    kind of service one supplier, the one picked, else the cheapest; a kind quoted by one supplier only: all its lines."""
+    L = [x for x in doc.get('services') or [] if isinstance(x, dict)]
+    sup = lambda x: _clean(x.get('supplier'), 160).upper()
+    kinds = {}
+    for x in L:
+        kinds.setdefault(x.get('kind') or 'Other service', []).append(x)
+    out = []
+    for same in kinds.values():
+        names = list(dict.fromkeys(sup(y) for y in same))
+        if len(names) < 2:
+            out += same
+            continue
+        picked = next((y for y in same if y.get('pick')), None)
+        if picked:
+            best = sup(picked)
+        else:
+            tot = lambda n: sum((_svc_amount(y) if _svc_amount(y) is not None else float('inf')) for y in same if sup(y) == n)
+            best = min(names, key=tot)
+        out += [y for y in same if sup(y) == best]
+    return out
+
+
+def _svc_key(name):
+    return 'svc:' + re.sub(r'[^A-Z0-9]', '', _clean(name, 160).upper())[:36]
+
+
+def service_suppliers(doc):
+    """1C85: the suppliers of a job's fumigation / insurance / other services that count — each gets its own work order
+    (never on the forwarder's): [{id: 'svc:…', name, lines: [{description, uom, qty, rate}], left: [...], total}]."""
+    groups = {}
+    for x in _svc_counted(doc):
+        name = _clean(x.get('supplier'), 160)
+        if not name:
+            continue
+        g = groups.setdefault(_svc_key(name), {'id': _svc_key(name), 'name': name, 'lines': [], 'left': [], 'total': 0.0})
+        what = ' — '.join(v for v in (_clean(x.get('kind'), 60), _clean(x.get('name'), 300)) if v) or 'Service'
+        rate, cur = _rate(x.get('rate'))
+        q = _f(x.get('qty'), None) if str(x.get('qty') if x.get('qty') is not None else '').strip() else 1.0
+        if rate is None or not q or q <= 0 or cur == 'USD':
+            g['left'].append({'name': what, 'why': 'rate or quantity missing' if cur != 'USD' else 'quoted in USD — no exchange rate'})
+            continue
+        note = _clean(x.get('note'), 200)
+        g['lines'].append({'description': what + ('\n' + note if note else ''), 'uom': _clean(x.get('uom'), 20).upper() or 'LOT', 'qty': q, 'rate': rate})
+        g['total'] = round(g['total'] + rate * q, 2)
+    return [g for g in groups.values() if g['lines'] or g['left']]
+
+
+def job_suppliers(doc):
+    """1C85: every supplier a job gives work to — the forwarder chosen (or each forwarder when none is chosen yet) and each
+    service supplier — with the work orders already made for it. A work order is always for one supplier."""
+    qid = _clean(doc.get('id'), 40)
+    made = {}
+    for o in list_orders():
+        src = o.get('source') or {}
+        if src.get('id') == qid and o.get('status') != 'Cancelled':
+            made.setdefault(src.get('supplierId') or '', []).append({'id': o.get('id'), 'woNo': o.get('woNo'), 'status': o.get('status')})
+    sel = _clean(doc.get('selectedSupplierId'), 40)
+    sups = [s for s in doc.get('suppliers') or [] if isinstance(s, dict) and _clean(s.get('name'), 160)]
+    out = []
+    for s in sups:
+        if sel and s.get('id') != sel:
+            continue
+        lines = quote_supplier_lines(doc, s.get('id'))[0]
+        # a work order made before 1C85 has no supplier written: it is the chosen forwarder's
+        wo = made.get(s.get('id'), []) + (made.get('', []) if s.get('id') == sel or len(sups) == 1 else [])
+        out.append({'id': s.get('id'), 'name': _clean(s.get('name'), 160), 'kind': 'forwarder' if sel else 'quoted',
+                    'total': round(sum(l['myr'] * l['qty'] for l in lines), 2), 'workOrders': wo})
+    for g in service_suppliers(doc):
+        out.append({'id': g['id'], 'name': g['name'], 'kind': 'service', 'total': g['total'], 'workOrders': made.get(g['id'], [])})
+    return out
+
+
 def quotation_choices():
     """Approved quotations a work order can be made from (newest first), with the work orders already made."""
     import quotation_board
@@ -647,6 +727,14 @@ def from_quotation(doc, actor, supplier_id=''):
     number = job_numbers.display(_clean(doc.get('quotationNumber'), 30))   # 1C75: J-<n>, as people see it
     if status not in FROM_STATUSES:
         raise ValueError('%s is “%s” — a work order is made from a job the manager has approved' % (number or 'This job', status))
+    if str(supplier_id or '').startswith('svc:'):
+        return _from_service(doc, actor, str(supplier_id)[:40], number)
+    if not str(supplier_id or '').strip():
+        # 1C85: a job that gives work to several suppliers (the forwarder, fumigation, insurance …): one work order each —
+        # the page lists them, with the work orders already made, and the person makes (or opens) each one
+        work = job_suppliers(doc)
+        if len(work) > 1 and any(x['kind'] == 'service' for x in work):
+            return {'chooseSupplier': work, 'number': number}
     sups = [s for s in doc.get('suppliers') or [] if isinstance(s, dict) and _clean(s.get('name'), 160)]
     sid = _clean(supplier_id, 40) or _clean(doc.get('selectedSupplierId'), 40)
     if not sid or not any(s.get('id') == sid for s in sups):
@@ -726,6 +814,45 @@ def from_quotation(doc, actor, supplier_id=''):
     return {'order': wo, 'left': left, 'quotedTotal': round(sum(l['myr'] * l['qty'] for l in lines) - discount, 2)}
 
 
+def _from_service(doc, actor, key, number):
+    """1C85: the work order of one service supplier of a job (fumigation, insurance …): its own lines only."""
+    g = next((x for x in service_suppliers(doc) if x['id'] == key), None)
+    if not g:
+        raise ValueError('%s has no fumigation / insurance supplier “%s” any more' % (number or 'The job', key[4:]))
+    if not g['lines']:
+        raise ValueError('%s: no complete line for %s (%s)' % (number or 'The job', g['name'], '; '.join(x['why'] for x in g['left'][:3])))
+    meta = doc.get('meta') or {}
+    project = _clean(meta.get('project'), 40).upper()
+    settings = get_settings()
+    who = audit_actor.actor_name(actor)
+    known = {re.sub(r'[^A-Z0-9]', '', v['supplier'].upper()): v for v in vendors()}
+    v = known.get(re.sub(r'[^A-Z0-9]', '', g['name'].upper()), {})
+    items = [{'id': str(uuid.uuid4()), 'itemCode': settings.get('itemCode') or '', 'description': l['description'], 'taxCode': '', 'taskNo': '',
+              'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(l['rate'], 4), 'amount': round(l['qty'] * round(l['rate'], 4), 2)}
+             for l in g['lines']]
+    route = ' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)
+    requestor = _clean(meta.get('requestedBy'), 80) or _clean(doc.get('createdBy'), 80) or who
+    approved = next((h for h in reversed(doc.get('decisionHistory') or []) if isinstance(h, dict) and h.get('action') in ('finalize', 'to_coo', 'finalize_by_invoice')), {})
+    wo = {
+        'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
+        'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': g['name'], 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
+                   'yourReference': '', 'deliveryDate': '', 'shipTo': _clean(meta.get('customer'), 120), 'shipAddress': _clean(meta.get('destination'), 400),
+                   'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': datetime.date.today().isoformat(), 'prNo': '',
+                   'requestor': requestor, 'issuedBy': who, 'currency': 'MYR', 'paymentTerms': v.get('paymentTerms', '')},
+        'lines': items,
+        'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the job'),
+        'notes': 'Based on job %s%s — the %s for this job, quoted by %s (a work order of its own, apart from the forwarder\'s).' % (
+            number or '', (' (approved by %s on %s)' % (approved.get('by') or '', str(approved.get('at') or '')[:10])) if approved.get('by') else '',
+            ' / '.join(dict.fromkeys(l['description'].split(' — ')[0].split('\n')[0].lower() for l in g['lines'])), g['name'])
+                 + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in g['left'][:12]) if g['left'] else ''),
+        'terms': settings.get('terms') or '', 'supplierAcceptance': settings.get('supplierAcceptance', True) is not False,
+        'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': _clean(doc.get('quotationNumber'), 30), 'supplierId': key, 'service': True},
+        'sstMode': 'none', 'sstPercent': 0, 'sstAmount': 0,
+    }
+    wo['totals'] = totals(wo)
+    return {'order': wo, 'left': g['left'], 'quotedTotal': g['total']}
+
+
 def ensure_from_quotation(doc, actor):
     """1C68: the moment the manager approves a quotation, its work order exists — a Draft made from the approved supplier's
     lines (the same as "From approved quotation"), to be checked, issued, printed and signed. Nothing is made when the
@@ -734,13 +861,32 @@ def ensure_from_quotation(doc, actor):
     import quotation_board
     if quotation_board.current_status(doc) not in FROM_STATUSES:
         return {'skipped': 'not approved'}
-    qid = _clean(doc.get('id'), 40)
-    for o in list_orders():
-        if (o.get('source') or {}).get('id') == qid and o.get('status') != 'Cancelled':
-            return {'existing': {'id': o.get('id'), 'woNo': o.get('woNo'), 'status': o.get('status')}}
-    r = from_quotation(doc, actor, doc.get('selectedSupplierId') or '')
+    # 1C85: one work order for each supplier the job gives work to — the forwarder chosen and each fumigation / insurance
+    # supplier — never two suppliers on one work order; a supplier that has one already is left as it is
+    made, existing = [], []
+    for sp in job_suppliers(doc):
+        if sp['kind'] == 'quoted':
+            continue                      # no forwarder chosen yet: nothing is made for the forwarders
+        if sp['workOrders']:
+            existing += sp['workOrders']
+            continue
+        try:
+            one = _ensure_one(doc, actor, sp['id'])
+        except ValueError:
+            continue
+        if one:
+            made.append(one)
+    if made:
+        return {'made': made[0], 'all': made, 'existing': existing}
+    if existing:
+        return {'existing': existing[0]}
+    return {'skipped': 'no supplier chosen'}
+
+
+def _ensure_one(doc, actor, supplier_id):
+    r = from_quotation(doc, actor, supplier_id)
     if 'order' not in r:
-        return {'skipped': 'no supplier chosen'}
+        return None
     wo = dict(r['order'])
     wo.pop('isNew', None)
     wo['id'] = ''
@@ -753,7 +899,7 @@ def ensure_from_quotation(doc, actor):
             p['autoFromApproval'] = True
             c.execute('UPDATE bm_work_orders SET payload=? WHERE id=?', (json.dumps(p, ensure_ascii=False), saved['id']))
             c.commit()
-    return {'made': {'id': saved.get('id'), 'woNo': saved.get('woNo'), 'status': saved.get('status'), 'left': len(r.get('left') or [])}}
+    return {'id': saved.get('id'), 'woNo': saved.get('woNo'), 'status': saved.get('status'), 'left': len(r.get('left') or []), 'supplier': wo['header'].get('supplier')}
 
 
 def drop_auto_drafts(quotation_id, actor):

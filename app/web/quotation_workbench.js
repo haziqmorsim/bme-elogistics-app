@@ -181,9 +181,12 @@ async function refreshWorkOrders(){
   if(req!==woRequest||doc?.id!==id)return;
   const mine=(d.orders||[]).filter(o=>o.source&&o.source.id===id);
   // 1C68: the work order is made when the quotation is approved — the button opens it instead of making a second one
-  const live=mine.find(o=>o.status!=='Cancelled'),cb=$('#createWorkOrder');
-  if(cb){cb.dataset.openWo=live?live.id:'';cb.textContent=live?`Open work order ${live.woNo}`:'Create work order'}
-  paintNextStep({live,any:mine.length});
+  const lives=mine.filter(o=>o.status!=='Cancelled'),live=lives[0],cb=$('#createWorkOrder');
+  // 1C85: one work order for each supplier — several open the list of the job's suppliers (each made or opened there)
+  const svcSups=[...new Set((doc.services||[]).map(x=>String(x.supplier||'').trim().toUpperCase()).filter(Boolean))].length;
+  const many=lives.length>1||(svcSups>0&&lives.length<1+svcSups);
+  if(cb){cb.dataset.openWo=live&&!many?live.id:'';cb.textContent=many?(lives.length?`Work orders (${lives.length})`:'Create work orders'):live?`Open work order ${live.woNo}`:'Create work order'}
+  paintNextStep({live,lives,many,any:mine.length});
   rows.innerHTML=mine.length?mine.map(o=>`<div class="qx-invoice-row"><div class="qx-invoice-id"><strong>${esc(o.woNo)}${o.revision?' R'+o.revision:''}</strong><span>${esc(o.supplier||'')}</span></div>
    <div class="qx-invoice-progress"><span class="qx-invoice-chip ${o.status==='Issued'?'qx-invoice-approved':''}">${esc(o.status)}</span><small>${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</small></div>
    <a class="qx-invoice-link" href="index.html#workorder" data-open-wo="${esc(o.id)}">Open</a></div>`).join('')
@@ -207,8 +210,9 @@ function paintNextStep(w){
   :['issued',`Issued — print it, have the supplier sign it, then attach the signed copy.`];
  bar.hidden=false;bar.dataset.state=o?(o.signed?'signed':o.status.toLowerCase()):'none';
  bar.innerHTML=`<span class="qx-next-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"/></svg></span>
-  <div class="qx-next-txt"><small>Next step · work order</small><b>${o?esc(o.woNo)+(o.revision?' R'+o.revision:''):'Work order'} <em class="st-${esc(bar.dataset.state)}">${esc(state)}</em>${o?` <span>${esc(o.supplier||'')} · ${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`:''}</b><p>${what}</p></div>
-  ${can||o?`<button type="button" class="primary qx-next-go" data-next-wo="${o?esc(o.id):''}">${o?'Open work order':'Create work order'} <span aria-hidden="true">→</span></button>`:''}`}
+  <div class="qx-next-txt"><small>Next step · work order${w.many?'s — one for each supplier':''}</small>${w.many&&(w.lives||[]).length?`<b>${w.lives.map(x=>`${esc(x.woNo)} <span>${esc(x.supplier||'')}</span> <em class="st-${esc(x.signed?'signed':String(x.status).toLowerCase())}">${esc(x.signed?'signed':String(x.status).toLowerCase())}</em>`).join(' · ')}</b><p>Each supplier has its own work order — check, issue and have each one signed.</p>`
+   :`<b>${o?esc(o.woNo)+(o.revision?' R'+o.revision:''):'Work order'} <em class="st-${esc(bar.dataset.state)}">${esc(state)}</em>${o?` <span>${esc(o.supplier||'')} · ${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`:''}</b><p>${what}</p>`}</div>
+  ${can||o?`<button type="button" class="primary qx-next-go" data-next-wo="${o&&!w.many?esc(o.id):''}">${w.many?'Work orders — one per supplier':o?'Open work order':'Create work order'} <span aria-hidden="true">→</span></button>`:''}`}
 $('#qxNext')?.addEventListener('click',e=>{const b=e.target.closest('[data-next-wo]');if(!b)return;const id=b.dataset.nextWo;
  if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder');return}
  $('#createWorkOrder')?.click()});
@@ -308,8 +312,8 @@ function renderUnderstood(){let el=document.getElementById('libraryUnderstood');
 // 1C61: the list can be sorted (remembered): last updated (as before), job number, project or customer
 const LIB_SORTS=[['updated','Last updated'],['qno','Job no. (newest)'],['project','Project A–Z'],['customer','Customer A–Z']];
 let LIB_SORT=(()=>{try{const v=localStorage.getItem('bm_q_sort');return LIB_SORTS.some(x=>x[0]===v)?v:'updated'}catch(_){return 'updated'}})();
-function librarySorted(list){if(LIB_SORT==='updated')return list;const num=x=>parseInt(String(x.quotationNumber||'').replace(/\D+/g,''),10)||0,txt=v=>String(v||'').toLowerCase();
- const by={qno:(a,b)=>num(b)-num(a),project:(a,b)=>txt(a.project).localeCompare(txt(b.project))||num(b)-num(a),customer:(a,b)=>txt(a.customer).localeCompare(txt(b.customer))||num(b)-num(a)}[LIB_SORT];
+function librarySorted(list){const num=x=>parseInt(String(x.quotationNumber||'').replace(/\D+/g,''),10)||0,txt=v=>String(v||'').toLowerCase();
+ const by={updated:(a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))||num(b)-num(a),qno:(a,b)=>num(b)-num(a),project:(a,b)=>txt(a.project).localeCompare(txt(b.project))||num(b)-num(a),customer:(a,b)=>txt(a.customer).localeCompare(txt(b.customer))||num(b)-num(a)}[LIB_SORT];
  return list.slice().sort(by)}
 (function librarySortControl(){const st=document.getElementById('libraryStatus');if(!st||document.getElementById('librarySort'))return;
  const l=document.createElement('label');l.className='library-sort';l.innerHTML='Sort<select id="librarySort">'+LIB_SORTS.map(([k,t])=>`<option value="${k}"${k===LIB_SORT?' selected':''}>${t}</option>`).join('')+'</select>';
@@ -422,7 +426,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  return `<tr class="quotation-list-row">
  <td class="quotation-number"><strong>${esc(x.quotationNumber||'Pending')}</strong></td>
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled job')}">${esc(x.project||'Untitled job')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>'+libChips(x,null);const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`+libChips(x,info)})()}</td>
- <td class="quotation-customer"><span>${esc(x.customer||'No customer yet')}</span><small>${x.site?`<b class="q-site" title="Site">${esc(x.site)}</b> · `:''}${esc(x.destination||'No destination yet')}</small></td>
+ <td class="quotation-customer"><span${x.customer?'':' class="q-none"'}>${esc(x.customer||'No customer yet')}</span><small>${x.site?`<b class="q-site" title="Site">${esc(x.site)}</b> · `:''}${esc(x.destination||'No destination yet')}</small></td>
  <td class="quotation-numeric">${suppliers}</td>
  <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>{const w=o.status==='Issued'?(o.signed?'signed':'issued'):String(o.status||'').toLowerCase();   // 1C75: where its work order has got to — a click opens it
   return `<span role="button" tabindex="0" class="quotation-status status-wo wo-${esc(w)}" data-wo-chip="${esc(o.id)}" title="Open work order ${esc(o.woNo)} · ${esc(o.status)}${o.signed?' · signed':''} · ${esc(o.supplier||'')}">${esc(o.woNo)}<small>${esc(w)}</small></span>`}).join('')}</div></td>
@@ -1172,7 +1176,8 @@ async function workflowAction(action){
   // 1C68: approving made its work order (a Draft) — say so, with the way to it
   const wm=result.workOrder&&result.workOrder.made;
   if(wm){try{refreshWorkOrders()}catch(_){}
-   setTimeout(()=>toast(`Work order ${wm.woNo} made from this job (Draft) — “Open work order” at the top takes you to it.`),1600);
+   const all=(result.workOrder.all||[wm]);   // 1C85: one work order for each supplier (the forwarder, fumigation, insurance …)
+   setTimeout(()=>toast(all.length>1?`${all.length} work orders made from this job (Drafts), one for each supplier: ${all.map(w=>`${w.woNo}${w.supplier?' '+w.supplier:''}`).join(' · ')}.`:`Work order ${wm.woNo} made from this job (Draft) — “Open work order” at the top takes you to it.`),1600);
    setTimeout(()=>{try{const b=$('#qxNext');if(b&&!b.hidden){b.scrollIntoView({behavior:'smooth',block:'center'});b.classList.add('flash');setTimeout(()=>b.classList.remove('flash'),2400)}}catch(_){}},900)}
   const told=result.notified&&(result.notified.recipients||[]).length&&(result.notified.mail||result.notified.mailto);
   // When a reviewer address is present, request an Outlook draft after the internal handoff — only when the server

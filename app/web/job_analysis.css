@@ -108,7 +108,7 @@ html[data-theme="light"] .ja-warn{color:#9a6700}
 .ja-tablev{overflow:auto;max-height:340px;border:1px solid var(--ja-line);border-radius:12px;min-height:0}
 .ja-note{margin:0;color:var(--ja-muted);font-size:12.5px}
 .ja-link{border:0;background:none;color:var(--ja-acc);font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
-@media (max-width:1100px){.ja-body{grid-template-columns:1fr;overflow:auto}.ja-left{max-height:60vh}.ja-title h2{white-space:normal}}
+@media (max-width:860px){.ja-body{grid-template-columns:1fr;overflow:auto}.ja-left{max-height:60vh}.ja-title h2{white-space:normal}}
 @media (max-width:640px){.ja-top{padding:8px 10px;gap:8px}.ja-body{padding:8px;gap:8px}.ja-cmp>span:first-child{display:none}}
 @media print{.ja{position:static}.ja-back,.ja-filters,.ja-sups,.ja-tool{display:none!important}}
 
@@ -136,7 +136,7 @@ html body.bm-v130q .ja .ja-stats thead th,html body.bm-v130q .ja .ja-tablev thea
 html body.bm-v130q .ja .ja-table tfoot th{font-size:12px!important}
 
 /* ── 1C70 · the right card: one chart at a time (Over time / By km), a steady height, the legend and the table under it ── */
-@media (min-width:1101px){.ja-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}}   /* 1C71: below 1100 px one card above the other (this rule had undone that) */
+@media (min-width:861px){.ja-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}}   /* 1C71 · 1C85: below 860 px one card above the other (left and right above that) (this rule had undone that) */
 .ja-right{gap:9px}
 .ja-tools{display:inline-flex;align-items:center;gap:8px;flex:none}
 /* the chart takes the room the card has left under its filters and above the legend and the table — never less than
@@ -165,7 +165,7 @@ html body.bm-v130q .ja .ja-table tfoot th{font-size:12px!important}
 .ja-cap b{color:var(--ja-ink);font-variant-numeric:tabular-nums}
 .ja-cap .warn{color:#d28e05;font-weight:650}
 html[data-theme="light"] .ja-cap .warn{color:#9a6700}
-@media (max-width:1100px){.ja-right{overflow:visible}.ja-body{grid-auto-rows:max-content;align-content:start}}   /* 1C71: one card above the other, each its full height — the rows were squeezed into the screen and the chart ran out of its card */
+@media (max-width:860px){.ja-right{overflow:visible}.ja-body{grid-auto-rows:max-content;align-content:start}}   /* 1C71: one card above the other, each its full height — the rows were squeezed into the screen and the chart ran out of its card */
 
 /* the fee table's heading row and its total in the worksheet's small capitals (the fee names stay as typed) */
 html body .ja .ja-table thead th,html body.bm-v130q .ja .ja-table thead th{font:700 10.5px/1.25 "Cascadia Mono",Consolas,monospace!important;letter-spacing:.07em!important;text-transform:uppercase!important;color:var(--ja-ink)}
@@ -401,7 +401,7 @@ html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:3px 9px!importan
    Details (the price you click, and every supplier's table) under it — all in the window. The table tightens itself
    (one line a fee, then smaller) to fit; the chart takes the room that is left. Below 1100 px the cards go one under
    the other and the page scrolls (a phone cannot show it all at once) ═══ */
-@media (min-width:1101px){
+@media (min-width:861px){
  html body .ja{display:flex;flex-direction:column;overflow:hidden}
  html body .ja .ja-body{flex:1 1 auto;min-height:0;display:grid;gap:10px;padding:10px 12px;
    grid-template-columns:fit-content(50%) minmax(560px,1fr);grid-template-rows:minmax(270px,1fr) auto;grid-template-areas:"left chart" "left detail"}
@@ -416,7 +416,7 @@ html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:3px 9px!importan
  html body .ja .ja-right>.ja-tablev{flex:1 1 auto;min-height:120px;max-height:none;overflow:auto}
  html body .ja .ja-body.sel .ja-right .ja-kpis{display:none}   /* a price clicked: its details (with its figures) stand in for the three figures */
 }
-@media (max-width:1100px){
+@media (max-width:860px){
  html body .ja{overflow-y:auto;display:block}
  html body .ja .ja-body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"left" "chart" "detail";gap:10px;padding:10px}
  html body .ja .ja-left{grid-area:left;max-height:none;overflow:visible}html body .ja .ja-scroll{overflow:auto;max-height:none}
@@ -508,7 +508,7 @@ html body .ja .ja-left.c2 .ja-table thead th{white-space:normal}
 /* the chart card a little tighter: smaller chips; on a short window the three figures one line each */
 html body .ja .ja-right .ja-sups{gap:5px}
 html body .ja .ja-right .ja-filters{gap:6px}
-@media (min-width:1101px) and (max-height:860px){
+@media (min-width:861px) and (max-height:860px){
  html body .ja .ja-right .ja-seg button{padding:4px 10px;min-height:26px}
  html body .ja .ja-sups button,html body .ja .ja-nowchip{padding:2px 8px!important;font-size:11.5px!important}
  html body .ja .ja-kpi{padding:6px 10px}
@@ -527,7 +527,7 @@ html body .ja .ja-left.c2 .ja-table thead th{padding-left:7px;padding-right:7px}
 html body .ja .ja-detail .ja-cap{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 html body .ja .ja-body.sel .ja-detail .ja-cap{display:none}
 html body .ja .ja-detail .ja-pop .ja-pop-note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (min-width:1101px) and (max-height:880px){
+@media (min-width:861px) and (max-height:880px){
  html body .ja .ja-detail .ja-stats td small,html body .ja .ja-detail .ja-stats th small{display:none}
  html body .ja .ja-detail .ja-stats td .ja-verdict{padding:0 7px}
  html body .ja .ja-detail .ja-pop{gap:5px;padding:6px 10px 7px}
@@ -537,7 +537,7 @@ html body .ja .ja-detail .ja-pop .ja-pop-note{white-space:nowrap;overflow:hidden
 }
 html body .ja .ja-detail .ja-stats.ja-vt{font-size:11px}
 html body .ja .ja-detail .ja-stats.ja-vt th,html body .ja .ja-detail .ja-stats.ja-vt td{padding:5px 5px}
-@media (min-width:1101px) and (max-height:760px){
+@media (min-width:861px) and (max-height:760px){
  html body .ja .ja-right .ja-card-head h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
  html body .ja .ja-plot[data-plot],html body .ja .ja-right>.ja-plot.ja-wait,html body .ja .ja-right.km .ja-plot[data-plot="dist"]{min-height:120px}
  html body .ja .ja-right{gap:5px}
@@ -547,16 +547,16 @@ html body .ja .ja-table .ja-sec th,html body .ja .ja-table .ja-sec td{position:s
 /* "units differ" under the fee's name always (beside it, it ran into the next cell) */
 html body .ja .ja-left.c2 .ja-table .ja-warn{display:block;margin-left:20px}
 /* a narrower window: the chart card's buttons smaller, its title on one line — the filters stay on one row */
-@media (min-width:1101px) and (max-width:1320px){
+@media (min-width:861px) and (max-width:1320px){
  html body .ja .ja-right .ja-seg button{padding:4px 9px;font-size:11.5px;min-height:26px}
  html body .ja .ja-right .ja-tool{padding:4px 9px;font-size:11.5px}
  html body .ja .ja-right .ja-card-head h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
  html body .ja .ja-right .ja-card-head h3 small{font-size:11px}
 }
 /* a window too small for it all (a short laptop at 125 %): the chart card scrolls rather than cut its last line */
-@media (min-width:1101px){html body .ja .ja-right{overflow-y:auto}}
-@media (min-width:1101px) and (max-height:640px){html body .ja .ja-right .ja-kpis{display:none}}
-@media (min-width:1101px) and (max-height:760px){html body .ja .ja-kpi>small{-webkit-line-clamp:1}}
+@media (min-width:861px){html body .ja .ja-right{overflow-y:auto}}
+@media (min-width:861px) and (max-height:640px){html body .ja .ja-right .ja-kpis{display:none}}
+@media (min-width:861px) and (max-height:760px){html body .ja .ja-kpi>small{-webkit-line-clamp:1}}
 /* the fee column keeps room for its names (one line where it can); the suppliers' columns as narrow as their figures */
 html body .ja .ja-table tbody th{min-width:200px}
 html body .ja .ja-left.c2 .ja-table tbody th{min-width:150px}
@@ -568,12 +568,12 @@ html body .ja .ja-table .ja-sec th{min-width:0}
 html body .ja .ja-kpi{display:flex;flex-direction:column;gap:1px;padding:5px 11px 6px}
 html body .ja .ja-kpi>b{font-size:16px}
 html body .ja .ja-kpi>small{font-size:10.5px;line-height:1.3;-webkit-line-clamp:1;display:block;white-space:nowrap;text-overflow:ellipsis}
-@media (min-width:1101px){
+@media (min-width:861px){
  html body .ja .ja-body{grid-template-rows:minmax(400px,1fr) auto}
  html body .ja .ja-body.sel{grid-template-rows:minmax(330px,1fr) auto}
  html body .ja .ja-plot[data-plot],html body .ja .ja-right>.ja-plot.ja-wait{min-height:200px}
 }
-@media (min-width:1101px) and (max-height:760px){
+@media (min-width:861px) and (max-height:760px){
  html body .ja .ja-body{grid-template-rows:minmax(360px,1fr) auto}
  html body .ja .ja-body.sel{grid-template-rows:minmax(300px,1fr) auto}
  html body .ja .ja-plot[data-plot],html body .ja .ja-right>.ja-plot.ja-wait,html body .ja .ja-right.km .ja-plot[data-plot="dist"]{min-height:150px}
@@ -581,7 +581,7 @@ html body .ja .ja-kpi>small{font-size:10.5px;line-height:1.3;-webkit-line-clamp:
 html body .ja .ja-detail>.ja-card-head h3 small b{color:var(--ja-acc);font-weight:700}
 html body .ja .ja-dslot:empty{display:none}
 /* a short window with a price open: the Details first (the chart keeps at least 120 px) */
-@media (min-width:1101px) and (max-height:800px){
+@media (min-width:861px) and (max-height:800px){
  html body .ja .ja-body.sel{grid-template-rows:minmax(240px,1fr) auto}
  html body .ja .ja-body.sel .ja-plot[data-plot],html body .ja .ja-body.sel .ja-right.km .ja-plot[data-plot="dist"]{min-height:120px}
  html body .ja .ja-body.sel .ja-right .ja-legend{display:none}
@@ -609,11 +609,11 @@ html body .ja .ja-table td.ja-c.edit{padding:4px 6px!important;vertical-align:mi
 html body .ja .ja-right .ja-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;row-gap:6px}
 html body .ja .ja-right .ja-filters>.ja-seg{flex:none}
 html body .ja .ja-right .ja-filters>.ja-sups{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0}
-@media (min-width:1101px){html body .ja .ja-right .ja-filters .ja-seg button{padding:3px 10px!important;min-height:26px!important;font-size:11.5px!important}}
+@media (min-width:861px){html body .ja .ja-right .ja-filters .ja-seg button{padding:3px 10px!important;min-height:26px!important;font-size:11.5px!important}}
 /* typing rates: one line a fee — the "× 1 TRIP" line shows on the fee you are on only (and in the box's tooltip) */
 html body .ja .ja-left.editing .ja-table tbody tr:not(.on) td.ja-c.edit small{display:none}
 .ja-c.edit .ja-in{min-height:26px;padding:3px 7px}
-@media (min-width:1101px) and (max-width:1440px){html body .ja .ja-right .ja-sups button,html body .ja .ja-right .ja-nowchip{padding:2px 8px!important;font-size:11.5px!important}
+@media (min-width:861px) and (max-width:1440px){html body .ja .ja-right .ja-sups button,html body .ja .ja-right .ja-nowchip{padding:2px 8px!important;font-size:11.5px!important}
  html body .ja .ja-right .ja-filters>.ja-sups{gap:4px}}
 /* the key under the chart: the suppliers' chips (they hide / show a line), a thin rule, then what the marks mean */
 html body .ja .ja-keyrow{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;flex:none;min-width:0}
@@ -631,10 +631,10 @@ html body .ja .ja-keyrow .ja-legend{font-size:11.5px}
  html body .ja .ja-detail .ja-stats td small,html body .ja .ja-detail .ja-stats th small{display:inline!important;margin-left:6px;font-size:10.5px!important;opacity:.85}
  html body .ja .ja-detail .ja-stats td,html body .ja .ja-detail .ja-stats th{padding-top:5px!important;padding-bottom:5px!important}
 }
-@media (min-width:1101px) and (min-height:860px){
+@media (min-width:861px) and (min-height:860px){
  html body .ja .ja-plot[data-plot],html body .ja .ja-right>.ja-plot.ja-wait{min-height:250px}
 }
-@media (min-width:1101px) and (min-height:1000px){
+@media (min-width:861px) and (min-height:1000px){
  html body .ja .ja-plot[data-plot],html body .ja .ja-right>.ja-plot.ja-wait{min-height:300px}
 }
 @media (min-width:1600px){
@@ -722,3 +722,42 @@ html[data-theme="light"] body .ja .ja-svcv .ja-svcv-use.on{background:#fef3c7;co
 html body .ja .ja-svcv .ja-svcv-note{text-align:left;font-size:11.5px;color:var(--ja-muted);white-space:normal;min-width:120px}
 html body .ja .ja-svcv tr.ja-subtot small{font-size:10.5px;color:var(--ja-muted);font-weight:500}
 html body .ja .ja-svcv tr.ja-svcv-row>th{padding-left:12px!important}
+
+/* ── 1C85 · the totals stand out: each section's total a tinted band, the grand total a strong band at the bottom ── */
+html body .ja .ja-table tr.ja-subtot>*{background:color-mix(in srgb,var(--ja-acc) 9%,var(--ja-card));border-top:1px solid color-mix(in srgb,var(--ja-acc) 30%,transparent);border-bottom:2px solid color-mix(in srgb,var(--ja-acc) 30%,transparent);padding:9px 12px}
+html body .ja .ja-table tr.ja-subtot>th{box-shadow:inset 3px 0 0 var(--ja-acc);color:var(--ja-acc)!important;font-size:10.5px!important}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub{font-size:14.5px;font-weight:800;color:var(--ja-ink);vertical-align:middle}
+html body .ja .ja-amt i,html body .ja .ja-table tr.ja-grand .ja-gt b i{font-style:normal;font-size:.68em;font-weight:700;opacity:.7;margin-right:3px;letter-spacing:.02em}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub.low{background:color-mix(in srgb,var(--ja-low) 14%,var(--ja-card));color:var(--ja-low)}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub em,html body .ja .ja-table tr.ja-grand .ja-gt em{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:var(--ja-low);color:#04210f;font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-style:normal}
+html[data-theme="light"] body .ja .ja-table tr.ja-subtot>td.ja-sub em,html[data-theme="light"] body .ja .ja-table tr.ja-grand .ja-gt em{color:#fff}
+html body .ja .ja-table small.ja-miss{display:inline-block!important;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:10px!important;font-weight:700!important;background:color-mix(in srgb,#f59e0b 16%,transparent);color:#fbbf24!important;white-space:nowrap}
+html[data-theme="light"] body .ja .ja-table small.ja-miss{background:#fff4e0;color:#9a5b00!important}
+html body .ja .ja-table tfoot tr.ja-foot-fees>*{padding:9px 12px}
+html body .ja .ja-table tfoot tr.ja-grand>*{background:linear-gradient(180deg,color-mix(in srgb,var(--ja-acc) 22%,var(--ja-card)),color-mix(in srgb,var(--ja-acc) 12%,var(--ja-card)));border-top:2px solid var(--ja-acc)!important;padding:14px 12px 15px;vertical-align:middle}
+html body .ja .ja-table tfoot tr.ja-grand>th[scope="row"]{font-size:12px!important;color:var(--ja-ink)!important;box-shadow:inset 4px 0 0 var(--ja-acc)}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt b{display:block;font-size:20px;line-height:1.15;letter-spacing:-.01em}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt.low{background:linear-gradient(180deg,color-mix(in srgb,var(--ja-low) 26%,var(--ja-card)),color-mix(in srgb,var(--ja-low) 13%,var(--ja-card)));box-shadow:inset 0 2px 0 var(--ja-low)}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt.none b{font-size:15px}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub em,html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt em,html body .ja .ja-table thead tr.ja-grand th.ja-gt em{display:table;margin:5px 0 0 auto;padding:2px 9px;border-radius:999px;background:var(--ja-low);color:#04210f;font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-style:normal;line-height:1.5}
+html[data-theme="light"] body .ja .ja-table tr.ja-subtot>td.ja-sub em,html[data-theme="light"] body .ja .ja-table tfoot tr.ja-grand>th.ja-gt em,html[data-theme="light"] body .ja .ja-table thead tr.ja-grand th.ja-gt em{color:#fff}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub small.ja-miss,html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt small.ja-miss{display:table!important;margin:5px 0 0 auto}
+
+/* ── 1C85 (5) · the totals of the Supplier comparison (the rest of the table as before): a total is labelled across the
+   tick column (no empty box beside it) — a small TOTAL over the section's name, in plain words ── */
+html body .ja .ja-table th.ja-lab{text-align:left!important;white-space:normal!important}
+html body .ja .ja-table tr.ja-subtot>th.ja-lab{font-family:inherit!important;font-size:12.5px!important;font-weight:650!important;line-height:1.3!important;letter-spacing:0!important;text-transform:none!important;color:var(--ja-ink)!important;box-shadow:inset 3px 0 0 var(--ja-acc)}
+html body .ja .ja-table th.ja-lab .ja-tl{display:block;margin-bottom:2px;font:800 9.5px/1.2 "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ja-acc)}
+html body .ja .ja-table .ja-amt,html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt b{white-space:nowrap}
+/* 1C85 (5) · the totals no wider than the figures above them (a big grand total widened the suppliers' columns and pushed
+   the last supplier out of the card): "RM" small above the amount, the amounts a little smaller */
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt b{font-size:17px;line-height:1.15;white-space:nowrap}
+html body .ja .ja-table tfoot tr.ja-grand>th.ja-gt b i{display:block;margin:0 0 2px;font-size:10px;letter-spacing:.08em}
+html body .ja .ja-table tr.ja-subtot>td.ja-sub{font-size:13.5px}
+html body .ja .ja-table tr.ja-subtot>*,html body .ja .ja-table tfoot tr.ja-grand>*{padding-left:10px;padding-right:10px}
+/* 1C85 (5) · the table always fits its card (three or more suppliers on a laptop at 125 %): the fee names wrap instead
+   of keeping 200 px, and LOWEST sits under the amount instead of beside it — up and down only, nothing sideways */
+html body .ja .ja-table tbody th,html body .ja .ja-left.c2 .ja-table tbody th{min-width:110px}
+html body .ja .ja-table tbody th b{overflow-wrap:anywhere}
+html body .ja .ja-table td.ja-c em,html body .ja .ja-left.c1 .ja-table td.ja-c em{display:block;margin:1px 0 0}
+html body .ja .ja-table thead th:not(:first-child):not(.ja-tk-h){min-width:0}

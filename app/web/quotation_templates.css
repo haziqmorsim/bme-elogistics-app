@@ -493,3 +493,6 @@ html[data-theme="light"] .qx-svc .qx-svc-usebtn{color:#92400e!important}
 .lqp .lqp-wtable tr.stale td,.lqp .lqp-wtable tr.stale th{opacity:.7}
 .lqp .lqp-wh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:0 0 6px}
 .lqp .lqp-wh .lqp-lab{margin:0}
+
+/* 1C85 · a job without a customer yet: said quietly */
+.quotation-customer .q-none{color:var(--muted,#64748b)!important;font-weight:500!important;font-style:italic}

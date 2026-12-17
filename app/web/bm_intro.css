@@ -228,3 +228,13 @@ html[data-theme="light"] body.bm-stage-light #bmIntro .bmi-stat.wait b{backgroun
   #bmIntro.day .bmi-index{display:flex;left:12px;right:12px;bottom:12px;gap:5px;padding:8px 10px;border-radius:12px}#bmIntro.day .bmi-index button .l{display:none}#bmIntro.day .bmi-index button{padding:2px 0}
   #bmIntro.day .bmi-hint{display:none}}
 @media (max-height:560px){#bmIntro.day .bmi-stage{bottom:74px;padding:14px 22px 16px}#bmIntro.day .bmi-title{font-size:clamp(30px,4vw,50px)}#bmIntro.day .bmi-line{display:none}#bmIntro.day .bmi-hint{display:none}}
+
+/* 1C85 · smooth: no glass blur over the moving picture (it was blurred again every frame — the stutter on ordinary laptops);
+   the cards are nearly opaque instead, which looks the same. The aurora and the grain stop once the picture shows. The
+   workspace below the film is not painted while the film covers it. */
+#bmIntro.day .bmi-stage{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(247,251,255,.93))}
+#bmIntro.day .bmi-index{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.9)}
+#bmIntro.glon .bmi-aurora,#bmIntro.glon .bmi-grain{display:none}
+#bmIntro.gl .bmi-aurora,#bmIntro.gl .bmi-grain{animation-play-state:paused}
+#bmIntro.day{background:linear-gradient(180deg,#d9ebf8 0%,#cfe4f5 55%,#c4dcee 100%)}
+html.bm-intro-cover body>*:not(#bmIntro){visibility:hidden!important}

@@ -6,6 +6,7 @@ e-mailed; the same for Lorry Quotes; "Quote Data" in the menu; Start a job takes
 compares fumigation and insurance on their own. Synthetic data only."""
 import json
 import os
+os.environ['BM_AI_ANSWER_CACHE'] = 'off'   # 1C85 (5): made-up AI answers are never kept between test runs
 import re
 import sys
 import tempfile
@@ -67,11 +68,12 @@ check('other suppliers of the route compared for the same cargo, by kind of fee 
       and "'Freight & surcharges'" in calc and "'Customs & documents'" in calc and '<em>lowest</em>' in qr)
 
 # ── many quotations kept tidy ─────────────────────────────────────────────────────────────────────────────
-check('routes fold; the first four of a route then "+ n more"; fold all', 'const MAX_IN_ROUTE = 4;' in qr and 'data-qfold=' in qr and 'more on this route' in qr and "a === 'foldall'" in qr)
+# 1C85: a route opens into a table of all its quotations; open or fold every route
+check('routes fold; an open route lists its quotations in a table; open or fold every route', 'data-qfold=' in qr and 'class="qr-rtable"' in qr and "a === 'openall'" in qr and 'MAX_IN_ROUTE' not in qr)
 check('an order: valid first, cheapest, newest, supplier; a mode filter', 'data-qsort' in qr and "cheap: (a, b)" in qr and 'data-qmode' in qr and '(!S.mode || x.mode === S.mode)' in qr)
 check('the timeline: a window (6 months, 1 year, 2 years, all), one line per route, folded by itself past 16 quotations',
       "['6m', '6 months']" in qr and 'data-qgfold=' in qr and 'qr-g-stack' in qr and 'S.list.length > 16' in qr and "localStorage.setItem('bm.qr.grange'" in qr)
-check('the 1C84 timeline and tiles are kept', 'function ganttHtml(list)' in qr and 'qr-g-bar st-${k}' in qr and '--qr-now:${now}%' in qr and 'class="qr-kpis"' in qr)
+check('the 1C84 timeline is kept; the tiles are a Status filter', 'function ganttHtml(list)' in qr and 'qr-g-bar st-${k}' in qr and '--qr-now:${now}%' in qr and 'data-qstatus' in qr)
 check('a phone: the form never wider than the screen', '.qr-app .qr-fees,.qr-app .qr-fsec,.qr-app .qr-fee{grid-template-columns:minmax(0,1fr)}' in qrcss
       and '@media (max-width:900px){.qr-app .qr-body{grid-template-columns:minmax(0,1fr)}' in qrcss)
 

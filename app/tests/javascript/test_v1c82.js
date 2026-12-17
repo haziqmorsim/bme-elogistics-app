@@ -102,7 +102,7 @@ for(const f of ['packing_lorry.js','packing_loadplan.js','packing_loadplan.css',
 const page=fs.readFileSync(W+'packing_loadplan.js','utf8');
 ok(/\/api\/quotation-board\/lorry-fleet/.test(page)&&/'\/load-ai'/.test(page),'the page reads and saves the lorry types, and asks the AI');
 ok(/position:\s*sticky/.test(fs.readFileSync(W+'packing_loadplan.css','utf8'))===false,'nothing sticky');
-ok(/function estimate\(x,bx,P,S\)/.test(page)&&/noSize\(x\)/.test(page)&&/no size or weight on the sheet/.test(page)&&/lp-est/.test(page),'packages the sheet gives no size for go on a lorry at the size of their kind, marked est.');
+ok(/function estimate\(x,bx,P,S\)/.test(page)&&/noSize\(x\)/.test(page)&&/without a size \(est\.\)/.test(page)&&/lp-est/.test(page),'packages the sheet gives no size for go on a lorry at the size of their kind, marked est.');
 ok(/function planOf\(/.test(page)&&/function planFor\(/.test(page)&&/sum\(planFor\(list,bx,F,kind\|\|'lorry'\)\)/.test(page)&&/const R=planFor\(ctx\.list,B\.bx,F\)/.test(page),'the Overview and the page share one plan (1C83: the AI plan chosen, else the planner\'s)');
 const l3=fs.readFileSync(W+'lorry_3d.js','utf8'),e3=fs.readFileSync(W+'bm3d.js','utf8');
 ok(/!\(mode==='load'&&o\.userData&&o\.userData\.lorry\)/.test(l3),'with the load shown, a click reaches the package');

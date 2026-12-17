@@ -7,6 +7,7 @@ checks; the Combine AI may put several packages into one. Synthetic data only (t
 database)."""
 import json
 import os
+os.environ['BM_AI_ANSWER_CACHE'] = 'off'   # 1C85 (5): made-up AI answers are never kept between test runs
 import re
 import sys
 

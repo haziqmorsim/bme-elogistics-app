@@ -198,7 +198,7 @@ function paint(){const el=shell(),d=doc();const m=d.meta||{};
    than its card) it goes one line a fee (c1), and when still wider, smaller (c2). A job with more fees than the card
    holds scrolls up and down inside the table only ("over") — its heading row stays on top, the section rows do not */
 function fitLayout(){const host=document.querySelector('#jaPage .ja-left');if(!host)return;const w=host.querySelector('.ja-scroll'),t=host.querySelector('.ja-table');if(!w||!t)return;
-  host.classList.remove('c1','c2','over');if(matchMedia('(max-width:1100px)').matches)return;
+  host.classList.remove('c1','c2','over');if(matchMedia('(max-width:860px)').matches)return;
   const wide=()=>t.offsetWidth>w.clientWidth+1,tall=()=>t.offsetHeight>w.clientHeight+1;
   if(wide()||tall())host.classList.add('c1');if(wide())host.classList.add('c2');if(tall())host.classList.add('over')}
 
@@ -254,13 +254,13 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
   const svc=(()=>{try{return api.services?api.services():[]}catch(_){return []}})();
   const GT=list.map(s=>{try{const g=api.grand?api.grand(s.id):null;return g?{...g,grand:g.gross}:null}catch(_){return null}});
   const gFull=GT.filter(g=>g&&g.priced&&!g.missing);const gLo=gFull.length>1?Math.min(...gFull.map(g=>g.grand)):null;const gMany=new Set(gFull.map(g=>g.grand.toFixed(2))).size>1;
-  const grandRow=GT.some(g=>g)?`<tr class="ja-grand">${tk?'<th class="ja-tk-h" aria-hidden="true"></th>':''}<th scope="row" title="What each supplier's whole quote comes to: the fees, less the discount, plus SST">Grand total<small>incl. discount &amp; SST</small></th>${list.map((s,i)=>{const g=GT[i];
+  const grandRow=GT.some(g=>g)?`<tr class="ja-grand"><th scope="row"${tk?' colspan="2"':''} class="ja-lab" title="What each supplier's whole quote comes to: the fees, less the discount, plus SST">Grand total<small>incl. discount &amp; SST</small></th>${list.map((s,i)=>{const g=GT[i];
       if(!g||!g.priced)return '<th class="ja-gt none"><b>—</b><small>not quoted</small></th>';const low=gLo!=null&&gMany&&!g.missing&&Math.abs(g.grand-gLo)<0.005;
-      return `<th class="ja-gt${low?' low':''}" title="${esc(s.name)}: fees RM ${MONEY(g.net+(g.discount||0))}${g.discount?` − discount RM ${MONEY(g.discount)}`:''}${g.sst?` + SST RM ${MONEY(g.sst)}`:''} = RM ${MONEY(g.grand)}${g.missing?` — ${g.missing} fee${g.missing===1?'':'s'} not priced`:''}"><b>RM ${MONEY(g.grand)}</b>${low?'<em>lowest</em>':''}${g.missing?`<small>${g.missing} not priced</small>`:''}</th>`}).join('')}</tr>`:'';
+      return `<th class="ja-gt${low?' low':''}" title="${esc(s.name)}: fees RM ${MONEY(g.net+(g.discount||0))}${g.discount?` − discount RM ${MONEY(g.discount)}`:''}${g.sst?` + SST RM ${MONEY(g.sst)}`:''} = RM ${MONEY(g.grand)}${g.missing?` — ${g.missing} fee${g.missing===1?'':'s'} not priced`:''}"><b><i>RM</i>${MONEY(g.grand)}</b>${low?'<em>lowest</em>':''}</th>`}).join('')}</tr>`:'';
   // the bottom of the table, top to bottom: the fees as quoted, the discount and SST (when any), and the grand total
   const anyDisc=GT.some(g=>g&&g.discount),anySst=GT.some(g=>g&&g.sst);
-  const footRow=(cls,label,fn)=>`<tr class="${cls}">${tk?'<td></td>':''}<th scope="row">${label}</th>${list.map((s,i)=>{const g=GT[i];return `<td>${g&&g.priced?fn(g):'—'}</td>`}).join('')}</tr>`;
-  const foot=`<tr class="ja-foot-fees">${tk?'<td></td>':''}<th scope="row">Total as quoted</th>${totals.map(x=>`<td>${x.k?'RM '+MONEY(x.t):'—'}<small>${x.k} fee${x.k===1?'':'s'} priced</small></td>`).join('')}</tr>`
+  const footRow=(cls,label,fn)=>`<tr class="${cls}"><th scope="row"${tk?' colspan="2"':''} class="ja-lab">${label}</th>${list.map((s,i)=>{const g=GT[i];return `<td>${g&&g.priced?fn(g):'—'}</td>`}).join('')}</tr>`;
+  const foot=`<tr class="ja-foot-fees"><th scope="row"${tk?' colspan="2"':''} class="ja-lab">Total as quoted</th>${totals.map(x=>`<td>${x.k?'RM '+MONEY(x.t):'—'}<small>${x.k} fee${x.k===1?'':'s'} priced</small></td>`).join('')}</tr>`
     +(anyDisc?footRow('ja-foot-adj','Discount',g=>g.discount?'− RM '+MONEY(g.discount):'—'):'')
     +(anySst?footRow('ja-foot-adj','SST',g=>g.sst?'+ RM '+MONEY(g.sst):'—'):'')
     +grandRow;
@@ -311,9 +311,9 @@ function svcView(svc){
         <td class="ja-c price${low?' low':''}"><b>${r.a==null?'—':'RM '+MONEY(r.a)}</b>${low?'<em>lowest</em>':''}</td>
         <td class="ja-svcv-st">${r.used?'<span class="ja-svcv-use on">Counted in the job</span>':many&&can?`<button type="button" class="ja-svcv-use" data-ja-svcuse="${r.i}" title="Count this supplier's ${esc(k.toLowerCase())} in the job instead">Use this one</button>`:'<span class="ja-svcv-use">Not counted</span>'}</td>
         <td class="ja-svcv-note">${esc(r.x.note||'')}</td></tr>`}).join('')}
-     <tr class="ja-subtot"><th scope="row">Total · ${esc(k)}</th><td></td><td class="ja-sub">RM ${MONEY(counted)}</td><td colspan="2"><small>${many?'one supplier counted — the lowest unless another is chosen':'counted in the job'}</small></td></tr></tbody>`}).join('');
+     <tr class="ja-subtot"><th scope="row" class="ja-lab"><span class="ja-tl">Total</span>${esc(k)}</th><td></td><td class="ja-sub">RM ${MONEY(counted)}</td><td colspan="2"><small>${many?'one supplier counted — the lowest unless another is chosen':'counted in the job'}</small></td></tr></tbody>`}).join('');
   return `<div class="ja-scroll ja-svcv"><table class="ja-table"><thead><tr><th scope="col">Supplier</th><th scope="col">Rate × QTY</th><th scope="col">Amount</th><th scope="col">In the job</th><th scope="col">Note</th></tr></thead>${blocks}
-   <tfoot><tr class="ja-grand"><th scope="row">Fumigation &amp; insurance<small>on top of the forwarder chosen — not in the forwarders' totals</small></th><td></td><th class="ja-gt"><b>RM ${MONEY(sum)}</b></th><td colspan="2"></td></tr></tfoot></table></div>`}
+   <tfoot><tr class="ja-grand"><th scope="row" class="ja-lab">Fumigation &amp; insurance<small>on top of the forwarder chosen — not in the forwarders' totals</small></th><td></td><th class="ja-gt"><b>RM ${MONEY(sum)}</b></th><td colspan="2"></td></tr></tfoot></table></div>`}
 function secRow(g,list,tk,span){const rows=g.rows.filter(priced);
   return `<tr class="ja-sec${g.kind?' kind':''}"><th colspan="${span||list.length+1+(tk?1:0)}">${esc(g.name)} <small>${rows.length} fee${rows.length===1?'':'s'}</small></th></tr>`}
 /** 1C84 · under a group's fees: what each supplier quoted for it (as quoted) — the lowest of the suppliers that priced
@@ -321,8 +321,8 @@ function secRow(g,list,tk,span){const rows=g.rows.filter(priced);
 function secTotal(g,list,tk){const rows=g.rows.filter(priced);
   const sub=list.map(s=>{let t=0,k=0,miss=0;for(const r of rows){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}else if(c.kind==='none')miss++}return {t,k,miss}});
   const full=sub.filter(x=>x.k&&!x.miss);const lo=full.length>1?Math.min(...full.map(x=>x.t)):null;const many=new Set(full.map(x=>x.t.toFixed(2))).size>1;
-  return `<tr class="ja-subtot${g.kind?' kind':''}">${tk?'<td></td>':''}<th scope="row">Total · ${esc(g.name)}</th>${sub.map(x=>{const low=lo!=null&&many&&!x.miss&&x.k&&Math.abs(x.t-lo)<0.005;
-    return `<td class="ja-sub${low?' low':''}" title="${x.k?`RM ${MONEY(x.t)} as quoted for the ${x.k} fee${x.k===1?'':'s'} it priced in ${esc(g.name)}${x.miss?` — ${x.miss} not priced`:''}`:'Nothing priced here'}">${x.k?`RM ${MONEY(x.t)}`:'—'}${low?'<em>lowest</em>':''}${x.miss&&x.k?`<small>${x.miss} not priced</small>`:''}</td>`}).join('')}</tr>`}
+  return `<tr class="ja-subtot${g.kind?' kind':''}"><th scope="row"${tk?' colspan="2"':''} class="ja-lab"><span class="ja-tl">Total</span>${esc(g.name)}</th>${sub.map(x=>{const low=lo!=null&&many&&!x.miss&&x.k&&Math.abs(x.t-lo)<0.005;
+    return `<td class="ja-sub${low?' low':''}" title="${x.k?`RM ${MONEY(x.t)} as quoted for the ${x.k} fee${x.k===1?'':'s'} it priced in ${esc(g.name)}${x.miss?` — ${x.miss} not priced`:''}`:'Nothing priced here'}">${x.k?`<span class="ja-amt"><i>RM</i>${MONEY(x.t)}</span>`:'—'}${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}
 function paintLeftSel(){document.querySelectorAll('#jaPage tr[data-ja-row]').forEach(tr=>{const on=tr.dataset.jaRow===S.row;tr.classList.toggle('on',on);tr.setAttribute('aria-selected',String(on))})}
 
 /* ── right: the fee you picked — over time (1C71: one fee, every price for ONE unit) ── */

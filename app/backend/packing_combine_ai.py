@@ -170,10 +170,18 @@ def review(body):
     import ai_agent
     req = {'model': ai_agent.model(), 'max_tokens': 4000, 'output_config': {'effort': 'low'},
            'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': _text(c) + '\n\n' + PROMPT}]}]}
+    # 1C85 (5): the same list and plan checked again gives the answer already paid for (ai_answer_cache)
+    import ai_answer_cache as AC
+    ck = AC.key('pack_combine', req['model'], str(req['output_config']), req['messages'][0]['content'][0]['text'])
+    kept = AC.get('pack_combine', ck)
+    if kept:
+        return dict(kept, seconds=0.0, model=req['model'], cached=True)
     started = time.time()
     res = ai_agent._send(req, started + TIME_LIMIT)
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
     out = parse(text, c)
     out['seconds'] = round(time.time() - started, 1)
     out['model'] = ai_agent.model()
+    if str(out.get('summary') or '').strip():
+        AC.put('pack_combine', ck, {k: v for k, v in out.items() if k not in ('seconds', 'model')})
     return out

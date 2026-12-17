@@ -96,7 +96,7 @@ check('after the approval: a next-step bar under the job\'s title — the work o
       '<section id="qxNext" class="qx-next" aria-live="polite" hidden></section>' in wbh and 'function paintNextStep(w){' in wb
       and "['draft',`Made from this job when it was approved — check it, then issue it.`]" in wb
       and "['issued',`Issued — print it, have the supplier sign it, then attach the signed copy.`]" in wb
-      and "${o?'Open work order':'Create work order'}" in wb)
+      and ("${o?'Open work order':'Create work order'}" in wb or "o?'Open work order':'Create work order'}" in wb))
 check('… step 05 "Work order" of the job\'s workflow (its number and state; a click opens it)',
       'id="wfWorkOrder" class="wf-wo" disabled' in wbh and "$('#wfWorkOrder')?.addEventListener('click'" in wb)
 check('… the approval scrolls to the bar and says so', "“Open work order” at the top takes you to it." in wb and "b.classList.add('flash')" in wb)

@@ -39,8 +39,8 @@ RULES = [
     [r"\bFRT\b\.?", "FREIGHT"],
     # ── short forms and common misspellings ──
     [r"\bTERM\.?\s+(?=HAND|HDL)", "TERMINAL "],
-    [r"\bHAND(?:ING|LNG|LIG|LG|ELING)\b|\bHDLG?\b\.?", "HANDLING"],
-    [r"\bTRA(?:NPORT|NSPOR|NSPOT|SNPORT)(?:ATION)?\b", "TRANSPORTATION"],
+    [r"\bHAND(?:ING|LNG|LIG|LG|ELING)\b|\bHA(?:D|N)LING\b|\bHDLG?\b\.?", "HANDLING"],
+    [r"\bTRA(?:NPORT|NSPOR|NSPOT|SNPORT|NDPORT|NSORT)(?:ATION)?\b", "TRANSPORTATION"],
     [r"\bCLEAR(?:ENCE|ANE)\b|\bCLERANCE\b", "CLEARANCE"],
     [r"\bFO(?:WARD|RWAD|RWRD)ING\b|\bFWDG?\b\.?", "FORWARDING"],
     [r"\bDOCU\b\.?", "DOCUMENTATION"],

@@ -142,36 +142,28 @@ function topHtml(m){
   const R=m.R,L=R.lorries,b=R.bound,n=L.length,types=R.types.filter(V=>V.on);
   const byType=new Map();for(const V of R.types)for(const l of L)if(l.V.id===V.id)byType.set(l.name,(byType.get(l.name)||0)+1);   // in the order of the types (small to big)
   const least=b?Math.max(b.byKg,b.byFloor):null,isLeast=least!=null&&n<=least,small=L.some(l=>l.V.name!==b.type);
-  const lines=[];
-  if(n&&b){const why=b.byKg>=b.byFloor?`weight: ${t1(b.kg)} t, and no ${U().one} carries more than ${t1(b.payMax)} t${isC()?'':' within its axle limits'}`:`floor: the packages (stacked where they may be) cover ${n0(b.area)} m² — the biggest ${isC()?'container floor':'deck'} (${esc(b.type)}) is ${n0(b.deckA)} m²`;
-    lines.push(isLeast?`<b class="good">${n} ${unit(n)} — the least possible.</b> No fewer can do it (${why})${small?`; where a smaller ${U().one} takes the load, the smaller one is used`:''}.`
-      :`At least ${least} by ${b.byKg>=b.byFloor?'weight':'floor'} (${why}); the sizes, the stacking rules${isC()?', the door height':' and the axle limits'} need ${n}.`)}
-  // every package is accounted for: on a lorry / in a container, or listed with the reason it is not
-  {const on=L.reduce((s,l)=>s+l.n,0),nl0=R.left.length,all=m.B.bx.length;
-   lines.unshift(`<b>${all} package${all===1?'':'s'}</b>: ${on} ${isC()?'in':'on'} ${n} ${unit(n)}${nl0?` and ${nl0} that ${nl0===1?'does':'do'} not ${isC()?'go in':'fit on'} any (listed below with the reason)`:' — every one'}${on+nl0===all?'':' — check the list'}.`)}
-  const wt=L.filter(l=>l.decides==='weight'),fl=L.filter(l=>l.decides==='floor');
-  if(wt.length&&fl.length)lines.push(`${wt.length} ${unit(wt.length)} ${wt.length>1?'are':'is'} full by weight and ${fl.length} by floor — heavy and light packages are already mixed as far as the deck lengths allow.`);
-  const tight=L.filter(l=>l.worst&&l.worst.pct>.97);
-  if(tight.length&&!isC())lines.push(`Axles near their limit on ${unit(tight.length)} ${tight.map(l=>l.no).join(', ')} — load it as drawn: the place along the deck matters.`);
-  const nl=R.left.length;
-  if(R.pinned)lines.unshift(`<span class="lp-pinned">The AI's plan is used (chosen ${esc(new Date(R.pinned.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}) — checked again with the packages and ${U().many} as they are now.</span> <button type="button" class="pkc-link" data-lp-unpin>Back to the planner's own plan</button>`);
-  else if(pinLost)lines.unshift(`<span class="warn">${esc(pinLost)}</span>`);
-  if(nl)lines.push(`<span class="bad">${nl} package${nl>1?'s are':' is'} on no ${U().one}</span> — see "Not on a ${U().one}" below.`);
-  const alone=m.B.bx.filter(x=>x.rule==='alone').length;if(alone)lines.push(`${alone} package${alone>1?'s':''} (fragile, dangerous or an odd bare piece) ${alone>1?'stand':'stands'} on the deck with nothing on ${alone>1?'them':'it'} — each still on ${isC()?'a container':'a lorry'} with the rest.`);
-  const likeN=m.B.bx.filter(x=>x.rule==='like').length;if(likeN)lines.push(`${likeN} package${likeN>1?'s':''} of long steel or plate (tube bundles, pipes, steel sections, plates) ${likeN>1?'are':'is'} stacked only like on like, with timber between.`);
-  const est=m.B.bx.filter(x=>x.est);if(est.length)lines.push(`<span class="warn">${est.length} package${est.length>1?'s have':' has'} no size or weight on the sheet</span> (${est.slice(0,8).map(x=>esc(x.label)).join(', ')}${est.length>8?' …':''}) — planned at the size of the packages of the same kind (marked <i>est.</i>); enter the real size for an exact plan.`);
-  const sp=L.filter(l=>l.auto);if(sp.length)lines.push(`${sp.length} special ${unit(sp.length)} brought in for what no chosen type carries: ${sp.map(l=>`${esc(l.name)} for ${l.needs.slice(0,4).map(x=>`<b>${esc(x.id)}</b> (${esc(x.why.split(' — ')[0])})`).join(', ')}${l.needs.length>4?' …':''}`).join('; ')}.`);
-  const wide=L.filter(l=>l.wide&&l.wide.length);if(wide.length)lines.push(`Wide load on ${unit(wide.length)} ${wide.map(l=>l.no).join(', ')} (${wide.flatMap(l=>l.wide).slice(0,6).map(esc).join(', ')}): wider than the deck — a permit and an escort.`);
+  const tight=L.filter(l=>l.worst&&l.worst.pct>.97),nl=R.left.length;
+  const est=m.B.bx.filter(x=>x.est),sp=L.filter(l=>l.auto),wide=L.filter(l=>l.wide&&l.wide.length);
+  // 1C85: no sentences — only what needs doing, as short marks (the details are where they belong: Not on a lorry, the
+  // lorry itself, How each package may be stacked)
+  const chips=[];
+  if(R.pinned)chips.push(`<span class="lp-c ai">AI plan in use</span><button type="button" class="pkc-link" data-lp-unpin>Back to the planner's plan</button>`);
+  else if(pinLost)chips.push(`<span class="lp-c warn" title="${esc(pinLost)}">The AI plan no longer holds — the planner's plan is shown</span>`);
+  if(n&&isLeast)chips.push(`<span class="lp-c good" title="No plan can do with fewer">✓ The least possible</span>`);
+  if(est.length)chips.push(`<span class="lp-c warn" title="${esc(est.map(x=>x.label).join(', '))} — planned at the size of the packages of the same kind; enter the real size">${est.length} without a size (est.)</span>`);
+  if(wide.length)chips.push(`<span class="lp-c info" title="${esc(wide.flatMap(l=>l.wide).join(', '))}: wider than the deck">Permit · ${unit(wide.length)} ${wide.map(l=>l.no).join(', ')}</span>`);
+  if(tight.length&&!isC())chips.push(`<span class="lp-c info" title="Load it as drawn: the place along the deck matters">Axles near the limit · ${tight.map(l=>l.no).join(', ')}</span>`);
+  if(sp.length)chips.push(`<span class="lp-c info" title="${esc(sp.map(l=>l.name+' for '+l.needs.map(x=>x.id).join(', ')).join('; '))}">${sp.length} special ${unit(sp.length)}</span>`);
   const cost=R.rated&&R.cost?`<b>RM ${n0(R.cost)}</b><span>for the trips</span>`:'';
   const fl2=(fleetMeta.at||isC()?'':'<span class="lp-typical" title="The figures are typical — set your lorries\' plate figures in Lorry types">typical figures</span>');
   return `<div class="lp-head"><div><h2>Load plan</h2>
-      <p>${isC()?`Which containers this draft needs (20', 40' and 40' HC mixed) — every package placed one by one: inside length, width and height, the door it goes through, the payload, the stacking rules.`:`Which lorries this draft needs — from every package's size and weight and every lorry's plate: gross (BDM), unladen (BTM) and each axle (BG1, BG2 …).`}</p></div>
+      </div>
      <div class="pkl-kpi">${n?`<b>${n}</b><span>${unit(n)}${byType.size>1?'':` · ${esc(L[0].name)}`}</span>`:''}${byType.size>1?[...byType].map(([k,v])=>`<b class="sm">${v}</b><span>× ${esc(k)}</span>`).join(''):''}${cost}${nl?`<b class="warn">${nl}</b><span>not on a ${U().one}</span>`:''}</div></div>
    <div class="pkl-bar"><span class="pkl-seg" role="group" aria-label="Load on"><button type="button" data-lp-mode="lorry" aria-pressed="${!isC()}">Lorries</button><button type="button" data-lp-mode="container" aria-pressed="${isC()}">Containers</button></span>
     <span class="pkl-seg" role="group" aria-label="Which list"><button type="button" data-lp-view="now" aria-pressed="${store.get('bm.lp.view','now')!=='after'}">As it is</button><button type="button" data-lp-view="after" aria-pressed="${store.get('bm.lp.view','now')==='after'}" title="Without the packages the Combine page puts into others">After combining</button></span>
     <span class="lp-acts"><button type="button" class="pk-btn" data-lp-ai ${aiBusy?'disabled':''}>${aiBusy?'AI is checking …':'AI check'}</button>${isC()?'':'<button type="button" class="pk-btn" data-lp-edit>Lorry types</button>'}<button type="button" class="pk-btn" data-lp-print ${n?'':'disabled'}>Print load sheet</button></span></div>
    <div class="lp-fleet" role="group" aria-label="${U().One} types to use">${R.types.map(V=>`<button type="button" class="lp-type${V.on?' on':''}${V.problem?' bad':''}" data-lp-type="${esc(V.id)}" aria-pressed="${V.on}" title="${esc(V.problem||(V.kind==='container'?`${V.name}: inside ${m2(V.deckL)} × ${m2(V.deckW)} × ${m2(V.innerH)} m, door ${m2(V.doorW)} × ${m2(V.doorH)} m, payload ${t1(V.payMax)} t`:`${V.name}: deck ${m2(V.deckL)} × ${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries up to ${t1(V.payMax)} t within its axle limits${V.count!=null?` · ${V.count} available`:''}`))}"><b>${esc(V.name)}</b><span>${V.problem?'figures to check':V.kind==='container'?`${t1(V.payMax)} t · ${m2(V.deckL)} m · door ${m2(V.doorH)}`:`${t1(V.payMax)} t · ${m2(V.deckL)} m${V.fenceH>0?` · fence ${m2(V.fenceH)}`:''}${V.rate?` · RM ${n0(V.rate)}`:''}`}</span></button>`).join('')}${fl2}</div>
-   ${lines.length?`<ul class="pkl-say">${lines.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}`}
+   ${chips.length?`<div class="lp-chips2">${chips.join('')}</div>`:''}`}
 
 function stripHtml(m){const L=m.R.lorries;if(!L.length)return '';
   return `<div class="lp-strip" role="tablist" aria-label="${U().Many}">${L.map(l=>`<button type="button" role="tab" aria-selected="${l.no===sel}" data-lp-sel="${l.no}" class="${l.worst&&l.worst.pct>1.005?'bad':''}"><b>${l.no}</b><span>${esc(l.name)}<small>${l.n} pkg · ${t1(l.kg)} t</small></span><i style="--f:${Math.min(100,l.fill*100).toFixed(0)}%"></i></button>`).join('')}</div>`}

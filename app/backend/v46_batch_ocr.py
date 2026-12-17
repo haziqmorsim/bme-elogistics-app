@@ -25,7 +25,7 @@ def _cpu_quota():
         return None
 
 
-def run_page(temp_name, page_index, light=False, ai=False):
+def run_page(temp_name, page_index, light=False, ai=False, force2=False):
     """OCR one page in its own worker process (hard time limit; a lighter retry without the 300 dpi re-read).
     1C57c: ai=True — Claude reads the page (Haiku, and Sonnet once when Haiku was not sure); only when Claude gave no
     reading (busy, error) the result says so (aiNeedsFull) and the caller has Tesseract read the page, after the other
@@ -42,7 +42,10 @@ def run_page(temp_name, page_index, light=False, ai=False):
         opts={'stdout':subprocess.PIPE,'stderr':subprocess.PIPE,
               'text':True,'cwd':str(Path(__file__).resolve().parent.parent),
               'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',**({'BM_NO_REREAD':'1'} if light else {}),
-                         **({'BM_AI_DEFER_FULL':'1'} if ai else {'BM_AI_PAGE_READ':'0'}))}
+                         **({'BM_AI_DEFER_FULL':'1'} if ai else {'BM_AI_PAGE_READ':'0'}),
+                         # 1C85 (5): the page's text lines come back with it — an invoice printed over several pages is
+                         # proved with all its pages together (document_table_check); dropped after that check
+                         BM_KEEP_TABLE_LINES='1', **({'BM_AI_OCR_FORCE2':'1'} if force2 else {}))}
         if os.name == 'nt':
             opts['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
         else:
@@ -83,6 +86,124 @@ def run_page(temp_name, page_index, light=False, ai=False):
                 'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
                 'invoices': [], 'pageErrors': [{'page': page_index+1,
                 'error': type(error).__name__ + ': '+str(error)[:160]}]}
+
+
+MAX_PROOF_PAGES = 8      # pages read again by the stronger model in one scan (each costs a Sonnet reading, about 1-2 US cents)
+
+
+def _page_models(outcome):
+    return {str(inv.get('aiModel') or '') for inv in (outcome or {}).get('invoices') or []}
+
+
+def _page_lines(outcome):
+    return [l for inv in (outcome or {}).get('invoices') or [] for l in (inv.get('tableLines') or [])]
+
+
+def _page_fees(outcome, page_no):
+    out = []
+    for inv in (outcome or {}).get('invoices') or []:
+        for f in inv.get('fees') or []:
+            f = dict(f)
+            f['page'] = f.get('page') or page_no
+            out.append(f)
+    return out
+
+
+def _try_pages(doc, swap, by_page, again):
+    """doc with the pages in swap taken from the stronger model's reading — or None when it still does not add up."""
+    import copy
+    from invoice_scanner import document_table_check, reconcile_unit_price, tax_tail_fix
+    d = copy.deepcopy(doc)
+    pages = sorted(set(int(p) for p in d.get('pages') or []))
+    fees = [f for f in d.get('fees') or [] if int(f.get('page') or 0) not in swap]
+    for p in swap:
+        for f in _page_fees(again[p], p):
+            try:
+                tax_tail_fix(f); reconcile_unit_price(f)
+            except Exception:   # noqa: BLE001
+                pass
+            fees.append(f)
+    fees.sort(key=lambda f: (int(f.get('page') or 0), int(f.get('lineNumber') or 0)))
+    d['fees'] = fees
+    lines = []
+    for p in pages:
+        lines += _page_lines(again[p] if p in swap else by_page.get(p))
+    if not lines:
+        return None
+    d['tableLines'] = lines
+    d.pop('tablePages', None)
+    d['tableCheck'] = {}
+    document_table_check(d)
+    return d if (d.get('tableCheck') or {}).get('validated') else None
+
+
+def prove_with_stronger_model(blob, ordered_pages, page_results, invoices):
+    """1C85 (5) · How a Haiku reading is known to be right: its rows add up to the total printed on the invoice. A page
+    without a printed total (page 1 of an invoice over two pages) cannot be proved by itself — the invoice is proved
+    with all its pages together. When it does not add up and Haiku read some of its pages alone, the stronger model
+    (Sonnet) reads those pages again; its reading replaces Haiku's only when the invoice then adds up to the printed
+    total, to the cent. Otherwise nothing changes and the invoice stays marked for checking on the PDF."""
+    try:
+        import ai_page_reader as apr
+        if os.environ.get('BM_AI_CROSS_CHECK', '1') == '0' or not apr.enabled() or not apr.model(2):
+            return
+        fast = apr.model(1)
+    except Exception:   # noqa: BLE001
+        return
+    by_page = {int(i) + 1: r for i, r in zip(ordered_pages, page_results)}
+    todo = []
+    for doc in invoices:
+        pages = sorted(set(int(p) for p in doc.get('pages') or []))
+        if (doc.get('tableCheck') or {}).get('validated') or len(pages) < 2 or not doc.get('fees'):
+            continue
+        if not apr._TOTAL_LINE.search('\n'.join(map(str, doc.get('tableLines') or []))):
+            continue                                  # no printed total to prove it with
+        quick = [p for p in pages if fast in _page_models(by_page.get(p)) and _page_lines(by_page.get(p))]
+        if quick:
+            todo.append((doc, quick))
+    want = []
+    for _, quick in todo:
+        for p in quick:
+            if p not in want and len(want) < MAX_PROOF_PAGES:
+                want.append(p)
+    if not want:
+        return
+    fd, temp_name = tempfile.mkstemp(prefix='bm_ocr_', suffix='.pdf')
+    try:
+        with os.fdopen(fd, 'wb') as out:
+            out.write(blob)
+        with ThreadPoolExecutor(max_workers=min(4, len(want))) as pool:
+            got = dict(zip(want, pool.map(lambda p: run_page(temp_name, p - 1, ai=True, force2=True), want)))
+    finally:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+    again = {p: r for p, r in got.items() if r and not r.get('aiNeedsFull') and _page_fees(r, p) and _page_lines(r)}
+    for doc, quick in todo:
+        ready = [p for p in quick if p in again]
+        if not ready:
+            continue
+        tries = [ready] + ([[p] for p in ready] if len(ready) > 1 else [])
+        proved = None
+        for swap in tries:
+            proved = _try_pages(doc, set(swap), by_page, again)
+            if proved:
+                break
+        if proved:
+            model2 = next(iter(_page_models(again[swap[0]]) - {''}), 'the stronger model')
+            # the pages' own notes ("check on the PDF: rows do not add up") no longer hold: the invoice is proved
+            proved['ocrWarnings'] = [w for w in proved.get('ocrWarnings') or [] if not str(w).startswith('Read by Claude (')]
+            proved.setdefault('ocrWarnings', []).append(
+                'Page%s %s read again by Claude (%s): with Haiku\'s reading the invoice did not add up to its printed '
+                'total — with this reading it does, to the cent' % ('s' if len(swap) > 1 else '', ', '.join(map(str, swap)), model2))
+            proved['aiCrossChecked'] = sorted(swap)
+            doc.clear()
+            doc.update(proved)
+        else:
+            which = ('Pages %s were' % ', '.join(map(str, ready))) if len(ready) > 1 else ('Page %s was' % ready[0])
+            doc.setdefault('ocrWarnings', []).append(which + ' read again by the stronger model and the invoice still does '
+                                                     'not add up to its printed total — check the amounts on the PDF')
 
 
 def _page_seconds():
@@ -308,6 +429,17 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             if not proved:document_table_check(doc)
         except Exception:
             pass
+    # 1C85 (5): an invoice over several pages that does not add up to its printed total, with pages Haiku read alone:
+    # those pages are read again by the stronger model, and its reading is used only when the invoice then adds up
+    try:
+        prove_with_stronger_model(blob, ordered_pages, page_results, invoices)
+    except Exception as error:   # noqa: BLE001 — the first reading stays, as it was
+        for doc in invoices:
+            if (doc.get('tableCheck') or {}).get('validated'):
+                continue
+            doc.setdefault('ocrWarnings', []).append('Second reading not done: ' + type(error).__name__)
+            break
+    for doc in invoices:
         if not os.environ.get('BM_KEEP_TABLE_LINES'):
             doc.pop('tableLines', None)
             doc.pop('tablePages', None)

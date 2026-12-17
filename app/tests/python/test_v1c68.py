@@ -40,7 +40,7 @@ check('approval makes the work order; taking the approval back removes the untou
       "result['workOrder']=workorders.ensure_from_quotation(" in srv and "workorders.drop_auto_drafts(m.group(1),user)" in srv
       and "wo=workorders.ensure_from_quotation(q,user)" in srv)
 check('the work order page says it was made when the quotation was approved (not printed on it)', "w.autoFromApproval&&w.status==='Draft'" in read('web/workorders.js'))
-check('quotation: "Create work order" opens the one that exists', "cb.textContent=live?`Open work order ${live.woNo}`" in q)
+check('quotation: "Create work order" opens the one that exists', "cb.textContent=live?`Open work order ${live.woNo}`" in q or ":live?`Open work order ${live.woNo}`:'Create work order'" in q)
 check('fresh files', re.search(r'quote_inclusions\.js\?v=1C(6[89]|[7-9]\d)', read('web/quotation_workbench.html')) and re.search(r"const V='1C(6[89]|[7-9]\d)'", read('web/workorder_view.js')))   # 1C69: newer stamps
 
 if os.environ.get('BM_V157A_DB_TESTS') == '1':

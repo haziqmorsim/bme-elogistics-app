@@ -5,6 +5,7 @@ rules and gives tips; Combine shows each step in 3D; the Draft column of Shipmen
 sea. Synthetic data only (the lorry-type store is tested on the sqlite test database)."""
 import json
 import os
+os.environ['BM_AI_ANSWER_CACHE'] = 'off'   # 1C85 (5): made-up AI answers are never kept between test runs
 import re
 import sys
 import tempfile

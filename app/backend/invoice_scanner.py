@@ -3535,6 +3535,10 @@ def _ai_settle(page,page_no,parsed,text,png,_apr):
  model=str(parsed.get('aiModel') or '')
  if why:
   msg='Read by Claude ('+model+') — check on the PDF: '+', '.join(why)+note
+ elif parsed.get('fees') and not _apr._TOTAL_LINE.search(str(text or '')):
+  # 1C85 (5): no total printed on this page (an invoice over several pages): nothing here to prove the rows with — they
+  # are proved with the invoice's other pages (v46_batch_ocr reads them again with the stronger model if they do not add up)
+  msg='Read by Claude ('+model+'): invoice number, date and every amount read; no total printed on this page — the rows are checked with the invoice\'s other pages'+note
  elif parsed.get('fees'):
   msg='Read by Claude ('+model+'): invoice number, date and every amount read, and the rows add up to the printed total'+note
  elif not str(text or '').strip():

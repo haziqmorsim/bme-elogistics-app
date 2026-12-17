@@ -72,7 +72,7 @@ check('… a click on one shows that trip on the chart (the same key in the tabl
       'data-ja-pick="${plot}" data-key="${esc(hitKey(k,p))}"' in ja and 'function pickPoint(plot,key)' in ja and 'const hitKey=(k,p)=>' in ja)
 check("a lorry's size written the way people do (10T · 20ft, a container of the same length not twice)", 'function sizeOf(x){' in ja)
 check('the Analysis on a narrow window or a phone: one card above the other (a later rule had undone it)',
-      '@media (min-width:1101px){.ja-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}}' in jacss
+      '@media (min-width:861px){.ja-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}}' in jacss
       and '\n.ja-body{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}' not in jacss)
 
 # ── the history points say where they came from (the card opens it) ───────────────────────────────────────────────

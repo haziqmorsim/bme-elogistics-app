@@ -620,3 +620,93 @@ html:not([data-theme="dark"]) .lq-app .lq-primary:hover{background:linear-gradie
 .lq-app .lq-hch{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px}
 .lq-app .lq-hch small{color:var(--muted)}
 html[data-theme="dark"] #lqRep tr:nth-child(even){background-color:rgba(255,255,255,.025)!important}
+
+/* 1C85 (5) · the same colours as Quote records: dark cards a step lighter than the page (they were darker), light
+   cards white on the soft grey page */
+html[data-theme="dark"] .lq-app{--panel:#243047;--panel2:#2a3750;--panel3:#303d57}
+
+/* ── 1C85 (5) · laid out like the Jobs page and Quote records: the heading card, the validity timeline, search and
+   filters, each route folded or opened with its suppliers' quotations in a table, a quotation on a page of its own ── */
+.lq-app .lq-top{padding:22px 26px;border-radius:20px;border:1px solid var(--line);background:radial-gradient(900px 240px at 0 0,var(--accentSoft),transparent 60%),var(--panel);box-shadow:var(--shadow)}
+.lq-app .lq-view.onpage>.lq-top{display:none}
+.lq-app .lq-view{display:flex;flex-direction:column;gap:14px}
+.lq-app .lq-main{display:flex;flex-direction:column;gap:14px}
+.lq-app .lq-cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
+.lq-app .lq-cardhead h3,.lq-app .lq-routes-head h3{margin:0;font-size:15px;font-weight:750;color:var(--ink)}
+.lq-app .lq-cardhead h3 small,.lq-app .lq-routes-head h3 small{font-size:12.5px;font-weight:600;color:var(--muted);margin-left:6px}
+.lq-app .lq-btn.sm{min-height:30px;padding:4px 11px;font-size:12.5px;border-radius:10px}
+.lq-app .lq-tlcard{padding:14px 16px}
+.lq-app .lq-tlshow{display:flex;justify-content:flex-end}
+/* search and filters, their names above them */
+.lq-app .lq-search2{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;padding:12px 14px}
+.lq-app .lq-sf{display:grid;gap:5px;min-width:170px;flex:0 1 220px}
+.lq-app .lq-sf.grow{flex:1 1 320px}
+.lq-app .lq-sf>span:first-child{font-size:12px;font-weight:750;color:var(--ink)}
+.lq-app .lq-sf input,.lq-app .lq-sf select{width:100%;box-sizing:border-box;min-height:40px;padding:0 12px;border-radius:11px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font:inherit;font-size:13.5px}
+.lq-app .lq-sf select{padding-right:30px}
+.lq-app .lq-sf.lq-tools{flex:0 1 auto}
+.lq-app .lq-toolbtns{display:flex;gap:6px;flex-wrap:wrap}
+/* the routes */
+.lq-app .lq-routes{display:grid;gap:10px}
+.lq-app .lq-routes-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lq-app .lq-route2{border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--shadow);overflow:hidden}
+.lq-app .lq-route2.open{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.lq-app .lq-rhead2{display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;padding:14px 18px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lq-app .lq-rhead2:hover{background:var(--accentSoft)}
+.lq-app .lq-route2.open .lq-rhead2{border-bottom:1px solid var(--line);background:var(--accentSoft)}
+.lq-app .lq-rcar{width:18px;color:var(--accent);font-size:13px}
+.lq-app .lq-rhead2>b{font-size:15px;font-weight:750;color:var(--ink)}
+.lq-app .lq-rhead2>b i{font-style:normal;color:var(--accent);margin:0 3px}
+.lq-app .lq-rhead2>b small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
+.lq-app .lq-rstats{display:inline-flex;gap:6px;flex-wrap:wrap}
+.lq-app .lq-rs{padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--panel3);color:var(--muted)}
+.lq-app .lq-rs.ok{background:var(--goodSoft);color:var(--good)}
+.lq-app .lq-rs.soon{background:var(--warnSoft);color:var(--warn)}
+.lq-app .lq-rtable-wrap{overflow-x:auto}
+.lq-app .lq-rtable{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.lq-app .lq-rtable thead th{padding:9px 12px;text-align:left;font:700 10.5px/1.2 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);background:var(--panel2);border-bottom:1px solid var(--line);white-space:nowrap}
+.lq-app .lq-rtable td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.lq-app .lq-rtable tbody tr:last-child td{border-bottom:0}
+.lq-app .lq-rtable tbody tr{cursor:pointer}
+.lq-app .lq-rtable tbody tr:hover td{background:var(--accentSoft)}
+.lq-app .lq-rtable tbody tr.was td{background:var(--accentSoft)}
+.lq-app .lq-rtable tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.lq-app .lq-rtable td:first-child{box-shadow:inset 3px 0 0 var(--good)}
+.lq-app .lq-rtable tr.soon td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.lq-app .lq-rtable tr.expired td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+.lq-app .lq-rtable tr.future td:first-child{box-shadow:inset 3px 0 0 var(--indigo)}
+.lq-app .lq-rtable tr.expired td:not(:last-child){opacity:.78}
+.lq-app .lq-rtable .lq-sup{font-size:14px;font-weight:750}
+.lq-app .lq-rtable td small{display:block;margin-top:2px;font-size:11.5px;color:var(--muted)}
+.lq-app .lq-rtable .act{text-align:right;width:1%}
+.lq-app .lq-rates{display:flex;flex-wrap:wrap;gap:5px}
+.lq-app .lq-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* a page of its own */
+.lq-app .lq-pagebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel);box-shadow:var(--shadow)}
+.lq-app .lq-crumb{font-size:13.5px;color:var(--muted)}
+.lq-app .lq-crumb b{color:var(--ink)}
+.lq-app .lq-pageacts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.lq-app .lq-pageacts .lq-del{color:var(--bad)}
+.lq-app .lq-qpage{padding:20px 22px;display:grid;gap:14px}
+.lq-app .lq-qph{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lq-app .lq-qph h2{margin:0;font-size:24px;line-height:1.15;font-weight:750;letter-spacing:-.02em;color:var(--ink)}
+.lq-app .lq-qph small{color:var(--muted);font-size:12.5px}
+.lq-app .lq-qph .lq-pill{margin-left:auto}
+.lq-app .lq-qpage .lq-tablewrap{border:1px solid var(--line);border-radius:12px;overflow:auto}
+.lq-app .lq-qpage .lq-table td,.lq-app .lq-qpage .lq-table th{border-right:1px solid var(--line)}
+.lq-app .lq-qpage .lq-table tr>:last-child{border-right:0}
+.lq-app .lq-qpage .lq-meta{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel2)}
+.lq-app .lq-qpage .lq-meta>div{padding:10px 14px;margin:0 -1px -1px 0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:grid;gap:2px}
+.lq-app .lq-qpage .lq-meta dt{font-size:10.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.lq-app .lq-qpage .lq-meta dd{margin:0;font-weight:600;color:var(--ink)}
+@media (max-width:900px){
+ .lq-app .lq-top{padding:16px}
+ .lq-app .lq-rtable thead{display:none}
+ .lq-app .lq-rtable,.lq-app .lq-rtable tbody{display:block}
+ .lq-app .lq-rtable tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+ .lq-app .lq-rtable td{padding:0;border:0;box-shadow:none!important}
+ .lq-app .lq-rtable td.act{grid-column:2;grid-row:1}
+ .lq-app .lq-pageacts{margin-left:0}
+}
+/* 1C85 · a phone: every other month on the validity timeline, so the month names never run into each other */
+@media (max-width:600px){html body .lq-view .lq-tlaxis i:nth-child(even){display:none}}

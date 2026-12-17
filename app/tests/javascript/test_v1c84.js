@@ -58,7 +58,7 @@ global.fetch=async u=>({ok:true,status:200,json:async()=>/lorry-quotes/.test(u)?
   // the page files are wired
   const wb=fs.readFileSync(W+'quotation_workbench.js','utf8'),qr=fs.readFileSync(W+'quote_records.js','utf8'),ja=fs.readFileSync(W+'job_analysis.js','utf8');
   ok(/const QS_KIND=\{land:'lorry',conv:'vessel'/.test(wb)&&/kind:qsKind\(\)/.test(wb)&&/post:qsPost,openQuote:qsOpenQuote/.test(wb),'Start a job tells the quotes what the job is');
-  ok(/function ganttHtml\(list\)/.test(qr)&&/class="qr-kpis"/.test(qr)&&/function compareHtml\(x\)/.test(qr)&&/function validityHtml\(x\)/.test(qr),'Quote records: the tiles, the timeline, the record compared');
+  ok(/function ganttHtml\(list\)/.test(qr)&&/data-qstatus/.test(qr)&&/function compareHtml\(x\)/.test(qr)&&/function validityHtml\(x\)/.test(qr),'Quote records: the status filter, the timeline, the record compared');
   ok(/function secTotal\(g,list,tk\)/.test(ja)&&/<tfoot>\$\{foot\}<\/tfoot>/.test(ja),'Analysis: the section totals under their fees, the grand total at the bottom');
   for(const f of ['job_lorry_pick.js','quote_records.js','job_analysis.js','quotation_workbench.js','request_view.js','lorry_view.js','left_nav.js','bm_phone_bar.js'])ok(!/[㐀-鿿]/.test(fs.readFileSync(W+f,'utf8')),f+': English only');
   console.log('test_v1c84.js:',n,'checks passed');

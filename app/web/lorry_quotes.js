@@ -39,10 +39,10 @@ const ICON={
  clock:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
  cal:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>'};
 
-const S={trend:'',plan:{from:'',to:'',date:'',vk:'',t:'',n:'1'},host:null,quotes:[],suppliers:[],today:'',loaded:false,err:'',tab:'compare',q:'',show:'valid',route:'',per:'',open:new Set(),flash:'',
+const S={page:'',cur:'',openR:new Set(),foldR:new Set(),tlHide:(()=>{try{return localStorage.getItem('bm_lq_tl')==='off'}catch(_){return false}})(),trend:'',plan:{from:'',to:'',date:'',vk:'',t:'',n:'1'},host:null,quotes:[],suppliers:[],today:'',loaded:false,err:'',tab:'compare',q:'',show:'valid',route:'',per:'',open:new Set(),flash:'',
  ed:null,edErr:'',saving:false,armClose:false};
 const canEdit=()=>{const u=window.BM_CURRENT_USER;if(!u)return false;return u.role==='admin'||u.permissions?.quotation==='edit'};
-try{const t=localStorage.getItem('bm_lq_tab');if(['quotes','compare','insights','plan'].includes(t))S.tab=t;const v=localStorage.getItem('bm_lq_show');if(v==='all'||v==='valid')S.show=v}catch(_){}
+try{const v=localStorage.getItem('bm_lq_show');if(v==='all'||v==='valid')S.show=v}catch(_){}   // 1C85 (5): the page opens on the list of routes
 
 async function call(url,opt={}){const o={credentials:'same-origin',cache:'no-store',...opt};
  if(o.json!==undefined){o.method='POST';o.body=JSON.stringify(o.json);o.headers={'Content-Type':'application/json'};delete o.json}
@@ -110,6 +110,8 @@ function toolbar(){
   <span class="lq-seg sm" role="group" aria-label="Which quotations">${[['valid','Valid now'],['all','All, with expired']].map(([k,t])=>`<button type="button" data-lq-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span>
   </div>`}
 
+function toolbar2(){return `<div class="lq-bar"><label class="lq-search">${ICON.search}<input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang" aria-label="Find a supplier, lorry or place" autocomplete="off" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
+  <span class="lq-seg sm" role="group" aria-label="Which quotations">${[['valid','Valid now'],['all','All, with expired']].map(([k,t])=>`<button type="button" data-lq-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span></div>`}
 function compareHtml(){const all=offers();
  if(!S.quotes.length)return emptyHtml();
  const routes=routesOf(all);if(S.route&&!routes.some(r=>r.rk===S.route))S.route='';
@@ -270,6 +272,60 @@ function emptyHtml(){const ed=canEdit();
  return `<section class="lq-card lq-empty"><span class="lq-big">${ICON.truck}</span><h2>No lorry quotes yet</h2>
   <p>When a haulier sends its rates — a 10 ton lorry so much a trip, a 20 ton so much, a lorry crane so much a day — type them here once, with the date they are valid until. Every supplier's rate for the same lorry is then compared side by side, and you see at a glance which rates are about to end.</p>
   ${ed?`<div class="lq-empty-acts"><label class="lq-btn"><input type="file" class="lq-file" data-lq-import accept=".pdf,.xlsx,.xls,.xlsm,.csv,.png,.jpg,.jpeg,.webp,.tif,.tiff">${ICON.up}<span>Import a quotation (Excel, PDF, scan)</span></label><button type="button" class="lq-btn lq-primary" data-lq-new>${ICON.plus}<span>Type one in</span></button></div><p class="lq-muted lq-drophint">Or drop the supplier's file anywhere on this page.</p>`:'<p class="lq-muted">Adding quotations needs Quotation Edit access.</p>'}</section>`}
+
+/* ───────── 1C85 (5) · laid out like the Jobs page and Quote records (asked): the heading with New quote; the validity
+   timeline; search and filters; each route folded or opened with its suppliers' quotations in a table; a quotation on a
+   page of its own (its lorries and rates, edit, renew …). Compare, Plan a trip and Insights open as pages too. ───────── */
+function routeGroups(){const m=new Map();
+ for(const q of S.quotes){const st=stateOf(q);if(S.show==='valid'&&!usableState(st))continue;if(!matchQ(q))continue;
+  const by=new Map();for(const l of q.lines||[]){const rk=routeKey(l.from,l.to);if(!by.has(rk))by.set(rk,{label:routeLabel(l.from,l.to),lines:[]});by.get(rk).lines.push(l)}
+  if(!by.size)by.set('* → *',{label:'Any route',lines:[]});
+  for(const [rk,r] of by){if(S.route&&rk!==S.route)continue;if(!m.has(rk))m.set(rk,{rk,label:r.label,rows:[]});m.get(rk).rows.push({q,st,lines:r.lines})}}
+ const rank={soon:0,valid:1,future:2,expired:3};
+ for(const g of m.values())g.rows.sort((a,b)=>rank[a.st]-rank[b.st]||String(a.q.supplier).localeCompare(b.q.supplier));
+ return [...m.values()].sort((a,b)=>(a.rk.startsWith('* → *')?1:0)-(b.rk.startsWith('* → *')?1:0)||b.rows.filter(r=>usableState(r.st)).length-a.rows.filter(r=>usableState(r.st)).length||b.rows.length-a.rows.length||a.label.localeCompare(b.label))}
+function listPage(){if(!S.quotes.length)return emptyHtml();
+ const col=supColors([]);const G=routeGroups();const all=routesOf(offers());
+ const nAll=S.quotes.length,nValid=S.quotes.filter(q=>usableState(stateOf(q))).length;
+ const tl=S.tlHide?`<div class="lq-tlshow"><button type="button" class="lq-btn sm" data-lq-tl>Show the validity timeline</button></div>`
+  :`<section class="lq-card lq-tlcard"><div class="lq-cardhead"><h3>Validity timeline <small>${nAll} quotation${nAll===1?'':'s'}</small></h3><button type="button" class="lq-btn sm" data-lq-tl title="Hide the validity timeline">Hide ▴</button></div>${timelineHtml(col)}</section>`;
+ const tools=`<section class="lq-card lq-search2" role="search"><label class="lq-sf grow"><span>Search lorry quotes</span><input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang" aria-label="Find a supplier, lorry or place" autocomplete="off"></label>
+  <label class="lq-sf"><span>Show</span><select data-lq-showsel aria-label="Which quotations"><option value="valid"${S.show==='valid'?' selected':''}>Valid now (${nValid})</option><option value="all"${S.show==='all'?' selected':''}>All, with expired (${nAll})</option></select></label>
+  ${all.length>1?`<label class="lq-sf"><span>Route</span><select data-lq-route aria-label="Route"><option value="">Every route (${all.length})</option>${all.map(r=>`<option value="${esc(r.rk)}"${r.rk===S.route?' selected':''}>${esc(r.label)}</option>`).join('')}</select></label>`:''}
+  <span class="lq-sf lq-tools"><span>More</span><span class="lq-toolbtns"><button type="button" class="lq-btn" data-lq-page="compare">Compare rates</button><button type="button" class="lq-btn" data-lq-page="plan">Plan a trip</button><button type="button" class="lq-btn" data-lq-page="insights">Insights</button></span></span></section>`;
+ const auto=!!S.q.trim()||!!S.route||G.length<=2;S._auto=auto;const isOpen=g=>auto?!S.foldR.has(g.rk):S.openR.has(g.rk);
+ const body=G.length?`<section class="lq-routes" aria-label="Quotations by route"><div class="lq-routes-head"><h3>By route <small>${G.reduce((n,g)=>n+g.rows.length,0)} quotation${G.length===1&&G[0].rows.length===1?'':'s'} · ${G.length} route${G.length===1?'':'s'}</small></h3>${G.length>1?`<button type="button" class="lq-btn sm" data-lq-openall>${G.every(isOpen)?'Fold every route':'Open every route'}</button>`:''}</div>
+   ${G.map(g=>routeHtml(g,isOpen(g))).join('')}</section>`
+  :`<section class="lq-card lq-none"><p>${S.q?`No quotation matches “${esc(S.q)}”.`:'No valid quotation now. Show <button type="button" class="lq-link" data-lq-show="all">all, with expired</button>.'}</p></section>`;
+ return tl+tools+body}
+function routeHtml(g,open){const nv=g.rows.filter(r=>usableState(r.st)).length,soon=g.rows.filter(r=>r.st==='soon').length;
+ return `<section class="lq-route2${open?' open':''}"><button type="button" class="lq-rhead2" data-lq-fold="${esc(g.rk)}" aria-expanded="${open}"><span class="lq-rcar" aria-hidden="true">${open?'▾':'▸'}</span>
+  <b>${g.rk.startsWith('* → *')?'Any route <small>the supplier gave no route</small>':esc(g.label).replace(' → ',' <i aria-hidden="true">→</i> ')}</b>
+  <span class="lq-rstats"><span class="lq-rs">${g.rows.length} quotation${g.rows.length===1?'':'s'}</span>${nv?`<span class="lq-rs ok">${nv} valid</span>`:'<span class="lq-rs">none valid</span>'}${soon?`<span class="lq-rs soon">${soon} ending soon</span>`:''}</span></button>
+  ${open?`<div class="lq-rtable-wrap"><table class="lq-rtable"><thead><tr><th>Supplier</th><th>Lorries and rates on this route</th><th>Validity</th><th>Contact</th><th class="act"><span class="lq-sr">Open</span></th></tr></thead><tbody>
+   ${g.rows.map(r=>{const q=r.q;const pr=r.lines.filter(l=>l.rate!=null);return `<tr class="${r.st}" data-lq-open="${esc(q.id)}" tabindex="0" title="Open ${esc(q.supplier)}"><td><b class="lq-sup">${esc(q.supplier)}</b>${q.ref?`<small>Ref ${esc(q.ref)}</small>`:''}</td>
+    <td><span class="lq-rates">${pr.slice(0,4).map(l=>`<span class="lq-chip${l.availability==='Not available'?' off':''}"><b>${esc(l.vehicle)}</b> RM ${money(l.rate)}<small>/ ${esc(String(l.per||'Trip').toLowerCase())}</small></span>`).join('')}${pr.length>4?`<span class="lq-chip more">+${pr.length-4} more</span>`:''}${!pr.length?'<span class="lq-muted">no rate</span>':''}</span></td>
+    <td>${validityPill(q)}</td><td>${esc(q.contact||'')}${q.phone?`<small>${esc(q.phone)}</small>`:''}</td><td class="act"><button type="button" class="lq-btn sm" data-lq-open="${esc(q.id)}">Open</button></td></tr>`}).join('')}</tbody></table></div>`:''}</section>`}
+/** a quotation on a page of its own: its lorries and rates, terms and history — and every supplier's rate for the same lorries */
+function quotePage(q){const st=stateOf(q);const priced=(q.lines||[]).filter(l=>l.rate!=null);
+ const mine=new Set((q.lines||[]).map(l=>routeKey(l.from,l.to)+'#'+vehicleKey(l.vehicle).key+'#'+(l.per||'Trip')));
+ const was=S.show;S.show='all';const G=groups(offers()).filter(g=>mine.has(g.rk+'#'+g.vk+'#'+g.per)&&g.items.length>1);S.show=was;
+ return `<article class="lq-card lq-qpage ${st}" data-q="${esc(q.id)}"><header class="lq-qph"><span class="lq-qic">${esc(String(q.supplier).trim().slice(0,2).toUpperCase())}</span>
+   <div><h2>${esc(q.supplier)}</h2><small>${[q.ref?'Ref '+esc(q.ref):'',q.quoteDate?'Quoted '+esc(dlabel(q.quoteDate)):'',`${priced.length} rate${priced.length===1?'':'s'}`].filter(Boolean).join(' · ')}</small></div>${validityPill(q)}</header>
+  ${S.ask===q.id&&askable(q)?askHtml(q):''}
+  <div class="lq-tablewrap"><table class="lq-table"><thead><tr><th>Lorry</th><th>Route</th><th class="r">Rate (RM)</th><th>Per</th><th class="r">Lorries</th><th>Availability</th><th>Note</th></tr></thead><tbody>
+   ${(q.lines||[]).map(l=>`<tr class="${S.flash===q.id+':'+l.id?'flash':''}"><td><b>${esc(l.vehicle)}</b></td><td>${esc(routeLabel(l.from,l.to))}</td><td class="r num">${l.rate!=null?money(l.rate):'—'}</td><td>${esc(l.per)}</td><td class="r num">${l.units!=null?l.units:'—'}</td>
+    <td><span class="lq-av"><i class="lq-dot ${AV_CLS[l.availability]||'ok'}"></i>${esc(l.availability)}${l.availNote?` <small>${esc(l.availNote)}</small>`:''}</span></td><td>${esc(l.note||'')}</td></tr>`).join('')}</tbody></table></div>
+  ${termsWords(q.terms).length?`<div class="lq-tchips">${termsWords(q.terms).map(w=>`<span class="lq-tchip${/at cost/.test(w)?' warn':/included/.test(w)?' good':''}">${esc(w)}</span>`).join('')}</div>`:''}
+  <dl class="lq-meta">${q.validFrom?`<div><dt>Valid from</dt><dd>${esc(dlabel(q.validFrom))}</dd></div>`:''}<div><dt>Valid until</dt><dd>${esc(dlabel(q.validUntil))}</dd></div>
+   ${q.contact||q.phone?`<div><dt>Contact</dt><dd>${esc(q.contact||'')}${q.phone?` · <a href="tel:${esc(q.phone.replace(/[^\d+]/g,''))}">${esc(q.phone)}</a>`:''}</dd></div>`:''}
+   <div><dt>Saved</dt><dd>${esc(q.updatedBy||q.createdBy||'')}${q.updatedAt?' · '+esc(dlabel(String(q.updatedAt).slice(0,10))):''}</dd></div></dl>
+  ${q.notes?`<p class="lq-notes">${esc(q.notes).replace(/\n/g,'<br>')}</p>`:''}${lqHistHtml(q)}</article>
+  ${G.length?`<section class="lq-route-sec"><h3 class="lq-h">The same lorries from the other suppliers <small>${G.length} lorr${G.length===1?'y':'ies'}</small></h3><div class="lq-grid">${G.map(groupCard).join('')}</div></section>`:''}`}
+function pageBar(){const q=S.page==='quote'&&S.quotes.find(x=>x.id===S.cur);const ed=canEdit();
+ const what=q?`<span class="lq-crumb"><b>${esc(q.supplier)}</b>${q.ref?' · Ref '+esc(q.ref):''}</span>`:`<span class="lq-crumb"><b>${{compare:'Compare rates',plan:'Plan a trip',insights:'Insights'}[S.page]||''}</b></span>`;
+ const acts=q?`<span class="lq-pageacts">${askable(q)?`<button type="button" class="lq-btn" data-lq-ask="${esc(q.id)}" aria-expanded="${S.ask===q.id}">Ask for new rates</button>`:''}${ed?`<button type="button" class="lq-btn" data-lq-edit="${esc(q.id)}">${ICON.pen}<span>Edit</span></button><button type="button" class="lq-btn" data-lq-renew="${esc(q.id)}" title="Renew — the same rates with a new validity (it replaces this one; the old rates stay in its history)">${ICON.renew}<span>Renew</span></button><button type="button" class="lq-btn lq-del" data-lq-del="${esc(q.id)}">Delete</button>`:''}</span>`:'';
+ return `<div class="lq-pagebar"><button type="button" class="lq-btn" data-lq-tolist>← Lorry Quotes</button>${what}${acts}</div>`}
 
 /* ───────── Plan a trip: for this route, on this date, this cargo — what each supplier would charge, all in ───────── */
 const normP=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,' ');
@@ -666,8 +722,10 @@ function draw(){if(!S.host)return;shell();const a=document.activeElement;
   <header class="lq-top"><div class="lq-top-title"><span class="lq-eyebrow">${ICON.truck}Procurement · Hauliers' rates</span><h1>Lorry Quotes</h1><p>The hauliers' rates, lorry by lorry — the lowest you can use, how long each rate is valid, and whether the lorry can be had.</p></div>
    ${S.loaded&&!S.err?`<div class="lq-top-act">${S.quotes.length?`<button type="button" class="lq-btn" data-lq-csv title="Every rate as a CSV file (opens in Excel)">${ICON.down}<span>Export</span></button>`:''}${canEdit()?`<label class="lq-btn" title="The supplier's own quotation — Excel, PDF or a photo / scan. It is read into the form; check it, then save."><input type="file" class="lq-file" data-lq-import accept=".pdf,.xlsx,.xls,.xlsm,.csv,.png,.jpg,.jpeg,.webp,.tif,.tiff">${ICON.up}<span>Import quotation</span></label><button type="button" class="lq-btn lq-primary" data-lq-new>${ICON.plus}<span>New quote</span></button>`:''}</div>`:''}</header>
   ${!S.loaded?'<section class="lq-card"><p class="lq-muted">Loading the lorry quotes…</p></section>':S.err?`<section class="lq-card"><p class="lq-bad">${esc(S.err)}</p><button type="button" class="lq-btn" data-lq-reload>Try again</button></section>`
-   :`${kpis()}${toolbar()}<div class="lq-main">${S.tab==='compare'?compareHtml():S.tab==='plan'?planHtml():S.tab==='insights'?insightsHtml():quotesHtml()}</div>`}
+   :S.page&&S.quotes.length?`${pageBar()}<div class="lq-main">${S.page==='quote'?(S.quotes.find(x=>x.id===S.cur)?quotePage(S.quotes.find(x=>x.id===S.cur)):'<section class="lq-card lq-none"><p>That quotation is not there any more.</p></section>'):S.page==='compare'?`${toolbar2()}${compareHtml()}`:S.page==='plan'?planHtml():insightsHtml()}</div>`
+   :`<div class="lq-main">${listPage()}</div>`}
   ${editorHtml()}`;
+ S.host.querySelector('.lq-view').classList.toggle('onpage',!!(S.page&&S.quotes.length));   // 1C85 (5): a page of its own shows the way back, not the heading
  const nb=S.host.querySelector('.lq-fbody');if(nb)nb.scrollTop=fscroll;
  if(S.tab==='insights'&&S.loaded&&!S.err)drawTrend();
  if(keep){let n=null;if(keep.sel)n=S.host.querySelector(keep.sel);else if(keep.form)n=keep.name?S.host.querySelector(`.lq-form [name="${keep.name}"]`):S.host.querySelector(`.lq-lrow[data-i="${keep.i}"] [data-f="${keep.f}"]`);
@@ -677,14 +735,18 @@ function csv(){const rows=[['Supplier','Reference','Valid from','Valid until','S
  for(const q of S.quotes)for(const l of q.lines||[])rows.push([q.supplier,q.ref,q.validFrom,q.validUntil,stateOf(q),l.vehicle,l.from,l.to,l.rate==null?'':l.rate.toFixed(2),l.per,l.units==null?'':l.units,l.availability,l.availNote,l.note,q.contact,q.phone]);
  const text='\ufeff'+rows.map(r=>r.map(v=>{const s=String(v==null?'':v);return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=`lorry_quotes_${S.today}.csv`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function openQuote(id,line){const q=S.quotes.find(x=>x.id===id);if(!q)return;S.tab='quotes';S.open.add(id);S.flash=line?id+':'+line:id;
- if(S.show==='valid'&&!usableState(stateOf(q)))S.show='all';if(S.q&&!matchQ(q))S.q='';draw();
- const el=S.host.querySelector(`[data-q="${CSS.escape(id)}"]`);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.querySelector('.lq-qhead')?.focus({preventScroll:true})}
+function openQuote(id,line){const q=S.quotes.find(x=>x.id===id);if(!q)return;S.page='quote';S.cur=id;S.last=id;S.flash=line?id+':'+line:id;draw();
+ try{S.host.scrollIntoView({block:'start'})}catch(_){}
  setTimeout(()=>{S.flash='';const f=S.host.querySelectorAll('.flash');f.forEach(x=>x.classList.remove('flash'))},2600)}
 let qT=0;
 function wire(host){if(host._lq)return;host._lq=true;
  host.addEventListener('click',e=>{const t=e.target.closest('button,[data-lq-open]');if(!t||!host.contains(t)||t.disabled)return;
-  if(t.dataset.lqTab){S.tab=t.dataset.lqTab;try{localStorage.setItem('bm_lq_tab',S.tab)}catch(_){}return draw()}
+  if(t.dataset.lqTab){S.tab=t.dataset.lqTab;return draw()}
+  if(t.dataset.lqPage){S.page=t.dataset.lqPage;S.tab=S.page;draw();try{S.host.scrollIntoView({block:'start'})}catch(_){}return}
+  if(t.hasAttribute('data-lq-tolist')){S.page='';S.ask='';draw();const r=S.last&&S.host.querySelector(`tr[data-lq-open="${CSS.escape(S.last)}"]`);if(r){r.scrollIntoView({block:'center'});r.classList.add('was')}else try{S.host.scrollIntoView({block:'start'})}catch(_){}return}
+  if(t.hasAttribute('data-lq-tl')){S.tlHide=!S.tlHide;try{localStorage.setItem('bm_lq_tl',S.tlHide?'off':'on')}catch(_){}return draw()}
+  if(t.dataset.lqFold!=null){const k=t.dataset.lqFold,set=S._auto?S.foldR:S.openR;set.has(k)?set.delete(k):set.add(k);return draw()}
+  if(t.hasAttribute('data-lq-openall')){const keys=routeGroups().map(g=>g.rk);const set=S._auto?S.foldR:S.openR;const allOpen=S._auto?keys.every(k=>!set.has(k)):keys.every(k=>set.has(k));keys.forEach(k=>(S._auto?!allOpen:allOpen)?set.delete(k):set.add(k));return draw()}
   if(t.dataset.lqShow){S.show=t.dataset.lqShow;try{localStorage.setItem('bm_lq_show',S.show)}catch(_){}return draw()}
   if(t.hasAttribute('data-lq-new'))return openEditor(null);
   if(t.dataset.lqOpen)return openQuote(t.dataset.lqOpen,t.dataset.line);
@@ -693,13 +755,13 @@ function wire(host){if(host._lq)return;host._lq=true;
   if(t.dataset.lqRenew)return openEditor(S.quotes.find(x=>x.id===t.dataset.lqRenew),'renew');
   if(t.dataset.lqChart){try{localStorage.setItem(CHART_KEY,t.dataset.lqChart)}catch(_){}return draw()}
   if(t.dataset.lqCview){try{localStorage.setItem(CVIEW_KEY,t.dataset.lqCview)}catch(_){}return draw()}
-  if(t.dataset.lqKgo){S.tab='quotes';S.q='';if(t.dataset.lqKgo==='expired')S.show='all';const f=S.quotes.find(q=>stateOf(q)===t.dataset.lqKgo&&askable(q));S.ask=f?f.id:'';draw();
+  if(t.dataset.lqKgo){S.tab='quotes';S.page='';S.q='';if(t.dataset.lqKgo==='expired')S.show='all';const f=S.quotes.find(q=>stateOf(q)===t.dataset.lqKgo&&askable(q));S.ask=f?f.id:'';draw();
    const c=f&&S.host.querySelector(`.lq-quote[data-q="${CSS.escape(f.id)}"]`);if(c)try{c.scrollIntoView({block:'center',behavior:'smooth'})}catch(_){}return}
   if(t.dataset.lqAsk){S.ask=S.ask===t.dataset.lqAsk?'':t.dataset.lqAsk;return draw()}
   if(t.dataset.lqCopy){const ta=S.host&&S.host.querySelector(`[data-lq-asktx="${CSS.escape(t.dataset.lqCopy)}"]`);const v=ta?ta.value:'';
    (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast('Message copied — paste it in WhatsApp or an e-mail')).catch(()=>{if(ta){ta.select();try{document.execCommand('copy');toast('Message copied')}catch(e){toast('Select the text and copy it')}}});return}
   if(t.dataset.lqDel){const id=t.dataset.lqDel;if(t.dataset.arm!=='1'){t.dataset.arm='1';t.classList.add('armed');t.innerHTML='Delete — sure?';setTimeout(()=>{if(t.isConnected&&t.dataset.arm==='1')draw()},3500);return}
-   call('/'+id+'/delete',{json:{}}).then(()=>{const q=S.quotes.find(x=>x.id===id);S.quotes=S.quotes.filter(x=>x.id!==id);S.open.delete(id);draw();toast(`${q?q.supplier:'The quotation'}: deleted`)}).catch(err=>{toast(err.message);draw()});return}
+   call('/'+id+'/delete',{json:{}}).then(()=>{const q=S.quotes.find(x=>x.id===id);S.quotes=S.quotes.filter(x=>x.id!==id);S.open.delete(id);if(S.cur===id){S.page='';S.cur=''}draw();toast(`${q?q.supplier:'The quotation'}: deleted`)}).catch(err=>{toast(err.message);draw()});return}
   if(t.hasAttribute('data-lq-csv'))return csv();
   if(t.hasAttribute('data-lq-reload')){S.loaded=false;draw();return load()}
   // the form
@@ -710,14 +772,16 @@ function wire(host){if(host._lq)return;host._lq=true;
   if(t.dataset.lqRmline!=null){readForm();const i=+t.dataset.lqRmline;S.ed.d.lines.splice(i,1);if(!S.ed.d.lines.length)S.ed.d.lines.push(blankLine());S.ed.dirty=true;draw();
    const rs=host.querySelectorAll('.lq-lrow[data-i] [data-f=vehicle]');(rs[Math.min(i,rs.length-1)])?.focus();return}
   if(t.dataset.lqValid){readForm();const d=S.ed.d;d.validUntil=addMonths(d.validFrom||d.quoteDate||S.today,+t.dataset.lqValid);S.ed.dirty=true;draw();host.querySelector('.lq-form [name=validUntil]')?.focus();return}});
+ host.addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('tr[data-lq-open]');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openQuote(r.dataset.lqOpen)}});
  host.addEventListener('submit',e=>{if(!e.target.closest('.lq-form'))return;e.preventDefault();save()});
  host.addEventListener('input',e=>{const t=e.target;
-  if(t.matches('[data-lq-q]')){S.q=t.value;clearTimeout(qT);qT=setTimeout(draw,160);return}
+  if(t.matches('[data-lq-q]')){S.q=t.value;S.foldR.clear();clearTimeout(qT);qT=setTimeout(draw,160);return}
   if(t.dataset&&t.dataset.lqPlan&&t.tagName==='INPUT'&&t.type!=='date'){S.plan[t.dataset.lqPlan]=t.value;clearTimeout(qT);qT=setTimeout(draw,200);return}
   if(t.closest('.lq-form')){if(S.ed){S.ed.dirty=true;keep(t)}if(t.dataset.f==='rate'){const ok=!t.value.trim()||/^(RM|MYR)?\s*[\d,]*\.?\d*$/i.test(t.value.trim());t.classList.toggle('bad',!ok)}}});
  host.addEventListener('change',e=>{const t=e.target;
   if(t.matches('[data-lq-import]')){const f=t.files&&t.files[0];t.value='';if(f)importFile(f);return}
   if(t.matches('[data-lq-route]')){S.route=t.value;return draw()}
+  if(t.matches('[data-lq-showsel]')){S.show=t.value;try{localStorage.setItem('bm_lq_show',S.show)}catch(_){}return draw()}
   if(t.matches('[data-lq-trend]')){S.trend=t.value;return drawTrend()}
   if(t.dataset&&t.dataset.lqPlan&&(t.tagName==='SELECT'||t.type==='date')){S.plan[t.dataset.lqPlan]=t.value;return draw()}
   if(t.closest('.lq-form')&&S.ed){keep(t);S.ed.dirty=true}

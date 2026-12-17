@@ -54,7 +54,7 @@ TYPES = (
     ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
     ('SABAH_SURCHARGE', 'Sabah surcharge', r'\bSABAH\s+(?:PORT\s+)?SURCHARGE\b'),
     ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b|^\s*OCRS?\s*(?:SURCHARGES?|CHARGES?|FEES?)?\s*$'),   # 1C67: "OCR" alone
-    ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENGTH\b'),
+    ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENG(?:TH|HT)\b|\bLONG\s+LENG(?:TH|HT)\b'),
     ('OVERWEIGHT', 'Overweight surcharge', r'\bOVER\s*WEIGHT\b|\bHEAVY\s*LIFT\s+SURCHARGE\b'),
     # 1C64b: "INS charges for OOG", "OOG inspection / surveyor certificate": the inspection of the out-of-gauge cargo
     ('OOG_INSPECTION', 'OOG inspection / survey', r'\b(?:OOG|OUT\s+OF\s+GAUGE)\s+(?:INSPECTION|SURVEY\w*)\b|\bINSPECTION\b(?=.*\b(?:OOG|OUT\s+OF\s+GAUGE)\b)'),
@@ -83,7 +83,7 @@ TYPES = (
     ('CUSTOMS_CLEARANCE', 'Customs clearance / brokerage', r'\bCUSTOMS?\s+(?:CLEARANCE|BROKERAGE|FORMALIT\w*)\b|\bCLEARANCE\b'),
     ('IMPORT_DUTY', 'Import duty / tax', r'\bIMPORT\s+DUTY\b|\bDUT(?:Y|IES)\b'),
     ('VAT', 'VAT / GST / sales tax', r'\bVAT\b|\bGST\b|\bSST\b|\bSALES\s+TAX\b|^TAX$|\bTAX\s+CODE\b'),
-    ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\bINS\b'),
+    ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\bINS\b|\bPREMIUM\b'),
     ('FUMIGATION', 'Fumigation', r'\bFUMIGAT\w*\b'),
     ('SURVEY', 'Survey', r'\bSURVEY\w*\b'),
     ('DOCUMENTATION', 'Documentation', r'\bDOC(?:S|UMENT\w*)?\b'),
@@ -113,12 +113,12 @@ TYPES = (
     ('AIR_FREIGHT', 'Air freight', r'\bAIR\s*FREIGHT\b|\bAIR\s+CARGO\b'),
     ('OCEAN_FREIGHT', 'Ocean / sea freight',
      r'\b(?:OCEAN|SEA|DOMESTIC|COASTAL|BARGE|VESSEL|BASIC|MAIN|MARINE)\s+FREIGHT\b|\bSEAFREIGHT\b|\bTRANSPORT\w*\s*\(\s*SEA\s*\)'
-     r'|\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD|RATE))|\bDIRECT\s+LOADING(?:\s+TO\s+VESSEL)?\b|\bSHIPPING\s+CHARG\w*\b'
+     r'|(?<!ROAD )(?<!LAND )(?<!INLAND )(?<!AIR )\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD|RATE))|\bDIRECT\s+LOADING(?:\s+TO\s+VESSEL)?\b|\bSHIPPING\s+CHARG\w*\b'
      r'|\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b'),
     ('TRANSPORT', 'Land transport / haulage',
      r'\bTRANSPORT\w*\b|\bH(?:AU|UA)L(?:AGE|IER|ING)\b|\bTRUCK\w*\b|\bLORR(?:Y|IES)\b|\bTRAILERS?\b|\bLOW\s*-?\s*(?:LOADER|BED)S?\b'
      r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
-     r'|\bROAD\s+FREIGHT\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'
+     r'|\bROAD\s+FREIGHT\b|\bINLAND\s+FREIGHT\b|\bLINE\s*-?\s*HAUL\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'
      r'|\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b'),
     ('DISBURSEMENT', 'Disbursement', r'\bDISBURSEMENTS?\b'),
     ('CARGO_VALUE', 'Cargo value (not a fee)', r'^\s*CARGO\s+VALUE\s*$|\bVALUE\s+OF\s+(?:THE\s+)?(?:CARGO|GOODS)\b'),

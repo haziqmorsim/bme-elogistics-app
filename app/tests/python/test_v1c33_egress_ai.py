@@ -1,6 +1,7 @@
 """1C33: less Supabase egress (snapshots, session memory, no full reads per new process, page-sized scan downloads)
 and the AI reading of supplier quotations. Synthetic data only; database writes only in the TEST database."""
 import json, os, sys, time
+os.environ['BM_AI_ANSWER_CACHE'] = 'off'   # 1C85 (5): made-up AI answers are never kept between test runs
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'backend'), str(ROOT)]

@@ -176,6 +176,69 @@ def match_score(a,b):
 
 @functools.lru_cache(maxsize=60000)
 def _match_score(a,b):
+    # 1C85 (5): one map of fee names for the whole system (fee_map — the same as the price history, the quote aligner
+    # and Master List › Fee name mapping). What it knows decides first: two different fees never pair ("Surrender B/L"
+    # is the telex fee, not the B/L fee; "Haulage recovery" is a surcharge, not the haulage; LSS and LSF are two
+    # charges); two names of one fee always can ("Billing of landing fee" = "BL fee", "Delivery charges" = "Haulage",
+    # "Overlength" = "Over length surcharge"); a separately billed part of a fee ("B/L amendment") is only a candidate.
+    import fee_map
+    try:
+        ma,mb=fee_map.classify(a),fee_map.classify(b)
+        verdict=fee_map.same_fee(ma,mb) if ma.types and mb.types else None
+    except Exception:   # noqa: BLE001 — the fee words below still decide
+        ma=mb=verdict=None
+    base=_word_score(a,b)
+    if verdict=='' or (verdict=='same' and base==0 and _hard_conflict(a,b)):
+        return 0
+    wa,wb=set(canonical_fee(a).split()),set(canonical_fee(b).split())
+    for one,other in (('LIFT_ON','LIFT_OFF'),('LIFT_OFF','LIFT_ON')):
+        if one in wa and other not in wa and other in wb and one not in wb:
+            return 0               # lift on and lift off are two charges ("Lift on/off" may be either)
+    if verdict=='related' and ma.primary==mb.primary=='IMPORT_DUTY' and set(ma.types)==set(mb.types):
+        verdict='same'             # "Import duty" and "Duty": the word IMPORT is not another side of the charge
+    sa,sb=fee_names.standard(a),fee_names.standard(b)
+    ua,ub=bool(re.search(r'\bUNSTUFF|\bDEVANN',sa)),bool(re.search(r'\bUNSTUFF|\bDEVANN',sb))
+    fa_,fb_=bool(re.search(r'(?<!UN)STUFF|(?<!DE)VANNING',sa)),bool(re.search(r'(?<!UN)STUFF|(?<!DE)VANNING',sb))
+    if (fa_ and not ua and ub and not fb_) or (fb_ and not ub and ua and not fa_):
+        return 0                   # stuffing and unstuffing are two charges
+    if verdict=='same':
+        ca,cb=canonical_fee(a),canonical_fee(b)
+        if ca==cb:return max(base,1.0)
+        # only a name that is about the fee: a long text that merely holds the fee's word ("To supply labour and
+        # material to fabricate …") keeps the score of its words
+        if len(set(ma.words)-set(mb.words))>3 or len(set(mb.words)-set(ma.words))>3:return base
+        near=difflib.SequenceMatcher(None,sa,sb).ratio()
+        return round(max(base,.8+.15*near),3)
+    if verdict=='related':
+        if (set(ma.words)&fee_map._SUB)!=(set(mb.words)&fee_map._SUB):
+            return min(base,.65)   # "B/L amendment" against "B/L fee": shown, never paired by itself
+        if not (set(ma.types)<=set(mb.types) or set(mb.types)<=set(ma.types)):
+            return min(base,.65)   # two bundles that only share a part ("Lashing survey" / "cleaning + depot survey")
+    return base
+
+_SURCHARGE_KINDS={'OOG','OVERWEIGHT','OVERLENGTH','HAULAGE_RECOVERY','COST_RECOVERY','AGENCY_RECOVERY','EMERGENCY_SURCHARGE','LOW_SULPHUR',
+                  'LOW_SULPHUR_FUEL','LOW_SULPHUR_ANY','BAF','FAF','CAF','TAF','GRI','PEAK_SEASON','WAR_RISK','CONGESTION','ISPS',
+                  'IMBALANCE','SABAH_SURCHARGE','REMOTE_AREA','FREIGHT_RATE_SURCHARGE','RATE_RESTORATION','DG_SURCHARGE',
+                  'THC_RATE_INCREASE','CONTAINER_MAINTENANCE','CHANNEL_MAINTENANCE'}
+def _hard_conflict(a,b):
+    """What makes two names of one kind of fee two charges all the same: another container or vehicle, the other side
+    (origin / destination, import / export, FCL / LCL), DG, overtime, an all-in price, an increase, waiting or detention."""
+    ca,cb=canonical_fee(a),canonical_fee(b)
+    wa,wb=set(ca.split()),set(cb.split())
+    for pair in ({'ORIGIN','DESTINATION'},{'IMPORT','EXPORT'},{'FCL','LCL'}):
+        if wa & pair and wb & pair and wa & pair != wb & pair:return True
+    if (wa ^ wb) & {'DG','OVERTIME','BUNDLED','BASE','INCREASE','DETENTION','DEMURRAGE','WAITING','LIFT_ON','LIFT_OFF'}:return True
+    if 'SURCHARGE' in wa ^ wb:
+        # "THC surcharge" is not the THC; "OOG surcharge" is the OOG charge (a surcharge by its nature)
+        import fee_map
+        if fee_map.classify(a).primary not in _SURCHARGE_KINDS:return True
+    ea,eb=equipment_spec(a),equipment_spec(b)
+    if ea and eb and ea!=eb:return True
+    vehicles={'TRAILER','LOW_LOADER','PRIME_MOVER','VEH_LORRY'}
+    va,vb=wa&vehicles,wb&vehicles
+    return bool(va and vb and not va&vb)
+
+def _word_score(a,b):
     ca,cb=canonical_fee(a),canonical_fee(b)
     if not ca or not cb:return 0
     fa,fb=_fee_family(a),_fee_family(b)

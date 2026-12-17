@@ -67,14 +67,15 @@ check('the scenario\'s own fee for what the quotes give is unticked (barge, frei
       'function qsIsQuoteFee(f,kinds' in wb and 'const QS_NOT_FREIGHT=' in wb)
 
 # ── 4 · Analysis top to bottom ────────────────────────────────────────────────────────────────────────────────
-check('Analysis: a section\'s total under its fees', 'function secTotal(g,list,tk)' in ja and 'body+=secTotal(sec,list,tk)' in ja and 'Total · ${esc(g.name)}' in ja)
+check('Analysis: a section\'s total under its fees', 'function secTotal(g,list,tk)' in ja and 'body+=secTotal(sec,list,tk)' in ja and '<span class="ja-tl">Total</span>${esc(g.name)}' in ja)
 check('Analysis: the grand total is the last line (fees, discount, SST, fumigation & insurance above it)', '<tfoot>${foot}</tfoot>' in ja and "footRow('ja-foot-adj','Discount'" in ja
       and "footRow('ja-foot-adj','SST'" in ja and '+grandRow;' in ja and '</tr>${grandRow}</thead>' not in ja)
 # 1C85: kept in view it covered the lines above it — it is the last line and scrolls with the table
 check('Analysis: the grand total is the last line and does not cover the lines above it', 'html body .ja .ja-table tfoot tr.ja-grand>*{position:static;' in jacss and 'html body .ja .ja-table tfoot tr>*{position:static}' in jacss)
 
 # ── 5 · Quote records redone ─────────────────────────────────────────────────────────────────────────────────
-check('tiles that filter: all, valid, ending in 30 days, expired, withdrawn', 'class="qr-kpis"' in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr)
+# 1C85: the tiles became a Status filter beside the search (each with its count)
+check('a status filter: all, valid, ending in 30 days, expired, withdrawn', 'data-qstatus' in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr and '(${count(f)})</option>' in qr)
 check('the validity timeline: a bar per quote by route, today a line, month ticks', 'function ganttHtml(list)' in qr and 'qr-g-bar st-${k}' in qr and '--qr-now:${now}%' in qr
       and '.qr-app .qr-g-row .qr-g-track{position:relative' in qrcss)
 check('the timeline can be hidden (remembered)', "localStorage.setItem('bm.qr.gantt'" in qr)

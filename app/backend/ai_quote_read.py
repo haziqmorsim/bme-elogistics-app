@@ -14,6 +14,7 @@ import re
 import time
 
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
+READ_VERSION = '1C85-5'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -111,6 +112,12 @@ def read(blob, name=''):
     content = _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT}]
     body = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
+    # 1C85 (5): the same file read again costs nothing — a reading that added up is kept (ai_answer_cache)
+    import ai_answer_cache as AC
+    ck = AC.key('quote_lines', READ_VERSION, body['model'], PROMPT, name.rsplit('.', 1)[-1].lower(), blob)
+    kept = AC.get('quote_lines', ck)
+    if kept:
+        return {'reading': dict(kept, seconds=0.0, model=body['model'], cached=True)}
     started = time.time()
     res = ai_agent._send(body, started + TIME_LIMIT)
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
@@ -146,7 +153,18 @@ def read(blob, name=''):
     out['lines'] = lines
     out['seconds'] = round(time.time() - started, 1)
     out['model'] = ai_agent.model()
+    if _adds_up(out):
+        AC.put('quote_lines', ck, {k: v for k, v in out.items() if k not in ('seconds', 'model')})
     return {'reading': out}
+
+
+def _adds_up(out):
+    """The lines read (not the optional ones) come to the printed total before tax, or to the printed total."""
+    s = sum(l['amount'] for l in out.get('lines') or [] if not l.get('optional') and l.get('amount') is not None)
+    for t in (out.get('subtotal'), out.get('total')):
+        if t is not None and s > 0 and abs(s - t) <= max(1.0, abs(t) * 0.005):
+            return True
+    return False
 
 
 # ── 1C85: a supplier quotation read into a Quote record (Request › Quote Data › Quote records) ──────────────────────
@@ -233,9 +251,19 @@ def read_record(blob, name=''):
     content = _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT_RECORD}]
     body = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
+    # 1C85 (5): the same quotation scanned again costs nothing — the AI's reading that added up to the supplier's own
+    # total is kept (ai_answer_cache) and made into the record again with today's rules; one that did not is asked again
+    import ai_answer_cache as AC
+    ck = AC.key('quote', READ_VERSION, body['model'], PROMPT_RECORD, PROMPT_RECHECK, name.rsplit('.', 1)[-1].lower(), blob)
+    kept = AC.get('quote', ck)
+    if isinstance(kept, dict):
+        rec = reconcile(record_from(kept))
+        if rec.get('check', {}).get('ok'):
+            return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True}
     started = time.time()
     r, text = _ask(body, started + TIME_LIMIT)
     rec = reconcile(record_from(r))
+    raw = r
     rounds = 1
     if not rec.get('check', {}).get('ok') and time.time() - started < TIME_LIMIT * 0.55:
         why = rec.get('check', {}).get('why') or 'The fees do not add up to the printed total.'
@@ -246,9 +274,11 @@ def read_record(blob, name=''):
             rec2 = reconcile(record_from(r2))
             rounds = 2
             if rec2.get('check', {}).get('ok') or abs(rec2.get('check', {}).get('diff') or 1e9) < abs(rec.get('check', {}).get('diff') or 1e9):
-                rec = rec2
+                rec, raw = rec2, r2
         except Exception:   # noqa: BLE001 — the first reading is kept
             pass
+    if rec.get('check', {}).get('ok'):
+        AC.put('quote', ck, raw)
     return {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds}
 
 

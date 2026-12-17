@@ -40,9 +40,9 @@ check('… the unit sum a tight table hides is in the price\'s tooltip', 'title=
 check('… a price clicked: its details stand in for the three figures (the chart keeps its room); the caption makes room too',
       'function selMode(on){' in ja and 'html body .ja .ja-body.sel .ja-right .ja-kpis{display:none}' in css
       and 'html body .ja .ja-body.sel .ja-detail .ja-cap{display:none}' in css)
-check('… short windows (≤ 860 / 760 px tall) tighten the chips, the figures and the tables', '@media (min-width:1101px) and (max-height:860px){' in css
-      and '@media (min-width:1101px) and (max-height:760px){' in css)
-check('below 1100 px (a phone): one card under the other, the page scrolls', "@media (max-width:1100px){\n html body .ja{overflow-y:auto;display:block}" in css)
+check('… short windows (≤ 860 / 760 px tall) tighten the chips, the figures and the tables', '@media (min-width:861px) and (max-height:860px){' in css
+      and '@media (min-width:861px) and (max-height:760px){' in css)
+check('below 1100 px (a phone): one card under the other, the page scrolls', "@media (max-width:860px){\n html body .ja{overflow-y:auto;display:block}" in css)
 check('Per km\'s rows share the room too (the row height follows the chart)', 'html body .ja .ja-plot.bench[data-plot]{flex:1 1 auto;min-height:120px;height:auto!important;max-height:340px}' in css)
 
 # ── the details ──────────────────────────────────────────────────────────────────────────────────────────────────
