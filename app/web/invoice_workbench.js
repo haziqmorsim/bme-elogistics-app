@@ -44,11 +44,9 @@ function otherPagesNote(r){const o=(r&&r.otherPages)||[];if(!o.length)return '';
 function status(message,bad=false){$('iwStatus').textContent=message;$('iwStatus').classList.toggle('is-error',bad)}
 function allSaved(){return typeof RECORDS!=='undefined'&&Array.isArray(RECORDS)?RECORDS:[];}
 function alreadyThere(ref){return allSaved().filter(r=>String(r.invoiceRef||'').trim().toUpperCase()===String(ref||'').trim().toUpperCase())}
-/* 1C86: a trip already in the history (Excel land register) is held back — shown, not imported — unless someone presses Import anyway */
-function heldBack(f){return !!(f&&(f.alreadyInHistory||f.possiblyInHistory)&&!f.importAnyway)}
-function historyNote(f,i,j){if(!(f.alreadyInHistory||f.possiblyInHistory))return '';const same=!!f.alreadyInHistory;
- return `<div class="iw-warning iw-history${same?' is-same':''}"><b>${same?'Already in the history — not imported again':'This trip may already be in the history with another amount'}</b> · ${esc(f.alreadyInHistory||f.possiblyInHistory)}${f.importAnyway?' · <b>will be imported anyway</b>':''} <button type="button" class="iw-small" data-hist-anyway="${i}:${j}">${f.importAnyway?'Keep it out':'Import anyway'}</button></div>`}
-function totals(doc){const vals=doc.fees.filter(f=>f.netRM!==null&&f.netRM!=='');return {lines:doc.fees.length,priced:vals.length,net:vals.reduce((s,f)=>s+Number(f.netRM||0),0),approved:doc.fees.filter(f=>f.confirmed&&!heldBack(f)).length,held:doc.fees.filter(heldBack).length};}
+/* 1C86: the trip is also a row of the Excel land register — the invoice counts, that row is left out of Journey */
+function excelRowNote(f){if(!f||!f.excelRowId)return '';return `<div class="iw-warning iw-history${f.excelRowSame?' is-same':''}"><b>${f.excelRowSame?'Also in the Excel land register':'In the Excel land register with another amount'}</b> · ${esc(f.excelRowNote||'')} · Journey will count this invoice line, not that row.</div>`}
+function totals(doc){const vals=doc.fees.filter(f=>f.netRM!==null&&f.netRM!=='');return {lines:doc.fees.length,priced:vals.length,net:vals.reduce((s,f)=>s+Number(f.netRM||0),0),approved:doc.fees.filter(f=>f.confirmed).length};}
 // The visible Import Context is the editable header for the SELECTED invoice only.
 const CONTEXT_FIELDS={shipment:'iwShipment',supplier:'iwSupplier',invoiceRef:'iwInvoiceRef',origin:'iwOrigin',dest:'iwDest',invoiceDate:'iwInvoiceDate',serviceDate:'iwServiceDate',deliveryDate:'iwDeliveryDate',arrivalDate:'iwArrivalDate',container:'iwContainer',shipmentWeightKg:'iwShipmentWeightKg',shipmentVolumeM3:'iwShipmentVolumeM3',shipmentPackageCount:'iwShipmentPackageCount',basis:'iwBasis',invoiceTerms:'iwInvoiceTerms',invoiceTermType:'iwInvoiceTermType'};
 let selectedInvoice=0;
@@ -137,7 +135,7 @@ function confirmHeader(index){
  render();syncContext();
  status('Invoice '+doc.invoiceRef+' details confirmed. Now review and approve individual fee lines in Section 03.');
 }
-function lineMarkup(f,i,j){return `<article class="iw-fee" data-line="${i}:${j}"><div class="iw-fee-top"><span class="iw-fee-title">${f.tripDetails?'Trip':'Fee line'} ${esc(f.lineNumber||j+1)} · PDF page ${esc(f.page)}</span><div><button class="iw-small" type="button" data-preview="${esc(f.page)}">Open PDF page</button> <button class="iw-small" type="button" data-remove="${i}:${j}">Remove</button></div></div>${historyNote(f,i,j)}
+function lineMarkup(f,i,j){return `<article class="iw-fee" data-line="${i}:${j}"><div class="iw-fee-top"><span class="iw-fee-title">${f.tripDetails?'Trip':'Fee line'} ${esc(f.lineNumber||j+1)} · PDF page ${esc(f.page)}</span><div><button class="iw-small" type="button" data-preview="${esc(f.page)}">Open PDF page</button> <button class="iw-small" type="button" data-remove="${i}:${j}">Remove</button></div></div>${excelRowNote(f)}
  <div class="iw-fee-fields">${lineField('Editable OCR description','description',f.description,i,j,'wide')}${lineField('NET amount (RM)','netRM',f.netRM,i,j,'','number')}${lineField('Billed quantity','quantity',f.quantity??1,i,j,'','number')}${lineField('Billing unit / UOM','uom',f.uom||'UNIT',i,j)}
  <label class="iw-field"><span>Service Code / Segment</span><select data-line-field="${i}:${j}:code">${codeOptions(f.code)}</select></label>
  ${lineField('Project Number','shipment',f.shipment||'',i,j)}${lineField('Origin','origin',f.origin||'',i,j)}${lineField('Destination','dest',f.dest||'',i,j)}${lineField('Container','container',f.container||'',i,j)}${roadKmField(f,i,j,scan?.invoices?.[i]||{})}
@@ -146,7 +144,7 @@ function lineMarkup(f,i,j){return `<article class="iw-fee" data-line="${i}:${j}"
  ['DO No','deliveryOrderRefs'],['Lorry registration','vehicleRegistration'],
  ['Lorry tonnage','tonnage'],['Lorry length','lengthFt'],['Printed vehicle marker','vehicleMarker']
  ].map(([label,key])=>lineField(label,key,f[key]||'',i,j)).join(''):''}</div>
- <div class="iw-fee-tools"><button type="button" class="iw-small" data-resuggest="${i}:${j}">↻ Re-suggest Service Code</button><button type="button" class="iw-small iw-approve-btn ${f.confirmed?'is-approved':''}" data-approve="${i}:${j}" aria-pressed="${f.confirmed?'true':'false'}" ${!isHeaderConfirmed(scan.invoices[i])||heldBack(f)?'disabled':''}>${heldBack(f)?'Held back (in the history)':f.confirmed?'✓ Approved · Undo':'Review & approve fee'}</button></div>
+ <div class="iw-fee-tools"><button type="button" class="iw-small" data-resuggest="${i}:${j}">↻ Re-suggest Service Code</button><button type="button" class="iw-small iw-approve-btn ${f.confirmed?'is-approved':''}" data-approve="${i}:${j}" aria-pressed="${f.confirmed?'true':'false'}" ${!isHeaderConfirmed(scan.invoices[i])?'disabled':''}>${f.confirmed?'✓ Approved · Undo':'Review & approve fee'}</button></div>
  ${f.amountReviewSuggestion?.net&&f.netRM==null?`<div class="iw-warning"><b>Possible NET: RM ${esc(f.amountReviewSuggestion.net)}${f.amountReviewSuggestion.sst!=null?` · Tax: RM ${esc(f.amountReviewSuggestion.sst)}`:""}${f.amountReviewSuggestion.gross!=null?` · Gross: RM ${esc(f.amountReviewSuggestion.gross)}`:""}</b> · Independently read NET & Gross columns, but NOT verified. Open PDF page ${esc(f.page)}, check Quantity, Unit Price, NET, SST & Gross, then manually enter the correct NET. <b>Never auto-approved.</b></div>`:''}
  ${userWarnings(f).length?`<div class="iw-warning">${userWarnings(f).map(esc).join(' · ')}</div>`:''}
  <div class="iw-raw"><b>Original OCR text:</b> ${esc(f.rawText||'Manual entry')}<br><b>Classification:</b> ${esc(f.reason||'Requires verification')} ${f.code?' · '+esc(f.code):' · Not yet assigned'}</div>
@@ -198,12 +196,11 @@ function docMarkup(doc,i){const t=totals(doc);const existing=alreadyThere(doc.in
 
 function importReadiness(doc){
  if(!isHeaderConfirmed(doc))return {text:'Step 1 · Confirm Invoice Details before approving fee lines.',state:'pending'};
- const selected=doc.fees.filter(f=>f.confirmed&&!heldBack(f));const held=doc.fees.filter(heldBack).length;
+ const selected=doc.fees.filter(f=>f.confirmed);
  const errors=reviewRisk(doc);
- if(held&&held===doc.fees.length) return {text:'Nothing to import · every line of this invoice is already in the history.',state:'pending'};
- if(!selected.length) return {text:'Step 1 · Review fee descriptions, amounts and Service Codes, then tick approved lines.'+(held?` ${held} line(s) already in the history are held back.`:''),state:'pending'};
+ if(!selected.length) return {text:'Step 1 · Review fee descriptions, amounts and Service Codes, then tick approved lines.',state:'pending'};
  if(errors.length) return {text:'Action needed · '+errors.slice(0,3).join(' · '),state:'error'};
- return {text:'Ready · '+selected.length+' verified fee line(s) can now be imported to PostgreSQL.'+(held?` ${held} line(s) already in the history are left out.`:''),state:'ready'};
+ return {text:'Ready · '+selected.length+' verified fee line(s) can now be imported to PostgreSQL.',state:'ready'};
 }
 /* V1C·21: one line that says whether the amounts were proved by the invoice's own printed total. */
 /* V1C22: the invoice number / date notes from the scan (a split date reading, a number that does not line up with
@@ -257,8 +254,8 @@ function render(){if(!scan)return; $('iwExport').disabled=!scan.invoices?.length
  try{autoRoadKm(scan.invoices[selectedInvoice],selectedInvoice);}catch(_){}}
 function findLine(str){const [i,j]=str.split(':').map(Number);return scan?.invoices?.[i]?.fees?.[j]}
 function newLine(page){return {lineNumber:1,page,quantity:1,uom:'UNIT',description:'',rawText:'',code:'',stage:'',service:'',netRM:null,sstRM:null,grossRM:null,serviceDate:'',deliveryDate:'',arrivalDate:'',shipment:'',origin:'',dest:'',container:'',warnings:['Manual entry, verify PDF source'],reason:'Manually entered',confirmed:false}}
-function reviewRisk(doc){const errors=[];if((scan?.pageErrors||[]).length)errors.push('One or more selected PDF pages failed OCR. Rescan failed pages or use a complete source PDF before importing.');if(doc.documentType==='CREDIT_NOTE'||/CN$/i.test(String(doc.invoiceRef||'')))errors.push('Credit Note: use Finance-approved adjustment workflow; do not import as positive cost');if(doc.documentType==='MULTI_SUPPLIER_COMPARISON')errors.push('Multi-supplier comparison is not one invoice; use Quotation Workspace');if(!isHeaderConfirmed(doc))errors.push('Invoice header must be confirmed first');const chosen=doc.fees.filter(f=>f.confirmed&&!heldBack(f));const total=totals(doc);if(!doc.invoiceRef.trim())errors.push('Invoice number is required');if(!doc.supplier.trim())errors.push('Supplier is required');if(!chosen.length)errors.push('Approve at least one fee');
- if(!doc.allowExisting&&chosen.length!==doc.fees.filter(f=>!heldBack(f)).length)errors.push('Approve every detected fee or remove false candidates before importing a new invoice');if(!chosen.length)errors.push('Nothing to import: every line is already in the history');for(const k of ['invoiceDate','serviceDate','deliveryDate','arrivalDate'])if(doc[k]&&dateISO(doc[k])===null)errors.push(`Invalid invoice ${k}`);if(doc.invoiceTerms && !['Payment','Delivery','Other'].includes(doc.invoiceTermType))errors.push('Confirm invoice term type');
+function reviewRisk(doc){const errors=[];if((scan?.pageErrors||[]).length)errors.push('One or more selected PDF pages failed OCR. Rescan failed pages or use a complete source PDF before importing.');if(doc.documentType==='CREDIT_NOTE'||/CN$/i.test(String(doc.invoiceRef||'')))errors.push('Credit Note: use Finance-approved adjustment workflow; do not import as positive cost');if(doc.documentType==='MULTI_SUPPLIER_COMPARISON')errors.push('Multi-supplier comparison is not one invoice; use Quotation Workspace');if(!isHeaderConfirmed(doc))errors.push('Invoice header must be confirmed first');const chosen=doc.fees.filter(f=>f.confirmed);const total=totals(doc);if(!doc.invoiceRef.trim())errors.push('Invoice number is required');if(!doc.supplier.trim())errors.push('Supplier is required');if(!chosen.length)errors.push('Approve at least one fee');
+ if(!doc.allowExisting&&chosen.length!==doc.fees.length)errors.push('Approve every detected fee or remove false candidates before importing a new invoice');for(const k of ['invoiceDate','serviceDate','deliveryDate','arrivalDate'])if(doc[k]&&dateISO(doc[k])===null)errors.push(`Invalid invoice ${k}`);if(doc.invoiceTerms && !['Payment','Delivery','Other'].includes(doc.invoiceTermType))errors.push('Confirm invoice term type');
  for(const f of chosen){if(/\b(?:ON|FOR|FROM|TO|EX|AT|BY|WITH|VIA|PER|OF|AND)\s*$/i.test(String(f.description||'').trim()))errors.push('Incomplete fee description (ends mid-phrase): check the next line of the source PDF');if(!f.description.trim())errors.push('Fee description required');if(!serviceMap[f.code])errors.push('Service Code is required');if(f.netRM==null||!Number.isFinite(Number(f.netRM))||Number(f.netRM)<0)errors.push('Verified NET amount required');if(!(Number(f.quantity)>0)||!String(f.uom||'').trim())errors.push('Valid billing quantity and UOM required');for(const k of ['shipment','origin','dest'])if(!String(f[k]||doc[k]||'').trim())errors.push(`${k} required for each fee`);for(const k of ['serviceDate','deliveryDate','arrivalDate'])if(f[k]&&dateISO(f[k])===null)errors.push(`Invalid ${k}`)}
  if(alreadyThere(doc.invoiceRef).length&&!doc.allowExisting)errors.push('Invoice reference already exists');
  if(total.priced===total.lines&&doc.summary?.netRM!=null&&Math.abs(total.net-doc.summary.netRM)>.03)errors.push('Invoice NET discrepancy not acknowledged');
@@ -268,13 +265,13 @@ async function importInvoice(i){
  const doc=scan?.invoices?.[i];if(!doc)return;
  const errors=reviewRisk(doc);
  if(errors.length){status('Import blocked: '+errors.join(' · '),true);return;}
- const approved=doc.fees.filter(f=>f.confirmed&&!heldBack(f));const held=doc.fees.filter(heldBack);
- if(!confirm(`Import ${approved.length} reviewed fee line(s) from invoice ${doc.invoiceRef} into PostgreSQL?${held.length?` ${held.length} line(s) already in the history are left out.`:''} You can then open Journey, Data Table or Manage Fees.`))return;
+ const approved=doc.fees.filter(f=>f.confirmed);
+ if(!confirm(`Import ${approved.length} reviewed fee line(s) from invoice ${doc.invoiceRef} into PostgreSQL? You can then open Journey, Data Table or Manage Fees.`))return;
  isImporting=true;
  const button=root.querySelector(`[data-import="${i}"]`);
  if(button){button.disabled=true;button.textContent='Saving approved fees…';}
  try{
-  const resp=await fetch('/api/invoice/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceFile:(scan?.pdfScanToken&&scan?.sourceFile)||sourceFile?.name||'manual-text',pdfScanToken:scan?.pdfScanToken||'',invoice:{...doc,headerConfirmed:isHeaderConfirmed(doc),headerConfirmation:headerSnapshot(doc)},lines:approved,historyHeld:held.map(f=>doc.fees.indexOf(f)),allowExistingInvoice:!!doc.allowExisting,acceptMismatch:!!doc.acceptMismatch})});
+  const resp=await fetch('/api/invoice/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sourceFile:(scan?.pdfScanToken&&scan?.sourceFile)||sourceFile?.name||'manual-text',pdfScanToken:scan?.pdfScanToken||'',invoice:{...doc,headerConfirmed:isHeaderConfirmed(doc),headerConfirmation:headerSnapshot(doc)},lines:approved,allowExistingInvoice:!!doc.allowExisting,acceptMismatch:!!doc.acceptMismatch})});
   const payload=await resp.json();if(!resp.ok)throw Error(payload.error||'Import rejected');
   importedThisSession+=payload.imported||0;
   lastImport={imported:payload.imported||0,invoiceRef:payload.invoiceRef||doc.invoiceRef,ids:payload.ids||[]};
@@ -456,7 +453,6 @@ root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b
  if(b.dataset.preview){if(!sourceURL){status('PDF preview is only available for a PDF uploaded in this session.',true);return;}window.open(sourceURL+'#page='+encodeURIComponent(b.dataset.preview),'_blank','noopener,noreferrer');return;}
  if(b.dataset.add!==undefined){const d=scan.invoices[Number(b.dataset.add)];const f=newLine(d.pages?.[0]||1);f.lineNumber=d.fees.length+1;d.fees.push(f);fillBlankFeeContext(d);render();return;}
  if(b.dataset.remove){const [i,j]=b.dataset.remove.split(':').map(Number);scan.invoices[i].fees.splice(j,1);render();return;}
-if(b.dataset.histAnyway){const f=findLine(b.dataset.histAnyway);if(f){f.importAnyway=!f.importAnyway;if(heldBack(f))f.confirmed=false;render();}return;}
  if(b.dataset.resuggest){const f=findLine(b.dataset.resuggest);const text=f.description.toUpperCase();let code='';if(/\b(?:B\/?L|BILL OF LADING)\b/.test(text))code=/IMPORT|DESTINATION|ARRIVAL/.test(text)?'06A':'04A';else if(/FUMIGAT/.test(text))code='03C';else if(/\bTHC\b|TERMINAL HANDLING/.test(text))code=/IMPORT|DESTINATION|ARRIVAL/.test(text)?'06B':'04B';else if(/OCEAN FREIGHT|SEA FREIGHT/.test(text))code='05A';else if(/STORAGE/.test(text))code='03A';else if(/LOW LOADER|HAULAGE|TRANSPORT/.test(text))code='02G';else if(/FORWARDING|CUSTOMS/.test(text))code='04C';else if(/STUFFING/.test(text))code='03B';f.code=code;f.stage=code.slice(0,2);f.service=serviceMap[code]||'';f.reason=code?'Re-suggested after manual OCR correction':'No reliable match; choose manually';f.warnings=code==='04B'||code==='03B'?['Confirm actual location of service before approval']:code?[]:['Unknown description, manual classification required'];f.confirmed=false;render();return;}
  if(b.dataset.reconcile!==undefined){const doc=scan.invoices[Number(b.dataset.reconcile)];try{
    const r=await fetch('/api/invoice/reconcile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice:{...doc,headerConfirmed:isHeaderConfirmed(doc)},lines:doc.fees.filter(f=>f.confirmed)})});

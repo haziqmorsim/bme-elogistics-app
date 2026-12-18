@@ -57,32 +57,6 @@ def scan_text(payload):
     invoice_quality(doc)
     return {'pageCount':1,'pagesScanned':[1],'invoices':[doc],'pageErrors':[], 'notice':'Review every field. No data imported.'}
 
-def _history_held(indexes, scan_lines, doc):
-    """1C86: the scanned lines the reviewer left out because the trip is already in the Excel land register.
-    Each one is looked up in the register again; a line that is not there makes the import fail."""
-    if not indexes:
-        return []
-    if not isinstance(indexes, list) or len(indexes) > len(scan_lines):
-        raise ValueError('Invalid list of lines held back as already in the history')
-    import trip_history, land_analysis
-    rows = land_analysis.records_for_assistant(Path(__file__).resolve().parent.parent)
-    supplier = doc.get('supplierShort') or doc.get('supplier') or ''
-    held, used = [], set()
-    for k in indexes:
-        if not isinstance(k, int) or k < 0 or k >= len(scan_lines) or not isinstance(scan_lines[k], dict):
-            raise ValueError('Invalid line held back as already in the history')
-        f = scan_lines[k]
-        if f.get('tripExtra') and f.get('alreadyInHistory'):
-            held.append(f)       # a charge of a held trip, counted in the same register row
-            continue
-        kind, row, _ = trip_history.match(f, supplier, doc.get('invoiceRef'), rows, used)
-        if kind not in ('same', 'differs'):
-            raise ValueError('Line %s was held back as already in the history, but the Excel land register has no such trip — import it or remove it.' % (f.get('lineNumber') or k + 1))
-        used.add(row.get('row_key') or id(row))
-        held.append(f)
-    return held
-
-
 def validate_and_import(db_path, baseline_path, request):
     if not isinstance(request,dict): raise ValueError('Invalid import payload')
     doc=request.get('invoice');lines=request.get('lines');src=re.sub(r'\s*\(\d+\)(?=\.pdf$)','',clean(request.get('sourceFile'),180),flags=re.I)
@@ -186,16 +160,18 @@ def validate_and_import(db_path, baseline_path, request):
             except (TypeError,ValueError):raise ValueError(f'Fee {j}: road km must be a number') from None
             if not (math.isfinite(road_km) and 0<road_km<=6000):raise ValueError(f'Fee {j}: road km must be between 0 and 6000')
             road_km=round(road_km,1)
-        normalized.append({'roadKm':road_km,'roadKmSource':clean(line.get('distanceSource'),120) if road_km else '','description':desc,'code':code,'net':net,'quantity':quantity,'uom':clean(line.get('uom') or 'UNIT',32),'shipment':shipment,'legacyShipment':legacy_shipment,'origin':origin,'dest':dest,'container':clean(line.get('container') or ('' if trip else doc.get('container')),80),'dates':ld,'page':pg,'lineNumber':int(line.get('lineNumber') or j),'rawText':clean(line.get('rawText'),950),'reason':clean(line.get('reason'),300),
+        # 1C86: the Excel land register row of the same trip — Journey counts this invoice line instead of that row
+        try:replaces=int(line.get('excelRowId')) if line.get('excelRowId') not in (None,'') else None
+        except (TypeError,ValueError):replaces=None
+        if replaces is not None and not (10_000_000<=replaces<10_000_000+16**11):replaces=None
+        normalized.append({'replacesExcelId':replaces,'replacesExcelNote':clean(line.get('excelRowNote'),300) if replaces else '','roadKm':road_km,'roadKmSource':clean(line.get('distanceSource'),120) if road_km else '','description':desc,'code':code,'net':net,'quantity':quantity,'uom':clean(line.get('uom') or 'UNIT',32),'shipment':shipment,'legacyShipment':legacy_shipment,'origin':origin,'dest':dest,'container':clean(line.get('container') or ('' if trip else doc.get('container')),80),'dates':ld,'page':pg,'lineNumber':int(line.get('lineNumber') or j),'rawText':clean(line.get('rawText'),950),'reason':clean(line.get('reason'),300),
                            'trip': {field:clean(line.get(field),80 if field!='deliveryOrderRefs' else 160)
                                     for field in ('tonnage','lengthFt','deliveryOrderRefs','vehicleRegistration','vehicleMarker')} if trip else {}})
     scan_lines=doc.get('fees',[])
     if not isinstance(scan_lines,list): raise ValueError('Invalid invoice review snapshot')
     # New invoice imports must not silently omit scanned fee candidates.
     # For an existing invoice, advanced missing-fee imports can intentionally be partial.
-    # 1C86: lines held back because the trip is already in the Excel land register — checked again here, never trusted blind
-    held=_history_held(request.get('historyHeld'),scan_lines,doc)
-    if not request.get('allowExistingInvoice') and len(lines)+len(held)!=len(scan_lines):
+    if not request.get('allowExistingInvoice') and len(lines)!=len(scan_lines):
         raise ValueError('Some detected invoice fee rows are not approved. Review or remove incorrect candidates before importing a new invoice.')
     printed=doc.get('summary',{}).get('netRM') if isinstance(doc.get('summary'),dict) else None
     complete=bool(scan_lines) and all(isinstance(x,dict) and x.get('netRM') not in (None,'') for x in scan_lines)
@@ -205,7 +181,7 @@ def validate_and_import(db_path, baseline_path, request):
             raise ValueError('Invoice line NET sum differs from printed NET. Check PDF or explicitly acknowledge discrepancy')
     # Reconcile the actual APPROVED lines, not merely the old OCR candidates.
     # An operator may correct OCR prices; the source snapshot then differs.
-    approved_total=round(sum(r['net'] for r in normalized)+sum(float(x.get('netRM') or 0) for x in held),2)
+    approved_total=round(sum(r['net'] for r in normalized),2)
     approved_discrepancy=(round(approved_total-float(printed),2) if printed is not None else None)
     if printed is not None and approved_discrepancy is not None and abs(approved_discrepancy)>.03 and request.get('acceptMismatch') is not True:
         raise ValueError(f'APPROVED fee NET RM{approved_total:.2f} differs from printed invoice NET RM{float(printed):.2f}; review the original PDF or explicitly acknowledge the mismatch.')
@@ -259,6 +235,8 @@ def validate_and_import(db_path, baseline_path, request):
             import_key=hashlib.sha256(rawkey.encode()).hexdigest()
             if any(x.get('importKey')==import_key for x in existing): raise ValueError('This exact fee import key already exists in PostgreSQL')
             record={'id':next_id,'stage':rec['code'][:2],'code':rec['code'],'service':allowed[rec['code']], 'shipment':rec['shipment'],'projectNo':'MP0815' if rec['shipment'].startswith('MP0815-') else rec['shipment'],'legacyShipment':rec.get('legacyShipment',''),'supplier':clean(doc.get('supplierShort'),100) or supplier,'supplierFull':supplier,'origin':rec['origin'],'dest':rec['dest'],'container':rec['container'],'weightKg':None,'basis':basis,'description':rec['description'],'displayDescription':rec['description'],'source':f'Reviewed invoice / {src} / page {pg}','sourceFrom':rec['origin'],'sourceTo':rec['dest'],'originalStage':'Invoice Intelligence · Human verified','status':'CHECK SOURCE','notes':[rec['reason'],f'Original OCR: {rec["rawText"]}', 'NET amount manually verified; tax retained only at invoice level unless itemized'], 'netRM':rec['net'],'sstRM':None,'grossRM':None,'invoiceDate':dates['invoiceDate'], 'serviceDate':rec['dates']['serviceDate'], 'deliveryDate':rec['dates']['deliveryDate'], 'arrivalDate':rec['dates']['arrivalDate'], 'quoteDate':'', 'rawDate':'', 'uom':rec['uom'],'quantity':rec['quantity'],'unitPriceRM':round(rec['net']/rec['quantity'],4),'amountQuality':'OCR_HUMAN_APPROVED','importKey':import_key,'invoiceRef':ref,'dateProvenance':'User reviewed original invoice', 'sourceDocument':src,'sourcePages':str(pg),'invoiceTerms':term,'invoiceTermType':term_type,'invoiceTermEvidence':clean(doc.get('invoiceTermEvidence'),200),'shipmentAnchors':dict(confirmed_measurements),'invoiceReconciliation':{'approvedNetRM':approved_total,'printedNetRM':printed,'differenceRM':approved_discrepancy,'explicitMismatchAccepted':bool(request.get('acceptMismatch')) if approved_discrepancy is not None and abs(approved_discrepancy)>.03 else False},'auditStatus':'OCR_REVIEWED_TOTAL_MISMATCH' if approved_discrepancy is not None and abs(approved_discrepancy)>.03 else 'OCR_REVIEWED_NOT_INDEPENDENTLY_CERTIFIED','auditNote':f'Human-confirmed import. Printed invoice NET/SST/GROSS: {doc.get("summary")}. PDF binary not stored; keep the original file.'}
+            if rec.get('replacesExcelId'):
+                record['replacesExcelId']=rec['replacesExcelId']; record['replacesExcelNote']=rec.get('replacesExcelNote','')
             if rec['trip']:
                 record.update(rec['trip'])
                 record['routeText'] = rec['origin'] + ' → ' + rec['dest']

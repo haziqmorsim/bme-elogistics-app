@@ -153,15 +153,15 @@ check('two pages each adding up to their own printed total stay two invoices', I
 wb = (APP / 'web' / 'invoice_workbench.js').read_text(encoding='utf-8')
 check('Invoice Intelligence: the status line names the pages that are not invoices', 'function otherPagesNote(r)' in wb and '${otherPagesNote(scan)}' in wb)
 
-# ── 8 · a trip already in the history is not counted again ───────────────────────────────────────────────────────
+# ── 8 · a lorry trip counts once, from its invoice ───────────────────────────────────────────────────────────────
 import trip_history as TH  # noqa: E402
-REG = [{'row_key': 'r1', 'supplier': 'Example Haulage', 'project_no': 'PB1234', 'origin': 'PORT EXAMPLE', 'destination': 'EXAMPLE SITE, PAHANG',
+REG = [{'row_key': 'r1', 'source_sheet': 'Analysis', 'supplier': 'Example Haulage', 'project_no': 'PB1234', 'origin': 'PORT EXAMPLE', 'destination': 'EXAMPLE SITE, PAHANG',
         'delivery_date': '2026-11-04', 'invoice_rm': 1750.0, 'total_rm': 1855.0, 'invoice_no': '', 'do_no': ''},
-       {'row_key': 'r2', 'supplier': 'Example Haulage', 'project_no': 'PB1234', 'origin': 'EXAMPLE SITE, PAHANG', 'destination': 'SUBANG JAYA',
+       {'row_key': 'r2', 'source_sheet': 'Analysis', 'supplier': 'Example Haulage', 'project_no': 'PB1234', 'origin': 'EXAMPLE SITE, PAHANG', 'destination': 'SUBANG JAYA',
         'delivery_date': '2026-11-13', 'invoice_rm': 1200.0, 'invoice_no': '', 'do_no': ''},
-       {'row_key': 'r3', 'supplier': 'Example Haulage', 'project_no': 'PB1234', 'origin': 'EXAMPLE TOWN', 'destination': 'EXAMPLE SITE',
+       {'row_key': 'r3', 'source_sheet': 'Analysis', 'supplier': 'Example Haulage', 'project_no': 'PB1234', 'origin': 'EXAMPLE TOWN', 'destination': 'EXAMPLE SITE',
         'delivery_date': '2026-10-22', 'invoice_rm': 1900.0, 'invoice_no': 'EH-10075', 'do_no': ''},
-       {'row_key': 'r4', 'supplier': 'Other Lorry Co', 'project_no': 'PB1234', 'origin': 'SUBANG', 'destination': 'EXAMPLE PORT',
+       {'row_key': 'r4', 'source_sheet': 'Analysis', 'supplier': 'Other Lorry Co', 'project_no': 'PB1234', 'origin': 'SUBANG', 'destination': 'EXAMPLE PORT',
         'delivery_date': '2026-11-07', 'invoice_rm': 720.0, 'invoice_no': '', 'do_no': 'A 90002'}]
 scan = {'invoices': [{'supplierShort': 'EXAMPLE HAULAGE', 'invoiceRef': 'EH-12101', 'fees': [
     dict(trip('Example Port', 'Example Site'), netRM=1750.0, serviceDate='05/11/2026'),
@@ -172,34 +172,32 @@ scan = {'invoices': [{'supplierShort': 'EXAMPLE HAULAGE', 'invoiceRef': 'EH-1210
     dict(trip('Subang', 'Example Town'), netRM=500.0, serviceDate='08/11/2026', deliveryOrderRefs='RETURN NOTE')]}]}
 TH.mark_scan(scan, REG)
 fs = scan['invoices'][0]['fees']
-check('the same trip (same haulier, amount, route, date ±3 days) is already in the history', bool(fs[0].get('alreadyInHistory')) and 'PB1234' in fs[0]['alreadyInHistory'])
-check('its pickup charge is new (the register row does not include it)', not fs[1].get('alreadyInHistory') and not fs[1].get('possiblyInHistory'))
-check('the same trip with another amount is held for a decision, not counted twice', bool(fs[2].get('possiblyInHistory')) and 'RM 1200.00' in fs[2]['possiblyInHistory'] and not fs[2].get('alreadyInHistory'))
-check('a trip the register has under another invoice number is held (billed twice?)', bool(fs[3].get('possiblyInHistory')) and 'EH-10075' in fs[3]['possiblyInHistory'])
-check('another haulier\'s trip is not this one', not fs[4].get('alreadyInHistory') and not fs[4].get('possiblyInHistory'))
-check('"RETURN NOTE" in the DO box is never matched as a DO number', TH.dos('RETURN NOTE') == set() and TH.dos('A 90001, DO0000/024') == {'A90001', 'DO0000024'} and not fs[5].get('possiblyInHistory'))
-check('a register row is used once only', (lambda s: (TH.mark_scan(s, REG[:1]), [bool(f.get('alreadyInHistory')) for f in s['invoices'][0]['fees']])[1])(
+check('the register row of the same trip is linked to the invoice line', fs[0].get('excelRowId') == TH.excel_id(REG[0]) and fs[0].get('excelRowSame') and 'PB1234' in fs[0]['excelRowNote'])
+check('a charge under a trip is never linked (the register row is the trip)', not fs[1].get('excelRowId'))
+check('the same trip with another amount: linked — the invoice amount is the one that counts', fs[2].get('excelRowId') == TH.excel_id(REG[1]) and not fs[2].get('excelRowSame') and 'RM 1200.00' in fs[2]['excelRowNote'])
+check('a register row kept under another invoice number is never replaced', not fs[3].get('excelRowId'))
+check('another haulier\'s trip is not this one; "RETURN NOTE" is not a DO number', not fs[4].get('excelRowId') and not fs[5].get('excelRowId') and TH.dos('RETURN NOTE') == set()
+      and TH.dos('A 90001, DO0000/024') == {'A90001', 'DO0000024'})
+check('nothing is held back: every invoice line is imported', not any(f.get('alreadyInHistory') or f.get('possiblyInHistory') for f in fs))
+check('a register row is linked once only', (lambda s: (TH.mark_scan(s, REG[:1]), [bool(f.get('excelRowId')) for f in s['invoices'][0]['fees']])[1])(
       {'invoices': [{'supplierShort': 'EXAMPLE HAULAGE', 'invoiceRef': 'X', 'fees': [dict(trip('Example Port', 'Example Site'), netRM=1750.0, serviceDate='05/11/2026'),
                                                                                      dict(trip('Example Port', 'Example Site'), netRM=1750.0, serviceDate='05/11/2026')]}]}) == [True, False])
-recs = [{'id': 1, 'isExcelSource': True, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX0012', 'netRM': 2000.0, 'sourcePages': 'Analysis · Row 9'},
-        {'id': 2, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX-0012', 'netRM': 2000.0},
-        {'id': 3, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX-0012', 'netRM': 2000.0},
-        {'id': 4, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX-0012', 'netRM': 1130.0}]
-check('Journey: an invoice fee that is a register row is set aside once; the register row counts it', TH.count_once(recs) == 1 and recs[1].get('excludeOperationalCost')
-      and 'Row 9' in recs[1]['countedInHistory'] and not recs[2].get('excludeOperationalCost') and not recs[3].get('excludeOperationalCost') and not recs[0].get('excludeOperationalCost'))
+recs = [{'id': 10000001, 'isExcelSource': True, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX0012', 'netRM': 2000.0, 'shipment': 'PB1234', 'sourcePages': 'Analysis · Row 9'},
+        {'id': 10000002, 'isExcelSource': True, 'supplier': 'EXAMPLE', 'invoiceRef': '', 'netRM': 1200.0, 'shipment': 'PB1234', 'sourcePages': 'Analysis · Row 10'},
+        {'id': 10000003, 'isExcelSource': True, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX0099', 'netRM': 500.0, 'shipment': 'PB1234'},
+        {'id': 2, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX-0012', 'netRM': 2000.0, 'shipment': 'A 90001'},
+        {'id': 3, 'supplier': 'EXAMPLE', 'invoiceRef': 'EH-1', 'netRM': 1000.0, 'shipment': 'PB1234', 'replacesExcelId': 10000002},
+        {'id': 4, 'supplier': 'EXAMPLE', 'invoiceRef': 'EX-0012', 'netRM': 1130.0, 'shipment': 'PB1234'}]
+out = TH.count_once(recs)
+check('Journey: the Excel rows an invoice replaces are left out; the invoice lines stay', sorted(x['id'] for x in out) == [10000001, 10000002] and [r['id'] for r in recs] == [10000003, 2, 3, 4])
+check('the invoice amount counts (RM 1,000, not the register\'s RM 1,200)', next(r for r in recs if r['id'] == 3)['netRM'] == 1000.0 and 'RM 1200.00' in next(r for r in recs if r['id'] == 3)['countedInHistory'])
+check('an invoice line whose "project" is a DO number takes the register row\'s project', next(r for r in recs if r['id'] == 2)['shipment'] == 'PB1234' and next(r for r in recs if r['id'] == 2)['projectFromExcel'] == 'A 90001')
 idx = (APP / 'web' / 'index.html').read_text(encoding='utf-8')
-check('Journey page: the same count-once rule (twin of the server)', 'function bmCountOnce()' in idx and 'bmCountOnce();' in idx and 'r.countedInHistory' in idx)
-check('Invoice Intelligence: held lines are shown, not imported unless "Import anyway"', 'function heldBack(f)' in wb and 'data-hist-anyway' in wb and 'historyHeld:held.map' in wb)
+check('Journey page: the same count-once rule (twin of the server)', 'function bmCountOnce()' in idx and 'bmCountOnce();' in idx and 'r.countedInHistory' in idx and 'r.replacesExcelId' in idx)
+check('Invoice Intelligence: the review says which Excel row the line replaces', 'function excelRowNote(f)' in wb and '${excelRowNote(f)}' in wb)
 api = (APP / 'backend' / 'invoice_api.py').read_text(encoding='utf-8')
-check('the import checks every held line against the register again', 'def _history_held(' in api and "kind not in ('same', 'differs')" in api)
+check('the import keeps the link to the Excel row', "record['replacesExcelId']=rec['replacesExcelId']" in api and "line.get('excelRowId')" in api)
 check('the lorry stage codes 02A / 02C / 02E can be imported', 'fee_codes.LAND_NAMES.items()' in api)
-ctl = (APP / 'backend' / 'p1_controls.py').read_text(encoding='utf-8')
-check('reconciliation counts held lines toward the printed total', "held_idx=req.get('historyHeld')" in ctl)
-import p1_controls  # noqa: E402
-doc = {'headerConfirmed': True, 'summary': {'netRM': 300.0, 'sstRM': 18.0, 'grossRM': 318.0}, 'fees': [{'netRM': 100.0, 'alreadyInHistory': 'Excel row'}, {'netRM': 200.0}]}
-check('reconciliation: approved + held = printed passes; a held line not marked fails',
-      p1_controls.reconcile({'invoice': doc, 'lines': [{'netRM': 200.0, 'confirmed': True}], 'historyHeld': [0]})['ok']
-      and not p1_controls.reconcile({'invoice': doc, 'lines': [{'netRM': 100.0, 'confirmed': True}], 'historyHeld': [1]})['ok'])
 import re  # noqa: E402
 for f in ('backend/load2go_rows.py', 'web/invoice_workbench.js', 'backend/nhs_trip_rows.py', 'backend/trip_history.py'):
     check(f + ': English only', not re.search(r'[\u3400-\u9fff]', (APP / f).read_text(encoding='utf-8')))

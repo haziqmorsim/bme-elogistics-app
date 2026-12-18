@@ -1,14 +1,14 @@
-"""1C86 · a lorry trip already in the history is not counted again.
+"""1C86 · a lorry trip is counted once, from its invoice.
 
-The Excel land register (Land to Land) already holds most lorry trips, often before the haulier's invoice arrives.
-Journey adds the register rows and the invoice fees together, so a trip in both was counted twice.
+The Excel land register (Land to Land) already holds most lorry trips, often before the haulier's invoice arrives, and
+Journey added the register rows and the invoice fees together — a trip in both was counted twice. The invoice is what
+was actually billed, so it is the one that counts:
 
-* Invoice Intelligence: every trip line of a scanned invoice is looked up in the register. A line that is already
-  there (same haulier, same amount, same invoice number — or the same date ±3 days with the same route or DO) is
-  marked `alreadyInHistory` and is not imported. A line whose trip is there with a different amount is marked
-  `possiblyInHistory` and is held back until someone decides.
-* Journey: an invoice fee that is the same trip as a register row (same haulier, same invoice number, same amount)
-  is shown but not added to the totals — the register row counts it once.
+* Invoice Intelligence finds the register row of each trip line (same haulier; same invoice number and amount, or the
+  date ±3 days with the same route or DO; or the same trip with another amount) and links the line to it.
+* Journey leaves out a register row that an invoice line replaces, and — for invoices imported before this link —
+  a register row with the same haulier, invoice number and amount as an invoice line. The invoice line takes the
+  register row's project when its own "project" is not one (a DO number was saved there by older imports).
 """
 import re
 from datetime import date
@@ -89,7 +89,8 @@ def _row_ends(row):
 
 
 def match(fee, supplier, invoice_ref, rows, used=None):
-    """(kind, row, why) for a fee line: kind 'same' (already in the register), 'differs' (that trip, another amount) or ''."""
+    """(kind, row, why): 'same' (the register row of this trip), 'differs' (that trip with another amount) or ''.
+    A row the register keeps under another invoice number is never this line."""
     used = used if used is not None else set()
     net = money(fee.get('netRM'))
     when = iso(fee.get('serviceDate'))
@@ -115,10 +116,9 @@ def match(fee, supplier, invoice_ref, rows, used=None):
             return 'same', row, why
         # the same trip (route and date within a week, or its DO) with another amount: held for a person to decide
         close = when is not None and rdate is not None and abs((when - rdate).days) <= 7
-        if best is None and net is not None and amount is not None and amount != net and ((route and close) or do_hit or (ref_hit and route)):
+        if best is None and not other_invoice and net is not None and amount is not None and amount != net and ((route and close) or do_hit or (ref_hit and route)):
             best = ('differs', row, 'same %s, register says RM %.2f' % ('DO' if do_hit else 'route', amount))
-        elif best is None and other_invoice and net is not None and amount == net and near and (route or do_hit):
-            best = ('differs', row, 'same trip and amount, but the register has it under invoice %s — billed twice?' % row.get('invoice_no'))
+
     return best or ('', None, '')
 
 
@@ -130,66 +130,68 @@ def describe(row):
         (' · invoice ' + row['invoice_no']) if row.get('invoice_no') else '')
 
 
+def excel_id(row):
+    import hashlib
+    return 10_000_000 + int(hashlib.sha256((str(row.get('source_sheet')) + ':' + str(row.get('row_key'))).encode()).hexdigest()[:11], 16)
+
+
 def mark_scan(scan_result, rows):
-    """Mark every trip line of a scan that is already in the land register. Returns how many lines were marked."""
+    """Link every trip line of a scan to the register row of the same trip (the invoice will count, not the row)."""
     n = 0
     used = set()
     for doc in scan_result.get('invoices') or []:
         supplier = doc.get('supplierShort') or doc.get('supplier') or ''
-        trip = None
         for f in doc.get('fees') or []:
-            if f.get('tripDetails'):
-                trip = f
-            if not (f.get('tripDetails') or f.get('tripExtra')):
-                continue
-            if f.get('tripExtra'):
-                # a charge under a trip is in the history only when its trip is, and the register row's amount has it in
-                if trip is not None and trip.get('alreadyInHistory') and trip.get('_historyRow') is not None:
-                    row = trip['_historyRow']
-                    covered = money(row.get('invoice_rm'))
-                    if covered is not None and money(f.get('netRM')) is not None and abs(covered - money(trip.get('netRM')) - money(f.get('netRM'))) < .01:
-                        f['alreadyInHistory'] = trip['alreadyInHistory']
-                        n += 1
+            if not f.get('tripDetails'):
                 continue
             kind, row, why = match(f, supplier, doc.get('invoiceRef'), rows, used)
-            if kind == 'same':
-                used.add(row.get('row_key') or id(row))
-                f['alreadyInHistory'] = describe(row) + ' (' + why + ')'
-                f['_historyRow'] = row
-                f.setdefault('warnings', []).append('Already in the history (%s) — not imported again.' % describe(row))
-                n += 1
-            elif kind == 'differs':
-                f['possiblyInHistory'] = describe(row) + ' (' + why + ')'
-                f.setdefault('warnings', []).append('This trip may already be in the history with another amount: %s. Decide before importing.' % describe(row))
-                n += 1
-    for doc in scan_result.get('invoices') or []:
-        for f in doc.get('fees') or []:
-            f.pop('_historyRow', None)
+            if not kind or not row.get('row_key') or not row.get('source_sheet'):
+                continue
+            used.add(row.get('row_key'))
+            f['excelRowId'] = excel_id(row)
+            f['excelRowNote'] = describe(row) + ' (' + why + ')'
+            f['excelRowSame'] = kind == 'same'
+            n += 1
     return n
+
+
+PROJECT = re.compile(r'^(?:PB|MP|ST|PT|P|T)[O0]?\d{3,5}[A-Z]?(?:-\w+)?$', re.I)
 
 
 def count_once(records):
-    """Journey: an invoice fee that is the same trip as an Excel register row (same haulier, invoice number and amount)
-    is kept but not added to the totals again. Returns how many fees were set aside."""
-    excel = [r for r in records if r.get('isExcelSource') or str(r.get('originalStage') or '').startswith('Excel')]
+    """Journey: drop the Excel register rows that an invoice line replaces. Returns the rows left out."""
+    excel = [r for r in records if r.get('isExcelSource')]
+    if not excel:
+        return []
+    by_id = {r.get('id'): r for r in excel}
+    gone = {}
+    invoices = [r for r in records if not r.get('isExcelSource') and not r.get('_archived')]
+    for r in invoices:                                   # linked when the invoice was imported
+        x = by_id.get(r.get('replacesExcelId'))
+        if x is not None:
+            gone[id(x)] = (x, r)
     index = {}
-    for r in excel:
-        key = (compact(r.get('invoiceRef')), money(r.get('netRM')))
-        if key[0] and key[1] is not None:
-            index.setdefault(key, []).append(r)
-    n = 0
-    for r in records:
-        if r in excel or r.get('excludeOperationalCost'):
-            continue
-        key = (compact(r.get('invoiceRef')), money(r.get('netRM')))
-        for x in index.get(key, []):
-            if x.get('_countedOnce') or not same_supplier(x.get('supplier'), r.get('supplier') or r.get('supplierFull')):
-                continue
-            x['_countedOnce'] = True
-            r['excludeOperationalCost'] = True
-            r['countedInHistory'] = 'Already counted in the Excel land register (%s) — not added again' % (x.get('sourcePages') or x.get('source') or 'row')
-            n += 1
-            break
     for x in excel:
-        x.pop('_countedOnce', None)
-    return n
+        key = (compact(x.get('invoiceRef')), money(x.get('netRM')))
+        if key[0] and key[1] is not None and id(x) not in gone:
+            index.setdefault(key, []).append(x)
+    taken = {id(v[1]) for v in gone.values()}
+    for r in invoices:                                   # imported before the link: same haulier, invoice no. and amount
+        if id(r) in taken:
+            continue
+        for x in index.get((compact(r.get('invoiceRef')), money(r.get('netRM'))), []):
+            if id(x) in gone or not same_supplier(x.get('supplier'), r.get('supplier') or r.get('supplierFull')):
+                continue
+            gone[id(x)] = (x, r)
+            break
+    for x, r in gone.values():
+        own = str(r.get('shipment') or '').strip()
+        if not PROJECT.match(own) and PROJECT.match(str(x.get('shipment') or '')):
+            r['projectFromExcel'] = own
+            r['shipment'] = r['projectNo'] = x['shipment']
+        r['countedInHistory'] = 'This trip is also a row of the Excel land register (%s, RM %s) — Journey counts this invoice line, not that row' % (
+            x.get('sourcePages') or x.get('source') or 'row', '%.2f' % (money(x.get('netRM')) or 0))
+    out = [x for x, _ in gone.values()]
+    keep = [r for r in records if not any(r is x for x in out)]
+    records[:] = keep
+    return out
