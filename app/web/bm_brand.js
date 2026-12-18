@@ -1,5 +1,6 @@
 /* 1C87 · the BoilerMech Energy logo on every printed sheet and PDF.
    window.BM_LOGO is the logo itself (a data URL): it is there the moment a sheet is printed, also in a new window.
+   1C87: every table of a printed page has its lines (a grid), so the rows and columns read clearly.
    Any page printed with the browser (Ctrl+P, or a page's Print button) gets the logo at the top of the first page,
    unless the sheet already carries it (an element with data-bm-own-logo). */
 (function(){
@@ -20,6 +21,8 @@ function add(){
  if(!el){el=document.createElement('div');el.id='bmPrintBrand';el.setAttribute('aria-hidden','true');document.body.insertBefore(el,document.body.firstChild)}
  var d=new Date();el.innerHTML='<img src="'+LOGO+'" alt="BoilerMech Energy"><b>'+esc(title())+'</b><span>Printed '+esc(d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))+'</span>'}
 function drop(){var el=document.getElementById('bmPrintBrand');if(el)el.remove()}
+// every page: its tables print with their lines (also a sheet with its own logo)
+try{var tg=document.createElement('style');tg.id='bmPrintTables';tg.textContent='@media print{table{border-collapse:collapse!important}th,td{border:1px solid #9aabb6!important}}';(document.head||document.documentElement).appendChild(tg)}catch(e){}
 window.addEventListener('beforeprint',add);window.addEventListener('afterprint',drop);
 if(window.matchMedia){var mq=window.matchMedia('print');var f=function(e){if(e.matches)add()};if(mq.addEventListener)mq.addEventListener('change',f);else if(mq.addListener)mq.addListener(f)}
 })();

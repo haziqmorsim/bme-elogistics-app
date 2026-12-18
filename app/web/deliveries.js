@@ -1000,6 +1000,7 @@ function printReport(){
  const st=String(d.status||'');const stc={Delivered:'#0b9e86',Closed:'#64748b',Cancelled:'#dc2626','On the way':'#d97706',Loaded:'#4f46e5',Planned:'#475569'}[st]||'#475569';
  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.no)} delivery report</title><style>
   @page{size:A4;margin:0}*{box-sizing:border-box}
+  /* 1C87: tables printed with lines */ @media print{table{border-collapse:collapse!important}th,td{border:1px solid #9aabb6!important}}
   /* 1C87: printed in black and white — no coloured bands, pills or fills (the photos keep their colour) */
   @media print{.pill{background:#fff!important;color:#0f172a!important;border:1px solid #0f172a}.route{background:none!important;border:1px solid #cbd5e1}.warn,.wait{background:#fff!important;color:#0f172a!important;border-color:#64748b!important}.tl li.on::before{background:#0f172a!important}.tl li.on i{background:#0f172a!important;border-color:#0f172a!important;color:#fff!important}.note{border-left-color:#0f172a!important;background:#fff!important}}
   body{font:11.5px/1.45 Inter,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:0;padding:14mm 14mm 18mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}

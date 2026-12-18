@@ -189,7 +189,7 @@ def make_excel(doc):
         for r,label in ((svc_r,'FUMIGATION & INSURANCE (MYR) · OTHER SUPPLIERS'),(tot_r,'GRAND TOTAL INCL. FUMIGATION & INSURANCE (MYR)')):
             ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
             heading(ws.cell(r,1,label),bg=NAVY if r==tot_r else 'FFF4DE',color=WHITE if r==tot_r else INK)
-        list_r=tot_r+2
+        list_r=tot_r+2;svc_from=list_r
         ws.merge_cells(start_row=list_r,start_column=1,end_row=list_r,end_column=5)
         heading(ws.cell(list_r,1,'FUMIGATION & INSURANCE — OTHER SUPPLIERS, NOT IN THE COMPARISON'),bg='FFF4DE',color=INK)
         ws.merge_cells(start_row=list_r,start_column=6,end_row=list_r,end_column=7)
@@ -224,6 +224,20 @@ def make_excel(doc):
     ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0
     ws.print_area=f'A1:{get_column_letter(last)}{end_r}'
     ws.page_margins=PageMargins(left=.25,right=.25,top=.3,bottom=.35,header=.15,footer=.15)
+    # 1C87: the table printed with lines — every cell of the comparison boxed by a thin grey line (the heading lines kept);
+    # the narrow gutter between two suppliers and the empty rows between the blocks stay open
+    grid=Side(style='thin',color='9AABB6');svc_from=locals().get('svc_from')
+    gutters={6+6*i+5 for i in range(n)}
+    merged_rows=set()
+    for rg in ws.merged_cells.ranges:
+        for rr in range(rg.min_row,rg.max_row+1):merged_rows.add(rr)
+    for r in range(header,ws.max_row+1):
+        if r not in merged_rows and all(ws.cell(r,c).value in (None,'') for c in range(1,last+1)):continue
+        for c in range(1,(10 if svc_from and r>=svc_from else last)+1):
+            if c in gutters:continue
+            cell=ws.cell(r,c);b=cell.border
+            cell.border=Border(left=b.left if b.left and b.left.style else grid,right=b.right if b.right and b.right.style else grid,
+                               top=b.top if b.top and b.top.style else grid,bottom=b.bottom if b.bottom and b.bottom.style else grid)
     output=BytesIO();wb.save(output)
     import xlsx_brand   # 1C87: the BoilerMech Energy logo beside the title
     return xlsx_brand.add_logo(output.getvalue(),{1:(5,0,52)})

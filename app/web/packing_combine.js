@@ -431,7 +431,7 @@ function printSheet(){
   const when=new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
   const html=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Packing steps — ${esc(x.label)}</title><style>
    body{font:12.5px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0d1726;margin:24px}h1{font-size:19px;margin:0 0 2px}p{margin:2px 0 10px;color:#2a3a52}
-   table{width:100%;border-collapse:collapse;margin-top:8px}td{border-top:1px solid #c9d3e0;padding:9px 8px;vertical-align:top}td.n{width:24px;font-weight:800;font-size:15px}
+   table{width:100%;border-collapse:collapse;margin-top:8px}td{border:1px solid #9aabb6;padding:9px 8px;vertical-align:top}td.n{width:24px;font-weight:800;font-size:15px}
    .tag{font-size:10px;text-transform:uppercase;letter-spacing:.05em;border:1px solid #9fb0c6;border-radius:99px;padding:0 6px;color:#2a3a52}
    .mv>div{margin:5px 0}.it{color:#2a3a52;padding-left:12px;border-left:2px solid #d6dee9;margin-top:2px}.host{margin-top:4px}
    td.box{width:190px}td.box span{display:block;margin-bottom:6px}td.box i{display:block;border-bottom:1px solid #9fb0c6;height:18px}

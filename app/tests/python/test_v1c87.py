@@ -222,6 +222,24 @@ check('packing volume report prints in greys', 'i.cur{background:#3a3a3a!importa
 check('load sheet prints without coloured blocks', "const col=()=>'#ffffff'" in ls and '.lp-st rect{fill:#fff!important' in ls)
 check('printed comparison: no job bar above the logo', 'html:not(#j80):not(#j81):not(#j87) body #quoteEditor .editor-head{display:none!important}' in (W / 'quotation_workbench.css').read_text(encoding='utf-8'))
 
+# ── 6 · printed tables have their lines; Quote records compare a route beside its validity ─────────────────────────
+from openpyxl import load_workbook as _lw  # noqa: E402
+_ws = _lw(_io.BytesIO(QX.make_excel(job))).active
+_hdr = [c for c in _ws[12]][:5]
+check('job Excel: the comparison cells are boxed (lines on every side)', all(_ws.cell(13, c).border.left.style == 'thin' and _ws.cell(13, c).border.bottom.style for c in (1, 6, 7, 10)),
+      [(_ws.cell(13, c).border.left.style, _ws.cell(13, c).border.bottom.style) for c in (1, 6, 7, 10)])
+check('job Excel: the gutter between two suppliers stays open', _ws.cell(13, 11).border.left.style is None)
+_pz = _zf.ZipFile(_io.BytesIO(QP2.draft_xlsx_bytes({'supplier': 'Example Haulage', 'lines': [{'description': 'Haulage', 'quantity': 1, 'unitPrice': 100}]})))
+check('supplier draft Excel: fee table boxed', 'thin' in _pz.read('xl/styles.xml').decode())
+check('supplier quotation Excel: data cells boxed', '<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1"/>' in src)
+br = (W / 'bm_brand.js').read_text(encoding='utf-8')
+check('every printed page: tables with lines', "tg.id='bmPrintTables'" in br and 'th,td{border:1px solid #9aabb6!important}' in br)
+for f in ('packing_loadplan.js', 'packing_combine.js', 'packing_page.js'):
+    check('printed sheet with table lines: ' + f, 'border:1px solid #9aabb6' in (W / f).read_text(encoding='utf-8'))
+qr = (W / 'quote_records.js').read_text(encoding='utf-8')
+check('Quote records: each route compared on the left of its validity bars (same cargo, lowest valid marked)',
+      'qr-g-cmp' in qr and 'calc.estimate(y, cargo).total' in qr and 'Compare &amp; validity' in qr and 'cm.n > 1' in qr)
+
 if __name__ == '__main__':
     print('test_v1c87: %d passed, %d failed' % (P, F))
     sys.exit(1 if F else 0)

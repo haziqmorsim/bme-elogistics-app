@@ -225,23 +225,37 @@
       const narrow = !thin, flip = narrow && L0 + Wd > 72;   // 1C85 (5): the words always beside the bar, never inside it (asked)
       return `<span class="qr-g-bar st-${k}${r.open ? ' open' : ''}${cutL ? ' cutl' : ''}${cutR ? ' cutr' : ''}${thin ? ' thin' : ''}${narrow ? ' narrow' : ''}${flip ? ' flip' : ''}" style="left:${L0.toFixed(2)}%;width:${Wd.toFixed(2)}%">${thin ? '' : `<i>${esc(lab)}</i>`}</span>`; };
     const G = byRoute(list); const MAXR = S.gAll ? 400 : 24; let n = 0, cut = 0;
-    const body = G.map(g => { const fold = S.gFold.has(g.key);
-      const head = `<button type="button" class="qr-g-route${fold ? '' : ' open'}" data-qgfold="${esc(g.key)}" aria-expanded="${!fold}" title="${esc(g.origin)} → ${esc(g.destination)} — ${fold ? 'show each quotation' : 'one line for this route'}"><span class="qr-g-rt"><span aria-hidden="true">${fold ? '▸' : '▾'}</span> ${esc(g.origin)} <i aria-hidden="true">→</i> ${esc(g.destination)} <small>${g.rows.length}</small></span>${fold ? `<span class="qr-g-track qr-g-stack">${g.rows.slice(0, 8).map(x => bar(x, true)).join('')}</span>` : ''}</button>`;
+    // 1C87 · like Job › Analysis: the quotations of a route compared on the left (each for the same cargo — the cargo of
+    // the route's first valid quotation — the lowest valid marked), their validity on the right
+    const cmpOf = g => { const calc = C(); if (!calc) return null; const ref = g.rows.find(y => y.state === 'Valid') || g.rows[0];
+      const cargo = calc.cargoOf(ref), tot = new Map(); for (const y of g.rows) { let v = null; try { v = calc.estimate(y, cargo).total; } catch (_) { v = null; } tot.set(y.id, v > 0 ? v : null); }
+      const live = g.rows.filter(y => y.state === 'Valid' && tot.get(y.id)); const low = live.length ? Math.min(...live.map(y => tot.get(y.id))) : null;
+      const lowRow = low == null ? null : live.find(y => Math.abs(tot.get(y.id) - low) < 0.005);
+      return { cargo, tot, low, lowRow, n: live.length }; };
+    const g1 = cm => cm.tot.size > 1;   // a route with one quotation: nothing to compare
+    const cmpCells = (x, cm) => { const v = cm ? cm.tot.get(x.id) : null, isLow = cm && cm.n > 1 && cm.low != null && x.state === 'Valid' && v != null && Math.abs(v - cm.low) < 0.005;
+      const more = cm && cm.n > 0 && cm.low != null && v != null && !isLow && g1(cm) ? v - cm.low : null;
+      return `<span class="c-s"><b>${esc(short(x.supplier))}</b><small>${esc(x.recordNo)}${modeOf(x) ? ' · ' + esc(modeOf(x)) : ''}</small></span>
+        <span class="c-t${isLow ? ' low' : ''}">${v != null ? `<b>${rm(v)}</b>` : '<span class="qr-muted">no total</span>'}${isLow ? '<em>lowest</em>' : more != null && more > 0.005 ? `<small>+${rm(more)}</small>` : ''}</span>
+        <span class="c-f">${(x.lines || []).length}</span>`; };
+    const body = G.map(g => { const fold = S.gFold.has(g.key), cm = cmpOf(g);
+      const basis = cm ? `for ${esc(cargoWords(cm.cargo))}` : '';
+      const head = `<button type="button" class="qr-g-route${fold ? '' : ' open'}" data-qgfold="${esc(g.key)}" aria-expanded="${!fold}" title="${esc(g.origin)} → ${esc(g.destination)} — ${fold ? 'show each quotation' : 'one line for this route'}"><span class="qr-g-rt"><span aria-hidden="true">${fold ? '▸' : '▾'}</span> ${esc(g.origin)} <i aria-hidden="true">→</i> ${esc(g.destination)} <small>${g.rows.length}</small>${!fold && basis && g.rows.length > 1 ? `<span class="qr-g-basis">compared ${basis}</span>` : ''}${fold && cm && cm.lowRow ? `<span class="qr-g-basis">lowest <b>${rm(cm.low)}</b> · ${esc(short(cm.lowRow.supplier))}</span>` : ''}</span>${fold ? `<span class="qr-g-track qr-g-stack">${g.rows.slice(0, 8).map(x => bar(x, true)).join('')}</span>` : ''}</button>`;
       if (fold) return head;
       const rs = g.rows.filter(() => { if (n >= MAXR) { cut++; return false; } n++; return true; }); if (!rs.length) return head;
       return head + rs.map(x => {
         const tip = `${x.recordNo} · ${x.supplier} · ${x.origin} → ${x.destination} · ${startOf(x) ? day(startOf(x)) : '?'} – ${x.validUntil ? day(x.validUntil) : 'no end date'} · ${stWords(x)}`;
-        return `<button type="button" class="qr-g-row${S.cur && S.cur.id === x.id ? ' on' : ''}" data-qopen="${esc(x.id)}" title="${esc(tip)}"><span class="qr-g-lab"><b>${esc(short(x.supplier))}</b><small>${esc(x.recordNo)}${x.mode ? ' · ' + esc(x.mode) : ''}</small></span>
+        return `<button type="button" class="qr-g-row k-${stKey(x)}${S.cur && S.cur.id === x.id ? ' on' : ''}" data-qopen="${esc(x.id)}" title="${esc(tip)}"><span class="qr-g-lab qr-g-cmp">${cmpCells(x, cm)}</span>
           <span class="qr-g-track">${bar(x)}</span></button>`; }).join(''); }).join('');
     const legend = [['valid', 'Valid'], ['soon', `Ends within ${SOON} days`], ['future', 'Not valid yet'], ['expired', 'Expired'], ['withdrawn', 'Withdrawn']].filter(([k]) => list.some(x => stKey(x) === k));
     const ranges = [['6m', '6 months'], ['1y', '1 year'], ['2y', '2 years'], ['', 'All']];
-    return `<section class="qr-gantt" aria-label="Validity timeline"><div class="qr-g-head"><h3>Validity timeline <small>${day(isoOf(lo)).replace(/^\d+ /, '')} – ${day(isoOf(hi - 1)).replace(/^\d+ /, '')}</small></h3>
+    return `<section class="qr-gantt" aria-label="Validity timeline"><div class="qr-g-head"><h3>Compare &amp; validity <small>${day(isoOf(lo)).replace(/^\d+ /, '')} – ${day(isoOf(hi - 1)).replace(/^\d+ /, '')}</small></h3>
       <span class="qr-g-range" role="group" aria-label="Time window">${ranges.map(([k, l]) => `<button type="button" data-qgrange="${k}" aria-pressed="${(S.gRange || '') === k}">${l}</button>`).join('')}</span>
       ${G.length > 1 ? `<button type="button" class="qr-btn ghost sm" data-qa="gfoldall">${G.every(g => S.gFold.has(g.key)) ? 'Open every route' : 'One line per route'}</button>` : ''}
       <span class="qr-g-legend">${legend.map(([k, l]) => `<span><i class="st-${k}"></i>${l}</span>`).join('')}<span><i class="now"></i>Today</span></span>
       <button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold" title="Hide the validity timeline">Hide ▴</button></div>
       <div class="qr-g-scroll"><div class="qr-g" style="--qr-now:${now}%;--qr-grid:${grid || 'none'}">
-       <div class="qr-g-axis"><span class="qr-g-lab"></span><span class="qr-g-track">${ticks.map(k => `<i style="left:${k.at.toFixed(2)}%">${k.mo}${k.y ? ' <b>' + k.y + '</b>' : ''}</i>`).join('')}<em style="left:${now}%">Today</em></span></div>
+       <div class="qr-g-axis"><span class="qr-g-lab qr-g-cmp qr-g-cmph"><span class="c-s">Supplier</span><span class="c-t" title="Each quotation's fees for the same cargo (the route's first valid quotation's), SST included">Comes to</span><span class="c-f" title="Fees on the quotation">Fees</span></span><span class="qr-g-track">${ticks.map(k => `<i style="left:${k.at.toFixed(2)}%">${k.mo}${k.y ? ' <b>' + k.y + '</b>' : ''}</i>`).join('')}<em style="left:${now}%">Today</em></span></div>
        ${body}</div></div>
       ${cut ? `<button type="button" class="qr-btn ghost sm qr-g-more" data-qa="gall">Show all ${n + cut} quotes on the timeline</button>` : S.gAll && n > 24 ? '<button type="button" class="qr-btn ghost sm qr-g-more" data-qa="gall">Show fewer</button>' : ''}</section>`;
   }

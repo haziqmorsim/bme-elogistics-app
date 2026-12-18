@@ -724,3 +724,23 @@ html body .qr-app .qr-detail.qr-page{max-width:1180px;margin:0 auto;padding:22px
 }
 html body .qr-app .qr-search2 .qr-sf input,html body .qr-app .qr-search2 .qr-sf select{max-width:none!important;min-width:0!important;width:100%;flex:none}
 html body .qr-app .qr-search2{margin-bottom:14px}
+
+/* ── 1C87 · the timeline like Job › Analysis: the quotations of a route compared on the left (the same cargo, the
+   lowest valid marked), their validity on the right ── */
+html body .qr-app .qr-g{--lab:minmax(400px,44%);min-width:900px}
+html body .qr-app .qr-g-cmp{display:grid!important;grid-template-columns:minmax(0,1fr) 128px 44px;align-items:center;gap:0 10px;padding:4px 12px 4px 6px!important;border-right:1px solid var(--qr-line)}
+.qr-app .qr-g-cmp .c-s{display:grid;gap:1px;min-width:0}
+.qr-app .qr-g-cmp .c-s b{font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qr-app .qr-g-cmp .c-s small{font-size:10.5px;color:var(--qr-muted);font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qr-app .qr-g-cmp .c-t{display:grid;justify-items:end;text-align:right;font-variant-numeric:tabular-nums;line-height:1.15}
+.qr-app .qr-g-cmp .c-t b{font-size:12.5px;font-weight:750}
+.qr-app .qr-g-cmp .c-t small{font-size:10.5px;color:var(--qr-muted)}
+.qr-app .qr-g-cmp .c-t em{font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--qr-ok,#0f9f6e)}
+.qr-app .qr-g-cmp .c-t.low b{color:var(--qr-ok,#0f9f6e)}
+.qr-app .qr-g-cmp .c-f{text-align:right;font-size:12px;color:var(--qr-muted);font-variant-numeric:tabular-nums}
+html body .qr-app .qr-g-axis .qr-g-cmph{align-content:end;padding-bottom:5px!important;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--qr-muted)}
+.qr-app .qr-g-axis .qr-g-cmph .c-s,.qr-app .qr-g-axis .qr-g-cmph .c-t,.qr-app .qr-g-axis .qr-g-cmph .c-f{display:block;font-size:10.5px}
+.qr-app .qr-g-row.k-expired .qr-g-cmp .c-s b,.qr-app .qr-g-row.k-withdrawn .qr-g-cmp .c-s b,.qr-app .qr-g-row.k-expired .qr-g-cmp .c-t b,.qr-app .qr-g-row.k-withdrawn .qr-g-cmp .c-t b{opacity:.62}
+.qr-app .qr-g-route .qr-g-basis{margin-left:10px;font-size:10.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--qr-muted)}
+.qr-app .qr-g-route .qr-g-basis b{color:var(--qr-ink,inherit)}
+@media (max-width:900px){html body .qr-app .qr-g{--lab:minmax(260px,52%);min-width:640px}html body .qr-app .qr-g-cmp{grid-template-columns:minmax(0,1fr) 104px}.qr-app .qr-g-cmp .c-f{display:none}}
