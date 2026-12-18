@@ -20,12 +20,14 @@ const anchor=$('quotationView')||$('verificationView')||$('insightsView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');css.textContent='.viewtabs .viewtab.bm-merged{display:none!important}#requestView{width:100%;min-width:0;margin-bottom:24px}#requestView #trApp[hidden],#requestView #qrApp[hidden]{display:none!important}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-request-active .main>'+x).join(',')+'{display:none!important}';document.head.append(css);
 const V='1C87',B='';let loading=null;
+// 1C87: each file by its content (the page carries the map, see server.py inject_asset_map) — a new deployment is seen at once
+const Q=f=>{const h=window.BM_AH&&window.BM_AH[f];return '?v='+V+(h?'.h'+h:B);};
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
-  for(const c of ['bm_places.css','bm_jobs.css','trip_requests.css','quote_records.css']){const l=document.createElement('link');l.rel='stylesheet';l.href=c+'?v='+V+B;document.head.append(l);}
+  for(const c of ['bm_places.css','bm_jobs.css','trip_requests.css','quote_records.css']){const l=document.createElement('link');l.rel='stylesheet';l.href=c+Q(c);document.head.append(l);}
   const files=[...(window.BMSmartSearch?[]:['bm_smart_search.js']),...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','bm_places.js',...(window.BMJobs?[]:['bm_jobs.js']),...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),'quote_records.js','trip_requests.js'];
-  files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+'?v='+V+B;s.async=false;
+  files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f);s.async=false;
    if(i===files.length-1){s.onload=()=>{try{window.BMTripRequests.mount($('trApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{loading=null;reject(new Error('The Request page could not load — check the connection and try again'))};}
    document.body.append(s);});
  });

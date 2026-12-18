@@ -238,7 +238,7 @@ for f in ('packing_loadplan.js', 'packing_combine.js', 'packing_page.js'):
     check('printed sheet with table lines: ' + f, 'border:1px solid #9aabb6' in (W / f).read_text(encoding='utf-8'))
 qr = (W / 'quote_records.js').read_text(encoding='utf-8')
 check('Quote records: Compare quotations (redone, asked) — the analysis first, graph left, validity right, the compare list going down',
-      'function compareBoardHtml(list)' in qr and 'compareBoardHtml(boardList)' in qr and '${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${valid}</div>${table}' in qr
+      'function compareBoardHtml(list)' in qr and 'compareBoardHtml(boardList)' in qr and '${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? \'\' : table}' in qr
       and 'calc.estimate(y, cargo)' in qr and 'Valid until</th>' in qr and 'Total incl. SST' in qr)
 check('Quote records: a route split into like-for-like comparisons (lorry sizes, containers, barge, LCL)',
       'function cxGroups(g)' in qr and 'function kindOf(x)' in qr and 'function eqKey(text)' in qr and 'data-qcxgrp=' in qr and 'By equipment' in qr)
@@ -273,6 +273,36 @@ im = (W / 'insights_map3d.js').read_text(encoding='utf-8')
 check('Insights: one route line per column, ending where the column stands', 'function buildRoutes(cl)' in im and 'buildRoutes(cl);' in im and 'const p=c.p;' in im)
 check('Insights: the line of the column pointed at stays bright, the others fade', "m.userData={route:c.key}" in im and 'st.siteCol.get(f)' in im)
 check('Insights: the world view takes in every place (no line runs off the screen)', 'the world view takes in every place' in im)
+
+# ── 8 · a new deployment is seen at once: every screen's files by their content; the app copy checks for updates ──
+_srv = (APP / 'server.py').read_text(encoding='utf-8')
+_a, _b = _srv.index('_ASSET_HASHES={}'), _srv.index('_SW_BUILD=')
+import re as _re, hashlib as _hl  # noqa: E402
+_ns = {'re': _re, 'hashlib': _hl, 'Path': Path, 'json': json}
+exec(_srv[_a:_b], _ns)
+with tempfile.TemporaryDirectory() as _d:
+    _w = Path(_d)
+    (_w / 'request_view.js').write_text("const Q=f=>'';['quote_records.css','quote_records.js','bm_lorry.js?v=1C83']", encoding='utf-8')
+    for _n, _t in (('quote_records.js', 'a'), ('quote_records.css', 'b'), ('bm_lorry.js', 'c')):
+        (_w / _n).write_text(_t, encoding='utf-8')
+    _h = _ns['hash_asset_refs']('<html><head></head><body><script src="request_view.js?v=1C87"></script></body></html>', _d)
+    _m = json.loads(_re.search(r'window\.BM_AH=(\{.*?\});', _h).group(1))
+    check('the page carries the content of every file its screens load (quote_records.js, its css, bm_lorry.js)',
+          set(_m) == {'quote_records.js', 'quote_records.css', 'bm_lorry.js'} and _m['quote_records.js'] == _hl.md5(b'a').hexdigest()[:8], _m)
+    check('the loader itself keeps its own hashed name', 'request_view.js?v=1C87.h' in _h)
+    (_w / 'quote_records.js').write_text('changed', encoding='utf-8')
+    _m2 = json.loads(_re.search(r'window\.BM_AH=(\{.*?\});', _ns['hash_asset_refs']('<head></head><script src="request_view.js"></script>', _d)).group(1))
+    check('a changed file gets a new name at once (no old screen after an update)', _m2['quote_records.js'] != _m['quote_records.js'] and _m2['bm_lorry.js'] == _m['bm_lorry.js'])
+    check('a page with no screen loader is left as it was', 'BM_AH' not in _ns['hash_asset_refs']('<head></head><script src="other.js"></script>', _d))
+for _f in ('request_view.js', 'packing_view.js', 'delivery_view.js', 'workorder_view.js', 'lorry_view.js'):
+    _t = (W / _f).read_text(encoding='utf-8')
+    check('screen files loaded by their content: ' + _f, "window.BM_AH&&window.BM_AH[f]" in _t and _f in _srv[_srv.index('_DYN_LOADERS='):_srv.index('_DYN_NAMES=')]
+          and not _re.search(r"'[\w.-]+\.(?:js|css)\?v='\+V", _t))
+_sw = (W / 'sw.js').read_text(encoding='utf-8')
+check('the app copy asks the server again (not the browser) for a file without its content in the name', "new Request(req, { cache: 'no-cache' })" in _sw)
+_pwa = (W / 'bm_pwa.js').read_text(encoding='utf-8')
+check('the app copy looks for an update on every page open, when the page comes back and every 30 minutes',
+      'reg.update()' in _pwa and "visibilitychange" in _pwa and 'setInterval(check,30*60000)' in _pwa)
 
 if __name__ == '__main__':
     print('test_v1c87: %d passed, %d failed' % (P, F))

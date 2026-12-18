@@ -173,7 +173,7 @@
     const routesBlock = list.length ? `<section class="qr-routes" aria-label="Quotations by route"><div class="qr-routes-head"><h3>By route <small>${list.length} quotation${list.length === 1 ? '' : 's'} · ${groups.length} route${groups.length === 1 ? '' : 's'}</small></h3>
         ${groups.length > 1 ? `<button type="button" class="qr-btn ghost sm" data-qa="openall">${groups.every(isOpen) ? 'Fold every route' : 'Open every route'}</button>` : ''}</div>
         ${follow}${groups.map(g => routeHtml(g, isOpen(g))).join('')}</section>`
-      : `<div class="qr-empty">${S.loaded ? `Nothing ${S.filter === 'Soon' ? `ends in the next ${SOON} days` : 'matches'}${S.q || S.mode ? ' here' : ''}.${S.filter || S.q || S.mode ? ' <button type="button" class="qr-btn sm ghost" data-qa="showall">Show all records</button>' : ''}` : '<span class="qr-loading">Loading the quote records…</span>'}</div>`;
+      : `<div class="qr-empty">${S.loaded ? `Nothing ${S.filter === 'Soon' ? `ends in the next ${SOON} days` : 'matches'}${S.q || S.mode ? ' here' : ''}.${S.route && S.q.trim() ? ' <button type="button" class="qr-btn sm" data-qa="allroutes">Search every route</button>' : ''}${S.filter || S.q || S.mode ? ' <button type="button" class="qr-btn sm ghost" data-qa="showall">Show all records</button>' : ''}` : '<span class="qr-loading">Loading the quote records…</span>'}</div>`;
     host.innerHTML = head + (S.error ? `<div class="qr-onboard bad"><h3>The quote records could not be read</h3><p>${esc(S.error)}</p><button type="button" class="qr-btn" data-qa="reload">Try again</button></div>` : '')
       + (none ? onboardHtml() : (S.error ? '' : `${tools}${list.length || S.list.length ? (S.gHide ? `<div class="qr-gshow"><button type="button" class="qr-btn ghost sm" data-qa="gfold">Show the comparison</button></div>` : compareBoardHtml(boardList)) : ''}${routesBlock}`));
     const gs = host.querySelector('.qr-g-scroll'), gg = gs && gs.querySelector('.qr-g');
@@ -302,7 +302,7 @@
     const X = d => L + (d - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
     const kfmt = v => stp >= 1e5 && v >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : stp >= 1e3 && v >= 1e3 ? +(v / 1e3).toFixed(2) + 'k' : Number(v).toLocaleString('en-MY', { maximumFractionDigits: 0 });
     let grid = ''; for (let v = y0; v <= y1 + stp / 2; v += stp) grid += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" class="yl">RM ${kfmt(v)}</text>`;
-    const months = (x1 - x0) / 30.4, every = months > 30 ? 6 : months > 14 ? 3 : months > 7 ? 2 : 1;
+    const months = (x1 - x0) / 30.4, every = phone ? (months > 18 ? 6 : months > 8 ? 3 : months > 4 ? 2 : 1) : (months > 30 ? 6 : months > 14 ? 3 : months > 7 ? 2 : 1);
     for (const m = new Date(x0 * 864e5); m.getTime() / 864e5 <= x1; m.setUTCMonth(m.getUTCMonth() + every)) { const d = Math.round(m.getTime() / 864e5); if (d < x0 || d > x1 - 5) continue;
       grid += `<text x="${X(d).toFixed(1)}" y="${H - 8}" class="xl">${MONTHS[m.getUTCMonth()]}${m.getUTCMonth() < every || d === x0 ? ' ' + String(m.getUTCFullYear()).slice(2) : ''}</text>`; }
     grid += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${T - 4}" y2="${H - B}" class="now"/><text x="${(X(t) + 4).toFixed(1)}" y="${T + 6}" class="nowl">today</text>`;
@@ -321,13 +321,14 @@
         : `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.6" class="endc"/>`;
       labs.push({ x: ex, y: ey, t: rm(lp.v).replace('.00', ''), col: x.col, ended });
       return `<g class="ser${ended ? ' ended' : ''}" style="--c:var(${x.col})"><path d="${dd}" class="ln"/><g class="dot end" data-qph="${esc(etip)}" data-qopen="${esc(lp.id)}"><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="10" class="hit"/>${endMark}</g>${dots}</g>`; }).join('');
-    // the end labels: kept apart (at least 14 px) and inside the plot
+    // the end labels: on the lines still running (on all when every line has ended); kept apart and inside the plot
+    if (labs.some(l => !l.ended)) for (let i = labs.length - 1; i >= 0; i--) if (labs[i].ended) labs.splice(i, 1);
     labs.sort((a, b) => a.y - b.y); for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 14) labs[i].y = labs[i - 1].y + 14;
     const lbl = labs.map(l => { const right = l.x + 8 + l.t.length * 6.6 < W - 2; const ty = Math.min(H - B - 2, Math.max(T + 8, l.y - 7));
       return `<text x="${(right ? l.x + 8 : l.x - 4).toFixed(1)}" y="${(right ? l.y + 4 : ty).toFixed(1)}" class="endl${l.ended ? ' ended' : ''}${right ? '' : ' left'}" style="--c:var(${l.col})">${esc(l.t)}</text>`; }).join('');
     const earlier = ser.reduce((n, x) => n + x.pts.filter(p => p.was).length, 0);
     const legend = `<div class="qr-ph-legend">${ser.map(x => { const lp = x.pts[x.pts.length - 1], fp = x.pts[0], ch = x.pts.length > 1 ? lp.v - fp.v : null;
-      return `<span style="--c:var(${x.col})"><i></i><b>${esc(x.name)}</b> ${rm(x.cur != null ? x.cur : lp.v)}${ch != null && Math.abs(ch) >= .005 ? `<small class="${ch > 0 ? 'up' : 'down'}">${ch > 0 ? '▲' : '▼'} ${rm(Math.abs(ch))} since ${day(isoOf(fp.d)).replace(/^\d+ /, '')}</small>` : ''}</span>`; }).join('')}</div>`;
+      return `<span style="--c:var(${x.col})"><i></i><b>${esc(x.name)}</b> ${rm(x.cur != null ? x.cur : lp.v)}${ch != null && Math.abs(ch) >= .005 ? `<small class="${ch > 0 ? 'up' : 'down'}">${ch > 0 ? '▲' : '▼'} ${rm(Math.abs(ch))} since ${day(isoOf(fp.d)).replace(/^\d+ /, '')}</small>` : ''}${x.cur == null && lp.until != null && lp.until < t ? `<small>ended ${day(isoOf(lp.until))}</small>` : ''}</span>`; }).join('')}</div>`;
     return `<div class="qr-cx-card qr-ph">${head}${legend}
       <div class="qr-ph-plot"><svg viewBox="0 0 ${W} ${H}"${phone ? ' class="sm"' : ''} role="img" aria-label="Price history of the quotations">${grid}${lines}${lbl}</svg><div class="qr-ph-tip" hidden></div></div>
       <p class="qr-muted qr-ph-note">${earlier ? `${earlier} earlier quotation${earlier === 1 ? '' : 's'} on the chart — replaced quotations are kept. ` : 'No earlier quotations yet — when a supplier sends new rates, replace the quotation and its old price stays here. '}Point at a dot for its price; click to open it.</p></div>`;
@@ -365,6 +366,9 @@
     return { G, route, GG, grp, key, hide, picked: !!S.route && route.key === S.route };
   }
   function setHide(key, set) { if (set.size) S.cxHide[key] = [...set]; else delete S.cxHide[key]; try { localStorage.setItem('bm.qr.cxhide', JSON.stringify(S.cxHide)); } catch (_) { /* private mode */ } }
+  /** the validity in a few words, beside its dates (1C87) */
+  function vShort(x) { const k = stKey(x), n = daysLeft(x);
+    return k === 'expired' ? 'ended' : k === 'withdrawn' ? 'withdrawn' : k === 'future' ? 'not valid yet' : n == null ? 'valid' : n <= 0 ? 'ends today' : `${n} day${n === 1 ? '' : 's'} left`; }
   function compareBoardHtml(list) {
     const live = y => /valid|soon/.test(stKey(y));
     const X = cxContext(list); if (!X) return '';
@@ -390,6 +394,10 @@
     if (gap) sum.push(['Biggest difference', `${gap.l} · ${rm(gap.d)}`, `${short(gap.a.y.supplier)} ${rm(gap.val(gap.a))} vs ${short(gap.b.y.supplier)} ${rm(gap.val(gap.b))}`]);
     const ends = cols.filter(c => live(c.y) && c.y.validUntil).sort((a, b) => String(a.y.validUntil).localeCompare(String(b.y.validUntil)));
     if (ends.length) { const dl = daysLeft(ends[0].y); sum.push(['Ends first', `${short(ends[0].y.supplier)} · ${day(ends[0].y.validUntil)}`, dl == null ? '' : dl <= 0 ? 'ends today' : `${dl} day${dl === 1 ? '' : 's'} left`, stKey(ends[0].y)]); }
+    // 1C87: a price that has ended but was lower than the lowest valid one — worth asking that supplier again
+    const lowV = vt.length ? vt[0].total : null;
+    const was = cols.filter(c => !live(c.y) && stKey(c.y) !== 'future' && c.total != null && (lowV == null || c.total < lowV - .005)).sort((a, b) => a.total - b.total)[0];
+    if (was) sum.push(['Lower before', `${short(was.y.supplier)} · ${rm(was.total)}`, `${was.y.validUntil ? (stKey(was.y) === 'withdrawn' ? 'withdrawn' : 'ended ' + day(was.y.validUntil)) : 'ended'}${lowV != null ? ' · ' + rm(lowV - was.total) + ' less than now — ask for new rates' : ''}`, 'expired']);
     const nx = cols.filter(c => stKey(c.y) === 'future').sort((a, b) => String(startOf(a.y)).localeCompare(String(startOf(b.y))))[0];
     if (nx) sum.push(['Starts next', `${short(nx.y.supplier)} · ${day(startOf(nx.y))}`, nx.total != null ? `comes to ${rm(nx.total)}` : '', 'future']);
     else if (!vt.length) sum.push(['No valid quotation', 'on this route today', 'ask the suppliers for a new quotation', 'expired']);
@@ -403,8 +411,10 @@
       <div class="qr-cx-legend"><span><i class="st-valid"></i>Valid</span><span><i class="st-soon"></i>Ends within ${SOON} days</span><span><i class="st-future"></i>Not valid yet</span><span><i class="st-expired"></i>Ended</span></div>
       ${cols.map(c => { const x = c.y, k = stKey(x), s0 = dnum(startOf(x)), e0 = dnum(x.validUntil), open = e0 == null;
         const L = pc(s0 == null ? t : s0), R = open ? Math.min(100, pc(Math.max((s0 == null ? t : s0) + 21, t + 14))) : pc(e0 + 1);   // no end date: dashed, past today
-        return `<button type="button" class="qr-cx-vrow st-${k}" data-qopen="${esc(x.id)}" title="${esc(stWords(x))}"><span class="qr-cx-dates"><b>${startOf(x) ? day(startOf(x)) : '—'} → ${x.validUntil ? day(x.validUntil) : 'no end date'}</b><small>${esc(stWords(x))}</small></span>
+        return `<button type="button" class="qr-cx-vrow st-${k}" data-qopen="${esc(x.id)}" title="${esc(stWords(x))}"><span class="qr-cx-dates"><b>${esc(short(x.supplier))}</b><small>${x.validUntil ? `${startOf(x) ? day(startOf(x)).replace(startOf(x).slice(0, 4) === x.validUntil.slice(0, 4) ? / \d{4}$/ : /$^/, '') : '—'} → ${day(x.validUntil)} · ${esc(vShort(x))}` : `from ${startOf(x) ? day(startOf(x)) : '—'} · no end date`}</small></span>
           <span class="qr-cx-vtrack" style="--now:${pc(t).toFixed(2)}%"><i class="${open ? 'open' : ''}" style="left:${L.toFixed(2)}%;width:${Math.max(1.2, R - L).toFixed(2)}%"></i></span></button>`; }).join('')}</div>`;
+    // the compare list going down — beside the chart (under the validity) when it fits there whole, else across the page
+    const hostW = (host && host.clientWidth) || 1200, side = hostW >= 1000 && 150 + cols.length * 165 <= (hostW - 60) * 0.46;
     // the compare list going down
     const cell = (c, v, isL, sub) => `<td class="num${isL ? ' low' : ''}${/valid|soon/.test(stKey(c.y)) ? '' : ' off'}">${v != null && v > 0 ? `<b>${rm(v)}</b>` : '<span class="qr-muted">—</span>'}${sub || ''}</td>`;
     const table = `<div class="qr-cx-wrap"><table class="qr-table qr-cx-t" style="--n:${cols.length}"><thead><tr><th class="qr-cx-k">Compare list</th>${cols.map(c => `<th>${sups.length > 1 ? `<button type="button" class="qr-cx-x" data-qcxsup="${esc(cxSup(c.y))}" title="Leave ${esc(short(c.y.supplier))} out of the comparison" aria-label="Leave ${esc(short(c.y.supplier))} out">×</button>` : ''}<button type="button" class="qr-cx-th" data-qopen="${esc(c.y.id)}" title="Open ${esc(c.y.recordNo)}"><b>${esc(short(c.y.supplier))}</b><small>${esc(c.y.recordNo)}${modeOf(c.y) ? ' · ' + esc(modeOf(c.y)) : ''}</small></button>${pill(c.y)}</th>`).join('')}</tr></thead><tbody>
@@ -424,8 +434,8 @@
       <tr><th class="qr-cx-k">Only if incurred</th>${cols.map(c => `<td class="num">${c.cond ? `${c.cond} fee${c.cond === 1 ? '' : 's'}` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>
       <tr class="vd"><th class="qr-cx-k">Valid until</th>${cols.map(c => `<td class="num st-${stKey(c.y)}"><b>${c.y.validUntil ? day(c.y.validUntil) : 'no end date'}</b><small>${esc(stWords(c.y))}</small></td>`).join('')}</tr>
       </tbody></table></div>
-      <p class="qr-muted qr-cx-note">Each quotation's own fees for the same cargo (${esc(cargoWords(cargo))} — the cargo of the route's first valid quotation). The lowest of each row and the lowest total among the valid quotations are marked; fees only if incurred, at cost or to be advised are not in the totals. Open a quotation for every fee.</p>`;
-    return `<section class="qr-gantt qr-cx" aria-label="Compare quotations">${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${valid}</div>${table}</section>`;
+      <p class="qr-muted qr-cx-note">Fees for the same cargo (${esc(cargoWords(cargo))}). The lowest of each row and the lowest total among the valid quotations are marked; fees only if incurred, at cost or to be advised are not in the totals.</p>`;
+    return `<section class="qr-gantt qr-cx" aria-label="Compare quotations">${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? '' : table}</section>`;   // 1C87: a few quotations — the compare list beside the chart, under the validity
   }
   /** 1C84 · the validity timeline: one bar per quote, from when it is valid to when it ends, by route; today a line.
    *  1C85: many quotations stay tidy — a route can be folded to one line (its quotes stacked thin in it), a window of
@@ -922,6 +932,7 @@
       host.querySelector(`[data-ql="${at >= 0 ? at + 1 : L0.length - 1}"] [data-lf="type"]`)?.focus(); return; }
     if (a === 'addsec') { readForm(); S.form.lines.push(blankLine('New heading')); render(); const i = host.querySelectorAll('[data-secname]'); const last = i[i.length - 1]; if (last) { last.focus(); last.select(); } return; }
     if (a === 'cxlistall') { S.cxListAll = true; render(); return; }
+    if (a === 'allroutes') { S.route = ''; S.cxGroup = ''; render(); return; }   // 1C87: the search finds nothing on the route picked
     if (a === 'gfold') { S.gHide = !S.gHide; try { localStorage.setItem('bm.qr.gantt', S.gHide ? 'off' : 'on'); } catch (_) { /* private mode */ } render(); return; }
     if (a === 'gall') { S.gAll = !S.gAll; render(); return; }
     if (a === 'tolist') { S.cur = null; S.delAsk = null; S.calc = null; render(); const r = S.last && host.querySelector(`tr[data-qopen="${CSS.escape(S.last)}"]`); if (r) { r.scrollIntoView({ block: 'center' }); r.classList.add('was'); } else host.scrollIntoView({ block: 'start' }); return; }

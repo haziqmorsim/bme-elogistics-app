@@ -34,7 +34,7 @@ studio, l3d, iv = read('web/lorry_studio.js'), read('web/lorry_3d.js'), read('we
 
 # ── the page and its routes ──────────────────────────────────────────────────────────────────────────────────────
 check('Deliveries in the navigation, same access as Request / Work Orders', "'delivery'" in nav and "delivery:'quotation'" in nav and "delivery:'Deliveries'" in nav)
-check('the loader is on the main page and lazy-loads the page', re.search(r'delivery_view\.js\?v=1C(59|[6-9]\d)', read('web/index.html')) and "deliveries.js?v='+V" in view)
+check('the loader is on the main page and lazy-loads the page', re.search(r'delivery_view\.js\?v=1C(59|[6-9]\d)', read('web/index.html')) and ("deliveries.js?v='+V" in view or "'deliveries.js'+Q('deliveries.js')" in view))   # 1C87: or by its content
 check('the other workspace pages hide the delivery page', all("'deliveryView'" in read('web/' + f) for f in ('request_view.js', 'workorder_view.js', 'packing_view.js')))
 check('routes: list, one, find, photo, packing lists', all(x in srv for x in ("'/api/deliveries/find'", "/api/deliveries/packing-lists", "/photo/([a-f0-9]{12})", "deliveries.add_photo(")))
 check('AI Verification may read a delivery only to find the proof', "url=='/api/deliveries/find' or '/photo/' in url" in srv)

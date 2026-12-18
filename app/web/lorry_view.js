@@ -24,11 +24,12 @@ css.textContent='#lorryView{width:100%;min-width:0;margin-bottom:24px}'
  +'html body.bm-lorry-active details.bm-scope-details,html body[data-bm-view="lorry"] .workspace-heading,html body.bm-lorry-active .workspace-heading{display:none!important}';
 document.head.append(css);
 const V='1C85';let loading=null;
+const Q=(f,v)=>{const h=window.BM_AH&&window.BM_AH[f];return '?v='+(v||V)+(h?'.h'+h:'');};   // 1C87: each file by its content (server.py inject_asset_map)
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
-  const l=document.createElement('link');l.rel='stylesheet';l.href='lorry_quotes.css?v='+V;document.head.append(l);
-  const files=(window.BMLorry?[]:['bm_lorry.js?v=1C83']).concat(window.BMQuoteDoc?[]:['quote_doc_parser.js?v=1C33']).concat(window.BMQuoteDiff?[]:['quote_diff.js?v='+V]).concat(['lorry_quotes.js?v='+V]);   // 1C78: the supplier's file is read with the same reader as Quote records
+  const l=document.createElement('link');l.rel='stylesheet';l.href='lorry_quotes.css'+Q('lorry_quotes.css');document.head.append(l);
+  const files=(window.BMLorry?[]:['bm_lorry.js'+Q('bm_lorry.js','1C83')]).concat(window.BMQuoteDoc?[]:['quote_doc_parser.js'+Q('quote_doc_parser.js','1C33')]).concat(window.BMQuoteDiff?[]:['quote_diff.js'+Q('quote_diff.js')]).concat(['lorry_quotes.js'+Q('lorry_quotes.js')]);   // 1C78: the supplier's file is read with the same reader as Quote records
   let i=0;
   const next=()=>{if(i>=files.length){try{window.BMLorryQuotes.mount($('lqApp'));resolve()}catch(e){reject(e)}return}
    const s=document.createElement('script');s.src=files[i++];s.async=false;s.onload=next;

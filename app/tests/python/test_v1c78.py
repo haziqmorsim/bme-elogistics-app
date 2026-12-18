@@ -45,7 +45,7 @@ for line in lv.split('\n'):
     m = re.search(r'//[^\n]*$', line)
     if m and re.search(r'(let|const|var)\s+\w+\s*=', m.group(0)) and 'http' not in m.group(0):
         check('… no code hidden after a // comment', False, line)
-check('… and the reader of quotations is loaded with it', "window.BMQuoteDoc?[]:['quote_doc_parser.js?v=1C33']" in lv and re.search(r"const V='1C(7[89]|[89]\d)'", lv))
+check('… and the reader of quotations is loaded with it', ("window.BMQuoteDoc?[]:['quote_doc_parser.js?v=1C33']" in lv or "window.BMQuoteDoc?[]:['quote_doc_parser.js'+Q('quote_doc_parser.js','1C33')]" in lv) and re.search(r"const V='1C(7[89]|[89]\d)'", lv))
 
 # ── Lorry Quotes: how many lorries, import ─────────────────────────────────
 check('a line keeps how many lorries they have (form column "Lorries", compare, quotation, CSV)',

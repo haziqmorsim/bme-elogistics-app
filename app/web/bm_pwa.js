@@ -4,7 +4,13 @@
 (function(){
   'use strict';
   if('serviceWorker' in navigator && (location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){
-    addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})});
+    // 1C87: ask for a newer app copy every time a page opens, when it comes back to the front and every 30 minutes —
+    // the browser on its own could keep an old copy (and the old screens) for a day after an update
+    addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').then(function(reg){
+      var last=0,check=function(){if(Date.now()-last<60000)return;last=Date.now();reg.update().catch(function(){})};
+      check();setInterval(check,30*60000);
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')check()});
+    }).catch(function(){})});
   }
   var KEY='bm_install_hint_off_v1';
   var standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;

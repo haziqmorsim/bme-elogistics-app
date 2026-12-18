@@ -38,7 +38,7 @@ for f in ('lorry_3d.js', 'packing_combine3d.js', 'packing_lorry.js', 'packing_lo
     check('the app loads ' + f, ("'%s'" % f) in view)
     check('the stand-alone page loads ' + f, re.search(re.escape('src="%s?v=' % f) + r'1C8[2-9]"', alone) is not None)   # 1C83: or later
 check('the stand-alone page: every packing file on one version', len(set(re.findall(r'packing_[a-z0-9_]+\.(?:js|css)\?v=([A-Z0-9]+)', alone))) == 1)
-check('the Load plan styles are loaded', re.search(r'packing_loadplan\.css\?v=1C8[2-9]', view) and re.search(r'packing_loadplan\.css\?v=1C8[2-9]', alone))   # 1C83: or later
+check('the Load plan styles are loaded', re.search(r"packing_loadplan\.css(?:\?v=|'\+Q\('packing_loadplan\.css',')1C8[2-9]", view) and re.search(r'packing_loadplan\.css\?v=1C8[2-9]', alone))   # 1C83: or later
 check('the Overview says the lorries too', 'BMLoadPlanPage.quick(x,p||null,laterIdx()' in page and 'function planOf(' in lp and "See the lorries in 3D" in read('web/packing_draft.js'))
 
 # ── the page: plate figures, AI, stacking, fence, print ──

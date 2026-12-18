@@ -65,7 +65,9 @@ self.addEventListener('fetch', e => {
   if (BUILD.indexOf('__') !== 0 && url.searchParams.has('v') && KEEP.test(url.pathname) && !NEVER.test(url.pathname)
       && !url.pathname.startsWith('/api/')) {
     const hashed = IS_HASHED.test(url.searchParams.get('v') || '');
-    e.respondWith(caches.open(hashed ? HASHED : ASSETS).then(c => c.match(req).then(hit => hit || viaLane(() => fetch(req)).then(res => {
+    // 1C87: a file without its content in the name is asked again of the server (not the browser's own copy, which can
+    // still hold the previous build's file under the same name) the first time this build keeps it
+    e.respondWith(caches.open(hashed ? HASHED : ASSETS).then(c => c.match(req).then(hit => hit || viaLane(() => fetch(hashed ? req : new Request(req, { cache: 'no-cache' }))).then(res => {
       if (res.ok && res.status === 200 && res.type === 'basic' && !res.redirected
           && !/text\/html/i.test(res.headers.get('Content-Type') || '')) {   // never a sign-in page
         c.put(req, res.clone());

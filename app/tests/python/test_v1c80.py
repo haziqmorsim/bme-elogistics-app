@@ -39,7 +39,7 @@ check('the open list has its own bar: back to all shipments, its name, which dra
       and "for(const [id,on] of [['#pkHero',!inList],['#pkRibbon',!inList],['#pkLibTabs',!inList],['#pkListBar',inList],['#pkListTabs',inList]])" in page)
 check('… "Open list …" on the library level brings it back on the page it was left on', 'id="pkResume"' in page and 'lastListTab' in page)
 check('the page is a plain column in the workspace (the fixed grid rows are gone), and its new files load — in the app and on its own',
-      '#packingView .pk-app{display:flex;flex-direction:column' in css and "'packing_draft.js','packing_page.js'" in view and 'packing_list.css?v=1C8' in view
+      '#packingView .pk-app{display:flex;flex-direction:column' in css and "'packing_draft.js','packing_page.js'" in view and ('packing_list.css?v=1C8' in view or "Q('packing_list.css','1C8" in view)
       and re.search(r"const V='1C(8\d)';", view) and re.search(r'packing_view\.js\?v=1C8\d', read('web/index.html'))
       and re.search(r'packing_draft\.js\?v=1C8\d', alone) and re.search(r'packing_list\.css\?v=1C8\d', alone) and alone.index('packing_draft.js') < alone.index('packing_page.js'))
 check('nothing follows the scroll: the tabs, the 3D totals bar, the table heads and the selection bar stay where they are',

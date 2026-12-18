@@ -79,7 +79,7 @@ check('Lorry Quotes in the menu: Shipping › Work Orders, Packing List, Deliver
       and ("views:['workorder','packing','delivery','lorry']" in read('web/bm_phone_bar.js') or "views:['quotation','verification','lorry']" in read('web/bm_phone_bar.js'))   # 1C84: under Procurement
       and "{k:'lorry',label:'Lorry quotes',url:'/api/quotation-lorry-quotes'" in read('web/bm_find.js') and "id:'new-lorry'" in read('web/bm_find.js'))
 check('… the page loads with the hub (lorry_view.js) and its files the first time it is opened',
-      re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and "'lorry_quotes.js?v='+V" in lv and re.search(r"window\.BMLorryView=\{show,hide,go(,open)?\};", lv)
+      re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and ("'lorry_quotes.js?v='+V" in lv or "'lorry_quotes.js'+Q('lorry_quotes.js')" in lv) and re.search(r"window\.BMLorryView=\{show,hide,go(,open)?\};", lv)
       and re.search(r'left_nav\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_phone_bar\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_find\.js\?v=1C(7[7-9]|8\d)', idx))
 check('… another page opened by code: this one steps aside', "/\\bbm-(quotation|packing|request|workorder|delivery)-active\\b/" in lv)
 check('Compare: a card a lorry (written any way: 10T lorry · 10 ton lorry · 10T 24ft), per trip and per day apart, the suppliers as bars',

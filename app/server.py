@@ -510,7 +510,39 @@ def hash_asset_refs(html,web_dir):
         if not h:return m.group(0)
         tok=re.sub(r'(?:^|\.)h[0-9a-f]{8}$','',m.group(4) or '')
         return f'{m.group(1)}{m.group(2)}{m.group(3)}?v={tok+"." if tok else ""}h{h}{m.group(5)}'
-    return _ASSET_REF.sub(sub,html)
+    html=_ASSET_REF.sub(sub,html)
+    return inject_asset_map(html,web_dir)
+# 1C87 · the files a page loads later from a script (request_view.js, packing_view.js, delivery_view.js, workorder_view.js,
+# lorry_view.js load their screens' scripts and styles) get their content hash too: the page carries a small map of them, so a new deployment
+# is seen at once — before, those files kept one version name across deployments and a browser (or the app's offline
+# copy) could keep showing the old screen for a while after an update
+_DYN_LOADERS=('request_view.js','packing_view.js','delivery_view.js','workorder_view.js','lorry_view.js')
+_DYN_NAMES={}
+_DYN_NAME=re.compile(r'''['"]([\w.-]+\.(?:js|css))(?:\?v=[\w.-]*)?['"]''')
+def _dyn_names(web_dir):
+    names=set()
+    for ld in _DYN_LOADERS:
+        p=Path(web_dir)/ld
+        try:st=p.stat()
+        except OSError:continue
+        key=(str(p),st.st_mtime_ns,st.st_size)
+        got=_DYN_NAMES.get(key)
+        if got is None:
+            try:got=frozenset(_DYN_NAME.findall(p.read_text(encoding='utf-8')))
+            except (OSError,UnicodeDecodeError):got=frozenset()
+            _DYN_NAMES[key]=got
+        names|=got
+    return sorted(n for n in names if n not in _ASSET_NO_HASH and n not in _DYN_LOADERS)
+def inject_asset_map(html,web_dir):
+    if not any(ld in html for ld in _DYN_LOADERS) or 'window.BM_AH=' in html:return html
+    amap={}
+    for n in _dyn_names(web_dir):
+        h=asset_hash(n,web_dir)
+        if h:amap[n]=h
+    if not amap:return html
+    tag='<script>window.BM_AH='+json.dumps(amap,separators=(',',':'))+';</script>'
+    i=html.lower().find('</head>')
+    return html[:i]+tag+html[i:] if i>=0 else tag+html
 _SW_BUILD=re.sub(r'[^\w.-]','',(os.environ.get('VERCEL_GIT_COMMIT_SHA') or os.environ.get('VERCEL_DEPLOYMENT_ID') or '')[:16]) or ('t%d'%int(time.time()))
 
 class StateConflict(Exception):
