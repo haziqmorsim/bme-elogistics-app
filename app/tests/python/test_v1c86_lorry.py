@@ -179,6 +179,8 @@ check('a register row kept under another invoice number is never replaced', not 
 check('another haulier\'s trip is not this one; "RETURN NOTE" is not a DO number', not fs[4].get('excelRowId') and not fs[5].get('excelRowId') and TH.dos('RETURN NOTE') == set()
       and TH.dos('A 90001, DO0000/024') == {'A90001', 'DO0000024'})
 check('nothing is held back: every invoice line is imported', not any(f.get('alreadyInHistory') or f.get('possiblyInHistory') for f in fs))
+check('a register row of several trips (RM 5,700 for three lorries) is never replaced by one RM 1,900 trip', not TH.match(dict(trip('Example Town', 'Example Site'), netRM=1900.0, serviceDate='23/10/2026'), 'EXAMPLE HAULAGE', 'EH-1',
+      [{'row_key': 'm', 'source_sheet': 'A', 'supplier': 'Example Haulage', 'origin': 'EXAMPLE TOWN', 'destination': 'EXAMPLE SITE', 'delivery_date': '2026-10-23', 'invoice_rm': 5700.0, 'invoice_no': ''}])[0])
 check('a register row is linked once only', (lambda s: (TH.mark_scan(s, REG[:1]), [bool(f.get('excelRowId')) for f in s['invoices'][0]['fees']])[1])(
       {'invoices': [{'supplierShort': 'EXAMPLE HAULAGE', 'invoiceRef': 'X', 'fees': [dict(trip('Example Port', 'Example Site'), netRM=1750.0, serviceDate='05/11/2026'),
                                                                                      dict(trip('Example Port', 'Example Site'), netRM=1750.0, serviceDate='05/11/2026')]}]}) == [True, False])

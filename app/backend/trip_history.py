@@ -116,7 +116,9 @@ def match(fee, supplier, invoice_ref, rows, used=None):
             return 'same', row, why
         # the same trip (route and date within a week, or its DO) with another amount: held for a person to decide
         close = when is not None and rdate is not None and abs((when - rdate).days) <= 7
-        if best is None and not other_invoice and net is not None and amount is not None and amount != net and ((route and close) or do_hit or (ref_hit and route)):
+        # another amount, but still one trip's worth: a register row of RM 5,700 for three lorries is not this RM 1,900 trip
+        one_trip = net is not None and amount is not None and net > 0 and 0.6 <= amount / net <= 1.4
+        if best is None and not other_invoice and one_trip and amount != net and ((route and close) or do_hit or (ref_hit and route)):
             best = ('differs', row, 'same %s, register says RM %.2f' % ('DO' if do_hit else 'route', amount))
 
     return best or ('', None, '')
