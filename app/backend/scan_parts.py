@@ -225,15 +225,18 @@ def pages(ref, page_numbers):
     nums = [int(p) for p in page_numbers if int(p) > 0]
     if not nums:
         raise ValueError('No pages')
-    workers = 1
+    use_ai = False
     try:
         import ai_page_reader
-        if ai_page_reader.enabled():
-            workers = min(4, len(nums))
+        use_ai = ai_page_reader.enabled()
     except Exception:  # noqa: BLE001
         pass
-    if workers == 1:
+    if not use_ai:
         return [page(ref, p) for p in nums]
+    if len(nums) == 1:      # 1C86: a one-page request was read by Tesseract only — Claude never saw a one-page invoice
+        out = [page(ref, nums[0], ai=True)]
+        return [page(ref, r['page']) if r.get('needsFull') else r for r in out]
+    workers = min(4, len(nums))
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=workers) as pool:
         out = list(pool.map(lambda p: page(ref, p, ai=True), nums))

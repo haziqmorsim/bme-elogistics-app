@@ -198,6 +198,20 @@ check('Invoice Intelligence: the review says which Excel row the line replaces',
 api = (APP / 'backend' / 'invoice_api.py').read_text(encoding='utf-8')
 check('the import keeps the link to the Excel row', "record['replacesExcelId']=rec['replacesExcelId']" in api and "line.get('excelRowId')" in api)
 check('the lorry stage codes 02A / 02C / 02E can be imported', 'fee_codes.LAND_NAMES.items()' in api)
+
+# ── 9 · on the cloud host a one-page invoice is read by Claude too ───────────────────────────────────────────────
+import scan_parts, ai_page_reader  # noqa: E402
+_calls = []
+_old_page, _old_en = scan_parts.page, ai_page_reader.enabled
+scan_parts.page = lambda ref, p, ai=False: (_calls.append((p, ai)), {'page': p})[1]
+ai_page_reader.enabled = lambda: True
+scan_parts.pages('ref', [1]); one = list(_calls); _calls.clear()
+scan_parts.pages('ref', [1, 2, 3]); three = sorted(_calls); _calls.clear()
+ai_page_reader.enabled = lambda: False
+scan_parts.pages('ref', [1]); off = list(_calls)
+scan_parts.page, ai_page_reader.enabled = _old_page, _old_en
+check('a one-page request is read by Claude (it was Tesseract only)', one == [(1, True)], one)
+check('several pages still side by side by Claude; with the AI off, Tesseract', three == [(1, True), (2, True), (3, True)] and off == [(1, False)], (three, off))
 import re  # noqa: E402
 for f in ('backend/load2go_rows.py', 'web/invoice_workbench.js', 'backend/nhs_trip_rows.py', 'backend/trip_history.py'):
     check(f + ': English only', not re.search(r'[\u3400-\u9fff]', (APP / f).read_text(encoding='utf-8')))
