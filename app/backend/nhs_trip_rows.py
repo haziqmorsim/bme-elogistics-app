@@ -11,6 +11,10 @@ DO = re.compile(r'^B?D[O0]\s*(?:N[O0e]?)?[\s~;:=>—-]*(?P<ref>.+)', re.I)
 LORRY = re.compile(r'^Lor+r?y\s*(?:N[Oo0])?\s*[:;>]?\s*(?P<plate>[A-Z0-9 ]+?)\s*(?:\(\s*(?P<size>[0-9A-Z ]+)[)}]|$)', re.I)
 MONEY = re.compile(r'(\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?!\d)')
 EQUIPMENT = re.compile(r'(\d{1,2})(FT|T)\b', re.I)
+# 1C86: a charge printed under a trip without its own number ("Additional charge 1 RM 100.00 RM 100.00",
+# then "Pick Up point (Subang)") is a fee of its own — it was dropped, so the rows never added up to the subtotal
+EXTRA = re.compile(r'^(?P<label>(?:additional|extra|add\.?|waiting|pick\s*-?\s*up|overnight|toll|standby|detention|loading|unloading)\s+(?:charges?|fees?))\b(?P<tail>.*)$', re.I)
+RETURN = re.compile(r'\s*\(\s*return\s*\)\s*$', re.I)
 
 
 def _money(text):
@@ -23,17 +27,28 @@ def extract(lines, page, date_parser, service):
         return []
     groups = []
     active = None
-    for text in lines[header+1:]:
+    extras = {}          # id(trip lines) -> [[charge line, note], ...]
+    last_extra = None
+    for raw_text in lines[header+1:]:
+        text = raw_text.strip()
         if re.search(r'\b(?:sub\s*total|grand total)\b', text, re.I):
             break
         hit = ROW.match(text)
         if hit:
             active = [text]
             groups.append((hit, active))
+            last_extra = None
         elif ROW_LIKE.match(text):
             active = None
+            last_extra = None
         elif active is not None and (DO.match(text) or LORRY.match(text)):
             active.append(text)
+            last_extra = None
+        elif active is not None and EXTRA.match(text) and _money(text):
+            last_extra = [text, '']
+            extras.setdefault(id(active), []).append(last_extra)
+        elif last_extra is not None and not last_extra[1] and text and not _money(text) and not TABLE.search(text):
+            last_extra[1] = text            # "Pick Up point (Subang)"
 
     rows = []
     for index, (hit, raw) in enumerate(groups):
@@ -44,6 +59,8 @@ def extract(lines, page, date_parser, service):
             seq = '5'
         route = re.split(r'\s+to\s+|\s*→\s*', hit['route'], maxsplit=1, flags=re.I)
         origin, dest = map(str.strip, route) if len(route)==2 else ('','')
+        back = bool(RETURN.search(dest) or RETURN.search(origin))     # "Example Site to Subang (Return)": the place is Subang
+        origin, dest = RETURN.sub('', origin).strip(), RETURN.sub('', dest).strip()
         date = date_parser(hit['date'])
         tail = hit['tail'].strip()
         quantity = re.match(r'^([0-9]+(?:\.\d+)?)\b', tail)
@@ -59,7 +76,7 @@ def extract(lines, page, date_parser, service):
         for detail in raw[1:]:
             if match := DO.match(detail):
                 order = match['ref'].strip(' :=~—.,;').upper()
-                if not re.fullmatch(r'[A-Z0-9]+(?:[ /-][A-Z0-9]+)*', order, re.I):
+                if not re.fullmatch(r'[A-Z0-9]+(?:(?:[ /-]|,\s*)[A-Z0-9]+)*', order, re.I):   # 1C86: "A 00001, DO0000/001" is two DOs
                     warnings.append('DO number has unclear characters; confirm it on the original.')
                     order = ''
             elif match := LORRY.match(detail):
@@ -77,7 +94,8 @@ def extract(lines, page, date_parser, service):
             warnings.append(f'Printed lorry marker “{size}” has no verified tonnage or length.')
         rows.append({
             'lineNumber': int(seq), 'page': page,
-            'description': f'Land transport · {origin} → {dest}' if origin and dest else 'Land transport · ' + hit['route'],
+            'description': (f'Land transport · {origin} → {dest}' + (' (return)' if back else '')) if origin and dest else 'Land transport · ' + hit['route'],
+            'returnTrip': back,
             'rawText': ' | '.join(raw), 'code': '02G', 'stage': '02', 'service': service,
             'quantity': float(qty) if qty else None, 'uom': 'TRIP',
             'unitPrice': float(prices[0]) if supported else None, 'currency': 'MYR',
@@ -89,13 +107,38 @@ def extract(lines, page, date_parser, service):
             'warnings': warnings, 'reason': 'Numbered transport trip and its DO / vehicle continuation rows',
             'confidence': 'review' if supported else 'requires_manual_amount', 'confirmed': False,
         })
+        trip = rows[-1]
+        for charge, note in extras.get(id(raw), []):
+            m = EXTRA.match(charge)
+            tail = m['tail'].strip()
+            q = re.match(r'^([0-9]+(?:\.\d+)?)\b', tail)
+            eq = Decimal(q[1]) if q else None
+            money = _money(tail[q.end():]) if q else _money(tail)
+            ok = eq is not None and len(money) == 2 and abs(eq * money[0] - money[1]) <= Decimal('0.01')
+            label = m['label'].strip().capitalize()
+            rows.append({
+                'lineNumber': int(seq), 'subLine': True, 'tripExtra': True, 'page': page,
+                'description': f'{label} · {note}' if note else label,
+                'rawText': charge + (' | ' + note if note else ''), 'code': '02G', 'stage': '02', 'service': service,
+                'quantity': float(eq) if eq is not None else None, 'uom': 'TRIP',
+                'unitPrice': float(money[0]) if ok else None, 'currency': 'MYR',
+                'netRM': float(money[1]) if ok else (float(money[-1]) if len(money) == 1 else None), 'sstRM': None, 'grossRM': None,
+                'serviceDate': date, 'tripDetails': False, 'origin': origin, 'dest': dest,
+                'routeText': trip['routeText'], 'deliveryOrderRefs': trip['deliveryOrderRefs'], 'vehicleRegistration': trip['vehicleRegistration'],
+                'vehicleMarker': trip['vehicleMarker'], 'lengthFt': trip['lengthFt'], 'tonnage': trip['tonnage'], 'container': '',
+                'warnings': [] if ok else ['Check printed quantity, unit rate and amount for this charge; they could not be reconciled.'],
+                'reason': f'Charge printed under trip {seq} ({trip["routeText"] or hit["route"]})',
+                'confidence': 'review' if ok else 'requires_manual_amount', 'confirmed': False,
+            })
     return rows
 
 
 def corroborate(primary, secondary):
     """Compare independent OCR reads only at the same numbered trip and date."""
-    by_number = {row['lineNumber']: row for row in secondary}
+    by_number = {row['lineNumber']: row for row in secondary if row.get('tripDetails')}
     for row in primary:
+        if not row.get('tripDetails'):
+            continue
         other = by_number.get(row['lineNumber'])
         if (not other or not other.get('tripDetails') or not row['serviceDate']
                 or row['serviceDate'] != other['serviceDate'] or not row['routeText']
@@ -123,9 +166,9 @@ def corroborate(primary, secondary):
 def score(parsed):
     rows = parsed['fees']
     priced = [row['netRM'] for row in rows if row['netRM'] is not None]
-    sequence = [row['lineNumber'] for row in rows]
+    sequence = [row['lineNumber'] for row in rows if not row.get('subLine')]
     subtotal = parsed.get('summary', {}).get('netRM')
-    complete = (len(rows) == len(priced) and sequence == list(range(1,len(rows)+1))
+    complete = (len(rows) == len(priced) and sequence == list(range(1,len(sequence)+1))
                 and subtotal is not None and abs(sum(priced)-subtotal) < .011)
     return complete, len(priced), len(rows), parsed.get('summary', {}).get('sstRM') is not None
 

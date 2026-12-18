@@ -70,7 +70,8 @@ for p in sorted((ROOT / 'web').glob('*.js')):
                 bad.append('%s:%d' % (p.name, i))
                 break
 # one old line in AI Verification (since 1C26) — its values are set again when the page draws (render()), nothing is lost
-check('no other script line has code hidden behind a comment', bad == ['invoice_workbench.js:298'], bad)
+_old = next(i for i, l in enumerate((ROOT / 'web' / 'invoice_workbench.js').read_text(encoding='utf-8').splitlines(), 1) if l.startswith(' doc.shipment=doc.shipment||uniform('))
+check('no other script line has code hidden behind a comment', bad == ['invoice_workbench.js:%d' % _old], bad)
 
 # ── jobs: wording, the start dialog ──────────────────────────────────────────────────────────────────────────────
 tr = read('web/trip_requests.js')

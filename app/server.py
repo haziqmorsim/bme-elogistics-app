@@ -303,6 +303,19 @@ def remember_scan(scan_result,blob):
         ai_ocr_check.check(scan_result,blob,lambda stage:scan_progress.tell(stage))
     except Exception:
         pass
+    try:
+        # 1C86: a lorry trip with no project printed takes the project of its own delivery order in the same PDF
+        import load2go_rows
+        load2go_rows.link_projects(scan_result)
+    except Exception:
+        pass
+    try:
+        # 1C86: a trip already in the Excel land register is marked and not imported again
+        import trip_history, land_analysis as _land_h
+        if any(f.get('tripDetails') for d in scan_result.get('invoices') or [] for f in d.get('fees') or []):
+            scan_result['historyChecked']=trip_history.mark_scan(scan_result,_land_h.records_for_assistant(ROOT))
+    except Exception as error:
+        scan_result.setdefault('warnings',[]).append('The history check could not run (%s): check the Excel land register by hand before importing.'%type(error).__name__)
     scan_result.pop('_pageTexts',None)
     try:
         import service_classifier
@@ -350,7 +363,10 @@ def unified_journey_records(unavailable=None):
     except Exception as error:
         if unavailable is None or getattr(error,'sqlstate',None)!='42P01':raise
         unavailable.append('Excel land records')
-    return [r for r in full if str(r.get('basis') or '').upper()!='QUOTED']
+    full=[r for r in full if str(r.get('basis') or '').upper()!='QUOTED']
+    import trip_history
+    trip_history.count_once(full)   # 1C86: a trip in the Excel register and on an invoice is counted once
+    return full
 
 _COST_HISTORY_CACHE={'at':0.0,'entries':None}
 def cost_history_entries(unavailable=None):

@@ -230,7 +230,9 @@ if have_ocr:
     pb2 = io.BytesIO()
     q.save(pb2, 'PDF', resolution=200, save_all=True, append_images=[tc])
     import invoice_scanner
-    sc2 = invoice_scanner.scan_pdf(pb2.getvalue(), '', True)
+    sc2 = invoice_scanner.scan_pdf(pb2.getvalue(), '', True, keep_other=True)   # 1C86: page 1 is titled QUOTATION — kept only when a quotation is read
+    sc3 = invoice_scanner.scan_pdf(pb2.getvalue(), '', True)
+    check('1C86: in Invoice Intelligence a page titled QUOTATION is left out, not an invoice', not sc3['invoices'] and any(o['kind'] == 'QUOTATION' for o in sc3.get('otherPages') or []), sc3.get('otherPages'))
     check('a terms page is folded into the invoice before it, with a note', len(sc2['invoices']) == 1
           and any('Page 2 has no invoice number' in w for w in sc2['invoices'][0].get('warnings', [])), [(i.get('pages'), len(i['fees'])) for i in sc2['invoices']])
     check('phone photo turned the way the camera held it (EXIF)', sorted(round(l['total'] or 0, 2) for l in rs['drafts'][0]['lines'] if l.get('unitPrice') is not None) == [35.0, 98.0, 610.0])

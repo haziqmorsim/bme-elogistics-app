@@ -25,7 +25,7 @@ def _cpu_quota():
         return None
 
 
-def run_page(temp_name, page_index, light=False, ai=False, force2=False):
+def run_page(temp_name, page_index, light=False, ai=False, force2=False, keep_other=False):
     """OCR one page in its own worker process (hard time limit; a lighter retry without the 300 dpi re-read).
     1C57c: ai=True — Claude reads the page (Haiku, and Sonnet once when Haiku was not sure); only when Claude gave no
     reading (busy, error) the result says so (aiNeedsFull) and the caller has Tesseract read the page, after the other
@@ -45,7 +45,8 @@ def run_page(temp_name, page_index, light=False, ai=False, force2=False):
                          **({'BM_AI_DEFER_FULL':'1'} if ai else {'BM_AI_PAGE_READ':'0'}),
                          # 1C85 (5): the page's text lines come back with it — an invoice printed over several pages is
                          # proved with all its pages together (document_table_check); dropped after that check
-                         BM_KEEP_TABLE_LINES='1', **({'BM_AI_OCR_FORCE2':'1'} if force2 else {}))}
+                         BM_KEEP_TABLE_LINES='1', **({'BM_AI_OCR_FORCE2':'1'} if force2 else {}),
+                         **({'BM_KEEP_OTHER_PAGES':'1'} if keep_other else {}))}
         if os.name == 'nt':
             opts['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)
         else:
@@ -76,7 +77,7 @@ def run_page(temp_name, page_index, light=False, ai=False, force2=False):
         if ai:
             return {'aiNeedsFull': True, 'invoices': [], 'pageErrors': []}
         if not light:
-            return run_page(temp_name, page_index, light=True)
+            return run_page(temp_name, page_index, light=True, keep_other=keep_other)
         return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
                 'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
                 'invoices': [], 'pageErrors': [{'page': page_index+1,
@@ -210,7 +211,7 @@ def _page_seconds():
     return max(30, int(os.environ.get('BM_OCR_PAGE_SECONDS') or 150))
 
 
-def scan_batch(blob, pages, ocr=True, page_results=None):
+def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
     from invoice_scanner import scan_pdf
     ordered_pages = list(dict.fromkeys(int(p) for p in pages))
     if len(ordered_pages) > 50:
@@ -236,7 +237,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
                 pass
 
             def process(page_index, light=False):
-                return run_page(temp_name, page_index, light, ai=use_ai)
+                return run_page(temp_name, page_index, light, ai=use_ai, **({'keep_other': True} if keep_other else {}))
 
             # Scaled budget prevents 43-page invoices being prematurely cut off after 180s.
             # A document-level deadline guarantees that All Pages returns a
@@ -292,7 +293,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             again=[p for p in ordered_pages if (page_map.get(p) or {}).get('aiNeedsFull')]
             if again:
                 with ThreadPoolExecutor(max_workers=max(1,full_workers)) as pool2:
-                    for p,out in zip(again,pool2.map(lambda p:run_page(temp_name,p),again)):
+                    for p,out in zip(again,pool2.map(lambda p:run_page(temp_name,p,**({'keep_other':True} if keep_other else {})),again)):
                         page_map[p]=out
             for page_index in ordered_pages:
                 if page_index not in page_map:
@@ -315,7 +316,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             expected_pages = {int(k) for k in json.loads((Path(__file__).resolve().parent.parent / 'data'/'V42A_18NOV_PAGE_INVOICE_REFS.json').read_text(encoding='utf-8'))}
     except (ImportError, OSError, ValueError, KeyError):
         pass
-    from invoice_scanner import repeat_page_of, same_ref
+    from invoice_scanner import repeat_page_of, same_ref, two_whole_invoices
     for idx, outcome in zip(ordered_pages, page_results):
         errors.extend(outcome.get('pageErrors') or [])
         for inv in outcome.get('invoices') or []:
@@ -344,7 +345,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
             if ref and docs:
                 last = next(reversed(docs.values()))
                 if (last.get('supplierShort') or last.get('supplier') or '') == supplier and last.get('invoiceRef') != ref \
-                        and same_ref(last.get('invoiceRef'), ref):
+                        and same_ref(last.get('invoiceRef'), ref) and not two_whole_invoices(last, inv):
                     last['ocrWarnings'] = list(last.get('ocrWarnings') or []) + [
                         'Page %d shows the invoice number as %s — read as the same invoice (look-alike digits); check the number' % (idx + 1, ref)]
                     if (inv.get('invoiceRefShare') or 0) > (last.get('invoiceRefShare') or 0):
@@ -485,6 +486,8 @@ def scan_batch(blob, pages, ocr=True, page_results=None):
         },
         'pageCount': len(ordered_pages),
         'pagesScanned': [p+1 for p in ordered_pages],
+        'otherPages': [{'page': idx + 1, 'kind': o['kind']} for idx, r in zip(ordered_pages, page_results) for o in (r.get('otherPages') or [])[:1]],   # 1C86
+        '_pageTexts': {k: v for r in page_results for k, v in (r.get('_pageTexts') or {}).items()},   # 1C86: dropped by the server after its checks
         'invoices': invoices,
         'pageErrors': errors,
         'notice': 'Fee OCR candidates must be verified against their source PDF before final approval. No fee records were changed.'

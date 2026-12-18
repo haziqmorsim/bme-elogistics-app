@@ -57,6 +57,32 @@ def scan_text(payload):
     invoice_quality(doc)
     return {'pageCount':1,'pagesScanned':[1],'invoices':[doc],'pageErrors':[], 'notice':'Review every field. No data imported.'}
 
+def _history_held(indexes, scan_lines, doc):
+    """1C86: the scanned lines the reviewer left out because the trip is already in the Excel land register.
+    Each one is looked up in the register again; a line that is not there makes the import fail."""
+    if not indexes:
+        return []
+    if not isinstance(indexes, list) or len(indexes) > len(scan_lines):
+        raise ValueError('Invalid list of lines held back as already in the history')
+    import trip_history, land_analysis
+    rows = land_analysis.records_for_assistant(Path(__file__).resolve().parent.parent)
+    supplier = doc.get('supplierShort') or doc.get('supplier') or ''
+    held, used = [], set()
+    for k in indexes:
+        if not isinstance(k, int) or k < 0 or k >= len(scan_lines) or not isinstance(scan_lines[k], dict):
+            raise ValueError('Invalid line held back as already in the history')
+        f = scan_lines[k]
+        if f.get('tripExtra') and f.get('alreadyInHistory'):
+            held.append(f)       # a charge of a held trip, counted in the same register row
+            continue
+        kind, row, _ = trip_history.match(f, supplier, doc.get('invoiceRef'), rows, used)
+        if kind not in ('same', 'differs'):
+            raise ValueError('Line %s was held back as already in the history, but the Excel land register has no such trip — import it or remove it.' % (f.get('lineNumber') or k + 1))
+        used.add(row.get('row_key') or id(row))
+        held.append(f)
+    return held
+
+
 def validate_and_import(db_path, baseline_path, request):
     if not isinstance(request,dict): raise ValueError('Invalid import payload')
     doc=request.get('invoice');lines=request.get('lines');src=re.sub(r'\s*\(\d+\)(?=\.pdf$)','',clean(request.get('sourceFile'),180),flags=re.I)
@@ -110,6 +136,8 @@ def validate_and_import(db_path, baseline_path, request):
     dates={k:iso_date(doc.get(k)) for k in ['invoiceDate','serviceDate','deliveryDate','arrivalDate']}
     if not all(isinstance(line,dict) and line.get('confirmed') is True for line in lines): raise ValueError('Every imported line must be explicitly approved')
     allowed={x['code']:x['service'] for x in json.loads(Path(baseline_path).read_text(encoding='utf8')) if x.get('code')}
+    import fee_codes   # 1C86: the lorry stages (02A supplier transfers, 02C return to the factory, 02E factory to factory) are valid codes too
+    for k,v in fee_codes.LAND_NAMES.items():allowed.setdefault(k,v)
     # V1C22: every code in the Service Code list may be used, not only codes that already have a ledger record
     # (07A 'Arrival port → customer / site transport' was offered and suggested, then refused at import)
     try:
@@ -165,7 +193,9 @@ def validate_and_import(db_path, baseline_path, request):
     if not isinstance(scan_lines,list): raise ValueError('Invalid invoice review snapshot')
     # New invoice imports must not silently omit scanned fee candidates.
     # For an existing invoice, advanced missing-fee imports can intentionally be partial.
-    if not request.get('allowExistingInvoice') and len(lines)!=len(scan_lines):
+    # 1C86: lines held back because the trip is already in the Excel land register — checked again here, never trusted blind
+    held=_history_held(request.get('historyHeld'),scan_lines,doc)
+    if not request.get('allowExistingInvoice') and len(lines)+len(held)!=len(scan_lines):
         raise ValueError('Some detected invoice fee rows are not approved. Review or remove incorrect candidates before importing a new invoice.')
     printed=doc.get('summary',{}).get('netRM') if isinstance(doc.get('summary'),dict) else None
     complete=bool(scan_lines) and all(isinstance(x,dict) and x.get('netRM') not in (None,'') for x in scan_lines)
@@ -175,7 +205,7 @@ def validate_and_import(db_path, baseline_path, request):
             raise ValueError('Invoice line NET sum differs from printed NET. Check PDF or explicitly acknowledge discrepancy')
     # Reconcile the actual APPROVED lines, not merely the old OCR candidates.
     # An operator may correct OCR prices; the source snapshot then differs.
-    approved_total=round(sum(r['net'] for r in normalized),2)
+    approved_total=round(sum(r['net'] for r in normalized)+sum(float(x.get('netRM') or 0) for x in held),2)
     approved_discrepancy=(round(approved_total-float(printed),2) if printed is not None else None)
     if printed is not None and approved_discrepancy is not None and abs(approved_discrepancy)>.03 and request.get('acceptMismatch') is not True:
         raise ValueError(f'APPROVED fee NET RM{approved_total:.2f} differs from printed invoice NET RM{float(printed):.2f}; review the original PDF or explicitly acknowledge the mismatch.')

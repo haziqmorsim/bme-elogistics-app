@@ -7,6 +7,7 @@ from typing import Optional
 import pymupdf as fitz
 from logistics_semantics import understand
 import nhs_trip_rows
+import load2go_rows
 try:
  import ocr_timeouts as _ocr_timeouts
  _ocr_timeouts.install()   # V1C22: Tesseract limits scaled for slower computers
@@ -22,7 +23,7 @@ VENDORS = [
  ('CARELINK LOGISTICS','CARELINK'),('FTL GROUP SDN BHD','FTL'),
  ('FM GLOBAL LOGISTICS','FM GLOBAL'),('ENSIGN LOGISTICS SDN BHD','ENSIGN'),
  ('COMPLETE LOGISTIC SPECIALISTS','CLS'),('COMPLETE LOGISTICS SPECIALISTS','CLS'),('TROPICANA SOLID PACKING','TROPICANA'),
- ('WIN HOPE MANAGEMENT','WHM')
+ ('WIN HOPE MANAGEMENT','WHM'),('LOAD 2 GO LOGISTIC','LOAD2GO')
 ]
 SERVICE = {
  '04A':'Export documents, B/L, EDI, SMK & VGM',
@@ -68,6 +69,11 @@ def _date_digits(s):
 def ddmmyyyy(s):
  if not s: return ''
  s=_date_digits(normalized(s)).replace('Sept','Sep').replace('sept','Sep')
+ # 1C86: a date printed year first ("DATE 2026-12-10") was read as 26/12/2010
+ iso=re.search(r'(?<![\d/.\-])((?:19|20)\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})(?![\d/.\-])',s)
+ if iso:
+  try:return datetime(int(iso.group(1)),int(iso.group(2)),int(iso.group(3))).strftime('%d/%m/%Y')
+  except ValueError:pass
  m=re.search(r'(\d{1,2})\s*(?:st|nd|rd|th)?\s*[-/ .]+\s*([A-Za-z]{3,9}|\d{1,2})\s*[-/ ,]+\s*(\d{2,4})',s,re.I)
  if not m:return ''
  day=int(m.group(1)); monthpart=m.group(2); y=int(m.group(3))
@@ -111,6 +117,7 @@ def detect_supplier(lines):
  header=' '.join(lines[:23]).upper()
  for name,short in VENDORS:
   if name in header:return name,short,'Printed company header'
+ if load2go_rows.is_load2go(lines):return 'LOAD 2 GO LOGISTIC SDN BHD','LOAD2GO','Printed LOAD2GO letterhead / registration number'   # 1C86
  if re.search(r'\bFTL[\s.]*GROUP\s+SDN\s+BHD\b',header):return 'FTL GROUP SDN BHD','FTL','OCR-tolerant printed FTL issuer header; verify original'
  if 'FUMIGATION SDN BHD' in header and ('VANGUARD' in header or 'vanguard_fsb' in ' '.join(lines).lower()):return 'VANGUARD FUMIGATION SDN BHD','VANGUARD','Issuer confirmed by logo/email and header'
  # V1C·21: a company name with OCR slips ('Q EXPRESS LlNE SDN BHD', 'UNIMAJU LOG1STICS') is still recognised
@@ -161,6 +168,9 @@ def detect_invoice_ref(lines, supplier):
   r'INVOICENO\s*[:>\-]?\s*([A-Z0-9][A-Z0-9/_-]{3,25})',
   r'\b(NHS-\d{4,})\b',r'\b(QELF\d{7,})\b',r'\b(IVL-\d{4}/\d{3})\b',
  ]
+ # 1C86: the haulier prints "NO. I-S2026/00000" (the I read as 1 or l now and then)
+ lm=re.search(r'(?<![A-Z0-9])[I1l|]\s?-\s?S\s?(20\d{2})\s?/\s?(\d{4,6})(?!\d)',text)
+ if lm and (supplier=='LOAD2GO' or re.search(r'\bLOAD\s*2\s*GO\b',text,re.I)):return 'I-S'+lm.group(1)+'/'+lm.group(2),'Load 2 Go invoice number'
  # V1C·21: Unimaju's IVL- prefix is often misread (IML-, ML, 1VL-): the number itself decides
  fm=re.search(r'(?<![A-Z0-9])[0O]1\s?PAG\s?[I1lL|]N\s?(\d{8})\s?([A-Z5])(?![A-Z0-9])',text,re.I)
  if fm:return '01PAGIN'+fm.group(1)+fm.group(2).upper().replace('5','S'),'FM Global invoice number (OCR-tolerant)'
@@ -2280,6 +2290,41 @@ def document_kind(lines, invoice_ref=''):
  return 'INVOICE_OR_UNVERIFIED'
 
 
+# 1C86 · a supplier sends the invoice with its quotation, delivery orders, purchase requisitions, return notes, job
+# reports and lorry checklists in one PDF. Only the invoice is a cost: a page titled as one of the others (and not as an
+# invoice) is kept as a supporting page — its rates and quantities never become fee lines.
+_OTHER_TITLES=(('QUOTATION',r'QUOTATION'),('DELIVERY ORDER',r'DELIVERY\s+ORDER'),('DELIVERY NOTE',r'DELIVERY\s+NOTE'),
+               ('PURCHASE REQUISITION',r'PURCHASE\s+REQUISITION'),('PURCHASE ORDER',r'PURCHASE\s+ORDER'),('RETURN NOTE',r'RETURN\s+NOTE'),
+               ('GOODS RETURNED VOUCHER',r'GOODS\s+RETURN(?:ED)?\s+VOUCHER'),('DELIVERY LIST',r'DELIVERY\s+LIST'),
+               ('JOB REPORT',r'(?:DELIVERY\s*/\s*)?JOB\s+REPORT'),('PACKING LIST',r'PACKING\s+LIST'))
+_CHECKLIST=[re.compile(p,re.I) for p in (r'\bPROJECT\s+NO\b',r'\bBOILER\s+NO\b',r'\bCUSTOMER\s*:',r'\bTRANSPORTER\s*:',r'\bSHIPMENT\s+DATE\b',
+            r'\bREQUEST\s+DATE\b',r'\bPIC\s+REQUEST\b',r'\bDESTINATION\s+FROM\b',r'\bDESTINATION\s+TO\b',r'\bESTIMATE[SD]?\s+(?:MEASUREMENT|WEIGHT)\b')]
+_INVOICE_TITLE=re.compile(r'^\W*(?:TAX\s+|COMMERCIAL\s+|DEBIT\s+)?INVOICE\b(?!\s+CERTIFICATION)|\bINVOICE\s*(?:NO|NUMBER|#)\b|\bINVOICE\s*:\s*\S|^\W*BILL\b|\bDEBIT\s+NOTE\b|\bCREDIT\s+NOTE\b',re.I)
+
+
+def _os_env_keep():
+ import os as _o
+ return _o.environ.get('BM_KEEP_OTHER_PAGES')=='1'
+
+
+def other_document_page(text):
+ """The kind of a page that is not an invoice ('' for an invoice page, or one that does not say what it is)."""
+ lines=[l.strip() for l in str(text or '').splitlines() if l.strip()]
+ head=lines[:24]
+ if any(_INVOICE_TITLE.search(l) for l in lines[:40]):return ''
+ for kind,pat in _OTHER_TITLES:
+  title=re.compile(r'^\W*'+pat+r'\b',re.I)
+  if any(title.search(l) or re.search(r'(?:^|\s{2,}|\t)'+pat+r'(?:\s{2,}|\t|\s*$)',l,re.I) or
+         (len(l.split())<=4 and re.search(r'\b'+pat+r'\s*$',l,re.I)) for l in head):return kind     # "To Quotation" 
+ top=' '.join(lines[:14])
+ if sum(bool(p.search(top)) for p in _CHECKLIST)>=4:return 'LORRY CHECKLIST'     # the loading checklist (project, boiler, customer, transporter …)
+ return ''
+
+
+def has_invoice_title(text):
+ return any(_INVOICE_TITLE.search(l) for l in [l.strip() for l in str(text or '').splitlines() if l.strip()][:40])
+
+
 def invoice_quality(doc):
  """Transparent completeness checks: flag risks, NEVER certify OCR as accurate."""
  rows=doc.get('fees') or []
@@ -2504,7 +2549,7 @@ def audited_unimaju_amount_columns(fee):
 # themselves: quantity × unit price = amount (and amount + SST = total when those columns are printed). Then the amount,
 # quantity, unit and rate are filled in and the description is cut before the number columns; a wrapped second line
 # of the description joins it. Nothing is guessed: a row that does not reconcile is left exactly as the scanner read it.
-_V13_KNOWN=('ALLIANZ','CLS','FM GLOBAL','NHS','VANGUARD','LINKS','CNC','WHM','CARELINK')
+_V13_KNOWN=('ALLIANZ','CLS','FM GLOBAL','NHS','VANGUARD','LINKS','CNC','WHM','CARELINK','LOAD2GO')
 _V13_UOM=(r'(?:UNITS?|UN|UNT|SETS?|JOBS?|TRIPS?|SHPTS?|SHP|W/?M|CBM|M3|KGS?|TONS?|MT|RT|HRS?|HOURS?|DAYS?|NIGHTS?|WEEKS?|MONTHS?|LOTS?|PCS?|PKGS?|'
           r'BOX(?:ES)?|PALLETS?|PLTS?|CTNS?|CNTRS?|CONTAINERS?|TEUS?|B/?L|DOCS?|SHIPMENTS?|NOS?|EA|EACH|L/?S|KM|MTRS?|SQM|TRUCKS?|VEHICLES?|PAX|MAN)')
 _V13_MONEY=r'(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}'
@@ -2668,6 +2713,7 @@ def parse_page(page_no, text, method='OCR'):
  elif short=='CNC': fees=_v75_cnc(lines,page_no,context)
  elif short in ('WHM','CARELINK'): fees=_v75_nonnumbered_fees(lines,page_no,context,short)
  elif short=='NHS': fees=nhs_trip_rows.extract(lines,page_no,ddmmyyyy,SERVICE['02G']) or extract_nhs(lines,page_no)
+ elif short=='LOAD2GO': fees=load2go_rows.extract(lines,page_no,ddmmyyyy,SERVICE['02G'])   # 1C86
  elif short=='VANGUARD':fees=_v75_vanguard(lines,page_no)
  else:
   fees=[]
@@ -2685,7 +2731,7 @@ def parse_page(page_no, text, method='OCR'):
     fees.append(fee)
  trip_rows=any(f.get('tripDetails') for f in fees)
  # Supplement only missing numbered table lines, never silently invent amounts.
- if short not in ('ALLIANZ','CLS','FM GLOBAL','NHS','VANGUARD','LINKS','CNC','WHM','CARELINK') and not _v75_comparison_sheet(lines):
+ if short not in ('ALLIANZ','CLS','FM GLOBAL','NHS','VANGUARD','LINKS','CNC','WHM','CARELINK','LOAD2GO') and not _v75_comparison_sheet(lines):
   fees.extend(recover_unknown_numbered_lines(lines,page_no,fees))
  # Cross-check independently visible table rows, including rows for which numeric columns are unreadable.
  # This prevents a clear seventh row from disappearing merely because its amount is blurred.
@@ -2852,6 +2898,12 @@ def same_ref(a,b):
     if len(a)!=len(b):return False
     diff=[(x,y) for x,y in zip(a,b) if x!=y]
     return len(diff)==1 and frozenset(diff[0]) in _LOOK_DIGITS
+
+def two_whole_invoices(a,b):
+    """1C86: two pages each with their own charge rows adding up to their own printed total are two invoices, even when
+    their numbers differ in one look-alike digit (…/12116 and …/12118, both printed clearly)."""
+    ok=lambda d:(d.get('summary') or {}).get('grossRM') is not None and bool((d.get('tableCheck') or {}).get('validated'))
+    return ok(a) and ok(b)
 
 def repeat_page_of(last,pg):
     """V1C·21: a page whose every amount is already on the invoice before it — same supplier, no invoice number or
@@ -3549,13 +3601,13 @@ def _ai_settle(page,page_no,parsed,text,png,_apr):
  return parsed,text,tier,why
 
 
-def scan_pdf(blob,page_spec='',ocr=True):
+def scan_pdf(blob,page_spec='',ocr=True,keep_other=False):
  """1C57c: every scanned page is read once — by Claude (Haiku; Sonnet once only for a page Haiku was not sure of) or,
  when Claude is not used or gave no reading, by Tesseract. Nothing is read again afterwards. In a page batch
  (BM_AI_DEFER_FULL=1) a page Claude gave no reading for is left to Tesseract after the other pages (aiNeedsFull)."""
  _AI_READ.failed=False
  try:
-  res=_scan_pdf_core(blob,page_spec,ocr)
+  res=_scan_pdf_core(blob,page_spec,ocr,keep_other or _os_env_keep())   # 1C86: a supplier quotation keeps its quotation pages
  except ValueError:
   if not getattr(_AI_READ,'failed',False):
    raise
@@ -3567,7 +3619,7 @@ def scan_pdf(blob,page_spec='',ocr=True):
  return res
 
 
-def _scan_pdf_core(blob,page_spec='',ocr=True):
+def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
  if not blob.startswith(b'%PDF'):raise ValueError('Not a valid PDF document')
  # Hash once per scan rather than once per page. Source-specific expectations are never applied to unseen files.
  source_sha256=hashlib.sha256(blob).hexdigest()
@@ -3585,7 +3637,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True):
   pages=parse_page_spec(page_spec,len(pdf))
   if len(pages)>1:
    from v46_batch_ocr import scan_batch
-   return scan_batch(blob,pages,ocr=ocr)
+   return scan_batch(blob,pages,ocr=ocr,keep_other=keep_other)
   try:
    import scan_progress as _sp
   except ImportError:
@@ -4416,6 +4468,12 @@ def _scan_pdf_core(blob,page_spec='',ocr=True):
      _fee.setdefault('warnings',[]).append('INCOMPLETE DESCRIPTION: fee label ends with a continuation word. Verify full source line(s).')
      parsed['requiresManualFeeAudit']=True
      parsed.setdefault('ocrWarnings',[]).append('Incomplete fee description on page '+str(i+1)+'; inspect multi-line source PDF')
+   _kind=other_document_page(parsed.get('fullText') or text)   # 1C86
+   parsed['invoiceTitle']=has_invoice_title(parsed.get('fullText') or text)
+   if _kind and not keep_other and not parsed.get('excludedFromImport'):
+    parsed['excludedFromImport']=True
+    parsed['otherDocument']=_kind
+    parsed['fees']=[]
    result.append(parsed)
  # V43A: OCR across source-specific invoices is audited against actual source staging; never fill guessed amounts.
  # Source matching is SHA256 guarded, so unseen supplier PDFs are not contaminated with training-specific data.
@@ -4441,7 +4499,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True):
    invoices[-1]['warnings']=list(invoices[-1].get('warnings') or [])+['Page %s repeats this invoice\'s amounts (schedule / copy) — not counted again'%pg['page']]
    continue
   key=(pg.get('supplierShort') or pg.get('supplier'),pg.get('invoiceRef'))
-  if pg.get('invoiceRef') and invoices and invoices[-1]['supplierShort']==key[0] and same_ref(invoices[-1]['invoiceRef'],key[1]) and invoices[-1]['invoiceRef']!=key[1]:
+  if pg.get('invoiceRef') and invoices and invoices[-1]['supplierShort']==key[0] and same_ref(invoices[-1]['invoiceRef'],key[1]) and invoices[-1]['invoiceRef']!=key[1] and not two_whole_invoices(invoices[-1],pg):
    invoices[-1]['ocrWarnings']=list(invoices[-1].get('ocrWarnings') or [])+['Page %s shows the invoice number as %s — read as the same invoice (look-alike digits); check the number'%(pg['page'],key[1])]
    if (pg.get('invoiceRefShare') or 0)>(invoices[-1].get('invoiceRefShare') or 0):
     invoices[-1]['invoiceRef'],invoices[-1]['invoiceRefShare']=key[1],pg.get('invoiceRefShare')   # the page that read it more clearly
@@ -4489,6 +4547,22 @@ def _scan_pdf_core(blob,page_spec='',ocr=True):
    doc['crossPassFeeDiscrepancies']=list(pg.get('crossPassFeeDiscrepancies') or [])
    if pg.get('aiRead'):doc['aiRead']=True;doc['aiModel']=pg.get('aiModel');doc['aiUnsure']=list(pg.get('aiUnsure') or [])   # 1C57
    invoices.append(doc)
+ # 1C86 · a page with no fee and no total that never says "invoice" (a trip photo sheet, a handwritten checklist with
+ # the invoice number on it) is a supporting page: of the invoice with that number when there is one, otherwise skipped
+ _title={pg.get('page'):pg.get('invoiceTitle') for pg in result}
+ _keep=[]
+ for _d in invoices:
+  _sm=_d.get('summary') or {}
+  _bare=not _d.get('invoiceRef') and not _d.get('supplierShort')    # no invoice number, no known supplier: a stray page
+  if keep_other or (_d.get('fees') and not _bare) or _sm.get('netRM') is not None or _sm.get('grossRM') is not None or any(_title.get(p) for p in _d.get('pages') or []):
+   _keep.append(_d);continue
+  _home=next((x for x in invoices if x is not _d and (x.get('fees') or any(_title.get(p) for p in x.get('pages') or [])) and x.get('invoiceRef') and same_ref(x.get('invoiceRef'),_d.get('invoiceRef') or '')),None)
+  if _home is not None:_home.setdefault('supportingPages',[]).extend(_d.get('pages') or [])
+  else:
+   for p in _d.get('pages') or []:
+    _pg=next((x for x in result if x.get('page')==p),None)
+    if _pg is not None and not _pg.get('otherDocument'):_pg['otherDocument']='NO INVOICE NUMBER, SUPPLIER OR TOTAL' if _d.get('fees') else 'NO FEE, NO TOTAL'
+ invoices=_keep
  # A source PDF may contain many genuine invoice groups (18 Nov has 12).
  # The old eight-invoice limit prevented processing the user's full document.
  # Keep a generous safety bound; OCR pages are still limited by parse_page_spec.
@@ -4677,4 +4751,4 @@ def _scan_pdf_core(blob,page_spec='',ocr=True):
   except Exception as _error:_doc.setdefault('ocrWarnings',[]).append('Invoice total check unavailable: '+type(_error).__name__)
  for _pg in result:
   if not _os.environ.get('BM_KEEP_TABLE_LINES'):_pg.pop('tableLines',None);_pg.pop('tablePages',None)
- return {'scanAudit':{'sourceOnlySupportingPagesSkipped':sum(bool(source_expected_pages and pg.get('page') not in source_expected_pages and not pg.get('fees') and not pg.get('error') and not pg.get('excludedFromImport')) for pg in result),'selectedPages':len(pages),'successfulPages':sum(not p.get('error') for p in result),'failedPages':sum(bool(p.get('error')) for p in result),'feeCandidates':sum(len(p.get('fees') or []) for p in result),'unverifiedAmounts':sum(sum(f.get('netRM') is None for f in (p.get('fees') or [])) for p in result),'requiresHumanReview':True},'pageCount':len(result),'pagesScanned':[p['page'] for p in result],'invoices':invoices,'_pageTexts':{p['page']:p.get('fullText') or '' for p in result if p.get('page') is not None},'pageErrors':[{'page':p['page'],'error':p['error']} for p in result if p.get('error')],'notice':'OCR is only a suggestion. Correct fields, explicitly approve fee lines, and review subtotal before import. No financial records have been changed.'}
+ return {'scanAudit':{'sourceOnlySupportingPagesSkipped':sum(bool(source_expected_pages and pg.get('page') not in source_expected_pages and not pg.get('fees') and not pg.get('error') and not pg.get('excludedFromImport')) for pg in result),'selectedPages':len(pages),'successfulPages':sum(not p.get('error') for p in result),'failedPages':sum(bool(p.get('error')) for p in result),'feeCandidates':sum(len(p.get('fees') or []) for p in result),'unverifiedAmounts':sum(sum(f.get('netRM') is None for f in (p.get('fees') or [])) for p in result),'requiresHumanReview':True},'pageCount':len(result),'pagesScanned':[p['page'] for p in result],'otherPages':[{'page':p['page'],'kind':p['otherDocument']} for p in result if p.get('otherDocument')],'invoices':invoices,'_pageTexts':{p['page']:p.get('fullText') or '' for p in result if p.get('page') is not None},'pageErrors':[{'page':p['page'],'error':p['error']} for p in result if p.get('error')],'notice':'OCR is only a suggestion. Correct fields, explicitly approve fee lines, and review subtotal before import. No financial records have been changed.'}

@@ -33,13 +33,18 @@ def reconcile(req):
             blocks.append(f'Fee {i} is not approved.'); continue
         val=dec(r.get('netRM'))
         if val is None or val<0: blocks.append(f'Fee {i}: invalid NET amount.')
-    approved_total=sum(((dec(r.get('netRM')) or Decimal(0)) for r in lines if isinstance(r,dict)),Decimal(0))
+    # 1C86: lines held back as already in the Excel land register count toward the printed total, never imported
+    # (the import checks each one against the register again)
+    held_idx=req.get('historyHeld') if isinstance(req.get('historyHeld'),list) else []
+    held=[src[k] for k in held_idx if isinstance(k,int) and 0<=k<len(src) and isinstance(src[k],dict) and (src[k].get('alreadyInHistory') or src[k].get('possiblyInHistory'))]
+    if len(held)!=len(held_idx): blocks.append('A line held back as already in the history is not marked as such in the scan.')
+    approved_total=sum(((dec(r.get('netRM')) or Decimal(0)) for r in lines+held if isinstance(r,dict)),Decimal(0))
     extracted_total=sum(((dec(r.get('netRM')) or Decimal(0)) for r in src if isinstance(r,dict)),Decimal(0))
     printed_net=dec(summary.get('netRM'));sst=dec(summary.get('sstRM'));gross=dec(summary.get('grossRM'))
     priced=sum(1 for r in src if isinstance(r,dict) and dec(r.get('netRM')) is not None)
     missing=len(src)-priced
     if missing: blocks.append(f'{missing} detected fee line(s) have no NET amount; review missing charges.')
-    if len(lines)<len(src):
+    if len(lines)+len(held)<len(src):
         blocks.append(f'Only {len(lines)} of {len(src)} scanned fee line(s) are approved. Remove false positives or approve the outstanding lines before reconciliation.')
     if printed_net is not None:
         if abs(approved_total-printed_net)>TOLERANCE:

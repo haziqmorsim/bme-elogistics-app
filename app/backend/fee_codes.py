@@ -258,7 +258,49 @@ def refine_doc(doc):
             new, why = '07D', 'destination trucking'
         if new and _set(f, new, 'set from the whole invoice: ' + why):
             changed += 1
+    changed += _land_ends(fees)
     return changed
+
+
+# 1C86 · a lorry trip's stage from its two ends, the way the Excel land register places its rows (land_analysis
+# .suggest_service): into the factory is the return transport (02C), factory to factory 02E, to a port 02D, a printed
+# return from the factory to a supplier / subcontractor 02A, every other trip a delivery to the customer / site (02B).
+# A charge printed under a trip (pickup point, waiting) takes the stage of its trip.
+FACTORY = re.compile(r'\b(?:BOILERM\w*|(?:KG\.?\s*|KAMPUNG\s+)?(?:BARU\s+)?SUBANG(?:\s+JAYA)?|TAMAN\s+PERINDUSTRIAN\s+SUBANG|FACTORY)\b', re.I)
+LAND_NAMES = {'02A': 'Factory ↔ supplier / subcontractor transfers', '02B': 'Factory → inland customer / site delivery',
+              '02C': 'Site → factory return transport', '02D': 'Factory / warehouse → departure port or jetty',
+              '02E': 'Factory ↔ factory / domestic inland transport'}
+
+
+def _land_ends(fees):
+    n, trip = 0, None
+    for f in fees:
+        if f.get('tripDetails'):
+            trip = f
+        code = str(f.get('code') or '')
+        if f.get('confirmed') or f.get('codeLocked') or code[:2] != '02' or code in ('02F', '02H'):
+            continue
+        if f.get('tripExtra') and trip is not None and trip.get('code', '')[:2] == '02':
+            new, why = trip['code'], 'charge of the trip above it (%s)' % (trip.get('routeText') or '')
+        elif f.get('tripDetails') and f.get('origin') and f.get('dest'):
+            o, d = str(f['origin']), str(f['dest'])
+            back = bool(f.get('returnTrip')) or bool(re.search(r'\bRETURN', str(f.get('deliveryOrderRefs') or ''), re.I))
+            if FACTORY.search(d) and FACTORY.search(o):
+                new, why = '02E', 'factory to factory'
+            elif FACTORY.search(d):
+                new, why = '02C', 'back to the factory' + (' (printed as a return)' if back else '')
+            elif re.search(r'\b(?:PORT|JETTY|WHARF|TERMINAL|WESTPORTS?|NORTHPORT)\b', d, re.I) and not re.search(r'\bPELABUHAN\s+KLANG\b', o, re.I):
+                new, why = '02D', 'to the departure port'
+            elif FACTORY.search(o) and back:
+                new, why = '02A', 'returned from the factory to the supplier / subcontractor'
+            else:
+                new, why = '02B', 'delivery to the customer / site'
+        else:
+            continue
+        if _set(f, new, 'lorry trip: ' + why):
+            f['service'] = LAND_NAMES.get(new, f.get('service'))
+            n += 1
+    return n
 
 
 def refine(scan, service_names=None):

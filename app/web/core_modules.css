@@ -204,3 +204,7 @@ html[data-theme="dark"] #aiView .ai-ref{background:#11403b;color:#a7f3e6;border-
 html[data-theme="dark"] #aiView .ai-md code{background:#16323d}
 html[data-theme="dark"] #aiView .ai-copy{background:#12303c;color:#bfe1ea;border-color:#2b5161}
 @media (max-width:720px){#aiView .ai-md{font-size:13.5px}#aiView .ai-claude-result .ai-answer-header{padding:10px 14px}#aiView .ai-steps,#aiView .ai-claude-result .ai-followups,#aiView .ai-claude-result .ai-footnote{margin-left:14px;margin-right:14px}}
+/* 1C86 · a line already in the history: shown, held back from the import */
+#invoiceView .iw-history.is-same{background:#eef5fb;border-color:#cfe0f0;color:#2f5878}
+#invoiceView .iw-history .iw-small{margin-left:6px}
+html[data-theme="dark"] #invoiceView .iw-history.is-same{background:#1d2b3c;border-color:#2f4560;color:#cfe0f0}

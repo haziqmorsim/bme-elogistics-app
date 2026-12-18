@@ -267,7 +267,7 @@ def extract_pdf(blob, name=''):
     if not blob.startswith(b'%PDF'):
         raise ValueError('Not a PDF file')
     from invoice_scanner import scan_pdf
-    scan = scan_pdf(blob, '', True)
+    scan = scan_pdf(blob, '', True, keep_other=True)   # 1C86: a quotation's own pages are what is read here
     drafts = []
     for inv in scan.get('invoices', [])[:6]:
         lines = []
