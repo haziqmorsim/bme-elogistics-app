@@ -864,7 +864,7 @@ function printPages(w){
   const s=W.settings||{letterhead:{company:'',lines:[]}};const h=w.header;const t=totals(w);const cur=esc(h.currency||'MYR');
   const kv=(rows)=>`<div class="wop-kv">${rows.map(([k,v,cls])=>`<span>${k}</span><span>${k?':':''}</span><span class="${cls||''}">${esc(v||'')}</span>`).join('')}</div>`;
   const head=page=>`<div class="wop-top"><div class="wop-co"><b>${esc(s.letterhead?.company||'')}</b>${(s.letterhead?.lines||[]).map(x=>`<div>${esc(x)}</div>`).join('')}</div>
-      <div class="wop-right">${w.revision?'<div class="wop-stamp">REVISED</div>':''}<img class="wop-logo" src="${location.origin}/boilermech_energy_logo.png" alt=""></div></div>
+      <div class="wop-right">${w.revision?'<div class="wop-stamp">REVISED</div>':''}<img class="wop-logo" data-bm-own-logo src="${window.BM_LOGO||location.origin+'/boilermech_energy_logo.png'}" alt="BoilerMech Energy"></div></div>
     <div class="wop-title">WORK ORDER</div>
     <div class="wop-info">${kv([['Vendor No.',h.vendorNo],['Supplier',h.supplier],['Address',h.address],['',''],['GST Reg No.',h.gstRegNo]])}
       ${kv([['Your Reference',h.yourReference],['Delivery Date',h.deliveryDate],['Ship To',h.shipTo],['Address',h.shipAddress],['Attn.',h.attn],['Tel No.',h.tel],['Fax No.',h.fax]])}

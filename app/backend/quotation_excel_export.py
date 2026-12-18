@@ -26,9 +26,13 @@ def num(v):
 def money(c): c.number_format='#,##0.00;[Red](#,##0.00);–'
 
 def heading(c, bg=NAVY, color=WHITE, size=10):
-    c.fill=PatternFill('solid',fgColor=bg)
-    c.font=Font(name='Arial',size=size,bold=True,color=color)
+    # 1C87: printed plain — no coloured bands: dark lettering on white, a line under the heading (a bolder one under the
+    # title and the grand totals, which had the dark band)
+    c.fill=PatternFill(fill_type=None)
+    c.font=Font(name='Arial',size=size,bold=True,color=INK)
     c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
+    line=Side(style='medium' if bg==NAVY else 'thin',color=NAVY if bg==NAVY else '9AABB6')
+    c.border=Border(left=c.border.left,right=c.border.right,top=c.border.top,bottom=line)
 
 def make_excel(doc):
     if not isinstance(doc,dict):raise ValueError('Invalid quotation document')
@@ -220,4 +224,6 @@ def make_excel(doc):
     ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0
     ws.print_area=f'A1:{get_column_letter(last)}{end_r}'
     ws.page_margins=PageMargins(left=.25,right=.25,top=.3,bottom=.35,header=.15,footer=.15)
-    output=BytesIO();wb.save(output);return output.getvalue()
+    output=BytesIO();wb.save(output)
+    import xlsx_brand   # 1C87: the BoilerMech Energy logo beside the title
+    return xlsx_brand.add_logo(output.getvalue(),{1:(5,0,52)})

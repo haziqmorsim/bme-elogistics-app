@@ -173,9 +173,11 @@ def xlsx_bytes(submission_id):
   z.writestr('_rels/.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
   z.writestr('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+''.join(f'<sheet name="{xmlstr(name)}" sheetId="{i}" r:id="rId{i}"/>' for i,(name,_,_) in enumerate(sheets,1))+'</sheets></workbook>')
   z.writestr('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+''.join(f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in (1,2))+'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
-  z.writestr('xl/styles.xml','<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF15465B"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>')
+  # 1C87: printed plain — dark lettering, a thin line under the heading rows, no coloured band
+  z.writestr('xl/styles.xml','<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FF15465B"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9AABB6"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>')
   for i,(_,rows,width) in enumerate(sheets,1):z.writestr(f'xl/worksheets/sheet{i}.xml',sheet_xml(rows,width))
- return out.getvalue()
+ import xlsx_brand   # 1C87: the BoilerMech Energy logo beside each title
+ return xlsx_brand.add_logo(out.getvalue(),{1:(3,0,36),2:(2,0,36)})
 
 def comparison_xlsx_bytes(project):
  quotes=[q for q in all_submissions() if q['project']==project and q['status']!='REJECTED']
@@ -207,14 +209,15 @@ def draft_xlsx_bytes(doc):
     from openpyxl.utils import get_column_letter
     if not isinstance(doc,dict) or len(doc.get('lines',[]))>120:raise ValueError('Invalid supplier quotation draft')
     wb=Workbook();ws=wb.active;ws.title='Supplier Quotation'
-    ws.merge_cells('A1:H1');ws['A1']='BOILERMECH | SUPPLIER QUOTATION (DRAFT)';ws['A1'].font=Font(bold=True,color='FFFFFF',size=16);ws['A1'].fill=PatternFill('solid',fgColor='105A67');ws.row_dimensions[1].height=30
+    ws.merge_cells('A1:H1');ws['A1']='BOILERMECH | SUPPLIER QUOTATION (DRAFT)';ws['A1'].font=Font(bold=True,color='15465B',size=16);ws.row_dimensions[1].height=30   # 1C87: no coloured band
     headers=[('Supplier',doc.get('supplier')),('Project Number',doc.get('project')),('Quotation Reference',doc.get('quotationRef')),('Quotation Date',doc.get('quotationDate')),('Valid Until',doc.get('validUntil')),('Origin',doc.get('origin')),('Destination',doc.get('destination')),('Supplier Representative',doc.get('supplierSignatory'))]
     for i,(label,value) in enumerate(headers,3):ws.cell(i,1,label).font=Font(bold=True);ws.cell(i,2,str(value or ''))
     anchors=doc.get('shipmentAnchors') or {}
     row=13;ws.cell(row,1,'SHIPMENT ANCHORS');ws.cell(row,1).font=Font(bold=True)
     for k,v in anchors.items():row+=1;ws.cell(row,1,str(k));ws.cell(row,2,v if isinstance(v,(int,float)) else str(v))
     row+=3;columns=['Stage','Fee Description','Container / Equipment','Quantity','UOM','Unit Price (RM)','Total NET RM','Notes'];
-    for c,label in enumerate(columns,1):cell=ws.cell(row,c,label);cell.fill=PatternFill('solid',fgColor='244A62');cell.font=Font(bold=True,color='FFFFFF');cell.alignment=Alignment(wrap_text=True)
+    from openpyxl.styles import Border, Side
+    for c,label in enumerate(columns,1):cell=ws.cell(row,c,label);cell.font=Font(bold=True,color='15465B');cell.border=Border(bottom=Side(style='medium',color='15465B'));cell.alignment=Alignment(wrap_text=True)
     fees=doc.get('lines',[])
     # Include editable blank fee lines; the supplier can fill or copy rows in Excel.
     # Formula-based totals update when Unit Price or Quantity changes.
@@ -230,4 +233,7 @@ def draft_xlsx_bytes(doc):
     row+=2;ws.cell(row,1,'Supplier Signature');row+=3;ws.cell(row,1,'Company Stamp');row+=3;ws.cell(row,1,'Management Approval');row+=2;ws.cell(row,1,'NOT APPROVED: requires signed quotation and management verification')
     for c,w in enumerate([26,43,25,16,15,20,22,30],1):ws.column_dimensions[get_column_letter(c)].width=w
     ws.freeze_panes=f'A{first_fee_row}';ws.sheet_view.showGridLines=False
-    output=BytesIO();wb.save(output);return output.getvalue()
+    ws.row_dimensions[2].height=42   # 1C87: the BoilerMech Energy logo under the title
+    output=BytesIO();wb.save(output)
+    import xlsx_brand
+    return xlsx_brand.add_logo(output.getvalue(),{1:(0,1,50)})

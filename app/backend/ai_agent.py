@@ -168,7 +168,13 @@ def _post(body, timeout):
             last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
             continue
         if r.status_code == 200:
-            return r.json()
+            res = r.json()
+            try:
+                import ai_usage
+                ai_usage.note(body.get('model'), res.get('usage'))
+            except Exception:  # noqa: BLE001 — measuring never breaks a call
+                pass
+            return res
         try:
             msg = (r.json().get('error') or {}).get('message') or r.text[:200]
         except Exception:

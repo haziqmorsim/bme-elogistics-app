@@ -437,7 +437,7 @@ function printSheet(){
    td.box{width:190px}td.box span{display:block;margin-bottom:6px}td.box i{display:block;border-bottom:1px solid #9fb0c6;height:18px}
    .cn{font-weight:600}.sig{margin-top:26px;display:flex;gap:40px}.sig div{flex:1;border-top:1px solid #9fb0c6;padding-top:4px;color:#2a3a52}
    @media print{body{margin:10mm}tr{break-inside:avoid}}</style></head><body>
-   <h1>Packing steps — ${esc(x.label)}</h1><p>Packages that go together, item by item. Tick each one, or write why it cannot be done, and send the sheet back. Printed ${esc(when)}.</p>${cont}
+   <div class="bm-brand" style="display:flex;align-items:center;gap:5mm;margin:0 0 4mm;padding-bottom:2.5mm;border-bottom:.4mm solid #1d4e89"><img data-bm-own-logo src="${window.BM_LOGO||location.origin+'/boilermech_energy_logo.png'}" alt="BoilerMech Energy" style="height:13mm;width:auto;display:block"><b style="font:700 9pt/1.2 Arial,sans-serif;letter-spacing:.12em;color:#0f2a4a">BOILERMECH · PACKING STEPS</b></div><h1>Packing steps — ${esc(x.label)}</h1><p>Packages that go together, item by item. Tick each one, or write why it cannot be done, and send the sheet back. Printed ${esc(when)}.</p>${cont}
    <table><tbody>${done.join('')}${todo.join('')}</tbody></table>
    <div class="sig"><div>Packed by</div><div>Checked by</div><div>Date</div></div></body></html>`;
   const w=window.open('','_blank');if(!w){ctx.toast('Allow pop-ups for this page to print the sheet');return}

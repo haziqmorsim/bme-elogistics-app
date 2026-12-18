@@ -282,6 +282,11 @@ def _ask(png, tier):
             res = r.json()
         except ValueError:
             return _why('unreadable answer')
+        try:
+            import ai_usage
+            ai_usage.note(body.get('model'), res.get('usage'), 'page_read_tier%d' % tier)
+        except Exception:  # noqa: BLE001
+            pass
         text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
         text = re.sub(r'^```[a-z]*\n|\n```\s*$', '', text.strip())
         return text if len(text.strip()) >= 30 else ''     # a blank page (or nothing readable on it): '' — not asked again

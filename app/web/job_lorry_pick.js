@@ -345,5 +345,7 @@ function chosenItems(types,R){
 const active=()=>S.types.size>0||S.whole.size>0;
 /** a supplier left out in the job's supplier list is unticked here too */
 function untick(name){const k=normSup(name);let ch=S.on.delete(k);for(const w of (S.data?wholeRows():[]))if(normSup(w.r.supplier)===k&&S.whole.delete(w.r.id))ch=true;if(ch)paint()}
-window.BMJobLorryPick={reset,load,setText,mount,update,chosen,active,rows,ticked,untick,KINDS,wholeRows,_test:{specOf,fits,perOf,samePlace,S,wholeChosen}};
+/** 1C87: every supplier with a quote kept (Lorry Quotes and Quote records, any route) — listed to pick in Start a job */
+function allSuppliers(){const m=new Map();for(const src of S.data&&S.data.sources?S.data.sources.values():[]){const n=normTxt(src.supplier);if(n&&!m.has(n.toUpperCase()))m.set(n.toUpperCase(),n)}return [...m.values()]}
+window.BMJobLorryPick={reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,KINDS,wholeRows,_test:{specOf,fits,perOf,samePlace,S,wholeChosen}};
 })();

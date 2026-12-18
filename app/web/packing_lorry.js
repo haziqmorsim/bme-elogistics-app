@@ -393,25 +393,34 @@ function build(pool,TT,avail,mode,rr,flat,rated,over){
   return {lorries,rest}}
 /** 1C85 · a plan made cheaper: 2 to 4 of its lorries (the emptiest more often) are emptied and their packages loaded again
     in several ways — kept when it costs less (fewer lorries, or cheaper types). Same seed, same plan. */
-function repack(lorries,types,rated,over,t0,budget,wEnd,rnd,maxIt){
+/* 1C87 · deep (opt.deep — the longer search the load plan runs in the background): bigger groups of lorries (up to six)
+   are loaded again, and a plan that costs the same is taken now and then too (a sideways step out of a dead end); the
+   best plan seen is kept. Same list, same lorry types, same plan. */
+function repack(lorries,types,rated,over,t0,budget,wEnd,rnd,maxIt,deep){
   const sc=ls=>ls.reduce((s,l)=>s+costOf(l.V,rated)+over,0);
   const util=l=>Math.max(l.res.W/l.V.payMax,l.res.placed.reduce((s,p)=>s+p.l*p.w,0)/(l.V.deckL*l.V.deckW));
   const cap=new Map(types.map(V=>[V.id,V.count==null?Infinity:V.count]));
   const WAYS=[['balance',null,0],['area',null,0],['kg',null,0],['balance',null,1],['area',null,1]];
-  let cur=lorries.slice(),miss=0;
+  let cur=lorries.slice(),miss=0,best=cur.slice(),bestS=sc(cur);
+  const KMAX=deep?6:4,PAT=deep?Math.max(2000,cur.length*80):Math.max(120,cur.length*8);
   for(let it=0;it<maxIt&&cur.length>1&&WORK.n<wEnd&&Date.now()-t0<budget;it++){
-    const by=cur.slice().sort((a,b)=>util(a)-util(b)),k=Math.min(cur.length,2+it%3);
+    const by=cur.slice().sort((a,b)=>util(a)-util(b)),k=Math.min(cur.length,2+it%(KMAX-1));
     const pick=new Set([by[Math.floor(rnd()*rnd()*by.length)]]);let guard=0;
     while(pick.size<k&&guard++<60)pick.add(by[Math.floor(Math.pow(rnd(),1.5)*by.length)]);
     const sub=[...pick],pool=sub.flatMap(l=>l.boxes),before=sc(sub);
     const avail0=new Map(cap);for(const l of cur)if(!pick.has(l)&&avail0.has(l.V.id))avail0.set(l.V.id,avail0.get(l.V.id)-1);
-    let best=null;
-    for(const [mode,rr,flat] of WAYS.concat([[['balance','area','kg'][it%3],rnd,it%2]])){
+    let bb=null;
+    const extra=deep?[[['balance','area','kg'][it%3],rnd,it%2],[['balance','area','kg'][(it+1)%3],rnd,(it+1)%2]]:[[['balance','area','kg'][it%3],rnd,it%2]];
+    for(const [mode,rr,flat] of WAYS.concat(extra)){
       const avail=new Map(avail0),r=build(pool,types,avail,mode,rr,flat,rated,over);if(r.rest.length)continue;
       if(r.lorries.length>1)improve(r.lorries,types,avail,rated,t0,budget,WORK.n+30000);
-      const s=sc(r.lorries);if(s<before-1e-6&&(!best||s<best.s))best={s,ls:r.lorries}}
-    if(best){cur=cur.filter(l=>!pick.has(l)).concat(best.ls);miss=0}else if(++miss>Math.max(120,cur.length*8))break}
-  return cur}
+      const s=sc(r.lorries);if((!bb||s<bb.s))bb={s,ls:r.lorries}}
+    if(bb&&bb.s<before-1e-6){cur=cur.filter(l=>!pick.has(l)).concat(bb.ls);miss=0}
+    else if(deep&&bb&&bb.s<=before+1e-6&&rnd()<.35){cur=cur.filter(l=>!pick.has(l)).concat(bb.ls);miss++}   // sideways: another plan as good, to get out of a dead end
+    else miss++;
+    const s=sc(cur);if(s<bestS-1e-6){bestS=s;best=cur.slice();miss=0}
+    if(miss>PAT)break}
+  return best}
 function optimize(boxes,fleet,opt){
   opt=opt||{};const t0=Date.now(),budget=num(opt.ms)||2500;
   const all=(fleet||FLEET).map(vehicle);
@@ -467,7 +476,7 @@ function optimize(boxes,fleet,opt){
   // lorries, or onto cheaper ones (three part-loaded small lorries become one trailer, a trailer with a short load two
   // small lorries …) — a change is kept only when the plan costs less; every lorry is checked as always
   if(R.lorries&&R.lorries.length>1&&!R.left&&opt.repack!==false)
-    R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w0+workMax,rnd,num(opt.repackMax)||900);
+    R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w0+workMax,rnd,num(opt.repackMax)||(opt.deep?100000:900),!!opt.deep);
   for(const l of R.lorries)settle(l);   // stacked only where the deck is full
   spread(R.lorries);
   const lorries=R.lorries.map((l,k)=>describe(l,k+1));

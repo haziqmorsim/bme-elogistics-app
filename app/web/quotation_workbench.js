@@ -2015,7 +2015,9 @@ function buildPrintableComparison(){
  const colCount=2+suppliers.length*4;
  const meta=doc.meta||{};
  const field=(label,value)=>'<div><b>'+esc(label)+':</b> '+esc(value||'—')+'</div>';
- let html='<div class="bm-print-caption">BOILERMECH · SUPPLIER COST COMPARISON</div><div class="bm-print-meta">'
+ // 1C87: the BoilerMech Energy logo on the printed comparison (and its PDF)
+ const logo=window.BM_LOGO||(location.origin+'/boilermech_energy_logo.png');
+ let html='<div class="bm-print-brand"><img class="bm-print-logo" data-bm-own-logo src="'+logo+'" alt="BoilerMech Energy"><div class="bm-print-caption">BOILERMECH · SUPPLIER COST COMPARISON <span style="font-weight:400">· totals in MYR</span></div></div><div class="bm-print-meta">'
  +field('Quotation',doc.quotationNumber)+field('Project',meta.project)+field('Customer',meta.customer)+(meta.site?field('Site',meta.site):'')
  +field('Origin',meta.origin)+field('Destination',meta.destination)+field('Term',meta.term)
  +field('Requested by',meta.requestedBy)+field('Date',displayQuoteDate(meta.date))
@@ -2024,7 +2026,7 @@ function buildPrintableComparison(){
  suppliers.map(sp=>'<span><b>'+esc(sp.name||'Supplier')+':</b> '+esc((sp.equipmentPlan||[]).filter(e=>e.type&&e.qty).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')+'</span>').join('')+'</div>';
  html+='<table class="bm-print-grid"><thead><tr><th rowspan="2" class="bm-print-num">#</th><th rowspan="2" class="bm-print-desc">Fee Description</th>';
  suppliers.forEach((sp,i)=>{html+='<th colspan="4" class="bm-print-supplier">'+esc(sp.name||'Supplier '+(i+1))+'</th>'});
- html+='</tr><tr>'+suppliers.map(()=>'<th>Rate</th><th>QTY</th><th>UOM</th><th>Total (MYR)</th>').join('')+'</tr></thead><tbody>';
+ html+='</tr><tr>'+suppliers.map(()=>'<th>Rate</th><th>QTY</th><th>UOM</th><th>Total</th>').join('')+'</tr></thead><tbody>';   // 1C87: the currency is in the caption (MYR) — the narrow column heading no longer breaks into letters
  let n=0;
  (doc.sections||[]).forEach(sec=>{
   html+='<tr class="bm-print-section"><td colspan="'+colCount+'">'+esc(sec.name||'Other charges')+'</td></tr>';
@@ -2832,7 +2834,7 @@ async function qtOpen(preselectId){
  QT.index=null;QT.indexError='';
  const session={};QT.session=session;
  qtTabs();
- QS.data=null;QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.trips='';QS.lorry='';QS.myFees=[];QS.lpSups=[];qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
+ QS.data=null;QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.lpSups=[];qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
  if(preselectId)return qtPick(preselectId);
  // Reuse the index fetched in the background for the library (if recent): the dialog opens at once.
  if(LIB_INFO_LOADING){qtRender();await LIB_INFO_LOADING;if(QT.session!==session||m.hidden)return;}
@@ -2961,7 +2963,19 @@ function qtRenderResults(){
   </article>`}).join('');
 }
 /* V163A: start from a standard scenario (usual fees learned from your saved quotations) or empty. */
-const QS={data:null,loading:null,key:'',fees:new Set(),sups:[],eq:'',custom:'',trips:'',lorry:'',myFees:[],lpSups:[]};
+const QS={data:null,loading:null,key:'',fees:new Set(),sups:[],eq:'',eqRows:[],custom:'',trips:'',lorry:'',lorryRows:[],supFind:'',myFees:[],lpSups:[]};
+/* 1C87 · equipment one line per type — for every supplier, or only for the supplier that quotes it; what is quoted (a
+   lorry, a barge, containers) one line per type with how many. QS.eq / QS.lorry stay the text the rest reads. */
+const qsEqText=rows=>rows.filter(r=>String(r.type||'').trim()&&Number(r.qty)>0).map(r=>`${Math.round(Number(r.qty))} x ${String(r.type).replace(/[,;+&]+/g,' ').trim()}`).join(', ');
+function qsEqSync(){const all=QS.eqRows.filter(r=>!r.sup);QS.eq=qsEqText(all.length?all:QS.eqRows)}
+/** the equipment of one supplier: the lines for every supplier and its own lines (same type added up) */
+const qsPlanFor=name=>equipParse(qsEqText(QS.eqRows.filter(r=>!r.sup||(name&&qsNorm(r.sup)===qsNorm(name)))));
+const qsLorryN=v=>Math.max(1,Math.min(20,parseInt(String(v||'').replace(/[^\d]/g,''),10)||1));
+function qsLorrySync(){QS.lorry=QS.lorryRows.filter(r=>String(r.type||'').trim()).map(r=>{const t=String(r.type).replace(/[,;]+/g,' ').replace(/\s+/g,' ').trim();const n=qsLorryN(r.qty);return n>1?t+' x'+n:t}).join(', ')}
+/** "20T x2, 10T" typed in one line → one line each with how many */
+function qsLorrySplit(text){return String(text||'').split(/[,;\n]+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).map(p=>{
+ let m=/^(\d{1,2})\s*[x×*]\s+(.+)$/i.exec(p);if(m)return {type:m[2].trim(),qty:String(qsLorryN(m[1]))};
+ m=/^(.*?)\s*[x×*]\s*(\d{1,2})\s*$/i.exec(p);if(m&&m[1].trim())return {type:m[1].trim(),qty:String(qsLorryN(m[2]))};return {type:p,qty:'1'}})}
 function qsNorm(t){return String(t||'').trim().toUpperCase().replace(/\s+/g,' ');}
 /* 1C84 · what is quoted follows the scenario: a lorry for land transport, a barge / vessel for conventional, containers for
    FCL / DG / flat rack, the cargo for LCL / air, parcels for courier — the field, its examples and the quotes shown */
@@ -2970,13 +2984,13 @@ const qsKind=()=>QS_KIND[QS.key]||'';
 function qsItem(){const k=qsKind();
  const vehicles=(window.BMLorry&&BMLorry.PRESETS?BMLorry.PRESETS.flatMap(g=>g.items):[]).filter((v,i,a)=>a.indexOf(v)===i);
  return ({
-  lorry:{label:'Lorry',hint:'type it — e.g. lorry 20T, 10T 24ft, 35T low loader (several: 20T x2, 10T)',ph:'e.g. 20T 40ft',list:vehicles},
-  vessel:{label:'Vessel / barge',hint:'type it — e.g. barge 300ft, landing craft (LCT), tug & barge 250ft (several: barge 300ft x2)',ph:'e.g. barge 300ft',list:['Barge 180ft','Barge 230ft','Barge 250ft','Barge 270ft','Barge 300ft','Barge 330ft','Landing craft (LCT)','Tug & barge 300ft','Break-bulk vessel']},
-  container:{label:'Containers',hint:'type them — e.g. 2 x 40HC, 1 x 20GP DG · left empty, the equipment of step 4 is used',ph:'e.g. 2 x 40HC',list:['1 x 20GP','1 x 40GP','1 x 40HC','1 x 20GP DG','1 x 40HC DG','1 x 20FR','1 x 40FR','1 x 20OT','1 x 40OT']},
-  lcl:{label:'Cargo (LCL)',hint:'charged per CBM / W/M — the CBM and weight of step 1 are used; type a rate name to compare it, e.g. LCL freight',ph:'e.g. LCL freight',list:['LCL freight','LCL ocean freight per W/M']},
-  air:{label:'Air cargo',hint:'charged per kg — the weight of step 1 is used; type a rate name to compare it, e.g. Air freight',ph:'e.g. Air freight',list:['Air freight','Air freight per kg']},
-  courier:{label:'Parcels',hint:'type what is sent — e.g. Courier documents, Courier 3 parcels',ph:'e.g. Courier documents',list:['Courier documents','Courier parcel']},
- })[k]||{label:'Item quoted',hint:'optional — what the suppliers quote, e.g. lorry 20T, barge 300ft, 2 x 40HC; the quotes of the route show below',ph:'e.g. 20T 40ft · barge 300ft · 40HC',list:vehicles}}
+  lorry:{label:'Lorry',hint:'one line per lorry type, with how many — e.g. 20T 40ft × 2, then 10T 24ft × 1',ph:'e.g. 20T 40ft',list:vehicles,qty:true,noun:'lorry type'},
+  vessel:{label:'Vessel / barge',hint:'one line per vessel, with how many — e.g. barge 300ft × 2, landing craft (LCT)',ph:'e.g. barge 300ft',qty:true,noun:'vessel',list:['Barge 180ft','Barge 230ft','Barge 250ft','Barge 270ft','Barge 300ft','Barge 330ft','Landing craft (LCT)','Tug & barge 300ft','Break-bulk vessel']},
+  container:{label:'Containers',hint:'one line per container type, with how many · left empty, the equipment of step 4 is used',ph:'e.g. 40HC',qty:true,noun:'container type',list:['1 x 20GP','1 x 40GP','1 x 40HC','1 x 20GP DG','1 x 40HC DG','1 x 20FR','1 x 40FR','1 x 20OT','1 x 40OT']},
+  lcl:{label:'Cargo (LCL)',hint:'charged per CBM / W/M — the CBM and weight of step 1 are used; type a rate name to compare it, e.g. LCL freight',ph:'e.g. LCL freight',noun:'rate',list:['LCL freight','LCL ocean freight per W/M']},
+  air:{label:'Air cargo',hint:'charged per kg — the weight of step 1 is used; type a rate name to compare it, e.g. Air freight',ph:'e.g. Air freight',noun:'rate',list:['Air freight','Air freight per kg']},
+  courier:{label:'Parcels',hint:'one line per kind of parcel, with how many — e.g. Courier documents',ph:'e.g. Courier documents',qty:true,noun:'parcel kind',list:['Courier documents','Courier parcel']},
+ })[k]||{label:'Item quoted',hint:'optional — one line per lorry, barge or container type the suppliers quote, with how many; the quotes of the route show below',ph:'e.g. 20T 40ft · barge 300ft · 40HC',list:vehicles,qty:true,noun:'item'}}
 /** the text the quotes are matched with: what is typed — for containers, the equipment of step 4 when nothing is typed */
 const qsItemText=()=>String(QS.lorry||'').trim()||(qsKind()==='container'?String(QS.eq||'').trim():'');
 /** the quotes panel shows once the route is known, something is typed or a lorry job is picked */
@@ -2995,12 +3009,12 @@ function qsOpenQuote(key){const [src,id]=String(key||'').split(':');let P=null;t
 async function qsLoad(){if(QS.data)return QS.data;if(!QS.loading)QS.loading=api('/scenarios').then(d=>QS.data=d).catch(()=>QS.data={scenarios:[]}).finally(()=>QS.loading=null);return QS.loading;}
 function qsScenario(){return (QS.data?.scenarios||[]).find(x=>x.key===QS.key)||null;}
 function qsPick(key){
- QS.key=key;const sc=qsScenario();QS.fees=new Set();QS.eq='';
+ QS.key=key;const sc=qsScenario();QS.fees=new Set();   // 1C87: the equipment lines typed stay when another scenario is picked
  // 1C83: the suppliers ticked in the lorry quotes and those typed stay; the scenario's usual ones are added after them
  const keepSups=QS.sups.filter(n=>!(qsScenario.last?.suppliers||[]).slice(0,3).some(x=>qsNorm(x.name)===qsNorm(n)));QS.sups=[];
  if(sc){sc.sections.forEach((sec,si)=>sec.fees.forEach((f,fi)=>{if((f.share>=45||sc.count<=2)&&!QX_SVC.test(f.name))QS.fees.add(si+':'+fi);}));
   qsAddSuppliers([...keepSups,...sc.suppliers.slice(0,3).map(x=>x.name)].slice(0,MAX_SUPPLIERS));
-  if(sc.key==='lcl')QS.eq='1 x LCL';}
+  if(sc.key==='lcl'&&!QS.eqRows.some(r=>/^LCL$/i.test(String(r.type).trim()))){QS.eqRows.push({qty:'1',type:'LCL',sup:''});qsEqSync()}}
  else qsAddSuppliers(keepSups);
  qsScenario.last=sc;
  qtRenderBlank();
@@ -3012,18 +3026,44 @@ const qxSvcKind=n=>/fumigat/i.test(n)?'Fumigation':/insuran/i.test(n)?'Insurance
 /** the suppliers known to the dialog (past jobs, the scenario, the lorry quotes), for the suggestions while typing */
 function qsKnownSuppliers(){const out=new Map();const add=n=>{const v=String(n||'').trim();if(v&&!out.has(v.toUpperCase()))out.set(v.toUpperCase(),v)};
  for(const x of QT.index?.suppliers||[])add(x.label);for(const sc of QS.data?.scenarios||[])for(const x of sc.suppliers||[])add(x.name);
- try{for(const r of window.BMJobLorryPick?BMJobLorryPick.rows():[])add(r.name)}catch(_){}return [...out.values()].sort((a,b)=>a.localeCompare(b))}
+ try{for(const r of window.BMJobLorryPick?BMJobLorryPick.rows():[])add(r.name)}catch(_){}
+ try{for(const n of window.BMJobLorryPick&&BMJobLorryPick.allSuppliers?BMJobLorryPick.allSuppliers():[])add(n)}catch(_){}   // 1C87: every supplier of Lorry Quotes and Quote records
+ return [...out.values()].sort((a,b)=>a.localeCompare(b))}
 /** every fee name of the scenarios, for the suggestions while typing a fee */
 function qsKnownFees(){const out=new Map();for(const sc of QS.data?.scenarios||[])for(const sec of sc.sections||[])for(const f of sec.fees||[]){const k=qsNorm(f.name);if(k&&!out.has(k))out.set(k,{name:f.name,uom:f.uom||''})}
  return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name))}
 /** several names typed or pasted at once ("CLS, CNC; FM Global") */
 const qsSplit=v=>String(v||'').split(/[,;\n\t]+/).map(x=>x.trim()).filter(Boolean);
 function qsAddSuppliers(list){let full=false;for(const v of list){if(QS.sups.some(x=>qsNorm(x)===qsNorm(v)))continue;if(QS.sups.length>=MAX_SUPPLIERS){full=true;break}QS.sups.push(v)}if(full)toast(`Up to ${MAX_SUPPLIERS} suppliers`)}
+/* 1C87: every known supplier is listed to tap (past jobs, the scenario, Lorry Quotes, Quote records) — the chosen ones
+   first, then the scenario's usual ones, then the rest A–Z; typing above narrows the list */
+const qsSupHead=()=>`${QS.sups.length} of ${MAX_SUPPLIERS} chosen · tap a name to compare it, or type a new one`;
 function qsSupChips(sc){
- const top=sc?sc.suppliers.map(x=>x.name):[];const extra=QS.sups.filter(n=>!top.some(t=>qsNorm(t)===qsNorm(n)));
- const lorry=new Set((QS.lpSups||[]).map(qsNorm));
- return [...top,...extra].map(n=>{const on=QS.sups.some(x=>qsNorm(x)===qsNorm(n));const c=sc?.suppliers.find(x=>x.name===n)?.count;
-  return `<button type="button" class="qt-chip${on?' on':''}" data-qs-sup="${esc(n)}" title="${on?'Click to leave out':'Click to compare'}">${esc(n)}${lorry.has(qsNorm(n))?'<small title="From the quotes of the route">quote</small>':c?`<small>${c}</small>`:''}${on&&!top.some(t=>qsNorm(t)===qsNorm(n))?'<i aria-hidden="true">×</i>':''}</button>`}).join('')||'<span class="qt-muted">No supplier yet — type the names below.</span>'}
+ const lorry=new Set((QS.lpSups||[]).map(qsNorm));const counts=new Map((QT.index?.suppliers||[]).map(x=>[qsNorm(x.label),x.count]));
+ const usual=new Map((sc?.suppliers||[]).map(x=>[qsNorm(x.name),x.count]));
+ const seen=new Set(),list=[];const add=(n,grp)=>{const k=qsNorm(n);if(!k||seen.has(k))return;seen.add(k);list.push({n:String(n).trim(),k,grp})};
+ QS.sups.forEach(n=>add(n,0));(sc?.suppliers||[]).forEach(x=>add(x.name,1));qsKnownSuppliers().forEach(n=>add(n,2));
+ const f=qsNorm(QS.supFind||'');const shown=list.filter(x=>x.grp===0||!f||x.k.includes(f));
+ const more=f&&!list.some(x=>x.k===f)?`<span class="qt-muted qs-sup-new">“${esc(String(QS.supFind).trim())}” is new — press Enter to add it.</span>`:'';
+ if(!list.length)return '<span class="qt-muted">No supplier known yet — type the names above.</span>';
+ return shown.map(x=>{const on=x.grp===0;const c=usual.has(x.k)?usual.get(x.k):counts.get(x.k);
+  const tag=lorry.has(x.k)?'<small title="From the quotes of the route">quote</small>':c?`<small title="${usual.has(x.k)?'Past jobs of this kind':'Past jobs'} with this supplier">${c}</small>`:'';
+  return `<button type="button" class="qt-chip${on?' on':''}" data-qs-sup="${esc(x.n)}" aria-pressed="${on}" title="${on?'Chosen — click to leave out':'Click to compare'}">${on?'<i aria-hidden="true">✓</i>':''}${esc(x.n)}${tag}</button>`}).join('')+more}
+/** 1C87 · the equipment lines (step 4) */
+const QS_EQ_TYPES=['20GP','40GP','40HC','20GP DG','40HC DG','20FR','40FR','20OT','40OT','20RF','40RF','LCL'];
+function qsEqRowsHtml(){
+ const opt=r=>`<option value="">Every supplier</option>${QS.sups.map(n=>`<option value="${esc(n)}"${qsNorm(n)===qsNorm(r.sup)?' selected':''}>${esc(n)}</option>`).join('')}${r.sup&&!QS.sups.some(n=>qsNorm(n)===qsNorm(r.sup))?`<option value="${esc(r.sup)}" selected>${esc(r.sup)} (not chosen)</option>`:''}`;
+ return QS.eqRows.map((r,i)=>{const bad=String(r.qty).trim()!==''&&!(Number.isInteger(Number(r.qty))&&Number(r.qty)>0);
+  return `<div class="qs-row qs-eqrow${r.sup&&!QS.sups.some(n=>qsNorm(n)===qsNorm(r.sup))?' off':''}" data-i="${i}"><input class="qs-n${bad?' bad':''}" data-qs-eqf="qty" inputmode="numeric" value="${esc(r.qty)}" placeholder="1" aria-label="How many (line ${i+1})"><span class="qs-times" aria-hidden="true">×</span><input data-qs-eqf="type" list="qsEqTypes" value="${esc(r.type)}" placeholder="e.g. 40HC, 20GP DG" autocomplete="off" aria-label="Equipment type (line ${i+1})"><select data-qs-eqf="sup" aria-label="For which supplier (line ${i+1})">${opt(r)}</select><button type="button" class="qs-x" data-qs-eqdel="${i}" aria-label="Remove equipment line ${i+1}">×</button></div>`}).join('')||'<p class="qt-muted qs-norows">No equipment yet — add a line, or tap a type below.</p>'}
+/** what the equipment comes to, per supplier when they differ */
+function qsEqReadText(){const lines=QS.eqRows.filter(r=>String(r.type||'').trim());if(!lines.length)return '';
+ const fmt=pl=>pl.map(x=>`${x.qty} × ${x.type}`).join(' · ');const common=qsPlanFor('');
+ const own=[...new Set(lines.filter(r=>r.sup).map(r=>r.sup))].map(n=>{const pl=equipParse(qsEqText(lines.filter(r=>qsNorm(r.sup)===qsNorm(n))));
+  return pl.length?`${n}${common.length?' also':' only'}: ${fmt(pl)}${QS.sups.some(x=>qsNorm(x)===qsNorm(n))?'':' (not chosen)'}`:''}).filter(Boolean);
+ return [common.length?'Every supplier: '+fmt(common):own.length?'':'',...own].filter(Boolean).join(' — ')}
+/** 1C87 · what is quoted, one line per type with how many (step 2) */
+function qsLorryRowsHtml(item,qty){if(!QS.lorryRows.length)QS.lorryRows.push({type:'',qty:'1'});
+ return QS.lorryRows.map((r,i)=>`<div class="qs-row qs-lrow${qty?'':' no-qty'}" data-i="${i}"><input data-qs-lf="type" list="qsLorryTypes" value="${esc(r.type)}" placeholder="${esc(item.ph)}" autocomplete="off" aria-label="${esc(item.label)} (line ${i+1})">${qty?`<span class="qs-times" aria-hidden="true">×</span><input class="qs-n" data-qs-lf="qty" inputmode="numeric" value="${esc(r.qty)}" placeholder="1" aria-label="How many (line ${i+1})">`:''}<button type="button" class="qs-x" data-qs-ldel="${i}" aria-label="Remove line ${i+1}"${QS.lorryRows.length<2&&!String(r.type).trim()?' disabled':''}>×</button></div>`).join('')}
 /** what the fees step lists: the scenario's usual fees by section, the fees typed here, and — on their own — fumigation
  *  and insurance (other suppliers, outside the comparison) */
 function qsFeesHtml(sc){
@@ -3050,18 +3090,20 @@ function qtRenderBlank(){
  const scs=QS.data.scenarios||[];const sc=qsScenario();
  const cards=[`<button type="button" class="qt-scn${!QS.key?' on':''}" data-qs-pick=""><strong>Empty worksheet</strong><small>Type your own suppliers and fees below</small></button>`,
   ...scs.map(x=>`<button type="button" class="qt-scn${QS.key===x.key?' on':''}" data-qs-pick="${esc(x.key)}"><strong>${esc(x.label)}</strong><small>${esc(x.hint)}</small><em>${x.count} past job${x.count===1?'':'s'}</em></button>`)].join('');
- const eqChips=(sc?.equipment||[]).map(t=>`<button type="button" class="qt-chip" data-qs-eq="${esc(t)}">+ ${esc(t)}</button>`).join('');
+ const eqChips=(sc?.equipment||[]).map(t=>`<button type="button" class="qt-chip" data-qs-eq="${esc(t)}" title="Add a line of ${esc(t)}">+ ${esc(t)}</button>`).join('');
  const nAll=sc?sc.sections.reduce((a,x)=>a+x.fees.length,0):0;const fc=qsFeeCount(sc);
  const item=qsItem();
  const lorryOn=qsQuotesOn();
  const detail=`<div class="qs-detail">
    <div class="qs-col">
-    <div class="qs-step"><b>3</b> Suppliers <small>${QS.sups.length} of ${MAX_SUPPLIERS} · tap to choose, or type</small></div>
-    <div class="qs-chips" id="qsSupChips">${qsSupChips(sc)}</div>
-    <div class="qs-add"><input id="qsSupAdd" list="qsSupList" placeholder="Type a supplier — Enter adds it (paste a list: A, B, C)" autocomplete="off" aria-label="Add a supplier"><datalist id="qsSupList">${qsKnownSuppliers().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
-    <div class="qs-step"><b>4</b> Equipment <small>same for every supplier · e.g. 2 x 40HC, 1 x 20GP</small></div>
-    <input id="qsEq" value="${esc(QS.eq)}" placeholder="e.g. 2 x 40HC, 1 x 20GP DG" autocomplete="off" aria-describedby="qsEqRead">
-    <small class="qs-eq-read" id="qsEqRead" aria-live="polite"></small>
+    <div class="qs-step"><b>3</b> Suppliers <small id="qsSupHead">${qsSupHead()}</small></div>
+    <div class="qs-add"><input id="qsSupAdd" value="${esc(QS.supFind||'')}" placeholder="Find a supplier, or type a new one — Enter adds it (paste a list: A, B, C)" autocomplete="off" aria-label="Find or add a supplier" aria-controls="qsSupChips"></div>
+    <div class="qs-chips qs-suplist" id="qsSupChips" role="group" aria-label="Suppliers to compare">${qsSupChips(sc)}</div>
+    <div class="qs-step"><b>4</b> Equipment <small>one line per type · for every supplier, or only for the supplier that quotes it</small></div>
+    <div class="qs-rows" id="qsEqRows">${qsEqRowsHtml()}</div>
+    <datalist id="qsEqTypes">${[...new Set([...QS_EQ_TYPES,...(sc?.equipment||[])])].map(t=>`<option value="${esc(t)}">`).join('')}</datalist>
+    <div class="qs-row-tools"><button type="button" class="qt-link" data-qs-eqadd>+ Add equipment line</button></div>
+    <small class="qs-eq-read" id="qsEqRead" aria-live="polite">${esc(qsEqReadText())}</small>
     ${eqChips?`<div class="qs-chips small">${eqChips}</div>`:''}
     <p class="qt-muted qs-note">QTY is filled in for you: fees charged per container take the container count, per CBM fees take the CBM, per trip fees take the number of trips, per set / B/L fees take 1. You only type the rates.</p>
    </div>
@@ -3077,7 +3119,7 @@ function qtRenderBlank(){
   <div class="qt-grid qs-grid qs-project"><label>Project No.<input id="qtBProject" placeholder="e.g. PB0950" autocomplete="off"></label><label>Customer<input id="qtBCustomer" placeholder="e.g. Example Palm Oil Sdn Bhd" autocomplete="off"></label><label>Site<input id="qtBSite" placeholder="e.g. Example Oil Mill, Sibu" autocomplete="off" title="Where the goods go or are used — the mill, plant or project site"></label><label>Origin<input id="qtBOrigin" placeholder="e.g. Boilermech, Subang" autocomplete="off"></label><label>Destination<input id="qtBDestination" placeholder="e.g. Sibu" autocomplete="off"></label><label>Term<input id="qtBTerm" placeholder="CIF / FOB / D2D" autocomplete="off"></label><label>CBM<input id="qtBCbm" inputmode="decimal" autocomplete="off"></label><label>Weight / KG<input id="qtBWeight" inputmode="decimal" autocomplete="off"></label><label>No. of trips<input id="qtBTrips" inputmode="numeric" placeholder="e.g. 3" autocomplete="off" title="How many trips the lorries make — per-trip fees take it as their QTY"></label></div>
   <div class="qs-step"><b>2</b> What are you quoting? <small>Pick a standard scenario — the usual sections and fees come from your saved jobs of the same kind.</small></div>
   <div class="qs-cards">${cards}</div>
-  <div class="qs-lorry" data-kind="${esc(qsKind()||'any')}"><label for="qsLorry"><b>${esc(item.label)}</b> <small>${esc(item.hint)}</small></label><input id="qsLorry" list="qsLorryTypes" value="${esc(QS.lorry||'')}" placeholder="${esc(item.ph)}" autocomplete="off"><datalist id="qsLorryTypes">${item.list.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
+  <div class="qs-lorry" data-kind="${esc(qsKind()||'any')}"><div class="qs-lorry-head"><b>${esc(item.label)}</b> <small>${esc(item.hint)}</small></div><div class="qs-rows" id="qsLorryRows">${qsLorryRowsHtml(item,!!item.qty)}</div><div class="qs-row-tools"><button type="button" class="qt-link" data-qs-ladd>+ Add another ${esc(item.noun||'line')}</button></div><datalist id="qsLorryTypes">${item.list.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
   <section class="qs-lq" id="qsLq" ${lorryOn?'':'hidden'} aria-label="Quotes for this route"><div class="qs-step"><b>2b</b> Quotes for this route <small>every supplier's quote kept for it — from Lorry Quotes (its Quote records and the hauliers' rate cards) · review, use a rate, tick the suppliers to compare</small></div><div id="qsLqHost" class="lqp"></div></section>
   ${detail}
   <div class="qt-foot"><span class="qt-muted" id="qsFoot"></span><button type="button" class="primary" data-qt-create-blank>${sc||QS.sups.length||QS.myFees.length||lorryOn?'Create job →':'Create blank job →'}</button></div></div>`;
@@ -3101,21 +3143,46 @@ function qtRenderBlank(){
   kind:qsKind(),cbm:($('#qtBCbm')?.value||'').trim(),weight:($('#qtBWeight')?.value||'').trim(),post:qsPost,openQuote:qsOpenQuote,
   onTrips:v=>{QS.trips=v;const i=$('#qtBTrips');if(i&&i.value!==v)i.value=v;qsFootText()},
   onSuppliers:names=>{const was=new Set((QS.lpSups||[]).map(qsNorm));QS.sups=QS.sups.filter(n=>!was.has(qsNorm(n)));QS.lpSups=names.slice();
-   const rest=QS.sups.slice();QS.sups=[];qsAddSuppliers([...names,...rest]);const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario());const st=$('#qtBody .qs-detail .qs-step small');if(st)st.textContent=`${QS.sups.length} of ${MAX_SUPPLIERS} · tap to choose, or type`;qsLorryDedupe();qsFootText()}});
+   const rest=QS.sups.slice();QS.sups=[];qsAddSuppliers([...names,...rest]);const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario());const st=$('#qsSupHead');if(st)st.textContent=qsSupHead();qsEqRowsRefresh();qsLorryDedupe();qsFootText()}});
  const lpShow=()=>{const on=qsQuotesOn();const box=$('#qsLq');if(!box)return;box.hidden=!on;if(on&&LP){const h=$('#qsLqHost');if(h&&!h.dataset.on){h.dataset.on='1';LP.mount(h,lpCtx())}else LP.update(lpCtx())}};
- if(LP){const li=$('#qsLorry');li?.addEventListener('input',()=>{QS.lorry=li.value;clearTimeout(li._t);li._t=setTimeout(()=>{LP.setText(li.value||qsItemText());lpShow();qsLorryDedupe();qsFootText()},250)});
+ const lorryChanged=()=>{qsLorrySync();if(!LP)return;clearTimeout(lorryChanged._t);lorryChanged._t=setTimeout(()=>{LP.setText(QS.lorry||qsItemText());lpShow();qsLorryDedupe();qsFootText()},250)};
+ {const box=$('#qsLorryRows');
+  box?.addEventListener('input',e=>{const el=e.target.closest('[data-qs-lf]');const row=el&&el.closest('[data-i]');if(!row)return;const r=QS.lorryRows[Number(row.dataset.i)];if(!r)return;
+   r[el.dataset.qsLf]=el.value;if(el.dataset.qsLf==='qty')el.classList.toggle('bad',el.value.trim()!==''&&!/^\d{1,2}$/.test(el.value.trim()));lorryChanged()});
+  // "20T x2, 10T" typed in one line → one line each, with how many
+  box?.addEventListener('change',e=>{const el=e.target.closest('[data-qs-lf="type"]');const row=el&&el.closest('[data-i]');if(!row)return;const i=Number(row.dataset.i);const parts=qsLorrySplit(el.value);
+   if(parts.length>1||(parts[0]&&(parts[0].type!==el.value.trim()))){if(!parts.length)return;const keepQty=parts.length===1&&parts[0].qty==='1'?QS.lorryRows[i].qty:null;QS.lorryRows.splice(i,1,...parts.map(x=>({type:x.type,qty:keepQty||x.qty})));lorryChanged();qtRenderBlank();}})}
+ if(LP){
   for(const id of ['qtBOrigin','qtBDestination','qtBTrips','qtBCbm','qtBWeight'])$('#'+id)?.addEventListener('input',e=>{if(id==='qtBTrips')QS.trips=e.target.value;clearTimeout(lpShow._t);lpShow._t=setTimeout(()=>{lpShow();qsFootText()},300)});
   // a container job: the equipment typed in step 4 is what the container quotes are compared for (nothing typed above)
-  $('#qsEq')?.addEventListener('input',()=>{if(qsKind()!=='container'||String(QS.lorry||'').trim())return;clearTimeout(lpShow._e);lpShow._e=setTimeout(()=>{LP.setText(qsItemText());lpShow();qsLorryDedupe();qsFootText()},400)});
+  $('#qsEqRows')?.addEventListener('input',()=>{if(qsKind()!=='container'||String(QS.lorry||'').trim())return;clearTimeout(lpShow._e);lpShow._e=setTimeout(()=>{LP.setText(qsItemText());lpShow();qsLorryDedupe();qsFootText()},400)});
   if(qsItemText()&&!LP.active())LP.setText(qsItemText());
   lpShow()}
  // 1C83: equipment as it is read ("2 × 40HC · 1 × 20GP"), suppliers typed or pasted, fees typed
- const eqRead=()=>{const el=$('#qsEqRead');if(!el)return;const t=($('#qsEq')?.value||'').trim();const plan=equipParse(t);el.textContent=!t?'':plan.length?'Read as: '+plan.map(x=>`${x.qty} × ${x.type}`).join(' · '):'Not understood — write it like “2 x 40HC, 1 x 20GP”';el.classList.toggle('bad',!!t&&!plan.length)};
- $('#qsEq')?.addEventListener('input',e=>{QS.eq=e.target.value;eqRead()});eqRead();
- $('#qsSupAdd')?.addEventListener('keydown',e=>{
+ // 1C87: equipment lines (how many × type, for every supplier or one), suppliers found or typed, fees typed
+ const eqRead=()=>{const el=$('#qsEqRead');if(el)el.textContent=qsEqReadText()};
+ {const box=$('#qsEqRows');
+  box?.addEventListener('input',e=>{const el=e.target.closest('[data-qs-eqf]');const row=el&&el.closest('[data-i]');if(!row)return;const r=QS.eqRows[Number(row.dataset.i)];if(!r)return;
+   r[el.dataset.qsEqf]=el.value;if(el.dataset.qsEqf==='qty')el.classList.toggle('bad',el.value.trim()!==''&&!(Number.isInteger(Number(el.value))&&Number(el.value)>0));
+   if(el.dataset.qsEqf==='sup')row.classList.remove('off');qsEqSync();eqRead();qsFootText()});
+  // the type as it is written in the worksheet ("40' high cube" → 40HC); "2 x 40HC, 1 x 20GP" typed in one line → one line each
+  box?.addEventListener('change',e=>{const el=e.target.closest('[data-qs-eqf="type"]');const row=el&&el.closest('[data-i]');if(!row)return;const i=Number(row.dataset.i);const r=QS.eqRows[i];if(!r)return;
+   const items=/\d\s*[xX×*]\s*\S/.test(el.value)?equipParse(el.value):[];
+   if(items.length){QS.eqRows.splice(i,1,...items.map(x=>({qty:x.qty,type:x.type,sup:r.sup})));qsEqSync();qtRenderBlank();return}
+   const n=equipNormalize(el.value);if(n&&n!==el.value.trim()){el.value=n;r.type=n;qsEqSync();eqRead()}})}
+ const supFind=$('#qsSupAdd');
+ supFind?.addEventListener('input',e=>{QS.supFind=e.target.value;const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario())});
+ const supAdd=v=>{const parts=qsSplit(v);if(!parts.length)return;const known=qsKnownSuppliers();
+  // a name typed that matches one known supplier is that supplier (its spelling kept)
+  const pick=parts.map(p=>{const k=qsNorm(p);const exact=known.find(n=>qsNorm(n)===k);if(exact)return exact;const like=known.filter(n=>qsNorm(n).includes(k));return parts.length===1&&like.length===1?like[0]:p});
+  qsAddSuppliers(pick);QS.supFind='';qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20)};
+ supFind?.addEventListener('keydown',e=>{
   if(e.key==='Backspace'&&!e.target.value){const typed=QS.sups.filter(n=>!(sc?.suppliers||[]).some(t=>qsNorm(t.name)===qsNorm(n)));if(typed.length){e.preventDefault();QS.sups.splice(QS.sups.lastIndexOf(typed[typed.length-1]),1);qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20)}return}
-  if(e.key!=='Enter'&&e.key!==','&&e.key!==';')return;const v=e.target.value.trim();if(!v){if(e.key==='Enter')e.preventDefault();return}e.preventDefault();qsAddSuppliers(qsSplit(v));qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20)});
- $('#qsSupAdd')?.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData)?.getData('text')||'';if(!/[,;\n\t]/.test(t))return;e.preventDefault();qsAddSuppliers(qsSplit(t));qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20)});
+  if(e.key==='Escape'&&e.target.value){e.preventDefault();e.stopPropagation();e.target.value='';QS.supFind='';const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario());return}
+  if(e.key!=='Enter'&&e.key!==','&&e.key!==';')return;const v=e.target.value.trim();if(!v){if(e.key==='Enter')e.preventDefault();return}e.preventDefault();supAdd(v)});
+ supFind?.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData)?.getData('text')||'';if(!/[,;\n\t]/.test(t))return;e.preventDefault();supAdd(t)});
+ // 1C87: the suppliers of Lorry Quotes and Quote records are listed too — they arrive a moment later
+ if(window.BMJobLorryPick&&BMJobLorryPick.load&&!qtRenderBlank._lp){qtRenderBlank._lp=1;BMJobLorryPick.load().then(()=>{const ch=$('#qsSupChips');if(ch&&QT.tab==='blank')ch.innerHTML=qsSupChips(qsScenario())}).catch(()=>{}).finally(()=>{qtRenderBlank._lp=0})}
  const addFee=()=>{const n=($('#qsFeeName')?.value||'').trim();if(!n)return $('#qsFeeName')?.focus();
   const known=qsKnownFees().find(f=>qsNorm(f.name)===qsNorm(n));const u=($('#qsFeeUom')?.value||'').trim().toUpperCase()||(known?.uom||'');
   for(const name of qsSplit(n)){if(QS.myFees.some(f=>qsNorm(f.name)===qsNorm(name)))continue;QS.myFees.push({name,uom:qsSplit(n).length>1?'':u})}
@@ -3131,6 +3198,8 @@ function qtRenderBlank(){
  body.scrollTop=scrollTop;
  if(!keep.p)setTimeout(()=>$('#qtBProject')?.focus({preventScroll:true}),30);
 }
+/** 1C87: the equipment lines follow the chosen suppliers (the "only for" choices) */
+function qsEqRowsRefresh(){const box=$('#qsEqRows');if(box)box.innerHTML=qsEqRowsHtml();const el=$('#qsEqRead');if(el)el.textContent=qsEqReadText()}
 /** the line beside "Create job": what the job will have */
 function qsFootText(){const el=$('#qsFoot');if(!el)return;const sc=qsScenario();const f=qsFeeCount(sc);const LP=window.BMJobLorryPick;
  {const btn=$('[data-qt-create-blank]');if(btn&&!btn.disabled)btn.textContent=sc||QS.sups.length||QS.myFees.length||qsItemText()||(LP&&LP.active())?'Create job →':'Create blank job →'}
@@ -3141,7 +3210,13 @@ function qsClick(b){
  if(b.dataset.qsPick!==undefined){qsPick(b.dataset.qsPick);return true;}
  if(b.dataset.qsMyfeeDel!==undefined){QS.myFees.splice(Number(b.dataset.qsMyfeeDel),1);qtRenderBlank();return true;}
  if(b.dataset.qsSup!==undefined){const n=b.dataset.qsSup;const i=QS.sups.findIndex(x=>qsNorm(x)===qsNorm(n));if(i>=0){QS.sups.splice(i,1);if((QS.lpSups||[]).some(x=>qsNorm(x)===qsNorm(n))){QS.lpSups=QS.lpSups.filter(x=>qsNorm(x)!==qsNorm(n));try{window.BMJobLorryPick&&BMJobLorryPick.untick(n)}catch(_){}}}else if(QS.sups.length<MAX_SUPPLIERS)QS.sups.push(n);else toast(`Up to ${MAX_SUPPLIERS} suppliers`);qtRenderBlank();return true;}
- if(b.dataset.qsEq!==undefined){const cur=($('#qsEq')?.value||QS.eq||'').trim();QS.eq=(cur?cur+', ':'')+'1 x '+b.dataset.qsEq;qtRenderBlank();$('#qsEq')?.focus();return true;}
+ // 1C87: equipment and what is quoted, one line per type
+ if(b.dataset.qsEq!==undefined){const t=equipNormalize(b.dataset.qsEq)||b.dataset.qsEq;const hit=QS.eqRows.find(r=>!r.sup&&equipNormalize(r.type)===t);
+  if(hit)hit.qty=String((parseInt(hit.qty,10)||0)+1);else QS.eqRows.push({qty:'1',type:t,sup:''});qsEqSync();qtRenderBlank();return true;}
+ if(b.dataset.qsEqadd!==undefined){QS.eqRows.push({qty:'1',type:'',sup:''});qtRenderBlank();setTimeout(()=>$$('#qsEqRows [data-qs-eqf="type"]').at(-1)?.focus(),20);return true;}
+ if(b.dataset.qsEqdel!==undefined){QS.eqRows.splice(Number(b.dataset.qsEqdel),1);qsEqSync();qtRenderBlank();return true;}
+ if(b.dataset.qsLadd!==undefined){QS.lorryRows.push({type:'',qty:'1'});qtRenderBlank();setTimeout(()=>$$('#qsLorryRows [data-qs-lf="type"]').at(-1)?.focus(),20);return true;}
+ if(b.dataset.qsLdel!==undefined){QS.lorryRows.splice(Number(b.dataset.qsLdel),1);qsLorrySync();try{window.BMJobLorryPick&&BMJobLorryPick.setText(QS.lorry||qsItemText())}catch(_){}qtRenderBlank();return true;}
  if(b.dataset.qsAll!==undefined){const sc=qsScenario();if(!sc)return true;QS.fees=new Set();sc.sections.forEach((sec,si)=>sec.fees.forEach((f,fi)=>{if(b.dataset.qsAll==='1'||(b.dataset.qsAll==='common'&&(f.share>=45||sc.count<=2)))QS.fees.add(si+':'+fi);}));qtRenderBlank();return true;}
  return false;
 }
@@ -3385,16 +3460,18 @@ async function qtCreateBlank(btn){
  d.meta.cbm=($('#qtBCbm')?.value||'').trim();d.meta.weight=($('#qtBWeight')?.value||'').trim();
  {const t=parseInt(String($('#qtBTrips')?.value||'').replace(/[^\d]/g,''),10);if(t>0)d.meta.trips=String(Math.min(t,999));}   // 1C83: the number of trips
  const sc=qsScenario();const LP=window.BMJobLorryPick;const lp=LP&&LP.active()?LP.chosen():null;
- const plan=equipParse(($('#qsEq')?.value||QS.eq||'').trim());
+ // 1C87: each supplier has its own equipment (the lines for every supplier and its own lines)
+ qsEqSync();const plan=qsPlanFor('');
  const custom=QS.myFees.filter(f=>!QX_SVC.test(f.name)),svcTyped=QS.myFees.filter(f=>QX_SVC.test(f.name));
  const scFees=sc?sc.sections.map((sec,si)=>({sec,fees:sec.fees.map((f,fi)=>QS.fees.has(si+':'+fi)?f:null).filter(Boolean)})):[];
  const svcFees=[...scFees.flatMap(x=>x.fees.filter(f=>QX_SVC.test(f.name))),...svcTyped];
  const anything=sc||lp||custom.length||svcFees.length||QS.sups.length;
  if(anything){
   const names=QS.sups.slice(0,MAX_SUPPLIERS);while(names.length<2)names.push('');
-  d.suppliers=names.map(n=>({id:uuid(),name:n,tax:'0',discount:'0',sstAmount:'0',equipmentPlan:plan.map(x=>({...x}))}));
+  const plans=new Map(names.map(n=>[n,qsPlanFor(n)]));
+  d.suppliers=names.map(n=>({id:uuid(),name:n,tax:'0',discount:'0',sstAmount:'0',equipmentPlan:plans.get(n).map(x=>({...x}))}));
   qsWeight=d.meta.weight;qsTrips=d.meta.trips||'';
-  const row=f=>{const r=rowFactory(f.name);const qty=qsQty(f,plan,d.meta.cbm);for(const sp of d.suppliers)r.bids[sp.id]={rate:'',qty,uom:f.uom||'',fx:'1'};return r};
+  const row=f=>{const r=rowFactory(f.name);for(const sp of d.suppliers)r.bids[sp.id]={rate:'',qty:qsQty(f,sp.equipmentPlan,d.meta.cbm),uom:f.uom||'',fx:'1'};return r};
   d.sections=scFees.map(x=>({id:uuid(),name:x.sec.name,rows:x.fees.filter(f=>!QX_SVC.test(f.name)).map(row)})).filter(x=>x.rows.length);
   if(custom.length){const sec=d.sections.find(x=>/^other/i.test(x.name));const rows=custom.map(row);if(sec)sec.rows.push(...rows);else d.sections.push({id:uuid(),name:'Other charges',rows})}
   // 1C83 / 1C84: the fees from the quotes of the route — one section per kind (Lorry transport, Vessel / barge, Freight …),
@@ -3418,7 +3495,8 @@ async function qtCreateBlank(btn){
    if(ves.length)d.meta.vessel=ves.map(t=>t.label+(t.n>1?' × '+t.n:'')).join(', ');
    if(veh.length||ves.length){d.meta.lorryBasis=lp.basis;if(byDay&&lp.days)d.meta.days=String(lp.days)}}
   // 1C83: fumigation and insurance — their own supplier, outside the comparison
-  if(svcFees.length)d.services=svcFees.map(f=>({id:uuid(),kind:qxSvcKind(f.name),name:f.name,supplier:'',rate:'',qty:qsQty(f,plan,d.meta.cbm)||'1',uom:f.uom||'',note:''}));
+  {const svcPlan=plan.length?plan:(d.suppliers[0]?.equipmentPlan||[]);
+   if(svcFees.length)d.services=svcFees.map(f=>({id:uuid(),kind:qxSvcKind(f.name),name:f.name,supplier:'',rate:'',qty:qsQty(f,svcPlan,d.meta.cbm)||'1',uom:f.uom||'',note:''}));}
   if(sc)d.meta.scenario=sc.label;
  }
  btn.disabled=true;btn.textContent='Creating…';
@@ -3882,8 +3960,10 @@ async function qaReadFileInner(f){
     throw Error(scanned&&d.ocr&&d.ocr.engine==='none'?d.ocr.message:scanned&&d.pages.every(p=>p.noText)?'No text could be read from this '+(d.kind==='image'?'picture':'scan')+' — try a sharper picture or the original PDF / Excel':'No fee lines found in this file — paste the text instead, or check it is the supplier’s quote');}
    QA.drafts=null;$('#qaDraft').hidden=true;qaUseDoc(docRes);
    if(docRes.aiRead){info.textContent=`${f.name} · read by the AI (Claude) — the fees add up to the printed total · ${docRes.lines.filter(l=>l.use).length} fees ticked — check every amount`;qaFillTargets(false);return;}
-   const ocr=d.pages.filter(p=>p.ocr).length,ticked=docRes.lines.filter(l=>l.use).length;
-   info.textContent=`${f.name} · ${d.kind==='pdf'?'PDF':d.kind==='image'?'Picture':'Excel'} · ${docRes.pages} page${docRes.pages>1?'s':''}${d.truncated?' (first '+docRes.pages+' read)':''}${ocr?` · ${ocr} scanned page${ocr>1?'s':''} read by ${d.ocr?.engine==='windows'?'Windows OCR':d.ocr?.engine==='tesseract'?'Tesseract':'OCR'}${docRes.readings>1?` (best of ${docRes.readings} readings${docRes.check.some(x=>x.ok)?' — adds up to the printed total':''})`:''} — check every amount`:''} · ${docRes.lines.length} fee line${docRes.lines.length>1?'s':''} found, ${ticked} ticked`;
+   const ai=d.pages.filter(p=>p.aiRead).length,ocr=d.pages.filter(p=>p.ocr&&!p.aiRead).length,ticked=docRes.lines.filter(l=>l.use).length;
+   // 1C87: scanned pages are read by Claude first; Tesseract only reads a page Claude was not used for (the reason is shown)
+   const why=[...new Set(d.pages.filter(p=>p.aiWhy).map(p=>p.aiWhy))][0];
+   info.textContent=`${f.name} · ${d.kind==='pdf'?'PDF':d.kind==='image'?'Picture':'Excel'} · ${docRes.pages} page${docRes.pages>1?'s':''}${d.truncated?' (first '+docRes.pages+' read)':''}${ai?` · ${ai} scanned page${ai>1?'s':''} read by the AI (Claude)${docRes.check.some(x=>x.ok)?' — adds up to the printed total':''}`:''}${ocr?` · ${ocr} scanned page${ocr>1?'s':''} read by ${d.ocr?.engine==='windows'?'Windows OCR':d.ocr?.engine==='tesseract'?'Tesseract':'OCR'}${why?' (AI not used: '+why+')':''}${docRes.readings>1?` (best of ${docRes.readings} readings${docRes.check.some(x=>x.ok)?' — adds up to the printed total':''})`:''}`:''}${ai||ocr?' — check every amount':''} · ${docRes.lines.length} fee line${docRes.lines.length>1?'s':''} found, ${ticked} ticked`;
    if(QA.aiNote)info.textContent+=' · '+QA.aiNote;
    qaFillTargets(false);return;}
   QA.doc=null;QA.drafts=d.drafts||[];if(!QA.drafts.length)throw Error('No fee lines found in this file');

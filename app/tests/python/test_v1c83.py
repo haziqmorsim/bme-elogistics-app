@@ -45,7 +45,7 @@ check('the job has a "No. of trips" field (header), Start a job asks it, a reuse
 check('the per-trip fees follow the trips (× the lorries of the line)', 'function qxTripsFollow(before)' in wb and 'b.quote&&b.quote.lorries>0?n*b.quote.lorries' in wb)
 
 # ── 2 · the lorry typed, the quotes of the route ───────────────────────────────────────────────────────────
-check('a lorry typed in (free text) brings the quotes of the route', 'id="qsLorry"' in wb and 'LP.setText(li.value' in wb and 'id="qsLq"' in wb)
+check('a lorry typed in brings the quotes of the route (1C87: one line per lorry type, with how many)', 'id="qsLorryRows"' in wb and 'LP.setText(QS.lorry||qsItemText())' in wb and 'id="qsLq"' in wb)
 check('the quotes come from both places they are kept', "get('/api/quotation-lorry-quotes')" in lp and "get('/api/quote-records')" in lp)
 check('valid and expired / not yet valid listed apart, by trip or by day, this route or any',
       'Valid quotes' in lp and 'Expired or not valid yet' in lp and 'data-lqp-basis="Trip"' in lp and 'data-lqp-basis="Day"' in lp and 'data-lqp-any' in lp)

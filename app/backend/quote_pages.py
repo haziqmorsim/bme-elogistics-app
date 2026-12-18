@@ -6,7 +6,9 @@ bank details. This module does NOT decide what a fee is. It only returns every p
 its cells and their horizontal position, so the reviewer's screen (quote_doc_parser.js) can read
 the tables column by column and show where each fee came from (page, line).
 
-Text PDFs are read from the text layer; pages without text are OCR'd (Tesseract) when available.
+Text PDFs are read from the text layer. 1C87: pages without text (scans, photos) are read by Claude first (the quick
+model, ai_page_reader — the same month's page allowance as the invoices); Tesseract reads a page only when Claude is not
+used for it (not set up, the month's pages used, or no answer).
 Excel / CSV sheets come back in the same shape (one "page" per sheet, one cell per column).
 """
 import hashlib
@@ -620,6 +622,67 @@ def alternates_for(ref):
     return _alternate_readings(Image.open(io.BytesIO(blob)), width)
 
 
+# ── 1C87 · a scanned page read by Claude first; Tesseract only when Claude is not used ─────────────────────────────
+def text_lines(text):
+    """Claude's transcription → lines of cells (columns are 3+ spaces or a tab apart; the column number is the
+    position, as for a pasted text or an Excel sheet)."""
+    out = []
+    for i, raw in enumerate(str(text or '').replace('\r', '').split('\n')):
+        raw = raw.replace('\t', '    ').strip()
+        if not raw:
+            continue
+        cells = []
+        for j, part in enumerate(re.split(r'\s{3,}', raw)):
+            t = _clean(part)
+            if t:
+                cells.append({'t': t, 'x0': j * 10, 'x1': j * 10 + 9})
+        if cells:
+            out.append({'y': i, 'cells': cells})
+    return out[:MAX_LINES_PER_PAGE]
+
+
+def _ai_reader():
+    """ai_page_reader when Claude reads scanned pages now (set up, not paused, pages left this month), else None."""
+    if os.environ.get('BM_QUOTE_AI_PAGES', '1') == '0':
+        return None
+    try:
+        import ai_page_reader as apr
+        if apr.enabled() and not apr._paused() and apr.used_this_month() < apr._limit():
+            return apr
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _png_of_image(img, longest=1800):
+    import base64
+    from PIL import ImageOps
+    im = ImageOps.grayscale(img)
+    k = min(1.0, longest / max(im.size))
+    if k < 1.0:
+        im = im.resize((max(1, int(im.size[0] * k)), max(1, int(im.size[1] * k))))
+    buf = io.BytesIO()
+    im.save(buf, format='PNG')
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def _ai_read(apr, png):
+    """{'lines', 'model'} from Claude, or {'why'} when Claude gave no reading (Tesseract reads the page then). The
+    reason is taken in the thread that asked (ai_page_reader keeps it per thread)."""
+    if not png:
+        return {'why': 'no page picture'}
+    try:
+        text = apr.transcribe(png, 1)
+    except Exception as e:  # noqa: BLE001
+        return {'why': type(e).__name__}
+    if text is None:
+        try:
+            why = (getattr(apr.LAST, 'why', '') or '')[:120]
+        except Exception:  # noqa: BLE001
+            why = ''
+        return {'why': why or 'no answer'}
+    return {'lines': text_lines(text), 'model': apr.model(1)}
+
 def image_pages(blob, name='picture'):
     from PIL import Image, ImageOps
     img = Image.open(io.BytesIO(blob))
@@ -636,8 +699,22 @@ def image_pages(blob, name='picture'):
         _sp.tell('ocr', 0, 1)
     except Exception:
         pass
+    apr = _ai_reader()
+    if apr:
+        try:
+            got = _ai_read(apr, _png_of_image(img))
+        except Exception as e:  # noqa: BLE001
+            got = {'why': type(e).__name__}
+        if 'lines' in got:
+            return {'pages': [{'page': 1, 'sheet': _clean(name)[:60], 'ocr': True, 'aiRead': True, 'aiModel': got['model'],
+                               'width': 600, 'lines': got['lines'], 'noText': not got['lines']}], 'pageCount': 1, 'truncated': False}
+        why = got['why']
+    else:
+        why = ''
     words, _ = _ocr_image_words(img)
     page = {'page': 1, 'sheet': _clean(name)[:60], 'ocr': True, 'width': 600, 'lines': ocr_fix(lines_from_words(words)), 'noText': not words}
+    if why:
+        page['aiWhy'] = why
     # 1C23: a picture with prices on it (a quotation table) is read in more ways — see _alternate_readings
     if _priced(words):
         if os.environ.get('BM_HOSTED') == '1':
@@ -677,6 +754,29 @@ def pdf_pages(blob, ocr=True):
                           'lines': lines_from_words(words), 'noText': not words})
             if need:
                 todo.append((len(pages) - 1, page))
+        # 1C87: Claude reads the scanned pages first (several at a time — the server only waits); a page Claude gave
+        # no reading for goes on to Tesseract below
+        apr = _ai_reader() if todo else None
+        if apr:
+            pngs = []
+            for _, page in todo:
+                try:
+                    pngs.append(apr.prepare(page))
+                except Exception:  # noqa: BLE001
+                    pngs.append(None)
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=max(1, min(4, len(todo)))) as pool:
+                got = list(pool.map(lambda png: _ai_read(apr, png), pngs))
+            rest = []
+            for (k, page), g in zip(todo, got):
+                if 'lines' not in g:
+                    pages[k]['aiWhy'] = g['why']
+                    rest.append((k, page))
+                    continue
+                pages[k].update({'ocr': True, 'aiRead': True, 'aiModel': g['model'], 'lines': g['lines'], 'noText': not g['lines']})
+            if _sp:
+                _sp.tell_job(job, 'ocr', len(pages) - len(rest), len(pages))
+            todo = rest
         # V1B: scanned pages are read side by side (each page is its own Tesseract process)
         if todo:
             import os

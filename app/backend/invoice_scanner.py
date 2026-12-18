@@ -3557,13 +3557,19 @@ def _ai_judge(parsed,text,page_no,_apr):
  return why,_apr.rank(probe,why)
 
 
-def _ai_settle(page,page_no,parsed,text,png,_apr):
+def _ai_settle(page,page_no,parsed,text,png,_apr,keep_other=False):
  """1C57c: Haiku's reading is used as it is when it is sure by itself; else Sonnet reads the page once and the better
  reading is kept; what is still unsure is marked for checking on the PDF. Never a Tesseract reading of this page."""
  parsed['aiRead']=True;parsed['aiModel']=_apr.model(1)
  _ai_fit_ref(parsed)
  why,rk=_ai_judge(parsed,text,page_no,_apr)
  tier=1;note=''
+ # 1C86: a page that says what it is and is not an invoice (quotation, delivery order, PR, checklist …) is left out of the
+ # invoices anyway — reading it again with the dearer model only cost credit (most of a supplier's PDF is such pages)
+ _other=other_document_page(text) if not keep_other else ''
+ if why and _other:
+  parsed['aiUnsure']=[];parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Read by Claude ('+str(parsed.get('aiModel') or '')+'): a '+_other.lower()+' page, not an invoice — not read again']
+  return parsed,text,1,[]
  second=_apr.model(2) if why else ''
  if why and png and second:
   t2=_apr.transcribe(png,2)
@@ -3719,7 +3725,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    if method.startswith('Claude'):
     # 1C57c: the reading is used as it is when it checks out by itself; else the stronger model reads the page once
     # and the better reading is kept. Tesseract does not read this page.
-    parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr)
+    parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr,keep_other)
     method='Claude page reading ('+str(parsed.get('aiModel') or '')+')'
    elif _ai_why and method.startswith('Tesseract'):
     parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Read by Tesseract — Claude was not used for this page ('+_ai_why[:120]+')']

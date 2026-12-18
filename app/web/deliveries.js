@@ -1000,6 +1000,8 @@ function printReport(){
  const st=String(d.status||'');const stc={Delivered:'#0b9e86',Closed:'#64748b',Cancelled:'#dc2626','On the way':'#d97706',Loaded:'#4f46e5',Planned:'#475569'}[st]||'#475569';
  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.no)} delivery report</title><style>
   @page{size:A4;margin:0}*{box-sizing:border-box}
+  /* 1C87: printed in black and white — no coloured bands, pills or fills (the photos keep their colour) */
+  @media print{.pill{background:#fff!important;color:#0f172a!important;border:1px solid #0f172a}.route{background:none!important;border:1px solid #cbd5e1}.warn,.wait{background:#fff!important;color:#0f172a!important;border-color:#64748b!important}.tl li.on::before{background:#0f172a!important}.tl li.on i{background:#0f172a!important;border-color:#0f172a!important;color:#fff!important}.note{border-left-color:#0f172a!important;background:#fff!important}}
   body{font:11.5px/1.45 Inter,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:0;padding:14mm 14mm 18mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .hd{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:3px solid #0b9e86}
   .hd img{height:52px}.hd .t{flex:1}.hd .k{font-size:10px;font-weight:800;letter-spacing:.16em;color:#0b9e86;text-transform:uppercase}
@@ -1031,7 +1033,7 @@ function printReport(){
   .ft{position:fixed;left:14mm;right:14mm;bottom:7mm;display:flex;justify-content:space-between;font-size:9px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:4px}
   @media screen{body{max-width:210mm;margin:0 auto;box-shadow:0 0 0 1px #e2e8f0}}
  </style></head><body>
-  <header class="hd"><img src="${location.origin}/boilermech_energy_logo.png" alt="BoilerMech"><div class="t"><div class="k">Delivery report</div><h1>${esc(d.no)}</h1><span class="pill">${esc(st)}</span></div>
+  <header class="hd"><img data-bm-own-logo src="${window.BM_LOGO||location.origin+'/boilermech_energy_logo.png'}" alt="BoilerMech Energy"><div class="t"><div class="k">Delivery report</div><h1>${esc(d.no)}</h1><span class="pill">${esc(st)}</span></div>
    <div class="r">${d.date?'Delivery date <b>'+esc(fmtDate(d.date))+'</b><br>':''}Printed ${esc(new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${me?'<br>by '+esc(me):''}</div></header>
   <div class="route"><div class="p"><small>From</small><b>${esc(d.from||'—')}</b></div><div><div class="ar">→</div>${km?`<div class="km">${esc(km)}</div>`:''}</div><div class="p" style="text-align:right"><small>To</small><b>${esc(d.to||'—')}</b></div></div>
   ${d.mismatch?`<div class="warn">Vehicle not as ordered — ${esc(d.mismatch)}</div>`:''}

@@ -95,7 +95,33 @@ function estimate(x,bx,P,S){
 /* one plan per list, lorry types and rules — shared by the page and the Overview line */
 const RC=new Map();
 const planKey=(list,bx,F)=>JSON.stringify([list.label,bx.map(b=>[b.i,b.id,b.k,b.L,b.W,b.H,b.kg,b.rule]),F]);
-function planOf(key,bx,F){if(RC.has(key))return RC.get(key);const R=window.BMPackLorry.optimize(bx,F,{ms:2500});if(RC.size>12)RC.delete(RC.keys().next().value);RC.set(key,R);return R}
+function planOf(key,bx,F){let R=RC.get(key);if(!R){R=window.BMPackLorry.optimize(bx,F,{ms:2500});if(RC.size>12)RC.delete(RC.keys().next().value);RC.set(key,R)}
+  return deepPlan(key,bx,F,R)||R}
+/* 1C87 · a longer search in the background (a worker: the page never waits for it). When it finds a plan that costs less —
+   fewer lorries, or cheaper ones — that plan is shown, checked again here exactly like any plan (BMPackLorry.fixed: every
+   lorry on its deck, stacked by its rules, every axle within its limit). Kept on this device for the same list and types. */
+const DEEP=new Map();let deepW=null,deepKey='';
+const hashOf=t=>{let h=2166136261>>>0;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h.toString(36)};
+function deepPlan(key,bx,F,R){let d=DEEP.get(key);
+  if(!d){const kept=jget('bm.lp.deep.'+hashOf(key),null);if(kept&&Array.isArray(kept.groups)){d={groups:kept.groups,state:'done'};DEEP.set(key,d)}}
+  if(!d||!d.groups)return null;
+  if(d.X===undefined){const P=window.BMPackLorry;let X=null;try{X=P.fixed(bx,F,d.groups)}catch(_){X=null}
+    d.X=X&&X.ok&&X.left.length<=R.left.length&&P.scoreOf(X)<P.scoreOf(R)-1e-6?Object.assign(X,{deep:{from:R.lorries.length,cost0:R.cost}}):null}
+  return d.X}
+function startDeep(key,bx,F){
+  if(DEEP.has(key)||typeof Worker==='undefined'||!window.BMPackLorry||!window.BMPackLorry.boxKey)return;
+  if(deepW){try{deepW.terminate()}catch(_){}DEEP.delete(deepKey);deepW=null}
+  const src=`importScripts(${JSON.stringify(location.origin+'/packing_lorry.js?v=1C87')});
+onmessage=e=>{try{const P=self.BMPackLorry,R=P.optimize(e.data.bx,e.data.F,{ms:30000,deep:true});
+postMessage({ok:true,groups:R.lorries.map(l=>({type:l.type,keys:l.boxes.map(P.boxKey)}))})}catch(err){postMessage({ok:false})}}`;
+  let w;try{w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})))}catch(_){return}
+  deepW=w;deepKey=key;DEEP.set(key,{state:'running'});
+  w.onmessage=e=>{const d=e.data||{};try{w.terminate()}catch(_){}if(deepW===w)deepW=null;
+    DEEP.set(key,d.ok?{groups:d.groups,state:'done'}:{state:'failed'});
+    if(d.ok)try{store.set('bm.lp.deep.'+hashOf(key),JSON.stringify({groups:d.groups,at:Date.now()}))}catch(_){}
+    if(el&&ctx&&ctx.list&&memo&&memo.R&&!memo.R.pinned){memo=null;draw()}};
+  w.onerror=()=>{try{w.terminate()}catch(_){}if(deepW===w)deepW=null;DEEP.set(key,{state:'failed'})};
+  try{w.postMessage({bx:bx.map(b=>Object.assign({},b)),F:JSON.parse(JSON.stringify(F))})}catch(_){try{w.terminate()}catch(__){}deepW=null;DEEP.set(key,{state:'failed'})}}
 /* 1C83 · the plan of a list: the AI's plan when it was chosen (Use the AI plan) and still holds for the packages and the
    lorry types as they are now — checked again every time; otherwise the planner's own */
 let pinLost='';
@@ -150,6 +176,10 @@ function topHtml(m){
   if(R.pinned)chips.push(`<span class="lp-c ai">AI plan in use</span><button type="button" class="pkc-link" data-lp-unpin>Back to the planner's plan</button>`);
   else if(pinLost)chips.push(`<span class="lp-c warn" title="${esc(pinLost)}">The AI plan no longer holds — the planner's plan is shown</span>`);
   if(n&&isLeast)chips.push(`<span class="lp-c good" title="No plan can do with fewer">✓ The least possible</span>`);
+  // 1C87: the longer search — under way, or what it saved
+  {const dk=DEEP.get(planKey(ctx.list,m.B.bx,m.F));
+   if(R.deep)chips.push(`<span class="lp-c good" title="A longer search found a plan that costs less; every lorry checked again (deck, stacking, axles)">✓ Improved by a longer search${R.deep.from>n?`: ${R.deep.from} → ${n} ${U().many}`:' — cheaper lorries'}</span>`);
+   else if(dk&&dk.state==='running'&&!R.pinned)chips.push(`<span class="lp-c" title="The planner keeps looking for a cheaper plan in the background — the page can be used meanwhile">Searching longer for a cheaper plan…</span>`)}
   if(est.length)chips.push(`<span class="lp-c warn" title="${esc(est.map(x=>x.label).join(', '))} — planned at the size of the packages of the same kind; enter the real size">${est.length} without a size (est.)</span>`);
   if(wide.length)chips.push(`<span class="lp-c info" title="${esc(wide.flatMap(l=>l.wide).join(', '))}: wider than the deck">Permit · ${unit(wide.length)} ${wide.map(l=>l.no).join(', ')}</span>`);
   if(tight.length&&!isC())chips.push(`<span class="lp-c info" title="Load it as drawn: the place along the deck matters">Axles near the limit · ${tight.map(l=>l.no).join(', ')}</span>`);
@@ -284,6 +314,8 @@ function draw(){
   if(!window.BMPackLorry||!window.BMPackLoad){el.querySelector('.lp-top').innerHTML='<p class="pk-muted">The load plan could not load — reload the page.</p>';return}
   let m;try{m=compute()}catch(e){try{console.error('Load plan',e)}catch(_){}el.querySelector('.lp-top').innerHTML='<p class="pk-muted">The load plan could not be worked out for this list.</p>';return}
   const R=m.R;
+  // 1C87: the longer search for this list starts once the quick plan is shown (not for a plan chosen by hand)
+  if(!R.pinned&&R.lorries.length>=3){try{startDeep(planKey(ctx.list,m.B.bx,m.F),m.B.bx,m.F)}catch(_){}}
   el.querySelector('.lp-top').innerHTML=R.boxes?topHtml(m):'<div class="lp-head"><div><h2>Load plan</h2><p>No package of this list has a size yet — the ${U().many} cannot be planned.</p></div></div>';
   const vw=el.querySelector('.lp-view');vw.hidden=!R.lorries.length;
   el.querySelector('.lp-stripw').innerHTML=stripHtml(m);
@@ -338,7 +370,8 @@ async function askAI(){
   finally{aiBusy=false;draw()}}
 
 function printSheet(){
-  const m=compute(),R=m.R,x=ctx.list;if(!R.lorries.length)return;const col=colOf(secsOf(R)),maxL=Math.max(...R.lorries.map(l=>l.V.deckL));
+  // 1C87: printed in black and white — no coloured blocks (each package is named on its block)
+  const m=compute(),R=m.R,x=ctx.list;if(!R.lorries.length)return;const col=()=>'#ffffff',maxL=Math.max(...R.lorries.map(l=>l.V.deckL));
   const when=new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
   const lorry=l=>{const grp=new Map();for(const b of l.boxes){if(!grp.has(b.pid))grp.set(b.pid,{b,n:0,kg:0});const g=grp.get(b.pid);g.n++;g.kg+=b.kg}
     return `<section><h2>${U().One} ${l.no} · ${esc(l.name)} <small>${l.n} packages · ${t1(l.kg)} t · ${decideSay(l).replace(/<[^>]+>/g,'')}</small></h2>${deckSvg(l,col,maxL)}
@@ -347,10 +380,10 @@ function printSheet(){
      <div class="sig"><div>Lorry no.</div><div>Driver</div><div>Loaded by</div></div></section>`};
   const html=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Load sheet — ${esc(x.label)}</title><style>
    body{font:12px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0d1726;margin:20px}h1{font-size:18px;margin:0}h2{font-size:14px;margin:16px 0 6px}h2 small{font-weight:500;color:#3a4a62}
-   svg{width:100%;max-height:190px}.lp-deck{fill:#f3f5f8;stroke:#c3ccd8}.lp-cab{fill:#dfe5ec}.lp-cabt{fill:#5b6a80}.lp-door{fill:none;stroke:#3a4a62;stroke-width:3}.lp-st text{fill:#fff;font-weight:800;font-family:ui-monospace,Consolas,monospace}.lp-in{stroke:#fff;stroke-width:1.2;stroke-opacity:.7}
-   .lp-fl{fill:none;stroke:#5b6a80;stroke-width:2.6;stroke-dasharray:6 3}.lp-ax circle{stroke:#fff;stroke-width:1.5}.lp-ax.ok circle{fill:#16a36b}.lp-ax.warn circle{fill:#d79a12}.lp-ax.bad circle{fill:#d64545}.ax{margin:2px 0 6px;color:#3a4a62}
+   svg{width:100%;max-height:190px}.lp-deck{fill:#fff;stroke:#5b6a80}.lp-cab{fill:#fff;stroke:#5b6a80}.lp-cabt{fill:#3a4a62}.lp-door{fill:none;stroke:#3a4a62;stroke-width:3}.lp-st rect{fill:#fff!important;stroke:#0d1726!important;stroke-width:1.1}.lp-st text{fill:#0d1726!important;font-weight:800;font-family:ui-monospace,Consolas,monospace}.lp-in{stroke:#0d1726;stroke-width:.8;stroke-opacity:.6}
+   .lp-fl{fill:none;stroke:#5b6a80;stroke-width:2.6;stroke-dasharray:6 3}.lp-ax circle{stroke:#0d1726;stroke-width:1.2;fill:#fff}.lp-ax.warn circle{fill:#9aa5b4}.lp-ax.bad circle{fill:#0d1726}.ax{margin:2px 0 6px;color:#3a4a62}
    table{width:100%;border-collapse:collapse}th,td{border-top:1px solid #c9d3e0;padding:5px 6px;text-align:left}section{break-inside:avoid;margin-bottom:14px}.sig{margin-top:14px;display:flex;gap:30px}.sig div{flex:1;border-top:1px solid #9fb0c6;padding-top:3px;color:#3a4a62}
-   @media print{body{margin:10mm}}</style></head><body><h1>Load sheet — ${esc(x.label)}</h1><p>${R.lorries.length} ${unit(R.lorries.length)}${R.rated&&R.cost?` · RM ${n0(R.cost)}`:''} · printed ${esc(when)}. The front of each lorry is on the left; the dots are the axles.</p>
+   @media print{body{margin:10mm}}</style></head><body><div class="bm-brand" style="display:flex;align-items:center;gap:5mm;margin:0 0 4mm;padding-bottom:2.5mm;border-bottom:.4mm solid #1d4e89"><img data-bm-own-logo src="${window.BM_LOGO||location.origin+'/boilermech_energy_logo.png'}" alt="BoilerMech Energy" style="height:13mm;width:auto;display:block"><b style="font:700 9pt/1.2 Arial,sans-serif;letter-spacing:.12em;color:#0f2a4a">BOILERMECH · LOAD SHEET</b></div><h1>Load sheet — ${esc(x.label)}</h1><p>${R.lorries.length} ${unit(R.lorries.length)}${R.rated&&R.cost?` · RM ${n0(R.cost)}`:''} · printed ${esc(when)}. The front of each lorry is on the left; the dots are the axles.</p>
    ${R.lorries.map(lorry).join('')}${R.left.length?`<h2>Not on a ${U().one}</h2><ul>${R.left.map(q=>`<li><b>${esc(q.b.label)}</b> — ${esc(q.why)}</li>`).join('')}</ul>`:''}</body></html>`;
   const w=window.open('','_blank');if(!w){ctx.toast('Allow pop-ups for this page to print the sheet');return}
   w.document.open();w.document.write(html);w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},350)}
