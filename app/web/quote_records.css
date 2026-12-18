@@ -896,3 +896,47 @@ html[data-theme="dark"] .qr-app{--qr-s1:#338ced;--qr-s2:#e76624;--qr-s3:#00a888;
 .qr-app .qr-ph-legend span{flex-wrap:wrap;white-space:normal;min-width:0}
 .qr-app .qr-ph-legend small{white-space:nowrap}
 .qr-app .qr-ph-plot svg.sm .yl,.qr-app .qr-ph-plot svg.sm .xl{font-size:12px}.qr-app .qr-ph-plot svg.sm .nowl{font-size:11.5px}
+
+/* ── 1C87 · Quote records: Route in the search bar at the top; suppliers left out; a calmer chart; a compact compare list ── */
+html body .qr-app .qr-sf.qr-sf-route{flex:1 1 260px;min-width:200px}
+.qr-app .qr-cx-hint{font-size:11.5px;color:var(--qr-muted);margin-left:auto}
+.qr-app .qr-cx-hint+.qr-g-hide{margin-left:8px!important}
+.qr-app .qr-cx-sups{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.qr-app .qr-cx-sups>span{font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--qr-muted);margin-right:2px}
+.qr-app .qr-cx-sups>small{font-size:11.5px;color:var(--qr-muted)}
+html body .qr-app .qr-cx-sup{display:inline-flex;align-items:center;gap:6px;min-height:28px;margin:0;padding:3px 11px 3px 8px;border:1px solid var(--qr-line);border-radius:999px;background:var(--qr-card);color:inherit;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:none}
+html body .qr-app .qr-cx-sup i{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;font-style:normal;font-size:11px;font-weight:900;background:var(--qr-ok);color:#fff}
+html body .qr-app .qr-cx-sup.off{opacity:.62;text-decoration:line-through;font-weight:600}
+html body .qr-app .qr-cx-sup.off i{background:transparent;border:1.5px solid var(--qr-muted);color:var(--qr-muted)}
+html body .qr-app .qr-cx-sup:hover{border-color:var(--qr-muted);opacity:1}
+html body .qr-app .qr-cx-t thead th{position:relative}
+html body .qr-app .qr-cx-x{position:absolute;top:4px;left:6px;width:20px;height:20px;min-height:0;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--qr-muted);font:700 15px/20px inherit;font-family:inherit;cursor:pointer;box-shadow:none;opacity:.55}
+html body .qr-app .qr-cx-x:hover{opacity:1;background:color-mix(in srgb,var(--qr-exp) 14%,transparent);color:var(--qr-exp)}
+.qr-app .qr-follow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:0 0 10px;padding:8px 12px;border:1px dashed var(--qr-line);border-radius:10px;font-size:12.5px}
+.qr-app tr.qr-out{opacity:.6}
+.qr-app .qr-outtag{display:block;font-size:10.5px;font-weight:700;color:var(--qr-soon)}
+/* the chart: round line ends, a dot where each price starts and one where it ends, the latest price at the end */
+.qr-app .qr-ph-plot .ln{stroke-width:2.4;stroke-linecap:round}
+.qr-app .qr-ph-plot .ser.ended{opacity:.5}
+.qr-app .qr-ph-plot .dot.end .endc{fill:var(--c);stroke:var(--qr-card);stroke-width:1.5}
+.qr-app .qr-ph-plot .dot.end .arr{fill:none;stroke:var(--c);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.qr-app .qr-ph-plot .endl{font-size:11px;font-weight:800;fill:var(--c);font-variant-numeric:tabular-nums}
+.qr-app .qr-ph-plot .endl.left{text-anchor:end}
+.qr-app .qr-ph-plot .endl.ended{opacity:.6}
+.qr-app .qr-ph-plot svg.sm .endl{font-size:12px}
+.qr-app .qr-ph-plot .g{stroke-dasharray:2 4}
+.qr-app .qr-ph-plot .dot:hover .endc{r:5}
+/* the compare list: compact — a look at the whole, the fees of each in the quotation itself */
+html body .qr-app table.qr-cx-t{width:calc(150px + var(--n,2) * 168px)}
+html body .qr-app .qr-cx-t th.qr-cx-k{width:150px}
+html body .qr-app .qr-cx-t th,html body .qr-app .qr-cx-t td{padding:5px 9px}
+html body .qr-app .qr-cx-t thead th{padding:6px 9px 7px}
+html body .qr-app .qr-cx-t td b{font-size:12px}
+html body .qr-app .qr-cx-t td small{font-size:10px}
+html body .qr-app .qr-cx-t td small.qr-cx-fees{display:none}
+html[data-bm-skin]:not(#v1c):not(#v1c) body .main .qr-app table.qr-cx-t th,html body .qr-app table.qr-cx-t th{font-size:11.5px!important}
+html body .qr-app .qr-cx-t .qr-pill{font-size:10px;padding:1px 7px}
+html body .qr-app .qr-cx-th small{font-size:10px}
+html body .qr-app .qr-cx-t tr.sec th{padding:4px 9px!important}
+@media (max-width:640px){html body .qr-app table.qr-cx-t{width:100%!important}html body .qr-app .qr-cx-t th.qr-cx-k{width:84px}html body .qr-app .qr-cx-x{top:2px;left:2px}}
+@media (max-width:640px){html body .qr-app .qr-search2{display:grid;grid-template-columns:1fr 1fr;gap:10px}html body .qr-app .qr-search2 .qr-sf.grow,html body .qr-app .qr-search2 .qr-sf-route,html body .qr-app .qr-sf-chips{grid-column:1 / -1}html body .qr-app .qr-search2 .qr-sf{min-width:0}}

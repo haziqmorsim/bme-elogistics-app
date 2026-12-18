@@ -39,9 +39,14 @@ check('a lorry quotation with no size written joins the only lorry group',G2.len
 const G3=run('cxGroups('+J({rows:[{id:'x',lines:L('10T lorry'),k:'valid'},{id:'y',lines:L('10T lorry'),k:'expired'},{id:'z',lines:L('40HC'),k:'valid'},{id:'w',lines:L('40HC'),k:'valid'}]})+')');
 check('the group with more quotations valid today comes first',G3[0].kind==='Container',J(G3.map(g=>g.kind)));
 // the board
-check('the board: route picker, like-for-like chips, analysis strip, graph left, validity right, the list going down',src.includes('data-qcxroute')&&src.includes('data-qcxgrp=')&&src.includes("'Compare like for like'")===false&&src.includes('Compare like for like')
+check('the board: route picker, like-for-like chips, analysis strip, graph left, validity right, the list going down',src.includes('<select data-qroute aria-label="Route">')&&src.includes('data-qcxgrp=')&&src.includes("'Compare like for like'")===false&&src.includes('Compare like for like')
   &&src.includes('${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${valid}</div>${table}')&&src.includes("'Biggest difference'")&&src.includes("'Ends first'")&&src.includes("'Lowest valid'"));
 check('the compare list: equipment row, by equipment, other fees by kind, fees, SST, total, valid until',src.includes('>Equipment</th>')&&src.includes('By equipment')&&src.includes("'Other fees, by kind'")&&src.includes('Total incl. SST')&&src.includes('Valid until</th>'));
 check('a quotation not valid yet is shown but not ranked',src.includes("const live = y => /valid|soon/.test(stKey(y));   // valid today"));
-check('changing route resets the comparison picked',src.includes("S.cxRoute = e.target.value; S.cxGroup = '';")&&src.includes('if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; render(); return; }'));
+check('changing Route (at the top) resets the comparison picked and the list follows',src.includes("S.route = e.target.value; S.cxGroup = ''; S.cxListAll = false;")&&src.includes('if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; S.cxListAll = false; render(); return; }'));
+// 1C87 (asked): search and Route at the top, the list follows the comparison, suppliers can be left out
+check('search & filters (with Route) above the comparison',src.indexOf('`${tools}${list.length || S.list.length ?')>0&&src.indexOf('`${tools}${list.length')<src.indexOf('compareBoardHtml(boardList)')&&src.includes('function routeOpts()'));
+check('the list below follows the comparison picked on a chosen route, with a way back to the whole route',src.includes("if (X && X.picked && X.GG.length > 1 && !S.cxListAll)")&&src.includes('data-qa="cxlistall"')&&src.includes("if (a === 'cxlistall') { S.cxListAll = true; render(); return; }"));
+check('a supplier is left out (chip or × on its column), kept in this browser per comparison, Show all puts them back',src.includes('data-qcxsup="${esc(k)}"')&&src.includes('class="qr-cx-x" data-qcxsup=')&&src.includes("localStorage.setItem('bm.qr.cxhide'")&&src.includes('data-qcxsupall')&&src.includes("rows: grp.rows.filter(y => !hide.has(cxSup(y)))"));
+check('a quotation left out says so in the list',src.includes("'<small class=\"qr-outtag\">left out of the comparison</small>'"));
 console.log(`${P} passed, ${F} failed`);process.exit(F?1:0);

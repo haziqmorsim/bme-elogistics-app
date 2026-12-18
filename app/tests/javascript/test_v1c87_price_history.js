@@ -24,10 +24,11 @@ check('the line holds every earlier quotation, oldest first',J(cr.pts.map(p=>p.v
 check('earlier quotations are marked (hollow), the current one is not',J(cr.pts.map(p=>p.was))===J([false,true,true,false]),J(cr.pts.map(p=>p.was)));
 check('the cheapest supplier valid today comes first (the first colour)',S[0].name==='Example Haulage'&&S[0].col==='--qr-s1',J(S.map(s=>[s.name,s.cur])));
 const html=run('priceChartHtml(cols, {})');
-check('the chart: an SVG with a step line per supplier, a dot per quotation and today marked',(html.match(/class="ln"/g)||[]).length===2&&(html.match(/data-qph=/g)||[]).length===5&&html.includes('class="now"'),html.slice(0,300));
+check('the chart: an SVG with a step line per supplier, a dot per quotation, a dot where each line ends and today marked',(html.match(/class="ln"/g)||[]).length===2&&(html.match(/data-qph=/g)||[]).length===7&&(html.match(/class="endc"/g)||[]).length===2&&html.includes('class="now"'),html.slice(0,300));
 check('the legend shows the rise since the first quotation',html.includes('▲ RM 250.00 since Sep 2025'),html.match(/qr-ph-legend[\s\S]{0,400}/)[0]);
 check('a dot opens its quotation',html.includes('data-qopen="a"')&&html.includes('data-qopen="b"'));
 check('the earlier (replaced) quotations counted in the note',html.includes('2 earlier quotations on the chart'),html.match(/qr-ph-note[^<]*/)[0]);
 ctx.none=[{y:{id:'z',supplier:'Example X',lines:[]},total:null}];
 check('no totals: a short note, no empty chart',run('priceChartHtml(none, {})').includes('No totals to chart yet'));
+check('the latest price written at the end of each line',(html.match(/class="endl/g)||[]).length===2&&html.includes('>RM 1,000<'),html.match(/class="endl[^<]*</g));
 console.log(`${P} passed, ${F} failed`);process.exit(F?1:0);

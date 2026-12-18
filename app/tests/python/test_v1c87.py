@@ -238,7 +238,7 @@ for f in ('packing_loadplan.js', 'packing_combine.js', 'packing_page.js'):
     check('printed sheet with table lines: ' + f, 'border:1px solid #9aabb6' in (W / f).read_text(encoding='utf-8'))
 qr = (W / 'quote_records.js').read_text(encoding='utf-8')
 check('Quote records: Compare quotations (redone, asked) — the analysis first, graph left, validity right, the compare list going down',
-      'function compareBoardHtml(list)' in qr and 'compareBoardHtml(list.length ? list : S.list)' in qr and '${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${valid}</div>${table}' in qr
+      'function compareBoardHtml(list)' in qr and 'compareBoardHtml(boardList)' in qr and '${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${valid}</div>${table}' in qr
       and 'calc.estimate(y, cargo)' in qr and 'Valid until</th>' in qr and 'Total incl. SST' in qr)
 check('Quote records: a route split into like-for-like comparisons (lorry sizes, containers, barge, LCL)',
       'function cxGroups(g)' in qr and 'function kindOf(x)' in qr and 'function eqKey(text)' in qr and 'data-qcxgrp=' in qr and 'By equipment' in qr)
