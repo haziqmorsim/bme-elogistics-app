@@ -183,6 +183,18 @@ def _texts(doc):
     return [t for t in texts if t]
 
 
+def _facts_differ(a, b):
+    """Two fee names that differ in a number, or in a whole word that is not a near spelling of a word of the other."""
+    wa, wb = set(re.findall(r'[a-z0-9]+', a.lower())), set(re.findall(r'[a-z0-9]+', b.lower()))
+    for x, other in ((wa - wb, wb), (wb - wa, wa)):
+        for w in x:
+            if any(ch.isdigit() for ch in w):
+                return True
+            if len(w) >= 3 and not difflib.get_close_matches(w, list(other), n=1, cutoff=0.75):
+                return True
+    return False
+
+
 def fix_description(desc, sup, mem):
     """Corrections people made before for this supplier, then a snap to the supplier's confirmed fee names."""
     key = norm(desc)
@@ -190,9 +202,14 @@ def fix_description(desc, sup, mem):
     if key in fixes:
         return fixes[key], 'corrected before'
     names = mem.get('namesBySupplier', {}).get(sup, [])
+    # 1C86: a lorry trip's description names its route ("Subang Jaya → Kluang") — snapping it to a near fee name of the
+    # same supplier turned it into another trip's route ("Subang Jaya → Terong"). Never snap a route, and never when
+    # the two differ in a number or a word that is not just a spelling slip.
+    if '→' in str(desc or '') or re.search(r'\bfrom\b.+\bto\b', str(desc or ''), re.I):
+        return desc, ''
     if key and names and key not in {norm(n) for n in names}:
         best = difflib.get_close_matches(key, [norm(n) for n in names], n=1, cutoff=0.86)
-        if best:
+        if best and not _facts_differ(key, best[0]):
             for n in names:
                 if norm(n) == best[0]:
                     return n, 'supplier fee name'

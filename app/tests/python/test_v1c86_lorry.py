@@ -221,6 +221,13 @@ scan_parts.pages('ref', [1]); off = list(_calls)
 scan_parts.page, ai_page_reader.enabled = _old_page, _old_en
 check('a one-page request is read by Claude (it was Tesseract only)', one == [(1, True)], one)
 check('several pages still side by side by Claude; with the AI off, Tesseract', three == [(1, True), (2, True), (3, True)] and off == [(1, False)], (three, off))
+
+# ── 10 · a trip's route is never "remembered" from another trip ──────────────────────────────────────────────────
+import invoice_memory as IM  # noqa: E402
+_mem = {'namesBySupplier': {'X': ['Land transport · Subang Jaya → Example Site · Cargo Pagar', 'Documentation fee', 'THC 20FT']}}
+check('a route is never snapped to another trip\'s route of the same supplier', IM.fix_description('Land transport · Subang Jaya → Example Town · Cargo Pagar', 'X', _mem)[0].endswith('Example Town · Cargo Pagar'))
+check('a number is never changed by the snap (THC 40FT stays)', IM.fix_description('THC 40FT', 'X', _mem)[0] == 'THC 40FT')
+check('a spelling slip is still fixed (Documentaton fee → Documentation fee)', IM.fix_description('Documentaton fee', 'X', _mem)[0] == 'Documentation fee')
 import re  # noqa: E402
 for f in ('backend/load2go_rows.py', 'web/invoice_workbench.js', 'backend/nhs_trip_rows.py', 'backend/trip_history.py'):
     check(f + ': English only', not re.search(r'[\u3400-\u9fff]', (APP / f).read_text(encoding='utf-8')))
