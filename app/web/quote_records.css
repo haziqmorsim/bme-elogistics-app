@@ -964,3 +964,11 @@ html body .qr-app table.qr-cx-t{width:calc(170px + var(--n,2) * 168px)}
 html body .qr-app .qr-cx-th b,html body .qr-app .qr-cx-th small{white-space:normal;overflow-wrap:anywhere}
 @media (max-width:640px){html body .qr-app .qr-cx-t th.qr-cx-k{width:84px}}
 html body .qr-app .qr-cx-eq{white-space:normal;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
+/* 1C87 · fees a quotation includes in another price or gives free, what it does not include, charges from its terms */
+.qr-app .qr-incl{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:800;color:var(--qr-ok);background:color-mix(in srgb,var(--qr-ok) 12%,transparent);white-space:normal;overflow-wrap:anywhere}
+.qr-app .qr-excl{margin:8px 0 0;font-size:12.5px;line-height:1.45;color:var(--qr-muted);overflow-wrap:anywhere}
+.qr-app .qr-excl b{margin-right:6px;color:var(--qr-exp);font-weight:800}
+.qr-app .qr-cx-t tr.ex th,.qr-app .qr-cx-t tr.ex td{vertical-align:top}
+.qr-app .qr-fromterms{margin:0}
+html body .qr-app .qr-fee-b .qr-fee-incl input{width:170px;max-width:100%}
+@media (max-width:640px){html body .qr-app .qr-fee-b .qr-fee-incl{flex:1 1 100%}html body .qr-app .qr-fee-b .qr-fee-incl input{flex:1 1 auto;width:auto}}

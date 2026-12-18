@@ -53,7 +53,8 @@ check('aligner: a "Quote record" source next to paste and upload', 'data-qa-src=
 check('aligner: records are read from the saved quote records', "api('/../quote-records')" in qw and "r.state==='Valid'" in qw)
 check('aligner: this quotation\'s route first', 'fit(b)-fit(a)' in qw and 'qaSamePlace(r.origin,M.origin)&&qaSamePlace(r.destination,M.destination)' in qw)
 use = qw.split('function qaUseRecord(r){')[1].split('\n}')[0]
-check('aligner: record lines become the supplier\'s lines', 'QA.lines=(r.lines||[]).map(' in use and 'rate:Number(l.rate)>0?Number(l.rate):null' in use)
+check('aligner: record lines become the supplier\'s lines', ('QA.lines=(r.lines||[]).map(' in use or 'QA.lines=(r.lines||[]).filter(l=>!l.alt).map(' in use)
+      and ('rate:Number(l.rate)>0?Number(l.rate):null' in use or 'rate:!pc&&Number(l.rate)>0' in use))
 check('aligner: a record is not blocked as "already used"', 'QA.sourceOk=true;QA.contentOk=true' in use and 'QA.source=null' in use)
 check('aligner: the supplier name comes from the record', "QA.supplierHint=String(r.supplier||'')" in use)
 check('aligner: the record\'s SST goes to an empty SST box', "QA.src==='record'&&QA.recordSst&&!(Number(sup.tax)>0)" in qw)

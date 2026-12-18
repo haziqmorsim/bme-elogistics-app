@@ -4192,7 +4192,10 @@ function qaRenderRecords(){
 }
 function qaUseRecord(r){
  QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;
- QA.lines=(r.lines||[]).map(l=>({description:String(l.type||'').slice(0,300),rate:Number(l.rate)>0?Number(l.rate):null,qty:null,uom:QAE.normUom(l.uom||'TRIP'),total:null,currency:r.currency||'MYR',status:'',family:QAE.family(l.type||''),raw:[r.recordNo,l.note].filter(Boolean).join(' · ').slice(0,300),warnings:[]}));
+ // 1C87: a fee included in another price, at cost or to be advised keeps that status; a percentage has no rate of its own
+ QA.lines=(r.lines||[]).filter(l=>!l.alt).map(l=>{const pc=String(l.uom||'').toUpperCase()==='%';
+  return {description:String(l.type||'').slice(0,300)+(pc&&Number(l.rate)>0?` (${Number(l.rate)}%)`:''),rate:!pc&&Number(l.rate)>0&&l.cond!=='incl'&&l.cond!=='tba'?Number(l.rate):null,qty:null,uom:pc?'LOT':QAE.normUom(l.uom||'TRIP'),total:null,currency:l.currency&&l.currency!=='MYR'?l.currency:(r.currency||'MYR'),
+   status:l.cond==='incl'?'included':l.cond==='cost'&&!(Number(l.rate)>0)?'at-cost':l.cond==='tba'||pc?'tba':'',family:QAE.family(l.type||''),raw:[r.recordNo,l.note].filter(Boolean).join(' · ').slice(0,300),warnings:[]}});
  // a quote record is meant to be used again: no "already used" check, nothing registered
  QA.source=null;QA.sourceOk=true;QA.contentOk=true;QA.dupBlock=null;
  QA.supplierHint=String(r.supplier||'').slice(0,80);QA.supplierHintManual=false;

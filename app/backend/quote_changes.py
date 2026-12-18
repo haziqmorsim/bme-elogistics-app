@@ -66,6 +66,14 @@ def _num(v):
     return x if x > 0 else None
 
 
+def _rate(v):
+    """A fee's rate — a discount's is below zero (1C87)."""
+    try:
+        return float(str(v).replace(',', ''))
+    except (TypeError, ValueError):
+        return None
+
+
 def diff(old, new, type_k='type', rate_k='rate', unit_k='uom', route=None):
     """Each new rate beside the old rate of the same vehicle (same unit; with `route` a function giving the line's
     route, the same route too); then what the old quotation had that the new one leaves out."""
@@ -125,8 +133,13 @@ def diff(old, new, type_k='type', rate_k='rate', unit_k='uom', route=None):
     return out
 
 
-def _qty(line, cargo):
+COUNTED = ('TRIP', 'CONT', 'UNIT', 'SET', 'BL', 'SHPT', 'DAY', 'HOUR', 'LOT', 'TXN')   # units counted in pieces
+
+
+def _qty(line, cargo, own=False):
     u = str(line.get('uom') or 'TRIP').upper()
+    if own and u in COUNTED:      # 1C87: the quotation itself — as many as it priced ("2 x 40HC"), else one
+        return _num(line.get('qty')) if (_num(line.get('qty')) or 0) > 0 else 1
     cbm, kg = cargo.get('cbm'), cargo.get('kg')
     if u == 'CBM':
         return cbm if cbm else 1
@@ -137,29 +150,77 @@ def _qty(line, cargo):
         return kg if kg else 1
     if u == 'TON':
         return round(kg / 1000, 2) if kg else 1
+    if u == 'TRIP':
+        return _num(cargo.get('trips')) or 1
+    if u == 'CONT':
+        return _num(cargo.get('conts')) or 1
     if u == '%':
         return None
     return 1
 
 
-def estimate(rec, cargo=None):
-    """1C85 · what a quotation comes to for a cargo (as quote_record_calc.js): rate × units × exchange rate, at least the
-    minimum; fees only if incurred / at cost / to be advised and alternatives are not counted; SST on the fees marked."""
+def bases(rec, cargo=None, own=True):
+    """1C87 · what a percentage can be of: the freight fees counted and all the fees counted (percentages left out)."""
+    import quote_kinds
     rec = rec or {}
     c = cargo if cargo is not None else (rec.get('cargo') or {})
-    cargo = {'cbm': _num(c.get('cbm')), 'kg': _num(c.get('kg'))}
+    cg = {'cbm': _num(c.get('cbm')), 'kg': _num(c.get('kg')), 'trips': _num(c.get('trips')), 'conts': _num(c.get('conts'))}
+    out = {'freight': 0.0, 'all': 0.0}
+    for l in rec.get('lines') or []:
+        if not isinstance(l, dict) or l.get('cond') or l.get('alt') or str(l.get('uom') or '').upper() == '%':
+            continue
+        r, q = _rate(l.get('rate')), _qty(l, cg, own)
+        fx = 1 if (l.get('currency') or 'MYR') == 'MYR' else _num(l.get('fx'))
+        if r is None or r == 0 or q is None or fx is None:
+            continue
+        a = round(r * q * fx, 2) if r < 0 else round(max(r * q * fx, (_num(l.get('min')) or 0) * fx), 2)
+        out['all'] += a
+        if quote_kinds.kind(l, rec) == 'freight':
+            out['freight'] += a
+    return {k: round(v, 2) for k, v in out.items()}
+
+
+def estimate(rec, cargo=None, own=True):
+    """1C85 · what a quotation comes to for a cargo (as quote_record_calc.js): rate × units × exchange rate, at least the
+    minimum; fees only if incurred / at cost / to be advised / included and alternatives are not counted; SST on the
+    fees marked. 1C87: own — the quotation's own quantities ("2 x 40HC") count; a percentage ("BAF 12% of the ocean
+    freight") is of the freight fees counted, or of all of them."""
+    import quote_kinds
+    rec = rec or {}
+    c = cargo if cargo is not None else (rec.get('cargo') or {})
+    cargo = {'cbm': _num(c.get('cbm')), 'kg': _num(c.get('kg')), 'trips': _num(c.get('trips')), 'conts': _num(c.get('conts'))}
     pct = _num(rec.get('sstPercent')) or 0
-    fees = sst = 0.0
+    rows = []
     for l in rec.get('lines') or []:
         if not isinstance(l, dict) or l.get('cond') or l.get('alt'):
             continue
-        r, q = _num(l.get('rate')), _qty(l, cargo)
-        if r is None or q is None:
+        r, q = _rate(l.get('rate')), _qty(l, cargo, own)
+        if r is None or r == 0:
+            continue
+        if str(l.get('uom') or '').upper() == '%':
+            rows.append([l, None])
+            continue
+        if q is None:
             continue
         fx = 1 if (l.get('currency') or 'MYR') == 'MYR' else _num(l.get('fx'))
         if fx is None:
             continue
-        a = round(max(r * q * fx, (_num(l.get('min')) or 0) * fx), 2)
+        rows.append([l, round(r * q * fx, 2) if r < 0 else round(max(r * q * fx, (_num(l.get('min')) or 0) * fx), 2)])   # a discount: no minimum
+    for row in rows:
+        l = row[0]
+        if row[1] is not None:
+            continue
+        on = l.get('pctOf') if l.get('pctOf') in ('all', 'value') else 'freight'
+        if on == 'value':
+            continue
+        base = sum(a for x, a in rows if a is not None and x is not l and str(x.get('uom') or '').upper() != '%'
+                   and (on == 'all' or quote_kinds.kind(x, rec) == 'freight'))
+        if base > 0:
+            row[1] = round(_num(l.get('rate')) / 100 * base, 2)
+    fees = sst = 0.0
+    for l, a in rows:
+        if a is None:
+            continue
         fees += a
         if l.get('sst'):
             sst += a * pct / 100

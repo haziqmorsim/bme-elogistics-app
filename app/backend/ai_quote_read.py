@@ -14,7 +14,7 @@ import re
 import time
 
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
-READ_VERSION = '1C85-5'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+READ_VERSION = '1C87-2'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -183,19 +183,30 @@ its rates may be in a table, in the text or in a picture). Return ONLY one JSON 
  "quotedTotal": {"before": number or null, "sst": number or null, "total": number or null},
  "lines": [{"section": "the heading the fee is under, e.g. Ocean freight, Destination charges - Miri, Import handling at Port Klang, Delivery, Incidental charges",
             "description": str, "rate": number or null, "unit": "CBM"|"W/M"|"KG"|"TON"|"BL"|"SET"|"SHPT"|"TRIP"|"CONT"|"DAY"|"HOUR"|"LOT"|"UNIT"|"TXN"|"%",
-            "min": number or null, "currency": "MYR"|"USD"|..., "exRate": number or null, "sst": true|false,
-            "cond": ""|"if"|"cost"|"tba", "alt": true|false, "note": str,
+            "qty": number or null, "min": number or null, "currency": "MYR"|"USD"|..., "exRate": number or null, "sst": true|false,
+            "cond": ""|"if"|"cost"|"tba"|"incl", "alt": true|false, "kind": "freight"|"port"|"docs"|"haul"|"other",
+            "includes": [str], "pctOf": "freight"|"all"|"value"|null, "fromTerms": true|false, "note": str,
             "amount": number or null, "tax": number or null}],
+ "excludes": ["what the quotation says is NOT included"],
  "terms": "the terms and conditions in short"}
 Rules:
-- One line per charge, in printed order. Leave out totals rows, bank details and signatures.
+- One line per charge, in printed order. Leave out totals rows, bank details and signatures. A packing list, a shipping
+  mark or a picture of the cargo attached to the e-mail is not a quotation: no lines, supplier or route from it.
+- "supplier": the company in the letterhead, the footer or the sender's signature — never the consignee, a delivery
+  address ("Transportation to: …") or a name in a shipping mark.
 - "rate" is the price per unit BEFORE tax. If a printed amount includes SST, give the rate before tax and sst=true.
 - unit: "per m3 or MT whichever is higher", "per RT", "M3/MT", "per W/M" -> "W/M"; "per cbm" only -> "CBM"; "per shipment"/"shpt" -> "SHPT"; "per B/L" -> "BL".
-- "min": the minimum charge as an AMOUNT (e.g. "MIN 1 CBM" at RM 280 per CBM -> 280; "Minimum 200" -> 200).
+- "min": the minimum charge as an AMOUNT (e.g. "MIN 1 CBM" at RM 280 per CBM -> 280; "Minimum 200" -> 200). A column
+  headed "Minimum" / "Minimum Unit" gives the minimum ("50.00 SET" under it -> min 50, unit SET), never a quantity.
+- A printed price of 0.00: with "as per receipt" / "at cost" -> rate null, cond "cost"; with nothing said -> rate null,
+  cond "incl" (free).
 - "cond": "if" for charges only when incurred / if required / if applicable / optional; "cost" for at cost / as per receipt /
   disbursement; "tba" for to be advised / TBA / price on request. A line with no price must have a cond.
 - "alt": true for an alternative that is NOT in the supplier's own total (e.g. tailgate truck when the total uses the normal
-  truck; "option 2" when the total takes option 1). The option the total uses is alt=false.
+  truck; "option 2" when the total takes option 1). The option the total uses is alt=false. Several totals, one for each
+  option ("Normal truck – MYR 872.00 + SST = MYR 924.32", "Tailgate truck – … = MYR 1,136.32"): quotedTotal is the first,
+  and the fees only in the other options are alt. A total that names its fees ("Total (10-ton lorry + crane)") makes the
+  fees of the same kind it leaves out (the 3-ton lorry) alt.
 - "sst": true when the quotation says SST is charged on that line (e.g. "SST 6% apply on item 3 & 4" -> only those);
   freight lines are often without SST — follow the quotation; if it does not say, use true for local charges.
 - "amount": the line's own printed amount BEFORE tax when the quotation prints one (e.g. 2.03 RT x 54.00 = 109.62 -> 109.62);
@@ -204,6 +215,32 @@ Rules:
 - A vehicle in the description or unit of a transport line ("1 TON", "3 ton lorry", "10 wheeler") is the lorry size,
   charged per trip: unit "TRIP", not "TON".
 - A line marked "applicable if any …" whose amount IS added in the printed total is cond "" (it is charged).
+- "qty": how many units the line's price is for when the quotation prints it ("2 x 40HC" -> 2, "3 trips" -> 3, "crane 2 days"
+  -> 2, "2.03 RT" -> 2.03); "rate" is always the price of ONE unit. A fee per container on a quotation for "2 x 40HC"
+  whose total is for both containers -> qty 2. null when not printed.
+- "kind": freight = sea / air / barge freight and its surcharges (BAF, bunker, LSS, CAF, GRI, PSS, war risk) and all-in or
+  door-to-door rates; port = terminal (THC), port, CFS, handling, storage, gate, seal, lift on / off; docs = customs
+  clearance, declarations (K1, K2, K8, K9), forwarding, permits, B/L, D/O, EDI, documentation, duties and taxes; haul =
+  lorry, truck, trailer, haulage, delivery, pick-up, crane, forklift, rigging, manpower, loading / unloading, waiting, toll,
+  escort; other = fumigation, insurance, cancellation, bank charges and anything else.
+- Fees a quotation names without a price of their own: "included", "inclusive", "FOC", "free", "waived", "absorbed",
+  "termasuk" -> a line with cond "incl" and rate null. A price that says it includes other fees ("all-in rate incl. THC
+  and D/O") -> "includes": ["THC", "D/O"].
+- Charges written only in the notes, remarks or terms and conditions WITH a figure ("storage after 3 free days RM 45 per
+  day", "waiting time RM 80 per hour after 2 hours", "detention USD 60/day", "cancellation RM 200", "re-delivery RM 250 per
+  trip") are lines too: cond "if", fromTerms true, the condition in "note". Such a charge without a figure ("subject to
+  port charges", "at cost") -> cond "cost" or "tba".
+- A percentage ("BAF 12% of ocean freight", "insurance 0.35% of cargo value", "fuel surcharge 10% on all charges"):
+  "rate" is the percentage, unit "%", "pctOf" "freight" (of the freight), "all" (of all the other fees) or "value"
+  (of the cargo value, or of an amount paid for BoilerMech: "3% administration fee" on duty / tax outlay or a
+  disbursement, "(cargo value + 10%) x 0.3%" insurance).
+- A discount or rebate the total takes off: a line with a minus rate (e.g. "Special discount -200.00" -> rate -200).
+- "excludes": what the quotation says it does not include ("Excludes duties and taxes, insurance, storage", "tidak
+  termasuk …"), each as a short name.
+- Malay words: sebut harga = quotation; sah sehingga / sah hingga / tempoh sah = valid until / validity; termasuk =
+  included; tidak termasuk / kecuali = not included; sehala = one way; sehari = per day; sejam = per hour; setrip /
+  satu trip = per trip; tan = ton; caj = charge; upah = fee; kos = cost; mengikut resit = as per receipt (cond "cost");
+  jika perlu / jika ada = if incurred (cond "if"); jumlah = total; jumlah besar = grand total; cukai = tax.
 - "quotedTotal": the totals exactly as printed — "total" the final amount payable incl. tax (check it against the amount in
   words when there is one), "before" the total before tax, "sst" the tax. Do not compute them.
 - Dates: "date" is the quotation date; when none is printed, the date the e-mail with the latest quotation was sent
@@ -217,8 +254,10 @@ Rules:
 
 PROMPT_RECHECK = """Check your reading against the quotation once more. {why}
 Look again, line by line: the printed grand total (and the amount in words), each line's unit (per W/M, per CBM, per B/L,
-per shipment, per trip — a lorry size such as "1 TON" is per trip), each minimum charge, which lines carry SST (a printed
-tax amount means SST), lines marked if incurred / at cost / alternative, and lines you may have missed or read twice.
+per shipment, per trip — a lorry size such as "1 TON" is per trip), the quantity priced ("2 x 40HC" is qty 2, the rate the
+price of one), percentages (unit "%" and what they are of), each minimum charge, which lines carry SST (a printed tax
+amount means SST), lines marked if incurred / at cost / included / alternative, charges written in the notes or terms,
+and lines you may have missed or read twice.
 Answer with the complete corrected JSON object only, in the same form."""
 
 
@@ -284,6 +323,8 @@ def read_record(blob, name=''):
 
 def record_from(r):
     """The AI's (or any) reading → the fields of a quote record, bounded; the record is checked again when saved."""
+    import quote_changes as QC
+    import quote_kinds
     import quote_records as Q
 
     def num(v):
@@ -304,11 +345,20 @@ def record_from(r):
         if (rate is None or rate == 0) and not cond:
             cond = 'tba'
         cur = s(x.get('currency'), 3).upper() or 'MYR'
-        line = {'section': s(x.get('section'), 60), 'type': s(x.get('description')), 'rate': rate, 'uom': Q.unit(x.get('unit')),
+        u = Q.unit(x.get('unit'))
+        q = num(x.get('qty'))
+        line = {'section': s(x.get('section'), 60), 'type': s(x.get('description')), 'rate': rate, 'uom': u,
                 'min': num(x.get('min')), 'currency': cur, 'fx': num(x.get('exRate')) if cur != 'MYR' else None,
                 'sst': bool(x.get('sst')), 'cond': cond, 'alt': bool(x.get('alt')), 'note': s(x.get('note')),
+                # 1C87: the quantity priced ("2 x 40HC") on a fee counted in pieces; on a fee per CBM / W/M / kg it is the
+                # cargo, checked in reconcile(); the fees a price includes; a percentage of what; a charge from the terms
+                'qty': q if q and q > 0 and q != 1 and u in QC.COUNTED else None, '_qty': q if q and q > 0 and u not in QC.COUNTED else None,
+                'incl': Q._names(x.get('includes') if x.get('includes') is not None else x.get('incl'), 12, 60),
+                'pctOf': (x.get('pctOf') if x.get('pctOf') in Q.PCT_OF else 'freight') if u == '%' else None,
+                'from': 'terms' if x.get('fromTerms') in (True, 'true', 1) or x.get('from') == 'terms' else None,
+                '_kind': x.get('kind') if x.get('kind') in Q.KINDS else None,
                 '_amount': num(x.get('amount')), '_tax': num(x.get('tax'))}
-        lines.append({k: v for k, v in line.items() if v not in (None, '', False) or k in ('type', 'rate', 'uom')})
+        lines.append({k: v for k, v in line.items() if v not in (None, '', False, []) or k in ('type', 'rate', 'uom')})
     cg = r.get('cargo') if isinstance(r.get('cargo'), dict) else {}
     qt = r.get('quotedTotal') if isinstance(r.get('quotedTotal'), dict) else {}
     out = {'supplier': s(r.get('supplier'), 160), 'quoteRef': s(r.get('quotationNo'), 60), 'quoteDate': day(r.get('date')),
@@ -320,7 +370,15 @@ def record_from(r):
            'sstPercent': num(r.get('sstPercent')),
            'cargo': {k: v for k, v in (('pkgs', s(cg.get('pkgs'), 40)), ('kg', num(cg.get('kg'))), ('cbm', num(cg.get('cbm'))), ('text', s(cg.get('text')))) if v not in (None, '')},
            'quotedTotal': {k: num(qt.get(k)) for k in ('before', 'sst', 'total') if num(qt.get(k)) is not None},
-           'lines': lines}
+           'excludes': Q._names(r.get('excludes'), 20, 80), 'lines': lines}
+    if not out['excludes']:
+        out.pop('excludes')
+    # 1C87: the kind of each fee follows its name (quote_kinds.py); the reader's own kind is kept only for a fee the
+    # names do not tell ("Service charge" under the trucking)
+    for l in lines:
+        k = l.pop('_kind', None)
+        if k and k != 'other' and quote_kinds.kind(l, out) == 'other':
+            l['kind'] = k
     validity(out, num(r.get('validityDays')))
     return out
 
@@ -347,14 +405,14 @@ def validity(rec, days=None, set_from=True):
         return rec
     d0 = datetime.date.fromisoformat(start)
     if not days:
-        m = re.search(r'(\d{1,3})\s*(working\s+)?(day|week|month)s?\b', note)
-        if m and not re.search(r'(booking|notice|before|eta|storage|free)', note[max(0, m.start() - 30):m.end() + 20]):
+        m = re.search(r'(\d{1,3})\s*(working\s+|hari\s+bekerja\s+)?(day|week|month|hari|minggu|bulan)s?\b', note)
+        if m and not re.search(r'(booking|notice|before|eta|storage|free|sebelum|simpanan)', note[max(0, m.start() - 30):m.end() + 20]):
             n = int(m.group(1))
-            days = n * 7 if m.group(3) == 'week' else n * 30 if m.group(3) == 'month' else n
+            days = n * 7 if m.group(3) in ('week', 'minggu') else n * 30 if m.group(3) in ('month', 'bulan') else n
     if days and 0 < days <= 730:
         rec['validUntil'] = (d0 + datetime.timedelta(days=int(days))).isoformat()
         rec['validityCounted'] = f'{int(days)} days from {start}'
-    elif re.search(r'end\s+of\s+(the\s+)?month|month[- ]end', note):
+    elif re.search(r'end\s+of\s+(the\s+|this\s+|that\s+)?month|month[- ]end|hujung\s+bulan|akhir\s+bulan', note):
         rec['validUntil'] = _end_of_month(d0).isoformat()
         rec['validityCounted'] = 'end of the month of ' + start
     return rec
@@ -378,9 +436,9 @@ def reconcile(rec):
     qt = rec.get('quotedTotal') or {}
     fixed = []
     TRANSPORT = re.compile(r'transport|haulage|lorry|truck|trucking|delivery', re.I)
-    used = []
+    used, used_kg, pcts = [], [], []
     for l in lines:
-        a, t = l.pop('_amount', None), l.pop('_tax', None)
+        a, t, q_read = l.pop('_amount', None), l.pop('_tax', None), l.pop('_qty', None)
         if t is not None and a:
             if t > 0 and not l.get('sst'):
                 l['sst'] = True
@@ -388,15 +446,35 @@ def reconcile(rec):
             elif t == 0 and l.get('sst'):
                 l['sst'] = False
         r, fx = l.get('rate'), (l.get('fx') if (l.get('currency') or 'MYR') != 'MYR' else 1)
+        u = str(l.get('uom') or '').upper()
+        if u == '%':
+            if a and r and not l.get('cond') and not l.get('alt'):
+                pcts.append((l, a))
+            continue
         if a and r and r > 0 and fx:
             q = a / (r * fx)
-            u = str(l.get('uom') or '').upper()
+            if fx != 1:
+                # 1C87: an amount printed in the line's own currency (USD 360 for 2 x USD 180) or already in ringgit
+                own_q, have = a / r, QC._qty(l, {'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')})
+                near = (lambda v: abs(v - have)) if u in ('CBM', 'W/M', 'KG', 'TON') and have not in (None, 1) else (lambda v: abs(v - round(v)) + (1 if v < 0.999 else 0))
+                if near(own_q) < near(q):
+                    q = own_q
             if u in ('TON', 'KG', 'CBM', 'W/M') and abs(q - 1) < 0.005 and abs(QC._qty(l, {'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')}) - 1) > 0.02 \
                     and TRANSPORT.search(l.get('type') or ''):
                 l['uom'] = 'TRIP'
                 fixed.append(f"{l['type']}: per trip (the printed amount is one trip)")
             elif u in ('CBM', 'W/M') and not (l.get('min') and abs(a - l['min'] * fx) < 0.01):
                 used.append(round(q, 3))
+            elif u == 'KG' and not (l.get('min') and abs(a - l['min'] * fx) < 0.01):
+                used_kg.append(round(q, 1))
+            elif u in QC.COUNTED and q > 1.5 and abs(q - round(q)) < 0.01 and not l.get('qty') and not l.get('cond') and not l.get('alt'):
+                # 1C87: "2 x 40HC … 7,000.00" — the printed amount is for two
+                l['qty'] = round(q)
+                fixed.append(f"{l['type']}: × {round(q)} (the printed amount)")
+        elif q_read and u in ('CBM', 'W/M') and not l.get('cond') and not l.get('alt'):
+            used.append(round(q_read, 3))
+        elif q_read and u == 'KG' and not l.get('cond') and not l.get('alt'):
+            used_kg.append(round(q_read, 1))
     # the quantity the supplier priced the cargo at, when every per-CBM / W/M line says the same
     if used and max(used) - min(used) < 0.01:
         q = used[0]
@@ -407,6 +485,36 @@ def reconcile(rec):
                 cargo.pop('kg', None)
             fixed.append(f'their total is for {q:g} W/M')
             rec['cargo'] = cargo
+    # 1C87: per kg — the weight they charged (an air quotation's chargeable weight)
+    if used_kg and max(used_kg) - min(used_kg) < 0.05:
+        q = used_kg[0]
+        if q > 0 and abs(q - (cargo.get('kg') or 0)) > 0.05:
+            cargo['kg'] = q
+            fixed.append(f'their total is for {q:g} kg (the weight charged)')
+            rec['cargo'] = cargo
+    # 1C87: a percentage with its amount printed — of the freight or of all the fees, whichever the amount is; an
+    # "amount" that is the figure itself was a price, not a percentage
+    if pcts:
+        for l, a in pcts:
+            b = QC.bases({'lines': lines, 'sstPercent': rec.get('sstPercent')}, rec.get('cargo') or cargo)
+            r = l.get('rate') or 0
+            hit = next((o for o in (l.get('pctOf') or 'freight', 'freight', 'all') if b.get(o) and abs(r / 100 * b[o] - a) <= max(0.5, a * 0.005)), None)
+            if hit and hit != l.get('pctOf'):
+                l['pctOf'] = hit
+                fixed.append(f"{l['type']}: {r:g}% of {'the freight' if hit == 'freight' else 'all the fees'}")
+            elif not hit and abs(a - r) < 0.005:
+                l['uom'] = 'LOT'
+                l.pop('pctOf', None)
+                fixed.append(f"{l['type']}: an amount, not a percentage")
+    # 1C87: their SST printed but not its rate — the rate their SST is of the fees marked (6, 8 or 10 %)
+    if not rec.get('sstPercent') and (qt.get('sst') or 0) > 0:
+        base = QC.estimate({**rec, 'lines': lines, 'sstPercent': 100}, rec.get('cargo') or {})['sst']
+        if base > 0:
+            p = qt['sst'] / base * 100
+            hit = next((x for x in (8, 6, 10, 5) if abs(p - x) < 0.05), None)
+            if hit:
+                rec['sstPercent'] = float(hit)
+                fixed.append(f'SST {hit}% (their SST on the fees marked)')
     theirs = qt.get('total') if qt.get('total') is not None else qt.get('before')
     with_tax = qt.get('total') is not None
 
@@ -432,8 +540,43 @@ def reconcile(rec):
             if l.get('cond') == 'if' and (l.get('rate') or 0) > 0:
                 l['cond'] = ''
         return 'the charges marked "if" are in their total'
+    def v_pctall(r):
+        for l in r['lines']:
+            if str(l.get('uom')).upper() == '%' and l.get('pctOf') != 'value':
+                l['pctOf'] = 'all'
+        return 'the percentages are of all the fees'
+    def v_one(r):
+        for l in r['lines']:
+            if str(l.get('uom')).upper() in ('CONT', 'TRIP') and (l.get('qty') or 0) > 1:
+                l.pop('qty', None)
+        return 'one container / trip on each fee'
+
+    def v_sstall(r):
+        for l in r['lines']:
+            if not l.get('cond') and not l.get('alt') and str(l.get('uom')).upper() != '%':
+                l['sst'] = True
+        return 'SST on every fee'
+
+    def v_sstlocal(r):
+        for l in r['lines']:
+            if not l.get('cond') and not l.get('alt') and str(l.get('uom')).upper() != '%':
+                l['sst'] = not re.search(r'\bfreight\b', str(l.get('type') or ''), re.I)
+        return 'SST on every fee but the freight'
     tries = [(), (v_min,), (v_nosst,), (v_min, v_nosst), (v_counted,), (v_min, v_counted), (v_nosst, v_counted), (v_min, v_nosst, v_counted)]
-    best = None
+    if any(str(l.get('uom')).upper() == '%' and l.get('pctOf') == 'freight' for l in lines):
+        tries += [(v_pctall,), (v_min, v_pctall), (v_nosst, v_pctall)]
+    if any(str(l.get('uom')).upper() in ('CONT', 'TRIP') and (l.get('qty') or 0) > 1 for l in lines):
+        tries += [(v_one,), (v_one, v_nosst)]
+    # 1C87: "Above rates subject to SST 6%" — the tax on the freight too (a local shipment), or on every local charge and
+    # surcharge but the freight itself, when their total says so
+    if rec.get('sstPercent') and any(not l.get('sst') and not l.get('cond') and not l.get('alt') for l in lines):
+        if any(re.search(r'\bfreight\b', str(l.get('type') or ''), re.I) and not l.get('cond') and not l.get('alt') for l in lines):
+            tries += [(v_sstlocal,), (v_min, v_sstlocal)]
+        tries += [(v_sstall,), (v_min, v_sstall)]
+    # 1C87: a charge written only in the terms that every shipment pays is counted here — their printed total may leave it out
+    in_terms = lambda l: l.get('from') == 'terms' and not l.get('cond') and not l.get('alt')
+    has_terms = any(in_terms(l) for l in lines)
+    best, near = None, None
     if theirs is not None and lines:
         for t in tries:
             r = copy.deepcopy(rec)
@@ -442,14 +585,28 @@ def reconcile(rec):
             if t == (v_nosst,) and (qt.get('sst') or 0) > 0:
                 continue
             mine = total(r)
-            if _matches(mine, theirs):
-                best = (r, what, mine)
+            ways = [(mine, [])]
+            if has_terms:
+                ways.append((total(dict(r, lines=[l for l in r['lines'] if not in_terms(l)])), ['their total leaves out the charges written only in their terms']))
+            for m2, why2 in ways:
+                if _matches(m2, theirs):
+                    # 1C87: to the cent before "near enough" (RM 4.62 apart is an SST flag read wrong, not rounding)
+                    if abs(m2 - theirs) <= 0.05:
+                        best = (r, what + why2, mine)
+                        break
+                    near = near or (r, what + why2, mine)
+            if best is not None and best[0] is not None:
                 break
             if best is None:
                 best = (None, None, mine)
+        if (best is None or best[0] is None) and near:
+            best = near
     if best and best[0] is not None:
         out, what, mine = best
-        out['check'] = {'ok': True, 'mine': mine, 'theirs': theirs, 'diff': round(mine - theirs, 2), 'fixed': fixed + what}
+        tw = 'their total leaves out the charges written only in their terms'
+        out['check'] = {'ok': True, 'mine': mine, 'theirs': theirs, 'diff': round(mine - theirs, 2), 'fixed': fixed + [w for w in what if w != tw]}
+        if tw in what:
+            out['check']['terms'] = round(mine - theirs, 2)      # what the charges from the terms add to their total
         return out
     rec['lines'] = lines
     mine = total(rec) if lines else 0

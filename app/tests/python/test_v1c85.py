@@ -58,7 +58,7 @@ check('a fee: rate per unit, minimum, currency and exchange rate, SST, charged a
       all(k in qr for k in ('data-lf="uom"', 'data-lf="min"', 'data-lf="currency"', 'data-lf="fx"', 'data-lf="sst"', 'data-lf="cond"', 'data-lf="alt"', 'data-lf="note"', "['tba', 'To be advised']")))
 check('a live check of the fees against the supplier\'s own total', 'function checkHtml(f)' in qr and 'the same as their total' in qr and "host.querySelector('#qrCheck')" in qr)
 check('scanning: AI reads the whole quotation; without AI, the fee lines of the text (no addresses, phones or totals)',
-      "fetch('/api/quote-records/read'" in qr and 'const NOISE=' in qr.replace(' = ', '=') and 'BMQuoteAligner.parseText(latest)' in qr
+      ("fetch('/api/quote-records/read'" in qr or "post('/api/quote-records/read')" in qr) and 'const NOISE=' in qr.replace(' = ', '=') and 'BMQuoteAligner.parseText(latest)' in qr
       and "rm=re.fullmatch" in srv and "url=='/api/quote-records/read'" in srv.replace(' ', ''))
 check('the record: shipment facts, the fees under headings with what each comes to, another cargo, the check, the terms',
       'function feesTable(x, cargo)' in qr and 'data-qcalc="cbm"' in qr and 'The supplier’s own total' in qr and 'qr-terms' in qr and "fact('Ports', ports)" in qr)

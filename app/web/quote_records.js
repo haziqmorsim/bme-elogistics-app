@@ -339,11 +339,11 @@
     const live = y => /valid|soon/.test(stKey(y));   // valid today (a quotation not valid yet is shown, not ranked)
     const cols = g.rows.map(y => { let e = null; try { e = calc.estimate(y, cargo); } catch (_) { e = null; }
       const by = {}, names = {}, eq = {}, eqNames = {}, kb = {}, kNames = {}; let cond = 0;
-      if (e) for (const sec of e.sections) for (const r of sec.rows) { const k = bucketOf(r.line), q = eqKey(r.line.type);
+      if (e) for (const sec of e.sections) for (const r of sec.rows) { const k = bucketOf(r.line, y), q = eqKey(r.line.type);
         if (r.counted) { by[k] = (by[k] || 0) + r.amount;
           if (q) { eq[q] = (eq[q] || 0) + r.amount; (eqNames[q] = eqNames[q] || []).push(r.line.type || 'Fee'); }
           else { kb[k] = (kb[k] || 0) + r.amount; (kNames[k] = kNames[k] || []).push(r.line.type || 'Fee'); } }
-        else if (r.line.cond) cond++; }
+        else if (isOpen(r.line)) cond++; }
       const sz = [...new Set((y.lines || []).map(l => eqKey(l.type)).filter(Boolean))];
       return { y, e, by, names, eq, eqNames, kb, kNames, sz, cond, total: e && e.total > 0 ? e.total : null }; });
     const rank = c => ({ valid: 0, soon: 0, future: 1, expired: 2, withdrawn: 3 })[stKey(c.y)];
@@ -427,11 +427,13 @@
       ${restKinds.length ? `<tr class="sec"><th class="qr-cx-k" colspan="${cols.length + 1}">${eqRows.length ? 'Other fees, by kind' : 'By kind of fee'}</th></tr>` : ''}
       ${restKinds.map(([k, l]) => { const v = cols.filter(c => live(c.y) && c.kb[k]).map(c => c.kb[k]); const lw = v.length > 1 ? Math.min(...v) : null;
         return `<tr><th class="qr-cx-k"><i style="background:${CX_COL[k]}"></i>${esc(l)}</th>${cols.map(c => { const nm = c.kNames[k] || [];
+        if (!(c.kb[k] > 0) && inclCell(c.y, k)) return `<td class="num${live(c.y) ? '' : ' off'}"><span class="qr-incl" title="In another of its prices, or free">Included</span></td>`;
         return cell(c, c.kb[k], lw != null && live(c.y) && c.kb[k] && Math.abs(c.kb[k] - lw) < 0.005, nm.length ? `<small class="qr-cx-fees">${esc(nm.slice(0, 3).join(' · '))}${nm.length > 3 ? ` +${nm.length - 3}` : ''}</small>` : ''); }).join('')}</tr>`; }).join('')}
       <tr class="sub"><th class="qr-cx-k">Fees</th>${cols.map(c => cell(c, c.e ? c.e.fees : null, false)).join('')}</tr>
       <tr class="sub"><th class="qr-cx-k">SST</th>${cols.map(c => cell(c, c.e ? c.e.sst : null, false, c.e && c.e.sst > 0 && c.e.sstPercent ? `<small>${c.e.sstPercent}%</small>` : '')).join('')}</tr>
       <tr class="tot"><th class="qr-cx-k">Total incl. SST</th>${cols.map(c => cell(c, c.total, isLow(c), isLow(c) ? '<em>lowest</em>' : low != null && c.total != null && live(c.y) ? `<small>+${rm(c.total - low)}</small>` : '')).join('')}</tr>
       <tr><th class="qr-cx-k">Only if incurred</th>${cols.map(c => `<td class="num">${c.cond ? `${c.cond} fee${c.cond === 1 ? '' : 's'}` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>
+      ${cols.some(c => (c.y.excludes || []).length) ? `<tr class="ex"><th class="qr-cx-k">Not included</th>${cols.map(c => `<td class="num">${(c.y.excludes || []).length ? `<small class="qr-cx-fees">${esc(c.y.excludes.slice(0, 4).join(' · '))}${c.y.excludes.length > 4 ? ` +${c.y.excludes.length - 4}` : ''}</small>` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>` : ''}
       <tr class="vd"><th class="qr-cx-k">Valid until</th>${cols.map(c => `<td class="num st-${stKey(c.y)}"><b>${c.y.validUntil ? day(c.y.validUntil) : 'no end date'}</b><small>${esc(stWords(c.y))}</small></td>`).join('')}</tr>
       </tbody></table></div>
       <p class="qr-muted qr-cx-note">Fees for the same cargo (${esc(cargoWords(cargo))}). The lowest of each row and the lowest total among the valid quotations are marked; fees only if incurred, at cost or to be advised are not in the totals.</p>`;
@@ -514,7 +516,10 @@
       <div class="qr-valid-ends"><span>${x.validFrom ? 'valid from' : x.quoteDate ? 'quoted' : 'added'} ${s ? day(s) : ''}</span><span>${x.validUntil ? 'until ' + day(x.validUntil) : ''}</span></div>`}</div>`;
   }
   // the kinds of fee compared between suppliers (quote_record_calc.js — the same in Start a job)
-  const bucketOf = l => (C() ? C().bucketOf(l) : 'other');
+  const bucketOf = (l, rec) => (C() ? C().bucketOf(l, rec) : 'other');
+  const isOpen = l => !!l.cond && l.cond !== 'incl';   // 1C87: only if incurred, at cost or to be advised — not "included"
+  /** 1C87 · a kind of fee a quotation has in another of its prices or free ("THC included"): shown as Included */
+  const inclCell = (y, k) => C() && C().includedKinds ? C().includedKinds(y).has(k) : false;
   /** the other suppliers' quotations on the same route, for the same cargo: what each comes to, by kind of fee */
   function compareHtml(x) {
     const same = S.list.filter(y => routeKey(y) === routeKey(x));
@@ -523,8 +528,8 @@
     const cargo = S.calc && S.calc.id === x.id ? S.calc.cargo : calc.cargoOf(x);
     const rank = y => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(y)];
     const rows = same.slice().sort((a, b) => (a.id === x.id ? -1 : b.id === x.id ? 1 : 0) || rank(a) - rank(b)).map(y => { const e = calc.estimate(y, cargo);
-      const by = {}; for (const s of e.sections) for (const r of s.rows) if (r.counted) { const k = bucketOf(r.line); by[k] = (by[k] || 0) + r.amount; }
-      return { y, e, by, open: y.lines.filter(l => l.cond).length }; });
+      const by = {}; for (const s of e.sections) for (const r of s.rows) if (r.counted) { const k = bucketOf(r.line, y); by[k] = (by[k] || 0) + r.amount; }
+      return { y, e, by, open: (y.lines || []).filter(isOpen).length }; });
     const cols = calc.BUCKETS.filter(([k]) => rows.some(r => r.by[k]));
     const live = rows.filter(r => r.y.state === 'Valid' && r.e.total > 0);
     const low = live.length > 1 ? Math.min(...live.map(r => r.e.total)) : null;
@@ -532,7 +537,7 @@
       <div class="qr-cmp-scroll"><table class="qr-table qr-cmp-t"><thead><tr><th>Supplier</th>${cols.map(([, l]) => `<th class="num">${esc(l)}</th>`).join('')}<th class="num">Total incl. SST</th><th>Validity</th></tr></thead><tbody>
       ${rows.map(r => { const y = r.y; const isLow = low != null && y.state === 'Valid' && Math.abs(r.e.total - low) < 0.005;
         return `<tr class="${y.id === x.id ? 'me' : ''} k-${stKey(y)}"${y.id === x.id ? '' : ` data-qopen="${esc(y.id)}" tabindex="0" title="Open ${esc(y.recordNo)}"`}><td><b>${esc(short(y.supplier))}</b><small>${esc(y.recordNo)}${y.id === x.id ? ' · this record' : ''}</small></td>
-        ${cols.map(([k]) => `<td class="num">${r.by[k] ? rm(r.by[k]) : '<span class="qr-muted">—</span>'}</td>`).join('')}
+        ${cols.map(([k]) => `<td class="num">${r.by[k] ? rm(r.by[k]) : inclCell(y, k) ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td>`).join('')}
         <td class="num${isLow ? ' low' : ''}"><b>${r.e.total ? rm(r.e.total) : '—'}</b>${isLow ? '<em>lowest</em>' : ''}${r.open ? `<small>+ ${r.open} if incurred</small>` : ''}</td><td>${pill(y)}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="qr-muted">Each quotation's own fees for the same cargo; fees only if incurred, at cost or to be advised are not in the totals.</p></div>`;
   }
@@ -552,24 +557,27 @@
     const body = e.sections.map(s => `${e.sections.length > 1 || s.name !== 'Charges' ? `<tr class="qr-sec"><th colspan="4">${esc(s.name)}</th><th class="num">${s.total ? rm(s.total) : ''}</th></tr>` : ''}
       ${s.rows.map(r => { const l = r.line; const lc = l.currency && l.currency !== 'MYR' ? l.currency : cur;
         const how = l.alt ? 'alternative — not counted' : l.cond ? calc.condWord(l.cond).toLowerCase() : '';
-        return `<tr class="${r.counted ? '' : 'nc'}"><td>${esc(l.type)}${l.note ? `<small>${esc(l.note)}</small>` : ''}</td>
-          <td class="num">${l.rate != null && l.rate > 0 ? rm(l.rate, lc) : '<span class="qr-muted">—</span>'}${l.fx && lc !== 'MYR' ? `<small>× ${esc(l.fx)}</small>` : ''}</td>
-          <td>${esc(perW(l.uom))}${l.min && !(l.rate > 0 && Math.abs(l.min - l.rate) < 0.005) ? `<small>min ${rm(l.min, lc)}</small>` : ''}</td>
-          <td>${l.sst ? '<span class="qr-tag">SST</span>' : ''}${how ? `<span class="qr-tag soft">${esc(how)}</span>` : ''}</td>
-          <td class="num">${r.counted ? `${rm(r.amount)}${howMuch(r, l, lc)}` : '<span class="qr-muted">—</span>'}</td></tr>`; }).join('')}`).join('');
+        const pc = String(l.uom || '').toUpperCase() === '%', incl = Array.isArray(l.incl) ? l.incl : [];
+        const of = { freight: 'of the freight', all: 'of all the fees', value: 'of the cargo value' }[(calc.pctOn ? calc.pctOn(l) : 'freight')];
+        return `<tr class="${r.counted ? '' : 'nc'}"><td>${esc(l.type)}${incl.length ? `<small>Includes ${esc(incl.join(', '))}</small>` : ''}${l.note ? `<small>${esc(l.note)}</small>` : ''}</td>
+          <td class="num">${l.rate != null && l.rate !== 0 ? (pc ? `${esc(+l.rate)} %` : rm(l.rate, lc)) : '<span class="qr-muted">—</span>'}${l.fx && lc !== 'MYR' && !pc ? `<small>× ${esc(l.fx)}</small>` : ''}</td>
+          <td>${pc ? esc(of) : esc(perW(l.uom))}${l.min && !(l.rate > 0 && Math.abs(l.min - l.rate) < 0.005) ? `<small>min ${rm(l.min, lc)}</small>` : ''}</td>
+          <td>${l.sst ? '<span class="qr-tag">SST</span>' : ''}${how ? `<span class="qr-tag soft">${esc(how)}</span>` : ''}${l.from === 'terms' ? '<span class="qr-tag soft" title="Found in the supplier’s notes or terms, not in their table of fees">from the terms</span>' : ''}</td>
+          <td class="num">${r.counted ? `${rm(r.amount)}${pc && r.base ? `<small>of ${rm(r.base)}</small>` : howMuch(r, l, lc)}` : l.cond === 'incl' ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td></tr>`; }).join('')}`).join('');
     const ck = e.check && (!S.calc || S.calc.id !== x.id || S.calc.own);
     // a minimum of one unit on the per-CBM / W/M fees is said once, above the table
     const one = (x.lines || []).filter(l => l.min && l.rate > 0 && Math.abs(l.min - l.rate) < 0.005 && !/^(BL|SET|SHPT|LOT|UNIT|TXN|TRIP)$/i.test(String(l.uom)));
     return `${one.length ? `<p class="qr-minnote">Minimum one unit (1 ${esc(perW(one[0].uom))}) on ${one.length === (x.lines || []).filter(l => /^(CBM|W\/M|KG|TON)$/i.test(String(l.uom))).length ? 'every per-' + esc(perW(one[0].uom)) + ' fee' : one.length + ' fee' + (one.length === 1 ? '' : 's')}.</p>` : ''}<div class="qr-fees-wrap"><table class="qr-table qr-rates-t"><thead><tr><th>Fee</th><th class="num">Rate</th><th>Per</th><th></th><th class="num">Comes to</th></tr></thead><tbody>${body || '<tr><td colspan="5" class="qr-muted">No fees written.</td></tr>'}</tbody>
       <tfoot><tr><th colspan="4">Fees</th><td class="num">${rm(e.fees)}</td></tr>${e.sst ? `<tr><th colspan="4">SST ${esc(e.sstPercent)} %</th><td class="num">${rm(e.sst)}</td></tr>` : ''}<tr class="qr-total"><th colspan="4">Total</th><td class="num">${rm(e.total)}</td></tr></tfoot></table>
-      ${ck ? (e.check.ok ? `<p class="qr-ok">✓ The same as the supplier’s own total ${rm(e.check.theirs)}</p>` : `<p class="qr-bad">The supplier’s own total is ${rm(e.check.theirs)} — check the fees against the quotation</p>`) : ''}</div>`;
+      ${ck ? (e.check.ok ? `<p class="qr-ok">✓ The same as the supplier’s own total ${rm(e.check.theirs)}${e.check.terms ? ` — plus ${rm(e.check.terms)} of charges written only in their terms, counted here` : ''}</p>` : `<p class="qr-bad">The supplier’s own total is ${rm(e.check.theirs)} — check the fees against the quotation</p>`) : ''}
+      ${(x.excludes || []).length ? `<p class="qr-excl"><b>Not included</b> ${esc(x.excludes.join(' · '))}</p>` : ''}</div>`;
   }
   /** 1C85 · what the quotation comes to for the cargo, at a glance, and whether it is the same as their own total */
   function heroHtml(x, cargo) {
     const calc = C(); if (!calc) return ''; const e = calc.estimate(x, cargo); if (!e || !(e.total > 0)) return '';
     // 1C85 (5): no comparison sentence here (asked) — the other suppliers are compared in the table further down
-    const ck = e.check && (!S.calc || S.calc.id !== x.id || S.calc.own) ? (e.check.ok ? '<span class="qr-hck ok">✓ Same as their own total</span>' : `<span class="qr-hck bad">Their own total is ${rm(e.check.theirs)} — check</span>`) : '';
-    const open = (x.lines || []).filter(l => l.cond).length;
+    const ck = e.check && (!S.calc || S.calc.id !== x.id || S.calc.own) ? (e.check.ok ? `<span class="qr-hck ok">✓ Same as their own total${e.check.terms ? ' + ' + rm(e.check.terms) + ' in their terms' : ''}</span>` : `<span class="qr-hck bad">Their own total is ${rm(e.check.theirs)} — check</span>`) : '';
+    const open = (x.lines || []).filter(isOpen).length;
     return `<div class="qr-hero"><div class="qr-hmain"><span class="qr-hlab">Comes to</span><b class="qr-hamt">${rm(e.total)}</b>
       <span class="qr-hsub">for ${esc(cargoWords(cargo))}${cargo.trips > 1 ? ' · ' + cargo.trips + ' trips' : ''} · fees ${rm(e.fees)}${e.sst ? ' + SST ' + rm(e.sst) : ''}${open ? ` · + ${open} only if incurred` : ''}</span></div>
       <div class="qr-hside">${ck}</div></div>`;
@@ -621,8 +629,12 @@
   const UNITS = ['W/M', 'CBM', 'KG', 'TON', 'BL', 'SET', 'SHPT', 'TRIP', 'CONT', 'DAY', 'HOUR', 'LOT', 'UNIT', 'TXN', '%'];
   const MODES = ['LCL', 'FCL', 'Land', 'Air', 'Conventional', 'Courier', 'Other'];
   const SECTIONS = ['Ocean freight', 'Origin charges', 'Destination charges', 'Local charges at Port Klang', 'Import handling at Port Klang', 'Delivery', 'Haulage', 'Incidental charges (only when applicable)', 'Charges'];
-  const blankLine = sec => ({ section: sec || '', type: '', rate: '', uom: 'W/M', min: '', currency: 'MYR', fx: '', sst: false, cond: '', alt: false, note: '' });
-  const formLines = lines => (lines || []).map(l => ({ ...blankLine(l.section), ...l, rate: l.rate == null ? '' : String(l.rate), min: l.min == null ? '' : String(l.min), fx: l.fx == null ? '' : String(l.fx), currency: l.currency || 'MYR', uom: l.uom || 'TRIP' }));
+  const blankLine = sec => ({ section: sec || '', type: '', rate: '', uom: 'W/M', min: '', currency: 'MYR', fx: '', sst: false, cond: '', alt: false, note: '', qty: '', kind: '', incl: '', pctOf: '' });
+  // 1C87: the quantity priced, the kind of fee (blank: from its name), the fees a price includes, what a percentage is of
+  const formLines = lines => (lines || []).map(l => ({ ...blankLine(l.section), ...l, rate: l.rate == null ? '' : String(l.rate), min: l.min == null ? '' : String(l.min), fx: l.fx == null ? '' : String(l.fx), currency: l.currency || 'MYR', uom: l.uom || 'TRIP',
+    qty: l.qty == null ? '' : String(l.qty), kind: l.kind || '', incl: Array.isArray(l.incl) ? l.incl.join(', ') : String(l.incl || ''), pctOf: l.pctOf || '' }));
+  const COUNTED_U = /^(TRIP|CONT|UNIT|SET|BL|SHPT|DAY|HOUR|LOT|TXN)$/;
+  const inclList = v => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]+/)).map(x => String(x).trim()).filter(Boolean).slice(0, 12);
   function lineRow(l, i) {
     const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
     const u = String(l.uom || 'TRIP').toUpperCase(); const units = UNITS.includes(u) ? UNITS : [u, ...UNITS];
@@ -630,12 +642,17 @@
       <div class="qr-fee-a"><input data-lf="type" value="${esc(l.type)}" list="qrFees" placeholder="Fee — e.g. Ocean freight, BL fee, Delivery charges" aria-label="Fee ${i + 1}">
        <span class="qr-fee-rate"><input data-lf="rate" value="${esc(l.rate)}" inputmode="decimal" placeholder="${l.cond ? '—' : '0.00'}" aria-label="Rate ${i + 1}"><select data-lf="uom" aria-label="Per, fee ${i + 1}" title="${esc((C() && C().UNIT_HINT[u]) || '')}">${units.map(x => opt(x, 'per ' + (C() ? C().unitWord(x) : x), u)).join('')}</select></span>
        <button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove fee ${i + 1}">×</button></div>
-      <div class="qr-fee-b"><label title="Minimum charge (amount)">Min<input data-lf="min" value="${esc(l.min)}" inputmode="decimal" placeholder="—" aria-label="Minimum, fee ${i + 1}"></label>
+      <div class="qr-fee-b">${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}
+       ${u === '%' ? `<label title="What the percentage is of">Of<select data-lf="pctOf" aria-label="Percentage of, fee ${i + 1}">${[['freight', 'the freight'], ['all', 'all the fees'], ['value', 'the cargo value']].map(([v, t]) => opt(v, t, l.pctOf || 'freight')).join('')}</select></label>`
+         : COUNTED_U.test(u) ? `<label title="How many the quotation priced — e.g. 2 for “2 x 40HC”">Qty<input data-lf="qty" value="${esc(l.qty || '')}" inputmode="decimal" placeholder="1" aria-label="Quantity, fee ${i + 1}"></label>` : ''}
+       <label title="Minimum charge (amount)">Min<input data-lf="min" value="${esc(l.min)}" inputmode="decimal" placeholder="—" aria-label="Minimum, fee ${i + 1}"></label>
        <label>Cur<select data-lf="currency" aria-label="Currency, fee ${i + 1}">${['MYR', 'USD', 'SGD', 'EUR', 'CNY'].map(x => opt(x, x, l.currency || 'MYR')).join('')}</select></label>
        ${(l.currency || 'MYR') !== 'MYR' ? `<label title="MYR for 1 ${esc(l.currency)}">Ex. rate<input data-lf="fx" value="${esc(l.fx)}" inputmode="decimal" placeholder="e.g. 4.30" aria-label="Exchange rate, fee ${i + 1}"></label>` : ''}
        <label class="qr-ck"><input type="checkbox" data-lf="sst" ${l.sst ? 'checked' : ''}>SST</label>
-       <label>Charged<select data-lf="cond" aria-label="Charged, fee ${i + 1}">${[['', 'Always'], ['if', 'If incurred'], ['cost', 'At cost / as per receipt'], ['tba', 'To be advised']].map(([v, t]) => opt(v, t, l.cond || '')).join('')}</select></label>
+       <label>Charged<select data-lf="cond" aria-label="Charged, fee ${i + 1}">${[['', 'Always'], ['if', 'If incurred'], ['cost', 'At cost / as per receipt'], ['tba', 'To be advised'], ['incl', 'Included / free']].map(([v, t]) => opt(v, t, l.cond || '')).join('')}</select></label>
        <label class="qr-ck" title="An alternative to another fee (e.g. tailgate instead of the normal truck) — not counted"><input type="checkbox" data-lf="alt" ${l.alt ? 'checked' : ''}>Alternative</label>
+       <label title="The kind of fee, for comparing quotations — Auto follows the fee’s name">Kind<select data-lf="kind" aria-label="Kind of fee ${i + 1}">${opt('', 'Auto · ' + (C() ? (C().BUCKETS.find(b => b[0] === C().bucketOf({ ...l, kind: '' })) || ['', ''])[1] : ''), l.kind || '')}${(C() ? C().BUCKETS : []).map(([v, t]) => opt(v, t, l.kind || '')).join('')}</select></label>
+       ${inclList(l.incl).length || /\ball[\s-]*in\b|inclusive|\bincl\b|including|door[\s-]*to[\s-]*door|package|lump\s*sum/i.test(l.type || '') ? `<label class="qr-fee-incl" title="The fees this price includes, e.g. THC, D/O, haulage — they show as Included when quotations are compared">Includes<input data-lf="incl" value="${esc(inclList(l.incl).join(', '))}" placeholder="e.g. THC, D/O, haulage" aria-label="Includes, fee ${i + 1}"></label>` : ''}
        <input data-lf="note" class="qr-fee-note" value="${esc(l.note || '')}" placeholder="Note — e.g. per m3 or MT, whichever is higher" aria-label="Note, fee ${i + 1}"></div></div>`;
   }
   function feesHtml(f) {
@@ -647,10 +664,10 @@
   function checkHtml(f) {
     if (!C()) return '';
     const rec = recOfForm(f); const e = C().estimate(rec, C().cargoOf(rec)); const ck = e.check;
-    const n = rec.lines.filter(l => !l.cond && !l.alt).length, cond = rec.lines.filter(l => l.cond).length, alt = rec.lines.filter(l => l.alt).length;
+    const n = rec.lines.filter(l => !l.cond && !l.alt).length, cond = rec.lines.filter(isOpen).length, alt = rec.lines.filter(l => l.alt).length, inc = rec.lines.filter(l => l.cond === 'incl').length;
     return `<div class="qr-check${ck ? (ck.ok ? ' ok' : ' bad') : ''}" role="status"><b>${n} fee${n === 1 ? '' : 's'} come to ${rm(e.fees)}${e.sst ? ` + SST ${rm(e.sst)} = ${rm(e.total)}` : ''}</b>
-      <span>for the cargo above${cond ? ` · ${cond} only if incurred / at cost` : ''}${alt ? ` · ${alt} alternative${alt === 1 ? '' : 's'} not counted` : ''}</span>
-      ${ck ? (ck.ok ? `<span class="qr-ok">✓ the same as their total ${rm(ck.theirs)}</span>` : `<span class="qr-bad">Their total is ${rm(ck.theirs)} — ${ck.diff > 0 ? rm(ck.diff) + ' more' : rm(-ck.diff) + ' less'} here: check the rates, the units, SST or the cargo</span>`) : '<span>Type their total to check the reading</span>'}</div>`;
+      <span>for the cargo above${cond ? ` · ${cond} only if incurred / at cost` : ''}${inc ? ` · ${inc} included / free` : ''}${alt ? ` · ${alt} alternative${alt === 1 ? '' : 's'} not counted` : ''}</span>
+      ${ck ? (ck.ok ? `<span class="qr-ok">✓ the same as their total ${rm(ck.theirs)}${ck.terms ? ` — plus ${rm(ck.terms)} of charges written only in their terms, counted here` : ''}</span>` : `<span class="qr-bad">Their total is ${rm(ck.theirs)} — ${ck.diff > 0 ? rm(ck.diff) + ' more' : rm(-ck.diff) + ' less'} here: check the rates, the units, SST or the cargo</span>`) : '<span>Type their total to check the reading</span>'}</div>`;
   }
   /** the form as a record (numbers as numbers), for the live check and for saving */
   function recOfForm(f) {
@@ -658,7 +675,10 @@
     const cargo = f.cargo || {}; const qt = f.quotedTotal || {};
     return { ...f, sstPercent: num(f.sstPercent) || 0, cargo: { pkgs: cargo.pkgs || '', kg: num(cargo.kg), cbm: num(cargo.cbm), text: cargo.text || '' },
       quotedTotal: { before: num(qt.before), sst: num(qt.sst), total: num(qt.total) },
-      lines: f.lines.filter(l => String(l.type).trim() || String(l.rate).trim()).map(l => ({ ...l, rate: num(l.rate), min: num(l.min), fx: num(l.fx), sst: !!l.sst, alt: !!l.alt, cond: l.cond || '' })) };
+      excludes: inclList(f.excludes),
+      lines: f.lines.filter(l => String(l.type).trim() || String(l.rate).trim()).map(l => { const u = String(l.uom || '').toUpperCase();
+        return { ...l, rate: num(l.rate), min: num(l.min), fx: num(l.fx), sst: !!l.sst, alt: !!l.alt, cond: l.cond || '', qty: COUNTED_U.test(u) ? num(l.qty) : null,
+          kind: l.kind || '', incl: inclList(l.incl), pctOf: u === '%' ? (l.pctOf || 'freight') : '' }; }) };
   }
   function formHtml() {
     const f = S.form; if (!f.cargo) f.cargo = {}; if (!f.quotedTotal) f.quotedTotal = {};
@@ -670,7 +690,7 @@
     return `<form class="qr-form" data-qform novalidate><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>Scan the supplier’s quotation — PDF, Excel, an Outlook e-mail or a photo: the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.</p></div>
       <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
-      ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
+      ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
       ${conflict.length ? `<div class="qr-conflict" role="status"><b>${esc(conflict[0].supplier)} already has ${conflict.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${conflict.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span></div>` : ''}
       <ol class="qr-steps">
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><div class="qr-steph">Supplier</div><div class="qr-grid"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The company that quoted" required></label>
@@ -704,6 +724,7 @@
       <div class="qr-fees">${feesHtml(f)}</div>
       <div class="qr-fee-adds"><button type="button" class="qr-btn ghost sm qr-addline" data-qa="addline">+ Add a fee</button><button type="button" class="qr-btn ghost sm" data-qa="addsec">+ Add a heading</button></div>
       <div id="qrCheck">${checkHtml(f)}</div>
+      <label class="qr-f"><span>Not included <small>— what the quotation says it does not cover, e.g. duties and taxes, insurance, storage</small></span><input name="excludes" value="${esc(inclList(f.excludes).join(', '))}" autocomplete="off" placeholder="e.g. Duties and taxes, insurance, storage"></label>
       <label class="qr-f"><span>Notes</span><input name="notes" value="${esc(f.notes)}" placeholder="Conditions, waiting time, inclusions…"></label>
       <label class="qr-f"><span>Terms <small>optional</small></span><textarea name="terms" rows="3" placeholder="The supplier's terms and conditions in short">${esc(f.terms || '')}</textarea></label></div></li></ol>
       <datalist id="qrFees">${fees.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
@@ -714,7 +735,7 @@
   }
   function readForm() {
     const f = host.querySelector('[data-qform]'); if (!f || !S.form) return;
-    for (const k of ['supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes', 'contact', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'payment', 'validityNote', 'terms']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
+    for (const k of ['supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes', 'contact', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'payment', 'validityNote', 'terms', 'excludes']) { const i = f.elements[k]; if (i) S.form[k] = i.value; }
     S.form.cargo = S.form.cargo || {}; S.form.quotedTotal = S.form.quotedTotal || {};
     for (const k of ['pkgs', 'kg', 'cbm']) { const i = f.elements['cargo.' + k]; if (i) S.form.cargo[k] = i.value; }
     for (const k of ['before', 'sst', 'total']) { const i = f.elements['qt.' + k]; if (i) S.form.quotedTotal[k] = i.value; }
@@ -737,17 +758,23 @@
       const out = [String(d.body || '')]; const add = pages => { for (const p of pages || []) for (const l of p.lines || []) out.push((l.cells || []).map(c => c.t).join(' ')); };
       add(d.pages); for (const s of d.sources || []) add(s.pages);
       return (extract = { d, text: out.filter(Boolean).join('\n') }); };
+    const post = async url => { const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: hdr, body: buf }); const d = await r.json().catch(() => ({}));
+      return r.ok && d.record && (d.record.lines || []).length ? d : null; };
+    // 1C87: the file's fingerprint here (the same as the server's) — no second upload just for it
+    const shaOf = async () => { try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (_) { return ''; } };
+    const adds = r => !!(r && r.check && r.check.ok && r.check.theirs != null);
+    const draft = (r, by, sha) => ({ ...r, lines: formLines(r.lines), sstPercent: r.sstPercent != null ? String(r.sstPercent) : '', cargo: r.cargo || {}, quotedTotal: r.quotedTotal || {},
+      excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, text: '' });
     if (progress) progress('AI is reading ' + file.name + ' — the route, the cargo and every fee…');
-    try {
-      const a = await fetch('/api/quote-records/read', { method: 'POST', credentials: 'same-origin', headers: hdr, body: buf });
-      const ad = await a.json().catch(() => ({}));
-      if (a.ok && ad.record && (ad.record.lines || []).length) {
-        let sha = ''; try { sha = (await getText()).d.sha || ''; } catch (_) { /* the fingerprint is optional */ }
-        const r = ad.record;
-        return { ...r, lines: formLines(r.lines), sstPercent: r.sstPercent != null ? String(r.sstPercent) : '', cargo: r.cargo || {}, quotedTotal: r.quotedTotal || {},
-          source: { sha, name: file.name, ai: true }, fileName: file.name, readBy: 'ai', text: extract ? extract.text.slice(0, 40000) : '' };
-      }
-    } catch (_) { /* AI not available — read the text */ }
+    let ai = null; try { ai = await post('/api/quote-records/read'); } catch (_) { ai = null; }
+    if (ai && adds(ai.record)) return draft(ai.record, 'ai', await shaOf());
+    // 1C87: without AI — or when the AI's fees do not add up to the supplier's own total — the server reads the
+    // quotation's own text (tables, fees written as text, included / at cost / if incurred, charges in the terms, the
+    // printed totals); the reading that adds up to their total is used
+    if (progress) progress('Reading the text of ' + file.name + ' — every fee, the totals and the terms…');
+    let tx = null; try { tx = await post('/api/quote-records/read-text'); } catch (_) { tx = null; }
+    if (tx && (!ai || adds(tx.record))) return draft(tx.record, 'text', tx.sha || await shaOf());
+    if (ai) return draft(ai.record, 'ai', (tx && tx.sha) || await shaOf());
     if (progress) progress('Reading the text of ' + file.name + '…');
     const { d, text } = await getText();
     let meta = {}; try { if (window.BMQuoteDoc) meta = { ...((BMQuoteDoc.parse(text, { senderCompany: d.senderCompany, subject: d.subject }) || {}).meta || {}) }; } catch (_) { /* optional */ }
@@ -779,8 +806,8 @@
       const got = await readQuote(file, msg => { S.form.reading = msg; render(); });
       const f = S.form;
       if (got.lines.length) f.lines = got.lines;
-      for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms'])
-        if (!String(f[k] || '').trim() && got[k]) f[k] = got[k];
+      for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms', 'excludes'])
+        if (!inclList(f[k]).length && inclList(got[k]).length) f[k] = got[k];   // only what the form does not have yet
       if (!String(f.sstPercent || '').trim() && got.sstPercent) f.sstPercent = got.sstPercent;
       f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
       f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
@@ -814,7 +841,7 @@
     await scan(file);
   }
   const payloadOf = f => { const r = recOfForm(f); const out = {};
-    for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes', 'currency', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'validityNote', 'terms', 'cargo', 'quotedTotal', 'source', 'lines']) if (r[k] !== undefined) out[k] = r[k];
+    for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes', 'currency', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'validityNote', 'terms', 'cargo', 'quotedTotal', 'excludes', 'source', 'lines']) if (r[k] !== undefined) out[k] = r[k];
     if (f.id) out.id = f.id; return out; };
   function repOpen(f, cands) {
     const pre = cands.find(c => c.id === f.replaceOf) || cands[0];
@@ -909,7 +936,7 @@
     if (!f.origin.trim() || !f.destination.trim()) { toast('Write From and To — pick them from the suggestions so jobs on this route find the record', 'bad'); return; }
     const rec = recOfForm(f);
     if (!rec.lines.length) { toast('Add the fees — scan the quotation or type them', 'bad'); return; }
-    if (rec.lines.some(l => String(l.type || '').trim() && (l.rate == null || l.rate <= 0) && !l.cond)) { toast('A fee has no rate — type it, or set “Charged” to if incurred, at cost or to be advised', 'bad'); return; }
+    if (rec.lines.some(l => String(l.type || '').trim() && (l.rate == null || l.rate === 0) && !l.cond)) { toast('A fee has no rate — type it, or set “Charged” to included, if incurred, at cost or to be advised', 'bad'); return; }
     // 1C85: the same supplier already has a quotation on this route → replace it (with a reason) or keep both
     if (!f.id && asNew !== true) { const c = conflictsOf(f); if (c.length) { repOpen(f, c); return; } }
     S.busy = 'save'; render();
@@ -996,7 +1023,10 @@
       if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
       clearTimeout(S._ck); S._ck = setTimeout(() => { readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); }, 250); });
     host.addEventListener('change', e => {   // a fee's unit, currency or condition changes what the row shows
-      if (S.form && e.target.matches('[data-lf="currency"],[data-lf="cond"],[data-lf="alt"],[data-lf="uom"]')) { readForm(); const y = window.scrollY; render(); window.scrollTo(0, y); } });
+      if (S.form && e.target.matches('[data-lf="currency"],[data-lf="cond"],[data-lf="alt"],[data-lf="uom"]')) { readForm(); const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+      // 1C87: a fee renamed — its "Auto" kind follows the new name, in place (the cursor stays where it goes next)
+      if (S.form && e.target.matches('[data-lf="type"]') && C()) { const row = e.target.closest('[data-ql]'); const o = row && row.querySelector('[data-lf="kind"] option[value=""]');
+        if (o) { readForm(); const l = S.form.lines[+row.dataset.ql]; const b = l && C().BUCKETS.find(x => x[0] === C().bucketOf({ ...l, kind: '' })); if (b) o.textContent = 'Auto · ' + b[1]; } } });
     host.addEventListener('input', e => {   // 1C85: the record's fees for another cargo (CBM, kg, trips)
       if (!e.target.matches('[data-qcalc]') || !S.cur) return; const x = S.cur; const box = e.target.closest('.qr-calc');
       const v = k => { const i = box.querySelector(`[data-qcalc="${k}"]`); const n = parseFloat(String(i ? i.value : '').replace(/,/g, '')); return isFinite(n) && n > 0 ? n : null; };

@@ -3352,6 +3352,17 @@ class Handler(SimpleHTTPRequestHandler):
         if url.startswith('/api/quote-records'):
             # 1C52 · quote records: supplier + From → To (master list) + the scanned quotation's rates
             import quote_records
+            if url=='/api/quote-records/read-text':
+                # 1C87: the supplier's quotation read from its own text on the server, without AI — the fee tables, fees written
+                # as text, included / at cost / if incurred, charges in the terms, percentages, the printed totals (nothing is stored)
+                try:
+                    import quote_text_read,supplier_document_import as sdi
+                    length=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<length<=sdi.MAX_BYTES:return self.respond(413,{'error':'File must be under 25 MB'})
+                    name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                    return self.respond(200,quote_text_read.read(self.rfile.read(length),name))
+                except ValueError as exc:return self.respond(422,{'error':str(exc)})
+                except Exception as exc:return self.respond(500,{'error':'This file could not be read: '+type(exc).__name__})
             if url=='/api/quote-records/read':
                 # 1C85: the supplier's quotation file → a quote record draft read by Claude (nothing is stored)
                 try:

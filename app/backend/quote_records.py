@@ -101,7 +101,11 @@ UNITS = {'CBM': ('CBM', 'M3', 'M³', 'CUBIC METER', 'CUBIC METRE'), 'W/M': ('W/M
          'CONT': ('CONT', 'CNTR', 'CONTAINER', 'CONTAINERS', 'BOX'), 'DAY': ('DAY', 'DAYS'), 'HOUR': ('HOUR', 'HOURS', 'HR', 'HRS'),
          'LOT': ('LOT', 'LS', 'LUMP SUM', 'LUMPSUM'), 'UNIT': ('UNIT', 'UNITS', 'NOS', 'PCS'), 'TXN': ('TXN', 'TRANSACTION', 'TRANSA'), '%': ('%', 'PERCENT')}
 _UNIT = {w: k for k, ws in UNITS.items() for w in ws}
-COND = ('', 'if', 'cost', 'tba')          # always · only if incurred · at cost / as per receipt · to be advised
+COND = ('', 'if', 'cost', 'tba', 'incl')  # always · only if incurred · at cost / as per receipt · to be advised · included / free
+# 1C87 · the kind of a fee (quote_kinds.py), what a percentage is of, and where a charge was found
+KINDS = ('freight', 'port', 'docs', 'haul', 'other')
+PCT_OF = ('freight', 'all', 'value')     # % of the freight · of all the other fees · of the cargo value (not counted)
+DISCOUNT = re.compile(r'\b(?:discount|rebate|less|deduct\w*|potongan|diskaun|rebat|special\s+price\s+adjustment)\b', re.I)
 MODES = ('', 'LCL', 'FCL', 'Land', 'Air', 'Conventional', 'Courier', 'Other')
 DIRECTIONS = ('', 'Export', 'Import', 'Domestic')
 
@@ -138,10 +142,13 @@ def _lines(items):
             continue
         if not typ:
             raise ValueError('Every rate needs its description, e.g. "Ocean freight" or "20T 40ft"')
-        if rate is not None and not 0 <= rate < 10_000_000:
-            raise ValueError(f'The rate of "{typ}" must be a positive amount')
+        # 1C87: a discount or rebate is a deduction (a minus rate); any other fee has a positive rate
+        if rate is not None and rate < 0 and not DISCOUNT.search(typ):
+            raise ValueError(f'The rate of "{typ}" must be a positive amount — a discount is a fee named “Discount” with a minus rate')
+        if rate is not None and not -10_000_000 < rate < 10_000_000:
+            raise ValueError(f'The rate of "{typ}" is out of range')
         if (rate is None or rate == 0) and not cond:
-            raise ValueError(f'The rate of "{typ}": write it — or mark the line "At cost", "If incurred" or "To be advised"')
+            raise ValueError(f'The rate of "{typ}": write it — or mark the line "Included", "At cost", "If incurred" or "To be advised"')
         line = {'type': typ, 'rate': rate, 'uom': unit(x.get('uom')), 'note': _clean(x.get('note'), 200)}
         # 1C85: the rest only when said (older records keep their three fields)
         sec = _clean(x.get('section'), 60)
@@ -162,12 +169,38 @@ def _lines(items):
             line['cond'] = cond
         if x.get('alt') in (True, 'true', 1, '1', 'yes'):
             line['alt'] = True
+        # 1C87 · what quotations say without a line of their own: the kind of the fee (when set — else it follows the
+        # name), the quantity priced ("2 x 40HC", "3 trips"), the fees this price includes, a percentage of what, and a
+        # charge found in the terms rather than in the table of fees
+        if x.get('kind') in KINDS:
+            line['kind'] = x['kind']
+        q = _num(x.get('qty'), f'The quantity of "{typ}"', 0, 100_000)
+        if q and q != 1:
+            line['qty'] = q
+        incl = _names(x.get('incl'), 12, 60)
+        if incl:
+            line['incl'] = incl
+        if line['uom'] == '%':
+            line['pctOf'] = x.get('pctOf') if x.get('pctOf') in PCT_OF else 'freight'
+        if x.get('from') == 'terms':
+            line['from'] = 'terms'
         out.append(line)
     if len(out) > MAX_LINES:
         raise ValueError(f'At most {MAX_LINES} lines on one quote record')
     if not out:
         raise ValueError('Add at least one rate — what it is (e.g. Ocean freight, 20T 40ft) and its price')
     return out
+
+
+def _names(v, most, size):
+    """A list of short names — given as a list, or as one text with commas / semicolons / new lines."""
+    items = v if isinstance(v, (list, tuple)) else re.split(r'[,;\n]+', str(v or ''))
+    out = []
+    for x in items:
+        x = _clean(x, size)
+        if x and x.lower() not in (y.lower() for y in out):
+            out.append(x)
+    return out[:most]
 
 
 def _shipment(data):
@@ -185,6 +218,9 @@ def _shipment(data):
            'consignee': _clean(data.get('consignee'), 160), 'contact': _clean(data.get('contact'), 120), 'validityNote': _clean(data.get('validityNote'), 160),
            'payment': _clean(data.get('payment'), 60), 'terms': re.sub(r'[ \t]+', ' ', str(data.get('terms') or '')).strip()[:3000]}
     out = {k: v for k, v in out.items() if v}
+    ex = _names(data.get('excludes'), 20, 80)     # 1C87: what the quotation says it does not include
+    if ex:
+        out['excludes'] = ex
     if cargo:
         out['cargo'] = cargo
     if quoted:
@@ -192,7 +228,7 @@ def _shipment(data):
     return out
 
 
-SHIPMENT_KEYS = ('mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'validityNote', 'payment', 'terms', 'cargo', 'quotedTotal')
+SHIPMENT_KEYS = ('mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'validityNote', 'payment', 'terms', 'cargo', 'quotedTotal', 'excludes')
 
 
 def _all(c):
@@ -480,6 +516,9 @@ def compare(trip, records=None):
             want = trip_requests.lorry(v.get('type') or '')
             best, best_score = None, 0
             for ln in r.get('lines') or []:
+                # 1C87: only a fee with its own price (not included, at cost, to be advised, an alternative or a percentage)
+                if not isinstance(ln, dict) or not (ln.get('rate') or 0) > 0 or ln.get('cond') or ln.get('alt') or str(ln.get('uom') or '').upper() == '%':
+                    continue
                 if _key(ln.get('type')) == _key(v.get('type')):
                     score = 100
                 else:
