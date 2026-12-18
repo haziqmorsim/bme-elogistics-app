@@ -316,6 +316,13 @@ def save(data, actor):
             rec.pop(k, None)
         if old:
             rec.pop('reviews', None) if _changed(old, rec) else None   # a changed record is reviewed again
+            # 1C87 (asked): an edit that changes the rates, the SST or the validity keeps what it had before — nothing
+            # overwritten is lost; the earlier quotations (replaced) stay in "history", these corrections in "edits"
+            fig = ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'lines')
+            if any(old.get(k) != rec.get(k) for k in fig):
+                snap = {k: old.get(k) for k in fig + SHIPMENT_KEYS if old.get(k) not in (None, '')}
+                snap.update({'editedAt': now, 'editedBy': who, 'editedByUserId': (actor or {}).get('id')})
+                rec['edits'] = [snap] + [e for e in (old.get('edits') or []) if isinstance(e, dict)][:MAX_EDITS - 1]
             c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), now, rec_id))
         else:
             rec_id = str(uuid.uuid4())
@@ -326,7 +333,8 @@ def save(data, actor):
     return get(rec_id)
 
 
-MAX_HISTORY = 20
+MAX_HISTORY = 500   # 1C87: every earlier quotation is kept (asked: "even overwritten, still in my data") — was 20
+MAX_EDITS = 200     # 1C87: the figures before each edit that changed the rates or the validity
 
 
 def replace(rec_id, data, reason, actor):

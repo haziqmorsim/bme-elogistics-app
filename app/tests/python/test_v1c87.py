@@ -237,8 +237,42 @@ check('every printed page: tables with lines', "tg.id='bmPrintTables'" in br and
 for f in ('packing_loadplan.js', 'packing_combine.js', 'packing_page.js'):
     check('printed sheet with table lines: ' + f, 'border:1px solid #9aabb6' in (W / f).read_text(encoding='utf-8'))
 qr = (W / 'quote_records.js').read_text(encoding='utf-8')
-check('Quote records: each route compared on the left of its validity bars (same cargo, lowest valid marked)',
-      'qr-g-cmp' in qr and 'calc.estimate(y, cargo).total' in qr and 'Compare &amp; validity' in qr and 'cm.n > 1' in qr)
+check('Quote records: Compare quotations (redone, asked) — the analysis first, graph left, validity right, the compare list going down',
+      'function compareBoardHtml(list)' in qr and 'compareBoardHtml(list.length ? list : S.list)' in qr and '${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${valid}</div>${table}' in qr
+      and 'calc.estimate(y, cargo)' in qr and 'Valid until</th>' in qr and 'Total incl. SST' in qr)
+check('Quote records: a route split into like-for-like comparisons (lorry sizes, containers, barge, LCL)',
+      'function cxGroups(g)' in qr and 'function kindOf(x)' in qr and 'function eqKey(text)' in qr and 'data-qcxgrp=' in qr and 'By equipment' in qr)
+qcss = (W / 'quote_records.css').read_text(encoding='utf-8')
+check('Quote records: the compare list fits a phone screen (up and down only)', '@media (max-width:640px){\n  .qr-app .qr-cx-wrap{width:100%;overflow-x:visible}' in qcss
+      and 'html body .qr-app table.qr-cx-t{width:100%!important;min-width:0!important;table-layout:fixed}' in qcss)
+check('Quote records: the graph on the left is the price history — each supplier a step line, earlier (replaced) quotations as hollow dots, today marked',
+      'function phSeries(cols, cargo)' in qr and 'function priceChartHtml(cols, cargo)' in qr and "(y.history || []).filter(h => h && typeof h === 'object' && Array.isArray(h.lines))" in qr
+      and 'class="dot${p.was ? \' was\' : \'\'}"' in qr and 'class="now"' in qr and "host.addEventListener('mouseover'" in qr and '.qr-app .qr-ph-plot .dot.was circle:not(.hit)' in qcss)
+check('Quote records: the figures before an edit are shown with the quotation', 'function editsHtml(x)' in qr and '${editsHtml(x)}' in qr)
+qsrc = (APP / 'backend' / 'quote_records.py').read_text(encoding='utf-8')
+check('nothing overwritten is lost: every earlier quotation kept (500), and an edit that changes the rates or the validity keeps the figures before it',
+      'MAX_HISTORY = 500' in qsrc and "rec['edits'] = [snap]" in qsrc and "'editedAt': now" in qsrc)
+if os.environ.get('BM_V157A_DB_TESTS') == '1':
+    import quote_records as Q7
+    _u = {'id': 1, 'displayName': 'Admin QA', 'role': 'admin', 'username': 'admin@boilermech.test'}
+    _d = {'supplier': 'Example Haulage 87', 'origin': 'EXAMPLE SITE 87', 'destination': 'EXAMPLE PORT 87', 'quoteRef': 'EH87-1', 'validFrom': '2026-01-01', 'validUntil': '2026-06-30',
+          'lines': [{'type': 'Lorry 10T', 'rate': 900, 'uom': 'TRIP'}]}
+    _r = Q7.save(_d, _u)
+    _r2 = Q7.save({**_d, 'id': _r['id'], 'lines': [{'type': 'Lorry 10T', 'rate': 950, 'uom': 'TRIP'}]}, _u)
+    check('an edit that changes a rate keeps the figures before it', len(_r2.get('edits') or []) == 1 and _r2['edits'][0]['lines'][0]['rate'] == 900 and _r2['edits'][0]['editedBy'], _r2.get('edits'))
+    _r3 = Q7.save({**_d, 'id': _r['id'], 'lines': [{'type': 'Lorry 10T', 'rate': 950, 'uom': 'TRIP'}], 'notes': 'only a note'}, _u)
+    check('an edit of a note only adds nothing', len(_r3.get('edits') or []) == 1, _r3.get('edits'))
+    for _i in range(25):
+        _r4 = Q7.replace(_r['id'], {**_d, 'quoteRef': 'EH87-%d' % (_i + 2), 'lines': [{'type': 'Lorry 10T', 'rate': 1000 + _i, 'uom': 'TRIP'}]}, 'New rates %d' % _i, _u)
+    check('every earlier quotation is kept (25 replacements, none dropped)', len(_r4.get('history') or []) == 25 and _r4['history'][-1]['lines'][0]['rate'] == 950 and len(_r4.get('edits') or []) == 1,
+          (len(_r4.get('history') or []), len(_r4.get('edits') or [])))
+check('Request page files load as this version', "const V='1C87',B='';" in (W / 'request_view.js').read_text(encoding='utf-8'))
+
+# ── 7 · Insights map: a route line goes to the column it is about; the chosen column's line stands out ──────────────
+im = (W / 'insights_map3d.js').read_text(encoding='utf-8')
+check('Insights: one route line per column, ending where the column stands', 'function buildRoutes(cl)' in im and 'buildRoutes(cl);' in im and 'const p=c.p;' in im)
+check('Insights: the line of the column pointed at stays bright, the others fade', "m.userData={route:c.key}" in im and 'st.siteCol.get(f)' in im)
+check('Insights: the world view takes in every place (no line runs off the screen)', 'the world view takes in every place' in im)
 
 if __name__ == '__main__':
     print('test_v1c87: %d passed, %d failed' % (P, F))

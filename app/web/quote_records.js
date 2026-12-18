@@ -15,7 +15,7 @@
   const canEdit = () => { const u = me(); return u.role === 'admin' || ['edit'].includes((u.permissions || {}).quotation); };
   // 1C85: deleting a quote record for good is for a manager, the COO or an administrator
   const canDelete = () => ['admin', 'manager', 'coo'].includes(String(me().role || '').toLowerCase());
-  const S = { list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false, gHide: (() => { try { return localStorage.getItem('bm.qr.gantt') === 'off'; } catch (_) { return false; } })(), gAll: false,
+  const S = { cxRoute: (() => { try { return localStorage.getItem('bm.qr.cxroute') || ''; } catch (_) { return ''; } })(), list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false, gHide: (() => { try { return localStorage.getItem('bm.qr.gantt') === 'off'; } catch (_) { return false; } })(), gAll: false,
     // 1C85: many quotations — the list order, a mode, routes folded or opened in the list and on the timeline, its window
     sort: (() => { try { return localStorage.getItem('bm.qr.sort') || 'ends'; } catch (_) { return 'ends'; } })(), mode: '', fold: new Set(), openR: new Set(), more: new Set(), gFold: new Set(), gRange: (() => { try { return localStorage.getItem('bm.qr.grange') ?? '1y'; } catch (_) { return '1y'; } })(), calc: null };
   let host = null;
@@ -159,7 +159,7 @@
         ${groups.map(g => routeHtml(g, isOpen(g))).join('')}</section>`
       : `<div class="qr-empty">${S.loaded ? `Nothing ${S.filter === 'Soon' ? `ends in the next ${SOON} days` : 'matches'}${S.q || S.mode ? ' here' : ''}.${S.filter || S.q || S.mode ? ' <button type="button" class="qr-btn sm ghost" data-qa="showall">Show all records</button>' : ''}` : '<span class="qr-loading">Loading the quote records…</span>'}</div>`;
     host.innerHTML = head + (S.error ? `<div class="qr-onboard bad"><h3>The quote records could not be read</h3><p>${esc(S.error)}</p><button type="button" class="qr-btn" data-qa="reload">Try again</button></div>` : '')
-      + (none ? onboardHtml() : (S.error ? '' : `${list.length || S.list.length ? (S.gHide ? `<div class="qr-gshow"><button type="button" class="qr-btn ghost sm" data-qa="gfold">Show the validity timeline</button></div>` : ganttHtml(list.length ? list : S.list)) : ''}${tools}${routesBlock}`));
+      + (none ? onboardHtml() : (S.error ? '' : `${list.length || S.list.length ? (S.gHide ? `<div class="qr-gshow"><button type="button" class="qr-btn ghost sm" data-qa="gfold">Show the comparison</button></div>` : compareBoardHtml(list.length ? list : S.list)) : ''}${tools}${routesBlock}`));
     const gs = host.querySelector('.qr-g-scroll'), gg = gs && gs.querySelector('.qr-g');
     if (gs && gg && gs.scrollWidth > gs.clientWidth + 4) { const lab = gg.querySelector('.qr-g-lab'), tr = gg.querySelector('.qr-g-axis .qr-g-track'); const now = parseFloat(gg.style.getPropertyValue('--qr-now')) || 0;
       if (tr) gs.scrollLeft = Math.max(0, (lab ? lab.offsetWidth : 0) + tr.offsetWidth * now / 100 - gs.clientWidth * .45); }
@@ -200,6 +200,189 @@
       <h3>No quote records yet</h3><p>Keep every supplier’s quotation here, per route. A job from Subang to Miri then shows every supplier with a quotation for that route — its fees, what it comes to and how long it is valid — to pick and compare.</p>
       <ol class="qr-ob-steps"><li><b>1</b><span>Scan the supplier’s quotation</span></li><li><b>2</b><span>Check the route, the cargo and the fees read</span></li><li><b>3</b><span>Save — jobs on the route can use it</span></li></ol>
       ${canEdit() ? '<button type="button" class="qr-btn primary" data-qa="new">+ New quote record</button>' : '<p class="qr-muted">Ask someone with edit access to Jobs to add them.</p>'}</div>`;
+  }
+  /* 1C87 · Compare quotations — one route at a time, laid out like Job › Analysis (asked): the graph on the left (what each
+     quotation comes to for the same cargo, by kind of fee — the lowest valid marked), the validity on the right (from → until,
+     days left, ended, today on it); under them the compare list going down: each kind of fee a row, each quotation a column
+     (its fees counted for the same cargo, the lowest of the row marked), then fees, SST, the total and the validity date. */
+  const CX_COL = { freight: '#0ea5a4', port: '#3b82f6', docs: '#8b5cf6', haul: '#f59e0b', other: '#94a3b8' };
+  /* 1C87 · a route is not always one comparison (asked): a 10-tonne lorry, a 40ft trailer, a barge, LCL by the CBM and a
+     container are not the same thing. Each quotation gets a kind (Lorry / Container / Barge / LCL / Air / Courier / Other)
+     and its equipment sizes read from its fee names (10T, 40ft, 20GP, 40HC, 300ft…); quotations of one kind that share a
+     size are compared together, the others in a comparison of their own. */
+  const EQ_NOUN = [[/barge/i, 'barge'], [/landing\s*craft|\blct\b/i, 'landing craft'], [/\btug\b/i, 'tug'], [/crane/i, 'crane'], [/trailer|prime\s*mover|low\s*bed|lowbed|flat\s*bed/i, 'trailer'], [/lorry|truck/i, 'lorry'], [/container|\b(?:20|40|45)\s*(?:gp|hc|hq|dc|rf|ot|fr)\b/i, 'container']];
+  function eqKey(text) {
+    const t = String(text || ''), ft = [], to = [], ct = [];
+    t.replace(/\b(20|40|45)\s*'?\s*(gp|hc|hq|dc|rf|ot|fr)\b/gi, (m, a, b) => { b = b.toUpperCase(); ct.push(a + (b === 'HQ' ? 'HC' : b)); return m; });
+    t.replace(/\b(\d{2,3})\s*(?:ft|fts|feet|foot|')(?![a-z])/gi, (m, a) => { ft.push(a + 'ft'); return m; });
+    t.replace(/\b(\d{1,3}(?:\.\d+)?)\s*(?:t|ton|tons|tonne|tonnes|mt)\b/gi, (m, a) => { to.push(String(+a) + 'T'); return m; });
+    return [...new Set([...ct, ...ft, ...to])].join(' ');
+  }
+  const eqNoun = text => { const f = EQ_NOUN.find(([r]) => r.test(String(text || ''))); return f ? f[1] : ''; };
+  function kindOf(x) {
+    const ls = x.lines || [], all = ls.map(l => l.type || '').join(' | '), m = String(x.mode || '');
+    if (m === 'Air') return 'Air'; if (m === 'Courier') return 'Courier';
+    if (/barge|landing\s*craft|\blct\b|\btug\b/i.test(all) || m === 'Conventional') return 'Barge';
+    const byVol = ls.filter(l => !l.cond && /^(CBM|W\/M|KG)$/i.test(String(l.uom || ''))).length;
+    if (m === 'LCL' || (!m && byVol && byVol * 2 >= ls.filter(l => !l.cond).length)) return 'LCL';
+    if (m === 'FCL' || /\b(?:20|40|45)\s*'?\s*(?:gp|hc|hq|dc|rf|ot|fr)\b|container/i.test(all)) return 'Container';
+    if (m === 'Land' || /lorry|truck|trailer|prime\s*mover|crane|\b\d+(?:\.\d+)?\s*(?:t|ton|tonne)s?\b/i.test(all)) return 'Lorry';
+    return m || 'Other';
+  }
+  const KIND_WORD = { Lorry: 'Lorry & haulage', Container: 'Container (FCL)', Barge: 'Barge & vessel', LCL: 'LCL (by CBM)', Air: 'Air', Courier: 'Courier', Other: 'Other' };
+  /** a route's quotations in like-for-like groups: by kind, then by shared equipment sizes */
+  function cxGroups(g) {
+    const sizes = y => new Set((y.lines || []).flatMap(l => eqKey(l.type).split(' ')).filter(Boolean));
+    const byKind = new Map(); for (const y of g.rows) { const k = kindOf(y); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(y); }
+    const out = [];
+    for (const [kind, ys] of byKind) {
+      const sets = ys.map(sizes), par = ys.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i]));
+      for (let i = 0; i < ys.length; i++) for (let j = i + 1; j < ys.length; j++) if ([...sets[i]].some(v => sets[j].has(v))) par[f(i)] = f(j);
+      const parts = new Map(); ys.forEach((y, i) => { const r = sets[i].size ? f(i) : -1; if (!parts.has(r)) parts.set(r, []); parts.get(r).push(i); });
+      const keyed = [...parts.keys()].filter(r => r !== -1);
+      if (parts.has(-1) && keyed.length === 1) { parts.get(keyed[0]).push(...parts.get(-1)); parts.delete(-1); }   // no size written: with the only size group
+      for (const [r, idx] of parts) { const rows = idx.map(i => ys[i]); const cnt = new Map(); idx.forEach(i => sets[i].forEach(v => cnt.set(v, (cnt.get(v) || 0) + 1)));
+        const top = [...cnt].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { numeric: true })).map(([v]) => v);
+        out.push({ key: kind + '|' + (top.slice(0, 4).join(',') || '-'), kind, sizes: top, rows,
+          label: KIND_WORD[kind] + (top.length ? ' · ' + top.slice(0, 3).join(' · ') + (top.length > 3 ? ' …' : '') : '') }); }
+    }
+    const live = y => /valid|soon/.test(stKey(y));
+    return out.sort((a, b) => b.rows.filter(live).length - a.rows.filter(live).length || b.rows.length - a.rows.length || a.label.localeCompare(b.label));
+  }
+  /* 1C87 · the price history (asked): what each supplier's quotation came to over time, for the same cargo — every
+     earlier quotation of the record (replaced ones stay in its history) and the supplier's earlier records on the same
+     like-for-like comparison. A step line per supplier: a price holds from the quotation's date until the next one. */
+  const PH_COL = ['--qr-s1', '--qr-s2', '--qr-s3', '--qr-s4', '--qr-s5', '--qr-s6', '--qr-s7', '--qr-s8'];
+  function phSeries(cols, cargo) {
+    const calc = C(); if (!calc) return [];
+    const m = new Map();
+    for (const c of cols) { const y = c.y, k = short(y.supplier).toLowerCase(); if (!m.has(k)) m.set(k, { name: short(y.supplier), pts: [], cur: null });
+      const S0 = m.get(k), H = (y.history || []).filter(h => h && typeof h === 'object' && Array.isArray(h.lines));
+      // oldest first: an earlier quotation is dated by its own dates, else by when the one before it was replaced
+      const vs = [...H].reverse().map((h, i, a) => ({ h, d: h.validFrom || h.quoteDate || (i ? String(a[i - 1].replacedAt || '').slice(0, 10) : '') || String(y.createdAt || '').slice(0, 10), was: true }));
+      vs.push({ h: y, d: y.validFrom || y.quoteDate || String(y.replacedAt || y.createdAt || '').slice(0, 10), was: false });
+      for (const v of vs) { let tot = null; try { const e = calc.estimate({ ...y, ...v.h, lines: v.h.lines, sstPercent: v.h.sstPercent }, cargo); tot = e.total > 0 ? e.total : null; } catch (_) { tot = null; }
+        const d = dnum(v.d); if (tot == null || d == null) continue;
+        S0.pts.push({ d, v: tot, until: dnum(v.h.validUntil), ref: v.h.quoteRef || '', no: y.recordNo, id: y.id, was: v.was, live: !v.was && /valid|soon/.test(stKey(y)), st: v.was ? 'was' : stKey(y) }); }
+      if (/valid|soon/.test(stKey(y)) && c.total != null && (S0.cur == null || c.total < S0.cur)) S0.cur = c.total; }
+    const out = [...m.values()].filter(x => x.pts.length).map(x => ({ ...x, pts: x.pts.sort((a, b) => a.d - b.d || a.was - b.was) }));
+    const last = x => x.pts[x.pts.length - 1].v;
+    return out.sort((a, b) => (a.cur == null) - (b.cur == null) || (a.cur ?? last(a)) - (b.cur ?? last(b)) || a.name.localeCompare(b.name)).slice(0, 8)
+      .map((x, i) => ({ ...x, col: PH_COL[i] }));
+  }
+  function priceChartHtml(cols, cargo) {
+    const ser = phSeries(cols, cargo); const pts = ser.flatMap(x => x.pts);
+    const head = `<div class="qr-cx-ct">Price history <small>what each came to, for the same cargo</small></div>`;
+    if (!pts.length) return `<div class="qr-cx-card">${head}<p class="qr-muted qr-ph-none">No totals to chart yet — the quotations have no fees that count for this cargo.</p></div>`;
+    const t = dnum(todayIso()), phone = typeof window !== 'undefined' && window.innerWidth < 640;
+    const W = phone ? 340 : 620, H = phone ? 240 : 250, L = phone ? 58 : 62, R = 12, T = 14, B = 26;
+    let x0 = Math.min(...pts.map(p => p.d), t - 60), x1 = Math.max(t + 20, ...pts.map(p => p.d + 20), ...ser.map(x => { const p = x.pts[x.pts.length - 1]; return p.until != null ? Math.min(p.until, t + 400) : t + 20; }));
+    const a = new Date(x0 * 864e5); a.setUTCDate(1); x0 = Math.round(a.getTime() / 864e5);
+    const bb = new Date(x1 * 864e5); bb.setUTCMonth(bb.getUTCMonth() + 1, 1); x1 = Math.round(bb.getTime() / 864e5);
+    const vs = pts.map(p => p.v); let y0 = Math.min(...vs), y1 = Math.max(...vs); const pad = Math.max((y1 - y0) * .18, y1 * .06, 1); y0 = Math.max(0, y0 - pad); y1 += pad;
+    const st = Math.pow(10, Math.floor(Math.log10((y1 - y0) / 4))), stp = [1, 2, 2.5, 5, 10].map(k => k * st).find(k => (y1 - y0) / k <= 5) || st * 10;
+    y0 = Math.floor(y0 / stp) * stp; y1 = Math.ceil(y1 / stp) * stp;
+    const X = d => L + (d - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+    const kfmt = v => stp >= 1e5 && v >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : stp >= 1e3 && v >= 1e3 ? +(v / 1e3).toFixed(2) + 'k' : Number(v).toLocaleString('en-MY', { maximumFractionDigits: 0 });
+    let grid = ''; for (let v = y0; v <= y1 + stp / 2; v += stp) grid += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" class="yl">RM ${kfmt(v)}</text>`;
+    const months = (x1 - x0) / 30.4, every = months > 30 ? 6 : months > 14 ? 3 : months > 7 ? 2 : 1;
+    for (const m = new Date(x0 * 864e5); m.getTime() / 864e5 <= x1; m.setUTCMonth(m.getUTCMonth() + every)) { const d = Math.round(m.getTime() / 864e5); if (d < x0 || d > x1 - 5) continue;
+      grid += `<text x="${X(d).toFixed(1)}" y="${H - 8}" class="xl">${MONTHS[m.getUTCMonth()]}${m.getUTCMonth() < every || d === x0 ? ' ' + String(m.getUTCFullYear()).slice(2) : ''}</text>`; }
+    grid += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${T - 4}" y2="${H - B}" class="now"/><text x="${(X(t) + 4).toFixed(1)}" y="${T + 6}" class="nowl">today</text>`;
+    const lines = ser.map(x => { const P = x.pts; let dd = '';
+      P.forEach((p, i) => { const end = i < P.length - 1 ? P[i + 1].d : Math.max(p.d + 1, p.until != null ? Math.min(p.until, t + 400) : t + 20);   // the latest holds to its end date
+        dd += `${i ? 'L' : 'M'}${X(p.d).toFixed(1)},${Y(p.v).toFixed(1)}H${X(Math.max(end, p.d)).toFixed(1)}`; });
+      const dots = P.map(p => { const tip = `${x.name} · ${p.no}${p.ref ? ' · ' + p.ref : ''}|${rm(p.v)}|${p.was ? 'Earlier quotation from ' + day(isoOf(p.d)) + (p.until != null ? ' to ' + day(isoOf(p.until)) : '') : 'From ' + day(isoOf(p.d)) + (p.until != null ? ' to ' + day(isoOf(p.until)) : ' · no end date')}`;
+        return `<g class="dot${p.was ? ' was' : ''}" data-qph="${esc(tip)}" data-qopen="${esc(p.id)}"><circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="11" class="hit"/><circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4.5" style="--c:var(${x.col})"/></g>`; }).join('');
+      return `<g class="ser" style="--c:var(${x.col})"><path d="${dd}" class="ln"/>${dots}</g>`; }).join('');
+    const earlier = ser.reduce((n, x) => n + x.pts.filter(p => p.was).length, 0);
+    const legend = `<div class="qr-ph-legend">${ser.map(x => { const lp = x.pts[x.pts.length - 1], fp = x.pts[0], ch = x.pts.length > 1 ? lp.v - fp.v : null;
+      return `<span style="--c:var(${x.col})"><i></i><b>${esc(x.name)}</b> ${rm(x.cur != null ? x.cur : lp.v)}${ch != null && Math.abs(ch) >= .005 ? `<small class="${ch > 0 ? 'up' : 'down'}">${ch > 0 ? '▲' : '▼'} ${rm(Math.abs(ch))} since ${day(isoOf(fp.d)).replace(/^\d+ /, '')}</small>` : ''}</span>`; }).join('')}</div>`;
+    return `<div class="qr-cx-card qr-ph">${head}${legend}
+      <div class="qr-ph-plot"><svg viewBox="0 0 ${W} ${H}"${phone ? ' class="sm"' : ''} role="img" aria-label="Price history of the quotations">${grid}${lines}</svg><div class="qr-ph-tip" hidden></div></div>
+      <p class="qr-muted qr-ph-note">${earlier ? `${earlier} earlier quotation${earlier === 1 ? '' : 's'} on the chart — replaced quotations are kept. ` : 'No earlier quotations yet — when a supplier sends new rates, replace the quotation and its old price stays here. '}Point at a dot for its price; click to open it.</p></div>`;
+  }
+  function cxData(g) {
+    const calc = C(); if (!calc) return null;
+    const ref = g.rows.find(y => y.state === 'Valid') || g.rows[0]; const cargo = calc.cargoOf(ref);
+    const live = y => /valid|soon/.test(stKey(y));   // valid today (a quotation not valid yet is shown, not ranked)
+    const cols = g.rows.map(y => { let e = null; try { e = calc.estimate(y, cargo); } catch (_) { e = null; }
+      const by = {}, names = {}, eq = {}, eqNames = {}, kb = {}, kNames = {}; let cond = 0;
+      if (e) for (const sec of e.sections) for (const r of sec.rows) { const k = bucketOf(r.line), q = eqKey(r.line.type);
+        if (r.counted) { by[k] = (by[k] || 0) + r.amount;
+          if (q) { eq[q] = (eq[q] || 0) + r.amount; (eqNames[q] = eqNames[q] || []).push(r.line.type || 'Fee'); }
+          else { kb[k] = (kb[k] || 0) + r.amount; (kNames[k] = kNames[k] || []).push(r.line.type || 'Fee'); } }
+        else if (r.line.cond) cond++; }
+      const sz = [...new Set((y.lines || []).map(l => eqKey(l.type)).filter(Boolean))];
+      return { y, e, by, names, eq, eqNames, kb, kNames, sz, cond, total: e && e.total > 0 ? e.total : null }; });
+    const rank = c => ({ valid: 0, soon: 0, future: 1, expired: 2, withdrawn: 3 })[stKey(c.y)];
+    cols.sort((a, b) => rank(a) - rank(b) || (a.total == null) - (b.total == null) || (a.total || 0) - (b.total || 0) || String(a.y.supplier).localeCompare(String(b.y.supplier)));
+    const lv = cols.filter(c => live(c.y) && c.total != null); const low = lv.length > 1 ? Math.min(...lv.map(c => c.total)) : null;
+    const kinds = calc.BUCKETS.filter(([k]) => cols.some(c => c.by[k]));
+    const restKinds = calc.BUCKETS.filter(([k]) => cols.some(c => c.kb[k]));
+    const eqCnt = new Map(); cols.forEach(c => Object.keys(c.eq).forEach(q => eqCnt.set(q, (eqCnt.get(q) || 0) + 1)));
+    const eqRows = [...eqCnt].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { numeric: true })).map(([q]) => q);
+    return { cargo, cols, low, kinds, restKinds, eqRows };
+  }
+  function compareBoardHtml(list) {
+    const live = y => /valid|soon/.test(stKey(y));
+    const G = byRoute(list); if (!G.length) return '';
+    const route = G.find(x => x.key === S.cxRoute) || G[0]; S.cxRoute = route.key;
+    const GG = cxGroups(route); const grp = GG.find(x => x.key === S.cxGroup) || GG[0]; S.cxGroup = grp.key;
+    const g = { key: route.key, origin: route.origin, destination: route.destination, rows: grp.rows };
+    const D = cxData(g); if (!D) return '';
+    const { cols, low, kinds, cargo, restKinds, eqRows } = D;
+    const head = `<div class="qr-cx-head"><h3>Compare quotations <small>${esc(g.origin)} → ${esc(g.destination)} · ${esc(grp.label)} · ${cols.length} quotation${cols.length === 1 ? '' : 's'} · for ${esc(cargoWords(cargo))}</small></h3>
+      ${G.length > 1 ? `<label class="qr-cx-pick"><span>Route</span><select data-qcxroute aria-label="Route to compare">${G.map(x => `<option value="${esc(x.key)}"${x.key === g.key ? ' selected' : ''}>${esc(x.origin)} → ${esc(x.destination)} (${x.rows.length})</option>`).join('')}</select></label>` : ''}
+      <button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold" title="Hide the comparison">Hide ▴</button></div>
+      ${GG.length > 1 ? `<div class="qr-cx-groups" role="tablist" aria-label="Like-for-like comparisons on this route"><span>Compare like for like</span>${GG.map(x => `<button type="button" role="tab" class="qr-cx-grp${x.key === grp.key ? ' on' : ''}" aria-selected="${x.key === grp.key}" data-qcxgrp="${esc(x.key)}">${esc(x.label)}<em>${x.rows.length}</em></button>`).join('')}</div>` : ''}`;
+    // what the comparison says, in three lines (the analysis first)
+    const vt = cols.filter(c => live(c.y) && c.total != null).sort((a, b) => a.total - b.total);
+    const sum = [];
+    if (vt.length === 1) sum.push(['Only valid quotation', `${short(vt[0].y.supplier)} · ${rm(vt[0].total)}`, 'no other valid quotation on this route to compare']);
+    else if (vt.length) sum.push(['Lowest valid', `${short(vt[0].y.supplier)} · ${rm(vt[0].total)}`, vt.length > 1 ? `${rm(vt[1].total - vt[0].total)} less than ${short(vt[1].y.supplier)}` : 'the only valid quotation with a total']);
+    let gap = null; const rowsCmp = [...eqRows.map(q => [q, c => c.eq[q]]), ...restKinds.map(([k, l]) => [l, c => c.kb[k]])];
+    for (const [l, val] of rowsCmp) { const v = cols.filter(c => live(c.y) && val(c)); if (v.length < 2) continue;
+      v.sort((a, b) => val(a) - val(b)); const d = val(v[v.length - 1]) - val(v[0]); if (d > 0.005 && (!gap || d > gap.d)) gap = { d, l, a: v[0], b: v[v.length - 1], val }; }
+    if (gap) sum.push(['Biggest difference', `${gap.l} · ${rm(gap.d)}`, `${short(gap.a.y.supplier)} ${rm(gap.val(gap.a))} vs ${short(gap.b.y.supplier)} ${rm(gap.val(gap.b))}`]);
+    const ends = cols.filter(c => live(c.y) && c.y.validUntil).sort((a, b) => String(a.y.validUntil).localeCompare(String(b.y.validUntil)));
+    if (ends.length) { const dl = daysLeft(ends[0].y); sum.push(['Ends first', `${short(ends[0].y.supplier)} · ${day(ends[0].y.validUntil)}`, dl == null ? '' : dl <= 0 ? 'ends today' : `${dl} day${dl === 1 ? '' : 's'} left`, stKey(ends[0].y)]); }
+    const nx = cols.filter(c => stKey(c.y) === 'future').sort((a, b) => String(startOf(a.y)).localeCompare(String(startOf(b.y))))[0];
+    if (nx) sum.push(['Starts next', `${short(nx.y.supplier)} · ${day(startOf(nx.y))}`, nx.total != null ? `comes to ${rm(nx.total)}` : '', 'future']);
+    else if (!vt.length) sum.push(['No valid quotation', 'on this route today', 'ask the suppliers for a new quotation', 'expired']);
+    const sumHtml = sum.length ? `<div class="qr-cx-sum">${sum.map(([h, b, s2, k]) => `<div class="qr-cx-stat${k ? ' st-' + k : ''}"><span>${esc(h)}</span><b>${esc(b)}</b>${s2 ? `<small>${esc(s2)}</small>` : ''}</div>`).join('')}</div>` : '';
+    // left · the price history (priceChartHtml) — 1C87: it took the place of the bars by kind of fee (asked)
+    const isLow = c => low != null && c.total != null && live(c.y) && Math.abs(c.total - low) < 0.005;
+    // right · the validity: from → until on one scale, today marked
+    const t = dnum(todayIso()); const ss = cols.map(c => dnum(startOf(c.y))).filter(v => v != null), es = cols.map(c => dnum(c.y.validUntil)).filter(v => v != null);
+    let lo = Math.min(t - 30, ...ss), hi = Math.max(t + 60, ...es); lo = Math.max(lo, t - 400); hi = Math.min(hi, t + 540); const span = Math.max(1, hi - lo), pc = n => Math.max(0, Math.min(100, (n - lo) / span * 100));
+    const valid = `<div class="qr-cx-card"><div class="qr-cx-ct">Validity <small>${day(isoOf(lo))} – ${day(isoOf(hi))} · today marked</small></div>
+      <div class="qr-cx-legend"><span><i class="st-valid"></i>Valid</span><span><i class="st-soon"></i>Ends within ${SOON} days</span><span><i class="st-future"></i>Not valid yet</span><span><i class="st-expired"></i>Ended</span></div>
+      ${cols.map(c => { const x = c.y, k = stKey(x), s0 = dnum(startOf(x)), e0 = dnum(x.validUntil), open = e0 == null;
+        const L = pc(s0 == null ? t : s0), R = open ? Math.min(100, pc(Math.max((s0 == null ? t : s0) + 21, t + 14))) : pc(e0 + 1);   // no end date: dashed, past today
+        return `<button type="button" class="qr-cx-vrow st-${k}" data-qopen="${esc(x.id)}" title="${esc(stWords(x))}"><span class="qr-cx-dates"><b>${startOf(x) ? day(startOf(x)) : '—'} → ${x.validUntil ? day(x.validUntil) : 'no end date'}</b><small>${esc(stWords(x))}</small></span>
+          <span class="qr-cx-vtrack" style="--now:${pc(t).toFixed(2)}%"><i class="${open ? 'open' : ''}" style="left:${L.toFixed(2)}%;width:${Math.max(1.2, R - L).toFixed(2)}%"></i></span></button>`; }).join('')}</div>`;
+    // the compare list going down
+    const cell = (c, v, isL, sub) => `<td class="num${isL ? ' low' : ''}${/valid|soon/.test(stKey(c.y)) ? '' : ' off'}">${v != null && v > 0 ? `<b>${rm(v)}</b>` : '<span class="qr-muted">—</span>'}${sub || ''}</td>`;
+    const table = `<div class="qr-cx-wrap"><table class="qr-table qr-cx-t" style="--n:${cols.length}"><thead><tr><th class="qr-cx-k">Compare list</th>${cols.map(c => `<th><button type="button" class="qr-cx-th" data-qopen="${esc(c.y.id)}" title="Open ${esc(c.y.recordNo)}"><b>${esc(short(c.y.supplier))}</b><small>${esc(c.y.recordNo)}${modeOf(c.y) ? ' · ' + esc(modeOf(c.y)) : ''}</small></button>${pill(c.y)}</th>`).join('')}</tr></thead><tbody>
+      <tr class="eqs"><th class="qr-cx-k">Equipment</th>${cols.map(c => `<td class="num${live(c.y) ? '' : ' off'}">${c.sz.length ? c.sz.map(q => `<span class="qr-cx-eq">${esc(q)}</span>`).join('') : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>
+      ${eqRows.length ? `<tr class="sec"><th class="qr-cx-k" colspan="${cols.length + 1}">By equipment</th></tr>` : ''}
+      ${eqRows.map(q => { const v = cols.filter(c => live(c.y) && c.eq[q]).map(c => c.eq[q]); const lw = v.length > 1 ? Math.min(...v) : null;
+        const nouns = [...new Set(cols.flatMap(c => (c.eqNames[q] || []).map(eqNoun)).filter(Boolean))];
+        return `<tr><th class="qr-cx-k">${esc(q)}${nouns.length ? `<small>${esc(nouns.join(' · '))}</small>` : ''}</th>${cols.map(c => { const nm = c.eqNames[q] || [];
+        return cell(c, c.eq[q], lw != null && live(c.y) && c.eq[q] && Math.abs(c.eq[q] - lw) < 0.005, nm.length ? `<small class="qr-cx-fees">${esc(nm.slice(0, 3).join(' · '))}${nm.length > 3 ? ` +${nm.length - 3}` : ''}</small>` : ''); }).join('')}</tr>`; }).join('')}
+      ${restKinds.length ? `<tr class="sec"><th class="qr-cx-k" colspan="${cols.length + 1}">${eqRows.length ? 'Other fees, by kind' : 'By kind of fee'}</th></tr>` : ''}
+      ${restKinds.map(([k, l]) => { const v = cols.filter(c => live(c.y) && c.kb[k]).map(c => c.kb[k]); const lw = v.length > 1 ? Math.min(...v) : null;
+        return `<tr><th class="qr-cx-k"><i style="background:${CX_COL[k]}"></i>${esc(l)}</th>${cols.map(c => { const nm = c.kNames[k] || [];
+        return cell(c, c.kb[k], lw != null && live(c.y) && c.kb[k] && Math.abs(c.kb[k] - lw) < 0.005, nm.length ? `<small class="qr-cx-fees">${esc(nm.slice(0, 3).join(' · '))}${nm.length > 3 ? ` +${nm.length - 3}` : ''}</small>` : ''); }).join('')}</tr>`; }).join('')}
+      <tr class="sub"><th class="qr-cx-k">Fees</th>${cols.map(c => cell(c, c.e ? c.e.fees : null, false)).join('')}</tr>
+      <tr class="sub"><th class="qr-cx-k">SST</th>${cols.map(c => cell(c, c.e ? c.e.sst : null, false, c.e && c.e.sst > 0 && c.e.sstPercent ? `<small>${c.e.sstPercent}%</small>` : '')).join('')}</tr>
+      <tr class="tot"><th class="qr-cx-k">Total incl. SST</th>${cols.map(c => cell(c, c.total, isLow(c), isLow(c) ? '<em>lowest</em>' : low != null && c.total != null && live(c.y) ? `<small>+${rm(c.total - low)}</small>` : '')).join('')}</tr>
+      <tr><th class="qr-cx-k">Only if incurred</th>${cols.map(c => `<td class="num">${c.cond ? `${c.cond} fee${c.cond === 1 ? '' : 's'}` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>
+      <tr class="vd"><th class="qr-cx-k">Valid until</th>${cols.map(c => `<td class="num st-${stKey(c.y)}"><b>${c.y.validUntil ? day(c.y.validUntil) : 'no end date'}</b><small>${esc(stWords(c.y))}</small></td>`).join('')}</tr>
+      </tbody></table></div>
+      <p class="qr-muted qr-cx-note">Each quotation's own fees for the same cargo (${esc(cargoWords(cargo))} — the cargo of the route's first valid quotation). The lowest of each row and the lowest total among the valid quotations are marked; fees only if incurred, at cost or to be advised are not in the totals. Open a quotation for every fee.</p>`;
+    return `<section class="qr-gantt qr-cx" aria-label="Compare quotations">${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${valid}</div>${table}</section>`;
   }
   /** 1C84 · the validity timeline: one bar per quote, from when it is valid to when it ends, by route; today a line.
    *  1C85: many quotations stay tidy — a route can be folded to one line (its quotes stacked thin in it), a window of
@@ -647,8 +830,15 @@
     m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); S.rep = null; repPaint(); } });
   }
   /** what the record had before each replacement — newest first */
+  /** 1C87 · the figures before each edit that changed the rates or the validity — kept, never lost (asked) */
+  function editsHtml(x) {
+    const E = (x.edits || []).filter(h => h && typeof h === 'object'); if (!E.length) return ''; const cur = x.currency || 'MYR';
+    return `<details class="qr-hist qr-edits"><summary>Edited ${E.length} time${E.length === 1 ? '' : 's'} — the figures before each edit are kept</summary><ol>${E.map(h => `<li><div class="qr-hist-top"><b>${day(String(h.editedAt || '').slice(0, 10))}</b> · ${esc(h.editedBy || '')}</div>
+      <div class="qr-hist-was">Before: ${esc(h.quoteRef || 'no quotation no.')}${h.validUntil ? ' · valid ' + (h.validFrom ? day(h.validFrom) + ' – ' : 'until ') + day(h.validUntil) : ''}${h.sstPercent ? ' · SST ' + esc(h.sstPercent) + '%' : ''}</div>
+      <div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rm(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div></li>`).join('')}</ol></details>`;
+  }
   function historyHtml(x) {
-    const H = (x.history || []).filter(h => h && typeof h === 'object'); if (!H.length) return '';
+    const H = (x.history || []).filter(h => h && typeof h === 'object'); if (!H.length) return editsHtml(x);
     const cur = x.currency || 'MYR'; const D = window.BMQuoteDiff;
     const cg = t => [t.cbm ? t.cbm + ' CBM' : '', t.kg ? Number(t.kg).toLocaleString('en-MY') + ' kg' : ''].filter(Boolean).join(' · ') || 'one shipment';
     // 1C85: each replacement with what changed — the whole quotation for the same cargo, and rate by rate
@@ -658,7 +848,7 @@
       ${t.was || t.now ? `<div class="qr-hist-tot">For ${esc(cg(t))}: <s>${rm(t.was, cur)}</s> → <b>${rm(t.now, cur)}</b></div>` : ''}
       ${h.changeSummary ? `<div class="qr-hist-sum">${esc(h.changeSummary)}</div>` : ''}
       ${ch.length && D ? `<ul class="qr-hist-ch">${ch.slice(0, 12).map(c => `<li><span>${esc(c.type)}</span>${D.cell({ ...c, diff: c.diff }, cur)}${c.old != null || c.new != null ? `<small>${c.old != null ? rm(c.old, cur) : '—'} → ${c.new != null ? rm(c.new, cur) : '—'}</small>` : ''}</li>`).join('')}${ch.length > 12 ? `<li><small>… and ${ch.length - 12} more</small></li>` : ''}</ul>`
-        : `<div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rm(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div>`}</li>`; }).join('')}</ol></details>`;
+        : `<div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rm(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div>`}</li>`; }).join('')}</ol></details>${editsHtml(x)}`;
   }
   async function save(asNew) {
     readForm(); const f = S.form;
@@ -714,8 +904,9 @@
   }
   function bind() {
     host.addEventListener('click', e => {
-      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qfold],[data-qmore],[data-qgfold],[data-qgrange]'); if (!t || !host.contains(t) || t.disabled) return;
+      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qfold],[data-qmore],[data-qgfold],[data-qgrange],[data-qcxgrp]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
+      if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; render(); return; }   // 1C87: a like-for-like comparison on the route
       // 1C85: a route folded / opened in the list or on the timeline, more of a route, the timeline's window
       const flip = (set, k) => { if (set.has(k)) set.delete(k); else set.add(k); render(); };
       if (d.qfold !== undefined) return flip(S._auto ? S.fold : S.openR, d.qfold);
@@ -728,7 +919,15 @@
       if (d.qa === 'supplierform') { try { if (window.BMRequestView) BMRequestView.hide(); } catch (_) { } if (window.chooseView) chooseView('supplier'); return; }
       act(d.qa, d.sec);
     });
+    // 1C87 · the price history: point at a dot for its price
+    host.addEventListener('mouseover', e => { const d = e.target.closest && e.target.closest('[data-qph]'); const plot = d && d.closest('.qr-ph-plot'); if (!plot) return;
+      const tip = plot.querySelector('.qr-ph-tip'); const [a, b, c] = d.getAttribute('data-qph').split('|');
+      tip.innerHTML = `<span>${esc(a)}</span><b>${esc(b)}</b><small>${esc(c || '')}</small>`; tip.hidden = false;
+      const r = plot.getBoundingClientRect(), q = d.getBoundingClientRect(), x = q.left + q.width / 2 - r.left, y = q.top - r.top;
+      tip.style.left = Math.max(4, Math.min(r.width - tip.offsetWidth - 4, x - tip.offsetWidth / 2)) + 'px'; tip.style.top = (y - tip.offsetHeight - 6 < 0 ? y + q.height + 6 : y - tip.offsetHeight - 6) + 'px'; });
+    host.addEventListener('mouseout', e => { const d = e.target.closest && e.target.closest('[data-qph]'); if (!d) return; const pl = d.closest('.qr-ph-plot'); const tip = pl && pl.querySelector('.qr-ph-tip'); if (tip) tip.hidden = true; });
     host.addEventListener('change', e => {
+      if (e.target.matches('[data-qcxroute]')) { S.cxRoute = e.target.value; S.cxGroup = ''; try { localStorage.setItem('bm.qr.cxroute', S.cxRoute); } catch (_) { /* private mode */ } render(); return; }   // 1C87
       if (e.target.matches('[data-qfile]')) { scan(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('[data-qreplace]')) { S.repBack = e.target.closest('label'); scanReplace(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('[data-qroute]')) { S.route = e.target.value; render(); }

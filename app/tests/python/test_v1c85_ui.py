@@ -36,7 +36,7 @@ qr = read('web/quote_records.js')
 check('Quote Data: what a quotation comes to, at a glance — no sentence comparing it with the lowest (asked)', 'function heroHtml(x, cargo)' in qr and 'more than the lowest' not in qr and 'qr-hpos' not in qr and 'id="qrHero"' in qr)
 qrcss, lq, lqcss = read('web/quote_records.css'), read('web/lorry_quotes.js'), read('web/lorry_quotes.css')
 # Quote Data laid out like Jobs: the button on top, the timeline, search and filters, the routes; a quotation on a page of its own
-i_new, i_gantt, i_tools, i_routes = qr.find('data-qa="new"'), qr.find('ganttHtml(list.length ? list : S.list)'), qr.find('${tools}${routesBlock}'), qr.find('const routesBlock')
+i_new, i_gantt, i_tools, i_routes = qr.find('data-qa="new"'), max(qr.find('ganttHtml(list.length ? list : S.list)'), qr.find('compareBoardHtml(list.length ? list : S.list)')), qr.find('${tools}${routesBlock}'), qr.find('const routesBlock')
 check('Quote records: New quote record on top, then the timeline, then search & filters, then the routes', min(i_new, i_gantt, i_tools, i_routes) > 0 and i_new < i_gantt < i_tools
       and 'qr-hero2' in qr and 'qr-search2' in qr and "placeholder=\"A supplier, QR no., fee, project" in qr)
 check('Quote records: a route opens into its suppliers\u2019 quotations; a row opens the quotation', 'function routeHtml(g, open)' in qr and 'function rowHtml(x)' in qr and 'data-qopen=' in qr and 'aria-expanded="${open}"' in qr)

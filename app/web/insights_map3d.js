@@ -221,7 +221,13 @@ function rebuild(){if(!eng)return;clear();st.theme=themeName();const T=MAPTHEME[
   const oel=lab('bmm-origin','BOILERMECH · SUBANG');eng.label(oel,[o[0],2.2,o[1]],{collide:true,prio:1e12});
   st.built=true;refresh(false);fit(false,true)}
 function fit(tilt,first){if(!orbit)return;const v=VIEWS[st.view];const my=st.view==='my';
-  const tgt=my?[-7,0,-3]:[22,0,-4];let dist=my?84:132;const aspect=(eng.w||900)/(eng.h||600);if(aspect<1.5)dist*=1.5/aspect;
+  let tgt=my?[-7,0,-3]:[22,0,-4];let dist=my?84:132;const aspect=(eng.w||900)/(eng.h||600);
+  // 1C87: the world view takes in every place with a cost and BoilerMech, so no route line runs off the screen
+  if(!my&&st.data&&st.data.list){const ps=st.data.list.filter(s=>s.v>0&&s.geo&&inView(s.geo,v)).map(s=>proj(s.geo.lon,s.geo.lat,v)).concat([proj(GEO.ORIGIN.lon,GEO.ORIGIN.lat,v)]);
+    const xs=ps.map(p=>p[0]),zs=ps.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+    if(x1-x0>60){tgt=[(x0+x1)/2,0,(z0+z1)/2];const vh=2*Math.tan(18*Math.PI/180);   // the camera sees 36° high
+      dist=Math.max(dist,Math.min(560,Math.max((x1-x0)/(vh*aspect),(z1-z0)/vh)*1.18))}}
+  else if(aspect<1.5)dist*=1.5/aspect;
   const phi=st.tilt?(my?.88:.7):.04,theta=st.tilt?-.05:0;orbit.home={target:tgt,dist,theta,phi};
   if(first&&!reduce){orbit.target=tgt.slice();orbit.dist=dist*1.6;orbit.theta=-.6;orbit.phi=.55;orbit.flyTo({target:tgt,distance:dist,theta,phi},2400)}else orbit.flyTo({target:tgt,distance:dist,theta,phi},reduce?10:1100);void v}
 function colorFor(s,max,maxD){if(st.color==='delta'){const d=s.v-s.pv;if(!st.data.len)return'#94a3b8';const k=Math.max(-1,Math.min(1,d/(maxD||1)));return k>=0?BM3D.hex(BM3D.mix('#94a3b8','#ff4a3d',k)):BM3D.hex(BM3D.mix('#94a3b8','#22d3ee',-k))}
@@ -235,8 +241,12 @@ function clusterSites(vis,v,R){const out=[];for(const s of vis.slice().sort((a,b
     for(const c of out){const dx=c.p[0]-p[0],dz=c.p[1]-p[1],d=dx*dx+dz*dz;if(d<bd){bd=d;best=c}}
     if(best){best.sites.push(s);best.v+=s.v;best.pv+=s.pv;best.n+=s.n}else out.push({key:s.key,lead:s,geo:s.geo,p,sites:[s],v:s.v,pv:s.pv,n:s.n})}
   return out}
+/* 1C87 · what a column stands for: places of one country → the biggest place, with how many places; places of several
+   countries → the two biggest countries (a world view puts Malaysia and Sumatra in one column) */
+function clusterName(c){if(c.sites.length<2)return c.geo.place;const by=new Map();for(const s of c.sites){const k=s.geo.country||'—';by.set(k,(by.get(k)||0)+s.v)}
+  const cs=[...by.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]);return cs.length===1?c.geo.place:cs.slice(0,2).join(' · ')+(cs.length>2?` +${cs.length-2}`:'')}
 function placeColumns(){if(!eng)return;const v=VIEWS[st.view],D=st.data;for(const o of colObjs){eng.remove(o.mesh);eng.remove(o.base);if(o.cap)eng.remove(o.cap)}colObjs=[];for(const L of siteLabels){L.el.remove();const i=eng.labels.indexOf(L);if(i>=0)eng.labels.splice(i,1)}siteLabels=[];
-  unitCyl=unitCyl||BM3D.geo.cyl(1,1,1,20,{flat:false});const vis=D.list.filter(s=>inView(s.geo,v)&&s.v>0);st.cr=clusterR();const cl=clusterSites(vis,v,st.cr);st.clusters=new Map(cl.map(c=>[c.key,c]));
+  unitCyl=unitCyl||BM3D.geo.cyl(1,1,1,20,{flat:false});const vis=D.list.filter(s=>inView(s.geo,v)&&s.v>0);st.cr=clusterR();const cl=clusterSites(vis,v,st.cr);st.clusters=new Map(cl.map(c=>[c.key,c]));st.siteCol=new Map();for(const c of cl)for(const x of c.sites)st.siteCol.set(x.key,c.key);
   const max=Math.max(1,...cl.map(c=>c.v));const maxD=Math.max(1,...cl.map(c=>Math.abs(c.v-c.pv)));const light=st.theme==='light';
   for(const c of cl){const col=colorFor(c,max,maxD);const h=Math.max(.8,Math.pow(c.v/max,.62)*v.colH);const r=v.colR*(c.sites.length>1?.95:.72);
     /* V1C·4: solid pillars — no glow, no white cap, no bloom; the colour alone carries the cost level */
@@ -246,19 +256,23 @@ function placeColumns(){if(!eng)return;const v=VIEWS[st.view],D=st.data;for(cons
     const cap=null;
     colObjs.push({mesh:m,base,cap,site:c,h,cur:0,col})}
   colObjs.sort((a,b)=>b.site.v-a.site.v);colObjs.slice(0,st.view==='world'?8:10).forEach(o=>{const c=o.site,more=c.sites.length-1;
-    const el=lab('bmm-pin',`<b>${esc(c.geo.place)}${more?`<em>+${more}</em>`:''}</b><span>RM ${short(c.v)}</span>`);const L=eng.label(el,()=>[o.mesh.position[0],o.mesh.position[1]+o.cur+1.2,o.mesh.position[2]],{collide:true,prio:c.v});siteLabels.push(L)});
-  buildHex(vis,Math.max(1,...vis.map(s=>s.v)));buildRoutes(vis);buildHeat(vis,Math.max(1,...vis.map(s=>s.v)));applyLayers();highlight()}
+    const el=lab('bmm-pin',`<b>${esc(clusterName(c))}${more?`<em title="${more+1} places in this column">${more+1} places</em>`:''}</b><span>RM ${short(c.v)}</span>`);const L=eng.label(el,()=>[o.mesh.position[0],o.mesh.position[1]+o.cur+1.2,o.mesh.position[2]],{collide:true,prio:c.v});siteLabels.push(L)});
+  buildHex(vis,Math.max(1,...vis.map(s=>s.v)));buildRoutes(cl);buildHeat(vis,Math.max(1,...vis.map(s=>s.v)));applyLayers();highlight()}
 function buildHex(vis,max){for(const o of hexObjs)eng.remove(o.mesh);hexObjs=[];const v=VIEWS[st.view];const size=st.view==='world'?6:2.4;const cells=new Map();
   for(const s of vis){const p=proj(s.geo.lon,s.geo.lat,v);const q=(p[0]*Math.sqrt(3)/3-p[1]/3)/size,r=(p[1]*2/3)/size;let rx=Math.round(q),rz=Math.round(r),ry=Math.round(-q-r);const dx=Math.abs(rx-q),dz=Math.abs(rz-r),dy=Math.abs(ry+q+r);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dy<=dz)rz=-rx-ry;const k=rx+','+rz;const c=cells.get(k)||{q:rx,r:rz,v:0,n:0};c.v+=s.v;c.n++;cells.set(k,c)}
   unitHex=unitHex||BM3D.geo.cyl(1,1,1,6,{flat:true});const hmax=Math.max(1,...[...cells.values()].map(c=>c.v));
   for(const c of cells.values()){const x=size*Math.sqrt(3)*(c.q+c.r/2),z=size*1.5*c.r;const col=BM3D.hex(BM3D.ramp(Math.pow(c.v/hmax,.55)));const h=Math.max(.3,Math.pow(c.v/hmax,.75)*v.colH*.8);
     const m=eng.mesh(unitHex,{type:'std',color:col,emissive:col,emissiveK:.25,rim:.7,opacity:.92});m.position=[x,st.hAt?Math.max(.3,st.hAt(x,z)-.03):.35,z];m.rotation=[0,Math.PI/6,0];m.scale=[size*.92,.01,size*.92];eng.add(m);hexObjs.push({mesh:m,h,cur:0})}}
-function buildRoutes(vis){for(const o of routeObjs)eng.remove(o);routeObjs=[];const v=VIEWS[st.view];const o=proj(GEO.ORIGIN.lon,GEO.ORIGIN.lat,v);
-  const top=vis.slice().sort((a,b)=>b.v-a.v).slice(0,st.view==='world'?24:30);
-  for(const s of top){const p=proj(s.geo.lon,s.geo.lat,v);const d=Math.hypot(p[0]-o[0],p[1]-o[1]);if(d<1.2)continue;const hgt=Math.min(st.view==='world'?40:16,1.5+d*.32);const pts=[];for(let i=0;i<=40;i++){const t=i/40;pts.push([o[0]+(p[0]-o[0])*t,.5+Math.sin(t*Math.PI)*hgt,o[1]+(p[1]-o[1])*t])}
+/* 1C87 · a route line runs from BoilerMech to the column it is about: one line per column (the places grouped into one
+   column share it), ending on the ground where the column stands — before, a line went to every place of a group, so the
+   lines ended beside the columns, several to one group */
+function buildRoutes(cl){for(const o of routeObjs)eng.remove(o);routeObjs=[];const v=VIEWS[st.view];const o=proj(GEO.ORIGIN.lon,GEO.ORIGIN.lat,v);
+  const gy=(x,z)=>st.hAt?Math.max(.3,st.hAt(x,z)-.03):.35,y0=gy(o[0],o[1]);
+  const top=cl.slice().sort((a,b)=>b.v-a.v).slice(0,st.view==='world'?24:30);
+  for(const c of top){const p=c.p;const d=Math.hypot(p[0]-o[0],p[1]-o[1]);if(d<1.2)continue;const y1=gy(p[0],p[1]);const hgt=Math.min(st.view==='world'?40:16,1.5+d*.32);const pts=[];for(let i=0;i<=48;i++){const t=i/48;pts.push([o[0]+(p[0]-o[0])*t,y0+(y1-y0)*t+Math.sin(t*Math.PI)*hgt,o[1]+(p[1]-o[1])*t])}
     // 1C75: on the light map an added glow is white on white — the routes are drawn darker and blended there
     const lt=st.theme==='light';
-    const m=eng.mesh(BM3D.geo.tube(pts,(st.view==='world'?.16:.07)*(lt?1.35:1),5),{type:'flow',color:lt?'#0f766e':'#5eead4',color2:lt?'#c2410c':'#fbbf24',blend:lt?'premul':'add',depthWrite:false,speed:st.view==='world'?14:6,dash:st.view==='world'?14:5,duty:.3,base:lt?.42:.16,edge:0,bloomK:lt?.25:.7});m.order=4;eng.add(m);routeObjs.push(m)}}
+    const m=eng.mesh(BM3D.geo.tube(pts,(st.view==='world'?.16:.07)*(lt?1.35:1),5),{opacity:1,type:'flow',color:lt?'#0f766e':'#5eead4',color2:lt?'#c2410c':'#fbbf24',blend:lt?'premul':'add',depthWrite:false,speed:st.view==='world'?14:6,dash:st.view==='world'?14:5,duty:.3,base:lt?.42:.16,edge:0,bloomK:lt?.25:.7});m.order=4;m.userData={route:c.key};eng.add(m);routeObjs.push(m)}}
 function buildHeat(vis,max){if(heatObj){eng.remove(heatObj);heatObj=null}const v=VIEWS[st.view];const b=v.bounds;const a=proj(b[0],b[3],v),c=proj(b[2],b[1],v);const W=c[0]-a[0],H=c[1]-a[1];
   const TW=st.view==='world'?1024:640,TH=Math.round(TW*H/W);const k=TW/W;
   const pts=vis.map(s=>{const p=proj(s.geo.lon,s.geo.lat,v);const f=Math.max(0,s.v)/max;return{x:(p[0]-a[0])*k,y:(p[1]-a[1])*k,v:Math.pow(f,.45),r:v.heatR*k*(1+Math.pow(f,.5)*1.4)}});
@@ -269,6 +283,9 @@ function frame(t,dt){const k=Math.min(1,dt*3.2);if(st.built&&st.data&&orbit&&!st
   for(const o of colObjs){if(Math.abs(o.h-o.cur)>.001){o.cur+=(o.h-o.cur)*k;o.mesh.scale=[o.mesh.scale[0],o.cur,o.mesh.scale[2]];o.mesh.dirty=true;if(o.cap){o.cap.position=[o.cap.position[0],.36+o.cur,o.cap.position[2]];o.cap.dirty=true}}
     const want=st.sel===o.site.key?1:st.hover===o.site.key?.7:0;o.mesh.hi=(o.mesh.hi||0)+(want-(o.mesh.hi||0))*Math.min(1,dt*8)}
   for(const o of hexObjs){if(Math.abs(o.h-o.cur)>.001){o.cur+=(o.h-o.cur)*k;o.mesh.scale=[o.mesh.scale[0],o.cur,o.mesh.scale[2]];o.mesh.dirty=true}}
+  // 1C87: the column pointed at or chosen — its route line stays bright, the other lines fade, so it is clear where it goes
+  {const f=st.hover||st.sel,fc=f?((st.siteCol&&st.siteCol.get(f))||f):'';for(const m of routeObjs){const want=!fc?1:(m.userData&&m.userData.route===fc?1:.14),cur=m.mat.opacity==null?1:m.mat.opacity;
+    if(Math.abs(want-cur)>.005){m.mat.opacity=cur+(want-cur)*Math.min(1,dt*8);m.dirty=true}}}
   if(groups.originRing){const s=1+((t*.6)%1)*2.2;groups.originRing.scale=[s,1,s];groups.originRing.mat.opacity=1-((t*.6)%1);groups.originRing.dirty=true}}
 function pickSite(e){if(!eng)return null;const h=eng.pick(e.clientX,e.clientY,o=>o.userData&&o.userData.site&&o.visible);return h?h.obj.userData.site:null}
 function hover(k){if(st.hover===k)return;st.hover=k;canvas.style.cursor=k?'pointer':''}
