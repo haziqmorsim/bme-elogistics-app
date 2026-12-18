@@ -108,11 +108,14 @@ def match(fee, supplier, invoice_ref, rows, used=None):
         rdate = iso(row.get('delivery_date'))
         near = when is not None and rdate is not None and abs((when - rdate).days) <= 3
         route = bool(fo and fd) and same_end(fo, ro) and same_end(fd, rd)
+        # the register often names the state, the invoice the town ("PERAK" / "Kamunting"): one end is enough when the
+        # haulier, the amount (to the sen) and the date (±3 days) agree
+        partial = bool(fo and same_end(fo, ro)) or bool(fd and same_end(fd, rd))
         do_hit = bool(fdos & dos(row.get('do_no')))
         ref_hit = same_ref(row.get('invoice_no'), invoice_ref)
         other_invoice = bool(compact(row.get('invoice_no'))) and not ref_hit      # the register has it under another invoice
-        if net is not None and amount == net and (ref_hit or (near and (route or do_hit))) and not other_invoice:
-            why = 'invoice %s' % row.get('invoice_no') if ref_hit else ('DO %s' % row.get('do_no') if do_hit else 'same route')
+        if net is not None and amount == net and (ref_hit or (near and (route or do_hit or partial))) and not other_invoice:
+            why = 'invoice %s' % row.get('invoice_no') if ref_hit else ('DO %s' % row.get('do_no') if do_hit else ('same route' if route else 'same start or end, amount and date'))
             return 'same', row, why
         # the same trip (route and date within a week, or its DO) with another amount: held for a person to decide
         close = when is not None and rdate is not None and abs((when - rdate).days) <= 7
@@ -143,10 +146,21 @@ def mark_scan(scan_result, rows):
     used = set()
     for doc in scan_result.get('invoices') or []:
         supplier = doc.get('supplierShort') or doc.get('supplier') or ''
+        trip = None
         for f in doc.get('fees') or []:
-            if not f.get('tripDetails'):
+            probe = f
+            if f.get('tripDetails'):
+                trip = f
+            elif f.get('tripExtra') and trip is not None:
+                # a charge under a trip (pickup point, waiting): the register keeps it as a row of its own with the same
+                # amount — from the pickup place, or to the trip's destination
+                pick = re.search(r'pick\s*-?\s*up(?:\s+point)?\s*[:(]?\s*([^()·]+?)\s*\)?(?:\s*\(trip|\s*$|·)', str(f.get('description') or ''), re.I)
+                probe = dict(f, origin=(pick.group(1) if pick else trip.get('origin')), dest=trip.get('dest'), deliveryOrderRefs='')
+            else:
                 continue
-            kind, row, why = match(f, supplier, doc.get('invoiceRef'), rows, used)
+            kind, row, why = match(probe, supplier, doc.get('invoiceRef'), rows, used)
+            if f.get('tripExtra') and kind != 'same':
+                continue
             if not kind or not row.get('row_key') or not row.get('source_sheet'):
                 continue
             used.add(row.get('row_key'))

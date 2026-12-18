@@ -181,6 +181,13 @@ check('another haulier\'s trip is not this one; "RETURN NOTE" is not a DO number
 check('nothing is held back: every invoice line is imported', not any(f.get('alreadyInHistory') or f.get('possiblyInHistory') for f in fs))
 check('a register row of several trips (RM 5,700 for three lorries) is never replaced by one RM 1,900 trip', not TH.match(dict(trip('Example Town', 'Example Site'), netRM=1900.0, serviceDate='23/10/2026'), 'EXAMPLE HAULAGE', 'EH-1',
       [{'row_key': 'm', 'source_sheet': 'A', 'supplier': 'Example Haulage', 'origin': 'EXAMPLE TOWN', 'destination': 'EXAMPLE SITE', 'delivery_date': '2026-10-23', 'invoice_rm': 5700.0, 'invoice_no': ''}])[0])
+_rows = [{'row_key': 'a', 'source_sheet': 'S', 'supplier': 'Example Haulage', 'origin': 'EXAMPLE TOWN', 'destination': 'PAHANG', 'delivery_date': '2026-11-03', 'invoice_rm': 1100.0, 'invoice_no': ''},
+         {'row_key': 'b', 'source_sheet': 'S', 'supplier': 'Example Haulage', 'origin': 'SUBANG JAYA', 'destination': 'PAHANG', 'delivery_date': '2026-11-03', 'invoice_rm': 100.0, 'invoice_no': ''}]
+_scan = {'invoices': [{'supplierShort': 'EXAMPLE HAULAGE', 'invoiceRef': 'X', 'fees': [dict(trip('Example Town', 'Example Site'), netRM=1100.0, serviceDate='05/11/2026'),
+         dict(trip('Example Town', 'Example Site'), tripDetails=False, tripExtra=True, netRM=100.0, serviceDate='05/11/2026', description='Additional charge · Pick Up point (Subang)')]}]}
+TH.mark_scan(_scan, _rows)
+check('the register names the state, the invoice the town: one end, the amount and the date (±3 days) are enough', _scan['invoices'][0]['fees'][0].get('excelRowId') == TH.excel_id(_rows[0]))
+check('a pickup charge the register keeps as a row of its own is linked to that row', _scan['invoices'][0]['fees'][1].get('excelRowId') == TH.excel_id(_rows[1]))
 check('a register row is linked once only', (lambda s: (TH.mark_scan(s, REG[:1]), [bool(f.get('excelRowId')) for f in s['invoices'][0]['fees']])[1])(
       {'invoices': [{'supplierShort': 'EXAMPLE HAULAGE', 'invoiceRef': 'X', 'fees': [dict(trip('Example Port', 'Example Site'), netRM=1750.0, serviceDate='05/11/2026'),
                                                                                      dict(trip('Example Port', 'Example Site'), netRM=1750.0, serviceDate='05/11/2026')]}]}) == [True, False])
