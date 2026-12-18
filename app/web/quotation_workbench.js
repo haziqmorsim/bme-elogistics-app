@@ -1718,6 +1718,7 @@ const secId=b.dataset.addFee||b.dataset.editSection||b.dataset.deleteSection;
  if(b.dataset.detail)return openFeeDetails(b.dataset.detail);
  if(b.dataset.removeFee){const f=findFee(b.dataset.removeFee);if(f&&confirm('Delete this fee row and all supplier prices?')){f.sec.rows=f.sec.rows.filter(r=>r.id!==f.row.id);renderSections();renderTotals();changed()}}}
 for(const [button,step] of [['#sheetMoveLeft',-1],['#sheetMoveRight',1]])$(button).addEventListener('click',()=>{
+ if(window.QXPhoneOne&&window.QXPhoneOne.on())return window.QXPhoneOne.step(step);   // 1C87: on a phone, one supplier at a time
  const scroller=$('#sectionList .sheet-scroller');if(!scroller)return;
  const supplierWidth=scroller.querySelector('th.supplier-heading')?.getBoundingClientRect().width||scroller.clientWidth;
  scroller.scrollLeft=Math.max(0,Math.min(scroller.scrollWidth-scroller.clientWidth,scroller.scrollLeft+step*supplierWidth));
@@ -4817,3 +4818,30 @@ document.addEventListener('click',e=>{const sm=e.target.closest('.history-detail
 
 // 1C60: Ctrl K / ⌘ K inside this page opens the workspace Search of the main window
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&String(e.key).toLowerCase()==='k'){try{const top=window.parent!==window&&window.parent.BMFind;if(top){e.preventDefault();e.stopPropagation();top.open()}}catch(_){}}},true);
+
+/* 1C87 · the worksheet on a phone (asked: only up-and-down scrolling, nothing that stays put while the page moves):
+   the grid fits the screen and shows one supplier at a time — "Previous supplier" / "Next supplier" step through them,
+   the bar between says which one (2 of 3 · its name); the fee column and the headings are not pinned any more. */
+(function phoneOne(){
+ const mq=window.matchMedia?matchMedia('(max-width: 640px)'):{matches:false,addEventListener(){}};let N=1;
+ const st=document.createElement('style');st.id='qxPhoneOne';(document.head||document.documentElement).append(st);
+ const heads=()=>[...document.querySelectorAll('#sectionList .quote-grid thead th.supplier-heading')];
+ function lab(n){const nav=document.querySelector('.sheet-navigation');if(!nav)return;const sp=nav.querySelector(':scope>span');if(!sp)return;
+  if(!sp.dataset.desk)sp.dataset.desk=sp.textContent;
+  if(mq.matches&&n){const h=heads()[N-1];const name=h?h.textContent.replace(/\s+/g,' ').trim():'';sp.textContent=`Supplier ${N} of ${n}${name&&!/^Supplier \d+$/i.test(name)?' · '+name:''}`;nav.classList.add('qx-one')}
+  else{sp.textContent=sp.dataset.desk;nav.classList.remove('qx-one')}
+  const l=document.getElementById('sheetMoveLeft'),r=document.getElementById('sheetMoveRight');
+  if(l)l.disabled=!!(mq.matches&&N<=1);if(r)r.disabled=!!(mq.matches&&N>=n)}
+ function apply(){const n=heads().length;
+  if(!mq.matches||!n){st.textContent='';lab(0);return}
+  N=Math.max(1,Math.min(N,n));
+  st.textContent=`#sectionList .quote-grid :is(th,td)[class*="qx-s"]:not(.qx-s${N}){display:none!important}
+#sectionList .quote-grid tfoot tr>td:not(:nth-child(1)):not(:nth-child(2)):not(:nth-child(${N+2})){display:none!important}
+#sectionList .quote-grid colgroup col:nth-child(n+7){display:none!important}`;
+  lab(n)}
+ window.QXPhoneOne={on:()=>mq.matches&&heads().length>0,step(d){N+=d;apply();const g=document.querySelector('#sectionList .quote-grid');if(g&&g.getBoundingClientRect().top<0)g.scrollIntoView({block:'start'})},apply};
+ try{mq.addEventListener('change',apply)}catch(_){try{mq.addListener(apply)}catch(__){}}
+ try{const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);try{apply()}catch(_){}return o}}catch(_){}
+ new MutationObserver(()=>{if(mq.matches)apply()}).observe(document.getElementById('sectionList')||document.body,{childList:true});
+ apply();
+})();

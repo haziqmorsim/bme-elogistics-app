@@ -6,11 +6,7 @@ const view=()=>document.body.dataset.bmView||'journey';
 function paint(){const n='';   // 1C54: no module numbers (the big numeral and the chip number were decoration only)
   const h=document.querySelector('.workspace-heading');if(h&&h.dataset.bmNum!==n)h.dataset.bmNum=n;
   const pg=document.querySelector('header.topbar .bm-x-page');if(pg&&pg.dataset.num!==n)pg.dataset.num=n}
-const SPOT='aside#filterPanel.filters,section.featurepanel,.invoice-workbench,.land-dashboard,.analytics-hero,.ai-hero,.sw-hero,.iw-intro,.taxonomy-panel,.bm-insight-box,.workspace>section.main';
-let raf=0,last=null;
-document.addEventListener('pointermove',e=>{last=e;if(raf)return;raf=requestAnimationFrame(()=>{raf=0;const ev=last;if(!ev||!ev.target||!ev.target.closest)return;
-  const el=ev.target.closest(SPOT);if(!el)return;const r=el.getBoundingClientRect();
-  el.style.setProperty('--mx',Math.round(ev.clientX-r.left)+'px');el.style.setProperty('--my',Math.round(ev.clientY-r.top)+'px')})},{passive:true});
+// 1C87: no light follows the mouse over the panels any more (asked: it made the screen swim)
 // Opening another module from the side rail starts at its top. (Browser scroll anchoring otherwise keeps
 // the previous module's scroll offset and lands mid-page, e.g. below the Journey 3D hero.)
 document.addEventListener('click',e=>{const tab=e.target.closest&&e.target.closest('#bmSideMenu .viewtab[data-view]');if(!tab)return;const before=view();

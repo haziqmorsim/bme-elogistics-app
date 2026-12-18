@@ -501,7 +501,7 @@ html[data-theme="light"] .ai-compare-note{color:#46758f;}
 @media(max-width:900px){#insightsView .bm-insight-controls{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:560px){#insightsView .bm-insight-controls{grid-template-columns:minmax(0,1fr)!important}#insightsView .chart-row{grid-template-columns:100px minmax(50px,1fr) 70px!important;gap:6px!important}#insightsView #bmStageTotals,#insightsView #bmMonthTotals{grid-template-columns:minmax(0,1fr)!important}}
 </style>
-<link rel="stylesheet" href="legacy_ui_bundle.css?v=1C17"><style>.viewtabs>.bm-quote-tab{order:unset!important;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap;background:#194f5a!important;color:#d6fff7!important;border-color:#347d7d!important}.viewtabs>.bm-quote-tab:hover{background:#237574!important}</style><link rel="preload" as="script" href="bm3d.js?v=1C82"><link rel="preload" as="script" href="bm3d_world.js?v=1C50"><link rel="preload" as="script" href="bm3d_cine.js?v=1C75"><link rel="preload" as="script" href="bm3d_diorama.js?v=1C82"><script src="bm_brand.js?v=1C87"></script></head><body class="bm-boot-pending">
+<link rel="stylesheet" href="legacy_ui_bundle.css?v=1C17"><style>.viewtabs>.bm-quote-tab{order:unset!important;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap;background:#194f5a!important;color:#d6fff7!important;border-color:#347d7d!important}.viewtabs>.bm-quote-tab:hover{background:#237574!important}</style><link rel="preload" as="script" href="bm3d.js?v=1C82"><link rel="preload" as="script" href="bm3d_world.js?v=1C50"><link rel="preload" as="script" href="bm3d_cine.js?v=1C75"><link rel="preload" as="script" href="bm3d_diorama.js?v=1C82"><script src="bm_brand.js?v=1C87"></script><script src="bm_phone_fit.js?v=1C87"></script><link rel="stylesheet" href="bm_phone_fit.css?v=1C87"></head><body class="bm-boot-pending">
 <div id="bmStartupOverlay" role="status" aria-live="polite"><div class="bm-boot-panel"><div class="bm-boot-dot" aria-hidden="true"></div><div class="bm-boot-title">BoilerMech Logistics</div><div class="bm-boot-status" id="bmBootStatus">Loading your workspace…</div><button id="bmBootRetry" type="button" hidden onclick="location.reload()">Retry loading</button></div></div><link rel="stylesheet" href="bm_intro.css?v=1C80"><script src="bm_intro.js?v=1C81"></script>
 <header class="topbar"><div class="logo"><div class="mark"><img class="boiler-logo" alt="BoilerMech Energy" src="/boilermech_energy_logo.png"></div><div class="brand"><strong>BOILERMECH <span style="color:#6dd7bd">/</span> LOGISTICS</strong><small>Operational intelligence hub</small></div></div><div class="topright"><button type="button" class="theme-toggle" id="bmThemeToggle" aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">☾</span><span class="theme-toggle-label">Dark mode</span></button><button class="btn dark" id="exportBtn">↓ Export filtered CSV</button></div></header>
 <main class="wrap"><section class="heading"><div><div class="eyebrow">BOILERMECH / LOGISTICS INTELLIGENCE</div><h1>Every stage.<br>One intelligent journey.</h1><p>Your logistics, from origin to destination. Explore shipment routes, compare service records, manage fees, and ask AI for internal insights or live market evidence.</p><div class="hero-actions"><button class="hero-action" id="exploreWorkspace">Explore workspace →</button><span class="hero-note">ROUTES / FEES / AI RESEARCH</span></div></div><svg class="hero-art" viewBox="0 0 620 300" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -2299,7 +2299,7 @@ html[data-theme="light"] #insightsView .bm-month-stat,html[data-theme="light"] #
 #timelineShell .fee-card.jx-card{--rx:0deg;--ry:0deg;--mx:50%;--my:0%;transform:perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateZ(0);transform-style:preserve-3d;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease,border-color .2s;box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 10px 22px -16px rgba(3,12,32,.8),0 2px 4px -2px rgba(3,12,32,.4)!important;will-change:transform}
 #timelineShell .fee-card.jx-card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(420px circle at var(--mx) var(--my),rgba(255,255,255,.10),transparent 45%)}
 #timelineShell .fee-card.jx-card:hover{transform:perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-4px) translateZ(14px);box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 26px 40px -22px rgba(3,12,32,.85),0 0 0 1px color-mix(in srgb,var(--accent,#2dd4bf) 45%,transparent)!important}
-#timelineShell .fee-card.jx-card:hover::after{opacity:1}
+#timelineShell .fee-card.jx-card:hover::after{opacity:0}
 #timelineShell .fee-card.jx-card .jx-price{box-shadow:inset 0 2px 6px rgba(3,12,32,.25);transform:translateZ(18px)}
 #timelineShell .group-title{border-radius:12px!important;box-shadow:0 8px 18px -14px rgba(3,12,32,.7),inset 0 1px 0 rgba(255,255,255,.08)}
 .metrics .metric{transform:perspective(800px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s;box-shadow:0 18px 34px -24px rgba(3,12,32,.8)}
@@ -2316,23 +2316,7 @@ html[data-theme="light"] #timelineShell .fee-card.jx-card .jx-price{box-shadow:i
 html[data-theme="light"] .metrics .metric{box-shadow:0 18px 30px -24px rgba(16,52,74,.5)}
 @media (prefers-reduced-motion:reduce){#timelineShell .fee-card.jx-card,.metrics .metric,.hero-art{transform:none!important;transition:none!important}}
 </style>
-<script id="bm-v132d-tilt">(()=>{'use strict';
-if(!window.matchMedia||!matchMedia('(hover:hover) and (pointer:fine)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-let raf=0,last=null;
-const SEL='#timelineShell .fee-card.jx-card,.metrics .metric';
-function reset(el){el.style.removeProperty('--rx');el.style.removeProperty('--ry')}
-document.addEventListener('pointermove',e=>{const t=e.target&&e.target.closest?e.target.closest(SEL):null;
- if(last&&last!==t){reset(last);last=null}
- if(!t)return;last=t;if(raf)return;
- raf=requestAnimationFrame(()=>{raf=0;const r=t.getBoundingClientRect();if(!r.width)return;const px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
-  const k=t.classList.contains('metric')?6:5;
-  t.style.setProperty('--ry',((px-.5)*k).toFixed(2)+'deg');t.style.setProperty('--rx',((.5-py)*k).toFixed(2)+'deg');
-  t.style.setProperty('--mx',(px*100).toFixed(1)+'%');t.style.setProperty('--my',(py*100).toFixed(1)+'%');});
-},{passive:true});
-document.addEventListener('pointerleave',()=>{if(last){reset(last);last=null}},true);
-const hero=document.querySelector('.hero-art');
-if(hero){const box=hero.parentElement||hero;box.addEventListener('pointermove',e=>{const r=box.getBoundingClientRect();if(!r.width)return;hero.style.setProperty('--hy',(((e.clientX-r.left)/r.width-.5)*8).toFixed(2)+'deg');hero.style.setProperty('--hx',((.5-(e.clientY-r.top)/r.height)*6).toFixed(2)+'deg')},{passive:true});box.addEventListener('pointerleave',()=>{hero.style.removeProperty('--hx');hero.style.removeProperty('--hy')})}
-})();</script>
+<script id="bm-v132d-tilt">/* 1C87: nothing follows the mouse any more (asked: the tilting cards, the light under the pointer and the moving hero made the screen swim) */</script>
 <script id="bm-v132-journey">(()=>{'use strict';
 if(typeof feeCard==='function'&&typeof esc==='function'){
  const money=n=>'RM '+Number(n).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});

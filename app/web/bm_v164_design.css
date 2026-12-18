@@ -18,7 +18,7 @@ html[data-bm-skin]{
   --q-grad:linear-gradient(100deg,#2dd4bf 0%,#38bdf8 52%,#818cf8 100%);
   --q-display:"Inter Display","Segoe UI Variable Display","Inter","Segoe UI",system-ui,sans-serif;
   --q-mono:"Cascadia Mono","JetBrains Mono","Cascadia Code",Consolas,ui-monospace,monospace;
-  --a-spot:rgba(56,189,248,.075);--a-title:linear-gradient(180deg,#ffffff 20%,#b8cde0 120%);
+  --a-spot:transparent;--a-title:linear-gradient(180deg,#ffffff 20%,#b8cde0 120%);
   --a-panel:linear-gradient(180deg,rgba(35,49,74,.82),rgba(34,53,84,.82));
   --a-tray:linear-gradient(180deg,rgba(37,57,90,.55),rgba(32,50,80,.5));
 }
@@ -32,7 +32,7 @@ html[data-bm-skin][data-theme="light"]{
   --x-shadow:0 1px 0 #fff inset,0 20px 40px -30px rgba(15,45,75,.38),0 2px 6px -3px rgba(15,45,75,.12);
   --q-cyan:#0284c7;--q-teal:#0d9488;--q-edge:rgba(15,45,75,.12);--q-edge-2:rgba(2,132,199,.35);--q-glass:rgba(255,255,255,.8);
   --q-grad:linear-gradient(100deg,#0d9488 0%,#0284c7 52%,#4f46e5 100%);
-  --a-spot:rgba(2,132,199,.06);--a-title:linear-gradient(180deg,#0b1d2e 30%,#2c4a63 130%);
+  --a-spot:transparent;--a-title:linear-gradient(180deg,#0b1d2e 30%,#2c4a63 130%);
   --a-panel:linear-gradient(180deg,rgba(255,255,255,.94),rgba(250,252,255,.9));
   --a-tray:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.4));
 }

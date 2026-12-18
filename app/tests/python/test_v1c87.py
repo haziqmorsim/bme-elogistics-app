@@ -304,6 +304,39 @@ _pwa = (W / 'bm_pwa.js').read_text(encoding='utf-8')
 check('the app copy looks for an update on every page open, when the page comes back and every 30 minutes',
       'reg.update()' in _pwa and "visibilitychange" in _pwa and 'setInterval(check,30*60000)' in _pwa)
 
+# ── 9 · nothing follows the mouse (asked: the light under the pointer, tilting cards and the moving hero made the screen swim) ──
+_d164 = (W / 'bm_v164_design.js').read_text(encoding='utf-8')
+_idx = (W / 'index.html').read_text(encoding='utf-8')
+check('no light follows the mouse over the panels', 'pointermove' not in _d164 and "setProperty('--mx'" not in _d164
+      and all('--a-spot:rgba' not in (W / f).read_text(encoding='utf-8') for f in ('bm_v164_design.css', 'bm_v1c_design.css')))
+_tilt = _idx[_idx.index('<script id="bm-v132d-tilt">'):]
+_tilt = _tilt[:_tilt.index('</script>')]
+check('no tilting cards or moving hero', 'pointermove' not in _tilt and "setProperty('--rx'" not in _idx and '#timelineShell .fee-card.jx-card:hover::after{opacity:0}' in _idx)
+
+# ── 10 · on a phone: only up and down, nothing pinned, nothing out of its box (asked) ──
+_pf, _pfc = (W / 'bm_phone_fit.js').read_text(encoding='utf-8'), (W / 'bm_phone_fit.css').read_text(encoding='utf-8')
+for _f in ('index.html', 'quotation_workbench.html', 'invoice_verification.html', 'quotation_packing_list.html', 'supplier_form.html', 'admin.html', 'profile.html'):
+    _h = (W / _f).read_text(encoding='utf-8')
+    check('phone layer on ' + _f, 'bm_phone_fit.js?v=' in _h and 'bm_phone_fit.css?v=' in _h and _h.index('bm_phone_fit.css') < _h.lower().index('</head>'))
+check('a table wider than the phone becomes cards with each column name (headers with colspans put together)',
+      'function names(t)' in _pf and "t.classList.add('bm-stack')" in _pf and "setAttribute('data-bm-label', l)" in _pf and "matchMedia('(max-width: 640px)')" in _pf
+      and 'content:attr(data-bm-label)' in _pfc and 'table.bm-stack:not(#a):not(#b)>thead' in _pfc)
+check('nothing pinned in a stacked table; rows of steps / tabs wrap; the Journey stages one under the other',
+      'position:static!important' in _pfc and '.workflow-steps:not(#a){grid-template-columns:repeat(2,minmax(0,1fr))!important' in _pfc
+      and '#lanes.timeline-grid{grid-template-columns:minmax(0,1fr)!important' in _pfc and '.bmf-rail:not(#a){display:none!important}' in _pfc)
+_qw, _j80 = (W / 'quotation_workbench.js').read_text(encoding='utf-8'), (W / 'jobs_1c80.css').read_text(encoding='utf-8')
+check('the job worksheet on a phone: one supplier at a time, Previous / Next supplier step through them',
+      '(function phoneOne(){' in _qw and 'window.QXPhoneOne' in _qw and 'if(window.QXPhoneOne&&window.QXPhoneOne.on())return window.QXPhoneOne.step(step);' in _qw
+      and ':not(.qx-s${N}){display:none!important}' in _qw and "tbody td.rate::before{content:'Cost / UOM'}" in _j80)
+_qc = (W / 'quote_records.css').read_text(encoding='utf-8')
+check('the compare list: a fee kind name wraps inside its cell', 'th.qr-cx-k{white-space:normal!important;overflow-wrap:anywhere' in _qc)
+check('job grid: the small buttons under an amount wrap inside the cell', 'td.amount .qi-in{white-space:normal;max-width:100%;overflow-wrap:anywhere' in (W / 'jobs_1c69.css').read_text(encoding='utf-8'))
+
+check('nothing stays put while the page scrolls, on a computer too: every pinning style answered by a later rule (cells plain, others move with the page)',
+      'function unpin()' in _pf and "/sticky/.test(r.style.position || '')" in _pf and ':is(${s}):is(th,td,tr,thead,tbody,tfoot){position:static!important}' in _pf
+      and "st.id = 'bmUnpin'" in _pf and 'document.head.appendChild(st)' in _pf)
+check('the job sheet no longer says its fee column stays put', 'Fee descriptions stay visible' not in (W / 'quotation_workbench.html').read_text(encoding='utf-8'))
+
 if __name__ == '__main__':
     print('test_v1c87: %d passed, %d failed' % (P, F))
     sys.exit(1 if F else 0)

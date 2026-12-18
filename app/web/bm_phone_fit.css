@@ -1,0 +1,51 @@
+/* BoilerMech 1C87 · phone screens fit the screen: only up-and-down scrolling, nothing pinned (see bm_phone_fit.js).
+   The ":not(#a)" parts only make these rules stronger than the pages' own table styles. */
+@media (max-width:640px){
+  /* a wide table → one card per row, each cell with its column name above it */
+  html body .bm-stack-wrap:not(#a):not(#b){overflow:visible!important;max-width:100%!important}
+  html body table.bm-stack:not(#a):not(#b),html body table.bm-stack:not(#a):not(#b)>tbody,html body table.bm-stack:not(#a):not(#b)>tfoot{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;table-layout:auto!important}
+  html body table.bm-stack:not(#a):not(#b)>thead,html body table.bm-stack:not(#a):not(#b)>colgroup{display:none!important}
+  html body table.bm-stack:not(#a):not(#b) tr{display:block!important;width:auto!important;min-width:0!important;height:auto!important;padding:8px 10px!important;border:0!important;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent)!important;position:static!important}
+  html body table.bm-stack:not(#a):not(#b) tr>:is(td,th){display:block!important;width:auto!important;min-width:0!important;max-width:100%!important;height:auto!important;padding:3px 0!important;border:0!important;position:static!important;left:auto!important;right:auto!important;top:auto!important;text-align:left!important;white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere;text-overflow:clip!important;box-shadow:none!important}
+  html body table.bm-stack:not(#a):not(#b) tr>:is(td,th)[data-bm-label]:not([data-bm-label=""])::before{content:attr(data-bm-label);display:block;margin-bottom:1px;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;opacity:.6;font-family:inherit}
+  html body table.bm-stack:not(#a):not(#b) tr>:is(td,th):empty{display:none!important}
+  html body table.bm-stack:not(#a):not(#b) :is(input,select,textarea){max-width:100%!important;box-sizing:border-box}
+  html body table.bm-stack:not(#a):not(#b) tr>:is(td,th) *{max-width:100%;white-space:normal}
+
+  /* rows of buttons, steps and tabs wrap instead of scrolling sideways */
+  html body #quoteEditor .workflow-steps:not(#a){grid-template-columns:repeat(2,minmax(0,1fr))!important;overflow:visible!important}
+  html body #quoteEditor .workflow-steps:not(#a) button{white-space:normal!important;min-width:0!important}
+  html body .supplier-totals:not(#a){grid-template-columns:1fr!important;overflow:visible!important}
+  html body .supplier-totals:not(#a)>*{min-width:0!important}
+  html body .wo-seg:not(#a){grid-template-columns:repeat(2,minmax(0,1fr))!important;overflow:visible!important}
+  html body .dl-seg:not(#a){display:flex!important;flex-wrap:wrap!important;overflow:visible!important}
+  html body .dl-seg:not(#a) button{flex:1 1 40%!important}
+  html body #masterListView .ml-menu:not(#a){flex-wrap:wrap!important;overflow:visible!important}
+  html body .ja-stats:not(#a),html body .ja-scroll:not(#a),html body .qd-tablewrap:not(#a){overflow:visible!important}
+  /* headings that stay at the top of a table while it scrolls: not on a phone */
+  html body :is(.ja-table,.vx-table,.mg-table,#tableResults table) :is(th,td):not(#a):not(#b){position:static!important}
+}
+/* Journey on a phone: the stages one under the other (no sideways lanes); the stage strip under the 3D view is left out
+   (the same stages are on the 3D view and in the stage buttons below it) */
+@media (max-width:640px){
+  html body #timelineShell:not(#a) .timeline-scroll{overflow-x:visible!important;overflow-y:visible!important}
+  html body #timelineShell:not(#a) #lanes.timeline-grid{grid-template-columns:minmax(0,1fr)!important;min-width:0!important;width:100%!important}
+  html body #timelineShell:not(#a) #lanes.timeline-grid>.lane{height:auto!important;max-height:72vh;min-width:0!important}
+  html body #timelineShell:not(#a) .timeline-caption>span{display:none!important}
+  html body .bmf-rail:not(#a){display:none!important}
+}
+@media (max-width:640px){
+  html body #timelineShell:not(#a) #lanes.timeline-grid>.lane{display:flex!important;flex-direction:column!important}
+  html body #timelineShell:not(#a) #lanes.timeline-grid>.lane>*{flex:none!important}
+  html body #timelineShell:not(#a) #lanes.timeline-grid>.lane>.lane-body{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important}
+}
+@media (max-width:640px){html body #timelineShell:not(#a) #lanes.timeline-grid>.lane>.lane-body>*{flex-shrink:0!important}}
+@media (max-width:640px){
+  html body #quoteEditor .supplier-totals:not(#a):not(#b){display:grid!important;grid-template-columns:minmax(0,1fr)!important;overflow:visible!important;width:auto!important}
+  html body #quoteEditor .supplier-totals:not(#a):not(#b)>*{min-width:0!important;width:auto!important;max-width:100%!important}
+}
+@media (max-width:640px){
+  html body .bmm-rt-act:not(#a){flex-wrap:wrap!important;max-width:100%}
+  html body .bmm-unitbar:not(#a),html body .bmm-unitseg:not(#a){flex-wrap:wrap!important;max-width:100%;overflow:visible!important}
+  html body .bmf-label:not(#a){max-width:44vw}
+}
