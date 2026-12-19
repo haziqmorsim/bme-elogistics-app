@@ -437,8 +437,8 @@ check('the office dialog asks the driver\'s phone and offers 30 / 60 / 90 days',
 check('the copied link always asks name and phone (also signed in); only …?preview=1 previews', "preview=staff() and (parse_qs(urlsplit(self.path).query).get('preview') or [''])[0]=='1'" in srv_
       and "const PV=/[?&]preview=1\\b/.test(location.search)" in dv_ and "+'preview=1'" in dj_)
 check('dark mode: filled buttons are deep (Work Orders indigo, Requests blue, Deliveries / driver teal) with white text',
-      'linear-gradient(135deg,#4f46e5,#6d3fd6)' in read('web/workorders.css') and 'linear-gradient(135deg,#2459d6,#0b74b0)' in read('web/trip_requests.css')
-      and 'linear-gradient(135deg,#0b7a67,#0a6679)' in read('web/deliveries.css') and 'linear-gradient(135deg,#0b7a67,#0a6679);color:#fff' in read('web/driver.css'))
+      'linear-gradient(135deg,#4f46e5,#6d3fd6)' in read('web/workorders.css') and 'linear-gradient(135deg,#2459d6,#3468d9)' in read('web/trip_requests.css')
+      and 'linear-gradient(135deg,#3166d7,#2958bb)' in read('web/deliveries.css') and 'linear-gradient(135deg,#3166d7,#2958bb);color:#fff' in read('web/driver.css'))
 check('proof: PNG / JPG / HEIC / PDF accepted on both pages; other photo kinds become a JPG on the phone', "accept=\"image/*,application/pdf,.pdf,.png" in dv_
       and 'const must=!/^image\\/(jpeg|png|webp)$/.test(file.type)' in dv_ and "new File([file],file.name||'file.pdf',{type:'application/pdf'})" in dj_)
 check('preview banner names the driver and the phone', "This link is for ${esc(D.driver||'the driver')}" in dv_)

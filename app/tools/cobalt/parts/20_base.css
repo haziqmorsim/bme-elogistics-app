@@ -1,0 +1,41 @@
+
+/* ── canvas and type ─────────────────────────────────────────────────────────── */
+{P},{P} body{background:var(--c-canvas)!important;color:var(--c-ink)}
+{P} body{font-family:var(--c-sans)!important;font-size-adjust:.53;font-feature-settings:"liga" 1,"kern" 1;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+/* no washes, no dot grid, no noise behind the pages */
+{P} body::before,{P} body::after{background:none!important;background-image:none!important;-webkit-mask-image:none!important;mask-image:none!important;opacity:0!important}
+/* one family everywhere (code stays code) */
+{P} body :where(*):not(pre,code,kbd,samp,.bm-code,svg *,canvas){font-family:var(--c-sans)!important}
+{P} body :is(pre,code,samp){font-family:var(--c-code)!important}
+/* labels in sentence case, untracked: the words as written, not shouted */
+{P} body *:not(input,textarea,select,option,[class*="plate"],[class*="Plate"]){text-transform:none!important;letter-spacing:normal!important}
+/* figures line up in columns */
+{P} body :is(td,th,.num,[class*="num"],[class*="money"],[class*="total"],[class*="amount"],[class*="Total"],b,strong){font-variant-numeric:tabular-nums}
+/* gradient text becomes ink (every heading that had a gradient fill; a highlighted word is the heading's own colour) */
+{P} body :is(.workspace-heading h2,.headline em,#bmIntro .bmi-final h2,#bmIntro .bmi-final h2 em,#bmIntro .bmi-stat.wait b,.bmp-stat.hero b,#drawer .drawer-head h2,
+ #supplierWorkflowView .sw-draft-total b,:is(.analytics-hero,.ml-hero,.ai-hero,.sw-hero,.iw-intro) h2,.vx-hero h2,:is(#quoteLibrary .page-head,#quoteEditor .editor-head) h1,
+ .console-hero h1,main.shell>header.hero h1,.bm-mhead-t h1,.dl-top h1,.lq-top h1,.pk-app h1,.pk-app h1 em,.tr-app h1 em,.tr-hero h1 em,.tr-hero h2 em,section.heading h1,section.heading h1 *){
+ color:var(--c-ink)!important;-webkit-text-fill-color:var(--c-ink)!important;background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;font-style:normal!important;text-shadow:none!important}
+{P} ::selection{background:color-mix(in srgb,var(--c-cobalt) 22%,transparent)}
+{P} :focus-visible{outline:2px solid var(--c-cobalt)!important;outline-offset:2px}
+{P} *{scrollbar-color:var(--c-line3) transparent}
+{P} ::-webkit-scrollbar{width:10px;height:10px}
+{P} ::-webkit-scrollbar-thumb{background:var(--c-line2);border-radius:10px;border:2px solid transparent;background-clip:padding-box}
+{P} ::-webkit-scrollbar-thumb:hover{background:var(--c-line3);background-clip:padding-box;border:2px solid transparent}
+{P} ::-webkit-scrollbar-track{background:transparent}
+{P} a{color:var(--c-cobalt)}
+
+/* ── form controls ───────────────────────────────────────────────────────────── */
+{P} body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea){
+ border-color:var(--c-line2)!important;border-radius:var(--c-r2)!important;color:var(--c-ink)!important;background-color:var(--c-plate)!important;box-shadow:none!important}
+{P} body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea):hover{border-color:var(--c-line3)!important}
+{P} body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea):focus{border-color:var(--c-cobalt)!important;box-shadow:var(--c-focus)!important;outline:none!important}
+{P} body :is(input,textarea)::placeholder{color:var(--c-ink4)!important;opacity:1}
+{P} body :is(input[type=checkbox],input[type=radio]){accent-color:var(--c-cobaltFill)}
+{P} body input[type=range]{accent-color:var(--c-cobaltFill)}
+{P} body :is(input,select,textarea):disabled{background-color:var(--c-plate2)!important;color:var(--c-ink4)!important}
+
+/* ── tables ──────────────────────────────────────────────────────────────────── */
+{P} body table th{color:var(--c-ink3);font-weight:600;font-size:12.5px}
+{P} body :is(kbd,.kb,.bmf-k){font-family:var(--c-sans)!important;font-size:11.5px!important;font-weight:600!important;color:var(--c-ink3)!important;background:var(--c-plate2)!important;
+ border:1px solid var(--c-line2)!important;border-bottom-width:2px!important;border-radius:5px!important;padding:1px 6px!important;box-shadow:none!important}

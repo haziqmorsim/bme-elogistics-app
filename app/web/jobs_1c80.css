@@ -1,11 +1,11 @@
 /* 1C80 · Jobs — a calmer list and a shorter head on the job page. Loaded last in quotation_workbench.html. */
 
 /* the list: one quiet "Open" a row (a column of bright buttons shouted louder than the jobs themselves) */
-html:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{background:color-mix(in srgb,#14b8a6 11%,transparent)!important;background-image:none!important;color:#0f766e!important;
- border:1px solid color-mix(in srgb,#14b8a6 46%,transparent)!important;box-shadow:none!important;font-weight:700!important;min-width:64px}
-html:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary:hover{background:color-mix(in srgb,#14b8a6 20%,transparent)!important}
-html[data-theme="dark"]:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary,html:not([data-theme="light"]):not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{color:#5eead4!important}
-html[data-theme="light"]:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{color:#0f766e!important}
+html:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{background:color-mix(in srgb,#78a4f9 11%,transparent)!important;background-image:none!important;color:#3264ce!important;
+ border:1px solid color-mix(in srgb,#78a4f9 46%,transparent)!important;box-shadow:none!important;font-weight:700!important;min-width:64px}
+html:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary:hover{background:color-mix(in srgb,#78a4f9 20%,transparent)!important}
+html[data-theme="dark"]:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary,html:not([data-theme="light"]):not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{color:#c1d6fb!important}
+html[data-theme="light"]:not(#j80):not(#j81) body #quoteLibrary .quotation-row-actions button.primary{color:#3264ce!important}
 
 /* the job page: its head in one band — who and what on the left, the actions on the right; the filler sentence is gone */
 @media (min-width:980px){
@@ -22,7 +22,7 @@ html:not(#j80):not(#j81) body #quoteEditor .editor-head .quotation-back-link{mar
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller{overflow:visible!important;max-height:none!important}
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid,html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid>thead,html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid>tbody,html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid>tfoot{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important}
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid>colgroup{display:none!important}
-  html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid tr{display:grid!important;grid-template-columns:1.3fr .75fr .9fr 1.35fr;gap:4px 6px;padding:8px 6px;border-bottom:1px solid var(--line,#41697d);align-items:end}
+  html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid tr{display:grid!important;grid-template-columns:1.3fr .75fr .9fr 1.35fr;gap:4px 6px;padding:8px 6px;border-bottom:1px solid var(--line,#4162a6);align-items:end}
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid tr>:is(th,td):not(.zz1):not(.zz2):not(.zz3):not(.zz4),html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid .sheet-section-title:not(.zz1):not(.zz2):not(.zz3):not(.zz4){position:relative!important;left:auto!important;top:auto!important;min-width:0!important;width:auto!important;max-width:100%!important;border:0!important;box-shadow:none!important;padding:0!important;overflow-wrap:anywhere;white-space:normal!important}
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid :is(td.row-num,th.sticky-num,td.sticky-num,th.first){display:none!important}
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid tbody tr>td.fee-cell,html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid thead th.supplier-heading,html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid tr.sheet-section-row>td{grid-column:1/-1}

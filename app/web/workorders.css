@@ -1,13 +1,13 @@
 /* BoilerMech 1C39 — Work Orders. Same design language as Request · Trips (tonal surfaces, hairline borders, one accent,
    colour only for state). Everything is scoped to .wo-app. */
 .wo-app{--bg:#f5f6f8;--panel:#fff;--panel2:#f4f6f9;--panel3:#eceff4;--ink:#0b1320;--ink2:#213450;--muted:#4f6484;--faint:#8191ae;
- --line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.14);--accent:#0b9e86;--accent2:#08705f;--accentSoft:rgba(11,158,134,.09);--glow:rgba(11,158,134,.20);--onAccent:#fff;
+ --line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.14);--accent:#588aef;--accent2:#2a5cc9;--accentSoft:rgba(88,138,239,.09);--glow:rgba(88,138,239,.20);--onAccent:#fff;
  --indigo:#4c6fff;--warn:#a86a12;--warnSoft:rgba(183,121,31,.12);--bad:#c93434;--badSoft:rgba(210,60,60,.08);--good:#10935a;--goodSoft:rgba(16,147,90,.10);
  --shadow:0 1px 0 rgba(11,19,32,.03),0 1px 2px rgba(11,19,32,.04),0 8px 28px -12px rgba(11,19,32,.12);--hl:inset 0 1px 0 rgba(255,255,255,.7);
  --sans:Inter,'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,Arial,sans-serif;
  color-scheme:light;display:flex;flex-direction:column;gap:16px;min-width:0;color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;text-align:left;-webkit-font-smoothing:antialiased}
 html[data-theme="dark"] .wo-app{--bg:#1b2437;--panel:#232e43;--panel2:#29354d;--panel3:#2f3d57;--ink:#eef2f6;--ink2:#c9d1db;--muted:#9aa7bd;--faint:#6b7a94;
- --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#2ee6c5;--accent2:#8ff5e2;--accentSoft:rgba(46,230,197,.10);--glow:rgba(46,230,197,.28);--onAccent:#03231d;
+ --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#b7cefa;--accent2:#d5e3fe;--accentSoft:rgba(183,206,250,.10);--glow:rgba(183,206,250,.28);--onAccent:#161f2f;
  --indigo:#6b8cff;--warn:#f5b84b;--warnSoft:rgba(245,184,75,.12);--bad:#ff6b6b;--badSoft:rgba(255,107,107,.11);--good:#3ddc97;--goodSoft:rgba(61,220,151,.11);
  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 20px 50px -30px rgba(3,12,32,.9);--hl:inset 0 1px 0 rgba(255,255,255,.045);color-scheme:dark}
 .wo-app *{box-sizing:border-box}
@@ -170,8 +170,8 @@ html body #workOrderView:not(#w1):not(#w2) .wo-sst input{width:100px!important;h
 /* overlays */
 .wo-overlay{position:fixed;inset:0;z-index:2147482000;background:rgba(3,12,32,.55);backdrop-filter:blur(3px);display:grid;place-items:center;padding:18px;font-family:Inter,'Segoe UI',system-ui,sans-serif}
 .wo-sheet{width:min(760px,96vw);max-height:92vh;display:flex;flex-direction:column;border-radius:18px;background:#fff;color:#0b1320;box-shadow:0 30px 80px rgba(3,12,32,.45);overflow:hidden;
- --panel:#fff;--panel2:#f4f6f9;--line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.16);--ink:#0b1320;--ink2:#213450;--muted:#4f6484;--accent:#0b9e86;--accent2:#08705f;--accentSoft:rgba(11,158,134,.12);--onAccent:#fff;--glow:rgba(11,158,134,.2);--bad:#c93434;--badSoft:rgba(210,60,60,.08)}
-html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c263a;--panel2:#29354d;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--ink:#eef2f6;--ink2:#c9d1db;--muted:#9aa7bd;--accent:#2ee6c5;--accent2:#8ff5e2;--accentSoft:rgba(46,230,197,.12);--onAccent:#03231d}
+ --panel:#fff;--panel2:#f4f6f9;--line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.16);--ink:#0b1320;--ink2:#213450;--muted:#4f6484;--accent:#588aef;--accent2:#2a5cc9;--accentSoft:rgba(88,138,239,.12);--onAccent:#fff;--glow:rgba(88,138,239,.2);--bad:#c93434;--badSoft:rgba(210,60,60,.08)}
+html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c263a;--panel2:#29354d;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--ink:#eef2f6;--ink2:#c9d1db;--muted:#9aa7bd;--accent:#b7cefa;--accent2:#d5e3fe;--accentSoft:rgba(183,206,250,.12);--onAccent:#161f2f}
 .wo-sheet-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
 .wo-sheet-head h3{font-size:16px;font-weight:700;margin:0;flex:1}
 .wo-sheet-body{padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:12px}
@@ -179,11 +179,11 @@ html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c26
 .wo-x{width:34px;height:34px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
 .wo-overlay .wo-btn{--panel:inherit}
 .wo-print-sheet{width:min(1240px,98vw);height:94vh;display:flex;flex-direction:column;border-radius:18px;background:#fff;color:#0b1320;overflow:hidden;box-shadow:0 30px 80px rgba(3,12,32,.45);
- --panel:#fff;--line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.16);--ink:#0b1320;--accent:#0b9e86;--accent2:#08705f;--accentSoft:rgba(11,158,134,.12);--onAccent:#fff;--glow:rgba(11,158,134,.2)}
+ --panel:#fff;--line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.16);--ink:#0b1320;--accent:#588aef;--accent2:#2a5cc9;--accentSoft:rgba(88,138,239,.12);--onAccent:#fff;--glow:rgba(88,138,239,.2)}
 .wo-print-pages{flex:1;background:#d9dee6}
 .wo-print-pages iframe{width:100%;height:100%;border:0;display:block}
 .wo-toast{position:fixed;right:22px;bottom:22px;z-index:2147482500;max-width:440px;padding:12px 16px;border-radius:12px;background:#0b1320;color:#eef2f6;font-size:13px;box-shadow:0 14px 34px rgba(3,12,32,.35);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s}
-.wo-toast.on{opacity:1;transform:none;pointer-events:auto}.wo-toast.good{background:#08705f}.wo-toast.bad{background:#a12a2a}
+.wo-toast.on{opacity:1;transform:none;pointer-events:auto}.wo-toast.good{background:#2a5cc9}.wo-toast.bad{background:#a12a2a}
 .wo-toast svg{vertical-align:-3px;margin-right:4px}
 @media (max-width:1180px){.wo-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:980px){.wo-body{grid-template-columns:1fr}.wo-list{position:static}.wo-body.detail-open .wo-list{display:none}.wo-back{display:grid}
@@ -197,7 +197,7 @@ html[data-theme="dark"] .wo-sheet{background:#232e43;color:#eef2f6;--panel:#1c26
 .wo-qlist{display:flex;flex-direction:column;gap:8px;max-height:min(56vh,520px);overflow:auto;padding:2px}
 .wo-qlist>*{flex-shrink:0}
 .wo-qrow{display:flex;flex-direction:column;gap:3px;text-align:left;width:100%;padding:11px 14px;border-radius:13px;border:1px solid var(--line2,rgba(11,19,32,.14));background:var(--panel,#fff);color:inherit;font:inherit;cursor:pointer}
-.wo-qrow:hover,.wo-qrow:focus-visible{border-color:var(--accent,#0b9e86);box-shadow:0 0 0 3px var(--accentSoft,rgba(11,158,134,.09));outline:0}
+.wo-qrow:hover,.wo-qrow:focus-visible{border-color:var(--accent,#588aef);box-shadow:0 0 0 3px var(--accentSoft,rgba(88,138,239,.09));outline:0}
 .wo-qrow-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wo-qrow-top b{font-size:14.5px}
 .wo-qrow>span{font-size:13px;color:var(--ink2,#213450)}.wo-qrow small{font-size:12px;color:var(--muted,#4f6484)}
 .wo-sheet .wo-skel{height:58px;border-radius:12px;background:linear-gradient(90deg,rgba(130,150,180,.12),rgba(130,150,180,.22),rgba(130,150,180,.12));background-size:200% 100%;animation:woSk 1.2s linear infinite}
@@ -345,8 +345,8 @@ html[data-theme="dark"] .wo-app{--goodInk:#3ddc97;--indigoInk:#9db3ff;--warnInk:
 }
 
 /* ───────── 1C63 · colour: Work Orders is indigo / violet, a colour for each number and each part of the form ───────── */
-.wo-app{--c-indigo:#5b5bf0;--c-violet:#8b5cf6;--c-teal:#0b9e86;--c-amber:#d98a0b;--c-sky:#0ea5e9;--c-rose:#e0456b;--c-green:#10935a}
-html[data-theme="dark"] .wo-app{--c-indigo:#8f8dff;--c-violet:#b794ff;--c-teal:#2ee6c5;--c-amber:#f5b84b;--c-sky:#5ccbf5;--c-rose:#ff7d9c;--c-green:#3ddc97}
+.wo-app{--c-indigo:#5b5bf0;--c-violet:#8b5cf6;--c-teal:#588aef;--c-amber:#d98a0b;--c-sky:#6c9af5;--c-rose:#e0456b;--c-green:#10935a}
+html[data-theme="dark"] .wo-app{--c-indigo:#8f8dff;--c-violet:#b794ff;--c-teal:#b7cefa;--c-amber:#f5b84b;--c-sky:#a4bff2;--c-rose:#ff7d9c;--c-green:#3ddc97}
 .wo-hero{border:1px solid color-mix(in srgb,var(--c-indigo) 24%,var(--line))!important;
  background:radial-gradient(120% 150% at 0% 0%,color-mix(in srgb,var(--c-indigo) 17%,transparent),transparent 55%),radial-gradient(100% 160% at 100% 0%,color-mix(in srgb,var(--c-violet) 15%,transparent),transparent 60%),radial-gradient(80% 120% at 60% 100%,color-mix(in srgb,var(--c-sky) 10%,transparent),transparent 65%),var(--panel)!important}
 .wo-hero h1 em{background:linear-gradient(90deg,var(--c-indigo),var(--c-violet));-webkit-background-clip:text;background-clip:text;color:transparent}

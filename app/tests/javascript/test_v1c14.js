@@ -17,7 +17,7 @@ ok(w.day===true&&w.glide===true&&Array.isArray(w.cuts)&&w.cuts.length===0,'one p
 ok(w.chapters.length===6&&w.chapters.every((c,i)=>Math.abs(c.t-i/6)<1e-9),'six chapters, evenly spread');
 ok(['update','camera','overview','shot'].every(k=>typeof w[k]==='function'),'same interface as the film');
 ok(eng.sky===null&&eng.cam.fov<=26,'a map from above: no sky, a long lens');
-const T=eng.theme;ok(T.cine&&T.cine.letter===0&&T.cine.rays===0&&T.cine.tilt>0,'no letterbox, no light shafts, a tilt-shift miniature look');
+const T=eng.theme;ok(T.cine&&T.cine.letter===0&&T.cine.rays===0&&T.cine.tilt===0,'no letterbox, no light shafts, sharp everywhere (1C88: the tilt-shift blur is gone)');
 ok(T.ao>0&&T.shadow&&T.shadow.strength<=.8&&T.grade.exposure>1,'daylight: contact shading, shadows that read (1C80: deeper than before), bright exposure');
 let verts=0;for(const m of meshes)if(m.geo&&m.geo.pos)verts+=m.geo.pos.length/3;
 ok(verts>150000&&verts<900000,'a rich map within a sensible budget ('+verts+' vertices)');
@@ -56,7 +56,7 @@ w.update(1);w.update(30);ok(true,'the map animates (traffic, ships, cranes) with
 
 // ── the intro uses it: bright mode, place pins, the glide, no letterbox
 {const js=read('bm_intro.js'),css=read('bm_intro.css'),dio=read('bm3d_diorama.js');
- ok(/B\.cine&&B\.cine\.diorama\?B\.cine\.diorama\(eng,\{theme:'day'\}\)/.test(js)&&/B\.cine\?B\.cine\.logistics/.test(js),'the intro plays the bright map, the dusk film stays the fallback');
+ ok(/B\.cine&&B\.cine\.diorama\?B\.cine\.diorama\(eng,\{theme:document\.documentElement\.dataset\.theme==='dark'\?'dusk':'day'\}\)/.test(js)&&/B\.cine\?B\.cine\.logistics/.test(js),'the intro plays the map (1C88: in daylight, or at dusk in the dark theme), the old dusk film stays the fallback');
  ok(/classList\.toggle\('day',!!s\.world\.day\)/.test(js)&&/if\(DAY\(\)\)el\.classList\.add\('day'\)/.test(js),'the words switch to the daylight style');
  ok(/if\(!s\.world\.day\)eng\.theme\.cine=Object\.assign\(\{ca:\.55,flare:\.38\},eng\.theme\.cine,\{letter:\.068,shots:true\}\)/.test(js),'the letterbox stays with the dusk film only');
  ok(/!s\.world\.glide&&jump>300/.test(js),'between chapters the camera glides over the map');

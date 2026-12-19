@@ -32,6 +32,17 @@ W.themes={
     sea:{deep:'#063f78',shallow:'#1789bf',sky:'#cfe8ff'},light:[-.45,.78,.42],lightC:'#fff7ea',lightK:1.7,rim:.18,rimC:'#cfeaff',spec:.6,bloom:.3,emisBoost:1.0,
     pbr:true,metal:.26,rough:.55,detail:.6,panel:1.1,grade:{exposure:1.17,contrast:1.15,sat:1.08,lift:[.01,.012,.018],gain:[1,1.01,1.03]},vignette:.1,grain:.01,
     ground:'#d9e4ee',grid:'#b9cbdc',grid2:'#93b3cf',platform:'#c9d6e4',platform2:'#dbe5ef',label:'light',day:true},
+  /* 1C88: the Journey as an engineering model — matte clay plinths on a calm water table, lit softly, nothing glowing.
+     model = the light app theme (steel morning), modelNight = the dark one (blueprint night). calm: no sparks, beacons or
+     glows; clay: every model part mixed toward one material, so the scene reads as one object */
+  model:{bg:'#eef1f5',fog:'#eef1f5',fogSun:'#ffffff',hor:'#f3f5f8',fogNear:340,fogFar:1250,sky:'#d3dbe7',gnd:'#97a3b7',
+    sea:{deep:'#8eaad6',shallow:'#bfd2ef',sky:'#eef4fc'},light:[-.52,.8,.36],lightC:'#ffffff',lightK:.78,rim:.06,rimC:'#ffffff',spec:.32,bloom:0,emisBoost:.75,
+    pbr:true,metal:.1,rough:.64,detail:.1,panel:1.2,grade:{exposure:.96,contrast:1.04,sat:1,knee:true,lift:[0,0,0],gain:[1,1,1]},vignette:.03,grain:0,
+    ground:'#e3e8ef',grid:'#cfd6e0',grid2:'#b9c3d1',platform:'#d5dce6',platform2:'#f7f8fa',label:'light',day:true,calm:true,clay:{tint:'#f4f2ee',k:.5},accent:'#1d4fb8',quoted:'#9aa6bb'},
+  modelNight:{bg:'#0a1222',fog:'#0b1426',fogSun:'#1b2a48',hor:'#15223b',fogNear:220,fogFar:900,sky:'#34486f',gnd:'#0d1526',
+    sea:{deep:'#070f1d',shallow:'#12213a',sky:'#2c4068'},light:[-.45,.8,.4],lightC:'#dfe8ff',lightK:1.15,rim:.18,rimC:'#7aa2ff',spec:.42,bloom:0,emisBoost:1.1,
+    pbr:true,metal:.16,rough:.58,detail:.1,panel:1.2,grade:{exposure:1.08,contrast:1.05,sat:.95,knee:true,lift:[0,0,0],gain:[1,1,1]},vignette:.1,grain:0,
+    ground:'#0e182b',grid:'#1b2943',grid2:'#26375a',platform:'#1c2943',platform2:'#2c3b5a',label:'dark',calm:true,clay:{tint:'#a3b1cb',k:.5},accent:'#7aa2ff',quoted:'#55658a'},
   light:{bg:'#e9f0f6',fog:'#e9f0f6',fogNear:90,fogFar:300,sky:'#ffffff',gnd:'#8fa1b3',light:[-.5,.85,.35],lightC:'#ffffff',lightK:.92,rim:.32,rimC:'#0ea5c6',spec:.18,bloom:.42,emisBoost:1.05,
     ground:'#dfe8f0',grid:'#b5c7d6',grid2:'#7fa6c2',platform:'#c8d5e1',platform2:'#dbe5ee',label:'light'}
 };
@@ -288,9 +299,9 @@ function smokeSprites(p,n,o){o=o||{};const list=[];for(let i=0;i<n;i++)list.push
 W.smokeSprites=smokeSprites;
 
 /* Build one station: platform + model + live parts. Returns a controller. */
-W.station=function(eng,type,o){o=o||{};const theme=o.theme||W.themes.dark;W.seed(o.seed||7);const grp=eng.group();const accent=o.color||'#22d3ee';
-  const plat=eng.mesh(platformGeo(theme),{type:'std',color:'#ffffff',rim:.25});plat.pickable=true;grp.add(plat);
-  const rim=eng.mesh(platformRimGeo(),{type:'std',color:accent,emissive:accent,emissiveK:.9,rim:0});grp.add(rim);
+W.station=function(eng,type,o){o=o||{};const theme=o.theme||W.themes.dark;W.seed(o.seed||7);const grp=eng.group();const accent=o.color||'#22d3ee';const calm=!!theme.calm;
+  const plat=eng.mesh(platformGeo(theme),{type:'std',color:'#ffffff',rim:calm?.05:.25,noClay:calm});plat.pickable=true;grp.add(plat);
+  const rim=eng.mesh(platformRimGeo(),{type:'std',color:accent,emissive:accent,emissiveK:calm?.22:.9,rim:0,noClay:true});grp.add(rim);
   const lift=eng.group();lift.position=[0,.72,0];grp.add(lift);
   const def=(M[type]||M.generic)(o);const parts={grp,plat,rim,lift,anims:[],accent};
   if(def.geo){const mm=eng.mesh(def.geo,{type:'std',color:'#ffffff'});lift.add(mm);parts.model=mm}
@@ -298,22 +309,24 @@ W.station=function(eng,type,o){o=o||{};const theme=o.theme||W.themes.dark;W.seed
   const sprites=[];
   for(const f of def.fx||[]){if(f.t==='smoke')sprites.push(...smokeSprites(f.p,14,{color:theme.label==='light'?'#cfd8e0':'#9fb2c4',alpha:theme.label==='light'?.6:.42}));
     else if(f.t==='steam')sprites.push(...smokeSprites(f.p,16,{color:'#e6edf3',alpha:.5,size:.4,grow:1.8,wind:.18}));
+    else if(calm)continue;   // 1C88: the calm model has no sparks, glows or beacons
     else if(f.t==='weld'){const g=eng.mesh(G.sprites([{pos:f.p,size:.7,color:'#ffb347'}]),{type:'sprite',blend:'add',depthWrite:false,soft:2.6,core:.4,bloomK:1.2,opacity:.8});lift.add(g);parts.anims.push(t=>{const k=Math.sin(t*37)*Math.sin(t*23.7)+Math.sin(t*5.1);g.mat.opacity=k>.35?.95:k>-.2?.35:.05})}
     else if(f.t==='glow'||f.t==='beacon'){const g=eng.mesh(G.sprites([{pos:f.p,size:f.s||.6,color:f.c||accent}]),{type:'sprite',blend:'add',depthWrite:false,soft:2.4,core:.35,bloomK:.7,opacity:.8});lift.add(g);if(f.t==='beacon')parts.anims.push(t=>{g.mat.opacity=.35+.65*Math.max(0,Math.sin(t*3.2))})}}
   if(sprites.length){const s=eng.mesh(G.sprites(sprites),{type:'sprite',blend:'alpha',depthWrite:false,soft:1.6,grav:[0,.05,0]});lift.add(s);s.order=5}
   // moving parts
-  if(def.water){const water=eng.mesh(G.disc(5.35,18,60,6),{type:'water',deep:theme.label==='light'?'#2a6f8f':'#04263a',shallow:theme.label==='light'?'#4aa3c4':'#0b5675',skyC:theme.label==='light'?'#bfe3f2':'#2f7fa3',amp:.12});water.position=[0,.745,0];grp.add(water);
+  const SEA=calm&&theme.sea?{deep:theme.sea.deep,shallow:theme.sea.shallow,skyC:theme.sea.sky}:{deep:theme.label==='light'?'#2a6f8f':'#04263a',shallow:theme.label==='light'?'#4aa3c4':'#0b5675',skyC:theme.label==='light'?'#bfe3f2':'#2f7fa3'};
+  if(def.water){const water=eng.mesh(G.disc(5.35,18,60,6),{type:'water',deep:SEA.deep,shallow:SEA.shallow,skyC:SEA.skyC,amp:calm?.05:.12,glitter:0});water.position=[0,.745,0];grp.add(water);
     const ship=eng.mesh(shipGeo({len:6.6,beam:1.8}),{type:'std'});ship.position=[0,.42,0];grp.add(ship);parts.ship=ship;
-    const wake=eng.mesh(G.sprites(Array.from({length:22},(_,i)=>({pos:[-3.6,.15,(i%2?.5:-.5)],vel:[-.9,0,(i%2?1:-1)*.25],size:.22,grow:1.4,seed:i/22,life:3.2,color:'#cfeefc',alpha:.5}))),{type:'sprite',blend:'add',depthWrite:false,soft:1.4,bloomK:.4});ship.add(wake);
+    const wake=eng.mesh(G.sprites(Array.from({length:22},(_,i)=>({pos:[-3.6,.15,(i%2?.5:-.5)],vel:[-.9,0,(i%2?1:-1)*.25],size:.22,grow:1.4,seed:i/22,life:3.2,color:'#cfeefc',alpha:.5}))),{type:'sprite',blend:calm?'alpha':'add',depthWrite:false,soft:1.4,bloomK:.4,opacity:calm?.3:1});ship.add(wake);
     let sk=1;parts.anims.push((t,dt)=>{sk+=((parts.inspect?0:1)-sk)*Math.min(1,(dt||.016)*1.5);const a=t*.32;ship.position=[Math.sin(a)*1.0*sk,.42+Math.sin(t*1.6)*.045,Math.cos(a*.7)*.5*sk];ship.rotation=[Math.sin(t*1.3)*.025,Math.sin(a)*.18*sk,Math.sin(t*1.1)*.03];ship.dirty=true});
     {const B=new BM3D.Builder();B.cyl(.9,.5,{x:-3.9,y:.55,z:-2.6,c:'#57534e',seg:9,rt:.6});B.cyl(.26,2.4,{x:-3.9,y:1.0,z:-2.6,c:'#f8fafc',seg:10,rt:.2});for(const y of[1.5,2.3])B.cyl(.25,.22,{x:-3.9,y,z:-2.6,c:'#dc2626',seg:10});B.cyl(.24,.3,{x:-3.9,y:3.35,z:-2.6,c:PAL.glass,seg:10,e:1.2});
      for(const [x,z,c] of[[3.6,-2.2,'#dc2626'],[3.9,2.4,'#16a34a'],[-3.2,2.9,'#dc2626']]){B.cyl(.12,.35,{x,y:.6,z,c,seg:8,rt:.06});B.box(.06,.08,.06,{x,y:.95,z,c:'#fde047',e:1.4})}
      const deco=eng.mesh(B.build(),{type:'std'});grp.add(deco);
-     const beam=eng.mesh(G.sprites([{pos:[-3.9,3.5,-2.6],size:1.4,color:'#fff4c2'}]),{type:'sprite',blend:'add',depthWrite:false,soft:2.6,core:.3,bloomK:1.3,opacity:.8});grp.add(beam);parts.anims.push(t=>{beam.mat.opacity=.35+.6*Math.max(0,Math.sin(t*2.2))});
+     const beam=eng.mesh(G.sprites([{pos:[-3.9,3.5,-2.6],size:1.4,color:'#fff4c2'}]),{type:'sprite',blend:'add',depthWrite:false,soft:2.6,core:.3,bloomK:1.3,opacity:.8});grp.add(beam);beam.visible=!calm;parts.anims.push(t=>{beam.mat.opacity=.35+.6*Math.max(0,Math.sin(t*2.2))});
      const tug=eng.mesh(tugGeo(),{type:'std'});tug.position=[0,.78,0];grp.add(tug);parts.anims.push(t=>{const a=-t*.22+1.5;tug.position=[Math.cos(a)*4.2,.78+Math.sin(t*2)*.03,Math.sin(a)*3.1];tug.rotation=[0,-a-PI/2,0];tug.dirty=true})}}
   if(def.moving==='truck'){const tr=eng.mesh(truckGeo(def.cargo,o.cabColor),{type:'std'});tr.scale=[.72,.72,.72];lift.add(tr);parts.truck=tr;
     {const B=new BM3D.Builder();carInto(B,5.3,0,{c:'#f8fafc',bar:true,s:1.25});B.box(.06,.5,1.9,{x:-3.66,y:.35,c:'#facc15',e:.35});B.box(.07,.12,1.7,{x:-3.67,y:.55,c:'#111827'});const esc=eng.mesh(B.build(),{type:'std'});tr.add(esc);
-     const bea=eng.mesh(G.sprites([{pos:[5.2,1.02,0],size:.9,color:'#fbbf24'}]),{type:'sprite',blend:'add',depthWrite:false,soft:2.4,core:.35,bloomK:1,opacity:.9});tr.add(bea);parts.anims.push(t=>{bea.mat.opacity=Math.sin(t*9)>0?.95:.1})}
+     const bea=eng.mesh(G.sprites([{pos:[5.2,1.02,0],size:.9,color:'#fbbf24'}]),{type:'sprite',blend:'add',depthWrite:false,soft:2.4,core:.35,bloomK:1,opacity:.9});tr.add(bea);bea.visible=!calm;parts.anims.push(t=>{bea.mat.opacity=Math.sin(t*9)>0?.95:.1})}
     const dust=eng.mesh(G.sprites(Array.from({length:12},(_,i)=>({pos:[-2.7,.1,0],vel:[-.6,.25,(Math.random()-.5)*.5],size:.25,grow:1.2,seed:i/12,life:1.6,color:'#a89a86',alpha:.35}))),{type:'sprite',blend:'alpha',depthWrite:false,soft:1.5});tr.add(dust);
     let tx=-6;parts.anims.push((t,dt)=>{if(parts.inspect){tx+=(-.9-tx)*Math.min(1,(dt||.016)*2.2);}else{tx+=(dt||.016)*1.3;if(tx>6)tx=-6}tr.position=[tx,.06,0];tr.dirty=true;tr.visible=Math.abs(tx)<5.4||parts.inspect;})}
   if(def.moving==='forklift'){const B=new BM3D.Builder();B.box(.9,.5,.6,{y:.15,c:PAL.amber});B.box(.4,.45,.55,{x:-.2,y:.65,c:PAL.glassD,e:.3});B.box(.06,1.1,.5,{x:.5,y:.1,c:'#374151'});B.box(.5,.06,.4,{x:.75,y:.3,c:'#374151'});B.box(.6,.45,.6,{x:.8,y:.36,c:PAL.wood});
@@ -321,7 +334,7 @@ W.station=function(eng,type,o){o=o||{};const theme=o.theme||W.themes.dark;W.seed
   if(def.moving==='sts'){// a container hoisted between the quay and the ship alongside
     const box=eng.mesh((()=>{const B=new BM3D.Builder();container(B,0,0,0,.95,PAL.containers[3]);B.box(.04,4,.04,{x:0,y:.5,c:'#9ca3af'});return B.build()})(),{type:'std'});lift.add(box);
     const wg=G.disc(5.5,22,72,6);const wp=wg.pos;for(let i=2;i<wp.length;i+=3)if(wp[i]<2.25)wp[i]=2.25;// clip: water only in front of the quay
-    const water=eng.mesh(wg,{type:'water',deep:theme.label==='light'?'#2a6f8f':'#04263a',shallow:theme.label==='light'?'#4aa3c4':'#0b5675',skyC:theme.label==='light'?'#bfe3f2':'#2f7fa3',amp:.05});water.position=[0,.735,0];grp.add(water);
+    const water=eng.mesh(wg,{type:'water',deep:SEA.deep,shallow:SEA.shallow,skyC:SEA.skyC,amp:.05,glitter:0});water.position=[0,.735,0];grp.add(water);
     const ship=eng.mesh(shipGeo({len:6.3,beam:1.75}),{type:'std'});grp.add(ship);parts.ship=ship;
     parts.anims.push(t=>{const c=(t*.16)%1;const ph=c<.5?c*2:2-c*2;const k=def.import?1-ph:ph;const z=-.6+k*4.55;const up=Math.sin(ph*PI)*2.4;box.position=[2.4,.06+up,z];box.dirty=true;
       ship.position=[.1,.5+Math.sin(t*1.4)*.035,3.62];ship.rotation=[0,0,Math.sin(t*1.2)*.012];ship.dirty=true})}

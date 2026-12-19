@@ -1,0 +1,107 @@
+
+/* ── 60 · modules: one primary button, flat heads, no decorative colour bars ─────────────────────────── */
+
+/* the primary action: cobalt, flat, the same everywhere (light: #1D4FB8, dark: #2F62D9; white label) */
+{PP} body :is(button.primary,.btn.primary,.btn-primary,.iw-primary,.land-primary,.land-btn.primary,.mg-primary,.mg-add,.sw-btn.primary,.sw-primary,
+ .pk-btn.pk-primary,.pk-primary,.lq-btn.lq-primary,.lq-primary,.lzs-primary,.wo-btn.primary,.dl-btn.dl-primary,.dl-primary,.tr-btn.primary,.qr-btn.primary,
+ .flow-primary,.dv-btn.primary,.vx-btn.vx-btn-primary,#taxAddStageBtn,#taxAddServiceBtn):not(.ghost):not(.link):not(.danger):not(.bm-danger):not(:disabled):not([aria-disabled="true"]){
+ background:var(--c-cobaltFill)!important;background-image:none!important;border-color:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important;
+ -webkit-text-fill-color:var(--c-onCobalt)!important;box-shadow:none!important;text-shadow:none!important;filter:none!important}
+{PP} body :is(button.primary,.btn.primary,.btn-primary,.iw-primary,.land-primary,.land-btn.primary,.mg-primary,.mg-add,.sw-btn.primary,.sw-primary,
+ .pk-btn.pk-primary,.pk-primary,.lq-btn.lq-primary,.lq-primary,.lzs-primary,.wo-btn.primary,.dl-btn.dl-primary,.dl-primary,.tr-btn.primary,.qr-btn.primary,
+ .flow-primary,.dv-btn.primary,.vx-btn.vx-btn-primary,#taxAddStageBtn,#taxAddServiceBtn):not(.ghost):not(.link):not(.danger):not(.bm-danger):not(:disabled):not([aria-disabled="true"]):hover{
+ background:var(--c-fillHover)!important;border-color:var(--c-fillHover)!important}
+{PP} body :is(button.primary,.btn.primary,.btn-primary,.iw-primary,.land-primary,.land-btn.primary,.mg-primary,.mg-add,.sw-btn.primary,.sw-primary,
+ .pk-btn.pk-primary,.pk-primary,.lq-btn.lq-primary,.lq-primary,.lzs-primary,.wo-btn.primary,.dl-btn.dl-primary,.dl-primary,.tr-btn.primary,.qr-btn.primary,
+ .flow-primary,.dv-btn.primary,.vx-btn.vx-btn-primary,#taxAddStageBtn,#taxAddServiceBtn):not(.ghost):not(.link):not(.danger):not(.bm-danger):is(:disabled,[aria-disabled="true"]){
+ background:var(--c-plate3)!important;background-image:none!important;box-shadow:none!important;border-color:var(--c-line)!important;color:var(--c-ink4)!important;-webkit-text-fill-color:var(--c-ink4)!important;opacity:1!important}
+
+/* the Excel library's "Open / Download" link read blue on blue: a plain secondary button */
+{PP} body .land-library-item a.land-btn:not(.primary){background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line2)!important;
+ color:var(--c-cobalt)!important;-webkit-text-fill-color:var(--c-cobalt)!important}
+{PP} body .land-library-item a.land-btn:not(.primary):hover{background:var(--c-plate2)!important}
+
+/* page heads that wore a tinted wash: one plain plate */
+{P} body :is(#pkHero,.pk-top2,.wo-hero,.wo-hero70,.dl-top,.lq-top,.iw-intro,.sw-hero,.land-import-intro){background:var(--c-plate)!important;background-image:none!important}
+{P} body :is(.wo-hero,.wo-hero70){border-color:var(--c-line)!important;box-shadow:var(--c-sh1)!important}
+{P} body :is(.dl-stat,.dl-stat.good,.dl-stat.warn){background-image:none!important;background-color:var(--c-plate)!important}
+{P} body :is(.wo-row-head,.dl-row.dl-row-head,.wo-imp-row.head,.wo-items.grid>.wo-ihead){background:var(--c-plate2)!important;background-image:none!important}
+{P} body .lane>.lane-head{background:var(--c-plate2)!important;background-image:none!important}
+{P} body .wo-hero h1 em{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;color:var(--c-ink)!important;
+ -webkit-text-fill-color:var(--c-ink)!important;font-style:normal!important}
+
+/* decorative colour bars: off (status bars that carry meaning stay) */
+{P} body :is(#pkRibbon>div,#taxonomyPanel,.dl-panel.dl-listpanel)::before{content:none!important;display:none!important}
+{P} body #taxCatalog>details.taxonomy-stage{border-top-color:var(--c-line)!important;border-top-width:1px!important}
+{P} body.bm-v130 :is(.vx-kpi,.vx-flow-card .vx-node)::before{content:none!important;display:none!important}
+
+/* work orders: their indigo / violet / teal / sky set is the one cobalt; blocks lose their rainbow */
+{P} body :is(.wo-app,.wo-sheet,.wo-overlay,.wo-imp-ov){--c-indigo:var(--c-cobalt);--c-violet:var(--c-cobalt);--c-teal:var(--c-cobalt);--c-sky:var(--c-cobalt)}
+{P} body .wo-block{background:var(--c-plate2)!important;background-image:none!important}
+
+/* the job list: each status its own colour, in both themes (light used to paint every chip the same blue) */
+{PP} body #quoteLibrary .quotation-status{background:var(--c-plate3)!important;border-color:var(--c-line2)!important;color:var(--c-ink2)!important}
+{PP} body #quoteLibrary .quotation-status:is(.status-manager-review,.status-coo-review,.status-upon-review){background:var(--c-warnSoft)!important;
+ border-color:color-mix(in srgb,var(--c-warn) 38%,transparent)!important;color:var(--c-warn)!important}
+{PP} body #quoteLibrary .quotation-status:is(.status-finalized,.status-approved,.status-coo-reviewed){background:var(--c-goodSoft)!important;
+ border-color:color-mix(in srgb,var(--c-good) 38%,transparent)!important;color:var(--c-good)!important}
+{PP} body #quoteLibrary .quotation-status.status-rejected{background:var(--c-badSoft)!important;border-color:color-mix(in srgb,var(--c-bad) 38%,transparent)!important;color:var(--c-bad)!important}
+{PP} body #quoteLibrary .quotation-status.status-wo{background:var(--c-cobaltSoft)!important;border-color:var(--c-cobaltLine)!important;color:var(--c-cobalt)!important;font-family:var(--c-sans)!important}
+{PP} body #quoteLibrary .quotation-status.status-wo[data-wo-chip].wo-signed{background:var(--c-goodSoft)!important;border-color:color-mix(in srgb,var(--c-good) 38%,transparent)!important;color:var(--c-good)!important}
+
+/* the AI check page: a plain top bar, a segmented tab strip, quiet secondary buttons */
+{P} body.bm-v130 .vx-top{background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh1)!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+{P} body.bm-v130 .vx-hero{background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line)!important}
+{P} body.bm-v130 nav.vx-tabs{background:var(--c-plate3)!important;border:1px solid var(--c-line)!important;box-shadow:none!important}
+{P} body.bm-v130 nav.vx-tabs>button{background:transparent!important;background-image:none!important;border:1px solid transparent!important;color:var(--c-ink3)!important;box-shadow:none!important}
+{P} body.bm-v130 nav.vx-tabs>button:hover{color:var(--c-ink)!important}
+{P} body.bm-v130 nav.vx-tabs>button.active{background:var(--c-plate)!important;border-color:var(--c-line2)!important;color:var(--c-ink)!important;box-shadow:var(--c-sh1)!important}
+{P} body.bm-v130 :is(.vx-btn:not(.vx-btn-primary),button.ghost,.vx-top-actions>button){background:var(--c-plate)!important;background-image:none!important;
+ border:1px solid var(--c-line2)!important;color:var(--c-ink)!important;-webkit-text-fill-color:var(--c-ink)!important;box-shadow:none!important}
+{P} body.bm-v130 :is(.vx-btn:not(.vx-btn-primary),button.ghost,.vx-top-actions>button):hover{background:var(--c-plate2)!important}
+{P} body.bm-v130 .vx-role{background:var(--c-plate3)!important;border-color:var(--c-line)!important;color:var(--c-ink2)!important}
+
+/* Manage fees: the numbered kickers repeat the headings under them */
+{P} body #manageView .mg-kicker{display:none!important}
+
+/* the job sheet: supplier columns wear the same colours as the supplier charts under them (blue, orange, green, amber) */
+{P}{--qs1:#257de0;--qs2:#f47230;--qs3:#00b894;--qs4:#f2a600}
+{D}{--qs1:#338ced;--qs2:#e76624;--qs3:#00a888;--qs4:#d28e05}
+{P} body .qa-lfl .qx-s1 .qa-dot{color:var(--qs1)!important}{P} body .qa-lfl .qx-s2 .qa-dot{color:var(--qs2)!important}
+{P} body .qa-lfl .qx-s3 .qa-dot{color:var(--qs3)!important}{P} body .qa-lfl .qx-s4 .qa-dot{color:var(--qs4)!important}
+
+/* the job sheet's worksheet: plates and hairlines, not a blue block; the section rows lose their rainbow */
+{PP} body #quoteEditor .quote-grid thead th:not(.supplier-heading){background:var(--c-plate3)!important;background-image:none!important;color:var(--c-ink3)!important}
+{PP} body #quoteEditor .quote-grid tbody tr:not(.sheet-section-row):not(.sheet-subtotal-row)>td{background-color:var(--c-plate)!important}
+{PP} body #quoteEditor .quote-grid tbody tr.sheet-section-row>td{background:var(--c-plate2)!important;background-image:none!important;color:var(--c-ink)!important}
+{PP} body #quoteEditor .quote-grid tbody tr.sheet-subtotal-row>td{background-color:var(--c-plate2)!important;color:var(--c-ink2)!important}
+{PP} body #quoteEditor .quote-grid tfoot td{background-color:var(--c-plate)!important}
+{PP} body #quoteEditor .worksheet-toolbar{background:var(--c-plate2)!important;background-image:none!important;border-color:var(--c-line)!important}
+{PP} body #finalStatus.final-status{background:var(--c-plate2)!important;background-image:none!important;border-color:var(--c-line)!important;color:var(--c-ink2)!important}
+{PP} body #quoteEditor #worksheetCommands.worksheet-command-bar{background:var(--c-plate2)!important;background-image:none!important;border-color:var(--c-line)!important}
+
+/* the AI check page, scan and price history: flat plates, one primary, a segmented switch, a plain toast */
+{P} body.bm-v130 :is(aside.card,main.card){background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh1)!important}
+{P} body.bm-v130 .bm-empty-guide{background:var(--c-plate2)!important;background-image:none!important;border-color:var(--c-line2)!important}
+{P} body.bm-v130 ol.bm-empty-steps>li{background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line)!important;box-shadow:none!important}
+{P} body.bm-v130 ol.bm-empty-steps>li>:first-child:not(div){background:var(--c-cobaltSoft)!important;color:var(--c-cobalt)!important;border-color:var(--c-cobaltLine)!important}
+{P} body.bm-v130 label.vx-drop{background:var(--c-plate2)!important;background-image:none!important;border-color:var(--c-line2)!important}
+{P} body.bm-v130 label.vx-drop:is(:hover,.over){border-color:var(--c-cobalt)!important;background:var(--c-cobaltSoft)!important}
+{P} body.bm-v130 :is(div.notes,div#overall.pill){background:var(--c-plate3)!important;background-image:none!important;border-color:var(--c-line)!important;color:var(--c-ink2)!important}
+{PP} body.bm-v130 button#scan:not(:disabled){background:var(--c-cobaltFill)!important;background-image:none!important;border-color:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important;box-shadow:none!important}
+{PP} body.bm-v130 button#scan:not(:disabled):hover{background:var(--c-fillHover)!important}
+{P} body.bm-v130 .vx-mode{background:var(--c-plate3)!important;border-color:var(--c-line)!important}
+{P} body.bm-v130 .vx-mode button{background:transparent!important;border-color:transparent!important;color:var(--c-ink3)!important;box-shadow:none!important}
+{P} body.bm-v130 .vx-mode button.on{background:var(--c-plate)!important;border-color:var(--c-line2)!important;color:var(--c-ink)!important;box-shadow:var(--c-sh1)!important}
+{P} body.bm-v130 #message.status.vx-toast-on{background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line2)!important;color:var(--c-ink)!important;box-shadow:var(--c-sh2)!important}
+{P} body.bm-v130 #message.status.error.vx-toast-on{border-left:3px solid var(--c-bad)!important}
+/* the AI check overview: the ranked lists are rows, not filled buttons */
+{P} body.bm-v130 button.vx-barrow{background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;color:var(--c-ink)!important}
+{P} body.bm-v130 button.vx-barrow:is(:hover,.on,.sel,[aria-pressed="true"]){background:var(--c-plate2)!important;border-color:var(--c-line)!important}
+
+/* dark tables: the old layer painted every second row a strong blue (#2a4066); one quiet stripe instead */
+{D} body tr:nth-child(even):not([class*="sel"]):not([class*="active"]):not(.on):not([aria-selected="true"]):not([class*="hl"]){background-color:color-mix(in srgb,var(--c-ink) 2.5%,transparent)!important}
+{D} body .check-row:hover{background-color:var(--c-plate2)!important}
+{D} body .pk-tablewrap{background:var(--c-plate)!important}
+{P} body .pk-table th{background:var(--c-plate3)!important;color:var(--c-ink3)!important}

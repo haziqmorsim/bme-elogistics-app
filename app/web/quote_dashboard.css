@@ -1,8 +1,8 @@
 /* BoilerMech V1C·8 — Quotation › Supplier dashboard (quote_dashboard.js): horizontal bars, fee by fee. Series colours are set by the script from
    the validated categorical palette; everything here is chrome: text wears the text tokens, never a series colour. */
-.qd{--qd-panel:#1f293c;--qd-panel2:#29354d;--qd-ink:#edf7fd;--qd-ink2:#cfe1ea;--qd-mute:#a9c3cf;--qd-line:rgba(255,255,255,.10);--qd-line2:rgba(255,255,255,.18);--qd-accent:#2ee6c5;--qd-good:#4ade80;
+.qd{--qd-panel:#1f293c;--qd-panel2:#29354d;--qd-ink:#f3f5fb;--qd-ink2:#dbdfe6;--qd-mute:#b8c0ce;--qd-line:rgba(255,255,255,.10);--qd-line2:rgba(255,255,255,.18);--qd-accent:#b7cefa;--qd-good:#4ade80;
   margin:22px 0 6px;padding:18px 18px 16px;border:1px solid var(--qd-line);border-radius:14px;background:var(--qd-panel);color:var(--qd-ink);position:relative;min-width:0}
-html[data-theme="light"] .qd{--qd-panel:#ffffff;--qd-panel2:#f4f8fa;--qd-ink:#183449;--qd-ink2:#2c4a5d;--qd-mute:#406983;--qd-line:rgba(15,60,90,.12);--qd-line2:rgba(15,60,90,.22);--qd-accent:#0b8f7a;--qd-good:#0f7a43}
+html[data-theme="light"] .qd{--qd-panel:#ffffff;--qd-panel2:#f4f8fa;--qd-ink:#24324c;--qd-ink2:#2f4673;--qd-mute:#3d63ae;--qd-line:rgba(39,57,90,.12);--qd-line2:rgba(39,57,90,.22);--qd-accent:#477be7;--qd-good:#0f7a43}
 .qd-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:12px}
 .qd-eyebrow{font:700 10.5px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.16em;color:var(--qd-accent)}
 .qd-head h3{margin:5px 0 4px;font-size:18px;letter-spacing:-.015em;color:var(--qd-ink)}
@@ -55,7 +55,7 @@ html[data-theme="light"] .qd{--qd-panel:#ffffff;--qd-panel2:#f4f8fa;--qd-ink:#18
 #qdJump{white-space:nowrap}
 @media (max-width:760px){.qd{padding:14px 12px}.qd-tile b{font-size:18px}}
 @media print{.qd-bar,.qd-legend button[aria-pressed="false"],.qd .qd-more,.qd-tip{display:none!important}.qd{break-inside:avoid}}
-#quoteEditor tr.qd-flash>td{box-shadow:inset 0 0 0 9999px rgba(46,230,197,.14);transition:box-shadow .3s}
+#quoteEditor tr.qd-flash>td{box-shadow:inset 0 0 0 9999px rgba(183,206,250,.14);transition:box-shadow .3s}
 
 /* ── the horizontal bar chart: a row per fee, a bar per supplier ── */
 .qd-key .qd-sw,.qd-legend .qd-sw{margin-right:0}

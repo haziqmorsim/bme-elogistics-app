@@ -1,13 +1,13 @@
 /* BoilerMech 1C36 — Request · Trips. Same design language as the Packing List page: tonal surfaces, hairline
    borders, one accent, colour only for state, tabular numbers. Everything is scoped to .tr-app. */
 .tr-app{--bg:#f5f6f8;--panel:#fff;--panel2:#f4f6f9;--panel3:#eceff4;--ink:#0b1320;--ink2:#213450;--muted:#4f6484;--faint:#8191ae;
- --line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.14);--accent:#0b9e86;--accent2:#08705f;--accentSoft:rgba(11,158,134,.09);--glow:rgba(11,158,134,.20);--onAccent:#fff;
+ --line:rgba(11,19,32,.08);--line2:rgba(11,19,32,.14);--accent:#588aef;--accent2:#2a5cc9;--accentSoft:rgba(88,138,239,.09);--glow:rgba(88,138,239,.20);--onAccent:#fff;
  --indigo:#4c6fff;--up:#d4532f;--down:#10935a;--downSoft:rgba(16,147,90,.10);--warn:#a86a12;--warnSoft:rgba(183,121,31,.12);--bad:#c93434;--badSoft:rgba(210,60,60,.08);
  --shadow:0 1px 0 rgba(11,19,32,.03),0 1px 2px rgba(11,19,32,.04),0 8px 28px -12px rgba(11,19,32,.12);--hl:inset 0 1px 0 rgba(255,255,255,.7);
  --sans:Inter,'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,Arial,sans-serif;
  color-scheme:light;display:flex;flex-direction:column;gap:16px;min-width:0;color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;text-align:left;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;position:relative}
 html[data-theme="dark"] .tr-app{--bg:#1b2437;--panel:#232e43;--panel2:#29354d;--panel3:#2f3d57;--ink:#eef2f6;--ink2:#c9d1db;--muted:#9aa7bd;--faint:#6b7a94;
- --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#2ee6c5;--accent2:#8ff5e2;--accentSoft:rgba(46,230,197,.10);--glow:rgba(46,230,197,.28);--onAccent:#03231d;
+ --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#b7cefa;--accent2:#d5e3fe;--accentSoft:rgba(183,206,250,.10);--glow:rgba(183,206,250,.28);--onAccent:#161f2f;
  --indigo:#6b8cff;--up:#ff7a59;--down:#3ddc97;--downSoft:rgba(61,220,151,.11);--warn:#f5b84b;--warnSoft:rgba(245,184,75,.12);--bad:#ff6b6b;--badSoft:rgba(255,107,107,.11);
  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 20px 50px -30px rgba(3,12,32,.9);--hl:inset 0 1px 0 rgba(255,255,255,.045);color-scheme:dark}
 .tr-app *{box-sizing:border-box}
@@ -419,8 +419,8 @@ html[data-theme="dark"] .tr-chip i{color:var(--accent)}
 }
 
 /* ───────── 1C63 · colour: Request is blue / sky, a colour for each number, each step and each part of a trip ───────── */
-.tr-app{--c-blue:#2f6fed;--c-sky:#0ea5e9;--c-teal:#0b9e86;--c-amber:#d98a0b;--c-violet:#8b5cf6;--c-rose:#e0456b;--c-green:#10935a}
-html[data-theme="dark"] .tr-app{--c-blue:#6c9bff;--c-sky:#5ccbf5;--c-teal:#2ee6c5;--c-amber:#f5b84b;--c-violet:#b794ff;--c-rose:#ff7d9c;--c-green:#3ddc97}
+.tr-app{--c-blue:#2f6fed;--c-sky:#6c9af5;--c-teal:#588aef;--c-amber:#d98a0b;--c-violet:#8b5cf6;--c-rose:#e0456b;--c-green:#10935a}
+html[data-theme="dark"] .tr-app{--c-blue:#6c9bff;--c-sky:#a4bff2;--c-teal:#b7cefa;--c-amber:#f5b84b;--c-violet:#b794ff;--c-rose:#ff7d9c;--c-green:#3ddc97}
 .tr-hero{border:1px solid color-mix(in srgb,var(--c-blue) 24%,var(--line))!important;
  background:radial-gradient(120% 150% at 0% 0%,color-mix(in srgb,var(--c-blue) 16%,transparent),transparent 55%),radial-gradient(100% 160% at 100% 0%,color-mix(in srgb,var(--c-sky) 16%,transparent),transparent 60%),radial-gradient(80% 120% at 55% 100%,color-mix(in srgb,var(--c-teal) 9%,transparent),transparent 65%),var(--panel)!important}
 .tr-hero h1 em,.tr-hero h2 em{background:linear-gradient(90deg,var(--c-blue),var(--c-sky));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -476,8 +476,8 @@ html body .tr-app .tr-hero .tr-kpi span{white-space:normal}
 
 .tr-block::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--k);pointer-events:none}
 /* 1C63 · dark mode: the filled buttons are deep (not pastel) — calm on a dark page, white text stays clear (≥ 5:1) */
-html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary{background:linear-gradient(135deg,#2459d6,#0b74b0)!important;color:#fff!important;box-shadow:0 6px 16px -10px rgba(36,89,214,.7)!important}
-html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary:hover{background:linear-gradient(135deg,#2e65e6,#0f82c2)!important}
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary{background:linear-gradient(135deg,#2459d6,#3468d9)!important;color:#fff!important;box-shadow:0 6px 16px -10px rgba(36,89,214,.7)!important}
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-btn.primary:hover{background:linear-gradient(135deg,#2e65e6,#4377e4)!important}
 /* 1C64 · drops on the way, jobs on the lorry */
 .tr-legs:empty{display:none}
 .tr-leglist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}

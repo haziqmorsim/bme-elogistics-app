@@ -1,14 +1,14 @@
 /* BoilerMech 1C77 — Shipping › Lorry Quotes (lorry_quotes.js). The same family as Deliveries: white cards on a soft page,
    one accent, colour only for what it means (green the lowest, amber ending soon, red expired). Scoped to .lq-app. */
 .lq-app{--panel:#ffffff;--panel2:#f5f7fa;--panel3:#edf1f5;--ink:#0d1726;--ink2:#2a3a52;--muted:#5b6b84;--faint:#8c9ab0;
- --line:rgba(13,23,38,.08);--line2:rgba(13,23,38,.14);--accent:#0b9e86;--accent2:#08705f;--accentSoft:rgba(11,158,134,.1);--onAccent:#fff;
+ --line:rgba(13,23,38,.08);--line2:rgba(13,23,38,.14);--accent:#588aef;--accent2:#2a5cc9;--accentSoft:rgba(88,138,239,.1);--onAccent:#fff;
  --indigo:#4c6fff;--indigoSoft:rgba(76,111,255,.1);--warn:#a8650c;--warnSoft:rgba(214,150,40,.14);--bad:#c93434;--badSoft:rgba(210,60,60,.09);--good:#11915a;--goodSoft:rgba(17,145,90,.11);
  --bar:#9fb3cc;--barLow:#11915a;
  --shadow:0 1px 2px rgba(13,23,38,.04),0 6px 20px -12px rgba(13,23,38,.14);--r:16px;
  --sans:Inter,'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,Arial,sans-serif;--mono:'JetBrains Mono',ui-monospace,'SFMono-Regular',Consolas,monospace;
  color-scheme:light;display:flex;flex-direction:column;gap:14px;max-width:1240px;margin:0 auto;min-width:0;color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;text-align:left;-webkit-font-smoothing:antialiased;position:relative}
-html[data-theme="dark"] .lq-app{--panel:#1c2638;--panel2:#222d41;--panel3:#283449;--ink:#edf2f7;--ink2:#c8d1de;--muted:#97a5bb;--faint:#6c7b93;
- --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#2ee6c5;--accent2:#8ff5e2;--accentSoft:rgba(46,230,197,.1);--onAccent:#03231d;
+html[data-theme="dark"] .lq-app{--panel:#1c2638;--panel2:#222d41;--panel3:#283449;--ink:#f0f1f5;--ink2:#c8d1de;--muted:#97a5bb;--faint:#6c7b93;
+ --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#b7cefa;--accent2:#d5e3fe;--accentSoft:rgba(183,206,250,.1);--onAccent:#161f2f;
  --indigo:#7d97ff;--indigoSoft:rgba(125,151,255,.13);--warn:#f5b84b;--warnSoft:rgba(245,184,75,.13);--bad:#ff7a7a;--badSoft:rgba(255,107,107,.12);--good:#3ddc97;--goodSoft:rgba(61,220,151,.12);
  --bar:#4b5d7a;--barLow:#3ddc97;
  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -28px rgba(2,8,22,.8);color-scheme:dark}
@@ -26,7 +26,7 @@ html[data-theme="dark"] .lq-app{--panel:#1c2638;--panel2:#222d41;--panel3:#28344
 .lq-app .lq-btn:hover{background:var(--panel2)}
 .lq-app .lq-btn svg{width:17px;height:17px}
 .lq-app .lq-primary{background:var(--accent);border-color:transparent;color:var(--onAccent)}.lq-app .lq-primary:hover{background:var(--accent2)}
-html[data-theme="dark"] .lq-app .lq-primary:hover{background:#5df0d6}
+html[data-theme="dark"] .lq-app .lq-primary:hover{background:#c9dafc}
 .lq-app .lq-primary[disabled]{opacity:.6;cursor:wait}
 .lq-app .lq-danger{color:var(--bad);background:var(--badSoft);border-color:transparent}
 .lq-app .lq-ibtn{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);color:var(--muted);cursor:pointer;padding:0;flex:none}
@@ -206,7 +206,7 @@ html.lq-modal-open{overflow:hidden}
 .lq-app .lq-warn{color:var(--warn);font-weight:650;font-size:13px}
 
 .lq-app .lq-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147482500;background:#0d1726;color:#fff;font-weight:600;font-size:13.5px;padding:10px 18px;border-radius:12px;box-shadow:0 14px 40px -14px rgba(2,8,22,.5);max-width:min(560px,92vw)}
-html[data-theme="dark"] .lq-app .lq-toast{background:#edf2f7;color:#0d1726}
+html[data-theme="dark"] .lq-app .lq-toast{background:#f0f1f5;color:#0d1726}
 
 /* narrower screens */
 @media (max-width:1100px){
@@ -245,8 +245,8 @@ html[data-theme="dark"] .lq-app .lq-toast{background:#edf2f7;color:#0d1726}
 .lq-app>.lq-view{display:contents}
 
 /* ── the head as on Deliveries: a card with the page's colour, the actions on the right ── */
-.lq-app{--c-teal:#0b9e86;--c-blue:#2f6fed;--c-amber:#d98a0b;--c-rose:#e0456b;--c-slate:#64748b}
-html[data-theme="dark"] .lq-app{--c-teal:#2ee6c5;--c-blue:#6c9bff;--c-amber:#f5b84b;--c-rose:#ff7d9c;--c-slate:#9aa7bd}
+.lq-app{--c-teal:#588aef;--c-blue:#2f6fed;--c-amber:#d98a0b;--c-rose:#e0456b;--c-slate:#64748b}
+html[data-theme="dark"] .lq-app{--c-teal:#b7cefa;--c-blue:#6c9bff;--c-amber:#f5b84b;--c-rose:#ff7d9c;--c-slate:#9aa7bd}
 .lq-app .lq-top{position:relative;padding:20px 22px;border-radius:20px;border:1px solid color-mix(in srgb,var(--c-teal) 22%,var(--line));overflow:hidden;align-items:center;
  background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--c-teal) 16%,transparent),transparent 55%),radial-gradient(90% 140% at 100% 0%,color-mix(in srgb,var(--c-blue) 14%,transparent),transparent 60%),var(--panel)}
 .lq-app .lq-top h1{background:linear-gradient(90deg,var(--ink) 30%,var(--c-teal));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -509,7 +509,7 @@ html[data-theme="dark"] .lq-app .lq-fromfile b{color:var(--accent)}
 @keyframes lqSpin{to{transform:rotate(360deg)}}
 .lq-app .lq-empty-acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .lq-app .lq-drophint{font-size:12.5px}
-#lqApp.lq-dropping .lq-app{outline:3px dashed var(--accent,#0b9e86);outline-offset:6px;border-radius:20px}
+#lqApp.lq-dropping .lq-app{outline:3px dashed var(--accent,#588aef);outline-offset:6px;border-radius:20px}
 @media (max-width:720px){.lq-app .lq-fhacts .lq-btn span{display:none}}
 /* 1C78 · a short bar (a rate that ends soon) says its words beside it, not cut to "9.." */
 .lq-app .lq-tlbar.out{overflow:visible}
@@ -596,8 +596,8 @@ html body .lq-app svg.lq-chart text{font-family:var(--sans,inherit)}
 /* 1C80 · tidy: the title and the main button match the rest of the system */
 .lq-app .lq-top h1{font-size:34px;line-height:1.08;letter-spacing:-.035em}
 @media (max-width:900px){.lq-app .lq-top h1{font-size:28px}}
-html:not([data-theme="dark"]) .lq-app .lq-primary{background:linear-gradient(180deg,#09856f,#077a66);color:#fff;box-shadow:0 8px 18px -12px rgba(7,122,102,.85),inset 0 1px 0 rgba(255,255,255,.2)}
-html:not([data-theme="dark"]) .lq-app .lq-primary:hover{background:linear-gradient(180deg,#088069,#06705d)}
+html:not([data-theme="dark"]) .lq-app .lq-primary{background:linear-gradient(180deg,#3c71df,#3166d7);color:#fff;box-shadow:0 8px 18px -12px rgba(49,102,215,.85),inset 0 1px 0 rgba(255,255,255,.2)}
+html:not([data-theme="dark"]) .lq-app .lq-primary:hover{background:linear-gradient(180deg,#376bdb,#2a5cca)}
 /* 1C85 · a haulier's new quotation replaces its old one: what changes, rate by rate, and why */
 #lqRep.lq-rmodal{position:fixed;inset:0;max-width:none;margin:0;z-index:2147482300;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,10,18,.6);backdrop-filter:blur(3px);color:var(--ink);font-size:14px}
 #lqRep .lq-rbox{width:min(860px,100%);max-height:calc(100vh - 40px);overflow:auto;box-sizing:border-box;padding:20px 22px;border-radius:18px;background:var(--panel);border:1px solid var(--line2);box-shadow:0 30px 60px -20px rgba(2,6,23,.6);display:grid;gap:10px}

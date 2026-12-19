@@ -47,8 +47,8 @@ check("… a moved-on to-do reads 'Done', one that is someone else's says whose"
 idx = read('index.html')
 check('the AI Verification badge publishes its count', 'window.BMQueue=Object.assign(window.BMQueue||{},{verification:n||0})' in idx)
 nc = read('bm_notify.css')
-check('the to-do text is readable on the white (light) panel', '.bmn-panel .bmn-todo.act{color:#0f766e' in nc
-      and 'html[data-theme="dark"] .bmn-panel .bmn-todo.act{color:#5eead4}' in nc and 'html.light .bmn-panel' not in nc)
+check('the to-do text is readable on the white (light) panel', '.bmn-panel .bmn-todo.act{color:#3264ce' in nc
+      and 'html[data-theme="dark"] .bmn-panel .bmn-todo.act{color:#c1d6fb}' in nc and 'html.light .bmn-panel' not in nc)
 
 # ── Insights cost map: the headline counts every line (the ones it cannot place are listed), like “Fee by route”
 im = read('insights_map3d.js')
@@ -69,18 +69,18 @@ check('… the heading names the module (its own list still has every module)', 
 # ── phone: the dark tab bar rules match, "Work orders" fits
 mob = read('bm_mobile.css')
 check('no selector that can never match (html … html)', not re.search(r'html\[[^\]]*\][^{,]*\shtml[:\[]', mob))
-check('dark phone tab bar is dark', 'html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu{background:#0b1822' in mob)
+check('dark phone tab bar is dark', 'html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu{background:#111721' in mob)
 check('"Work orders" has the room for its label', '.viewtab[data-view="workorder"]:not(.bm-access-denied):not([disabled]){flex-basis:74px' in mob)
 
 # ── light theme: text that was white or mint on white
 v1c = read('bm_v1c_design.css')
-check('light primary buttons are dark enough for white text', 'linear-gradient(110deg,#0a8f79 0%,#0e7490 62%,#4f5bd5 130%)' in v1c)
-check('… Cost Insights mode chip, Ask AI label, Reset all', '.analytics-hero .hero-indicator{background:#0f766e0f;color:#0f766e' in v1c
-      and '#aiView .ai-label{color:#0f766e}' in v1c and '.filter-head .mini-link{color:#0f766e}' in v1c)
+check('light primary buttons are dark enough for white text', 'linear-gradient(110deg,#477be7 0%,#3064d6 62%,#4f5bd5 130%)' in v1c)
+check('… Cost Insights mode chip, Ask AI label, Reset all', '.analytics-hero .hero-indicator{background:#3264ce0f;color:#3264ce' in v1c
+      and '#aiView .ai-label{color:#3264ce}' in v1c and '.filter-head .mini-link{color:#3264ce}' in v1c)
 # 1C46: a touch darker again — AA (4.5 : 1) on the page background too, not only on white
 check('… muted text darker (AA on white)', '--v-ink3:#5a6e91' in v1c and '--x-ink-3:#5a6e91' in v1c and '--v-ink3:#6a7ea0' not in v1c)
 check('dark: fee codes in Manage Fees readable', 'html[data-theme="dark"] body .mg-table .mg-code{' in v1c)
-check('Ask AI icon visible in light', '#aiView .ai-brain{color:#0f766e' in read('core_modules.css'))
+check('Ask AI icon visible in light', '#aiView .ai-brain{color:#3264ce' in read('core_modules.css'))
 
 # ── trip list cards keep their height in a long list; a quotation whose route was changed is named on its trip
 trc, woc, trj = read('trip_requests.css'), read('workorders.css'), read('trip_requests.js')

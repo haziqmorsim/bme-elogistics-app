@@ -74,13 +74,13 @@ light_ink3 = re.findall(r'--v-ink3:(#\w{6})', v1c)
 check('muted text (light) ≥ 4.5 : 1 on the page background', '#5a6e91' in light_ink3 and ratio(rgb('#5a6e91'), PAGE) >= 4.5)
 check('the footer line takes the footer\'s muted ink', 'body footer.footer span{color:inherit!important}' in v1c)
 check('LIVE mark readable (light)', '.bmq-live{color:#0b7a4b!important}' in v1c and ratio(rgb('#0b7a4b'), WHITE) >= 4.5)
-g = re.search(r'background-image:linear-gradient\(110deg,(#\w{6}) 0%,(#\w{6}) 62%,(#\w{6}) 130%\)!important;background-color:#087a67', v1c)
+g = re.search(r'background-image:linear-gradient\(110deg,(#\w{6}) 0%,(#\w{6}) 62%,(#\w{6}) 130%\)!important;background-color:#3166d7', v1c)
 check('primary buttons: white text ≥ 4.5 : 1 on every stop of the gradient',
       g and all(ratio(WHITE, rgb(c)) >= 4.5 for c in g.groups()), g and g.groups())
 check('older pages: small labels take the muted ink (Master List, Supplier Quotes, Table, Packing)',
       '#masterListView :is(.ml-stats span,.ml-category em,.ml-search>span,#mlDescription)' in v1c and '#supplierWorkflowView .sw-snapshot>button>span' in v1c
-      and '.featurepanel p.feature-sub{color:var(--v-ink3)!important}' in v1c and '#packingView .pk-eyebrow{color:#08735f!important}' in v1c
-      and ratio(rgb('#08735f'), WHITE) >= 4.5)
+      and '.featurepanel p.feature-sub{color:var(--v-ink3)!important}' in v1c and '#packingView .pk-eyebrow{color:#2b5fce!important}' in v1c
+      and ratio(rgb('#2b5fce'), WHITE) >= 4.5)
 idx = read('index.html')
 check('fresh tokens for the changed styles', re.search(r'bm_v1c_design\.css\?v=1C(4[7-9]|[5-9]\d)', idx) and re.search(r'bm_notify\.css\?v=1C(4[7-9]|[5-9]\d)', idx)
       and re.search(r"const V='1C(4[7-9]|[5-9]\d)'", read('workorder_view.js')) and re.search(r"const V='1C(4[7-9]|[5-9]\d)'", read('request_view.js')))

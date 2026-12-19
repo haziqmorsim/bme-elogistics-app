@@ -3,7 +3,7 @@
 .ja{--ja-bg:#0f1b2a;--ja-card:#16263a;--ja-card2:#1c2f46;--ja-ink:#eef2f6;--ja-muted:#9aa7bd;--ja-line:rgba(255,255,255,.09);--ja-grid:rgba(255,255,255,.07);--ja-axis:#475569;
  --ja-acc:#338ced;--ja-low:#3ddc97;--ja-lowbg:rgba(61,220,151,.12);--ja-up:#ff7a59;--ja-down:#3ddc97;--ja-hi:rgba(51,140,237,.16);
  position:fixed;inset:0;z-index:2147483000;background:var(--ja-bg);color:var(--ja-ink);display:flex;flex-direction:column;font-variant-numeric:normal;min-width:0}
-html[data-theme="light"] .ja{--ja-bg:#eef3f8;--ja-card:#fff;--ja-card2:#f6f8fb;--ja-ink:#0b1320;--ja-muted:#56698a;--ja-line:rgba(11,19,32,.10);--ja-grid:rgba(11,19,32,.07);--ja-axis:#c2c8d2;
+html[data-theme="light"] .ja{--ja-bg:#f1f3f6;--ja-card:#fff;--ja-card2:#f6f8fb;--ja-ink:#0b1320;--ja-muted:#56698a;--ja-line:rgba(11,19,32,.10);--ja-grid:rgba(11,19,32,.07);--ja-axis:#c2c8d2;
  --ja-acc:#257de0;--ja-low:#0b7a3e;--ja-lowbg:#e7f7ee;--ja-up:#d4532f;--ja-down:#10935a;--ja-hi:#e8f1fd}
 .ja[hidden]{display:none!important}
 body.ja-open{overflow:hidden}
@@ -264,9 +264,9 @@ html body .ja .ja-table td.ja-c{width:1%}
 .ja-tip .big span+span{font-size:11px;font-weight:600;color:var(--ja-muted)}
 .ja-tip .hint{margin-top:6px;padding-top:5px;border-top:1px solid var(--ja-line);font-size:10.5px;font-weight:600;justify-content:flex-start}
 .ja-tip .k,.ja-pop .k{flex:none;font:700 9.5px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;font-style:normal;padding:3px 6px;border-radius:999px;background:var(--ja-hi);color:var(--ja-muted)}
-.ja-tip .k.inv,.ja-pop .k.inv{background:rgba(0,184,148,.16);color:#00a888}
+.ja-tip .k.inv,.ja-pop .k.inv{background:rgba(117,162,248,.16);color:#6392f2}
 .ja-tip .k.now,.ja-pop .k.now{background:rgba(51,140,237,.16);color:var(--ja-acc)}
-html[data-theme="light"] .ja-tip .k.inv,html[data-theme="light"] .ja-pop .k.inv{background:#dcf5ee;color:#00785f}
+html[data-theme="light"] .ja-tip .k.inv,html[data-theme="light"] .ja-pop .k.inv{background:#ebf0f9;color:#2e62d5}
 /* the card of a point you clicked */
 .ja-pop{position:absolute;z-index:7;width:min(318px,calc(100% - 8px));overflow:auto;background:var(--ja-card);color:var(--ja-ink);border:1px solid var(--ja-line);border-radius:14px;
   box-shadow:0 24px 52px -18px rgba(4,14,32,.6),0 2px 8px rgba(4,14,32,.14);padding:12px 14px 12px;font-size:12.5px;line-height:1.4;animation:jaPop .12s ease-out}

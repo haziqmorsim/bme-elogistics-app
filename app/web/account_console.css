@@ -3,7 +3,7 @@
   font: 14px/1.5 system-ui, sans-serif;
   --canvas: #edf3fa; --wash: #dfeafb; --panel: #ffffff; --surface: #f4f8fe;
   --line: #bbcde1; --ink: #17273d; --soft: #3f5d81; --accent: #105dca;
-  --mint: #057168; --glow: #abcdfa; --grid: #204c8d0c; --danger: #a02f45;
+  --mint: #2e5fc8; --glow: #abcdfa; --grid: #204c8d0c; --danger: #a02f45;
   --shadow: 0 12px 35px #21426610; --gradient: linear-gradient(120deg,#fbfdff,#dbeaff 85%);
   --mono: "Cascadia Mono", "IBM Plex Mono", Consolas, monospace;
 }
@@ -11,7 +11,7 @@
   color-scheme: dark;
   --canvas: #202e4d; --wash: #11264b; --panel: #23324b; --surface: #1f2c42;
   --line: #2b4160; --ink: #e9f2ff; --soft: #a4b7d3; --accent: #8dc1ff;
-  --mint: #6fe5d6; --glow: #3f78cb; --grid: #6a96e110; --danger: #ff9baa;
+  --mint: #c0d2f5; --glow: #3f78cb; --grid: #6a96e110; --danger: #ff9baa;
   --shadow: 0 16px 36px #0004; --gradient: linear-gradient(120deg,#142943,#101a32 72%,#171f3d);
 }
 * { box-sizing: border-box; }

@@ -1,8 +1,8 @@
 /* BoilerMech 1C64 · jobs on one lorry, drops on the way (bm_jobs.js). Takes the colours of the page it sits in. */
 .bmj,.bmj-stops{--j-panel:var(--panel,#fff);--j-panel2:var(--panel2,#f5f7fa);--j-ink:var(--ink,#0d1726);--j-muted:var(--muted,#5b6b84);
- --j-line:var(--line2,rgba(13,23,38,.14));--j-accent:var(--accent,#0b9e86);--j-soft:var(--accentSoft,rgba(11,158,134,.1));--j-bad:#c0392b}
-html[data-theme="dark"] .bmj,html[data-theme="dark"] .bmj-stops{--j-panel:var(--panel,#1c2638);--j-panel2:var(--panel2,#222d41);--j-ink:var(--ink,#edf2f7);
- --j-muted:var(--muted,#97a5bb);--j-line:var(--line2,rgba(255,255,255,.13));--j-accent:var(--accent,#2ee6c5);--j-soft:var(--accentSoft,rgba(46,230,197,.1));--j-bad:#ff8a80}
+ --j-line:var(--line2,rgba(13,23,38,.14));--j-accent:var(--accent,#588aef);--j-soft:var(--accentSoft,rgba(88,138,239,.1));--j-bad:#c0392b}
+html[data-theme="dark"] .bmj,html[data-theme="dark"] .bmj-stops{--j-panel:var(--panel,#1c2638);--j-panel2:var(--panel2,#222d41);--j-ink:var(--ink,#f0f1f5);
+ --j-muted:var(--muted,#97a5bb);--j-line:var(--line2,rgba(255,255,255,.13));--j-accent:var(--accent,#b7cefa);--j-soft:var(--accentSoft,rgba(183,206,250,.1));--j-bad:#ff8a80}
 .bmj{display:flex;flex-direction:column;gap:12px;color:var(--j-ink);min-width:0}
 .bmj-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .bmj-head>div{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -20,7 +20,7 @@ html[data-theme="dark"] .bmj,html[data-theme="dark"] .bmj-stops{--j-panel:var(--
 .bmj-ro .bmj-job{grid-template-columns:44px minmax(0,1fr) 120px}
 .bmj-no{display:flex;flex-direction:column;align-items:center;gap:6px}
 .bmj-no i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px;background:var(--j-accent);color:#fff}
-html[data-theme="dark"] .bmj-no i{color:#03231d}
+html[data-theme="dark"] .bmj-no i{color:#161f2f}
 .bmj-move{display:flex;flex-direction:column;gap:2px}
 .bmj-move button,.bmj-rm{width:30px;height:28px;border-radius:8px;border:1px solid var(--j-line);background:var(--j-panel2);color:var(--j-muted);display:grid;place-items:center;cursor:pointer;padding:0}
 .bmj-move button:disabled{opacity:.35;cursor:default}
@@ -62,7 +62,7 @@ html[data-theme="dark"] .bmj-no i{color:#03231d}
 .bmj-drops li .bmj-rm{margin-bottom:6px}
 .bmj-drops li.bmj-last{align-items:center;color:var(--j-muted);font-size:13px}
 .bmj-drops li.bmj-last>i{margin:0;background:var(--j-accent);color:#fff;border-color:var(--j-accent)}
-html[data-theme="dark"] .bmj-drops li.bmj-last>i{color:#03231d}
+html[data-theme="dark"] .bmj-drops li.bmj-last>i{color:#161f2f}
 .bmj-stops>.bmj-add{align-self:flex-start}
 @media (max-width:560px){.bmj input,.bmj select,.bmj-stops input{font-size:16px}}
 @media print{.bmj-add,.bmj-rm,.bmj-move{display:none!important}}

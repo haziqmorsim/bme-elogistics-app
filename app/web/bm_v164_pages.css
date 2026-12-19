@@ -11,22 +11,22 @@
 /* ═══ Quotation workbench (body.bm-v130q) ═══ */
 html body.bm-v130q:is(#bm-atlas,body){
   --wb-base:#1f2f4b;--wb-panel:#233149;--wb-raised:#25395b;--wb-border:rgba(150,190,235,.15);
-  --wb-ink:#edf4fa;--wb-muted:#a3b7c9;--wb-accent:#5eead4;--wb-action:#2dd4bf;--wb-action-ink:#041219;
-  --wb-hero:#25395a;--wb-glow:rgba(56,189,248,.26);--wb-shadow:0 26px 54px -36px rgba(3,12,32,.92);
-  --atl-line:rgba(150,190,235,.1);--atl-line-2:rgba(150,190,235,.17);--atl-title:linear-gradient(180deg,#ffffff 20%,#b8cde0 120%);
+  --wb-ink:#f1f4f7;--wb-muted:#acb5c7;--wb-accent:#c1d6fb;--wb-action:#a0bef8;--wb-action-ink:#0b111a;
+  --wb-hero:#25395a;--wb-glow:rgba(141,177,248,.26);--wb-shadow:0 26px 54px -36px rgba(3,12,32,.92);
+  --atl-line:rgba(150,190,235,.1);--atl-line-2:rgba(150,190,235,.17);--atl-title:linear-gradient(180deg,#ffffff 20%,#c4cbd7 120%);
   --atl-panel:linear-gradient(180deg,rgba(35,49,74,.92),rgba(34,53,84,.92));--atl-well:rgba(28,43,69,.55);
-  background:radial-gradient(1000px 520px at -10% -20%,rgba(45,212,191,.09),transparent 60%),radial-gradient(900px 520px at 110% -20%,rgba(99,102,241,.1),transparent 60%),#1f2f4b!important}
+  background:radial-gradient(1000px 520px at -10% -20%,rgba(160,190,248,.09),transparent 60%),radial-gradient(900px 520px at 110% -20%,rgba(99,102,241,.1),transparent 60%),#1f2f4b!important}
 html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body){
-  --wb-base:#eef3f8;--wb-panel:#ffffff;--wb-raised:#f2f7fb;--wb-border:rgba(15,45,75,.14);
-  --wb-ink:#0c1f30;--wb-muted:#375770;--wb-accent:#0d9488;--wb-action:#0d9488;--wb-action-ink:#ffffff;
-  --wb-hero:#e4f3fb;--wb-glow:rgba(56,189,248,.2);--wb-shadow:0 20px 40px -30px rgba(15,45,75,.38);
-  --atl-line:rgba(15,45,75,.09);--atl-line-2:rgba(15,45,75,.16);--atl-title:linear-gradient(180deg,#0b1d2e 30%,#2c4a63 130%);
+  --wb-base:#f1f3f6;--wb-panel:#ffffff;--wb-raised:#f2f7fb;--wb-border:rgba(15,45,75,.14);
+  --wb-ink:#151e2e;--wb-muted:#315294;--wb-accent:#4d80eb;--wb-action:#4d80eb;--wb-action-ink:#ffffff;
+  --wb-hero:#edf0f7;--wb-glow:rgba(141,177,248,.2);--wb-shadow:0 20px 40px -30px rgba(15,45,75,.38);
+  --atl-line:rgba(15,45,75,.09);--atl-line-2:rgba(15,45,75,.16);--atl-title:linear-gradient(180deg,#131c2c 30%,#2b467b 130%);
   --atl-panel:linear-gradient(180deg,#ffffff,#fafcfe);--atl-well:#f4f8fb;
-  background:radial-gradient(1000px 520px at -10% -20%,rgba(45,212,191,.1),transparent 60%),radial-gradient(900px 520px at 110% -20%,rgba(99,102,241,.08),transparent 60%),#eef3f8!important}
+  background:radial-gradient(1000px 520px at -10% -20%,rgba(160,190,248,.1),transparent 60%),radial-gradient(900px 520px at 110% -20%,rgba(99,102,241,.08),transparent 60%),#f1f3f6!important}
 html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary .page-head,#quoteEditor .editor-head){border-radius:24px!important;border:1px solid var(--atl-line)!important;
-  background:var(--atl-route) right bottom/auto 100% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(45,212,191,.15),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.17),transparent 62%),linear-gradient(180deg,rgba(34,48,73,.94),rgba(33,53,82,.94))!important;
-  box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 30px 70px -50px rgba(56,189,248,.55)!important}
-html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary .page-head,#quoteEditor .editor-head){background:var(--atl-route) right bottom/auto 100% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(45,212,191,.13),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.1),transparent 62%),linear-gradient(180deg,#ffffff,#f7fafd)!important;box-shadow:0 1px 0 #fff inset,0 24px 50px -40px rgba(15,45,75,.45)!important}
+  background:var(--atl-route) right bottom/auto 100% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(160,190,248,.15),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.17),transparent 62%),linear-gradient(180deg,rgba(34,48,73,.94),rgba(33,53,82,.94))!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 30px 70px -50px rgba(141,177,248,.55)!important}
+html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary .page-head,#quoteEditor .editor-head){background:var(--atl-route) right bottom/auto 100% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(160,190,248,.13),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.1),transparent 62%),linear-gradient(180deg,#ffffff,#f7fafd)!important;box-shadow:0 1px 0 #fff inset,0 24px 50px -40px rgba(15,45,75,.45)!important}
 html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary .page-head,#quoteEditor .editor-head)::after{background:none!important;animation:none!important}
 html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary .page-head,#quoteEditor .editor-head)::before{display:none!important}
 html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary .page-head,#quoteEditor .editor-head) h1{background:var(--atl-title)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;font-family:var(--atl-display)!important;font-weight:800!important;letter-spacing:-.04em!important}
@@ -36,19 +36,19 @@ html body.bm-v130q:is(#bm-atlas,body) :is(.eyebrow,.editor-head .eyebrow){color:
 html body.bm-v130q:is(#bm-atlas,body) :is(section.panel,.library-tools,.library-list-scroller,nav.quote-workflow){border-radius:20px!important;border:1px solid var(--atl-line)!important;background:var(--atl-panel)!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 50px -38px rgba(3,12,32,.9)!important}
 html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) :is(section.panel,.library-tools,.library-list-scroller,nav.quote-workflow){box-shadow:0 1px 0 #fff inset,0 18px 40px -32px rgba(15,45,75,.35)!important}
 /* V164F: the list scrolls sideways (it was clipped on narrow windows) */
-html body.bm-v130q:is(#bm-atlas,body) .library-list-scroller{overflow-x:auto!important;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:rgba(56,189,248,.45) transparent;padding-bottom:2px}
+html body.bm-v130q:is(#bm-atlas,body) .library-list-scroller{overflow-x:auto!important;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:rgba(141,177,248,.45) transparent;padding-bottom:2px}
 html body.bm-v130q:is(#bm-atlas,body) .library-list-scroller::-webkit-scrollbar{height:10px}
-html body.bm-v130q:is(#bm-atlas,body) .library-list-scroller::-webkit-scrollbar-thumb{background:rgba(56,189,248,.4);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+html body.bm-v130q:is(#bm-atlas,body) .library-list-scroller::-webkit-scrollbar-thumb{background:rgba(141,177,248,.4);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
 html body.bm-v130q:is(#bm-atlas,body) .library-list-scroller::-webkit-scrollbar-track{background:transparent}
 /* list table */
-html body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table th{background:rgba(35,55,85,.97)!important;color:#8ea6ba!important;font:700 10px/1.3 var(--atl-mono)!important;letter-spacing:.1em!important;white-space:nowrap;border-bottom:1px solid var(--atl-line-2)!important}
-html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table th{background:#f4f8fb!important;color:#497195!important}
+html body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table th{background:rgba(35,55,85,.97)!important;color:#95a4bf!important;font:700 10px/1.3 var(--atl-mono)!important;letter-spacing:.1em!important;white-space:nowrap;border-bottom:1px solid var(--atl-line-2)!important}
+html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table th{background:#f4f8fb!important;color:#406bc3!important}
 html body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table td{border-color:var(--atl-line)!important}
-html body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table tr:hover td{background:rgba(56,189,248,.06)!important}
-html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table tr:hover td{background:rgba(2,132,199,.05)!important}
+html body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table tr:hover td{background:rgba(141,177,248,.06)!important}
+html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table tr:hover td{background:rgba(69,121,230,.05)!important}
 /* buttons */
-html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#quoteEditor) button.primary{background:linear-gradient(100deg,#2dd4bf,#38bdf8)!important;border:0!important;color:#041219!important;border-radius:11px!important;box-shadow:0 12px 26px -14px rgba(56,189,248,.75),inset 0 1px 0 rgba(255,255,255,.35)!important}
-html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#quoteEditor) button.primary{background:linear-gradient(100deg,#0d9488,#0284c7)!important;color:#fff!important}
+html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#quoteEditor) button.primary{background:linear-gradient(100deg,#a0bef8,#8db1f8)!important;border:0!important;color:#0b111a!important;border-radius:11px!important;box-shadow:0 12px 26px -14px rgba(141,177,248,.75),inset 0 1px 0 rgba(255,255,255,.35)!important}
+html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#quoteEditor) button.primary{background:linear-gradient(100deg,#4d80eb,#4579e6)!important;color:#fff!important}
 html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#quoteEditor) button.primary:hover{filter:brightness(1.07)}
 html body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotation-list-table button:not(.primary):not(.danger):not(.qt-link),
 html body.bm-v130q:is(#bm-atlas,body) #quoteEditor :is(.editor-actions,.workflow-actions,.worksheet-actions) button:not(.primary){background:rgba(255,255,255,.045)!important;border:1px solid var(--atl-line-2)!important;color:var(--wb-ink)!important;border-radius:11px!important;box-shadow:none!important}
@@ -59,12 +59,12 @@ html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) #quoteLibrary .quotati
 html body.bm-v130q:is(#bm-atlas,body) #quoteEditor .quotation-back-link{background:rgba(255,255,255,.045)!important;border:1px solid var(--atl-line-2)!important;color:var(--wb-ink)!important;border-radius:12px!important}
 /* inputs */
 html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#projectPanel,#comparisonPanel) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--atl-well)!important;border-color:var(--atl-line-2)!important;border-radius:12px!important}
-html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#projectPanel,#comparisonPanel) :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus{border-color:rgba(56,189,248,.6)!important;box-shadow:0 0 0 4px rgba(56,189,248,.13)!important}
+html body.bm-v130q:is(#bm-atlas,body) :is(#quoteLibrary,#projectPanel,#comparisonPanel) :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus{border-color:rgba(141,177,248,.6)!important;box-shadow:0 0 0 4px rgba(141,177,248,.13)!important}
 /* workflow + totals */
 html body.bm-v130q:is(#bm-atlas,body) #quoteEditor .workflow-steps button{background:rgba(255,255,255,.035)!important;border-color:var(--atl-line-2)!important;border-radius:12px!important}
-html body.bm-v130q:is(#bm-atlas,body) #quoteEditor .workflow-steps button.workflow-complete{border-color:rgba(94,234,212,.35)!important}
+html body.bm-v130q:is(#bm-atlas,body) #quoteEditor .workflow-steps button.workflow-complete{border-color:rgba(193,214,251,.35)!important}
 html body.bm-v130q:is(#bm-atlas,body) #quoteEditor .workflow-meter{background:rgba(255,255,255,.07)!important;border-radius:4px}
-html body.bm-v130q:is(#bm-atlas,body) #quoteEditor #workflowMeterFill{background:linear-gradient(90deg,#2dd4bf,#38bdf8,#818cf8)!important;box-shadow:0 0 12px rgba(56,189,248,.5)}
+html body.bm-v130q:is(#bm-atlas,body) #quoteEditor #workflowMeterFill{background:linear-gradient(90deg,#a0bef8,#8db1f8,#818cf8)!important;box-shadow:0 0 12px rgba(141,177,248,.5)}
 html body.bm-v130q:is(#bm-atlas,body) #quoteEditor .total-card{background:linear-gradient(180deg,rgba(38,59,93,.75),rgba(33,47,70,.75))!important;border:1px solid var(--atl-line-2)!important;border-radius:18px!important}
 html[data-theme="light"] body.bm-v130q:is(#bm-atlas,body) #quoteEditor .total-card{background:#ffffff!important}
 html body.bm-v130q:is(#bm-atlas,body) #quoteEditor :is(.project-notes-panel,.supplier-equipment-panel){border-radius:16px!important;border-color:var(--atl-line-2)!important}
@@ -75,49 +75,49 @@ html body.bm-v130q:is(#bm-atlas,body) .modal-mask{backdrop-filter:blur(6px);back
 /* ═══ Invoice verification (body.bm-v130) — light mode is the existing inversion ═══ */
 html body.bm-v130:is(#bm-atlas,body){
   --vx-card:linear-gradient(180deg,rgba(36,51,76,.94) 0%,rgba(36,56,88,.94) 100%);--vx-card-flat:#233149;--vx-card-2:#25395b;
-  --vx-ink:#edf4fa;--vx-ink-2:#a3b7c9;--vx-ink-3:#7f95a9;--vx-line:rgba(150,190,235,.11);--vx-line-2:rgba(150,190,235,.21);
+  --vx-ink:#f1f4f7;--vx-ink-2:#acb5c7;--vx-ink-3:#8293b4;--vx-line:rgba(150,190,235,.11);--vx-line-2:rgba(150,190,235,.21);
   --vx-input:#20334f;--vx-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 22px 46px -30px rgba(3,12,32,.88);--vx-radius:20px;
-  background:radial-gradient(1000px 520px at -10% -20%,rgba(45,212,191,.09),transparent 60%),radial-gradient(900px 520px at 110% -20%,rgba(99,102,241,.1),transparent 60%),#1f2f4b!important}
+  background:radial-gradient(1000px 520px at -10% -20%,rgba(160,190,248,.09),transparent 60%),radial-gradient(900px 520px at 110% -20%,rgba(99,102,241,.1),transparent 60%),#1f2f4b!important}
 html body.bm-v130:is(#bm-atlas,body) .vx-top{border-radius:20px!important;border-color:var(--vx-line)!important;background:rgba(34,53,84,.82)!important;backdrop-filter:blur(16px)}
 html body.bm-v130:is(#bm-atlas,body) .vx-hero{border-radius:24px!important;border-color:var(--vx-line)!important;
-  background:radial-gradient(700px 240px at 0% 0%,rgba(45,212,191,.15),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.17),transparent 62%),linear-gradient(180deg,rgba(34,48,73,.94),rgba(33,53,82,.94))!important;
-  box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 30px 70px -50px rgba(56,189,248,.55)!important}
+  background:radial-gradient(700px 240px at 0% 0%,rgba(160,190,248,.15),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.17),transparent 62%),linear-gradient(180deg,rgba(34,48,73,.94),rgba(33,53,82,.94))!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 30px 70px -50px rgba(141,177,248,.55)!important}
 html body.bm-v130:is(#bm-atlas,body) .vx-hero::before,html body.bm-v130:is(#bm-atlas,body) .vx-hero::after{display:none!important}
-html body.bm-v130:is(#bm-atlas,body) .vx-hero h2{background:linear-gradient(100deg,#5eead4,#7dd3fc 55%,#a5b4fc)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;font-family:var(--atl-display)!important;letter-spacing:-.035em!important}
+html body.bm-v130:is(#bm-atlas,body) .vx-hero h2{background:linear-gradient(100deg,#c1d6fb,#b5c9ef 55%,#a5b4fc)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;font-family:var(--atl-display)!important;letter-spacing:-.035em!important}
 html body.bm-v130:is(#bm-atlas,body) :is(.vx-kpi,.vx-card,.vx-flow){border-color:var(--vx-line)!important}
 html body.bm-v130:is(#bm-atlas,body) .vx-tabs{background:rgba(28,43,69,.55)!important;border-color:var(--vx-line)!important}
-html body.bm-v130:is(#bm-atlas,body) .vx-tabs button.active{background:linear-gradient(135deg,rgba(45,212,191,.22),rgba(56,189,248,.14))!important;border-color:rgba(94,234,212,.5)!important;color:#fff!important;box-shadow:0 8px 22px -12px rgba(56,189,248,.7)!important}
+html body.bm-v130:is(#bm-atlas,body) .vx-tabs button.active{background:linear-gradient(135deg,rgba(160,190,248,.22),rgba(141,177,248,.14))!important;border-color:rgba(193,214,251,.5)!important;color:#fff!important;box-shadow:0 8px 22px -12px rgba(141,177,248,.7)!important}
 
 /* ═══ Account pages (profile.html · admin.html) ═══ */
-html:is(#bm-atlas,html):has(.console-hero){--canvas:#eef3f8;--wash:rgba(56,189,248,.16);--panel:#ffffff;--surface:#f4f8fb;--line:rgba(15,45,75,.14);--ink:#0c1f30;--soft:#375770;--accent:#0284c7;--mint:#0d9488;--glow:#99f6e4;--grid:transparent;--danger:#be123c;
+html:is(#bm-atlas,html):has(.console-hero){--canvas:#f1f3f6;--wash:rgba(141,177,248,.16);--panel:#ffffff;--surface:#f4f8fb;--line:rgba(15,45,75,.14);--ink:#151e2e;--soft:#315294;--accent:#4579e6;--mint:#4d80eb;--glow:#d8e6ff;--grid:transparent;--danger:#be123c;
   --gradient:linear-gradient(180deg,#ffffff,#f7fafd)}
-html:is(#bm-atlas,html)[data-theme="dark"]:has(.console-hero){--canvas:#1d2c46;--wash:rgba(99,102,241,.16);--panel:rgba(34,48,73,.9);--surface:#253a59;--line:rgba(150,190,235,.14);--ink:#edf4fa;--soft:#a3b7c9;--accent:#7dd3fc;--mint:#5eead4;--glow:#2dd4bf;--grid:transparent;--danger:#fda4af;
+html:is(#bm-atlas,html)[data-theme="dark"]:has(.console-hero){--canvas:#1d2c46;--wash:rgba(99,102,241,.16);--panel:rgba(34,48,73,.9);--surface:#253a59;--line:rgba(150,190,235,.14);--ink:#f1f4f7;--soft:#acb5c7;--accent:#b5c9ef;--mint:#c1d6fb;--glow:#a0bef8;--grid:transparent;--danger:#fda4af;
   --gradient:linear-gradient(180deg,rgba(13,26,43,.94),rgba(8,17,29,.94))}
-html:is(#bm-atlas,html) body:has(main.profile-console,main.admin-console,.console-hero){background-image:radial-gradient(1100px 600px at -10% -20%,rgba(45,212,191,.12),transparent 60%),radial-gradient(1000px 600px at 110% -20%,rgba(99,102,241,.12),transparent 60%)!important;background-size:100% 100%!important}
-html:is(#bm-atlas,html) .console-hero{border-radius:24px!important;border:1px solid var(--line)!important;background:var(--atl-route) right bottom/auto 100% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(45,212,191,.14),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.14),transparent 62%),var(--gradient)!important}
+html:is(#bm-atlas,html) body:has(main.profile-console,main.admin-console,.console-hero){background-image:radial-gradient(1100px 600px at -10% -20%,rgba(160,190,248,.12),transparent 60%),radial-gradient(1000px 600px at 110% -20%,rgba(99,102,241,.12),transparent 60%)!important;background-size:100% 100%!important}
+html:is(#bm-atlas,html) .console-hero{border-radius:24px!important;border:1px solid var(--line)!important;background:var(--atl-route) right bottom/auto 100% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(160,190,248,.14),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.14),transparent 62%),var(--gradient)!important}
 html:is(#bm-atlas,html) .console-hero::before,html:is(#bm-atlas,html) .console-hero::after{display:none!important}
-html:is(#bm-atlas,html) .console-hero h1{font-family:var(--atl-display)!important;font-weight:800!important;background:linear-gradient(180deg,#23324b 30%,#2c4a63 130%);-webkit-background-clip:text;background-clip:text;color:transparent!important}
-html:is(#bm-atlas,html)[data-theme="dark"] .console-hero h1{background:linear-gradient(180deg,#ffffff 20%,#b8cde0 120%);-webkit-background-clip:text;background-clip:text}
+html:is(#bm-atlas,html) .console-hero h1{font-family:var(--atl-display)!important;font-weight:800!important;background:linear-gradient(180deg,#23324b 30%,#2b467b 130%);-webkit-background-clip:text;background-clip:text;color:transparent!important}
+html:is(#bm-atlas,html)[data-theme="dark"] .console-hero h1{background:linear-gradient(180deg,#ffffff 20%,#c4cbd7 120%);-webkit-background-clip:text;background-clip:text}
 html:is(#bm-atlas,html) .panel{border-radius:20px!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 22px 46px -34px rgba(3,12,32,.6)!important}
-html:is(#bm-atlas,html) button.primary{background:linear-gradient(100deg,#0d9488,#0284c7)!important;border:0!important;color:#fff!important;border-radius:11px!important;box-shadow:0 12px 26px -14px rgba(2,132,199,.6)!important}
-html:is(#bm-atlas,html)[data-theme="dark"] button.primary{background:linear-gradient(100deg,#2dd4bf,#38bdf8)!important;color:#041219!important}
+html:is(#bm-atlas,html) button.primary{background:linear-gradient(100deg,#4d80eb,#4579e6)!important;border:0!important;color:#fff!important;border-radius:11px!important;box-shadow:0 12px 26px -14px rgba(69,121,230,.6)!important}
+html:is(#bm-atlas,html)[data-theme="dark"] button.primary{background:linear-gradient(100deg,#a0bef8,#8db1f8)!important;color:#0b111a!important}
 html:is(#bm-atlas,html) :is(.console-nav a,button:not(.primary):not(.danger)){border-radius:11px!important}
-html:is(#bm-atlas,html) input:not([type="checkbox"]):focus,html:is(#bm-atlas,html) select:focus{border-color:rgba(56,189,248,.6)!important;box-shadow:0 0 0 4px rgba(56,189,248,.14)!important;outline:none}
+html:is(#bm-atlas,html) input:not([type="checkbox"]):focus,html:is(#bm-atlas,html) select:focus{border-color:rgba(141,177,248,.6)!important;box-shadow:0 0 0 4px rgba(141,177,248,.14)!important;outline:none}
 
 /* ═══ External supplier form (supplier_form.html) — stays a light, printable document ═══ */
 @media screen{
-html:is(#bm-atlas,html) body:has(>main.shell>header.hero){background:radial-gradient(1100px 600px at -10% -20%,rgba(45,212,191,.1),transparent 60%),radial-gradient(1000px 600px at 110% -20%,rgba(99,102,241,.08),transparent 60%),#eef3f8!important}
+html:is(#bm-atlas,html) body:has(>main.shell>header.hero){background:radial-gradient(1100px 600px at -10% -20%,rgba(160,190,248,.1),transparent 60%),radial-gradient(1000px 600px at 110% -20%,rgba(99,102,241,.08),transparent 60%),#f1f3f6!important}
 html:is(#bm-atlas,html) body:has(>main.shell>header.hero) main.shell>header.hero{border-radius:24px!important;border:1px solid rgba(150,190,235,.14)!important;
-  background:var(--atl-route) right -30px bottom -18px/auto 78% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(45,212,191,.2),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.22),transparent 62%),linear-gradient(180deg,#233149,#223453)!important;box-shadow:0 30px 70px -45px rgba(8,17,31,.8)!important}
+  background:var(--atl-route) right -30px bottom -18px/auto 78% no-repeat,radial-gradient(700px 240px at 0% 0%,rgba(160,190,248,.2),transparent 62%),radial-gradient(640px 280px at 100% 0%,rgba(99,102,241,.22),transparent 62%),linear-gradient(180deg,#233149,#223453)!important;box-shadow:0 30px 70px -45px rgba(8,17,31,.8)!important}
 html:is(#bm-atlas,html) body:has(>main.shell>header.hero) main.shell>header.hero::before,html:is(#bm-atlas,html) body:has(>main.shell>header.hero) main.shell>header.hero::after{display:none!important}
-html:is(#bm-atlas,html) body:has(>main.shell>header.hero) main.shell>header.hero h1{font-family:var(--atl-display)!important;font-weight:800!important;letter-spacing:-.035em!important;background:linear-gradient(180deg,#ffffff 20%,#b8cde0 120%);-webkit-background-clip:text;background-clip:text;color:transparent!important}
+html:is(#bm-atlas,html) body:has(>main.shell>header.hero) main.shell>header.hero h1{font-family:var(--atl-display)!important;font-weight:800!important;letter-spacing:-.035em!important;background:linear-gradient(180deg,#ffffff 20%,#c4cbd7 120%);-webkit-background-clip:text;background-clip:text;color:transparent!important}
 html:is(#bm-atlas,html) body:has(>main.shell>header.hero) main.shell>section.card{border-radius:20px!important;border-color:rgba(15,45,75,.12)!important;box-shadow:0 1px 0 #fff inset,0 20px 44px -34px rgba(15,45,75,.4)!important}
-html:is(#bm-atlas,html) body:has(>main.shell>header.hero) :is(input,select,textarea):focus{border-color:rgba(2,132,199,.55)!important;box-shadow:0 0 0 4px rgba(2,132,199,.12)!important;outline:none}
+html:is(#bm-atlas,html) body:has(>main.shell>header.hero) :is(input,select,textarea):focus{border-color:rgba(69,121,230,.55)!important;box-shadow:0 0 0 4px rgba(69,121,230,.12)!important;outline:none}
 }
 /* V164F: rail above the quotation list for left / right scrolling */
 .qlib-rail{position:relative;height:10px;margin:0 4px 8px;border-radius:99px;background:rgba(148,163,184,.14);cursor:pointer;touch-action:none}
 .qlib-rail[hidden]{display:none}
-.qlib-rail>i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#2dd4bf,#38bdf8);opacity:.75;cursor:grab}
+.qlib-rail>i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#a0bef8,#8db1f8);opacity:.75;cursor:grab}
 .qlib-rail:hover>i,.qlib-rail.on>i{opacity:1}.qlib-rail.on>i{cursor:grabbing}
 html[data-theme="light"] .qlib-rail{background:rgba(15,45,75,.09)}
-html[data-theme="light"] .qlib-rail>i{background:linear-gradient(90deg,#0d9488,#0284c7)}
+html[data-theme="light"] .qlib-rail>i{background:linear-gradient(90deg,#4d80eb,#4579e6)}

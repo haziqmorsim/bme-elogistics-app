@@ -2,7 +2,7 @@
 .bmn-btn{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:35px;padding:7px 12px;border-radius:10px;cursor:pointer;
  font-family:inherit;font-weight:700;font-size:12px;line-height:1;white-space:nowrap;background:#eef6ff;border:1px solid #bcd6f2;color:#123a63;transition:background .15s,border-color .15s,transform .15s}
 .bmn-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.bmn-btn:hover{background:#e0efff;border-color:#8fb9e6;transform:translateY(-1px)}
+.bmn-btn:hover{background:#e8edf7;border-color:#8fb9e6;transform:translateY(-1px)}
 .bmn-btn:focus-visible{outline:2px solid #1c7ed6;outline-offset:2px}
 .bmn-btn.has{background:#fff4e6;border-color:#f5b971;color:#8a4b06}
 .bmn-btn.has svg{animation:bmnRing 2.4s ease-in-out 1}
@@ -16,16 +16,16 @@ html[data-theme="dark"] .bmn-btn.has{background:#3a2410;border-color:#b8661e;col
 @media(prefers-reduced-motion:reduce){.bmn-btn.has svg{animation:none}}
 
 .bmn-panel{position:fixed;z-index:9000;width:min(420px,calc(100vw - 20px));max-height:min(70vh,560px);display:flex;flex-direction:column;border-radius:16px;overflow:hidden;
- background:#ffffff;border:1px solid #c9dcf0;box-shadow:0 24px 60px rgba(16,42,80,.22);color:#0e2743;font-size:13px}
+ background:#ffffff;border:1px solid #d4dae5;box-shadow:0 24px 60px rgba(16,42,80,.22);color:#0e2743;font-size:13px}
 .bmn-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid #dbe8f6;background:linear-gradient(180deg,#f3f8ff,#ffffff)}
 .bmn-head b{font-size:14px}.bmn-head span{color:#4b6a8f;font-size:12px;flex:1}
-.bmn-all{all:unset;cursor:pointer;color:#0b7a6b;font-weight:700;font-size:12px}.bmn-all:hover{text-decoration:underline}
+.bmn-all{all:unset;cursor:pointer;color:#3166d7;font-weight:700;font-size:12px}.bmn-all:hover{text-decoration:underline}
 .bmn-list{overflow:auto;padding:6px}
 .bmn-item{all:unset;box-sizing:border-box;display:flex;gap:11px;width:100%;padding:10px 10px;border-radius:11px;cursor:pointer}
 .bmn-item:hover,.bmn-item:focus-visible{background:#eef5ff}
 .bmn-item.new{background:#fff8ef}.bmn-item.new:hover{background:#fff0dc}
 .bmn-item.new .bmn-tx b::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#e8590c;margin-right:7px;vertical-align:2px}
-.bmn-ic{flex:0 0 32px;height:32px;border-radius:9px;display:grid;place-items:center;font-family:inherit;font-weight:800;font-size:11px;line-height:1;color:#fff;background:linear-gradient(135deg,#1c7ed6,#15aabf)}
+.bmn-ic{flex:0 0 32px;height:32px;border-radius:9px;display:grid;place-items:center;font-family:inherit;font-weight:800;font-size:11px;line-height:1;color:#fff;background:linear-gradient(135deg,#1c7ed6,#6d99f2)}
 .bmn-ic.q{background:linear-gradient(135deg,#7048e8,#4263eb)}
 .bmn-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
 .bmn-tx b{font-weight:700;line-height:1.3}
@@ -37,21 +37,21 @@ html[data-theme="dark"] .bmn-panel{background:#0f2140;border-color:#29497a;color
 html[data-theme="dark"] .bmn-head{background:linear-gradient(180deg,#15305a,#0f2140);border-color:#24436f}
 html[data-theme="dark"] .bmn-head span,html[data-theme="dark"] .bmn-tx small,html[data-theme="dark"] .bmn-empty{color:#a9c3e6}
 html[data-theme="dark"] .bmn-tx .bmn-meta,html[data-theme="dark"] .bmn-foot{color:#8fb0da}
-html[data-theme="dark"] .bmn-all{color:#5eead4}
+html[data-theme="dark"] .bmn-all{color:#c1d6fb}
 html[data-theme="dark"] .bmn-item:hover{background:#173560}
 html[data-theme="dark"] .bmn-item.new{background:#2a2312}html[data-theme="dark"] .bmn-item.new:hover{background:#3a2e14}
 html[data-theme="dark"] .bmn-foot{background:#0c1b35;border-color:#24436f}
 
 /* the message after a step was sent: who was told, and the e-mail draft when e-mail is not set up */
-.bmn-sent{margin-top:8px;padding:10px 12px;border-radius:11px;background:#eaf6ff;border:1px solid #b8d8f5;color:#0e2f52;font-size:12.5px;line-height:1.45}
-.bmn-sent b{font-weight:700}.bmn-sent a{color:#0b6f63;font-weight:700}
-html[data-theme="dark"] .bmn-sent{background:#11294d;border-color:#2c4f7c;color:#d7e8ff}html[data-theme="dark"] .bmn-sent a{color:#5eead4}
+.bmn-sent{margin-top:8px;padding:10px 12px;border-radius:11px;background:#f1f5fb;border:1px solid #cbd5e6;color:#0e2f52;font-size:12.5px;line-height:1.45}
+.bmn-sent b{font-weight:700}.bmn-sent a{color:#2c5cc4;font-weight:700}
+html[data-theme="dark"] .bmn-sent{background:#11294d;border-color:#2c4f7c;color:#d7e8ff}html[data-theme="dark"] .bmn-sent a{color:#c1d6fb}
 
 /* V1C·20: what this person must do, above the record details */
 .bmn-panel .bmn-todo{color:#3e5d82}
-.bmn-panel .bmn-todo.act{color:#0f766e;font-weight:600}
+.bmn-panel .bmn-todo.act{color:#3264ce;font-weight:600}
 html[data-theme="dark"] .bmn-panel .bmn-todo{color:#9fb6d4}
-html[data-theme="dark"] .bmn-panel .bmn-todo.act{color:#5eead4}
+html[data-theme="dark"] .bmn-panel .bmn-todo.act{color:#c1d6fb}
 /* 1C41: a to-do that has moved on since; the reviews waiting for you (the same count as AI Verification's badge) */
 .bmn-panel .bmn-todo.done{color:#5f7396;font-style:italic}
 html[data-theme="dark"] .bmn-panel .bmn-todo.done{color:#8fb0da}
@@ -59,8 +59,8 @@ html[data-theme="dark"] .bmn-panel .bmn-todo.done{color:#8fb0da}
 .bmn-wait{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;margin:8px 8px 2px;padding:9px 12px;border-radius:11px;cursor:pointer;
  background:#fff4e6;border:1px solid #f5b971;color:#7a4105;font-size:12.5px;line-height:1.3}
 .bmn-wait b{min-width:22px;height:22px;padding:0 6px;border-radius:999px;display:inline-grid;place-items:center;background:#e8590c;color:#fff;font-weight:800;font-size:12px}
-.bmn-wait span{flex:1;font-weight:700}.bmn-wait em{font-style:normal;font-weight:700;color:#0b6f63;white-space:nowrap}
+.bmn-wait span{flex:1;font-weight:700}.bmn-wait em{font-style:normal;font-weight:700;color:#2c5cc4;white-space:nowrap}
 .bmn-wait:hover{background:#ffecd1}.bmn-wait:focus-visible{outline:2px solid #1c7ed6;outline-offset:2px}
-html[data-theme="dark"] .bmn-wait{background:#3a2410;border-color:#b8661e;color:#ffd8a8}html[data-theme="dark"] .bmn-wait em{color:#5eead4}
+html[data-theme="dark"] .bmn-wait{background:#3a2410;border-color:#b8661e;color:#ffd8a8}html[data-theme="dark"] .bmn-wait em{color:#c1d6fb}
 html[data-theme="dark"] .bmn-wait:hover{background:#4a2e12}
-.bmn-ic.d{background:linear-gradient(135deg,#0b9e86,#2f6fed);font-size:10px}
+.bmn-ic.d{background:linear-gradient(135deg,#588aef,#2f6fed);font-size:10px}

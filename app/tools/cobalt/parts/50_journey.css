@@ -1,0 +1,64 @@
+
+/* ══ Journey: the model and its overlays ═══════════════════════════════════════ */
+{P} body main.wrap>section.heading.bmf-on{border-radius:var(--c-r4)!important;border:1px solid var(--c-line)!important;box-shadow:none!important;background:var(--c-canvas)!important}
+/* the words sit on a calm band on the left; the model is sharp everywhere else */
+{P} body .bmf .bmf-vignette,{P} body .bmf:not(.touring) .bmf-vignette{background:radial-gradient(50% 62% at 0% 0%,color-mix(in srgb,var(--c-canvas) 90%,transparent) 0%,color-mix(in srgb,var(--c-canvas) 62%,transparent) 42%,transparent 74%)!important;opacity:1!important;mix-blend-mode:normal!important}
+{P} body .bmf.touring .bmf-vignette{background:none!important}
+/* no HUD corner marks on the 3D stages */
+{P} body :is(.bmf,.bmm-stage)::after{content:none!important;display:none!important}
+{P} body main.wrap>section.heading.bmf-on .eyebrow{display:block!important;color:var(--c-ink3)!important;font:500 14px/1.2 var(--c-sans)!important;opacity:1!important}
+{P} body main.wrap>section.heading.bmf-on h1{font:600 46px/1.04 var(--c-sans)!important;color:var(--c-ink)!important;letter-spacing:-.01em!important;max-width:12ch}
+{P} body main.wrap>section.heading.bmf-on .hero-action{background:var(--c-cobaltFill)!important;color:#fff!important;border:0!important;box-shadow:none!important;border-radius:var(--c-r2)!important;font:600 14.5px/1 var(--c-sans)!important;height:40px!important;padding:0 18px!important;background-image:none!important}
+{P} body main.wrap>section.heading.bmf-on .hero-action:hover{background:var(--c-cobalt2)!important}
+{D} body main.wrap>section.heading.bmf-on .hero-action:hover{background:#3a6ee6!important}
+/* controls */
+{P} body .bmf :is(.bmf-hud .bmf-btn,.bmf-pad){background:var(--c-plate)!important;border:1px solid var(--c-line2)!important;color:var(--c-ink2)!important;box-shadow:var(--c-sh1)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+{P} body .bmf .bmf-hud .bmf-btn{border-radius:var(--c-r2)!important;font:600 13.5px/1 var(--c-sans)!important}
+{P} body .bmf .bmf-hud .bmf-btn:hover{background:var(--c-plate2)!important;color:var(--c-ink)!important}
+{P} body .bmf .bmf-hud .bmf-btn svg{stroke:currentColor!important;fill:none}
+{P} body .bmf .bmf-hud .bmf-btn[data-act="tour"] svg{fill:currentColor!important;stroke:none!important}
+{P} body .bmf .bmf-pad{border-radius:var(--c-r3)!important}
+{P} body .bmf .bmf-pad button{background:transparent!important;color:var(--c-ink3)!important;border:0!important;box-shadow:none!important}
+{P} body .bmf .bmf-pad button:hover{background:var(--c-plate3)!important;color:var(--c-ink)!important}
+{P} body .bmf .bmf-pad :is(.sep,i.sep){background:var(--c-line)!important}
+{P} body .bmf .bmf-pad .bmf-pad-v{color:var(--c-ink3)!important}
+{P} body .bmf .bmf-scope{background:var(--c-plate)!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh1)!important;border-radius:var(--c-r2)!important;backdrop-filter:none!important}
+{P} body .bmf .bmf-scope .bmf-scope-t{color:var(--c-ink3)!important;font:500 13px/1.2 var(--c-sans)!important}
+{P} body .bmf .bmf-scope .bmf-tot{color:var(--c-ink)!important;font:600 13.5px/1.2 var(--c-sans)!important}
+{P} body .bmf .bmf-scope .bmf-live{background:var(--c-good)!important;box-shadow:none!important;animation:none!important}
+/* the stage names over the model */
+{P} body .bmf .bmf-card{--c:var(--c-cobalt)!important;background:var(--c-plate)!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh1)!important;border-radius:var(--c-r2)!important;backdrop-filter:none!important}
+{P} body .bmf .bmf-card::before,{P} body .bmf .bmf-card::after{display:none!important}
+{P} body .bmf .bmf-card .bmf-card-h b{background:var(--c-cobaltFill)!important;color:#fff!important;border-radius:4px!important;font:600 11.5px/1 var(--c-sans)!important;box-shadow:none!important}
+{P} body .bmf .bmf-card .bmf-card-h span{color:var(--c-ink)!important;font:600 13.5px/1.2 var(--c-sans)!important}
+{P} body .bmf .bmf-card .bmf-card-p,{P} body .bmf .bmf-card .bmf-card-p *{color:var(--c-ink3)!important;font:500 12.5px/1.3 var(--c-sans)!important;font-variant-numeric:tabular-nums}
+{P} body .bmf .bmf-card .bmf-card-p i{background:var(--c-cobalt)!important;box-shadow:none!important}
+{P} body .bmf .bmf-label:is(.on,.sel,.hover) .bmf-card,{P} body .bmf .bmf-card:hover{border-color:var(--c-cobalt)!important}
+{P} body .bmf .bmf-barcap{background:var(--c-ink)!important;color:var(--c-plate)!important;border:0!important;box-shadow:var(--c-sh2)!important;border-radius:6px!important;font:600 12px/1.2 var(--c-sans)!important}
+/* the stage rail along the bottom */
+{P} body .bmf .bmf-rail{background:color-mix(in srgb,var(--c-plate) 94%,transparent)!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh2)!important;border-radius:var(--c-r3)!important;backdrop-filter:none!important}
+{P} body .bmf .bmf-rail button{--c:var(--c-cobalt)!important;background:transparent!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:var(--c-r2)!important;color:var(--c-ink2)!important}
+{P} body .bmf .bmf-rail button:hover{background:var(--c-plate3)!important}
+{P} body .bmf .bmf-rail button.on{background:var(--c-cobaltSoft)!important;border-color:var(--c-cobaltLine)!important}
+{P} body .bmf .bmf-rail button svg{color:var(--c-ink3)!important;stroke:currentColor!important;background:transparent!important}
+{P} body .bmf .bmf-rail button .n{color:var(--c-cobalt)!important;font:600 12px/1 var(--c-sans)!important;background:transparent!important}
+{P} body .bmf .bmf-rail button .t{color:var(--c-ink)!important;font:600 13px/1.2 var(--c-sans)!important}
+{P} body .bmf .bmf-rail button .v{color:var(--c-ink3)!important;font:500 12.5px/1.2 var(--c-sans)!important;font-variant-numeric:tabular-nums}
+{P} body .bmf .bmf-rail button.dim{opacity:.5}
+{P} body .bmf :is(.bmf-hint,.bmf-toast,.bmf-story){background:var(--c-plate)!important;color:var(--c-ink2)!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh2)!important;backdrop-filter:none!important}
+/* on a phone the words sit above the model, not over it */
+@media (max-width:640px){
+ {P} body main.wrap>section.heading.bmf-on h1{font-size:31px!important;line-height:1.06!important;max-width:none!important}
+ {P} body main.wrap>section.heading.bmf-on .eyebrow{display:none!important}
+ {P} body main.wrap>section.heading.bmf-on{min-height:1060px!important}
+ {P} body main.wrap>section.heading.bmf-on>#bmFlow.bmf{top:200px!important;bottom:0!important;height:auto!important;border-top:1px solid var(--c-line)}
+ {P} body .bmf .bmf-vignette{display:none!important}
+ {P} body .bmf .bmf-card .bmf-card-h span{font-size:12.5px!important}
+ {P} body .bmf .bmf-card .bmf-card-p,{P} body .bmf .bmf-card .bmf-card-p *{font-size:11.5px!important}
+}
+/* the stage rail: numbers carry the order, so the icons go and the names get their room */
+{P} body .bmf .bmf-rail button{grid-template-columns:auto 1fr!important;column-gap:7px!important}
+{P} body .bmf .bmf-rail button svg{display:none!important}
+{P} body .bmf .bmf-rail button .v{grid-column:1/3!important}
+{P} body .bmf .bmf-rail button::before{box-shadow:none!important;background:var(--c-cobalt)!important;opacity:1!important;width:2px!important}
+{P} body .bmf .bmf-rail button .t{font-size:12.5px!important}

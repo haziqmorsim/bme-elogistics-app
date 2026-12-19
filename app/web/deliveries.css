@@ -2,13 +2,13 @@
    The list is a table on a computer and cards on a phone; one delivery is a head with its progress, then tabs
    (Photos · Trip & vehicle · Times · Load · Notes). Everything is scoped to .dl-app. */
 .dl-app{--panel:#ffffff;--panel2:#f5f7fa;--panel3:#edf1f5;--ink:#0d1726;--ink2:#2a3a52;--muted:#5b6b84;--faint:#8c9ab0;
- --line:rgba(13,23,38,.08);--line2:rgba(13,23,38,.14);--accent:#0b9e86;--accent2:#08705f;--accentSoft:rgba(11,158,134,.1);--onAccent:#fff;
+ --line:rgba(13,23,38,.08);--line2:rgba(13,23,38,.14);--accent:#588aef;--accent2:#2a5cc9;--accentSoft:rgba(88,138,239,.1);--onAccent:#fff;
  --indigo:#4c6fff;--indigoSoft:rgba(76,111,255,.1);--warn:#a8650c;--warnSoft:rgba(214,150,40,.14);--bad:#c93434;--badSoft:rgba(210,60,60,.09);--good:#11915a;--goodSoft:rgba(17,145,90,.1);
  --shadow:0 1px 2px rgba(13,23,38,.04),0 6px 20px -12px rgba(13,23,38,.14);--r:16px;
  --sans:Inter,'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,Arial,sans-serif;
  color-scheme:light;display:flex;flex-direction:column;gap:14px;max-width:1240px;margin:0 auto;min-width:0;color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;text-align:left;-webkit-font-smoothing:antialiased;position:relative}
-html[data-theme="dark"] .dl-app{--panel:#1c2638;--panel2:#222d41;--panel3:#283449;--ink:#edf2f7;--ink2:#c8d1de;--muted:#97a5bb;--faint:#6c7b93;
- --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#2ee6c5;--accent2:#8ff5e2;--accentSoft:rgba(46,230,197,.1);--onAccent:#03231d;
+html[data-theme="dark"] .dl-app{--panel:#1c2638;--panel2:#222d41;--panel3:#283449;--ink:#f0f1f5;--ink2:#c8d1de;--muted:#97a5bb;--faint:#6c7b93;
+ --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#b7cefa;--accent2:#d5e3fe;--accentSoft:rgba(183,206,250,.1);--onAccent:#161f2f;
  --indigo:#7d97ff;--indigoSoft:rgba(125,151,255,.13);--warn:#f5b84b;--warnSoft:rgba(245,184,75,.13);--bad:#ff7a7a;--badSoft:rgba(255,107,107,.12);--good:#3ddc97;--goodSoft:rgba(61,220,151,.12);
  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -28px rgba(2,8,22,.8);color-scheme:dark}
 .dl-app *{box-sizing:border-box}
@@ -24,7 +24,7 @@ html[data-theme="dark"] .dl-app{--panel:#1c2638;--panel2:#222d41;--panel3:#28344
 .dl-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font-weight:600;font-size:13.5px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,box-shadow .15s}
 .dl-btn:hover{background:var(--panel2)}
 .dl-primary{background:var(--accent);border-color:transparent;color:var(--onAccent)}.dl-primary:hover{background:var(--accent2)}
-html[data-theme="dark"] .dl-primary:hover{background:#5df0d6}
+html[data-theme="dark"] .dl-primary:hover{background:#c9dafc}
 .dl-small{min-height:38px;padding:6px 12px;font-size:13px}
 .dl-danger{color:var(--bad);background:var(--badSoft);border-color:transparent}
 .dl-icon-btn{display:inline-grid;place-items:center;width:40px;height:40px;flex:0 0 auto;border-radius:12px;border:1px solid var(--line2);background:var(--panel);color:var(--ink2);cursor:pointer}
@@ -358,8 +358,8 @@ body.dl-v-open{overflow:hidden}
 .dl-v-nav:hover{background:rgba(30,45,70,.9)}.dl-v-nav.prev{left:12px}.dl-v-nav.next{right:12px}
 .dl-v-strip{display:flex;gap:6px;justify-content:center;overflow-x:auto;padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));scrollbar-width:none}
 .dl-v-strip button{flex:none;width:58px;height:44px;padding:0;border-radius:8px;border:2px solid transparent;background:#111c2c;overflow:hidden;cursor:pointer;opacity:.6}
-.dl-v-strip button.on{border-color:#2ee6c5;opacity:1}.dl-v-strip img{width:100%;height:100%;object-fit:cover;display:block}
-.dl-viewer :focus-visible{outline:2px solid #2ee6c5!important;outline-offset:2px}
+.dl-v-strip button.on{border-color:#b7cefa;opacity:1}.dl-v-strip img{width:100%;height:100%;object-fit:cover;display:block}
+.dl-viewer :focus-visible{outline:2px solid #b7cefa!important;outline-offset:2px}
 /* list: date */
 .dl-when select{min-width:130px}
 
@@ -495,30 +495,30 @@ body:has(#deliveryView:not(.hide) .dl-listedit) #backTop,body:has(#deliveryView:
 .dl-row .c-who{display:flex;flex-direction:column;min-width:0}
 .dl-row .c-who .dl-who{max-width:100%;margin:0;font-size:12px}
 .dl-row .c-who .dl-who span:first-child{color:var(--muted)}
-.dl-tby .dl-loc{display:inline-flex;align-items:center;gap:3px;color:var(--accent,#0f766e);text-decoration:none;font-weight:600}
+.dl-tby .dl-loc{display:inline-flex;align-items:center;gap:3px;color:var(--accent,#3264ce);text-decoration:none;font-weight:600}
 .dl-tby .dl-loc:hover{text-decoration:underline}
 .dl-tby .dl-loc svg{width:12px;height:12px}
 .dl-tby .dl-loc.off{color:var(--faint);font-weight:500}
 .dl-loc-wait{color:var(--faint);animation:dlFade .8s ease-in-out infinite alternate}
 /* 1C63 · delivery numbers: the prefix is yours, the number after the dash runs on */
 .dl-next-no{display:block;margin-top:3px;font-size:12px;color:var(--muted)}.dl-next-no b{color:var(--ink);font-variant-numeric:tabular-nums}
-.dl-linkbtn{all:unset;cursor:pointer;color:var(--accent,#0d9488);font-weight:650;text-decoration:underline;text-underline-offset:2px}
-.dl-linkbtn:focus-visible{outline:2px solid var(--accent,#0d9488);outline-offset:2px;border-radius:3px}
+.dl-linkbtn{all:unset;cursor:pointer;color:var(--accent,#4d80eb);font-weight:650;text-decoration:underline;text-underline-offset:2px}
+.dl-linkbtn:focus-visible{outline:2px solid var(--accent,#4d80eb);outline-offset:2px;border-radius:3px}
 .dl-num-box{width:min(460px,100%);text-align:left}
 .dl-num-box .dl-f{display:flex;flex-direction:column;gap:5px;margin-top:12px}
 .dl-num-box .dl-f span{font-size:12px;font-weight:650;color:var(--muted)}
 .dl-num-box input{height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--line2);background:var(--panel2,var(--panel));color:var(--ink);font-size:16px;font-weight:650;letter-spacing:.04em;font-family:inherit}
-.dl-num-box input:focus{outline:none;border-color:var(--accent,#0d9488);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#0d9488) 20%,transparent)}
+.dl-num-box input:focus{outline:none;border-color:var(--accent,#4d80eb);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#4d80eb) 20%,transparent)}
 .dl-num-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .dl-num-chips button{border:1px dashed var(--line2);background:transparent;color:var(--muted);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
 .dl-num-chips button:hover{border-style:solid;color:var(--ink)}
-.dl-num-prev{margin-top:12px;padding:10px 12px;border-radius:11px;background:color-mix(in srgb,var(--accent,#0d9488) 10%,transparent);font-size:13px;color:var(--muted)}
+.dl-num-prev{margin-top:12px;padding:10px 12px;border-radius:11px;background:color-mix(in srgb,var(--accent,#4d80eb) 10%,transparent);font-size:13px;color:var(--muted)}
 .dl-num-prev b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:.03em}
 .dl-num-err{margin-top:8px;font-size:12.5px;color:var(--bad,#dc2626)}
 
 /* ───────── 1C63 · colour: Deliveries is teal, with a colour for each kind of number, each card and each stage ───────── */
-.dl-app{--c-teal:#0b9e86;--c-blue:#2f6fed;--c-indigo:#5b5bf0;--c-violet:#8b5cf6;--c-amber:#d98a0b;--c-rose:#e0456b;--c-sky:#0ea5e9;--c-slate:#64748b}
-html[data-theme="dark"] .dl-app{--c-teal:#2ee6c5;--c-blue:#6c9bff;--c-indigo:#8f8dff;--c-violet:#b794ff;--c-amber:#f5b84b;--c-rose:#ff7d9c;--c-sky:#5ccbf5;--c-slate:#9aa7bd}
+.dl-app{--c-teal:#588aef;--c-blue:#2f6fed;--c-indigo:#5b5bf0;--c-violet:#8b5cf6;--c-amber:#d98a0b;--c-rose:#e0456b;--c-sky:#6c9af5;--c-slate:#64748b}
+html[data-theme="dark"] .dl-app{--c-teal:#b7cefa;--c-blue:#6c9bff;--c-indigo:#8f8dff;--c-violet:#b794ff;--c-amber:#f5b84b;--c-rose:#ff7d9c;--c-sky:#a4bff2;--c-slate:#9aa7bd}
 .dl-top{position:relative;padding:20px 22px!important;border-radius:20px;border:1px solid color-mix(in srgb,var(--c-teal) 22%,var(--line));overflow:hidden;
  background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--c-teal) 16%,transparent),transparent 55%),radial-gradient(90% 140% at 100% 0%,color-mix(in srgb,var(--c-blue) 14%,transparent),transparent 60%),var(--panel)}
 .dl-top h1{background:linear-gradient(90deg,var(--ink) 30%,var(--c-teal));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -603,15 +603,15 @@ html[data-theme="dark"] .dl-dr-check.ok{color:var(--accent)}
 .dl-mini.drv{color:var(--accent2);background:var(--accentSoft)}html[data-theme="dark"] .dl-mini.drv{color:var(--accent)}.dl-mini.drv svg{width:13px;height:13px}
 
 /* 1C63 · live: a row the driver or a colleague just changed glows for a moment */
-@keyframes dlLiveNew{0%{box-shadow:inset 3px 0 0 var(--dl-accent,#0b9e86),0 0 0 2px color-mix(in srgb,var(--dl-accent,#0b9e86) 45%,transparent);background:color-mix(in srgb,var(--dl-accent,#0b9e86) 12%,transparent)}100%{box-shadow:none}}
+@keyframes dlLiveNew{0%{box-shadow:inset 3px 0 0 var(--dl-accent,#588aef),0 0 0 2px color-mix(in srgb,var(--dl-accent,#588aef) 45%,transparent);background:color-mix(in srgb,var(--dl-accent,#588aef) 12%,transparent)}100%{box-shadow:none}}
 .dl-row.dl-live-new{animation:dlLiveNew 4s ease-out 1}
-@media (prefers-reduced-motion:reduce){.dl-row.dl-live-new{animation:none;outline:2px solid color-mix(in srgb,var(--dl-accent,#0b9e86) 55%,transparent)}}
+@media (prefers-reduced-motion:reduce){.dl-row.dl-live-new{animation:none;outline:2px solid color-mix(in srgb,var(--dl-accent,#588aef) 55%,transparent)}}
 /* 1C63 · dark mode: the filled buttons are deep teal (not neon) with white text */
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .dl-app .dl-primary,
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .dl-app .dl-primary span,
 html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .dl-app .dl-dr-go a.dl-btn.dl-primary span{color:#fff!important}
-html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .dl-app .dl-primary{background:linear-gradient(135deg,#0b7a67,#0a6679)!important;border-color:transparent!important;box-shadow:0 6px 16px -10px rgba(13,138,116,.7)!important}
-html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .dl-app .dl-primary:hover{background:linear-gradient(135deg,#0d8a74,#0b7389)!important}
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .dl-app .dl-primary{background:linear-gradient(135deg,#3166d7,#2958bb)!important;border-color:transparent!important;box-shadow:0 6px 16px -10px rgba(66,118,227,.7)!important}
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .dl-app .dl-primary:hover{background:linear-gradient(135deg,#4276e3,#2f63d1)!important}
 /* 1C64 · one lorry, several jobs and drops */
 .dl-one-job{display:contents}
 .dl-one-job[hidden]{display:none}

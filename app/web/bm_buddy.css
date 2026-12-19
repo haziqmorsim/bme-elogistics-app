@@ -1,14 +1,14 @@
 /* 1C49 · Ollie — the assistant chat on every page (bm_buddy.js). Light and dark theme; full screen on a phone. */
 .bmb button,.bmb textarea{font-family:inherit}
-.bmb{--bmb-bg:#ffffff;--bmb-bg2:#f4f7fb;--bmb-ink:#0b1424;--bmb-muted:#4f6080;--bmb-line:#dde5ef;--bmb-me:#0f766e;--bmb-me2:#3c56c9;
-  --bmb-bot:#f1f5fa;--bmb-accent:#0f766e;--bmb-ring:rgba(20,184,166,.35);--bmb-shadow:0 24px 60px -18px rgba(15,32,60,.38),0 6px 18px -8px rgba(15,32,60,.22);
+.bmb{--bmb-bg:#ffffff;--bmb-bg2:#f4f7fb;--bmb-ink:#0b1424;--bmb-muted:#4f6080;--bmb-line:#dde5ef;--bmb-me:#3264ce;--bmb-me2:#3c56c9;
+  --bmb-bot:#f1f5fa;--bmb-accent:#3264ce;--bmb-ring:rgba(120,164,249,.35);--bmb-shadow:0 24px 60px -18px rgba(15,32,60,.38),0 6px 18px -8px rgba(15,32,60,.22);
   font-family:inherit;color:var(--bmb-ink)}
 html[data-theme="dark"] .bmb{--bmb-bg:#151f33;--bmb-bg2:#1b2740;--bmb-ink:#eef3fb;--bmb-muted:#a8b6cc;--bmb-line:#2c3b58;--bmb-bot:#1f2c46;
-  --bmb-accent:#2dd4bf;--bmb-ring:rgba(45,212,191,.35);--bmb-shadow:0 28px 64px -18px rgba(2,8,23,.68),0 8px 22px -10px rgba(2,8,23,.52)}
+  --bmb-accent:#a0bef8;--bmb-ring:rgba(160,190,248,.35);--bmb-shadow:0 28px 64px -18px rgba(2,8,23,.68),0 8px 22px -10px rgba(2,8,23,.52)}
 
 /* the owl button */
 .bmb-fab{position:fixed;right:22px;bottom:22px;z-index:8000;width:64px;height:64px;border-radius:50%;border:0;padding:0;cursor:pointer;
-  background:radial-gradient(circle at 35% 30%,#ffffff 0%,#eefcf9 60%,#dff3ff 100%);box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 4px var(--bmb-ring),var(--bmb-shadow);
+  background:radial-gradient(circle at 35% 30%,#ffffff 0%,#f6f9ff 60%,#ecf0fa 100%);box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 4px var(--bmb-ring),var(--bmb-shadow);
   display:grid;place-items:center;transition:transform .18s ease,box-shadow .18s ease}
 html[data-theme="dark"] .bmb-fab{background:radial-gradient(circle at 35% 30%,#24345a 0%,#1a2742 70%,#152039 100%);box-shadow:0 0 0 2px rgba(21,31,51,.9),0 0 0 4px var(--bmb-ring),var(--bmb-shadow)}
 .bmb-fab:hover{transform:translateY(-3px) scale(1.04)}
@@ -37,7 +37,7 @@ html[data-theme="dark"] .bmb-fab{background:radial-gradient(circle at 35% 30%,#2
   background:var(--bmb-bg);border:1px solid var(--bmb-line);border-radius:22px;box-shadow:var(--bmb-shadow);overflow:hidden;transform-origin:100% 100%;animation:bmbIn .2s ease-out}
 .bmb-panel[hidden]{display:none}
 @keyframes bmbIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
-.bmb-head{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 14px;background:linear-gradient(120deg,rgba(20,184,166,.14),rgba(79,91,213,.12));border-bottom:1px solid var(--bmb-line)}
+.bmb-head{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 14px;background:linear-gradient(120deg,rgba(120,164,249,.14),rgba(79,91,213,.12));border-bottom:1px solid var(--bmb-line)}
 .bmb-head .bmb-avatar{width:38px;height:38px}
 .bmb-id{display:flex;flex-direction:column;flex:1;min-width:0}
 .bmb-id b{font-size:15px;letter-spacing:.01em}
@@ -95,7 +95,7 @@ html[data-theme="dark"] .bmb-msg.err .bmb-bubble{background:#3a1f28;border-color
   font-family:inherit;font-size:14px;line-height:1.4;outline:none}
 .bmb-form textarea:focus{border-color:var(--bmb-accent);box-shadow:0 0 0 3px var(--bmb-ring)}
 .bmb-form textarea::placeholder{color:var(--bmb-muted)}
-.bmb-send{width:42px;height:42px;border-radius:13px;border:0;cursor:pointer;color:#fff;background:linear-gradient(120deg,#087a67,#0e7490 60%,#4f5bd5 130%);display:grid;place-items:center;flex:0 0 auto}
+.bmb-send{width:42px;height:42px;border-radius:13px;border:0;cursor:pointer;color:#fff;background:linear-gradient(120deg,#3166d7,#3064d6 60%,#4f5bd5 130%);display:grid;place-items:center;flex:0 0 auto}
 .bmb-send svg{width:19px;height:19px;fill:#fff}
 .bmb-send:hover{filter:brightness(1.08)}
 .bmb-foot{margin:0;padding:0 14px 10px;font-size:11px;color:var(--bmb-muted);background:var(--bmb-bg)}

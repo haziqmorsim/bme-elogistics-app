@@ -2,7 +2,7 @@
    sit over it. The figures, the vehicle and the cargo are in the panel on the right (below the scene on a phone).
    Quiet surfaces, one violet accent for the load, colour only for state. Light and dark follow the app. */
 .lzs{--bg:rgba(12,20,34,.46);--shell:#f6f8fb;--panel:#ffffff;--panel2:#f2f5f9;--panel3:#e9eef4;--ink:#0d1726;--ink2:#2a3a55;--muted:#5d6e89;--faint:#8b9ab2;
- --line:rgba(13,23,38,.08);--line2:rgba(13,23,38,.14);--accent:#7c6cf2;--accent2:#5b4bd6;--accentSoft:rgba(124,108,242,.12);--teal:#0b9e86;
+ --line:rgba(13,23,38,.08);--line2:rgba(13,23,38,.14);--accent:#7c6cf2;--accent2:#5b4bd6;--accentSoft:rgba(124,108,242,.12);--teal:#588aef;
  --good:#13965c;--goodSoft:rgba(19,150,92,.11);--warn:#a8650c;--warnSoft:rgba(214,150,40,.16);--bad:#cf3b3b;--badSoft:rgba(207,59,59,.1);
  --glass:rgba(255,255,255,.78);--glassLine:rgba(255,255,255,.9);--glassShadow:0 1px 0 rgba(255,255,255,.6) inset,0 12px 30px -16px rgba(20,32,60,.3);
  --shadow:0 1px 2px rgba(13,23,38,.04),0 6px 20px -12px rgba(13,23,38,.14);
@@ -10,8 +10,8 @@
  position:fixed;inset:0;z-index:2147480000;display:flex;align-items:stretch;justify-content:center;padding:16px;background:var(--bg);
  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity .22s ease;font-family:var(--sans);color:var(--ink);font-size:14px;line-height:1.45;text-align:left}
 .lzs.on{opacity:1}
-.lzs-dark{--bg:rgba(3,8,18,.62);--shell:#141c2b;--panel:#1b2538;--panel2:#212c41;--panel3:#283449;--ink:#edf2f7;--ink2:#c8d1de;--muted:#97a5bb;--faint:#6d7c95;
- --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#a397ff;--accent2:#c6bdff;--accentSoft:rgba(163,151,255,.15);--teal:#2ee6c5;
+.lzs-dark{--bg:rgba(3,8,18,.62);--shell:#141c2b;--panel:#1b2538;--panel2:#212c41;--panel3:#283449;--ink:#f0f1f5;--ink2:#c8d1de;--muted:#97a5bb;--faint:#6d7c95;
+ --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--accent:#a397ff;--accent2:#c6bdff;--accentSoft:rgba(163,151,255,.15);--teal:#b7cefa;
  --good:#3ddc97;--goodSoft:rgba(61,220,151,.12);--warn:#f5b84b;--warnSoft:rgba(245,184,75,.14);--bad:#ff7a7a;--badSoft:rgba(255,107,107,.13);
  --glass:rgba(22,31,48,.74);--glassLine:rgba(255,255,255,.08);--glassShadow:0 1px 0 rgba(255,255,255,.05) inset,0 18px 40px -20px rgba(2,8,22,.85);
  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 16px 40px -28px rgba(2,8,22,.8)}

@@ -194,19 +194,19 @@ const HEAD='precision highp float;\n';
 const FOG='uniform vec3 uFogC;uniform vec2 uFog;varying float vD;\n';
 const SH={};
 // V1C cinematic helpers (all opt-in through the theme: grade / shadow / pbr / fogSun)
-const GRADE='uniform vec4 uGrade;uniform vec3 uLift,uGain;\nvec3 grade(vec3 c){if(uGrade.w<0.5)return c;c*=uGrade.x;c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14);c=clamp(c,0.0,1.0);float l=dot(c,vec3(0.2126,0.7152,0.0722));c=mix(vec3(l),c,uGrade.z);c=(c-0.5)*uGrade.y+0.5;c=c*uGain+uLift*(1.0-c);return clamp(c,0.0,1.0);}\n';
+const GRADE='uniform vec4 uGrade;uniform vec3 uLift,uGain;\nvec3 grade(vec3 c){if(uGrade.w<0.5)return c;c*=uGrade.x;if(uGrade.w>1.5){vec3 k=max(c-0.78,0.0);c=min(c,vec3(0.78))+k/(1.0+k/0.22);}else{c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14);}c=clamp(c,0.0,1.0);float l=dot(c,vec3(0.2126,0.7152,0.0722));c=mix(vec3(l),c,uGrade.z);c=(c-0.5)*uGrade.y+0.5;c=c*uGain+uLift*(1.0-c);return clamp(c,0.0,1.0);}\n';
 const FOGS='uniform vec3 uFogS;\nvec3 fogMix(vec3 c,float f,vec3 V,vec3 L){float s=pow(max(dot(-V,L),0.0),6.0);return mix(c,mix(uFogC,uFogS,s),f);}\n';
 SH.std={v:HEAD+`attribute vec3 aPos;attribute vec3 aNrm;attribute vec4 aCol;uniform mat4 uP,uV,uM;uniform mat3 uN;varying vec3 vN;varying vec4 vC;varying vec3 vW;varying float vD;
 void main(){vec4 w=uM*vec4(aPos,1.0);vW=w.xyz;vN=uN*aNrm;vC=aCol;vec4 v=uV*w;vD=-v.z;gl_Position=uP*v;}`,
 f:HEAD+FOG+GRADE+FOGS+`uniform vec3 uColor,uEmis,uLight,uLightC,uSky,uGnd,uCam,uRimC,uHorC;uniform float uOpacity,uRim,uBloom,uEmisBoost,uHi,uSpec,uMetal,uRough,uDetail,uPanel,uPbr,uShadowOn,uCorr,uAo;
-uniform sampler2D uShadow;uniform mat4 uLVP;uniform vec3 uShadowP;varying vec3 vN;varying vec4 vC;varying vec3 vW;
+uniform sampler2D uShadow;uniform mat4 uLVP;uniform vec3 uShadowP;uniform vec4 uClay;uniform float uClayK;varying vec3 vN;varying vec4 vC;varying vec3 vW;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vnz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x),f.y);}
 float unpackD(vec4 c){return dot(c,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}
 float shadowAt(vec3 w,float ndl){vec4 p=uLVP*vec4(w,1.0);vec3 q=p.xyz/p.w*0.5+0.5;if(q.x<0.0||q.x>1.0||q.y<0.0||q.y>1.0||q.z>1.0)return 1.0;
 float b=uShadowP.y*(1.0+3.0*(1.0-ndl));float s=0.0;for(int i=-1;i<=1;i++){for(int j=-1;j<=1;j++){s+=step(q.z-b,unpackD(texture2D(uShadow,q.xy+vec2(float(i),float(j))*uShadowP.x)));}}return mix(1.0,s/9.0,uShadowP.z);}
 vec3 skyEnv(vec3 d){float y=d.y;return y>0.0?mix(uHorC,uSky,pow(clamp(y,0.0,1.0),0.6)):mix(uHorC,uGnd,pow(clamp(-y,0.0,1.0),0.45));}
-void main(){vec3 base=uColor*vC.rgb;vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 V=normalize(uCam-vW);
+void main(){vec3 base=uColor*vC.rgb;float ck=uClay.a*uClayK;if(ck>0.0){float lu=dot(base,vec3(0.2126,0.7152,0.0722));base=mix(base,uClay.rgb*(0.62+0.5*lu),ck);}vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 V=normalize(uCam-vW);
 if(uDetail>0.0){vec3 a=abs(n);vec2 p=a.x>a.y&&a.x>a.z?vW.zy:(a.y>a.z?vW.xz:vW.xy);vec2 g=abs(fract(p/uPanel)-0.5);float seam=1.0-smoothstep(0.0,0.03,0.5-max(g.x,g.y));
  float grime=vnz(p*0.45)*0.6+vnz(p*1.9)*0.4;float streak=vnz(vec2(p.x*2.6,p.y*0.22));base*=mix(1.0,(0.74+0.34*grime)*(1.0-0.3*seam)*(0.9+0.14*streak),uDetail);}
 if(uCorr>0.0&&abs(n.y)<0.5){float cu=abs(n.x)>abs(n.z)?vW.z:vW.x;float cr=smoothstep(-0.55,0.55,sin(cu*uCorr));base*=mix(1.0,0.8+0.26*cr,1.0-smoothstep(70.0,260.0,vD));}
@@ -355,7 +355,7 @@ class Engine{
     this.gl=gl;this.ext={deriv:gl.getExtension('OES_standard_derivatives'),uint:gl.getExtension('OES_element_index_uint')};
     this.scene=new Obj(null,null);this.time=0;this.dt=0;this.running=false;this.visible=true;this.active=true;this.frameFns=[];this.labels=[];
     this.cam={fov:opt.fov||38,near:opt.near||.5,far:opt.far||900,eye:[30,30,30],target:[0,0,0],up:[0,1,0]};
-    this.dprMax=opt.dprMax||1.75;this.dprBase=this.dprMax;this.dpr=Math.min(window.devicePixelRatio||1,this.dprMax);this._q=null;this.minDpr=opt.minDpr||.85;this.bloomOn=opt.bloom!==false;this.sky=opt.sky||null;
+    this.dprMax=opt.dprMax||2;this.dprBase=this.dprMax;this.dpr=Math.min(window.devicePixelRatio||1,this.dprMax);this._q=null;this.minDpr=Math.max(1,opt.minDpr||1);   /* 1C88: never fewer pixels than the screen shows (a stretched frame is a blurred one) */this.bloomOn=opt.bloom!==false;this.sky=opt.sky||null;
     this.progs={};this.gen=1;this._errs=0;this._perf={n:0,t:0};this.lastInteract=0;this.labelLayer=opt.labelLayer||null;
     this._initGL();this._observe();
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true},false);
@@ -420,7 +420,7 @@ class Engine{
     try{const f=localStorage.getItem('bm3d_quality');if(f!==null&&/^[0-3]$/.test(f))q=+f}catch(e){}return q}
   get quality(){if(this._q===null){this._q=this._tier();this._qMax=3;this._applyQ()}return this._q}
   set quality(q){q=Math.max(0,Math.min(3,q|0));if(q===this._q)return;this._q=q;this._applyQ()}
-  _applyQ(){const q=this._q;const want=q>=3?this.dprBase:q===2?Math.min(this.dprBase,1.25):q===1?1:.75;this.dprMax=want;this.minDpr=Math.min(this.minDpr,want);
+  _applyQ(){const q=this._q;const want=q>=2?this.dprBase:q===1?Math.min(this.dprBase,1.5):1;   /* 1C88: a slower card gives up shadows and effects first, sharpness last */this.dprMax=want;this.minDpr=Math.min(this.minDpr,want);
     this.dpr=Math.min(window.devicePixelRatio||1,want);if(this.w)this.resize(true);this._qAt=performance.now()}
   _perfCheck(dt){const p=this._perf;p.n++;p.t+=dt;if(p.n>=(this._perfSeen?60:16)){const avg=p.t/p.n;p.n=0;p.t=0;this._perfSeen=true;
       // V1B: react quickly to a slow first second, and never step back up after a drop (re-sizing
@@ -476,7 +476,8 @@ class Engine{
     if(u.uLight)gl.uniform3fv(u.uLight,V3.norm(t.light));if(u.uLightC)gl.uniform3fv(u.uLightC,V3.scale(color(t.lightC),t.lightK));if(u.uSky)gl.uniform3fv(u.uSky,color(t.sky));if(u.uGnd)gl.uniform3fv(u.uGnd,color(t.gnd));
     if(u.uCam)gl.uniform3fv(u.uCam,this.cam.eye);if(u.uRimC)gl.uniform3fv(u.uRimC,color(t.rimC));if(u.uTime)gl.uniform1f(u.uTime,this.time);if(u.uEmisBoost)gl.uniform1f(u.uEmisBoost,t.emisBoost);
     if(u.uFogS)gl.uniform3fv(u.uFogS,color(t.fogSun||t.fog));if(u.uHorC)gl.uniform3fv(u.uHorC,color(t.hor||t.fog));if(u.uPbr)gl.uniform1f(u.uPbr,t.pbr?1:0);if(u.uAo)gl.uniform1f(u.uAo,t.ao||0);
-    if(u.uGrade){const G=t.grade;gl.uniform4f(u.uGrade,G?(G.exposure||1):1,G?(G.contrast||1):1,G?(G.sat==null?1:G.sat):1,G?1:0);gl.uniform3fv(u.uLift,G&&G.lift?G.lift:[0,0,0]);gl.uniform3fv(u.uGain,G&&G.gain?G.gain:[1,1,1])}
+    if(u.uClay){const C=t.clay;const c=C?color(C.tint||'#ffffff'):[1,1,1];gl.uniform4f(u.uClay,c[0],c[1],c[2],C?(C.k||0):0)}   // 1C88: models in one clay
+    if(u.uGrade){const G=t.grade;gl.uniform4f(u.uGrade,G?(G.exposure||1):1,G?(G.contrast||1):1,G?(G.sat==null?1:G.sat):1,G?(G.knee?2:1):0);gl.uniform3fv(u.uLift,G&&G.lift?G.lift:[0,0,0]);gl.uniform3fv(u.uGain,G&&G.gain?G.gain:[1,1,1])}
     if(u.uShadow){const on=!!(this.LVP&&t.shadow&&!bloom);gl.uniform1f(u.uShadowOn,on?1:0);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,on?this._sh.tex:this._dummy());gl.uniform1i(u.uShadow,3);gl.activeTexture(gl.TEXTURE0);
       if(on){gl.uniformMatrix4fv(u.uLVP,false,this.LVP);gl.uniform3f(u.uShadowP,1/this._sh.size,t.shadow.bias||.0015,t.shadow.strength==null?.85:t.shadow.strength)}}}
   _dummy(){const gl=this.gl;if(this._dum)return this._dum;const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);this._dum=t;return t}
@@ -500,7 +501,7 @@ class Engine{
     if(u.uColor)gl.uniform3fv(u.uColor,o._col||(o._col=color(m.color)));if(u.uOpacity)gl.uniform1f(u.uOpacity,m.opacity==null?1:m.opacity);
     if(u.uEmis)gl.uniform3fv(u.uEmis,m.emissive?color(m.emissive).map(v=>v*(m.emissiveK==null?1:m.emissiveK)):[0,0,0]);if(u.uRim)gl.uniform1f(u.uRim,m.rim==null?this.theme.rim:m.rim);if(u.uSpec)gl.uniform1f(u.uSpec,m.spec==null?(type==='water'?1:this.theme.spec):m.spec);
     if(u.uMetal){const t=this.theme;gl.uniform1f(u.uMetal,m.metal==null?(t.metal||0):m.metal);gl.uniform1f(u.uRough,m.rough==null?(t.rough==null?.55:t.rough):m.rough);gl.uniform1f(u.uDetail,m.detail==null?(t.detail||0):m.detail);gl.uniform1f(u.uPanel,m.panel||t.panel||2)}
-    if(u.uCorr)gl.uniform1f(u.uCorr,m.corr||0);
+    if(u.uCorr)gl.uniform1f(u.uCorr,m.corr||0);if(u.uClayK)gl.uniform1f(u.uClayK,m.noClay?0:1);
     if(u.uHi)gl.uniform1f(u.uHi,o.hi||0);if(u.uBloomK)gl.uniform1f(u.uBloomK,m.bloomK==null?1:m.bloomK);if(u.uAdd)gl.uniform1f(u.uAdd,m.blend==='add'?1:0);
     if(type==='flow'){gl.uniform3fv(u.uColor2,color(m.color2||m.color));gl.uniform1f(u.uSpeed,m.speed==null?4:m.speed);gl.uniform1f(u.uDash,m.dash||3);gl.uniform1f(u.uDuty,m.duty==null?.35:m.duty);gl.uniform1f(u.uBase,m.base==null?.18:m.base);gl.uniform1f(u.uLen,g.length||1);gl.uniform1f(u.uEdge,m.edge==null?1:m.edge);gl.uniform1f(u.uHead,m.head||0)}
     if(type==='sprite'){gl.uniform1f(u.uScale,m.scale||1);gl.uniform3fv(u.uGrav,m.grav||[0,0,0]);gl.uniform1f(u.uCore,m.core||0);gl.uniform1f(u.uSoft,m.soft||2);if(u.uNoFog)gl.uniform1f(u.uNoFog,m.noFog?1:0)}

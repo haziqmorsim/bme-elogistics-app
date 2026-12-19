@@ -270,10 +270,10 @@ check('part keys keep numbers, bulk families keep their family', pl.part_key('PL
 
 # ── front end: design layer, packing page, Insights, cinematic 3D ─────────────────────────────────
 links = re.findall(r'<link rel="stylesheet" href="([^"?]+)', idx)
-check('V1C design layer loaded last in the hub', links and [l for l in links if l not in ('bm_mobile.css', 'bm_nav_1c50.css', 'bm_phone_bar.css', 'bm_find.css')][-1] == 'bm_v1c_design.css', links[-3:])   # 1C50: the side-menu layer comes after it too   # 1C32: the phone layer (phone width only) comes after it
+check('V1C design layer loaded last in the hub', links and [l for l in links if l not in ('bm_mobile.css', 'bm_nav_1c50.css', 'bm_phone_bar.css', 'bm_find.css', 'bm_cobalt.css')][-1] == 'bm_v1c_design.css', links[-3:])   # 1C50: the side-menu layer comes after it too   # 1C32: the phone layer (phone width only) comes after it
 for page in ('web/quotation_workbench.html', 'web/invoice_verification.html', 'web/profile.html', 'web/admin.html', 'web/supplier_form.html'):
     ls = re.findall(r'<link rel="stylesheet" href="([^"?]+)', read(page))
-    check(page + ' loads the V1C pages layer last', ls and [l for l in ls if not l.endswith(('bm_mobile_frame.css', 'job_analysis.css', 'jobs_1c69.css', 'jobs_1c80.css', 'bm_phone_fit.css'))][-1].endswith('bm_v1c_pages.css'), ls[-2:])   # 1C69: the Jobs layer after it
+    check(page + ' loads the V1C pages layer last', ls and [l for l in ls if not l.endswith(('bm_mobile_frame.css', 'job_analysis.css', 'jobs_1c69.css', 'jobs_1c80.css', 'bm_phone_fit.css', 'bm_cobalt.css', 'bm_cobalt_vx.css'))][-1].endswith('bm_v1c_pages.css'), ls[-2:])   # 1C69: the Jobs layer after it
 css = read('web/bm_v1c_design.css')
 check('design layer outranks the Atlas layer', css.count('html[data-bm-skin]:not(#v1c):not(#v1c)') > 40)
 check('design layer: light and dark tokens', 'html[data-bm-skin][data-theme="light"]:not(#v1c):not(#v1c){' in css and '--v-acc:' in css)
@@ -292,7 +292,7 @@ check('Insights: nearby destinations share one pillar', 'function clusterSites('
 check('Insights: details for every fee line', 'function feeDetail(' in im and 'data-fdet=' in im and 'Full source trace' in im)
 e3 = read('web/bm3d.js')
 check('engine: shadow map, grading, vignette and grain', all(k in e3 for k in ('SH.depth=', 'SH.post=', '_shadowPass(', 'ortho(', 'vec3 grade(')))
-check('engine: legacy look unchanged unless a scene opts in', 'if(uPbr<0.5)' in e3 and 'G?1:0' in e3)
+check('engine: legacy look unchanged unless a scene opts in', 'if(uPbr<0.5)' in e3 and 'G?(G.knee?2:1):0' in e3)   # 1C88: a scene may opt into the soft knee instead of the film curve
 cine = read('web/bm3d_cine.js')
 check('sign-in film: logistics (factory, convoy, port, sea, arrival, site)', 'BM3D.cine={logistics' in cine and all(k in cine for k in ("title:'Factory · Subang'", "title:'Inland haulage'", "title:'Port Klang'", "title:'Ocean freight'", "title:'Destination port'", "title:'Site installation'")))
 check('film: no space scene left', 'orbital' not in cine and 'ring station' not in cine.lower())

@@ -1,0 +1,36 @@
+
+/* ══ Jobs (quotation_workbench.html) ═══════════════════════════════════════════ */
+{P} body.bm-v130q{color:var(--c-ink)}
+{P} body.bm-v130q header.quote-top{background:var(--c-plate)!important;border-bottom:1px solid var(--c-line)!important;box-shadow:none!important;color:var(--c-ink)!important}
+{P} body.bm-v130q header.quote-top :is(strong,small){color:var(--c-ink)!important}
+{P} body.bm-v130q header.quote-top small{color:var(--c-ink3)!important}
+{P} body.bm-v130q :is(.bm-mhead-eb,.eyebrow,.editor-head .eyebrow){display:none!important}
+{P} body.bm-v130q :is(#quoteLibrary .page-head,#quoteEditor .editor-head){background:var(--c-plate)!important;border:1px solid var(--c-line)!important;border-radius:var(--c-r3)!important;box-shadow:none!important}
+{P} body.bm-v130q :is(#quoteLibrary .page-head,#quoteEditor .editor-head)::after,{P} body.bm-v130q :is(#quoteLibrary .page-head,#quoteEditor .editor-head)::before{display:none!important}
+{P} body.bm-v130q :is(#quoteLibrary .page-head,#quoteEditor .editor-head) h1,{P} body.bm-v130q .bm-mhead-t h1{font:600 30px/1.15 var(--c-sans)!important;color:var(--c-ink)!important;-webkit-text-fill-color:var(--c-ink)!important;letter-spacing:-.005em!important;background:none!important}
+{P} body.bm-v130q .bm-mhead-t p{color:var(--c-ink3)!important;font:400 15px/1.5 var(--c-sans)!important}
+{P} body.bm-v130q :is(section.panel,.library-tools,.library-list-scroller,nav.quote-workflow,.jd-card){background:var(--c-plate)!important;border:1px solid var(--c-line)!important;box-shadow:none!important;border-radius:var(--c-r3)!important}
+/* buttons: secondary by default, cobalt for the one main action */
+{P} body.bm-v130q button:not([class*="jd-bar"]):not(.qx-qsrc):not([role="switch"]):not([role="tab"]):not(.icon-only){background:var(--c-plate)!important;border:1px solid var(--c-line2)!important;color:var(--c-ink2)!important;
+ border-radius:var(--c-r2)!important;font-weight:600!important;box-shadow:none!important;background-image:none!important}
+{P} body.bm-v130q button:not([class*="jd-bar"]):not(.qx-qsrc):not(:disabled):hover{background:var(--c-plate2)!important;border-color:var(--c-line3)!important;color:var(--c-ink)!important}
+{P} body.bm-v130q button.primary,{P} body.bm-v130q :is(#quoteLibrary,#quoteEditor,.qt-dialog,.qx-modal,#qaDialog) button.primary{background:var(--c-cobaltFill)!important;border:1px solid var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important}
+{P} body.bm-v130q button.primary:not(:disabled):hover{background:var(--c-cobalt2)!important;border-color:var(--c-cobalt2)!important;color:#fff!important}
+{D} body.bm-v130q button.primary:not(:disabled):hover{background:#3a6ee6!important;border-color:#3a6ee6!important}
+/* the overview */
+{P} body.bm-v130q #jobDash .jd-head h2{font:600 16px/1.2 var(--c-sans)!important;color:var(--c-ink)!important}
+{P} body.bm-v130q #jobDash :is(.jd-head p,.jd-card h3 small,.jd-legend){color:var(--c-ink3)!important}
+{P} body.bm-v130q #jobDash .jd-card h3{font:600 14px/1.2 var(--c-sans)!important;color:var(--c-ink)!important}
+{P} body.bm-v130q #jobDash .jd-seg{background:var(--c-canvas2)!important;border:1px solid var(--c-line)!important;border-radius:var(--c-r2)!important;padding:2px!important}
+{P} body.bm-v130q #jobDash .jd-seg button{background:transparent!important;border:0!important;color:var(--c-ink3)!important;font:500 13px/1 var(--c-sans)!important;border-radius:6px!important}
+{P} body.bm-v130q #jobDash .jd-seg button:is(.on,[aria-pressed="true"],.active){background:var(--c-plate)!important;color:var(--c-ink)!important;box-shadow:var(--c-sh1)!important}
+{D} body.bm-v130q #jobDash .jd-seg button:is(.on,[aria-pressed="true"],.active){background:var(--c-plate3)!important}
+{P} body.bm-v130q #jobDash .jd-tool{background:transparent!important;border:1px solid var(--c-line)!important;color:var(--c-ink2)!important;font:500 13px/1 var(--c-sans)!important}
+{P} body.bm-v130q #jobDash .jd-total b{color:var(--c-ink)!important}
+/* the list */
+{P} body.bm-v130q .quotation-list-table th{background:var(--c-plate2)!important;color:var(--c-ink3)!important;font:600 12.5px/1.25 var(--c-sans)!important;border-color:var(--c-line)!important}
+{P} body.bm-v130q .quotation-list-table td{border-color:var(--c-line)!important;color:var(--c-ink2)}
+{P} body.bm-v130q .quotation-list-table tr:hover td{background:var(--c-plate2)!important}
+{P} body.bm-v130q .quotation-list-table td.quotation-number,{P} body.bm-v130q .quotation-list-table td.quotation-number *{color:var(--c-cobalt)!important;font:600 14.5px/1.2 var(--c-sans)!important;font-variant-numeric:tabular-nums}
+{P} body.bm-v130q .quotation-list-table td.quotation-project :is(b,strong){color:var(--c-ink)!important}
+{P} body.bm-v130q :is(.library-tools label,.library-tools .lib-search){color:var(--c-ink3)!important;font:600 12.5px/1.3 var(--c-sans)!important}

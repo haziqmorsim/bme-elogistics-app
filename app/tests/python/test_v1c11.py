@@ -28,7 +28,7 @@ def read(name):
 
 
 jf, world, cine, intro, idx = read('web/journey_flow3d.js'), read('web/bm3d_world.js'), read('web/bm3d_cine.js'), read('web/bm_intro.js'), read('web/index.html')
-check('journey: a sea of moving water when the theme has one', "if(theme.pbr&&theme.sea){" in jf and jf.count("type:'water'") == 2 and 'amp:.32' in jf)
+check('journey: a sea of moving water when the theme has one', "if(theme.pbr&&theme.sea){" in jf and jf.count("type:'water'") == 2 and 'amp:calm?.05:.32' in jf)   # 1C88: the calm model stage keeps its water nearly still
 check('journey: the floor grid stays for the plain themes', "else{const ground=eng.mesh(BM3D.geo.plane(900,900,1,1),{type:'ground'" in jf)
 m = re.search(r"cine:\{bg:'([^']+)'.*?sea:\{deep:'([^']+)',shallow:'([^']+)',sky:'([^']+)'\}", world, re.S)
 check('journey: the dusk theme has its sea colours (dark water, warm sky in it)', bool(m) and m.group(2) == '#04162a' and m.group(4) == '#c98a5e', m and m.groups())

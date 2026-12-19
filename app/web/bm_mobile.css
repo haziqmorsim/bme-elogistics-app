@@ -13,10 +13,10 @@
     height:calc(var(--bm-tabbar-h) + env(safe-area-inset-bottom,0px))!important;
     padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important;
     display:flex!important;flex-direction:row!important;align-items:stretch!important;gap:0!important;overflow:visible!important;
-    border-right:0!important;border-top:1px solid rgba(23,58,80,.12)!important;border-radius:0!important;
+    border-right:0!important;border-top:1px solid rgba(38,54,86,.12)!important;border-radius:0!important;
     background:#fff!important;
-    box-shadow:0 -6px 22px rgba(10,40,60,.10)!important;z-index:900!important;transform:none!important}
-  html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu{background:#0b1822!important;border-top-color:rgba(255,255,255,.10)!important}
+    box-shadow:0 -6px 22px rgba(27,38,57,.10)!important;z-index:900!important;transform:none!important}
+  html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu{background:#111721!important;border-top-color:rgba(255,255,255,.10)!important}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .bm-menu-head,html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .bm-nav-group-head{display:none!important}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs{
     display:flex!important;flex-direction:row!important;flex:1 1 auto!important;align-items:stretch!important;
@@ -28,10 +28,10 @@
     flex:1 0 60px!important;min-width:60px!important;max-width:96px;width:auto!important;height:100%!important;
     margin:0!important;padding:6px 2px 5px!important;gap:3px!important;border:0!important;border-radius:0!important;
     background:transparent!important;box-shadow:none!important;position:relative!important;scroll-snap-align:start;
-    color:#58738a!important}
-  html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab.active{color:#0f7d83!important}
-  html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab{color:#9fb5c6!important}
-  html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab.active{color:#5fe0d4!important}
+    color:#536fa8!important}
+  html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab.active{color:#396bd8!important}
+  html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab{color:#a8b2c5!important}
+  html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab.active{color:#b8cdf5!important}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab.active::before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:currentColor}
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtab .bm-nav-ico{width:26px!important;height:26px!important;min-width:26px!important;
     display:grid!important;place-items:center!important;margin:0!important;background:transparent!important;box-shadow:none!important;border:0!important}
@@ -58,7 +58,7 @@
   /* profile / sign out: small, at the end of the bar */
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls{position:static!important;display:flex!important;flex-direction:row!important;align-items:center!important;
     gap:2px!important;padding:0 6px 0 4px!important;margin:0!important;width:auto!important;height:auto!important;border:0!important;
-    border-left:1px solid rgba(23,58,80,.10)!important;background:transparent!important}
+    border-left:1px solid rgba(38,54,86,.10)!important;background:transparent!important}
   html[data-theme="dark"]:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bm-account-controls{border-left-color:rgba(255,255,255,.10)!important}
   /* 1C41: "Work orders" is the longest label — give its tab the room so it isn't clipped */
   html:not(#m1):not(#m2):not(#m3) body.bm-left-nav-ready #bmSideMenu .viewtabs .viewtab[data-view="workorder"]:not(.bm-access-denied):not([disabled]){flex-basis:74px!important;min-width:74px!important}

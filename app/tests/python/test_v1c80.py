@@ -200,9 +200,9 @@ check('… the camera buttons are a column at the right edge and the wash behind
       and '.bmf:not(.touring) .bmf-vignette{background:radial-gradient(120% 90% at 55% 60%' in jfc)
 
 ic, dio = read('web/bm_intro.css'), read('web/bm3d_diorama.js')
-check('opening film: a clear morning — fuller colour, deeper shadows, a green land and a blue sea (it was a white model under a white sky)',
-      "grade:{exposure:1.05,contrast:1.26,sat:1.3" in dio and "shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.74}" in dio and "paper:'#d5e6c6'" in dio
-      and "deep:'#0e5cb4',shallow:'#2c9fe0'" in dio and bool(re.search(r'bm3d_diorama\.js\?v=1C8\d', idx)))
+check('opening film: a clear morning — natural colour (1C88: calmer, sharp, no lens blur), deeper shadows, a green land and a cobalt sea (it was a white model under a white sky)',
+      "grade:{exposure:1.03,contrast:1.12,sat:1.02" in dio and "shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.74}" in dio and "paper:'#dde5d6'" in dio
+      and "deep:'#1f4f9e',shallow:'#3f78d6'" in dio and "tilt:0," in dio and bool(re.search(r'bm3d_diorama\.js\?v=1C8\d', idx)))
 check('… its words sit on one glass card and the chapters are a route along the bottom; no white wash over the picture',
       '#bmIntro.day .bmi-stage{left:clamp(16px,3.4vw,48px)' in ic and 'backdrop-filter:blur(18px) saturate(1.5)' in ic and '#bmIntro.day .bmi-index{left:clamp(16px,3.4vw,48px);right:clamp(16px,3.4vw,48px)' in ic
       and '#bmIntro.day .bmi-index button{flex:1 1 0' in ic and '#bmIntro.day .bmi-aurora{display:none}' in ic and '#bmIntro.day .bmi-title em{display:block}' in ic
@@ -215,8 +215,8 @@ check('one look for the whole system: every page title the same size (34 px; the
       'body .workspace-heading h2,\nhtml[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body .main :is(.iw-intro,.sw-hero,.ai-hero,.analytics-hero) :is(h1,h2){font-size:34px!important' in hub
       and '.bm-mhead-t h1{font-size:34px!important' in pages and '.lq-app .lq-top h1{font-size:34px' in lqc and '#packingView .pk-title h1{font-size:34px' in css)
 check('… and one main button: the same green in the hub, Jobs, Lorry Quotes and Packing List (white on it passes AA)',
-      hub.count('background-image:linear-gradient(180deg,#09856f,#077a66)!important') == 1 and 'button.primary:not(.quotation-row-actions *){background:linear-gradient(180deg,#09856f,#077a66)!important' in pages
-      and 'html:not([data-theme="dark"]) .lq-app .lq-primary{background:linear-gradient(180deg,#09856f,#077a66)' in lqc)
+      hub.count('background-image:linear-gradient(180deg,#3c71df,#3166d7)!important') == 1 and 'button.primary:not(.quotation-row-actions *){background:linear-gradient(180deg,#3c71df,#3166d7)!important' in pages
+      and 'html:not([data-theme="dark"]) .lq-app .lq-primary{background:linear-gradient(180deg,#3c71df,#3166d7)' in lqc)
 
 
 def _lum(h):
@@ -225,8 +225,8 @@ def _lum(h):
     return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
 
 
-check('… white on both ends of that green is at least 4.5 : 1', 1.05 / (_lum('#09856f') + .05) >= 4.5 and 1.05 / (_lum('#077a66') + .05) >= 4.5,
-      (1.05 / (_lum('#09856f') + .05), 1.05 / (_lum('#077a66') + .05)))
+check('… white on both ends of that fill is at least 4.5 : 1', 1.05 / (_lum('#3c71df') + .05) >= 4.5 and 1.05 / (_lum('#3166d7') + .05) >= 4.5,
+      (1.05 / (_lum('#3c71df') + .05), 1.05 / (_lum('#3166d7') + .05)))
 for f in ('bm_v1c_design.css', 'bm_v1c_pages.css'):
     check('the design layers are picked up afresh: ' + f, all((f + '?v=1C80') in read('web/' + h) for h in (('index.html',) if f.endswith('design.css') else ('quotation_workbench.html', 'invoice_verification.html'))))
 check('English only in what 1C80 added to the film, the Journey and the design layers', not re.search('[一-鿿]', ic + jfc + jc + lqc + hub[hub.index('1C80 · tidy'):] + pages[pages.index('1C80 · tidy'):]))

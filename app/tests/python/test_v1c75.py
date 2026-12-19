@@ -132,7 +132,7 @@ e3 = read('web/bm3d.js')
 check('the 3D engine blends colour × alpha shaders properly ("premul")', "else if(blend==='premul'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}" in e3)
 im = read('web/insights_map3d.js')
 check('the light Insights map draws its routes and heat (darker, blended — they were white on white)',
-      "color:lt?'#0f766e':'#5eead4',color2:lt?'#c2410c':'#fbbf24',blend:lt?'premul':'add'" in im and "blend:st.theme==='light'?'premul':'add'" in im)
+      "color:lt?'#1d4fb8':'#7aa2ff',color2:lt?'#6f95e6':'#d3e0ff',blend:lt?'premul':'add'" in im and "blend:st.theme==='light'?'premul':'add'" in im)
 idx, lg = read('web/index.html'), read('web/login.html')
 check('the changed files load fresh (1C75 or later)', re.search(r'quotation_workbench\.html\?v=1C(7[5-9]|[89]\d)', idx) and re.search(r'bm_smart_search\.js\?v=1C(7[5-9]|8\d)', idx) and all(x in idx for x in (
       'invoice_verification.html?v=1C75', 'bm_buddy.js?v=1C75', 'insights_map3d.js?v=1C75', 'bm3d_cine.js?v=1C75')) and re.search(r'["/]bm3d\.js\?v=1C(7[5-9]|[89]\d)\b', idx) and 'bm_auth_v164.css?v=1C75' in lg and re.search(r'quotation_workbench\.js\?v=1C(7[5-9]|[89]\d)\b', wbh)

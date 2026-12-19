@@ -18,7 +18,7 @@
   max-width:min(460px,calc(100vw - 32px)); width:100%; padding:20px; border:1px solid var(--qx-line);
   border-radius:14px; background:var(--qx-card-2); color:var(--qx-ink);
 }
-.qx-units::backdrop { background:#010b18a0; }
+.qx-units::backdrop { background:#060a14a0; }
 .qx-units form,.qx-units label { display:grid; gap:9px; }
 .qx-units h3 { margin:0; }
 .qx-units select,.qx-units input { width:100%; }

@@ -128,11 +128,11 @@ function desired(s,t){const c=CH[s.ch]||CH[0];
   if(c.final)return{eye:[46+Math.sin(t*.05)*20,50,98],target:[18,0,0]};
   const r=s.ranges[Math.min(s.ranges.length-1,s.ch-1)];const p=Math.min(1,s.chT/durOf(c));return s.world.camera(r[0]+(r[1]-r[0])*p)}
 function init3D(s){if(S!==s||s.eng)return;const B=window.BM3D;if(!B||!B.world||!B.supported()){s.el.classList.add('nogl');return}
-  const eng=B.create(s.el.querySelector('.bmi-gl'),{dprMax:1.25,fov:40,far:B.cine?6000:800,labelLayer:s.el.querySelector('.bmi-labels')});if(!eng){s.el.classList.add('nogl');return}
+  const eng=B.create(s.el.querySelector('.bmi-gl'),{dprMax:2,fov:40,far:B.cine?6000:800,labelLayer:s.el.querySelector('.bmi-labels')});if(!eng){s.el.classList.add('nogl');return}
   s.eng=eng;B.exclusive=eng;
-  const build=()=>{s.world=B.cine&&B.cine.diorama?B.cine.diorama(eng,{theme:'day'}):B.cine?B.cine.logistics(eng,{theme:theme()}):B.world.cinematic(eng,{theme:theme()});
+  const build=()=>{s.world=B.cine&&B.cine.diorama?B.cine.diorama(eng,{theme:document.documentElement.dataset.theme==='dark'?'dusk':'day'}):B.cine?B.cine.logistics(eng,{theme:theme()}):B.world.cinematic(eng,{theme:theme()});
     if(!s.world.day)eng.theme.cine=Object.assign({ca:.55,flare:.38},eng.theme.cine,{letter:.068,shots:true});   // V1C·9: framed like a film (2.39 : 1 bars); the bright map is not letterboxed
-    s.el.classList.toggle('day',!!s.world.day);
+    s.el.classList.toggle('day',!!s.world.day);s.el.classList.toggle('dusk',!!s.world.dusk);
     const ch=s.world.chapters;s.ranges=ch.map((c,i)=>[c.t,i+1<ch.length?ch[i+1].t:1])};build();
   eng.onFrame((t,dt)=>{if(!s.world)return;s.world.update(t);const d=desired(s,t);
     // portrait phones: pull the camera back so the landscape still fits the narrow view

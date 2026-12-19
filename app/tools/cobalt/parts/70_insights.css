@@ -1,0 +1,47 @@
+
+/* ── 70 · the Insights cost map: the steel plate, ink money, one hue for "how much", cobalt for "the one you picked" ── */
+{P} body .bmm{--line:var(--c-line);--panel:var(--c-plate);--ink:var(--c-ink);--mute:var(--c-ink3);--cy:var(--c-cobalt);--amber:var(--c-ink);
+ background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh1)!important}
+{P} body .bmm :is(.bmm-corner){display:none!important}
+{P} body .bmm .bmm-card::before{content:none!important;display:none!important}
+{P} body .bmm .bmm-stage{background:transparent!important;background-image:none!important}
+{P} body .bmm .bmm-title h2{color:var(--c-ink)!important;font-weight:600!important}
+{P} body .bmm .bmm-title .bmm-dot{background:var(--c-cobalt)!important;box-shadow:none!important}
+{P} body .bmm .bmm-sub{color:var(--c-ink3)!important;font-size:12.5px!important;font-weight:500!important}
+{P} body .bmm .bmm-sub b{color:var(--c-cobalt)!important;font-weight:600!important}
+{P} body .bmm .bmm-chips span{background:var(--c-plate2)!important;border-color:var(--c-line)!important;color:var(--c-ink2)!important;font-size:12px!important}
+{P} body .bmm :is(.bmm-f>span,.bmm-layers small,.bmm-unitbar>span:first-child,.bmm-rt-h small,.bmm-fd small,.bmm-rt-sortl){color:var(--c-ink3)!important;font-size:12px!important;font-weight:600!important}
+{P} body .bmm :is(.bmm-fold,.bmm-note button,.bmm-jnote button){background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line2)!important;color:var(--c-ink)!important}
+{P} body .bmm .bmm-scan{background:color-mix(in srgb,var(--c-plate) 88%,transparent)!important;background-image:none!important;border:1px solid var(--c-line)!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:var(--c-sh1)!important}
+{P} body .bmm .bmm-scan h3{font-family:var(--c-sans)!important;font-weight:600!important;font-size:22px!important;line-height:1.15!important;color:var(--c-ink)!important}
+{P} body .bmm :is(.bmm-total,.bmm-ov-g b.big,.bmm-ov-g b.mid,.bmm-unit-kpi b,.bmm-rt-table .t,.bmm-pin span){color:var(--c-ink)!important;text-shadow:none!important;font-weight:600!important}
+{P} body .bmm :is(.bmm-meta,.bmm-ov-g small,.bmm-fd-notes,.bmm-fallback){color:var(--c-ink3)!important}
+{P} body .bmm .bmm-pin{background:var(--c-plate)!important;border-color:var(--c-line2)!important;box-shadow:var(--c-sh1)!important}
+{P} body .bmm .bmm-card{background:var(--c-plate)!important;border-color:var(--c-line)!important;box-shadow:none!important}
+{P} body .bmm .bmm-card h4{color:var(--c-ink)!important;font-size:14px!important;font-weight:600!important}
+{P} body .bmm .bmm-card h4>span:not(.bmm-tabs){color:var(--c-ink3)!important;font-size:12px!important;font-weight:500!important}
+{P} body .bmm .bmm-legend{background:color-mix(in srgb,var(--c-plate) 94%,transparent)!important;border-color:var(--c-line)!important;box-shadow:var(--c-sh1)!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+{P} body .bmm .bmm-legend small,{P} body .bmm .bmm-legend small b{color:var(--c-ink2)!important}
+{P} body .bmm .bmm-ramp{background:linear-gradient(90deg,#c9d6f2,#6f95e6 40%,#1d4fb8 75%,#15336f)!important}
+{D} body .bmm .bmm-ramp{background:linear-gradient(90deg,#2b3c5e,#3f68c4 40%,#7aa2ff 75%,#d3e0ff)!important}
+{P} body .bmm .bmm-ramp.delta{background:linear-gradient(90deg,#1d4fb8,#94a3b8 50%,#b4322a)!important}
+{D} body .bmm .bmm-ramp.delta{background:linear-gradient(90deg,#7aa2ff,#94a3b8 50%,#ff7b72)!important}
+{P} body .bmm .bmm-bars i{background:var(--c-cobaltLine)!important;background-image:none!important;box-shadow:none!important}
+{P} body .bmm .bmm-bars button.on i,{P} body .bmm .bmm-bars button:hover i{background:var(--c-cobalt)!important}
+{P} body .bmm :is(.bmm-row .bar i,.bmm-rt-bar i){background:var(--c-cobalt)!important;background-image:none!important}
+{P} body .bmm .bmm-row.x .bar i{background:repeating-linear-gradient(135deg,var(--c-line3) 0 4px,var(--c-line) 4px 8px)!important}
+{P} body .bmm .bmm-origin{background:var(--c-plate)!important;color:var(--c-cobalt)!important;border-color:var(--c-cobaltLine)!important;box-shadow:var(--c-sh1)!important}
+{P} body .bmm .bmm-selcard{background:var(--c-plate2)!important;border-color:var(--c-cobaltLine)!important}
+{P} body .bmm .bmm-selcard .go{background:var(--c-cobaltFill)!important;background-image:none!important;color:var(--c-onCobalt)!important}
+{P} body .bmm .bmm-selcard .go:hover{background:var(--c-fillHover)!important}
+{P} body .bmm :is(.bmm-selcard .chip.on,.bmm-chiprow .fee){border-color:var(--c-cobaltLine)!important;background:var(--c-cobaltSoft)!important;color:var(--c-cobalt)!important}
+{P} body .bmm :is(.bmm-selcard .h small,.bmm-selcard .g small,.bmm-selcard p small,.bmm-sellines .hd small){color:var(--c-ink3)!important}
+{P} body .bmm :is(.bmm-sellines .l1 em,.bmm-selcard .g em,.bmm-site em){color:var(--c-ink)!important}
+{P} body .bmm :is(.bmm-warn,.bmm-jnote){background:var(--c-warnSoft)!important;background-image:none!important;border-color:color-mix(in srgb,var(--c-warn) 30%,transparent)!important;color:var(--c-warn)!important}
+{P} body .bmm .bmm-jnote .dot{background:var(--c-warn)!important;box-shadow:none!important}
+{P} body .bmm .bmm-routes{background:var(--c-plate)!important;background-image:none!important;border-top-color:var(--c-line)!important}
+{P} body .bmm .bmm-site:is(:hover,.on){background:var(--c-plate2)!important}
+{P} body .bmm .bmm-site .t b{color:var(--c-ink)!important}
+{P} body .bmm .bmm-site :is(.i,.t small){color:var(--c-ink3)!important}

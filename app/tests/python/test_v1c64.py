@@ -235,7 +235,7 @@ check('places: "PT. Boilermech" is the Indonesian company, not Boilermech Subang
 qwb = read('web/quotation_workbench.js')
 check('the panel: own prices only, a Details button per fee, up red and down teal (guides too)',
       'function pcDrawer(key,focusSid)' in qwb and 'data-pcdet' in qwb and 'function pcRefOpen(l,s,v)' in qwb and "data-pc=\"fold\"" in qwb and 'Another supplier' not in qwb and "kind:'guide'" in qwb
-      and '.qx-pc-chg.down{color:#2dd4bf}' in read('web/quotation_workbench.css'))
+      and '.qx-pc-chg.down{color:#a0bef8}' in read('web/quotation_workbench.css'))
 check('1C64d: the like-for-like table is no longer shown; a price 3× (or a third of) the earlier one is "to check", never higher / lower',
       "qaLikeForLike();}catch" not in qwb and 'const PC_ODD=3' in qwb and "kind==='odd'" in qwb)
 check('the panel shows how each line was read, guides apart, and the lines with nothing to compare with what is on record',

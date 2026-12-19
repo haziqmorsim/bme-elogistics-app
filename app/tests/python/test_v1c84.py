@@ -91,6 +91,6 @@ check('the menu: Procurement › Jobs, AI Verification, Lorry Quotes · Shipping
 check('Request leaves the menu; its page is the Quote records tab', "btn.style.setProperty('display','none','important')" in rv and 'data-rq="lorry"' in rv and 'data-lq-tab="records"' in lv
       and 'window.BMRequestView.records()' in lv and 'function records()' in rv)
 check('old links still work (a record from a job, a request from a link)', 'function openQuoteRecord(id)' in rv and 'function openRequest(id)' in rv)
-check('Lorry Quotes has a colour in the menu (the page in use was invisible in the light theme)', '.viewtab[data-view="lorry"]{--nav:#0284c7}' in read('web/left_nav.css'))
+check('Lorry Quotes has a colour in the menu (the page in use was invisible in the light theme)', '.viewtab[data-view="lorry"]{--nav:#4579e6}' in read('web/left_nav.css'))
 
 print('test_v1c84.py: %d checks passed' % passed)

@@ -213,7 +213,7 @@ check('Journey: clearer dusk and day light', "grade:{exposure:1.36,contrast:1.13
 dio = read('bm3d_diorama.js')
 check('Intro: opening shot over the hills to the port', 'at([420+Math.sin(t*.05)*30,0,-30],760' in dio)
 check('Intro: haulage shot follows the low-loader', 'lerp(270,s.tA[0],.82)' in dio)
-check('Intro: crisper grade and quieter sea pattern', 'contrast:1.26' in dio and 'cells:.55,cellS:.055' in dio)   # 1C80: a clear morning — fuller colour
+check('Intro: crisper grade and quieter sea pattern', 'contrast:1.12' in dio and 'cells:.55,cellS:.055' in dio)   # 1C88: calmer, natural colour   # 1C80: a clear morning — fuller colour
 intro = read('bm_intro.js')
 check('Intro: the camera follows faster once it has arrived', '1.55+2.75*near' in intro)
 

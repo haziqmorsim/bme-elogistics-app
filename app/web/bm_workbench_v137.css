@@ -1,17 +1,17 @@
 /* Shared presentation for the quote and document workbenches. */
 :where(#invoiceView,#landDashboard,#supplierWorkflowView,body.bm-v130q) {
-  --wb-base:#202e45; --wb-panel:#243859; --wb-raised:#2a4168; --wb-border:#304a62;
-  --wb-ink:#eff7ff; --wb-muted:#a7bed3; --wb-accent:#72e4ce;
-  --wb-action:#9aeede; --wb-action-ink:#102a2d;
-  --wb-hero:#2a4168; --wb-glow:#1d766c; --wb-shadow:0 18px 34px -27px #020912;
+  --wb-base:#202e45; --wb-panel:#243859; --wb-raised:#2a4168; --wb-border:#2d4679;
+  --wb-ink:#f3f6fc; --wb-muted:#b2bcce; --wb-accent:#bfd1f5;
+  --wb-action:#d2dff8; --wb-action-ink:#1f2735;
+  --wb-hero:#2a4168; --wb-glow:#3565ca; --wb-shadow:0 18px 34px -27px #050911;
 }
 html[data-theme="light"] :where(#invoiceView,#landDashboard,#supplierWorkflowView,body.bm-v130q) {
-  --wb-base:#eaf1f7; --wb-panel:#fff; --wb-raised:#eef5f8; --wb-border:#c2d6e3;
-  --wb-ink:#152b42; --wb-muted:#3e627f; --wb-accent:#076f63;
-  --wb-action:#08736a; --wb-action-ink:#fff;
-  --wb-hero:#dff5f3; --wb-glow:#a9e0db; --wb-shadow:0 16px 30px -25px #1a496d80;
+  --wb-base:#eef0f4; --wb-panel:#fff; --wb-raised:#f2f4f7; --wb-border:#ced3dd;
+  --wb-ink:#152b42; --wb-muted:#375ca8; --wb-accent:#2c5dc5;
+  --wb-action:#2f61cb; --wb-action-ink:#fff;
+  --wb-hero:#ecf0f8; --wb-glow:#cdd6e8; --wb-shadow:0 16px 30px -25px #27447e80;
 }
-#landDashboard,#supplierWorkflowView,body.bm-v130q { --wb-accent:#9ad6ff; --wb-action:#b5ddff; --wb-action-ink:#132a42; --wb-hero:#162e56; --wb-glow:#345d9a; }
+#landDashboard,#supplierWorkflowView,body.bm-v130q { --wb-accent:#c0cfec; --wb-action:#ced8ed; --wb-action-ink:#132a42; --wb-hero:#162e56; --wb-glow:#345d9a; }
 html[data-theme="light"] :is(#landDashboard,#supplierWorkflowView,body.bm-v130q) {
   --wb-accent:#2255a0; --wb-action:#2454a0; --wb-action-ink:#fff; --wb-hero:#e9f0ff; --wb-glow:#bcd2ff;
 }
@@ -239,7 +239,7 @@ html body #supplierWorkflowView #swCompareProject { display:block; margin-top:4p
 html body #supplierWorkflowView .sw-upload input { flex:1 1 210px; max-width:340px; }
 
 /* Match the Excel intake surfaces, action row and numbered review heading. */
-#invoiceView { --wb-accent:#9ad6ff; --wb-action:#b5ddff; --wb-action-ink:#132a42; --wb-hero:#162e56; --wb-glow:#345d9a; }
+#invoiceView { --wb-accent:#c0cfec; --wb-action:#ced8ed; --wb-action-ink:#132a42; --wb-hero:#162e56; --wb-glow:#345d9a; }
 html[data-theme="light"] #invoiceView {
   --wb-accent:#2255a0; --wb-action:#2454a0; --wb-action-ink:#fff; --wb-hero:#e9f0ff; --wb-glow:#bcd2ff;
 }

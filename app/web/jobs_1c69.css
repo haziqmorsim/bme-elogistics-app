@@ -36,7 +36,7 @@ html body #worksheetPanel .quote-grid .worksheet-qty-col{width:calc(44px * var(-
 html body #quoteEditor #worksheetPanel #sectionList .quote-grid td.amount{position:relative;padding-top:2px!important;padding-bottom:2px!important}
 /* "+ incl." sits over the cell corner on hover instead of adding a second line to every row (rows were ~59 px) */
 html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){position:absolute;left:3px;top:3px;margin:0;z-index:3;background:var(--panel,#fff)}
-html[data-theme="dark"] body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){background:#1f3346}
+html[data-theme="dark"] body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){background:#263147}
 html body #quoteEditor .quote-grid td.amount .qi-add.hint,html body #quoteEditor .quote-grid td.amount .qi-chip{display:inline-block;margin:0 4px 0 0;vertical-align:middle;font-size:10px;line-height:15px;padding:0 6px}
 html body #quoteEditor .quote-grid td.amount .qi-in{font-size:11px;padding:1px 6px}
 html body #quoteEditor .quote-grid td.amount .qi-est{margin-top:1px}
@@ -69,23 +69,23 @@ html body .qx-arr .qx-arr-sec li{display:block;text-align:left}
 html body .qx-arr .qx-arr-sec li small{display:block;margin-left:16px;font-size:11px}
 
 /* 1C69 · Found earlier — jobs of the same project / route and valid quote records, under the job header */
-html body .qx-matches{margin:12px 0 0;padding:10px 12px 8px;border-radius:12px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.07);font-size:12.5px;line-height:1.45}
-html[data-theme="light"] body .qx-matches{background:#f1f8fe;border-color:#bcdcf5}
+html body .qx-matches{margin:12px 0 0;padding:10px 12px 8px;border-radius:12px;border:1px solid rgba(141,177,248,.35);background:rgba(141,177,248,.07);font-size:12.5px;line-height:1.45}
+html[data-theme="light"] body .qx-matches{background:#f5f8fc;border-color:#d0d9e8}
 html body .qx-matches[hidden]{display:none!important}
 html body .qx-matches .qm-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:4px}
 html body .qx-matches .qm-head b{font-size:13px}
-html body .qx-matches .qm-head span{color:var(--qx-ink-3,#8ea6ba);font-size:12px}
+html body .qx-matches .qm-head span{color:var(--qx-ink-3,#95a4bf);font-size:12px}
 html body .qx-matches .qm-list{list-style:none;margin:0;padding:0}
 html body .qx-matches .qm-list li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:5px 0;border-top:1px dashed rgba(148,163,184,.25)}
 html body .qx-matches .qm-list li:first-child{border-top:0}
-html body .qx-matches .qm-why{display:inline-block;min-width:92px;padding:1px 8px;border-radius:999px;background:rgba(56,189,248,.16);color:#7dd3fc;font-size:11px;font-weight:700;text-align:center}
-html[data-theme="light"] body .qx-matches .qm-why{background:#dbeefc;color:#0b5c9e}
+html body .qx-matches .qm-why{display:inline-block;min-width:92px;padding:1px 8px;border-radius:999px;background:rgba(141,177,248,.16);color:#b5c9ef;font-size:11px;font-weight:700;text-align:center}
+html[data-theme="light"] body .qx-matches .qm-why{background:#e6ebf5;color:#0b5c9e}
 html body .qx-matches .qm-why.rec{background:rgba(16,185,129,.16);color:#6ee7b7}
-html[data-theme="light"] body .qx-matches .qm-why.rec{background:#d8f5ea;color:#05704d}
+html[data-theme="light"] body .qx-matches .qm-why.rec{background:#e8effa;color:#05704d}
 html body .qx-matches .qm-acts{margin-left:auto;display:inline-flex;gap:6px}
 html body .qx-matches .qm-acts button{min-height:28px!important;padding:3px 10px!important;border-radius:8px!important;font-size:12px!important;font-weight:700!important}
-.qt-route{border-color:rgba(56,189,248,.45)!important;background:rgba(56,189,248,.08)!important}
-html[data-theme="light"] .qt-route{background:#f1f8fe!important;border-color:#bcdcf5!important}
+.qt-route{border-color:rgba(141,177,248,.45)!important;background:rgba(141,177,248,.08)!important}
+html[data-theme="light"] .qt-route{background:#f5f8fc!important;border-color:#d0d9e8!important}
 .qt-route[hidden]{display:none!important}
 .qt-route .qt-link{margin:0 4px}
 

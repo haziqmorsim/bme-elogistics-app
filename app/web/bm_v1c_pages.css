@@ -11,18 +11,18 @@ html:not(#v1c) body:not(#v1c){-webkit-font-smoothing:antialiased}
 /* ═══ Quotation workbench ═══ */
 html:not(#v1c) body.bm-v130q:not(#v1c){
  --wb-base:#182133;--wb-panel:#232e43;--wb-raised:#273a60;--wb-border:rgba(255,255,255,.13);
- --wb-ink:#eef3fb;--wb-muted:#c3cddd;--wb-accent:#2ee6c5;--wb-action:#2ee6c5;--wb-action-ink:#02241e;
- --wb-hero:#23324b;--wb-glow:rgba(46,230,197,.24);--wb-shadow:0 24px 60px -36px rgba(3,12,32,.95);
+ --wb-ink:#eef3fb;--wb-muted:#c3cddd;--wb-accent:#b7cefa;--wb-action:#b7cefa;--wb-action-ink:#161f31;
+ --wb-hero:#23324b;--wb-glow:rgba(183,206,250,.24);--wb-shadow:0 24px 60px -36px rgba(3,12,32,.95);
  --atl-line:rgba(255,255,255,.1);--atl-line-2:rgba(255,255,255,.16);--atl-title:linear-gradient(180deg,#ffffff 22%,#97a3b9 135%);
  --atl-panel:linear-gradient(180deg,rgba(255,255,255,.022),rgba(255,255,255,.008)),#1f293c;--atl-well:#1b2437;
- background:radial-gradient(900px 480px at 6% -16%,rgba(46,230,197,.09),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(124,140,255,.10),transparent 60%),var(--v-noise),#182133!important}
+ background:radial-gradient(900px 480px at 6% -16%,rgba(183,206,250,.09),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(124,140,255,.10),transparent 60%),var(--v-noise),#182133!important}
 html[data-theme="light"]:not(#v1c) body.bm-v130q:not(#v1c){
  --wb-base:#f6f7f9;--wb-panel:#ffffff;--wb-raised:#f8f9fb;--wb-border:rgba(8,13,20,.12);
- --wb-ink:#080d14;--wb-muted:#374c6f;--wb-accent:#0b9e86;--wb-action:#0b9e86;--wb-action-ink:#ffffff;
- --wb-hero:#ffffff;--wb-glow:rgba(11,158,134,.18);--wb-shadow:0 12px 32px -18px rgba(8,13,20,.16);
+ --wb-ink:#080d14;--wb-muted:#374c6f;--wb-accent:#588aef;--wb-action:#588aef;--wb-action-ink:#ffffff;
+ --wb-hero:#ffffff;--wb-glow:rgba(88,138,239,.18);--wb-shadow:0 12px 32px -18px rgba(8,13,20,.16);
  --atl-line:rgba(8,13,20,.08);--atl-line-2:rgba(8,13,20,.14);--atl-title:linear-gradient(180deg,#05070a 35%,#374c6f 150%);
  --atl-panel:#ffffff;--atl-well:#f3f4f7;
- background:radial-gradient(900px 480px at 6% -16%,rgba(11,158,134,.07),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(79,91,213,.06),transparent 60%),#f6f7f9!important}
+ background:radial-gradient(900px 480px at 6% -16%,rgba(88,138,239,.07),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(79,91,213,.06),transparent 60%),#f6f7f9!important}
 html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary .page-head,#quoteEditor .editor-head){background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.006)),var(--wb-panel)!important;border:1px solid var(--atl-line)!important;border-radius:20px!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset!important}
 html[data-theme="light"]:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary .page-head,#quoteEditor .editor-head){background:#fff!important;box-shadow:0 1px 2px rgba(8,13,20,.04),0 12px 32px -20px rgba(8,13,20,.14)!important}
 html:not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary .page-head,#quoteEditor .editor-head)::after{opacity:.5!important;background:linear-gradient(90deg,transparent,var(--wb-accent) 30%,#7c8cff 70%,transparent)!important;height:1px!important}
@@ -44,19 +44,19 @@ html:not(#v1c) body.bm-v130:not(#v1c){
  --vx-ink:#eef3fb;--vx-ink-2:#c3cddd;--vx-ink-3:#a4afc3;--vx-line:rgba(255,255,255,.1);--vx-line-2:rgba(255,255,255,.17);
  --vx-input:#1b2437;--vx-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 22px 50px -32px rgba(3,12,32,.95);--vx-radius:18px;
  --bm-surface:#29354d;--bm-muted:#97a3b9;
- background:radial-gradient(900px 480px at 6% -16%,rgba(46,230,197,.08),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(124,140,255,.09),transparent 60%),#182133!important}
+ background:radial-gradient(900px 480px at 6% -16%,rgba(183,206,250,.08),transparent 62%),radial-gradient(900px 520px at 96% -18%,rgba(124,140,255,.09),transparent 60%),#182133!important}
 html:not(#v1c) body.bm-v130:not(#v1c) .vx-top{background:rgba(31,44,66,.8)!important;border-color:var(--vx-line)!important;border-radius:16px!important}
-html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero{background:radial-gradient(80% 140% at 0% 0%,rgba(46,230,197,.08),transparent 55%),var(--vx-card)!important;border-color:var(--vx-line)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero{background:radial-gradient(80% 140% at 0% 0%,rgba(183,206,250,.08),transparent 55%),var(--vx-card)!important;border-color:var(--vx-line)!important}
 html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero::before,html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero::after{opacity:.35!important}
 html:not(#v1c) body.bm-v130:not(#v1c) .vx-hero h2{font-family:var(--v-display)!important;letter-spacing:-.035em!important}
 html:not(#v1c) body.bm-v130:not(#v1c) :is(.vx-kpi,.vx-card,.vx-flow){background:var(--vx-card)!important;border-color:var(--vx-line)!important}
-html:not(#v1c) body.bm-v130:not(#v1c) .bm-rv{background:radial-gradient(120% 140% at 0% 0%,rgba(46,230,197,.07),transparent 55%),#23314a!important;border-color:var(--vx-line)!important}
+html:not(#v1c) body.bm-v130:not(#v1c) .bm-rv{background:radial-gradient(120% 140% at 0% 0%,rgba(183,206,250,.07),transparent 55%),#23314a!important;border-color:var(--vx-line)!important}
 html:not(#v1c) body.bm-v130:not(#v1c) .vx-tabs{background:rgba(255,255,255,.02)!important;border-color:var(--vx-line)!important}
 html:not(#v1c) body.bm-v130:not(#v1c) .vx-tabs button.active{background:#2b3f68!important;color:#eef3fb!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)!important}
 
 /* ═══ Profile / Admin consoles ═══ */
-html:is(#v1c,html):not(#v1c2):has(.console-hero){--canvas:#f6f7f9;--wash:rgba(11,158,134,.08);--panel:#ffffff;--surface:#f6f7f9;--line:rgba(8,13,20,.1);--ink:#080d14;--soft:#374c6f;--accent:#0b9e86;--mint:#0b9e86;--glow:#2ee6c5}
-html:is(#v1c,html):not(#v1c2)[data-theme="dark"]:has(.console-hero){--canvas:#182133;--wash:rgba(124,140,255,.1);--panel:#232e43;--surface:#1b2437;--line:rgba(255,255,255,.12);--ink:#eef3fb;--soft:#c3cddd;--accent:#2ee6c5;--mint:#2ee6c5;--glow:#2ee6c5}
+html:is(#v1c,html):not(#v1c2):has(.console-hero){--canvas:#f6f7f9;--wash:rgba(88,138,239,.08);--panel:#ffffff;--surface:#f6f7f9;--line:rgba(8,13,20,.1);--ink:#080d14;--soft:#374c6f;--accent:#588aef;--mint:#588aef;--glow:#b7cefa}
+html:is(#v1c,html):not(#v1c2)[data-theme="dark"]:has(.console-hero){--canvas:#182133;--wash:rgba(124,140,255,.1);--panel:#232e43;--surface:#1b2437;--line:rgba(255,255,255,.12);--ink:#eef3fb;--soft:#c3cddd;--accent:#b7cefa;--mint:#b7cefa;--glow:#b7cefa}
 html:is(#v1c,html):not(#v1c2) .console-hero h1{font-family:var(--v-display)!important;letter-spacing:-.045em!important}
 
 /* ═══ Supplier form ═══ */
@@ -88,12 +88,12 @@ html:not(#v1c) body.bm-v130q:not(#v1c) #quoteLibrary .quotation-list-table th:fi
    actions on the right — and, on Quotation, the same figure ribbon as the Packing List. Cards: one surface, one hairline,
    one radius, one shadow; figure tiles carry a short colour bar at the top instead of a coloured side. */
 html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c){--mh-card:linear-gradient(180deg,rgba(255,255,255,.024),rgba(255,255,255,.008)),#1f293c;--mh-flat:#1f293c;--mh-line:rgba(255,255,255,.1);--mh-line2:rgba(255,255,255,.16);
- --mh-ink:#eef3fb;--mh-ink2:#c3cddd;--mh-ink3:#94a1b8;--mh-acc:#2ee6c5;--mh-accSoft:rgba(46,230,197,.14);--mh-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 22px 50px -34px rgba(3,12,32,.9);
- --mh-title:linear-gradient(180deg,#ffffff 22%,#97a3b9 135%);--mh-c1:#4f8ff7;--mh-c2:#8b93ff;--mh-c3:#f5a524;--mh-c4:#2ee6c5;--mh-c5:#ff7a59;--mh-c6:#e66aa8}
+ --mh-ink:#eef3fb;--mh-ink2:#c3cddd;--mh-ink3:#94a1b8;--mh-acc:#b7cefa;--mh-accSoft:rgba(183,206,250,.14);--mh-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 22px 50px -34px rgba(3,12,32,.9);
+ --mh-title:linear-gradient(180deg,#ffffff 22%,#97a3b9 135%);--mh-c1:#4f8ff7;--mh-c2:#8b93ff;--mh-c3:#f5a524;--mh-c4:#b7cefa;--mh-c5:#ff7a59;--mh-c6:#e66aa8}
 /* (AI Verification is light by inverting its dark palette — it keeps the dark tokens) */
 html[data-theme="light"]:not(#v1c) body.bm-v130q:not(#v1c){--mh-card:#ffffff;--mh-flat:#ffffff;--mh-line:rgba(8,13,20,.09);--mh-line2:rgba(8,13,20,.15);
- --mh-ink:#080d14;--mh-ink2:#374c6f;--mh-ink3:#5c6f8f;--mh-acc:#0b9e86;--mh-accSoft:rgba(11,158,134,.1);--mh-shadow:0 1px 2px rgba(8,13,20,.04),0 12px 32px -20px rgba(8,13,20,.14);
- --mh-title:linear-gradient(180deg,#05070a 35%,#374c6f 150%);--mh-c1:#2f6fd8;--mh-c2:#5b63d6;--mh-c3:#d98a0b;--mh-c4:#0b9e86;--mh-c5:#e0603a;--mh-c6:#c2477f}
+ --mh-ink:#080d14;--mh-ink2:#374c6f;--mh-ink3:#5c6f8f;--mh-acc:#588aef;--mh-accSoft:rgba(88,138,239,.1);--mh-shadow:0 1px 2px rgba(8,13,20,.04),0 12px 32px -20px rgba(8,13,20,.14);
+ --mh-title:linear-gradient(180deg,#05070a 35%,#374c6f 150%);--mh-c1:#2f6fd8;--mh-c2:#5b63d6;--mh-c3:#d98a0b;--mh-c4:#588aef;--mh-c5:#e0603a;--mh-c6:#c2477f}
 /* the head */
 html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead{background:var(--mh-card)!important;border:1px solid var(--mh-line)!important;border-radius:20px!important;box-shadow:var(--mh-shadow)!important;backdrop-filter:none!important}
 html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-eb{display:inline-flex;align-items:center;gap:10px;font:600 10.5px/1.2 var(--v-mono);letter-spacing:.22em;text-transform:uppercase;color:var(--mh-ink3);margin:0 0 12px}
@@ -160,4 +160,4 @@ html[data-theme="light"]:not(#v1c) body.bm-v130:not(#v1c){--vx-card:#040609;--vx
 /* ── 1C80 · tidy: the same title size and the same main button as the rest of the system ── */
 html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t h1{font-size:34px!important;line-height:1.08!important;letter-spacing:-.035em!important}
 @media (max-width:900px){html:not(#v1c) body:is(.bm-v130q,.bm-v130):not(#v1c) .bm-mhead-t h1{font-size:28px!important}}
-html:not([data-theme="dark"]):not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary,#quoteEditor) button.primary:not(.quotation-row-actions *){background:linear-gradient(180deg,#09856f,#077a66)!important;color:#fff!important;box-shadow:0 8px 18px -12px rgba(7,122,102,.85),inset 0 1px 0 rgba(255,255,255,.2)!important}
+html:not([data-theme="dark"]):not(#v1c) body.bm-v130q:not(#v1c) :is(#quoteLibrary,#quoteEditor) button.primary:not(.quotation-row-actions *){background:linear-gradient(180deg,#3c71df,#3166d7)!important;color:#fff!important;box-shadow:0 8px 18px -12px rgba(49,102,215,.85),inset 0 1px 0 rgba(255,255,255,.2)!important}

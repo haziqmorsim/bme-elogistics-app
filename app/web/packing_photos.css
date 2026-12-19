@@ -116,7 +116,7 @@
 html body.bm-packing-active .workspace-heading,html body[data-bm-view="packing"] .workspace-heading{display:none!important}
 html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-top2{grid-row:1;grid-column:1/-1;justify-content:space-between;align-items:center;gap:14px 24px;
  padding:20px 22px;border-radius:20px;border:1px solid color-mix(in srgb,#f97316 24%,var(--line));overflow:hidden;
- background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,#f97316 13%,transparent),transparent 55%),radial-gradient(90% 140% at 100% 0%,color-mix(in srgb,#0b9e86 12%,transparent),transparent 60%),var(--panel)}
+ background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,#f97316 13%,transparent),transparent 55%),radial-gradient(90% 140% at 100% 0%,color-mix(in srgb,#588aef 12%,transparent),transparent 60%),var(--panel)}
 html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 420px}
 html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title .pk-eyebrow{color:#c2410c}
 html[data-theme="dark"][data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-title .pk-eyebrow{color:#fdba74}
@@ -146,7 +146,7 @@ html body .pk-app .pk-secnav{position:static!important;top:auto!important}
 .pk-app .pkp-meter b{font:800 26px/1.1 var(--sans,inherit);color:var(--accent2);font-variant-numeric:tabular-nums}
 .pk-app .pkp-meter b small{font-size:15px;color:var(--muted);font-weight:650}
 .pk-app .pkp-meter span{font-size:12px;color:var(--muted);font-weight:600}
-.pk-app .pkp-meter i{display:block;height:6px;border-radius:3px;background:var(--panel3,rgba(96,140,170,.2));overflow:hidden}
+.pk-app .pkp-meter i{display:block;height:6px;border-radius:3px;background:var(--panel3,rgba(102,135,198,.2));overflow:hidden}
 .pk-app .pkp-meter em{display:block;height:100%;background:var(--accent);border-radius:3px}
 .pk-app .pkp-top .pkp-pkhead{margin-top:12px}
 .pk-app .pkp-count{font-size:12.5px;color:var(--muted);font-weight:600}
@@ -202,8 +202,8 @@ html body .pk-app .pk-secnav{position:static!important;top:auto!important}
 /* 1C78 · many photos at once, each to the package in its file name */
 .pk-app .pkp-bulk{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 12px;border:1px solid var(--line2);border-radius:10px;
  background:var(--panel);color:var(--ink);font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap;margin-left:auto}
-.pk-app .pkp-bulk:hover{border-color:var(--accent,#14a38b)}
-.pk-app .pkp-bulk:focus-within{outline:2px solid var(--accent,#14a38b);outline-offset:2px}
+.pk-app .pkp-bulk:hover{border-color:var(--accent,#5e8ef1)}
+.pk-app .pkp-bulk:focus-within{outline:2px solid var(--accent,#5e8ef1);outline-offset:2px}
 .pk-app .pkp-bulk input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .pk-app .pkp-bulk svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pk-app .pkp-q{min-width:300px}

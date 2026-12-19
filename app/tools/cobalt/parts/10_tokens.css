@@ -1,0 +1,94 @@
+
+/* ── the palette ─────────────────────────────────────────────────────────────
+   light "steel": canvas #EEF1F5 · plate #FFFFFF · ink #0F1A33 · graphite #5A6478 · cobalt #1D4FB8 · rule #DFE3EA
+   dark "blueprint night": canvas #0A1222 · plate #111B2F · ink #E7ECF6 · graphite #93A0BA · cobalt #7AA2FF · rule #22304C */
+{P}{
+ --c-canvas:#eef1f5;--c-canvas2:#e5e9f0;--c-plate:#ffffff;--c-plate2:#f7f8fa;--c-plate3:#f0f2f6;
+ --c-line:#dfe3ea;--c-line2:#cdd3de;--c-line3:#aeb7c6;
+ --c-ink:#0f1a33;--c-ink2:#2e3a52;--c-ink3:#5a6478;--c-ink4:#8590a3;
+ --c-cobalt:#1d4fb8;--c-cobalt2:#183f94;--c-cobaltFill:#1d4fb8;--c-fillHover:#183f94;--c-cobaltSoft:#e8eefb;--c-cobaltLine:#b9c9ee;--c-onCobalt:#ffffff;
+ --c-navy:#182a5c;
+ --c-good:#157a55;--c-goodSoft:#e3f3ec;--c-warn:#a35c00;--c-warnSoft:#fbf0dc;--c-bad:#b4322a;--c-badSoft:#fbe6e4;
+ --c-sh1:0 1px 2px rgba(15,26,51,.05);
+ --c-sh2:0 2px 6px rgba(15,26,51,.06),0 14px 34px -10px rgba(15,26,51,.18);
+ --c-sh3:0 4px 12px rgba(15,26,51,.08),0 28px 70px -16px rgba(15,26,51,.32);
+ --c-focus:0 0 0 3px rgba(29,79,184,.24);
+ --c-hatch:repeating-linear-gradient(135deg,rgba(29,79,184,.10) 0 1px,transparent 1px 7px);
+ --c-r1:6px;--c-r2:8px;--c-r3:12px;--c-r4:16px;
+ --c-sans:"Barlow","Segoe UI","Helvetica Neue",Arial,system-ui,sans-serif;
+ --c-code:ui-monospace,"Cascadia Mono",Consolas,monospace;
+ color-scheme:light}
+{D}{
+ --c-canvas:#0a1222;--c-canvas2:#0e182b;--c-plate:#111b2f;--c-plate2:#16213a;--c-plate3:#1b2843;
+ --c-line:#22304c;--c-line2:#2e3f60;--c-line3:#44587d;
+ --c-ink:#e7ecf6;--c-ink2:#c3cde0;--c-ink3:#93a0ba;--c-ink4:#6b7894;
+ --c-cobalt:#7aa2ff;--c-cobalt2:#9dbbff;--c-cobaltFill:#2f62d9;--c-fillHover:#3b6fe6;--c-cobaltSoft:rgba(122,162,255,.14);--c-cobaltLine:rgba(122,162,255,.42);--c-onCobalt:#ffffff;
+ --c-navy:#7aa2ff;
+ --c-good:#4cc38a;--c-goodSoft:rgba(76,195,138,.14);--c-warn:#f0b35a;--c-warnSoft:rgba(240,179,90,.14);--c-bad:#ff7b72;--c-badSoft:rgba(255,123,114,.14);
+ --c-sh1:0 1px 2px rgba(2,6,16,.25);
+ --c-sh2:0 2px 8px rgba(2,6,16,.3),0 18px 40px -12px rgba(2,6,16,.55);
+ --c-sh3:0 4px 14px rgba(2,6,16,.35),0 30px 80px -18px rgba(2,6,16,.7);
+ --c-focus:0 0 0 3px rgba(122,162,255,.32);
+ --c-hatch:repeating-linear-gradient(135deg,rgba(122,162,255,.10) 0 1px,transparent 1px 7px);
+ color-scheme:dark}
+
+/* ── every older token family points at the palette ─────────────────────────── */
+{P},{P}[data-bm-skin]{
+ --v-bg:var(--c-canvas);--v-s1:var(--c-plate);--v-s2:var(--c-plate2);--v-s3:var(--c-plate3);--v-s4:var(--c-canvas2);--v-well:var(--c-canvas2);
+ --v-line:var(--c-line);--v-line2:var(--c-line2);--v-line3:var(--c-line3);
+ --v-ink:var(--c-ink);--v-ink2:var(--c-ink2);--v-ink3:var(--c-ink3);
+ --v-acc:var(--c-cobalt);--v-acc2:var(--c-cobalt2);--v-accInk:var(--c-onCobalt);--v-accSoft:var(--c-cobaltSoft);--v-ind:var(--c-cobalt);--v-glow:transparent;
+ --v-up:var(--c-bad);--v-down:var(--c-good);--v-warn:var(--c-warn);--v-bad:var(--c-bad);--v-shadow:var(--c-sh1);
+ --v-display:var(--c-sans);--v-sans:var(--c-sans);--v-mono:var(--c-sans);
+ --x-bg:var(--c-canvas);--x-bg2:var(--c-canvas2);--x-surface:var(--c-plate);--x-surface-2:var(--c-plate);--x-raise:var(--c-plate2);
+ --x-line:var(--c-line);--x-line-2:var(--c-line2);--x-line-3:var(--c-line3);
+ --x-ink:var(--c-ink);--x-ink-2:var(--c-ink2);--x-ink-3:var(--c-ink3);
+ --x-accent:var(--c-cobalt);--x-accent-2:var(--c-cobalt);--x-violet:var(--c-cobalt);
+ --x-grad:linear-gradient(var(--c-cobalt),var(--c-cobalt));--x-glow:0 0 0 1px var(--c-cobaltLine);--x-shadow:var(--c-sh1);
+ --q-cyan:var(--c-cobalt);--q-teal:var(--c-cobalt);--q-edge:var(--c-line);--q-edge-2:var(--c-cobaltLine);--q-glass:var(--c-plate);
+ --q-grad:linear-gradient(var(--c-cobalt),var(--c-cobalt));--q-display:var(--c-sans);--q-mono:var(--c-sans);
+ --a-spot:transparent;--a-title:linear-gradient(var(--c-ink),var(--c-ink));--a-panel:var(--c-plate);--a-tray:var(--c-plate);
+ --wb-base:var(--c-canvas);--wb-panel:var(--c-plate);--wb-raised:var(--c-plate2);--wb-border:var(--c-line);--wb-ink:var(--c-ink);--wb-muted:var(--c-ink3);
+ --wb-accent:var(--c-cobalt);--wb-action:var(--c-cobaltFill);--wb-action-ink:var(--c-onCobalt);
+ --qx-accent:var(--c-cobalt);--qx-accent-soft:var(--c-cobaltSoft);--qx-amber:var(--c-warn);--qx-card:var(--c-plate);--qx-card-2:var(--c-plate2);
+ --qx-ink:var(--c-ink);--qx-ink-2:var(--c-ink2);--qx-ink-3:var(--c-ink3);--qx-line:var(--c-line);--qx-line-2:var(--c-line2);
+ --vx-ink:var(--c-ink);--vx-ink-2:var(--c-ink2);--vx-ink-3:var(--c-ink3);--vx-line:var(--c-line);--vx-line-2:var(--c-line2);
+ --sans:var(--c-sans);--mono:var(--c-sans);
+ --bm-nav-width:248px}
+
+/* the modules' own tokens, on their own roots */
+{P} :is(.wo-app,.wo-sheet,.dl-app,.tr-app,.lq-app,.pk-app,.lzs,.qr-app),
+{P} .wo-overlay .wo-btn{
+ --bg:var(--c-canvas);--panel:var(--c-plate);--panel2:var(--c-plate2);--panel3:var(--c-plate3);
+ --ink:var(--c-ink);--ink2:var(--c-ink2);--muted:var(--c-ink3);--faint:var(--c-ink4);
+ --line:var(--c-line);--line2:var(--c-line2);
+ --accent:var(--c-cobalt);--accent2:var(--c-cobalt2);--accentSoft:var(--c-cobaltSoft);--glow:rgba(29,79,184,.16);--onAccent:var(--c-onCobalt);
+ --indigo:var(--c-cobalt);--indigoSoft:var(--c-cobaltSoft);--teal:var(--c-cobalt);--blue:var(--c-cobalt);
+ --warn:var(--c-warn);--warnSoft:var(--c-warnSoft);--bad:var(--c-bad);--badSoft:var(--c-badSoft);--good:var(--c-good);--goodSoft:var(--c-goodSoft);
+ --shadow:var(--c-sh1);--hl:none;--sans:var(--c-sans);--mono:var(--c-sans);
+ --qr-card:var(--c-plate);--qr-line:var(--c-line);--qr-gline:var(--c-line);--qr-muted:var(--c-ink3);
+ --qr-ok:var(--c-good);--qr-soon:var(--c-warn);--qr-exp:var(--c-bad);--qr-wd:var(--c-ink4);--qr-fut:var(--c-cobalt)}
+{D} :is(.wo-app,.wo-sheet,.dl-app,.tr-app,.lq-app,.pk-app,.lzs,.qr-app){--glow:rgba(122,162,255,.22)}
+/* the accent of the primary buttons in the modules: filled cobalt (white type) in both themes */
+{D} :is(.wo-app,.dl-app,.tr-app,.lq-app,.pk-app){--accent:var(--c-cobalt);--onAccent:#fff}
+
+/* job analysis (full screen) */
+{P} .ja{--ja-bg:var(--c-canvas);--ja-card:var(--c-plate);--ja-card2:var(--c-plate2);--ja-ink:var(--c-ink);--ja-muted:var(--c-ink3);--ja-line:var(--c-line);
+ --ja-grid:var(--c-line);--ja-axis:var(--c-line3);--ja-acc:var(--c-cobalt);--ja-low:var(--c-good);--ja-lowbg:var(--c-goodSoft);--ja-up:var(--c-bad);--ja-down:var(--c-good);--ja-hi:var(--c-cobaltSoft)}
+
+/* the plain root tokens the separate pages (and the oldest hub layer) read */
+{P}{--bg:var(--c-canvas);--panel:var(--c-plate);--panel2:var(--c-plate2);--panel3:var(--c-plate3);--line:var(--c-line);--line2:var(--c-line2);
+ --ink:var(--c-ink);--ink2:var(--c-ink2);--muted:var(--c-ink3);--faint:var(--c-ink4);--soft:var(--c-ink2);
+ --accent:var(--c-cobalt);--accent2:var(--c-cobalt2);--accentSoft:var(--c-cobaltSoft);--onAccent:var(--c-onCobalt);
+ --good:var(--c-good);--goodSoft:var(--c-goodSoft);--warn:var(--c-warn);--warnSoft:var(--c-warnSoft);--bad:var(--c-bad);--badSoft:var(--c-badSoft);
+ --indigo:var(--c-cobalt);--c-indigo:var(--c-cobalt);--c-blue:var(--c-cobalt);--c-teal:var(--c-cobalt);--nav:var(--c-cobalt);--bm-mod:var(--c-cobalt);
+ --shadow:var(--c-sh1)}
+
+/* the job sheet, the AI check and the account pages: their body tokens */
+{P} body.bm-v130q{--wb-base:var(--c-canvas);--wb-panel:var(--c-plate);--wb-raised:var(--c-plate2);--wb-border:var(--c-line);--wb-ink:var(--c-ink);--wb-muted:var(--c-ink3);
+ --wb-accent:var(--c-cobalt);--wb-action:var(--c-cobaltFill);--wb-action-ink:var(--c-onCobalt);--wb-hero:var(--c-plate);--wb-glow:transparent;--wb-shadow:var(--c-sh1);
+ --atl-line:var(--c-line);--atl-line-2:var(--c-line2);--atl-title:linear-gradient(var(--c-ink),var(--c-ink));--atl-panel:var(--c-plate);--atl-well:var(--c-plate2);
+ background:var(--c-canvas)!important}
+{P} body.bm-v130{--vx-card:var(--c-plate);--vx-card-flat:var(--c-plate);--vx-card-2:var(--c-plate2);--vx-ink:var(--c-ink);--vx-ink-2:var(--c-ink2);--vx-ink-3:var(--c-ink3);
+ --vx-line:var(--c-line);--vx-line-2:var(--c-line2);--vx-input:var(--c-plate);--vx-shadow:var(--c-sh1);--vx-radius:var(--c-r3);--bm-surface:var(--c-plate2);--bm-muted:var(--c-ink3);
+ background:var(--c-canvas)!important}

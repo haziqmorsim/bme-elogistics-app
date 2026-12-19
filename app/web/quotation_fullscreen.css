@@ -299,13 +299,13 @@
 }
 
 /* V163A: Excel-style total lines under the comparison table. */
-#quoteEditor #sectionList .quote-grid tfoot.xl-foot td{padding:5px 8px!important;height:auto!important;font-variant-numeric:tabular-nums;background:var(--panel,#1d3a4e);border-bottom:1px solid var(--line,#41697d)}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td{padding:5px 8px!important;height:auto!important;font-variant-numeric:tabular-nums;background:var(--panel,#283754);border-bottom:1px solid var(--line,#4162a6)}
 html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td{background:#f3f8fa}
-#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr:first-child td{border-top:2px solid var(--line,#41697d)}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr:first-child td{border-top:2px solid var(--line,#4162a6)}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total-label{text-align:right!important;font-weight:700;font-size:12.5px;white-space:nowrap}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total{text-align:right!important;font-weight:700;font-size:13px}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-empty{opacity:.45;font-weight:500}
-#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr.xl-total-gross td{font-size:14.5px!important;font-weight:800!important;border-bottom:3px double var(--line,#41697d)}
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot tr.xl-total-gross td{font-size:14.5px!important;font-weight:800!important;border-bottom:3px double var(--line,#4162a6)}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#10b981}
 html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#047857}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest::before{content:"Lowest · ";font-size:10.5px;font-weight:700;letter-spacing:.04em;opacity:.85}
@@ -313,8 +313,8 @@ html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-num,#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-fee{position:sticky;z-index:6}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-num{left:0}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-fee{left:var(--sheet-num,34px)}
-html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td:is(.sticky-num,.sticky-fee){background:var(--panel,#1d3a4e)!important;color:inherit!important}
-html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td{background:#f3f8fa!important;color:#0f2a3a!important}
+html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td:is(.sticky-num,.sticky-fee){background:var(--panel,#283754)!important;color:inherit!important}
+html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td{background:#f3f8fa!important;color:#1d283b!important}
 html[data-theme="light"] body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#047857!important}
 
 /* V1C·6 — moving the sheet sideways.

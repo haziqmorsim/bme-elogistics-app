@@ -15,15 +15,20 @@ const seg=(p,a,b)=>c01((p-a)/(b-a)),L3=(a,b,k)=>[lerp(a[0],b[0],k),lerp(a[1],b[1
 
 /* one brand colour on a white world */
 /* 1C80: the ground is a soft green land (it was white paper), the roads and yards read against it, the greens are fuller */
-const C={blue:'#1b4fd0',blue2:'#3a72e8',navy:'#1d2942',white:'#f7f8fa',paper:'#d5e6c6',light:'#e3e8ec',concrete:'#d9dde2',gray:'#b4bdc6',mid:'#8a949f',
+const C={blue:'#1d4fb8',blue2:'#2f62d9',navy:'#182a5c',white:'#f7f8fa',paper:'#dde5d6',light:'#e3e8ec',concrete:'#d9dde2',gray:'#b4bdc6',mid:'#8a949f',
   dark:'#474e57',ink:'#2b3037',glass:'#2b3440',road:'#bcc4cc',warm:'#ffcf73',wood:'#cf9a58',steel:'#d0d7de',
-  grass:['#a9d795','#98cc84','#b6dfa3','#8cc479'],teal:['#22a37a','#1b8f69','#30b78a','#3da06f'],palm:['#389a58','#45ab64','#2f8a4f'],sand:'#f0e2bd'};
+  grass:['#b4cba2','#a5bf92','#c0d5b0','#9bb689'],teal:['#5b9667','#4c8659','#66a272','#578f62'],palm:['#4a8c59','#56996a','#427c50'],sand:'#ebe1c6'};
 /* 1C80 · the film was a white model under a white sky — pale, and the foreground faded out. Now: a clear morning.
    Sky-blue haze far away only, warm low sun, deeper shadows, fuller colour; the lens keeps more of the picture sharp. */
-const THEMES={day:{theme:{bg:'#cfe4f5',fog:'#d3e7f6',fogSun:'#fff0d4',hor:'#e6f2fb',fogNear:1500,fogFar:5200,sky:'#eaf4fd',gnd:'#9fb0bf',
-   light:[-.5,.74,-.4],lightC:'#fff0d2',lightK:.86,rim:0,rimC:'#ffffff',spec:.26,bloom:.2,emisBoost:1,pbr:true,metal:.04,rough:.7,detail:0,panel:4,ao:.42,
-   grade:{exposure:1.05,contrast:1.26,sat:1.3,lift:[.004,.007,.014],gain:[1.02,1,.98]},vignette:.2,grain:.008,
-   shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.74},cine:{ca:0,flare:.06,letter:0,rays:0,tilt:.2,tiltC:.5,tiltW:.34}}}};
+const THEMES={day:{theme:{bg:'#dfe7f1',fog:'#e1e8f2',fogSun:'#f6efe3',hor:'#eaf0f7',fogNear:1500,fogFar:5200,sky:'#eef3f9',gnd:'#9fb0bf',
+   light:[-.5,.74,-.4],lightC:'#fff6e8',lightK:.86,rim:0,rimC:'#ffffff',spec:.26,bloom:.2,emisBoost:1,pbr:true,metal:.04,rough:.7,detail:0,panel:4,ao:.42,
+   grade:{exposure:1.03,contrast:1.12,sat:1.02,lift:[.002,.004,.008],gain:[1,1,1]},vignette:.08,grain:0,
+   shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.74},cine:{ca:0,flare:0,letter:0,rays:0,tilt:0,tiltC:.5,tiltW:.34}},sea:{deep:'#1f4f9e',shallow:'#3f78d6',skyC:'#d9e5f6',spec:.5,glitter:.25}},
+  /* 1C88 · the dark theme films the same world at dusk: a deep blue sky, a warm low sun, the windows lit */
+  dusk:{theme:{bg:'#111b2f',fog:'#18243d',fogSun:'#4a4560',hor:'#2a3b5e',fogNear:1400,fogFar:4800,sky:'#1a2742',gnd:'#2b3445',
+   light:[-.45,.62,-.35],lightC:'#ffe2bf',lightK:.9,rim:.14,rimC:'#9dbbff',spec:.32,bloom:.3,emisBoost:2.4,pbr:true,metal:.04,rough:.7,detail:0,panel:4,ao:.42,
+   grade:{exposure:1.05,contrast:1.05,sat:1,lift:[.006,.01,.02],gain:[1,1,1.02]},vignette:.12,grain:0,
+   shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.62},cine:{ca:0,flare:0,letter:0,rays:0,tilt:0,tiltC:.5,tiltW:.34}},sea:{deep:'#0f2a5c',shallow:'#2a56a8',skyC:'#4a5f8c',spec:.55,glitter:.3}}};
 
 /* ── shapes ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 // a faceted blob (icosphere with flat faces): tree crowns, hills of the islands, bushes
@@ -83,7 +88,7 @@ function boilerGeo(){const B=new BM3D.Builder();const r=1.55,len=9;
   return B.build()}
 
 /* ── the world ────────────────────────────────────────────────────────────────────────────────────────────────── */
-function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
+function diorama(eng,o){o=o||{};const P=THEMES[o.theme]||THEMES.day;const R=rng(23),RT=rng(71);
   eng.theme=Object.assign({},eng.theme,P.theme,{shadow:Object.assign({},P.theme.shadow,{center:()=>eng.cam.target})});
   eng.cam.near=1;eng.cam.far=6000;eng.cam.fov=24;eng.sky=null;
   const grp=eng.group();eng.add(grp);const add=m=>{grp.add(m);return m};
@@ -107,7 +112,7 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
    for(const [x0,x1] of[[480,700],[1145,1390]]){B.box(x1-x0,3.0,.8,{x:(x0+x1)/2,y:-3.0,z:40.2,c:'#9ba4ad'});for(let x=x0+6;x<x1;x+=12){B.box(.9,1.6,.5,{x,y:-2.2,z:40.75,c:C.ink});B.cyl(.35,.6,{seg:8,x:x+6,y:0,z:38.8,c:C.dark})}}
    std(B.build(),{rough:.85});}
   // the sea: bright, rippled, light cells drifting
-  {const sea=add(eng.mesh(G.plane(9000,9000,60,60),{type:'water',deep:'#0e5cb4',shallow:'#2c9fe0',skyC:'#cfe8ff',amp:0,spec:.62,glitter:.4,micro:.75,microS:.8,cells:.55,cellS:.055}));sea.position=[800,-1.1,0];sea.order=-8;
+  {const sea=add(eng.mesh(G.plane(9000,9000,60,60),{type:'water',deep:P.sea.deep,shallow:P.sea.shallow,skyC:P.sea.skyC,amp:0,spec:P.sea.spec,glitter:P.sea.glitter,micro:.75,microS:.8,cells:.55,cellS:.055}));sea.position=[800,-1.1,0];sea.order=-8;
    // white foam along the quays and the beaches
    const F=new BM3D.Builder();for(const [x0,x1] of[[480,700],[1145,1390]])F.box(x1-x0,.06,2.2,{x:(x0+x1)/2,y:-.98,z:42,c:'#ffffff',e:.75});
    for(const [x0,x1,z] of[[-330,470,210],[1395,2050,210]])F.box(x1-x0,.06,3,{x:(x0+x1)/2,y:-.98,z:z+2,c:'#ffffff',e:.6});
@@ -408,7 +413,7 @@ function diorama(eng,o){o=o||{};const P=THEMES.day;const R=rng(23),RT=rng(71);
     return at([1572+p*8,0,-24],215,.06)}
   // 1C50: the opening shot looks over the hills to Port Klang and the sea (the title sits over the quiet hills, bottom left)
   function overview(t){K=K>.9?1:0;inOverview=true;return at([420+Math.sin(t*.05)*30,0,-30],760,Math.sin(t*.04)*.06)}
-  return{grp,chapters,cuts:[],update,camera,overview,loop:60,shot:()=>shot,day:true,glide:true,_story:story}}
+  return{grp,chapters,cuts:[],update,camera,overview,loop:60,shot:()=>shot,day:true,dusk:P===THEMES.dusk,glide:true,_story:story}}
 
 BM3D.cine=Object.assign(BM3D.cine||{},{diorama,DIORAMA:THEMES});
 })();
