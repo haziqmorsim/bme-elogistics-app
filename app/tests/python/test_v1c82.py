@@ -47,7 +47,7 @@ check('the plate fields: BDM, BTM, axles, prime mover BGK/BK, fence', all(s in l
 check('a wrong figure is refused before saving', 'const V=window.BMPackLorry.vehicle(t);if(V.problem){editErr=' in lp)
 check('stacking rule per package: you > AI > from what it is', "b.ruleSrc='you'" in lp and "b.ruleSrc='AI'" in lp and "b.ruleSrc='rule'" in lp)
 check('the AI check sends the plan and applies only rule changes', "ctx.api('/load-ai',{method:'POST',body})" in lp and 'S.ai={summary' in lp)
-check('every lorry drawn at one scale', 'const V=l.V,k=640/Math.max(V.deckL,maxL||V.deckL)' in lp)
+check('every lorry drawn at one scale', 'const V=l.V,k=' in lp and '640/Math.max(V.deckL,maxL||V.deckL)' in lp)   # 1C89: or upright on a phone, at one scale too
 check('3D: names on the stacks, view buttons, replay, what was clicked', 'd.tags=l.stacks.map' in lp and 'data-lp-cam' in lp and 'data-lp-replay' in lp and 'function pickInfo(' in lp)
 check('the fence: the plan, the 3D and the side panel', "class=\"lp-fl\"" in lp and "V.fenceH>0?'fence'" in read('web/packing_lorry.js') and 'function fenceSay(' in lp)
 check('a printed load sheet with tick boxes and signatures', 'Load sheet — ' in lp and '&#9744;' in lp and 'Loaded by' in lp)

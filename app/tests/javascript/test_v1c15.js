@@ -29,7 +29,7 @@ const grab=(re,name)=>{const m=P.match(re);assert(m,name+' is in packing_page.js
 const fnSrc=name=>{const i=P.indexOf('function '+name+'(');assert(i>=0,name);let d=0,j=P.indexOf('{',i);for(;j<P.length;j++){if(P[j]==='{')d++;else if(P[j]==='}'){d--;if(!d)break}}return P.slice(i,j+1)};
 const src=[grab(/const esc=.*\n/,'esc'),grab(/const num=.*\n/,'num'),grab(/const fmt=.*\n/,'fmt'),grab(/const n0=.*\n/,'n0'),grab(/const qn=.*\n/,'qn'),grab(/const uomTxt=.*\n/,'uomTxt'),
  "const vreg=new Map();",grab(/const vcol=.*\n/,'vcol'),"let pkgSort={k:'cbm',d:-1},showPkAll=false;",
- fnSrc('qtyParts'),fnSrc('contentsTxt'),fnSrc('itemsTable'),fnSrc('itemsViewHtml'),
+ fnSrc('tm'),fnSrc('qtyParts'),fnSrc('contentsTxt'),fnSrc('itemsTable'),fnSrc('itemsViewHtml'),
  'return {qtyParts,contentsTxt,itemsTable,itemsViewHtml,set:(k,v)=>{if(k==="sort")pkgSort=v;else showPkAll=v}}'].join('\n');
 const K=new Function(src)();
 const crate={id:'X-1 TO X-4',desc:'TEST TILES 100 X 100',n:4,per:{qty:50,uom:'PCS',pack:'crate'},items:[{desc:'Test tile 100x100',qty:200,uom:'PCS'}]};

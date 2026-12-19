@@ -19,8 +19,10 @@ function msg(text,bad=false){
  status.classList.toggle('is-error',bad);
 }
 async function api(path,body){if(location.protocol==='file:')throw Error('This feature needs the local Python Server. Run START_HERE_WINDOWS.bat, then open http://127.0.0.1:18765.');const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};const r=await fetch(path,opt);const raw=await r.text();let j;try{j=JSON.parse(raw)}catch(_){throw Error('This server does not support Supplier Quotes API. Stop the old server and run server.py from this new folder.')}if(!r.ok)throw Error(j.error||'Request failed ('+r.status+')');return j}
+/* 1C89: a comma is the next thing looked for — every part must be found (the same search as every list) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 function render(refreshDetails=true){const status=$('swFilter').value, query=$('swSearch').value.trim().toLowerCase();
- const rows=submissions.filter(q=>(!status||q.status===status)&&(!query||[q.id,q.project,q.supplier,q.reference,q.quotation?.origin,q.quotation?.destination].some(v=>String(v??'').toLowerCase().includes(query))));
+ const rows=submissions.filter(q=>(!status||q.status===status)&&tm([q.id,q.project,q.supplier,q.reference,q.quotation?.origin,q.quotation?.destination],query));
  $('swTotalCount').textContent=submissions.length;
  $('swPendingCount').textContent=submissions.filter(q=>q.status==='PENDING_REVIEW').length;
  $('swApprovedCount').textContent=submissions.filter(q=>q.status==='APPROVED').length;

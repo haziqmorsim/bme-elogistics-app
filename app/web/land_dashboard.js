@@ -71,6 +71,8 @@ function contextView(){if(!preview||!sheet)return;
  $('landConfirmContext').textContent=approved?'Worksheet details confirmed':'Confirm worksheet details →';
  $('landContextStatus').textContent=approved?`Confirmed ${sheet}. ${confirmed.size} / ${Object.keys(preview.sheets).length} worksheets confirmed.`:'Check the detected context against the original Excel. Confirm this worksheet before reviewing its rows.';
 }
+/* 1C89: a comma is the next thing looked for ("sample co, j-12") — every part must be found; the same search as every list (bm_smart_search.js) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 function renderRows(){if(!preview)return;
  const names=Object.keys(preview.sheets),allowed=names.filter(name=>confirmed.has(name));
  $('landReviewSheet').disabled=!allowed.length;$('landSearchRows').disabled=!allowed.length;$('landReviewCheck').disabled=false;
@@ -78,7 +80,7 @@ function renderRows(){if(!preview)return;
  $('landReviewSheet').innerHTML=allowed.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')||'<option value="">Confirm worksheet details first</option>';
  $('landReviewSheet').value=reviewSheet;
  const all=preview.sheets[reviewSheet]?.records||[];
- const q=search.trim().toUpperCase();const filtered=q?all.filter(row=>[row.project_no,row.invoice_no,row.do_no,row.supplier,row.origin,row.origin_company,row.destination,row.destination_company,row.lorry_type,row.tonnage_t,row.length_ft_numeric,row.lorry_no,row.fee_description,row.equipment,row.uom].some(v=>String(v??'').toUpperCase().includes(q))):all;
+ const q=search.trim().toUpperCase();const filtered=q?all.filter(row=>tm([row.project_no,row.invoice_no,row.do_no,row.supplier,row.origin,row.origin_company,row.destination,row.destination_company,row.lorry_type,row.tonnage_t,row.length_ft_numeric,row.lorry_no,row.fee_description,row.equipment,row.uom],q)):all;
  const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE));pageNo=Math.min(pageNo,pages-1);
  const visible=filtered.slice(pageNo*PAGE_SIZE,(pageNo+1)*PAGE_SIZE);const feeMode=all.some(r=>r.fee_description);
  const feeHead=feeMode?'<th>Fee Description</th><th>Qty / UOM / Rate</th>':'<th>DO / Vehicle</th>';

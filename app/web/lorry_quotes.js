@@ -70,7 +70,22 @@ function vehicleKey(text){const L=window.BMLorry;const raw=String(text||'').trim
 const routeKey=(f,t)=>(String(f||'').trim().toUpperCase().replace(/\s+/g,' ')||'*')+' → '+(String(t||'').trim().toUpperCase().replace(/\s+/g,' ')||'*');
 const routeLabel=(f,t)=>{f=String(f||'').trim();t=String(t||'').trim();return !f&&!t?'Any route':`${f||'Anywhere'} → ${t||'Anywhere'}`};
 function hay(q,l){return [q.supplier,q.ref,q.contact,l?l.vehicle:'',l?l.from:'',l?l.to:'',l?l.note:'',l?l.availNote:''].join(' | ').toLowerCase()}
-function matchQ(q,l){const w=S.q.trim().toLowerCase().split(/\s+/).filter(Boolean);if(!w.length)return true;const h=l?hay(q,l):[hay(q),...(q.lines||[]).map(x=>hay(q,x))].join(' ');return w.every(x=>h.includes(x))}
+/* 1C89 · the search reads the way every list reads (bm_smart_search.js): a comma is the next thing looked for —
+   "sample trucking, from example site to isle port, 10t" is the supplier, the route and the lorry; a rate for any route is on every route; sizes
+   however written (10 ton = 10T = 10-tonne) */
+const MQ={q:null,n:-1,P:null};
+function lqParsed(){const SS=window.BMSmartSearch;if(!SS)return null;
+ if(MQ.q!==S.q||MQ.n!==S.quotes.length){const places=[...new Set(S.quotes.flatMap(q=>(q.lines||[]).flatMap(l=>[l.from,l.to])).map(x=>String(x||'').trim()).filter(Boolean))];
+  MQ.q=S.q;MQ.n=S.quotes.length;MQ.P=SS.parse(S.q,{status:false,own:'quote',places,today:S.today})}
+ return MQ.P}
+function lqRec(q,l){const f=l?String(l.from||'').trim():'',t=l?String(l.to||'').trim():'';
+ return {origin:f,destination:t,anyRoute:!!l&&!f&&!t,date:String(q.quoteDate||q.validFrom||q.createdAt||'').slice(0,10),
+  text:[q.supplier,q.ref,q.contact,l?l.vehicle:'',l?l.note:'',l?l.availNote:'',l?l.per:'',...(l?[]:(q.lines||[]).map(x=>x.vehicle))]}}
+function matchQ(q,l){if(!S.q.trim())return true;const SS=window.BMSmartSearch,P=lqParsed();
+ if(SS&&P){const ok=r=>SS.test(r,P,{ignoreStatus:true});if(l)return ok(lqRec(q,l));return (q.lines||[]).some(x=>ok(lqRec(q,x)))||(!P.route&&!(P.routes&&P.routes.length)&&ok(lqRec(q,null)))}
+ const w=S.q.trim().toLowerCase().split(/[\s,\uff0c;\uff1b]+/).filter(Boolean);const h=l?hay(q,l):[hay(q),...(q.lines||[]).map(x=>hay(q,x))].join(' ');return w.every(x=>h.includes(x))}
+/** what the search understood, under the search box ('' for plain words) */
+function lqChips(){const SS=window.BMSmartSearch,P=S.q.trim()?lqParsed():null;return SS&&P&&SS.chips?SS.chips(P,0):''}
 
 /* every rate as an offer, grouped route by route, then lorry by lorry (and per trip / per day apart) */
 function offers(){const out=[];
@@ -106,12 +121,12 @@ function kpis(){const qs=S.quotes;const st=qs.map(stateOf);
 function toolbar(){
  return `<div class="lq-bar">
   <span class="lq-seg" role="tablist" aria-label="Show">${[['compare','Compare'],['plan','Plan a trip'],['insights','Insights'],['quotes','Quotations']].map(([k,t])=>`<button type="button" role="tab" data-lq-tab="${k}" aria-selected="${S.tab===k}">${t}${k==='quotes'?` <small>${S.quotes.length}</small>`:''}</button>`).join('')}</span>
-  <label class="lq-search">${ICON.search}<input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang" aria-label="Find a supplier, lorry or place" autocomplete="off" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important;-webkit-appearance:none;appearance:none"></label>
+  <label class="lq-search">${ICON.search}<input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang to Kuching" aria-label="Find a supplier, lorry or place" autocomplete="off" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important;-webkit-appearance:none;appearance:none"></label>
   <span class="lq-seg sm" role="group" aria-label="Which quotations">${[['valid','Valid now'],['all','All, with expired']].map(([k,t])=>`<button type="button" data-lq-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span>
   </div>`}
 
-function toolbar2(){return `<div class="lq-bar"><label class="lq-search">${ICON.search}<input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang" aria-label="Find a supplier, lorry or place" autocomplete="off" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
-  <span class="lq-seg sm" role="group" aria-label="Which quotations">${[['valid','Valid now'],['all','All, with expired']].map(([k,t])=>`<button type="button" data-lq-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span></div>`}
+function toolbar2(){return `<div class="lq-bar"><label class="lq-search">${ICON.search}<input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang to Kuching" aria-label="Find a supplier, lorry or place" autocomplete="off" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
+  <span class="lq-seg sm" role="group" aria-label="Which quotations">${[['valid','Valid now'],['all','All, with expired']].map(([k,t])=>`<button type="button" data-lq-show="${k}" aria-pressed="${S.show===k}">${t}</button>`).join('')}</span></div>${lqChips()?`<div class="lq-sf-chips">${lqChips()}</div>`:''}`}
 function compareHtml(){const all=offers();
  if(!S.quotes.length)return emptyHtml();
  const routes=routesOf(all);if(S.route&&!routes.some(r=>r.rk===S.route))S.route='';
@@ -280,7 +295,11 @@ function routeGroups(){const m=new Map();
  for(const q of S.quotes){const st=stateOf(q);if(S.show==='valid'&&!usableState(st))continue;if(!matchQ(q))continue;
   const by=new Map();for(const l of q.lines||[]){const rk=routeKey(l.from,l.to);if(!by.has(rk))by.set(rk,{label:routeLabel(l.from,l.to),lines:[]});by.get(rk).lines.push(l)}
   if(!by.size)by.set('* → *',{label:'Any route',lines:[]});
-  for(const [rk,r] of by){if(S.route&&rk!==S.route)continue;if(!m.has(rk))m.set(rk,{rk,label:r.label,rows:[]});m.get(rk).rows.push({q,st,lines:r.lines})}}
+  // 1C89: a search shows the routes where a rate matches it, the rates that match first ("…, 10t" — the 10T rate)
+  const want=!!S.q.trim();
+  for(const [rk,r] of by){if(S.route&&rk!==S.route)continue;let lines=r.lines,hit=null;
+   if(want&&r.lines.length){hit=new Set(r.lines.filter(l=>matchQ(q,l)));if(!hit.size)continue;lines=[...r.lines.filter(l=>hit.has(l)),...r.lines.filter(l=>!hit.has(l))]}
+   if(!m.has(rk))m.set(rk,{rk,label:r.label,rows:[]});m.get(rk).rows.push({q,st,lines,hit})}}
  const rank={soon:0,valid:1,future:2,expired:3};
  for(const g of m.values())g.rows.sort((a,b)=>rank[a.st]-rank[b.st]||String(a.q.supplier).localeCompare(b.q.supplier));
  return [...m.values()].sort((a,b)=>(a.rk.startsWith('* → *')?1:0)-(b.rk.startsWith('* → *')?1:0)||b.rows.filter(r=>usableState(r.st)).length-a.rows.filter(r=>usableState(r.st)).length||b.rows.length-a.rows.length||a.label.localeCompare(b.label))}
@@ -289,10 +308,10 @@ function listPage(){if(!S.quotes.length)return emptyHtml();
  const nAll=S.quotes.length,nValid=S.quotes.filter(q=>usableState(stateOf(q))).length;
  const tl=S.tlHide?`<div class="lq-tlshow"><button type="button" class="lq-btn sm" data-lq-tl>Show the validity timeline</button></div>`
   :`<section class="lq-card lq-tlcard"><div class="lq-cardhead"><h3>Validity timeline <small>${nAll} quotation${nAll===1?'':'s'}</small></h3><button type="button" class="lq-btn sm" data-lq-tl title="Hide the validity timeline">Hide ▴</button></div>${timelineHtml(col)}</section>`;
- const tools=`<section class="lq-card lq-search2" role="search"><label class="lq-sf grow"><span>Search lorry quotes</span><input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang" aria-label="Find a supplier, lorry or place" autocomplete="off"></label>
+ const tools=`<section class="lq-card lq-search2" role="search"><label class="lq-sf grow"><span>Search lorry quotes</span><input type="search" data-lq-q value="${esc(S.q)}" placeholder="Supplier, lorry or place — e.g. 20T, Port Klang to Kuching" aria-label="Find a supplier, lorry or place" autocomplete="off"></label>
   <label class="lq-sf"><span>Show</span><select data-lq-showsel aria-label="Which quotations"><option value="valid"${S.show==='valid'?' selected':''}>Valid now (${nValid})</option><option value="all"${S.show==='all'?' selected':''}>All, with expired (${nAll})</option></select></label>
   ${all.length>1?`<label class="lq-sf"><span>Route</span><select data-lq-route aria-label="Route"><option value="">Every route (${all.length})</option>${all.map(r=>`<option value="${esc(r.rk)}"${r.rk===S.route?' selected':''}>${esc(r.label)}</option>`).join('')}</select></label>`:''}
-  <span class="lq-sf lq-tools"><span>More</span><span class="lq-toolbtns"><button type="button" class="lq-btn" data-lq-page="compare">Compare rates</button><button type="button" class="lq-btn" data-lq-page="plan">Plan a trip</button><button type="button" class="lq-btn" data-lq-page="insights">Insights</button></span></span></section>`;
+  <span class="lq-sf lq-tools"><span>More</span><span class="lq-toolbtns"><button type="button" class="lq-btn" data-lq-page="compare">Compare rates</button><button type="button" class="lq-btn" data-lq-page="plan">Plan a trip</button><button type="button" class="lq-btn" data-lq-page="insights">Insights</button></span></span>${lqChips()?`<div class="lq-sf-chips">${lqChips()}</div>`:''}</section>`;
  const auto=!!S.q.trim()||!!S.route||G.length<=2;S._auto=auto;const isOpen=g=>auto?!S.foldR.has(g.rk):S.openR.has(g.rk);
  const body=G.length?`<section class="lq-routes" aria-label="Quotations by route"><div class="lq-routes-head"><h3>By route <small>${G.reduce((n,g)=>n+g.rows.length,0)} quotation${G.length===1&&G[0].rows.length===1?'':'s'} · ${G.length} route${G.length===1?'':'s'}</small></h3>${G.length>1?`<button type="button" class="lq-btn sm" data-lq-openall>${G.every(isOpen)?'Fold every route':'Open every route'}</button>`:''}</div>
    ${G.map(g=>routeHtml(g,isOpen(g))).join('')}</section>`
@@ -304,7 +323,7 @@ function routeHtml(g,open){const nv=g.rows.filter(r=>usableState(r.st)).length,s
   <span class="lq-rstats"><span class="lq-rs">${g.rows.length} quotation${g.rows.length===1?'':'s'}</span>${nv?`<span class="lq-rs ok">${nv} valid</span>`:'<span class="lq-rs">none valid</span>'}${soon?`<span class="lq-rs soon">${soon} ending soon</span>`:''}</span></button>
   ${open?`<div class="lq-rtable-wrap"><table class="lq-rtable"><thead><tr><th>Supplier</th><th>Lorries and rates on this route</th><th>Validity</th><th>Contact</th><th class="act"><span class="lq-sr">Open</span></th></tr></thead><tbody>
    ${g.rows.map(r=>{const q=r.q;const pr=r.lines.filter(l=>l.rate!=null);return `<tr class="${r.st}" data-lq-open="${esc(q.id)}" tabindex="0" title="Open ${esc(q.supplier)}"><td><b class="lq-sup">${esc(q.supplier)}</b>${q.ref?`<small>Ref ${esc(q.ref)}</small>`:''}</td>
-    <td><span class="lq-rates">${pr.slice(0,4).map(l=>`<span class="lq-chip${l.availability==='Not available'?' off':''}"><b>${esc(l.vehicle)}</b> RM ${money(l.rate)}<small>/ ${esc(String(l.per||'Trip').toLowerCase())}</small></span>`).join('')}${pr.length>4?`<span class="lq-chip more">+${pr.length-4} more</span>`:''}${!pr.length?'<span class="lq-muted">no rate</span>':''}</span></td>
+    <td><span class="lq-rates">${pr.slice(0,4).map(l=>`<span class="lq-chip${l.availability==='Not available'?' off':''}${r.hit&&r.hit.has(l)?' hit':''}"><b>${esc(l.vehicle)}</b> RM ${money(l.rate)}<small>/ ${esc(String(l.per||'Trip').toLowerCase())}</small></span>`).join('')}${pr.length>4?`<span class="lq-chip more">+${pr.length-4} more</span>`:''}${!pr.length?'<span class="lq-muted">no rate</span>':''}</span></td>
     <td>${validityPill(q)}</td><td>${esc(q.contact||'')}${q.phone?`<small>${esc(q.phone)}</small>`:''}</td><td class="act"><button type="button" class="lq-btn sm" data-lq-open="${esc(q.id)}">Open</button></td></tr>`}).join('')}</tbody></table></div>`:''}</section>`}
 /** a quotation on a page of its own: its lorries and rates, terms and history — and every supplier's rate for the same lorries */
 function quotePage(q){const st=stateOf(q);const priced=(q.lines||[]).filter(l=>l.rate!=null);

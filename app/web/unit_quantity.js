@@ -137,8 +137,10 @@ function insightMatches(r){
  && (!$('bmInsightLorryFt').value||(typeof bmSpecCategories==='function'&&bmSpecCategories(r).size.has($('bmInsightLorryFt').value)))
  && (!$('bmInsightEquipment').value||String(r.equipmentDisplay||'').trim()===$('bmInsightEquipment').value)
  && (!keyword||String(r.code||'').toLowerCase()===keyword||(typeof bmFeeExactMatch==='function' ? bmFeeExactMatch(r,keyword) : String(r.description||'').toLowerCase().includes(keyword))) /* V164D: a fee code (e.g. 04A) also matches */
- && (!search||[r.shipment,r.projectNo,r.invoiceRef,r.description,r.container,r.supplier,r.origin,r.dest].some(v=>String(v||'').toLowerCase().includes(search)));
+ && tm([r.shipment,r.projectNo,r.invoiceRef,r.description,r.container,r.supplier,r.origin,r.dest],search);
 }
+/* 1C89: a comma is the next thing looked for ("sample co, j-12") — every part must be found; the same search as every list (bm_smart_search.js) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 // The financial charts use the exact same fee-line filters as this table.
 // Global workspace filters remain separate and continue to apply to all views.
 window.bmInsightMatches=insightMatches;

@@ -196,9 +196,17 @@ const SH={};
 // V1C cinematic helpers (all opt-in through the theme: grade / shadow / pbr / fogSun)
 const GRADE='uniform vec4 uGrade;uniform vec3 uLift,uGain;\nvec3 grade(vec3 c){if(uGrade.w<0.5)return c;c*=uGrade.x;if(uGrade.w>1.5){vec3 k=max(c-0.78,0.0);c=min(c,vec3(0.78))+k/(1.0+k/0.22);}else{c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14);}c=clamp(c,0.0,1.0);float l=dot(c,vec3(0.2126,0.7152,0.0722));c=mix(vec3(l),c,uGrade.z);c=(c-0.5)*uGrade.y+0.5;c=c*uGain+uLift*(1.0-c);return clamp(c,0.0,1.0);}\n';
 const FOGS='uniform vec3 uFogS;\nvec3 fogMix(vec3 c,float f,vec3 V,vec3 L){float s=pow(max(dot(-V,L),0.0),6.0);return mix(c,mix(uFogC,uFogS,s),f);}\n';
+/* 1C89 · the scan (the opening film's "digital twin"): everything farther than uScan.w from uScan.xyz is not built yet —
+   it is drawn as its blueprint (contour slices up the sides, a plan grid over the tops, an outline where a surface turns
+   away), a band of light marks the edge, and the solid world stands behind it. uScanP = (on, band width, line strength,
+   glow). uPing: a ring of light that passes over the place a chapter is about. Off (uScanP.x 0) in every other view. */
+const DERIV='#ifdef GL_OES_standard_derivatives\n#extension GL_OES_standard_derivatives : enable\n#endif\n';
+const SCANU='uniform vec4 uScan,uScanP;\nfloat scanD(vec3 w){return uScan.w-distance(w,uScan.xyz);}\n';
+const SCANH='uniform vec4 uPing;uniform vec3 uScanC,uScanBg;uniform vec2 uPingP;\nfloat scanLn(float v,float cell){float p=v/cell;\n#ifdef GL_OES_standard_derivatives\nreturn 1.0-min(abs(fract(p-0.5)-0.5)/max(fwidth(p)*1.25,1e-4),1.0);\n#else\nreturn 1.0-smoothstep(0.0,0.035,abs(fract(p-0.5)-0.5));\n#endif\n}\n'
+ +'float holo(vec3 w,vec3 n,vec3 V){vec3 a=abs(n);float k=a.y>0.72?max(scanLn(w.x,12.0),scanLn(w.z,12.0)):a.y>0.3?scanLn(w.y,2.6):max(scanLn(w.y,1.6),0.55*(a.x>a.z?scanLn(w.z,8.0):scanLn(w.x,8.0)));return clamp(max(k,pow(1.0-abs(dot(n,V)),4.0)*0.85),0.0,1.0);}\n';
 SH.std={v:HEAD+`attribute vec3 aPos;attribute vec3 aNrm;attribute vec4 aCol;uniform mat4 uP,uV,uM;uniform mat3 uN;varying vec3 vN;varying vec4 vC;varying vec3 vW;varying float vD;
 void main(){vec4 w=uM*vec4(aPos,1.0);vW=w.xyz;vN=uN*aNrm;vC=aCol;vec4 v=uV*w;vD=-v.z;gl_Position=uP*v;}`,
-f:HEAD+FOG+GRADE+FOGS+`uniform vec3 uColor,uEmis,uLight,uLightC,uSky,uGnd,uCam,uRimC,uHorC;uniform float uOpacity,uRim,uBloom,uEmisBoost,uHi,uSpec,uMetal,uRough,uDetail,uPanel,uPbr,uShadowOn,uCorr,uAo;
+f:DERIV+HEAD+FOG+GRADE+FOGS+SCANU+SCANH+`uniform vec3 uColor,uEmis,uLight,uLightC,uSky,uGnd,uCam,uRimC,uHorC;uniform float uOpacity,uRim,uBloom,uEmisBoost,uHi,uSpec,uMetal,uRough,uDetail,uPanel,uPbr,uShadowOn,uCorr,uAo;
 uniform sampler2D uShadow;uniform mat4 uLVP;uniform vec3 uShadowP;uniform vec4 uClay;uniform float uClayK;varying vec3 vN;varying vec4 vC;varying vec3 vW;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vnz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x),f.y);}
@@ -207,6 +215,11 @@ float shadowAt(vec3 w,float ndl){vec4 p=uLVP*vec4(w,1.0);vec3 q=p.xyz/p.w*0.5+0.
 float b=uShadowP.y*(1.0+3.0*(1.0-ndl));float s=0.0;for(int i=-1;i<=1;i++){for(int j=-1;j<=1;j++){s+=step(q.z-b,unpackD(texture2D(uShadow,q.xy+vec2(float(i),float(j))*uShadowP.x)));}}return mix(1.0,s/9.0,uShadowP.z);}
 vec3 skyEnv(vec3 d){float y=d.y;return y>0.0?mix(uHorC,uSky,pow(clamp(y,0.0,1.0),0.6)):mix(uHorC,uGnd,pow(clamp(-y,0.0,1.0),0.45));}
 void main(){vec3 base=uColor*vC.rgb;float ck=uClay.a*uClayK;if(ck>0.0){float lu=dot(base,vec3(0.2126,0.7152,0.0722));base=mix(base,uClay.rgb*(0.62+0.5*lu),ck);}vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 V=normalize(uCam-vW);
+float sd=1e5;if(uScanP.x>0.5){sd=scanD(vW);if(sd<0.0){
+ /* trees and palms (a darker green) have no blueprint: they grow when the scan reaches them (the light green hills keep their contours) */
+ float lu=dot(base,vec3(0.2126,0.7152,0.0722));if(base.g>base.r+0.12&&base.g>base.b+0.08&&lu<0.64)discard;
+ float fl=1.0-smoothstep(0.0,uScanP.y*0.6,-sd);float k=holo(vW,n,V)*uScanP.z;k=max(k*(1.0+fl*1.5),fl*0.5);if(k<0.04)discard;k=min(k,1.0);float f0=smoothstep(uFog.x,uFog.y,vD);
+ if(uBloom>0.5){gl_FragColor=vec4(uScanC*k*uScanP.w*(1.0-f0),1.0);return;}gl_FragColor=vec4(mix(mix(uScanBg,uScanC,k),uFogC,f0*0.8),1.0);return;}}
 if(uDetail>0.0){vec3 a=abs(n);vec2 p=a.x>a.y&&a.x>a.z?vW.zy:(a.y>a.z?vW.xz:vW.xy);vec2 g=abs(fract(p/uPanel)-0.5);float seam=1.0-smoothstep(0.0,0.03,0.5-max(g.x,g.y));
  float grime=vnz(p*0.45)*0.6+vnz(p*1.9)*0.4;float streak=vnz(vec2(p.x*2.6,p.y*0.22));base*=mix(1.0,(0.74+0.34*grime)*(1.0-0.3*seam)*(0.9+0.14*streak),uDetail);}
 if(uCorr>0.0&&abs(n.y)<0.5){float cu=abs(n.x)>abs(n.z)?vW.z:vW.x;float cr=smoothstep(-0.55,0.55,sin(cu*uCorr));base*=mix(1.0,0.8+0.26*cr,1.0-smoothstep(70.0,260.0,vD));}
@@ -215,18 +228,22 @@ float hemi=n.y*0.5+0.5;vec3 amb=mix(uGnd,uSky,hemi);float ndl=max(dot(n,uLight),
 float sh=uShadowOn>0.5?shadowAt(vW+n*0.04,ndl):1.0;
 float rim=pow(1.0-max(dot(n,V),0.0),2.6)*uRim;vec3 H=normalize(uLight+V);
 vec3 em=base*vC.a*uEmisBoost+uEmis;float f=smoothstep(uFog.x,uFog.y,vD);
-if(uBloom>0.5){gl_FragColor=vec4((em+uRimC*rim*uHi*0.6)*(1.0-f),1.0);return;}
+if(uBloom>0.5){vec3 g=(em+uRimC*rim*uHi*0.6)*(1.0-f);if(sd<uScanP.y){float b=1.0-sd/uScanP.y;g+=uScanC*b*b*uScanP.w*0.8;}
+ if(uPingP.x>0.0){float pd=abs(distance(vW,uPing.xyz)-uPing.w);g+=uScanC*(1.0-smoothstep(0.0,2.2,pd))*uPingP.x*0.7*(1.0-f);}gl_FragColor=vec4(g,1.0);return;}
 vec3 c;if(uPbr<0.5){float sp=pow(max(dot(n,H),0.0),40.0)*uSpec;c=base*(amb+uLightC*ndl*sh)+uLightC*sp*sh+uRimC*rim+em;}
 else{float rough=clamp(uRough,0.05,1.0);float gl2=mix(6.0,220.0,pow(1.0-rough,2.2));float sp=pow(max(dot(n,H),0.0),gl2)*(gl2+8.0)/30.0*uSpec;
  float fres=pow(1.0-max(dot(n,V),0.0),5.0);vec3 F0=mix(vec3(0.045),base,uMetal);vec3 F=F0+(1.0-F0)*fres;vec3 env=skyEnv(reflect(-V,n));
  c=base*(1.0-uMetal*0.82)*(amb+uLightC*ndl*sh)+uLightC*sp*sh*mix(vec3(0.35),F,0.75)+env*F*(1.0-rough*0.8)*(0.4+0.6*uMetal)+uRimC*rim+em;}
-c+=uHi*(base*0.35+uRimC*0.22);gl_FragColor=vec4(grade(fogMix(c,f,V,uLight)),uOpacity);}`};
-SH.unlit={v:HEAD+`attribute vec3 aPos;attribute vec4 aCol;uniform mat4 uP,uV,uM;varying vec4 vC;varying float vD;void main(){vC=aCol;vec4 v=uV*uM*vec4(aPos,1.0);vD=-v.z;gl_Position=uP*v;}`,
-f:HEAD+FOG+`uniform vec3 uColor;uniform float uOpacity,uBloom,uBloomK,uAdd;varying vec4 vC;void main(){vec3 c=uColor*vC.rgb;float a=uOpacity*vC.a;float f=smoothstep(uFog.x,uFog.y,vD);
+c+=uHi*(base*0.35+uRimC*0.22);
+if(sd<uScanP.y){float b=1.0-sd/uScanP.y;b*=b;c=mix(c,uScanC*1.15,b*max(holo(vW,n,V),0.45)*0.92);}
+if(uPingP.x>0.0){float pd=abs(distance(vW,uPing.xyz)-uPing.w);float pb=1.0-smoothstep(0.0,uPingP.y,pd),pl=1.0-smoothstep(0.0,2.2,pd);if(pb>0.0)c=mix(c,uScanC*1.1,uPingP.x*max(pl,pb*max(holo(vW,n,V),0.35)));}
+gl_FragColor=vec4(grade(fogMix(c,f,V,uLight)),uOpacity);}`};
+SH.unlit={v:HEAD+`attribute vec3 aPos;attribute vec4 aCol;uniform mat4 uP,uV,uM;varying vec4 vC;varying float vD;varying vec3 vW;void main(){vC=aCol;vec4 w=uM*vec4(aPos,1.0);vW=w.xyz;vec4 v=uV*w;vD=-v.z;gl_Position=uP*v;}`,
+f:HEAD+FOG+SCANU+`uniform vec3 uColor;uniform float uOpacity,uBloom,uBloomK,uAdd;varying vec4 vC;varying vec3 vW;void main(){if(uScanP.x>0.5&&scanD(vW)<0.0)discard;vec3 c=uColor*vC.rgb;float a=uOpacity*vC.a;float f=smoothstep(uFog.x,uFog.y,vD);
 if(uBloom>0.5){gl_FragColor=vec4(c*a*uBloomK*(1.0-f),1.0);return;}if(uAdd>0.5){gl_FragColor=vec4(c*a*(1.0-f),a);return;}gl_FragColor=vec4(mix(c,uFogC,f),a);}`};
 SH.flow={v:HEAD+`attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uP,uV,uM;varying vec2 vUV;varying float vD;void main(){vUV=aUV;vec4 v=uV*uM*vec4(aPos,1.0);vD=-v.z;gl_Position=uP*v;}`,
-f:HEAD+FOG+`uniform vec3 uColor,uColor2;uniform float uOpacity,uTime,uSpeed,uDash,uDuty,uBase,uLen,uBloom,uBloomK,uEdge,uHead;varying vec2 vUV;
-void main(){float t=fract((vUV.x-uTime*uSpeed)/uDash);float dash=smoothstep(0.0,0.06,t)*(1.0-smoothstep(uDuty,uDuty+0.06,t));
+f:HEAD+FOG+`uniform vec3 uColor,uColor2;uniform float uOpacity,uTime,uSpeed,uDash,uDuty,uBase,uLen,uBloom,uBloomK,uEdge,uHead,uCut;varying vec2 vUV;
+void main(){if(uCut>0.0&&vUV.x>uCut)discard;float t=fract((vUV.x-uTime*uSpeed)/uDash);float dash=smoothstep(0.0,0.06,t)*(1.0-smoothstep(uDuty,uDuty+0.06,t));
 float e=1.0-abs(vUV.y*2.0-1.0);e=mix(1.0,pow(e,0.7),uEdge);vec3 col=mix(uColor,uColor2,clamp(vUV.x/max(uLen,0.001),0.0,1.0));
 float hd=uHead>0.0?smoothstep(uHead-6.0,uHead,vUV.x)*(1.0-step(uHead,vUV.x)):0.0;
 float a=(uBase+dash*(1.0-uBase)+hd*2.0)*e*uOpacity;float f=smoothstep(uFog.x,uFog.y,vD);if(uBloom>0.5){gl_FragColor=vec4(col*a*uBloomK*(1.0-f),1.0);return;}gl_FragColor=vec4(col*a*(1.0-f),a);}`};
@@ -250,11 +267,13 @@ SH.water={v:HEAD+`attribute vec3 aPos;uniform mat4 uP,uV,uM;uniform float uTime,
 float h(vec2 p){return sin(p.x*0.35+uTime*0.9)*0.5+sin(p.y*0.48-uTime*1.1)*0.35+sin((p.x+p.y)*0.8+uTime*1.7)*0.18;}
 void main(){vec4 w=uM*vec4(aPos,1.0);float e=0.4;float y=h(w.xz)*uAmp;float hx=(h(w.xz+vec2(e,0.0))-h(w.xz-vec2(e,0.0)))*uAmp/(2.0*e);float hz=(h(w.xz+vec2(0.0,e))-h(w.xz-vec2(0.0,e)))*uAmp/(2.0*e);
 w.y+=y;vW=w.xyz;vN=normalize(vec3(-hx,1.0,-hz));vec4 v=uV*w;vD=-v.z;gl_Position=uP*v;}`,
-f:HEAD+FOG+GRADE+FOGS+`uniform vec3 uDeep,uShallow,uSkyC,uLight,uLightC,uCam;uniform float uOpacity,uBloom,uTime,uSpec,uGlit,uMicro,uMicroS,uCells,uCellS;varying vec3 vW;varying vec3 vN;
+f:DERIV+HEAD+FOG+GRADE+FOGS+SCANU+SCANH+`uniform vec3 uDeep,uShallow,uSkyC,uLight,uLightC,uCam;uniform float uOpacity,uBloom,uTime,uSpec,uGlit,uMicro,uMicroS,uCells,uCellS;varying vec3 vW;varying vec3 vN;
 vec2 hh2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}
 /* V1C·14: moving light cells on the water (the bright sea of a miniature world): distance to the second-nearest point minus the nearest */
 float cells(vec2 p,float t){vec2 i=floor(p),f=fract(p);float d1=8.0,d2=8.0;for(int y=-1;y<=1;y++){for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=hh2(i+g);o=0.5+0.42*sin(t*0.55+6.2831*o);float d=length(g+o-f);if(d<d1){d2=d1;d1=d;}else if(d<d2){d2=d;}}}return d2-d1;}
 void main(){vec3 n=normalize(vN);vec3 V=normalize(uCam-vW);
+float sd=1e5;if(uScanP.x>0.5){sd=scanD(vW);if(sd<0.0){float fl=1.0-smoothstep(0.0,uScanP.y*0.6,-sd);float k=max(scanLn(vW.x,20.0),scanLn(vW.z,20.0))*uScanP.z*0.7;k=min(1.0,max(k*(1.0+fl*1.5),fl*0.45));float f0=smoothstep(uFog.x,uFog.y,vD);
+ if(uBloom>0.5){gl_FragColor=vec4(uScanC*k*uScanP.w*0.5*(1.0-f0),1.0);return;}gl_FragColor=vec4(mix(mix(uScanBg,uScanC,k),uFogC,f0*0.8),1.0);return;}}
 /* V1C·13: wind ripples a few metres long on top of the swell, faded with distance so far water never shimmers */
 float mk=uMicro*(1.0-smoothstep(30.0,560.0,vD));if(mk>0.0){vec2 p=vW.xz*uMicroS;vec2 gr=vec2(0.0);
  for(int i=0;i<6;i++){float fi=float(i);float an=fi*2.3999+0.7;vec2 dr=vec2(cos(an),sin(an));float fq=0.55*pow(1.62,fi);float am=0.09/pow(1.7,fi);gr+=dr*cos(dot(dr,p)*fq+uTime*(0.9+fi*0.45))*fq*am;}
@@ -264,7 +283,8 @@ vec3 R=reflect(-V,n);vec3 rs=uMicro>0.0?mix(uSkyC,uSkyC*0.62+uDeep*0.3,smoothste
 if(uCells>0.0){float fade=1.0-smoothstep(260.0,1500.0,vD);if(fade>0.0){float e=cells(vW.xz*uCellS,uTime);float ln=1.0-smoothstep(0.0,0.07,e);float e2=cells(vW.xz*uCellS*2.3+vec2(17.0,3.0),uTime*1.3);float ln2=1.0-smoothstep(0.0,0.05,e2);
  c=mix(c,mix(uShallow,vec3(1.0),0.3),clamp(ln*0.42+ln2*0.16,0.0,1.0)*uCells*fade);}}
 vec3 H=normalize(uLight+V);float sp=pow(max(dot(n,H),0.0),90.0);c+=uLightC*sp*1.4*uSpec;float sparkle=step(0.985,fract(sin(dot(floor(vW.xz*3.0),vec2(12.9898,78.233)))*43758.5453+uTime*0.05));c+=sparkle*sp*0.6;c+=uLightC*(pow(max(dot(n,H),0.0),16.0)*0.34+pow(max(dot(n,H),0.0),4.0)*0.07)*uGlit;
-float f=smoothstep(uFog.x,uFog.y,vD);if(uBloom>0.5){gl_FragColor=vec4(uLightC*sp*0.9*(1.0-f),1.0);return;}gl_FragColor=vec4(grade(fogMix(c,f,V,uLight)),uOpacity);}`};
+if(sd<uScanP.y){float b=1.0-sd/uScanP.y;b*=b;c=mix(c,uScanC*1.1,b*max(max(scanLn(vW.x,20.0),scanLn(vW.z,20.0)),0.25)*0.85);}
+float f=smoothstep(uFog.x,uFog.y,vD);if(uBloom>0.5){vec3 g=uLightC*sp*0.9*(1.0-f);if(sd<uScanP.y){float b=1.0-sd/uScanP.y;g+=uScanC*b*b*uScanP.w*0.5;}gl_FragColor=vec4(g,1.0);return;}gl_FragColor=vec4(grade(fogMix(c,f,V,uLight)),uOpacity);}`};
 SH.sky={v:HEAD+`attribute vec2 aPos;varying vec2 vP;void main(){vP=aPos;gl_Position=vec4(aPos,0.9999,1.0);}`,
 f:HEAD+GRADE+`uniform mat4 uInv;uniform vec3 uCam,uTop,uHor,uBot,uSun,uSunC;uniform float uBloom,uStars,uTime,uCloud;varying vec2 vP;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -286,15 +306,15 @@ if(uCloud>0.0&&y>0.0){float n=fbm(uv);float dens=smoothstep(0.52,0.8,n)*smoothst
   vec3 shade=mix(uTop,hor,0.5)*0.8;vec3 lc=mix(hor,uSunC,0.5)*1.12+uSunC*pow(s,5.0)*0.9;
   c=mix(c,mix(shade,lc,lit),dens*0.88);st*=1.0-dens;}}
 gl_FragColor=vec4(grade(c)+vec3(st)*0.8,1.0);}`};
-SH.tex={v:HEAD+`attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uP,uV,uM;varying vec2 vUV;varying float vD;void main(){vUV=aUV;vec4 v=uV*uM*vec4(aPos,1.0);vD=-v.z;gl_Position=uP*v;}`,
-f:HEAD+FOG+`uniform sampler2D uTex;uniform float uOpacity,uBloom,uBloomK;uniform vec3 uColor;varying vec2 vUV;void main(){vec4 t=texture2D(uTex,vUV);float a=t.a*uOpacity;vec3 c=t.rgb*uColor;float f=smoothstep(uFog.x,uFog.y,vD);
+SH.tex={v:HEAD+`attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uP,uV,uM;varying vec2 vUV;varying float vD;varying vec3 vW;void main(){vUV=aUV;vec4 w=uM*vec4(aPos,1.0);vW=w.xyz;vec4 v=uV*w;vD=-v.z;gl_Position=uP*v;}`,
+f:HEAD+FOG+SCANU+`uniform sampler2D uTex;uniform float uOpacity,uBloom,uBloomK;uniform vec3 uColor;varying vec2 vUV;varying vec3 vW;void main(){if(uScanP.x>0.5&&scanD(vW)<0.0)discard;vec4 t=texture2D(uTex,vUV);float a=t.a*uOpacity;vec3 c=t.rgb*uColor;float f=smoothstep(uFog.x,uFog.y,vD);
 if(uBloom>0.5){gl_FragColor=vec4(c*a*uBloomK*(1.0-f),1.0);return;}gl_FragColor=vec4(c*a*(1.0-f),a);}`};
 SH.blur={v:HEAD+`attribute vec2 aPos;varying vec2 vUV;void main(){vUV=aPos*0.5+0.5;gl_Position=vec4(aPos,0.0,1.0);}`,
 f:HEAD+`uniform sampler2D uTex;uniform vec2 uDir;varying vec2 vUV;void main(){vec3 c=texture2D(uTex,vUV).rgb*0.2270270;
 c+=texture2D(uTex,vUV+uDir*1.3846153).rgb*0.3162162;c+=texture2D(uTex,vUV-uDir*1.3846153).rgb*0.3162162;
 c+=texture2D(uTex,vUV+uDir*3.2307692).rgb*0.0702702;c+=texture2D(uTex,vUV-uDir*3.2307692).rgb*0.0702702;gl_FragColor=vec4(c,1.0);}`};
-SH.depth={v:HEAD+`attribute vec3 aPos;uniform mat4 uLVP,uM;void main(){gl_Position=uLVP*uM*vec4(aPos,1.0);}`,
-f:HEAD+`void main(){vec4 e=fract(gl_FragCoord.z*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);gl_FragColor=e;}`};
+SH.depth={v:HEAD+`attribute vec3 aPos;uniform mat4 uLVP,uM;varying vec3 vW;void main(){vec4 w=uM*vec4(aPos,1.0);vW=w.xyz;gl_Position=uLVP*w;}`,
+f:HEAD+SCANU+`varying vec3 vW;void main(){if(uScanP.x>0.5&&scanD(vW)<0.0)discard;vec4 e=fract(gl_FragCoord.z*vec4(1.0,255.0,65025.0,16581375.0));e-=e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);gl_FragColor=e;}`};
 SH.post={v:HEAD+`attribute vec2 aPos;varying vec2 vUV;void main(){vUV=aPos*0.5+0.5;gl_Position=vec4(aPos,0.0,1.0);}`,
 f:HEAD+`uniform float uVig,uGrain,uTime;uniform vec2 uRes;varying vec2 vUV;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){vec2 q=vUV-0.5;q.x*=uRes.x/max(uRes.y,1.0);float v=1.0-uVig*smoothstep(0.28,1.1,length(q)*1.3);float g=(h(floor(vUV*uRes)+fract(uTime*7.13)*91.7)-0.5)*uGrain;gl_FragColor=vec4(vec3(0.5*v*(1.0+g)),1.0);}`};
@@ -476,6 +496,9 @@ class Engine{
     if(u.uLight)gl.uniform3fv(u.uLight,V3.norm(t.light));if(u.uLightC)gl.uniform3fv(u.uLightC,V3.scale(color(t.lightC),t.lightK));if(u.uSky)gl.uniform3fv(u.uSky,color(t.sky));if(u.uGnd)gl.uniform3fv(u.uGnd,color(t.gnd));
     if(u.uCam)gl.uniform3fv(u.uCam,this.cam.eye);if(u.uRimC)gl.uniform3fv(u.uRimC,color(t.rimC));if(u.uTime)gl.uniform1f(u.uTime,this.time);if(u.uEmisBoost)gl.uniform1f(u.uEmisBoost,t.emisBoost);
     if(u.uFogS)gl.uniform3fv(u.uFogS,color(t.fogSun||t.fog));if(u.uHorC)gl.uniform3fv(u.uHorC,color(t.hor||t.fog));if(u.uPbr)gl.uniform1f(u.uPbr,t.pbr?1:0);if(u.uAo)gl.uniform1f(u.uAo,t.ao||0);
+    if(u.uScan){const S=this.scan,on=!!(S&&S.on),c=on&&S.c?S.c:[0,0,0];gl.uniform4f(u.uScan,c[0],c[1],c[2],on?S.r:0)}   // 1C89: the scan of the opening film
+    if(u.uScanC){const S=this.scan||{},P=this.ping;gl.uniform3fv(u.uScanC,color(S.color||(P&&P.color)||'#1d4fb8'));gl.uniform3fv(u.uScanBg,color(S.bg||t.bg||'#ffffff'));
+      const pc=P&&P.c?P.c:[0,0,0];gl.uniform4f(u.uPing,pc[0],pc[1],pc[2],P?P.r||0:0);gl.uniform2f(u.uPingP,P&&P.k>0?P.k:0,P&&P.w?P.w:8)}
     if(u.uClay){const C=t.clay;const c=C?color(C.tint||'#ffffff'):[1,1,1];gl.uniform4f(u.uClay,c[0],c[1],c[2],C?(C.k||0):0)}   // 1C88: models in one clay
     if(u.uGrade){const G=t.grade;gl.uniform4f(u.uGrade,G?(G.exposure||1):1,G?(G.contrast||1):1,G?(G.sat==null?1:G.sat):1,G?(G.knee?2:1):0);gl.uniform3fv(u.uLift,G&&G.lift?G.lift:[0,0,0]);gl.uniform3fv(u.uGain,G&&G.gain?G.gain:[1,1,1])}
     if(u.uShadow){const on=!!(this.LVP&&t.shadow&&!bloom);gl.uniform1f(u.uShadowOn,on?1:0);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,on?this._sh.tex:this._dummy());gl.uniform1i(u.uShadow,3);gl.activeTexture(gl.TEXTURE0);
@@ -489,6 +512,7 @@ class Engine{
     this.LVP=M4.mul(M4.ortho(-R,R,-R,R,.1,R*4.5),M4.lookAt(eye,c,up));
     gl.bindFramebuffer(gl.FRAMEBUFFER,this._sh.fb);gl.viewport(0,0,size,size);gl.clearColor(1,1,1,1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
     const info=this.prog('depth');gl.useProgram(info.p);this._curProg=null;gl.uniformMatrix4fv(info.u.uLVP,false,this.LVP);
+    {const S=this.scan,on=!!(S&&S.on),c=on&&S.c?S.c:[0,0,0];if(info.u.uScan)gl.uniform4f(info.u.uScan,c[0],c[1],c[2],on?S.r:0);if(info.u.uScanP)gl.uniform4f(info.u.uScanP,on?1:0,0,0,0)}
     for(const o of opq){const m=o.mat;if(m.type!=='std'||m.castShadow===false||o.geo.mode==='lines')continue;const r=this.upload(o.geo);this._attr(info,'aPos',r.b.aPos,3);gl.uniformMatrix4fv(info.u.uM,false,o.world);
       if(r.b.idx){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,r.b.idx);if(r.itype===gl.UNSIGNED_INT&&!this.ext.uint)continue;gl.drawElements(gl.TRIANGLES,r.count,r.itype,0)}else gl.drawArrays(gl.TRIANGLES,0,r.count)}}
   _attr(info,name,buf,size){const gl=this.gl,loc=info.a[name];if(loc===undefined||loc<0)return;if(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0)}else{gl.disableVertexAttribArray(loc);if(size===4)gl.vertexAttrib4f(loc,1,1,1,info===this.progs.std?0:1);else if(size===3)gl.vertexAttrib3f(loc,0,1,0);else gl.vertexAttrib2f(loc,0,0)}}
@@ -502,8 +526,9 @@ class Engine{
     if(u.uEmis)gl.uniform3fv(u.uEmis,m.emissive?color(m.emissive).map(v=>v*(m.emissiveK==null?1:m.emissiveK)):[0,0,0]);if(u.uRim)gl.uniform1f(u.uRim,m.rim==null?this.theme.rim:m.rim);if(u.uSpec)gl.uniform1f(u.uSpec,m.spec==null?(type==='water'?1:this.theme.spec):m.spec);
     if(u.uMetal){const t=this.theme;gl.uniform1f(u.uMetal,m.metal==null?(t.metal||0):m.metal);gl.uniform1f(u.uRough,m.rough==null?(t.rough==null?.55:t.rough):m.rough);gl.uniform1f(u.uDetail,m.detail==null?(t.detail||0):m.detail);gl.uniform1f(u.uPanel,m.panel||t.panel||2)}
     if(u.uCorr)gl.uniform1f(u.uCorr,m.corr||0);if(u.uClayK)gl.uniform1f(u.uClayK,m.noClay?0:1);
+    if(u.uScanP){const S=this.scan,on=!!(S&&S.on)&&!m.noScan;gl.uniform4f(u.uScanP,on?1:0,on?(S.rim||12):0,on?(S.holo==null?1:S.holo):0,on?(S.glow==null?1:S.glow):0)}
     if(u.uHi)gl.uniform1f(u.uHi,o.hi||0);if(u.uBloomK)gl.uniform1f(u.uBloomK,m.bloomK==null?1:m.bloomK);if(u.uAdd)gl.uniform1f(u.uAdd,m.blend==='add'?1:0);
-    if(type==='flow'){gl.uniform3fv(u.uColor2,color(m.color2||m.color));gl.uniform1f(u.uSpeed,m.speed==null?4:m.speed);gl.uniform1f(u.uDash,m.dash||3);gl.uniform1f(u.uDuty,m.duty==null?.35:m.duty);gl.uniform1f(u.uBase,m.base==null?.18:m.base);gl.uniform1f(u.uLen,g.length||1);gl.uniform1f(u.uEdge,m.edge==null?1:m.edge);gl.uniform1f(u.uHead,m.head||0)}
+    if(type==='flow'){gl.uniform3fv(u.uColor2,color(m.color2||m.color));gl.uniform1f(u.uSpeed,m.speed==null?4:m.speed);gl.uniform1f(u.uDash,m.dash||3);gl.uniform1f(u.uDuty,m.duty==null?.35:m.duty);gl.uniform1f(u.uBase,m.base==null?.18:m.base);gl.uniform1f(u.uLen,g.length||1);gl.uniform1f(u.uEdge,m.edge==null?1:m.edge);gl.uniform1f(u.uHead,m.head||0);if(u.uCut)gl.uniform1f(u.uCut,m.cut||0)}
     if(type==='sprite'){gl.uniform1f(u.uScale,m.scale||1);gl.uniform3fv(u.uGrav,m.grav||[0,0,0]);gl.uniform1f(u.uCore,m.core||0);gl.uniform1f(u.uSoft,m.soft||2);if(u.uNoFog)gl.uniform1f(u.uNoFog,m.noFog?1:0)}
     if(type==='ground'){gl.uniform3fv(u.uLineC,color(m.lineC||'#1f6f8b'));gl.uniform3fv(u.uLineC2,color(m.lineC2||m.lineC||'#2fb7d6'));gl.uniform1f(u.uCell,m.cell||2);gl.uniform1f(u.uMajor,m.major||5);gl.uniform1f(u.uFade,m.fade||120);gl.uniform2fv(u.uCenter,m.center||[0,0]);gl.uniform1f(u.uLineK,m.lineK==null?1:m.lineK)}
     if(type==='water'){gl.uniform3fv(u.uDeep,color(m.deep||'#06263a'));gl.uniform3fv(u.uShallow,color(m.shallow||'#0e5a78'));gl.uniform3fv(u.uSkyC,color(m.skyC||'#4aa6c8'));gl.uniform1f(u.uAmp,m.amp==null?.18:m.amp);if(u.uGlit)gl.uniform1f(u.uGlit,m.glitter||0);if(u.uMicro)gl.uniform1f(u.uMicro,this.quality>=1?(m.micro||0):0);if(u.uMicroS)gl.uniform1f(u.uMicroS,m.microS||1);if(u.uCells)gl.uniform1f(u.uCells,m.cells||0);if(u.uCellS)gl.uniform1f(u.uCellS,m.cellS||.06)}

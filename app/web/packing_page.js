@@ -14,6 +14,8 @@
 'use strict';
 let root=null;
 const $=s=>root.querySelector(s);
+/* 1C89: the searches read a comma as the next thing looked for ("tube, 50mm") — the same search as every list */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>Number(v)||0;
 const fmt=(v,d)=>num(v).toLocaleString('en-MY',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -374,8 +376,8 @@ function shipmentsHtml(){
  const mx=Math.max(1,...history.map(h=>m3t(h.totals)||0));
  // V1C·15: type anything — name, customer, model, date, packer, or an item inside (steam drum, valve, tube)
  const shipHay=h=>{const i=h.info||{};return [h.label,h.file,h.model,i.endUser,i.serial,i.date,i.capacity,i.model,...(h.vendors||[]).map(v=>v.vendor),...Object.keys(h.byCategory||{}),h.find].filter(Boolean).join(' | ')};
- const qWords=shipQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
- const shown=qWords.length?history.filter(h=>{const hay=shipHay(h).toLowerCase();return qWords.every(w=>hay.includes(w))}):history;
+ const qWords=shipQ.trim().toLowerCase().split(/[\s,\uff0c;\uff1b\u3001]+/).filter(Boolean);
+ const shown=qWords.length?history.filter(h=>tm(shipHay(h),shipQ)):history;
  const hit=h=>{if(!qWords.length)return '';const t=(h.find||'').split(' | ');const m=t.filter(x=>qWords.some(w=>x.toLowerCase().includes(w))).slice(0,2);
    const inName=qWords.every(w=>[h.label,(h.info||{}).endUser,h.model,(h.info||{}).date].join(' ').toLowerCase().includes(w));return !inName&&m.length?`<span class="pk-hit">contains ${m.map(x=>`<mark>${esc(x.length>30?x.slice(0,29)+"…":x)}</mark>`).join(', ')}</span>`:''};
  const rows=shown.map(h=>{const t=h.totals||{},i=h.info||{};return `<tr class="${pick.has(h.id)?'sel':''}">
@@ -885,7 +887,7 @@ function whyHtml(x,I){
 function diffHtml(B){
  if(!B||!(B.rows||[]).length)return '';
  const q=diffQ.trim().toLowerCase(),counts={};for(const r of B.rows)counts[r.kind]=(counts[r.kind]||0)+1;
- const rows=B.rows.filter(r=>(diffKind==='all'||r.kind===diffKind)&&(!q||(r.item+' '+r.cat).toLowerCase().includes(q)));
+ const rows=B.rows.filter(r=>(diffKind==='all'||r.kind===diffKind)&&tm([r.item,r.cat],q));
  const side=s=>s?`<b>${n2(s.cbm)} m³</b><small>${s.n} pkg · ${t1(s.kg)} t</small><small>${esc((s.dims||[]).slice(0,2).join(' · '))}</small>`:'<span class="pk-muted">—</span>';
  return `<div class="pk-foldtools"><p class="pk-foldp">Biggest differences first. Packed bigger / split are the repack candidates; added scope has no earlier size to compare with.</p>
    <div class="pk-tools"><input class="pk-input" id="pkDiffQ" type="search" placeholder="Search component" value="${esc(diffQ)}"><button type="button" class="pk-btn" data-csv="diff">Export</button></div></div>
@@ -920,7 +922,7 @@ function contentsTxt(p){
  return `<span class="pk-qty"><b>${qn(q0)}</b><u>${esc(u0)}</u></span>${sub?`<small>${sub}</small>`:''}${hand}`}
 /* the item lines of one package as a small table: what, how many, unit — the quantities line up on the right */
 function itemsTable(p,q){
- const it=p.items||[],m=i=>q&&String(i.desc||'').toLowerCase().includes(q);
+ const it=p.items||[],m=i=>q&&tm(String(i.desc||''),q);
  return `<table class="pk-items"><thead><tr><th class="r">#</th><th>Item</th><th class="r">Qty</th><th>Unit</th></tr></thead><tbody>${it.map((i,k)=>`<tr class="${m(i)?'hit':''}"><td class="r pk-muted">${k+1}</td><td>${esc(i.desc||'')}${i.code?` <small>${esc(i.code)}</small>`:''}</td><td class="r"><b>${i.qty!=null&&i.qty!==''?qn(i.qty):'—'}</b></td><td>${esc(uomTxt(i.uom))}</td></tr>`).join('')}</tbody></table>${p.packNote?`<small class="pk-packnote">Packing note: ${esc(p.packNote)}</small>`:''}`}
 /* every item on the list, added up over the packages it sits in — "how many of X are we sending?" */
 function itemsViewHtml(x,q){
@@ -928,7 +930,7 @@ function itemsViewHtml(x,q){
  for(const p of x.packages||[])for(const i of p.items||[]){const d=String(i.desc||'').trim();if(!d)continue;const u=uomTxt(i.uom)||'pcs',k=d.toLowerCase().replace(/\s+/g,' ')+'|'+u;
   const g=G.get(k)||{desc:d,uom:u,qty:0,has:false,pk:[],sup:new Set()};if(num(i.qty)>0){g.qty+=num(i.qty);g.has=true}g.pk.push(p.id);if(p.pickup)g.sup.add(p.pickup);G.set(k,g)}
  let L=[...G.values()];const all=L.length;
- if(q)L=L.filter(g=>[g.desc,g.uom,...g.pk,...g.sup].join(' ').toLowerCase().includes(q));
+ if(q)L=L.filter(g=>tm([g.desc,g.uom,...g.pk,...g.sup],q));
  L.sort(pkgSort.k==='desc'||pkgSort.k==='id'?(a,b)=>a.desc.localeCompare(b.desc)*pkgSort.d:(a,b)=>b.qty-a.qty||a.desc.localeCompare(b.desc));
  const lim=showPkAll?L:L.slice(0,40),pk=a=>{const u=[...new Set(a)];return esc(u.slice(0,4).join(', '))+(u.length>4?` <small>+${u.length-4} more</small>`:'')};
  return `<div class="pk-tablewrap"><table class="pk-table pk-itemsum"><thead><tr><th>Item</th><th class="r">Total qty</th><th>Unit</th><th class="r">Pkgs</th><th>In package</th><th>Packed by</th></tr></thead><tbody>
@@ -958,8 +960,8 @@ function pkgEditor(x,p,at){
 function packagesHtml(x){
  const q=pkgQ.trim().toLowerCase(),k=pkgSort.k,dd=pkgSort.d,byItem=pkgView==='item';
  const val=(p,k)=>k==='dens'?(p.cbm?p.kg/p.cbm:0):k==='qty'?((qtyParts(p)||{units:[['',0]]}).units[0][1]):['id','desc','cat','pickup'].includes(k)?String(p[k]||''):num(p[k]);
- const itemHit=p=>q&&(p.items||[]).some(i=>String(i.desc||'').toLowerCase().includes(q));
- const rows=(x.packages||[]).filter(p=>!q||[p.id,p.desc,p.cat,p.pickup,...(p.items||[]).map(i=>i.desc)].join(' ').toLowerCase().includes(q)).sort((a,b)=>{const A=val(a,k),B=val(b,k);return (A>B?1:A<B?-1:0)*dd});
+ const itemHit=p=>q&&(p.items||[]).some(i=>tm(String(i.desc||''),q));
+ const rows=(x.packages||[]).filter(p=>tm([p.id,p.desc,p.cat,p.pickup,...(p.items||[]).map(i=>i.desc)],q)).sort((a,b)=>{const A=val(a,k),B=val(b,k);return (A>B?1:A<B?-1:0)*dd});
  const th=(key,label,r,c)=>`<th class="${r?'r':''}${c?' '+c:''}"><button type="button" data-sort="${key}">${label}${pkgSort.k===key?(dd<0?' ↓':' ↑'):''}</button></th>`;
  const sum=rows.reduce((s,p)=>({n:s.n+num(p.n||1),kg:s.kg+num(p.kg),cbm:s.cbm+num(p.cbm)}),{n:0,kg:0,cbm:0});
  const multi=x.sheets&&x.sheets.length>1;
@@ -976,7 +978,7 @@ function packagesHtml(x){
   ${rows.length?(showPkAll?rows:rows.slice(0,25)).map(p=>{const dn=p.cbm?p.kg/p.cbm:null,o=openPkg===p.id,h=!o&&itemHit(p);const at=ix.get(p),ed=editPkg===at,ni=(p.items||[]).length;return `<tr class="pk-prow ${o?'open':''}${ed?' editing':''}" data-pkg="${esc(p.id)}"><td class="pk-nowrap"><b>${esc(p.id)}</b>${multi?`<small>${esc(p.sheet||'')}</small>`:''}${p.edited?'<small class="pk-edited">corrected by hand</small>':''}</td><td class="pk-desc">${esc(p.desc)}${ni>1?`<small class="pk-inn">${ni} items inside ${o?'▴':'▾'}</small>`:''}</td><td class="r pk-qc">${contentsTxt(p)}</td><td class="r">${n0(p.n||1)}</td><td class="pk-nowrap">${p.pickup?`<span class="pk-dot" style="--c:${vcol(p.pickup)}"></span>${esc(p.pickup)}`:'—'}${p.doNo?`<small>DO ${esc(p.doNo)}</small>`:''}</td>
    <td class="r pk-nowrap">${p.L?`${p.L} × ${p.W} × ${p.H}`:'—'}</td><td class="r">${n0(p.kg)}</td><td class="r"><b>${n2(p.cbm)}</b></td><td class="r ${dn!=null&&dn<AIR&&p.cbm>=1?'pk-air':''}">${dn!=null?n0(dn):'—'}</td><td class="pk-edc"><button type="button" class="pk-ic" data-pkgedit="${at}" title="Correct ${esc(p.id)}: number, size, weight, what is inside" aria-label="Correct package ${esc(p.id)}">✎</button></td></tr>
    ${ed?`<tr class="pk-pkgedit"><td colspan="10">${pkgEditor(x,p,at)}</td></tr>`:''}
-   ${(o||h)&&!ed&&ni?`<tr class="pk-inside"><td></td><td colspan="9">${h?`<small class="pk-hitnote">Items matching “${esc(pkgQ.trim())}” in ${esc(p.id)}</small>`:''}${itemsTable(h?{...p,items:p.items.filter(i=>String(i.desc||'').toLowerCase().includes(q)),packNote:''}:p,q)}</td></tr>`:''}`}).join('')
+   ${(o||h)&&!ed&&ni?`<tr class="pk-inside"><td></td><td colspan="9">${h?`<small class="pk-hitnote">Items matching “${esc(pkgQ.trim())}” in ${esc(p.id)}</small>`:''}${itemsTable(h?{...p,items:p.items.filter(i=>tm(String(i.desc||''),q)),packNote:''}:p,q)}</td></tr>`:''}`}).join('')
    :'<tr><td colspan="10" class="pk-muted">Nothing matches.</td></tr>'}</tbody>
   <tfoot><tr><td colspan="3">${rows.length} line${rows.length===1?'':'s'}</td><td class="r">${n0(sum.n)}</td><td></td><td></td><td class="r">${n0(sum.kg)}</td><td class="r">${n2(sum.cbm)}</td><td class="r">${sum.cbm?n0(sum.kg/sum.cbm):''}</td><td></td></tr></tfoot></table></div>${rows.length>25?`<div class="pk-more"><button type="button" class="pk-btn pk-sm" data-showall="pk">${showPkAll?'Show the first 25 only':`Show all ${rows.length} lines`}</button></div>`:''}`}
 
@@ -1019,7 +1021,7 @@ function laterHtml(){
   return `<div class="pk-mrow pk-goalrow"><span class="lab">${lab}<small>${g?`limit ${d?n1(g):n0(g)} ${unit}`:'no limit set'}</small></span>
    <div class="pk-mbar"><i style="width:${(base/mx*100).toFixed(2)}%"></i><i class="a" style="width:${(now/mx*100).toFixed(2)}%"></i>${g?`<span class="tl" style="left:${(g/mx*100).toFixed(2)}%"></span>`:''}</div>
    <span class="v ${ok===false?'up':ok?'down':''}">${d?n1(now):n0(now)} ${unit}<small>${ok===null?'':ok?'✓ within the limit':'over by '+(d?n1(now-g):n0(now-g))}</small></span></div>`};
- const q=planQ.trim().toLowerCase(),rows=C.filter(c=>!q||(c.item+' '+c.cat).toLowerCase().includes(q));
+ const q=planQ.trim().toLowerCase(),rows=C.filter(c=>tm([c.item,c.cat],q));
  const cats=[...new Set(C.map(c=>c.cat))].map(cat=>{const items=C.filter(c=>c.cat===cat),all=items.every(c=>deferred.has(c.key)),some=items.some(c=>deferred.has(c.key));return {cat,all,some,cbm:items.reduce((s,c)=>s+c.cbm,0)}}).sort((a,b)=>b.cbm-a.cbm);
  if(!C.length)return '';
  return `<section class="pk-card pk-later">
@@ -1065,7 +1067,7 @@ function compareTabHtml(){
    </tbody></table></div>`;
  // the same item at different sizes
  const q=dimQ.trim().toLowerCase();
- const rows=(D.dims||[]).filter(d=>(dimAll||!d.sameSize)&&(!q||(d.item+' '+d.cat).toLowerCase().includes(q)));
+ const rows=(D.dims||[]).filter(d=>(dimAll||!d.sameSize)&&tm([d.item,d.cat],q));
  const dimRows=rows.slice(0,dimAll?200:40).map(d=>`<tr><td><b>${esc(d.item)}</b><small>${esc(d.cat)}${d.similarWeight?'':' · weights differ'}</small></td>${L.map(l=>{const v=d.lists[l];if(!v)return '<td class="r pk-muted">—</td>';const best=d.best===l;return `<td class="r ${best?'pk-bestcell':''}"><b>${esc(dims(v.typical))}</b><small>${n2(v.typical.cbmEach)} m³ · ${t1(v.typical.kgEach)} t${v.n>1?` · ${v.n} pkg`:''}</small></td>`}).join('')}<td class="r"><b>${n1(d.spreadEach)}</b><small>m³ per pkg</small></td></tr>`).join('');
  const SEC=D.sections||[];
  const secTable=SEC.length?`<section class="pk-card"><div class="pk-head"><div><h2>Where the volume sits on each shipment</h2><p>Every list sorted into the same categories. The biggest and the smallest of a category are marked; a dash means it is not on that shipment.</p></div>
@@ -1094,7 +1096,7 @@ function methodsHtml(){
  if(!mth||mth.loading)return '<section class="pk-card"><p class="pk-status busy">Reading how each component was packed…</p></section>';
  if(mth.error)return `<section class="pk-card"><p class="pk-status bad">${esc(mth.error)}</p></section>`;
  const L=mth.lists||[],q=mthQ.trim().toLowerCase();
- const rows=mth.rows.filter(c=>(!q||(c.item+' '+c.sec).toLowerCase().includes(q))&&(!mthOnly||c.standard));
+ const rows=mth.rows.filter(c=>tm([c.item,c.sec],q)&&(!mthOnly||c.standard));
  const pins=mth.rows.filter(c=>c.standard).length;
  let last=null;
  const body=rows.map(c=>{const by={};for(const e of c.lists)by[e.list]=e;const o=mthOpen.has(c.key),std=c.standard||'';
@@ -1118,7 +1120,7 @@ function standardsHtml(){
  if(stdView==='methods')return nav+methodsHtml();
  if(!stds||stds.loading)return nav+'<section class="pk-card"><p class="pk-status busy">Loading the saved shipments…</p></section>';
  if(stds.error)return `${nav}<section class="pk-card"><p class="pk-status bad">${esc(stds.error)}</p></section>`;
- const q=stdQ.trim().toLowerCase(),rows=stds.rows.filter(s=>!q||(s.item+' '+s.cat).toLowerCase().includes(q));
+ const q=stdQ.trim().toLowerCase(),rows=stds.rows.filter(s=>tm([s.item,s.cat],q));
  const mx=Math.max(1,...rows.map(s=>s.range[1]));
  const S=stds.suppliers||[],smx=Math.max(1,...S.map(s=>s.maxCbm));
  return nav+(stdView==='suppliers'?`<section class="pk-card">

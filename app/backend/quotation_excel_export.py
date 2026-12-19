@@ -186,12 +186,16 @@ def make_excel(doc):
             tot=lambda n:sum((svc_amount(y) if svc_amount(y) is not None else float('inf')) for y in same if sk(y)==n)
             return sk(x)==min(sups,key=tot)
         svc_r=row;tot_r=row+1
-        for r,label in ((svc_r,'FUMIGATION & INSURANCE (MYR) · OTHER SUPPLIERS'),(tot_r,'GRAND TOTAL INCL. FUMIGATION & INSURANCE (MYR)')):
+        # 1C89: a haulier's lorry beside the comparison ("Lorry transport") is said so — fumigation & insurance as before
+        kinds={str(x.get('kind') or 'Other service') for x in services}
+        lorry=('Lorry transport' in kinds);fi=any(k!='Lorry transport' for k in kinds)
+        what='LORRY TRANSPORT, FUMIGATION & INSURANCE' if lorry and fi else 'LORRY TRANSPORT' if lorry else 'FUMIGATION & INSURANCE'
+        for r,label in ((svc_r,what+' (MYR) · OTHER SUPPLIERS'),(tot_r,'GRAND TOTAL INCL. '+what+' (MYR)')):
             ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
             heading(ws.cell(r,1,label),bg=NAVY if r==tot_r else 'FFF4DE',color=WHITE if r==tot_r else INK)
         list_r=tot_r+2;svc_from=list_r
         ws.merge_cells(start_row=list_r,start_column=1,end_row=list_r,end_column=5)
-        heading(ws.cell(list_r,1,'FUMIGATION & INSURANCE — OTHER SUPPLIERS, NOT IN THE COMPARISON'),bg='FFF4DE',color=INK)
+        heading(ws.cell(list_r,1,what+' — OTHER SUPPLIERS, NOT IN THE COMPARISON'),bg='FFF4DE',color=INK)
         ws.merge_cells(start_row=list_r,start_column=6,end_row=list_r,end_column=7)
         for col,label in ((6,'SUPPLIER'),(8,'RATE'),(9,'QTY / UOM'),(10,'TOTAL (MYR)')):heading(ws.cell(list_r,col,label),bg='FFF4DE',color=INK)
         ws.row_dimensions[list_r].height=27

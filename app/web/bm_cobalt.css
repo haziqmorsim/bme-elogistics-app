@@ -517,3 +517,17 @@ html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmIntro.day .bmi-hint .mouse{border-color:var(--c-ink3)!important}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmIntro.day .bmi-feat{background:var(--c-plate2)!important;background-image:none!important;border-color:var(--c-line)!important}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmIntro.day .bmi-feat .ic{background:var(--c-cobaltFill)!important;background-image:none!important}
+
+/* ── 85 · 1C89 the blueprint of the opening film in the page headers ─────────────────────────────────────────────────
+   A fine grid in BoilerMech blue in the upper right corner of each page's header card, fading out before the words —
+   the paper the journey is drawn on in the film. Only the background: nothing moves, nothing follows the mouse. The
+   top layer is the card's own colour, clear in the corner and solid toward the words. */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.lq-top,.wo-hero,#pkHero.pk-top2,.dl-top,.iw-intro,.qr-hero2,.page-head.bm-mhead,.vx-top.bm-mhead){
+  background-color:var(--c-plate)!important;
+  background-image:radial-gradient(130% 150% at 100% 0%,color-mix(in srgb,var(--c-plate) 0%,transparent) 0%,color-mix(in srgb,var(--c-plate) 55%,transparent) 30%,var(--c-plate) 58%),
+    linear-gradient(var(--c-twin) 1px,transparent 1px),linear-gradient(90deg,var(--c-twin) 1px,transparent 1px)!important;
+  background-size:100% 100%,24px 24px,24px 24px!important;background-position:0 0,-1px -1px,-1px -1px!important;background-repeat:no-repeat,repeat,repeat!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e){--c-twin:rgba(29,79,184,.085)}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e){--c-twin:rgba(122,162,255,.1)}
+/* the packing header kept an orange edge from an older look: one accent in the Cobalt system */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #packingView .pk-app>.pk-top2{border-color:var(--c-line)!important}

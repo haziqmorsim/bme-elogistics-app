@@ -10,6 +10,9 @@
    storage bucket (R2) with a small preview (backend/packing_photos.py). Same access as the Packing List: reading needs
    Quotation view, changing needs Quotation edit. */
 (function(){'use strict';
+
+/* 1C89: a comma is the next thing looked for — the same search as every list (bm_smart_search.js) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 const API='/api/quotation-packing-photos';
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>Number(v)||0;
@@ -112,7 +115,7 @@ function body(){
  const nChg=all.filter(x=>has(x,['new','chg'])).length,nCmb=all.filter(x=>has(x,['cmb','host'])).length;
  if((S.show==='chg'&&!nChg)||(S.show==='cmb'&&!nCmb)||(!saved&&(S.show==='with'||S.show==='without')))S.show='all';
  const pass=x=>S.show==='all'||(S.show==='chg'?has(x,['new','chg']):S.show==='cmb'?has(x,['cmb','host']):(S.show==='with')===(photosOf('pkg:'+x.key).length>0));
- const want=all.filter(x=>(!q||x.key.toLowerCase().includes(q)||String(x.p.desc||'').toLowerCase().includes(q)||String(x.p.pickup||'').toLowerCase().includes(q)||(x.p.items||[]).some(i=>String(i.desc||'').toLowerCase().includes(q)))&&pass(x));
+ const want=all.filter(x=>tm([x.key,String(x.p.desc||''),String(x.p.pickup||''),...(x.p.items||[]).map(i=>String(i.desc||''))],q)&&pass(x));
  const total=S.set.photos.length,withP=all.filter(x=>photosOf('pkg:'+x.key).length).length;
  const lost=[...new Set(S.set.photos.map(p=>p.target).filter(t=>t.startsWith('pkg:')&&!all.some(x=>'pkg:'+x.key===t)))];
  const progress=S.queue?`<div class="pkp-progress" role="status"><span>Sending photos — ${S.sent} of ${S.queue}</span><i style="width:${Math.round(S.sent/S.queue*100)}%"></i></div>`:'';

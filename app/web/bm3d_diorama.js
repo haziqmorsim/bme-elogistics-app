@@ -388,7 +388,9 @@ function diorama(eng,o){o=o||{};const P=THEMES[o.theme]||THEMES.day;const R=rng(
     yardTrucks.forEach((y,i)=>{const u=(t*.02+y.ph)%1;place(y.m,lerp(495,690,u),0,[30,-60,-115][i],0)});
     {const q=pathAt(SITE,pathLen(SITE),1-(t*.018)%1);place(ffb,q.x,0,q.z-2.2,q.yaw+Math.PI)}
     // shadows follow the shot: tighter close up, wider from high up
-    if(eng.theme.shadow){const e=eng.cam.eye,tg=eng.cam.target;eng.theme.shadow.radius=Math.max(130,Math.min(600,Math.hypot(e[0]-tg[0],e[1]-tg[1],e[2]-tg[2])*.62))}}
+    if(eng.theme.shadow){const e=eng.cam.eye,tg=eng.cam.target;eng.theme.shadow.radius=Math.max(130,Math.min(600,Math.hypot(e[0]-tg[0],e[1]-tg[1],e[2]-tg[2])*.62))}
+    // 1C89: the route drawn as far as the drum has come (all of it at the end)
+    {const b=boiler.position,d=routeAt(b[0],b[2]);route.mat.cut=Math.max(.01,d);route.mat.head=d;route.visible=d>2&&scanK>=1}}
 
   /* place pins, as on a company's map site: a white pill with a blue dot over each place, and one over the boiler ──── */
   let inOverview=true;
@@ -399,6 +401,33 @@ function diorama(eng,o){o=o||{};const P=THEMES[o.theme]||THEMES.day;const R=rng(
   pin('BoilerMech · Subang',[-58,24,-20],at_(0));pin('Port Klang',[590,52,24],at_(2));pin('Port of discharge',[1205,16,-70],at_(4));pin('Palm-oil mill',[1640,22,-82],at_(5));
   pin('Steam drum',()=>{const b=boiler.position;return[b[0],b[1]+4.2,b[2]]},()=>!inOverview,'hero');
 
+  /* 1C89 · the digital twin ──────────────────────────────────────────────────────────────────────────────────
+     The world is drawn first as its blueprint (eng.scan: contour slices, a plan grid, outlines in BoilerMech blue on the
+     paper of the theme); a scan that starts at the factory builds it, the edge a band of light. Each chapter sends a ring
+     of light over its place (eng.ping). The route of the steam drum is drawn as far as it has come; out at sea the four
+     parts of the workspace are pointed out around the ship. scanTo(k): 0 = all blueprint, 1 = all built (no scan). */
+  const DUSK=P===THEMES.dusk,SCAN=DUSK?{color:'#7ea6ff',bg:'#0a1430',holo:1,glow:1.5}:{color:'#1f55c8',bg:'#f1f5fb',holo:.92,glow:.3};
+  const SC0=[-30,0,-10],SCMAX=2350;let scanK=1;
+  function scanTo(k){k=c01(k);scanK=k;if(k>=1){eng.scan=null;return}const r=SCMAX*Math.pow(k,1.6);
+    eng.scan={on:true,c:SC0,r,rim:18+r*.06,color:SCAN.color,bg:SCAN.bg,holo:SCAN.holo,glow:SCAN.glow}}
+  function pingAt(c,u){if(!c||!(u>=0)||u>=1){eng.ping=null;return}eng.ping={c,r:4+150*Math.pow(u,.8),k:Math.pow(1-u,.85),w:6+u*12,color:SCAN.color}}
+  const RP=[];
+  const via=(pts,y)=>{for(const p of pts){const L=RP[RP.length-1];if(!L||Math.hypot(L[0]-p[0],L[2]-p[1])>.4)RP.push([p[0],y,p[1]])}};
+  const toward=(x,z,y,n)=>{const L=RP[RP.length-1];for(let i=1;i<=n;i++){const k=i/n;RP.push([lerp(L[0],x,k),lerp(L[1],y,k),lerp(L[2],z,k)])}};
+  via(road,.34);via(yardRoad,.34);toward(590,SHIPZ,-.5,8);toward(1290,SHIPZ,-.5,70);toward(siteRoad[0][0],siteRoad[0][1],.34,8);via(siteRoad,.34);toward(FOUND.x,FOUND.z,.34,6);
+  const RPL=BM3D.pathLengths(RP);
+  function routeAt(x,z){let best=1e18,bd=0;for(let i=0;i<RP.length-1;i++){const a=RP[i],b=RP[i+1],vx=b[0]-a[0],vz=b[2]-a[2],l2=vx*vx+vz*vz||1;const t=c01(((x-a[0])*vx+(z-a[2])*vz)/l2);
+    const dx=a[0]+vx*t-x,dz=a[2]+vz*t-z,d=dx*dx+dz*dz;if(d<best){best=d;bd=RPL[i]+t*(RPL[i+1]-RPL[i])}}return bd}
+  const route=add(eng.mesh(G.ribbon(RP,DUSK?2.2:2.5),{type:'flow',color:SCAN.color,color2:DUSK?'#b8cdff':'#3b74e8',blend:DUSK?'add':'premul',depthWrite:false,speed:9,dash:10,duty:.56,base:DUSK?.4:.62,bloomK:DUSK?.9:0,edge:.55}));
+  route.order=6;route.visible=false;
+  // around the ship at sea: what the workspace does for this shipment — a dot on the ship, a line, a short label
+  const call=(title,sub,pos,dir)=>{if(!eng.labelLayer||typeof document==='undefined'||!document.createElement)return;const el=document.createElement('div');el.className='bm3d-call '+dir;
+    el.innerHTML='<div><i class="d"></i><i class="l"></i><p><b></b><span></span></p></div>';el.querySelector('b').textContent=title;el.querySelector('span').textContent=sub;
+    eng.label(el,pos,{when:()=>!inOverview&&shot===3&&K>CH(3)[0]+.1/N&&K<CH(3)[1]-.05/N})};
+  const onShip=(dx,dy,dz)=>()=>[shipX(K)+dx,dy,SHIPZ+dz];
+  call('Quote records','every rate, valid when used',onShip(68,9,-3),'dr');call('Invoice checks','each fee against its quote',onShip(14,10,12),'dr');
+  call('Packing lists','loaded within every axle',onShip(-4,16,-8),'ul');call('Work orders','one for each supplier',onShip(-58,30,6),'dl');
+
   /* the camera: one direction for the whole film (a map seen from above), it glides from place to place ─────── */
   const DIR=(()=>{const v=[-.52,.86,.84],l=Math.hypot(v[0],v[1],v[2]);return v.map(x=>x/l)})();
   const at=(tg,dist,az)=>{az=az||0;const c=Math.cos(az),sn=Math.sin(az);const d=[DIR[0]*c-DIR[2]*sn,DIR[1],DIR[0]*sn+DIR[2]*c];return{eye:[tg[0]+d[0]*dist,tg[1]+d[1]*dist,tg[2]+d[2]*dist],target:tg.slice()}};
@@ -408,12 +437,13 @@ function diorama(eng,o){o=o||{};const P=THEMES[o.theme]||THEMES.day;const R=rng(
     if(i===0)return at([-42+p*14,0,-24],236,-.04);
     if(i===1){const tg=[lerp(270,s.tA[0],.82),0,lerp(-6,s.tA[2],.82)];return at(tg,240,.03)}
     if(i===2)return at([590+p*6,6,10],300,-.05);
-    if(i===3)return at([s.ship[0]+6,0,s.ship[2]-34],310,.05);
+    if(i===3)return at([s.ship[0]-26,0,s.ship[2]+4],300,.05);   // 1C89: the ship a little right of the middle — room for the callouts
     if(i===4)return at([1275+p*6,4,10],250,-.04);
     return at([1572+p*8,0,-24],215,.06)}
   // 1C50: the opening shot looks over the hills to Port Klang and the sea (the title sits over the quiet hills, bottom left)
   function overview(t){K=K>.9?1:0;inOverview=true;return at([420+Math.sin(t*.05)*30,0,-30],760,Math.sin(t*.04)*.06)}
-  return{grp,chapters,cuts:[],update,camera,overview,loop:60,shot:()=>shot,day:true,dusk:P===THEMES.dusk,glide:true,_story:story}}
+  return{grp,chapters,cuts:[],update,camera,overview,loop:60,shot:()=>shot,day:true,dusk:P===THEMES.dusk,glide:true,_story:story,
+    scanTo,pingAt,hero:()=>boiler.position.slice(),scanK:()=>scanK,route:()=>({cut:route.mat.cut,len:RPL[RPL.length-1],visible:route.visible})}}
 
 BM3D.cine=Object.assign(BM3D.cine||{},{diorama,DIORAMA:THEMES});
 })();

@@ -50,13 +50,18 @@ function placeMatch(field,typed){const f=normPlace(field).split(' ').filter(Bool
   return w.every(x=>f.some(y=>y.startsWith(x)||(x.length>=4&&y.length>=4&&(x.startsWith(y)))))}
 
 /* words: lower case without separators, so "PB 0942", "pb-0942" and "PB0942" are the same */
-const squash=s=>String(s||'').toLowerCase().replace(/[\s_\-./]+/g,'');
+const squash=s=>String(s||'').toLowerCase().replace(/[\s_\-./,]+/g,'');   // 1C89: and the thousands comma (1,350 = 1350)
 /* 1C71 · sizes written the way people write them: 20' = 20ft = 20 foot = 20-footer, 10 ton = 10 T = 10T, 40 HQ = 40HC */
 function normSizes(s){const up=u=>/[A-Z]/.test(u)&&u===u.toUpperCase();   // the case as typed stays (10T, 40HC on the chip)
   return String(s||'')
+  // 1C89: a container with its foot mark — 40'HC, 40 ft HC, 40-foot high cube — is 40HC (not "40ft" and "HC" apart)
+  .replace(/(\d{2})\s*(?:'|’|′|-?\s*f(?:ee)?t\.?|-?\s*foot(?:er)?)\s*-?\s*(hc|hq|high\s*cube|gp|dv|rf|ot|fr)\b/gi,(m,n,k)=>n+(/^(hq|high)/i.test(k)?(up(k)?'HC':'hc'):k))
   .replace(/(\d+(?:\.\d+)?)\s*('|’|′|-?\s*f(?:ee)?t\b\.?|-?\s*foot(?:er)?s?\b)/gi,(m,n,u)=>n+(up(u)?'FT':'ft'))
-  .replace(/(\d+(?:\.\d+)?)\s*(-?\s*tonnes?|-?\s*tons?|t)\b/gi,(m,n)=>n+'T')   // tonnes written as people write lorries: 10T
+  .replace(/(\d+(?:\.\d+)?)\s*(-?\s*tonn?ers?|-?\s*tonnes?|-?\s*tons?|t)\b/gi,(m,n)=>n+'T')   // tonnes written as people write lorries: 10T (1C89: 10 tonner too)
   .replace(/(\d{2})\s*(hc|hq|gp|dv|rf|ot|fr)\b/gi,(m,n,k)=>n+(/^hq$/i.test(k)?(up(k)?'HC':'hc'):k))}
+/* 1C89 · a size typed (10T, 40ft, 40HC) is found as that size only: "10T" is not in "110T" nor in "10TEU" */
+const SIZE_RX=/^\d+(?:\.\d+)?(?:t|ft|hc|gp|dv|rf|ot|fr)$/i;
+const escRx=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 /* the words around what is looked for (English, Malay) — never a thing to find */
 const WORD_STOP=new Set(('from to in on at the a an of for and or but with by into onto over about within during between than then so as also too '+
   'is are was were be been being am do does did done have has had having will would shall should can could might must '+
@@ -99,8 +104,12 @@ function wordForms(w){const lw=w.toLowerCase(),out=[lw];const g=SAME.find(x=>x.i
   if(lw.length>4&&/[^aeiou]y$/.test(lw))out.push(lw.slice(0,-1)+'ies');
   if(lw.length>3&&/ies$/.test(lw))out.push(lw.slice(0,-3)+'y');else if(lw.length>3&&/(?:ches|shes|sses|xes)$/.test(lw))out.push(lw.slice(0,-2));else if(lw.length>3&&/[^s]s$/.test(lw))out.push(lw.slice(0,-1));
   return out}
-function hayOf(rec){const hay=(rec.text||[]).map(v=>normSizes(String(v??'')).toLowerCase());return {hay,flat:hay.map(squash)}}
-function hasWord(H,w){for(const f of wordForms(w)){const sw=squash(f);if(H.hay.some(h=>h.includes(f))||(sw&&H.flat.some(h=>h.includes(sw))))return true}return false}
+/* 1C89: the record's places are part of what is searched ("example site, isle port" finds the record from Example Site to Example Isle Port) */
+/* 1C89: a record's text may be one string or a list of strings */
+function hayOf(rec){const hay=[...[].concat(rec.text==null?[]:rec.text),rec.origin,rec.destination].filter(v=>v!=null&&v!=='').map(v=>normSizes(String(v)).toLowerCase());return {hay,flat:hay.map(squash)}}
+function hasWord(H,w){
+  if(SIZE_RX.test(w)){const rx=new RegExp('(?:^|[^0-9.a-z]|x)'+escRx(w.toLowerCase())+'(?![a-z0-9])');return H.hay.some(h=>rx.test(h))}   // "2x40HC" too
+  for(const f of wordForms(w)){const sw=squash(f);if(H.hay.some(h=>h.includes(f))||(sw&&H.flat.some(h=>h.includes(sw))))return true}return false}
 const STATUS=[
   [/\b(?:not\s+(?:yet\s+)?reviewed|to\s+review|unreviewed)\b/i,['~toreview'],'Not reviewed yet'],
   [/\b(?:waiting\s+for\s+(?:the\s+)?invoices?|no\s+invoice\s+yet|waitingforinvoice)\b/i,['Manager Approved'],'Waiting for invoice'],
@@ -175,7 +184,34 @@ function routeOf(s){
   m=/^(.*?)\b(?:from|dari)\s+(.+)$/i.exec(arrow);if(m&&m[2].trim())return {before:m[1],from:m[2],to:'',after:''};
   return null}
 
+/* 1C89 · a comma is the next thing looked for: "sample trucking, from example site to isle port, 10t" is three things a
+   record must all have — the supplier, the route Example Site → Isle Port, a 10T lorry. Each part is read on its own (a route, dates, a status, a size,
+   words), so a route never takes the words after it. A thousands separator (1,350) is not a break; the full-width comma and semicolon and the ideographic comma count as commas. */
+function segments(text){const t=String(text||'').replace(/(\d),(?=\d{3}(?!\d))/g,'$1\u0001');
+  return t.split(/[,\uff0c;\uff1b\u3001]+/).map(s=>s.replace(/\u0001/g,',').trim()).filter(s=>/[a-z0-9\u00c0-\uffff]/i.test(s))}
 function parse(text,opt){
+  opt=opt||{};const segs=segments(text);
+  if(segs.length<2)return parseOne(text,opt);
+  const parts=segs.map(s=>parseOne(s,opt));
+  const out={raw:String(text||''),route:null,routes:[],period:null,periods:[],status:null,kinds:[...new Set(parts.flatMap(p=>p.kinds||[]))],terms:[],parts:[],ignored:[],segs:parts.length};
+  Object.defineProperty(out,'opt',{value:opt,enumerable:false});
+  // the route: "from example site" and "to isle port" in two parts are one route; two whole routes are either one ("example site to isle port,
+  // example site to example port" — a record can only be on one of them)
+  const full=[],from=[],to=[];for(const p of parts){const r=p.route;if(!r)continue;if(r.from&&r.to)full.push(r);else if(r.from)from.push(r.from);else if(r.to)to.push(r.to)}
+  const halves=[];if(from.length<=1&&to.length<=1&&(from.length||to.length))halves.push({from:from[0]||'',to:to[0]||''});else{for(const f of from)halves.push({from:f,to:''});for(const t of to)halves.push({from:'',to:t})}
+  out.routes=[...full,...halves];out.route=out.routes[0]||null;
+  out.periods=parts.map(p=>p.period).filter(Boolean);out.period=out.periods[0]||null;
+  const st=parts.filter(p=>p.status&&p.status.length);if(st.length)out.status=[...new Set(st.flatMap(p=>p.status))];
+  out.terms=parts.flatMap(p=>p.terms||[]);out.groups=parts.map(p=>(p.terms||[]).slice()).filter(g=>g.length);
+  // what was understood: one chip a part, in the order typed (the two halves of a route are one chip)
+  const tc=x=>String(x||'').replace(/\b([a-z])([a-z]*)/g,(m0,c,rest)=>c.toUpperCase()+rest);
+  let routeShown=false;
+  for(const p of parts)for(const x of p.parts){
+    if(x.kind==='route'&&halves.length===1&&!(p.route&&p.route.from&&p.route.to)){if(routeShown)continue;routeShown=true;const h=halves[0];
+      out.parts.push({kind:'route',label:h.from&&h.to?`${tc(h.from)} → ${tc(h.to)}`:h.from?`From ${tc(h.from)}`:`To ${tc(h.to)}`,text:x.text,texts:parts.filter(q=>q.route&&!(q.route.from&&q.route.to)).map(q=>(q.parts.find(y=>y.kind==='route')||{}).text).filter(Boolean)});continue}
+    out.parts.push(x)}
+  return out}
+function parseOne(text,opt){
   opt=opt||{};const today=opt.today||new Date().toISOString().slice(0,10);
   const pre=prep(text,opt);
   let rest=' '+pre.text+' ';
@@ -214,8 +250,9 @@ function parse(text,opt){
       out.parts.push({kind:'route',label:f&&t?`${tc(f)} → ${tc(t)}`:f?`From ${tc(f)}`:`To ${tc(t)}`,text:[f?(r.bare?f:'from '+f):'',t?'to '+t:''].filter(Boolean).join(' ')});   // what the × on the chip takes out (the words around stay)
       rest=[r.before,lead,tail,r.after].join(' ')}}}
   // 4 · the words left
-  out.terms=rest.split(/[\s,;]+/).map(x=>x.trim().replace(/^[.,:;(]+|[.,:;)]+$/g,'')).filter(x=>x&&/[a-z0-9\u00c0-\uffff]/i.test(x)&&!WORD_STOP.has(x.toLowerCase()));   // 1C70: no lone ")" or "-"
+  out.terms=rest.replace(/(\d),(?=\d{3}(?!\d))/g,'$1').split(/[\s,;]+/).map(x=>x.trim().replace(/^[.,:;(]+|[.,:;)]+$/g,'')).filter(x=>x&&/[a-z0-9\u00c0-\uffff]/i.test(x)&&!WORD_STOP.has(x.toLowerCase()));   // 1C70: no lone ")" or "-"
   if(out.terms.length)out.parts.push({kind:'words',label:out.terms.join(' '),text:out.terms.join(' ')});
+  out.groups=out.terms.length?[out.terms.slice()]:[];   // 1C89: the words of each comma part (one part here)
   return out}
 /* 1C71 · the words no record has are left out (and said so): "kindly", a typo, a word of the sentence the list did not
    expect. null when every word is found somewhere (then nothing is left out). */
@@ -230,24 +267,43 @@ function relax(P,recs){if(!P)return null;const H=(recs||[]).map(hayOf);
   if(!known.length&&!P.route&&!P.period&&!(P.status&&P.status.length))return null;
   const ignored=P.terms.filter(w=>!known.includes(w));
   const parts=P.parts.filter(x=>x.kind!=='words');if(known.length)parts.push({kind:'words',label:known.join(' '),text:known.join(' ')});
-  return {...P,terms:known,parts,ignored:[...(P.ignored||[]),...ignored]}}
+  return {...P,terms:known,groups:(P.groups||[known]).map(g=>g.filter(w=>known.includes(w))).filter(g=>g.length),parts,ignored:[...(P.ignored||[]),...ignored]}}
 
 /* one record against the parsed query */
+/* 1C89: a record for any route (a haulier's rate for anywhere) is on every route */
+function onRoute(rec,r,opt){if(rec.anyRoute&&!String(rec.origin||'').trim()&&!String(rec.destination||'').trim())return true;
+  const fw=(!r.from||placeMatch(rec.origin,r.from))&&(!r.to||placeMatch(rec.destination,r.to));
+  const back=opt.bothWays&&r.from&&r.to&&placeMatch(rec.origin,r.to)&&placeMatch(rec.destination,r.from);
+  return fw||back}
+function inPeriod(rec,p){const d=String(rec.date||'').slice(0,10);return !!d&&d>=p.from&&d<=p.to}
 function test(rec,q,opt){
   opt=opt||{};if(!q)return true;
-  if(q.route){const fw=(!q.route.from||placeMatch(rec.origin,q.route.from))&&(!q.route.to||placeMatch(rec.destination,q.route.to));
-    const back=opt.bothWays&&q.route.from&&q.route.to&&placeMatch(rec.origin,q.route.to)&&placeMatch(rec.destination,q.route.from);
-    if(!fw&&!back)return false}
-  if(q.period){const d=String(rec.date||'').slice(0,10);if(!d||d<q.period.from||d>q.period.to)return false}
+  const routes=q.routes&&q.routes.length>1?q.routes:q.route?[q.route]:[];
+  if(routes.length&&!routes.some(r=>onRoute(rec,r,opt)))return false;
+  const periods=q.periods&&q.periods.length>1?q.periods:q.period?[q.period]:[];
+  if(periods.length&&!periods.some(p=>inPeriod(rec,p)))return false;
   if(q.status&&q.status.length&&!opt.ignoreStatus){const st=rec.status||'Preparing';const flags=rec.flags||[];if(!q.status.some(k=>k===st||flags.includes(k)))return false}
   if(q.terms&&q.terms.length){const H=hayOf(rec);for(const w of q.terms)if(!hasWord(H,normSizes(w)))return false}
   return true}
 /* the same route the other way round (Sibu → Subang when Subang → Sibu was typed) */
-function reverse(rec,q){return !!(q&&q.route&&q.route.from&&q.route.to&&placeMatch(rec.origin,q.route.to)&&placeMatch(rec.destination,q.route.from))}
-/* the text without one understood part (the × on its chip) */
-function without(text,part){if(!part||!part.text)return text;const i=String(text).toLowerCase().indexOf(part.text.toLowerCase());
-  if(i<0){if(part.kind==='route'){return String(text).replace(/\b(?:from|dari)\b.*?\b(?:to|ke)\b\s+\S+(?:\s+\S+)?/i,'').replace(/\s+/g,' ').trim()}return text}
-  return (String(text).slice(0,i)+' '+String(text).slice(i+part.text.length)).replace(/\s+/g,' ').trim()}
+function reverse(rec,q){if(!q)return false;if(rec&&rec.anyRoute&&!String(rec.origin||'').trim()&&!String(rec.destination||'').trim())return false;
+  const routes=q.routes&&q.routes.length>1?q.routes:q.route?[q.route]:[];
+  return routes.some(r=>r.from&&r.to&&placeMatch(rec.origin,r.to)&&placeMatch(rec.destination,r.from))}
+/* the text without one understood part (the × on its chip) — 1C89: and the commas it leaves behind */
+const tidy=t=>String(t).replace(/\s+/g,' ').replace(/\s*([,\uff0c;\uff1b\u3001])(?:\s*[,\uff0c;\uff1b\u3001])+/g,'$1').replace(/^\s*[,\uff0c;\uff1b\u3001]\s*|\s*[,\uff0c;\uff1b\u3001]\s*$/g,'').replace(/\s+([,\uff0c;\uff1b\u3001])/g,'$1').trim();
+function without(text,part){if(!part||!part.text)return text;let out=String(text);
+  for(const t of part.texts&&part.texts.length?part.texts:[part.text]){const i=out.toLowerCase().indexOf(String(t).toLowerCase());
+    if(i<0){if(part.kind==='route')out=out.replace(/\b(?:from|dari)\b.*?\b(?:to|ke)\b\s+\S+(?:\s+\S+)?/i,'');continue}
+    out=out.slice(0,i)+' '+out.slice(i+String(t).length)}
+  return tidy(out)}
+/* 1C89 · the lists that are plain rows (packing, master values, accounts, the documents …): every comma part must be
+   found — its words anywhere in the row, in any order; sizes however written (10T = 10 ton = 10-tonne, 40HC = 40'HC);
+   one ↔ many (lorries = lorry). The words around what is looked for (from, to, the …) are left out of a part that has
+   other words. hay: a string or a list of strings. */
+function partWords(s){const raw=normSizes(String(s||'')).replace(/[“”"«»()]/g,' ').split(/\s+/).map(x=>x.replace(/^[.,:;'’]+|[.,:;'’]+$/g,'')).filter(x=>x&&/[a-z0-9\u00c0-\uffff]/i.test(x));
+  const keep=raw.filter(x=>!WORD_STOP.has(x.toLowerCase()));return keep.length?keep:raw}
+function textMatch(hay,q){const segs=segments(q);if(!segs.length)return true;const H=hayOf({text:[].concat(hay)});
+  return segs.every(s=>partWords(s).every(w=>hasWord(H,w)))}
 
 /* 1C69 · the same reading on the other lists (Request, Quote records, Work orders, Deliveries): `map` turns a row into
    {origin, destination, date, text:[…]}; status words stay ordinary words there (each list has its own status buttons). */
@@ -257,22 +313,24 @@ function filter(rows,text,map,opt){opt=opt||{};rows=Array.isArray(rows)?rows:[];
   if(!P.route&&!P.period&&!P.terms.length)return {rows:rows.slice(),P,back:0};
   let out=rows.filter((x,i)=>test(recs[i],P,{ignoreStatus:true,bothWays:!!opt.bothWays}));
   if(!out.length){const R=relax(P,recs);if(R){P=R;out=rows.filter((x,i)=>test(recs[i],P,{ignoreStatus:true,bothWays:!!opt.bothWays}))}}   // 1C71: a word no record has
-  const back=P.route&&P.route.from&&P.route.to&&!opt.bothWays?rows.filter((x,i)=>reverse(recs[i],P)&&test(recs[i],{...P,route:null},{ignoreStatus:true})).length:0;
+  const back=P.route&&P.route.from&&P.route.to&&!opt.bothWays?rows.filter((x,i)=>reverse(recs[i],P)&&test(recs[i],{...P,route:null,routes:[]},{ignoreStatus:true})).length:0;
   return {rows:out,P,back}}
 const escH=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* what was understood, as a line of chips under a search box ('' when only plain words were typed) */
-function chips(P,back){if(!P||(!P.route&&!P.period&&!(P.ignored&&P.ignored.length)))return '';ensureCss();
+function chips(P,back){if(!P||(!P.route&&!P.period&&!(P.ignored&&P.ignored.length)&&!(P.segs>1&&P.parts.length>1)))return '';ensureCss();   // 1C89: a search in parts shows each part
   const k={route:'Route',period:'Dates',words:'Words'};
   const ord={route:0,period:1,words:2};   // 1C70: the route, the dates, then the words — the way it is said
   return `<div class="bmss-line" role="status"><span>Searching</span>${[...P.parts].sort((a,b)=>(ord[a.kind]??3)-(ord[b.kind]??3)).map(x=>`<span class="bmss-chip"><b>${k[x.kind]||x.kind}</b>${escH(x.label)}</span>`).join('')}${back?`<span class="bmss-back">${back} more the other way (${escH((P.parts.find(x=>x.kind==='route')||{label:''}).label.split(' → ').reverse().join(' → '))})</span>`:''}${P.ignored&&P.ignored.length?`<span class="bmss-ign" title="No record has these words, so they were left out">Left out: <b>${escH(P.ignored.join(', '))}</b></span>`:''}</div>`}
 function ensureCss(){if(typeof document==='undefined'||document.getElementById('bmssCss'))return;const st=document.createElement('style');st.id='bmssCss';
-  st.textContent='.bmss-line{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;margin:6px 0 4px;font-size:11.5px;line-height:1.3;color:#9fb6c8}'
-   +'.bmss-chip{display:inline-flex;gap:6px;align-items:baseline;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,.15);color:#dff2ff;font-weight:650}'
-   +'.bmss-chip b{font:700 9.5px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;opacity:.72}'
-   +'.bmss-back{font-style:italic}.bmss-ign{font-style:italic;opacity:.8}.bmss-ign b{font-style:normal}'
-   +'html[data-theme="light"] .bmss-line{color:#4d6a80}html[data-theme="light"] .bmss-chip{background:#e2f0fb;color:#0b4a7d}';
+  // 1C89: the system's cobalt (bm_cobalt.css tokens, with the same colours when a page has none)
+  st.textContent='.bmss-line{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;margin:6px 0 4px;font-size:11.5px;line-height:1.3;color:var(--c-ink3,#93a0ba)}'
+   +'.bmss-line>span:first-child{font-weight:600}'
+   +'.bmss-chip{display:inline-flex;gap:6px;align-items:baseline;padding:3px 9px;border-radius:7px;background:var(--c-cobaltSoft,rgba(122,162,255,.14));color:var(--c-cobalt2,#9dbbff);box-shadow:inset 0 0 0 1px var(--c-cobaltLine,rgba(122,162,255,.42));font-weight:650}'
+   +'.bmss-chip b{font:700 9.5px/1 var(--c-sans,system-ui,sans-serif);letter-spacing:.06em;opacity:.75}'
+   +'.bmss-back{font-style:italic}.bmss-ign{font-style:italic;opacity:.85}.bmss-ign b{font-style:normal}'
+   +'html[data-theme="light"] .bmss-line{color:var(--c-ink3,#5a6478)}html[data-theme="light"] .bmss-chip{background:var(--c-cobaltSoft,#e8eefb);color:var(--c-cobalt2,#183f94);box-shadow:inset 0 0 0 1px var(--c-cobaltLine,#b9c9ee)}';
   document.head.append(st)}
 
-const api={parse,test,reverse,placeMatch,normPlace,without,fmtDay,filter,chips,relax,prep,normSizes,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
+const api={parse,test,reverse,placeMatch,normPlace,without,fmtDay,filter,chips,relax,prep,normSizes,segments,textMatch,partWords,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMSmartSearch=api;
 })(typeof self!=='undefined'?self:this);

@@ -22,7 +22,9 @@ const data=()=>typeof RECORDS!=='undefined'&&Array.isArray(RECORDS)?RECORDS:[];
 const cat=()=>CATS.find(c=>c[0]===chosen)||CATS[0];
 function value(r,c){const key=c[2];let v=r[key];if(key==='container')v=r.equipmentContextDisplay||r.equipmentDisplay||r.container;if(key==='code')v=[r.code,r.service].filter(Boolean).join(' · ');if(key==='stage')v=[r.stage,typeof STAGES!=='undefined'?STAGES[r.stage]:''].filter(Boolean).join(' · ');if(key==='standard'){const m=FM&&FM.byName.get(tidy(r.description).replace(/\s+/g,' '));v=m?(m.label||'Other / service charges'):(FM?'Other / service charges':'Loading…')}if(key==='feemap')v=tidy(r.description);return tidy(v)||'Not specified'}
 function groups(){let m=new Map();const c=cat();for(const r of data()){const v=value(r,c),k=v.toLocaleLowerCase(),g=m.get(k)||{value:v,records:[],actual:0,quoted:0};g.records.push(r);if(r.basis==='ACTUAL')g.actual++;if(r.basis==='QUOTED')g.quoted++;m.set(k,g)}return [...m.values()].sort((a,b)=>a.value.localeCompare(b.value,undefined,{numeric:true,sensitivity:'base'}))}
-const visibleGroups=()=>groups().filter(g=>g.value.toLocaleLowerCase().includes(term.toLocaleLowerCase()));
+/* 1C89: a comma is the next thing looked for ("bl fee, example port") — the same search as every list (bm_smart_search.js) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
+const visibleGroups=()=>groups().filter(g=>tm(g.value,term));
 function updateSidebar(){const list=CATS.map(c=>{const set=new Set(data().map(r=>value(r,c).toLowerCase()));return {id:c[0],label:c[1],count:set.size}});$('mlMenu').innerHTML=list.map(c=>`<button type="button" class="ml-category ${c.id===chosen?'active':''}" data-cat="${c.id}" aria-pressed="${c.id===chosen}"><span>${esc(c.label)}</span><em>${format(c.count)}</em></button>`).join('')}
 // 1C58 · Fee name mapping: every fee name in the records and the standard fee it is ("Billing of landing" → B/L fee)
 let FM=null,FMbusy=null,mapShow='all',mapLimit=80,mapSec='';   // 1C73: mapSec — one job section only
@@ -35,7 +37,7 @@ function renderMapping(){const box=$('mlMapping');if(!FM){box.innerHTML='<p clas
  // 1C73: the standard fees grouped by the job section they go to — a change shows where the fee will sit in a job
  const secs=FM.sections.length?FM.sections:[...new Set(opts.map(t=>t.section||'Other charges'))];
  const optHtml=sel=>secs.map(sec=>{const in_=opts.filter(t=>(t.section||'Other charges')===sec);return in_.length?`<optgroup label="${esc(sec)}">${in_.map(t=>`<option value="${esc(t.type)}"${t.type===sel?' selected':''}>${esc(t.label)}</option>`).join('')}</optgroup>`:''}).join('');
- const all=FM.names.filter(n=>(!q||n.name.toLowerCase().includes(q)||(n.label||'').toLowerCase().includes(q)||(n.section||'').toLowerCase().includes(q))&&(mapShow==='all'||(mapShow==='jobs'?n.jobs>0:mapShow==='auto'?n.how!=='custom':n.how===mapShow))&&(!mapSec||n.section===mapSec));
+ const all=FM.names.filter(n=>tm([n.name,n.label||'',n.section||''],q)&&(mapShow==='all'||(mapShow==='jobs'?n.jobs>0:mapShow==='auto'?n.how!=='custom':n.how===mapShow))&&(!mapSec||n.section===mapSec));
  const bySec=new Map();for(const n of FM.names)bySec.set(n.section||'Other charges',(bySec.get(n.section||'Other charges')||0)+1);
  const inJobs=FM.names.filter(n=>n.jobs>0).length;
  const kinds=new Set(FM.names.map(n=>n.type)).size,mine=FM.names.filter(n=>n.how==='custom').length;
@@ -66,7 +68,7 @@ function directory(){initialized=true;$('mlDirectory').hidden=false;$('mlExplore
  $('mlValueCount').textContent=format(list.length);$('mlFeeCount').textContent=format(list.reduce((n,g)=>n+g.records.length,0));$('mlRecordCount').textContent=format(data().length);
  $('mlRows').innerHTML=list.length?list.map((g,i)=>`<tr><td><strong class="ml-value">${esc(g.value)}</strong></td><td class="ml-num">${format(g.records.length)}</td><td class="ml-num">${format(g.actual)}</td><td><button class="ml-view" type="button" data-view-group="${i}">View records <span aria-hidden="true">→</span></button></td></tr>`).join(''):'<tr><td colspan="5" class="ml-empty">No matching values. Try a different search.</td></tr>';
 }
-function recordList(){if(!selected)return [];let q=recordTerm.toLowerCase();return selected.records.filter(r=>(basis==='all'||r.basis===basis)&&(!q||[r.id,r.shipment,r.invoiceRef,r.supplier,r.description,r.code,r.origin,r.dest,r.container].join(' ').toLowerCase().includes(q)))}
+function recordList(){if(!selected)return [];let q=recordTerm.toLowerCase();return selected.records.filter(r=>(basis==='all'||r.basis===basis)&&tm([r.id,r.shipment,r.invoiceRef,r.supplier,r.description,r.code,r.origin,r.dest,r.container],q))}
 function renderExplorer(){if(!selected)return;const r=recordList(),max=Math.max(0,Math.ceil(r.length/PER_PAGE)-1);page=Math.min(page,max);const part=r.slice(page*PER_PAGE,(page+1)*PER_PAGE);
  $('mlExplorerCategory').textContent=cat()[1];$('mlExplorerTitle').textContent=selected.value;$('mlExplorerSubtitle').textContent='Every matching fee line, with source details one click away.';
  $('mlExplorerCount').textContent=format(r.length);$('mlExplorerActual').textContent=format(r.filter(x=>x.basis==='ACTUAL').length);$('mlExplorerQuoted').textContent=format(r.filter(x=>x.basis==='QUOTED').length);$('mlExplorerNet').textContent=currency(r.filter(x=>x.basis!=='EXCEL').reduce((s,x)=>s+(Number.isFinite(Number(x.netRM))&&x.netRM!==null&&x.netRM!==''?Number(x.netRM):0),0));

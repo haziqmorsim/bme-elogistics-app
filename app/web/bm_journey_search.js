@@ -41,7 +41,7 @@ function query(text,rest){const t=String(text||'').trim();if(!t||!SS())return nu
   let left=false;
   if(P&&P.terms.length&&rest&&(!plain||P.terms.length>1)){const R=recs();const known=P.terms.filter(w=>R.some(r=>{try{return rest(r,w)}catch(_){return false}}));
     if(known.length<P.terms.length&&(known.length||P.route||P.period)){const ignored=P.terms.filter(w=>!known.includes(w));left=true;
-      P={...P,terms:known,ignored,parts:[...P.parts.filter(x=>x.kind!=='words'),...(known.length?[{kind:'words',label:known.join(' '),text:known.join(' ')}]:[])]}}}
+      P={...P,terms:known,groups:(P.groups||[P.terms]).map(g=>g.filter(w=>known.includes(w))).filter(g=>g.length),ignored,parts:[...P.parts.filter(x=>x.kind!=='words'),...(known.length?[{kind:'words',label:known.join(' '),text:known.join(' ')}]:[])]}}}
   if(plain&&!left)P=null;   // plain words, every one found somewhere: the search as before
   C.raw=t;C.n=n;if(rest)C.rest=rest;C.P=P;return P}
 const iso=v=>{const s=String(v||'').trim();let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];
@@ -52,9 +52,15 @@ function dateOf(r){let k='invoiceDate';try{k=document.getElementById('dateKind')
 /** one fee record against the search text; rest(r, words) is the page's own search for whatever is left */
 function test(r,text,rest){const P=query(text,rest);if(!P)return rest?rest(r,text):true;return fits(r,P,rest)}
 function fits(r,P,rest){
-  if(P.route){if(P.route.from&&!pm(originOf(r),P.route.from))return false;if(P.route.to&&!pm(destOf(r),P.route.to))return false}
-  if(P.period){const d=dateOf(r);if(!d||d<P.period.from||d>P.period.to)return false}
-  const w=P.terms.join(' ');return !w||!rest||rest(r,w)}
+  // 1C89: "a, b to c, d" — a comma is the next thing looked for; two routes (or two dates) typed are either one
+  const routes=P.routes&&P.routes.length>1?P.routes:P.route?[P.route]:[];
+  if(routes.length&&!routes.some(x=>(!x.from||pm(originOf(r),x.from))&&(!x.to||pm(destOf(r),x.to))))return false;
+  const periods=P.periods&&P.periods.length>1?P.periods:P.period?[P.period]:[];
+  if(periods.length){const d=dateOf(r);if(!d||!periods.some(p=>d>=p.from&&d<=p.to))return false}
+  if(!rest)return true;
+  // the words of each comma part are looked for apart ("sample co, 10T" is two things, not one phrase)
+  const groups=P.groups&&P.groups.length?P.groups:P.terms.length?[P.terms]:[];
+  return groups.every(g=>rest(r,g.join(' ')))}
 /** the words to mark in the cards: only the words left once the route and the dates were read */
 function words(text){const P=query(text);return P?P.terms.join(' '):String(text||'')}
 /** the search text without one understood part (the × on its chip) */

@@ -19,7 +19,7 @@ const durOf=c=>c.dur*(DAY()?1.4:1);   // the map has more to watch in each place
 
 /* Film chapters. 01–06 follow the camera path of BM3D.world.cinematic (factory → site). */
 const CH=[
- {id:'start',label:'Start',eye:'BoilerMech Energy · Logistics Intelligence',title:['From factory',{em:'to site.'}],line:'Every shipment, every fee and every supplier — one journey.',dur:3.6},
+ {id:'start',label:'Start',eye:'BoilerMech Energy · Logistics Intelligence',title:['From factory',{em:'to site.'}],line:'Every shipment, every fee and every supplier — one journey.',dur:4.4},
  {id:'factory',label:'Factory',eye:'Origin · Subang, Selangor',title:['Factory'],line:'Boilers and parts are packed, crated and lifted onto the trailer.',dur:3.9},
  {id:'haulage',label:'Haulage',eye:'Inland transport',title:['Haulage'],line:'Prime movers and low-loaders carry the load to the port, with escorts and permits for oversize cargo.',dur:5.4},
  {id:'port',label:'Port',eye:'Port of loading',title:['Port Klang'],line:'Export declaration, VGM, terminal handling and loading on board.',dur:4.4},
@@ -57,7 +57,7 @@ function play(opt){if(S)return;opt=opt||{};
    <div class="bmi-lb t" aria-hidden="true"></div><div class="bmi-lb b" aria-hidden="true"></div>
    <header class="bmi-top"><div class="bmi-brand"><div class="tile"><img src="/boilermech_energy_logo.png" alt=""></div><div><b>BOILERMECH</b><span>Logistics Intelligence</span></div></div>
      <button type="button" class="bmi-skip" data-act="skip">Skip intro <kbd>Esc</kbd></button></header>
-   <div class="bmi-stage" aria-live="polite"><div class="bmi-eye"><span class="n"></span><i></i><span class="t"></span></div><h1 class="bmi-title"></h1><p class="bmi-line"></p></div>
+   <div class="bmi-stage" aria-live="polite"><svg class="bmi-num" aria-hidden="true"><text x="0" y=".86em"></text></svg><div class="bmi-eye"><span class="n"></span><i></i><span class="t"></span></div><h1 class="bmi-title"></h1><p class="bmi-line"></p></div>
    <nav class="bmi-index" aria-label="Chapters">${CH.map((c,i)=>`<button type="button" data-go="${i}" aria-label="${esc(c.label)}"><span class="l">${i&&!c.final?String(i).padStart(2,'0')+' · ':''}${esc(c.label)}</span><i><b></b></i></button>`).join('')}</nav>
    <div class="bmi-hint" aria-hidden="true"><span class="mouse"></span>Scroll or use the arrow keys</div>
    <section class="bmi-final" aria-label="At a glance">
@@ -119,6 +119,8 @@ function go(i,auto){const s=S;if(!s||s.closing)return;i=Math.max(0,Math.min(CH.l
   if(c.final){fillStats(s);setTimeout(()=>{if(S===s&&CH[s.ch].final)try{s.el.querySelector('.bmi-enter').focus({preventScroll:true})}catch(e){}},700);return}
   const stage=s.el.querySelector('.bmi-stage');clearTimeout(s.swapT);
   const paint=()=>{stage.classList.remove('leave','in');stage.querySelector('.n').textContent=i?String(i).padStart(2,'0')+' / '+String(FILM).padStart(2,'0'):'';
+    // 1C89: the chapter number drawn in outline above the card
+    stage.querySelector('.bmi-num text').textContent=i?String(i).padStart(2,'0'):'';stage.classList.toggle('nonum',!i);
     stage.querySelector('.bmi-eye i').style.display=i?'':'none';stage.querySelector('.t').textContent=c.eye;
     stage.querySelector('.bmi-title').innerHTML=titleHTML(c.title);stage.querySelector('.bmi-line').textContent=lineFor(c);void stage.offsetWidth;stage.classList.add('in')};
   if(prev<0||reduce||CH[prev].final)paint();else{stage.classList.remove('in');stage.classList.add('leave');s.swapT=setTimeout(()=>{if(S===s&&s.ch===i)paint()},400)}}
@@ -134,7 +136,15 @@ function init3D(s){if(S!==s||s.eng)return;const B=window.BM3D;if(!B||!B.world||!
     if(!s.world.day)eng.theme.cine=Object.assign({ca:.55,flare:.38},eng.theme.cine,{letter:.068,shots:true});   // V1C·9: framed like a film (2.39 : 1 bars); the bright map is not letterboxed
     s.el.classList.toggle('day',!!s.world.day);s.el.classList.toggle('dusk',!!s.world.dusk);
     const ch=s.world.chapters;s.ranges=ch.map((c,i)=>[c.t,i+1<ch.length?ch[i+1].t:1])};build();
-  eng.onFrame((t,dt)=>{if(!s.world)return;s.world.update(t);const d=desired(s,t);
+  eng.onFrame((t,dt)=>{if(!s.world)return;
+    // 1C89: the scan — the world is its blueprint until the picture is on screen, then built from the factory outward
+    // (Start); a chapter chosen before it has finished finishes it quickly; at the end it goes back to the blueprint.
+    // The place of each chapter gets a ring of light. Reduced motion: built from the start, no rings.
+    if(s.world.scanTo){const c=CH[s.ch]||CH[0],rt=Math.min(.1,Math.max(0,dt||.016));let k=s.scanK==null?(reduce?1:0):s.scanK;
+      if(reduce)k=1;else if(c.final)k=Math.max(0,k-rt/2.6);else if(c.id==='start'){if(s.glShownAt&&performance.now()-s.glShownAt>650)k=Math.min(1,k+rt/3.6)}else k=Math.min(1,k+rt/1.1);
+      s.scanK=k;s.world.scanTo(k);
+      if(s.world.pingAt){if(!reduce&&!c.final&&c.id!=='start'&&k>=1)s.world.pingAt(s.world.hero(),(s.chT-.3)/1.8);else s.world.pingAt(null)}}
+    s.world.update(t);const d=desired(s,t);
     // portrait phones: pull the camera back so the landscape still fits the narrow view
     const asp=(eng.h||1)/(eng.w||1),k=asp>1?Math.min(1.5,.7+asp*.35):1;if(k>1)for(let i=0;i<3;i++)d.eye[i]=d.target[i]+(d.eye[i]-d.target[i])*k;
     // a cut to another set (hundreds of metres away) is a cut, not a fly-over
@@ -150,7 +160,7 @@ function init3D(s){if(S!==s||s.eng)return;const B=window.BM3D;if(!B||!B.world||!
     eng.cam.eye=s.cam.eye.slice();eng.cam.target=s.cam.target.slice()});
   // 1C85: the picture fades in once it has really been drawn a few times (the first frame compiles the shaders and sends
   // the shapes to the graphics card — shown at once it was a blank, then a jerk); at most 2.5 s later in any case
-  let drawn=0;const show=()=>{if(S===s&&!s.el.classList.contains('gl')){s.el.classList.add('gl');setTimeout(()=>{if(S===s)s.el.classList.add('glon')},1700)}};
+  let drawn=0;const show=()=>{if(S===s&&!s.el.classList.contains('gl')){s.el.classList.add('gl');s.glShownAt=performance.now();setTimeout(()=>{if(S===s)s.el.classList.add('glon')},1700)}};
   eng.onFrame(()=>{if(++drawn===4)requestAnimationFrame(show)});setTimeout(show,2500);
   eng.start();
   s.mo=new MutationObserver(()=>{if(S!==s||!s.eng)return;const th=theme();if(th===s.th)return;s.th=th;for(const c of [...eng.scene.children])eng.remove(c);build();

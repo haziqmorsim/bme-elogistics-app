@@ -153,7 +153,15 @@ function rows(){const types=[...S.types.values()];const here=offersHere();
       reviewed:srcs.some(s=>(s.reviews||[]).length),units:[...new Set(priced.map(c=>c.unit))]})}
   return out.sort((a,b)=>(b.valid-a.valid)||(b.complete-a.complete)||(types.length?a.total-b.total:(b.rel-a.rel))||a.name.localeCompare(b.name))}
 /** 1C85 · every supplier the job takes from the quotes: the whole quotations ticked, then the suppliers ticked for items */
-function supNames(){const out=[];const seen=new Set();for(const r of [...(S.data?wholeRows().filter(w=>S.whole.has(w.r.id)).map(w=>({name:normTxt(w.r.supplier),key:normSup(w.r.supplier)})):[]),...ticked()]){if(seen.has(r.key)||out.length>=MAX)continue;seen.add(r.key);out.push(r.name)}return out}
+function supNames(){const out=[];const seen=new Set();const leg=legSups();for(const r of [...(S.data?wholeRows().filter(w=>S.whole.has(w.r.id)).map(w=>({name:normTxt(w.r.supplier),key:normSup(w.r.supplier)})):[]),...ticked()]){if(seen.has(r.key)||leg.has(r.key)||out.length>=MAX)continue;seen.add(r.key);out.push(r.name)}return out}
+/** 1C89 · a job with the forwarders' whole quotations (LCL, FCL …) and a lorry or a barge from a haulier that quoted only
+ *  that (Lorry Quotes, or a quote record of vehicles only): the haulier is not a column next to the forwarders — it does
+ *  not quote their freight — its rate goes beside the comparison ("Lorry transport"), the lowest counted in every
+ *  forwarder's grand total. The suppliers ticked for the lorries that have no whole quotation ticked. */
+function legSups(){const out=new Set();if(!S.data||!S.whole.size)return out;
+  const whole=new Set(wholeRows().filter(w=>S.whole.has(w.r.id)).map(w=>normSup(w.r.supplier)));
+  for(const r of ticked()){if(whole.has(r.key))continue;const priced=r.cells.filter(c=>c.o);if(priced.length&&priced.every(c=>c.t.kind==='lorry'||c.t.kind==='vessel'))out.add(r.key)}
+  return out}
 /** the suppliers ticked (in the order shown), at most MAX */
 function ticked(){return rows().filter(r=>S.on.has(r.key)).slice(0,MAX)}
 /** the first time items are picked: the cheapest valid complete ones are ticked (up to 3) — unless suppliers were ticked already */
@@ -336,7 +344,8 @@ function tableHtml(R){R=R||rows();const types=[...S.types.values()];
   return `<div class="lqp-scroll"><table class="lqp-table"><thead><tr><th class="lqp-tick"><span class="sr">Compare</span></th><th scope="col">Supplier</th>${types.length?types.map(t=>`<th scope="col">${esc(t.label)}<small>${unitNote(t)}</small></th>`).join('')+'<th scope="col">Total</th>':'<th scope="col">Rates quoted on this route</th><th scope="col">Validity</th>'}<th><span class="sr">Review</span></th></tr></thead>
    <tbody>${valid.length?`<tr class="lqp-grp"><td colspan="${cols}">Valid quotes · ${valid.length}</td></tr>`+valid.map(row).join(''):''}
    ${old.length?`<tr class="lqp-grp old"><td colspan="${cols}">Expired or not valid yet · ${old.length} — for reference, ask them for a new rate</td></tr>`+old.map(row).join(''):''}</tbody></table></div>
-   <p class="lqp-foot" role="status">${n?`<b>${n} supplier${n===1?'':'s'} ticked</b> — the supplier columns of the job${types.length?'; their rates go into the fees and keep where they came from':' — tap the items above to bring their rates in too'}.`:'Tick the suppliers to compare — they become the supplier columns of the job. “Review” shows a supplier\'s quote in full.'}${R.length>MAX?` At most ${MAX}.`:''}</p>`}
+   ${(()=>{const L=legSups();if(!L.size)return '';const names=R.filter(r=>L.has(r.key)).map(r=>r.name);return `<p class="lqp-leg" role="status"><b>Beside the comparison:</b> ${esc(names.join(', '))} quoted only the ${types.some(t=>t.kind==='vessel')?'vessel':'lorry'} — not a column next to the forwarders. Their rates go to <b>Lorry transport</b> under the worksheet; the lowest is counted in every forwarder's grand total (you can pick another there).</p>`})()}
+   <p class="lqp-foot" role="status">${n&&legSups().size>=n?`<b>${n} haulier${n===1?'':'s'} ticked</b> — beside the comparison: the lowest is counted, the rates keep where they came from.`:n?`<b>${n-legSups().size} supplier${n-legSups().size===1?'':'s'} ticked</b> — the supplier columns of the job${types.length?'; their rates go into the fees and keep where they came from':' — tap the items above to bring their rates in too'}.`:'Tick the suppliers to compare — they become the supplier columns of the job. “Review” shows a supplier\'s quote in full.'}${R.length>MAX?` At most ${MAX}.`:''}</p>`}
 function paint(){if(!S.host||!S.host.isConnected)return;const a=document.activeElement;const keep=a&&S.host.contains(a)&&a.id?{id:a.id,s:a.selectionStart,e:a.selectionEnd}:null;
   if(S.data)autoTick();S.host.innerHTML=html();
   if(keep){const i=document.getElementById(keep.id);if(i){i.focus();try{i.setSelectionRange(keep.s,keep.e)}catch(_){}}}}
@@ -380,8 +389,19 @@ const SECTION={lorry:'Lorry transport',vessel:'Vessel / barge',container:'Freigh
 function ROWNAME(t){if(t.kind==='lorry'||!t.kind){try{return t.spec&&t.spec.known&&L().rowName?L().rowName(t.spec):'Transportation — '+t.label}catch(_){return 'Transportation — '+t.label}}
   if(t.kind==='vessel')return 'Vessel / barge — '+t.label;if(t.kind==='container')return 'Freight — '+t.label;return t.label}
 /** what the job is made of: one fee per item and, per ticked supplier, its rate for each — with the quote it came from */
-function chosen(){const types=[...S.types.values()];const R=ticked();const W=S.data?wholeChosen():{types:[],cells:new Map(),recs:[]};
-  const base=chosenItems(types,R);
+function chosen(){const types=[...S.types.values()];const W=S.data?wholeChosen():{types:[],cells:new Map(),recs:[]};
+  // 1C89: the hauliers beside the comparison (legSups) are not columns: their lorry rates are the leg
+  const legK=legSups();const R=ticked().filter(r=>!legK.has(r.key));
+  const leg=[];for(const r of ticked()){if(!legK.has(r.key))continue;
+    for(const c of r.cells){const name=ROWNAME(c.t);
+      leg.push(c.o?{supplier:r.name,typeKey:c.t.key,kind:c.t.kind,name,label:c.t.label,rate:c.o.rate,qty:c.qty,uom:UOM[c.o.per]||String(c.o.per).toUpperCase(),
+        quote:{src:c.o.src,id:c.o.id,lineId:c.o.lineId,ref:c.o.ref,where:c.o.where,vehicle:c.o.vehicle,rate:c.o.rate,per:c.o.per,lorries:c.t.n||1,validUntil:c.o.validUntil,state:c.o.state,route:c.o.any?'any route':`${c.o.from} → ${c.o.to}`,at:today()}}
+       :{supplier:r.name,typeKey:c.t.key,kind:c.t.kind,name,label:c.t.label,rate:null,qty:0,uom:(c.t.kind==='lorry'||c.t.kind==='vessel')&&S.basis==='Day'?'DAY':'TRIP',quote:null})}}
+  // a supplier whose whole quotation is taken keeps only its items that are not lines of that quotation (no fee twice)
+  const wholeIds=new Set((W.recs||[]).map(x=>x.id));
+  const base=chosenItems(types,R.map(r=>({...r,cells:r.cells.map(c=>c.o&&c.o.src==='qr'&&wholeIds.has(c.o.id)?{...c,o:null,dup:true}:c)})));
+  // a lorry row only the hauliers beside the comparison priced is not a row of the comparison
+  if(legK.size){const keep=new Set(base.suppliers.flatMap(sp=>sp.cells.filter(c=>c.rate!=null).map(c=>c.typeKey)));base.types=base.types.filter(t=>keep.has(t.key)||!leg.some(x=>x.typeKey===t.key))}
   // 1C85: the whole quotations' fees first (in their headings), then the items picked; a supplier in both keeps all its cells
   const sups=[];for(const r of W.recs||[]){const k=normSup(r.supplier);let sp=sups.find(x=>normSup(x.name)===k);if(!sp){sp={name:normTxt(r.supplier),cells:[]};sups.push(sp)}
     let took=false;
@@ -389,7 +409,7 @@ function chosen(){const types=[...S.types.values()];const R=ticked();const W=S.d
     // 1C87: the quotation's discount comes off the supplier's total (and the SST on it) — once per quotation taken
     const d=W.disc&&W.disc.get(r.id);if(d&&(took||!W.types.length)){sp.discount=Math.round(((sp.discount||0)+d.amount)*100)/100;sp.sst=Math.round(((sp.sst||0)+d.sst)*100)/100;sp.discountOf=[...(sp.discountOf||[]),...d.fees]}}
   for(const sp of base.suppliers){const o=sups.find(x=>normSup(x.name)===normSup(sp.name));if(o)o.cells.push(...sp.cells);else sups.push(sp)}
-  return {...base,types:[...W.types,...base.types],suppliers:sups.slice(0,MAX),whole:(W.recs||[]).map(r=>r.recordNo)}}
+  return {...base,types:[...W.types,...base.types],suppliers:sups.slice(0,MAX),whole:(W.recs||[]).map(r=>r.recordNo),leg}}
 function chosenItems(types,R){
   return {basis:S.basis,trips:trips(),days:days(),route:{from:normTxt(ctx().origin),to:normTxt(ctx().destination)},
     types:types.map(t=>({key:t.key,label:t.label,kind:t.kind||'lorry',n:t.n||1,name:ROWNAME(t),section:SECTION[t.kind]||SECTION.lorry})),
@@ -400,5 +420,5 @@ const active=()=>S.types.size>0||S.whole.size>0;
 function untick(name){const k=normSup(name);let ch=S.on.delete(k);for(const w of (S.data?wholeRows():[]))if(normSup(w.r.supplier)===k&&S.whole.delete(w.r.id))ch=true;if(ch)paint()}
 /** 1C87: every supplier with a quote kept (Lorry Quotes and Quote records, any route) — listed to pick in Start a job */
 function allSuppliers(){const m=new Map();for(const src of S.data&&S.data.sources?S.data.sources.values():[]){const n=normTxt(src.supplier);if(n&&!m.has(n.toUpperCase()))m.set(n.toUpperCase(),n)}return [...m.values()]}
-window.BMJobLorryPick={reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,KINDS,wholeRows,_test:{specOf,fits,perOf,samePlace,S,wholeChosen}};
+window.BMJobLorryPick={reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,legSups,KINDS,wholeRows,_test:{specOf,fits,perOf,samePlace,S,wholeChosen,legSups}};
 })();

@@ -265,7 +265,7 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
     +(anySst?footRow('ja-foot-adj','SST',g=>g.sst?'+ RM '+MONEY(g.sst):'—'):'')
     +grandRow;
   // 1C85: the forwarders' fees by the job's sections — or fumigation & insurance, supplier against supplier
-  const grp=`<span class="ja-seg ja-grp" role="group" aria-label="What to compare">${[['job','Job sections','The forwarders\' fees, by the sections of the job'],['svc',`Fumigation &amp; insurance${svc.length?` <i>${svc.length}</i>`:''}`,'Fumigation, insurance and other services — quoted by their own suppliers: each supplier\'s price side by side, the lowest marked']].map(([k,l,t])=>`<button type="button" data-ja-group="${k}" aria-pressed="${S.group===k}" title="${t}">${l}</button>`).join('')}</span>`;
+  const grp=`<span class="ja-seg ja-grp" role="group" aria-label="What to compare">${[['job','Job sections','The forwarders\' fees, by the sections of the job'],['svc',`${esc(svcWords(svc))}${svc.length?` <i>${svc.length}</i>`:''}`,'Fumigation, insurance, a haulier\'s lorry and other services — quoted by their own suppliers: each supplier\'s price side by side, the lowest marked']].map(([k,l,t])=>`<button type="button" data-ja-group="${k}" aria-pressed="${S.group===k}" title="${t}">${l}</button>`).join('')}</span>`;
   if(!G)body=`<tr><td colspan="${span}" class="ja-empty">Sorting the fees by kind…</td></tr>`;
   const editBtn=can?`<button type="button" class="ja-editbtn${ed?' on':''}" data-ja="edit" aria-pressed="${ed}" title="${ed?'Stop typing prices here (everything typed is saved already)':'Type the rates here — the chart, the totals and the job follow as you type (saved like the worksheet)'}">${ed?'✓ Done':'<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg> Edit prices'}</button>`:locked()?'<span class="ja-lockchip" title="The job is approved and locked — prices cannot be changed here or in the worksheet. Duplicate the job for a revision."><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Locked</span>':'';
   host.classList.toggle('editing',ed);
@@ -294,13 +294,16 @@ function groupsOf(){const secs=(doc().sections||[]).filter(s=>(s.rows||[]).lengt
   const rank=k=>{const i=order.indexOf(k);return i<0?order.length:i};
   return [...by].sort((a,b)=>rank(a[0])-rank(b[0])).map(([name,rows])=>({name,rows,kind:true}))}
 /** a group's heading row: its name across the table (1C84: its total is under its fees — secTotal) */
+/** 1C89 · what is beside the comparison, in words: fumigation & insurance, a haulier's lorry ("Lorry transport"), or both */
+function svcWords(svc){const k=new Set((svc||[]).map(x=>x&&x.kind||'Other service'));const lorry=k.has('Lorry transport'),fi=[...k].some(x=>x!=='Lorry transport');
+  return lorry&&fi?'Lorry transport, fumigation & insurance':lorry?'Lorry transport':'Fumigation & insurance'}
 /** 1C85 · Fumigation & insurance (and other services), quoted by their own suppliers: by kind, every supplier's price
  *  side by side — the lowest marked, the one the job counts said (the lowest unless another was chosen); "Use" picks it */
 function svcView(svc){
   if(!svc.length)return `<div class="ja-svcv-empty"><b>No fumigation or insurance quoted yet</b><span>They are quoted by their own suppliers, not by the forwarders compared here. Add them in the job under the comparison (+ Fumigation, + Insurance) — every supplier's price is compared here.</span></div>`;
   const can=canEdit()&&!locked();const kinds=new Map();
   svc.forEach((x,i)=>{const k=x.kind||'Other service';if(!kinds.has(k))kinds.set(k,[]);kinds.get(k).push({x,i,a:api.svcAmount?api.svcAmount(x):null,used:api.svcCounted?api.svcCounted(x):true})});
-  const order=['Fumigation','Insurance','Other service'];const K=[...kinds].sort((a,b)=>(order.indexOf(a[0])+9)%12-(order.indexOf(b[0])+9)%12);
+  const order=['Lorry transport','Fumigation','Insurance','Other service'];const rank=k=>{const i=order.indexOf(k);return i<0?order.length:i};const K=[...kinds].sort((a,b)=>rank(a[0])-rank(b[0]));
   let sum=0;
   const blocks=K.map(([k,rows])=>{const pr=rows.filter(r=>r.a!=null);const lo=pr.length>1?Math.min(...pr.map(r=>r.a)):null;const many=new Set(rows.map(r=>String(r.x.supplier||'').trim().toUpperCase())).size>1;
     const counted=rows.filter(r=>r.used&&r.a!=null).reduce((t,r)=>t+r.a,0);sum+=counted;
@@ -313,7 +316,7 @@ function svcView(svc){
         <td class="ja-svcv-note">${esc(r.x.note||'')}</td></tr>`}).join('')}
      <tr class="ja-subtot"><th scope="row" class="ja-lab"><span class="ja-tl">Total</span>${esc(k)}</th><td></td><td class="ja-sub">RM ${MONEY(counted)}</td><td colspan="2"><small>${many?'one supplier counted — the lowest unless another is chosen':'counted in the job'}</small></td></tr></tbody>`}).join('');
   return `<div class="ja-scroll ja-svcv"><table class="ja-table"><thead><tr><th scope="col">Supplier</th><th scope="col">Rate × QTY</th><th scope="col">Amount</th><th scope="col">In the job</th><th scope="col">Note</th></tr></thead>${blocks}
-   <tfoot><tr class="ja-grand"><th scope="row" class="ja-lab">Fumigation &amp; insurance<small>on top of the forwarder chosen — not in the forwarders' totals</small></th><td></td><th class="ja-gt"><b>RM ${MONEY(sum)}</b></th><td colspan="2"></td></tr></tfoot></table></div>`}
+   <tfoot><tr class="ja-grand"><th scope="row" class="ja-lab">${esc(svcWords(svc))}<small>on top of the forwarder chosen — not in the forwarders' totals</small></th><td></td><th class="ja-gt"><b>RM ${MONEY(sum)}</b></th><td colspan="2"></td></tr></tfoot></table></div>`}
 function secRow(g,list,tk,span){const rows=g.rows.filter(priced);
   return `<tr class="ja-sec${g.kind?' kind':''}"><th colspan="${span||list.length+1+(tk?1:0)}">${esc(g.name)} <small>${rows.length} fee${rows.length===1?'':'s'}</small></th></tr>`}
 /** 1C84 · under a group's fees: what each supplier quoted for it (as quoted) — the lowest of the suppliers that priced

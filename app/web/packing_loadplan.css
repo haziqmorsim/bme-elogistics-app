@@ -55,6 +55,8 @@
 .pk-app .lp-pk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;max-height:190px;overflow:auto;font-size:12.5px}
 .pk-app .lp-pk li{display:flex;gap:7px;align-items:baseline;min-width:0}.pk-app .lp-pk li b{font-family:var(--mono);font-size:12px;flex:none}
 .pk-app .lp-pk li span{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-app .lp-ordh{margin:6px 0 2px;color:var(--muted);font-size:11.5px;line-height:1.4}
+.pk-app .lp-step{font:600 10.5px/1.6 var(--mono);font-style:normal;min-width:28px;padding:0 5px;border-radius:6px;text-align:center;flex:none;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--indigo) 11%,transparent);color:var(--indigo)}
 .pk-app .lp-rule{font:600 10.5px/1 var(--sans);font-style:normal;padding:3px 6px;border-radius:99px;flex:none;margin-left:auto}
 .pk-app .lp-rule.alone{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
 .pk-app .lp-rule.top{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
@@ -81,7 +83,11 @@
 .pk-app .lp-ct>b{font-size:14px}.pk-app .lp-ct>span{font-size:12.5px;color:var(--muted);margin-bottom:3px}
 .pk-app .lp-dec{color:var(--muted);font-size:11.5px;margin-top:2px}.pk-app .lp-dec b{color:var(--ink2)}
 .pk-app .lp-svg{height:auto;display:block}
-.pk-app .lp-svgw{min-width:0;overflow-x:auto;scrollbar-width:thin}   /* a phone scrolls the plan sideways inside its card, so the names stay readable */
+.pk-app .lp-svgw{min-width:0;overflow-x:auto;scrollbar-width:thin}
+/* 1C89 · a phone (or a narrow window) gets the deck upright beside the figures — nothing scrolls sideways */
+.pk-app .lp-svgp{display:none;min-width:0}.pk-app .lp-svg.lp-up{height:auto;max-width:none}
+@media (max-width:700px){.pk-app .lp-list .lp-c{grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px}
+ .pk-app .lp-svgw{display:none}.pk-app .lp-svgp{display:block}}
 .pk-app .lp-deck{fill:var(--panel2);stroke:var(--line2);stroke-width:1.5}
 .pk-app .lp-cab{fill:var(--panel3);stroke:var(--line2)}.pk-app .lp-cabt{fill:var(--muted);font-family:var(--mono)}
 .pk-app .lp-st rect{stroke:var(--panel);stroke-width:1}
@@ -152,11 +158,11 @@
 .pk-app .lp-aip .pk-btn{margin-top:8px}
 .pk-app .lp-pinned{font-weight:700;color:var(--down)}
 
-/* 1C85 · the short marks under the lorry types (no sentences) */
+/* 1C85 · the short marks under the lorry types (no sentences) — 1C89: only there (the lorry cards below are .lp-c too) */
 .pk-app .lp-chips2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 2px}
-.pk-app .lp-c{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--muted,#64748b) 14%,transparent);cursor:default}
-.pk-app .lp-c.good{background:color-mix(in srgb,#10b981 16%,transparent);color:#047857}
-.pk-app .lp-c.warn{background:color-mix(in srgb,#f59e0b 18%,transparent);color:#92400e}
-.pk-app .lp-c.info{background:color-mix(in srgb,#4579e6 14%,transparent);color:#234ead}
-.pk-app .lp-c.ai{background:color-mix(in srgb,#7c3aed 15%,transparent);color:#5b21b6}
-html[data-theme="dark"] .pk-app .lp-c.good{color:#34d399}html[data-theme="dark"] .pk-app .lp-c.warn{color:#fbbf24}html[data-theme="dark"] .pk-app .lp-c.info{color:#b5c9ef}html[data-theme="dark"] .pk-app .lp-c.ai{color:#c4b5fd}
+.pk-app .lp-chips2 .lp-c{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--muted,#64748b) 14%,transparent);cursor:default}
+.pk-app .lp-chips2 .lp-c.good{background:color-mix(in srgb,#10b981 16%,transparent);color:#047857}
+.pk-app .lp-chips2 .lp-c.warn{background:color-mix(in srgb,#f59e0b 18%,transparent);color:#92400e}
+.pk-app .lp-chips2 .lp-c.info{background:color-mix(in srgb,#4579e6 14%,transparent);color:#234ead}
+.pk-app .lp-chips2 .lp-c.ai{background:color-mix(in srgb,#7c3aed 15%,transparent);color:#5b21b6}
+html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.good{color:#34d399}html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.warn{color:#fbbf24}html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.info{color:#b5c9ef}html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.ai{color:#c4b5fd}

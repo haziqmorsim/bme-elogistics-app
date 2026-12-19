@@ -1,4 +1,6 @@
 (()=>{'use strict';
+/* 1C89: a comma is the next thing looked for ("sample co, j-12") — every part must be found; the same search as every list (bm_smart_search.js) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 const E=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={quotes:[],quote:null,ocr:null,record:null,scanToken:'',sourceFile:'',evidence:null,csrf:'',role:'',previewEdits:{},step:'details',showAllFees:false,selectedFee:null,dashboardFilter:'all'};
@@ -1061,7 +1063,7 @@ E('review').addEventListener('keydown',e=>{
  const label=x=>`${x.quotationNumber||'No job no.'} · ${x.project||''}${x.customer?' · '+x.customer:''}`;
  const draw=()=>{
   const q=find.value.trim().toLowerCase().replace(/^[jq]-?0*/,'');
-  const words=q.split(/\s+/).filter(Boolean);
+  const words=q.split(/[\s,\uff0c;\uff1b\u3001]+/).filter(Boolean);   // 1C89: a comma is the next thing looked for
   items=state.quotes.filter(x=>{const t=[x.quotationNumber,x.project,x.customer,x.destination].join(' ').toLowerCase().replace(/\b[jq]-0*/g,'j-');return words.every(w=>t.includes(w));}).slice(0,8);
   if(active>=items.length)active=0;
   box.innerHTML=items.map((x,i)=>`<li role="option" data-i="${i}" aria-selected="${i===active}">${esc(label(x))}${i===active?'<kbd>Enter</kbd>':''}</li>`).join('')||'<li class="empty">No quotation matches</li>';
@@ -1385,7 +1387,7 @@ function overviewHtml(d){
 function overviewRows(d){
  const nodeStages={user:['USER_REVIEW','RETURNED_USER'],manager:['MANAGER_REVIEW','RETURNED_MANAGER'],coo:['COO_REVIEW'],done:['COO_APPROVED'],open:['USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW']};
  const q=state.ov.q.trim().toLowerCase();
- let list=(d.records||[]).filter(m=>(!state.ov.stage||(state.ov.stage==='toreview'?vxNotReviewed(m):(nodeStages[state.ov.stage]||[]).includes(m.stage)))&&(!q||[m.quotationNumber,m.invoiceRef,m.supplier,m.project].join(' ').toLowerCase().includes(q)));
+ let list=(d.records||[]).filter(m=>(!state.ov.stage||(state.ov.stage==='toreview'?vxNotReviewed(m):(nodeStages[state.ov.stage]||[]).includes(m.stage)))&&tm([m.quotationNumber,m.invoiceRef,m.supplier,m.project],q));
  const key=state.ov.sort,dir=state.ov.dir;
  const val=m=>key==='waiting'?(m.stage==='COO_APPROVED'?-1:m.waitingDays??0):key==='stage'?['RETURNED_USER','USER_REVIEW','RETURNED_MANAGER','MANAGER_REVIEW','COO_REVIEW','COO_APPROVED'].indexOf(m.stage):m[key];
  list=list.slice().sort((a,b)=>{const x=val(a),y=val(b);return (typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??'')))*dir;});

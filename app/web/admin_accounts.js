@@ -72,6 +72,8 @@ function actionButton(label, action, cssClass = '') {
   return button;
 }
 
+/* 1C89: a comma is the next thing looked for ("sample co, j-12") — every part must be found; the same search as every list (bm_smart_search.js) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 function showAccounts() {
   const host = byId('users');
   const search = byId('accountSearch').value.trim().toLowerCase();
@@ -80,7 +82,7 @@ function showAccounts() {
   const results = accounts.filter(user =>
     (!role || user.role === role) &&
     (!status || user.active === (status === 'active')) &&
-    [user.username, user.email, user.displayName].some(value => (value || '').toLowerCase().includes(search))
+    tm([user.username, user.email, user.displayName], search)
   );
   byId('accountCount').textContent = results.length + ' of ' + accounts.length + ' accounts';
   host.replaceChildren();

@@ -11,6 +11,8 @@ lorries it filled (type, what decides it — floor or weight —, axle loads, wh
   · 1C83: moves (a package to another lorry of the plan) and retypes (a lorry on another of the lorry types) that save a
     lorry or money — the page applies them to the plan and has the planner check them (deck, stacking rules, axles,
     gross weight, fence) before it offers "Use the AI plan"; what does not hold is shown with the reason and not used
+  · 1C89: when the whole set does not hold, the page keeps the changes that hold on their own (in the AI's order) and
+    has the planner empty a lorry the AI meant to leave out onto the others where its packages fit
 Claude may only name packages, lorries and lorry types that exist; anything else is dropped. Nothing is saved.
 Only with a Claude key (ANTHROPIC_API_KEY). BM_AI_PACK_LOAD=0 turns it off.
 """
@@ -66,6 +68,9 @@ Rules:
   the room (see "free": deck length and weight left) — a package of several pieces (R-1 TO R-4) moves as a whole. A
   retype names a type from LORRY TYPES exactly. Every change is checked by the planner against the deck, the stacking
   rules, each axle, the gross weight and the fence before it is offered, so propose only what you see the room for.
+  When a lorry can be left out but you cannot tell where each of its packages fits, still move all of them to the
+  lorries with the most room: the planner keeps the moves that hold, and places the rest of that lorry itself where they
+  fit. When the plan already has the LEAST POSSIBLE number of lorries, propose only what makes it cheaper.
   At most 20 moves and 6 retypes."""
 
 

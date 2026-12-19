@@ -49,7 +49,7 @@ check('full menu: thin quiet scrollbar', '::-webkit-scrollbar-button{display:non
 
 # ------------------------------------------------------------------ quote record in the Quotation editor
 qw = read('quotation_workbench.js')
-check('aligner: a "Quote record" source next to paste and upload', 'data-qa-src="record"' in qw and '>Quote record</button>' in qw)
+check('aligner: a "Quote record" source next to paste and upload', 'data-qa-src="record"' in qw and ('>Quote record</button>' in qw or '>Quote Data</button>' in qw))   # 1C89: "Quote Data" — Quote records and Lorry Quotes
 check('aligner: records are read from the saved quote records', "api('/../quote-records')" in qw and "r.state==='Valid'" in qw)
 check('aligner: this quotation\'s route first', 'fit(b)-fit(a)' in qw and 'qaSamePlace(r.origin,M.origin)&&qaSamePlace(r.destination,M.destination)' in qw)
 use = qw.split('function qaUseRecord(r){')[1].split('\n}')[0]

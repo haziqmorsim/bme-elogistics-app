@@ -16,6 +16,9 @@
    window.BMPackBoard.sync(host, {list, insight, api, toast, theme}) — called by packing_page.js. */
 (function(){
 'use strict';
+
+/* 1C89: a comma is the next thing looked for — the same search as every list (bm_smart_search.js) */
+function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 const PAL=['#2f7fd1','#e07a3f','#2aa876','#b05cc6','#d1a52f','#d9547a','#3db4c9','#8a7f6a','#5b6ee1','#c2552d','#1f9d8b','#9a6b3f'];
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* 1C79 · the list was saved again (a new draft) after its plan: what the plan did with it (the server matched every package) */
@@ -257,7 +260,7 @@ function cbOf(i){if(isGone(i))return '';const c=suggestions().find(s=>s.type==='
 function list(){
   const q=S.q.trim().toUpperCase(),secs=S.src.sections&&S.src.sections.length?S.src.sections.map(s=>s.sec):[...new Set(S.pk.map(p=>p.sec))];
   let html='',shown=0;
-  if(S.um.length&&!S.sec&&!S.room){const U=S.um.filter(u=>!q||(u.id+' '+u.desc).toUpperCase().includes(q));
+  if(S.um.length&&!S.sec&&!S.room){const U=S.um.filter(u=>tm([u.id,u.desc],q));
     if(U.length)html+=`<div class="pkb-sec"><header><b>No size yet</b><span>${U.length} pkg · not in the total</span></header>${U.map(u=>`<div class="pkb-card um" title="This package is on the sheet without weight and size"><div class="pkb-c1"><b>${esc(u.id)}</b><em>${esc(short(u.desc,44))}</em></div><div class="pkb-c2">${(u.items||[]).length} item line${(u.items||[]).length===1?'':'s'} listed<span class="pkb-fill over">no size</span></div></div>`).join('')}</div>`}
   for(const sec of secs){
     if(S.sec&&S.sec!==sec)continue;
@@ -265,7 +268,7 @@ function list(){
     S.pk.forEach((p,i)=>{if(p.sec!==sec)return;
       const gone=isGone(i),f=fillOf(i),v=volOf(i)*p.n;
       if(!gone){cbm+=v;n+=p.n}
-      if(q&&!(p.id+' '+p.desc+' '+(p.items||[]).map(x=>x.desc).join(' ')).toUpperCase().includes(q))return;
+      if(q&&!tm([p.id,p.desc,...(p.items||[]).map(x=>x.desc)],q))return;
       if(S.room&&!(f.room&&f.room.vol>=.15&&!gone))return;
       const chg=S.plan.dims[i]||guestsOf(i).length||S.plan.moves.some(m=>m.from===i||m.to===i)||S.plan.added.some(a=>a.to===i);
       const h=hostOf(i);

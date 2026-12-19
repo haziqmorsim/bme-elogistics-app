@@ -141,33 +141,43 @@ function compute(){
 const secsOf=R=>[...new Set(R.lorries.flatMap(l=>l.boxes.map(b=>b.sec||'')).concat(R.left.map(x=>x.b.sec||'')))].sort();
 const colOf=secs=>s=>PAL[Math.max(0,secs.indexOf(s||''))%PAL.length];
 function label(st){const ids=[...new Set(st.boxes.map(q=>q.short||q.id))];return ids.length===1?ids[0]+(st.boxes.length>1?' ×'+st.boxes.length:''):ids[0]+' +'+(st.boxes.length-1)}
-function deckSvg(l,col,maxL){
-  // every lorry at the same scale (the longest deck of the plan is 640 wide): a short lorry looks short
-  const V=l.V,k=640/Math.max(V.deckL,maxL||V.deckL),W=V.deckL*k,H=V.deckW*k,cab=V.kind==='rigid'?26:0,box=V.kind==='container';
+function deckSvg(l,col,maxL,pt){
+  // every lorry at the same scale (the longest deck of the plan is 640 wide): a short lorry looks short.
+  // 1C89 · pt: the drawing for a phone — the deck upright, the front at the top (turned a quarter to the right), at most
+  // 600 long and 130 across, so it fits the card without scrolling sideways; the names stay upright and as large
+  const V=l.V,k=pt?Math.min(600/Math.max(V.deckL,maxL||V.deckL),130/Math.max(V.deckW,pt.maxW||V.deckW)):640/Math.max(V.deckL,maxL||V.deckL),W=V.deckL*k,H=V.deckW*k,cab=V.kind==='rigid'?26:0,box=V.kind==='container';
   const r=l.stacks.map(st=>{const f=col(st.boxes[0].sec),x=cab+st.x*k,y=st.y*k,w=st.l*k,h=st.w*k,txt=label(st);
     const tip=st.boxes.map(q=>`${q.label} · ${q.desc} · ${m2(q.L)} × ${m2(q.W)} × ${m2(q.H)} m · ${n0(q.kg)} kg · ${RULE_LABEL[q.rule]||''}`).join('\n')+(st.boxes.length>1?`\nstacked ${st.boxes.length} high · ${m2(st.h)} m — the deck is full; each one below carries what is on it`:'');
     // the name as large as fits (up to 12), turned upright in a narrow, long box; nothing smaller than 7
-    const fit=(a,b)=>Math.min(12,b*.5,(a-6)/(txt.length*.62));let fs=fit(w,h),rot=false;const f2=fit(h,w);if(f2>fs+1){fs=f2;rot=true}const show=fs>=7;
+    const fit=(a,b)=>Math.min(12,b*.5,(a-6)/(txt.length*.62));let fs=fit(w,h),rot=false;const f2=fit(h,w);if(f2>fs+1){fs=f2;rot=true}
+    // upright (the phone): across the screen is the deck's width — a name turned back a quarter reads across it
+    if(pt){fs=fit(h,w);rot=true;const f3=fit(w,h);if(f3>fs+1){fs=f3;rot=false}}
+    const show=fs>=7;
     return `<g class="lp-st${st.boxes.length>1?' tall':''}${st.boxes.some(b=>b.rule==='alone')?' alone':''}"><title>${esc(tip)}</title><rect x="${(x+.75).toFixed(1)}" y="${(y+.75).toFixed(1)}" width="${Math.max(1,w-1.5).toFixed(1)}" height="${Math.max(1,h-1.5).toFixed(1)}" rx="3" fill="${f}" fill-opacity="${st.boxes.length>1?.96:.8}"/>${st.boxes.length>1?`<rect x="${(x+3).toFixed(1)}" y="${(y+3).toFixed(1)}" width="${Math.max(1,w-6).toFixed(1)}" height="${Math.max(1,h-6).toFixed(1)}" rx="2" fill="none" class="lp-in"/>`:''}${show?`<text x="${(x+w/2).toFixed(1)}" y="${(y+h/2+fs*.36).toFixed(1)}" font-size="${fs.toFixed(1)}" text-anchor="middle"${rot?` transform="rotate(-90 ${(x+w/2).toFixed(1)} ${(y+h/2).toFixed(1)})"`:''}>${esc(txt)}</text>`:''}</g>`}).join('');
   // the axles under the deck: where they are and how loaded (green · amber over 95% · red over the limit)
   const ax=(V.kind==='rigid'?V.axles.filter(a=>a.x>=0):V.axles).map(a=>{const ld=l.axles.find(q=>q.name===a.name&&q.unit!=='prime mover');const p=ld?ld.pct:0;
     return `<g class="lp-ax ${p>1.005?'bad':p>.95?'warn':'ok'}"><title>${esc(a.name)} · ${ld?t1(ld.kg)+' of '+t1(ld.limit)+' t':''}</title><circle cx="${(cab+a.x*k).toFixed(1)}" cy="${H+9}" r="5"/></g>`}).join('');
   const cabEl=box?`<text x="-4" y="${H/2+3}" class="lp-cabt" font-size="9" text-anchor="middle" transform="rotate(-90 -4 ${H/2})">front wall</text><path d="M${W+2} 1V${H-1}" class="lp-door"/><text x="${W+9}" y="${H/2+3}" class="lp-cabt" font-size="9" text-anchor="middle" transform="rotate(-90 ${W+9} ${H/2})">doors</text>`:V.kind==='semi'?`<text x="-4" y="${H/2+3}" class="lp-cabt" font-size="9" text-anchor="middle" transform="rotate(-90 -4 ${H/2})">prime mover</text>`:`<rect x="2" y="4" width="20" height="${H-8}" rx="5" class="lp-cab"/><text x="12" y="${H/2+3}" class="lp-cabt" font-size="8.5" text-anchor="middle" transform="rotate(-90 12 ${H/2})">cab</text>`;
   const vw=W+cab+(V.kind==='rigid'?4:18),full=640+26+4;
+  const inner=`${cabEl}<rect x="${cab}" y="0" width="${W}" height="${H}" rx="4" class="lp-deck"/>${V.fenceH>0?`<path d="M${cab} .8H${cab+W}M${cab} ${(H-.8).toFixed(1)}H${cab+W}M${cab+W-.8} .8V${(H-.8).toFixed(1)}" class="lp-fl"><title>High fence ${m2(V.fenceH)} m</title></path>`:''}${r}${ax}`;
+  if(pt){const x0=V.kind==='rigid'?0:-14,tall=vw+(box?12:0);
+    return `<svg class="lp-svg lp-up" width="${(H+20).toFixed(0)}" height="${tall.toFixed(0)}" viewBox="-18 ${x0} ${(H+20).toFixed(1)} ${tall.toFixed(1)}" role="img" aria-label="${U().One} ${l.no} from above, the front at the top: ${l.n} packages"><g transform="matrix(0,1,-1,0,${H.toFixed(1)},0)">${inner}</g></svg>`}
   return `<svg class="lp-svg" style="width:${Math.min(100,vw/full*100).toFixed(1)}%;min-width:${Math.round(Math.min(1,vw/full)*600)}px" viewBox="${V.kind==='rigid'?0:-14} -2 ${vw} ${H+20}" preserveAspectRatio="xMinYMid meet" role="img" aria-label="${U().One} ${l.no} from above: ${l.n} packages">
-   ${cabEl}<rect x="${cab}" y="0" width="${W}" height="${H}" rx="4" class="lp-deck"/>${V.fenceH>0?`<path d="M${cab} .8H${cab+W}M${cab} ${(H-.8).toFixed(1)}H${cab+W}M${cab+W-.8} .8V${(H-.8).toFixed(1)}" class="lp-fl"><title>High fence ${m2(V.fenceH)} m</title></path>`:''}${r}${ax}</svg>`}
+   ${inner}</svg>`}
 function bars(l){
   const worst=l.worst||{pct:0};
   const bar=(cls,v,lab,tip)=>`<span class="lp-m" title="${esc(tip)}"><span class="lp-mt ${cls}"><i style="width:${Math.min(100,v*100).toFixed(0)}%"></i></span><small>${lab}</small></span>`;
   return bar('fl',l.floor,'floor '+pc(l.floor),'Floor of the deck covered')+bar('ln',l.len,'length '+pc(l.len),`${m2(l.len*l.V.deckL)} of ${m2(l.V.deckL)} m of the deck used — ${m2(l.freeL)} m free`)
    +bar('kg',l.kgPct,'weight '+pc(l.kgPct),`${t1(l.kg)} of ${t1(l.payMax)} t it may carry — ${t1(l.freeKg)} t free`)
    +(l.V.kind==='container'?bar('ax',Math.max(0,...l.stacks.map(s=>s.h))/l.V.innerH,`height ${pc(Math.max(0,...l.stacks.map(s=>s.h))/l.V.innerH)}`,'The highest stack against the inside height'):'')+(l.V.kind==='container'?'':bar('ax'+(worst.pct>1.005?' bad':worst.pct>.95?' warn':''),worst.pct,`axle ${pc(worst.pct)}`,worst.name?`The most loaded: ${worst.unit==='prime mover'?'prime mover ':''}${worst.name} — ${t1(worst.kg)} of ${t1(worst.limit)} t`:''))}
+// 1C89: why no plan can do with fewer — by weight, by floor, by the length the wide packages need one behind the other
+const leastSay=b=>b?`No plan can do with fewer: ${b.byKg} by weight, ${b.byFloor} by floor${b.byLength?`, ${b.byLength} by the deck length the wide packages need (no two side by side)`:''}`:'';
 const decideSay=l=>l.decides==='weight'?`full by <b>weight</b> — ${m2(l.freeL)} m of deck still free`:l.decides==='floor'?`full by <b>floor</b> — ${t1(l.freeKg)} t of weight still free`:'floor and weight both used';
 
 function topHtml(m){
   const R=m.R,L=R.lorries,b=R.bound,n=L.length,types=R.types.filter(V=>V.on);
   const byType=new Map();for(const V of R.types)for(const l of L)if(l.V.id===V.id)byType.set(l.name,(byType.get(l.name)||0)+1);   // in the order of the types (small to big)
-  const least=b?Math.max(b.byKg,b.byFloor):null,isLeast=least!=null&&n<=least,small=L.some(l=>l.V.name!==b.type);
+  const least=b?Math.max(b.byKg,b.byFloor,b.byLength||0):null,isLeast=least!=null&&n<=least,small=L.some(l=>l.V.name!==b.type);
   const tight=L.filter(l=>l.worst&&l.worst.pct>.97),nl=R.left.length;
   const est=m.B.bx.filter(x=>x.est),sp=L.filter(l=>l.auto),wide=L.filter(l=>l.wide&&l.wide.length);
   // 1C85: no sentences — only what needs doing, as short marks (the details are where they belong: Not on a lorry, the
@@ -175,7 +185,7 @@ function topHtml(m){
   const chips=[];
   if(R.pinned)chips.push(`<span class="lp-c ai">AI plan in use</span><button type="button" class="pkc-link" data-lp-unpin>Back to the planner's plan</button>`);
   else if(pinLost)chips.push(`<span class="lp-c warn" title="${esc(pinLost)}">The AI plan no longer holds — the planner's plan is shown</span>`);
-  if(n&&isLeast)chips.push(`<span class="lp-c good" title="No plan can do with fewer">✓ The least possible</span>`);
+  if(n&&isLeast)chips.push(`<span class="lp-c good" title="${esc(leastSay(b))}">✓ The least possible</span>`);
   // 1C87: the longer search — under way, or what it saved
   {const dk=DEEP.get(planKey(ctx.list,m.B.bx,m.F));
    if(R.deep)chips.push(`<span class="lp-c good" title="A longer search found a plan that costs less; every lorry checked again (deck, stacking, axles)">✓ Improved by a longer search${R.deep.from>n?`: ${R.deep.from} → ${n} ${U().many}`:' — cheaper lorries'}</span>`);
@@ -198,24 +208,29 @@ function topHtml(m){
 function stripHtml(m){const L=m.R.lorries;if(!L.length)return '';
   return `<div class="lp-strip" role="tablist" aria-label="${U().Many}">${L.map(l=>`<button type="button" role="tab" aria-selected="${l.no===sel}" data-lp-sel="${l.no}" class="${l.worst&&l.worst.pct>1.005?'bad':''}"><b>${l.no}</b><span>${esc(l.name)}<small>${l.n} pkg · ${t1(l.kg)} t</small></span><i style="--f:${Math.min(100,l.fill*100).toFixed(0)}%"></i></button>`).join('')}</div>`}
 function sideHtml(l){if(!l)return '';
-  const grp=new Map();for(const b of l.boxes){const k=b.pid;if(!grp.has(k))grp.set(k,{b,n:0,kg:0});const g=grp.get(k);g.n++;g.kg+=b.kg}
   return `<div class="lp-sidehead"><b>${U().One} ${l.no} · ${esc(l.name)}</b><span>${l.n} package${l.n>1?'s':''} · ${t1(l.kg)} of ${t1(l.payMax)} t · ${decideSay(l)}</span></div>
    <table class="lp-axt"><thead><tr><th>${isC()?'Weight':'Axle'}</th><th class="r">Load</th><th class="r">Limit</th><th></th></tr></thead><tbody>${l.axles.map(a=>`<tr class="${a.pct>1.005?'bad':a.pct>.95?'warn':''}"><td>${a.unit==='prime mover'?'Prime mover ':l.V.kind==='semi'?'Trailer ':''}${esc(a.name)}</td><td class="r">${t1(a.kg)} t</td><td class="r">${t1(a.limit)} t</td><td><span class="lp-mt ax"><i style="width:${Math.min(100,a.pct*100).toFixed(0)}%"></i></span></td></tr>`).join('')}
     ${l.gross.map(g=>`<tr class="gross${g.pct>1.005?' bad':''}"><td>${g.unit==='prime mover'?'Combination ':''}${esc(g.name)}${g.unit==='container'?'':' (gross)'}</td><td class="r">${t1(g.kg)} t</td><td class="r">${t1(g.limit)} t</td><td><span class="lp-mt kg"><i style="width:${Math.min(100,g.pct*100).toFixed(0)}%"></i></span></td></tr>`).join('')}</tbody></table>
    ${fenceSay(l)}
    <p class="lp-cog">${l.V.kind==='container'?`Centre of the load ${m2(l.cog)} m from the front wall — kept in the middle half of the container (${m2(l.win[0])}–${m2(l.win[1])} m) so it lifts and rides level.`:`Centre of the load ${m2(l.cog)} m behind the front of the deck${l.win?(l.win[0]<.05&&l.win[1]>l.V.deckL-.05?' — at this weight every axle holds wherever the load stands':` — every axle holds while it stays between ${m2(l.win[0])} and ${m2(l.win[1])} m`):''}.`}</p>
-   <ul class="lp-pk">${[...grp.values()].map(g=>`<li><b>${esc(g.b.pid)}</b>${g.n>1?` ×${g.n}`:''}${g.b.est?'<i class="lp-est" title="No size or weight on the sheet: planned at the size of the packages of the same kind">est.</i>':''}<span>${esc(g.b.desc||g.b.sec)} · ${t1(g.kg)} t</span>${g.b.rule!=='stack'?`<em class="lp-rule ${g.b.rule}">${RULE_LABEL[g.b.rule]}</em>`:''}</li>`).join('')}</ul>`}
+   <p class="lp-ordh">Load in this order — from the front of the deck to the back, each stack from the bottom up</p>
+   <ol class="lp-pk">${runs(l).map(g=>`<li><i class="lp-step" title="Step${g.to>g.from?'s':''} ${g.from}${g.to>g.from?'–'+g.to:''}">${g.from}${g.to>g.from?'–'+g.to:''}</i><b>${esc(g.b.pid)}</b>${g.n>1?` ×${g.n}`:''}${g.b.est?'<i class="lp-est" title="No size or weight on the sheet: planned at the size of the packages of the same kind">est.</i>':''}<span>${esc(g.b.desc||g.b.sec)} · ${t1(g.kg)} t${g.on?` · on ${esc(g.on.label||g.on.pid)}`:''}</span>${g.b.rule!=='stack'?`<em class="lp-rule ${g.b.rule}">${RULE_LABEL[g.b.rule]}</em>`:''}</li>`).join('')}</ol>`}
+/* 1C89 · the lorry's packages in the order to load them (BMPackLorry.loadOrder): the same package loaded one after
+   another is one line (steps 3–6, R-2 ×4) */
+function runs(l){const P=window.BMPackLorry,seq=P&&P.loadOrder?P.loadOrder(l):l.boxes.map((b,k)=>({step:k+1,b,level:0,on:null})),out=[];
+  for(const x of seq){const g=out[out.length-1];if(g&&g.b.pid===x.b.pid&&!x.on===!g.on){g.to=x.step;g.n++;g.kg+=x.b.kg}else out.push({from:x.step,to:x.step,b:x.b,n:1,kg:x.b.kg,on:x.on})}
+  return out}
 
 function fenceSay(l){const top=Math.max(0,...l.stacks.map(st=>st.h));
   if(l.V.kind==='container')return `<p class="lp-fence ok">Inside ${m2(l.V.deckL)} × ${m2(l.V.deckW)} × ${m2(l.V.innerH)} m, door ${m2(l.V.doorW)} × ${m2(l.V.doorH)} m · highest stack ${m2(top)} m — every package goes in through the door.</p>`;
   if(!(l.V.fenceH>0))return `<p class="lp-cog">Flat deck, no sides: the highest stack is ${m2(top)} m (the lorry may carry ${m2(l.V.maxH)} m) — strap every package.</p>`;
   const over=top-l.V.fenceH;
   return `<p class="lp-fence ${over>l.V.overFence+.01?'bad':over>.02?'warn':'ok'}">High fence ${m2(l.V.fenceH)} m · highest stack ${m2(top)} m${over>.02?` — ${m2(over)} m above the fence: strap it down`:' — everything stays inside the fence'}.</p>`}
-function listHtml(m){const L=m.R.lorries;if(!L.length)return '';const col=colOf(secsOf(m.R)),maxL=Math.max(...L.map(l=>l.V.deckL));
+function listHtml(m){const L=m.R.lorries;if(!L.length)return '';const col=colOf(secsOf(m.R)),maxL=Math.max(...L.map(l=>l.V.deckL)),up={maxW:Math.max(...L.map(l=>l.V.deckW))};
   return `<section class="pk-card lp-cards"><div class="lp-cardhead"><h3>${U().One} by ${U().one}</h3><span class="pkl-keys">${secsOf(m.R).slice(0,9).map(s=>`<span><i style="background:${col(s)}"></i>${esc(s||'Other')}</span>`).join('')}<span><i class="tall"></i>stacked</span><span><i class="alone"></i>alone</span></span></div>
    <ol class="lp-list">${L.map(l=>`<li class="lp-c${l.no===sel?' sel':''}${l.worst&&l.worst.pct>1.005?' bad':''}" data-lp-sel="${l.no}" tabindex="0" title="Show ${U().one} ${l.no} in 3D">
      <div class="lp-ct"><b>${U().One} ${l.no} · ${esc(l.name)}</b>${l.V.fenceH>0?`<small class="lp-fz">high fence ${m2(l.V.fenceH)} m</small>`:''}<span>${l.n} package${l.n>1?'s':''} · ${t1(l.kg)} t${l.cost?` · RM ${n0(l.cost)}`:''}</span>${bars(l)}<small class="lp-dec">${decideSay(l)}</small></div>
-     <div class="lp-svgw">${deckSvg(l,col,maxL)}</div></li>`).join('')}</ol></section>`}
+     <div class="lp-svgw">${deckSvg(l,col,maxL)}</div><div class="lp-svgp">${deckSvg(l,col,maxL,up)}</div></li>`).join('')}</ol></section>`}
 
 /* 1C83 · the AI's moves (a package to another lorry) and retypes (a lorry on another type) applied to the plan shown,
    and the result checked by the planner itself (deck, stacking rules, axles, gross weight, fence) — offered only when it
@@ -232,6 +247,13 @@ function aiTry(m,A){
     return fewer>0||b<a-1?{ok:true,said:[`a deeper search by the planner (three times as long): ${X.lorries.length} ${unit(X.lorries.length)}`],X,groups:A.deep,fewer,better:true,cost:X.cost,cost0:R.cost,deep:true}:null})():null;
   if(!((A.moves||[]).length||(A.retype||[]).length)){v=deep||{ok:false,none:true,why:'the plan above is already the best the planner and the AI found'};aiTryMemo={k,v};return v}
   const groups=R.lorries.map(l=>({no:l.no,type:l.V.id,keys:l.boxes.map(P.boxKey),pids:l.boxes.map(b=>b.pid)})),said=[];
+  // 1C89: the same changes in the form the planner's salvage takes them (by lorry index), with what each says
+  const base=groups.map(g=>({type:g.type,keys:g.keys.slice()})),ch={moves:[],retype:[],empty:[]};
+  for(const mv of A.moves||[]){const at=groups.findIndex(g=>g.no===mv.to);if(at<0)continue;
+    const keys=groups.flatMap((g,i)=>i===at?[]:g.keys.filter((k,j)=>g.pids[j]===mv.package));if(keys.length)ch.moves.push({keys,to:at,say:`<b>${esc(mv.package)}</b> → lorry ${mv.to}`})}
+  for(const rt of A.retype||[]){const at=groups.findIndex(g=>g.no===rt.lorry),V=R.types.find(T=>T.id===rt.type);if(at>=0&&V&&groups[at].type!==V.id)ch.retype.push({at,type:V.id,say:`lorry ${rt.lorry} → <b>${esc(V.name)}</b>`})}
+  // a lorry the AI meant to empty: every package of it moved to another lorry
+  groups.forEach((g,i)=>{const gone=new Set(ch.moves.filter(mv=>mv.to!==i).flatMap(mv=>mv.keys));if(g.keys.length&&g.keys.every(k=>gone.has(k)))ch.empty.push(i)});
   for(const mv of A.moves||[]){const to=groups.find(g=>g.no===mv.to);if(!to)continue;let n=0;
     for(const g of groups){if(g===to)continue;const keep=[],kp=[];g.keys.forEach((key,i)=>{if(g.pids[i]===mv.package){to.keys.push(key);to.pids.push(g.pids[i]);n++}else{keep.push(key);kp.push(g.pids[i])}});g.keys=keep;g.pids=kp}
     if(n)said.push(`<b>${esc(mv.package)}</b> → lorry ${mv.to}`)}
@@ -242,6 +264,13 @@ function aiTry(m,A){
   if(!X.ok)v={ok:false,said,why:X.why};
   else{const a=P.scoreOf(R),b=P.scoreOf(X),fewer=R.lorries.length-X.lorries.length;
     v={ok:true,said,X,groups:gs,fewer,better:fewer>0||b<a-1,cost:X.cost,cost0:R.cost}}
+  // 1C89: the whole set does not hold (or saves nothing): the changes that hold on their own are kept, in the AI's order,
+  // and a lorry it meant to empty is emptied by the planner where the packages fit — offered when that saves
+  if((!v.ok||!v.better)&&P.salvage){const S=P.salvage(m.B.bx,m.F,base,ch);
+    if(S&&(S.kept.length||S.emptied.length)){const X2=P.fixed(m.B.bx,m.F,S.groups);
+      if(X2.ok){const a=P.scoreOf(R),b=P.scoreOf(X2),fewer=R.lorries.length-X2.lorries.length;
+        if(fewer>0||b<a-1)v={ok:true,part:true,said:S.kept.map(c=>c.say).concat(S.emptied.map(i=>`lorry ${groups[i].no} emptied by the planner onto the others`)),
+          dropped:S.dropped.filter(d=>d.change&&d.change.say).map(d=>`${d.change.say} — ${esc(d.why)}`),whole:v.ok?'':v.why,X:X2,groups:S.groups,fewer,better:true,cost:X2.cost,cost0:R.cost}}}}
   if(deep&&(!v.ok||!v.better||P.scoreOf(deep.X)<P.scoreOf(v.X)-1))v=deep;
   aiTryMemo={k,v};return v}
 function aiPlanHtml(m,A){const t=aiTry(m,A);if(!t)return '';
@@ -250,13 +279,15 @@ function aiPlanHtml(m,A){const t=aiTry(m,A);if(!t)return '';
   if(!t.ok)return `<div class="lp-aip no"><b>The AI proposed:</b>${what}<p>Checked by the planner — <b>it does not hold</b>: ${esc(t.why)}. The plan above stays.</p></div>`;
   const n=t.X.lorries.length,was=m.R.lorries.length;
   if(!t.better)return `<div class="lp-aip"><b>The AI proposed:</b>${what}<p>Checked — it holds, but it saves nothing (${n} ${unit(n)}${t.cost!=null&&t.cost0!=null?`, RM ${n0(t.cost)} against RM ${n0(t.cost0)}`:''}). The plan above stays.</p></div>`;
-  return `<div class="lp-aip good"><b>The AI's plan: ${n} ${unit(n)}${t.fewer>0?` instead of ${was}`:''}${t.cost!=null&&t.cost0!=null&&t.cost<t.cost0?` · RM ${n0(t.cost)} instead of RM ${n0(t.cost0)}`:t.fewer>0?'':' · a cheaper mix of lorries'}</b>${what}
+  return `<div class="lp-aip good"><b>${t.deep?'The longer search':'The AI\'s plan'}: ${n} ${unit(n)}${t.fewer>0?` instead of ${was}`:''}${t.cost!=null&&t.cost0!=null&&t.cost<t.cost0?` · RM ${n0(t.cost)} instead of RM ${n0(t.cost0)}`:t.fewer>0?'':' · a cheaper mix of lorries'}</b>${t.part?`<p>Not all of the AI's changes hold together${t.whole?` (${esc(t.whole)})`:''} — the ones that do, kept by the planner:</p>`:''}${what}
+    ${t.part&&t.dropped&&t.dropped.length?`<p class="lp-aidrop">Left out: ${t.dropped.join('; ')}.</p>`:''}
     <p>Checked by the planner: every package placed by its stacking rule, every axle, the gross weight and the fence hold.</p>
-    <button type="button" class="pk-btn pk-primary" data-lp-aiuse>Use the AI plan</button></div>`}
+    <button type="button" class="pk-btn pk-primary" data-lp-aiuse>${t.deep?'Use this plan':'Use the AI plan'}</button></div>`}
 function aiHtml(m){const S=state(),A=S.ai;
   if(!A&&!aiErr&&!aiBusy)return '';
   return `<section class="pk-card lp-ai"><h3>AI check ${A&&A.at?`<small>${esc(new Date(A.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>`:''}</h3>
-   ${aiBusy?`<p class="pk-muted">${aiDeep?'The planner is searching three times as long with the stacking the AI checked …':'Claude is reading the packages and the lorries …'}</p>`:''}${aiErr?`<p class="lp-err">${esc(aiErr)}</p>`:''}
+   ${aiBusy?`<p class="pk-muted">${aiDeep?(aiErr?'The planner is searching three times as long …':'The planner is searching three times as long with the stacking the AI checked …'):'Claude is reading the packages and the lorries …'}</p>`:''}${aiErr?`<p class="lp-err">${esc(aiErr)}</p>`:''}
+   ${A&&A.solo&&!aiErr&&!aiBusy?`<p class="pk-muted">The AI could not answer — the planner searched three times as long on its own${(A.deep||[]).length?'':' and found nothing cheaper than the plan above'}.</p>`:''}
    ${A&&A.summary?`<p class="lp-sum">${esc(A.summary)}</p>`:''}
    ${A&&A.tips&&A.tips.length?`<ol class="lp-tips">${A.tips.map(t=>`<li>${esc(t.text)}${(t.lorries||[]).length?`<span class="lp-chips">${t.lorries.filter(n=>n<=m.R.lorries.length).map(n=>`<button type="button" class="pk-chip" data-lp-sel="${n}">Lorry ${n}</button>`).join('')}</span>`:''}</li>`).join('')}</ol>`:''}
    ${A?aiPlanHtml(m,A):''}
@@ -278,7 +309,7 @@ const noSize=x=>{const u=(x&&(x.unmeasured||(x.info&&x.info.unmeasured)))||[];re
 function leftHtml(m){const L=m.R.left;if(!L.length)return '';
   return `<details class="pk-card lp-left" open><summary><b>Not on a ${U().one}</b><span class="pk-chip warn">${L.length}</span></summary><ul>${L.slice(0,80).map(x=>`<li><b>${esc(x.b.label)}</b><span>${esc(x.b.desc||x.b.sec||'')}${x.b.L?` · ${m2(x.b.L)} × ${m2(x.b.W)} × ${m2(x.b.H)} m · ${n0(x.b.kg)} kg`:''} — ${esc(x.why)}</span></li>`).join('')}</ul></details>`}
 
-function rulesHtml(){return `<details class="pk-card pkl-rules"><summary>How the plan is worked out</summary><p>Every package stands upright and is turned on the deck only. Packages are stacked only where the deck is full — first every package goes on the floor of a lorry of the plan that has room — and then only when their rule allows: at most 3 high, the upper one no heavier and standing fully on the lower one, never more on a package than it can carry (its own weight at most — a bundle of steel plates, sections or pipes twice its own; a timber crate or pallet 1,500 kg per m² of lid, a plywood case or box 600 kg per m²), no stack taller than about twice its base, within the lorry's load height and the fence. Tube bundles, pipes, steel sections and plates are stacked like on like only (a tube bundle on a tube bundle, two high; the others three high), with timber between, never under or on a crate. The weight on every axle is worked out from where each package stands on the deck (a beam on its axle groups; the unladen weight spread as set in Lorry types); the load is moved along the deck until every axle and the gross weight are within the plate, and the steering axle keeps at least a fifth of the weight. The lorries are filled one by one so that each uses both its floor and its weight — light, long packages go with heavy, short ones — then the emptiest lorry is emptied into the others when it can be, and each lorry is put on the cheapest type that still carries its load. Last, two to four lorries at a time are emptied and loaded again in several ways, hundreds of times, and a change is kept only when the plan costs less (each lorry counted with its trip rate, or its size when no rate is set, and a quarter of a 40ft trip for the driver, the loading bay and the lashing). It is a plan for the transport company: the lashing and the final positions are theirs.</p></details>`}
+function rulesHtml(){return `<details class="pk-card pkl-rules"><summary>How the plan is worked out</summary><p>Every package stands upright and is turned on the deck only. Packages are stacked only where the deck is full — first every package goes on the floor of a lorry of the plan that has room — and then only when their rule allows: at most 3 high, the upper one no heavier and standing fully on the lower one, never more on a package than it can carry (its own weight at most — a bundle of steel plates, sections or pipes twice its own; a timber crate or pallet 1,500 kg per m² of lid, a plywood case or box 600 kg per m²), no stack taller than about twice its base, within the lorry's load height and the fence. Tube bundles, pipes, steel sections and plates are stacked like on like only (a tube bundle on a tube bundle, two high; the others three high), with timber between, never under or on a crate. The weight on every axle is worked out from where each package stands on the deck (a beam on its axle groups; the unladen weight spread as set in Lorry types); the load is moved along the deck until every axle and the gross weight are within the plate, and the steering axle keeps at least a fifth of the weight. The lorries are filled one by one so that each uses both its floor and its weight — light, long packages go with heavy, short ones — then the emptiest lorry is emptied into the others when it can be, and each lorry is put on the cheapest type that still carries its load. Last, two to four lorries at a time are emptied and loaded again in several ways, hundreds of times, and a change is kept only when the plan costs less (each lorry counted with its trip rate, or its size when no rate is set, and a quarter of a 40ft trip for the driver, the loading bay and the lashing). “The least possible” is shown when no plan can do with fewer lorries — by weight, by floor, or by the deck length that packages too wide to stand side by side need one behind the other. Each lorry lists its packages in the order to load them: from the front of the deck to the back, a row across at a time, each stack from the bottom up. It is a plan for the transport company: the lashing and the final positions are theirs.</p></details>`}
 
 /* ── the lorry types editor ── */
 const F=(lab,path,v,unit,hint)=>`<label class="lp-f"><span>${lab}${unit?` <i>${unit}</i>`:''}</span><input data-lp-f="${path}" value="${esc(v==null?'':v)}" inputmode="decimal"${hint?` title="${esc(hint)}"`:''}></label>`;
@@ -356,14 +387,20 @@ async function askAI(){
     lorries:R.lorries.map(l=>({no:l.no,type:l.name,kg:l.kg,payMax:l.payMax,floor:pc(l.floor),len:pc(l.len),decides:l.decides,axles:l.axles.map(a=>`${a.unit==='prime mover'?'PM ':''}${a.name} ${t1(a.kg)}/${t1(a.limit)} t`).join(', '),packages:[...new Set(l.boxes.map(b=>b.pid))],
       free:`${m2(l.freeL)} m of deck and ${t1(l.freeKg)} t free`,stacked:l.stacks.filter(st=>st.boxes.length>1).map(st=>st.boxes.map(b=>b.pid).join(' on ')).slice(0,12).join('; ')})),
     types:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>({id:V.id,name:V.name})),rated:!!R.rated,cost:R.cost||null,
-    left:R.left.map(x=>({id:x.b.pid,why:x.why})),bound:R.bound?`${R.bound.byKg} by weight, ${R.bound.byFloor} by floor (${R.bound.type})`:'',
+    left:R.left.map(x=>({id:x.b.pid,why:x.why})),bound:R.bound?`${Math.max(R.bound.byKg,R.bound.byFloor,R.bound.byLength||0)} ${unit(2)} — ${R.bound.byKg} by weight, ${R.bound.byFloor} by floor (${R.bound.type})${R.bound.byLength?`, ${R.bound.byLength} by the deck length the wide packages need one behind the other`:''}`:'',
     fleet:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>`${V.name}: deck ${m2(V.deckL)}x${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries ${t1(V.payMax)} t${V.fenceH>0?`, fence ${m2(V.fenceH)} m`:''}${V.rate?`, RM ${n0(V.rate)} a trip`:V.cost>0?`, trip cost ${V.cost} of a 40ft trip`:''}${V.count!=null?`, ${V.count} available`:''}`).join('; ')};
-  try{const r=await ctx.api('/load-ai',{method:'POST',body});if(r.off||(r.error&&!r.tips)){aiErr=r.error||'The AI check is off';aiOn=false}
+  // 1C85: with the stacking the AI corrected, the planner searches three times as long — kept when it is cheaper.
+  // 1C89: the deeper search of the planner (deep: every lorry emptied and loaded again, not only the emptiest); and it runs
+  // when the AI cannot answer too — the check still finds what a longer search saves
+  const deeper=async S=>{try{aiDeep=true;draw();await new Promise(res=>setTimeout(res,40));const m2=compute(),P=window.BMPackLorry,D=P.optimize(m2.B.bx,m2.F,{ms:7500,deep:true});
+      if(!D.left.length||D.left.length<=m2.R.left.length){if(P.scoreOf(D)<P.scoreOf(m2.R)-1)S.ai.deep=D.lorries.map(l=>({type:l.V.id,keys:l.boxes.map(P.boxKey)}))}
+      saveState();memo=null}catch(e){}finally{aiDeep=false}};
+  try{let r;try{r=await ctx.api('/load-ai',{method:'POST',body})}catch(e){r={error:e.message||'The AI check did not answer'}}
+    if(r.off||(r.error&&!r.tips)){aiErr=`${r.error||'The AI check is off'} — the planner searched three times as long on its own instead.`;aiOn=false;
+      const S=state();S.ai={summary:'',tips:[],handling:[],moves:[],retype:[],planNo:R.lorries.length,at:Date.now(),solo:true};saveState();memo=null;await deeper(S);
+      ctx.toast(S.ai.deep?'The planner found a cheaper plan — checked below':'The planner found nothing cheaper — the plan above is the best it has')}
     else{const S=state();S.ai={summary:r.summary||'',tips:r.tips||[],handling:r.handling||[],moves:r.moves||[],retype:r.retype||[],planNo:R.lorries.length,at:Date.now()};saveState();memo=null;
-      // 1C85: with the stacking the AI corrected, the planner searches three times as long — kept when it is cheaper
-      try{aiDeep=true;draw();await new Promise(res=>setTimeout(res,40));const m2=compute(),P=window.BMPackLorry,D=P.optimize(m2.B.bx,m2.F,{ms:7500});
-        if(!D.left.length||D.left.length<=m2.R.left.length){if(P.scoreOf(D)<P.scoreOf(m2.R)-1)S.ai.deep=D.lorries.map(l=>({type:l.V.id,keys:l.boxes.map(P.boxKey)}))}
-        saveState();memo=null}catch(e){}finally{aiDeep=false}
+      await deeper(S);
       const n=(r.handling||[]).length,k=(r.moves||[]).length+(r.retype||[]).length;
       ctx.toast(n||k?`AI check done — ${n?`${n} stacking rule${n>1?'s':''} corrected, the plan follows`:''}${n&&k?'; ':''}${k?`${k} change${k>1?'s':''} to the plan proposed — checked below`:''}`:'AI check done')}}
   catch(e){aiErr=e.message||'The AI check did not answer'}
@@ -373,16 +410,17 @@ function printSheet(){
   // 1C87: printed in black and white — no coloured blocks (each package is named on its block)
   const m=compute(),R=m.R,x=ctx.list;if(!R.lorries.length)return;const col=()=>'#ffffff',maxL=Math.max(...R.lorries.map(l=>l.V.deckL));
   const when=new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  const lorry=l=>{const grp=new Map();for(const b of l.boxes){if(!grp.has(b.pid))grp.set(b.pid,{b,n:0,kg:0});const g=grp.get(b.pid);g.n++;g.kg+=b.kg}
+  const lorry=l=>{
     return `<section><h2>${U().One} ${l.no} · ${esc(l.name)} <small>${l.n} packages · ${t1(l.kg)} t · ${decideSay(l).replace(/<[^>]+>/g,'')}</small></h2>${deckSvg(l,col,maxL)}
      <p class="ax">${l.axles.map(a=>`${a.unit==='prime mover'?'Prime mover ':''}${esc(a.name)} ${t1(a.kg)} / ${t1(a.limit)} t`).join(' · ')}</p>
-     <table><thead><tr><th>Package</th><th>What</th><th>Size (m)</th><th>kg</th><th>Loaded</th></tr></thead><tbody>${[...grp.values()].map(g=>`<tr><td><b>${esc(g.b.pid)}</b>${g.n>1?' ×'+g.n:''}</td><td>${esc(g.b.desc||g.b.sec||'')}${g.b.rule!=='stack'?` <i>(${RULE_LABEL[g.b.rule]})</i>`:''}</td><td>${m2(g.b.L)} × ${m2(g.b.W)} × ${m2(g.b.H)}</td><td>${n0(g.kg)}</td><td>&#9744;</td></tr>`).join('')}</tbody></table>
+     <table><thead><tr><th class="st">Step</th><th>Package</th><th>What</th><th>Size (m)</th><th class="r">kg</th><th>Stands on</th><th>Loaded</th></tr></thead><tbody>${runs(l).map(g=>`<tr><td class="st">${g.from}${g.to>g.from?'–'+g.to:''}</td><td><b>${esc(g.b.pid)}</b>${g.n>1?' ×'+g.n:''}</td><td>${esc(g.b.desc||g.b.sec||'')}${g.b.rule!=='stack'?` <i>(${RULE_LABEL[g.b.rule]})</i>`:''}</td><td>${m2(g.b.L)} × ${m2(g.b.W)} × ${m2(g.b.H)}</td><td class="r">${n0(g.kg)}</td><td>${g.on?esc(g.on.label||g.on.pid):'the deck'}</td><td>&#9744;</td></tr>`).join('')}</tbody></table>
+     <p class="ord">Load from the front of the deck to the back${l.V.kind==='container'?' (the front wall first, the doors last)':''}, each stack from the bottom up.</p>
      <div class="sig"><div>Lorry no.</div><div>Driver</div><div>Loaded by</div></div></section>`};
   const html=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Load sheet — ${esc(x.label)}</title><style>
    body{font:12px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0d1726;margin:20px}h1{font-size:18px;margin:0}h2{font-size:14px;margin:16px 0 6px}h2 small{font-weight:500;color:#3a4a62}
    svg{width:100%;max-height:190px}.lp-deck{fill:#fff;stroke:#5b6a80}.lp-cab{fill:#fff;stroke:#5b6a80}.lp-cabt{fill:#3a4a62}.lp-door{fill:none;stroke:#3a4a62;stroke-width:3}.lp-st rect{fill:#fff!important;stroke:#0d1726!important;stroke-width:1.1}.lp-st text{fill:#0d1726!important;font-weight:800;font-family:ui-monospace,Consolas,monospace}.lp-in{stroke:#0d1726;stroke-width:.8;stroke-opacity:.6}
    .lp-fl{fill:none;stroke:#5b6a80;stroke-width:2.6;stroke-dasharray:6 3}.lp-ax circle{stroke:#0d1726;stroke-width:1.2;fill:#fff}.lp-ax.warn circle{fill:#9aa5b4}.lp-ax.bad circle{fill:#0d1726}.ax{margin:2px 0 6px;color:#3a4a62}
-   table{width:100%;border-collapse:collapse}th,td{border:1px solid #9aabb6;padding:5px 6px;text-align:left}section{break-inside:avoid;margin-bottom:14px}.sig{margin-top:14px;display:flex;gap:30px}.sig div{flex:1;border-top:1px solid #9fb0c6;padding-top:3px;color:#3a4a62}
+   table{width:100%;border-collapse:collapse}th,td{border:1px solid #9aabb6;padding:5px 6px;text-align:left;overflow-wrap:anywhere}th.r,td.r{text-align:right;font-variant-numeric:tabular-nums}th.st,td.st{width:44px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}.ord{margin:4px 0 0;color:#3a4a62;font-size:11px}section{break-inside:avoid;margin-bottom:14px}.sig{margin-top:14px;display:flex;gap:30px}.sig div{flex:1;border-top:1px solid #9fb0c6;padding-top:3px;color:#3a4a62}
    @media print{body{margin:10mm}}</style></head><body><div class="bm-brand" style="display:flex;align-items:center;gap:5mm;margin:0 0 4mm;padding-bottom:2.5mm;border-bottom:.4mm solid #1d4e89"><img data-bm-own-logo src="${window.BM_LOGO||location.origin+'/boilermech_energy_logo.png'}" alt="BoilerMech Energy" style="height:13mm;width:auto;display:block"><b style="font:700 9pt/1.2 Arial,sans-serif;letter-spacing:.12em;color:#0f2a4a">BOILERMECH · LOAD SHEET</b></div><h1>Load sheet — ${esc(x.label)}</h1><p>${R.lorries.length} ${unit(R.lorries.length)}${R.rated&&R.cost?` · RM ${n0(R.cost)}`:''} · printed ${esc(when)}. The front of each lorry is on the left; the dots are the axles.</p>
    ${R.lorries.map(lorry).join('')}${R.left.length?`<h2>Not on a ${U().one}</h2><ul>${R.left.map(q=>`<li><b>${esc(q.b.label)}</b> — ${esc(q.why)}</li>`).join('')}</ul>`:''}</body></html>`;
   const w=window.open('','_blank');if(!w){ctx.toast('Allow pop-ups for this page to print the sheet');return}
@@ -430,7 +468,7 @@ function onClick(e){
   if(d.lpUndoai){const S=state(),b=compute().B.bx.find(x=>x.pid===d.lpUndoai);if(b)S.user[d.lpUndoai]=b.autoRule;saveState();memo=null;return draw()}
   if(d.lpAiuse!==undefined){const m=compute(),S=state(),t=aiTry(m,S.ai);if(!t||!t.ok||!t.better)return draw();
     S.pin={groups:t.groups,at:Date.now(),mode:mode(),from:'AI'};pinLost='';saveState();memo=null;sel=1;draw();if(ctx.changed)ctx.changed();
-    ctx.toast(`The AI plan is used — ${t.X.lorries.length} ${unit(t.X.lorries.length)}`);return}
+    ctx.toast(`${t.deep?'The longer search\'s plan':'The AI plan'} is used — ${t.X.lorries.length} ${unit(t.X.lorries.length)}`);return}
   if(d.lpUnpin!==undefined){const S=state();S.pin=null;pinLost='';saveState();memo=null;sel=1;draw();if(ctx.changed)ctx.changed();ctx.toast("The planner's own plan again");return}}
 function onInput(e){const t=e.target;if(!t.dataset||!t.dataset.lpF)return;readField(t);draw()}
 function onKey(e){const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.classList&&t.classList.contains('lp-c')){e.preventDefault();t.click()}}
@@ -456,7 +494,7 @@ function quick(list,plan,later,cb,kind){
 /* the same for containers (the Overview and the Combine page say how many, and of which sizes) */
 function quickC(list,plan,later){return quick(list,plan,later,null,'container')}
 function sum(R){const by=new Map();for(const V of R.types)for(const l of R.lorries)if(l.V.id===V.id)by.set(l.name,(by.get(l.name)||0)+1);
-  return {n:R.lorries.length,types:[...by].map(([k,v])=>v+' × '+k).join(' + '),left:R.left.length,least:R.bound?Math.max(R.bound.byKg,R.bound.byFloor):null}}
+  return {n:R.lorries.length,types:[...by].map(([k,v])=>v+' × '+k).join(' + '),left:R.left.length,least:R.bound?Math.max(R.bound.byKg,R.bound.byFloor,R.bound.byLength||0):null}}
 
 window.BMLoadPlanPage={render,active,quick,quickC,_test:{compute:()=>compute(),deckSvg,setPath}};
 })();

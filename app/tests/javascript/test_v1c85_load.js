@@ -55,7 +55,7 @@ ok(Wp.left.length===1&&Wx.ok,'a package no lorry type takes is not "missing" whe
 // ── the page and the AI check ───────────────────────────────────────────────────────────────────────────
 const lp=fs.readFileSync(W+'packing_loadplan.js','utf8'),ai=fs.readFileSync(__dirname+'/../../backend/packing_load_ai.py','utf8');
 ok(/like:'Like on like'/.test(lp)&&/\['stack','top','like','alone'\]\.map/.test(lp),'the page shows and sets "Like on like"');
-ok(/P\.optimize\(m2\.B\.bx,m2\.F,\{ms:7500\}\)/.test(lp)&&/A\.deep/.test(lp),'with the AI check, the planner searches three times as long and offers the cheaper plan, checked');
+ok(/P\.optimize\(m2\.B\.bx,m2\.F,\{ms:7500(,deep:true)?\}\)/.test(lp)&&/A\.deep/.test(lp),'with the AI check, the planner searches three times as long and offers the cheaper plan, checked');
 ok(/RULES = \('stack', 'top', 'like', 'alone'\)/.test(ai)&&/like = long steel or plate stacked ONLY on its own kind/.test(ai)&&/makes the plan cheaper/.test(ai),'the AI is told like on like and to cut the cost');
 for(const f of ['packing_lorry.js','packing_loadplan.js'])ok(!/[㐀-鿿]/.test(fs.readFileSync(W+f,'utf8')),f+': English only');
 console.log('test_v1c85_load.js: '+n+' checks passed');
