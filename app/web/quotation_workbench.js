@@ -2969,6 +2969,8 @@ const QS={data:null,loading:null,key:'',fees:new Set(),sups:[],eq:'',eqRows:[],c
    lorry, a barge, containers) one line per type with how many. QS.eq / QS.lorry stay the text the rest reads. */
 const qsEqText=rows=>rows.filter(r=>String(r.type||'').trim()&&Number(r.qty)>0).map(r=>`${Math.round(Number(r.qty))} x ${String(r.type).replace(/[,;+&]+/g,' ').trim()}`).join(', ');
 function qsEqSync(){const all=QS.eqRows.filter(r=>!r.sup);QS.eq=qsEqText(all.length?all:QS.eqRows)}
+/** 1C87 · how many containers the job ships (step 4) — the quotations of the route are compared for as many */
+function qsContCount(){let n=0;for(const x of equipParse(QS.eq||''))if(/^(?:20|40|45)|FLAT\s*RACK|OPEN\s*TOP|REEFER|ISO\s*TANK/i.test(String(x.type||'')))n+=Number(x.qty)||0;return n>0?String(Math.min(n,999)):''}
 /** the equipment of one supplier: the lines for every supplier and its own lines (same type added up) */
 const qsPlanFor=name=>equipParse(qsEqText(QS.eqRows.filter(r=>!r.sup||(name&&qsNorm(r.sup)===qsNorm(name)))));
 const qsLorryN=v=>Math.max(1,Math.min(20,parseInt(String(v||'').replace(/[^\d]/g,''),10)||1));
@@ -3141,7 +3143,7 @@ function qtRenderBlank(){
  // 1C83: the lorry quotes of the route — the panel follows the route, the trips and the lorry typed
  const LP=window.BMJobLorryPick;
  const lpCtx=()=>({origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),trips:($('#qtBTrips')?.value||'').trim(),toast,
-  kind:qsKind(),cbm:($('#qtBCbm')?.value||'').trim(),weight:($('#qtBWeight')?.value||'').trim(),post:qsPost,openQuote:qsOpenQuote,
+  kind:qsKind(),cbm:($('#qtBCbm')?.value||'').trim(),weight:($('#qtBWeight')?.value||'').trim(),conts:qsContCount(),post:qsPost,openQuote:qsOpenQuote,
   onTrips:v=>{QS.trips=v;const i=$('#qtBTrips');if(i&&i.value!==v)i.value=v;qsFootText()},
   onSuppliers:names=>{const was=new Set((QS.lpSups||[]).map(qsNorm));QS.sups=QS.sups.filter(n=>!was.has(qsNorm(n)));QS.lpSups=names.slice();
    const rest=QS.sups.slice();QS.sups=[];qsAddSuppliers([...names,...rest]);const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario());const st=$('#qsSupHead');if(st)st.textContent=qsSupHead();qsEqRowsRefresh();qsLorryDedupe();qsFootText()}});
@@ -3157,6 +3159,8 @@ function qtRenderBlank(){
   for(const id of ['qtBOrigin','qtBDestination','qtBTrips','qtBCbm','qtBWeight'])$('#'+id)?.addEventListener('input',e=>{if(id==='qtBTrips')QS.trips=e.target.value;clearTimeout(lpShow._t);lpShow._t=setTimeout(()=>{lpShow();qsFootText()},300)});
   // a container job: the equipment typed in step 4 is what the container quotes are compared for (nothing typed above)
   $('#qsEqRows')?.addEventListener('input',()=>{if(qsKind()!=='container'||String(QS.lorry||'').trim())return;clearTimeout(lpShow._e);lpShow._e=setTimeout(()=>{LP.setText(qsItemText());lpShow();qsLorryDedupe();qsFootText()},400)});
+  // 1C87: how many containers — the whole quotations of the route are compared for as many (any kind of job)
+  $('#qsEqRows')?.addEventListener('input',()=>{clearTimeout(lpShow._c);lpShow._c=setTimeout(()=>{lpShow();qsFootText()},450)});
   if(qsItemText()&&!LP.active())LP.setText(qsItemText());
   lpShow()}
  // 1C83: equipment as it is read ("2 × 40HC · 1 × 20GP"), suppliers typed or pasted, fees typed
@@ -3490,7 +3494,9 @@ async function qtCreateBlank(btn){
     const name=t.section||'Lorry transport';if(!secs.has(name))secs.set(name,[]);secs.get(name).push(r)}
    d.sections.unshift(...[...secs].map(([name,rows])=>({id:uuid(),name,rows})));
    // 1C85: the SST of a whole quotation's fees (on the fees it marks) — the supplier's SST amount
-   for(const sp of d.suppliers){const q=lp.suppliers.find(x=>qsNorm(x.name)===qsNorm(sp.name));if(q&&q.sst>0)sp.sstAmount=String(Math.round(q.sst*100)/100)}
+   // 1C87: its discount — taken off the supplier's total (the job has no fee below zero)
+   for(const sp of d.suppliers){const q=lp.suppliers.find(x=>qsNorm(x.name)===qsNorm(sp.name));if(q&&q.sst>0)sp.sstAmount=String(Math.round(q.sst*100)/100);
+    if(q&&q.discount>0)sp.discount=String(Math.round(q.discount*100)/100)}
    const veh=lp.types.filter(t=>t.kind==='lorry'),ves=lp.types.filter(t=>t.kind==='vessel');
    if(veh.length||ves.length)d.meta.lorry=[...veh,...ves].map(t=>t.label+(t.n>1?' × '+t.n:'')).join(', ');
    if(ves.length)d.meta.vessel=ves.map(t=>t.label+(t.n>1?' × '+t.n:'')).join(', ');
@@ -3624,9 +3630,14 @@ function qxQuoteMarks(){if(!doc)return;const t=todayIso();
   const inp=document.querySelector(`#sectionList input[data-bid="${CSS.escape(r.id)}"][data-sid="${CSS.escape(s.id)}"][data-key="rate"]`);const wrap=inp&&inp.closest('.bid-rate-wrap');if(!wrap)continue;
   let m=wrap.querySelector('.qx-qsrc');if(!m){m=document.createElement('button');m.type='button';m.className='qx-qsrc';m.dataset.qsrcRow=r.id;m.dataset.qsrcSid=s.id;wrap.append(m)}
   qxQuoteMark(m,b,t)}}
-function qxQuoteMark(m,b,t){const q=b.quote;const v=rateAmount(b.rate);const edited=!v||Math.abs(v.value-Number(q.rate))>0.004;const expired=q.validUntil&&q.validUntil<(t||todayIso());
+function qxQuoteMark(m,b,t){const q=b.quote;const v=rateAmount(b.rate);const expired=q.validUntil&&q.validUntil<(t||todayIso());
+ // 1C87: the rate as it went into the job; jobs made before kept a foreign or per-unit rate there (USD 10 for RM 44.00, the
+ // rate under a minimum charge, a percentage) — the same rate in ringgit, the minimum, a percentage are not "changed"
+ const near=(a,b2)=>Math.abs(a-b2)<=0.01,qr=Number(q.rate)||0,fx=Number(q.fx)||0;
+ const edited=!v||!(near(v.value,qr)||fx&&near(v.value,Math.round(qr*fx*100)/100)||String(q.per||'')==='%');
+ const cur=v&&v.currency&&v.currency!=='MYR'?v.currency:'RM';
  m.textContent=q.src==='qr'?'QR':'LQ';m.className='qx-qsrc'+(expired?' expired':'')+(edited?' edited':'');
- m.title=`${q.where||(q.src==='qr'?'Quote records':'Lorry Quotes')} · ${q.ref||''} · ${q.vehicle||''} RM ${MONEY(Number(q.rate)||0)} / ${String(q.per||'trip').toLowerCase()}${q.route?' · '+q.route:''}${q.validUntil?(expired?' · expired '+displayQuoteDate(q.validUntil)+' — ask for a new rate':' · valid until '+displayQuoteDate(q.validUntil)):''}${edited?` · the rate here was changed from RM ${MONEY(Number(q.rate)||0)}`:''} — click to open the quote`;
+ m.title=`${q.where||(q.src==='qr'?'Quote records':'Lorry Quotes')} · ${q.ref||''} · ${q.vehicle||''} ${cur} ${MONEY(qr)} / ${String(q.per||'trip').toLowerCase()}${q.quoted?' ('+q.quoted+')':''}${q.route?' · '+q.route:''}${q.validUntil?(expired?' · expired '+displayQuoteDate(q.validUntil)+' — ask for a new rate':' · valid until '+displayQuoteDate(q.validUntil)):''}${edited?` · the rate here was changed from ${cur} ${MONEY(qr)}`:''} — click to open the quote`;
  m.setAttribute('aria-label',m.title)}
 document.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('.qx-qsrc');if(!m||!doc)return;e.preventDefault();
  const r=flatRows().find(x=>x.r.id===m.dataset.qsrcRow)?.r;const q=r?.bids?.[m.dataset.qsrcSid]?.quote;if(!q)return;
@@ -3791,7 +3802,7 @@ function qaRowOptions(p){
  return `<option value="skip"${p.action==='skip'?' selected':''}>— Skip this line —</option><optgroup label="Add as a new fee">${newOpts}</optgroup>${secOpts}`;
 }
 const QA_KIND={exact:['Exact','ok'],learned:['Learned','ok'],strong:['Strong','ok'],good:['Good','good'],check:['Check','check'],weak:['Check','check'],new:['New fee','new'],tax:['Tax line','skip']};
-const QA_STATUS={included:'Included by supplier','excluded':'Excluded by supplier','at-cost':'At cost','tba':'Price to be advised'};
+const QA_STATUS={included:'Included by supplier','excluded':'Excluded by supplier','at-cost':'At cost','tba':'Price to be advised',if:'Only if incurred',alt:'Alternative — not in their total'};
 function qaRender(){
  const body=$('#qaRows');if(!body)return;
  const sid=qaTargetSid();
@@ -3818,6 +3829,7 @@ function qaWhere(l){if(!l.page&&!l.section&&!l.sheet)return '';const w=[l.sheet?
 // V164F: what the reader found besides the fee lines — quote details, the printed-total check, lines not read as fees
 function qaRenderDoc(){
  const box=$('#qaDocInfo');if(!box)return;const D=QA.doc;
+ if(!D&&qaFromRecord()&&QA.record){box.hidden=false;box.innerHTML=qaRecordBoxHtml();return;}
  if(!D){box.innerHTML='';box.hidden=true;return;}
  box.hidden=false;const M=D.meta||{},F=D.facts||{};const n2=v=>Number(v).toLocaleString('en-MY',{maximumFractionDigits:3});
  const route=F.origin||F.destination?[F.origin||'?',F.destination||'?'].join(' → '):(M.pol||M.pod?[M.pol,M.pod].filter(Boolean).join(' → '):'');
@@ -3879,7 +3891,7 @@ function qaRenderGaps(){
 function qaSummary(){
  const P=QA.plan.filter(p=>p.use);const m=P.filter(p=>p.action==='match').length,n=P.filter(p=>p.action==='new').length,s=QA.plan.length-m-n;
  let tot=0;QA.plan.forEach((p,i)=>{if(!p.use||p.action==='skip')return;const r=Number(String(p.rate).replace(/,/g,'')),q=Number(p.qty)||1;const cur=QA.lines[i].currency;if(Number.isFinite(r)&&r>0)tot+=r*q*(cur&&cur!=='MYR'?(Number(QA.fx[cur])||0):1);});
- $('#qaSummary').textContent=QA.plan.length?`${QA.plan.length} line${QA.plan.length>1?'s':''} · ${m} matched · ${n} new · ${s} skipped · RM ${MONEY(tot)}`:'';
+ $('#qaSummary').textContent=QA.plan.length?`${QA.plan.length} line${QA.plan.length>1?'s':''} · ${m} matched · ${n} new · ${s} skipped · RM ${MONEY(tot)}${qaFromRecord()&&QA.recordDiscount>0&&QA.fill.disc!==false?` · less discount RM ${MONEY(QA.recordDiscount)} (the supplier's discount)`:''}`:'';
  const curs=[...new Set(QA.plan.map((p,i)=>p.use&&p.action!=='skip'?QA.lines[i].currency:'').filter(c=>c&&c!=='MYR'))];
  const fxw=$('#qaFxWrap');fxw.hidden=!curs.length;
  fxw.innerHTML=curs.map(c=>`<label>${esc(c)} → MYR rate<input data-qa-fx="${esc(c)}" inputmode="decimal" placeholder="e.g. ${c==='USD'?'4.72':c==='SGD'?'3.45':c==='EUR'?'5.05':'0.65'}" value="${esc(QA.fx[c]||'')}"></label>`).join('')+(curs.length?'<small>Needed for foreign-currency lines. The Ex Rate column is switched on.</small>':'');
@@ -4120,7 +4132,7 @@ function qaDialog(){
  document.body.append(m);
  m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-qa-close]')){qaClose();return;}
   const fg=e.target.closest('[data-qa-forget]');if(fg){qaForget(fg);return;}
-  const fl=e.target.closest('[data-qa-fill]');if(fl&&e.target.matches('input')){QA.fill[fl.dataset.qaFill]=fl.checked;return;}
+  const fl=e.target.closest('[data-qa-fill]');if(fl&&e.target.matches('input')){QA.fill[fl.dataset.qaFill]=fl.checked;if(qaFromRecord())setTimeout(()=>{qaRenderDoc();qaSummary()},0);return;}
   const ai=e.target.closest('[data-qa-addign]');if(ai){qaAddIgnored(Number(ai.dataset.qaAddign));return;}
   const eq=e.target.closest('[data-qa-eq]');if(eq){qaSetEqMode(eq.dataset.qaEq);return;}
   const t=e.target.closest('[data-qa-src]');if(t){QA.src=t.dataset.qaSrc;m.querySelectorAll('[data-qa-src]').forEach(b=>b.setAttribute('aria-selected',String(b===t)));m.querySelector('.qa-paste').hidden=QA.src!=='paste';m.querySelector('.qa-file').hidden=QA.src!=='file';m.querySelector('.qa-record').hidden=QA.src!=='record';if(QA.src==='paste')$('#qaText').focus();if(QA.src==='record')qaLoadRecords();}
@@ -4138,7 +4150,7 @@ function qaDialog(){
  m.addEventListener('drop',e=>{const f=e.dataTransfer?.files?.[0];if(!f)return;e.preventDefault();m.classList.remove('qa-dragging');m.querySelector('[data-qa-src="file"]').click();qaReadFile(f);});
  $('#qaTarget').addEventListener('change',()=>{QA.targetManual=true;qaTargetChanged();});
  $('#qaNewName').addEventListener('input',()=>{QA.supplierHintManual=true;qaSummary();});
- $('#qaReplace').addEventListener('change',()=>{qaRenderGaps();qaSummary();});
+ $('#qaReplace').addEventListener('change',()=>{qaRenderGaps();qaSummary();if(qaFromRecord())qaRenderDoc();});
  $('#qaRows').addEventListener('change',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const i=Number(tr.dataset.i),p=QA.plan[i];
   if(e.target.matches('[data-qa-use]')){p.use=e.target.checked;p.edited.use=true;}
   else if(e.target.dataset.qaF==='row'){const v=e.target.value;p.edited.rowId=p.edited.action=true;
@@ -4163,7 +4175,7 @@ async function qaOpen(){
  if(!doc)return;if(window.BM_QUOTATION_CAN_EDIT===false)return toast('Job edit access is required to change supplier rates.');if(qxLocked())return toast('This job is approved & locked — reopen it before changing rates.');
  const m=qaDialog();QA.lines=[];QA.plan=[];QA.drafts=null;QA.doc=null;QA.mail=null;QA.fill={};$('#qaMailSrc')&&($('#qaMailSrc').hidden=true);QA.gap=new Map();QA.supplierHint='';QA.supplierHintManual=false;QA.targetManual=false;
  $('#qaText').value='';$('#qaFileInfo').textContent='';$('#qaDraft').hidden=true;
- QA.source=null;QA.dupBlock=null;QA.dupWarn=null;QA.dupWarnOk=false;QA.contentOk=false;QA.sourceOk=false;QA.records=null;QA.recordId='';QA.recordSst=0;m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
+ QA.source=null;QA.dupBlock=null;QA.dupWarn=null;QA.dupWarnOk=false;QA.contentOk=false;QA.sourceOk=false;QA.records=null;QA.recordId='';QA.recordSst=0;QA.record=null;QA.fromRecord=null;QA.recordDiscount=0;QA.recordDiscountSstBase=0;QA.recordDiscountOf=[];m.querySelector('[data-qa-src="paste"]').click();prepareDialog('#qaDialog');document.body.classList.add('qa-open');
  qaFillTargets(false);qaRender();
  await qaLoadAliases();qaRenderLearned();
  if(QA.lines.length)qaBuildPlan(true);
@@ -4190,18 +4202,86 @@ function qaRenderRecords(){
   <b>${esc(r.supplier||'Supplier')}</b><span>${esc(r.origin||'?')} → ${esc(r.destination||'?')}</span>
   <small>${esc(r.recordNo||'')} · ${(r.lines||[]).length} rate${(r.lines||[]).length>1?'s':''}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${fit(r)?' · <em>this route</em>':''}</small></button>`).join('');
 }
+/** 1C87 · the cargo a quote record is used for in this job: the job's CBM, weight and trips where it says them, else
+ *  the record's own — its CBM and weight, and the QTY printed on each fee ("crane × 2 days") */
+function qaRecordCargo(r){const C=window.BMQuoteCalc;const own=C?C.cargoOf(r):{};const M=doc?.meta||{};
+ const n=v=>{const x=parseFloat(String(v==null?'':v).replace(/,/g,''));return x>0?x:null};const cbm=n(M.cbm),kg=n(M.weight),trips=n(M.trips);
+ if(!cbm&&!kg&&!trips)return own;
+ return {cbm:cbm||kg?cbm:own.cbm,kg:cbm||kg?kg:own.kg,trips:trips?Math.min(Math.round(trips),999):null,conts:null,mine:r.id||true,job:!!(cbm||kg)}}
+const qaN3=v=>String(Math.round(Number(v)*1000)/1000);
+/** the cargo in words: "3.4 CBM · 1,200 kg" */
+function qaCargoWords(c){if(!c)return '';const f=v=>Number(v).toLocaleString('en-MY',{maximumFractionDigits:3});
+ return [c.cbm?f(c.cbm)+' CBM':'',c.kg?f(c.kg)+' kg':''].filter(Boolean).join(' · ')}
 function qaUseRecord(r){
- QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;
- // 1C87: a fee included in another price, at cost or to be advised keeps that status; a percentage has no rate of its own
- QA.lines=(r.lines||[]).filter(l=>!l.alt).map(l=>{const pc=String(l.uom||'').toUpperCase()==='%';
-  return {description:String(l.type||'').slice(0,300)+(pc&&Number(l.rate)>0?` (${Number(l.rate)}%)`:''),rate:!pc&&Number(l.rate)>0&&l.cond!=='incl'&&l.cond!=='tba'?Number(l.rate):null,qty:null,uom:pc?'LOT':QAE.normUom(l.uom||'TRIP'),total:null,currency:l.currency&&l.currency!=='MYR'?l.currency:(r.currency||'MYR'),
-   status:l.cond==='incl'?'included':l.cond==='cost'&&!(Number(l.rate)>0)?'at-cost':l.cond==='tba'||pc?'tba':'',family:QAE.family(l.type||''),raw:[r.recordNo,l.note].filter(Boolean).join(' · ').slice(0,300),warnings:[]}});
+ QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;QA.record=r;QA.fill={};
+ // 1C87: every fee of the record, as the quotation says it: a fee included in another price, at cost or to be advised
+ // keeps that status; a fee charged only if incurred and an alternative come unticked (tick one to use it); a percentage
+ // comes as what it amounts to; a rate per CBM, W/M, kg or ton for this job's cargo (else the cargo quoted), with its
+ // minimum charge; the printed QTY is kept; a discount goes to the supplier's discount and the SST to its SST amount
+ const C=window.BMQuoteCalc;const cargo=qaRecordCargo(r);const est=C?C.estimate(r,cargo):null;const rowOf=new Map();
+ if(est)for(const sec of est.sections)for(const row of sec.rows)rowOf.set(row.line,row);
+ QA.recordCargo=cargo;QA.recordEst=est;const pct=QA.recordSst;
+ const isDisc=l=>!l.cond&&!l.alt&&Number(l.rate)<0;const amt=l=>C?(C.amount(l,cargo)||0):0;const r2=v=>Math.round(v*100)/100;
+ QA.recordDiscount=r2(-(r.lines||[]).filter(isDisc).reduce((a,l)=>a+amt(l),0));
+ QA.recordDiscountSstBase=r2(-(r.lines||[]).filter(l=>isDisc(l)&&l.sst).reduce((a,l)=>a+amt(l),0));
+ QA.recordDiscountOf=(r.lines||[]).filter(isDisc).map(l=>String(l.type||'Discount'));
+ const OF={freight:'of the freight',all:'of all the fees',value:'of the cargo value'};
+ const cw=qaCargoWords(cargo),whose=cargo&&cargo.job?'this job’s':'the quoted';
+ const has=u=>u==='CBM'?cargo&&cargo.cbm!=null:u==='KG'||u==='TON'?cargo&&cargo.kg!=null:u==='W/M'?cargo&&(cargo.cbm!=null||cargo.kg!=null):false;
+ QA.lines=(r.lines||[]).map((l,i)=>[l,i]).filter(([l])=>!isDisc(l)).map(([l,i])=>{const u=String(l.uom||'').toUpperCase(),pc=u==='%';const rate=Number(l.rate);const row=rowOf.get(l);
+  const pa=pc&&row&&row.counted?row.amount:undefined;
+  const status=l.alt?'alt':l.cond==='incl'?'included':l.cond==='if'?'if':l.cond==='cost'?'at-cost':l.cond==='tba'||(pc&&pa==null)?'tba':'';
+  const cur=l.currency&&l.currency!=='MYR'?l.currency:(r.currency||'MYR');
+  if(cur!=='MYR'&&Number(l.fx)>0&&!(Number(QA.fx[cur])>0))QA.fx[cur]=String(l.fx);   // the record's exchange rate
+  let outRate=pc?(pa!=null?pa:null):rate>0&&l.cond!=='incl'&&l.cond!=='tba'?rate:null,qty=null,qtyFromCargo=null,qtyNote='',uom=pc?'LOT':QAE.normUom(l.uom||'TRIP'),qtyFromDoc=false,quoted='';const reasons=[];
+  if(pc){qty=pa!=null?1:null;if(pa!=null)quoted=`${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:' of the freight'}`}
+  else if(row&&row.counted&&rate>0){const q=row.qty,mn=Number(l.min)||0;
+   if(mn>0&&rate*q<mn){outRate=mn;qty=1;uom='LOT';qtyFromDoc=true;reasons.push(`Minimum charge ${cur!=='MYR'?cur+' ':''}${MONEY(mn)} — ${qaN3(q)} ${C.unitWord(u)} × ${MONEY(rate)} is less`);
+    quoted=`${cur!=='MYR'?cur+' ':''}${MONEY(rate)} / ${C.unitWord(u)}, minimum ${cur!=='MYR'?cur+' ':''}${MONEY(mn)}`}
+   else if(QA_MEASURE.has(u)){if(has(u)){qtyFromCargo=q;qtyNote=`QTY ${qaN3(q)} ${C.unitWord(u)} for ${whose} cargo${cw?' ('+cw+')':''}`}}
+   else if(Number(l.qty)>0||u==='TRIP'&&cargo&&cargo.trips){qty=q;qtyFromDoc=true}}   // printed (or this job's trips)
+  else if(Number(l.qty)>0)qty=Number(l.qty);
+  return {description:String(l.type||'').slice(0,300)+(pc&&rate>0?` (${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:''})`:''),
+   rate:outRate,qty,qtyFromCargo,qtyNote,qtyFromDoc,uom,total:null,currency:pc?'MYR':cur,status,docUse:!['if','alt'].includes(status)&&!(status==='at-cost'&&rate>0),
+   section:l.from==='terms'?'From the terms':String(l.section||'').slice(0,60),family:QAE.family(l.type||''),raw:[r.recordNo,l.note].filter(Boolean).join(' · ').slice(0,300),
+   warnings:[],reasons,sst:!!l.sst,recLine:i,quoted}});
+ QA.fromRecord=QA.lines;
  // a quote record is meant to be used again: no "already used" check, nothing registered
  QA.source=null;QA.sourceOk=true;QA.contentOk=true;QA.dupBlock=null;
  QA.supplierHint=String(r.supplier||'').slice(0,80);QA.supplierHintManual=false;
  qaFillTargets(false);const nm=$('#qaNewName');if(nm&&!nm.value.trim())nm.value=QA.supplierHint;
  qaBuildPlan(false);qaRender();qaRenderRecords();
  toast(`${r.recordNo||'Quote record'} · ${r.supplier||''}: check the matches, then apply`);
+}
+/** 1C87 · a quote record in the dialog: what it is, what the ticked fees come to against what the quotation comes to for
+ *  this cargo, and its SST and discount for this supplier (each can be left out) */
+function qaRecordBoxHtml(){
+ const r=QA.record||{},c=QA.recordCargo||{},e=QA.recordEst,S=qaRecordSums(),pct=QA.recordSst;
+ const sup=doc&&doc.suppliers.find(x=>x.id===qaTargetSid()),replace=!!$('#qaReplace')?.checked;
+ const cw=qaCargoWords(c),whose=c.job?'this job’s':'its';
+ const chips=[['Quote record',r.recordNo],['Route',[r.origin,r.destination].filter(Boolean).join(' → ')],['Mode',[r.mode,r.term].filter(Boolean).join(' · ')],
+  ['Cargo',cw?cw+(c.job?' — this job':' — as quoted'):''],['Valid until',r.validUntil?String(r.validUntil).slice(0,10):'']].filter(x=>x[1]);
+ // the quotation's own fees for this cargo (what is charged always — not the discount, nothing only if incurred)
+ const want=e?Math.round(e.sections.flatMap(x=>x.rows).filter(x=>x.counted&&x.amount>0).reduce((a,x)=>a+x.amount,0)*100)/100:0;
+ const blind=QA.lines.some(l=>QA_MEASURE.has(String(l.uom||'').toUpperCase())&&l.rate!=null&&!l.status&&!l.qtyFromCargo&&!l.qtyFromDoc);
+ const tail=`${S.disc?` · less discount RM ${MONEY(S.disc)}`:''}${pct>0&&QA.fill.sst!==false?` · SST RM ${MONEY(S.sst)}`:''}${S.disc||pct>0&&QA.fill.sst!==false?` → <b>RM ${MONEY(S.total)}</b>`:''}`;
+ const ok=want>0&&Math.abs(S.fees-want)<=Math.max(0.05,want*0.0005);
+ const check=blind?`<div class="qa-check-row qa-bad"><b>⚠</b><span>Some rates are per CBM, W/M, kg or ton and neither this job nor the quote record has the CBM and the weight — type them in the project details, or check each QTY.</span></div>`
+  :want>0?`<div class="qa-check-row ${ok?'qa-ok':'qa-bad'}"><b>${ok?'✓':'⚠'}</b><span>${ok?`Ticked fees RM ${MONEY(S.fees)} — this quotation’s fees for ${whose} cargo${tail}`:`Ticked fees RM ${MONEY(S.fees)}, but this quotation’s fees come to RM ${MONEY(want)} for ${whose} cargo — a fee is unticked, changed or added.${tail}`}</span></div>`:'';
+ const had=amount(sup?.sstAmount)||0,hadD=Number(sup?.discount)||0;
+ const rows=[pct>0?`<label><input type="checkbox" data-qa-fill="sst" ${QA.fill.sst!==false?'checked':''}><span>SST ${esc(String(pct))}% on the ticked fees that carry it: <b>RM ${MONEY(S.sst)}</b> → this supplier’s SST amount${had>0&&!replace?` <small>(added to its RM ${MONEY(had)})</small>`:''}</span></label>`:'',
+  QA.recordDiscount>0?`<label><input type="checkbox" data-qa-fill="disc" ${QA.fill.disc!==false?'checked':''}><span>Discount <b>RM ${MONEY(QA.recordDiscount)}</b>${QA.recordDiscountOf.length?' ('+esc(QA.recordDiscountOf.join(', ').slice(0,80))+')':''} → this supplier’s discount${hadD>0&&!replace?` <small>(it has RM ${MONEY(hadD)} — kept)</small>`:''}</span></label>`:''].filter(Boolean);
+ return `${chips.length?`<div class="qa-meta">${chips.map(([k,v])=>`<span><small>${esc(k)}</small>${esc(String(v).slice(0,60))}</span>`).join('')}</div>`:''}${check}${rows.length?`<div class="qa-fill"><b>Also from the quote record</b>${rows.join('')}</div>`:''}`;
+}
+/** 1C87 · the lines read from a quote record are still the ones in the dialog */
+const qaFromRecord=()=>!!QA.fromRecord&&QA.fromRecord===QA.lines;
+/** what the ticked lines of a quote record come to: fees (MYR), the fees with SST, the SST, the discount, the total */
+function qaRecordSums(){
+ let fees=0,sstBase=0;QA.plan.forEach((p,i)=>{const l=QA.lines[i];if(!p||!p.use||p.action==='skip')return;const r=Number(String(p.rate).replace(/,/g,''));if(!(r>0))return;
+  const cur=l.currency||'MYR',fx=cur==='MYR'?1:Number(QA.fx[cur])||0;const a=r*(Number(p.qty)||1)*fx;fees+=a;if(l.sst)sstBase+=a;});
+ const disc=QA.fill.disc!==false?QA.recordDiscount||0:0,dBase=disc?QA.recordDiscountSstBase||0:0;
+ const base=Math.max(0,sstBase-dBase),sst=Math.round(base*QA.recordSst)/100;
+ const r2=v=>Math.round(v*100)/100;return {fees:r2(fees),sstBase:r2(base),sst:r2(sst),disc:r2(disc),total:r2(fees-disc+(QA.fill.sst!==false?sst:0))};
 }
 async function qaRenderLearned(){
  const box=$('#qaLearned');if(!box)return;let list=[];
@@ -4283,20 +4363,32 @@ function qaApply(){
  qxSnapshot('map supplier quote',true);
  if(!sup){sup={id:uuid(),name,tax:'0',discount:'0',sstAmount:'0',equipmentPlan:[]};doc.suppliers.push(sup);sid=sup.id;}
  else if(name&&!String(sup.name||'').trim())sup.name=name;
- if(QA.src==='record'&&QA.recordSst&&!(Number(sup.tax)>0))sup.tax=String(QA.recordSst);   // 1C54: the record's SST %
- const replace=$('#qaReplace').checked;let written=0,kept=0,added=0,na=0,fxUsed=false;
+ const fromRec=qaFromRecord();
+ if(fromRec&&QA.recordSst&&!(Number(sup.tax)>0))sup.tax=String(QA.recordSst);   // 1C54: the record's SST %
+ const replace=$('#qaReplace').checked;let written=0,kept=0,added=0,na=0,fxUsed=false,sstBase=0;
+ // 1C87: the record's discount is the supplier's discount (the job has no fee below zero)
+ let discSet=0;if(fromRec&&QA.fill.disc!==false&&QA.recordDiscount>0&&(replace||!(Number(sup.discount)>0))){sup.discount=String(QA.recordDiscount);discSet=QA.recordDiscount}
+ // the MYR amount of a line written, for the SST of the fees that carry it
+ const myr=x=>{const r=Number(String(x.p.rate||'').replace(/,/g,'')),cur=x.l.currency||'MYR',fx=cur==='MYR'?1:Number(QA.fx[cur])||0;return r>0?r*(Number(x.p.qty)||1)*fx:0};
  const bidFor=(x)=>{const raw=String(x.p.rate||'').replace(/,/g,'').trim(),cur=x.l.currency||'MYR',qty=String(x.p.qty||'').trim()||'1',uom=String(x.p.uom||'').trim().toUpperCase().slice(0,40)||'LOT';
   if(!raw&&x.l.status==='included')return {rate:'',qty:'',uom:'',fx:'1',notApplicable:true};
   if(!raw)return null;
   if(cur!=='MYR'){const fx=Number(QA.fx[cur]);if(QA_FX_NATIVE.has(cur)){fxUsed=true;return {rate:`${cur} ${raw}`.slice(0,48),qty,uom,fx:String(fx)};}
    return {rate:String(Math.round(Number(raw)*fx*100)/100),qty,uom,fx:'1'};}
   return {rate:raw.slice(0,48),qty,uom,fx:'1'};};
+ // 1C87: a rate from a quote record keeps where it came from (the QR mark in its cell: the record, until when it is
+ // valid, changed since or not) — the record's own rate for this job, as the bid has it (ringgit, or the currency kept)
+ const qsrc=(x,bid)=>{const r=QA.record,l=x.l;if(!fromRec||!r||!bid||bid.notApplicable||!(Number(l.rate)>0))return null;const cur=l.currency||'MYR',fx=Number(QA.fx[cur])||0;
+  const v=cur==='MYR'||QA_FX_NATIVE.has(cur)?Number(l.rate):Math.round(Number(l.rate)*fx*100)/100;
+  return {src:'qr',id:r.id,lineId:String(l.recLine??''),ref:r.recordNo||'Quote record',where:'Quote records',vehicle:String(l.description||'').slice(0,120),rate:v,per:String(bid.uom||''),lorries:1,
+   validUntil:r.validUntil||'',state:r.state==='Valid'?'valid':'expired',route:`${r.origin||''} → ${r.destination||''}`,at:todayIso(),...(cur!=='MYR'?{currency:cur,fx}:{}),
+   ...(l.quoted||cur!=='MYR'&&!QA_FX_NATIVE.has(cur)?{quoted:[l.quoted||`${cur} ${MONEY(Number(l.rate))}`,cur!=='MYR'&&!QA_FX_NATIVE.has(cur)?'at '+fx:''].filter(Boolean).join(' ')}:{})}};
  const learn=[];
  for(const x of P.filter(x=>x.p.action==='match')){
   const hit=flatRows().find(f=>f.r.id===x.p.rowId);if(!hit)continue;const r=hit.r;const bid=bidFor(x);
   if(!bid){continue;}
   const own=r.bids?.[sid];if(!replace&&own&&(String(own.rate||'').trim()||own.notApplicable)){kept++;continue;}
-  r.bids=r.bids||{};r.bids[sid]=bid;if(bid.notApplicable)na++;else written++;
+  r.bids=r.bids||{};r.bids[sid]=bid;if(bid.notApplicable)na++;else{written++;if(x.l.sst)sstBase+=myr(x);const q=qsrc(x,bid);if(q)bid.quote=q}
   // learn what the reviewer chose, and confident automatic matches they accepted (not the doubtful ones)
   if(QAE.norm(x.l.description)!==QAE.norm(r.name)&&(x.p.edited.rowId||x.p.score>=.55))learn.push({phrase:x.l.description,target:r.name,label:(r.name||'').split('\n')[0],supplier:sup.name||name});
  }
@@ -4307,7 +4399,8 @@ function qaApply(){
   else sec=doc.sections.find(s=>s.id===key)||doc.sections[doc.sections.length-1];
   if(!sec){sec=sectionFactory('Other charges');doc.sections.push(sec);}
   if(sec.rows.length>=200){toast(`“${sec.name}” already has 200 fees — ${x.l.description} skipped`);continue;}
-  const row=rowFactory(x.l.description.slice(0,300));row.bids[sid]=bid;if(x.l.raw&&x.l.raw!==x.l.description)row.evidence=('Supplier quote: '+x.l.raw).slice(0,300);sec.rows.push(row);added++;
+  const q=qsrc(x,bid);if(q)bid.quote=q;
+  const row=rowFactory(x.l.description.slice(0,300));row.bids[sid]=bid;if(x.l.raw&&x.l.raw!==x.l.description)row.evidence=('Supplier quote: '+x.l.raw).slice(0,300);sec.rows.push(row);added++;if(x.l.sst)sstBase+=myr(x);
  }
  for(const [rowId,choice] of QA.gap){if(choice!=='na')continue;const hit=flatRows().find(f=>f.r.id===rowId);if(!hit)continue;const own=hit.r.bids?.[sid];if(own&&String(own.rate||'').trim()&&!replace)continue;hit.r.bids[sid]={rate:'',qty:'',uom:'',fx:'1',notApplicable:true};na++;}
  // V165A: equipment / empty project fields / SST printed on the quote
@@ -4316,15 +4409,25 @@ function qaApply(){
   if(P.equip&&on('equip')){sup.equipmentPlan=P.equip.items.map(e=>({qty:String(e.qty),type:String(e.type)}));filled.push('equipment');}
   if(P.details&&on('details')){for(const [k,v] of P.details.fields)if(!String(doc.meta[k]||'').trim())doc.meta[k]=String(v).slice(0,120);filled.push(P.details.fields.map(([k])=>QA_FIELD[k]).join(', '));syncProjectInputs(doc.meta);}
   if(P.sst&&on('sst')){sup.sstAmount=String(P.sst.amount);if(P.sst.percent)sup.sstPercent=String(P.sst.percent);filled.push('SST');}}
+ // 1C87: a quote record's SST — its rate on the fees written that carry SST (less the discount's share): this supplier's
+ // SST amount (added to the SST already there for its other fees, unless its rates are replaced)
+ let sstSet=null;
+ if(fromRec&&QA.fill.sst!==false&&QA.recordSst>0&&(sstBase>0||discSet)){
+  const base=Math.max(0,round(sstBase-(discSet?QA.recordDiscountSstBase||0:0))),pct=QA.recordSst,sst=round(base*pct/100);
+  const had=amount(sup.sstAmount)||0;
+  if(replace||!(had>0)){sup.sstAmount=String(sst);sup.sstPercent=String(pct);sup.sstCalcBase=String(base);sstSet=sst}
+  else{const ob=amount(sup.sstCalcBase),op=amount(sup.sstPercent),same=ob!==null&&op===pct&&Math.abs(round(ob*op/100)-had)<0.011;
+   sup.sstAmount=String(round(had+sst));sup.sstCalcBase=same?String(round(ob+base)):'';if(same)sup.sstPercent=String(pct);sstSet=sst}}
  if(fxUsed&&!doc.meta.showFx){doc.meta.showFx=true;if($('#showFxColumn'))$('#showFxColumn').checked=true;}
  // 1C65: the supplier's printed validity becomes the quotation's when it has none (the earliest one is pointed out)
- try{const vm=QA.doc&&QA.doc.meta||{},vu=qaValidUntil(vm.validity,vm.date);
-  if(vu&&!doc.meta.validUntil){doc.meta.validUntil=vu;syncProjectInputs(doc.meta);setTimeout(()=>toast(`Validity ${vu} taken from the supplier’s quotation`),1600)}
+ try{const vm=QA.doc&&QA.doc.meta||{},vu=fromRec&&QA.record&&/^\d{4}-\d{2}-\d{2}/.test(String(QA.record.validUntil||''))?String(QA.record.validUntil).slice(0,10):qaValidUntil(vm.validity,vm.date);   // 1C87: a quote record's too
+  if(vu&&vu<todayIso())setTimeout(()=>toast(`This supplier’s rates ended on ${vu} — ask them for new rates`),1600);   // 1C87: not as the job's validity
+  else if(vu&&!doc.meta.validUntil){doc.meta.validUntil=vu;syncProjectInputs(doc.meta);setTimeout(()=>toast(`Validity ${vu} taken from the supplier’s quotation`),1600)}
   else if(vu&&doc.meta.validUntil&&vu<doc.meta.validUntil)setTimeout(()=>toast(`This supplier’s rates are only valid until ${vu} — earlier than the job’s ${doc.meta.validUntil}`),1600)}catch(_){}
  qaClose();renderSupplierBar();renderSections();renderTotals();scheduleSupplierFit();changed();
  if($('#qaLearn').checked&&learn.length)api('/fee-aliases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pairs:learn.slice(0,200)})}).then(()=>qaLoadAliases(true)).catch(()=>{});
  const gaps=[...document.querySelectorAll('#qaGaps [data-qa-gap]')].filter(s=>s.value==='blank').length;
- toast(`${sup.name||'Supplier'}: ${written} rate${written===1?'':'s'} filled${added?` · ${added} new fee${added>1?'s':''}`:''}${filled.length?' · '+filled.join(', ')+' filled':''}${na?` · ${na} marked N/A`:''}${kept?` · ${kept} kept`:''}${gaps?` · ${gaps} gap${gaps>1?'s':''} left blank`:''}. Ctrl+Z to undo.`);
+ toast(`${sup.name||'Supplier'}: ${written} rate${written===1?'':'s'} filled${added?` · ${added} new fee${added>1?'s':''}`:''}${discSet?` · discount RM ${MONEY(discSet)}`:''}${sstSet!=null?` · SST RM ${MONEY(sstSet)}`:''}${filled.length?' · '+filled.join(', ')+' filled':''}${na?` · ${na} marked N/A`:''}${kept?` · ${kept} kept`:''}${gaps?` · ${gaps} gap${gaps>1?'s':''} left blank`:''}. Ctrl+Z to undo.`);
 }
 /* Like-for-like: the same scope for every supplier (fees only, before discount and SST). */
 function qaLikeForLike(){
@@ -4603,7 +4706,7 @@ function qmDraw(host,jobs,recs){
  host.hidden=false;
  host.innerHTML=`<div class="qm-head"><b>Found earlier</b><button type="button" class="qm-x" data-qm-hide title="Hide this for this job (until the page is opened again)">Hide</button><span>${[jobs.length?`${jobs.length} job${jobs.length===1?'':'s'} of this project or route`:'',recs.length?`${recs.length} valid quote record${recs.length===1?'':'s'} for this route`:''].filter(Boolean).join(' · ')}</span></div>
   ${jobs.length?`<ul class="qm-list">${jobs.map(qmJobLine).join('')}</ul>`:''}
-  ${recs.length?`<ul class="qm-list">${recs.slice(0,4).map(r=>`<li><span class="qm-why rec">Quote record</span><b>${esc(r.recordNo||'')}</b> ${esc(r.supplier||'')} · ${(r.lines||[]).slice(0,2).map(l=>`${esc(l.type)} RM ${MONEY(Number(l.rate)||0)}${l.uom?' / '+esc(l.uom):''}`).join(' · ')}${(r.lines||[]).length>2?' …':''}${r.validUntil?` · valid ${r.validFrom?esc(fmtDay(r.validFrom))+' – ':'to '}${esc(fmtDay(r.validUntil))}`:''}
+  ${recs.length?`<ul class="qm-list">${recs.slice(0,4).map(r=>`<li><span class="qm-why rec">Quote record</span><b>${esc(r.recordNo||'')}</b> ${esc(r.supplier||'')} · ${(r.lines||[]).filter(l=>Number(l.rate)>0&&!l.cond&&!l.alt).slice(0,2).map(l=>String(l.uom||'')==='%'?`${esc(l.type)} ${esc(String(Number(l.rate)))}%`:`${esc(l.type)} ${esc(l.currency&&l.currency!=='MYR'?l.currency:'RM')} ${MONEY(Number(l.rate))}${l.uom?' / '+esc(l.uom):''}`).join(' · ')}${(r.lines||[]).filter(l=>Number(l.rate)>0&&!l.cond&&!l.alt).length>2?' …':''}${r.validUntil?` · valid ${r.validFrom?esc(fmtDay(r.validFrom))+' – ':'to '}${esc(fmtDay(r.validUntil))}`:''}
    <span class="qm-acts">${isFinalLocked()?'':`<button type="button" data-qm-rec="${esc(r.id)}" title="Map its rates into a supplier column (you check the matches first)">Use these rates</button>`}</span></li>`).join('')}</ul>`:''}`}
 function qmSoon(){clearTimeout(QM.timer);QM.timer=setTimeout(()=>{qmPaint().catch(e=>console.warn('Found earlier:',e))},450)}
 async function qmCopy(id){if(!doc||isFinalLocked())return;let src;try{src=(await api('/'+encodeURIComponent(id))).quotation}catch(e){return toast(e.message)}

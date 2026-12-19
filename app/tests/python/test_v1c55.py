@@ -54,10 +54,12 @@ check('aligner: records are read from the saved quote records', "api('/../quote-
 check('aligner: this quotation\'s route first', 'fit(b)-fit(a)' in qw and 'qaSamePlace(r.origin,M.origin)&&qaSamePlace(r.destination,M.destination)' in qw)
 use = qw.split('function qaUseRecord(r){')[1].split('\n}')[0]
 check('aligner: record lines become the supplier\'s lines', ('QA.lines=(r.lines||[]).map(' in use or 'QA.lines=(r.lines||[]).filter(l=>!l.alt).map(' in use)
-      and ('rate:Number(l.rate)>0?Number(l.rate):null' in use or 'rate:!pc&&Number(l.rate)>0' in use))
+      and ('rate:Number(l.rate)>0?Number(l.rate):null' in use or 'rate:!pc&&Number(l.rate)>0' in use
+           or ('rate:outRate' in use and "outRate=pc?(pa!=null?pa:null):rate>0&&l.cond!=='incl'&&l.cond!=='tba'?rate:null" in use)))   # 1C87: its rate for this job
 check('aligner: a record is not blocked as "already used"', 'QA.sourceOk=true;QA.contentOk=true' in use and 'QA.source=null' in use)
 check('aligner: the supplier name comes from the record', "QA.supplierHint=String(r.supplier||'')" in use)
-check('aligner: the record\'s SST goes to an empty SST box', "QA.src==='record'&&QA.recordSst&&!(Number(sup.tax)>0)" in qw)
+check('aligner: the record\'s SST goes to an empty SST box', "QA.src==='record'&&QA.recordSst&&!(Number(sup.tax)>0)" in qw
+      or ("fromRec&&QA.recordSst&&!(Number(sup.tax)>0)" in qw and 'if(replace||!(had>0)){sup.sstAmount=String(sst)' in qw))   # 1C87: as an amount too
 check('aligner: search box', "e.target.id==='qaRecFind'" in qw and 'id="qaRecFind"' in qw)
 check('aligner: state cleared when opened again', "QA.records=null;QA.recordId='';QA.recordSst=0;" in qw)
 # the JavaScript place match the list uses

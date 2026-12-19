@@ -2,7 +2,8 @@
    The ":not(#a)" parts only make these rules stronger than the pages' own table styles. */
 @media (max-width:640px){
   /* a wide table → one card per row, each cell with its column name above it */
-  html body .bm-stack-wrap:not(#a):not(#b){overflow:visible!important;max-width:100%!important}
+  /* the box it scrolled in grows with the cards (a box of a fixed height would let them spill over what follows) */
+  html body .bm-stack-wrap:not(#a):not(#b){overflow:visible!important;max-width:100%!important;max-height:none!important;height:auto!important;min-height:0!important}
   html body table.bm-stack:not(#a):not(#b),html body table.bm-stack:not(#a):not(#b)>tbody,html body table.bm-stack:not(#a):not(#b)>tfoot{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;table-layout:auto!important}
   html body table.bm-stack:not(#a):not(#b)>thead,html body table.bm-stack:not(#a):not(#b)>colgroup{display:none!important}
   html body table.bm-stack:not(#a):not(#b) tr{display:block!important;width:auto!important;min-width:0!important;height:auto!important;padding:8px 10px!important;border:0!important;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent)!important;position:static!important}
@@ -11,13 +12,17 @@
   html body table.bm-stack:not(#a):not(#b) tr>:is(td,th):empty{display:none!important}
   html body table.bm-stack:not(#a):not(#b) :is(input,select,textarea){max-width:100%!important;box-sizing:border-box}
   html body table.bm-stack:not(#a):not(#b) tr>:is(td,th) *{max-width:100%;white-space:normal}
+  /* a choice list keeps its words on one line (cut with "…"; the whole of it shows when opened) */
+  html body table.bm-stack:not(#a):not(#b) tr>:is(td,th) select{white-space:nowrap!important;text-overflow:ellipsis;overflow:hidden}
 
   /* rows of buttons, steps and tabs wrap instead of scrolling sideways */
   html body #quoteEditor .workflow-steps:not(#a){grid-template-columns:repeat(2,minmax(0,1fr))!important;overflow:visible!important}
   html body #quoteEditor .workflow-steps:not(#a) button{white-space:normal!important;min-width:0!important}
   html body .supplier-totals:not(#a){grid-template-columns:1fr!important;overflow:visible!important}
   html body .supplier-totals:not(#a)>*{min-width:0!important}
-  html body .wo-seg:not(#a){grid-template-columns:repeat(2,minmax(0,1fr))!important;overflow:visible!important}
+  /* the Work orders filters (All · Draft · Sent …): the buttons wrap onto a second line instead of running past the screen */
+  html body .wo-seg:not(#a):not(#b){display:flex!important;flex-wrap:wrap!important;overflow:visible!important;width:100%!important;max-width:100%!important;box-sizing:border-box}
+  html body .wo-seg:not(#a):not(#b) button{flex:1 1 auto!important;min-width:0!important}
   html body .dl-seg:not(#a){display:flex!important;flex-wrap:wrap!important;overflow:visible!important}
   html body .dl-seg:not(#a) button{flex:1 1 40%!important}
   html body #masterListView .ml-menu:not(#a){flex-wrap:wrap!important;overflow:visible!important}

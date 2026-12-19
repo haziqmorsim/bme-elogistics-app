@@ -3,7 +3,8 @@
    per TON, per B/L, per set, per shipment, per trip, per container, per day … with a minimum charge, a currency (and its
    exchange rate), SST or not, and whether it is charged always, only if incurred, at cost, or to be advised; an
    alternative (a tailgate truck instead of the normal one) is not counted.
-     BMQuoteCalc.qty(line, cargo)       → how many units the cargo makes (cargo: {cbm, kg, trips, conts})
+     BMQuoteCalc.qty(line, cargo)       → how many units the cargo makes (cargo: {cbm, kg, trips, conts}; own — the
+                                          quotation's own cargo; mine — a job's cargo on this quotation, see qty)
      BMQuoteCalc.amount(line, cargo)    → rate × qty × exchange rate, at least the minimum (MYR) — null when not counted
      BMQuoteCalc.estimate(rec, cargo)   → {sections:[{name, rows:[{line, qty, amount, counted}], total}], fees, sst, total, check}
      BMQuoteCalc.sections(rec)          → the fees under their headings, in the quotation's order
@@ -35,6 +36,10 @@
     // the quotation itself: each fee for as many as it priced ("2 x 40HC"), else one — the trips and containers of the
     // cargo (the most priced on one fee) are for comparing other quotations with it
     if (cargo.own && COUNTED.test(u)) return n(line.qty) > 0 ? n(line.qty) : 1;
+    // 1C87 · a job's cargo on the supplier's own quotation (cargo.mine): the trips and the containers the job says, else
+    // the quotation's printed quantity ("crane × 2 days", "escort × 1 trip"); the job's CBM and weight for the rest
+    if (cargo.mine && COUNTED.test(u)) { const said = u === 'TRIP' ? n(cargo.trips) : u === 'CONT' ? n(cargo.conts) : null;
+      return said > 0 ? said : n(line.qty) > 0 ? n(line.qty) : 1; }
     if (u === 'CBM') return cbm != null ? cbm : 1;
     if (u === 'W/M') { const w = Math.max(cbm || 0, kg != null ? kg / 1000 : 0); return w > 0 ? Math.round(w * 1000) / 1000 : 1; }
     if (u === 'KG') return kg != null ? kg : 1;
@@ -68,6 +73,7 @@
     cargo = cargo || cargoOf(rec); const pct = n(rec && rec.sstPercent) || 0;
     // another quotation's cargo: as many trips and containers, but not its printed quantities
     if (cargo.own && cargo.own !== true && !(rec && rec.id === cargo.own)) cargo = { ...cargo, own: false };
+    if (cargo.mine && cargo.mine !== true && !(rec && rec.id === cargo.mine)) cargo = { ...cargo, mine: false };
     let fees = 0, sst = 0, missing = 0;
     const secs = sections(rec).map(sec => ({ name: sec.name, rows: sec.lines.map(line => { const a = amount(line, cargo);
       return { line, qty: qty(line, cargo), amount: a, counted: a != null }; }) }));
