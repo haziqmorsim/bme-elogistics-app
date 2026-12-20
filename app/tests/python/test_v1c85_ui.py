@@ -22,11 +22,11 @@ def read(p):
 
 
 intro, icss, b3, idx = read('web/bm_intro.js'), read('web/bm_intro.css'), read('web/bm3d.js'), read('web/index.html')
-check('the film is bright from the first moment (not dark until the 3D scripts arrive)', "return !(B&&B.cine&&!B.cine.diorama)" in intro)
+check('the film takes the theme\'s own background from the first moment (not a dark screen until the 3D scripts arrive)', "el.classList.toggle('dusk',isDark())" in intro and '#bmIntro.dusk{--op-bg:#0a1222' in icss)   # 1C90
 check('the loading screen is bright when the film follows, light in light mode — no black screen', "d.classList.add('bm-boot-film')" in idx and 'html.bm-boot-film' in idx and "d.classList.remove('bm-boot-film','bm-boot-light')" in idx)
-check('the 3D scripts are fetched from the start', all(f'<link rel="preload" as="script" href="{n}?v=' in idx for n in ('bm3d.js', 'bm3d_world.js', 'bm3d_cine.js', 'bm3d_diorama.js')))
+check('the 3D scripts are fetched from the start', all(f'<link rel="preload" as="script" href="{n}?v=' in idx for n in ('bm3d.js', 'bm3d_world.js', 'bm3d_cine.js', 'bm3d_opening.js')))   # 1C90: the opening film
 check('the picture fades in only once it has been drawn', "eng.onFrame(()=>{if(++drawn===4)requestAnimationFrame(show)})" in intro and 'setTimeout(show,2500)' in intro)
-check('no glass blur over the moving picture; the workspace under the film is not painted', '#bmIntro.day .bmi-stage{backdrop-filter:none' in icss and 'html.bm-intro-cover body>*:not(#bmIntro){visibility:hidden!important}' in icss
+check('no glass blur over the moving picture; the workspace under the film is not painted', 'backdrop-filter' not in icss and 'html.bm-intro-cover body>*:not(#bmIntro){visibility:hidden!important}' in icss
       and "document.documentElement.classList.remove('bm-intro-cover')" in intro)
 check('the labels read the size of their layer once a frame (no layout per label)', 'const LW=this.labelLayer&&this.labels.length?this.labelLayer.clientWidth:0' in b3 and 'vw=LW,vh=LH;' in b3)
 check('sign-in: no blur over the moving 3D', 'html.bml3d-on .card,html.bml3d-on .auth .card{backdrop-filter:none!important' in read('web/bm_auth_v164.css'))

@@ -229,7 +229,7 @@ def transcribe(png, tier=1):
     if not png or not model(tier):
         return _why('no model')
     kept = _cached(png, tier)
-    if kept is not None:
+    if kept is not None and not about_the_page(kept):     # 1C90: a sentence kept by an older version is not a reading
         return kept
     # the month's allowance counts pages: the quick model's reading of a page (Sonnet's second look is not counted)
     if tier == 1 and not take_page():
@@ -289,8 +289,30 @@ def _ask(png, tier):
             pass
         text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
         text = re.sub(r'^```[a-z]*\n|\n```\s*$', '', text.strip())
+        text = re.sub(r'(?i)^here (?:is|are) the (?:full |exact )?transcription[^\n]*\n+', '', text)
+        # 1C90: an answer about the page instead of the page ("I can't read this image", "This page shows …") is no
+        # reading: Tesseract reads that page. Before, a short one passed as a blank page and a longer one as a page that
+        # is not an invoice — an invoice on it was left out without a word.
+        if about_the_page(text):
+            return _why("the answer was not the page's text")
         return text if len(text.strip()) >= 30 else ''     # a blank page (or nothing readable on it): '' — not asked again
     return _why('the AI service is busy')
+
+
+_ABOUT = re.compile(r"(?is)^\W*(?:i(?:'m|\u2019m| am| can| cannot| can't| can\u2019t| could| couldn't| don't| do not| was| have| will| see| read| apologi[sz]e| need| would)\b"
+                    r"|sorry\b|unfortunately\b|as an ai\b"
+                    r"|(?:this|the) (?:page|image|picture|document|scan|photo) (?:is(?!\s+intentionally)|shows|appears|contains|seems|does|has|was|looks|cannot|can't|only)\b"
+                    r"|there is no (?:text|readable)|no (?:text|readable text) (?:is|was|found|visible))")
+
+
+def about_the_page(text):
+    """1C90: True when the answer talks about the page (a refusal, an apology, a description) instead of copying it:
+    a sentence or two that starts the way a person speaks. A real page — even one starting "I" — has its printed lines."""
+    t = str(text or '').strip()
+    first = t.split('\n', 1)[0]
+    if not re.search(r'[a-z]', first):          # a printed heading in capitals ("I-LOGISTICS SDN BHD") — a page
+        return False
+    return bool(_ABOUT.match(t)) and (len(t) < 400 or t.count('\n') < 3)
 
 
 # ── is a reading sure by itself? (1C57c — no second reading by Tesseract) ────────────────────────────────────────

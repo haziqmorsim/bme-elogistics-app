@@ -18,6 +18,11 @@
   /* rows of buttons, steps and tabs wrap instead of scrolling sideways */
   html body #quoteEditor .workflow-steps:not(#a){grid-template-columns:repeat(2,minmax(0,1fr))!important;overflow:visible!important}
   html body #quoteEditor .workflow-steps:not(#a) button{white-space:normal!important;min-width:0!important}
+  /* 1C90: and a grid for real — another rule made the steps one row that does not wrap, so the five steps squeezed and
+     their names were cut ("Proje…", "Appr…"); two columns, the work order (with where it has got to) across the last row */
+  html body #quoteEditor .workflow-steps:not(#a):not(#b){display:grid!important}
+  html body #quoteEditor .workflow-steps:not(#a):not(#b) button{flex:none!important;width:auto!important}
+  html body #quoteEditor .workflow-steps:not(#a):not(#b) button:last-child:nth-child(odd){grid-column:1 / -1}
   html body .supplier-totals:not(#a){grid-template-columns:1fr!important;overflow:visible!important}
   html body .supplier-totals:not(#a)>*{min-width:0!important}
   /* the Work orders filters (All · Draft · Sent …): the buttons wrap onto a second line instead of running past the screen */

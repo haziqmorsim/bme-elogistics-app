@@ -193,7 +193,7 @@ check('page chip and page head take the module colour', '.bm-x-page i{background
 check('reduced motion respected', 'prefers-reduced-motion' in css)
 idx = read('index.html')
 check('menu stylesheet loaded after the phone styles', idx.index('bm_mobile.css?v=') < idx.index('bm_nav_1c50.css?v='))
-for f in ('left_nav.js?v=1C5', 'bm_intro.js?v=1C50', 'bm3d_diorama.js?v=1C50', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):
+for f in ('left_nav.js?v=1C5', 'bm_intro.js?v=1C50', 'bm3d_opening.js?v=1C90', 'bm3d_world.js?v=1C50', 'journey_flow3d.js?v=1C50'):   # 1C90: the opening film is bm3d_opening.js (the map it replaced is retired)
     check('fresh copy of ' + f.split('?')[0], f in idx or re.search(re.escape(f.split('?')[0]) + r'\?v=1C[5-9]\d', idx))   # 1C80: newer since   # 1C54: left_nav.js changed again (1C5x, 1C6x)
 qw = read('quotation_workbench.js')
 check('quotation row: icon buttons keep their words for screen readers', 'QA_ICON' in qw and 'class="qa-l">Duplicate</span>' in qw and 'class="qa-l">Delete</span>' in qw and 'title="Delete"' in qw)
@@ -210,12 +210,14 @@ check('Journey: a ring of light around each island', 'a ring of light in the sta
 check('Journey: the first view leaves room for the labels', '(span/2)/(Math.tan(fov/2)*aspect)*1.06+DEPTH*1.6' in jf)   # 1C80: the route winds, the camera stands closer
 wd = read('bm3d_world.js')
 check('Journey: clearer dusk and day light', "grade:{exposure:1.36,contrast:1.13" in wd and "grade:{exposure:1.17,contrast:1.15" in wd)
-dio = read('bm3d_diorama.js')
-check('Intro: opening shot over the hills to the port', 'at([420+Math.sin(t*.05)*30,0,-30],760' in dio)
-check('Intro: haulage shot follows the low-loader', 'lerp(270,s.tA[0],.82)' in dio)
-check('Intro: crisper grade and quieter sea pattern', 'contrast:1.12' in dio and 'cells:.55,cellS:.055' in dio)   # 1C88: calmer, natural colour   # 1C80: a clear morning — fuller colour
+# 1C90: the opening was made new (bm3d_opening.js) — one continuous shot; the camera is part of the film's time, so it
+# never lags behind the moving truck or ship (the glide these checks were about is gone with the old map)
+op = read('bm3d_opening.js')
+check('Intro: one continuous shot — load, road, route, sea, twin', "{id:'load',t0:0" in op and "{id:'twin',t0:" in op and 'function camAt(T,aspect)' in op)
+check('Intro: the haulage is followed from the side, then from above', 'pitch=lerp(pitch,90,io(seg(T,12,14.9)))' in op)
+check('Intro: exact brand colours (knee curve), the background melts into the page', 'knee:true' in op and 'preGrade(P.bg' in op)
 intro = read('bm_intro.js')
-check('Intro: the camera follows faster once it has arrived', '1.55+2.75*near' in intro)
+check('Intro: the camera follows the film time (no lag behind a moving truck or ship)', 's.world.update(s.T,performance.now()/1000,a)' in intro)
 
 print(f'1C50: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

@@ -189,7 +189,7 @@ async function refreshWorkOrders(){
   paintNextStep({live,lives,many,any:mine.length});
   rows.innerHTML=mine.length?mine.map(o=>`<div class="qx-invoice-row"><div class="qx-invoice-id"><strong>${esc(o.woNo)}${o.revision?' R'+o.revision:''}</strong><span>${esc(o.supplier||'')}</span></div>
    <div class="qx-invoice-progress"><span class="qx-invoice-chip ${o.status==='Issued'?'qx-invoice-approved':''}">${esc(o.status)}</span><small>${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</small></div>
-   <a class="qx-invoice-link" href="index.html#workorder" data-open-wo="${esc(o.id)}">Open</a></div>`).join('')
+   <a class="qx-invoice-link" href="index.html#workorder/${esc(o.id)}" data-open-wo="${esc(o.id)}">Open</a></div>`).join('')
    :'<p class="qx-invoice-empty">No work order yet — it is made when the job is approved; “Create work order” makes one for the '+(doc.selectedSupplierId?'winning supplier':'supplier you choose')+'.</p>';
  }catch(_){if(req===woRequest){rows.innerHTML='<p class="qx-invoice-empty">Work orders are not available.</p>';paintNextStep(null)}}
 }
@@ -214,14 +214,14 @@ function paintNextStep(w){
    :`<b>${o?esc(o.woNo)+(o.revision?' R'+o.revision:''):'Work order'} <em class="st-${esc(bar.dataset.state)}">${esc(state)}</em>${o?` <span>${esc(o.supplier||'')} · ${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`:''}</b><p>${what}</p>`}</div>
   ${can||o?`<button type="button" class="primary qx-next-go" data-next-wo="${o&&!w.many?esc(o.id):''}">${w.many?'Work orders — one per supplier':o?'Open work order':'Create work order'} <span aria-hidden="true">→</span></button>`:''}`}
 $('#qxNext')?.addEventListener('click',e=>{const b=e.target.closest('[data-next-wo]');if(!b)return;const id=b.dataset.nextWo;
- if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder');return}
+ if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder/'+encodeURIComponent(id));return}
  $('#createWorkOrder')?.click()});
 $('#wfWorkOrder')?.addEventListener('click',()=>{const id=$('#wfWorkOrder').dataset.openWo;
- if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder');return}
+ if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder/'+encodeURIComponent(id));return}
  const t=$('#linkedWorkOrders');if(t&&!t.hidden)t.scrollIntoView({behavior:'smooth',block:'center'})});
 function woNav(msg){if(window.parent!==window&&window.frameElement?.id==='quotationFrame'){window.parent.postMessage({type:'BM_WORKORDER_NAV',...msg},location.origin);return true}return false}
 $('#createWorkOrder')?.addEventListener('click',async()=>{if(!doc)return;
- const ex=$('#createWorkOrder').dataset.openWo;if(ex){if(!woNav({openWo:ex}))location.assign('index.html#workorder');return}
+ const ex=$('#createWorkOrder').dataset.openWo;if(ex){if(!woNav({openWo:ex}))location.assign('index.html#workorder/'+encodeURIComponent(ex));return}
  if(dirty&&!(await save())){toast('Save the job first.');return}
  if(!woNav({fromQuote:doc.id}))location.assign('index.html#workorder-from='+encodeURIComponent(doc.id))});
 $('#linkedWoRows')?.addEventListener('click',e=>{const a=e.target.closest('[data-open-wo]');if(!a)return;e.preventDefault();if(!woNav({openWo:a.dataset.openWo}))location.assign(a.href)});
@@ -1459,7 +1459,7 @@ $('#importLegacy').onclick=async()=>{if(!oldSheets||!online)return;if(!confirm(`
 
 $('#quotationList').addEventListener('keydown',e=>{const wc=e.target.closest&&e.target.closest('[data-wo-chip]');if(wc&&(e.key==='Enter'||e.key===' ')){e.preventDefault();wc.click()}});
 $('#quotationList').onclick=async e=>{const wc=e.target.closest('[data-wo-chip]');   // 1C75: a job's work order — opened from the list
- if(wc){e.stopPropagation();if(!woNav({openWo:wc.dataset.woChip}))location.assign('index.html#workorder');return}
+ if(wc){e.stopPropagation();if(!woNav({openWo:wc.dataset.woChip}))location.assign('index.html#workorder/'+encodeURIComponent(wc.dataset.woChip));return}
  const b=e.target.closest('button');if(!b)return;
  const id=b.dataset.open||b.dataset.copy||b.dataset.del;if(!id)return;
  if(b.dataset.open)return openById(id);

@@ -939,7 +939,7 @@ html body .qr-app .qr-cx-t .qr-pill{font-size:10px;padding:1px 7px}
 html body .qr-app .qr-cx-th small{font-size:10px}
 html body .qr-app .qr-cx-t tr.sec th{padding:4px 9px!important}
 @media (max-width:640px){html body .qr-app table.qr-cx-t{width:100%!important}html body .qr-app .qr-cx-t th.qr-cx-k{width:84px}html body .qr-app .qr-cx-x{top:2px;left:2px}}
-@media (max-width:640px){html body .qr-app .qr-search2{display:grid;grid-template-columns:1fr 1fr;gap:10px}html body .qr-app .qr-search2 .qr-sf.grow,html body .qr-app .qr-search2 .qr-sf-route,html body .qr-app .qr-sf-chips{grid-column:1 / -1}html body .qr-app .qr-search2 .qr-sf{min-width:0}}
+@media (max-width:640px){html body .qr-app .qr-search2{display:grid;grid-template-columns:1fr 1fr;gap:10px}html body .qr-app .qr-search2 .qr-sf.grow,html body .qr-app .qr-search2 .qr-sf-route,html body .qr-app .qr-search2 .qr-sf-alone,html body .qr-app .qr-sf-chips{grid-column:1 / -1}html body .qr-app .qr-search2 .qr-sf{min-width:0}}
 /* a few quotations: the compare list sits under the validity, beside the price history */
 .qr-app .qr-cx-side{display:grid;gap:10px;align-content:start;min-width:0}
 .qr-app .qr-cx-side .qr-cx-wrap{width:100%}

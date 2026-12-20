@@ -9,6 +9,9 @@
   const mq = window.matchMedia ? matchMedia('(max-width: 640px)') : { matches: false, addEventListener() {} };
   const SKIP = '.quote-grid,[data-bm-nostack],.qr-cx-t';
   const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
+  // 1C90: the words of a heading with a space where one part ends and the next begins ("For this job<small>3.4 CBM</small>"
+  // read "For this job3.4 CBM" on a phone card)
+  const words = el => { let s = ''; for (const n of el.childNodes) s += n.nodeType === 3 ? n.nodeValue : n.nodeType === 1 ? ' ' + words(n) + ' ' : ''; return s; };
   /** the column names of a table, by column — header rows with colspans and rowspans put together ("Supplier 1 · QTY") */
   function names(t) {
     const head = t.tHead; if (!head || !head.rows.length) return [];
@@ -17,7 +20,7 @@
       let c = 0; grid[ri] = grid[ri] || [];
       for (const th of tr.cells) {
         while (grid[ri][c] !== undefined) c++;
-        const cs = th.colSpan || 1, rs = th.rowSpan || 1, txt = clean(th.getAttribute('aria-label') || th.textContent);
+        const cs = th.colSpan || 1, rs = th.rowSpan || 1, txt = clean(th.getAttribute('aria-label') || words(th));
         for (let r = ri; r < ri + rs; r++) { grid[r] = grid[r] || []; for (let k = 0; k < cs; k++) grid[r][c + k] = txt; }
         c += cs;
       }

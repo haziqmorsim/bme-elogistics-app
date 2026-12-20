@@ -72,8 +72,8 @@ html[data-theme="dark"] .bpb-acc.out{--nav:#f87171}html[data-theme="dark"] .bpb-
 @media (prefers-reduced-motion:reduce){.bpb-sheet,.bpb-scrim{transition:none}}
 /* 1C61 · the round buttons at the bottom right step aside while scrolling down or typing */
 @media (max-width:760px){
- html body #backTop,html body .bmb-fab{transition:opacity .2s,transform .2s!important}
- html body.bpb-float-hide #backTop,html body.bpb-float-hide .bmb-fab{opacity:0!important;pointer-events:none!important;transform:translateY(24px) scale(.9)!important}
+ html body #backTop,html body .bmb-fab,html body .bmb-nudge{transition:opacity .2s,transform .2s!important}
+ html body.bpb-float-hide #backTop,html body.bpb-float-hide .bmb-fab,html body.bpb-float-hide .bmb-nudge{opacity:0!important;pointer-events:none!important;transform:translateY(24px) scale(.9)!important}
  html body .bmb-fab{width:48px!important;height:48px!important}
  html body #backTop{width:38px!important;height:38px!important}
 }

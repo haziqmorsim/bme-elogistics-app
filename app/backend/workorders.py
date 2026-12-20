@@ -717,10 +717,30 @@ def quotation_choices():
     return out
 
 
+def _live_for(doc, supplier_id):
+    """1C90: the job's work orders for one supplier that are not cancelled. A work order made before 1C85 has no supplier
+    written: it is the chosen forwarder's (or the only supplier's)."""
+    qid = _clean(doc.get('id'), 40)
+    sid = _clean(supplier_id, 40)
+    sel = _clean(doc.get('selectedSupplierId'), 40)
+    sups = [s for s in doc.get('suppliers') or [] if isinstance(s, dict) and _clean(s.get('name'), 160)]
+    legacy = not sid.startswith('svc:') and (sid == sel or len(sups) == 1)
+    out = []
+    for o in list_orders():
+        src = o.get('source') or {}
+        if not qid or src.get('id') != qid or o.get('status') == 'Cancelled':
+            continue
+        own = _clean(src.get('supplierId'), 40)
+        if own == sid or (not own and legacy):
+            out.append({'id': o.get('id'), 'woNo': o.get('woNo'), 'status': o.get('status')})
+    return out
+
+
 def from_quotation(doc, actor, supplier_id=''):
     """A new, unsaved work order from an approved quotation: the winning (or chosen) supplier, its quoted lines at the
     quoted rates and quantities, its discount and SST, the customer and route as delivery. Returns {'order': draft}
-    or {'needSupplier': [...]} when the quotation has no winner yet and none was chosen."""
+    or {'needSupplier': [...]} when the quotation has no winner yet and none was chosen, or {'existing': {...}} when
+    the job already has a work order for that supplier (1C90: it is opened — never a second one for the same supplier)."""
     import quotation_board
     import job_numbers
     status = quotation_board.current_status(doc)
@@ -728,6 +748,10 @@ def from_quotation(doc, actor, supplier_id=''):
     if status not in FROM_STATUSES:
         raise ValueError('%s is “%s” — a work order is made from a job the manager has approved' % (number or 'This job', status))
     if str(supplier_id or '').startswith('svc:'):
+        live = _live_for(doc, str(supplier_id)[:40])
+        if live:
+            g = next((x for x in service_suppliers(doc) if x['id'] == str(supplier_id)[:40]), {})
+            return {'existing': live[0], 'number': number, 'supplier': g.get('name') or ''}
         return _from_service(doc, actor, str(supplier_id)[:40], number)
     if not str(supplier_id or '').strip():
         # 1C85: a job that gives work to several suppliers (the forwarder, fumigation, insurance …): one work order each —
@@ -744,6 +768,9 @@ def from_quotation(doc, actor, supplier_id=''):
             return {'needSupplier': [{'id': s.get('id'), 'name': _clean(s.get('name'), 160),
                                       'total': round(sum(l['myr'] * l['qty'] for l in quote_supplier_lines(doc, s.get('id'))[0]), 2)} for s in sups]}
     sup = next(s for s in sups if s.get('id') == sid)
+    live = _live_for(doc, sid)
+    if live:
+        return {'existing': live[0], 'number': number, 'supplier': _clean(sup.get('name'), 160)}
     lines, left = quote_supplier_lines(doc, sid)
     if not lines:
         raise ValueError('%s has no complete quoted line for %s' % (number or 'The job', _clean(sup.get('name'), 160)))

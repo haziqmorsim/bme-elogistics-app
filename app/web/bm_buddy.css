@@ -27,7 +27,8 @@ html[data-theme="dark"] .bmb-fab{background:radial-gradient(circle at 35% 30%,#2
 @media (prefers-reduced-motion:reduce){.bmb-owl .bmb-lids,.bmb-owl .bmb-bob,.bmb .bmb-eyes{animation:none!important}.bmb-fab,.bmb-panel{transition:none!important;animation:none!important}}
 
 /* first-visit hello */
-.bmb-nudge{position:fixed;right:96px;bottom:34px;z-index:8000;max-width:250px;display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:14px 14px 4px 14px;
+/* 1C90: the hello sits above the owl (its corner points at it) — beside it, it covered the back-to-top button */
+.bmb-nudge{position:fixed;right:22px;bottom:98px;z-index:8000;max-width:250px;display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:14px 14px 4px 14px;
   background:var(--bmb-bg);border:1px solid var(--bmb-line);box-shadow:var(--bmb-shadow);font-size:13px;line-height:1.4;animation:bmbIn .25s ease-out}
 .bmb-nudge[hidden]{display:none}
 .bmb-x{border:0;background:none;color:var(--bmb-muted);font-size:16px;line-height:1;cursor:pointer;padding:0 2px}
@@ -107,7 +108,7 @@ body.bmb-on :is(#backTop,.back-top){right:98px!important}
 @media (max-width:760px){
   .bmb-fab{right:14px;bottom:calc(var(--bm-tabbar-h,64px) + 14px + env(safe-area-inset-bottom,0px));width:56px;height:56px}
   .bmb-fab .bmb-owl{width:44px;height:44px}
-  .bmb-nudge{right:80px;bottom:calc(var(--bm-tabbar-h,64px) + 24px + env(safe-area-inset-bottom,0px))}
+  .bmb-nudge{right:14px;bottom:calc(var(--bm-tabbar-h,64px) + 82px + env(safe-area-inset-bottom,0px));max-width:min(250px,calc(100vw - 28px))}
   .bmb-panel{inset:0;width:auto;height:auto;border-radius:0;border:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
   .bmb.open .bmb-fab,.bmb.open .bmb-nudge{display:none}
   body.bmb-on :is(#backTop,.back-top){right:80px!important}

@@ -116,11 +116,11 @@ check('Journey: no film pass, no bloom, no glow in the calm themes', 'eng.theme.
 check('Journey: sharp on high-density screens', 'dprMax:2' in jf and "this.dprMax=opt.dprMax||2" in e3)
 check('engine: a scene may opt into the soft knee and a clay tint', 'G?(G.knee?2:1):0' in e3 and 'uniform vec4 uClay' in e3)
 check('Journey on a phone: the words above the model', '#bmFlow.bmf{top:200px!important' in cob and 'target:[11,4,-.6]' in jf)
-dio, intro = read('web/bm3d_diorama.js'), read('web/bm_intro.js')
-check('opening film: no tilt-shift blur, natural colour, a cobalt sea', "tilt:0," in dio and "sat:1.02" in dio and "deep:'#1f4f9e'" in dio)
-check('… a dusk version for the dark theme, with dark cards', 'dusk:{theme:' in dio and "const P=THEMES[o.theme]||THEMES.day" in dio
-      and "theme:document.documentElement.dataset.theme==='dark'?'dusk':'day'" in intro and "classList.toggle('dusk'" in intro and '#bmIntro.day :is(.bmi-stage,.bmi-final)' in cob)
-check('… rendered at full sharpness', "{dprMax:2,fov:40," in intro)
+dio, intro, icss = read('web/bm3d_opening.js'), read('web/bm_intro.js'), read('web/bm_intro.css')   # 1C90: the opening film was made new
+check('opening film: no tilt-shift blur, natural colour, a cobalt sea', "tilt:0," in dio and "sat:1," in dio and "deep:'#0a2f78'" in dio)
+check('… a night version for the dark theme, with a dark card', 'dark:{theme:' in dio and "const P=dark?PAL.dark:PAL.light" in dio
+      and "B.cine.opening(eng,{theme:th})" in intro and "classList.toggle('dusk'" in intro and '#bmIntro.dusk{' in icss and 'var(--op-plate)' in icss)
+check('… rendered at full sharpness', "{dprMax:2,fov:16," in intro)
 
 # ── words: sentence case where they were all capitals, English only in what changed ────────────────────────────────────────
 idx = read('web/index.html')
@@ -128,7 +128,7 @@ check('labels in sentence case', 'Find your next insight' in idx and 'FIND YOUR 
       and 'Secure sign-in' in read('web/login.html'))
 cjk = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
 changed = ['web/bm_cobalt.css', 'web/bm_cobalt_vx.css', 'web/insights_map3d.js', 'web/journey_flow3d.js', 'web/bm3d_world.js', 'web/bm3d.js',
-           'web/bm3d_diorama.js', 'web/bm_intro.js', 'web/master_list.js', 'web/login.html']   # index.html keeps its fee-name patterns (提单, 电放 …) on purpose
+           'web/bm3d_opening.js', 'web/bm_intro.js', 'web/master_list.js', 'web/login.html']   # index.html keeps its fee-name patterns (提单, 电放 …) on purpose
 check('English only in what changed', not any(cjk.search(read(p)) for p in changed), [p for p in changed if cjk.search(read(p))])
 check('changelog explains round 88', '第 88 版' in read('../docs/CHANGELOG_zh.txt'))
 

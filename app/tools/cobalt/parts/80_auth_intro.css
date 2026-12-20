@@ -6,25 +6,7 @@
 {PP} body main#card.card button.btn.secondary{background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line2)!important;color:var(--c-ink)!important;box-shadow:none!important}
 {PP} body main#card.card button.btn:disabled{background:var(--c-plate3)!important;background-image:none!important;color:var(--c-ink4)!important;-webkit-text-fill-color:var(--c-ink4)!important;border-color:var(--c-line)!important;box-shadow:none!important}
 {P} body main#card.card .card-top .eyebrow{color:var(--c-ink3)!important;font:500 12.5px/1.2 var(--c-sans)!important}
-/* the opening film: the words in one ink, the progress marks in cobalt */
-{P} body #bmIntro .bmi-title em,{P} body #bmIntro .bmi-title em .c{color:inherit!important;-webkit-text-fill-color:currentColor!important;background:none!important}
-{P} body #bmIntro :is(.bmi-bar i,.bmi-index button i b){background:var(--c-cobalt)!important;background-image:none!important;box-shadow:none!important}
-{P} body #bmIntro .bmi-enter{background:var(--c-cobaltFill)!important;background-image:none!important;color:var(--c-onCobalt)!important;box-shadow:none!important}
+/* the opening film (1C90, bm3d_opening.js + bm_intro.css): drawn in the palette's own colours there; here only the main
+   button keeps the filled cobalt of every primary button */
+{P} body #bmIntro .bmi-enter{background:var(--c-cobaltFill)!important;background-image:none!important;color:var(--c-onCobalt)!important}
 {P} body #bmIntro .bmi-enter:hover{background:var(--c-fillHover)!important}
-/* the film at dusk (dark theme): the cards and the chapter bar are the dark plates */
-{D} body #bmIntro.day{background:var(--c-canvas)!important}
-{D} body #bmIntro.day .bmi-veil{background:linear-gradient(180deg,rgba(10,18,34,.55) 0%,rgba(10,18,34,0) 16%)!important}
-{D} body #bmIntro.day :is(.bmi-stage,.bmi-final){background:color-mix(in srgb,var(--c-plate) 94%,transparent)!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh3)!important}
-{D} body #bmIntro.day :is(.bmi-title,.bmi-brand b,.bmi-eye .n,.bmi-feat b,.bmi-stat b,.bmi-index button.on){color:var(--c-ink)!important;filter:none!important}
-{D} body #bmIntro.day :is(.bmi-line,.bmi-final .lead,.bmi-feat .lbl,.bmi-brand span,.bmi-auto){color:var(--c-ink2)!important;text-shadow:none!important}
-{D} body #bmIntro.day :is(.bmi-eye,.bmi-final .k){color:var(--c-cobalt)!important}
-{D} body #bmIntro.day .bmi-eye i{background:var(--c-cobalt)!important}
-{D} body #bmIntro.day .bmi-index{background:color-mix(in srgb,var(--c-plate) 92%,transparent)!important;border:1px solid var(--c-line)!important}
-{D} body #bmIntro.day .bmi-index button{color:var(--c-ink3)!important;text-shadow:none!important}
-{D} body #bmIntro.day .bmi-index button i{background:var(--c-line2)!important}
-{D} body #bmIntro.day .bmi-index button.done i{background:var(--c-cobalt)!important}
-{D} body #bmIntro.day :is(.bmi-skip,.bmi-hint,.bmi-again){background:color-mix(in srgb,var(--c-plate) 90%,transparent)!important;border-color:var(--c-line2)!important;color:var(--c-ink2)!important;box-shadow:none!important}
-{D} body #bmIntro.day .bmi-skip kbd{background:var(--c-plate3)!important;color:var(--c-ink2)!important;border-color:var(--c-line2)!important}
-{D} body #bmIntro.day .bmi-hint .mouse{border-color:var(--c-ink3)!important}
-{D} body #bmIntro.day .bmi-feat{background:var(--c-plate2)!important;background-image:none!important;border-color:var(--c-line)!important}
-{D} body #bmIntro.day .bmi-feat .ic{background:var(--c-cobaltFill)!important;background-image:none!important}

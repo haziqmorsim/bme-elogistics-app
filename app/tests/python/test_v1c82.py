@@ -124,7 +124,7 @@ except la.LoadAIError:
 
 # ── earlier asks in this version ──
 check('Shipments: no Draft column', '<th>Draft</th>' not in page)
-check('the film\'s far ship is placed (not swallowed by a comment)', re.search(r'\n\s*const z2=300-\(\(t\*4\)%760\);place\(ship2,', read('web/bm3d_diorama.js')) is not None)
+check('the film\'s ship sails from its berth with its wake (1C90: bm3d_opening.js)', re.search(r'\n\s*const v=T>T_SAIL\?V_SHIP\*\(1-Math\.exp\(-\(T-T_SAIL\)/2\.4\)\):0;wk\.mat\.opacity=', read('web/bm3d_opening.js')) is not None)
 
 # ── Vercel: a smaller function (the OCR's unused network / archive libraries replaced by stand-ins) ──
 top = os.path.dirname(ROOT)

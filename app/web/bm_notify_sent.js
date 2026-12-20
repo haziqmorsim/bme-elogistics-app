@@ -15,9 +15,12 @@ function show(n){
  let box=document.getElementById('bmnSentBox');if(box)box.remove();
  const dark=document.documentElement.dataset.theme==='dark'||document.documentElement.classList.contains('dark')||(()=>{try{return parent.document.documentElement.dataset.theme==='dark'}catch(_){return false}})();
  box=document.createElement('div');box.id='bmnSentBox';box.setAttribute('role','status');
- box.style.cssText=`position:fixed;right:18px;bottom:18px;z-index:2147483001;max-width:min(440px,calc(100vw - 36px));padding:14px 16px 13px;border-radius:14px;font:13px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 18px 50px rgba(8,25,55,.3);`+
+ // 1C90: at the top right, under the header beside Approvals — at the bottom it lay over the page's own message (both in
+ // the bottom right corner), the owl and, on a phone, the tab bar. The app's font and its cobalt links.
+ const phone=(()=>{try{return matchMedia('(max-width:760px)').matches}catch(_){return false}})();
+ box.style.cssText=`position:fixed;right:${phone?12:18}px;top:${phone?'calc(66px + env(safe-area-inset-top,0px))':'78px'};z-index:2147483001;max-width:min(440px,calc(100vw - ${phone?24:36}px));padding:14px 34px 13px 16px;border-radius:14px;font:13px/1.5 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 18px 50px rgba(8,25,55,.3);`+
   (dark?'background:#10284c;color:#dbeaff;border:1px solid #2f5a8f':'background:#ffffff;color:#0e2743;border:1px solid #b8d4f2');
- const link=dark?'#5eead4':'#0b6f63';
+ const link=dark?'#9bb8ff':'#1d4fb8';
  box.innerHTML=`<button type="button" aria-label="Close" style="all:unset;cursor:pointer;position:absolute;top:8px;right:11px;font-size:17px;opacity:.7">×</button>
   <b style="display:block;margin-bottom:4px">Notification sent</b>${n.recipients.map(r=>`<div>• <b>${esc(r.name)}</b> · ${esc(ROLE[r.role]||r.role)} — ${esc(HOW[r.emailStatus]||'sees it under Approvals')}</div>`).join('')}
   ${n.mailto?`<div style="margin-top:8px">E-mail is not set up on the server yet. <a href="${esc(n.mailto)}" style="color:${link};font-weight:700">Send them an e-mail now</a> (opens your mail program, already filled in).</div>`:''}`;

@@ -706,6 +706,8 @@ async function fromQuotation(id,supplierId){
   try{const d=await api('/api/quotation-workorders/from-quotation/'+encodeURIComponent(id)+(supplierId?'?supplier='+encodeURIComponent(supplierId):''));
     if(d.needSupplier){supplierDialog(id,d.needSupplier);return false}
     if(d.chooseSupplier){jobSuppliersDialog(id,d.number,d.chooseSupplier);return false}
+    // 1C90: the job already has a work order for this supplier: it is opened (never a second one for the same supplier)
+    if(d.existing&&d.existing.id){await open(d.existing.id);toast(`${I.check} ${esc(d.existing.woNo||'The work order')} is ${esc(d.number||'the job')}\u2019s work order${d.supplier?' for '+esc(d.supplier):''} \u2014 opened it.`,'good');return true}
     const o=d.order;W.cur=fromServer({...o,isNew:true,id:'',autoNo:o.woNo||''});W.dirty=true;render();toTop();
     const t=totals(W.cur);const q=d.quotedTotal;
     toast(`${I.check} Draft from ${esc(o.source&&o.source.number||'the job')} — ${t.items} item${t.items===1?'':'s'}${q!=null?(Math.abs(q-t.subtotal)<0.02?' · the total matches the job':' · job '+money(q)+', here '+money(t.subtotal)):''}${(d.left||[]).length?' · '+d.left.length+' line'+(d.left.length>1?'s':'')+' not included (see the notes)':''}. Check it, then save.`,'good');

@@ -56,9 +56,13 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.
  const qf=document.getElementById('quotationFrame'),vf=document.getElementById('verificationFrame');
  if(qf&&e.source===qf.contentWindow){go(e.data);return}
  if(vf&&e.source===vf.contentWindow&&UUID.test(e.data.openWo||''))go({openWo:e.data.openWo})});
-window.addEventListener('hashchange',()=>{if(location.hash==='#workorder'&&!btn.hidden&&!btn.disabled)show()});   // 1C61: a pasted link works in an open page too
+// 1C90: #workorder/<id> opens that work order — a link from a job page opened on its own, or kept through the sign-in
+const oneHash=h=>/^#workorder\/([a-f0-9-]{36})$/i.exec(h||'');
+window.addEventListener('hashchange',()=>{const m=oneHash(location.hash);if(m){go({openWo:m[1]});return}
+ if(location.hash==='#workorder'&&!btn.hidden&&!btn.disabled)show()});   // 1C61: a pasted link works in an open page too
 window.BMWorkOrderView={show,hide,go};
-const fromHash=/^#workorder-from=([a-f0-9-]{36})$/i.exec(location.hash||'');
+const fromHash=/^#workorder-from=([a-f0-9-]{36})$/i.exec(location.hash||''),openOne=oneHash(location.hash);
 if(fromHash)setTimeout(()=>go({fromQuote:fromHash[1]}),650);
+else if(openOne)setTimeout(()=>go({openWo:openOne[1]}),650);
 else if(location.hash==='#workorder')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},450);
 })();

@@ -93,6 +93,7 @@ class FakeAPR:
         self.calls.append(tier); return self.text2
     sure = staticmethod(A.sure)
     rank = staticmethod(A.rank)
+    _TOTAL_LINE = A._TOTAL_LINE   # 1C90: _ai_settle reads it too (since 1C85) — the stand-in was missing it
 
 
 GOODTXT = 'TAX INVOICE No: PB1234/26 Date 03/09/2026\nHAULAGE   1,250.00\nTOTAL 1,250.00'
@@ -126,13 +127,13 @@ check('sure: a page without a printed total (it is on the next page) is not unsu
 calls = []
 real = S._scan_pdf_core
 try:
-    def fake(blob, spec='', ocr=True):
+    def fake(blob, spec='', ocr=True, keep_other=False):   # 1C90: keep_other since 1C86
         calls.append(1); return {'invoices': [dict(good)], 'pageErrors': []}
     S._scan_pdf_core = fake
     out = S.scan_pdf(b'%PDF', '1')
     check('wrapper: one reading, kept as it is', calls == [1] and not out.get('aiNeedsFull'), calls)
     calls.clear()
-    def fake_fail(blob, spec='', ocr=True):
+    def fake_fail(blob, spec='', ocr=True, keep_other=False):
         calls.append(1); S._AI_READ.failed = True
         raise ValueError('All selected PDF pages failed OCR. page 1: AI_NEEDS_FULL: busy')
     S._scan_pdf_core = fake_fail
@@ -201,7 +202,7 @@ check('settings explained in .env.ai.example', 'BM_AI_PAGE_READ=1' in ex and 'BM
 
 # ------------------------------------------------------------------ quotations: places and no km
 qw = read('quotation_workbench.js')
-check('list: no "km · sea" under the destination', "<small>${esc(x.destination||'No destination yet')}</small></td>" in qw and "' · sea'" not in qw.split('function libraryRow')[0][-3000:] if 'function libraryRow' in qw else "<small>${esc(x.destination||'No destination yet')}</small></td>" in qw)
+check('list: no "km · sea" under the destination', "' · sea'" not in qw and "esc(x.destination||'No destination yet')" in qw)   # 1C90: the row's markup changed (site · destination, 1C84); the point stays
 check('older quotations keep the places their names show (when they can still be edited)', 'doc.meta.originGeo={...box._a};doc.meta.destinationGeo={...box._b}' in qw and 'const editable=io&&id_&&!io.disabled' in qw)
 js = '''global.window={};global.document={currentScript:null,head:{append(){}},addEventListener(){},createElement(){return {}}};global.addEventListener=()=>{};
 window.BM_PLACES_DATA={states:['Sarawak','Sabah','Selangor'],local:16,pc:{},p:[['Sibu',2.3,111.8,'t2',0],['Tawau',4.2,117.9,'t2',1],

@@ -308,7 +308,16 @@ if(uCloud>0.0&&y>0.0){float n=fbm(uv);float dens=smoothstep(0.52,0.8,n)*smoothst
 gl_FragColor=vec4(grade(c)+vec3(st)*0.8,1.0);}`};
 SH.tex={v:HEAD+`attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uP,uV,uM;varying vec2 vUV;varying float vD;varying vec3 vW;void main(){vUV=aUV;vec4 w=uM*vec4(aPos,1.0);vW=w.xyz;vec4 v=uV*w;vD=-v.z;gl_Position=uP*v;}`,
 f:HEAD+FOG+SCANU+`uniform sampler2D uTex;uniform float uOpacity,uBloom,uBloomK;uniform vec3 uColor;varying vec2 vUV;varying vec3 vW;void main(){if(uScanP.x>0.5&&scanD(vW)<0.0)discard;vec4 t=texture2D(uTex,vUV);float a=t.a*uOpacity;vec3 c=t.rgb*uColor;float f=smoothstep(uFog.x,uFog.y,vD);
-if(uBloom>0.5){gl_FragColor=vec4(c*a*uBloomK*(1.0-f),1.0);return;}gl_FragColor=vec4(c*a*(1.0-f),a);}`};
+if(uBloom>0.5){gl_FragColor=vec4(c*a*uBloomK*(1.0-f),1.0);return;}gl_FragColor=vec4(c*a*(1.0-f),a*(1.0-f));}`};   // 1C90: far away it fades out (premultiplied) instead of darkening a light ground
+/* 1C90 · a printed surface that is lit like the paint around it (the name on the boiler, the marks on a deck): the
+   picture's colour × the same sky / ground / sun light and shadow as SH.std, so it never glows in a shadow */
+SH.decal={v:HEAD+`attribute vec3 aPos;attribute vec3 aNrm;attribute vec2 aUV;uniform mat4 uP,uV,uM;uniform mat3 uN;varying vec2 vUV;varying vec3 vN;varying vec3 vW;varying float vD;void main(){vUV=aUV;vec4 w=uM*vec4(aPos,1.0);vW=w.xyz;vN=uN*aNrm;vec4 v=uV*w;vD=-v.z;gl_Position=uP*v;}`,
+f:HEAD+FOG+GRADE+FOGS+SCANU+`uniform sampler2D uTex,uShadow;uniform vec3 uColor,uLight,uLightC,uSky,uGnd,uCam;uniform float uOpacity,uBloom,uShadowOn;uniform mat4 uLVP;uniform vec3 uShadowP;varying vec2 vUV;varying vec3 vN;varying vec3 vW;
+float unpackD(vec4 c){return dot(c,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}
+float shadowAt(vec3 w,float ndl){vec4 p=uLVP*vec4(w,1.0);vec3 q=p.xyz/p.w*0.5+0.5;if(q.x<0.0||q.x>1.0||q.y<0.0||q.y>1.0||q.z>1.0)return 1.0;float b=uShadowP.y*(1.0+3.0*(1.0-ndl));float s=0.0;for(int i=-1;i<=1;i++){for(int j=-1;j<=1;j++){s+=step(q.z-b,unpackD(texture2D(uShadow,q.xy+vec2(float(i),float(j))*uShadowP.x)));}}return mix(1.0,s/9.0,uShadowP.z);}
+void main(){if(uScanP.x>0.5&&scanD(vW)<0.0)discard;vec4 t=texture2D(uTex,vUV);float a=t.a*uOpacity;if(a<0.004)discard;vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 V=normalize(uCam-vW);
+float ndl=max(dot(n,uLight),0.0);float sh=uShadowOn>0.5?shadowAt(vW+n*0.04,ndl):1.0;vec3 c=t.rgb*uColor*(mix(uGnd,uSky,n.y*0.5+0.5)+uLightC*ndl*sh);float f=smoothstep(uFog.x,uFog.y,vD);
+if(uBloom>0.5){gl_FragColor=vec4(0.0,0.0,0.0,1.0);return;}gl_FragColor=vec4(grade(fogMix(c,f,V,uLight)),a);}`};
 SH.blur={v:HEAD+`attribute vec2 aPos;varying vec2 vUV;void main(){vUV=aPos*0.5+0.5;gl_Position=vec4(aPos,0.0,1.0);}`,
 f:HEAD+`uniform sampler2D uTex;uniform vec2 uDir;varying vec2 vUV;void main(){vec3 c=texture2D(uTex,vUV).rgb*0.2270270;
 c+=texture2D(uTex,vUV+uDir*1.3846153).rgb*0.3162162;c+=texture2D(uTex,vUV-uDir*1.3846153).rgb*0.3162162;
@@ -532,14 +541,14 @@ class Engine{
     if(type==='sprite'){gl.uniform1f(u.uScale,m.scale||1);gl.uniform3fv(u.uGrav,m.grav||[0,0,0]);gl.uniform1f(u.uCore,m.core||0);gl.uniform1f(u.uSoft,m.soft||2);if(u.uNoFog)gl.uniform1f(u.uNoFog,m.noFog?1:0)}
     if(type==='ground'){gl.uniform3fv(u.uLineC,color(m.lineC||'#1f6f8b'));gl.uniform3fv(u.uLineC2,color(m.lineC2||m.lineC||'#2fb7d6'));gl.uniform1f(u.uCell,m.cell||2);gl.uniform1f(u.uMajor,m.major||5);gl.uniform1f(u.uFade,m.fade||120);gl.uniform2fv(u.uCenter,m.center||[0,0]);gl.uniform1f(u.uLineK,m.lineK==null?1:m.lineK)}
     if(type==='water'){gl.uniform3fv(u.uDeep,color(m.deep||'#06263a'));gl.uniform3fv(u.uShallow,color(m.shallow||'#0e5a78'));gl.uniform3fv(u.uSkyC,color(m.skyC||'#4aa6c8'));gl.uniform1f(u.uAmp,m.amp==null?.18:m.amp);if(u.uGlit)gl.uniform1f(u.uGlit,m.glitter||0);if(u.uMicro)gl.uniform1f(u.uMicro,this.quality>=1?(m.micro||0):0);if(u.uMicroS)gl.uniform1f(u.uMicroS,m.microS||1);if(u.uCells)gl.uniform1f(u.uCells,m.cells||0);if(u.uCellS)gl.uniform1f(u.uCellS,m.cellS||.06)}
-    if(type==='tex'&&m.tex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this._tex(m));gl.uniform1i(u.uTex,0)}
+    if((type==='tex'||type==='decal')&&m.tex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this._tex(m));gl.uniform1i(u.uTex,0)}
     // state
     const blend=m.blend||'opaque';if(bloom){gl.disable(gl.BLEND);if(blend==='add'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)}}
     else if(blend==='add'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)}else if(blend==='alpha'){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
     else if(blend==='premul'){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}   // 1C75: shaders that give colour × alpha (flow, tex) over a light ground
     else gl.disable(gl.BLEND);
     gl.depthMask(m.depthWrite!==undefined?!!m.depthWrite:blend==='opaque');if(m.depthTest===false)gl.disable(gl.DEPTH_TEST);else gl.enable(gl.DEPTH_TEST);
-    if(m.cull===false||type==='sprite'||type==='flow'||type==='tex'||type==='ground'||type==='water')gl.disable(gl.CULL_FACE);else{gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}
+    if(m.cull===false||type==='sprite'||type==='flow'||type==='tex'||type==='decal'||type==='ground'||type==='water')gl.disable(gl.CULL_FACE);else{gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}
     const mode=g.mode==='lines'?gl.LINES:gl.TRIANGLES;
     if(r.b.idx){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,r.b.idx);if(r.itype===gl.UNSIGNED_INT&&!this.ext.uint)return;gl.drawElements(mode,r.count,r.itype,0)}else gl.drawArrays(mode,0,r.count)}
   _tex(m){const gl=this.gl;const key='_t'+this.id+'_'+this.gen;let t=m[key];if(!t||m.texDirty){if(!t){t=gl.createTexture();m[key]=t}gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.tex);

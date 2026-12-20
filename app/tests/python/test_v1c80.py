@@ -199,16 +199,14 @@ check('… the camera buttons are a column at the right edge and the wash behind
       '@media (min-width:761px){.bmf-pad{left:auto;right:22px;bottom:auto;top:112px;flex-direction:column' in jfc
       and '.bmf:not(.touring) .bmf-vignette{background:radial-gradient(120% 90% at 55% 60%' in jfc)
 
-ic, dio = read('web/bm_intro.css'), read('web/bm3d_diorama.js')
-check('opening film: a clear morning — natural colour (1C88: calmer, sharp, no lens blur), deeper shadows, a green land and a cobalt sea (it was a white model under a white sky)',
-      "grade:{exposure:1.03,contrast:1.12,sat:1.02" in dio and "shadow:{center:null,radius:170,size:2048,bias:.0011,strength:.74}" in dio and "paper:'#dde5d6'" in dio
-      and "deep:'#1f4f9e',shallow:'#3f78d6'" in dio and "tilt:0," in dio and bool(re.search(r'bm3d_diorama\.js\?v=1C8\d', idx)))
-check('… its words sit on one glass card and the chapters are a route along the bottom; no white wash over the picture',
-      '#bmIntro.day .bmi-stage{left:clamp(16px,3.4vw,48px)' in ic and 'backdrop-filter:blur(18px) saturate(1.5)' in ic and '#bmIntro.day .bmi-index{left:clamp(16px,3.4vw,48px);right:clamp(16px,3.4vw,48px)' in ic
-      and '#bmIntro.day .bmi-index button{flex:1 1 0' in ic and '#bmIntro.day .bmi-aurora{display:none}' in ic and '#bmIntro.day .bmi-title em{display:block}' in ic
-      and 'bm_intro.css?v=1C80' in idx)
-check('… on a phone the card spans the width and the chapters are a row of bars under it',
-      '@media (max-width:820px){#bmIntro.day .bmi-stage{left:12px;right:12px;bottom:46px' in ic and '#bmIntro.day .bmi-index button .l{display:none}' in ic)
+# 1C90: the opening film was made new (bm3d_opening.js); these checks follow it
+ic, op = read('web/bm_intro.css'), read('web/bm3d_opening.js')
+check('opening film: natural colour on a clean stage — shadows that read, a cobalt sea, sharp everywhere',
+      "shadow:{center:null,radius:30,size:2048,bias:.001,strength:.5}" in op and "deep:'#0a2f78',shallow:'#1d58c2'" in op and "tilt:0," in op and bool(re.search(r'bm3d_opening\.js\?v=1C9\d', idx)))
+check('… its words sit on the scene itself and the chapters are a rail along the bottom; nothing is washed over the picture',
+      '#bmIntro .bmi-copy.pos-band' in ic and '#bmIntro .bmi-rail{' in ic and '#bmIntro .bmi-rail button{flex:1 1 0' in ic and 'backdrop-filter' not in ic and bool(re.search(r'bm_intro\.css\?v=1C9\d', idx)))
+check('… on a phone the words take the top over a soft fade and the chapters are a row of bars',
+      '#bmIntro .bmi-scrim{display:block}' in ic and '#bmIntro .bmi-rail button .l{display:none}' in ic)
 
 hub, pages = read('web/bm_v1c_design.css'), read('web/bm_v1c_pages.css')
 check('one look for the whole system: every page title the same size (34 px; they ran from 32 to 50)',
@@ -234,6 +232,6 @@ check('English only in what 1C80 added to the film, the Journey and the design l
 eng = read('web/bm3d.js')
 check('3D engine: when the quality or resolution steps down (or the window is re-sized) the emptied canvas is drawn again at once (it went black until the next frame)',
       'this._cleared=false;this._perfCheck(dt);this._govern(ts);if(this._cleared){this._cleared=false;try{this.renderFrame()}catch(e){}}' in eng and 'this._fboSize=null;this._cleared=true}' in eng
-      and all(re.search(r'bm3d\.js\?v=1C8\d\b', read('web/' + h)) for h in ('index.html', 'login.html', 'register.html', 'forgot-password.html', 'quotation_packing_list.html')))
+      and all(re.search(r'bm3d\.js\?v=1C(8|9)\d\b', read('web/' + h)) for h in ('index.html', 'login.html', 'register.html', 'forgot-password.html', 'quotation_packing_list.html')))
 
 print('%d checks passed' % passed)
