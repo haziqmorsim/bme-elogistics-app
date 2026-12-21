@@ -972,3 +972,8 @@ html body .qr-app .qr-cx-eq{white-space:normal;overflow-wrap:anywhere;max-width:
 .qr-app .qr-fromterms{margin:0}
 html body .qr-app .qr-fee-b .qr-fee-incl input{width:170px;max-width:100%}
 @media (max-width:640px){html body .qr-app .qr-fee-b .qr-fee-incl{flex:1 1 100%}html body .qr-app .qr-fee-b .qr-fee-incl input{flex:1 1 auto;width:auto}}
+/* 1C93 · changed or deleted by someone else while the form was open: what happened and the choice, above the form */
+.qr-app .qr-changed{display:grid;gap:10px;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--qr-soon) 14%,transparent);border:1px solid color-mix(in srgb,var(--qr-soon) 55%,var(--qr-line))}
+.qr-app .qr-changed p{margin:0;line-height:1.45;font-size:13px;overflow-wrap:anywhere}
+.qr-app .qr-changed b{color:var(--qr-soon)}
+.qr-app .qr-changed-acts{display:flex;flex-wrap:wrap;gap:8px}

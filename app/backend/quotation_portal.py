@@ -143,8 +143,8 @@ def sheet_xml(rows,widths=None):
   for j,value in enumerate(row):
    if value is None:continue
    address=letters(j)+str(i)
+   # 1C92: text is always text — a supplier's "=…" never becomes a formula (these sheets make none of their own)
    if isinstance(value,(int,float)) and not isinstance(value,bool):lines.append(f'<c r="{address}" s="{2 if i>4 else 1}"><v>{value}</v></c>')
-   elif isinstance(value,str) and value.startswith('='):lines.append(f'<c r="{address}" s="2"><f>{xmlstr(value[1:])}</f></c>')
    else:lines.append(f'<c r="{address}" t="inlineStr" s="{1 if i<=4 else 0}"><is><t>{xmlstr(value)}</t></is></c>')
   lines.append('</row>')
  lines.append('</sheetData><pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1"/></worksheet>')
@@ -211,10 +211,14 @@ def draft_xlsx_bytes(doc):
     wb=Workbook();ws=wb.active;ws.title='Supplier Quotation'
     ws.merge_cells('A1:H1');ws['A1']='BOILERMECH | SUPPLIER QUOTATION (DRAFT)';ws['A1'].font=Font(bold=True,color='15465B',size=16);ws.row_dimensions[1].height=30   # 1C87: no coloured band
     headers=[('Supplier',doc.get('supplier')),('Project Number',doc.get('project')),('Quotation Reference',doc.get('quotationRef')),('Quotation Date',doc.get('quotationDate')),('Valid Until',doc.get('validUntil')),('Origin',doc.get('origin')),('Destination',doc.get('destination')),('Supplier Representative',doc.get('supplierSignatory'))]
-    for i,(label,value) in enumerate(headers,3):ws.cell(i,1,label).font=Font(bold=True);ws.cell(i,2,str(value or ''))
+    def put(r,c,v):   # 1C92: a person's text that starts with "=" stays text (openpyxl would make it a formula)
+        cell=ws.cell(r,c,v)
+        if isinstance(v,str) and v.startswith('='):cell.data_type='s'
+        return cell
+    for i,(label,value) in enumerate(headers,3):ws.cell(i,1,label).font=Font(bold=True);put(i,2,str(value or ''))
     anchors=doc.get('shipmentAnchors') or {}
     row=13;ws.cell(row,1,'SHIPMENT ANCHORS');ws.cell(row,1).font=Font(bold=True)
-    for k,v in anchors.items():row+=1;ws.cell(row,1,str(k));ws.cell(row,2,v if isinstance(v,(int,float)) else str(v))
+    for k,v in anchors.items():row+=1;put(row,1,str(k));put(row,2,v if isinstance(v,(int,float)) else str(v))
     row+=3;columns=['Stage','Fee Description','Container / Equipment','Quantity','UOM','Unit Price (RM)','Total NET RM','Notes'];
     from openpyxl.styles import Border, Side
     for c,label in enumerate(columns,1):cell=ws.cell(row,c,label);cell.font=Font(bold=True,color='15465B');cell.border=Border(bottom=Side(style='medium',color='15465B'));cell.alignment=Alignment(wrap_text=True)
@@ -225,7 +229,7 @@ def draft_xlsx_bytes(doc):
     for fee in [*fees,*([{}]*max(10,15-len(fees)))]:
       row+=1
       vals=[fee.get('stage',''),fee.get('description',''),fee.get('container',''),fee.get('quantity',''),fee.get('uom',''),fee.get('unitPrice',''),f'=IF(OR(D{row}="",F{row}=""),"",ROUND(D{row}*F{row},2))','']
-      for c,value in enumerate(vals,1):ws.cell(row,c,value);ws.cell(row,c).border=Border(left=Side(style='thin',color='9AABB6'),right=Side(style='thin',color='9AABB6'),top=Side(style='thin',color='9AABB6'),bottom=Side(style='thin',color='9AABB6'))   # 1C87: printed with lines
+      for c,value in enumerate(vals,1):(ws.cell(row,c,value) if c==7 else put(row,c,value));ws.cell(row,c).border=Border(left=Side(style='thin',color='9AABB6'),right=Side(style='thin',color='9AABB6'),top=Side(style='thin',color='9AABB6'),bottom=Side(style='thin',color='9AABB6'))   # 1C87: printed with lines
       for c in (6,7):ws.cell(row,c).number_format='"RM" #,##0.00'
       for c in range(1,9):ws.cell(row,c).alignment=Alignment(wrap_text=True,vertical='top')
     last_fee_row=row

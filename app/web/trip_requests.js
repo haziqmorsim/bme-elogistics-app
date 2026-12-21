@@ -272,7 +272,7 @@ function tripForm(){
     <div class="tr-qty"><button type="button" data-qty="-1" aria-label="Fewer" ${ro?'disabled':''}>−</button><input data-lf="qty" type="number" min="1" max="99" value="${l.qty||1}" aria-label="Number of vehicles" ${ro?'disabled':''} style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;border-radius:0!important;width:42px!important;text-align:center"><button type="button" data-qty="1" aria-label="More" ${ro?'disabled':''}>+</button></div>
     <span class="tr-lorry-read" title="${words?'Not a size or vehicle type the system knows — it is matched by its words':''}">${words?'Matched by its words':p.known?`<b>${esc(p.label)}</b>${p.kind&&p.kind!=='lorry'?'':p.sized?'':' · add tonnes / feet'}`:''}</span>
     ${f.lorries.length>1&&!ro?`<button type="button" class="tr-icon" data-rmlorry="${i}" aria-label="Remove lorry">${I.x}</button>`:''}</div>`}).join('');
-  return `<form class="tr-form" data-form novalidate>
+  return `<form class="tr-form" data-form novalidate>${S.conflict?conflictHtml():''}${S.gone?goneHtml():''}
     <div class="tr-grid">
       <label class="tr-field"><span>Customer <em>*</em></span><input name="customer" value="${esc(f.customer)}" placeholder="Customer / oil mill" list="trCustomers" autocomplete="off" required ${ro?'disabled':''}></label>
       <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" list="trProjects" autocomplete="off" ${ro?'disabled':''}></label>
@@ -565,7 +565,7 @@ async function updateRoute(keep){
 async function backfill(r){
   const t=S.trip,f=S.form;
   if(!t||(t.route&&!P().stale(t.route))||!canEdit()||r.estimated||t.quotationId&&me().role!=='admin'||f.origin!==t.origin||f.destination!==t.destination||!f.originGeo||!f.destinationGeo)return;
-  try{const d=await api('/api/quotation-trips',{method:'POST',body:{...formOf(t),originGeo:f.originGeo,destinationGeo:f.destinationGeo,route:{...r,line:undefined,legs:r.legs?r.legs.map(l=>({...l,line:undefined})):undefined},id:t.id,date:t.date,requestedBy:t.requestedBy}});
+  try{const d=await api('/api/quotation-trips',{method:'POST',body:{...formOf(t),originGeo:f.originGeo,destinationGeo:f.destinationGeo,route:{...r,line:undefined,legs:r.legs?r.legs.map(l=>({...l,line:undefined})):undefined},id:t.id,rev:t.rev||0,date:t.date,requestedBy:t.requestedBy}});
     const i=S.trips.findIndex(x=>x.id===t.id);if(i>=0)S.trips[i]=d.trip;if(S.trip&&S.trip.id===t.id){S.trip={...d.trip,route:{...d.trip.route,line:r.line}}}
     const list=host.querySelector('.tr-list');if(list){const sc=list.querySelector('.tr-cards')?.scrollTop||0;list.innerHTML=listHtml();const c=list.querySelector('.tr-cards');if(c)c.scrollTop=sc}
     const sm=host.querySelector('.tr-detail-title small');if(sm&&S.trip)sm.textContent=`${S.trip.origin} → ${S.trip.destination}${km(S.trip)?' · '+km(S.trip)+' by road':''}${(+S.trip.trips||1)>1?' · '+(+S.trip.trips)+' trips':''}${S.trip.validUntil?' · valid to '+fmtDate(S.trip.validUntil):''}`;
@@ -585,7 +585,10 @@ function readForm(){
   if(f.elements.trips)S.form.trips=Math.max(1,Math.min(999,parseInt(f.elements.trips.value,10)||1));
   host.querySelectorAll('[data-lorry]').forEach(row=>{const i=+row.dataset.lorry;const l=S.form.lorries[i];if(!l)return;l.type=row.querySelector('[data-lf="type"]').value;l.qty=Math.max(1,Math.min(99,parseInt(row.querySelector('[data-lf="qty"]').value,10)||1))});
 }
-async function saveTrip(){
+// 1C92: one save at a time — a second click while the road distance is still being worked out made a second trip
+let tripSaving=false;
+async function saveTrip(){if(tripSaving)return;tripSaving=true;try{await saveTrip0()}finally{tripSaving=false}}
+async function saveTrip0(){
   readForm();const f=S.form;
   const miss=['customer','origin','destination'].filter(k=>!String(f[k]||'').trim());
   if(miss.length){toast('Fill in '+miss.map(k=>({customer:'Customer',origin:'From',destination:'To'})[k]).join(', '),'bad');host.querySelector(`[name="${miss[0]}"]`)?.focus();return}
@@ -599,25 +602,39 @@ async function saveTrip(){
   try{
     const route=f.route?{...f.route,line:undefined,legs:f.route.legs?f.route.legs.map(l=>({...l,line:undefined})):undefined}:null;
     const stops=(f.stops||[]).filter(x=>String(x.name||'').trim()).map(x=>({id:x.id,name:x.name,geo:x.geo||null,km:x.km??null}));
-    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',lorries,stops,jobs:(f.jobs||[]).length>1?f.jobs:[],split:f.split||'auto'}});
+    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',rev:S.trip?(S.trip.rev||0):undefined,lorries,stops,jobs:(f.jobs||[]).length>1?f.jobs:[],split:f.split||'auto'}});
+    S.conflict=null;S.gone=false;
     const line=f.route&&f.route.line;S.trip=d.trip;S.form=formOf(d.trip);if(line&&S.form.route)S.form.route.line=line;S.editing=false;S.similar=null;S.step=2;
     const i=S.trips.findIndex(x=>x.id===d.trip.id);if(i>=0)S.trips[i]=d.trip;else S.trips.unshift(d.trip);
     toast(`${I.check} ${esc(d.trip.tripNo)} saved`,'good');
-  }catch(e){toast(esc(e.message),'bad')}finally{S.busy=''}
-  render();loadSimilar();
+  }catch(e){
+    if(e.status===409&&e.data&&e.data.conflict){S.conflict=e.data.conflict;S.gone=false;toast('Not saved — someone else changed this trip meanwhile','bad')}
+    else if(e.status===404&&S.trip){S.gone=true;S.conflict=null;toast('Not saved — this trip was deleted meanwhile','bad')}
+    else toast(esc(e.message),'bad')}finally{S.busy=''}
+  render();if(!S.conflict&&!S.gone)loadSimilar();
+  if(S.conflict||S.gone)host.querySelector('.tr-conflict')?.scrollIntoView({block:'center',behavior:'smooth'});
 }
 async function loadSimilar(){
   const t=S.trip;if(!t)return;
   try{const d=await api('/api/quotation-trips/similar',{method:'POST',body:t});if(S.trip&&S.trip.id===t.id){S.similar=d;if(S.step===2)render()}}
   catch(e){S.similar={matches:[]};if(S.step===2)render()}
 }
+// 1C93 · someone else changed (or deleted) the trip while this page had it open: nothing was saved, what was typed stays —
+// keep theirs, or save mine over it (the choice is the person's, never made silently)
+const typedOf=f=>JSON.stringify([f.customer,f.project,f.origin,f.destination,f.validFrom,f.validUntil,f.notes,(f.lorries||[]).map(l=>[l.type,+l.qty||1]),+f.trips||1,(f.stops||[]).map(x=>x.name),(f.jobs||[]).map(j=>[j.project,j.wo,j.doNo,j.customer,j.cargo,j.drop]),f.split||'auto']);
+const whenTxt=v=>{const t=new Date(v||'');return isNaN(t)?'':t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})};
+function conflictHtml(){const c=S.conflict,w=whenTxt(c.at);
+  return `<div class="tr-conflict" role="alert"><p><b>${esc(c.by||'Someone else')} changed this trip${w?' at '+esc(w):''} while you had it open.</b> Nothing was saved — your changes are still here.</p>
+    <div class="tr-conflict-acts"><button type="button" class="tr-btn primary" data-act="conflictmine">Save mine over theirs</button><button type="button" class="tr-btn" data-act="conflicttheirs">Use their version (drop mine)</button></div></div>`}
+function goneHtml(){return `<div class="tr-conflict" role="alert"><p><b>This trip was deleted by someone else while you had it open.</b> Nothing was saved — your changes are still here.</p>
+    <div class="tr-conflict-acts"><button type="button" class="tr-btn primary" data-act="gonenew">Save it as a new trip</button></div></div>`}
 const formOf=t=>({customer:t.customer||'',project:t.project||'',origin:t.origin||'',destination:t.destination||'',validFrom:t.validFrom||'',validUntil:t.validUntil||'',notes:t.notes||'',lorries:(t.lorries||[]).map(l=>({type:l.type,qty:l.qty||1})),trips:t.trips||1,
   originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route||null,
   stops:(t.stops||[]).map(x=>({...x})),jobs:(t.jobs||[]).map(x=>({...x})),split:t.split||'auto'});
 function openTrip(id){
   const t=S.trips.find(x=>x.id===id);if(!t)return;
   if(!S.trip||S.trip.id!==id){S.quotes=[];S.picks={};S.hist={};S.histTab=0}
-  S.trip=t;S.form=formOf(t);S.editing=false;S.step=t.quotationId?2:3;S.similar=null;S.mobileDetail=true;render();loadSimilar();
+  S.trip=t;S.form=formOf(t);S.editing=false;S.conflict=null;S.gone=false;S.step=t.quotationId?2:3;S.similar=null;S.mobileDetail=true;render();loadSimilar();
   host.querySelector('.tr-detail')?.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 function openQuotation(id){
@@ -708,12 +725,15 @@ function bind(){
     const d=t.dataset;
     if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
     // 1C61: the same trip again — customer, route, vehicles and notes copied; a new validity date, a new number
-    if(d.act==='dup'&&S.trip){const src=S.trip;S.form=Object.assign(blankTrip(),formOf(src),{id:'',validFrom:'',validUntil:''});S.trip=null;S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();
+    if(d.act==='dup'&&S.trip){const src=S.trip;S.form=Object.assign(blankTrip(),formOf(src),{id:'',validFrom:'',validUntil:''});S.trip=null;S.editing=true;S.conflict=null;S.gone=false;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();
       toast('Copy of '+(src.tripNo||'the trip')+' — set the validity date, then Request trip');setTimeout(()=>host.querySelector('[name="validUntil"]')?.focus(),40);return}
-    if(d.act==='new'){S.trip=null;S.form=blankTrip();S.editing=true;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)}
+    if(d.act==='new'){S.trip=null;S.form=blankTrip();S.editing=true;S.conflict=null;S.gone=false;S.step=1;S.quotes=[];S.picks={};S.hist={};S.histTab=0;S.mobileDetail=true;render();setTimeout(()=>host.querySelector('[name="customer"]')?.focus(),30)}
     else if(d.act==='back'){S.mobileDetail=false;if(!S.trip)S.editing=false;render()}
     else if(d.act==='swap'){readForm();[S.form.origin,S.form.destination]=[S.form.destination,S.form.origin];[S.form.originGeo,S.form.destinationGeo]=[S.form.destinationGeo,S.form.originGeo];S.form.route=null;render();updateRoute()}
     else if(d.act==='addlorry'){readForm();S.form.lorries.push({type:'',qty:1});render();const ins=host.querySelectorAll('[data-lf="type"]');ins[ins.length-1]?.focus()}
+    else if(d.act==='conflictmine'&&S.conflict&&S.trip){readForm();S.trip={...S.trip,rev:S.conflict.rev};S.conflict=null;saveTrip()}   // 1C93
+    else if(d.act==='conflicttheirs'&&S.trip){const id=S.trip.id;S.conflict=null;S.gone=false;S.editing=false;refresh().then(()=>{openTrip(id);toast('Their version is shown — your changes were dropped')})}
+    else if(d.act==='gonenew'){readForm();S.trip=null;S.gone=false;S.conflict=null;saveTrip()}
     else if(d.act==='delete')deleteTrip();
     else if(d.act==='review')reviewTrip();
     else if(d.act==='newqr'&&S.trip&&window.BMRequestView&&BMRequestView.newQuoteRecord){const x=S.trip;   // 1C53: straight to a new quote record on this route
@@ -724,7 +744,12 @@ function bind(){
     else if(d.trip!==undefined&&!t.closest('.bmhc'))openTrip(d.trip);
     else if(d.filter!==undefined){S.filter=d.filter;render()}
     else if(d.sort!==undefined){S.sort=d.sort;render()}
-    else if(d.step!==undefined){const n=+d.step;if(!S.trip&&n>1)return;if(S.step===1)readForm();S.step=n;if(n===2&&!S.similar)loadSimilar();render()}
+    else if(d.step!==undefined){const n=+d.step;if(!S.trip&&n>1)return;const into=n===1&&S.step!==1&&S.trip;if(S.step===1)readForm();S.step=n;if(n===2&&!S.similar)loadSimilar();render();
+      // 1C93: the trip's form starts from the trip as it is stored now, when nothing was typed in it yet — the list may be old
+      // (what was typed is compared, not the road line the page draws itself)
+      if(into&&!S.conflict&&!S.gone&&typedOf(S.form)===typedOf(formOf(S.trip))){const id=S.trip.id,was=S.trip.rev||0,snap=typedOf(S.form);
+        refresh().then(()=>{if(S.step!==1||!S.trip||S.trip.id!==id)return;readForm();if(typedOf(S.form)!==snap||(S.trip.rev||0)===was)return;
+          S.form=formOf(S.trip);render();toast(`Shows the latest version — ${esc(S.trip.revBy||'someone else')} changed it${whenTxt(S.trip.revAt)?' at '+esc(whenTxt(S.trip.revAt)):''}`)})}}
     else if(d.preset!==undefined){readForm();const v=d.preset;const ex=S.form.lorries.find(l=>L().key(L().parse(l.type))===L().key(L().parse(v)));if(ex)ex.qty=(ex.qty||1)+1;else{const empty=S.form.lorries.find(l=>!String(l.type).trim());if(empty)empty.type=v;else S.form.lorries.push({type:v,qty:1})}render()}
     else if(d.rmlorry!==undefined){readForm();S.form.lorries.splice(+d.rmlorry,1);render()}
     else if(d.recent!==undefined){readForm();const r=(S._recent||[])[+d.recent];   // 1C53: a route asked before

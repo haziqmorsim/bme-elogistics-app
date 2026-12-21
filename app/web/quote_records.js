@@ -8,6 +8,8 @@
   'use strict';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rm = (v, cur) => v == null || !isFinite(v) ? '—' : (cur && cur !== 'MYR' ? cur + ' ' : 'RM ') + Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // 1C92: a rate shows its own decimals (RM 0.125 per kg) — amounts stay to the cent
+  const rmRate = (v, cur) => v == null || !isFinite(v) ? '—' : (cur && cur !== 'MYR' ? cur + ' ' : 'RM ') + Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const day = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : '—'; };
   const L = () => window.BMLorry;
@@ -24,7 +26,7 @@
     const o = { credentials: 'same-origin', cache: 'no-store', method: opt.method || 'GET', headers: {} };
     if (opt.body !== undefined) { o.method = opt.method || 'POST'; o.headers = { 'Content-Type': 'application/json', 'X-BM-CSRF': window.BM_CSRF || '' }; o.body = JSON.stringify(opt.body); }
     const r = await fetch(url, o); let d = {}; try { d = await r.json(); } catch (_) { /* empty */ }
-    if (!r.ok) throw new Error(d.error || 'The server could not do that (' + r.status + ')');
+    if (!r.ok) { const e = new Error(d.error || 'The server could not do that (' + r.status + ')'); e.status = r.status; e.data = d; throw e; }
     return d;
   }
   function toast(msg, tone) {
@@ -560,8 +562,8 @@
         const pc = String(l.uom || '').toUpperCase() === '%', incl = Array.isArray(l.incl) ? l.incl : [];
         const of = { freight: 'of the freight', all: 'of all the fees', value: 'of the cargo value' }[(calc.pctOn ? calc.pctOn(l) : 'freight')];
         return `<tr class="${r.counted ? '' : 'nc'}"><td>${esc(l.type)}${incl.length ? `<small>Includes ${esc(incl.join(', '))}</small>` : ''}${l.note ? `<small>${esc(l.note)}</small>` : ''}</td>
-          <td class="num">${l.rate != null && l.rate !== 0 ? (pc ? `${esc(+l.rate)} %` : rm(l.rate, lc)) : '<span class="qr-muted">—</span>'}${l.fx && lc !== 'MYR' && !pc ? `<small>× ${esc(l.fx)}</small>` : ''}</td>
-          <td>${pc ? esc(of) : esc(perW(l.uom))}${l.min && !(l.rate > 0 && Math.abs(l.min - l.rate) < 0.005) ? `<small>min ${rm(l.min, lc)}</small>` : ''}</td>
+          <td class="num">${l.rate != null && l.rate !== 0 ? (pc ? `${esc(+l.rate)} %` : rmRate(l.rate, lc)) : '<span class="qr-muted">—</span>'}${l.fx && lc !== 'MYR' && !pc ? `<small>× ${esc(l.fx)}</small>` : ''}</td>
+          <td>${pc ? esc(of) : esc(perW(l.uom))}${l.min && !(l.rate > 0 && Math.abs(l.min - l.rate) < 0.005) ? `<small>min ${rmRate(l.min, lc)}</small>` : ''}</td>
           <td>${l.sst ? '<span class="qr-tag">SST</span>' : ''}${how ? `<span class="qr-tag soft">${esc(how)}</span>` : ''}${l.from === 'terms' ? '<span class="qr-tag soft" title="Found in the supplier’s notes or terms, not in their table of fees">from the terms</span>' : ''}</td>
           <td class="num">${r.counted ? `${rm(r.amount)}${pc && r.base ? `<small>of ${rm(r.base)}</small>` : howMuch(r, l, lc)}` : l.cond === 'incl' ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td></tr>`; }).join('')}`).join('');
     const ck = e.check && (!S.calc || S.calc.id !== x.id || S.calc.own);
@@ -680,6 +682,16 @@
         return { ...l, rate: num(l.rate), min: num(l.min), fx: num(l.fx), sst: !!l.sst, alt: !!l.alt, cond: l.cond || '', qty: COUNTED_U.test(u) ? num(l.qty) : null,
           kind: l.kind || '', incl: inclList(l.incl), pctOf: u === '%' ? (l.pctOf || 'freight') : '' }; }) };
   }
+  // 1C93 · someone else changed (or deleted) the record while this form was open: nothing was saved, what was typed
+  // stays — keep theirs, or save mine over it (their figures stay in the record's edits)
+  const whenTxt = v => { const t = new Date(v || ''); return isNaN(t) ? '' : t.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  function staleHtml() {
+    const c = S.stale; const w = whenTxt(c.at);
+    if (c.gone) return `<div class="qr-changed" role="alert"><p><b>This quote record was deleted by someone else while you had it open.</b> Nothing was saved — your changes are still here.</p>
+      <div class="qr-changed-acts"><button type="button" class="qr-btn primary" data-qa="gonenew">Save it as a new quote record</button></div></div>`;
+    return `<div class="qr-changed" role="alert"><p><b>${esc(c.by || 'Someone else')} changed this quote record${w ? ' at ' + esc(w) : ''} while you had it open.</b> Nothing was saved — your changes are still here.</p>
+      <div class="qr-changed-acts"><button type="button" class="qr-btn primary" data-qa="stalemine">Save mine over theirs</button><button type="button" class="qr-btn ghost" data-qa="staletheirs">Use their version (drop mine)</button></div></div>`;
+  }
   function formHtml() {
     const f = S.form; if (!f.cargo) f.cargo = {}; if (!f.quotedTotal) f.quotedTotal = {};
     const fees = [...new Set([...S.list.flatMap(x => (x.lines || []).map(l => l.type)), ...((L() && L().PRESETS) ? L().PRESETS.flatMap(g => g.items) : [])])].slice(0, 400);
@@ -687,7 +699,7 @@
     const conflict = !f.id ? conflictsOf(f) : [];
     // 1C52 (meeting): a quote record is 1 the supplier name, 2 From → To, 3 the scan of the supplier's quotation — the
     // rates, quotation no. and dates are read from it and can be checked and corrected here.
-    return `<form class="qr-form" data-qform novalidate><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
+    return `<form class="qr-form" data-qform novalidate>${S.stale ? staleHtml() : ''}<div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>Scan the supplier’s quotation — PDF, Excel, an Outlook e-mail or a photo: the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.</p></div>
       <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
       ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
@@ -842,7 +854,7 @@
   }
   const payloadOf = f => { const r = recOfForm(f); const out = {};
     for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'sstPercent', 'notes', 'currency', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'validityNote', 'terms', 'cargo', 'quotedTotal', 'excludes', 'source', 'lines']) if (r[k] !== undefined) out[k] = r[k];
-    if (f.id) out.id = f.id; return out; };
+    if (f.id) { out.id = f.id; out.rev = f.rev || 0; } return out; };   // 1C93: the revision this form was opened on
   function repOpen(f, cands) {
     const pre = cands.find(c => c.id === f.replaceOf) || cands[0];
     S.rep = { cands, x: pre, got: payloadOf(f), form: f, reason: '', busy: false };
@@ -915,7 +927,7 @@
     const E = (x.edits || []).filter(h => h && typeof h === 'object'); if (!E.length) return ''; const cur = x.currency || 'MYR';
     return `<details class="qr-hist qr-edits"><summary>Edited ${E.length} time${E.length === 1 ? '' : 's'} — the figures before each edit are kept</summary><ol>${E.map(h => `<li><div class="qr-hist-top"><b>${day(String(h.editedAt || '').slice(0, 10))}</b> · ${esc(h.editedBy || '')}</div>
       <div class="qr-hist-was">Before: ${esc(h.quoteRef || 'no quotation no.')}${h.validUntil ? ' · valid ' + (h.validFrom ? day(h.validFrom) + ' – ' : 'until ') + day(h.validUntil) : ''}${h.sstPercent ? ' · SST ' + esc(h.sstPercent) + '%' : ''}</div>
-      <div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rm(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div></li>`).join('')}</ol></details>`;
+      <div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rmRate(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div></li>`).join('')}</ol></details>`;
   }
   function historyHtml(x) {
     const H = (x.history || []).filter(h => h && typeof h === 'object'); if (!H.length) return editsHtml(x);
@@ -928,7 +940,7 @@
       ${t.was || t.now ? `<div class="qr-hist-tot">For ${esc(cg(t))}: <s>${rm(t.was, cur)}</s> → <b>${rm(t.now, cur)}</b></div>` : ''}
       ${h.changeSummary ? `<div class="qr-hist-sum">${esc(h.changeSummary)}</div>` : ''}
       ${ch.length && D ? `<ul class="qr-hist-ch">${ch.slice(0, 12).map(c => `<li><span>${esc(c.type)}</span>${D.cell({ ...c, diff: c.diff }, cur)}${c.old != null || c.new != null ? `<small>${c.old != null ? rm(c.old, cur) : '—'} → ${c.new != null ? rm(c.new, cur) : '—'}</small>` : ''}</li>`).join('')}${ch.length > 12 ? `<li><small>… and ${ch.length - 12} more</small></li>` : ''}</ul>`
-        : `<div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rm(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div>`}</li>`; }).join('')}</ol></details>${editsHtml(x)}`;
+        : `<div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rmRate(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div>`}</li>`; }).join('')}</ol></details>${editsHtml(x)}`;
   }
   async function save(asNew) {
     readForm(); const f = S.form;
@@ -943,14 +955,22 @@
     try {
       const d = await api('/api/quote-records', { body: payloadOf(f) });
       const back = f.fromTrip || null;
-      S.form = null; S.busy = ''; S.back = back; await refresh(); S.cur = S.list.find(x => x.id === d.record.id) || d.record; render();
+      S.form = null; S.busy = ''; S.stale = null; S.back = back; await refresh(); S.cur = S.list.find(x => x.id === d.record.id) || d.record; render();
       toast(`✓ ${esc(d.record.recordNo)} saved — jobs on this route can use it`, 'good');
-    } catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
+    } catch (e) {
+      S.busy = '';
+      if (e.status === 409 && e.data && e.data.conflict && S.form) { S.stale = { ...e.data.conflict }; render(); host.querySelector('.qr-changed')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Not saved — someone else changed this quote record meanwhile', 'bad'); return; }
+      if (e.status === 404 && S.form && S.form.id) { S.stale = { gone: true }; render(); host.querySelector('.qr-changed')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Not saved — this quote record was deleted meanwhile', 'bad'); return; }
+      render(); toast(esc(e.message), 'bad');
+    }
   }
   async function act(a, sec_) {
     const x = S.cur;
-    if (a === 'new') { S.form = blank(); S.cur = null; render(); host.scrollIntoView({ block: 'start' }); host.querySelector('[name="supplier"]')?.focus({ preventScroll: true }); return; }
-    if (a === 'cancel') { const back = S.form && S.form.fromTrip; S.form = null; render(); if (back && window.BMRequestView && BMRequestView.openRequest) BMRequestView.openRequest(back.id); return; }
+    if (a === 'new') { S.form = blank(); S.stale = null; S.cur = null; render(); host.scrollIntoView({ block: 'start' }); host.querySelector('[name="supplier"]')?.focus({ preventScroll: true }); return; }
+    if (a === 'stalemine' && S.form && S.stale && !S.stale.gone) { readForm(); S.form.rev = S.stale.rev; S.stale = null; return save(true); }   // 1C93
+    if (a === 'staletheirs' && S.form) { const id = S.form.id; S.form = null; S.stale = null; await refresh(); S.cur = S.list.find(x => x.id === id) || null; render(); toast('Their version is shown — your changes were dropped', 'good'); return; }
+    if (a === 'gonenew' && S.form) { readForm(); S.form.id = ''; S.form.rev = 0; S.form.recordNo = ''; S.stale = null; const keep = S.form; await refresh(); S.form = keep; return save(); }   // the list first: the deleted one is no longer offered to be replaced
+    if (a === 'cancel') { const back = S.form && S.form.fromTrip; S.form = null; S.stale = null; render(); if (back && window.BMRequestView && BMRequestView.openRequest) BMRequestView.openRequest(back.id); return; }
     if (a === 'back') { const back = S.back; S.back = null; render(); if (back && window.BMRequestView) BMRequestView.openRequest(back.id); return; }
     if (a === 'addline') { readForm(); const L0 = S.form.lines; const sec = sec_ != null ? sec_ : (L0.length ? L0[L0.length - 1].section || '' : '');
       let at = -1; L0.forEach((l, i) => { if (String(l.section || '').trim() === String(sec).trim()) at = i; });
@@ -977,7 +997,15 @@
     if (a === 'showall') { S.filter = ''; S.route = ''; S.q = ''; S.mode = ''; S.fTouched = true; render(); return; }
     if (a === 'reload') { S.error = ''; S.loaded = false; render(); refresh(); return; }
     if (!x) return;
-    if (a === 'edit') { S.form = { ...blank(), ...x, cargo: { ...(x.cargo || {}) }, quotedTotal: { ...(x.quotedTotal || {}) }, lines: formLines(x.lines), fileName: (x.source || {}).name || '', sstPercent: String(x.sstPercent || '') }; render(); return; }
+    if (a === 'edit') {
+      // 1C93: the form starts from the record as it is stored now — the list may be from a while ago
+      S.stale = null; const was = x.rev || 0; await refresh();
+      const y = S.list.find(r => r.id === x.id);
+      if (!y) { S.cur = null; render(); toast('This quote record was deleted by someone else', 'bad'); return; }
+      S.cur = y; S.form = { ...blank(), ...y, cargo: { ...(y.cargo || {}) }, quotedTotal: { ...(y.quotedTotal || {}) }, lines: formLines(y.lines), fileName: (y.source || {}).name || '', sstPercent: String(y.sstPercent || '') }; render();
+      if ((y.rev || 0) !== was) { const w = whenTxt(y.revAt); toast(`Shows the latest version — ${esc(y.revBy || 'someone else')} changed it${w ? ' at ' + esc(w) : ''}`, 'good'); }
+      return;
+    }
     try {
       if (a === 'review') { if (S.reviewing) return; S.reviewing = true; host.querySelectorAll('[data-bm-review]').forEach(b => { b.disabled = true; b.textContent = 'Saving…'; }); let d; try { d = await api(`/api/quote-records/${encodeURIComponent(x.id)}/review`, { body: { note: '' } }); } finally { S.reviewing = false; } toast('✓ Marked as reviewed — everyone can see it', 'good'); S.cur = d.record; }
       if (a === 'withdraw' || a === 'restore') { if (a === 'withdraw' && !confirm(`Withdraw ${x.recordNo}? New jobs stop offering it; it is kept and can be restored.`)) return; const d = await api(`/api/quote-records/${encodeURIComponent(x.id)}/${a}`, { body: {} }); S.cur = d.record; toast(a === 'withdraw' ? 'Withdrawn' : 'Restored'); }

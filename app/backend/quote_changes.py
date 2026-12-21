@@ -216,7 +216,7 @@ def estimate(rec, cargo=None, own=True):
         base = sum(a for x, a in rows if a is not None and x is not l and str(x.get('uom') or '').upper() != '%'
                    and (on == 'all' or quote_kinds.kind(x, rec) == 'freight'))
         if base > 0:
-            row[1] = round(_num(l.get('rate')) / 100 * base, 2)
+            row[1] = round(_rate(l.get('rate')) / 100 * base, 2)   # 1C93: a minus percentage (a discount) — _num() gave None and the reading stopped
     fees = sst = 0.0
     for l, a in rows:
         if a is None:

@@ -135,7 +135,7 @@ def _lines(items):
         typ = _clean(x.get('type'), 200)
         cond = x.get('cond') if x.get('cond') in COND else ''
         try:
-            rate = round(float(str(x.get('rate')).replace(',', '')), 2)
+            rate = round(float(str(x.get('rate')).replace(',', '')), 4)   # 1C92: a rate such as RM 0.125 per kg is kept (it became 0.12)
         except (TypeError, ValueError):
             rate = None
         if not typ and rate is None:
@@ -229,6 +229,36 @@ def _shipment(data):
 
 
 SHIPMENT_KEYS = ('mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'validityNote', 'payment', 'terms', 'cargo', 'quotedTotal', 'excludes')
+
+
+class Conflict(Exception):
+    """1C93: someone else changed the record while it was open — nothing is saved; the page keeps what was typed and
+    asks: their version, or mine over it. `info` says which revision is stored now, by whom and when."""
+    def __init__(self, message, info):
+        super().__init__(message)
+        self.info = info
+
+
+# 1C93: what a person edits on the form — only a change of these makes a new revision (withdrawn / restored, reviews,
+# the import's own corrections of reading do not: a page open meanwhile is not told "someone else changed it")
+CONTENT_KEYS = ('supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'quoteRef', 'quoteDate',
+                'validUntil', 'validFrom', 'currency', 'sstPercent', 'lines', 'notes') + SHIPMENT_KEYS
+
+
+def _rev(v):
+    """The revision a page read: none yet is 0; anything that is not a whole number never matches."""
+    if v in (None, ''):
+        return 0
+    if isinstance(v, bool):
+        return -1
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return -1
+
+
+def _conflict_info(old):
+    return {'rev': _rev(old.get('rev')), 'by': old.get('revBy') or old.get('updatedBy') or '', 'at': old.get('revAt') or old.get('updatedAt') or ''}
 
 
 def _all(c):
@@ -351,6 +381,17 @@ def save(data, actor):
         for k in ('id', 'updatedAt', 'state'):
             rec.pop(k, None)
         if old:
+            # 1C93: changed by someone else while this page had it open (another revision) — refused, unless what is sent
+            # is exactly what is stored (the same person's save that went through but whose answer was lost)
+            same = all(old.get(k) == rec.get(k) for k in CONTENT_KEYS)
+            if 'rev' in data and not same and _rev(data.get('rev')) != _rev(old.get('rev')):
+                raise Conflict('Someone else changed this quote record while you had it open — nothing was saved; your changes are still on the page.',
+                               _conflict_info(old))
+            if not same:
+                rec.update({'rev': _rev(old.get('rev')) + 1, 'revAt': now, 'revBy': who})
+        else:
+            rec.update({'rev': 1, 'revAt': now, 'revBy': who})
+        if old:
             rec.pop('reviews', None) if _changed(old, rec) else None   # a changed record is reviewed again
             # 1C87 (asked): an edit that changes the rates, the SST or the validity keeps what it had before — nothing
             # overwritten is lost; the earlier quotations (replaced) stay in "history", these corrections in "edits"
@@ -434,6 +475,7 @@ def replace(rec_id, data, reason, actor):
         if not rec['source']:
             rec.pop('source')
         rec.pop('reviews', None)   # new rates are reviewed again
+        rec.update({'rev': _rev(rec.get('rev')) + 1 if _rev(rec.get('rev')) >= 0 else 1, 'revAt': now, 'revBy': who})   # 1C93: a page open on the old rates is told
         for k in ('id', 'updatedAt', 'state'):
             rec.pop(k, None)
         c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), now, rec_id))
@@ -627,6 +669,9 @@ def _refresh(rec_id, data, version):
             rec['lines'] = _lines(data.get('lines'))
         rec.update({k: v for k, v in _shipment(data).items() if k in data})
         rec['importVersion'] = version
+        before = json.loads(row[0])
+        if any(before.get(k) != rec.get(k) for k in CONTENT_KEYS):   # 1C93: a page open on the old reading is told
+            rec.update({'rev': max(_rev(before.get('rev')), 0) + 1, 'revAt': _now(), 'revBy': 'Quote records import'})
         for k in ('id', 'updatedAt', 'state'):
             rec.pop(k, None)
         c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), _now(), rec_id))

@@ -62,7 +62,17 @@ window.addEventListener('hashchange',()=>{const m=oneHash(location.hash);if(m){g
  if(location.hash==='#workorder'&&!btn.hidden&&!btn.disabled)show()});   // 1C61: a pasted link works in an open page too
 window.BMWorkOrderView={show,hide,go};
 const fromHash=/^#workorder-from=([a-f0-9-]{36})$/i.exec(location.hash||''),openOne=oneHash(location.hash);
-if(fromHash)setTimeout(()=>go({fromQuote:fromHash[1]}),650);
-else if(openOne)setTimeout(()=>go({openWo:openOne[1]}),650);
-else if(location.hash==='#workorder')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},450);
+// 1C92: on load a link waits for the hub to finish starting (it opens Journey first, which closed the work order again)
+// and for the sign-in and the page rights (up to 20 s) — as the Deliveries and Lorry Quotes links do. It gave up after
+// 0.65 s, so a link opened Journey instead of the work order. A page picked meanwhile wins.
+let moved=false,done=false;
+function whenReady(fn,tries=0){if(moved||done)return;
+ if(btn.hidden||btn.disabled||btn.classList.contains('bm-access-denied')||document.body.classList.contains('bm-nav-permissions-pending')){if(tries<50)setTimeout(()=>whenReady(fn,tries+1),400);return}
+ done=true;fn()}
+function afterBoot(fn){document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest?.('.viewtab[data-view]'))moved=true},true);
+ const ready=()=>setTimeout(()=>whenReady(fn),500);if(document.body.classList.contains('bm-boot-ready'))ready();
+ else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},300);setTimeout(()=>{clearInterval(t);if(root.classList.contains('hide'))whenReady(fn)},12000)}}
+if(fromHash)afterBoot(()=>go({fromQuote:fromHash[1]}));
+else if(openOne)afterBoot(()=>go({openWo:openOne[1]}));
+else if(location.hash==='#workorder')afterBoot(show);
 })();

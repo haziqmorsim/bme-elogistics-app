@@ -51,6 +51,16 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-
  if(b.dataset.view==='packing'){e.preventDefault();e.stopImmediatePropagation();show();}else hide();},true);
 if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='packing'){show();return;}hide();return prior.apply(this,arguments);};}
 window.BMPackingView={show,hide};
+// 1C92: on load the link waits for the hub to finish starting and for the page rights (up to 20 s), as the Deliveries
+// link does — it gave up after 0.4 s, so on a slow start (the cloud server waking up) the link opened Journey instead.
+// A page picked meanwhile wins.
+function linkOnLoad(fn){let moved=false,done=false;
+ document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest?.('.viewtab[data-view]'))moved=true},true);
+ const when=(tries=0)=>{if(moved||done)return;
+  if(btn.hidden||btn.disabled||btn.classList.contains('bm-access-denied')||document.body.classList.contains('bm-nav-permissions-pending')){if(tries<50)setTimeout(()=>when(tries+1),400);return}
+  done=true;fn()};
+ const ready=()=>setTimeout(when,500);if(document.body.classList.contains('bm-boot-ready'))ready();
+ else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},300);setTimeout(()=>{clearInterval(t);if(root.classList.contains('hide'))when()},12000)}}
 // a link such as index.html#packing opens the page directly (after sign-in has settled)
-if(location.hash==='#packing')setTimeout(()=>{if(!btn.hidden&&!btn.disabled)show();},400);
+if(location.hash==='#packing')linkOnLoad(show);
 })();

@@ -358,18 +358,19 @@ def summary(root,sheet=None):
     con=_connect(root)
     try:
         where='WHERE sheet=? AND active=1' if sheet else 'WHERE active=1';args=[sheet] if sheet else []
-        totals=con.execute(f'''SELECT COUNT(*) cnt, SUM(CASE WHEN quote_rm IS NOT NULL THEN quote_rm ELSE 0 END) quote,
-          SUM(CASE WHEN invoice_rm IS NOT NULL THEN invoice_rm ELSE 0 END) invoice,
-          SUM(CASE WHEN total_rm IS NOT NULL THEN total_rm ELSE 0 END) total,
-          COUNT(DISTINCT project_no) projects,COUNT(DISTINCT supplier) suppliers,
-          SUM(CASE WHEN invoice_no IS NULL OR trim(invoice_no)='' THEN 1 ELSE 0 END) missing_invoice,
-          SUM(CASE WHEN distance_km IS NULL THEN 1 ELSE 0 END) missing_distance
+        # 1C92: every label with AS — PostgreSQL refused the bare label "month" (the summary failed on the server)
+        totals=con.execute(f'''SELECT COUNT(*) AS cnt, SUM(CASE WHEN quote_rm IS NOT NULL THEN quote_rm ELSE 0 END) AS quote,
+          SUM(CASE WHEN invoice_rm IS NOT NULL THEN invoice_rm ELSE 0 END) AS invoice,
+          SUM(CASE WHEN total_rm IS NOT NULL THEN total_rm ELSE 0 END) AS total,
+          COUNT(DISTINCT project_no) AS projects,COUNT(DISTINCT supplier) AS suppliers,
+          SUM(CASE WHEN invoice_no IS NULL OR trim(invoice_no)='' THEN 1 ELSE 0 END) AS missing_invoice,
+          SUM(CASE WHEN distance_km IS NULL THEN 1 ELSE 0 END) AS missing_distance
           FROM land_records {where}''',args).fetchone()
-        by_supplier=[dict(x) for x in con.execute(f'''SELECT supplier, COUNT(*) count,SUM(invoice_rm) invoice,SUM(quote_rm) quote FROM land_records {where} GROUP BY supplier ORDER BY COUNT(*) DESC LIMIT 20''',args)]
-        by_route=[dict(x) for x in con.execute(f'''SELECT origin,destination,COUNT(*) count,SUM(invoice_rm) invoice FROM land_records {where} GROUP BY origin,destination ORDER BY COUNT(*) DESC LIMIT 25''',args)]
-        by_vehicle=[dict(x) for x in con.execute(f'''SELECT lorry_type,tonnage_t,length_ft,COUNT(*) count,SUM(invoice_rm) invoice FROM land_records {where} GROUP BY lorry_type,tonnage_t,length_ft ORDER BY COUNT(*) DESC LIMIT 20''',args)]
-        by_month=[dict(x) for x in con.execute(f'''SELECT SUBSTR(delivery_date,1,7) month,COUNT(*) count,SUM(invoice_rm) invoice,SUM(quote_rm) quote FROM land_records {where} AND delivery_date IS NOT NULL GROUP BY SUBSTR(delivery_date,1,7) ORDER BY month''',args)] if where else [dict(x) for x in con.execute('''SELECT SUBSTR(delivery_date,1,7) month,COUNT(*) count,SUM(invoice_rm) invoice,SUM(quote_rm) quote FROM land_records WHERE active=1 AND delivery_date IS NOT NULL GROUP BY SUBSTR(delivery_date,1,7) ORDER BY month''')]
-        sheet_counts=[dict(x) for x in con.execute('SELECT sheet,COUNT(*) count FROM land_records WHERE active=1 GROUP BY sheet')]
+        by_supplier=[dict(x) for x in con.execute(f'''SELECT supplier, COUNT(*) AS count,SUM(invoice_rm) AS invoice,SUM(quote_rm) AS quote FROM land_records {where} GROUP BY supplier ORDER BY COUNT(*) DESC LIMIT 20''',args)]
+        by_route=[dict(x) for x in con.execute(f'''SELECT origin,destination,COUNT(*) AS count,SUM(invoice_rm) AS invoice FROM land_records {where} GROUP BY origin,destination ORDER BY COUNT(*) DESC LIMIT 25''',args)]
+        by_vehicle=[dict(x) for x in con.execute(f'''SELECT lorry_type,tonnage_t,length_ft,COUNT(*) AS count,SUM(invoice_rm) AS invoice FROM land_records {where} GROUP BY lorry_type,tonnage_t,length_ft ORDER BY COUNT(*) DESC LIMIT 20''',args)]
+        by_month=[dict(x) for x in con.execute(f'''SELECT SUBSTR(delivery_date,1,7) AS month,COUNT(*) AS count,SUM(invoice_rm) AS invoice,SUM(quote_rm) AS quote FROM land_records {where} AND delivery_date IS NOT NULL GROUP BY SUBSTR(delivery_date,1,7) ORDER BY month''',args)] if where else [dict(x) for x in con.execute('''SELECT SUBSTR(delivery_date,1,7) AS month,COUNT(*) AS count,SUM(invoice_rm) AS invoice,SUM(quote_rm) AS quote FROM land_records WHERE active=1 AND delivery_date IS NOT NULL GROUP BY SUBSTR(delivery_date,1,7) ORDER BY month''')]
+        sheet_counts=[dict(x) for x in con.execute('SELECT sheet,COUNT(*) AS count FROM land_records WHERE active=1 GROUP BY sheet')]
         history=[dict(x) for x in con.execute('SELECT source_file,imported_at,inserted,updated,unchanged FROM land_import_history ORDER BY id DESC LIMIT 5')]
         return {'ok':True,'totals':dict(totals),'suppliers':by_supplier,'routes':by_route,'vehicles':by_vehicle,'months':by_month,'sheets':sheet_counts,'history':history,'note':'Analysis and Daily Update remain separate; never sum together as unique spend.'}
     finally:con.close()

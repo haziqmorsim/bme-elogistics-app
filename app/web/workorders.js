@@ -21,6 +21,8 @@ const fmtDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?`${m[3
 const num=v=>{if(v==null||v==='')return null;const n=Number(String(v).replace(/,/g,'').trim());return isFinite(n)?n:NaN};
 const money=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
 const qtyTxt=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{maximumFractionDigits:4});
+// 1C92: a unit price shows its own decimals (0.125, 0.333) — on the print qty × unit price = amount reads right
+const price=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:4});
 const me=()=>window.BM_CURRENT_USER||{};
 const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&u.permissions.quotation==='edit')||!u.permissions};
 const UOMS=['SET','LOT','UNIT','NOS','PCS','JOB','LS','M','M2','M3','KG','TON','TRIP','DAY','HOUR','MONTH'];
@@ -337,12 +339,12 @@ function jobDiff(w,jc){if(!w||!jc||!Array.isArray(jc.approvedLines)||jc.approved
 const liveCheck=()=>{const w=W.cur;const jc=w&&w.id&&W.extrasFor===w.id?W.jobCheck:null;return jc&&jc.approvedLines?jobDiff(w,jc)||jc:jc};
 /* 1C70 · What differs: the work order against the lines the manager approved for this supplier in its job */
 function diffDialog(){const jc=liveCheck(),w=W.cur;if(!jc||!w||!jc.lines)return;
-  const cur=esc(jc.currency||'MYR'),f=v=>v==null||v===''?'—':money(Number(v));
+  const cur=esc(jc.currency||'MYR'),f=v=>v==null||v===''?'—':money(Number(v)),fr=v=>v==null||v===''?'—':price(Number(v));
   const rows=jc.lines.map(x=>{const j=x.job,o=x.wo;const dd=(o?Number(o.amount):0)-(j?Number(j.amount):0);
     const what=x.what==='changed'?'Changed':x.what==='added'?'Only in the work order':'Not in the work order';
     return `<tr class="${x.what}"><td><b>${esc(x.description)}</b><small>${what}${o&&o.no?' · item '+o.no:''}</small></td>
-      <td>${j?`${qtyTxt(Number(j.qty))} ${esc(j.uom||'')} × ${f(j.rate)}<br><b>${f(j.amount)}</b>`:'—'}</td>
-      <td>${o?`${qtyTxt(Number(o.qty))} ${esc(o.uom||'')} × ${f(o.rate)}<br><b>${f(o.amount)}</b>`:'—'}</td>
+      <td>${j?`${qtyTxt(Number(j.qty))} ${esc(j.uom||'')} × ${fr(j.rate)}<br><b>${f(j.amount)}</b>`:'—'}</td>
+      <td>${o?`${qtyTxt(Number(o.qty))} ${esc(o.uom||'')} × ${fr(o.rate)}<br><b>${f(o.amount)}</b>`:'—'}</td>
       <td class="${dd>0?'up':dd<0?'down':''}">${dd?(dd>0?'+':'−')+money(Math.abs(dd)):'—'}</td></tr>`}).join('');
   const canFix=w.status==='Draft'&&canEdit()&&jc.lines.some(x=>x.what==='changed');
   const ov=sheet(`${w.woNo} against ${jc.job.number||'its job'}`,`<p class="wo-muted">Approved in ${esc(jc.job.number||'the job')} for ${esc(jc.job.supplier||'this supplier')}: <b>${cur} ${money(jc.approved)}</b> before SST · this work order <b>${cur} ${money(jc.amount)}</b> (${jc.diff>0?'+':'−'}${money(Math.abs(jc.diff))}).</p>
@@ -435,7 +437,7 @@ function memoryHtml(w){
   if(!items.length&&!prev)return '';
   const used=new Set(w.lines.map(l=>String(l.description||'').trim().toUpperCase()));
   return `<div class="wo-memory"><div class="wo-memory-head"><span>Given to ${esc(v.supplier)} before</span>${prev?`<button type="button" class="wo-link" data-act="lastitems">Use all ${prev.n} item${prev.n>1?'s':''} of ${esc(prev.woNo)}</button>`:''}</div>
-    <div class="wo-memory-chips">${items.map(({x,i})=>`<button type="button" class="wo-mchip${used.has(String(x.description).trim().toUpperCase())?' used':''}" data-mitem="${i}" title="${esc(x.description)}${x.unitPrice!=null?' · '+esc(x.uom||'')+' '+money(x.unitPrice):''} · ${esc(x.woNo||'')}">${I.plus}<span>${esc(String(x.description).split('\n')[0].slice(0,46))}</span>${x.unitPrice!=null?`<i>${money(x.unitPrice)}</i>`:''}</button>`).join('')}</div></div>`;
+    <div class="wo-memory-chips">${items.map(({x,i})=>`<button type="button" class="wo-mchip${used.has(String(x.description).trim().toUpperCase())?' used':''}" data-mitem="${i}" title="${esc(x.description)}${x.unitPrice!=null?' · '+esc(x.uom||'')+' '+price(x.unitPrice):''} · ${esc(x.woNo||'')}">${I.plus}<span>${esc(String(x.description).split('\n')[0].slice(0,46))}</span>${x.unitPrice!=null?`<i>${money(x.unitPrice)}</i>`:''}</button>`).join('')}</div></div>`;
 }
 function lineFromMemory(x,prev){const l=newLine(prev);return {...l,itemCode:x.itemCode||l.itemCode,description:x.description||'',taxCode:x.taxCode||l.taxCode,
   taskNo:x.taskNo||l.taskNo,projectNo:x.projectNo||l.projectNo,uom:x.uom||l.uom,qty:x.qty??'',unitPrice:x.unitPrice??''}}
@@ -758,7 +760,7 @@ function revChanges(a,b){
   const A=new Map((a.lines||[]).map((l,i)=>[l.id||('i'+i),{l,i}])),B=new Map((b.lines||[]).map((l,i)=>[l.id||('i'+i),{l,i}]));
   const amt=l=>{const q=num(l.qty),p=num(l.unitPrice);return q!=null&&p!=null&&isFinite(q)&&isFinite(p)?Math.round(q*p*100)/100:(num(l.amount)||0)};
   for(const [id,{l,i}] of B){const o=A.get(id);
-    if(!o){out.push({what:'Item '+(i+1)+' added',before:'—',now:first(l.description)+' · '+qtyTxt(num(l.qty))+' '+t(l.uom)+' × '+money(num(l.unitPrice))+' = '+money(amt(l))});continue}
+    if(!o){out.push({what:'Item '+(i+1)+' added',before:'—',now:first(l.description)+' · '+qtyTxt(num(l.qty))+' '+t(l.uom)+' × '+price(num(l.unitPrice))+' = '+money(amt(l))});continue}
     const ch=[];if(first(o.l.description)!==first(l.description)||t(o.l.description)!==t(l.description))ch.push(['description',first(o.l.description),first(l.description)]);
     for(const [k,f] of [['qty',v=>qtyTxt(num(v))],['uom',t],['unitPrice',v=>money(num(v))],['projectNo',t],['itemCode',t]])if(t(o.l[k])!==t(l[k])&&f(o.l[k])!==f(l[k]))ch.push([k==='unitPrice'?'unit price':k==='projectNo'?'project':k==='itemCode'?'item code':k,f(o.l[k])||'—',f(l[k])||'—']);
     for(const [k,x,y] of ch)out.push({what:'Item '+(i+1)+' · '+k,before:x,now:y});
@@ -812,9 +814,9 @@ body{margin:0;background:#eef1f5;font-family:Arial,Helvetica,sans-serif;color:#1
 .wop-stamp{border:2.2pt solid #333;padding:1.4mm 5mm;font:700 20pt 'Times New Roman',serif;letter-spacing:.06em;transform:rotate(-2deg);color:#333;margin-top:2mm}
 .wop-logo{height:17mm;width:auto}
 .wop-title{font-size:11pt;font-weight:700;letter-spacing:.04em;margin:1.5mm 0 0 auto;text-align:left;width:60mm}
-.wop-info{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:6mm;margin-top:3mm;font-size:7.8pt}
-.wop-kv{display:grid;grid-template-columns:24mm 3mm 1fr;row-gap:.6mm;align-content:start}
-.wop-kv span{white-space:pre-wrap;line-height:1.3}
+.wop-info{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:6mm;margin-top:3mm;font-size:7.8pt}
+.wop-kv{display:grid;grid-template-columns:24mm 3mm minmax(0,1fr);row-gap:.6mm;align-content:start;min-width:0}
+.wop-kv span{white-space:pre-wrap;line-height:1.3;overflow-wrap:anywhere}
 .wop-kv .big{font-size:11pt;font-weight:700}
 .wop-table{margin-top:5mm;flex:1;display:flex;flex-direction:column;min-height:0}
 .wop-row{display:grid;grid-template-columns:10mm 22mm 92mm 16mm 20mm 20mm 15mm 14mm 28mm 36mm;column-gap:0;font-size:7.8pt;line-height:1.35}
@@ -836,7 +838,7 @@ body{margin:0;background:#eef1f5;font-family:Arial,Helvetica,sans-serif;color:#1
 .wop-sign .line{border-bottom:.7pt solid #111;height:14mm;margin-top:2mm}
 .wop-sign .co{font-weight:700}
 .wop-acc{width:110mm;border:.6pt solid #111;padding:2.5mm 3mm;font-size:7.6pt}
-.wop-acc b{display:block;margin-bottom:1.5mm}
+.wop-acc b{display:block;margin-bottom:1.5mm;overflow-wrap:anywhere}
 .wop-acc .g{display:grid;grid-template-columns:22mm 1fr 18mm 1fr;row-gap:5mm;column-gap:2mm;align-items:end}
 .wop-acc .g i{border-bottom:.5pt solid #111;height:4mm}
 .wop-pgfoot{position:absolute;left:12mm;right:12mm;bottom:5mm;display:flex;justify-content:space-between;font-size:6.6pt;color:#555;border-top:.5pt solid #bbb;padding-top:1mm}
@@ -849,7 +851,7 @@ function printBlocks(w){
   if(blocks.length)blocks.push({kind:'gap',html:'<div class="wop-gap"></div>'});
   (w.lines||[]).filter(l=>String(l.description||'').trim()).forEach((l,i)=>{
     const ls=L(l.description);const a=lineAmount(l);
-    blocks.push({kind:'item',html:`<div class="wop-row wop-body"><div>${i+1}</div><div>${esc(l.itemCode)}</div><div>${esc(ls[0])}</div><div>${esc(l.taxCode)}</div><div>${esc(l.taskNo)}</div><div>${esc(l.projectNo)}</div><div>${esc(l.uom)}</div><div class="r">${qtyTxt(num(l.qty))}</div><div class="r">${money(num(l.unitPrice))}</div><div class="r wop-amtv">${money(a)}</div></div>`});
+    blocks.push({kind:'item',html:`<div class="wop-row wop-body"><div>${i+1}</div><div>${esc(l.itemCode)}</div><div>${esc(ls[0])}</div><div>${esc(l.taxCode)}</div><div>${esc(l.taskNo)}</div><div>${esc(l.projectNo)}</div><div>${esc(l.uom)}</div><div class="r">${qtyTxt(num(l.qty))}</div><div class="r">${price(num(l.unitPrice))}</div><div class="r wop-amtv">${money(a)}</div></div>`});
     for(const x of ls.slice(1))blocks.push(descRow(x));
     blocks.push({kind:'gap',html:'<div class="wop-gap"></div>'});
   });

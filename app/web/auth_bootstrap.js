@@ -20,7 +20,13 @@ window.fetch=async function(input,options={}){
   headers.set('X-BM-CSRF',window.BM_CSRF);
   options={...options,headers,credentials:'same-origin'};
  }
- const response=await nativeFetch(input,options);
+ let response;
+ try{response=await nativeFetch(input,options)}
+ catch(e){
+  // 1C92: the connection dropped (Wi-Fi, mobile data, the server restarting) — plain words instead of "Failed to fetch";
+  // still a TypeError for the pages that keep a change and send it again when the line is back
+  if(e&&e.name==='TypeError'&&url.origin===location.origin&&url.pathname.startsWith('/api/')){const n=new TypeError('No connection to the server — check the internet connection, then try again.');n.cause=e;throw n}
+  throw e}
  if(response.status===401&&url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/api/auth/'))location.replace('/login.html'+keepLink());
  return response;
 };
@@ -40,7 +46,9 @@ ready.then(user=>{
    if(!access(user,key)) {el.hidden=true;el.style.display='none';el.disabled=true;} 
   }
   const active=document.querySelector('.viewtab.active[data-view]');
-  if(active&&!access(user,tabs[active.dataset.view])){
+  // 1C92: only the pages listed above are judged here — a page outside the list (Work Orders, Deliveries, Lorry Quotes,
+  // Requests, AI Verification) is the side menu's to check: opened by a link before this ran, it was closed again (Journey)
+  if(active&&tabs[active.dataset.view]&&!access(user,tabs[active.dataset.view])){
    const first=Array.from(document.querySelectorAll('.viewtab[data-view]')).find(e=>!e.hidden&&!e.disabled);
    first?.click();
   }

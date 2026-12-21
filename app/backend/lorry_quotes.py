@@ -236,6 +236,7 @@ def create(q, actor):
     rec.update({'createdBy': who, 'updatedBy': who})
     qid = str(uuid.uuid4())
     with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time
         n = c.execute('SELECT COUNT(*) FROM bm_lorry_quotes').fetchone()[0]
         if n >= MAX_QUOTES:
             raise QuoteError('The list is full (%d quotations) — delete old ones first' % MAX_QUOTES)
@@ -253,6 +254,7 @@ def update(qid, q, actor):
     rec = clean_quote(q)
     now, who = _now(), _who(actor)
     with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # 1C92: the someone-changed-it check and the save in one go
         r = c.execute('SELECT payload, created_at, updated_at FROM bm_lorry_quotes WHERE id=?', (qid,)).fetchone()
         if not r:
             raise KeyError('Lorry quote not found')
@@ -288,6 +290,7 @@ def replace(qid, q, reason, actor):
     now, who = _now(), _who(actor)
     import quote_changes
     with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # 1C92: one replacement at a time
         r = c.execute('SELECT payload FROM bm_lorry_quotes WHERE id=?', (qid,)).fetchone()
         if not r:
             raise KeyError('Lorry quote not found')

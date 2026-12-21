@@ -1,6 +1,6 @@
 /* BoilerMech fee-line analysis. Non-destructive: never writes back or changes source amounts, source UOM or quantities. */
 (()=>{'use strict';
-const $=id=>document.getElementById(id), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 if(typeof RECORDS==='undefined'||typeof matches!=='function'||typeof render!=='function')return;
 const money=v=>Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
 const validQ=r=>r.quantity!==null&&r.quantity!==undefined&&r.quantity!==''&&Number.isFinite(Number(r.quantity))&&Number(r.quantity)>0&&!!String(r.uom||'').trim()&&!/^(SST|TAX)(\b|\s)/i.test(String(r.description||''))&&r.code!=='04I';

@@ -50,7 +50,7 @@ wo_js = read('web/workorders.js')
 check('the work order page opens the existing one and says so', 'if(d.existing&&d.existing.id){await open(d.existing.id);' in wo_js)
 wv = read('web/workorder_view.js')
 check('#workorder/<id> opens that work order — on arrival and in an open page',
-      r"const oneHash=h=>/^#workorder\/([a-f0-9-]{36})$/i.exec(h||'');" in wv and 'else if(openOne)setTimeout(()=>go({openWo:openOne[1]}),650);' in wv
+      r"const oneHash=h=>/^#workorder\/([a-f0-9-]{36})$/i.exec(h||'');" in wv and 'else if(openOne)afterBoot(()=>go({openWo:openOne[1]}));' in wv
       and "const m=oneHash(location.hash);if(m){go({openWo:m[1]});return}" in wv)
 qw = read('web/quotation_workbench.js')
 check('a job page opened on its own opens the work order itself (not the list)',

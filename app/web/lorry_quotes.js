@@ -752,7 +752,7 @@ function draw(){if(!S.host)return;shell();const a=document.activeElement;
  document.documentElement.classList.toggle('lq-modal-open',!!S.ed)}
 function csv(){const rows=[['Supplier','Reference','Valid from','Valid until','State','Lorry','From','To','Rate (RM)','Per','Lorries','Availability','Availability note','Note','Contact','Phone']];
  for(const q of S.quotes)for(const l of q.lines||[])rows.push([q.supplier,q.ref,q.validFrom,q.validUntil,stateOf(q),l.vehicle,l.from,l.to,l.rate==null?'':l.rate.toFixed(2),l.per,l.units==null?'':l.units,l.availability,l.availNote,l.note,q.contact,q.phone]);
- const text='\ufeff'+rows.map(r=>r.map(v=>{const s=String(v==null?'':v);return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}).join(',')).join('\r\n');
+ const text='\ufeff'+rows.map(r=>r.map(v=>{let s=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(s)&&!/^[-+]?\d[\d,]*(\.\d+)?$/.test(s))s="'"+s;/* 1C92: never an Excel formula, as the other lists */return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=`lorry_quotes_${S.today}.csv`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function openQuote(id,line){const q=S.quotes.find(x=>x.id===id);if(!q)return;S.page='quote';S.cur=id;S.last=id;S.flash=line?id+':'+line:id;draw();
  try{S.host.scrollIntoView({block:'start'})}catch(_){}

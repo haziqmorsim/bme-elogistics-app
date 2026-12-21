@@ -194,6 +194,13 @@ Rules:
   mark or a picture of the cargo attached to the e-mail is not a quotation: no lines, supplier or route from it.
 - "supplier": the company in the letterhead, the footer or the sender's signature — never the consignee, a delivery
   address ("Transportation to: …") or a name in a shipping mark.
+- "quotationNo": the supplier's own quotation number or reference ("Quotation No.", "Our ref", "Reference"); when the
+  quotation prints none, a reference in the e-mail subject or the file name may be it (e.g. "QT-2026-0123"). Never
+  BoilerMech's own PO, project or RFQ number.
+- "direction": "Import" for goods coming into Malaysia from abroad (also the local charges and the delivery after they
+  arrive), "Export" for goods leaving Malaysia, "Domestic" within Malaysia — Peninsular Malaysia to Sabah / Sarawak /
+  Labuan (or back) is Domestic even when the forwarder's form says "export". A file name or subject that says IMPORT or
+  EXPORT tells it when the quotation does not.
 - "rate" is the price per unit BEFORE tax. If a printed amount includes SST, give the rate before tax and sst=true.
 - unit: "per m3 or MT whichever is higher", "per RT", "M3/MT", "per W/M" -> "W/M"; "per cbm" only -> "CBM"; "per shipment"/"shpt" -> "SHPT"; "per B/L" -> "BL".
 - "min": the minimum charge as an AMOUNT (e.g. "MIN 1 CBM" at RM 280 per CBM -> 280; "Minimum 200" -> 200). A column
@@ -287,7 +294,9 @@ def read_record(blob, name=''):
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('File must be under 12 MB for the AI reading')
     import ai_agent
-    content = _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT_RECORD}]
+    # 1C93: the file's name too — it often carries the quotation's reference or IMPORT / EXPORT
+    named = [{'type': 'text', 'text': 'File name: ' + re.sub(r'[\r\n]+', ' ', str(name))[:160]}] if str(name or '').strip() else []
+    content = named + _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT_RECORD}]
     body = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
     # 1C85 (5): the same quotation scanned again costs nothing — the AI's reading that added up to the supplier's own
@@ -349,7 +358,8 @@ def record_from(r):
         q = num(x.get('qty'))
         line = {'section': s(x.get('section'), 60), 'type': s(x.get('description')), 'rate': rate, 'uom': u,
                 'min': num(x.get('min')), 'currency': cur, 'fx': num(x.get('exRate')) if cur != 'MYR' else None,
-                'sst': bool(x.get('sst')), 'cond': cond, 'alt': bool(x.get('alt')), 'note': s(x.get('note')),
+                # 1C93: a fee with no price (at cost, to be advised, included, "if incurred" with no figure) carries no SST of its own
+                'sst': bool(x.get('sst')) and not (rate is None or rate == 0), 'cond': cond, 'alt': bool(x.get('alt')), 'note': s(x.get('note')),
                 # 1C87: the quantity priced ("2 x 40HC") on a fee counted in pieces; on a fee per CBM / W/M / kg it is the
                 # cargo, checked in reconcile(); the fees a price includes; a percentage of what; a charge from the terms
                 'qty': q if q and q > 0 and q != 1 and u in QC.COUNTED else None, '_qty': q if q and q > 0 and u not in QC.COUNTED else None,
@@ -367,12 +377,20 @@ def record_from(r):
            'term': s(r.get('term'), 40), 'origin': s(r.get('origin'), 200), 'destination': s(r.get('destination'), 200),
            'pol': s(r.get('pol'), 80), 'pod': s(r.get('pod'), 80), 'project': s(r.get('project'), 60).upper(), 'consignee': s(r.get('consignee'), 160),
            'contact': s(r.get('contact'), 120), 'payment': s(r.get('payment'), 60), 'terms': str(r.get('terms') or '').strip()[:3000],
-           'sstPercent': num(r.get('sstPercent')),
+           'sstPercent': num(r.get('sstPercent')) if 0 <= (num(r.get('sstPercent')) or 0) <= 30 else None,   # 1C93: not a misread amount
            'cargo': {k: v for k, v in (('pkgs', s(cg.get('pkgs'), 40)), ('kg', num(cg.get('kg'))), ('cbm', num(cg.get('cbm'))), ('text', s(cg.get('text')))) if v not in (None, '')},
            'quotedTotal': {k: num(qt.get(k)) for k in ('before', 'sst', 'total') if num(qt.get(k)) is not None},
            'excludes': Q._names(r.get('excludes'), 20, 80), 'lines': lines}
     if not out['excludes']:
         out.pop('excludes')
+    # 1C93: from the Peninsula to Sabah / Sarawak / Labuan (or back) is a domestic shipment, whatever the forwarder's form
+    # calls it ("Export forwarding charges")
+    try:
+        import route_side
+        if out['direction'] in ('', 'Export') and route_side.direction(out) == 'Domestic':
+            out['direction'] = 'Domestic'      # (an import carried on across the sea stays an import)
+    except Exception:  # noqa: BLE001 — the direction as read
+        pass
     # 1C87: the kind of each fee follows its name (quote_kinds.py); the reader's own kind is kept only for a fee the
     # names do not tell ("Service charge" under the trucking)
     for l in lines:

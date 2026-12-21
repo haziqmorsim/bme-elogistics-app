@@ -369,6 +369,7 @@ def validate(doc):
         if not isinstance(sec.get('rows'),list):raise ValueError('Invalid fee rows')
         for r in sec['rows']:
             if not isinstance(r,dict) or not isinstance(r.get('bids',{}),dict):raise ValueError('Invalid fee')
+            r.setdefault('bids',{})   # 1C92: a fee line without prices yet is a fee with no bids (it stopped the save)
             if any(key not in ids for key in r['bids']):raise ValueError('Unknown supplier in fee')
     if sum(len(s['rows']) for s in doc['sections'])>500:raise ValueError('Too many fee lines')
     # 1C83: fumigation & insurance — quoted by their own suppliers, kept beside the comparison (added to every total);

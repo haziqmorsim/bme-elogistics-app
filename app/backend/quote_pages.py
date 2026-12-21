@@ -71,10 +71,22 @@ _OCR_FIX = [
     (re.compile(r'(/\s*)[bB][iI1|](?![A-Za-z])'), r'\1BL'),
     # "RM 7,00 / M3": a decimal point read as a comma (a thousands comma has three digits after it)
     (re.compile(r'(?<=\d),(?=\d{2}(?!\d))'), '.'),
+    # 1C93: a table header's words misread on a photo ("VOM", "Gurr'"), so its columns were not found
+    (re.compile(r'(?<![A-Za-z])(?:VOM|U0M|UQM|U\.0\.M)(?![A-Za-z])'), 'UOM'),
+    (re.compile(r'(?<![A-Za-z])[GC]urr[\u2019\'`.]?(?![A-Za-z])'), 'Curr'),
+    # 1C93: "DATE : 0S NOVEMBER 2026": the day's digits read as letters
+    (re.compile(r'(?<![A-Za-z0-9])([0-3Oo][0-9SsOoIilB])(?=(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{2,4}\b)', re.I),
+     lambda m: m.group(1).translate(str.maketrans('SsOoIilB', '55001118'))),
+    # 1C93: "MYR 1.234.56": a thousands comma read as a point
+    (re.compile(r'(?<![\d.,])(\d{1,3})((?:\.\d{3})+)\.(\d{2})(?![\d.,])'), lambda m: m.group(1) + m.group(2).replace('.', ',') + '.' + m.group(3)),
     # a stray quote mark or underscore OCR puts before the first word of a cell ("‘Transportation", "_Description")
     (re.compile(r"^[‘’'`_~]+(?=[A-Za-z])"), ''),
     # a list number read as "&)" ("8) Wharfage")
     (re.compile(r'^\s*&\)\s'), '8) '),
+    # 1C93: "Atcost" / "ATCOST" / "fatcost" (the space lost, a cell's edge read as a letter): "At cost" — read as one
+    # word the row looked like the rest of the fee above it
+    (re.compile(r'(?<![A-Za-z])[fl|]?(AT|At|at)\s?(COST|Cost|cost)(?![A-Za-z])'), lambda m: m.group(1) + ' ' + m.group(2)),
+    (re.compile(r'(?<![A-Za-z])([Pp]er|PER)(?=(?:shipment|SHIPMENT|Shipment|trip|TRIP|Trip|set|SET|Set|bl|BL|cbm|CBM|container|CONTAINER)(?![A-Za-z]))'), r'\1 '),
 ]
 
 
@@ -282,6 +294,7 @@ def _ocr_words(page, img=None):
         except Exception:
             pass
         img = _try_erase_leaders(img)
+        img = _try_erase_rulings(img)   # 1C93: a ruled table's lines are not read as letters
         d = _image_data(img, '--psm 6')
         # V1B: a weak read (faint scan, coloured table headers) is read a second way and the clearer one kept
         conf, n = _mean_conf(d)
@@ -306,8 +319,12 @@ def _ocr_words(page, img=None):
         except (TypeError, ValueError):
             conf = -1
         # V1C·13: Tesseract can be unsure of a plain word it read right ('Seal Fee' at 14): whole words stay
-        if not t or (conf < 20 and not (conf >= 5 and re.fullmatch(r"[A-Za-z][A-Za-z&'/-]{2,}", t))):
+        # 1C93: and a well-formed amount ("1234.56" at 19 in a photographed total's box)
+        if not t or (conf < 20 and not (conf >= 5 and (re.fullmatch(r"[A-Za-z][A-Za-z&'/-]{2,}", t)
+                                                       or re.fullmatch(r'\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,7}\.\d{2}', t)))
+                     and not re.fullmatch(r'[\u2014\u2013-]?[A-Z]{1,5}[-/]?\d{5,}', t)):     # a reference ("QT26000001")
             continue
+        t = re.sub(r'^[\u2014\u2013-](?=[A-Z]{1,5}[-/]?\d{5,}$)', '', t)
         x, y, w, hh = d['left'][i] / scale, d['top'][i] / scale, d['width'][i] / scale, d['height'][i] / scale
         out.append((x, y, x + w, y + hh, t))
     return out
@@ -347,6 +364,67 @@ def _runs(mask, length, vertical):
     if length - s > 0:
         paint = ImageChops.lighter(paint, shift(paint, length - s, True))
     return paint
+
+
+def _box_sides(dark, rule, maxlen):
+    """1C93: dark pixels on a straight vertical run that meets a ruling both above and below within maxlen pixels — the
+    short sides of a ruled box (a total's cell, a one-row table), too short to count as rulings on their own. Left behind
+    they were read as letters ("I | 6% SST | l") and the number beside them was lost. Pillow only: R(p) ("a ruling above
+    p, dark all the way") doubles like _runs — R2s(p) = Rs(p) or (Ds(p) and Rs(p - s))."""
+    from PIL import Image, ImageChops
+    w, h = dark.size
+
+    def shift(im, d, down):
+        out = Image.new('L', im.size, 0)
+        if down:
+            out.paste(im.crop((0, 0, w, h - d)), (0, d))      # out(y) = im(y - d)
+        else:
+            out.paste(im.crop((0, d, w, h)), (0, 0))          # out(y) = im(y + d)
+        return out
+    if maxlen < 2 or h < 4:
+        return Image.new('L', dark.size, 0)
+    reach = []
+    for down in (True, False):
+        r = ImageChops.darker(dark, shift(rule, 1, down))
+        d, s = dark, 1
+        while s < maxlen:
+            r = ImageChops.lighter(r, ImageChops.darker(d, shift(r, s, down)))
+            d = ImageChops.darker(d, shift(d, s, down))
+            s *= 2
+        reach.append(r)
+    return ImageChops.darker(reach[0], reach[1])
+
+
+def _erase_rulings(grey, thr=160, grow=3):
+    """1C93: a scanned or photographed table's ruled lines turned white, the letters left as they are (grey, not made
+    black-and-white: thin decimal points survive). Tesseract read the borders as letters ("1|Ocean", "[50.00") and lost
+    whole rows of a ruled table; with the lines gone the same scan reads like the PDF's own text. A line is a straight run
+    far longer than any letter: across, a sixth of a page column; down, more than a tall title letter."""
+    from PIL import Image, ImageChops, ImageFilter
+    g = grey.convert('L')
+    dark = g.point(lambda v: 255 if v < thr else 0)
+    th = max(18, int(g.width / 120))
+    across = _runs(dark, th * 6, False)
+    down = _runs(dark, max(th * 3, int(g.height * 0.035)), True)
+    lines = ImageChops.lighter(across, down)
+    if not lines.getbbox():
+        return g, False
+    # the short sides of boxes too — found on the dark core of the lines only: on a soft picture the light edge of a line
+    # touches the letters beside it ("45.00" lost its 5)
+    try:
+        core = dark if thr <= 160 else g.point(lambda v: 255 if v < 160 else 0)
+        lines = ImageChops.lighter(lines, _box_sides(core, across.filter(ImageFilter.MaxFilter(3)), th * 8))
+    except Exception:       # the long lines alone are still taken out
+        pass
+    lines = lines.filter(ImageFilter.MaxFilter(grow))     # the soft edge of the line goes with it
+    return Image.composite(Image.new('L', g.size, 255), g, lines), True
+
+
+def _try_erase_rulings(img):
+    try:
+        return _erase_rulings(img)[0]
+    except Exception:
+        return img
 
 
 def _prep_picture(img):
@@ -505,6 +583,17 @@ def _ocr_image_words(img):
             pass
         d = _image_data(work, '--psm 6')
         conf, n = _mean_conf(d)
+        # 1C93: a picture with a ruled table (a photo of a printed quotation, a screenshot of a table) is read a second way
+        # with its lines turned white — light grey screen lines too — and the clearer read is kept
+        try:
+            clear, found = _erase_rulings(work, thr=200, grow=5)
+            if found:
+                d2 = _image_data(clear, '--psm 6')
+                conf2, n2 = _mean_conf(d2)
+                if conf2 >= conf and n2 >= n * .9:
+                    d, work, conf, n = d2, clear, conf2, n2
+        except Exception:
+            pass
         if conf < 72 or n < 25:
             try:
                 alt, up = _prep_picture(img)

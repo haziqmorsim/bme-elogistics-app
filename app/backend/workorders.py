@@ -14,6 +14,7 @@ import datetime
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import uuid
@@ -58,6 +59,30 @@ def _num(v):
         return round(float(str(v).replace(',', '').strip()), 4)
     except ValueError:
         raise ValueError('“%s” is not a number' % str(v)[:30])
+
+
+def _js_round(x):
+    """1C92: Math.round as the page does it — the nearest whole number, a half going up (Python's round() sends a half
+    to the even number and rounds the decimal value, so the page and the server could differ by a cent)."""
+    r = math.floor(x)
+    return r + 1 if x - r >= 0.5 else r
+
+
+def _cents(x):
+    """1C92: an amount to the cent exactly as the work order page works it out (Math.round(x*100)/100): the page, the
+    list, the print, the exports and the job check always show the same amount (e.g. 6.5 × 33.33 is RM 216.65 on all)."""
+    x = float(x or 0)
+    if not math.isfinite(x):
+        return 0.0
+    return _js_round(x * 100) / 100
+
+
+def _jsum(values):
+    """1C92: added up one after the other, as the page does (Python's sum() of decimals is compensated since 3.12)."""
+    t = 0.0
+    for v in values:
+        t += v
+    return t
 
 
 _READY = set()
@@ -172,7 +197,7 @@ def _lines(items):
             continue
         if not desc:
             raise ValueError('Every item needs a description')
-        amount = round((qty if qty is not None else 0) * (price if price is not None else 0), 2) if (qty is not None and price is not None) else _num(x.get('amount'))
+        amount = _cents(qty * price) if (qty is not None and price is not None) else _num(x.get('amount'))
         out.append({'id': _clean(x.get('id'), 40) or str(uuid.uuid4()), 'itemCode': _clean(x.get('itemCode'), 40), 'description': desc,
                     'taxCode': _clean(x.get('taxCode'), 20), 'taskNo': _clean(x.get('taskNo'), 40), 'projectNo': _clean(x.get('projectNo'), 40).upper(),
                     'uom': _clean(x.get('uom'), 20).upper(), 'qty': qty, 'unitPrice': price, 'amount': amount})
@@ -181,16 +206,16 @@ def _lines(items):
 
 def totals(wo):
     lines = wo.get('lines') or []
-    sub = round(sum(l.get('amount') or 0 for l in lines), 2)
+    sub = _cents(_jsum(l.get('amount') or 0 for l in lines))   # 1C92: as the page works it out
     qty = sum(l.get('qty') or 0 for l in lines)
     sst_mode = wo.get('sstMode') or 'none'
     if sst_mode == 'percent':
-        sst = round(sub * float(wo.get('sstPercent') or 0) / 100, 2)
+        sst = _js_round(sub * float(wo.get('sstPercent') or 0)) / 100
     elif sst_mode == 'amount':
-        sst = round(float(wo.get('sstAmount') or 0), 2)
+        sst = _cents(wo.get('sstAmount'))
     else:
         sst = 0.0
-    return {'items': len(lines), 'qty': round(qty, 4), 'subtotal': sub, 'sst': sst, 'total': round(sub + sst, 2)}
+    return {'items': len(lines), 'qty': round(qty, 4), 'subtotal': sub, 'sst': sst, 'total': _cents(sub + sst)}
 
 
 def _normalise(data, old=None):
@@ -359,6 +384,7 @@ def save(data, actor):
     now = _now()
     who = audit_actor.actor_name(actor)
     with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time (the number check, the someone-saved-first check)
         row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (wo_id,)).fetchone()
         old = json.loads(row[0]) if row else None
         if old and old.get('status') != 'Draft':
@@ -390,7 +416,7 @@ def save(data, actor):
             # 1C39: a work order imported from Excel keeps the revision printed on it (a new one starts at 0)
             try:
                 rev = int(float(data.get('revision') or 0))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):   # 1C92: also 'Infinity'
                 rev = 0
             wo['revision'] = rev if 0 <= rev <= 99 else 0
         wo.setdefault('revision', 0)
@@ -414,6 +440,7 @@ def _transition(wo_id, actor, fn, action):
     now = _now()
     who = audit_actor.actor_name(actor)
     with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # 1C92: Issue / Revise / Cancel by two people at once — one after the other
         row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (wo_id,)).fetchone()
         if not row:
             raise KeyError('Work order not found')
@@ -563,6 +590,7 @@ def signed_copy(wo_id, revision=None):
 
 def delete(wo_id, actor):
     with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time
         row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (wo_id,)).fetchone()
         if not row:
             raise KeyError('Work order not found')
@@ -644,7 +672,7 @@ def quote_supplier_lines(doc, supplier_id):
 def _svc_amount(x):
     rate, cur = _rate(x.get('rate'))
     q = _f(x.get('qty'), None) if str(x.get('qty') if x.get('qty') is not None else '').strip() else 1.0
-    return round(rate * q, 2) if rate is not None and rate >= 0 and q and q > 0 and cur != 'USD' else None
+    return _cents(rate * q) if rate is not None and rate >= 0 and q and q > 0 and cur != 'USD' else None
 
 
 def _svc_counted(doc):
@@ -692,7 +720,7 @@ def service_suppliers(doc):
             continue
         note = _clean(x.get('note'), 200)
         g['lines'].append({'description': what + ('\n' + note if note else ''), 'uom': _clean(x.get('uom'), 20).upper() or 'LOT', 'qty': q, 'rate': rate})
-        g['total'] = round(g['total'] + rate * q, 2)
+        g['total'] = _cents(g['total'] + rate * q)
     return [g for g in groups.values() if g['lines'] or g['left']]
 
 
@@ -715,7 +743,7 @@ def job_suppliers(doc):
         # a work order made before 1C85 has no supplier written: it is the chosen forwarder's
         wo = made.get(s.get('id'), []) + (made.get('', []) if s.get('id') == sel or len(sups) == 1 else [])
         out.append({'id': s.get('id'), 'name': _clean(s.get('name'), 160), 'kind': 'forwarder' if sel else 'quoted',
-                    'total': round(sum(l['myr'] * l['qty'] for l in lines), 2), 'workOrders': wo})
+                    'total': _cents(_jsum(l['myr'] * l['qty'] for l in lines)), 'workOrders': wo})
     for g in service_suppliers(doc):
         out.append({'id': g['id'], 'name': g['name'], 'kind': 'service', 'total': g['total'], 'workOrders': made.get(g['id'], [])})
     return out
@@ -786,7 +814,7 @@ def from_quotation(doc, actor, supplier_id=''):
             sid = sups[0]['id']
         else:
             return {'needSupplier': [{'id': s.get('id'), 'name': _clean(s.get('name'), 160),
-                                      'total': round(sum(l['myr'] * l['qty'] for l in quote_supplier_lines(doc, s.get('id'))[0]), 2)} for s in sups]}
+                                      'total': _cents(_jsum(l['myr'] * l['qty'] for l in quote_supplier_lines(doc, s.get('id'))[0]))} for s in sups]}
     sup = next(s for s in sups if s.get('id') == sid)
     live = _live_for(doc, sid)
     if live:
@@ -810,14 +838,14 @@ def from_quotation(doc, actor, supplier_id=''):
         note = '' if one or l['currency'] == 'MYR' else ' — quoted %s %s × %s' % (l['currency'], ('%.4f' % l['rate']).rstrip('0').rstrip('.'), ('%.4f' % l['fx']).rstrip('0').rstrip('.'))
         items.append({'id': str(uuid.uuid4()), 'itemCode': settings.get('itemCode') or '', 'description': l['description'] + note, 'taxCode': '',
                       'taskNo': '', 'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(price, 4),
-                      'amount': round(l['qty'] * round(price, 4), 2)})
+                      'amount': _cents(l['qty'] * round(price, 4))})
     if discount:
         items.append({'id': str(uuid.uuid4()), 'itemCode': '', 'description': 'Less discount (as quoted in %s)' % (number or 'the job'), 'taxCode': '',
-                      'taskNo': '', 'projectNo': project, 'uom': 'LOT', 'qty': 1, 'unitPrice': -round(discount, 2), 'amount': -round(discount, 2)})
+                      'taskNo': '', 'projectNo': project, 'uom': 'LOT', 'qty': 1, 'unitPrice': -_cents(discount), 'amount': -_cents(discount)})
     sst_amount = str(sup.get('sstAmount') if sup.get('sstAmount') is not None else '').strip()
     if sst_amount != '':
         amt = max(0.0, _f(sst_amount, 0.0) or 0.0)
-        sst = {'sstMode': 'amount' if amt else 'none', 'sstAmount': round(amt, 2), 'sstPercent': 0}
+        sst = {'sstMode': 'amount' if amt else 'none', 'sstAmount': _cents(amt), 'sstPercent': 0}
     else:
         pct = max(0.0, _f(sup.get('tax'), 0.0) or 0.0)
         sst = {'sstMode': 'percent' if pct else 'none', 'sstPercent': pct, 'sstAmount': 0}
@@ -858,7 +886,7 @@ def from_quotation(doc, actor, supplier_id=''):
         except ValueError:
             pass
     wo['totals'] = totals(wo)
-    return {'order': wo, 'left': left, 'quotedTotal': round(sum(l['myr'] * l['qty'] for l in lines) - discount, 2)}
+    return {'order': wo, 'left': left, 'quotedTotal': _cents(_jsum(l['myr'] * l['qty'] for l in lines) - discount)}
 
 
 def _from_service(doc, actor, key, number):
@@ -875,7 +903,7 @@ def _from_service(doc, actor, key, number):
     known = {re.sub(r'[^A-Z0-9]', '', v['supplier'].upper()): v for v in vendors()}
     v = known.get(re.sub(r'[^A-Z0-9]', '', g['name'].upper()), {})
     items = [{'id': str(uuid.uuid4()), 'itemCode': settings.get('itemCode') or '', 'description': l['description'], 'taxCode': '', 'taskNo': '',
-              'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(l['rate'], 4), 'amount': round(l['qty'] * round(l['rate'], 4), 2)}
+              'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(l['rate'], 4), 'amount': _cents(l['qty'] * round(l['rate'], 4))}
              for l in g['lines']]
     route = ' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)
     requestor = _clean(meta.get('requestedBy'), 80) or _clean(doc.get('createdBy'), 80) or who
@@ -940,6 +968,7 @@ def _ensure_one(doc, actor, supplier_id):
     wo['autoNumber'] = True
     saved = save(wo, actor)
     with _conn() as c:   # marked as made by the approval — until a person saves it (save() drops the mark)
+        c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time
         row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (saved['id'],)).fetchone()
         if row:
             p = json.loads(row[0])
@@ -1353,7 +1382,7 @@ def _table_items(rows, geom=None):
             continue
         out.append({'itemCode': r['code'][:40], 'description': desc[:2000], 'taxCode': r['tax'][:20], 'taskNo': r['task'][:20], 'projectNo': r['proj'][:30],
                     'uom': (r['uom'] or r['qu']).upper().strip('.')[:10], 'qty': qty, 'unitPrice': price,
-                    'amount': amt if amt is not None else (round(qty * price, 2) if qty is not None and price is not None else None),
+                    'amount': amt if amt is not None else (_cents(qty * price) if qty is not None and price is not None else None),
                     'no': r['no'], 'check': check})
     return {'items': out, 'subtotal': sub, 'total': total}
 
@@ -1500,7 +1529,7 @@ def progress(orders, quotes=None, templates=None, deliveries=None, today=None):
             job = {'id': src['id'], 'number': src.get('number') or (q or {}).get('quotationNumber') or '',
                    'status': (q or {}).get('status') or '', 'gone': q is None and t is None,
                    'supplier': (sp or {}).get('name') or '', 'net': net,
-                   'diff': round(sub - net, 2) if net is not None and cur == 'MYR' else None}
+                   'diff': _cents(sub - net) if net is not None and cur == 'MYR' else None}
         dls = sorted(dby.get(_wo_key(o.get('woNo')), []), key=lambda d: str(d.get('date') or ''))
         dl = [{'id': d.get('id'), 'no': d.get('no') or '', 'status': d.get('status') or 'Planned', 'date': d.get('date') or '',
                'plate': d.get('plate') or '', 'pod': bool(d.get('pod')), 'photos': d.get('photos') or 0} for d in dls]
@@ -1549,9 +1578,9 @@ def job_check(wo, doc):
         return out
     price = (lambda l: l['rate']) if same_cur else (lambda l: l['myr'])
     discount = max(0.0, _f(sup.get('discount'), 0.0) or 0.0)
-    want = [{'description': l['description'], 'qty': l['qty'], 'uom': l['uom'], 'rate': round(price(l), 4), 'amount': round(l['qty'] * round(price(l), 4), 2)} for l in lines]
+    want = [{'description': l['description'], 'qty': l['qty'], 'uom': l['uom'], 'rate': round(price(l), 4), 'amount': _cents(l['qty'] * round(price(l), 4))} for l in lines]
     if discount:
-        want.append({'description': 'Less discount', 'qty': 1, 'uom': 'LOT', 'rate': -round(discount, 2), 'amount': -round(discount, 2), 'discount': True})
+        want.append({'description': 'Less discount', 'qty': 1, 'uom': 'LOT', 'rate': -_cents(discount), 'amount': -_cents(discount), 'discount': True})
     have = [dict(l) for l in wo.get('lines') or []]
     used = set()
     for w in want:
@@ -1562,16 +1591,16 @@ def job_check(wo, doc):
             continue
         used.add(j)
         l = have[j]
-        a = round(float(l.get('amount') or 0), 2)
+        a = _cents(l.get('amount'))
         if abs(a - w['amount']) >= 0.005 or abs(float(l.get('qty') or 0) - w['qty']) > 1e-6 or (str(l.get('uom') or '').upper() != w['uom'] and not w.get('discount')):
             out['lines'].append({'what': 'changed', 'description': w['description'].split('\n')[0], 'job': w,
                                  'wo': {'qty': l.get('qty'), 'uom': l.get('uom') or '', 'rate': l.get('unitPrice'), 'amount': a, 'no': j + 1}})
     for i, l in enumerate(have):
         if i not in used and (l.get('amount') or 0):
             out['lines'].append({'what': 'added', 'description': str(l.get('description') or '').split('\n')[0][:160],
-                                 'wo': {'qty': l.get('qty'), 'uom': l.get('uom') or '', 'rate': l.get('unitPrice'), 'amount': round(float(l.get('amount') or 0), 2), 'no': i + 1}})
-    approved = round(sum(w['amount'] for w in want), 2)
+                                 'wo': {'qty': l.get('qty'), 'uom': l.get('uom') or '', 'rate': l.get('unitPrice'), 'amount': _cents(l.get('amount')), 'no': i + 1}})
+    approved = _cents(_jsum(w['amount'] for w in want))
     amount = totals(wo)['subtotal']
-    out.update({'currency': cur, 'approved': approved, 'amount': amount, 'diff': round(amount - approved, 2), 'left': left[:12],
+    out.update({'currency': cur, 'approved': approved, 'amount': amount, 'diff': _cents(amount - approved), 'left': left[:12],
                 'approvedLines': want[:MAX_LINES]})   # the page compares the lines as they are typed, before a save
     return out

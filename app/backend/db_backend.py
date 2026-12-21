@@ -174,6 +174,10 @@ def _metered(cur, rows):
 _pool_lock = threading.Lock()
 _DDL_DONE = set()
 _IDEMPOTENT_DDL = re.compile(r'^\s*CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX)\s+IF\s+NOT\s+EXISTS\b', re.I)
+try:   # 1C92: what PostgreSQL answers when two requests make the same new table at once (none with the test stand-in)
+    _DDL_RACE=(psycopg.errors.UniqueViolation,psycopg.errors.DuplicateTable,psycopg.errors.DuplicateObject)
+except AttributeError:
+    _DDL_RACE=()
 _pools = {}
 
 class _SafePool:
@@ -277,6 +281,18 @@ class _PGConnection:
             if translated in _DDL_DONE:return _EmptyCursor()
             self._ddl.append(translated)
         cur=self._cx.cursor()
+        if _DDL_RACE and not args and _IDEMPOTENT_DDL.match(translated):
+            # 1C92: two requests making the same new table at the same moment (the first use after an update): the
+            # second one's "IF NOT EXISTS" cannot see the first one's table before it is committed, and PostgreSQL
+            # answers "duplicate key … pg_type". In a savepoint that answer is set aside — the table is there.
+            cur.execute('SAVEPOINT bm_ddl')
+            try:
+                cur.execute(translated)
+            except _DDL_RACE:
+                cur.execute('ROLLBACK TO SAVEPOINT bm_ddl')
+            cur.execute('RELEASE SAVEPOINT bm_ddl')
+            wrapped=_PGCursor(cur,self);wrapped._bm_query=translated
+            return wrapped
         is_identity_insert=bool(re.match(r'^INSERT INTO (bm_users|supplier_submissions)\b',translated,re.I))
         if is_identity_insert and 'RETURNING' not in translated.upper():
             translated=translated.rstrip(';')+' RETURNING id'

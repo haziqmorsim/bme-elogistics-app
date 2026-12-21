@@ -524,7 +524,7 @@ def extract_email(blob):
             sources.append({'name': att['name'], **doc})
     return {'kind': 'email', 'subject': msg['subject'][:300], 'from': msg['from'][:120], 'fromEmail': msg['fromEmail'][:160],
             'senderCompany': _sender_company(msg['body'], msg['fromEmail']), 'body': msg['body'][:60000], 'sources': sources,
-            'pages': [], 'drafts': []}
+            'sent': str(msg.get('sent') or '')[:16], 'pages': [], 'drafts': []}
 
 
 def extract(blob, name='', store=True, with_pages=False):

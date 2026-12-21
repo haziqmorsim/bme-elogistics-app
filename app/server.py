@@ -1146,6 +1146,11 @@ class Handler(SimpleHTTPRequestHandler):
         _sys.stderr.write('%s - - [%s] %s\n'%(self.address_string(),self.log_date_time_string(),msg))
 
     def respond(self, status, payload):
+        if status>=400 and isinstance(payload,dict) and isinstance(payload.get('error'),str) and _SERVER_DETAIL.search(payload['error']):
+            # 1C92: an error text that names a server file or an OS error number says nothing useful on the page
+            # (and shows the server's folders) — the details stay in the server log
+            print('[error text replaced]',self.command,urlsplit(self.path).path[:80],payload['error'][:300],flush=True)
+            payload=dict(payload,error='The server could not open a file it needs for this step. Start the step again; if it keeps happening, tell the administrator.')
         if status==200 and isinstance(payload,dict) and isinstance(payload.get('record'),dict) and str(getattr(self,'path','')).startswith('/api/invoice-verification'):
             try:payload['record']=verification.annotate_blockers(payload['record'])
             except Exception:pass
@@ -2902,6 +2907,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if not 0<n<=100000:return self.respond(413,{'error':'Mapping too large'})
                 data=json.loads(self.rfile.read(n).decode('utf-8'))
                 staging=ROOT/'.land_import_staging';meta_path=staging/'pending.json'
+                if not meta_path.is_file() or not (staging/'pending.xlsx').is_file():   # 1C92: plain words, not a server path
+                    return self.respond(409,{'error':'No land file is waiting to be imported any more — upload it again to see the preview.'})
                 meta=json.loads(meta_path.read_text(encoding='utf-8'))
                 blob=(staging/'pending.xlsx').read_bytes()
                 if data.get('sha256')!=meta['sha256'] or hashlib.sha256(blob).hexdigest()!=meta['sha256']:raise ValueError('Preview expired')
@@ -2931,7 +2938,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if not 0<n<=4096: return self.respond(413,{'error':'Correction request too large'})
                 change=json.loads(self.rfile.read(n).decode('utf-8'))
                 staging=ROOT/'.land_import_staging'
-                meta_path=staging/'pending.json';meta=json.loads(meta_path.read_text(encoding='utf-8'))
+                meta_path=staging/'pending.json'
+                if not meta_path.is_file() or not (staging/'pending.xlsx').is_file():   # 1C92: plain words, not a server path
+                    return self.respond(409,{'error':'No land file is waiting to be imported any more — upload it again to see the preview.'})
+                meta=json.loads(meta_path.read_text(encoding='utf-8'))
                 blob=(staging/'pending.xlsx').read_bytes()
                 if change.get('sha256')!=meta.get('sha256') or hashlib.sha256(blob).hexdigest()!=meta['sha256']:
                     raise ValueError('Excel preview expired. Analyze workbook again.')
@@ -2968,7 +2978,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if not 0<n<4096:return self.respond(413,{'error':'Invalid import confirmation'})
                 data=json.loads(self.rfile.read(n).decode('utf-8'))
                 if data.get('reviewed') is not True:raise ValueError('Import blocked: review and confirm the workbook first')
-                staging=ROOT/'.land_import_staging';meta=json.loads((staging/'pending.json').read_text(encoding='utf-8'))
+                staging=ROOT/'.land_import_staging'
+                if not (staging/'pending.json').is_file() or not (staging/'pending.xlsx').is_file():   # 1C92: plain words, not a server path
+                    return self.respond(409,{'error':'No land file is waiting to be imported any more — upload it again to see the preview.'})
+                meta=json.loads((staging/'pending.json').read_text(encoding='utf-8'))
                 blob=(staging/'pending.xlsx').read_bytes()
                 if data.get('sha256')!=meta['sha256'] or hashlib.sha256(blob).hexdigest()!=meta['sha256']:raise ValueError('Preview expired: please upload workbook again')
                 result=land.import_file(ROOT,blob,meta['name'],corrections=meta.get('corrections',[]),mapping=meta.get('mapping'))
@@ -3406,6 +3419,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
                     return self.respond(200,{'record':quote_records.withdraw(rid,user,back=act=='restore')})
                 return self.respond(404,{'error':'Not found'})
+            except quote_records.Conflict as exc:return self.respond(409,{'error':str(exc),'conflict':exc.info})   # 1C93: changed by someone else meanwhile
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
@@ -3473,6 +3487,7 @@ class Handler(SimpleHTTPRequestHandler):
                             done.append(x.get('ref') or x.get('supplier') or '')
                     return self.respond(200,{'ok':True,'registered':done})
                 return self.respond(404,{'error':'Not found'})
+            except trip_requests.Conflict as exc:return self.respond(409,{'error':str(exc),'conflict':exc.info})   # 1C93: changed by someone else meanwhile
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except PermissionError as exc:return self.respond(409,{'error':str(exc)})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
@@ -3776,14 +3791,37 @@ def _bm_safe_route(fn):
             with _PDF_TURN:return _bm_run(self,fn,a,k)
         return _bm_run(self,fn,a,k)
     wrapped.__name__=fn.__name__;return wrapped
+_SERVER_DETAIL=re.compile(r"\[Errno \d+\]|/home/|/var/task|/tmp/|/usr/lib|site-packages|[A-Za-z]:\\(?:Users|Program)")
+_JSON_OBJECT_MAX=64*1024*1024
+def _bm_json_object_first(self):
+    """1C92: every page sends its details as one JSON object. Anything else (a list, a bare value, broken JSON) gets a plain
+    400 answer here instead of an unexpected-error 500 deep inside a route. The body is read once and given back as is."""
+    if self.command not in ('POST','PUT','PATCH','DELETE') or 'application/json' not in (self.headers.get('Content-Type') or '').lower():
+        return False
+    if self.headers.get('X-Original-Filename'):return False   # a file being uploaded (even a .json one) is the route's to read
+    try:n=int(self.headers.get('Content-Length','0') or 0)
+    except ValueError:n=0
+    if not 0<n<=_JSON_OBJECT_MAX:return False
+    raw=self.rfile.read(n);self.rfile=io.BytesIO(raw)
+    try:ok=isinstance(json.loads(raw.decode('utf-8')),dict)
+    except (UnicodeDecodeError,ValueError):
+        self.respond(400,{'error':'The request was not valid JSON — nothing was changed.'});return True
+    if not ok:
+        self.respond(400,{'error':'Send the details as one JSON object — nothing was changed.'});return True
+    return False
 def _bm_run(self,fn,a,k):
-        try:return fn(self,*a,**k)
+        try:
+            if _bm_json_object_first(self):return None
+            return fn(self,*a,**k)
         except (BrokenPipeError,ConnectionResetError):raise
-        except Exception:
+        except Exception as exc:
             import logging
             logging.exception('Unhandled server error on %s %s',self.command,self.path)
             if not getattr(self,'_bm_response_started',False):
-                try:return self.respond(500,{'error':'The server hit an unexpected error and nothing was saved. Details are in the server window.'})
+                # 1C92: the database not answering (a dropped connection, a time-out) is said as such — try again later
+                busy=isinstance(exc,(db.OperationalError,ConnectionError,TimeoutError))
+                try:return self.respond(503 if busy else 500,{'error':'The database did not answer, so this was not confirmed — try again in a moment.' if busy else
+                                                              'The server hit an unexpected error and nothing was saved. Details are in the server window.'})
                 except Exception:pass
 for _name in ('do_GET','do_POST','do_DELETE','do_PUT','do_PATCH'):
     if hasattr(Handler,_name):setattr(Handler,_name,_bm_safe_route(getattr(Handler,_name)))

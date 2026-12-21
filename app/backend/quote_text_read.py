@@ -260,14 +260,21 @@ def _merge_ocr(lines):
     if not up and not down:
         return out
     side = 1 if down >= up else -1         # the words are below the prices (1) or above them (-1)
-    used, res = set(), []
+    # 1C93: the pairs are chosen first, then the rows put out — a row of words above its prices was put out twice (alone and
+    # joined); a total's own row ("6% SST | 12.34", "Grand Total | 1,234.56") is never joined to the note above it
+    pair, used = {}, set()
+    for i, r in enumerate(out):
+        j = i + side
+        if kinds[i] == 'prices' and 0 <= j < len(out) and j not in used and kinds[j] == 'words' and abs(out[j].y - r.y) <= 10 and apart(r, out[j]) \
+                and not re.search(r'\b(?:sst|gst|tax|total|sub\s*-?\s*total|grand|jumlah|cukai|discount|rebate)\b', r.text, _F):
+            pair[i] = j
+            used.add(j)
+    res = []
     for i, r in enumerate(out):
         if i in used:
             continue
-        j = i + side
-        if kinds[i] == 'prices' and 0 <= j < len(out) and j not in used and kinds[j] == 'words' and abs(out[j].y - r.y) <= 10 and apart(r, out[j]):
-            join(r, out[j])
-            used.add(j)
+        if i in pair:
+            join(r, out[pair[i]])
         res.append(r)
     return sorted(res, key=lambda r: r.y)
 
@@ -437,6 +444,10 @@ def cell_kind(t, ocr=False):
     if m:
         return ('min', float(m.group('num').replace(',', '')), m.group('u') or '')
     p = PCT.search(s)
+    # 1C93: "Value +10%) x 0.3% OR": the percentage charged is the one multiplied by, not the one added to the value
+    px = next((x for x in PCT.finditer(s) if re.search(r'[x\u00d7*]\s*$', s[:x.start()])), None)
+    if p and px and px.start() > p.start():
+        p = px
     if p and (p.start() == 0 or not money(s[:p.start()])):
         return ('pct', float(p.group('num').replace(',', '')), s[p.end():].strip())
     m = re.fullmatch(r'(?:x\s*|×\s*)(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(x|nos?\.?|units?|pcs|trips?|containers?|cntrs?|days?|hours?|hrs?|sets?|lots?'
@@ -760,13 +771,27 @@ def _meta(rows, doc):
     out = {'supplier': _supplier(rows, doc)}
     all_text = '\n'.join(r.text for r in rows)
     # the quotation no.
-    REF = (r'(?:\bquotation|\bquote|\bsebut\s+harga|\bqtn)\b\s*(?:no\.?|number|#|ref\.?)?\s*[:.]?\s*([A-Z0-9][A-Z0-9\-/.]{2,30})',
-           r'(?:(?:\bno\.?\s*)?(?:\bour\s+ref|\byour\s+ref|\bref(?:erence)?|\brujukan)|(?<![\w.])no\.?)\s*(?:no\.?)?\s*[:.]\s*([A-Z0-9][A-Z0-9\-/.]{2,30})')
-    for rx in REF:
-        for r in head:
-            got = next((m.group(1).strip('.') for m in re.finditer(rx, r.text, _F)
-                        if re.search(r'\d', m.group(1)) and not iso_date(m.group(1)) and not re.fullmatch(r'[\d.]{1,4}', m.group(1))
-                        and not re.match(r'\s*,?\s*(?:jalan|jln|lorong|taman|lot|blok|block|bangunan|wisma|menara|kawasan|persiaran)\b', r.text[m.end():], _F)), '')
+    # (1C93: a dash before the number is a scan's mark — "Quotation No.: —QT26000001")
+    REF = (r'(?:\bquotation|\bquote|\bsebut\s+harga|\bqtn)\b\s*(?:no\.?|number|#|ref\.?)?\s*[:.]?\s*[\u2014\u2013~_]?\s*([A-Z0-9][A-Z0-9\-/.]{2,30})',
+           r'(?:(?:\bno\.?\s*)?(?:\bour\s+ref|\byour\s+ref|\bref(?:erence)?|\brujukan)|(?<![\w.])no\.?)\s*(?:no\.?)?\s*[:.]\s*[\u2014\u2013~_]?\s*([A-Z0-9][A-Z0-9\-/.]{2,30})')
+    # 1C93: a quotation sent as a picture in an e-mail has its number at the top of the picture, not of the e-mail; and
+    # "REFERENCE ABCD260001 // XYQ26_19" is written without a colon (looked for after "Quotation No.:" on the page)
+    extra, per_src = [], {}
+    for r in rows[len(head):]:
+        per_src[r.src] = per_src.get(r.src, 0) + 1
+        if r.src and r.src != 'body' and per_src[r.src] <= 12:
+            extra.append(r)
+    NOCOLON = (r'(?i:\b(?:our\s+ref(?:erence)?|reference|ref\.?))\s+([A-Z]{2,}[A-Z0-9]*\d[A-Z0-9]*(?:[-_/.][A-Z0-9]+)*'
+               r'(?:\s*//\s*[A-Z]{2,}[A-Z0-9]*\d[A-Z0-9]*(?:[-_/.][A-Z0-9]+)*)?)')
+    for rx, where in ((REF[0], head), (REF[1], head), (NOCOLON, head + extra), (REF[0], extra), (REF[1], extra)):
+        for r in where:
+            if rx is NOCOLON:
+                m = re.search(rx, r.text)
+                got = m.group(1)[:60] if m and len(m.group(1)) >= 8 and not iso_date(m.group(1)) else ''
+            else:
+                got = next((m.group(1).strip('.') for m in re.finditer(rx, r.text, _F)
+                            if re.search(r'\d', m.group(1)) and not iso_date(m.group(1)) and not re.fullmatch(r'[\d.]{1,4}', m.group(1))
+                            and not re.match(r'\s*,?\s*(?:jalan|jln|lorong|taman|lot|blok|block|bangunan|wisma|menara|kawasan|persiaran)\b', r.text[m.end():], _F)), '')
             if got:
                 out['quotationNo'] = got
                 break
@@ -801,6 +826,14 @@ def _meta(rows, doc):
                 break
     if not out.get('date') and doc.get('date'):
         out['date'] = iso_date(doc.get('date'))
+    if not out.get('date') and doc.get('sent'):
+        # 1C93: an e-mail with no date printed: the day it was sent — a forwarded one, the day the quotation in it was sent
+        sent = iso_date(str(doc.get('sent'))[:10])
+        if re.match(r'\s*(?:fw|fwd)\s*:', str(doc.get('subject') or ''), _F):
+            fm_ = re.search(r'\n\s*(?:sent|date)\s*:\s*([^\n]{6,60})', '\n' + str(doc.get('body') or ''), _F)
+            sent = iso_date(fm_.group(1)) if fm_ else ''
+        if sent:
+            out['date'] = sent
     # the validity: the sentence that says it — one with a date first ("valid till 30-11-2026" over "**Valid from 1st to 30th Nov")
     VAL = r'\bvalid|\bvalidity|\bsah\s+(?:sehingga|hingga|sampai|untuk)|\btempoh\s+sah|\bexpir(?:y|es|ation)'
     found = []
@@ -876,8 +909,12 @@ def _meta(rows, doc):
     if em:
         out['_eq'], out['_eqn'] = eq_label(em.group(2)), int(em.group(1))
     dm = re.search(r'\b(export|eksport|import)\b', pre, _F) or re.search(r'\b(export|eksport|import)\b', lead, _F)
+    # 1C93: else the file's name ("… IMPORT QUOTATION.pdf")
+    fm = re.search(r'(?<![A-Za-z])(export|eksport|import)(?![A-Za-z])', str((doc.get('source') or {}).get('name') or ''), _F)
     if dm:
         out['direction'] = 'Import' if dm.group(1).lower() == 'import' else 'Export'
+    elif fm:
+        out['direction'] = 'Import' if fm.group(1).lower() == 'import' else 'Export'
     elif out.get('mode') == 'Land':
         out['direction'] = 'Domestic'
     m = re.search(r'\b(door[\s-]*to[\s-]*door|door[\s-]*to[\s-]*port|port[\s-]*to[\s-]*door|port[\s-]*to[\s-]*port)\b', lead, _F)
@@ -1064,6 +1101,12 @@ def _row_fee(row, head, section):
             k = ('money', '', k[1], k[2] if len(k) > 2 else '')    # "50.00 SET" under "Minimum Unit"
         if col == 'min' and k[0] == 'min' and k[1]:
             k = ('money', '', k[1], unit_in(k[2]) if len(k) > 2 and k[2] else '')
+        # 1C93: "1 TON" / "10TON" under the unit of a transport line is the lorry's size: per trip, not a price
+        if k[0] == 'money' and len(k) > 3 and k[3] == 'TON' and not k[1] and k[2] == int(k[2]) and 0 < k[2] <= 60 and not re.search(r'\d[.,]\d', t) \
+                and re.search(r'transport|haulage|lorry|lori\b|truck|delivery|trailer|pengangkutan', ' '.join(desc_parts) + ' ' + row.text, _F):
+            f['unit'] = f['unit'] or 'TRIP'
+            notes.append(t)
+            continue
         if k[0] == 'money':
             if col == 'no' and not desc_parts:
                 continue
@@ -1071,7 +1114,7 @@ def _row_fee(row, head, section):
         elif k[0] == 'pct':
             if col == 'sst':
                 f['sst'] = k[1] > 0
-                if k[1] > 0:
+                if 0 < k[1] <= 30:
                     f['_sstpct'] = k[1]
             else:
                 f['rate'], f['unit'] = k[1], '%'
@@ -1088,7 +1131,8 @@ def _row_fee(row, head, section):
             else:
                 f['min'] = k[1]          # "min RM 300"
         elif k[0] == 'yn':
-            if col == 'sst' or not has_sst and len(t) <= 3:
+            # 1C93: on a scan or picture a lone "T" / "E" with no SST column is a table line's corner read as a letter
+            if col == 'sst' or not has_sst and len(t) <= 3 and not (row.ocr and t.strip().upper() in ('T', 'E', 'EX')):
                 f['sst'] = k[1]
         elif col == 'sst' and SST_CODE.match(t.strip()):
             f['sst'] = not SST_NO.match(t.strip())          # SR, SST-SV: taxed · ZR, SST-NA: not
@@ -1135,7 +1179,7 @@ def _row_fee(row, head, section):
         elif role == 'tax':
             f['_tax'] = k[2]
         elif role == 'taxpct':
-            if k[2] > 0:
+            if 0 < k[2] <= 30:                  # (1C93: an amount read under the column on a photo is not a tax rate)
                 f['_sstpct'] = k[2]
         elif role == 'amount_inc':
             f['_amount_inc'] = k[2]
@@ -1187,9 +1231,20 @@ def _finish(f, section, sec_cond, sec_cur, mode, sec_label=''):
     if m:
         f['description'] = f['description'][m.end():].strip()
         f['_no'] = f['_no'] if f['_no'] is not None else int(m.group(1))
+    # 1C93: a scanned table whose columns were read one place off — the price under "Qty" and the tax rate under "Price"
+    # (6.00 × 120.00 is not the line's 120.00): the amount is the price of one
+    r_, q_, a_ = f.get('rate'), f.get('qty'), f.get('amount')
+    if r_ and q_ and a_ and q_ == a_ and r_ < a_ and f['unit'] != '%' and abs(r_ * q_ - a_) > max(0.011, a_ * 0.002):
+        f['rate'], f['qty'] = a_, None
+    # "1,000 UNIT | 40.00 | 42.40" on a photo: the quantity 1.000 with its decimal point read as a comma — the amount says 1
+    r_, q_, a_ = f.get('rate'), f.get('qty'), f.get('amount')
+    if r_ and q_ and a_ and q_ >= 1000 and q_ % 1000 == 0 and f['unit'] != '%' and abs(r_ * q_ - a_) > a_ * 0.01:
+        q2 = q_ / 1000
+        if any(abs(r_ * q2 * k - a_) <= max(0.011, a_ * 0.002) for k in (1, 1.05, 1.06, 1.08, 1.1)):
+            f['qty'] = q2 if q2 != 1 else None
     d, note = f['description'], f['note']
     zero = f['rate'] == 0 and f['unit'] != '%' and not f['amount']
-    d = f['description'] = re.sub(r'\s*[|\[\]{}]+\s*$', '', d).strip()
+    d = f['description'] = re.sub(r'\s*[|\[\]{}(]+\s*$', '', d).strip()       # (1C93: and a bracket left open by a scan)
     # "Transportation to: EXAMPLE CO Sdn Bhd, Lot 1, Example Town …": the place is a note, the fee is the transport
     mt = re.match(r'^(?P<n>[A-Za-z][\w /&\-]{2,40}?)\s+(?P<w>to|from|ke|dari)\s*:\s*(?P<p>.{12,})$', d, _F)
     if mt and (re.search(r'\d', mt.group('p')) or ',' in mt.group('p')):
@@ -1395,16 +1450,26 @@ def _cells_fee(r, mode=''):
         cells = cells[1:]
     if len(cells) < 2 or money(cells[0]) and not re.search(r'[A-Za-z]{3,}', re.sub(r'\b(?:' + CUR + r')\b', '', cells[0], flags=_F)):
         return None
+    if re.match(r'\W*(?:incl(?:udes?|uding|usive|\.)|termasuk)\b', cells[0], _F):
+        return None             # 1C93: "Include local charges at POL … | 1,234.56" — what the fee above includes
     m = re.match(r'^\(?([a-h])[.)]\s+', cells[0], _F)
     if m:
         sub = m.group(1).lower()
         cells[0] = cells[0][m.end():]
+    # 1C93: a quantity in the cell before the currency column ("1 | MYR | 0.00") is not "1 MYR"
+    cells = cells[:1] + [c for k, c in enumerate(cells[1:], 1)
+                         if not (re.fullmatch(r'\d{1,3}', c) and k + 1 < len(cells) and re.fullmatch(CUR, cells[k + 1], _F))]
     rest = ' '.join(cells[1:])
     if not (money(rest) or PCT.search(rest) or cond_of(rest, False)) or TOTAL_RX.search(cells[0]) or SKIP_RX.search(cells[0]):
         return None
     f = _prose_fee(cells[0].rstrip(' :') + ': ' + re.sub(r'^[:=\s]+', '', rest), mode, named=True)
     if not f:
         return None
+    if not f['unit']:
+        # 1C93: the unit in a cell of its own ("1 | SET | MYR | 150.00") when the table's header was not read
+        u = next((unit_in(c) for c in cells[1:] if re.fullmatch(UNIT_ONLY, c, _F) and unit_in(c) not in ('', '%')), '')
+        if u:
+            f['unit'] = u
     mm = money(rest)
     if len(mm) >= 2 and f['unit'] != '%' and not re.search(r'[+=]', rest):
         f['amount'] = mm[-1][1]            # "RM 54.00/per m3 or MT … RM 162.00": the line's amount at the end
@@ -1412,6 +1477,18 @@ def _cells_fee(r, mode=''):
     mn = re.search(r'\bmin(?:imum)?\b[^\d\n]{0,25}?(?:(?:' + CUR + r')\s*)(' + NUM + r')', rest, _F)
     if mn and f['rate'] and float(mn.group(1).replace(',', '')) != f['rate']:
         f['min'] = float(mn.group(1).replace(',', ''))
+    # 1C93: a row of a table whose header was not read (a scan): "MYR | 120.00 1.00 | 120.00 SST-SV | 6.00 | 7.20 | 127.20" —
+    # the price is the number that times the quantity gives the line's amount, not the tax percentage after it
+    vals = [v for _, v, _, _ in mm][:8]
+    if len(vals) >= 3 and f['unit'] != '%' and not re.search(r'[+=x×]', rest, _F):
+        for i in range(len(vals) - 2):
+            p_, q_, a_ = vals[i], vals[i + 1], vals[i + 2]
+            if p_ > 0 and 0 < q_ <= 1000 and a_ > 0 and abs(p_ * q_ - a_) <= max(0.011, a_ * 0.002):
+                if f['rate'] != p_:
+                    f['rate'], f['amount'] = p_, a_
+                    if q_ != 1 and not f.get('qty'):
+                        f['qty'] = q_
+                break
     f['_no'], f['_sub'] = no, sub
     return f
 
@@ -1526,7 +1603,10 @@ def reading(doc):
             last_fee = None
             last_row = r
             continue
-        if not money(t) and not (t.rstrip().endswith('.') and re.search(r'\b(?:from|dari|ex)\b.+\b(?:to|ke)\b|→', t, _F)) and (len(r.cells) == 1 or len(r.cells) == 2 and re.fullmatch(r'\(?(?:rm|myr|usd|sgd|eur)\)?', r.cells[1]['t'], _F)) \
+        # 1C93: "(B) Incidental charges: | (Only incur when applicable)" — a scan puts the bracketed note in a cell of its own
+        if not money(t) and not (t.rstrip().endswith('.') and re.search(r'\b(?:from|dari|ex)\b.+\b(?:to|ke)\b|→', t, _F)) and (len(r.cells) == 1 or len(r.cells) == 2 and (re.fullmatch(r'\(?(?:rm|myr|usd|sgd|eur)\)?', r.cells[1]['t'], _F)
+                                                          or re.fullmatch(r'\(\s*[A-Za-z][A-Za-z\s/&,\-]{2,48}\)', r.cells[1]['t'].strip())
+                                                          and (re.match(r'\(?(?:[A-H]|[IVX]{1,4})[.)]\s', r.cells[0]['t']) or r.cells[0]['t'].rstrip().endswith(':')))) \
                 and len(t) <= 80 and not re.search(r':\s*[^\s(]', t) and not re.search(r'\b(?:to|from|ke|dari|at|for|untuk)\s*:\s*$', t, _F) \
                 and '→' not in t and SECTION_RX.search(t) and not cond_of(t, False) == 'cost' \
                 and not INFO_RX.search(re.sub(r'\b(?:local|port)\b', '', t, flags=_F)) and not (head and last_fee and r.y - (last_row.y if last_row else 0) < 14 and r.page == (last_row.page if last_row else 0)):
@@ -1587,7 +1667,13 @@ def reading(doc):
                     f['_no'] = f['_no'] if f['_no'] is not None else pending['_no']
                     f['_opt'] = f['_opt'] or pending['_opt']
                 pending = None
-                if not f['description']:
+                # 1C93: a scan's smudge or table corner read as a row ("'1 | 9 | 9", "i | 0.3%"): no name, no fee
+                if not f['description'] or r.ocr and not re.search(r'[A-Za-z]{2}|\b(?:20|40|45)\s*\'', f['description']):
+                    last_row = r
+                    continue
+                # 1C93: "Include local charges at POL such as … | 1,234.56" under a fee says what that fee includes
+                if last_fee is not None and re.match(r'\W*(?:incl(?:udes?|uding|usive|\.)|termasuk)\b', f['description'], _F):
+                    last_fee['note'] = ((last_fee['note'] + '; ') if last_fee['note'] else '') + f['description'][:120]
                     last_row = r
                     continue
                 fees.append(_finish(f, section, sec_cond, sec_cur, mode, sec_label))
@@ -1820,7 +1906,7 @@ def _option_totals(fees, totals):
     for t in totals:
         if '=' in t and '+' in t:
             m = re.match(r'^\W*(?:(?:\d{1,2}|[a-z])[.)]\s*)?(?:total\w*\s*(?:charges?)?\s*[:\-]?\s*)?(?:(?:\d{1,2}|[a-z])[.)]\s*)?'
-                         r'([A-Za-z][A-Za-z .&/()\-]{2,40}?)\s*[–—:\-]\s*(?:' + CUR + r')', t, _F)
+                         r'([A-Za-z][A-Za-z .&/()\-]{2,40}?)\s*(?:[–—:\-~|]\s*){0,3}(?:' + CUR + r')', t, _F)    # 1C93: "—-", or none, on a scan
             if m:
                 labels.append(m.group(1).strip().lower())
     if len(labels) < 2:

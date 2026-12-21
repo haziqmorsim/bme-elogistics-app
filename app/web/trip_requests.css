@@ -530,3 +530,8 @@ html[data-theme="dark"] .tr-link{color:var(--accent)}
 /* 1C70 · the chain's buttons are never cut ("Supplier r…", "Plan deliv…"): the label may take two lines in a narrow step */
 .tr-chain li .tr-btn{max-width:100%;height:auto!important;min-height:30px;padding:5px 10px!important;white-space:normal!important;text-align:left;line-height:1.25}
 .tr-chain li .tr-btn span{overflow:visible!important;text-overflow:clip!important;white-space:normal!important}
+/* 1C93 · changed or deleted by someone else while the trip was open: what happened and the choice, above the form */
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-conflict{border:1px solid #e2a63b;background:#fff6e5;color:#5a3a06;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-conflict p{margin:0;line-height:1.45;overflow-wrap:anywhere}
+html:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-conflict-acts{display:flex;flex-wrap:wrap;gap:8px}
+html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1) body .tr-app .tr-conflict{background:#3b2f14;border-color:#a8781f;color:#f5e3bc}

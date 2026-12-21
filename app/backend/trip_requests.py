@@ -186,7 +186,7 @@ def _trips(v):
     """1C52: how many times the same set of vehicles goes (the quotation quantity is trips × vehicles)."""
     try:
         n = int(float(v)) if v not in (None, '') else 1
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):   # 1C92: also 'Infinity'
         raise ValueError('Number of trips must be a whole number')
     if not 1 <= n <= 999:
         raise ValueError('Number of trips must be between 1 and 999')
@@ -204,7 +204,7 @@ def _lorries(items):
         spec = lorry(typ)
         try:
             qty = int(float(x.get('qty') or 1))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):   # 1C92: 'Infinity' / a number too big is not a count of lorries
             qty = 1
         out.append({'type': spec['label'] if spec['known'] else typ, 'kind': spec['kind'], 'feet': spec['feet'], 'tonnes': spec['tonnes'],
                     'container': spec['container'], 'wheels': spec['wheels'], 'axles': spec['axles'], 'lowLoader': spec['lowLoader'],
@@ -292,6 +292,38 @@ def _road(v):
     return out if out['km'] is not None or out['noRoad'] else None
 
 
+class Conflict(Exception):
+    """1C93: someone else changed the trip while it was open — nothing is saved; the page keeps what was typed and
+    asks: their version, or mine over it. `info` says which revision is stored now, by whom and when."""
+    def __init__(self, message, info):
+        super().__init__(message)
+        self.info = info
+
+
+# 1C93: what a person edits on the form — only a change of these makes a new revision (the road distance worked out by
+# the system, a job linked, a review, a quotation deleted do not: a page open meanwhile is not told "someone else …")
+CONTENT_KEYS = ('customer', 'origin', 'destination', 'project', 'validFrom', 'validUntil', 'date', 'lorries', 'trips', 'notes',
+                'requestedBy', 'jobs', 'split', 'originGeo', 'destinationGeo')
+
+
+def _content(t):
+    out = {k: t.get(k) for k in CONTENT_KEYS}
+    out['stops'] = [{'id': x.get('id'), 'name': x.get('name'), 'geo': x.get('geo')} for x in (t.get('stops') or []) if isinstance(x, dict)]
+    return out
+
+
+def _rev(v):
+    """The revision a page read: none yet is 0; anything that is not a whole number never matches."""
+    if v in (None, ''):
+        return 0
+    if isinstance(v, bool):
+        return -1
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return -1
+
+
 def save(data, actor):
     if not isinstance(data, dict):
         raise ValueError('Invalid trip')
@@ -306,7 +338,11 @@ def save(data, actor):
     now = _now()
     who = audit_actor.actor_name(actor)
     with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time — two new trips never get the same number
         row = c.execute('SELECT payload FROM bm_trip_requests WHERE id=?', (trip_id,)).fetchone()
+        if not row and _clean(data.get('id'), 40):
+            # 1C93: a trip opened on this page and deleted by someone else meanwhile — not made again under a new number
+            raise KeyError('This trip was deleted by someone else while you had it open — save it as a new trip')
         old = json.loads(row[0]) if row else {}
         number = old.get('tripNo')
         if not number:
@@ -343,6 +379,17 @@ def save(data, actor):
         trip.setdefault('createdBy', who)
         trip.setdefault('createdByUserId', (actor or {}).get('id'))
         trip.setdefault('status', 'New')
+        if row:
+            # 1C93: changed by someone else while this page had it open (another revision) — refused, unless what is sent
+            # is exactly what is stored (the same person's save that went through but whose answer was lost)
+            same = _content(old) == _content(trip)
+            if 'rev' in data and not same and _rev(data.get('rev')) != _rev(old.get('rev')):
+                raise Conflict('Someone else changed this trip while you had it open — nothing was saved; your changes are still on the page.',
+                               {'rev': _rev(old.get('rev')), 'by': old.get('revBy') or old.get('updatedBy') or '', 'at': old.get('revAt') or old.get('updatedAt') or ''})
+            if not same:
+                trip.update({'rev': _rev(old.get('rev')) + 1, 'revAt': now, 'revBy': who})
+        else:
+            trip.update({'rev': 1, 'revAt': now, 'revBy': who})
         if row:
             c.execute('UPDATE bm_trip_requests SET payload=?,updated_at=? WHERE id=?', (json.dumps(trip, ensure_ascii=False), now, trip_id))
         else:
