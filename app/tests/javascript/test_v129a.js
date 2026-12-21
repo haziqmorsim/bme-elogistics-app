@@ -3,7 +3,8 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync(__dirname+'/../../web/invoice_verification.js','utf8');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const elements={bmDetailSide:{innerHTML:'',hidden:true},bmDetailOverlay:{hidden:true}};
-const context={state:{record:null,dashboardFilter:'all',showAllFees:false},E:id=>elements[id]||({}),esc,can:()=>false,closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=> 'USER_REVIEW',fmtMoney:n=>Number(n).toFixed(2),console};
+const context={state:{record:null,dashboardFilter:'all',showAllFees:false},E:id=>elements[id]||({}),esc,can:()=>false,canPrepare:()=>false,canApprove:()=>false,   /* 1C91: the page's own helpers for the two steps */
+ closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=> 'USER_REVIEW',fmtMoney:n=>Number(n).toFixed(2),console};
 vm.createContext(context);
 // Drawer helper plus snapshot/dashboard functions. Side handlers are attached only to the fake elements.
 const a=source.indexOf('function feeDiagnosis(r,q,delta,split=false){');

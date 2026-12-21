@@ -51,7 +51,14 @@
       if (t.closest(SKIP)) continue;
       if (!mq.matches) { if (t.classList.contains('bm-stack')) { t.classList.remove('bm-stack'); const p = t.parentElement; if (p) p.classList.remove('bm-stack-wrap'); } continue; }
       if (t.classList.contains('bm-stack')) { label(t); continue; }
-      if (wide(t)) { label(t); t.classList.add('bm-stack'); let p = t.parentElement; for (let i = 0; p && i < 3; i++, p = p.parentElement) if (p.scrollWidth > p.clientWidth + 4 || /auto|scroll/.test(getComputedStyle(p).overflowX)) p.classList.add('bm-stack-wrap'); }
+      if (wide(t)) { label(t); t.classList.add('bm-stack'); let p = t.parentElement;
+        for (let i = 0; p && i < 3; i++, p = p.parentElement) {
+          const cs = getComputedStyle(p);
+          // 1C91: a drawer or a pop-up (fixed, or placed over the page with its own scrolling) keeps scrolling inside —
+          // unrolling it made its lower part (the reason buttons, Approve this fee) impossible to reach on a phone
+          if (cs.position === 'fixed' || (cs.position === 'absolute' && /auto|scroll/.test(cs.overflowY))) break;
+          if (p.scrollWidth > p.clientWidth + 4 || /auto|scroll/.test(cs.overflowX)) p.classList.add('bm-stack-wrap');
+        } }
     }
   }
   /* 1C87 (asked, phone and computer): nothing stays put while the page scrolls — every style that pins something

@@ -98,10 +98,11 @@ check('by km: the same fee, the same lorry size, km by the same rules as the per
       "'/api/quotation-history?'" in ja and 'function lorrySpec(' in ja and "x.miss||''" in ja and 'api.measure(S.row,s.id,known)' in ja
       and 'measure:(rid,sid,known)=>' in q and 'quoteMeasures({row:f.r,sec:f.sec},b,known)' in q)
 check('the tick fee by fee: M (manager) and C (COO), each only its own, saved at once, "changed since ticked"',
-      ("const canTick=as=>{const r=role();return r==='admin'||r===as}" in ja or "const canTick=as=>role()===as;" in ja) and 'function changedSince(' in ja and 'api.feeCheck(rowId,as,on)' in ja
+      ("const canTick=as=>{const r=role();return r==='admin'||r===as}" in ja or "const canTick=as=>role()===as;" in ja
+       or "const canTick=as=>{if(as==='manager'){try{if(api.approver)return role()!=='admin'&&!!api.approver()}catch(_){}}return role()===as};" in ja) and 'function changedSince(' in ja and 'api.feeCheck(rowId,as,on)' in ja   # 1C91: the manager's column goes with the Approve right
       and "'/fee-tick'" in q and 'function qxFeeCheckSummary(' in q)
 check('server: the tick endpoint checks the role; view access is enough at the gate',
-      "re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/fee-tick',url)" in srv and "quotation_board.FEE_CHECK_ROLES[as_]" in srv
+      "re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/fee-tick',url)" in srv and ("quotation_board.FEE_CHECK_ROLES[as_]" in srv or "quotation_board.may_tick(user,as_)" in srv)
       and "re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/fee-tick',url):level='view'" in srv)
 check('other-route lines say quote or invoice', "'kind':'quote' if row.get('_quote') else 'invoice',   # 1C69" in read('backend/quotation_price_history.py'))
 

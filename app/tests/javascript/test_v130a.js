@@ -5,7 +5,8 @@ const source=fs.readFileSync(__dirname+'/../../web/invoice_verification.js','utf
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const elements={bmDetailSide:{innerHTML:'',hidden:true},bmDetailOverlay:{hidden:true}};
 let role='user';
-const context={state:{record:null,dashboardFilter:'all',showAllFees:false},E:id=>elements[id]||({}),esc,can:(...r)=>r.includes(role),closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=>context.state.record?.workflowStage||'USER_REVIEW',console};
+const context={state:{record:null,dashboardFilter:'all',showAllFees:false},E:id=>elements[id]||({}),esc,can:(...r)=>r.includes(role),canPrepare:()=>['user','admin'].includes(role),canApprove:()=>['manager','admin'].includes(role),   /* 1C91: as the page decides them with the role defaults */
+ closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=>context.state.record?.workflowStage||'USER_REVIEW',console};
 vm.createContext(context);
 const a=source.indexOf('function feeDiagnosis(r,q,delta,split=false){'),b=source.indexOf('const CODES=window.BM_VERIFICATION_CODES||{};',a);
 assert(a>0&&b>a);

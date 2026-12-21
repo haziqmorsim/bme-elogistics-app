@@ -114,9 +114,29 @@ def _wo_key(no):
     return re.sub(r'[^A-Z0-9]', '', str(no or '').upper())
 
 
+MY_TZ = datetime.timezone(datetime.timedelta(hours=8))   # 1C91: the day is Malaysia's, also on a server that runs in UTC
+
+
+def _today():
+    return datetime.datetime.now(MY_TZ).date()
+
+
+def _my_day(stamp):
+    """A stored time (UTC) as its day in Malaysia — the approval date written in the note; a plain date stays as it is."""
+    s = str(stamp or '').strip()
+    if len(s) > 10 and s[10] in 'T ':
+        try:
+            t = datetime.datetime.fromisoformat(s.replace('Z', '+00:00'))
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=datetime.timezone.utc)
+            return t.astimezone(MY_TZ).date().isoformat()
+        except ValueError:
+            pass
+    return s[:10]
+
 def next_number(today=None):
     """WO{yy}-{nnnn}: one more than the highest number of this year in BoilerMech."""
-    yy = (today or datetime.date.today()).strftime('%y')
+    yy = (today or _today()).strftime('%y')
     top = 0
     with _conn() as c:
         for (no,) in c.execute('SELECT wo_no FROM bm_work_orders').fetchall():
@@ -181,7 +201,7 @@ def _normalise(data, old=None):
     h = {}
     for k, n in HEADER_FIELDS.items():
         h[k] = _clean(head.get(k), n, lines=k in ('address', 'shipAddress'))
-    h['poDate'] = _date(head.get('poDate')) or datetime.date.today().isoformat()
+    h['poDate'] = _date(head.get('poDate')) or _today().isoformat()
     h['deliveryDate'] = _clean(head.get('deliveryDate'), 40)
     h['currency'] = (h['currency'] or 'MYR').upper()
     if not h['supplier']:
@@ -819,11 +839,11 @@ def from_quotation(doc, actor, supplier_id=''):
         'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
         'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': _clean(sup.get('name'), 160), 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
                    'yourReference': your_ref, 'deliveryDate': '', 'shipTo': _clean(meta.get('customer'), 120), 'shipAddress': _clean(meta.get('destination'), 400),
-                   'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': datetime.date.today().isoformat(), 'prNo': '',
+                   'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
         'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the job'),
-        'notes': 'Based on job %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', str(approved.get('at') or '')[:10])) if approved.get('by') else '')
+        'notes': 'Based on job %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', _my_day(approved.get('at')))) if approved.get('by') else '')
                  + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in left[:12]) if left else ''),
         'terms': settings.get('terms') or '', 'supplierAcceptance': settings.get('supplierAcceptance', True) is not False,
         'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': _clean(doc.get('quotationNumber'), 30), 'supplierId': sid},
@@ -864,12 +884,12 @@ def _from_service(doc, actor, key, number):
         'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
         'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': g['name'], 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
                    'yourReference': '', 'deliveryDate': '', 'shipTo': _clean(meta.get('customer'), 120), 'shipAddress': _clean(meta.get('destination'), 400),
-                   'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': datetime.date.today().isoformat(), 'prNo': '',
+                   'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': 'MYR', 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
         'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the job'),
         'notes': 'Based on job %s%s — the %s for this job, quoted by %s (a work order of its own, apart from the forwarder\'s).' % (
-            number or '', (' (approved by %s on %s)' % (approved.get('by') or '', str(approved.get('at') or '')[:10])) if approved.get('by') else '',
+            number or '', (' (approved by %s on %s)' % (approved.get('by') or '', _my_day(approved.get('at')))) if approved.get('by') else '',
             ' / '.join(dict.fromkeys(l['description'].split(' — ')[0].split('\n')[0].lower() for l in g['lines'])), g['name'])
                  + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in g['left'][:12]) if g['left'] else ''),
         'terms': settings.get('terms') or '', 'supplierAcceptance': settings.get('supplierAcceptance', True) is not False,

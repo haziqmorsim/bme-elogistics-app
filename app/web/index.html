@@ -13,6 +13,7 @@ body.bm-boot-pending > :not(#bmStartupOverlay){visibility:hidden!important}
 @keyframes bm-v84-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#bmStartupOverlay .bm-boot-dot{animation:none}}
 body.bm-boot-ready #bmStartupOverlay{display:none}
+html body .toast,html body .wo-toast,html body .pk-app #pkToast{bottom:var(--bm-float-clear,24px)!important}   /* 1C91: above the round buttons */
 </style><script>document.documentElement.classList.add('bm-v84-loading');</script><style>body:not(.bm-ledger-ready) .metrics{visibility:hidden}</style><script src="auth_bootstrap.js?v=1C17"></script><link rel="stylesheet" href="v51_auth_styles.css?v=1C17"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0f2a3d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="BoilerMech"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><script src="/bm_pwa.js?v=1C49" defer></script><meta name="color-scheme" content="light"><title>BoilerMech Logistics · Intelligence Hub</title><link rel="icon" type="image/png" href="/favicon.png">
 <style>
 :root{--ink:#202c41;--muted:#667a9d;--line:#e8e9ed;--bg:#f3f6fa;--white:#fff;--teal:#396cda;--shadow:0 10px 32px rgba(39,57,90,.07);font-family:Inter,'Segoe UI',Arial,sans-serif;color:var(--ink)}*{box-sizing:border-box}body{margin:0;background:var(--bg)}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #c1d0ea;outline-offset:2px}button:disabled{cursor:not-allowed;opacity:.45}
@@ -1059,6 +1060,18 @@ window.BMOpenFeeRecord=function(id){try{if(!byId.has(Number(id)))return false;de
 </script><div id="toast" class="toast hide" role="status" aria-live="polite"></div><button class="back-top" id="backTop" aria-label="Back to top" title="Back to top">↑</button><script>
 document.getElementById('exploreWorkspace').onclick=()=>document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'});
 document.getElementById('backTop').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+/* 1C91: a message that pops up at the bottom right sits above the round buttons there (back to top, Ollie and its hello)
+   and above the phone bar; the pages in frames (Jobs, AI Verification) read the same value */
+(function floatClear(){const root=document.documentElement;let raf=0,last='';
+ const calc=()=>{raf=0;const H=innerHeight,W=innerWidth;let top=H;
+  for(const el of document.querySelectorAll('#backTop,.bmb-fab,.bmb-nudge,#bmPhoneBar')){const r=el.getBoundingClientRect();if(!r.width||!r.height)continue;
+   const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity<0.05||r.bottom<H-220||r.right<W-280)continue;top=Math.min(top,r.top)}
+  const v=Math.max(22,Math.round(H-top+12))+'px';if(v===last)return;last=v;root.style.setProperty('--bm-float-clear',v);
+  for(const f of document.querySelectorAll('iframe'))try{f.contentWindow.dispatchEvent(new Event('bm-float-clear'))}catch(_){}};   // a page in a frame moves its message too
+ const ask=()=>{if(!raf)raf=requestAnimationFrame(calc)};
+ addEventListener('resize',ask);addEventListener('scroll',ask,{passive:true});
+ new MutationObserver(()=>{ask();setTimeout(ask,280)}).observe(document.body,{attributes:true,attributeFilter:['class'],childList:true});
+ ask();setTimeout(ask,1500)})();
 document.getElementById('sort').setAttribute('aria-label','Sort records');document.getElementById('density').setAttribute('aria-label','Card density');
 </script><script>
 function updateFilterBadges(){document.querySelectorAll('.filter-group .filter-active').forEach(el=>{el.textContent='';el.hidden=true})}

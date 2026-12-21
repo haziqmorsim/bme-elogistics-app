@@ -135,8 +135,8 @@ def todo(texts, person, roles=()):
         key = why
     elif why.startswith('admin'):
         key = roles[0] if roles else 'creator'
-    elif why == 'reviewer':
-        key = 'reviewer'
+    elif why in ('reviewer', 'manager'):
+        key = why       # 1C52 the Review right / 1C91 the Approve right: the step's text, whatever the account's own role
     else:
         key = person.get('role')
     t = texts.get(key) or texts.get('*') or ''
@@ -193,8 +193,20 @@ def _can_see(row, module):
     return p.get(module, 'edit' if module == 'verification' else 'none') in ('view', 'edit')
 
 
+def _approver(r):
+    """1C91: the Approve right — Manager accounts unless an administrator took it away, or anyone given it (User
+    Management → Approve). Administrators are not asked (they stand in when nobody holds it)."""
+    if r['role'] == 'admin':
+        return False
+    level = _perms(r).get('approve')
+    return r['role'] == 'manager' if level is None else level == 'edit'
+
+
 def _is(r, role):
-    """1C52: 'reviewer' is every active account with the Review right (administrators are not asked)."""
+    """1C52: 'reviewer' is every active account with the Review right (administrators are not asked).
+    1C91: 'manager' — the approving step — is every account with the Approve right, manager or not."""
+    if role == 'manager':
+        return _approver(r)
     if role != 'reviewer':
         return r['role'] == role
     if r['role'] == 'admin':
@@ -395,6 +407,7 @@ def list_for(user_id, limit=30, database=None, known=''):
             me = None
     role = (me['role'] if me else '') or ''
     reviewer = bool(me) and _is(me, 'reviewer')   # 1C52: the Review right
+    approver = bool(me) and _approver(me)        # 1C91: the Approve right
     items = [{'id': r['id'], 'kind': r['kind'], 'refId': r['ref_id'], 'stage': r['stage'], 'title': r['title'], 'body': r['body'],
               'by': r['actor_name'], 'at': r['created_at'], 'read': bool(r['read_at']), 'email': r['email_status']} for r in rows]
     seen = set()
@@ -402,19 +415,22 @@ def list_for(user_id, limit=30, database=None, known=''):
         key = (x['kind'], x['refId'])
         later = key in seen
         seen.add(key)
-        x['todo'] = todo_state(x, role, later, reviewer)
+        x['todo'] = todo_state(x, role, later, reviewer, approver)
         if x['todo'] == 'rules':
             x['todoBy'] = ' / '.join({'reviewer': 'a reviewer'}.get(a, a) for a in (PLAN.get((x['kind'], x['stage'], '*')) or ((),))[0]) or 'someone else'
     return {'items': items, 'unread': int(unread or 0), 'mail': email_delivery.configured(), 'v': fp}
 
 
-def todo_state(item, role, later=False, reviewer=None):
+def todo_state(item, role, later=False, reviewer=None, approver=None):
     """1C41: is the "To do" of this notice still for this person? None (no to-do), 'open', 'moved' (a newer notice
     about the same invoice or quotation came after it) or 'rules' (the step is someone else's under today's approval
     steps — e.g. a COO "please approve" from before 1C36, when the manager became the approver).
-    1C52 reviewer: has this account the Review right (None: the default — COO accounts have it)."""
+    1C52 reviewer: has this account the Review right (None: the default — COO accounts have it).
+    1C91 approver: has this account the Approve right (None: the default — Manager accounts have it)."""
     if reviewer is None:
         reviewer = role == 'coo'
+    if approver is None:
+        approver = role == 'manager'
     if not str(item.get('body') or '').startswith('To do:'):
         return None
     if later:
@@ -423,7 +439,12 @@ def todo_state(item, role, later=False, reviewer=None):
     if route and role != 'admin':
         act, texts = route[0], route[5]
         creator_acts = str(texts.get('creator') or '').startswith('!')
-        if role not in act and not (reviewer and 'reviewer' in act) and not creator_acts:
+        mine = {role} - {'manager'}        # 1C91: the manager's step is the approvers', manager or not
+        if approver:
+            mine.add('manager')
+        if reviewer:
+            mine.add('reviewer')
+        if not (mine & set(act)) and not creator_acts:
             return 'rules'
     return 'open'
 

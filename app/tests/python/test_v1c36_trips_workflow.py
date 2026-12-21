@@ -102,7 +102,8 @@ cs = (ROOT / 'backend' / 'cloud_store.py').read_text(encoding='utf-8')
 check('cloud server: no whole-bucket download, upload-only background pass', 'upload_only = hosted() and only is None' in cs
       and "rel == 'excel_source_library/versions/manifest.json'" in cs and 'rel not in LAZY_DATA' in cs)
 # 1C52: reviewing is the Review right (User Management) — the COO has it unless taken away, others when given
-check('COO only reviews', "'finalize':('manager','admin'),'coo_review':('user','manager','coo','admin')" in src and 'if action==\'coo_review\' and not access.can_review(user)' in src)
+check('COO only reviews', "'coo_review':('user','manager','coo','admin')}" in src and "if action in ('to_coo','to_preparing','finalize'):" in src   # 1C91: approving is the Approve right
+      and 'if action==\'coo_review\' and not access.can_review(user)' in src)
 wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
 check('a quotation from a trip has 2 to 6 suppliers', 'while(sups.length<(ok.length?2:3))' in (ROOT / 'web' / 'trip_requests.js').read_text(encoding='utf-8'))
 check('workbench refuses a used supplier quotation', 'Duplicate quotation — this supplier quotation' in wb and "'X-Quotation-Id':doc?.id||''" in wb)

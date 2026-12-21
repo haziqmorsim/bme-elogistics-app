@@ -829,7 +829,7 @@ def _invoice_header_date(value, label):
 
 
 def create(data,actor):
-    if _workflow_actor(actor) not in ('user','admin'):
+    if not _preparer(actor):
         raise PermissionError('User role required to submit a new scanned invoice')
     ref=_validate_identity(data)
     quote_id=str(data.get('quoteId') or '');supplier_id=str(data.get('supplierId') or '')
@@ -967,7 +967,25 @@ def _review_summary(rec):
     return record_review.summary(rec)
 
 def _workflow_actor(actor):
-    return (actor or {}).get('role','')
+    """The account's part in the review steps. 1C91: the approving step ('manager') belongs to the Approve right —
+    Manager accounts unless an administrator took it away, or anyone an administrator gave it to; a manager without
+    it prepares, as a user does. Administrators and the COO keep their own parts."""
+    a=actor or {}
+    role=a.get('role','')
+    if role in ('admin','coo') and not (role=='coo' and _can_approve(a)):return role
+    if _can_approve(a):return 'manager'
+    return 'user' if role=='manager' else role
+
+
+def _can_approve(actor):
+    import access_control
+    return access_control.can_approve(actor)
+
+
+def _preparer(actor):
+    """1C91: who prepares reviews (scans, explains fees): user and administrator accounts — also when a user was given
+    the Approve right — and a manager without the Approve right."""
+    return (actor or {}).get('role') in ('user','admin') or _workflow_actor(actor) in ('user','admin')
 
 # V130A: structured reason types chosen by the User in the evidence drawer.
 REASON_CATEGORIES=('RATE_REVISED','EXTRA_QUANTITY','EQUIPMENT_CHANGED','ADDITIONAL_SERVICE',
@@ -975,7 +993,7 @@ REASON_CATEGORIES=('RATE_REVISED','EXTRA_QUANTITY','EQUIPMENT_CHANGED','ADDITION
 
 def explain_fee(rid,line_id,data,actor):
     """Simple User explanation without editing verified amount, UOM, route or OCR."""
-    if _workflow_actor(actor) not in ('user','admin'):
+    if not _preparer(actor):
         raise PermissionError('Only User may explain a fee during the initial review')
     reason=str((data or {}).get('reason') or '').strip()
     if not 10<=len(reason)<=1500:
@@ -1135,7 +1153,7 @@ def coo_review(rid, actor, note=''):
 
 def rematch_review(rid, actor):
     """Refresh suggestions while retaining approved and manually selected matches."""
-    if _workflow_actor(actor) not in ('user','admin'):
+    if not _preparer(actor):
         raise PermissionError('Only User/Admin can refresh draft suggestions')
     with db.connect(DB,timeout=20) as conn:
         conn.execute('BEGIN IMMEDIATE');_table(conn)
@@ -1183,7 +1201,7 @@ def confirm_clean_matches(rid, actor):
     Each individual decision still passes confirm_quote_fee and retains a per-line
     audit record; mismatched fees or transport evidence are never bulk-approved.
     """
-    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+    if _workflow_actor(actor) not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO); 1C91: the Approve right
         raise PermissionError('Only the Manager or Admin can confirm quotation reconciliation')
     rec=get_record(rid)
     if _stage(rec)!='COO_REVIEW':
@@ -1352,7 +1370,7 @@ def quote_fingerprint(quote_row):
 
 def reopen_quote_fee(rid, line_id, data, actor):
     """Reopen a quote-only decision, preserving the previous sign-off in audit."""
-    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+    if _workflow_actor(actor) not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO); 1C91: the Approve right
         raise PermissionError('Only the Manager or Admin can reopen a confirmed reconciliation')
     reason=str((data or {}).get('reason') or '').strip()
     if not 10<=len(reason)<=1000:
@@ -1450,7 +1468,7 @@ def confirm_quote_fee(rid, line_id, data, actor):
     The previously used confirm-and-post endpoint is disabled at the HTTP layer.
     Approval is stored only in bm_invoice_verifications with an audit event.
     """
-    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+    if _workflow_actor(actor) not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO); 1C91: the Approve right
         raise PermissionError('Only the Manager or Admin can confirm reconciliation')
     if not isinstance(data,dict) or data.get('acknowledge') is not True:
         raise ValueError('Review PDF, amount, quotation comparison and exceptions before confirming')
@@ -1554,7 +1572,7 @@ def flag_line(rid,line_id,data,actor):
 
     Flagging NEVER posts ACTUAL and is safe even when OCR returned empty NET.
     """
-    if actor.get('role') not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO)
+    if _workflow_actor(actor) not in APPROVER_ROLES:   # 1C36: the manager decides (was the COO); 1C91: the Approve right
         raise PermissionError('Manager or Admin only')
     reason=str((data or {}).get('reason') or '').strip()
     if len(reason)<10 or len(reason)>1500:
@@ -1825,7 +1843,7 @@ def _equipment_display(line):
                                    (clean(line.get('lengthFt'),80)+('' if 'FT' in str(line.get('lengthFt') or '').upper() else ' FT')) if line.get('lengthFt') else '') if x)
 
 def can_post_to_journey(actor):
-    role=_workflow_actor(actor)
+    role=(actor or {}).get('role','')   # 1C91: the account's own role — posting to Journey is not an approval step
     permissions=(actor or {}).get('permissions') or {}
     return role=='admin' or (role in ('manager','coo') and
         permissions.get('verification')=='edit' and permissions.get('journey')=='edit')
@@ -2081,7 +2099,7 @@ def delete_review(rid, actor):
     """V132B: remove an invoice review (never touches Journey or the quotation document).
     Approved reviews: Admin only. Open reviews: Admin / COO / Manager, or the User who created it
     while it is still with the User."""
-    role=_workflow_actor(actor)
+    role=(actor or {}).get('role','')   # 1C91: the account's own role — deleting is not an approval step
     with db.connect(DB,timeout=20) as conn:
         conn.execute('BEGIN IMMEDIATE');_table(conn)
         row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()

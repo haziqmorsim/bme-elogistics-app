@@ -45,7 +45,7 @@ def _now():
 
 
 def _today():
-    return datetime.date.today().isoformat()
+    return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat()   # 1C91: Malaysia's day (the server runs in UTC)
 
 
 def _clean(v, n=200):

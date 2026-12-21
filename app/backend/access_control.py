@@ -10,7 +10,7 @@ from pathlib import Path
 # Module alias is needed: many functions use `db` as a database handle argument.
 _DB_INTEGRITY_ERROR = db.IntegrityError
 
-MODULES = ('quotation','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users','review')
+MODULES = ('quotation','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users','review','approve')
 # 1C52: 'review' is not a page — 'edit' is the Review right (mark a quotation, invoice review, work order, request or
 # quote record as reviewed). An administrator sets it per account; COO accounts have it unless it was taken away.
 LEVELS = {'none': 0, 'view': 1, 'edit': 2}
@@ -29,9 +29,10 @@ PREVIOUS_ROLE_DEFAULTS = {
  'manager': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'view','assistant':'view','manage':'view','master':'view'},
 }
 ROLE_DEFAULTS = {
- 'user': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none','review':'none'},
- 'manager': {'quotation':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none','review':'none'},
- 'coo': {key:'edit' for key in MODULES},
+ 'user': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none','review':'none','approve':'none'},
+ 'manager': {'quotation':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none','review':'none','approve':'edit'},
+ # 1C91: the Approve right stays with the managers — the COO reviews (an administrator can give it to anyone)
+ 'coo': {**{key:'edit' for key in MODULES},'approve':'none'},
  'admin': {key:'edit' for key in MODULES},
 }
 
@@ -183,15 +184,22 @@ def valid_username(username):
         raise AccessError('Enter a valid email address (or an existing legacy username)',400)
     return username
 
+def _my_now():
+    """1C91: the time in account e-mails is Malaysia's (the server runs in UTC)."""
+    from datetime import timedelta
+    return datetime.now(timezone(timedelta(hours=8))).strftime('%d %b %Y, %H:%M') + ' (Malaysia time)'
+
+
 def check_permissions(permissions):
     if not isinstance(permissions,dict):raise AccessError('Permissions must be an object',400)
     if set(permissions)-set(MODULES):raise AccessError('Unknown permission module',400)
     if any(not isinstance(level,str) or level not in LEVELS for level in permissions.values()):raise AccessError('Invalid permission level',400)
-    return {k:permissions.get(k,('edit' if k=='verification' else 'none')) for k in MODULES}
+    # 1C91: the Approve right is left out when not given — the account's role decides it then (managers approve)
+    return {k:permissions.get(k,('edit' if k=='verification' else 'none')) for k in MODULES if k!='approve' or k in permissions}
 
 def safe_user(row):
     return {'id':row['id'],'username':row['username'],'email':row['email'] if 'email' in row.keys() else None,'displayName':row['display_name'],'role':row['role'],
-            'permissions':{k:'edit' for k in MODULES} if row['role']=='admin' else {**({'users':'edit'} if row['role']=='coo' and 'users' not in json.loads(row['permissions']) else {}),**({'review':'edit'} if row['role']=='coo' and 'review' not in json.loads(row['permissions']) else {}),**({'verification':'edit'} if 'verification' not in json.loads(row['permissions']) else {}),**json.loads(row['permissions'])},
+            'permissions':{k:'edit' for k in MODULES} if row['role']=='admin' else {**({'users':'edit'} if row['role']=='coo' and 'users' not in json.loads(row['permissions']) else {}),**({'review':'edit'} if row['role']=='coo' and 'review' not in json.loads(row['permissions']) else {}),**({'verification':'edit'} if 'verification' not in json.loads(row['permissions']) else {}),**({'approve':'edit'} if row['role']=='manager' and 'approve' not in json.loads(row['permissions']) else {}),**json.loads(row['permissions'])},
             'active':bool(row['active'])}
 
 def can_review(user):
@@ -203,6 +211,27 @@ def can_review(user):
         return True
     perms = user.get('permissions') if isinstance(user.get('permissions'), dict) else {}
     return perms.get('review', 'edit' if user.get('role') == 'coo' else 'none') == 'edit'
+
+
+def can_approve(user):
+    """1C91: the Approve right — who approves jobs (finalize and lock, return, send on to the COO) and invoice reviews.
+    Administrators always; Manager accounts unless an administrator took it away; anyone else only when an
+    administrator gave it (User Management → Approve), so the approver need not be a manager."""
+    if not isinstance(user, dict):
+        return False
+    role = user.get('role')
+    if role == 'admin':
+        return True
+    perms = user.get('permissions')
+    if isinstance(perms, str):
+        try:
+            perms = json.loads(perms or '{}')
+        except ValueError:
+            perms = {}
+    level = perms.get('approve') if isinstance(perms, dict) else None
+    if level is None:
+        return role == 'manager'
+    return level == 'edit'
 
 
 def can_manage_users(user):
@@ -308,7 +337,7 @@ def _tell_blocked(db, username):
     if row:
         _account_mail_later(row['email'] or (row['username'] if '@' in str(row['username']) else ''),row['display_name'] or row['username'],
             'sign-in blocked for 10 minutes','someone typed a wrong password for your BoilerMech account too many times, so signing in is blocked for 10 minutes.',
-            rows=(('Account',row['email'] or row['username']),('When',datetime.now().strftime('%d %b %Y, %H:%M'))),
+            rows=(('Account',row['email'] or row['username']),('When',_my_now())),
             link=_public_link('/forgot-password.html'),button='Forgot password',
             note='If this was you, wait 10 minutes or use “Forgot password”. If it was not you, tell your administrator.',kind='sign-in blocked')
 
@@ -689,7 +718,7 @@ def _account_mail_later(to, name, title, intro, rows=(), link='', button='Open B
 def _tell_password_changed(row, how):
     _account_mail_later(row['email'] or (row['username'] if '@' in str(row['username']) else ''), row['display_name'] or row['username'],
         'your password was changed', 'the password of your BoilerMech account was just changed '+how+'. You were signed out everywhere; sign in again with the new password.',
-        rows=(('Account', row['email'] or row['username']), ('When', datetime.now().strftime('%d %b %Y, %H:%M'))),
+        rows=(('Account', row['email'] or row['username']), ('When', _my_now())),
         link=_public_link('/login.html'), button='Sign in',
         note='If this was not you, tell your administrator at once — they can block the account and set a new password.', kind='password changed')
 

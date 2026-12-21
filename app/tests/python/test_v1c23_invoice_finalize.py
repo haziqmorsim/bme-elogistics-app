@@ -115,7 +115,9 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         except board.QuotationConflict as exc:
             check('second approval refused', 'waits for the invoice' in str(exc), exc)
         # 1C36: only the manager (or an administrator) finalizes by hand — the server refuses the COO
-        check('COO cannot finalize by hand', "'finalize':('manager','admin')" in srv)
+        check('COO cannot finalize by hand',   # 1C91: approving needs the Approve right, which a COO account does not have by default
+              "if action in ('to_coo','to_preparing','finalize'):" in srv and 'if not approver:return self.respond(403' in srv
+              and "'coo': {**{key:'edit' for key in MODULES},'approve':'none'}" in read('backend/access_control.py'))
         q, prev = board.finalize_from_invoice(a, 'a', coo, [{'id': 'v1', 'invoiceRef': 'SY/1'}])
         check('invoice approval finalizes the quotation', board.get_status(a) == 'Finalized' and prev == 'Manager Approved')
         check('winning supplier = invoice supplier', q['selectedSupplierId'] == 'a' and q['finalizedBy']['kind'] == 'invoice' and q['finalizedBy']['invoiceRefs'] == ['SY/1'])

@@ -471,7 +471,7 @@ body.bm-v130 .vx-del.vx-del-armed{color:#fff;background:#e11d48;border-color:#fb
 html.vx-embedded,html.vx-embedded body{overflow:hidden!important;min-height:0!important}
 html.vx-embedded .bm-detail-side{top:var(--vx-vtop,0px)!important;height:var(--vx-vh,100vh)!important;max-height:none!important}
 html.vx-embedded .bm-detail-overlay{inset:auto 0 auto 0!important;top:var(--vx-vtop,0px)!important;height:var(--vx-vh,100vh)!important}
-html.vx-embedded body.bm-v130 #message{bottom:auto!important;top:calc(var(--vx-vtop,0px) + var(--vx-vh,100vh) - 96px)!important}
+html.vx-embedded body.bm-v130 #message{top:auto!important;bottom:calc(100vh - var(--vx-vtop,0px) - var(--vx-vh,100vh) + var(--vx-lift,22px))!important}   /* 1C91: above the hub's round buttons */
 html.vx-embedded .qx-modal,html.vx-embedded .vx-modal{inset:auto 0 auto 0!important;top:var(--vx-vtop,0px)!important;height:var(--vx-vh,100vh)!important}
 html.vx-embedded .bm-detail-side iframe{height:calc(var(--vx-vh,100vh) * .45)!important}
 html.vx-embedded .vx-hist-form{position:static!important;max-height:none!important}

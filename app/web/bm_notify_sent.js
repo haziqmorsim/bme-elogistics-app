@@ -3,7 +3,7 @@
    Used by invoice_verification.js and quotation_workbench.js through window.BMNotifySent(notified). */
 (()=>{'use strict';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const HOW={sent:'e-mailed',queued:'e-mail sent',off:'sees it under Approvals',failed:'e-mail failed — sees it under Approvals',['no e-mail']:'no e-mail address — sees it under Approvals'};
+const HOW={sent:'e-mailed',queued:'e-mail on its way',off:'sees it under Approvals',failed:'e-mail failed — sees it under Approvals',['no e-mail']:'no e-mail address — sees it under Approvals'};
 const ROLE={manager:'Manager',coo:'COO',user:'User',admin:'Admin'};
 function text(n){if(!n||!Array.isArray(n.recipients))return '';if(!n.recipients.length)return 'Nobody else needs to act on this step.';
  return 'Told: '+n.recipients.map(r=>`${r.name} (${ROLE[r.role]||r.role}, ${HOW[r.emailStatus]||'sees it under Approvals'})`).join(', ')+'.'}

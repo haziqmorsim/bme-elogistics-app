@@ -6,7 +6,8 @@ const modules = {
   insights: 'Insights', table: 'Data Table', invoice: 'Invoice Intelligence / PDF Library',
   excel: 'Excel Import / Library', assistant: 'AI assistant (Ollie chat)', supplier: 'Supplier Form / Quotes',
   manage: 'Manage Fees / Audit', master: 'Master List', users: 'User Management',
-  review: 'Review records (mark quotations, invoice reviews, work orders and requests as reviewed)'
+  review: 'Review records (mark quotations, invoice reviews, work orders and requests as reviewed)',
+  approve: 'Approve (approve or return jobs and invoice reviews — the manager\u2019s step; need not be a manager)'
 };
 const levels = {none: 'No access', view: 'View only', edit: 'Edit'};
 const editor = byId('editor');
@@ -466,9 +467,11 @@ for (const [key, label] of Object.entries(modules)) {
   const select = element('select');
   select.id = 'perm_' + key;
   // 1C52: the Review right is a yes / no — everybody sees the reviews; only these accounts can add one
-  select.replaceChildren(...(key === 'review' ? [['none', 'No'], ['edit', 'Yes — can mark as reviewed']] : Object.entries(levels))
+  // 1C91: the Approve right too — who approves jobs and invoice reviews (managers by default; anyone it is given to)
+  select.replaceChildren(...(key === 'review' ? [['none', 'No'], ['edit', 'Yes — can mark as reviewed']]
+    : key === 'approve' ? [['none', 'No'], ['edit', 'Yes — can approve']] : Object.entries(levels))
     .map(([value, text]) => new Option(text, value)));
-  if (key === 'review') field.classList.add('module-review');
+  if (key === 'review' || key === 'approve') field.classList.add('module-review');
   field.append(select);
   byId('modules').append(field);
 }

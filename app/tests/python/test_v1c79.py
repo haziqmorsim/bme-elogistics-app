@@ -173,7 +173,8 @@ check('the "Price change vs earlier invoices & quotations" table is gone; the ea
       'PRICE CHANGE VS EARLIER' not in qwsrc and 'function pcDrawer(' not in qwsrc and 'function ngMail(' not in qwsrc and 'function pcLoad(force)' in qwsrc
       and "if(old)old.remove();" in qwsrc)
 check('fee ticks: only one\'s own — the manager M, the COO C; an admin or a user only sees both columns (ticked or not)',
-      "FEE_CHECK_ROLES={'manager':('manager',),'coo':('coo',)}" in qbsrc and 'const canTick=as=>role()===as;' in ja
+      "FEE_CHECK_ROLES={'manager':('manager',),'coo':('coo',)}" in qbsrc   # 1C91: the manager's column goes with the Approve right
+      and "const canTick=as=>{if(as==='manager'){try{if(api.approver)return role()!=='admin'&&!!api.approver()}catch(_){}}return role()===as};" in ja
       and "const tickCols=()=>['manager','coo'];" in ja and 'ja-tmark ${as} none' in ja)
 check('an approved job: Analysis opens (to read) but cannot edit a price — the button and the setter both refuse',
       "const jaEditable=()=>!!doc&&!isFinalLocked()&&!doc.finalizedAt&&doc.managementDecision?.status!=='Manager Approved'" in qwsrc
@@ -248,7 +249,7 @@ check('a locked (approved) job: no "Edit prices" in Analysis (a "Locked" chip sa
       and "setBid:(rid,sid,key,value)=>{if(!jaEditable())return false;" in qw and 'ja-lockchip' in ja and "el.disabled=locked&&!el.closest('#historyPricePanel,#jaPage')" in qw
       and "Finalized quotation is locked. Duplicate for a new revision." in qb_src)
 check('M and C ticks: both always shown to everyone; the manager ticks only M, the COO only C, nobody else (an admin neither) — the server checks it too',
-      "const canTick=as=>role()===as;" in ja and "const tickCols=()=>['manager','coo'];" in ja and 'ja-tmark ${as} none' in ja
+      "const canTick=as=>{if(as==='manager'){try{if(api.approver)return role()!=='admin'&&!!api.approver()}catch(_){}}return role()===as};" in ja and "const tickCols=()=>['manager','coo'];" in ja and 'ja-tmark ${as} none' in ja   # 1C91: M is the approver's
       and qb.FEE_CHECK_ROLES == {'manager': ('manager',), 'coo': ('coo',)})
 
 # ── containers: how the draft loads, now and after the steps (packing_load.js) ──

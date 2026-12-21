@@ -19,13 +19,14 @@ def read(f):
 
 
 srv = read('server.py')
+# 1C91: the rule goes with the Approve right (managers hold it unless an administrator took it away)
 check('manager may save a quotation in Preparing and Manager Review',
-      "'manager':('Preparing','Manager Review')" in srv)
-check('user still only in Preparing, COO only in COO Review',
-      "'user':('Preparing',)" in srv and "'coo':('COO Review',)" in srv)
+      "may=('Preparing','Manager Review') if access.can_approve(user) else ('Preparing',)" in srv)
+check('user still only in Preparing (the COO is not limited here)',
+      "else ('Preparing',)" in srv and "if user['role'] not in ('admin','coo'):" in srv)
 wb = read('web/quotation_workbench.js')
-check('Send to COO enabled for a manager on a Preparing quotation',
-      "stage.includes('Preparing')&&(role==='manager'||role==='admin')" in wb)
+check('Send to COO enabled for a manager on a Preparing quotation',   # 1C91: for every approver (managers by default, administrators)
+      "(stage.includes('Preparing')&&approver)" in wb and "if(u.role==='admin')return true" in wb and "p.approve==null?u.role==='manager'" in wb)
 check('messages are placed in the visible part of the hub', 'const toastPlace=' in wb and 'toastPlace(t)' in wb)
 check('cache version bumped', re.search(r'quotation_workbench\.html\?v=(16[4-9][G-Z]|16[5-9][A-Z]|[1-9][A-Z]\w*)\b', read('web/index.html')) and re.search(r'quotation_workbench\.js\?v=(16[5-9][A-Z]|164G|[1-9][A-Z]\w*)\b', read('web/quotation_workbench.html')))
 

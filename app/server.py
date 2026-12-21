@@ -1219,7 +1219,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif url.startswith('/api/state'):module='manage' if method!='GET' else 'journey'
         elif url.startswith('/api/') and url not in ('/api/health','/api/supplier/health'):module='journey'
         # 1C26: the big-upload pieces and scan progress belong to whichever page uses them (signed in + CSRF is enough)
-        if url.startswith('/api/') and url not in ('/api/health','/api/ocr/status','/api/scan/progress') and not url.startswith('/api/upload/'):
+        # 1C91: so do your own Approvals notices — reading them and marking them read touch only your own notices
+        # (they fell under Journey, and a new User account has Journey "view": the bell could never be cleared)
+        if url.startswith('/api/') and url not in ('/api/health','/api/ocr/status','/api/scan/progress','/api/notifications','/api/notifications/read') and not url.startswith('/api/upload/'):
             level='edit' if method in ('POST','PUT','PATCH','DELETE') else 'view'
             # Asking Ask AI a question changes no data; "view" access is enough.
             if module=='assistant' and url in ('/api/assistant','/api/assistant/status'):level='view'
@@ -2758,8 +2760,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Your account cannot open jobs'})
             as_=str(req.get('as') or '')
             if as_ not in quotation_board.FEE_CHECK_ROLES:return self.respond(400,{'error':'Tick as the manager or as the COO'})
-            if user['role'] not in quotation_board.FEE_CHECK_ROLES[as_]:
-                return self.respond(403,{'error':'Only the %s can tick this' % ('manager' if as_=='manager' else 'COO')})
+            if not quotation_board.may_tick(user,as_):   # 1C91: the manager's tick goes with the Approve right
+                return self.respond(403,{'error':'Only the %s can tick this' % ('approver' if as_=='manager' else 'COO')})
             try:return self.respond(200,quotation_board.fee_check(m.group(1),str(req.get('rowId') or ''),as_,bool(req.get('on')),actor=user))
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
@@ -2775,9 +2777,13 @@ class Handler(SimpleHTTPRequestHandler):
                 if action!='coo_review' and not access.allowed(user,'quotation','edit'):   # 1C52: see the gate
                     return self.respond(403,{'error':'Your account is not authorized for quotation (edit)'})
                 # 1C36: two levels — the manager approves (finalize); the COO only reviews afterwards
-                expected={'to_manager':('user','manager','coo','admin'), 'to_coo':('manager','admin'),
-                          'to_preparing':('manager','admin'),'finalize':('manager','admin'),'coo_review':('user','manager','coo','admin')}
-                if action not in expected or user['role'] not in expected[action]:
+                # 1C91: approving, returning and sending on to the COO go with the Approve right (managers unless an
+                # administrator took it away, or anyone an administrator gave it to) — the approver need not be a manager
+                approver=access.can_approve(user)
+                expected={'to_manager':('user','manager','coo','admin'),'coo_review':('user','manager','coo','admin')}
+                if action in ('to_coo','to_preparing','finalize'):
+                    if not approver:return self.respond(403,{'error':'Approving needs the Approve right (User Management → Approve)'})
+                elif action not in expected or user['role'] not in expected[action]:
                     return self.respond(403,{'error':'This workflow action requires the correct approval role'})
                 if action=='coo_review' and not access.can_review(user):   # 1C52: the Review right, set per account
                     import record_review
@@ -2787,8 +2793,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(403,{'error':'The manager approved this quotation — it waits for the invoice. The COO approves it through AI Verification.'})
                 if user['role'] not in ('admin','coo') and action=='to_preparing':
                     current=quotation_board.current_status(quotation_board.get_doc(m.group(1)))
-                    if current=='Manager Review' and user['role']!='manager':
-                        return self.respond(403,{'error':'Only Manager may return a manager-review quotation'})
+                    if current=='Manager Review' and not approver:
+                        return self.respond(403,{'error':'Only an approver may return a quotation under review'})
                 try:before=quotation_board.get_status(m.group(1))   # V1C·19: rejected by the COO vs. returned by the manager
                 except Exception:before=''
                 result=quotation_board.decision_action(m.group(1),action,req.get('credential'),req.get('signature',''),req.get('reason',''),req.get('supplier_id',''),actor=user)
@@ -2798,10 +2804,15 @@ class Handler(SimpleHTTPRequestHandler):
                 result['notified']=self._notify('quotation',m.group(1),result.get('status'),user,info,q.get('createdByUserId'))
                 # 1C68: approved → its work order is there at once (a Draft to check and issue); never stops the approval
                 import workorders
-                if result.get('status') in workorders.FROM_STATUSES and before not in workorders.FROM_STATUSES:
+                # 1C91: decided by where the job really is after the action — the COO's "Mark as reviewed" answers "COO
+                # Reviewed" while the job stays approved, and that label was taken for a withdrawn approval: the work
+                # order made at the approval was deleted
+                try:after=quotation_board.current_status(result.get('quotation') or quotation_board.get_doc(m.group(1)))
+                except Exception:after=result.get('status')
+                if after in workorders.FROM_STATUSES and before not in workorders.FROM_STATUSES:
                     try:result['workOrder']=workorders.ensure_from_quotation(quotation_board.get_doc(m.group(1)),user)
                     except Exception as exc:result['workOrder']={'skipped':str(exc)[:200]}
-                elif before in workorders.FROM_STATUSES and result.get('status') not in workorders.FROM_STATUSES:
+                elif before in workorders.FROM_STATUSES and after not in workorders.FROM_STATUSES:
                     try:result['workOrderRemoved']=workorders.drop_auto_drafts(m.group(1),user)
                     except Exception:pass
                 if result.get('status')=='Manager Approved':
@@ -2833,8 +2844,10 @@ class Handler(SimpleHTTPRequestHandler):
                     try:existing=quotation_board.get_status(str(doc.get('id') or ''))   # status only, not the whole quotation
                     except (KeyError,ValueError,TypeError):pass
                     stage=existing or 'Preparing'
-                    expected={'user':('Preparing',),'manager':('Preparing','Manager Review'),'coo':('COO Review',)}  # V164G: a manager may prepare a quotation himself; 1C23: nobody edits a 'Manager Approved' quotation
-                    if not (existing is None and user['role']=='coo') and stage not in expected.get(user['role'],()):
+                    # V164G: a manager may prepare a quotation himself; 1C23: nobody edits a 'Manager Approved' quotation
+                    # 1C91: an approver amends it under review as a manager does; a manager without the right prepares only
+                    may=('Preparing','Manager Review') if access.can_approve(user) else ('Preparing',)
+                    if not (existing is None and user['role']=='coo') and stage not in may:
                         return self.respond(403,{'error':'Your role cannot edit a quotation in '+stage})
                 return self.respond(200,quotation_board.save_doc(doc,actor=user))
             except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc),'conflict':True})

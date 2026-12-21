@@ -97,7 +97,8 @@ const priced=r=>Object.values(r.bids||{}).some(b=>b&&!b.notApplicable&&String(b.
 /* ── the manager's / the COO's tick, fee by fee ── */
 const role=()=>{try{return String(api.role?api.role():'')}catch(_){return ''}};
 // 1C79: strictly one's own tick — the manager sets M, the COO sets C; nobody ticks for anyone else (an admin or a user only sees them)
-const canTick=as=>role()===as;
+// 1C91: the manager's column is ticked by whoever holds the Approve right (an administrator ticks for nobody)
+const canTick=as=>{if(as==='manager'){try{if(api.approver)return role()!=='admin'&&!!api.approver()}catch(_){}}return role()===as};
 const checksOf=r=>((doc()?.feeChecks||{})[r.id])||{};
 // what the fee is now, the way the server keeps it with a tick (quotation_board._fee_snap)
 function snapNow(r){const out={};for(const sp of doc()?.suppliers||[]){const b=r.bids?.[sp.id]||{};

@@ -89,8 +89,15 @@ const rowFactory=name=>({id:uuid(),name,description:name||'',explanation:'',tonn
 let reconciliationMarks=[];let reorderMode=false;
 let pendingImages=[],doc=null,items=[],dirty=false,saveTimer=null,busy=false,activeFee=null,activeSection=null,feePickSection=null,online=false,revision=0;
 // V164G: inside the hub the page is as tall as its content — put the message where the user is looking
-const toastPlace=t=>{t.style.removeProperty('bottom');try{const f=window.frameElement;if(!f||window.parent===window)return;const r=f.getBoundingClientRect();const top=Math.max(0,-r.top);const visible=Math.min(window.parent.innerHeight-Math.max(0,r.top),r.height-top);if(visible>0)t.style.bottom=Math.max(22,innerHeight-(top+visible)+22)+'px';}catch(_){}};
-const toast=msg=>{const t=$('#toast');t.textContent=msg;toastPlace(t);t.style.zIndex='2147483000';t.style.display='block';clearTimeout(t._hide);t._hide=setTimeout(()=>t.style.display='none',4000)};
+const toastPlace=t=>{t.style.removeProperty('bottom');try{const f=window.frameElement;if(!f||window.parent===window)return;const P=window.parent,r=f.getBoundingClientRect();const top=Math.max(0,-r.top);const visible=Math.min(P.innerHeight-Math.max(0,r.top),r.height-top);
+ // 1C91: above the hub's round buttons (back to top, Ollie) and its phone bar — they float over the bottom-right corner
+ let clear=22;try{clear=parseFloat(P.getComputedStyle(P.document.documentElement).getPropertyValue('--bm-float-clear'))||22}catch(_){}
+ const lift=Math.max(22,clear-Math.max(0,P.innerHeight-r.bottom));
+ if(visible>0)t.style.bottom=Math.max(22,innerHeight-(top+visible)+lift)+'px';}catch(_){}};
+const toast=msg=>{const t=$('#toast');t.textContent=msg;toastPlace(t);t.style.zIndex='2147483000';t.style.display='block';clearTimeout(t._hide);
+ // 1C91: kept in the part of the page you can see while it shows (a job opened after it, a longer page) — it is not moved by the mouse
+ clearInterval(t._keep);t._keep=setInterval(()=>toastPlace(t),250);
+ t._hide=setTimeout(()=>{t.style.display='none';clearInterval(t._keep)},4000)};
 function status(txt,good=false){const e=$('#saveStatus');e.textContent=txt;e.style.color=good?'#96e9dc':'#f2c59e'}
 const deletedQuotationIds=new Set(), deletingQuotationIds=new Set();
 async function api(path='',options={}){let r;try{
@@ -190,7 +197,7 @@ async function refreshWorkOrders(){
   rows.innerHTML=mine.length?mine.map(o=>`<div class="qx-invoice-row"><div class="qx-invoice-id"><strong>${esc(o.woNo)}${o.revision?' R'+o.revision:''}</strong><span>${esc(o.supplier||'')}</span></div>
    <div class="qx-invoice-progress"><span class="qx-invoice-chip ${o.status==='Issued'?'qx-invoice-approved':''}">${esc(o.status)}</span><small>${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</small></div>
    <a class="qx-invoice-link" href="index.html#workorder/${esc(o.id)}" data-open-wo="${esc(o.id)}">Open</a></div>`).join('')
-   :'<p class="qx-invoice-empty">No work order yet — it is made when the job is approved; “Create work order” makes one for the '+(doc.selectedSupplierId?'winning supplier':'supplier you choose')+'.</p>';
+   :'<p class="qx-invoice-empty">No work order yet — “Create work order” makes it for the '+(doc.selectedSupplierId?'winning supplier':'supplier you choose')+'.</p>';   // 1C91: the box shows only once the job is approved
  }catch(_){if(req===woRequest){rows.innerHTML='<p class="qx-invoice-empty">Work orders are not available.</p>';paintNextStep(null)}}
 }
 /* 1C75 · after the approval the job's next step is its work order: a bar under the job's title (where it has got to,
@@ -1082,6 +1089,10 @@ function qxRecommended(){if(!doc)return null;const c=doc.suppliers.map((s,i)=>({
  return c.length?{id:c[0].id,name:c[0].name,gross:c[0].t.gross}:null}
 const meName=()=>{try{const u=window.BM_CURRENT_USER||(window.parent!==window?window.parent.BM_CURRENT_USER:null)||{};return String(u.displayName||u.username||'').trim()}catch(_){return ''}};
 function myRole(){try{return window.BM_CURRENT_ROLE||window.BM_CURRENT_USER?.role||''}catch(_){return ''}}
+/* 1C91: the Approve right, as the server decides it — administrators; Manager accounts unless an administrator took it
+   away; anyone an administrator gave it to */
+function canApproveUser(u){u=u||{};if(u.role==='admin')return true;const p=u.permissions||{};return p.approve==null?u.role==='manager':p.approve==='edit'}
+function amApprover(){try{return canApproveUser(window.BM_CURRENT_USER||{role:myRole()})}catch(_){return myRole()==='manager'}}
 (window.BM_AUTH_READY||Promise.resolve()).then(()=>{try{if(doc)refreshManagementStatus()}catch(_){}}).catch(()=>{});
 function refreshManagementStatus(){
  if(!doc)return;
@@ -4680,7 +4691,7 @@ if(typeof window.BMJobAnalysisInstall==='function'){try{JA=window.BMJobAnalysisI
   // 1C83: each supplier's grand total (with discount, SST and fumigation & insurance), and those services themselves
   grand:sid=>{const s=doc&&doc.suppliers.find(x=>x.id===sid);if(!s)return null;const t=tot(s);const v=svcTotal();return {priced:t.priced,missing:t.missing||0,net:t.net,discount:amount(s.discount)||0,sst:t.sst||0,gross:t.gross,svc:v,grand:round(t.gross+v)}},
   services:()=>doc&&Array.isArray(doc.services)?doc.services:[],svcAmount:x=>svcAmount(x),svcCounted:x=>svcCounted(x),useService:i=>svcUse(i),
-  role:()=>myRole(),feeCheck:qxFeeCheck,kinds:names=>qxKinds(names),get kindOrder(){return QX_KINDS},
+  role:()=>myRole(),approver:()=>amApprover(),feeCheck:qxFeeCheck,kinds:names=>qxKinds(names),get kindOrder(){return QX_KINDS},
   // the km and the trips of this job's quote for one fee — the same rules as the per-km history check (quoteMeasures)
   measure:(rid,sid,known)=>{const f=flatRows().find(x=>x.r.id===rid);const b=f&&f.r.bids?.[sid];if(!b||b.notApplicable)return null;return quoteMeasures({row:f.r,sec:f.sec},b,known)},
   // 1C77: the prices can be typed in Analysis too — the same change as typing in the worksheet (saved the same way)
@@ -4980,9 +4991,17 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
   coo:['draftCooEmail'],
   admin:['sendManager','sendCoo','returnPrepare','cooSendBack','finalizeQuotation','draftManagerEmail','draftCooEmail']
  };
+ // 1C91: the manager's buttons go with the Approve right (managers unless an administrator took it away, or anyone given
+ // it in User Management); a manager without it prepares and sends, as a user does
+ // (this block runs outside the page's main function: its own copy of the rule, as the server decides it)
+ const approver=(u=>{if(u.role==='admin')return true;const p=u.permissions||{};return p.approve==null?u.role==='manager':p.approve==='edit'})(user||{});
+ if(role!=='admin'){
+  const own=role==='manager'?['sendManager','draftManagerEmail']:(permitted[role]||[]);
+  permitted[role]=approver?[...new Set([...own,...permitted.manager])]:own;
+ }
  const actionIds=['sendManager','sendCoo','returnPrepare','cooSendBack','finalizeQuotation','draftManagerEmail','draftCooEmail'];
  const cards=document.querySelectorAll('#approvalPanel [data-approval-role]');
- for(const card of cards){card.hidden=role!=='admin'&&card.dataset.approvalRole!==role&&card.dataset.approvalRole!=='review';}   // 1C52: everyone sees the Review card
+ for(const card of cards){const r=card.dataset.approvalRole;card.hidden=role!=='admin'&&r!=='review'&&!(r==='manager'?approver:r==='user'?(role==='user'||(role==='manager'&&!approver)):r===role);}   // 1C52: everyone sees the Review card
  const grid=document.querySelector('#approvalPanel .final-review-grid');
  if(grid)grid.classList.toggle('bm-single-role',role!=='admin');
  let guard=false;
@@ -4994,9 +5013,9 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
     const el=document.getElementById(id);if(!el)continue;
     const allowed=quoteEdit&&(permitted[role]||[]).includes(id);
     const stageAllowed=id==='sendManager'?stage.includes('Preparing'):
-      id==='sendCoo'?(stage.includes('Manager Review')||(stage.includes('Preparing')&&(role==='manager'||role==='admin'))):
-      id==='finalizeQuotation'?(/Manager Review|COO Review|Manager Approved/.test(stage)||(stage.includes('Preparing')&&(role==='manager'||role==='admin'))):
-      (id==='returnPrepare'||id==='cooSendBack')?(!stage.includes('Finalized')&&((role==='manager'&&(stage.includes('Manager Review')||stage.includes('Manager Approved')))||(role==='coo'&&stage.includes('COO Review'))||role==='admin')):
+      id==='sendCoo'?(stage.includes('Manager Review')||(stage.includes('Preparing')&&approver)):
+      id==='finalizeQuotation'?(/Manager Review|COO Review|Manager Approved/.test(stage)||(stage.includes('Preparing')&&approver)):
+      (id==='returnPrepare'||id==='cooSendBack')?(!stage.includes('Finalized')&&((approver&&(stage.includes('Manager Review')||stage.includes('Manager Approved')))||(role==='coo'&&stage.includes('COO Review'))||role==='admin')):
       true;
     el.disabled=!allowed||!stageAllowed;
     if(!allowed)el.title='Not authorized for this role';

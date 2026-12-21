@@ -56,7 +56,9 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
         if action=='to_manager' and previous not in ('Preparing','Manager Review'):
             raise QuotationConflict('Return to preparation before sending back to Manager')
         # V164G: a quotation the manager prepared himself goes straight to the COO (no self-review step)
-        manager_direct=action=='to_coo' and previous=='Preparing' and (actor or {}).get('role') in ('manager','admin')
+        import access_control   # 1C91: "the manager" here is whoever holds the Approve right
+        approver=access_control.can_approve(actor or {})
+        manager_direct=action=='to_coo' and previous=='Preparing' and approver
         if action=='to_coo' and previous not in ('Manager Review',) and not manager_direct:
             raise QuotationConflict('Send quotation to Manager Review first' if previous!='Manager Approved' else 'Already approved by the manager — it now waits for the invoice')
         if previous=='Finalized':raise QuotationConflict('Finalized quotation is read-only. Duplicate it for a new revision.')
@@ -65,7 +67,7 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
         if action=='finalize':
             # 1C36: the manager approves from Manager Review (or a quotation he prepared himself); quotations that were
             # already with the COO or waiting for an invoice under the old flow can be approved as well
-            if previous not in ('Manager Review','COO Review','Manager Approved') and not (previous=='Preparing' and (actor or {}).get('role') in ('manager','admin')):
+            if previous not in ('Manager Review','COO Review','Manager Approved') and not (previous=='Preparing' and approver):
                 raise ValueError('Send the quotation to the manager before approving it')
             suppliers=payload.get('suppliers') or []
             chosen=next((s for s in suppliers if s.get('id')==supplier_id),None)
@@ -603,6 +605,17 @@ REVIEW_FIELDS=('reviews','cooReview','cooReviewed','cooReviewedAt','cooReviewedB
 FEE_CHECK_ROLES={'manager':('manager',),'coo':('coo',)}   # 1C79: each only its own tick — nobody ticks for another (an admin neither)
 
 
+def may_tick(actor,as_):
+    """1C91: the manager's column is ticked by whoever holds the Approve right (managers unless an administrator took it
+    away, or anyone given it), the COO's by the COO; an administrator ticks for nobody."""
+    role=str((actor or {}).get('role') or '')
+    if as_ not in FEE_CHECK_ROLES or role=='admin':return False
+    if as_=='manager':
+        import access_control
+        return access_control.can_approve(actor)
+    return role in FEE_CHECK_ROLES[as_]
+
+
 def _fee_snap(row,suppliers):
     bids=row.get('bids') if isinstance(row.get('bids'),dict) else {}
     out={}
@@ -621,8 +634,8 @@ def _fee_snap(row,suppliers):
 def fee_check(doc_id,row_id,as_,on,actor=None):
     """Tick (on) or untick one fee as the manager or the COO. Returns {'feeChecks': …} — every tick of the job."""
     if as_ not in FEE_CHECK_ROLES:raise ValueError('Unknown check')
-    role=str((actor or {}).get('role') or '')
-    if role not in FEE_CHECK_ROLES[as_]:raise PermissionError('Only the %s can tick this' % ('manager' if as_=='manager' else 'COO'))
+    if not may_tick(actor,as_):raise PermissionError('Only the %s can tick this' % ('approver' if as_=='manager' else 'COO'))
+    role=str((actor or {}).get('role') or '')   # written with the tick: who ticked, in which role
     row_id=str(row_id or '')[:80]
     now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
     with _connect() as conn:

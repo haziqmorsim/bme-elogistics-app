@@ -199,7 +199,7 @@ def _prefix(c):
 
 
 def _resolve(pattern, today=None):
-    t = today or datetime.date.today()
+    t = today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()   # 1C91: Malaysia's day (the server runs in UTC)
     return pattern.replace('{YYYY}', t.strftime('%Y')).replace('{YY}', t.strftime('%y')).replace('{MM}', t.strftime('%m'))
 
 
@@ -689,7 +689,7 @@ def save(data, actor):
             if (actor or {}).get('id') is not None:
                 d['createdById'] = actor['id']
             d.setdefault('photos', [])
-            d.setdefault('date', datetime.date.today().isoformat())
+            d.setdefault('date', datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat())   # 1C91: Malaysia's day
         d['updatedAt'], d['updatedBy'] = now, who
         # 1C63: who wrote each time (Now, typed, or filled from a photo)
         tb = dict((old or {}).get('timesBy') or {})
