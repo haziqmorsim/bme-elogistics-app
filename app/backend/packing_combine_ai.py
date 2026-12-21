@@ -168,7 +168,7 @@ def review(body):
         raise CombineError('The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)')
     c = clean(body)
     import ai_agent
-    req = {'model': ai_agent.model(), 'max_tokens': 4000, 'output_config': {'effort': 'low'},
+    req = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
            'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': _text(c) + '\n\n' + PROMPT}]}]}
     # 1C85 (5): the same list and plan checked again gives the answer already paid for (ai_answer_cache)
     import ai_answer_cache as AC

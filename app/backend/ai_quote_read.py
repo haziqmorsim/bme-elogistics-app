@@ -110,7 +110,7 @@ def read(blob, name=''):
         raise ValueError('File must be under 12 MB for the AI reading')
     import ai_agent
     content = _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT}]
-    body = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
+    body = {'model': ai_agent.model(), 'max_tokens': 16000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
     # 1C85 (5): the same file read again costs nothing — a reading that added up is kept (ai_answer_cache)
     import ai_answer_cache as AC
@@ -297,7 +297,7 @@ def read_record(blob, name=''):
     # 1C93: the file's name too — it often carries the quotation's reference or IMPORT / EXPORT
     named = [{'type': 'text', 'text': 'File name: ' + re.sub(r'[\r\n]+', ' ', str(name))[:160]}] if str(name or '').strip() else []
     content = named + _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT_RECORD}]
-    body = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
+    body = {'model': ai_agent.model(), 'max_tokens': 16000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
     # 1C85 (5): the same quotation scanned again costs nothing — the AI's reading that added up to the supplier's own
     # total is kept (ai_answer_cache) and made into the record again with today's rules; one that did not is asked again

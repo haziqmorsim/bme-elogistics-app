@@ -198,7 +198,7 @@ check('cloud: the server reads a group of pages', "scan_parts.pages(req.get('ref
 oc = (ROOT / 'backend' / 'ai_ocr_check.py').read_text(encoding='utf-8')
 check('AI double-check only where Tesseract\'s rows do not add up (not every invoice, not a page Claude read)', "not d.get('aiRead')" in oc and "not (d.get('tableCheck') or {}).get('validated')" in oc)
 ex = (ROOT / '.env.ai.example').read_text(encoding='utf-8')
-check('settings explained in .env.ai.example', 'BM_AI_PAGE_READ=1' in ex and 'BM_AI_OCR_PAGES_MONTH=1000' in ex and 'BM_AI_OCR_MODEL2=claude-sonnet-5-5' in ex)
+check('settings explained in .env.ai.example', 'BM_AI_PAGE_READ=1' in ex and 'BM_AI_OCR_PAGES_MONTH=1000' in ex and 'BM_AI_OCR_MODEL2=claude-sonnet-5-6' in ex)
 
 # ------------------------------------------------------------------ quotations: places and no km
 qw = read('quotation_workbench.js')

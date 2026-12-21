@@ -242,7 +242,8 @@ def transcribe(png, tier=1):
 
 def _ask(png, tier):
     import ai_agent
-    body = {'model': model(tier), 'max_tokens': 4000,
+    # 1C94: room for the thinking a newer model always does first (Claude Sonnet 5.6) as well as the reading
+    body = {'model': model(tier), 'max_tokens': 4000 if tier == 1 else 12000,
             'messages': [{'role': 'user', 'content': [
                 {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': png}},
                 {'type': 'text', 'text': _PROMPT}]}]}

@@ -53,7 +53,7 @@ def _read(pictures):
     import ai_agent
     content = [{'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': _png(p)}} for p in pictures]
     content.append({'type': 'text', 'text': _PROMPT})
-    body = {'model': ai_agent.model(), 'max_tokens': 6000, 'output_config': {'effort': 'low'},
+    body = {'model': ai_agent.model(), 'max_tokens': 12000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
     res = ai_agent._send(body, time.time() + TIME_LIMIT)
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
