@@ -234,7 +234,7 @@ check('server: start-up downloads missing files, then syncs every 10 minutes', '
 check('no usage bar / move button any more (not wanted)', 'cloud-files' not in srv and 'cloudPanel' not in src('web/admin.html'))
 check('Excel workbook fetched when this PC does not have it', srv.count('cloud_store.ensure_local(') >= 2)
 check('quotation originals: sent when saved, fetched when missing', 'push_later(path, ROOT)' in src('backend/supplier_document_import.py') and 'ensure_local(p, ROOT)' in src('backend/supplier_document_import.py'))
-check('Excel versions sent when kept', 'cloud_store.push_later(path,root)' in src('backend/land_analysis.py'))
+check('Excel versions sent when kept', 'cloud_store.push_later(path,root,' in src('backend/land_analysis.py'))
 check('invoice PDFs: no longer written into the database directly', 'INSERT INTO bm_private_evidence_blobs' not in src('backend/invoice_pdf_library.py') + src('backend/invoice_verification.py'))
 # ── keys survive a new version: remembered in the user's home folder ──
 import pg_launcher as pl   # noqa: E402

@@ -287,10 +287,12 @@ def _note_blob(conn, digest, size):
 
 
 # ── evidence blobs (used to live inside PostgreSQL) ──
-def save_blob(conn, digest, blob, now=None):
+def save_blob(conn, digest, blob, now=None, kind='', name=''):
     """Keep one evidence document. With a bucket: in the bucket (the database stays small); if the bucket cannot be
     reached, or there is no bucket: in the database, as before. Never loses the document."""
     now = now or datetime.datetime.now(datetime.timezone.utc).isoformat()
+    if kind == 'Invoice' and _onedrive_put(conn, digest, blob, name):   # 1C97: an invoice goes to the company's OneDrive
+        return 'onedrive'
     if enabled():
         try:
             have = head('blobs/' + digest)
@@ -313,6 +315,11 @@ def load_blob(conn, digest):
         blob = bytes(row[0])
         if _h(blob) == digest:
             return blob
+    there = _onedrive_find(conn, digest)               # 1C97
+    if there and there['only']:
+        blob = _onedrive_get(there, digest)
+        if blob is not None:
+            return blob
     if enabled():
         try:
             blob = get('blobs/' + digest)
@@ -321,7 +328,84 @@ def load_blob(conn, digest):
             blob = None
         if blob is not None and _h(blob) == digest:
             return blob
-    return None
+    return _onedrive_get(there, digest) if there and not there['only'] else None
+
+
+# ── 1C97: invoices in OneDrive (onedrive_store.py). Not set up → every one of these says "no" and nothing changes ──
+def _onedrive_put(conn, digest, blob, name=''):
+    import onedrive_store as od
+    return od.put(conn, digest, bytes(blob), name)
+
+
+def _onedrive_find(conn, digest):
+    import onedrive_store as od
+    return od.find(conn, digest) if digest and od.enabled() else None
+
+
+def _onedrive_get(there, digest):
+    import onedrive_store as od
+    blob = od.get(there, digest)
+    if blob is None:
+        _state['lastError'] = od._state['lastError']
+    return blob
+
+
+def _onedrive_shas(root):
+    """{sha: True when OneDrive holds the only copy}"""
+    import onedrive_store as od
+    if not od.enabled():
+        return {}
+    with _db(root) as c:
+        rows = c.execute("SELECT sha256,only_copy FROM bm_onedrive_files WHERE kind='pdf'").fetchall()
+    return {r[0]: bool(r[1]) for r in rows}
+
+
+def _pdf_to_onedrive(rel, blob, sha, root, name=''):
+    """A mirrored invoice PDF: in OneDrive, with its line in bm_cloud_files (name → content)."""
+    import onedrive_store as od
+    if not rel.lower().endswith('.pdf') or rel.split('/')[0] not in od.INVOICE_FOLDERS or not od.enabled():
+        return False
+    with _db(root) as c:
+        ok = od.put(c, sha, blob, name or rel.rsplit('/', 1)[-1])
+        if ok:
+            c.execute(TABLE)
+            c.execute('INSERT INTO bm_cloud_files(path,sha256,size_bytes,uploaded_at,deleted_at) VALUES(?,?,?,?,NULL) '
+                      'ON CONFLICT(path) DO UPDATE SET sha256=excluded.sha256,size_bytes=excluded.size_bytes,'
+                      'uploaded_at=excluded.uploaded_at,deleted_at=NULL',
+                      (rel, sha, len(blob), datetime.datetime.now(datetime.timezone.utc).isoformat()))
+        c.commit()
+    return ok
+
+
+def _excel_to_onedrive(rel, blob, sha, root, name=''):
+    """A copy of the Land to Land workbook for people; the bucket's copy stays the one BoilerMech reads."""
+    import onedrive_store as od
+    if not rel.startswith(od.EXCEL_FOLDER + '/') or not rel.endswith('.xlsx') or not od.enabled():
+        return
+    with _db(root) as c:
+        od.put_excel(c, sha, blob, name or rel.rsplit('/', 1)[-1])
+        c.commit()
+
+
+def _mirrored(rel, root):
+    """One mirrored file: a PDF from OneDrive when it is only there, everything else from the bucket."""
+    there = sha = None
+    if rel.lower().endswith('.pdf'):
+        sha = bucket_sha(rel, root)
+        if sha:
+            with _db(root) as c:
+                there = _onedrive_find(c, sha)
+    if there and there['only']:
+        blob = _onedrive_get(there, sha)
+        if blob is not None:
+            return blob
+    blob = get('files/' + rel) if enabled() else None
+    return blob if blob is not None or not there or there['only'] else _onedrive_get(there, sha)
+
+
+def _any_store():
+    import onedrive_store as od
+    return enabled() or od.enabled()
 
 
 # ── mirrored folders ──
@@ -352,10 +436,10 @@ def ensure_table(root=ROOT):
         c.commit()
 
 
-def push(path, root=ROOT):
+def push(path, root=ROOT, name=''):
     """Send one saved file to the bucket now (called right after the app writes it). Quietly does nothing without
-    a bucket; a failure is retried by the 10-minute sync."""
-    if not enabled():
+    a bucket; a failure is retried by the 10-minute sync. name: what the file was called when it was uploaded."""
+    if not _any_store():
         return False
     try:
         rel = _rel(path, root)
@@ -365,6 +449,11 @@ def push(path, root=ROOT):
             return False
         blob = Path(path).read_bytes()
         sha = _h(blob)
+        if _pdf_to_onedrive(rel, blob, sha, root, name):   # 1C97
+            _state['uploaded'] += 1
+            return True
+        if not enabled():
+            return False
         with _lock:
             put('files/' + rel, blob, _ctype(rel))
             with _db(root) as c:
@@ -375,6 +464,7 @@ def push(path, root=ROOT):
                           (rel, sha, len(blob), datetime.datetime.now(datetime.timezone.utc).isoformat()))
                 c.commit()
         _state['uploaded'] += 1
+        _excel_to_onedrive(rel, blob, sha, root, name)     # 1C97
         return True
     except (StoreError, OSError, ValueError) as exc:
         _state['lastError'] = str(exc)
@@ -385,13 +475,13 @@ def push(path, root=ROOT):
 def ensure_local(path, root=ROOT):
     """The app is about to read a file: if this PC does not have it (new PC / cloud server), fetch it now."""
     p = Path(path)
-    if p.is_file() or not enabled():
+    if p.is_file() or not _any_store():
         return p.is_file()
     try:
         rel = _rel(p, root)
         if not _ok_path(rel):
             return False
-        blob = get('files/' + rel)
+        blob = _mirrored(rel, root)
         if blob is None:
             return False
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -410,7 +500,7 @@ _FRESH = set()
 
 def bucket_sha(rel, root=ROOT):
     """The fingerprint of the bucket's copy of a mirrored file ('' when unknown) — one small database read."""
-    if not enabled():
+    if not _any_store():
         return ''
     try:
         with _db(root) as c:
@@ -464,11 +554,11 @@ def ensure_data(path, root=ROOT):
         return p.is_file()
 
 
-def push_later(path, root=ROOT):
-    if enabled() and os.environ.get('BM_HOSTED') == '1':
-        return push(path, root)   # Vercel / cloud: the server may stop right after the answer, so send the file first
-    if enabled():
-        threading.Thread(target=push, args=(path, root), daemon=True, name='bm-cloud-push').start()
+def push_later(path, root=ROOT, name=''):
+    if _any_store() and os.environ.get('BM_HOSTED') == '1':
+        return push(path, root, name)   # Vercel / cloud: the server may stop right after the answer, so send the file first
+    if _any_store():
+        threading.Thread(target=push, args=(path, root, name), daemon=True, name='bm-cloud-push').start()
 
 
 def remove(path, root=ROOT):
@@ -536,7 +626,10 @@ def sync(root=ROOT, only=None):
                     rows = {r[0]: (r[1], int(r[2])) for r in c.execute(
                         'SELECT path,sha256,size_bytes FROM bm_cloud_files WHERE deleted_at IS NULL').fetchall()}
                 c.commit()
+            drive = {} if only else _onedrive_shas(root)   # 1C97
             for rel, (sha, size) in rows.items():          # 1) the cache: bring back what is missing here
+                if drive.get(sha) and rel.lower().endswith('.pdf'):
+                    continue                               # 1C97: only in OneDrive — fetched when it is opened
                 if upload_only or rel in local or not _ok_path(rel) or (only and not only(rel)):
                     continue
                 if rel in DATA_FILES and (Path(root) / rel).is_file():   # cloud server: placeholder or already fresh?
@@ -570,6 +663,9 @@ def sync(root=ROOT, only=None):
                     blob = p.read_bytes()
                     sha = _h(blob)
                     if known and known[0] == sha:
+                        continue
+                    if _pdf_to_onedrive(rel, blob, sha, root):   # 1C97
+                        up += 1
                         continue
                     put('files/' + rel, blob, _ctype(rel))
                     with _db(root) as c:

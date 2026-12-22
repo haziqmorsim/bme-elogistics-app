@@ -31,7 +31,7 @@ html[data-theme=dark] .us-table th{background:#0f1d33}.us-table td{padding:7px 1
   </nav>
   <header class="console-hero">
     <div><h1>User Management</h1><p id="scope">Manage staff accounts and access to system modules.</p></div>
-    <nav class="console-nav hero-actions" aria-label="Account sections"><a href="#accountsPanel">Team accounts</a><a href="#invitationsPanel">Invitations</a><a href="#registrationsPanel">Registration queue</a><a href="#supabasePanel">Supabase users</a><a href="#mailPanel">E-mail notifications</a><a href="#usagePanel">Server usage</a></nav>
+    <nav class="console-nav hero-actions" aria-label="Account sections"><a href="#accountsPanel">Team accounts</a><a href="#invitationsPanel">Invitations</a><a href="#registrationsPanel">Registration queue</a><a href="#supabasePanel">Supabase users</a><a href="#mailPanel">E-mail notifications</a><a href="#storagePanel">OneDrive storage</a><a href="#usagePanel">Server usage</a></nav>
   </header>
   <p id="notice" class="console-feedback" role="status"></p>
   <div class="admin-summary" aria-label="Account summary">
@@ -128,12 +128,35 @@ html[data-theme=dark] .us-table th{background:#0f1d33}.us-table td{padding:7px 1
       <div id="mailLog" class="mail-loglist">Loading…</div></details>
     <div class="mail-previews"><b>How the e-mails look</b><button type="button" data-preview="notice">Approval e-mail</button><button type="button" data-preview="code">Sign-up code</button></div>
   </section>
+  <section class="panel" id="storagePanel">
+    <div class="section-head"><div><h2>OneDrive storage</h2><span class="hint">Invoice PDFs are kept in the company’s OneDrive, and each Excel workbook is copied there, through one Power Automate flow of autopro@boilermech.com. Quotations, photos and everything else stay in the present storage.</span></div></div>
+    <p id="driveState" class="mail-state">Loading…</p>
+    <form id="driveForm" class="mail-form" autocomplete="off">
+      <div class="mail-grid">
+        <label style="grid-column:1/-1">Flow HTTP URL<input id="driveUrl" type="password" maxlength="2000" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="https://….powerplatform.com/… or https://prod-….logic.azure.com/…"><small class="field-help">From the first step of the OneDrive flow (not the e-mail flow). It contains its own key: treat it like a password (saved encrypted, never shown again).</small></label>
+      </div>
+      <details class="mail-help drive-help" id="driveHelp"><summary>The flow in Power Automate (made once, signed in as autopro@boilermech.com)</summary><ol>
+        <li><b>make.powerautomate.com</b> → <b>Create</b> → <b>Instant cloud flow</b> → name “BoilerMech PDF” → <b>When an HTTP request is received</b> → Create.</li>
+        <li>In that trigger: <b>Who can trigger the flow</b> = <b>Anyone</b>. <b>Request Body JSON Schema</b>: <button type="button" data-copy="schema">Copy the schema</button></li>
+        <li>Add <b>Condition</b>: <i>op</i> <b>is equal to</b> <code>put</code></li>
+        <li><b>True</b> side → <b>OneDrive for Business</b> → <b>Create file</b>. Keep the step’s name <b>Create file</b>.<br><b>Folder Path</b>: choose <i>Operations Excellence / Logistic Pdf</i>. <b>File Name</b>: <i>name</i>. <b>File Content</b> (Expression, fx): <code id="driveX1">base64ToBinary(triggerBody()?['content'])</code> <button type="button" data-copy="driveX1">Copy</button></li>
+        <li><b>True</b> side → <b>Response</b> (Request). Status code <b>200</b>, <b>Body</b>: <code id="driveX2">{"id":"@{outputs(&#39;Create_file&#39;)?[&#39;body/Id&#39;]}","size":"@{outputs(&#39;Create_file&#39;)?[&#39;body/Size&#39;]}"}</code> <button type="button" data-copy="driveX2">Copy</button></li>
+        <li><b>False</b> side → <b>OneDrive for Business</b> → <b>Get file content</b>. Keep its name. <b>File</b> → Enter custom value: <i>id</i>. <b>Infer Content Type</b> = <b>No</b>.</li>
+        <li><b>False</b> side → <b>Response</b>. Status code <b>200</b>, <b>Body</b>: <code id="driveX3">{"content":"@{body(&#39;Get_file_content&#39;)?[&#39;$content&#39;]}"}</code> <button type="button" data-copy="driveX3">Copy</button></li>
+        <li><b>Save</b> → copy <b>HTTP URL</b> from the first step into “Flow HTTP URL” above → <b>Save and test</b>.</li></ol>
+        <p class="field-help">A failed test shows the reason here; Power Automate shows the same run under the flow’s <b>28-day run history</b>. Invoices in that folder may be renamed or moved to another folder of autopro’s OneDrive, but not deleted or changed.</p></details>
+      <div class="mail-actions"><button type="submit" class="primary" id="driveSave">Save and test</button></div>
+      <div id="driveOld" class="drive-old" hidden><b>Saved before</b><p id="driveOldText"></p>
+        <div class="mail-actions"><button type="button" id="driveMove" hidden>Copy them to OneDrive</button><button type="button" id="driveClean" hidden>Remove the old copies</button><button type="button" id="driveStop" hidden>Stop</button></div></div>
+      <p id="driveNotice" class="mail-notice" role="status"></p>
+    </form>
+  </section>
   <section class="panel" id="usagePanel">
     <div class="section-head"><div><h2>Server usage</h2><span class="hint">What the cloud host (Vercel) and the database (Supabase) are used for — measured by BoilerMech itself, per page — and a month at this pace against the free plans.</span></div>
       <div class="us-range" role="group" aria-label="Period"><button type="button" data-h="24" aria-pressed="false">24 h</button><button type="button" data-h="168" class="on" aria-pressed="true">7 days</button><button type="button" data-h="720" aria-pressed="false">30 days</button></div></div>
     <div id="usageBody" class="us-body">Loading…</div>
   </section>
 </main>
-<script src="/theme_mode.js?v=1C17"></script><script src="/admin_mail.js?v=1C23" defer></script><script src="/admin_usage.js?v=1C49" defer></script>
+<script src="/theme_mode.js?v=1C17"></script><script src="/admin_mail.js?v=1C23" defer></script><script src="/admin_storage.js?v=1C97" defer></script><script src="/admin_usage.js?v=1C49" defer></script>
 </body>
 </html>

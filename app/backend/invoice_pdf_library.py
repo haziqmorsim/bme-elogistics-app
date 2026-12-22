@@ -69,9 +69,9 @@ def store(root, filename, blob):
         tmp = storage / (storage_name + '.upload')
         tmp.write_bytes(blob)
         tmp.replace(path)
-    cloud_store.push_later(path, root)
+    cloud_store.push_later(path, root, filename)
     with database_backend.connect(database_path, timeout=15) as conn:
-        cloud_store.save_blob(conn, digest, blob, datetime.now(timezone.utc).isoformat())
+        cloud_store.save_blob(conn, digest, blob, datetime.now(timezone.utc).isoformat(), 'Invoice', filename)
         conn.execute('INSERT OR IGNORE INTO invoice_pdf_library(original_name,file_hash,storage_name,size_bytes,pages,uploaded_utc) VALUES(?,?,?,?,?,?)',
                      (filename, digest, storage_name, len(blob), page_count, datetime.now(timezone.utc).isoformat()))
         row = conn.execute('SELECT id FROM invoice_pdf_library WHERE original_name=? AND file_hash=?', (filename, digest)).fetchone()
@@ -246,7 +246,7 @@ def register_existing_verified_pdfs(root):
         with database_backend.connect(database_path, timeout=15) as conn:
             file_bytes=path.read_bytes()
             if not conn.execute('SELECT 1 FROM invoice_pdf_library WHERE file_hash=?',(digest,)).fetchone():
-                cloud_store.save_blob(conn,digest,file_bytes,datetime.now(timezone.utc).isoformat())
+                cloud_store.save_blob(conn,digest,file_bytes,datetime.now(timezone.utc).isoformat(),'Invoice',name)
             conn.execute("""INSERT INTO invoice_pdf_library
                 (original_name,file_hash,storage_name,size_bytes,pages,uploaded_utc)
                 VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING""",

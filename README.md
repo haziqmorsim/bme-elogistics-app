@@ -35,6 +35,7 @@ app/
     quot*.py, quote_*.py     quotations, supplier quotes, historical prices
     ocr_*.py                 OCR (Tesseract / Windows OCR)
     access_control.py, email_*.py, workflow_notify.py   accounts, e-mail, approval notifications
+    onedrive_store.py                                   invoices and Excel in OneDrive (Power Automate flow)
     cloud_store.py, hosted_transfer.py                  storage bucket; big files on the cloud host
   web/                       the pages (HTML, JavaScript, CSS, pictures) — the only folder sent to the browser
   data/                      company data files (placeholders on GitHub — see "Company data files")
@@ -55,7 +56,8 @@ docs/
 - A Supabase (PostgreSQL) project — the database already holding BoilerMech's data
 - Tesseract OCR for pictures and scanned PDFs. `START_HERE_WINDOWS.bat` uses the Tesseract already installed on the
   PC; when there is none it falls back to Windows' own OCR, and only if that fails installs Tesseract once with `winget`.
-- Optional: Cloudflare R2 (or any S3-compatible storage) for invoice PDFs and quotation files
+- OneDrive for Business with a Power Automate (Premium) flow for invoices and Excel, and Cloudflare R2 (or any
+  S3-compatible storage) for quotations, photos and the program's own files
 
 ## Setup
 
@@ -64,19 +66,22 @@ docs/
 The passwords and keys are **not in this repository** and must never be committed. They live in two files in the
 `app` folder:
 
-| File | What it holds |
-|---|---|
-| `app/.env.supabase.postgres` | Supabase database URL, Supabase secret key, R2 storage keys |
-| `app/.env.postgres` | the same database URL plus its password (start-up checks both point to the same database) |
+| File | Needed | What it holds |
+|---|---|---|
+| `app/.env.supabase.postgres` | yes | Supabase database URL, Supabase secret key, R2 storage keys |
+| `app/.env.ai` | for the AI | the Claude (or Gemini) key and the model names |
 
-**If you already run the system on a PC**, you already have these files: they are in your existing BoilerMech
-folder (the Windows ZIP). Copy `.env.postgres` and `.env.supabase.postgres` from there into `app/`.
+Nothing else is needed. `app/.env.postgres` (older versions) may be deleted once `.env.supabase.postgres` is filled in;
+`app/.env.mail` is written by the system itself. The addresses of the two Power Automate flows (e-mail, OneDrive storage)
+are entered on *User Management* and kept encrypted in the database.
+
+**If you already run the system on a PC**, copy the two files from the `app` folder there.
 
 **Otherwise** create them from the templates:
 
 ```
 copy app\.env.supabase.postgres.example app\.env.supabase.postgres
-copy app\.env.postgres.example          app\.env.postgres
+copy app\.env.ai.example                app\.env.ai
 ```
 
 and fill in the values:
@@ -130,7 +135,7 @@ The container set-up is still there (`Dockerfile`, `app/vercel.json`): any Docke
    | `BOILERMECH_DATABASE_URL` | Supabase → Connect → **Session pooler** URL (same as in `.env.supabase.postgres`) |
    | `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → secret key (`sb_secret_…`) |
    | `BM_PUBLIC_URL` | the Vercel address, e.g. `https://boilermech.vercel.app` (links in e-mails) |
-   | `BM_STORAGE_*` | *optional* — only if you keep files in Cloudflare R2 instead of Supabase Storage |
+   | `BM_STORAGE_*` | Cloudflare R2, for quotations, photos and the program's files (without them: Supabase Storage) |
 
    The e-mail (Power Automate) settings are read from the database, so nothing else is needed for e-mail.
 3. **Deploy.** The first start downloads the company data files and the Excel library from the storage bucket.
@@ -191,9 +196,24 @@ write the answer.
    **Response 200**.
 2. In BoilerMech: *Admin → E-mail notifications*, paste the flow URL, save, and send a test e-mail.
 
-Every e-mail is sent by the flow's mailbox (autopro) to the people concerned, and the same mailbox is added to
-the recipients, so its inbox keeps a record of everything BoilerMech sent. New registrations are announced to that
+Every e-mail is sent by the flow's mailbox (autopro) to the people it is for; what was sent stays in its Sent Items. New registrations are announced to that
 mailbox (not to each administrator's own mailbox); administrators approve them in *User Management*.
+
+## Invoices and Excel in OneDrive (Power Automate)
+
+Invoice PDFs are kept in the company's OneDrive: autopro → *Operations Excellence / Logistic Pdf*. Each Excel workbook of
+the Land to Land library is copied there too (the system keeps reading its own copy). Quotations, evidence, signed work
+orders, photos and the program's own files stay in the storage bucket.
+
+BoilerMech uses its own small flow for this; the steps, with texts to copy, are on *User Management → OneDrive storage*.
+Paste the flow's HTTP URL there and press **Save and test**. Then:
+
+1. **Copy them to OneDrive** copies the invoices and workbooks saved before. Nothing is removed.
+2. **Remove the old copies** removes each old invoice copy only after the file in OneDrive was read back and is the same.
+
+A file that OneDrive cannot take at that moment is kept in the bucket and copied by the daily call. Invoices in the folder
+may be renamed or moved within the same OneDrive, but not deleted or changed: BoilerMech checks each one against its
+fingerprint. When the database password is changed, enter both flow addresses again (they are encrypted with it).
 
 ## Tests
 
@@ -223,8 +243,8 @@ they are reported as *skipped*.
 
 | Problem | What to do |
 |---|---|
-| `Missing .env.supabase.postgres` / `.env.postgres` | Copy the two files into `app/` (see *Setup*). |
-| `.env.postgres and .env.supabase.postgres target different databases` | Make both URLs point to the same Supabase project. |
+| `Missing .env.supabase.postgres` | Copy the file into `app/` (see *Setup*). |
+| `.env.postgres and .env.supabase.postgres target different databases` | Delete `app/.env.postgres` (not needed any more). |
 | `PostgreSQL schema incomplete` | The database URL points to an empty database. Use BoilerMech's Supabase project. |
 | OCR not ready | Install Tesseract OCR (English) or set `TESSERACT_CMD`; text PDFs still work without it. |
 | Browser does not open | Open <http://127.0.0.1:18765> yourself; check the black window for errors. |

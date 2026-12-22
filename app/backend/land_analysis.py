@@ -437,7 +437,7 @@ def preserve_workbook(root,blob,filename):
     path=folder/(sha+'.xlsx')
     if not path.exists():path.write_bytes(blob)
     try:
-        import cloud_store;cloud_store.push_later(path,root)
+        import cloud_store;cloud_store.push_later(path,root,Path(str(filename)).name)
     except Exception:pass
     manifest=folder/'manifest.json'
     try:items=json.loads(manifest.read_text(encoding='utf-8'))

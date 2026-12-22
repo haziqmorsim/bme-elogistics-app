@@ -1,4 +1,4 @@
-"""Safe launcher: only starts PostgreSQL mode when .env.postgres is configured."""
+"""Safe launcher: only starts PostgreSQL mode when the database address is configured (.env.supabase.postgres)."""
 import argparse,os,subprocess,sys
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -92,6 +92,7 @@ def settle_env_files(app=None,home=None):
             p=app/n;saved=home/('app'+n);pt=_text(p)
             if env_filled(pt):
                 if _text(saved)!=pt:_put(saved,pt)
+            elif n=='.env.postgres' and env_filled(_text(app/'.env.supabase.postgres')):continue   # 1C97: one database file is enough
             elif env_filled(_text(saved)):
                 _put(p,_text(saved));done.append(f'{n} ← remembered copy')
     except OSError as e:
@@ -108,6 +109,7 @@ def _check_supabase(dsn):
 
 def load_config():
     path=root/'.env.postgres'
+    if not path.exists() and (root/'.env.supabase.postgres').exists():path=root/'.env.supabase.postgres'   # 1C97: .env.postgres is no longer needed
     if not path.exists() and os.environ.get('BOILERMECH_DATABASE_URL','').startswith(('postgresql://','postgres://')):
         # 1C23 hosting (Vercel, Docker): no .env files — the settings come from the host's environment variables
         dsn=os.environ['BOILERMECH_DATABASE_URL'].strip()
@@ -115,16 +117,16 @@ def load_config():
         resolved=_check_supabase(dsn)
         print(f'ACTIVE DATABASE: {resolved.hostname}:{resolved.port or 5432}/{resolved.path.lstrip("/")} (SUPABASE-ONLY, from environment variables)')
         return dsn
-    if not path.exists():raise SystemExit('Copy .env.postgres.example to .env.postgres and set a strong password (or set BOILERMECH_DATABASE_URL in the environment)')
+    if not path.exists():raise SystemExit('Missing .env.supabase.postgres: copy .env.supabase.postgres.example to that name and fill in the database address (or set BOILERMECH_DATABASE_URL in the environment)')
     data={}
     for raw in path.read_text(encoding='utf-8-sig').splitlines():
         line=raw.strip()
         if not line or line.startswith('#'):continue
-        if '=' not in line:raise SystemExit('Invalid .env.postgres line')
+        if '=' not in line:raise SystemExit('Invalid line in '+path.name)
         k,v=line.split('=',1);data[k.strip()]=v.strip()
     dsn=data.get('BOILERMECH_DATABASE_URL','')
     if not dsn.startswith(('postgresql://','postgres://')) or 'CHANGE_' in dsn or 'CHANGE_' in data.get('POSTGRES_PASSWORD',''):
-        raise SystemExit('Configure both PostgreSQL credentials first')
+        raise SystemExit('Fill in BOILERMECH_DATABASE_URL in '+path.name+' first')
     resolved=urlsplit(dsn)
     expected_path=root/'.env.supabase.postgres'
     if not expected_path.exists():

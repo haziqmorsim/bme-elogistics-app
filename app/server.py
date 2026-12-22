@@ -1385,6 +1385,22 @@ class Handler(SimpleHTTPRequestHandler):
             try:return self.respond(200,email_delivery.save_settings(self._json_body(4096)))
             except email_delivery.MailError as e:return self.respond(422,{'error':str(e)})
             except (ValueError,TypeError,json.JSONDecodeError):return self.respond(400,{'error':'Invalid settings'})
+        # 1C97: the company's PDFs in OneDrive (backend/onedrive_store.py) — administrators only
+        if url.startswith('/api/auth/storage-'):
+            import onedrive_store
+            if user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can change where the PDFs are kept'})
+            try:
+                if url=='/api/auth/storage-settings' and method=='GET':return self.respond(200,onedrive_store.status(ROOT))
+                if url=='/api/auth/storage-settings' and method=='POST':
+                    name=onedrive_store.connect(self._json_body(4096).get('flowUrl'))
+                    return self.respond(200,dict(onedrive_store.status(ROOT),test=name))
+                if url=='/api/auth/storage-move' and method=='POST':
+                    self._json_body(256);onedrive_store.start_moving()
+                    return self.respond(200,onedrive_store.move_batch(ROOT))
+                if url=='/api/auth/storage-clean' and method=='POST':
+                    self._json_body(256);return self.respond(200,onedrive_store.clean_batch(ROOT))
+            except onedrive_store.OneDriveError as e:return self.respond(422,{'error':str(e)})
+            except (ValueError,TypeError,json.JSONDecodeError):return self.respond(400,{'error':'Invalid settings'})
         if url=='/api/auth/mail-test' and method=='POST':
             try:
                 to=str(self._json_body(1024).get('to') or user.get('email') or '').strip()
@@ -2412,6 +2428,10 @@ class Handler(SimpleHTTPRequestHandler):
                         r=cloud_store.weekly_backup(ROOT)
                         copied=r and {'date':r['date'],'tables':r['tables']}
                     except Exception as exc:copied={'error':type(exc).__name__}
+                    try:   # 1C97: PDFs that OneDrive could not take when they were saved
+                        import onedrive_store
+                        onedrive_store.daily(ROOT)
+                    except Exception as exc:print('[OneDrive] daily copy:',type(exc).__name__,flush=True)
                 return self.respond(200,{'ok':True,'at':stamp,'backup':copied})
             except Exception as exc:
                 return self.respond(503,{'ok':False,'error':type(exc).__name__})
