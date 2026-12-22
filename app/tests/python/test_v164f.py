@@ -82,7 +82,7 @@ if have_rl and have_fitz:
         sdi.extract(buf.getvalue(), 'blank.pdf', store=False, with_pages=True)
         check('blank pdf rejected', False)
     except ValueError as e:
-        check('blank pdf rejected with a clear message', 'Paste the quote text' in str(e), e)
+        check('blank pdf rejected with a clear message', 'paste the quote text' in str(e).lower(), e)
     finally:
         qp._ocr_words = orig
 else:

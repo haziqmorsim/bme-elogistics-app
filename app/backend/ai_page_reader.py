@@ -94,6 +94,17 @@ def take_page():
         return False
 
 
+def give_back():
+    """1C99: Claude did not read the page (used up, refused, busy, no line) — it does not count against the month."""
+    try:
+        import db_backend as db
+        with db.connect(timeout=10) as c:
+            c.execute('UPDATE bm_ai_ocr_usage SET pages=pages-1 WHERE month=? AND pages>0', (_month(),))
+            c.commit()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def used_this_month():
     try:
         import db_backend as db
@@ -150,6 +161,12 @@ def _pause(retry_after=None):
 
 
 def _paused():
+    try:                                               # 1C99: used up / key refused — known from any other question
+        import ai_agent
+        if ai_agent.paused():
+            return True
+    except Exception:  # noqa: BLE001
+        pass
     try:
         with open(_pause_file()) as f:
             return time.time() < float(f.read().strip() or 0)
@@ -231,12 +248,16 @@ def transcribe(png, tier=1):
     kept = _cached(png, tier)
     if kept is not None and not about_the_page(kept):     # 1C90: a sentence kept by an older version is not a reading
         return kept
+    if _paused():
+        return _why('Claude is not available right now — the system reads the page')
     # the month's allowance counts pages: the quick model's reading of a page (Sonnet's second look is not counted)
     if tier == 1 and not take_page():
         return _why("this month's %d Claude pages are used — Tesseract reads the rest" % _limit())
     text = _ask(png, tier)
     if text is not None:
         _keep(png, tier, text)
+    elif tier == 1 and re.match(r'HTTP|network|the AI service', str(LAST.why or '')):
+        give_back()
     return text
 
 
@@ -278,6 +299,11 @@ def _ask(png, tier):
                 msg = ((r.json() or {}).get('error') or {}).get('message') or ''
             except ValueError:
                 msg = ''
+            if r.status_code in (401, 402) or (r.status_code in (400, 403) and ai_agent._USED_UP.search(msg) and 'model' not in msg.lower()):
+                exc = ai_agent.AIUnavailable('The Claude credit is used up (%s): %s' % (r.status_code, msg[:200]) if r.status_code != 401
+                                             else 'The AI key was refused (401). Check ANTHROPIC_API_KEY.', r.status_code)
+                ai_agent._pause(ai_agent._PAUSE_LONG, exc)     # 1C99: the other pages, and Ask AI, do not ask again for a while
+                _pause(ai_agent._PAUSE_LONG)
             return _why(('HTTP %d %s' % (r.status_code, msg)).strip()[:160])
         try:
             res = r.json()

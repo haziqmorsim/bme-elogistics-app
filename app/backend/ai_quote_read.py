@@ -383,6 +383,9 @@ def record_from(r):
            'excludes': Q._names(r.get('excludes'), 20, 80), 'lines': lines}
     if not out['excludes']:
         out.pop('excludes')
+    # 1C99: "Potr" / "Prot" on a supplier's quotation is a slip for "Port" — kept, the route matched nothing already saved
+    for k in ('origin', 'destination', 'pol', 'pod'):
+        out[k] = re.sub(r'\b(P)(?:otr|rot)\b(?=\s+[A-Za-z])', r'\1ort', re.sub(r'\bP(?:OTR|ROT)\b(?=\s+[A-Z])', 'PORT', out[k]))
     # 1C93: from the Peninsula to Sabah / Sarawak / Labuan (or back) is a domestic shipment, whatever the forwarder's form
     # calls it ("Export forwarding charges")
     try:

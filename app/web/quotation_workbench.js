@@ -112,7 +112,7 @@ async function api(path='',options={}){let r;try{
   const headers=new Headers(options.headers||{});headers.set('X-BM-CSRF',csrf);
   options={...options,headers,credentials:'same-origin'};
  }
- r=await fetch('/api/quotation-board'+path,{cache:'no-store',...options});}catch(e){if(e&&e.status)throw e;const x=new Error('Cannot connect to Python server. Start server.py to save job records.');x.offline=true;throw x}let j;try{j=await r.json()}catch(e){throw new Error('Invalid server response')}if(!r.ok){const x=new Error(j.error||'Server error '+r.status);x.status=r.status;throw x}if(options.method&&!/^(GET|HEAD)$/i.test(options.method)){try{QT.prefetched=null;LIB_INFO_AT=0;}catch(_){}}return j;}
+ r=await fetch('/api/quotation-board'+path,{cache:'no-store',...options});}catch(e){if(e&&e.status)throw e;const x=new Error('No connection to the server. Check your internet connection.');x.offline=true;throw x}let j;try{j=await r.json()}catch(e){throw new Error('Invalid server response')}if(!r.ok){const x=new Error(j.error||'Server error '+r.status);x.status=r.status;throw x}if(options.method&&!/^(GET|HEAD)$/i.test(options.method)){try{QT.prefetched=null;LIB_INFO_AT=0;}catch(_){}}return j;}
 
 let linkedInvoiceRequest=null;
 function renderLinkedInvoices(markup){
@@ -454,7 +454,7 @@ $('#libraryEmpty').hidden=all.length>0;$('#libraryEmpty').textContent=items.leng
 // V93A: show immediate feedback while the new record is committed to PostgreSQL.
 let creatingQuotation=false;
 async function create(){
- if(!online)return toast('Start Python server first');
+ if(!online)return toast('No connection to the server yet — try again in a moment');
  if(creatingQuotation)return;
  creatingQuotation=true;
  const btn=$('#createQuotation'),originalText=btn.textContent;
@@ -539,6 +539,7 @@ function svBackupFile(d,tag){try{const blob=new Blob([JSON.stringify(d,null,1)],
 async function svFailed(e,at){
  const id=doc&&doc.id;if(!id)return false;
  if(e.status===409&&/another session/i.test(e.message||''))return await svConflict(at);
+ if(e.status===409&&/was deleted by/i.test(e.message||''))return await svDeleted(e.message);   // 1C99
  if(e.status===409&&/locked|Finalized/i.test(e.message||'')){
   try{const r=await api('/'+encodeURIComponent(id));if(doc&&doc.id===id){svBackupFile(doc,'my-unsaved-copy');svDraftDrop(id);openEditor(r.quotation);toast('This job was approved and locked meanwhile — it is shown as approved. Your unsaved changes were downloaded as a file.')}}catch(_){}
   return false}
@@ -568,6 +569,17 @@ function svAsk(who,when){return new Promise(res=>{const d=document.createElement
   <div class="qx-sv-acts"><button value="mine" class="primary">Keep my version</button><button value="theirs">Show their version</button></div>
   <small>The version you do not keep is downloaded as a file, so nothing is lost.</small></form>`;
  document.body.append(d);d.addEventListener('close',()=>{const v=d.returnValue==='mine'?'mine':'theirs';d.remove();res(v)});try{d.showModal()}catch(_){d.setAttribute('open','')}})}
+// 1C99: the job was deleted while it was open here — ask, never bring it back silently
+async function svDeleted(why){
+ if(SV.asking)return false;SV.asking=true;const id=doc.id;
+ const keep=await new Promise(res=>{const d=document.createElement('dialog');d.className='qx-sv-ask';
+  d.innerHTML=`<form method="dialog"><h3>This job was deleted</h3><p>${esc(why)} Your copy is still open here.</p><div class="qx-sv-acts"><button value="keep">Keep my copy as a new job</button><button value="close" class="primary">Close it</button></div>
+  <small>Closing downloads your copy as a file, so nothing is lost.</small></form>`;
+  document.body.append(d);d.addEventListener('close',()=>{const v=d.returnValue==='keep';d.remove();res(v)});try{d.showModal()}catch(_){d.setAttribute('open','')}});
+ SV.asking=false;if(!doc||doc.id!==id)return false;
+ if(!keep){svBackupFile(doc,'my-copy');svDraftDrop(id);dirty=false;showLibrary();toast('Closed — your copy was downloaded as a file.');return false}
+ svDraftDrop(id);const copy=structuredClone(doc);copy.id=uuid();for(const k of SV_SERVER)delete copy[k];copy.status='Preparing';copy.managementDecision={status:'Preparing'};copy.decisionHistory=[];
+ openEditor(copy);changed();busy=false;setTimeout(()=>save(),0);toast('Kept as a new job, with a new number.');return true}
 /* when the quotation is opened: changes kept on this computer that never reached the database */
 function svOffer(d){const id=d&&d.id;if(!id)return;const k=svDraftOf(id);const host=$('#qxDraftBanner');
  // 1C67: an approved (locked) quotation cannot take old unsaved edits any more — they are dropped, not offered
@@ -587,6 +599,12 @@ window.addEventListener('online',()=>{if(doc&&dirty){clearTimeout(SV.retry);save
 // (meta.lineRounding==='excel'); every other quotation keeps rounding each line.
 const excelSum=()=>doc?.meta?.lineRounding==='excel';
 function price(b,exact){if(!b||b.notApplicable)return null;const parsed=rateAmount(b.rate),qty=amount(b.qty),fx=amount(b.fx||'1');if(!parsed||qty===null||fx===null||parsed.value<0||qty<=0||fx<=0||!String(b.uom||'').trim())return null;if(parsed.currency!=='MYR'&&parsed.currency!=='RM'&&!(fx>1))return null;return exact?parsed.value*qty*fx:round(parsed.value*qty*fx)}
+// 1C99: a rate that does not count yet says what it is waiting for — it was only a dash, and the supplier stayed "Not quoted"
+function waitsFor(b){if(!b||b.notApplicable||!String(b.rate??'').trim())return '';const r=rateAmount(b.rate);
+ if(!r||r.value<0)return /[a-z]{3}/i.test(String(b.rate))?'':'check the rate';                      // "TBA", "at cost", "included" are answers, not mistakes
+ const q=amount(b.qty);if(q===null||q<=0)return 'needs QTY';if(!String(b.uom||'').trim())return 'needs UOM';
+ return r.currency!=='MYR'&&r.currency!=='RM'&&!(amount(b.fx||'1')>1)?'needs Ex Rate':''}
+function pendingCell(b){const w=waitsFor(b);return w?`<span class="pending waits" title="This rate is not in the total yet: it ${esc(w.replace(/^needs/,'still needs its').replace(/^check the rate/,'is not a number'))}">${esc(w)}</span>`:'<span class="pending">—</span>'}
 function flatRows(){return doc.sections.flatMap(sec=>sec.rows.map(r=>({sec,r})))}
 // V70A: tax applies to an explicit quotation or section base; do not
 // silently assume every supplier line is subject to SST.
@@ -980,7 +998,7 @@ function renderSections(){
  for(const sec of doc.sections){
  body+=`<tr class="sheet-section-row" data-section-id="${esc(sec.id)}"><td colspan="${full}"><div class="sheet-section-title"><strong class="section-rename-target" data-section-name="${esc(sec.id)}" title="Double-click to rename this section" tabindex="0" role="button" aria-label="Rename section ${esc(sec.name)}; double-click or press Enter">${esc(sec.name)}</strong><span class="section-inline-tools"><button type="button" class="primary" data-add-fee="${esc(sec.id)}">+ Add Fee</button><button type="button" class="section-delete-icon" data-delete-section="${esc(sec.id)}" title="Delete this section" aria-label="Delete section ${esc(sec.name)}">×</button></span></div></td></tr>`;
  for(const r of sec.rows){seq++;
- body+=`<tr data-fee-row="${r.id}" data-section-id="${esc(sec.id)}" ${reorderMode&&!isFinalLocked()?'draggable="true" tabindex="0" aria-label="Drag fee to reorder; Alt and Arrow keys to move within section"':''} title="${reorderMode?'Drag fee to reorder within or between sections':'Double-click the row number to open fee details'}"><td class="sticky-num row-num">${seq}</td><td class="sticky-fee fee-cell"><div class="fee-cell-inside"><div class="fee-editor" data-fee-text="${esc(r.name||'')}"><textarea class="fee-input" data-name="${r.id}" rows="1" title="${esc(r.name||'')}" placeholder="Fee description" aria-label="Fee description">${esc(r.name||'')}</textarea></div><button class="details" data-detail="${r.id}" title="Fee details" aria-label="Fee details">⋯</button><button class="remove-fee" data-remove-fee="${r.id}" title="Delete fee" aria-label="Delete fee">×</button></div></td>${doc.suppliers.map(s=>{const b=r.bids[s.id]||{};return `<td class="rate"><div class="bid-rate-wrap"><input type="text" inputmode="decimal" maxlength="48" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="rate" value="${esc(b.rate??'')}" ${b.prevRate?`data-prev="${esc(b.prevRate)}" class="qt-has-prev" placeholder="was ${esc(b.prevRate)}" title="Rate in the job it was copied from: ${esc(b.prevRate)} · type = to keep it"`:'placeholder="—" title="USD requires an explicit FX rate; no automatic currency conversion"'} aria-label="Rate ${esc(s.name)}" ></div></td><td class="qty"><input type="text" inputmode="decimal" maxlength="24" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="qty" value="${esc(b.qty??'')}" placeholder="${esc(b.qtyPlaceholder||'—')}" ${b.qtyPlaceholder&&!(b.qty??'')?'data-source-hint title="Quantity from Excel"':''} aria-label="Quantity ${esc(s.name)}"></td><td class="uom"><input list="allUoms" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="uom" value="${esc(b.uom??'')}" placeholder="${esc(b.uomPlaceholder||'UOM')}" ${b.uomPlaceholder&&!(b.uom??'')?'data-source-hint title="Billing unit from Excel"':''} aria-label="UOM ${esc(s.name)}"></td>${withFx?`<td class="fx"><input type="text" inputmode="decimal" maxlength="24" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="fx" value="${esc(b.fx??'1')}"  aria-label="Exchange rate ${esc(s.name)}"></td>`:''}<td class="value amount" data-computed="${r.id}:${s.id}">${price(b)===null?'<span class="pending">—</span>':'<span class="currency-number">'+MONEY(price(b))+'</span>'}</td>`}).join('')}</tr>`;
+ body+=`<tr data-fee-row="${r.id}" data-section-id="${esc(sec.id)}" ${reorderMode&&!isFinalLocked()?'draggable="true" tabindex="0" aria-label="Drag fee to reorder; Alt and Arrow keys to move within section"':''} title="${reorderMode?'Drag fee to reorder within or between sections':'Double-click the row number to open fee details'}"><td class="sticky-num row-num">${seq}</td><td class="sticky-fee fee-cell"><div class="fee-cell-inside"><div class="fee-editor" data-fee-text="${esc(r.name||'')}"><textarea class="fee-input" data-name="${r.id}" rows="1" title="${esc(r.name||'')}" placeholder="Fee description" aria-label="Fee description">${esc(r.name||'')}</textarea></div><button class="details" data-detail="${r.id}" title="Fee details" aria-label="Fee details">⋯</button><button class="remove-fee" data-remove-fee="${r.id}" title="Delete fee" aria-label="Delete fee">×</button></div></td>${doc.suppliers.map(s=>{const b=r.bids[s.id]||{};return `<td class="rate"><div class="bid-rate-wrap"><input type="text" inputmode="decimal" maxlength="48" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="rate" value="${esc(b.rate??'')}" ${b.prevRate?`data-prev="${esc(b.prevRate)}" class="qt-has-prev" placeholder="was ${esc(b.prevRate)}" title="Rate in the job it was copied from: ${esc(b.prevRate)} · type = to keep it"`:'placeholder="—" title="USD requires an explicit FX rate; no automatic currency conversion"'} aria-label="Rate ${esc(s.name)}" ></div></td><td class="qty"><input type="text" inputmode="decimal" maxlength="24" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="qty" value="${esc(b.qty??'')}" placeholder="${esc(b.qtyPlaceholder||'—')}" ${b.qtyPlaceholder&&!(b.qty??'')?'data-source-hint title="Quantity from Excel"':''} aria-label="Quantity ${esc(s.name)}"></td><td class="uom"><input list="allUoms" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="uom" value="${esc(b.uom??'')}" placeholder="${esc(b.uomPlaceholder||'UOM')}" ${b.uomPlaceholder&&!(b.uom??'')?'data-source-hint title="Billing unit from Excel"':''} aria-label="UOM ${esc(s.name)}"></td>${withFx?`<td class="fx"><input type="text" inputmode="decimal" maxlength="24" autocomplete="off" data-bid="${r.id}" data-sid="${s.id}" data-key="fx" value="${esc(b.fx??'1')}"  aria-label="Exchange rate ${esc(s.name)}"></td>`:''}<td class="value amount" data-computed="${r.id}:${s.id}">${price(b)===null?pendingCell(b):'<span class="currency-number">'+MONEY(price(b))+'</span>'}</td>`}).join('')}</tr>`;
  }
  const subtotals=doc.suppliers.map(s=>{let sum=0,count=0;for(const r of sec.rows){const v=price(r.bids[s.id],excelSum());if(v!==null){sum+=v;count++}}sum=round(sum);return `<td colspan="${cols}" class="section-subtotal" data-section-sum="${sec.id}:${s.id}">${count?MONEY(sum):'—'}</td>`}).join('');
  body+=`<tr class="sheet-subtotal-row"><td colspan="2" class="sticky-fee"><strong>${esc(sec.name)} · Subtotal</strong></td>${subtotals}</tr>`;
@@ -1011,7 +1029,7 @@ function renderSections(){
  if(doc?.managementDecision?.status==='Finalized'||doc?.managementDecision?.status==='Approved')refreshManagementStatus();
  if(typeof qxPaintSuppliers==='function')qxPaintSuppliers();
 }
-function updateComputed(r,s){const el=$(`[data-computed="${r.id}:${s.id}"]`);if(el){const p=price(r.bids[s.id]);el.innerHTML=p===null?'<span class="pending">—</span>':'<span class="currency-number">'+MONEY(p)+'</span>'}updateSectionSubtotal(r.id);renderTotals()}
+function updateComputed(r,s){const el=$(`[data-computed="${r.id}:${s.id}"]`);if(el){const p=price(r.bids[s.id]);el.innerHTML=p===null?pendingCell(r.bids[s.id]):'<span class="currency-number">'+MONEY(p)+'</span>'}updateSectionSubtotal(r.id);renderTotals()}
 function updateGrandTotals(){
  if(!doc)return;
  const lowest=Math.min(...doc.suppliers.map(s=>{const v=tot(s);return v.priced?v.gross:Infinity}));
@@ -1170,6 +1188,8 @@ async function workflowAction(action){
  if(nm&&action==='to_manager'&&!String(doc.meta.preparedBy||'').trim()){doc.meta.preparedBy=nm;syncProjectInputs(doc.meta);dirty=true}
  if(nm&&action==='finalize'&&!String(doc.meta.managerName||'').trim()){doc.meta.managerName=nm;syncProjectInputs(doc.meta);dirty=true}
  if(action==='finalize'&&!String(doc.meta.preparedBy||'').trim()){const by=String(doc.createdBy||'').trim();const pb=by&&!/^Legacy/.test(by)?by:nm;if(pb){doc.meta.preparedBy=pb;syncProjectInputs(doc.meta);dirty=true}}
+ // 1C99: sent without one complete price the manager can only send it back — say so before it goes
+ if(action==='to_manager'&&!doc.suppliers.some(s=>String(s.name||'').trim()&&tot(s).priced>0)&&!confirm('No named supplier has a complete price yet (rate, QTY and UOM), so the manager cannot approve this job. Send it anyway?'))return;
  if(dirty&&action!=='coo_review'&&!(await save()))return;
  let credential='',supplier_id='',reason='';
  if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(!reason && !['coo','admin'].includes(myRole()))reason=String(prompt('Reason for returning the job for revision:')||'').trim();if(reason.length<10)return toast('Please give a reason (at least 10 characters) before sending back.');}
@@ -1868,6 +1888,16 @@ function feePaletteChoices(){
  return [...personalPresets.fees,...Object.values(SECTION_LIBRARY).flat(),...Object.values(SOURCE_FEE_SUGGESTIONS).flat(),...Object.values(SUGGEST).flat(),...Object.values(EXTRA_FEE_SUGGESTIONS).flat(),...own];
 }
 function sectionPaletteChoices(){return [...personalPresets.sections,...(doc?doc.sections.map(s=>s.name):[]),...CATS];}
+// 1C99: does Enter take this suggestion for what was typed? Yes for a short search ("thc", "docu", "ocean fre") and for the
+// same name with "fee / charges" added. No when its letters only happen to be in that order ("Seal fee" became "Special
+// service fee"), and no when whole words were typed and the suggestion is a different, longer fee ("Lashing" became
+// "Lashing inspection") — then the typed name is added; the suggestion stays in the list, one ↓ away.
+function paletteTakes(typed,label){
+ const words=s=>String(s||'').toLowerCase().split(/[^a-z0-9']+/).filter(Boolean),t=words(typed),l=words(label);if(!t.length)return true;
+ const squash=s=>words(s).join('');
+ if(!t.every(w=>l.some(x=>x.startsWith(w)))&&!squash(label).includes(squash(typed)))return false;
+ if(t.every(w=>l.includes(w))&&t.join('').length>=5){const plain=/^(fees?|charges?|charge|cost|costs|the|of|and|for|per|set|bl|rm|\d+)$/;return l.filter(x=>!t.includes(x)).every(x=>plain.test(x))}
+ return true}
 function installCommandPalette(input,source,commit){
  if(!input||input.dataset.palette)return;input.dataset.palette='1';input.removeAttribute('list');
  input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
@@ -1886,7 +1916,8 @@ function installCommandPalette(input,source,commit){
   // (three words or a dozen letters) that no suggestion contains is a new fee: Enter adds what was typed, never a
   // look-alike from the list ("Transport run 1" used to become a long freight clause that merely contained "transport").
   if(auto){auto=false;const top=items[0],ci=items.findIndex(x=>x.custom),ph=typed.toLowerCase(),name=ph.length>=12||ph.split(/\s+/).length>=3;
-   active=!typed?-1:(top&&!top.custom&&(top.label.toLowerCase().includes(ph)||!name||ci<0))?0:ci;}
+   active=!typed?-1:(top&&!top.custom&&(top.label.toLowerCase().includes(ph)||!name||ci<0))?0:ci;
+   if(active===0&&ci>=0&&!paletteTakes(typed,top.label))active=ci;}
   if(active>=items.length)active=items.length-1;
   box.innerHTML=items.map((x,i)=>`<li role="option" id="${box.id}-${i}" aria-selected="${i===active}" data-i="${i}" class="${x.custom?'custom':''}">${x.custom?'<span class="bm-palette-new">New</span>':''}${esc(x.label)}${i===active?'<kbd>Enter</kbd>':''}</li>`).join('');
   box.hidden=!items.length||document.activeElement!==input;input.setAttribute('aria-expanded',String(!box.hidden));

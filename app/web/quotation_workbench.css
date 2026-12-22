@@ -2111,3 +2111,6 @@ html body #quoteEditor .qx-lqlink:hover{text-decoration-thickness:2px}
 html[data-theme="light"] body #quoteEditor .qx-lqlink{color:#3166d7}
 /* 1C89 · lorry rates going beside the comparison: the fee row they would go to does not apply */
 #qaDialog.qa-to-leg .qa-target select{opacity:.4;pointer-events:none}
+/* 1C99: what a typed rate is still waiting for */
+#quoteEditor .continuous-sheet .quote-grid .pending.waits{color:#8a5a12!important;font-weight:600;font-size:.86em;white-space:nowrap}
+html[data-theme="dark"] #quoteEditor .continuous-sheet .quote-grid .pending.waits{color:#f0c27a!important}

@@ -55,7 +55,7 @@ def _actual(records):
 def period(question, today=None):
     """(start, end, label_en, label_zh, the question without the period words) or None."""
     q = question or ''
-    today = today or datetime.date.today()
+    today = today or (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=8)).date()   # Malaysia's day, also on a server in UTC
     first = today.replace(day=1)
 
     def month(y, m):
@@ -382,3 +382,40 @@ def zh_lead(question, local):
     local = dict(local)
     local['answer'] = lead + ' ' + str(local.get('answer') or '')
     return local
+
+
+# ── 1C99: a question in Chinese or Malay, put into the English words the built-in answers know (answers are in English) ──
+_WORDS = (
+    ('是什么意思', ' meaning'), ('什么意思', ' meaning'), ('什么是', 'what is '), ('是什么', ' meaning'), ('有什么区别', ' difference '), ('有什么不同', ' difference '), ('的区别', ' difference '), ('区别', ' difference '),
+    ('这个月', ' this month '), ('本月', ' this month '), ('上个月', ' last month '), ('今年', ' this year '), ('去年', ' last year '), ('这个星期', ' this week '), ('这星期', ' this week '), ('这周', ' this week '), ('本周', ' this week '),
+    ('上个星期', ' last week '), ('上星期', ' last week '), ('上周', ' last week '), ('下周', ' next week '), ('今天', ' today '), ('昨天', ' yesterday '), ('明天', ' tomorrow '),
+    ('怎么样', ' status '), ('怎样', 'how to '), ('怎么', 'how to '), ('如何', 'how to '), ('为什么', ' why '), ('哪里', ' where '), ('哪些', ' which '), ('哪个', ' which '), ('哪一家', ' which supplier '), ('哪家', ' which supplier '),
+    ('有多少', ' how many '), ('几个', ' how many '), ('几张', ' how many '), ('多少钱', ' total cost '), ('多少费用', ' total cost '), ('多少', ' how much '), ('谁', ' who '),
+    ('还没批准', ' not approved '), ('还没有批准', ' not approved '), ('没批准', ' not approved '), ('未批准', ' not approved '), ('等批准', ' waiting for approval '), ('待批准', ' waiting for approval '), ('等待批准', ' waiting for approval '),
+    ('还没审核', ' not approved '), ('待审核', ' waiting for approval '), ('还没签', ' not signed '), ('没签', ' not signed '), ('未签', ' not signed '), ('退回', ' returned '), ('批准', ' approved '), ('审批', ' approval '), ('审核', ' review '),
+    ('装箱单', ' packing list '), ('包装单', ' packing list '), ('工作单', ' work order '), ('工单', ' work order '), ('报价单', ' quotation '), ('报价', ' quotation '), ('发票', ' invoice '), ('送货单', ' delivery order '), ('送货', ' delivery '),
+    ('交货', ' delivery '), ('供应商', ' supplier '), ('最便宜', ' cheapest '), ('便宜', ' cheapest '), ('最贵', ' highest cost '), ('最新', ' latest '), ('最近', ' latest '), ('最后', ' last '), ('最重', ' heaviest '), ('重量', ' weight '), ('体积', ' cbm '),
+    ('新增', ' create '), ('新建', ' create '), ('创建', ' create '), ('建立', ' create '), ('添加', ' add '), ('加一个', ' add '), ('上传', ' upload '), ('导入', ' import '), ('扫描', ' scan '), ('导出', ' export '), ('打印', ' print '),
+    ('删除', ' delete '), ('修改', ' change '), ('更改', ' change '), ('复制', ' duplicate '), ('合并', ' combine '), ('发送', ' send '), ('发给', ' send to '), ('忘记', ' forgot '), ('密码', ' password '), ('用户', ' user '), ('账号', ' account '),
+    ('项目', ' project '), ('费用', ' fee '), ('花了', ' spent '), ('成本', ' cost '), ('价格', ' price '), ('价钱', ' price '), ('货柜', ' container '), ('集装箱', ' container '), ('尺寸', ' size '), ('大小', ' size '), ('罗里', ' lorry '), ('卡车', ' lorry '),
+    ('司机', ' driver '), ('照片', ' photos '), ('图片', ' photos '), ('经理', ' manager '), ('包裹', ' packages '), ('箱子', ' crates '), ('海运', ' ocean freight '), ('运输', ' transport '), ('列出', ' list '), ('显示', ' show '), ('找', ' find '), ('查', ' find '),
+    ('你好', 'hello '), ('您好', 'hello '), ('谢谢', 'thanks '), ('帮助', 'help '), ('全部', ' all '), ('所有', ' all '), ('没有', ' no '), ('缺', ' missing '), ('和', ' and '), ('跟', ' and '), ('从', ' from '), ('到', ' to '),
+)
+_MALAY = ((r'\bapa (?:itu|maksud)\b', 'what is'), (r'\bmaksud\b', 'meaning of'), (r'\bmacam ?mana(?: nak)?\b|\bbagaimana\b', 'how to'), (r'\bberapa kos\b|\bberapa harga\b', 'total cost of'), (r'\bberapa banyak\b', 'how many'),
+          (r'\bbulan lepas\b', 'last month'), (r'\bbulan ini\b', 'this month'), (r'\bminggu ini\b', 'this week'), (r'\bhari ini\b', 'today'), (r'\btunjuk(?:kan)?\b', 'show'), (r'\bsenarai\b', 'list'), (r'\bpembekal\b', 'supplier'),
+          (r'\binvois\b', 'invoice'), (r'\bsebut ?harga\b', 'quotation'), (r'\bpenghantaran\b', 'delivery'), (r'\bterkini\b', 'latest'), (r'\bpaling murah\b', 'cheapest'), (r'\bbelum (?:di)?lulus(?:kan)?\b', 'not approved'), (r'\btambah\b', 'add'), (r'\bbuat\b', 'create'),
+          (r'\blupa kata ?laluan\b', 'forgot password'), (r'\bkata ?laluan\b', 'password'), (r'\bkos\b', 'cost'), (r'\bharga\b', 'price'), (r'\blori\b', 'lorry'))
+
+
+def to_english(question):
+    """The question with its Chinese / Malay question words in English; names, numbers and everything else stay."""
+    q = str(question or '')
+    if zh(q):
+        for a, b in _WORDS:
+            q = q.replace(a, b)
+        q = q.translate({ord(a): b for a, b in zip('？。，！、：（）', '?.,!,:()')})
+        q = CJK.sub(' ', q)
+    for a, b in _MALAY:
+        q = re.sub(a, b, q, flags=re.I)
+    q = re.sub(r'\s+', ' ', q).strip()
+    return q or str(question or '')

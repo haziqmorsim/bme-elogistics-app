@@ -527,6 +527,17 @@ def extract_email(blob):
             'sent': str(msg.get('sent') or '')[:16], 'pages': [], 'drafts': []}
 
 
+def _no_text_tip():
+    """1C99: a scan or photo with nothing readable — what helps depends on whether pictures can be read here at all."""
+    try:
+        import ocr_engine
+        if ocr_engine.status().get('engine') == 'none':
+            return ' Pictures and scans need Tesseract OCR installed.'
+    except Exception:  # noqa: BLE001
+        pass
+    return ' Is it blurred, very small or sideways? Take the photo again, straight and in good light, or use the supplier\'s own PDF.'
+
+
 def extract(blob, name='', store=True, with_pages=False):
     if not blob:
         raise ValueError('Empty file')
@@ -540,7 +551,7 @@ def extract(blob, name='', store=True, with_pages=False):
         import quote_pages
         doc = quote_pages.pdf_pages(blob)
         if not any(p['lines'] for p in doc['pages']):
-            raise ValueError('No text could be read from this PDF (scanned pages need Tesseract OCR installed). Paste the quote text instead.')
+            raise ValueError('No text could be read from this PDF.' + _no_text_tip() + ' Or paste the quote text instead.')
         result = {'kind': 'pdf', **doc, 'drafts': []}
     elif blob.startswith(b'%PDF') or low.endswith('.pdf'):
         result = extract_pdf(blob, name)
@@ -564,7 +575,7 @@ def extract(blob, name='', store=True, with_pages=False):
     elif with_pages and (low.endswith('.xls') or _is_image(blob, low)):
         doc = _pages_for(blob, name)
         if not doc or not any(p['lines'] for p in doc['pages']):
-            raise ValueError('No text could be read from this file' + (' (pictures need Tesseract OCR installed)' if _is_image(blob, low) else ''))
+            raise ValueError('No text could be read from this file.' + _no_text_tip() if _is_image(blob, low) else 'No text could be read from this file')
         result = {**doc, 'drafts': []}
     elif low.endswith('.msg') or (blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and not low.endswith('.xls')):
         result = extract_email_drafts(blob)          # V1C: Supplier Quotes reads e-mails too

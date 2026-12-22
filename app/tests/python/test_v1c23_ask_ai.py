@@ -49,6 +49,6 @@ check('other questions go to the general engine', ap.answer('Show THC to Sibu', 
 z = ap.zh_lead('Sibu 的 THC 多少钱', {'recordCount': 4, 'actual': {'amount': 18045.0}, 'answer': 'Matched 4 fee lines.'})
 check('Chinese question: Chinese sentence first', z['answer'].startswith('共找到 4 笔费用，实际 NET 合计 RM 18,045.00。'))
 srv = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
-check('server: direct answers first, period filter before the general engine', 'assistant_plus.answer(resolved_question,pool)' in srv and 'assistant_plus.in_period(full,per)' in srv)
+check('server: direct answers first, period filter before the general engine', 'plus=assistant_plus.answer(question,pool)' in srv and 'assistant_plus.in_period(full,per)' in srv)
 print(f'V1C23 ASK AI TESTS: {P} passed, {F} failed')
 sys.exit(1 if F else 0)

@@ -57,8 +57,8 @@ check('suggestions follow the page', all(k in bud for k in ("quotation:['Which s
                                                             "verification:['Why is this invoice different from the quotation?'", "request:['Have we quoted a similar trip before?'")))
 check('it asks the same AI as before, with the page and the conversation, and shows its progress',
       "fetch('/api/assistant',{method:'POST'" in bud and "history:history.slice(-6),scope:'auto',page" in bud and "'X-Scan-Job':job" in bud and "const steps=" in bud)   # 1C56: no progress polling
-check('without an AI key the page itself answers what it can, else the built-in engine, else what the page is for',
-      'const own=pageAnswer(question,c)' in bud and "No matching record or supported query" in bud and 'HELP[c.view]' in bud)
+check('without the AI the page itself answers what is open on it, else the system answer (1C99), else what the page is for',
+      'pageAnswer(question,c)' in bud and 'const elsewhere' not in bud and 'elsewhere||names' in bud and 'HELP[c.view]' in bud and "engine:own?'From this page':'System answer'" in bud)
 check('the conversation is kept per person in this browser; New chat starts again; Esc closes',
       "'bm_buddy_chat_v1:'+" in bud and "if(a==='new')return newChat();" in bud and "if(e.key==='Escape'&&open)" in bud)
 check('the answers are escaped (no HTML from an answer runs)', 'let h=escapeHtml(t);' in bud and 'innerHTML=' not in re.sub(r'(log|root)\.innerHTML=', '', bud))

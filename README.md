@@ -69,7 +69,7 @@ The passwords and keys are **not in this repository** and must never be committe
 | File | Needed | What it holds |
 |---|---|---|
 | `app/.env.supabase.postgres` | yes | Supabase database URL, Supabase secret key, R2 storage keys |
-| `app/.env.ai` | for the AI | the Claude (or Gemini) key and the model names |
+| `app/.env.ai` | for the AI | the Claude key and the model names |
 
 Nothing else is needed. `app/.env.postgres` (older versions) may be deleted once `.env.supabase.postgres` is filled in;
 `app/.env.mail` is written by the system itself. The addresses of the two Power Automate flows (e-mail, OneDrive storage)
@@ -162,17 +162,12 @@ minutes; the first page after that takes some seconds while the server starts.
 - Quotation pictures are read several ways and the reading that adds up to the printed total is used. The import
   dialog shows which OCR engine was used.
 
-## Ask AI (Claude, or Gemini for free)
+## Ask AI
 
-Ask AI answers with **Claude** (Anthropic) when an API key is set; without a key it answers with the built-in
-engine as before.
-
-**Free option:** set `GEMINI_API_KEY` instead (a key from <https://aistudio.google.com/apikey>, Google account, no
-card). Ask AI then uses Google's free-tier Gemini models (`gemini-3.8-flash`, then `gemini-3.6-flash` /
-`gemini-3.5-flash-lite` when a daily limit is reached) with the same record tools, without web search. Free-tier
-limits are per day; when they are used up Ask AI falls back to the built-in engine until the next day. On the free
-tier Google may use the questions and the records sent to improve its products and people may read them — use the
-paid Claude key for confidential data. When both keys are set, Claude answers (`BM_AI_PROVIDER=gemini` forces Gemini).
+Ask AI answers with **Claude** (Anthropic) when an API key is set. Without a key — or when the credits are used up, the
+key is refused or Claude cannot be reached — **the system answers by itself** from the records: fees paid, price history,
+jobs, work orders, invoice checks, packing lists, deliveries, sums, units, containers, terms, e-mail drafts and how to do
+things in the program. Such answers are marked *System answer*. Claude is tried again by itself after a few minutes.
 
 1. Get a key in the Claude Console: <https://platform.claude.com> → **Settings → API keys** (buy credits and set a
    monthly spending limit under **Settings → Billing / Limits**).

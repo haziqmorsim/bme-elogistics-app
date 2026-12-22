@@ -1206,7 +1206,8 @@ def analyze(files, history=None, ref_label=None, standards=None):
         try:
             r = read_file(blob, name)
         except Exception as exc:
-            errors.append({'file': name, 'error': str(exc)[:420]})
+            import file_words
+            errors.append({'file': name, 'error': file_words.of(exc) or file_words.of_text(str(exc)) or str(exc)[:420]})
             continue
         for sh, suffix in _shipments(r['sheets']):
             _add_list(lists, name, sh, suffix)

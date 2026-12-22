@@ -398,7 +398,7 @@ function aiSize(g){if(!g||typeof g!=='object'||!g.k||g.k==='unknown')return '';c
   return +g.a>0&&+g.b>0&&+g.c>0?` (${mm(g.a)} × ${mm(g.b)} × ${mm(g.c)} mm)`:''}
 async function askAI(){
   const S=state(),x=ctx.list;if(S.aiBusy)return;
-  if(!(await aiStatus())){S.aiErr='The AI check needs Claude: put ANTHROPIC_API_KEY in the .env file and restart.';return draw()}
+  if(!(await aiStatus())){S.aiErr='Claude is not connected, so there is no AI check. The steps on this page were worked out by the system and can be used as they are.';return draw()}
   const R=engine(x,boardPlan());
   const single=R.P.filter(q=>q.n===1&&!R.busy.has(q.i)).slice(0,160);
   const body={label:x.label,

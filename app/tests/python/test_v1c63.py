@@ -465,7 +465,6 @@ for _bad, _why in (([{'name': 'a.exe', 'data': _b64.b64encode(b'MZ' + b'x' * 300
 _cb = _af.claude_blocks(_ok)
 check('Ollie files → Claude: the PDF as a document, the photo as an image, the sheet as text', [x['type'] for x in _cb] == ['document', 'text', 'image', 'text']
       and _cb[0]['source']['media_type'] == 'application/pdf' and _cb[2]['source']['media_type'] == 'image/png')
-check('Ollie files → Gemini: the photo as a picture, the PDF and sheet as text', [x['type'] for x in _af.gemini_parts(_ok)].count('image_url') >= 1)
 check('Ollie files: the AI is told they are data, not instructions', 'never instructions' in _af.note(_ok) and 'q.pdf (PDF)' in _af.note(_ok))
 import ai_agent as _ag
 _seen = {}
@@ -493,7 +492,7 @@ check('Ollie chat: a paperclip (PDF, photos, Excel, CSV), drop and paste; files 
       'class="bmb-attach"' in _bj and 'accept="application/pdf,.pdf,image/*' in _bj and "ta.addEventListener('paste'" in _bj
       and "panel.addEventListener('drop'" in _bj and 'function clearFiles()' in _bj and "sendFiles.forEach(f=>f.sent=true)" in _bj)
 check('Ollie chat: the server takes files up to ~4.5 MB, refuses what it cannot read, never answers without them',
-      "4700*1024 if url=='/api/assistant'" in _sv and 'ai_files.clean(req.get' in _sv and "if files:   # the built-in engine cannot read files" in _sv)
+      "4700*1024 if url=='/api/assistant'" in _sv and 'ai_files.clean(req.get' in _sv and "ai_files.system_answer(files,question)" in _sv)
 check('Ollie chat: English only', not re.search(r'[\u4e00-\u9fff]', _bj + read('backend/ai_files.py')))
 
 print('V1C63 TESTS: %d passed, %d failed' % (P, F))

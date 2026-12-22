@@ -50,7 +50,7 @@ ENV_FILES=('.env.postgres','.env.supabase.postgres','.env.ai')
 # A filled-in example file stands in for its real file (people often type their settings straight into the example).
 EXAMPLE_FOR={'.env.ai.example':('.env.ai',),'.env.postgres.example':('.env.postgres','.env.supabase.postgres'),
              '.env.supabase.postgres.example':('.env.supabase.postgres',)}
-_MAIN_KEYS=('BOILERMECH_DATABASE_URL','ANTHROPIC_API_KEY','GEMINI_API_KEY')
+_MAIN_KEYS=('BOILERMECH_DATABASE_URL','ANTHROPIC_API_KEY')
 
 def _text(p):
     try:return Path(p).read_text(encoding='utf-8-sig')

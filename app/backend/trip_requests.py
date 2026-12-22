@@ -905,7 +905,9 @@ def check_content(supplier, lines, quotation_id=''):
     import invoice_verification as iv
     import cost_history
     priced = []
-    for x in (lines or [])[:200]:
+    for x in (lines if isinstance(lines, list) else [])[:200]:
+        if not isinstance(x, dict):
+            continue
         try:
             rate = float(str((x or {}).get('rate')).replace(',', ''))
         except (TypeError, ValueError):

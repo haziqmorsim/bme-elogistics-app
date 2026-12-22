@@ -572,15 +572,21 @@ def get_packing_list(ctx, a):
     p = next((x for x in lists if str(x.get('id')) == want), None) or next((x for x in lists if _norm(want) and _norm(want) in _norm(x.get('label'))), None)
     if p is None:
         return {'error': 'No saved packing list %s.' % want}
+    def size(r):
+        """1C99: sizes are kept in metres (L, W, H); older copies had centimetres (l, w, h). The AI never saw a size before."""
+        v = [_num(r.get(k)) for k in 'LWH']
+        if all(v):
+            return 'x'.join(str(int(round(x * 100))) for x in v)
+        v = [_num(r.get(k)) for k in 'lwh']
+        return 'x'.join(str(int(round(x))) for x in v) if all(v) else ''
     pk = []
     for r in p.get('packages') or []:
         pk.append({k: v for k, v in (('no', _s(r.get('id'), 20)), ('desc', _s(r.get('desc'), 80)), ('category', _s(r.get('cat'), 30)), ('section', _s(r.get('sec'), 30)),
-                                     ('count', r.get('n')), ('kg', r.get('kg')), ('cbm', r.get('cbm')),
-                                     ('LxWxH_cm', 'x'.join(str(int(round(float(x)))) for x in (r.get('l'), r.get('w'), r.get('h')) if _num(x)) if all(_num(r.get(k)) for k in ('l', 'w', 'h')) else ''),
+                                     ('count', r.get('n')), ('kgEach', r.get('kgEach') if r.get('kgEach') != r.get('kg') else ''), ('kg', r.get('kg')), ('cbm', r.get('cbm')), ('LxWxH_cm', size(r)),
                                      ('pickupFrom', _s(r.get('pickup'), 40)), ('items', [_s(i.get('desc'), 50) for i in (r.get('items') or [])[:4]]))
                    if v not in ('', None, [])})
     limit = max(1, min(120, int(a.get('max_packages') or 60)))
-    heavy = sorted(pk, key=lambda r: -(_num(r.get('kg')) or 0))[:5]
+    heavy = sorted(pk, key=lambda r: -(_num(r.get('kgEach')) or _num(r.get('kg')) or 0))[:5]
     return {**_packing_brief(p), 'packageCount': len(pk), 'packages': pk[:limit], 'heaviest': heavy,
             'unmeasured': (p.get('unmeasured') or [])[:20], 'info': {k: _s(v, 80) for k, v in (p.get('info') or {}).items() if isinstance(v, (str, int, float))}}
 

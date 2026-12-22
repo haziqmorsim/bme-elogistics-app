@@ -71,7 +71,7 @@ html[data-theme="dark"] .bmb-msg.err .bmb-bubble{background:#3a1f28;border-color
 .bmb-table table{border-collapse:collapse;width:100%;font-size:12px}
 .bmb-table th,.bmb-table td{padding:5px 8px;border-bottom:1px solid var(--bmb-line);text-align:left;white-space:nowrap}
 .bmb-table th{font-weight:650;color:var(--bmb-muted);background:var(--bmb-bg2)}
-.bmb-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.bmb-table th.num,.bmb-table td.num{text-align:right;font-variant-numeric:tabular-nums}
 .bmb-table tr:last-child td{border-bottom:0}
 .bmb .ai-ref{display:inline-flex;align-items:center;gap:3px;margin:1px 2px;padding:1px 8px;border-radius:999px;border:1px solid var(--bmb-ring);background:var(--bmb-bg);
   color:var(--bmb-accent);font-family:inherit;font-weight:600;font-size:11.5px;line-height:1.6;cursor:pointer;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline}
@@ -103,6 +103,9 @@ html[data-theme="dark"] .bmb-msg.err .bmb-bubble{background:#3a1f28;border-color
 
 /* the back-to-top button moves aside for the owl */
 body.bmb-on :is(#backTop,.back-top){right:98px!important}
+
+/* 1C99: they step aside while a dialog is open — they covered its buttons at the bottom right */
+body.bm-dialog-on #backTop,body.bm-dialog-on .bmb:not(.open) :is(.bmb-fab,.bmb-nudge){opacity:0!important;pointer-events:none!important;visibility:hidden!important}
 
 /* phone: the owl above the tab bar, the chat full screen */
 @media (max-width:760px){

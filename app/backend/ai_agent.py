@@ -40,30 +40,14 @@ def api_key():
     return (os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('BM_ANTHROPIC_API_KEY') or _file_value('ANTHROPIC_API_KEY')).strip()
 
 
-# 1C29: a free option — Google Gemini's free tier (a key from aistudio.google.com/apikey, no card), through its
-# OpenAI-compatible endpoint. Used when GEMINI_API_KEY is set and no Claude key is (BM_AI_PROVIDER=gemini forces it).
-GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
-GEMINI_MODELS = ('gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite')   # free-tier models, tried in order
-
-
-def gemini_key():
-    return (os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY') or _file_value('GEMINI_API_KEY')).strip()
-
-
 def provider():
-    want = (os.environ.get('BM_AI_PROVIDER') or _file_value('BM_AI_PROVIDER') or '').strip().lower()
-    if want in ('gemini', 'google') and gemini_key():
-        return 'gemini'
-    if want in ('claude', 'anthropic') and api_key():
-        return 'claude'
-    return 'claude' if api_key() else 'gemini' if gemini_key() else ''
+    """'claude' when a Claude key is set, else '' (1C99: Claude is the only AI service; without it the system answers itself)."""
+    return 'claude' if api_key() else ''
 
 
 def model():
     chosen = (os.environ.get('BM_AI_MODEL') or _file_value('BM_AI_MODEL') or '').strip()
-    if provider() == 'gemini':
-        return chosen if chosen.startswith(('gemini', 'gemma')) else GEMINI_MODELS[0]
-    return chosen if chosen and not chosen.startswith(('gemini', 'gemma')) else DEFAULT_MODEL
+    return chosen if chosen.startswith('claude') else DEFAULT_MODEL
 
 
 _WEB_OFF = {'off': False}
@@ -114,7 +98,7 @@ def configured():
 
 def status():
     on = configured()
-    name = ('Google Gemini (free tier)' if provider() == 'gemini' else 'Anthropic Claude') if on else ''
+    name = 'Anthropic Claude' if on else ''
     return {'claude': on, 'claudeModel': model() if on else '', 'claudeFastModel': fast_model() if on else '', 'provider': name, 'aiProvider': provider() if on else ''}
 
 
@@ -156,9 +140,37 @@ class AIUnavailable(Exception):
         self.status = status
 
 
+# 1C99 · Claude used up, or its key refused: the service is not asked again for a few minutes. Without this every question
+# and every scanned page waited for the same refusal first (a scan of ten pages, ten times). It is asked again by itself
+# afterwards, so a top-up works without a restart; another key counts as a new one at once.
+_PAUSE = {'until': 0.0, 'exc': None, 'key': ''}
+_PAUSE_LONG, _PAUSE_SHORT = 300, 45
+_USED_UP = re.compile(r'credit balance|billing|usage limit|spend(?:ing)? limit|quota|payment', re.I)
+
+
+def _pause_key():
+    return '%s|%s' % (os.environ.get('BM_AI_API_URL') or API_URL, api_key())
+
+
+def _pause(seconds, exc):
+    _PAUSE.update(until=time.time() + seconds, exc=exc, key=_pause_key())
+    return exc
+
+
+def paused():
+    """The AIUnavailable to raise while Claude is known not to answer, else None."""
+    if time.time() < _PAUSE['until'] and _PAUSE['key'] == _pause_key():
+        return AIUnavailable(str(_PAUSE['exc']), getattr(_PAUSE['exc'], 'status', None))
+    return None
+
+
 def _post(body, timeout, quick=False):
     import requests
+    held = paused()
+    if held:
+        raise held
     last = None
+    unreachable = 0
     for wait in (0, 2, 6):
         if wait:
             time.sleep(wait)
@@ -167,6 +179,7 @@ def _post(body, timeout, quick=False):
                 'x-api-key': api_key(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
         except Exception as exc:  # network
             last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
+            unreachable += 'Timeout' not in type(exc).__name__      # a slow answer is not a dead line
             if quick and 'Timeout' in type(exc).__name__:
                 break
             continue
@@ -182,14 +195,33 @@ def _post(body, timeout, quick=False):
             msg = (r.json().get('error') or {}).get('message') or r.text[:200]
         except Exception:
             msg = r.text[:200]
+        if r.status_code == 402 or (r.status_code in (400, 403, 429) and _USED_UP.search(msg) and 'model' not in msg.lower()):
+            raise _pause(_PAUSE_LONG, AIUnavailable('The Claude credit is used up (%s): %s' % (r.status_code, msg[:200]), r.status_code))
         if r.status_code in (401, 403):
-            raise AIUnavailable('The AI key was refused (%s). Check ANTHROPIC_API_KEY.' % r.status_code, r.status_code)
+            exc = AIUnavailable('The AI key was refused (%s). Check ANTHROPIC_API_KEY.' % r.status_code, r.status_code)
+            raise exc if r.status_code == 403 and 'model' in msg.lower() else _pause(_PAUSE_LONG, exc)
         if r.status_code in (400, 404, 413, 422):
             raise AIUnavailable('The AI service rejected the request: %s' % msg[:300], r.status_code)
         last = AIUnavailable('The AI service is busy (%s): %s' % (r.status_code, msg[:160]), r.status_code)
         if r.status_code not in (429, 500, 502, 503, 529):
             break
+    if unreachable >= 3:
+        _pause(_PAUSE_SHORT, last)
     raise last or AIUnavailable('The AI service did not answer.')
+
+
+def plain_notice(exc):
+    """One short line for the person asking; the exact reason stays in the server log for the admin."""
+    text = str(exc or '')
+    if 'used up' in text:
+        why = 'Claude is used up for now'
+    elif 'refused' in text or 'No AI key' in text:
+        why = 'Claude is not connected right now'
+    elif 'busy' in text or 'reach' in text or 'answer' in text:
+        why = 'Claude is busy or cannot be reached right now'
+    else:
+        why = 'Claude could not take this question'
+    return why + ' — the system answered this itself, from your own records.'
 
 
 _LABELS = {'search_fees': 'Searching fee records', 'price_history': 'Checking price history', 'project_summary': 'Reading the project',
@@ -298,36 +330,6 @@ def _finish(text, steps, refs, m, usage, web_sources, engine):
             'webSources': web_sources[:8], 'title': '', 'engine': engine}
 
 
-def _post_gemini(body, timeout):
-    import requests
-    last = None
-    for wait in (0, 1):
-        if wait:
-            time.sleep(wait)
-        try:
-            r = requests.post(os.environ.get('BM_AI_API_URL') or GEMINI_URL, timeout=timeout, json=body, headers={
-                'Authorization': 'Bearer ' + gemini_key(), 'content-type': 'application/json'})
-        except Exception as exc:  # network
-            last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
-            continue
-        if r.status_code == 200:
-            return r.json()
-        try:
-            err = r.json()
-            err = err[0] if isinstance(err, list) and err else err
-            msg = (err.get('error') or {}).get('message') or r.text[:200]
-        except Exception:
-            msg = r.text[:200]
-        if r.status_code in (401, 403):
-            raise AIUnavailable('The Gemini key was refused (%s). Check GEMINI_API_KEY.' % r.status_code, r.status_code)
-        if r.status_code in (400, 404, 413, 422):
-            raise AIUnavailable('The AI service rejected the request: %s' % msg[:300], r.status_code)
-        last = AIUnavailable(('The free AI is busy right now (%s): %s' if r.status_code >= 500 else 'The free AI quota is used up for now (%s): %s') % (r.status_code, msg[:160]), r.status_code)
-        if r.status_code not in (500, 502, 503):
-            break                                      # 429: no waiting — the next free model is tried at once
-    raise last or AIUnavailable('The AI service did not answer.')
-
-
 _DEEP = re.compile(r'\b(?:pack(?:ing|ed|s)?|crate|lash(?:ing)?|lift(?:ing)?|stuff(?:ing)?|load(?:ing)?\s+plan|fit|fits|cbm|'
                    r'dimension|weight|plan|how\s+(?:to|do|should|can)|why|explain|compare|recommend|best\s+way|advise|'
                    r'strategy|draft|e-?mail|letter|journey|stage)\b', re.I)
@@ -339,23 +341,11 @@ def depth(question):
     return 'deep' if _DEEP.search(str(question or '')) else 'quick'
 
 
-# (thinking, tool rounds, seconds) per kind of question
-_BUDGET = {'quick': ('low', 4, 35), 'deep': ('medium', 6, 55)}
-
-
-def gemini_effort():
-    """How long Gemini thinks: low by default (fast answers on the free tier); BM_AI_EFFORT=medium/high for more."""
-    v = (os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT') or 'low').strip().lower()
-    return v if v in ('low', 'medium', 'high') else 'low'
-
-
-GEMINI_STEPS = 6
-
-
 # 1C50 · look-ups done before the first AI call: a question that names a record — a quotation (Q-12), a work order
 # (WO26-1422), a transport request (T-0011) or a project (MP0776T, PB0911) — is looked up at once and handed to the
 # model with the question, so it can answer in one step instead of asking for the record first (one round trip less).
 _PREFETCH = (
+    (re.compile(r'(?<![\w/])J\s?-?\s?(\d{4})-(\d{2,3})\b', re.I), 'get_quotation', lambda m: {'id_or_number': 'J%s-%s' % m.groups()}),   # 1C99: the monthly job numbers (J2612-01) too
     (re.compile(r'(?<![\w/])[JQ]\s?-\s?(\d{1,5})\b', re.I), 'get_quotation', lambda m: {'id_or_number': 'Q-%s' % m.group(1)}),   # 1C75: a job J-12 (or Q-12)
     (re.compile(r'(?<![\w/])WO\s?(\d{2})\s?-\s?(\d{3,6})\b', re.I), 'get_work_order', lambda m: {'id_or_number': 'WO%s-%s' % (m.group(1), m.group(2))}),
     (re.compile(r'(?<![\w/])T\s?-\s?(\d{3,5})\b', re.I), 'get_trip_request', lambda m: {'id_or_number': 'T-%04d' % int(m.group(1))}),
@@ -520,98 +510,7 @@ def fast_model():
     if provider() != 'claude' or _FAST_OFF['off']:
         return ''
     v = (os.environ.get('BM_AI_FAST_MODEL') or _file_value('BM_AI_FAST_MODEL') or 'claude-haiku-5-5').strip()
-    return '' if v.lower() in ('0', 'off', 'none', 'no') or v.startswith(('gemini', 'gemma')) else v
-
-
-def _ask_gemini(ctx, question, history, memory, user, progress, page=None, files=None):
-    """The same tool loop on Gemini's OpenAI-compatible chat completions (no web search on the free tier)."""
-    system, msgs = _system_and_messages(question, history, memory, user)
-    if files:
-        import ai_files
-        system += '\n\n' + ai_files.note(files)
-        msgs[-1] = {'role': 'user', 'content': [{'type': 'text', 'text': msgs[-1]['content']}] + ai_files.gemini_parts(files)}
-    pb = page_block(page)
-    if pb:
-        system += '\n\n' + pb
-    steps, refs = [], {}
-    pre = prefetch(ctx, question, steps, refs, progress)
-    if pre:
-        system += '\n\n' + pre
-    messages = [{'role': 'system', 'content': system}] + msgs
-    tools = [{'type': 'function', 'function': {'name': t['name'], 'description': t.get('description', ''),
-                                               'parameters': t.get('input_schema') or {'type': 'object', 'properties': {}}}}
-             for t in ai_tools.schemas()]
-    chosen = model()
-    models = [chosen] + [x for x in GEMINI_MODELS if x != chosen]
-    usage = {'input': 0, 'output': 0}
-    text, m = '', models[0]
-    kind = depth(question)
-    if files and kind == 'quick':
-        kind = 'deep'
-    effort, rounds, seconds = _BUDGET[kind]
-    if files:
-        seconds += 30
-    if os.environ.get('BM_AI_EFFORT') or _file_value('BM_AI_EFFORT'):
-        effort = gemini_effort()
-    deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or seconds)
-    for step in range(rounds + 1):
-        last = step == rounds or time.time() > deadline - 15
-        if progress:
-            progress('Reading the question' if not steps else 'Writing the answer' if last else 'Checking the records')
-        res = None
-        while res is None:
-            body = {'model': m, 'messages': messages, 'tools': tools, 'tool_choice': 'none' if last else 'auto'}
-            if effort:
-                body['reasoning_effort'] = effort
-            try:
-                res = _post_gemini(body, timeout=max(12, min(45, deadline - time.time())))
-            except AIUnavailable as exc:
-                if exc.status in (400, 422) and effort and 'reasoning' in str(exc).lower():
-                    effort = ''                        # a model without thinking settings
-                    continue
-                # a model this key cannot use, or its free quota spent: the next free model at once (limits are per model)
-                if exc.status in (404, 429, 500, 502, 503, 504) or (exc.status == 400 and 'model' in str(exc).lower()) \
-                        or 'reach the AI' in str(exc):
-                    nxt = models.index(m) + 1
-                    if nxt < len(models) and time.time() < deadline - 8:
-                        m = models[nxt]
-                        continue
-                raise
-        u = res.get('usage') or {}
-        usage['input'] += int(u.get('prompt_tokens') or 0)
-        usage['output'] += int(u.get('completion_tokens') or 0)
-        choice = (res.get('choices') or [{}])[0]
-        msg = choice.get('message') or {}
-        calls = msg.get('tool_calls') or []
-        if calls and not last:
-            messages.append(msg)                       # unchanged: it carries Gemini's thought signatures
-            parsed_calls = []
-            for c in calls:
-                fn = c.get('function') or {}
-                try:
-                    args = json.loads(fn.get('arguments') or '{}') or {}
-                except ValueError:
-                    args = {}
-                parsed_calls.append((fn.get('name'), args if isinstance(args, dict) else {}))
-            if progress:
-                progress(_LABELS.get(parsed_calls[0][0], 'Looking it up'))
-            outs = _run_tools(ctx, parsed_calls)
-            for c, (name, args), out in zip(calls, parsed_calls, outs):
-                try:
-                    _ref_labels(json.loads(out), refs)
-                except ValueError:
-                    pass
-                if len(out) > 12000:                   # shorter reads, faster answers on the free tier
-                    out = out[:12000] + '\n…(cut; totals above cover all matches)'
-                steps.append({'tool': name, 'label': _LABELS.get(name, name), 'input': {k: v for k, v in args.items() if v not in ('', None, [], {})}})
-                messages.append({'role': 'tool', 'tool_call_id': c.get('id'), 'content': out})
-            continue
-        content = msg.get('content')
-        if isinstance(content, list):
-            content = ''.join(str(p.get('text') or '') for p in content if isinstance(p, dict))
-        text = str(content or '').strip()
-        break
-    return _finish(text, steps, refs, m, usage, [], 'BoilerMech AI · Gemini (%s, free tier)' % m)
+    return '' if v.lower() in ('0', 'off', 'none', 'no') or not v.startswith('claude') else v
 
 
 def ask(ctx, question, history=None, memory='', user=None, progress=None, page=None, files=None):
@@ -619,17 +518,7 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None, page=N
     1C49: page — what the person's page shows (see page_block). 1C63: files — attached in the chat (see ai_files)."""
     if not configured():
         raise AIUnavailable('No AI key configured.')
-    if provider() == 'gemini':
-        return _ask_gemini(ctx, question, history, memory, user, progress, page, files)
-    try:
-        return _ask_claude(ctx, question, history, memory, user, progress, page, files)
-    except AIUnavailable as exc:
-        # 1C30: Claude out of credit or unreachable, a Gemini key also set: the free model answers instead
-        if not gemini_key() or os.environ.get('BM_AI_DISABLED') == '1':
-            raise
-        res = _ask_gemini(ctx, question, history, memory, user, progress, page, files)
-        res['aiNotice'] = 'Claude could not answer (%s) — answered with the free Gemini model.' % str(exc)[:160]
-        return res
+    return _ask_claude(ctx, question, history, memory, user, progress, page, files)
 
 
 def _ask_claude(ctx, question, history, memory, user, progress, page=None, files=None):

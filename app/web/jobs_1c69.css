@@ -37,7 +37,7 @@ html body #quoteEditor #worksheetPanel #sectionList .quote-grid td.amount{positi
 /* "+ incl." sits over the cell corner on hover instead of adding a second line to every row (rows were ~59 px) */
 html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){position:absolute;left:3px;top:3px;margin:0;z-index:3;background:var(--panel,#fff)}
 html[data-theme="dark"] body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){background:#263147}
-html body #quoteEditor .quote-grid td.amount .qi-add.hint,html body #quoteEditor .quote-grid td.amount .qi-chip{display:inline-block;margin:0 4px 0 0;vertical-align:middle;font-size:10px;line-height:15px;padding:0 6px}
+html body #quoteEditor .quote-grid td.amount .qi-add.hint,html body #quoteEditor .quote-grid td.amount .qi-chip{display:inline-block;margin:0 0 0 6px;vertical-align:middle;font-size:10px;line-height:15px;padding:0 6px}
 html body #quoteEditor .quote-grid td.amount .qi-in{font-size:11px;padding:1px 6px}
 html body #quoteEditor .quote-grid td.amount .qi-est{margin-top:1px}
 

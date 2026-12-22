@@ -13,8 +13,8 @@ const ROOTS={journey:'timelineShell',insights:'insightsView',table:'tableView',i
 const FRAMES={quotation:'quotationFrame',verification:'verificationFrame'};
 // what each page is for — shown when there is no AI to explain it, and the questions worth asking there
 const HELP={
- quotation:['Create Quotation starts a new one; open a quotation to compare its suppliers line by line.','Type each supplier\'s rate and quantity in its column — fees subtotal, SST, grand total and the lowest supplier update by themselves.','Map supplier quote reads a supplier\'s PDF, Excel or e-mail into its column.','When it is complete, submit it for approval; once approved it is locked and a work order can be made from it.'],
- workorder:['New work order starts a blank one; From quotation fills the supplier, lines, rates and SST from an approved quotation.','Save keeps a draft; Issue locks it and it can be printed for signing.','After signing, Upload the signed copy (a scan or a phone photo) on the issued work order.','Revise makes the next revision — the issued copy stays under Earlier issued copies.'],
+ quotation:['**+ Create Job** starts a new one; open a job to compare its suppliers line by line.','Type each supplier\'s rate and quantity in its column — fees subtotal, SST, grand total and the lowest supplier update by themselves.','Map supplier quote reads a supplier\'s PDF, Excel or e-mail into its column.','When it is complete, press **Send to Manager**; once approved it is locked and a draft work order is made from it.'],
+ workorder:['**Blank work order** starts an empty one; **From approved job** fills in the supplier, lines, rates and SST.','Save keeps a draft; Issue locks it and it can be printed for signing.','After signing, Upload the signed copy (a scan or a phone photo) on the issued work order.','Revise makes the next revision — the issued copy stays under Earlier issued copies.'],
  request:['New trip: the customer, From and To (the road distance is worked out), the vehicles and how long the price must be valid.','Then scan the suppliers\' quotations — their vehicle rates fall into place — and confirm.','A quoted trip links to its quotation and, later, its work order.'],
 delivery:['New delivery: the trip (From and To — the road distance and the lorry\'s driving time are worked out), the vehicle ordered and the one that came.','Photos: one list by stage — take or attach them; the times fill in from the photos, or press Now.','Driver link: send the driver a link for this delivery\'s photos and times only; stop it any time.'],
  verification:['Scan the supplier\'s invoice and choose its job (J-number).','Each fee is compared with the job\'s quote: matched fees are fine, differences need a reason.','Submit the review for manager approval; the COO reviews it afterwards.'],
@@ -23,7 +23,7 @@ delivery:['New delivery: the trip (From and To — the road distance and the lor
  journey:['Each shipment from factory to site, stage by stage, with the fees paid at each stage.','Use the filters to find a project; click a fee to see its record.'],
  table:['Every fee record that matches the filters, one line each.','Export filtered CSV (top right) gives the same list for Excel.'],
  supplier:['Upload a supplier quotation — the fee lines are read for you — check them and submit for review.','Supplier rate comparison puts the suppliers of a project side by side.'],
- packing:['Upload packing lists to see weights, CBM and the biggest packages.','3D packing and Plan shipment suggest how the cargo fits into containers.'],
+ packing:['**Upload packing list** reads an Excel, PDF or scan: weights, CBM and what is in every package.','**Combine** finds half-full packages that can share a crate; **Load plan** puts them on lorries or into containers, in 3D.'],
  land:['Import the Land to Land Excel register; the imported versions are kept and compared.'],
  manage:['Add, edit or archive fee records (with edit rights).'],
  master:['The master list of fee categories and codes used to classify fees.']};
@@ -116,10 +116,10 @@ function md(raw,refs){
  while(i<lines.length){const ln=lines[i];const t=ln.trim();
   if(/^```/.test(t)){close();let code='';i++;while(i<lines.length&&!/^```/.test(lines[i].trim())){code+=lines[i]+'\n';i++}i++;out+=`<pre class="ai-code">${escapeHtml(code)}</pre>`;continue}
   if(/^\|.*\|\s*$/.test(t)&&i+1<lines.length&&/^\|?\s*:?-{2,}/.test(lines[i+1].trim())){close();
-   const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const head=cells(t);i+=2;const body=[];
+   const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const head=cells(t),right=cells(lines[i+1]).map(c=>/^-+:$/.test(c));i+=2;const body=[];
    while(i<lines.length&&/^\|.*\|\s*$/.test(lines[i].trim())){body.push(cells(lines[i]));i++}
    const num=c=>/^(RM\s?)?-?[\d,]+(\.\d+)?%?$/.test(c.replace(/\*\*/g,''));
-   out+=`<div class="bmb-table"><table><thead><tr>${head.map(c=>`<th>${mdInline(c,refs)}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td${num(c)?' class="num"':''}>${mdInline(c,refs)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;continue}
+   out+=`<div class="bmb-table"><table><thead><tr>${head.map((c,k)=>`<th${right[k]||body.length&&body.every(r=>num(r[k]||''))?' class="num"':''}>${mdInline(c,refs)}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map((c,k)=>`<td${right[k]||num(c)?' class="num"':''}>${mdInline(c,refs)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;continue}
   const hd=/^(#{1,4})\s+(.+)$/.exec(t);if(hd){close();out+=`<h4 class="ai-md-h${hd[1].length}">${mdInline(hd[2],refs)}</h4>`;i++;continue}
   const ul=/^[-*•]\s+(.+)$/.exec(t),ol=/^\d+[.)]\s+(.+)$/.exec(t);
   if(ul||ol){const want=ul?'ul':'ol';if(list!==want){close();out+=`<${want}>`;list=want}out+=`<li>${mdInline((ul||ol)[1],refs)}</li>`;i++;continue}
@@ -137,9 +137,9 @@ function pageAnswer(q,c){
  const oq=f.openQuotation,ow=f.openWorkOrder,or=f.openReview;
  if(oq&&/cheap|lowest|best|compare|total|supplier|price|cost/.test(s)){
   const sup=(oq.suppliers||[]).filter(x=>x.grandTotal!=null);
-  if(!sup.length)return `No supplier on **Quotation ${escapeMd(oq.number||'(new)')}** has priced lines yet.`;
+  if(!sup.length)return `No supplier on **Job ${escapeMd(oq.number||'(new)')}** has a complete price yet (rate, QTY and UOM).`;
   const rows=sup.slice().sort((a,b)=>a.grandTotal-b.grandTotal);
-  return `On **Quotation ${escapeMd(oq.number||'(new)')}**${oq.project?' ('+escapeMd(oq.project)+')':''}, the lowest grand total is **${escapeMd(rows[0].supplier)} — ${RM(rows[0].grandTotal)}**${rows.length>1?`, ${RM(rows[1].grandTotal-rows[0].grandTotal)} below the next supplier`:''}.\n\n| Supplier | Fees | SST | Grand total | Lines priced |\n|---|---:|---:|---:|---:|\n`
+  return `On **Job ${escapeMd(oq.number||'(new)')}**${oq.project?' ('+escapeMd(oq.project)+')':''}, the lowest grand total ${rows.some(x=>x.linesMissing)?'so far ':''}is **${escapeMd(rows[0].supplier)} — ${RM(rows[0].grandTotal)}**${rows.length>1?`, ${RM(rows[1].grandTotal-rows[0].grandTotal)} below the next supplier`:''}.\n\n| Supplier | Fees | SST | Grand total | Lines priced |\n|---|---:|---:|---:|---:|\n`
    +rows.map(x=>`| ${escapeMd(x.supplier)} | ${RM(x.feesSubtotal)} | ${RM(x.sst)} | ${RM(x.grandTotal)} | ${x.linesPriced}${x.linesMissing?` (${x.linesMissing} missing)`:''} |`).join('\n')
    +(rows.some(x=>x.linesMissing)?'\n\nA supplier with missing lines is not comparable yet — its total is lower only because lines are empty.':'')}
  if(ow&&/total|sum|summar|amount|line|cost|price|what/.test(s)){
@@ -187,7 +187,9 @@ function bubble(m){
  const tools=m.greet||m.error?'':`<div class="bmb-tools"><button type="button" data-bmb="copy" title="Copy the answer">Copy</button>${m.engine?`<span>${escapeHtml(m.engine)}</span>`:''}</div>`;
  return `<div class="bmb-msg bot${m.error?' err':''}"><span class="bmb-avatar">${owl('mini')}</span><div class="bmb-col"><div class="bmb-bubble">${body}${note}${steps}</div>${chips}${tools}</div></div>`}
 function paint(){log.innerHTML=msgs.map(bubble).join('');log.scrollTop=log.scrollHeight}
-function add(m){msgs.push(m);store.write(msgs.filter(x=>!x.temp));log.insertAdjacentHTML('beforeend',bubble(m));log.scrollTop=log.scrollHeight}
+function add(m){msgs.push(m);store.write(msgs.filter(x=>!x.temp));log.insertAdjacentHTML('beforeend',bubble(m));log.scrollTop=log.scrollHeight;
+ // 1C99: an answer longer than the window is read from its start, not from its end
+ const el=log.lastElementChild;if(m.role==='bot'&&el&&el.offsetHeight>log.clientHeight-20)log.scrollTop+=el.getBoundingClientRect().top-log.getBoundingClientRect().top-10}
 function refreshWhere(){const c=pageContext();$('.bmb-page').textContent=c.label||c.title;return c}
 let whereTimer=0;
 function watchWhere(on){clearInterval(whereTimer);if(on)whereTimer=setInterval(()=>{if(document.hidden)return;const l=pageLabel();const el=$('.bmb-page');if(el&&el.textContent!==l){el.textContent=l;if(!busy&&follow(pageContext()))paint()}},1500)}
@@ -282,16 +284,18 @@ async function send(text){
   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('The assistant is not available right now (HTTP '+r.status+').'));
   if(busy!==ctl)return;typing.remove();
   if(sendFiles.length){sendFiles.forEach(f=>f.sent=true);paintFiles()}
+  $('.bmb-engine').textContent='BoilerMech assistant · '+(d.mode==='ai'?'AI on':'system answers');
   if(d.mode==='ai'){add({role:'bot',text:String(d.answer||''),refs:Object.assign(refsFrom(c.facts),d.refs||{}),steps:d.steps||[],chips:(d.followups||[]).slice(0,3),engine:d.aiNotice?'':'AI',note:d.aiNotice||'',view:c.view,at:Date.now()})}
   else{
-   // no AI key (or AI unreachable): the page itself answers what it can, else the built-in engine's answer
-   const own=pageAnswer(question,c);const local=String(d.answer||'').trim();
-   const nothing=!local||/No matching record or supported query/i.test(local)||d.intent==='help';
-   let text=own||(nothing?'':local);
-   if(!text){const tips=HELP[c.view]||[];text=(tips.length?`Here is what you can do on **${escapeMd(c.title)}**:\n\n`+tips.map(t=>'- '+t).join('\n'):'')
-     +`\n\nWithout the AI I can answer record questions such as *"Total cost for a project"*, *"B/L fee history from Port Klang"* or *"Compare suppliers for THC 40HC"*.`}
-   const table=!own&&!nothing?tableHtml(d):'';
-   add({role:'bot',text,extra:table,chips:own?[]:(ASK[askKey(c)]||ASK.any).slice(0,2),engine:own?'From this page':'Built-in answer',note:d.aiNotice||'',view:c.view,at:Date.now()})}
+   // 1C99: Claude is off, used up or out of reach — the system answers. An open job / work order / invoice is answered
+   // from the page (it knows what is not saved yet), unless the question was about something else (how to…, another record)
+   const intent=String(d.intent||''),elsewhere=!!d.sure&&!/^(which|jobs|job|review|reviews|workorder|workorders|cost|price|found|help)$/.test(intent);
+   const names=/\b(?:[jq]-?\s?\d|wo\s?\d|t-\d|job \d|latest|last|all|waiting|pending|which jobs|which invoices)/i.test(question);
+   const own=elsewhere||names?'':pageAnswer(question,c),local=String(d.answer||'').trim(),tips=HELP[c.view]||[];
+   const guide=intent==='page'&&tips.length?`Here is what you can do on **${escapeMd(c.title)}**:\n\n`+tips.map(t=>'- '+t).join('\n'):'';
+   const text=own||guide||local||'I have no answer to that. Ask about a job, an invoice, a work order, a packing list or a cost — or how to do something here.';
+   const table=!own&&!guide&&!d.sure&&d.recordCount?tableHtml(d):'';
+   add({role:'bot',text,refs:own?refsFrom(c.facts):d.refs||{},extra:table,chips:own?[]:(d.followups&&d.followups.length?d.followups:(ASK[askKey(c)]||ASK.any)).slice(0,3),engine:own?'From this page':'System answer',note:d.aiNotice||'',view:c.view,at:Date.now()})}
  }catch(e){if(busy!==ctl)return;typing.remove();
   add({role:'bot',error:true,text:e.name==='AbortError'?'That took too long. Try a narrower question (one project, one fee or one period).':(e.message||'Something went wrong — please try again.'),view:c.view,at:Date.now()})}
  finally{clearTimeout(timer);clearInterval(poll);if(busy===ctl)busy=null;root.classList.remove('thinking')}}

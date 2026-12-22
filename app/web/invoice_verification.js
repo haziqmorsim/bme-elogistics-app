@@ -138,6 +138,12 @@ const vxDateFields=[
 function vxDisplayDate(value){
  return String(value||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1');
 }
+// 1C99: a scanned year is easily misread (2026 → 2028 / 2020) and then puts the cost in the wrong month — a date in the
+// future, or more than two years old, is pointed out next to the box until it is right
+function vxDateDoubt(value){const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(vxDisplayDate(value).trim());if(!m)return '';
+ const days=(Date.UTC(+m[3],+m[2]-1,+m[1])-Date.now())/864e5;
+ return days>31?'This date is in the future — check the year on the invoice.':days<-730?'More than two years ago — check the year on the invoice.':''}
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.dataset&&'dateDoubt' in t.dataset){const n=t.parentElement.querySelector('.vx-date-doubt');if(n)n.textContent=vxDateDoubt(t.value)}});
 function vxReadHeaderDate(id,label){
  const input=E(id),value=input?.value.trim()||'';
  if(!value)return '';
@@ -226,10 +232,11 @@ const packageCount=Number(measure.shipmentPackageCount??inv.shipmentPackageCount
 const packages=Number.isSafeInteger(packageCount)&&packageCount>0&&packageCount<=999999999?packageCount:'';
 const containerCandidate=typeof inv.container==='string'?inv.container.trim():'';
 const dates=Object.fromEntries(vxDateFields.map(([id,key,label])=>[id,
- `<label>${label} · DD/MM/YYYY<input id="${id}" inputmode="numeric" maxlength="10" value="${esc(vxDisplayDate(inv[key]))}" placeholder="DD/MM/YYYY"></label>`
+ `<label>${label} · DD/MM/YYYY<input id="${id}" inputmode="numeric" maxlength="10" value="${esc(vxDisplayDate(inv[key]))}" placeholder="DD/MM/YYYY" data-date-doubt><small class="vx-date-doubt" role="status">${esc(vxDateDoubt(inv[key]))}</small></label>`
 ]));
+const dateDoubt=vxDateFields.map(([,key])=>vxDateDoubt(inv[key])).find(Boolean)||'';
 // V136C: shipment + invoice details folded like Invoice Intelligence; open it only when something needs checking.
-const anchors=`<details class="anchor-panel vx-ship"${(measure.measurementConflicts||[]).length||(measure.measurementWarnings||[]).length?' open':''}><summary><span class="vx-ship-title"><b>Shipment &amp; invoice details</b><small>project, route, dates and shipment measurements</small></span><span class="vx-ship-chips">${chip('Project',project)}${chip('Route',routeTxt)}${chip('Invoice date',vxDisplayDate(inv.invoiceDate))}${chip('Terms',inv.invoiceTerms)}${chip('Weight',wTxt)}${chip('Volume',mTxt)}${chip('Packages',packages)}</span><span class="pill warn">OCR · check</span></summary>
+const anchors=`<details class="anchor-panel vx-ship"${(measure.measurementConflicts||[]).length||(measure.measurementWarnings||[]).length||dateDoubt?' open':''}><summary><span class="vx-ship-title"><b>Shipment &amp; invoice details</b><small>project, route, dates and shipment measurements</small></span><span class="vx-ship-chips">${chip('Project',project)}${chip('Route',routeTxt)}${chip('Invoice date',vxDisplayDate(inv.invoiceDate)+(vxDateDoubt(inv.invoiceDate)?' — check the year':''))}${chip('Terms',inv.invoiceTerms)}${chip('Weight',wTxt)}${chip('Volume',mTxt)}${chip('Packages',packages)}</span><span class="pill warn">OCR · check</span></summary>
 <p class="muted">Shipment-level weight / m³ are NOT the quantity for every fee. A single fee's route can differ from POL → POD.</p>
 <div class="anchor-grid"><label>Origin / POL<input id="flowOrigin" maxlength="200" value="${esc(originCandidate)}" placeholder="From / POL"></label>
 <label>Destination / POD<input id="flowDest" maxlength="200" value="${esc(destinationCandidate)}" placeholder="To / POD"></label>

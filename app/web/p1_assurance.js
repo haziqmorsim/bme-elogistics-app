@@ -73,7 +73,7 @@ async function refresh(){
  }catch(_){
  const local=window.BMGetLocalAudit?.();
  cached=dedupe((local?.history||[]).map(normalize)).sort((a,b)=>(b.at||'').localeCompare(a.at||''));
- serverMode=false;status.textContent='Browser history only · start Python Server for full audit';
+ serverMode=false;status.textContent='Changes made in this browser only — the server\u2019s history could not be read';
  }
  busy=false;render();if(queued){queued=false;schedule(250);}
 }
@@ -85,7 +85,7 @@ filter.addEventListener('change',render);
 document.getElementById('bmAuditRefresh')?.addEventListener('click',refresh);
 body.addEventListener('click',async e=>{
  const b=e.target.closest('[data-bm-audit-restore]');if(!b)return;
- const id=b.dataset.id;if(!serverMode){alert('Start the updated Python Server before restoring a previous edit.');return;}
+ const id=b.dataset.id;if(!serverMode){alert('No connection to the server — nothing was restored. Try again in a moment.');return;}
  if(!confirm('Restore Fee #'+id+' to its previous saved value? A new audit event will be recorded.'))return;
  b.disabled=true;
  try{

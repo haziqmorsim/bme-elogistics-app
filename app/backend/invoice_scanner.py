@@ -2299,6 +2299,14 @@ _OTHER_TITLES=(('QUOTATION',r'QUOTATION'),('DELIVERY ORDER',r'DELIVERY\s+ORDER')
                ('JOB REPORT',r'(?:DELIVERY\s*/\s*)?JOB\s+REPORT'),('PACKING LIST',r'PACKING\s+LIST'))
 _CHECKLIST=[re.compile(p,re.I) for p in (r'\bPROJECT\s+NO\b',r'\bBOILER\s+NO\b',r'\bCUSTOMER\s*:',r'\bTRANSPORTER\s*:',r'\bSHIPMENT\s+DATE\b',
             r'\bREQUEST\s+DATE\b',r'\bPIC\s+REQUEST\b',r'\bDESTINATION\s+FROM\b',r'\bDESTINATION\s+TO\b',r'\bESTIMATE[SD]?\s+(?:MEASUREMENT|WEIGHT)\b')]
+def _date_doubt(value):
+ """1C99: 'in the future' / 'more than two years ago' for a scanned invoice date whose year is probably misread, else ''."""
+ import datetime as _dt
+ m=re.match(r'\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\s*$',str(value or '')) or None
+ try:d=_dt.date(int(m.group(3)),int(m.group(2)),int(m.group(1))) if m else _dt.date.fromisoformat(str(value or '')[:10])
+ except (ValueError,TypeError):return ''
+ days=(d-(_dt.datetime.now(_dt.timezone.utc)+_dt.timedelta(hours=8)).date()).days
+ return 'in the future' if days>31 else 'more than two years ago' if days<-730 else ''
 _INVOICE_TITLE=re.compile(r'^\W*(?:TAX\s+|COMMERCIAL\s+|DEBIT\s+)?INVOICE\b(?!\s+CERTIFICATION)|\bINVOICE\s*(?:NO|NUMBER|#)\b|\bINVOICE\s*:\s*\S|^\W*BILL\b|\bDEBIT\s+NOTE\b|\bCREDIT\s+NOTE\b',re.I)
 
 
@@ -4651,6 +4659,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
   if not doc['invoiceRef']:doc['warnings'].append('Invoice reference not confirmed; enter it manually.')
   if not doc['supplierShort']:doc['warnings'].append('Supplier not recognized; verify issuer.')
   if not doc['invoiceDate']:doc['warnings'].append('Invoice Date could not be reliably read; do not substitute received/posted stamp.')
+  elif _date_doubt(doc['invoiceDate']):doc['warnings'].insert(0,'Invoice date '+str(doc['invoiceDate'])+' is '+_date_doubt(doc['invoiceDate'])+' — check the year on the original invoice.')   # 1C99
   if any(_v75_comparison_sheet([normalized(x) for x in pg.get('fullText','').splitlines() if normalized(x)]) for pg in result if pg.get('page') in doc['pages']):
    doc['warnings'].append('MULTI-SUPPLIER COMPARISON: this is a quotation comparison, not one supplier invoice. Do not import as ACTUAL. Review in Quotation Workspace.')
   if doc.get('feeCoverage',{}).get('unpricedFees'):

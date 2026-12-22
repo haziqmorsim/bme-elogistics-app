@@ -357,7 +357,7 @@ def save(data, actor):
         rows = _all(c)
         old = next((x for x in rows if x['id'] == rec_id), None) if rec_id else None
         if rec_id and not old:
-            raise KeyError('Quote record not found')
+            raise KeyError('This quote record was deleted by someone else while you had it open. Save it as a new quote record to keep it.')
         number = (old or {}).get('recordNo')
         if not number:
             number = next_number(rows)

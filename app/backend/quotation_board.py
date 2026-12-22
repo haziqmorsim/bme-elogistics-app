@@ -696,6 +696,12 @@ def save_doc(doc,actor=None):
                 doc.pop(key,None)
                 if key in old:doc[key]=old[key]
         else:
+            # 1C99: deleted by someone while this copy was open — the autosave used to bring it back without a word
+            gone=conn.execute("SELECT action,actor_name,detail_json FROM bm_change_audit WHERE entity_type='quotation' AND entity_id=? ORDER BY id DESC LIMIT 1",(doc_id,)).fetchone() if doc.get('_dbRevision') else None
+            if gone and gone[0]=='DELETE':
+                import job_numbers
+                number=job_numbers.display((json.loads(gone[2] or '{}') or {}).get('quotationNumber') or doc.get('quotationNumber') or '')
+                raise QuotationConflict('Job %s was deleted by %s meanwhile.'%(number,gone[1] or 'someone'))
             doc['quotationNumber']=_apply_requested_number(conn,doc,doc_id,'') or _next_quotation_number(conn)
             doc['createdBy']=actor_name
             doc['createdByUserId']=(actor or {}).get('id')

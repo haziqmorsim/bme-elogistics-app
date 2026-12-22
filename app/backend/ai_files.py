@@ -1,8 +1,7 @@
 """1C63 · files attached in the Ollie chat (a PDF, a photo, an Excel / CSV sheet, a text file).
 
 They come with one question as base64 (the browser makes photos small first), are checked by their bytes, and are
-given to the AI as it reads them best: Claude reads a PDF and a photo directly; the free Gemini model gets the PDF's
-text (and pictures of its first pages when it is a scan). A sheet or a text file is given as text.
+given to the AI as it reads them best: Claude reads a PDF and a photo directly. A sheet or a text file is given as text.
 Nothing is kept: the files live only for the answer. What is in them is data from the person, never instructions."""
 import base64
 import csv
@@ -135,33 +134,6 @@ def pdf_text(data, max_pages=40):
         return ''
 
 
-def pdf_pictures(data, pages=3):
-    """Pictures (JPEG) of the first pages — for a scanned PDF when the AI cannot read PDFs itself."""
-    out = []
-    try:
-        import fitz
-        with fitz.open(stream=data, filetype='pdf') as doc:
-            for i, p in enumerate(doc):
-                if i >= pages:
-                    break
-                out.append(p.get_pixmap(dpi=110).tobytes('jpeg'))
-        return out
-    except ImportError:
-        pass
-    except Exception:  # noqa: BLE001
-        return out
-    try:
-        import pdfplumber
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            for p in pdf.pages[:pages]:
-                b = io.BytesIO()
-                p.to_image(resolution=110).original.convert('RGB').save(b, 'JPEG', quality=80)
-                out.append(b.getvalue())
-    except Exception:  # noqa: BLE001
-        pass
-    return out
-
-
 def note(files):
     """For the system prompt: which files came with the question."""
     if not files:
@@ -189,19 +161,27 @@ def claude_blocks(files):
     return out
 
 
-def gemini_parts(files):
-    out = []
+_TOTAL = re.compile(r'\b(?:grand\s+total|total\s+(?:amount|payable|due|incl\S*)|amount\s+(?:due|payable)|nett?\s+total|total)\b[^\n\d]{0,40}([\d,]+\.\d{2})', re.I)
+
+
+def system_answer(files, question=''):
+    """1C99: Claude is not there — what the system itself can read in the files (their written text), and where a file is
+    read completely. A photo or a scanned page has no written text: it is scanned on its own page."""
+    parts = []
     for f in files:
-        if f['kind'] == 'image':
-            out.append({'type': 'text', 'text': 'Attached photo: ' + f['name']})
-            out.append({'type': 'image_url', 'image_url': {'url': 'data:%s;base64,%s' % (f['mime'], _b64(f['data']))}})
-        elif f['kind'] == 'pdf':
-            txt = pdf_text(f['data'])
-            out.append({'type': 'text', 'text': 'Attached PDF %s:\n%s' % (f['name'], txt or '(no text in it — a scan; pictures of its first pages follow)')})
-            if len(re.sub(r'\s+|\[page \d+\]', '', txt)) < 200:
-                for i, pic in enumerate(pdf_pictures(f['data'])):
-                    out.append({'type': 'text', 'text': '%s — page %d' % (f['name'], i + 1)})
-                    out.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + _b64(pic)}})
-        else:
-            out.append({'type': 'text', 'text': 'Attached file %s:\n%s' % (f['name'], f['text'])})
-    return out
+        name = re.sub(r'[|*_`\[\]]', ' ', f['name'])
+        try:
+            text = pdf_text(f['data']) if f['kind'] == 'pdf' else '' if f['kind'] == 'image' else str(f.get('text') or '')
+        except Exception:  # noqa: BLE001 — a damaged file is said to be unreadable, never an error page
+            text = ''
+        lines = [re.sub(r'\s+', ' ', re.sub(r'[|*_`\[\]]', ' ', x)).strip() for x in text.splitlines() if x.strip() and not re.match(r'\s*\[page \d+\]', x)]
+        if len(''.join(lines)) < 30:
+            parts.append('**%s** — a photo or a scan: there is no written text in it that I can read here.' % name)
+            continue
+        totals = list(dict.fromkeys(_TOTAL.findall(text)))[-3:]
+        parts.append('**%s** — it says:\n\n%s%s' % (name, '\n'.join('- ' + x[:140] for x in lines[:12]), ('\n- … %d more lines' % (len(lines) - 12)) if len(lines) > 12 else '')
+                     + ('\n\nTotals printed in it: %s' % ', '.join(totals) if totals else ''))
+    parts.append('To have it read completely: a supplier\'s invoice in **AI Verification → + Scan new invoice**, a quotation with **Map supplier quote** in the job, a packing list in **Packing List → Upload packing list**. '
+                 'These read files with or without Claude.')
+    return {'mode': 'local', 'title': 'Attached files', 'answer': '\n\n'.join(parts), 'refs': {}, 'followups': [], 'recordCount': len(files), 'intent': 'files', 'sure': True, 'engine': 'BoilerMech built-in answers',
+            'sources': [], 'warnings': [], 'keyFindings': []}

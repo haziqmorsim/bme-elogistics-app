@@ -661,7 +661,7 @@ def save(data, actor):
         c.execute('BEGIN IMMEDIATE')
         row = c.execute('SELECT payload FROM bm_deliveries WHERE id=?', (dl_id,)).fetchone() if dl_id else None
         if dl_id and not row:
-            raise KeyError('Delivery not found')
+            raise KeyError('This delivery was deleted by someone else while you had it open. Copy what you need, then start a New delivery.')
         old = json.loads(row[0]) if row else None
         # 1C62: a save of notes only changes those notes — nothing else can be overwritten, so it does not wait for
         # the latest version (a photo may have arrived a second ago); the same note: the last one written counts
@@ -940,7 +940,13 @@ def ai_read(dl_id, photo_id, actor, auto=False):
     body = {'model': model, 'max_tokens': 300, 'messages': [{'role': 'user', 'content': [
         {'type': 'image', 'source': {'type': 'base64', 'media_type': kind, 'data': base64.b64encode(blob).decode()}},
         {'type': 'text', 'text': _READ_PROMPT}]}]}
-    res = ai_agent._post(body, 40)
+    try:
+        res = ai_agent._post(body, 40)
+    except ai_agent.AIUnavailable as exc:              # 1C99: used up, refused or busy — the photo is kept, the person types it
+        print('Photo reading: ' + str(exc)[:200], flush=True)
+        if auto:
+            return {'delivery': get_public(dl_id), 'read': None, 'filled': [], 'skipped': True}
+        raise ValueError('Claude is not available right now, so the photo was not read. It is kept — type the plate and the D/O number in.') from None
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
     m = re.search(r'\{.*\}', text, re.S)
     try:

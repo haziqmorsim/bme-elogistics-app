@@ -16,7 +16,7 @@
 'use strict';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const STAGES=[['progress','In progress','Preparing or sent to the manager'],['waiting','Waiting for invoice','Approved — the supplier\'s invoice is not checked yet'],['locked','Approved & locked','Approved and closed with the checked invoice']];
+const STAGES=[['progress','In progress','Preparing or sent to the manager'],['waiting','Waiting for invoice','Approved — the supplier\'s invoice is not checked yet'],['locked','Approved & locked','Approved by the manager and locked']];
 const stageOf=s=>s==='Finalized'?'locked':s==='Manager Approved'?'waiting':'progress';
 const monthKey=d=>String(d||'').slice(0,7);
 function monthsBetween(from,to){const out=[];let [y,m]=from.split('-').map(Number);const [ty,tm]=to.split('-').map(Number);
@@ -185,6 +185,9 @@ function render(host,records,opt){
   if(!st.ro&&typeof ResizeObserver==='function'){let t=0;st.ro=new ResizeObserver(()=>{const cw=host.clientWidth||0;if(!cw||Math.abs(cw-(st.w||0))<24)return;
     clearTimeout(t);t=setTimeout(()=>{if(host.isConnected&&st.args)render(host,st.args[0],st.args[1])},120)});st.ro.observe(host)}
   const span=p?p.label:st.range==='all'?'All dates':+st.range===1?'Last month':`Last ${+st.range||12} months`;
+  // 1C99: "Waiting for invoice" is a stage of older jobs only (an approval locks the job now) — named only when a job is in it
+  const wt=(M.stand.find(s=>s.key==='Manager Approved')||{}).n>0||M.months.some(m=>m.waiting>0);
+  const standRows=M.stand.filter(s=>s.key!=='Manager Approved'||s.n>0||(opt.status||'')===s.key);
   const ser=[{name:STAGES[0][1],cls:'s1'},{name:STAGES[1][1],cls:'s2'},{name:STAGES[2][1],cls:'s3'}];
   const cols=M.months.map(m=>({...m,parts:[m.progress,m.waiting,m.locked]}));
   const vals=M.months.map(m=>({...m,parts:[m.value],total:m.value}));
@@ -194,19 +197,19 @@ function render(host,records,opt){
     <button type="button" class="jd-tool" data-jd-fold aria-expanded="${!st.folded}">${st.folded?'Show ▾':'Hide ▴'}</button></div></div>`;
   host.classList.toggle('jd-tablev',!!st.table);
   if(st.table){
-    host.innerHTML=head+`<div class="jd-grid"><div class="jd-card wide"><h3>Jobs per ${M.weeks?'week':'month'}</h3><div class="jd-table-wrap"><table class="jd-table"><thead><tr><th>${M.weeks?'Week':'Month'}</th><th>In progress</th><th>Waiting for invoice</th><th>Approved &amp; locked</th><th>Total</th></tr></thead><tbody>${M.months.map(m=>`<tr><td>${esc(m.long)}</td><td>${m.progress}</td><td>${m.waiting}</td><td>${m.locked}</td><td>${m.total}</td></tr>`).join('')}</tbody></table></div></div>
-     <div class="jd-card"><h3>Where the jobs stand</h3><table class="jd-table"><tbody>${M.stand.map(s=>`<tr><td>${esc(s.label)}</td><td>${s.n}</td></tr>`).join('')}</tbody></table></div>
+    host.innerHTML=head+`<div class="jd-grid"><div class="jd-card wide"><h3>Jobs per ${M.weeks?'week':'month'}</h3><div class="jd-table-wrap"><table class="jd-table"><thead><tr><th>${M.weeks?'Week':'Month'}</th><th>In progress</th>${wt?'<th>Waiting for invoice</th>':''}<th>Approved &amp; locked</th><th>Total</th></tr></thead><tbody>${M.months.map(m=>`<tr><td>${esc(m.long)}</td><td>${m.progress}</td>${wt?`<td>${m.waiting}</td>`:''}<td>${m.locked}</td><td>${m.total}</td></tr>`).join('')}</tbody></table></div></div>
+     <div class="jd-card"><h3>Where the jobs stand</h3><table class="jd-table"><tbody>${standRows.map(s=>`<tr><td>${esc(s.label)}</td><td>${s.n}</td></tr>`).join('')}</tbody></table></div>
      <div class="jd-card"><h3>Busiest routes</h3><table class="jd-table"><thead><tr><th>Route</th><th>Jobs</th></tr></thead><tbody>${M.routes.slice(0,12).map(r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${r.n}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div>
      <div class="jd-card"><h3>Suppliers chosen</h3><table class="jd-table"><thead><tr><th>Supplier</th><th>Jobs</th></tr></thead><tbody>${M.suppliers.slice(0,12).map(s=>`<tr><td>${esc(s.name)}</td><td>${s.n}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div></div>`;
     wire(host,opt,M);return}
   const curStatus=opt.status||'';
   host.innerHTML=head+`<div class="jd-grid">
-   <section class="jd-card wide" data-jd-chart="months"><h3>Jobs per ${M.weeks?'week':'month'}<small>by the job's date</small><span class="jd-legend">${ser.map(s=>`<span><i class="${s.cls}-key"></i>${esc(s.name)}</span>`).join('')}</span></h3>
-    ${columnsSvg(cols,ser,{width:wideW,height:128,title:M.weeks?'Jobs per week':'Jobs per month',peak:true,aria:d=>`${d.long}: ${d.total} jobs — ${d.progress} in progress, ${d.waiting} waiting for invoice, ${d.locked} approved and locked`})}
+   <section class="jd-card wide" data-jd-chart="months"><h3>Jobs per ${M.weeks?'week':'month'}<small>by the job's date</small><span class="jd-legend">${ser.filter(s=>wt||s.cls!=='s2').map(s=>`<span${s.cls==='s2'?` title="Approved, and the supplier's invoice is not approved yet"`:''}><i class="${s.cls}-key"></i>${esc(s.name)}</span>`).join('')}</span></h3>
+    ${columnsSvg(cols,ser,{width:wideW,height:128,title:M.weeks?'Jobs per week':'Jobs per month',peak:true,aria:d=>`${d.long}: ${d.total} jobs — ${d.progress} in progress, ${d.waiting?d.waiting+' waiting for invoice, ':''}${d.locked} approved and locked`})}
     ${M.undated?`<p class="jd-note">${M.undated} job${M.undated>1?'s':''} without a date — only in “Where the jobs stand”.</p>`:''}
     <div class="jd-tip" aria-hidden="true"></div></section>
    <section class="jd-card" data-jd-chart="stand"><h3>Where the jobs stand<small>every job, now · click to filter</small></h3>
-    ${barsHtml(M.stand.map(s=>({key:s.key,label:s.label,n:s.n,on:curStatus===s.key,title:`Show only: ${s.label}`})),{kind:'jd-status'})}</section>
+    ${barsHtml(standRows.map(s=>({key:s.key,label:s.label,n:s.n,on:curStatus===s.key,title:`Show only: ${s.label}`})),{kind:'jd-status'})}</section>
    <section class="jd-card narrow" data-jd-chart="routes"><h3>Busiest routes<small>click to search</small></h3>
     ${barsHtml(M.routes.slice(0,5).map((r,i)=>({key:i,label:`${r.from||'?'} → ${r.to||'?'}`,n:r.n,title:`Search: from ${r.from} to ${r.to}`})),{kind:'jd-route',empty:'No route written on these jobs yet.'})}
     ${M.suppliers.length?`<div class="jd-total" title="${esc(M.suppliers.slice(0,6).map(x=>`${x.name}: ${x.n} job${x.n===1?'':'s'}`).join('\n'))}"><span>Chosen most</span><b>${esc(M.suppliers[0].name)} · ${M.suppliers[0].n}</b></div>`:''}</section>
@@ -233,7 +236,7 @@ function wire(host,opt,M,cols,vals,money){
       card.querySelectorAll('.col.on').forEach(c=>c.classList.remove('on'));g.classList.add('on')};
     const hide=()=>{tip.classList.remove('on');card.querySelectorAll('.col.on').forEach(c=>c.classList.remove('on'))};
     card.querySelectorAll('.col').forEach(g=>{g.addEventListener('pointerenter',()=>show(g));g.addEventListener('focus',()=>show(g));g.addEventListener('pointerleave',hide);g.addEventListener('blur',hide)})};
-  tipFor(host.querySelector('[data-jd-chart="months"]'),cols,d=>`<b>${esc(d.long)} · ${d.total} job${d.total===1?'':'s'}</b><div><span><i class="s1-key"></i>In progress</span><span>${d.progress}</span></div><div><span><i class="s2-key"></i>Waiting for invoice</span><span>${d.waiting}</span></div><div><span><i class="s3-key"></i>Approved &amp; locked</span><span>${d.locked}</span></div>${opt.onMonth?`<div><span>Click to show this ${d.week?'week':'month'}</span><span></span></div>`:''}`);}
+  tipFor(host.querySelector('[data-jd-chart="months"]'),cols,d=>`<b>${esc(d.long)} · ${d.total} job${d.total===1?'':'s'}</b><div><span><i class="s1-key"></i>In progress</span><span>${d.progress}</span></div>${d.waiting?`<div><span><i class="s2-key"></i>Waiting for invoice</span><span>${d.waiting}</span></div>`:''}<div><span><i class="s3-key"></i>Approved &amp; locked</span><span>${d.locked}</span></div>${opt.onMonth?`<div><span>Click to show this ${d.week?'week':'month'}</span><span></span></div>`:''}`);}
 
 const api={model,render,niceTicks,stageOf,STAGES};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMJobDash=api;

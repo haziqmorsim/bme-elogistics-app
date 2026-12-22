@@ -279,45 +279,18 @@ src = (ROOT / 'server.py').read_text(encoding='utf-8')
 check('server: Claude first, local engine as the fallback', 'ai_agent.ask(ctx,question' in src and "ai_notice" in src and '_AIContext' in src)
 
 
-# 1C29: the free option — Gemini's OpenAI-compatible endpoint, same tools
+# 1C99: Claude is the only AI service — another key turns nothing on; when Claude is used up the system answers itself
 os.environ['GEMINI_API_KEY'] = 'g-test-key'
-check('Gemini key alone → Gemini, free model', ai_agent.provider() == 'gemini' and ai_agent.model() == 'gemini-3.8-flash' and ai_agent.status()['aiProvider'] == 'gemini' and 'g-test-key' not in json.dumps(ai_agent.status()))
-gcalls = []
-def gscript(*answers):
-    seq = list(answers)
-    def post(body, timeout):
-        gcalls.append(json.loads(json.dumps(body)))
-        a = seq.pop(0)
-        if isinstance(a, Exception):
-            raise a
-        return a
-    return post
-tc = {'choices': [{'message': {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'calculate', 'arguments': '{"expression": "100+200"}'}, 'extra_content': {'google': {'thought_signature': 'sig'}}}]}}]}
-fin = {'choices': [{'message': {'role': 'assistant', 'content': 'Total RM 300.00.\nFOLLOWUPS: Which supplier? | Last year? | Per container?'}}], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5}}
-ai_agent._post_gemini = gscript(tc, fin)
-out = ai_agent.ask(ctx, 'sum?')
-check('Gemini: tool loop, answer, follow-ups', out['answer'] == 'Total RM 300.00.' and len(out['followups']) == 3 and out['steps'][0]['tool'] == 'calculate' and 'Gemini' in out['engine'], out)
-check('Gemini: thinks briefly (fast) and answers in English', gcalls[0].get('reasoning_effort') == 'low' and 'Always reply in English' in gcalls[0]['messages'][0]['content'])
-check('Gemini: tools in function format, signature returned unchanged', gcalls[0]['tools'][0]['type'] == 'function' and gcalls[1]['messages'][-2]['tool_calls'][0]['extra_content'] == {'google': {'thought_signature': 'sig'}} and gcalls[1]['messages'][-1]['role'] == 'tool')
-gcalls.clear()
-ai_agent._post_gemini = gscript(ai_agent.AIUnavailable('quota', 429), fin)
-out = ai_agent.ask(ctx, 'sum?')
-check('Gemini: quota used up on one model → the next free model', gcalls[0]['model'] == 'gemini-3.8-flash' and gcalls[1]['model'] == 'gemini-3.6-flash' and out['model'] == 'gemini-3.6-flash')
+check('another service\'s key turns nothing on', ai_agent.provider() in ('', 'claude') and (ai_agent.provider() == '' or bool(ai_agent.api_key())) and 'g-test-key' not in json.dumps(ai_agent.status()))
 check('routing: lookups are quick', all(ai_agent.depth(q) == 'quick' for q in ('MP0776T how many cost', 'THC 40HC Port Klang price last year', 'list projects in October')))
 check('routing: packing / how-to / compare think it through', all(ai_agent.depth(q) == 'deep' for q in ('How should we pack a 12 m boiler drum?', 'Will 3 crates of 2.4 x 2.2 x 2.5 m fit in a 40HC?', 'Compare the two quotations', 'Explain LSS', 'Draft an e-mail to the haulier')))
-gcalls.clear()
-ai_agent._post_gemini = gscript(ai_agent.AIUnavailable('busy', 503), fin)
-out = ai_agent.ask(ctx, 'How should we pack the spare parts?')
-check('Gemini: a busy model → the next free model at once; packing question thinks more', gcalls[1]['model'] == 'gemini-3.6-flash' and gcalls[0]['reasoning_effort'] == 'medium' and out['answer'].startswith('Total'), [c['model'] for c in gcalls])
 os.environ['ANTHROPIC_API_KEY'] = 'test-key'
-check('both keys → Claude unless BM_AI_PROVIDER=gemini', ai_agent.provider() == 'claude')
-ai_agent._post = scripted(ai_agent.AIUnavailable('The AI service rejected the request: Your credit balance is too low', 400))
-ai_agent._post_gemini = gscript(fin)
-out = ai_agent.ask(ctx, 'sum?')
-check('Claude out of credit + Gemini key → Gemini answers, with a note', 'Gemini' in out['engine'] and 'credit balance' in out.get('aiNotice', ''), out.get('aiNotice'))
-os.environ['BM_AI_PROVIDER'] = 'gemini'
-check('BM_AI_PROVIDER=gemini', ai_agent.provider() == 'gemini')
-for k in ('BM_AI_PROVIDER', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY'):
+ai_agent._post = scripted(ai_agent.AIUnavailable('The Claude credit is used up (400): Your credit balance is too low', 400))
+try:
+    ai_agent.ask(ctx, 'sum?'); check('Claude used up → the caller answers (system)', False)
+except ai_agent.AIUnavailable as exc:
+    check('Claude used up → the caller answers (system)', 'used up' in str(exc) and 'the system answered this itself' in ai_agent.plain_notice(exc), str(exc))
+for k in ('GEMINI_API_KEY', 'ANTHROPIC_API_KEY'):
     os.environ.pop(k, None)
 print(f'V1C27 ASK AI TESTS: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

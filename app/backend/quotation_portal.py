@@ -222,7 +222,7 @@ def draft_xlsx_bytes(doc):
     row+=3;columns=['Stage','Fee Description','Container / Equipment','Quantity','UOM','Unit Price (RM)','Total NET RM','Notes'];
     from openpyxl.styles import Border, Side
     for c,label in enumerate(columns,1):cell=ws.cell(row,c,label);cell.font=Font(bold=True,color='15465B');cell.border=Border(bottom=Side(style='medium',color='15465B'));cell.alignment=Alignment(wrap_text=True)
-    fees=doc.get('lines',[])
+    fees=[x for x in (doc.get('lines') if isinstance(doc.get('lines'),list) else []) if isinstance(x,dict)]
     # Include editable blank fee lines; the supplier can fill or copy rows in Excel.
     # Formula-based totals update when Unit Price or Quantity changes.
     first_fee_row=row+1

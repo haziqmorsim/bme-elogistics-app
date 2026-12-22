@@ -391,6 +391,10 @@ def save(data, actor):
             raise Conflict('This work order is %s — press Revise to change it' % old.get('status', '').lower())
         if old and data.get('updatedAt') and old.get('updatedAt') and data['updatedAt'] != old['updatedAt']:
             raise Conflict('Someone else saved this work order a moment ago — open it again')
+        if not row and data.get('updatedAt'):            # 1C99: deleted while this copy was open — never brought back silently
+            gone = c.execute("SELECT action, actor_name FROM bm_change_audit WHERE entity_type='work_order' AND entity_id=? ORDER BY id DESC LIMIT 1", (wo_id,)).fetchone()
+            if gone and gone[0] == 'DELETE':
+                raise Conflict('This work order was deleted by %s meanwhile. To keep your copy, press Duplicate and save it as a new one.' % (gone[1] or 'someone'))
         wo = _normalise(data, old)
         wo.pop('autoFromApproval', None)   # 1C68: a person saved it — no longer only "made by the approval"
         renumbered = ''

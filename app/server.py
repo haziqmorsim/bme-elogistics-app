@@ -18,7 +18,6 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote, urljoin
 import pymupdf as fitz
 from assistant_engine import answer, QUERY_ENGINE_VERSION
-from ai_model_optional import enrich as narrate_decision
 from invoice_api import scan_pdf, scan_text, validate_and_import
 import quotation_portal as quotes
 import quotation_board as quotation_board
@@ -51,8 +50,6 @@ INVOICE_MAP = json.loads((ROOT/'data'/'invoice_number_mapping.json').read_text(e
 import invoice_ref_fixes
 MAX_PDF = 25 * 1024 * 1024
 MAX_STATE = 8 * 1024 * 1024
-WEB_HINTS = ('market','industry','freight rate','freight market','shipping rate','shipping market','benchmark','competitor','outlook','latest','current','news','tariff','exchange rate','port congestion','external','internet','web','search','google','evidence from website','search online')
-
 def migrate_project_state(state):
     if not isinstance(state,dict): return state
     for record in (state.get('overrides') or {}).values():
@@ -665,18 +662,6 @@ def ai_agent_unavailable():
     except Exception:
         return RuntimeError
 
-def needs_web_research(question, scope='auto', local_count=None):
-    if scope == 'web':
-        return True
-    if scope == 'local':
-        return False
-    q = (question or '').strip().lower()
-    if any(h in q for h in WEB_HINTS):
-        return True
-    if local_count == 0 and any(w in q for w in ('find','search','look up','show latest','what is','how is','trend','outlook')):
-        return True
-    return False
-
 def contextualize(question, history=None, memory=''):
     """Resolve a few explicit follow-up patterns using recent local conversation context.
     This deliberately avoids fabricating details or sending internal records to web search.
@@ -929,6 +914,13 @@ class _AIContext:
                 return trip_requests.list_trips(500)
             except Exception:return []
         return self._get('trips',load)
+    def deliveries(self):   # 1C99
+        def load():
+            try:
+                import deliveries
+                return deliveries.list_deliveries()
+            except Exception:return []
+        return self._get('deliveries',load)
     def stage_guide(self):
         def load():
             out={}
@@ -965,6 +957,29 @@ def _classic_answer(question,ids=None):
     if per:full=assistant_plus.in_period(full,per)
     res=answer(per[4] if per and per[4] else question,full,selected_ids=ids)
     return assistant_plus.zh_lead(question,res)
+
+
+def _system_answer(ctx,question,page=None,history=None,ids=None):
+    """1C99: one question answered without Claude, from the records this account may see. Never raises."""
+    import assistant_local,assistant_plus
+    try:q=assistant_plus.to_english(question)
+    except Exception:q=question
+    if ids is None:
+        out=assistant_local.answer(ctx,q,page,history)
+        if out:return out
+        if not ctx.can('journey'):return assistant_local.nothing_found(ctx,q,page)   # fee records are not for this account
+    try:res=_classic_answer(q,ids)
+    except Exception as exc:
+        print('Built-in fee answer: %s: %s'%(type(exc).__name__,str(exc)[:200]),flush=True);res={}
+    if not isinstance(res,dict):res={}
+    n=res.get('recordCount') or 0
+    whole=ids is None and n>40 and n>=.9*len(ctx.fee_records()) and res.get('intent') in ('lookup','compare','total','count')   # it took every record: not understood
+    found=bool((n and not whole) or (res.get('priceHistory') or {}).get('results') or res.get('plusTable'))
+    if found or res.get('glossary'):return res
+    other=assistant_local.nothing_found(ctx,q,page)
+    if other.get('sure') or res.get('intent') not in ('plus','price_history','supplier_list') or not res.get('answer'):return other
+    res['followups']=other.get('followups') or [];res['sure']=True   # understood, but nothing is recorded: it says what is missing
+    return res
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -1150,6 +1165,13 @@ class Handler(SimpleHTTPRequestHandler):
             # (and shows the server's folders) — the details stay in the server log
             print('[error text replaced]',self.command,urlsplit(self.path).path[:80],payload['error'][:300],flush=True)
             payload=dict(payload,error='The server could not open a file it needs for this step. Start the step again; if it keeps happening, tell the administrator.')
+        elif status>=400 and isinstance(payload,dict) and isinstance(payload.get('error'),str):
+            # 1C99: a file that could not be opened — the reason in plain words, whichever reader refused it
+            import file_words
+            plain=file_words.EMPTY if status==413 and str(self.headers.get('Content-Length') or '0')=='0' else file_words.of_text(payload['error'])
+            if plain:
+                payload=dict(payload,error=plain)
+                if status>=500:status=422
         if status==200 and isinstance(payload,dict) and isinstance(payload.get('record'),dict) and str(getattr(self,'path','')).startswith('/api/invoice-verification'):
             try:payload['record']=verification.annotate_blockers(payload['record'])
             except Exception:pass
@@ -1268,11 +1290,11 @@ class Handler(SimpleHTTPRequestHandler):
         except (db.OperationalError, ConnectionError, TimeoutError, OSError) as exc:
             import logging
             logging.exception('Auth backend unavailable: %s %s', method, url)
-            return self.respond(503, {'error': 'Database connection is unavailable. Check the server window and PostgreSQL, then retry.'})
+            return self.respond(503, {'error': 'The database did not answer just now. Nothing was changed — please try again in a moment.'})
         except Exception:
             import logging
             logging.exception('Unexpected auth failure: %s %s', method, url)
-            return self.respond(500, {'error': 'Account operation failed on the server. Check the server window for the error; your request was not confirmed.'})
+            return self.respond(500, {'error': 'The server hit an unexpected error, so this was not confirmed. Please try again; if it happens again, tell the administrator the time it happened.'})
 
     def _auth_api(self,method,url):
         if url=='/api/auth/status' and method=='GET':
@@ -3095,7 +3117,7 @@ class Handler(SimpleHTTPRequestHandler):
             except (packing_drafts.DraftError,packing_history.HistoryError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
         if url=='/api/quotation-board/packing-list/load-ai':
             # 1C82: Claude checks a lorry load plan (packing_load_ai.py): stacking rules per package, and tips — nothing is saved
-            import packing_load_ai
+            import packing_load_ai,ai_agent
             try:
                 length=int(self.headers.get('Content-Length','0') or 0)
                 if not 0<length<=600*1024:return self.respond(413,{'error':'Request too large'})
@@ -3103,6 +3125,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if not packing_load_ai.enabled():return self.respond(200,{'off':True,'error':'The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)'})
                 return self.respond(200,packing_load_ai.review(body))
             except (packing_load_ai.LoadAIError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+            except ai_agent.AIUnavailable as exc:      # 1C99: Claude used up or away — the system's own plan stands
+                print('Packing AI: '+str(exc)[:200],flush=True)
+                return self.respond(200,{'off':True,'error':'Claude is not available right now. The plan on this page was worked out by the system and can be used as it is — try the check again later.'})
             except Exception as exc:
                 return self.respond(200,{'error':'The AI check did not answer — try again in a minute ('+type(exc).__name__+')'})
         if url=='/api/quotation-board/lorry-fleet':
@@ -3116,7 +3141,7 @@ class Handler(SimpleHTTPRequestHandler):
             except (lorry_fleet.FleetError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
         if url=='/api/quotation-board/packing-list/combine-ai':
             # 1C79: Claude checks the combine steps of a draft list and adds ideas (packing_combine_ai.py) — nothing is saved
-            import packing_combine_ai
+            import packing_combine_ai,ai_agent
             try:
                 length=int(self.headers.get('Content-Length','0') or 0)
                 if not 0<length<=400*1024:return self.respond(413,{'error':'Request too large'})
@@ -3124,6 +3149,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if not packing_combine_ai.enabled():return self.respond(200,{'off':True,'error':'The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)'})
                 return self.respond(200,packing_combine_ai.review(body))
             except (packing_combine_ai.CombineError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+            except ai_agent.AIUnavailable as exc:      # 1C99: Claude used up or away — the system's own plan stands
+                print('Packing AI: '+str(exc)[:200],flush=True)
+                return self.respond(200,{'off':True,'error':'Claude is not available right now. The plan on this page was worked out by the system and can be used as it is — try the check again later.'})
             except Exception as exc:
                 return self.respond(502,{'error':'The AI check did not answer — try again in a minute ('+type(exc).__name__+')'})
         if url in ('/api/quotation-board/packing-list/insight','/api/quotation-board/packing-list/compare'):
@@ -3386,6 +3414,9 @@ class Handler(SimpleHTTPRequestHandler):
                     length=int(self.headers.get('Content-Length','0') or 0)
                     if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
                     name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                    import ai_agent
+                    if ai_agent.paused():
+                        self.rfile.read(length);return self.respond(409,{'error':'Claude is not available right now — the system reads the file itself','system':True})   # 1C99
                     return self.respond(200,ai_quote_read.read_record(self.rfile.read(length),name))
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
@@ -3515,6 +3546,9 @@ class Handler(SimpleHTTPRequestHandler):
                 length=int(self.headers.get('Content-Length','0') or 0)
                 if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
                 name=unquote(self.headers.get('X-Original-Filename','')).strip()
+                import ai_agent
+                if ai_agent.paused():
+                    self.rfile.read(length);return self.respond(409,{'error':'Claude is not available right now — the lines read by the system are kept','system':True})   # 1C99
                 return self.respond(200,ai_quote_read.read(self.rfile.read(length),name))
             except ValueError as exc:return self.respond(422,{'error':str(exc)})
             except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
@@ -3667,7 +3701,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(400,{'error':'Invalid record IDs'})
                 # 1C27: Claude answers when an AI key is set (any question: records, logistics knowledge, advice);
                 # without a key, or when the AI service cannot be reached, the local engine below answers as before
-                ai_notice=''
+                ai_notice='';ctx=None
                 import ai_agent
                 # 1C63: files attached in the chat (a PDF, a photo, a sheet) — read by the AI with this question only
                 files=[]
@@ -3675,8 +3709,7 @@ class Handler(SimpleHTTPRequestHandler):
                     import ai_files
                     try:files=ai_files.clean(req.get('files'))
                     except ai_files.FileRefused as exc:return self.respond(422,{'error':str(exc)[:240]})
-                    if not ai_agent.configured():
-                        return self.respond(422,{'error':'Reading attached files needs the AI, which is not turned on here. Ask an admin to add an AI key.'})
+                    if not ai_agent.configured():return self.respond(200,ai_files.system_answer(files,question))
                 elif len(body)>64*1024:
                     return self.respond(413,{'error':'The question is too long.'})
                 if ai_agent.configured() and req.get('engine')!='local':
@@ -3691,54 +3724,26 @@ class Handler(SimpleHTTPRequestHandler):
                         res['usedConversationContext']=bool(hist)
                         return self.respond(200,res)
                     except ai_agent.AIUnavailable as exc:
-                        ai_notice=str(exc)[:240]
+                        print('Ask AI: '+str(exc)[:240],flush=True)   # the exact reason is for the admin (server log)
+                        ai_notice=ai_agent.plain_notice(exc)
                     except Exception as exc:
-                        ai_notice='The AI answer failed (%s); answered with the built-in engine instead.'%type(exc).__name__
+                        print('Ask AI: %s: %s'%(type(exc).__name__,str(exc)[:200]),flush=True)
+                        ai_notice=ai_agent.plain_notice('')
                     finally:
                         _sp.follow(None)
-                    if files:   # the built-in engine cannot read files: say so rather than answer without them
-                        return self.respond(503,{'error':'The AI could not read the file right now (%s). Try again in a moment.'%ai_notice[:160]})
-                import cost_history,assistant_plus
-                # 1C23: cost per km, project ranking, invoice counts, cheapest supplier — answered from the data first
-                if scope!='web':
-                    pool=unified_journey_records()
-                    if ids is not None:
-                        chosen={str(i) for i in ids};pool=[r for r in pool if str(r.get('id')) in chosen]
-                    plus=assistant_plus.answer(resolved_question,pool)
-                    if plus:
-                        plus['usedConversationContext']=used_context
-                        if ai_notice:plus['aiNotice']=ai_notice
-                        return self.respond(200,plus)
-                if scope!='web' and cost_history.parse_question(resolved_question) is not None:
-                    if ids is None:
-                        entries=cost_history_entries()
-                    else:
-                        selected={str(i) for i in ids}
-                        entries=cost_history.normalise_sources(
-                            r for r in unified_journey_records() if str(r.get('id')) in selected)
-                    history_answer=cost_history.answer_question(resolved_question,entries)
-                    history_answer['usedConversationContext']=used_context
-                    if ai_notice:history_answer['aiNotice']=ai_notice
-                    return self.respond(200,history_answer)
-                full=unified_journey_records()
-                # 1C23: “上个月 / last month / Nov 2026 / 11月” — only the fee lines invoiced in that period
-                per=assistant_plus.period(resolved_question) if scope!='web' else None
-                if per:
-                    full=assistant_plus.in_period(full,per);resolved_question=per[4] or resolved_question
-                local_answer=answer(resolved_question,full,selected_ids=ids)
-                if per:
-                    local_answer['title']=str(local_answer.get('title') or '')+' · '+(per[3] if assistant_plus.zh(question) else per[2])
-                    local_answer['answer']=('期间：'+per[3]+'（按发票日期）。' if assistant_plus.zh(question) else 'Period: '+per[2]+' (by invoice date). ')+str(local_answer.get('answer') or '')
-                    local_answer.setdefault('filters',{})
-                    if isinstance(local_answer['filters'],dict):local_answer['filters']['period']=per[2]
-                local_answer=assistant_plus.zh_lead(question,local_answer)
-                if needs_web_research(resolved_question, scope=scope, local_count=local_answer.get('recordCount')):
+                    if files:   # 1C99: the system reads what is written in the file itself; a photo needs Claude or a scan
+                        return self.respond(200,dict(ai_files.system_answer(files,question),aiNotice=ai_notice))
+                # 1C99: the system answers by itself (jobs, invoices, work orders, packing lists, deliveries, how-to, terms,
+                # sums — then the fee engine); 'web' is only searched when it is asked for
+                if scope=='web':
                     web_answer=search_web(resolved_question)
                     web_answer['usedConversationContext']=used_context
                     return self.respond(200,web_answer)
+                if ctx is None:ctx=_AIContext(self._current_user(),lambda q:_classic_answer(q))
+                local_answer=_system_answer(ctx,resolved_question,page,[h for h in history if isinstance(h,dict)],ids)
                 local_answer['usedConversationContext']=used_context
                 if ai_notice:local_answer['aiNotice']=ai_notice
-                return self.respond(200,local_answer if scope=='local' or local_answer.get('strictFeeType') else narrate_decision(resolved_question,local_answer))
+                return self.respond(200,local_answer)
             if not body.startswith(b'%PDF'):
                 return self.respond(400,{'error':'Not a PDF'})
             do_ocr=self.headers.get('X-OCR','0')=='1'
@@ -3809,8 +3814,13 @@ def _bm_run(self,fn,a,k):
             if not getattr(self,'_bm_response_started',False):
                 # 1C92: the database not answering (a dropped connection, a time-out) is said as such — try again later
                 busy=isinstance(exc,(db.OperationalError,ConnectionError,TimeoutError))
+                import file_words
+                plain='' if busy else file_words.of(exc)
+                if plain:                      # 1C99: the uploaded file could not be opened — not a fault of the server
+                    try:return self.respond(422,{'error':plain})
+                    except Exception:return None
                 try:return self.respond(503 if busy else 500,{'error':'The database did not answer, so this was not confirmed — try again in a moment.' if busy else
-                                                              'The server hit an unexpected error and nothing was saved. Details are in the server window.'})
+                                                              'The server hit an unexpected error and nothing was saved. Please try again; if it happens again, tell the administrator the time it happened.'})
                 except Exception:pass
 for _name in ('do_GET','do_POST','do_DELETE','do_PUT','do_PATCH'):
     if hasattr(Handler,_name):setattr(Handler,_name,_bm_safe_route(getattr(Handler,_name)))

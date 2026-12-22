@@ -936,3 +936,7 @@ html[data-theme="light"]:not(#vxl):not(z)[data-theme="light"]:not(#v1c) body.bm-
 @media (max-width:640px){html[data-theme="light"]:not(#vxl):not(z) body table.bm-stack:not(#a):not(#b) tr>:is(td,th){border:0!important;box-shadow:none!important}}
 @media (max-width:760px){html[data-theme="light"]:not(#vxl) table.quotation-list-table tr.quotation-list-row{border:1px solid rgba(201,207,217,0.12);background:var(--card,#090b0f)}}
 @media (max-width:760px){html[data-theme="light"]:not(#vxl) table.quotation-list-table tr.quotation-list-row>td{border:0!important}}
+/* 1C99: a date that cannot be right */
+html:not(#vxl) .anchor-grid label{align-content:start}
+html:not(#vxl) body .anchor-grid label small.vx-date-doubt{color:#a4341f!important;font-weight:600!important}html:not(#vxl) .vx-date-doubt:empty{display:none}
+html[data-theme="dark"]:not(#vxl) body .anchor-grid label small.vx-date-doubt{color:#ffb4a2!important}

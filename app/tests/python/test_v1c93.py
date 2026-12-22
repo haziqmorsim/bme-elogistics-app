@@ -131,7 +131,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         res = 'saved'
     except KeyError as e:
         res = str(e)
-    check('a quote record deleted meanwhile is not made again (404: the page offers "save it as a new quote record")', 'not found' in res, res)
+    check('a quote record deleted meanwhile is not made again (404: the page offers "save it as a new quote record")', 'deleted by someone else' in res, res)
 
     # trips
     trip0 = {'customer': 'EXAMPLE CO', 'origin': 'EXAMPLE SITE', 'destination': 'EXAMPLE PORT', 'lorries': [{'type': '3T lorry', 'qty': 1}], 'trips': 1,
