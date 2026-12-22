@@ -24,8 +24,8 @@
     <div class="grid2">
      <label class="field"><span>Full name</span><div class="input" data-icon="user"><input id="displayName" placeholder="Your full name" autocomplete="name" maxlength="100" required></div></label>
      <label class="field"><span>Work email</span><div class="input" data-icon="mail"><input type="email" id="email" placeholder="name@company.com" autocomplete="email" maxlength="254" required></div></label>
-     <label class="field"><span>Password</span><div class="input" data-icon="lock"><input type="password" id="password" placeholder="Create a password" autocomplete="new-password" minlength="12" required></div><div class="meter" data-for="password"><i></i><i></i><i></i><i></i></div><div class="meter-label">At least 12 characters</div><div class="caps">Caps Lock is on</div></label>
-     <label class="field"><span>Confirm password</span><div class="input" data-icon="lock"><input type="password" id="confirmPassword" placeholder="Repeat password" autocomplete="new-password" minlength="12" required></div><div class="meter-label" id="matchHint">&nbsp;</div></label>
+     <label class="field"><span>Password</span><div class="input" data-icon="lock"><input type="password" id="password" placeholder="Create a password" autocomplete="new-password" minlength="8" required></div><div class="meter" data-for="password"><i></i><i></i><i></i><i></i></div><div class="meter-label">At least 8 characters</div><div class="caps">Caps Lock is on</div></label>
+     <label class="field"><span>Confirm password</span><div class="input" data-icon="lock"><input type="password" id="confirmPassword" placeholder="Repeat password" autocomplete="new-password" minlength="8" required></div><div class="meter-label" id="matchHint">&nbsp;</div></label>
     </div>
     <div class="row"><label class="check"><input id="show" type="checkbox">Show passwords</label><span style="font-size:12px;color:var(--ink-3)">Administrators can never see your password.</span></div>
     <button class="btn" id="submitBtn" type="submit"><span class="spin"></span><span class="t">Create account</span></button>
@@ -71,7 +71,7 @@ $('registerForm').onsubmit=async event=>{event.preventDefault();$('message').tex
  const name=$('displayName').value.trim(),mail=$('email').value.trim(),pw=$('password').value;
  if(name.length<2){fail(Error('Enter your full name'));return}
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){fail(Error('Enter a valid work email'));return}
- if(pw.length<12){fail(Error('Password must be at least 12 characters'));return}
+ if(pw.length<8){fail(Error('Password must be at least 8 characters'));return}
  if(pw!==$('confirmPassword').value){fail(Error('Passwords do not match'));return}
  const btn=$('submitBtn');BMAuth.busy(btn,true,'Submitting…');
  try{const out=await post('/api/auth/register',{displayName:name,email:mail,password:pw,confirmPassword:$('confirmPassword').value});

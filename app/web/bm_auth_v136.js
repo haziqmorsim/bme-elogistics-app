@@ -40,17 +40,17 @@ function decorateInputs(){
 
 function strength(pw){
   if(!pw)return 0;
-  let s=0;if(pw.length>=12)s++;if(pw.length>=16)s++;
-  if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw))s++;if(/\d/.test(pw)&&/[^A-Za-z0-9]/.test(pw))s++;
-  if(pw.length<12)s=Math.min(s,1);
-  return Math.max(1,Math.min(4,s));
+  if(pw.length<8)return 1;   // too short
+  let s=2;if(pw.length>=12)s++;
+  if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw)&&/\d/.test(pw))s++;
+  return Math.min(4,s);
 }
 function wireMeters(){
   document.querySelectorAll('.meter[data-for]').forEach(m=>{
     const input=document.getElementById(m.dataset.for),label=m.nextElementSibling;
     if(!input)return;
-    const words=['','Too short — use at least 12 characters','Fair','Good','Strong'];
-    input.addEventListener('input',()=>{const s=input.value?strength(input.value):0;m.dataset.s=String(s);if(label&&label.classList.contains('meter-label'))label.textContent=input.value?words[s]:'At least 12 characters';});
+    const words=['','Too short — use at least 8 characters','Fair','Good','Strong'];
+    input.addEventListener('input',()=>{const s=input.value?strength(input.value):0;m.dataset.s=String(s);if(label&&label.classList.contains('meter-label'))label.textContent=input.value?words[s]:'At least 8 characters';});
   });
 }
 

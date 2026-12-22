@@ -168,7 +168,7 @@ def needs_setup(db):
         return c.execute('SELECT COUNT(*) FROM bm_users').fetchone()[0]==0
 
 def password_digest(password, salt=None):
-    if not isinstance(password,str) or len(password)<12 or len(password)>256: raise AccessError('Password must be 12–256 characters',400)
+    if not isinstance(password,str) or len(password)<8 or len(password)>256: raise AccessError('Password must be 8–256 characters',400)
     salt=salt or secrets.token_bytes(24)
     try:
         encoded = password.encode()
@@ -328,7 +328,7 @@ def _login_throttle(username, successful=False):
         _AUTH_ATTEMPTS[key]=attempts
 
 def _password_matches(row, password):
-    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+    if not isinstance(password, str) or not 8 <= len(password) <= 256:
         return False
     try:
         expected = bytes.fromhex(row['password_hash'])

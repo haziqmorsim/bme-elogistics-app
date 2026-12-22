@@ -23,8 +23,8 @@
    <div class="grid2">
     <label class="field"><span>Name</span><div class="input" data-icon="user"><input id="displayName" readonly></div></label>
     <label class="field"><span>Work email</span><div class="input" data-icon="mail"><input id="email" type="email" autocomplete="username" readonly></div></label>
-    <label class="field"><span>Password</span><div class="input" data-icon="lock"><input type="password" id="password" placeholder="Create a password" autocomplete="new-password" minlength="12" required></div><div class="meter" data-for="password"><i></i><i></i><i></i><i></i></div><div class="meter-label">At least 12 characters</div><div class="caps">Caps Lock is on</div></label>
-    <label class="field"><span>Confirm password</span><div class="input" data-icon="lock"><input type="password" id="confirmPassword" placeholder="Repeat password" autocomplete="new-password" minlength="12" required></div><div class="meter-label" id="matchHint">&nbsp;</div></label>
+    <label class="field"><span>Password</span><div class="input" data-icon="lock"><input type="password" id="password" placeholder="Create a password" autocomplete="new-password" minlength="8" required></div><div class="meter" data-for="password"><i></i><i></i><i></i><i></i></div><div class="meter-label">At least 8 characters</div><div class="caps">Caps Lock is on</div></label>
+    <label class="field"><span>Confirm password</span><div class="input" data-icon="lock"><input type="password" id="confirmPassword" placeholder="Repeat password" autocomplete="new-password" minlength="8" required></div><div class="meter-label" id="matchHint">&nbsp;</div></label>
    </div>
    <div class="row"><label class="check"><input id="show" type="checkbox">Show passwords</label><span id="roleText" style="font-size:12px;color:var(--ink-3)"></span></div>
    <button class="btn" id="submitBtn" type="submit"><span class="spin"></span><span class="t">Create my account</span></button>
@@ -53,7 +53,7 @@ async function begin(){
 let going=false;
 $('acceptForm').onsubmit=async e=>{e.preventDefault();$('message').textContent='';
  const pw=$('password').value,cf=$('confirmPassword').value;
- if(pw.length<12){fail(Error('Use at least 12 characters'));return}
+ if(pw.length<8){fail(Error('Use at least 8 characters'));return}
  if(pw!==cf){fail(Error('Passwords do not match'));return}
  const btn=$('submitBtn');BMAuth.busy(btn,true,'Creating…');
  try{await post('/api/auth/accept-invitation',{token,password:pw,confirmPassword:cf});going=true;BMAuth.busy(btn,true,'Opening sign in…');

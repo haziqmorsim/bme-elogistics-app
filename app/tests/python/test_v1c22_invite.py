@@ -59,7 +59,7 @@ check('creating / resending / cancelling needs User Management', all(x in adm_bl
 check('Supabase sync and remove are administrator-only', adm_block.count("user.get('role')!='admin'") >= 2)
 acc = read('web/accept-invite.html')
 check('invitation page: token from the # part, then removed from the address bar', "location.hash.slice(1)" in acc and 'history.replaceState' in acc and 'no-referrer' in acc)
-check('… password twice, at least 12, then Sign in with the e-mail filled', 'confirmPassword' in acc and 'pw.length<12' in acc and "/login.html?invited=1&email=" in acc)
+check('… password twice, at least 8, then Sign in with the e-mail filled', 'confirmPassword' in acc and 'pw.length<8' in acc and "/login.html?invited=1&email=" in acc)
 adm = read('web/admin.html')
 js = read('web/admin_accounts.js')
 check('Add user = invitation: e-mail, name, role; no password, no “Account active”',
