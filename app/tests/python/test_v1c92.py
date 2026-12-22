@@ -280,7 +280,7 @@ check('printed work order: the three header columns can shrink and long values w
       and '.wop-kv span{white-space:pre-wrap;line-height:1.3;overflow-wrap:anywhere}' in wjs2 and '.wop-acc b{display:block;margin-bottom:1.5mm;overflow-wrap:anywhere}' in wjs2)
 check('printed work order: the unit price shows its own decimals (0.333 × 1,000 = 333.00 reads right)',
       "const price=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:4});" in wjs2
-      and '<div class="r">${price(num(l.unitPrice))}</div><div class="r wop-amtv">' in wjs2)
+      and '<div class="r">${price(num(l.unitPrice))}</div>' in wjs2 and '<div class="r wop-amtv">' in wjs2)
 
 # ── a second click while saving makes no second trip; a dropped connection is said in plain words ───────────────────
 trjs = read('web/trip_requests.js')

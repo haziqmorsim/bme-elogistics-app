@@ -120,7 +120,7 @@ check('Work Orders: the list first, the form on its own page (header hidden whil
       and '.wo-body.detail-open .wo-list,.wo-body:not(.detail-open) .wo-detail{display:none}' in woc and '.wo-app:has(.wo-body.detail-open) :is(.wo-hero,.wo-banner){display:none}' in woc and 'mobileDetail' not in wo)
 check('Work Orders: Create work order; back goes to the list', ('<span>Create work order</span>' in wo or '<span>From approved quotation</span>' in wo) and "if(a==='back'){if(!(await leaveOk()))return;W.cur=null;" in wo)
 check('Work Orders list: columns and the actions on each row (edit, duplicate, print, delete a draft / cancel an issued one)', 'class="wo-row-head" role="row"' in wo
-      and all('data-lact="%s"' % x in wo for x in ('edit', 'dup', 'print')) and "neverIssued(o)?['del','Delete the draft',I.trash]:o.status!=='Cancelled'?['del','Cancel this work order (it is kept)',I.ban]:null" in wo
+      and all('data-lact="%s"' % x in wo for x in ('edit', 'dup', 'print')) and "neverIssued(o)?['del','Delete the draft',I.trash]:o.status==='Cancelled'?(o.signed?null:['del','Delete this cancelled work order',I.trash]):['del','Cancel this work order (it is kept)',I.ban];" in wo
       and "'/cancel',{method:'POST',body:{reason:r.trim()}}" in wo)
 check('Work Orders list: who made it and who changed it last', 'function whoRows(o)' in wo and "'createdBy': p.get('createdBy')" in read('backend/workorders.py') and re.search(r"INDEX_KEY = 'work_orders_index_1c(6[3-9]|[7-9]\d)'", read('backend/workorders.py')))   # 1C70: newer key
 check('Work Orders: choosing a known supplier keeps the cursor (what you type next is not lost)', 'setTimeout(renderKeep,0)' in wo and 'function renderKeep()' in wo)

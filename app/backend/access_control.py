@@ -373,9 +373,12 @@ def authenticate(db, username, password):
         if not row:
             # V1C22: someone who registered and verified the e-mail is sent straight to this page — with the right
             # password, say that the administrator still has to approve (a wrong password says nothing more)
-            reg = c.execute("SELECT password_salt,password_hash,email_verified FROM bm_registration_requests "
+            reg = c.execute("SELECT password_salt,password_hash,email_verified,verification_hash FROM bm_registration_requests "
                             "WHERE lower(email)=lower(?) AND status='pending' ORDER BY requested_at DESC LIMIT 1", (username,)).fetchone()
             if reg and reg['password_hash'] and _password_matches(reg, password):
+                # 1D02: registered, but the code from the e-mail was never entered — nobody is waiting for the administrator yet
+                if not reg['email_verified'] and reg['verification_hash']:
+                    raise AccessError('Your e-mail address is not confirmed yet: the code we e-mailed was not entered. Press Create account and register again with the same e-mail to get a new code — or ask your administrator to approve you.', 403)
                 raise AccessError('Your registration is waiting for administrator approval. You will receive an e-mail when your account is active — then sign in here.', 403)
         if not row or not row['active'] or not _password_matches(row, password):
             raise AccessError('Invalid username or password', 401)
@@ -777,8 +780,11 @@ def register_request(database, email, display_name, password, confirmation=None,
         c.execute('SELECT pg_advisory_xact_lock(749210111)')
         if c.execute('SELECT id FROM bm_users WHERE lower(username)=lower(?) OR lower(email)=lower(?)',(mail,mail)).fetchone():
             raise AccessError('Email already registered. Use Sign In or Forgot Password.',409)
-        if c.execute("SELECT id FROM bm_registration_requests WHERE lower(email)=lower(?) AND status='pending'",(mail,)).fetchone():
-            raise AccessError('An application for this email is already pending. Use the existing verification or request a new code.',409)
+        waiting=c.execute("SELECT id,email_verified,verification_hash FROM bm_registration_requests WHERE lower(email)=lower(?) AND status='pending'",(mail,)).fetchone()
+        if waiting and (waiting['email_verified'] or not waiting['verification_hash']):
+            raise AccessError('Your registration was already received and is waiting for your administrator. You will get an e-mail when the account is active.',409)
+        if waiting:   # 1D02: the code was never entered (the page was closed): registering again starts afresh, with a new code
+            c.execute("DELETE FROM bm_registration_requests WHERE id=? AND status='pending' AND email_verified=0",(waiting['id'],))
         try:
             if supa:
                 c.execute("""INSERT INTO bm_registration_requests
@@ -891,7 +897,7 @@ def list_registration_requests(database):
     return [{'id':r['id'],'username':r['username'],'displayName':r['display_name'],'email':r['email'],'emailVerified':bool(r['email_verified']),
              'verificationMode':'admin' if (not r['email_verified'] and not r['verification_hash']) else 'email','status':r['status'],'requestedAt':r['requested_at'],'reviewedAt':r['reviewed_at'],'note':r['review_note']} for r in rows]
 
-def decide_registration(database, request_id, actor_id, action, role='user', permissions=None, note=''):
+def decide_registration(database, request_id, actor_id, action, role='user', permissions=None, note='', identity_confirmed=False):
     if action not in ('approve','reject'):raise AccessError('Invalid registration action',400)
     if role not in ('user','manager','coo'):raise AccessError('Invalid registration role',400)
     perms=check_permissions(permissions if permissions is not None else defaults_for_role(role))
@@ -905,6 +911,10 @@ def decide_registration(database, request_id, actor_id, action, role='user', per
         if not r:raise AccessError('Registration not found',404)
         if r['status']!='pending':raise AccessError('Registration already reviewed',409)
         admin_verified=action=='approve' and not r['email_verified'] and not r['verification_hash']
+        # 1D02: the code was never entered — the administrator (nobody else) can say "I know this person" and approve
+        if action=='approve' and not r['email_verified'] and r['verification_hash'] and identity_confirmed is True:
+            if actor_role!='admin':raise AccessError('Only an administrator can approve a registration whose e-mail is not confirmed',403)
+            admin_verified=True;note=note or 'Identity confirmed by the administrator (the e-mail code was not entered)'
         if action=='approve' and not r['email_verified'] and not admin_verified:raise AccessError('Employee must verify their email before approval',409)
         if action=='reject':
             c.execute("UPDATE bm_registration_requests SET status='rejected',reviewed_at=?,reviewed_by=?,review_note=?,password_hash='',password_salt='' WHERE id=?",(now,actor_id,note,request_id))

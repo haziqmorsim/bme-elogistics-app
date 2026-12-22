@@ -877,7 +877,10 @@ def _fill_roles(roles, text, bs, hdr_end):
         roles[0] = 'pkg'
     if 'qty' not in roles and 'desc' in roles:             # the quantity stands right of the description, before the unit
         d = roles.index('desc')
-        if d + 1 < n and roles[d + 1] is None and share_numeric(d + 1)[0] >= 0.7:
+        # 1D01: the one column between the description and the unit is the quantity, however badly its figures read as words
+        # (a lone "1" reads as "al") — it was left out without a word when its heading was not read either
+        between = d + 2 < n and roles[d + 1] is None and roles[d + 2] == 'uom'
+        if d + 1 < n and roles[d + 1] is None and (between or share_numeric(d + 1)[0] >= 0.7):
             roles[d + 1] = 'qty'
     if 'qty' in roles and 'uom' not in roles and roles.index('qty') + 1 < n and roles[roles.index('qty') + 1] is None:
         roles[roles.index('qty') + 1] = 'uom'

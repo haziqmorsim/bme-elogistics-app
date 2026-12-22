@@ -599,3 +599,11 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor.qx-fina
 @media (max-width:640px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-acts>button{flex:1 1 100%}}
 /* 1C99: the closed fee drawer waits beside the page — its shadow fell on the right edge of every page */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #drawer.drawer:not(.open){box-shadow:none!important}
+/* 1D00: Analysis stands out in the worksheet's tools — a filled violet button, larger than its neighbours */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #worksheetPanel #jaOpenBtn{background:#6d4fe0!important;color:#fff!important;border:1px solid #6d4fe0!important;font-weight:800!important;font-size:15px!important;padding-inline:18px!important;box-shadow:0 0 0 3px rgba(109,79,224,.26)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #worksheetPanel #jaOpenBtn :is(span,svg){color:#fff!important;stroke:currentColor}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #worksheetPanel #jaOpenBtn:is(:hover,:focus-visible){background:#5b3fd0!important;border-color:#5b3fd0!important;outline:2px solid rgba(109,79,224,.55)!important;outline-offset:3px}
+/* 1D00: "See details" of a price in Analysis is a filled button; "What's in it?" goes under its amount when the cell is narrow */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #jaPage .ja-pop-acts .ja-see{background:#2f63dd!important;color:#fff!important;border:1px solid #2f63dd!important;font-weight:700!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #jaPage .ja-pop-acts .ja-see:is(:hover,:focus-visible){background:#2653c2!important;border-color:#2653c2!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor .quote-grid td.amount:has(>:is(.qi-chip,.qi-add.hint)){white-space:normal!important}

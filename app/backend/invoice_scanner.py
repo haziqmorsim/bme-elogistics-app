@@ -98,6 +98,24 @@ def _squash(text):
  t=re.sub(r'[^A-Z0-9]','',str(text).upper())
  return t.translate(str.maketrans('01|5$8','OIISSB'))
 
+_CO_LINE=re.compile(r'\b(?:SDN\.?\s*B[HN]D|BERHAD|ENTERPRISE|TRADING|PLT)\b',re.I)
+_CO_PLAIN={'SDN','BHD','BERHAD','LOGISTICS','LOGISTIC','TAX','INVOICE','ORIGINAL','COPY','COMPANY','THE','AND','SERVICES','SERVICE','CUSTOMER','PAGE','DATE','NUMBER'}
+def _other_company(lines,name):
+ """1D00: the issuer's own name is printed clearly and is another company's ("GLOBAL EXAMPLE LOGISTICS" is not the known
+ "… LOGISTICS" it resembles): a word of five letters or more that is in no way in the known name."""
+ import difflib,invoice_any
+ mine=[_squash(w) for w in re.findall(r"[A-Za-z&']+",name)]
+ cand=[]
+ for l in lines[:12]:
+  if re.match(r'^\W*(?:BILL\s*TO|SOLD\s+TO|TO\b|M/S|CUSTOMER|ATTN|MESSRS)',l,re.I):break
+  if _CO_LINE.search(l) and not invoice_any.buyer_line(l) and not invoice_any._NOISE_NAME.search(l):cand.append(l)
+ if not cand:return False
+ for l in cand:
+  words=[w for w in re.findall(r'[A-Za-z]{5,}',re.split(r'\bSDN\b|\bENTERPRISE\b|\bTRADING\b|\bBERHAD\b',l,flags=re.I)[0]) if w.upper() not in _CO_PLAIN]
+  odd=[w for w in words if max([difflib.SequenceMatcher(None,_squash(w),m).ratio() for m in mine]+[0])<.6 and _squash(w) not in _squash(name)]
+  if not odd:return False
+ return True
+
 def _fuzzy_vendor(header):
  import difflib
  h=_squash(header)
@@ -122,7 +140,7 @@ def detect_supplier(lines):
  if 'FUMIGATION SDN BHD' in header and ('VANGUARD' in header or 'vanguard_fsb' in ' '.join(lines).lower()):return 'VANGUARD FUMIGATION SDN BHD','VANGUARD','Issuer confirmed by logo/email and header'
  # V1C·21: a company name with OCR slips ('Q EXPRESS LlNE SDN BHD', 'UNIMAJU LOG1STICS') is still recognised
  hit=_fuzzy_vendor(header)
- if hit:return hit[0],hit[1],'Printed company header (OCR-tolerant match)'
+ if hit and not _other_company(lines,hit[0]):return hit[0],hit[1],'Printed company header (OCR-tolerant match)'
  # V1C·21: a smudged company name — the issuer's own e-mail domain or registration number still says who it is
  body=' '.join(lines[:40]).lower()
  for finger,name,short in (('vanguard_fsb@','VANGUARD FUMIGATION SDN BHD','VANGUARD'),('1027417-p','VANGUARD FUMIGATION SDN BHD','VANGUARD'),
@@ -140,6 +158,7 @@ def detect_supplier(lines):
  match=re.search(r'([A-Z][A-Z &().-]{6,70}(?:SDN BHD|TRADING|LOGISTICS))',header)
  if match and 'BOILERMECH' not in match.group(1):
   known=_fuzzy_vendor(match.group(1))
+  if known and _other_company(lines,known[0]):known=None
   if known:return known[0],known[1],'Printed company header (OCR-tolerant match)'
   return normalized(match.group(1)), '', 'Unverified OCR header'
  # V130A: some layouts print the issuer beside the SST / TIN block lower on the page.
@@ -2838,7 +2857,24 @@ def parse_page(page_no, text, method='OCR'):
  unique[:]=drop_tax_summary_rows(unique)
  for _row in unique:tax_tail_fix(_row);reconcile_unit_price(_row)   # 1C23: qty x unit price must give the amount
  context_fields['_ctx']=route_context(lines)   # 1C53: for the service codes after the scan (dropped before the answer)
- return {'page':page_no,**context_fields,'supplier':supplier,'supplierShort':short,'supplierEvidence':supp_evidence,'invoiceRef':inv_ref,'invoiceRefEvidence':inv_ev,'invoiceDate':dates['invoiceDate'],'serviceDate':dates['serviceDate'],'deliveryDate':dates['deliveryDate'],'arrivalDate':dates['arrivalDate'],'dateEvidence':dates['dateEvidence'],'summary':cls_summary(lines,unique) if short=='CLS' else fm_summary(lines,unique) if short=='FM GLOBAL' else nhs_trip_rows.summary(lines,invoice_summary(lines)) if trip_rows else invoice_summary(lines),'fees':unique,'sourceRowIndicators':source_indicators,'ocrMethod':method,'textPreview':text[:2200], 'fullText':text, 'shipmentMeasurements':extract_shipment_measurements(lines),**extract_invoice_terms(text)}
+ _page={'page':page_no,**context_fields,'supplier':supplier,'supplierShort':short,'supplierEvidence':supp_evidence,'invoiceRef':inv_ref,'invoiceRefEvidence':inv_ev,'invoiceDate':dates['invoiceDate'],'serviceDate':dates['serviceDate'],'deliveryDate':dates['deliveryDate'],'arrivalDate':dates['arrivalDate'],'dateEvidence':dates['dateEvidence'],'summary':cls_summary(lines,unique) if short=='CLS' else fm_summary(lines,unique) if short=='FM GLOBAL' else nhs_trip_rows.summary(lines,invoice_summary(lines)) if trip_rows else invoice_summary(lines),'fees':unique,'sourceRowIndicators':source_indicators,'ocrMethod':method,'textPreview':text[:2200], 'fullText':text, 'shipmentMeasurements':extract_shipment_measurements(lines),**extract_invoice_terms(text)}
+ return _any_layout(_page,lines,page_no,context,short)
+
+def _any_layout(parsed,lines,page_no,context,short):
+ """1D00: an invoice layout the rules above do not know (invoice_any.py): the number, date, issuer, totals and lines that are
+ missing — a line only when it adds up to the printed total, or when nothing was read."""
+ try:
+  import invoice_any
+  if parsed.get('documentType')=='MULTI_SUPPLIER_COMPARISON' or any(f.get('tripDetails') for f in parsed.get('fees') or []):return parsed
+  def make(n,desc,raw,net,sst,q,u,warns):
+   f=_v75_fee(n,desc,page_no,raw,net,context,sst=sst,quantity=q,uom=u,extra_warnings=warns)
+   f['description']=f['originalOcrDescription']=desc
+   if sst is not None:f['grossRM']=round(net+sst,2)
+   f['aiInterpretation']=understand(desc,raw)
+   return f
+  return invoice_any.improve(parsed,lines,make,bool(short))
+ except Exception:
+  return parsed
 
 def _parse_page_safely(page_no,text,method,exc):
     """V1C·21: the page header (supplier, invoice number, dates) when the vendor table reader failed on a cell."""

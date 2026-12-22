@@ -160,15 +160,17 @@ function invoiceReviewSummary(doc, existing){
  const missing=Math.max(0,Number(cv.sourceRows||0)-Number(cv.detectedFees||0));
  const unpriced=(doc.fees||[]).filter(f=>f.netRM==null||f.netRM==='').length;
  let title='Review invoice details', detail='Check the original PDF and verify each fee before importing.', level='neutral';
- if(existing.length){title='Existing invoice detected'; detail=`${existing.length} fee record(s) already use this invoice reference. Confirm whether any lines are genuinely missing.`;level='critical';}
- else if(missing||unpriced){title='Check fee completeness and amounts';detail=`${doc.fees.length} fee candidate(s) · ${missing} possible missing row(s) · ${unpriced} NET amount(s) not verified.`;level='critical';}
+ // 1D00: "Existing invoice detected" is no longer a box of its own here — the import still refuses the lines that are there
+ // (importReadiness says why, beside the button)
+ if(existing.length&&!missing&&!unpriced)return '';
+ if(missing||unpriced){title='Check fee completeness and amounts';detail=`${doc.fees.length} fee candidate(s) · ${missing} possible missing row(s) · ${unpriced} NET amount(s) not verified.`;level='critical';}
  else if((doc.warnings||[]).length){title='Review OCR details';detail='Check route, invoice dates, equipment and fee descriptions against the PDF.';level='neutral';}
  else{title='Verify before import';detail=`${doc.fees.length} fee line(s) detected. Confirm source PDF, NET and classification.`;}
  return `<div class="iw-review-summary iw-review-summary--single" role="group" aria-label="Main invoice check"><div class="iw-review-item ${level}"><div class="iw-review-line"><span class="iw-review-index">!</span><div><strong>${esc(title)}</strong><p>${esc(detail)}</p></div></div></div></div>`;
 }
 function docMarkup(doc,i){const t=totals(doc);const existing=alreadyThere(doc.invoiceRef);return `<article class="iw-doc" data-invoice="${i}"><header class="iw-doc-heading"><div><h4>${esc(doc.invoiceRef||'Invoice reference requires review')} · ${esc(doc.supplier||'Supplier not detected')}</h4><small>${esc(doc.documentType==='CREDIT_NOTE'?'CREDIT NOTE · manual adjustment required':doc.documentType==='MULTI_SUPPLIER_COMPARISON'?'SUPPLIER COMPARISON · not an invoice':doc.documentType==='PROFORMA'?'PROFORMA · not an Actual invoice':'INVOICE')} · Pages: ${esc((doc.pages||[]).join(', '))} · ${t.lines} fee candidates · ${esc(doc.reviewStatus||'Human review required')}</small></div><span class="iw-count-chip">${t.approved}/${t.lines} approved</span></header>${proofMarkup(doc)}${headerCheckMarkup(doc)}<div class="iw-doc-inner">
  ${invoiceReviewSummary(doc,existing)}
- ${doc.fees.some(f=>f.tripDetails)?'<div class="iw-warning"><b>Multi-trip invoice.</b> Review each route, service date, DO number and vehicle against its own source row. Repeated destinations may be separate trips.</div>':''}
+
  <div class="iw-edit-grid">${field('Supplier (issuer)','supplier',doc.supplier,'Company issuing invoice')}${field('Invoice number','invoiceRef',doc.invoiceRef,'Original invoice reference')}
  ${field('Invoice date','invoiceDate',doc.invoiceDate,'DD/MM/YYYY')}${field('Service date','serviceDate',doc.serviceDate,'DD/MM/YYYY')}
  ${field('Project Number','shipment',doc.shipment,'e.g. MP0776T')}${field('Supplier code','supplierShort',doc.supplierShort,'e.g. QEL')}
@@ -205,8 +207,10 @@ function importReadiness(doc){
 /* V1C·21: one line that says whether the amounts were proved by the invoice's own printed total. */
 /* V1C22: the invoice number / date notes from the scan (a split date reading, a number that does not line up with
    the supplier's other invoices in the PDF) are shown above the fees, so the person checks them before importing. */
-function headerCheckMarkup(doc){const notes=[...new Set((doc.ocrWarnings||[]).filter(w=>/invoice number|invoice date|date readings/i.test(String(w))))];
- if(!notes.length)return '';
+function headerCheckMarkup(doc){const notes=[...new Set((doc.ocrWarnings||[]).filter(w=>/invoice number|invoice date|date readings/i.test(String(w))&&!/^\s*Read by\b|every amount read|add up to the printed total/i.test(String(w))))];   // 1D00: only a real doubt — not that all was read
+ // 1D00: a discount under the lines changes what the invoice costs — the lines alone come to more than was charged
+ const disc=[...new Set((doc.ocrWarnings||[]).filter(w=>/^Discount printed/i.test(String(w))))];
+ if(!notes.length)return disc.length?`<div class="iw-proof check iw-header-check">⚠ ${disc.map(esc).join(' · ')}</div>`:'';
  return `<div class="iw-proof check iw-header-check">⚠ Check the invoice number and date on the PDF: ${notes.map(esc).join(' · ')}</div>`;}
 /* V1C22: road km of a lorry fee (02x origin trucking, 07x delivery). Worked out automatically from the fee's origin →
    destination as soon as both are filled (OpenStreetMap place search + driving route), kept with the fee when it is

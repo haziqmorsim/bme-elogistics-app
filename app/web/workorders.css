@@ -594,3 +594,13 @@ html body #workOrderView:not(#w1):not(#w2) .wo-items.grid input::placeholder{col
  .wo-items.grid .wo-line-tools.c-tools{grid-template-columns:repeat(4,34px);justify-content:end;opacity:1}
  .wo-items.grid .wo-line-tools button{width:34px!important;height:30px!important}
 }
+
+/* 1D01: what the job said (approval, lines left out) — for the office, on the page only */
+.wo-jobnote{margin:8px 0 0;padding:9px 12px;border:1px dashed var(--line);border-radius:10px;font-size:12.5px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.wo-jobnote b{display:block;font-weight:700}
+/* 1D02: 20 work orders a page */
+.wo-list-panel>.wo-pager{grid-column:1/-1}
+.wo-pager{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:12px}
+.wo-pager span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wo-pager button:disabled{opacity:.45;cursor:default}
+@media (max-width:640px){.wo-pager{justify-content:space-between}}

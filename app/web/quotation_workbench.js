@@ -3811,10 +3811,13 @@ function qaBuildPlan(keepEdits){
  QA.plan=QA.lines.map((l,i)=>{
   const a=as[i],prev=old[i]&&old[i].sig===l.description?old[i]:null;
   let action=a.action;if(action==='new'&&l.status)action='skip';
-  const rowId=a.row!=null?rows[a.row].id:'';
+  // 1D00: one price for the whole job is its own line — never the rate of one fee of the sheet ("Local charges (lump sum)")
+  const whole=QA.record&&QA.record.read&&QA.record.lump&&qaFromRecord()&&l.rate!=null&&!l.status&&action==='match'&&!['exact','learned'].includes(a.kind);
+  if(whole)action='new';
+  const rowId=a.row!=null&&!whole?rows[a.row].id:'';
   // 1C23: "At cost" / "TBA" without a price is noted, not entered as a fee
   const noPrice=l.rate==null&&(l.status==='at-cost'||l.status==='tba');
-  const p={sig:l.description,use:action!=='skip'&&l.docUse!==false&&!l.excluded&&!noPrice,action,rowId,newSec:'',kind:a.kind,score:a.score,why:a.why||'',alts:a.alts||[],edited:{}};
+  const p={sig:l.description,use:action!=='skip'&&l.docUse!==false&&!l.excluded&&!noPrice,action,rowId,newSec:'',kind:whole?"new":a.kind,score:whole?0:a.score,why:whole?"One price for the whole job":a.why||'',alts:a.alts||[],edited:{}};
   const sec=QAE.suggestSection(l,doc.sections);p.newSec=sec.id?sec.id:'name:'+sec.name;
   if(prev){for(const k of ['use','action','rowId','newSec'])if(prev.edited[k]){p[k]=prev[k];p.edited[k]=true;}}
   qaFillDefaults(p,l,sid,prev);return p;});
@@ -3966,12 +3969,33 @@ function qaSummary(){
  const needName=['new','svc:lorry'].includes($('#qaTarget').value)&&!$('#qaNewName').value.trim();
  btn.textContent=missingFx?'Enter the exchange rate':needName&&(m+n)>0?'Type the supplier name':`Apply to ${target}`;
 }
+/* 1D00 · a quotation written in sentences, a chat message, or one price for the whole job: read on the server
+   (quote_text_read.best) — by the system, and by Claude when a price is left over. It is used when the fees read here
+   prove nothing (no printed total they add up to). The lines come the way a quote record's do: what a lump sum covers,
+   what is charged only if incurred (unticked), alternatives (unticked). */
+const qaProved=res=>!!(res&&res.lines&&res.lines.some(l=>l.use&&l.rate!=null)&&res.check&&qaGrandOk(res));
+const qaRecPriced=r=>(r&&r.lines||[]).filter(l=>Number(l.rate)>0);
+async function qaSentences(body,name){try{const h={'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(name)};
+  const g=await api('/supplier-quote/text-read',{method:'POST',headers:h,body});return g&&g.record&&qaRecPriced(g.record).length?g:null}catch(_){return null}}
+/** the reading is used when it is proved, when the quotation is written in sentences, or when nothing was found here */
+function qaTakeSentences(g,res){if(!g)return false;const c=g.record.check||{},had=(res&&res.lines||[]).filter(l=>l.use&&l.rate!=null).length;
+ return c.ok&&c.theirs!=null||!!g.prose||g.readBy==='ai'||!had}
+function qaUseReading(g,label,quiet){const src=QA.source,r={...g.record,id:'',recordNo:label||'Supplier’s quotation',read:g.readBy||'text',unread:g.record.unread||[]};
+ const manual=QA.supplierHintManual,hint=QA.supplierHint;if(!r.supplier&&hint)r.supplier=hint;
+ qaUseRecord(r,true);QA.source=src;QA.sourceOk=false;QA.contentOk=false;if(manual){QA.supplierHint=hint;QA.supplierHintManual=true;qaFillTargets(false)}
+ if(!quiet)toast(`${qaRecPriced(r).length} price${qaRecPriced(r).length===1?'':'s'} read from the sentences — check each one against the quotation`)}
+async function qaPastedSentences(text,res){
+ const mine=(QA.textRun=(QA.textRun||0)+1);if(!text.trim()||text.length>60000||qaProved(res)||!/\d/.test(text))return;
+ const g=await qaSentences(new Blob([text]),'pasted.txt');
+ if(mine!==QA.textRun||$('#qaText').value!==text||!qaTakeSentences(g,res))return;
+ qaUseReading(g,'Pasted text',true)}
 function qaParseNow(){
  QA.contentOk=false;QA.sourceOk=false;QA.dupWarnOk=false;QA.dupBlock=null;   // 1C37: new text is checked again
  const text=$('#qaText').value;if(window.BMQuoteDoc&&text.trim())qaUseDoc(BMQuoteDoc.parse(text));else{QA.doc=null;QA.lines=QAE.parseText(text);}
  const m=/^\s*(?:from|supplier|company)\s*[:\-]\s*(.+)$/im.exec(text)||/\b(?:regards|thanks)[,!.]?\s*\n+\s*(?:[A-Z][a-z]+\s*\n+)?\s*([A-Z][A-Za-z0-9&.,' -]{2,60}(?:SDN\.?\s*BHD\.?|BHD|LOGISTICS|SHIPPING|FREIGHT|EXPRESS|LINE|TRANSPORT|AGENCY|SERVICES)[A-Za-z .]*)/m.exec(text);
  if(m&&!QA.supplierHintManual&&!QA.doc?.meta?.supplier){QA.supplierHint=m[1].trim().slice(0,80);}
- qaFillTargets(true);
+ QA.fromRecord=null;qaFillTargets(true);
+ qaPastedSentences(text,QA.doc);
 }
 // 1C33: when the normal reading of a supplier's file does not add up to its printed total (or finds no fees), Claude
 // reads the file itself. Its reading is used only on proof: its lines add up to its total AND that total is printed in
@@ -4025,13 +4049,25 @@ async function qaReadFileInner(f){
   if(d.kind==='email'){let ai=null;
    try{const opts={subject:d.subject,bodyText:d.body,senderCompany:d.senderCompany};const rs=[];if(String(d.body||'').trim())rs.push(BMQuoteDoc.parse(d.body,opts));for(const s of d.sources||[])if(s.pages&&s.pages.length)rs.push(qaBestReading(s.pages,opts));
     if(!rs.some(r=>r.lines.some(l=>l.use)&&qaGrandOk(r)))ai=await qaAiRead(f,buf,d,info,'No part of this e-mail adds up to its printed total');}catch(_){}
+   // 1D00: an e-mail written in sentences, with no total that proves any part of it
+   if(!ai){const opts={subject:d.subject,bodyText:d.body,senderCompany:d.senderCompany};let best=null,any=false;
+    try{const rs=[];if(String(d.body||'').trim())rs.push(BMQuoteDoc.parse(d.body,opts));for(const s of d.sources||[])if(s.pages&&s.pages.length)rs.push(qaBestReading(s.pages,opts));any=rs.some(qaProved);best=rs.sort((a,b)=>qaMailScore(b)-qaMailScore(a))[0]||null}catch(_){}
+    if(!any){info.textContent=`Reading the sentences of ${f.name}…`;const g=await qaSentences(buf,f.name);
+     if(qaTakeSentences(g,best)){QA.mail=null;$('#qaMailSrc').hidden=true;QA.drafts=null;$('#qaDraft').hidden=true;if(!g.record.supplier&&d.senderCompany)g.record.supplier=d.senderCompany;qaUseReading(g,f.name);
+      info.textContent=`${f.name} · e-mail from ${d.from||d.fromEmail||'supplier'} · read ${g.readBy==='ai'?'by the AI (Claude)':'sentence by sentence'}${g.record.lump?' · one price for the whole job':''} — check each price against the e-mail`;return}}}
    return qaUseMail(d,f.name,ai);}
   // V164F: PDFs and single-supplier sheets are read page by page — every line is classified (fee / not a fee)
   QA.mail=null;$('#qaMailSrc').hidden=true;
   let docRes=d.pages&&d.pages.length&&d.kind!=='excel-comparison'&&window.BMQuoteDoc?qaBestReading(d.pages):null;
   QA.aiNote='';
+  // 1D00: no total is printed to prove the fees — a letter or an e-mail in sentences, a lump sum
+  if(docRes&&!qaProved(docRes)&&!(docRes.totals||[]).length){info.textContent=`Reading the sentences of ${f.name}…`;const g=await qaSentences(buf,f.name);
+   if(qaTakeSentences(g,docRes)){QA.drafts=null;$('#qaDraft').hidden=true;qaUseReading(g,f.name);
+    info.textContent=`${f.name} · read ${g.readBy==='ai'?'by the AI (Claude)':'sentence by sentence'} · ${qaRecPriced(g.record).length} price${qaRecPriced(g.record).length===1?'':'s'}${g.record.lump?' · one price for the whole job':''} — check each against the quotation`;return}}
   if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=await qaAiRead(f,buf,d,info,docRes.lines.length?'The fees do not add up to the printed total':'No fee lines found');
-   if(ai){const facts={...(ai.facts||{})};for(const [k,v] of Object.entries(docRes.facts||{}))if(facts[k]==null)facts[k]=v;docRes={...ai,facts,pages:docRes.pages,readings:1}}}
+   if(ai){const facts={...(ai.facts||{})};for(const [k,v] of Object.entries(docRes.facts||{}))if(facts[k]==null)facts[k]=v;docRes={...ai,facts,pages:docRes.pages,readings:1}}
+   else if((docRes.totals||[]).length){const g=await qaSentences(buf,f.name),c=g&&g.record.check||{};   // 1D00: the other reading of the system adds up
+    if(c.ok&&c.theirs!=null){QA.drafts=null;$('#qaDraft').hidden=true;qaUseReading(g,f.name);info.textContent=`${f.name} · ${qaRecPriced(g.record).length} fees — they add up to the printed total RM ${MONEY(c.theirs)} · check each against the quotation`;return}}}
   if(docRes&&(docRes.lines.length||!(d.drafts||[]).length)){
    if(!docRes.lines.length){const scanned=d.kind==='image'||d.pages.some(p=>p.ocr||p.noText);
     throw Error(scanned&&d.ocr&&d.ocr.engine==='none'?d.ocr.message:scanned&&d.pages.every(p=>p.noText)?'No text could be read from this '+(d.kind==='image'?'picture':'scan')+' — try a sharper picture or the original PDF / Excel':'No fee lines found in this file — paste the text instead, or check it is the supplier’s quote');}
@@ -4337,7 +4373,7 @@ const qaN3=v=>String(Math.round(Number(v)*1000)/1000);
 /** the cargo in words: "3.4 CBM · 1,200 kg" */
 function qaCargoWords(c){if(!c)return '';const f=v=>Number(v).toLocaleString('en-MY',{maximumFractionDigits:3});
  return [c.cbm?f(c.cbm)+' CBM':'',c.kg?f(c.kg)+' kg':''].filter(Boolean).join(' · ')}
-function qaUseRecord(r){
+function qaUseRecord(r,quiet){
  QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;QA.record=r;QA.fill={};
  // 1C87: every fee of the record, as the quotation says it: a fee included in another price, at cost or to be advised
  // keeps that status; a fee charged only if incurred and an alternative come unticked (tick one to use it); a percentage
@@ -4366,9 +4402,10 @@ function qaUseRecord(r){
    else if(QA_MEASURE.has(u)){if(has(u)){qtyFromCargo=q;qtyNote=`QTY ${qaN3(q)} ${C.unitWord(u)} for ${whose} cargo${cw?' ('+cw+')':''}`}}
    else if(Number(l.qty)>0||u==='TRIP'&&cargo&&cargo.trips){qty=q;qtyFromDoc=true}}   // printed (or this job's trips)
   else if(Number(l.qty)>0)qty=Number(l.qty);
-  return {description:String(l.type||'').slice(0,300)+(pc&&rate>0?` (${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:''})`:''),
+  const inc=(Array.isArray(l.incl)?l.incl:[]).map(x=>String(x).replace(/[,;]/g,' ')).filter(Boolean);   // 1D00: what the price covers goes along ("What's in it?")
+  return {description:String(l.type||'').slice(0,300)+(pc&&rate>0?` (${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:''})`:''),incl:inc,
    rate:outRate,qty,qtyFromCargo,qtyNote,qtyFromDoc,uom,total:null,currency:pc?'MYR':cur,status,docUse:!['if','alt'].includes(status)&&!(status==='at-cost'&&rate>0),
-   section:l.from==='terms'?'From the terms':String(l.section||'').slice(0,60),family:QAE.family(l.type||''),raw:[r.recordNo,l.note].filter(Boolean).join(' · ').slice(0,300),
+   section:l.from==='terms'?'From the terms':String(l.section||'').slice(0,60),family:QAE.family(l.type||''),raw:[r.recordNo,l.note,inc.length?'inclusive of: '+inc.join(', '):''].filter(Boolean).join(' · ').slice(0,300),
    warnings:[],reasons,sst:!!l.sst,recLine:i,quoted}});
  QA.fromRecord=QA.lines;
  // a quote record is meant to be used again: no "already used" check, nothing registered
@@ -4376,8 +4413,16 @@ function qaUseRecord(r){
  QA.supplierHint=String(r.supplier||'').slice(0,80);QA.supplierHintManual=false;
  qaFillTargets(false);const nm=$('#qaNewName');if(nm&&!nm.value.trim())nm.value=QA.supplierHint;
  qaBuildPlan(false);qaRender();qaRenderRecords();
- toast(`${r.recordNo||'Quote record'} · ${r.supplier||''}: check the matches, then apply`);
+ if(!quiet)toast(`${r.recordNo||'Quote record'} · ${r.supplier||''}: check the matches, then apply`);
 }
+/** 1D00 · one price for the whole job: said so, with what it covers and what it does not */
+function qaLumpHtml(r){if(!r)return '';const l=(r.lines||[]).filter(x=>Number(x.rate)>0&&!x.cond&&!x.alt),inc=[...new Set(l.flatMap(x=>x.incl||[]))],ex=r.excludes||[],un=r.unread||[],np=r.unprinted||[];
+ const rows=[];
+ if(r.lump&&l.length)rows.push(`<div class="qa-lump"><b>Lump sum — one price for the whole job</b><span>${inc.length?`It covers: ${esc(inc.join(', '))}.`:'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length?` Not included: ${esc(ex.join(', '))}.`:''}</span></div>`);
+ else if(ex.length&&r.read)rows.push(`<div class="qa-lump plain"><b>Not included</b><span>${esc(ex.join(', '))}</span></div>`);
+ if(un.length)rows.push(`<div class="qa-check-row qa-bad"><b>⚠</b><span>${un.length===1?'A price in the quotation is':un.length+' prices in the quotation are'} in none of the lines — check: ${un.map(u=>`<b>${esc(u.amount)}</b> “${esc(u.text)}”`).join(' · ')}</span></div>`);
+ if(np.length)rows.push(`<div class="qa-check-row qa-bad"><b>⚠</b><span>Not found as printed in the quotation — check: ${esc(np.join(', '))}</span></div>`);
+ return rows.join('')}
 /** 1C87 · a quote record in the dialog: what it is, what the ticked fees come to against what the quotation comes to for
  *  this cargo, and its SST and discount for this supplier (each can be left out) */
 function qaRecordBoxHtml(){
@@ -4385,7 +4430,7 @@ function qaRecordBoxHtml(){
  const r=QA.record||{},c=QA.recordCargo||{},e=QA.recordEst,S=qaRecordSums(),pct=QA.recordSst;
  const sup=doc&&doc.suppliers.find(x=>x.id===qaTargetSid()),replace=!!$('#qaReplace')?.checked;
  const cw=qaCargoWords(c),whose=c.job?'this job’s':'its';
- const chips=[['Quote record',r.recordNo],['Route',[r.origin,r.destination].filter(Boolean).join(' → ')],['Mode',[r.mode,r.term].filter(Boolean).join(' · ')],
+ const chips=[[r.read?'Read from':'Quote record',r.recordNo],['Route',[r.origin,r.destination].filter(Boolean).join(' → ')],['Mode',[r.mode,r.term].filter(Boolean).join(' · ')],
   ['Cargo',cw?cw+(c.job?' — this job':' — as quoted'):''],['Valid until',r.validUntil?String(r.validUntil).slice(0,10):'']].filter(x=>x[1]);
  // the quotation's own fees for this cargo (what is charged always — not the discount, nothing only if incurred)
  const want=e?Math.round(e.sections.flatMap(x=>x.rows).filter(x=>x.counted&&x.amount>0).reduce((a,x)=>a+x.amount,0)*100)/100:0;
@@ -4397,7 +4442,7 @@ function qaRecordBoxHtml(){
  const had=amount(sup?.sstAmount)||0,hadD=Number(sup?.discount)||0;
  const rows=[pct>0?`<label><input type="checkbox" data-qa-fill="sst" ${QA.fill.sst!==false?'checked':''}><span>SST ${esc(String(pct))}% on the ticked fees that carry it: <b>RM ${MONEY(S.sst)}</b> → this supplier’s SST amount${had>0&&!replace?` <small>(added to its RM ${MONEY(had)})</small>`:''}</span></label>`:'',
   QA.recordDiscount>0?`<label><input type="checkbox" data-qa-fill="disc" ${QA.fill.disc!==false?'checked':''}><span>Discount <b>RM ${MONEY(QA.recordDiscount)}</b>${QA.recordDiscountOf.length?' ('+esc(QA.recordDiscountOf.join(', ').slice(0,80))+')':''} → this supplier’s discount${hadD>0&&!replace?` <small>(it has RM ${MONEY(hadD)} — kept)</small>`:''}</span></label>`:''].filter(Boolean);
- return `${chips.length?`<div class="qa-meta">${chips.map(([k,v])=>`<span><small>${esc(k)}</small>${esc(String(v).slice(0,60))}</span>`).join('')}</div>`:''}${check}${rows.length?`<div class="qa-fill"><b>Also from the quote record</b>${rows.join('')}</div>`:''}`;
+ return `${chips.length?`<div class="qa-meta">${chips.map(([k,v])=>`<span><small>${esc(k)}</small>${esc(String(v).slice(0,60))}</span>`).join('')}</div>`:''}${qaLumpHtml(r)}${check}${rows.length?`<div class="qa-fill"><b>${r.read?'Also from the quotation':'Also from the quote record'}</b>${rows.join('')}</div>`:''}`;
 }
 /** 1C89 · a haulier's rate card in the dialog: whose, which route, until when, and what the ticked lorries come to */
 function qaLorryBoxHtml(){const r=QA.record||{},S=qaRecordSums();const trips=parseInt(String(doc?.meta?.trips||'').replace(/[^\d]/g,''),10)||0;
@@ -4522,7 +4567,7 @@ function qaApply(){
   return {rate:raw.slice(0,48),qty,uom,fx:'1'};};
  // 1C87: a rate from a quote record keeps where it came from (the QR mark in its cell: the record, until when it is
  // valid, changed since or not) — the record's own rate for this job, as the bid has it (ringgit, or the currency kept)
- const qsrc=(x,bid)=>{const r=QA.record,l=x.l;if(!fromRec||!r||!bid||bid.notApplicable||!(Number(l.rate)>0))return null;
+ const qsrc=(x,bid)=>{const r=QA.record,l=x.l;if(!fromRec||!r||r.read||!bid||bid.notApplicable||!(Number(l.rate)>0))return null;
   // 1C89: a haulier's rate (Lorry Quotes) keeps where it came from too — the LQ mark in its cell
   if(r.kind==='lq')return {src:'lq',id:r.quoteId,lineId:String(l.lqLine||''),ref:r.ref||'Lorry quote',where:'Lorry Quotes',vehicle:String(l.vehicle||l.description||'').slice(0,120),rate:Number(l.rate),per:String(l.per||'Trip'),lorries:Number(l.lorries)||1,
    validUntil:r.validUntil||'',state:r.state==='soon'?'soon':r.state==='future'?'future':'valid',route:r.any?'any route':`${r.from||''} → ${r.to||''}`,at:todayIso()};
@@ -4726,6 +4771,7 @@ if(typeof window.BMJobAnalysisInstall==='function'){try{JA=window.BMJobAnalysisI
   // 1C83: each supplier's grand total (with discount, SST and fumigation & insurance), and those services themselves
   grand:sid=>{const s=doc&&doc.suppliers.find(x=>x.id===sid);if(!s)return null;const t=tot(s);const v=svcTotal();return {priced:t.priced,missing:t.missing||0,net:t.net,discount:amount(s.discount)||0,sst:t.sst||0,gross:t.gross,svc:v,grand:round(t.gross+v)}},
   services:()=>doc&&Array.isArray(doc.services)?doc.services:[],svcAmount:x=>svcAmount(x),svcCounted:x=>svcCounted(x),useService:i=>svcUse(i),
+  goFee:(rid,sid)=>focusFee(rid,sid),   // 1D00: "See details" of a price of this job
   role:()=>myRole(),approver:()=>amApprover(),feeCheck:qxFeeCheck,kinds:names=>qxKinds(names),get kindOrder(){return QX_KINDS},
   // the km and the trips of this job's quote for one fee — the same rules as the per-km history check (quoteMeasures)
   measure:(rid,sid,known)=>{const f=flatRows().find(x=>x.r.id===rid);const b=f&&f.r.bids?.[sid];if(!b||b.notApplicable)return null;return quoteMeasures({row:f.r,sec:f.sec},b,known)},

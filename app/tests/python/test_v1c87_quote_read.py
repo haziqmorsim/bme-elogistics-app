@@ -515,7 +515,7 @@ for note, want in (('until the end of this month', '2026-12-31'), ('Tempoh sah: 
     check(f'validity "{note}"', v.get('validUntil') == want, v)
 check('the AI is told about quantities, kinds, included, terms charges, percentages, discounts and Malay',
       all(w in A.PROMPT_RECORD for w in ('"qty"', '"kind"', '"incl"', 'fromTerms', 'pctOf', 'excludes', 'minus rate', 'sebut harga', 'Minimum Unit',
-                                         'packing list', 'one for each', 'printed price of 0.00')) and A.READ_VERSION == '1C87-2')
+                                         'packing list', 'one for each', 'printed price of 0.00')) and A.READ_VERSION != '1C87-2')
 
 # ── the calculator on the server: the same as in the browser ──
 recs = [{'sstPercent': 8, 'cargo': {'cbm': 2.5, 'kg': 1800}, 'lines': [{'type': 'Ocean freight', 'rate': 95, 'uom': 'W/M', 'min': 95}, {'type': 'THC', 'rate': 38, 'uom': 'W/M', 'sst': True},

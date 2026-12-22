@@ -14,7 +14,7 @@ import re
 import time
 
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
-READ_VERSION = '1C87-2'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+READ_VERSION = '1D00-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -29,6 +29,9 @@ Rules:
 - "unitPrice" is the price per unit BEFORE tax; "amount" is that line's amount BEFORE tax (unitPrice x quantity).
   If the printed amount column includes SST, still give the amount before tax and put the rate in taxPercent.
 - When the quantity is printed only through the amount (e.g. "RM 54.00/m3 ... RM 162.00"), quantity = amount / unitPrice.
+- A quotation may be written in sentences ("RM 3,500 per trip for delivery …, crane RM 2,800 per day"): one entry per price, named
+  by the service. One price for the whole job (lump sum / all in / package) is one entry, uom "LOT", what it covers in "note" as
+  "inclusive of …". An old price, a payment percentage, a cargo value or SST is not an entry.
 - "optional": true for charges marked if incurred / if required / optional / as per receipt with no price / excluded.
 - Copy figures exactly as printed; never guess. Unreadable figure -> null.
 - "subtotal" = printed total before tax, "tax" = printed SST/tax total, "total" = printed grand total (as printed)."""
@@ -75,6 +78,8 @@ def _blocks_for(blob, name):
     if blob.startswith(b'%PDF'):
         return [{'type': 'document', 'source': {'type': 'base64', 'media_type': 'application/pdf',
                                                 'data': base64.b64encode(blob).decode()}}]
+    if low.endswith('.txt'):                             # 1D00: the text of an e-mail or a chat message pasted
+        return [{'type': 'text', 'text': 'The quotation, pasted as text:\n\n' + blob.decode('utf-8', 'replace')[:40000]}]
     if _image_type(blob):
         small, kind = _small_image(blob)
         return [{'type': 'image', 'source': {'type': 'base64', 'media_type': kind, 'data': base64.b64encode(small).decode()}}]
@@ -187,6 +192,7 @@ its rates may be in a table, in the text or in a picture). Return ONLY one JSON 
             "cond": ""|"if"|"cost"|"tba"|"incl", "alt": true|false, "kind": "freight"|"port"|"docs"|"haul"|"other",
             "includes": [str], "pctOf": "freight"|"all"|"value"|null, "fromTerms": true|false, "note": str,
             "amount": number or null, "tax": number or null}],
+ "lump": true|false,
  "excludes": ["what the quotation says is NOT included"],
  "terms": "the terms and conditions in short"}
 Rules:
@@ -242,6 +248,25 @@ Rules:
   (of the cargo value, or of an amount paid for BoilerMech: "3% administration fee" on duty / tax outlay or a
   disbursement, "(cargo value + 10%) x 0.3%" insurance).
 - A discount or rebate the total takes off: a line with a minus rate (e.g. "Special discount -200.00" -> rate -200).
+- Many quotations are NOT a fee list but a few sentences, a chat message or an e-mail ("We are pleased to quote RM 3,500 per
+  trip for delivery from A to B by 10 ton lorry inclusive of toll. Crane RM 2,800 per day. Unloading by others."). Read
+  them the same way, sentence by sentence: every price with the words that say what it is for — before it ("documentation
+  fee RM 150") or after it ("RM 3,500 for delivery …"); name the fee by the service ("Delivery A to B, 10 ton lorry"),
+  never by the sentence's filler ("We are pleased to quote"). Several prices in one sentence are several lines.
+- "lump": true when ONE price is for the whole job — "lump sum", "package price", "all in", "total cost … which includes",
+  "our price for the above job is", "harga pakej / pukal / borong", or a single price that covers several services. It is
+  then ONE line: unit "LOT" (keep "TRIP" / "CONT" when the price is said per trip or container and "lump" false), what it
+  covers in "includes" (each service, also from "scope of work" lists and "inclusive of …" said in another sentence), and
+  never invented prices for its parts. Prices for extra work beside it ("additional day RM 6,000") stay lines with cond "if".
+- When the quotation gives one price AND its break-down with prices that add up to it, the lines are the break-down, the
+  price is "quotedTotal", and "lump" is false.
+- Not fees: SST amounts, totals, an old price ("previously RM 2,500", "was RM 2,400", "normal price"), your own calculation of
+  a rate already read ("8 CBM would cost RM 1,920"), the cargo value, a credit or liability limit, percentages of payment
+  terms ("50% upon confirmation"), the amount in words, PO / phone numbers. "RM4.5k" is 4,500.
+- The same service quoted for several sizes ("20ft RM 550, 40ft RM 620"; "3 ton RM 950 / 10 ton RM 1,350"; "+100kg …, +300kg …")
+  is one line for each size: the first, or the size of this cargo, alt=false, the others alt=true.
+- "by others", "by consignee", "by your side", "on your account", "not our scope" -> "excludes".
+- "4 workers x RM 180 per day x 3 days": rate 180, unit "DAY", qty 12, amount 2160. "12 x RM 95": qty 12, rate 95.
 - "excludes": what the quotation says it does not include ("Excludes duties and taxes, insurance, storage", "tidak
   termasuk …"), each as a short name.
 - Malay words: sebut harga = quotation; sah sehingga / sah hingga / tempoh sah = valid until / validity; termasuk =
@@ -327,6 +352,28 @@ def read_record(blob, name=''):
             pass
     if rec.get('check', {}).get('ok'):
         AC.put('quote', ck, raw)
+    # 1D00: with no printed total to prove it, the reading is checked against the quotation's own words: every price it gives
+    # must be printed there, and a printed price that is in none of its fees is shown
+    if rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):
+        import quote_text_read as QT
+        text_ = QT.plain_text(blob, name)
+        if text_:
+            rec['unread'], rec['unprinted'] = QT.left_over(text_, rec), QT.not_printed(text_, rec)
+            if (rec['unprinted'] or rec['unread']) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.55:
+                why = ' '.join(x for x in (
+                    'These prices you gave are printed nowhere in the quotation: ' + '; '.join(rec['unprinted'][:6]) + '.' if rec['unprinted'] else '',
+                    'These printed prices are in none of your lines: ' + '; '.join('%s ("%s")' % (u['amount'], u['text']) for u in rec['unread'][:6]) + '. Add each as a line, or leave it out only if it is not a price for this job.' if rec['unread'] else '') if x)
+                body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
+                try:
+                    r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+                    rec2 = reconcile(record_from(r2))
+                    u2, p2 = QT.left_over(text_, rec2), QT.not_printed(text_, rec2)
+                    rounds = 2
+                    if rec2.get('lines') and len(p2) <= len(rec['unprinted']) and len(u2) + len(p2) < len(rec['unread']) + len(rec['unprinted']):
+                        rec = rec2
+                        rec['unread'], rec['unprinted'] = u2, p2
+                except Exception:   # noqa: BLE001 — the first reading is kept
+                    pass
     return {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds}
 
 
@@ -383,6 +430,13 @@ def record_from(r):
            'excludes': Q._names(r.get('excludes'), 20, 80), 'lines': lines}
     if not out['excludes']:
         out.pop('excludes')
+    if r.get('lump') in (True, 'true', 1) and any(l.get('rate') for l in lines):
+        out['lump'] = True                     # 1D00: one price for the whole job
+        main = [l for l in lines if (l.get('rate') or 0) > 0 and not l.get('cond') and not l.get('alt')]
+        import quote_prose
+        if len(main) == 1 and not quote_prose.LUMP.search(main[0]['type']):
+            t = main[0]['type']
+            main[0]['type'] = ('Lump sum — ' + (t[:1].lower() + t[1:] if re.match(r'[A-Z][a-z]', t) else t))[:200]
     # 1C99: "Potr" / "Prot" on a supplier's quotation is a slip for "Port" — kept, the route matched nothing already saved
     for k in ('origin', 'destination', 'pol', 'pod'):
         out[k] = re.sub(r'\b(P)(?:otr|rot)\b(?=\s+[A-Za-z])', r'\1ort', re.sub(r'\bP(?:OTR|ROT)\b(?=\s+[A-Z])', 'PORT', out[k]))

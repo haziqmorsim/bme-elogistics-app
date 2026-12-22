@@ -122,7 +122,7 @@ def _walk(obj, jobs, quotes, parent=''):
                 if (k in _JOB_KEYS or (jobby and k == 'number') or k == 'project') and v in jobs:
                     obj[k] = jobs[v]
                     changed = True
-                elif k in ('headNote', 'notes') and 'Q-' in v and jobs:   # a work order's "as quoted in Q-73"
+                elif k in ('headNote', 'notes', 'jobNote') and 'Q-' in v and jobs:   # a work order's "as quoted in Q-73"
                     nv = _WO_NOTE.sub(lambda m: m.group(1) + jobs.get('Q-' + m.group(2), 'Q-' + m.group(2)), v)
                     if nv != v:
                         obj[k] = nv

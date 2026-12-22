@@ -61,7 +61,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     orders = [wos.get(m['id']) for m in made]
     by = {o['header']['supplier']: o for o in orders}
     check('… each with only its own lines', [l['description'].split('\n')[0] for l in by['Example Freight']['lines']] == ['Ocean freight']
-          and [l['amount'] for l in by['Example Pest Control']['lines']] == [180.0] and by['Example Insurance']['lines'][0]['description'].startswith('Insurance — Marine cargo insurance'), [o['lines'] for o in orders])
+          and [l['amount'] for l in by['Example Pest Control']['lines']] == [180.0] and by['Example Insurance']['lines'][0]['description'].startswith('Marine cargo insurance'), [o['lines'] for o in orders])
     check('… each knows its supplier in the job', sorted((o['source'] or {}).get('supplierId') for o in orders) == ['a', 'svc:EXAMPLEINSURANCE', 'svc:EXAMPLEPESTCONTROL'], [o['source'] for o in orders])
     check('… numbered one after another', len({o['woNo'] for o in orders}) == 3)
     again = wos.ensure_from_quotation(qb.get_doc(q1['id']), mgr)

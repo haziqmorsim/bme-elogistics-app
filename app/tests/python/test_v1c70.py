@@ -58,7 +58,7 @@ check('the price history chart keeps the supplier picked before a switch (1C67 h
       'stays pickedif(prefer)' not in hc and re.search(r'stays picked\n\s*if\(prefer\)\{', hc))
 import workorders
 check('the work-order list snapshot moves on with its summary (1C69 added the route without moving it)',
-      workorders.INDEX_KEY == 'work_orders_index_1c70')
+      workorders.INDEX_KEY == 'work_orders_index_1c99')
 
 # no comment anywhere in the pages swallows code after it (the slip above, searched for in every script)
 bad = []
@@ -78,7 +78,7 @@ tr = read('web/trip_requests.js')
 check('Request and Work Orders say "job" for our own document', 'Logistics answers it with a job; the approved job becomes a work' in tr
       and 'check the rates, then create the job' in tr and 'Made by itself when the job was approved' in wo)
 src = read('backend/workorders.py')
-check('the work order made from a job says so (notes, discount line, errors)', "'notes': 'Based on job %s%s.'" in src and "(number or 'the job')" in src
+check('the work order made from a job says so (for the office: jobNote, errors)', "'jobNote': 'Based on job %s%s.'" in src
       and 'a work order is made from a job the manager has approved' in src)
 check('start dialog: Project No. · Customer · Origin → Destination on one row', '.qt-grid.qs-grid.qs-project{grid-template-columns:repeat(4,minmax(0,1fr))!important}' in read('web/jobs_1c69.css'))
 check('worksheet toolbar: the Ex Rate box takes its own width, the buttons the rest',

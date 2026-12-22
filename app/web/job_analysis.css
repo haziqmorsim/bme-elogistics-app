@@ -471,6 +471,8 @@ html body .ja .ja-detail .ja-pop header b{font-size:14px}
 .ja-pop-acts{display:flex;align-items:center;gap:6px;flex:none}
 .ja-pop-acts a{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;border:1px solid var(--ja-line);color:var(--ja-acc);font-size:11.5px;font-weight:700;text-decoration:none;white-space:nowrap}
 .ja-pop-acts a:hover{border-color:var(--ja-acc);background:var(--ja-hi)}
+.ja-pop-acts .ja-see{display:inline-flex;align-items:center;gap:5px;padding:6px 14px;border-radius:999px;border:1px solid #2f63dd;background:#2f63dd;color:#fff;font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer}
+.ja-pop-acts .ja-see:is(:hover,:focus-visible){background:#2653c2;border-color:#2653c2}
 .ja-pop-main{display:flex;gap:8px;align-items:stretch;min-width:0}
 .ja-pop-fig{display:flex;flex-direction:column;justify-content:center;gap:1px;flex:none;min-width:136px;padding:6px 12px;border-radius:10px;background:var(--ja-card2);border:1px solid var(--ja-line)}
 .ja-pop-fig small{font:700 9.5px/1.2 "Cascadia Mono",Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--ja-muted)}

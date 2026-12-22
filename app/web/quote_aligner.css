@@ -214,3 +214,9 @@ html[data-theme="light"] #qaDialog .qa-dup.qa-dup-warn b{color:#92400e}
   html body #qaDialog .qa-foot>div button:not(#a){flex:1 1 0;min-width:0;white-space:normal;height:auto;min-height:40px;padding:8px 12px}
   html body #qaDialog .qa-meta span:not(#a){max-width:100%;overflow-wrap:anywhere}
 }
+/* 1D00: a lump sum — one price for the whole job — is said so above the lines, with what it covers and what it does not */
+.qa-lump{display:grid;gap:3px;padding:9px 12px;border-radius:10px;border:1px solid rgba(141,177,248,.45);background:rgba(141,177,248,.1);font-size:12.5px;line-height:1.45;color:var(--qx-ink-2);overflow-wrap:anywhere}
+.qa-lump b{font-size:13px;color:var(--qx-ink,inherit)}
+html[data-theme="light"] .qa-lump{background:#eef3fe;border-color:#b9cbf3;color:#33415c}
+html[data-theme="light"] .qa-lump b{color:#1b2a49}
+#qaDialog td input[data-qa-f="uom"]{min-width:92px;padding-inline:9px}

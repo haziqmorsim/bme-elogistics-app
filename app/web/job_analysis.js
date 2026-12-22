@@ -792,9 +792,13 @@ function tipHtml(h){const km=h.km!=null;
 function linksOf(h){const out=[];const id=String(h.id||'');
   // 1C77: the job opens at the fee the price came from (Q<job>:<fee row>:<supplier>), lit up in its worksheet
   let m=/^Q([a-f0-9-]{36}):([A-Za-z0-9_-]{1,64})?(?::([A-Za-z0-9_-]{1,64}))?/i.exec(id);
-  if(m&&m[1]!==doc().id)out.push({href:'index.html#open=quotation:'+m[1]+(m[2]?'&fee='+m[2]:'')+(m[2]&&m[3]?'&sup='+m[3]:''),label:`Open ${h.ref||'the job'}`,title:`Open ${h.ref||'the job'} in a new tab, at this fee${h.s?' ('+h.s+')':''}`});
-  m=/^R([a-f0-9-]{36}):/i.exec(id);if(m)out.push({href:'index.html#open=verification:'+m[1],label:'Open the invoice check'});
-  if(h.inv&&h.ref&&!m)out.push({href:'index.html?journeyInvoice='+encodeURIComponent(h.ref),label:'Show the invoice in Journey'});
+  // 1D00: one clear button, "See details", for every price that has a place to look at — a price of the job that is open
+  // goes back to the worksheet, at that fee
+  if(m&&m[1]!==doc().id)out.push({href:'index.html#open=quotation:'+m[1]+(m[2]?'&fee='+m[2]:'')+(m[2]&&m[3]?'&sup='+m[3]:''),title:`Open ${h.ref||'the job'} in a new tab, at this fee${h.s?' ('+h.s+')':''}`});
+  else if(m&&m[2])out.push({fee:m[2],sup:m[3]||'',title:'Show this fee in the worksheet of this job'});
+  else if(h.now&&S.row){const n=normSup(h.sup||h.s);const own=sups().find(x=>x.id===h.k)||sups().find(x=>normSup(x.name)===n);out.push({fee:S.row,sup:own?own.id:'',title:'Show this fee in the worksheet of this job'})}
+  m=/^R([a-f0-9-]{36}):/i.exec(id);if(m)out.push({href:'index.html#open=verification:'+m[1],title:'Open the invoice check in a new tab'});
+  if(h.inv&&h.ref&&!m)out.push({href:'index.html?journeyInvoice='+encodeURIComponent(h.ref),title:'Show the invoice in Journey, in a new tab'});
   return out}
 /* 1C76 · the details of the price you click, in the Details card under the chart (it covered the chart before):
    the price in large, how it compares (this job, the median, its own previous price — or, for this job's quote, its
@@ -826,7 +830,8 @@ function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase
   // against this job's quote of the same supplier (Per km and By distance — over time says it in the figures)
   // this job against it is in the figures above (per km)
   const links=linksOf(h);cmp=cmp.filter(Boolean);
-  const acts=links.map(l=>`<a href="${esc(l.href)}" target="_blank" rel="noopener"${l.title?` title="${esc(l.title)}"`:''}>${esc(l.label)} <span aria-hidden="true">↗</span></a>`).join('');
+  const acts=links.map(l=>l.href?`<a class="ja-see" href="${esc(l.href)}" target="_blank" rel="noopener" title="${esc(l.title)}">See details <span aria-hidden="true">↗</span></a>`
+    :`<button type="button" class="ja-see" data-ja="go-fee" data-fee="${esc(l.fee)}" data-sup="${esc(l.sup)}" title="${esc(l.title)}">See details</button>`).join('');
   return `<header><i style="background:${h.c}"></i><div><b>${esc(h.s)}</b><span><em class="k ${kindCls(h)}">${esc(h.kind)}</em>${fmtDate(h.date)}${h.ref?' · '+esc(h.ref):''}</span></div><span class="ja-pop-acts">${acts}<button type="button" class="ja-pop-x" data-ja="pop-close" aria-label="Close the details">×</button></span></header>
    <div class="ja-pop-main">${fig}${cmp.length?`<ul class="ja-pop-cmp">${cmp.join('')}</ul>`:''}</div>
    ${rows.length?`<dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`:''}${km&&h.kmLabel?`<p class="ja-pop-note">${esc(h.kmLabel)}</p>`:''}`}
@@ -890,6 +895,7 @@ function onClick(e){const b=e.target.closest('button,tr[data-ja-row]');if(!b||b.
   if(b.matches('tr[data-ja-row]')){pick(b.dataset.jaRow);return}
   if(b.dataset.ja==='close'){close();return}
   if(b.dataset.ja==='edit'){S.edit=!S.edit&&canEdit();paintLeft();if(S.edit){const i=document.querySelector(`#jaPage [data-ja-rate][data-row="${CSS.escape(S.row||'')}"]`)||document.querySelector('#jaPage [data-ja-rate]');if(i){i.focus();i.select()}}else document.querySelector('#jaPage [data-ja="edit"]')?.focus();return}
+  if(b.dataset.ja==='go-fee'){const{fee,sup}=b.dataset;close();setTimeout(()=>api.goFee&&api.goFee(fee,sup),120);return}   // 1D00
   if(b.dataset.ja==='pop-close'){const box=plotOfPop(b);closePop(box);box?.querySelector('svg')?.focus({preventScroll:true});return}
   if(b.dataset.jaPick){pickPoint(b.dataset.jaPick,b.dataset.key);return}
   if(b.dataset.ja==='table'){S.table=!S.table;S.sel=null;paintRight();return}

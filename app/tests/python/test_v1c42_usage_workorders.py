@@ -142,7 +142,7 @@ try:
           and amounts == [5600.0, 900.0, 1780.0, -150.0] and 'quoted USD 400 × 4.45' in o['lines'][2]['description'], o['lines'])
     check('the discount and the SST as quoted → the same total as the quotation', o['sstMode'] == 'amount' and o['sstAmount'] == 48 and o['totals']['total'] == 8178.0
           and d['quotedTotal'] == 8130.0 and o['totals']['subtotal'] == d['quotedTotal'], (o['totals'], d['quotedTotal']))
-    check('lines left out are named (included in another price, incomplete)', [x['name'] for x in d['left']] == ['Permit', 'Survey'] and 'Permit — included in Low loader 35T' in o['notes'], d['left'])
+    check('lines left out are named (included in another price, incomplete)', [x['name'] for x in d['left']] == ['Permit', 'Survey'] and 'Permit — included in Low loader 35T' in o['jobNote'] and not o['notes'], d['left'])
     check('the supplier known from earlier work orders fills itself; project, customer and route are there',
           o['header']['vendorNo'] == 'V-001' and o['header']['paymentTerms'] == '30D' and o['lines'][0]['projectNo'] == 'PX0001'
           and o['header']['shipTo'] == 'Example Mill' and o['headNote'].startswith('Factory A → Site B'), o['header'])

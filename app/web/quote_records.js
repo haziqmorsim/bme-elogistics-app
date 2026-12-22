@@ -669,7 +669,7 @@
     if (!C()) return '';
     const rec = recOfForm(f); const e = C().estimate(rec, C().cargoOf(rec)); const ck = e.check;
     const n = rec.lines.filter(l => !l.cond && !l.alt).length, cond = rec.lines.filter(isOpen).length, alt = rec.lines.filter(l => l.alt).length, inc = rec.lines.filter(l => l.cond === 'incl').length;
-    return `<div class="qr-check${ck ? (ck.ok ? ' ok' : ' bad') : ''}" role="status"><b>${n} fee${n === 1 ? '' : 's'} come to ${rm(e.fees)}${e.sst ? ` + SST ${rm(e.sst)} = ${rm(e.total)}` : ''}</b>
+    return `<div class="qr-check${ck ? (ck.ok ? ' ok' : ' bad') : ''}" role="status"><b>${n} fee${n === 1 ? ' comes' : 's come'} to ${rm(e.fees)}${e.sst ? ` + SST ${rm(e.sst)} = ${rm(e.total)}` : ''}</b>
       <span>for the cargo above${cond ? ` · ${cond} only if incurred / at cost` : ''}${inc ? ` · ${inc} included / free` : ''}${alt ? ` · ${alt} alternative${alt === 1 ? '' : 's'} not counted` : ''}</span>
       ${ck ? (ck.ok ? `<span class="qr-ok">✓ the same as their total ${rm(ck.theirs)}${ck.terms ? ` — plus ${rm(ck.terms)} of charges written only in their terms, counted here` : ''}</span>` : `<span class="qr-bad">Their total is ${rm(ck.theirs)} — ${ck.diff > 0 ? rm(ck.diff) + ' more' : rm(-ck.diff) + ' less'} here: check the rates, the units, SST or the cargo</span>`) : '<span>Type their total to check the reading</span>'}</div>`;
   }
@@ -704,7 +704,8 @@
     return `<form class="qr-form" data-qform novalidate>${S.stale ? staleHtml() : ''}<div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>Scan the supplier’s quotation — PDF, Excel, an Outlook e-mail or a photo: the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.</p></div>
       <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
-      ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
+      ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
+      ${f.fileName && !f.reading ? lumpHtml(f) : ''}
       ${conflict.length ? `<div class="qr-conflict" role="status"><b>${esc(conflict[0].supplier)} already has ${conflict.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${conflict.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span></div>` : ''}
       <ol class="qr-steps">
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><div class="qr-steph">Supplier</div><div class="qr-grid"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The company that quoted" required></label>
@@ -788,6 +789,8 @@
     if (progress) progress('Reading the text of ' + file.name + ' — every fee, the totals and the terms…');
     let tx = null; try { tx = await post('/api/quote-records/read-text'); } catch (_) { tx = null; }
     if (tx && (!ai || adds(tx.record))) return draft(tx.record, 'text', tx.sha || await shaOf());
+    // 1D00: nothing adds up to a printed total — Claude's reading stays, unless it gives a price that is printed nowhere
+    if (ai && tx && tx.prose && (ai.record.unprinted || []).length && (tx.record.unread || []).length <= (ai.record.unread || []).length) return draft(tx.record, 'text', tx.sha || await shaOf());
     if (ai) return draft(ai.record, 'ai', (tx && tx.sha) || await shaOf());
     if (progress) progress('Reading the text of ' + file.name + '…');
     const { d, text } = await getText();
@@ -812,13 +815,22 @@
       validUntil: validTo(meta.validity || (text.match(/valid(?:ity)?\b[^\n]{0,90}/i) || [''])[0], quoteDate),
       sstPercent: L() && L().sst ? String(L().sst(text) || '') : '', source: { sha: d.sha || '', name: file.name, ai: false }, fileName: file.name, readBy: 'text', text: text.slice(0, 40000) };
   }
+  /** 1D00 · one price for the whole job, a price that is in no fee, a fee whose price is not printed — said under the file */
+  function lumpHtml(f) {
+    const main = (f.lines || []).filter(l => Number(l.rate) > 0 && !l.cond && !l.alt), inc = [...new Set(main.flatMap(l => inclList(l.incl)))], ex = inclList(f.excludes), un = f.unread || [], np = f.unprinted || [];
+    return (f.lump && main.length ? `<div class="qr-aicheck lump" role="status"><b>Lump sum — one price for the whole job.</b> ${inc.length ? `It covers: ${esc(inc.join(', '))}.` : 'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length ? ` Not included: ${esc(ex.join(', '))}.` : ''}</div>` : '')
+      + (un.length ? `<div class="qr-aicheck bad" role="status">${un.length === 1 ? 'A price in the quotation is' : un.length + ' prices in the quotation are'} in none of the fees below — check: ${un.map(u => `<b>${esc(u.amount)}</b> “${esc(u.text)}”`).join(' · ')}</div>` : '')
+      + (np.length ? `<div class="qr-aicheck bad" role="status">Not found as printed in the quotation — check: ${esc(np.join(', '))}</div>` : '');
+  }
   async function scan(file) {
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) { toast(esc(file.name) + ' is over 25 MB', 'bad'); return; }
     readForm(); S.form.reading = 'Reading ' + file.name + '…'; render();
+    // 1D00: what is read belongs to this form — closed or another one opened meanwhile, it is dropped (it went into the next form)
+    const f = S.form;
     try {
-      const got = await readQuote(file, msg => { S.form.reading = msg; render(); });
-      const f = S.form;
+      const got = await readQuote(file, msg => { if (S.form !== f) return; f.reading = msg; render(); });
+      if (S.form !== f) return;
       if (got.lines.length) f.lines = got.lines;
       for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms', 'excludes'])
         if (!inclList(f[k]).length && inclList(got[k]).length) f[k] = got[k];   // only what the form does not have yet
@@ -826,10 +838,10 @@
       f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
       f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
       f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readSupplier = got.supplier || '';
-      f.aiCheck = got.check || null; f.validityCounted = got.validityCounted || '';
+      f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.validityCounted = got.validityCounted || '';
       f.reading = '';
       toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad');
-    } catch (e) { S.form.reading = ''; toast(esc(e.message), 'bad'); }
+    } catch (e) { if (S.form !== f) return; f.reading = ''; toast(esc(e.message), 'bad'); }
     render();
   }
   /** 1C85 · a saved quote record of the same supplier on the same route (not withdrawn): the new quotation may replace it */

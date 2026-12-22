@@ -220,8 +220,9 @@ async function issueResetCode(user) {
 
 function showRegistrations(requests) {
   const host = byId('registrationRequests');
-  const pending = requests.filter(request => request.status === 'pending' &&
-    (request.emailVerified || request.verificationMode === 'admin'));
+  // 1D02: someone who has not entered the e-mail code yet is listed too, and says so
+  const pending = requests.filter(request => request.status === 'pending');
+  const unconfirmed = request => !request.emailVerified && request.verificationMode !== 'admin';
   byId('statPending').textContent = pending.length;
   host.replaceChildren();
   if (!pending.length) {
@@ -234,7 +235,9 @@ function showRegistrations(requests) {
     const identity = element('div');
     identity.className = 'reset-request-info';
     identity.append(element('strong', request.displayName), element('small', request.email),
-                    element('small', request.emailVerified ? 'Email verified' : 'Verify identity directly'));
+                    element('small', request.emailVerified ? 'Email verified' : unconfirmed(request)
+                      ? 'E-mail code not entered yet \u00b7 registered ' + new Date(request.requestedAt * 1000).toLocaleString('en-GB', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'})
+                      : 'Verify identity directly'));
     const actions = element('div');
     actions.className = 'console-actions';
     const select = element('select');
@@ -242,19 +245,22 @@ function showRegistrations(requests) {
     setRoleOptions(select, actor.role === 'admin' ? ['user', 'manager', 'coo'] : ['user', 'manager']);
     const decide = async (approved) => {
       const verb = approved ? 'Approve' : 'Reject';
-      if (!confirm(verb + ' registration for ' + request.email + '?')) return;
+      const skip = approved && unconfirmed(request);
+      if (!confirm(skip ? request.email + ' has not entered the code we e-mailed, so nobody has proved this address is theirs. Approve only if you know this person and the address is right. Approve?'
+        : verb + ' registration for ' + request.email + '?')) return;
       const buttons = [...actions.querySelectorAll('button')];
       buttons.forEach(button => { button.disabled = true; });
       try {
         await api('registration-requests/' + request.id + (approved ? '/approve' : '/reject'),
-                  'POST', approved ? {role: select.value} : {note: 'Application not approved'});
+                  'POST', approved ? {role: select.value, identityConfirmed: skip} : {note: 'Application not approved'});
         await afterChange('Registration ' + (approved ? 'approved.' : 'rejected.'));
       } finally {
         buttons.forEach(button => { button.disabled = false; });
       }
     };
-    actions.append(select, actionButton('Approve & activate', () => decide(true), 'primary'),
-                   actionButton('Reject', () => decide(false), 'danger'));
+    const canApprove = !unconfirmed(request) || actor.role === 'admin';
+    if (canApprove) actions.append(select, actionButton('Approve & activate', () => decide(true), 'primary'));
+    actions.append(actionButton('Reject', () => decide(false), 'danger'));
     card.append(identity, actions);
     host.append(card);
   }

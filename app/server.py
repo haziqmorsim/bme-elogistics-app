@@ -1495,7 +1495,7 @@ class Handler(SimpleHTTPRequestHandler):
             data=self._read_auth_json()
             if data is None:return
             try:
-                return self.respond(200,access.decide_registration(DB,int(registration_action.group(1)),user['id'],registration_action.group(2),data.get('role','user'),data.get('permissions'),data.get('note','')))
+                return self.respond(200,access.decide_registration(DB,int(registration_action.group(1)),user['id'],registration_action.group(2),data.get('role','user'),data.get('permissions'),data.get('note',''),identity_confirmed=data.get('identityConfirmed') is True))
             except access.AccessError as e:return self.respond(e.status,{'error':str(e)})
         if url=='/api/auth/password-reset-requests' and method=='GET':
             return self.respond(200,{'requests':access.pending_reset_requests(DB)})
@@ -3403,7 +3403,9 @@ class Handler(SimpleHTTPRequestHandler):
                     length=int(self.headers.get('Content-Length','0') or 0)
                     if not 0<length<=sdi.MAX_BYTES:return self.respond(413,{'error':'File must be under 25 MB'})
                     name=unquote(self.headers.get('X-Original-Filename','')).strip()
-                    return self.respond(200,quote_text_read.read(self.rfile.read(length),name))
+                    blob=self.rfile.read(length)
+                    with _PDF_TURN:got=quote_text_read.read(blob,name)
+                    return self.respond(200,got)
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(500,{'error':'This file could not be read: '+type(exc).__name__})
             if url=='/api/quote-records/read':
@@ -3538,6 +3540,19 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception:pass
                 return self.respond(200,out)
             except ValueError as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/quotation-board/supplier-quote/text-read':
+            # 1D00: a quotation written in sentences, or one price for the whole job (pasted text, or a file whose fees prove
+            # nothing) — read by the system, and by Claude when a price is left over; nothing is stored
+            try:
+                import quote_text_read,supplier_document_import as sdi
+                length=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<length<=sdi.MAX_BYTES:return self.respond(413,{'error':'File must be under 25 MB'})
+                name=unquote(self.headers.get('X-Original-Filename','')).strip() or 'pasted.txt'
+                blob=self.rfile.read(length)
+                if name.lower().endswith('.txt') and len(blob)>200000:return self.respond(413,{'error':'The text is too long — paste the quotation only'})
+                return self.respond(200,quote_text_read.best(blob,name,ai=self.headers.get('X-Without-AI','')!='1'))
+            except ValueError as exc:return self.respond(422,{'error':str(exc)})
+            except Exception as exc:return self.respond(500,{'error':'This quotation could not be read: '+type(exc).__name__})
         if url=='/api/quotation-board/supplier-quote/ai-read':
             # 1C33: Claude reads the supplier's quotation when the normal reading does not add up (nothing is stored)
             try:
@@ -3777,6 +3792,9 @@ class Handler(SimpleHTTPRequestHandler):
 # (several supplier quotations dropped together, or two users) could crash the whole server. Requests that read PDFs
 # take turns; everything else runs side by side as before.
 _PDF_TURN=threading.Lock()
+try:
+    import quote_text_read as _qtr;_qtr.PDF_TURN=_PDF_TURN   # 1D00: the quotation reader takes the same turns
+except Exception:pass
 _PDF_ROUTE=re.compile(r'/(?:extract|scan|scan-parts|analy[sz]e|ai-read|alternates|reread|text|import|correct|submit|reconcile)(?:/|$)')
 def _bm_safe_route(fn):
     def wrapped(self,*a,**k):

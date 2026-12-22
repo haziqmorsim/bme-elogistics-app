@@ -133,7 +133,7 @@ def tree(obj, parent=''):
                 out[k] = display(v)
             elif k == 'project' and isinstance(v, str) and _KEPT_RX.fullmatch(v):
                 out[k] = display(v)          # an invoice checked against a job carries the job's number as its project
-            elif k == 'label' or (k == 'headNote' or k == 'notes') and obj.get('source') and isinstance(obj.get('source'), dict) \
+            elif k == 'label' or k in ('headNote', 'notes', 'jobNote') and obj.get('source') and isinstance(obj.get('source'), dict) \
                     and obj['source'].get('kind') == 'quotation':
                 out[k] = _label(v) if k == 'label' else _wo_note(v)
             else:

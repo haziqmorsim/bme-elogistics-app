@@ -99,17 +99,100 @@ def _conn():
     return c
 
 
+# ── 1D01: what is only for the office is not printed on the supplier's copy ──────────────────────────────────────────────
+# "Based on job J2609-06 (approved by …)", "Not in this work order: …" and "as quoted in J2609-06" were written into the notes and
+# the lines, so they were printed under DESCRIPTION. They are kept apart now (jobNote: on the page, never printed).
+_OFFICE_NOTE = re.compile(r'^\s*(?:Based on job |Not in this work order: )')
+_AS_QUOTED = re.compile(r'(?:\s*·)?\s*\bas quoted in (?:the job|[JQ]?-?\d[\w-]*)\s*$')
+_LESS_DISCOUNT = re.compile(r'^(Less discount) \(as quoted in [^()]{1,40}\)')
+_COMPARED = re.compile(r'^\s*Was in the comparison: ')      # 1D02: what the OTHER suppliers quoted — never on a supplier's copy
+_TWICE = re.compile(r'^(Fumigation|Insurance) — (?=.*\1)', re.I)      # "Fumigation — Fumigation of wooden cases"
+_THIS_PO = re.compile(r'\b(this|our|the)(\s+)P\.?O\b\.?')
+PURCHASING_CODE = '227777'                                   # the item code every line of the purchasing department's form carries
+_STATE_OUR_NO = re.compile(r'please\s+state\s+our\s+p\.?\s*o\.?\s*no', re.I)
+
+
+def logistics_terms(text):
+    """1D02: Logistics issues work orders, not purchase orders: "this PO" in the terms is "this Work Order" (nothing else changes)."""
+    return _THIS_PO.sub(lambda m: m.group(1) + m.group(2) + 'Work Order', str(text or ''))
+
+
+def _clean_line(l, office, drop_code):
+    """A line as the supplier reads it: without the other suppliers' prices, without its name twice, without the purchasing code."""
+    if not isinstance(l, dict):
+        return l
+    ls = _LESS_DISCOUNT.sub(r'\1', str(l.get('description') or '')).split('\n')
+    ls[0] = _TWICE.sub('', ls[0])
+    for x in ls:
+        if _COMPARED.match(x):
+            office.append('%s — %s' % (ls[0].strip(), x.strip()[0].lower() + x.strip()[1:]))
+    out = {**l, 'description': '\n'.join(x for x in ls if not _COMPARED.match(x))}
+    if drop_code and out.get('itemCode') == PURCHASING_CODE:
+        out['itemCode'] = ''
+    return out
+
+
+def tidy(wo):
+    """A work order (and its earlier issued copies) as it is shown and printed: the office's own remarks taken out of the notes,
+    the note above the items and the discount line, and kept in jobNote. Nothing a person typed is touched."""
+    if not isinstance(wo, dict):
+        return wo
+    wo = dict(wo)
+    ls = str(wo.get('notes') or '').split('\n')
+    office = [x.strip() for x in ls if _OFFICE_NOTE.match(x)]
+    if office:
+        wo['notes'] = '\n'.join(x for x in ls if not _OFFICE_NOTE.match(x)).strip('\n')
+    if wo.get('headNote'):
+        wo['headNote'] = '\n'.join(y for x in str(wo['headNote']).split('\n') for y in [_AS_QUOTED.sub('', x)] if y.strip() or not x.strip())
+    # 1D02: a draft made before from a job carries the purchasing form's item code; one saved since then says itself what it wants
+    draft = wo.get('status') == 'Draft'
+    fresh = draft and not wo.get('logistics') and (wo.get('source') or {}).get('kind') == 'quotation'
+    if wo.get('lines'):
+        wo['lines'] = [_clean_line(l, office, fresh) for l in wo['lines']]
+    if draft and wo.get('terms'):
+        wo['terms'] = logistics_terms(wo['terms'])
+    if office:
+        have = str(wo.get('jobNote') or '').strip()
+        wo['jobNote'] = '\n'.join([have] * bool(have) + [x for x in office if x not in have])
+    if wo.get('revisions'):
+        wo['revisions'] = [tidy(x) for x in wo['revisions']]
+    return wo
+
+
+def shipment_note(meta):
+    """The lines above the items of a logistics work order: from where to where, the cargo, the size and the term — what the job
+    says, nothing made up. The first line is the route (the list reads it there)."""
+    meta = meta if isinstance(meta, dict) else {}
+    out = [' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)]
+    size = []
+    for k, unit in (('cbm', 'CBM'), ('weight', 'KG')):
+        n = _f(str(meta.get(k) if meta.get(k) is not None else '').replace(',', ''), None)
+        if n and n > 0:
+            size.append('%s %s' % (('{:,.3f}'.format(n)).rstrip('0').rstrip('.'), unit))
+    cargo = ' · '.join(x for x in [_clean(meta.get('cargo'), 200)] + size if x)
+    if cargo:
+        out.append('Cargo: ' + cargo)
+    if _clean(meta.get('term'), 40):
+        out.append('Term: ' + _clean(meta.get('term'), 40))
+    return '\n'.join(x for x in out if x)
+
+
 # ── settings: letterhead and the standard terms ──────────────────────────────────────────────────────────────────
 def get_settings():
     with _conn() as c:
         rows = c.execute('SELECT key, value FROM bm_work_order_settings').fetchall()
-    out = {'letterhead': {'company': '', 'lines': []}, 'terms': '', 'footerNote': 'Please state our PO No., WO No. & Project No. in your DO & Invoice',
+    out = {'letterhead': {'company': '', 'lines': []}, 'terms': '', 'footerNote': '',
            'itemCode': '', 'supplierAcceptance': True}
     for k, v in rows:
         try:
             out[k] = json.loads(v)
         except ValueError:
             pass
+    if _STATE_OUR_NO.search(str(out.get('footerNote') or '')):
+        out['footerNote'] = ''          # 1D01: the purchasing form's sentence (saved with an imported Excel) — not on logistics work orders
+    if not out.get('logistics') and out.get('itemCode') == PURCHASING_CODE:
+        out['itemCode'] = ''            # 1D02: it came with the purchasing department's Excel; typed again and saved, it is kept
+    out['terms'] = logistics_terms(out.get('terms'))
     return out
 
 
@@ -123,6 +206,7 @@ def save_settings(data, actor):
         'footerNote': _clean(data.get('footerNote'), 200),
         'itemCode': _clean(data.get('itemCode'), 40),
         'supplierAcceptance': bool(data.get('supplierAcceptance', True)),
+        'logistics': True,
     }
     now = _now()
     with _conn() as c:
@@ -241,7 +325,10 @@ def _normalise(data, old=None):
         raise ValueError('Add at least one item')
     wo['headNote'] = _clean(data.get('headNote'), 4000, lines=True)
     wo['notes'] = _clean(data.get('notes'), 8000, lines=True)
-    wo['terms'] = _clean(data.get('terms'), 12000, lines=True)
+    if 'jobNote' in data:
+        wo['jobNote'] = _clean(data.get('jobNote'), 4000, lines=True)
+    wo['terms'] = logistics_terms(_clean(data.get('terms'), 12000, lines=True))
+    wo['logistics'] = True
     mode = data.get('sstMode') if data.get('sstMode') in ('none', 'percent', 'amount') else 'none'
     wo['sstMode'] = mode
     wo['sstPercent'] = _num(data.get('sstPercent')) or 0
@@ -287,7 +374,7 @@ def _summary(p):
 def _route_of(p):
     """1C69 · where a work order goes: the route its job wrote at the top ("A → B · as quoted in Q-12"), else the ship-to
     address as the destination."""
-    note = str(p.get('headNote') or '').split(' · ')[0]
+    note = str(p.get('headNote') or '').split('\n')[0].split(' · ')[0]
     if ' → ' in note:
         a, b = note.split(' → ', 1)
         return {'origin': a.strip()[:160], 'destination': b.strip()[:160]}
@@ -305,7 +392,7 @@ def _reviews(p):
 VENDOR_FIELDS = ('vendorNo', 'supplier', 'address', 'gstRegNo', 'attn', 'tel', 'fax', 'paymentTerms', 'currency')
 INDEX_VERSION_SQL = "SELECT md5(coalesce(string_agg(id || '@' || md5(payload), ',' ORDER BY id), '')) FROM bm_work_orders"
 # the snapshot keeps summaries: when _summary() gains a field the key changes, so no older copy is ever used
-INDEX_KEY = 'work_orders_index_1c70'   # 1C52: summaries carry the reviews · 1C56: each supplier's items · 1C63: who created it · 1C69: the route · 1C70: signed when, made by the approval
+INDEX_KEY = 'work_orders_index_1c99'   # 1C52: summaries carry the reviews · 1C56: each supplier's items · 1C63: who created it · 1C69: the route · 1C70: signed when, made by the approval
 
 
 ITEM_MEMORY = 30
@@ -336,7 +423,7 @@ def _remember_items(vendor, w):
 def _build_index(c):
     orders, seen = [], {}
     for (p,) in c.execute('SELECT payload FROM bm_work_orders ORDER BY updated_at DESC').fetchall():
-        w = json.loads(p)
+        w = tidy(json.loads(p))
         orders.append(_summary(w))
         h = w.get('header') or {}
         key = re.sub(r'[^A-Z0-9]', '', (h.get('supplier') or '').upper())
@@ -368,7 +455,7 @@ def get(wo_id):
         row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (wo_id,)).fetchone()
     if not row:
         raise KeyError('Work order not found')
-    return json.loads(row[0])
+    return tidy(json.loads(row[0]))
 
 
 def _unique(c, wo_id, no):
@@ -386,7 +473,7 @@ def save(data, actor):
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time (the number check, the someone-saved-first check)
         row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (wo_id,)).fetchone()
-        old = json.loads(row[0]) if row else None
+        old = tidy(json.loads(row[0])) if row else None
         if old and old.get('status') != 'Draft':
             raise Conflict('This work order is %s — press Revise to change it' % old.get('status', '').lower())
         if old and data.get('updatedAt') and old.get('updatedAt') and data['updatedAt'] != old['updatedAt']:
@@ -449,7 +536,7 @@ def _transition(wo_id, actor, fn, action):
         if not row:
             raise KeyError('Work order not found')
         old = json.loads(row[0])
-        wo = fn(dict(old), now, who)
+        wo = fn(tidy(old), now, who)
         wo['updatedAt'] = now
         wo['updatedBy'] = who
         wo.setdefault('history', []).append({'at': now, 'by': who, 'action': action, 'revision': wo.get('revision', 0)})
@@ -599,8 +686,12 @@ def delete(wo_id, actor):
         if not row:
             raise KeyError('Work order not found')
         wo = json.loads(row[0])
-        if wo.get('status') != 'Draft' or wo.get('revision') or wo.get('issuedAt') or wo.get('revisions'):
-            raise Conflict('Only a draft that was never issued can be deleted — cancel it instead')
+        # 1D02: a cancelled work order can be deleted too (the change log keeps what it said) — not one with a signed copy
+        if wo.get('status') == 'Cancelled':
+            if wo.get('signedCopy') or any(isinstance(x, dict) and x.get('signedCopy') for x in wo.get('revisions') or []):
+                raise Conflict('%s has a signed copy — it stays in the list, marked Cancelled' % (wo.get('woNo') or 'This work order'))
+        elif wo.get('status') != 'Draft' or wo.get('revision') or wo.get('issuedAt') or wo.get('revisions'):
+            raise Conflict('Only a draft that was never issued, or a cancelled work order, can be deleted — cancel it first')
         c.execute('DELETE FROM bm_work_orders WHERE id=?', (wo_id,))
         audit_actor.log_event(c, 'work_order', wo_id, 'DELETE', actor, before=wo, detail={'woNo': wo.get('woNo')})
         c.commit()
@@ -716,13 +807,15 @@ def service_suppliers(doc):
         if not name:
             continue
         g = groups.setdefault(_svc_key(name), {'id': _svc_key(name), 'name': name, 'lines': [], 'left': [], 'total': 0.0})
-        what = ' — '.join(v for v in (_clean(x.get('kind'), 60), _clean(x.get('name'), 300)) if v) or 'Service'
+        kind, own = _clean(x.get('kind'), 60), _clean(x.get('name'), 300)
+        what = own if own and kind.lower() in own.lower() else ' — '.join(v for v in (kind, own) if v) or 'Service'
         rate, cur = _rate(x.get('rate'))
         q = _f(x.get('qty'), None) if str(x.get('qty') if x.get('qty') is not None else '').strip() else 1.0
         if rate is None or not q or q <= 0 or cur == 'USD':
             g['left'].append({'name': what, 'why': 'rate or quantity missing' if cur != 'USD' else 'quoted in USD — no exchange rate'})
             continue
-        note = _clean(x.get('note'), 200)
+        note = _clean(x.get('note'), 400)
+        note = '' if _COMPARED.match(note) else note[:200]          # 1D02: never the other suppliers' prices
         g['lines'].append({'description': what + ('\n' + note if note else ''), 'uom': _clean(x.get('uom'), 20).upper() or 'LOT', 'qty': q, 'rate': rate})
         g['total'] = _cents(g['total'] + rate * q)
     return [g for g in groups.values() if g['lines'] or g['left']]
@@ -844,7 +937,7 @@ def from_quotation(doc, actor, supplier_id=''):
                       'taskNo': '', 'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(price, 4),
                       'amount': _cents(l['qty'] * round(price, 4))})
     if discount:
-        items.append({'id': str(uuid.uuid4()), 'itemCode': '', 'description': 'Less discount (as quoted in %s)' % (number or 'the job'), 'taxCode': '',
+        items.append({'id': str(uuid.uuid4()), 'itemCode': '', 'description': 'Less discount', 'taxCode': '',
                       'taskNo': '', 'projectNo': project, 'uom': 'LOT', 'qty': 1, 'unitPrice': -_cents(discount), 'amount': -_cents(discount)})
     sst_amount = str(sup.get('sstAmount') if sup.get('sstAmount') is not None else '').strip()
     if sst_amount != '':
@@ -853,7 +946,6 @@ def from_quotation(doc, actor, supplier_id=''):
     else:
         pct = max(0.0, _f(sup.get('tax'), 0.0) or 0.0)
         sst = {'sstMode': 'percent' if pct else 'none', 'sstPercent': pct, 'sstAmount': 0}
-    route = ' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)
     # 1C75: the person who asked for the job is the requestor (the one who approves issues it); the supplier's own
     # quotation number (read when its quotation was added to the job) is "Your reference"
     requestor = _clean(meta.get('requestedBy'), 80) or _clean(doc.get('createdBy'), 80) or who
@@ -874,8 +966,8 @@ def from_quotation(doc, actor, supplier_id=''):
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
-        'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the job'),
-        'notes': 'Based on job %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', _my_day(approved.get('at')))) if approved.get('by') else '')
+        'headNote': shipment_note(meta),
+        'notes': '', 'jobNote': 'Based on job %s%s.' % (number or '', (' (approved by %s on %s)' % (approved.get('by') or '', _my_day(approved.get('at')))) if approved.get('by') else '')
                  + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in left[:12]) if left else ''),
         'terms': settings.get('terms') or '', 'supplierAcceptance': settings.get('supplierAcceptance', True) is not False,
         'source': {'kind': 'quotation', 'id': _clean(doc.get('id'), 40), 'number': _clean(doc.get('quotationNumber'), 30), 'supplierId': sid},
@@ -909,7 +1001,6 @@ def _from_service(doc, actor, key, number):
     items = [{'id': str(uuid.uuid4()), 'itemCode': settings.get('itemCode') or '', 'description': l['description'], 'taxCode': '', 'taskNo': '',
               'projectNo': project, 'uom': l['uom'], 'qty': l['qty'], 'unitPrice': round(l['rate'], 4), 'amount': _cents(l['qty'] * round(l['rate'], 4))}
              for l in g['lines']]
-    route = ' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)
     requestor = _clean(meta.get('requestedBy'), 80) or _clean(doc.get('createdBy'), 80) or who
     approved = next((h for h in reversed(doc.get('decisionHistory') or []) if isinstance(h, dict) and h.get('action') in ('finalize', 'to_coo', 'finalize_by_invoice')), {})
     wo = {
@@ -919,8 +1010,8 @@ def _from_service(doc, actor, key, number):
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': 'MYR', 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
-        'headNote': (route + ' · ' if route else '') + 'as quoted in ' + (number or 'the job'),
-        'notes': 'Based on job %s%s — the %s for this job, quoted by %s (a work order of its own, apart from the forwarder\'s).' % (
+        'headNote': shipment_note(meta),
+        'notes': '', 'jobNote': 'Based on job %s%s — the %s for this job, quoted by %s (a work order of its own, apart from the forwarder\'s).' % (
             number or '', (' (approved by %s on %s)' % (approved.get('by') or '', _my_day(approved.get('at')))) if approved.get('by') else '',
             ' / '.join(dict.fromkeys(l['description'].split(' — ')[0].split('\n')[0].lower() for l in g['lines'])), g['name'])
                  + ('\nNot in this work order: ' + '; '.join('%s — %s' % (x['name'], x['why']) for x in g['left'][:12]) if g['left'] else ''),
@@ -1566,14 +1657,16 @@ def job_check(wo, doc):
     import quotation_board
     src = wo.get('source') or {}
     sid = src.get('supplierId') or ''
-    sup = next((x for x in doc.get('suppliers') or [] if isinstance(x, dict) and x.get('id') == sid), None)
+    # 1D02: the work order of a fumigation / insurance supplier is checked against that service's own lines
+    svc = next((g for g in service_suppliers(doc) if g['id'] == sid), None) if sid.startswith('svc:') else None
+    sup = {'id': sid, 'name': svc['name']} if svc else next((x for x in doc.get('suppliers') or [] if isinstance(x, dict) and x.get('id') == sid), None)
     out = {'job': {'id': doc.get('id'), 'number': _clean(doc.get('quotationNumber'), 30), 'status': quotation_board.current_status(doc),
-                   'supplier': _clean((sup or {}).get('name'), 160), 'chosen': doc.get('selectedSupplierId') == sid},
+                   'supplier': _clean((sup or {}).get('name'), 160), 'chosen': bool(svc) or doc.get('selectedSupplierId') == sid},
            'lines': []}
     if not sup:
         out['note'] = 'The supplier of this work order is no longer in the job'
         return out
-    lines, left = quote_supplier_lines(doc, sid)
+    lines, left = ([{**l, 'myr': l['rate'], 'currency': 'MYR'} for l in svc['lines']], svc['left']) if svc else quote_supplier_lines(doc, sid)
     cur = (wo.get('header') or {}).get('currency') or 'MYR'
     curs = {l['currency'] for l in lines}
     same_cur = len(curs) == 1 and next(iter(curs)) == cur

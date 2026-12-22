@@ -1,0 +1,3659 @@
+[
+{
+"id": "p01",
+"text": "Dear Sir,\nGood day. We are pleased to quote you RM 3,500.00 per trip for delivery from Example Site to Example Town using 10 ton lorry. The price is inclusive of toll and fuel. Loading and unloading are by others.\nThank you.",
+"fees": [
+{
+"rx": "delivery|lorry|transport",
+"rate": 3500,
+"unit": "TRIP",
+"cond": "",
+"incl": [
+"toll",
+"fuel"
+]
+}
+],
+"excl": [
+"loading|unloading"
+]
+},
+{
+"id": "p02",
+"text": "Hi,\nLump sum RM 12,500 for the whole job including transport, crane and customs clearance. SST not included.\nRegards,\nExample Haulage Sdn Bhd",
+"fees": [
+{
+"rx": "lump|whole|transport",
+"rate": 12500,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"transport",
+"crane",
+"customs"
+]
+}
+],
+"lump": true
+},
+{
+"id": "p03",
+"text": "Good afternoon, as spoken our freight is RM 280 per cbm min 1 cbm, documentation fee RM 150 per set, and customs clearance RM 350 per shipment. Delivery to site by 3 ton lorry RM 900 per trip.",
+"fees": [
+{
+"rx": "freight",
+"rate": 280,
+"unit": "CBM",
+"cond": "",
+"min": 280
+},
+{
+"rx": "document",
+"rate": 150,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 350,
+"unit": "SHPT",
+"cond": ""
+},
+{
+"rx": "delivery|lorry",
+"rate": 900,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "p04",
+"text": "Dear Customer,\nOur best offer for the shipment 2 x 40HC from Example Port A to Example Port B is USD 1,450 per container. THC at origin RM 520/container, B/L fee RM 180 per B/L, seal fee RM 25 each.\nValid until 31/12/2026.",
+"fees": [
+{
+"rx": "freight|shipment|40",
+"rate": 1450,
+"unit": "CONT",
+"cond": "",
+"cur": "USD",
+"qty": 2
+},
+{
+"rx": "thc",
+"rate": 520,
+"unit": "CONT",
+"cond": "",
+"qty": 2
+},
+{
+"rx": "b/l|bl fee",
+"rate": 180,
+"unit": "BL",
+"cond": ""
+},
+{
+"rx": "seal",
+"rate": 25,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "p05",
+"text": "All in rate RM 4,800 nett, from factory to site, one 40ft trailer. Includes haulage, toll, fuel surcharge and permit.\nWaiting time more than 4 hours will be charged RM 100 per hour.",
+"fees": [
+{
+"rx": "all.?in|trailer|transport|haulage",
+"rate": 4800,
+"unit": null,
+"cond": "",
+"incl": [
+"haulage",
+"toll",
+"fuel",
+"permit"
+]
+},
+{
+"rx": "waiting",
+"rate": 100,
+"unit": "HOUR",
+"cond": "if"
+}
+],
+"lump": true
+},
+{
+"id": "p06",
+"text": "Boss, 10ton lorry to Example Town RM1200, return trip RM1800. Overnight RM300 per night.",
+"fees": [
+{
+"rx": "10.?ton|lorry",
+"rate": 1200,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "return",
+"rate": 1800,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "overnight",
+"rate": 300,
+"unit": "DAY",
+"cond": null
+}
+]
+},
+{
+"id": "p07",
+"text": "Kindly find our quotation as follow:\nWe can offer you a package price of RM 6,300.00 covering pick up at your factory, sea freight LCL, customs clearance at both ends and delivery to the mill. Duty and tax, if any, are for your account. Storage charges at port not included.",
+"fees": [
+{
+"rx": "package|pick|freight",
+"rate": 6300,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"pick",
+"sea freight",
+"customs",
+"delivery"
+]
+},
+{
+"rx": "duty",
+"rate": null,
+"unit": null,
+"cond": "cost"
+}
+],
+"lump": true,
+"excl": [
+"storage"
+]
+},
+{
+"id": "p08",
+"text": "With reference to your enquiry, the cost of shifting one unit boiler drum (25 MT) using low loader is RM 8,500.00 per trip, and the cost of police escort is RM 1,200.00 per trip. JPJ permit will be charged at cost.",
+"fees": [
+{
+"rx": "low.?loader|drum|shifting",
+"rate": 8500,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "escort",
+"rate": 1200,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "permit",
+"rate": null,
+"unit": null,
+"cond": "cost"
+}
+]
+},
+{
+"id": "p09",
+"text": "Crane 50 ton rental at RM 2,800 per day (8 hours working), overtime RM 350 per hour. Mobilisation and demobilisation RM 1,500 lump sum.",
+"fees": [
+{
+"rx": "crane",
+"rate": 2800,
+"unit": "DAY",
+"cond": ""
+},
+{
+"rx": "overtime",
+"rate": 350,
+"unit": "HOUR",
+"cond": null
+},
+{
+"rx": "mobili",
+"rate": 1500,
+"unit": "LOT",
+"cond": ""
+}
+]
+},
+{
+"id": "p10",
+"text": "Please be informed that our charges for the import clearance are as below\n- Forwarding charge RM350\n- EDI RM 30 , D/O fee RM 150, THC RM 65/m3\n- transport to factory with 1 ton lorry RM 280/trip",
+"fees": [
+{
+"rx": "forward",
+"rate": 350,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "edi",
+"rate": 30,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "d/o",
+"rate": 150,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "thc",
+"rate": 65,
+"unit": "CBM",
+"cond": ""
+},
+{
+"rx": "transport|lorry",
+"rate": 280,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "p11",
+"text": "Dear Ms Example,\nThank you for your enquiry. Total cost for the shipment will be RM 9,870.00 which includes ocean freight, local charges at both ports, customs clearance and last mile delivery.\nPlease note that unloading at site shall be arranged by consignee.",
+"fees": [
+{
+"rx": "ocean|shipment|total|lump",
+"rate": 9870,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"ocean freight",
+"local charges",
+"customs",
+"delivery"
+]
+}
+],
+"lump": true,
+"excl": [
+"unloading"
+]
+},
+{
+"id": "p12",
+"text": "Harga pengangkutan dari kilang ke tapak projek ialah RM 2,400.00 setrip termasuk tol dan minyak. Upah angkat muat tidak termasuk.",
+"fees": [
+{
+"rx": "pengangkutan|transport",
+"rate": 2400,
+"unit": "TRIP",
+"cond": "",
+"incl": [
+"tol",
+"minyak"
+]
+}
+],
+"excl": [
+"angkat|muat"
+]
+},
+{
+"id": "p13",
+"text": "For air shipment, rate is USD 3.20 per kg for minimum 100 kg, plus fuel surcharge USD 0.60/kg and security USD 0.15/kg. AWB fee RM 50. Terminal charges RM 0.35/kg min RM 60.",
+"fees": [
+{
+"rx": "air|freight|rate",
+"rate": 3.2,
+"unit": "KG",
+"cond": "",
+"cur": "USD",
+"min": 320
+},
+{
+"rx": "fuel",
+"rate": 0.6,
+"unit": "KG",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "security",
+"rate": 0.15,
+"unit": "KG",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "awb",
+"rate": 50,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "terminal",
+"rate": 0.35,
+"unit": "KG",
+"cond": "",
+"min": 60
+}
+]
+},
+{
+"id": "p14",
+"text": "We quote as follows. Option 1: LCL sea freight at RM 310 per cbm, transit 10 days. Option 2: FCL 20GP at RM 3,900 per container, transit 7 days.",
+"fees": [
+{
+"rx": "lcl|sea",
+"rate": 310,
+"unit": "CBM",
+"cond": ""
+},
+{
+"rx": "fcl|20",
+"rate": 3900,
+"unit": "CONT",
+"cond": "",
+"alt": true
+}
+]
+},
+{
+"id": "p15",
+"text": "Transportation charges:\nFrom Example Site to Example Isle Port - RM950.00 (3 ton), RM1,350.00 (10 ton), RM2,100.00 (40' trailer)\nLoading by your side.",
+"fees": [
+{
+"rx": "3.?ton",
+"rate": 950,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "10.?ton",
+"rate": 1350,
+"unit": "TRIP",
+"cond": "",
+"alt": true
+},
+{
+"rx": "trailer|40",
+"rate": 2100,
+"unit": "TRIP",
+"cond": "",
+"alt": true
+}
+]
+},
+{
+"id": "p16",
+"text": "Our price for fumigation is RM 180 per container and certificate RM 50 per set.\nInsurance 0.35% of cargo value, minimum premium RM 100.",
+"fees": [
+{
+"rx": "fumig",
+"rate": 180,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "certificate",
+"rate": 50,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "insurance",
+"rate": 0.35,
+"unit": "%",
+"cond": null,
+"min": 100
+}
+]
+},
+{
+"id": "p17",
+"text": "Hi Ms, for this shipment 3.5 cbm 1,200 kgs we can do RM 1,050 all inclusive door to door to Example Isle. Lead time about 14 days. Payment 30 days.",
+"fees": [
+{
+"rx": "door|all|shipment",
+"rate": 1050,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "p18",
+"text": "As per our discussion, the lump sum price for the rigging works is RM 45,000.00 (Ringgit Malaysia Forty Five Thousand Only). The scope covers manpower, hydraulic jacks, 100T crane and safety supervisor. Work duration 5 days. Any additional day will be charged at RM 6,000 per day.",
+"fees": [
+{
+"rx": "rigging|lump",
+"rate": 45000,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"manpower",
+"jack",
+"crane",
+"safety"
+]
+},
+{
+"rx": "additional",
+"rate": 6000,
+"unit": "DAY",
+"cond": "if"
+}
+],
+"lump": true
+},
+{
+"id": "p19",
+"text": "Ocean freight from Example Port to Example Isle Port is at USD 45 per W/M, subject to minimum 1 W/M. BAF is 12% of ocean freight. Local charges at destination around RM 420 per shipment.",
+"fees": [
+{
+"rx": "ocean",
+"rate": 45,
+"unit": "W/M",
+"cond": "",
+"cur": "USD",
+"min": 45
+},
+{
+"rx": "baf",
+"rate": 12,
+"unit": "%",
+"cond": ""
+},
+{
+"rx": "local",
+"rate": 420,
+"unit": "SHPT",
+"cond": ""
+}
+]
+},
+{
+"id": "p20",
+"text": "1st trip RM 1,600.00, subsequent trip RM 1,450.00 each. Quantity: 3 trips.\nLorry type: 40ft flatbed. Route: Example Site to Example Port.",
+"fees": [
+{
+"rx": "1st|first|trip|flatbed",
+"rate": 1600,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "subsequent",
+"rate": 1450,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "p21",
+"text": "Total: RM 7,420.00 (Freight RM 5,000 + Customs RM 1,000 + Delivery RM 1,000 + SST RM 420)",
+"fees": [
+{
+"rx": "freight",
+"rate": 5000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 1000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "delivery",
+"rate": 1000,
+"unit": null,
+"cond": ""
+}
+],
+"total": 7420
+},
+{
+"id": "p22",
+"text": "Dear Sir/Madam\nRe: Quotation for transport of steel structure\nWe are glad to submit our quotation of RM 5,600.00 only for the above job. The rate quoted excludes SST 6%.\nTerms: 30 days\nValidity: 14 days",
+"fees": [
+{
+"rx": "transport|steel|lump|job",
+"rate": 5600,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "p23",
+"text": "side loader 40hc to example town 1,350/trip. empty return 250. weekend surcharge +20%. toll as per receipt.",
+"fees": [
+{
+"rx": "side.?loader|40",
+"rate": 1350,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "empty",
+"rate": 250,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "weekend",
+"rate": 20,
+"unit": "%",
+"cond": "if"
+},
+{
+"rx": "toll",
+"rate": null,
+"unit": null,
+"cond": "cost"
+}
+]
+},
+{
+"id": "p24",
+"text": "Handling fee is waived for this shipment. Freight charges RM 2,300 per shipment. Documentation is free of charge. Customs duty as per actual receipt.",
+"fees": [
+{
+"rx": "handling",
+"rate": null,
+"unit": null,
+"cond": "incl"
+},
+{
+"rx": "freight",
+"rate": 2300,
+"unit": "SHPT",
+"cond": ""
+},
+{
+"rx": "document",
+"rate": null,
+"unit": null,
+"cond": "incl"
+},
+{
+"rx": "duty",
+"rate": null,
+"unit": null,
+"cond": "cost"
+}
+]
+},
+{
+"id": "p25",
+"text": "We would like to propose RM 18,900.00 for the complete door-to-door service. Breakdown: sea freight RM 9,000.00, inland haulage RM 5,400.00, customs clearance RM 1,500.00 and unloading with 25T crane RM 3,000.00.",
+"fees": [
+{
+"rx": "sea",
+"rate": 9000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "haulage",
+"rate": 5400,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 1500,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "crane|unload",
+"rate": 3000,
+"unit": null,
+"cond": ""
+}
+],
+"total": 18900
+},
+{
+"id": "p26",
+"text": "The rate is RM 85.00 per metric ton with minimum tonnage of 25 MT per trip. Demurrage after 24 hours free RM 500 per day per lorry.",
+"fees": [
+{
+"rx": "rate|transport|freight",
+"rate": 85,
+"unit": "TON",
+"cond": "",
+"min": 2125
+},
+{
+"rx": "demurrage",
+"rate": 500,
+"unit": "DAY",
+"cond": "if"
+}
+]
+},
+{
+"id": "p27",
+"text": "Pls see below price:\n20' GP - RM 2,850\n40' GP - RM 4,300\n40' HC - RM 4,450\nAbove price inclusive THC, DO, haulage",
+"fees": [
+{
+"rx": "20",
+"rate": 2850,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "40'? ?gp",
+"rate": 4300,
+"unit": "CONT",
+"cond": "",
+"alt": true
+},
+{
+"rx": "40'? ?hc",
+"rate": 4450,
+"unit": "CONT",
+"cond": "",
+"alt": true
+}
+]
+},
+{
+"id": "p28",
+"text": "Sebut harga kami untuk kerja mengangkat dan memindah mesin adalah RM 7,800.00 secara pakej, termasuk kren 30 tan, pekerja dan lori. Harga tidak termasuk SST.",
+"fees": [
+{
+"rx": "mengangkat|pakej|mesin",
+"rate": 7800,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"kren",
+"pekerja",
+"lori"
+]
+}
+],
+"lump": true
+},
+{
+"id": "p29",
+"text": "Our quotation is at RM 1.85 per kg based on 2,500 kg chargeable weight = RM 4,625.00. Pick up charge from your factory is RM 250 per trip.",
+"fees": [
+{
+"rx": "freight|rate|chargeable|quotation",
+"rate": 1.85,
+"unit": "KG",
+"cond": ""
+},
+{
+"rx": "pick",
+"rate": 250,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "p30",
+"text": "Dear Mr Example, regarding PO 12345 and project PB1234, our contact no is 012-345 6789. We confirm the trucking at RM 1,100 per lorry x 2 lorries for collection on 05/01/2027.",
+"fees": [
+{
+"rx": "truck|lorry|collection",
+"rate": 1100,
+"unit": "TRIP",
+"cond": "",
+"qty": 2
+}
+]
+},
+{
+"id": "p31",
+"text": "We offer RM 3,200.00/40HC ex Example Port A to Example Port B, all in including THC both sides, BL and DO. Not including customs clearance and haulage.",
+"fees": [
+{
+"rx": "40|all.?in|freight",
+"rate": 3200,
+"unit": "CONT",
+"cond": "",
+"incl": [
+"thc",
+"bl",
+"do"
+]
+}
+],
+"excl": [
+"customs",
+"haulage"
+]
+},
+{
+"id": "p32",
+"text": "Price as follows:\n\nFreight: 1,200.00\nCustoms clearance: 300.00\nDelivery: 450.00\n\nTotal: 1,950.00",
+"fees": [
+{
+"rx": "freight",
+"rate": 1200,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 300,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "delivery",
+"rate": 450,
+"unit": null,
+"cond": ""
+}
+],
+"total": 1950
+},
+{
+"id": "p33",
+"text": "LCL to Example Isle\nRM 260/m3 or MT whichever higher (min RM 260)\nExport docs RM 120\nK2 RM 80\nPickup RM 350 (1-3 ton)",
+"fees": [
+{
+"rx": "lcl|freight",
+"rate": 260,
+"unit": "W/M",
+"cond": "",
+"min": 260
+},
+{
+"rx": "export doc",
+"rate": 120,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "k2",
+"rate": 80,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "pick",
+"rate": 350,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "p34",
+"text": "As the cargo is over-dimension, we need to use a 60ft low bed. Our charges would be RM 11,500 for one way trip. Two units of escort vehicles at RM 800 per unit are required.",
+"fees": [
+{
+"rx": "low.?bed|charges|transport",
+"rate": 11500,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "escort",
+"rate": 800,
+"unit": "UNIT",
+"cond": "",
+"qty": 2
+}
+]
+},
+{
+"id": "p35",
+"text": "The total amount for this job is RM 15,000 lump sum, subject to 8% SST. This price is not inclusive of overtime, night work and permit.",
+"fees": [
+{
+"rx": "job|lump|amount",
+"rate": 15000,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true,
+"excl": [
+"overtime",
+"night",
+"permit"
+]
+},
+{
+"id": "p36",
+"text": "Refer to subject, kindly find freight rate: Example Port C - USD 25/cbm, Example Port D - USD 32/cbm. Local charges RM 380 per set of B/L.",
+"fees": [
+{
+"rx": "port c",
+"rate": 25,
+"unit": "CBM",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "port d",
+"rate": 32,
+"unit": "CBM",
+"cond": "",
+"cur": "USD",
+"alt": null
+},
+{
+"rx": "local",
+"rate": 380,
+"unit": "BL",
+"cond": ""
+}
+]
+},
+{
+"id": "p37",
+"text": "We have 2 options for you: by 10 ton lorry at RM 1,500 per trip or by 40ft trailer at RM 2,600 per trip.",
+"fees": [
+{
+"rx": "10.?ton",
+"rate": 1500,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "trailer|40",
+"rate": 2600,
+"unit": "TRIP",
+"cond": "",
+"alt": true
+}
+]
+},
+{
+"id": "p38",
+"text": "Noted with thanks. Revised rate RM 2,250.00 per trip (previously RM 2,500.00 per trip) for the delivery to Example Town.",
+"fees": [
+{
+"rx": "delivery|rate",
+"rate": 2250,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "p39",
+"text": "Cost to move the tank: RM4.5k. Crane at site another RM2.2k per day.",
+"fees": [
+{
+"rx": "tank|move",
+"rate": 4500,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "crane",
+"rate": 2200,
+"unit": "DAY",
+"cond": ""
+}
+]
+},
+{
+"id": "p40",
+"text": "Manpower supply 4 workers x RM 180 per day x 3 days = RM 2,160.00. Supervisor RM 300 per day for 3 days.",
+"fees": [
+{
+"rx": "manpower|worker",
+"rate": 180,
+"unit": "DAY",
+"cond": "",
+"qty": 12,
+"amount": 2160
+},
+{
+"rx": "supervisor",
+"rate": 300,
+"unit": "DAY",
+"cond": "",
+"qty": 3
+}
+]
+},
+{
+"id": "b01",
+"text": "Dear Example Buyer,\n\nThanks for the call just now. For the 25 ton boiler shell from your yard to Example Port, we will use a 40ft low loader and the transport cost is RM 6,800 per trip nett. Police escort (if required by JPJ) RM 1,500.\nKindly confirm by today so that we can book the trailer.\n\nBest regards,\nExample Person\nExample Transport Sdn Bhd\nNo. 12, Jalan Contoh 3/4, 40150 Shah Alam, Selangor\nTel: 03-1234 5678  HP: 012-345 6789",
+"fees": [
+{
+"rx": "transport|low loader|boiler",
+"rate": 6800,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "escort",
+"rate": 1500,
+"unit": null,
+"cond": "if"
+}
+]
+},
+{
+"id": "b02",
+"text": "Hi, below our quote for LCL shipment to Example Isle Port:\n1) Sea freight - RM 270 per m3\n2) Origin charges - RM 55 per m3, min RM 110\n3) Documentation - RM 100 / set\n4) Customs clearance (export) - RM 250 / shipment\n5) Trucking (3 ton) - RM 480 / trip\nDestination charges are collect from consignee.",
+"fees": [
+{
+"rx": "sea",
+"rate": 270,
+"unit": "CBM",
+"cond": ""
+},
+{
+"rx": "origin",
+"rate": 55,
+"unit": "CBM",
+"cond": "",
+"min": 110
+},
+{
+"rx": "document",
+"rate": 100,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 250,
+"unit": "SHPT",
+"cond": ""
+},
+{
+"rx": "truck",
+"rate": 480,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "b03",
+"text": "We thank you for your invitation to quote and are pleased to submit our price for the dismantling, transportation and re-installation of one unit thermal oil heater as RM 68,000.00.\nOur scope of work includes:\n- supply of 80 ton crane and rigging gear\n- 6 skilled riggers and 1 supervisor\n- transportation by low bed trailer\nOur price excludes civil works and electrical disconnection.\nTerms of payment: 50% upon confirmation, 50% upon completion.",
+"fees": [
+{
+"rx": "dismantl|heater",
+"rate": 68000,
+"unit": "LOT",
+"cond": "",
+"incl": [
+".*crane",
+".*rigger",
+"transportation"
+]
+}
+],
+"lump": true,
+"excl": [
+"civil",
+"electrical"
+]
+},
+{
+"id": "b04",
+"text": "Bro, crane 25T half day RM900, full day RM1,500. Transport for crane RM400 to and fro.",
+"fees": [
+{
+"rx": "half",
+"rate": 900,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "full",
+"rate": 1500,
+"unit": null,
+"cond": "",
+"alt": null
+},
+{
+"rx": "transport",
+"rate": 400,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "b05",
+"text": "Our charges for delivering 3 pallets (total 1,850 kg) to Example Town will be RM 780.00. Tail gate lorry additional RM 150.00.",
+"fees": [
+{
+"rx": "deliver|pallet",
+"rate": 780,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "tail",
+"rate": 150,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "b06",
+"text": "Quotation for Air Freight ex Example Airport to Example City\n\nAirfreight: +100kg USD 2.80/kg, +300kg USD 2.45/kg, +500kg USD 2.20/kg\nFSC: USD 0.75/kg\nHandling: RM 120/shipment",
+"fees": [
+{
+"rx": "100",
+"rate": 2.8,
+"unit": "KG",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "300",
+"rate": 2.45,
+"unit": "KG",
+"cond": "",
+"cur": "USD",
+"alt": true
+},
+{
+"rx": "500",
+"rate": 2.2,
+"unit": "KG",
+"cond": "",
+"cur": "USD",
+"alt": true
+},
+{
+"rx": "fsc",
+"rate": 0.75,
+"unit": "KG",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "handling",
+"rate": 120,
+"unit": "SHPT",
+"cond": ""
+}
+]
+},
+{
+"id": "b07",
+"text": "The freight cost is RM 3,300.00. Customs clearance costs RM 420.00. Trucking costs RM 880.00. SST 6% is RM 78.00. The grand total is RM 4,678.00.",
+"fees": [
+{
+"rx": "freight",
+"rate": 3300,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 420,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "truck",
+"rate": 880,
+"unit": null,
+"cond": ""
+}
+],
+"total": 4678
+},
+{
+"id": "b08",
+"text": "Referring to your email dated 12/12/2026, we are able to offer special rate of RM 1,980.00 (normal price RM 2,300.00) per 40ft trailer to Example Site, valid till 31 Dec 2026.",
+"fees": [
+{
+"rx": "trailer|transport|40",
+"rate": 1980,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "b09",
+"text": "Please see our price for barge shipment to Example Island.\nBarge charter 230ft: RM 85,000 per voyage\nTug boat fuel included\nLoading and lashing at Example Jetty: RM 12,000 lump sum\nDemurrage: RM 8,000 per day after 3 days laytime\nMarine insurance to be covered by shipper",
+"fees": [
+{
+"rx": "barge",
+"rate": 85000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "loading|lashing",
+"rate": 12000,
+"unit": "LOT",
+"cond": ""
+},
+{
+"rx": "demurrage",
+"rate": 8000,
+"unit": "DAY",
+"cond": "if"
+}
+],
+"excl": [
+"insurance"
+]
+},
+{
+"id": "b10",
+"text": "Kos pengangkutan menggunakan lori 10 tan ialah RM 1,650.00 bagi satu perjalanan. Caj menunggu RM 80 sejam selepas 3 jam pertama. Tol dan minyak termasuk.",
+"fees": [
+{
+"rx": "pengangkutan|lori",
+"rate": 1650,
+"unit": "TRIP",
+"cond": "",
+"incl": [
+"tol",
+"minyak"
+]
+},
+{
+"rx": "menunggu",
+"rate": 80,
+"unit": "HOUR",
+"cond": "if"
+}
+]
+},
+{
+"id": "b11",
+"text": "We can arrange the shipment for you at USD 2,150/20GP and USD 3,480/40HC, subject to space and equipment availability. Local charges at origin: THC RM 385/20GP, RM 580/40HC; B/L RM 160; Seal RM 15.",
+"fees": [
+{
+"rx": "20",
+"rate": 2150,
+"unit": "CONT",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "40",
+"rate": 3480,
+"unit": "CONT",
+"cond": "",
+"cur": "USD",
+"alt": true
+},
+{
+"rx": "thc",
+"rate": 385,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "thc",
+"rate": 580,
+"unit": "CONT",
+"cond": "",
+"alt": true
+},
+{
+"rx": "b/l",
+"rate": 160,
+"unit": "BL",
+"cond": ""
+},
+{
+"rx": "seal",
+"rate": 15,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "b12",
+"text": "Dear Sir, our price to deliver the goods is as per below:\nExample Town A RM 850\nExample Town B RM 1,150\nExample Town C RM 1,400\nPrice for 3 ton lorry, 1 drop. Additional drop RM 100.",
+"fees": [
+{
+"rx": "town a",
+"rate": 850,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "town b",
+"rate": 1150,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "town c",
+"rate": 1400,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "drop",
+"rate": 100,
+"unit": null,
+"cond": null
+}
+]
+},
+{
+"id": "b13",
+"text": "Based on 12 CBM, total freight charge = 12 x RM 95 = RM 1,140.00. Other charges: DO RM 120, CFS RM 18/cbm.",
+"fees": [
+{
+"rx": "freight",
+"rate": 95,
+"unit": "CBM",
+"cond": "",
+"qty": null
+},
+{
+"rx": "do",
+"rate": 120,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "cfs",
+"rate": 18,
+"unit": "CBM",
+"cond": ""
+}
+]
+},
+{
+"id": "b14",
+"text": "We are pleased to offer our door to door rate at RM 5,250.00 per shipment inclusive of pick up, export customs clearance, sea freight, import clearance and delivery. Rates are not inclusive of import duties, taxes and cargo insurance.",
+"fees": [
+{
+"rx": "door",
+"rate": 5250,
+"unit": null,
+"cond": "",
+"incl": [
+"pick up",
+"export customs",
+"sea freight",
+"import clearance",
+"delivery"
+]
+}
+],
+"lump": true,
+"excl": [
+"dut",
+"insurance"
+]
+},
+{
+"id": "b15",
+"text": "Rental of forklift 5 ton with operator: RM 650/day, min 2 days. Transportation of forklift RM 300 per way.",
+"fees": [
+{
+"rx": "forklift",
+"rate": 650,
+"unit": "DAY",
+"cond": "",
+"min": 1300
+},
+{
+"rx": "transport",
+"rate": 300,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "b16",
+"text": "Dear Purchaser,\nAttached is the packing list for your reference. Total weight 12,450 kg, 35.2 cbm, 14 packages. Please advise the delivery date."
+},
+{
+"id": "b17",
+"text": "Pls be informed that the storage charges incurred at port amounted to RM 1,326.50 and removal charges RM 245.00. Kindly arrange payment.",
+"fees": [
+{
+"rx": "storage",
+"rate": 1326.5,
+"unit": null,
+"cond": null
+},
+{
+"rx": "removal",
+"rate": 245,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "b18",
+"text": "The all-in price is MYR 22,000.00 (Malaysian Ringgit Twenty Two Thousand only) for 2 trips of 60ft low bed trailer from Example Factory to Example Mill, including permits, escort and toll charges.",
+"fees": [
+{
+"rx": "low bed|trailer|all-?in",
+"rate": 22000,
+"unit": null,
+"cond": "",
+"incl": [
+"permits",
+"escort",
+"toll"
+]
+}
+],
+"lump": true
+},
+{
+"id": "b19",
+"text": "For your kind consideration, we wish to quote:\na. Unloading at site by 50T crane = RM 3,500.00/day\nb. 4 general workers = RM 150.00/pax/day\nc. Lifting gears = FOC",
+"fees": [
+{
+"rx": "crane|unload",
+"rate": 3500,
+"unit": "DAY",
+"cond": ""
+},
+{
+"rx": "worker",
+"rate": 150,
+"unit": "DAY",
+"cond": "",
+"qty": 4
+},
+{
+"rx": "lifting gear",
+"rate": null,
+"unit": null,
+"cond": "incl"
+}
+]
+},
+{
+"id": "b20",
+"text": "Rate: RM0.42/kg, chargeable weight whichever higher between actual and volume weight (1 cbm = 333 kg). Minimum charge RM 90 per consignment.",
+"fees": [
+{
+"rx": "rate|freight|transport",
+"rate": 0.42,
+"unit": "KG",
+"cond": "",
+"min": 90
+}
+]
+},
+{
+"id": "b21",
+"text": "Ok can. 5 ton lorry RM 750 one way. If go and return same day RM 1,050.",
+"fees": [
+{
+"rx": "5 ton",
+"rate": 750,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "return",
+"rate": 1050,
+"unit": null,
+"cond": null,
+"alt": null
+}
+]
+},
+{
+"id": "b22",
+"text": "Our price: RM 14,300.00 for complete packing works (wooden crates, vacuum foil, silica gel) at your factory. Lead time: 7 working days.",
+"fees": [
+{
+"rx": "packing",
+"rate": 14300,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "b23",
+"text": "Subject: Trucking quotation - Example Mill\nHi Ms Example,\nRM 2,900 per trip for 40' flatbed.\nRM 3,600 per trip for 40' low loader (cargo height above 2.8m).\nBoth rates include diesel and tolls. Loading & unloading not included.",
+"fees": [
+{
+"rx": "flatbed",
+"rate": 2900,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "low loader",
+"rate": 3600,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+}
+],
+"excl": [
+"loading"
+]
+},
+{
+"id": "b24",
+"text": "With regards to the above, we hereby quote RM5,000.00 as handling fee, RM 2,000.00 as documentation fee and RM 1,500.00 as agency fee.",
+"fees": [
+{
+"rx": "handling",
+"rate": 5000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "document",
+"rate": 2000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "agency",
+"rate": 1500,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "b25",
+"text": "Total charges RM 3,180.00 nett inclusive 6% SST for transportation of 1 unit pump to Example Site.",
+"fees": [
+{
+"rx": "transport|pump",
+"rate": 3180,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "b26",
+"text": "Sea freight: RM 4,200.00 per 20ft container (FCL). Haulage: RM 650.00 (Example Site - Example Port). Custom clearance: RM 350.00. Permit (if any): at cost.",
+"fees": [
+{
+"rx": "sea",
+"rate": 4200,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "haulage",
+"rate": 650,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "custom",
+"rate": 350,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "permit",
+"rate": null,
+"unit": null,
+"cond": "cost"
+}
+]
+},
+{
+"id": "b27",
+"text": "The cost is estimated at RM 7,000 to RM 8,000 depending on site condition.",
+"fees": [
+{
+"rx": ".",
+"rate": 7000,
+"unit": null,
+"cond": null,
+"alt": null
+}
+]
+},
+{
+"id": "b28",
+"text": "We propose to transport the 3 nos. of economiser modules with 3 units of 40ft trailers at RM 1,900.00 per trailer, total RM 5,700.00. Our payment term is 30 days and quotation valid for 14 days from date hereof.",
+"fees": [
+{
+"rx": "economiser|trailer|transport",
+"rate": 1900,
+"unit": null,
+"cond": "",
+"qty": 3,
+"amount": 5700
+}
+]
+},
+{
+"id": "b29",
+"text": "Your cargo is 4.2 cbm/900kgs. Freight: RM 220/cbm x 4.2 = RM 924.00. Doc fee: RM 80. Total: RM 1,004.00",
+"fees": [
+{
+"rx": "freight",
+"rate": 220,
+"unit": "CBM",
+"cond": ""
+},
+{
+"rx": "doc",
+"rate": 80,
+"unit": null,
+"cond": ""
+}
+],
+"total": 1004
+},
+{
+"id": "b30",
+"text": "Hi dear, price for ur ref ya\n40HC haulage to westport rm 780\nK8 rm 100\nGate charge rm 35\nFuel surcharge 8%",
+"fees": [
+{
+"rx": "haulage|40hc",
+"rate": 780,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "k8",
+"rate": 100,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "gate",
+"rate": 35,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "fuel",
+"rate": 8,
+"unit": "%",
+"cond": ""
+}
+]
+},
+{
+"id": "b31",
+"text": "Pursuant to our site visit, we estimate 2 days to complete the job with one 45T crane. Our quotation is RM 9,200.00 for the complete job. In the event of delay not caused by us, standby charges of RM 2,500.00 per day shall apply.",
+"fees": [
+{
+"rx": "job|crane|lump",
+"rate": 9200,
+"unit": "LOT",
+"cond": ""
+},
+{
+"rx": "standby",
+"rate": 2500,
+"unit": "DAY",
+"cond": "if"
+}
+],
+"lump": true
+},
+{
+"id": "b32",
+"text": "Kami menawarkan harga pukal sebanyak RM 16,500.00 untuk kerja-kerja pemindahan dandang termasuk kren, lori dan pekerja. SST 6% akan dikenakan.",
+"fees": [
+{
+"rx": "pemindahan|dandang|pukal|lump",
+"rate": 16500,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"kren",
+"lori",
+"pekerja"
+]
+}
+],
+"lump": true
+},
+{
+"id": "b33",
+"text": "1x40'HC all in USD 3,950, transit time 21 days, ETD weekly. Exclude destination charges, duty and tax.",
+"fees": [
+{
+"rx": "40|all",
+"rate": 3950,
+"unit": null,
+"cond": "",
+"cur": "USD"
+}
+],
+"excl": [
+"destination",
+"duty"
+]
+},
+{
+"id": "b34",
+"text": "Freight RM 1,500 less discount RM 100. Nett RM 1,400.",
+"fees": [
+{
+"rx": "freight",
+"rate": 1500,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "discount",
+"rate": -100,
+"unit": null,
+"cond": ""
+}
+],
+"total": 1400
+},
+{
+"id": "b35",
+"text": "Our liability is limited to RM 5,000 per incident. The transport charge is RM 2,050.00 per load.",
+"fees": [
+{
+"rx": "transport",
+"rate": 2050,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "c01",
+"text": "Good morning Ms Example,\n\nFurther to our tele-conversation this morning, we are happy to provide our rate for the collection of 2 units of steam drum from Example Works to our warehouse at RM 1,950/- per trip.\nWarehouse rental will be at RM 18.00 per m2 per month.\nShould you have any question please do not hesitate to contact the undersigned.",
+"fees": [
+{
+"rx": "collection|drum",
+"rate": 1950,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "warehouse|rental",
+"rate": 18,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "c02",
+"text": "Price to send the goods RM3500/- by lorry crane 10 ton. Include unloading at site.",
+"fees": [
+{
+"rx": "lorry|send|goods",
+"rate": 3500,
+"unit": "TRIP",
+"cond": "",
+"incl": [
+"unloading"
+]
+}
+]
+},
+{
+"id": "c03",
+"text": "Dear all,\nOur quote for Example Mill project as follows:-\nSeafreight RM 185/RT\nTHC RM 35/RT\nBL RM 110\nEDI RM 25\nForwarding RM 220\nTransport to port RM 520\nKindly take note that above rates valid until 31st January 2027 only.",
+"fees": [
+{
+"rx": "sea",
+"rate": 185,
+"unit": "W/M",
+"cond": ""
+},
+{
+"rx": "thc",
+"rate": 35,
+"unit": "W/M",
+"cond": ""
+},
+{
+"rx": "bl",
+"rate": 110,
+"unit": "BL",
+"cond": ""
+},
+{
+"rx": "edi",
+"rate": 25,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "forward",
+"rate": 220,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "transport",
+"rate": 520,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "c04",
+"text": "We are able to do this job at a cost of RM 26,800.00 (excluding SST). The price covers all the labour, tools, equipment, crane 80T, lorry and insurance. Mobilization is within 3 days after receiving PO.",
+"fees": [
+{
+"rx": "job|lump",
+"rate": 26800,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"labour",
+"tools",
+"crane",
+"lorry",
+"insurance"
+]
+}
+],
+"lump": true
+},
+{
+"id": "c05",
+"text": "Can offer USD 0.95/kg A/F to Example City via Example Air, min 45 kgs, + FSC 0.45/kg + SSC 0.12/kg. Origin handling MYR 180. ETD daily.",
+"fees": [
+{
+"rx": "a/f|air|freight",
+"rate": 0.95,
+"unit": "KG",
+"cond": "",
+"cur": "USD",
+"min": 42.75
+},
+{
+"rx": "fsc",
+"rate": 0.45,
+"unit": "KG",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "ssc",
+"rate": 0.12,
+"unit": "KG",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "handling",
+"rate": 180,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "c06",
+"text": "Our best price is RM 4,000.00 per container for haulage from Example Port to Example Site, and RM 380.00 per container for customs clearance, and RM 95.00 per container for terminal gate charges.",
+"fees": [
+{
+"rx": "haulage",
+"rate": 4000,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 380,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "gate",
+"rate": 95,
+"unit": "CONT",
+"cond": ""
+}
+]
+},
+{
+"id": "c07",
+"text": "Attn: Procurement Dept\nSubject: Quotation for Rigging Works at Example Mill\n\nWe refer to the above and are pleased to quote as below:-\n\nRigging works for 1 lot boiler parts ............ RM 32,000.00\n\nThe above price is inclusive of:\n1. 1 unit 100 ton mobile crane (3 days)\n2. 1 unit 25 ton mobile crane (3 days)\n3. 8 riggers\n4. Safety officer\n\nExclusion:\n1. Ground preparation\n2. Night shift",
+"fees": [
+{
+"rx": "rigging",
+"rate": 32000,
+"unit": "LOT",
+"cond": "",
+"incl": [
+".*100 ton",
+".*25 ton",
+".*rigger",
+"safety"
+]
+}
+],
+"lump": true,
+"excl": [
+"ground",
+"night"
+]
+},
+{
+"id": "c08",
+"text": "For your info, 20 footer rate to Example Town is RM1,450 and 40 footer is RM1,850.",
+"fees": [
+{
+"rx": "20",
+"rate": 1450,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "40",
+"rate": 1850,
+"unit": null,
+"cond": "",
+"alt": true
+}
+]
+},
+{
+"id": "c09",
+"text": "Transport charges from Example Site to Example Port A for the 3 packages is RM 1,300.00 while to Example Port B is RM 2,150.00.",
+"fees": [
+{
+"rx": "port a|transport",
+"rate": 1300,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "port b",
+"rate": 2150,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+}
+]
+},
+{
+"id": "c10",
+"text": "The total cost is RM 11,660.00 inclusive of 6% SST, broken down as follows: haulage RM 6,000.00, crane RM 3,500.00, permit RM 1,500.00.",
+"fees": [
+{
+"rx": "haulage",
+"rate": 6000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "crane",
+"rate": 3500,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "permit",
+"rate": 1500,
+"unit": null,
+"cond": ""
+}
+],
+"total": 11660
+},
+{
+"id": "c11",
+"text": "Lorry 3 tan ke Example Town: RM 700. Lorry 5 tan: RM 900. Lorry 10 tan: RM 1,300. Harga belum termasuk tol.",
+"fees": [
+{
+"rx": "3 tan",
+"rate": 700,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "5 tan",
+"rate": 900,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "10 tan",
+"rate": 1300,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+}
+],
+"excl": [
+"tol"
+]
+},
+{
+"id": "c12",
+"text": "Our charges are RM 150.00 for documentation, RM 80.00 for EDI, RM 300.00 for forwarding and RM 1,200.00 for transportation.",
+"fees": [
+{
+"rx": "document",
+"rate": 150,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "edi",
+"rate": 80,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "forward",
+"rate": 300,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "transport",
+"rate": 1200,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "c13",
+"text": "Kindly be advised that the rate for shipment ex Example Port China to Port Example is USD 38/cbm. Destination local charges: THC RM 55/cbm, DO fee RM 180, handling fee RM 100, customs clearance RM 280, delivery (1 ton lorry) RM 260.",
+"fees": [
+{
+"rx": "shipment|freight|ex ",
+"rate": 38,
+"unit": "CBM",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "thc",
+"rate": 55,
+"unit": "CBM",
+"cond": ""
+},
+{
+"rx": "do",
+"rate": 180,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "handling",
+"rate": 100,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "customs",
+"rate": 280,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "delivery",
+"rate": 260,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "c14",
+"text": "As requested, revised price as below\nFreight RM 2,100 (was RM 2,400)\nTrucking RM 700 (unchanged)\nDocs RM 100",
+"fees": [
+{
+"rx": "freight",
+"rate": 2100,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "truck",
+"rate": 700,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "doc",
+"rate": 100,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "c15",
+"text": "Service: Door to door by sea (LCL)\nVolume: 6.5 CBM\nRate: RM 390.00/CBM\nMinimum: 2 CBM\nTransit time: 12-15 days\nRemarks: rate includes customs clearance and delivery to site",
+"fees": [
+{
+"rx": "door|sea|rate|freight",
+"rate": 390,
+"unit": "CBM",
+"cond": ""
+}
+]
+},
+{
+"id": "c16",
+"text": "We would charge RM 12,000 if the job is done during weekdays and RM 15,000 if done on Sunday.",
+"fees": [
+{
+"rx": ".",
+"rate": 12000,
+"unit": null,
+"cond": null
+},
+{
+"rx": ".",
+"rate": 15000,
+"unit": null,
+"cond": null,
+"alt": null
+}
+],
+"any": true
+},
+{
+"id": "c17",
+"text": "Hi, the cost for lashing and securing: RM 65 per lashing point, 24 points required.",
+"fees": [
+{
+"rx": "lashing",
+"rate": 65,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "c18",
+"text": "This is to confirm that transportation cost RM 5,400.00/trip (max load 28 tons, 12m length). Extra RM 600.00/trip for oversize above 3.5m width. Subject to diesel price adjustment.",
+"fees": [
+{
+"rx": "transport",
+"rate": 5400,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "oversize|extra",
+"rate": 600,
+"unit": "TRIP",
+"cond": null
+}
+]
+},
+{
+"id": "c19",
+"text": "Quotation: RM 8,900\nJob: Shift 1 unit generator from Example Factory to Example Mill\nVehicle: 40ft low bed\nIncluded: loading, unloading, driver, attendant, toll\nNot included: permit, escort",
+"fees": [
+{
+"rx": "shift|generator|lump|low bed",
+"rate": 8900,
+"unit": null,
+"cond": "",
+"incl": [
+"loading",
+"unloading",
+"driver"
+]
+}
+],
+"lump": true,
+"excl": [
+"permit",
+"escort"
+]
+},
+{
+"id": "c20",
+"text": "Our rates for your consideration: Ocean Freight: USD 1,100/40HC; Bunker surcharge: USD 220/40HC; Low sulphur surcharge: USD 60/40HC; Origin THC: RM 580/40HC; Documentation: RM 170/set; Telex release: RM 120/BL.",
+"fees": [
+{
+"rx": "ocean",
+"rate": 1100,
+"unit": "CONT",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "bunker",
+"rate": 220,
+"unit": "CONT",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "sulphur",
+"rate": 60,
+"unit": "CONT",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "thc",
+"rate": 580,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "document",
+"rate": 170,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "telex",
+"rate": 120,
+"unit": "BL",
+"cond": ""
+}
+]
+},
+{
+"id": "c21",
+"text": "Please find our offer for the captioned job at a lump sum of Ringgit Malaysia Nineteen Thousand Five Hundred only (RM 19,500.00).",
+"fees": [
+{
+"rx": "job|lump",
+"rate": 19500,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "c22",
+"text": "Mobile crane 100T: RM 5,500/day (min. 1 day), mobilisation/demobilisation RM 2,000 each way. Crane operator & rigger included. Overtime after 5pm RM 700/hour.",
+"fees": [
+{
+"rx": "crane",
+"rate": 5500,
+"unit": "DAY",
+"cond": ""
+},
+{
+"rx": "mobili",
+"rate": 2000,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "overtime",
+"rate": 700,
+"unit": "HOUR",
+"cond": "if"
+}
+]
+},
+{
+"id": "c23",
+"text": "Thank you for your inquiry. Unfortunately we are unable to quote for this route at the moment."
+},
+{
+"id": "c24",
+"text": "Freight charges: Included\nHaulage: Included\nAll above at RM 3,650.00 per shipment.",
+"fees": [
+{
+"rx": ".",
+"rate": 3650,
+"unit": null,
+"cond": ""
+}
+],
+"any": true
+},
+{
+"id": "c25",
+"text": "RM 1,250.00 - Transport (5 ton, Example Site to Example Town)\nRM 200.00 - Labour for unloading\nRM 50.00 - Toll",
+"fees": [
+{
+"rx": "transport",
+"rate": 1250,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "labour|unload",
+"rate": 200,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "toll",
+"rate": 50,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "d01",
+"text": "Dear Mr. Example,\n\nReference is made to your RFQ dated 10 Dec 2026 for the movement of project cargoes from Example Factory, Shah Alam to Example Biomass Plant.\n\nAfter evaluating the cargo dimension (12.5m x 3.6m x 3.9m, 32 tons), we recommend a multi-axle low loader. The hiring charges for the multi-axle low loader shall be RM 21,500.00 per trip. For the balance cargo, 40ft trailers will be deployed at RM 2,350.00 per trailer. Police escort and road survey shall be charged at RM 3,000.00 lump sum.\n\nAll the above charges exclude crane at both ends and cargo insurance.\n\nWe trust the above meets your requirement.",
+"fees": [
+{
+"rx": "low loader|multi",
+"rate": 21500,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "trailer",
+"rate": 2350,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "escort|survey",
+"rate": 3000,
+"unit": "LOT",
+"cond": ""
+}
+],
+"excl": [
+"crane",
+"insurance"
+]
+},
+{
+"id": "d02",
+"text": "Salam cik, harga hantar barang ke Example Town guna lori 3 tan RM650 sahaja. Kalau guna lori 5 tan RM850. Upah turun barang RM100.",
+"fees": [
+{
+"rx": "lori 3|hantar|3 tan",
+"rate": 650,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "5 tan",
+"rate": 850,
+"unit": "TRIP",
+"cond": null,
+"alt": null
+},
+{
+"rx": "turun|upah",
+"rate": 100,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "d03",
+"text": "Our quotation for sea freight LCL is based on RM 240 per CBM or 1,000kgs whichever is higher. Your cargo of 8 CBM would therefore cost RM 1,920.00. Handling RM 25 per CBM (minimum RM 75).",
+"fees": [
+{
+"rx": "sea|freight",
+"rate": 240,
+"unit": "W/M",
+"cond": ""
+},
+{
+"rx": "handling",
+"rate": 25,
+"unit": null,
+"cond": "",
+"min": 75
+}
+]
+},
+{
+"id": "d04",
+"text": "We can do at RM 7,800 for everything, from picking up at your factory until placing onto foundation.",
+"fees": [
+{
+"rx": "everything|picking|lump",
+"rate": 7800,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "d05",
+"text": "Transportation: RM 3,000.00\nCrane 45T: RM 2,200.00\nLifting supervisor: RM 450.00\nSubtotal: RM 5,650.00\nSST 6%: RM 339.00\nGrand Total: RM 5,989.00",
+"fees": [
+{
+"rx": "transport",
+"rate": 3000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "crane",
+"rate": 2200,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "supervisor",
+"rate": 450,
+"unit": null,
+"cond": ""
+}
+],
+"total": 5989
+},
+{
+"id": "d06",
+"text": "Thanks for your email. The ocean freight has increased to USD 1,850 per 40HC effective 1 January 2027 due to peak season. Other local charges remain unchanged.",
+"fees": [
+{
+"rx": "ocean",
+"rate": 1850,
+"unit": "CONT",
+"cond": "",
+"cur": "USD"
+}
+]
+},
+{
+"id": "d07",
+"text": "We would like to offer you a contract rate for 2027: Example Site to Port Example, 40ft container haulage RM 720.00 (one way) inclusive of FAF; 20ft container haulage RM 680.00 inclusive of FAF; chassis detention RM 80/day after 24 hrs.",
+"fees": [
+{
+"rx": "40",
+"rate": 720,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "20",
+"rate": 680,
+"unit": null,
+"cond": "",
+"alt": true
+},
+{
+"rx": "detention",
+"rate": 80,
+"unit": "DAY",
+"cond": "if"
+}
+]
+},
+{
+"id": "d08",
+"text": "Quote for shipment under PB1234:\nFreight & handling - all in - RM 4,350\nLead time - 7 days\nPayment - COD",
+"fees": [
+{
+"rx": "freight|all",
+"rate": 4350,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "d09",
+"text": "Cost breakdown is as follows. Labour (5 men x 2 days) RM 1,800. Consumables RM 350. Lorry crane RM 1,100. Total RM 3,250 before SST.",
+"fees": [
+{
+"rx": "labour",
+"rate": 1800,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "consum",
+"rate": 350,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "crane|lorry",
+"rate": 1100,
+"unit": null,
+"cond": ""
+}
+],
+"total": 3250
+},
+{
+"id": "d10",
+"text": "We are quoting on a per CBM basis: RM 310 for Example Isle and RM 345 for Example City. Minimum chargeable volume is 1 CBM.",
+"fees": [
+{
+"rx": "isle",
+"rate": 310,
+"unit": "CBM",
+"cond": ""
+},
+{
+"rx": "city",
+"rate": 345,
+"unit": "CBM",
+"cond": "",
+"alt": null
+}
+]
+},
+{
+"id": "d11",
+"text": "The rate for customs brokerage is RM 200.00 for the first 5 HS codes and RM 20.00 for each additional HS code.",
+"fees": [
+{
+"rx": "customs|broker",
+"rate": 200,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "additional|hs",
+"rate": 20,
+"unit": null,
+"cond": null
+}
+]
+},
+{
+"id": "d12",
+"text": "Trucking Quotation\nPickup : Example Factory\nDrop   : Example Mill, 81750\nTruck  : 1 x 10 Ton Bonded\nPrice  : RM 1,480.00\nSST    : 6% not included",
+"fees": [
+{
+"rx": "truck|10 ton|transport|pick",
+"rate": 1480,
+"unit": null,
+"cond": ""
+}
+],
+"any": true
+},
+{
+"id": "d13",
+"text": "Pls note warehouse handling in & out RM 12.50/cbm, storage RM 6/cbm/week, first 7 days free. Admin fee RM 50.",
+"fees": [
+{
+"rx": "handling",
+"rate": 12.5,
+"unit": "CBM",
+"cond": ""
+},
+{
+"rx": "storage",
+"rate": 6,
+"unit": "CBM",
+"cond": "if"
+},
+{
+"rx": "admin",
+"rate": 50,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "d14",
+"text": "We hereby offer USD 5,200.00 on CIF Example Port basis for 1 x 40' FR, and USD 3,100.00 for 1 x 20' GP.",
+"fees": [
+{
+"rx": "40|cif",
+"rate": 5200,
+"unit": "CONT",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "20",
+"rate": 3100,
+"unit": "CONT",
+"cond": "",
+"cur": "USD",
+"alt": null
+}
+]
+},
+{
+"id": "d15",
+"text": "Dear Sir, for the removal of old economizer and transportation to scrap yard, our charges would come up to Ringgit Malaysia: Six Thousand Two Hundred Only (RM6,200.00) nett.",
+"fees": [
+{
+"rx": "removal|economi|transport|lump",
+"rate": 6200,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "d16",
+"text": "1.0 Supply 1 no. 200T mobile crane c/w operator - RM 9,500.00/day\n2.0 Counterweight transport (4 trailers) - RM 6,000.00 lot\n3.0 Lifting plan & PE endorsement - RM 1,500.00",
+"fees": [
+{
+"rx": "crane",
+"rate": 9500,
+"unit": "DAY",
+"cond": ""
+},
+{
+"rx": "counterweight|transport",
+"rate": 6000,
+"unit": "LOT",
+"cond": ""
+},
+{
+"rx": "lifting plan|endorse",
+"rate": 1500,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "d17",
+"text": "If collection is on or before Friday, the charge is RM 550.00. After Friday, RM 650.00.",
+"fees": [
+{
+"rx": ".",
+"rate": 550,
+"unit": null,
+"cond": null
+},
+{
+"rx": ".",
+"rate": 650,
+"unit": null,
+"cond": null,
+"alt": null
+}
+],
+"any": true
+},
+{
+"id": "d18",
+"text": "Hi, sorry for late reply. Example Port to Example Site 20ft: RM 1,020, 40ft: RM 1,180. Price excluded toll and depot gate charges.",
+"fees": [
+{
+"rx": "20",
+"rate": 1020,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "40",
+"rate": 1180,
+"unit": null,
+"cond": "",
+"alt": true
+}
+],
+"excl": [
+"toll",
+"gate"
+]
+},
+{
+"id": "d19",
+"text": "Offer price RM28k for all 4 trips (RM7k each trip).",
+"fees": [
+{
+"rx": "trip|lump|.",
+"rate": 28000,
+"unit": null,
+"cond": null,
+"alt": null
+}
+],
+"any": true
+},
+{
+"id": "d20",
+"text": "Our price RM 2,600.00/trip. Your price RM 2,300.00 is too low for us.",
+"fees": [
+{
+"rx": ".",
+"rate": 2600,
+"unit": "TRIP",
+"cond": ""
+}
+],
+"any": true
+},
+{
+"id": "e01",
+"text": "Dear Ms Example,\n\nThank you for giving us the opportunity to quote. Kindly find our price for the below shipment.\n\nCargo: 2 crates, 3.2 cbm, 1,450 kgs\nFrom: Example Factory\nTo: Example Isle Port (CIF)\n\nOur all in price is RM 1,680.00, which consist of pickup, export clearance, LCL freight and B/L. Import side is not our scope.\n\nDo let us know if you need further clarification.",
+"fees": [
+{
+"rx": "all.?in|lump|ship",
+"rate": 1680,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"pickup",
+"export",
+"lcl",
+"b/l"
+]
+}
+],
+"lump": true
+},
+{
+"id": "e02",
+"text": "Trailer 40' curtain sider = RM2,250 per trip ; Lorry 1 ton = RM350 per trip ; Van = RM220 per trip",
+"fees": [
+{
+"rx": "curtain|trailer",
+"rate": 2250,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "1 ton",
+"rate": 350,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "van",
+"rate": 220,
+"unit": "TRIP",
+"cond": ""
+}
+]
+},
+{
+"id": "e03",
+"text": "Our company would like to charge RM 480.00 for the seal and documentation. In addition, RM 75.00 will be imposed for each amendment of BL.",
+"fees": [
+{
+"rx": "seal|document",
+"rate": 480,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "amendment",
+"rate": 75,
+"unit": null,
+"cond": null
+}
+]
+},
+{
+"id": "e04",
+"text": "Estimated cost to consignee: import duty 5% , SST 10%. Our service charge is RM 450.00.",
+"fees": [
+{
+"rx": "service",
+"rate": 450,
+"unit": null,
+"cond": ""
+}
+],
+"any": true
+},
+{
+"id": "e05",
+"text": "For heavy lift we suggest using 160T crane: day rate RM 7,500 (10 hrs), week rate RM 38,000. Transportation of counterweight and boom RM 4,800 mob and demob.",
+"fees": [
+{
+"rx": "crane|day",
+"rate": 7500,
+"unit": "DAY",
+"cond": null
+},
+{
+"rx": "week",
+"rate": 38000,
+"unit": null,
+"cond": null,
+"alt": null
+},
+{
+"rx": "counterweight|transport",
+"rate": 4800,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "e06",
+"text": "The freight for your cargo (1 x 20'GP) from Example Port A to Example Port B via Example Line is quoted at USD 780.00 all inclusive of BAF and CAF, excluding THC at both ends which is MYR 400.00 (POL) and MYR 450.00 (POD).",
+"fees": [
+{
+"rx": "freight",
+"rate": 780,
+"unit": "CONT",
+"cond": "",
+"cur": "USD",
+"incl": [
+"baf",
+"caf"
+]
+},
+{
+"rx": "thc|pol",
+"rate": 400,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "thc|pod",
+"rate": 450,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "e07",
+"text": "harga lori crane RM1,100 1 trip, tambah point RM150, overtime RM100 1 jam.",
+"fees": [
+{
+"rx": "lori crane",
+"rate": 1100,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "point",
+"rate": 150,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "overtime",
+"rate": 100,
+"unit": "HOUR",
+"cond": "if"
+}
+]
+},
+{
+"id": "e08",
+"text": "Following our conversation, kindly find our revised price of RM 23,500.00 (reduced from RM 25,000.00) for loading, transporting and unloading of 4 nos superheater coils.",
+"fees": [
+{
+"rx": "loading|superheater|transport|lump",
+"rate": 23500,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "e09",
+"text": "We confirm the following:\n(a) Haulage charge RM 890.00\n(b) Lift on lift off RM 75.00\n(c) Depot gate charge RM 12.00\n(d) Toll RM 24.60\n(e) Document processing RM 50.00\nAmount payable RM 1,051.60",
+"fees": [
+{
+"rx": "haulage",
+"rate": 890,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "lift",
+"rate": 75,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "gate",
+"rate": 12,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "toll",
+"rate": 24.6,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "document",
+"rate": 50,
+"unit": null,
+"cond": ""
+}
+],
+"total": 1051.6
+},
+{
+"id": "e10",
+"text": "2 x 40ft trailer to Example Mill, RM 1,750.00/trailer. 1 x 10 ton lorry to Example Mill, RM 1,050.00/lorry. Total RM 4,550.00.",
+"fees": [
+{
+"rx": "trailer",
+"rate": 1750,
+"unit": "TRIP",
+"cond": "",
+"qty": 2
+},
+{
+"rx": "10 ton",
+"rate": 1050,
+"unit": "TRIP",
+"cond": ""
+}
+],
+"total": 4550
+},
+{
+"id": "e11",
+"text": "Pls refer below for our quotation;\nO/F USD 40/WM\nCFS RM 38/WM\nB/L RM 130\nK2 RM 60\nLSS USD 5/WM\nD/O RM 140\nThanks & Regards",
+"fees": [
+{
+"rx": "o/f|ocean",
+"rate": 40,
+"unit": "W/M",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "cfs",
+"rate": 38,
+"unit": "W/M",
+"cond": ""
+},
+{
+"rx": "b/l",
+"rate": 130,
+"unit": "BL",
+"cond": ""
+},
+{
+"rx": "k2",
+"rate": 60,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "lss",
+"rate": 5,
+"unit": "W/M",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "d/o",
+"rate": 140,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "e12",
+"text": "We have checked with the shipping line, the detention is USD 60 per day per container for the first 5 days and USD 120 per day thereafter.",
+"fees": [
+{
+"rx": "detention",
+"rate": 60,
+"unit": "DAY",
+"cond": "if",
+"cur": "USD"
+},
+{
+"rx": ".",
+"rate": 120,
+"unit": "DAY",
+"cond": "if",
+"cur": "USD"
+}
+],
+"any": true
+},
+{
+"id": "e13",
+"text": "Price: RM 0.95 per kg (door to door). Your shipment weight 1,250 kg x RM 0.95 = RM 1,187.50.",
+"fees": [
+{
+"rx": ".",
+"rate": 0.95,
+"unit": "KG",
+"cond": ""
+}
+],
+"any": true
+},
+{
+"id": "e14",
+"text": "Our charges for the above job amount to RM 6,350.00. This includes one 10-ton lorry, one forklift and 3 workers for one day.",
+"fees": [
+{
+"rx": "job|lump",
+"rate": 6350,
+"unit": "LOT",
+"cond": "",
+"incl": [
+".*lorry",
+".*forklift",
+".*worker"
+]
+}
+],
+"lump": true
+},
+{
+"id": "e15",
+"text": "The container haulage rate from Example Port to Shah Alam is RM 550.00 for 20ft and RM 620.00 for 40ft.",
+"fees": [
+{
+"rx": "20|haulage",
+"rate": 550,
+"unit": "CONT",
+"cond": ""
+},
+{
+"rx": "40",
+"rate": 620,
+"unit": "CONT",
+"cond": "",
+"alt": true
+}
+]
+},
+{
+"id": "g01",
+"text": "Hi Ms Example, noted your enquiry. For delivery of 1 unit deaerator tank to Example Mill in Sabah, our quotation is as follows:\n\nPick up at factory and delivery to Example Port: RM 2,300.00\nSea freight by break bulk vessel: RM 18,500.00\nPort charges and stevedoring at both ports: RM 4,100.00\nDelivery to site by 60 footer low bed: RM 9,800.00\n\nTotal RM 34,700.00. The price is valid for 30 days. Thank you.",
+"fees": [
+{
+"rx": "pick",
+"rate": 2300,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "sea",
+"rate": 18500,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "port charge|stevedor",
+"rate": 4100,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "delivery|low bed",
+"rate": 9800,
+"unit": "TRIP",
+"cond": ""
+}
+],
+"total": 34700
+},
+{
+"id": "g02",
+"text": "Kindly note our price of RM 34,700.00 is for complete delivery from your factory until site, inclusive of all port charges, sea freight, customs documentation, lashing and road permit. Offloading at site is by your side. Price does not include SST and marine insurance.",
+"fees": [
+{
+"rx": "deliver|lump",
+"rate": 34700,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"port charges",
+"sea freight",
+"customs",
+"lashing",
+"road permit"
+]
+}
+],
+"lump": true,
+"excl": [
+"offloading",
+"insurance"
+]
+},
+{
+"id": "g03",
+"text": "Dear Example, good news! We managed to get a better rate from the liner: USD 1,020/20' and USD 1,690/40'HC. Free time 7 days combined. Rate validity till end of month.",
+"fees": [
+{
+"rx": "20",
+"rate": 1020,
+"unit": "CONT",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "40",
+"rate": 1690,
+"unit": "CONT",
+"cond": "",
+"cur": "USD",
+"alt": true
+}
+]
+},
+{
+"id": "g04",
+"text": "Our charges as below :\nExport forwarding RM 250 per set\nPort health RM 50 per set\nPort dues RM 6.50 per ton\nWharfage RM 3.80 per ton",
+"fees": [
+{
+"rx": "forward",
+"rate": 250,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "health",
+"rate": 50,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "dues",
+"rate": 6.5,
+"unit": "TON",
+"cond": ""
+},
+{
+"rx": "wharf",
+"rate": 3.8,
+"unit": "TON",
+"cond": ""
+}
+]
+},
+{
+"id": "g05",
+"text": "The lump sum fee for customs clearance, haulage and unstuffing would be RM 2,980.00 per container, subject to 8% service tax.",
+"fees": [
+{
+"rx": "customs|clearance|lump",
+"rate": 2980,
+"unit": "CONT",
+"cond": ""
+}
+],
+"any": true
+},
+{
+"id": "g06",
+"text": "Based on the drawing given, crane size required is 220T. Rental charge RM 14,000/day, mobilisation RM 6,000, demobilisation RM 6,000. Rigging team (1 supervisor + 5 riggers) RM 2,400/day.",
+"fees": [
+{
+"rx": "rental|crane",
+"rate": 14000,
+"unit": "DAY",
+"cond": ""
+},
+{
+"rx": "^mobil",
+"rate": 6000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "demobil",
+"rate": 6000,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "rigging",
+"rate": 2400,
+"unit": "DAY",
+"cond": ""
+}
+]
+},
+{
+"id": "g07",
+"text": "Freight: USD 48.00 W/M (min 1 W/M)\nLocal: MYR 65.00 W/M\nDOC: MYR 140.00/BL\nFumigation: MYR 200.00 (if wooden packaging)\nValidity: 15.01.2027",
+"fees": [
+{
+"rx": "freight",
+"rate": 48,
+"unit": "W/M",
+"cond": "",
+"cur": "USD",
+"min": 48
+},
+{
+"rx": "local",
+"rate": 65,
+"unit": "W/M",
+"cond": ""
+},
+{
+"rx": "doc",
+"rate": 140,
+"unit": "BL",
+"cond": ""
+},
+{
+"rx": "fumig",
+"rate": 200,
+"unit": null,
+"cond": "if"
+}
+]
+},
+{
+"id": "g08",
+"text": "Boleh, harga borong RM 4,200 siap hantar sampai site, termasuk kren untuk turunkan barang.",
+"fees": [
+{
+"rx": "hantar|borong|lump",
+"rate": 4200,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"kren"
+]
+}
+],
+"lump": true
+},
+{
+"id": "g09",
+"text": "Your shipment has been arranged. Vessel ETD 28/12/2026, ETA 05/01/2027. Booking no. 1234567. Closing time 1200 hrs."
+},
+{
+"id": "g10",
+"text": "We offer Option A - by sea RM 6,500.00 (14 days) and Option B - by air RM 18,200.00 (3 days).",
+"fees": [
+{
+"rx": "sea",
+"rate": 6500,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "air",
+"rate": 18200,
+"unit": null,
+"cond": "",
+"alt": true
+}
+]
+},
+{
+"id": "g11",
+"text": "For the 1st 3 days storage is free. From day 4 to day 7 RM 20 per cbm per day, day 8 onwards RM 35 per cbm per day.",
+"fees": [
+{
+"rx": ".",
+"rate": 20,
+"unit": "CBM",
+"cond": "if"
+},
+{
+"rx": ".",
+"rate": 35,
+"unit": "CBM",
+"cond": "if"
+}
+],
+"any": true
+},
+{
+"id": "g12",
+"text": "Please find below our quotation for the transportation of one unit superheater header.\n\nRate: RM 3,150.00 / trip\nLorry: 40' trailer\nFrom: Example Site\nTo: Example Mill\nExclude: SST, unloading, waiting time (RM 100/hour after 3 hours)",
+"fees": [
+{
+"rx": "transport|superheater|trailer|rate",
+"rate": 3150,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "waiting",
+"rate": 100,
+"unit": "HOUR",
+"cond": "if"
+}
+],
+"excl": [
+"unloading"
+]
+},
+{
+"id": "g13",
+"text": "We are agreeable to your request and hereby confirm a flat rate of RM 1,275.00 per shipment covering THC, documentation, EDI, forwarding and trucking within Example Valley.",
+"fees": [
+{
+"rx": ".",
+"rate": 1275,
+"unit": "LOT",
+"cond": null,
+"incl": [
+"thc",
+"document",
+"edi",
+"forward",
+"truck"
+]
+}
+],
+"lump": true,
+"any": true
+},
+{
+"id": "g14",
+"text": "Side loader service RM 1,450.00 per trip including 2 hours free waiting time, thereafter RM 120.00 per hour or part thereof.",
+"fees": [
+{
+"rx": "side loader",
+"rate": 1450,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": ".",
+"rate": 120,
+"unit": "HOUR",
+"cond": "if"
+}
+],
+"any": true
+},
+{
+"id": "g15",
+"text": "Quotation no. EX/2026/118. We quote RM 0.90 per kg (min. RM 90.00) for road freight Example City to Example Town. Door delivery surcharge RM 45.00 per consignment.",
+"fees": [
+{
+"rx": "road|freight",
+"rate": 0.9,
+"unit": "KG",
+"cond": "",
+"min": 90
+},
+{
+"rx": "door|delivery",
+"rate": 45,
+"unit": "SHPT",
+"cond": ""
+}
+]
+},
+{
+"id": "h01",
+"text": "Hi, regarding the transport from Example Port to your site, we can do RM 1,650 for a 40ft trailer, one way. If you need the lorry to wait more than 2 hours, waiting charge is RM 120 per hour.",
+"fees": [
+{
+"rx": "trailer|transport",
+"rate": 1650,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "wait",
+"rate": 120,
+"unit": "HOUR",
+"cond": "if"
+}
+]
+},
+{
+"id": "h02",
+"text": "We are glad to offer our best price at RM 15,800.00 nett for the delivery of boiler drum from Example Town to Example Mill. This price already includes prime mover with low loader, permit JPJ and escort. SST 8% excluded.",
+"fees": [
+{
+"rx": "deliver|drum",
+"rate": 15800,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"prime mover|low loader",
+"permit",
+"escort"
+]
+}
+],
+"lump": true
+},
+{
+"id": "h03",
+"text": "Freight: USD 65 per w/m, minimum 1 w/m.\nLocal charges at origin: RM 45 per w/m for THC, RM 180 per set for documentation, RM 35 per shipment for EDI.",
+"fees": [
+{
+"rx": "freight",
+"rate": 65,
+"unit": "W/M",
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "thc|origin",
+"rate": 45,
+"unit": "W/M",
+"cond": ""
+},
+{
+"rx": "document",
+"rate": 180,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "edi",
+"rate": 35,
+"unit": "SHPT",
+"cond": ""
+}
+]
+},
+{
+"id": "h04",
+"text": "Crane 50 ton : RM 2,200.00 per day (8 hours)\nOvertime : RM 275.00 per hour\nMobilisation and demobilisation : RM 1,500.00 lump sum\nRigger x 4 : RM 250.00 per man per day",
+"fees": [
+{
+"rx": "crane",
+"rate": 2200,
+"unit": "DAY",
+"cond": ""
+},
+{
+"rx": "overtime",
+"rate": 275,
+"unit": "HOUR",
+"cond": null
+},
+{
+"rx": "mobili",
+"rate": 1500,
+"unit": "LOT",
+"cond": ""
+},
+{
+"rx": "rigger",
+"rate": 250,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "h05",
+"text": "Dear Sir, for your 3 packages (total 12.5 cbm) our rate is RM 310 per cbm door to door including customs clearance at both ends. Duties and taxes if any at cost.",
+"fees": [
+{
+"rx": "door|freight|rate",
+"rate": 310,
+"unit": "CBM",
+"cond": "",
+"incl": [
+"customs"
+]
+},
+{
+"rx": "duties|tax",
+"rate": null,
+"unit": null,
+"cond": "cost"
+}
+]
+},
+{
+"id": "h06",
+"text": "Please find our charges for the above shipment. Ocean freight will be USD 480.00, THC RM 420.00 and BL fee RM 150.00. Haulage from factory to port is RM 780.00. Kindly confirm.",
+"fees": [
+{
+"rx": "freight",
+"rate": 480,
+"unit": null,
+"cond": "",
+"cur": "USD"
+},
+{
+"rx": "thc",
+"rate": 420,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "bl|b/l",
+"rate": 150,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "haul",
+"rate": 780,
+"unit": null,
+"cond": ""
+}
+]
+},
+{
+"id": "h07",
+"text": "The total cost for loading, transport and unloading of the 2 units is RM 7,400.00 only.",
+"fees": [
+{
+"rx": "load|transport",
+"rate": 7400,
+"unit": "LOT",
+"cond": ""
+}
+],
+"lump": true
+},
+{
+"id": "h08",
+"text": "Boss, 10 ton lorry pergi Example Town RM900, balik kosong tak charge. Kalau nak crane sekali tambah RM600.",
+"fees": [
+{
+"rx": "10 ?ton|lorry",
+"rate": 900,
+"unit": "TRIP",
+"cond": ""
+},
+{
+"rx": "crane",
+"rate": 600,
+"unit": null,
+"cond": null
+}
+]
+},
+{
+"id": "h09",
+"text": "Air freight rate as below:\n+45kg   RM 12.50/kg\n+100kg  RM 10.80/kg\n+300kg  RM 9.60/kg\nAWB fee RM 60/set, security surcharge RM 1.20/kg",
+"fees": [
+{
+"rx": "45",
+"rate": 12.5,
+"unit": "KG",
+"cond": ""
+},
+{
+"rx": "100",
+"rate": 10.8,
+"unit": "KG",
+"cond": "",
+"alt": null
+},
+{
+"rx": "300",
+"rate": 9.6,
+"unit": "KG",
+"cond": "",
+"alt": null
+},
+{
+"rx": "awb",
+"rate": 60,
+"unit": "SET",
+"cond": ""
+},
+{
+"rx": "security",
+"rate": 1.2,
+"unit": "KG",
+"cond": ""
+}
+]
+},
+{
+"id": "h10",
+"text": "We propose a package price of RM 88,000 for the whole shipment comprising of ocean freight, export and import clearance, port charges both ends, inland transport to site and unloading by crane.\nNot covered: cargo insurance, demurrage & detention, import duty.",
+"fees": [
+{
+"rx": "package|shipment|lump",
+"rate": 88000,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"ocean freight",
+"port charges",
+"inland transport",
+"unloading"
+]
+}
+],
+"lump": true,
+"excl": [
+"insurance",
+"demurrage",
+"duty"
+]
+},
+{
+"id": "h11",
+"text": "1) Lorry 5 ton with crane – RM 850/trip\n2) Lorry 10 ton with crane – RM 1,250/trip\n3) Trailer 45' – RM 1,900/trip\nExtra drop point RM 100 each.",
+"fees": [
+{
+"rx": "5 ton",
+"rate": 850,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "10 ton",
+"rate": 1250,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "45",
+"rate": 1900,
+"unit": "TRIP",
+"cond": "",
+"alt": null
+},
+{
+"rx": "drop",
+"rate": 100,
+"unit": null,
+"cond": null
+}
+]
+},
+{
+"id": "h12",
+"text": "Our quotation for storage: first 7 days free, thereafter RM 5.00 per cbm per day. Handling in and out RM 18.00 per cbm each way.",
+"fees": [
+{
+"rx": "storage",
+"rate": 5,
+"unit": null,
+"cond": null
+},
+{
+"rx": "handling",
+"rate": 18,
+"unit": "CBM",
+"cond": ""
+}
+]
+},
+{
+"id": "h13",
+"text": "As discussed over the phone, the price will be RM 3,250.00 (Ringgit Malaysia Three Thousand Two Hundred Fifty only) for the packing works including wooden case, vacuum packing and silica gel.",
+"fees": [
+{
+"rx": "pack",
+"rate": 3250,
+"unit": "LOT",
+"cond": "",
+"incl": [
+"wooden case",
+"vacuum",
+"silica"
+]
+}
+],
+"lump": true
+},
+{
+"id": "h14",
+"text": "FOB charges total RM 1,120.00 which consists of THC RM 420.00, seal RM 20.00, BL RM 180.00 and forwarding RM 500.00.",
+"fees": [
+{
+"rx": "thc",
+"rate": 420,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "seal",
+"rate": 20,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "bl",
+"rate": 180,
+"unit": null,
+"cond": ""
+},
+{
+"rx": "forward",
+"rate": 500,
+"unit": null,
+"cond": ""
+}
+],
+"total": 1120
+},
+{
+"id": "h15",
+"text": "Rate to Example City is RM 4.20 per kg with minimum charge RM 210. Delivery within 5 working days. Payment term 30 days.",
+"fees": [
+{
+"rx": ".",
+"rate": 4.2,
+"unit": "KG",
+"cond": "",
+"min": null
+}
+]
+}
+]
