@@ -100,6 +100,42 @@ function actionButton(label, action, cssClass = '') {
 
 /* 1C89: a comma is the next thing looked for ("sample co, j-12") — every part must be found; the same search as every list (bm_smart_search.js) */
 function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
+/* 1C96: 20 accounts a page; the last sign-in in Malaysia time (the time every e-mail of the system uses) */
+const PAGE_SIZE = 20;
+let accountPage = 1;
+const signInDay = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: 'numeric'});
+const signInTime = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+function signInCell(cell, seconds) {
+  cell.className = 'last-sign-in';
+  if (!seconds) {
+    cell.append(element('small', 'Not yet'));
+    cell.title = 'No sign-in since this is recorded (22 Dec 2026)';
+    return;
+  }
+  const at = new Date(seconds * 1000);
+  cell.append(element('span', signInDay.format(at)), element('small', signInTime.format(at)));
+  cell.title = 'Signed in ' + signInDay.format(at) + ', ' + signInTime.format(at) + ' (Malaysia time)';
+}
+function showPager(total) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  accountPage = Math.min(Math.max(1, accountPage), pages);
+  const pager = byId('accountPager');
+  pager.hidden = pages < 2;
+  pager.replaceChildren();
+  if (pages < 2) return;
+  const first = (accountPage - 1) * PAGE_SIZE + 1;
+  const go = page => { accountPage = page; showAccounts(); byId('accountsPanel').scrollIntoView({block: 'start'}); };
+  const step = (label, page, off) => {
+    const button = element('button', label);
+    button.type = 'button';
+    button.disabled = off;
+    button.onclick = () => go(page);
+    return button;
+  };
+  const where = element('span', first + '\u2013' + Math.min(total, accountPage * PAGE_SIZE) + ' of ' + total + ' \u00b7 page ' + accountPage + ' of ' + pages);
+  where.setAttribute('role', 'status');
+  pager.append(step('Previous', accountPage - 1, accountPage === 1), where, step('Next', accountPage + 1, accountPage === pages));
+}
 function showAccounts() {
   const host = byId('users');
   const search = byId('accountSearch').value.trim().toLowerCase();
@@ -112,13 +148,14 @@ function showAccounts() {
   );
   byId('accountCount').textContent = results.length + ' of ' + accounts.length + ' accounts';
   host.replaceChildren();
+  showPager(results.length);
   if (!results.length) {
     const cell = host.insertRow().insertCell();
-    cell.colSpan = 4;
+    cell.colSpan = 5;
     cell.textContent = 'No accounts match your filters.';
     return;
   }
-  for (const user of results) {
+  for (const user of results.slice((accountPage - 1) * PAGE_SIZE, accountPage * PAGE_SIZE)) {
     const row = host.insertRow();
     const identity = row.insertCell();
     identity.className = 'account-name';
@@ -131,6 +168,7 @@ function showAccounts() {
     const statusPill = element('span', user.active ? 'Active' : 'Inactive');
     statusPill.className = 'status-pill' + (user.active ? '' : ' off');
     row.insertCell().append(statusPill);
+    signInCell(row.insertCell(), user.lastSignIn);
     const actions = row.insertCell();
     actions.className = 'actions';
     if (!manageable(user)) {
@@ -526,9 +564,11 @@ byId('copyResetCode').onclick = async () => {
     notice('Select the code to copy it manually.');
   }
 };
-byId('accountSearch').oninput = () => actor && showAccounts();
-byId('roleFilter').onchange = () => actor && showAccounts();
-byId('statusFilter').onchange = () => actor && showAccounts();
+// a new search or filter starts from the first page
+const refilter = () => { accountPage = 1; if (actor) showAccounts(); };
+byId('accountSearch').oninput = refilter;
+byId('roleFilter').onchange = refilter;
+byId('statusFilter').onchange = refilter;
 byId('username').oninput = () => {
   const recovery = byId('accountEmail');
   if (recovery.dataset.auto !== 'off') recovery.value = byId('username').value.trim();

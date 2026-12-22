@@ -1153,9 +1153,13 @@ function refreshManagementStatus(){
   const li=(state,mark,t,sub)=>`<li class="${state}"><i>${mark}</i><div>${t}${sub?`<small>${esc(sub)}</small>`:''}</div></li>`;
   const last=reviews[reviews.length-1];
   steps.innerHTML=li(sent?'done':'now',sent?'✓':'1','Sent to the manager',sent?when(prep):'Not yet — still being prepared')
-   +`<li class="coo-par-head"><span>Then, side by side</span></li>`
    +li(approved?'done':sent?'wait':'',approved?'✓':'M','Manager approval',approved?when(appr):sent?'Waiting for the manager':'—')
-   +li(reviews.length?'done':sent?'now':'',reviews.length?'✓':'R','Review',reviews.length?names.join(', ')+(last&&last.at?' · '+String(last.at).slice(0,10):''):sent?'Waiting for a reviewer — does not need the approval first':'—');}
+   +li(reviews.length?'done':sent?'now':'',reviews.length?'✓':'R','Review',reviews.length?names.join(', ')+(last&&last.at?' · '+String(last.at).slice(0,10):''):approved?'Waiting for a reviewer':sent?'Waiting for a reviewer — does not need the approval first':'—');}
+ // 1C96: each plate says where its step stands (the review does not wait for the approval)
+ for(const [step,id,st,word] of [['prep','#apChipPrep',sent?'done':'now',sent?'Sent':'Being prepared'],['appr','#apChipAppr',approved?'done':sent?'now':'',approved?'Approved':sent?'Waiting for approval':'Not sent yet'],
+   ['rev','#apChipRev',reviews.length?'done':sent?'now':'',reviews.length?'Reviewed':sent?'Waiting for review':'Not sent yet']]){
+  const card=document.querySelector(`#approvalPanel [data-step="${step}"]`),chip=$(id);if(card){card.dataset.st=st;const no=card.querySelector('.ap-h>i');if(no){no.dataset.no=no.dataset.no||no.textContent;no.textContent=st==='done'?'✓':no.dataset.no}}if(chip)chip.textContent=word}
+ const hint=$('#apPrepHint');if(hint)hint.textContent=approved?'Approved and locked. Duplicate it to make a revision.':sent?'It is with the manager. If something has to change, ask for it to be sent back.':'Fill in the project, the suppliers and the rates, then send it. It can still be edited until it is approved.';
  const fs=$('#finalStatus');if(fs&&sent)fs.textContent+=reviews.length?` · ✓ Reviewed by ${names.join(', ')}`:' · Review: not yet';
  $('#returnPrepare').textContent=waiting?'↺ Withdraw approval · back to Preparing':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
 }

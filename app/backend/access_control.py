@@ -84,7 +84,7 @@ def open_db(database):
     conn.row_factory=db.Row
     return _Watched(conn)
 
-ACCESS_SCHEMA_STAMP='access-schema:2026-11-27'
+ACCESS_SCHEMA_STAMP='access-schema:2026-12-22'   # 1C96: last_sign_in
 
 def initialize(db):
     with open_db(db) as c:
@@ -114,6 +114,10 @@ def _upgrade_schema(c):
           token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, csrf_hash TEXT NOT NULL,
           expires_at INTEGER NOT NULL, FOREIGN KEY(user_id) REFERENCES bm_users(id))''')
         c.execute('CREATE INDEX IF NOT EXISTS idx_bm_sessions_user ON bm_sessions(user_id)')
+        # 1C96: when each person signed in last (epoch seconds); the sign-ins still known from the open sessions are taken over
+        c.execute('ALTER TABLE bm_users ADD COLUMN IF NOT EXISTS last_sign_in BIGINT')
+        for r in c.execute('SELECT user_id,MAX(expires_at) FROM bm_sessions GROUP BY user_id').fetchall():
+            if r[1]:c.execute('UPDATE bm_users SET last_sign_in=? WHERE id=? AND last_sign_in IS NULL',(int(r[1])-SESSION_SECONDS,r[0]))
         c.execute('''CREATE TABLE IF NOT EXISTS bm_password_resets (
           user_id BIGINT PRIMARY KEY, token_hash TEXT NOT NULL,
           expires_at BIGINT NOT NULL, requested_at BIGINT NOT NULL DEFAULT 0, failed_attempts INTEGER NOT NULL DEFAULT 0,
@@ -305,7 +309,8 @@ def get_user(db,user_id):
     return safe_user(r)
 
 def list_users(db):
-    with open_db(db) as c: return [safe_user(r) for r in c.execute('SELECT * FROM bm_users ORDER BY id')]
+    # 1C96: with the last sign-in (epoch seconds, None = not since it is kept)
+    with open_db(db) as c: return [dict(safe_user(r),lastSignIn=r['last_sign_in'] if 'last_sign_in' in r.keys() else None) for r in c.execute('SELECT * FROM bm_users ORDER BY id')]
 
 def _login_throttle(username, successful=False):
     # Never expose whether the account exists. This bounds repeated attempts on a
@@ -380,6 +385,7 @@ def authenticate(db, username, password):
         c.execute('DELETE FROM bm_sessions WHERE expires_at<?', (now,))
         c.execute('INSERT INTO bm_sessions VALUES(?,?,?,?)',
                   (hashlib.sha256(token.encode()).hexdigest(), row['id'], csrf, now+SESSION_SECONDS))
+        c.execute('UPDATE bm_users SET last_sign_in=? WHERE id=?', (now, row['id']))   # 1C96
     _login_throttle(username, successful=True)
     return token, csrf
 

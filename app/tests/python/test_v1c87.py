@@ -181,7 +181,7 @@ for f, why in (('quotation_workbench.js', 'supplier comparison'), ('packing_comb
 css = (W / 'bm_v136_design.css').read_text(encoding='utf-8')
 check('top left: the whole logo in a wide tile (was 36 px wide)', 'header.topbar .logo .mark{width:74px!important;height:50px!important' in css and 'object-fit:contain' in css)
 check('top left: the logo file (sharp, no white margin), not a small copy', 'class="boiler-logo" alt="BoilerMech Energy" src="/boilermech_energy_logo.png"' in (W / 'index.html').read_text(encoding='utf-8'))
-check('home screen tile shows the whole logo too', '#bmIntro .bmi-brand .tile{width:84px;height:56px' in (W / 'bm_intro.css').read_text(encoding='utf-8'))
+check('home screen tile shows the whole logo too (larger since 1C96)', '#bmIntro .bmi-brand .tile{width:100px;height:68px' in (W / 'bm_intro.css').read_text(encoding='utf-8'))
 
 # ── 5 · every Excel file carries the logo, and printed documents have no coloured bands ───────────────────────────
 import io as _io, zipfile as _zf, re as _re  # noqa: E402

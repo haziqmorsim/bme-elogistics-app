@@ -32,7 +32,7 @@ p, small, .hint { color: var(--soft); }
 .console-bar, .console-nav, .section-head, .console-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .console-bar { justify-content: space-between; margin-bottom: 14px; }
 .console-brand { display: flex; gap: 10px; align-items: center; text-decoration: none; color: var(--ink); font-weight: 720; }
-.console-brand img { width: 47px; height: 33px; object-fit: contain; border-radius: 5px; background: #fff; padding: 2px 4px; }
+.console-brand img { width: 92px; height: 66px; object-fit: contain; border-radius: 10px; background: #fff; padding: 4px 6px; }   /* 1C96: the company logo, large enough to read */
 .console-nav a, button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   border: 1px solid var(--line); border-radius: 8px; min-height: 36px; padding: 6px 11px;
@@ -184,9 +184,10 @@ tbody tr:hover { background: var(--surface); }
 .team-panel .admin-tools { padding:9px; background:var(--surface); border:1px solid var(--line); border-radius:9px; }
 .team-panel .admin-tools input { background:var(--panel); }
 .account-table { table-layout:fixed; }
-.account-table th:first-child { width:30%; }
-.account-table th:nth-child(2) { width:16%; }
-.account-table th:nth-child(3) { width:13%; }
+.account-table th:first-child { width:27%; }
+.account-table th:nth-child(2) { width:13%; }
+.account-table th:nth-child(3) { width:10%; }
+.account-table th:nth-child(4) { width:14%; }
 .account-table td.actions { vertical-align:middle; }
 .account-table td.actions button { border-radius:6px; }
 @media(max-width:740px) {
@@ -209,3 +210,11 @@ tbody tr:hover { background: var(--surface); }
 .module-words b { display: block; font-size: 14px; }
 .module-words small { display: block; margin: 2px 0 0; font-size: 12.5px; font-weight: 500; line-height: 1.4; opacity: .78; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .module-group .module { grid-template-columns: 1fr; gap: 7px; } }
+/* 1C96 · last sign in, and 20 accounts a page */
+.account-table td.last-sign-in span { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.account-table td.last-sign-in small { display: block; margin: 2px 0 0; font-size: 12.5px; opacity: .8; font-variant-numeric: tabular-nums; }
+.account-pager { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.account-pager[hidden] { display: none; }
+.account-pager span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.account-pager button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 640px) { .console-brand img { width: 72px; height: 52px; } .account-pager { justify-content: space-between; } }

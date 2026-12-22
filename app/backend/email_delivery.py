@@ -310,10 +310,11 @@ def _flow(msg, c):
     except Exception:   # noqa: BLE001
         pass
     to_list = [a.strip() for a in str(msg['To'] or '').split(',') if a.strip()]
-    # 1C26: the sender mailbox (autopro@…) gets every e-mail too, so its inbox keeps a record of what BoilerMech sent
-    own = str(c.get('SMTP_FROM') or '').strip()
-    if own and '@' in own and own.lower() not in {a.lower() for a in to_list}:
-        to_list.append(own)
+    # 1C96: only the people the e-mail is for — the sender mailbox (autopro@…) is no longer added to each one (1C26 did). What
+    # was sent stays in that mailbox's Sent Items and under User Management → Recent e-mails. An e-mail meant for the
+    # mailbox itself (a new registration to approve) still goes there.
+    own = str(c.get('SMTP_FROM') or '').strip().lower()
+    to_list = [a for a in to_list if a.lower() != own] or to_list
     to = ';'.join(to_list)
     body = {'to': to, 'subject': str(msg['Subject'] or ''), 'html': html, 'text': text, 'from': c.get('SMTP_FROM', ''),
             'kind': getattr(msg, 'bm_kind', '')}

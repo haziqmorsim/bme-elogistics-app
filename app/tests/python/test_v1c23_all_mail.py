@@ -52,7 +52,7 @@ else:
     ed._http = lambda url, data, headers, timeout=15: (box.append(json.loads(data)), (200, b'{}'))[1]
     real_enabled = sa.enabled
     sa.enabled = lambda: True   # Supabase is set up — with the flow it still never sends
-    # 1C26: every e-mail also goes to the sender mailbox (autopro) as a record — "to" ends with it
+    # 1C96: an e-mail goes only to the people it is for (1C26 added the sender mailbox to each)
     def _person(m):
         parts = [a for a in m['to'].split(';') if a != m.get('from')]
         return ';'.join(parts) or m['to']

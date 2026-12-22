@@ -83,18 +83,20 @@ try:
     ed.send_notice('boss@boilermech.example', 'BoilerMech · Action needed · Quotation Q-1', 'Plain words', et.layout('Quotation Q-1', 'Please approve.') if hasattr(et, 'layout') else '<p>x</p>', kind='quotation')
     b = posts[-1]['body'] if posts else {}
     check('the e-mail goes to the flow address', posts and posts[-1]['url'] == URL)
-    check('… with to, subject, designed HTML and text', b.get('to') == 'boss@boilermech.example;autopro@boilermech.example' and b.get('subject', '').startswith('BoilerMech · Action needed') and '<' in b.get('html', '') and b.get('text') == 'Plain words\n', b)
+    check('… with to, subject, designed HTML and text', b.get('to') == 'boss@boilermech.example' and b.get('subject', '').startswith('BoilerMech · Action needed') and '<' in b.get('html', '') and b.get('text') == 'Plain words\n', b)
     check('… from autopro, kind quotation', b.get('from') == 'autopro@boilermech.example' and b.get('kind') == 'quotation', b)
     check('… the logo is the public picture, not an attachment Outlook cannot show', 'cid:bm-logo' not in b.get('html', ''))
     check('… JSON, a long wait for the flow', posts[-1]['headers'].get('Content-Type') == 'application/json' and posts[-1]['timeout'] >= 60)
 
     ed.send_code('new@boilermech.example', '483920', 'registration', name='New Person')
     b = posts[-1]['body']
-    check('codes go through the flow too', b['to'] == 'new@boilermech.example;autopro@boilermech.example' and '483920' in b['html'] and b['kind'] == 'sign-up code', b.get('kind'))
+    check('codes go through the flow too', b['to'] == 'new@boilermech.example' and '483920' in b['html'] and b['kind'] == 'sign-up code', b.get('kind'))
     ed.send_notice('a@x.example, b@x.example', 'BoilerMech · t', 'x')
-    check('several people: Outlook form a;b', posts[-1]['body']['to'] == 'a@x.example;b@x.example;autopro@boilermech.example')
+    check('several people: Outlook form a;b', posts[-1]['body']['to'] == 'a@x.example;b@x.example')
+    ed.send_notice('a@x.example, autopro@boilermech.example', 'BoilerMech · t', 'x')
+    check('1C96: the sender mailbox is left out when the e-mail is for somebody else', posts[-1]['body']['to'] == 'a@x.example')
     ed.send_notice('Autopro@boilermech.example', 'BoilerMech · t', 'x')
-    check('1C26: the sender mailbox is never added twice', posts[-1]['body']['to'] == 'Autopro@boilermech.example')
+    check('1C96: an e-mail for the sender mailbox itself still goes there', posts[-1]['body']['to'] == 'Autopro@boilermech.example')
     check('a text-only e-mail still has HTML for Outlook', '<pre' in posts[-1]['body']['html'])
 
     for code, body, want in ((401, b'{"error":{"code":"DirectApiAuthorizationRequired","message":"x"}}', 'Anyone'),

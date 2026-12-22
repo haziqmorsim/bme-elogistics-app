@@ -27,7 +27,7 @@ html.bm-intro-cover body>*:not(#bmIntro){visibility:hidden!important}
 #bmIntro .bmi-top{position:absolute;left:0;right:0;top:0;z-index:6;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:clamp(16px,2.6vh,28px) clamp(18px,3.2vw,48px);pointer-events:none}
 #bmIntro .bmi-top>*{pointer-events:auto}
 #bmIntro .bmi-brand{display:flex;gap:12px;align-items:center;min-width:0}
-#bmIntro .bmi-brand .tile{width:84px;height:56px;padding:5px 8px;border-radius:12px;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 1px 2px rgba(15,26,51,.08),0 10px 24px -14px rgba(15,26,51,.4)}
+#bmIntro .bmi-brand .tile{width:100px;height:68px;padding:5px 8px;border-radius:12px;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 1px 2px rgba(15,26,51,.08),0 10px 24px -14px rgba(15,26,51,.4)}
 #bmIntro .bmi-brand .tile img{width:100%;height:100%;object-fit:contain}
 #bmIntro .bmi-brand b{display:block;font-size:16px;font-weight:700;letter-spacing:-.005em;line-height:1.15}
 #bmIntro .bmi-brand span{display:block;margin-top:2px;font-size:13.5px;font-weight:500;color:var(--op-ink3)}
@@ -150,7 +150,7 @@ html.bm-intro-cover body>*:not(#bmIntro){visibility:hidden!important}
   #bmIntro .bmi-scrim{display:block}}
 /* phones */
 @media (max-width:760px){
-  #bmIntro .bmi-brand span{display:none}#bmIntro .bmi-brand .tile{width:64px;height:42px;border-radius:10px}
+  #bmIntro .bmi-brand span{display:none}#bmIntro .bmi-brand .tile{width:72px;height:50px;border-radius:10px}
   #bmIntro .bmi-line{font-size:15.5px;margin-top:12px}
   #bmIntro .bmi-rail{left:18px;right:18px;bottom:16px;gap:6px}#bmIntro .bmi-rail button .l{display:none}#bmIntro .bmi-rail button{padding:10px 0 4px}
   #bmIntro .bmi-hint{display:none}

@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <script src="bm_big_upload.js?v=1C57"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoilerMech Energy | User Management</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="/account_console.css?v=1C17">
-<script src="/admin_accounts.js?v=1C95" defer></script>
+<script src="/admin_accounts.js?v=1C96" defer></script>
 <link rel="stylesheet" href="/bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C80"><style>/* 1C42 · Server usage */
 .us-range{display:inline-flex;gap:4px;padding:3px;border-radius:11px;border:1px solid rgba(110,160,220,.25)}.us-range button{border:0;background:none;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer;color:inherit}
 .us-range button.on{background:rgba(160,190,248,.16);color:#3264ce}html[data-theme=dark] .us-range button.on{color:#c1d6fb}
@@ -55,9 +55,10 @@ html[data-theme=dark] .us-table th{background:#0f1d33}.us-table td{padding:7px 1
       <span class="count" id="accountCount"></span>
     </div>
     <div class="scroll">
-      <table class="account-table"><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody id="users"><tr><td colspan="4">Loading accounts…</td></tr></tbody></table>
+      <table class="account-table"><thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Last sign in</th><th>Actions</th></tr></thead>
+      <tbody id="users"><tr><td colspan="5">Loading accounts…</td></tr></tbody></table>
     </div>
+    <nav class="account-pager" id="accountPager" aria-label="Pages of accounts" hidden></nav>
     <div id="resetResult" class="reset-request" hidden role="status">
       <div class="reset-request-info">
         <strong id="resetUser"></strong><strong id="resetDigits"></strong>

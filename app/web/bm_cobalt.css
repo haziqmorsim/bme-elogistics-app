@@ -541,3 +541,60 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf.rail-off .bmf-r
  html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) main.wrap>section.heading.bmf-on>#bmFlow.bmf{top:212px!important;bottom:0!important;height:auto!important;border-top:1px solid var(--c-line)}
  html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) .bmf .bmf-vignette{display:none!important}
 }
+
+/* 1C96 · the company logo: in the menu instead of the letters BM, and larger in the top bar */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-brand-mark,html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-brand-mark{width:60px!important;height:46px!important;flex:0 0 60px!important;padding:3px 4px!important;box-sizing:border-box!important;background:#fff!important;border:1px solid var(--c-line)!important;border-radius:9px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu .bm-brand-mark img{display:block;width:100%;height:100%;object-fit:contain}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-menu-head{gap:8px!important;padding:12px 6px 11px 8px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-menu-title small{font-size:11.5px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bmMenuToggle{flex:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar .logo .mark img.boiler-logo{width:100%!important;height:50px!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;transform:none!important;object-fit:contain!important;object-position:center!important}
+@media (min-width:821px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar .logo .mark{width:92px!important;min-width:92px!important;height:58px!important;padding:3px 6px!important;box-sizing:border-box!important}}
+@media (max-width:820px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar .logo .mark{width:62px!important;min-width:62px!important;height:44px!important;padding:2px 4px!important;box-sizing:border-box!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar .logo .mark img.boiler-logo{height:38px!important}}
+
+/* 1C96 · Job review & lock: three quiet plates; each says where it stands, and only the step to do now carries colour */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .final-review-grid{gap:14px!important;align-items:stretch}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .final-review-grid.bm-single-role{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))!important;max-width:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage{background:var(--c-plate2)!important;border:1px solid var(--c-line)!important;border-radius:var(--c-r3)!important;padding:18px 18px 20px!important;gap:14px!important;box-shadow:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage[data-st="now"]{background:var(--c-plate)!important;border-color:var(--c-cobaltLine)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-h{display:flex;align-items:center;gap:10px;margin:0;padding:0 0 13px;border-bottom:1px solid var(--c-line)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-h>i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--c-line3);color:var(--c-ink3);font:700 13px/1 var(--c-sans);font-style:normal}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage[data-st="now"] .ap-h>i{border-color:var(--c-cobaltFill);background:var(--c-cobaltFill);color:#fff}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage[data-st="done"] .ap-h>i{border-color:var(--c-good);background:var(--c-goodSoft);color:var(--c-good)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-h>strong{flex:1;min-width:0;color:var(--c-ink)!important;font:700 16.5px/1.25 var(--c-sans)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-chip{flex:none;padding:4px 10px;border-radius:999px;background:var(--c-plate3);color:var(--c-ink3);font:600 12.5px/1.2 var(--c-sans);font-style:normal;white-space:nowrap}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage[data-st="now"] .ap-chip{background:var(--c-warnSoft);color:var(--c-warn)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage[data-st="done"] .ap-chip{background:var(--c-goodSoft);color:var(--c-good)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage :is(p,small){margin:0!important;min-height:0!important;color:var(--c-ink3)!important;font:500 13.5px/1.55 var(--c-sans)!important;opacity:1!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage label{display:block!important;margin:0!important;color:var(--c-ink2)!important;font:600 13.5px/1.35 var(--c-sans)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage label :is(input,select,textarea){display:block!important;width:100%!important;margin:7px 0 0!important;box-sizing:border-box!important;background:var(--c-plate)!important;border:1px solid var(--c-line2)!important;border-radius:var(--c-r2)!important;color:var(--c-ink)!important;font:500 14.5px/1.4 var(--c-sans)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage label :is(input,select){min-height:42px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage label select{padding:0 30px 0 11px!important;font-size:14px!important;text-overflow:ellipsis}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage[data-st="now"] label :is(input,select,textarea){background:var(--c-plate2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage label :is(input,select,textarea):focus-visible{border-color:var(--c-cobalt)!important;box-shadow:var(--c-focus)!important;outline:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage label :is(input,textarea)::placeholder{color:var(--c-ink4)!important;font-weight:500!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage label textarea{min-height:78px!important;resize:vertical}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-field{display:flex;flex-direction:column;gap:7px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-acts{display:flex;flex-wrap:wrap;gap:9px;margin-top:0;padding-top:2px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage button{align-self:auto!important;margin:0!important;min-height:42px!important;padding:9px 16px!important;border-radius:var(--c-r2)!important;font:600 14.5px/1.2 var(--c-sans)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-acts>button{flex:1 1 auto}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage :is(#sendManager,#finalizeQuotation,#cooReviewQuotation){background:var(--c-cobaltFill)!important;border:1px solid var(--c-cobaltFill)!important;color:#fff!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage :is(#sendManager,#finalizeQuotation,#cooReviewQuotation):not(:disabled):hover{background:var(--c-fillHover)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage :is(#draftManagerEmail,#returnPrepare){background:transparent!important;border:1px solid var(--c-line2)!important;color:var(--c-ink2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .review-stage :is(#draftManagerEmail,#returnPrepare):not(:disabled):hover{background:var(--c-plate3)!important;color:var(--c-ink)!important;border-color:var(--c-line3)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel #finalizeQuotation{width:100%}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-back{display:flex;flex-direction:column;gap:10px;margin-top:auto;padding-top:15px;border-top:1px solid var(--c-line)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-back #returnPrepare{width:100%}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel #cooReviewQuotation{width:100%}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel #cooReviewQuotation[hidden]{display:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps{margin:0!important;gap:0!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li{position:relative;align-items:flex-start!important;gap:12px!important;padding:0 0 18px;color:var(--c-ink3)!important;font:500 14.5px/1.35 var(--c-sans)!important;opacity:1!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li:last-child{padding-bottom:0}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li:not(:last-child)::before{content:"";position:absolute;left:12px;top:28px;bottom:2px;width:1.5px;background:var(--c-line2)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li i{width:25px!important;height:25px!important;border:1.5px solid var(--c-line3)!important;background:transparent!important;color:var(--c-ink3)!important;font:700 12.5px/1 var(--c-sans)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li :is(small){margin-top:2px!important;font-size:13px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.done{color:var(--c-ink)!important}html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.done i{border-color:var(--c-good)!important;background:var(--c-goodSoft)!important;color:var(--c-good)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.now{color:var(--c-ink)!important;font-weight:600!important}html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.now i{border-color:var(--c-warn)!important;background:var(--c-warnSoft)!important;color:var(--c-warn)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor.qx-final #approvalPanel .ap-back{display:none!important}
+@media (max-width:640px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-acts>button{flex:1 1 100%}}
