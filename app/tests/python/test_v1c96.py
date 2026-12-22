@@ -29,6 +29,20 @@ check('the note on the first card follows the stage', 'It is with the manager.' 
 check('two cards stand side by side', 'bm-single-role{grid-template-columns:repeat(auto-fit' in cob)
 check('no Chinese in the panel', not re.search(r'[\u4e00-\u9fff]', panel))
 
+# ---- Journey: no amount floating over the columns (the stage card already has it)
+fl = read('web/journey_flow3d.js')
+check('no floating amount on the Journey stage', 'barcap' not in fl + read('web/journey_flow3d.css') + cob and 'sta.cap' not in fl)
+check('the stage cards keep their amounts', 'class="a" title="Actual invoices"' in fl)
+
+# ---- after an update every script and style of a page comes in the same edition (its address follows its content)
+if os.environ.get('BM_TEST_SQLITE'):
+    import server
+    REF = re.compile(r'(?:src|href)="/?([\w.-]+\.(?:js|css))(\?[^"]*)?"')
+    for page in sorted((ROOT / 'web').glob('*.html')):
+        out = server.hash_asset_refs(page.read_text(encoding='utf-8'), ROOT / 'web')
+        left = [a + b for a, b in REF.findall(out) if a not in server._ASSET_NO_HASH and (ROOT / 'web' / a).is_file() and not re.search(r'v=(?:[\w-]+\.)*h[0-9a-f]{8}$', b)]
+        check('every file of %s is named by its content' % page.name, not left, left)
+
 # ---- team accounts
 adm, html = read('web/admin_accounts.js'), read('web/admin.html')
 check('20 accounts a page', re.search(r'PAGE_SIZE\s*=\s*20\b', adm) and 'id="accountPager"' in html)

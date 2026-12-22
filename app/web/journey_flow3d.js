@@ -131,12 +131,12 @@ function buildWorld(){if(!eng)return;clearWorld();const day=st.theme==='light';c
     sta.plat.userData.code=s.code;if(sta.model){sta.model.pickable=true;sta.model.userData.code=s.code}
     // price columns behind the station (actual = teal, quoted = violet)
     const mk=(col,dx)=>{const m=eng.mesh(BM3D.geo.box(1,1,1),calm?{type:'std',color:col,emissive:col,emissiveK:.14,rim:.1,noClay:true}:{type:'std',color:col,emissive:col,emissiveK:.5,rim:.6});m.position=[pts[i][0]+dx,.01,pts[i][2]-7.2];m.scale=[.85,.01,.85];m.userData.code=s.code;m.pickable=true;eng.add(m);return m};
-    const ba=mk(calm?theme.accent:'#2dd4bf',-.6),bq=mk(calm?theme.quoted:'#a78bfa',.6);const cap=document.createElement('div');cap.className='bmf-barcap';
+    const ba=mk(calm?theme.accent:'#2dd4bf',-.6),bq=mk(calm?theme.quoted:'#a78bfa',.6);
     const front=pts[i][2]>0;const lab=document.createElement('div');lab.className='bmf-label'+(front&&!st.port?' below':'');lab.dataset.code=s.code;
     // 1C80: the front row is named in front of its island (over it, the name covered the island behind)
     lab.innerHTML=`<div class="bmf-card" style="--c:${s.color}"><div class="bmf-card-h"><b>${esc(s.num)}</b><span>${esc(s.name)}</span></div><div class="bmf-card-p"></div></div>`;
     lab.querySelector('.bmf-card').addEventListener('click',()=>{stopTour();select(s.code,true)});
-    sta.front=front;sta.label=eng.label(lab,()=>(front&&!st.port)?[pts[i][0],.2,pts[i][2]+7.6]:[pts[i][0],10.2,pts[i][2]],{when:()=>!st.inspect});sta.cap=eng.label(cap,()=>[pts[i][0],(sta.barTop||0)+1.2,pts[i][2]-7.2],{when:()=>!st.inspect});
+    sta.front=front;sta.label=eng.label(lab,()=>(front&&!st.port)?[pts[i][0],.2,pts[i][2]+7.6]:[pts[i][0],10.2,pts[i][2]],{when:()=>!st.inspect});
     // 1C50: a ring of light in the stage's colour on the water around each island; it turns slowly
     if(theme.pbr&&!calm){const ring=[];for(let k=0;k<=56;k++){const a=k/56*Math.PI*2;ring.push([pts[i][0]+Math.cos(a)*7.3,.1,pts[i][2]+Math.sin(a)*7.3])}
       const r1=eng.mesh(BM3D.geo.ribbon(ring,.34),{type:'flow',color:s.vivid,color2:s.vivid,blend:'add',depthWrite:false,speed:1.6,dash:2.3,duty:.5,base:day?.3:.26,bloomK:.7});r1.order=3;eng.add(r1);
@@ -186,8 +186,8 @@ function clearView(H){const w=eng.w||0,h=eng.h||0;if(!(w>0&&h>0)||!st.stations.l
     const c=cost(t,d,phi)+(k-.86)*900+Math.abs(dx)*9+Math.abs(dy)*5+Math.abs(phi-H.phi)*300;if(c<bc){bc=c;best={target:t,dist:d,theta:0,phi}}}
   return best}
 function frame(t,dt){for(const s of st.stations){s.update(t);const b=s.bars;if(b){const k=Math.min(1,dt*4.5);b.ha+=(b.ta-b.ha)*k;b.hq+=(b.tq-b.hq)*k;
-      b.a.scale=[.85,Math.max(.01,b.ha),.85];b.a.position[1]=b.ha/2+.01;b.a.dirty=true;b.q.scale=[.85,Math.max(.01,b.hq),.85];b.q.position[1]=b.hq/2+.01;b.q.dirty=true;s.barTop=Math.max(b.ha,b.hq)}
-    const hi=(st.hover===s.code?1:0)+(st.sel===s.code?.8:0);if(s.cap){const sh=st.hover===s.code||st.sel===s.code;if(s.cap._sh!==sh){s.cap._sh=sh;s.cap.el.classList.toggle('show',sh)}}s._hi=(s._hi||0)+((hi)-(s._hi||0))*Math.min(1,dt*8);s.highlight(Math.min(1.4,s._hi))}
+      b.a.scale=[.85,Math.max(.01,b.ha),.85];b.a.position[1]=b.ha/2+.01;b.a.dirty=true;b.q.scale=[.85,Math.max(.01,b.hq),.85];b.q.position[1]=b.hq/2+.01;b.q.dirty=true}
+    const hi=(st.hover===s.code?1:0)+(st.sel===s.code?.8:0);s._hi=(s._hi||0)+((hi)-(s._hi||0))*Math.min(1,dt*8);s.highlight(Math.min(1.4,s._hi))}
   if(cargo&&st.path){const L=st.pathL,total=L[L.length-1];const speed=reduce?3:9;const d=(t*speed)%total;const p=BM3D.pointAt(st.path,L,d);
     let near=false;for(const q of st.layoutPts){if(Math.hypot(q[0]-p.p[0],q[2]-p.p[2])<5.9){near=true;break}}cargo.visible=!near&&!st.inspect;cargo.position=[p.p[0],.18,p.p[2]];cargo.rotation=[0,Math.atan2(-p.dir[2],p.dir[0]),0];cargo.dirty=true}
   // gentle idle drift (keeps the scene alive)
@@ -201,7 +201,6 @@ function updateData(force){if(!root)return;st.stats=computeStats();const list=st
     const pA=st.mode!=='quoted',pQ=st.mode!=='actual';
     card.innerHTML=(pA?`<span class="a" title="Actual invoices"><i></i>${d.na?short(d.a):'—'}</span>`:'')+(pQ?`<span class="q" title="Supplier quotations"><i></i>${d.nq?short(d.q):'—'}</span>`:'')+`<em>${d.n} line${d.n===1?'':'s'}</em>`;
     sta.label.el.classList.toggle('dim',!show);sta.bars.ta=pA?Math.max(.01,d.a/max*H):.01;sta.bars.tq=pQ?Math.max(.01,d.q/max*H):.01;
-    const top=Math.max(pA?d.a:0,pQ?d.q:0);sta.cap.el.textContent=top>0?short(top):'';sta.cap.el.style.opacity=top>0?'':'0';
     if(sta.model){sta.model.mat.color=show?'#ffffff':(st.theme==='light'?'#a9bfdc':'#3b5275');sta.model._col=null}}
   $('.bmf-scope-t',root).textContent=scopeText();const T=st.stats.tot;$('.bmf-tot',root).innerHTML=(st.mode!=='quoted'?`<span class="a">Actual ${short(T.a)}</span>`:'')+(st.mode!=='actual'?`<span class="q">Quoted ${short(T.q)}</span>`:'');
   paintRail();if(st.sel&&!drawer.hidden)renderDrawer(st.sel,true)}

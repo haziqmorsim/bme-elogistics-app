@@ -490,7 +490,9 @@ def _saved_road_km():
 # every file again (each download is a billed call to the cloud server).
 _ASSET_HASHES={}
 _ASSET_NO_HASH=frozenset(('excel_unified_records.js','bm_company_data.js'))
-_ASSET_REF=re.compile(r'''(\b(?:src|href)=["'])(/?)([\w.-]+\.(?:js|css))(?:\?v=([\w.-]*))?(["'])''')
+# 1C96: also when something follows the token ("?v=1C85&amp;b=12") — those six files (the side menu among them) kept one address
+# across deployments, so for some minutes after an update a browser showed the old menu script with the new styles
+_ASSET_REF=re.compile(r'''(\b(?:src|href)=["'])(/?)([\w.-]+\.(?:js|css))(?:\?v=([\w.-]*)(?:&(?:amp;)?[\w.-]+=[\w.-]*)*)?(["'])''')
 def asset_hash(name,web_dir):
     p=Path(web_dir)/name
     try:st=p.stat()
