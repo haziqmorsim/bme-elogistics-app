@@ -8,7 +8,7 @@ os.environ['BOILERMECH_DATABASE_URL'] = 'postgresql://u:p@sandbox.supabase.co/po
 os.environ['BM_TEST_SQLITE'] = os.path.join(tempfile.mkdtemp(), 'v1c97.sqlite')
 for k in ('SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'BM_ONEDRIVE_FLOW_URL', 'BM_HOSTED'):
     os.environ.pop(k, None)
-os.environ.update(BM_EGRESS_METER='0', BM_USAGE_METER='0')   # no background writer on the test database
+os.environ.update(BM_EGRESS_METER='0')   # no background writer on the test database
 os.environ.update(BM_STORAGE_ENDPOINT='https://acct.r2.cloudflarestorage.com', BM_STORAGE_BUCKET='bm', BM_STORAGE_KEY_ID='id', BM_STORAGE_SECRET='s')
 passed = failed = 0
 def check(name, ok, info=''):

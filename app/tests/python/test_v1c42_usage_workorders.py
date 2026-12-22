@@ -27,44 +27,12 @@ def read(p):
     return (APP / p).read_text(encoding='utf-8')
 
 
-# ── usage meter: per page, ids hidden, scripts grouped ────────────────────────────────────────────────────────────
-import usage_meter as um  # noqa: E402
-
-check('an API path keeps its route, ids are hidden', um.label_for('GET', '/api/quotation-workorders/12345678-1234-1234-1234-123456789abc?x=1') == 'GET /api/quotation-workorders/:id')
-check('scripts, styles and pictures are one line', um.label_for('GET', '/bm3d.js') == um.label_for('GET', '/x.css') == 'GET (scripts, styles, pictures)')
-check('the pages and the Excel register are their own lines', um.label_for('GET', '/') == 'GET /index.html' and um.label_for('GET', '/excel_unified_records.js?v=1') == 'GET /excel_unified_records.js')
-um._STATS.clear()
-st = um.begin()
-sum(i * i for i in range(20000))
-um.end('GET', '/api/state', st, 1234)
-um.end('GET', '/api/state', um.begin(), 66)
-snap = um.snapshot()
-k = next(iter(snap))
-check('a request is counted: calls, CPU, bytes', len(snap) == 1 and k[1] == 'GET /api/state' and snap[k][0] == 2 and snap[k][1] > 0 and snap[k][4] == 1300, snap)
-um._STATS.clear()
-hour = time.strftime('%Y-%m-%dT%H', time.gmtime(time.time() - 23 * 3600))
-rows = [(hour, 'POST /api/invoice/scan', 'cloud', 10, 20_000, 100_000, 300_000, 50_000),
-        (hour, 'GET /api/state', 'cloud', 200, 4_000, 0, 20_000, 4_000_000),
-        (hour, 'GET /api/state', 'pc', 999, 999_999, 0, 999_999, 0)]
-erows = [(hour, 'GET /api/state | SELECT payload', 50 * 1048576, 200, 'cloud')]
-rep = um.report(rows, erows, 168)
-check('the report uses the cloud rows when there are any', rep['host'] == 'cloud' and rep['measured']['calls'] == 210, rep['measured'])
-check('a month at the pace of the hours really measured (not the 7-day window)', 20 <= rep['measuredHours'] <= 25, rep['measuredHours'])
-exp_cpu = (124_000 / 3_600_000) * (720 / rep['measuredHours'])
-check('CPU = own + OCR time, projected to a month', abs(rep['monthAtThisPace']['cpuHours'] - round(exp_cpu, 2)) < 0.02, (rep['monthAtThisPace'], exp_cpu))
-check('… compared with the Hobby plan (4 h)', abs(rep['share']['cpuHours'] - round(100 * rep['monthAtThisPace']['cpuHours'] / 4.0, 1)) < 0.6, rep['share'])
-check('the scans come first (they cost most)', rep['byRoute'][0]['what'] == 'POST /api/invoice/scan' and rep['byRoute'][0]['ocrS'] == 100.0, rep['byRoute'][:2])
-check('Supabase egress by page', rep['egressByPage'][0]['what'] == 'GET /api/state' and rep['egressByPage'][0]['MB'] == 50.0, rep['egressByPage'])
-check('nothing measured → empty, no division by zero', um.report([], [], 24)['host'] == '' and um.report([], [], 24)['measured']['calls'] == 0)
-srv = read('server.py')
-check('the server counts every request (thread CPU, OCR children, wall time, bytes)', "_u=usage_meter.begin()" in srv and 'usage_meter.end(self.command,self.path,_u' in srv and 'self._bm_sent=len(raw)' in srv)
-check('the report is for administrators only', "if url=='/api/admin/usage':" in srv and "user.get('role')!='admin'" in srv[srv.index("/api/admin/usage"):srv.index("/api/admin/usage") + 600])
-check('SIGTERM saves the counts and exits at once (a normal exit waits for every browser connection)',
+# ── 1C98: the Server usage panel and its counting are gone (not wanted) ──────────────────────────────────────────────
+srv, adm = read('server.py'), read('web/admin.html')
+check('no Server usage on User Management, nothing counted for it', not any(x in adm for x in ('usagePanel', 'admin_usage', 'Server usage', 'us-range')) and 'usage_meter' not in srv
+      and '/api/admin/usage' not in srv and not (APP / 'web' / 'admin_usage.js').exists() and not (APP / 'backend' / 'usage_meter.py').exists())
+check('SIGTERM saves the Supabase counts and exits at once (a normal exit waits for every browser connection)',
       '_signal.signal(_signal.SIGTERM,_bm_sigterm)' in srv and 't.join(8)' in srv and 'os._exit(0)' in srv)
-adm = read('web/admin.html')
-check('User Management has the Server usage panel', 'id="usagePanel"' in adm and 'admin_usage.js?v=1C' in adm and 'href="#usagePanel"' in adm)
-au = read('web/admin_usage.js')
-check('… meters against the free plans, the routes and the Supabase traffic', all(x in au for x in ('Vercel · Active CPU', 'Vercel · Provisioned memory', 'Vercel · Invocations', 'Supabase · Egress', 'Where the server time goes', 'Supabase traffic by page')))
 
 # ── fewer and smaller requests ─────────────────────────────────────────────────────────────────────────────────────
 import hosted_transfer as ht  # noqa: E402

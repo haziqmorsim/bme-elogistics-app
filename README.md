@@ -178,7 +178,7 @@ paid Claude key for confidential data. When both keys are set, Claude answers (`
    monthly spending limit under **Settings → Billing / Limits**).
 2. **Vercel:** Settings → Environment Variables → `ANTHROPIC_API_KEY` = your key, then redeploy.
    **PC:** copy `app/.env.ai.example` to `app/.env.ai` and put the key after `ANTHROPIC_API_KEY=`; restart.
-3. Optional: `BM_AI_MODEL` (default `claude-sonnet-5-5`; `claude-haiku-5-5` is cheaper, `claude-opus-5-5` the
+3. Optional: `BM_AI_MODEL` (default `claude-sonnet-5-6`; `claude-haiku-5-5` is cheaper, `claude-opus-5-6` the
    strongest), `BM_AI_EFFORT` (`low` / `medium` (default) / `high` — how long Claude thinks before answering) and
    `BM_AI_WEB=0` to turn off Claude's web search for public information (web search must also be allowed for the
    organisation in the Claude Console; without it Ask AI simply answers without searching).

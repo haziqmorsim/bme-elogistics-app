@@ -65,7 +65,7 @@ def fake_send(body, deadline):
 
 
 ai_agent._send = fake_send
-check('quotations are read by the main model (Sonnet by default)', ai_agent.model() == 'claude-sonnet-5-5')
+check('quotations are read by the main model (Sonnet by default)', ai_agent.model() == 'claude-sonnet-5-6')
 blob = b'%PDF-1.4 synthetic quotation EF-1'
 a = AR.read_record(blob, 'q.pdf')
 check('the reading adds up to their total', a['record']['check']['ok'], a['record'].get('check'))
@@ -99,17 +99,17 @@ for f in ('backend/packing_load_ai.py', 'backend/packing_combine_ai.py'):
     s = read(f)
     check(f + ': the same check again answered from the kept answer', "kept = AC.get('pack_" in s and "cached=True" in s and "if str(out.get('summary') or '').strip():" in s)
 pr = read('backend/ai_page_reader.py')
-check('invoice pages: Haiku reads every page, Sonnet only a page Haiku is not sure of (unchanged)', "_setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-5')" in pr and "ai_agent.fast_model()" in pr)
+check('invoice pages: Haiku reads every page, Sonnet only a page Haiku is not sure of (unchanged)', "_setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-6')" in pr and "ai_agent.fast_model()" in pr)
 check('the quick model is Haiku', "or 'claude-haiku-5-5'" in read('backend/ai_agent.py'))
 check('nothing in Chinese', not any('\u3400' <= ch <= '\u9fff' for ch in read('backend/ai_answer_cache.py')))
 # ── how a Haiku reading is known to be right: an invoice over several pages is proved with all its pages ──────────
 import ai_page_reader as apr  # noqa: E402
 os.environ['BM_AI_OCR_FORCE2'] = '1'
-check('a page read again: the stronger model reads it', apr.model(1) == 'claude-sonnet-5-5' and apr.model(2) == '')
+check('a page read again: the stronger model reads it', apr.model(1) == 'claude-sonnet-5-6' and apr.model(2) == '')
 os.environ['BM_AI_OCR_MODEL2'] = 'off'
 check('the stronger model switched off: the usual model', apr.model(1) == 'claude-haiku-5-5')
 os.environ.pop('BM_AI_OCR_MODEL2'); os.environ.pop('BM_AI_OCR_FORCE2')
-check('normally Haiku first, Sonnet second', apr.model(1) == 'claude-haiku-5-5' and apr.model(2) == 'claude-sonnet-5-5')
+check('normally Haiku first, Sonnet second', apr.model(1) == 'claude-haiku-5-5' and apr.model(2) == 'claude-sonnet-5-6')
 sc = read('backend/invoice_scanner.py')
 check('a page without a printed total is not said to add up', "no total printed on this page — the rows are checked with the invoice\\'s other pages" in sc)
 bo = read('backend/v46_batch_ocr.py')

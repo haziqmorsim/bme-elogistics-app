@@ -12,7 +12,6 @@ import json, db_backend as db, re, os
 from datetime import datetime, timezone
 import time, threading, io
 import hosted_transfer
-import usage_meter   # 1C42: CPU / time per page (Users → Server usage)
 _EXCEL_JS_LOCK=threading.Lock()   # 1C42: one build of the Excel register file at a time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -972,15 +971,14 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.webmanifest':'application/manifest+json','.js':'text/javascript'}   # 1C32: phone app manifest
     def handle_one_request(self):
         # 1C36: a request that keeps the server busy for long is written to the log (Vercel → Logs), so the time the
-        # host bills can be traced to the page that caused it. 1C42: and counted per page (usage_meter → Server usage)
-        _t=time.time();_u=usage_meter.begin();self._bm_sent=0
+        # host bills can be traced to the page that caused it.
+        _t=time.time()
         try:
             import fee_aliases;fee_aliases.ensure_loaded()   # 1C58: fee names mapped by a person (one tiny query per 5 min)
         except Exception:pass
         try:return self._bm_handle_one()
         finally:
             _s=time.time()-_t
-            if getattr(self,'path','') and getattr(self,'command',''):usage_meter.end(self.command,self.path,_u,getattr(self,'_bm_sent',0))
             if _s>=8 and getattr(self,'path',''):print(f'[slow] {self.command} {urlsplit(self.path).path[:80]} {_s:.1f} s',flush=True)
     def _bm_handle_one(self):
         if hasattr(self, '_bm_request_user'):
@@ -998,7 +996,6 @@ class Handler(SimpleHTTPRequestHandler):
             if raw:
                 try:raw=hosted_transfer.shrink(raw,(self.headers.get('Accept-Encoding','') if getattr(self,'headers',None) else ''))
                 except Exception as exc:print('Answer not shrunk:',type(exc).__name__,str(exc)[:120])
-                self._bm_sent=len(raw)
                 try:real_out.write(raw);real_out.flush()
                 except OSError:self.close_connection=True
     def parse_request(self):
@@ -1917,33 +1914,6 @@ class Handler(SimpleHTTPRequestHandler):
                 'byPageMB':[{'what':k,'MB':mb(v)} for k,v in sorted(by_page.items(),key=lambda x:-x[1])[:30]],
                 'topQueriesMB':[{'what':k,'MB':mb(v[0]),'rows':v[1]} for k,v in sorted(by_label.items(),key=lambda x:-x[1][0])[:40]],
                 'perHourMB':[{'hourUTC':h,'MB':mb(v)} for h,v in sorted(by_hour.items())]})
-        if url=='/api/admin/usage':
-            # 1C42: what the cloud host (Vercel) and the database (Supabase) are used for — CPU, time in flight, calls
-            # and egress per page — and a month at this pace against the free plans
-            user=self._current_user()
-            if not user or user.get('role')!='admin':return self.respond(403,{'error':'Only an administrator can see the server usage'})
-            usage_meter.flush();db.meter_flush()
-            hours=max(1,min(720,int((parse_qs(urlsplit(self.path).query).get('hours') or ['168'])[0] or 168)))
-            since=time.strftime('%Y-%m-%dT%H',time.gmtime(time.time()-hours*3600))
-            rows=erows=[];dbsize=None;tables=[]
-            try:
-                with db.connect(DB,timeout=15) as conn:
-                    try:
-                        conn.execute(usage_meter.TABLE)
-                        rows=conn.execute('SELECT hour,label,host,calls,cpu_ms,child_ms,wall_ms,bytes FROM bm_cpu_stats WHERE hour>=? ORDER BY hour',(since,)).fetchall()
-                    except Exception:rows=[]
-                    try:erows=conn.execute('SELECT hour,label,bytes,calls,host FROM bm_egress_stats WHERE hour>=? ORDER BY hour',(since,)).fetchall()
-                    except Exception:erows=[]
-                    # the database size (Supabase Free: 500 MB) and its largest tables — sizes only, never contents
-                    try:
-                        dbsize=conn.execute('SELECT pg_database_size(current_database())').fetchone()[0]
-                        tables=conn.execute("SELECT c.relname, pg_total_relation_size(c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-                                            "WHERE c.relkind='r' AND n.nspname='public' ORDER BY 2 DESC LIMIT 12").fetchall()
-                    except Exception:dbsize,tables=None,[]
-            except Exception:dbsize,tables=None,[]
-            out=usage_meter.report([tuple(r) for r in rows],[tuple(r) for r in erows],hours)
-            if dbsize:out['database']={'MB':round(int(dbsize)/1048576,1),'limitMB':500,'tables':[{'table':str(t),'MB':round(int(b)/1048576,2)} for t,b in tables]}
-            return self.respond(200,out)
         if url=='/api/notifications':
             try:return self.respond(200,workflow_notify.list_for(self._current_user()['id'],database=DB,known=(parse_qs(urlsplit(self.path).query).get('v') or [''])[0][:200]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
@@ -3976,7 +3946,7 @@ def bm_startup(serverless=False,_t0=None):
     # 1C42: the host stops an idle server with SIGTERM (30 s grace) — keep the counts of the last minutes
     def _bm_sigterm(signum,frame):
         # save the counts (at most 8 s), then stop at once — a normal exit waits for every open browser connection
-        t=threading.Thread(target=lambda:(usage_meter.flush(),db.meter_flush()),daemon=True,name='bm-final-flush')
+        t=threading.Thread(target=db.meter_flush,daemon=True,name='bm-final-flush')
         t.start();t.join(8)
         os._exit(0)
     if not serverless:

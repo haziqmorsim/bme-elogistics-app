@@ -122,11 +122,11 @@ def model(tier=1):
     import ai_agent
     if tier == 1 and _setting('BM_AI_OCR_FORCE2') == '1':
         # 1C85 (5): a page read again because its invoice did not add up — the stronger model reads it (no second look)
-        v = _setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-5')
+        v = _setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-6')
         if v and v.lower() not in ('0', 'off', 'none', 'no'):
             return v
     if tier == 2:
-        v = _setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-5')
+        v = _setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-6')
         return '' if v.lower() in ('0', 'off', 'none', 'no') or v == model(1) else v
     return _setting('BM_AI_OCR_MODEL') or ai_agent.fast_model() or ai_agent.model()
 

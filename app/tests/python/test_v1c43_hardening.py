@@ -41,7 +41,7 @@ check('1C49: no browser error reporting any more (script, endpoints, panel, modu
       not (APP / 'web' / 'bm_error_report.js').exists() and not (APP / 'backend' / 'client_errors.py').exists()
       and 'client-errors' not in srv and 'client_errors' not in srv
       and not any('bm_error_report' in read('web/' + p) for p in ('index.html', 'quotation_workbench.html', 'invoice_verification.html', 'admin.html', 'profile.html'))
-      and 'problemsPanel' not in read('web/admin.html') and 'loadProblems' not in read('web/admin_usage.js'))
+      and 'problemsPanel' not in read('web/admin.html'))
 
 DBTEST = os.environ.get('BM_V157A_DB_TESTS') == '1'
 

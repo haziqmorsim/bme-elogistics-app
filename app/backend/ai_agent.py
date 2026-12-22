@@ -18,7 +18,7 @@ from pathlib import Path
 import ai_tools
 
 API_URL = 'https://api.anthropic.com/v1/messages'
-DEFAULT_MODEL = 'claude-sonnet-5-5'
+DEFAULT_MODEL = 'claude-sonnet-5-6'
 MAX_STEPS = 10
 _ROOT = Path(__file__).resolve().parent.parent
 

@@ -56,7 +56,7 @@ check('the month\'s pages are counted in the database (shared by every server)',
 check('no counter → no Claude reading (never an unlimited bill)', "except Exception:  # noqa: BLE001 — no counter, no Claude reading" in src)
 check('Claude is asked for a faithful transcription, not a summary', 'Transcribe this scanned page exactly as printed' in src and 'never correct, round' in src)
 check('the quick model reads the pages unless set otherwise', "_setting('BM_AI_OCR_MODEL') or ai_agent.fast_model() or ai_agent.model()" in src)
-check('a page Haiku was not sure of: Sonnet reads it', "_setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-5')" in src and '_apr.transcribe(png,2)' in (ROOT / 'backend' / 'invoice_scanner.py').read_text(encoding='utf-8'))
+check('a page Haiku was not sure of: Sonnet reads it', "_setting('BM_AI_OCR_MODEL2', 'claude-sonnet-5-6')" in src and '_apr.transcribe(png,2)' in (ROOT / 'backend' / 'invoice_scanner.py').read_text(encoding='utf-8'))
 os.environ['BM_AI_OCR_MODEL'] = 'claude-haiku-5-5'
 os.environ['BM_AI_OCR_MODEL2'] = 'off'
 check('BM_AI_OCR_MODEL2=off: no second reading', A.model(2) == '')
