@@ -78,7 +78,7 @@ const WORD_STOP=new Set(('from to in on at the a an of for and or but with by in
 const FILLER_RX=/\b(?:can|could|would|will)\s+(?:you|u)\b|\bmay\s+(?:i|we)\b|\b(?:i|we)\s*(?:'m|am|are|'d)?\s*(?:want|need|would\s+like|wanna|like|looking\s+for|trying\s+to\s+find)\b(?:\s+to\s+(?:see|find|know|check|look\s+at|get))?|\b(?:show|find|get|give|list|bring|pull)\s+(?:up\s+)?(?:me|us)\b|\b(?:search|look(?:ing)?)\s+(?:for|up|at)\b|\b(?:what|which)\s+(?:are|is|were|was)\b|\bhow\s+(?:much|many)\b|\b(?:is|are)\s+there\b|\bdo\s+we\s+have\b|\bthank\s+you\b/gi;
 /* the names of the lists: on its own list a filler word; in Search (own 'all') which list to look in */
 const KINDS={quotation:/\b(?:jobs?|quotations?)\b/gi,workorder:/\bwork\s*-?\s*orders?\b|\bwos?\b/gi,delivery:/\bdeliveries\b|\bdelivery\b(?!\s*(?:order|charges?|fees?|note))/gi,
-  request:/\b(?:trip\s+)?requests?\b/gi,quote:/\bquote\s+records?\b|\bsupplier\s+quotes?\b/gi,fees:/\b(?:fee|cost)\s+records?\b|\bfee\s+lines?\b|\binvoices?\b/gi};
+  request:/\b(?:trip\s+)?requests?\b/gi,quote:/\bquote\s+(?:records?|data)\b|\bsupplier\s+quotes?\b/gi,lorry:/\blorry\s+quotes?\b/gi,packing:/\bpacking\s*-?\s*lists?\b/gi,verification:/\binvoice\s+(?:reviews?|checks?|verifications?)\b|\bai\s+verifications?\b/gi,fees:/\b(?:fee|cost)\s+records?\b|\bfee\s+lines?\b|\binvoices?\b/gi};
 /* a little Chinese: the route, the dates, the names of the lists, and the words around them */
 const ZH=[[/工单/g,' work order '],[/报价单?/g,' job '],[/送货|交货|运送/g,' delivery '],[/发票/g,' invoice '],[/请求|申请/g,' request '],
   [/从|由/g,' from '],[/到|至/g,' to '],[/上个?月/g,' last month '],[/这个?月|本月/g,' this month '],[/今年/g,' this year '],[/去年/g,' last year '],[/今天/g,' today '],

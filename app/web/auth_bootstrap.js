@@ -39,7 +39,7 @@ document.addEventListener('click',event=>{
 },true);
 const access=(user,module,level='view')=>user.role==='admin'||({'none':0,'view':1,'edit':2}[user.permissions?.[module]||'none']>=({'view':1,'edit':2}[level]));
 ready.then(user=>{
- const tabs={packing:'quotation',quotation:'quotation',journey:'journey',insights:'insights',table:'table',invoice:'invoice',manage:'manage',master:'master',assistant:'assistant',land:'excel',supplier:'supplier'};
+ const tabs={packing:'packing',quotation:'quotation',journey:'journey',insights:'insights',table:'table',invoice:'invoice',manage:'manage',master:'master',assistant:'assistant',land:'excel',supplier:'supplier'};
  function apply(){
   for(const el of document.querySelectorAll('.viewtab[data-view]')){
    const key=tabs[el.dataset.view];if(!key)continue;

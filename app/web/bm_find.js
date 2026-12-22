@@ -9,7 +9,9 @@
    from subang to sibu last month", "work orders for sample freight in march", "deliveries to kuching yesterday",
    and a little Chinese and Malay. The name of a list says where to look (jobs, work orders, deliveries, requests, invoices /
    fee records); a route, dates and a status are matched as such; a word no record has is left out and said so. The fee
-   records (Journey) are counted too — one line opens them in the Data table with the same search. */
+   records (Journey) are counted too — one line opens them in the Data table with the same search.
+   1C95 · the lists the workspace has now: quote records, invoice reviews (AI Verification) and packing lists are found too;
+   the Request page is no longer in the menu, so it is not offered as a page (an old request is still found by its number). */
 (function(){
 'use strict';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -24,11 +26,14 @@ const can=v=>usable(tabOf(v));
 const icoOf=v=>tabOf(v)?.querySelector('.bm-nav-ico')?.innerHTML||I.search;
 const colOf=v=>{try{return getComputedStyle(tabOf(v)).getPropertyValue('--nav').trim()}catch(_){return ''}};
 const nameOf=t=>(t.querySelector('.bm-nav-text')?.textContent||t.getAttribute('aria-label')||t.dataset.view||'').trim();
-const HINT={quotation:'Build, compare and approve jobs',verification:'Check supplier invoices against the job',request:'Trips and the suppliers’ quote records',
- workorder:'Subcontract work orders',packing:'Packing lists, volume and 3D packing',delivery:'The lorry, its times and photos',lorry:'The hauliers’ lorry rates, compared',journey:'The whole route, stage by stage',
+const HINT={quotation:'Build, compare and approve jobs',verification:'Check supplier invoices against the job',request:'Trips',
+ workorder:'Subcontract work orders',packing:'Packing lists, volume and 3D packing',delivery:'The lorry, its times and photos',lorry:'Quote records and lorry quotes, compared',journey:'The whole route, stage by stage',
  insights:'Costs by stage, supplier and project',table:'Every cost record',invoice:'Invoices read and matched',land:'Bring Excel files in',manage:'Fees and tax settings',master:'The master list'};
 const route=(a,b)=>[a,b].filter(Boolean).join(' → ');
 const day=v=>String(v||'').slice(0,10);
+const isoDay=v=>{const s=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);const m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''};
+// the page a kind of record is on (quote records are a tab of Quote Data)
+const tabFor=k=>k==='quote'?'lorry':k;
 const STATUS_WORD={Finalized:'Approved & locked','Manager Approved':'Approved','Manager Review':'In review'};
 const SOURCES=[
  {k:'quotation',label:'Jobs',url:'/api/quotation-board',arr:'quotations',
@@ -48,6 +53,18 @@ const SOURCES=[
   map:x=>({id:x.id,title:x.supplier||'Lorry quote',sub:[(x.lines||[]).slice(0,4).map(l=>l.vehicle).filter(Boolean).join(', '),x.validUntil?'valid until '+x.validUntil:''].filter(Boolean).join(' · '),tag:x.state==='expired'?'Expired':x.state==='soon'?'Ending soon':'',
    hay:[x.supplier,x.ref,x.contact,...(x.lines||[]).flatMap(l=>[l.vehicle,l.from,l.to,l.note])].join(' '),at:x.updatedAt||'',
    rec:{origin:'',destination:'',date:x.quoteDate||day(x.updatedAt),text:[x.supplier,x.ref,...(x.lines||[]).flatMap(l=>[l.vehicle,l.from,l.to])]}})},
+ {k:'quote',tab:'lorry',label:'Quote records',url:'/api/quote-records',arr:'records',   // 1C95
+  map:x=>({id:x.id,title:[x.recordNo||'Quote record',x.supplier].filter(Boolean).join(' · '),sub:[route(x.origin,x.destination),x.mode,x.quoteRef,x.validUntil?'valid until '+x.validUntil:''].filter(Boolean).join(' · '),tag:x.state&&x.state!=='Valid'?x.state:'',
+   hay:[x.recordNo,x.supplier,x.quoteRef,x.origin,x.destination,x.project,x.mode,x.direction,x.notes,...(x.lines||[]).map(l=>l.type)].join(' '),at:x.updatedAt||'',
+   rec:{origin:x.origin||'',destination:x.destination||'',date:x.quoteDate||day(x.createdAt),text:[x.recordNo,x.supplier,x.quoteRef,x.project,x.mode,x.direction,x.state,...(x.lines||[]).map(l=>l.type)]}})},
+ {k:'verification',label:'Invoice reviews',url:'/api/invoice-verification',arr:'records',   // 1C95
+  map:x=>({id:x.id,title:x.invoiceRef||'Invoice review',sub:[x.supplier,x.quotationNumber,x.project].filter(Boolean).join(' · '),tag:x.workflowStage||'',
+   hay:[x.invoiceRef,x.supplier,x.quotationNumber,x.project,x.workflowStage].join(' '),at:x.createdAt||'',
+   rec:{origin:'',destination:'',date:isoDay(x.invoiceDate)||day(x.createdAt),text:[x.invoiceRef,x.supplier,x.quotationNumber,x.project,x.workflowStage]}})},
+ {k:'packing',label:'Packing lists',url:'/api/quotation-board/packing-list/history',arr:'lists',   // 1C95
+  map:x=>({id:x.id,title:x.label||'Packing list',sub:[(x.info||{}).project,(x.info||{}).customer,x.file,(x.vendors||[]).slice(0,3).join(', ')].filter(v=>v&&typeof v==='string').join(' · '),tag:'',
+   hay:[x.label,x.file,x.find,...Object.values(x.info||{}).filter(v=>typeof v==='string'),...(x.vendors||[])].join(' '),at:x.savedAt||'',
+   rec:{origin:'',destination:'',date:day(x.savedAt),text:[x.label,x.file,x.find,...Object.values(x.info||{}).filter(v=>typeof v==='string'),...(x.vendors||[])]}})},
  {k:'request',label:'Requests',url:'/api/quotation-trips',arr:'trips',
   map:x=>({id:x.id,title:x.tripNo||x.customer||'Trip request',sub:[x.tripNo?x.customer:'',route(x.origin,x.destination),x.project].filter(Boolean).join(' · '),tag:x.status||'',
    hay:[x.tripNo,x.customer,x.origin,x.destination,x.project,x.status].join(' '),at:x.updatedAt||x.createdAt||'',
@@ -57,19 +74,26 @@ const ACTIONS=[
  {id:'new-delivery',title:'New delivery',sub:'Start a delivery record — lorry, times and photos',view:'delivery',words:'new delivery add lorry photo',run:()=>window.BMDeliveryView&&window.BMDeliveryView.go({create:true})},
  {id:'new-lorry',title:'New lorry quote',sub:'Type a haulier’s lorry rates and how long they are valid',view:'lorry',words:'new lorry quote rate haulier ton add',run:()=>window.BMLorryView&&window.BMLorryView.go({create:true})},
  {id:'new-wo',title:'New work order',sub:'A blank work order',view:'workorder',words:'new work order wo add subcontract',run:()=>{window.BMWorkOrderView&&window.BMWorkOrderView.show();clickWhen('#workOrderView [data-act="new"]')}},
- {id:'new-trip',title:'New trip request',sub:'Ask for a trip on a route',view:'request',words:'new trip request lorry route add',run:()=>{tabOf('request')?.click();clickWhen('#requestView [data-act="new"]')}},
+ {id:'new-record',title:'New quote record',sub:'Keep a supplier’s quotation for a route — type it or drop the file',view:'lorry',words:'new quote record supplier quotation rate route add upload scan',run:()=>window.BMRequestView&&window.BMRequestView.newQuoteRecord()},
+ {id:'check-invoice',title:'Check an invoice',sub:'Scan a supplier invoice against its job',view:'verification',words:'check verify scan invoice review new upload',run:()=>tabOf('verification')?.click()},
  {id:'new-quote',title:'Create job',sub:'Reuse a past one, a standard scenario or Excel',view:'quotation',words:'new create job quotation quote',run:()=>{tabOf('quotation')?.click();inQuotation(lib=>lib.create&&lib.create())}},
  {id:'planner',title:'Load planner (3D)',sub:'How the cargo fits on the lorry',view:'delivery',words:'load planner 3d lorry cargo pack fit',run:()=>{window.BMDeliveryView&&window.BMDeliveryView.show();clickWhen('#deliveryView [data-act="planner"]')}},
+ {id:'users',title:'User Management',sub:'Accounts, module permissions and e-mail',view:null,only:()=>!!document.getElementById('bm-admin-link'),words:'user management accounts permission permissions module role access admin invite',run:()=>document.getElementById('bm-admin-link')?.click()},
+ {id:'profile',title:'My Profile',sub:'Your name, department and password',view:null,only:()=>!!document.getElementById('bm-profile-link'),words:'my profile password account name',run:()=>document.getElementById('bm-profile-link')?.click()},
  {id:'theme',title:'Switch light / dark',sub:'The same as the top-bar button',view:null,words:'theme dark light mode night',run:()=>document.getElementById('bmThemeToggle')?.click(),icon:I.moon}
 ];
 function clickWhen(sel,n){n=n||0;const el=[...document.querySelectorAll(sel)].find(x=>x.offsetParent!==null&&!x.disabled);if(el){el.click();return}if(n<40)setTimeout(()=>clickWhen(sel,n+1),150)}
 function inQuotation(fn,n){n=n||0;try{const w=document.getElementById('quotationFrame')?.contentWindow;const lib=w&&w.BMQuotationLibrary;if(lib&&lib.open&&w.document.readyState==='complete'){fn(lib);return}}catch(_){}
  if(n<60)setTimeout(()=>inQuotation(fn,n+1),150)}
+function inPacking(fn,n){n=n||0;const P=window.BMPackingPage;if(P&&P.openSaved&&P.state().history){fn(P);return}if(n<60)setTimeout(()=>inPacking(fn,n+1),150)}
 function openRecord(k,id){
  if(k==='quotation'){tabOf('quotation')?.click();inQuotation(lib=>lib.open(id));return}
  if(k==='workorder'){window.BMWorkOrderView&&window.BMWorkOrderView.go({openWo:id});return}
  if(k==='delivery'){window.BMDeliveryView&&window.BMDeliveryView.go({id});return}
  if(k==='lorry'){window.BMLorryView&&window.BMLorryView.go({id});return}
+ if(k==='quote'){window.BMRequestView&&window.BMRequestView.openQuoteRecord(id);return}
+ if(k==='verification'){window.BMNotify&&window.BMNotify.go('verification',id);return}
+ if(k==='packing'){tabOf('packing')?.click();inPacking(P=>P.openSaved(id));return}
  if(k==='request'){tabOf('request')?.click();window.BMRequestView&&window.BMRequestView.openRequest(id)}
 }
 
@@ -81,10 +105,10 @@ async function fetchSource(s){
   const j=await r.json();const rows=(j[s.arr]||[]).map(s.map);cache[s.k]={at:Date.now(),rows};return rows}
  catch(_){cache[s.k]={at:Date.now()-5000,rows:(c&&c.rows)||[],failed:true};return (c&&c.rows)||[]}
 }
-function loadAll(){if(!loadingAll)loadingAll=Promise.all(SOURCES.filter(s=>can(s.k)).map(fetchSource)).finally(()=>{loadingAll=null;draw()});return loadingAll}
+function loadAll(){if(!loadingAll)loadingAll=Promise.all(SOURCES.filter(s=>can(tabFor(s.k))).map(fetchSource)).finally(()=>{loadingAll=null;draw()});return loadingAll}
 // a record saved anywhere makes the copies stale (Work Orders, Deliveries, Quotation and Request all save with POST)
 const origFetch=window.fetch;
-window.fetch=function(u,o){const p=origFetch.apply(this,arguments);try{const m=String((o&&o.method)||'GET').toUpperCase();if(m!=='GET'&&m!=='HEAD'&&/\/api\/(quotation-board|quotation-workorders|deliveries|quotation-trips)/.test(String(u&&u.url||u)))
+window.fetch=function(u,o){const p=origFetch.apply(this,arguments);try{const m=String((o&&o.method)||'GET').toUpperCase();if(m!=='GET'&&m!=='HEAD'&&/\/api\/(quotation-board|quotation-workorders|deliveries|quotation-trips|quote-records|quotation-lorry-quotes|invoice-verification)/.test(String(u&&u.url||u)))
  p.then(()=>{for(const k in cache)cache[k].at=0}).catch(()=>{})}catch(_){}return p};
 
 // ── recent ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -112,20 +136,21 @@ function feeCount(q){try{if(typeof RECORDS==='undefined'||!Array.isArray(RECORDS
 /* "Show all … in <list>": the list itself, its search box filled with the same words (the list reads them the same way) */
 function openList(k,q){
  if(k==='quotation'){tabOf('quotation')?.click();inQuotation(lib=>lib.list&&lib.list(q));return}
- const host={workorder:'#workOrderView',delivery:'#deliveryView',request:'#requestView',lorry:'#lorryView'}[k];if(!host)return;
- if(k==='workorder'&&window.BMWorkOrderView)window.BMWorkOrderView.show();else if(k==='delivery'&&window.BMDeliveryView)window.BMDeliveryView.show();else if(k==='lorry'&&window.BMLorryView)window.BMLorryView.show();else tabOf(k)?.click();
+ const host={workorder:'#workOrderView',delivery:'#deliveryView',request:'#requestView',lorry:'#lorryView',quote:'#requestView',packing:'#packingView',verification:null}[k];
+ if(k==='verification'){tabOf(k)?.click();return}if(!host)return;
+ if(k==='workorder'&&window.BMWorkOrderView)window.BMWorkOrderView.show();else if(k==='delivery'&&window.BMDeliveryView)window.BMDeliveryView.show();else if(k==='lorry'&&window.BMLorryView)window.BMLorryView.show();else if(k==='quote'&&window.BMRequestView)window.BMRequestView.records();else tabOf(k)?.click();
  const fill=n=>{const i=[...document.querySelectorAll(host+' input[type="search"]')].find(x=>x.offsetParent!==null&&!x.closest('[role="dialog"]'));if(!i){if(n<40)setTimeout(()=>fill(n+1),150);return}
   i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}))};fill(0)}
 function openFees(q){const v=tabOf('table')||tabOf('journey');if(!v)return;const k=v.dataset.view;if(!v.classList.contains('active'))v.click();
  const go=(n)=>{const i=document.getElementById('search');if(!i){if(n<20)setTimeout(()=>go(n+1),150);return}i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}))};setTimeout(()=>go(0),k==='table'?250:150)}
 function results(q){
  const words=norm(q).split(/[\s,]+/).filter(Boolean);const groups=[];
- const pages=[...document.querySelectorAll('#bmSideMenu .viewtabs > .viewtab[data-view]')].filter(usable).filter(t=>t.dataset.view!=='supplier')
+ const pages=[...document.querySelectorAll('#bmSideMenu .viewtabs > .viewtab[data-view]')].filter(usable).filter(t=>t.dataset.view!=='supplier'&&t.dataset.view!=='request')   // 1C95: neither is in the menu
   .map(t=>({kind:'page',k:t.dataset.view,id:t.dataset.view,title:nameOf(t),sub:HINT[t.dataset.view]||'',view:t.dataset.view}));
- const acts=ACTIONS.filter(a=>!a.view||can(a.view)).map(a=>({kind:'action',id:a.id,title:a.title,sub:a.sub,view:a.view,icon:a.icon||I.plus,run:a.run,words:a.words}));
+ const acts=ACTIONS.filter(a=>(!a.view||can(a.view))&&(!a.only||a.only())).map(a=>({kind:'action',id:a.id,title:a.title,sub:a.sub,view:a.view,icon:a.icon||I.plus,run:a.run,words:a.words}));
  if(!words.length){
-  const r=recent().filter(x=>can(x.k));if(r.length)groups.push(['Recent',r.map(x=>({kind:'record',...x,recent:true}))]);
-  groups.push(['Quick actions',acts.slice(0,5)]);groups.push(['Pages',pages]);return groups}
+  const r=recent().filter(x=>can(tabFor(x.k)));if(r.length)groups.push(['Recent',r.map(x=>({kind:'record',...x,recent:true}))]);
+  groups.push(['Quick actions',acts.slice(0,6)]);groups.push(['Pages',pages]);return groups}
  const pick=(list,hayOf,n)=>list.map(it=>({it,s:score(it,words,norm(hayOf(it)))})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s).slice(0,n).map(x=>x.it);
  const pg=pick(pages,p=>p.title+' '+p.sub+' '+p.k,4);const ac=pick(acts,a=>a.title+' '+a.words,3);
  const recs=[];
@@ -133,7 +158,8 @@ function results(q){
  const smart=!!(SS&&P&&(P.route||P.period||P.status||P.kinds.length||P.terms.join(' ').toLowerCase()!==q.trim().replace(/\s+/g,' ').toLowerCase()));
  if(smart){
   // where to look: the lists named ("jobs", "work orders" …), else every list the account may open
-  const want=P.kinds.length?new Set(P.kinds):null;const srcs=SOURCES.filter(s=>can(s.k)&&(!want||want.has(s.k)));
+  const want=P.kinds.length?new Set(P.kinds):null;if(want&&want.has('fees')&&/\binvoices?\b/i.test(q))want.add('verification');   // 1C95: an invoice is a review too
+  const srcs=SOURCES.filter(s=>can(tabFor(s.k))&&(!want||want.has(s.k)));
   const rowsOf=s=>((cache[s.k]&&cache[s.k].rows)||[]).filter(r=>r.rec);
   const hitAll=PP=>srcs.map(s=>[s,rowsOf(s).filter(r=>SS.test(r.rec,PP,{ignoreStatus:s.k!=='quotation'}))]);
   let found=hitAll(P);
@@ -141,17 +167,17 @@ function results(q){
   const tw=P.terms.map(norm);
   const rank=r=>(tw.length?Math.max(0,score(r,tw,norm(r.hay))):0)+(r.at?Math.min(10,Math.max(0,10-(Date.now()-Date.parse(r.at))/864e5/30)):0);
   for(const [s,h] of found){if(!h.length)continue;const top=h.map(r=>({kind:'record',k:s.k,...r,_s:rank(r)})).sort((a,b)=>b._s-a._s);
-   const more=h.length>6?[{kind:'action',id:'all-'+s.k,title:`Show all ${h.length} in ${s.label}`,sub:'The list itself, with this search',view:s.k,icon:icoOf(s.k),run:()=>openList(s.k,q)}]:[];
+   const more=h.length>6?[{kind:'action',id:'all-'+s.k,title:`Show all ${h.length} in ${s.label}`,sub:s.k==='verification'?'All invoice reviews, on AI Verification':'The list itself, with this search',view:tabFor(s.k),icon:icoOf(tabFor(s.k)),run:()=>openList(s.k,q)}]:[];
    recs.push([s.label+(h.length>6?` · ${h.length}`:''),[...top.slice(0,6),...more],top[0]._s])}
   recs.sort((a,b)=>b[2]-a[2]);
   if(!want||want.has('fees')){const n=(can('table')||can('journey'))?feeCount(q):null;
    if(n)recs.push(['Fee records',[{kind:'action',id:'fees',title:`${n} fee record${n===1?'':'s'}`,sub:'Open them in the Data table — the same search',view:can('table')?'table':'journey',icon:icoOf(can('table')?'table':'journey'),run:()=>openFees(q)}],0])}
   for(const g of recs)groups.push([g[0],g[1]]);
-  const named=[...(want||[])].map(k=>pages.find(p=>p.k===k)).filter(Boolean);
+  const named=[...new Set([...(want||[])].map(tabFor))].map(k=>pages.find(p=>p.k===k)).filter(Boolean);
   if(named.length&&!recs.length)groups.push(['Pages',named]);
   else if(pg.length)groups.push(['Pages',pg]);
   groups.understood=P;return groups}
- for(const s of SOURCES){if(!can(s.k))continue;const rows=(cache[s.k]&&cache[s.k].rows)||[];
+ for(const s of SOURCES){if(!can(tabFor(s.k)))continue;const rows=(cache[s.k]&&cache[s.k].rows)||[];
   const hits=pick(rows.map(r=>({kind:'record',k:s.k,...r})),r=>r.hay,6);if(hits.length)recs.push([s.label,hits,hits[0]._s])}
  // the group whose best hit is best comes first; a number typed in full puts its record on top
  recs.forEach(g=>g[2]=score(g[1][0],words,norm(g[1][0].hay)));recs.sort((a,b)=>b[2]-a[2]);
@@ -169,21 +195,21 @@ function draw(){
  if(!wrap)return;const q=input.value;let words=norm(q).split(/[\s,]+/).filter(Boolean);
  const groups=results(q);flat=[];let html='';
  const P=groups.understood;if(P){words=P.terms.map(norm);   // 1C71: what was understood, as the lists say it
-  const KIND={quotation:'Jobs',workorder:'Work orders',delivery:'Deliveries',lorry:'Lorry quotes',request:'Requests',fees:'Fee records',quote:'Quote records'};
+  const KIND={quotation:'Jobs',workorder:'Work orders',delivery:'Deliveries',lorry:'Lorry quotes',request:'Requests',fees:'Fee records',quote:'Quote records',verification:'Invoice reviews',packing:'Packing lists'};
   const bits=[...(P.kinds||[]).map(k=>['In',KIND[k]||k]),...P.parts.filter(x=>x.kind!=='words').map(x=>[x.kind==='route'?'Route':x.kind==='period'?'Dates':x.kind==='status'?'Status':x.kind,x.label]),...(P.terms.length?[['Words',P.terms.join(' ')]]:[])];
   if(bits.length||(P.ignored||[]).length)html+='<div class="bmf-understood" role="status"><span>Searching</span>'+bits.map(([k,v])=>'<span class="bmf-uc"><b>'+esc(k)+'</b>'+esc(v)+'</span>').join('')+((P.ignored||[]).length?'<span class="bmf-ign">Left out: <b>'+esc(P.ignored.join(', '))+'</b></span>':'')+'</div>'}
  for(const [label,items] of groups){if(!items.length)continue;
   html+='<div class="bmf-group" role="group" aria-label="'+esc(label)+'"><p class="bmf-gl">'+esc(label)+'</p>';
   for(const it of items){const i=flat.length;flat.push(it);
-   const v=it.kind==='page'?it.view:it.kind==='record'?it.k:it.view;const c=v?colOf(v):'';
-   const ico=it.kind==='action'?it.icon:it.recent?icoOf(it.k):icoOf(v);
+   const v=it.kind==='page'?it.view:it.kind==='record'?tabFor(it.k):it.view;const c=v?colOf(v):'';
+   const ico=it.kind==='action'?it.icon:icoOf(v);
    html+='<div class="bmf-item" role="option" id="bmf-o'+i+'" data-i="'+i+'" aria-selected="false"'+(c?' style="--c:'+esc(c)+'"':'')+'>'
     +'<span class="bmf-ico">'+ico+'</span><span class="bmf-t"><b>'+mark(it.title,words)+'</b>'+(it.sub?'<small>'+mark(it.sub,words)+'</small>':'')+'</span>'
     +(it.tag?'<em class="bmf-tag">'+esc(it.tag)+'</em>':'')+(it.recent?'<span class="bmf-r" aria-hidden="true">'+I.clock+'</span>':'')
     +'<span class="bmf-go" aria-hidden="true">'+(it.kind==='action'?'Run':'Open')+' ↵</span></div>'}
   html+='</div>'}
- const busy=!!loadingAll,failed=SOURCES.filter(s=>can(s.k)&&cache[s.k]&&cache[s.k].failed).map(s=>s.label.toLowerCase());
- if(!flat.length)html+='<div class="bmf-empty">'+(busy?'<span class="bmf-spin" aria-hidden="true"></span>Looking…':'<b>Nothing found for “'+esc(q)+'”</b><span>Try a number (J-12, WO26-0003, DL2612-004), a project, a customer, a plate or a place — or say it: “jobs from subang to sibu last month”.</span>')+'</div>';
+ const busy=!!loadingAll,failed=SOURCES.filter(s=>can(tabFor(s.k))&&cache[s.k]&&cache[s.k].failed).map(s=>s.label.toLowerCase());
+ if(!flat.length)html+='<div class="bmf-empty">'+(busy?'<span class="bmf-spin" aria-hidden="true"></span>Looking…':'<b>Nothing found for “'+esc(q)+'”</b><span>Try a number (J-12, QR-0007, WO26-0003, DL2612-004), an invoice no., a project, a customer, a supplier, a plate or a place — or say it: “jobs from subang to sibu last month”.</span>')+'</div>';
  list.innerHTML=html;sel=Math.min(sel,Math.max(0,flat.length-1));select(sel,false);
  const st=wrap.querySelector('.bmf-status');st.textContent=busy?'Reading the lists…':failed.length?'Could not read '+failed.join(', '):'';
 }
@@ -240,7 +266,7 @@ function mount(n){
  n=n||0;const theme=document.getElementById('bmThemeToggle');if(!theme){if(n<40)setTimeout(()=>mount(n+1),250);return}
  if(document.getElementById('bmFindBtn'))return;
  btn=document.createElement('button');btn.type='button';btn.id='bmFindBtn';btn.className='bmf-btn';btn.setAttribute('aria-label','Search the workspace ('+(IS_MAC?'⌘':'Ctrl')+' K)');btn.setAttribute('aria-haspopup','dialog');
- btn.title='Search jobs, work orders, deliveries and requests — '+(IS_MAC?'⌘':'Ctrl')+' K or /';
+ btn.title='Search jobs, quotes, invoices, work orders, packing lists and deliveries — '+(IS_MAC?'⌘':'Ctrl')+' K or /';
  btn.innerHTML=I.search+'<span class="bmf-lab">Search</span><kbd class="bmf-k">'+(IS_MAC?'⌘':'Ctrl')+' K</kbd>';
  const bar=theme.parentNode;bar.insertBefore(btn,bar.firstChild);btn.addEventListener('click',open);
 }

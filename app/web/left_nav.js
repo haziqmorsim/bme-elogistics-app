@@ -278,7 +278,7 @@
  });
  // V81: Never offer modules denied by the authoritative backend session.
  // This is navigation hygiene, not a replacement for server-side access checks.
- const permissionModules={lorry:'quotation',request:'quotation',workorder:'quotation',delivery:'quotation',packing:'quotation',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
+ const permissionModules={lorry:'quotedata',request:'quotedata',workorder:'workorder',delivery:'delivery',packing:'packing',quotation:'quotation',verification:'verification',journey:'journey',supplier:'supplier',insights:'insights',table:'table',invoice:'invoice',land:'excel',manage:'manage',master:'master',assistant:'assistant'};
  let grantedViews=null;
  let lastUser=null;
  // V136A: a tab added after the permission check (e.g. Excel Import Center) is judged from the

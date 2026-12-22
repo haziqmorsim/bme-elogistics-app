@@ -11,12 +11,12 @@ lorries it filled (type, what decides it — floor or weight —, axle loads, wh
   · 1C83: moves (a package to another lorry of the plan) and retypes (a lorry on another of the lorry types) that save a
     lorry or money — the page applies them to the plan and has the planner check them (deck, stacking rules, axles,
     gross weight, fence) before it offers "Use the AI plan"; what does not hold is shown with the reason and not used
+  · 1C95: when its changes do not hold, or save nothing, the page tells it why (tried) and it looks once more
   · 1C89: when the whole set does not hold, the page keeps the changes that hold on their own (in the AI's order) and
     has the planner empty a lorry the AI meant to leave out onto the others where its packages fit
 Claude may only name packages, lorries and lorry types that exist; anything else is dropped. Nothing is saved.
 Only with a Claude key (ANTHROPIC_API_KEY). BM_AI_PACK_LOAD=0 turns it off.
 """
-import json
 import os
 import re
 import time
@@ -72,6 +72,13 @@ Rules:
   lorries with the most room: the planner keeps the moves that hold, and places the rest of that lorry itself where they
   fit. When the plan already has the LEAST POSSIBLE number of lorries, propose only what makes it cheaper.
   At most 20 moves and 6 retypes."""
+
+
+AGAIN = """
+
+SECOND LOOK — the planner checked YOUR LAST PROPOSAL (above) by placing every package, and says what did not hold. Use that:
+propose other moves or retypes that avoid those reasons (another lorry with the deck and the weight free, fewer packages, a
+different type), or leave moves and retype empty when nothing better is left. "handling" and "tips" stay empty this time."""
 
 
 class LoadAIError(ValueError):
@@ -141,6 +148,7 @@ def clean(body):
             names[_s(t.get('name'), 60).lower()] = _s(t.get('id'), 20)
     left = [{'id': _s(x.get('id'), 40), 'why': _s(x.get('why'), 120)} for x in lst(body.get('left'))[:40] if isinstance(x, dict) and _s(x.get('id'), 40)]
     return {'label': _s(body.get('label'), 80), 'packages': pk, 'ids': ids, 'lorries': lorries, 'nos': nos, 'left': left,
+            'tried': [_s(x, 220) for x in lst(body.get('tried'))[:24] if isinstance(x, str) and _s(x, 220)],      # 1C95
             'bound': _s(body.get('bound'), 200), 'fleet': _s(body.get('fleet'), 600), 'types': types, 'typeIds': names,
             'cost': round(_f(body.get('cost')) or 0) if body.get('rated') else 0}
 
@@ -162,6 +170,8 @@ def _text(c):
         out += ['', 'NOT LOADED: ' + '; '.join('%s (%s)' % (x['id'], x['why']) for x in c['left'])]
     if c['bound']:
         out += ['', 'LEAST POSSIBLE: ' + c['bound']]
+    if c.get('tried'):
+        out += ['', 'YOUR LAST PROPOSAL, AS THE PLANNER FOUND IT:'] + ['- ' + x for x in c['tried']]
     return '\n'.join(out)
 
 
@@ -171,14 +181,11 @@ def _base(pid):
 
 
 def parse(text, c):
-    m = re.search(r'\{.*\}', text or '', re.S)
-    if not m:
+    import packing_ai
+    if '{' not in (text or ''):
         raise LoadAIError('The AI did not answer with a check')
-    try:
-        ans = json.loads(m.group(0))
-    except ValueError:
-        raise LoadAIError('The AI answer could not be read')
-    if not isinstance(ans, dict):
+    ans = packing_ai.read_json(text)      # 1C95: words around the answer, or a second brace after it, no longer spoil it
+    if ans is None:
         raise LoadAIError('The AI answer could not be read')
     given = {p['id']: p['rule'] for p in c['packages']}
     handling, seen = [], set()
@@ -237,18 +244,17 @@ def review(body):
         raise LoadAIError('The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)')
     c = clean(body)
     import ai_agent
-    req = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': os.environ.get('BM_AI_PACK_EFFORT', 'low')},
-           'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': _text(c) + '\n\n' + PROMPT}]}]}
+    import packing_ai
+    prompt = _text(c) + '\n\n' + PROMPT + (AGAIN if c['tried'] else '')
+    first = 'low' if c['tried'] else packing_ai.effort(len(c['packages']) + 2 * len(c['lorries']))
     # 1C85 (5): the same list and plan checked again gives the answer already paid for (ai_answer_cache)
     import ai_answer_cache as AC
-    ck = AC.key('pack_load', req['model'], str(req['output_config']), req['messages'][0]['content'][0]['text'])
+    ck = AC.key('pack_load', ai_agent.model(), first, prompt)
     kept = AC.get('pack_load', ck)
     if kept:
-        return dict(kept, seconds=0.0, model=req['model'], cached=True)
+        return dict(kept, seconds=0.0, model=ai_agent.model(), cached=True)
     started = time.time()
-    res = ai_agent._send(req, started + TIME_LIMIT)
-    text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
-    out = parse(text, c)
+    out, _ = packing_ai.ask(prompt, lambda t: parse(t, c), first)
     out['seconds'] = round(time.time() - started, 1)
     out['model'] = ai_agent.model()
     if str(out.get('summary') or '').strip():

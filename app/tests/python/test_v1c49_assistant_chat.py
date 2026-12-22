@@ -42,7 +42,7 @@ check('the app shortcut "Ask Ollie" opens the chat', any(s['name'] == 'Ask Ollie
       and not any(s['name'] == 'Ask AI' for s in mani['shortcuts']))
 check('only people allowed to use the AI see the owl (the assistant permission)',
       "const ok=!user||user.role==='admin'||['view','edit'].includes((user.permissions||{}).assistant);" in bud
-      and "assistant: 'AI assistant (Ollie chat)'" in read('web/admin_accounts.js'))
+      and "assistant: ['AI assistant'" in read('web/admin_accounts.js'))
 
 # ── the chat itself ──────────────────────────────────────────────────────────────────────────────────────────────
 check('a little owl button opens a chat that greets first: "How can I help you today?"',

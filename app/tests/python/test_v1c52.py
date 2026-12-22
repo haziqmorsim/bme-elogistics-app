@@ -128,7 +128,7 @@ check('… the manager approves the one with him', counts['manager'] == 1, count
 
 # ── the server: routes, gates and the Review right ─────────────────────────────────────────
 srv = (ROOT / 'server.py').read_text(encoding='utf-8')
-check('quote records sit behind Quotation access', "elif url.startswith('/api/quote-records'):module='quotation'" in srv)
+check('quote records sit behind the Quote Data right (1C95; Jobs may read them)', "elif access.modules_for(url,method):" in srv and "url.startswith('/api/quote-records'):return ('quotedata','quotation') if read else ('quotedata',)" in (ROOT / 'backend' / 'access_control.py').read_text(encoding='utf-8'))
 check('1C53: no master list routes any more', '/api/master-data' not in srv and not (ROOT / 'backend' / 'master_data.py').exists())
 check('reviewing needs the Review right, not edit access', 'access.can_review(user) and (re.fullmatch(' in srv and 'quote-records)/[a-fA-F0-9-]{36}/review' in srv)
 check('the quotation review is refused without the right', "if action=='coo_review' and not access.can_review(user):" in srv and 'record_review.NO_RIGHT' in srv)
@@ -167,7 +167,7 @@ check('who reviewed a request shows under its title on every step', "BMReview.st
 rvj = read('bm_review.js')
 check('one review is enough: another reviewer only adds his own', '✓ Add my review' in rvj and 'strip,' in rvj)
 adm = read('admin_accounts.js')
-check('User Management has the Review right as Yes / No', "review: 'Review records" in adm and "['edit', 'Yes — can mark as reviewed']" in adm)
+check('User Management has the Review right as Yes / No', "review: ['Review records'" in adm and "['edit', 'Yes — can mark as reviewed']" in adm)
 qwh = read('quotation_workbench.html')
 check('the quotation approval card: Review for anyone with the right', 'data-approval-role="review"' in qwh and bool(re.search(r'bm_review\.js\?v=1C(?:5|6)\d', qwh)))
 check('the invoice review page loads the review helper', bool(re.search(r'bm_review\.js\?v=1C(?:5|6)\d', read('invoice_verification.html'))))

@@ -81,10 +81,11 @@ def effort():
 _DROPPABLE = (('output_config', ('output_config', 'effort')), ('tool_choice', ('tool_choice',)), ('thinking', ('thinking',)))
 
 
-def _send(body, deadline):
+def _send(body, deadline, quick=False):
+    """quick (1C95): an answer that takes too long is not asked for again here — the caller asks in another way."""
     while True:
         try:
-            return _post(body, timeout=max(15, min(60, deadline - time.time())))
+            return _post(body, timeout=max(15, min(60, deadline - time.time())), **({'quick': True} if quick else {}))
         except AIUnavailable as exc:
             if exc.status not in (400, 422):
                 raise
@@ -155,7 +156,7 @@ class AIUnavailable(Exception):
         self.status = status
 
 
-def _post(body, timeout):
+def _post(body, timeout, quick=False):
     import requests
     last = None
     for wait in (0, 2, 6):
@@ -166,6 +167,8 @@ def _post(body, timeout):
                 'x-api-key': api_key(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
         except Exception as exc:  # network
             last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
+            if quick and 'Timeout' in type(exc).__name__:
+                break
             continue
         if r.status_code == 200:
             res = r.json()

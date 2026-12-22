@@ -1,14 +1,39 @@
 'use strict';
 const byId = id => document.getElementById(id);
 const roles = {user: 'User', manager: 'Manager', coo: 'COO', admin: 'Administrator'};
-const modules = {
-  quotation: 'Quotation / Comparison', verification: 'AI Verification', journey: 'Journey',
-  insights: 'Insights', table: 'Data Table', invoice: 'Invoice Intelligence / PDF Library',
-  excel: 'Excel Import / Library', assistant: 'AI assistant (Ollie chat)', supplier: 'Supplier Form / Quotes',
-  manage: 'Manage Fees / Audit', master: 'Master List', users: 'User Management',
-  review: 'Review records (mark quotations, invoice reviews, work orders and requests as reviewed)',
-  approve: 'Approve (approve or return jobs and invoice reviews — the manager\u2019s step; need not be a manager)'
-};
+/* 1C95: the same names, order and headings as the menu on the left. Quote Data, Work Orders, Packing List and Deliveries
+   have a right of their own (they followed Jobs; an account saved before keeps the level it had for Jobs). */
+const groups = [
+  ['Procurement', {
+    quotation: ['Jobs', 'Build, compare and send jobs for approval'],
+    verification: ['AI Verification', 'Check supplier invoices against the job'],
+    quotedata: ['Quote Data', 'Quote records and Lorry Quotes (Jobs can still read the rates it compares)']
+  }],
+  ['Shipping', {
+    workorder: ['Work Orders', 'Subcontract work orders (Jobs still shows the status of its own)'],
+    packing: ['Packing List', 'Packing lists, 3D packing and lorry loading'],
+    delivery: ['Deliveries', 'The lorry, its times and photos']
+  }],
+  ['Journey, data and analysis', {
+    journey: ['Journey', 'The route stage by stage, with its fee records'],
+    insights: ['Insights', 'Costs by stage, supplier and project'],
+    table: ['Data Table', 'Every fee record, one line each'],
+    invoice: ['Invoice Intelligence', 'Invoices read and matched, and the PDF library'],
+    excel: ['Excel Import Center', 'Bring Excel files in, and the Excel library']
+  }],
+  ['Tools and admin', {
+    manage: ['Manage Fees', 'Fees, tax settings and the change log'],
+    master: ['Master List', 'The master list and fee name mapping'],
+    supplier: ['Supplier Quotes', 'The older supplier form and its quotes'],
+    assistant: ['AI assistant', 'Ollie, the chat in the corner of every page'],
+    users: ['User Management', 'This page (COO accounts only)']
+  }],
+  ['Rights', {
+    review: ['Review records', 'Mark jobs, invoice reviews, work orders and quote records as reviewed'],
+    approve: ['Approve', 'Approve or return jobs and invoice reviews \u2014 the manager\u2019s step; need not be a manager']
+  }]
+];
+const modules = Object.assign({}, ...groups.map(group => group[1]));
 const levels = {none: 'No access', view: 'View only', edit: 'Edit'};
 const editor = byId('editor');
 let csrf = '';
@@ -461,8 +486,20 @@ async function saveAccount(event) {
   }
 }
 
-for (const [key, label] of Object.entries(modules)) {
-  const field = element('label', label);
+for (const [heading, list] of groups) {
+ const box = element('section');
+ box.className = 'module-group';
+ box.append(element('h4', heading));
+ const grid = element('div');
+ grid.className = 'modules';
+ box.append(grid);
+ byId('modules').append(box);
+ for (const [key, [label, hint]] of Object.entries(list)) {
+  const field = element('label');
+  const words = element('span');
+  words.className = 'module-words';
+  words.append(element('b', label), element('small', hint));
+  field.append(words);
   field.className = 'module';
   const select = element('select');
   select.id = 'perm_' + key;
@@ -473,7 +510,8 @@ for (const [key, label] of Object.entries(modules)) {
     .map(([value, text]) => new Option(text, value)));
   if (key === 'review' || key === 'approve') field.classList.add('module-review');
   field.append(select);
-  byId('modules').append(field);
+  grid.append(field);
+ }
 }
 
 byId('addUserJump').onclick = () => openEditor();

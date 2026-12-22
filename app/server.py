@@ -1205,14 +1205,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self.respond(403,{'error':'Cross-origin changes are not allowed'});return True
             try: access.check_csrf(user,self.headers.get('X-BM-CSRF',''))
             except access.AccessError as e:self.respond(e.status,{'error':str(e)});return True
-        module='journey'
+        module='journey';family=None
         if url.startswith('/api/invoice-verification'):module='verification'
+        elif access.modules_for(url,method):family=access.modules_for(url,method);module=family[0]   # 1C95: Quote Data, Work Orders, Packing List, Deliveries
         elif url.startswith('/api/quotation-') or url.startswith('/api/local/outlook-'):module='quotation'
-        elif url.startswith('/api/quote-records'):module='quotation'   # 1C52
-        elif url.startswith('/api/deliveries'):
-            # 1C59 · Delivery log (same access as Request / Work Orders); AI Verification may read it to find the proof
-            module='quotation'
-            if method=='GET' and (url=='/api/deliveries/find' or '/photo/' in url) and not access.allowed(user,'quotation','view') and access.allowed(user,'verification','view'):module='verification'
         elif url.startswith('/api/fee-mapping'):module='master' if method!='GET' else 'journey'   # 1C58: Master List → Fee Name Mapping (reading: anyone who sees the fee records)
         elif url.startswith('/api/supplier/'):module='supplier'
         elif url.startswith('/api/invoice/') or url.startswith('/api/pdf-library/'):module='invoice'
@@ -1247,8 +1243,9 @@ class Handler(SimpleHTTPRequestHandler):
             # 1C69: a manager's / COO's tick on a fee changes no content — view access is enough (the role is checked there)
             if method=='POST' and re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/fee-tick',url):level='view'
             if method=='POST' and url=='/api/quotation-board/fee-kinds':level='view'   # 1C73: reads the sections, saves nothing
-            if not access.allowed(user,module,level):
-                self.respond(403,{'error':'Your account is not authorized for '+module+' ('+level+')'});return True
+            if not access.allowed_any(user,family or (module,),level):
+                name=access.MODULE_NAME.get(module,module)
+                self.respond(403,{'error':('Your account can open '+name+' but not change it' if level=='edit' and access.allowed(user,module,'view') else 'Your account is not authorized for '+name+' ('+level+')')});return True
         if url.endswith('/management-decision'):
             # Backend checks actual authenticated actor, not a UI-selected role.
             pass
@@ -1560,7 +1557,7 @@ class Handler(SimpleHTTPRequestHandler):
         if wd:
             import workorders
             u=self._current_user()
-            if u['role'] not in ('admin','coo') and not access.allowed(u,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access is required for work orders'})
+            if u['role'] not in ('admin','coo') and not access.allowed(u,'workorder','edit'):return self.respond(403,{'error':'Work Orders Edit access is required'})
             try:return self.respond(200,workorders.delete(wd.group(1),u))
             except workorders.Conflict as exc:return self.respond(409,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
@@ -1568,7 +1565,7 @@ class Handler(SimpleHTTPRequestHandler):
         if tm:
             import trip_requests
             u=self._current_user()
-            if u['role'] not in ('admin','coo') and not access.allowed(u,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+            if u['role'] not in ('admin','coo') and not access.allowed_any(u,('quotation','quotedata'),'edit'):return self.respond(403,{'error':'Quotation Edit access required'})
             try:return self.respond(200,trip_requests.delete(tm.group(1),u))
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
@@ -1772,8 +1769,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.respond(403,{'error':'Quotation access denied'})
         if url=='/quotation_workbench.html' and not access.allowed(self._current_user(),'quotation'):
             return self.respond(403,{'error':'Quotation access denied'})
-        if url=='/quotation_packing_list.html' and not access.allowed(self._current_user(),'quotation'):
-            return self.respond(403,{'error':'Quotation access denied'})
+        if url=='/quotation_packing_list.html' and not access.allowed(self._current_user(),'packing'):
+            return self.respond(403,{'error':'Packing List access denied'})
         if url=='/supplier_form.html' and not access.allowed(self._current_user(),'supplier'):
             return self.respond(403,{'error':'Supplier access denied'})
         if url=='/':self.path='/index.html';url='/index.html'
@@ -1786,7 +1783,7 @@ class Handler(SimpleHTTPRequestHandler):
                             entity_type='quotation',entity_id=quote_id if quote_id else None)})
         if url in ('/api/places/search','/api/places/route'):
             # 1C38 · From / To: more places from OpenStreetMap, and the road distance between two picked places
-            if not access.allowed(self._current_user(),'quotation','view'):
+            if not access.allowed_any(self._current_user(),access.modules_for(url,'GET')):
                 return self.respond(403,{'error':'Quotation permission required'})
             import places
             q=parse_qs(urlsplit(self.path).query or '')
@@ -3336,14 +3333,14 @@ class Handler(SimpleHTTPRequestHandler):
             rv=re.fullmatch(r'/api/quotation-workorders/([a-fA-F0-9-]{36})/review',url)
             if rv:   # 1C52: the Review right is enough — no edit access needed to review
                 try:
-                    if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Quotation access is required'})
+                    if not access.allowed(user,'workorder','view'):return self.respond(403,{'error':'Work Orders access is required'})
                     return self.respond(200,{'order':workorders.review(rv.group(1),self._json_body(20000).get('note'),user)})
                 except PermissionError as exc:return self.respond(403,{'error':str(exc)})
                 except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
                 except workorders.Conflict as exc:return self.respond(409,{'error':str(exc)})
                 except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
-            if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
-                return self.respond(403,{'error':'Quotation Edit access is required for work orders'})
+            if user['role'] not in ('admin','coo') and not access.allowed(user,'workorder','edit'):
+                return self.respond(403,{'error':'Work Orders Edit access is required'})
             try:
                 if url=='/api/quotation-workorders/import-items':   # 1C63: items from an Excel, CSV or PDF
                     n=int(self.headers.get('Content-Length','0') or 0)
@@ -3405,7 +3402,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if url=='/api/quote-records':return self.respond(200,{'record':quote_records.save(req,user)})
                 rm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/replace',url)   # 1C83: a new quotation replaces the rates (reason required)
                 if rm:
-                    if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     rec=quote_records.replace(rm.group(1),req.get('record'),req.get('reason'),user)
                     return self.respond(200,{'record':rec,'told':self._tell_replaced('quote',rec,user)})   # 1C85: the managers and the COO are told
                 dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
@@ -3416,7 +3413,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if qm:
                     rid,act=qm.groups()
                     if act=='review':return self.respond(200,{'record':quote_records.review(rid,req.get('note'),user)})
-                    if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Quotation Edit access required'})
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     return self.respond(200,{'record':quote_records.withdraw(rid,user,back=act=='restore')})
                 return self.respond(404,{'error':'Not found'})
             except quote_records.Conflict as exc:return self.respond(409,{'error':str(exc),'conflict':exc.info})   # 1C93: changed by someone else meanwhile
@@ -3462,12 +3459,12 @@ class Handler(SimpleHTTPRequestHandler):
             rv=re.fullmatch(r'/api/quotation-trips/([a-fA-F0-9-]{36})/review',url)
             if rv:   # 1C52: the Review right is enough — no edit access needed to review
                 try:
-                    if not access.allowed(user,'quotation','view'):return self.respond(403,{'error':'Quotation access is required'})
+                    if not access.allowed_any(user,('quotation','quotedata'),'view'):return self.respond(403,{'error':'Quotation access is required'})
                     return self.respond(200,{'trip':trip_requests.review(rv.group(1),self._json_body(20000).get('note'),user)})
                 except PermissionError as exc:return self.respond(403,{'error':str(exc)})
                 except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
                 except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(409,{'error':str(exc)[:300]})
-            if user['role'] not in ('admin','coo') and not access.allowed(user,'quotation','edit'):
+            if user['role'] not in ('admin','coo') and not access.allowed_any(user,('quotation','quotedata'),'edit'):
                 return self.respond(403,{'error':'Quotation Edit access required'})
             try:
                 req=self._json_body(200000)

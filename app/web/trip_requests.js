@@ -52,7 +52,7 @@ async function api(path,opt={}){
 function toast(msg,kind=''){let t=host.querySelector('.tr-toast');if(!t){t=document.createElement('div');t.className='tr-toast';t.setAttribute('role','status');host.append(t)}
   t.className='tr-toast on '+kind;t.innerHTML=msg;clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),kind==='bad'?7000:4200)}
 const me=()=>window.BM_CURRENT_USER||{};
-const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&u.permissions.quotation==='edit')||!u.permissions};
+const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&(u.permissions.quotedata==='edit'||u.permissions.quotation==='edit'))||!u.permissions};
 
 /* ───────── page ───────── */
 function mount(el){host=el;reset();el.innerHTML='';el.classList.add('tr-app');bind();render();refresh()}

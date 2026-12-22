@@ -150,22 +150,48 @@ function buildWorld(){if(!eng)return;clearWorld();const day=st.theme==='light';c
   // cargo: a glowing BoilerMech drum travelling the route
   const cg=eng.mesh(W.boilerGeo({r:.55,len:2.1}),calm?{type:'std',color:'#ffffff',noClay:true}:{type:'std',color:'#ffffff',emissive:'#38bdf8',emissiveK:.25});cg.scale=[.8,.8,.8];eng.add(cg);
   const halo=eng.mesh(BM3D.geo.sprites([{pos:[0,.9,0],size:2.6,color:'#7dd3fc'}]),{type:'sprite',blend:'add',depthWrite:false,soft:2.4,core:.25,bloomK:1.1,opacity:.55});if(!calm)cg.add(halo);cargo=cg;
-  paintRail();updateData(true);fit(true)}
+  paintRail();updateData(true);fit(true);try{document.fonts&&document.fonts.status!=='loaded'&&document.fonts.ready.then(()=>fit(false))}catch(_){}}
 function fit(first){if(!orbit||!st.layoutPts)return;const n=st.layoutPts.length;const span=(n-1)*SPACING+16;const aspect=(eng.w||1200)/(eng.h||600);const fov=eng.cam.fov*Math.PI/180;
   /* V164C: on a portrait screen the route runs top → bottom (stage 01 at the top) instead of shrinking to fit the width */
   const port=aspect<.85;
   /* 1C80: on a tall screen the two rows are a left and a right column; every name sits over its own island */
-  if(st.port!==port){st.port=port;for(const s of st.stations)if(s.label&&s.front)s.label.el.classList.toggle('below',!port)}
-  const H=port?{target:[11,4,-.6],dist:Math.max(44,(span/2)/Math.tan(fov/2)*.98+8),theta:Math.PI/2,phi:.8}:{target:[0,4.6,-1.5],dist:Math.max(46,(span/2)/(Math.tan(fov/2)*aspect)*1.06+DEPTH*1.6),theta:0,phi:1.0};const dist=H.dist;
+  const turned=st.port!==port;if(turned){st.port=port;for(const s of st.stations)if(s.label&&s.front)s.label.el.classList.toggle('below',!port)}
+  const base=port?{target:[11,4,-.6],dist:Math.max(44,(span/2)/Math.tan(fov/2)*.98+8),theta:Math.PI/2,phi:.8}:{target:[0,4.6,-1.5],dist:Math.max(46,(span/2)/(Math.tan(fov/2)*aspect)*1.06+DEPTH*1.6),theta:0,phi:1.0};
+  const H=port?base:clearView(base);const dist=H.dist;
   orbit.home=H;orbit.maxDist=Math.max(dist*1.9,120);
-  if(first){orbit.target=H.target.slice();orbit.dist=dist*1.55;orbit.theta=H.theta-.5;orbit.phi=.7;orbit.flyTo({target:H.target,distance:dist,theta:H.theta,phi:H.phi},reduce?10:2800)}else orbit.flyTo({target:H.target,distance:dist,theta:port?H.theta:orbit.theta,phi:port?H.phi:orbit.phi},600)}
+  if(!first&&(st.tour||st.inspect))return;   // 1C95: a stage being looked at stays where it is; Reset uses the new view
+  if(first){orbit.target=H.target.slice();orbit.dist=dist*1.55;orbit.theta=H.theta-.5;orbit.phi=.7;orbit.flyTo({target:H.target,distance:dist,theta:H.theta,phi:H.phi},reduce?10:2800)}
+  else{const near=turned||Math.abs(orbit.theta-H.theta)<.6;orbit.flyTo({target:H.target,distance:dist,theta:port||near?H.theta:orbit.theta,phi:port||near?H.phi:orbit.phi},600)}}
+/* 1C95 · the view that keeps every stage name clear: of the headline and its button, the controls on the right, the stage
+   strip below, the edges and the other names. The window's room decides — with the menu open on a laptop the second name lay
+   over the headline. A few distances and shifts are tried (sums only, nothing is drawn); the closest clear one wins. */
+function clearView(H){const w=eng.w||0,h=eng.h||0;if(!(w>0&&h>0)||!st.stations.length)return H;
+  const o=root.getBoundingClientRect();const box=r=>[r.left-o.left,r.top-o.top,r.right-o.left,r.bottom-o.top];const walls=[];
+  const add=(el,m)=>{if(!el||el.hidden||getComputedStyle(el).display==='none')return;const r=el.getBoundingClientRect();if(r.width&&r.height){const b=box(r);walls.push([b[0]-m,b[1]-m,b[2]+m,b[3]+m])}};
+  const h1=$('h1',host);if(h1){const g=document.createRange();g.selectNodeContents(h1);for(const r of g.getClientRects())if(r.width>2){const b=box(r);walls.push([b[0]-10,b[1]-4,b[2]+12,b[3]+4])}}
+  add($('.hero-action',host),10);add(hud,8);add($('.bmf-scope',root),8);add($('.bmf-pad',root),8);add(rail,8);
+  const size=st.stations.map(s=>{const c=s.label&&s.label.el.firstElementChild;return [c&&c.offsetWidth||150,c&&c.offsetHeight||50]});
+  const over=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
+  const f=1/Math.tan(eng.cam.fov*Math.PI/360),asp=w/h;
+  const cost=(t,d,phi)=>{const sp=Math.sin(phi),cp=Math.cos(phi);   // the camera looks along -z (theta 0): x is across, y and z give height and depth
+    const at=(x,y,z)=>{const X=x-t[0],Y=y-t[1],Z=z-t[2];const up=Y*sp-Z*cp,dep=d-(Y*cp+Z*sp);return [(X*f/asp/dep*.5+.5)*w,(.5-up*f/dep*.5)*h]};
+    let c=0;const R=[];st.stations.forEach((s,i)=>{const p=st.layoutPts[i];if(!p)return;const [W0,H0]=size[i];const q=s.front?at(p[0],.2,p[2]+7.6):at(p[0],10.2,p[2]);
+      const r=s.front?[q[0]-W0/2,q[1]+10,q[0]+W0/2,q[1]+10+H0]:[q[0]-W0/2,q[1]-H0,q[0]+W0/2,q[1]];
+      for(const b of walls)c+=over(r,b)*4;for(const b of R)c+=over(r,[b[0]-6,b[1]-4,b[2]+6,b[3]+4])*4;R.push(r);
+      const out=Math.max(0,10-r[0])+Math.max(0,r[2]-w+10)+Math.max(0,10-r[1])+Math.max(0,r[3]-h+10);c+=out*240;
+      const e=at(p[0],3,p[2]),k=5.2*f/d*.5*h;const isl=[e[0]-k,e[1]-k*.8,e[0]+k,e[1]+k*.8];for(const b of walls)c+=over(isl,b)*.6;   // the island itself, a little
+    });return c};
+  let best=H,bc=Infinity;
+  for(const phi of [H.phi,.9,1.1])for(let k=.86;k<=2.06;k+=.06)for(let dy=-2;dy<=20;dy+=2)for(let dx=-20;dx<=8;dx+=2){const t=[H.target[0]+dx,H.target[1]+dy,H.target[2]],d=H.dist*k;
+    const c=cost(t,d,phi)+(k-.86)*900+Math.abs(dx)*9+Math.abs(dy)*5+Math.abs(phi-H.phi)*300;if(c<bc){bc=c;best={target:t,dist:d,theta:0,phi}}}
+  return best}
 function frame(t,dt){for(const s of st.stations){s.update(t);const b=s.bars;if(b){const k=Math.min(1,dt*4.5);b.ha+=(b.ta-b.ha)*k;b.hq+=(b.tq-b.hq)*k;
       b.a.scale=[.85,Math.max(.01,b.ha),.85];b.a.position[1]=b.ha/2+.01;b.a.dirty=true;b.q.scale=[.85,Math.max(.01,b.hq),.85];b.q.position[1]=b.hq/2+.01;b.q.dirty=true;s.barTop=Math.max(b.ha,b.hq)}
     const hi=(st.hover===s.code?1:0)+(st.sel===s.code?.8:0);if(s.cap){const sh=st.hover===s.code||st.sel===s.code;if(s.cap._sh!==sh){s.cap._sh=sh;s.cap.el.classList.toggle('show',sh)}}s._hi=(s._hi||0)+((hi)-(s._hi||0))*Math.min(1,dt*8);s.highlight(Math.min(1.4,s._hi))}
   if(cargo&&st.path){const L=st.pathL,total=L[L.length-1];const speed=reduce?3:9;const d=(t*speed)%total;const p=BM3D.pointAt(st.path,L,d);
     let near=false;for(const q of st.layoutPts){if(Math.hypot(q[0]-p.p[0],q[2]-p.p[2])<5.9){near=true;break}}cargo.visible=!near&&!st.inspect;cargo.position=[p.p[0],.18,p.p[2]];cargo.rotation=[0,Math.atan2(-p.dir[2],p.dir[0]),0];cargo.dirty=true}
   // gentle idle drift (keeps the scene alive)
-  if(orbit&&!st.tour&&!st.inspect&&!reduce&&performance.now()-eng.lastInteract>9000&&!orbit.tween&&drawer.hidden){orbit.theta+=Math.sin(t*.12)*.00045}}
+  if(orbit&&!st.tour&&!st.inspect&&!reduce&&performance.now()-eng.lastInteract>9000&&!orbit.tween&&drawer.hidden){orbit.theta+=Math.sin(t*.12)*.00005}}   // 1C95: a small sway — the wide one slowly carried the names over the headline
 
 /* ───── live data → labels, bars, rail ───── */
 function updateData(force){if(!root)return;st.stats=computeStats();const list=stageList();const by=st.stats.by;
@@ -179,9 +205,13 @@ function updateData(force){if(!root)return;st.stats=computeStats();const list=st
     if(sta.model){sta.model.mat.color=show?'#ffffff':(st.theme==='light'?'#a9bfdc':'#3b5275');sta.model._col=null}}
   $('.bmf-scope-t',root).textContent=scopeText();const T=st.stats.tot;$('.bmf-tot',root).innerHTML=(st.mode!=='quoted'?`<span class="a">Actual ${short(T.a)}</span>`:'')+(st.mode!=='actual'?`<span class="q">Quoted ${short(T.q)}</span>`:'');
   paintRail();if(st.sel&&!drawer.hidden)renderDrawer(st.sel,true)}
+/* 1C95 · every stage is seen at once: one row when they fit, else two even rows — no sideways scrolling; with no room
+   for two rows it steps aside (the names stand on the map, the arrows go from stage to stage) */
+function railRows(){if(!rail)return;const n=rail.children.length,w=(rail.clientWidth||root.clientWidth-156)-16;if(!n||w<60)return;let rows=1;while(rows<n&&w/Math.ceil(n/rows)<158)rows++;const cols=String(Math.ceil(n/rows));
+  if(rail.dataset.cols!==cols){rail.dataset.cols=cols;rail.style.setProperty('--cols',cols);root.classList.toggle('rail-rows',rows>1);root.classList.toggle('rail-off',rows>2)}}
 function paintRail(){const list=stageList();const by=st.stats?st.stats.by:{};
   rail.innerHTML=list.map(s=>{const d=by[s.code]||{a:0,q:0,n:0,na:0,nq:0};const g=guideFor(s.code,s.name);const v=st.mode==='quoted'?d.q:st.mode==='actual'?d.a:(d.a||d.q);
-    return`<button role="tab" data-code="${esc(s.code)}" aria-selected="${st.sel===s.code}" class="${st.sel===s.code?'on':''} ${visibleStage(s.code)?'':'dim'}" style="--c:${s.color}">${icon(g.scene)}<span class="n">${esc(s.num)}</span><span class="t">${esc(s.name)}</span><span class="v">${d.n?short(v):'—'}</span></button>`}).join('')}
+    return`<button role="tab" data-code="${esc(s.code)}" aria-selected="${st.sel===s.code}" class="${st.sel===s.code?'on':''} ${visibleStage(s.code)?'':'dim'}" style="--c:${s.color}">${icon(g.scene)}<span class="n">${esc(s.num)}</span><span class="t">${esc(s.name)}</span><span class="v">${d.n?short(v):'—'}</span></button>`}).join('');railRows()}
 
 /* ───── interaction ───── */
 function pickCode(e){if(!eng)return null;const h=eng.pick(e.clientX,e.clientY,o=>o.userData&&o.userData.code);return h?h.obj.userData.code:null}
@@ -377,7 +407,9 @@ function start(){if(!build())return;paintHud();
   const lanes=$('#lanes');if(lanes)new MutationObserver(schedule).observe(lanes,{childList:true});const pills=$('#stagePills');if(pills)new MutationObserver(schedule).observe(pills,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-pressed']});
   new MutationObserver(syncActive).observe(document.body,{attributes:true,attributeFilter:['data-bm-view']});syncActive();
   new MutationObserver(()=>{const t=themeName();if(t!==st.theme){st.theme=t;stageClass();if(eng)buildWorld()}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
-  loadOverrides();window.addEventListener('resize',()=>{clearTimeout(start.rt);start.rt=setTimeout(()=>fit(false),300)});
+  loadOverrides();window.addEventListener('resize',()=>{clearTimeout(start.rt);start.rt=setTimeout(()=>{railRows();fit(false)},300)});
+  // 1C95: opening or folding the side menu changes the room without a window resize
+  if(window.ResizeObserver){let was=0;new ResizeObserver(e=>{const w=Math.round(e[0].contentRect.width);if(!w||Math.abs(w-was)<24)return;const first=!was;was=w;railRows();if(first)return;clearTimeout(start.rt);start.rt=setTimeout(()=>fit(false),300)}).observe(root)}
   window.BMFlow={select:c=>select(c,true),inspect:c=>enterInspect(c),uninspect:()=>exitInspect(true),close:closeDrawer,tour:startTour,stop:stopTour,refresh:()=>{st.sig='';schedule()},state:st,cam:()=>orbit?{dist:orbit.dist,theta:orbit.theta,phi:orbit.phi,target:orbit.target.slice()}:null}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(start,60));else setTimeout(start,60);
 })();

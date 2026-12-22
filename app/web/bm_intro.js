@@ -25,9 +25,11 @@ const CH=[
  {id:'route',label:'Route',kick:'Trips and routes',title:'Every leg, priced',line:'Distances and charges checked against the quotation, leg by leg.',key:17,show:[14.7,19.4],pos:'side',tone:['ink','paper'],top:['auto','paper'],rail:['auto','paper']},
  {id:'sea',label:'Sea',kick:'Freight and port charges',title:'Checked line by line',line:'Each invoice is read and matched to its quotation before it is paid.',key:25.8,show:[22.7,27.2],pos:'side',tone:['paper','paper'],top:['auto','paper'],rail:['auto','paper']},
  {id:'twin',label:'Twin',kick:'One system',title:'The whole journey, in one place',line:'Quotes, trips, packing lists and invoices, connected.',key:30.2,show:[29.7,33.7],pos:'side',tone:['ink','paper'],top:['ink','paper'],rail:['ink','paper']},
+ {id:'site',label:'Site',kick:'Deliveries',title:'Arrived on site',line:'The lorry, its times and its photos, kept with every delivery.',key:41.4,show:[37.8,42.1],pos:'top',tone:['ink','paper'],top:['ink','paper'],rail:['ink','paper']},
+ {id:'handover',label:'Handover',kick:'Work orders and invoices',title:'In place, signed, settled',line:'The work order signed, the invoice checked, the job closed.',key:46.2,show:[42.8,46.7],pos:'top',tone:['ink','paper'],top:['ink','paper'],rail:['ink','paper']},
  {id:'glance',label:'At a glance',final:true}];
 const FILM=CH.filter(c=>!c.final);
-const TIMES=[[0,8],[8,13.4],[13.4,20.6],[20.6,27.4],[27.4,34]];
+const TIMES=[[0,8],[8,13.4],[13.4,20.6],[20.6,27.4],[27.4,34.4],[34.4,42.4],[42.4,49]];
 const span=i=>{const B=window.BM3D,c=B&&B.cine&&B.cine.openingChapters;return c&&c[i]?[c[i].t0,c[i].t1]:TIMES[i]};
 const endT=()=>{const B=window.BM3D;return(B&&B.cine&&B.cine.openingEnd)||TIMES[TIMES.length-1][1]};
 
@@ -153,6 +155,7 @@ function labels(s){const W=s.world,eng=s.eng;eng.clearLabels();if(!W||!W.anchors
   const live=(a,b)=>()=>S===s&&!s.final&&s.T>=a&&s.T<=b;
   const pin=(text,pos,a,b)=>{const d=document.createElement('div');d.className='bm3d-op-pin';d.innerHTML=`<div><span>${esc(text)}</span><i></i><b></b></div>`;eng.label(d,pos,{when:live(a,b),inside:true,ax:.5,ay:1})};
   pin('Prime mover',A.cab,8.6,12.3);pin('Low-loader with the boiler',A.trailer,9.1,12.3);pin('Port gate',A.gate,16.4,19.4);
+  pin('Mobile crane',A.crane,39.4,42.2);pin('First steam',A.stack,45.2,46.6);
   const call=(t,d,pos,dir,a,b)=>{const el=document.createElement('div');el.className='bm3d-call '+dir;el.innerHTML=`<div><span class="d"></span><span class="l"></span><p><b>${esc(t)}</b><span>${esc(d)}</span></p></div>`;eng.label(el,pos,{when:live(a,b)})};
   call('Quote records','Rates from every supplier',()=>A.ship(80,9,10),'ur',24.3,27.3);
   call('Invoice checks','AI matches every line',()=>A.ship(80,9,-10),'ul',24.6,27.3);

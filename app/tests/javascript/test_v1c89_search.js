@@ -62,7 +62,7 @@ const e3=src('bm3d.js'),op=src('bm3d_opening.js'),intro=src('bm_intro.js'),icss=
 ok(/const SCANU=/.test(e3)&&/function scanD|float scanD/.test(e3)&&/float holo\(/.test(e3),'the engine draws what the scan has not reached as its blueprint');
 ok(/if\(uScanP\.x>0\.5&&scanD\(vW\)<0\.0\)discard;/.test(e3),'unlit, textured and shadow parts wait for the scan');
 ok(/uPingP/.test(e3)&&/if\(uCut>0\.0&&vUV\.x>uCut\)discard;/.test(e3),'a ring of light; a route drawn as far as it has come');
-ok(/eng\.scan=sc>0\?\{on:true/.test(op)&&/function truckPath\(\)/.test(op)&&/route\.mat\.cut=/.test(op),'the film: a scan line turns it into its blueprint; the route is drawn ahead of the truck');
+ok(/eng\.scan=sc<=0\|\|solid\?null:/.test(op)&&/function truckPath\(\)/.test(op)&&/route\.mat\.cut=/.test(op),'the film: a scan line turns it into its blueprint; the route is drawn ahead of the truck');
 ok(/call\('Quote records'/.test(intro)&&/call\('Work orders'/.test(intro),'at sea: what the workspace does, pointed out around the ship');
 ok(/if\(reduce\)\{s\.T=s\.Tt=CH\[0\]\.key\}/.test(intro),'with reduced motion the film holds still moments (no sweep)');
 ok(/function copyShow\(s\)/.test(intro)&&/\.bmi-copy\.in\.gone\{opacity:0/.test(icss),'the words come in when the picture behind them is ready');

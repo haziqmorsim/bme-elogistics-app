@@ -28,7 +28,7 @@ const ICON={cam:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2
  bin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>'};
 
 const S={more:new Set(),host:null,ctx:null,listId:'',set:null,busy:false,err:'',q:'',show:'all',lb:null,albumEdit:null,queue:0,sent:0,loadedFor:''};
-const canEdit=()=>{const u=window.BM_CURRENT_USER;if(!u)return true;return u.role==='admin'||u.permissions?.quotation==='edit'};
+const canEdit=()=>{const u=window.BM_CURRENT_USER;if(!u)return true;return u.role==='admin'||u.permissions?.packing==='edit'};
 
 async function call(url,opt={}){const o={credentials:'same-origin',...opt};
  if(o.json!==undefined){o.method=o.method||'POST';o.body=JSON.stringify(o.json);o.headers={'Content-Type':'application/json',...(o.headers||{})};delete o.json}

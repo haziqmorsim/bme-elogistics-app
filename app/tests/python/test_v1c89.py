@@ -93,7 +93,7 @@ check('sizes: 10 tonner = 10T, 40\' HC = 40HC, 110T is not 10T', 'tonn?ers?' in 
 e3, dio, intro = read('web/bm3d.js'), read('web/bm3d_opening.js'), read('web/bm_intro.js')   # 1C90: the opening film is bm3d_opening.js
 check('the engine: a scan, the blueprint ahead of it, a ring of light', 'uniform vec4 uScan,uScanP' in e3 and 'float holo(' in e3 and 'uPingP' in e3)
 check('the scan is off in every other 3D view (only the film sets it)', e3.count('this.scan') >= 3 and 'eng.scan=' in dio and 'eng.scan' not in read('web/journey_flow3d.js'))
-check('the film (1C90): a scan line sweeps the scene into its blueprint, then all of it is blueprint; still moments with reduced motion', 'eng.scan=sc>0?{on:true' in dio and 'r:sc>=1?-1:' in dio and 'if(reduce){s.T=s.Tt=CH[0].key}' in intro)
+check('the film (1C90): a scan line sweeps the scene into its blueprint, then all of it is blueprint; still moments with reduced motion', 'eng.scan=sc<=0||solid?null:' in dio and 'r:sc>=1?-1:' in dio and 'if(reduce){s.T=s.Tt=CH[0].key}' in intro)
 cob = read('web/bm_cobalt.css')
 check('the page headers carry the blueprint grid (both themes)', '--c-twin:rgba(29,79,184,.085)' in cob and '--c-twin:rgba(122,162,255,.1)' in cob and '.qr-hero2' in cob)
 check('the packing header lost its orange edge', '#packingView .pk-app>.pk-top2{border-color:var(--c-line)!important}' in cob)

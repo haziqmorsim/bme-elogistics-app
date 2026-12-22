@@ -75,7 +75,7 @@ check('… the API: same access as the Packing List (/api/quotation-…), 8 MB, 
 # ── Shipping › Lorry Quotes ──────────────────────────────────────────────────────────────────────────────────────
 lv, lq, lqcss, nav = read('web/lorry_view.js'), read('web/lorry_quotes.js'), read('web/lorry_quotes.css'), read('web/left_nav.js')
 check('Lorry Quotes in the menu: Shipping › Work Orders, Packing List, Deliveries, Lorry Quotes (computer, phone, Ctrl K)',
-      ("wo:['workorder','packing','delivery','lorry']" in nav or "quote:['quotation','verification','lorry','request']" in nav) and ("lorry:'Lorry Quotes'" in nav or "lorry:'Quote Data'" in nav) and "lorry:'quotation'" in nav
+      ("wo:['workorder','packing','delivery','lorry']" in nav or "quote:['quotation','verification','lorry','request']" in nav) and ("lorry:'Lorry Quotes'" in nav or "lorry:'Quote Data'" in nav) and "lorry:'quotedata'" in nav
       and ("views:['workorder','packing','delivery','lorry']" in read('web/bm_phone_bar.js') or "views:['quotation','verification','lorry']" in read('web/bm_phone_bar.js'))   # 1C84: under Procurement
       and "{k:'lorry',label:'Lorry quotes',url:'/api/quotation-lorry-quotes'" in read('web/bm_find.js') and "id:'new-lorry'" in read('web/bm_find.js'))
 check('… the page loads with the hub (lorry_view.js) and its files the first time it is opened',

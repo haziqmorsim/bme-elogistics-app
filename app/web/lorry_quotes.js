@@ -41,7 +41,7 @@ const ICON={
 
 const S={page:'',cur:'',openR:new Set(),foldR:new Set(),tlHide:(()=>{try{return localStorage.getItem('bm_lq_tl')==='off'}catch(_){return false}})(),trend:'',plan:{from:'',to:'',date:'',vk:'',t:'',n:'1'},host:null,quotes:[],suppliers:[],today:'',loaded:false,err:'',tab:'compare',q:'',show:'valid',route:'',per:'',open:new Set(),flash:'',
  ed:null,edErr:'',saving:false,armClose:false};
-const canEdit=()=>{const u=window.BM_CURRENT_USER;if(!u)return false;return u.role==='admin'||u.permissions?.quotation==='edit'};
+const canEdit=()=>{const u=window.BM_CURRENT_USER;if(!u)return false;return u.role==='admin'||u.permissions?.quotedata==='edit'};
 try{const v=localStorage.getItem('bm_lq_show');if(v==='all'||v==='valid')S.show=v}catch(_){}   // 1C85 (5): the page opens on the list of routes
 
 async function call(url,opt={}){const o={credentials:'same-origin',cache:'no-store',...opt};

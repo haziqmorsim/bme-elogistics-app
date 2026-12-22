@@ -58,7 +58,7 @@ PACKING = [{'id': 'pk1', 'label': 'TP1001T · 1st shipment', 'file': 'TP1001T.xl
 
 
 class Ctx:
-    def __init__(self, allowed=('journey', 'quotation', 'verification')):
+    def __init__(self, allowed=('journey', 'quotation', 'verification', 'packing', 'quotedata', 'workorder')):
         self.allowed = set(allowed)
 
     def can(self, module):

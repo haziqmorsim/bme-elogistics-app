@@ -556,7 +556,7 @@ def _packing_brief(p):
 
 
 def search_packing_lists(ctx, a):
-    if not ctx.can('quotation'):
+    if not ctx.can('packing'):
         return {'error': 'This account cannot see packing lists.'}
     words = [w for w in _norm(a.get('query')).split() if len(w) > 1]
     hits = [p for p in ctx.packing_lists() if not words or _words_match(words, _norm(' '.join([str(p.get('label') or ''), str(p.get('file') or ''),
@@ -565,7 +565,7 @@ def search_packing_lists(ctx, a):
 
 
 def get_packing_list(ctx, a):
-    if not ctx.can('quotation'):
+    if not ctx.can('packing'):
         return {'error': 'This account cannot see packing lists.'}
     want = _s(a.get('id_or_label'), 100).replace('packing:', '')
     lists = ctx.packing_lists(with_packages=True)
@@ -719,7 +719,7 @@ def _trip_brief(t):
 
 
 def search_trip_requests(ctx, a):
-    if not ctx.can('request'):
+    if not ctx.can('quotedata'):
         return {'error': 'This account cannot see transport requests.'}
     words = [w for w in _norm(a.get('query')).split() if len(w) > 1]
     hits = []
@@ -734,7 +734,7 @@ def search_trip_requests(ctx, a):
 
 
 def get_trip_request(ctx, a):
-    if not ctx.can('request'):
+    if not ctx.can('quotedata'):
         return {'error': 'This account cannot see transport requests.'}
     want = _s(a.get('id_or_number'), 60).replace('trip:', '')
     k = _key(want)

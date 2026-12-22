@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <script src="bm_big_upload.js?v=1C57"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoilerMech Energy | User Management</title><link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="/account_console.css?v=1C17">
-<script src="/admin_accounts.js?v=1C52" defer></script>
+<script src="/admin_accounts.js?v=1C95" defer></script>
 <link rel="stylesheet" href="/bm_v164_pages.css?v=1C17"><link rel="stylesheet" href="bm_v1c_pages.css?v=1C80"><style>/* 1C42 · Server usage */
 .us-range{display:inline-flex;gap:4px;padding:3px;border-radius:11px;border:1px solid rgba(110,160,220,.25)}.us-range button{border:0;background:none;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer;color:inherit}
 .us-range button.on{background:rgba(160,190,248,.16);color:#3264ce}html[data-theme=dark] .us-range button.on{color:#c1d6fb}
@@ -80,8 +80,8 @@ html[data-theme=dark] .us-table th{background:#0f1d33}.us-table td{padding:7px 1
       <label class="check-field" id="activeLabel"><input type="checkbox" id="active" checked> Account active</label>
       <p class="invite-explain" id="inviteExplain" hidden>An invitation e-mail goes to this address. The person opens the link, chooses their own password and the account is created with this name, role and permissions. You never set or see the password.</p>
       <h3>Module permissions</h3>
-      <p>Select a role to load its default permissions. View only allows browsing. Edit allows changes where the module supports them.</p>
-      <div class="modules" id="modules"></div>
+      <p>The names follow the menu on the left. Select a role to load its default permissions, then change any page on its own. No access hides the page; View only allows browsing; Edit allows changes where the page supports them.</p>
+      <div class="module-groups" id="modules"></div>
       <button type="submit" class="primary" id="save">Create user</button>
       <button type="button" id="cancel">Cancel</button>
       <p id="editorNotice" role="alert"></p>

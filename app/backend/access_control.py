@@ -10,9 +10,16 @@ from pathlib import Path
 # Module alias is needed: many functions use `db` as a database handle argument.
 _DB_INTEGRITY_ERROR = db.IntegrityError
 
-MODULES = ('quotation','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users','review','approve')
+MODULES = ('quotation','quotedata','workorder','packing','delivery','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users','review','approve')
 # 1C52: 'review' is not a page — 'edit' is the Review right (mark a quotation, invoice review, work order, request or
 # quote record as reviewed). An administrator sets it per account; COO accounts have it unless it was taken away.
+# 1C95: Quote Data, Work Orders, Packing List and Deliveries each have a right of their own (they all followed Jobs). An
+# account saved before has no level for them: it keeps the level it has for Jobs, so nobody gains or loses a page.
+FROM_JOBS = ('quotedata','workorder','packing','delivery')
+MODULE_NAME = {'quotation':'Jobs','quotedata':'Quote Data','workorder':'Work Orders','packing':'Packing List','delivery':'Deliveries',
+               'verification':'AI Verification','journey':'Journey','supplier':'Supplier Quotes','insights':'Insights','table':'Data Table',
+               'invoice':'Invoice Intelligence','excel':'Excel Import Center','assistant':'the AI assistant','manage':'Manage Fees',
+               'master':'Master List','users':'User Management'}
 LEVELS = {'none': 0, 'view': 1, 'edit': 2}
 SESSION_SECONDS = 12*3600
 # Local-server login throttling (process memory, no passwords or secrets logged).
@@ -29,8 +36,8 @@ PREVIOUS_ROLE_DEFAULTS = {
  'manager': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'view','assistant':'view','manage':'view','master':'view'},
 }
 ROLE_DEFAULTS = {
- 'user': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none','review':'none','approve':'none'},
- 'manager': {'quotation':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none','review':'none','approve':'edit'},
+ 'user': {'quotation':'edit','quotedata':'edit','workorder':'edit','packing':'edit','delivery':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none','review':'none','approve':'none'},
+ 'manager': {'quotation':'edit','quotedata':'edit','workorder':'edit','packing':'edit','delivery':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none','review':'none','approve':'edit'},
  # 1C91: the Approve right stays with the managers — the COO reviews (an administrator can give it to anyone)
  'coo': {**{key:'edit' for key in MODULES},'approve':'none'},
  'admin': {key:'edit' for key in MODULES},
@@ -195,11 +202,17 @@ def check_permissions(permissions):
     if set(permissions)-set(MODULES):raise AccessError('Unknown permission module',400)
     if any(not isinstance(level,str) or level not in LEVELS for level in permissions.values()):raise AccessError('Invalid permission level',400)
     # 1C91: the Approve right is left out when not given — the account's role decides it then (managers approve)
-    return {k:permissions.get(k,('edit' if k=='verification' else 'none')) for k in MODULES if k!='approve' or k in permissions}
+    # 1C95: so are the four pages that followed Jobs — left out, they go on following it (with_jobs)
+    return {k:permissions.get(k,('edit' if k=='verification' else 'none')) for k in MODULES if k in permissions or k not in ('approve',)+FROM_JOBS}
+
+def with_jobs(permissions):
+    """The saved levels with Quote Data, Work Orders, Packing List and Deliveries filled in from Jobs where none was saved."""
+    jobs=permissions.get('quotation','none')
+    return {**{k:jobs for k in FROM_JOBS},**permissions}
 
 def safe_user(row):
     return {'id':row['id'],'username':row['username'],'email':row['email'] if 'email' in row.keys() else None,'displayName':row['display_name'],'role':row['role'],
-            'permissions':{k:'edit' for k in MODULES} if row['role']=='admin' else {**({'users':'edit'} if row['role']=='coo' and 'users' not in json.loads(row['permissions']) else {}),**({'review':'edit'} if row['role']=='coo' and 'review' not in json.loads(row['permissions']) else {}),**({'verification':'edit'} if 'verification' not in json.loads(row['permissions']) else {}),**({'approve':'edit'} if row['role']=='manager' and 'approve' not in json.loads(row['permissions']) else {}),**json.loads(row['permissions'])},
+            'permissions':{k:'edit' for k in MODULES} if row['role']=='admin' else {**({'users':'edit'} if row['role']=='coo' and 'users' not in json.loads(row['permissions']) else {}),**({'review':'edit'} if row['role']=='coo' and 'review' not in json.loads(row['permissions']) else {}),**({'verification':'edit'} if 'verification' not in json.loads(row['permissions']) else {}),**({'approve':'edit'} if row['role']=='manager' and 'approve' not in json.loads(row['permissions']) else {}),**with_jobs(json.loads(row['permissions']))},
             'active':bool(row['active'])}
 
 def can_review(user):
@@ -403,6 +416,26 @@ def check_csrf(user,csrf):
 def allowed(user,module,level='view'):
     if user['role']=='admin':return True
     return LEVELS.get(user['permissions'].get(module,'none'),0)>=LEVELS[level]
+
+def modules_for(url,method):
+    """1C95: the pages an address of the Jobs / Shipping family belongs to — any one of them with the level asked opens it.
+    The first is the page itself. Reading is also open to the pages that show the same records as part of their own work
+    (Jobs compares the quote rates and shows a job's work orders; a delivery picks its work order). None = not of this family."""
+    read=method in ('GET','HEAD')
+    if url.startswith('/api/quotation-workorders'):return ('workorder','quotation','delivery') if read else ('workorder',)
+    if url.startswith('/api/quote-records'):return ('quotedata','quotation') if read else ('quotedata',)
+    if url.startswith('/api/quotation-lorry-quotes'):return ('quotedata','quotation','packing') if read else ('quotedata',)
+    if url.startswith('/api/quotation-trips'):return ('quotation','quotedata','delivery') if read else ('quotation','quotedata')
+    if url.startswith('/api/quotation-board/packing-list') or url.startswith('/api/quotation-board/lorry-fleet'):
+        return ('packing','quotation') if read and url.endswith('/totals') else ('packing',)
+    if url.startswith('/api/deliveries'):
+        # 1C59: AI Verification may read it to find the proof
+        return ('delivery','verification') if read and (url=='/api/deliveries/find' or '/photo/' in url) else ('delivery',)
+    if url.startswith('/api/places/'):return ('quotation','quotedata','workorder','delivery','packing')
+    return None
+
+def allowed_any(user,modules,level='view'):
+    return any(allowed(user,m,level) for m in modules)
 
 def _profile(row):
     return {**safe_user(row), 'department': row['department'], 'jobTitle': row['job_title']}

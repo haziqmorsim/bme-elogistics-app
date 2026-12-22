@@ -199,3 +199,13 @@ tbody tr:hover { background: var(--surface); }
   .account-table td { overflow-wrap:anywhere; }
   .form-footer button { min-width:0; }
 }
+/* 1C95 · module permissions, grouped like the menu */
+.module-group { margin: 0 0 16px; }
+.module-group h4 { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; color: var(--muted, inherit); }
+.module-group .modules { margin: 0; gap: 10px; }
+.module-group .module { display: grid; grid-template-columns: minmax(0, 1fr) minmax(118px, 150px); align-items: center; gap: 12px; }
+.module-group .module[hidden] { display: none; }
+.module-words { display: block; min-width: 0; }
+.module-words b { display: block; font-size: 14px; }
+.module-words small { display: block; margin: 2px 0 0; font-size: 12.5px; font-weight: 500; line-height: 1.4; opacity: .78; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .module-group .module { grid-template-columns: 1fr; gap: 7px; } }

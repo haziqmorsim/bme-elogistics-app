@@ -1255,7 +1255,7 @@ def list_records():
         _table(conn)
         rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=200)]
     return [{'id':r['id'],'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r['invoiceRef'],'quotationNumber':r['quotationNumber'],'supplier':r['supplier'],
-             'project':r['project'],'workflowStage':_stage(r),'lines':len(r['lines']),'confirmed':sum(x['status'] in ('Confirmed','VerifiedQuotation') for x in r['lines'])} for (raw,) in rows for r in [json.loads(raw)]]
+             'project':r['project'],'invoiceDate':r.get('invoiceDate') or '','createdAt':r.get('createdAt') or '','workflowStage':_stage(r),'lines':len(r['lines']),'confirmed':sum(x['status'] in ('Confirmed','VerifiedQuotation') for x in r['lines'])} for (raw,) in rows for r in [json.loads(raw)]]
 
 def get_record(rid):
     with db.connect(DB,timeout=15) as conn:

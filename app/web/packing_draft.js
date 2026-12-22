@@ -119,7 +119,7 @@ function uploadHtml(){
  const chg=h&&data&&!same?changesHtml(data.changes,`What changes against Draft ${data.no} of ${esc(data.label)}`,''):'';
  return head+chg+todoHtml(ctx.facts||{},x)}
 
-const canEdit=()=>{const u=window.BM_CURRENT_USER;if(!u)return true;return u.role==='admin'||(u.permissions&&u.permissions.quotation==='edit')};
+const canEdit=()=>{const u=window.BM_CURRENT_USER;if(!u)return true;return u.role==='admin'||(u.permissions&&u.permissions.packing==='edit')};
 function draw(){if(!el||!ctx||!ctx.list)return;
  el.innerHTML=`<div class="pkd">${ctx.source==='saved'&&ctx.saved?savedHtml():uploadHtml()}</div>`}
 function onClick(e){const t=e.target.closest('button');if(!t||!el||!el.contains(t))return;const d=t.dataset;

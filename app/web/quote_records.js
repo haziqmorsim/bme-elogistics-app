@@ -14,7 +14,7 @@
   const day = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : '—'; };
   const L = () => window.BMLorry;
   const me = () => window.BM_CURRENT_USER || {};
-  const canEdit = () => { const u = me(); return u.role === 'admin' || ['edit'].includes((u.permissions || {}).quotation); };
+  const canEdit = () => { const u = me(); return u.role === 'admin' || ['edit'].includes((u.permissions || {}).quotedata); };
   // 1C85: deleting a quote record for good is for a manager, the COO or an administrator
   const canDelete = () => ['admin', 'manager', 'coo'].includes(String(me().role || '').toLowerCase());
   const S = { cxHide: (() => { try { return JSON.parse(localStorage.getItem('bm.qr.cxhide') || '{}') || {}; } catch (_) { return {}; } })(), cxListAll: false, list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false, gHide: (() => { try { return localStorage.getItem('bm.qr.gantt') === 'off'; } catch (_) { return false; } })(), gAll: false,
@@ -99,7 +99,9 @@
   function routeOpts() {
     const G = byRoute(S.list.filter(x => matches(x, S.filter) && (!S.mode || x.mode === S.mode)));
     if (S.route && !G.some(g => g.key === S.route)) { const x = S.list.find(r => routeKey(r) === S.route); if (x) G.unshift({ key: S.route, origin: x.origin, destination: x.destination, rows: [] }); }
-    return `<option value="">All routes (${G.length})</option>` + G.map(g => `<option value="${esc(g.key)}"${g.key === S.route ? ' selected' : ''}>${esc(g.origin)} → ${esc(g.destination)} (${g.rows.length})</option>`).join('');
+    // 1C95: every figure in the list counts the same thing — quotations ("All routes" showed how many routes there are)
+    const nq = n => `${n} quote${n === 1 ? '' : 's'}`;
+    return `<option value="">All routes — ${nq(G.reduce((a, g) => a + g.rows.length, 0))}</option>` + G.map(g => `<option value="${esc(g.key)}"${g.key === S.route ? ' selected' : ''}>${esc(g.origin)} → ${esc(g.destination)} — ${nq(g.rows.length)}</option>`).join('');
   }
   function shown() {
     const q = S.q.trim().toLowerCase();

@@ -513,3 +513,31 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e){--c-twin:rgba(29,79,184,.
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e){--c-twin:rgba(122,162,255,.1)}
 /* the packing header kept an orange edge from an older look: one accent in the Cobalt system */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #packingView .pk-app>.pk-top2{border-color:var(--c-line)!important}
+
+/* 1C95 · Journey stage: all the stages in the strip at once (even rows, no sideways scroll), clear of the owl and the
+   back-to-top button; the headline on two lines when the room is short; the export button keeps its arrow only */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-rail{display:grid!important;grid-template-columns:repeat(var(--cols,8),minmax(0,1fr))!important;gap:4px 8px!important;overflow:hidden!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-rail button{min-width:0!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf.rail-rows .bmf-rail button{padding:5px 10px!important}
+@media (min-width:761px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-rail{right:136px!important}}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf.rail-off .bmf-rail{display:none!important}
+@media (min-width:641px) and (max-width:1420px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body main.wrap>section.heading.bmf-on h1{font-size:34px!important;line-height:1.1!important;max-width:none!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body main.wrap>section.heading.bmf-on>div:not(.bmf){width:min(470px,60%)!important}
+}
+@media (min-width:821px) and (max-width:1320px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) header.topbar .topright #exportBtn{font-size:0!important;line-height:0!important;overflow:hidden!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) header.topbar .topright #exportBtn::before{font-size:16px!important;line-height:1!important}
+}
+/* a tablet: the words sit above the model, as on a phone */
+@media (min-width:641px) and (max-width:920px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body main.wrap>section.heading.bmf-on{min-height:1010px!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body main.wrap>section.heading.bmf-on>#bmFlow.bmf{top:212px!important;bottom:0!important;height:auto!important;border-top:1px solid var(--c-line)}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-vignette{display:none!important}
+}
+/* a small laptop with the menu open: the same, a little lower */
+@media (min-width:921px) and (max-width:1160px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) main.wrap>section.heading.bmf-on{min-height:820px!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) main.wrap>section.heading.bmf-on>#bmFlow.bmf{top:212px!important;bottom:0!important;height:auto!important;border-top:1px solid var(--c-line)}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) .bmf .bmf-vignette{display:none!important}
+}

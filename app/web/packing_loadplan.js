@@ -235,7 +235,7 @@ function listHtml(m){const L=m.R.lorries;if(!L.length)return '';const col=colOf(
 /* 1C83 · the AI's moves (a package to another lorry) and retypes (a lorry on another type) applied to the plan shown,
    and the result checked by the planner itself (deck, stacking rules, axles, gross weight, fence) — offered only when it
    holds and saves a lorry or money */
-let aiTryMemo=null;
+let aiTryMemo=null,aiSecond=false;
 function aiTry(m,A){
   if(!A||!((A.moves||[]).length||(A.retype||[]).length||(A.deep||[]).length))return null;
   const k=m.key+'|'+A.at;if(aiTryMemo&&aiTryMemo.k===k)return aiTryMemo.v;
@@ -286,7 +286,7 @@ function aiPlanHtml(m,A){const t=aiTry(m,A);if(!t)return '';
 function aiHtml(m){const S=state(),A=S.ai;
   if(!A&&!aiErr&&!aiBusy)return '';
   return `<section class="pk-card lp-ai"><h3>AI check ${A&&A.at?`<small>${esc(new Date(A.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>`:''}</h3>
-   ${aiBusy?`<p class="pk-muted">${aiDeep?(aiErr?'The planner is searching three times as long …':'The planner is searching three times as long with the stacking the AI checked …'):'Claude is reading the packages and the lorries …'}</p>`:''}${aiErr?`<p class="lp-err">${esc(aiErr)}</p>`:''}
+   ${aiBusy?`<p class="pk-muted">${aiDeep?(aiErr?'The planner is searching three times as long …':'The planner is searching three times as long with the stacking the AI checked …'):aiSecond?'The planner checked its changes — Claude is looking once more with what did not hold …':'Claude is reading the packages and the lorries …'}</p>`:''}${aiErr?`<p class="lp-err">${esc(aiErr)}</p>`:''}
    ${A&&A.solo&&!aiErr&&!aiBusy?`<p class="pk-muted">The AI could not answer — the planner searched three times as long on its own${(A.deep||[]).length?'':' and found nothing cheaper than the plan above'}.</p>`:''}
    ${A&&A.summary?`<p class="lp-sum">${esc(A.summary)}</p>`:''}
    ${A&&A.tips&&A.tips.length?`<ol class="lp-tips">${A.tips.map(t=>`<li>${esc(t.text)}${(t.lorries||[]).length?`<span class="lp-chips">${t.lorries.filter(n=>n<=m.R.lorries.length).map(n=>`<button type="button" class="pk-chip" data-lp-sel="${n}">Lorry ${n}</button>`).join('')}</span>`:''}</li>`).join('')}</ol>`:''}
@@ -382,16 +382,29 @@ async function askAI(){
   if(aiBusy)return;const m=compute(),R=m.R;
   if(!R.lorries.length&&!R.left.length){ctx.toast('Nothing to check yet');return}
   aiBusy=true;aiErr='';draw();
-  const pk=new Map();for(const b of m.B.bx){if(!pk.has(b.pid))pk.set(b.pid,{id:b.pid,n:0,type:b.ptype,sec:b.sec,desc:b.desc,dims:[b.L,b.W,b.H],kg:b.kg,rule:b.rule,items:b.items?b.items.split('; ').slice(0,5):[]});pk.get(b.pid).n++}
-  const body={label:ctx.list.label,packages:[...pk.values()],
+  const bodyOf=(m,R)=>{const pk=new Map();for(const b of m.B.bx){if(!pk.has(b.pid))pk.set(b.pid,{id:b.pid,n:0,type:b.ptype,sec:b.sec,desc:b.desc,dims:[b.L,b.W,b.H],kg:b.kg,rule:b.rule,items:b.items?b.items.split('; ').slice(0,5):[]});pk.get(b.pid).n++}
+  return {label:ctx.list.label,packages:[...pk.values()],
     lorries:R.lorries.map(l=>({no:l.no,type:l.name,kg:l.kg,payMax:l.payMax,floor:pc(l.floor),len:pc(l.len),decides:l.decides,axles:l.axles.map(a=>`${a.unit==='prime mover'?'PM ':''}${a.name} ${t1(a.kg)}/${t1(a.limit)} t`).join(', '),packages:[...new Set(l.boxes.map(b=>b.pid))],
       free:`${m2(l.freeL)} m of deck and ${t1(l.freeKg)} t free`,stacked:l.stacks.filter(st=>st.boxes.length>1).map(st=>st.boxes.map(b=>b.pid).join(' on ')).slice(0,12).join('; ')})),
     types:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>({id:V.id,name:V.name})),rated:!!R.rated,cost:R.cost||null,
     left:R.left.map(x=>({id:x.b.pid,why:x.why})),bound:R.bound?`${Math.max(R.bound.byKg,R.bound.byFloor,R.bound.byLength||0)} ${unit(2)} — ${R.bound.byKg} by weight, ${R.bound.byFloor} by floor (${R.bound.type})${R.bound.byLength?`, ${R.bound.byLength} by the deck length the wide packages need one behind the other`:''}`:'',
-    fleet:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>`${V.name}: deck ${m2(V.deckL)}x${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries ${t1(V.payMax)} t${V.fenceH>0?`, fence ${m2(V.fenceH)} m`:''}${V.rate?`, RM ${n0(V.rate)} a trip`:V.cost>0?`, trip cost ${V.cost} of a 40ft trip`:''}${V.count!=null?`, ${V.count} available`:''}`).join('; ')};
+    fleet:R.types.filter(V=>V.on||R.lorries.some(l=>l.V===V)).map(V=>`${V.name}: deck ${m2(V.deckL)}x${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries ${t1(V.payMax)} t${V.fenceH>0?`, fence ${m2(V.fenceH)} m`:''}${V.rate?`, RM ${n0(V.rate)} a trip`:V.cost>0?`, trip cost ${V.cost} of a 40ft trip`:''}${V.count!=null?`, ${V.count} available`:''}`).join('; ')}};
+  const body=bodyOf(m,R);
   // 1C85: with the stacking the AI corrected, the planner searches three times as long — kept when it is cheaper.
   // 1C89: the deeper search of the planner (deep: every lorry emptied and loaded again, not only the emptiest); and it runs
   // when the AI cannot answer too — the check still finds what a longer search saves
+  // 1C95: the AI's changes did not hold, or saved nothing, and there is something left to save — it is told what the planner
+  // found and looks once more; the new changes are kept only when the planner proves them better
+  const again=async S=>{try{if(!((S.ai.moves||[]).length||(S.ai.retype||[]).length))return;
+      const m2=compute(),R2=m2.R,t=aiTry(m2,S.ai);if(!t||t.none||(t.ok&&t.better&&!t.part))return;
+      const least=R2.bound?Math.max(R2.bound.byKg,R2.bound.byFloor,R2.bound.byLength||0):0;if(R2.lorries.length<=1||(R2.lorries.length<=least&&!R2.rated))return;
+      const plain=x=>String(x||'').replace(/<[^>]+>/g,'');
+      const tried=[...(t.said||[]).map(x=>'proposed: '+plain(x)),...(t.dropped||[]).map(x=>'does not hold: '+plain(x)),t.whole?'all together: '+plain(t.whole):!t.ok?'result: does not hold — '+plain(t.why):!t.better?'result: it holds but saves nothing':'result: only the part listed as proposed holds'];
+      aiSecond=true;draw();const r2=await ctx.api('/load-ai',{method:'POST',body:{...bodyOf(m2,R2),tried}});
+      if(!r2||r2.error||!((r2.moves||[]).length||(r2.retype||[]).length))return;
+      const P=window.BMPackLorry,A2={...S.ai,moves:r2.moves||[],retype:r2.retype||[],at:Date.now()+1},t2=aiTry(m2,A2);
+      if(t2&&t2.ok&&t2.better&&(!t.ok||!t.better||P.scoreOf(t2.X)<P.scoreOf(t.X)-1)){Object.assign(S.ai,{moves:A2.moves,retype:A2.retype,at:A2.at,second:true});saveState()}aiTryMemo=null}
+    catch(e){aiTryMemo=null}finally{aiSecond=false;memo=null}};
   const deeper=async S=>{try{aiDeep=true;draw();await new Promise(res=>setTimeout(res,40));const m2=compute(),P=window.BMPackLorry,D=P.optimize(m2.B.bx,m2.F,{ms:7500,deep:true});
       if(!D.left.length||D.left.length<=m2.R.left.length){if(P.scoreOf(D)<P.scoreOf(m2.R)-1)S.ai.deep=D.lorries.map(l=>({type:l.V.id,keys:l.boxes.map(P.boxKey)}))}
       saveState();memo=null}catch(e){}finally{aiDeep=false}};
@@ -400,7 +413,7 @@ async function askAI(){
       const S=state();S.ai={summary:'',tips:[],handling:[],moves:[],retype:[],planNo:R.lorries.length,at:Date.now(),solo:true};saveState();memo=null;await deeper(S);
       ctx.toast(S.ai.deep?'The planner found a cheaper plan — checked below':'The planner found nothing cheaper — the plan above is the best it has')}
     else{const S=state();S.ai={summary:r.summary||'',tips:r.tips||[],handling:r.handling||[],moves:r.moves||[],retype:r.retype||[],planNo:R.lorries.length,at:Date.now()};saveState();memo=null;
-      await deeper(S);
+      await again(S);await deeper(S);
       const n=(r.handling||[]).length,k=(r.moves||[]).length+(r.retype||[]).length;
       ctx.toast(n||k?`AI check done — ${n?`${n} stacking rule${n>1?'s':''} corrected, the plan follows`:''}${n&&k?'; ':''}${k?`${k} change${k>1?'s':''} to the plan proposed — checked below`:''}`:'AI check done')}}
   catch(e){aiErr=e.message||'The AI check did not answer'}

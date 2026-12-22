@@ -17,9 +17,9 @@ function mkEngine(){const meshes=[];const mk=()=>({children:[],parent:null,add(c
 
 // ── the timeline
 const CH=B3.cine.openingChapters,END=B3.cine.openingEnd;
-ok(typeof B3.cine.opening==='function'&&Array.isArray(CH)&&CH.length===5,'the film and its five chapters are there');
-ok(CH.map(c=>c.id).join()==='load,road,route,sea,twin','load, road, route, sea, twin');
-ok(CH[0].t0===0&&CH.every((c,i)=>c.t1>c.t0&&(i===0||c.t0===CH[i-1].t1))&&CH[4].t1===END,'the chapters follow each other without gaps, to the end of the film');
+ok(typeof B3.cine.opening==='function'&&Array.isArray(CH)&&CH.length===7,'the film and its seven chapters are there');
+ok(CH.map(c=>c.id).join()==='load,road,route,sea,twin,site,handover','load, road, route, sea, twin, and (1C95) site and handover');
+ok(CH[0].t0===0&&CH.every((c,i)=>c.t1>c.t0&&(i===0||c.t0===CH[i-1].t1))&&CH[6].t1===END,'the chapters follow each other without gaps, to the end of the film');
 ok(CH.every(c=>c.t1-c.t0>=5),'each chapter is long enough to watch and to read');
 
 for(const theme of ['light','dark']){
@@ -30,7 +30,7 @@ for(const theme of ['light','dark']){
   ok(Array.isArray(eng.theme.fog)&&eng.theme.fog.every(v=>Number.isFinite(v)),theme+': the fog is the background seen through the tone curve');
   // the draw budget: few draw calls, a light mesh
   let verts=0;for(const m of eng.meshes)if(m.geo&&m.geo.pos)verts+=m.geo.pos.length/3;
-  ok(eng.meshes.length<140&&verts<300000,theme+': a light scene ('+eng.meshes.length+' meshes, '+verts+' vertices)');
+  ok(eng.meshes.length<200&&verts<360000,theme+': a light scene ('+eng.meshes.length+' meshes, '+verts+' vertices)');
   ok(eng.meshes.some(m=>m.mat.type==='decal'&&m.mat.tex),theme+': the name on the boiler is printed and lit like its cladding');
   ok(eng.meshes.some(m=>m.mat.type==='water')&&eng.meshes.some(m=>m.mat.type==='sprite')&&eng.meshes.some(m=>m.mat.type==='flow'),theme+': a sea, the wake, the route line');
   ok(eng.meshes.some(m=>m.geo&&m.geo.mode==='lines'&&m.mat.noScan),theme+': the corridor of light is drawn in lines and is not hidden by the scan');
@@ -58,6 +58,18 @@ for(const theme of ['light','dark']){
   W.update(28.6,0,1.6);ok(eng.scan&&eng.scan.on&&eng.scan.r>0,theme+': a scan sweeps the scene');
   W.update(30,0,1.6);ok(eng.scan&&eng.scan.r<0,theme+': then all of it is its blueprint');
   ok(typeof eng.theme.fog==='string',theme+': in the twin the fog is the background itself (drawn without the tone curve)');
+  // 1C95 · the site: the same lorry and boiler arrive there, the blueprint turns real, the crane sets it on its plinth
+  const step=(a,b,f)=>{let w=0,q=null;for(let T=a;T<=b;T+=.02){W.update(T,0,1.6);const v=f();if(q)w=Math.max(w,Math.hypot(v[0]-q[0],v[1]-q[1],v[2]-q[2]));q=v}return w};
+  W.update(35.5,0,1.6);ok(eng.scan&&eng.scan.r<0,theme+': the site is first seen as a blueprint');
+  W.update(37.4,0,1.6);ok(eng.scan&&eng.scan.r>0,theme+': it turns real from the lorry outwards');
+  W.update(40,0,1.6);ok(eng.scan===null&&Array.isArray(eng.theme.fog),theme+': and is solid while the boiler is lifted');
+  W.update(39.5,0,1.6);const l0=boil(),d0=W.anchors.trailer();W.update(41.2,0,1.6);const l1=boil();W.update(45,0,1.6);const l2=boil(),pl=W.anchors.plinth();
+  ok(Math.abs(l0[2]-d0[2])<2&&l1[1]>l0[1]+3,theme+': the crane lifts the boiler off the trailer');
+  ok(Math.abs(l2[0]-(pl[0]-3.6))<.1&&Math.abs(l2[2]-(pl[2]-2))<.1&&l2[1]<l0[1],theme+': and sets it down in the middle of its plinth');
+  ok(step(35.2,48.9,boil)<1.4,theme+': the boiler never jumps on the site ('+step(35.2,48.9,boil).toFixed(2)+')');
+  W.update(41,0,1.6);const g0=W.anchors.cab();W.update(45.5,0,1.6);ok(W.anchors.cab()[0]>g0[0]+15,theme+': the lorry leaves once it is empty');
+  W.update(48.5,0,1.6);ok(eng.scan&&eng.scan.r<0&&eng.cam.eye[1]>40,theme+': at the end the site is a blueprint again and the camera is up in the corridor');
+  const at=T=>{W.update(T,1,1.6);return eng.cam.eye.slice()};const z1=at(END-.02),z2=at(END);ok(Math.abs(z1[0]-z2[0])<.5&&Math.abs(z1[1]-z2[1])<.5,theme+': the film runs into the closing glide without a jump');
   // after the film it keeps gliding down the corridor
   W.update(END+5,1,1.6);const e1=eng.cam.eye.slice();W.update(END+5,1.5,1.6);ok(e1[2]!==eng.cam.eye[2]&&Number.isFinite(eng.cam.eye[2]),theme+': after the film the corridor keeps moving');
   W.dispose();ok(eng.scene.children.length===0&&eng.scan===null,theme+': it cleans up after itself')}
@@ -65,11 +77,11 @@ for(const theme of ['light','dark']){
 // ── the shell: its chapters are the film's, the words show only inside their chapter
 {const js=read('bm_intro.js'),css=read('bm_intro.css');
  const ids=[...js.matchAll(/\{id:'(\w+)',label:'[^']+',(?:kick|final)/g)].map(m=>m[1]);
- ok(ids.slice(0,5).join()===CH.map(c=>c.id).join()&&ids[5]==='glance','the shell has the film\'s chapters and the closing card');
+ ok(ids.slice(0,7).join()===CH.map(c=>c.id).join()&&ids[7]==='glance','the shell has the film\'s chapters and the closing card');
  const shows=[...js.matchAll(/\{id:'(\w+)',[^}]*?show:\[([\d.]+),([\d.]+)\]/g)].map(m=>({id:m[1],a:+m[2],b:+m[3]}));
- ok(shows.length===5&&shows.every(s=>{const c=CH.find(x=>x.id===s.id);return s.a>=c.t0&&s.b<=c.t1&&s.b-s.a>=3.5}),'the words of each chapter show inside it, for at least 3.5 s');
+ ok(shows.length===7&&shows.every(s=>{const c=CH.find(x=>x.id===s.id);return s.a>=c.t0&&s.b<=c.t1&&s.b-s.a>=3.5}),'the words of each chapter show inside it, for at least 3.5 s');
  const keys=[...js.matchAll(/\{id:'(\w+)',[^}]*?key:([\d.]+),show:\[([\d.]+),([\d.]+)\]/g)];
- ok(keys.length===5&&keys.every(m=>+m[2]>=+m[3]&&+m[2]<=+m[4]),'the still moment of each chapter (reduced motion) has its words on screen');
+ ok(keys.length===7&&keys.every(m=>+m[2]>=+m[3]&&+m[2]<=+m[4]),'the still moment of each chapter (reduced motion) has its words on screen');
  ok(/s\.Tt=clamp\(s\.Tt\+dt,0,E\)/.test(js)&&/scrub\(clamp\(dy,-240,240\)\*\.011\)/.test(js)&&/scrub\(dy\*\.032\)/.test(js),'the wheel and a swipe move through the film, forwards and backwards');
  ok(/const held=now-s\.inputAt<1700/.test(js)&&/if\(!held&&s\.Tt<E\)s\.Tt=Math\.min\(E,s\.Tt\+dt\)/.test(js),'it plays by itself, and waits while the person moves through it');
  ok(/function autoTones\(s\)/.test(js)&&/top=qy>64\?'paper':'ink'/.test(js),'near the port the brand line and the rail follow the quay line (light words over water, dark over concrete)');

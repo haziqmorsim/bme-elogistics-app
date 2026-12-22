@@ -34,7 +34,7 @@ check('(1C90) the film is light to draw: parts merged into a few meshes, every w
 check('(1C90) the wheels turn with the distance driven', '-s/w.userData.r' in dio)
 check('the film waits at most about a second for the workspace (was 3.5 s)', 'setTimeout(go_,1100)' in intro and 'setTimeout(go_,3500)' not in intro)
 durs = {m.group(1): float(m.group(3)) - float(m.group(2)) for m in re.finditer(r"\{id:'(\w+)',t0:([\d.]+),t1:([\d.]+)\}", dio)}
-check('(1C90) every chapter is long enough to watch and read (5 s or more)', len(durs) == 5 and min(durs.values()) >= 5, durs)
+check('(1C90) every chapter is long enough to watch and read (5 s or more)', len(durs) == 7 and min(durs.values()) >= 5, durs)
 check('(1C90) the truck moves on a smooth speed curve and stops on the deck', 'function speedShape(T)' in dio and 'const scale=LT/acc' in dio)
 check('3D engine: the first quality check comes after 16 frames, a very slow start drops two steps',
       "if(g.n<(early?16:40))return;" in eng and "q-(avg>55&&q>1?2:1)" in eng and "since>(early?500:1500)" in eng)

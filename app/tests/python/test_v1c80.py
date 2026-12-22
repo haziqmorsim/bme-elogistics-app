@@ -193,7 +193,7 @@ check('Journey 3D: the islands stand in two rows (bigger, closer), the front row
 check('… the name card is really filled in (a comment on the same line once swallowed it and the whole scene stopped)',
       re.search(r'^\s*lab\.innerHTML=`<div class="bmf-card"', jf, re.M) is not None and not re.search(r'//[^\n]*lab\.innerHTML=', jf))
 check('… on a tall screen the two rows are a left and a right column and every name sits over its own island',
-      "if(st.port!==port){st.port=port;for(const s of st.stations)if(s.label&&s.front)s.label.el.classList.toggle('below',!port)}" in jf
+      "if(turned){st.port=port;for(const s of st.stations)if(s.label&&s.front)s.label.el.classList.toggle('below',!port)}" in jf
       and "()=>(front&&!st.port)?[pts[i][0],.2,pts[i][2]+7.6]:[pts[i][0],10.2,pts[i][2]]" in jf)
 check('… the camera buttons are a column at the right edge and the wash behind the headline stays in its corner (neither covers an island)',
       '@media (min-width:761px){.bmf-pad{left:auto;right:22px;bottom:auto;top:112px;flex-direction:column' in jfc

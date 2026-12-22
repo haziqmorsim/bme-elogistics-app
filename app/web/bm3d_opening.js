@@ -5,8 +5,11 @@
    2 Road   the truck rolls out, the ground rises into a dark band and the words of the stage pass behind it;
    3 Route  the camera turns to look straight down while the road bends towards the port;
    4 Sea    the truck drives up the stern ramp onto an open-deck ship, which sails off with its wake;
-   5 Twin   the scene becomes its digital twin (cobalt blueprint lines) and the camera flies into a corridor of
-            light that opens on the workspace.
+   5 Twin   the scene becomes its digital twin (cobalt blueprint lines) and the camera flies into a corridor of light;
+   6 Site   1C95: the corridor opens on the site, still in blueprint; it turns real from the low-loader outwards, and a
+            mobile crane lifts the same boiler off it onto its plinth beside the boiler house;
+   7 Handover  the hook lets go, the lorry leaves, the stack gives its first steam; then the site is a blueprint again
+            and the corridor carries on to the workspace.
    Everything is a pure function of the film time T (seconds), so the film can be scrubbed back and forth. All the
    models are drawn here (no outside assets). Presentation only. */
 (()=>{'use strict';
@@ -21,8 +24,9 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const L3=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
 
 /* ── the film: chapters (seconds) ─────────────────────────────────────────────────────────────────────────── */
-const CH=[{id:'load',t0:0,t1:8},{id:'road',t0:8,t1:13.4},{id:'route',t0:13.4,t1:20.6},{id:'sea',t0:20.6,t1:27.4},{id:'twin',t0:27.4,t1:34}];
-const END=34;
+const CH=[{id:'load',t0:0,t1:8},{id:'road',t0:8,t1:13.4},{id:'route',t0:13.4,t1:20.6},{id:'sea',t0:20.6,t1:27.4},{id:'twin',t0:27.4,t1:34.4},{id:'site',t0:34.4,t1:42.4},{id:'handover',t0:42.4,t1:49}];
+const END=49;
+const T_COR=34;                    // the first corridor: from here on it stays where it is
 
 /* ── colours ──────────────────────────────────────────────────────────────────────────────────────────────── */
 const PAL={
@@ -166,6 +170,11 @@ const LANE=-2.5,GY=12,DRUM=GY-1.0,GX0=-46,GX1=6;   // the girder: underside, end
 function yard(eng,P,root){const K=kit(),{paint,lamp}=K;const zW=-19;
   for(let x=-52;x<=30;x+=10.5){paint.box(.55,13,.45,{x,y:0,z:zW,c:P.col});lamp.box(.7,.18,.2,{x,y:10.6,z:zW+.34,c:'#eef3ff',e:P.lampE})}
   emit(eng,K,root)}
+/* the hook block with its spreader beam and slings, as it hangs over the boiler (its lugs are 7 m below the block) */
+function hookBlock(eng,P,hang){const block=eng.group();hang.add(block);const KB=kit();
+  KB.paint.box(.62,.95,.5,{y:-.95,c:P.hook});cylZ(KB.metal,.26,.56,[0,-.35,0],{c:P.rope});KB.paint.box(.16,.42,.16,{y:-1.32,c:P.skid});
+  KB.paint.box(5.6,.32,.24,{y:-2.51,c:P.band2});for(const s of [-1,1]){bar(KB.metal,[0,-1.3,0],[s*2.6,-2.2,0],.05,P.rope);for(const z of [-.55,.55])bar(KB.metal,[s*2.6,-2.51,z*.4],[s*2.55,-3.71,z],.04,P.rope)}
+  emit(eng,KB,block);return block}
 function crane(eng,P,root){const K=kit(),{paint,metal,glass,lamp}=K;const L=GX1-GX0,cx=(GX0+GX1)/2;
   paint.box(L,1.6,1.4,{x:cx,y:GY,z:LANE,c:P.crane});paint.box(L,.1,1.7,{x:cx,y:GY+1.6,z:LANE,c:P.crane2});paint.box(L,.1,1.7,{x:cx,y:GY-.1,z:LANE,c:P.crane2});paint.box(L,.3,.03,{x:cx,y:GY+.62,z:LANE+.71,c:P.band2});
   for(let x=GX0+1;x<GX1;x+=2.6)for(const s of [-1,1])paint.box(.07,1.4,.03,{x,y:GY+.1,z:LANE+s*.71,c:P.crane2});
@@ -182,10 +191,7 @@ function crane(eng,P,root){const K=kit(),{paint,metal,glass,lamp}=K;const L=GX1-
   emit(eng,KH,hoist);
   const hang=eng.group();root.add(hang);const ropeG=G.cyl(.028,.028,1,6,{center:false});const ropes=[];
   for(const [dx,dz] of [[-.22,-.28],[.22,-.28],[-.22,.28],[.22,.28]]){const r=eng.mesh(ropeG,Object.assign({type:'std',color:P.rope},MAT.metal));r.position=[dx,0,dz];r.userData.dx=dx;r.userData.dz=dz;hang.add(r);ropes.push(r)}
-  const block=eng.group();hang.add(block);const KB=kit();
-  KB.paint.box(.62,.95,.5,{y:-.95,c:P.hook});cylZ(KB.metal,.26,.56,[0,-.35,0],{c:P.rope});KB.paint.box(.16,.42,.16,{y:-1.32,c:P.skid});
-  KB.paint.box(5.6,.32,.24,{y:-2.51,c:P.band2});for(const s of [-1,1]){bar(KB.metal,[0,-1.3,0],[s*2.6,-2.2,0],.05,P.rope);for(const z of [-.55,.55])bar(KB.metal,[s*2.6,-2.51,z*.4],[s*2.55,-3.71,z],.04,P.rope)}
-  emit(eng,KB,block);
+  const block=hookBlock(eng,P,hang);
   return{hoist,hang,ropes,block}}
 
 /* ── the ship: an open-deck vessel with the bridge forward and a stern ramp (origin: stern, waterline) ─────── */
@@ -304,6 +310,86 @@ function wordPlane(eng,P,text,h,pos){const W=4096,Hc=512,cv=canvasOf(W,Hc);const
     if(P===PAL.dark){x.strokeStyle=P.type;x.lineWidth=5;x.strokeText(text,x0,420)}else{x.fillStyle=P.type;x.fillText(text,x0,420)}m.mat.texDirty=true};
   const m=eng.mesh(G.plane(h*W/Hc,h,1,1),{type:'tex',tex:cv,mip:true,blend:'premul',color:'#ffffff',depthWrite:false,opacity:0});m.rotation=[PI/2,0,0];m.position=[pos[0],pos[1]+h/2-h*.04,pos[2]];
   m.userData.draw=draw;draw();return m}
+/* ══ 1C95 · the site: where the boiler goes (its own coordinates: the middle of the lifting area is 0,0; north is −z) ══ */
+const OX=SX,OZ=-740;                                  // where it lies in the world: across the water, north of the port
+const KX=-7,KZ=-5.5,LR=17.5,TIP=25;                   // the mobile crane: its slewing centre, working radius, height of the boom's head
+const PLX=KX+LR,PLZ=KZ,PLH=.62;                       // the boiler's plinth, a quarter turn from where the lorry stops
+const LAY=KZ+LR;                                      // the line the lorry stops on
+const STACK=[31,-24,36];                              // the chimney: x, z, height
+const BOOM0=[-1.4,3.1],BOOM_L=Math.hypot(LR-BOOM0[0],TIP-BOOM0[1]),BOOM_A=Math.atan2(TIP-BOOM0[1],LR-BOOM0[0]);
+function siteWorld(eng,P,root){const g=eng.group();g.position=[OX,0,OZ];root.add(g);const H=.15;
+  // the ground: a slab in the water with a quay, the lifting area, the lorry's way in and out
+  const Gd=new BL();const slab=[[-420,150],[420,150],[420,-420],[-420,-420]];
+  Gd.add(G.extrude(slab,.004,{axis:'y',sides:false,bottom:false}),null,P.floor);g.add(eng.mesh(Gd.build(),{type:'std',rough:.7,spec:.18}));
+  const Q=kit();Q.paint.box(840,6,.6,{y:-6,z:149.7,c:P.quay});for(let x=-410;x<=410;x+=10)Q.rubber.box(.8,1.5,.35,{x,y:-2.2,z:150.1,c:P.tyre});
+  const Pd=new BL();Pd.add(G.extrude(rounded([[-22,LAY-5.6,2],[27,LAY-5.6,2],[27,-13,2],[-22,-13,2]],6),.03,{axis:'y'}),null,P.apron);
+  Pd.add(G.ribbon([[-240,.012,LAY],[240,.012,LAY]],9.4),null,P.asphalt);g.add(eng.mesh(Pd.build(),{type:'std',rough:.84,spec:.14}));
+  const M=new BL();for(const s of [-1,1])M.add(G.ribbon([[-240,.024,LAY+s*4.3],[240,.024,LAY+s*4.3]],.14),null,P.mark);
+  for(let x=-236;x<236;x+=8)if(x<-24||x>18)M.add(G.ribbon([[x,.024,LAY],[x+3,.024,LAY]],.14),null,P.mark);
+  M.add(G.ribbon([[-17,.024,LAY-3.4],[9,.024,LAY-3.4]],.2),null,P.edge);M.add(G.ribbon([[-17,.024,LAY+3.4],[9,.024,LAY+3.4]],.2),null,P.edge);
+  const ringPts=arcPts(KX,KZ,LR,0,360,96).map(([x,z])=>[x,.045,z]);const Lr=B.pathLengths(ringPts);   // the crane's working radius, dashed on the ground
+  for(let s=0;s<Lr[Lr.length-1]-1.4;s+=2.6){const a=B.pointAt(ringPts,Lr,s).p,c=B.pointAt(ringPts,Lr,s+1.4).p;if(Math.abs(a[2]-LAY)>5)M.add(G.ribbon([a,c],.14),null,P.edge)}
+  g.add(eng.mesh(M.build(),{type:'std',rough:.7,spec:.2}));
+  // the plinth, its anchor plates and the pipe stubs that wait for the boiler
+  Q.paint.box(9.6,PLH-.08,4.2,{x:PLX,y:0,z:PLZ,c:P.quay});Q.paint.box(9.2,.08,3.8,{x:PLX,y:PLH-.08,z:PLZ,c:P.sup2});
+  for(const x of [-3.4,-1.2,1.2,3.4])for(const z of [-1.55,1.55])Q.metal.box(.5,.05,.34,{x:PLX+x,y:PLH,z:PLZ+z,c:P.trolley});
+  // the boiler house behind: clad walls on a steel frame, a high louvre band, a roller door, a roof with vents
+  const hx=22.5,hz=-26,hw=34,hd=20,hh=15;
+  Q.paint.box(hw,hh,hd,{x:hx,y:0,z:hz,c:P.sup});Q.paint.box(hw+.5,.6,hd+.5,{x:hx,y:hh,z:hz,c:P.sup2});Q.paint.box(hw+.06,1.5,hd+.06,{x:hx,y:hh-2.3,z:hz,c:P.band2});
+  Q.paint.box(hw+.08,.9,hd+.08,{x:hx,y:0,z:hz,c:P.quay});
+  for(let x=hx-hw/2+2;x<hx+hw/2;x+=2)Q.paint.box(.07,hh-3.4,.05,{x,y:.95,z:hz+hd/2+.02,c:P.sup2});
+  for(let z=hz-hd/2+2;z<hz+hd/2;z+=2)Q.paint.box(.05,hh-3.4,.07,{x:hx-hw/2-.02,y:.95,z,c:P.sup2});
+  for(const x of [hx-hw/2,hx-hw/6,hx+hw/6,hx+hw/2])Q.paint.box(.5,hh,.5,{x,y:0,z:hz+hd/2+.1,c:P.crane2});
+  for(let i=0;i<4;i++)Q.metal.box(hw-3,.09,.14,{x:hx,y:hh-5.4+i*.42,z:hz+hd/2+.08,c:P.trolley});
+  Q.paint.box(7.2,7.6,.12,{x:PLX+.4,y:.1,z:hz+hd/2+.1,c:P.trolley});for(let i=0;i<11;i++)Q.paint.box(6.6,.04,.05,{x:PLX+.4,y:.7+i*.62,z:hz+hd/2+.18,c:P.rope});
+  for(let x=hx+8;x<hx+18;x+=3.2)Q.glass.box(2.1,1.5,.05,{x,y:3.4,z:hz+hd/2+.06,c:P.glass,e:P.winE});
+  for(const x of [hx-12,hx-2,hx+8]){cylY(Q.paint,.95,1.3,[x,hh+.6,hz-2],{seg:22,c:P.sup2});cylY(Q.paint,1.25,.18,[x,hh+1.9,hz-2],{seg:22,c:P.trolley})}
+  // the chimney with its bands, ladder and platform; the duct that feeds it
+  const [cx,cz,ch]=STACK;cylY(Q.paint,1.5,ch,[cx,0,cz],{seg:36,rt:1.05,c:P.clad});cylY(Q.paint,2.3,1.2,[cx,0,cz],{seg:36,c:P.quay});
+  for(const [y,h,r] of [[ch-3.4,1.5,1.16],[ch-6.6,1.5,1.19]])cylY(Q.paint,r,h,[cx,y,cz],{seg:36,c:P.band2});
+  cylY(Q.metal,1.2,.25,[cx,ch-.1,cz],{seg:36,c:P.trolley});cylY(Q.metal,1.95,.12,[cx,ch-9.5,cz],{seg:28,c:P.trolley});
+  for(let i=0;i<14;i++){const a=i/14*TAU;Q.metal.box(.05,1.1,.05,{x:cx+Math.cos(a)*1.88,y:ch-9.4,z:cz+Math.sin(a)*1.88,c:P.rope})}cylY(Q.metal,1.92,.05,[cx,ch-8.35,cz],{seg:28,c:P.rope});
+  for(const dx of [-.22,.22])Q.metal.box(.05,ch-11,.05,{x:cx+dx,y:1.2,z:cz+1.62,c:P.rope});
+  Q.lamp.box(.3,.3,.3,{x:cx,y:ch+.2,z:cz+1.05,c:'#ff5a4d',e:P.navE*.7});
+  // the pipe bridge along the front, two feed tanks on the left, and the mill behind
+  for(const x of [18,26,34]){for(const z of [-13.6,-11.2])Q.paint.box(.24,5.2,.24,{x,y:0,z,c:P.crane2});Q.paint.box(.3,.22,2.9,{x,y:5.1,z:-12.4,c:P.crane2})}
+  for(const [z,r,c] of [[-13.2,.24,P.rim],[-12.5,.32,P.clad],[-11.7,.2,P.band2]])cylX(Q.metal,r,20,[27,5.34+r,z],{c});
+  cylY(Q.metal,.32,1.8,[17.2,3.9,-12.5],{c:P.clad});cylZ(Q.metal,.32,5.2,[17.2,3.95,-9.9],{c:P.clad});
+  for(const x of [-34,-44.5]){cylY(Q.paint,4.4,12,[x,.6,-27],{seg:48,c:P.clad});cylY(Q.paint,4.7,.6,[x,0,-27],{seg:40,c:P.quay});Q.paint.part(G.sphere(4.4,40,20),{x,y:12.6,z:-27,sy:.32,c:P.sup2});
+    for(const y of [3.4,6.4,9.4])cylY(Q.metal,4.42,.06,[x,y,-27],{seg:48,c:P.seam});cylY(Q.paint,4.43,.9,[x,10.9,-27],{seg:48,c:P.band2});for(const dx of [-.22,.22])Q.metal.box(.05,12,.05,{x:x+dx,y:.6,z:-22.5,c:P.rope})}
+  cylX(Q.metal,.18,24,[-22,2.2,-21.4],{c:P.rim});for(const x of [-31,-23,-15])Q.paint.box(.16,2.1,.16,{x,y:0,z:-21.4,c:P.crane2});
+  Q.paint.box(62,19,30,{x:-22,y:0,z:-72,c:P.wall});Q.paint.box(62.4,.7,30.4,{x:-22,y:19,z:-72,c:P.col2});for(let x=-50;x<=8;x+=7)Q.paint.part(G.extrude([[0,0],[7,0],[0,3.4]],30,{axis:'z'}),{x:x-2.9,y:19.6,z:-87,c:P.col});
+  // site things: containers used as the site office, cones, lights, the gate on the left
+  const C=new BL();[[-58,8],[-58,11],[-51.4,8]].forEach(([x,z],i)=>C.box(6.06,2.59,2.44,{x,y:H,z:z-24,c:P.cont[(i*3+1)%P.cont.length]}));C.box(6.06,2.59,2.44,{x:-58,y:H+2.6,z:-14.5,c:P.cont[0]});g.add(eng.mesh(C.build(),Object.assign({type:'std'},MAT.cont)));
+  for(const x of [-62,-28,40,74]){cylY(Q.metal,.09,8,[x,0,LAY-7.5],{seg:8,c:P.rim});Q.paint.box(.12,.12,2.2,{x,y:7.85,z:LAY-6.5,c:P.rim});Q.lamp.box(.5,.12,.3,{x,y:7.75,z:LAY-5.5,c:'#f4f6ff',e:P.lampE})}
+  for(const z of [LAY-7.4,LAY+7.4]){Q.paint.box(2.2,2.6,2.2,{x:-78,y:0,z,c:P.sup});Q.paint.box(2.6,.2,2.6,{x:-78,y:2.6,z,c:P.band2})}
+  emit(eng,Q,g);
+  // the mobile crane: the carrier stands on its outriggers, the upper part slews
+  const K=kit(),{paint,metal,rubber,glass,lamp}=K;
+  paint.box(13.6,.7,2.6,{x:KX-.6,y:1.0,z:KZ,c:P.chassis});paint.box(12.6,.34,2.8,{x:KX-.9,y:1.7,z:KZ,c:P.sup});paint.box(12.6,.1,2.84,{x:KX-.9,y:1.62,z:KZ,c:P.band2});
+  paint.part(G.extrude([[0,.62],[1.9,.62],[2.05,1.5],[1.75,2.75],[0,2.75]],2.6,{axis:'z'}),{x:KX+5.4,z:KZ-1.3,c:P.cab});glass.box(.05,.85,2.2,{x:KX+7.3,y:1.75,z:KZ,rz:.24,c:P.glass,e:P.winE*.3});glass.box(1.1,.75,.03,{x:KX+6.4,y:1.8,z:KZ+1.31,c:P.glass});
+  for(const z of [-.85,.85])lamp.box(.05,.14,.34,{x:KX+7.47,y:.95,z:KZ+z,c:'#f4f6ff',e:P.headE*.6});
+  for(const x of [-5.6,-4.1,1.9,3.4])for(const z of [-1.12,1.12]){cylZ(rubber,.62,.42,[KX+x,.62,KZ+z],{seg:28,c:P.tyre});cylZ(metal,.36,.46,[KX+x,.62,KZ+z],{seg:20,c:P.rim});cylZ(paint,.14,.5,[KX+x,.62,KZ+z],{seg:12,c:P.hub})}
+  for(const x of [-2.4,4.7])for(const s of [-1,1]){paint.box(.42,.34,3.1,{x:KX+x,y:1.02,z:KZ+s*2.5,c:P.band2});cylY(metal,.12,1.0,[KX+x,.12,KZ+s*4],{seg:14,c:P.rim});paint.box(1.1,.12,1.1,{x:KX+x,y:.03,z:KZ+s*4,c:P.trolley})}
+  cylY(paint,1.15,.4,[KX,2.02,KZ],{seg:32,c:P.trolley});emit(eng,K,g);
+  const up=eng.group();up.position=[KX,2.4,KZ];g.add(up);const U=kit();
+  U.paint.box(5.4,.5,2.4,{x:-1.2,y:0,c:P.chassis});U.paint.box(1.5,1.7,2.7,{x:-3.7,y:.2,c:P.trolley});U.paint.box(1.52,.35,2.72,{x:-3.7,y:1.1,c:P.band2});
+  U.paint.box(1.8,1.75,.95,{x:.7,y:.4,z:1.25,c:P.sup});U.glass.box(1.3,.95,.03,{x:.8,y:1.0,z:1.74,c:P.glass,e:P.winE*.5});U.glass.box(.03,1.1,.8,{x:1.62,y:.9,z:1.25,c:P.glass,e:P.winE*.5});
+  U.paint.box(1.5,1.1,1.0,{x:-1.5,y:.5,z:-.7,c:P.sup2});emit(eng,U,up);
+  const bm=eng.group();bm.position=[BOOM0[0],BOOM0[1]-2.4,0];bm.rotation=[0,0,BOOM_A];up.add(bm);const V=kit();
+  V.paint.box(BOOM_L*.44,1.0,.92,{x:BOOM_L*.21,y:-.5,c:P.band2});V.paint.box(BOOM_L*.36,.8,.74,{x:BOOM_L*.56,y:-.4,c:P.sup});V.paint.box(BOOM_L*.3,.62,.56,{x:BOOM_L*.83,y:-.31,c:P.band2});
+  for(const [x,h,w] of [[.43,1.14,1.06],[.735,.94,.88]])V.paint.box(.35,h,w,{x:BOOM_L*x,y:-h/2,c:P.trolley});V.paint.box(1.1,.95,.8,{x:BOOM_L-.35,y:-.6,c:P.trolley});cylZ(V.metal,.42,.5,[BOOM_L,0,0],{seg:22,c:P.rim});
+  V.lamp.box(.25,.25,.25,{x:BOOM_L-.3,y:.4,c:'#ff5a4d',e:P.navE*.6});emit(eng,V,bm);
+  const ram=kit();bar(ram.metal,[1.0,.35,0],[BOOM0[0]+Math.cos(BOOM_A)*9.4,BOOM0[1]-2.4+Math.sin(BOOM_A)*9.4-.5,0],.34,P.rim);bar(ram.paint,[1.0,.35,0],[BOOM0[0]+Math.cos(BOOM_A)*5.4,BOOM0[1]-2.4+Math.sin(BOOM_A)*5.4-.55,0],.52,P.trolley);emit(eng,ram,up);
+  // rope and hook, straight below the boom's head
+  const hang=eng.group();g.add(hang);const ropeG=G.cyl(.028,.028,1,6,{center:false}),ropes=[];
+  for(const [dx,dz] of [[-.2,-.16],[.2,-.16],[-.2,.16],[.2,.16]]){const r=eng.mesh(ropeG,Object.assign({type:'std',color:P.rope},MAT.metal));r.position=[dx,0,dz];r.userData.dx=dx;r.userData.dz=dz;hang.add(r);ropes.push(r)}
+  const block=hookBlock(eng,P,hang);
+  // the first steam
+  const S=[];const rnd=(()=>{let k=11;return()=>(k=(k*16807)%2147483647)/2147483647})();
+  for(let i=0;i<190;i++){const a=rnd()*TAU,r=rnd()*.7;S.push({pos:[cx+Math.cos(a)*r,ch+.3,cz+Math.sin(a)*r],vel:[2.0+rnd()*1.3,2.5+rnd()*1.0,-.5+(rnd()-.5)*.7],size:1.0+rnd()*.7,grow:4.4+rnd()*3.4,seed:rnd(),life:5+rnd()*3,color:P===PAL.dark?P.foam:'#b9c5d6',alpha:.3+rnd()*.2})}
+  const steam=eng.mesh(G.sprites(S),{type:'sprite',blend:'alpha',soft:1.25,core:.1,opacity:0,depthWrite:false});g.add(steam);
+  return{g,up,hang,ropes,block,steam}}
 /* the corridor of light at the end */
 /* the frames are spaced unevenly inside a block that repeats every TUN_B metres: fast through it, nothing strobes (an even
    spacing seen at speed seems to stand still or slide back); the glide after the film wraps on that block */
@@ -333,22 +419,23 @@ const mv=(o,p,r,sc)=>{if(p)o.position=p;if(r)o.rotation=r;if(sc)o.scale=sc;o.dir
 function opening(eng,opt){opt=opt||{};const dark=opt.theme==='dark'||opt.theme==='dusk';const P=dark?PAL.dark:PAL.light;
   let shadowC=[0,0,0];
   eng.theme=Object.assign({},eng.theme,P.theme,{shadow:Object.assign({},P.theme.shadow,{center:()=>shadowC})});
-  const FOG=preGrade(P.bg,P.theme.grade);eng.theme.fog=FOG;eng.theme.fogSun=FOG;   // the twin is drawn without the tone curve: there the fog is the background itself
+  const FOG=preGrade(P.bg,P.theme.grade),BG3=B.color(P.bg);const mixFog=k=>k>=1?FOG:L3(BG3,FOG,k);eng.theme.fog=FOG;eng.theme.fogSun=FOG;   // the twin is drawn without the tone curve: there the fog is the background itself
   eng.cam.near=.5;eng.cam.far=4000;
   const root=eng.group();eng.add(root);
-  yard(eng,P,root);const CR=crane(eng,P,root);
-  const RW=roadWorld(eng,P,root);
+  const home=eng.group();root.add(home);              // the factory, the road, the port and the ship
+  yard(eng,P,home);const CR=crane(eng,P,home);
+  const RW=roadWorld(eng,P,home);const ST2=siteWorld(eng,P,root);
   const truck=tractor(eng,P),trl=trailer(eng,P),boil=boiler(eng,P);root.add(truck);root.add(trl);root.add(boil);
-  const sh=ship(eng,P);root.add(sh);const wk=wake(eng,P);sh.add(wk);
+  const sh=ship(eng,P);home.add(sh);const wk=wake(eng,P);sh.add(wk);
   const sea=eng.mesh(G.plane(2600,2400,170,160),Object.assign({type:'water',opacity:1},P.sea));sea.position=[SX,-2.5,ZQ-1200];root.add(sea);
   const tun=tunnel(eng,P,dark);root.add(tun);
   // mooring lines while berthed
   const moor=new BL();for(const [lx,lz,qx] of [[1.5,-8,-14],[1.5,8,14],[20,-10.4,-26],[20,10.4,26]]){const a=[SX+lz,DECK-2.5+.9,SZ-lx],c=[SX+qx,.7,ZQ+.7];bar(moor,a,c,.07,P.rope)}
-  const moorM=eng.mesh(moor.build(),Object.assign({type:'std'},MAT.rubber));root.add(moorM);
+  const moorM=eng.mesh(moor.build(),Object.assign({type:'std'},MAT.rubber));home.add(moorM);
   // the route line: from the deck back to the factory, cut so only the part ahead of the truck shows
   const path=truckPath(),PL=B.pathLengths(path),LT=PL[PL.length-1];
   const rev=path.slice().reverse().map(p=>[p[0],p[1]+.05,p[2]]);
-  const route=eng.mesh(G.ribbon(rev,1.1),{type:'flow',color:P.route,color2:P.route2,speed:-7,dash:4.5,duty:.42,base:.22,edge:1,blend:dark?'add':'premul',opacity:0,depthWrite:false,cut:0});root.add(route);
+  const route=eng.mesh(G.ribbon(rev,1.1),{type:'flow',color:P.route,color2:P.route2,speed:-7,dash:4.5,duty:.42,base:.22,edge:1,blend:dark?'add':'premul',opacity:0,depthWrite:false,cut:0});home.add(route);
   // speed → distance table (the truck stops on the deck exactly at T_STOP)
   const DT=1/60,ST=[];let acc=0;for(let t=0;t<=END+1;t+=DT)acc+=speedShape(t)*DT;const scale=LT/acc;acc=0;for(let t=0;t<=END+1+DT;t+=DT){ST.push(acc*scale);acc+=speedShape(t)*DT}
   const sAt=T=>{const f=Math.max(0,T)/DT,i=Math.min(ST.length-2,Math.floor(f));return Math.min(LT,ST[i]+(ST[i+1]-ST[i])*(f-i))};
@@ -366,14 +453,29 @@ function opening(eng,opt){opt=opt||{};const dark=opt.theme==='dark'||opt.theme==
   const sway=T=>{const travel=-.022*Math.sin(PI*seg(T,0,2.8));const t=T-2.8;const after=t>0?.032*Math.exp(-t*1.1)*Math.sin(t*TAU/2.1):0;return(travel+after)*(1-sm(seg(T,4.1,4.95)))};
   // the rig (prime mover + low-loader) for film time T: on the road, or riding on the ship once it sails
   const rig={};
-  function placeRig(T){const s=sAt(T);let tp,td,kp,bk;
+  // 1C95 · on the site: the lorry rolls in from the left, stops beside the crane, and leaves once it is unloaded
+  const T_SITE=34.6,T_ARR=38.9,T_HOOK=39.8,T_UP=41.0,T_TURN=42.7,T_DOWN=44.2,T_FREE=45.3,T_GO2=41.1;
+  const siteX=T=>{const u=1-seg(T,T_SITE,T_ARR);const out=Math.max(0,T-T_GO2);return -.08-78*u*u*(1.6-.6*u)+1.5*out*out};
+  const slew=T=>-PI/2*(1-sm(seg(T,T_UP-.35,T_TURN)));
+  const liftY=T=>{const lo=.95,hi=5.4;return T<T_TURN-.4?lerp(lo,hi,io(seg(T,T_HOOK,T_UP))):lerp(hi,PLH,io(seg(T,T_TURN-.4,T_DOWN)))};
+  const hookAt=T=>{const a=slew(T);return[OX+KX+LR*Math.cos(a),OZ+KZ-LR*Math.sin(a)]};
+  function placeSiteRig(T){const x=siteX(T),tp=[OX+x,0,OZ+LAY],w=x+400;mv(truck,tp,[0,0,0]);mv(trl,[tp[0]+.15,0,tp[2]],[0,0,0]);
+    for(const q of truck.userData.wheels)mv(q,null,[0,0,-w/q.userData.r]);for(const q of trl.userData.wheels)mv(q,null,[0,0,-w/q.userData.r]);
+    rig.s=LT;rig.tp=tp;rig.td=[1,0,0];return rig}
+  function placeLift(T){const a=slew(T),[hx,hz]=hookAt(T);mv(ST2.up,null,[0,a,0]);mv(ST2.hang,[hx-OX,TIP,hz-OZ]);
+    // the block waits above, comes down to the lugs, lifts, and goes up again once the boiler stands
+    const y=T<T_HOOK?liftY(T_HOOK)+3.2*(1-io(seg(T,T_ARR-.5,T_HOOK-.1))):T<T_DOWN+.15?liftY(T):PLH+8.5*io(seg(T,T_DOWN+.15,T_FREE+.7));
+    const L=TIP-(y+7);for(const r of ST2.ropes)mv(r,[r.userData.dx,-L,r.userData.dz],null,[1,L,1]);mv(ST2.block,[0,-L,0]);
+    const st=sm(seg(T,T_DOWN+.4,T_DOWN+2));ST2.steam.mat.opacity=st*(1-sm(seg(T,46.9,48)));
+    if(T<T_HOOK)mv(boil,[trl.position[0]-7.07,.95,trl.position[2]],[0,0,0]);else mv(boil,[hx,liftY(T),hz],[0,0,0])}
+  function placeRig(T){if(T>=T_SITE)return placeSiteRig(T);const s=sAt(T);let tp,td,kp,bk;
     if(T<T_SAIL||T<T_STOP){const P0=poseAt(s);tp=P0.p;td=P0.d;kp=V3.add(tp,V3.scale(td,.15));bk=B.pointAt(path,PL,Math.max(0,s+.15-13.95)).p}
     else{const S=shipPose(T);tp=[SX,DECK-2.5+(S.p[1]+2.5),SZ-30+(S.p[2]-SZ)];td=[0,0,-1];kp=V3.add(tp,V3.scale(td,.15));bk=V3.add(kp,[0,0,13.95])}
     const yaw=Math.atan2(-td[2],td[0]),pitch=Math.asin(Math.max(-1,Math.min(1,td[1])));mv(truck,tp.slice(),[0,yaw,pitch]);
     const tdir=V3.norm(V3.sub(kp,bk));mv(trl,kp.slice(),[0,Math.atan2(-tdir[2],tdir[0]),Math.asin(Math.max(-1,Math.min(1,tdir[1])))]);
     for(const w of truck.userData.wheels)mv(w,null,[0,0,-s/w.userData.r]);for(const w of trl.userData.wheels)mv(w,null,[0,0,-s/w.userData.r]);
     rig.s=s;rig.tp=tp;rig.td=td;return rig}
-  function placeBoiler(T){if(T<T_LAND){const X=bridgeX(T),L=ropeL(T),th=sway(T),d=L+7.0;mv(boil,[X+d*Math.sin(th),DRUM-d*Math.cos(th),LANE],[0,0,th])}
+  function placeBoiler(T){if(T>=T_SITE)return;if(T<T_LAND){const X=bridgeX(T),L=ropeL(T),th=sway(T),d=L+7.0;mv(boil,[X+d*Math.sin(th),DRUM-d*Math.cos(th),LANE],[0,0,th])}
     else{const m=M4.trs(trl.position,trl.rotation,[1,1,1]);mv(boil,M4.point(m,[-7.07,.95,0]),trl.rotation.slice())}}
   function placeCrane(T){const X=bridgeX(T),L=ropeL(T),th=sway(T);mv(CR.hoist,[X,GY,LANE]);mv(CR.hang,[X,DRUM,LANE],[0,0,th]);
     for(const r of CR.ropes)mv(r,[r.userData.dx,-L,r.userData.dz],null,[1,L,1]);mv(CR.block,[0,-L,0])}
@@ -401,7 +503,7 @@ function opening(eng,opt){opt=opt||{};const dark=opt.theme==='dark'||opt.theme==
     const port=sat((1.05-aspect)/.3);offR*=1-port;
     offU+=port*(.1-.1*sm(seg(T,6.2,7.6))+.08*sm(seg(T,12.4,14.2))+.09*sm(seg(T,20.6,22.8))-.07*sm(seg(T,28,29.8)));
     // the twin: down from above into a low three-quarter view of the ship, then along the deck towards the corridor
-    const tw=seg(T,28.1,30.4),tw2=seg(T,30.4,T_FLY),fly=io(seg(T,T_FLY,END));
+    const tw=seg(T,28.1,30.4),tw2=seg(T,30.4,T_FLY),fly=io(seg(T,T_FLY,T_COR));
     if(T>28.1){tgt=L3(tgt,shipLocal(T,[46,3,0]),io(tw));pitch=lerp(pitch,15,io(tw));yaw=lerp(yaw,-.85,io(tw));fh=lerp(fh,62,io(tw));fw=lerp(fw,104,io(tw));fov=lerp(fov,30,io(tw));offU=lerp(offU,-.02,io(tw))}
     if(T>30.4){tgt=L3(tgt,shipLocal(T,[SHIP_L+18,11,0]),io(tw2));pitch=lerp(pitch,10,io(tw2));yaw=lerp(yaw,0,io(tw2));fh=lerp(fh,40,io(tw2));fw=lerp(fw,56,io(tw2));fov=lerp(fov,40,io(tw2));offU=lerp(offU,0,io(tw2))}
     // distance that fits both the height and the width of the view
@@ -411,15 +513,39 @@ function opening(eng,opt){opt=opt||{};const dark=opt.theme==='dark'||opt.theme==
     let target=V3.add(tgt,V3.add(V3.scale(right,offR*fwEff),V3.scale(up,offU*fhEff)));let eye=V3.add(target,V3.scale(back,dist));let upv=up;
     if(fly>0){// into the corridor: forward along the ship's heading, faster then easing to a glide, the view widening
       const pos=flyPos(T,fly);const k=sm(fly*1.7);eye=L3(eye,V3.add(pos,[0,1.2,0]),k);target=L3(target,V3.add(pos,[0,.6,-60]),k);upv=V3.norm(L3(up,[0,1,0],k));fov=lerp(fov,58,sm(fly))}
+    if(T>T_FLY){// 1C95: one glide through the corridor and out onto the site (it does not stop where the corridor used to end)
+      const z0=shipLocal(T_FLY,[SHIP_L-30,16,0]),S=siteCam(T,aspect),k=sm(seg(T,T_FLY,T_OPEN)),j=sm(seg(T,T_COR-.4,T_OPEN));
+      const pos=[lerp(z0[0],S.eye[0],j),lerp(lerp(z0[1]+1.2,12.2,sm(seg(T,T_FLY,T_COR))),S.eye[1],j),lerp(z0[2],S.eye[2],k)];
+      const a=sm(seg(T,T_FLY,T_FLY+.9));const ahead=[pos[0],pos[1]-.6,pos[2]-60];eye=L3(eye,pos,a);
+      const d1=V3.norm(V3.sub(L3(target,ahead,a),eye)),d2=V3.norm(V3.sub(S.target,S.eye)),dd=V3.norm(L3(d1,d2,j));const reach=lerp(60,S.dist,j);
+      target=V3.add(eye,V3.scale(dd,reach));fov=lerp(fov,S.fov,j);
+      if(T>=T_OPEN)return S;return{eye,target,up:upv,fov,dist:lerp(dist,S.dist,j),fh:lerp(fhEff,S.fh,j),fw:lerp(fwEff,S.fw,j),pitch:lerp(pitch,S.pitch,j)}}
     return{eye,target,up:upv,fov,dist,fh:fhEff,fw:fwEff,pitch}}
+  // 1C95 · the site: a three-quarter view with a long lens, following the boiler from the lorry to its plinth, then the whole
+  // of it, then up into the corridor again
+  const T_OPEN=37.2,T_OUT=46.8;
+  function siteCam(T,aspect){aspect=aspect||1.6;const w1=io(seg(T,38.6,41.4)),w2=io(seg(T,43.4,46.2));
+    const port=sat((1.05-aspect)/.3);
+    let tgt=L3([OX-8,3.1,OZ+LAY-2],[OX+2.5,6.2,OZ+2],w1);tgt=L3(tgt,[OX+9,13,OZ-14],w2);
+    let fh=lerp(lerp(19,27,w1),52,w2),fw=lerp(lerp(33,40,w1),lerp(84,60,port),w2);const pitch=lerp(lerp(5,8,w1),9,w2),yaw=lerp(lerp(-.3,-.46,sm(seg(T,37,43))),-.34,w2),fov=24;
+    const offR=lerp(lerp(-.13,-.2,w1),-.17,w2)*(1-port),offU=lerp(lerp(.13,-.02,w1),.04,w2)+port*lerp(.09,.12,w1);
+    const vf=fov*D2R,hf=2*Math.atan(Math.tan(vf/2)*aspect);const dist=Math.max(fh/2/Math.tan(vf/2),fw/2/Math.tan(hf/2));
+    const p=pitch*D2R,cy=Math.cos(yaw),sy=Math.sin(yaw);const back=[sy*Math.cos(p),Math.sin(p),cy*Math.cos(p)],up=[-sy*Math.sin(p),Math.cos(p),-cy*Math.sin(p)],right=V3.norm(V3.cross(up,back));
+    const fhE=2*dist*Math.tan(vf/2),fwE=fhE*aspect;let target=V3.add(tgt,V3.add(V3.scale(right,offR*fwE),V3.scale(up,offU*fhE)));let eye=V3.add(target,V3.scale(back,dist)),f=fov,u=up;
+    const q=io(seg(T,T_OUT,END));if(q>0){const e=tunB(),pos=[e[0],e[1]+1.2,lerp(eye[2],e[2]-FLY_D,q)],k=sm(q*1.7);
+      eye=[lerp(eye[0],pos[0],k),lerp(eye[1],pos[1],k),pos[2]];const d1=V3.norm(V3.scale(back,-1)),d2=V3.norm([0,-.6,-60]);target=V3.add(eye,V3.scale(V3.norm(L3(d1,d2,k)),lerp(dist,60,k)));u=V3.norm(L3(up,[0,1,0],k));f=lerp(fov,58,sm(q))}
+    return{eye,target,up:u,fov:f,dist,fh:fhE,fw:fwE,pitch}}
+  const tunB=()=>[OX+6,62,OZ-10];                     // the second corridor starts above the site, over the chimney
   // the flight runs from above the deck to FLY_D metres into the corridor; after the film it keeps gliding there
   const FLY_D=TUN_B*2;
   const tunAt=T=>shipLocal(T,[SHIP_L+18,11,0]);
-  function flyPos(T,fly){const a=shipLocal(T,[SHIP_L-30,16,0]),e=tunAt(END);const end=[e[0],e[1],e[2]-FLY_D];return L3(a,end,fly)}
+  function flyPos(T,fly){const a=shipLocal(T,[SHIP_L-30,16,0]),e=tunAt(T_COR);const end=[e[0],e[1],e[2]-FLY_D];return L3(a,end,fly)}
   // ── per frame ────────────────────────────────────────────────────────────────────────────────────────────
   const world={chapters:CH,duration:END,day:!dark,dusk:dark,film:'opening',T:0};
   world.update=(T,now,aspect)=>{T=Math.max(0,T);world.T=T;const idle=T>=END;const Tc=Math.min(T,END);
     placeCrane(Tc);placeRig(Tc);placeBoiler(Tc);placeShip(Tc);
+    const onSite=Tc>=T_SITE;if(onSite)placeLift(Tc);else if(Tc>31)placeLift(T_SITE);
+    home.visible=Tc<T_OPEN;ST2.g.visible=Tc>31;
     const C=camAt(Tc,aspect);
     // the band (the land's dark edge) fades into the background as the camera turns to look down
     const bc=B.mix(P.band,P.bg,sm((C.pitch-5)/30));RW.band._col=bc;RW.bandNear._col=bc;RW.bandCut._col=bc;
@@ -429,21 +555,28 @@ function opening(eng,opt){opt=opt||{};const dark=opt.theme==='dark'||opt.theme==
     route.mat.opacity=sm(seg(Tc,13.6,15))*(1-sm(seg(Tc,21.5,22.6)))*(dark?.9:.85);route.mat.cut=Math.max(.01,LT-rig.s-6);
     // the twin: the solid world gives way to its blueprint, from the edges in towards the ship
     const sc=seg(Tc,27.7,29.7),SC=3000;
-    {const f=sc>0||idle?P.bg:FOG;eng.theme.fog=f;eng.theme.fogSun=f}
-    eng.scan=sc>0?{on:true,c:shipLocal(Tc,[46+SC,4,0]),r:sc>=1?-1:SC+lerp(230,-260,io(sc)),rim:14,holo:1,glow:dark?1.1:1,color:P.twin,bg:P.bg}:null;
-    const tp=tunAt(Math.min(Tc,END));mv(tun,tp,[0,PI/2,0]);tun.mat.opacity=(dark?.85:.6)*sm(seg(Tc,30.8,31.9));
+    // 1C95: on the site the blueprint turns real from the low-loader outwards; at the end it is a blueprint again
+    const real=seg(Tc,36.5,38.4),again=seg(Tc,46.7,47.9),solid=Tc>=38.4&&again<=0&&!idle,from=[OX-7,2,OZ+LAY-4];
+    {const f=solid?mixFog(sm(seg(Tc,38.4,39.2))):sc>0||idle?P.bg:FOG;eng.theme.fog=f;eng.theme.fogSun=f}
+    eng.scan=sc<=0||solid?null:real>0&&!idle&&again<=0?{on:true,c:from,r:Math.max(.01,lerp(0,420,real*real)),rim:14,holo:1,glow:dark?1.1:1,color:P.twin,bg:P.bg}
+      :again>0&&!idle?{on:true,c:from,r:again>=1?-1:lerp(420,0,sm(again)),rim:14,holo:1,glow:dark?1.1:1,color:P.twin,bg:P.bg}
+      :{on:true,c:shipLocal(Math.min(Tc,T_COR),[46+SC,4,0]),r:sc>=1?-1:SC+lerp(230,-260,io(sc)),rim:14,holo:1,glow:dark?1.1:1,color:P.twin,bg:P.bg};
+    const late=Tc>40,tp=late?tunB():tunAt(Math.min(Tc,T_COR));mv(tun,tp,[0,PI/2,0]);tun.mat.opacity=(dark?.85:.6)*(late?sm(seg(Tc,47.0,48.1)):sm(seg(Tc,30.8,31.9))*(1-sm(seg(Tc,34.6,36))));
     let cam=C;
-    if(idle){const e=tunAt(END),z=((now||0)*2.2)%TUN_B,pos=[e[0],e[1],e[2]-FLY_D-z];cam={eye:V3.add(pos,[0,1.2,0]),target:V3.add(pos,[0,.6,-60]),up:[0,1,0],fov:58,dist:40,fh:40,fw:64,pitch:0};mv(tun,e,[0,PI/2,0]);tun.mat.opacity=dark?.85:.6}
+    if(idle){const e=tunB(),z=((now||0)*2.2)%TUN_B,pos=[e[0],e[1],e[2]-FLY_D-z];cam={eye:V3.add(pos,[0,1.2,0]),target:V3.add(pos,[0,.6,-60]),up:[0,1,0],fov:58,dist:40,fh:40,fw:64,pitch:0};mv(tun,e,[0,PI/2,0]);tun.mat.opacity=dark?.85:.6}
     eng.cam.eye=cam.eye;eng.cam.target=cam.target;eng.cam.up=cam.up;eng.cam.fov=cam.fov;
     eng.cam.near=Math.max(.3,Math.min(8,cam.dist*.02));eng.cam.far=Math.max(900,cam.dist*12);
     // fog: the floor runs out into the background just behind the subject; in the corridor the far frames fade
-    const th=eng.theme;if(Tc<27.6&&!idle){th.fogNear=cam.dist+cam.fh*lerp(1.1,1.4,sat((C.pitch-4)/30));th.fogFar=cam.dist+cam.fh*(C.pitch>40?14:lerp(4.2,14,sat((C.pitch-4)/30)))}
-    else{const k=idle?1:sm(seg(Tc,31,32.8));th.fogNear=lerp(cam.dist+200,30,k);th.fogFar=lerp(cam.dist+1400,380,k)}
+    const th=eng.theme;if(Tc>=T_OPEN&&Tc<T_OUT&&!idle){const k=sm(seg(Tc,T_OPEN,38.6));th.fogNear=lerp(cam.dist+120,cam.dist+Math.min(110,cam.fh*1.5),k);th.fogFar=lerp(cam.dist+900,cam.dist+Math.min(380,cam.fh*7),k)}
+    else if(Tc>=T_OUT&&!idle){const k=sm(seg(Tc,T_OUT,48));th.fogNear=lerp(cam.dist+Math.min(110,cam.fh*1.5),30,k);th.fogFar=lerp(cam.dist+Math.min(380,cam.fh*7),380,k)}
+    else if(Tc<27.6&&!idle){th.fogNear=cam.dist+cam.fh*lerp(1.1,1.4,sat((C.pitch-4)/30));th.fogFar=cam.dist+cam.fh*(C.pitch>40?14:lerp(4.2,14,sat((C.pitch-4)/30)))}
+    else{const k=idle?1:sm(seg(Tc,31,32.8))*(1-sm(seg(Tc,34.4,T_OPEN)));th.fogNear=lerp(cam.dist+(Tc>34.4?120:200),30,k);th.fogFar=lerp(cam.dist+(Tc>34.4?900:1400),380,k)}
     shadowC=[cam.target[0],0,cam.target[2]];th.shadow.radius=Math.max(16,Math.min(110,Math.max(cam.fh,cam.fw)*.6))};
   world.anchors={cab:()=>M4.point(M4.trs(truck.position,truck.rotation,[1,1,1]),[4.2,4.1,0]),
     trailer:()=>M4.point(M4.trs(trl.position,trl.rotation,[1,1,1]),[-12.5,1.6,0]),
     boiler:()=>[boil.position[0],boil.position[1]+YC+RB+.6,boil.position[2]],
-    ship:(lx,ly,lz)=>shipLocal(world.T,[lx,ly,lz]),gate:()=>[XN,4,ZP1+3],port:()=>[SX,.2,ZQ]};
+    ship:(lx,ly,lz)=>shipLocal(world.T,[lx,ly,lz]),gate:()=>[XN,4,ZP1+3],port:()=>[SX,.2,ZQ],
+    crane:()=>[OX+KX,5.4,OZ+KZ+1.6],plinth:()=>[OX+PLX+3.6,PLH+.2,OZ+PLZ+2],stack:()=>[OX+STACK[0],STACK[2]+.6,OZ+STACK[1]]};
   world.redraw=()=>{boil.userData.deco.userData.draw();RW.word.userData.draw()};
   world.dispose=()=>{eng.scan=null;eng.remove(root)};
   world.update(0,0,1.6);

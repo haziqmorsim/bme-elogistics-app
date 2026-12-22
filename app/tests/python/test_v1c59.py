@@ -33,11 +33,11 @@ src, srv, view, page, nav = read('backend/deliveries.py'), read('server.py'), re
 studio, l3d, iv = read('web/lorry_studio.js'), read('web/lorry_3d.js'), read('web/invoice_verification.js')
 
 # ── the page and its routes ──────────────────────────────────────────────────────────────────────────────────────
-check('Deliveries in the navigation, same access as Request / Work Orders', "'delivery'" in nav and "delivery:'quotation'" in nav and "delivery:'Deliveries'" in nav)
+check('Deliveries in the navigation, with a right of its own (1C95)', "'delivery'" in nav and "delivery:'delivery'" in nav and "delivery:'Deliveries'" in nav)
 check('the loader is on the main page and lazy-loads the page', re.search(r'delivery_view\.js\?v=1C(59|[6-9]\d)', read('web/index.html')) and ("deliveries.js?v='+V" in view or "'deliveries.js'+Q('deliveries.js')" in view))   # 1C87: or by its content
 check('the other workspace pages hide the delivery page', all("'deliveryView'" in read('web/' + f) for f in ('request_view.js', 'workorder_view.js', 'packing_view.js')))
 check('routes: list, one, find, photo, packing lists', all(x in srv for x in ("'/api/deliveries/find'", "/api/deliveries/packing-lists", "/photo/([a-f0-9]{12})", "deliveries.add_photo(")))
-check('AI Verification may read a delivery only to find the proof', "url=='/api/deliveries/find' or '/photo/' in url" in srv)
+check('AI Verification may read a delivery only to find the proof', "return ('delivery','verification') if read and (url=='/api/deliveries/find' or '/photo/' in url) else ('delivery',)" in read('backend/access_control.py'))
 check('photos are made small in the phone and wait there without signal', "toBlob(ok,'image/jpeg',.72)" in page and "indexedDB.open('bm-deliveries'" in page and "addEventListener('online'" in page)
 _add = src[src.index('def add_photo'):src.index('def _local')]
 check('photos are kept like the other evidence (R2 when set up), never in the record itself', 'cloud_store.save_blob' in src and '_store(c, blob)' in _add and 'base64' not in _add)

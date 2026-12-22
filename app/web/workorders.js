@@ -24,7 +24,7 @@ const qtyTxt=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{maxim
 // 1C92: a unit price shows its own decimals (0.125, 0.333) — on the print qty × unit price = amount reads right
 const price=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:4});
 const me=()=>window.BM_CURRENT_USER||{};
-const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&u.permissions.quotation==='edit')||!u.permissions};
+const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&u.permissions.workorder==='edit')||!u.permissions};
 const UOMS=['SET','LOT','UNIT','NOS','PCS','JOB','LS','M','M2','M3','KG','TON','TRIP','DAY','HOUR','MONTH'];
 const CURRENCIES=['MYR','USD','SGD','IDR','THB','EUR','CNY','JPY','AUD','GBP'];
 const I={

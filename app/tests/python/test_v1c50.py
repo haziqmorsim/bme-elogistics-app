@@ -77,7 +77,7 @@ TRIPS = [{'id': 'r1', 'tripNo': 'T-0012', 'status': 'Open', 'customer': 'Example
 
 
 class Ctx:
-    def __init__(self, allowed=('workorder', 'request', 'quotation')):
+    def __init__(self, allowed=('workorder', 'quotedata', 'quotation')):
         self.allowed = set(allowed)
 
     def can(self, module):
@@ -213,7 +213,7 @@ check('Journey: clearer dusk and day light', "grade:{exposure:1.36,contrast:1.13
 # 1C90: the opening was made new (bm3d_opening.js) — one continuous shot; the camera is part of the film's time, so it
 # never lags behind the moving truck or ship (the glide these checks were about is gone with the old map)
 op = read('bm3d_opening.js')
-check('Intro: one continuous shot — load, road, route, sea, twin', "{id:'load',t0:0" in op and "{id:'twin',t0:" in op and 'function camAt(T,aspect)' in op)
+check('Intro: one continuous shot — load, road, route, sea, twin, site, handover', "{id:'load',t0:0" in op and "{id:'twin',t0:" in op and "{id:'site',t0:" in op and "{id:'handover',t0:" in op and 'function camAt(T,aspect)' in op)
 check('Intro: the haulage is followed from the side, then from above', 'pitch=lerp(pitch,90,io(seg(T,12,14.9)))' in op)
 check('Intro: exact brand colours (knee curve), the background melts into the page', 'knee:true' in op and 'preGrade(P.bg' in op)
 intro = read('bm_intro.js')

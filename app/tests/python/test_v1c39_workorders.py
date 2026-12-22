@@ -100,10 +100,10 @@ check('page: list, form, import, print, revise, cancel, duplicate', all(x in js 
 check('print: header on every page, Page n of N, totals and signatures on the last page', 'Page ${i+1} of ${pages.length}' in js and "i===pages.length-1?close:''" in js and 'Authorized Signature' in js and 'REVISED' in js)
 check('everything in English', not any('一' <= ch <= '鿿' for f in ('workorders.js', 'workorder_view.js', 'workorders.css') for ch in (ROOT / 'web' / f).read_text(encoding='utf-8')))
 nav = (ROOT / 'web' / 'left_nav.js').read_text(encoding='utf-8')
-check('Work Orders in WORKSPACE with Quotation access', ("'supplier','workorder','delivery','packing'" in nav or "'supplier','workorder','delivery','lorry','packing'" in nav)   # 1C77: Lorry Quotes after Deliveries
-      and "workorder:'quotation'" in nav)
+check('Work Orders in WORKSPACE with a right of its own (1C95)', ("'supplier','workorder','delivery','packing'" in nav or "'supplier','workorder','delivery','lorry','packing'" in nav)   # 1C77: Lorry Quotes after Deliveries
+      and "workorder:'workorder'" in nav)
 src = (ROOT / 'server.py').read_text(encoding='utf-8')
-check('editing needs Quotation Edit', "Quotation Edit access is required for work orders" in src)
+check('editing needs Work Orders Edit', "Work Orders Edit access is required" in src and "access.allowed(user,'workorder','edit')" in src)
 
 if os.environ.get('BM_V157A_DB_TESTS') != '1':
     print(f'V1C39 WORK ORDER TESTS: {passed} passed, {failed} failed (TEST database not enabled for the rest)')

@@ -88,8 +88,8 @@ for ep in ("'/api/quotation-board/packing-list/insight'", "'/api/quotation-board
     check('endpoint ' + ep, ep in srv)
 check('open accepts a benchmark', "analyze_saved(cur,saved,str(body.get('ref')" in srv)
 nav = read('web/left_nav.js')
-check('left navigation: Packing List in Workspace', "'packing'" in nav and "packing:'Packing List'" in nav and "packing:'quotation'" in nav)
-check('sign-in tabs: packing needs Quotation access', "packing:'quotation'" in read('web/auth_bootstrap.js'))
+check('left navigation: Packing List in Workspace', "'packing'" in nav and "packing:'Packing List'" in nav and "packing:'packing'" in nav)   # 1C95: a right of its own
+check('sign-in tabs: packing needs its own right (1C95)', "packing:'packing'" in read('web/auth_bootstrap.js'))
 idx = read('web/index.html')
 check('hub loads the packing view', re.search(r'packing_view\.js\?v=[1-9][A-Z]', idx) is not None and re.search(r'left_nav\.js\?v=\w+', idx) is not None)
 pv = read('web/packing_view.js')

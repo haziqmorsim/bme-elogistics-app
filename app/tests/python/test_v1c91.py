@@ -105,7 +105,7 @@ lock = lock[:lock.index('\n})();')]
 check('the job page\u2019s button rules carry their own approver rule (the page\u2019s helper is out of their reach)',
       'canApproveUser(' not in lock and "p.approve==null?u.role==='manager':p.approve==='edit'" in lock and 'approver' in lock)
 adm = read('web/admin_accounts.js')
-check('User Management offers Approve = No / Yes', "approve: 'Approve (" in adm and "[['none', 'No'], ['edit', 'Yes \u2014 can approve']]" in adm)
+check('User Management offers Approve = No / Yes', "approve: ['Approve'" in adm and "[['none', 'No'], ['edit', 'Yes \u2014 can approve']]" in adm)
 check('the approval card asks for the approver\u2019s name (the approver need not be a manager)', 'Approver name' in read('web/quotation_workbench.html'))
 check('the "sent" card says an e-mail is on its way while it is queued', "queued:'e-mail on its way'" in read('web/bm_notify_sent.js'))
 

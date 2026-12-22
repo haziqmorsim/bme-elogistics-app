@@ -11,7 +11,6 @@ size and goods on the same list — and checks packer, goods and weight. Claude 
 Claude may only name packages that are on the list; anything else is dropped. Nothing is saved.
 Only with a Claude key (ANTHROPIC_API_KEY). BM_AI_PACK_COMBINE=0 turns it off.
 """
-import json
 import os
 import re
 import time
@@ -124,14 +123,11 @@ def _text(c):
 
 def parse(text, c):
     """Claude's answer → {summary, review, ideas} naming only packages and steps that exist."""
-    m = re.search(r'\{.*\}', text or '', re.S)
-    if not m:
+    import packing_ai
+    if '{' not in (text or ''):
         raise CombineError('The AI did not answer with suggestions')
-    try:
-        ans = json.loads(m.group(0))
-    except ValueError:
-        raise CombineError('The AI answer could not be read')
-    if not isinstance(ans, dict):
+    ans = packing_ai.read_json(text)      # 1C95: words around the answer, or a second brace after it, no longer spoil it
+    if ans is None:
         raise CombineError('The AI answer could not be read')
     want = {s['step'] for s in c['steps']}
     review, seen = [], set()
@@ -168,18 +164,28 @@ def review(body):
         raise CombineError('The AI check needs Claude (ANTHROPIC_API_KEY in the .env file)')
     c = clean(body)
     import ai_agent
-    req = {'model': ai_agent.model(), 'max_tokens': 8000, 'output_config': {'effort': 'low'},
-           'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': _text(c) + '\n\n' + PROMPT}]}]}
+    import packing_ai
+    prompt = _text(c) + '\n\n' + PROMPT
+    first = packing_ai.effort(len(c['packages']) + len(c['steps']))
     # 1C85 (5): the same list and plan checked again gives the answer already paid for (ai_answer_cache)
     import ai_answer_cache as AC
-    ck = AC.key('pack_combine', req['model'], str(req['output_config']), req['messages'][0]['content'][0]['text'])
+    ck = AC.key('pack_combine', ai_agent.model(), first, prompt)
     kept = AC.get('pack_combine', ck)
     if kept:
-        return dict(kept, seconds=0.0, model=req['model'], cached=True)
+        return dict(kept, seconds=0.0, model=ai_agent.model(), cached=True)
     started = time.time()
-    res = ai_agent._send(req, started + TIME_LIMIT)
-    text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
-    out = parse(text, c)
+    out, _ = packing_ai.ask(prompt, lambda t: parse(t, c), first)
+    # 1C95: every step gets its answer — the ones left out are asked for on their own, once
+    done = {r['step'] for r in out['review']}
+    missing = [s for s in c['steps'] if s['step'] not in done]
+    if missing and time.time() - started < TIME_LIMIT:
+        c2 = dict(c, steps=missing)
+        try:
+            more, _ = packing_ai.ask(_text(c2) + '\n\n' + PROMPT + '\n- Only the steps above still need a review: answer them all, and leave "ideas" empty.',
+                                     lambda t: parse(t, c2), 'low')
+            out['review'] += more['review']
+        except Exception:  # noqa: BLE001 — what was answered is kept
+            pass
     out['seconds'] = round(time.time() - started, 1)
     out['model'] = ai_agent.model()
     if str(out.get('summary') or '').strip():
