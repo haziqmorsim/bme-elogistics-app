@@ -296,7 +296,8 @@ class _PGConnection:
         is_identity_insert=bool(re.match(r'^INSERT INTO (bm_users|supplier_submissions)\b',translated,re.I))
         if is_identity_insert and 'RETURNING' not in translated.upper():
             translated=translated.rstrip(';')+' RETURNING id'
-        cur.execute(translated, args if args is not None else ())
+        # 1C97b: with an (empty) list of values psycopg reads every % as a placeholder, so "LIKE 'blobs/%'" without values failed
+        cur.execute(translated, None if not args and '%' in translated else args if args is not None else ())
         wrapped=_PGCursor(cur,self);wrapped._bm_query=translated
         if is_identity_insert:
             record=cur.fetchone()

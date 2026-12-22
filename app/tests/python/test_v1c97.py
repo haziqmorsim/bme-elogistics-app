@@ -132,6 +132,16 @@ check('… and the database is freed', n == 0, n)
 check('every document still opens', load(old1) == old1 and load(old2) == old2 and load(late) == late)
 DRIVE[i1] = keep; od._bad.clear(); r = od.clean_batch(ROOT); check('the last one follows when its file is back', r['removed'] == 1 and r['left'] == 0 and load(old1) == old1, r)
 
+# ---- the real database driver: a % in a query without values is text, not a place for a value
+class Cur:
+    description = None; rowcount = 0
+    def execute(self, q, v=()): SENT.append((q, v))
+class Cx:
+    def cursor(self): return Cur()
+SENT = []; pg = db_backend._PGConnection.__new__(db_backend._PGConnection); pg._cx, pg._ddl, pg.row_factory = Cx(), [], None
+pg.execute("SELECT path FROM bm_cloud_files WHERE path LIKE 'blobs/%'"); pg.execute('SELECT 1 FROM t WHERE a=?', ('x',)); pg.execute('SELECT 1')
+check('LIKE without values reaches PostgreSQL as it is', SENT[0][1] is None and SENT[1][1] == ('x',) and SENT[2][1] == (), SENT)
+
 # ---- names, pages, settings files
 check('file names OneDrive accepts, never longer than needed', od.file_name('Invoice', 'a' * 64, 'b' * 64) == 'Invoice - bbbbbbbb.pdf' and len(od.file_name('Invoice', 'x' * 300 + '.pdf', 'c' * 64)) < 125 and not re.search(r'[\\/:*?"<>|#%]', od.file_name('Quotation', 'a/b\\c:d*e?f"g<h>i|j#k%.pdf', 'd' * 64)))
 read = lambda p: (ROOT / p).read_text(encoding='utf-8')
