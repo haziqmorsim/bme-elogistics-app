@@ -1075,13 +1075,18 @@ document.getElementById('backTop').onclick=()=>window.scrollTo({top:0,behavior:'
 /* 1C99: while a dialog is open (here or in the page of a frame) the round buttons at the bottom right step aside — they
    covered the dialog's own button there (Map supplier quote → Apply to …) */
 (function dialogClear(){let t=0,on=false;const docs=new Set();
- const seen=el=>{const r=el.getBoundingClientRect();if(!r.width||!r.height||r.right<=1||r.left>=el.ownerDocument.defaultView.innerWidth-1)return false;   // a closed drawer waits outside the window
-  try{return el.checkVisibility?el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}):true}catch(_){return true}};
- const any=d=>[...d.querySelectorAll('[aria-modal="true"],dialog[open]')].some(seen);
+ /* only a dialog that really covers the corner of the round buttons counts — a closed drawer waits just outside the
+    window (beside the scroll bar), and a dialog that is fading or sliding away is looked at again until it is gone */
+ const covers=(el,ox,oy)=>{const r=el.getBoundingClientRect(),W=document.documentElement.clientWidth,H=innerHeight;
+  if(r.width<80||r.height<80||el.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
+  if(Math.min(r.right+ox,W)-Math.max(r.left+ox,W-180)<24||Math.min(r.bottom+oy,H)-Math.max(r.top+oy,H-180)<24)return false;
+  try{return el.checkVisibility?el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}):true}catch(_){return false}};
+ const any=(d,f)=>{let ox=0,oy=0;if(f){const r=f.getBoundingClientRect();ox=r.left;oy=r.top}return [...d.querySelectorAll('[aria-modal="true"],dialog[open]')].some(el=>covers(el,ox,oy))};
  const calc=()=>{t=0;let v=false;
-  for(const d of docs){try{const f=d.defaultView&&d.defaultView.frameElement;if(!d.defaultView||(f&&!f.getClientRects().length))continue;if(any(d)){v=true;break}}catch(_){docs.delete(d)}}
-  if(v!==on){on=v;document.body.classList.toggle('bm-dialog-on',v)}};
- const ask=()=>{if(!t)t=setTimeout(calc,120)};
+  for(const d of docs){try{const f=d.defaultView&&d.defaultView.frameElement;if(!d.defaultView||(f&&!f.getClientRects().length))continue;if(any(d,f)){v=true;break}}catch(_){docs.delete(d)}}
+  if(v!==on){on=v;document.body.classList.toggle('bm-dialog-on',v)}
+  if(on&&!t)t=setTimeout(calc,350)};
+ let t2=0;const ask=()=>{if(!t)t=setTimeout(calc,120);clearTimeout(t2);t2=setTimeout(()=>{if(!t)calc()},480)};   // again when a drawer has finished sliding in
  const watch=d=>{if(!d||!d.body||docs.has(d))return;docs.add(d);new MutationObserver(ask).observe(d.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','open','aria-hidden']});ask()};
  const frames=()=>{for(const d of [...docs])if(!d.defaultView)docs.delete(d);for(const f of document.querySelectorAll('iframe')){if(!f.dataset.dialogClear){f.dataset.dialogClear='1';f.addEventListener('load',()=>{try{watch(f.contentDocument)}catch(_){}ask()})}try{if(f.contentDocument&&f.contentDocument.readyState==='complete')watch(f.contentDocument)}catch(_){}}};
  watch(document);frames();new MutationObserver(frames).observe(document.body,{subtree:true,childList:true})})();
