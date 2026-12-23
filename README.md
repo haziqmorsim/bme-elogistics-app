@@ -191,8 +191,8 @@ write the answer.
    **Response 200**.
 2. In BoilerMech: *Admin → E-mail notifications*, paste the flow URL, save, and send a test e-mail.
 
-Every e-mail is sent by the flow's mailbox (autopro) to the people it is for; what was sent stays in its Sent Items. New registrations are announced to that
-mailbox (not to each administrator's own mailbox); administrators approve them in *User Management*.
+Every e-mail is sent by the flow's mailbox (autopro) to the people it is for; what was sent stays in its Sent Items. New registrations and
+accepted invitations are announced to that mailbox (not to each administrator's own mailbox); administrators approve them in *User Management*.
 
 ## Invoices and Excel in OneDrive (Power Automate)
 

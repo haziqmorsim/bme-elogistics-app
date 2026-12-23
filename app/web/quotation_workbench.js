@@ -179,6 +179,7 @@ $('#linkedInvoiceRows').addEventListener('click',async event=>{
 // 1C42 · Work orders of this quotation: an approved quotation becomes a work order to its supplier in one click
 // (Work Orders opens a draft with the supplier, lines, rates, discount and SST — checked and saved there)
 let woRequest=0;
+let QX_WO={id:'',list:[]};   // 1D05: the work orders of the open job
 async function refreshWorkOrders(){
  const box=$('#linkedWorkOrders'),rows=$('#linkedWoRows');if(!box||!rows)return;
  const st=doc?.managementDecision?.status||doc?.status||'';const ok=doc&&['Finalized','Manager Approved','Approved'].includes(st);
@@ -186,7 +187,7 @@ async function refreshWorkOrders(){
  const req=++woRequest,id=doc.id;
  try{const r=await fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('');const d=await r.json();
   if(req!==woRequest||doc?.id!==id)return;
-  const mine=(d.orders||[]).filter(o=>o.source&&o.source.id===id);
+  const mine=(d.orders||[]).filter(o=>o.source&&o.source.id===id);QX_WO={id,list:mine};
   // 1C68: the work order is made when the quotation is approved — the button opens it instead of making a second one
   const lives=mine.filter(o=>o.status!=='Cancelled'),live=lives[0],cb=$('#createWorkOrder');
   // 1C85: one work order for each supplier — several open the list of the job's suppliers (each made or opened there)
@@ -1092,7 +1093,7 @@ function captureFeeContext(){const box=$('#feeContextFields');if(!box)return;for
 function renderFeeContext(){captureFeeContext();const family=contextFamily(),cfg=FEE_CONTEXT[family];$('#feeContextTitle').textContent=cfg.title;$('#feeContextHelp').textContent=cfg.help;const vals=draftContext[family]||{};$('#feeContextFields').innerHTML=cfg.fields.map(([key,label,type,options])=>{
  const val=String(vals[key]||'');return `<label>${esc(label)}${type==='select'?`<select data-fee-context="${key}" data-family="${family}">${options.map(x=>`<option value="${esc(x)}" ${x===val?'selected':''}>${esc(x||'Not specified')}</option>`).join('')}</select>`:`<input data-fee-context="${key}" data-family="${family}" maxlength="300" value="${esc(val)}" placeholder="${esc(options)}">`}</label>`;
  }).join('');}
-function openFeeDetails(id){if(doc?.managementDecision?.status==='Finalized'||doc?.managementDecision?.status==='Approved')return toast('This job is approved & locked — read-only. Duplicate it to revise.');const f=findFee(id);if(!f)return;activeFee=id;pendingImages=Array.isArray(f.row.images)?f.row.images.map(x=>({...x})):[];$('#feeModalTitle').textContent=f.row.name||'Fee details';$('#detailFeeName').value=f.row.name||'';$('#detailFeeType').innerHTML=CATS.map(x=>`<option value="${esc(x)}" ${x===f.sec.name?'selected':''}>${esc(x)}</option>`).join('');$('#detailFeeType').value=f.sec.name;if(!CATS.includes(f.sec.name))$('#detailFeeType').insertAdjacentHTML('afterbegin',`<option value="${esc(f.sec.name)}" selected>${esc(f.sec.name)}</option>`);
+function openFeeDetails(id){if(doc?.managementDecision?.status==='Finalized'||doc?.managementDecision?.status==='Approved')return toast('This job is approved & locked — read-only. A manager can send it back for revision.');const f=findFee(id);if(!f)return;activeFee=id;pendingImages=Array.isArray(f.row.images)?f.row.images.map(x=>({...x})):[];$('#feeModalTitle').textContent=f.row.name||'Fee details';$('#detailFeeName').value=f.row.name||'';$('#detailFeeType').innerHTML=CATS.map(x=>`<option value="${esc(x)}" ${x===f.sec.name?'selected':''}>${esc(x)}</option>`).join('');$('#detailFeeType').value=f.sec.name;if(!CATS.includes(f.sec.name))$('#detailFeeType').insertAdjacentHTML('afterbegin',`<option value="${esc(f.sec.name)}" selected>${esc(f.sec.name)}</option>`);
 $('#detailExplanation').value=f.row.explanation||'';const withCur=(list,v)=>v&&!list.includes(v)?[...list,v]:list;$('#detailTonnage').innerHTML=withCur(['','1T','3T','5T','10T','13T','15T','20T','25T','30T','35T','40T','50T','60T','80T','100T'],f.row.tonnage).map(x=>`<option value="${x}" ${f.row.tonnage===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailLength').innerHTML=withCur(['','10FT','14FT','15FT','17FT','20FT','24FT','30FT','40FT','45FT','48FT'],f.row.lengthFt).map(x=>`<option value="${x}" ${f.row.lengthFt===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailContainer').innerHTML=withCur(['','20GP','20DG','40GP','40HC','40FR','40FT','LCL','BARGE','Low loader','Crane','Forklift','Lorry crane (HIAB)','OTHER'],f.row.container).map(x=>`<option value="${x}" ${f.row.container===x?'selected':''}>${x||'Not specified'}</option>`).join('');$('#detailMeasurement').value=f.row.measurement||'';$('#detailEvidence').value=f.row.evidence||'';draftContext=(f.row.extraDetails && typeof f.row.extraDetails==='object' && !Array.isArray(f.row.extraDetails))?JSON.parse(JSON.stringify(f.row.extraDetails)):{};renderEvidenceGallery(f.row);$('#feeContextFields').innerHTML='';setFields();prepareDialog('#feeModal');$('#detailFeeName').focus();}
 function setFields(){const t=($('#detailFeeType').value+' '+$('#detailFeeName').value).toLowerCase();$('#vehicleDetails').hidden=!/transport|land to land|haulage|trucking|delivery|crane|low loader|lorry/i.test(t);$('#containerDetails').hidden=!/ocean|freight|container|port to port|thc|terminal|jetty/i.test(t);renderFeeContext();}
 function closeFee(){pendingImages=[];draftContext={};activeFee=null;$('#feeModal').hidden=true;}
@@ -1122,6 +1123,7 @@ function refreshManagementStatus(){
  const panel=$('#quoteEditor');
  panel.classList.toggle('management-locked',locked);
  panel.classList.toggle('qx-final',stage==='Finalized');   // 1C67: approve / send back / the reason box are hidden once it is final
+ const reopen=stage==='Finalized'&&amApprover();panel.classList.toggle('qx-reopen',reopen);   // 1D05: … except for an approver, who can send an approved job back
  const lastReturn=(doc.decisionHistory||[]).slice().reverse().find(event=>event.action==='to_preparing'&&event.reason);
  $('#finalStatus').textContent=(locked&&!waiting)?`Finalized & locked · ${doc.quotationNumber||''} · Winning supplier: ${doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'Previously finalized'}`:stage==='Manager Approved'?`Job approval: Manager Approved · waiting for the invoice — the manager's approval of the invoice in AI Verification approves and locks this job`:`Job approval: ${stage} · Editable until the job is locked${lastReturn&&stage==='Preparing'?` · Last revision request: ${lastReturn.reason}`:''}`;
  const select=$('#finalSupplierSelect'),last=select.dataset.picked||doc.selectedSupplierId||'';
@@ -1132,7 +1134,7 @@ function refreshManagementStatus(){
  try{const nm=meName();if(nm){const mi=$('[data-meta="managerName"]'),pi=$('[data-meta="preparedBy"]');if(mi&&!mi.value)mi.placeholder=`${nm} — filled in when you approve`;if(pi&&!pi.value)pi.placeholder=`${nm} — filled in when you send it`}}catch(_){}
  const why=$('#finalSupplierWhy');if(why)why.textContent=locked&&!waiting?'':rec?(select.value===rec.id?`Chosen for you: ${rec.name} has the lowest total of the suppliers that priced every fee (RM ${MONEY(rec.gross)}). Pick another if the scope differs.`:`Lowest complete total: ${rec.name} · RM ${MONEY(rec.gross)}.`):'No supplier has priced every fee yet.';
  // 1C23: a locked quotation can still be compared with past prices (the History panel only reads)
- panel.querySelectorAll('input,textarea,select').forEach(el=>{el.disabled=locked&&!el.closest('#historyPricePanel,#jaPage')});   // 1C79: Analysis keeps its filters (it edits nothing on a locked job)
+ panel.querySelectorAll('input,textarea,select').forEach(el=>{el.disabled=locked&&!el.closest('#historyPricePanel,#jaPage')&&!(reopen&&el.id==='cooReturnReason')});   // 1C79: Analysis keeps its filters (it edits nothing on a locked job)
  panel.querySelectorAll('button').forEach(el=>{
   if(el.id==='quotationMoreActions'||el.id==='duplicateQuotation'||el.id==='backLibrary'||el.id==='worksheetExit'||el.id==='worksheetExpand'||el.id==='sheetMoveLeft'||el.id==='sheetMoveRight'||el.id==='sheetZoomOut'||el.id==='sheetZoomIn'||el.id==='exportJson'||el.id==='exportCsv'||el.id==='printQuotation'||el.id==='historyToggle'||el.id==='checkPriceHistory'||el.dataset.jump)return;
   // 1C67: reading, comparing and the next step stay open on a locked quotation — "Create work order" (the step after the
@@ -1149,7 +1151,7 @@ function refreshManagementStatus(){
  $('#finalizeQuotation').title=stage==='Preparing'&&!['manager','admin'].includes(role)?'Send it to the manager first':'';
  $('#sendManager').disabled=locked;
  $('#sendCoo').disabled=locked;
- $('#returnPrepare').disabled=locked&&!waiting;$('#cooSendBack').disabled=locked;
+ $('#returnPrepare').disabled=locked&&!waiting&&!reopen;$('#cooSendBack').disabled=locked;
  // 1C52: the Review right (User Management → Review records), not only the COO. Several reviewers can each review once;
  // everybody who opens the quotation sees who reviewed it, as what and when.
  const R=window.BMReview,reviews=R?R.list(doc):(doc.cooReview?.at?[doc.cooReview]:[]),cooBtn=$('#cooReviewQuotation'),cooState=$('#cooReviewState');
@@ -1177,7 +1179,7 @@ function refreshManagementStatus(){
  for(const [step,id,st,word] of [['prep','#apChipPrep',sent?'done':'now',sent?'Sent':'Being prepared'],['appr','#apChipAppr',approved?'done':sent?'now':'',approved?'Approved':sent?'Waiting for approval':'Not sent yet'],
    ['rev','#apChipRev',reviews.length?'done':sent?'now':'',reviews.length?'Reviewed':sent?'Waiting for review':'Not sent yet']]){
   const card=document.querySelector(`#approvalPanel [data-step="${step}"]`),chip=$(id);if(card){card.dataset.st=st;const no=card.querySelector('.ap-h>i');if(no){no.dataset.no=no.dataset.no||no.textContent;no.textContent=st==='done'?'✓':no.dataset.no}}if(chip)chip.textContent=word}
- const hint=$('#apPrepHint');if(hint)hint.textContent=approved?'Approved and locked. Duplicate it to make a revision.':sent?'It is with the manager. If something has to change, ask for it to be sent back.':'Fill in the project, the suppliers and the rates, then send it. It can still be edited until it is approved.';
+ const hint=$('#apPrepHint');if(hint)hint.textContent=approved?'Approved and locked. If something has to change, ask the manager to send it back.':sent?'It is with the manager. If something has to change, ask for it to be sent back.':'Fill in the project, the suppliers and the rates, then send it. It can still be edited until it is approved.';
  const fs=$('#finalStatus');if(fs&&sent)fs.textContent+=reviews.length?` · ✓ Reviewed by ${names.join(', ')}`:' · Review: not yet';
  $('#returnPrepare').textContent=waiting?'↺ Withdraw approval · back to Preparing':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
 }
@@ -1192,12 +1194,17 @@ async function workflowAction(action){
  if(action==='to_manager'&&!doc.suppliers.some(s=>String(s.name||'').trim()&&tot(s).priced>0)&&!confirm('No named supplier has a complete price yet (rate, QTY and UOM), so the manager cannot approve this job. Send it anyway?'))return;
  if(dirty&&action!=='coo_review'&&!(await save()))return;
  let credential='',supplier_id='',reason='';
- if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(!reason && !['coo','admin'].includes(myRole()))reason=String(prompt('Reason for returning the job for revision:')||'').trim();if(reason.length<10)return toast('Please give a reason (at least 10 characters) before sending back.');}
+ if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(!reason && !['coo','admin'].includes(myRole()))reason=String(prompt('Reason for returning the job for revision:')||'').trim();if(reason.length<10)return toast('Please give a reason (at least 10 characters) before sending back.');
+  // 1D05: the approval is taken back — say what goes with it
+  if(doc.managementDecision?.status==='Finalized'||doc.finalizedAt){
+   const winner=doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'',left=(doc.id===QX_WO.id?QX_WO.list:[]).filter(o=>o.status==='Issued').map(o=>`${o.woNo}${o.supplier?' ('+o.supplier+')':''}`);
+   if(!confirm(`Send ${doc.quotationNumber||'this job'} back for revision? The approval${winner?' of '+winner:''} is taken back and the job can be edited again. It has to be approved again.${left.length?`\n\nWork order ${left.join(', ')} is already issued and stays. Cancel it if the supplier changes.`:''}`))return;
+  }}
  if(action==='finalize'){
   supplier_id=$('#finalSupplierSelect').value;
   const selected=doc.suppliers.find(s=>s.id===supplier_id);
   if(!selected||!String(selected.name||'').trim())return toast('Select a named supplier first');
-  if(!confirm(`APPROVE and LOCK ${doc.quotationNumber||''} with ${selected.name}? This cannot be edited afterward. Duplicate to make a revision.`))return;
+  if(!confirm(`APPROVE and LOCK ${doc.quotationNumber||''} with ${selected.name}? It cannot be edited after that, unless you send it back.`))return;
   // V19A: no browser credential prompt; finalization remains an explicit confirm action.
  }
  try{
@@ -1209,6 +1216,8 @@ async function workflowAction(action){
   // V1C·16: the server tells the manager / COO itself (Approvals bell, and e-mail when it is set up)
   if(window.BMNotifySent)BMNotifySent(result.notified);
   // 1C68: approving made its work order (a Draft) — say so, with the way to it
+  const stay=action==='to_preparing'&&result.workOrdersLeft||[];   // 1D05
+  if(stay.length)setTimeout(()=>toast(`Work order ${stay.map(o=>`${o.woNo}${o.supplier?' '+o.supplier:''} (${o.status})`).join(' · ')} is still there. Cancel it if the supplier changes.`),1600);
   const wm=result.workOrder&&result.workOrder.made;
   if(wm){try{refreshWorkOrders()}catch(_){}
    const all=(result.workOrder.all||[wm]);   // 1C85: one work order for each supplier (the forwarder, fumigation, insurance …)
@@ -5100,6 +5109,7 @@ api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});
     const stageAllowed=id==='sendManager'?stage.includes('Preparing'):
       id==='sendCoo'?(stage.includes('Manager Review')||(stage.includes('Preparing')&&approver)):
       id==='finalizeQuotation'?(/Manager Review|COO Review|Manager Approved/.test(stage)||(stage.includes('Preparing')&&approver)):
+      id==='returnPrepare'&&stage.includes('Finalized')?(approver||role==='admin'):   // 1D05
       (id==='returnPrepare'||id==='cooSendBack')?(!stage.includes('Finalized')&&((approver&&(stage.includes('Manager Review')||stage.includes('Manager Approved')))||(role==='coo'&&stage.includes('COO Review'))||role==='admin')):
       true;
     el.disabled=!allowed||!stageAllowed;

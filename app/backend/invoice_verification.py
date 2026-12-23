@@ -1113,7 +1113,7 @@ def transition_review(rid, action, data, actor):
             rec.pop('cooApprovedAt',None)
             rec.pop('cooApprovedBy',None)
         rec['workflowStage']=next_stage;rec['workflowVersion']=4
-        entry={'action':action.upper(),'from':current,'to':next_stage,'at':now,'by':who,'reason':reason}
+        entry={'action':action.upper(),'from':current,'to':next_stage,'at':now,'by':who,'byId':(actor or {}).get('id'),'reason':reason}
         rec.setdefault('workflowHistory',[]).append(entry)
         rec['workflowHistory']=rec['workflowHistory'][-100:]
         rec.setdefault('events',[]).append(entry)

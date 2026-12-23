@@ -90,7 +90,9 @@ else:
         del box[:]
         ac.accept_invitation(DB, token, 'Passw0rd!Long23', 'Passw0rd!Long23')
         check('invitation accepted → welcome e-mail to the new person', [m['kind'] for m in mails('ali23a@test.local')] == ['welcome'] and 'User' in mails('ali23a@test.local')[0]['text'])
-        check('… the administrator who invited hears it', [m['kind'] for m in mails('boss23a@test.local')] == ['invitation accepted'] and 'Ali 23 accepted' in mails('boss23a@test.local')[0]['subject'])
+        own = str(ed.settings().get('SMTP_FROM') or '')
+        check('1D05: that it was accepted goes to the sender mailbox, not to the administrator who invited', not mails('boss23a@test.local') and '@' in own
+              and [m['kind'] for m in mails(own)] == ['invitation accepted'] and 'Ali 23 accepted' in mails(own)[0]['subject'], [(m['to'], m['kind']) for m in box])
 
         # ── forgot password ──
         del box[:]

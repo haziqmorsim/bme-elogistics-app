@@ -9,6 +9,9 @@ Who is told (1C23 — every step, all through the Power Automate flow of the sen
   · the person who must act now gets "Action needed" (manager to check, COO to approve, the user to correct …);
   · the person who pressed the button gets a confirmation (what he did, what happens next);
   · the person who made it hears every step; the other managers hear when a colleague already handled it.
+Who also gets an e-mail (1D05): sent to the manager → the user and the managers who can approve it; sent back before the
+approval → the user and that manager; approved, reviewed, or an approval taken back → the user, the manager who approved it
+and the COO (every account with the Review right). Everybody else sees it in the bell only.
 Only active accounts with access to the module are told; the person who pressed the button only gets the confirmation. When no account has the role yet, the administrators are told instead, so a step never waits unseen.
 Never log passwords; e-mail failures are recorded per notification ("failed"), never raised to the person who acted.
 """
@@ -76,6 +79,11 @@ PLAN = {
         {'manager': '!{by} completed it. Please check it, then approve it (this finalizes it) or return it to the user.',
          'creator': 'It was sent to the manager for checking. You will get an e-mail when the manager has checked it.',
          'actor': 'You completed it and sent it to the manager. You will get an e-mail when the manager has checked it.'}),
+    # 1D05: an approved invoice sent back: the COO, who was asked to review it, is told as well
+    ('verification', 'RETURNED_USER', 'COO_APPROVED'): ((), ('manager', 'reviewer'), True, 'approved invoice sent back to you', 'approval taken back by the manager',
+        {'creator': '!The manager ({by}) took the approval back and returned it to you. Please correct it and send it to the manager again.',
+         '*': '{by} took the approval back and returned it to the user. Nothing is needed from you now.',
+         'actor': 'You took the approval back and returned it to the user. You will get an e-mail when it is sent again.'}),
     ('verification', 'RETURNED_USER', '*'): ((), ('manager',), True, 'returned to you', 'returned to the user',
         {'creator': '!The manager ({by}) returned it to you. Please correct it and send it to the manager again.',
          'manager': '{by} returned it to the user. Nothing is needed from you now.',
@@ -112,6 +120,11 @@ PLAN = {
         {'creator': '!The COO ({by}) rejected it. Please revise it and send it again.',
          'manager': 'The COO ({by}) rejected it and returned it to the person who prepared it.',
          'actor': 'You rejected it and returned it to the person who prepared it.'}),
+    # 1D05: an approved and locked job opened again by the manager (a cheaper quotation came in)
+    ('quotation', 'Preparing', 'Finalized'): ((), ('manager', 'reviewer'), True, 'approved job sent back to you', 'approval taken back by the manager',
+        {'creator': '!The manager ({by}) took the approval back and returned it to you. It can be edited again: please revise it and send it again.',
+         '*': '{by} took the approval back and returned it to the person who prepared it. Nothing is needed from you now.',
+         'actor': 'You took the approval back and returned it to the person who prepared it. You will get an e-mail when it is sent again.'}),
     ('quotation', 'Preparing', 'Manager Review'): ((), ('manager',), True, 'returned to you by the manager', 'returned by the manager',
         {'creator': '!The manager ({by}) returned it to you. Please revise it and send it again.',
          'manager': '{by} returned it to the person who prepared it. Nothing is needed from you now.',
@@ -133,6 +146,8 @@ def todo(texts, person, roles=()):
     why = str(person.get('why') or '')
     if why in ('creator', 'actor'):
         key = why
+    elif why in ('sender', 'approver'):          # 1D05: who sent this version, who approved it
+        key = 'creator' if why == 'sender' else 'manager'
     elif why.startswith('admin'):
         key = roles[0] if roles else 'creator'
     elif why in ('reviewer', 'manager'):
@@ -218,9 +233,21 @@ def _role_of(r, roles):
     return next((x for x in roles if _is(r, x)), None)
 
 
-def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None, include_actor=False):
+def _who(rows, person):
+    """The account of {'id','name'} from a record's history: by its id, else (older records) the one account of that name."""
+    if not isinstance(person, dict):
+        return None
+    if person.get('id') is not None:
+        return next((r for r in rows if str(r['id']) == str(person['id'])), None)
+    name = str(person.get('name') or '').strip().casefold()
+    hit = [r for r in rows if name and name in (str(r['display_name'] or '').strip().casefold(), str(r['username'] or '').strip().casefold())]
+    return hit[0] if len(hit) == 1 else None
+
+
+def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None, include_actor=False, sender=None, approver=None):
     """Who hears about this step: [{id,name,email,role,why}]. why = 'actor' (a confirmation for the person who pressed,
-    only with include_actor), 'creator', a role, or 'admin (…)' standing in for a missing person."""
+    only with include_actor), 'creator', a role, 'sender' / 'approver' (1D05: of this version, whatever their role), or
+    'admin (…)' standing in for a missing person. mail: this step also goes to him by e-mail."""
     route = plan(kind, stage, previous)
     if not route:
         return []
@@ -251,6 +278,11 @@ def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None,
             if r['id'] == creator_id:
                 creator_found = True
                 add(r, 'creator')
+    sent, passed = _who(rows, sender), _who(rows, approver)
+    if creator and sent is not None and _can_see(sent, MODULE[kind]):
+        add(sent, 'sender')
+    if told and passed is not None and _can_see(passed, MODULE[kind]):
+        add(passed, 'approver')
     for r in rows:
         k = _role_of(r, told)
         if k and _can_see(r, MODULE[kind]):
@@ -262,6 +294,13 @@ def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None,
         for r in rows:
             if r['role'] == 'admin' and r['id'] != actor_id:
                 add(r, 'admin (no ' + ('/'.join(act) or 'creator') + ' account)')
+    # 1D05: the e-mail goes to the people of this record only — see the top of this file
+    own = {actor_id, creator_id} | {r['id'] for r in (sent, passed) if r is not None}
+    reviewed = stage in ('COO Reviewed', 'COO_REVIEWED')
+    for o in out:
+        o['mail'] = not o['why'].startswith('admin') and (
+            o['id'] in own or o['why'] in act or o['why'] == 'reviewer'
+            or reviewed and passed is None and o['why'] == 'manager')          # reviewed before anyone approved it
     return out
 
 
@@ -286,6 +325,8 @@ def _texts(kind, stage, info, actor_name, previous=None):
     lines.append(f'By: {actor_name}')
     if info.get('reason'):
         lines.append(f'Note: {info["reason"]}')
+    if info.get('left'):
+        lines.append(f'Work order still there: {info["left"]} — cancel it if the supplier changes')
     return title, '\n'.join(lines)
 
 
@@ -316,11 +357,12 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
     mail = email_delivery.configured()
     with _open(database) as conn:
         _ensure(conn)
-        people = recipients(conn, kind, stage, creator_id, actor.get('id'), previous, include_actor=True)
+        people = recipients(conn, kind, stage, creator_id, actor.get('id'), previous, include_actor=True, sender=info.get('sender'), approver=info.get('approver'))
         ids = []
         for p in people:
-            # 1C26: an administrator standing in for a missing role is told in BoilerMech only, not by e-mail
-            status = 'in BoilerMech only' if p['why'].startswith('admin') else (('queued' if mail else 'off') if p['email'] else 'no e-mail')
+            # 1C26: an administrator standing in for a missing role is told in BoilerMech only, not by e-mail (1D05: so is
+            # everybody who is not one of the record's own people at this step)
+            status = 'in BoilerMech only' if not p['mail'] else (('queued' if mail else 'off') if p['email'] else 'no e-mail')
             p['emailStatus'] = status
             p['todo'], p['act'] = todo(route[5], p, route[0])
             p['todo'] = p['todo'].replace('{by}', actor_name).replace('{role}', role_name)
@@ -332,7 +374,7 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
             ids.append(row[0] if row else None)
         conn.commit()
     if mail:
-        jobs = [(nid, p) for nid, p in zip(ids, people) if p['email'] and not p['why'].startswith('admin')]
+        jobs = [(nid, p) for nid, p in zip(ids, people) if p['email'] and p['mail']]
         if jobs:
             run = lambda: _send_all(jobs, title, body, link, database, kind)
             if SYNC:
@@ -340,7 +382,7 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
             else:
                 threading.Thread(target=run, daemon=True, name='bm-notify-mail').start()
     others = sorted((p for p in people if p['why'] != 'actor'), key=lambda p: not p['act'])   # who must act first
-    to = [p['email'] for p in others if p['email']]
+    to = [p['email'] for p in others if p['email'] and p['mail']]
     mailto = ''
     if to and not mail:
         mailto = 'mailto:' + ','.join(urllib.parse.quote(a, safe='@.') for a in to) + '?' + urllib.parse.urlencode(

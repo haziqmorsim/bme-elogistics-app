@@ -595,7 +595,7 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approv
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li :is(small){margin-top:2px!important;font-size:13px!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.done{color:var(--c-ink)!important}html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.done i{border-color:var(--c-good)!important;background:var(--c-goodSoft)!important;color:var(--c-good)!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.now{color:var(--c-ink)!important;font-weight:600!important}html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .coo-steps li.now i{border-color:var(--c-warn)!important;background:var(--c-warnSoft)!important;color:var(--c-warn)!important}
-html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor.qx-final #approvalPanel .ap-back{display:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor.qx-final:not(.qx-reopen) #approvalPanel .ap-back{display:none!important}
 @media (max-width:640px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #approvalPanel .ap-acts>button{flex:1 1 100%}}
 /* 1C99: the closed fee drawer waits beside the page — its shadow fell on the right edge of every page */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #drawer.drawer:not(.open){box-shadow:none!important}

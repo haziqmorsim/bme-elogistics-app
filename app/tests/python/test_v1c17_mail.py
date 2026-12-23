@@ -185,7 +185,7 @@ if made:
             check('… the manager (confirmation) and the preparer (status) too', sorted(x['to'][0] for x in box.mails[before:]) == [b'c17@test.local', b'm17@test.local', b'u17@test.local'])
             before = len(box.mails)
             wn.notify('quotation', 'q-17', 'Finalized', {'id': ids['coo'], 'role': 'coo', 'displayName': 'C17'}, {'label': 'Q-117'}, creator_id=ids['user'])
-            check('Quotation finalized: the preparer and the manager are e-mailed, the COO a confirmation', sorted(x['to'][0] for x in box.mails[before:]) == [b'c17@test.local', b'm17@test.local', b'u17@test.local'])
+            check('Quotation finalized: the preparer and whoever approved it are e-mailed (1D05)', sorted(x['to'][0] for x in box.mails[before:]) == [b'c17@test.local', b'u17@test.local'], [x['to'] for x in box.mails[before:]])
         finally:
             wn.SYNC = False
 

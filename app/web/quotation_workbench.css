@@ -2037,7 +2037,7 @@ html:not(#v1c):not(#q67) body #approvalPanel button:disabled{opacity:.42!importa
 /* 1C67 · a locked (approved) quotation shows only what can still be done: reading, comparing, printing, the work order —
    the editing tools are hidden instead of sitting there greyed out */
 #quoteEditor.management-locked :is([data-add-fee],#addSupplier,#removeSupplier,#reorderFees,#addFeeQuick,#addSection,#goToMissing,#qaOpenBtn,#qxPriceBtn,#qxUomBtn,#qxRfqBtn,#qxPasteBtn,#qxKeysBtn,#qxPlBtn,#worksheetCommands,.remove-fee,.section-delete-icon,.section-add-fee,.equip-add,.equip-remove,#sendManager){display:none!important}
-#quoteEditor.management-locked #saveQuotation,#quoteEditor.qx-final #finalizeQuotation,#quoteEditor.qx-final #returnPrepare,#quoteEditor.qx-final label:has(> #cooReturnReason){display:none!important}
+#quoteEditor.management-locked #saveQuotation,#quoteEditor.qx-final #finalizeQuotation,#quoteEditor.qx-final:not(.qx-reopen) #returnPrepare,#quoteEditor.qx-final:not(.qx-reopen) label:has(> #cooReturnReason){display:none!important}
 /* 1C67 · Price change: the same route only, or any route (the same supplier, the same fee) */
 .qx-pc-seg{display:inline-flex;margin-right:6px}
 .qx-pc-seg .qx-pc-btn{border-radius:0;margin:0}

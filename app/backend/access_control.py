@@ -1096,13 +1096,16 @@ def accept_invitation(database, token, password, confirmation=None, display_name
         c.execute("UPDATE bm_invitations SET status='accepted', accepted_at=?, user_id=? WHERE id=?", (now, new_id, r['id']))
         inviter = c.execute('SELECT email,username,display_name FROM bm_users WHERE id=? AND active=1', (r['invited_by'],)).fetchone() if r['invited_by'] else None
     _supabase_mirror_later('create', r['email'], name, r['role'])
-    # 1C23: welcome e-mail to the new person, and the administrator who invited hears it was accepted
+    # 1C23: welcome e-mail to the new person
     role_name = ROLE_NAME.get(r['role'], r['role'])
     _account_mail_later(r['email'], name, 'your account is ready', 'your BoilerMech account is ready. Sign in with your e-mail address and the password you just chose.',
                         rows=(('Account', r['email']), ('Role', role_name)), link=_public_link('/login.html'), button='Sign in', kind='welcome')
-    if inviter:
-        _account_mail_later(inviter['email'], inviter['display_name'] or inviter['username'], f'{name} accepted your invitation',
-                            f'{name} accepted your invitation and the account is now active.', rows=(('Account', r['email']), ('Role', role_name)),
+    # 1D05: that somebody accepted goes to the sender mailbox (autopro@…), not to the administrator who invited
+    own = str(email_delivery.settings().get('SMTP_FROM') or '').strip()
+    if '@' in own:
+        by = (inviter['display_name'] or inviter['username']) if inviter else ''
+        _account_mail_later(own, 'BoilerMech team', f'{name} accepted the invitation',
+                            f'{name} accepted the invitation and the account is now active.', rows=(('Account', r['email']), ('Role', role_name), ('Invited by', by)),
                             link=_public_link('/admin.html'), button='Open User Management', kind='invitation accepted')
     return {'ok': True, 'email': r['email'], 'message': 'Your account is ready. Sign in with your e-mail address and your new password.'}
 

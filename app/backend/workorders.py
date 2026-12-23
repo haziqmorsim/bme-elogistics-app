@@ -1093,6 +1093,12 @@ def drop_auto_drafts(quotation_id, actor):
     return gone
 
 
+def live_for(quotation_id):
+    """1D05: the work orders of a job that are not cancelled: [{'woNo','supplier','status'}]."""
+    return [{'woNo': str(o.get('woNo') or ''), 'supplier': str(o.get('supplier') or ''), 'status': str(o.get('status') or '')}
+            for o in list_orders() if (o.get('source') or {}).get('id') == quotation_id and o.get('status') != 'Cancelled']
+
+
 # ── import of an Excel work order (.xls / .xlsx) ─────────────────────────────────────────────────────────────────
 def _grid(blob, name=''):
     if blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':

@@ -46,8 +46,8 @@ HOWTO = [
     ('job_edit_locked', 'quotation', (r'\b(edit|change|unlock|reopen|re-open|modify)\b.{0,30}\b(approved|locked|finali[sz]ed)\b', r'\b(can ?not|can\'?t|unable to)\b.{0,12}\b(edit|change)\b.{0,20}\b(jobs?|quotations?|rates?|prices?)\b', r'\bwhy\b.{0,20}\blocked\b'),
      'Change a job that is approved and locked', (
         'An approved job is locked so its figures stay as they were approved.',
-        'Open it → **More actions** → **Duplicate job** to make a new version you can change, then send that one for approval.',
-        'A job that is only waiting for the manager can be sent back to you by the manager with **↩ Send Back for Revision**.')),
+        'Ask someone with the Approve right to open it, write the reason under step 04 and press **↩ Send Back for Revision**. You can then edit it and send it for approval again.',
+        'To keep the approved job as it is, use **More actions** → **Duplicate job** and change the copy instead.')),
     ('job_history', 'quotation', (r'\b(check|compare|see|where)\b.{0,30}\b(price history|past prices?|earlier prices?|old prices?|last price)\b', r'\bprice history\b.{0,16}\b(page|where|how)\b'),
      'Compare a rate with earlier prices', ('In the job, press **Last Price** above the worksheet: every fee shows what was invoiced or quoted before.',
                                             '**Compare with history** checks one fee line, with the route, the size and the unit you choose. In **AI Verification** the tab **Price history** does the same for any fee.')),

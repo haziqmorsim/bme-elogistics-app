@@ -61,7 +61,12 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
         manager_direct=action=='to_coo' and previous=='Preparing' and approver
         if action=='to_coo' and previous not in ('Manager Review',) and not manager_direct:
             raise QuotationConflict('Send quotation to Manager Review first' if previous!='Manager Approved' else 'Already approved by the manager — it now waits for the invoice')
-        if previous=='Finalized':raise QuotationConflict('Finalized quotation is read-only. Duplicate it for a new revision.')
+        # 1D05: an approved and locked job can be sent back by an approver (a cheaper quotation came in): it is opened again
+        reopen=previous=='Finalized' and action=='to_preparing'
+        if reopen and not approver:raise PermissionError('Only an approver may send an approved job back')
+        if reopen and (payload.get('finalizedBy') or {}).get('kind')=='invoice':
+            raise QuotationConflict('This job was locked by its approved invoice. Return that invoice in AI Verification first, then send the job back.')
+        if previous=='Finalized' and not reopen:raise QuotationConflict('Finalized quotation is read-only. Ask an approver to send it back, or duplicate it for a new revision.')
         # 1C23: the manager approves; the COO approves the invoice later, which finalizes the quotation
         newstatus={'to_manager':'Manager Review','to_coo':'Manager Approved','to_preparing':'Preparing','finalize':'Finalized'}[action]
         if action=='finalize':
@@ -81,6 +86,11 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
                 raise ValueError('The chosen supplier has no priced fee line — enter at least one rate before approving')
             payload['selectedSupplierId']=supplier_id
             payload['finalizedAt']=now
+        released=''
+        if reopen:
+            released=next((str(s.get('name') or '') for s in payload.get('suppliers') or [] if s.get('id')==payload.get('selectedSupplierId')),'')
+            for k in ('finalizedAt','selectedSupplierId','finalizedBy'):payload.pop(k,None)
+            if isinstance(payload.get('meta'),dict):payload['meta'].pop('managerName',None)      # whoever approves next is named anew
         if newstatus=='Preparing':payload.pop('cooReview',None);payload.pop('reviews',None)   # 1C37/1C52: returned — the next version is reviewed again
         payload['managementDecision']={'status':newstatus,'by':actor_name,'at':now}
         payload['status']=newstatus
@@ -89,8 +99,9 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
         if manager_direct and not str(reason or '').strip():
             reason='Prepared and approved by the manager — waits for the invoice'
         history.append({'action':action,'from':previous,'status':newstatus,'at':now,
-                        'by':actor_name,
+                        'by':actor_name,'byId':(actor or {}).get('id'),
                         'selectedSupplierId':supplier_id if action=='finalize' else '',
+                        **({'releasedSupplier':released[:120]} if released else {}),
                         'reason':str(reason or '').strip()[:2000]})
         payload['decisionHistory']=history[-150:]
         payload['updatedBy']=actor_name
@@ -101,6 +112,20 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
         conn.execute('UPDATE quotation_documents SET payload=?,updated_at=? WHERE id=?',
                      (json.dumps(payload,ensure_ascii=False,separators=(',',':')),now,doc_id))
     return {'ok':True,'status':newstatus,'updatedAt':now,'quotation':payload}
+
+def step_people(history):
+    """1D05 · Who sent the version now on the way and who approved it: {'sender': {'id','name'}, 'approver': {...}} from the
+    history of a job or an invoice review (what came before the last return belongs to an older version)."""
+    out={}
+    rows=[h for h in history or [] if isinstance(h,dict)]
+    back=lambda h:str(h.get('action') or '').lower() in ('to_preparing','reopen_by_invoice','return_user','return_manager')
+    if rows and back(rows[-1]):rows=rows[:-1]                      # the return just made: the version it ends
+    for h in reversed(rows):
+        if back(h):break
+        a=str(h.get('action') or '').lower()
+        k='approver' if a in ('finalize','to_coo','coo_finalize') else 'sender' if a in ('to_manager','user_complete','manager_submit') else ''
+        if k and k not in out:out[k]={'id':h.get('byId'),'name':str(h.get('by') or '')}
+    return out
 
 def coo_review(doc_id,actor,note=''):
     """1C52: anyone with the Review right (not only the COO) marks the quotation as reviewed once it was sent to the

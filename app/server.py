@@ -2628,6 +2628,7 @@ class Handler(SimpleHTTPRequestHandler):
                 info={'label':rec.get('invoiceRef') or '','supplier':rec.get('supplier') or rec.get('supplierName') or '',
                       'project':rec.get('project') or '','amount':('RM {:,.2f}'.format(tot) if tot else ''),'reason':str(req.get('reason') or '')[:500],'from':before}
                 step_stage='COO_REVIEWED' if str(req.get('action') or '')=='coo_review' else rec.get('workflowStage')   # 1C36
+                info.update(quotation_board.step_people(rec.get('workflowHistory')))   # 1D05
                 notified=self._notify('verification',rec.get('id') or workflow_route.group(1),step_stage,user,info,rec.get('createdByUserId'))
                 quote_step=self._quotation_follows_invoice(rec,before,user) if str(req.get('action') or '')!='coo_review' else None
                 return self.respond(200,{'record':rec,'notified':notified,'quotation':quote_step})
@@ -2813,11 +2814,16 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.respond(403,{'error':'Only an approver may return a quotation under review'})
                 try:before=quotation_board.get_status(m.group(1))   # V1C·19: rejected by the COO vs. returned by the manager
                 except Exception:before=''
+                if action=='to_preparing' and before=='Finalized':
+                    # 1D05: the approved job is opened again — not while an invoice of it is approved (that invoice was checked
+                    # against these very prices)
+                    held=[str(r.get('invoiceRef') or '') for r in verification.records_for_quote(m.group(1)) if r.get('workflowStage')=='COO_APPROVED']
+                    if held:return self.respond(409,{'error':'Invoice '+', '.join(held[:5])+' of this job is already approved in AI Verification. Return that invoice to the user first, then send the job back.'})
                 result=quotation_board.decision_action(m.group(1),action,req.get('credential'),req.get('signature',''),req.get('reason',''),req.get('supplier_id',''),actor=user)
                 q=result.get('quotation') or {};meta=q.get('meta') or {}
                 info={'label':job_numbers.display(q.get('quotationNumber')) or meta.get('project') or 'New job','project':meta.get('project') or '','reason':str(req.get('reason') or '')[:500],'from':before,
                       'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),'') if result.get('status')=='Finalized' else ''}
-                result['notified']=self._notify('quotation',m.group(1),result.get('status'),user,info,q.get('createdByUserId'))
+                info.update(quotation_board.step_people(q.get('decisionHistory')))   # 1D05: who sent it, who approved it
                 # 1C68: approved → its work order is there at once (a Draft to check and issue); never stops the approval
                 import workorders
                 # 1C91: decided by where the job really is after the action — the COO's "Mark as reviewed" answers "COO
@@ -2831,6 +2837,12 @@ class Handler(SimpleHTTPRequestHandler):
                 elif before in workorders.FROM_STATUSES and after not in workorders.FROM_STATUSES:
                     try:result['workOrderRemoved']=workorders.drop_auto_drafts(m.group(1),user)
                     except Exception:pass
+                    try:   # 1D05: a work order that was issued, or changed by hand, stays: said, so nobody forgets it
+                        left=workorders.live_for(m.group(1))
+                        result['workOrdersLeft']=left[:10]
+                        if left:info['left']='; '.join(' '.join(filter(None,(x['woNo'],x['supplier'],'('+x['status']+')'))) for x in left[:5])
+                    except Exception:pass
+                result['notified']=self._notify('quotation',m.group(1),result.get('status'),user,info,q.get('createdByUserId'))
                 if result.get('status')=='Manager Approved':
                     # 1C23: the invoice may already have been approved by the COO — then the quotation is finalized now
                     linked=[r for r in verification.records_for_quote(m.group(1))]
