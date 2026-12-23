@@ -12,6 +12,7 @@ import datetime
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -65,8 +66,12 @@ def effort():
 _DROPPABLE = (('output_config', ('output_config', 'effort')), ('tool_choice', ('tool_choice',)), ('thinking', ('thinking',)))
 
 
+_UNTIL = threading.local()       # 1D08: when the caller stops waiting: an answer that took too long is not asked for twice more after that
+
+
 def _send(body, deadline, quick=False):
     """quick (1C95): an answer that takes too long is not asked for again here — the caller asks in another way."""
+    _UNTIL.at = deadline
     while True:
         try:
             return _post(body, timeout=max(15, min(60, deadline - time.time())), **({'quick': True} if quick else {}))
@@ -180,7 +185,7 @@ def _post(body, timeout, quick=False):
         except Exception as exc:  # network
             last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
             unreachable += 'Timeout' not in type(exc).__name__      # a slow answer is not a dead line
-            if quick and 'Timeout' in type(exc).__name__:
+            if 'Timeout' in type(exc).__name__ and (quick or time.time() + 15 > (getattr(_UNTIL, 'at', None) or 9e12)):
                 break
             continue
         if r.status_code == 200:

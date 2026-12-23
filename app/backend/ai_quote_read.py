@@ -14,7 +14,8 @@ import re
 import time
 
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
-READ_VERSION = '1D03-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+SWAP_WAIT = 6.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
+READ_VERSION = '1D08-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -151,16 +152,45 @@ def _blocks_for(blob, name):
             if data.startswith(b'%PDF') or _image_type(data):
                 out.append({'type': 'text', 'text': 'Attachment: ' + str(att.get('name') or '')[:120]})
                 out.extend(_blocks_for(data, att.get('name') or ''))
+            elif re.search(r'\.(?:xlsx|xlsm|xls|csv)$', str(att.get('name') or ''), re.I):       # 1D08: a price list attached as a workbook was not shown to it
+                try:
+                    more = _sheet_blocks(data, att.get('name') or '')
+                except Exception:  # noqa: BLE001 — not a workbook that can be opened
+                    continue
+                out.append({'type': 'text', 'text': 'Attachment: ' + str(att.get('name') or '')[:120]})
+                out.extend(more)
         return out
-    # Excel / CSV: the cell text, row by row
+    return _sheet_blocks(blob, name)
+
+
+def _sheet_blocks(blob, name):
+    """Excel / CSV: the cell text, row by row. 1D08: a cell left empty keeps its place between the bars (a price under "MYR" stood
+    under "USD" when the empty USD cell was left out), and a price list pasted on the sheet as a picture is seen as one."""
     import supplier_document_import as sdi
-    doc = sdi.extract(blob, name, store=False, with_pages=True)
-    rows = []
+    doc = sdi.extract(blob, name, store=False, with_pages=True, ai=False)
+    rows, seen = [], False
     for p in doc.get('pages') or []:
+        if p.get('ocr'):
+            seen = True
+            continue
+        lines = p.get('lines') or []
+        used = sorted({c.get('x0', 0) for ln in lines for c in ln.get('cells') or [] if len(ln.get('cells') or []) > 1})[:40]
         rows.append('--- ' + str(p.get('sheet') or 'page %s' % p.get('page')))
-        for line in p.get('lines') or []:
-            rows.append(' | '.join(c.get('t', '') for c in line.get('cells') or []))
-    return [{'type': 'text', 'text': '\n'.join(rows)[:60000]}]
+        for ln in lines:
+            cells = ln.get('cells') or []
+            if len(cells) < 2 and cells and cells[0].get('x0', 0) <= (used[0] if used else 0):
+                rows.append(cells[0].get('t', ''))
+                continue
+            by = {c.get('x0', 0): c.get('t', '') for c in cells}
+            rows.append(' | '.join(by.get(x, '') for x in used) if set(by) <= set(used) else ' | '.join(by.values()))
+    out = [{'type': 'text', 'text': '\n'.join(rows)[:60000]}]
+    if seen:
+        import sheet_cells
+        for n, data in sheet_cells.pictures(blob)[:3]:
+            if _image_type(data):
+                small, kind = _small_image(data)
+                out.append({'type': 'image', 'source': {'type': 'base64', 'media_type': kind, 'data': base64.b64encode(small).decode()}})
+    return out
 
 
 def read(blob, name=''):
@@ -184,13 +214,7 @@ def read(blob, name=''):
     if res.get('stop_reason') in ('max_tokens', 'refusal'):
         raise ValueError('The AI answer was cut off')
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
-    m = re.search(r'\{.*\}', text, re.S)
-    if not m:
-        raise ValueError('The AI could not read fee lines from this file')
-    try:
-        reading = json.loads(m.group(0))
-    except ValueError:
-        raise ValueError('The AI answer could not be read')
+    reading = _object(text)
     if not isinstance(reading, dict) or not isinstance(reading.get('lines'), list):
         raise ValueError('The AI could not read fee lines from this file')
     lines = []
@@ -267,6 +291,8 @@ Rules:
   EXPORT tells it when the quotation does not.
 - "rate" is the price per unit BEFORE tax. If a printed amount includes SST, give the rate before tax and sst=true.
 - unit: "per m3 or MT whichever is higher", "per RT", "M3/MT", "per W/M" -> "W/M"; "per cbm" only -> "CBM"; "per shipment"/"shpt" -> "SHPT"; "per B/L" -> "BL".
+- A table with a price column for each currency, container size, lorry, zone or route: each price belongs to the heading it
+  is printed under (currency, size and unit from that heading); an empty cell (nothing between two bars) has no price.
 - "min": the minimum charge as an AMOUNT (e.g. "MIN 1 CBM" at RM 280 per CBM -> 280; "Minimum 200" -> 200). A column
   headed "Minimum" / "Minimum Unit" gives the minimum ("50.00 SET" under it -> min 50, unit SET), never a quantity.
 - A printed price of 0.00: with "as per receipt" / "at cost" -> rate null, cond "cost"; with nothing said -> rate null,
@@ -351,19 +377,40 @@ and lines you may have missed or read twice.
 Answer with the complete corrected JSON object only, in the same form."""
 
 
+def _object(text):
+    """The JSON object of an answer, or None. 1D08: words after it, a comma too many or a line break inside a text do not lose it."""
+    at = text.find('{')
+    if at < 0:
+        return None
+    raw = text[at:]
+    for t in (raw, re.sub(r',(\s*[}\]])', r'\1', raw)):
+        try:
+            return json.JSONDecoder(strict=False).raw_decode(t)[0]
+        except ValueError:
+            continue
+    return None
+
+
 def _ask(body, deadline):
+    """The answer as an object. 1D08: one that cannot be read, or stopped half way, is asked for once more when there is time."""
+    began = time.time()
+    try:
+        return _ask_once(body, deadline)
+    except ValueError:
+        if time.time() - began > 15 or deadline - time.time() < 20:
+            raise
+    return _ask_once(body, deadline)
+
+
+def _ask_once(body, deadline):
     import ai_agent
     res = ai_agent._send(body, deadline)
     if res.get('stop_reason') in ('max_tokens', 'refusal'):      # 1D03: a list of fees cut off in the middle is not the quotation
         raise ValueError('The AI answer was cut off')
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
-    m = re.search(r'\{.*\}', text, re.S)
-    if not m:
+    r = _object(text)
+    if r is None:
         raise ValueError('The AI could not read this quotation')
-    try:
-        r = json.loads(m.group(0))
-    except ValueError:
-        raise ValueError('The AI answer could not be read')
     if not isinstance(r, dict) or not isinstance(r.get('lines'), list):
         raise ValueError('The AI could not read the rates of this quotation')
     return r, text
@@ -426,6 +473,7 @@ def read_record(blob, name=''):
     if isinstance(kept, dict):
         rec = reconcile(record_from(kept))
         if rec.get('check', {}).get('ok'):
+            rec.update({k: v for k, v in (kept.get('_said') or {}).items() if v})      # 1D08: what was to be checked still is
             return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True}
     started = time.time()
     look = _second_look(blob, name, content)
@@ -433,7 +481,7 @@ def read_record(blob, name=''):
     rec = reconcile(record_from(r))
     raw = r
     rounds = 1
-    spare = None                                                      # the reading of the two that was not taken
+    spare = first = None                                              # the reading of the two that was not taken
     if not rec.get('check', {}).get('ok') and time.time() - started < TIME_LIMIT * 0.55:
         why = rec.get('check', {}).get('why') or 'The fees do not add up to the printed total.'
         body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]},
@@ -444,11 +492,11 @@ def read_record(blob, name=''):
             rounds = 2
             spare = rec2
             if rec2.get('check', {}).get('ok') or abs(rec2.get('check', {}).get('diff') or 1e9) < abs(rec.get('check', {}).get('diff') or 1e9):
-                spare, rec, raw = rec, rec2, r2
+                spare, rec, raw, first = rec, rec2, r2, r
+            else:
+                first = r2
         except Exception:   # noqa: BLE001 — the first reading is kept
             pass
-    if rec.get('check', {}).get('ok'):
-        AC.put('quote', ck, raw)
     # 1D03: a scan — every price that no printed total proves is compared with what Tesseract read; where the two differ the AI looks
     # again, and what it still reads differently is shown to be checked
     import quote_text_read as QT
@@ -456,20 +504,20 @@ def read_record(blob, name=''):
     if scan and not QT.exact(rec):
         other = look(started + TIME_LIMIT * 1.15 - time.time())
         if other:
-            bad, gone = QT.against(other, rec), QT.missed(other, rec)
+            bad, gone = QT.against(other, rec) + QT.other_basis(other, rec), QT.missed(other, rec)
             if (bad or gone) and spare and spare.get('lines') and not QT.exact(spare):
-                b2, g2 = QT.against(other, spare), QT.missed(other, spare)
+                b2, g2 = QT.against(other, spare) + QT.other_basis(other, spare), QT.missed(other, spare)
                 if len(b2) + len(g2) < len(bad) + len(gone):               # neither comes to the printed total: the one the scan's second reader agrees with more
-                    rec, bad, gone = spare, b2, g2
+                    rec, raw, bad, gone = spare, first, b2, g2
             if (bad or gone) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(bad, gone))}]
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
                     rec2 = reconcile(record_from(r2))
-                    b2, g2 = QT.against(other, rec2), QT.missed(other, rec2)
+                    b2, g2 = QT.against(other, rec2) + QT.other_basis(other, rec2), QT.missed(other, rec2)
                     rounds = 2
                     if rec2.get('lines') and (QT.exact(rec2) or len(b2) + len(g2) <= len(bad) + len(gone)):
-                        rec, bad, gone = rec2, b2, g2
+                        rec, raw, bad, gone = rec2, r2, b2, g2
                 except Exception:   # noqa: BLE001 — the first reading is kept
                     pass
             if bad:
@@ -478,27 +526,70 @@ def read_record(blob, name=''):
                 rec['unread'] = gone
             if (bad or gone) and other.get('blur'):
                 rec['blur'] = True
-    # 1D00: with no printed total to prove it, the reading is checked against the quotation's own words: every price it gives
-    # must be printed there, and a printed price that is in none of its fees is shown
-    if rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):
-        text_ = '' if scan and rec.get('unread') else QT.plain_text(blob, name)
-        if text_:
-            rec['unread'], rec['unprinted'] = QT.left_over(text_, rec), QT.not_printed(text_, rec)
-            if (rec['unprinted'] or rec['unread']) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.55:
-                why = ' '.join(x for x in (
-                    'These prices you gave are printed nowhere in the quotation: ' + '; '.join(rec['unprinted'][:6]) + '.' if rec['unprinted'] else '',
-                    'These printed prices are in none of your lines: ' + '; '.join('%s ("%s")' % (u['amount'], u['text']) for u in rec['unread'][:6]) + '. Add each as a line, or leave it out only if it is not a price for this job.' if rec['unread'] else '') if x)
-                body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
+    elif scan and len([l for l in rec.get('lines') or [] if l.get('rate')]) > 1:
+        # 1D08: the total proves the figures, not that each stands on its own fee: two prices that changed places add up as well
+        other = look(min(SWAP_WAIT, started + TIME_LIMIT - time.time()))
+
+        def both(r):
+            a, g = QT.uncounted(other, r)
+            return a + [x for x in QT.swapped(other, r) if x['text'] not in {y['text'] for y in a}], g
+        turned, gone = both(rec) if other else ([], [])
+        if turned or gone:
+            if rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
+                body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(turned, gone))}]
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
                     rec2 = reconcile(record_from(r2))
-                    u2, p2 = QT.left_over(text_, rec2), QT.not_printed(text_, rec2)
                     rounds = 2
-                    if rec2.get('lines') and len(p2) <= len(rec['unprinted']) and len(u2) + len(p2) < len(rec['unread']) + len(rec['unprinted']):
-                        rec = rec2
-                        rec['unread'], rec['unprinted'] = u2, p2
+                    if QT.exact(rec2):
+                        rec, raw = rec2, r2
+                        turned, gone = both(rec2)
                 except Exception:   # noqa: BLE001 — the first reading is kept
                     pass
+            if turned:
+                rec['unsure'] = turned
+            if gone:
+                rec['unread'] = gone
+    # 1D00: with no printed total to prove it, the reading is checked against the quotation's own words: every price it gives
+    # must be printed there, and a printed price that is in none of its fees is shown. 1D08: Excel and e-mails too, and each price
+    # must stand on its own fee's line, in the currency and per the unit of its column
+    own = None
+    if not scan:
+        try:
+            own = QT.exact_look(blob, name)
+        except Exception:  # noqa: BLE001 — a check only
+            own = None
+    open_ = rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok')
+    text_ = ('' if scan and rec.get('unread') else QT.plain_text(blob, name) or (own or {}).get('text') or '') if open_ else ''
+
+    def doubts(r):
+        gone = QT.left_out(own, r) if own else []
+        more = QT.left_over(text_, r) if text_ else []
+        return (gone + [u for u in more if not any(u['amount'] == g['amount'] for g in gone)], QT.not_printed(text_, r) if text_ else [], QT.apart(own, r) if own else [])
+    if text_ or own:
+        un, no, odd = doubts(rec)
+        if (un or no or odd) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.55:
+            why = ' '.join(x for x in (
+                'These prices you gave are printed nowhere in the quotation: ' + '; '.join(no[:6]) + '.' if no else '',
+                'These printed prices are in none of your lines: ' + '; '.join('%s ("%s")' % (u['amount'], u['text']) for u in un[:6]) + '. Add each as a line, or leave it out only if it is not a price for this job.' if un else '',
+                'The table gives these differently — look at the row and the column heading of each again: ' + '; '.join(
+                    '"%s": you gave %s%s' % (u['text'], u['amount'], ', the table ' + ' / '.join(u['other']) if u.get('other') else '') for u in odd[:8]) + '.' if odd else '') if x)
+            body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
+            try:
+                r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+                rec2 = reconcile(record_from(r2))
+                u2, n2, o2 = doubts(rec2)
+                rounds = 2
+                if rec2.get('lines') and (open_ or QT.exact(rec2)) and len(n2) <= len(no) and len(u2) + len(n2) + len(o2) < len(un) + len(no) + len(odd):
+                    rec, raw, un, no, odd = rec2, r2, u2, n2, o2
+            except Exception:   # noqa: BLE001 — the first reading is kept
+                pass
+        if text_ or un:
+            rec['unread'], rec['unprinted'] = un, no
+        if odd:
+            rec['unsure'] = odd
+    if rec.get('check', {}).get('ok'):
+        AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur') if rec.get(k)}))
     return {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds}
 
 
@@ -564,6 +655,7 @@ def record_from(r):
             main[0]['type'] = ('Lump sum — ' + (t[:1].lower() + t[1:] if re.match(r'[A-Z][a-z]', t) else t))[:200]
     # 1C99: "Potr" / "Prot" on a supplier's quotation is a slip for "Port" — kept, the route matched nothing already saved
     for k in ('origin', 'destination', 'pol', 'pod'):
+        out[k] = re.sub(r"\bF['\u2019\u2018]ort\b", 'Port', out[k])                 # 1D08: a P read as F' on a scan
         out[k] = re.sub(r'\b(P)(?:otr|rot)\b(?=\s+[A-Za-z])', r'\1ort', re.sub(r'\bP(?:OTR|ROT)\b(?=\s+[A-Z])', 'PORT', out[k]))
     # 1C93: from the Peninsula to Sabah / Sarawak / Labuan (or back) is a domestic shipment, whatever the forwarder's form
     # calls it ("Export forwarding charges")

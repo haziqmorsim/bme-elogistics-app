@@ -324,9 +324,11 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
         # it is that invoice's next page
         for loose in outcome.get('loosePages') or []:
             if docs and not any(v.get('invoiceRef') for v in found):
-                last = next(reversed(docs.values()))
+                last = next((d for d in reversed(docs.values()) if d.get('invoiceRef')), None) or next(reversed(docs.values()))
                 pg = dict(loose, page=idx + 1, pages=[idx + 1])
                 if join_loose(last, pg):
+                    for k in [k for k, d in docs.items() if d is not last and not d.get('invoiceRef') and set(d.get('pages') or [0]) <= set(last.get('pages') or [])]:
+                        docs.pop(k)                          # 1D08: a page between, listed on its own until now
                     last['pages'].append(idx + 1)
                     last['fees'].extend(pg['fees'])
                     last['summary'] = pg['summary']
@@ -414,6 +416,8 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
                 if refs:doc[field] = refs
             doc['warnings'] = list(doc.get('warnings') or []) + list(inv.get('warnings') or [])
     invoices = list(docs.values())
+    for doc in invoices:
+        doc.pop('_held', None)
     try:
         import header_fields
         header_fields.series_check(invoices)   # V1C22: numbers vs the supplier's other invoices in this PDF

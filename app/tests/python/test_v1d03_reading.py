@@ -332,6 +332,6 @@ for f_ in ('page_cells', 'invoice_layout', 'page_image', 'page_ocr', 'page_words
     check(f_ + ' is in English', not re.search('[\u3400-\u9fff]', t), re.findall('.{0,20}[\u3400-\u9fff].{0,20}', t)[:2])
 js = (APP / 'web' / 'quote_records.js').read_text(encoding='utf-8')
 check('the quote record form marks a price that is hard to read', 'marked prices' in js and 'data-qdoubt' in js)
-check('… and so does the workbench', 'Hard to read on the scan' in (APP / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8'))
+check('… and so does the workbench', 'Not read the same way twice' in (APP / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8'))
 print(f'1D03 reading: {P} passed, {F} failed')
 sys.exit(1 if F else 0)

@@ -4448,7 +4448,7 @@ function qaLumpHtml(r){if(!r)return '';const l=(r.lines||[]).filter(x=>Number(x.
  const rows=[];
  const ck=[];   // 1D04: one short line, the full note as its tip
  if(r.blur&&l.length)ck.push(['Photo not clear','The picture is out of focus: compare the prices with the original, or take the photo again closer']);
- for(const u of us)ck.push([`${u.amount} ${u.text}${(u.other||[]).length?' — or '+u.other.join(' / '):''}`,'Hard to read on the scan']);
+ for(const u of us)ck.push([`${u.amount} ${u.text}${(u.other||[]).length?' — or '+u.other.join(' / '):''}`,'Not read the same way twice']);
  for(const u of un)ck.push([`${u.amount} is in no line`,u.text]);
  for(const x of np)ck.push([`${x} — not found in the file`,'']);
  if(ck.length)rows.push(`<div class="qa-ck" role="status"><b>Please check</b>${ck.map(([t,why])=>`<span${why?` title="${esc(why)}"`:''}>${esc(t)}</span>`).join('')}</div>`);

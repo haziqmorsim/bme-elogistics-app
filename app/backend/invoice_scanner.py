@@ -3112,10 +3112,11 @@ def _joins(doc,pg):
     the invoice's come to a total printed on it. → '' (it is not), 'proved', or 'maybe' (the invoice has no total yet and the
     page has charges: said, not added)."""
     loose=pg.get('loose') or {}
-    if pg.get('invoiceRef') or not loose.get('fees') or max(doc.get('pages') or [0])!=pg.get('page',0)-1:return ''
+    held=doc.get('_held') or []        # 1D08: the pages between, with charges and no total ("continued on next page")
+    if pg.get('invoiceRef') or not loose.get('fees') or max((doc.get('pages') or [0])+[h['page'] for h in held])!=pg.get('page',0)-1:return ''
     mine=(pg.get('supplier') or '').upper();have=(doc.get('supplier') or '').upper()
     if pg.get('supplierShort') and pg['supplierShort']!=doc.get('supplierShort'):return ''
-    old=[f.get('netRM') for f in doc.get('fees') or []];new=[f.get('netRM') for f in loose['fees']]
+    old=[f.get('netRM') for f in (doc.get('fees') or [])+[f for h in held for f in h['loose']['fees']]];new=[f.get('netRM') for f in loose['fees']]
     if not old or None in old or None in new:return ''
     both=round(sum(old)+sum(new),2);t=loose.get('tax') or 0
     want=[x for x in (loose.get('net'),loose.get('gross')) if x is not None]
@@ -3143,6 +3144,10 @@ def join_loose(doc,pg):
     invoice's number are put on it, and the invoice says so. True when it is one."""
     how=_joins(doc,pg)
     if how=='proved':
+        for h in doc.pop('_held',None) or []:      # 1D08: an invoice over three pages and more: the pages between are its own too
+            doc['fees']=list(doc.get('fees') or [])+h['loose']['fees'];doc['pages']=list(doc.get('pages') or [])+[h['page']]
+            doc['joinedPages']=list(doc.get('joinedPages') or [])+[h['page']]
+            doc['ocrWarnings']=[w for w in doc.get('ocrWarnings') or [] if not str(w).startswith('Page %s has no invoice number and lists charges'%h['page'])]
         l=pg['loose'];pg['fees'],pg['invoiceRef']=l['fees'],doc.get('invoiceRef')
         pg['supplier'],pg['supplierShort']=doc.get('supplier'),doc.get('supplierShort')
         s=pg['summary']=dict(pg.get('summary') or {})
@@ -3152,6 +3157,7 @@ def join_loose(doc,pg):
         for f in (doc.get('fees') or [])+pg['fees']:f['warnings']=[w for w in f.get('warnings') or [] if 'do not add up to a printed total yet' not in str(w)]
         return True
     if how=='maybe':
+        if pg['loose'].get('net') is None and pg['loose'].get('gross') is None:doc['_held']=list(doc.get('_held') or [])+[pg]
         doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['Page %s has no invoice number and lists charges of RM %s — not added; if it is part of this invoice, add them'%(pg['page'],format(sum(f['netRM'] for f in pg['loose']['fees']),',.2f'))]
     return False
 
@@ -3427,6 +3433,14 @@ def table_check(parsed,text,image=None,page_no=1,more=None):
         return parsed
     if b.get('validated') and len(b['rows'])==1 and 'the only charge' in (b['rows'][0].get('how') or '') and len(fees)>1:
         b=dict(b,validated=False)         # 'one charge = the total' only when nothing else reads more charges
+    if b.get('validated') and len(b['rows'])<len(priced):
+        # 1D08: the rows of one section and its sub-total, while the page has more charges and a larger total under them all: that proves
+        # nothing (six charges read became four without a word)
+        left=[round(f['netRM'],2) for f in priced]
+        for x in b['rows']:
+            if round(x['net'],2) in left:left.remove(round(x['net'],2))
+        had=round(sum(x['net'] for x in b['rows']),2);last=max([v for v in [(parsed.get('summary') or {}).get('grossRM')]+list(grands) if v] or [0])
+        if len(left)==len(priced)-len(b['rows']) and sum(left)>.011 and last>had*1.11+.02:b=dict(b,validated=False)
     every_row_proved=bool(b['rows']) and all(str(r.get('how') or '').startswith('amount proved') for r in b['rows'])
     use=b['validated'] or (len(b['rows'])>=len(fees) and len(b['rows'])>len(priced)) or \
         (every_row_proved and len(b['rows'])==len(fees) and sorted(r['net'] for r in b['rows'])!=sorted(f.get('netRM') or 0 for f in fees))
@@ -3909,7 +3923,8 @@ def _ai_checked(parsed,text,page_no,_apr,fields,head=None):
   pass
  _ai_fit_ref(parsed)
  try:
-  if head is not None and _apr.invoice_like(text):
+  # 1D08: a page with a number and charges is one too, whatever it calls itself ("CASH BILL", "DEBIT ADVICE"): its number went unchecked
+  if head is not None and (_apr.invoice_like(text) or parsed.get('invoiceRef') and any(f.get('netRM') is not None for f in parsed.get('fees') or []) and not other_document_page(text)):
    (state,_other),(dstate,_day)=_chk.numbers(parsed,head)
    if parsed.get('invoiceRef'):
     parsed['aiNumberSeen']=state
@@ -3921,6 +3936,7 @@ def _ai_checked(parsed,text,page_no,_apr,fields,head=None):
     elif state!='same' and parsed.get('aiRefFormat') is not True:more.append('invoice number not confirmed')
    if dstate=='other':
     more.append('invoice date');parsed['aiDateTess']=_day
+   if _chk.places(parsed,head):more.append('amounts')            # 1D08: two amounts that changed places add up all the same
  except Exception:   # noqa: BLE001
   pass
  return _ai_judge(parsed,text,page_no,_apr,more)

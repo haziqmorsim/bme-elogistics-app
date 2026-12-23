@@ -173,6 +173,13 @@ def summary(parsed, fields, text, make_fee, known=False, fits=None):
             if a_ is not None and b_ is not None and abs(a_ - b_) > .011 and not (tot['disc'] and abs(a_ - b_) - tot['disc'] < .011):
                 why.append('total')
                 break
+        # 1D08: the copy gave no total (its figure did not fit the lines) and the list has one that does: discount and tax taken in
+        if G is not None and have.get('grossRM') is None and mine and None not in nets:
+            fits_ = abs(sum(mine) - (tot['disc'] or 0) + (T or 0) - G) < .06
+            if fits_:
+                parsed['summary'] = dict(have, grossRM=G, evidence=dict(have.get('evidence') or {}, grossRM='Listed by Claude; the lines come to it'))
+            if not fits_ or not _figure_in(G, figures):
+                why.append('total')
     return why
 
 
@@ -197,6 +204,23 @@ def numbers(parsed, h):
         except Exception:  # noqa: BLE001
             out.append(('', ''))
     return out
+
+
+def places(parsed, h):
+    """1D08 · charges whose amounts changed places: the total proves the figures, not which charge each belongs to. Said only when
+    Tesseract, which read the head of the page anyway, saw each amount on the other charge's line → their names."""
+    import quote_text_read as QT
+    fees = [f for f in parsed.get('fees') or [] if f.get('netRM') and f.get('description')]
+    if len(fees) < 2 or not getattr(h, 'rows', None):
+        return []
+    rows = []
+    for r in h.rows:
+        am = {round(abs(n[0]), 2) for n in (L.num(c.t.replace('RM', '').replace('MYR', '').strip()) for c in r.cells) if n}
+        name = ' '.join(c.t for c in r.cells if re.search(r'[A-Za-z]{3}', c.t))
+        if name and am:
+            rows.append((name, am))
+    rec = {'lines': [{'type': str(f['description'])[:80], 'rate': abs(f['netRM']), 'uom': 'SHPT'} for f in fees]}
+    return [x['text'] for x in QT.swapped({'rows': rows, 'maybe': {}}, rec)]
 
 
 def decide(values):

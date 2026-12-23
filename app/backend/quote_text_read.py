@@ -1962,10 +1962,22 @@ _REST_SAME = re.compile(r"\b(?:(?:the\s+)?(?:rest|others?|balance|remaining)|all
                         r"|\blain[\s-]*lain\s+(?:harga\s+)?(?:sama|kekal)\b", _F)
 
 
+def _uncoded(out):
+    """1D08 · "A1 Seal Fee, A2 Documentation, B1 Delivery" in most of the fees: item numbers, not part of their names."""
+    rx = re.compile(r'^([A-HJ])\s?[.\-]?(\d{1,2})[.)]?\s+(?=[A-Za-z(])')
+    lines = out.get('lines') or []
+    got = [(l, m) for l in lines for m in [rx.match(str(l.get('description') or ''))] if m]
+    codes = {(m.group(1), int(m.group(2))) for _, m in got}
+    if len(got) >= 2 and len(got) >= .6 * len(lines) and len(codes) == len(got) and any(n == 1 for _, n in codes) and all(n == 1 or (a, n - 1) in codes for a, n in codes):
+        for l, m in got:
+            l['description'] = l['description'][m.end():]
+    return out
+
+
 def reading(doc):
     """The quotation read (_reading) — and, 1D06, when an e-mail changes a price of the quotation under it ("haulage can go down
     to RM 900, the rest remains"), that quotation with the new price in it."""
-    out = _reading(doc)
+    out = _uncoded(_reading(doc))
     body = str(doc.get('body') or '')
     if doc.get('_under') or not body.strip() or doc.get('pages') or not _REST_SAME.search(_latest_message(body)):
         return out
@@ -3134,9 +3146,9 @@ def exact(rec):
 
 def scan_doubts(doc, rec, proven=()):
     """[{'amount', 'text', 'other': […]}] — the fees whose price the readings of the scan did not agree on (page_words.py). A
-    reading that adds up to the printed total has none."""
-    if exact(rec):
-        return []
+    reading that adds up to the printed total has none, but for a fee the total leaves out (1D08: "if incurred", an alternative)."""
+    proves = exact(rec)
+    counted = {str(l.get('type') or '')[:80] for l in rec.get('lines') or [] if not l.get('cond') and not l.get('alt')} if proves else set()
     pages = list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []]
     out = []
     for p in pages:
@@ -3167,7 +3179,7 @@ def scan_doubts(doc, rec, proven=()):
             hit = next((l for l in rec.get('lines') or [] if l.get('rate') == v), None)
             if hit and v >= 1000 and not any(o['text'] == str(hit.get('type') or '')[:80] for o in out) and (hit.get('type'), hit.get('rate')) not in proven:
                 out.append({'amount': m.group(1), 'text': str(hit.get('type') or '')[:80], 'other': [format(v / 100, ',.2f')]})
-    return out[:12]
+    return [x for x in out if x['text'] not in counted][:12]
 
 
 def ref_doubt(doc, ref):
@@ -3305,6 +3317,16 @@ def _alike_words(a, b):
     return n / max(1, min(len(x), len(y)) if len(x) > 1 and len(y) > 1 else max(len(x), len(y)))
 
 
+_UNIT_CELL = re.compile(r'(?:(?:per|/|each)\s*)?(?:shpt|shipment|set|b/?l|bill|cont(?:ainer)?|cntr|ctr|teu|feu|trip|lot|unit|pcs?|cbm|m3|m\u00b3|w/?m|rt|r/t|kgs?|mt|tons?|tonnes?|pallets?|'
+                        r'packages?|pkgs?|day|hour|hr|txn|doc(?:ument)?|entry|lump\s*sum|l/?s|declaration|container)s?|rm|myr|usd|sgd', _F)
+
+
+def _row_figures(r):
+    """The prices on a row: 1D08, a cell that is a figure with its decimals too, whatever unit stands after it ("25.50 | UNIT")."""
+    return {round(abs(v), 2) for _, v, _, _ in money(r.text)} | {round(x, 2) for x in (ocr_number(c['t']) for c in r.cells) if x is not None} | \
+        {float(c['t'].strip().replace(',', '')) for c in r.cells if re.fullmatch(r'\d{1,3}(?:,?\d{3})*\.\d{2}', c['t'].strip())}
+
+
 def second_look(blob, name=''):
     """The scanned pages of a quotation read by Tesseract, for comparing Claude's prices with: {'rows': [(text, {amount, …})],
     'maybe': {amount: {other readings of it}}} — or None when nothing in it is a scan."""
@@ -3314,16 +3336,23 @@ def second_look(blob, name=''):
     pages = [p for p in list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []] if p.get('ocr')]
     if not pages:
         return None
-    rows, maybe = [], {}
+    rows, maybe, per = [], {}, []
     for r in rows_of({'pages': pages}):
-        am = {round(abs(v), 2) for _, v, _, _ in money(r.text)} | {round(x, 2) for x in (ocr_number(c['t']) for c in r.cells) if x is not None}
-        rows.append((' '.join(c['t'] for c in r.cells if re.search(r'[A-Za-z]{2}', c['t'])), am))
+        am = _row_figures(r)
+        said = [c['t'].strip() for c in r.cells if _UNIT_CELL.fullmatch(c['t'].strip())]
+        if am and said:
+            per.append((am, said))
+        # 1D08: without the unit printed beside it: "EDI Fee /shpt" is the EDI Fee (its price read differently went by unsaid)
+        words = [c['t'] for c in r.cells if re.search(r'[A-Za-z]{2}', c['t'])]
+        rows.append((' '.join(words[:1] + [w for w in words[1:] if not _UNIT_CELL.fullmatch(w.strip())]), am))
+        if am and said:
+            per[-1] = (rows[-1][0], am, said)
     for p in pages:
         for d in p.get('doubts') or []:
             vs = [round(v, 2) for v in (_figure(t) for t in [d['t']] + list(d.get('alt') or [])) if v is not None]
             for v in vs:
                 maybe.setdefault(v, set()).update(x for x in vs if x != v)
-    return {'rows': rows, 'maybe': maybe, 'blur': any(p.get('blur') for p in pages)}
+    return {'rows': rows, 'maybe': maybe, 'units': [x for x in per if x[0]], 'blur': any(p.get('blur') for p in pages)}
 
 
 def against(look, rec):
@@ -3338,9 +3367,12 @@ def against(look, rec):
         seen |= am
     mine = [set(_amounts_of(l)) for l in lines]
     found = sum(1 for m in mine if m & seen)
-    if not lines or found < max(1, .5 * len(lines)):
+    # 1D08: it saw the page well enough too when it read a price beside nearly every fee's name (two misread out of four were not said)
+    beside = sum(1 for l in lines if any(any(v >= 5 for v in am) and _alike_words(l.get('type'), n) >= .75 for n, am in rows if n))
+    if not lines or found < max(1, .5 * len(lines)) and beside < len(lines) and not (found >= .3 * len(lines) and beside >= .75 * len(lines)):
         return []
-    money_ = lambda vs: [format(v, ',.2f') for v in sorted(vs, reverse=True)[:2]]
+    # (a small whole number beside the price is the item number or a quantity)
+    money_ = lambda vs: [format(v, ',.2f') for v in sorted((v for v in vs if v % 1 or v >= 10 or max(vs) < 10), reverse=True)[:2]]
     out = []
     for l, m in zip(lines, mine):
         by = sorted(((_alike_words(l.get('type'), n), -i) for i, (n, _) in enumerate(rows) if n), reverse=True)
@@ -3364,6 +3396,153 @@ def against(look, rec):
 
 
 _TAX_LINE = re.compile(r'^\W*(?:(?:add|plus|less)\W+)?(?:sst|gst|(?:service|sales)\s*(?:&\s*service\s*)?tax|tax|cukai\w*|discount|diskaun|rounding(?:\s*adj\w*)?|jumlah(?:\s*besar)?|nett?)\b(?:\s*(?:amount|rm|myr|payable))?[\s\d%@().,:\-]*$', re.I)
+
+
+_BY_CARGO = {'CBM', 'W/M', 'KG', 'TON'}
+
+
+def exact_look(blob, name=''):
+    """1D08 · a file with its own text (Excel, a typed PDF, an e-mail) as the second reader of Claude's answer: its rows are exact.
+    → {'look': as second_look, 'mine': the system's own fees, 'text'} — or None when a page of it is a picture."""
+    import supplier_document_import as sdi
+    if str(name).lower().endswith('.txt'):
+        doc = {'body': blob.decode('utf-8', 'replace'), 'pages': []}
+    else:
+        with _turn():
+            doc = sdi.extract(blob, name, store=False, with_pages=True, ai=False)
+    pages = list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []]
+    if any(p.get('ocr') for p in pages) or not pages and not (doc.get('body') or '').strip():
+        return None
+    rows, text = [], []
+    for r in rows_of(doc):
+        text.append(r.text)
+        am = _row_figures(r)
+        words = [c['t'] for c in r.cells if re.search(r'[A-Za-z]{2}', c['t'])]
+        rows.append((' '.join(words[:1] + [w for w in words[1:] if not _UNIT_CELL.fullmatch(w.strip())]), am))
+    import ai_quote_read
+    mine = ai_quote_read.reconcile(ai_quote_read.record_from(reading(doc)))
+    return {'look': {'rows': rows, 'maybe': {}, 'blur': False}, 'mine': mine, 'text': '\n'.join(text)}
+
+
+def apart(seen, rec):
+    """1D08 · what Claude read differently from a file with its own text: a price beside another fee's name, two prices that changed
+    places, a currency or a basis (per CBM / per shipment) the table does not give → [{'amount', 'text', 'other'}]."""
+    look, mine = seen['look'], seen['mine']
+    theirs = [l for l in mine.get('lines') or [] if l.get('rate')]
+    # a long description over several rows has other figures beside it: the system's own reading of the table says the same price
+    sure = {(re.sub(r'\W+', '', str(m.get('type') or '')[:80]).lower(), format(m['rate'], ',.2f')) for m in theirs}
+    out = [x for x in against(look, rec) or swapped(look, rec) if (re.sub(r'\W+', '', x['text']).lower(), x['amount']) not in sure]
+    said = {x['text'] for x in out}
+    for l in rec.get('lines') or []:
+        name = str(l.get('type') or '')[:80]
+        if not l.get('rate') or name in said:
+            continue
+        named = [m for m in theirs if re.sub(r'\W+', '', str(m.get('type') or '')).lower() == re.sub(r'\W+', '', name).lower()]
+        same = [m for m in named or theirs if abs(m['rate'] - l['rate']) < .006 and _alike_words(m.get('type'), name) >= .75]
+        if not same:
+            # the same fee of the system's reading has another price (the row holds both: the price of the other option, a minimum)
+            if named and not (exact(rec) and not exact(mine)) and not any(set(_amounts_of({**l, 'min': None})) & set(_amounts_of({**m, 'min': None})) for m in named):
+                out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': [format(m['rate'], ',.2f') for m in named[:2]]})
+            continue
+        cur, unit = {m.get('currency') or 'MYR' for m in same}, {str(m.get('uom') or '').upper() for m in same}
+        have = str(l.get('uom') or '').upper()
+        if (l.get('currency') or 'MYR') not in cur:
+            out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': [sorted(cur)[0] + ' ' + format(l['rate'], ',.2f')]})
+        elif ((have in _BY_CARGO) != any(u in _BY_CARGO for u in unit) and len({u in _BY_CARGO for u in unit}) == 1 or (have == '%') != ('%' in unit)):
+            out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': ['per ' + UNIT_WORDS.get(sorted(unit)[0], sorted(unit)[0].lower())]})
+    return out[:12]
+
+
+def left_out(seen, rec):
+    """1D08 · a fee of a file with its own text that is in none of Claude's lines (a row of the table skipped) → [{'amount', 'text'}]."""
+    mine = seen['mine']
+    if exact(rec) and not exact(mine) or mine.get('lump') != rec.get('lump'):
+        return []
+    free = [l for l in rec.get('lines') or []]
+    out, later = [], []
+    for m in [m for m in mine.get('lines') or [] if m.get('rate')]:
+        v = {round(abs(m['rate']), 2)}
+        fits = [l for l in free if v & set(_amounts_of(l)) or l.get('uom') == '%' and l.get('rate') == m['rate']]
+        best_ = max(fits, key=lambda l: _alike_words(m.get('type'), l.get('type')), default=None)
+        if best_ is not None and _alike_words(m.get('type'), best_.get('type')) >= .5:
+            free = [l for l in free if l is not best_]
+        else:
+            later.append((m, v))
+    for m, v in later:
+        fit = next((l for l in free if v & set(_amounts_of(l)) or l.get('rate') == m['rate']), None)
+        if fit is not None:
+            free = [l for l in free if l is not fit]
+            continue
+        if any(_alike_words(m.get('type'), l.get('type')) >= .75 and str(m.get('type'))[:80] != '' for l in free):
+            continue                                                # the fee is there with another price: said by apart()
+        cur = {'MYR': 'RM'}.get(m.get('currency') or 'MYR', m.get('currency'))
+        out.append({'amount': cur + ' ' + format(m['rate'], ',.2f') if m.get('uom') != '%' else '%g%%' % m['rate'], 'text': str(m.get('type') or '')[:80]})
+    return out[:8]
+
+
+UNIT_WORDS = {'CBM': 'CBM', 'W/M': 'W/M', 'KG': 'kg', 'TON': 'ton', 'SHPT': 'shipment', 'BL': 'B/L', 'CONT': 'container', 'LOT': 'lump sum', 'TXN': 'transaction', '%': '%'}
+
+
+def swapped(look, rec):
+    """1D08 · two fees whose prices changed places: the printed total proves nothing about them (their sum is the same). Said only when
+    the second reader saw each price on the other fee's line → [{'amount', 'text', 'other'}]."""
+    if not look:
+        return []
+    lines = [l for l in rec.get('lines') or [] if l.get('rate') and l.get('uom') != '%']
+    at = []
+    for l in lines:
+        by = [(_alike_words(l.get('type'), n), am) for n, am in look['rows'] if n and am]
+        top = max((a for a, _ in by), default=0)
+        same = [am for a, am in by if a >= .75 and a >= top - .01]
+        at.append(set().union(*same) if same else set())
+    own = [set(_amounts_of(l)) for l in lines]
+    out = []
+    for i, l in enumerate(lines):
+        if not at[i] or own[i] & at[i]:
+            continue
+        j = next((j for j in range(len(lines)) if j != i and at[j] and not own[j] & at[j] and own[i] & at[j] and any(own[k] & at[i] for k in range(len(lines)) if k != i)), None)
+        if j is not None:
+            out.append({'amount': format(l['rate'], ',.2f'), 'text': str(l.get('type') or '')[:80], 'other': [format(v, ',.2f') for v in sorted((v for v in at[i] if any(v in o for o in own)), reverse=True)[:2]]})
+    return out[:12]
+
+
+def other_basis(look, rec):
+    """1D08 · fees read per CBM where the scan has "/shpt" beside the price (or the other way round), or in ringgit where it has "USD"."""
+    import quote_records as R
+    if not look or exact(rec):
+        return []
+    out = []
+    for l in rec.get('lines') or []:
+        if not l.get('rate') or l.get('uom') == '%':
+            continue
+        name, own = str(l.get('type') or '')[:80], set(_amounts_of(l))
+        rows = [x for x in look.get('units') or [] if own & x[1] and _alike_words(name, x[0]) >= .75]
+        if len(rows) != 1:
+            continue
+        curs = {w.upper().replace('RM', 'MYR') for w in rows[0][2] if re.fullmatch(r'rm|myr|usd|sgd', w, _F)}
+        per = {R.unit(w) for w in rows[0][2] if not re.fullmatch(r'rm|myr|usd|sgd', w, _F)}
+        have, lorry = str(l.get('uom') or '').upper(), re.search(r'\b(?:lorry|truck|trailer|transport\w*|haulage|delivery|crane|forklift)\b', name, _F)
+        if len(curs) == 1 and (l.get('currency') or 'MYR') not in curs:
+            out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': [next(iter(curs)) + ' ' + format(l['rate'], ',.2f')]})
+        elif len(per) == 1 and not (lorry and 'TON' in per | {have}):
+            u = next(iter(per))
+            if u in UNIT_KNOWN and have in UNIT_KNOWN and (u in _BY_CARGO) != (have in _BY_CARGO):
+                out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': ['per ' + UNIT_WORDS.get(u, u.lower())]})
+    return out[:8]
+
+
+UNIT_KNOWN = _BY_CARGO | {'SHPT', 'SET', 'BL', 'CONT', 'TRIP', 'LOT', 'UNIT', 'TXN', 'DAY', 'HOUR'}
+
+
+def uncounted(look, rec):
+    """1D08 · the fees the printed total says nothing about ("if incurred", an alternative): compared with the second reader although the
+    rest adds up → (prices read differently, such fees it saw that are in no line)."""
+    if not look:
+        return [], []
+    open_ = {**rec, 'check': {}}
+    names = {str(l.get('type') or '')[:80] for l in rec.get('lines') or [] if l.get('rate') and (l.get('cond') or l.get('alt'))}
+    return ([x for x in against(look, open_) if x['text'] in names and x.get('other')],
+            [x for x in missed(look, open_) if re.search(r'\bif\b.{0,12}\b(?:incur|requir|appl|any|need)|\boptional\b|jika\s+(?:perlu|ada)', x['text'], _F)])
 
 
 def missed(look, rec):
@@ -3499,6 +3678,10 @@ def read(blob, name=''):
             rec['unsure'] = said[:12]
         if any(p.get('blur') for p in list(doc.get('pages') or []) + [p for x in doc.get('sources') or [] for p in x.get('pages') or []]):
             rec['blur'] = True
+    elif scan:
+        said = scan_doubts(doc, rec, {(re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:200], l.get('rate')) for l in raw.get('lines') or [] if l.get('_agrees')})
+        if said:
+            rec['unsure'] = said
     if scan and rec.get('quoteRef'):
         other = ref_doubt(doc, rec['quoteRef'])
         if other:

@@ -1572,6 +1572,11 @@ def _distance(a, b, most):
     return prev[-1]
 
 
+def L_number(t):
+    import invoice_layout as L
+    return L.as_number(t, True)
+
+
 class Head:
     """The head of a page read by Tesseract, once, to check what another reader took from it."""
 
@@ -1655,6 +1660,20 @@ class Head:
         for v in seen:
             if sum(1 for x in seen if _key(x) == _key(v)) >= 2 and _distance(_key(v), want, 3) <= 3:
                 return 'other', v
+        # 1D08: the readings differ from each other elsewhere ("LG" read as "16"), but every one of them has the same other figure at
+        # the one place that is in doubt
+        got = []
+        for t in [cell.t] + seen:
+            f = _key(t).translate(_FOLD)
+            w = min((f[i:i + len(fold)] for i in range(len(f) - len(fold) + 1)), key=lambda x: sum(a != b for a, b in zip(x, fold)), default='')
+            if w and sum(a != b for a, b in zip(w, fold)) <= 3:
+                got.append(w)
+        if len(got) >= 3:
+            off = [i for i, ch in enumerate(fold) if ch.isdigit() and all(w[i] != ch for w in got) and len({w[i] for w in got}) == 1 and got[0][i].isdigit()]
+            if len(off) == 1:
+                m = re.search(r'[A-Za-z0-9][A-Za-z0-9/_.\-]{%d,}$' % max(2, len(want) - 2), cell.t.strip())
+                base = L_number(m.group(0)) if m else ''
+                return 'other', base if base and _distance(_key(base), want, 3) <= 2 else want[:off[0]] + got[0][off[0]] + want[off[0] + 1:]
         return '', ''
 
     def _again(self, cell, no):

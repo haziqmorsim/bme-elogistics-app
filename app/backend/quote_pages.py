@@ -1019,21 +1019,103 @@ def alternates_for(ref):
 
 
 # ── 1C87 · a scanned page read by Claude first; Tesseract only when Claude is not used ─────────────────────────────
-def text_lines(text):
+_COPY_PRICE = re.compile(r'(?:RM|MYR|USD|SGD)?\s*-?\(?\d{1,3}(?:,\d{3})*\.\d{2}\)?|(?:RM|MYR|USD|SGD)\s*[\d,.]+', re.I)
+_COPY_CODE = re.compile(r'[A-Z]{0,2}\s?\d{0,3}[a-z]?[.)]?|\([a-z\d]{1,3}\)|[ivx]{1,4}[.)]?', re.I)
+_COPY_FIRST = re.compile(r'(?i)\s*(?:no\b|item\b|s/?n\b|sr\b|#|bil\b|code|ref|desc|particular|charge|service|fee|scope|butiran|perkara|keterangan|route|origin|from|dest|zone|port|location|lorry|vehicle|truck|type)')
+
+
+_COPY_MONEY = re.compile(r'(?i)\b(?:rate|price|amount|amt|rm|myr|usd|sgd|unit|uom|qty|total|harga|jumlah|kadar|kuantiti)\b')
+
+
+def _in_columns(head, rows):
+    """1D08 · a table copied with its columns under each other (the spaces kept): a row with a cell left out has its figures under
+    the heading they are printed under. Where the spaces tell nothing, the amount of a total or a discount is in the last money column.
+    → True: a price stands under one of two currencies and the copy does not tell which."""
+    n = len(head)
+    short = [r for r in rows if len(r) < n]
+    full = [r for r in rows if len(r) == n]
+    if not short or any(c.get('at') is None for r in [head] + rows for c in r):
+        return False
+
+    def over(c):       # the headings this cell is printed under
+        hits = [k for k, h in enumerate(head) if c['at'][0] < h['at'][1] and h['at'][0] < c['at'][1]]
+        return hits[0] if len(hits) == 1 else None
+    wide = sum(any(b['at'][0] - a['at'][1] >= 5 for a, b in zip(r, r[1:])) for r in short)
+    if full and all(over(c) in (k, None) for r in full for k, c in enumerate(r)) and sum(over(c) is None for r in full for c in r) <= len(full) * n * .1 \
+            or not full and wide * 2 > len(short) and all(over(c) is not None for r in short for c in r):
+        for r in short:
+            to = [over(c) for c in r]
+            if None not in to and len(set(to)) == len(to):
+                for c, k in zip(r, to):
+                    c['x0'], c['x1'] = k * 10, k * 10 + 9
+        return False
+    money = [k for k in range(n) if sum(bool(_COPY_PRICE.fullmatch(r[k]['t'])) for r in full) * 2 > len(full)]
+    if money:
+        for r in short:
+            if len(r) == 2 and _COPY_PRICE.fullmatch(r[1]['t']) and re.search(r'(?i)total|discount|rebate|jumlah|diskaun|\bsst\b|\btax\b', r[0]['t']):
+                r[1]['x0'], r[1]['x1'] = money[-1] * 10, money[-1] * 10 + 9
+    # a price under one of two currencies, and nothing says which
+    of = {('MYR' if re.search(r'(?i)\bRM\b|MYR', h['t']) else m.group(0).upper()) for h in head for m in [re.search(r'(?i)\b(?:RM|MYR|USD|SGD|EUR|CNY|JPY|GBP|AUD|THB|IDR)\b', h['t'])] if m}
+    return len(of) > 1 and any(sum(bool(_COPY_PRICE.fullmatch(c['t'])) for c in r) == 1 and not re.search(r'(?i)RM|MYR|USD|SGD', ' '.join(c['t'] for c in r)) for r in short)
+
+
+def _under_heads(lines, lost=None):
+    """1D08 · in a copied page the columns are only counted: a heading row with one cell less than the rows under it (nothing is
+    printed over the item numbers, or over the names) stands one place to the right."""
+    for i, ln in enumerate(lines):
+        cells = ln['cells']
+        n = len(cells)
+        if not 2 <= n <= 9 or any(_COPY_PRICE.fullmatch(c['t']) for c in cells) or any(len(c['t']) > 40 for c in cells) or any(':' in c['t'] for c in cells) \
+                or cells[-1]['x0'] != (n - 1) * 10:
+            continue
+        rows = []
+        for r in lines[i + 1:i + 60]:
+            c = r['cells']
+            if any(_COPY_PRICE.fullmatch(x['t']) for x in c):
+                rows.append(c)
+            elif len(c) >= 3 and not rows and r is not lines[i + 1] and not any(_COPY_PRICE.fullmatch(x['t']) for x in c):
+                break
+        if _in_columns(cells, rows) and lost is not None:
+            lost.append(i)
+        rows = [c for c in rows if len(c) >= n]
+        full = [c for c in rows if len(c) == n + 1 and c[-1]['x0'] == n * 10]
+        if len(full) < 1 or len(full) * 2 < len(rows):
+            continue
+        coded = bool(_COPY_MONEY.search(' '.join(c['t'] for c in cells))) and sum(bool(_COPY_CODE.fullmatch(c[0]['t'])) for c in full) == len(full) and not re.match(r'(?i)\s*(?:no\b|item\b|s/?n\b|sr\b|#|bil\b|code)', cells[0]['t'])
+        named = not any(_COPY_CODE.fullmatch(c[0]['t']) for c in full) and not _COPY_FIRST.match(cells[0]['t']) and not _COPY_PRICE.fullmatch(full[0][0]['t'])
+        if coded or named:
+            for c in cells:
+                c['x0'] += 10
+                c['x1'] += 10
+            if coded:
+                cells.insert(0, {'t': 'No', 'x0': 0, 'x1': 9})
+
+
+def text_lines(text, lost=None):
     """Claude's transcription → lines of cells (columns are 3+ spaces or a tab apart; the column number is the
     position, as for a pasted text or an Excel sheet)."""
     out = []
     for i, raw in enumerate(str(text or '').replace('\r', '').split('\n')):
         raw = raw.replace('\t', '    ').strip()
-        if not raw:
+        if not raw or re.fullmatch(r'\|?[\s:|+-]*-{2,}[\s:|+-]*\|?', raw):      # 1D08: and the rule of a markdown table
             continue
-        cells = []
-        for j, part in enumerate(re.split(r'\s{3,}', raw)):
-            t = _clean(part)
-            if t:
-                cells.append({'t': t, 'x0': j * 10, 'x1': j * 10 + 9})
+        # 1D08: a table copied with bars between its columns, a cell left empty between two bars keeps its place
+        bars = raw.count('|') >= 2
+        parts = re.split(r'\s*\|\s*', raw.strip('|') if raw[0] == '|' == raw[-1] else raw) if bars else re.split(r'\s{3,}', raw)
+        cells, at = [], 0
+        bars = bars or any(re.fullmatch(r'\s*[-\u2013\u2014]\s*', q) for q in parts)      # nothing left out: every cell has its place
+        for j, part in enumerate(parts):
+            at = max(at, raw.find(part, at)) if part else at
+            t = _clean(re.sub(r'^\*\*(.+?)\*\*$', r'\1', part.strip()))
+            if t and not (len(parts) > 1 and re.fullmatch(r'[-\u2013\u2014]', t)):       # 1D08: "-" stands for an empty cell in the copy
+                cells.append({'t': t, 'x0': j * 10, 'x1': j * 10 + 9, 'at': None if bars else (at, at + len(part))})
+            at += len(part)
         if cells:
-            out.append({'y': i, 'cells': cells})
+            out.append({'y': i * 11, 'cells': cells})          # 1D08: a line's height, as on a printed page
+    _under_heads(out, lost)
+    for ln in out:
+        for c in ln['cells']:
+            c.pop('at', None)
     return out[:MAX_LINES_PER_PAGE]
 
 
@@ -1070,7 +1152,20 @@ def _ai_read(apr, png):
         except Exception:  # noqa: BLE001
             why = ''
         return {'why': why or 'no answer'}
-    return {'lines': text_lines(text), 'model': apr.model(1)}
+    lost, tier = [], 1
+    lines = text_lines(text, lost)
+    if lost:                       # 1D08: a column left out of the copy, the currency of a price with it: the stronger model copies the page once
+        try:
+            again, gone = apr.transcribe(png, 2) if apr.model(2) else None, []
+        except Exception:  # noqa: BLE001
+            again = None
+        if again is not None:
+            again = text_lines(again, gone)
+        if again and not gone:
+            lines, tier = again, 2
+        else:
+            return {'why': 'the columns of the table could not be told apart'}
+    return {'lines': lines, 'model': apr.model(tier)}
 
 def image_pages(blob, name='picture', ai=True):
     from PIL import Image, ImageOps
