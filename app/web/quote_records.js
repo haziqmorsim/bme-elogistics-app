@@ -644,9 +644,9 @@
     const u = String(l.uom || 'TRIP').toUpperCase(); const units = UNITS.includes(u) ? UNITS : [u, ...UNITS];
     return `<div class="qr-fee${l.cond ? ' cond' : ''}${l.alt ? ' alt' : ''}" data-ql="${i}">
       <div class="qr-fee-a"><input data-lf="type" value="${esc(l.type)}" list="qrFees" placeholder="Fee — e.g. Ocean freight, BL fee, Delivery charges" aria-label="Fee ${i + 1}">
-       <span class="qr-fee-rate"><input data-lf="rate" value="${esc(l.rate)}" inputmode="decimal" placeholder="${l.cond ? '—' : '0.00'}" aria-label="Rate ${i + 1}"><select data-lf="uom" aria-label="Per, fee ${i + 1}" title="${esc((C() && C().UNIT_HINT[u]) || '')}">${units.map(x => opt(x, 'per ' + (C() ? C().unitWord(x) : x), u)).join('')}</select></span>
+       <span class="qr-fee-rate"><input data-lf="rate"${l.doubt ? ' class="qr-doubted"' : ''} value="${esc(l.rate)}" inputmode="decimal" placeholder="${l.cond ? '—' : '0.00'}" aria-label="Rate ${i + 1}"><select data-lf="uom" aria-label="Per, fee ${i + 1}" title="${esc((C() && C().UNIT_HINT[u]) || '')}">${units.map(x => opt(x, 'per ' + (C() ? C().unitWord(x) : x), u)).join('')}</select></span>
        <button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove fee ${i + 1}">×</button></div>
-      <div class="qr-fee-b">${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}
+      <div class="qr-fee-b">${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}${l.doubt ? `<button type="button" class="qr-tag soft qr-doubt" data-qdoubt="${i}" title="The scan is hard to read here. Click when you have checked it against the original">${l.unreadable && !l.rate ? 'Type this price — it could not be read' : 'Check this price' + (l.doubt.length ? ' — it could be ' + esc(l.doubt.join(' or ')) : '')}</button>` : ''}
        ${u === '%' ? `<label title="What the percentage is of">Of<select data-lf="pctOf" aria-label="Percentage of, fee ${i + 1}">${[['freight', 'the freight'], ['all', 'all the fees'], ['value', 'the cargo value']].map(([v, t]) => opt(v, t, l.pctOf || 'freight')).join('')}</select></label>`
          : COUNTED_U.test(u) ? `<label title="How many the quotation priced — e.g. 2 for “2 x 40HC”">Qty<input data-lf="qty" value="${esc(l.qty || '')}" inputmode="decimal" placeholder="1" aria-label="Quantity, fee ${i + 1}"></label>` : ''}
        <label title="Minimum charge (amount)">Min<input data-lf="min" value="${esc(l.min)}" inputmode="decimal" placeholder="—" aria-label="Minimum, fee ${i + 1}"></label>
@@ -699,14 +699,16 @@
     const fees = [...new Set([...S.list.flatMap(x => (x.lines || []).map(l => l.type)), ...((L() && L().PRESETS) ? L().PRESETS.flatMap(g => g.items) : [])])].slice(0, 400);
     const sel = (name, list, cur, blankText) => `<select name="${name}">${blankText != null ? `<option value="">${esc(blankText)}</option>` : ''}${list.map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
     const conflict = !f.id ? conflictsOf(f) : [];
+    const twins = !f.id && !f.replaceOf ? twinsOf(f).filter(x => !conflict.includes(x)) : [];
     // 1C52 (meeting): a quote record is 1 the supplier name, 2 From → To, 3 the scan of the supplier's quotation — the
     // rates, quotation no. and dates are read from it and can be checked and corrected here.
     return `<form class="qr-form" data-qform novalidate>${S.stale ? staleHtml() : ''}<div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>Scan the supplier’s quotation — PDF, Excel, an Outlook e-mail or a photo: the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.</p></div>
       <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
-      ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
-      ${f.fileName && !f.reading ? lumpHtml(f) : ''}
+      ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
+      <div id="qrLump">${f.fileName && !f.reading ? lumpHtml(f) : ''}</div>
       ${conflict.length ? `<div class="qr-conflict" role="status"><b>${esc(conflict[0].supplier)} already has ${conflict.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${conflict.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span></div>` : ''}
+      ${twins.length ? `<div class="qr-conflict" role="status"><b>This quotation is already saved in ${twins.map(x => esc(x.recordNo)).join(', ')}</b><span>${twins.map(x => `${esc(x.recordNo)} · ${esc(x.supplier)} · ${esc(x.origin)} → ${esc(x.destination)}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Save it again only if this is another route of the same quotation.</span></div>` : ''}
       <ol class="qr-steps">
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><div class="qr-steph">Supplier</div><div class="qr-grid"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The company that quoted" required></label>
         <label class="qr-f"><span>Contact <small>optional</small></span><input name="contact" value="${esc(f.contact || '')}" autocomplete="off" placeholder="Who it was addressed to"></label></div></div></li>
@@ -815,10 +817,20 @@
       validUntil: validTo(meta.validity || (text.match(/valid(?:ity)?\b[^\n]{0,90}/i) || [''])[0], quoteDate),
       sstPercent: L() && L().sst ? String(L().sst(text) || '') : '', source: { sha: d.sha || '', name: file.name, ai: false }, fileName: file.name, readBy: 'text', text: text.slice(0, 40000) };
   }
+  /** 1D03 · the fees come near the supplier's own total, not to the cent (a digit misread, or their rounding) */
+  const nearly = c => !!(c && c.ok && c.theirs != null && !c.terms && Math.abs(Number(c.diff) || 0) > 0.055);
+  /** 1D03 · a scan's prices that are hard to read: marked on their fee until the price is typed or confirmed */
+  const markDoubts = (lines, list) => { for (const u of list || []) { const l = lines.find(x => !x.doubt && String(x.type || '').slice(0, 80) === u.text && Number(x.rate) > 0) || lines.find(x => !x.doubt && String(x.type || '').slice(0, 80) === u.text); if (l) { l.doubt = u.other || []; if (u.amount === 'no price' && !l.rate) { l.unreadable = true; if (l.cond === 'tba') l.cond = ''; } } } return lines; };
+  /** 1D03 · a date read from the file that lies more than thirteen months back (a year with a digit misread), until it is changed */
+  const oldDate = f => !!(f.readDate && f.readDate === f.quoteDate && Date.now() - Date.parse(f.readDate) > 400 * 864e5);
   /** 1D00 · one price for the whole job, a price that is in no fee, a fee whose price is not printed — said under the file */
   function lumpHtml(f) {
-    const main = (f.lines || []).filter(l => Number(l.rate) > 0 && !l.cond && !l.alt), inc = [...new Set(main.flatMap(l => inclList(l.incl)))], ex = inclList(f.excludes), un = f.unread || [], np = f.unprinted || [];
-    return (f.lump && main.length ? `<div class="qr-aicheck lump" role="status"><b>Lump sum — one price for the whole job.</b> ${inc.length ? `It covers: ${esc(inc.join(', '))}.` : 'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length ? ` Not included: ${esc(ex.join(', '))}.` : ''}</div>` : '')
+    const main = (f.lines || []).filter(l => Number(l.rate) > 0 && !l.cond && !l.alt), inc = [...new Set(main.flatMap(l => inclList(l.incl)))], ex = inclList(f.excludes), un = f.unread || [], np = f.unprinted || [], us = (f.lines || []).filter(l => l.doubt).map(l => ({ amount: String(l.rate || '').trim() || 'no price', text: l.type, other: l.doubt }));
+    return (f.blur && main.length ? '<div class="qr-aicheck bad" role="status">The picture is out of focus — check the quotation number, the date and every price against the original, or take the photo again closer and scan it.</div>' : '')
+      + ((f.refOther || []).length && f.quoteRef && f.quoteRef === f.readRef ? `<div class="qr-aicheck bad" role="status">The quotation number was read as <b>${esc(f.quoteRef)}</b> and could be ${esc(f.refOther.join(' or '))} — check it against the original.</div>` : '')
+      + (oldDate(f) ? `<div class="qr-aicheck bad" role="status">The quotation date was read as <b>${esc(day(f.quoteDate))}</b>, more than a year ago — check it against the original.</div>` : '')
+      + (us.length ? `<div class="qr-aicheck bad" role="status">Hard to read on the scan — check ${us.length === 1 ? 'this price' : 'these prices'} against the original: ${us.map(u => `<b>${esc(u.amount)}</b> “${esc(u.text)}”${(u.other || []).length ? ` (could be ${esc(u.other.join(' or '))})` : ''}`).join(' · ')}</div>` : '')
+      + (f.lump && main.length ? `<div class="qr-aicheck lump" role="status"><b>Lump sum — one price for the whole job.</b> ${inc.length ? `It covers: ${esc(inc.join(', '))}.` : 'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length ? ` Not included: ${esc(ex.join(', '))}.` : ''}</div>` : '')
       + (un.length ? `<div class="qr-aicheck bad" role="status">${un.length === 1 ? 'A price in the quotation is' : un.length + ' prices in the quotation are'} in none of the fees below — check: ${un.map(u => `<b>${esc(u.amount)}</b> “${esc(u.text)}”`).join(' · ')}</div>` : '')
       + (np.length ? `<div class="qr-aicheck bad" role="status">Not found as printed in the quotation — check: ${esc(np.join(', '))}</div>` : '');
   }
@@ -837,8 +849,8 @@
       if (!String(f.sstPercent || '').trim() && got.sstPercent) f.sstPercent = got.sstPercent;
       f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
       f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
-      f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readSupplier = got.supplier || '';
-      f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.validityCounted = got.validityCounted || '';
+      f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readSupplier = got.supplier || ''; f.readDate = got.quoteDate || ''; f.readRef = got.quoteRef || ''; f.refOther = got.refOther || [];
+      f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.unsure = got.unsure || []; f.blur = !!got.blur; markDoubts(f.lines, f.unsure); f.validityCounted = got.validityCounted || '';
       f.reading = '';
       toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad');
     } catch (e) { if (S.form !== f) return; f.reading = ''; toast(esc(e.message), 'bad'); }
@@ -849,6 +861,12 @@
   function conflictsOf(f) {
     if (!f || !String(f.supplier || '').trim() || !String(f.origin || '').trim() || !String(f.destination || '').trim()) return [];
     return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && supKey(x.supplier) === supKey(f.supplier) && routeKey(x) === routeKey(f));
+  }
+
+  /** 1D03 · the same quotation saved before, whatever its route is called: the same file, or the same supplier's quotation number */
+  function twinsOf(f) {
+    const sha = String((f.source || {}).sha || ''), ref = norm(f.quoteRef), sup = supKey(f.supplier);
+    return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && (sha && String((x.source || {}).sha || '') === sha || ref.length >= 3 && sup && norm(x.quoteRef) === ref && supKey(x.supplier) === sup)).slice(0, 5);
   }
 
   /* ── 1C85 · Replace: the supplier sent a new quotation. Two ways in — "Scan a new quotation" on a record, or saving a
@@ -1064,6 +1082,11 @@
     host.addEventListener('input', e => {   // 1C85: the live check of the fees against their total
       if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
       clearTimeout(S._ck); S._ck = setTimeout(() => { readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); }, 250); });
+    // 1D03: a price that was hard to read — typed again, or clicked when it was checked: the mark goes
+    const checked = row => { const l = row && S.form && S.form.lines[+row.dataset.ql]; if (!l || !l.doubt) return; readForm(); l.doubt = null;
+      row.querySelector('.qr-doubt')?.remove(); row.querySelector('.qr-doubted')?.classList.remove('qr-doubted'); const box = host.querySelector('#qrLump'); if (box) box.innerHTML = lumpHtml(S.form); };
+    host.addEventListener('change', e => { if (S.form && e.target.matches('[data-lf="rate"]')) checked(e.target.closest('[data-ql]')); });
+    host.addEventListener('click', e => { const b = e.target.closest('[data-qdoubt]'); if (b) checked(b.closest('[data-ql]')); });
     host.addEventListener('change', e => {   // a fee's unit, currency or condition changes what the row shows
       if (S.form && e.target.matches('[data-lf="currency"],[data-lf="cond"],[data-lf="alt"],[data-lf="uom"]')) { readForm(); const y = window.scrollY; render(); window.scrollTo(0, y); return; }
       // 1C87: a fee renamed — its "Auto" kind follows the new name, in place (the cursor stays where it goes next)

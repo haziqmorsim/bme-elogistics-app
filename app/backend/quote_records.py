@@ -98,8 +98,8 @@ def _conn():
 UNITS = {'CBM': ('CBM', 'M3', 'M³', 'CUBIC METER', 'CUBIC METRE'), 'W/M': ('W/M', 'WM', 'RT', 'FRT', 'M3/MT', 'M3/TON', 'CBM/MT', 'M3/TONNE', 'REVENUE TON'),
          'KG': ('KG', 'KGS', 'KILO'), 'TON': ('TON', 'TONS', 'TONNE', 'TONNES', 'MT'), 'BL': ('BL', 'B/L', 'BILL', 'BOL'),
          'SET': ('SET', 'SETS'), 'SHPT': ('SHPT', 'SHIPMENT', 'SHIPMENTS', 'JOB', 'CONSIGNMENT', 'SHIPME'), 'TRIP': ('TRIP', 'TRIPS', 'TRP'),
-         'CONT': ('CONT', 'CNTR', 'CONTAINER', 'CONTAINERS', 'BOX'), 'DAY': ('DAY', 'DAYS'), 'HOUR': ('HOUR', 'HOURS', 'HR', 'HRS'),
-         'LOT': ('LOT', 'LS', 'LUMP SUM', 'LUMPSUM'), 'UNIT': ('UNIT', 'UNITS', 'NOS', 'PCS'), 'TXN': ('TXN', 'TRANSACTION', 'TRANSA'), '%': ('%', 'PERCENT')}
+         'CONT': ('CONT', 'CNTR', 'CNTRS', 'CTNR', 'CTR', 'CONTAINER', 'CONTAINERS', 'BOX'), 'DAY': ('DAY', 'DAYS'), 'HOUR': ('HOUR', 'HOURS', 'HR', 'HRS'),
+         'LOT': ('LOT', 'LS', 'LUMP SUM', 'LUMPSUM'), 'UNIT': ('UNIT', 'UNITS', 'NOS', 'PCS', 'PC', 'PCE'), 'TXN': ('TXN', 'TRANSACTION', 'TRANSA'), '%': ('%', 'PERCENT')}
 _UNIT = {w: k for k, ws in UNITS.items() for w in ws}
 COND = ('', 'if', 'cost', 'tba', 'incl')  # always · only if incurred · at cost / as per receipt · to be advised · included / free
 # 1C87 · the kind of a fee (quote_kinds.py), what a percentage is of, and where a charge was found

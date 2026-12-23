@@ -2315,7 +2315,8 @@ def document_kind(lines, invoice_ref=''):
 _OTHER_TITLES=(('QUOTATION',r'QUOTATION'),('DELIVERY ORDER',r'DELIVERY\s+ORDER'),('DELIVERY NOTE',r'DELIVERY\s+NOTE'),
                ('PURCHASE REQUISITION',r'PURCHASE\s+REQUISITION'),('PURCHASE ORDER',r'PURCHASE\s+ORDER'),('RETURN NOTE',r'RETURN\s+NOTE'),
                ('GOODS RETURNED VOUCHER',r'GOODS\s+RETURN(?:ED)?\s+VOUCHER'),('DELIVERY LIST',r'DELIVERY\s+LIST'),
-               ('JOB REPORT',r'(?:DELIVERY\s*/\s*)?JOB\s+REPORT'),('PACKING LIST',r'PACKING\s+LIST'))
+               ('JOB REPORT',r'(?:DELIVERY\s*/\s*)?JOB\s+REPORT'),('PACKING LIST',r'PACKING\s+LIST'),
+               ('WORK ORDER',r'WORK\s+ORDER'),('STATEMENT OF ACCOUNT',r'STATEMENT\s+OF\s+ACCOUNTS?'),('OFFICIAL RECEIPT',r'OFFICIAL\s+RECEIPT'))   # 1D03
 _CHECKLIST=[re.compile(p,re.I) for p in (r'\bPROJECT\s+NO\b',r'\bBOILER\s+NO\b',r'\bCUSTOMER\s*:',r'\bTRANSPORTER\s*:',r'\bSHIPMENT\s+DATE\b',
             r'\bREQUEST\s+DATE\b',r'\bPIC\s+REQUEST\b',r'\bDESTINATION\s+FROM\b',r'\bDESTINATION\s+TO\b',r'\bESTIMATE[SD]?\s+(?:MEASUREMENT|WEIGHT)\b')]
 def _date_doubt(value):
@@ -2326,7 +2327,7 @@ def _date_doubt(value):
  except (ValueError,TypeError):return ''
  days=(d-(_dt.datetime.now(_dt.timezone.utc)+_dt.timedelta(hours=8)).date()).days
  return 'in the future' if days>31 else 'more than two years ago' if days<-730 else ''
-_INVOICE_TITLE=re.compile(r'^\W*(?:TAX\s+|COMMERCIAL\s+|DEBIT\s+)?INVOICE\b(?!\s+CERTIFICATION)|\bINVOICE\s*(?:NO|NUMBER|#)\b|\bINVOICE\s*:\s*\S|^\W*BILL\b|\bDEBIT\s+NOTE\b|\bCREDIT\s+NOTE\b',re.I)
+_INVOICE_TITLE=re.compile(r'^\W*(?:(?:SERVICE\s+|SALES\s+)?TAX\s+|COMMERCIAL\s+|DEBIT\s+|E-?\s?|CASH\s+|ORIGINAL\s+)?INVOICE\b(?!\s+CERTIFICATION)|\b(?:SERVICE\s+|SALES\s+)?TAX\s+INVOICE\b|\bINVOICE\s*(?:NO|NUMBER|#)\b|\bINVOICE\s*:\s*\S|\bINVOIS\b|^\W*(?:CASH\s+)?BILL\b(?!\s+OF\s+LADING)|\bDEBIT\s+NOTE\b|\bCREDIT\s+NOTE\b',re.I)
 
 
 def _os_env_keep():
@@ -2334,14 +2335,27 @@ def _os_env_keep():
  return _o.environ.get('BM_KEEP_OTHER_PAGES')=='1'
 
 
+_INVOICE_HEADING=re.compile(r'^\W*(?:(?:SERVICE\s+|SALES\s+)?TAX\s+|COMMERCIAL\s+|E-?\s?|CASH\s+|ORIGINAL\s+|PRO\s?-?FORMA\s+)?(?:INVOICE|INVOIS|BILL|DEBIT\s+(?:NOTE|ADVICE)|CREDIT\s+NOTE)\W*(?:ORIGINAL|DUPLICATE|TRIPLICATE|COPY|PAGE\s*\d.*)?\W*$',re.I)
+
+
 def other_document_page(text):
  """The kind of a page that is not an invoice ('' for an invoice page, or one that does not say what it is)."""
  lines=[l.strip() for l in str(text or '').splitlines() if l.strip()]
  head=lines[:24]
+ # 1D03: a title of its own over the page ("STATEMENT OF ACCOUNT", "OFFICIAL RECEIPT", "DELIVERY ORDER") and no invoice heading: the
+ # invoice numbers it lists, or names, do not make it an invoice
+ cells=[c.strip() for l in head for c in re.split(r'\s{2,}|\t|\s\|\s',l) if c.strip()]
+ first=next((k for k,c in enumerate(cells) if _INVOICE_HEADING.match(c)),99)
+ numbered=first<99 or any(re.search(r'\b(?:INVOICE|INVOIS|INV)\.?\s*(?:NO|NUMBER|#)|\bNO\.?\s*INVOIS',l,re.I) for l in lines[:40])
+ priced=any(re.search(r'(?<![\d.,])\d{1,3}(?:,\d{3})*\.\d{2}(?![\d.,])',l) for l in lines)
+ for kind,pat in _OTHER_TITLES:
+  at=next((k for k,c in enumerate(cells) if re.match(r'^\W*'+pat+r'\W*$',c,re.I)),None)
+  if at is None:continue
+  if kind in ('STATEMENT OF ACCOUNT','OFFICIAL RECEIPT') and at<first or first==99 and not priced or not numbered:return kind
  if any(_INVOICE_TITLE.search(l) for l in lines[:40]):return ''
  for kind,pat in _OTHER_TITLES:
-  title=re.compile(r'^\W*'+pat+r'\b',re.I)
-  if any(title.search(l) or re.search(r'(?:^|\s{2,}|\t)'+pat+r'(?:\s{2,}|\t|\s*$)',l,re.I) or
+  title=re.compile(r'^\W*'+pat+r'\b(?!\s*(?:FEES?|(?:SUR)?CHARGES?|COSTS?|ADMIN\w*|EXCHANGE|COLLECTION|RELEASE|PROCESSING|HANDLING|PREPARATION)\b)',re.I)
+  if any(title.search(l) and not re.search(r'\d[.,]\d{2}\s*$',l) or re.search(r'(?:^|\s{2,}|\t)'+pat+r'(?:\s{2,}|\t|\s*$)',l,re.I) or
          (len(l.split())<=4 and re.search(r'\b'+pat+r'\s*$',l,re.I)) for l in head):return kind     # "To Quotation" 
  top=' '.join(lines[:14])
  if sum(bool(p.search(top)) for p in _CHECKLIST)>=4:return 'LORRY CHECKLIST'     # the loading checklist (project, boiler, customer, transporter …)
@@ -2695,7 +2709,7 @@ def words_layout_text(page):
   else:rows.append([yc,[w]])
  return '\n'.join(' '.join(str(x[4]) for x in sorted(r[1],key=lambda x:x[0])) for r in rows)
 
-def parse_page(page_no, text, method='OCR'):
+def parse_page(page_no, text, method='OCR', rows=None):
  lines=[normalized(x) for x in text.splitlines() if normalized(x)]
  # 1C28: a row number read as a letter on a priced table row: "S. BL FEE 1 SET MYR 260 00 …" is row 5, "I. HAULAGE …" row 1
  for j,line in enumerate(lines):
@@ -2858,23 +2872,78 @@ def parse_page(page_no, text, method='OCR'):
  for _row in unique:tax_tail_fix(_row);reconcile_unit_price(_row)   # 1C23: qty x unit price must give the amount
  context_fields['_ctx']=route_context(lines)   # 1C53: for the service codes after the scan (dropped before the answer)
  _page={'page':page_no,**context_fields,'supplier':supplier,'supplierShort':short,'supplierEvidence':supp_evidence,'invoiceRef':inv_ref,'invoiceRefEvidence':inv_ev,'invoiceDate':dates['invoiceDate'],'serviceDate':dates['serviceDate'],'deliveryDate':dates['deliveryDate'],'arrivalDate':dates['arrivalDate'],'dateEvidence':dates['dateEvidence'],'summary':cls_summary(lines,unique) if short=='CLS' else fm_summary(lines,unique) if short=='FM GLOBAL' else nhs_trip_rows.summary(lines,invoice_summary(lines)) if trip_rows else invoice_summary(lines),'fees':unique,'sourceRowIndicators':source_indicators,'ocrMethod':method,'textPreview':text[:2200], 'fullText':text, 'shipmentMeasurements':extract_shipment_measurements(lines),**extract_invoice_terms(text)}
- return _any_layout(_page,lines,page_no,context,short)
+ return _any_layout(_page,lines,page_no,context,short,rows,text,method)
 
-def _any_layout(parsed,lines,page_no,context,short):
+def _any_layout(parsed,lines,page_no,context,short,rows=None,text='',method=''):
  """1D00: an invoice layout the rules above do not know (invoice_any.py): the number, date, issuer, totals and lines that are
- missing — a line only when it adds up to the printed total, or when nothing was read."""
+ missing — a line only when it adds up to the printed total, or when nothing was read.
+ 1D03: then the page by its rows and columns (invoice_layout.py): what stands beside or under each label, the table by its own
+ heading, proved line by line. rows: the page's words with their places (page_cells) or an answer of page_ocr.read; without
+ them the text itself, its columns apart by spaces."""
  try:
   import invoice_any
   if parsed.get('documentType')=='MULTI_SUPPLIER_COMPARISON' or any(f.get('tripDetails') for f in parsed.get('fees') or []):return parsed
-  def make(n,desc,raw,net,sst,q,u,warns):
-   f=_v75_fee(n,desc,page_no,raw,net,context,sst=sst,quantity=q,uom=u,extra_warnings=warns)
-   f['description']=f['originalOcrDescription']=desc
-   if sst is not None:f['grossRM']=round(net+sst,2)
-   f['aiInterpretation']=understand(desc,raw)
-   return f
-  return invoice_any.improve(parsed,lines,make,bool(short))
+  make=_fee_maker(page_no,context)
+  parsed=invoice_any.improve(parsed,lines,make,bool(short))
  except Exception:
   return parsed
+ try:
+  parsed=_by_layout(parsed,lines,make,short,rows,text,method)
+ except Exception:   # noqa: BLE001 — the reading so far stands
+  pass
+ return parsed
+
+
+def _fee_maker(page_no,context):
+ def make(n,desc,raw,net,sst,q,u,warns):
+  f=_v75_fee(n,desc,page_no,raw,net,context,sst=sst,quantity=q,uom=u,extra_warnings=warns)
+  f['description']=f['originalOcrDescription']=desc
+  if sst is not None:f['grossRM']=round(net+sst,2)
+  f['aiInterpretation']=understand(desc,raw)
+  return f
+ return make
+
+
+_BLURRED='Page %d is out of focus: check its figures against the paper, or scan it again'
+
+
+def _ocr_layout(page,page_no,parsed,text,method):
+ """1D03 · Tesseract's words with their places, for a supplier without rules of its own: (parsed, the page is read for good).
+ A letterhead read only here may be a supplier with rules: then those read the page, as before."""
+ import page_ocr,page_image,page_cells
+ r=page_ocr.read(page_image.raster(page),most=2 if _os.environ.get('BM_NO_REREAD') else 5)
+ if not r:return parsed,False
+ lines=[normalized(x) for x in page_cells.lines(r.get('_rows') or [])]
+ name,short,ev=detect_supplier(lines)
+ if short:return parsed,False
+ parsed=_by_layout(parsed,lines,_fee_maker(page_no,' '.join(lines[:35])),'',r,text,method)
+ if r.get('blur') and (r.get('zerosAlike') or not (parsed.get('layoutProof') and r.get('noSure') and r.get('dateSure'))):
+  parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+[_BLURRED%page_no]
+ if parsed.get('layoutProof'):
+  parsed['ocrMethod']=str(parsed.get('ocrMethod') or method)+' + words by their places ('+str(r.get('way') or '')+', '+str(r.get('readings') or 1)+' reading(s))'
+  parsed['fullText']='\n'.join(x.wide for x in r['_rows'])
+  # what the shipment block says, from the clearer reading
+  fresh=detect_shipping_context(lines)
+  for k,v in fresh.items():
+   if v and not parsed.get(k):parsed[k]=v
+ return parsed,bool(parsed.get('layoutProof') and parsed.get('invoiceRef'))
+
+
+def _by_layout(parsed,lines,make,short,rows=None,text='',method=''):
+ import invoice_any,invoice_layout,page_cells
+ if isinstance(rows,dict):r=rows
+ else:
+  if rows is None:
+   if method.startswith('Tesseract'):return parsed          # a running text of a scan has lost its columns: page_ocr reads them
+   rows=page_cells.from_text(text)
+  r=invoice_layout.read(rows)
+ rl=page_cells.lines(r.get('_rows') or (rows if not isinstance(rows,dict) else []))
+ r['titled']=invoice_layout.is_invoice(r.get('_rows') or (rows if not isinstance(rows,dict) else []),r) and (invoice_any.is_invoice(lines) or invoice_any.is_invoice(rl) or r['proved']) and not other_document_page('\n'.join(rl) or text)
+ fits=None
+ if short:
+  import header_fields as _HF
+  fits=(lambda v:_HF.fits(short,v)) if _HF.shapes(short) else None
+ return invoice_layout.apply(parsed,r,make,bool(short),fits,scan=method.startswith('Tesseract'))
 
 def _parse_page_safely(page_no,text,method,exc):
     """V1C·21: the page header (supplier, invoice number, dates) when the vendor table reader failed on a cell."""
@@ -2969,6 +3038,102 @@ def repeat_page_of(last,pg):
     return bool(mine) and all(m in have for m in mine)
 
 
+def _joins(doc,pg):
+    """1D03: a page without an invoice number and a title of its own is the next page of the invoice before it when its charges and
+    the invoice's come to a total printed on it. → '' (it is not), 'proved', or 'maybe' (the invoice has no total yet and the
+    page has charges: said, not added)."""
+    loose=pg.get('loose') or {}
+    if pg.get('invoiceRef') or not loose.get('fees') or max(doc.get('pages') or [0])!=pg.get('page',0)-1:return ''
+    mine=(pg.get('supplier') or '').upper();have=(doc.get('supplier') or '').upper()
+    if pg.get('supplierShort') and pg['supplierShort']!=doc.get('supplierShort'):return ''
+    old=[f.get('netRM') for f in doc.get('fees') or []];new=[f.get('netRM') for f in loose['fees']]
+    if not old or None in old or None in new:return ''
+    both=round(sum(old)+sum(new),2);t=loose.get('tax') or 0
+    want=[x for x in (loose.get('net'),loose.get('gross')) if x is not None]
+    want+=[round(x-t,2) for x in want if t]
+    if any(abs(both-w)<.011 for w in want):return 'proved'
+    s=doc.get('summary') or {}
+    return 'maybe' if s.get('netRM') is None and s.get('grossRM') is None and (not mine or mine==have) else ''
+
+
+def settle_doubts(doc):
+    """1D03: what the pages of an invoice said each on its own ("the lines do not add up yet", "potential missing fees") is over once
+    all its lines come to the total printed on it."""
+    fees=doc.get('fees') or []
+    if not (doc.get('tableCheck') or {}).get('validated') or not fees or any(f.get('netRM') is None for f in fees):return doc
+    for f in fees:
+        if f.get('warnings'):f['warnings']=[w for w in f['warnings'] if not re.search(r'do(?:es)? not (?:yet )?add up to a printed total yet|the lines do not add up to the printed total',str(w))]
+    if len(doc.get('pages') or [])>1:
+        for k in ('ocrWarnings','warnings'):
+            if doc.get(k):doc[k]=[w for w in doc[k] if not str(w).startswith(('POTENTIAL MISSING FEES: invoice text contains','Potential missing fee page: OCR text contains','SCAN INCOMPLETE: no reliable fee lines'))]
+    return doc
+
+
+def join_loose(doc,pg):
+    """A page without a number of its own read as the next page of the invoice before it (_joins): its charges, totals and that
+    invoice's number are put on it, and the invoice says so. True when it is one."""
+    how=_joins(doc,pg)
+    if how=='proved':
+        l=pg['loose'];pg['fees'],pg['invoiceRef']=l['fees'],doc.get('invoiceRef')
+        pg['supplier'],pg['supplierShort']=doc.get('supplier'),doc.get('supplierShort')
+        s=pg['summary']=dict(pg.get('summary') or {})
+        s['grossRM']=l.get('gross') if l.get('gross') is not None else l.get('net')
+        s['sstRM'],s['netRM']=l.get('tax'),round(sum(f['netRM'] for f in (doc.get('fees') or [])+pg['fees']),2)
+        doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['Page %s has no invoice number: it is the next page of this invoice — its charges and those before it add up to the total printed on it'%pg['page']]
+        for f in (doc.get('fees') or [])+pg['fees']:f['warnings']=[w for w in f.get('warnings') or [] if 'do not add up to a printed total yet' not in str(w)]
+        return True
+    if how=='maybe':
+        doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['Page %s has no invoice number and lists charges of RM %s — not added; if it is part of this invoice, add them'%(pg['page'],format(sum(f['netRM'] for f in pg['loose']['fees']),',.2f'))]
+    return False
+
+
+def finish_foreign(doc):
+    """1D03: an invoice whose amounts are not ringgit. With the exchange rate printed on it (or the total in ringgit beside the
+    total in the other money) every amount is turned into ringgit; without, the ringgit amounts are left open to be typed in —
+    US dollars never pass for ringgit."""
+    x=doc.get('foreign') or {};code=x.get('code')
+    fees=[f for f in doc.get('fees') or [] if isinstance(f,dict)]
+    if not code or not fees or doc.get('supplierShort') and any(f.get('exRate') for f in fees):return doc
+    priced=[f for f in fees if f.get('netRM') is not None];total=round(sum(float(f['netRM']) for f in priced),2)
+    if not priced:return doc
+    rate,rm=x.get('rate'),x.get('rm');how='at the rate printed on it'
+    usual={'USD':(3.2,5.2),'SGD':(2.6,4.0),'EUR':(3.8,6.0),'GBP':(4.6,7.0),'CNY':(.5,.8),'AUD':(2.4,3.7),'HKD':(.4,.7)}.get(code,(0,30))
+    if rate and not usual[0]<=rate<=usual[1]:rate=None
+    if rm and total and (not rate or abs(total*rate-rm)>.02*len(fees)+.01*total):
+        r2=rm/total
+        # SST may stand between the two totals: only a plain rate is taken
+        if usual[0]<=r2<=usual[1] and not rate:rate,how=r2,'by the total in ringgit printed on it'
+        elif rate:rm=None
+    say=doc['ocrWarnings']=list(doc.get('ocrWarnings') or []);s=dict(doc.get('summary') or {})
+    doc['currency']=code
+    if rate:
+        for f in priced:
+            a=float(f['netRM']);f['currency'],f['exRate']=code,round(rate,6)
+            f['netRM']=round(a*rate,2)
+            if f.get('sstRM'):f['sstRM']=round(f['sstRM']*rate,2)
+            if f.get('grossRM') is not None:f['grossRM']=round(f['netRM']+(f.get('sstRM') or 0),2)
+            f.setdefault('warnings',[]).append('Printed in %s: %s × %s = RM %s — check it'%(code,format(a,',.2f'),('%.6f'%rate).rstrip('0').rstrip('.'),format(f['netRM'],',.2f')))
+        now=round(sum(f['netRM'] for f in priced),2);want=rm if rm and abs(rm-now)<=.02*len(priced)+.01 else round(total*rate,2)
+        if 0<abs(want-now)<=.02*len(priced)+.01:
+            big=max(priced,key=lambda f:f['netRM']);big['netRM']=round(big['netRM']+want-now,2)      # the cents of the rounding
+            if big.get('grossRM') is not None:big['grossRM']=round(big['netRM']+(big.get('sstRM') or 0),2)
+        net=round(sum(f['netRM'] for f in priced),2)
+        s.update(netRM=net,sstRM=round(s['sstRM']*rate,2) if s.get('sstRM') else s.get('sstRM'))
+        s['grossRM']=round(net+(s.get('sstRM') or 0),2)
+        say.insert(0,'This invoice is in %s (total %s %s): the amounts were turned into RM %s (%s) — check them against the PDF'%(code,code,format(total,',.2f'),how,('%.6f'%rate).rstrip('0').rstrip('.')))
+        if isinstance(doc.get('tableCheck'),dict):doc['tableCheck']=dict(doc['tableCheck'],total=net,currency=code)
+    else:
+        for f in priced:
+            a=float(f['netRM']);f['currency']=code;f['foreignNet']=a;f['netRM']=None;f['sstRM']=None;f['grossRM']=None;f['unitPrice']=None
+            f.setdefault('warnings',[]).append('RM amount missing: printed %s %s — enter it in RM'%(code,format(a,',.2f')))
+        s.update(netRM=None,sstRM=None,grossRM=None)
+        say.insert(0,'This invoice is in %s (total %s %s) and prints no exchange rate and no total in RM — enter the RM amounts before importing'%(code,code,format(total,',.2f')))
+        if isinstance(doc.get('tableCheck'),dict):doc['tableCheck']=dict(doc['tableCheck'],validated=False,currency=code)
+        doc['requiresManualFeeAudit']=True
+    doc['summary']=s
+    return doc
+
+
 def _repair_cut_gross(summary,net,fees):
     """1C23: a grand total whose first digits were lost under a stamp or a rule (2,002.74 read as "002.74"). The one
     amount between NET and NET + 11 % whose last digits are the digits read is used — only when the SST it gives
@@ -3005,6 +3170,7 @@ def align_summary(doc):
     fees=doc.get('fees') or []
     if not check.get('validated') or not fees or any(f.get('netRM') is None for f in fees):
         return doc
+    if (doc.get('layoutProof') or {}).get('part') and len(doc.get('pages') or [])<=1:return doc     # 1D03: brought / carried forward — the totals are the whole invoice's
     net=round(sum(float(f['netRM']) for f in fees),2)
     summary=dict(doc.get('summary') or {})
     old=dict(summary)
@@ -3047,7 +3213,7 @@ def _document_table_check(doc):
             joined=[l for part in pick for l in list(part)+[ocr_rows.PAGE_BREAK]]
             if joined not in sets:sets.append(joined)
     for cand in sets:
-        probe={'fees':list(doc.get('fees') or []),'ocrWarnings':[],'summary':doc.get('summary')}
+        probe={'fees':list(doc.get('fees') or []),'ocrWarnings':[],'summary':doc.get('summary'),'layoutChosen':doc.get('layoutChosen')}
         table_check(probe,'\n'.join(cand),None,pages[0])
         if (probe.get('tableCheck') or {}).get('validated'):break
     if (probe.get('tableCheck') or {}).get('validated'):
@@ -3102,6 +3268,21 @@ def _table_already_proved(parsed,text,vendor_only=False):
         return False
 
 
+def _with_tax_total(lines):
+    """1D03: (total before tax, total with tax) when the page prints both and the tax between them, else None. Lines that
+    come to the second one are amounts with tax (or a tax line taken for a charge) — that proves no amount before tax."""
+    try:
+        import invoice_layout as _L,page_cells as _pc
+        rows=_pc.from_text('\n'.join(lines))
+        for s in _L._total_starts(rows,0):
+            if s>=len(rows):break
+            t=_L.totals(rows,s)
+            if t.get('ok') and t.get('tax') and t.get('net') and t.get('gross') and abs(t['gross']-t['net'])>.02:return round(t['net'],2),round(t['gross'],2)
+    except Exception:   # noqa: BLE001
+        pass
+    return None
+
+
 def table_check(parsed,text,image=None,page_no=1,more=None):
     """V1C·21: prove the fees with the printed total; replace them with the generic table reading when that one adds
     up and the vendor reading does not (or when the vendor reading found fewer priced rows)."""
@@ -3112,6 +3293,11 @@ def table_check(parsed,text,image=None,page_no=1,more=None):
     parsed['tablePages']=[{'page':page_no,'text':lines[:400],'pos':[],'text300':[]}]
     parsed['printedRefs']=[l[:160] for l in lines if re.search(r'\bPROJ(?:ECT)?\b|\b[JlI]?ob\s*[:;]|\bYOUR\s+REF|\b[A-Z]{4}\s?\d{7}\b',l,re.I)][:12]
     fees=parsed.get('fees') or []
+    proof=parsed.get('layoutProof')
+    if proof and fees and len(fees)==proof.get('rows') and None not in [f.get('netRM') for f in fees] and abs(sum(f['netRM'] for f in fees)-proof['total'])<=.011:
+        # 1D03: the lines were proved by the table's columns (quantity x price, tax, the printed total, the amount in words)
+        parsed['tableCheck']={'validated':True,'total':proof['total'],'reader':'layout','rows':len(fees)}
+        return parsed
     taxes=[f for f in fees if ocr_rows.TAX_ROW.search(str(f.get('description') or ''))]
     if taxes and len(taxes)<len(fees):
         # 'Service Tax Payable 506.56' is the invoice's tax, not a charge
@@ -3126,7 +3312,9 @@ def table_check(parsed,text,image=None,page_no=1,more=None):
     net=round(sum(f['netRM'] for f in priced),2)
     gross=round(net+sum(f.get('sstRM') or 0 for f in priced),2)
     circular=any('only charge = printed NET total' in str(f.get('reason') or '') for f in fees)
-    if fees and len(priced)==len(fees) and not circular and (any(abs(net-t)<=.011 for t in totals) or any(abs(gross-g)<=.011 for g in grands)):
+    pair=_with_tax_total(lines)
+    taxed=lambda v:bool(pair) and abs(v-pair[1])<=.011 and abs(v-pair[0])>.011
+    if fees and len(priced)==len(fees) and not circular and not parsed.get('layoutChosen') and not taxed(net) and (any(abs(net-t)<=.011 for t in totals) or any(abs(gross-g)<=.011 for g in grands)):
         parsed['tableCheck']={'validated':True,'total':next((t for t in totals if abs(net-t)<=.011),net),'reader':'vendor','rows':len(fees)}
         return parsed
     readings=[r1]
@@ -3151,6 +3339,18 @@ def table_check(parsed,text,image=None,page_no=1,more=None):
             parsed['tablePages'][0]['pos']=pos[:400]   # rows rebuilt from word positions, for the whole-invoice check
             readings.append(ocr_rows.read(pos,extra_totals=extra))
         except Exception:pass
+    # 1D03: a line of totals is no charge, in whatever words ("Jumlah Besar 270.00" once taken for the only one)
+    try:
+        import invoice_layout as _LT
+        for r in readings:
+            keep=[x for x in r.get('rows') or [] if _LT.kind_of_total(re.sub(r'(?:@\s*)?\d+(?:\.\d+)?\s*%',' ',str(x.get('desc') or '')).strip(' :.')) not in ('net','nett','total','gross','tax','round')]
+            if len(keep)<len(r.get('rows') or []):
+                if r.get('validated') and abs(sum(x['net'] for x in keep)-sum(x['net'] for x in r['rows']))>.011:r['validated']=False
+                r['rows']=keep
+    except Exception:pass
+    if pair:
+        for r in readings:
+            if r.get('validated') and taxed(round(sum(x['net'] for x in r.get('rows') or []),2)):r['validated']=False
     b=ocr_rows.best(*readings)
     if not b or not b['rows']:
         if only_charge(parsed,fees,extra):return parsed
@@ -3589,55 +3789,163 @@ def _ai_fit_ref(parsed):
   pass
 
 
-def _ai_judge(parsed,text,page_no,_apr):
- """(reasons the reading is not sure, its rank) — judged on a copy that went through the table total check."""
+def _ai_judge(parsed,text,page_no,_apr,more=()):
+ """(reasons the reading is not sure, its rank) — judged on a copy that went through the table total check. more: reasons
+ found by the checks of 1D03 (ai_page_check)."""
  import copy
  probe=copy.deepcopy(parsed)
  try:
   table_check(probe,text,None,page_no)
  except Exception:
   pass
- why=_apr.sure(probe,text)
+ why=list(dict.fromkeys(list(_apr.sure(probe,text))+list(more)))
  return why,_apr.rank(probe,why)
 
 
-def _ai_settle(page,page_no,parsed,text,png,_apr,keep_other=False):
- """1C57c: Haiku's reading is used as it is when it is sure by itself; else Sonnet reads the page once and the better
- reading is kept; what is still unsure is marked for checking on the PDF. Never a Tesseract reading of this page."""
- parsed['aiRead']=True;parsed['aiModel']=_apr.model(1)
+def _ai_list(_apr):
+ """1D03: the list under Claude's copy of the page (ai_page_reader.split); {'ended': False} when there is none."""
+ last=getattr(_apr,'LAST',None)
+ got=dict(getattr(last,'fields',None) or {})
+ return got if got or getattr(last,'ended',True) else {'ended':False}
+
+
+_QXP='quantity × unit price of a line'
+
+
+def _ai_checked(parsed,text,page_no,_apr,fields,head=None):
+ """1D03: one reading by Claude with everything that can be checked on it: the list under the copy against the copy, the
+ number in the supplier's format, the number seen by Tesseract at the head of the page. → (reasons, rank)"""
+ import copy
+ more=[]
+ _other=''
+ try:
+  import ai_page_check as _chk
+  import header_fields as _HF
+  short=parsed.get('supplierShort')
+  fits=(lambda v:_HF.fits(short,v)) if short and _HF.shapes(short) else None
+  lines=[normalized(x) for x in str(text or '').splitlines() if normalized(x)]
+  if fields and fields.get('ended') is False:
+   # no list under the copy: the copy may have stopped before the end of the page. All there is a page whose rows add up and that has its last total (not only a sub-total)
+   if not other_document_page(text):
+    probe=copy.deepcopy(parsed)
+    try:table_check(probe,text,None,page_no)
+    except Exception:pass
+    import invoice_layout as _L,page_cells as _pc
+    if not (probe.get('tableCheck') or {}).get('validated') or not parsed.get('invoiceRef') or not parsed.get('invoiceDate') or not _L.has_last_total(_pc.from_text(text)):more.append('the end of the page')
+  elif fields and (_apr.invoice_like(text) or fields.get('no') or fields.get('rows')) and not other_document_page(text):
+   more+=_chk.summary(parsed,fields,text,_fee_maker(page_no,' '.join(lines[:35])),bool(short),fits)
+  # a line whose quantity × price is not its amount: a figure misread, or printed that way — the second reader says which
+  if not other_document_page(text) and any('is not this amount as read' in str(w) or 'put right with quantity' in str(w) for f in parsed.get('fees') or [] for w in f.get('warnings') or []):more.append(_QXP)
+ except Exception:   # noqa: BLE001 — the reading stands as it is
+  pass
  _ai_fit_ref(parsed)
- why,rk=_ai_judge(parsed,text,page_no,_apr)
- tier=1;note=''
+ try:
+  if head is not None and _apr.invoice_like(text):
+   (state,_other),(dstate,_day)=_chk.numbers(parsed,head)
+   if parsed.get('invoiceRef'):
+    parsed['aiNumberSeen']=state
+    if state=='other' and parsed.get('aiRefFormat') is True and fits and not fits(_other):state=''      # what Tesseract reads is no number of this supplier
+    if state=='filled':                                             # "CI26?2053": the figure Claude could not read, read by Tesseract
+     parsed['invoiceRef'],parsed['aiNumberFilled']=_other,True;more.append('invoice number')
+    elif state=='other':
+     more.append('invoice number');parsed['aiNumberTess']=_other
+    elif state!='same' and parsed.get('aiRefFormat') is not True:more.append('invoice number not confirmed')
+   if dstate=='other':
+    more.append('invoice date');parsed['aiDateTess']=_day
+ except Exception:   # noqa: BLE001
+  pass
+ return _ai_judge(parsed,text,page_no,_apr,more)
+
+
+def _ai_settle(page,page_no,parsed,text,png,_apr,keep_other=False,fields=None,tier=1):
+ """1C57c: Haiku's reading is used as it is when it is sure by itself; else Sonnet reads the page once and the better
+ reading is kept; what is still unsure is marked for checking on the PDF. Never a Tesseract reading of this page — only
+ the invoice number is looked for by Tesseract at the head of the page (1D03: a number has no sum to prove it)."""
+ parsed['aiRead']=True;parsed['aiModel']=_apr.model(tier)
  # 1C86: a page that says what it is and is not an invoice (quotation, delivery order, PR, checklist …) is left out of the
  # invoices anyway — reading it again with the dearer model only cost credit (most of a supplier's PDF is such pages)
  _other=other_document_page(text) if not keep_other else ''
+ _img=None
+ if not _other and parsed.get('invoiceRef') and _os.environ.get('BM_AI_HEADER_CHECK','1')!='0':
+  try:
+   import page_image as _pi,ai_page_check as _chk0
+   _img=_chk0.head(_pi.raster(page))
+  except Exception:_img=None
+ why,rk=_ai_checked(parsed,text,page_no,_apr,fields,_img)
+ note=''
  if why and _other:
   parsed['aiUnsure']=[];parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Read by Claude ('+str(parsed.get('aiModel') or '')+'): a '+_other.lower()+' page, not an invoice — not read again']
-  return parsed,text,1,[]
- second=_apr.model(2) if why else ''
+  return parsed,text,tier,[]
+ second=_apr.model(2) if why and tier==1 else ''
  if why and png and second:
   t2=_apr.transcribe(png,2)
   if t2:
+   f2=_ai_list(_apr)
    try:
     p2=parse_page(page_no,t2,'Claude page reading')
    except Exception:
     p2=None
    if p2 is not None:
     p2['aiRead']=True;p2['aiModel']=second
-    _ai_fit_ref(p2)
-    why2,rk2=_ai_judge(p2,t2,page_no,_apr)
+    why2,rk2=_ai_checked(p2,t2,page_no,_apr,f2,_img)
+    both_gaps=bool(parsed.get('aiNumberFilled') and p2.get('aiNumberFilled'))
+    first_no,second_no,first_day=parsed.get('invoiceRef') or '',p2.get('invoiceRef') or '',parsed.get('invoiceDate') or ''
+    tess=parsed.get('aiNumberTess') or p2.get('aiNumberTess') or (parsed['invoiceRef'] if parsed.get('aiNumberSeen')=='same' else p2['invoiceRef'] if p2.get('aiNumberSeen')=='same' else '')
+    alike=False
+    if _QXP in why and _QXP in why2 and [(f.get('netRM'),f.get('quantity')) for f in parsed.get('fees') or []]==[(f.get('netRM'),f.get('quantity')) for f in p2.get('fees') or []]:
+     why=[w for w in why if w!=_QXP];why2=[w for w in why2 if w!=_QXP];alike=not why      # both read it so: it is printed like that (the line says it)
     if rk2>rk:
      note='; '+str(parsed['aiModel'])+' was not sure about: '+', '.join(why)
      parsed,text,why,tier=p2,t2,why2,2
     else:
-     note='; '+second+' also read it and was not better'
+     note='; '+second+(' read it the same way' if alike else ' also read it and was not better')
+    # 1D03: the number — two of the three readers (Haiku, Sonnet, Tesseract) that read it the same way decide it
+    try:
+     import ai_page_check as _chk
+     v,agreed=_chk.decide([('second',second_no),('first',first_no),('tesseract',tess)])
+     if v and agreed:
+      if v!=parsed.get('invoiceRef') and same_ref_read(v,parsed.get('invoiceRef') or v):parsed['invoiceRef']=v
+      if _chk._key(v)==_chk._key(parsed.get('invoiceRef')):
+       why=[w for w in why if w not in ('invoice number not confirmed','invoice number')]
+       parsed.pop('invoiceRefNeedsCheck',None)
+       if both_gaps:why.append('invoice number')                  # neither model could read one of its figures
+       if tess and _chk._key(tess)!=_chk._key(v):                # both models against what the print reads as to Tesseract, more than once
+        why.append('invoice number');parsed['aiNumberOther']=tess
+     elif first_no and second_no:
+      others=[x for x in dict.fromkeys([first_no,second_no,tess]) if x and _chk._key(x)!=_chk._key(parsed.get('invoiceRef'))]
+      if others and 'invoice number' not in why:why.append('invoice number')
+      if others:parsed['aiNumberOther']=' / '.join(others[:2])
+     # the date in the same way
+     d,same=_chk.decide([('second',p2.get('invoiceDate')),('first',first_day),('tesseract',parsed.get('aiDateTess') or p2.get('aiDateTess'))])
+     if d and same and parsed.get('invoiceDate')==d:
+      why=[w for w in why if w!='invoice date']
+      _t=parsed.get('aiDateTess') or p2.get('aiDateTess')
+      if _t and _t!=d:why.append('invoice date');parsed['aiDateOther']=_t
+     elif d and same:
+      parsed['invoiceDate']=d;why=[w for w in why if w!='invoice date']
+    except Exception:   # noqa: BLE001
+     pass
   else:
    note='; '+second+' gave no reading ('+(getattr(_apr.LAST,'why','') or 'no answer')[:80]+')'
  parsed['aiUnsure']=list(why)
+ if why and getattr(_img,'blur',False):parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+[_BLURRED%page_no]
+ if 'invoice number' in why or 'invoice number not confirmed' in why:
+  alt=str(parsed.get('aiNumberOther') or parsed.get('aiNumberTess') or '')
+  parsed['invoiceRefNeedsCheck']=True
+  parsed['ocrWarnings']=[w for w in parsed.get('ocrWarnings') or [] if not str(w).startswith('Invoice number read as ')]+['Invoice number read as '+str(parsed.get('invoiceRef') or 'nothing')+((' (or '+alt+')') if alt else '')+' — check the invoice number on the PDF']
+ elif parsed.get('invoiceRef') and (parsed.get('aiNumberTwice') or parsed.get('aiNumberSeen')=='same'):
+  # the readers agree: the layout reader's own doubt about the label is settled
+  parsed.pop('invoiceRefNeedsCheck',None)
+  parsed['ocrWarnings']=[w for w in parsed.get('ocrWarnings') or [] if not str(w).startswith('Invoice number read as ')]
+ if 'invoice date' in why and (parsed.get('aiDateOther') or parsed.get('aiDateTess')):
+  parsed['aiDateOther']=parsed.get('aiDateOther') or parsed['aiDateTess']
+  parsed['invoiceDateUncertain']=True
+  parsed['ocrWarnings']=[w for w in parsed.get('ocrWarnings') or [] if not str(w).startswith('Invoice date read as ')]+['Invoice date read as '+str(parsed.get('invoiceDate') or 'nothing')+' (or '+str(parsed['aiDateOther'])+') — check the invoice date on the PDF']
+ for _k in ('aiNumberFilled','aiNumberOther','aiNumberTess','aiNumberTwice','aiDateOther','aiDateTess','aiAmountsTwice'):parsed.pop(_k,None)
  model=str(parsed.get('aiModel') or '')
  if why:
   msg='Read by Claude ('+model+') — check on the PDF: '+', '.join(why)+note
- elif parsed.get('fees') and not _apr._TOTAL_LINE.search(str(text or '')):
+ elif parsed.get('fees') and not _apr._TOTAL_LINE.search(str(text or '')) and not parsed.get('layoutProof'):
   # 1C85 (5): no total printed on this page (an invoice over several pages): nothing here to prove the rows with — they
   # are proved with the invoice's other pages (v46_batch_ocr reads them again with the stronger model if they do not add up)
   msg='Read by Claude ('+model+'): invoice number, date and every amount read; no total printed on this page — the rows are checked with the invoice\'s other pages'+note
@@ -3699,11 +4007,24 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    table_image=None
    text=page.get_text('text',sort=True)
    method='embedded PDF text'
-   _ai_png=None;_ai_why=''
+   _ai_png=None;_ai_why='';_rows=None;_seen={};_upright_doc=None;_layout=None
+   # 1D03: a scanner's own invisible reading over the picture, or a font whose letters come out wrong, is no exact text
+   if len(text.strip())>=50:
+    try:
+     import page_cells as _pc
+     if _pc.genuine(page,text):_rows=_pc.from_pdf(page)
+     elif ocr:text=''
+    except Exception:_rows=None
+   if len(text.strip())<50 and ocr and _os.environ.get('BM_PAGE_UPRIGHT','1')!='0':
+    # 1D03: a page scanned sideways, upside down or crooked, a photo with a shadow: put right before anyone reads it
+    try:
+     import page_image as _pi
+     page,_upright_doc=_pi.upright(page,_seen)
+    except Exception:pass
    if len(text.strip())<50:
     if not ocr:result.append({'page':i+1,'error':'Scanned page requires OCR','fees':[]});continue
     # 1C57c: Claude (the quick model) reads the page once; when it answers, Tesseract does not read this page at all
-    _ai_text=None
+    _ai_text=None;_ai_fields={};_ai_tier1=1
     if getattr(_AI_READ,'on',True) and _os.environ.get('BM_AI_PAGE_READ','1')!='0':
      try:
       import ai_page_reader as _apr
@@ -3711,6 +4032,9 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
       if _ai_png:
        if _sp:_sp.tell('ocr',1,1)
        _ai_text=_apr.transcribe(_ai_png,1)
+       if _ai_text is None and str(getattr(_apr.LAST,'why','') or '').startswith('the reading was cut off') and _apr.model(2):
+        _ai_text=_apr.transcribe(_ai_png,2);_ai_tier1=2          # 1D03: a page with more on it than the quick model could write
+       _ai_fields=_ai_list(_apr)
        if _ai_text is None:_ai_why=getattr(_apr.LAST,'why','') or 'no answer'
      except Exception as _ai_err:
       _ai_text=None;_ai_why=type(_ai_err).__name__
@@ -3758,7 +4082,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
      except Exception as e:
       result.append({'page':i+1,'error':'OCR failed: '+str(e)[:150],'fees':[]});continue
    try:
-    parsed=parse_page(i+1,text,method)
+    parsed=parse_page(i+1,text,method,_rows)
    except Exception as exc:
     # V1C·21: one unreadable cell must not lose the whole page — keep the header, read the table generically
     try:
@@ -3769,20 +4093,26 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    if method.startswith('Claude'):
     # 1C57c: the reading is used as it is when it checks out by itself; else the stronger model reads the page once
     # and the better reading is kept. Tesseract does not read this page.
-    parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr,keep_other)
+    parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr,keep_other,_ai_fields,_ai_tier1)
     method='Claude page reading ('+str(parsed.get('aiModel') or '')+')'
    elif _ai_why and method.startswith('Tesseract'):
     parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Read by Tesseract — Claude was not used for this page ('+_ai_why[:120]+')']
-   if method=='embedded PDF text' and parsed.get('supplierShort') not in _V13_KNOWN:
+   if method=='embedded PDF text' and parsed.get('supplierShort') not in _V13_KNOWN and not parsed.get('layoutProof'):
     try:
      wt=words_layout_text(page)
      if wt and len(wt.strip())>=50:
-      alt=parse_page(i+1,wt,'embedded PDF text (rebuilt from word positions)')
+      alt=parse_page(i+1,wt,'embedded PDF text (rebuilt from word positions)',_rows)
       priced=lambda p:sum(1 for f in p.get('fees') or [] if f.get('netRM') is not None)
       if alt.get('supplierShort')==parsed.get('supplierShort') and priced(alt)>priced(parsed):parsed=alt
     except Exception:pass
    if _sp:_sp.tell('checking',1,1)
-   if method.startswith('Tesseract'):_prefetch_alternate_pass(page,parsed)
+   _done=False
+   if method.startswith('Tesseract') and not parsed.get('supplierShort') and not getattr(sys.modules.get('pytesseract'),'_bm_windows_ocr',False) and _os.environ.get('BM_OCR_LAYOUT','1')!='0':
+    try:
+     parsed,_done=_ocr_layout(page,i+1,parsed,text,method)
+    except Exception as _layout_error:   # noqa: BLE001 — the readings below stand
+     parsed.setdefault('ocrWarnings',[]).append('Layout reading unavailable: '+type(_layout_error).__name__)
+   if method.startswith('Tesseract') and not _done:_prefetch_alternate_pass(page,parsed)
    if parsed.get('supplierShort')=='NHS' and method.startswith('Tesseract'):
     try:
      native=_raster_guarded(page,1.0,max_pixels=2500000)
@@ -4068,7 +4398,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    # V81: a second page-layout strategy for weak scans, not limited to 3 vendors.
    # This is a candidate pass ONLY: never combine monetary amounts across conflicting OCR rows.
    # Always keep a human-review status, even when arithmetic appears consistent.
-   if method.startswith('Tesseract') and 'alt' not in _os.environ.get('BM_OCR_SKIP','') and parsed.get('supplierShort')!='CLS' and (
+   if not _done and method.startswith('Tesseract') and 'alt' not in _os.environ.get('BM_OCR_SKIP','') and parsed.get('supplierShort')!='CLS' and (
        len(parsed.get('fees') or [])<=3 or
        len(parsed.get('sourceRowIndicators') or [])>len(parsed.get('fees') or []) or
        any(f.get('netRM') is None for f in (parsed.get('fees') or [])) or
@@ -4158,7 +4488,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    # 1C50: the 300 dpi re-read below (header and table check) is read here, once, when the page is still weak — and
    # its own readings are tried first as the clearer read; the two extra 300 dpi reads follow only if still needed
    _hr=None;_hr_done=False
-   if method.startswith('Tesseract') and _read_weak(parsed) and not (
+   if not _done and method.startswith('Tesseract') and _read_weak(parsed) and not (
            parsed.get('invoiceRef') and _table_already_proved(parsed,text,vendor_only=True)):
     if not _os.environ.get('BM_NO_REREAD'):
      try:
@@ -4483,7 +4813,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
         parsed.setdefault('ocrWarnings',[]).append('WHM row NET discrepancy between OCR passes; verify original PDF')
    # V1C·21: last word on every page — the charge table must add up to the printed total. When the vendor readers
    # (and their extra passes) missed rows or amounts, the generic table reader (text, then word positions) takes over.
-   if method.startswith('Tesseract') and not _os.environ.get('BM_NO_REREAD') and not (_hr_done and _hr is None):
+   if not _done and method.startswith('Tesseract') and not _os.environ.get('BM_NO_REREAD') and not (_hr_done and _hr is None):
     try:
      import page_reread
      if _hr is None:_hr=page_reread.read(page,normalized)
@@ -4548,6 +4878,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    invoices[-1].setdefault('pages',[]).append(pg['page'])
    invoices[-1]['warnings']=list(invoices[-1].get('warnings') or [])+['Page %s repeats this invoice\'s amounts (schedule / copy) — not counted again'%pg['page']]
    continue
+  if invoices and pg.get('loose') and join_loose(invoices[-1],pg):pass   # 1D03: a next page without a number of its own is now read as this invoice's
   key=(pg.get('supplierShort') or pg.get('supplier'),pg.get('invoiceRef'))
   if pg.get('invoiceRef') and invoices and invoices[-1]['supplierShort']==key[0] and same_ref(invoices[-1]['invoiceRef'],key[1]) and invoices[-1]['invoiceRef']!=key[1] and not two_whole_invoices(invoices[-1],pg):
    invoices[-1]['ocrWarnings']=list(invoices[-1].get('ocrWarnings') or [])+['Page %s shows the invoice number as %s — read as the same invoice (look-alike digits); check the number'%(pg['page'],key[1])]
@@ -4585,7 +4916,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
     if not doc.get(k):doc[k]=pg.get(k,'')
    if pg['summary'].get('grossRM') is not None or (doc.get('summary',{}).get('netRM') is None and pg['summary'].get('netRM') is not None):doc['summary']=pg['summary']
   else:
-   doc={k:pg.get(k) for k in ('supplier','supplierShort','supplierEvidence','invoiceRef','invoiceRefEvidence','invoiceRefShare','invoiceDate','serviceDate','deliveryDate','arrivalDate','dateEvidence','summary','shipmentMeasurements','shipment','origin','dest','container','equipmentEvidence','equipmentWarnings','invoiceTerms','invoiceTermType','invoiceTermEvidence','documentType','projectEvidence','projectCandidates','ocrWarnings')}
+   doc={k:pg.get(k) for k in ('supplier','supplierShort','supplierEvidence','invoiceRef','invoiceRefEvidence','invoiceRefShare','invoiceDate','serviceDate','deliveryDate','arrivalDate','dateEvidence','summary','shipmentMeasurements','shipment','origin','dest','container','equipmentEvidence','equipmentWarnings','invoiceTerms','invoiceTermType','invoiceTermEvidence','documentType','projectEvidence','projectCandidates','ocrWarnings','layoutProof','layoutChosen','invoiceRefNeedsCheck','invoiceDateUncertain','foreign')}
    doc['pages']=[pg['page']];doc['fees']=pg['fees'];doc['feePageAudits']=[fee_page_audit(pg)]
    doc['tableLines']=list(pg.get('tableLines') or []);doc['tableCheck']=pg.get('tableCheck')
    doc['printedRefs']=list(pg.get('printedRefs') or [])
@@ -4800,6 +5131,11 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    _doc['sumDetectedNetRM']=round(sum(float(f.get('netRM') or 0) for f in _f),2);_doc['pricedLines']=sum(f.get('netRM') is not None for f in _f)
    _doc['amountReviewNeeded']=len(_f)-_doc['pricedLines']
   except Exception as _error:_doc.setdefault('ocrWarnings',[]).append('Invoice total check unavailable: '+type(_error).__name__)
+  settle_doubts(_doc)
+  try:
+   if _doc.get('foreign') and not _os.environ.get('BM_KEEP_TABLE_LINES'):finish_foreign(_doc)   # 1D03 (a page of several: once they are together, v46_batch_ocr)
+  except Exception:pass
  for _pg in result:
   if not _os.environ.get('BM_KEEP_TABLE_LINES'):_pg.pop('tableLines',None);_pg.pop('tablePages',None)
- return {'scanAudit':{'sourceOnlySupportingPagesSkipped':sum(bool(source_expected_pages and pg.get('page') not in source_expected_pages and not pg.get('fees') and not pg.get('error') and not pg.get('excludedFromImport')) for pg in result),'selectedPages':len(pages),'successfulPages':sum(not p.get('error') for p in result),'failedPages':sum(bool(p.get('error')) for p in result),'feeCandidates':sum(len(p.get('fees') or []) for p in result),'unverifiedAmounts':sum(sum(f.get('netRM') is None for f in (p.get('fees') or [])) for p in result),'requiresHumanReview':True},'pageCount':len(result),'pagesScanned':[p['page'] for p in result],'otherPages':[{'page':p['page'],'kind':p['otherDocument']} for p in result if p.get('otherDocument')],'invoices':invoices,'_pageTexts':{p['page']:p.get('fullText') or '' for p in result if p.get('page') is not None},'pageErrors':[{'page':p['page'],'error':p['error']} for p in result if p.get('error')],'notice':'OCR is only a suggestion. Correct fields, explicitly approve fee lines, and review subtotal before import. No financial records have been changed.'}
+ _loose=[{'page':pg.get('page'),'loose':pg['loose'],'supplier':pg.get('supplier') or '','supplierShort':pg.get('supplierShort') or ''} for pg in result if pg.get('loose') and not pg.get('invoiceRef') and not pg.get('excludedFromImport')]   # 1D03
+ return {**({'loosePages':_loose} if _loose else {}),'scanAudit':{'sourceOnlySupportingPagesSkipped':sum(bool(source_expected_pages and pg.get('page') not in source_expected_pages and not pg.get('fees') and not pg.get('error') and not pg.get('excludedFromImport')) for pg in result),'selectedPages':len(pages),'successfulPages':sum(not p.get('error') for p in result),'failedPages':sum(bool(p.get('error')) for p in result),'feeCandidates':sum(len(p.get('fees') or []) for p in result),'unverifiedAmounts':sum(sum(f.get('netRM') is None for f in (p.get('fees') or [])) for p in result),'requiresHumanReview':True},'pageCount':len(result),'pagesScanned':[p['page'] for p in result],'otherPages':[{'page':p['page'],'kind':p['otherDocument']} for p in result if p.get('otherDocument')],'invoices':invoices,'_pageTexts':{p['page']:p.get('fullText') or '' for p in result if p.get('page') is not None},'pageErrors':[{'page':p['page'],'error':p['error']} for p in result if p.get('error')],'notice':'OCR is only a suggestion. Correct fields, explicitly approve fee lines, and review subtotal before import. No financial records have been changed.'}

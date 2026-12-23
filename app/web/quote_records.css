@@ -983,3 +983,6 @@ html body .qr-app .qr-fee-b .qr-fee-incl:has(input:not(:placeholder-shown)){flex
 .qr-app .qr-aicheck.lump,.qr-app .qr-aicheck.plain{display:block;font-weight:500;line-height:1.5;background:color-mix(in srgb,var(--qr-fut) 8%,transparent);border:1px solid color-mix(in srgb,var(--qr-fut) 32%,var(--qr-line));color:inherit;overflow-wrap:anywhere}
 .qr-app .qr-aicheck.lump b{font-weight:750}
 .qr-app .qr-aicheck.bad b{display:inline}
+/* 1D03 · a price that is hard to read on the scan */
+html body .qr-app .qr-fee-rate input.qr-doubted{border-color:var(--qr-exp);box-shadow:0 0 0 2px color-mix(in srgb,var(--qr-exp) 22%,transparent)}
+html body .qr-app .qr-tag.qr-doubt{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700;color:var(--qr-exp);background:color-mix(in srgb,var(--qr-exp) 9%,transparent);border:1px solid color-mix(in srgb,var(--qr-exp) 38%,var(--qr-line))}

@@ -4416,8 +4416,10 @@ function qaUseRecord(r,quiet){
  if(!quiet)toast(`${r.recordNo||'Quote record'} · ${r.supplier||''}: check the matches, then apply`);
 }
 /** 1D00 · one price for the whole job: said so, with what it covers and what it does not */
-function qaLumpHtml(r){if(!r)return '';const l=(r.lines||[]).filter(x=>Number(x.rate)>0&&!x.cond&&!x.alt),inc=[...new Set(l.flatMap(x=>x.incl||[]))],ex=r.excludes||[],un=r.unread||[],np=r.unprinted||[];
+function qaLumpHtml(r){if(!r)return '';const l=(r.lines||[]).filter(x=>Number(x.rate)>0&&!x.cond&&!x.alt),inc=[...new Set(l.flatMap(x=>x.incl||[]))],ex=r.excludes||[],un=r.unread||[],np=r.unprinted||[],us=r.unsure||[];
  const rows=[];
+ if(r.blur&&l.length)rows.push('<div class="qa-check-row qa-bad"><b>⚠</b><span>The picture is out of focus — check the quotation number, the date and every price against the original, or take the photo again closer and scan it.</span></div>');
+ if(us.length)rows.push(`<div class="qa-check-row qa-bad"><b>⚠</b><span>Hard to read on the scan — check ${us.length===1?'this price':'these prices'} against the original: ${us.map(u=>`<b>${esc(u.amount)}</b> “${esc(u.text)}”${(u.other||[]).length?` (could be ${esc(u.other.join(' or '))})`:''}`).join(' · ')}</span></div>`);
  if(r.lump&&l.length)rows.push(`<div class="qa-lump"><b>Lump sum — one price for the whole job</b><span>${inc.length?`It covers: ${esc(inc.join(', '))}.`:'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length?` Not included: ${esc(ex.join(', '))}.`:''}</span></div>`);
  else if(ex.length&&r.read)rows.push(`<div class="qa-lump plain"><b>Not included</b><span>${esc(ex.join(', '))}</span></div>`);
  if(un.length)rows.push(`<div class="qa-check-row qa-bad"><b>⚠</b><span>${un.length===1?'A price in the quotation is':un.length+' prices in the quotation are'} in none of the lines — check: ${un.map(u=>`<b>${esc(u.amount)}</b> “${esc(u.text)}”`).join(' · ')}</span></div>`);

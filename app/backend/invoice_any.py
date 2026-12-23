@@ -188,6 +188,9 @@ def totals(lines):
         if not vals:
             continue
         w = re.split(r'(?:RM|MYR)?\s*[\d(]', l, maxsplit=1)[0] or l
+        if re.search(r'\b(?:deposit|down\s*-?payment|advance|pre-?paid|paid|payments?\s+(?:received|made)|bayaran)\b', w, _F) and not re.search(r'\bto\s+be\s+paid\b', w, _F):
+            gross = None if gross is not None and net is None and sst is None else gross      # what was "left to pay" under it is not the invoice's total
+            continue
         if re.search(r'\b(?:discount|diskaun|less)\b', w, _F) and len(w) < 40:
             disc = abs(vals[-1]) if disc is None else disc
             at = i

@@ -151,7 +151,7 @@ function lineMarkup(f,i,j){return `<article class="iw-fee" data-line="${i}:${j}"
  </article>`;}
 /* V1C·21: users only see a note when something on the fee really needs them (amount unreadable, totals not
    proved, duplicate). The OCR's technical notes stay in the exported review JSON. */
-function userWarnings(f){return (f.warnings||[]).filter(w=>/unreadable|do not (?:yet )?add up|duplicate|no net|missing|manual entry|printed on this fee line/i.test(String(w)));}
+function userWarnings(f){return (f.warnings||[]).filter(w=>/unreadable|do not (?:yet )?add up|hard to read|check the tonnage|could not be read|^Printed in [A-Z]{3}:|is not this amount as read|put right with (?:the printed total|quantity)|duplicate|no net|missing|manual entry|printed on this fee line/i.test(String(w)));}
 // V3A: one prioritized summary, never replace blocking import validations.
 function invoiceReviewSummary(doc, existing){
  // V47A: show exactly ONE priority, chosen by severity. All validation remains
@@ -207,11 +207,13 @@ function importReadiness(doc){
 /* V1C·21: one line that says whether the amounts were proved by the invoice's own printed total. */
 /* V1C22: the invoice number / date notes from the scan (a split date reading, a number that does not line up with
    the supplier's other invoices in the PDF) are shown above the fees, so the person checks them before importing. */
-function headerCheckMarkup(doc){const notes=[...new Set((doc.ocrWarnings||[]).filter(w=>/invoice number|invoice date|date readings/i.test(String(w))&&!/^\s*Read by\b|every amount read|add up to the printed total/i.test(String(w))))];   // 1D00: only a real doubt — not that all was read
+function headerCheckMarkup(doc){const notes=[...new Set((doc.ocrWarnings||[]).filter(w=>/invoice number|invoice date|date readings/i.test(String(w))&&!/^\s*Read by\b|every amount read|add up to the (?:printed )?total|has no invoice number/i.test(String(w))))];   // 1D00: only a real doubt — not that all was read
+ // 1D03: the supplier's name, the tax or the total read with a doubt, a figure put right from the others
+ const more=[...new Set((doc.ocrWarnings||[]).map(String).filter(w=>/^(?:Another invoice is on this page|Supplier name read|The tax of the lines|The printed total with tax|Read by the table's columns|This invoice is in [A-Z]{3}\b|Page \d+ (?:has no invoice number and|is out of focus)|Row [\d, ]+ of the charges)/i.test(w)))].map(w=>w.replace(/^Read by the table's columns: /,''));
  // 1D00: a discount under the lines changes what the invoice costs — the lines alone come to more than was charged
  const disc=[...new Set((doc.ocrWarnings||[]).filter(w=>/^Discount printed/i.test(String(w))))];
- if(!notes.length)return disc.length?`<div class="iw-proof check iw-header-check">⚠ ${disc.map(esc).join(' · ')}</div>`:'';
- return `<div class="iw-proof check iw-header-check">⚠ Check the invoice number and date on the PDF: ${notes.map(esc).join(' · ')}</div>`;}
+ if(!notes.length)return disc.length||more.length?`<div class="iw-proof check iw-header-check">⚠ ${[...more,...disc].map(esc).join(' · ')}</div>`:'';
+ return `<div class="iw-proof check iw-header-check">⚠ Check the invoice number and date on the PDF: ${[...notes,...more].map(esc).join(' · ')}</div>`;}
 /* V1C22: road km of a lorry fee (02x origin trucking, 07x delivery). Worked out automatically from the fee's origin →
    destination as soon as both are filled (OpenStreetMap place search + driving route), kept with the fee when it is
    imported (Journey then shows km and RM per km). A typed km always wins. */
@@ -242,6 +244,7 @@ async function autoRoadKm(doc,i){
 }
 function proofMarkup(doc){const c=doc.tableCheck||{};const sum=(doc.fees||[]).reduce((a,f)=>a+(Number(f.netRM)||0),0);
  if(c.validated)return `<div class="iw-proof ok">✓ Amounts checked: the ${(doc.fees||[]).length} charge(s) add up to the printed total RM ${Number(c.total||sum).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}${(c.pages||[]).length>1?' (all pages together)':''}.</div>`;
+ if((doc.tableCheck||{}).currency)return '';   // 1D03: an invoice in US dollars says so itself, and its RM amounts are typed in
  return `<div class="iw-proof check">⚠ Not proved yet: the charges below (RM ${sum.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}) could not be matched to a printed total on the scan — check every amount against the PDF before approving.</div>`;}
 /* Step 03 shows only the invoice chosen in step 02, so its fees never mix with other invoices. */
 function invoicePicker(){const n=scan?.invoices?.length||0;if(n<2)return '';const d=scan.invoices[selectedInvoice]||{};return `<div class="iw-invoice-picker" role="navigation" aria-label="Choose invoice"><button type="button" class="iw-outline" data-pick-invoice="${selectedInvoice-1}" ${selectedInvoice<1?'disabled':''}>← Previous</button><span>Showing <b>Invoice ${selectedInvoice+1} of ${n}</b> · ${esc(d.invoiceRef||'number missing')} · ${esc(d.supplier||'')} · ${(d.fees||[]).length} fee(s)</span><button type="button" class="iw-outline" data-pick-invoice="${selectedInvoice+1}" ${selectedInvoice>=n-1?'disabled':''}>Next →</button></div>`;}

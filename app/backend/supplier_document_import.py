@@ -452,12 +452,13 @@ def _is_image(blob, low):
     return low.endswith(IMAGE_EXT) or blob[:8] == b'\x89PNG\r\n\x1a\n' or blob[:3] == b'\xff\xd8\xff' or blob[:6] in (b'GIF87a', b'GIF89a')
 
 
-def _pages_for(blob, name):
-    """One attached / uploaded document → {'kind', 'pages', ...} for the reviewer's reader, or None."""
+def _pages_for(blob, name, ai=True):
+    """One attached / uploaded document → {'kind', 'pages', ...} for the reviewer's reader, or None. ai=False: scanned pages are
+    read by Tesseract, whatever is set up (1D03: the second reader of a scan Claude reads)."""
     import quote_pages
     low = (name or '').lower()
     if blob.startswith(b'%PDF'):
-        return {'kind': 'pdf', **quote_pages.pdf_pages(blob)}
+        return {'kind': 'pdf', **quote_pages.pdf_pages(blob, ai=ai)}
     if low.endswith(('.xlsx', '.xlsm')) or (blob.startswith(b'PK') and not low.endswith(('.docx', '.pptx', '.zip'))):
         return {'kind': 'excel', **quote_pages.sheet_pages(_rows_from_xlsx(blob))}
     if low.endswith('.csv'):
@@ -476,7 +477,7 @@ def _pages_for(blob, name):
             return None
         if w < 400 or h < 200:      # logos, icons, signature banners
             return None
-        return {'kind': 'image', **quote_pages.image_pages(blob, name)}
+        return {'kind': 'image', **quote_pages.image_pages(blob, name, ai=ai)}
     return None
 
 
@@ -496,7 +497,7 @@ def _sender_company(body, email):
     return root.upper()
 
 
-def extract_email(blob):
+def extract_email(blob, ai=True):
     """Outlook .msg: the body text plus every attached PDF / Excel / picture, each as its own source."""
     import ole_files
     msg = ole_files.read_msg(blob)
@@ -504,7 +505,7 @@ def extract_email(blob):
 
     def one(att):
         try:
-            return att, _pages_for(att['data'], att['name']), None
+            return att, _pages_for(att['data'], att['name'], ai), None
         except Exception as exc:  # one unreadable attachment must not stop the others
             return att, None, exc
     # V1C: attachments are read side by side, two at a time (each picture / scanned page is its own OCR process);
@@ -538,7 +539,7 @@ def _no_text_tip():
     return ' Is it blurred, very small or sideways? Take the photo again, straight and in good light, or use the supplier\'s own PDF.'
 
 
-def extract(blob, name='', store=True, with_pages=False):
+def extract(blob, name='', store=True, with_pages=False, ai=True):
     if not blob:
         raise ValueError('Empty file')
     if len(blob) > MAX_BYTES:
@@ -549,7 +550,7 @@ def extract(blob, name='', store=True, with_pages=False):
         if not blob.startswith(b'%PDF'):
             raise ValueError('Not a PDF file')
         import quote_pages
-        doc = quote_pages.pdf_pages(blob)
+        doc = quote_pages.pdf_pages(blob, ai=ai)
         if not any(p['lines'] for p in doc['pages']):
             raise ValueError('No text could be read from this PDF.' + _no_text_tip() + ' Or paste the quote text instead.')
         result = {'kind': 'pdf', **doc, 'drafts': []}
@@ -571,9 +572,9 @@ def extract(blob, name='', store=True, with_pages=False):
             result.update(quote_pages.sheet_pages(sheets))
     elif with_pages and (low.endswith('.msg') or (blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and not low.endswith('.xls'))):
         # V165A: an Outlook e-mail from the supplier (body text, attached PDF / Excel, pictures of the quote)
-        result = extract_email(blob)
+        result = extract_email(blob, ai)
     elif with_pages and (low.endswith('.xls') or _is_image(blob, low)):
-        doc = _pages_for(blob, name)
+        doc = _pages_for(blob, name, ai)
         if not doc or not any(p['lines'] for p in doc['pages']):
             raise ValueError('No text could be read from this file.' + _no_text_tip() if _is_image(blob, low) else 'No text could be read from this file')
         result = {**doc, 'drafts': []}

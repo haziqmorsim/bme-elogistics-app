@@ -26,19 +26,40 @@ import re
 import threading
 import time
 
-TIME_LIMIT = 40            # seconds for one page (the quick model)
-TIME_LIMIT_2 = 75          # the stronger model writes more slowly
+TIME_LIMIT = 60            # seconds for one page (the quick model)
+TIME_LIMIT_2 = 90          # the stronger model writes more slowly
 PAUSE_SECONDS = 60
 WAIT_LIMIT = 45            # seconds one page may wait for a busy AI service
-_PROMPT = """Transcribe this scanned page exactly as printed, as plain text.
-Rules:
-- One printed line per output line, top to bottom, left to right. Keep the words of one line on that line.
-- In tables keep each row on one line and separate the columns with at least three spaces, in the printed order.
-- Copy every number, code, date and amount exactly as printed (keep commas, dots, "RM", "USD"); never correct, round,
-  convert or add anything. Copy handwriting and stamps only when clearly readable.
-- If a character is unreadable (blurred, cut off, covered by a stamp) write ? in its place — never guess a digit.
+_PROMPT = """Transcribe this scanned page exactly as printed, as plain text; then, for an invoice, list its main figures.
+
+PART 1 — the page
+- One printed line per output line, top to bottom, left to right. Keep the words of one line on that line; text printed
+  side by side in two columns stays on one line, the columns apart by at least three spaces.
+- In tables keep each row on one line and separate the columns with at least three spaces, in the printed order. An empty
+  cell between two filled ones is written as "-". Do not leave out a row, not even one with an amount of 0.00.
+- Copy every number, code, date and amount character by character exactly as printed (keep commas, dots, "RM", "USD");
+  never correct, round, convert or add anything. In invoice numbers look twice at characters that resemble each other:
+  0 O D, 1 I l 7, 2 Z, 5 S, 6 G, 8 B 3, and at every dash and slash.
+- A figure with a stamp, a tick or a pen line over it is read when its print can be made out. If a character is
+  unreadable (blurred, cut off, covered) write ? in its place — never guess a digit.
+- Copy handwriting and stamps only when clearly readable, on lines of their own, never inside a printed line.
 - Do not describe the page, do not use markdown, do not add any notes.
-Output only the transcription."""
+
+PART 2 — only when the page is an invoice, a bill, a debit note or a credit note. After the last line of the page write
+=== SUMMARY
+and then these lines, each value read again from the page and copied as printed ("-" when it is not printed on this page):
+Issued by: the company that issues the invoice (the letterhead), never the customer
+Invoice number: the issuer's own number of this invoice — not a PO, D/O, job, booking, account, customer or registration number
+Invoice date: the date of the invoice — not the due date, a delivery or a stamp's date
+Charge: description | quantity | unit | unit price | amount before tax | tax amount | amount with tax
+(one "Charge:" line for each charge of the table, in the printed order, no totals; ringgit and sen printed in two columns
+are one amount: 1,515.20)
+Discount: the discount taken off the total
+Total before tax: the total of the charges before tax
+Tax: the total tax (SST)
+Total: the total amount payable
+
+Output only the transcription and, for an invoice, the summary."""
 
 _LOCK = threading.Lock()
 _STATE = {'table': False}
@@ -115,16 +136,52 @@ def used_this_month():
         return 0
 
 
-def _png(page, longest=1800):
-    import pymupdf as fitz
+def fit_size(w, h, longest=2576, patches=4784):
+    """The largest size of a w x h picture the model sees without making it smaller itself (its picture is cut into squares of
+    28 pixels, at most `patches` of them): 1D03 — small print on a page sent at 1 800 pixels was read a size smaller."""
+    f = longest / float(max(w, h))
+    for _ in range(60):
+        a, b = max(1, int(w * f)), max(1, int(h * f))
+        if -(-a // 28) * -(-b // 28) <= patches:
+            return a, b
+        f *= .99
+    return a, b
+
+
+def encode(img, most=1.6):
+    """A picture for the AI service as base64: grey unless there is coloured ink on the page (a stamp is told from the print under
+    it by its colour), without loss when that stays small, else JPEG at a quality that keeps the letters. Small pictures are
+    enlarged up to `most` times: the model sees squares of 28 pixels, and two small letters in one square are easily mixed up."""
     from PIL import Image, ImageOps
-    w, h = float(page.rect.width), float(page.rect.height)
-    scale = min(4.0, longest / max(w, h))
-    pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-    img = ImageOps.grayscale(Image.frombytes('RGB', (pix.width, pix.height), pix.samples))
+    try:
+        import page_ocr
+        colour = page_ocr.coloured(img)
+    except Exception:  # noqa: BLE001
+        colour = False
+    if not colour:
+        img = ImageOps.grayscale(img)
+    size = fit_size(img.width, img.height)
+    if size[0] > most * img.width:                                # a small picture gains nothing from being made ten times larger
+        size = (int(most * img.width), int(most * img.height))
+    if img.size != size and (img.width > size[0] or img.width < .97 * size[0]):
+        img = img.resize(size, Image.LANCZOS)
     buf = io.BytesIO()
-    img.save(buf, format='PNG', optimize=True)
+    if not colour:
+        img.save(buf, format='PNG', compress_level=6)
+    if colour or buf.tell() > 2_600_000:
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG', quality=92, subsampling=0)
     return base64.b64encode(buf.getvalue()).decode()
+
+
+def media_type(data):
+    """image/jpeg or image/png, by the first bytes of the base64 text."""
+    return 'image/jpeg' if str(data or '').startswith('/9j/') else 'image/png'
+
+
+def _png(page, longest=1800):
+    import page_image
+    return encode(page_image.raster(page))
 
 
 def model(tier=1):
@@ -186,7 +243,7 @@ def prepare(page):
 
 
 # ── readings kept on this computer / server: the same page scanned again costs no tokens ───────────────────────────
-_PROMPT_VERSION = '1C57c'
+_PROMPT_VERSION = '1D03'
 
 
 def _cache_dir():
@@ -239,14 +296,53 @@ def _why(text):
     return None
 
 
+_SUMMARY = re.compile(r'(?im)^\W*={2,}\s*SUMMARY\b.*$|^\W*\**\s*PART\s*2\b.*$')
+_FIELD = re.compile(r'(?i)^\W*(issued\s+by|supplier|invoice\s+(?:number|no\.?)|invoice\s+date|charge|discount|total\s+before\s+tax|tax|total)\s*\**\s*:\s*(.*)$')
+
+
+def split(answer):
+    """1D03: (the page's text, what the summary under it says) — {} without a summary. {'supplier','no','date','rows':[…],'net','tax',
+    'total','disc'}; a value that is not printed is ''."""
+    t = str(answer or '')
+    t = re.sub(r'(?im)^\W*\**\s*PART\s*1\b.*\n', '', t, count=1)
+    m = None
+    for m in _SUMMARY.finditer(t):
+        pass
+    if m is None:
+        return t, {}
+    page, tail = t[:m.start()].rstrip(), t[m.end():]
+    out = {'supplier': '', 'no': '', 'date': '', 'rows': [], 'net': '', 'tax': '', 'total': '', 'disc': ''}
+    name = {'issued by': 'supplier', 'supplier': 'supplier', 'invoice number': 'no', 'invoice no': 'no', 'invoice no.': 'no', 'invoice date': 'date', 'discount': 'disc', 'total before tax': 'net', 'tax': 'tax', 'total': 'total'}
+    seen = False
+    for ln in tail.splitlines():
+        f = _FIELD.match(ln)
+        if not f:
+            continue
+        seen = True
+        k, v = re.sub(r'\s+', ' ', f.group(1).lower()), f.group(2).strip().strip('*').strip()
+        v = '' if re.fullmatch(r'[-–—\s]*|n/?a|none|not printed', v, re.I) else v
+        if k == 'charge':
+            p = [x.strip() for x in v.split('|')]
+            if len(p) >= 2 and p[0]:
+                p += [''] * (7 - len(p))
+                out['rows'].append(['' if re.fullmatch(r'[-–—]*|n/?a', x, re.I) else x for x in p[:7]])
+        elif v and not out[name[k]]:
+            out[name[k]] = v
+    return (page, out) if seen else (t[:m.start()].rstrip() + '\n' + tail, {})
+
+
 def transcribe(png, tier=1):
     """The page as text ('' for a blank page), or None (LAST.why says why: busy, error, no answer in time, the month's
     pages used)."""
     LAST.why = ''
+    LAST.fields = {}
+    LAST.ended = True
     if not png or not model(tier):
         return _why('no model')
     kept = _cached(png, tier)
     if kept is not None and not about_the_page(kept):     # 1C90: a sentence kept by an older version is not a reading
+        kept, LAST.fields = split(kept)
+        LAST.ended = bool(LAST.fields) or not kept.strip()
         return kept
     if _paused():
         return _why('Claude is not available right now — the system reads the page')
@@ -256,6 +352,8 @@ def transcribe(png, tier=1):
     text = _ask(png, tier)
     if text is not None:
         _keep(png, tier, text)
+        text, LAST.fields = split(text)
+        LAST.ended = bool(LAST.fields) or not text.strip()       # the list comes last: without it the copy may have stopped half way down the page
     elif tier == 1 and re.match(r'HTTP|network|the AI service', str(LAST.why or '')):
         give_back()
     return text
@@ -263,10 +361,11 @@ def transcribe(png, tier=1):
 
 def _ask(png, tier):
     import ai_agent
-    # 1C94: room for the thinking a newer model always does first (Claude Sonnet 5.6) as well as the reading
-    body = {'model': model(tier), 'max_tokens': 4000 if tier == 1 else 12000,
+    # 1C94: room for the thinking a newer model always does first (Claude Sonnet 5.6) as well as the reading. 1D03: for the
+    # quick model too — it thinks as well, and a long table was cut off after 4 000 tokens with nobody noticing
+    body = {'model': model(tier), 'max_tokens': 16000,
             'messages': [{'role': 'user', 'content': [
-                {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': png}},
+                {'type': 'image', 'source': {'type': 'base64', 'media_type': media_type(png), 'data': png}},
                 {'type': 'text', 'text': _PROMPT}]}]}
     # a refused request (429 / 529: the service is busy, or a new account is asked to ramp up slowly) costs nothing:
     # wait as the service asks and try again (45 s of waiting at most per page); only after that this page goes to
@@ -314,6 +413,9 @@ def _ask(png, tier):
             ai_usage.note(body.get('model'), res.get('usage'), 'page_read_tier%d' % tier)
         except Exception:  # noqa: BLE001
             pass
+        if res.get('stop_reason') in ('max_tokens', 'refusal', 'model_context_window_exceeded'):
+            # 1D03: the last lines (the total!) are missing: such a reading looked right because nothing contradicted it
+            return _why('the reading was cut off' if res.get('stop_reason') != 'refusal' else 'the AI service did not read this page')
         text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
         text = re.sub(r'^```[a-z]*\n|\n```\s*$', '', text.strip())
         text = re.sub(r'(?i)^here (?:is|are) the (?:full |exact )?transcription[^\n]*\n+', '', text)
@@ -344,7 +446,28 @@ def about_the_page(text):
 
 # ── is a reading sure by itself? (1C57c — no second reading by Tesseract) ────────────────────────────────────────
 _UNREADABLE = re.compile(r'\d\?|\?\d|\d[.,]\?')
-_TOTAL_LINE = re.compile(r'(?im)^.*\b(?:GRAND\s+|NET\s+|SUB\s*)?TOTAL\b.*\d[\d,]*\.\d{2}')
+class _TotalLine:
+    """Does the page print a total? "GRAND TOTAL 1,060.00" — and (1D03) in the other ways a total is written: "Amount Due 250",
+    "Jumlah Besar 270.00", ringgit and sen in two columns."""
+    rx = re.compile(r'(?im)^.*\b(?:GRAND\s+|NET\s+|SUB\s*)?TOTAL\b.*\d[\d,]*\.\d{2}')
+
+    def search(self, text):
+        m = self.rx.search(text)
+        if m:
+            return m
+        try:
+            import invoice_layout as L
+            import page_cells
+            for r in page_cells.from_text(text):
+                lab = re.split(r'\s(?=(?:RM|MYR)?\s?[\d(])', re.sub(r'(?:@\s*)?\d+(?:\.\d+)?\s*%', ' ', r.text))[0]
+                if L.kind_of_total(lab.strip(' :')) in ('net', 'nett', 'total', 'gross') and L._figs(r.cells):
+                    return r
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
+
+_TOTAL_LINE = _TotalLine()
 
 
 def sure(parsed, text):

@@ -20,6 +20,7 @@ from collections import OrderedDict
 
 MAX_PAGES = 12
 _DATA_CACHE = OrderedDict()
+_PAGE_CACHE = OrderedDict()
 _DATA_LOCK = threading.Lock()
 
 
@@ -59,7 +60,7 @@ def _clean(t):
 # 1C23: typical OCR slips on quotation pictures (dark table headers, small print)
 _OCR_FIX = [
     (re.compile(r'\b(?![Bb][Ii][Ll][Ll]\b)[A-Za-z|\[\]]{2,6}\s+[Oo0][Ff]\s+(?=[Ll]ading\b)'), 'Bill Of '),
-    (re.compile(r'\((MYR|USD|SGD|RM)[A-Z0-9]{0,4}[)\]]?(?:\s+[A-Z]?[\]|])?'), r'(\1)'),
+    (re.compile(r'\((MYR|USD|SGD|RM)(?!\s?\d)[A-Z0-9]{0,4}[)\]]?(?:\s+[A-Z]?[\]|])?'), r'(\1)'),
     (re.compile(r'\b(\d{1,2})93\s+(?=(GST|SST|tax|service tax)\b)', re.I), r'\1% '),
     # 1C27: "AM 18.00" / "RN 18.00" before a price is RM (a time is written "10.00 AM", the other way round)
     (re.compile(r'(?<![A-Za-z])(?:AM|RN|BM|RW|HM|PM)(?=\s?\d[\d,]*[.,]\d{2}\b)'), 'RM'),
@@ -86,6 +87,37 @@ _OCR_FIX = [
     # 1C93: "Atcost" / "ATCOST" / "fatcost" (the space lost, a cell's edge read as a letter): "At cost" — read as one
     # word the row looked like the rest of the fee above it
     (re.compile(r'(?<![A-Za-z])[fl|]?(AT|At|at)\s?(COST|Cost|cost)(?![A-Za-z])'), lambda m: m.group(1) + ' ' + m.group(2)),
+    # "SDN DUN", "SON BHD": what a company's name ends with (SDN is never followed by anything but BHD)
+    (re.compile(r'(?<![A-Za-z])S[DO0B][NMH](\.?\s+)B[HNM][DO0B](?![A-Za-z])'), r'SDN\1BHD'),
+    (re.compile(r'(?<![A-Za-z])SDN(\.?\s+)(?!BHD)[A-Z0-9]{2,4}(\.?)(?=\s*$)'), r'SDN\1BHD\2'),
+    (re.compile(r'(?<![A-Za-z])Sdn(\.?\s+)(?!Bhd)[A-Z0-9][a-z0-9]{1,3}(\.?)(?=\s*$)'), r'Sdn\1Bhd\2'),
+    # "Charges {CMC}", "Outlay {if any)": a round bracket read as another one
+    (re.compile(r'[\[{(]([A-Za-z][A-Za-z .&/-]{1,24})[)}\]](?!\w)'), r'(\1)'),
+    # "QU0-62154", "1NV-0012": a number's prefix with its O read as a nought, its I as a one
+    (re.compile(r'(?<![A-Za-z0-9])QU[0D](?=T?[-/ ]?\d{2})'), 'QUO'),
+    (re.compile(r'(?<![A-Za-z0-9])[1l]NV(?=[-/ ]?\d{2})'), 'INV'),
+    (re.compile(r'(?<![A-Za-z])E[OQ0]I(?![A-Za-z])'), 'EDI'),
+    (re.compile(r'(?<![A-Za-z])[QD0]cean(?![a-z])'), 'Ocean'),
+    (re.compile(r'(?<![A-Za-z])[QD0]CEAN(?![A-Z])'), 'OCEAN'),
+    (re.compile(r'(?<![A-Za-z])[OQD0][a-z]ean(?=\s+[Ff]r)'), 'Ocean'),
+    (re.compile(r'(?<=[Pp]ort )[QO0]ues\b'), 'Dues'),
+    # specks between a price and its unit: "RM 720.00 — Per, Container:"
+    (re.compile(r'(\d\.\d{2})\s*[\u2014\u2013~_|.,:;-]+\s*(?=(?:[Pp]er|PER)\W|/)'), r'\1 '),
+    (re.compile(r'(?<![A-Za-z])([Pp]er|PER)[,.;:]\s*(?=[A-Za-z0-9])'), r'\1 '),
+    (re.compile(r'((?:(?<![A-Za-z])(?:[Pp]er|PER)\s|/)\s?[A-Za-z0-9/]{2,12})\s*[:;,+\u2014\u2013~_-]+$'), r'\1'),
+    (re.compile(r"(?<![A-Za-z])(RM|MYR|USD)\s?[,.;:'’`]\s?(?=\d{1,3}(?:,\d{3})*\.\d{2}(?!\d))"), r'\1 '),                      # "RM, 235.00"
+    (re.compile(r'(?<=\d )[CG][RHEP83S6]M(?![A-Za-z])'), 'CBM'),                      # "12.35 CRM"
+    (re.compile(r'(?<![A-Za-z])E[PO0QB][I1l!](?=\s+(?:Fee|FEE|Transm|TRANSM|Submi|Charg))'), 'EDI'),
+    (re.compile(r'(?<=[Tt]on )(?!lorry)(?:[LTIl1][aoe0][rnf]{1,2}[yv])\b'), 'Lorry'),
+    (re.compile(r'^(?:[l1|!I]?rn|[l1|!]m|[l1|!]?in|t[em](?=port\s+Customs))port(?=\s)'), 'Import'),
+    (re.compile(r'(?<=[A-Z]{2})(?=SDN\.?\s+BHD\b)|(?<=[a-z]{2})(?=[Ss]dn\.?\s+[Bb]hd\b)'), ' '),              # "MARINESDN. BHD."
+    (re.compile(r'(?<![A-Za-z])(?:[TtLIl1|][ft](?=\s+(?:incurred|required|applicable|necessary|needed|any)\b)|[Il1|][l1|](?=\s+incurred\b))'), 'If'),
+    (re.compile(r'(?<![A-Za-z0-9])[iIl1|][dDoOQ0](?=\s+(?:[Tt]on(?:ner)?s?|TON(?:NER)?S?)\b)'), '10'),
+    # 1D03: "4QHC", "4OHC", "2OGP", "2O'": a container's size with its nought read as a letter; "LOL", "LGL": LCL after the way it goes
+    (re.compile(r"(?<![A-Za-z0-9])([24])[OQDo](?=\s?(?:'|HC|HQ|GP|DC|DV|OT|FR|RF|FT|ft|Ft)(?![A-Za-z]))"), r'\g<1>0'),
+    (re.compile(r'(?<![A-Za-z0-9.,])([24])[689](?=\s?(?:HC|HQ|GP|DC|DV)(?![A-Za-z]))'), r'\g<1>0'),          # (no container is 46 or 28 feet long)
+    (re.compile(r'(?<![A-Za-z0-9.,])4[0O](?:nC|HG|Hc|HO|H€|H6|NC|HC)(?![A-Za-z0-9])'), '40HC'),
+    (re.compile(r'(?i:(?<=freight )|(?<=ocean )|(?<=sea )|(?<=by )|(?<=via )|(?<=mode : )|(?<=mode: ))L[OGCQ0][L1I](?![A-Za-z])'), 'LCL'),
     (re.compile(r'(?<![A-Za-z])([Pp]er|PER)(?=(?:shipment|SHIPMENT|Shipment|trip|TRIP|Trip|set|SET|Set|bl|BL|cbm|CBM|container|CONTAINER)(?![A-Za-z]))'), r'\1 '),
 ]
 
@@ -104,23 +136,26 @@ services shipment shipping storage stuffing submission subtotal sulphur surcharg
 total transport transportation trailer trip trucking unit unloading verification vessel wharfage warehouse weighing
 klang westport northport kuching bintulu sibu miri labuan sandakan tawau kinabalu penang pasir gudang johor kuantan
 kemaman tanjung pelepas subang shah alam selangor sabah sarawak lahad datu boilermech
+unstuffing destuffing forklift factory overtime standby manpower rigging mobilisation demobilisation mobilization
+demobilization airfreight seafreight incurred required quotation validity lashing
 '''.split())
 # place names are repaired only when long enough to be unmistakable ("Kiang" → Klang); short ones ("Miri") are only kept
 _PLACES = set('klang westport northport kuching bintulu sibu miri labuan sandakan tawau kinabalu penang pasir gudang johor kuantan '
               'kemaman tanjung pelepas subang shah alam selangor sabah sarawak lahad datu boilermech'.split())
-_KEEP_WORDS = {'mini', 'mill', 'main', 'gate', 'date', 'part', 'sale', 'sales', 'rate', 'fare', 'free', 'feet'}
+_KEEP_WORDS = {'custom', 'marina', 'tail', 'tall', 'cast', 'parts', 'farm', 'form', 'mini', 'mill', 'main', 'gate', 'date', 'part', 'sale', 'sales', 'rate', 'fare', 'free', 'feet'}
 _ACRONYMS = {'vgm', 'edi', 'thc', 'lss', 'lsf', 'baf', 'caf', 'cfs', 'cmc', 'isps', 'fee'}
-_CONFUSE = {frozenset(p) for p in ['tf', 'ce', 'rn', 'li', 'l1', 'i1', 'vy', 'o0', 'ef', 'hb', 'uv', 's5', 'gq', 'il', 'cg', 'ij']}
+_CONFUSE = {frozenset(p) for p in ['tf', 'ce', 'rn', 'li', 'l1', 'i1', 'vy', 'o0', 'ef', 'hb', 'uv', 's5', 'gq', 'il', 'cg', 'ij', 'ao']}
+_CONFUSE_LONG = _CONFUSE | {frozenset(p) for p in ['fp', 'ae', 'ir', 'qd', 'uy']}                   # 1D03: "Pactory", "Fraight" — in words, never in codes (FAF, FCA)
 
 
-def _cost(a, b):
+def _cost(a, b, alike=_CONFUSE):
     """Edit cost where a letter OCR typically mistakes for another costs 0.4 and anything else costs 1."""
     n, m = len(a), len(b)
     prev = [j * 1.0 for j in range(m + 1)]
     for i in range(1, n + 1):
         cur = [i * 1.0] + [0.0] * m
         for j in range(1, m + 1):
-            sub = 0.0 if a[i - 1] == b[j - 1] else (0.4 if frozenset((a[i - 1], b[j - 1])) in _CONFUSE else 1.0)
+            sub = 0.0 if a[i - 1] == b[j - 1] else (0.4 if frozenset((a[i - 1], b[j - 1])) in alike else 1.0)
             cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + sub)
         prev = cur
     return prev[m]
@@ -139,17 +174,20 @@ def _fee_word(word):
         if len(low) >= 4 and low.isalpha() or (len(low) >= 5 and low[0].isalpha()):
             # two letters OCR makes of one ("rl"/"cl" for d, "rn" for m, "vv" for w, "ii" for u) count as one slip
             forms = {low: 0.0}
-            for a, b in (('rl', 'd'), ('cl', 'd'), ('rn', 'm'), ('vv', 'w'), ('ii', 'u'), ('li', 'h'), ('m', 'rn'), ('n', 'rt'), ('h', 'lh')):
+            for a, b in (('rl', 'd'), ('cl', 'd'), ('rn', 'm'), ('vv', 'w'), ('ii', 'u'), ('li', 'h'), ('w', 'tu'), ('lin', 'im'), ('m', 'rn'), ('n', 'rt'), ('h', 'lh')):
                 i = low.find(a)
                 while i >= 0:
                     forms.setdefault(low[:i] + b + low[i + len(a):], .4)
                     i = low.find(a, i + 1)
-            best = sorted(min((_cost(f, w) + extra, w) for f, extra in forms.items()) for w in _FEE_WORDS
+            best = sorted(min((_cost(f, w, _CONFUSE_LONG if len(low) >= 6 else _CONFUSE) + extra, w) for f, extra in forms.items()) for w in _FEE_WORDS
                           if len(w) >= 5 or w not in _PLACES if any(abs(len(w) - len(f)) <= 1 for f in forms))
             if best and best[0][0] <= .85 and (len(best) < 2 or best[1][0] > best[0][0]):
                 hit = best[0][1]
+            # 1D03: a long word with two slips ("Deciaraton"): only when no other word is half as near
+            elif best and len(low) >= 9 and best[0][0] <= 1.5 and (len(best) < 2 or best[1][0] >= best[0][0] + 2):
+                hit = best[0][1]
             # a long word with one stray letter ("Whartfage"): only when nothing else is anywhere near
-            elif best and len(low) >= 8 and best[0][0] <= 1.0 and (len(best) < 2 or best[1][0] >= best[0][0] + .6):
+            elif best and len(low) >= 8 and best[0][0] <= 1.0 and (len(best) < 2 or best[1][0] >= best[0][0] + .6) or best and len(low) == 6 and best[0][0] <= 1.0 and len(best[0][1]) == 7 and (len(best) < 2 or best[1][0] >= best[0][0] + 1):
                 hit = best[0][1]
         elif len(low) == 3 and word.isupper():
             best = sorted((_cost(low, w), w) for w in _ACRONYMS if len(w) == 3)
@@ -167,7 +205,7 @@ def _fee_word(word):
     return hit
 
 
-_FEE_AFTER = re.compile(r"\b([A-Za-z]{3,})(\s+)(bee|fce|fec|tee|fe|fo|foe|bees|fces|tees)\b(?=\s*(?:[:|.\-–(]|$)|\s+(?:RM|MYR|USD)?\s*\d)", re.I)
+_FEE_AFTER = re.compile(r"\b([A-Za-z]{3,})(\s+)(bee|fce|fec|tee|fe|fo|foe|pee|fre|bees|fces|tees)\b(?=\s*(?:[:|.\-–(]|$)|\s+(?:RM|MYR|USD)?\s*\d)", re.I)
 
 
 def fee_spelling(text):
@@ -187,8 +225,36 @@ _UOM_WORDS = ['SET', 'CBM', 'TRIP', 'UNIT', 'BL', 'KG', 'TON', 'CNTR', 'SHPT', '
 _UOM_CONFUSE = _CONFUSE | {frozenset(p) for p in ['rt', 'ec', 'b8', 'be', 'i1', 's5', 'mn', 'gc', 'pr', 'o0', 'il', 'ji']}
 
 
-def _uom_cell(t):
+_UOM_AFTER = {'shot': 'shpt', 'shp': 'shpt', 'shpi': 'shpt', 'sbpt': 'shpt', 'supt': 'shpt', 'skpt': 'shpt', 'shipmert': 'shipment', 'shapment': 'shipment',
+              'entr': 'cntr', 'ontr': 'cntr', 'cnir': 'cntr', 'cnt': 'cntr', 'ba': 'BL', 'bi': 'BL', 'br': 'BL', 'b1': 'BL', 'bil': 'BL', 'hou': 'hour', 'houc': 'hour', 'haur': 'hour'}
+
+
+# what a scan makes of "/hr"
+_HR_LOOKS = {'for', 'foe', 'fol', 'far', 'fhr', 'ior', 'ioe', 'ior', 'loe', 'lor', 'jhr', 'thr', 'bhr', 'ihr', 'ihe', 'Ihr', 'Ihe', 'lhr', 'ite', 'ie', 'or', 'ar', 'Ju', 'Ar', 'Ay', 'Ayr', 'Ahr', 'hr', 'hrr', 'inr'}
+
+
+def _uom_cell(t, priced=False):
     raw = t.strip()
+    if priced and raw.strip("'\"`\u2018\u2019. ") in _HR_LOOKS:                     # the unit of a line with a price
+        return '/hr'
+    if priced and re.fullmatch(r"[/fFlI1|('][ceo]?[ernit]{0,2}n?t[ert]{1,2}", raw) and len(raw) >= 5 and raw.lower() != 'letter':                     # "fernter", "fentr"
+        return '/cntr'
+    if priced and re.fullmatch(r"[/Il1|('f]\s?(?:[wWnNmM]|rn|in)[38]", raw):                     # "/w3", "Im8"
+        return '/m3'
+    if re.fullmatch(r'[/IlfTti1|!][hnba][reyn]' if priced else r'/[hn][reyn]', raw) and raw.lower() != 'ten':          # "far", "Ihe", "/nr" alone in its cell
+        return '/hr'
+    # 1D03: "/entr", "f/entr", "per Shot", "Per M8": a unit behind its stroke or "per"
+    m = re.fullmatch(r"(?:[fFlI1|]\s?)?(/\s?|[Pp]er\s+|PER\s+)([A-Za-z][A-Za-z0-9/]{1,8})", raw)
+    if m:
+        lead = '/' if '/' in m.group(1) else m.group(1)
+        w = m.group(2).replace('/', '')
+        to = _UOM_AFTER.get(w.lower())
+        if not to and w.upper() not in _UOM_WORDS and 3 <= len(w) <= 5:
+            v = _uom_cell(w)
+            to = v if v != w else None
+        if to:
+            return lead + (to.upper() if w.isupper() or len(to) == 2 else to)
+        return lead + m.group(2) if raw[:1] not in '/pP' else t
     if not (2 <= len(raw) <= 5) or not re.fullmatch(r"[A-Za-z0-9!|]+", raw) or raw.isdigit():
         return t
     if raw.upper() in _UOM_WORDS:
@@ -202,9 +268,59 @@ def _uom_cell(t):
         cost = sum(0 if a == b else (.4 if frozenset((a, b)) in _UOM_CONFUSE else 1) for a, b in zip(low, wl))
         best.append((cost, w))
     best.sort()
-    if best and best[0][0] <= (.4 if len(low) <= 2 else .8) and (len(best) < 2 or best[1][0] > best[0][0]):
+    if best and best[0][0] <= (.4 if len(low) <= 2 or len(low) == 3 and raw.islower() else .8) and (len(best) < 2 or best[1][0] > best[0][0]):
         return best[0][1]
     return t
+
+
+# 1D03: fee names as they are written on most quotations — a name of a scan with a word that is none is compared with them as a whole
+_PHRASES = [p.strip() for p in """Bill of Lading Fee, Bill of Lading, EDI Fee, EDI Transmission Fee, Delivery Order Fee, Documentation Fee, Terminal Handling Charge, Terminal Handling Charges, Origin THC,
+    Destination THC, Port Dues, Port Charges, Wharfage Charges, Low Sulphur Surcharge, Bunker Adjustment Factor, Currency Adjustment Factor, Emergency Bunker Surcharge, Peak Season Surcharge,
+    Ocean Freight, Ocean Freight LCL, Sea Freight, Air Freight, Export Declaration, Import Declaration, Export Customs Clearance, Import Customs Clearance, Customs Clearance, Customs Examination,
+    Forwarding Fee, Handling Fee, Handling Charges, Agency Fee, Container Seal Fee, VGM Submission Fee, Haulage Factory to Port, Haulage Port to Site, Haulage Charges, Transportation Charges,
+    Trucking Charges, Mobile Crane, Lorry Crane, Forklift Hire, Forklift Rental, Low Loader, Low Loader to Mill, Low Bed Trailer, Waiting Time, Overtime Charges, Storage Charges, Demurrage Charges,
+    Detention Charges, Stuffing Charges, Unstuffing Charges, Destuffing Charges, CFS Charges, Lashing and Securing, Wooden Crate Packing, Fumigation Charges, Marine Insurance, Insurance Premium,
+    Toll Charges, Fuel Surcharge, Permit Fee, Escort Fee, Container Deposit, Container Cleaning, Telex Release Fee, Certificate of Origin, Cargo Handling Charges, Warehouse Handling Charges,
+    Destination Handling Charges, Origin Handling Charges, Port Congestion Surcharge, Heavy Lift Surcharge, Manifest Fee, Amendment Fee, Courier Charges, Lorry to Site, Lorry to Mill""".split(',')]
+
+
+_PHRASE_WORDS = {w.lower() for p in _PHRASES for w in p.split()} | {'per', 'at', 'for', 'the', 'by', 'from', 'thc', 'or'}
+
+
+_CARRIER = r'(?:crane|kren|lorry|lori|truck|trailer|low\s?(?:bed|loader)|prime\s?mover)'
+_NO_TON = r'(5|6|7|8|9|10|12|15|20|25|30)[68]'
+
+
+def tonnage(t):
+    """"Mobile Crane 58 Ton", "Lorry 1@ Ton": a crane or a lorry of a size nobody has — its 0 (with a stroke or a dot through it) was read
+    as an 8 or a 6. (What the cargo weighs is never touched.)"""
+    t = re.sub(r'(?<=\d)@(?=\s?(?:tons?|tonnes?|ft)\b)', '0', str(t or ''), flags=re.I)
+    t = re.sub(r'(\b' + _CARRIER + r'\s*[-(]?\s*)' + _NO_TON + r'(?=\s?(?:tons?|tonnes?)\b)', r'\g<1>\g<2>0', t, flags=re.I)
+    return re.sub(r'(?<![\d.,])' + _NO_TON + r'(?=\s?(?:tons?|tonnes?)\s+(?:mobile\s+|rough\s+terrain\s+)?' + _CARRIER + r')', r'\g<1>0', t, flags=re.I)
+
+
+def phrase_spelling(t):
+    """"Rill of hading Mee" → Bill of Lading Fee: a fee's name of a scan with letters that make no word, taken for the usual name it is
+    clearly nearest to as a whole. Anything else stays as it was read."""
+    import page_words
+    m = re.fullmatch(r"(\W*(?:\d{1,2}[.)]\s+)?(?:\d{1,3}\s?(?:[Tt]on|TON|ft)\s+)?)([A-Za-z][A-Za-z !|/&'-]{6,34}?)(\s*(?:\(.*|-\s?\d.*)?)", str(t or ''))
+    if not m:
+        return t
+    name = m.group(2)
+    known = lambda w: any(x in _FEE_WORDS or x in _PHRASE_WORDS or x in _KEEP_WORDS for x in (w.lower(), w.lower().rstrip('s')))
+    ws = re.findall(r"[A-Za-z!|]+", name)
+    odd = [w for w in ws if not known(w)]
+    if len(ws) < 2 or not odd or '/' in name or min(map(len, odd)) < 3 or any(w.isupper() and len(w) <= 4 for w in ws) and not name.isupper():
+        return t
+    low = name.lower()
+    best = sorted((page_words._cost(low, p.lower()), p) for p in _PHRASES if abs(len(p) - len(low)) <= 2)
+    # one strange word: a single letter of it may be wrong ("Landing Fee" is no Handling Fee); several: about one letter in each
+    if not best or best[0][0] > (1.0 if len(odd) == 1 else 1.1 * len(odd)) or best[0][0] > .2 * len(low):
+        return t
+    rival = next((c for c, p in best[1:] if best[0][1].lower().rstrip('s') != p.lower().rstrip('s')), 9)
+    if rival - best[0][0] < .8:
+        return t
+    return m.group(1) + (best[0][1].upper() if name.isupper() else best[0][1]) + m.group(3)
 
 
 _BANG = re.compile(r'\b([A-Z]{2,})[!|](?=\s|$|[:,.)])')
@@ -213,19 +329,34 @@ _BANG = re.compile(r'\b([A-Z]{2,})[!|](?=\s|$|[:,.)])')
 def ocr_fix(lines):
     usd = any(re.search(r'\b(USD|US\$|S\$|SGD)\b|US\$|S\$', c['t']) for ln in lines for c in ln['cells'])
     for ln in lines:
+        priced = any(re.fullmatch(r'(?:RM\s?|MYR\s?|USD\s?)?\d[\d,]*\.\d{2}', c['t'].strip()) for c in ln['cells'])
         for c in ln['cells']:
             for rx, rep in _OCR_FIX:
                 c['t'] = rx.sub(rep, c['t'])
             c['t'] = _BANG.sub(lambda m: m.group(1) + 'I', c['t'])        # "ED!" → EDI
             # "$3.00" / "$.00" on a quote with no dollar prices anywhere: the 5 was read as "$"
             if not usd:
-                c['t'] = re.sub(r'(?<![A-Za-z$])\$(?=\.\d{2}\b|\d[\d,]*\.\d{2}\b)', '5', c['t'])
-            c['t'] = fee_spelling(c['t'])
-            c['t'] = _uom_cell(c['t'])
+                c['t'] = re.sub(r'(?<![A-Za-z$])\$(?=\.\d{2}\b|\d[\d,]*\.\d{2}\b|\d\s?(?:[Tt]on|TON|ft|FT)\b)', '5', c['t'])
+            c['t'] = tonnage(phrase_spelling(fee_spelling(c['t'])) if priced else fee_spelling(c['t']))
+            c['t'] = _uom_cell(c['t'], priced)
     return lines
 
 
-def lines_from_words(words):
+def _word_space(words):
+    """The gap between the words of a line on this page, as a share of the letters' height, and a half more (a typewriter face sets
+    its words three times as far apart as a printed one)."""
+    rows, gaps = {}, []
+    hs = sorted(w[3] - w[1] for w in words)
+    h = max(1.0, hs[len(hs) // 2] if hs else 8.0)
+    for w in sorted(words, key=lambda w: w[0]):
+        rows.setdefault(round((w[1] + w[3]) / 2 / h), []).append(w)
+    for ws in rows.values():
+        gaps += [(b[0] - a[2]) / max(1.0, a[3] - a[1], b[3] - b[1]) for a, b in zip(ws, ws[1:]) if b[0] > a[2]]
+    gaps = sorted(g for g in gaps if g < 2.2)
+    return min(1.9, 1.5 * gaps[len(gaps) // 2]) if len(gaps) >= 12 else 0.0
+
+
+def lines_from_words(words, space=0.0):
     """words: (x0, y0, x1, y1, text). Returns [{'y', 'cells': [{'t', 'x0', 'x1'}]}] top to bottom.
     Words on one printed line are grouped by their vertical centre; a horizontal gap clearly wider
     than a space starts a new cell (a new column)."""
@@ -247,13 +378,14 @@ def lines_from_words(words):
     out = []
     for r in rows:
         r['w'].sort(key=lambda w: w[0])
+        tall = sorted(w[3] - w[1] for w in r['w'])[len(r['w']) // 2]
         cells = []
         for w in r['w']:
             if cells:
                 gap = w[0] - cells[-1]['x1']
                 chars = max(1, sum(len(x[4]) for x in r['w']))
                 avg = sum(x[2] - x[0] for x in r['w']) / chars       # average character width on this line
-                if gap <= max(h * 0.6, avg * 1.25):
+                if gap <= max(h * 0.6, avg * 1.25, space * tall):
                     cells[-1]['t'] += ' ' + w[4]
                     cells[-1]['x1'] = w[2]
                     continue
@@ -269,7 +401,133 @@ def _page_image(page, scale=3.0):
     return Image.frombytes('RGB', (pix.width, pix.height), pix.samples).convert('L')
 
 
-def _ocr_words(page, img=None):
+class Words(list):
+    """The words of a page; unsure: the figures its readings do not agree on ([(text, {text: weight}, x0, y0, x1, y1)]); blur: the
+    picture is out of focus."""
+    unsure = ()
+    blur = False
+
+
+def _agreed_words(img, page_width, width=None, seconds=60.0):
+    """1D03: the page read several ways and put together word by word (page_words.py), or None when that gives nothing."""
+    if os.environ.get('BM_OCR_LAYOUT', '1') == '0':
+        return None
+    try:
+        import page_ocr
+        # the AI's second look, the text reading and the e-mail reader go over the same page one after the other: read once
+        key = (hashlib.md5(img.tobytes()).hexdigest(), img.size, img.mode, round(page_width, 1), width)
+        with _DATA_LOCK:
+            hit = _PAGE_CACHE.get(key)
+        if hit is None:
+            words, unsure, n = page_ocr.page_words(img, page_width, width, most=3, seconds=seconds)
+            hit = (words, unsure, page_ocr._steep(page_ocr._grey(img)) < page_ocr.OUT_OF_FOCUS)
+            if n >= 3:       # not one cut short because the file has many pages
+                with _DATA_LOCK:
+                    _PAGE_CACHE[key] = hit
+                    while len(_PAGE_CACHE) > 12:
+                        _PAGE_CACHE.popitem(last=False)
+        words, unsure, blur = hit
+    except Exception:  # noqa: BLE001 — the one reading as before
+        return None
+    if len(words) < 3:
+        return None
+    out = Words(w[:5] for w in words)
+    out.unsure = [(u[0], dict(u[1])) + tuple(u[2:]) for u in unsure if re.search(r'\d', u[0])]
+    out.blur = blur
+    return out
+
+
+_SPECK_L = re.compile(r"^(?:[«»‘’“”'\"`°^~_|=+*•·,:;\\<>]+\s*|\.(?=[A-Za-z]))+(?=[A-Za-z0-9(])")
+_SPECK_R = re.compile(r"(?<=[A-Za-z0-9)%])\s*[«»‘’“”\"`°^~_|=+*•·;\\<>]+$")
+_PRICED = re.compile(r'(?:(?:RM|MYR|USD|SGD)\s?)?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}')
+
+
+def _despeck(lines):
+    """1D03: what a photocopy adds to the cells of a line — a quote mark, a dash, a tilde before or after the words, a lone mark in the
+    middle of a row — taken off; two words run together parted ("OceanFreight", "PerM3")."""
+    for ln in lines:
+        cells = []
+        priced = [c for c in ln['cells'] if _PRICED.fullmatch(c['t'].strip())]
+        for c in ln['cells']:
+            t = c['t'].strip()
+            if len(ln['cells']) > 2 and re.fullmatch(r'\W{1,3}', t) and any(p['x0'] > c['x1'] for p in priced):
+                continue                                                 # a mark before the price is no "nil"
+            size = re.search(r"\b(?:20|40|45)\s?['’]$", t)
+            t = _SPECK_L.sub('', t)
+            t = t if size else _SPECK_R.sub('', t)
+            t = re.sub(r'^-(?=(?:Per|per|PER)\s?[A-Z0-9])', '', t)
+            t = re.sub(r'(?<=[A-Za-z])[‘’“”"`](?=[A-Z])', ' ', t)
+            t = re.sub(r'\b([Pp]er|PER)(?=(?:M3|m3|[Tt]rip|[Hh]our|[Dd]ay|[Uu]nit|[Ss]et|[Cc]ont|[Cc]ntr|[Ss]hpt|[Ss]hipment|BL|B/L|CBM|KG|40HC|20GP)\b)', r'\1 ', t)
+            t = re.sub(r'\b([Ii]f|IF)(?=(?:incurred|required|applicable|INCURRED|REQUIRED|APPLICABLE)\b)', r'\1 ', t)
+            t = re.sub(r'([a-z]{2,})([A-Z][a-z]{2,})', lambda m: m.group(1) + ' ' + m.group(2) if m.group(2).lower() in _FEE_WORDS and re.search(r'[A-Za-z]+$', m.group(1)) else m.group(0), t)
+            if t:
+                c['t'] = t
+                cells.append(c)
+        ln['cells'] = cells
+    return [ln for ln in lines if ln['cells']]
+
+
+def _item_numbers(lines):
+    """The running numbers of a table's first column with one of them read as a letter ("I", "S", "7h")."""
+    firsts = [ln['cells'][0] for ln in lines if len(ln['cells']) >= 3]
+    nums = [c for c in firsts if re.fullmatch(r'\d{1,2}[.)]?', c['t'].strip())]
+    for c in firsts:
+        t = c['t'].strip()
+        if re.fullmatch(r'[IlitSsZzBOogq|!]|\d{1,2}[A-Za-z|]', t) and sum(1 for n in nums if abs(n['x0'] - c['x0']) <= 5) >= 2:
+            c['t'] = re.sub(r'\D', '', t) or {'I': '1', 'l': '1', 'i': '1', 't': '1', '|': '1', '!': '1', 'S': '5', 's': '5', 'Z': '2', 'z': '2', 'B': '8', 'O': '0', 'o': '0', 'g': '9', 'q': '9'}[t]
+    return lines
+
+
+_HEADS = ('Description', 'Particulars', 'Charges', 'Item', 'Qty', 'Quantity', 'Unit', 'UOM', 'Basis', 'Rate', 'Rate (RM)', 'Unit Price', 'Unit Price (RM)', 'Price', 'Amount', 'Amount (RM)', 'Total', 'Total (RM)',
+          'Currency', 'Curr', 'Remarks', 'Service Tax', 'Tax Amount', 'Minimum')
+
+
+def _heading_words(lines):
+    """A table's heading with one of its words misread ("Oty", "Arnount (RM)") — its column was not known, and the quantity taken for the
+    price. Only in a row where the other cells are headings."""
+    import page_words as PW
+    import quote_text_read as Q
+    for ln in lines:
+        cs = ln['cells']
+        if len(cs) < 3 or any(re.search(r'\d', c['t']) for c in cs) or any(len(c['t']) > 26 for c in cs):
+            continue
+        roles = [Q._head_role(c['t'], True) or Q._head_role(c['t'], False) for c in cs]
+        if sum(1 for r in roles if r) < 2 or all(roles) or not any(r in ('rate', 'amount', 'desc', 'unit') for r in roles):
+            continue
+        for c, r in zip(cs, roles):
+            if r:
+                continue
+            t = re.sub(r'^\W+|[^\w)]+$', '', c['t'])
+            best = sorted((PW._cost(t.lower(), h.lower()), h) for h in _HEADS if abs(len(h) - len(t)) <= 2)
+            if best and best[0][0] <= max(1.0 if len(t) <= 4 else 0, .28 * len(best[0][1])) and (len(best) < 2 or best[1][0] > best[0][0] + .2):
+                c['t'] = best[0][1]
+    return lines
+
+
+def _tidy(words):
+    """The words of a scan → its lines, with what a scan does to units and decimal points put right."""
+    lines = _despeck(ocr_fix(lines_from_words(words, _word_space(words))))
+    _item_numbers(lines)
+    try:
+        _heading_words(lines)
+        import page_words
+        page_words.lost_points(lines)
+        page_words.fix_units(lines)
+    except Exception:  # noqa: BLE001
+        pass
+    return [ln for ln in lines if any(re.search(r'\w', c['t']) for c in ln['cells'])]
+
+
+def _doubts(words):
+    """[{'t', 'alt', 'y'}] — prices of the page its readings do not agree on."""
+    out = []
+    for t, tally, x0, y0, x1, y1 in getattr(words, 'unsure', ()) or ():
+        alt = [q for q in sorted(tally, key=lambda q: -tally[q]) if q != t and re.search(r'\d', q)][:3]
+        out.append({'t': t, 'alt': alt, 'y': round((y0 + y1) / 2, 1), 'x0': round(x0, 1)})
+    return out
+
+
+def _ocr_words(page, img=None, seconds=45.0):
     """Tesseract word boxes in PDF points, or [] when OCR is not installed."""
     try:
         import invoice_scanner
@@ -277,10 +535,19 @@ def _ocr_words(page, img=None):
             return []
     except Exception:
         pass
+    try:
+        import page_image
+        good = _agreed_words(img if img is not None and img.mode == 'RGB' else page_image.raster(page), float(page.rect.width), seconds=seconds)
+        if good:
+            return good
+    except Exception:  # noqa: BLE001
+        pass
     scale = 3.0
     try:
         if img is None:
             img = _page_image(page, scale)
+        else:
+            img, scale = img.convert('L'), img.width / max(1.0, float(page.rect.width)) if page is not None else scale
         # V1C·13: a page scanned or photographed a little turned is straightened first, so a far column
         # (the unit, the remark) stays on its own row instead of sliding onto the next one
         try:
@@ -496,6 +763,19 @@ def _flat(img):
 
 
 # 1C27: price lists with dot leaders ("Seal Fee ........ RM 25.00")
+def _only_dots(faint, x0, y0, x1, y1, h):
+    """1D03: on a page fed a little crooked the letters without upper strokes ("ocumen" of "Documentation") also stand in the
+    lower half of their line — and were wiped out as a dotted leader. Dots and dashes are low: every piece of the run, a line's
+    height wide, has ink no higher than a third of the line."""
+    n = tall = 0
+    for a in range(x0, x1, max(4, h)):
+        box = faint.crop((a, y0, min(x1, a + h), y1)).convert('L').getbbox()
+        if box:
+            n += 1
+            tall += box[3] - box[1] > max(4, .3 * h)
+    return n > 0 and tall <= .2 * n
+
+
 def _erase_leaders(grey):
     """Dot leaders ("Seal Fee ........ RM 25.00") made white: Tesseract reads the dots as letters and glues them to the
     fee name ("S@aliFees cscpase"). A leader is a long stretch of a text line where every bit of ink sits at the foot
@@ -539,7 +819,7 @@ def _erase_leaders(grey):
                     prev = on; x += 1
                 x1 = last_ink + 1
                 # dots (6+), or dots blurred into one faint line: nothing printed reaches only the foot of a line for that long
-                if (x1 - x0) >= 3 * h and (blobs >= 6 or inked >= .6 * (x1 - x0)):
+                if (x1 - x0) >= 3 * h and (blobs >= 6 or inked >= .6 * (x1 - x0)) and _only_dots(faint, x0, y0, x1, y1, h):
                     out.paste(255, (x0, cut - 1, x1, y1 + 1)); erased += 1
             else:
                 x += 1
@@ -561,6 +841,9 @@ def _ocr_image_words(img):
             return [], 1.0
     except Exception:
         pass
+    good = _agreed_words(img, 600.0, img.width * max(1.0, min(3.0, 2480.0 / max(1.0, img.width))) if img.width < 2000 else None)
+    if good:
+        return good, 600.0 / max(1, img.width)
     try:
         import pytesseract  # noqa: F401
         from PIL import Image
@@ -744,15 +1027,8 @@ def _ai_reader():
 
 
 def _png_of_image(img, longest=1800):
-    import base64
-    from PIL import ImageOps
-    im = ImageOps.grayscale(img)
-    k = min(1.0, longest / max(im.size))
-    if k < 1.0:
-        im = im.resize((max(1, int(im.size[0] * k)), max(1, int(im.size[1] * k))))
-    buf = io.BytesIO()
-    im.save(buf, format='PNG')
-    return base64.b64encode(buf.getvalue()).decode()
+    import ai_page_reader
+    return ai_page_reader.encode(img)            # 1D03: as large as the model can see it (small print was read a size smaller)
 
 
 def _ai_read(apr, png):
@@ -772,7 +1048,7 @@ def _ai_read(apr, png):
         return {'why': why or 'no answer'}
     return {'lines': text_lines(text), 'model': apr.model(1)}
 
-def image_pages(blob, name='picture'):
+def image_pages(blob, name='picture', ai=True):
     from PIL import Image, ImageOps
     img = Image.open(io.BytesIO(blob))
     try:
@@ -780,15 +1056,20 @@ def image_pages(blob, name='picture'):
     except Exception:
         pass
     try:  # phone photos: the way the camera held it (EXIF orientation), so the lines run left to right
-        img = ImageOps.exif_transpose(img)
+        # 1D03: and the sheet alone out of a photo of a desk, its shadow lightened, a crooked or turned one straightened
+        import page_image
+        img = page_image.picture(img)
     except Exception:
-        pass
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass
     try:  # V1C·13: the page that sent the picture shows "OCR"
         import scan_progress as _sp
         _sp.tell('ocr', 0, 1)
     except Exception:
         pass
-    apr = _ai_reader()
+    apr = _ai_reader() if ai else None
     if apr:
         try:
             got = _ai_read(apr, _png_of_image(img))
@@ -801,7 +1082,11 @@ def image_pages(blob, name='picture'):
     else:
         why = ''
     words, _ = _ocr_image_words(img)
-    page = {'page': 1, 'sheet': _clean(name)[:60], 'ocr': True, 'width': 600, 'lines': ocr_fix(lines_from_words(words)), 'noText': not words}
+    page = {'page': 1, 'sheet': _clean(name)[:60], 'ocr': True, 'width': 600, 'lines': _tidy(words), 'noText': not words}
+    if _doubts(words):
+        page['doubts'] = _doubts(words)
+    if getattr(words, 'blur', False):
+        page['blur'] = True
     if why:
         page['aiWhy'] = why
     # 1C23: a picture with prices on it (a quotation table) is read in more ways — see _alternate_readings
@@ -821,7 +1106,7 @@ def image_pages(blob, name='picture'):
     return {'pages': [page], 'pageCount': 1, 'truncated': False}
 
 
-def pdf_pages(blob, ocr=True):
+def pdf_pages(blob, ocr=True, ai=True):
     import pymupdf as fitz
     pages = []
     try:  # V1C·13: live progress for the page that sent the quotation ("2 of 5 pages read")
@@ -833,19 +1118,35 @@ def pdf_pages(blob, ocr=True):
         total = len(pdf)
         if _sp:
             _sp.tell_job(job, 'reading', 0, min(total, MAX_PAGES))
-        todo = []
+        todo, kept = [], []
         for i, page in enumerate(pdf):
             if i >= MAX_PAGES:
                 break
             words = [w for w in page.get_text('words') if _clean(w[4])]
             need = sum(len(_clean(w[4])) for w in words) < 25 and ocr
+            if not need and ocr and words:
+                # 1D03: a scanner's own invisible reading laid over the picture, or a font whose letters come out wrong: read as a scan
+                try:
+                    import page_cells
+                    if not page_cells.genuine(page, page.get_text('text')) and page_cells.pictured(page):
+                        need, words = True, []
+                except Exception:
+                    pass
             pages.append({'page': i + 1, 'ocr': False, 'width': round(float(page.rect.width), 1),
                           'lines': lines_from_words(words), 'noText': not words})
             if need:
+                try:  # 1D03: scanned sideways, upside down or crooked, a photo: put right before anyone reads it
+                    import page_image
+                    page, keep = page_image.upright(page)
+                    if keep is not None:
+                        kept.append(keep)
+                        pages[-1]['width'] = round(float(page.rect.width), 1)
+                except Exception:
+                    pass
                 todo.append((len(pages) - 1, page))
         # 1C87: Claude reads the scanned pages first (several at a time — the server only waits); a page Claude gave
         # no reading for goes on to Tesseract below
-        apr = _ai_reader() if todo else None
+        apr = _ai_reader() if todo and ai else None
         if apr:
             pngs = []
             for _, page in todo:
@@ -889,19 +1190,25 @@ def pdf_pages(blob, ocr=True):
                 imgs = []
                 for _, page in todo:
                     try:
-                        imgs.append(_page_image(page))
+                        import page_image
+                        imgs.append(page_image.raster(page))
                     except Exception:
                         imgs.append(None)
                 with ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 2, len(todo)))) as pool:
                     def one(pi):
                         try:
-                            return _ocr_words(pi[0], pi[1]) if pi[1] is not None else []
+                            # (many pages: fewer readings of each, the whole quotation within two minutes)
+                            return _ocr_words(pi[0], pi[1], max(6.0, 80.0 / len(todo))) if pi[1] is not None else []
                         finally:
                             tick()
                     results = list(pool.map(one, zip([p for _, p in todo], imgs)))
             for (k, _), words in zip(todo, results):
                 if words:
-                    pages[k].update({'ocr': True, 'lines': ocr_fix(lines_from_words(words)), 'noText': False})
+                    pages[k].update({'ocr': True, 'lines': _tidy(words), 'noText': False})
+                    if _doubts(words):
+                        pages[k]['doubts'] = _doubts(words)
+                    if getattr(words, 'blur', False):
+                        pages[k]['blur'] = True
             # 1C27: a scanned quotation page with prices is read in more ways too, like a picture (see image_pages)
             for (k, page), words in zip(todo, results):
                 if not words or not _priced(words):

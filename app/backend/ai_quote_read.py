@@ -14,7 +14,7 @@ import re
 import time
 
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
-READ_VERSION = '1D00-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+READ_VERSION = '1D03-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -58,26 +58,82 @@ def _image_type(blob):
 
 
 def _small_image(blob):
-    """Pictures over ~1.5 MB or larger than 2000 px are made smaller (faster, cheaper, same reading)."""
+    """(picture, its type) for the AI: upright (the way the phone held it, a page lying on its side), the sheet alone out of a photo
+    of a desk, evenly lit, and as large as the model can see it — 1D03: before, everything was made 2 000 pixels at most and
+    pressed as JPEG, and a photo lying on its side stayed so."""
     try:
         from PIL import Image
+        import ai_page_reader
         import io
+        import page_image
         img = Image.open(io.BytesIO(blob))
-        if max(img.size) <= 2000 and len(blob) <= 1_500_000:
-            return blob, _image_type(blob)
-        img.thumbnail((2000, 2000))
-        out = io.BytesIO()
-        img.convert('RGB').save(out, format='JPEG', quality=85)
-        return out.getvalue(), 'image/jpeg'
+        try:
+            img.seek(0)
+        except Exception:  # noqa: BLE001
+            pass
+        img = page_image.picture(img) if min(img.size) >= 500 else img.convert('RGB')
+        data = ai_page_reader.encode(img, most=2.5)
+        return base64.b64decode(data), ai_page_reader.media_type(data)
     except Exception:
         return blob, _image_type(blob)
+
+
+MAX_PICTURES = 12        # scanned pages of one PDF sent as pictures
+
+
+def _pdf_blocks(blob):
+    """A PDF for the AI. Typed pages: the PDF itself (the service reads its text exactly) and the same text with its columns kept
+    apart. Scanned pages: 1D03 — the service looks at a PDF's pages at about 110 dpi, too small for the figures of a scan: each
+    is sent as a picture three times as fine, upright; a mixed PDF goes page by page."""
+    whole = [{'type': 'document', 'source': {'type': 'base64', 'media_type': 'application/pdf', 'data': base64.b64encode(blob).decode()}}]
+    try:
+        import pymupdf as fitz
+        import ai_page_reader
+        import page_cells
+        import page_image
+        import quote_text_read as QT
+        out, typed, pictures = [], [], 0
+        with QT._turn(), fitz.open(stream=blob, filetype='pdf') as pdf:
+            n = len(pdf)
+            if n > 30:
+                return whole
+            for i, page in enumerate(pdf):
+                t = page.get_text('text')
+                exact = len(t.strip()) >= 50 and page_cells.genuine(page, t)
+                if exact:
+                    rows = page_cells.from_pdf(page)
+                    typed.append('--- page %d of %d\n%s' % (i + 1, n, '\n'.join(r.wide for r in rows)))
+                    out.append(('text', typed[-1]))
+                    continue
+                if not page_image.scanned(page) and not page.get_drawings() and len(t.strip()) < 5:
+                    continue                                             # an empty page
+                if pictures >= MAX_PICTURES:
+                    return whole
+                pictures += 1
+                p, keep = page_image.upright(page)
+                data = ai_page_reader.encode(page_image.raster(p))
+                if keep is not None:
+                    keep.close()
+                out.append(('image', data, i + 1))
+        if not pictures:
+            text = '\n\n'.join(typed)[:60000]
+            return whole + ([{'type': 'text', 'text': 'The text of the same PDF, one printed line per line, its columns apart (these figures are exact):\n\n' + text}] if text else [])
+        blocks = []
+        for x in out:
+            if x[0] == 'text':
+                blocks.append({'type': 'text', 'text': 'Text of the quotation (exact), ' + x[1][4:]})
+            else:
+                blocks.append({'type': 'text', 'text': 'Page %d of %d (scanned):' % (x[2], n)})
+                blocks.append({'type': 'image', 'source': {'type': 'base64', 'media_type': ai_page_reader.media_type(x[1]), 'data': x[1]}})
+        return blocks or whole
+    except Exception:  # noqa: BLE001 — the PDF as it is
+        return whole
 
 
 def _blocks_for(blob, name):
     low = (name or '').lower()
     if blob.startswith(b'%PDF'):
-        return [{'type': 'document', 'source': {'type': 'base64', 'media_type': 'application/pdf',
-                                                'data': base64.b64encode(blob).decode()}}]
+        return _pdf_blocks(blob)
     if low.endswith('.txt'):                             # 1D00: the text of an e-mail or a chat message pasted
         return [{'type': 'text', 'text': 'The quotation, pasted as text:\n\n' + blob.decode('utf-8', 'replace')[:40000]}]
     if _image_type(blob):
@@ -125,6 +181,8 @@ def read(blob, name=''):
         return {'reading': dict(kept, seconds=0.0, model=body['model'], cached=True)}
     started = time.time()
     res = ai_agent._send(body, started + TIME_LIMIT)
+    if res.get('stop_reason') in ('max_tokens', 'refusal'):
+        raise ValueError('The AI answer was cut off')
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
     m = re.search(r'\{.*\}', text, re.S)
     if not m:
@@ -296,6 +354,8 @@ Answer with the complete corrected JSON object only, in the same form."""
 def _ask(body, deadline):
     import ai_agent
     res = ai_agent._send(body, deadline)
+    if res.get('stop_reason') in ('max_tokens', 'refusal'):      # 1D03: a list of fees cut off in the middle is not the quotation
+        raise ValueError('The AI answer was cut off')
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
     m = re.search(r'\{.*\}', text, re.S)
     if not m:
@@ -307,6 +367,40 @@ def _ask(body, deadline):
     if not isinstance(r, dict) or not isinstance(r.get('lines'), list):
         raise ValueError('The AI could not read the rates of this quotation')
     return r, text
+
+
+def _second_look(blob, name, content):
+    """1D03: a scan has no text of its own to check the AI's figures with. Tesseract reads it as well, while the AI does (another
+    thread); what it saw is only compared. → a function: the result, or None (no scan, not ready in time, nothing read)."""
+    if os.environ.get('BM_QUOTE_SECOND_LOOK', '1') == '0' or not any(b.get('type') == 'image' for b in content):
+        return lambda wait: None
+    import threading
+    box = {}
+
+    def run():
+        try:
+            import quote_text_read as QT
+            box['got'] = QT.second_look(blob, name)
+        except Exception:  # noqa: BLE001 — no Tesseract here, nothing read
+            box['got'] = None
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+
+    def result(wait):
+        t.join(max(0.0, wait))
+        return box.get('got')
+    return result
+
+
+def _asked_again(bad, gone):
+    """What a second reader of a scan reads differently, for the AI to look at again."""
+    out = []
+    if bad:
+        out.append('A second reader of this scan reads these prices differently — look at each figure again, digit by digit, and give what is printed: ' + '; '.join(
+            '"%s": you read %s%s' % (u['text'], u['amount'], ', the other reader ' + ' / '.join(u['other']) if u.get('other') else '') for u in bad[:8]) + '.')
+    if gone:
+        out.append('It also saw these charges, which are in none of your lines: ' + '; '.join('"%s" %s' % (u['text'], u['amount']) for u in gone[:6]) + '. Add each one that is printed there.')
+    return ' '.join(out)
 
 
 def read_record(blob, name=''):
@@ -334,10 +428,12 @@ def read_record(blob, name=''):
         if rec.get('check', {}).get('ok'):
             return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True}
     started = time.time()
+    look = _second_look(blob, name, content)
     r, text = _ask(body, started + TIME_LIMIT)
     rec = reconcile(record_from(r))
     raw = r
     rounds = 1
+    spare = None                                                      # the reading of the two that was not taken
     if not rec.get('check', {}).get('ok') and time.time() - started < TIME_LIMIT * 0.55:
         why = rec.get('check', {}).get('why') or 'The fees do not add up to the printed total.'
         body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]},
@@ -346,17 +442,46 @@ def read_record(blob, name=''):
             r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
             rec2 = reconcile(record_from(r2))
             rounds = 2
+            spare = rec2
             if rec2.get('check', {}).get('ok') or abs(rec2.get('check', {}).get('diff') or 1e9) < abs(rec.get('check', {}).get('diff') or 1e9):
-                rec, raw = rec2, r2
+                spare, rec, raw = rec, rec2, r2
         except Exception:   # noqa: BLE001 — the first reading is kept
             pass
     if rec.get('check', {}).get('ok'):
         AC.put('quote', ck, raw)
+    # 1D03: a scan — every price that no printed total proves is compared with what Tesseract read; where the two differ the AI looks
+    # again, and what it still reads differently is shown to be checked
+    import quote_text_read as QT
+    scan = any(b.get('type') == 'image' for b in content)
+    if scan and not QT.exact(rec):
+        other = look(started + TIME_LIMIT * 1.15 - time.time())
+        if other:
+            bad, gone = QT.against(other, rec), QT.missed(other, rec)
+            if (bad or gone) and spare and spare.get('lines') and not QT.exact(spare):
+                b2, g2 = QT.against(other, spare), QT.missed(other, spare)
+                if len(b2) + len(g2) < len(bad) + len(gone):               # neither comes to the printed total: the one the scan's second reader agrees with more
+                    rec, bad, gone = spare, b2, g2
+            if (bad or gone) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
+                body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(bad, gone))}]
+                try:
+                    r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+                    rec2 = reconcile(record_from(r2))
+                    b2, g2 = QT.against(other, rec2), QT.missed(other, rec2)
+                    rounds = 2
+                    if rec2.get('lines') and (QT.exact(rec2) or len(b2) + len(g2) <= len(bad) + len(gone)):
+                        rec, bad, gone = rec2, b2, g2
+                except Exception:   # noqa: BLE001 — the first reading is kept
+                    pass
+            if bad:
+                rec['unsure'] = bad
+            if gone:
+                rec['unread'] = gone
+            if (bad or gone) and other.get('blur'):
+                rec['blur'] = True
     # 1D00: with no printed total to prove it, the reading is checked against the quotation's own words: every price it gives
     # must be printed there, and a printed price that is in none of its fees is shown
     if rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):
-        import quote_text_read as QT
-        text_ = QT.plain_text(blob, name)
+        text_ = '' if scan and rec.get('unread') else QT.plain_text(blob, name)
         if text_:
             rec['unread'], rec['unprinted'] = QT.left_over(text_, rec), QT.not_printed(text_, rec)
             if (rec['unprinted'] or rec['unread']) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.55:
@@ -590,6 +715,14 @@ def reconcile(rec):
             if hit:
                 rec['sstPercent'] = float(hit)
                 fixed.append(f'SST {hit}% (their SST on the fees marked)')
+    # 1D03: neither their SST nor its rate was read, but fees are marked with it: the rate the printed total has over the fees
+    elif not rec.get('sstPercent') and (qt.get('total') or 0) > 0 and any(l.get('sst') for l in lines):
+        e = QC.estimate({**rec, 'lines': lines, 'sstPercent': 100}, rec.get('cargo') or {})
+        p = (qt['total'] - e['fees']) / e['sst'] * 100 if e['sst'] > 0 else 0
+        hit = next((x for x in (8, 6, 10) if abs(p - x) < 0.03), None)
+        if hit:
+            rec['sstPercent'] = float(hit)
+            fixed.append(f'SST {hit}% (their total over the fees marked)')
     theirs = qt.get('total') if qt.get('total') is not None else qt.get('before')
     with_tax = qt.get('total') is not None
 
@@ -648,6 +781,8 @@ def reconcile(rec):
         if any(re.search(r'\bfreight\b', str(l.get('type') or ''), re.I) and not l.get('cond') and not l.get('alt') for l in lines):
             tries += [(v_sstlocal,), (v_min, v_sstlocal)]
         tries += [(v_sstall,), (v_min, v_sstall)]
+        if any(str(l.get('uom')).upper() in ('CONT', 'TRIP') and (l.get('qty') or 0) > 1 for l in lines):
+            tries += [(v_one, v_sstlocal), (v_one, v_sstall)]
     # 1C87: a charge written only in the terms that every shipment pays is counted here — their printed total may leave it out
     in_terms = lambda l: l.get('from') == 'terms' and not l.get('cond') and not l.get('alt')
     has_terms = any(in_terms(l) for l in lines)

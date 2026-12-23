@@ -316,10 +316,25 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             expected_pages = {int(k) for k in json.loads((Path(__file__).resolve().parent.parent / 'data'/'V42A_18NOV_PAGE_INVOICE_REFS.json').read_text(encoding='utf-8'))}
     except (ImportError, OSError, ValueError, KeyError):
         pass
-    from invoice_scanner import repeat_page_of, same_ref, two_whole_invoices
+    from invoice_scanner import repeat_page_of, same_ref, two_whole_invoices, join_loose
     for idx, outcome in zip(ordered_pages, page_results):
         errors.extend(outcome.get('pageErrors') or [])
-        for inv in outcome.get('invoices') or []:
+        found = list(outcome.get('invoices') or [])
+        # 1D03: a page without an invoice number whose charges and those of the invoice before it come to the total printed on
+        # it is that invoice's next page
+        for loose in outcome.get('loosePages') or []:
+            if docs and not any(v.get('invoiceRef') for v in found):
+                last = next(reversed(docs.values()))
+                pg = dict(loose, page=idx + 1, pages=[idx + 1])
+                if join_loose(last, pg):
+                    last['pages'].append(idx + 1)
+                    last['fees'].extend(pg['fees'])
+                    last['summary'] = pg['summary']
+                    last['joinedPages'] = list(last.get('joinedPages') or []) + [idx + 1]
+                    last['tableCheck'] = {'validated': True, 'total': pg['summary']['netRM'], 'reader': 'layout', 'rows': len(last['fees'])}
+                    last.pop('layoutProof', None)
+                    found = []
+        for inv in found:
             # A source attachment with no invoice ID and no charges must NOT be
             # treated as another financial invoice in the combined output.
             if not inv.get('fees') and not inv.get('invoiceRef'):
@@ -379,6 +394,9 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             doc['crossPassFeeDiscrepancies'] = list(doc.get('crossPassFeeDiscrepancies') or []) + list(inv.get('crossPassFeeDiscrepancies') or [])
             if not doc.get('summary', {}).get('grossRM') and inv.get('summary', {}).get('grossRM') is not None:
                 doc['summary'] = inv['summary']
+            if inv.get('foreign') or doc.get('foreign'):                 # 1D03: the money is told on one page, the rate on another
+                a, b = doc.get('foreign') or {}, inv.get('foreign') or {}
+                doc['foreign'] = {'code': a.get('code') or b.get('code'), 'rate': a.get('rate') or b.get('rate'), 'rm': b.get('rm') or a.get('rm')}
             for field in ('origin','dest','container','invoiceDate','shipment','invoiceTerms'):
                 if not doc.get(field) and inv.get(field):
                     doc[field] = inv[field]
@@ -440,6 +458,14 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
                 continue
             doc.setdefault('ocrWarnings', []).append('Second reading not done: ' + type(error).__name__)
             break
+    from invoice_scanner import finish_foreign, settle_doubts
+    for doc in invoices:
+        try:
+            settle_doubts(doc)                                       # 1D03
+            if doc.get('foreign'):
+                finish_foreign(doc)                                  # 1D03
+        except Exception:
+            pass
     for doc in invoices:
         if not os.environ.get('BM_KEEP_TABLE_LINES'):
             doc.pop('tableLines', None)
@@ -486,7 +512,8 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
         },
         'pageCount': len(ordered_pages),
         'pagesScanned': [p+1 for p in ordered_pages],
-        'otherPages': [{'page': idx + 1, 'kind': o['kind']} for idx, r in zip(ordered_pages, page_results) for o in (r.get('otherPages') or [])[:1]],   # 1C86
+        'otherPages': [{'page': idx + 1, 'kind': o['kind']} for idx, r in zip(ordered_pages, page_results) for o in (r.get('otherPages') or [])[:1]
+                       if not any(idx + 1 in (d.get('joinedPages') or []) for d in invoices)],   # 1C86 (1D03: a joined page is the invoice's)
         '_pageTexts': {k: v for r in page_results for k, v in (r.get('_pageTexts') or {}).items()},   # 1C86: dropped by the server after its checks
         'invoices': invoices,
         'pageErrors': errors,

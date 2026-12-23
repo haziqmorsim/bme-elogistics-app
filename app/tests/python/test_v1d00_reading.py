@@ -109,7 +109,7 @@ rec = A.reconcile(A.record_from({'supplier': 'Example Logistics', 'lines': [{'de
 left = Q.left_over('Transport RM 900.00 per trip.\nEscort car RM 350.00 per trip.', rec)
 check('a price that is in no fee is reported, a price that is in one is not', '350' in str(left) and '900' not in str([x.get('rate') if isinstance(x, dict) else x for x in left] if left else ''), left)
 check('the words for Claude say what to do with sentences, a lump sum and what is not a fee', all(w in A.PROMPT_RECORD.lower() for w in ('sentence', 'lump')) and all(w in A.PROMPT.lower() for w in ('sentence', 'lump')))
-check('… and the version changed, so an old reading is not taken for a new one', A.READ_VERSION.startswith('1D00'))
+check('… and the version changed, so an old reading is not taken for a new one', re.match(r'1D(?:0[0-9]|[1-9])', A.READ_VERSION))
 
 # ── invoices in layouts not seen before ──────────────────────────────────────────────────────────────────────────
 import invoice_scanner as SC  # noqa: E402
@@ -173,7 +173,7 @@ check('Analysis: "See details" for a price of another job, of this job (back to 
       'class="ja-see" href=' in ja and 'data-ja="go-fee"' in ja and "b.dataset.ja==='go-fee'" in ja and 'goFee:(rid,sid)=>focusFee(rid,sid)' in wb)
 check('the Analysis button is filled, and white on it', '#worksheetPanel #jaOpenBtn{background:#6d4fe0!important;color:#fff!important' in cob)
 check('Invoice Intelligence: no "Read by Claude …", "Existing invoice detected" or "Multi-trip invoice" box',
-      "title='Existing invoice detected'" not in iv and 'Multi-trip invoice' not in iv and "!/^\\s*Read by\\b|every amount read|add up to the printed total/i" in iv)
+      "title='Existing invoice detected'" not in iv and 'Multi-trip invoice' not in iv and "!/^\\s*Read by\\b|every amount read|" in iv)
 check('… an invoice already in the system is still refused', 'Invoice reference already exists' in iv)
 qr = read('web/quote_records.js')
 check('a quotation still being read when its form is closed does not go into the next form',
