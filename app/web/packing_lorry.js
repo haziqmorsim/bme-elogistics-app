@@ -20,6 +20,10 @@
        alone; insulation and soft goods → top; crates, cases, pallets → stack; dangerous goods → alone), changed by the
        AI or by hand
      · the upper one is no heavier and stands fully on the lower one, at most 3 high, within the load height
+     · 1D09: several smaller packages may stand side by side on one big lid (centred, the weight of the stack over the middle third
+       of its base); nothing below is crushed, neither under all that stands on it nor at the place a small heavy one presses
+     · 1D09: the weight stands over the middle of the deck, across it (within a tenth of its width) as well as along it (the axles);
+       in a container no more than 60 % of it in one half; the rows of the load are turned over or change places for that
    The lorries are filled one by one so that each carries as much as it can of BOTH what decides it — floor and weight:
    a lorry full of light, long packages takes the heavy short ones too. Then the emptiest lorry is emptied into the
    others when it can be, and every lorry is put on the cheapest (or smallest) type that still carries its load.
@@ -150,8 +154,8 @@ function axleLoads(V,loads){
     limit — null when W is too heavy anywhere */
 function cogWindow(V,W){
   if(V.problem)return null;
-  // a container: the load's centre in the middle half of its length (it is lifted by its corners and carried on a chassis)
-  if(V.kind==='container')return W>V.payMax+EPS?null:[V.deckL*.25,V.deckL*.75];
+  // a container: no more than about 60 % of the weight in one half of its length (CTU code) — it is lifted by its corners
+  if(V.kind==='container')return W>V.payMax+EPS?null:[V.deckL*.4,V.deckL*.6];
   const a=axleLoads(V,[{x:0,kg:W}]),b=axleLoads(V,[{x:1,kg:W}]);
   if(a.gross.some(g=>g.kg>g.limit+EPS))return null;
   let lo=0,hi=V.deckL;
@@ -213,22 +217,84 @@ const RULES=['stack','top','like','alone'];
 /** a package with its stacking rule (as given, else from what it is) — and, like on like, which kind it stacks with: its
     own kind of steel, or (set by hand on something else) the packages of its own section */
 function withRule(b){const c=RULES.includes(b.rule)?null:classify(b),rule=c?c.rule:b.rule;
-  const o=Object.assign({},b,{rule});if(rule==='like')o.like=(c&&c.like)||likeOf(b)||'same:'+String(b.sec||b.desc||b.ptype||'').trim().toUpperCase();return o}
+  const o=Object.assign({},b,{rule});if(rule==='like')o.like=(c&&c.like)||likeOf(b)||'same:'+String(b.sec||b.desc||b.ptype||'').trim().toUpperCase();
+  o.lidT=lid(o);o.bearT=bear(o);return o}
 /** what a package can carry on its lid without being crushed: never more than its own weight, and no more than its
     top takes — a timber crate, pallet or skid 1,500 kg/m², a plywood case, box or carton 600 kg/m² */
 function bear(j){if(j.rule==='like'&&j.like!=='tube')return Math.min(2*j.kg,5000*j.L*j.W);   // 1C85: steel plates, sections, pipes on timber: twice their own weight
-  const pt=String(j.ptype||'').toUpperCase(),per=/CASE|\bBOX|CARTON/.test(pt)&&!/CRATE/.test(pt)?600:1500;return Math.min(j.kg,per*j.L*j.W)}
+  return Math.min(j.kg,lid(j)*j.L*j.W)}
+/** what a square metre of its top takes */
+function lid(j){if(j.rule==='like'&&j.like!=='tube')return 5000;const pt=String(j.ptype||'').toUpperCase();return /CASE|\bBOX|CARTON/.test(pt)&&!/CRATE/.test(pt)?600:1500}
+
+/* ── a stack ──
+   1D09: a stack is a package on the deck and what stands on it — on a big lid several smaller packages side by side, not only one.
+   boxes: in the order they are loaded (a package always after the one it stands on); at[k]: where box k is in the stack —
+   on (the index of the package under it, -1 on the deck), l × w as it is turned, r (its place on that lid), and, worked out by
+   layout(): x, y from the corner of the stack and z (its underside). What stands on a lid is centred on it as a group. */
+const OVER=.03;                          // a package may be this much longer than the lid it stands on
+const newStack=b=>({L:b.L,W:b.W,h:b.H,kg:b.kg,area:b.L*b.W,cx:b.L/2,cy:b.W/2,boxes:[b],at:[{on:-1,l:b.L,w:b.W,rx:0,ry:0,x:0,y:0,z:0,lev:1}]});
+function layout(boxes,at){
+  const box=new Map();for(let k=1;k<at.length;k++){const a=at[k],g=box.get(a.on)||{x1:0,y1:0};g.x1=Math.max(g.x1,a.rx+a.l);g.y1=Math.max(g.y1,a.ry+a.w);box.set(a.on,g)}
+  for(let k=1;k<at.length;k++){const a=at[k],p=at[a.on],g=box.get(a.on);a.x=p.x+(p.l-g.x1)/2+a.rx;a.y=p.y+(p.w-g.y1)/2+a.ry;a.z=p.z+boxes[a.on].H;a.lev=p.lev+1}
+  return at}
+/** the stack with the first n packages of it (what is loaded last comes off first) */
+function cut(s,n){const boxes=s.boxes.slice(0,n),at=layout(boxes,s.at.slice(0,n).map(a=>Object.assign({},a)));
+  return {L:s.L,W:s.W,h:boxes.reduce((m,b,k)=>Math.max(m,at[k].z+b.H),0),kg:boxes.reduce((m,b)=>m+b.kg,0),area:s.area,...weigh(boxes,at),boxes,at}}
+/** where the weight of a stack is, from its corner */
+function weigh(boxes,at){let W=0,x=0,y=0;for(let k=0;k<boxes.length;k++){const q=boxes[k].kg,a=at[k];W+=q;x+=q*(a.x+a.l/2);y+=q*(a.y+a.w/2)}
+  return W>0?{cx:x/W,cy:y/W}:{cx:at[0].l/2,cy:at[0].w/2}}
+/** the same for a stack standing on the deck: turned, or loaded the other way round (mx along, my across) */
+const alongOf=p=>{const c=p.rot?p.s.cy:p.s.cx;return p.mx?p.l-c:c},acrossOf=p=>{const c=p.rot?p.s.cx:p.s.cy;return p.my?p.w-c:c};
+const levels=s=>s.at?s.at.reduce((m,a)=>Math.max(m,a.lev),1):s.boxes.length;
+/** where b may stand on package j of stack s, or null: the rules of what goes on what, nothing under it crushed, firm */
+function onto(s,j,b,maxH){
+  const top=s.boxes[j],A=s.at[j],z=A.z+top.H;
+  // 1C85: like on like — a tube bundle only on tube bundles (two high), pipes on pipes, sections on sections, plates on
+  // plates (three high); a crate never on them and they never on a crate
+  if(b.rule==='like'){if(top.rule!=='like'||top.like!==b.like||A.lev>=(LIKE_MAX[b.like]||2))return null}
+  else if(top.rule!=='stack')return null;
+  if(A.lev>=3||z+b.H>maxH+EPS||b.kg>top.kg+EPS)return null;
+  if(b.L>A.l+OVER&&b.L>A.w+OVER||b.W>Math.min(A.l,A.w)+OVER)return null;
+  // 1C82: no stack taller than about twice its base is narrow, so it cannot topple when the lorry brakes or turns
+  if(z+b.H>2.2*Math.min(s.L,s.W)+EPS)return null;
+  // what rides on top sits flat and firm: it covers at least a third of the lid below (or weighs 150 kg or more), and
+  // it is not taller than one and a half times its own narrow side — a small, light or tall piece goes on the deck
+  if(b.L*b.W<(top.L*top.W)/3-EPS&&b.kg<150)return null;
+  if(b.H>1.5*Math.min(b.L,b.W)+EPS)return null;
+  // 1C82: nothing crushed — every package below carries what is above it (at most its own weight, and what its lid takes).
+  // 1D09: and at the place it stands: what presses on a lid, over the floor of the package that presses (a small heavy one
+  // goes through a lid that would carry the same weight spread over the whole of it)
+  const nb=s.boxes.length,above=k=>{let m=0;for(let q=k+1;q<nb;q++){let u=s.at[q].on;while(u>k)u=s.at[u].on;if(u===k)m+=s.boxes[q].kg}return m};
+  const lidOf=x=>x.lidT||lid(x),bearOf=x=>x.bearT||bear(x);
+  if(b.kg>lidOf(top)*b.L*b.W+EPS)return null;
+  for(let k=j,c=-1;k>=0;c=k,k=s.at[k].on){const w=above(k)+b.kg;if(w>bearOf(s.boxes[k])+EPS)return null;
+    if(c>=0&&s.boxes[c].kg+above(c)+b.kg>lidOf(s.boxes[k])*s.boxes[c].L*s.boxes[c].W+EPS)return null}
+  // a place on the lid beside what already stands there
+  const kids=[];for(let q=j+1;q<s.boxes.length;q++)if(s.at[q].on===j)kids.push(s.at[q]);
+  const xs=[0],ys=[0];for(const k of kids){xs.push(k.rx+k.l+GAP);ys.push(k.ry+k.w+GAP)}
+  let best=null;
+  for(let t=0;t<(b.L===b.W?1:2);t++){const l=t?b.W:b.L,w=t?b.L:b.W;if(l>A.l+OVER+EPS||w>A.w+OVER+EPS)continue;for(const rx of xs)for(const ry of ys){
+    if(rx+l>A.l+OVER+EPS||ry+w>A.w+OVER+EPS)continue;
+    if(kids.some(k=>rx<k.rx+k.l+GAP-EPS&&k.rx<rx+l+GAP-EPS&&ry<k.ry+k.w+GAP-EPS&&k.ry<ry+w+GAP-EPS))continue;
+    let ex=rx+l,ey=ry+w;for(const k of kids){ex=Math.max(ex,k.rx+k.l);ey=Math.max(ey,k.ry+k.w)}const sc=ex*ey+1e-3*(rx+ry);
+    if(!best||sc<best.sc-1e-9)best={on:j,l,w,rx,ry,sc}}}
+  if(!best)return null;
+  const next=cut(s,s.boxes.length);next.boxes.push(b);next.at.push({on:j,l:best.l,w:best.w,rx:best.rx,ry:best.ry,x:0,y:0,z:0,lev:0});layout(next.boxes,next.at);next.kg+=b.kg;next.h=Math.max(next.h,z+b.H);
+  // the weight of the stack over the middle third of its base: it does not tip towards one side
+  Object.assign(next,weigh(next.boxes,next.at));
+  if(Math.abs(next.cx-s.L/2)>s.L/6+EPS||Math.abs(next.cy-s.W/2)>s.W/6+EPS)return null;
+  return {next,left:maxH-(z+b.H),lidLeft:A.l*A.w-kids.reduce((m,k)=>m+k.l*k.w,0)-b.L*b.W}}
 /** a package riding on top on one lorry while another of the plan has floor for it: it goes there, on the deck (the
     same number of lorries, fewer packages on top) */
 function spread(lorries){
-  const stacksOf=l=>l.res.placed.map(p=>({L:p.s.L,W:p.s.W,h:p.s.h,kg:p.s.kg,area:p.s.area,boxes:p.s.boxes.slice()}));
+  const stacksOf=l=>l.res.placed.map(p=>p.s);
   for(let guard=0;guard<80;guard++){let moved=false;
     for(const l of lorries){if(!l.res||!l.res.ok)continue;const st=stacksOf(l);
       const tops=st.filter(s=>s.boxes.length>1).map(s=>({s,b:s.boxes[s.boxes.length-1]})).sort((a,b)=>b.b.kg-a.b.kg);
       for(const {s,b} of tops){
         for(const o of lorries){if(o===l||!o.res||!o.res.ok||!fits(b,o.V))continue;
-          const r=arrange(o.V,stacksOf(o).concat([{L:b.L,W:b.W,h:b.H,kg:b.kg,area:b.L*b.W,boxes:[b]}]));if(!r.ok)continue;
-          const rest=st.map(x=>x===s?{L:s.L,W:s.W,h:s.h-b.H,kg:s.kg-b.kg,area:s.area,boxes:s.boxes.slice(0,-1)}:x),r2=arrange(l.V,rest);if(!r2.ok)continue;
+          const r=arrange(o.V,stacksOf(o).concat([newStack(b)]));if(!r.ok)continue;
+          const rest=st.map(x=>x===s?cut(s,s.boxes.length-1):x),r2=arrange(l.V,rest);if(!r2.ok)continue;
           o.res=r;o.boxes=o.boxes.concat([b]);l.res=r2;l.boxes=l.boxes.filter(x=>x!==b);moved=true;break}
         if(moved)break}
       if(moved)break}
@@ -236,42 +302,33 @@ function spread(lorries){
 /** stack only what the floor needs: take the top packages off onto the deck, one by one, as long as the lorry still
     takes it all within its axles — the heaviest first. What stays stacked is what saves a lorry. */
 function settle(l){if(!l||!l.res||!l.res.ok)return;
-  let stacks=l.res.placed.map(p=>({L:p.s.L,W:p.s.W,h:p.s.h,kg:p.s.kg,area:p.s.area,boxes:p.s.boxes.slice()}));
+  let stacks=l.res.placed.map(p=>p.s);
   for(let guard=0;guard<60;guard++){
     const tops=stacks.filter(s=>s.boxes.length>1).map(s=>({s,b:s.boxes[s.boxes.length-1]})).sort((a,b)=>b.b.kg-a.b.kg||b.s.h-a.s.h);let moved=false;
-    for(const {s,b} of tops){const rest={L:s.L,W:s.W,h:s.h-b.H,kg:s.kg-b.kg,area:s.area,boxes:s.boxes.slice(0,-1)};
-      const solo={L:b.L,W:b.W,h:b.H,kg:b.kg,area:b.L*b.W,boxes:[b]};
+    for(const {s,b} of tops){const rest=cut(s,s.boxes.length-1),solo=newStack(b);
       const next=stacks.map(x=>x===s?rest:x).concat([solo]),r=arrange(l.V,next);
       if(r.ok){stacks=next;l.res=r;moved=true;break}}
     if(!moved)break}}
 
+const stackH=V=>Math.min(V.maxH,V.fenceH>0?V.fenceH:99)-.02;
+const WAYS_UP=[(a,b)=>b.L*b.W-a.L*a.W||b.kg-a.kg||b.H-a.H,(a,b)=>b.kg-a.kg||b.L*b.W-a.L*a.W,(a,b)=>b.L*b.W*b.H-a.L*a.W*a.H||b.kg-a.kg,(a,b)=>b.kg/(b.L*b.W)-a.kg/(a.L*a.W)||b.L*b.W-a.L*a.W];
+/** these packages on this lorry: stacked and placed — in the usual way, else in three others (1D09: a plan kept as "which package
+    on which lorry" is worked out again from that alone) */
+function load(V,bx){let r=null;for(let w=0;w<WAYS_UP.length;w++){const q=arrange(V,stacksFor(bx,V,w));if(q.ok)return q;if(!r)r=q;if(q.why==='weight')break}return r}
 /** stacks for a lorry of load height maxH: the biggest, heaviest first; a box goes on the stack it fits best */
-function stacksFor(boxes,V){
+function stacksFor(boxes,V,way){WORK.n+=2*boxes.length;
   // 1C82: with a fence, a stack stays inside it — a package on top never rides above the fence, where it would be
   // blown or shaken off (one package taller than the fence still stands on the deck on its own, strapped down)
-  const maxH=Math.min(V.maxH,V.fenceH>0?V.fenceH:99)-.02,st=[];
-  const order=boxes.slice().sort((a,b)=>b.L*b.W-a.L*a.W||b.kg-a.kg||b.H-a.H);
+  const maxH=stackH(V),st=[];
+  const order=boxes.slice().sort(way?WAYS_UP[way]:WAYS_UP[0]);
   for(const b of order){let best=null;
-    if(b.rule!=='alone')for(const s of st){const top=s.boxes[s.boxes.length-1];
-      // 1C85: like on like — a tube bundle only on tube bundles (two high), pipes on pipes, sections on sections, plates on
-      // plates (three high); a crate never on them and they never on a crate
-      if(b.rule==='like'){if(top.rule!=='like'||top.like!==b.like||s.boxes.length>=(LIKE_MAX[b.like]||2))continue}
-      else if(top.rule!=='stack')continue;
-      if(s.boxes.length>=3||s.h+b.H>maxH+EPS||b.kg>top.kg+EPS)continue;
-      if(!(b.L<=top.L+.03&&b.W<=top.W+.03))continue;
-      // 1C82: nothing crushed — every package below carries what is above it (at most its own weight, and what its lid
-      // takes: a timber crate or pallet 1,500 kg/m², a plywood case or box 600 kg/m²); and no stack taller than about
-      // twice its base is narrow, so it cannot topple when the lorry brakes or turns
-      if(!s.boxes.every((j,k)=>s.boxes.slice(k+1).reduce((a,x)=>a+x.kg,0)+b.kg<=bear(j)+EPS))continue;
-      if(s.h+b.H>2.2*Math.min(s.L,s.W)+EPS)continue;
-      // what rides on top sits flat and firm: it covers at least a third of the lid below (or weighs 150 kg or more), and
-      // it is not taller than one and a half times its own narrow side — a small, light or tall piece goes on the deck
-      if(b.L*b.W<(top.L*top.W)/3-EPS&&b.kg<150)continue;
-      if(b.H>1.5*Math.min(b.L,b.W)+EPS)continue;
-      const left=maxH-(s.h+b.H);if(!best||left<best.left)best={s,left}}
-    if(best){best.s.boxes.push(b);best.s.h+=b.H;best.s.kg+=b.kg}
-    else st.push({L:b.L,W:b.W,h:b.H,kg:b.kg,boxes:[b]})}
-  for(const s of st)s.area=s.L*s.W;
+    if(b.rule!=='alone'&&b.H<=1.5*b.W+EPS)for(let i=0;i<st.length;i++){const s=st[i],d=s.boxes[0];
+      if(d.rule==='alone'||d.rule==='top'||b.kg>d.kg+EPS||b.L>d.L+OVER||b.W>d.W+OVER||d.H+b.H>maxH+EPS||d.H+b.H>2.2*d.W+EPS||(b.rule==='like')!==(d.rule==='like')||b.rule==='like'&&b.like!==d.like)continue;
+      // on this stack: the lowest place (beside what stands there, before on top of it)
+      let mine=null;for(let j=0;j<s.boxes.length;j++){if(mine&&s.at[j].z+s.boxes[j].H>mine.z-1e-9)continue;const r=onto(s,j,b,maxH);if(r)mine={r,z:s.at[j].z+s.boxes[j].H}}
+      // of the stacks: the one it fills best
+      if(mine){const left=maxH-mine.r.next.h;if(!best||left<best.left-1e-9||Math.abs(left-best.left)<1e-9&&mine.r.lidLeft<best.r.lidLeft-1e-9)best={i,left,r:mine.r}}}
+    if(best)st[best.i]=best.r.next;else st.push(newStack(b))}
   return st}
 
 /* ── the deck: maximal rectangles, x along the deck from the front, y across ── */
@@ -304,33 +361,75 @@ const ORDERS=[(a,b)=>b.area-a.area||b.kg-a.kg,(a,b)=>b.L-a.L||b.area-a.area,(a,b
 /* 1C85: the work done, counted (not timed) — so the same list on the same lorry types always gives the same plan, on a
    fast PC or a slow phone; the time is only a guard */
 const WORK={n:0};
-function arrange(V,stacks){WORK.n+=8*stacks.length+4;
+function arrange(V,stacks){
   const W=stacks.reduce((s,x)=>s+x.kg,0);
   if(stacks.some(s=>s.h>V.maxH+EPS))return {ok:false,why:'height'};
   if(W>V.payMax+EPS)return {ok:false,why:'weight',W};
   const win=W>0?cogWindow(V,W):[0,V.deckL];if(!win)return {ok:false,why:'weight',W};
   let best=null,room=false;
-  for(const how of HOWS)for(const cmp of ORDERS){
-    const F=new Floor(V.deckL+GAP,floorW(V,stacks)+GAP),pl=[];let fail=false;
-    for(const s of stacks.slice().sort(cmp)){const r=F.find(s.L+GAP,s.W+GAP,how);if(!r){fail=true;break}F.place(r);pl.push({s,x:r.x,y:r.y,l:r.w-GAP,w:r.h-GAP})}
-    if(fail)continue;room=true;
-    const maxX=pl.reduce((m,p)=>Math.max(m,p.x+p.l),0),slack=V.deckL-maxX;
-    const c0=W>0?pl.reduce((s,p)=>s+p.s.kg*(p.x+p.l/2),0)/W:0;
+  const W0=floorW(V,stacks);
+  if(stacks.reduce((s,x)=>s+(x.L+GAP)*(x.W+GAP),0)>(V.deckL+GAP)*(W0+GAP)+EPS)return {ok:false,why:'room',W};     // more floor than there is
+  WORK.n+=8*stacks.length+4;
+  const mg=Math.min(.5,.25*Math.max(0,win[1]-win[0])),limit=W>.25*V.payMax?SIDE*V.deckW:Infinity;
+  const look=(pl,maxX,mirror,turned)=>{
+    const slack=V.deckL-maxX,c0=W>0?pl.reduce((s,p)=>s+p.s.kg*(p.x+alongOf(p)),0)/W:0,c=mirror?maxX-c0:c0;
     // the load as far forward as the axles allow (against the headboard, as it is loaded), keeping its centre a little
     // inside the window where every axle holds; among those, the shortest move back, then the shortest load
-    const mg=Math.min(.5,.25*Math.max(0,win[1]-win[0]));
-    for(const mirror of [false,true]){
-      const c=mirror?maxX-c0:c0;
-      const want=c>=win[0]+mg?c:Math.min(c+slack,win[0]+mg),inside=want>=win[0]-EPS&&want<=win[1]+EPS;
-      const margin=inside?Math.min(want-win[0],win[1]-want):-Math.min(Math.abs(want-win[0]),Math.abs(want-win[1]));
-      const safe=inside&&margin>=mg-1e-6;
-      const better=!best?true:safe!==best.safe?safe:safe?(want-c<best.shift-1e-6||(Math.abs(want-c-best.shift)<1e-6&&maxX<best.maxX)):margin>best.margin+1e-9;
-      if(better)best={pl,mirror,shift:want-c,cog:want,margin,inside,maxX,safe}}}
+    const want=c>=win[0]+mg?c:Math.min(c+slack,win[0]+mg),inside=want>=win[0]-EPS&&want<=win[1]+EPS;
+    const margin=inside?Math.min(want-win[0],win[1]-want):-Math.min(Math.abs(want-win[0]),Math.abs(want-win[1]));
+    // 1D09: and its weight over the middle of the deck, not on one side (within a tenth of the width)
+    const sd=turned||sideways(pl,W0,W),level=sd.off<=limit+EPS;
+    const safe=inside&&margin>=mg-1e-6;
+    const rank=(level?4:0)+(inside?2:0)+(safe?1:0),better=!best?true:rank!==best.rank?rank>best.rank:!level?sd.off<best.side-1e-9:safe?(want-c<best.shift-1e-6||(Math.abs(want-c-best.shift)<1e-6&&maxX<best.maxX)):margin>best.margin+1e-9;
+    if(better)best={pl,mirror,shift:want-c,cog:want,margin,inside,maxX,safe,side:sd.off,ys:sd.ys,fl:sd.fl,level,rank};return sd};
+  const seen=[];
+  for(const how of HOWS)for(const cmp of ORDERS){
+    const F=new Floor(V.deckL+GAP,W0+GAP),pl=[];let fail=false;
+    for(const s of stacks.slice().sort(cmp)){const r=F.find(s.L+GAP,s.W+GAP,how);if(!r){fail=true;break}F.place(r);pl.push({s,x:r.x,y:r.y,l:r.w-GAP,w:r.h-GAP,rot:r.rot})}
+    if(fail)continue;room=true;
+    const maxX=pl.reduce((m,p)=>Math.max(m,p.x+p.l),0),sd=look(pl,maxX,false);look(pl,maxX,true,sd);seen.push([pl,maxX,sd])}
+  // 1D09: no order of packing keeps the axles (or the two halves of a container) within their limits: the rows of the load change
+  // places along the deck until they do
+  if(best&&!(best.inside&&best.level))for(const [pl,maxX,sd] of seen){if(best.inside&&best.level)break;const q=reorder(pl,maxX,V.deckL,win,mg,W);if(q)look(q,maxX,false,{off:sd.off,ys:sd.ys,fl:sd.fl})}
   if(!best)return {ok:false,why:room?'axle':'room',W};
-  const placed=best.pl.map(p=>({s:p.s,x:(best.mirror?best.maxX-p.x-p.l:p.x)+best.shift,y:p.y,l:p.l,w:p.w}));
-  const loads=axleLoads(V,placed.map(p=>({x:p.x+p.l/2,kg:p.s.kg})));
-  const ok=best.inside&&loads.axles.every(a=>a.kg<=a.limit+1)&&loads.gross.every(g=>g.kg<=g.limit+1);
-  return {ok,why:ok?'':'axle',placed,W,cog:best.cog,win,loads,maxX:best.maxX}}
+  const placed=best.pl.map((p,k)=>({s:p.s,x:(best.mirror?best.maxX-p.x-p.l:p.x)+best.shift,y:best.ys[k],l:p.l,w:p.w,rot:p.rot,mx:best.mirror,my:best.fl[k]}));
+  const loads=axleLoads(V,placed.map(p=>({x:p.x+alongOf(p),kg:p.s.kg})));
+  const holds=best.inside&&loads.axles.every(a=>a.kg<=a.limit+1)&&loads.gross.every(g=>g.kg<=g.limit+1),ok=holds&&best.level;
+  return {ok,why:ok?'':holds?'side':'axle',placed,W,cog:best.cog,win,loads,maxX:best.maxX,side:best.side}}
+/* 1D09 · the weight across the deck: at most a tenth of the deck's width off its middle line (one side of the springs and tyres carries
+   more, and a loaded lorry leans in a bend) */
+const SIDE=.1;
+/** the rows of a load: packages that overlap along the deck move together */
+function rowsOf(pl){const o=pl.map((p,k)=>({p,k})).sort((a,b)=>a.p.x-b.p.x),out=[];
+  for(const q of o){const r=out[out.length-1];if(r&&q.p.x<r.x1-EPS){r.items.push(q);r.x1=Math.max(r.x1,q.p.x+q.p.l)}else out.push({x0:q.p.x,x1:q.p.x+q.p.l,items:[q]})}return out}
+/** each row moved across the deck, or turned over from left to right, so that the weight is over the middle: {off, ys} */
+function sideways(pl,W0,W){
+  const ys=pl.map(p=>p.y),fl=pl.map(()=>false),rows=rowsOf(pl).map(r=>{const lo=Math.min(...r.items.map(q=>q.p.y)),hi=Math.max(...r.items.map(q=>q.p.y+q.p.w)),kg=r.items.reduce((s,q)=>s+q.p.s.kg,0);
+    const c=kg>0?r.items.reduce((s,q)=>s+q.p.s.kg*(q.p.y+acrossOf(q.p)),0)/kg-lo:(hi-lo)/2,free=Math.max(0,W0-(hi-lo));
+    return {r,lo,hi,kg,c,free}});
+  // what each row adds: its centre may stand between c and c + free from the edge — or, turned over, as far from the other edge
+  rows.sort((a,b)=>b.kg*Math.abs(b.c-W0/2)-a.kg*Math.abs(a.c-W0/2));let m=0;
+  for(const w of rows){let best=null;
+    for(const flip of [false,true]){const c0=flip?(w.hi-w.lo)-w.c:w.c,d=Math.min(c0+w.free,Math.max(c0,W0/2))-W0/2,v=Math.abs(m+w.kg*d);if(!best||v<best.v-1e-9)best={v,flip,at:d+W0/2-c0,d,c0}}
+    w.flip=best.flip;w.at=best.at;w.c0=best.c0;w.d=best.d;m+=w.kg*best.d}
+  // what is left over: rows with room beside them move a little the other way
+  for(const w of rows){if(Math.abs(m)<1e-6||!(w.kg>0))continue;const room=m>0?-w.at:w.free-w.at,mv=m>0?Math.max(room,-m/w.kg):Math.min(room,-m/w.kg);w.at+=mv;m+=w.kg*mv}
+  for(const w of rows)for(const q of w.r.items){fl[q.k]=w.flip;ys[q.k]=w.at+(w.flip?w.hi-(q.p.y+q.p.w):q.p.y-w.lo)}
+  return {off:W>0?Math.abs(m)/W:0,ys,fl}}
+/** the rows of the load in another order along the deck, so that its centre comes inside the window — or null */
+function reorder(pl,maxX,deckL,win,mg,W){
+  const rows=rowsOf(pl);if(rows.length<2||!(W>0))return null;const slack=deckL-maxX;
+  const R=rows.map((r,i)=>({r,i,len:r.x1-r.x0,gap:i+1<rows.length?Math.max(GAP,rows[i+1].x0-r.x1):GAP,kg:r.items.reduce((s,q)=>s+q.p.s.kg,0),m:r.items.reduce((s,q)=>s+q.p.s.kg*(q.p.x-r.x0+alongOf(q.p)),0)}));
+  const cog=o=>{let x=0,m=0;for(const r of o){m+=r.kg*x+r.m;x+=r.len+GAP}return m/W};
+  const far=o=>{const c=cog(o);return Math.max(0,win[0]+mg-(c+slack),c-(win[1]-mg))};
+  let best=null;
+  for(const start of [R.slice(),R.slice().sort((a,b)=>b.kg/b.len-a.kg/a.len),R.slice().sort((a,b)=>a.kg/a.len-b.kg/b.len)]){
+    const o=start;let d=far(o);
+    for(let g=0;g<30&&d>1e-6;g++){let mv=null;for(let i=0;i<o.length;i++)for(let j=i+1;j<o.length;j++){[o[i],o[j]]=[o[j],o[i]];const e=far(o);[o[i],o[j]]=[o[j],o[i]];if(e<d-1e-6&&(!mv||e<mv.e))mv={i,j,e}}
+      if(!mv)break;[o[mv.i],o[mv.j]]=[o[mv.j],o[mv.i]];d=mv.e}
+    if(!best||d<best.d-1e-9)best={d,o:o.slice()};if(best.d<=1e-6)break}
+  const out=pl.slice();let x=0;for(const r of best.o){for(const q of r.r.items)out[q.k]=Object.assign({},q.p,{x:x+q.p.x-r.r.x0});x+=r.len+GAP}
+  return x-GAP<=maxX+1e-6?out:null}
 
 /* ── one lorry filled: floor and weight both used, the heavy-short and the light-long together ── */
 function fill(V,pool,mode,rnd){WORK.n+=pool.length;
@@ -343,8 +442,8 @@ function fill(V,pool,mode,rnd){WORK.n+=pool.length;
     return a*(1+3*Math.max(0,fk-fa))+k*(1+3*Math.max(0,fa-fk))+.02*s.L/V.deckL};
   const sc=rnd?s=>{if(!noise.has(s))noise.set(s,.75+rnd()*.5);return score(s)*noise.get(s)}:score;
   for(;;){
-    const cand=[...free].filter(s=>kg+s.kg<=pay+EPS&&s.h<=V.maxH+EPS).sort((a,b)=>sc(b)-sc(a));let put=null;
-    for(const s of cand){const r=F.find(s.L+GAP,s.W+GAP,how);if(r){put={s,r};break}}
+    const cand=[];for(const s of free)if(kg+s.kg<=pay+EPS&&s.h<=V.maxH+EPS)cand.push({s,v:sc(s)});cand.sort((a,b)=>b.v-a.v);let put=null;
+    for(const {s} of cand){const r=F.find(s.L+GAP,s.W+GAP,how);if(r){put={s,r};break}}
     if(!put)break;F.place(put.r);free.delete(put.s);chosen.push(put.s);kg+=put.s.kg;area+=put.s.area}
   let res=arrange(V,chosen);
   // the load cannot be placed so the axles hold: take off the package that helps most, until it can
@@ -458,7 +557,9 @@ function optimize(boxes,fleet,opt){
   // 1C85: a little over half of the work for the passes; the rest to make the best plan cheaper still (repack below). The
   // work is counted, not timed (about 1,000 units a millisecond on a PC), so a list gives the same plan every time; the
   // clock only stops a very slow device at four times the time
-  const w0=WORK.n,workMax=num(opt.work)||budget*1000,guard=budget*4;
+  const w0=WORK.n,workAll=num(opt.work)||budget*1000,guard=budget*4;
+  // 1D09: the longer search begins as the quick one does (the same passes, the same first repack) and goes on from its plan — never dearer
+  const workMax=opt.deep?Math.min(2.5e6,workAll):workAll;
   for(const [pi,[mode,rr,flat]] of plan.entries()){
     if(runs.length&&(WORK.n-w0>workMax*.55||Date.now()-t0>guard||(pi>=6&&runs.some(r=>r.lorries.length<=floor0&&!r.left))))break;   // the six fixed passes always run
     const TT=alt&&pi%2===1?typesB:types;
@@ -475,8 +576,14 @@ function optimize(boxes,fleet,opt){
   // 1C85: the best plan made cheaper: a few lorries at a time are emptied and their packages loaded again — onto fewer
   // lorries, or onto cheaper ones (three part-loaded small lorries become one trailer, a trailer with a short load two
   // small lorries …) — a change is kept only when the plan costs less; every lorry is checked as always
-  if(R.lorries&&R.lorries.length>1&&!R.left&&opt.repack!==false)
-    R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w0+workMax,rnd,num(opt.repackMax)||(opt.deep?100000:900),!!opt.deep);
+  if(R.lorries&&R.lorries.length>1&&!R.left&&opt.repack!==false){
+    R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w0+workMax,rnd,num(opt.repackMax)||900,false);
+    if(opt.deep){const sc=ls=>ls.reduce((q,l)=>q+costOf(l.V,rated)+over,0);
+      // from the quick plan; then from the best plan of many more passes, when there is work left; the cheaper of the two
+      const w1=WORK.n,wAll=w0+workAll;R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w1+(wAll-w1)*.55,rnd,num(opt.repackMax)||100000,true);
+      if(R.lorries.length>1){let alt2=null;for(let k=0;k<400&&WORK.n<w1+(wAll-w1)*.75&&Date.now()-t0<guard;k++){const TT=alt&&k%2?typesB:types,avail=new Map(TT.map(V=>[V.id,V.count==null?Infinity:V.count])),
+          r=build(ok,TT,avail,['balance','area','kg'][k%3],rnd,k%2,rated,over);if(r.rest.length)continue;improve(r.lorries,TT,avail,rated,Date.now(),budget);const q=sc(r.lorries);if(!alt2||q<alt2.q-1e-6)alt2={q,ls:r.lorries,TT}}
+        if(alt2){const ls=repack(alt2.ls,alt2.TT,rated,over,t0,guard,wAll,rnd,100000,true);if(sc(ls)<sc(R.lorries)-1e-6)R.lorries=ls}}}}
   for(const l of R.lorries)settle(l);   // stacked only where the deck is full
   spread(R.lorries);
   const lorries=R.lorries.map((l,k)=>describe(l,k+1));
@@ -492,6 +599,14 @@ function optimize(boxes,fleet,opt){
     its own: every group on its type, the packages placed on the deck and stacked by their rules, the axles and the gross
     weight worked out. groups: [{type: type id, keys: [box key]}] (key = i:k:label of a box). {ok:false, why, lorry}
     names the first lorry that does not hold; {ok:true, …} has the same form as optimize(). Nothing else is moved. */
+/** a lorry of a plan as a group for fixed(): its type, its packages, and which one each stands on (-1: the deck) */
+function groupOf(l){const keys=[],on=[];for(const st of l.stacks){const at0=keys.length;st.boxes.forEach((b,k)=>{keys.push(boxKey(b));on.push(st.at[k].on<0?-1:at0+st.at[k].on)})}return {type:l.type,keys,on}}
+/** the stacks as such a group says, every rule checked again — or null when it does not say, or one no longer holds */
+function asGiven(V,bx,on){if(!Array.isArray(on)||on.length!==bx.length)return null;
+  const maxH=stackH(V),st=[],where=[];
+  for(let k=0;k<bx.length;k++){const o=on[k];if(o===-1){st.push(newStack(bx[k]));where.push([st.length-1,0]);continue}
+    if(!(Number.isInteger(o)&&o>=0&&o<k)||bx[k].rule==='alone')return null;const [i,j]=where[o],r=onto(st[i],j,bx[k],maxH);if(!r)return null;st[i]=r.next;where.push([i,r.next.boxes.length-1])}
+  return arrange(V,st)}
 const boxKey=b=>`${b.i}:${b.k}:${b.label||b.id}`;
 function fixed(boxes,fleet,groups,opt){
   opt=opt||{};const t0=Date.now();
@@ -511,10 +626,10 @@ function fixed(boxes,fleet,groups,opt){
     count.set(V.id,(count.get(V.id)||0)+1);if(V.count!=null&&count.get(V.id)>V.count)return {ok:false,lorry:gi+1,why:`only ${V.count} ${V.name} available`};
     const bad=bx.find(b=>!fits(b,V));
     if(bad)return {ok:false,lorry:gi+1,why:`lorry ${gi+1}: ${bad.label||bad.id} (${bad.L.toFixed(2)} × ${bad.W.toFixed(2)} × ${bad.H.toFixed(2)} m, ${Math.round(bad.kg).toLocaleString('en-MY')} kg) does not go on a ${V.name}`};
-    const r=arrange(V,stacksFor(bx,V));
+    const kept=asGiven(V,bx,g.on),r=kept&&kept.ok?kept:load(V,bx);
     if(!r.ok){const t=Math.round(bx.reduce((s,b)=>s+b.kg,0)/100)/10;
       return {ok:false,lorry:gi+1,why:r.why==='weight'?`lorry ${gi+1}: ${t} t — more than a ${V.name} carries (${Math.round(V.payMax/100)/10} t)`:r.why==='height'?`lorry ${gi+1}: a stack higher than a ${V.name} may load`
-        :r.why==='room'?`lorry ${gi+1}: the packages do not all fit on the deck of a ${V.name}`:`lorry ${gi+1}: an axle of the ${V.name} would be over its limit wherever the load stands`}}
+        :r.why==='room'?`lorry ${gi+1}: the packages do not all fit on the deck of a ${V.name}`:r.why==='side'?`lorry ${gi+1}: the weight would stand on one side of the ${V.name}`:`lorry ${gi+1}: an axle of the ${V.name} would be over its limit wherever the load stands`}}
     lorries.push({V,boxes:bx,res:r})}
   const ok=items.filter(b=>b.L>0&&b.W>0&&b.H>0);
   // 1C85: a package no lorry type takes at all (too wide, too high for every one) is on no lorry in any plan — not missing
@@ -540,10 +655,10 @@ function salvage(boxes,fleet,groups,changes){
   changes=changes||{};const all=(fleet||FLEET).map(vehicle);
   const pool=all.concat(FLEET.filter(t=>SPECIAL.includes(t.id)&&!all.some(V=>V.id===t.id)).map(vehicle));
   const byId=new Map(pool.map(V=>[V.id,V])),items=boxes.map(withRule),byKey=new Map(items.map(b=>[boxKey(b),b]));
-  const check=(V,bx)=>{if(!bx.length)return {ok:true,placed:[]};if(!bx.every(b=>fits(b,V)))return {ok:false,why:'size'};return arrange(V,stacksFor(bx,V))};
+  const check=(V,bx)=>{if(!bx.length)return {ok:true,placed:[]};if(!bx.every(b=>fits(b,V)))return {ok:false,why:'size'};return load(V,bx)};
   const L=[];for(const g of (Array.isArray(groups)?groups:[])){const V=byId.get(g&&g.type);if(!V)return null;
     const bx=(g.keys||[]).map(k=>byKey.get(k)).filter(Boolean);const r=check(V,bx);if(!r.ok)return null;L.push({V,boxes:bx,res:r})}
-  const count=V=>L.filter(l=>l.V===V&&l.boxes.length).length,why=r=>r.why==='weight'?'too heavy for it':r.why==='height'?'a stack too high':r.why==='room'?'no room on the deck':r.why==='size'?'it does not go on that lorry':'an axle over its limit';
+  const count=V=>L.filter(l=>l.V===V&&l.boxes.length).length,why=r=>r.why==='weight'?'too heavy for it':r.why==='height'?'a stack too high':r.why==='room'?'no room on the deck':r.why==='size'?'it does not go on that lorry':r.why==='side'?'the weight on one side':'an axle over its limit';
   const kept=[],dropped=[],emptied=[];
   for(const mv of (changes.moves||[])){const to=L[mv&&mv.to];if(!to){dropped.push({change:mv,why:'no such lorry'});continue}
     const keys=new Set(mv.keys||[]),from=L.filter(l=>l!==to&&l.boxes.some(b=>keys.has(boxKey(b))));if(!from.length){dropped.push({change:mv,why:'already there'});continue}
@@ -570,6 +685,7 @@ function scoreOf(R){if(!R||!R.lorries)return Infinity;const on=(R.types||[]).fil
   return R.lorries.reduce((s,l)=>s+costOf(l.V,rated),0)+.25*unit*R.lorries.length}
 
 /* empty the emptiest lorry into the others; then put every lorry on the cheapest type that still carries its load */
+const tooHeavy=(bx,V)=>{let w=0;for(const b of bx)w+=b.kg;return w>V.payMax+EPS};
 function improve(lorries,types,avail,rated,t0,budget,wEnd){
   const util=l=>Math.max(l.res.W/l.V.payMax,l.res.placed.reduce((s,p)=>s+p.l*p.w,0)/(l.V.deckL*l.V.deckW));
   let changed=true;wEnd=wEnd||Infinity;
@@ -579,11 +695,11 @@ function improve(lorries,types,avail,rated,t0,budget,wEnd){
       const others=lorries.filter(l=>l!==vic).sort((a,b)=>util(a)-util(b));
       // all of it on one other lorry (stacked again with what is there)
       let done=false;
-      for(const o of others){const bx=o.boxes.concat(vic.boxes);if(!bx.every(b=>fits(b,o.V)))continue;const r=arrange(o.V,stacksFor(bx,o.V));if(r.ok){o.boxes=bx;o.res=r;done=true;break}}
+      for(const o of others){const bx=o.boxes.concat(vic.boxes);if(tooHeavy(bx,o.V)||!bx.every(b=>fits(b,o.V)))continue;const r=arrange(o.V,stacksFor(bx,o.V));if(r.ok){o.boxes=bx;o.res=r;done=true;break}}
       if(!done){// stack by stack over the others
         const moves=[],trial=new Map(others.map(o=>[o,o.boxes.slice()]));let all=true;
         for(const s of stacksFor(vic.boxes,vic.V).sort((a,b)=>b.kg-a.kg)){let put=false;
-          for(const o of others){const bx=trial.get(o).concat(s.boxes);if(!s.boxes.every(b=>fits(b,o.V)))continue;const r=arrange(o.V,stacksFor(bx,o.V));if(r.ok){trial.set(o,bx);moves.push([o,r]);put=true;break}}
+          for(const o of others){const bx=trial.get(o).concat(s.boxes);if(tooHeavy(bx,o.V)||!s.boxes.every(b=>fits(b,o.V)))continue;const r=arrange(o.V,stacksFor(bx,o.V));if(r.ok){trial.set(o,bx);moves.push([o,r]);put=true;break}}
           if(!put){all=false;break}}
         if(all){for(const o of others){const bx=trial.get(o);if(bx.length!==o.boxes.length){o.boxes=bx;o.res=arrange(o.V,stacksFor(bx,o.V))}}done=true}}
       if(done){avail.set(vic.V.id,(avail.get(vic.V.id)||0)+1);lorries.splice(lorries.indexOf(vic),1);changed=true;break}}}
@@ -591,7 +707,7 @@ function improve(lorries,types,avail,rated,t0,budget,wEnd){
   for(const l of lorries){
     for(const V of types.slice().sort((a,b)=>costOf(a,rated)-costOf(b,rated))){
       if(V===l.V)break;if(!(costOf(V,rated)<costOf(l.V,rated)))continue;if(!(avail.get(V.id)>0))continue;
-      if(!l.boxes.every(b=>fits(b,V)))continue;const r=arrange(V,stacksFor(l.boxes,V));
+      if(tooHeavy(l.boxes,V)||!l.boxes.every(b=>fits(b,V)))continue;const r=arrange(V,stacksFor(l.boxes,V));
       if(r.ok){avail.set(V.id,avail.get(V.id)-1);avail.set(l.V.id,(avail.get(l.V.id)||0)+1);l.V=V;l.res=r;break}}}}
 
 /** the least number of lorries of the biggest type: by weight, and by floor (the stacks laid side by side) */
@@ -626,11 +742,16 @@ function describe(l,no){
   const floor=Math.min(1,placed.reduce((s,p)=>s+p.l*p.w,0)/(V.deckL*floorW(V,placed.map(p=>p.s)))),len=(r.maxX||0)/V.deckL,kgPct=r.W/V.payMax;
   const worst=axles.concat(gross).reduce((m,a)=>a.pct>m.pct?a:m,{pct:0});
   return {no,V,type:V.id,name:V.name,boxes:l.boxes,n:l.boxes.length,kg:Math.round(r.W),payMax:V.payMax,kgPct,floor,len,vol:vol/(V.deckL*V.deckW*V.maxH),
-    stacks:placed.map(p=>({x:p.x,y:p.y,l:p.l,w:p.w,h:p.s.h,kg:p.s.kg,boxes:p.s.boxes})),axles,gross,worst,cog:r.cog,win:r.win,ok:r.ok,
+    stacks:placed.map(p=>({x:p.x,y:p.y,l:p.l,w:p.w,h:p.s.h,kg:p.s.kg,boxes:p.s.boxes,levels:levels(p.s),
+      // where each package is in the stack as it stands on the deck (turned with it)
+      at:p.s.at.map(a=>{const q=p.rot?{on:a.on,z:a.z,lev:a.lev,x:a.y,y:a.x,l:a.w,w:a.l}:{on:a.on,z:a.z,lev:a.lev,x:a.x,y:a.y,l:a.l,w:a.w};
+        if(p.mx)q.x=p.l-q.x-q.l;if(p.my)q.y=p.w-q.y-q.w;return q})})),axles,gross,worst,cog:r.cog,win:r.win,side:r.side||0,ok:r.ok,
     fill:Math.max(kgPct,floor),freeL:Math.max(0,V.deckL-(r.maxX||0)),freeKg:Math.max(0,V.payMax-r.W),cost:V.rate||null,
     decides:kgPct>=floor+.12?'weight':floor>=kgPct+.12?'floor':'both',
     // a load wider than the deck (a permit and an escort), a load higher than an ordinary trailer takes (a low loader)
-    wide:l.boxes.filter(b=>Math.min(b.L,b.W)>V.deckW+EPS).map(b=>b.label||b.id)}}
+    wide:l.boxes.filter(b=>Math.min(b.L,b.W)>V.deckW+EPS).map(b=>b.label||b.id),
+    // 1D09: a container's floor takes about 4.5 t on a metre of its length (20ft), 3 t (40ft): a heavy, short piece needs beams under it
+    beams:V.kind==='container'?placed.filter(p=>p.s.kg/p.l>(V.deckL>8?3000:4500)).map(p=>({id:p.s.boxes[0].label||p.s.boxes[0].id,tm:p.s.kg/p.l/1000})):[]}}
 
 /** 1C89 · the order to load a lorry of the plan (as the load-planning tools give it): from the front of the deck (the
     headboard — the front wall of a container) to the back, a row across the deck at a time, each stack from the bottom
@@ -640,14 +761,14 @@ function describe(l,no){
 function loadOrder(l){const st=((l&&l.stacks)||[]).map((s,i)=>({s,i})).sort((a,b)=>a.s.x-b.s.x),rows=[];
   for(const x of st){const r=rows[rows.length-1];if(r&&x.s.x<r.x0+.3)r.items.push(x);else rows.push({x0:x.s.x,items:[x]})}
   let k=0;const out=[];
-  for(const r of rows)for(const {s,i} of r.items.sort((a,b)=>a.s.y-b.s.y))(s.boxes||[]).forEach((b,lev)=>out.push({step:++k,b,stack:i,level:lev,on:lev?s.boxes[lev-1]:null}));
+  for(const r of rows)for(const {s,i} of r.items.sort((a,b)=>a.s.y-b.s.y)){const B=s.boxes||[],A=s.at||B.map((b,q)=>({on:q-1,z:q,x:0,y:0,lev:q+1}));
+    B.map((b,q)=>q).sort((p,q)=>A[p].lev-A[q].lev||A[p].x-A[q].x||A[p].y-A[q].y).forEach(q=>out.push({step:++k,b:B[q],stack:i,level:A[q].lev-1,on:A[q].on>=0?B[A[q].on]:null}))}
   return out}
 /** a lorry of the plan in the form lorry_3d.js draws (BMLorry3D.show({vehicle, plan})) */
 function plan3d(l){
   const V=l.V,placed=[];
-  for(const st of l.stacks){let y=0;for(const b of st.boxes){
-    const rot=Math.abs(st.l-b.L)>.02&&Math.abs(st.l-b.W)<.02;const bl=rot?b.W:b.L,bw=rot?b.L:b.W;
-    placed.push({key:b.label,u:{key:b.label,id:b.id,desc:b.desc,kg:b.kg,ptype:b.ptype,group:b.sec||'—',items:b.pkgItems||null,n:b.pkgN||1},x:st.x+(st.l-bl)/2,z:st.y+(st.w-bw)/2,y,l:bl,w:bw,h:b.H,order:placed.length});y+=b.H}}
+  for(const st of l.stacks)st.boxes.forEach((b,k)=>{const a=st.at[k];
+    placed.push({key:b.label,u:{key:b.label,id:b.id,desc:b.desc,kg:b.kg,ptype:b.ptype,group:b.sec||'—',items:b.pkgItems||null,n:b.pkgN||1},x:st.x+a.x,z:st.y+a.y,y:a.z,l:a.l,w:a.w,h:b.H,order:placed.length})});
   if(V.kind==='container')return {vehicle:{body:'container',kind:'container',label:V.name,artic:true,feet:V.contL>8?40:20,hc:V.innerH>2.5,tonnes:r2(V.payMax/1000),
       deckL:V.deckL,deckW:V.deckW,deckY:1.6,maxH:V.innerH,wallH:V.innerH,contL:V.contL,closed:true,wheelR:.52,payloadKg:V.payMax,bodyLabel:V.name},
     plan:{placed,left:[],unknown:[],kg:l.kg,count:placed.length,total:placed.length},axles:[]};
@@ -658,8 +779,8 @@ function plan3d(l){
   return {vehicle:vehicleOut,plan:{placed,left:[],unknown:[],kg:l.kg,count:placed.length,total:placed.length},
     axles:l.axles.map(a=>({label:`${a.unit==='prime mover'?'PM ':''}${a.name} ${(a.kg/1000).toFixed(1)} / ${(a.limit/1000).toFixed(1)} t`,pct:a.pct,unit:a.unit,name:a.name}))}}
 
-const api={FLEET,CONTAINERS,RULES,vehicle,axleLoads,cogWindow,maxPayload,classify,stacksFor,arrange,optimize,plan3d,fixed,salvage,scoreOf,boxKey,leastOf,loadOrder,
-  _test:{bear,settle,spread,floorW,costIdx,SPECIAL,GAP,groups,Floor,fill,boundFor,boundAll,fits,whyNot,FRAGILE,SOFT}};
+const api={FLEET,CONTAINERS,RULES,vehicle,axleLoads,cogWindow,maxPayload,classify,stacksFor,arrange,load,optimize,plan3d,fixed,salvage,scoreOf,boxKey,groupOf,leastOf,loadOrder,
+  _test:{bear,lid,onto,cut,newStack,sideways,reorder,levels,settle,spread,floorW,costIdx,SPECIAL,GAP,groups,Floor,fill,boundFor,boundAll,fits,whyNot,FRAGILE,SOFT}};
 root.BMPackLorry=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

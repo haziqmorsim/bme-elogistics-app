@@ -649,7 +649,7 @@ function packageInto(b,p,d,col,o){o=o||{};const L=+d.L||1,W=+d.W||1,H=+d.H||1,oy
   // bare steel (a bundle of tubes or pipes, not in a crate) is drawn in steel, not in the colour of its group
   const bareSteel=!boxed&&(/BUNDLE/.test(kind)||/\bTUBES?\b|\bPIPES?\b/i.test(String((p&&p.desc)||'')+' '+items.map(it=>it&&it.desc||'').join(' ')))&&!/DRUM|TANK|VESSEL/i.test(String((p&&p.desc)||''));
   if(!o.noContents&&F&&items.some(it=>it&&it.g)){
-    const lines=items.map((it,k)=>{const each=it&&it.each!=null?+it.each:it&&it.qty!=null?(+it.qty)/n:0;return {line:k,g:(it&&it.g)||{k:'unknown'},n:isFinite(each)&&each>0?each:0}});
+    const lines=items.map((it,k)=>{const each=it&&it.each!=null?+it.each:it&&it.qty!=null?(+it.qty)/n:0;return {line:k,g:F.shapeOf?F.shapeOf((it&&it.g)||{k:'unknown'},it&&it.desc):(it&&it.g)||{k:'unknown'},n:isFinite(each)&&each>0?each:0}});
     try{lay=F.layout({L,W,H},lines)}catch(e){lay=null}
     // nothing is drawn sticking out of its package: a layout that would reach past the package's own size (an item
     // given bigger than the package on the sheet) is not drawn piece by piece — the package is drawn whole instead

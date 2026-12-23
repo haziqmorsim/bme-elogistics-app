@@ -72,7 +72,7 @@ function isGone(i){if(hostOf(i)!=null)return true;const p=base(i);if(!p.items.le
   return S.plan.moves.some(m=>m.from===i)&&linesOf(i).length===0}
 function layoutOf(i){
   if(S.lay.has(i))return S.lay.get(i);
-  const d=dimsOf(i),L=linesOf(i),fit=L.map((l,k)=>({line:k,g:(l.it&&l.it.g)||{k:'unknown'},n:l.n==null?0:l.n}));
+  const d=dimsOf(i),L=linesOf(i),fit=L.map((l,k)=>({line:k,g:F().shapeOf((l.it&&l.it.g)||{k:'unknown'},l.it&&l.it.desc),n:l.n==null?0:l.n}));
   let r;try{r=F().layout(d,fit)}catch(e){try{console.error('3D packing · layout of '+base(i).id,e)}catch(_){}
     // a package the engine cannot lay out is shown at its outer size with nothing measured, never as an error page
     r={box:{L:d.L,W:d.W,H:d.H,vol:d.L*d.W*d.H},blocks:[],bent:null,unplaced:[],unknown:fit.map(f=>f.line),loose:[],used:0,free:null,fill:null,spaces:[],room:[],complete:false,reliable:false,failed:true}}

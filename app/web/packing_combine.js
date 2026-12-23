@@ -53,6 +53,8 @@ const typeOf=q=>(q.type||'package').toLowerCase();
 /* ───────── the arithmetic ───────── */
 function mix(g,h){   // '' = may share a package, otherwise why not
   if(g.packer!==h.packer)return 'packed by '+(g.packer||'?')+', not '+(h.packer||'?');
+  // 1D09: glass, gauges and instruments never go into one package with heavy goods (steel, valves, bricks), whatever the section
+  if(!g.frag!==!h.frag&&(g.frag?h:g).dense)return 'fragile goods are not put in with heavy ones';
   if(g.sec===h.sec&&g.sec)return '';
   if(g.haz||h.haz)return 'dangerous goods are kept apart';
   if(g.cat&&g.cat===h.cat&&g.cat!=='OTHER')return '';
@@ -71,7 +73,8 @@ function prep(list,plan){
     const items=arr(p.items).map((it,k)=>it&&typeof it==='object'?{k,key:ikey(it.desc),desc:String(it.desc||''),per:pos(it.qty)/n,uom:String(it.uom||'').toUpperCase()}:{k,key:''}).filter(x=>x.key);
     const kg=pos(p.kgEach)||pos(p.kg)/n;
     const unit=items.length===1&&items[0].per<=2&&(UNITUOM.test(items[0].uom)||!items[0].uom);
-    return {i,p,id:String(p.id||'#'+(i+1)),n,kg,d,sec:norm(p.sec),cat:norm(p.cat),packer:norm(p.pickup),type:norm(p.ptype),desc:String(p.desc||''),items,unit,
+    const F=window.BMPackFit,frag=!!(F&&F.fragile)&&items.some(x=>F.fragile(x.desc)),v=d.L*d.W*d.H,dense=v>0&&kg/v>350;
+    return {frag,dense,i,p,id:String(p.id||'#'+(i+1)),n,kg,d,sec:norm(p.sec),cat:norm(p.cat),packer:norm(p.pickup),type:norm(p.ptype),desc:String(p.desc||''),items,unit,
       haz:HAZ.test((p.sec||'')+' '+(p.desc||'')+' '+items.map(x=>x.desc).join(' '))}})}
 
 function engine(list,plan){
@@ -567,7 +570,7 @@ function laidOut(h,gs,R,open){const t={h,parts:gs.map(q=>({q,fg:{f:0}}))};
    engine (packing_fit.js) at their real size — a step where pieces are left over does not really fit */
 function fitCheck(t){const F=window.BMPackFit;if(!F||!t||!t.h)return null;
   const its=q=>{const n=Math.max(1,+(q&&q.n)||1);return (Array.isArray(q&&q.p&&q.p.items)?q.p.items:[]).filter(it=>it&&typeof it==='object')
-    .map(it=>({g:it.g||{k:'unknown'},n:it.each!=null?+it.each:it.qty!=null?(+it.qty)/n:0}))};
+    .map(it=>({g:F.shapeOf?F.shapeOf(it.g||{k:'unknown'},it.desc):it.g||{k:'unknown'},n:it.each!=null?+it.each:it.qty!=null?(+it.qty)/n:0}))};
   const lines=its(t.h).concat(...t.parts.map(x=>its(x.q))).map((l,k)=>({line:k,g:l.g,n:isFinite(l.n)&&l.n>0?l.n:0}));
   if(!lines.some(l=>l.g&&l.g.k!=='unknown'))return null;
   try{const d=t.h.d,box={L:d.L,W:d.W,H:d.H},lay=F.layout(box,lines);let f0=null;

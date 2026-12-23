@@ -55,7 +55,9 @@ Rules:
   ring segment, a ladder, a small carton) that could slide or blow off an open lorry → alone (it rides on the deck, not
   on top). A plywood case of light goods → top (its lid is weak). When unsure, leave it out.
 - The plan already keeps every stack inside the fence, never puts more on a package than its own weight or its lid
-  takes, only stacks where the deck is full, and straps what rides on top: do not repeat these.
+  takes (also right under a small heavy package), sets several smaller packages side by side on a big lid, only stacks
+  where the deck is full, keeps the weight over the middle of the deck (and within 60 % of either half of a container),
+  and straps what rides on top: do not repeat these.
 - tips: 0 to 6, the most useful first. Concrete: name lorries by their number and packages by their number. Say when a
   load is wider than 2.5 m (permit), higher than 4.0 m above the road (route check), or a single piece is heavy enough to
   need a crane. Never repeat what the plan already says. No general advice.

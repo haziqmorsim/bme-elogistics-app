@@ -81,8 +81,14 @@ function orientations(g){
 
 /* how heavy and rigid one piece is — decides what may rest on what:
    3 steel and masonry (tubes, sections, plates, bricks, flanges)   2 boxed and crated goods   1 soft, light or loose */
+/* 1D09 · glass, gauges, instruments, lamps: whatever the packing, nothing is put on them and they go on top of the rest */
+const FRAG=/\bGLASS(?!\s*(?:WOOL|FIB))(?:ES)?\b|\bGAUGES?\b(?!\s*(?:PLATE|SHEET))|\bINSTRUMENTS?\b(?!\s*(?:AIR|TUB|CABLE|VALVE|TRAY))|TRANSMITTER|\bSENSORS?\b|ANALY[SZ]ER|THERMOCOUPLE|THERMOMETER|ELECTRONIC|\bPLC\b|\bVFD\b|\bHMI\b|\bLAMPS?\b|\bLED\b|FRAGILE|PORCELAIN/i;
+const fragile=d=>FRAG.test(String(d||''));
+/** the shape of an item with what its description says about how it may be stacked */
+const shapeOf=(g,d)=>g&&!g.main&&g.k!=='unknown'&&fragile(d)?Object.assign({},g,{frag:true}):g;
 function load(g){
   if(!g)return 2;
+  if(g.frag)return 1;
   const w=String(g.what||'');
   if(g.k==='bulk'||g.soft||g.bale||/insulation|wool|bag\b/i.test(w))return 1;
   if(/\btin\b|pail/i.test(w))return 2;
@@ -93,7 +99,7 @@ function load(g){
 const FLOOR={k:'floor',cls:9};
 function topOf(blk){
   const g=blk.g||{};
-  if(g.main||g.k==='shell'||g.k==='bulk')return null;                 // equipment, hollow pieces and loose parts carry nothing
+  if(g.main||g.frag||g.k==='shell'||g.k==='bulk')return null;                 // equipment, hollow pieces and loose parts carry nothing
   if(g.k==='tube'&&blk.axis!=='y')return {k:'round',cls:load(g),axis:blk.axis};
   return {k:'flat',cls:load(g)}}
 /* may a piece (g, lying as o) rest on this base? strict = how a packer builds a crate; relaxed = how a tight crate
@@ -463,5 +469,5 @@ function hostBar(p,lay,loose){
     return (p.id||'It')+' is shipped bare ('+String((p&&p.ptype)||'package').toLowerCase()+'), not in a case — there is nothing to put things into';
   return ''}
 
-return {layout,orientations,pieceVolume,pieces,capacity,roomFor,stow,nestPlan,hostBar,load,topOf,mayRest,carve,cavitySide,bentBundle};
+return {fragile,shapeOf,layout,orientations,pieceVolume,pieces,capacity,roomFor,stow,nestPlan,hostBar,load,topOf,mayRest,carve,cavitySide,bentBundle};
 });
