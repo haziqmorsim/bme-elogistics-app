@@ -139,9 +139,9 @@ def _blocks_for(blob, name):
     if _image_type(blob):
         small, kind = _small_image(blob)
         return [{'type': 'image', 'source': {'type': 'base64', 'media_type': kind, 'data': base64.b64encode(small).decode()}}]
-    if low.endswith('.msg') or blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and not low.endswith('.xls'):
-        import ole_files
-        msg = ole_files.read_msg(blob)
+    import eml_files
+    if eml_files.is_mail(blob, name):
+        msg = eml_files.read(blob, name)
         out = [{'type': 'text', 'text': 'E-mail from %s <%s>\nSent: %s\nSubject: %s\n\n%s' % (
             msg.get('from', ''), msg.get('fromEmail', ''), msg.get('sent', '') or 'not known', msg.get('subject', ''), (msg.get('body') or '')[:30000])}]
         for att in (msg.get('attachments') or [])[:6]:

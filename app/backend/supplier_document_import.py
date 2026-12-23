@@ -367,11 +367,11 @@ def _drafts_for(blob, name):
     return None
 
 
-def extract_email_drafts(blob):
+def extract_email_drafts(blob, name=''):
     """V1C: Supplier Quotes — an Outlook e-mail: every attached PDF / Excel / picture of the quotation becomes a
     draft (two attachments read at a time); the sender's company fills an empty supplier name."""
-    import ole_files
-    msg = ole_files.read_msg(blob)
+    import eml_files
+    msg = eml_files.read(blob, name)
     atts = msg['attachments'][:12]
 
     def one(att):
@@ -404,8 +404,8 @@ def extract_email_drafts(blob):
 
 
 # what a reviewer can open again: the supplier's own file, as it was uploaded (V1C: pictures, e-mails, old Excel too)
-SOURCE_EXT = ('.pdf', '.xlsx', '.xlsm', '.csv', '.xls', '.msg', '.png', '.jpg', '.gif', '.bmp', '.tif', '.tiff', '.webp')
-SOURCE_TYPES = {'.pdf': 'application/pdf', '.csv': 'text/csv', '.xls': 'application/vnd.ms-excel', '.msg': 'application/vnd.ms-outlook',
+SOURCE_EXT = ('.pdf', '.xlsx', '.xlsm', '.csv', '.xls', '.msg', '.eml', '.png', '.jpg', '.gif', '.bmp', '.tif', '.tiff', '.webp')
+SOURCE_TYPES = {'.pdf': 'application/pdf', '.csv': 'text/csv', '.xls': 'application/vnd.ms-excel', '.msg': 'application/vnd.ms-outlook', '.eml': 'message/rfc822',
                 '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.tif': 'image/tiff',
                 '.tiff': 'image/tiff', '.webp': 'image/webp'}
 
@@ -484,6 +484,9 @@ def _pages_for(blob, name, ai=True):
 def _sender_company(body, email):
     """“CJ Century” for shafiqah.s@cjcentury.com when the name is written in the e-mail; else the domain."""
     dom = (email or '').split('@')[-1].lower()
+    if dom.startswith(('boilermech', 'bmgreentech')) or not dom:
+        # 1D06: forwarded by a colleague: the company that wrote the message in it
+        dom = next((m.group(1).lower() for m in re.finditer(r'(?im)^[\s>|*]*(?:from|dari)\s*\*?\s*:[^\n]*?@([\w-]+(?:\.[\w-]+)+)', body or '') if not m.group(1).lower().startswith(('boilermech', 'bmgreentech'))), '')
     root = dom.split('.')[0] if dom else ''
     if not root or root in ('gmail', 'yahoo', 'hotmail', 'outlook', 'live', 'icloud'):
         return ''
@@ -497,11 +500,29 @@ def _sender_company(body, email):
     return root.upper()
 
 
-def extract_email(blob, ai=True):
-    """Outlook .msg: the body text plus every attached PDF / Excel / picture, each as its own source."""
-    import ole_files
-    msg = ole_files.read_msg(blob)
-    atts = msg['attachments'][:12]
+def _worth_reading(att, told):
+    """1D06: a picture in an e-mail that can hold a quotation — not the logo, the social icons or the banner of a signature (each
+    took seconds to read). told: the message itself has its prices, so only a picture as large as a document is looked at."""
+    data, name = att.get('data') or b'', str(att.get('name') or '').lower()
+    if not _is_image(data, name):
+        return True
+    try:
+        from PIL import Image
+        w, h = Image.open(io.BytesIO(data)).size
+    except Exception:  # noqa: BLE001 — not a picture after all: the readers say so
+        return True
+    if min(w, h) < 120 or w * h < 60000:
+        return False
+    return not told or w >= 600 and h >= 300 and not (w > 4 * h)
+
+
+def extract_email(blob, ai=True, name=''):
+    """An e-mail (.msg, 1D06: .eml): the body text plus every attached PDF / Excel / picture, each as its own source."""
+    import eml_files
+    import quote_text_read
+    msg = eml_files.read(blob, name)
+    told = quote_text_read._offers(quote_text_read._latest_message(msg['body']).split('\n'))
+    atts = [a for a in msg['attachments'] if _worth_reading(a, told)][:12]
 
     def one(att):
         try:
@@ -545,6 +566,7 @@ def extract(blob, name='', store=True, with_pages=False, ai=True):
     if len(blob) > MAX_BYTES:
         raise ValueError('File must be under 25 MB')
     low = (name or '').lower()
+    import eml_files
     if with_pages and (blob.startswith(b'%PDF') or low.endswith('.pdf')):
         # V164F: the quotation workbench reads the whole document layout itself (quote_doc_parser.js)
         if not blob.startswith(b'%PDF'):
@@ -570,22 +592,22 @@ def extract(blob, name='', store=True, with_pages=False, ai=True):
             else:
                 sheets = _rows_from_xlsx(blob)
             result.update(quote_pages.sheet_pages(sheets))
-    elif with_pages and (low.endswith('.msg') or (blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and not low.endswith('.xls'))):
+    elif with_pages and eml_files.is_mail(blob, name):
         # V165A: an Outlook e-mail from the supplier (body text, attached PDF / Excel, pictures of the quote)
-        result = extract_email(blob, ai)
+        result = extract_email(blob, ai, name)
     elif with_pages and (low.endswith('.xls') or _is_image(blob, low)):
         doc = _pages_for(blob, name, ai)
         if not doc or not any(p['lines'] for p in doc['pages']):
             raise ValueError('No text could be read from this file.' + _no_text_tip() if _is_image(blob, low) else 'No text could be read from this file')
         result = {**doc, 'drafts': []}
-    elif low.endswith('.msg') or (blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and not low.endswith('.xls')):
-        result = extract_email_drafts(blob)          # V1C: Supplier Quotes reads e-mails too
+    elif eml_files.is_mail(blob, name):
+        result = extract_email_drafts(blob, name)          # V1C: Supplier Quotes reads e-mails too
     elif low.endswith('.xls') or blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
         result = extract_xls(blob, name)             # V1C: old Excel without “Save As”
     elif _is_image(blob, low):
         result = extract_picture(blob, name)         # V1C: a photo / screenshot of the quotation
     else:
-        raise ValueError('Upload the supplier quotation as a PDF, Excel (.xlsx / .xls / .csv), Outlook e-mail (.msg) or a picture of it.')
+        raise ValueError('Upload the supplier quotation as a PDF, Excel (.xlsx / .xls / .csv), an e-mail (.msg / .eml) or a picture of it.')
     if store:
         result['source'] = store_source(blob, name)
     else:

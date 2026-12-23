@@ -34,12 +34,12 @@ PCT = re.compile(rf'(?<![\w.,])(?P<num>{NUM})\s*%', _F)
 
 # ── units: the unit cell, "per …", "/ …", and Malay ───────────────────────────────────────────────────────────────────
 UNIT_WORDS = [
-    ('W/M', r'\bw\s*/\s*m\b|\bwm\b|\brt\b|\bfrt\b|revenue\s+ton(?:ne)?|\b(?:m3|cbm)\s*/\s*(?:mt|ton|tonne)\b|(?:m3|cbm)\s+or\s+(?:mt|ton|tonne|1,?000\s*kgs?)|whichever\s+is\s+(?:higher|greater|more)'),
+    ('W/M', r'\bw\s*/\s*m\b|\bwm\b|\br\s*/\s*t\b|\brt\b|\bfrt\b|revenue\s+ton(?:ne)?|\b(?:m3|cbm)\s*/\s*(?:mt|ton|tonne)\b|(?:m3|cbm)\s+or\s+(?:mt|ton|tonne|1,?000\s*kgs?)|whichever\s+is\s+(?:higher|greater|more)'),
     ('CBM', r'\bcbm\b|\bm3\b|m³|cubic\s+met(?:er|re)'),
     ('KG', r'\bkgs?\b|\bkilo(?:gram)?s?\b'),
     ('BL', r'\bb\s*/\s*l\b|\bbl\b|\bhbl\b|\bmbl\b|bill\s+of\s+lading|\bawb\b|air\s*way\s*bill'),
     ('CONT', r'\bcontainers?\b|\bcntrs?\b|\bctnrs?\b|\bctrs?\b|\bcont\b|\bboxe?s?\b|\bteu\b|\bfeu\b|\b(?:20|40|45)\s*\'?\s*(?:ft|gp|dc|dv|hc|hq|fr|ot|rf)\b|\b(?:20|40|45)\s*\'|\bkontena\b'),
-    ('TRIP', r'\btrips?\b|\bsehala\b|\bsetrip\b|\bone\s+way\b|\blorry\b|\btruck\b|\btrailer\b|\bdelivery\b|\bmove\b|\bperjalanan\b'),
+    ('TRIP', r'\btrips?\b|\bsehala\b|\bsetrip\b|\bone\s+way\b|\bper\s+way\b|^\W*ways?\W*$|\blorry\b|\btruck\b|\btrailer\b|\bdelivery\b|\bmove\b|\bperjalanan\b'),
     ('DAY', r'\bdays?\b|\bhari\b|\bsehari\b|\bdaily\b'),
     ('HOUR', r'\bhours?\b|\bhrs?\b|\bjam\b|\bsejam\b|\bhourly\b'),
     ('SHPT', r'\bshipments?\b|\bshpt\b|\bshipme\w*|\bconsignments?\b|\bjobs?\b|\bpenghantaran\b'),
@@ -129,7 +129,7 @@ def ocr_number(t):
 # ── conditions: included / free, at cost, to be advised, only if incurred ───────────────────────────────────────────
 C_INCL = re.compile(r'\b(?:(?<!not )(?<!not be )included|(?<!not )inclusive|incl\.?(?=\s*$)|f\.?o\.?c\.?|free\s+of\s+charge|waived|absorbed|no\s+charge|n\s*/\s*c'
                     r'|(?<!tidak )termasuk(?:\s+dalam\s+(?:harga|caj|kadar))?|percuma|tiada\s+caj)\b', _F)
-C_COST = re.compile(r'\bat\s+cost\b|\bas\s+per\s+(?:official\s+)?(?:receipts?|actual|invoice|bills?)\b|\bactual\s+cost\b|\bdisbursement\b|\breimburs\w*'
+C_COST = re.compile(r'\bat\s+cost\b|\bas\s+per\s+(?:(?:the\s+)?(?:official|customs?|original|actual|port|supplier)(?:.?s)?\s+)?(?:receipts?|actual|invoice|bills?)\b|\bactual\s+cost\b|\bdisbursement\b|\breimburs\w*'
                     r'|mengikut\s+resit|kos\s+sebenar|\bpass[\s-]*through\b|\bat\s+actual\b'
                     r"|\bfor\s+(?:the\s+)?(?:consignee|shipper|customer|client|buyer|receiver|your)(?:'s|’s|s)?\s+(?:own\s+)?account\b|\bto\s+be\s+borne\s+by\b"
                     r'|\bas\s+per\s+(?:the\s+)?(?:shipping\s+lines?|carriers?|liners?|port|terminal|airlines?|authorit\w+|government)\b', _F)
@@ -173,19 +173,64 @@ class Row:
         self.last1, self.y1 = (self.cells[0]['x1'] if self.cells else 0.0), self.y
 
 
+_MAIL_HEAD = re.compile(r'^[\s>|*]*(?:from|sent|date|to|cc|bcc|subject|importance|attachments?|dari|daripada|dihantar|tarikh|kepada|perkara)\s*\*?\s*:', _F)
+_MAIL_CUT = re.compile(r'^[\s>|]*(?:-{3,}\s*(?:original\s+message|forwarded\s+message)\s*-{3,}|begin\s+forwarded\s+message\s*:|on\s.{6,80}\swrote:|pada\s.{6,80}\smenulis:|_{8,})\s*$', _F)
+
+
+def _thread(lines):
+    """The messages of an e-mail thread, the latest first: [(first line, line after the last, its subject line or '')], without
+    their own From / Sent / To lines. A new one begins at "From: name <address>" with "Sent:" or "Subject:" under it, "-----Original
+    Message-----", "On … wrote:" — not at a route written "From: Example Port A / To: Example Site" in the quotation itself."""
+    starts, i, n = [], 0, len(lines)
+    while i < n:
+        ln = str(lines[i])
+        hit = bool(_MAIL_CUT.match(ln))
+        if not hit and re.match(r'^[\s>|*]*(?:from|dari|daripada)\s*\*?\s*:', ln, _F):
+            near = [str(x) for x in lines[i + 1:i + 5]]
+            hit = '@' in ln and any(_MAIL_HEAD.match(x) for x in near) or any(re.match(r'^[\s>|*]*(?:sent|dihantar|subject|perkara)\s*\*?\s*:', x, _F) for x in near)
+        if not hit:
+            i += 1
+            continue
+        k, subject = i, ''
+        while k < n and (k == i or not str(lines[k]).strip() or _MAIL_HEAD.match(str(lines[k])) or _MAIL_CUT.match(str(lines[k]))):
+            if re.match(r'^[\s>|*]*(?:subject|perkara)\s*\*?\s*:', str(lines[k]), _F):
+                subject = re.sub(r'^[\s>|*]+', '', str(lines[k]))
+            k += 1
+        starts.append((i, k, subject))
+        i = max(k, i + 1)
+    out, a, subject = [], 0, ''
+    for i, k, sub in starts:
+        out.append((a, i, subject))
+        a, subject = k, sub
+    out.append((a, n, subject))
+    return [x for x in out if any(str(y).strip() for y in lines[x[0]:x[1]])] or [(0, n, '')]
+
+
+def _offers(lines):
+    """Is a price in these lines (a telephone number is none)?"""
+    return any(QP.priced(re.sub(r'^\s*(?:>\s?)+', '', str(x))) and not re.search(r'\b(?:tel|fax|h/?p|phone|mobile)\b\s*[:.]', str(x), _F) for x in lines)
+
+
 def _latest_message(body):
-    """The latest message of an e-mail thread (a requote replaces the first quote): up to the header of the message it
-    answers — "From: name <address>" with "Sent:" / "Date:" under it, "-----Original Message-----", "On … wrote:" — not a
-    route written "From: Example Port A / To: Example Site" in the quotation itself."""
-    text = str(body or '')
-    for m in re.finditer(r'\n\s*(?:From:[^\n]*|-{3,}\s*Original Message\s*-{3,}|On .{6,80}wrote:|_{8,})', text, re.I):
-        head = m.group(0).strip()
-        if not head.lower().startswith('from:'):
-            return text[:m.start()]
-        after = text[m.end():m.end() + 300].split('\n')[1:4]
-        if '@' in head or any(re.match(r'\s*(?:sent|date|dihantar|tarikh|subject)\s*:', x, re.I) for x in after):
-            return text[:m.start()]
-    return text
+    """The message of an e-mail thread the quotation is in: the latest one (a requote replaces the first quote) — or, 1D06, when it
+    has no price ("FYI, see below"), the next one under it that has."""
+    lines = str(body or '').split('\n')
+    parts = _thread(lines)
+    if len(parts) == 1 and parts[0][0] == 0 and parts[0][1] == len(lines):
+        return str(body or '')
+    a, b, subject = next((x for x in parts if _offers(lines[x[0]:x[1]])), parts[0])
+    return '\n'.join(([subject] if subject else []) + [re.sub(r'^\s*(?:>\s?)+', '', x) for x in lines[a:b]])
+
+
+def _one_message(rows):
+    """The same for an e-mail printed to PDF or photographed: the rows of the message with the quotation."""
+    lines = [r.text for r in rows]
+    parts = _thread(lines)
+    if len(parts) == 1 and parts[0][0] == 0 and parts[0][1] == len(lines):
+        return rows
+    a, b, _s = next((x for x in parts if _offers(lines[x[0]:x[1]])), parts[0])
+    sub = [r for r in rows[:a] if re.match(r'^[\s>|*]*(?:subject|perkara)\s*:', r.text, _F)][-1:]
+    return sub + rows[a:b]
 
 
 _HEADING = re.compile(r"^(?=[A-Z])(?:[A-Za-z&/'().-]+\s+){1,5}(?:charges|costs|fees|expenses)\s*(?:\([^)]*\))?\s*:?$", _F)
@@ -201,6 +246,71 @@ def _wrap_room(rows, r, fee):
     return min(14, .84 * gaps[len(gaps) // 2]) if len(gaps) >= 3 else 14
 
 
+_FORM_ITEM = re.compile(r'^\W*(?:item|description|service|services|job(?:\s+description)?|scope(?:\s+of\s+works?)?|equipment|particulars?|perkara|butiran|type\s+of\s+(?:service|lorry|vehicle))\s*:\s*(?P<w>[A-Za-z0-9].{3,140})$', _F)
+_FORM_QTY = re.compile(r'^\W*(?:duration|qty|quantity|kuantiti|tempoh|no\.?\s+of\s+(?:trips?|days?|units?|containers?))\s*:\s*(?P<q>\d{1,4}(?:\.\d+)?)\s*(?P<u>[A-Za-z]+)?\W*$', _F)
+_FORM_RATE = re.compile(r'^\W*(?:unit\s+)?(?:rate|price|harga|kadar|cost|charges?)\s*:\s*(?P<r>(?:' + CUR + r')\s*\d.*)$', _F)
+_FORM_AMT = re.compile(r'^\W*(?:amount|jumlah|line\s+total)\s*:\s*(?:' + CUR + r')\s*(?P<a>' + NUM + r')\W*$', _F)
+
+
+def _forms(rows):
+    """1D06: a price given as a form, one line for each word of it, made one line: "Hire of 5 ton forklift: RM 450.00 per day x 3 days"."""
+    out, item, qty, rate = [], None, None, None
+    for r in rows:
+        t = r.text
+        one = len(r.cells) == 1
+        m = _FORM_ITEM.match(t) if one else None
+        if m and not money(t):
+            item, qty, rate = m.group('w').strip(' .'), None, None
+            out.append(r)
+            continue
+        m = _FORM_QTY.match(t) if one and item else None
+        if m:
+            qty = (m.group('q'), m.group('u') or '')
+            out.append(r)
+            continue
+        m = _FORM_RATE.match(t) if one and item else None
+        if m:
+            one_ = m.group('r').strip(' .')
+            unit = unit_in(one_, prose=True)
+            fits = qty and (not unit or not unit_in('per ' + qty[1]) or unit_in('per ' + qty[1]) == unit)
+            q = Row([dict(r.cells[0], t=f"{item}: {one_}" + (f" x {qty[0]} {qty[1]}".rstrip() if fits and float(qty[0]) != 1 and re.search(r'\d\s*(?:/|per\b).{2,14}$', one_) else ''))], page=r.page, y=r.y, ocr=r.ocr, src=r.src)
+            out.append(q)
+            m2 = money(one_)
+            rate, item = (m2[0][1], float(qty[0]) if fits else 1.0) if m2 else None, None
+            continue
+        m = _FORM_AMT.match(t) if one and rate else None
+        if m and abs(float(m.group('a').replace(',', '')) - rate[0] * rate[1]) < .011:
+            rate = None
+            continue                                                  # the same price times its quantity
+        out.append(r)
+    return out
+
+
+_COURTESY = re.compile(r"^\s*(?:(?:dear|hi|hello|hey|salam)\b[^.,!?\d]{0,30}[,!](?=\s+[A-Z][a-z])|(?:good\s+(?:day|morning|afternoon|evening)|greetings?|thank\s+you|thanks|many\s+thanks|hope\s+(?:you|this)|sorry\s+for|apolog\w+|trust\s+(?:you|this)|noted\s+with\s+thanks|well\s+noted)\b[^.!?\d]{0,110}[.!]"
+                       r"|(?:further|with\s+reference|refer(?:ring|ence)?|regarding|as\s+(?:per|spoken|discussed|requested)|with\s+regards?|in\s+(?:reply|response))\b[^.,!?\d]{0,80},)\s+(?=\S.{8,})", _F)
+
+
+_LY = {'hourly': 'hour', 'daily': 'day', 'weekly': 'week', 'monthly': 'month'}
+
+
+def _said_plainly(t):
+    """1D06: "the 5 tonner" → "the 5 ton lorry", "RM 65 an hour" → "RM 65 per hour", "RM 380 daily" → "RM 380 per day"."""
+    t = re.sub(r'\b(\d{1,3})\s*-?\s*(?:tonners?|tanner)\b(?!\s+(?:lorr|truck|trailer|crane|low|van))', r'\1 ton lorry', t, flags=_F)
+    t = re.sub(r'((?:RM|MYR|USD|SGD)\s*[\d,.]*\d(?:/-)?)\s+(?:an?|every|each)\s+(?=(?:hour|hr|day|night|trip|week|month|container|pallet|person|worker|unit|set|shipment)\b)', r'\1 per ', t, flags=_F)
+    return re.sub(r'((?:RM|MYR|USD|SGD)\s*[\d,.]*\d(?:/-)?)\s+(hourly|daily|weekly|monthly)\b(?!\s+(?:rate|rental|charge))', lambda m: m.group(1) + ' per ' + _LY[m.group(2).lower()], t, flags=_F)
+
+
+def _plain(t):
+    """1D06: a line without the courtesy in front ("Thank you for your enquiry. Liner charges at cost."), unless it says the route."""
+    t = _said_plainly(t)
+    for _ in range(3):
+        m = _COURTESY.match(t)
+        if not m or re.search(r'\bfrom\b.+\bto\b|\bto\s+[A-Z]', m.group(0)):
+            break
+        t = t[m.end():]
+    return t
+
+
 def rows_of(doc):
     """Every printed line of the document in reading order: the e-mail's latest message first, then its pages and the
     pages of its attachments. OCR lines a few points apart (a skewed scan) are put back on one row."""
@@ -209,7 +319,7 @@ def rows_of(doc):
     for i, ln in enumerate(_unwrap(body)):
         if ln.strip():
             # a table pasted into an e-mail: its columns apart by tabs (or wide gaps)
-            parts = [x for x in re.split(r'\t+|\s{3,}', ln) if x.strip()]
+            parts = [x for x in re.split(r'\t+|\s{3,}', _plain(ln)) if x.strip()]
             rows.append(Row([{'t': x, 'x0': j * 120, 'x1': j * 120 + 110} for j, x in enumerate(parts)], page=0, y=i * 12, src='body'))
     pages = list(doc.get('pages') or [])
     for s in doc.get('sources') or []:
@@ -221,7 +331,12 @@ def rows_of(doc):
         if p.get('ocr'):
             lines = _close_gaps(_merge_ocr(lines))
         rows += _join_wrapped(_join_paragraphs(lines))
-    return rows
+    if pages and not body.strip():
+        whole = rows
+        rows = _one_message(rows)
+        if rows is not whole:
+            doc['_printed'] = [r.text for r in whole]                 # the thread as printed: our enquiry under the answer (_meta)
+    return _forms(rows)
 
 
 def _unwrap(body):
@@ -271,7 +386,7 @@ def _join_wrapped(lines):
     out = []
     for r in lines:
         prev = out[-1] if out else None
-        if prev and len(r.cells) == 1 and len(prev.cells) == 1 and 0 < r.y - prev.y <= 16 and re.match(r'[a-z(]', r.cells[0]['t']) \
+        if prev and len(r.cells) == 1 and len(prev.cells) == 1 and 0 < r.y - prev.y <= 16 and re.match(r'[a-z(]', r.cells[0]['t']) and not re.match(r'\(?(?:[ivx]{1,4}|[a-h]|\d{1,2})\)\s', r.cells[0]['t'], _F) \
                 and not re.search(r'[.:;!?]$', prev.text) and abs(r.cells[0]['x0'] - prev.cells[0]['x0']) < 30:
             prev.cells[0]['t'] = prev.cells[0]['t'] + ' ' + r.cells[0]['t']
             prev.cells[0]['x1'] = max(prev.cells[0]['x1'], r.cells[0]['x1'])
@@ -696,6 +811,9 @@ SECTION_RX = re.compile(r'^\(?(?:[A-H]|[IVX]{1,4}|\d{1,2})[.)]\s+\S|^(?:origin|d
                         r'|haulage|delivery|trucking|transport\w*|incidental|optional|additional|other|lain-lain|caj|surcharges?|handling|warehouse|shipping|charges?'
                         r'|(?:door|port|cfs|cy)[\s-]+to[\s-]+(?:door|port|cfs|cy))\b', _F)
 TOTAL_RX = re.compile(r'\b(?:sub[\s-]*total|grand\s+total|total|jumlah|amount\s+due|total\s+payable|nett?\s+amount)\b', _F)
+_SIGN_OFF = re.compile(r'^\W*(?:(?:(?:best|kind|warm(?:est)?|thanks?|thank\s+you|many\s+thanks|tq|tks|thks|with)\W*(?:and|&|n)?\s*)*(?:regards?|rgds|wishes)|yours\s+(?:faithfully|sincerely|truly)|sincerely|cheers|thanks?(?:\s+you)?|tq|tks|thks|terima\s+kasih|sekian(?:,?\s*terima\s+kasih)?|yang\s+benar'
+                       r'|sent\s+from\s+my\b.*|get\s+outlook\s+for\b.*)\W*$', _F)
+_DISCLAIMER = re.compile(r'\b(?:confidential(?:ity)?|intended\s+(?:recipient|solely|only)|disclaimer|virus|think\s+before\s+you\s+print|privileged|sent\s+from\s+my|get\s+outlook)\b', _F)
 _ADDRESS_LINE = re.compile(r'\b(?:jalan|jln|lorong|lrg|persiaran|lebuh(?:raya)?|taman|tmn|kampung|kg\.|kawasan\s+perindustrian|industrial\s+(?:park|estate|area))\b', _F)
 _CARGO_LINE = re.compile(r'^\W*(?:cargo|kargo|commodity|goods|barang|measurement|volume|weight|berat|dimensions?)\s*(?:details?|description|info(?:rmation)?|size)?\s*[:;]', _F)
 SKIP_RX = re.compile(r'\b(?:tel|fax|phone|h/?p|e-?mail|www\.|http|website|bank(?!\s*(?:charges?|fees?|commission|handling))|account\s+no|acc\.?\s+no|swift|iban|beneficiary|signature|authori[sz]ed'
@@ -901,6 +1019,11 @@ def _supplier(rows, doc):
                 best = (score, i, name, key)
     if best and (best[0] >= 2 or seen.get(best[3], 0) > 1):
         return name_case(forms.get(best[3], best[2]))[:160]
+    after = next((k for k, r in enumerate(rows) if r.src in ('body', rows[0].src) and _SIGN_OFF.match(r.text)), None) if rows else None
+    for r in rows[after + 1:after + 8] if after is not None else []:      # 1D06: "Regards / Mr Example / Example Transport": no Sdn Bhd in it
+        t = r.text.strip(' |*')
+        if COMPANY.search(t) and len(t.split()) <= 7 and not re.search(r'[:@\d]|\b(?:manager|executive|director|department|dept|division|team|sales|officer|coordinator|boiler\s*mech)\b', t, _F) and not NOT_SUPPLIER.search(t):
+            return name_case(t)[:160]
     if doc.get('senderCompany'):
         return str(doc['senderCompany']).strip()[:160]
     if re.search(r'\bpacking\s+list\b', ' '.join(r.text for r in (first or rows)[:14]), _F) and not re.search(r'\bquotation|\bsebut\s+harga', ' '.join(r.text for r in rows[:40]), _F):
@@ -908,13 +1031,16 @@ def _supplier(rows, doc):
     for r in (first or rows)[:6]:
         for c in r.cells:
             t = c['t'].strip()
-            if len(t) < 4 or NOT_SUPPLIER.search(t) or re.search(r'boiler\s*mech', t, _F) \
+            if len(t) < 4 or NOT_SUPPLIER.search(t) or re.search(r'boiler\s*mech', t, _F) or re.search(r':\s*$|^\W*(?:\w+\s+){0,2}\w+\s*:\s*\S', t) or len(re.findall(r'\d', t)) > 3 or QP.priced(t) \
                     or re.search(r'\b(?:quotation|sebut\s+harga|invoice|tel|fax|jalan|lot\s+\d|no\.\s*\d|kawasan|taman|wisma|menara|suite|level|floor)\b', t, _F) \
                     or iso_date(t) or money(t):
                 continue
             letters = re.sub(r'[^A-Za-z]', '', t)
             if any(x and x in fold(t) for x in receivers) or _head_role(t, True) or _head_role(t, False) or re.search(r'\b(?:packing\s+list|subsidiary|items?\s+code|end\s+user|delivery\s+order|purchase\s+(?:order|requisition)|price\s+list|freight\s+cost|rate\s+sheet)\b', t, _F):
                 continue
+            caps_ = [w for w in re.findall(r"[A-Za-z][\w'&.-]*", t) if w.lower() not in ('and', 'of', 'the', 'dan')]
+            if re.match(r'\W*[-•*]\s', t) or not letters.isupper() and (len(caps_) > 8 or sum(w[0].isupper() for w in caps_) < .8 * len(caps_)):
+                continue                     # a sentence or a list item with "crane" or "transport" in it
             if COMPANY.search(t) or (len(letters) >= 6 and letters.isupper() and len(t) <= 60 and ':' not in t):
                 return name_case(re.sub(r'\s{2,}', ' ', t))[:160]
     return name_case(best[2])[:160] if best else ''
@@ -950,7 +1076,7 @@ def _labelled(rows):
 
 def _meta(rows, doc):
     skip = _unpriced(rows)
-    info = [r for r in rows if r.src not in skip and (not SKIP_RX.search(r.text) or re.search(r'valid|sah', r.text, _F))]
+    info = [r for r in rows if r.src not in skip and (not SKIP_RX.search(r.text) or re.search(r'valid|sah', r.text, _F) or QP.priced(r.text) and len(r.text) > 40 or re.search(r"\bfrom\s+[A-Z][\w ,.'&-]{2,50}\s+to\s+[A-Z]", r.text))]
     head = rows[:16]
     out = {'supplier': _supplier(rows, doc)}
     all_text = '\n'.join(r.text for r in rows)
@@ -1023,6 +1149,7 @@ def _meta(rows, doc):
         if sent:
             out['date'] = sent
     # the validity: the sentence that says it — one with a date first ("valid till 30-11-2026" over "**Valid from 1st to 30th Nov")
+    HOLD = r'\b(?:good|firm|open|holds?|effective|applicable|only|remain\w*|stands?|rate|price|offer)\s+(?:until|till|up\s+to|to)\s+(?:the\s+)?\d|\b(?:sehingga|hingga)\s+\d{1,2}\s*[a-z/-]'     # "this offer is good until 15 January 2027"
     VAL = r'\bvalid|\bvalidity|\bsah\s+(?:sehingga|hingga|sampai|untuk)|\btempoh\s+sah|\bexpir(?:y|es|ation)'
     found = []
     for r in rows:
@@ -1036,7 +1163,7 @@ def _meta(rows, doc):
         if paired:
             continue
         for sent in re.split(r'(?<=[.;])\s+(?=[A-Z])', r.text):
-            m = re.search(VAL, sent, _F)
+            m = re.search(VAL, sent, _F) or (re.search(HOLD, sent, _F) if iso_date(sent) and not re.search(r'\b(?:free|storage|etd|eta|vessel|closing)\b', sent, _F) else None)
             if m and not re.search(r'\bpassport|\bpermit\s+valid|\bvalid\s+import\s+licen', sent, _F):
                 note = sent[max(0, m.start() - 12):] if m.start() > 40 else sent
                 found.append((re.sub(r'^\W*(?:\d{1,2}[.)]\s+|[a-z][.)]\s+)?', '', note).strip(' .*')[:160], iso_date(sent), sent))
@@ -1125,15 +1252,25 @@ def _meta(rows, doc):
         m = re.search(r'\b(EXW|FOB|FCA|CFR|CIF|CPT|CIP|DAP|DPU|DDP|FOT|FAS)\b(?:[ \t]+([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,3}))?', lead)
         if m:
             out['term'] = (m.group(1) + (' ' + m.group(2) if m.group(2) else ''))[:40]
-    for r in info[:24]:
+    subject = re.sub(r'^\s*(?:(?:re|fw|fwd)\s*:\s*)+', '', str(doc.get('subject') or ''), flags=_F).strip()
+    if subject:                                                              # an e-mail's subject says the route when its text does not
+        info = info[:24] + [Row([{'t': subject, 'x0': 0, 'x1': 500}], page=0, y=0, src='body')] + info[24:]
+        first_head = first_head if first_head is not None else None
+    for r in info[:25]:
         t = r.text
         m = re.search(r'(?:^|[:,;—–-]\s*|\b(?:from|dari|ex)\s+)([A-Z][\w.&\'() ]{1,60}?)\s*(?:→|->|=>|–>|—>)\s*([A-Z][\w.&\' ]{1,60}?)(?=\s*(?:[,.;(]|$|\s+via\b))', t) \
-            or re.search(r'\b(?:from|dari|ex)\s+([A-Za-z][\w.&\' ]{1,60}?)(?:\s*\([^)]{1,14}\))?\s+(?:to|ke)\s+([A-Za-z][\w.&\' ]{1,60}?)(?=\s*(?:[,.;:(|]|$|\s+(?:per|by|via|@|for|untuk|sehala|seperti|bagi|pada|dengan|with|on|as\s+(?:follows|below)|below|berikut)\b))', t, _F)
+            or re.search(r'\b(?:from|dari|ex)\s+([A-Za-z][\w.&\' ]{1,60}?)(?:\s*\([^)]{1,14}\))?\s+(?:to|ke)\s+([A-Za-z][\w.&\' ]{1,60}?)(?=\s*(?:[,.;:(|]|$|\s+(?:per|by|via|@|for|untuk|sehala|seperti|bagi|pada|dengan|with|on|as\s+(?:follows|below)|below|berikut|is|are|was|has|have|had|at|will|shall|would|can|could|using|guna|pakai|includ\w+|inclusive|excl\w*|whichever|which|harga|ialah|adalah|only|and|rm|usd|myr|(?:in|within)\s+\d|\d+\s*[x×])\b|\s+[-–—]\s))', t, _F)
+        if m and re.search(r'\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|\d+\s*(?:am|pm)|today|now|our|we|time)\b', m.group(1) + ' ' + m.group(2), _F):
+            m = None                                                 # "from Monday to Friday"
+        if m and (re.match(r'(?:be|get|do|make|have|go|the\s+(?:above|following)|you|us|our)\b|(?:RM|USD|MYR)\s*\d', m.group(2), _F) or re.match(r'(?:pls|please|kindly|price|rate|lcl$|fcl$|change|reduce|increase|adjust)', m.group(1), _F)):
+            m = None
         if m:
             o = re.sub(r'^(?:(?:lcl|fcl|air|sea|land|road|domestic|export|import|delivery|transport(?:ation)?|haulage|trucking|door\s+to\s+door|re)\s+)+', '',
                        m.group(1).strip(), flags=_F).strip(' :-—')
             o = re.split(r'[,—–]\s*', o)[-1].strip()
             dst = m.group(2).strip()
+            o, dst = (re.sub(r'^(?:the|our)\s+', '', x, flags=_F) for x in (o, dst))
+            o, dst = ('' if re.fullmatch(r'(?:your|the|same|this|site|factory|port|warehouse|\s|and|yard|location|place|premises?)+', x, _F) and not re.search(r'your', x, _F) else x for x in (o, dst))
             def tidy(x):
                 x = re.sub(r'^(?:door|cfs|cy|warehouse)\s+', '', x.strip(), flags=_F)
                 c = CO_SUFFIX.search(x)
@@ -1147,12 +1284,25 @@ def _meta(rows, doc):
                     out['pol'], out['pod'] = v.group(1).strip(), v.group(2).strip()
                 break
     if not out.get('origin'):
+        for r in info[:24]:
+            m = re.search(r'\b(?:laluan|route|routing)\s*[:\-–]\s*([A-Z][\w.&\' ]{1,40}?)\s+(?:to|ke|[-–>→]+)\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*(?:[,.;(]|$))', r.text, _F)
+            if m:
+                out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
+                break
+    if not out.get('origin'):
         # "Our rates for 2 x 40HC import, Example Port A to Example Site:" — a route after a comma in a line about the shipment
-        for r in info[:first_head if first_head is not None else 14]:
+        for r in info[:first_head if first_head is not None else 14] + [x for x in info[:25] if x.text == subject]:
             if not re.search(r'\b(?:import|export|lcl|fcl|haulage|transport\w*|delivery|shipment|rates?|freight|lorry|truck\w*|air|sea|land|cargo)\b', r.text, _F):
                 continue
             m = re.search(r'(?:^|[,;:]\s*)([A-Z][\w.&\' ]{1,40}?)\s+to\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*[:.,;(]|\s*$|\s+(?:via|per|by|for|untuk)\b)', r.text)
-            if m and not re.match(r'(?:please|kindly|refer|reply|thank|welcome|subject|according|due|pleased|dear|hi|hello|our|we|i)\b', m.group(1), _F):
+            if m and not re.match(r'(?:RM|USD|MYR)\s*\d', m.group(2)) and not re.search(r'\d', m.group(1)) and not re.match(r'(?:pls|note|price|rates?|can|able|happy|glad|ok|noted|further|reference|regard\w*|lcl$|fcl$|please|kindly|refer|reply|thank|welcome|subject|according|due|pleased|dear|hi|hello|our|we|i)\b', m.group(1), _F):
+                out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
+                break
+    if not out.get('origin'):
+        # the route alone on its line, the prices under it
+        for k, r in enumerate(info[:14]):
+            m = re.fullmatch(r"\W*([A-Z][\w.&' ]{2,40}?)\s+(?:to|ke|→|->)\s+([A-Z][\w.&' ]{2,40}?)\W*", r.text)
+            if m and any(QP.priced(x.text) or money(x.text) for x in info[k + 1:k + 4]) and not re.search(r'\b(?:mon|tues|wednes|thurs|fri|satur|sun)day|\b(?:dear|hi|please|pls|attn)\b|\d', r.text, _F):
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
     if not out.get('origin'):
@@ -1172,6 +1322,48 @@ def _meta(rows, doc):
         if po and pd and not re.search(r'/', po.group(0)):
             fix = lambda x: name_case(x.strip(' .'))
             out['origin'], out['destination'] = fix(po.group(1)), fix(pd.group(1))
+    if not out.get('origin') and not out.get('destination'):
+        # one end only: "the lorry to Example Town is RM 1,100", "ex Example Port", "nak hantar ke Example Tapak"
+        for r in info[:first_head if first_head is not None else 14] + [x for x in info[:25] if x.text == subject]:
+            for x in QP.sentences(r.text):
+                if not QP._is_service(x) and not QP.priced(x) and not re.search(r'\b(?:rates?|prices?|quotation|harga)\b', x, _F) or re.search(r'^\W*(?:to|attn|kepada)\s*:', x, _F):
+                    continue
+                m = re.search(r"\b(?:to|ke)\s+((?!Unload|Load|Lift|Deliver|Suppl|Provid|Install)(?:[A-Z][\w'’&.-]*)(?:\s+(?:[A-Z][\w'’&.-]*|of|de|\d+))*)", x)
+                if m and not out.get('destination') and not re.match(r'(?:RM\s*\d*|USD|MYR|US\$?|SST|PO|Mr|Ms|Dear|You|Your|Our|We|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Door|Port$|Site$)', m.group(1)) \
+                        and re.search(r'\b(?:lorr|truck|trailer|transport|deliver|haul|freight|ship|send|trip|hantar|lori|footer|container|move|charge|rate|price|cost|offer|liner|vessel|lcl|fcl|\d\s*\'?\s*(?:hc|gp|ft)\b)', x[:m.start()] + ' ' + x[m.end():m.end() + 40], _F):
+                    out['destination'] = name_case(re.sub(r'\s+(?:RM|USD|MYR)\s*\d.*$|\s+\d+$', '', m.group(1).strip(' .')))
+                if m and out.get('destination') and not out.get('origin'):
+                    o = re.search(r"((?:[A-Z][\w'’&.-]*\s+){1,5})$", x[:m.start()])          # "Lorry 10 ton Example Port to Example Town"
+                    w = re.sub(r'^(?:(?:lorry|trucking|truck|transport|trailer|delivery|deliver|haulage|freight|rate|price|dear|hi|from|route|laluan|sea|air|land|lcl|fcl|[A-Z]{1,2})\s+)+', '', o.group(1), flags=_F).strip() if o else ''
+                    if w and not re.match(r'(?:Our|The|We|Please|Kindly|Rates?|Prices?|Charges?|Cost)\b', w):
+                        out['origin'] = name_case(w)
+                if not m and not out.get('destination'):
+                    m = re.search(r"\b(?:unload|lift|install|deliver|erect|crane|rigging|shift)\w*\b[^.;]{0,70}?\bat\s+(?:the\s+)?((?:[A-Z][\w'’&.-]*)(?:\s+[A-Z][\w'’&.-]*)*)", x)
+                    if m and not re.match(r'(?:RM|USD|MYR|US\$|Our\b|Your\b|We\b)', m.group(1)):
+                        out['destination'] = name_case(m.group(1).strip(' .'))
+                m = re.search(r"\bex[\s-]+((?:[A-Z][\w'’&.-]*)(?:\s+[A-Z][\w'’&.-]*)*)", x)
+                if m and not out.get('origin') and not re.match(r'(?:RM|USD|MYR|SST|GST|Works?$)', m.group(1)):
+                    out['origin'] = name_case(m.group(1).strip(' .'))
+    if not doc.get('_under') and (str(doc.get('body') or '').strip() or doc.get('_printed')) and not (out.get('origin') and out.get('destination')):
+        # 1D06: a supplier answers "RM 1,350 per trip": where from and to is in our own enquiry under it
+        lines = str(doc['body']).split('\n') if str(doc.get('body') or '').strip() else doc['_printed']
+        parts = _thread(lines)
+        used = next((x for x in parts if _offers(lines[x[0]:x[1]])), parts[0])
+        for x in parts:
+            if x is used or x[0] < used[0]:
+                continue
+            low = {'body': '\n'.join(re.sub(r'^\s*(?:>\s?)+', '', y) for y in lines[x[0]:x[1]]), 'subject': x[2], 'pages': [], '_under': True}
+            got = _meta(rows_of(low), low)
+            o, d = got.get('origin'), got.get('destination')
+            if (o or d) and not out.get('origin') and not out.get('destination'):
+                out['origin'], out['destination'] = o or '', d or ''
+            elif o and not out.get('origin') and d and out.get('destination') and (d.lower() in out['destination'].lower() or out['destination'].lower() in d.lower()):
+                out['origin'] = o
+            for k_ in ('cargo', 'project'):
+                if got.get(k_) and not out.get(k_):
+                    out[k_] = got[k_]
+            if out.get('origin') and out.get('destination'):
+                break
     a, b = out.pop('_origin', ''), out.pop('_destination', '')
     if not out.get('origin') and a and b:
         out['origin'], out['destination'] = name_case(a), name_case(b)
@@ -1592,7 +1784,9 @@ def _prose_fee(text, mode='', bare=False, named=False):
         elif re.search(r'\bfree\s+time\b|\bhours?\s+(?:are\s+)?free\b', name, _F) and not TIMED.search(name):
             name = 'Waiting time after ' + name[:1].lower() + name[1:]
         import quote_kinds
-        if not name or len(name) < 3 or re.fullmatch(r'[\d\W]+', name) or INFO_RX.search(name) and quote_kinds.kind({'type': name}) == 'other' \
+        if re.match(r'(?:total\s+)?(?:sum\s+insured|insured\s+(?:value|sum|amount)|(?:cargo|invoice|declared|goods|cif|fob)\s+value|credit\s+limit|value\s+of\s+(?:cargo|goods))\b', name, _F):
+            return None                                      # "Sum insured: RM 480,000.00" is no charge
+        if not name or len(name) < 3 or re.fullmatch(r'[\d\W]+', name) or INFO_RX.search(re.sub(r'(?<=[A-Za-z]\s)\d[\d.,]*\s*(?:cbm|m3|kgs?|pallets?|cartons?|ctns?|pkgs?)\b', '', name, flags=_F) if re.match(r'\W*(?i:ex|from|to|dari|ke)\s+[A-Z]', name) else name) and quote_kinds.kind({'type': name}) == 'other' \
                 and not re.search(r'\b(?:fee|charges?|caj|rate|upah|freight|cost|kos)\b', name, _F):
             return None
         if pc and pc.start() < a:
@@ -1604,7 +1798,7 @@ def _prose_fee(text, mode='', bare=False, named=False):
                     f['note'] = re.sub(r'\s+', ' ', t[pc.end():]).strip(' .,;:()')[:200]
                     return f
             return None
-        unit = unit_in(rest, prose=True) or unit_in(rest) if re.match(r'\s*(?:per\b|/|sehala|sejam|sehari|setrip|each|setiap|\()', rest, _F) else ''
+        unit = unit_in(rest, prose=True) or unit_in(rest) if re.match(r'\s*(?:per\b|/|sehala|sejam|sehari|setrip|each|setiap|an?\s+(?:day|trip|hour|week|month|set|container|shipment|unit|pallet|way)\b|\()', rest, _F) else ''
         rest_note = re.sub(r'^\s*(?:(?:(?:/\s*per\b|per\b|/)\s*[\w\'.]+(?:\s*/\s*[\w\'.]+)?|sehala|sejam|sehari|setrip)\s*)+', '', rest, flags=_F)
         if re.match(r'\s*(?:or|atau)\b', rest_note, _F):
             rest_note = re.sub(r'^\s*/\s*', '', rest)          # "per m3 or MT (round up)" is said whole
@@ -1612,7 +1806,12 @@ def _prose_fee(text, mode='', bare=False, named=False):
             per = re.findall(r'(?:/\s*per\b|\bper\b|/)\s*([\w\'.]+)', rest[:len(rest) - len(rest_note)])
             if len(per) > 1 and unit and unit_in('per ' + per[1], prose=True) not in ('', unit):
                 rest_note = ('per ' + ' per '.join(per[1:]) + ' ' + rest_note).strip()     # "per cbm per day": per day, said
-        f = _fee(name, rate=v, currency=_CUR.get(cur.upper(), '') if cur else '', unit=unit or '',
+        many = re.match(r'^\s*[x×]\s*(\d{1,4}(?:\.\d+)?)\s*(?:[A-Za-z]+)?\b', rest_note) if unit else None
+        if many:
+            rest_note = rest_note[many.end():]                 # "RM 450.00 per day x 3 days"
+        low = QP._MIN_N.search(rest_note) if unit in ('CBM', 'W/M', 'TON', 'KG', 'HOUR', 'DAY', 'TRIP') else None
+        least = round(float(low.group('q').replace(',', '')) * v, 2) if low and v > 0 and (unit_in('per ' + low.group('u'), prose=True) or unit) in (unit, 'CBM' if unit == 'W/M' else unit) else None
+        f = _fee(name, rate=v, min=least, qty=float(many.group(1)) if many else None, currency=_CUR.get(cur.upper(), '') if cur else '', unit=unit or '', includes=QP.covers(rest) if '(' in rest or ',' in rest else [],
                  note=re.sub(r'\s+', ' ', (extra.strip(' ,;:') + ' ' + rest_note).strip(' .,;:()'))[:200])
         return f
     if pc:
@@ -1633,7 +1832,7 @@ def _prose_fee(text, mode='', bare=False, named=False):
     name = _clean_desc(m.group(1))
     import quote_kinds
     if not name or len(name.split()) > 7 or re.search(r'\b(?:rates?|prices?|harga|quotation|above|all|our)\b', name, _F) \
-            or (not named and quote_kinds.kind({'type': name}) == 'other' and not re.search(r'\b(?:fee|charges?|caj|upah|cost)\b', name, _F)):
+            or (not named and not (c == 'incl' and re.match(r'^[^:]{3,40}:\s*(?:included|inclusive|foc|free|termasuk)', t.strip(), _F)) and quote_kinds.kind({'type': name}) == 'other' and not re.search(r'\b(?:fee|charges?|caj|upah|cost)\b', name, _F)):
         return None
     return _fee(name, cond=c, note=(t[m.start('dl'):] if m.group('dl') else t[m.end():]).strip(' .,;:')[:200])
 
@@ -1722,7 +1921,64 @@ def _included_names(t):
 _DEDUCTS = re.compile(r'\b(?:discount\w*|rebate\w*|less|deduct\w*|credit\w*|refund\w*|waive\w*|off|offset|promo\w*|special|offer|goodwill|adjustment|rounding|potongan|diskaun|tolak|advance|deposit|paid|return\w*)\b', _F)
 
 
+_REST_SAME = re.compile(r"\b(?:(?:the\s+)?(?:rest|others?|balance|remaining)|all\s+other|other)(?:\s+(?:of\s+(?:the\s+)?)?(?:charges?|rates?|prices?|costs?|items?|fees?|terms?(?:\s+and\s+conditions?)?))*\s+(?:is\s+|are\s+|all\s+|to\s+|will\s+|still\s+|shall\s+)*(?:remains?|same|unchanged|maintain\w*|as\s+(?:per\s+)?(?:quoted|before|previous|below|earlier)|no\s+change|stay)\b"
+                        r"|\blain[\s-]*lain\s+(?:harga\s+)?(?:sama|kekal)\b", _F)
+
+
 def reading(doc):
+    """The quotation read (_reading) — and, 1D06, when an e-mail changes a price of the quotation under it ("haulage can go down
+    to RM 900, the rest remains"), that quotation with the new price in it."""
+    out = _reading(doc)
+    body = str(doc.get('body') or '')
+    if doc.get('_under') or not body.strip() or doc.get('pages') or not _REST_SAME.search(_latest_message(body)):
+        return out
+    lines = body.split('\n')
+    parts = _thread(lines)
+    k = next((i for i, x in enumerate(parts) if _offers(lines[x[0]:x[1]])), None)
+    if k is None:
+        return out
+    new = [l for l in out.get('lines') or [] if l.get('rate') and l.get('unit') != '%']
+    for x in parts[k + 1:]:
+        old = _reading({'body': '\n'.join(re.sub(r'^\s*(?:>\s?)+', '', y) for y in lines[x[0]:x[1]]), 'subject': x[2], 'pages': [], '_under': True})
+        had = [l for l in old.get('lines') or [] if l.get('rate') or l.get('cond')]
+        if len([l for l in had if l.get('rate')]) < 2 or len(had) <= len(new):
+            continue
+        import quote_kinds
+        words = lambda l: {w for w in re.findall(r'[a-z]{3,}', str(l.get('description') or '').lower())} - {'the', 'for', 'and', 'per', 'charge', 'charges', 'fee', 'fees', 'rate', 'price', 'from', 'cost', 'example', 'new', 'can', 'reduce', 'reduced', 'our'}
+        used = set()
+        for l in new:
+            size = lambda y: set(re.findall(r"\b(?:20|40|45)|\b\d{1,3}(?=\s*-?\s*t)", str(y.get('description') or '')))
+            fit = [(len(words(l) & words(h)) * 2 + (quote_kinds.family(h.get('description') or '') == quote_kinds.family(l.get('description') or '') not in (None, '', 'OTHER') and not (quote_kinds.family(h.get('description') or '') == 'PERMIT_ESCORT')) + bool(size(l) & size(h)) - 3 * bool(size(l) and size(h) and not size(l) & size(h)), -i, h)
+                   for i, h in enumerate(had) if id(h) not in used and h.get('unit') != '%']
+            best_ = max(fit, key=lambda z: z[:2]) if fit else None
+            if best_ and best_[0] >= 1:
+                h = best_[2]
+                used.add(id(h))
+                h['note'] = (('was %s; ' % format(h['rate'], ',.2f') if h.get('rate') else '') + str(h.get('note') or '')).strip('; ')
+                h.update(rate=l['rate'], amount=None, currency=l.get('currency') or h.get('currency'))
+            else:
+                had.append(l)
+        for c in re.split(r'[,;.\n]|\s&\s|\band\b', _latest_message(body)):      # "permit waived"
+            if re.search(r'\b(?:waived?|foc|free\s+of\s+charge|no\s+charge|percuma)\b', c, _F) and not re.search(r'\bnot\b|n[o\']t\s+(?:able|waive)|\bunable\b|\bcannot\b|\d', c, _F):
+                w = {x for x in re.findall(r'[a-z]{3,}', c.lower())}
+                for h in had:
+                    if id(h) not in used and words(h) and words(h) <= w:
+                        used.add(id(h))
+                        h['note'] = ('was %s; waived; ' % format(h['rate'], ',.2f') if h.get('rate') else 'waived; ') + str(h.get('note') or '')
+                        h['note'] = h['note'].strip('; ')
+                        h.update(rate=0, amount=0)
+        out['lines'], out['quotedTotal'] = had, {}
+        for q in ('excludes', 'terms'):
+            out[q] = out.get(q) or old.get(q)
+        for q in ('origin', 'destination', 'validUntil', 'validityNote', 'sstPercent', 'mode', 'quotationNo'):
+            if not out.get(q) and old.get(q):
+                out[q] = old[q]
+        out['lump'] = False
+        break
+    return out
+
+
+def _reading(doc):
     """An extracted quotation (supplier_document_import.extract(…, with_pages=True)) → the reading, in the AI's JSON shape."""
     rows = rows_of(doc)
     meta = _meta(rows, doc)
@@ -1739,10 +1995,12 @@ def reading(doc):
     # a picture or file attached to the e-mail with no price in it (a packing list, a shipping mark, a map) has numbers
     # that are not fees
     unpriced = _unpriced(rows)
-    if not PRICED.search(alltext):
+    chat = [r for r in rows if r.src == 'body'] if not doc.get('pages') and not doc.get('sources') and len(alltext) <= 700 else \
+        rows if len(alltext) <= 700 and len(rows) <= 14 and not any(len(r.cells) >= 3 for r in rows) and re.search(r'(?m)^\W*(?:hi|hello|boss|bro|dear|salam|morning)\b|\b(?:can\s+do|confirm|tq|thks|harga)\b', alltext, _F) else []
+    if not PRICED.search(alltext) and not any(a_['v'] >= 50 and QP._is_service(QP.strip_words(x[:a_['a']][-60:])) for r in chat for x in QP.sentences(r.text) for a_ in QP._amounts(x, True)):
         unpriced |= {r.src for r in rows}    # no price anywhere (a packing list scanned by mistake): no fees from it
     prose = {'fees': fees, 'subject': QP.subject_of([r.text for r in rows]), 'before': '', 'covers': [], 'excludes': excludes, 'terms': terms, 'mode': mode}
-    skip, src = 0, None
+    skip, src, signed = 0, None, False
     for i, r in enumerate(rows):
         if skip:
             skip -= 1
@@ -1754,8 +2012,11 @@ def reading(doc):
             if src is not None:
                 head, section, sec_cond, sec_cur, in_terms, sec_label, parent = None, '', '', '', False, '', ''
                 last_fee, last_row = None, None
-            src = r.src
+            src, signed = r.src, False
         t = r.text
+        if _SIGN_OFF.match(t) and fees:
+            signed = True                    # the sender's name, address and telephone from here on: no terms, no more words of a fee
+            head, last_fee, last_row, pending = None, None, None, None
         # a wrapped sum ("… = RM" / "664.20")
         if re.search(r'(?:=|\+)\s*(?:' + CUR + r')?\s*$', t, _F) and i + 1 < len(rows) and money(rows[i + 1].text):
             t = t + ' ' + rows[i + 1].text
@@ -1982,7 +2243,7 @@ def reading(doc):
                 fees.append(pf)
                 got = True
                 continue
-            inc = re.search(r'\b(?:our\s+)?(?:rates?|prices?|charges?|quotation|harga|kadar)\s+(?:above\s+)?(?:include|includes|including|inclusive\s+of|termasuk)\s+(?P<what>[^.;]+)', sent, _F)
+            inc = re.search(r'\b(?:our\s+)?(?:rates?|prices?|charges?|quotation|harga|kadar)\s+(?:above\s+)?(?:is\s+|are\s+)?(?:include|includes|including|inclusive\s+of|termasuk)\s+(?P<what>[^.;]+)', sent, _F)
             names = _names(inc.group('what')) if inc else _included_names(sent)
             if names:
                 for n in names:
@@ -1994,7 +2255,7 @@ def reading(doc):
                 excludes += _excluded_names(sent)
         if got:
             last_fee = None
-        if in_terms or (fees and not head) or got:
+        if (in_terms or (fees and not head) or got) and not (signed and not got and not re.search(r'\b(?:valid|payment|exclu|not\s+includ|subject\s+to|terms|conditions?|note|remarks?|sst|free)', t, _F)) and not _DISCLAIMER.search(t):
             terms.append(t)
         last_row = r
     lump = _prose_end(fees, totals, prose, mode, sec_cur)
@@ -2079,10 +2340,11 @@ def _prose_unit(u):
 def _prose_row(t, P, section, sec_cond, sec_cur, mode, sec_label):
     """The fees of a row of sentences; None when it is not one (a heading, "Name: RM 1.00", a total) — read as before.
     P keeps what the sentences say between them: what the price covers, what it leaves out, the words before."""
+    t = _said_plainly(t)
     sents = QP.sentences(t)
     if not sents:
         return None
-    if re.match(r'^\W*(?:(?:remarks?|notes?|nota|catatan|important|attention)\s*[:\-]|(?:sst|gst|service\s+tax)\b)', t, _F) or re.search(r'=', t) and re.search(r'\b(?:sst|gst|tax)\b', t, _F):
+    if re.match(r'^\W*(?:(?:remarks?|notes?|nota|catatan|important|attention)\s*[:\-]|(?:sst|gst|service\s+tax)\b)', t, _F) or any(re.search(r'=', x) and re.search(r'\b(?:sst|gst|tax)\b', x, _F) for x in sents):
         return None             # a note, the SST, or a sum with its tax ("… + SST 6% = MYR 924.32"): read as before
     words = len(re.findall(r'[A-Za-z]{2,}', t))
     if P.get('list') and not QP.priced(t) and re.match(r'^\W*(?:[-–•*▪●]|\(?(?:\d{1,2}|[a-z])[.)])\s*\S', t):
@@ -2100,14 +2362,19 @@ def _prose_row(t, P, section, sec_cond, sec_cur, mode, sec_label):
         if re.search(r'\b(?:includ\w+|inclusive|covers?|covering|consists?\s+of|scope(?:\s+of\s+works?)?|inclusions?|termasuk|skop(?:\s+kerja)?)\b', t, _F):
             P['list'] = 'in'
             return []
-    if not QP.sentence_like(t):
+    if not QP.sentence_like(t) and not (len(sents) > 1 and len(QP._amounts(t)) == 1 and QP.priced(sents[-1]) and re.match(r'^\W*(?:thank|good|further|noted|well|as\s|with|refer|for\s|please|kindly|dear|hi\b)', sents[0], _F) and QP._is_service(sents[-1])):
         # no price in it: "The price is inclusive of toll and fuel. Loading and unloading are by others."
         if words < 3 or money(t) or PCT.search(t):
             return None
         hit = False
         for x in sents:
             out_, cov = QP.leaves_out(x), QP.covers(x)
-            if out_ and not C_INCL.search(re.sub(r'\bnot\s+(?:be\s+)?inclu\w+', '', x)):
+            both = out_ and cov and re.search(r'\b(?:but|however|except|while|tapi|kecuali)\b', x, _F)
+            if both:                                 # "Toll is included in the price, but DGC is not."
+                P['excludes'] += [n for n in out_ if n not in P['excludes']]
+                P['covers'] += [n for n in cov if n not in out_ and n.lower() not in [y.lower() for y in P['covers']]]
+                hit = True
+            elif out_ and not C_INCL.search(re.sub(r'\bnot\s+(?:be\s+)?inclu\w+', '', x)):
                 P['excludes'] += [n for n in out_ if n not in P['excludes']]
                 hit = True
             elif cov and not out_ and len(x) < 400:
@@ -2125,8 +2392,24 @@ def _prose_row(t, P, section, sec_cond, sec_cur, mode, sec_label):
     out, any_fee, before, scope = [], False, P.get('before') or '', []
     P['row'] = P.get('row', 0) + 1
     for x in sents:
+        # "customs USD 350 per entry, duty and VAT at cost" / "Escort police at cost + 10% admin": the fee without a price by itself
+        cz = re.search(r'(?:^|[,;]\s*(?:and\s+)?|\s+and\s+)(?P<n>[A-Za-z][A-Za-z /&]{2,40}?\s+(?:(?:is|are|will\s+be|to\s+be)\s+)?(?:(?:charged|billed)\s+)?(?:at\s+(?:cost|actual)|as\s+per\s+(?:actual|receipts?|tariff|liner)))\b[^,;]*$', x, _F)
+        if cz and QP.priced(x) and QP._is_service(cz.group('n')) and not re.search(r'\b(?:rm|usd|myr)\s*\d', x[cz.start():], _F):
+            got_ = _unpriced_fees([cz.group('n')], mode, sec_cur)
+            if got_:
+                out += got_
+                x = x[:cz.start()].rstrip(' ,;')
+                if not QP.priced(x):
+                    continue
+        fz = re.match(r'^\W*(?P<n>[A-Za-z][A-Za-z /&]{2,30}?\s+(?:is\s+|are\s+)?(?:foc|free\s+of\s+charge|waived))\b[^,;]*[,;]\s*(?=\S)', x, _F)
+        if fz and QP._is_service(fz.group('n')):                      # "Sea freight FOC (absorbed by us), you only pay local charges RM 1,460"
+            got_ = _unpriced_fees([re.sub(r'\s+(?:is\s+|are\s+)?(foc|free\s+of\s+charge|waived)$', r': \1', fz.group('n'), flags=_F)], mode, sec_cur)
+            if got_:
+                out += got_
+                x = x[fz.end():]
         fs = QP.fees_of(x, bare=True)
         real = [f for f in fs if not f.get('role')]
+        P.setdefault('old', []).extend(f['v'] for f in fs if f.get('role') == 'old')
         for f in fs:
             if f.get('role') == 'min' and out and out[-1].get('rate') and not out[-1].get('min'):
                 out[-1]['min'] = f['v']             # "RM 0.42/kg. Minimum charge RM 90 per consignment."
@@ -2138,8 +2421,11 @@ def _prose_row(t, P, section, sec_cond, sec_cur, mode, sec_label):
             o_, cov = QP.leaves_out(x), QP.covers(x)
             if o_:
                 scope.append(('ex', o_))
-            elif cov:
+                cov = [n for n in cov if n not in o_] if re.search(r'\b(?:but|however|except|while|tapi|kecuali)\b', x, _F) else []
+            if cov:
                 scope.append(('in', cov, x))
+            elif o_:
+                pass
             elif tx:
                 P.setdefault('tot', []).append(x)        # "SST 8% is RM 420.00."
             else:
@@ -2152,6 +2438,9 @@ def _prose_row(t, P, section, sec_cond, sec_cur, mode, sec_label):
             scope.append(('ex', o_))
         for f in real:
             # the total of a list ("Total: RM 1,950.00") is read with the totals; a total that names no fee of its own
+            if f['total'] and re.match(r'\W*(?:with|if|using|by|kalau|dengan)\s', f['lead'], _F) and (out or P.get('fees')):
+                f['total'], f['alt'], f['anon'] = False, True, False
+                f['name'] = re.sub(r'\s*\b(?:the\s+)?(?:grand\s+)?total\b.*$', '', f['lead'].strip(), flags=_F).strip(' ,') or f['name']        # "With 50T crane the total becomes RM 9,400"
             if f['total'] and not f['lump'] and not f['incl'] and not re.search(r'\b(?:cost|price|charges?|amount|harga|kos)\b.*\b(?:for|of|to|untuk|bagi)\b', f['lead'] + ' ' + f['tail'][:60], _F) \
                     and len(real) == 1 and (f['anon'] or not QP._is_service(re.sub(r'\b(?:grand|sub|total|jumlah)\b', '', f['name'], flags=_F))):
                 if len(sents) == 1:
@@ -2160,13 +2449,17 @@ def _prose_row(t, P, section, sec_cond, sec_cur, mode, sec_label):
                 P.setdefault('tot', []).append('Total before SST: RM %.2f' % f['v'] if bef else x if TOTAL_RX.search(x) else 'Total: ' + x)
                 continue
             any_fee = True
+            said_ = (out + (P.get('fees') or []))[-1:]
+            if said_ and not f['unit'] and said_[0].get('rate') and re.search(r'\b(?:roughly|approx\w*|about|around|therefore|so|i\.e|equals?|estimated|total)\b', f['lead'], _F) \
+                    and any(abs(float(n_.replace(',', '')) * said_[0]['rate'] - f['v']) < .011 for n_ in re.findall(NUM, f['lead']) if float(n_.replace(',', '')) > 1):
+                continue                             # "… around 210 km so it is roughly RM 798": the rate said before, worked out
             if f.get('calc') and f['amount'] and not QP._is_service(f['name'].split(' weight')[0]) and any(o.get('rate') == f['v'] for o in out + (P.get('fees') or [])):
                 continue                             # "Your shipment weight 1,250 kg x RM 0.95 = RM 1,187.50": the rate said before
             if f.get('calc') and any(o.get('rate') == f['v'] and o.get('unit') == (_prose_unit(f['unit']) or o.get('unit')) for o in out + (P.get('fees') or [])):
                 continue
             g = _fee(f['name'], rate=f['v'], currency=f['cur'], unit=_prose_unit(f['unit']), qty=f['qty'], min=f['min'], cond=f['cond'],
                      amount=f['amount'], includes=list(f['incl']), note=_prose_note(f), alt=f['alt'], _opt=f['opt'])
-            g.update(_prose=True, _anon=f['anon'], _lump=f['lump'], _total=f['total'], _before=before, _said=x, _one=len(real) == 1, _u=f['unit'], _size=f.get('size'), _box=f.get('box'), _row=P['row'])
+            g.update(_prose=True, _anon=f['anon'], _lump=f['lump'], _total=f['total'], _before=before, _said=x, _one=len(real) == 1, _u=f['unit'], _size=f.get('size'), _box=f.get('box'), _row=P['row'], _twin=f.get('twin'))
             if f.get('minof') and g['unit'] in ('CBM', 'W/M', 'TON', 'KG') and unit_in('per ' + f['minof']) == 'KG' and g['unit'] == 'TON':
                 g['min'] = round(g['min'] / 1000, 2)
             out.append(g)
@@ -2221,6 +2514,9 @@ def _unpriced_fees(sents, mode, sec_cur):
     """Fees said without a price: "Handling fee is waived", "Customs duty as per actual receipt"."""
     out = []
     for x in sents:
+        m = re.match(r"^\W*for\s+(?:the\s+)?(?P<n>[^,.:;\d]{3,50}?),?\s+(?:we|it|this|these|they)\s+(?:will|shall|would)\s+(?P<w>.*\b(?:as\s+per|at)\b.*)$", x, _F)
+        if m and C_COST.search(m.group('w')):
+            x = m.group('n') + ' ' + C_COST.search(m.group('w')).group(0)        # "For duty and SST we will bill you back as per customs receipt"
         pf = _prose_fee(re.sub(r'\s+=\s+', ': ', x), mode) if not QP.priced(x) else None
         if pf and pf['rate'] is None:
             out.append(_finish(pf, '', '', sec_cur, mode))
@@ -2236,8 +2532,19 @@ def _prose_end(fees, totals, P, mode, sec_cur):
     message is about), a break-down that adds up to the price, sizes of one lorry or container, what the price covers —
     and True when the quotation is one price for the whole job."""
     mine = [f for f in fees if f.get('_prose')]
+    # "the line has implemented GRI of USD 200 … our freight will be USD 1,150 inclusive of the GRI": it is in that price
+    for f in [x for x in mine if x['rate']]:
+        if any(f['description'].lower() in [y.lower() for y in g['includes']] and (g['rate'] or 0) > f['rate'] and g['currency'] == f['currency'] for g in mine if g is not f):
+            fees.remove(f)
+            mine.remove(f)
+    # "Original RM 13,500 / Discount RM 500 / Nett RM 13,000": the discount is in the price already
+    for f in [x for x in fees if x['rate'] and x['rate'] < 0]:
+        if any(abs(o + f['rate'] - (x['rate'] or 0)) < .011 for o in P.get('old') or [] for x in [y for y in fees if y is not f]):
+            fees.remove(f)
+            if f in mine:
+                mine.remove(f)
     if not mine:
-        totals += P.get('tot') or []
+        totals += [x for x in P.get('tot') or [] if x not in totals]
         # one line with its price ("Rigging works for 1 lot   RM 32,000.00") and under it what that price covers
         one = [f for f in fees if f['rate'] and f['rate'] > 0 and f['unit'] != '%' and f['cond'] in ('', 'cost') and not f['alt']]
         if len(one) != 1 or not P['covers']:
@@ -2256,20 +2563,31 @@ def _prose_end(fees, totals, P, mode, sec_cur):
     # the price and its break-down
     for f in list(mine):
         rest = [x for x in live() if x is not f]
-        if (f['_anon'] or f['_lump'] or f['_total'] or not f['unit'] or f['unit'] in ('SHPT', 'LOT')) and f in fees and len(rest) >= 2 and len({x['currency'] for x in rest + [f]}) == 1:
+        if (f['_anon'] or f['_lump'] or f['_total'] or not f['unit'] or f['unit'] in ('SHPT', 'LOT') or not f['_u'] and re.search(r'\d\s*(?:nett?)?\s*\(', f['_said'])) and f in fees and len(rest) >= 2 and len({x['currency'] for x in rest + [f]}) == 1:
+            if not (f['_anon'] or f['_lump'] or f['_total']) and all(x.get('_said') == f['_said'] for x in rest) and not re.search(r'[(:]|\b(?:break\s*-?down|consist|compris|made\s+up|being|includ|as\s+follows|i\.?e\b|iaitu)', f['_said'] if f['_said'].count(':') <= len(rest) else f['_said'].replace(':', ' '), _F):
+                continue                  # "lashing RM 1,550, haulage RM 420 and customs RM 1,130": a list, though the first is the sum of the others
             s_ = sum(worth(x) for x in rest)
-            if abs(s_ - worth(f)) <= max(0.05, worth(f) * 0.0005) or any(abs(s_ * k - worth(f)) <= max(0.05, worth(f) * 0.0005) for k in (1.06, 1.08, 1.1)):
+            if abs(s_ - worth(f)) <= max(0.05, worth(f) * 0.0005) or (f['_anon'] or f['_lump'] or f['_total']) and any(abs(s_ * k - worth(f)) <= max(0.05, worth(f) * 0.0005) for k in (1.06, 1.08, 1.1)):
                 fees.remove(f)
                 mine.remove(f)
                 totals.append('Total: RM %.2f' % worth(f))
                 break
+    for f in list(mine):              # "The additional cost is RM 700 (truck standby 4 hours RM 280, return trip RM 420)"
+        same_ = [x for x in mine if x is not f and x['_row'] == f['_row'] and x['rate'] and not x['alt'] and x['currency'] == f['currency']]
+        if len(same_) >= 2 and not f['_u'] and re.search(r'\d\s*(?:nett?)?\s*[(:]', f['_said']) and f['_said'] == same_[0]['_said'] and abs(sum(worth(x) for x in same_) - worth(f)) <= .05 and worth(f) > max(worth(x) for x in same_):
+            fees.remove(f)
+            mine.remove(f)
+            totals.append('Total: RM %.2f' % worth(f))
+            for x in same_:
+                x['cond'], x['fromTerms'] = '', False
+            break
     rest = [x for x in live() if not x.get('_total')]
     for f in list(mine):              # "The total comes to RM 9,000" beside the fees it adds up
         if f['_total'] and not f['_lump'] and rest and f not in rest and not f['includes']:
             fees.remove(f)
             mine.remove(f)
             totals.append('Total: RM %.2f' % worth(f))
-    totals += P.get('tot') or []
+    totals += [x for x in P.get('tot') or [] if x not in totals]
     # sizes of the same lorry / container: one is used, the others are alternatives ("20 footer rate to Example Town is …
     # and 40 footer is …", "Lorry 3 tan … Lorry 5 tan …")
     prev = None
@@ -2284,16 +2602,27 @@ def _prose_end(fees, totals, P, mode, sec_cur):
             prev[2]['_size'] = f['_size'] = True
         if not same or not prev:
             prev = (key, m[0].lower().replace(' ', '') if len(m) == 1 else '', f)
+    order = []                            # "USD 3,150 per 40'HC and USD 1,850 per 20'GP … THC RM 550 & RM 380": the same sizes in the same order
+    for k, f in enumerate(mine):
+        if f.get('_box') and not order and k + 1 < len(mine) and mine[k + 1].get('_box') and mine[k + 1]['_box'] != f['_box']:
+            order = [f['_box'], mine[k + 1]['_box']]
+        if f.get('_twin') and k and not mine[k - 1].get('_box') and not f.get('_box') and mine[k - 1]['unit'] in ('', 'SHPT', 'CONT') and f['unit'] in ('', 'SHPT', 'CONT'):
+            if order:
+                mine[k - 1]['_box'], f['_box'] = order
+            f['description'], f['_anon'] = mine[k - 1]['description'], False
+            f['alt'] = f['alt'] or not order
     for f in mine:
         if f.get('_box'):                 # "USD 2,150/20GP and USD 3,480/40HC"
             f['description'] = (f['description'] if f['description'] not in ('', 'Price') else 'Freight') + f" ({f['_box']})"
             f['_anon'], f['_eqlab'], f['unit'] = False, f['_box'], 'CONT'
     group = [f for f in mine if f.get('_size') or _BOX_NAME.match(f['description'])]
+    if len({_prose_unit(f['_u']) for f in group if f['_u']}) > 1:
+        group = [f for f in group if _BOX_NAME.match(f['description'])]      # "RM 3,350/trip (1 x 40ft trailer)" and "RM 1,480/day (25T crane)": two things
     if len(group) > 1 and not any(f['alt'] or f['_opt'] for f in group):
         for f in group:
             m = _BOX_NAME.match(f['description'])
             f['_eqlab'] = (m.group(1) + (m.group(2) or 'GP').upper().replace('HQ', 'HC').replace('DC', 'GP').replace('DV', 'GP')) if m else 'z' + f['description'][:24]
-            if m and f['unit'] in ('', 'SHPT', 'UNIT', 'TRIP'):
+            if m and f['unit'] in ('', 'SHPT', 'UNIT', 'TRIP') and not re.search(r'trip|way|lori|lorry', str(f['_u'] or ''), _F):      # 1D06: "20ft : RM 1,300 / trip"
                 f['unit'] = 'CONT'
     # a price with no name of its own
     for f in mine:
@@ -2302,6 +2631,8 @@ def _prose_end(fees, totals, P, mode, sec_cur):
             d2d = re.search(r'\b(door|port|site|factory|warehouse)\s*(?:to|-)\s*(?:to\s*-?\s*)?(door|port|site|factory|warehouse)\b', f['_said'], _F)
             if d2d:
                 f['description'], f['_anon'] = f'{d2d.group(1).capitalize()} to {d2d.group(2).lower()} delivery', False
+        if re.match(r'^(?:ex|from|dari)\s', f['description'], _F):
+            f['description'], f['_anon'] = ('Freight ' if f['unit'] in ('CBM', 'W/M', 'CONT', 'KG') else 'Transport ') + f['description'][:1].lower() + f['description'][1:], False
         if f['description'] and f['description'] != 'Price' and not f['_anon'] and QP._is_service(f['description']):
             continue
         w = QP.strip_words(re.sub(r'\s*[.:]\s*$', '', f['_before'])) if f['_before'] and not QP.priced(f['_before']) else ''
@@ -2335,7 +2666,9 @@ def _prose_end(fees, totals, P, mode, sec_cur):
     # one price for the whole job
     main = live()
     lump = False
-    services = lambda names: sum(1 for n in names if QP._is_service(n) and not re.match(r'(?:toll|fuel|diesel|tol\b|minyak|petrol|driver)', n, _F))
+    carry = re.compile(r'\b(?:collect\w*|pick\s*-?\s*up|deliver\w*|transport\w*|lorr\w+|truck\w*|trailer|lori|hantar\w*)\b', _F)
+    services = lambda names: (lambda k: len(k) - max(0, sum(1 for n in k if carry.search(n) and not re.search(r'\b(?:load|unload|crane|pack|install)', n, _F)) - 1) if len(k) == 2 and any(re.search(r"\d\s*-?\s*(?:tons?|tan|ft|')", n, _F) for n in k) else len(k))(
+        [n for n in names if QP._is_service(n) and not re.match(r'(?:toll|fuel|diesel|tol\b|minyak|petrol|driver)', n, _F)])
     if len(main) == 1 and main[0].get('_prose'):
         f = main[0]
         words_ = re.search(r'\b(?:hundred|thousand|ratus|ribu)\b[^.]{0,60}\b(?:only|sahaja)\b', f['_said'], _F)      # the price written out in words: for all of it
@@ -2985,11 +3318,11 @@ def plain_text(blob, name=''):
                 if any(len(p.get_text('text').strip()) >= 50 and not page_cells.genuine(p, p.get_text('text')) for p in list(pdf)[:30]):
                     return ''                                          # 1D03: a scanner's own reading under the picture is no exact text
                 return '\n'.join(' '.join(b[4].split()) for p in list(pdf)[:30] for b in p.get_text('blocks', sort=True) if b[6] == 0)
-        if str(name).lower().endswith(('.txt', '.eml')):
+        if str(name).lower().endswith('.txt'):
             return blob.decode('utf-8', 'replace')
-        if blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and str(name).lower().endswith('.msg'):
-            import ole_files
-            m = ole_files.read_msg(blob)
+        import eml_files
+        if eml_files.is_mail(blob, name):
+            m = eml_files.read(blob, name)
             return _latest_message(m.get('body') or '') if not m.get('attachments') else ''
     except Exception:  # noqa: BLE001 — a check only
         pass

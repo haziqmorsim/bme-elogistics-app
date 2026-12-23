@@ -113,7 +113,7 @@ def _other_company(lines,name):
  if not cand:return False
  for l in cand:
   words=[w for w in re.findall(r'[A-Za-z]{5,}',re.split(r'\bSDN\b|\bENTERPRISE\b|\bTRADING\b|\bBERHAD\b',l,flags=re.I)[0]) if w.upper() not in _CO_PLAIN]
-  odd=[w for w in words if max([difflib.SequenceMatcher(None,_squash(w),m).ratio() for m in mine]+[0])<.6 and _squash(w) not in _squash(name)]
+  odd=[w for w in words if max([difflib.SequenceMatcher(None,_squash(w),m).ratio() for m in mine]+[0])<.65 and _squash(w) not in _squash(name)]
   if not odd:return False
  return True
 
@@ -3008,7 +3008,11 @@ def _by_layout(parsed,lines,make,short,rows=None,text='',method=''):
  if short:
   import header_fields as _HF
   fits=(lambda v:_HF.fits(short,v)) if _HF.shapes(short) else None
- return invoice_layout.apply(parsed,r,make,bool(short),fits,scan=method.startswith('Tesseract'))
+ parsed=invoice_layout.apply(parsed,r,make,bool(short),fits,scan=method.startswith('Tesseract'))
+ if not short and r['titled']:
+  import invoice_prose                                      # 1D06: charges written as sentences keep their own words
+  parsed=invoice_prose.put_right(parsed,r.get('_rows') or (rows if not isinstance(rows,dict) else []),make,invoice_layout.spelled if method.startswith('Tesseract') else None)
+ return parsed
 
 def _parse_page_safely(page_no,text,method,exc):
     """V1C·21: the page header (supplier, invoice number, dates) when the vendor table reader failed on a cell."""
@@ -5156,7 +5160,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    if not isinstance(_fee,dict):continue
    _before=_fee.get('description','')
    _fee.setdefault('originalOcrDescription',_before)
-   _fee['description']=polish_ocr_fee_label(_before)
+   _fee['description']=_before if _fee.pop('asPrinted',None) else polish_ocr_fee_label(_before)
    _fee.setdefault('autoCleanedDescription',_fee['description'])
    # V136A: a label that only became readable after clean-up is classified again (never overrides a code).
    if not _fee.get('code') and (_fee['description']!=_before or 'Unrecognized fee description' in (_fee.get('warnings') or [])):

@@ -2320,7 +2320,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Content-Length',str(len(blob)))
             self.end_headers(); self.wfile.write(blob)
             return
-        m=re.fullmatch(r'/api/supplier/source/([0-9a-f]{64})(\.pdf|\.xlsx|\.xlsm|\.csv|\.xls|\.msg|\.png|\.jpg|\.gif|\.bmp|\.tiff?|\.webp)',url)
+        m=re.fullmatch(r'/api/supplier/source/([0-9a-f]{64})(\.pdf|\.xlsx|\.xlsm|\.csv|\.xls|\.msg|\.eml|\.png|\.jpg|\.gif|\.bmp|\.tiff?|\.webp)',url)
         if m:
             if not access.allowed(self._current_user(),'supplier','view'):return self.respond(403,{'error':'Supplier Quotes access required'})
             import supplier_document_import as sdi

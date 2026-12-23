@@ -383,7 +383,7 @@ async function useQuoteRecords(){
 }
 function ratesHtml(){
   const t=S.trip;const want=(t.lorries||[]);
-  let h=`<div class="tr-pane">${qrCompareHtml(t)}<label class="tr-drop" data-drop tabindex="0"><input type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.png,.jpg,.jpeg,.webp" data-files hidden>
+  let h=`<div class="tr-pane">${qrCompareHtml(t)}<label class="tr-drop" data-drop tabindex="0"><input type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.msg,.eml,.png,.jpg,.jpeg,.webp" data-files hidden>
     <span class="tr-drop-ico">${I.up}</span><b>Drop the suppliers’ quotations here</b><span>PDF, Excel, Outlook e-mail or a photo · several at once · nothing is stored until you create the job</span></label>`;
   if(S.quotes.length){
     h+='<div class="tr-files">'+S.quotes.map((q,i)=>fileCard(q,i)).join('')+'</div>';
