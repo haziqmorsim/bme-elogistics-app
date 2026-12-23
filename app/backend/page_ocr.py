@@ -6,6 +6,9 @@ photocopy taken out — and the readings are put together: the charges from the 
 the date by vote, letter by letter. Pillow and Tesseract only."""
 import re
 
+import fast_filter
+import page_clock
+
 WIDTH = 2480                 # an A4 page at 300 dpi
 OUT_OF_FOCUS = .33           # _steep() of a picture whose figures should be checked against the paper
 
@@ -23,10 +26,10 @@ def _grey(img, width=WIDTH, exact=False):
 
 def _bands(g):
     """White letters on a coloured or black band (the heading of a table) turned dark on light."""
-    from PIL import Image, ImageFilter
+    from PIL import Image
     k = 8
     small = g.reduce(k)
-    dark = small.filter(ImageFilter.MedianFilter(3)).point(lambda v: 255 if v < 140 else 0).filter(ImageFilter.MaxFilter(3))
+    dark = small.filter(fast_filter.MedianFilter(3)).point(lambda v: 255 if v < 140 else 0).filter(fast_filter.MaxFilter(3))
     if dark.histogram()[255] < .002 * dark.width * dark.height:
         return g
     w, h = dark.size
@@ -276,9 +279,9 @@ def _broken(dark, th):
     """A ruled line a photocopier broke into dashes and dots: flat pieces one after the other at one height over a good part of the
     page. (Left in, Tesseract reads the row above it as one word: "AOTonLomytoSite".) A line of print is tall, and so is what its
     letters' tails — commas, the feet of g and p — hang on."""
-    from PIL import Image, ImageChops, ImageFilter
+    from PIL import Image, ImageChops
     from quote_pages import _runs
-    fat, out = dark.filter(ImageFilter.MaxFilter(3)), None
+    fat, out = dark.filter(fast_filter.MaxFilter(3)), None
     paper = ImageChops.invert(fat)
     w, h = dark.size
     for gap, far in ((3, 14), (6, 30)):                                     # the wider the gaps, the longer the line must be
@@ -287,7 +290,7 @@ def _broken(dark, th):
         box = long_.getbbox()
         if not box:
             continue
-        thin = ImageChops.subtract(long_, _runs(closed, 9, True).filter(ImageFilter.MaxFilter(5)))
+        thin = ImageChops.subtract(long_, _runs(closed, 9, True).filter(fast_filter.MaxFilter(5)))
         piece = ImageChops.multiply(thin, fat)
         whole, flat, ink = long_.tobytes(), thin.tobytes(), bytearray(piece.tobytes())
         for y in range(box[1], box[3]):
@@ -306,7 +309,7 @@ def _broken(dark, th):
 def _rulings(g):
     """The ruled lines of a table turned white (found at half the size; the letters stay as they are). Faint hairlines too —
     left in, Tesseract takes the row above a line for part of a drawing and loses it."""
-    from PIL import Image, ImageChops, ImageFilter
+    from PIL import Image, ImageChops
     from quote_pages import _runs, _box_sides
     half = g.reduce(2)
     dark = half.point(lambda v: 255 if v < 165 else 0)
@@ -325,17 +328,17 @@ def _rulings(g):
                 run = _printed_out(half, run, paper, ink)
             if run.getbbox():
                 thick = _runs(run, 6, wide)
-                lines = ImageChops.lighter(lines, ImageChops.subtract(run, thick.filter(ImageFilter.MaxFilter(5))))
+                lines = ImageChops.lighter(lines, ImageChops.subtract(run, thick.filter(fast_filter.MaxFilter(5))))
     broken = _broken(dark, th)
     if broken is not None:
         lines = ImageChops.lighter(lines, broken)
     if not lines.getbbox():
         return g
     try:
-        lines = ImageChops.lighter(lines, _box_sides(dark, across.filter(ImageFilter.MaxFilter(3)), th * 8))
+        lines = ImageChops.lighter(lines, _box_sides(dark, across.filter(fast_filter.MaxFilter(3)), th * 8))
     except Exception:  # noqa: BLE001
         pass
-    lines = lines.filter(ImageFilter.MaxFilter(3)).resize(g.size, Image.NEAREST)
+    lines = lines.filter(fast_filter.MaxFilter(3)).resize(g.size, Image.NEAREST)
     return Image.composite(Image.new('L', g.size, 255), g, lines)
 
 
@@ -478,21 +481,21 @@ def inkless(img):
     m = ImageChops.multiply(ImageChops.subtract(top3, low3).point(lambda v: 255 if v > 30 else 0), top3.point(lambda v: 255 if v > 110 else 0))
     r, g, b = third.filter(ImageFilter.BoxBlur(1)).split()
     real = ImageChops.subtract(ImageChops.lighter(ImageChops.lighter(r, g), b), ImageChops.darker(ImageChops.darker(r, g), b)).point(lambda v: 255 if v > 26 else 0)
-    m = ImageChops.multiply(m, real.filter(ImageFilter.MaxFilter(3)))
-    solid = m.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(7))
+    m = ImageChops.multiply(m, real.filter(fast_filter.MaxFilter(3)))
+    solid = m.filter(fast_filter.MinFilter(5)).filter(fast_filter.MaxFilter(7))
     strokes = m
     if solid.getbbox():
         strokes = ImageChops.subtract(m, solid)
         # a filled area dark enough to carry white letters stays; a marker's light stripe goes
-        m = ImageChops.subtract(m, ImageChops.multiply(solid, top3.point(lambda v: 255 if v < 225 else 0)).filter(ImageFilter.MaxFilter(5)))
-    m = m.filter(ImageFilter.MedianFilter(3))                             # single dots: what is left of the edges of letters
+        m = ImageChops.subtract(m, ImageChops.multiply(solid, top3.point(lambda v: 255 if v < 225 else 0)).filter(fast_filter.MaxFilter(5)))
+    m = m.filter(fast_filter.MedianFilter(3))                             # single dots: what is left of the edges of letters
     strokes = ImageChops.multiply(strokes, m)
     n = m.histogram()[255]
     if n < 60:
         return None
     r, g, b = img.split()
     top = ImageChops.lighter(ImageChops.lighter(r, g), b)
-    region = m.filter(ImageFilter.MaxFilter(3)).resize(img.size, Image.NEAREST)
+    region = m.filter(fast_filter.MaxFilter(3)).resize(img.size, Image.NEAREST)
     # as much print in colour as in black, or more: an invoice printed in blue
     strong = 9 * sum(ImageChops.multiply(strokes, low3.point(lambda v: 255 if v < 190 else 0)).histogram()[200:])
     black = sum(ImageChops.lighter(top, region).histogram()[:165])
@@ -536,7 +539,7 @@ def variants(img, width=None):
         return None if img is whole else _clean(grey(1.0, whole))
 
     def no_specks():
-        g = grey().filter(ImageFilter.MedianFilter(3))
+        g = grey().filter(fast_filter.MedianFilter(3))
         return ImageOps.autocontrast(_clean(g), cutoff=1)
 
     def soft():
@@ -577,10 +580,12 @@ def words(img, name, keep=None, raw=None):
 
 def page_words(img, page_width=595.0, width=None, most=3, seconds=60.0):
     """(words, unsure, readings) — the words of a page as several readings of it agree on them (page_words.agree), in points of
-    a page page_width wide. Two readings more when figures are still unsure after the first `most`; none is begun after `seconds`."""
+    a page page_width wide. Two readings more when figures are still unsure after the first `most`; none is begun after `seconds`, nor
+    after the second when it would take the page over its time (page_clock)."""
     import time
     import page_words as PW
     t0, keep, got, lines = time.time(), {}, [], []
+    room = page_clock.target() - 1.5 - min(3.0, page_clock.spent())
     ways = ['plain', 'larger', 'columns', 'soft', 'smaller']
     make = variants(img, width)
     if coloured(img):
@@ -604,7 +609,7 @@ def page_words(img, page_width=595.0, width=None, most=3, seconds=60.0):
             got.append(ws)
             lines.append(ln)
         n = len(got)
-        if n >= most + 2 or time.time() - t0 > seconds and n:
+        if n >= most + 2 or time.time() - t0 > seconds and n or n >= 2 and (time.time() - t0) * (n + 1) / n > room:
             break
         if n >= most:
             _, unsure = PW.agree([PW.level(w, 0.0) for w in got])
@@ -1306,7 +1311,10 @@ def read(img, today=None, most=5, first=None):
     order = list(ORDER)
     if coloured(img):
         order.insert(1, 'with ink')
-    for name in order[:most]:
+    t0 = page_clock.spent()
+    for n, name in enumerate(order[:most]):
+        if n >= 2 and got and page_clock.over(1.0 + (page_clock.spent() - t0) / n):       # one more reading and the last look would take too long
+            break
         try:
             rows = words(img, name, keep, raw)
         except Exception:  # noqa: BLE001 — a reading that took too long: the next one

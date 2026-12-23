@@ -23,6 +23,7 @@ import io
 import math
 import os
 import re
+import fast_filter
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -400,11 +401,11 @@ def read_page(img, tess, engine, pool, carry=None):
     if len(rules) < 6:
         return None
     clean = b.copy()
-    clean.paste(255, (0, 0), hm.filter(ImageFilter.MaxFilter(3)))
-    clean.paste(255, (0, 0), vm.filter(ImageFilter.MaxFilter(3)))
+    clean.paste(255, (0, 0), hm.filter(fast_filter.MaxFilter(3)))
+    clean.paste(255, (0, 0), vm.filter(fast_filter.MaxFilter(3)))
     grey = g.copy()                                        # the grey page without its rules: what the reader is shown
-    grey.paste(255, (0, 0), hm.filter(ImageFilter.MaxFilter(5)))
-    grey.paste(255, (0, 0), vm.filter(ImageFilter.MaxFilter(5)))
+    grey.paste(255, (0, 0), hm.filter(fast_filter.MaxFilter(5)))
+    grey.paste(255, (0, 0), vm.filter(fast_filter.MaxFilter(5)))
     strips = [(rules[i] + 4, rules[i + 1] - 3) for i in range(len(rules) - 1)]
     if g.width - rules[-1] > 60:
         strips.append((rules[-1] + 4, g.width - 8))        # notes printed outside the table ("OK-9/2/23")

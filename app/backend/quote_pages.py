@@ -16,6 +16,7 @@ import io
 import os
 import re
 import threading
+import fast_filter
 from collections import OrderedDict
 
 MAX_PAGES = 12
@@ -680,10 +681,10 @@ def _erase_rulings(grey, thr=160, grow=3):
     # touches the letters beside it ("45.00" lost its 5)
     try:
         core = dark if thr <= 160 else g.point(lambda v: 255 if v < 160 else 0)
-        lines = ImageChops.lighter(lines, _box_sides(core, across.filter(ImageFilter.MaxFilter(3)), th * 8))
+        lines = ImageChops.lighter(lines, _box_sides(core, across.filter(fast_filter.MaxFilter(3)), th * 8))
     except Exception:       # the long lines alone are still taken out
         pass
-    lines = lines.filter(ImageFilter.MaxFilter(grow))     # the soft edge of the line goes with it
+    lines = lines.filter(fast_filter.MaxFilter(grow))     # the soft edge of the line goes with it
     return Image.composite(Image.new('L', g.size, 255), g, lines), True
 
 
@@ -733,16 +734,16 @@ def _light_on_dark(grey, tight=False):
         return grey
     # 1C23: close the gaps the white letters leave in a band (else a strip through the text stays dark), and take the
     # band colour from its darkest neighbourhood (the paint), not a median that the letters lighten
-    dark = dark.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.MinFilter(7))
-    paint = grey.reduce(4).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MedianFilter(5))
+    dark = dark.filter(fast_filter.MaxFilter(7)).filter(fast_filter.MinFilter(7))
+    paint = grey.reduce(4).filter(fast_filter.MinFilter(5)).filter(ImageFilter.MedianFilter(5))
     bg = Image.composite(paint, bg, dark)
     back = bg.resize((W, H), Image.BILINEAR)
-    near = dark.filter(ImageFilter.MaxFilter(5)).resize((W, H), Image.BILINEAR).point(lambda v: 255 if v >= 64 else 0)
+    near = dark.filter(fast_filter.MaxFilter(5)).resize((W, H), Image.BILINEAR).point(lambda v: 255 if v >= 64 else 0)
     if tight:
         # 1C27 scanned PDF pages: only where the page really is dark (the band), not the white paper next to it — else the
         # band's edge turns into a thick black frame that Tesseract reads as a picture and skips the header inside it.
         # (Not for pictures: e-mail screenshots with light coloured bands read better the original way.)
-        band = grey.point(lambda v: 255 if v < 170 else 0).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))
+        band = grey.point(lambda v: 255 if v < 170 else 0).filter(fast_filter.MaxFilter(9)).filter(fast_filter.MinFilter(9))
         near = ImageChops.darker(near, band)
     # 1C23: the text is stretched against its own band colour — white on green (grey 107) becomes black on white,
     # not mid-grey, so the section names ("Destination Charges (MYR) - Sibu") read as cleanly as black print

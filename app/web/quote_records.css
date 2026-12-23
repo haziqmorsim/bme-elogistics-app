@@ -986,3 +986,7 @@ html body .qr-app .qr-fee-b .qr-fee-incl:has(input:not(:placeholder-shown)){flex
 /* 1D03 · a price that is hard to read on the scan */
 html body .qr-app .qr-fee-rate input.qr-doubted{border-color:var(--qr-exp);box-shadow:0 0 0 2px color-mix(in srgb,var(--qr-exp) 22%,transparent)}
 html body .qr-app .qr-tag.qr-doubt{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700;color:var(--qr-exp);background:color-mix(in srgb,var(--qr-exp) 9%,transparent);border:1px solid color-mix(in srgb,var(--qr-exp) 38%,var(--qr-line))}
+/* 1D04 · what to check on a scanned quotation, in one short line */
+html body .qr-app .qr-aicheck.qr-tocheck{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:500;font-size:12px;line-height:1.35}
+html body .qr-app .qr-aicheck.qr-tocheck b{font-weight:750;margin-right:2px}
+html body .qr-app .qr-aicheck.qr-tocheck span{padding:2px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--qr-exp) 35%,var(--qr-line));overflow-wrap:anywhere}

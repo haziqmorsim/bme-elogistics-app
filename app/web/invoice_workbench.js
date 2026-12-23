@@ -9,7 +9,7 @@ const dec=n=>{if(n==null||n==='')return null; const f=Number(n);return Number.is
 const dateISO=v=>{if(!v)return '';let m=String(v).trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return null;const y=+m[3],mm=+m[2],d=+m[1],dt=new Date(Date.UTC(y,mm-1,d));return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mm-1&&dt.getUTCDate()===d?`${m[3]}-${m[2]}-${m[1]}`:null};
 // OCR candidate safety: PDF headings like '(TYPE)' are not equipment codes.
 const equipmentValue=v=>{const raw=String(v??'').trim().toUpperCase();if(!raw||/^[\s([{]*(?:TYPE|CONTAINER TYPE|EQUIPMENT|SIZE|TBD|TBA|N\/?A|NIL|UNKNOWN)[\s)\]}]*$/i.test(raw))return '';return raw;};
-const field=(title,k,v,placeholder='',cls='')=>`<label class="iw-field ${cls}"><span>${esc(title)}</span><input data-doc-field="${esc(k)}" value="${esc(v??'')}" placeholder="${esc(placeholder)}"></label>`;
+const field=(title,k,v,placeholder='',cls='',mark='')=>`<label class="iw-field ${cls}${mark?' iw-doubt':''}"><span>${esc(title)}${mark?`<em class="iw-check-tag" title="${esc(mark)}">Check</em>`:''}</span><input data-doc-field="${esc(k)}" value="${esc(v??'')}" placeholder="${esc(placeholder)}"></label>`;
 const lineField=(title,k,v,i,j,cls='',type='text')=>`<label class="iw-field ${cls}"><span>${esc(title)}</span>${k==='description'?`<textarea rows="3" style="width:100%;min-height:82px;resize:vertical" data-line-field="${i}:${j}:${k}" placeholder="Full description from source PDF">${esc(v??'')}</textarea>`:`<input type="${type}" data-line-field="${i}:${j}:${k}" value="${esc(v??'')}" placeholder="${k.includes('Date')?'DD/MM/YYYY':''}">`}</label>`;
 let scan=null, sourceFile=null, sourceURL='', scanning=false, importedThisSession=0;
 let scanGeneration=0, pendingScanController=null;
@@ -146,7 +146,7 @@ function lineMarkup(f,i,j){return `<article class="iw-fee" data-line="${i}:${j}"
  ].map(([label,key])=>lineField(label,key,f[key]||'',i,j)).join(''):''}</div>
  <div class="iw-fee-tools"><button type="button" class="iw-small" data-resuggest="${i}:${j}">↻ Re-suggest Service Code</button><button type="button" class="iw-small iw-approve-btn ${f.confirmed?'is-approved':''}" data-approve="${i}:${j}" aria-pressed="${f.confirmed?'true':'false'}" ${!isHeaderConfirmed(scan.invoices[i])?'disabled':''}>${f.confirmed?'✓ Approved · Undo':'Review & approve fee'}</button></div>
  ${f.amountReviewSuggestion?.net&&f.netRM==null?`<div class="iw-warning"><b>Possible NET: RM ${esc(f.amountReviewSuggestion.net)}${f.amountReviewSuggestion.sst!=null?` · Tax: RM ${esc(f.amountReviewSuggestion.sst)}`:""}${f.amountReviewSuggestion.gross!=null?` · Gross: RM ${esc(f.amountReviewSuggestion.gross)}`:""}</b> · Independently read NET & Gross columns, but NOT verified. Open PDF page ${esc(f.page)}, check Quantity, Unit Price, NET, SST & Gross, then manually enter the correct NET. <b>Never auto-approved.</b></div>`:''}
- ${userWarnings(f).length?`<div class="iw-warning">${userWarnings(f).map(esc).join(' · ')}</div>`:''}
+ ${feeCheckMarkup(f)}
  <div class="iw-raw"><b>Original OCR text:</b> ${esc(f.rawText||'Manual entry')}<br><b>Classification:</b> ${esc(f.reason||'Requires verification')} ${f.code?' · '+esc(f.code):' · Not yet assigned'}</div>
  </article>`;}
 /* V1C·21: users only see a note when something on the fee really needs them (amount unreadable, totals not
@@ -171,8 +171,8 @@ function invoiceReviewSummary(doc, existing){
 function docMarkup(doc,i){const t=totals(doc);const existing=alreadyThere(doc.invoiceRef);return `<article class="iw-doc" data-invoice="${i}"><header class="iw-doc-heading"><div><h4>${esc(doc.invoiceRef||'Invoice reference requires review')} · ${esc(doc.supplier||'Supplier not detected')}</h4><small>${esc(doc.documentType==='CREDIT_NOTE'?'CREDIT NOTE · manual adjustment required':doc.documentType==='MULTI_SUPPLIER_COMPARISON'?'SUPPLIER COMPARISON · not an invoice':doc.documentType==='PROFORMA'?'PROFORMA · not an Actual invoice':'INVOICE')} · Pages: ${esc((doc.pages||[]).join(', '))} · ${t.lines} fee candidates · ${esc(doc.reviewStatus||'Human review required')}</small></div><span class="iw-count-chip">${t.approved}/${t.lines} approved</span></header>${proofMarkup(doc)}${headerCheckMarkup(doc)}<div class="iw-doc-inner">
  ${invoiceReviewSummary(doc,existing)}
 
- <div class="iw-edit-grid">${field('Supplier (issuer)','supplier',doc.supplier,'Company issuing invoice')}${field('Invoice number','invoiceRef',doc.invoiceRef,'Original invoice reference')}
- ${field('Invoice date','invoiceDate',doc.invoiceDate,'DD/MM/YYYY')}${field('Service date','serviceDate',doc.serviceDate,'DD/MM/YYYY')}
+ <div class="iw-edit-grid">${field('Supplier (issuer)','supplier',doc.supplier,'Company issuing invoice','',markOf(doc,'supplier'))}${field('Invoice number','invoiceRef',doc.invoiceRef,'Original invoice reference','',markOf(doc,'invoiceRef'))}
+ ${field('Invoice date','invoiceDate',doc.invoiceDate,'DD/MM/YYYY','',markOf(doc,'invoiceDate'))}${field('Service date','serviceDate',doc.serviceDate,'DD/MM/YYYY')}
  ${field('Project Number','shipment',doc.shipment,'e.g. MP0776T')}${field('Supplier code','supplierShort',doc.supplierShort,'e.g. QEL')}
  ${field('Origin','origin',doc.origin,'e.g. Boilermech, Subang')}${field('Final destination','dest',doc.dest,'e.g. Surabaya')}
  ${field('Delivery date','deliveryDate',doc.deliveryDate,'DD/MM/YYYY')}${field('Arrival date','arrivalDate',doc.arrivalDate,'DD/MM/YYYY')}
@@ -207,13 +207,35 @@ function importReadiness(doc){
 /* V1C·21: one line that says whether the amounts were proved by the invoice's own printed total. */
 /* V1C22: the invoice number / date notes from the scan (a split date reading, a number that does not line up with
    the supplier's other invoices in the PDF) are shown above the fees, so the person checks them before importing. */
-function headerCheckMarkup(doc){const notes=[...new Set((doc.ocrWarnings||[]).filter(w=>/invoice number|invoice date|date readings/i.test(String(w))&&!/^\s*Read by\b|every amount read|add up to the (?:printed )?total|has no invoice number/i.test(String(w))))];   // 1D00: only a real doubt — not that all was read
- // 1D03: the supplier's name, the tax or the total read with a doubt, a figure put right from the others
- const more=[...new Set((doc.ocrWarnings||[]).map(String).filter(w=>/^(?:Another invoice is on this page|Supplier name read|The tax of the lines|The printed total with tax|Read by the table's columns|This invoice is in [A-Z]{3}\b|Page \d+ (?:has no invoice number and|is out of focus)|Row [\d, ]+ of the charges)/i.test(w)))].map(w=>w.replace(/^Read by the table's columns: /,''));
- // 1D00: a discount under the lines changes what the invoice costs — the lines alone come to more than was charged
- const disc=[...new Set((doc.ocrWarnings||[]).filter(w=>/^Discount printed/i.test(String(w))))];
- if(!notes.length)return disc.length||more.length?`<div class="iw-proof check iw-header-check">⚠ ${[...more,...disc].map(esc).join(' · ')}</div>`:'';
- return `<div class="iw-proof check iw-header-check">⚠ Check the invoice number and date on the PDF: ${[...notes,...more].map(esc).join(' · ')}</div>`;}
+/* 1D04: what to check, in a few words: a small "Check" beside the field and one short line above; the reader's own full note is
+   the tip shown when the mouse rests on it. */
+function headerChecks(doc){const out=[],add=(field,label,w)=>{const x=out.find(o=>o.label===label);if(x)x.why.push(w);else out.push({field,label,why:[w]});};
+ for(const w of new Set((doc.ocrWarnings||[]).map(String))){
+  if(/^\s*Read by\b(?! the table's)|every amount read|add up to the (?:printed )?total/i.test(w))continue;
+  const or=(w.match(/\(or ([^()]{2,60})\)/)||[])[1],alt=or?' — or '+or:'';
+  if(/has no invoice number/i.test(w))add('invoiceRef','Invoice number',w);
+  else if(/is out of focus/i.test(w))add('','Photo not clear',w);
+  else if(/invoice number/i.test(w))add('invoiceRef','Invoice number'+alt,w);
+  else if(/invoice date|date readings/i.test(w))add('invoiceDate','Invoice date'+alt,w);
+  else if(/^Supplier name read/i.test(w))add('supplier','Supplier',w);
+  else if(/^(?:The tax of the lines|The printed total with tax)/i.test(w))add('','Tax and total',w);
+  else if(/^Row [\d, ]+ of the charges/i.test(w))add('','Charges — '+w.match(/^Row [\d, ]+/i)[0].trim().toLowerCase(),w);
+  else if(/^Read by the table's columns/i.test(w))add('','Amounts',w);
+  else if(/^This invoice is in ([A-Z]{3})\b/i.test(w))add('',w.match(/^This invoice is in ([A-Z]{3})/i)[1]+' invoice — RM amounts',w);
+  else if(/^Discount printed/i.test(w))add('','Discount',w);
+ }
+ return out;}
+function markOf(doc,k){return headerChecks(doc).filter(x=>x.field===k).flatMap(x=>x.why).join(' · ');}
+function headerCheckMarkup(doc){const c=headerChecks(doc);if(!c.length)return '';
+ return `<div class="iw-checks" role="status"><b>Please check</b>${c.map(x=>`<span title="${esc(x.why.join(' · '))}">${esc(x.label)}</span>`).join('')}</div>`;}
+function feeCheck(w,f){w=String(w);
+ if(/^Printed in [A-Z]{3}:|duplicate|manual entry/i.test(w))return w;                 // says something of its own
+ if(f.netRM==null||f.netRM==='')return 'Type the amount';
+ if(/tonnage/i.test(w))return 'Check the tonnage';
+ if(/description|wording|hard to read/i.test(w))return 'Check the description';
+ return 'Check the amount';}
+function feeCheckMarkup(f){const by=new Map();for(const w of userWarnings(f)){const k=feeCheck(w,f);by.set(k,[...(by.get(k)||[]),w]);}
+ return by.size?`<div class="iw-checks">${[...by].map(([k,w])=>`<span title="${esc(w.join(' · '))}">${esc(k)}</span>`).join('')}</div>`:'';}
 /* V1C22: road km of a lorry fee (02x origin trucking, 07x delivery). Worked out automatically from the fee's origin →
    destination as soon as both are filled (OpenStreetMap place search + driving route), kept with the fee when it is
    imported (Journey then shows km and RM per km). A typed km always wins. */
@@ -245,7 +267,7 @@ async function autoRoadKm(doc,i){
 function proofMarkup(doc){const c=doc.tableCheck||{};const sum=(doc.fees||[]).reduce((a,f)=>a+(Number(f.netRM)||0),0);
  if(c.validated)return `<div class="iw-proof ok">✓ Amounts checked: the ${(doc.fees||[]).length} charge(s) add up to the printed total RM ${Number(c.total||sum).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}${(c.pages||[]).length>1?' (all pages together)':''}.</div>`;
  if((doc.tableCheck||{}).currency)return '';   // 1D03: an invoice in US dollars says so itself, and its RM amounts are typed in
- return `<div class="iw-proof check">⚠ Not proved yet: the charges below (RM ${sum.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}) could not be matched to a printed total on the scan — check every amount against the PDF before approving.</div>`;}
+ return `<div class="iw-proof check">⚠ The charges come to RM ${sum.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}, but no printed total matches — please check the amounts.</div>`;}
 /* Step 03 shows only the invoice chosen in step 02, so its fees never mix with other invoices. */
 function invoicePicker(){const n=scan?.invoices?.length||0;if(n<2)return '';const d=scan.invoices[selectedInvoice]||{};return `<div class="iw-invoice-picker" role="navigation" aria-label="Choose invoice"><button type="button" class="iw-outline" data-pick-invoice="${selectedInvoice-1}" ${selectedInvoice<1?'disabled':''}>← Previous</button><span>Showing <b>Invoice ${selectedInvoice+1} of ${n}</b> · ${esc(d.invoiceRef||'number missing')} · ${esc(d.supplier||'')} · ${(d.fees||[]).length} fee(s)</span><button type="button" class="iw-outline" data-pick-invoice="${selectedInvoice+1}" ${selectedInvoice>=n-1?'disabled':''}>Next →</button></div>`;}
 function pickInvoice(i){const n=scan?.invoices?.length||0;if(!n)return;selectedInvoice=Math.max(0,Math.min(n-1,i));const sel=$('iwContextTarget');if(sel)sel.value=String(selectedInvoice);syncContext();render();}

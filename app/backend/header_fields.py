@@ -13,6 +13,8 @@ A number that fits no pattern is kept as read, with a warning; nothing is invent
 import re
 from collections import Counter
 
+import fast_filter
+
 # '#' = a digit; other characters are printed as they are. Several shapes per supplier when they have several kinds.
 SHAPES = {  # noqa
     'QEL': ['QELF#########'], 'WHM': ['WHM#######'], 'LUX': ['L-INV########'], 'CARELINK': ['IN-####-###'],
@@ -304,7 +306,7 @@ def read_crop_variants(crop, whitelist=None):
         sc, thin = variant
         g = g0.resize((g0.width * sc, g0.height * sc), Image.LANCZOS).point(lambda v: 255 if v > 128 else 0)
         if thin:
-            g = g.filter(ImageFilter.MaxFilter(thin))
+            g = g.filter(fast_filter.MaxFilter(thin))
         try:
             return pytesseract.image_to_string(ImageOps.expand(g, 20, 255), config=cfg, timeout=6).strip()
         except Exception:

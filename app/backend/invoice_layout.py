@@ -2482,8 +2482,6 @@ def apply(parsed, r, make_fee, known=False, fits=None, scan=False):
         elif old:
             say.append('Invoice number read as %s without its label — check the invoice number on the PDF' % old)
             parsed['invoiceRefNeedsCheck'] = True
-    for x in (r.get('more') or [])[:4]:
-        say.append('Another invoice is on this page: %s%s. It was not added — scan that part of the page on its own, or add it by hand' % (x['no'], ' (RM %s)' % format(x['total'], ',.2f') if x.get('total') is not None else ''))
     d = r.get('date') or ''
     if d and titled and likely_date(d):
         if not known and parsed.get('invoiceDate') != d or not parsed.get('invoiceDate') and r.get('dateSure') and (r.get('dateScore') or 0) >= 60:

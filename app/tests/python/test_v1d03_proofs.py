@@ -132,9 +132,13 @@ def scan(lines):
 one = bill('SH-10021', '02/12/2026', [('Lorry Hire 10 Ton', '1', '380.00', '380.00'), ('Overtime', '2', '40.00', '80.00')], '460.00')
 two = bill('SH-10022', '03/12/2026', [('Lorry Hire 3 Ton', '1', '250.00', '250.00')], '250.00')
 inv = scan(one + ['', ''] + two)
-said = [w for w in inv[0].get('ocrWarnings') or [] if w.startswith('Another invoice is on this page')]
-check('two bills on one sheet: the first is read by itself', len(inv) == 1 and inv[0]['invoiceRef'] == 'SH-10021' and [f['netRM'] for f in inv[0]['fees']] == [380.0, 80.0], [(v['invoiceRef'], [f['netRM'] for f in v['fees']]) for v in inv])
-check('... and the second is said, with its number and its total', len(said) == 1 and 'SH-10022 (RM 250.00)' in said[0], inv[0].get('ocrWarnings'))
+seen = lambda inv: [(v['invoiceRef'], v['invoiceDate'], [f['netRM'] for f in v['fees']], v['pages']) for v in inv]
+both = [('SH-10021', '02/12/2026', [380.0, 80.0], [1]), ('SH-10022', '03/12/2026', [250.0], [1])]
+check('two bills on one sheet: both are read, each by itself', seen(inv) == both, seen(inv))
+check('... each with its own total', [v['summary'].get('netRM') or v['summary'].get('grossRM') for v in inv] == [460.0, 250.0], [v['summary'] for v in inv])
+three = bill('SH-10023', '03/12/2026', [('Overtime', '3', '40.00', '120.00')], '120.00')
+inv = scan(one + ['', ''] + two + ['', ''] + three)
+check('three bills on one sheet: all three', seen(inv) == both + [('SH-10023', '03/12/2026', [120.0], [1])], seen(inv))
 inv = scan(one + ['', ''] + one)
 check('... the same bill twice (original and copy) is one', [f['netRM'] for f in inv[0]['fees']] == [380.0, 80.0] and not [w for w in inv[0].get('ocrWarnings') or [] if 'Another invoice' in w], inv[0].get('ocrWarnings'))
 inv = scan([x.replace('Invoice No: ', 'Credit Note No: ') if isinstance(x, str) else x for x in bill('CN-26118', '12/12/2026', [('THC overcharged', '1', '100.00', '100.00')], '100.00', 'CREDIT NOTE', ('Ref Invoice: SF-26110',))])
@@ -276,11 +280,24 @@ check('the white beside a 1 is no space in the number', r['no'] == 'INV-20261185
 
 # ── what is said is also shown ───────────────────────────────────────────────────────────────────
 wb, qr = ((APP / 'web' / f).read_text(encoding='utf-8') for f in ('invoice_workbench.js', 'quote_records.js'))
-check('the invoice page shows that another invoice is on the sheet', 'Supplier name read' in wb and '(?:Another invoice is on this page|' in wb)
+check('the invoice page says what to check in one short line and beside the field', 'function headerChecks' in wb and 'iw-check-tag' in wb and 'Supplier name read' in wb)
 check('... and a tonnage or a description that is hard to read', 'hard to read|check the tonnage|' in wb)
-check('the quotation form shows a number read in two ways and a date of years ago', 'f.refOther' in qr and 'could be ${esc(f.refOther' in qr and 'oldDate(f)' in qr)
+check('the quotation form shows a number read in two ways and a date of years ago', 'f.refOther' in qr and 'Quotation number — or' in qr and 'oldDate(f)' in qr)
 
 check('the quotation form says that the same file or number is saved already, on any route', 'function twinsOf(f)' in qr and 'This quotation is already saved in' in qr)
 
+# ── 1D04 · a page in about ten seconds ────────────────────────────────────────────────────────────
+import random
+import page_clock
+import fast_filter
+from PIL import ImageFilter
+_im = Image.frombytes('L', (97, 61), random.Random(4).randbytes(97 * 61))
+check('the quick filters give the same picture as Pillow, to the last pixel', all(_im.filter(getattr(ImageFilter, n)(k)).tobytes() == _im.filter(getattr(fast_filter, n)(k)).tobytes()
+      for n, k in (('MaxFilter', 3), ('MaxFilter', 9), ('MinFilter', 5), ('MedianFilter', 3))))
+page_clock.stop()
+check('no clock, no limit', not page_clock.over(1000))
+page_clock.start()
+check('a page has about nine seconds before the last look', not page_clock.over(5) and page_clock.over(9.5), page_clock.target())
+page_clock.stop()
 print('1D03 proofs: %d passed, %d failed' % (P, F))
 sys.exit(1 if F else 0)

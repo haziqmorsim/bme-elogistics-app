@@ -5,6 +5,7 @@ import io, re, hashlib
 from datetime import datetime
 from typing import Optional
 import pymupdf as fitz
+import fast_filter,page_clock
 from logistics_semantics import understand
 import nhs_trip_rows
 import load2go_rows
@@ -2907,12 +2908,76 @@ def _fee_maker(page_no,context):
 _BLURRED='Page %d is out of focus: check its figures against the paper, or scan it again'
 
 
-def _ocr_layout(page,page_no,parsed,text,method):
+def _pieces(text,rows,method):
+ """1D04 · Several invoices on one sheet: the text and the rows of each — or [] for the usual page with one."""
+ import invoice_layout as _L,page_cells as _pc
+ out=[]
+ try:
+  own=rows is not None
+  left=rows if own else _pc.from_text(text)
+  raw=str(text or '').replace('\r','').replace('\f','\n').split('\n')
+  at=0
+  while len(out)<8:
+   cut=_L.next_invoice(left)
+   part=left[:cut] if cut else left
+   if not cut and not out:return []
+   end=int(round(left[cut].y/12.0)) if cut and not own else len(raw)
+   t='\n'.join(x.wide for x in part) if own else '\n'.join(raw[at:end])
+   out.append({'text':t,'rows':_fresh(part) if own else None,'method':method,'first':not out})
+   if not cut:break
+   at,left=end,_fresh(left[cut:])
+ except Exception:return []
+ return out
+
+
+def _fresh(rows):
+ """Rows counted from the first again."""
+ out=type(rows)(type(x)(x.cells,x.y,x.h,x.exact,n) for n,x in enumerate(rows))
+ if hasattr(rows,'slope') and hasattr(out,'slope'):out.slope=rows.slope
+ return out
+
+
+def _cuts(rows,page):
+ """Where on the sheet another invoice begins (from 0 to 1, the top one first): [[…]] or []."""
+ import invoice_layout as _L
+ out,left=[],rows
+ while len(out)<7:
+  c=_L.next_invoice(left)
+  if not c:break
+  a,b=left[c-1],left[c]
+  out.append(((a.y+a.h/2)+(b.y-b.h/2))/2)
+  left=_fresh(left[c:])
+ # the rows are in points of an A4-wide page
+ high=(595.0 if page.rect.width<=page.rect.height else 842.0)*page.rect.height/max(1.0,page.rect.width)
+ return [[y/high for y in out]] if out else []
+
+
+def _picture_pieces(page,cuts):
+ """1D04 · A scanned sheet cut between its invoices (cuts: heights from 0 to 1): a page for each, to be read like any other."""
+ import page_image
+ from PIL import Image
+ try:
+  img=page_image.raster(page);out=[];W=float(page.rect.width)
+  edges=[0.0]+sorted(c for c in cuts if .05<c<.95)+[1.0]
+  for a,b in zip(edges,edges[1:]):
+   pic=img.crop((0,int(img.height*a),img.width,int(img.height*b)))
+   # on a sheet as tall as the whole one: the letters keep their size against the page
+   sheet=Image.new('RGB',img.size,'white')
+   sheet.paste(pic,(0,0))
+   buf=io.BytesIO();sheet.save(buf,'PNG',compress_level=1)
+   doc=fitz.open();p=doc.new_page(width=W,height=W*img.height/img.width);p.insert_image(p.rect,stream=buf.getvalue())
+   out.append({'page':p,'doc':doc})
+  return out if len(out)>1 else []
+ except Exception:return []
+
+
+def _ocr_layout(page,page_no,parsed,text,method,cut=None):
  """1D03 · Tesseract's words with their places, for a supplier without rules of its own: (parsed, the page is read for good).
  A letterhead read only here may be a supplier with rules: then those read the page, as before."""
  import page_ocr,page_image,page_cells
  r=page_ocr.read(page_image.raster(page),most=2 if _os.environ.get('BM_NO_REREAD') else 5)
  if not r:return parsed,False
+ if cut is not None:cut.extend(_cuts(r.get('_rows') or [],page)[:1])
  lines=[normalized(x) for x in page_cells.lines(r.get('_rows') or [])]
  name,short,ev=detect_supplier(lines)
  if short:return parsed,False
@@ -3717,7 +3782,7 @@ def _rescue_read(page,i,method,parsed,only_if_turned=False):
  # the specks and keeps the strokes — read once more that way and keep whichever read confirms more amounts.
  if _read_weak(cand):
   try:
-   clean=ImageOps.autocontrast(gray.filter(ImageFilter.MedianFilter(3)),cutoff=1)
+   clean=ImageOps.autocontrast(gray.filter(fast_filter.MedianFilter(3)),cutoff=1)
    text2=pytesseract.image_to_string(clean,config='--psm 6',lang='eng',timeout=25)
    cand2=parse_page(i+1,text2,method+' + rescue read (300 dpi, specks removed'+(', straightened %+.2f°'%angle if angle else '')+')')
    if _read_quality(cand2)>_read_quality(cand):cand=cand2
@@ -4000,32 +4065,37 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    import scan_progress as _sp
   except ImportError:
    _sp=None
-  for i in pages:
-   page=pdf[i]
+  # 1D04: a sheet with several invoices on it gives several pieces, each read like a page of its own (_pieces)
+  _todo=[(i,None) for i in pages]
+  while _todo:
+   i,_piece=_todo.pop(0)
+   page=pdf[i] if not (_piece or {}).get('page') else _piece['page']
+   page_clock.start()
    if _sp:_sp.tell('reading',1,1)
    region=None  # Never reuse OCR evidence from an earlier PDF page.
    table_image=None
    text=page.get_text('text',sort=True)
    method='embedded PDF text'
    _ai_png=None;_ai_why='';_rows=None;_seen={};_upright_doc=None;_layout=None
+   if _piece:text=_piece.get('text') or '';_rows=_piece.get('rows');method=_piece.get('method') or method
    # 1D03: a scanner's own invisible reading over the picture, or a font whose letters come out wrong, is no exact text
-   if len(text.strip())>=50:
+   if len(text.strip())>=50 and not _piece:
     try:
      import page_cells as _pc
      if _pc.genuine(page,text):_rows=_pc.from_pdf(page)
      elif ocr:text=''
     except Exception:_rows=None
-   if len(text.strip())<50 and ocr and _os.environ.get('BM_PAGE_UPRIGHT','1')!='0':
+   if len(text.strip())<50 and ocr and not _piece and _os.environ.get('BM_PAGE_UPRIGHT','1')!='0':
     # 1D03: a page scanned sideways, upside down or crooked, a photo with a shadow: put right before anyone reads it
     try:
      import page_image as _pi
      page,_upright_doc=_pi.upright(page,_seen)
     except Exception:pass
-   if len(text.strip())<50:
+   if len(text.strip())<50 and not (_piece or {}).get('text'):
     if not ocr:result.append({'page':i+1,'error':'Scanned page requires OCR','fees':[]});continue
     # 1C57c: Claude (the quick model) reads the page once; when it answers, Tesseract does not read this page at all
     _ai_text=None;_ai_fields={};_ai_tier1=1
-    if getattr(_AI_READ,'on',True) and _os.environ.get('BM_AI_PAGE_READ','1')!='0':
+    if getattr(_AI_READ,'on',True) and not _piece and _os.environ.get('BM_AI_PAGE_READ','1')!='0':
      try:
       import ai_page_reader as _apr
       _ai_png=_apr.prepare(page)
@@ -4081,6 +4151,14 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
       method='Tesseract OCR (adaptive 235%-scale, contrast enhanced; PSM 4 table layout'+(', straightened %+.1f°'%skew if skew else '')+')'
      except Exception as e:
       result.append({'page':i+1,'error':'OCR failed: '+str(e)[:150],'fees':[]});continue
+   if not _piece and not method.startswith('Tesseract'):
+    _parts=_pieces(text,_rows,method)
+    if _parts:
+     text,_rows=_parts[0]['text'],_parts[0]['rows']
+     if method.startswith('Claude'):
+      for _p in _parts:_p['ai']=(_apr,_ai_tier1)
+     _piece=_parts[0]
+     _todo[:0]=[(i,_p) for _p in _parts[1:]]
    try:
     parsed=parse_page(i+1,text,method,_rows)
    except Exception as exc:
@@ -4093,11 +4171,14 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    if method.startswith('Claude'):
     # 1C57c: the reading is used as it is when it checks out by itself; else the stronger model reads the page once
     # and the better reading is kept. Tesseract does not read this page.
-    parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr,keep_other,_ai_fields,_ai_tier1)
+    if _piece:                                   # one of several invoices on the sheet: its own part of what Claude read
+     _apr,_ai_tier1=_piece['ai']
+     parsed,text,_ai_tier,_ai_unsure=_ai_settle(page if _piece.get('first') else None,i+1,parsed,text,None,_apr,keep_other,{},_ai_tier1)
+    else:parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr,keep_other,_ai_fields,_ai_tier1)
     method='Claude page reading ('+str(parsed.get('aiModel') or '')+')'
    elif _ai_why and method.startswith('Tesseract'):
     parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Read by Tesseract — Claude was not used for this page ('+_ai_why[:120]+')']
-   if method=='embedded PDF text' and parsed.get('supplierShort') not in _V13_KNOWN and not parsed.get('layoutProof'):
+   if method=='embedded PDF text' and not _piece and parsed.get('supplierShort') not in _V13_KNOWN and not parsed.get('layoutProof'):
     try:
      wt=words_layout_text(page)
      if wt and len(wt.strip())>=50:
@@ -4109,7 +4190,13 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    _done=False
    if method.startswith('Tesseract') and not parsed.get('supplierShort') and not getattr(sys.modules.get('pytesseract'),'_bm_windows_ocr',False) and _os.environ.get('BM_OCR_LAYOUT','1')!='0':
     try:
-     parsed,_done=_ocr_layout(page,i+1,parsed,text,method)
+     _cut=[]
+     parsed,_done=_ocr_layout(page,i+1,parsed,text,method,_cut)
+     if _cut and not _piece:
+      _parts=_picture_pieces(page,_cut[0])
+      if _parts:
+       if not (_done and not parsed.get('supplierShort')):_todo[:0]=[(i,_p) for _p in _parts];continue   # each by itself, from the start
+       _todo[:0]=[(i,_p) for _p in _parts[1:]]
     except Exception as _layout_error:   # noqa: BLE001 — the readings below stand
      parsed.setdefault('ocrWarnings',[]).append('Layout reading unavailable: '+type(_layout_error).__name__)
    if method.startswith('Tesseract') and not _done:_prefetch_alternate_pass(page,parsed)
@@ -4398,7 +4485,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    # V81: a second page-layout strategy for weak scans, not limited to 3 vendors.
    # This is a candidate pass ONLY: never combine monetary amounts across conflicting OCR rows.
    # Always keep a human-review status, even when arithmetic appears consistent.
-   if not _done and method.startswith('Tesseract') and 'alt' not in _os.environ.get('BM_OCR_SKIP','') and parsed.get('supplierShort')!='CLS' and (
+   if not _done and not page_clock.over(1) and method.startswith('Tesseract') and 'alt' not in _os.environ.get('BM_OCR_SKIP','') and parsed.get('supplierShort')!='CLS' and (
        len(parsed.get('fees') or [])<=3 or
        len(parsed.get('sourceRowIndicators') or [])>len(parsed.get('fees') or []) or
        any(f.get('netRM') is None for f in (parsed.get('fees') or [])) or
@@ -4490,7 +4577,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    _hr=None;_hr_done=False
    if not _done and method.startswith('Tesseract') and _read_weak(parsed) and not (
            parsed.get('invoiceRef') and _table_already_proved(parsed,text,vendor_only=True)):
-    if not _os.environ.get('BM_NO_REREAD'):
+    if not _os.environ.get('BM_NO_REREAD') and not page_clock.over(1.5):
      try:
       import page_reread
       _hr_done=True;_hr=page_reread.read(page,normalized)
@@ -4498,7 +4585,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
      except Exception as _reread_error:
       _hr=None
       parsed.setdefault('ocrWarnings',[]).append('300 dpi re-read unavailable: '+type(_reread_error).__name__)
-    if _read_weak(parsed) and not (parsed.get('invoiceRef') and _table_already_proved(parsed,text,vendor_only=True)):
+    if not page_clock.over(1.5) and _read_weak(parsed) and not (parsed.get('invoiceRef') and _table_already_proved(parsed,text,vendor_only=True)):
      try:
       # 1C51: after the 300 dpi re-read the rescue read only adds something on a turned scan (it straightens the
       # page first); on a straight page its two more 300 dpi reads found nothing new on the test bundle — skipped
@@ -4813,7 +4900,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
         parsed.setdefault('ocrWarnings',[]).append('WHM row NET discrepancy between OCR passes; verify original PDF')
    # V1C·21: last word on every page — the charge table must add up to the printed total. When the vendor readers
    # (and their extra passes) missed rows or amounts, the generic table reader (text, then word positions) takes over.
-   if not _done and method.startswith('Tesseract') and not _os.environ.get('BM_NO_REREAD') and not (_hr_done and _hr is None):
+   if not _done and method.startswith('Tesseract') and not _os.environ.get('BM_NO_REREAD') and not (_hr_done and _hr is None) and not (_hr is None and page_clock.over(1.5)):
     try:
      import page_reread
      if _hr is None:_hr=page_reread.read(page,normalized)

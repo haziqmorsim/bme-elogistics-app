@@ -208,3 +208,13 @@ html[data-theme="dark"] #aiView .ai-copy{background:#232d40;color:#d5dbe7;border
 #invoiceView .iw-history.is-same{background:#f2f4f8;border-color:#d9dee7;color:#2950a5}
 #invoiceView .iw-history .iw-small{margin-left:6px}
 html[data-theme="dark"] #invoiceView .iw-history.is-same{background:#1d2b3c;border-color:#2f4560;color:#d9dee7}
+/* 1D04 · what to check on a scanned invoice: a word beside the field, one short line above */
+html body #invoiceView .iw-checks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 12px;font-size:12px;line-height:1.35;color:#8a5a12}
+html body #invoiceView .iw-doc>.iw-checks{margin:8px 20px 0}
+html body #invoiceView .iw-checks b{font-weight:750;margin-right:2px}
+html body #invoiceView .iw-checks span{padding:3px 9px;border-radius:999px;background:#fff6e6;border:1px solid #f0d9ae;overflow-wrap:anywhere}
+html body #invoiceView .iw-fee .iw-checks{margin:8px 0 0}
+html body #invoiceView .iw-field.iw-doubt input{border-color:#e0a63f}
+html body #invoiceView .iw-check-tag{font-style:normal;font-weight:700;font-size:10.5px;letter-spacing:0;margin-left:7px;padding:1px 7px;border-radius:999px;background:#fff6e6;border:1px solid #f0d9ae;color:#8a5a12}
+html[data-theme="dark"] body #invoiceView .iw-checks{color:#f3cf8d}
+html[data-theme="dark"] body #invoiceView :is(.iw-checks span,.iw-check-tag){background:rgba(224,166,63,.14);border-color:rgba(224,166,63,.42);color:#f3cf8d}

@@ -646,7 +646,7 @@
       <div class="qr-fee-a"><input data-lf="type" value="${esc(l.type)}" list="qrFees" placeholder="Fee — e.g. Ocean freight, BL fee, Delivery charges" aria-label="Fee ${i + 1}">
        <span class="qr-fee-rate"><input data-lf="rate"${l.doubt ? ' class="qr-doubted"' : ''} value="${esc(l.rate)}" inputmode="decimal" placeholder="${l.cond ? '—' : '0.00'}" aria-label="Rate ${i + 1}"><select data-lf="uom" aria-label="Per, fee ${i + 1}" title="${esc((C() && C().UNIT_HINT[u]) || '')}">${units.map(x => opt(x, 'per ' + (C() ? C().unitWord(x) : x), u)).join('')}</select></span>
        <button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove fee ${i + 1}">×</button></div>
-      <div class="qr-fee-b">${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}${l.doubt ? `<button type="button" class="qr-tag soft qr-doubt" data-qdoubt="${i}" title="The scan is hard to read here. Click when you have checked it against the original">${l.unreadable && !l.rate ? 'Type this price — it could not be read' : 'Check this price' + (l.doubt.length ? ' — it could be ' + esc(l.doubt.join(' or ')) : '')}</button>` : ''}
+      <div class="qr-fee-b">${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}${l.doubt ? `<button type="button" class="qr-tag soft qr-doubt" data-qdoubt="${i}" title="The scan is hard to read here. Click when you have checked it against the original">${l.unreadable && !l.rate ? 'Type the price' : 'Check' + (l.doubt.length ? ' — or ' + esc(l.doubt.join(' / ')) : '')}</button>` : ''}
        ${u === '%' ? `<label title="What the percentage is of">Of<select data-lf="pctOf" aria-label="Percentage of, fee ${i + 1}">${[['freight', 'the freight'], ['all', 'all the fees'], ['value', 'the cargo value']].map(([v, t]) => opt(v, t, l.pctOf || 'freight')).join('')}</select></label>`
          : COUNTED_U.test(u) ? `<label title="How many the quotation priced — e.g. 2 for “2 x 40HC”">Qty<input data-lf="qty" value="${esc(l.qty || '')}" inputmode="decimal" placeholder="1" aria-label="Quantity, fee ${i + 1}"></label>` : ''}
        <label title="Minimum charge (amount)">Min<input data-lf="min" value="${esc(l.min)}" inputmode="decimal" placeholder="—" aria-label="Minimum, fee ${i + 1}"></label>
@@ -826,13 +826,15 @@
   /** 1D00 · one price for the whole job, a price that is in no fee, a fee whose price is not printed — said under the file */
   function lumpHtml(f) {
     const main = (f.lines || []).filter(l => Number(l.rate) > 0 && !l.cond && !l.alt), inc = [...new Set(main.flatMap(l => inclList(l.incl)))], ex = inclList(f.excludes), un = f.unread || [], np = f.unprinted || [], us = (f.lines || []).filter(l => l.doubt).map(l => ({ amount: String(l.rate || '').trim() || 'no price', text: l.type, other: l.doubt }));
-    return (f.blur && main.length ? '<div class="qr-aicheck bad" role="status">The picture is out of focus — check the quotation number, the date and every price against the original, or take the photo again closer and scan it.</div>' : '')
-      + ((f.refOther || []).length && f.quoteRef && f.quoteRef === f.readRef ? `<div class="qr-aicheck bad" role="status">The quotation number was read as <b>${esc(f.quoteRef)}</b> and could be ${esc(f.refOther.join(' or '))} — check it against the original.</div>` : '')
-      + (oldDate(f) ? `<div class="qr-aicheck bad" role="status">The quotation date was read as <b>${esc(day(f.quoteDate))}</b>, more than a year ago — check it against the original.</div>` : '')
-      + (us.length ? `<div class="qr-aicheck bad" role="status">Hard to read on the scan — check ${us.length === 1 ? 'this price' : 'these prices'} against the original: ${us.map(u => `<b>${esc(u.amount)}</b> “${esc(u.text)}”${(u.other || []).length ? ` (could be ${esc(u.other.join(' or '))})` : ''}`).join(' · ')}</div>` : '')
-      + (f.lump && main.length ? `<div class="qr-aicheck lump" role="status"><b>Lump sum — one price for the whole job.</b> ${inc.length ? `It covers: ${esc(inc.join(', '))}.` : 'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length ? ` Not included: ${esc(ex.join(', '))}.` : ''}</div>` : '')
-      + (un.length ? `<div class="qr-aicheck bad" role="status">${un.length === 1 ? 'A price in the quotation is' : un.length + ' prices in the quotation are'} in none of the fees below — check: ${un.map(u => `<b>${esc(u.amount)}</b> “${esc(u.text)}”`).join(' · ')}</div>` : '')
-      + (np.length ? `<div class="qr-aicheck bad" role="status">Not found as printed in the quotation — check: ${esc(np.join(', '))}</div>` : '');
+    const ck = [];                                                        // 1D04: one short line; each doubtful price has its own small mark on its fee
+    if (f.blur && main.length) ck.push(['Photo not clear', 'The picture is out of focus: compare the prices with the original, or take the photo again closer']);
+    if ((f.refOther || []).length && f.quoteRef && f.quoteRef === f.readRef) ck.push([`Quotation number — or ${f.refOther.join(' / ')}`, 'It was read as ' + f.quoteRef]);
+    if (oldDate(f)) ck.push(['Quotation date', 'It was read as ' + day(f.quoteDate) + ', more than a year ago']);
+    if (us.length) ck.push([us.length === 1 ? 'The marked price' : `The ${us.length} marked prices`, us.map(u => `${u.amount} ${u.text}`).join(' · ')]);
+    for (const u of un) ck.push([`${u.amount} is in no fee below`, u.text]);
+    for (const x of np) ck.push([`${x} — not found in the file`, '']);
+    return (ck.length ? `<div class="qr-aicheck bad qr-tocheck" role="status"><b>Please check</b>${ck.map(([t, why]) => `<span${why ? ` title="${esc(why)}"` : ''}>${esc(t)}</span>`).join('')}</div>` : '')
+      + (f.lump && main.length ? `<div class="qr-aicheck lump" role="status"><b>Lump sum — one price for the whole job.</b> ${inc.length ? `It covers: ${esc(inc.join(', '))}.` : 'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length ? ` Not included: ${esc(ex.join(', '))}.` : ''}</div>` : '');
   }
   async function scan(file) {
     if (!file) return;

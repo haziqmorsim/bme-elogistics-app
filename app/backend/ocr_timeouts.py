@@ -37,6 +37,11 @@ def install():
 
         @functools.wraps(fn)
         def scaled(*args, _fn=fn, **kwargs):
+            # 1D04: the picture goes to Tesseract as it is, not packed as a PNG first (a sixth of a second a page saved, the same pixels)
+            if args and getattr(args[0], 'format', 0) is None and getattr(args[0], 'mode', '') in ('L', 'RGB'):
+                pic = args[0].copy()
+                pic.format = 'PPM'
+                args = (pic,) + tuple(args[1:])
             t = kwargs.get('timeout')
             if isinstance(t, (int, float)) and t > 0:
                 kwargs['timeout'] = t * k

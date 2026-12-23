@@ -15,6 +15,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 import header_fields as HF
+import fast_filter
 
 DATE_LABELS = r'(?:INVOICE\s+|BILL\s+|DOCUMENT\s+|ISSUE\s+)?DATE\s*:?'
 
@@ -52,7 +53,7 @@ def ink_dropout(rgb):
     ink = ImageChops.multiply(sat.point(lambda v: 255 if v > 60 else 0), val.point(lambda v: 255 if v > 35 else 0))
     if not ink.getbbox():
         return None
-    ink = ink.filter(__import__('PIL.ImageFilter', fromlist=['MaxFilter']).MaxFilter(3))   # the soft edge of a pen line too
+    ink = ink.filter(fast_filter.MaxFilter(3))   # the soft edge of a pen line too
     grey = ImageOps.grayscale(rgb)
     return Image.composite(Image.new('L', grey.size, 255), grey, ink)
 

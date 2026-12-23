@@ -17,6 +17,8 @@ too makes mistakes on turned pages. So before the first reading:
 Pillow only (no numpy): it runs the same on the office PC and on the cloud host."""
 import re
 
+import fast_filter
+
 
 STRAIGHTEN = 1.0                  # degrees a scan may slope before it is turned straight (its ruled lines cannot be told from letters before that)
 
@@ -29,7 +31,7 @@ def _small(img, longest):
 def _ink(grey, blur=9):
     """What is darker than the paper around it, whatever the light: 255 = ink."""
     from PIL import ImageChops, ImageFilter
-    bg = grey.filter(ImageFilter.MaxFilter(blur if blur % 2 else blur + 1)).filter(ImageFilter.BoxBlur(blur))
+    bg = grey.filter(fast_filter.MaxFilter(blur if blur % 2 else blur + 1)).filter(ImageFilter.BoxBlur(blur))
     d = ImageChops.subtract(bg, grey)
     return d.point(lambda v: 255 if v > 40 else 0)
 
@@ -164,8 +166,8 @@ def _papers(img):
     _, sat, val = s.convert('HSV').split()
     out = []
     # the light of the paper around the letters; how little colour it has
-    light = ImageChops.subtract(val, sat.point(lambda v: int(min(255, v * .9)))).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.BoxBlur(2))
-    pale = ImageChops.invert(sat.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.BoxBlur(2)))
+    light = ImageChops.subtract(val, sat.point(lambda v: int(min(255, v * .9)))).filter(fast_filter.MaxFilter(5)).filter(ImageFilter.BoxBlur(2))
+    pale = ImageChops.invert(sat.filter(fast_filter.MinFilter(5)).filter(ImageFilter.BoxBlur(2)))
     for m, least in ((light, 45), (pale, 38)):
         thr = _split(m, least)
         if thr is None:
@@ -311,7 +313,7 @@ def _paper_light(grey):
     """The brightness of the paper around every place, at an eighth of the size (letters and small pictures do not count)."""
     from PIL import ImageFilter
     s = grey.reduce(8) if min(grey.size) >= 800 else grey.reduce(4)
-    return s.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MedianFilter(9)).filter(ImageFilter.BoxBlur(8))
+    return s.filter(fast_filter.MaxFilter(9)).filter(ImageFilter.MedianFilter(9)).filter(ImageFilter.BoxBlur(8))
 
 
 def even(img, force=False):

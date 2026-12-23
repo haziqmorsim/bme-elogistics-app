@@ -220,3 +220,8 @@ html[data-theme="light"] #qaDialog .qa-dup.qa-dup-warn b{color:#92400e}
 html[data-theme="light"] .qa-lump{background:#eef3fe;border-color:#b9cbf3;color:#33415c}
 html[data-theme="light"] .qa-lump b{color:#1b2a49}
 #qaDialog td input[data-qa-f="uom"]{min-width:92px;padding-inline:9px}
+/* 1D04 · what to check on a scanned quotation, in one short line */
+.qa-ck{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;font-size:12px;line-height:1.35;background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.4);color:#fcd34d}
+.qa-ck b{font-weight:750;margin-right:2px}
+.qa-ck span{padding:2px 9px;border-radius:999px;border:1px solid rgba(251,191,36,.45);overflow-wrap:anywhere}
+html[data-theme="light"] .qa-ck{color:#92400e;background:#fffbeb}
