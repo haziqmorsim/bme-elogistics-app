@@ -1117,6 +1117,15 @@ class _Atom:
         return '%s:%s' % (self.k, self.t)
 
 
+# 1D11: a unit printed with its "per" is that unit, not the end of the description ("Seal Fee per")
+_PER = re.compile(r'^(?:/\s?|(?:charged?\s+)?per\s+|se(?=[- ]?(?:trip|unit|set|hari|jam)\b)[- ]?)(?=[A-Za-z0-9])', _F)
+
+
+def is_unit(t):
+    t = str(t or '').strip(' .')
+    return t.upper() in UNITS or bool(re.fullmatch(r"\d{2}'?\s?(?:GP|HC|HQ|FT|DC|RF|OT|FR)", t, _F))
+
+
 def _kind(t, eu=False):
     if re.fullmatch(r'\d+(?:\.\d+)?\s?%', t):
         return 'P', float(t.rstrip('% ')), 0
@@ -1127,9 +1136,9 @@ def _kind(t, eu=False):
         return 'N', float(t[:-1]), 0
     if n is not None and not re.fullmatch(r'\d{1,2}[-/]\d{1,2}', t):
         return 'N', n[0], n[1]
-    if t.strip('.').upper() in UNITS or re.fullmatch(r"\d{2}'?\s?(?:GP|HC|HQ|FT|DC|RF|OT|FR)", t, _F):
+    if is_unit(_PER.sub('', t)):                                           # "TRIP", "per trip", "/cntr", "per 40HC"
         return 'U', None, 0
-    if _BLANK.match(t):
+    if _BLANK.match(t) or re.fullmatch(r'\?{1,4}', t):                      # "?": Claude could not make the cell out (a stamp over it)
         return 'B', 0.0, 0
     if _TAXCODE.match(t):
         return 'K', None, 0
@@ -1158,6 +1167,10 @@ def _atoms(r, eu=False, code=False, unit=False):
                 t, x1, j = t + ws[j][2], ws[j][1], j + 1
             if j < len(ws) and re.fullmatch(r'\(?[\d,]*\d\.', t) and re.fullmatch(r'\d{2}\)?', ws[j][2]) and len(ws) > 1 and not (k == 0 and len(t) <= 3 and len(ws) > 2):
                 t, x1, j = t + ws[j][2], ws[j][1], j + 1
+            if t.lower() == 'per' and j < len(ws) and is_unit(ws[j][2]):
+                t, x1, j = 'per ' + ws[j][2], ws[j][1], j + 1
+            elif t == '/' and j < len(ws) and is_unit(ws[j][2]):
+                t, x1, j = '/' + ws[j][2], ws[j][1], j + 1
             joined.append((x0, x1, t, cf))
             k = j
         kinds = [_kind(w[2], eu) for w in joined]
@@ -1326,7 +1339,7 @@ def _values(atoms, where, cols):
             elif x.k == 'B' and ty in ('tax', 'net', 'gross', 'rate'):
                 v[ty + '_blank'] = True
         else:
-            v[ty] = x.t
+            v[ty] = _PER.sub('', x.t) if ty == 'uom' and is_unit(_PER.sub('', x.t)) else x.t
     if v.get('sen') is not None and 'sen_d' in v:                                 # "1,250 | 50" under RM and Sen
         k = 'net' if v.get('net') is not None else 'gross' if v.get('gross') is not None else None
         if k and v[k] == int(v[k]):
@@ -2403,7 +2416,8 @@ def is_invoice(rows, r):
     for q in rows[:40]:
         for c in q.cells:
             m = TITLE.search(c.t)
-            if m and m.start() <= 3 and len(c.t.split()) <= 6 and not re.search(r'(?i)certification|please|our\s|your\s|quote|state', c.t):
+            if m and m.start() <= 3 and len(c.t.split()) <= 6 and not re.search(r'(?i)certification|please|our\s|your\s|quote|state|\bbills?\s+of\s+(?:la|en)|\bbill\s+(?:fee|charge)', c.t) and \
+                    not (len(q.cells) >= 3 and sum(num(x.t) is not None for x in q.cells) >= 2):      # 1D11: "9   Bill of Lading Fee   2   64.25   128.50" is a charge, no heading
                 return True
     return False
 
@@ -2591,7 +2605,17 @@ def apply(parsed, r, make_fee, known=False, fits=None, scan=False):
             s['discountRM'] = r['disc']
             say.append('Discount printed on this invoice: the lines come to RM %s, the invoice to RM %s after a discount of RM %s — take it off the right fee before importing'
                        % tuple(format(x, ',.2f') for x in (r['net'], round(r['net'] - r['disc'], 2), r['disc'])))
-    elif r['proved'] and was and mine:
+    elif not known and mine and len(mine) == len(fees) and all(n is not None and abs(n - f['net']) < .006 for n, f in zip(nets, mine)):
+        # 1D11: the same lines, but the older reading has the unit's cell in the description ("Seal Fee per 40HC", no unit)
+        for x, f in zip(fees, mine):
+            if not is_unit(f.get('uom')) or not (_near(f.get('qty'), f.get('rate'), f['net'], f.get('qty_d') or 0, f.get('rate_d') or 2)):
+                continue
+            a, b = _plain(x.get('description') or ''), _plain(f['desc'])
+            if len(b) >= 4 and a != b and a.startswith(b) and a[len(b):] in (_plain(f['uom']), _plain('per ' + f['uom'])):
+                x['description'] = re.sub(r'\s+', ' ', f['desc'])[:220]
+            if _plain(x.get('description') or '') == b and not x.get('uom'):
+                x['uom'], x['quantity'], x['unitPrice'] = str(f['uom']).upper()[:20], f['qty'], f['rate']
+    if not take and r['proved'] and was and mine:
         parsed.setdefault('layoutProof', {'total': round(sum(f['net'] for f in mine), 2), 'rows': len(mine), 'how': r.get('how') or '', 'words': False} if len(mine) == len(fees) else None)
         if parsed.get('layoutProof') is None:
             parsed.pop('layoutProof', None)

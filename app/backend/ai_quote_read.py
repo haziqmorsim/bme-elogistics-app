@@ -11,6 +11,7 @@ import base64
 import json
 import os
 import re
+import threading
 import time
 
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
@@ -395,6 +396,9 @@ def _object(text):
     return None
 
 
+_TOOK = threading.local()        # 1D11: seconds of each question to Claude for this file, told with the answer
+
+
 def _ask(body, deadline, first=None):
     """The answer as an object. 1D08: one that cannot be read, or stopped half way, is asked for once more when there is time."""
     began = time.time()
@@ -408,7 +412,9 @@ def _ask(body, deadline, first=None):
 
 def _ask_once(body, deadline, first=None):
     import ai_agent
+    began = time.time()
     res = ai_agent._send(body, deadline)
+    _TOOK.__dict__.setdefault('ai', []).append(round(time.time() - began, 1))
     if res.get('stop_reason') in ('max_tokens', 'refusal'):      # 1D03: a list of fees cut off in the middle is not the quotation
         raise ValueError('The AI answer was cut off')
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
@@ -427,7 +433,6 @@ def _second_look(blob, name, content):
     thread); what it saw is only compared. → a function: the result, or None (no scan, not ready in time, nothing read)."""
     if os.environ.get('BM_QUOTE_SECOND_LOOK', '1') == '0' or not any(b.get('type') == 'image' for b in content):
         return lambda wait: None
-    import threading
     box = {}
 
     def run():
@@ -440,7 +445,10 @@ def _second_look(blob, name, content):
     t.start()
 
     def result(wait):
+        began = time.time()
         t.join(max(0.0, wait))
+        if time.time() - began > .05:
+            _TOOK.look = round(getattr(_TOOK, 'look', 0) + time.time() - began, 1)
         return box.get('got')
     return result
 
@@ -482,6 +490,7 @@ def read_record(blob, name=''):
             rec.update({k: v for k, v in (kept.get('_said') or {}).items() if v})      # 1D08: what was to be checked still is
             return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True}
     started = time.time()
+    _TOOK.ai, _TOOK.look = [], 0
     look = _second_look(blob, name, content)
     r, text = _ask(body, started + TIME_LIMIT)
     rec = reconcile(record_from(r))
@@ -598,7 +607,8 @@ def read_record(blob, name=''):
             rec['unsure'] = odd
     if rec.get('check', {}).get('ok'):
         AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur') if rec.get(k)}))
-    out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds}
+    out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds,
+           'took': {'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
     # 1D10: nothing proves these fees: the system's own reading goes with them — its pages were read already for the comparison, so the
     # page need not send the file a second time and wait for it
     if rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):

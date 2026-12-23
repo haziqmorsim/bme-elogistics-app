@@ -65,6 +65,7 @@ Output only the transcription and, for an invoice, the summary."""
 
 _LOCK = threading.Lock()
 _STATE = {'table': False}
+TOOK = []                      # 1D11: seconds of each question to Claude in this program (one page's worker)
 LAST = threading.local()       # LAST.why: why the last call gave no reading (shown on the page that Tesseract read)
 
 
@@ -368,7 +369,8 @@ def _ask(png, tier):
     import ai_agent
     # 1C94: room for the thinking a newer model always does first (Claude Sonnet 5.6) as well as the reading. 1D03: for the
     # quick model too — it thinks as well, and a long table was cut off after 4 000 tokens with nobody noticing
-    body = {'model': model(tier), 'max_tokens': 16000,
+    # 1D11: copying a page needs little thinking; at the usual effort the quick model thought for longer than it wrote
+    body = {'model': model(tier), 'max_tokens': 16000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': [
                 {'type': 'image', 'source': {'type': 'base64', 'media_type': media_type(png), 'data': png}},
                 {'type': 'text', 'text': _PROMPT}]}]}
@@ -381,6 +383,7 @@ def _ask(png, tier):
             return _why('the AI service was busy a moment ago')
         try:
             import requests
+            began = time.time()
             with pdf_turn.away():
                 r = requests.post(os.environ.get('BM_AI_API_URL') or ai_agent.API_URL, json=body,
                                   timeout=(10, TIME_LIMIT if tier == 1 else TIME_LIMIT_2), headers={
@@ -388,6 +391,10 @@ def _ask(png, tier):
                                       'content-type': 'application/json'})
         except Exception as e:  # noqa: BLE001 — network / timeout
             return _why('no answer in time' if 'imeout' in type(e).__name__ else 'network: ' + type(e).__name__)
+        TOOK.append(round(time.time() - began, 1))
+        if r.status_code == 400 and 'output_config' in body and re.search(r'effort|output_config', r.text or ''):
+            body.pop('output_config')                                  # an older model set in the settings does not know it
+            continue
         if r.status_code in (429, 529):
             try:
                 wait = float(r.headers.get('retry-after') or 0) or 5.0

@@ -235,6 +235,9 @@ def refine_doc(doc):
         if not new and re.search(r'\bFUEL\s+SURCHARGE\b|/\s*LIT(?:RE|ER)\b', t) and not re.search(r'\bBUNKER\b|\bMARINE\b|\bEMERGENCY\b|\bEFS\b|\bEBS\b', t):
             if trucking or way == 'road' or any(str(x.get('code') or '')[:2] in ('02', '07') for x in fees if x is not f) or '/LIT' in t.replace(' ', ''):
                 new, why = '02H', 'fuel surcharge on the trucking'
+        # 1D11: the fee says itself where it goes: from the factory to the port is before the sea leg on any invoice
+        if not new and TRANSPORT.search(t) and re.search(r'\b(?:FACTORY|WAREHOUSE|WORKS)\s+(?:TO|→|-)\s+(?:DEPARTURE\s+)?(?:PORT|JETTY|WHARF|WESTPORTS?|NORTHPORT)\b', t):
+            new, why = '02D', 'factory / warehouse → departure port'
         route = None if new else _route(t)
         if not new and (TRANSPORT.search(t) or (route and not SEA.search(t) and not AIR.search(t))) and \
                 (code[:2] in ('02', '04', '') or code == '07D') and not re.search(r'\bFREIGHT\b|\bCRANE\b', t):
@@ -259,6 +262,9 @@ def refine_doc(doc):
         if new and _set(f, new, 'set from the whole invoice: ' + why):
             changed += 1
     changed += _land_ends(fees)
+    for f in fees:                                       # 1D11: a fee that has its code now is no unknown fee any more
+        if f.get('code') and f.get('warnings') and not re.search(r'like the other fees|no fee words', str(f.get('reason') or '')):
+            f['warnings'] = [w for w in f['warnings'] if w != 'Unrecognized fee description']
     return changed
 
 

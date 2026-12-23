@@ -59,7 +59,7 @@ def _run_page(temp_name, page_index, light=False, ai=False, force2=False, keep_o
                          **({'BM_AI_DEFER_FULL':'1'} if ai else {'BM_AI_PAGE_READ':'0'}),
                          # 1C85 (5): the page's text lines come back with it — an invoice printed over several pages is
                          # proved with all its pages together (document_table_check); dropped after that check
-                         BM_KEEP_TABLE_LINES='1', **({'BM_AI_OCR_FORCE2':'1'} if force2 else {}),
+                         BM_KEEP_TABLE_LINES='1', BM_ASKED_AT=repr(time.time()), **({'BM_AI_OCR_FORCE2':'1'} if force2 else {}),
                          **({'BM_KEEP_OTHER_PAGES':'1'} if keep_other else {}))}
         if os.name == 'nt':
             opts['creationflags']=getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)

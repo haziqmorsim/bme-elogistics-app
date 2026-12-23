@@ -222,9 +222,9 @@ def _route_fill(doc):
         if not r:
             continue
         a, b = _sc.clean_place(r[0]), _sc.clean_place(r[1])
-        if b and not re.search(r'\b(?:VESSEL|CARGO|LOAD|SITE|CUSTOMER|WAREHOUSE|DEPOT|YARD|STORE|PORT\s+KLANG\s+STORE)\b', b, re.I):
+        if b and not re.search(r'\b(?:VESSEL|CARGO|LOAD|SITE|CUSTOMER|WAREHOUSE|DEPOT|YARD|STORE|PORT\s+KLANG\s+STORE)\b|^\W*(?:FACTORY|PORT|JETTY|TERMINAL|AIRPORT|DOOR|CY|CFS)\W*$', b, re.I):
             dests[b.upper()] += 1
-        if a:
+        if a and not re.fullmatch(r'(?:THE\s+)?(?:FACTORY|PORT|SITE|WAREHOUSE|DEPOT|YARD|STORE|JETTY|CUSTOMER|TERMINAL|AIRPORT|DOOR|CY|CFS)', a.strip(), re.I):     # 1D11: no place's name
             origins[a.upper()] += 1
     if dests and not doc.get('dest'):
         best = dests.most_common(1)[0][0]

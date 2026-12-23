@@ -50,6 +50,8 @@ def _rows(fields, figures):
                 return None
             net = net if unseen else None
         qn = L.num(q)
+        u = L._PER.sub('', u or '')                                   # "per trip", "/cntr" → the unit
+        d = re.sub(r'(?i)\s+(?:per\s+|/\s?)%s$' % re.escape(u), '', d) if u else d
         dec = lambda s: len(s.split('.')[1]) if re.fullmatch(r'[\d,]+\.\d+', s or '') else 0
         out.append({'desc': d, 'qty': qn[0] if qn else None, 'qty_d': qn[1] if qn else 0, 'uom': u or None, 'rate': rate, 'rate_d': dec(p) or 2, 'net': net, 'tax': tax, 'gross': gross,
                     'raw': '   '.join(x for x in (d, q, u, p, a, t, g) if x), 'more': [], 'i': i, 'y': None, 'section': '', 'no': i + 1, 'unseen': unseen})

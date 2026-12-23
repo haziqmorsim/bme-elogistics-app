@@ -207,7 +207,7 @@ def page(ref, page_no, ai=False):
                   'ON CONFLICT(ref,page) DO UPDATE SET result=excluded.result,created_at=excluded.created_at',
                   (ref, index, json.dumps(result, ensure_ascii=False, default=str), _now().isoformat()))
     return {'page': index + 1, 'invoices': len(result.get('invoices') or []), 'errors': result.get('pageErrors') or [],
-            'needsFull': bool(result.get('aiNeedsFull'))}
+            'needsFull': bool(result.get('aiNeedsFull')), **({'took': result['took']} if result.get('took') else {})}
 
 
 def batch_size():

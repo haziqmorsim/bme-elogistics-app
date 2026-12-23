@@ -145,6 +145,8 @@ def fill(scan, service_names=None):
             f['service'] = names.get(code, f.get('service') or '')
             f['reason'] = why
             f['autoClassified'] = True
+            if f.get('warnings') and not re.search(r'like the other fees|no fee words', why):
+                f['warnings'] = [w for w in f['warnings'] if w != 'Unrecognized fee description']      # 1D11: it was recognised here
         if doc.get('sectionCuts'):
             apply_sections(doc, cuts=doc['sectionCuts'])     # V1C22: 'DESTINATION CHARGES:' heading on the PDF
             for f in doc.get('fees') or []:

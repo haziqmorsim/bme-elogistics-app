@@ -121,18 +121,33 @@ def _fuzzy_vendor(header):
  import difflib
  h=_squash(header)
  best=None
+ # 1D11: "… SAMPLE LOGISTICS SDN BHD" is not "LUX LOGISTICS SDN BHD": a name begins where a word begins, and its own word must be alike too
+ starts=set();k=0
+ for w in re.findall(r'[^\s]+',header):
+  starts.add(k);k+=len(_squash(w))
+ if k!=len(h):starts=None
  for name,short in VENDORS:
   v=_squash(name)
   if len(v)<8:continue
-  n=len(v)
+  n=len(v);own=len(_squash(re.split(r'\b(?:EXPRESS|LOGISTICS?|FREIGHT|FUMIGATION|GENERAL|SURVEY|SOLID|MARKETING|MANAGEMENT|GROUP|TRADING)\b',name)[0])) or n
   for i in range(0,max(1,len(h)-n+1)):
    w=h[i:i+n]
    if w[:2]!=v[:2] and w[-2:]!=v[-2:]:continue
    r=difflib.SequenceMatcher(None,w,v).ratio()
+   if r>=0.86 and starts is not None and i not in starts and w[:own]!=v[:own]:continue
+   if r>=0.86 and own>=3 and difflib.SequenceMatcher(None,w[:own+1],v[:own+1]).ratio()<.5:continue
    if r>=0.86 and (best is None or r>best[2]):best=(name,short,r)
  return best
 
+_PAYABLE=re.compile(r'\b(?:E\s*&\s*O\.?\s*E\.?|(?:ALL\s+)?CHEQUES?\b[^|]{0,60}?PAYABLE\s+TO(?:\s+THE\s+ORDER\s+OF)?|(?:MADE\s+)?PAYABLE\s+TO|CROSSED\s+(?:AND|&)\s+PAYABLE\s+TO)\W*',re.I)
+
 def detect_supplier(lines):
+ got=_detect_supplier(lines)
+ # 1D11: "8 FUMIGATION CERTIFICATE PER SET 4 928.00 3,712.00" is a charge, not a company
+ if not got[1] and re.match(r'\W*\d{1,2}[.)]?\s',got[0] or '') and re.search(r'\d\.\d{2}\b',got[0]):return '','','Could not reliably identify issuer'
+ return got
+
+def _detect_supplier(lines):
  header=' '.join(lines[:23]).upper()
  for name,short in VENDORS:
   if name in header:return name,short,'Printed company header'
@@ -156,7 +171,8 @@ def detect_supplier(lines):
                        (r'200401031542|670050','Q EXPRESS LINE SDN BHD','QEL')):
   if re.search(rx,body):return name,short,'Issuer identified by its printed registration number / web address (header unclear on the scan)'
  # don't confuse buyer BoilerMech with issuer
- match=re.search(r'([A-Z][A-Z &().-]{6,70}(?:SDN BHD|TRADING|LOGISTICS))',header)
+ # 1D11: "CHEQUES SHOULD BE MADE PAYABLE TO X SDN BHD" at the foot of a last page: X is named there, the words before it are not its name
+ match=re.search(r'([A-Z][A-Z &().-]{6,70}(?:SDN BHD|TRADING|LOGISTICS))',_PAYABLE.sub(' | ',header))
  if match and 'BOILERMECH' not in match.group(1):
   known=_fuzzy_vendor(match.group(1))
   if known and _other_company(lines,known[0]):known=None
@@ -167,7 +183,7 @@ def detect_supplier(lines):
  for line in lines:
   up=line.upper()
   m=re.search(r'\b([A-Z][A-Z0-9 &().,\'-]{3,70}?\s(?:SDN\.?\s*B[HN]D|BERHAD|PTE\.?\s*LTD|LIMITED|CO\.?\s*LTD))\b',up)
-  if m and 'BOILERMECH' not in m.group(1) and not re.search(r'\b(?:BANK|PAYABLE|CHEQUE|ACCOUNT)\b',up):
+  if m and 'BOILERMECH' not in m.group(1) and not re.search(r'\b(?:BANK|PAYABLE|CHEQUES?|ACCOUNT)\b',up):
    name=re.sub(r'\s+',' ',re.sub(r'SDN\.?\s*B[HN]D','SDN BHD',m.group(1))).strip(' ,.-')
    known=_fuzzy_vendor(name)
    if known:return known[0],known[1],'Registered company name found in page body (header unclear on the scan)'
@@ -758,6 +774,11 @@ def fix_measurement_scale(measure, fees=()):
  measure.setdefault('measurementEvidence',[]).append(f'Decimal point corrected: {w:g} kg / {v:g} m3 read by OCR is impossible; using {nw:g} kg / {nv:g} m3')
  return measure
 
+def _as_printed(m,words):
+ """1D11: "Terminal Handling" stays so in "Terminal Handling Charge"; only words run together or in mixed case get the standard spelling."""
+ t=re.sub(r'\s+',' ',m.group(0))
+ return t if re.fullmatch(r'(?:EDI|[A-Z][a-z]+) (?:[A-Z]?[a-z]+)',t) else words
+
 def polish_ocr_fee_label(value):
  """Conservative typography cleanup only, NEVER fabricate a missing fee or route.
 
@@ -768,10 +789,10 @@ def polish_ocr_fee_label(value):
  v=re.sub(r'^[^A-Za-z0-9]+','',v)
  v=re.sub(r'\s*[\\\"“”]+\s*$','',v)
  v=re.sub(r'\s+\d+(?:[.,]\d+)?\s+(?:UNITS?|SETS?|TRIPS?|JOBS?)\s+(?:MYR|RM)\s+[\d,.]+.*$', '', v,flags=re.I)
- v=re.sub(r'\bTERMINAL\s*HANDLING\b','TERMINAL HANDLING',v,flags=re.I)
- v=re.sub(r'\bSEAL\s*CHARGES\b','SEAL CHARGES',v,flags=re.I)
- v=re.sub(r'\bEDI\s*FEE\b','EDI FEE',v,flags=re.I)
- v=re.sub(r'\bDOCUMENTATION\s*FEES?\b','DOCUMENTATION FEE',v,flags=re.I)
+ v=re.sub(r'\bTERMINAL\s*HANDLING\b',lambda m:_as_printed(m,'TERMINAL HANDLING'),v,flags=re.I)
+ v=re.sub(r'\bSEAL\s*CHARGES\b',lambda m:_as_printed(m,'SEAL CHARGES'),v,flags=re.I)
+ v=re.sub(r'\bEDI\s*FEE\b',lambda m:_as_printed(m,'EDI FEE'),v,flags=re.I)
+ v=re.sub(r'\bDOCUMENTATION\s*FEES?\b',lambda m:_as_printed(m,'DOCUMENTATION FEE'),v,flags=re.I)
  # Common split-letter OCR artefact; only repair when the explicit CHARGES and TON LORRY context is present.
  if re.search(r'\bORTATION\s+CHARGES\s*[-–]?\s*\d+\s*TON(?:\s+LORRY)?\b',v,re.I) and not re.search(r'\bTRANSPORTATION\b',v,re.I):
   v=re.sub(r'^.*?ORTATION(?=\s+CHARGES)', 'TRANSPORTATION',v,flags=re.I)
@@ -1598,6 +1619,8 @@ def route_fields(lines):
                 continue
             if key == 'dest' and re.search(r'-\s*DESTINATION\b|\bCHARGES?\b.*\bDESTINATION\b|\bDESTINATION\s+(?:CHARGES?|ON)\b', line, re.I):
                 continue   # a fee line ("THC - DESTINATION ON 40HC"), not the route
+            if re.match(r'\W*(?:TO|FROM)\b', line, re.I) and re.search(r'\bSDN\b|\bBHD\b|\bBERHAD\b|\bATTN\b|\bINVOICE\b|\bBOILERM\w*\W*$', line, re.I):
+                continue   # 1D11: "To : EXAMPLE SDN BHD": who the invoice is sent to, not where the cargo goes
             v = clean_place(m.group(1))
             if v:
                 out[key], out[key + 'Evidence'] = v, line[:120]
@@ -1651,6 +1674,7 @@ def route_from_text(text):
     a = re.sub(r'^.*\bEX\.?\s+', '', a, flags=re.I).strip(' ,.-')      # "ALL IN CHARGES EX. PORT KLANG" → PORT KLANG
     if re.search(r'\b(?:LOAD|CARGO|ONTO|VESSEL)\b', b, re.I) or _NOT_ROUTE.search(a + ' ' + b):
         return None
+    a = re.sub(r'^(?:(?:HAULAGE|TRANSPORT(?:ATION)?|TRUCKING|DELIVERY|COLLECTION|LORRY|TRAILER|LOW\s+LOADER|ONE\s+WAY|RETURN)\s+(?=[A-Z]))+', '', a, flags=re.I)   # 1D11: "Haulage Klang to Ipoh"
     return a, b
 
 
@@ -3115,6 +3139,7 @@ def _joins(doc,pg):
     held=doc.get('_held') or []        # 1D08: the pages between, with charges and no total ("continued on next page")
     if pg.get('invoiceRef') or not loose.get('fees') or max((doc.get('pages') or [0])+[h['page'] for h in held])!=pg.get('page',0)-1:return ''
     mine=(pg.get('supplier') or '').upper();have=(doc.get('supplier') or '').upper()
+    if re.match(r'\W*\d{1,2}[.)]?\s',mine):mine=''                      # 1D11: a charge line taken for the company's name
     if pg.get('supplierShort') and pg['supplierShort']!=doc.get('supplierShort'):return ''
     old=[f.get('netRM') for f in (doc.get('fees') or [])+[f for h in held for f in h['loose']['fees']]];new=[f.get('netRM') for f in loose['fees']]
     if not old or None in old or None in new:return ''
@@ -3895,6 +3920,19 @@ def _ai_list(_apr):
 _QXP='quantity × unit price of a line'
 
 
+_PAGE_OF=re.compile(r'(?i)\b(?:page|muka\s*surat|m/s)\s*(?:no\.?)?\s*:?\s*(\d{1,2})\s*(?:of|/|dari(?:pada)?)\s*(\d{1,2})\b')
+
+
+def _next_page_of_invoice(parsed,text,fields):
+ """1D11: page 2, 3 … of an invoice that prints its number, date and total on its other pages only: nothing on this page is unsure for want
+ of them (the pages are put together afterwards, and read again with the stronger model when the invoice does not add up)."""
+ m=_PAGE_OF.search(str(text or ''))
+ if not m or not 2<=int(m.group(1))<=int(m.group(2)):return False
+ if parsed.get('invoiceRef') or re.search(r'[A-Za-z0-9]{3}',str((fields or {}).get('no') or '')):return False
+ if re.search(r'(?i)\binv(?:oice|\.)?\s*(?:no|num(?:ber)?|#)\b',str(text or '')):return False
+ return any(f.get('netRM') is not None for f in parsed.get('fees') or [])
+
+
 def _ai_checked(parsed,text,page_no,_apr,fields,head=None):
  """1D03: one reading by Claude with everything that can be checked on it: the list under the copy against the copy, the
  number in the supplier's format, the number seen by Tesseract at the head of the page. → (reasons, rank)"""
@@ -3939,7 +3977,10 @@ def _ai_checked(parsed,text,page_no,_apr,fields,head=None):
    if _chk.places(parsed,head):more.append('amounts')            # 1D08: two amounts that changed places add up all the same
  except Exception:   # noqa: BLE001
   pass
- return _ai_judge(parsed,text,page_no,_apr,more)
+ why,rk=_ai_judge(parsed,text,page_no,_apr,more)
+ if why and (fields or {}).get('rows') and _next_page_of_invoice(parsed,text,fields):
+  why=[w for w in why if w not in ('invoice number','invoice date','rows do not add up to the printed total')]
+ return why,rk
 
 
 def _ai_head(page):
@@ -4043,6 +4084,7 @@ def _ai_settle(page,page_no,parsed,text,png,_apr,keep_other=False,fields=None,ti
   parsed['ocrWarnings']=[w for w in parsed.get('ocrWarnings') or [] if not str(w).startswith('Invoice date read as ')]+['Invoice date read as '+str(parsed.get('invoiceDate') or 'nothing')+' (or '+str(parsed['aiDateOther'])+') — check the invoice date on the PDF']
  for _k in ('aiNumberFilled','aiNumberOther','aiNumberTess','aiNumberTwice','aiDateOther','aiDateTess','aiAmountsTwice'):parsed.pop(_k,None)
  model=str(parsed.get('aiModel') or '')
+ if not why and note.endswith('was not better'):note=''               # 1D11: nothing is open: which model looked again says nothing
  if why:
   msg='Read by Claude ('+model+') — check on the PDF: '+', '.join(why)+note
  elif parsed.get('fees') and not _apr._TOTAL_LINE.search(str(text or '')) and not parsed.get('layoutProof'):
@@ -4340,7 +4382,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    apply_stamp_project_candidate(parsed,text,'page '+str(i+1)+' recognized text')
    # Certification stamps are often at the lower part of scanned invoices.
    # Run a targeted supplementary pass only if the project isn't reliably identified.
-   if ocr and not parsed.get('shipment') and not method.startswith('Claude'):
+   if ocr and not parsed.get('shipment') and not method.startswith('Claude') and _tesseract_binary_ready():
     try:
      import pytesseract
      from PIL import Image,ImageOps,ImageEnhance,ImageFilter
