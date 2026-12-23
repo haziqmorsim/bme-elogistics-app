@@ -3989,6 +3989,19 @@ async function qaSentences(body,name){try{const h={'Content-Type':'application/o
 /** the reading is used when it is proved, when the quotation is written in sentences, or when nothing was found here */
 function qaTakeSentences(g,res){if(!g)return false;const c=g.record.check||{},had=(res&&res.lines||[]).filter(l=>l.use&&l.rate!=null).length;
  return c.ok&&c.theirs!=null||!!g.prose||g.readBy==='ai'||!had}
+/* 1D07 · the two readings of a supplier's file compared. The server knows more kinds of tables (a price for every lorry or container size,
+   two tables side by side, units × days, options, a currency that is only in the cell's format): its reading is used when it adds up to the
+   printed total and the one made here does not agree with it, and, with no total to prove either, when they differ and it leaves no price out. */
+const qaRates=a=>a.map(v=>Math.round(Number(v)*100)/100).filter(v=>v).sort((x,y)=>x-y);
+function qaServerBetter(g,res){
+ if(!g||!g.record||g.readBy==='ai')return false;
+ const c=g.record.check||{},proved=!!(c.ok&&c.theirs!=null),here=qaProved(res),mine=(res&&res.lines||[]).filter(l=>l.rate!=null);
+ const a=qaRates(qaRecPriced(g.record).map(l=>l.rate)),b=qaRates(mine.map(l=>Math.abs(l.rate)));
+ if(!a.length)return false;
+ const same=a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<.011),other=qaRecPriced(g.record).filter(l=>l.alt).length;
+ if(same)return !here&&other>0&&mine.filter(l=>l.use).length>a.length-other;      // the same prices, but one lorry of several is used, not all of them
+ if(proved)return true;
+ return !here&&(!(g.record.unread||[]).length||a.length>=b.length)}
 function qaUseReading(g,label,quiet){const src=QA.source,r={...g.record,id:'',recordNo:label||'Supplier’s quotation',read:g.readBy||'text',unread:g.record.unread||[]};
  const manual=QA.supplierHintManual,hint=QA.supplierHint;if(!r.supplier&&hint)r.supplier=hint;
  qaUseRecord(r,true);QA.source=src;QA.sourceOk=false;QA.contentOk=false;if(manual){QA.supplierHint=hint;QA.supplierHintManual=true;qaFillTargets(false)}
@@ -4061,21 +4074,27 @@ async function qaReadFileInner(f){
    // 1D00: an e-mail written in sentences, with no total that proves any part of it
    if(!ai){const opts={subject:d.subject,bodyText:d.body,senderCompany:d.senderCompany};let best=null,any=false;
     try{const rs=[];if(String(d.body||'').trim())rs.push(BMQuoteDoc.parse(d.body,opts));for(const s of d.sources||[])if(s.pages&&s.pages.length)rs.push(qaBestReading(s.pages,opts));any=rs.some(qaProved);best=rs.sort((a,b)=>qaMailScore(b)-qaMailScore(a))[0]||null}catch(_){}
-    if(!any){info.textContent=`Reading the sentences of ${f.name}…`;const g=await qaSentences(buf,f.name);
-     if(qaTakeSentences(g,best)){QA.mail=null;$('#qaMailSrc').hidden=true;QA.drafts=null;$('#qaDraft').hidden=true;if(!g.record.supplier&&d.senderCompany)g.record.supplier=d.senderCompany;qaUseReading(g,f.name);
+    const own=!(d.sources||[]).some(s=>(s.pages||[]).some(p=>p.ocr));
+    if(!any||own&&(d.sources||[]).length){info.textContent=`Reading ${f.name}…`;const g=await qaSentences(buf,f.name);
+     if(!any&&qaTakeSentences(g,best)||qaServerBetter(g,best)){QA.mail=null;$('#qaMailSrc').hidden=true;QA.drafts=null;$('#qaDraft').hidden=true;if(!g.record.supplier&&d.senderCompany)g.record.supplier=d.senderCompany;qaUseReading(g,f.name);
       info.textContent=`${f.name} · e-mail from ${d.from||d.fromEmail||'supplier'} · read ${g.readBy==='ai'?'by the AI (Claude)':'sentence by sentence'}${g.record.lump?' · one price for the whole job':''} — check each price against the e-mail`;return}}}
    return qaUseMail(d,f.name,ai);}
   // V164F: PDFs and single-supplier sheets are read page by page — every line is classified (fee / not a fee)
   QA.mail=null;$('#qaMailSrc').hidden=true;
   let docRes=d.pages&&d.pages.length&&d.kind!=='excel-comparison'&&window.BMQuoteDoc?qaBestReading(d.pages):null;
   QA.aiNote='';
+  // 1D07: a PDF or an Excel file with its own text is read by the server's table reader as well (well under a second); a scan only when the fees prove nothing
+  let srv=null;
+  if(docRes&&(!qaProved(docRes)||!d.pages.some(p=>p.ocr))){info.textContent=`Reading the tables of ${f.name}…`;srv=await qaSentences(buf,f.name);
+   if(qaServerBetter(srv,docRes)){const c=srv.record.check||{},n=qaRecPriced(srv.record).length;QA.drafts=null;$('#qaDraft').hidden=true;qaUseReading(srv,f.name,true);
+    info.textContent=`${f.name} · ${n} price${n===1?'':'s'} read${c.ok&&c.theirs!=null?` — they add up to the printed total RM ${MONEY(c.theirs)}`:''}${srv.record.lump?' · one price for the whole job':''} · check each against the quotation`;return}}
   // 1D00: no total is printed to prove the fees — a letter or an e-mail in sentences, a lump sum
-  if(docRes&&!qaProved(docRes)&&!(docRes.totals||[]).length){info.textContent=`Reading the sentences of ${f.name}…`;const g=await qaSentences(buf,f.name);
+  if(docRes&&!qaProved(docRes)&&!(docRes.totals||[]).length){const g=srv;
    if(qaTakeSentences(g,docRes)){QA.drafts=null;$('#qaDraft').hidden=true;qaUseReading(g,f.name);
     info.textContent=`${f.name} · read ${g.readBy==='ai'?'by the AI (Claude)':'sentence by sentence'} · ${qaRecPriced(g.record).length} price${qaRecPriced(g.record).length===1?'':'s'}${g.record.lump?' · one price for the whole job':''} — check each against the quotation`;return}}
   if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=await qaAiRead(f,buf,d,info,docRes.lines.length?'The fees do not add up to the printed total':'No fee lines found');
    if(ai){const facts={...(ai.facts||{})};for(const [k,v] of Object.entries(docRes.facts||{}))if(facts[k]==null)facts[k]=v;docRes={...ai,facts,pages:docRes.pages,readings:1}}
-   else if((docRes.totals||[]).length){const g=await qaSentences(buf,f.name),c=g&&g.record.check||{};   // 1D00: the other reading of the system adds up
+   else if((docRes.totals||[]).length){const g=srv,c=g&&g.record.check||{};   // 1D00: the other reading of the system adds up
     if(c.ok&&c.theirs!=null){QA.drafts=null;$('#qaDraft').hidden=true;qaUseReading(g,f.name);info.textContent=`${f.name} · ${qaRecPriced(g.record).length} fees — they add up to the printed total RM ${MONEY(c.theirs)} · check each against the quotation`;return}}}
   if(docRes&&(docRes.lines.length||!(d.drafts||[]).length)){
    if(!docRes.lines.length){const scanned=d.kind==='image'||d.pages.some(p=>p.ocr||p.noText);

@@ -582,6 +582,10 @@ async function importFile(file){if(!canEdit()||!file)return;
   let meta={};try{if(window.BMQuoteDoc)meta={...((window.BMQuoteDoc.parse(text,{senderCompany:d.senderCompany,subject:d.subject})||{}).meta||{})}}catch(_){}
   if(!meta.supplier&&d.senderCompany)meta.supplier=d.senderCompany;if(!meta.ref&&d.quoteRef)meta.ref=d.quoteRef;
   let got=readQuotation(text,meta);let ai=false;
+  // 1D07: a table with a column for each lorry ("From | To | 3 ton | 10 ton"): the server gives every price its trip and its lorry
+  if(!(d.pages||[]).some(p=>p.ocr))try{const t=await fetch('/api/quotation-board/supplier-quote/text-read',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name),'X-Without-AI':'1'},body:buf});
+   const g=t.ok?await t.json():null,rows=((g&&g.record&&g.record.lines)||[]).map(l=>{const m=/^(.{2,60}?) → (.{2,60}?) — (.{2,60})$/.exec(String(l.type||''));return m&&KEYV.test(m[3])&&Number(l.rate)>0?{...blankLine(),from:m[1],to:m[2],vehicle:vehicleKey(m[3]).name||m[3],rate:String(l.rate),per:PER_OF[l.uom]||'Trip'}:null}).filter(Boolean);
+   if(rows.length>=2)got.lines=rows}catch(_){}
   if(!got.lines.length){E.reading='Not clear in the text — AI is reading it…';draw();
    try{const a=await fetch('/api/quotation-board/supplier-quote/ai-read',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name)},body:buf});
     const ad=await a.json().catch(()=>({}));

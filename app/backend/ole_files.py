@@ -449,8 +449,12 @@ def _short_str(d, off, lenbytes=2):
     return d[off:off + n].decode('latin-1')
 
 
-def read_xls(blob, max_rows=5000, max_cols=80):
-    """[(sheet name, visible, rows)] with rows as lists of str / float / None."""
+_BUILTIN = {9: '0%', 10: '0.00%', 2: '0.00', 4: '#,##0.00', 14: 'dd/mm/yyyy', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy', 22: 'dd/mm/yyyy h:mm'}
+
+
+def read_xls(blob, max_rows=5000, max_cols=80, formats=False):
+    """[(sheet name, visible, rows)] with rows as lists of str / float / None. formats (1D07): as the sheet shows it — the
+    currency and the unit of a number format, dates, per cent, no hidden rows and columns (sheet_cells.shown)."""
     ole = Ole(blob)
     wi = ole.find(0, 'Workbook')
     if wi is None:
@@ -459,8 +463,15 @@ def read_xls(blob, max_rows=5000, max_cols=80):
         raise OleError('This is not an Excel workbook (.xls)')
     data = ole.read(ole.entries[wi])
     recs = list(_records(data))
-    sst, sheets = [], []
+    sst, sheets, fmts, xfs = [], [], dict(_BUILTIN), []
     for k, (rt, d) in enumerate(recs):
+        if formats and rt == 0x041E and len(d) > 4:     # FORMAT
+            try:
+                fmts[struct.unpack_from('<H', d, 0)[0]] = _short_str(d, 2)
+            except (struct.error, IndexError, UnicodeDecodeError):
+                pass
+        elif formats and rt == 0x00E0 and len(d) >= 4:  # XF: the number format of a cell style
+            xfs.append(struct.unpack_from('<H', d, 2)[0])
         if rt == 0x0085:  # BOUNDSHEET
             pos = struct.unpack_from('<I', d, 0)[0]
             hidden, kind = d[4], d[5]
@@ -481,7 +492,7 @@ def read_xls(blob, max_rows=5000, max_cols=80):
                 pass
     out = []
     for pos, name, visible in sheets:
-        cells = {}
+        cells, styles, no_row, no_col = {}, {}, set(), set()
         i = pos
         last_formula = None
         while i + 4 <= len(data):
@@ -491,6 +502,18 @@ def read_xls(blob, max_rows=5000, max_cols=80):
             if rt == 0x000A and i > pos + 4:  # EOF of this sheet
                 break
             try:
+                if formats and rt in (0x0203, 0x027E, 0x0006):
+                    r, c, x = struct.unpack_from('<HHH', d)
+                    styles[(r, c)] = x
+                elif formats and rt == 0x00BD:
+                    r, c = struct.unpack_from('<HH', d)
+                    for k2 in range((len(d) - 6) // 6):
+                        styles[(r, c + k2)] = struct.unpack_from('<H', d, 4 + k2 * 6)[0]
+                elif formats and rt == 0x0208 and struct.unpack_from('<H', d, 12)[0] & 0x20:  # ROW, hidden
+                    no_row.add(struct.unpack_from('<H', d, 0)[0])
+                elif formats and rt == 0x007D and struct.unpack_from('<H', d, 8)[0] & 1:      # COLINFO, hidden
+                    a, b = struct.unpack_from('<HH', d)
+                    no_col |= set(range(a, min(b, a + 300) + 1))
                 if rt == 0x00FD:  # LABELSST
                     r, c, _, idx = struct.unpack_from('<HHHI', d)
                     cells[(r, c)] = sst[idx] if idx < len(sst) else ''
@@ -523,6 +546,17 @@ def read_xls(blob, max_rows=5000, max_cols=80):
                     last_formula = None
             except struct.error:
                 continue
+        if formats:
+            cells = {k: v for k, v in cells.items() if k[0] not in no_row and k[1] not in no_col}
+            import sheet_cells
+            dollar = not sheet_cells.ringgit(cells.values())
+            for k, v in cells.items():
+                f = fmts.get(xfs[styles[k]]) if styles.get(k) is not None and styles[k] < len(xfs) else None
+                if f and isinstance(v, float):
+                    plain = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', '', f.split(';')[0])
+                    cells[k] = sheet_cells.excel_day(v) if re.search(r'[dy]', plain, re.I) and 30000 < v < 80000 else sheet_cells.shown(v, f, dollar)
+            drop = sorted(no_row)
+            cells = {(r - sum(1 for x in drop if x < r), c): v for (r, c), v in cells.items()} if drop else cells
         if cells:
             nr = min(max(r for r, _ in cells) + 1, max_rows)
             nc = min(max(c for _, c in cells) + 1, max_cols)

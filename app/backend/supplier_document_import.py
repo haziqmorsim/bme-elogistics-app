@@ -194,16 +194,28 @@ def _parse_generic(rows, sheet_name=''):
     return lines
 
 
-def _rows_from_xlsx(blob):
-    import openpyxl
-    wb = openpyxl.load_workbook(io.BytesIO(blob), data_only=True, read_only=True)
-    out = []
-    for ws in wb.worksheets[:12]:
-        rows = []
-        for r in ws.iter_rows(min_row=1, max_row=min(ws.max_row or 400, 400), values_only=True):
-            rows.append(list(r)[:40])
-        out.append((ws.title, rows))
-    return out
+def _rows_from_xlsx(blob, formats=False):
+    import sheet_cells
+    return sheet_cells.xlsx_rows(blob, formats)
+
+
+def _excel_pages(blob, ai=True):
+    """1D07: the sheets of a workbook as a person sees them; a price list pasted on an empty sheet as a picture is read as a picture."""
+    import quote_pages
+    import sheet_cells
+    doc = quote_pages.sheet_pages(_rows_from_xlsx(blob, True))
+    figures = sum(1 for p in doc['pages'] for l in p['lines'] for c in l['cells'] if re.search(r'\d[.,]\d{2}\b', c['t']))
+    if figures < 2:
+        for n, data in sheet_cells.pictures(blob)[:3]:
+            try:
+                got = _pages_for(data, n, ai) if _is_image(data, n.lower()) else None
+            except Exception:  # noqa: BLE001 — a picture that cannot be read leaves the sheet as it is
+                got = None
+            if got and any(re.search(r'\d[.,]\d{2}\b', c['t']) for p in got['pages'] for l in p['lines'] for c in l['cells']):
+                for p in got['pages']:
+                    doc['pages'].append(dict(p, page=len(doc['pages']) + 1))
+                doc['pageCount'] = len(doc['pages'])
+    return doc
 
 
 def extract_excel(blob, name=''):
@@ -460,13 +472,13 @@ def _pages_for(blob, name, ai=True):
     if blob.startswith(b'%PDF'):
         return {'kind': 'pdf', **quote_pages.pdf_pages(blob, ai=ai)}
     if low.endswith(('.xlsx', '.xlsm')) or (blob.startswith(b'PK') and not low.endswith(('.docx', '.pptx', '.zip'))):
-        return {'kind': 'excel', **quote_pages.sheet_pages(_rows_from_xlsx(blob))}
+        return {'kind': 'excel', **_excel_pages(blob, ai)}
     if low.endswith('.csv'):
         rows = [r for r in csv.reader(io.StringIO(blob.decode('utf-8-sig', errors='replace')))][:400]
         return {'kind': 'excel', **quote_pages.sheet_pages([('CSV', rows)])}
     if low.endswith('.xls') or (blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' and not low.endswith('.msg')):
         import ole_files
-        sheets = [(n, rows) for n, visible, rows in ole_files.read_xls(blob) if visible and rows]
+        sheets = [(n, rows) for n, visible, rows in ole_files.read_xls(blob, formats=True) if visible and rows]
         return {'kind': 'excel', **quote_pages.sheet_pages(sheets)}
     if _is_image(blob, low):
         from PIL import Image
@@ -560,12 +572,41 @@ def _no_text_tip():
     return ' Is it blurred, very small or sideways? Take the photo again, straight and in good light, or use the supplier\'s own PDF.'
 
 
+def _cannot_open(blob, low):
+    """1D07: a file with a password, or a broken one, says so in words the user can act on; '' when it opens."""
+    kind = 'PDF' if blob.startswith(b'%PDF') else 'Excel'
+    if kind == 'Excel' and not low.endswith(('.xlsx', '.xlsm', '.xls')):
+        return ''
+    locked = 'This %s file has a password. Open it, save a copy without the password, and upload that.' % kind
+    broken = 'This %s file is damaged and cannot be opened. Ask the supplier to send it again, or save it again and upload that.' % kind
+    if kind == 'PDF':
+        try:
+            import pymupdf as fitz
+            with fitz.open(stream=blob, filetype='pdf') as pdf:
+                return locked if pdf.needs_pass else '' if len(pdf) else broken
+        except Exception:  # noqa: BLE001 — whatever the library says, it does not open
+            return broken
+    if blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
+        return locked if 'EncryptedPackage'.encode('utf-16-le') in blob else ''
+    if blob.startswith(b'PK'):
+        import zipfile
+        try:
+            with zipfile.ZipFile(io.BytesIO(blob)) as z:
+                return '' if any(n.startswith('xl/') for n in z.namelist()) else ('' if not low.endswith(('.xlsx', '.xlsm')) else broken)
+        except zipfile.BadZipFile:
+            return broken
+    return ''
+
+
 def extract(blob, name='', store=True, with_pages=False, ai=True):
     if not blob:
         raise ValueError('Empty file')
     if len(blob) > MAX_BYTES:
         raise ValueError('File must be under 25 MB')
     low = (name or '').lower()
+    shut = _cannot_open(blob, low)
+    if shut:
+        raise ValueError(shut)
     import eml_files
     if with_pages and (blob.startswith(b'%PDF') or low.endswith('.pdf')):
         # V164F: the quotation workbench reads the whole document layout itself (quote_doc_parser.js)
@@ -589,9 +630,9 @@ def extract(blob, name='', store=True, with_pages=False, ai=True):
             import quote_pages
             if name.lower().endswith('.csv'):
                 sheets = [('CSV', [r for r in csv.reader(io.StringIO(blob.decode('utf-8-sig', errors='replace')))][:400])]
+                result.update(quote_pages.sheet_pages(sheets))
             else:
-                sheets = _rows_from_xlsx(blob)
-            result.update(quote_pages.sheet_pages(sheets))
+                result.update(_excel_pages(blob, ai))
     elif with_pages and eml_files.is_mail(blob, name):
         # V165A: an Outlook e-mail from the supplier (body text, attached PDF / Excel, pictures of the quote)
         result = extract_email(blob, ai, name)

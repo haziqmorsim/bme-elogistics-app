@@ -357,7 +357,29 @@ def _word_space(words):
     return min(1.9, 1.5 * gaps[len(gaps) // 2]) if len(gaps) >= 12 else 0.0
 
 
-def lines_from_words(words, space=0.0):
+def _uprights(page):
+    """1D07: the upright lines of the tables drawn on a page, [(x, top, bottom)] — a figure and the unit in the next box of a ruled
+    table can stand closer than two words of a sentence."""
+    out = []
+    try:
+        for d in page.get_drawings():
+            for it in d.get('items') or []:
+                if it[0] == 'l' and abs(it[1].x - it[2].x) < 1 and abs(it[1].y - it[2].y) > 5:
+                    out.append(((it[1].x + it[2].x) / 2, min(it[1].y, it[2].y), max(it[1].y, it[2].y)))
+                elif it[0] == 're':
+                    r = it[1]
+                    if r.width < 2.5 and r.height > 5:
+                        out.append(((r.x0 + r.x1) / 2, r.y0, r.y1))
+                    elif r.width > 12 and 8 < r.height < 400 and d.get('type') in ('s', 'fs') and d.get('color'):
+                        out += [(r.x0, r.y0, r.y1), (r.x1, r.y0, r.y1)]
+            if len(out) > 6000:
+                return []
+    except Exception:  # noqa: BLE001 — a drawing that cannot be read: the words alone say the columns
+        return []
+    return out
+
+
+def lines_from_words(words, space=0.0, uprights=()):
     """words: (x0, y0, x1, y1, text). Returns [{'y', 'cells': [{'t', 'x0', 'x1'}]}] top to bottom.
     Words on one printed line are grouped by their vertical centre; a horizontal gap clearly wider
     than a space starts a new cell (a new column)."""
@@ -386,7 +408,8 @@ def lines_from_words(words, space=0.0):
                 gap = w[0] - cells[-1]['x1']
                 chars = max(1, sum(len(x[4]) for x in r['w']))
                 avg = sum(x[2] - x[0] for x in r['w']) / chars       # average character width on this line
-                if gap <= max(h * 0.6, avg * 1.25, space * tall):
+                ruled = gap > .5 and (len(cells) > 1 or re.search(r'\d', w[4]) or re.search(r'\d\S*$', cells[-1]['t'])) and any(cells[-1]['x1'] - .8 <= x <= w[0] + .8 and a <= (w[1] + w[3]) / 2 <= b for x, a, b in uprights)
+                if gap <= max(h * 0.6, avg * 1.25, space * tall) and not ruled:
                     cells[-1]['t'] += ' ' + w[4]
                     cells[-1]['x1'] = w[2]
                     continue
@@ -1134,7 +1157,7 @@ def pdf_pages(blob, ocr=True, ai=True):
                 except Exception:
                     pass
             pages.append({'page': i + 1, 'ocr': False, 'width': round(float(page.rect.width), 1),
-                          'lines': lines_from_words(words), 'noText': not words})
+                          'lines': lines_from_words(words, uprights=_uprights(page) if words and not need else ()), 'noText': not words})
             if need:
                 try:  # 1D03: scanned sideways, upside down or crooked, a photo: put right before anyone reads it
                     import page_image
@@ -1229,8 +1252,9 @@ def pdf_pages(blob, ocr=True, ai=True):
 def sheet_pages(sheets):
     """[(name, rows)] from Excel / CSV → the same page shape; the column number is the position."""
     pages = []
+    import sheet_cells
     for n, (name, rows) in enumerate(sheets[:MAX_PAGES]):
-        lines = []
+        lines, rows = [], sheet_cells.as_prices(rows)
         for r_i, row in enumerate(rows[:MAX_LINES_PER_PAGE]):
             cells = []
             for c_i, v in enumerate(row or []):
@@ -1242,6 +1266,6 @@ def sheet_pages(sheets):
                 if t:
                     cells.append({'t': t, 'x0': c_i * 10, 'x1': c_i * 10 + 9})
             if cells:
-                lines.append({'y': r_i, 'cells': cells})
+                lines.append({'y': r_i * 11, 'cells': cells})          # 1D07: a row's height, as on a printed page (a row left empty is a gap)
         pages.append({'page': n + 1, 'sheet': _clean(name)[:60], 'ocr': False, 'width': 400, 'lines': lines, 'noText': not lines})
     return {'pages': pages, 'pageCount': len(sheets), 'truncated': len(sheets) > MAX_PAGES}

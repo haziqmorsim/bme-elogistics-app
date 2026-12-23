@@ -325,6 +325,13 @@ def lost_points(lines):
         plain = [q for _, q in cells if q is not c and abs(q['x1'] - c['x1']) <= 5 and re.fullmatch(r'(?:(?:RM|MYR|USD|SGD)\s?)?[\d,]{1,9}', q['t'].strip())]
         if len(col) >= 3 and len(plain) * 4 <= len(col) or len(col) >= 2 and not plain and not re.search(r',\d{3}$', m.group(2)):
             d = _digits(m.group(2))
+            # 1D07: how wide it is printed tells a price without cents ("430") from one whose point was not seen ("4.30"): the point takes half
+            # a figure's room
+            one = sorted((p['x1'] - p['x0']) / (len(_digits(p['t'])) + .5 * len(re.findall(r'[.,]', p['t']))) for p in col if not re.match(r'[A-Z]', p['t'].strip()) and p['x1'] > p['x0'])
+            if one and not m.group(1) and len(d) <= 4:
+                w, room = one[len(one) // 2], c['x1'] - c['x0'] - .5 * m.group(2).count(',') * one[len(one) // 2]
+                if room < (len(d) + .27) * w and room > (len(d) - .6) * w:
+                    continue
             v = int(d[:-2])
             c['t'] = m.group(1) + (f'{v:,}' if any(',' in p['t'] for p in pointed) else str(v)) + '.' + d[-2:]
             n += 1
