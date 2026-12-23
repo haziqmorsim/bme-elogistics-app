@@ -790,6 +790,8 @@
     // printed totals); the reading that adds up to their total is used
     if (progress) progress('Reading the text of ' + file.name + ' — every fee, the totals and the terms…');
     // 1D10: the system's reading comes with Claude's when nothing proved it — the file is not sent a second time
+    // 1D11: every price was seen a second time on its own fee's line: nothing else to read
+    if (ai && ai.seen && ai.record.check && ai.record.check.ok) return draft(ai.record, 'ai', await shaOf());
     let tx = (ai && ai.text) || null; if (!tx) try { tx = await post('/api/quote-records/read-text'); } catch (_) { tx = null; }
     if (tx && (!ai || adds(tx.record))) return draft(tx.record, 'text', tx.sha || await shaOf());
     // 1D00: nothing adds up to a printed total — Claude's reading stays, unless it gives a price that is printed nowhere

@@ -1413,7 +1413,39 @@ def table(rows, head, cols, end, tot_from, eu=False):
             best = (total, got, cs)
     if not best:
         return [], 0.0
-    return _group(best[1], best[2], em, exact), best[0]
+    got = _group(best[1], best[2], em, exact)
+    for f in got:
+        _own_unit(f)
+    return got, best[0]
+
+
+_TAIL_UNIT = re.compile(r"^(?P<d>.*[A-Za-z)].*?)\s+(?:(?P<p>per\s+|/\s?)(?P<u>[A-Za-z0-9/']{2,9})|(?P<b>CTRS?|CNTRS?|CONT|SHPTS?|CBM|W/M|TRIPS?))$")
+
+
+def _own_unit(f):
+    """1D11: a table copied without its "Unit" heading, or a unit misread by a letter ("/sct"): on a line whose quantity × price is its
+    amount, "Seal Fee per 40HC" is the Seal Fee, per 40HC."""
+    if f.get('uom') or not f.get('desc') or not _near(f.get('qty'), f.get('rate'), f.get('net'), f.get('qty_d') or 0, f.get('rate_d') or 2):
+        return
+    m = _TAIL_UNIT.match(f['desc'])
+    if not m:
+        # left out of the row as the table has no column for it: it stands after the name in the printed line
+        t = re.sub(r'\s+', ' ', str(f.get('raw') or ''))
+        k = t.find(re.sub(r'\s+', ' ', f['desc']))
+        n = re.match(r"\s*(?:per |/ ?)?([A-Za-z0-9/']{2,9})\s+[\d,.]+\s", t[k + len(re.sub(r'\s+', ' ', f['desc'])):]) if k >= 0 else None
+        if n and is_unit(n.group(1)) and not n.group(1).isdigit():
+            f['uom'] = n.group(1)
+        return
+    u = m.group('u') or m.group('b')
+    if not is_unit(u):
+        if m.group('p').strip() != '/':
+            return
+        import difflib
+        near = difflib.get_close_matches(u.upper(), ('SET', 'CNTR', 'SHPT', 'TRIP', 'UNIT', 'CONT', 'CBM', 'LOT', 'DAY'), 1, .6)
+        if not near:
+            return
+        u = near[0]
+    f['desc'], f['uom'] = m.group('d'), u
 
 
 def _spread(cols, body, atoms, em):

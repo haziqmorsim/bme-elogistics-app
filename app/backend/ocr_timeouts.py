@@ -7,8 +7,18 @@ budget (BM_OCR_PAGE_SECONDS in v46_batch_ocr), so nothing can hang.
 """
 import functools
 import os
+import threading
+
+import pdf_turn
 
 _DONE = []
+HALT = threading.local()       # 1D11: HALT.now — this thread's reading is not needed any more (what it was for is settled)
+
+
+class NotNeeded(RuntimeError):
+    """Raised instead of another Tesseract pass once the thread was told to stop."""
+
+
 # 1C50: Tesseract's second look at a weak line as white-on-black text costs 10–25 % of a read; BM_OCR_NO_INVERT=1 skips
 # it. Off by default: on the 43-page test bundle it lost two amounts (98.2 % → 97.2 %) for 5 % less time.
 _NO_INVERT = os.environ.get('BM_OCR_NO_INVERT') == '1'
@@ -42,6 +52,9 @@ def install():
                 pic = args[0].copy()
                 pic.format = 'PPM'
                 args = (pic,) + tuple(args[1:])
+            halt = getattr(HALT, 'now', None)
+            if halt is not None and halt.is_set():
+                raise NotNeeded('this reading is not needed any more')
             t = kwargs.get('timeout')
             if isinstance(t, (int, float)) and t > 0:
                 kwargs['timeout'] = t * k
@@ -53,7 +66,8 @@ def install():
                         args = (args[0], cfg) + tuple(args[2:])
                     else:
                         kwargs['config'] = cfg
-            return _fn(*args, **kwargs)
+            with pdf_turn.away():      # Tesseract is a program of its own: others may read their PDF meanwhile
+                return _fn(*args, **kwargs)
         scaled._bm_scaled = True
         setattr(pytesseract, name, scaled)
     _DONE.append(k)

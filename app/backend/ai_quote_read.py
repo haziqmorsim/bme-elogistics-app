@@ -8,6 +8,7 @@ uses that reading only on proof (its lines add up to a total that is printed in 
 Only with a Claude key (ANTHROPIC_API_KEY). Nothing is stored. BM_AI_QUOTE_READ=0 turns it off.
 """
 import base64
+import io
 import json
 import os
 import re
@@ -432,13 +433,24 @@ def _second_look(blob, name, content):
     """1D03: a scan has no text of its own to check the AI's figures with. Tesseract reads it as well, while the AI does (another
     thread); what it saw is only compared. → a function: the result, or None (no scan, not ready in time, nothing read)."""
     if os.environ.get('BM_QUOTE_SECOND_LOOK', '1') == '0' or not any(b.get('type') == 'image' for b in content):
-        return lambda wait: None
+        none = lambda wait: None          # noqa: E731
+        none.settled = lambda rec, wait: False
+        return none
     box = {}
+    once, stop = threading.Event(), threading.Event()
 
     def run():
-        try:
-            import quote_text_read as QT
-            box['got'] = QT.second_look(blob, name)
+        import ocr_timeouts
+        import quote_text_read as QT
+        ocr_timeouts.HALT.now = stop
+        try:                                                              # 1D11: each picture once first …
+            from PIL import Image
+            box['quick'] = QT.quick_look([Image.open(io.BytesIO(base64.b64decode(b['source']['data']))).convert('RGB') for b in content if b.get('type') == 'image'])
+        except Exception:  # noqa: BLE001
+            box['quick'] = None
+        once.set()
+        try:                                                              # … and thoroughly, unless that settled it
+            box['got'] = None if stop.is_set() else QT.second_look(blob, name)
         except Exception:  # noqa: BLE001 — no Tesseract here, nothing read
             box['got'] = None
     t = threading.Thread(target=run, daemon=True)
@@ -450,6 +462,22 @@ def _second_look(blob, name, content):
         if time.time() - began > .05:
             _TOOK.look = round(getattr(_TOOK, 'look', 0) + time.time() - began, 1)
         return box.get('got')
+
+    def settled(rec, wait):
+        """True when the quick reading has every price where Claude read it: the thorough one stops."""
+        began = time.time()
+        once.wait(max(0.0, wait))
+        if time.time() - began > .05:
+            _TOOK.look = round(getattr(_TOOK, 'look', 0) + time.time() - began, 1)
+        try:
+            import quote_text_read as QT
+            if box.get('quick') and QT.confirms(box['quick'], rec):
+                stop.set()
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+    result.settled = settled
     return result
 
 
@@ -516,7 +544,11 @@ def read_record(blob, name=''):
     # again, and what it still reads differently is shown to be checked
     import quote_text_read as QT
     scan = any(b.get('type') == 'image' for b in content)
-    if scan and not QT.exact(rec):
+    # 1D11: one quick reading of the scan with every price on its own fee's line settles it; else the thorough one as before
+    seen = scan and look.settled(rec, min(12.0, max(3.0, started + TIME_LIMIT - time.time())))
+    if seen:
+        pass
+    elif scan and not QT.exact(rec):
         # 1D10: the second reader began with the AI, about ten seconds a page: it is waited for that long, not for as long as it takes
         pages_ = sum(1 for b in content if b.get('type') == 'image')
         other = look(min(TIME_LIMIT * 1.15, max(LOOK_TIME + 9.0 * (pages_ - 1), time.time() - started + 5.0)) - (time.time() - started))
@@ -577,7 +609,7 @@ def read_record(blob, name=''):
         except Exception:  # noqa: BLE001 — a check only
             own = None
     open_ = rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok')
-    text_ = ('' if scan and rec.get('unread') else QT.plain_text(blob, name) or (own or {}).get('text') or '') if open_ else ''
+    text_ = ('' if seen or scan and rec.get('unread') else QT.plain_text(blob, name) or (own or {}).get('text') or '') if open_ else ''
 
     def doubts(r):
         gone = QT.left_out(own, r) if own else []
@@ -611,7 +643,9 @@ def read_record(blob, name=''):
            'took': {'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
     # 1D10: nothing proves these fees: the system's own reading goes with them — its pages were read already for the comparison, so the
     # page need not send the file a second time and wait for it
-    if rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):
+    if seen:
+        out['seen'] = True                                                 # every price confirmed: no other reading is needed
+    elif rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):
         doc = ((own or {}) if not scan else (look(0) or {})).get('doc')
         if doc:
             try:

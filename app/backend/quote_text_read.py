@@ -3327,26 +3327,17 @@ def _row_figures(r):
         {float(c['t'].strip().replace(',', '')) for c in r.cells if re.fullmatch(r'\d{1,3}(?:,?\d{3})*\.\d{2}', c['t'].strip())}
 
 
-def second_look(blob, name=''):
-    """The scanned pages of a quotation read by Tesseract, for comparing Claude's prices with: {'rows': [(text, {amount, …})],
-    'maybe': {amount: {other readings of it}}} — or None when nothing in it is a scan."""
-    import supplier_document_import as sdi
-    with _turn():
-        doc = sdi.extract(blob, name, store=False, with_pages=True, ai=False)
-    pages = [p for p in list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []] if p.get('ocr')]
-    if not pages:
-        return None
+def _look_of(rows_, pages, doc=None):
+    """What a reading of the scan's rows says about its prices (second_look, quick_look)."""
     rows, maybe, per = [], {}, []
-    for r in rows_of({'pages': pages}):
+    for r in rows_:
         am = _row_figures(r)
         said = [c['t'].strip() for c in r.cells if _UNIT_CELL.fullmatch(c['t'].strip()) and not c['t'].strip().isdigit()]
-        if am and said:
-            per.append((am, said))
         # 1D08: without the unit printed beside it: "EDI Fee /shpt" is the EDI Fee (its price read differently went by unsaid)
         words = [c['t'] for c in r.cells if re.search(r'[A-Za-z]{2}', c['t'])]
         rows.append((' '.join(words[:1] + [w for w in words[1:] if not _UNIT_CELL.fullmatch(w.strip())]), am))
         if am and said:
-            per[-1] = (rows[-1][0], am, said)
+            per.append((rows[-1][0], am, said))
     for p in pages:
         for d in p.get('doubts') or []:
             vs = [round(v, 2) for v in (_figure(t) for t in [d['t']] + list(d.get('alt') or [])) if v is not None]
@@ -3356,6 +3347,54 @@ def second_look(blob, name=''):
     if any(not am and re.search(r'\b(?:total|amount|jumlah)\b', t, _F) and not re.search(r'\b(?:rate|price|harga|kadar)\b', t, _F) and len(t) < 90 for t, am in rows):
         per = []
     return {'rows': rows, 'maybe': maybe, 'units': [x for x in per if x[0]], 'blur': any(p.get('blur') for p in pages), 'doc': doc}
+
+
+def quick_look(pictures):
+    """1D11: the pictures Claude is given, read once by Tesseract (second_look reads a page five to ten times): enough when it sees every
+    price where Claude read it (confirms). → as second_look, or None."""
+    import page_ocr
+    rows, blur = [], False
+    for n, img in enumerate(pictures, 1):
+        h = page_ocr.Head(img, 1.0)
+        blur = blur or h.blur
+        rows += [Row([{'t': c.t, 'x0': c.x0, 'x1': c.x1} for c in r.cells], page=n, y=getattr(r, 'y', 0) or 0, ocr=True) for r in h.rows]
+    got = _look_of([r for r in rows if r.cells], [{'blur': blur}])
+    return got if got['rows'] else None
+
+
+def confirms(look, rec):
+    """1D11: this one reading of the scan has every price of the record on the line of its own fee, per the same unit, sees no fee that is left
+    out, and no total the record does not have: nothing is left to compare."""
+    if not look or look.get('blur') or not (rec.get('check') or {}).get('ok'):
+        return False
+    lines = [l for l in rec.get('lines') or [] if l.get('rate')]
+    if not lines or any(l.get('uom') == '%' for l in lines):
+        return False
+    rows = [x for x in look['rows'] if x[0] and x[1]]
+    for l in lines:
+        price = {round(abs(float(l['rate'])), 2)}
+        on = [(_alike_words(l.get('type'), n), am) for n, am in rows]
+        top = max([a for a, _ in on] or [0])
+        if top < .75 or not any(price & am for a, am in on if a >= top - .01):
+            return False
+    open_ = {**rec, 'check': {}}
+    if against(look, open_) or other_basis(look, open_) or missed(look, open_) or swapped(look, rec):
+        return False
+    if (rec.get('check') or {}).get('theirs') is None and any(TOTAL_RX.search(n) and any(v >= 5 for v in am) for n, am in look['rows']):
+        return False
+    return True
+
+
+def second_look(blob, name=''):
+    """The scanned pages of a quotation read by Tesseract, for comparing Claude's prices with: {'rows': [(text, {amount, …})],
+    'maybe': {amount: {other readings of it}}} — or None when nothing in it is a scan."""
+    import supplier_document_import as sdi
+    with _turn():
+        doc = sdi.extract(blob, name, store=False, with_pages=True, ai=False)
+    pages = [p for p in list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []] if p.get('ocr')]
+    if not pages:
+        return None
+    return _look_of(rows_of({'pages': pages}), pages, doc)
 
 
 def against(look, rec):

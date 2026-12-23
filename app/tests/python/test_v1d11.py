@@ -125,6 +125,46 @@ t = R._ask('aGVsbG8=', 1)
 check('an older model is asked without the setting', t and len(ASKED) == 2 and 'output_config' not in ASKED[-1], ASKED)
 check('the seconds of each question are kept', len(R.TOOK) == 3, R.TOOK)
 
+# ── a table copied without its unit heading, a unit misread by a letter
+for hd in ('No   Description   Qty   Unit Price (RM)   Amount (RM)\n', HEAD):
+    t = 'Page 3 of 3\n' + hd + '13   Lift On Lift Off (2)   per 40HC   2   78.00   156.00\n14   Bunker Adjustment Factor   CTR   1   271.00   271.00\n15   EDI Fee   /sct   2   24.00   48.00\nTOTAL (RM)   475.00\n'
+    q = S.parse_page(3, t, 'Claude page reading')['loose']['fees']
+    check('units without a heading', [(f['description'], f['uom']) for f in q] == [('Lift On Lift Off (2)', '40HC'), ('Bunker Adjustment Factor', 'CTR'), ('EDI Fee', 'SET')], [(f['description'], f['uom']) for f in q])
+
+# ── a quotation's scan: one quick reading that sees every price on its own line is enough
+import quote_text_read as Q      # noqa: E402
+
+rec = {'lines': [{'type': 'Seal Fee', 'rate': 22.5, 'uom': 'CONT', 'currency': 'MYR'}, {'type': 'Documentation Fee', 'rate': 150.0, 'uom': 'SET', 'currency': 'MYR'}, {'type': 'Customs Clearance', 'rate': 300.0, 'uom': 'SHPT', 'currency': 'MYR'}],
+       'check': {'ok': True, 'theirs': None}, 'quotedTotal': {}, 'cargo': {}}
+look = lambda *rows, **k: dict({'rows': [(n, set(a)) for n, a in rows], 'maybe': {}, 'units': [], 'blur': False, 'doc': None}, **k)      # noqa: E731
+ALL = (('Seal Fee', [22.5]), ('Documentation Fee', [150.0]), ('Customs Clearance', [300.0]))
+check('every price seen', Q.confirms(look(*ALL), rec))
+check('one read differently is not', not Q.confirms(look(('Seal Fee', [22.5]), ('Documentation Fee', [160.0]), ('Customs Clearance', [300.0])), rec))
+check('two that changed places are not', not Q.confirms(look(('Seal Fee', [150.0]), ('Documentation Fee', [22.5]), ('Customs Clearance', [300.0])), rec))
+check('a fee it did not see is not', not Q.confirms(look(*ALL[:2]), rec))
+check('a charge that is in no line is not', not Q.confirms(look(*ALL, ('Haulage Charges', [650.0])), rec))
+check('a printed total nobody read is not', not Q.confirms(look(*ALL, ('Total', [472.5])), rec))
+check('a picture out of focus is not', not Q.confirms(look(*ALL, blur=True), rec))
+check('fees that do not come to their total are not', not Q.confirms(look(*ALL), {**rec, 'check': {'ok': False, 'theirs': 500.0, 'diff': 27.5}}))
+import threading      # noqa: E402
+
+import ocr_timeouts as T      # noqa: E402
+
+T.install()
+import pytesseract      # noqa: E402
+from PIL import Image      # noqa: E402
+
+T.HALT.now = threading.Event()
+T.HALT.now.set()
+try:
+    pytesseract.image_to_data(Image.new('L', (40, 40), 255))
+    check('a reading nobody needs stops', False)
+except T.NotNeeded:
+    check('a reading nobody needs stops', True)
+T.HALT.now = None
+js = open(os.path.join(ROOT, 'web', 'quote_records.js'), encoding='utf-8').read()
+check('the page asks for no second reading then', 'ai.seen && ai.record.check && ai.record.check.ok' in js)
+
 src = open(os.path.abspath(__file__), encoding='utf-8').read()
 check('English only here', not re.search('[\u4e00-\u9fff]', src))
 print('test_v1d11: %d passed, %d failed' % (P, F))
