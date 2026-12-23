@@ -131,7 +131,7 @@ ai_agent.provider = lambda: 'gemini'
 check('not with the free Gemini (files are not sent to Google)', not ai_quote_read.enabled())
 check('server route', "url=='/api/quotation-board/supplier-quote/ai-read'" in srv and 'ai_quote_read.read(' in srv)
 wb = (ROOT / 'web' / 'quotation_workbench.js').read_text(encoding='utf-8')
-check('workbench: the AI is asked only when the reading does not add up', "if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=await qaAiRead(" in wb)
+check('workbench: the AI is asked only when the reading does not add up', "if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=srv&&srv.asked?null:await qaAiRead(" in wb)
 check('workbench: used only when its total is printed in the file', '(qaPrinted(text,r.total)||qaPrinted(text,r.subtotal))' in wb)
 # 1C49: the Ask AI page (which could start a quotation from files) is replaced by the Ollie chat; the quotation page keeps it
 check('quotation page: files → new quotation', 'window.bmQuotationFromFiles=async function' in wb and not (ROOT / 'web' / 'ai_widget.js').exists())

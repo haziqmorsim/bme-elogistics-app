@@ -101,7 +101,7 @@ check('PC: extra readings straight away (as before)', pg2.get('alternates') == [
 srv = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
 js = open(os.path.join(ROOT, 'web', 'bm_big_upload.js'), encoding='utf-8').read()
 wb = open(os.path.join(ROOT, 'web', 'quotation_workbench.js'), encoding='utf-8').read()
-check('server: page-by-page routes under the invoice / verification permissions', "/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|finish)" in srv)   # 1C57: + pages
+check('server: page-by-page routes under the invoice / verification permissions', "/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|state|finish)" in srv)   # 1C57: + pages
 check('page: several pages at the same time, progress answered locally', 'pagedScan' in js and "path === '/api/scan/progress'" in js and 'lane()' in js)
 check('quotation: extra readings only when the normal reading does not add up', 'async function qaFillAlternates' in wb and 'qaGrandOk(res)' in wb and 'await qaFillAlternates(d' in wb)
 check('price history: Details opens the fee source detail', 'BMOpenFeeRecord' in wb and 'BMOpenFeeRecord' in open(os.path.join(ROOT, 'web', 'index.html'), encoding='utf-8').read())

@@ -95,7 +95,7 @@ src = (ROOT / 'server.py').read_text(encoding='utf-8')
 check('extract says where a supplier quotation was used', "out['usedBefore']=trip_requests.check_used(" in src)
 # 1C52: the review route comes first (the Review right is enough for it), every other trip route needs Quotation edit
 check('trip routes behind Quotation (or, 1C95, Quote Data) edit access', "if url.startswith('/api/quotation-trips'):" in src and "access.allowed_any(user,('quotation','quotedata'),'edit')" in src.split("if url.startswith('/api/quotation-trips'):")[1][:1600])
-check('PDF scans take turns (PyMuPDF is not thread-safe)', '_PDF_TURN=threading.Lock()' in src and 'with _PDF_TURN:' in src)
+check('PDF scans take turns (PyMuPDF is not thread-safe)', '_PDF_TURN=_pdf_turn.TURN' in src and 'with _PDF_TURN:' in src)
 cs = (ROOT / 'backend' / 'cloud_store.py').read_text(encoding='utf-8')
 # 1C43: the hosted start now downloads only the small data files and the workbook list — the big workbook and the
 # quotation import payloads are fetched when used

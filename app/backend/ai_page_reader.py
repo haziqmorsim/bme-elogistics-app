@@ -26,6 +26,8 @@ import re
 import threading
 import time
 
+import pdf_turn
+
 TIME_LIMIT = 60            # seconds for one page (the quick model)
 TIME_LIMIT_2 = 90          # the stronger model writes more slowly
 PAUSE_SECONDS = 60
@@ -99,7 +101,7 @@ def _month():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m')
 
 
-def take_page():
+def take_page(again=True):
     """One page from this month's allowance (counted in the database, shared by every server); False when used up."""
     try:
         import db_backend as db
@@ -112,6 +114,9 @@ def take_page():
             c.commit()
         return bool(row) and int(row[0]) <= _limit()
     except Exception:  # noqa: BLE001 — no counter, no Claude reading (never an unlimited bill)
+        if again:                                # 1D10: the database busy for a moment does not cost the page its good reading
+            time.sleep(.6)
+            return take_page(False)
         return False
 
 
@@ -376,10 +381,11 @@ def _ask(png, tier):
             return _why('the AI service was busy a moment ago')
         try:
             import requests
-            r = requests.post(os.environ.get('BM_AI_API_URL') or ai_agent.API_URL, json=body,
-                              timeout=(10, TIME_LIMIT if tier == 1 else TIME_LIMIT_2), headers={
-                                  'x-api-key': ai_agent.api_key(), 'anthropic-version': '2023-06-01',
-                                  'content-type': 'application/json'})
+            with pdf_turn.away():
+                r = requests.post(os.environ.get('BM_AI_API_URL') or ai_agent.API_URL, json=body,
+                                  timeout=(10, TIME_LIMIT if tier == 1 else TIME_LIMIT_2), headers={
+                                      'x-api-key': ai_agent.api_key(), 'anthropic-version': '2023-06-01',
+                                      'content-type': 'application/json'})
         except Exception as e:  # noqa: BLE001 — network / timeout
             return _why('no answer in time' if 'imeout' in type(e).__name__ else 'network: ' + type(e).__name__)
         if r.status_code in (429, 529):
@@ -388,7 +394,8 @@ def _ask(png, tier):
             except ValueError:
                 wait = 5.0
             if attempt < 5 and waited + wait <= WAIT_LIMIT:
-                time.sleep(wait)
+                with pdf_turn.away():
+                    time.sleep(wait)
                 waited += wait
                 continue
             _pause(60)

@@ -789,7 +789,8 @@
     // quotation's own text (tables, fees written as text, included / at cost / if incurred, charges in the terms, the
     // printed totals); the reading that adds up to their total is used
     if (progress) progress('Reading the text of ' + file.name + ' — every fee, the totals and the terms…');
-    let tx = null; try { tx = await post('/api/quote-records/read-text'); } catch (_) { tx = null; }
+    // 1D10: the system's reading comes with Claude's when nothing proved it — the file is not sent a second time
+    let tx = (ai && ai.text) || null; if (!tx) try { tx = await post('/api/quote-records/read-text'); } catch (_) { tx = null; }
     if (tx && (!ai || adds(tx.record))) return draft(tx.record, 'text', tx.sha || await shaOf());
     // 1D00: nothing adds up to a printed total — Claude's reading stays, unless it gives a price that is printed nowhere
     if (ai && tx && tx.prose && (ai.record.unprinted || []).length && (tx.record.unread || []).length <= (ai.record.unread || []).length) return draft(tx.record, 'text', tx.sha || await shaOf());

@@ -211,11 +211,11 @@ def page(ref, page_no, ai=False):
 
 
 def batch_size():
-    """1C57: pages per request on the cloud host — 4 while Claude reads the pages (they are read side by side, the
-    server mostly waits), 2 with Tesseract alone (one CPU: side by side would not be quicker)."""
+    """1C57: pages per request on the cloud host — while Claude reads the pages (they are read side by side, four at a time; the
+    server mostly waits) 12 (1D10: a new page begins as soon as one is done, not when the slowest of four is), 2 with Tesseract alone (one CPU: side by side would not be quicker)."""
     try:
         import ai_page_reader
-        return 4 if ai_page_reader.enabled() else 2
+        return 12 if ai_page_reader.enabled() else 2
     except Exception:  # noqa: BLE001
         return 2
 
@@ -238,10 +238,21 @@ def pages(ref, page_numbers):
         return [page(ref, r['page']) if r.get('needsFull') else r for r in out]
     workers = min(4, len(nums))
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    import pdf_turn
+    with pdf_turn.away(), ThreadPoolExecutor(max_workers=workers) as pool:
         out = list(pool.map(lambda p: page(ref, p, ai=True), nums))
-    # what Claude's reading did not prove complete: the full Tesseract reading, one page after the other (one CPU)
-    return [page(ref, r['page']) if r.get('needsFull') else r for r in out]
+    # what Claude's reading did not prove complete: the full Tesseract reading, one page after the other (one CPU). 1D10: three here;
+    # more of them (Claude away in the middle of a long scan) are asked for by the page one by one, so no request runs into its time limit
+    full = [r['page'] for r in out if r.get('needsFull')][:3]
+    return [page(ref, r['page']) if r['page'] in full else r for r in out]
+
+
+def state(ref):
+    """1D10: how many pages of a scan are read so far (the page that sent it shows "5 of 12 pages read")."""
+    with _db() as c:
+        c.execute(RESULTS)
+        row = c.execute('SELECT COUNT(*) FROM bm_scan_page_results WHERE ref=?', (_check(ref),)).fetchone()
+    return {'done': int((row or [0])[0] or 0)}
 
 
 def finish(ref):

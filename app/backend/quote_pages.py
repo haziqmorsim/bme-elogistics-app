@@ -1274,7 +1274,8 @@ def pdf_pages(blob, ocr=True, ai=True):
                 except Exception:  # noqa: BLE001
                     pngs.append(None)
             from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(max_workers=max(1, min(4, len(todo)))) as pool:
+            import pdf_turn
+            with pdf_turn.away(), ThreadPoolExecutor(max_workers=max(1, min(4, len(todo)))) as pool:      # 1D10: others may read their PDF meanwhile
                 got = list(pool.map(lambda png: _ai_read(apr, png), pngs))
             rest = []
             for (k, page), g in zip(todo, got):

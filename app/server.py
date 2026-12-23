@@ -3588,7 +3588,7 @@ class Handler(SimpleHTTPRequestHandler):
                 name=unquote(self.headers.get('X-Original-Filename','')).strip()
                 return self.respond(200,sdi.extract(self.rfile.read(length),name))
             except ValueError as exc:return self.respond(422,{'error':str(exc)})
-        sp=re.fullmatch(r'/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|finish)',url)
+        sp=re.fullmatch(r'/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|state|finish)',url)
         if sp:
             # 1C26: a scan read page by page in separate requests (bm_big_upload.js, cloud host) — same result
             import scan_parts
@@ -3598,6 +3598,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if not 0<n<=scan_parts.MAX_BYTES:return self.respond(413,{'error':'PDF must be under 25 MB'})
                     return self.respond(200,scan_parts.source(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename','')).strip(),self.headers.get('X-Pages','')))
                 req=self._json_body(4096)
+                if sp.group(1)=='state':return self.respond(200,scan_parts.state(req.get('ref')))   # 1D10
                 if sp.group(1)=='page':
                     return self.respond(200,scan_parts.page(req.get('ref'),int(req.get('page') or 0)))
                 if sp.group(1)=='pages':
@@ -3803,7 +3804,8 @@ class Handler(SimpleHTTPRequestHandler):
 # 1C36: the PDF library (PyMuPDF) must not read two documents at the same time in one process — two scans sent at once
 # (several supplier quotations dropped together, or two users) could crash the whole server. Requests that read PDFs
 # take turns; everything else runs side by side as before.
-_PDF_TURN=threading.Lock()
+import pdf_turn as _pdf_turn
+_PDF_TURN=_pdf_turn.TURN   # 1D10: given back while a request only waits (for Claude, for the page workers)
 try:
     import quote_text_read as _qtr;_qtr.PDF_TURN=_PDF_TURN   # 1D00: the quotation reader takes the same turns
 except Exception:pass

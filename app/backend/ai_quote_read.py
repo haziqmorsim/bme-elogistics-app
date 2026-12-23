@@ -14,8 +14,9 @@ import re
 import time
 
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
-SWAP_WAIT = 6.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
-READ_VERSION = '1D08-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+SWAP_WAIT = 4.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
+LOOK_TIME = 30.0         # 1D10: seconds from the start, for a page, that the second reader of a scan may take
+READ_VERSION = '1D10-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -277,6 +278,8 @@ its rates may be in a table, in the text or in a picture). Return ONLY one JSON 
  "lump": true|false,
  "excludes": ["what the quotation says is NOT included"],
  "terms": "the terms and conditions in short"}
+Write it short: leave out every key whose value is null, false, "", [] or {} (a missing key means exactly that), no spaces or line
+breaks between the keys; "note" and "terms" only what matters, "terms" 60 words at most.
 Rules:
 - One line per charge, in printed order. Leave out totals rows, bank details and signatures. A packing list, a shipping
   mark or a picture of the cargo attached to the e-mail is not a quotation: no lines, supplier or route from it.
@@ -374,7 +377,8 @@ per shipment, per trip — a lorry size such as "1 TON" is per trip), the quanti
 price of one), percentages (unit "%" and what they are of), each minimum charge, which lines carry SST (a printed tax
 amount means SST), lines marked if incurred / at cost / included / alternative, charges written in the notes or terms,
 and lines you may have missed or read twice.
-Answer with the complete corrected JSON object only, in the same form."""
+If every figure, unit and line stays exactly as you gave it, answer only {{"same": true}}. Otherwise answer with the complete corrected JSON
+object only, in the same form."""
 
 
 def _object(text):
@@ -391,18 +395,18 @@ def _object(text):
     return None
 
 
-def _ask(body, deadline):
+def _ask(body, deadline, first=None):
     """The answer as an object. 1D08: one that cannot be read, or stopped half way, is asked for once more when there is time."""
     began = time.time()
     try:
-        return _ask_once(body, deadline)
+        return _ask_once(body, deadline, first)
     except ValueError:
         if time.time() - began > 15 or deadline - time.time() < 20:
             raise
-    return _ask_once(body, deadline)
+    return _ask_once(body, deadline, first)
 
 
-def _ask_once(body, deadline):
+def _ask_once(body, deadline, first=None):
     import ai_agent
     res = ai_agent._send(body, deadline)
     if res.get('stop_reason') in ('max_tokens', 'refusal'):      # 1D03: a list of fees cut off in the middle is not the quotation
@@ -411,6 +415,8 @@ def _ask_once(body, deadline):
     r = _object(text)
     if r is None:
         raise ValueError('The AI could not read this quotation')
+    if first is not None and isinstance(r, dict) and r.get('same') is True and 'lines' not in r:
+        return first, text                                     # 1D10: looked again, nothing changes: said in a word instead of the whole answer
     if not isinstance(r, dict) or not isinstance(r.get('lines'), list):
         raise ValueError('The AI could not read the rates of this quotation')
     return r, text
@@ -487,7 +493,7 @@ def read_record(blob, name=''):
         body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]},
                             {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
         try:
-            r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+            r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
             rec2 = reconcile(record_from(r2))
             rounds = 2
             spare = rec2
@@ -502,7 +508,9 @@ def read_record(blob, name=''):
     import quote_text_read as QT
     scan = any(b.get('type') == 'image' for b in content)
     if scan and not QT.exact(rec):
-        other = look(started + TIME_LIMIT * 1.15 - time.time())
+        # 1D10: the second reader began with the AI, about ten seconds a page: it is waited for that long, not for as long as it takes
+        pages_ = sum(1 for b in content if b.get('type') == 'image')
+        other = look(min(TIME_LIMIT * 1.15, max(LOOK_TIME + 9.0 * (pages_ - 1), time.time() - started + 5.0)) - (time.time() - started))
         if other:
             bad, gone = QT.against(other, rec) + QT.other_basis(other, rec), QT.missed(other, rec)
             if (bad or gone) and spare and spare.get('lines') and not QT.exact(spare):
@@ -512,7 +520,7 @@ def read_record(blob, name=''):
             if (bad or gone) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(bad, gone))}]
                 try:
-                    r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+                    r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
                     rec2 = reconcile(record_from(r2))
                     b2, g2 = QT.against(other, rec2) + QT.other_basis(other, rec2), QT.missed(other, rec2)
                     rounds = 2
@@ -538,7 +546,7 @@ def read_record(blob, name=''):
             if rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(turned, gone))}]
                 try:
-                    r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+                    r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
                     rec2 = reconcile(record_from(r2))
                     rounds = 2
                     if QT.exact(rec2):
@@ -576,7 +584,7 @@ def read_record(blob, name=''):
                     '"%s": you gave %s%s' % (u['text'], u['amount'], ', the table ' + ' / '.join(u['other']) if u.get('other') else '') for u in odd[:8]) + '.' if odd else '') if x)
             body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
             try:
-                r2, _ = _ask(body, started + TIME_LIMIT * 1.6)
+                r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
                 rec2 = reconcile(record_from(r2))
                 u2, n2, o2 = doubts(rec2)
                 rounds = 2
@@ -590,7 +598,19 @@ def read_record(blob, name=''):
             rec['unsure'] = odd
     if rec.get('check', {}).get('ok'):
         AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur') if rec.get(k)}))
-    return {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds}
+    out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds}
+    # 1D10: nothing proves these fees: the system's own reading goes with them — its pages were read already for the comparison, so the
+    # page need not send the file a second time and wait for it
+    if rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):
+        doc = ((own or {}) if not scan else (look(0) or {})).get('doc')
+        if doc:
+            try:
+                mine = QT.read(blob, name, doc=doc)
+                if any(l.get('rate') for l in mine['record'].get('lines') or []):
+                    out['text'] = {k: mine[k] for k in ('record', 'sha', 'prose', 'scan')}
+            except Exception:  # noqa: BLE001 — the page asks for it
+                pass
+    return out
 
 
 def record_from(r):

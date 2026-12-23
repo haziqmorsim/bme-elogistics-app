@@ -4092,7 +4092,8 @@ async function qaReadFileInner(f){
   if(docRes&&!qaProved(docRes)&&!(docRes.totals||[]).length){const g=srv;
    if(qaTakeSentences(g,docRes)){QA.drafts=null;$('#qaDraft').hidden=true;qaUseReading(g,f.name);
     info.textContent=`${f.name} · read ${g.readBy==='ai'?'by the AI (Claude)':'sentence by sentence'} · ${qaRecPriced(g.record).length} price${qaRecPriced(g.record).length===1?'':'s'}${g.record.lump?' · one price for the whole job':''} — check each against the quotation`;return}}
-  if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=await qaAiRead(f,buf,d,info,docRes.lines.length?'The fees do not add up to the printed total':'No fee lines found');
+  // 1D10: Claude read this file a moment ago (the server's reading) and it was not proved either: it is not asked once more in another way
+  if(docRes&&!(docRes.lines.some(l=>l.use)&&qaGrandOk(docRes))){const ai=srv&&srv.asked?null:await qaAiRead(f,buf,d,info,docRes.lines.length?'The fees do not add up to the printed total':'No fee lines found');
    if(ai){const facts={...(ai.facts||{})};for(const [k,v] of Object.entries(docRes.facts||{}))if(facts[k]==null)facts[k]=v;docRes={...ai,facts,pages:docRes.pages,readings:1}}
    else if((docRes.totals||[]).length){const g=srv,c=g&&g.record.check||{};   // 1D00: the other reading of the system adds up
     if(c.ok&&c.theirs!=null){QA.drafts=null;$('#qaDraft').hidden=true;qaUseReading(g,f.name);info.textContent=`${f.name} · ${qaRecPriced(g.record).length} fees — they add up to the printed total RM ${MONEY(c.theirs)} · check each against the quotation`;return}}}

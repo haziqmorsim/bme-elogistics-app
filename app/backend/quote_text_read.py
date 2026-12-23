@@ -3318,7 +3318,7 @@ def _alike_words(a, b):
 
 
 _UNIT_CELL = re.compile(r'(?:(?:per|/|each)\s*)?(?:shpt|shipment|set|b/?l|bill|cont(?:ainer)?|cntr|ctr|teu|feu|trip|lot|unit|pcs?|cbm|m3|m\u00b3|w/?m|rt|r/t|kgs?|mt|tons?|tonnes?|pallets?|'
-                        r'packages?|pkgs?|day|hour|hr|txn|doc(?:ument)?|entry|lump\s*sum|l/?s|declaration|container)s?|rm|myr|usd|sgd', _F)
+                        r"packages?|pkgs?|day|hour|hr|txn|doc(?:ument)?|entry|lump\s*sum|l/?s|declaration|container|(?:20|40|45)\s*['\u2019]?\s*(?:ft|gp|hc|hq|ot|fr|rf|dc|std)?)s?|rm|myr|usd|sgd", _F)
 
 
 def _row_figures(r):
@@ -3339,7 +3339,7 @@ def second_look(blob, name=''):
     rows, maybe, per = [], {}, []
     for r in rows_of({'pages': pages}):
         am = _row_figures(r)
-        said = [c['t'].strip() for c in r.cells if _UNIT_CELL.fullmatch(c['t'].strip())]
+        said = [c['t'].strip() for c in r.cells if _UNIT_CELL.fullmatch(c['t'].strip()) and not c['t'].strip().isdigit()]
         if am and said:
             per.append((am, said))
         # 1D08: without the unit printed beside it: "EDI Fee /shpt" is the EDI Fee (its price read differently went by unsaid)
@@ -3352,7 +3352,10 @@ def second_look(blob, name=''):
             vs = [round(v, 2) for v in (_figure(t) for t in [d['t']] + list(d.get('alt') or [])) if v is not None]
             for v in vs:
                 maybe.setdefault(v, set()).update(x for x in vs if x != v)
-    return {'rows': rows, 'maybe': maybe, 'units': [x for x in per if x[0]], 'blur': any(p.get('blur') for p in pages)}
+    # a column of totals ("Basis | Total (RM)"): what stands there is the amount, not a price per unit
+    if any(not am and re.search(r'\b(?:total|amount|jumlah)\b', t, _F) and not re.search(r'\b(?:rate|price|harga|kadar)\b', t, _F) and len(t) < 90 for t, am in rows):
+        per = []
+    return {'rows': rows, 'maybe': maybe, 'units': [x for x in per if x[0]], 'blur': any(p.get('blur') for p in pages), 'doc': doc}
 
 
 def against(look, rec):
@@ -3421,7 +3424,7 @@ def exact_look(blob, name=''):
         rows.append((' '.join(words[:1] + [w for w in words[1:] if not _UNIT_CELL.fullmatch(w.strip())]), am))
     import ai_quote_read
     mine = ai_quote_read.reconcile(ai_quote_read.record_from(reading(doc)))
-    return {'look': {'rows': rows, 'maybe': {}, 'blur': False}, 'mine': mine, 'text': '\n'.join(text)}
+    return {'look': {'rows': rows, 'maybe': {}, 'blur': False}, 'mine': mine, 'text': '\n'.join(text), 'doc': doc}
 
 
 def apart(seen, rec):
@@ -3520,7 +3523,7 @@ def other_basis(look, rec):
         if len(rows) != 1:
             continue
         curs = {w.upper().replace('RM', 'MYR') for w in rows[0][2] if re.fullmatch(r'rm|myr|usd|sgd', w, _F)}
-        per = {R.unit(w) for w in rows[0][2] if not re.fullmatch(r'rm|myr|usd|sgd', w, _F)}
+        per = {'CONT' if re.match(r'\W*(?:per\s*)?(?:20|40|45)', w, _F) else R.unit(w) for w in rows[0][2] if not re.fullmatch(r'rm|myr|usd|sgd', w, _F)}
         have, lorry = str(l.get('uom') or '').upper(), re.search(r'\b(?:lorry|truck|trailer|transport\w*|haulage|delivery|crane|forklift)\b', name, _F)
         if len(curs) == 1 and (l.get('currency') or 'MYR') not in curs:
             out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': [next(iter(curs)) + ' ' + format(l['rate'], ',.2f')]})
@@ -3649,6 +3652,7 @@ def best(blob, name='', ai=True):
         got = ai_quote_read.read_record(blob, name)
     except Exception:  # noqa: BLE001 — the system's reading stands
         return mine
+    mine['asked'] = True                       # 1D10: Claude has read this file: the page does not ask it a second time in another way
     r2 = got.get('record') or {}
     if not [l for l in r2.get('lines') or [] if l.get('rate')]:
         return mine
@@ -3657,12 +3661,13 @@ def best(blob, name='', ai=True):
     return mine
 
 
-def read(blob, name=''):
-    """{'record': a quote record draft read from the text (nothing stored), 'sha', 'readBy': 'text', 'seconds'}."""
+def read(blob, name='', doc=None):
+    """{'record': a quote record draft read from the text (nothing stored), 'sha', 'readBy': 'text', 'seconds'}. doc (1D10): its pages,
+    when they were read already."""
     import ai_quote_read
     import supplier_document_import as sdi
     t0 = time.time()
-    doc = sdi.extract(blob, name, store=False, with_pages=True)
+    doc = doc or sdi.extract(blob, name, store=False, with_pages=True)
     raw = reading(doc)
     scan = any(p.get('ocr') for p in list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []])
     marks = by_amount(raw) if scan else []

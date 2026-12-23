@@ -3942,7 +3942,24 @@ def _ai_checked(parsed,text,page_no,_apr,fields,head=None):
  return _ai_judge(parsed,text,page_no,_apr,more)
 
 
-def _ai_settle(page,page_no,parsed,text,png,_apr,keep_other=False,fields=None,tier=1):
+def _ai_head(page):
+ """1D10: the head of the page read by Tesseract (ai_page_check.head) while Claude reads the page — another thread, so it takes no
+ time of its own. → a function: the reading, or None."""
+ if _os.environ.get('BM_AI_HEADER_CHECK','1')=='0':return lambda:None
+ try:
+  import page_image as _pi,ai_page_check as _chk0,threading
+  img=_pi.raster(page);box={}
+ except Exception:return lambda:None
+ def run():
+  try:box['h']=_chk0.head(img)
+  except Exception:box['h']=None
+ t=threading.Thread(target=run,daemon=True);t.start()
+ def got():
+  t.join(40);return box.get('h')
+ return got
+
+
+def _ai_settle(page,page_no,parsed,text,png,_apr,keep_other=False,fields=None,tier=1,head=None):
  """1C57c: Haiku's reading is used as it is when it is sure by itself; else Sonnet reads the page once and the better
  reading is kept; what is still unsure is marked for checking on the PDF. Never a Tesseract reading of this page — only
  the invoice number is looked for by Tesseract at the head of the page (1D03: a number has no sum to prove it)."""
@@ -3952,9 +3969,7 @@ def _ai_settle(page,page_no,parsed,text,png,_apr,keep_other=False,fields=None,ti
  _other=other_document_page(text) if not keep_other else ''
  _img=None
  if not _other and parsed.get('invoiceRef') and _os.environ.get('BM_AI_HEADER_CHECK','1')!='0':
-  try:
-   import page_image as _pi,ai_page_check as _chk0
-   _img=_chk0.head(_pi.raster(page))
+  try:_img=(head or _ai_head(page))()
   except Exception:_img=None
  why,rk=_ai_checked(parsed,text,page_no,_apr,fields,_img)
  note=''
@@ -4096,7 +4111,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    table_image=None
    text=page.get_text('text',sort=True)
    method='embedded PDF text'
-   _ai_png=None;_ai_why='';_rows=None;_seen={};_upright_doc=None;_layout=None
+   _ai_png=None;_ai_look=None;_ai_why='';_rows=None;_seen={};_upright_doc=None;_layout=None
    if _piece:text=_piece.get('text') or '';_rows=_piece.get('rows');method=_piece.get('method') or method
    # 1D03: a scanner's own invisible reading over the picture, or a font whose letters come out wrong, is no exact text
    if len(text.strip())>=50 and not _piece:
@@ -4121,6 +4136,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
       _ai_png=_apr.prepare(page)
       if _ai_png:
        if _sp:_sp.tell('ocr',1,1)
+       _ai_look=_ai_head(page)
        _ai_text=_apr.transcribe(_ai_png,1)
        if _ai_text is None and str(getattr(_apr.LAST,'why','') or '').startswith('the reading was cut off') and _apr.model(2):
         _ai_text=_apr.transcribe(_ai_png,2);_ai_tier1=2          # 1D03: a page with more on it than the quick model could write
@@ -4194,7 +4210,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
     if _piece:                                   # one of several invoices on the sheet: its own part of what Claude read
      _apr,_ai_tier1=_piece['ai']
      parsed,text,_ai_tier,_ai_unsure=_ai_settle(page if _piece.get('first') else None,i+1,parsed,text,None,_apr,keep_other,{},_ai_tier1)
-    else:parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr,keep_other,_ai_fields,_ai_tier1)
+    else:parsed,text,_ai_tier,_ai_unsure=_ai_settle(page,i+1,parsed,text,_ai_png,_apr,keep_other,_ai_fields,_ai_tier1,_ai_look)
     method='Claude page reading ('+str(parsed.get('aiModel') or '')+')'
    elif _ai_why and method.startswith('Tesseract'):
     parsed['ocrWarnings']=list(parsed.get('ocrWarnings') or [])+['Read by Tesseract — Claude was not used for this page ('+_ai_why[:120]+')']

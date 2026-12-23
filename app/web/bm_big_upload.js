@@ -125,12 +125,21 @@
     }
     if (batch > 0) {
       // 1C57: the pages in groups, one request after the other — one server copy reads a group side by side
+      // 1D10: up to 12 in a group; how many of them are read is asked meanwhile, so the page counts on
+      var asking = false, over = false, tick = job && batch > 2 ? setInterval(function () {
+        if (asking || over) return; asking = true;
+        orig(base + 'state', { method: 'POST', credentials: 'same-origin', headers: jh, body: JSON.stringify({ ref: src.ref }), signal: init.signal })
+          .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (!over && j && j.done > done) progress[job] = { stage: 'ocr', page: Math.min(pages.length, j.done), pages: pages.length }; })
+          .catch(function () {}).then(function () { asking = false; });
+      }, 2500) : 0;
+      try {
       for (var at = 0; at < pages.length; at += batch) {
         var group = pages.slice(at, at + batch);
         for (var attempt = 0; ; attempt++) {
           try {
-            await json(await orig(base + 'pages', { method: 'POST', credentials: 'same-origin', headers: jh,
+            var got = await json(await orig(base + 'pages', { method: 'POST', credentials: 'same-origin', headers: jh,
                                                     body: JSON.stringify({ ref: src.ref, pages: group }), signal: init.signal }));
+            for (var k = 0; k < (got.pages || []).length; k++) if (got.pages[k].needsFull) await one(got.pages[k].page);
             break;
           } catch (e) {
             if (attempt >= 1 || (init.signal && init.signal.aborted)) throw new Error('Pages ' + group.join(', ') + ': ' + e.message);
@@ -139,6 +148,7 @@
         done += group.length;
         if (job) progress[job] = { stage: 'ocr', page: done, pages: pages.length };
       }
+      } finally { over = true; if (tick) clearInterval(tick); }
     } else {
       var lanes = [];
       for (var i = 0; i < Math.max(1, Math.min(parallel, pages.length)); i++) lanes.push(lane());

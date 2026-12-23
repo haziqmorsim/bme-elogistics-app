@@ -7,7 +7,9 @@ from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import time
 from collections import OrderedDict
 from pathlib import Path
-import json, os, subprocess, sys, tempfile, signal
+import json, os, subprocess, sys, tempfile, signal, threading
+
+import pdf_turn
 
 
 def _cpu_quota():
@@ -25,7 +27,19 @@ def _cpu_quota():
         return None
 
 
+# 1D10: requests no longer wait for each other: at most so many page workers at a time in this server (its memory)
+_WORKERS = threading.BoundedSemaphore(6)
+
+
 def run_page(temp_name, page_index, light=False, ai=False, force2=False, keep_other=False):
+    with pdf_turn.away(), _WORKERS:
+        out = _run_page(temp_name, page_index, light, ai, force2, keep_other)
+    if out == 'AGAIN':
+        return run_page(temp_name, page_index, light=True, keep_other=keep_other)
+    return out
+
+
+def _run_page(temp_name, page_index, light=False, ai=False, force2=False, keep_other=False):
     """OCR one page in its own worker process (hard time limit; a lighter retry without the 300 dpi re-read).
     1C57c: ai=True — Claude reads the page (Haiku, and Sonnet once when Haiku was not sure); only when Claude gave no
     reading (busy, error) the result says so (aiNeedsFull) and the caller has Tesseract read the page, after the other
@@ -53,7 +67,8 @@ def run_page(temp_name, page_index, light=False, ai=False, force2=False, keep_ot
             opts['start_new_session']=True
         proc=subprocess.Popen(command,**opts)
         try:
-            stdout,stderr=proc.communicate(timeout=page_seconds if not light else max(30, page_seconds // 2))
+            with pdf_turn.away():
+                stdout,stderr=proc.communicate(timeout=page_seconds if not light else max(30, page_seconds // 2))
         except subprocess.TimeoutExpired:
             if os.name=='nt':
                 subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],
@@ -77,7 +92,7 @@ def run_page(temp_name, page_index, light=False, ai=False, force2=False, keep_ot
         if ai:
             return {'aiNeedsFull': True, 'invoices': [], 'pageErrors': []}
         if not light:
-            return run_page(temp_name, page_index, light=True, keep_other=keep_other)
+            return 'AGAIN'
         return {'scanAudit': {'selectedPages': 1, 'successfulPages': 0,
                 'failedPages': 1, 'feeCandidates': 0, 'unverifiedAmounts': 0},
                 'invoices': [], 'pageErrors': [{'page': page_index+1,
@@ -252,7 +267,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             full_workers=workers
             if use_ai:
                 workers=max(workers,min(4,len(ordered_pages)))   # 1C57: Claude reads them; the server mostly waits (4: the AI service's per-minute limit)
-            with ThreadPoolExecutor(max_workers=workers) as pool:
+            with pdf_turn.away(), ThreadPoolExecutor(max_workers=workers) as pool:      # 1D10: the pages are read by programs of their own
                 waiting = iter(ordered_pages)
                 running = {}
                 def enqueue():
@@ -292,7 +307,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             # 1C57: the pages Claude's reading did not prove complete — the full Tesseract reading, a few at a time
             again=[p for p in ordered_pages if (page_map.get(p) or {}).get('aiNeedsFull')]
             if again:
-                with ThreadPoolExecutor(max_workers=max(1,full_workers)) as pool2:
+                with pdf_turn.away(), ThreadPoolExecutor(max_workers=max(1,full_workers)) as pool2:
                     for p,out in zip(again,pool2.map(lambda p:run_page(temp_name,p,**({'keep_other':True} if keep_other else {})),again)):
                         page_map[p]=out
             for page_index in ordered_pages:

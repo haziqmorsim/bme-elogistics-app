@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import ai_tools
+import pdf_turn
 
 API_URL = 'https://api.anthropic.com/v1/messages'
 DEFAULT_MODEL = 'claude-sonnet-5-6'
@@ -180,8 +181,9 @@ def _post(body, timeout, quick=False):
         if wait:
             time.sleep(wait)
         try:
-            r = requests.post(os.environ.get('BM_AI_API_URL') or API_URL, timeout=timeout, json=body, headers={
-                'x-api-key': api_key(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
+            with pdf_turn.away():
+                r = requests.post(os.environ.get('BM_AI_API_URL') or API_URL, timeout=timeout, json=body, headers={
+                    'x-api-key': api_key(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
         except Exception as exc:  # network
             last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
             unreachable += 'Timeout' not in type(exc).__name__      # a slow answer is not a dead line
