@@ -148,7 +148,8 @@
  const subKey='bm_nav_subs_v1';let subPrefs={quote:true,wo:true};
  try{const v=JSON.parse(localStorage.getItem(subKey)||'null');if(v&&typeof v==='object')for(const k in subPrefs)if(typeof v[k]==='boolean')subPrefs[k]=v[k]}catch(_){}
  const subHeads=new Map();
- // 1D14: Jobs in two — Export and Import, under Jobs in the open menu (Jobs itself shows both). The list of jobs says which one is on.
+ // 1D14: Jobs in parts — Export, Import and (1D17) Local, under Jobs in the open menu (Jobs itself shows both). The list of jobs says which one is on.
+ const JOB_DIRS={Export:'Jobs where goods leave Boilermech',Import:'Jobs where goods come in to Boilermech or another place',Local:'Lorry jobs inside Malaysia, e.g. Johor to Penang'};
  const dirBtns=new Map();let jobsDir='';
  // the arrow beside Jobs opens and folds the two (remembered)
  const dirKey='bm_nav_jobs_open';let dirOpen=true;try{dirOpen=localStorage.getItem(dirKey)!=='0'}catch(_){}
@@ -161,7 +162,7 @@
  const pickDir=d=>{jobsDir=d;const tab=nav.querySelector(':scope > .viewtab[data-view="quotation"]');if(tab&&!tab.classList.contains('active'))tab.click();sendDir(d);syncGroups()};
  window.addEventListener('message',e=>{const f=jobsFrame();if(e.origin!==location.origin||e.data?.type!=='BM_JOBS_DIR_IS'||!f||e.source!==f.contentWindow)return;
   if(!f.dataset.bmDirReady){f.dataset.bmDirReady='1';const w=f.dataset.bmDirWant;if(w){delete f.dataset.bmDirWant;const d=w==='all'?'':w;if(d!==(e.data.dir||'')){sendDir(d);return}}}
-  const d=e.data.dir==='Import'||e.data.dir==='Export'?e.data.dir:'';if(d!==jobsDir){jobsDir=d;syncGroups()}});
+  const d=JOB_DIRS[e.data.dir]?e.data.dir:'';if(d!==jobsDir){jobsDir=d;syncGroups()}});
  // the tree is drawn only in the open menu on a computer; the narrow rail and the phone bar show every page as before
  const treeOn=()=>window.innerWidth>820&&!document.body.classList.contains('bm-nav-minimized');
  // 1C59d: folding works on a computer in both the open menu and the narrow rail (the rail shows the two group tiles;
@@ -215,8 +216,8 @@
    head.setAttribute('aria-expanded',String(!!groupPrefs[g.id]));
    // 1C63: in the narrow rail every heading folds and unfolds right there (before, an open one was only a thin line)
    head.title=railOn()?g.name+(groupPrefs[g.id]?' — click to fold':' — click to show its pages'):g.name+' · '+g.hint+' — click to fold or unfold';
-   for(const d of ['Export','Import']){if(dirBtns.has(d))continue;const b=document.createElement('button');b.type='button';b.className='bm-nav-dir';b.dataset.dir=d;b.textContent=d;
-    b.title=d==='Import'?'Jobs where goods come in to Boilermech or another place':'Jobs where goods leave Boilermech';b.addEventListener('click',()=>pickDir(d));dirBtns.set(d,b)}
+   for(const d of Object.keys(JOB_DIRS)){if(dirBtns.has(d))continue;const b=document.createElement('button');b.type='button';b.className='bm-nav-dir';b.dataset.dir=d;b.textContent=d;
+    b.title=JOB_DIRS[d];b.addEventListener('click',()=>pickDir(d));dirBtns.set(d,b)}
    ordered.push(head,...items.flatMap(t=>t.dataset.view==='quotation'?[t,dirFold,...dirBtns.values()]:[t]));
    if(g.id==='workspace')ordered.push(...subHeads.values());
    for(const tab of items){
@@ -230,7 +231,7 @@
   }
   {const t=tabs.find(x=>x.dataset.view==='quotation'),here=!!t&&t.classList.contains('active');
    const show=!!t&&treeOn()&&!t.hidden&&!t.classList.contains('bm-access-denied')&&!t.classList.contains('bm-group-hidden');
-   dirFold.hidden=!show;dirFold.setAttribute('aria-expanded',String(dirOpen));dirFold.title=dirOpen?'Fold Export and Import':'Show Export and Import';dirFold.setAttribute('aria-label',dirFold.title);
+   dirFold.hidden=!show;dirFold.setAttribute('aria-expanded',String(dirOpen));dirFold.title=dirOpen?'Fold Export, Import and Local':'Show Export, Import and Local';dirFold.setAttribute('aria-label',dirFold.title);
    for(const [d,b] of dirBtns){b.hidden=!show||!dirOpen;const on=here&&jobsDir===d;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}}
   const current=Array.from(nav.children);
   if(current.length!==ordered.length||ordered.some((element,i)=>current[i]!==element))nav.replaceChildren(...ordered);

@@ -219,7 +219,7 @@ def summarize(doc_id, updated_at, doc):
         'quotationNumber': doc.get('quotationNumber', ''),
         'status': quotation_board.current_status(doc),
         'project': meta.get('project', ''), 'customer': meta.get('customer', ''), 'site': meta.get('site', ''),
-        'direction': 'Import' if meta.get('direction') == 'Import' else 'Export', 'items': [x for x in meta.get('items') or [] if isinstance(x, str)][:30],   # 1D14
+        'direction': quotation_board.direction(meta), 'items': [x for x in meta.get('items') or [] if isinstance(x, str)][:30],   # 1D14
         'origin': meta.get('origin', ''), 'destination': meta.get('destination', ''),
         'term': meta.get('term', ''), 'date': meta.get('date', ''),
         'suppliers': [{'name': s.get('name', ''), 'key': supplier_key(s.get('name')), 'plan': _plan_text(s.get('equipmentPlan'))} for s in suppliers],
@@ -414,6 +414,59 @@ SCENARIOS = [
 ]
 
 
+# ── 1D17 · a Local job: one lorry trip inside Malaysia. Its fees are the lorry itself and what hauliers add to it — the past
+#    jobs of the lorry scenario above are cross-border and container work, so this list is written, not learned ──
+LOCAL_FEES = [
+    ('Lorry transport', [('Lorry transport', 'TRIP', True)]),
+    ('Extra charges', [('Waiting time', 'HOUR', False), ('Overnight charge', 'PER NIGHT', False), ('Extra drop', 'PER DROP', False),
+                       ('Toll', 'TRIP', False), ('Permit & escort (oversize load)', 'TRIP', False),
+                       ('Loading / unloading — crane or forklift', 'LOT', False), ('Weekend / public holiday charge', 'TRIP', False),
+                       ('Cancelled trip', 'TRIP', False)]),
+]
+
+
+def _local_hauliers(sup_label):
+    """The hauliers of the lorry register, the most trips first: [(key, name, trips)]."""
+    try:
+        with quotation_board._connect() as conn:
+            rows = conn.execute("SELECT supplier, COUNT(*) FROM land_records WHERE active=1 AND supplier IS NOT NULL AND supplier<>'' "
+                                'GROUP BY supplier').fetchall()
+    except Exception:   # noqa: BLE001 — no register yet
+        return []
+    seen, names = Counter(), {}
+    for name, n in rows:
+        k = supplier_key(name)
+        if k:
+            seen[k] += int(n)
+            if k not in names or int(n) > names[k][1]:
+                names[k] = (str(name).strip(), int(n))
+    return [(k, sup_label.get(k) or names[k][0], n) for k, n in seen.most_common(10)]
+
+
+def _local_scenario(docs, keyed, sup_label):
+    n = len(docs)
+    known = {_norm_fee(f[0]) for _, fees in LOCAL_FEES for f in fees}
+    seen, extra, sups, label = Counter(), {}, Counter(), dict(sup_label)
+    for d in docs:
+        for k in {x for x in (keyed.get(d['id']) or {}).values() if x}:
+            sups[k] += 1
+        for fk, f in {_norm_fee(f['name']): f for f in d.get('_skeleton') or []}.items():
+            seen[fk] += 1
+            # the lorries themselves ("Transportation — 20T 40ft") are picked by type, not listed as fees
+            if fk and fk not in known and f['quoted'] and not re.match(r'(lorry )?transport', _norm_fee(f['section'])):
+                extra.setdefault(fk, {'name': f['name'], 'uom': f['uom'] or ''})
+    for k, name, count in _local_hauliers(sup_label):
+        sups[k] += count
+        label.setdefault(k, name)
+    share = lambda fk: round(seen[fk] / n * 100) if n >= 4 and seen[fk] else None   # noqa: E731 — a share of one or two jobs says nothing
+    sections = [{'name': name, 'fees': [{'name': f, 'uom': u, 'qty': '', 'share': share(_norm_fee(f)),
+                                         'on': on or (share(_norm_fee(f)) or 0) >= 45} for f, u, on in fees]} for name, fees in LOCAL_FEES]
+    more = sorted(extra.items(), key=lambda kv: -seen[kv[0]])[:12]
+    sections[-1]['fees'] += [{**f, 'qty': '', 'share': share(fk), 'on': (share(fk) or 0) >= 45} for fk, f in more]
+    return {'key': 'local', 'label': 'Local lorry', 'hint': 'A lorry inside Malaysia', 'count': n, 'sections': sections,
+            'suppliers': [{'key': k, 'name': label.get(k, k), 'count': c} for k, c in sups.most_common(10)], 'equipment': []}
+
+
 def _norm_fee(name):
     return re.sub(r'[^a-z0-9]+', ' ', str(name).lower()).strip()
 
@@ -427,7 +480,7 @@ def scenario_index():
     keyed = {x['id']: {s['name']: s['key'] for s in x['suppliers']} for x in index['templates']}
     out = []
     for key, label, hint, rule in SCENARIOS:
-        docs = [d for d in cached.values() if rule(set(d.get('equipment') or []))]
+        docs = [d for d in cached.values() if d.get('direction') != 'Local' and rule(set(d.get('equipment') or []))]
         if not docs:
             continue
         n = len(docs)
@@ -490,4 +543,5 @@ def scenario_index():
                     'sections': [{'name': sec_seen[k]['name'].most_common(1)[0][0], 'fees': v} for k, v in sec_list],
                     'suppliers': [{'key': k, 'name': sup_label.get(k, k), 'count': c} for k, c in sup_count.most_common(10)],
                     'equipment': [t for t, _ in plan_count.most_common(6)]})
+    out.append(_local_scenario([d for d in cached.values() if d.get('direction') == 'Local'], keyed, sup_label))   # 1D17
     return {'scenarios': out}

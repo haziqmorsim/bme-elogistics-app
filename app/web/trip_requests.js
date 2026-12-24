@@ -663,6 +663,9 @@ async function reuse(qid){
 const jobsMeta=t=>((t.jobs||[]).length>1||(t.stops||[]).length?{jobs:(t.jobs||[]).map(j=>({...j})),stops:(t.stops||[]).map(x=>({...x})),split:t.split||'auto'}:{});
 const routeMeta=t=>({originGeo:t.originGeo||null,destinationGeo:t.destinationGeo||null,route:t.route?{...t.route,line:undefined,legs:t.route.legs?t.route.legs.map(l=>({...l,line:undefined})):undefined}:null,distanceKm:t.route&&t.route.km!=null?t.route.km:''});
 const lorryText=t=>(t.lorries||[]).map(l=>l.type+(l.qty>1?' ×'+l.qty:'')).join(' · ');
+/* 1D17: a trip by road between two places in Malaysia is a Local job; to a port, an airport or across the border it stays an Export */
+const inMalaysia=g=>!!g&&/Malaysia$/.test(String(g.area||''))&&g.kind!=='p'&&g.kind!=='a';
+const dirOfTrip=t=>t.route&&(!t.route.mode||t.route.mode==='road')&&inMalaysia(t.originGeo)&&inMalaysia(t.destinationGeo)&&!/\b(port|pelabuhan|westports?|northport|airport)\b/i.test(t.destination||'')?'Local':'Export';
 async function createQuotation(){
   const t=S.trip;if(!t)return;
   if(S.quotes.some(q=>q.state==='reading')){toast('Wait until every quotation is read','bad');return}
@@ -685,7 +688,7 @@ async function createQuotation(){
         ev.push(`${q.supplier}${q.ref?' ('+q.ref+')':''}: ${c.pick.manual?'typed in':'“'+c.pick.text+'”'}${c.pick.currency&&c.pick.currency!=='MYR'?' — '+c.pick.currency+' rate, enter the exchange rate':''}${c.pick.fit&&c.pick.fit.score<100&&c.pick.fit.why?' — '+c.pick.fit.why:''}`)});
       row.evidence=ev.join('\n').slice(0,1800);return row});
     const doc={id,version:59,status:'Preparing',managementDecision:{status:'Preparing'},
-      meta:{project:t.project||'',customer:t.customer,origin:t.origin,destination:t.destination,term:'',requestedBy:t.requestedBy||'',date:today(),cbm:'',weight:'',cargo:'',
+      meta:{direction:dirOfTrip(t),project:t.project||'',customer:t.customer,origin:t.origin,destination:t.destination,term:'',requestedBy:t.requestedBy||'',date:today(),cbm:'',weight:'',cargo:'',
         preparedBy:u.displayName||u.username||'',managerName:'',managerEmail:'',cooEmail:'',notes:`From trip ${t.tripNo}${t.notes?' · '+t.notes:''}`,showFx:false,validFrom:t.validFrom||'',validUntil:t.validUntil||'',lorry:lorryText(t),tripId:t.id,...routeMeta(t),...jobsMeta(t)},
       approvals:{},suppliers:sups,sections:[{id:uuid(),name:'Transport',rows}]};
     // 1 · the supplier quotations are taken for this quotation (refused when used elsewhere in the meantime)

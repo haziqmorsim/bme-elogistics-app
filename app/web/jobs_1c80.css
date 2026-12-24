@@ -71,8 +71,13 @@ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dirtag{font
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dirtag.import{color:var(--c-warn)!important}
 .lib-dirtag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:700;line-height:1.5;letter-spacing:0;text-transform:none;white-space:nowrap;background:var(--c-cobaltSoft);color:var(--c-cobalt)}
 .lib-dirtag.import{background:var(--c-warnSoft);color:var(--c-warn)}
+.lib-dirtag.local{background:var(--c-goodSoft);color:var(--c-good)}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dirtag.local{color:var(--c-good)!important}
+#quoteEditor .project-fields label[hidden]{display:none!important}
 .quotation-number .lib-dirtag{display:table;margin-top:4px}
-.dir-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:760px;margin:0 0 14px}
+.dir-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:980px;margin:0 0 14px}
+@media (max-width:640px){.dir-pick{grid-template-columns:minmax(0,1fr)}}
+.qs-lorry-usual{margin-top:8px}
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button{display:block;text-align:left;padding:10px 14px;border:1px solid var(--c-line2)!important;border-radius:10px;background:var(--c-plate2)!important;color:var(--c-ink2)!important;box-shadow:none!important;cursor:pointer;min-height:0;white-space:normal}
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button b{display:block;font-size:15px;font-weight:700;color:var(--c-ink)}
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button span{display:block;margin-top:1px;font-size:12.5px;font-weight:500;color:var(--c-ink3)}

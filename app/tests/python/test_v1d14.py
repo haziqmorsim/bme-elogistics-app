@@ -44,7 +44,7 @@ check('loaded before the workbench', 0 < html.index('bm_pick.js') < html.index('
 check('Project No./PO No. everywhere it is asked', html.count('Project No./PO No.') == 1 and wb.count('<label>Project No./PO No.<input') == 2 and "'Project No./PO No.'" in read('backend/quotation_excel_export.py'))
 check('Export and Import: list, start, job page, menu', 'id="libDir"' in html and "dirPick('qs',QS.dir)" in wb and "dirPick('qt'," in wb and 'id="jobDirPick"' in html and 'bm-nav-dir' in nav)
 check('the two fold under Jobs, and it is remembered', 'bm-nav-dirfold' in nav and 'bm_nav_jobs_open' in nav)
-check('an Import asks for the shipper', "dir==='Import'?'Shipper':'Customer'" in wb and 'id="partyLabel"' in html)
+check('an Import asks for the shipper', "Import:'Shipper'" in wb and 'id="partyLabel"' in html)
 check('Find a quote', 'id="lqpFind"' in lqp and 'data-lqp-clear' in lqp)
 check('unused tables are gone from the code', 'bm_cpu_stats' not in read('backend/cloud_store.py'))
 check('a work order of an Import goes to the destination, not to the shipper',
@@ -57,7 +57,7 @@ def doc(**meta):
     return {'id': str(uuid.uuid4()), 'version': 59, 'meta': {'project': 'ZZ-14', **meta}, 'suppliers': sup, 'sections': []}
 
 
-check('a wrong type is refused', 'Export or an Import' in refused(q.validate, doc(direction='Both')) and 'items' in refused(q.validate, doc(items=['x' * 101])))
+check('a wrong type is refused', 'an Export, an Import or a Local' in refused(q.validate, doc(direction='Both')) and 'items' in refused(q.validate, doc(items=['x' * 101])))
 check('what was typed is a choice of its own', q._preset_values(doc(items=['Trailer', 'Skeletal frame']))[('items', 1)] == 'Skeletal frame')
 if 'sandbox' in os.environ.get('BOILERMECH_DATABASE_URL', ''):
     import db_backend as db

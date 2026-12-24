@@ -23,7 +23,7 @@ function pickHtml(kind,job,qty,all){const L=rowsOf(kind,job),show=all||L.length<
     <button type="button" class="primary" data-fx-add="${esc(x.id)}">Add</button></li>`}).join('')}</ul>
   ${show.length<L.length?`<button type="button" class="fx-more" data-fx-all>Show all ${L.length}</button>`:''}</div>`}
 /** the ticks in Start a job, step 5 */
-function tickHtml(job,ticked,all){const L=rowsOf('',job).filter(x=>x.kind!=='Forwarder fee'&&(!x.expired||ticked.has(x.id)));if(!L.length)return '';
+function tickHtml(job,ticked,all,skip){const L=rowsOf('',job).filter(x=>x.kind!=='Forwarder fee'&&(!skip||x.kind!==skip)&&(!x.expired||ticked.has(x.id)));if(!L.length)return '';
  const on=x=>ticked.has(x.id);const show=all||L.length<=6?L:L.filter((x,i)=>i<6||on(x));
  return `<div class="fx-ticks"><div class="fx-ticks-head">Fixed prices <span>from Quote Data</span></div>${show.map(x=>{const t=ticked.get(x.id);const q=t&&t.typed?t.qty:x.n.qty;
   return `<div class="qs-fee fx-tick"><label><input type="checkbox" data-fx-tick="${esc(x.id)}" ${on(x)?'checked':''}><span>${esc(x.name)} <small>${esc(x.supplier)} · ${esc(per(x))}</small></span></label>${on(x)?`<input class="qs-n" data-fx-tqty="${esc(x.id)}" inputmode="decimal" value="${esc(q)}" placeholder="QTY" title="${esc(x.n.ask||x.n.from||'Quantity')}" aria-label="Quantity of ${esc(x.name)}">`:''}</div>`}).join('')}

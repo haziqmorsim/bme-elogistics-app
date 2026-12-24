@@ -356,6 +356,15 @@ def _next_quotation_number(conn):
     import job_numbers
     return job_numbers.next_stored(_used_quotation_numbers(conn))
 
+DIRECTIONS=('Export','Import','Local')
+
+
+def direction(meta):
+    """Export (also every job made before there were types), Import or Local."""
+    d=(meta or {}).get('direction')
+    return d if d in DIRECTIONS else 'Export'
+
+
 def validate(doc):
     if not isinstance(doc,dict):raise ValueError('Quotation must be an object')
     if len(json.dumps(doc,ensure_ascii=False))>MAX_DOCUMENT:raise ValueError('Quotation exceeds the 8 MB document safety limit')
@@ -363,7 +372,10 @@ def validate(doc):
     if not isinstance(doc.get('meta'),dict):raise ValueError('Missing project details')
     meta=doc['meta']
     # 1D14: a job is an Export (goods leave, the default — and every job made before) or an Import (goods come in)
-    if meta.get('direction') not in (None,'','Export','Import'):raise ValueError('A job is an Export or an Import')
+    # 1D17: or a Local job — a lorry inside Malaysia, from one place to another
+    if meta.get('direction') not in (None,'')+DIRECTIONS:raise ValueError('A job is an Export, an Import or a Local job')
+    for key,size in (('pickupCompany',160),('deliveryDate',40)):   # 1D17: of a Local job
+      if meta.get(key) is not None and (not isinstance(meta[key],str) or len(meta[key])>size):raise ValueError('Invalid '+{'pickupCompany':'pick-up company','deliveryDate':'delivery date'}[key])
     typed=meta.get('items')   # 1D14: what was typed as the item quoted — offered again the next time
     if typed is not None and (not isinstance(typed,list) or len(typed)>30 or any(not isinstance(x,str) or len(x)>100 for x in typed)):raise ValueError('Invalid items quoted')
     if any(k in meta for k in ('jobs','stops','split')):   # 1C64: jobs on the trip and drops (see trip_jobs)
@@ -502,7 +514,7 @@ def list_docs():
                     'destination':meta.get('destination',''),
                     'origin':meta.get('origin',''),
                     'customer':meta.get('customer',''),   # 1D14: of an Import the shipper
-                    'direction':'Import' if meta.get('direction')=='Import' else 'Export',
+                    'direction':direction(meta),
                     'site':meta.get('site') or '',   # 1C84: the site apart from the customer
                     'distanceKm':_km(meta.get('distanceKm')),
                     'routeMode':meta.get('routeMode') or '',
@@ -539,7 +551,7 @@ def duplicate_doc(doc_id,actor=None):
     dup['id']=str(uuid.uuid4())
     dup.pop('excelSource',None)
     meta=dup.setdefault('meta',{})
-    for key in ('sourceImportKey','enteredProjectText','basedOn'):   # lineRounding stays: same arithmetic as the original
+    for key in ('sourceImportKey','enteredProjectText','basedOn','deliveryDate'):   # 1D17: another delivery has its own day · lineRounding stays: same arithmetic as the original
         meta.pop(key,None)
     meta['project']=(meta.get('project') or 'Untitled')+' - Copy'
     for key in REVIEW_FIELDS:dup.pop(key,None)   # 1C36 / 1C65: the copy is not reviewed yet

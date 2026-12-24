@@ -60,7 +60,8 @@ def make_excel(doc):
     ws.merge_cells('A1:E2');ws['A1']='BOILERMECH  |  SUPPLIER COST COMPARISON';heading(ws['A1'],size=14)
     ws.row_dimensions[1].height=27;ws.row_dimensions[2].height=17
     # 1C84: the customer and the site apart
-    info=[(3,'Project No./PO No.',meta.get('project')),(4,'Shipper' if meta.get('direction')=='Import' else 'Customer',meta.get('customer')),(5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
+    local=meta.get('direction')=='Local'   # 1D17: a lorry job — where it picks up and the delivery date in place of the site and the term
+    info=[(3,'Project No./PO No.',meta.get('project')),(4,{'Import':'Shipper','Local':'Deliver to'}.get(meta.get('direction'),'Customer'),meta.get('customer')),(5,'Pick up from',meta.get('pickupCompany')) if local else (5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Delivery date',meta.get('deliveryDate')) if local else (8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
     for r,k,v in info:
         ws.cell(r,1,k).font=Font(name='Arial',bold=True,size=10,color=INK)
         ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)
@@ -69,7 +70,8 @@ def make_excel(doc):
     import job_numbers
     ws.cell(3,6,'Job No.');ws.cell(3,8,txt(job_numbers.display(doc.get('quotationNumber'))))   # 1C75: J-<n>
     ws.cell(4,6,'Date');ws.cell(4,8,txt(meta.get('date')))
-    ws.cell(5,6,'CBM / m³');ws.cell(5,8,num(meta.get('cbm')))
+    if local:ws.cell(5,6,'Lorry');ws.cell(5,8,txt(meta.get('lorry')))
+    else:ws.cell(5,6,'CBM / m³');ws.cell(5,8,num(meta.get('cbm')))
     ws.cell(6,6,'Weight / KG');ws.cell(6,8,num(meta.get('weight')))
     if str(meta.get('trips') or '').strip():ws.cell(8,6,'No. of trips');ws.cell(8,8,num(meta.get('trips')) or txt(meta.get('trips')));ws.cell(8,6).font=Font(name='Arial',size=10,bold=True,color=INK)   # 1C83
     ws.cell(7,6,'Cargo');ws.merge_cells(start_row=7,start_column=8,end_row=7,end_column=min(last,15));ws.cell(7,8,txt(meta.get('cargo')))

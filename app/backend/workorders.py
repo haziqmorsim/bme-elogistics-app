@@ -164,6 +164,8 @@ def shipment_note(meta):
     says, nothing made up. The first line is the route (the list reads it there)."""
     meta = meta if isinstance(meta, dict) else {}
     out = [' → '.join(x for x in (_clean(meta.get('origin'), 160), _clean(meta.get('destination'), 160)) if x)]
+    if _clean(meta.get('pickupCompany'), 160):          # 1D17: a Local job says which company the lorry loads at
+        out.append('Pick up from: ' + _clean(meta.get('pickupCompany'), 160))
     size = []
     for k, unit in (('cbm', 'CBM'), ('weight', 'KG')):
         n = _f(str(meta.get(k) if meta.get(k) is not None else '').replace(',', ''), None)
@@ -969,7 +971,7 @@ def from_quotation(doc, actor, supplier_id=''):
     wo = {
         'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
         'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': _clean(sup.get('name'), 160), 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
-                   'yourReference': your_ref, 'deliveryDate': '', 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
+                   'yourReference': your_ref, 'deliveryDate': _clean(meta.get('deliveryDate'), 40), 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
@@ -996,6 +998,8 @@ def _ship_to(meta):
     """Where the goods go: the customer — of an Import (1D14) the customer box holds the shipper, so the site or the destination."""
     if meta.get('direction') == 'Import':
         return _clean(meta.get('site') or meta.get('destination'), 120)
+    if meta.get('direction') == 'Local':
+        return _clean(meta.get('customer') or meta.get('site') or meta.get('destination'), 120)
     return _clean(meta.get('customer'), 120)
 
 
@@ -1020,7 +1024,7 @@ def _from_service(doc, actor, key, number):
     wo = {
         'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
         'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': g['name'], 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
-                   'yourReference': '', 'deliveryDate': '', 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
+                   'yourReference': '', 'deliveryDate': _clean(meta.get('deliveryDate'), 40), 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': 'MYR', 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,

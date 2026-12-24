@@ -74,7 +74,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     one = next(iter(board.list_docs()))
     check('list summary keys', {'project', 'destination', 'customer', 'quotationNumber', 'status'} <= set(one))
     sc = qt.scenario_index()['scenarios']
-    check('scenarios learned from saved quotations', sc and all(s['sections'] and s['count'] >= 1 for s in sc), [s['key'] for s in sc])
+    check('scenarios learned from saved quotations', sc and all(s['sections'] and (s['count'] >= 1 or s['key'] == 'local') for s in sc), [s['key'] for s in sc])
     board.delete_doc(r['id'], actor=user)
 
 print(f'\nV163A PYTHON TESTS: {passed} passed, {failed} failed')
