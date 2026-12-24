@@ -806,7 +806,7 @@ BACKUP_SKIP = ('bm_private_evidence_blobs',)
 # out; a table with a file column (BYTEA) is never copied either
 BACKUP_SKIP_MORE = ('state_backups', 'bm_scan_sources', 'bm_scan_source_pages', 'bm_scan_page_results', 'bm_upload_parts',
                     'bm_snapshots', 'bm_ocr_cache', 'bm_place_cache', 'bm_quote_template_summaries', 'bm_sessions',
-                    'bm_egress_stats', 'bm_cpu_stats', 'bm_heartbeat', 'bm_password_resets', 'bm_backup_claims')
+                    'bm_egress_stats', 'bm_heartbeat', 'bm_password_resets', 'bm_backup_claims')
 
 
 def _tables(c):

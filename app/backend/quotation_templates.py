@@ -219,6 +219,7 @@ def summarize(doc_id, updated_at, doc):
         'quotationNumber': doc.get('quotationNumber', ''),
         'status': quotation_board.current_status(doc),
         'project': meta.get('project', ''), 'customer': meta.get('customer', ''), 'site': meta.get('site', ''),
+        'direction': 'Import' if meta.get('direction') == 'Import' else 'Export', 'items': [x for x in meta.get('items') or [] if isinstance(x, str)][:30],   # 1D14
         'origin': meta.get('origin', ''), 'destination': meta.get('destination', ''),
         'term': meta.get('term', ''), 'date': meta.get('date', ''),
         'suppliers': [{'name': s.get('name', ''), 'key': supplier_key(s.get('name')), 'plan': _plan_text(s.get('equipmentPlan'))} for s in suppliers],

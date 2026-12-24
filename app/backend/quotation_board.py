@@ -362,6 +362,10 @@ def validate(doc):
     if doc.get('version')!=59:raise ValueError('Unsupported quotation format')
     if not isinstance(doc.get('meta'),dict):raise ValueError('Missing project details')
     meta=doc['meta']
+    # 1D14: a job is an Export (goods leave, the default — and every job made before) or an Import (goods come in)
+    if meta.get('direction') not in (None,'','Export','Import'):raise ValueError('A job is an Export or an Import')
+    typed=meta.get('items')   # 1D14: what was typed as the item quoted — offered again the next time
+    if typed is not None and (not isinstance(typed,list) or len(typed)>30 or any(not isinstance(x,str) or len(x)>100 for x in typed)):raise ValueError('Invalid items quoted')
     if any(k in meta for k in ('jobs','stops','split')):   # 1C64: jobs on the trip and drops (see trip_jobs)
       import trip_jobs
       meta['stops']=trip_jobs.clean_stops(meta.get('stops'))
@@ -438,6 +442,7 @@ def list_docs():
                                             'destination', q.p->'meta'->>'destination',
                                             'origin', q.p->'meta'->>'origin',
                                             'customer', q.p->'meta'->>'customer',
+                                            'direction', q.p->'meta'->>'direction',
                                             'site', q.p->'meta'->>'site',
                                             'distanceKm', q.p->'meta'->>'distanceKm',
                                             'routeMode', q.p->'meta'->'route'->>'mode'),
@@ -477,7 +482,7 @@ def list_docs():
                  " || coalesce((SELECT string_agg(id::text || '@' || coalesce(updated_at::text,'') || display_name, ',' ORDER BY id) FROM bm_users),''))")
     plain=lambda v:v if v is None or isinstance(v,(str,int,float)) else str(v)
     with _connect() as conn:
-        rows=snapshots.cached(conn,'quotation_library_1c85',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
+        rows=snapshots.cached(conn,'quotation_library_1d14',version_sql,(),lambda c:[[plain(v) for v in r] for r in c.execute(summary_sql).fetchall()])
     # Old documents occasionally lack a Q-number. Backfill only when needed,
     # then read the summaries again, with the same single-statement query.
     if any(not re.fullmatch(r'Q-\d+', str((json.loads(r[3]).get('quotationNumber') or ''))) for r in rows):
@@ -496,7 +501,8 @@ def list_docs():
                     'id':doc_id,'project':meta.get('project',''),
                     'destination':meta.get('destination',''),
                     'origin':meta.get('origin',''),
-                    'customer':meta.get('customer',''),
+                    'customer':meta.get('customer',''),   # 1D14: of an Import the shipper
+                    'direction':'Import' if meta.get('direction')=='Import' else 'Export',
                     'site':meta.get('site') or '',   # 1C84: the site apart from the customer
                     'distanceKm':_km(meta.get('distanceKm')),
                     'routeMode':meta.get('routeMode') or '',
@@ -559,12 +565,14 @@ def get_doc(doc_id,include_source=True):
     result=json.loads(row[0]);
     result['_dbRevision']=row[1];return result
 
-PRESET_FIELDS = {'uoms': 32, 'fees': 100, 'sections': 100}
+PRESET_FIELDS = {'uoms': 32, 'fees': 100, 'sections': 100, 'items': 100}   # 1D14: items — a lorry, a barge … as typed in Start a job
 PRESET_LIMIT = 30
 
 
 def _preset_values(doc):
     values = {}
+    for index, item in enumerate((doc.get('meta') or {}).get('items') or []):
+        values[('items', index)] = item
     for section_index, sec in enumerate(doc.get('sections', [])):
         section_id = sec.get('id')
         if not isinstance(section_id, str):
@@ -612,7 +620,8 @@ def _merge_presets(conn, user_id, previous, doc):
 
 def _read_presets(conn, user_id):
     row = conn.execute('SELECT payload FROM bm_quotation_presets WHERE user_id=?', (user_id,)).fetchone()
-    return json.loads(row[0]) if row else {key: [] for key in PRESET_FIELDS}
+    stored = json.loads(row[0]) if row else {}
+    return {key: stored.get(key) or [] for key in PRESET_FIELDS}
 
 
 def user_presets(user_id):

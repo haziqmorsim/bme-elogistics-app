@@ -57,3 +57,37 @@ html:not(#j80):not(#j81) body #quoteEditor .editor-head .quotation-back-link{mar
 /* 1D13 · what is left of a job's budget, in the list (the card on the job page has its own styles: job_budget.js) */
 .lib-chip.jb-chip{gap:6px;max-width:100%;white-space:normal;letter-spacing:0;font-variant-numeric:tabular-nums}
 .jb-chip .ring{flex:none;display:block}.jb-chip .track{stroke:var(--c-line3)}.jb-chip .left{stroke:var(--c-good)}.jb-chip .used{stroke:var(--c-cobalt)}.jb-chip .over{stroke:var(--c-bad)}
+
+/* 1D14 · Export / Import: the switch over the list, the tag of a job, the choice when a job is started or opened */
+.lib-dir{display:flex;flex-wrap:wrap;gap:4px;width:fit-content;max-width:100%;margin:12px 0 8px;padding:4px;border:1px solid var(--c-line);border-radius:10px;background:var(--c-plate)}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dir button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 16px;border:0!important;border-radius:7px;background:transparent!important;color:var(--c-ink2)!important;box-shadow:none!important;font-size:14px;font-weight:650;cursor:pointer}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dir button small{font-size:12px;font-weight:600;color:var(--c-ink3);font-variant-numeric:tabular-nums}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dir button:hover{background:var(--c-plate3)!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dir button[aria-pressed="true"]{background:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dir button[aria-pressed="true"] small{color:var(--c-onCobalt)}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body :is(.lib-dir button,.dir-pick button):focus-visible{outline:none;box-shadow:var(--c-focus)!important}
+#qtDialog #qtBody{position:relative}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dirtag{font-size:11px!important;color:var(--c-cobalt)!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dirtag.import{color:var(--c-warn)!important}
+.lib-dirtag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:700;line-height:1.5;letter-spacing:0;text-transform:none;white-space:nowrap;background:var(--c-cobaltSoft);color:var(--c-cobalt)}
+.lib-dirtag.import{background:var(--c-warnSoft);color:var(--c-warn)}
+.quotation-number .lib-dirtag{display:table;margin-top:4px}
+.dir-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:760px;margin:0 0 14px}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button{display:block;text-align:left;padding:10px 14px;border:1px solid var(--c-line2)!important;border-radius:10px;background:var(--c-plate2)!important;color:var(--c-ink2)!important;box-shadow:none!important;cursor:pointer;min-height:0;white-space:normal}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button b{display:block;font-size:15px;font-weight:700;color:var(--c-ink)}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button span{display:block;margin-top:1px;font-size:12.5px;font-weight:500;color:var(--c-ink3)}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button[aria-pressed="true"]{border-color:var(--c-cobalt)!important;background:var(--c-cobaltSoft)!important;box-shadow:inset 0 0 0 1px var(--c-cobalt)!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .dir-pick button:disabled{cursor:default;opacity:.75}
+@media print{.dir-pick{display:none!important}}
+/* 1D14 · Find a quote (Start a job, 2b) */
+.lqp-find{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px}
+.lqp-find label{font-size:13px;font-weight:700;color:var(--c-ink2)}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lqp-find input{flex:1 1 280px;min-width:0;max-width:620px;min-height:38px;padding:7px 12px;border:1px solid var(--c-line2);border-radius:8px;background:var(--c-plate);color:var(--c-ink);font-size:14px}
+.lqp-find small{font-size:12.5px;color:var(--c-ink3)}
+.lqp-hits{margin:0 0 12px;overflow-x:auto}.lqp-hits tr.stale{opacity:.6}
+.lqp-has{margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--c-cobaltSoft);color:var(--c-cobalt);font-style:normal;font-size:11px;font-weight:700;white-space:nowrap}
+/* 1D14 · a line of "Item quoted" on a phone: the item takes the room, the count its 64 px (it was the other way round) */
+@media (max-width:760px){html body .qs-row.qs-lrow:not(.no-qty){grid-template-columns:minmax(0,1fr) auto 64px 28px}}
+/* 1D14 · the small buttons of Start a job: room around their words (the border touched the letters) */
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog :is(.qs-row-tools,.lqp-find,.lqp-rvb,.lqp-hits,.lqp-rv-lines,.qs-fee-add) .qt-link{padding:5px 12px!important;border-radius:8px!important;min-height:30px;line-height:1.3;white-space:nowrap}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .qt-dupe .qt-link{padding:3px 9px!important;border-radius:7px!important;margin:2px 4px!important}

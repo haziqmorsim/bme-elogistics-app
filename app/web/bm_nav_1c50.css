@@ -397,3 +397,17 @@ html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-
 @media (min-width:821px) and (max-width:1000px){
  body.bm-nav-minimized .topbar .topright :is(.bmf-k,.theme-toggle-label){display:none!important}
 }
+
+/* 1D14 · Jobs in two: Export and Import under Jobs (open menu, computer) */
+#bmSideMenu .bm-nav-dir{display:none;order:12!important}
+@media (min-width:821px){
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir:not([hidden]){display:flex!important;align-items:center;gap:9px;position:relative;width:auto;margin:1px 8px 1px 76px!important;min-height:30px;padding:3px 10px!important;border:0!important;border-radius:8px;
+  background:transparent!important;box-shadow:none!important;color:var(--sb-ink-2)!important;font:inherit;font-size:13px!important;font-weight:600;text-align:left;cursor:pointer;opacity:1!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir::before{content:"";width:6px;height:6px;border-radius:50%;flex:none;background:currentColor;opacity:.45}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir::after{content:"";position:absolute;left:-55px;top:-2px;bottom:-2px;width:1.5px;background:var(--sb-tree,rgba(170,185,212,.3));pointer-events:none}
+html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir::after{background:rgba(71,94,128,.28)}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir:hover{background:color-mix(in srgb,var(--c-cobalt) 9%,transparent)!important;color:var(--sb-ink)!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir.on{background:color-mix(in srgb,var(--c-cobalt) 15%,transparent)!important;color:var(--c-cobalt)!important}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir.on::before{opacity:1}
+html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-dir:focus-visible{outline:2px solid var(--c-cobalt);outline-offset:1px}
+}

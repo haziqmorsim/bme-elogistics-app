@@ -11,7 +11,7 @@ HOWTO = [
     ('job_create', 'quotation', (r'\b(create|make|add|start|open|new)\b.{0,24}\b(jobs?|quotations?)\b', r'\bhow\b.{0,20}\bquot(e|ation)s?\b.{0,12}\bstart\b'),
      'Create a job', (
         'Open **Jobs** in the left menu and press **+ Create Job**.',
-        'Fill in the project header: Project No., customer, origin, destination, weight and CBM (step 01).',
+        'Fill in the project header: Project No./PO No., customer, origin, destination, weight and CBM (step 01).',
         'Add a column for each supplier with **+ Supplier**, then type each rate and quantity — or press **Map supplier quote** and give it the supplier\'s PDF, Excel or e-mail (step 02).',
         'Check the totals (step 03), press **Save job**, then **Send to Manager** (step 04).')),
     ('job_supplier', 'quotation', (r'\b(add|new|another|insert|remove|delete)\b.{0,20}\bsuppliers?\b', r'\bsuppliers?\b.{0,12}\bcolumn\b'),

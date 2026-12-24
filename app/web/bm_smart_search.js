@@ -44,8 +44,31 @@ const ALIAS=[[/\bpkg\b|\bpelabuhan klang\b/g,'port klang'],[/\bkl\b/g,'kuala lum
   [/\bsg\b|\bspore\b/g,'singapore'],[/\bbkh\b/g,'bukit kayu hitam'],[/\bs\s*alam\b/g,'shah alam']];
 function normPlace(s){let t=' '+String(s||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim()+' ';
   for(const [rx,to] of ALIAS)t=t.replace(rx,to);return t.replace(/\s+/g,' ').trim()}
+/* 1D14 · a country typed by its code or its name ("cn", "prc", "chi" → China) finds its ports and towns too ("Shanghai", "Ningbo") —
+   [name, codes that are no English word, codes that are (read only in a From / To box), its ports and towns] */
+const COUNTRY=[['China','cn prc chn','','shanghai ningbo shenzhen yantian shekou guangzhou nansha huangpu qingdao tianjin xingang xiamen dalian fuzhou lianyungang zhangjiagang taicang foshan dongguan wuxi changzhou nanjing suzhou hangzhou wuhan chongqing zhongshan zhuhai yantai jinan beijing jiangyin jiangsu zhejiang guangdong shandong fujian'],
+ ['Malaysia','mys','my','port klang|kuala lumpur|subang|shah alam|klang|penang|butterworth|johor bahru|johor|pasir gudang|tanjung pelepas|kuantan|bintulu|kuching|sibu|miri|sandakan|tawau|lahad datu|kota kinabalu|labuan|ipoh|melaka|sabah|sarawak|selangor|perak|pahang'],
+ ['Singapore','sgp','sg','jurong|tuas'],['Indonesia','idn','id','jakarta|tanjung priok|surabaya|belawan|medan|semarang|balikpapan|samarinda|palembang|batam|dumai|pontianak|makassar'],
+ ['Thailand','tha','th','bangkok|laem chabang|songkhla|hat yai|sadao'],['Vietnam','vn vnm','','ho chi minh|hochiminh|haiphong|hai phong|hanoi|da nang|cat lai'],
+ ['Philippines','phl','ph','manila|cebu|davao|subic'],['Taiwan','tw twn','','kaohsiung|keelung|taichung|taipei'],['Japan','jp jpn','','tokyo|yokohama|osaka|kobe|nagoya|hakata|moji'],
+ ['South Korea','kr kor korea','','busan|pusan|incheon|seoul|gwangyang|ulsan'],['Hong Kong','hk hkg','','kowloon|kwai chung'],['India','ind','in','mumbai|nhava sheva|mundra|chennai|kolkata|cochin|kochi|tuticorin|hyderabad|pune|delhi'],
+ ['Germany','deu','de','hamburg|bremerhaven|bremen|frankfurt|munich|dusseldorf'],['Netherlands','nl nld holland','','rotterdam|amsterdam'],['Belgium','bel','be','antwerp|zeebrugge'],
+ ['United Kingdom','uk gb gbr','','felixstowe|southampton|london|liverpool|tilbury'],['Italy','ita','it','genoa|genova|la spezia|livorno|trieste|venice|naples'],['Spain','esp','es','valencia|barcelona|algeciras|bilbao'],
+ ['France','fra','fr','le havre|marseille|fos'],['Turkey','tur turkiye','tr','istanbul|mersin|izmir|ambarli'],['United States','usa','us','los angeles|long beach|new york|houston|savannah|seattle|oakland|charleston|norfolk'],
+ ['Australia','aus','au','sydney|melbourne|brisbane|fremantle|perth|adelaide'],['New Zealand','nz nzl','','auckland|tauranga|lyttelton'],['Papua New Guinea','png','','port moresby|lae'],
+ ['Brunei','brn','bn','muara|bandar seri begawan'],['Myanmar','mmr','mm','yangon|thilawa'],['Cambodia','khm','kh','sihanoukville|phnom penh'],['Bangladesh','bgd','bd','chittagong|chattogram|dhaka'],['Sri Lanka','lka','lk','colombo|hambantota'],
+ ['Pakistan','pak','pk','karachi|port qasim'],['United Arab Emirates','uae','ae','jebel ali|dubai|abu dhabi|sharjah'],['Saudi Arabia','ksa sau','','jeddah|dammam|riyadh'],['Ivory Coast','civ',"ci",'abidjan|san pedro'],
+ ['Ghana','gha','gh','tema|takoradi|accra'],['Nigeria','nga','ng','lagos|apapa|onne|port harcourt'],['Cameroon','cmr','cm','douala|kribi'],['Gabon','gab','ga','libreville|owendo'],['Liberia','lbr','lr','monrovia'],
+ ['South Africa','zaf rsa','za','durban|cape town|johannesburg'],['Brazil','bra','br','santos|paranagua|itajai'],['Colombia','col','','cartagena|buenaventura'],['Mexico','mex','mx','manzanillo|veracruz|altamira'],
+ ['Guatemala','gtm','gt','puerto quetzal'],['Honduras','hnd','hn','puerto cortes'],['Ecuador','ecu','ec','guayaquil']].map(([name,codes,box,towns])=>({name,n:name.toLowerCase(),codes:codes.split(' ').filter(Boolean),box:box.split(' ').filter(Boolean),towns:towns.includes('|')?towns.split('|'):towns.split(' ')}));
+/** the countries a typed text names: its code, its name, or the start of its name (three letters or more) */
+function countriesOf(typed,box){const t=String(typed||'').toLowerCase().normalize('NFKD').replace(/[^a-z ]+/g,' ').replace(/\s+/g,' ').trim();if(!t)return [];
+  return COUNTRY.filter(c=>c.n===t||c.codes.includes(t)||(box&&c.box.includes(t))||(box&&t.length>=3&&c.n.startsWith(t)))}
+const inWords=(f,w)=>(' '+f+' ').includes(' '+w+' ');
+function inCountry(field,c){const f=normPlace(field);return !!f&&(inWords(f,c.n)||c.codes.some(x=>inWords(f,x))||c.box.some(x=>f===x||f.endsWith(' '+x))||c.towns.some(x=>inWords(f,x)))}
 const PLACE_STOP=new Set(['the','of','sdn','bhd','to','from','di','ke']);
-function placeMatch(field,typed){const f=normPlace(field).split(' ').filter(Boolean),w=normPlace(typed).split(' ').filter(x=>x&&!PLACE_STOP.has(x));
+function placeMatch(field,typed,opt){{const cs=countriesOf(typed,!!(opt&&opt.box));if(cs.length&&cs.some(c=>inCountry(field,c)))return true}
+  const f=normPlace(field).split(' ').filter(Boolean),w=normPlace(typed).split(' ').filter(x=>x&&!PLACE_STOP.has(x));
   if(!w.length||!f.length)return false;
   return w.every(x=>f.some(y=>y.startsWith(x)||(x.length>=4&&y.length>=4&&(x.startsWith(y)))))}
 
@@ -109,7 +132,9 @@ function wordForms(w){const lw=w.toLowerCase(),out=[lw];const g=SAME.find(x=>x.i
 function hayOf(rec){const hay=[...[].concat(rec.text==null?[]:rec.text),rec.origin,rec.destination].filter(v=>v!=null&&v!=='').map(v=>normSizes(String(v)).toLowerCase());return {hay,flat:hay.map(squash)}}
 function hasWord(H,w){
   if(SIZE_RX.test(w)){const rx=new RegExp('(?:^|[^0-9.a-z]|x)'+escRx(w.toLowerCase())+'(?![a-z0-9])');return H.hay.some(h=>rx.test(h))}   // "2x40HC" too
-  for(const f of wordForms(w)){const sw=squash(f);if(H.hay.some(h=>h.includes(f))||(sw&&H.flat.some(h=>h.includes(sw))))return true}return false}
+  for(const f of wordForms(w)){const sw=squash(f);if(H.hay.some(h=>h.includes(f))||(sw&&H.flat.some(h=>h.includes(sw))))return true}
+  {const cs=countriesOf(w,false);if(cs.length&&H.hay.some(h=>cs.some(c=>inCountry(h,c))))return true}   // 1D14: "cn", "china" find Shanghai, Ningbo …
+  return false}
 const STATUS=[
   [/\b(?:not\s+(?:yet\s+)?reviewed|to\s+review|unreviewed)\b/i,['~toreview'],'Not reviewed yet'],
   [/\b(?:waiting\s+for\s+(?:the\s+)?invoices?|no\s+invoice\s+yet|waitingforinvoice)\b/i,['Manager Approved'],'Waiting for invoice'],
@@ -331,6 +356,6 @@ function ensureCss(){if(typeof document==='undefined'||document.getElementById('
    +'html[data-theme="light"] .bmss-line{color:var(--c-ink3,#5a6478)}html[data-theme="light"] .bmss-chip{background:var(--c-cobaltSoft,#e8eefb);color:var(--c-cobalt2,#183f94);box-shadow:inset 0 0 0 1px var(--c-cobaltLine,#b9c9ee)}';
   document.head.append(st)}
 
-const api={parse,test,reverse,placeMatch,normPlace,without,fmtDay,filter,chips,relax,prep,normSizes,segments,textMatch,partWords,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
+const api={parse,test,reverse,placeMatch,countriesOf,countryNames:COUNTRY.map(c=>c.name),normPlace,without,fmtDay,filter,chips,relax,prep,normSizes,segments,textMatch,partWords,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMSmartSearch=api;
 })(typeof self!=='undefined'?self:this);

@@ -83,7 +83,7 @@ function rateAmount(raw){
  return Number.isFinite(value)?{value,currency:/^(US|USD)$/i.test(found[1]||'')?'USD':(found[1]||'MYR').toUpperCase()}:null;
 }
 
-const docFactory=()=>({id:uuid(),version:59,status:'Preparing',managementDecision:{status:'Preparing'},meta:{project:'',customer:'',site:'',origin:'Boilermech, Subang',destination:'',term:'',requestedBy:'',date:'',cbm:'',weight:'',cargo:'',preparedBy:'',managerName:'',managerEmail:'',cooEmail:'',notes:'',showFx:false},approvals:{},suppliers:[1,2,3].map(i=>({id:uuid(),name:'',tax:'0',discount:'0',sstAmount:'0',equipmentPlan:[]})),sections:[]});
+const docFactory=()=>({id:uuid(),version:59,status:'Preparing',managementDecision:{status:'Preparing'},meta:{direction:'Export',project:'',customer:'',site:'',origin:'Boilermech, Subang',destination:'',term:'',requestedBy:'',date:'',cbm:'',weight:'',cargo:'',preparedBy:'',managerName:'',managerEmail:'',cooEmail:'',notes:'',showFx:false},approvals:{},suppliers:[1,2,3].map(i=>({id:uuid(),name:'',tax:'0',discount:'0',sstAmount:'0',equipmentPlan:[]})),sections:[]});
 const sectionFactory=name=>({id:uuid(),name,rows:[]});
 const rowFactory=name=>({id:uuid(),name,description:name||'',explanation:'',tonnage:'',lengthFt:'',container:'',measurement:'',evidence:'',extraDetails:{},images:[],bids:{}});
 let reconciliationMarks=[];let reorderMode=false;
@@ -290,11 +290,30 @@ const libDate=x=>{const info=LIB_INFO.get(x.id)||{};return String(info.date||x.c
 function libRecord(x){const info=LIB_INFO.get(x.id)||{};
  return {origin:x.origin||info.origin||'',destination:x.destination||info.destination||'',date:libDate(x),status:x.status||'Preparing',
   flags:[notReviewed(x)?'~toreview':'',ratesEnding(x)?'~ending':''].filter(Boolean),
-  text:[x.quotationNumber,...(x.formerNumbers||[]),x.project,x.destination,x.origin,x.customer,x.site,x.status==='Finalized'?'Approved & locked':x.status,info.tripNo,info.term,x.createdBy,
+  text:[x.quotationNumber,jobDir(x),...(x.formerNumbers||[]),x.project,x.destination,x.origin,x.customer,x.site,x.status==='Finalized'?'Approved & locked':x.status,info.tripNo,info.term,x.createdBy,
    ...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]}}
 let LIB_PLACES=null,LIB_PLACES_N=-1;
 function libPlaces(){if(LIB_PLACES&&LIB_PLACES_N===items.length)return LIB_PLACES;const set=new Set();for(const x of items){if(x.origin)set.add(x.origin);if(x.destination)set.add(x.destination)}
  LIB_PLACES=[...set];LIB_PLACES_N=items.length;return LIB_PLACES}
+/* 1D14 · a job is an Export (goods leave Boilermech — the default, and every job made before) or an Import (goods come in
+   to Boilermech, Subang or another place). Of an Import the party is the shipper, not the customer. */
+const HOME_PLACE='Boilermech, Subang';
+const jobDir=m=>m&&m.direction==='Import'?'Import':'Export';
+const partyWord=dir=>dir==='Import'?'Shipper':'Customer';
+const PARTY_PH={Import:'e.g. Example Machinery Co. Ltd',Export:'e.g. Example Palm Oil Sdn Bhd'};
+const DIR_HINT={Export:'Goods leave Boilermech for a site or a port',Import:'Goods come in to Boilermech, Subang or another place'};
+let LIB_DIR='';try{const v=sessionStorage.getItem('bm.jobs.dir');if(v==='Import'||v==='Export')LIB_DIR=v}catch(_){}
+function setLibDir(d,quiet){LIB_DIR=d==='Import'||d==='Export'?d:'';try{sessionStorage.setItem('bm.jobs.dir',LIB_DIR)}catch(_){}
+ if(!quiet&&!$('#quoteLibrary').hidden)renderLibrary();tellDir()}
+/* the menu on the left marks Export / Import too */
+function tellDir(){try{if(window.parent!==window)window.parent.postMessage({type:'BM_JOBS_DIR_IS',dir:$('#quoteLibrary').hidden&&doc?jobDir(doc.meta):LIB_DIR},location.origin)}catch(_){}}
+window.addEventListener('message',e=>{if(e.origin!==location.origin||e.data?.type!=='BM_JOBS_DIR')return;
+ const go=()=>{if(qtIsOpen())return;setLibDir(e.data.dir)};if($('#quoteLibrary').hidden)Promise.resolve(saveThenLeave()).then(go);else go()});
+const qtIsOpen=()=>{const m=document.getElementById('qtDialog');return !!m&&!m.hidden};
+function paintLibDir(base){let el=$('#libDir');if(!el)return;const n={'' :base.length,Export:0,Import:0};for(const x of base)n[jobDir(x)]++;
+ el.innerHTML=[['','All jobs'],['Export','Export'],['Import','Import']].map(([k,l])=>`<button type="button" data-lib-dir="${k}" aria-pressed="${LIB_DIR===k}"${k?` title="${DIR_HINT[k]}"`:''}>${l}<small>${n[k]}</small></button>`).join('');
+ const th=$('#libPartyHead');if(th)th.textContent=(LIB_DIR==='Import'?'Shipper':LIB_DIR==='Export'?'Customer':'Customer / Shipper')+' · route'}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-lib-dir]');if(b)setLibDir(b.dataset.libDir)});
 const LIB_SEARCH={q:null,both:false,fallback:false,reverse:0,raw:''};
 function libChosen(x){const info=LIB_INFO.get(x.id),T=info&&info.totals&&info.totals.suppliers;const sel=x.selectedSupplierId&&T&&T.find(t=>t.id===x.selectedSupplierId);return sel||null}
 function renderJobDash(list){const host=document.getElementById('jobDash');if(!host||!window.BMJobDash)return;
@@ -346,8 +365,8 @@ function libChips(x,info){const out=[];
  const bud=BUDGET&&BUDGET.chip(x);if(bud)out.push(bud);   // 1D13
  return out.length?`<small class="lib-chips">${out.join('')}</small>`:''}
 const fmtDay=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?`${+m[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]} ${m[1]}`:v};
-function libraryResults(){const raw=$('#librarySearch').value.trim();const status=$('#libraryStatus').value;
- const byStatus=x=>status==='~toreview'?notReviewed(x):status==='~ending'?ratesEnding(x):!status||(x.status||'Preparing')===status;
+function libraryResults(any){const raw=$('#librarySearch').value.trim();const status=$('#libraryStatus').value;const dirOk=x=>any||!LIB_DIR||jobDir(x)===LIB_DIR;
+ const byStatus=x=>!dirOk(x)?false:status==='~toreview'?notReviewed(x):status==='~ending'?ratesEnding(x):!status||(x.status||'Preparing')===status;
  const S=window.BMSmartSearch;LIB_SEARCH.raw=raw;LIB_SEARCH.fallback=false;LIB_SEARCH.reverse=0;
  if(S){const base=items.filter(byStatus);if(!raw){LIB_SEARCH.q=null;return librarySorted(base)}
   let q=S.parse(raw,{today:todayIso(),places:libPlaces(),own:'quotation'});LIB_SEARCH.q=q;
@@ -366,8 +385,8 @@ function libraryResults(){const raw=$('#librarySearch').value.trim();const statu
 // 1C44: the quotations in the list (its search and status) as a CSV for Excel — the top bar's export button on Quotation
 function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {count:0};
  const cell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.\d+)?$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
- const head=['Job No.','Project','Customer','Site','Destination','Origin','Distance km','Route','Suppliers','Supplier names','Equipment','Sections','Status','Reviewed by','Work orders','Created by','Created','Updated','Updated by'];
- const body=rows.map(x=>{const info=LIB_INFO.get(x.id)||{};return [x.quotationNumber||'',x.project||'',x.customer||'',x.site||'',x.destination||'',x.origin||'',x.distanceKm?Number(x.distanceKm).toFixed(1):'',x.routeMode||'',
+ const head=['Job No.','Type','Project No./PO No.','Customer / Shipper','Site','Destination','Origin','Distance km','Route','Suppliers','Supplier names','Equipment','Sections','Status','Reviewed by','Work orders','Created by','Created','Updated','Updated by'];
+ const body=rows.map(x=>{const info=LIB_INFO.get(x.id)||{};return [x.quotationNumber||'',jobDir(x),x.project||'',x.customer||'',x.site||'',x.destination||'',x.origin||'',x.distanceKm?Number(x.distanceKm).toFixed(1):'',x.routeMode||'',
   Number(x.suppliers)||0,(info.suppliers||[]).map(s=>s.name).filter(Boolean).join('; '),(info.equipment||[]).join('; '),Number(x.sections)||0,x.status==='Finalized'?'Approved & locked':x.status||'Preparing',
   window.BMReview?BMReview.list(x).map(r=>(r.by||'')+(r.role?' ('+r.role+')':'')).join('; '):(x.cooReviewed?(x.cooReviewedBy||'COO'):''),(LIB_WOS.get(x.id)||[]).map(o=>o.woNo+' ('+o.status+')').join('; '),x.createdBy||'',String(x.createdAt||'').slice(0,10),String(x.updatedAt||'').slice(0,10),x.updatedBy||'']});
  const csv='\ufeff'+[head,...body].map(r=>r.map(cell).join(',')).join('\r\n');
@@ -425,8 +444,9 @@ function libraryMore(total,shown){let m=document.getElementById('libraryMore');
   m.addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(!b)return;LIB_LIMIT=b.dataset.more==='all'?1e9:LIB_LIMIT+40;renderLibrary()})}
  const left=total-shown;m.hidden=left<=0;
  if(left>0)m.innerHTML=`<span>Showing ${shown} of ${total}</span><button type="button" data-more="40">Show ${Math.min(40,left)} more</button>${left>40?`<button type="button" class="ghost" data-more="all">Show all ${total}</button>`:''}`;}
-function renderLibrary(){const all=libraryResults();
-const key=$('#librarySearch').value.trim()+'|'+$('#libraryStatus').value;if(key!==LIB_KEY){LIB_KEY=key;LIB_LIMIT=40}
+function renderLibrary(){try{if(!$('#quoteLibrary').hidden)paintLibDir(libraryResults(true))}catch(_){}
+const all=libraryResults();
+const key=$('#librarySearch').value.trim()+'|'+$('#libraryStatus').value+'|'+LIB_DIR;if(key!==LIB_KEY){LIB_KEY=key;LIB_LIMIT=40}
 const results=all.slice(0,LIB_LIMIT);libraryMore(all.length,results.length);
 $('#libraryCount').textContent=`${all.length} job${all.length===1?'':'s'}`;renderUnderstood();renderJobDash(all);
 $('#quotationList').innerHTML=results.map(x=>{
@@ -434,9 +454,9 @@ $('#quotationList').innerHTML=results.map(x=>{
  const updated=d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('en-GB'):'—';
  const suppliers=Number(x.suppliers)||0, sections=Number(x.sections)||0;
  return `<tr class="quotation-list-row">
- <td class="quotation-number"><strong>${esc(x.quotationNumber||'Pending')}</strong></td>
+ <td class="quotation-number"><strong>${esc(x.quotationNumber||'Pending')}</strong><span class="lib-dirtag ${jobDir(x).toLowerCase()}">${jobDir(x)}</span></td>
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled job')}">${esc(x.project||'Untitled job')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>'+libChips(x,null);const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`+libChips(x,info)})()}</td>
- <td class="quotation-customer"><span${x.customer?'':' class="q-none"'}>${esc(x.customer||'No customer yet')}</span><small>${x.site?`<b class="q-site" title="Site">${esc(x.site)}</b> · `:''}${esc(x.destination||'No destination yet')}</small></td>
+ <td class="quotation-customer"><span${x.customer?'':' class="q-none"'}>${esc(x.customer||(jobDir(x)==='Import'?'No shipper yet':'No customer yet'))}</span><small>${x.site?`<b class="q-site" title="Site">${esc(x.site)}</b> · `:''}${jobDir(x)==='Import'?`${esc(x.origin||'No origin yet')} → `:''}${esc(x.destination||'No destination yet')}</small></td>
  <td class="quotation-numeric">${suppliers}</td>
  <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>{const w=o.status==='Issued'?(o.signed?'signed':'issued'):String(o.status||'').toLowerCase();   // 1C75: where its work order has got to — a click opens it
   return `<span role="button" tabindex="0" class="quotation-status status-wo wo-${esc(w)}" data-wo-chip="${esc(o.id)}" title="Open work order ${esc(o.woNo)} · ${esc(o.status)}${o.signed?' · signed':''} · ${esc(o.supplier||'')}">${esc(o.woNo)}<small>${esc(w)}</small></span>`}).join('')}</div></td>
@@ -453,7 +473,7 @@ const canDelete=window.BM_QUOTATION_CAN_DELETE===true;
    row.querySelectorAll('button').forEach(action=>action.disabled=true);
   }
  });
-$('#libraryEmpty').hidden=all.length>0;$('#libraryEmpty').textContent=items.length?'No matching jobs.':'No jobs yet. Click Create Job to start with a blank worksheet.';}
+$('#libraryEmpty').hidden=all.length>0;$('#libraryEmpty').textContent=LIB_DIR&&items.length&&!items.some(x=>jobDir(x)===LIB_DIR)?`No ${LIB_DIR.toLowerCase()} job yet. Click Create Job to start one.`:items.length?'No matching jobs.':'No jobs yet. Click Create Job to start with a blank worksheet.';}
 // V93A: show immediate feedback while the new record is committed to PostgreSQL.
 let creatingQuotation=false;
 async function create(){
@@ -1258,7 +1278,7 @@ async function draftReviewEmail(role){
   `Job No.: ${number}`,`Review requested from: ${isManager?'Manager':'Chief Operating Officer'}`,
   `Current workflow stage: ${doc.managementDecision?.status||'Preparing'}`,``,
   `1. PROJECT AND SHIPMENT`,
-  `Project: ${doc.meta.project||'Not entered'}`,`Customer: ${doc.meta.customer||'Not entered'}`,...(doc.meta.site?[`Site: ${doc.meta.site}`]:[]),
+  `Job type: ${jobDir(doc.meta)}`,`Project No./PO No.: ${doc.meta.project||'Not entered'}`,`${partyWord(jobDir(doc.meta))}: ${doc.meta.customer||'Not entered'}`,...(doc.meta.site?[`Site: ${doc.meta.site}`]:[]),
   `Origin: ${doc.meta.origin||'Not entered'}`,`Destination: ${doc.meta.destination||'Not entered'}`,...(doc.meta.route&&doc.meta.route.km!=null?[doc.meta.route.mode&&doc.meta.route.mode!=='road'?`Distance: ${doc.meta.route.km} km — road ${doc.meta.route.roadKm} km + sea ${doc.meta.route.seaKm} km (${doc.meta.route.portFrom||''} → ${doc.meta.route.portTo||''})`:`Road distance: ${doc.meta.route.km} km · about ${Math.round((doc.meta.route.lorryMin||0)/6)/10} h by lorry${doc.meta.route.estimated?' (estimated)':''}`]:[]),
   `Delivery terms: ${doc.meta.term||'Not specified'}`,
   `Requested by: ${doc.meta.requestedBy||'Not entered'}`,
@@ -1452,7 +1472,7 @@ function focusNextMissing(){
  const fields=['project','origin','destination'];
  for(const f of fields){if(!String(doc.meta[f]||'').trim()){
   if(worksheetPanel.classList.contains('worksheet-expanded'))setWorksheetExpanded(false);
-  const el=$(`[data-meta="${f}"]`);el?.scrollIntoView({block:'center',behavior:'smooth'});el?.focus({preventScroll:true});toast('Complete '+({project:'Project No.',origin:'Origin',destination:'Destination'}[f])+' first');return;
+  const el=$(`[data-meta="${f}"]`);el?.scrollIntoView({block:'center',behavior:'smooth'});el?.focus({preventScroll:true});toast('Complete '+({project:'Project No./PO No.',origin:'Origin',destination:'Destination'}[f])+' first');return;
  }}
  const emptySupplier=doc.suppliers.find(s=>!String(s.name||'').trim());
  if(emptySupplier){const el=$(`#sectionList [data-supplier="${emptySupplier.id}"]`);el?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});el?.focus({preventScroll:true});toast('Enter supplier name first');return;}
@@ -1486,7 +1506,7 @@ $('#feeQuickSearch')?.addEventListener('input',applyFeeSearch);
 $('#goToMissing')?.addEventListener('click',focusNextMissing);
 async function saveThenLeave(){if(dirty){const ok=await save();if(!ok){toast('Save failed. Export JSON before leaving.');return}}showLibrary()}
 function download(name,type,content){const u=URL.createObjectURL((content instanceof Blob?content:new Blob([content],{type}))),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1200)}
-function exportRows(){const out=[['Project','Customer','Origin','Destination','Term','Requested By','Section','Fee','Explanation','Tonnage','FT','Container','Supplier','Supplier Equipment Plan','Rate','Quantity','UOM','FX','NET MYR','Basis']];for(const sec of doc.sections)for(const r of sec.rows)for(const s of doc.suppliers){const b=r.bids[s.id]||{};out.push([doc.meta.project,doc.meta.customer,doc.meta.origin,doc.meta.destination,doc.meta.term||'',doc.meta.requestedBy||'',sec.name,r.name,r.explanation,r.tonnage,r.lengthFt,r.container,s.name,(s.equipmentPlan||[]).map(e=>e.qty+' x '+e.type).join(', '),b.rate||'',b.qty||'',b.uom||'',b.fx||'',b.notApplicable?(inclName(b)?'Incl. in '+inclName(b):'N/A'):(price(b)??''),b.notApplicable&&inclName(b)?'INCLUDED':(b.includes||[]).length?'INCL. '+b.includes.join(' / '):'QUOTED']);}return out;}
+function exportRows(){const out=[['Project No./PO No.',partyWord(jobDir(doc.meta)),'Origin','Destination','Term','Requested By','Section','Fee','Explanation','Tonnage','FT','Container','Supplier','Supplier Equipment Plan','Rate','Quantity','UOM','FX','NET MYR','Basis']];for(const sec of doc.sections)for(const r of sec.rows)for(const s of doc.suppliers){const b=r.bids[s.id]||{};out.push([doc.meta.project,doc.meta.customer,doc.meta.origin,doc.meta.destination,doc.meta.term||'',doc.meta.requestedBy||'',sec.name,r.name,r.explanation,r.tonnage,r.lengthFt,r.container,s.name,(s.equipmentPlan||[]).map(e=>e.qty+' x '+e.type).join(', '),b.rate||'',b.qty||'',b.uom||'',b.fx||'',b.notApplicable?(inclName(b)?'Incl. in '+inclName(b):'N/A'):(price(b)??''),b.notApplicable&&inclName(b)?'INCLUDED':(b.includes||[]).length?'INCL. '+b.includes.join(' / '):'QUOTED']);}return out;}
 // 1C68: a line a supplier covers inside an inclusive price (bid.includedIn = that fee's row id) — the fee's name
 /* 1C79: what a lump sum (an inclusive price) of one supplier covers: the contents written on the price (bid.includes)
    and the fees of this job marked "included in" it — the same rule as the work order and the Excel file */
@@ -2079,7 +2099,7 @@ function buildPrintableComparison(){
  // 1C87: the BoilerMech Energy logo on the printed comparison (and its PDF)
  const logo=window.BM_LOGO||(location.origin+'/boilermech_energy_logo.png');
  let html='<div class="bm-print-brand"><img class="bm-print-logo" data-bm-own-logo src="'+logo+'" alt="BoilerMech Energy"><div class="bm-print-caption">BOILERMECH · SUPPLIER COST COMPARISON <span style="font-weight:400">· totals in MYR</span></div></div><div class="bm-print-meta">'
- +field('Quotation',doc.quotationNumber)+field('Project',meta.project)+field('Customer',meta.customer)+(meta.site?field('Site',meta.site):'')
+ +field('Quotation',doc.quotationNumber)+field('Job type',jobDir(meta))+field('Project No./PO No.',meta.project)+field(partyWord(jobDir(meta)),meta.customer)+(meta.site?field('Site',meta.site):'')
  +field('Origin',meta.origin)+field('Destination',meta.destination)+field('Term',meta.term)
  +field('Requested by',meta.requestedBy)+field('Date',displayQuoteDate(meta.date))
  +field('Measurement (CBM)',meta.cbm)+field('Weight (KG)',meta.weight)+(meta.trips?field('No. of trips',meta.trips):'')+(meta.route&&meta.route.km!=null&&window.BMPlaces?(meta.route.mode&&meta.route.mode!=='road'?field('Distance',window.BMPlaces.fmtKm(meta.route.km)+' (road '+window.BMPlaces.fmtKm(meta.route.roadKm)+' + sea '+window.BMPlaces.fmtKm(meta.route.seaKm)+')'):field('Road distance',window.BMPlaces.fmtKm(meta.route.km)+' · ≈ '+window.BMPlaces.fmtDur(meta.route.lorryMin)+' by lorry'+(meta.route.estimated?' (estimated)':''))):'')+'</div>';
@@ -2895,7 +2915,7 @@ async function qtOpen(preselectId){
  QT.index=null;QT.indexError='';
  const session={};QT.session=session;
  qtTabs();
- QS.data=null;QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.lpSups=[];qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
+ QS.data=null;QS.dir=LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.lpSups=[];qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
  if(preselectId)return qtPick(preselectId);
  // Reuse the index fetched in the background for the library (if recent): the dialog opens at once.
  if(LIB_INFO_LOADING){qtRender();await LIB_INFO_LOADING;if(QT.session!==session||m.hidden)return;}
@@ -3023,7 +3043,7 @@ function qtRenderResults(){
   </article>`}).join('');
 }
 /* V163A: start from a standard scenario (usual fees learned from your saved quotations) or empty. */
-const QS={data:null,loading:null,key:'',fees:new Set(),sups:[],eq:'',eqRows:[],custom:'',trips:'',lorry:'',lorryRows:[],supFind:'',myFees:[],lpSups:[]};
+const QS={dir:'Export',data:null,loading:null,key:'',fees:new Set(),sups:[],eq:'',eqRows:[],custom:'',trips:'',lorry:'',lorryRows:[],supFind:'',myFees:[],lpSups:[]};
 /* 1C87 · equipment one line per type — for every supplier, or only for the supplier that quotes it; what is quoted (a
    lorry, a barge, containers) one line per type with how many. QS.eq / QS.lorry stay the text the rest reads. */
 const qsEqText=rows=>rows.filter(r=>String(r.type||'').trim()&&Number(r.qty)>0).map(r=>`${Math.round(Number(r.qty))} x ${String(r.type).replace(/[,;+&]+/g,' ').trim()}`).join(', ');
@@ -3052,11 +3072,12 @@ function qsItem(){const k=qsKind();
   lcl:{label:'Cargo (LCL)',hint:'charged per CBM / W/M — the CBM and weight of step 1 are used; type a rate name to compare it, e.g. LCL freight',ph:'e.g. LCL freight',noun:'rate',list:['LCL freight','LCL ocean freight per W/M']},
   air:{label:'Air cargo',hint:'charged per kg — the weight of step 1 is used; type a rate name to compare it, e.g. Air freight',ph:'e.g. Air freight',noun:'rate',list:['Air freight','Air freight per kg']},
   courier:{label:'Parcels',hint:'one line per kind of parcel, with how many — e.g. Courier documents',ph:'e.g. Courier documents',qty:true,noun:'parcel kind',list:['Courier documents','Courier parcel']},
- })[k]||{label:'Item quoted',hint:'optional — one line per lorry, barge or container type the suppliers quote, with how many; the quotes of the route show below',ph:'e.g. 20T 40ft · barge 300ft · 40HC',list:vehicles,qty:true,noun:'item'}}
+ })[k]||{label:'Item quoted',hint:'optional — one line per lorry, barge or container type, with how many. A few letters are enough (trai → Trailer); what you type is offered again next time',ph:'e.g. Trailer · 20T 40ft · barge 300ft · 40HC',list:vehicles,qty:true,noun:'item'}}
 /** the text the quotes are matched with: what is typed — for containers, the equipment of step 4 when nothing is typed */
 const qsItemText=()=>String(QS.lorry||'').trim()||(qsKind()==='container'?String(QS.eq||'').trim():'');
 /** the quotes panel shows once the route is known, something is typed or a lorry job is picked */
-function qsQuotesOn(){const o=($('#qtBOrigin')?.value??'Boilermech, Subang').trim(),d=($('#qtBDestination')?.value||'').trim();
+function qsQuotesOn(){if(window.BMJobLorryPick)return true;   // 1D14: "Find a quote" is always at hand
+ const o=($('#qtBOrigin')?.value??'Boilermech, Subang').trim(),d=($('#qtBDestination')?.value||'').trim();
  return !!(o&&d)||QS.key==='land'||!!qsItemText()||!!(window.BMJobLorryPick&&BMJobLorryPick.active())}
 /** a JSON POST from the dialog (the review of a quote record) — with the session's CSRF token */
 async function qsPost(url,body){if(window.BM_AUTH_READY)await window.BM_AUTH_READY;let csrf=qxCsrf();
@@ -3116,7 +3137,7 @@ const QS_EQ_TYPES=['20GP','40GP','40HC','20GP DG','40HC DG','20FR','40FR','20OT'
 function qsEqRowsHtml(){
  const opt=r=>`<option value="">Every supplier</option>${QS.sups.map(n=>`<option value="${esc(n)}"${qsNorm(n)===qsNorm(r.sup)?' selected':''}>${esc(n)}</option>`).join('')}${r.sup&&!QS.sups.some(n=>qsNorm(n)===qsNorm(r.sup))?`<option value="${esc(r.sup)}" selected>${esc(r.sup)} (not chosen)</option>`:''}`;
  return QS.eqRows.map((r,i)=>{const bad=String(r.qty).trim()!==''&&!(Number.isInteger(Number(r.qty))&&Number(r.qty)>0);
-  return `<div class="qs-row qs-eqrow${r.sup&&!QS.sups.some(n=>qsNorm(n)===qsNorm(r.sup))?' off':''}" data-i="${i}"><input class="qs-n${bad?' bad':''}" data-qs-eqf="qty" inputmode="numeric" value="${esc(r.qty)}" placeholder="1" aria-label="How many (line ${i+1})"><span class="qs-times" aria-hidden="true">×</span><input data-qs-eqf="type" list="qsEqTypes" value="${esc(r.type)}" placeholder="e.g. 40HC, 20GP DG" autocomplete="off" aria-label="Equipment type (line ${i+1})"><select data-qs-eqf="sup" aria-label="For which supplier (line ${i+1})">${opt(r)}</select><button type="button" class="qs-x" data-qs-eqdel="${i}" aria-label="Remove equipment line ${i+1}">×</button></div>`}).join('')||'<p class="qt-muted qs-norows">No equipment yet — add a line, or tap a type below.</p>'}
+  return `<div class="qs-row qs-eqrow${r.sup&&!QS.sups.some(n=>qsNorm(n)===qsNorm(r.sup))?' off':''}" data-i="${i}"><input class="qs-n${bad?' bad':''}" data-qs-eqf="qty" inputmode="numeric" value="${esc(r.qty)}" placeholder="1" aria-label="How many (line ${i+1})"><span class="qs-times" aria-hidden="true">×</span><input data-qs-eqf="type" value="${esc(r.type)}" placeholder="e.g. 40HC, 20GP DG" autocomplete="off" aria-label="Equipment type (line ${i+1})"><select data-qs-eqf="sup" aria-label="For which supplier (line ${i+1})">${opt(r)}</select><button type="button" class="qs-x" data-qs-eqdel="${i}" aria-label="Remove equipment line ${i+1}">×</button></div>`}).join('')||'<p class="qt-muted qs-norows">No equipment yet — add a line, or tap a type below.</p>'}
 /** what the equipment comes to, per supplier when they differ */
 function qsEqReadText(){const lines=QS.eqRows.filter(r=>String(r.type||'').trim());if(!lines.length)return '';
  const fmt=pl=>pl.map(x=>`${x.qty} × ${x.type}`).join(' · ');const common=qsPlanFor('');
@@ -3125,7 +3146,7 @@ function qsEqReadText(){const lines=QS.eqRows.filter(r=>String(r.type||'').trim(
  return [common.length?'Every supplier: '+fmt(common):own.length?'':'',...own].filter(Boolean).join(' — ')}
 /** 1C87 · what is quoted, one line per type with how many (step 2) */
 function qsLorryRowsHtml(item,qty){if(!QS.lorryRows.length)QS.lorryRows.push({type:'',qty:'1'});
- return QS.lorryRows.map((r,i)=>`<div class="qs-row qs-lrow${qty?'':' no-qty'}" data-i="${i}"><input data-qs-lf="type" list="qsLorryTypes" value="${esc(r.type)}" placeholder="${esc(item.ph)}" autocomplete="off" aria-label="${esc(item.label)} (line ${i+1})">${qty?`<span class="qs-times" aria-hidden="true">×</span><input class="qs-n" data-qs-lf="qty" inputmode="numeric" value="${esc(r.qty)}" placeholder="1" aria-label="How many (line ${i+1})">`:''}<button type="button" class="qs-x" data-qs-ldel="${i}" aria-label="Remove line ${i+1}"${QS.lorryRows.length<2&&!String(r.type).trim()?' disabled':''}>×</button></div>`).join('')}
+ return QS.lorryRows.map((r,i)=>`<div class="qs-row qs-lrow${qty?'':' no-qty'}" data-i="${i}"><input data-qs-lf="type" value="${esc(r.type)}" placeholder="${esc(item.ph)}" autocomplete="off" aria-label="${esc(item.label)} (line ${i+1})">${qty?`<span class="qs-times" aria-hidden="true">×</span><input class="qs-n" data-qs-lf="qty" inputmode="numeric" value="${esc(r.qty)}" placeholder="1" aria-label="How many (line ${i+1})">`:''}<button type="button" class="qs-x" data-qs-ldel="${i}" aria-label="Remove line ${i+1}"${QS.lorryRows.length<2&&!String(r.type).trim()?' disabled':''}>×</button></div>`).join('')}
 /** what the fees step lists: the scenario's usual fees by section, the fees typed here, and — on their own — fumigation
  *  and insurance (other suppliers, outside the comparison) */
 function qsFeesHtml(sc){
@@ -3144,6 +3165,41 @@ function qsFeesHtml(sc){
  return h}
 function qsFeeCount(sc){let n=0,v=0;for(const k of QS.fees){const [si,fi]=k.split(':').map(Number);const f=sc?.sections?.[si]?.fees?.[fi];if(!f)continue;if(QX_SVC.test(f.name))v++;else n++}
  for(const f of QS.myFees)if(QX_SVC.test(f.name))v++;else n++;return {n,v}}
+/* 1D14 · Export or Import, said first — it changes what the boxes ask for */
+function dirPick(who,dir){return `<div class="dir-pick" role="group" aria-label="Type of job">${['Export','Import'].map(k=>`<button type="button" data-dir-pick="${who}:${k}" aria-pressed="${dir===k}"><b>${k}</b><span>${DIR_HINT[k]}</span></button>`).join('')}</div>`}
+/* 1D14 · suggestions from a few letters (bm_pick.js): places (a country by its code — cn, my, sg), items quoted, customers */
+function placeName(v){v=String(v||'').trim();const S=window.BMSmartSearch;if(!S||!S.countriesOf||v.length>4)return v;const c=S.countriesOf(v,true).filter(x=>x.codes.includes(v.toLowerCase())||x.box.includes(v.toLowerCase()));return c.length===1?c[0].name:v}
+function placesUsed(){const m=new Map();const add=(p,k)=>{p=String(p||'').trim();if(!p)return;const id=p.toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim(),x=m.get(id)||{name:p,jobs:0,quotes:0};x[k]++;m.set(id,x)};
+ for(const x of items){add(x.origin,'jobs');add(x.destination,'jobs')}
+ try{for(const p of window.BMJobLorryPick&&BMJobLorryPick.places?BMJobLorryPick.places():[]){for(let i=0;i<p.o+p.d;i++)add(p.name,'quotes')}}catch(_){}
+ return [...m.values()]}
+const PLACE_MEM=new Map();
+function placeChoices(text){const S=window.BMSmartSearch,q=text.trim();const said=x=>[x.quotes?`${x.quotes} quote${x.quotes===1?'':'s'}`:'',x.jobs?`${x.jobs} job${x.jobs===1?'':'s'}`:''].filter(Boolean).join(' · ');
+ const used=placesUsed();if(!q)return used.sort((a,b)=>b.jobs+b.quotes-a.jobs-a.quotes).slice(0,6).map(x=>({v:x.name,tag:said(x)}));
+ const out=used.map(x=>({v:x.name,tag:said(x),fit:S&&S.placeMatch(x.name,q,{box:true})?72:0,w:Math.min(6,x.jobs+x.quotes)}));
+ const cs=S&&S.countriesOf?S.countriesOf(q,true):[];for(const c of cs.slice(0,3))out.push({v:c.name,sub:'Country',fit:86});
+ if(q.length>=2&&window.BMPlaces&&BMPlaces.search){const k=q.toLowerCase();if(PLACE_MEM.has(k))for(const p of PLACE_MEM.get(k))out.push({v:p.name,sub:p.area||'',w:-14});
+  else{PLACE_MEM.set(k,[]);BMPlaces.search(q,6).then(r=>{PLACE_MEM.set(k,r||[]);if((r||[]).length)BMPick.refresh()}).catch(()=>{})}}
+ return BMPick.rank(q,out,8)}
+const ITEM_WORDS=['Trailer','Lorry','Low loader','Flatbed','Prime mover','Extendable trailer','Curtain sider','Box van','Tipper','Crane','Lorry crane (HIAB)','Forklift','Container','Barge','Landing craft (LCT)','Tug & barge','Break-bulk vessel'];
+function itemKeep(v){const t=String(v||'').replace(/\s+/g,' ').trim();if(!window.BMPick||t.length<2)return;BMPick.keep('items',t)}
+function itemChoices(text,kind){const q=text.trim();const mine=[...BMPick.mine('items'),...(personalPresets.items||[])];
+ const isBox=v=>/^(?:20|40|45)\s*(?:GP|HC|FR|OT|RF)/i.test(v)||/^LCL$/i.test(v);
+ let quotes=[];try{quotes=window.BMJobLorryPick&&BMJobLorryPick.items?BMJobLorryPick.items():[]}catch(_){}
+ const jobs=(QT.index?.templates||[]).flatMap(t=>t.items||[]);
+ const list=kind==='equipment'?[...QS_EQ_TYPES,...(qsScenario()?.equipment||[])]:qsItem().list.map(v=>v.replace(/^1 x /,''));
+ const out=[...mine.map(v=>({v,tag:'you typed before',w:9})),...quotes.map(x=>({v:x.label,k:x.words,tag:`${x.n} supplier${x.n===1?'':'s'} quoted${x.here?' · this route':''}`,w:x.here?8:5})),...jobs.map(v=>({v,tag:'earlier job',w:4})),
+  ...(kind==='equipment'?[]:ITEM_WORDS).map(v=>({v,w:2})),...list.map(v=>({v}))];
+ // what is shipped in the containers of a job is a container type; anything typed before stays
+ const L=out.filter(x=>kind!=='equipment'||isBox(x.v)||x.tag==='you typed before');
+ return BMPick.rank(q,q?L:[...L.filter(x=>x.tag==='you typed before').slice(0,4),...L.filter(x=>/this route/.test(x.tag||'')),...L.filter(x=>x.tag!=='you typed before')],8)}
+function partyChoices(text,dir){const m=new Map();for(const x of items){const v=String(x.customer||'').trim();if(!v||jobDir(x)!==dir)continue;const k=v.toUpperCase(),y=m.get(k)||{v,n:0};y.n++;m.set(k,y)}
+ return text.trim()?BMPick.rank(text,[...m.values()].map(x=>({v:x.v,tag:`${x.n} job${x.n===1?'':'s'}`,w:Math.min(5,x.n)})),6):[]}
+function wirePlace(i){if(!i)return;BMPick.attach(i,{items:placeChoices});i.addEventListener('change',()=>{const v=placeName(i.value);if(v!==i.value.trim()){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}})}
+function qsSuggest(){if(!window.BMPick)return;wirePlace($('#qtBOrigin'));wirePlace($('#qtBDestination'));BMPick.attach($('#qtBCustomer'),{items:t=>partyChoices(t,QS.dir)});
+ $$('#qsLorryRows [data-qs-lf="type"]').forEach(i=>BMPick.attach(i,{items:t=>itemChoices(t,'item')}));qsEqSuggest()}
+function qsEqSuggest(){if(window.BMPick)$$('#qsEqRows [data-qs-eqf="type"]').forEach(i=>BMPick.attach(i,{items:t=>itemChoices(t,'equipment')}))}
+function qtSuggest(){if(!window.BMPick)return;wirePlace($('#qtOrigin'));wirePlace($('#qtDestination'));BMPick.attach($('#qtCustomer'),{items:t=>partyChoices(t,jobDir(QT.tpl?.meta))})}
 function qtRenderBlank(){
  const body=$('#qtBody');
  if(!QS.data){body.innerHTML='<div class="qt-loading">Loading standard scenarios…</div>';qsLoad().then(()=>{if(QT.tab==='blank')qtRenderBlank();});return;}
@@ -3163,7 +3219,6 @@ function qtRenderBlank(){
     <div class="qs-chips qs-suplist" id="qsSupChips" role="group" aria-label="Suppliers to compare">${qsSupChips(sc)}</div>
     <div class="qs-step"><b>4</b> Equipment <small>one line per type · for every supplier, or only for the supplier that quotes it</small></div>
     <div class="qs-rows" id="qsEqRows">${qsEqRowsHtml()}</div>
-    <datalist id="qsEqTypes">${[...new Set([...QS_EQ_TYPES,...(sc?.equipment||[])])].map(t=>`<option value="${esc(t)}">`).join('')}</datalist>
     <div class="qs-row-tools"><button type="button" class="qt-link" data-qs-eqadd>+ Add equipment line</button></div>
     <small class="qs-eq-read" id="qsEqRead" aria-live="polite">${esc(qsEqReadText())}</small>
     ${eqChips?`<div class="qs-chips small">${eqChips}</div>`:''}
@@ -3178,10 +3233,11 @@ function qtRenderBlank(){
  // 1C69: the project first (who it is for, from where to where), then what is being quoted
  body.innerHTML=`<div class="qt-blank qs-wrap">
   <div class="qs-step"><b>1</b> Project <small>who it is for and from where to where — earlier jobs of the same project or route are shown as you type</small></div>
-  <div class="qt-grid qs-grid qs-project"><label>Project No.<input id="qtBProject" placeholder="e.g. PB0950" autocomplete="off"></label><label>Customer<input id="qtBCustomer" placeholder="e.g. Example Palm Oil Sdn Bhd" autocomplete="off"></label><label>Site<input id="qtBSite" placeholder="e.g. Example Oil Mill, Sibu" autocomplete="off" title="Where the goods go or are used — the mill, plant or project site"></label><label>Origin<input id="qtBOrigin" placeholder="e.g. Boilermech, Subang" autocomplete="off"></label><label>Destination<input id="qtBDestination" placeholder="e.g. Sibu" autocomplete="off"></label><label>Term<input id="qtBTerm" placeholder="CIF / FOB / D2D" autocomplete="off"></label><label>CBM<input id="qtBCbm" inputmode="decimal" autocomplete="off"></label><label>Weight / KG<input id="qtBWeight" inputmode="decimal" autocomplete="off"></label><label>No. of trips<input id="qtBTrips" inputmode="numeric" placeholder="e.g. 3" autocomplete="off" title="How many trips the lorries make — per-trip fees take it as their QTY"></label></div>
+  ${dirPick('qs',QS.dir)}
+  <div class="qt-grid qs-grid qs-project"><label>Project No./PO No.<input id="qtBProject" placeholder="e.g. PB0950" autocomplete="off"></label><label>${partyWord(QS.dir)}<input id="qtBCustomer" placeholder="${PARTY_PH[QS.dir]}" autocomplete="off"></label><label>Site<input id="qtBSite" placeholder="e.g. Example Oil Mill, Sibu" autocomplete="off" title="Where the goods go or are used — the mill, plant or project site"></label><label>Origin<input id="qtBOrigin" placeholder="${QS.dir==='Import'?'e.g. China, or Shanghai':'e.g. Boilermech, Subang'}" autocomplete="off"></label><label>Destination<input id="qtBDestination" placeholder="${QS.dir==='Import'?'e.g. Boilermech, Subang':'e.g. Sibu'}" autocomplete="off"></label><label>Term<input id="qtBTerm" placeholder="CIF / FOB / D2D" autocomplete="off"></label><label>CBM<input id="qtBCbm" inputmode="decimal" autocomplete="off"></label><label>Weight / KG<input id="qtBWeight" inputmode="decimal" autocomplete="off"></label><label>No. of trips<input id="qtBTrips" inputmode="numeric" placeholder="e.g. 3" autocomplete="off" title="How many trips the lorries make — per-trip fees take it as their QTY"></label></div>
   <div class="qs-step"><b>2</b> What are you quoting? <small>Pick a standard scenario — the usual sections and fees come from your saved jobs of the same kind.</small></div>
   <div class="qs-cards">${cards}</div>
-  <div class="qs-lorry" data-kind="${esc(qsKind()||'any')}"><div class="qs-lorry-head"><b>${esc(item.label)}</b> <small>${esc(item.hint)}</small></div><div class="qs-rows" id="qsLorryRows">${qsLorryRowsHtml(item,!!item.qty)}</div><div class="qs-row-tools"><button type="button" class="qt-link" data-qs-ladd>+ Add another ${esc(item.noun||'line')}</button></div><datalist id="qsLorryTypes">${item.list.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
+  <div class="qs-lorry" data-kind="${esc(qsKind()||'any')}"><div class="qs-lorry-head"><b>${esc(item.label)}</b> <small>${esc(item.hint)}</small></div><div class="qs-rows" id="qsLorryRows">${qsLorryRowsHtml(item,!!item.qty)}</div><div class="qs-row-tools"><button type="button" class="qt-link" data-qs-ladd>+ Add another ${esc(item.noun||'line')}</button></div></div>
   <section class="qs-lq" id="qsLq" ${lorryOn?'':'hidden'} aria-label="Quotes for this route"><div class="qs-step"><b>2b</b> Quotes for this route <small>every supplier's quote kept for it — from Lorry Quotes (its Quote records and the hauliers' rate cards) · review, use a rate, tick the suppliers to compare</small></div><div id="qsLqHost" class="lqp"></div></section>
   ${detail}
   <div class="qt-foot"><span class="qt-muted" id="qsFoot"></span><button type="button" class="primary" data-qt-create-blank>${sc||QS.sups.length||QS.myFees.length||lorryOn?'Create job →':'Create blank job →'}</button></div></div>`;
@@ -3198,7 +3254,8 @@ function qtRenderBlank(){
    const hits=o&&d?items.filter(x=>samePlace(x.origin,o)&&samePlace(x.destination,d)).sort((a,b)=>String(libDate(b)).localeCompare(String(libDate(a)))).slice(0,4):[];
    el.hidden=!hits.length;el.innerHTML=hits.length?`<b>Earlier jobs ${esc(o)} → ${esc(d)}:</b> ${hits.map(x=>`<button type="button" class="qt-link" data-qt-reuse="${esc(x.id)}" title="Start from this job: its fees, suppliers, QTY and UOM (you type the new rates)">${esc(x.quotationNumber||'')} · ${esc(fmtDay(libDate(x))||'')}${x.project?' · '+esc(x.project):''}</button>`).join(' ')} <span>— reuse one, or carry on.</span>`:''};
   for(const id of ['qtBOrigin','qtBDestination']){const i=$('#'+id);if(i&&!i.dataset.route){i.dataset.route='1';i.addEventListener('input',showRoute)}}setTimeout(showRoute,0)}
- set('qtBProject',keep.p);set('qtBCustomer',keep.c);set('qtBSite',keep.site);set('qtBOrigin',keep.o===undefined?'Boilermech, Subang':keep.o);set('qtBDestination',keep.d);set('qtBTerm',keep.t);set('qtBCbm',keep.cbm);set('qtBWeight',keep.w);set('qtBTrips',keep.trips===undefined?QS.trips:keep.trips);
+ set('qtBProject',keep.p);set('qtBCustomer',keep.c);set('qtBSite',keep.site);set('qtBOrigin',keep.o===undefined?(QS.dir==='Import'?'':HOME_PLACE):keep.o);set('qtBDestination',keep.d===undefined?(QS.dir==='Import'?HOME_PLACE:''):keep.d);set('qtBTerm',keep.t);set('qtBCbm',keep.cbm);set('qtBWeight',keep.w);set('qtBTrips',keep.trips===undefined?QS.trips:keep.trips);
+ qsSuggest();
  // 1C83: the lorry quotes of the route — the panel follows the route, the trips and the lorry typed
  const LP=window.BMJobLorryPick;
  const lpCtx=()=>({origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),trips:($('#qtBTrips')?.value||'').trim(),toast,
@@ -3212,7 +3269,9 @@ function qtRenderBlank(){
   box?.addEventListener('input',e=>{const el=e.target.closest('[data-qs-lf]');const row=el&&el.closest('[data-i]');if(!row)return;const r=QS.lorryRows[Number(row.dataset.i)];if(!r)return;
    r[el.dataset.qsLf]=el.value;if(el.dataset.qsLf==='qty')el.classList.toggle('bad',el.value.trim()!==''&&!/^\d{1,2}$/.test(el.value.trim()));lorryChanged()});
   // "20T x2, 10T" typed in one line → one line each, with how many
-  box?.addEventListener('change',e=>{const el=e.target.closest('[data-qs-lf="type"]');const row=el&&el.closest('[data-i]');if(!row)return;const i=Number(row.dataset.i);const parts=qsLorrySplit(el.value);
+  box?.addEventListener('change',e=>{const el=e.target.closest('[data-qs-lf="type"]');const row=el&&el.closest('[data-i]');if(!row)return;const i=Number(row.dataset.i);
+   if(window.BMPick&&el.value.trim()){const done=el.value.split(/([,;]+)/).map(x=>/^[,;]/.test(x)?x:BMPick.complete(x)).join('').trim();if(done!==el.value.trim()){el.value=done;QS.lorryRows[i].type=done;lorryChanged()}}   // 1D14: trai → Trailer
+   const parts=qsLorrySplit(el.value);for(const x of parts)itemKeep(x.type);
    if(parts.length>1||(parts[0]&&(parts[0].type!==el.value.trim()))){if(!parts.length)return;const keepQty=parts.length===1&&parts[0].qty==='1'?QS.lorryRows[i].qty:null;QS.lorryRows.splice(i,1,...parts.map(x=>({type:x.type,qty:keepQty||x.qty})));lorryChanged();qtRenderBlank();}})}
  if(LP){
   for(const id of ['qtBOrigin','qtBDestination','qtBTrips','qtBCbm','qtBWeight'])$('#'+id)?.addEventListener('input',e=>{if(id==='qtBTrips')QS.trips=e.target.value;clearTimeout(lpShow._t);lpShow._t=setTimeout(()=>{lpShow();qsFootText()},300)});
@@ -3233,7 +3292,7 @@ function qtRenderBlank(){
   box?.addEventListener('change',e=>{const el=e.target.closest('[data-qs-eqf="type"]');const row=el&&el.closest('[data-i]');if(!row)return;const i=Number(row.dataset.i);const r=QS.eqRows[i];if(!r)return;
    const items=/\d\s*[xX×*]\s*\S/.test(el.value)?equipParse(el.value):[];
    if(items.length){QS.eqRows.splice(i,1,...items.map(x=>({qty:x.qty,type:x.type,sup:r.sup})));qsEqSync();qtRenderBlank();return}
-   const n=equipNormalize(el.value);if(n&&n!==el.value.trim()){el.value=n;r.type=n;qsEqSync();eqRead()}})}
+   const n=equipNormalize(el.value);if(n&&n!==el.value.trim()){el.value=n;r.type=n;qsEqSync();eqRead()}itemKeep(el.value)})}
  const supFind=$('#qsSupAdd');
  supFind?.addEventListener('input',e=>{QS.supFind=e.target.value;const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario())});
  const supAdd=v=>{const parts=qsSplit(v);if(!parts.length)return;const known=qsKnownSuppliers();
@@ -3246,7 +3305,7 @@ function qtRenderBlank(){
   if(e.key!=='Enter'&&e.key!==','&&e.key!==';')return;const v=e.target.value.trim();if(!v){if(e.key==='Enter')e.preventDefault();return}e.preventDefault();supAdd(v)});
  supFind?.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData)?.getData('text')||'';if(!/[,;\n\t]/.test(t))return;e.preventDefault();supAdd(t)});
  // 1C87: the suppliers of Lorry Quotes and Quote records are listed too — they arrive a moment later
- if(window.BMJobLorryPick&&BMJobLorryPick.load&&!qtRenderBlank._lp){qtRenderBlank._lp=1;BMJobLorryPick.load().then(()=>{const ch=$('#qsSupChips');if(ch&&QT.tab==='blank')ch.innerHTML=qsSupChips(qsScenario())}).catch(()=>{}).finally(()=>{qtRenderBlank._lp=0})}
+ if(window.BMJobLorryPick&&BMJobLorryPick.load&&!qtRenderBlank._lp){qtRenderBlank._lp=1;BMJobLorryPick.load().then(()=>{const ch=$('#qsSupChips');if(ch&&QT.tab==='blank')ch.innerHTML=qsSupChips(qsScenario());try{BMPick.refresh()}catch(_){}}).catch(()=>{}).finally(()=>{qtRenderBlank._lp=0})}
  const addFee=()=>{const n=($('#qsFeeName')?.value||'').trim();if(!n)return $('#qsFeeName')?.focus();
   const known=qsKnownFees().find(f=>qsNorm(f.name)===qsNorm(n));const u=($('#qsFeeUom')?.value||'').trim().toUpperCase()||(known?.uom||'');
   for(const name of qsSplit(n)){if(QS.myFees.some(f=>qsNorm(f.name)===qsNorm(name)))continue;QS.myFees.push({name,uom:qsSplit(n).length>1?'':u})}
@@ -3263,7 +3322,7 @@ function qtRenderBlank(){
  if(!keep.p)setTimeout(()=>$('#qtBProject')?.focus({preventScroll:true}),30);
 }
 /** 1C87: the equipment lines follow the chosen suppliers (the "only for" choices) */
-function qsEqRowsRefresh(){const box=$('#qsEqRows');if(box)box.innerHTML=qsEqRowsHtml();const el=$('#qsEqRead');if(el)el.textContent=qsEqReadText()}
+function qsEqRowsRefresh(){const box=$('#qsEqRows');if(box){box.innerHTML=qsEqRowsHtml();qsEqSuggest()}const el=$('#qsEqRead');if(el)el.textContent=qsEqReadText()}
 /** the line beside "Create job": what the job will have */
 function qsFootText(){const el=$('#qsFoot');if(!el)return;const sc=qsScenario();const f=qsFeeCount(sc);const LP=window.BMJobLorryPick;
  {const btn=$('[data-qt-create-blank]');if(btn&&!btn.disabled)btn.textContent=sc||QS.sups.length||QS.myFees.length||qsItemText()||(LP&&LP.active())?'Create job →':'Create blank job →'}
@@ -3306,10 +3365,10 @@ async function qtPick(id){
  try{const src=(await api('/'+encodeURIComponent(id))).quotation;QT.src=src;}catch(e){toast(e.message);QT.tpl=null;QT.tab='blank';qtTabs();return qtRender();}
  const s=QT.src;
  QT.tpl={id,sections:new Set((s.sections||[]).map(x=>x.id)),keepRates:false,
-  meta:{project:'',customer:s.meta?.customer||'',site:s.meta?.site||'',origin:s.meta?.origin||'',destination:s.meta?.destination||'',term:s.meta?.term||''},
+  meta:{direction:jobDir(s.meta),project:'',customer:s.meta?.customer||'',site:s.meta?.site||'',origin:s.meta?.origin||'',destination:s.meta?.destination||'',term:s.meta?.term||''},
   suppliers:(s.suppliers||[]).map(x=>({from:x.id,name:x.name||'',original:x.name||''}))};
  // 1C69: what was typed in the new-job dialog is kept when an earlier job of the same route is reused
- if(QT.carry){for(const k of ['project','customer','site','origin','destination','term'])if(QT.carry[k])QT.tpl.meta[k]=QT.carry[k];QT.carry=null}
+ if(QT.carry){for(const k of ['direction','project','customer','site','origin','destination','term'])if(QT.carry[k])QT.tpl.meta[k]=QT.carry[k];QT.carry=null}
  // Suppliers chosen in the filter but missing from this quotation are offered as new slots.
  const summary=(QT.index?.templates||[]).find(x=>x.id===id);const have=new Set((summary?.suppliers||[]).map(x=>x.key).filter(Boolean));
  if(!QT.fromLibrary)for(const key of QT.sup){if(have.has(key)||QT.tpl.suppliers.length>=MAX_SUPPLIERS)continue;const label=(QT.index?.suppliers||[]).find(k=>k.key===key)?.label||key;QT.tpl.suppliers.push({from:null,name:label,original:''});}
@@ -3323,9 +3382,9 @@ function qtRenderSetup(){
  $('#qtBody').innerHTML=`<div class="qt-setup">
   <div class="qt-setup-head"><button type="button" class="qt-link" data-qt-back>← Start differently</button><div><span class="qt-eyebrow">STARTING FROM</span><h3>${esc(s.quotationNumber||'')} · ${esc(s.meta?.project||'Untitled')}</h3><p>${esc([s.meta?.customer,s.meta?.site,s.meta?.destination,s.meta?.term].filter(Boolean).join(' · '))}</p></div></div>
   <div class="qt-steps">
-   <section><h4><b>1</b> New project</h4><div class="qt-grid">
-    <label>Project No.<input id="qtProject" value="${esc(t.meta.project)}" placeholder="New project number" autocomplete="off"></label>
-    <label>Customer<input id="qtCustomer" value="${esc(t.meta.customer)}" autocomplete="off"></label>
+   <section><h4><b>1</b> New project</h4>${dirPick('qt',jobDir(t.meta))}<div class="qt-grid">
+    <label>Project No./PO No.<input id="qtProject" value="${esc(t.meta.project)}" placeholder="New project number" autocomplete="off"></label>
+    <label>${partyWord(jobDir(t.meta))}<input id="qtCustomer" placeholder="${PARTY_PH[jobDir(t.meta)]}" value="${esc(t.meta.customer)}" autocomplete="off"></label>
     <label>Site<input id="qtSite" value="${esc(t.meta.site||'')}" placeholder="Mill, plant or project site" autocomplete="off"></label>
     <label>Origin<input id="qtOrigin" value="${esc(t.meta.origin||'')}" autocomplete="off"></label>
     <label>Destination<input id="qtDestination" value="${esc(t.meta.destination)}" autocomplete="off"></label>
@@ -3340,7 +3399,7 @@ function qtRenderSetup(){
   </div>
   <div class="qt-foot"><span id="qtSummary">${fees} fees · ${t.suppliers.length} suppliers · QTY & UOM copied${t.keepRates?' · rates kept':' · rates cleared'}</span><button type="button" class="primary" data-qt-create ${fees?'':'disabled'}>Create &amp; enter rates →</button></div>
  </div>`;
- setTimeout(()=>$('#qtProject')?.focus(),30);
+ qtSuggest();setTimeout(()=>$('#qtProject')?.focus(),30);
 }
 function qtInput(e){
  const el=e.target;
@@ -3365,7 +3424,12 @@ async function qtClick(e){
  if(b.dataset.qtView)return qtView(b.dataset.qtView);
  if(b.dataset.qtViewBack!==undefined){QT.view=null;return qtRender();}
  if(b.dataset.qtUse){QT.fromLibrary=false;QT.view=null;return qtPick(b.dataset.qtUse);}
- if(b.dataset.qtReuse){QT.carry={project:($('#qtBProject')?.value||'').trim(),customer:($('#qtBCustomer')?.value||'').trim(),site:($('#qtBSite')?.value||'').trim(),origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),term:($('#qtBTerm')?.value||'').trim()};QT.fromLibrary=false;QT.view=null;return qtPick(b.dataset.qtReuse);}
+ if(b.dataset.dirPick){const [who,dir]=b.dataset.dirPick.split(':');
+  if(who==='qs'){if(QS.dir===dir)return;QS.dir=dir;const o=$('#qtBOrigin'),d=$('#qtBDestination');if(o&&d&&(dir==='Import'?o:d).value.trim()===HOME_PLACE){   // the other way round: Boilermech changes sides
+   const v=o.value;o.value=d.value;d.value=v}qtRenderBlank();$('#qtBProject')?.focus({preventScroll:true});return}
+  if(who==='qt'&&QT.tpl){QT.tpl.meta.direction=dir;return qtRenderSetup()}
+  return}
+ if(b.dataset.qtReuse){QT.carry={direction:QS.dir,project:($('#qtBProject')?.value||'').trim(),customer:($('#qtBCustomer')?.value||'').trim(),site:($('#qtBSite')?.value||'').trim(),origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),term:($('#qtBTerm')?.value||'').trim()};QT.fromLibrary=false;QT.view=null;return qtPick(b.dataset.qtReuse);}
  if(b.dataset.qtBack!==undefined){QT.tpl=null;QT.src=null;QT.tab='blank';QT.view=null;qtTabs();return qtRender();}
  const t=QT.tpl;
  if(b.dataset.qtSupdel!==undefined&&t){if(t.suppliers.length>2){t.suppliers.splice(Number(b.dataset.qtSupdel),1);qtRenderSetup();}return}
@@ -3457,7 +3521,7 @@ const QT_SOURCE_ONLY=['sourceTotal','sourceRef','calculatedTotal','reconciled','
 function buildFromTemplate(src,opt){
  const d=docFactory();
  const m=src.meta||{};
- d.meta={...d.meta,origin:String(opt.meta.origin??m.origin??'').trim()||d.meta.origin,customer:opt.meta.customer.trim(),site:String(opt.meta.site||'').trim(),destination:opt.meta.destination.trim(),term:opt.meta.term.trim(),project:opt.meta.project.trim(),cargo:m.cargo||'',showFx:!!m.showFx,date:qtToday(),
+ d.meta={...d.meta,direction:jobDir(opt.meta.direction?opt.meta:m),...(Array.isArray(m.items)?{items:m.items.slice(0,30)}:{}),origin:String(opt.meta.origin??m.origin??'').trim()||(jobDir(opt.meta.direction?opt.meta:m)==='Import'?'':d.meta.origin),customer:opt.meta.customer.trim(),site:String(opt.meta.site||'').trim(),destination:opt.meta.destination.trim(),term:opt.meta.term.trim(),project:opt.meta.project.trim(),cargo:m.cargo||'',showFx:!!m.showFx,date:qtToday(),
   notes:`Started from ${src.quotationNumber||''} ${m.project||''}`.trim()+(opt.keepRates?' (rates copied — confirm each with the new supplier quotation).':' (rates cleared; previous rates shown as hints).'),
   basedOn:{id:src.id,quotationNumber:src.quotationNumber||'',project:m.project||'',keepRates:!!opt.keepRates,at:new Date().toISOString()}};
  // 1C83: the number of trips typed — the per-trip fees of the past job take it as their QTY
@@ -3519,7 +3583,10 @@ function qsLorryDedupe(){const LP=window.BMJobLorryPick,sc=qsScenario();if(!LP||
  if(n){const list=$('#qsFeeList');if(list)list.innerHTML=qsFeesHtml(sc);const f2=qsFeeCount(sc);const c=$('#qsFeeCount');if(c)c.textContent=`${f2.n} of ${sc.sections.reduce((a,x)=>a+x.fees.length,0)} ticked · % = how often it appears`+(f2.v?` · ${f2.v} fumigation / insurance`:'');qsFootText()}}
 let qsTrips='';
 async function qtCreateBlank(btn){
- const d=docFactory();d.meta.project=($('#qtBProject')?.value||'').trim();d.meta.customer=($('#qtBCustomer')?.value||'').trim();d.meta.site=($('#qtBSite')?.value||'').trim();d.meta.destination=($('#qtBDestination')?.value||'').trim();
+ for(const id of ['qtBOrigin','qtBDestination']){const i=$('#'+id);if(i)i.value=placeName(i.value)}   // 1D14: "cn" is kept as China
+ const d=docFactory();d.meta.direction=QS.dir;
+ {const it=[...new Map([...QS.lorryRows,...QS.eqRows].map(x=>String(x.type||'').replace(/\s+/g,' ').trim().slice(0,100)).filter(x=>x.length>1).map(x=>[x.toLowerCase(),x])).values()].slice(0,30);if(it.length)d.meta.items=it}
+ d.meta.project=($('#qtBProject')?.value||'').trim();d.meta.customer=($('#qtBCustomer')?.value||'').trim();d.meta.site=($('#qtBSite')?.value||'').trim();d.meta.destination=($('#qtBDestination')?.value||'').trim();
  {const o=($('#qtBOrigin')?.value||'').trim();if(o||$('#qtBOrigin'))d.meta.origin=o;}d.meta.term=($('#qtBTerm')?.value||'').trim();d.meta.date=qtToday();   // 1C69: Origin is asked too · 1C70: the term and the date were lost behind that comment
  d.meta.cbm=($('#qtBCbm')?.value||'').trim();d.meta.weight=($('#qtBWeight')?.value||'').trim();
  {const t=parseInt(String($('#qtBTrips')?.value||'').replace(/[^\d]/g,''),10);if(t>0)d.meta.trips=String(Math.min(t,999));}   // 1C83: the number of trips
@@ -3935,7 +4002,7 @@ function qaFillPlan(D){
  const taxMyr=(D.taxes||[]).filter(t=>t.currency==='MYR');if(taxMyr.length)out.sst={amount:Math.round(taxMyr.reduce((a,t)=>a+t.amount,0)*100)/100,percent:taxMyr[0].percent};
  return out;
 }
-const QA_FIELD={project:'Project No.',origin:'Origin',destination:'Destination',term:'Term'};
+const QA_FIELD={project:'Project No./PO No.',origin:'Origin',destination:'Destination',term:'Term'};
 function qaFillHtml(D){
  const P=qaFillPlan(D);QA.fill=QA.fill||{};const on=k=>QA.fill[k]!==false&&!(k==='equip'&&P.equip&&P.equip.has&&QA.fill[k]!==true);
  const rows=[P.equip?`<label><input type="checkbox" data-qa-fill="equip" ${on('equip')?'checked':''}><span>Equipment for this supplier: <b>${esc(P.equip.text)}</b>${P.equip.has?' <small>(replaces what is there)</small>':''}</span></label>`:'',
@@ -4343,7 +4410,8 @@ function qaQdRec(x){return x.kind==='lq'?{origin:x.from,destination:x.to,anyRout
 function qaRenderRecords(){
  const box=$('#qaRecList');if(!box||!QA.records)return;
  const M=doc?.meta||{},raw=($('#qaRecFind')?.value||'').trim();
- const fit=r=>r.kind==='lq'?(r.any?0.5:qaSamePlace(r.from,M.origin)&&qaSamePlace(r.to,M.destination)?1:0):qaSamePlace(r.origin,M.origin)&&qaSamePlace(r.destination,M.destination)?1:0;
+ const near=(a,b)=>qaSamePlace(a,b)||samePlace(a,b);   // 1D14: Shanghai is China
+ const fit=r=>r.kind==='lq'?(r.any?0.5:near(r.from,M.origin)&&near(r.to,M.destination)?1:0):near(r.origin,M.origin)&&near(r.destination,M.destination)?1:0;
  const all=[...QA.records,...(QA.lorry||[])];const SS=window.BMSmartSearch;let list=all,P=null,back=0;
  if(raw&&SS){const f=SS.filter(all,raw,qaQdRec,{own:'quote'});list=f.rows;P=f.P;back=f.back}
  else if(raw){const q=raw.toLowerCase();list=all.filter(r=>qaQdRec(r).text.concat([r.origin,r.destination,r.from,r.to]).join(' ').toLowerCase().includes(q))}
@@ -4822,6 +4890,18 @@ if(typeof window.BMJobAnalysisInstall==='function'){try{JA=window.BMJobAnalysisI
   edited:()=>{try{renderSections();renderTotals();applyFeeSearch()}catch(_){}}});
  window.BMJobAnalysis=JA}catch(err){console.warn('analysis unavailable',err)}}
 {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{qxFeeCheckSummary()}catch(_){}return o}}
+/* 1D14 · Export or Import on the job page: which one, and the words that go with it (Customer / Shipper) */
+function paintJobDir(){const box=$('#jobDirPick');if(!box||!doc)return;const dir=jobDir(doc.meta);box.innerHTML=dirPick('job',dir);
+ const locked=isFinalLocked()||window.BM_QUOTATION_CAN_EDIT===false;box.querySelectorAll('button').forEach(b=>b.disabled=locked);
+ const w=$('#partyLabel');if(w)w.textContent=partyWord(dir);const i=$('[data-meta="customer"]');if(i)i.placeholder=PARTY_PH[dir];
+ const h=$('#editorDirTag');if(h){h.textContent=dir;h.className='lib-dirtag '+dir.toLowerCase()}}
+document.addEventListener('click',e=>{const b=e.target.closest?.('#jobDirPick [data-dir-pick]');if(!b||!doc||isFinalLocked())return;const dir=b.dataset.dirPick.split(':')[1];if(jobDir(doc.meta)===dir)return;
+ doc.meta.direction=dir;const o=String(doc.meta.origin||'').trim(),d=String(doc.meta.destination||'').trim();
+ if((o===HOME_PLACE&&!d)||(d===HOME_PLACE&&!o)){doc.meta.origin=d;doc.meta.destination=o;const g=doc.meta.originGeo;doc.meta.originGeo=doc.meta.destinationGeo||null;doc.meta.destinationGeo=g||null;syncProjectInputs(doc.meta)}
+ paintJobDir();changed();tellDir()});
+{const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{paintJobDir();tellDir()}catch(_){}return o}}
+{const _rm=refreshManagementStatus;refreshManagementStatus=function(){const o=_rm.apply(this,arguments);try{paintJobDir()}catch(_){}return o}}
+{const _sl=showLibrary;showLibrary=function(){const o=_sl.apply(this,arguments);try{tellDir()}catch(_){}return o}}
 /* 1D13 · the budget of the job: a small card under its title (job_budget.js); what is left can go to another job */
 if(typeof window.BMJobBudgetInstall==='function'){try{BUDGET=window.BMJobBudgetInstall({esc,toast,MONEY,call:api,jobs:()=>items,saved:()=>!!(doc&&doc._dbRevision),
   keep:async()=>{if(!(await save()))throw Error('Save the job first')},canEdit:()=>window.BM_QUOTATION_CAN_EDIT!==false,
@@ -4916,7 +4996,7 @@ async function qxArrange(auto){if(!doc||QX_ARR.busy)return;if(isFinalLocked()){i
 {const _sl=showLibrary;showLibrary=function(){try{JA&&JA.close()}catch(_){}return _sl.apply(this,arguments)}}
 {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{qxValidityCheck()}catch(_){}return o}}
 // two places written differently ("Port of X" / "X"): used by the start dialog's "earlier job on this route"
-const samePlace=(a,b)=>{const S=window.BMSmartSearch;if(!a||!b)return false;if(!S)return qaSamePlace(a,b);return S.placeMatch(a,b)||S.placeMatch(b,a)};
+const samePlace=(a,b)=>{const S=window.BMSmartSearch;if(!a||!b)return false;if(!S)return qaSamePlace(a,b);return S.placeMatch(a,b,{box:true})||S.placeMatch(b,a,{box:true})};
 // 1C38: Origin / Destination like a map app, and the road distance worked out by the system (bm_places.js).
 // meta.originGeo / meta.destinationGeo keep the picked places, meta.route the distance (never typed).
 if(window.BMPlaces){try{
@@ -4974,7 +5054,7 @@ if(window.BMPlaces){try{
  {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);setTimeout(sync,0);return o}}
 }catch(err){console.warn('places unavailable',err)}}
 window.BM_QUOTE_TEST={addFee,price,tot,docFactory,sectionFactory,rowFactory,get:()=>doc,types:CATS,historyMonthly,historyChart,buildFromTemplate,qtOpen,qaOpen,qaApply,qaLikeForLike,QA};
-loadLibrary();
+loadLibrary();tellDir();
 /* 1C77 · "Open J-41" in Analysis opens that job at the fee the price came from: #quote=<job>&fee=<fee row>&sup=<supplier>.
    The fee is scrolled to the middle of the worksheet and lit up, with that supplier's rate cell (a fee filter that
    hides it is cleared). A fee that is no longer in the job says so. */

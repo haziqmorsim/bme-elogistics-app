@@ -148,6 +148,16 @@
  const subKey='bm_nav_subs_v1';let subPrefs={quote:true,wo:true};
  try{const v=JSON.parse(localStorage.getItem(subKey)||'null');if(v&&typeof v==='object')for(const k in subPrefs)if(typeof v[k]==='boolean')subPrefs[k]=v[k]}catch(_){}
  const subHeads=new Map();
+ // 1D14: Jobs in two — Export and Import, under Jobs in the open menu (Jobs itself shows both). The list of jobs says which one is on.
+ const dirBtns=new Map();let jobsDir='';
+ const jobsFrame=()=>document.getElementById('quotationFrame');
+ const sendDir=d=>{const f=jobsFrame();const go=()=>{try{f.contentWindow.postMessage({type:'BM_JOBS_DIR',dir:d},location.origin)}catch(_){}};if(!f)return;
+  // the page of Jobs may only be loading now: said again once it is there
+  go();if(!f.dataset.bmDirReady){f.dataset.bmDirWant=d||'all'}};
+ const pickDir=d=>{jobsDir=d;const tab=nav.querySelector(':scope > .viewtab[data-view="quotation"]');if(tab&&!tab.classList.contains('active'))tab.click();sendDir(d);syncGroups()};
+ window.addEventListener('message',e=>{const f=jobsFrame();if(e.origin!==location.origin||e.data?.type!=='BM_JOBS_DIR_IS'||!f||e.source!==f.contentWindow)return;
+  if(!f.dataset.bmDirReady){f.dataset.bmDirReady='1';const w=f.dataset.bmDirWant;if(w){delete f.dataset.bmDirWant;const d=w==='all'?'':w;if(d!==(e.data.dir||'')){sendDir(d);return}}}
+  const d=e.data.dir==='Import'||e.data.dir==='Export'?e.data.dir:'';if(d!==jobsDir){jobsDir=d;syncGroups()}});
  // the tree is drawn only in the open menu on a computer; the narrow rail and the phone bar show every page as before
  const treeOn=()=>window.innerWidth>820&&!document.body.classList.contains('bm-nav-minimized');
  // 1C59d: folding works on a computer in both the open menu and the narrow rail (the rail shows the two group tiles;
@@ -201,7 +211,9 @@
    head.setAttribute('aria-expanded',String(!!groupPrefs[g.id]));
    // 1C63: in the narrow rail every heading folds and unfolds right there (before, an open one was only a thin line)
    head.title=railOn()?g.name+(groupPrefs[g.id]?' — click to fold':' — click to show its pages'):g.name+' · '+g.hint+' — click to fold or unfold';
-   ordered.push(head,...items);
+   for(const d of ['Export','Import']){if(dirBtns.has(d))continue;const b=document.createElement('button');b.type='button';b.className='bm-nav-dir';b.dataset.dir=d;b.textContent=d;
+    b.title=d==='Import'?'Jobs where goods come in to Boilermech or another place':'Jobs where goods leave Boilermech';b.addEventListener('click',()=>pickDir(d));dirBtns.set(d,b)}
+   ordered.push(head,...items.flatMap(t=>t.dataset.view==='quotation'?[t,...dirBtns.values()]:[t]));
    if(g.id==='workspace')ordered.push(...subHeads.values());
    for(const tab of items){
     // 1C59d: a folded group (or Procurement / Shipping) keeps only the page in use — it no longer opens itself again
@@ -212,6 +224,9 @@
     tab.tabIndex=off?-1:0;
    }
   }
+  {const t=tabs.find(x=>x.dataset.view==='quotation'),here=!!t&&t.classList.contains('active');
+   const show=!!t&&treeOn()&&!t.hidden&&!t.classList.contains('bm-access-denied')&&!t.classList.contains('bm-group-hidden');
+   for(const [d,b] of dirBtns){b.hidden=!show;const on=here&&jobsDir===d;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}}
   const current=Array.from(nav.children);
   if(current.length!==ordered.length||ordered.some((element,i)=>current[i]!==element))nav.replaceChildren(...ordered);
   const usable=t=>t&&!t.hidden&&!t.classList.contains('bm-access-denied');
@@ -271,6 +286,7 @@
  let treeWas=treeOn()+'|'+foldOn();const treeCheck=()=>{const t=treeOn()+'|'+foldOn();if(t!==treeWas){treeWas=t;syncGroups()}};
  addEventListener('resize',treeCheck);new MutationObserver(treeCheck).observe(document.body,{attributes:true,attributeFilter:['class']});
  nav.addEventListener('click',e=>{
+  if(e.isTrusted&&e.target.closest('.viewtab[data-view="quotation"]')&&jobsDir){jobsDir='';sendDir('')}
   if(e.target.closest('.viewtab[data-view]')){
    requestAnimationFrame(()=>{setViewState();revealActiveGroup()});
    if(window.innerWidth<=820) setCollapsed(true);

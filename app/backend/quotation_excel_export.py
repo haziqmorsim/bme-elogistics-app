@@ -60,7 +60,7 @@ def make_excel(doc):
     ws.merge_cells('A1:E2');ws['A1']='BOILERMECH  |  SUPPLIER COST COMPARISON';heading(ws['A1'],size=14)
     ws.row_dimensions[1].height=27;ws.row_dimensions[2].height=17
     # 1C84: the customer and the site apart
-    info=[(3,'Project no.',meta.get('project')),(4,'Customer',meta.get('customer')),(5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
+    info=[(3,'Project No./PO No.',meta.get('project')),(4,'Shipper' if meta.get('direction')=='Import' else 'Customer',meta.get('customer')),(5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
     for r,k,v in info:
         ws.cell(r,1,k).font=Font(name='Arial',bold=True,size=10,color=INK)
         ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)

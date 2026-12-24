@@ -1,0 +1,25 @@
+/* 1D14 · suggestions from a few letters, and countries by their code. Run: node tests/javascript/test_v1d14_pick.js */
+const path=require('path');const W=p=>path.join(__dirname,'..','..','web',p);
+globalThis.self=globalThis;const S=globalThis.BMSmartSearch=require(W('bm_smart_search.js'));const P=require(W('bm_pick.js'));
+let n=0,bad=0;const ok=(name,c,info)=>{n++;if(!c){bad++;console.log('FAIL',name,JSON.stringify(info))}};
+const it=['40ft trailer','Trailer','20T 40ft','Low loader','35T low loader','45ft extendable trailer','40HC','Barge 300ft','10T lorry crane (HIAB)','20ft flat rack'].map(v=>({v}));
+const r=q=>P.rank(q,it).map(x=>x.v);
+ok('trai → Trailer first',r('trai')[0]==='Trailer'&&r('trai').length===3,r('trai'));
+ok('a slip of the finger',r('trialer')[0]==='Trailer',r('trialer'));
+ok('two words',r('40 tra').join()==='40ft trailer',r('40 tra'));
+ok('no letters across words',!r('tra').includes('20ft flat rack'),r('tra'));
+ok('low',r('low').join()==='Low loader,35T low loader',r('low'));
+ok('truck is lorry',r('truck').length===1,r('truck'));
+ok('20 ton is 20T',r('20 ton').join()==='20T 40ft',r('20 ton'));
+ok('nothing for nonsense',!r('zzzz').length);
+ok('the same once',P.rank('tra',[{v:'Trailer',tag:'a'},{v:'trailer'}]).length===1);
+for(const [a,b] of [['trai','Trailer'],['40ft trai','40ft trailer'],['DHL','DHL'],['sibu','sibu'],['cont','Container'],['Trailer','Trailer'],['tr','tr'],['20T','20T']])ok('complete '+a,P.complete(a)===b,P.complete(a));
+const B={box:true};
+ok('cn is China and its ports',['China','Shanghai','Ningbo, China','Port of Shanghai'].every(x=>S.placeMatch(x,'cn',B)));
+ok('cn is not Malaysia',!S.placeMatch('Port Klang','cn',B)&&!S.placeMatch('Boilermech, Subang','china',B));
+ok('chi … while it is typed',S.placeMatch('Shanghai','chi',B)&&S.placeMatch('Shanghai','chin',B));
+ok('my, sg, id only in a place box',S.placeMatch('Port Klang','my',B)&&!S.placeMatch('Port Klang','my')&&S.placeMatch('Surabaya','id',B)&&!S.placeMatch('Surabaya','id'));
+ok('towns as before',S.placeMatch('Port Klang','klang')&&S.placeMatch('Boilermech, Subang','subang')&&!S.placeMatch('Subang','klang'));
+ok('the searches find a country',S.textMatch(['Example Forwarding','Shanghai'],'cn')&&S.textMatch(['Example Forwarding','Shanghai'],'china')&&!S.textMatch(['Example Forwarding','Port Klang'],'china'));
+const f=S.filter([{o:'Shanghai',d:'Subang'},{o:'Port Klang',d:'Subang'}],'china to subang',x=>({origin:x.o,destination:x.d,text:[]}));ok('route by country',f.rows.length===1&&f.rows[0].o==='Shanghai',f.rows);
+console.log(`v1d14_pick: ${n-bad} of ${n} passed`);process.exit(bad?1:0);
