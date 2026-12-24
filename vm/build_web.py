@@ -10,7 +10,6 @@
 Every change that depends on the wording of a page checks that it finds it, and stops the build when it does not."""
 import base64
 import hashlib
-import html as html_mod
 import re
 import shutil
 import sys

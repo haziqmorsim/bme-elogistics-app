@@ -1,13 +1,13 @@
 <!-- elogistic-backend.xml : sits next to elogistic-backend.exe (renamed WinSW-x64.exe, v2.15.0).
-     From the deployment guide (Appendix E); this app runs with the Python that comes in its own folder. -->
+     From the deployment guide (Appendix E). The backend starts the Python program in its own folder by itself. -->
 <service>
   <id>elogistic-backend</id>
   <name>elogistic-backend</name>
-  <description>BoilerMech Logistics backend on 127.0.0.1:3001 (Python)</description>
-  <executable>%BASE%\python\python.exe</executable>
-  <arguments>-X utf8 -u "%BASE%\run_vm.py"</arguments>
+  <description>elogistic Express backend on 127.0.0.1:3001</description>
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>--env-file=.env server.js</arguments>
   <workingdirectory>%BASE%</workingdirectory>
-  <depend>elogistic-postgresql</depend>
+  <env name="NODE_ENV" value="production"/>
   <startmode>Automatic</startmode>
   <delayedAutoStart/>
   <onfailure action="restart" delay="10 sec"/>

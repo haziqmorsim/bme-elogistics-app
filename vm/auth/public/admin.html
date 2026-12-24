@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login service</title>
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<main id="signIn" hidden>
+  <form id="signInForm" method="post">
+    <h1>Login service</h1>
+    <p>Accounts of the apps on this server.</p>
+    <label for="adminPassword">Admin password</label>
+    <input id="adminPassword" type="password" autocomplete="current-password" required>
+    <button type="submit" class="main">Sign in</button>
+    <p class="message" id="signInMessage" role="alert"></p>
+  </form>
+</main>
+<div id="screen" hidden>
+  <header>
+    <h1>Login service</h1>
+    <nav aria-label="Parts">
+      <button type="button" data-tab="accounts" aria-current="page">Accounts</button>
+      <button type="button" data-tab="apps">Apps</button>
+      <button type="button" data-tab="log">What happened</button>
+    </nav>
+    <button type="button" id="signOut">Sign out</button>
+  </header>
+  <p class="warning" id="mailWarning" hidden>No mail relay is set (SMTP_HOST in the .env): invitations are not sent.</p>
+  <p class="message" id="message" role="status"></p>
+  <section id="accounts">
+    <div class="bar">
+      <input id="search" type="search" placeholder="Name, username or e-mail" aria-label="Find an account">
+      <select id="statusFilter" aria-label="Status"><option value="">Every status</option><option value="ACTIVE">Active</option><option value="INVITED">Invited</option><option value="DISABLED">Disabled</option><option value="LOCKED">Locked</option></select>
+      <span id="count"></span>
+      <button type="button" class="main" id="newAccount">New account</button>
+    </div>
+    <table><thead><tr><th>Person</th><th>Username</th><th>Status</th><th>Apps</th><th>Last sign-in</th><th><span class="quiet">Change</span></th></tr></thead><tbody id="accountRows"></tbody></table>
+  </section>
+  <section id="apps" hidden>
+    <div class="bar"><span>An app needs its token in its .env (AUTH_SERVICE_TOKEN).</span><button type="button" class="main" id="newApp">Register an app</button></div>
+    <table><thead><tr><th>App</th><th>Name in e-mails</th><th>People</th><th>Registered</th><th><span class="quiet">Change</span></th></tr></thead><tbody id="appRows"></tbody></table>
+  </section>
+  <section id="log" hidden>
+    <table><thead><tr><th>When</th><th>What</th><th>Account</th><th>App</th><th>From</th><th>Detail</th></tr></thead><tbody id="logRows"></tbody></table>
+  </section>
+</div>
+<dialog id="box"><form method="dialog" id="boxForm"><h2 id="boxTitle"></h2><div id="boxBody"></div><p class="message" id="boxMessage" role="alert"></p><div class="actions"><button type="button" id="boxCancel">Close</button><button type="submit" class="main" id="boxOk">Save</button></div></form></dialog>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

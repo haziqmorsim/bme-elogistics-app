@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Step 2, on the server: the folder made by export_from_cloud.py into this server's PostgreSQL and storage folder.
+"""Step 2, on the server: the folder made by export_from_cloud.py into this server's SQL Server and storage folder.
 
     import_to_vm.py <folder> [--replace] [--check]
 
-Reads the .env of the app for the database and DATA_DIR. The database must be empty; --replace empties it first (for the
+Run by an administrator; reads the .env of the app for the database and DATA_DIR. The tables must be there and empty; --replace empties it first (for the
 real copy after a rehearsal). All of the database or nothing: an error leaves it as it was. --check only compares."""
 import argparse
 import datetime
@@ -16,11 +16,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-for _p in (HERE.parent, HERE.parent / 'backend'):
-    if (_p / 'run_vm.py').is_file():
-        sys.path.insert(0, str(_p))
-import pg_copy  # noqa: E402
-import run_vm  # noqa: E402
+import sql_admin  # noqa: E402  (also finds engine.py)
+import engine  # noqa: E402
+import mssql_copy  # noqa: E402
 
 
 def say(*a):
@@ -73,27 +71,25 @@ def main():
     if not (src / 'manifest.json').is_file():
         raise SystemExit('This folder is not complete (no manifest.json). Run the export again.')
     manifest = json.loads((src / 'manifest.json').read_text(encoding='utf-8'))
-    conf = run_vm.settings()
-    env = run_vm.program_environment(conf)
-    import psycopg
-    if not a.check and running(conf['_port']):
+    conf = engine.settings()
+    if not a.check and running(int(conf.get('PORT') or 0)):
         raise SystemExit('The app is running. Stop it first:  Stop-Service elogistic-backend')
-    with psycopg.connect(env['BOILERMECH_DATABASE_URL'], connect_timeout=15) as cx:
-        there = pg_copy.existing(cx)
-        cx.rollback()
+    cx = sql_admin.connect(conf, conf['DB_NAME'])
+    wrong, folder = [], src / 'database'
+    try:
+        cur = cx.cursor()
+        there = mssql_copy.rows_there(cur)
         if a.check:
             say('The database, compared with the export:')
-            pg_copy.prepare(cx)
-            wrong = pg_copy.verify(cx, json.loads((src / 'database' / 'schema.json').read_text(encoding='utf-8')), say)
+            wrong = mssql_copy.compare(cur, folder, mssql_copy.plan(cur, folder)[2], say)
         else:
             if there and a.if_empty:
-                say('The database has data already (%d tables): it is kept as it is.' % len(there))
+                say('The database has data already (%d rows): it is kept as it is.' % there)
                 return 0
             if there and not a.replace:
-                raise SystemExit('The database already has %d tables. Nothing was changed. To replace them with this export, add --replace.' % len(there))
-            say('The database:' if not there else 'The database (%d tables are replaced):' % len(there))
-            pg_copy.load(cx, src / 'database', say, replace=bool(there))
-            wrong = []
+                raise SystemExit('The database already has %d rows. Nothing was changed. To replace them with this export, add --replace.' % there)
+            say('The database:' if not there else 'The database (%d rows are replaced):' % there)
+            done = mssql_copy.load(cx, folder, say)
             if there:
                 # what a rehearsal saved must not come back into the real data: its files are put aside, its working copy goes
                 data = Path(conf['DATA_DIR'])
@@ -102,6 +98,12 @@ def main():
                     os.replace(data / 'files', aside)
                     say('The files that were here before are in', aside)
                 shutil.rmtree(data / 'run', ignore_errors=True)
+    except RuntimeError as exc:
+        say('\nNOT DONE, the database is as it was:', exc)
+        return 1
+    finally:
+        cx.rollback()
+        cx.close()
     say('The files:')
     bad = put_files(src / 'files', Path(conf['DATA_DIR']) / 'files', manifest['files'], a.check)
     if manifest.get('missing'):
@@ -109,7 +111,13 @@ def main():
     if wrong or bad:
         say('\nNOT COMPLETE.', 'Tables: ' + ', '.join(wrong) if wrong else '', '%d file(s)' % bad if bad else '')
         return 1
-    say('\nOK: %d tables, %d rows and %d files are the same as in the cloud.' % (manifest['tables'], manifest['rows'], len(manifest['files'])))
+    if a.check:
+        say('\nOK: everything is the same as in the export.')
+        return 0
+    left = [x for x in json.loads((folder / 'schema.json').read_text(encoding='utf-8'))['tables'] if x['name'] in mssql_copy.LEFT_OUT]
+    say('\nOK: %d tables, %d rows and %d files are the same as in the cloud.' % (len(done), sum(x['rows'] for x in done), len(manifest['files'])))
+    for x in left:
+        say('Left out on purpose: %s (%d rows), %s.' % (x['name'], x['rows'], mssql_copy.LEFT_OUT[x['name']]))
     return 0
 
 

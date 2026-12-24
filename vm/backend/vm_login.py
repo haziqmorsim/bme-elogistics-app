@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 
 class ServiceError(Exception):
@@ -20,8 +20,8 @@ class ServiceError(Exception):
 
 
 class Login:
-    def __init__(self, server, conf, safe_return):
-        self.server, self.access, self.conf, self.safe_return = server, server.access, conf, safe_return
+    def __init__(self, server, conf):
+        self.server, self.access, self.conf = server, server.access, conf
         self.url = str(conf.get('AUTH_SERVICE_URL') or 'http://127.0.0.1:3090').rstrip('/')
         self.token, self.app, self.base = conf['AUTH_SERVICE_TOKEN'], conf['_app'], conf['_base']
         host = urlsplit(self.url)
@@ -29,10 +29,6 @@ class Login:
             raise SystemExit('AUTH_SERVICE_URL must be on this server (http://127.0.0.1:3090)')
         self._open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open     # never through a proxy
         self._lock = threading.Lock()
-        with server.db.connect(server.DB, timeout=15) as c:
-            c.execute('ALTER TABLE bm_users ADD COLUMN IF NOT EXISTS auth_id TEXT')
-            c.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_bm_users_auth_id ON bm_users(auth_id) WHERE auth_id IS NOT NULL')
-            c.commit()
 
     # ── the service ──
     def call(self, method, path, body=None):
@@ -57,30 +53,9 @@ class Login:
         return {str(r.get('id')): r for r in rows if isinstance(r, dict) and r.get('id') is not None}
 
     # ── sign-in ──
-    def callback(self, h):
-        q = parse_qs(urlsplit(h.path).query)
-        code, back = (q.get('code') or [''])[0], self.safe_return((q.get('returnTo') or [''])[0], self.base)
-        try:
-            if not re.fullmatch(r'[A-Za-z0-9_.~+/=-]{16,512}', code):
-                raise ServiceError('no usable code')
-            status, who = self.call('POST', '/internal/exchange', {'code': code, 'app': self.app})
-            if status != 200 or who.get('id') is None:
-                raise ServiceError({400: 'the code is wrong, used or expired', 401: 'the service token is wrong'}.get(status, 'answer %d' % status))
-            uid = self.user_for(str(who['id'])[:100], str(who.get('name') or '')[:100])
-            token, _csrf = self.new_session(uid)
-        except Exception as exc:  # noqa: BLE001 — back to the sign-in page; the reason is in the log, without the code
-            print('Sign-in not finished:', str(exc)[:200] if isinstance(exc, ServiceError) else type(exc).__name__)
-            h.send_response(302)
-            h.send_header('Location', self.base + '/login?failed=1')
-            h.send_header('Cache-Control', 'no-store')
-            h.send_header('Content-Length', '0')
-            return h.end_headers()
-        h.send_response(302)
-        h.send_header('Set-Cookie', 'bm_session=' + token + '; HttpOnly; Path=/; SameSite=Strict; Secure')
-        h.send_header('Location', back)
-        h.send_header('Cache-Control', 'no-store')
-        h.send_header('Content-Length', '0')
-        return h.end_headers()
+    def sign_in(self, auth_id, name):
+        """A session for the person the login service named (server.js has swapped the one-time code for the person)."""
+        return self.new_session(self.user_for(auth_id, name))[0]
 
     def user_for(self, auth_id, name):
         """This app's own row for the person: known already, taken over by e-mail address, or new without any right."""
@@ -145,7 +120,7 @@ class Login:
                 or url.startswith(('/api/auth/registration-requests', '/api/auth/supabase')))
         if not mine:
             return False
-        a, srv = self.access, self.server
+        a, _srv = self.access, self.server
         user = h._current_user()
         if not user:
             h.respond(401, {'error': 'Sign in required'})
@@ -194,7 +169,7 @@ class Login:
             if pid not in people or people[pid].get('status') != 'INVITED':
                 raise a.AccessError('This invitation is not waiting any more', 404)
             path = '/internal/users/' + urllib.parse.quote(pid, safe='')
-            status, _ = self.call('POST', path + '/invite', {}) if m.group(2) == 'resend' else self.call('DELETE', path + '/access')
+            status, _ = self.call('POST', path + '/invite', {'invitedBy': self._who(user)}) if m.group(2) == 'resend' else self.call('DELETE', path + '/access')
             if status not in (200, 202, 204):
                 raise ServiceError('The login service did not accept this (%d).' % status, 502)
             self._note('invitation ' + m.group(2), pid, user)
@@ -211,7 +186,7 @@ class Login:
             with a.open_db(DB) as c:
                 a._check_managed_roles(a._account_manager(c, user['id']), role)
             perms = a.check_permissions(data['permissions'] if data.get('permissions') is not None else a.defaults_for_role(role))
-            status, out = self.call('POST', '/internal/users', {'username': mail.lower(), 'name': name, 'email': mail})
+            status, out = self.call('POST', '/internal/users', {'username': mail.lower(), 'name': name, 'email': mail, 'invitedBy': self._who(user)})
             if status == 409:
                 raise a.AccessError('This e-mail address already belongs to another account of the login service', 409)
             if status != 200 or out.get('id') is None:
@@ -256,12 +231,15 @@ class Login:
             return h.respond(200, {'ok': True})
         raise a.AccessError('This is done in the login service', 410)
 
+    @staticmethod
+    def _who(user):
+        return str(user.get('displayName') or user.get('username') or 'An administrator').strip()[:200]
+
     def _note(self, what, whom, by):
         """Who, whom, what and when (section 7.2)."""
         print('Accounts: %s · user %s · by %s (%s)' % (what, whom, by.get('id'), time.strftime('%Y-%m-%d %H:%M:%S')))
         try:
             with self.access.open_db(self.server.DB) as c:
-                c.execute('CREATE TABLE IF NOT EXISTS bm_account_changes (id BIGSERIAL PRIMARY KEY, at TEXT NOT NULL, by_user BIGINT, whom TEXT, what TEXT)')
                 c.execute('INSERT INTO bm_account_changes(at,by_user,whom,what) VALUES(?,?,?,?)', (self.access.utcnow(), by.get('id'), whom, what))
         except Exception as exc:  # noqa: BLE001
             print('Account change not written down:', type(exc).__name__)

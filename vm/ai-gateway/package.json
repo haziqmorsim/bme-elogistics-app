@@ -1,0 +1,17 @@
+{
+  "name": "ai-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI gateway of the AutoPro VM: the only service that holds the Claude API key. 127.0.0.1:3100",
+  "main": "server.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node --env-file=.env server.js" },
+  "dependencies": {
+    "express": "5.3.0",
+    "helmet": "9.0.0",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "undici": "8.14.1",
+    "zod": "4.6.7"
+  }
+}

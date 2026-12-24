@@ -1,0 +1,20 @@
+{
+  "name": "auth-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared login service of the AutoPro VM: accounts, sign-in, invitations. 127.0.0.1:3090, API only",
+  "main": "server.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node --env-file=.env server.js" },
+  "dependencies": {
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.6",
+    "hash-wasm": "4.13.0",
+    "helmet": "9.0.0",
+    "mssql": "12.8.9",
+    "nodemailer": "11.1.0",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "zod": "4.6.7"
+  }
+}

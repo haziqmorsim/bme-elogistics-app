@@ -4,15 +4,26 @@ The runtime never opens, imports, or falls back to SQLite.
 """
 import os
 import re
-import psycopg
 import threading
 import queue
 import time
 
 # Compatibility sentinel for row_factory assignments; actual rows are PostgreSQL rows.
 Row = object()
-IntegrityError = psycopg.IntegrityError
-OperationalError = psycopg.OperationalError
+# 1D17: on the company's own server the data is in SQL Server (vm/): the same statements, put into its words by db_mssql
+_MSSQL = os.environ.get('BM_VM') == '1' and os.environ.get('BOILERMECH_DATABASE_URL', '').strip().startswith('mssql://')
+if _MSSQL:
+    import db_mssql
+    psycopg = None
+    IntegrityError, OperationalError = db_mssql.IntegrityError, db_mssql.OperationalError
+else:
+    import psycopg
+    IntegrityError = psycopg.IntegrityError
+    OperationalError = psycopg.OperationalError
+
+
+def is_mssql():
+    return _MSSQL
 
 
 def is_postgres():
@@ -342,6 +353,11 @@ class _EmptyCursor:
 
 def connect(database=None, timeout=15, **kwargs):
     dsn = os.environ.get('BOILERMECH_DATABASE_URL', '').strip()
+    if _MSSQL:
+        from urllib.parse import urlsplit
+        if (urlsplit(dsn).hostname or '') != '127.0.0.1':
+            raise RuntimeError('The database must be the SQL Server of this same server (127.0.0.1)')
+        return db_mssql.connect(dsn, timeout)
     if not dsn.startswith(('postgresql://', 'postgres://')):
         raise RuntimeError('Supabase PostgreSQL required. Start with START_HERE_WINDOWS.bat.')
     # Never silently fall back to localhost. This check also protects direct

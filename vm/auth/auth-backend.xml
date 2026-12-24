@@ -1,0 +1,21 @@
+<!-- auth-backend.xml : sits next to auth-backend.exe (renamed WinSW-x64.exe, v2.15.0). As Appendix E of the deployment guide. -->
+<service>
+  <id>auth-backend</id>
+  <name>auth-backend</name>
+  <description>Shared login service on 127.0.0.1:3090</description>
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>--env-file=.env server.js</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+  <env name="NODE_ENV" value="production"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>C:\apps\logs\auth</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

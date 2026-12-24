@@ -1,0 +1,21 @@
+<!-- ai-gateway.xml : sits next to ai-gateway.exe (renamed WinSW-x64.exe, v2.15.0). As Appendix E of the deployment guide. -->
+<service>
+  <id>ai-gateway</id>
+  <name>ai-gateway</name>
+  <description>AI gateway on 127.0.0.1:3100 (the only service that calls Claude)</description>
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>--env-file=.env server.js</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+  <env name="NODE_ENV" value="production"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>C:\apps\logs\ai-gateway</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

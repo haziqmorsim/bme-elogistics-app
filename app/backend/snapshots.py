@@ -115,7 +115,8 @@ def _store(key, version, value):
 
 
 def enabled():
-    return db.is_postgres() and not _READY['off']
+    # 1D17: SQL Server is on the same machine as the program: nothing to save there, the data is read directly
+    return db.is_postgres() and not _READY['off'] and not getattr(db, 'is_mssql', bool)()
 
 
 def cached(conn, key, version_sql, params, build):

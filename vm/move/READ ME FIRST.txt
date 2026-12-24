@@ -1,8 +1,19 @@
 把 BoilerMech Logistics 搬去公司 VM
 ====================================
 
-一共四步。先照着做一次「试搬」，试过没问题，才做正式的搬（最后一段）。
+这个版本照 Lee 的 document：Express + Python + SQL Server。
+一次会装好三样：shared login service (3090)、AI gateway (3100)、BoilerMech Logistics (3010)。
 这个 folder 里面不要放密码。
+
+
+先要有的东西（IT 弄）
+----------------------------
+少一样都装不了。setup.ps1 会先检查，少什么会写 Missing，把那几行给 IT 看就可以。
+   - @LOGIN@ 是 VM 的 administrator，也是 SQL Server 的 administrator (sysadmin)
+   - Node.js 22 或以上，装在 C:\Program Files\nodejs
+   - SQL Server，开着 127.0.0.1 的 port 1433，开 "SQL Server and Windows Authentication mode"
+   - IIS 有 https://autopro.boilermech.com 的 site 和证书（没有也可以先装，只是同事还打不开）
+   - VM 可以连出去 api.anthropic.com（只有 AI gateway 用。没有的话 scan 用 Tesseract 读）
 
 
 第 1 步：在你的 PC，把云端的资料拿下来
@@ -30,21 +41,22 @@
    cd "C:\FileTransfer\BoilerMech VM\server-setup"
    .\setup.ps1
 
-4. 它会问两样东西，没有就直接按 Enter 跳过，以后再填：
-   - 公司 mail relay 的地址（发 e-mail 用，寄件人是 autopro@boilermech.com）
-   - Claude API key（贴的时候看不到字）
+4. 它会问几样东西，都是你自己打：
+   - 公司 mail relay 的地址（发 e-mail 用）。没有就直接按 Enter，以后再填。
+   - 一个新的 admin password，打两次。这个是给 login service 的 admin 页面用的，最少 12 个字，自己收好。
+   - Claude API key（贴的时候看不到字）。没有就按 Enter，以后再填。
+   - 公司的 outbound proxy。IT 没有讲就按 Enter。
 5. 装好后它会问要不要删掉这里的 elogistic-data（里面是公司的资料，已经放进 VM 了）。
    打 DELETE 再按 Enter 就删掉。只按 Enter 就先留着。你 PC 里的那份不会动。
 6. 全部绿色 OK，最后写 DONE，就是装好了。
-   如果写 Missing，就是 VM 还缺那样东西。把那几行给 IT 看，IT 弄好了再跑一次 .\setup.ps1
-   如果写 is not an administrator，就是你的 login 没有权限。把那一行给 IT 看，加了权限再跑一次。
+   如果写 Missing，就是 VM 还缺那样东西。IT 弄好了再跑一次 .\setup.ps1，不会弄坏已经做好的。
 
 
 第 4 步：检查
 -------------
-1. 在你的 PC 打开  https://autopro.boilermech.com/elogistic/  ，用你现在的 e-mail 和密码登录。
+1. 在你的 PC 打开  https://autopro.boilermech.com/elogistic/  ，用你现在的 e-mail 和密码登录，不用重新设密码。
 2. 看看 Jobs、AI Verification、Journey 的数目跟旧的一样，随便打开几个 PDF。
-3. 在 VM 的 PowerShell 跑这一行，看 Claude 和 e-mail 通不通（会发一封 test e-mail 给你）：
+3. 在 VM 的 PowerShell 跑这一行，看每样东西通不通（会发一封 test e-mail 给你）：
 
    C:\apps\scripts\check-elogistic.ps1 -MailTo 你的email
 
@@ -58,16 +70,22 @@
 4. 在 VM 跑：   .\setup.ps1 -ReplaceData
    注意：试搬的时候在 VM 里打的东西，会被正式的资料换掉。
 5. 检查一次，然后叫大家用新的网址。
-6. FileTransfer 里的 elogistic-data 要删掉（安装最后会问你，打 DELETE 就可以）：里面有公司的资料，其他能开这个 folder 的人也看得到。
 Vercel 和 Supabase 先留着，VM 稳了才关。
 
 
-以后要改设定
-------------
-C:\apps\elogistic\backend\.env   用 Notepad（Run as administrator）打开，改了存起来，再跑：
-   Restart-Service elogistic-backend
+以后要用的
+----------
+开、关账号，重设密码：  在 VM 的 Edge 打开  http://127.0.0.1:3090/admin   （只有在 VM 里面开得到）
+每个人可以做什么：      在 app 里面的 User Management，跟以前一样
+换 Claude key：         C:\apps\ai-gateway\.env   用 Notepad（Run as administrator）改，再跑  Restart-Service ai-gateway
+换 mail relay：         C:\apps\elogistic\backend\.env  和  C:\apps\auth\.env   改了再跑
+                        Restart-Service elogistic-backend, auth-backend
 
-资料放在哪里：
-   PDF / Excel     C:\apps\data\elogistic\files
-   资料库的备份     C:\apps\data\elogistic-backups    每天晚上 1:40 一份，留最近 14 份
-   （这些都在同一台 VM，请 IT 的 VM backup 把 C:\apps\data 也包进去。）
+
+资料放在哪里
+------------
+   Jobs、价钱、权限     SQL Server 里的 elogistic_db
+   账号和密码           SQL Server 里的 auth_db
+   PDF / Excel          C:\apps\data\elogistic\files
+   database 的备份      C:\SQLBackups    每天晚上 1:40 一份，留最近 14 份
+   （都在同一台 VM，请 IT 的 VM backup 把 C:\apps\data 和 C:\SQLBackups 也包进去。）

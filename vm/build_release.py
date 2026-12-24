@@ -3,8 +3,10 @@
 
 Makes  elogistic-<version>.zip        exactly frontend\\ and backend\\ (what deploy.ps1 on the server expects)
        elogistic-<version>.zip.sha256.txt
-       server-setup\\                  what is needed once: PostgreSQL, WinSW, setup.ps1, the settings template
-Everything the server needs is inside (it has no internet): Python, its packages, Tesseract, PostgreSQL. Each download has
+       server-setup\\                  what is needed once: the login service and the AI gateway
+                                       of the server, WinSW, setup.ps1, the settings template
+Everything the app needs is inside (the server has no internet): the npm packages, Python and its packages, Tesseract.
+Node.js, SQL Server and IIS belong to the server. Each download has
 a fixed address and a fixed SHA-256; a file that is not the expected one stops the build. No settings and no company data
 go in: the program comes from the files git knows."""
 import argparse
@@ -32,8 +34,6 @@ PARTS = {
                '9ca7b9ab3d2a923504c1e5d36ab4e83ffb328269fd3e1407d71d42c9ea2278d2'),
     'tesseract': (GITHUB + 'tesseract-ocr/tesseract/releases/download/5.5.0/tesseract-ocr-w64-setup-5.5.0.20241111.exe',
                   'f3fc4236425b690c8be756f35793f77394ee004be0a6460a440c754d892f68bc'),
-    'postgresql': (GITHUB + 'theseus-rs/postgresql-binaries/releases/download/17.10.0/postgresql-17.10.0-x86_64-pc-windows-msvc.tar.gz',
-                   '61e57bdb2625b177f66ad9894b017cec38152b1005c12bed7f13a144e1711583'),
     'winsw': (GITHUB + 'winsw/winsw/releases/download/v2.15.0/WinSW-x64.exe',
               '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'),
 }
@@ -84,6 +84,9 @@ def python_folder(dst):
     say('  python packages for Windows')
     subprocess.run([sys.executable, '-m', 'pip', 'download', '-q', '--disable-pip-version-check', '-d', str(wheels), '--platform', 'win_amd64', '--python-version', '312',
                     '--only-binary=:all:', '-r', str(ROOT / 'app' / 'requirements.txt'), 'tzdata'], check=True)
+    # SQL Server's own driver, with Microsoft's ODBC driver inside; what it needs only for sign-ins at Azure is left out
+    subprocess.run([sys.executable, '-m', 'pip', 'download', '-q', '--disable-pip-version-check', '--no-deps', '-d', str(wheels), '--platform', 'win_amd64', '--python-version', '312',
+                    '--only-binary=:all:', 'mssql-python==1.20.0', 'mssql-python-odbc==18.7.2.1'], check=True)
     names = {}
     for w in wheels.glob('*.whl'):
         key = w.name.split('-')[0].lower()
@@ -109,26 +112,6 @@ def tesseract_folder(dst):
     shutil.copytree(ROOT / 'vercel_ocr' / 'tessdata', dst / 'tessdata')
     for lic in tmp.glob('doc/LICENSE*'):
         shutil.copyfile(lic, dst / lic.name)
-    shutil.rmtree(tmp)
-
-
-def postgresql_zip(dst):
-    tmp = dst.with_name('pg-tmp')
-    shutil.rmtree(tmp, ignore_errors=True)
-    untar(fetch('postgresql'), tmp)
-    root = next(tmp.iterdir())
-    for rel in ('StackBuilder', 'include', 'doc', 'symbols', 'pgAdmin 4'):
-        shutil.rmtree(root / rel, ignore_errors=True)
-    for pat in ('bin/wx*', 'bin/stackbuilder*', 'lib/*.lib', 'lib/pkgconfig/*', 'bin/*.lib', '**/*.pdb'):
-        for p in root.glob(pat):
-            if p.is_file():
-                p.unlink()
-    # the Microsoft runtime files PostgreSQL needs, for a server that does not have them
-    untar(fetch('python'), tmp / 'py')
-    for n in ('vcruntime140.dll', 'vcruntime140_1.dll'):
-        if not (root / 'bin' / n).exists():
-            shutil.copyfile(tmp / 'py' / 'python' / n, root / 'bin' / n)
-    zip_folder(root, dst)
     shutil.rmtree(tmp)
 
 
@@ -183,12 +166,20 @@ def main():
     port = lambda t: t.replace('127.0.0.1:3001', '127.0.0.1:%d' % a.port).replace('PORT=3001', 'PORT=%d' % a.port).replace('"port": 3001', '"port": %d' % a.port)
     (frontend / 'web.config').write_text(port((VM / 'deploy' / 'web.config').read_text(encoding='utf-8')), encoding='utf-8')
     commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    (backend / 'package.json').write_text(json.dumps({'name': 'elogistic', 'version': a.version, 'private': True,
-        'description': 'BoilerMech Logistics (Python). deploy.ps1 reads the version from this file.', 'commit': commit}, indent=2) + '\n', encoding='utf-8')
-    (backend / 'node_modules').mkdir()
-    (backend / 'node_modules' / 'README.txt').write_text('This app is written in Python and has no Node.js packages. The folder is here because deploy.ps1 looks for it.\n', encoding='utf-8')
-    (backend / 'db' / 'migrations').mkdir(parents=True)
-    (backend / 'db' / 'migrations' / 'README.txt').write_text('No SQL Server scripts: this app keeps its data in PostgreSQL and brings its own tables up to date when it starts.\nRun deploy.ps1 without -Migrations.\n', encoding='utf-8')
+    pack = json.loads((VM / 'backend' / 'package.json').read_text(encoding='utf-8'))
+    pack.update(version=a.version, commit=commit)
+    (backend / 'package.json').write_text(json.dumps(pack, indent=2) + '\n', encoding='utf-8')
+    lock = json.loads((VM / 'backend' / 'package-lock.json').read_text(encoding='utf-8'))
+    lock['version'] = lock['packages']['']['version'] = a.version
+    (backend / 'package-lock.json').write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8')
+    shutil.copyfile(VM / 'backend' / 'server.js', backend / 'server.js')
+    for d in ('src', 'db'):
+        shutil.copytree(VM / 'backend' / d, backend / d)
+    subprocess.run(['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', '--silent'], cwd=backend, check=True)
+    shutil.rmtree(backend / 'node_modules' / '.bin', ignore_errors=True)
+    native = [p for p in (backend / 'node_modules').rglob('*.node')]
+    if native:
+        raise SystemExit('A package made for one kind of computer only: ' + str(native[0]))
     say('2. Python and Tesseract for Windows')
     wheels = python_folder(backend / 'python')
     tesseract_folder(backend / 'tesseract')
@@ -204,19 +195,33 @@ def main():
     zip_folder(work, out / name)
     digest = hashlib.sha256((out / name).read_bytes()).hexdigest().upper()
     (out / (name + '.sha256.txt')).write_text('%s %s\n' % (digest, name), encoding='utf-8')
-    say('5. What the server needs once')
+    say('5. The login service and the AI gateway')
+    services = {}
+    for part in ('auth', 'ai-gateway'):
+        box = work.with_name('work-' + part)
+        shutil.rmtree(box, ignore_errors=True)
+        shutil.copytree(VM / part, box, ignore=shutil.ignore_patterns('node_modules', '.env'))
+        subprocess.run(['npm', 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', '--silent'], cwd=box, check=True)
+        shutil.rmtree(box / 'node_modules' / '.bin', ignore_errors=True)
+        if any(box.rglob('*.node')) or any(p.name == '.env' for p in box.rglob('.env')):
+            raise SystemExit(part + ': a package for one kind of computer only, or a .env file')
+        services[part] = box
+    say('6. What the server needs once')
     kit = out / 'server-setup'
     shutil.rmtree(kit, ignore_errors=True)
     kit.mkdir()
-    postgresql_zip(kit / 'postgresql-17.10.zip')
     shutil.copyfile(fetch('winsw'), kit / 'WinSW-x64.exe')
+    for part, box in services.items():
+        zip_folder(box, kit / (part + '.zip'))
+        shutil.rmtree(box)
+    (kit / 'platform').mkdir()
     for n in ('elogistic-backend.xml', 'deploy.json', 'env.example'):
         (kit / n).write_text(port((VM / 'deploy' / n).read_text(encoding='utf-8')), encoding='utf-8', newline='\r\n')
-    for p in (VM / 'deploy').glob('*.ps1'):
+    for p in [*(VM / 'deploy').glob('*.ps1'), *(VM / 'deploy' / 'platform').glob('*.ps1')]:
         t = p.read_text(encoding='utf-8')
         if re.search(r'[^\x00-\x7f]', t):
             raise SystemExit(p.name + ': only plain letters (Windows PowerShell 5.1)')
-        (kit / p.name).write_text(t, encoding='ascii', newline='\r\n')
+        (kit / ('platform' if p.parent.name == 'platform' else '.') / p.name).write_text(t, encoding='ascii', newline='\r\n')
     for n in ('1 TAKE THE DATA OUT.bat', 'READ ME FIRST.txt'):
         t = (VM / 'move' / n).read_text(encoding='utf-8').replace('@SHARE@', a.share).replace('@LOGIN@', a.login)
         (out / n).write_text(t, encoding='utf-8-sig' if n.endswith('.txt') else 'ascii', newline='\r\n')

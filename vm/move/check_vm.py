@@ -2,6 +2,7 @@
 """Is everything working? Run on the server (check-elogistic.ps1). Reads the .env, changes nothing, prints no secret."""
 import argparse
 import json
+import os
 import smtplib
 import socket
 import sys
@@ -12,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parent / 'backend')]
-import run_vm  # noqa: E402
+import engine  # noqa: E402
 
 bad = 0
 
@@ -28,21 +29,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--mail-to', default='')
     a = ap.parse_args()
-    c = run_vm.settings()
-    env = run_vm.program_environment(c)
+    c = engine.settings()
+    env = engine.program_environment(c)
     local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with local.open('http://127.0.0.1:%d%s/api/health' % (c['_port'], c['_base']), timeout=15) as r:
+        with local.open('http://127.0.0.1:%d%s/api/health' % (int(c['PORT']), c['_base']), timeout=15) as r:
             d = json.loads(r.read())
         line(d.get('status') == 'ok', 'The app', 'version %s, database %s' % (d.get('version'), d.get('db')))
     except Exception as exc:  # noqa: BLE001
         line(False, 'The app', 'does not answer (%s). Is the service elogistic-backend running?' % type(exc).__name__)
     try:
-        import psycopg
-        with psycopg.connect(env['BOILERMECH_DATABASE_URL'], connect_timeout=8) as cx:
-            n = cx.execute("SELECT count(*) FROM pg_tables WHERE schemaname='public'").fetchone()[0]
-            jobs = cx.execute('SELECT count(*) FROM quotation_documents').fetchone()[0]
-        line(True, 'The database', '%d tables, %d jobs' % (n, jobs))
+        os.environ.update({k: env[k] for k in ('BM_VM', 'BOILERMECH_DATABASE_URL')})
+        sys.path.insert(0, str(HERE.parent / 'app' / 'backend'))
+        import db_mssql
+        with db_mssql.connect(env['BOILERMECH_DATABASE_URL']) as cx:
+            n = cx.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=current_schema()").fetchone()[0]
+            jobs = cx.execute('SELECT COUNT(*) FROM quotation_documents').fetchone()[0]
+        line(True, 'The database', 'SQL Server, %d tables, %d jobs' % (n, jobs))
     except Exception as exc:  # noqa: BLE001
         line(False, 'The database', type(exc).__name__)
     files = Path(c['DATA_DIR']) / 'files'
@@ -50,7 +53,7 @@ def main():
     try:
         import subprocess
         exe = env.get('TESSERACT_CMD')
-        out = subprocess.run([exe, '--list-langs'], capture_output=True, text=True, timeout=30, env={**__import__('os').environ, **{k: env[k] for k in ('TESSDATA_PREFIX',) if k in env}})
+        out = subprocess.run([exe, '--list-langs'], capture_output=True, text=True, timeout=30, env={**os.environ, **{k: env[k] for k in ('TESSDATA_PREFIX',) if k in env}})
         line('eng' in out.stdout + out.stderr, 'Tesseract (reads scans without Claude)')
     except Exception as exc:  # noqa: BLE001
         line(False, 'Tesseract (reads scans without Claude)', type(exc).__name__)

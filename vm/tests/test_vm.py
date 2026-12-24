@@ -2,7 +2,6 @@
 """The company-server version: settings, addresses, the storage folder, taking the data over. Synthetic data only.
    BM_TEST_SRC / BM_TEST_DST: two empty PostgreSQL databases for the copy test (left out when not set)."""
 import hashlib
-import importlib
 import json
 import os
 import re
@@ -22,33 +21,65 @@ def check(name, ok, info=''):
         print('FAIL', name, '<-', str(info)[:300])
 
 
-import run_vm  # noqa: E402
+import engine  # noqa: E402
 
-# ── settings ──
-good = dict(PORT='3010', BASE_PATH='/elogistic', PUBLIC_ORIGIN='https://autopro.boilermech.com', DB_NAME='elogistic_db', DB_USER='elogistic_app',
-            DB_PASSWORD="p@ss/w:o#rd'1", SESSION_SECRET='x' * 40, DATA_DIR='/tmp/none', DB_PORT='5433')
-c = run_vm.settings(good)
-e = run_vm.program_environment(c)
-check('a password with signs in it reaches the database whole', 'p%40ss%2Fw%3Ao%23rd%271@127.0.0.1:5433/elogistic_db' in e['BOILERMECH_DATABASE_URL'], e['BOILERMECH_DATABASE_URL'])
+# ── settings (the backend's own checks: backend.test.js) ──
+good = dict(BASE_PATH='/elogistic', PUBLIC_ORIGIN='https://autopro.boilermech.com', DB_NAME='elogistic_db', DB_USER='elogistic_user',
+            DB_PASSWORD="p@ss/w:o#rd'1", SESSION_SECRET='x' * 40, DATA_DIR='/tmp/none', DB_PORT='1433', LOGIN_MODE='own')
+c = engine.settings(good)
+e = engine.program_environment(c)
+check('a password with signs in it reaches the database whole', 'mssql://elogistic_user:p%40ss%2Fw%3Ao%23rd%271@127.0.0.1:1433/elogistic_db' == e['BOILERMECH_DATABASE_URL'], e['BOILERMECH_DATABASE_URL'])
 check('Claude and e-mail are off without settings', e['BM_AI_DISABLED'] == '1' and 'SMTP_HOST' not in e)
-for name, change in (('no secret', {'SESSION_SECRET': ''}), ('placeholder left in', {'DB_PASSWORD': '<X>'}), ('open to the network', {'HOST': '0.0.0.0'}), ('database elsewhere', {'DB_SERVER': '10.0.0.9'}),
-                     ('short secret', {'SESSION_SECRET': 'short'}), ('shared without token', {'LOGIN_MODE': 'shared'}), ('path with a slash', {'BASE_PATH': '/a/b'}), ('port in words', {'PORT': 'x'})):
+for name, change in (('placeholder left in', {'DB_PASSWORD': '<X>'}), ('database elsewhere', {'DB_SERVER': '10.0.0.9'}), ('path with a slash', {'BASE_PATH': '/a/b'})):
     try:
-        run_vm.settings({**good, **change})
+        engine.settings({**good, **change})
         check('refused: ' + name, False)
     except SystemExit as exc:
-        check('refused: ' + name, 'x' * 40 not in str(exc) and good['DB_PASSWORD'] not in str(exc), exc)
-e = run_vm.program_environment(run_vm.settings({**good, 'ANTHROPIC_API_KEY': 'k', 'SMTP_HOST': 'relay', 'AI_GATEWAY_TOKEN': '<T>'}))
-check('own Claude key and the relay', e['ANTHROPIC_API_KEY'] == 'k' and e['BM_AI_DISABLED'] == '0' and e['SMTP_SECURITY'] == 'relay' and 'BM_AI_GATEWAY_TOKEN' not in e)
-e = run_vm.program_environment(run_vm.settings({**good, 'ANTHROPIC_API_KEY': 'k', 'AI_GATEWAY_TOKEN': 't', 'AI_GATEWAY_PATH': '/v1/messages'}))
-check('the gateway goes before the key', e['BM_AI_API_URL'] == 'http://127.0.0.1:3100/v1/messages' and 'ANTHROPIC_API_KEY' not in e)
+        check('refused: ' + name, good['DB_PASSWORD'] not in str(exc), exc)
+e = engine.program_environment(engine.settings({**good, 'ANTHROPIC_API_KEY': 'k', 'SMTP_HOST': 'relay', 'AI_GATEWAY_TOKEN': 't', 'AI_GATEWAY_PATH': '/v1/messages'}))
+check('the gateway goes before a key, and the relay', e['BM_AI_API_URL'] == 'http://127.0.0.1:3100/v1/messages' and 'ANTHROPIC_API_KEY' not in e and e['SMTP_SECURITY'] == 'relay')
+try:
+    engine.start(c)
+    check('not started by hand', False)
+except SystemExit:
+    check('not started by hand', True)
 
-# ── the page after signing in ──
-B = '/elogistic'
-for v, want in (('/elogistic/profile.html', 1), ('/elogistic/index.html#open=quote:1', 1), ('https://example.com', 0), ('//example.com', 0), ('/elogistic/../auth', 0), ('/elogistic/%2e%2e/auth', 0),
-                ('/elogistic\\evil', 0), ('/elogistic/login', 0), ('/elogistic/login.html', 0), ('/elogistic/api/x', 0), ('/other/', 0), ('/elogisticx/', 0), ('/elogistic//example.com', 0), ('/elogistic/a\r\nb', 0), (None, 0)):
-    got = run_vm.safe_return(v, B)
-    check('return to %r' % (v,), got == (v if want else B + '/'), got)
+# ── PostgreSQL's words into SQL Server's ──
+try:
+    import db_mssql
+except ImportError:
+    print('(mssql-python is not installed: the statements are not checked)')
+    db_mssql = None
+if db_mssql:
+    S = {'bm_app_settings': {'key': 'NVARCHAR(450) COLLATE C', 'value': 'NVARCHAR(MAX) COLLATE C', 'updated_at': 'NVARCHAR(100) COLLATE C'}, 'bm_users': {'id': 'BIGINT', 'email': 'NVARCHAR(850) COLLATE C', 'active': 'INT'},
+         'bm_scan_sources': {'ref': 'NVARCHAR(450) COLLATE C', 'data': 'VARBINARY(MAX)', 'name': 'NVARCHAR(MAX) COLLATE C'}}
+    T = lambda q: db_mssql.translate(q, S)          # noqa: E731
+    p = T('INSERT INTO bm_app_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+    check('insert or update is one MERGE that holds its place', p.sql.startswith('MERGE INTO dbo.bm_app_settings WITH (HOLDLOCK)') and 'WHEN MATCHED THEN UPDATE SET [value]=excluded.value' in p.sql and p.order == [0, 1, 2] and p.sql.endswith(';'), p.sql)
+    p = T("SELECT value FROM bm_app_settings WHERE key LIKE 'a[b%' AND value='what? LIMIT 5' ORDER BY key LIMIT ? OFFSET ?")
+    check('LIKE, LIMIT and words inside text', "[key] COLLATE" in p.sql and "N'a\\[b%' ESCAPE" in p.sql and "N'what? LIMIT 5'" in p.sql and p.sql.endswith('OFFSET ? ROWS FETCH NEXT ? ROWS ONLY') and p.order == [1, 0], (p.sql, p.order))
+    check('LIMIT without an order', T('SELECT 1 FROM bm_users LIMIT 1').sql == 'SELECT 1 FROM bm_users ORDER BY (SELECT NULL) OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY')
+    p = T('DELETE FROM bm_users WHERE id NOT IN (SELECT id FROM bm_users ORDER BY id DESC LIMIT 25)')
+    check('LIMIT inside brackets', p.sql.endswith('ORDER BY id DESC OFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY)'), p.sql)
+    check('one row held', 'FROM bm_users WITH (UPDLOCK,ROWLOCK) WHERE' in T('SELECT * FROM bm_users WHERE id=? FOR UPDATE').sql)
+    p = T('SELECT ref FROM bm_scan_sources WHERE NOT (ref = ANY(?)) AND LENGTH(data)>LENGTH(name)')
+    check('a list, and the size of a file and of a text', 'OPENJSON(?)' in p.sql and p.lists == {0} and 'DATALENGTH(data)>(DATALENGTH(name)/2)' in p.sql, p.sql)
+    check('RETURNING', T('UPDATE bm_users SET active=? WHERE id=? RETURNING *').sql == 'UPDATE bm_users SET active=? OUTPUT INSERTED.* WHERE id=?')
+    p = T('INSERT INTO bm_users(email,active) VALUES(?,1) ON CONFLICT DO NOTHING RETURNING id')
+    check('twice the same is no error when asked so', p.quiet and p.sql == 'INSERT INTO dbo.bm_users([email],[active]) OUTPUT INSERTED.id VALUES(?,1)', p.sql)
+    check('no table is made or changed', all(T(q).kind == 'none' for q in ('CREATE TABLE IF NOT EXISTS x (id INT)', ' CREATE UNIQUE INDEX IF NOT EXISTS i ON x(id)', 'ALTER TABLE bm_users ADD COLUMN IF NOT EXISTS y TEXT')))
+    p = T('UPDATE bm_users SET email=?,active=? WHERE id=?')
+    check('numbers for a text column are written as before', [db_mssql._value(v, i, p) for i, v in enumerate((1.1, 2.6, 3))] == ['1.1', 3, 3])
+    try:
+        T("SELECT payload::jsonb->>'x' FROM bm_users")
+        check('a statement without a translation is refused', False)
+    except db_mssql.DatabaseError:
+        check('a statement without a translation is refused', True)
+sql = (ROOT / 'vm' / 'backend' / 'db' / 'migrations' / '001-create-tables.sql').read_text(encoding='utf-8')
+made = set(re.findall(r'CREATE TABLE dbo\.\[(\w+)\]', sql))
+asked = {m.lower() for p in [ROOT / 'app' / 'server.py', *(ROOT / 'app' / 'backend').glob('*.py'), *(ROOT / 'vm' / 'backend').glob('*.py')]
+         for m in re.findall(r'CREATE TABLE IF NOT EXISTS (\w+)', p.read_text(encoding='utf-8'))}
+check('every table the program knows is made', not asked - made - {'fee_data_list'}, sorted(asked - made))
 
 # ── the storage folder ──
 import cloud_store as cs  # noqa: E402
@@ -78,21 +109,13 @@ t = (web / 'index.html').read_text(encoding='utf-8')
 check('no script inside a page', all(not re.search(r'<script(?![^>]*\bsrc=)[^>]*>', (web / n).read_text(encoding='utf-8')) for n in ('index.html', 'login.html', 'quotation_workbench.html', 'invoice_verification.html', 'driver.html')))
 check('the shell comes first', t.index('vm_shell.js') < t.index('.js', t.index('vm_shell.js') + 12))
 check('the pages of Vercel are untouched', '/elogistic' not in (ROOT / 'app' / 'web' / 'index.html').read_text(encoding='utf-8'))
-check('nothing Chinese was added', not re.search(r'[\u4e00-\u9fff]', ''.join(p.read_text(encoding='utf-8') for p in (ROOT / 'vm').rglob('*') if p.suffix in ('.py', '.js', '.html', '.ps1', '.xml', '.config', '.example') and p.name != 'test_vm.py')))
+check('nothing Chinese was added', not re.search(r'[\u4e00-\u9fff]', ''.join(p.read_text(encoding='utf-8') for p in (ROOT / 'vm').rglob('*') if 'node_modules' not in p.parts and p.suffix in ('.py', '.js', '.html', '.ps1', '.xml', '.config', '.example') and p.name != 'test_vm.py')))
 cfg = (ROOT / 'vm' / 'deploy' / 'web.config').read_text(encoding='utf-8')
 csp = re.search(r'Content-Security-Policy" value="([^"]+)"', cfg).group(1)
 check('the policy of the guide, but for one word', csp == "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'", csp)
 check('no style and no picture inside a page', not any(re.search(r'<style|\sstyle=|data:image', re.sub(r'<!--[\s\S]*?-->', '', (web / n).read_text(encoding='utf-8'))) for n in ('index.html', 'login.html', 'quotation_workbench.html', 'invoice_verification.html', 'driver.html')))
 check('no picture inside a style file', not any('data:' in p.read_text(encoding='utf-8') for p in web.glob('*.css')) and len(list(web.glob('vmimg_*'))) > 5)
 check('the policy helper is the second script', re.search(r'vm_shell\.js[^>]*></script><script src="/elogistic/vm_policy\.js', t) is not None)
-import run_vm  # noqa: E402
-pics = run_vm.Pictures()
-one = pics.put(1, 'image/png', b'x' * 10)
-check('a picture is only for who sent it', pics.get(1, one) == ('image/png', b'x' * 10) and pics.get(2, one) is None and pics.get(1, 'nope') is None)
-pics.ALL = 25
-two, three = pics.put(1, 'image/png', b'y' * 10), pics.put(1, 'image/png', b'z' * 10)
-check('the oldest makes room', pics.get(1, one) is None and pics.get(1, two) and pics.get(1, three))
-
 # ── the copy ──
 SRC, DST = os.environ.get('BM_TEST_SRC'), os.environ.get('BM_TEST_DST')
 if SRC and DST:
