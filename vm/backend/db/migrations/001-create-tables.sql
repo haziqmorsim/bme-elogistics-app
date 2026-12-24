@@ -717,7 +717,7 @@ CREATE TABLE dbo.[bm_account_changes] (
 GO
 -- which cells of an Excel workbook were corrected while it was read in
 CREATE TABLE dbo.[land_import_corrections] (
-  [id] BIGINT IDENTITY(1,1) NOT NULL,
+  [id] BIGINT NOT NULL,
   [source_file] NVARCHAR(MAX) COLLATE Latin1_General_100_CS_AS_KS_WS_SC NOT NULL,
   [file_sha] NVARCHAR(MAX) COLLATE Latin1_General_100_CS_AS_KS_WS_SC NOT NULL,
   [sheet] NVARCHAR(MAX) COLLATE Latin1_General_100_CS_AS_KS_WS_SC NOT NULL,

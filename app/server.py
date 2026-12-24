@@ -141,6 +141,7 @@ def init_db():
         if not done.get('already'):print('Journey now holds actual fees only - quotation rows moved to bm_removed_quote_fees:',done,flush=True)
     except Exception as exc:
         print('Actual-only clean-up deferred:',type(exc).__name__,str(exc)[:160],flush=True)
+    land.ensure_numbers(ROOT)   # 1D18: the two tables of the lorry Excel import number a new row by themselves
 
 _EXCEL_LAND={'at':0.0,'rows':[],'loaded':False,'busy':False}
 _EXCEL_LAND_LOCK=threading.Lock()
