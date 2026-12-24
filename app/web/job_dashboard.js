@@ -144,13 +144,15 @@ html[data-theme="dark"] .jd-tip{background:#1f2a3e}
 `;
 function injectCss(doc){if(doc.getElementById('bm-jd-css'))return;const s=doc.createElement('style');s.id='bm-jd-css';s.textContent=CSS;doc.head.append(s)}
 
+/* 12,345: a count of any length can be read (the boxes grow with it) */
+const N=v=>Number(v||0).toLocaleString('en-US');
 /* columns: data [{key,label,long,parts:[v…],total}], series [{name,cls}] */
 function columnsSvg(data,series,o){
-  const W=o.width||640,H=o.height||190,padL=o.money?46:26,padR=6,padT=14,padB=20;const iw=W-padL-padR,ih=H-padT-padB;
   const max=Math.max(0,...data.map(d=>d.total));const t=niceTicks(max||1,Math.min(4,Math.max(1,o.money?4:Math.ceil(max)||1)),!o.money),top=t[t.length-1]||1;
+  const W=o.width||640,H=o.height||190,padL=o.money?46:Math.max(26,N(top).length*7+10),padR=6,padT=14,padB=20;const iw=W-padL-padR,ih=H-padT-padB;
   const band=iw/Math.max(1,data.length),bw=Math.min(24,Math.max(4,band*.62));const y=v=>padT+ih-v/top*ih;
   const every=Math.max(1,Math.ceil(data.length/(iw/46)));let g=`<g class="grid">${t.map(v=>`<line x1="${padL}" x2="${W-padR}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>`;
-  g+=t.map(v=>`<text x="${padL-6}" y="${y(v)+4}" text-anchor="end">${o.money?compact(v):v}</text>`).join('');
+  g+=t.map(v=>`<text x="${padL-6}" y="${y(v)+4}" text-anchor="end">${o.money?compact(v):N(v)}</text>`).join('');
   data.forEach((d,i)=>{const x=padL+i*band+(band-bw)/2;let acc=0;let segs='';
     const parts=d.parts.map((v,si)=>({v,si})).filter(q=>q.v>0);
     parts.forEach((q,k)=>{const y0=y(acc),y1=y(acc+q.v);acc+=q.v;const top=k===parts.length-1,h=y0-y1;
@@ -161,12 +163,12 @@ function columnsSvg(data,series,o){
     g+=`<g class="col" tabindex="0" role="img" data-i="${i}" aria-label="${esc(o.aria(d))}"><rect class="hit" x="${padL+i*band}" y="${padT}" width="${band}" height="${ih}"/>${segs}${label}</g>`});
   g+=`<line class="base" x1="${padL}" x2="${W-padR}" y1="${y(0)}" y2="${y(0)}"/>`;
   // one direct label: the highest column
-  if(max>0&&o.peak){const i=data.findIndex(d=>d.total===max);const x=padL+i*band+band/2;g+=`<text class="v" x="${x}" y="${y(max)-5}" text-anchor="middle">${o.money?compact(max):max}</text>`}
+  if(max>0&&o.peak){const i=data.findIndex(d=>d.total===max);const x=padL+i*band+band/2;g+=`<text class="v" x="${x}" y="${y(max)-5}" text-anchor="middle">${o.money?compact(max):N(max)}</text>`}
   return `<svg class="jd-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(o.title)}">${g}</svg>`}
 
 function barsHtml(list,o){if(!list.length)return `<p class="jd-empty">${esc(o.empty||'Nothing yet')}</p>`;const max=Math.max(1,...list.map(x=>x.n));
   return `<div class="jd-bars" role="list">${list.map((x,i)=>`<button type="button" role="listitem" class="jd-bar${x.n?'':' zero'}" data-${o.kind}="${esc(x.key??i)}" aria-pressed="${!!x.on}" title="${esc(x.title||x.label)}">
-    <span class="jd-bl">${esc(x.label)}</span><span class="jd-bt" aria-hidden="true">${x.n?`<i style="width:${Math.max(1.5,x.n/max*100)}%"></i>`:''}</span><span class="jd-bv">${x.n}</span></button>`).join('')}</div>`}
+    <span class="jd-bl">${esc(x.label)}</span><span class="jd-bt" aria-hidden="true">${x.n?`<i style="width:${Math.max(1.5,x.n/max*100)}%"></i>`:''}</span><span class="jd-bv">${N(x.n)}</span></button>`).join('')}</div>`}
 
 function render(host,records,opt){
   opt=opt||{};if(!host)return;injectCss(host.ownerDocument||document);
@@ -191,28 +193,28 @@ function render(host,records,opt){
   const ser=[{name:STAGES[0][1],cls:'s1'},{name:STAGES[1][1],cls:'s2'},{name:STAGES[2][1],cls:'s3'}];
   const cols=M.months.map(m=>({...m,parts:[m.progress,m.waiting,m.locked]}));
   const vals=M.months.map(m=>({...m,parts:[m.value],total:m.value}));
-  const head=`<div class="jd-head"><div><h2>Overview</h2><p>${M.total} job${M.total===1?'':'s'}${opt.caption?' · '+esc(opt.caption):''} · ${esc(span)}${M.approved?` · ${M.approved} approved`:''}${M.older&&opt.caption?` · <button type="button" class="jd-older" data-jd-older title="These jobs are older than the period — show all dates">+ ${M.older} older</button>`:''}</p></div>
+  const head=`<div class="jd-head"><div><h2>Overview</h2><p>${N(M.total)} job${M.total===1?'':'s'}${opt.caption?' · '+esc(opt.caption):''} · ${esc(span)}${M.approved?` · ${N(M.approved)} approved`:''}${M.older&&opt.caption?` · <button type="button" class="jd-older" data-jd-older title="These jobs are older than the period — show all dates">+ ${N(M.older)} older</button>`:''}</p></div>
    <div class="jd-tools">${p?'':`<span class="jd-seg" role="group" aria-label="Months shown">${[['1','1 month'],['3','3 months'],['6','6 months'],['12','12 months'],['all','All']].map(([k,l])=>`<button type="button" data-jd-range="${k}" aria-pressed="${st.range===k}">${l}</button>`).join('')}</span>`}
     <button type="button" class="jd-tool" data-jd-table aria-pressed="${st.table}">${st.table?'Charts':'Table view'}</button>
     <button type="button" class="jd-tool" data-jd-fold aria-expanded="${!st.folded}">${st.folded?'Show ▾':'Hide ▴'}</button></div></div>`;
   host.classList.toggle('jd-tablev',!!st.table);
   if(st.table){
-    host.innerHTML=head+`<div class="jd-grid"><div class="jd-card wide"><h3>Jobs per ${M.weeks?'week':'month'}</h3><div class="jd-table-wrap"><table class="jd-table"><thead><tr><th>${M.weeks?'Week':'Month'}</th><th>In progress</th>${wt?'<th>Waiting for invoice</th>':''}<th>Approved &amp; locked</th><th>Total</th></tr></thead><tbody>${M.months.map(m=>`<tr><td>${esc(m.long)}</td><td>${m.progress}</td>${wt?`<td>${m.waiting}</td>`:''}<td>${m.locked}</td><td>${m.total}</td></tr>`).join('')}</tbody></table></div></div>
-     <div class="jd-card"><h3>Where the jobs stand</h3><table class="jd-table"><tbody>${standRows.map(s=>`<tr><td>${esc(s.label)}</td><td>${s.n}</td></tr>`).join('')}</tbody></table></div>
-     <div class="jd-card"><h3>Busiest routes</h3><table class="jd-table"><thead><tr><th>Route</th><th>Jobs</th></tr></thead><tbody>${M.routes.slice(0,12).map(r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${r.n}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div>
-     <div class="jd-card"><h3>Suppliers chosen</h3><table class="jd-table"><thead><tr><th>Supplier</th><th>Jobs</th></tr></thead><tbody>${M.suppliers.slice(0,12).map(s=>`<tr><td>${esc(s.name)}</td><td>${s.n}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div></div>`;
+    host.innerHTML=head+`<div class="jd-grid"><div class="jd-card wide"><h3>Jobs per ${M.weeks?'week':'month'}</h3><div class="jd-table-wrap"><table class="jd-table"><thead><tr><th>${M.weeks?'Week':'Month'}</th><th>In progress</th>${wt?'<th>Waiting for invoice</th>':''}<th>Approved &amp; locked</th><th>Total</th></tr></thead><tbody>${M.months.map(m=>`<tr><td>${esc(m.long)}</td><td>${N(m.progress)}</td>${wt?`<td>${N(m.waiting)}</td>`:''}<td>${N(m.locked)}</td><td>${N(m.total)}</td></tr>`).join('')}</tbody></table></div></div>
+     <div class="jd-card"><h3>Where the jobs stand</h3><table class="jd-table"><tbody>${standRows.map(s=>`<tr><td>${esc(s.label)}</td><td>${N(s.n)}</td></tr>`).join('')}</tbody></table></div>
+     <div class="jd-card"><h3>Busiest routes</h3><table class="jd-table"><thead><tr><th>Route</th><th>Jobs</th></tr></thead><tbody>${M.routes.slice(0,12).map(r=>`<tr><td>${esc(r.from)} → ${esc(r.to)}</td><td>${N(r.n)}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div>
+     <div class="jd-card"><h3>Suppliers chosen</h3><table class="jd-table"><thead><tr><th>Supplier</th><th>Jobs</th></tr></thead><tbody>${M.suppliers.slice(0,12).map(s=>`<tr><td>${esc(s.name)}</td><td>${N(s.n)}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</tbody></table></div></div>`;
     wire(host,opt,M);return}
   const curStatus=opt.status||'';
   host.innerHTML=head+`<div class="jd-grid">
    <section class="jd-card wide" data-jd-chart="months"><h3>Jobs per ${M.weeks?'week':'month'}<small>by the job's date</small><span class="jd-legend">${ser.filter(s=>wt||s.cls!=='s2').map(s=>`<span${s.cls==='s2'?` title="Approved, and the supplier's invoice is not approved yet"`:''}><i class="${s.cls}-key"></i>${esc(s.name)}</span>`).join('')}</span></h3>
     ${columnsSvg(cols,ser,{width:wideW,height:128,title:M.weeks?'Jobs per week':'Jobs per month',peak:true,aria:d=>`${d.long}: ${d.total} jobs — ${d.progress} in progress, ${d.waiting?d.waiting+' waiting for invoice, ':''}${d.locked} approved and locked`})}
-    ${M.undated?`<p class="jd-note">${M.undated} job${M.undated>1?'s':''} without a date — only in “Where the jobs stand”.</p>`:''}
+    ${M.undated?`<p class="jd-note">${N(M.undated)} job${M.undated>1?'s':''} without a date — only in “Where the jobs stand”.</p>`:''}
     <div class="jd-tip" aria-hidden="true"></div></section>
    <section class="jd-card" data-jd-chart="stand"><h3>Where the jobs stand<small>every job, now · click to filter</small></h3>
     ${barsHtml(standRows.map(s=>({key:s.key,label:s.label,n:s.n,on:curStatus===s.key,title:`Show only: ${s.label}`})),{kind:'jd-status'})}</section>
    <section class="jd-card narrow" data-jd-chart="routes"><h3>Busiest routes<small>click to search</small></h3>
     ${barsHtml(M.routes.slice(0,5).map((r,i)=>({key:i,label:`${r.from||'?'} → ${r.to||'?'}`,n:r.n,title:`Search: from ${r.from} to ${r.to}`})),{kind:'jd-route',empty:'No route written on these jobs yet.'})}
-    ${M.suppliers.length?`<div class="jd-total" title="${esc(M.suppliers.slice(0,6).map(x=>`${x.name}: ${x.n} job${x.n===1?'':'s'}`).join('\n'))}"><span>Chosen most</span><b>${esc(M.suppliers[0].name)} · ${M.suppliers[0].n}</b></div>`:''}</section>
+    ${M.suppliers.length?`<div class="jd-total" title="${esc(M.suppliers.slice(0,6).map(x=>`${x.name}: ${x.n} job${x.n===1?'':'s'}`).join('\n'))}"><span>Chosen most</span><b>${esc(M.suppliers[0].name)} · ${N(M.suppliers[0].n)}</b></div>`:''}</section>
   </div>`;
   // the colour keys and fills (CSS classes, so light / dark swap in one place)
   const sty=host.querySelector('style.jd-fills')||Object.assign(document.createElement('style'),{className:'jd-fills'});
@@ -236,7 +238,7 @@ function wire(host,opt,M,cols,vals,money){
       card.querySelectorAll('.col.on').forEach(c=>c.classList.remove('on'));g.classList.add('on')};
     const hide=()=>{tip.classList.remove('on');card.querySelectorAll('.col.on').forEach(c=>c.classList.remove('on'))};
     card.querySelectorAll('.col').forEach(g=>{g.addEventListener('pointerenter',()=>show(g));g.addEventListener('focus',()=>show(g));g.addEventListener('pointerleave',hide);g.addEventListener('blur',hide)})};
-  tipFor(host.querySelector('[data-jd-chart="months"]'),cols,d=>`<b>${esc(d.long)} · ${d.total} job${d.total===1?'':'s'}</b><div><span><i class="s1-key"></i>In progress</span><span>${d.progress}</span></div>${d.waiting?`<div><span><i class="s2-key"></i>Waiting for invoice</span><span>${d.waiting}</span></div>`:''}<div><span><i class="s3-key"></i>Approved &amp; locked</span><span>${d.locked}</span></div>${opt.onMonth?`<div><span>Click to show this ${d.week?'week':'month'}</span><span></span></div>`:''}`);}
+  tipFor(host.querySelector('[data-jd-chart="months"]'),cols,d=>`<b>${esc(d.long)} · ${N(d.total)} job${d.total===1?'':'s'}</b><div><span><i class="s1-key"></i>In progress</span><span>${N(d.progress)}</span></div>${d.waiting?`<div><span><i class="s2-key"></i>Waiting for invoice</span><span>${N(d.waiting)}</span></div>`:''}<div><span><i class="s3-key"></i>Approved &amp; locked</span><span>${N(d.locked)}</span></div>${opt.onMonth?`<div><span>Click to show this ${d.week?'week':'month'}</span><span></span></div>`:''}`);}
 
 const api={model,render,niceTicks,stageOf,STAGES};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMJobDash=api;

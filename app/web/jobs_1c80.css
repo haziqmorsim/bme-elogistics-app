@@ -94,3 +94,8 @@ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .qt-du
 /* 1D14 · which of two is on (By trip / By day, By kind of fee / Every fee, This route / Any route): it could not be seen */
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .lqp-seg button[aria-pressed="true"]{background:var(--c-cobaltFill)!important;border-color:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important}
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .qs-fee-tools .qt-link{padding:3px 9px!important;border-radius:7px!important;white-space:nowrap}
+
+/* 1D14 · All jobs / Export / Import: the box grows with the number; on a phone the three stay on one line up to 99,999 jobs */
+.lib-dir button,.lib-dir small{white-space:nowrap}
+@media (max-width:480px){.lib-dir{width:auto;gap:2px;padding:3px}
+ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dir button{flex:1 1 auto;justify-content:center;gap:5px;padding:6px 7px;font-size:13px}}

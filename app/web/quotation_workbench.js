@@ -302,6 +302,7 @@ const jobDir=m=>m&&m.direction==='Import'?'Import':'Export';
 const partyWord=dir=>dir==='Import'?'Shipper':'Customer';
 const PARTY_PH={Import:'e.g. Example Machinery Co. Ltd',Export:'e.g. Example Palm Oil Sdn Bhd'};
 const DIR_HINT={Export:'Goods leave Boilermech for a site or a port',Import:'Goods come in to Boilermech, Subang or another place'};
+const nfmt=v=>Number(v||0).toLocaleString('en-US');   // 12,345 jobs
 let LIB_DIR='';try{const v=sessionStorage.getItem('bm.jobs.dir');if(v==='Import'||v==='Export')LIB_DIR=v}catch(_){}
 function setLibDir(d,quiet){LIB_DIR=d==='Import'||d==='Export'?d:'';try{sessionStorage.setItem('bm.jobs.dir',LIB_DIR)}catch(_){}
  if(!quiet&&!$('#quoteLibrary').hidden)renderLibrary();tellDir()}
@@ -311,7 +312,7 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin||e.data?.typ
  const go=()=>{if(qtIsOpen())return;setLibDir(e.data.dir)};if($('#quoteLibrary').hidden)Promise.resolve(saveThenLeave()).then(go);else go()});
 const qtIsOpen=()=>{const m=document.getElementById('qtDialog');return !!m&&!m.hidden};
 function paintLibDir(base){let el=$('#libDir');if(!el)return;const n={'' :base.length,Export:0,Import:0};for(const x of base)n[jobDir(x)]++;
- el.innerHTML=[['','All jobs'],['Export','Export'],['Import','Import']].map(([k,l])=>`<button type="button" data-lib-dir="${k}" aria-pressed="${LIB_DIR===k}"${k?` title="${DIR_HINT[k]}"`:''}>${l}<small>${n[k]}</small></button>`).join('');
+ el.innerHTML=[['','All jobs'],['Export','Export'],['Import','Import']].map(([k,l])=>`<button type="button" data-lib-dir="${k}" aria-pressed="${LIB_DIR===k}"${k?` title="${DIR_HINT[k]}"`:''}>${l}<small>${nfmt(n[k])}</small></button>`).join('');
  const th=$('#libPartyHead');if(th)th.textContent=(LIB_DIR==='Import'?'Shipper':LIB_DIR==='Export'?'Customer':'Customer / Shipper')+' · route'}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-lib-dir]');if(b)setLibDir(b.dataset.libDir)});
 const LIB_SEARCH={q:null,both:false,fallback:false,reverse:0,raw:''};
@@ -443,12 +444,12 @@ function libraryMore(total,shown){let m=document.getElementById('libraryMore');
  if(!m){m=document.createElement('div');m.id='libraryMore';m.className='library-more';$('.library-list-scroller')?.after(m);
   m.addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(!b)return;LIB_LIMIT=b.dataset.more==='all'?1e9:LIB_LIMIT+40;renderLibrary()})}
  const left=total-shown;m.hidden=left<=0;
- if(left>0)m.innerHTML=`<span>Showing ${shown} of ${total}</span><button type="button" data-more="40">Show ${Math.min(40,left)} more</button>${left>40?`<button type="button" class="ghost" data-more="all">Show all ${total}</button>`:''}`;}
+ if(left>0)m.innerHTML=`<span>Showing ${nfmt(shown)} of ${nfmt(total)}</span><button type="button" data-more="40">Show ${Math.min(40,left)} more</button>${left>40?`<button type="button" class="ghost" data-more="all">Show all ${nfmt(total)}</button>`:''}`;}
 function renderLibrary(){try{if(!$('#quoteLibrary').hidden)paintLibDir(libraryResults(true))}catch(_){}
 const all=libraryResults();
 const key=$('#librarySearch').value.trim()+'|'+$('#libraryStatus').value+'|'+LIB_DIR;if(key!==LIB_KEY){LIB_KEY=key;LIB_LIMIT=40}
 const results=all.slice(0,LIB_LIMIT);libraryMore(all.length,results.length);
-$('#libraryCount').textContent=`${all.length} job${all.length===1?'':'s'}`;renderUnderstood();renderJobDash(all);
+$('#libraryCount').textContent=`${nfmt(all.length)} job${all.length===1?'':'s'}`;renderUnderstood();renderJobDash(all);
 $('#quotationList').innerHTML=results.map(x=>{
  const d=x.updatedAt?new Date(x.updatedAt):null;
  const updated=d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('en-GB'):'—';
