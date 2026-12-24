@@ -76,8 +76,7 @@ check('job, request and quote record: validity from … to', 'data-meta="validFr
 i1, i2 = q.find('qs-grid qs-project'), q.find('What are you quoting?')
 check('new job: 1 Project (with Origin before Destination), then 2 What are you quoting?', 0 < i1 < i2 and q.find('id="qtBOrigin"', i1) < q.find('id="qtBDestination"', i1) < i2)
 check('new job: earlier jobs of the same route are offered to reuse, keeping what was typed', 'Earlier jobs ${esc(o)} → ${esc(d)}' in q and 'QT.carry=' in q and 'if(QT.carry)' in q)
-check('job header: "Found earlier" — jobs of the same project or route and valid quote records, to open, copy or map',
-      'function qmPaint(' in q and 'data-qm-open' in q and 'data-qm-copy' in q and 'data-qm-rec' in q and "api('/../quote-records')" in q)
+check('job header: "Found earlier" is gone (1D13, asked)', not any(x in q for x in ('qmPaint', 'qxMatches', 'data-qm-', 'Found earlier')) and 'const samePlace=' in q)
 
 # ── taken away ───────────────────────────────────────────────────────────────────────────────────────────────
 check('the small map, the supplier equipment plans, the History Graph, the Dashboard button and "No earlier price" are gone',

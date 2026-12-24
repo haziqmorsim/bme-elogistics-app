@@ -68,22 +68,6 @@ html[data-theme="dark"] .qx-arr-warn{color:#fcd34d}
 html body .qx-arr .qx-arr-sec li{display:block;text-align:left}
 html body .qx-arr .qx-arr-sec li small{display:block;margin-left:16px;font-size:11px}
 
-/* 1C69 · Found earlier — jobs of the same project / route and valid quote records, under the job header */
-html body .qx-matches{margin:12px 0 0;padding:10px 12px 8px;border-radius:12px;border:1px solid rgba(141,177,248,.35);background:rgba(141,177,248,.07);font-size:12.5px;line-height:1.45}
-html[data-theme="light"] body .qx-matches{background:#f5f8fc;border-color:#d0d9e8}
-html body .qx-matches[hidden]{display:none!important}
-html body .qx-matches .qm-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:4px}
-html body .qx-matches .qm-head b{font-size:13px}
-html body .qx-matches .qm-head span{color:var(--qx-ink-3,#95a4bf);font-size:12px}
-html body .qx-matches .qm-list{list-style:none;margin:0;padding:0}
-html body .qx-matches .qm-list li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:5px 0;border-top:1px dashed rgba(148,163,184,.25)}
-html body .qx-matches .qm-list li:first-child{border-top:0}
-html body .qx-matches .qm-why{display:inline-block;min-width:92px;padding:1px 8px;border-radius:999px;background:rgba(141,177,248,.16);color:#b5c9ef;font-size:11px;font-weight:700;text-align:center}
-html[data-theme="light"] body .qx-matches .qm-why{background:#e6ebf5;color:#0b5c9e}
-html body .qx-matches .qm-why.rec{background:rgba(16,185,129,.16);color:#6ee7b7}
-html[data-theme="light"] body .qx-matches .qm-why.rec{background:#e8effa;color:#05704d}
-html body .qx-matches .qm-acts{margin-left:auto;display:inline-flex;gap:6px}
-html body .qx-matches .qm-acts button{min-height:28px!important;padding:3px 10px!important;border-radius:8px!important;font-size:12px!important;font-weight:700!important}
 .qt-route{border-color:rgba(141,177,248,.45)!important;background:rgba(141,177,248,.08)!important}
 html[data-theme="light"] .qt-route{background:#f5f8fc!important;border-color:#d0d9e8!important}
 .qt-route[hidden]{display:none!important}
@@ -100,8 +84,6 @@ html body #approvalPanel .qx-fc.coo{background:rgba(245,184,61,.16)}html body #a
 html[data-theme="light"] body #approvalPanel .qx-fc.manager{background:#efeafe}html[data-theme="light"] body #approvalPanel .qx-fc.manager i{background:#6d4ed8;color:#fff}
 html[data-theme="light"] body #approvalPanel .qx-fc.coo{background:#fdf3dc}html[data-theme="light"] body #approvalPanel .qx-fc.coo i{background:#b7791f;color:#fff}
 html body #approvalPanel .qx-fc-open{margin-left:auto;min-height:28px!important;padding:3px 10px!important;border-radius:8px!important;font-size:12px!important;font-weight:700!important}
-html body .qx-matches .qm-head{position:relative;padding-right:60px}
-html body .qx-matches .qm-x{position:absolute;right:0;top:-2px;min-height:24px!important;padding:2px 9px!important;border-radius:7px!important;font-size:11.5px!important;font-weight:650!important}
 
 /* 1C70 · the start dialog: Project No. · Customer / Site · Origin → Destination side by side on one row, then Term · CBM · Weight */
 .qt-grid.qs-grid.qs-project{grid-template-columns:repeat(4,minmax(0,1fr))!important}

@@ -4915,69 +4915,8 @@ async function qxArrange(auto){if(!doc||QX_ARR.busy)return;if(isFinalLocked()){i
 {const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);try{JA&&JA.refresh()}catch(_){}return o}}
 {const _sl=showLibrary;showLibrary=function(){try{JA&&JA.close()}catch(_){}return _sl.apply(this,arguments)}}
 {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{qxValidityCheck()}catch(_){}return o}}
-/* 1C69 · Found earlier: once the project number or the route is written, the earlier jobs of the same project / the same
-   route and the valid quote records of the route are shown under the header — open one, copy its fees, or map a quote
-   record's rates into a supplier column (the same as Map supplier quote → Quote records). */
-const QM={records:null,lorry:null,at:0,timer:0,seq:0,off:new Set()};   // off: jobs whose "Found earlier" was hidden (this visit)
-const projKey=v=>String(v||'').toUpperCase().replace(/[\s_\-]+/g,'');
+// two places written differently ("Port of X" / "X"): used by the start dialog's "earlier job on this route"
 const samePlace=(a,b)=>{const S=window.BMSmartSearch;if(!a||!b)return false;if(!S)return qaSamePlace(a,b);return S.placeMatch(a,b)||S.placeMatch(b,a)};
-async function qmRecords(){if(QM.records&&Date.now()-QM.at<60000)return QM.records;
- try{QM.records=((await api('/../quote-records')).records||[]).filter(r=>r.state==='Valid'&&(r.lines||[]).length);QM.at=Date.now()}catch(_){QM.records=QM.records||[]}
- // 1C89: the hauliers' rate cards of the route too (Lorry Quotes)
- try{const r=await fetch('/api/quotation-lorry-quotes',{credentials:'same-origin',cache:'no-store'});if(r.ok)QM.lorry=qaLorryEntries((await r.json()).quotes||[])}catch(_){QM.lorry=QM.lorry||[]}
- return QM.records}
-function qmJobs(m,selfId){const pk=projKey(m.project);const out=[];
- for(const x of items){if(x.id===selfId)continue;const proj=pk.length>=3&&String(x.project||'').toUpperCase().replace(/[\s_\-]+/g,'').split(/[,&/]|AND/).some(p=>p===pk);
-  const fwd=samePlace(x.origin,m.origin)&&samePlace(x.destination,m.destination),back=!fwd&&samePlace(x.origin,m.destination)&&samePlace(x.destination,m.origin);
-  if(proj||fwd||back)out.push({x,proj,fwd,back,date:libDate(x)})}
- return out.sort((a,b)=>(b.proj-a.proj)||(b.fwd-a.fwd)||String(b.date).localeCompare(String(a.date))).slice(0,5)}
-function qmJobLine(o){const x=o.x,sel=libChosen(x);const st={'Finalized':'Approved & locked','Manager Approved':'Waiting for invoice','Manager Review':'Manager review','COO Review':'Manager review'}[x.status]||x.status||'Preparing';
- return `<li><span class="qm-why">${o.proj?'Same project':o.fwd?'Same route':'Other way'}</span><b>${esc(x.quotationNumber||'')}</b> ${esc(x.project||'')} · ${esc(fmtDay(o.date)||'')} · ${esc(st)}${sel?` · ${esc(sel.name)} RM ${MONEY(Number(sel.gross)||0)}`:''}
-  <span class="qm-acts"><button type="button" data-qm-open="${esc(x.id)}">Open</button>${isFinalLocked()?'':`<button type="button" data-qm-copy="${esc(x.id)}" title="Add its fees that this job does not have yet — the old rates show as grey hints">Copy its fees</button>`}</span></li>`}
-async function qmPaint(){const host=$('#qxMatches');if(!host||!doc)return;const m=doc.meta||{};const seq=++QM.seq;
- const routeOk=String(m.origin||'').trim()&&String(m.destination||'').trim();
- if((!projKey(m.project)&&!routeOk)||QM.off.has(doc.id)){host.hidden=true;host.innerHTML='';return}
- const jobs=qmJobs(m,doc.id);
- // the jobs are already in the list: shown at once; the quote records join when they have arrived
- const fresh=QM.records&&Date.now()-QM.at<60000;
- if(routeOk&&!fresh){if(jobs.length)qmDraw(host,jobs,[]);await qmRecords();if(seq!==QM.seq||!doc)return}
- const recs=routeOk?(QM.records||[]).filter(r=>samePlace(r.origin,m.origin)&&samePlace(r.destination,m.destination)):[];
- const lqs=routeOk?(QM.lorry||[]).filter(e=>!e.any&&samePlace(e.from,m.origin)&&samePlace(e.to,m.destination)):[];
- if(seq!==QM.seq||!doc)return;
- qmDraw(host,jobs,recs,lqs)}
-function qmDraw(host,jobs,recs,lqs){lqs=lqs||[];
- if(!jobs.length&&!recs.length&&!lqs.length){host.hidden=true;host.innerHTML='';return}
- host.hidden=false;
- host.innerHTML=`<div class="qm-head"><b>Found earlier</b><button type="button" class="qm-x" data-qm-hide title="Hide this for this job (until the page is opened again)">Hide</button><span>${[jobs.length?`${jobs.length} job${jobs.length===1?'':'s'} of this project or route`:'',recs.length?`${recs.length} valid quote record${recs.length===1?'':'s'} for this route`:'',lqs.length?`${lqs.length} haulier rate card${lqs.length===1?'':'s'} for this route`:''].filter(Boolean).join(' · ')}</span></div>
-  ${jobs.length?`<ul class="qm-list">${jobs.map(qmJobLine).join('')}</ul>`:''}
-  ${recs.length?`<ul class="qm-list">${recs.slice(0,4).map(r=>`<li><span class="qm-why rec">Quote record</span><b>${esc(r.recordNo||'')}</b> ${esc(r.supplier||'')} · ${(r.lines||[]).filter(l=>Number(l.rate)>0&&!l.cond&&!l.alt).slice(0,2).map(l=>String(l.uom||'')==='%'?`${esc(l.type)} ${esc(String(Number(l.rate)))}%`:`${esc(l.type)} ${esc(l.currency&&l.currency!=='MYR'?l.currency:'RM')} ${MONEY(Number(l.rate))}${l.uom?' / '+esc(l.uom):''}`).join(' · ')}${(r.lines||[]).filter(l=>Number(l.rate)>0&&!l.cond&&!l.alt).length>2?' …':''}${r.validUntil?` · valid ${r.validFrom?esc(fmtDay(r.validFrom))+' – ':'to '}${esc(fmtDay(r.validUntil))}`:''}
-   <span class="qm-acts">${isFinalLocked()?'':`<button type="button" data-qm-rec="${esc(r.id)}" title="Map its rates into a supplier column (you check the matches first)">Use these rates</button>`}</span></li>`).join('')}</ul>`:''}
-  ${lqs.length?`<ul class="qm-list">${lqs.slice(0,4).map(e=>`<li><span class="qm-why rec">Lorry quote</span><b>${esc(e.ref||'')}</b> ${esc(e.supplier||'')} · ${e.lines.slice().sort((a,b)=>Number(a.rate)-Number(b.rate)).slice(0,3).map(l=>`${esc(l.vehicle)} RM ${MONEY(Number(l.rate))} / ${esc(String(l.per||'trip').toLowerCase())}`).join(' · ')}${e.lines.length>3?' …':''}${e.validUntil?` · valid to ${esc(fmtDay(e.validUntil))}`:''}
-   <span class="qm-acts">${isFinalLocked()?'':`<button type="button" data-qm-lq="${esc(e.id)}" title="Map its lorry rates into a supplier column (you check the lorries first)">Use these rates</button>`}</span></li>`).join('')}</ul>`:''}`}
-function qmSoon(){clearTimeout(QM.timer);QM.timer=setTimeout(()=>{qmPaint().catch(e=>console.warn('Found earlier:',e))},450)}
-async function qmCopy(id){if(!doc||isFinalLocked())return;let src;try{src=(await api('/'+encodeURIComponent(id))).quotation}catch(e){return toast(e.message)}
- const have=new Set(flatRows().map(({r})=>String(r.name||'').split('\n')[0].trim().toLowerCase()));
- const supBy=new Map(doc.suppliers.map(sp=>[String(sp.name||'').trim().toUpperCase(),sp.id]));
- qxSnapshot('copy fees',false);let n=0;
- for(const sec of src.sections||[]){const rows=(sec.rows||[]).filter(r=>{const k=String(r.name||'').split('\n')[0].trim().toLowerCase();return k&&!have.has(k)});if(!rows.length)continue;
-  let to=doc.sections.find(x=>String(x.name||'').trim().toLowerCase()===String(sec.name||'').trim().toLowerCase());if(!to){to=sectionFactory(String(sec.name||'Fees').slice(0,100));doc.sections.push(to)}
-  for(const r of rows){const row=rowFactory(String(r.name||'').slice(0,300));for(const k of ['description','explanation','tonnage','lengthFt','container','measurement'])if(r[k])row[k]=r[k];
-   for(const os of src.suppliers||[]){const sid=supBy.get(String(os.name||'').trim().toUpperCase());const b=r.bids&&r.bids[os.id];if(!sid||!b)continue;
-    row.bids[sid]={rate:'',qty:String(b.qty||''),uom:String(b.uom||''),fx:'1',...(String(b.rate||'').trim()&&!b.notApplicable?{prevRate:String(b.rate)}:{})}}
-   for(const sp of doc.suppliers)if(!row.bids[sp.id])row.bids[sp.id]={rate:'',qty:'',uom:'',fx:'1'};
-   to.rows.push(row);have.add(String(r.name||'').split('\n')[0].trim().toLowerCase());n++}}
- if(!n)return toast(`${src.quotationNumber||'That job'} has no fee this job does not have already`);
- renderSections();renderTotals();changed();toast(`${n} fee${n===1?'':'s'} copied from ${src.quotationNumber||'the earlier job'} — grey numbers are its rates · Ctrl Z undoes it`)}
-document.addEventListener('click',async e=>{const b=e.target.closest('#qxMatches button');if(!b)return;
- if(b.hasAttribute('data-qm-hide')){if(doc)QM.off.add(doc.id);const h=$('#qxMatches');if(h){h.hidden=true;h.innerHTML=''}return}
- if(b.dataset.qmOpen){if(dirty)await save();openById(b.dataset.qmOpen);return}
- if(b.dataset.qmCopy){qmCopy(b.dataset.qmCopy);return}
- if(b.dataset.qmRec){const id=b.dataset.qmRec;await qaOpen();const t=document.querySelector('#qaDialog [data-qa-src="record"]');if(t)t.click();await qaLoadRecords();const r=(QA.records||[]).find(x=>x.id===id);if(r)qaUseRecord(r)}
- if(b.dataset.qmLq){const id=b.dataset.qmLq;await qaOpen();const t=document.querySelector('#qaDialog [data-qa-src="record"]');if(t)t.click();await qaLoadRecords();const e=(QA.lorry||[]).find(x=>x.id===id);if(e)qaUseLorry(e)}});
-(function qmInstall(){const after=$('#projectPanel .project-fields');if(!after||$('#qxMatches'))return;const box=document.createElement('div');box.id='qxMatches';box.className='qx-matches';box.hidden=true;box.setAttribute('aria-live','polite');after.after(box)})();
-document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('#projectPanel [data-meta="project"],#projectPanel [data-meta="origin"],#projectPanel [data-meta="destination"]'))qmSoon()});
-{const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);setTimeout(()=>qmPaint().catch(e=>console.warn('Found earlier:',e)),60);return o}}
-
 // 1C38: Origin / Destination like a map app, and the road distance worked out by the system (bm_places.js).
 // meta.originGeo / meta.destinationGeo keep the picked places, meta.route the distance (never typed).
 if(window.BMPlaces){try{
