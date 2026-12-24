@@ -1,0 +1,22 @@
+<!-- elogistic-backend.xml : sits next to elogistic-backend.exe (renamed WinSW-x64.exe, v2.15.0).
+     From the deployment guide (Appendix E); this app runs with the Python that comes in its own folder. -->
+<service>
+  <id>elogistic-backend</id>
+  <name>elogistic-backend</name>
+  <description>BoilerMech Logistics backend on 127.0.0.1:3001 (Python)</description>
+  <executable>%BASE%\python\python.exe</executable>
+  <arguments>-X utf8 -u "%BASE%\run_vm.py"</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+  <depend>elogistic-postgresql</depend>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>C:\apps\logs\elogistic</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

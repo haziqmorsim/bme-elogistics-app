@@ -386,9 +386,7 @@ def _ask(png, tier):
             began = time.time()
             with pdf_turn.away():
                 r = requests.post(os.environ.get('BM_AI_API_URL') or ai_agent.API_URL, json=body,
-                                  timeout=(10, TIME_LIMIT if tier == 1 else TIME_LIMIT_2), headers={
-                                      'x-api-key': ai_agent.api_key(), 'anthropic-version': '2023-06-01',
-                                      'content-type': 'application/json'})
+                                  timeout=(10, TIME_LIMIT if tier == 1 else TIME_LIMIT_2), headers=ai_agent.headers())
         except Exception as e:  # noqa: BLE001 — network / timeout
             return _why('no answer in time' if 'imeout' in type(e).__name__ else 'network: ' + type(e).__name__)
         TOOK.append(round(time.time() - began, 1))

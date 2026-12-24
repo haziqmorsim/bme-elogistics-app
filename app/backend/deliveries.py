@@ -1278,7 +1278,7 @@ def driver_link_make(dl_id, actor, label='', days=7, auto_stop=True, phone=None)
             v['driver'] = label
         return info
     pub, info = _change(dl_id, actor, go, 'Driver link made' + (' for ' + label if label else ''))
-    return {'token': tok, 'path': '/driver/' + tok, 'link': pub.get('driverLink'), 'delivery': pub}
+    return {'token': tok, 'path': os.environ.get('BM_BASE_PATH', '') + '/driver/' + tok, 'link': pub.get('driverLink'), 'delivery': pub}
 
 
 def driver_link_stop(dl_id, actor):

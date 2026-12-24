@@ -14,6 +14,7 @@ Peninsular Malaysia ↔ Borneo has no road: that is reported, not a made-up dist
 import datetime
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -76,6 +77,8 @@ def _cache_put(key, val):
 
 
 def _get_json(url, timeout=6):
+    if os.environ.get('BM_OFFLINE') == '1':       # 1D15: a server without internet — say so at once, no waiting
+        raise OSError('no internet on this server')
     with _turn:
         wait = 1.0 - (time.monotonic() - _last[0])
         if wait > 0:

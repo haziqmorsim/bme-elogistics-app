@@ -4,11 +4,11 @@
   "regions": [
     "hnd1"
   ],
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)docs' ':(exclude)app/tests' ':(exclude)README.md' ':(exclude)START_HERE_WINDOWS.bat' ':(exclude)app/*.bat' ':(exclude)app/*.ps1' ':(exclude)app/RUN_ALL_TESTS.py'",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)docs' ':(exclude)vm' ':(exclude)app/tests' ':(exclude)README.md' ':(exclude)START_HERE_WINDOWS.bat' ':(exclude)app/*.bat' ':(exclude)app/*.ps1' ':(exclude)app/RUN_ALL_TESTS.py'",
   "functions": {
     "index.py": {
       "maxDuration": 300,
-      "excludeFiles": "{app/tests/**,docs/**,Dockerfile,START_HERE_WINDOWS.bat,README.md,app/Dockerfile,app/.dockerignore,app/RUN_ALL_TESTS.py,app/*.bat,app/*.ps1,vercel_ocr/stubs/**,vercel_ocr/README.txt}"
+      "excludeFiles": "{vm/**,app/tests/**,docs/**,Dockerfile,START_HERE_WINDOWS.bat,README.md,app/Dockerfile,app/.dockerignore,app/RUN_ALL_TESTS.py,app/*.bat,app/*.ps1,vercel_ocr/stubs/**,vercel_ocr/README.txt}"
     }
   },
   "crons": [

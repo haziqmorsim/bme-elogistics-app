@@ -83,6 +83,8 @@ def configured():
         return flow_url_ok(c.get('PA_FLOW_URL')) and _ok(c.get('SMTP_FROM'))
     if mode(c) == 'graph':
         return all(_ok(c.get(k)) for k in ('GRAPH_TENANT', 'GRAPH_CLIENT_ID', 'GRAPH_CLIENT_SECRET', 'SMTP_FROM'))
+    if c.get('SMTP_SECURITY') == 'relay':      # 1D15: the company's internal mail relay (no sign-in, inside the network only)
+        return all(_ok(c.get(k)) for k in ('SMTP_HOST', 'SMTP_PORT', 'SMTP_FROM'))
     return all(_ok(c.get(k)) for k in ('SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM')) and c.get('SMTP_SECURITY', 'starttls') in ('starttls', 'ssl')
 
 
@@ -174,6 +176,10 @@ def _login(server, c):
 
 def _smtp(msg, c):
     port = int(c['SMTP_PORT'])
+    if c.get('SMTP_SECURITY') == 'relay':
+        with smtplib.SMTP(c['SMTP_HOST'], port, timeout=15) as server:
+            server.send_message(msg)
+        return
     context = ssl.create_default_context()
     if c.get('SMTP_SECURITY', 'starttls') == 'ssl':
         with smtplib.SMTP_SSL(c['SMTP_HOST'], port, timeout=15, context=context) as server:

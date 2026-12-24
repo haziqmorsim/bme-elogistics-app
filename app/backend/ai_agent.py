@@ -38,7 +38,21 @@ def _file_value(name):
     return ''
 
 
+def gateway_token():
+    """1D15: on the company's own server Claude is reached through the internal AI gateway (BM_AI_API_URL), which holds
+    the Claude key; this app only has its gateway token."""
+    return (os.environ.get('BM_AI_GATEWAY_TOKEN') or '').strip()
+
+
+def headers():
+    if gateway_token():
+        return {'authorization': 'Bearer ' + gateway_token(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}
+    return {'x-api-key': api_key(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}
+
+
 def api_key():
+    if gateway_token():
+        return gateway_token()
     return (os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('BM_ANTHROPIC_API_KEY') or _file_value('ANTHROPIC_API_KEY')).strip()
 
 
@@ -182,8 +196,7 @@ def _post(body, timeout, quick=False):
             time.sleep(wait)
         try:
             with pdf_turn.away():
-                r = requests.post(os.environ.get('BM_AI_API_URL') or API_URL, timeout=timeout, json=body, headers={
-                    'x-api-key': api_key(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
+                r = requests.post(os.environ.get('BM_AI_API_URL') or API_URL, timeout=timeout, json=body, headers=headers())
         except Exception as exc:  # network
             last = AIUnavailable('Could not reach the AI service (%s).' % type(exc).__name__)
             unreachable += 'Timeout' not in type(exc).__name__      # a slow answer is not a dead line

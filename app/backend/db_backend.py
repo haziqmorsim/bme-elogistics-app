@@ -349,6 +349,8 @@ def connect(database=None, timeout=15, **kwargs):
     from urllib.parse import urlsplit
     parsed = urlsplit(dsn)
     host = (parsed.hostname or '').lower()
-    if not (host.endswith('.supabase.com') or host.endswith('.supabase.co')) or parsed.path != '/postgres':
+    # 1D15: on the company's own server (vm/) the database is the PostgreSQL of that same server, and nothing else
+    own_server = os.environ.get('BM_VM') == '1' and host == '127.0.0.1'
+    if not own_server and (not (host.endswith('.supabase.com') or host.endswith('.supabase.co')) or parsed.path != '/postgres'):
         raise RuntimeError('SUPABASE-ONLY runtime: local or non-Supabase PostgreSQL is prohibited')
     return _PGConnection(dsn)

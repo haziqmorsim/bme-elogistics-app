@@ -29,6 +29,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -71,6 +72,8 @@ DEFAULT_BUCKET = 'boilermech-files'
 
 def config():
     get = lambda k: str(os.environ.get(k) or '').strip()
+    if get('BM_STORAGE_DIR'):            # 1D15: the company's own server — the same files in a folder of that server
+        return {'mode': 'folder', 'endpoint': get('BM_STORAGE_DIR'), 'bucket': 'folder', 'key': 'folder', 'secret': 'folder', 'region': ''}
     endpoint = get('BM_STORAGE_ENDPOINT').rstrip('/')
     if endpoint:
         return {'mode': 's3', 'endpoint': endpoint, 'bucket': get('BM_STORAGE_BUCKET'), 'key': get('BM_STORAGE_KEY_ID'),
@@ -87,10 +90,14 @@ def config():
 
 def enabled():
     c = config()
+    if c['mode'] == 'folder':
+        return True
     return bool(c['endpoint'].startswith('https://') and c['bucket'] and c['key'] and c['secret'])
 
 
 def provider():
+    if config()['mode'] == 'folder':
+        return 'Folder on this server'
     if config()['mode'] == 'supabase':
         return 'Supabase Storage'
     host = urllib.parse.urlsplit(config()['endpoint']).hostname or ''
@@ -214,10 +221,41 @@ def _sb_request(method, key, body=b'', extra=None, timeout=60):
     return st, hd, out
 
 
+def _folder_request(method, key, body=b''):
+    """1D15: BM_STORAGE_DIR — one file per key, written beside its place and then moved there, so a file is never half."""
+    base = Path(config()['endpoint'])
+    parts = [p for p in str(key).split('/') if p]
+    if not parts or any(p in ('.', '..') or re.search(r'[\\:*?"<>|\x00-\x1f]', p) for p in parts):
+        raise StoreError('Not a file name for the storage folder: ' + str(key)[:120])
+    if parts[0] == 'blobs' and len(parts) == 2:      # thousands of documents: by the first two letters of the fingerprint
+        parts = ['blobs', parts[1][:2], parts[1]]
+    p = base.joinpath(*parts)
+    try:
+        if method == 'PUT':
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_name('%s.%d.%d.part' % (p.name, os.getpid(), threading.get_ident()))
+            tmp.write_bytes(bytes(body))
+            os.replace(tmp, p)
+            return 200, {}, b''
+        if method == 'DELETE':
+            if p.is_file():
+                p.unlink()
+            return 200, {}, b''
+        if not p.is_file():
+            return 404, {}, b''
+        if method == 'HEAD':
+            return 200, {'content-length': str(p.stat().st_size)}, b''
+        return 200, {}, p.read_bytes()
+    except OSError as e:
+        raise StoreError('The storage folder on the server cannot be used: ' + (e.strerror or type(e).__name__))
+
+
 def _request(method, key, body=b'', extra=None, timeout=60):
     c = config()
     if not enabled():
         raise StoreError('Cloud storage is not set up')
+    if c['mode'] == 'folder':
+        return _folder_request(method, key, body)
     if c['mode'] == 'supabase':
         return _sb_request(method, key, body, extra, timeout)
     parts = urllib.parse.urlsplit(c['endpoint'])

@@ -714,6 +714,9 @@ def normalize_web_href(href):
     return href
 
 def search_web(question, limit=5):
+    if os.environ.get('BM_OFFLINE')=='1':   # 1D15: a server without internet
+        return {'mode':'web','title':'No internet on this server','answer':'This server has no internet connection, so public web pages cannot be searched. Questions about your own records work as usual.',
+                'warnings':[],'sources':[],'engine':'BoilerMech hybrid assistant'}
     try:
         import requests
         from bs4 import BeautifulSoup

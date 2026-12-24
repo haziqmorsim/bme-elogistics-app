@@ -1,0 +1,6 @@
+{
+  "port": 3001,
+  "database": "elogistic_db",
+  "sqlBackupDir": "C:\\SQLBackups",
+  "keepBackups": 5
+}

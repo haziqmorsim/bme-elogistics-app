@@ -1,0 +1,70 @@
+把 BoilerMech Logistics 搬去公司 VM
+====================================
+
+一共四步。先照着做一次「试搬」，试过没问题，才做正式的搬（最后一段）。
+这个 folder 里面不要放密码。
+
+
+第 1 步：在你的 PC，把云端的资料拿下来
+--------------------------------------
+1. 打开这个 folder，按两下  1 TAKE THE DATA OUT.bat
+2. 它会把 Supabase 的资料，还有 bucket 和 OneDrive 里的 PDF / Excel 全部抄一份，放进 elogistic-data。
+   只是抄，云端的东西一样都不会动。
+3. 如果它问你要 key 或 flow 的网址，就贴上去（贴的时候看不到字，是正常的），然后按 Enter。
+4. 最后看到 DONE 就可以了。如果写 could NOT be fetched，再按两下跑一次。
+
+
+第 2 步：放进 VM
+----------------
+1. 在 PC 按 Win + R，打 @SHARE@ ，用 @LOGIN@ 登录，打开 FileTransfer。
+2. 把这整个 folder（包括 elogistic-data）copy 进去。等它 copy 完。
+
+
+第 3 步：在 VM 里安装
+---------------------
+1. 用 Remote Desktop 进 VM，打开 C:\FileTransfer ，看到这个 folder。
+2. 按 Windows 键，打 PowerShell，右键 > Run as administrator。
+3. 打这三行，一行一行按 Enter（folder 的名字如果不一样，照你看到的打）：
+
+   Set-ExecutionPolicy -Scope Process Bypass -Force
+   cd "C:\FileTransfer\BoilerMech VM\server-setup"
+   .\setup.ps1
+
+4. 它会问两样东西，没有就直接按 Enter 跳过，以后再填：
+   - 公司 mail relay 的地址（发 e-mail 用，寄件人是 autopro@boilermech.com）
+   - Claude API key（贴的时候看不到字）
+5. 全部绿色 OK，最后写 DONE，就是装好了。
+   如果写 Missing，就是 VM 还缺那样东西。把那几行给 IT 看，IT 弄好了再跑一次 .\setup.ps1
+
+
+第 4 步：检查
+-------------
+1. 在你的 PC 打开  https://autopro.boilermech.com/elogistic/  ，用你现在的 e-mail 和密码登录。
+2. 看看 Jobs、AI Verification、Journey 的数目跟旧的一样，随便打开几个 PDF。
+3. 在 VM 的 PowerShell 跑这一行，看 Claude 和 e-mail 通不通（会发一封 test e-mail 给你）：
+
+   C:\apps\scripts\check-elogistic.ps1 -MailTo 你的email
+
+
+正式搬（试过没问题才做）
+------------------------
+试搬之后，大家在旧系统做的东西不会自动过来，所以正式那天要再抄一次：
+1. 叫大家先停用旧系统。
+2. 在 PC 再跑一次  1 TAKE THE DATA OUT.bat
+3. 在 FileTransfer 先删掉旧的 elogistic-data，才放新的进去。
+4. 在 VM 跑：   .\setup.ps1 -ReplaceData
+   注意：试搬的时候在 VM 里打的东西，会被正式的资料换掉。
+5. 检查一次，然后叫大家用新的网址。
+6. 最后把 FileTransfer 里的 elogistic-data 删掉：里面有公司的资料，其他能开这个 folder 的人也看得到。
+Vercel 和 Supabase 先留着，VM 稳了才关。
+
+
+以后要改设定
+------------
+C:\apps\elogistic\backend\.env   用 Notepad（Run as administrator）打开，改了存起来，再跑：
+   Restart-Service elogistic-backend
+
+资料放在哪里：
+   PDF / Excel     C:\apps\data\elogistic\files
+   资料库的备份     C:\apps\data\elogistic-backups    每天晚上 1:40 一份，留最近 14 份
+   （这些都在同一台 VM，请 IT 的 VM backup 把 C:\apps\data 也包进去。）

@@ -16,6 +16,7 @@ import datetime
 import hashlib
 import io
 import json
+import os
 import re
 import threading
 import uuid
@@ -147,7 +148,7 @@ def _public(d, stamp, lid):
     out = []
     for p in photos:
         x = {k: p.get(k) for k in ('id', 'target', 'type', 'size', 'w', 'h', 'name', 'caption', 'at', 'by', 'sort', 'editedAt', 'editedBy')}
-        x['url'] = '/api/quotation-packing-photos/%s/%s' % (lid, p['id'])
+        x['url'] = os.environ.get('BM_BASE_PATH', '') + '/api/quotation-packing-photos/%s/%s' % (lid, p['id'])
         x['thumbUrl'] = x['url'] + '?thumb=1'
         out.append(x)
     return {'listId': lid, 'albums': d.get('albums') or [], 'photos': out, 'stamp': stamp}

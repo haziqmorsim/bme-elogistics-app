@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a3d">
+<title>BoilerMech Energy | Set your password</title><link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/bm_auth_v136.css?v=1C17"><link rel="stylesheet" href="/bm_auth_v164.css?v=1C75"><link rel="stylesheet" href="/bm_cobalt.css?v=1C90"><script src="/bm_auth_v136.js?v=1C17"></script></head>
+<body>
+<div class="bm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="auth">
+ <section class="story" aria-label="BoilerMech Logistics">
+  <div class="brand rise"><div class="logo"><img src="/boilermech_energy_logo.png" alt="BoilerMech Energy"></div><div><b>BOILERMECH</b><span>Logistics Intelligence</span></div></div>
+  <h2 class="headline rise d1">You are<br><em>invited.</em></h2>
+  <p class="lead rise d2">Choose your password here. Nobody else sees it, not even the administrator.</p>
+ </section>
+ <main class="card rise d2" id="card">
+  <h1 id="heading">Set your password</h1>
+  <p class="intro" id="intro">Use at least 12 characters.</p>
+  <form id="activateForm" method="post" novalidate>
+   <label class="field"><span>New password</span><div class="input" data-icon="lock"><input id="password" type="password" autocomplete="new-password" maxlength="200" required></div><div class="caps">Caps Lock is on</div></label>
+   <label class="field"><span>The same password again</span><div class="input" data-icon="lock"><input id="confirmPassword" type="password" autocomplete="new-password" maxlength="200" required></div></label>
+   <div class="row"><label class="check"><input type="checkbox" id="show">Show passwords</label></div>
+   <button class="btn" type="submit"><span class="spin"></span><span class="t">Save my password</span></button>
+  </form>
+  <p id="message" class="msg" role="alert" aria-live="polite"></p>
+  <p id="toLogin" hidden><a class="btn" href="/login.html"><span class="t">Go to sign in</span></a></p>
+  <p class="fine">Private company server. The link works once.</p>
+ </main>
+</div>
+<script src="/vm_activate.js"></script>
+</body></html>
