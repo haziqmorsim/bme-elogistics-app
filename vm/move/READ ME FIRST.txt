@@ -33,8 +33,11 @@
 4. 它会问两样东西，没有就直接按 Enter 跳过，以后再填：
    - 公司 mail relay 的地址（发 e-mail 用，寄件人是 autopro@boilermech.com）
    - Claude API key（贴的时候看不到字）
-5. 全部绿色 OK，最后写 DONE，就是装好了。
+5. 装好后它会问要不要删掉这里的 elogistic-data（里面是公司的资料，已经放进 VM 了）。
+   打 DELETE 再按 Enter 就删掉。只按 Enter 就先留着。你 PC 里的那份不会动。
+6. 全部绿色 OK，最后写 DONE，就是装好了。
    如果写 Missing，就是 VM 还缺那样东西。把那几行给 IT 看，IT 弄好了再跑一次 .\setup.ps1
+   如果写 is not an administrator，就是你的 login 没有权限。把那一行给 IT 看，加了权限再跑一次。
 
 
 第 4 步：检查
@@ -55,7 +58,7 @@
 4. 在 VM 跑：   .\setup.ps1 -ReplaceData
    注意：试搬的时候在 VM 里打的东西，会被正式的资料换掉。
 5. 检查一次，然后叫大家用新的网址。
-6. 最后把 FileTransfer 里的 elogistic-data 删掉：里面有公司的资料，其他能开这个 folder 的人也看得到。
+6. FileTransfer 里的 elogistic-data 要删掉（安装最后会问你，打 DELETE 就可以）：里面有公司的资料，其他能开这个 folder 的人也看得到。
 Vercel 和 Supabase 先留着，VM 稳了才关。
 
 

@@ -70,7 +70,12 @@ function Set-EnvLine([string]$Text, [string]$Key, [string]$Value) {
 # ---------------------------------------------------------------------------------------------------------------------
 Step '1. Checks (nothing is changed yet)'
 $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Open PowerShell with "Run as administrator" and try again.' }
+if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  # a login in the Administrators group that has not used "Run as administrator" still shows the group in whoami
+  $inGroup = (& whoami.exe /groups /fo csv 2>$null | Out-String) -match 'S-1-5-32-544'
+  if ($inGroup) { throw 'Close this window. Press the Windows key, type PowerShell, right-click it > "Run as administrator", and run the three lines again.' }
+  throw "The login $($env:USERDOMAIN)\$($env:USERNAME) is not an administrator of this server ($($env:COMPUTERNAME)), so nothing can be installed. Send this line to IT: please add $($env:USERDOMAIN)\$($env:USERNAME) to the local Administrators group of $($env:COMPUTERNAME). Then sign out, sign in again and run this file."
+}
 if (-not [Environment]::Is64BitProcess) { throw 'Use the 64-bit Windows PowerShell.' }
 if (-not $Zip) {
   $found = Get-ChildItem $here, (Split-Path $here) -Filter "$App-*.zip" -File | Where-Object { $_.Name -match "^$App-\d+\.\d+\.\d+\.zip$" } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -231,6 +236,7 @@ if (-not (Test-Path $envFile)) {
     $rp = (Read-Host '   Its port [25]').Trim(); if (-not $rp) { $rp = '25' }
     $t = Set-EnvLine $t 'SMTP_PORT' $rp
   }
+  Note 'For Claude: when IT gives a token of the AI gateway, put it in the .env file (AI_GATEWAY_TOKEN and AI_GATEWAY_PATH); it is then used instead of a key.'
   $sec = Read-Host '   Claude API key (it is not shown while you paste it)' -AsSecureString
   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
   try { $key = ([Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)).Trim() } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
@@ -261,6 +267,7 @@ Good "$dbName, owned by $dbUser"
 
 # ---------------------------------------------------------------------------------------------------------------------
 Step '7. The data from the cloud'
+$taken = $false
 if ($Data) {
   Note "from $Data"
   $more = @(); if ($ReplaceData) { $more = @('--replace') } elseif (-not $dataGiven) { $more = @('--if-empty') }
@@ -268,6 +275,7 @@ if ($Data) {
   & $python -X utf8 -u "$backend\move\import_to_vm.py" $Data @more
   $code = $LASTEXITCODE; $ErrorActionPreference = $old
   if ($code -ne 0) { throw 'The data was not taken over completely (see above). The app was not started.' }
+  $taken = $true
 } else { Note 'There is no elogistic-data folder here: the app starts with what is in its database now.' }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -313,6 +321,18 @@ $set     = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit 
 Register-ScheduledTask -TaskName "$App database copy" -Action $action -Trigger $trigger -Principal $who -Settings $set -Force | Out-Null
 & "C:\apps\scripts\backup-elogistic.ps1"
 Good "every night at 01:40, the last 14 are kept in C:\apps\data\$App-backups"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the copied company data is only needed until it is in the database: it lies where others can open it. Only on request.
+if ($taken -and (Split-Path $Data -Leaf) -like 'elogistic-data*' -and (Test-Path "$Data\manifest.json")) {
+  Step '11. The copied data in this folder'
+  Note "$Data holds company data, and it is in the database and in $dataDir\files now."
+  Note 'The export on your own PC stays. Everyone who can open this folder can read it, so it is better deleted.'
+  if ((Read-Host '   Type DELETE to delete it here, or press Enter to keep it') -ceq 'DELETE') {
+    Remove-Item -LiteralPath $Data -Recurse -Force
+    if (Test-Path $Data) { Write-Warning "$Data could not be deleted completely. Delete it by hand." } else { Good "$Data is deleted" }
+  } else { Note 'Kept. Delete it by hand when everything is checked.' }
+}
 
 Write-Host ''
 if ($iisMissing.Count) {

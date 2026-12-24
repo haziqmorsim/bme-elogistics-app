@@ -221,12 +221,40 @@ PAGES = {'/login': '/login.html', '/activate': '/activate.html'}
 QUIET = re.compile(r'^/api/(notifications|health|scan/progress|quotation-board/packing-list/progress)$')   # asked by the page itself, not by a person
 
 
+class Pictures:
+    """Pictures made in the browser (a photo chosen, a drawing), kept for a short time so that a page can show them from an
+    address of this app — the page policy takes no others. In memory, only for the person who sent them."""
+    KINDS = {'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/svg+xml', 'application/pdf'}
+    ONE, ALL, SECONDS = 50 * 1024 * 1024, 160 * 1024 * 1024, 3600
+
+    def __init__(self):
+        self.items, self.lock = {}, threading.Lock()
+
+    def put(self, owner, kind, data):
+        now, pid = time.time(), secrets.token_urlsafe(18)
+        with self.lock:
+            for k in [k for k, v in self.items.items() if now - v[0] > self.SECONDS]:
+                del self.items[k]
+            total = sum(len(v[3]) for v in self.items.values()) + len(data)
+            for k in list(self.items):                    # the oldest make room
+                if total <= self.ALL:
+                    break
+                total -= len(self.items.pop(k)[3])
+            self.items[pid] = (now, owner, kind, data)
+        return pid
+
+    def get(self, owner, pid):
+        with self.lock:
+            v = self.items.get(pid)
+        return (v[2], v[3]) if v and v[1] == owner and time.time() - v[0] <= self.SECONDS else None
+
+
 def make_handler(server, conf, login):
     access, base, app = server.access, conf['_base'], conf['_app']
     cookie, secret, idle = app + '_session', conf['SESSION_SECRET'].encode(), conf['_idle'] * 60
     access.SESSION_SECONDS = idle
     seen, seen_lock = {}, threading.Lock()
-    number = version()
+    number, shown = version(), Pictures()
 
     def sign(token):
         return token + '.' + hmac.new(secret, b'session:' + token.encode(), hashlib.sha256).hexdigest()[:40]
@@ -327,10 +355,50 @@ def make_handler(server, conf, login):
                     return None
             return super()._auth_api(method, url)
 
+        def do_POST(self):
+            if self.path.split('?')[0] == '/api/vm/picture':
+                return self._picture_in()
+            return super().do_POST()
+
+        def _picture_in(self):
+            self.close_connection = True                 # what is refused is not read
+            user = self._current_user()
+            if not user:
+                return self.respond(401, {'error': 'Please sign in'})
+            if (self.headers.get('Sec-Fetch-Site') or 'same-origin').lower() != 'same-origin':
+                return self.respond(403, {'error': 'Not from this app'})
+            kind = (self.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+            size = self.headers.get('Content-Length') or ''
+            if not size.isdigit() or not 0 < int(size) <= shown.ONE:
+                return self.respond(413, {'error': 'This picture is too large to show'})
+            if kind not in shown.KINDS:
+                return self.respond(415, {'error': 'Not a picture'})
+            data = self.rfile.read(int(size))
+            self.close_connection = False
+            return self.respond(200, {'id': shown.put(user['id'], kind, data)})
+
+        def _picture_out(self, pid):
+            user = self._current_user()
+            got = shown.get(user['id'], pid) if user else None
+            if not got:
+                return self.respond(404, {'error': 'This picture is no longer kept'})
+            self.send_response(200)
+            self.send_header('Content-Type', got[0])
+            self.send_header('Content-Length', str(len(got[1])))
+            self.send_header('Cache-Control', 'private, max-age=3600')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(got[1])
+            return None
+
         def do_GET(self):
             path = self.path.split('?')[0]
             if path == '/api/health':
                 return self._health()
+            m = re.fullmatch(r'/api/vm/picture/([A-Za-z0-9_-]{20,40})', path)
+            if m:
+                return self._picture_out(m.group(1))
             if login and path == '/api/auth/callback':
                 return login.callback(self)
             if login and path in ('/register.html', '/forgot-password.html', '/accept-invite.html', '/sign-in-help.html'):
@@ -338,7 +406,7 @@ def make_handler(server, conf, login):
                 self.send_header('Location', '/login.html')
                 self.send_header('Content-Length', '0')
                 return self.end_headers()
-            if path == '/activate.html' or path in ('/vm_shell.js', '/vm_login.js', '/vm_activate.js') or re.fullmatch(r'/page_(login|register|forgot-password|accept-invite|offline|activate)_\d+\.js', path):
+            if path == '/activate.html' or path in ('/vm_shell.js', '/vm_policy.js', '/vm_login.js', '/vm_activate.js') or re.fullmatch(r'/(page_(login|register|forgot-password|accept-invite|offline|activate)_\d+\.(js|css)|vmimg_[0-9a-f]{12}\.(svg|png|jpg|gif|webp))', path):
                 return server.SimpleHTTPRequestHandler.do_GET(self)
             if path == '/sw.js':
                 return self.respond(404, {'error': 'Not used on this server'})

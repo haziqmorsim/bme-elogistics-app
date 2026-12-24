@@ -81,7 +81,17 @@ check('the pages of Vercel are untouched', '/elogistic' not in (ROOT / 'app' / '
 check('nothing Chinese was added', not re.search(r'[\u4e00-\u9fff]', ''.join(p.read_text(encoding='utf-8') for p in (ROOT / 'vm').rglob('*') if p.suffix in ('.py', '.js', '.html', '.ps1', '.xml', '.config', '.example') and p.name != 'test_vm.py')))
 cfg = (ROOT / 'vm' / 'deploy' / 'web.config').read_text(encoding='utf-8')
 csp = re.search(r'Content-Security-Policy" value="([^"]+)"', cfg).group(1)
-check('scripts only from the server itself', "script-src 'self';" in csp and 'unsafe-eval' not in csp and "object-src 'none'" in csp and "base-uri 'self'" in csp)
+check('the policy of the guide, but for one word', csp == "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'", csp)
+check('no style and no picture inside a page', not any(re.search(r'<style|\sstyle=|data:image', re.sub(r'<!--[\s\S]*?-->', '', (web / n).read_text(encoding='utf-8'))) for n in ('index.html', 'login.html', 'quotation_workbench.html', 'invoice_verification.html', 'driver.html')))
+check('no picture inside a style file', not any('data:' in p.read_text(encoding='utf-8') for p in web.glob('*.css')) and len(list(web.glob('vmimg_*'))) > 5)
+check('the policy helper is the second script', re.search(r'vm_shell\.js[^>]*></script><script src="/elogistic/vm_policy\.js', t) is not None)
+import run_vm  # noqa: E402
+pics = run_vm.Pictures()
+one = pics.put(1, 'image/png', b'x' * 10)
+check('a picture is only for who sent it', pics.get(1, one) == ('image/png', b'x' * 10) and pics.get(2, one) is None and pics.get(1, 'nope') is None)
+pics.ALL = 25
+two, three = pics.put(1, 'image/png', b'y' * 10), pics.put(1, 'image/png', b'z' * 10)
+check('the oldest makes room', pics.get(1, one) is None and pics.get(1, two) and pics.get(1, three))
 
 # ── the copy ──
 SRC, DST = os.environ.get('BM_TEST_SRC'), os.environ.get('BM_TEST_DST')

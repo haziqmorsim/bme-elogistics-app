@@ -3,13 +3,18 @@
 
   · every address gets the app's path (/elogistic/…)
   · scripts written inside a page become files of their own (the server's policy allows only script files of its own address)
+  · styles written inside a page become files, a style on an element is set by vm_policy.js, small pictures written inside
+    the styles become files: the server's policy is default-src 'self', without exceptions for styles and pictures
   · nothing is asked of the internet: map pictures, place search and road distances from public services are switched off
   · app/web itself is not changed — Vercel goes on using it as it is
 Every change that depends on the wording of a page checks that it finds it, and stops the build when it does not."""
+import base64
+import hashlib
 import html as html_mod
 import re
 import shutil
 import sys
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +45,12 @@ def js_edits(name, t):
     if name == 'driver.js':
         t = swap(t, "(location.pathname.split('/')[2]||'')", "(location.pathname.split('/')[3]||'')", name)
         t = swap(t, 'onclick="location.reload()"', 'data-vm-do="reload"', name)
+        # the photo is opened without an address of its own (the driver is not signed in, so vm_policy.js cannot keep it)
+        t = swap(t, "const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));",
+                 "createImageBitmap(file).then(img=>{const k=Math.min(1,1600/Math.max(img.width,img.height));", name)
+        t = swap(t, "c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);", "c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);", name)
+        t = swap(t, "c.toBlob(b=>{URL.revokeObjectURL(u);res(b&&(must||b.size<file.size)?b:file)},'image/jpeg',.84)};img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})}",
+                 "c.toBlob(b=>res(b&&(must||b.size<file.size)?b:file),'image/jpeg',.84)}).catch(()=>res(file))})}", name)
     if name == 'packing_page.js':
         t = swap(t, 'onclick="window.print()"', 'data-vm-print', name)
         t = swap(t, "w.document.open();w.document.write(html);w.document.close();try{w.focus()}catch(e){}return}",
@@ -57,6 +68,8 @@ def js_edits(name, t):
     if name == 'road_km.js':
         t = swap(t, "fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&q='+encodeURIComponent(q))", "Promise.reject(Error('no internet on this server'))", name)
         t = swap(t, 'const r=await fetch(base).then(x=>x.json());', "const r={};break;", name)
+    if name == 'job_dashboard.js':
+        t = swap(t, "querySelector('style.jd-fills')", "querySelector('vm-style.jd-fills')", name)
     if name == 'form_editor.js':
         t = swap(t, "fetch('supplier_form.html',", "fetch('supplier_form_template.html',", name)
         t = swap(t, "$('sfePreview').srcdoc=html;", "$('sfePreview').srcdoc=html.replace(/<script[\\s\\S]*?<\\/script>/gi,'');", name)
@@ -81,6 +94,39 @@ def html_edits(name, t):
         t = re.sub(r"async function geocode\(q\)\{", "async function geocode(q){throw Error('This server has no internet, so the map search is not available. Type the distance.');", t, count=1)
         t = re.sub(r"async function route\(a,b\)\{", "async function route(a,b){throw Error('Road routing is not available on this server');", t, count=1)
     return t
+
+
+TAG = re.compile(r'''<!--[\s\S]*?-->|<[a-zA-Z](?:[^"'>]|"[^"]*"|'[^']*')*>''')
+PICTURE = re.compile(r'''url\(\s*"(data:image/[^"]+)"\s*\)|url\(\s*'(data:image/[^']+)'\s*\)|url\(\s*(data:image/[^)"']+)\)|(?<=['"])(data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]{60,})(?=['"])''')
+KINDS = {'png': 'png', 'jpeg': 'jpg', 'gif': 'gif', 'webp': 'webp', 'svg+xml': 'svg'}
+
+
+def pictures(t, dst, base):
+    """data:image/… written in a style or a script becomes a file of its own, named after its content."""
+    def one(m):
+        url = next(g for g in m.groups() if g)
+        kind, params, data = re.match(r'data:image/([\w.+-]+)((?:;[^,]*)?),([\s\S]*)', url).groups()
+        raw = base64.b64decode(data) if 'base64' in params else urllib.parse.unquote(data).encode('utf-8')
+        name = 'vmimg_%s.%s' % (hashlib.sha256(raw).hexdigest()[:12], KINDS[kind])
+        (dst / name).write_bytes(raw)
+        return '%s/%s' % (base, name) if m.group(4) else 'url("%s/%s")' % (base, name)
+    return PICTURE.sub(one, t)
+
+
+def page_styles(t, p, dst):
+    """<style> blocks of a page as files, in their places; style="…" waits for vm_policy.js in data-vs."""
+    n = [0]
+
+    def out(m):
+        if m.group(0).startswith('<!'):
+            return m.group(0)                              # inside a comment (what only Outlook reads)
+        attrs, css = m.group(1), m.group(2)
+        n[0] += 1
+        name = 'page_%s_%d.css' % (p.stem, n[0])
+        (dst / name).write_text(css, encoding='utf-8', newline='\n')
+        return '<link rel="stylesheet" href="/%s"%s>' % (name, attrs)
+    t = re.sub(r'<!--[\s\S]*?-->|<style\b([^>]*)>([\s\S]*?)</style\s*>', out, t)
+    return TAG.sub(lambda m: re.sub(r'''("[^"]*"|'[^']*')|(\s)style(\s*=)''', lambda k: k.group(0) if k.group(1) else k.group(2) + 'data-vs' + k.group(3), m.group(0)), t)
 
 
 def build(target, base='/elogistic'):
@@ -140,11 +186,19 @@ def build(target, base='/elogistic'):
             (dst / name).write_text(paths(js_edits(name, body)), encoding='utf-8', newline='\n')
             return '<script%s src="/%s"></script>' % (attrs, name)
         t = re.sub(r'<script\b([^>]*)>([\s\S]*?)</script>', outside, t)
-        shell = '<script src="/vm_shell.js" data-base="%s"></script>' % base
+        t = page_styles(t, p, dst)
+        shell = '<script src="/vm_shell.js" data-base="%s"></script><script src="/vm_policy.js"></script>' % base
         t, k = re.subn(r'(<head\b[^>]*>)', r'\1' + shell, t, count=1)
         if not k:
             raise BuildError(p.name + ': no <head>')
         p.write_text(t, encoding='utf-8', newline='\n')
+    for p in sorted(dst.glob('*.css')) + sorted(dst.glob('*.js')):
+        if p.name in ('supplier_form_embedded.js', 'vm_policy.js'):
+            continue
+        t = p.read_text(encoding='utf-8')
+        k = pictures(t, dst, base)
+        if k != t:
+            p.write_text(k, encoding='utf-8', newline='\n')
     for p in pages:
         t = asset_names.apply(p.read_text(encoding='utf-8'), dst, p.stem)
         t = re.sub(r'(\b(?:src|href)=")/(?!/)(?!%s/)' % re.escape(base[1:]), r'\1' + base + '/', t)
@@ -166,8 +220,12 @@ def check(dst, base):
             for u in re.findall(r'\b(?:src|href)="(/[^"/][^"]*)"', t):
                 if not u.startswith(base + '/'):
                     bad.append('%s: address without the path: %s' % (p.name, u))
+            if re.search(r'<style\b|\sstyle\s*=|["\'(]data:image', t):
+                bad.append(p.name + ': a style or a picture inside the page')
             if re.search(r'<(?:script|link|img|iframe)[^>]+(?:src|href)="https?://', t):
                 bad.append(p.name + ': something from another site')
+        if p.suffix == '.css' and 'data:' in t:
+            bad.append(p.name + ': a picture inside a style')
         if p.suffix == '.js':
             for m in re.finditer(r'''(?:fetch|importScripts|open|register|assign|replace)\(\s*["'`](/(?!/)[^"'`]{0,60})''', t):
                 if not m.group(1).startswith(base + '/') and not m.group(1).startswith('/ '):
