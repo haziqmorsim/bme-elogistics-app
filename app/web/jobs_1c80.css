@@ -99,3 +99,11 @@ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .qs-fe
 .lib-dir button,.lib-dir small{white-space:nowrap}
 @media (max-width:480px){.lib-dir{width:auto;gap:2px;padding:3px}
  html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lib-dir button{flex:1 1 auto;justify-content:center;gap:5px;padding:6px 7px;font-size:13px}}
+/* 1D14 · Analysis: which choice is on (Per 1 unit / Qty / As quoted, Over time / Per km …, 3M … All, Same / Any route, Quotes / Invoices / Both) could not be seen */
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #jaPage .ja-seg button[aria-pressed="true"],
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #jaPage :is(.ja-tool,.ja-editbtn)[aria-pressed="true"]{background:var(--c-cobaltFill)!important;border-color:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #jaPage :is(.ja-sups button,.ja-nowchip)[aria-pressed="false"]{opacity:.5;text-decoration:line-through}
+/* 1D14 · two help lines too pale to read (Add fee, SST), and the long name of the last total stays inside its cell */
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body :is(.tax-basis-audit,.picker-sub){color:var(--c-ink3)!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .picker-sub{margin:0 0 12px}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .xl-foot .xl-total-svc :is(th,td):nth-child(-n+2){white-space:normal!important;overflow-wrap:anywhere;text-align:right!important;line-height:1.3}
