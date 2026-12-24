@@ -36,7 +36,9 @@ PARTS = {
     'winsw': (GITHUB + 'winsw/winsw/releases/download/v2.15.0/WinSW-x64.exe',
               '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'),
 }
-MAX_ZIP = 1980, 1, 1, 0, 0, 0
+# robocopy (in setup.ps1 and deploy.ps1) leaves out a file whose size and time are the same as the one that is there: each
+# release has a time of its own, so a change that keeps the size is never missed
+BUILT = time.localtime()[:6]
 
 
 def say(*a):
@@ -130,11 +132,10 @@ def postgresql_zip(dst):
 
 
 def zip_folder(src, dst, tops=None):
-    """The same files give the same zip."""
     with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for p in sorted(src.rglob('*')):
             if p.is_file():
-                info = zipfile.ZipInfo(p.relative_to(src).as_posix(), MAX_ZIP)
+                info = zipfile.ZipInfo(p.relative_to(src).as_posix(), BUILT)
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = 0o644 << 16
                 z.writestr(info, p.read_bytes())
