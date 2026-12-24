@@ -781,5 +781,7 @@ def delete_doc(doc_id,actor=None):
         number=json.loads(row[0]).get('quotationNumber','')
         audit_actor.log_event(conn,'quotation',doc_id,'DELETE',actor,before=json.loads(row[0]),
                               detail={'quotationNumber':number})
+        import job_budget   # 1D13: budget other jobs moved here goes back to them
+        returned=job_budget.give_back(conn,doc_id,job_budget._label(number,(json.loads(row[0]).get('meta') or {}).get('project')),actor)
         conn.execute('DELETE FROM quotation_documents WHERE id=?',(doc_id,))
-    return {'deleted':True,'id':doc_id,'quotationNumberReleased':number}
+    return {'deleted':True,'id':doc_id,'quotationNumberReleased':number,'budgetReturned':returned}

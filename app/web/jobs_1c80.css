@@ -53,3 +53,7 @@ html:not(#j80):not(#j81) body #quoteEditor .editor-head .quotation-back-link{mar
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid tr>:is(th,td):not(.zz1):not(.zz2):not(.zz3):not(.zz4){height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
   html body #quoteEditor #worksheetPanel #sectionList .sheet-scroller .quote-grid tr{height:auto!important}
 }
+
+/* 1D13 · what is left of a job's budget, in the list (the card on the job page has its own styles: job_budget.js) */
+.lib-chip.jb-chip{gap:6px;max-width:100%;white-space:normal;letter-spacing:0;font-variant-numeric:tabular-nums}
+.jb-chip .ring{flex:none;display:block}.jb-chip .track{stroke:var(--c-line3)}.jb-chip .left{stroke:var(--c-good)}.jb-chip .used{stroke:var(--c-cobalt)}.jb-chip .over{stroke:var(--c-bad)}

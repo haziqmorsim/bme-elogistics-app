@@ -2200,6 +2200,16 @@ class Handler(SimpleHTTPRequestHandler):
             # V164A: stage guide overrides written by managers/admins (defaults ship in journey_guide_data.js).
             import journey_guide
             return self.respond(200,{'overrides':journey_guide.list_overrides()})
+        # 1D13 · the budget of each job, and what is left of it
+        if url=='/api/quotation-board/budgets':
+            import job_budget
+            return self.respond(200,{'budgets':job_budget.listing()})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/budget',url)
+        if m:
+            import job_budget
+            try:return self.respond(200,{'budget':job_budget.one(m.group(1))})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except ValueError as exc:return self.respond(400,{'error':str(exc)})
         m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})',url)
         if m:
             try:return self.respond(200,{'quotation':quotation_board.get_doc(m.group(1),include_source='source=1' in (urlsplit(self.path).query or ''))})
@@ -2766,6 +2776,17 @@ class Handler(SimpleHTTPRequestHandler):
             try:return self.respond(200,quotation_board.duplicate_doc(m.group(1),actor=user))
             except KeyError as exc:return self.respond(404,{'error':str(exc)})
             except (ValueError,TypeError) as exc:return self.respond(400,{'error':str(exc)})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/budget(/move)?',url)
+        if m:
+            # 1D13 · set the budget of a job / move what is left to another job (Jobs edit access; an approved job too)
+            import job_budget
+            if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Your account can open jobs but not change their budget'})
+            try:
+                req=self._json_body(8192)
+                if m.group(2):return self.respond(200,job_budget.move(m.group(1),req.get('to'),req.get('amount'),req.get('note'),actor=user))
+                return self.respond(200,{'budget':job_budget.set_budget(m.group(1),req.get('amount'),req.get('note'),actor=user,was=req.get('was'))})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except ValueError as exc:return self.respond(400,{'error':str(exc)})
         m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/fee-tick',url)
         if m:
             # 1C69 · the manager's / the COO's tick on one fee (Analysis page) — each role ticks only its own

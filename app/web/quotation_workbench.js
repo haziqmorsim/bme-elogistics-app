@@ -271,9 +271,10 @@ function refreshLibraryInfo(){
 }
 // 1C42: the work orders made from each quotation, for the library (one small list)
 let LIB_WOS=new Map();
+let BUDGET=null;   // 1D13: each job's budget and what is left of it (job_budget.js), installed below
 async function loadLibraryWos(){try{const r=await fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'});if(!r.ok)return;const d=await r.json();
  const m=new Map();for(const o of d.orders||[]){const id=o.source&&o.source.id;if(id){if(!m.has(id))m.set(id,[]);m.get(id).push(o)}}LIB_WOS=m;if(!$('#quoteLibrary').hidden)renderLibrary()}catch(_){}}
-async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));renderLibrary();refreshLibraryInfo();loadLibraryWos();}catch(e){online=false;items=[];renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
+async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));renderLibrary();refreshLibraryInfo();loadLibraryWos();BUDGET&&BUDGET.load();}catch(e){online=false;items=[];renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
 function normalizedQuotationSearch(value){return String(value??'').toLowerCase().replace(/[\s_-]+/g,'');}
 // V1C·12: the page head carries the same figure ribbon as the other modules — quotations by status, one click filters
 // 1C52: sent to the manager (or later) and nobody reviewed it yet — one review is enough
@@ -342,6 +343,7 @@ function libChips(x,info){const out=[];
  const tno=info&&info.tripNo;if(x.tripId||tno)out.push(`<span class="lib-chip trip" title="Made from request ${esc(tno||'')}">From request ${esc(tno||'')}</span>`);
  const v=info&&info.validUntil;if(v&&x.status!=='Finalized'){const d=Math.round((Date.parse(v+'T00:00:00')-Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00'))/864e5);
   if(d<0)out.push(`<span class="lib-chip bad" title="The rates were valid until ${esc(v)}">Validity ended ${esc(fmtDay(v))}</span>`);else if(d<=7)out.push(`<span class="lib-chip warn" title="The rates are valid until ${esc(v)}">Valid ${d===0?'today only':d===1?'1 more day':d+' more days'}</span>`)}
+ const bud=BUDGET&&BUDGET.chip(x);if(bud)out.push(bud);   // 1D13
  return out.length?`<small class="lib-chips">${out.join('')}</small>`:''}
 const fmtDay=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?`${+m[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]} ${m[1]}`:v};
 function libraryResults(){const raw=$('#librarySearch').value.trim();const status=$('#libraryStatus').value;
@@ -1213,6 +1215,7 @@ async function workflowAction(action){
    body:JSON.stringify({action,credential,supplier_id,reason})});
   doc=result.quotation;doc._dbRevision=result.updatedAt;dirty=false;if(action==='to_preparing'&&document.getElementById('cooReturnReason'))document.getElementById('cooReturnReason').value='';
   refreshManagementStatus();refreshWorkflow();status('Job '+result.status,true);toast('Workflow: '+result.status);
+  try{BUDGET&&BUDGET.open(doc)}catch(_){}   // 1D13: approved — the quote is taken off the budget (sent back: it is free again)
   // V1C·16: the server tells the manager / COO itself (Approvals bell, and e-mail when it is set up)
   if(window.BMNotifySent)BMNotifySent(result.notified);
   // 1C68: approving made its work order (a Draft) — say so, with the way to it
@@ -4819,6 +4822,16 @@ if(typeof window.BMJobAnalysisInstall==='function'){try{JA=window.BMJobAnalysisI
   edited:()=>{try{renderSections();renderTotals();applyFeeSearch()}catch(_){}}});
  window.BMJobAnalysis=JA}catch(err){console.warn('analysis unavailable',err)}}
 {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{qxFeeCheckSummary()}catch(_){}return o}}
+/* 1D13 · the budget of the job: a small card under its title (job_budget.js); what is left can go to another job */
+if(typeof window.BMJobBudgetInstall==='function'){try{BUDGET=window.BMJobBudgetInstall({esc,toast,MONEY,call:api,jobs:()=>items,saved:()=>!!(doc&&doc._dbRevision),
+  keep:async()=>{if(!(await save()))throw Error('Save the job first')},canEdit:()=>window.BM_QUOTATION_CAN_EDIT!==false,
+  // nothing approved yet: the lowest supplier that priced every fee, as the worksheet stands now
+  expected:()=>{if(!doc)return null;let best=null;doc.suppliers.forEach((x,i)=>{const t=tot(x);if(t.complete&&t.gross>0&&(!best||t.gross<best.gross))best={gross:t.gross,name:String(x.name||'').trim()||'Supplier '+(i+1)}});
+   return best?{amount:round(best.gross+svcTotal()),name:best.name}:null},
+  painted:()=>{if(!$('#quoteLibrary').hidden)renderLibrary()}});
+ {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{BUDGET.open(doc)}catch(_){}return o}}
+ {const _sl=showLibrary;showLibrary=function(){try{BUDGET.close()}catch(_){}return _sl.apply(this,arguments)}}
+ {const _gt=updateGrandTotals;updateGrandTotals=function(){const o=_gt.apply(this,arguments);try{BUDGET.live()}catch(_){}return o}}}catch(err){console.warn('budget unavailable',err)}}
 {const _rt=renderTotals;renderTotals=function(){_rt.apply(this,arguments);try{qxFeeCheckSummary()}catch(_){}
   // 1C77: Analysis follows the job — a change made anywhere else (the job read again, a draft restored, another tab's save) shows there at once
   if(!JA_QUIET)try{JA&&JA.isOpen()&&JA.refresh()}catch(_){}}}
