@@ -74,6 +74,15 @@ _NOT_AMT = re.compile(r'^\s*(?:[-–]\s*\d+\s*)?(?:kgs?|kilos?|cbm|m3|m³|cm|mm|
 _CODE_BEFORE = re.compile(r'(?:\b(?:po|p\.o|ref|no|nos|tel|fax|h/?p|phone|contact|project|job|quotation|invoice|lot|jalan|unit|floor|level|page|item|year|sst|reg|rfq|k|form|version|rev|class|imo|un)\b\.?\s*(?:no\.?|number)?\s*[:#]?\s*|#)$', _F)
 
 
+_NORMAL = re.compile(r'\b(?:our|the|a)\s+(?:normal|usual|standard|regular|list|published|original)\s+(?:rates?|prices?|charges?|tariffs?)\b[^;]{0,140}$', _F)
+_BUT = re.compile(r'^[^;.]{0,40}[;,.]?\s*(?:however|but|yet|we\s+(?:will|can|are)|for\s+(?:you|this)|reduc|special|now\b)[^.]{0,120}\b(?:reduc\w*|discount\w*|lower\w*|special\w*|only|instead|now|to\s+(?:rm|myr|usd))\b', _F)
+
+
+def was_normal(lead, rest):
+    """1D12 · the price a supplier names only to come down from it: "Our normal rate for … is RM 2,630 per trip; however … reduce it to …"."""
+    return bool(_NORMAL.search(lead) and _BUT.search(rest))
+
+
 def _amounts(s, bare=False):
     """[{cur, v, a, b, pct}] — the amounts written in a sentence, in order. bare: a plain number is a price when a unit
     follows it ("1,350/trip"), it has cents, or it ends the statement ("empty return 250")."""
@@ -388,7 +397,33 @@ def _is_service(t):
 _HELD = '\u201a'                 # a comma inside brackets ("the crane (45 ton, 1 day)") does not end the fee's words
 
 
+_LIST = r'(?:\s*,\s*|\s*,?\s*(?:and|&|dan)\s+)'
+_MONEY = r'(?:(?:%s)\s*%s)' % (CUR, NUM)
+_ITEM = r'(?:an?\s+|the\s+|each\s+)?[\w\'’\-./]+(?:\s+(?!and\b|dan\b|is\b|are\b|respectively)[\w\'’\-./]+){0,3}'
+_RESP_AFTER = re.compile(r'^(?P<l>.*?)\s+(?:is|are|at|of|will\s+be|ialah|adalah|quote|charge|offer)\s+(?P<p>%s(?:%s%s)+)(?P<u>\s*(?:/|per\s+)[\w/]+)?\s+(?:for|untuk)\s+(?P<i>%s(?:%s%s)+?)\s*,?\s*respectively\b' % (_MONEY, _LIST, _MONEY, _ITEM, _LIST, _ITEM), _F)
+_RESP_BEFORE = re.compile(r'^(?P<l>.*?)\s+(?:for|untuk)\s+(?P<i>%s(?:%s%s)+?)\s+(?:is|are|at|will\s+be|ialah|adalah)\s+(?P<p>%s(?:%s%s)+)(?P<u>\s*(?:/|per\s+)[\w/]+)?\s*,?\s*respectively\b' % (_ITEM, _LIST, _ITEM, _MONEY, _LIST, _MONEY), _F)
+
+
+def _respectively(s):
+    """1D12 · "Haulage is RM 650 and RM 980 for a 20GP and a 40HC respectively" → each price with its own size, or None."""
+    if 'respectively' not in s.lower():
+        return None
+    m = _RESP_AFTER.match(s) or _RESP_BEFORE.match(s)
+    if not m:
+        return None
+    prices = re.findall(_MONEY, m.group('p'), _F)
+    items = [re.sub(r'^(?:an?|the|each)\s+', '', x.strip(), flags=_F) for x in re.split(_LIST, m.group('i'), flags=_F) if x and x.strip()]
+    if len(prices) != len(items) or len(prices) < 2:
+        return None
+    lead = m.group('l').strip(' ,')
+    name = (lambda i: '%s (%s)' % (lead, i)) if strip_words(lead) else (lambda i: i)      # "We quote RM 650 and RM 980 for the 3 ton and the 10 ton lorry respectively"
+    return ['%s is %s%s' % (name(i), p, m.group('u') or '') for i, p in zip(items, prices)], s[m.end():].strip(' .;,')
+
+
 def fees_of(s, ctx=None, bare=False):
+    each = _respectively(str(s or ''))
+    if each:
+        return [f for x in each[0] + ([each[1]] if priced(each[1]) else []) for f in fees_of(x, ctx, bare)]
     s = re.sub(r"\((?=\d)(?![^()]*\b(?:%s)\s*\d)[^()]{3,60}\)" % CUR, lambda m: m.group(0).replace(', ', _HELD + ' '), str(s or ''))
     back = lambda v: v.replace(_HELD, ',') if isinstance(v, str) else [back(x) for x in v] if isinstance(v, list) else v
     return [{k: back(v) for k, v in f.items()} for f in _fees_of(s, ctx, bare)]
@@ -418,7 +453,7 @@ def _fees_of(s, ctx=None, bare=False):
     out, base = [], ''
     head = ''
     start = 0
-    alt_or, carry = False, ''
+    alt_or, carry, instead = False, '', False
     for i, t in enumerate(am):
         nxt = am[i + 1]['a'] if i + 1 < len(am) else len(s)
         lead_raw = s[start:t['a']]
@@ -440,6 +475,10 @@ def _fees_of(s, ctx=None, bare=False):
             role = 'old'                                             # "we can reduce the transport from RM 2,930 to RM 2,780 per trip"
             carry = strip_words(re.sub(r'\b(?:(?:has|have|had)\s+been\s+|is\s+|was\s+|will\s+be\s+|can\s+(?:be\s+)?)?(?:increas|decreas|reduc|rais|adjust|revis|chang|lower|naik|turun|drop)\w*\s*(?:from|dari(?:pada)?)\s*$|\s*(?:from|dari(?:pada)?)\s*$', '', lead_raw, flags=_F))
             carry = _tidy(re.sub(r'^(?:increas|decreas|reduc|rais|adjust|revis|chang|lower)\w*\s+(?:the\s+|our\s+)?', '', carry, flags=_F))
+        elif was_normal(lead_raw, s[t['b']:]):
+            role = 'old'                                             # 1D12: "Our normal rate for a 40ft trailer … is RM 2,630 per trip; however … to RM 2,280"
+            carry = _tidy(strip_words(re.sub(r'^.*?\b(?:rates?|prices?|charges?|tariffs?)\s+(?:for|of|on)?\s*', '', re.sub(r'\s*\b(?:is|are|at|of|:)\s*$', '', lead_raw), flags=_F)))
+            instead = True
         elif _OLD.search(lead_raw) or re.match(r'\s*\(?(?:previously|old\s+(?:rate|price)|before(?!\s+(?:\d|sst|gst|tax|discount)))\b', tail, _F) and not out and not re.match(r'\s*\([^()]*\d[^()]*\)', s[t['b']:]):
             role = 'old'
         elif out and out[-1].get('unit') and out[-1]['v'] > 0 and re.search(r"\b(?:therefore|thus|hence|so|which\s+(?:makes|gives|is)|making(?:\s+it)?|giving|i\.?e\.?|jadi)\b\s*,?\s*(?:an?\s+)?(?:total\s*(?:of|is)?\s*)?$", lead_raw, _F) \
@@ -574,6 +613,8 @@ def _fees_of(s, ctx=None, bare=False):
             name += ' lorry'                                          # "3T: RM 520 / 5T: RM 1,180"
         elif name and re.fullmatch(r'[A-Z][a-z]{1,11}', name) and not _is_service(name) and re.search(r',\s*$', lead_raw) and not out and re.match(r'\s*(?:/\w+\s*)?(?:for|per|to|untuk|nett?)\b', tail, _F):
             name = ''                                                 # "Alex, RM 2.4k for the trailer"
+        if instead and carry:
+            name, carry, instead = carry, '', False
         if carry and not name:
             name, carry = carry, ''
         twin = bool(out and not out[-1]['anon'] and not t['pct'] and not name and re.fullmatch(r'\s*(?:&|/|and|dan)\s*', lead_raw, _F))      # "THC RM 550 & RM 380": one fee, two sizes

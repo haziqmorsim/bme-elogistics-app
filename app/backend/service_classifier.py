@@ -69,10 +69,24 @@ KEEP = {'LADING', 'LANDING', 'BILLING', 'SEAWAY', 'TELEX', 'RELEASE', 'MANIFEST'
         'SURVEY', 'SEALING', 'PARKING', 'ESCORT', 'AIRPORT', 'LIFTING', 'RIGGING', 'DUNNAGE', 'PERMIT', 'MOBILE'}
 
 
+# 1D12: Malay fee words, so that "Caj pengangkutan …" gets the code of a transport charge
+MALAY = tuple((re.compile(r'\b(?:%s)\b' % a, re.I), b) for a, b in (
+    (r'pengangkutan|penghantaran|angkut\w*|lori', 'TRANSPORT'), (r'menunggu', 'WAITING TIME'), (r'dokumentasi|dokumen', 'DOCUMENTATION'), (r'kren', 'CRANE'),
+    (r'pe?mu?nggahan|punggah\w*|memunggah', 'UNLOADING'), (r'penyimpanan|simpanan', 'STORAGE'), (r'insurans', 'INSURANCE'), (r'pelabuhan', 'PORT CHARGES'),
+    (r'pelepasan\s+kastam|kastam', 'CUSTOMS CLEARANCE'), (r'wasap(?:an)?|pewasapan', 'FUMIGATION'), (r'tol', 'TOLL'), (r'pembungkusan', 'PACKING')))
+
+
+def malay(text):
+    t = str(text or '')
+    for rx, en in MALAY:
+        t = rx.sub(en, t)
+    return t
+
+
 def spell(text):
     """Straighten OCR / typing slips in fee words: 'Trandport Charges' → 'TRANSPORT CHARGES'."""
     out = []
-    for w in re.split(r'(\W+)', str(text or '').upper()):
+    for w in re.split(r'(\W+)', malay(text).upper()):
         if len(w) >= 6 and w.isalpha() and w not in WORDS and w not in KEEP:
             hit = difflib.get_close_matches(w, WORDS, n=1, cutoff=0.8)
             out.append(hit[0] if hit else w)

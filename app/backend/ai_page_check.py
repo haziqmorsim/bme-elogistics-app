@@ -197,6 +197,19 @@ def head(img):
         return None
 
 
+_LOOK_ALIKE = {'I': '1', 'L': '1', '|': '1', 'O': '0', 'Q': '0', 'S': '5', 'B': '8', 'Z': '2', 'G': '6'}
+
+
+def letters_kept(mine, other):
+    """1D12 · Tesseract reads "S12026-73285" where Claude reads "SI2026-73285": the two differ only by a letter against the figure it looks
+    like, inside the letters the number begins with — the letters are the likelier reading, nothing is left to ask."""
+    a, b = _key(mine), _key(other)
+    m = re.match(r'[A-Z]{2,5}(?=\d)', a)
+    if not m or len(a) != len(b) or a == b:
+        return False
+    return all(x == y or i < m.end() and _LOOK_ALIKE.get(x) == y for i, (x, y) in enumerate(zip(a, b))) and b[0] == a[0]
+
+
 def numbers(parsed, h):
     """(('same' | 'other' | '', what Tesseract reads) for the invoice number, the same for its date)."""
     out = []

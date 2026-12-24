@@ -463,7 +463,7 @@ _UNREADABLE = re.compile(r'\d\?|\?\d|\d[.,]\?')
 class _TotalLine:
     """Does the page print a total? "GRAND TOTAL 1,060.00" — and (1D03) in the other ways a total is written: "Amount Due 250",
     "Jumlah Besar 270.00", ringgit and sen in two columns."""
-    rx = re.compile(r'(?im)^.*\b(?:GRAND\s+|NET\s+|SUB\s*)?TOTAL\b.*\d[\d,]*\.\d{2}')
+    rx = re.compile(r'(?im)^(?:.*\b(?:GRAND\s+|NET\s+|SUB\s*)?TOTAL\b|\W*JUMLAH(?:\s+(?:BESAR|KESELURUHAN|PERLU\s+DIBAYAR))?\b\W*(?:\(?(?:RM|MYR)\)?)?).*\d[\d,]*\.\d{2}')
 
     def search(self, text):
         m = self.rx.search(text)

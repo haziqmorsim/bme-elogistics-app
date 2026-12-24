@@ -3967,6 +3967,7 @@ def _ai_checked(parsed,text,page_no,_apr,fields,head=None):
    if parsed.get('invoiceRef'):
     parsed['aiNumberSeen']=state
     if state=='other' and parsed.get('aiRefFormat') is True and fits and not fits(_other):state=''      # what Tesseract reads is no number of this supplier
+    if state=='other' and _chk.letters_kept(parsed.get('invoiceRef'),_other):state=parsed['aiNumberSeen']='same'
     if state=='filled':                                             # "CI26?2053": the figure Claude could not read, read by Tesseract
      parsed['invoiceRef'],parsed['aiNumberFilled']=_other,True;more.append('invoice number')
     elif state=='other':

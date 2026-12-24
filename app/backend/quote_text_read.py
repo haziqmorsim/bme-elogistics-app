@@ -81,6 +81,9 @@ def unit_in(text, prose=False):
     return ''
 
 
+_MONTHS = r'jan|feb|mar(?!k)|apr|may\b|mei\b|jun|jul|aug|ogos|sep|oct|okt|nov|dec|dis'
+
+
 def money(text):
     """[(currency or '', value, start, end)] of the amounts written in a text (not percentages, not years in dates)."""
     out = []
@@ -96,6 +99,8 @@ def money(text):
         around = t[max(0, m.start() - 2):m.end() + 2]
         if re.search(r'\d[/\-]\d|\d[/\-]$|^[/\-]', around) and not cur:
             continue
+        if not cur and re.fullmatch(r'\d{1,2}', raw) and re.match(r'(?:st|nd|rd|th)?[\s\-]*(?:%s)' % _MONTHS, t[m.end():], _F):
+            continue                                                            # 1D12: "19 October 2026"
         if not cur and '.' not in raw and ',' not in raw and (len(raw) >= 5 or re.match(r'(19|20)\d\d$', raw)):
             continue
         end = m.end()
@@ -3101,6 +3106,9 @@ def left_over(text, rec):
             for i, a in enumerate(am):
                 v = round(abs(a['v']), 2)
                 lead = s[am[i - 1]['b'] if i else 0:a['a']]
+                # 1D12: "Our normal rate for … is RM 2,630 per trip; however we are happy to reduce it to RM 2,280"
+                if QP.was_normal(lead, s[a['b']:]):
+                    continue
                 if v in known or v in seen or v < 1 or QP._TAX.search(lead) or QP._OLD.search(lead) or QP._VALUE.search(lead) or TOTAL_RX.search(lead) or SKIP_RX.search(lead) \
                         or re.search(r'=\s*$|\btherefore\b|\bthus\b|exchange|\brate\s+of\b|\(\s*$|\byour\s+(?:price|budget|target)|paid[\s-]*up|penalt|interest|claim', lead, _F):
                     continue
@@ -3323,7 +3331,8 @@ _UNIT_CELL = re.compile(r'(?:(?:per|/|each)\s*)?(?:shpt|shipment|set|b/?l|bill|c
 
 def _row_figures(r):
     """The prices on a row: 1D08, a cell that is a figure with its decimals too, whatever unit stands after it ("25.50 | UNIT")."""
-    return {round(abs(v), 2) for _, v, _, _ in money(r.text)} | {round(x, 2) for x in (ocr_number(c['t']) for c in r.cells) if x is not None} | \
+    k = {round(float(m.group(1)) * 1000, 2) for m in re.finditer(r'(?<![\w.,])(?:rm|myr|usd)?\s*(\d{1,3}(?:\.\d{1,2})?)\s?k\b(?!\s*\d)', r.text, _F)}      # 1D12: "RM2.6k per day"
+    return k | {round(abs(v), 2) for _, v, _, _ in money(r.text)} | {round(x, 2) for x in (ocr_number(c['t']) for c in r.cells) if x is not None} | \
         {float(c['t'].strip().replace(',', '')) for c in r.cells if re.fullmatch(r'\d{1,3}(?:,?\d{3})*\.\d{2}', c['t'].strip())}
 
 
@@ -3349,6 +3358,20 @@ def _look_of(rows_, pages, doc=None):
     return {'rows': rows, 'maybe': maybe, 'units': [x for x in per if x[0]], 'blur': any(p.get('blur') for p in pages), 'doc': doc}
 
 
+def _paragraphs(rows):
+    """The rows of a scan, those of one paragraph together: a line that goes on in the next one is one sentence with it → [[row, …]]."""
+    out, wide = [], max([r.cells[-1].get('x1', 0) for r in rows] or [0])
+    full = False
+    for r in rows:
+        if out and full and len(r.cells) <= 2:
+            out[-1].append(r)
+        else:
+            out.append([r])
+        t = r.text.strip()
+        full = len(r.cells) <= 2 and r.cells[-1].get('x1', 0) >= .72 * wide and len(t.split()) >= 5 and not re.search(r'[.:]$', t)
+    return out
+
+
 def quick_look(pictures):
     """1D11: the pictures Claude is given, read once by Tesseract (second_look reads a page five to ten times): enough when it sees every
     price where Claude read it (confirms). → as second_look, or None."""
@@ -3358,7 +3381,12 @@ def quick_look(pictures):
         h = page_ocr.Head(img, 1.0)
         blur = blur or h.blur
         rows += [Row([{'t': c.t, 'x0': c.x0, 'x1': c.x1} for c in r.cells], page=n, y=getattr(r, 'y', 0) or 0, ocr=True) for r in h.rows]
-    got = _look_of([r for r in rows if r.cells], [{'blur': blur}])
+    parts = _paragraphs([r for r in rows if r.cells])
+    got = _look_of([p[0] for p in parts if len(p) == 1], [{'blur': blur}])
+    for p in parts:                                     # a paragraph is one row: the fee's name may stand on the line above its price
+        if len(p) > 1:
+            got['rows'].append((' '.join(r.text for r in p), set().union(*[_row_figures(r) for r in p])))
+    got['text'] = '\n'.join(' '.join(r.text.strip() for r in p) for p in parts)
     return got if got['rows'] else None
 
 
@@ -3368,15 +3396,24 @@ def confirms(look, rec):
     if not look or look.get('blur') or not (rec.get('check') or {}).get('ok'):
         return False
     lines = [l for l in rec.get('lines') or [] if l.get('rate')]
-    if not lines or any(l.get('uom') == '%' for l in lines):
+    if not lines:
         return False
     rows = [x for x in look['rows'] if x[0] and x[1]]
+    text = look.get('text') or ''
+    seen = set().union(*[am for _, am in look['rows']]) if look['rows'] else set()
     for l in lines:
+        if l.get('uom') == '%':
+            if not re.search(r'(?<![\d.,])%s\s*%%' % re.escape('%g' % l['rate']), text):
+                return False
+            continue
         price = {round(abs(float(l['rate'])), 2)}
         on = [(_alike_words(l.get('type'), n), am) for n, am in rows]
         top = max([a for a, _ in on] or [0])
-        if top < .75 or not any(price & am for a, am in on if a >= top - .01):
+        # 1D12: a sentence, a table with the fees along its top: no line has the fee's name beside its price — the price must be there
+        if top >= .75 and not any(price & am for a, am in on if a >= top - .01) or top < .75 and not price & seen:
             return False
+    if text and left_over(text, rec):
+        return False
     open_ = {**rec, 'check': {}}
     if against(look, open_) or other_basis(look, open_) or missed(look, open_) or swapped(look, rec):
         return False

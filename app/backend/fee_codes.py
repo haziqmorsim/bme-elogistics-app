@@ -61,7 +61,8 @@ KINDS = (('THC', r'TERMINAL\s*HANDLING|\bTHC\b'), ('DOC', r'DOCUM'), ('FWD', r'F
 
 
 def _desc(f):
-    return re.sub(r'\s+', ' ', str(f.get('description') or f.get('rawText') or '')).upper()
+    import service_classifier
+    return re.sub(r'\s+', ' ', service_classifier.malay(f.get('description') or f.get('rawText') or '')).upper()
 
 
 def _core(t):
