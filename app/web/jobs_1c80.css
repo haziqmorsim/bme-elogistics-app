@@ -91,3 +91,6 @@ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .lqp-find input{
 /* 1D14 · the small buttons of Start a job: room around their words (the border touched the letters) */
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog :is(.qs-row-tools,.lqp-find,.lqp-rvb,.lqp-hits,.lqp-rv-lines,.qs-fee-add) .qt-link{padding:5px 12px!important;border-radius:8px!important;min-height:30px;line-height:1.3;white-space:nowrap}
 html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .qt-dupe .qt-link{padding:3px 9px!important;border-radius:7px!important;margin:2px 4px!important}
+/* 1D14 · which of two is on (By trip / By day, By kind of fee / Every fee, This route / Any route): it could not be seen */
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .lqp-seg button[aria-pressed="true"]{background:var(--c-cobaltFill)!important;border-color:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .qs-fee-tools .qt-link{padding:3px 9px!important;border-radius:7px!important;white-space:nowrap}
