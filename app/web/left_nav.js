@@ -150,6 +150,10 @@
  const subHeads=new Map();
  // 1D14: Jobs in two — Export and Import, under Jobs in the open menu (Jobs itself shows both). The list of jobs says which one is on.
  const dirBtns=new Map();let jobsDir='';
+ // the arrow beside Jobs opens and folds the two (remembered)
+ const dirKey='bm_nav_jobs_open';let dirOpen=true;try{dirOpen=localStorage.getItem(dirKey)!=='0'}catch(_){}
+ const dirFold=document.createElement('button');dirFold.type='button';dirFold.className='bm-nav-dirfold';dirFold.innerHTML='<span aria-hidden="true">⌄</span>';
+ dirFold.addEventListener('click',()=>{dirOpen=!dirOpen;try{localStorage.setItem(dirKey,dirOpen?'1':'0')}catch(_){}syncGroups()});
  const jobsFrame=()=>document.getElementById('quotationFrame');
  const sendDir=d=>{const f=jobsFrame();const go=()=>{try{f.contentWindow.postMessage({type:'BM_JOBS_DIR',dir:d},location.origin)}catch(_){}};if(!f)return;
   // the page of Jobs may only be loading now: said again once it is there
@@ -213,7 +217,7 @@
    head.title=railOn()?g.name+(groupPrefs[g.id]?' — click to fold':' — click to show its pages'):g.name+' · '+g.hint+' — click to fold or unfold';
    for(const d of ['Export','Import']){if(dirBtns.has(d))continue;const b=document.createElement('button');b.type='button';b.className='bm-nav-dir';b.dataset.dir=d;b.textContent=d;
     b.title=d==='Import'?'Jobs where goods come in to Boilermech or another place':'Jobs where goods leave Boilermech';b.addEventListener('click',()=>pickDir(d));dirBtns.set(d,b)}
-   ordered.push(head,...items.flatMap(t=>t.dataset.view==='quotation'?[t,...dirBtns.values()]:[t]));
+   ordered.push(head,...items.flatMap(t=>t.dataset.view==='quotation'?[t,dirFold,...dirBtns.values()]:[t]));
    if(g.id==='workspace')ordered.push(...subHeads.values());
    for(const tab of items){
     // 1C59d: a folded group (or Procurement / Shipping) keeps only the page in use — it no longer opens itself again
@@ -226,7 +230,8 @@
   }
   {const t=tabs.find(x=>x.dataset.view==='quotation'),here=!!t&&t.classList.contains('active');
    const show=!!t&&treeOn()&&!t.hidden&&!t.classList.contains('bm-access-denied')&&!t.classList.contains('bm-group-hidden');
-   for(const [d,b] of dirBtns){b.hidden=!show;const on=here&&jobsDir===d;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}}
+   dirFold.hidden=!show;dirFold.setAttribute('aria-expanded',String(dirOpen));dirFold.title=dirOpen?'Fold Export and Import':'Show Export and Import';dirFold.setAttribute('aria-label',dirFold.title);
+   for(const [d,b] of dirBtns){b.hidden=!show||!dirOpen;const on=here&&jobsDir===d;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}}
   const current=Array.from(nav.children);
   if(current.length!==ordered.length||ordered.some((element,i)=>current[i]!==element))nav.replaceChildren(...ordered);
   const usable=t=>t&&!t.hidden&&!t.classList.contains('bm-access-denied');

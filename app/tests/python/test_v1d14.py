@@ -43,6 +43,7 @@ check('nothing floats or follows', not re.search(r'position:\s*(?:fixed|sticky)|
 check('loaded before the workbench', 0 < html.index('bm_pick.js') < html.index('quotation_workbench.js?'))
 check('Project No./PO No. everywhere it is asked', html.count('Project No./PO No.') == 1 and wb.count('<label>Project No./PO No.<input') == 2 and "'Project No./PO No.'" in read('backend/quotation_excel_export.py'))
 check('Export and Import: list, start, job page, menu', 'id="libDir"' in html and "dirPick('qs',QS.dir)" in wb and "dirPick('qt'," in wb and 'id="jobDirPick"' in html and 'bm-nav-dir' in nav)
+check('the two fold under Jobs, and it is remembered', 'bm-nav-dirfold' in nav and 'bm_nav_jobs_open' in nav)
 check('an Import asks for the shipper', "dir==='Import'?'Shipper':'Customer'" in wb and 'id="partyLabel"' in html)
 check('Find a quote', 'id="lqpFind"' in lqp and 'data-lqp-clear' in lqp)
 check('unused tables are gone from the code', 'bm_cpu_stats' not in read('backend/cloud_store.py'))
