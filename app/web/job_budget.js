@@ -68,7 +68,7 @@ input::placeholder{color:var(--c-ink4)}
 .log time{color:var(--c-ink3)}.log p{margin:0;overflow-wrap:anywhere}.log p small{display:block;color:var(--c-ink3);font-size:12px}
 .log b{font-variant-numeric:tabular-nums;text-align:right}
 @media(max-width:640px){
- .card{padding:12px}.acts{margin-left:0;width:100%}.acts button{flex:1 1 auto}
+ .card{padding:12px}.first .ring{display:none}.first form{flex-basis:100%}.first .fields>button{margin-top:0;width:100%}.acts{margin-left:0;width:100%}.acts button{flex:1 1 auto}
  dl{gap:10px 20px;flex-basis:180px}
  .amt,.why,.wide{width:100%;flex:1 1 100%}
  .log li{grid-template-columns:minmax(0,1fr) auto}.log time{grid-column:1/-1}
