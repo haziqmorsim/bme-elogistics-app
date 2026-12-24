@@ -770,6 +770,13 @@ def _svc_amount(x):
     return _cents(rate * q) if rate is not None and rate >= 0 and q and q > 0 and cur != 'USD' else None
 
 
+def svc_kind(x):
+    """1D16: what is one and the same service. Fumigation is fumigation; two "Other service" lines are the same only when they
+    have the same name (a survey and a courier are both paid, whoever charges them)."""
+    k = str(x.get('kind') or 'Other service')
+    return k + '|' + re.sub(r'[^A-Z0-9]', '', str(x.get('name') or '').upper()) if k == 'Other service' else k
+
+
 def _svc_counted(doc):
     """1C85: the fumigation / insurance / other service lines of a job that count — the same rule as the job page: per
     kind of service one supplier, the one picked, else the cheapest; a kind quoted by one supplier only: all its lines."""
@@ -777,7 +784,7 @@ def _svc_counted(doc):
     sup = lambda x: _clean(x.get('supplier'), 160).upper()
     kinds = {}
     for x in L:
-        kinds.setdefault(x.get('kind') or 'Other service', []).append(x)
+        kinds.setdefault(svc_kind(x), []).append(x)
     out = []
     for same in kinds.values():
         names = list(dict.fromkeys(sup(y) for y in same))

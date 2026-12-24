@@ -2916,7 +2916,7 @@ async function qtOpen(preselectId){
  QT.index=null;QT.indexError='';
  const session={};QT.session=session;
  qtTabs();
- QS.data=null;QS.dir=LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.lpSups=[];qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
+ QS.data=null;QS.dir=LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.fixed=new Map();QS.fixedAll=false;QS.lpSups=[];qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
  if(preselectId)return qtPick(preselectId);
  // Reuse the index fetched in the background for the library (if recent): the dialog opens at once.
  if(LIB_INFO_LOADING){qtRender();await LIB_INFO_LOADING;if(QT.session!==session||m.hidden)return;}
@@ -3162,9 +3162,13 @@ function qsFeesHtml(sc){
  if(svc.length||mineSvc.length)h+=`<div class="qs-sec qs-svc"><div class="qs-sec-head">Fumigation &amp; insurance <span>other suppliers · not in the comparison</span></div>
    <p class="qs-svc-note">Quoted by their own supplier, not by the forwarders above — kept out of the comparison and added to every supplier's grand total.</p>
    ${svc.map(y=>lab(y.si+':'+y.fi,y.f,`<em>${y.f.share}%</em>`)).join('')}${mineSvc.map(mineRow).join('')}</div>`;
+ if(window.BMFixedPrices)h+=BMFixedPrices.tickHtml(qsFixJob(),QS.fixed||(QS.fixed=new Map()),QS.fixedAll);   // 1D16
  if(!h)h=`<p class="qt-muted qs-nofees">${sc?'':'An empty worksheet: '}type the fees below — or add them later in the worksheet with + Add fee.</p>`;
  return h}
-function qsFeeCount(sc){let n=0,v=0;for(const k of QS.fees){const [si,fi]=k.split(':').map(Number);const f=sc?.sections?.[si]?.fees?.[fi];if(!f)continue;if(QX_SVC.test(f.name))v++;else n++}
+/** 1D16 · what the quantity of a fixed price is worked out from, before the job exists */
+const qsFixJob=()=>({plan:qsPlanFor(''),cbm:$('#qtBCbm')?.value,weight:$('#qtBWeight')?.value,trips:$('#qtBTrips')?.value});
+function qsFixDraw(){const el=$('#qsFeeList .fx-ticks');if(!el||!window.BMFixedPrices)return;const a=document.activeElement?.dataset?.fxTqty;const w=document.createElement('div');w.innerHTML=BMFixedPrices.tickHtml(qsFixJob(),QS.fixed,QS.fixedAll);el.replaceWith(...w.childNodes);if(a)$(`[data-fx-tqty="${a}"]`)?.focus()}
+function qsFeeCount(sc){let n=0,v=QS.fixed?QS.fixed.size:0;for(const k of QS.fees){const [si,fi]=k.split(':').map(Number);const f=sc?.sections?.[si]?.fees?.[fi];if(!f)continue;if(QX_SVC.test(f.name))v++;else n++}
  for(const f of QS.myFees)if(QX_SVC.test(f.name))v++;else n++;return {n,v}}
 /* 1D14 · Export or Import, said first — it changes what the boxes ask for */
 function dirPick(who,dir){return `<div class="dir-pick" role="group" aria-label="Type of job">${['Export','Import'].map(k=>`<button type="button" data-dir-pick="${who}:${k}" aria-pressed="${dir===k}"><b>${k}</b><span>${DIR_HINT[k]}</span></button>`).join('')}</div>`}
@@ -3316,7 +3320,13 @@ function qtRenderBlank(){
  $('#qsFeeName')?.addEventListener('input',e=>{const k=qsKnownFees().find(f=>qsNorm(f.name)===qsNorm(e.target.value));const u=$('#qsFeeUom');if(u)u.placeholder=k&&k.uom?k.uom:'UOM'});
  $('#qsFeeUom')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addFee()}});
  body.querySelector('[data-qs-fee-add]')?.addEventListener('click',addFee);
- $('#qsFeeList')?.addEventListener('change',e=>{const cb=e.target.closest('[data-qs-fee]');if(!cb)return;cb.checked?QS.fees.add(cb.dataset.qsFee):QS.fees.delete(cb.dataset.qsFee);QS.lorryOff&&QS.lorryOff.delete(cb.dataset.qsFee);const sc2=qsScenario();const f2=qsFeeCount(sc2);const n=$('#qsFeeCount');
+ if(window.BMFixedPrices&&!BMFixedPrices.list().length&&!qtRenderBlank._fx){qtRenderBlank._fx=1;BMFixedPrices.load().then(l=>{if(l.length&&QT.tab==='blank'&&!$('#qsFeeList .fx-ticks')){const el=$('#qsFeeList');if(el)el.innerHTML=qsFeesHtml(qsScenario())}})}
+ $('#qsFeeList')?.addEventListener('input',e=>{const t=e.target;if(t.dataset.fxTqty===undefined)return;t.removeAttribute('aria-invalid');QS.fixed.set(t.dataset.fxTqty,{typed:true,qty:t.value})});
+ $('#qsFeeList')?.addEventListener('click',e=>{if(e.target.closest('[data-fx-tall]')){QS.fixedAll=true;qsFixDraw()}});
+ for(const id of ['qsEqRows','qtBCbm','qtBWeight','qtBTrips'])$('#'+id)?.addEventListener('input',()=>{clearTimeout(qsFixDraw._t);qsFixDraw._t=setTimeout(qsFixDraw,250)});
+ $('#qsFeeList')?.addEventListener('change',e=>{const fx=e.target.closest('[data-fx-tick]');if(fx){fx.checked?QS.fixed.set(fx.dataset.fxTick,{}):QS.fixed.delete(fx.dataset.fxTick);qsFixDraw();
+   const q=fx.checked&&$(`[data-fx-tqty="${fx.dataset.fxTick}"]`);if(q&&!q.value)q.focus();else $(`[data-fx-tick="${fx.dataset.fxTick}"]`)?.focus()}
+  const cb=fx||e.target.closest('[data-qs-fee]');if(!cb)return;if(!fx){cb.checked?QS.fees.add(cb.dataset.qsFee):QS.fees.delete(cb.dataset.qsFee);QS.lorryOff&&QS.lorryOff.delete(cb.dataset.qsFee)}const sc2=qsScenario();const f2=qsFeeCount(sc2);const n=$('#qsFeeCount');
   if(n)n.textContent=(sc2?`${f2.n} of ${sc2.sections.reduce((a,x)=>a+x.fees.length,0)} ticked · % = how often it appears`:`${f2.n} typed`)+(f2.v?` · ${f2.v} fumigation / insurance`:'');qsFootText()});
  qsFootText();
  body.scrollTop=scrollTop;
@@ -3326,7 +3336,7 @@ function qtRenderBlank(){
 function qsEqRowsRefresh(){const box=$('#qsEqRows');if(box){box.innerHTML=qsEqRowsHtml();qsEqSuggest()}const el=$('#qsEqRead');if(el)el.textContent=qsEqReadText()}
 /** the line beside "Create job": what the job will have */
 function qsFootText(){const el=$('#qsFoot');if(!el)return;const sc=qsScenario();const f=qsFeeCount(sc);const LP=window.BMJobLorryPick;
- {const btn=$('[data-qt-create-blank]');if(btn&&!btn.disabled)btn.textContent=sc||QS.sups.length||QS.myFees.length||qsItemText()||(LP&&LP.active())?'Create job →':'Create blank job →'}
+ {const btn=$('[data-qt-create-blank]');if(btn&&!btn.disabled)btn.textContent=sc||QS.sups.length||QS.myFees.length||QS.fixed&&QS.fixed.size||qsItemText()||(LP&&LP.active())?'Create job →':'Create blank job →'}
  const lp=LP&&LP.active()?LP.chosen():null;const lr=lp?lp.types.length:0;const cols=Math.max(2,QS.sups.length);
  const bits=[];if(f.n)bits.push(`${f.n} fee${f.n===1?'':'s'}`);if(lr)bits.push(`${lr} fee${lr===1?'':'s'} from the quotes of the route (${lp.suppliers.length} supplier${lp.suppliers.length===1?'':'s'} filled in)`);if(f.v)bits.push(`${f.v} fumigation / insurance outside the comparison`);
  el.textContent=bits.length?bits.join(' · ')+` · ${cols} supplier columns`:(QS.sups.length?`${cols} supplier columns, no fees yet`:'An empty worksheet with 3 supplier columns')}
@@ -3556,8 +3566,8 @@ async function qtCreate(btn){
  if(names.filter(Boolean).length<2)return toast('Enter at least two supplier names');
  const dupe=names.filter(Boolean).find((n,i,a)=>a.findIndex(x=>x.toLowerCase()===n.toLowerCase())!==i);if(dupe)return toast(`Supplier “${dupe}” is listed twice`);
  const d=buildFromTemplate(QT.src,t);
- btn.disabled=true;btn.textContent='Creating…';
- try{const created=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});d._dbRevision=created.updatedAt;d.quotationNumber=created.quotationNumber;qtClose();openEditor(d);qtGoRates();toast(`${created.quotationNumber} created from ${QT.src.quotationNumber||'past quotation'}`);}
+ btn.disabled=true;btn.textContent='Creating…';const nFix=await fxFillNew(d);   // 1D16
+ try{const created=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});d._dbRevision=created.updatedAt;d.quotationNumber=created.quotationNumber;qtClose();openEditor(d);qtGoRates();toast(`${created.quotationNumber} created from ${QT.src.quotationNumber||'past quotation'}${fxSaid(nFix)}`);}
  catch(e){toast(e.message);btn.disabled=false;btn.textContent='Create & enter rates →';}
 }
 /** a lorry fee of the scenario ("20'Open Truck", "Transportation — 20T 40ft", "Lorry transport") — given by the lorry quotes */
@@ -3596,8 +3606,11 @@ async function qtCreateBlank(btn){
  qsEqSync();const plan=qsPlanFor('');
  const custom=QS.myFees.filter(f=>!QX_SVC.test(f.name)),svcTyped=QS.myFees.filter(f=>QX_SVC.test(f.name));
  const scFees=sc?sc.sections.map((sec,si)=>({sec,fees:sec.fees.map((f,fi)=>QS.fees.has(si+':'+fi)?f:null).filter(Boolean)})):[];
- const svcFees=[...scFees.flatMap(x=>x.fees.filter(f=>QX_SVC.test(f.name))),...svcTyped];
- const anything=sc||lp||custom.length||svcFees.length||QS.sups.length;
+ // 1D16: the fixed prices ticked — each needs its quantity; a ticked fee of the same service without a price gives way to it
+ const fixed=[];for(const [id,t] of QS.fixed||[]){const x=window.BMFixedPrices&&BMFixedPrices.byId(id);if(!x)continue;const n=BMFixedCalc.quantity(x.unit,qsFixJob());const q=amount(String(t.typed?t.qty:n.qty).replace(/,/g,'').trim());
+  if(q===null||!(q>0)){const el=$(`[data-fx-tqty="${id}"]`);el?.setAttribute('aria-invalid','true');el?.focus();return toast(`${x.name}: ${(n.ask||'type the quantity').replace(/^How/,'how')}`)}fixed.push(BMFixedPrices.line(x,q))}
+ const svcFees=[...scFees.flatMap(x=>x.fees.filter(f=>QX_SVC.test(f.name))),...svcTyped].filter(f=>!fixed.some(x=>x.kind===qxSvcKind(f.name)));
+ const anything=sc||lp||custom.length||svcFees.length||fixed.length||QS.sups.length;
  if(anything){
   const names=QS.sups.slice(0,MAX_SUPPLIERS);while(names.length<2)names.push('');
   const plans=new Map(names.map(n=>[n,qsPlanFor(n)]));
@@ -3630,7 +3643,8 @@ async function qtCreateBlank(btn){
    if(veh.length||ves.length){d.meta.lorryBasis=lp.basis;if(byDay&&lp.days)d.meta.days=String(lp.days)}}
   // 1C83: fumigation and insurance — their own supplier, outside the comparison
   {const svcPlan=plan.length?plan:(d.suppliers[0]?.equipmentPlan||[]);
-   if(svcFees.length)d.services=svcFees.map(f=>({id:uuid(),kind:qxSvcKind(f.name),name:f.name,supplier:'',rate:'',qty:qsQty(f,svcPlan,d.meta.cbm)||'1',uom:f.uom||'',note:''}));}
+   if(svcFees.length)d.services=svcFees.map(f=>({id:uuid(),kind:qxSvcKind(f.name),name:f.name,supplier:'',rate:'',qty:qsQty(f,svcPlan,d.meta.cbm)||'1',uom:f.uom||'',note:''}));
+   if(fixed.length)d.services=[...(d.services||[]),...fixed.map(x=>({id:uuid(),...x}))].slice(0,QX_SVC_MAX);}
   // 1C89: the lorry from hauliers that quoted only the lorry (with the forwarders' whole quotations): beside the comparison,
   // one line per haulier and lorry — a lorry it did not quote is an empty line (never the lowest); the lowest counted
   if(lp&&lp.leg&&lp.leg.length){const legSvc=lp.leg.slice(0,QX_SVC_MAX).map(x=>({id:uuid(),kind:'Lorry transport',name:String(x.name||x.label||'Lorry').slice(0,200),supplier:String(x.supplier||'').slice(0,200),
@@ -3641,9 +3655,9 @@ async function qtCreateBlank(btn){
   if(sc)d.meta.scenario=sc.label;
  }
  btn.disabled=true;btn.textContent='Creating…';
- const nFees=d.sections.reduce((a,x)=>a+x.rows.length,0);
+ const nFees=d.sections.reduce((a,x)=>a+x.rows.length,0);const nFix=await fxFillNew(d);   // 1D16
  try{const created=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});d._dbRevision=created.updatedAt;d.quotationNumber=created.quotationNumber;qtClose();openEditor(d);
-  toast(`${created.quotationNumber} created`+(nFees?` · ${nFees} fee${nFees===1?'':'s'} ready${lp?' — rates filled in from the quotes of the route':' — type the rates'}`:'')+(d.services?.length?` · ${svcWords(d.services).toLowerCase()} below the comparison`:''));if(nFees)qtGoRates();}
+  toast(`${created.quotationNumber} created`+(nFees?` · ${nFees} fee${nFees===1?'':'s'} ready${lp?' — rates filled in from the quotes of the route':' — type the rates'}`:'')+(d.services?.length?` · ${svcWords(d.services).toLowerCase()} below the comparison`:'')+fxSaid(nFix));if(nFees)qtGoRates();}
  catch(e){toast(e.message);btn.disabled=false;btn.textContent=anything?'Create job →':'Create blank job →';}
 }
 function qtGoRates(){
@@ -3687,29 +3701,104 @@ function svcAmount(x){const r=rateAmount(x&&x.rate);const q=amount(String(x&&x.q
  return r&&r.currency!=='USD'&&r.value>=0&&q!==null&&q>0?round(r.value*q):null}
 /** 1C85 · two suppliers quoting the same service (two fumigation quotes): one is counted — the one chosen (pick), else
  *  the lowest supplier of that kind; one supplier only: all its lines count */
-function svcCounted(x){if(!doc||!Array.isArray(doc.services)||!x)return false;const k=x.kind||'Other service';const same=doc.services.filter(y=>(y.kind||'Other service')===k);
+/** 1D16 · what is one and the same service: fumigation is fumigation; two "Other service" lines only when they have the same
+ *  name (a survey and a courier are both paid, whoever charges them) — the same rule in workorders.py */
+const svcKind=x=>{const k=x&&x.kind||'Other service';return k==='Other service'?k+'|'+String(x&&x.name||'').toUpperCase().replace(/[^A-Z0-9]/g,''):k};
+function svcCounted(x){if(!doc||!Array.isArray(doc.services)||!x)return false;const k=svcKind(x);const same=doc.services.filter(y=>svcKind(y)===k);
  const sup=y=>String(y.supplier||'').trim().toUpperCase();const sups=[...new Set(same.map(sup))];if(sups.length<2)return true;
  const picked=same.find(y=>y.pick);if(picked)return sup(x)===sup(picked);
  const tot=n=>same.filter(y=>sup(y)===n).reduce((a,y)=>a+(svcAmount(y)??Infinity),0);const best=sups.reduce((a,b)=>tot(b)<tot(a)?b:a);return sup(x)===best}
-function svcUse(i){const L=svcList();const x=L[i];if(!x||isFinalLocked())return;const k=x.kind||'Other service';for(const y of L)if((y.kind||'Other service')===k)delete y.pick;x.pick=true;
+function svcUse(i){const L=svcList();const x=L[i];if(!x||isFinalLocked())return;const k=svcKind(x);for(const y of L)if(svcKind(y)===k)delete y.pick;x.pick=true;
  qxServicesRender();updateGrandTotals();renderTotals();changed()}
 function svcTotal(){return doc&&Array.isArray(doc.services)?round(doc.services.reduce((a,x)=>a+(svcCounted(x)?(svcAmount(x)||0):0),0)):0}
+/* 1D16 · the fixed prices of Quote Data in this block (job_fixed_prices.js): "+ Fumigation" shows the saved fumigation
+   prices with the quantity of this job; Add fills the line. No saved price of that kind: an empty line, as before. */
+const FX={kind:'',all:false,qty:{},lists:null};
+function fxJob(){if(!doc)return {};const sp=(doc.suppliers||[]).find(x=>x.id===doc.selectedSupplierId&&(x.equipmentPlan||[]).some(e=>Number(e.qty)>0))||(doc.suppliers||[]).find(x=>(x.equipmentPlan||[]).some(e=>Number(e.qty)>0&&String(e.type||'').trim()));
+ const m=doc.meta||{};let pk=null;const L=FX.lists||[];
+ if(m.packingList)pk=L.find(x=>x.id===m.packingList.id);
+ if(!pk){const pj=String(m.project||'').toUpperCase().replace(/\s+/g,'');const hit=pj.length>=3?L.filter(x=>Number(x.packages)>0&&String(x.project||'').toUpperCase().replace(/\s+/g,'')===pj):[];if(hit.length===1)pk=hit[0]}
+ return {plan:sp?sp.equipmentPlan:[],cbm:m.cbm,weight:m.weight,trips:m.trips,packages:pk&&pk.packages,packingList:pk?String(pk.label||pk.file||''):''}}
+async function fxLoad(){if(!window.BMFixedPrices)return;const id=doc&&doc.id;await BMFixedPrices.load();if(doc&&doc.id===id)ffRender();if(doc&&doc.id===id&&document.querySelector('#qxSvcPanel')&&!document.activeElement?.closest?.('#qxSvcPanel'))qxServicesRender()}
+/** the packages of the saved packing lists: asked for only when a price is per case */
+async function fxPackages(){if(FX.lists||!BMFixedPrices.list().some(x=>x.kind===FX.kind&&/^(CASE|CRATE|PACKAGE|PALLET)$/.test(x.unit)))return;
+ try{const r=await fetch('/api/quotation-board/packing-list/totals',{cache:'no-store',credentials:'same-origin'});const d=await r.json();FX.lists=r.ok&&d.lists||[]}catch(_){FX.lists=[]}
+ if(FX.kind&&fxJob().packages)fxDraw()}
+/** drawn again with the box being typed in kept */
+function fxDraw(){const a=document.activeElement,k=a&&a.dataset&&a.dataset.fxQty;qxServicesRender();if(k){const n=$(`[data-fx-qty="${k}"]`);if(n){n.focus();n.select()}}}
+function fxOpen(kind){FX.kind=kind;FX.all=false;FX.qty={};qxServicesRender();fxPackages();$('#qxSvcPanel .fx-pick [data-fx-add]')?.focus({preventScroll:true})}
+function fxAdd(id){const x=BMFixedPrices.byId(id);if(!x)return;const inp=$(`[data-fx-qty="${id}"]`);const q=amount(String(inp?.value||'').replace(/,/g,'').trim());
+ if(q===null||!(q>0)){inp?.setAttribute('aria-invalid','true');inp?.focus();return toast(BMFixedCalc.quantity(x.unit,fxJob()).ask||'Type the quantity')}
+ const L=svcList(),line=BMFixedPrices.line(x,q);const blank=y=>!String(y.rate||'').trim()&&!String(y.supplier||'').trim();
+ const empty=L.find(y=>(y.kind||'Other service')===x.kind&&blank(y));   // an empty fumigation line is filled, not left beside the new one
+ if(empty){delete empty.prevRate;Object.assign(empty,line)}else{if(L.length>=QX_SVC_MAX)return toast(`Up to ${QX_SVC_MAX} services`);L.push({id:uuid(),...line})}
+ FX.kind='';qxServicesRender();updateGrandTotals();renderTotals();changed();toast(`${x.name} added · RM ${MONEY(round(q*x.rate))}`)}
+/* 1D16 · the forwarders' own fixed fees (document fee, seal, EDI …): in the comparison. "Fixed prices" over the worksheet
+   lists those of the job's suppliers with the fee each one goes to; what is already typed is never replaced unless ticked */
+const FF={open:false,off:new Set(),on:new Set(),qty:{}};
+const fxJobOf=(d,sp)=>({plan:sp&&(sp.equipmentPlan||[]).some(e=>Number(e.qty)>0)?sp.equipmentPlan:fxPlanOf(d),cbm:d.meta?.cbm,weight:d.meta?.weight,trips:d.meta?.trips});
+const fxPlanOf=d=>(d.suppliers||[]).map(x=>x.equipmentPlan||[]).find(p=>p.some(e=>Number(e.qty)>0&&String(e.type||'').trim()))||[];
+const fxFees=d=>window.BMFixedPrices&&window.BMFixedCalc?BMFixedCalc.forwarderPlan(BMFixedPrices.list(),d,sp=>fxJobOf(d,sp),window.BMQuoteAligner):[];
+function fxPut(d,items){const made=new Map();for(const it of items){const x=it.price;let row=null;
+  if(it.rowId)row=d.sections.flatMap(s=>s.rows).find(r=>r.id===it.rowId);
+  else{const k=it.name.toUpperCase().replace(/[^A-Z0-9]/g,'');row=made.get(k);
+   if(!row){const S=window.BMQuoteAligner?BMQuoteAligner.suggestSection({description:it.name},d.sections):{id:'',name:'Other charges'};
+    let sec=d.sections.find(s=>s.id===S.id);if(!sec){sec=sectionFactory(S.name);d.sections.push(sec)}row=rowFactory(it.name);sec.rows.push(row);made.set(k,row)}}
+  if(!row)continue;row.bids=row.bids||{};row.bids[it.sid]={rate:String(x.rate),qty:String(it.qty),uom:it.uom,fx:'1',quote:{src:'fixed',id:x.id,ref:x.supplier,where:'Fixed Prices',vehicle:x.name,rate:x.rate,per:BMFixedCalc.words(x.unit),lorries:1,validUntil:x.validUntil||'',at:todayIso()}}}
+ return items.length}
+/** a new job (or a copy without its prices): the empty prices the list knows for certain are filled in at once */
+async function fxFillNew(d){if(!window.BMFixedPrices)return 0;try{await BMFixedPrices.load()}catch(_){return 0}
+ let n=fxPut(d,fxFees(d).filter(x=>x.state==='fill'&&x.sure&&Number(x.qty)>0));
+ for(const y of d.services||[]){const x=y.src==='fixed'&&!String(y.rate||'').trim()?BMFixedPrices.byId(y.srcId):null;if(x&&!x.expired){y.rate=String(x.rate);delete y.prevRate;n++}}
+ return n}
+const fxSaid=n=>n?` · ${n} price${n===1?'':'s'} from Fixed Prices`:'';
+function ffRender(){const bar=$('#qxPowerBar .qx-power-actions');if(!bar||!doc)return;let b=$('#fxFeesBtn'),box=$('#fxFeesPanel');const L=isFinalLocked()?[]:fxFees(doc);const todo=L.filter(x=>x.state==='fill'||x.state==='new').length;
+ if(!L.length){b?.remove();box?.remove();FF.open=false;return}
+ if(!b){b=document.createElement('button');b.type='button';b.id='fxFeesBtn';b.title='The fixed prices of this job’s suppliers (Quote Data)';bar.prepend(b)}
+ b.textContent='Fixed prices'+(todo?` · ${todo}`:'');b.setAttribute('aria-expanded',String(FF.open));
+ if(!FF.open){box?.remove();return}
+ if(!box){box=document.createElement('section');box.id='fxFeesPanel';box.setAttribute('aria-label','Fixed prices of this job’s suppliers');$('#qxPowerBar').after(box)}
+ const show=L.filter(x=>x.state!=='same'),same=L.length-show.length,ticked=x=>x.state==='differs'||x.state==='other'?FF.on.has(x.key):!FF.off.has(x.key);
+ const n=show.filter(ticked).length;const act=document.activeElement?.dataset?.ffQty;
+ box.innerHTML=`<div class="fx-pick ff"><div class="fx-pick-head"><b>Fixed prices of this job’s suppliers</b><button type="button" class="qx-svc-x" data-ff-close aria-label="Close the fixed prices">×</button></div>
+  ${show.length?`<ul>${show.map(x=>{const q=FF.qty[x.key]??x.qty;return `<li><label class="ff-pick"><input type="checkbox" data-ff="${esc(x.key)}" ${ticked(x)?'checked':''}><span class="fx-what"><b>${esc(x.price.name)}</b><small>${esc(x.supplier)}${x.price.note?' · '+esc(x.price.note):''}</small></span></label>
+    <span class="fx-rate"><b>RM ${BMFixedPrices.RM(x.price.rate)}</b><small>per ${esc(BMFixedCalc.words(x.price.unit))}</small></span>
+    <label class="fx-qty"><small>${esc(x.n.ask||x.n.from||'Quantity')}</small><input data-ff-qty="${esc(x.key)}" inputmode="decimal" value="${esc(q)}" placeholder="QTY" aria-label="Quantity of ${esc(x.price.name)}, ${esc(x.supplier)}"></label>
+    <span class="ff-to">${x.state==='differs'?`Job has ${esc(x.has)} — tick to replace`:x.rowId?`Goes to “${esc(x.rowName)}”`:x.state==='other'?'This container is not in the job':'New fee'}</span></li>`}).join('')}</ul>
+  <div class="ff-foot"><button type="button" class="primary" data-ff-put ${n?'':'disabled'}>Put ${n} price${n===1?'':'s'} in the job</button>${same?`<span>${same} already in the job</span>`:''}</div>`:`<p class="ff-none">All ${same} fixed price${same===1?' is':'s are'} already in the job.</p>`}</div>`;
+ if(act)$(`[data-ff-qty="${CSS.escape(act)}"]`)?.focus()}
+document.addEventListener('click',e=>{const t=e.target;if(!t.closest||!doc)return;
+ if(t.closest('#fxFeesBtn')){FF.open=!FF.open;FF.off.clear();FF.on.clear();FF.qty={};ffRender();return}
+ if(t.closest('[data-ff-close]')){FF.open=false;ffRender();return}
+ if(!t.closest('[data-ff-put]')||isFinalLocked())return;
+ const L=fxFees(doc).filter(x=>x.state==='differs'||x.state==='other'?FF.on.has(x.key):x.state!=='same'&&!FF.off.has(x.key)).map(x=>({...x,qty:FF.qty[x.key]!==undefined?String(FF.qty[x.key]).replace(/,/g,'').trim():x.qty}));
+ const bad=L.find(x=>!(amount(x.qty)>0));if(bad){const el=$(`[data-ff-qty="${CSS.escape(bad.key)}"]`);el?.setAttribute('aria-invalid','true');el?.focus();return toast(`${bad.price.name}: ${(bad.n.ask||'type the quantity').replace(/^How/,'how')}`)}
+ const n=fxPut(doc,L);FF.open=false;renderSections();renderTotals();changed();toast(`${n} fixed price${n===1?'':'s'} put in the job`)});
+document.addEventListener('change',e=>{const c=e.target?.dataset?.ff;if(c===undefined)return;const x=fxFees(doc).find(y=>y.key===c);if(!x)return;const S=x.state==='differs'||x.state==='other'?[FF.on,FF.off]:[FF.off,FF.on];
+ if(S[0]===FF.on)e.target.checked?FF.on.add(c):FF.on.delete(c);else e.target.checked?FF.off.delete(c):FF.off.add(c);ffRender();$(`[data-ff="${CSS.escape(c)}"]`)?.focus()});
+document.addEventListener('input',e=>{const k=e.target?.dataset?.ffQty;if(k!==undefined){FF.qty[k]=e.target.value;e.target.removeAttribute('aria-invalid')}});
+/** under the rate of a line that came from the list: that it did, or that the list says another price now */
+function fxTag(x,i,locked){if(x.src!=='fixed')return '';const now=window.BMFixedPrices?BMFixedPrices.byId(x.srcId):null;const r=rateAmount(x.rate);
+ if(!now||locked||r&&Math.abs(r.value-now.rate)<0.00005)return r?'<small class="fx-tag">Fixed price</small>':'';
+ return `<small class="fx-tag now">Fixed price RM ${BMFixedPrices.RM(now.rate)} <button type="button" class="qx-svc-usebtn" data-fx-now="${i}">use</button></small>`}
 const svcAny=()=>!!(doc&&Array.isArray(doc.services)&&doc.services.length);
 function svcInComparison(){const out=[];for(const sec of doc?.sections||[])for(const r of sec.rows||[])if(QX_SVC.test(String(r.name||'').split('\n')[0]))out.push({sec,r});return out}
 function qxServicesRender(){try{svcDrawn=svcSig()}catch(_){}
  if(!doc)return;const list=$('#sectionList');if(!list)return;let host=$('#qxSvcPanel');
+ if(FX.doc!==doc.id){FX.doc=doc.id;FX.kind='';FX.qty={};FF.open=false;if(host)fxLoad()}
  if(!host){host=document.createElement('section');host.id='qxSvcPanel';host.className='qx-svc';host.setAttribute('aria-labelledby','qxSvcTitle');list.after(host);
-  host.addEventListener('input',svcInput);host.addEventListener('change',svcInput);host.addEventListener('click',svcClick)}
+  host.addEventListener('input',svcInput);host.addEventListener('change',svcInput);host.addEventListener('click',svcClick);fxLoad()}
  const locked=isFinalLocked();const L=svcList();const inCmp=svcInComparison();
  const sups=(doc.suppliers||[]).map(s=>String(s.name||'').trim()).filter(Boolean);
- if(!L.length&&!inCmp.length){host.className='qx-svc shut';host.innerHTML=locked?'':`<span class="qx-svc-lead"><b>Fumigation &amp; insurance</b> — quoted by other suppliers? Keep them out of the comparison:</span><button type="button" data-svc-add="Fumigation">+ Fumigation</button><button type="button" data-svc-add="Insurance">+ Insurance</button><button type="button" data-svc-add="Other service">+ Other</button>`;host.hidden=locked;return}
+ const pick=!locked&&FX.kind&&window.BMFixedPrices&&BMFixedPrices.has(FX.kind)?BMFixedPrices.pickHtml(FX.kind,fxJob(),FX.qty,FX.all):'';
+ if(!L.length&&!inCmp.length){host.className='qx-svc shut';host.innerHTML=locked?'':`<span class="qx-svc-lead"><b>Fumigation &amp; insurance</b> — quoted by other suppliers? Keep them out of the comparison:</span><button type="button" data-svc-add="Fumigation">+ Fumigation</button><button type="button" data-svc-add="Insurance">+ Insurance</button><button type="button" data-svc-add="Other service">+ Other</button>${pick}`;host.hidden=locked;return}
  host.hidden=false;host.className='qx-svc';
  const kinds=['Fumigation','Insurance','Other service',...(L.some(x=>x.kind==='Lorry transport')?['Lorry transport']:[])];
  const row=(x,i)=>{const a=svcAmount(x);const prev=x.prevRate&&!String(x.rate||'').trim()?` placeholder="${esc(x.prevRate)}" title="Last time: ${esc(x.prevRate)} — type the new rate"`:' placeholder="0.00"';
   return `<tr data-svc-row="${i}"><td><select data-svc-i="${i}" data-svc-f="kind" aria-label="Service ${i+1}" ${locked?'disabled':''}>${kinds.map(k=>`<option ${x.kind===k?'selected':''}>${k}</option>`).join('')}</select></td>
    <td><input data-svc-i="${i}" data-svc-f="name" value="${esc(x.name||'')}" placeholder="e.g. Fumigation of wooden crates" aria-label="Description ${i+1}" ${locked?'disabled':''}></td>
    <td><input data-svc-i="${i}" data-svc-f="supplier" value="${esc(x.supplier||'')}" list="qxSvcSuppliers" placeholder="Who quoted it" aria-label="Supplier of service ${i+1}" ${locked?'disabled':''}></td>
-   <td class="num"><input data-svc-i="${i}" data-svc-f="rate" value="${esc(x.rate||'')}" inputmode="decimal"${prev} aria-label="Rate of service ${i+1}" ${locked?'disabled':''}></td>
+   <td class="num"><input data-svc-i="${i}" data-svc-f="rate" value="${esc(x.rate||'')}" inputmode="decimal"${prev} aria-label="Rate of service ${i+1}" ${locked?'disabled':''}>${fxTag(x,i,locked)}</td>
    <td class="num"><input data-svc-i="${i}" data-svc-f="qty" value="${esc(x.qty??'1')}" inputmode="decimal" aria-label="QTY of service ${i+1}" ${locked?'disabled':''}></td>
    <td><input data-svc-i="${i}" data-svc-f="uom" value="${esc(x.uom||'')}" list="allUoms" placeholder="UOM" aria-label="UOM of service ${i+1}" ${locked?'disabled':''}></td>
    <td class="num amt" data-svc-amt="${i}">${a===null?'—':MONEY(a)}${svcCounted(x)?'':`<small class="qx-svc-alt">not counted${locked?'':` · <button type="button" class="qx-svc-usebtn" data-svc-use="${i}" title="Count this supplier's ${esc(String(x.kind||'service').toLowerCase())} instead">use this</button>`}</small>`}</td>
@@ -3717,23 +3806,31 @@ function qxServicesRender(){try{svcDrawn=svcSig()}catch(_){}
  const move=inCmp.length&&!locked?`<div class="qx-svc-move" role="status"><span><b>${inCmp.length} fee${inCmp.length===1?' is':'s are'} fumigation / insurance in the comparison</b> — ${inCmp.slice(0,4).map(x=>esc(String(x.r.name||'').split('\n')[0])).join(', ')}${inCmp.length>4?' …':''}. Usually another supplier quotes them, not the forwarders compared above.</span><button type="button" class="primary" data-svc-move>Move ${inCmp.length===1?'it':'them'} out of the comparison</button></div>`:'';
  host.innerHTML=`<div class="qx-svc-head"><div><h3 id="qxSvcTitle">${esc(svcWords(L))} <small>other suppliers · not in the comparison</small></h3><p>Quoted by their own supplier, not by the forwarders compared above — added to every supplier's total as the grand total.${L.some(x=>x.kind==='Lorry transport')?' Two hauliers quoting the lorry: the lowest is counted — “use this” counts another.':''}</p></div>
   ${locked?'':`<div class="qx-svc-adds"><button type="button" data-svc-add="Fumigation">+ Fumigation</button><button type="button" data-svc-add="Insurance">+ Insurance</button><button type="button" data-svc-add="Other service">+ Other</button></div>`}</div>
-  ${move}
+  ${pick}${move}
   ${L.length?`<div class="qx-svc-scroll"><table class="qx-svc-table"><thead><tr><th>Service</th><th>Description</th><th>Supplier</th><th class="num">Rate (RM)</th><th class="num">QTY</th><th>UOM</th><th class="num">Amount (RM)</th><th><span class="sr">Remove</span></th></tr></thead>
    <tbody>${L.map(row).join('')}</tbody><tfoot><tr><th colspan="6">${esc(svcWords(L))} · total</th><td class="num" id="qxSvcTotal">${MONEY(svcTotal())}</td><td></td></tr></tfoot></table></div>`:''}
-  <datalist id="qxSvcSuppliers">${[...new Set([...L.map(x=>String(x.supplier||'').trim()).filter(Boolean),...sups])].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
-function svcInput(e){const t=e.target;if(t.dataset.svcI===undefined||!doc||isFinalLocked())return;const x=svcList()[+t.dataset.svcI];if(!x)return;
+  <datalist id="qxSvcSuppliers">${[...new Set([...L.map(x=>String(x.supplier||'').trim()).filter(Boolean),...(window.BMFixedPrices?BMFixedPrices.list().map(x=>x.supplier):[]),...sups])].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
+function svcInput(e){const t=e.target;if(t.dataset.fxQty!==undefined){const x=BMFixedPrices.byId(t.dataset.fxQty);if(!x)return;FX.qty[x.id]=t.value;t.removeAttribute('aria-invalid');const q=amount(String(t.value).replace(/,/g,'').trim());
+  const a=$(`[data-fx-amt="${x.id}"]`);if(a)a.textContent=q>0?'RM '+MONEY(round(q*x.rate)):'—';return}
+ if(t.dataset.svcI===undefined||!doc||isFinalLocked())return;const x=svcList()[+t.dataset.svcI];if(!x)return;
  const f=t.dataset.svcF;x[f]=t.value;if(f==='rate'&&String(t.value).trim())delete x.prevRate;
  const a=$(`[data-svc-amt="${t.dataset.svcI}"]`);if(a){const v=svcAmount(x);a.textContent=v===null?'—':MONEY(v)}
  const tt=$('#qxSvcTotal');if(tt)tt.textContent=MONEY(svcTotal());
  const bad=f==='rate'&&String(t.value).trim()&&!rateAmount(t.value);t.toggleAttribute('aria-invalid',!!bad);
  updateGrandTotals();renderTotals();changed();
  // 1C85: which supplier is counted may change — drawn again only then, after the focus has moved on (Tab keeps its place)
- if(e.type==='change'&&['rate','qty','supplier','kind'].includes(f)&&(f==='kind'||svcSig()!==svcDrawn))setTimeout(()=>{const a=document.activeElement;
+ if(e.type==='change'&&['rate','qty','supplier','kind','name'].includes(f)&&(f==='kind'||f==='rate'&&x.src==='fixed'||svcSig()!==svcDrawn))setTimeout(()=>{const a=document.activeElement;
   const k=a&&a.dataset&&a.dataset.svcI!==undefined?{i:a.dataset.svcI,f:a.dataset.svcF,s:a.selectionStart,e:a.selectionEnd}:null;qxServicesRender();
   if(k){const n=$(`[data-svc-i="${k.i}"][data-svc-f="${k.f}"]`);if(n){n.focus();try{n.setSelectionRange(k.s,k.e)}catch(_){}}}},0)}
 let svcDrawn='';const svcSig=()=>svcList().map(y=>svcCounted(y)?1:0).join('');
 function svcClick(e){const b=e.target.closest('button');if(!b||!doc||isFinalLocked())return;
  if(b.dataset.svcUse!==undefined)return svcUse(+b.dataset.svcUse);
+ if(b.dataset.fxClose!==undefined){FX.kind='';qxServicesRender();return}
+ if(b.dataset.fxAll!==undefined){FX.all=true;qxServicesRender();return}
+ if(b.dataset.fxAdd)return fxAdd(b.dataset.fxAdd);
+ if(b.dataset.fxNow!==undefined){const x=svcList()[+b.dataset.fxNow],now=x&&BMFixedPrices.byId(x.srcId);if(!now)return;x.rate=String(now.rate);delete x.prevRate;qxServicesRender();updateGrandTotals();renderTotals();changed();return}
+ if(b.dataset.svcAdd&&window.BMFixedPrices&&BMFixedPrices.has(b.dataset.svcAdd)){if(FX.kind===b.dataset.svcAdd){FX.kind='';qxServicesRender()}else fxOpen(b.dataset.svcAdd);return}
+ if(b.dataset.fxOwn){b.dataset.svcAdd=b.dataset.fxOwn;FX.kind=''}
  if(b.dataset.svcAdd){const L=svcList();if(L.length>=QX_SVC_MAX)return toast(`Up to ${QX_SVC_MAX} services`);L.push({id:uuid(),kind:b.dataset.svcAdd,name:b.dataset.svcAdd==='Other service'?'':b.dataset.svcAdd,supplier:'',rate:'',qty:'1',uom:b.dataset.svcAdd==='Insurance'?'SET':'LOT',note:''});
   qxServicesRender();updateGrandTotals();renderTotals();changed();setTimeout(()=>$(`#qxSvcPanel [data-svc-i="${L.length-1}"][data-svc-f="${b.dataset.svcAdd==='Other service'?'name':'supplier'}"]`)?.focus(),30);return}
  if(b.dataset.svcDel!==undefined){const L=svcList();const x=L[+b.dataset.svcDel];if(!x)return;if(String(x.rate||'').trim()&&!confirm(`Remove ${x.name||x.kind} (${x.supplier||'no supplier'}, RM ${x.rate})?`))return;L.splice(+b.dataset.svcDel,1);if(!L.length)delete doc.services;
@@ -3774,18 +3871,19 @@ function qxQuoteMark(m,b,t){const q=b.quote;const v=rateAmount(b.rate);const exp
  const near=(a,b2)=>Math.abs(a-b2)<=0.01,qr=Number(q.rate)||0,fx=Number(q.fx)||0;
  const edited=!v||!(near(v.value,qr)||fx&&near(v.value,Math.round(qr*fx*100)/100)||String(q.per||'')==='%');
  const cur=v&&v.currency&&v.currency!=='MYR'?v.currency:'RM';
- m.textContent=q.src==='qr'?'QR':'LQ';m.className='qx-qsrc'+(expired?' expired':'')+(edited?' edited':'');
+ m.textContent=q.src==='qr'?'QR':q.src==='fixed'?'FP':'LQ';m.className='qx-qsrc'+(expired?' expired':'')+(edited?' edited':'');
  m.title=`${q.where||(q.src==='qr'?'Quote records':'Lorry Quotes')} · ${q.ref||''} · ${q.vehicle||''} ${cur} ${MONEY(qr)} / ${String(q.per||'trip').toLowerCase()}${q.quoted?' ('+q.quoted+')':''}${q.route?' · '+q.route:''}${q.validUntil?(expired?' · expired '+displayQuoteDate(q.validUntil)+' — ask for a new rate':' · valid until '+displayQuoteDate(q.validUntil)):''}${edited?` · the rate here was changed from ${cur} ${MONEY(qr)}`:''} — click to open the quote`;
  m.setAttribute('aria-label',m.title)}
 document.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('.qx-qsrc');if(!m||!doc)return;e.preventDefault();
  const r=flatRows().find(x=>x.r.id===m.dataset.qsrcRow)?.r;const q=r?.bids?.[m.dataset.qsrcSid]?.quote;if(!q)return;
  let P=null;try{P=window.parent!==window?window.parent:null}catch(_){P=null}
  try{if(q.src==='qr'&&P&&P.BMRequestView&&P.BMRequestView.openQuoteRecord){P.BMRequestView.show();P.BMRequestView.openQuoteRecord(q.id);return}
+  if(q.src==='fixed'&&P&&P.BMLorryView&&P.BMLorryView.fixed){P.BMLorryView.fixed({id:q.id});return}
   if(q.src==='lq'&&P&&P.BMLorryView){P.BMLorryView.go({id:q.id});return}}catch(_){}
  toast(m.title)});
 $('#sectionList').addEventListener('input',e=>{const el=e.target;if(el.dataset?.key!=='rate')return;const r=flatRows().find(x=>x.r.id===el.dataset.bid)?.r;const b=r?.bids?.[el.dataset.sid];
  const m=el.closest('.bid-rate-wrap')?.querySelector('.qx-qsrc');if(b&&b.quote&&m)setTimeout(()=>qxQuoteMark(m,b),0)});
-{const _rs=renderSections;renderSections=function(){_rs();try{qxServicesRender();qxQuoteMarks();updateGrandTotals()}catch(err){console.warn(err)}}}
+{const _rs=renderSections;renderSections=function(){_rs();try{qxServicesRender();ffRender();qxQuoteMarks();updateGrandTotals()}catch(err){console.warn(err)}}}
 /* 1C83 · the number of trips: the fees billed per trip follow it — a lorry rate from the quotes takes trips × its
    lorries, any other per-trip fee that had the old number of trips takes the new one */
 function qxTripsFollow(before){if(!doc||isFinalLocked())return 0;const o=parseInt(before||'',10),n=parseInt(String(doc.meta.trips||'').replace(/[^\d]/g,''),10);if(!(n>0)||o===n)return 0;let k=0;

@@ -1,0 +1,36 @@
+/* BoilerMech 1D16 — Quote Data › Fixed Prices (fixed_prices.js); the page look is lorry_quotes.css (.lq-app) */
+.fp-app .fp-card{padding:0;overflow:hidden}
+.fp-app .fp-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;font-variant-numeric:tabular-nums}
+.fp-app .fp-table th,.fp-app .fp-table td{padding:10px 12px;text-align:left;vertical-align:middle;overflow-wrap:anywhere;border:0;border-bottom:1px solid var(--line)}
+.fp-app .fp-table thead th{font-size:12px;font-weight:700;color:var(--muted);background:var(--panel2);text-transform:none;letter-spacing:0;position:static}
+.fp-app .fp-table tbody tr:last-child td{border-bottom:0}
+.fp-app .fp-table .num{text-align:right}
+.fp-app .fp-table th:nth-child(1){width:12%}.fp-app .fp-table th:nth-child(3){width:18%}.fp-app .fp-table th:nth-child(4){width:10%}
+.fp-app .fp-table th:nth-child(5){width:13%}.fp-app .fp-table th:nth-child(6){width:13%}.fp-app .fp-table th:nth-child(7){width:172px}
+.fp-app .fp-table td small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
+.fp-app .fp-ed td{vertical-align:top}
+.fp-app .fp-ed input+input{margin-top:6px}
+.fp-app .fp-act{white-space:nowrap;text-align:right!important}
+.fp-app .fp-act>*+*{margin-left:6px}
+.fp-app .fp-act .lq-btn{min-height:34px;padding:5px 12px}
+.fp-app tr.old td:not(.fp-act){color:var(--muted)}
+.fp-app tr.flash td{background:var(--goodSoft)}
+.fp-app .fp-ed td{background:var(--accentSoft);padding:8px 6px}
+.fp-app .fp-ed input,.fp-app .fp-ed select{width:100%;min-width:0;box-sizing:border-box;min-height:36px;padding:6px 8px;border:1px solid var(--line2);border-radius:9px;background:var(--panel);color:var(--ink);font-size:13.5px}
+.fp-app .fp-ed .num input{text-align:right}
+.fp-app .fp-ed :is(input,select):focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accentSoft)}
+.fp-app .fp-err td{color:var(--bad);font-weight:650;background:var(--badSoft)}
+.fp-app .fp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:980px){
+ .fp-app .fp-table,.fp-app .fp-table tbody,.fp-app .fp-table tr,.fp-app .fp-table td{display:block;width:auto}
+ .fp-app .fp-table thead{display:none}
+ .fp-app .fp-ed td[data-l="What is charged"]{display:block}.fp-app .fp-ed td[data-l="What is charged"]::before{display:block;margin-bottom:4px}
+ .fp-app .lq-seg{flex-wrap:wrap;height:auto;max-width:100%}
+ .fp-app .fp-table tr{padding:10px 14px;border-bottom:1px solid var(--line)}
+ .fp-app .fp-table td,.fp-app .fp-ed td{display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;align-items:center;padding:4px 0;border:0;text-align:left;background:none}
+ .fp-app .fp-table td::before{content:attr(data-l);font-size:12px;font-weight:700;color:var(--muted)}
+ .fp-app .fp-table td.num,.fp-app .fp-ed .num input{text-align:left}
+ .fp-app .fp-table td.fp-act{display:flex;justify-content:flex-end}.fp-app .fp-table td.fp-act::before,.fp-app .fp-table td[colspan]::before{content:none}
+ .fp-app .fp-table td[colspan]{display:block}
+ .fp-app .fp-ed input,.fp-app .fp-ed select{font-size:16px}
+}

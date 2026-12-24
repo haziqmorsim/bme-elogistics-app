@@ -430,6 +430,7 @@ def modules_for(url,method):
     read=method in ('GET','HEAD')
     if url.startswith('/api/quotation-workorders'):return ('workorder','quotation','delivery') if read else ('workorder',)
     if url.startswith('/api/quote-records'):return ('quotedata','quotation') if read else ('quotedata',)
+    if url.startswith('/api/quotation-fixed-prices'):return ('quotedata','quotation') if read else ('quotedata',)   # 1D16
     if url.startswith('/api/quotation-lorry-quotes'):return ('quotedata','quotation','packing') if read else ('quotedata',)
     if url.startswith('/api/quotation-trips'):return ('quotation','quotedata','delivery') if read else ('quotation','quotedata')
     if url.startswith('/api/quotation-board/packing-list') or url.startswith('/api/quotation-board/lorry-fleet'):

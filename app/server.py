@@ -2056,6 +2056,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if gm:return self.respond(200,{'quote':lorry_quotes.get(gm.group(1))})
                 return self.respond(404,{'error':'Not found'})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+        if url=='/api/quotation-fixed-prices':
+            # 1D16 · Quote Data › Fixed Prices (jobs read it too)
+            import fixed_prices
+            return self.respond(200,{'prices':fixed_prices.list_prices(),'today':fixed_prices._today()})
         if url.startswith('/api/quotation-packing-photos'):
             # 1C77 · photos of a saved packing list: its packages and its containers / lorries (same access as Packing List)
             import packing_photos
@@ -3307,6 +3311,20 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'alternates':quote_pages.alternates_for(req.get('ref'))})
             except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
+        if url.startswith('/api/quotation-fixed-prices'):
+            # 1D16 · Quote Data › Fixed Prices (Quote Data edit — the gate checked it)
+            import fixed_prices
+            try:
+                req=self._json_body(20000)
+                if url=='/api/quotation-fixed-prices':return self.respond(200,{'price':fixed_prices.create(req.get('price'),user)})
+                um=re.fullmatch(r'/api/quotation-fixed-prices/([a-fA-F0-9-]{36})(/delete)?',url)
+                if um:
+                    if um.group(2):return self.respond(200,fixed_prices.delete(um.group(1),user))
+                    return self.respond(200,{'price':fixed_prices.update(um.group(1),req.get('price'),user)})
+                return self.respond(404,{'error':'Not found'})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except fixed_prices.PriceError as exc:return self.respond(409 if 'a moment ago' in str(exc) else 422,{'error':str(exc)[:300]})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-lorry-quotes'):
             # 1C77 · Shipping › Lorry Quotes (Quotation edit — the gate checked it)
             import lorry_quotes

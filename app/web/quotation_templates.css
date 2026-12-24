@@ -529,3 +529,41 @@ html[data-theme="light"] .qx-svc .qx-svc-usebtn{color:#92400e!important}
 .qs-lorry-head small{color:var(--wb-muted);font-size:11.5px;font-weight:500}
 .qs-lorry .qs-rows{max-width:560px}
 @media (max-width:760px){.qs-row{grid-template-columns:56px auto minmax(0,1fr) 28px}.qs-row select{grid-column:1/-2}}
+
+/* 1D16 · fixed prices (Quote Data) in the Fumigation & insurance block and in Start a job (job_fixed_prices.js) */
+.fx-pick{flex:1 1 100%;margin-top:10px;border:1px solid var(--wb-border,rgba(150,190,235,.15));border-radius:11px;background:var(--wb-panel,#1c2638);overflow:hidden}
+.fx-pick-head{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;border-bottom:1px solid var(--wb-border,rgba(150,190,235,.15));font-size:12.5px;color:var(--wb-ink,#f1f4f7)}
+.fx-pick-head b{margin-right:auto}
+.fx-pick-head button{white-space:nowrap;flex:none}
+.fx-pick ul{list-style:none;margin:0;padding:0}
+.fx-pick li{display:grid;grid-template-columns:minmax(0,1fr) 118px minmax(150px,190px) 108px auto;align-items:center;gap:6px 14px;padding:8px 10px 8px 12px;font-size:12.5px;color:var(--wb-ink,#f1f4f7);font-variant-numeric:tabular-nums}
+.fx-pick li+li{border-top:1px solid var(--wb-border,rgba(150,190,235,.15))}
+.fx-pick li.old{opacity:.65}
+.fx-pick small{display:block;font-size:11.5px;font-weight:500;color:var(--wb-muted,#acb5c7);line-height:1.35}
+.fx-what,.fx-what b,.fx-what small{min-width:0;overflow-wrap:anywhere}
+.fx-what b{display:block}
+.fx-rate b{display:block;white-space:nowrap}
+.fx-rate,.fx-amt{text-align:right}
+.fx-amt{font-weight:800;white-space:nowrap}
+.fx-pick .fx-qty{display:grid;grid-template-columns:minmax(0,1fr) 62px;align-items:center;gap:8px;margin:0;text-align:right}
+.fx-pick .fx-qty input{width:62px;min-height:30px;box-sizing:border-box;text-align:right;font-size:12.5px}
+.fx-qty input[aria-invalid],.fx-tick input[aria-invalid]{border-color:#f87171!important}
+.fx-pick .fx-more{margin:8px 12px 10px}
+.qx-svc-table .fx-tag{display:block;margin-top:3px;font-size:10.5px;font-weight:600;color:var(--wb-muted,#acb5c7);white-space:nowrap}
+.fx-ticks{margin-top:10px;padding-top:8px;border-top:1px solid var(--wb-border,rgba(150,190,235,.15))}
+.fx-ticks-head{font-size:12px;font-weight:800;color:var(--wb-ink,#f1f4f7);margin-bottom:2px}
+.fx-ticks-head span{font-weight:500;color:var(--wb-muted,#acb5c7)}
+.qs-fee.fx-tick{grid-template-columns:minmax(0,1fr) auto;cursor:default}
+.qt-blank .fx-tick label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;margin:0;min-height:26px;font-weight:600;color:var(--wb-ink,#f1f4f7);cursor:pointer}
+.fx-tick label span{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.fx-tick small{font-weight:500;color:var(--wb-muted,#acb5c7)}
+.fx-tick input.qs-n{width:62px!important;height:auto;min-height:28px;text-align:right}
+#fxFeesPanel{margin:0 0 10px}
+.fx-pick.ff{margin-top:0}
+.fx-pick.ff li{grid-template-columns:minmax(0,1.2fr) 118px minmax(150px,190px) minmax(0,1fr)}
+.ff-pick{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin:0;cursor:pointer}
+.ff-pick input{width:16px;height:16px;margin:0;accent-color:#588aef}
+.ff-to{min-width:0;overflow-wrap:anywhere;color:var(--wb-muted,#acb5c7)}
+.ff-foot{display:flex;align-items:center;gap:12px;padding:10px 12px;border-top:1px solid var(--wb-border,rgba(150,190,235,.15));font-size:12.5px;color:var(--wb-muted,#acb5c7)}
+.ff-none{margin:0;padding:12px;font-size:12.5px;color:var(--wb-ink,#f1f4f7)}
+@media (max-width:760px){.fx-pick.ff li{grid-template-columns:minmax(0,1fr) auto}.ff-to{grid-column:1/-1}.fx-pick li{grid-template-columns:minmax(0,1fr) auto}.fx-pick .fx-qty{grid-column:1/-1}.fx-pick li>button{grid-column:2}.fx-amt{text-align:left}}

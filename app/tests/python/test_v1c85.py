@@ -47,7 +47,7 @@ check('the hub loads the new menu', all(re.search(re.escape(f) + r'\?v=1C8[5-9]'
 check('the menu says Quote Data', "btn.textContent='Quote Data'" in lv and "labels={lorry:'Quote Data'," in nav and 'Quote Data' in pb)
 check('its tabs: Quote records | Lorry Quotes (Quote records first, on both pages)',
       lv.index('data-lq-tab="records"') < lv.index('data-lq-tab="lorry" aria-selected') and rv.index('data-rq="records" aria-selected="true">Quote records') < rv.index('data-rq="lorry"'))
-check('it opens on the tab used last — Quote records the first time', "function lastTab(){try{return localStorage.getItem('bm.qd.tab')==='lorry'?'lorry':'records'}" in lv
+check('it opens on the tab used last — Quote records the first time', "return t==='lorry'||t==='fixed'?t:'records'}" in lv
       and "if(b.dataset.view==='lorry'){e.preventDefault();e.stopImmediatePropagation();open();}" in lv and "localStorage.setItem('bm.qd.tab','records')" in rv)
 
 # ── Quote records: the forwarders' format ──────────────────────────────────────────────────────────────────

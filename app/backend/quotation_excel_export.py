@@ -177,8 +177,9 @@ def make_excel(doc):
             return round(v*q,2) if cur=='MYR' and v>=0 and q is not None and q>0 else None
         # 1C85: two suppliers quoting the same service — one is counted (the one chosen, else the lowest supplier)
         sk=lambda x:str(x.get('supplier') or '').strip().upper()
+        from workorders import svc_kind   # 1D16: one rule for what is the same service
         def counted(x):
-            same=[y for y in services if (y.get('kind') or 'Other service')==(x.get('kind') or 'Other service')]
+            same=[y for y in services if svc_kind(y)==svc_kind(x)]
             sups=list(dict.fromkeys(sk(y) for y in same))
             if len(sups)<2:return True
             pick=next((y for y in same if y.get('pick')),None)

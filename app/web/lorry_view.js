@@ -10,16 +10,16 @@ btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
 // Quote records is the second tab of this page (Request › Quote records before)
 const after=nav.querySelector('.viewtab[data-view="request"]')||nav.querySelector('.viewtab[data-view="quotation"]')||nav.querySelector('.viewtab[data-view="delivery"]');if(after)after.after(btn);else nav.append(btn);
 const root=document.createElement('section');root.id='lorryView';root.className='hide';root.setAttribute('aria-label','Quote Data');
-root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="lorry" aria-selected="true">Lorry Quotes</button></div><div id="lqApp"></div>';
-root.addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab="records"]');if(!b)return;remember('records');try{window.BMRequestView&&window.BMRequestView.records()}catch(_){}});
+root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="lorry" aria-selected="true">Lorry Quotes</button><button type="button" role="tab" data-lq-tab="fixed" aria-selected="false">Fixed Prices</button></div><div id="lqApp"></div><div id="fpApp" hidden></div>';
+root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='fixed')return fixed();if(b.dataset.lqTab==='lorry')return show();remember('records');try{window.BMRequestView&&window.BMRequestView.records()}catch(_){}});
 /* 1C85 · Quote Data opens on the tab used last — Quote records the first time */
 function remember(t){try{localStorage.setItem('bm.qd.tab',t)}catch(_){}}
-function lastTab(){try{return localStorage.getItem('bm.qd.tab')==='lorry'?'lorry':'records'}catch(_){return 'records'}}
-function open(){if(lastTab()==='records'&&window.BMRequestView&&window.BMRequestView.records){window.BMRequestView.records();return}show()}
+function lastTab(){try{const t=localStorage.getItem('bm.qd.tab');return t==='lorry'||t==='fixed'?t:'records'}catch(_){return 'records'}}
+function open(){if(lastTab()==='records'&&window.BMRequestView&&window.BMRequestView.records){window.BMRequestView.records();return}lastTab()==='fixed'?fixed():show()}
 const anchor=$('deliveryView')||$('workOrderView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');
-css.textContent='#lorryView{width:100%;min-width:0;margin-bottom:24px}'
+css.textContent='#lorryView{width:100%;min-width:0;margin-bottom:24px}#lorryView>[hidden]{display:none!important}'
  +'.rq-switch{display:inline-flex;gap:4px;padding:4px;margin:0 0 14px;border-radius:14px;background:color-mix(in srgb,var(--bm-mod,#0284c7) 9%,transparent)}.rq-switch button{border:0;background:none;color:inherit;font:inherit;font-weight:800;font-size:13.5px;padding:8px 16px;border-radius:10px;cursor:pointer}.rq-switch button[aria-selected="true"]{background:var(--v-s1,#fff);color:var(--bm-mod,#0284c7);box-shadow:0 2px 10px -5px rgba(15,23,42,.45)}html[data-theme="dark"] .rq-switch button[aria-selected="true"]{background:#1e293b}'+['.search-context','.presetrow','.searchbar','.controlbar','.bm-journey-saved-tools','#bmFilterControlRow'].map(x=>'body.bm-lorry-active .main>'+x).join(',')+'{display:none!important}'
  +'html body.bm-lorry-active details.bm-scope-details,html body[data-bm-view="lorry"] .workspace-heading,html body.bm-lorry-active .workspace-heading{display:none!important}';
 document.head.append(css);
@@ -39,9 +39,17 @@ function load(){
  return loading;
 }
 const OTHERS=['requestView','workOrderView','packingView','deliveryView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+/* 1D16 · Fixed Prices: its own files, loaded the first time the tab is opened */
+let fxLoading=null;
+function loadFixed(){return fxLoading||(fxLoading=new Promise((resolve,reject)=>{
+ for(const f of ['lorry_quotes.css','fixed_prices.css'])if(!document.querySelector(`link[href^="${f}"]`)){const l=document.createElement('link');l.rel='stylesheet';l.href=f+Q(f,'1D16');document.head.append(l)}
+ const files=['fixed_price_calc.js','fixed_prices.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D16');s.async=false;
+  if(i===files.length-1){s.onload=()=>{try{window.BMFixedPage.mount($('fpApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{fxLoading=null;reject(new Error('The Fixed Prices page could not load — check the connection and try again'))}}document.body.append(s)})}))}
+function fixed(msg){show('fixed');const was=fxLoading;loadFixed().then(()=>{if(was)window.BMFixedPage.refresh();if(msg)window.BMFixedPage.go(msg)}).catch(e=>{$('fpApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'})}
 let mounted=false,showing=false;
-function show(){
- if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='lorry';remember('lorry');
+function show(t){const fx=t==='fixed';
+ root.querySelectorAll('.rq-switch [data-lq-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.lqTab===(fx?'fixed':'lorry'))));$('lqApp').hidden=fx;$('fpApp').hidden=!fx;
+ if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='lorry';remember(fx?'fixed':'lorry');
  showing=true;
  document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-request-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-lorry-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='lorry';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
@@ -49,7 +57,7 @@ function show(){
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('active')}}catch(_){}
  for(const v of ['BMPackingView','BMRequestView','BMWorkOrderView','BMDeliveryView'])try{window[v]&&window[v].hide()}catch(_){}
  document.body.classList.add('bm-lorry-active');root.classList.remove('hide');showing=false;
- load().then(()=>{if(mounted&&window.BMLorryQuotes.refresh)window.BMLorryQuotes.refresh();mounted=true}).catch(e=>{$('lqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
+ if(!fx)load().then(()=>{if(mounted&&window.BMLorryQuotes.refresh)window.BMLorryQuotes.refresh();mounted=true}).catch(e=>{$('lqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
  try{window.scrollTo({top:0});}catch(_){}
  try{if(!/^#lorry/.test(location.hash))history.replaceState(null,'','#lorry');}catch(_){}
 }
@@ -62,7 +70,7 @@ new MutationObserver(()=>{if(showing||root.classList.contains('hide'))return;
  if(/\bbm-(quotation|packing|request|workorder|delivery)-active\b/.test(document.body.className))hide()}).observe(document.body,{attributes:true,attributeFilter:['class']});
 /* other pages open the Lorry Quotes: BMLorryView.go({create:true}) · go({id}) · go({q}) · go({plan:{from,to,date}}) (a job's route) */
 function go(msg){if(btn.hidden||btn.disabled)return;show();load().then(()=>window.BMLorryQuotes&&window.BMLorryQuotes.go(msg||{})).catch(()=>{})}
-window.BMLorryView={show,hide,go,open};
+window.BMLorryView={show,hide,go,open,fixed:m=>{if(!btn.hidden&&!btn.disabled)fixed(m)}};
 window.addEventListener('hashchange',()=>fromHash());
 function fromHash(tries=0){if(!/^#lorry/.test(location.hash))return;
  if(btn.hidden||btn.disabled||btn.classList.contains('bm-access-denied')||document.body.classList.contains('bm-nav-permissions-pending')){if(tries<50)setTimeout(()=>fromHash(tries+1),400);return}
