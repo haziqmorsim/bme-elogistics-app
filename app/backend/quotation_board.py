@@ -274,7 +274,6 @@ def _connect():
             with _quote_init_lock:
                 if not _quote_tables_initialized:
                     cx.execute('CREATE TABLE IF NOT EXISTS quotation_documents (id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)')
-                    cx.execute('CREATE TABLE IF NOT EXISTS bm_quotation_counter (id INTEGER PRIMARY KEY, next_number INTEGER NOT NULL)')
                     cx.execute('''CREATE TABLE IF NOT EXISTS bm_quotation_presets (
                         user_id BIGINT PRIMARY KEY REFERENCES bm_users(id) ON DELETE CASCADE,
                         payload TEXT NOT NULL)''')

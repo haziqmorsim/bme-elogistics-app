@@ -3282,7 +3282,8 @@ def align_summary(doc):
             gross=fixed;summary['grossRM']=fixed
             doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['Grand total read partly by the OCR — RM {:,.2f} rebuilt from the readable digits and the tax lines; check it on the PDF'.format(fixed)]
     if isinstance(gross,(int,float)) and -0.011<=gross-net<=0.11*net+0.011:
-        summary['sstRM']=round(gross-net,2)
+        # 1D12: the tax printed on the invoice stays; a cent or two between it and the total is the rounding line, no tax
+        if not (summary.get('sstRM') and .0 < abs(gross-net-float(summary['sstRM'])) <= .0501 and any(abs(float(summary['sstRM'])-net*r)<=.011 for r in (.05,.06,.08,.1))):summary['sstRM']=round(gross-net,2)
     else:
         sst=summary.get('sstRM')
         if isinstance(sst,(int,float)) and 0<=sst<=0.11*net+0.011:

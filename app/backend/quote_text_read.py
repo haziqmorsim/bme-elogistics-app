@@ -3422,6 +3422,22 @@ def confirms(look, rec):
     return True
 
 
+def missed_in(quick, other, rec):
+    """missed(), and 1D12 the prices of a scan's sentences in none of the fees ("… and RM 35.00 per set for the EDI submission"): only those
+    that both readings of the scan have."""
+    out = missed(other, rec)
+    text = (quick or {}).get('text') or ''
+    if not text or exact(rec):
+        return out
+    seen = set().union(*[am for _, am in other['rows']]) if other.get('rows') else set()
+    have = {x['amount'] for x in out}
+    for x in left_over(text, rec):
+        v = _figure(x['amount'])
+        if v is not None and round(v, 2) in seen and format(v, ',.2f') not in have:
+            out.append({'amount': format(v, ',.2f'), 'text': x['text'][:110]})
+    return out[:6]
+
+
 def second_look(blob, name=''):
     """The scanned pages of a quotation read by Tesseract, for comparing Claude's prices with: {'rows': [(text, {amount, …})],
     'maybe': {amount: {other readings of it}}} — or None when nothing in it is a scan."""
@@ -3647,6 +3663,9 @@ def missed(look, rec):
         # "12.35 CBM" is about the cargo; "Unstuffing Charges MYR 50.00 CBM" is a charge
         fee = quote_kinds.kind({'type': name}) != 'other' and re.search(r'\b(?:MYR|RM|USD|SGD|charges?|fees?|freight|surcharges?|handling|clearance)\b', name, re.I) and ':' not in name
         if INFO_RX.search(name) and not fee:
+            continue
+        word = re.findall(r'[a-z]{4,}', name.lower())      # 1D12: a stamp over the line left one word of it ("Ocean … 16")
+        if len(word) == 1 and any(word[0] in str(l.get('type') or '').lower() for l in rec.get('lines') or []):
             continue
         if any(_alike_words(name, l.get('type')) >= .75 for l in rec.get('lines') or []) or quote_kinds.kind({'type': name}) == 'other':
             continue

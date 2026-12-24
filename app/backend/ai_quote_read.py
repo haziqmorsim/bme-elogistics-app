@@ -434,10 +434,10 @@ def _second_look(blob, name, content):
     thread); what it saw is only compared. → a function: the result, or None (no scan, not ready in time, nothing read)."""
     if os.environ.get('BM_QUOTE_SECOND_LOOK', '1') == '0' or not any(b.get('type') == 'image' for b in content):
         none = lambda wait: None          # noqa: E731
-        none.settled = lambda rec, wait: False
+        none.settled, none.quick, none.done = (lambda rec, wait: False), (lambda: None), (lambda: None)
         return none
     box = {}
-    once, stop = threading.Event(), threading.Event()
+    once, stop, go = threading.Event(), threading.Event(), threading.Event()
 
     def run():
         import ocr_timeouts
@@ -449,8 +449,11 @@ def _second_look(blob, name, content):
         except Exception:  # noqa: BLE001
             box['quick'] = None
         once.set()
-        try:                                                              # … and thoroughly, unless that settled it
-            box['got'] = None if stop.is_set() else QT.second_look(blob, name)
+        # … and thoroughly only when that left something open. 1D12: it was begun at once and stopped later — what was left of it held the
+        # processor and the PDF reader for the next file (a quotation read in four seconds took fifteen)
+        go.wait(TIME_LIMIT * 1.6)
+        try:
+            box['got'] = QT.second_look(blob, name) if go.is_set() and not stop.is_set() else None
         except Exception:  # noqa: BLE001 — no Tesseract here, nothing read
             box['got'] = None
     t = threading.Thread(target=run, daemon=True)
@@ -458,6 +461,10 @@ def _second_look(blob, name, content):
 
     def result(wait):
         began = time.time()
+        if wait > 0:
+            go.set()
+        elif not go.is_set():
+            return None
         t.join(max(0.0, wait))
         if time.time() - began > .05:
             _TOOK.look = round(getattr(_TOOK, 'look', 0) + time.time() - began, 1)
@@ -478,6 +485,8 @@ def _second_look(blob, name, content):
             pass
         return False
     result.settled = settled
+    result.quick = lambda: box.get('quick') if once.is_set() else None
+    result.done = stop.set
     return result
 
 
@@ -501,6 +510,7 @@ def read_record(blob, name=''):
         raise ValueError('The AI reading needs Claude (ANTHROPIC_API_KEY)')
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('File must be under 12 MB for the AI reading')
+    entered = time.time()
     import ai_agent
     # 1C93: the file's name too — it often carries the quotation's reference or IMPORT / EXPORT
     named = [{'type': 'text', 'text': 'File name: ' + re.sub(r'[\r\n]+', ' ', str(name))[:160]}] if str(name or '').strip() else []
@@ -553,9 +563,9 @@ def read_record(blob, name=''):
         pages_ = sum(1 for b in content if b.get('type') == 'image')
         other = look(min(TIME_LIMIT * 1.15, max(LOOK_TIME + 9.0 * (pages_ - 1), time.time() - started + 5.0)) - (time.time() - started))
         if other:
-            bad, gone = QT.against(other, rec) + QT.other_basis(other, rec), QT.missed(other, rec)
+            bad, gone = QT.against(other, rec) + QT.other_basis(other, rec), QT.missed_in(look.quick(), other, rec)
             if (bad or gone) and spare and spare.get('lines') and not QT.exact(spare):
-                b2, g2 = QT.against(other, spare) + QT.other_basis(other, spare), QT.missed(other, spare)
+                b2, g2 = QT.against(other, spare) + QT.other_basis(other, spare), QT.missed_in(look.quick(), other, spare)
                 if len(b2) + len(g2) < len(bad) + len(gone):               # neither comes to the printed total: the one the scan's second reader agrees with more
                     rec, raw, bad, gone = spare, first, b2, g2
             if (bad or gone) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
@@ -563,7 +573,7 @@ def read_record(blob, name=''):
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
                     rec2 = reconcile(record_from(r2))
-                    b2, g2 = QT.against(other, rec2) + QT.other_basis(other, rec2), QT.missed(other, rec2)
+                    b2, g2 = QT.against(other, rec2) + QT.other_basis(other, rec2), QT.missed_in(look.quick(), other, rec2)
                     rounds = 2
                     if rec2.get('lines') and (QT.exact(rec2) or len(b2) + len(g2) <= len(bad) + len(gone)):
                         rec, raw, bad, gone = rec2, r2, b2, g2
@@ -577,12 +587,15 @@ def read_record(blob, name=''):
                 rec['blur'] = True
     elif scan and len([l for l in rec.get('lines') or [] if l.get('rate')]) > 1:
         # 1D08: the total proves the figures, not that each stands on its own fee: two prices that changed places add up as well
-        other = look(min(SWAP_WAIT, started + TIME_LIMIT - time.time()))
+        other = look.quick()
 
         def both(r):
             a, g = QT.uncounted(other, r)
             return a + [x for x in QT.swapped(other, r) if x['text'] not in {y['text'] for y in a}], g
         turned, gone = both(rec) if other else ([], [])
+        if turned or gone or not other or other.get('blur'):               # 1D12: said by the quick reading: the thorough one has the last word
+            other = look(min(LOOK_TIME if turned or gone else 2 * SWAP_WAIT, started + TIME_LIMIT * 1.15 - time.time())) or other
+            turned, gone = both(rec) if other else ([], [])
         if turned or gone:
             if rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(turned, gone))}]
@@ -639,8 +652,9 @@ def read_record(blob, name=''):
             rec['unsure'] = odd
     if rec.get('check', {}).get('ok'):
         AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur') if rec.get(k)}))
+    look.done()
     out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds,
-           'took': {'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
+           'took': {'prep': round(started - entered, 1), 'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
     # 1D10: nothing proves these fees: the system's own reading goes with them — its pages were read already for the comparison, so the
     # page need not send the file a second time and wait for it
     if seen:

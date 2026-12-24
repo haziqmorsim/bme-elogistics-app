@@ -96,7 +96,50 @@ if FONT:
         check('sentences %d: a figure read differently is not' % i, not Q.confirms(look, record(bad)))
         check('sentences %d: a fee left out is not' % i, not Q.confirms(look, record(ls[:-1])))
 
+# ── the whole reading with a made-up answer of Claude: right → settled at once, the thorough second reading never begins; wrong twice → said
+if FONT:
+    import io
+    import json
+    import ai_agent
+    A.enabled = lambda: True
+    ai_agent.enabled = lambda: True
+    THOROUGH = []
+    real = Q.second_look
+    Q.second_look = lambda *a: THOROUGH.append(1) or real(*a)
+
+    def pdf(ps, seed):
+        b = io.BytesIO()
+        page(ps, seed).save(b, 'PDF', resolution=200, quality=85)
+        return b.getvalue()
+
+    def answers(ls):
+        ai_agent._send = lambda body, deadline=None: {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': json.dumps(
+            {'supplier': 'ALPHA SAMPLE FREIGHT SDN BHD', 'lines': [{'description': x[0], 'rate': x[1], 'unit': x[2]} for x in ls]})}]}
+    ps, ls = DOCS[0]
+    answers(ls)
+    got = A.read_record(pdf(ps, 21), 'a.pdf')
+    check('right: settled by one look', got.get('seen') and not got['record'].get('unsure') and not got['record'].get('unread') and not THOROUGH, (got.get('took'), got['record'].get('unsure'), got['record'].get('unread'), THOROUGH))
+    bad = [list(x) for x in ls]
+    bad[0][1] = 3850
+    answers(bad)
+    got = A.read_record(pdf(ps, 22), 'b.pdf')
+    check('wrong twice: said', not got.get('seen') and THOROUGH and (got['record'].get('unsure') or got['record'].get('unread') or got['record'].get('unprinted')), (got.get('took'), got['record'].get('unsure'), got['record'].get('unread')))
+    answers(ls[:-1])
+    got = A.read_record(pdf(ps, 23), 'c.pdf')
+    check('a fee left out twice: said', not got.get('seen') and (got['record'].get('unread') or got['record'].get('unsure')), (got.get('took'), got['record'].get('unread')))
+    TAB = ['Seal Fee ........ RM 25.00', 'Documentation Fee ........ RM 185.00', 'Customs Clearance ........ RM 300.00', 'Total ........ RM 510.00']
+    tl = [('Seal Fee', 185, 'SHPT'), ('Documentation Fee', 25, 'SHPT'), ('Customs Clearance', 300, 'SHPT')]
+    ai_agent._send = lambda body, deadline=None: {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': json.dumps(
+        {'supplier': 'ALPHA SAMPLE FREIGHT SDN BHD', 'quotedTotal': {'total': 510}, 'lines': [{'description': x[0], 'rate': x[1], 'unit': x[2]} for x in tl]})}]}
+    got = A.read_record(pdf(TAB, 24), 'd.pdf')
+    check('two prices that changed places: said though they add up', not got.get('seen') and got['record'].get('unsure'), (got.get('took'), got['record'].get('check'), got['record'].get('unsure')))
+
 # ── invoices
+import invoice_scanner as S      # noqa: E402
+
+tax = lambda gross, sst: S.align_summary({'tableCheck': {'validated': True}, 'pages': [1], 'fees': [{'netRM': 2001.49}], 'summary': {'netRM': 2001.49, 'sstRM': sst, 'grossRM': gross}})['summary']['sstRM']      # noqa: E731
+check('the printed tax stays beside a rounding line', tax(2121.60, 120.09) == 120.09 and tax(2121.55, 120.09) == 120.09, (tax(2121.60, 120.09), tax(2121.55, 120.09)))
+check('a tax misread is still put right by the total', tax(2121.58, 120.04) == 120.09, tax(2121.58, 120.04))
 check('SI2026 is not S12026', C.letters_kept('SI2026-73285', 'S12026-73285') and C.letters_kept('CI2026041', 'C12026041'))
 check('another figure is another number', not C.letters_kept('SI2026-73285', 'S12026-73286') and not C.letters_kept('CI20260B1', 'CI2026081') and not C.letters_kept('A1234', 'A1235'))
 check('a Malay total is a total', bool(R._TOTAL_LINE.search('JUMLAH BESAR (RM)   4,479.20')) and bool(R._TOTAL_LINE.search('GRAND TOTAL 1,060.00')))

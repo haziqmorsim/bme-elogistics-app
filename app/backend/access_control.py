@@ -139,9 +139,6 @@ def _upgrade_schema(c):
         c.execute('ALTER TABLE bm_registration_requests ADD COLUMN IF NOT EXISTS verification_attempts INTEGER NOT NULL DEFAULT 0')
         c.execute('ALTER TABLE bm_registration_requests ADD COLUMN IF NOT EXISTS verification_sent_at BIGINT')
         c.execute('CREATE INDEX IF NOT EXISTS idx_bm_registration_status ON bm_registration_requests(status,requested_at)')
-        c.execute('''CREATE TABLE IF NOT EXISTS bm_password_reset_requests (
-          user_id BIGINT PRIMARY KEY, requested_at BIGINT NOT NULL,
-          FOREIGN KEY(user_id) REFERENCES bm_users(id) ON DELETE CASCADE)''')
         # Older installations used an admin/user-only CHECK constraint. Upgrade just
         # the constraint; existing users, password hashes and sessions are preserved.
         c.execute("ALTER TABLE bm_users DROP CONSTRAINT IF EXISTS bm_users_role_check")
