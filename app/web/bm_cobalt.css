@@ -607,3 +607,5 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor #worksh
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #jaPage .ja-pop-acts .ja-see{background:#2f63dd!important;color:#fff!important;border:1px solid #2f63dd!important;font-weight:700!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #jaPage .ja-pop-acts .ja-see:is(:hover,:focus-visible){background:#2653c2!important;border-color:#2653c2!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #quoteEditor .quote-grid td.amount:has(>:is(.qi-chip,.qi-add.hint)){white-space:normal!important}
+/* 1D14 · the shortcut key inside a blue button (Explain next fee E, Approve this fee A) was white on white */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body :is(.vx-btn-primary,.bm-explain-next,.bm-explain-save,.bm-confirm-fee,[data-side-confirm]) kbd{background:rgba(255,255,255,.18)!important;color:#fff!important;border-color:rgba(255,255,255,.4)!important}
