@@ -95,9 +95,11 @@ def clean_price(q):
     unit = unit_of(q.get('unit'))
     if not unit:
         raise PriceError('The price is per what? Write the unit, e.g. 40ft container or case')
-    s = re.sub(r'^(RM|MYR)\s*', '', str(q.get('rate') if q.get('rate') is not None else '').strip().replace(',', ''), flags=re.I)
+    s = re.sub(r'^(RM|MYR)\s*', '', str(q.get('rate') if q.get('rate') is not None else '').strip(), flags=re.I)
     if not s:
         raise PriceError('Write the price in RM')
+    if ',' in s and re.fullmatch(r'\d{1,3}(,\d{3})+(\.\d*)?', s):   # 1D19: 1,250.00 — but "40,5" is not 405
+        s = s.replace(',', '')
     if not re.fullmatch(r'\d{1,8}(\.\d{1,4})?', s) or not 0 < float(s) <= 10_000_000:
         raise PriceError('"%s" is not a price in RM' % _clean(q.get('rate'), 20))
     name = _clean(q.get('name'), 160)
@@ -198,3 +200,51 @@ def delete(pid, actor):
         audit_actor.log_event(c, 'fixed_price', pid, 'DELETE', actor, before=json.loads(r[0] or '{}'))
         c.commit()
     return {'deleted': pid}
+
+
+def save_many(items, actor):
+    """1D19 · the rows of an imported price list (fixed_price_import.read) that were left ticked: all of them, or none when one
+    cannot be saved. items: [{'price': {…}, 'id': the price it changes or '', 'stamp': when that one was last saved}]."""
+    if not isinstance(items, list) or not items:
+        raise PriceError('Tick at least one price')
+    if len(items) > 500:
+        raise PriceError('At most 500 prices at a time')
+    recs = []
+    for i, x in enumerate(items):
+        x = x if isinstance(x, dict) else {}
+        try:
+            recs.append((clean_price(x.get('price')), _id(x['id']) if x.get('id') else '', str(x.get('stamp') or '')))
+        except KeyError as exc:
+            raise PriceError(str(exc).strip("'")) from None
+        except PriceError as exc:
+            raise PriceError('Price %d: %s' % (i + 1, exc)) from None
+    now, who, made, changed = _now(), _who(actor), 0, 0
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        rows = {r[0]: (json.loads(r[1] or '{}'), str(r[2])) for r in c.execute('SELECT id, payload, updated_at FROM bm_fixed_prices').fetchall()}
+        keys = {_same(p): pid for pid, (p, _) in rows.items()}
+        for rec, pid, stamp in recs:
+            twin = keys.get(_same(rec))
+            if pid and pid not in rows:
+                raise PriceError('%s, %s is not in the list any more — import the file again' % (rec['name'], rec['supplier']))
+            if pid and stamp and stamp != rows[pid][1]:
+                raise PriceError('Someone changed %s, %s a moment ago — import the file again' % (rec['name'], rec['supplier']))
+            if twin and twin != pid:
+                raise PriceError('%s already has a price for %s per %s — import the file again' % (rec['supplier'], rec['name'], _words(rec['unit'])))
+            text = json.dumps(rec, ensure_ascii=False)
+            if pid:
+                c.execute('UPDATE bm_fixed_prices SET kind=?, supplier=?, payload=?, updated_at=?, updated_by=? WHERE id=?', (rec['kind'], rec['supplier'], text, now, who, pid))
+                audit_actor.log_event(c, 'fixed_price', pid, 'UPDATE', actor, before=rows[pid][0], after=rec)
+                changed += 1
+            else:
+                if len(rows) >= MAX_ROWS:
+                    raise PriceError('The list is full (%d prices) — delete old ones first' % MAX_ROWS)
+                pid = str(uuid.uuid4())
+                c.execute('INSERT INTO bm_fixed_prices(id, kind, supplier, payload, created_at, updated_at, updated_by) VALUES(?,?,?,?,?,?,?)',
+                          (pid, rec['kind'], rec['supplier'], text, now, now, who))
+                audit_actor.log_event(c, 'fixed_price', pid, 'CREATE', actor, after=rec)
+                made += 1
+            rows[pid] = (rec, now)
+            keys[_same(rec)] = pid
+        c.commit()
+    return {'made': made, 'changed': changed}

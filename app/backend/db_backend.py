@@ -276,6 +276,18 @@ def _get_pool(dsn):
         if dsn not in _pools:_pools[dsn]=_SafePool(dsn)
         return _pools[dsn]
 
+def _plain(v):
+    """1D19: a text PostgreSQL can hold — without the NUL characters some PDFs carry in their words, and without half an
+    emoji (a note cut in the middle of one)."""
+    return v.replace('\x00','').encode('utf-8','replace').decode('utf-8') if isinstance(v,str) else v
+
+def _plain_args(args):
+    return {k:_plain(v) for k,v in args.items()} if isinstance(args,dict) else tuple(_plain(v) for v in args)
+
+def _refused_text(exc):
+    # psycopg refuses such a text before anything is sent, so the statement can simply be sent again without them
+    return isinstance(exc,UnicodeEncodeError) or 'NUL (0x00)' in str(exc)
+
 class _PGConnection:
     def __init__(self, dsn):
         self._pool=_get_pool(dsn)
@@ -308,7 +320,11 @@ class _PGConnection:
         if is_identity_insert and 'RETURNING' not in translated.upper():
             translated=translated.rstrip(';')+' RETURNING id'
         # 1C97b: with an (empty) list of values psycopg reads every % as a placeholder, so "LIKE 'blobs/%'" without values failed
-        cur.execute(translated, None if not args and '%' in translated else args if args is not None else ())
+        try:
+            cur.execute(translated, None if not args and '%' in translated else args if args is not None else ())
+        except (psycopg.DataError,UnicodeEncodeError) as exc:
+            if not args or not _refused_text(exc):raise
+            cur.execute(translated,_plain_args(args))
         wrapped=_PGCursor(cur,self);wrapped._bm_query=translated
         if is_identity_insert:
             record=cur.fetchone()
@@ -316,7 +332,7 @@ class _PGConnection:
         return wrapped
     def executemany(self, query, rows):
         translated=_to_pg_sql(query)
-        with self._cx.cursor() as cur:cur.executemany(translated,rows)
+        with self._cx.cursor() as cur:cur.executemany(translated,[_plain_args(r) for r in rows])   # cleaned before: the rows are sent one by one
     def executescript(self,script):
         # Used only with internal fixed DDL. SQL statements in this project contain
         # no embedded semicolons in string literals.

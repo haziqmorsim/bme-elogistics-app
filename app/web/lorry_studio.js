@@ -166,17 +166,17 @@ function paintTyped(){const box=S.el.querySelector('#lzsTyped'),btn=S.el.querySe
 function scrollToSel(){const b=S.el.querySelector('.lzs-pk.on');if(b)b.scrollIntoView({block:'nearest',behavior:'smooth'})}
 function paintViews(){S.el.querySelectorAll('.lzs-views [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.mode))}
 
-async function loadLists(){
- try{const r=await fetch('/api/deliveries/packing-lists',{credentials:'same-origin'});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);
+async function loadLists(){const me=S;   // 1D19: the planner closed (or opened again) while the lists were on their way: nothing left to fill
+ try{const r=await fetch('/api/deliveries/packing-lists',{credentials:'same-origin'});const j=await r.json().catch(()=>({}));if(S!==me)return;if(!r.ok)throw new Error(j.error||r.status);
   S.lists=j.lists||[];
   if(!S.listId&&S.doNo){const hit=S.lists.find(l=>(l.dos||[]).includes(S.doNo));if(hit)S.listId=hit.id}
   const sel=S.el.querySelector('#lzsList');sel.innerHTML='<option value="">None — packages typed below</option>'+S.lists.map(l=>`<option value="${esc(l.id)}"${l.id===S.listId?' selected':''}>${esc(l.label)} · ${l.packages} pkgs</option>`).join('');
   if(S.listId)await pickList(S.listId,true);else paintDo()}
- catch(e){const sel=S.el.querySelector('#lzsList');sel.innerHTML='<option value="">Packing lists could not be loaded</option>'}}
-async function pickList(id,keepDo){
+ catch(e){if(S!==me)return;const sel=S.el.querySelector('#lzsList');sel.innerHTML='<option value="">Packing lists could not be loaded</option>'}}
+async function pickList(id,keepDo){const me=S;
  S.listId=id;S.listPk=[];if(!keepDo)S.doNo='';
- if(id){try{const r=await fetch('/api/deliveries/packing-lists/'+encodeURIComponent(id),{credentials:'same-origin'});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);S.listPk=j.packages||[]}
-  catch(e){toast('The packing list could not be opened: '+e.message)}}
+ if(id){try{const r=await fetch('/api/deliveries/packing-lists/'+encodeURIComponent(id),{credentials:'same-origin'});const j=await r.json().catch(()=>({}));if(S!==me||S.listId!==id)return;if(!r.ok)throw new Error(j.error||r.status);S.listPk=j.packages||[]}
+  catch(e){if(S!==me)return;toast('The packing list could not be opened: '+e.message)}}
  if(S.doNo&&!S.listPk.some(p=>String(p.doNo||'').trim()===S.doNo))S.doNo='';
  paintDo();S.dirty=true;recompute(false);if(S.viewer&&S.plan.count)S.viewer.replay()}
 function paintDo(){const dos=[...new Set(S.listPk.map(p=>String(p.doNo||'').trim()).filter(Boolean))].sort();

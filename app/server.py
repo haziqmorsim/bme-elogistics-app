@@ -1268,6 +1268,7 @@ class Handler(SimpleHTTPRequestHandler):
             # 1C69: a manager's / COO's tick on a fee changes no content — view access is enough (the role is checked there)
             if method=='POST' and re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/fee-tick',url):level='view'
             if method=='POST' and url=='/api/quotation-board/fee-kinds':level='view'   # 1C73: reads the sections, saves nothing
+            if method=='POST' and url=='/api/quote-data/export':level='view'   # 1D19: lays out what the page shows, saves nothing
             if not access.allowed_any(user,family or (module,),level):
                 name=access.MODULE_NAME.get(module,module)
                 self.respond(403,{'error':('Your account can open '+name+' but not change it' if level=='edit' and access.allowed(user,module,'view') else 'Your account is not authorized for '+name+' ('+level+')')});return True
@@ -3316,6 +3317,12 @@ class Handler(SimpleHTTPRequestHandler):
             # 1D16 · Quote Data › Fixed Prices (Quote Data edit — the gate checked it)
             import fixed_prices
             try:
+                if url=='/api/quotation-fixed-prices/read':   # 1D19: a price list in Excel, read into rows to check (nothing is saved)
+                    import fixed_price_import
+                    n=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<n<=fixed_price_import.MAX_BYTES:return self.respond(413,{'error':'The file must be under 6 MB'})
+                    return self.respond(200,fixed_price_import.read(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))))
+                if url=='/api/quotation-fixed-prices/import':return self.respond(200,fixed_prices.save_many(self._json_body(600000).get('items'),user))
                 req=self._json_body(20000)
                 if url=='/api/quotation-fixed-prices':return self.respond(200,{'price':fixed_prices.create(req.get('price'),user)})
                 um=re.fullmatch(r'/api/quotation-fixed-prices/([a-fA-F0-9-]{36})(/delete)?',url)
@@ -3447,6 +3454,18 @@ class Handler(SimpleHTTPRequestHandler):
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except workorders.Conflict as exc:return self.respond(409,{'error':str(exc)})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url=='/api/quote-data/export':
+            # 1D19 · Quote Data in Excel: the page's own tables laid out with the logo and lines (nothing is stored)
+            try:
+                import quote_data_export
+                req=self._json_body(4000000)
+                blob=quote_data_export.make(req)
+                self.send_response(200)
+                self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition','attachment; filename="'+quote_data_export.file_name(req.get('file'))+'"')
+                self.send_header('Content-Length',str(len(blob)));self.send_header('Cache-Control','no-store')
+                self.end_headers();self.wfile.write(blob);return
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quote-records'):
             # 1C52 · quote records: supplier + From → To (master list) + the scanned quotation's rates
             import quote_records
@@ -3460,7 +3479,8 @@ class Handler(SimpleHTTPRequestHandler):
                     name=unquote(self.headers.get('X-Original-Filename','')).strip()
                     blob=self.rfile.read(length)
                     with _PDF_TURN:got=quote_text_read.read(blob,name)
-                    return self.respond(200,got)
+                    import route_side
+                    return self.respond(200,route_side.fill_direction(got))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(500,{'error':'This file could not be read: '+type(exc).__name__})
             if url=='/api/quote-records/read':
@@ -3474,7 +3494,8 @@ class Handler(SimpleHTTPRequestHandler):
                     import ai_agent
                     if ai_agent.paused():
                         self.rfile.read(length);return self.respond(409,{'error':'Claude is not available right now — the system reads the file itself','system':True})   # 1C99
-                    return self.respond(200,ai_quote_read.read_record(self.rfile.read(length),name))
+                    import route_side
+                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_record(self.rfile.read(length),name)))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
             try:

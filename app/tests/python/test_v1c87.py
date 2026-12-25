@@ -238,7 +238,7 @@ for f in ('packing_loadplan.js', 'packing_combine.js', 'packing_page.js'):
     check('printed sheet with table lines: ' + f, 'border:1px solid #9aabb6' in (W / f).read_text(encoding='utf-8'))
 qr = (W / 'quote_records.js').read_text(encoding='utf-8')
 check('Quote records: Compare quotations (redone, asked) — the analysis first, graph left, validity right, the compare list going down',
-      'function compareBoardHtml(list)' in qr and 'compareBoardHtml(boardList)' in qr and '${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? \'\' : table}' in qr
+      'function compareBoardHtml(list)' in qr and 'compareBoardHtml(boardList)' in qr and '${head}${sumHtml}${pager}<div class="qr-cx-top${side ? \' beside\' : \'\'}">${priceChartHtml(cols, cargo, bySlot)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? \'\' : table}' in qr
       and 'calc.estimate(y, cargo)' in qr and 'Valid until</th>' in qr and 'Total incl. SST' in qr)
 check('Quote records: a route split into like-for-like comparisons (lorry sizes, containers, barge, LCL)',
       'function cxGroups(g)' in qr and 'function kindOf(x)' in qr and 'function eqKey(text)' in qr and 'data-qcxgrp=' in qr and 'By equipment' in qr)
@@ -246,7 +246,7 @@ qcss = (W / 'quote_records.css').read_text(encoding='utf-8')
 check('Quote records: the compare list fits a phone screen (up and down only)', '@media (max-width:640px){\n  .qr-app .qr-cx-wrap{width:100%;overflow-x:visible}' in qcss
       and 'html body .qr-app table.qr-cx-t{width:100%!important;min-width:0!important;table-layout:fixed}' in qcss)
 check('Quote records: the graph on the left is the price history — each supplier a step line, earlier (replaced) quotations as hollow dots, today marked',
-      'function phSeries(cols, cargo)' in qr and 'function priceChartHtml(cols, cargo)' in qr and "(y.history || []).filter(h => h && typeof h === 'object' && Array.isArray(h.lines))" in qr
+      'function phSeries(cols, cargo, order)' in qr and 'function priceChartHtml(cols, cargo, order)' in qr and "(y.history || []).filter(h => h && typeof h === 'object' && Array.isArray(h.lines))" in qr
       and 'class="dot${p.was ? \' was\' : \'\'}"' in qr and 'class="now"' in qr and "host.addEventListener('mouseover'" in qr and '.qr-app .qr-ph-plot .dot.was circle:not(.hit)' in qcss)
 check('Quote records: the figures before an edit are shown with the quotation', 'function editsHtml(x)' in qr and '${editsHtml(x)}' in qr)
 qsrc = (APP / 'backend' / 'quote_records.py').read_text(encoding='utf-8')

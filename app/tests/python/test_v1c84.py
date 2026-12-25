@@ -75,7 +75,7 @@ check('Analysis: the grand total is the last line and does not cover the lines a
 
 # ── 5 · Quote records redone ─────────────────────────────────────────────────────────────────────────────────
 # 1C85: the tiles became a Status filter beside the search (each with its count)
-check('a status filter: all, valid, ending in 30 days, expired, withdrawn', 'data-qstatus' in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr and '(${count(f)})</option>' in qr)
+check('a status filter: all, valid, ending in 30 days, expired, withdrawn', 'data-qstatus' in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr and '[f, l, count(f)]' in qr)
 check('the validity timeline: a bar per quote by route, today a line, month ticks', 'function ganttHtml(list)' in qr and 'qr-g-bar st-${k}' in qr and '--qr-now:${now}%' in qr
       and '.qr-app .qr-g-row .qr-g-track{position:relative' in qrcss)
 check('the timeline can be hidden (remembered)', "localStorage.setItem('bm.qr.gantt'" in qr)

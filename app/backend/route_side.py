@@ -99,3 +99,29 @@ def direction(rec):
         if sa and sb and sa != sb:
             return 'Domestic'
     return ''
+
+
+def trade(rec):
+    """1D19 · Import, Export or Domestic from the countries of the two ends (From → To, else the ports), for a quotation
+    that does not say it; '' when a place is not known or both ends are abroad."""
+    import price_scope
+    for a, b in ((rec.get('origin'), rec.get('destination')), (rec.get('pol'), rec.get('pod'))):
+        ca, cb = price_scope.country(a), price_scope.country(b)
+        if ca and cb:
+            if ca == cb == 'Malaysia':
+                return 'Domestic'
+            return 'Import' if cb == 'Malaysia' else 'Export' if ca == 'Malaysia' else ''
+    return ''
+
+
+def fill_direction(got):
+    """The reading {record, text: {record}} with the direction filled in where the quotation does not print it."""
+    for r in (got.get('record'), (got.get('text') or {}).get('record') if isinstance(got.get('text'), dict) else None):
+        if isinstance(r, dict) and not r.get('direction'):
+            try:
+                way = trade(r)
+            except Exception:  # noqa: BLE001 — a help only: the reading stands without it
+                way = ''
+            if way:
+                r['direction'] = way
+    return got

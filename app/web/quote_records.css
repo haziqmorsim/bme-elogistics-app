@@ -866,8 +866,9 @@ html body .qr-app table.qr-cx-t{width:calc(190px + var(--n,2) * 300px);max-width
 }
 
 /* 1C87 · price history (left): a step line per supplier, a dot per quotation (earlier ones hollow), today marked */
-.qr-app{--qr-s1:#257de0;--qr-s2:#f47230;--qr-s3:#75a2f8;--qr-s4:#f2a600;--qr-s5:#ee7fac;--qr-s6:#008a17;--qr-s7:#6a4ce2;--qr-s8:#ec4647}
-html[data-theme="dark"] .qr-app{--qr-s1:#338ced;--qr-s2:#e76624;--qr-s3:#6392f2;--qr-s4:#d28e05;--qr-s5:#e24d8b;--qr-s6:#0aac23;--qr-s7:#9887ef;--qr-s8:#eb6263}
+/* 1D19: told apart by everyone, colour-blind readers too (the weakest two of the eight differ by 9 in light, 11 in dark), and no teal */
+.qr-app{--qr-s1:#2f6fed;--qr-s2:#e8590c;--qr-s3:#7a1454;--qr-s4:#4c5a09;--qr-s5:#b3209b;--qr-s6:#8490a6;--qr-s7:#47158f;--qr-s8:#a65a65}
+html[data-theme="dark"] .qr-app{--qr-s1:#6c9bff;--qr-s2:#ff8a4c;--qr-s3:#e263b1;--qr-s4:#70742f;--qr-s5:#8b5689;--qr-s6:#d8e5fd;--qr-s7:#7c59e3;--qr-s8:#dbb1b7}
 .qr-app .qr-ph-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px}
 .qr-app .qr-ph-legend span{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap}
 .qr-app .qr-ph-legend i{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--c);transform:translateY(-3px)}
@@ -920,7 +921,7 @@ html body .qr-app .qr-cx-x:hover{opacity:1;background:color-mix(in srgb,var(--qr
 .qr-app .qr-ph-plot .ser.ended{opacity:.5}
 .qr-app .qr-ph-plot .dot.end .endc{fill:var(--c);stroke:var(--qr-card);stroke-width:1.5}
 .qr-app .qr-ph-plot .dot.end .arr{fill:none;stroke:var(--c);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.qr-app .qr-ph-plot .endl{font-size:11px;font-weight:800;fill:var(--c);font-variant-numeric:tabular-nums}
+.qr-app .qr-ph-plot .endl{font-size:11px;font-weight:800;fill:color-mix(in srgb,var(--c) 55%,var(--qr-ink));font-variant-numeric:tabular-nums}
 .qr-app .qr-ph-plot .endl.left{text-anchor:end}
 .qr-app .qr-ph-plot .endl.ended{opacity:.6}
 .qr-app .qr-ph-plot svg.sm .endl{font-size:12px}
@@ -990,3 +991,149 @@ html body .qr-app .qr-tag.qr-doubt{cursor:pointer;font:inherit;font-size:11.5px;
 html body .qr-app .qr-aicheck.qr-tocheck{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:500;font-size:12px;line-height:1.35}
 html body .qr-app .qr-aicheck.qr-tocheck b{font-weight:750;margin-right:2px}
 html body .qr-app .qr-aicheck.qr-tocheck span{padding:2px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--qr-exp) 35%,var(--qr-line));overflow-wrap:anywhere}
+
+/* ═══ 1D19 · Quote records: how many of each state at a glance; several quotations scanned one after another; routes whose
+   columns line up; the comparison over the full width with one colour a supplier; a shorter record and a shorter form ═══ */
+html body .qr-app .qr-hero2{align-items:center}
+html body .qr-app .qr-hero2 h2{margin:0 0 6px}
+html body .qr-app .qr-hero2>div:first-child{flex:1 1 300px;min-width:0}
+.qr-app .qr-cx-top{align-items:stretch}.qr-app .qr-cx-top.beside{align-items:start}
+html body .qr-app .qr-head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+html body .qr-app label.qr-scanbtn{position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}
+html body .qr-app .qr-scanbtn input{position:absolute;width:1px;height:1px;opacity:0}
+html body .qr-app .qr-scanbtn:focus-within{outline:3px solid color-mix(in srgb,var(--qr) 45%,transparent);outline-offset:2px}
+/* the states: a click shows them */
+html body .qr-app .qr-stats{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}
+html body .qr-app .qr-stat{--c:var(--qr-muted);display:inline-flex;align-items:center;gap:7px;min-height:32px;margin:0;padding:4px 6px 4px 12px;border:1px solid var(--qr-line);border-radius:999px;background:var(--qr-card);color:var(--qr-ink);font:inherit;font-size:12.5px;font-weight:650;line-height:1.2;cursor:pointer;box-shadow:none}
+html body .qr-app .qr-stat b{min-width:22px;padding:3px 7px;border-radius:999px;text-align:center;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
+html body .qr-app .qr-stat.s-valid{--c:var(--qr-ok)}html body .qr-app .qr-stat:is(.s-soon,.s-ask){--c:var(--qr-soon)}html body .qr-app .qr-stat.s-future{--c:var(--qr-fut)}html body .qr-app .qr-stat.s-expired{--c:var(--qr-exp)}
+html body .qr-app .qr-stat:hover{border-color:var(--c)}
+html body .qr-app .qr-stat[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:color-mix(in srgb,var(--c) 8%,var(--qr-card))}
+html body .qr-app .qr-stat:focus-visible{outline:2px solid var(--qr);outline-offset:2px}
+/* a route: its heading and Start a job; the same columns in every route */
+html body .qr-app .qr-rbar{display:flex;align-items:center}
+html body .qr-app .qr-rbar .qr-rhead2{flex:1 1 auto;min-width:0;width:auto}
+html body .qr-app .qr-route2.open .qr-rbar{border-bottom:1px solid var(--qr-grid-l);background:color-mix(in srgb,var(--qr) 7%,transparent)}
+html body .qr-app .qr-route2.open .qr-rhead2{border-bottom:0;background:none}
+html body .qr-app .qr-rjob{flex:none;margin:0 14px 0 0}
+html body .qr-app .qr-rs.later{background:color-mix(in srgb,var(--qr-fut) 14%,transparent);color:var(--qr-fut)}
+html body .qr-app .qr-asklink{display:block;margin:7px 0 0;padding:0;border:0;background:none;color:var(--qr);font:inherit;font-size:12px;font-weight:700;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;box-shadow:none;min-height:0}
+@media (min-width:901px){
+ html body .qr-app .qr-rtable{table-layout:fixed}
+ html body .qr-app .qr-rtable td{overflow-wrap:anywhere}
+ .qr-app .qr-rtable .c-no{width:9%}.qr-app .qr-rtable .c-sup{width:22%}.qr-app .qr-rtable .c-mode{width:15%}.qr-app .qr-rtable .c-cargo{width:14%}.qr-app .qr-rtable .c-amt{width:13%}.qr-app .qr-rtable .c-val{width:15%}.qr-app .qr-rtable .c-fees{width:5%}.qr-app .qr-rtable .c-act{width:7%}
+ html body .qr-app .qr-rtable .qr-ref{max-width:100%;white-space:normal}
+ html body .qr-app .qr-rtable :is(th,td).act{width:auto}
+}
+/* the comparison: the whole width; a supplier keeps its colour in its chip, its line and its column */
+html body .qr-app .qr-cx-wrap{width:100%}
+@media (min-width:641px){html body .qr-app table.qr-cx-t{width:100%;min-width:calc(130px + var(--n,2) * 98px)}html body .qr-app .qr-cx-t th.qr-cx-k{width:clamp(130px,15%,230px)}}
+html body .qr-app .qr-cx-t [class*="qr-pill"]{max-width:100%;white-space:normal;text-align:center}
+/* more quotations than fit side by side: the others are a page further, nothing is read sideways */
+.qr-app .qr-cx-pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0;font-size:12.5px;color:var(--qr-muted)}
+.qr-app .qr-cx-pager span{margin-right:auto}.qr-app .qr-cx-pager b{color:var(--qr-ink);font-weight:700}
+html body .qr-app .qr-cx-pager .qr-btn{min-height:30px;padding:4px 14px}.qr-app .qr-cx-pager .qr-btn:disabled{opacity:.45;cursor:default}
+@media (max-width:640px){.qr-app .qr-cx-pager span{flex:1 0 100%}html body .qr-app .qr-cx-pager .qr-btn{flex:1 1 0;min-height:40px}}
+.qr-app .qr-ph-plot .endl{paint-order:stroke;stroke:var(--qr-card);stroke-width:3.5px;stroke-linejoin:round}
+.qr-app .qr-ph-plot .lead{fill:none;stroke:var(--c);stroke-width:1;opacity:.6}
+.qr-app .qr-cx-stat b,.qr-app .qr-cx-stat small{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.qr-app .qr-cx-dates b{white-space:normal;overflow-wrap:anywhere}.qr-app .qr-cx-dates small{white-space:normal}
+html body .qr-app .qr-cx-sup i{background:var(--c,var(--qr-ok))}
+html body .qr-app .qr-cx-sup[data-far]:not(.off) i{background:transparent;color:var(--qr-muted)!important;box-shadow:inset 0 0 0 1.5px var(--qr-line)}
+@media (max-width:640px){.qr-app .qr-cx-sups:has([data-far]) .qr-cx-sup[data-far]:not(.off){display:none}}
+html[data-theme="dark"] body .qr-app .qr-cx-sup:not(.off) i{color:#10192b}
+.qr-app .qr-cx-c{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px;vertical-align:-1px}
+/* a quotation: its state and what to do next beside its name; what it comes to beside how long it holds */
+html body .qr-app .qr-dhead{align-items:center}
+.qr-app .qr-dside{display:grid;justify-items:end;gap:10px}
+.qr-app .qr-dgo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+html body .qr-app .qr-dtop{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;margin:0 0 14px}
+html body .qr-app .qr-dtop>#qrHero:empty{display:none}
+html body .qr-app .qr-dtop>#qrHero{display:grid}
+html body .qr-app .qr-dtop .qr-hero,html body .qr-app .qr-dtop .qr-valid{margin:0}
+html body .qr-app .qr-dtop .qr-valid{align-content:center;display:grid}
+.qr-app .qr-nf{display:none}
+html body .qr-app .qr-facts.qr-ship{gap:2px 0!important;padding:6px 2px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+html body .qr-app .qr-facts.qr-ship>div{margin:0;padding:8px 14px!important;border:0!important}
+html body .qr-app .qr-rates-t td.qr-rem{white-space:normal}
+.qr-app .qr-ask{display:grid;gap:10px;margin:0 0 14px;padding:14px;border:1px solid color-mix(in srgb,var(--qr-soon) 45%,var(--qr-line));border-radius:14px;background:color-mix(in srgb,var(--qr-soon) 7%,var(--qr-card))}
+.qr-app .qr-askh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+html body .qr-app .qr-ask textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--qr-line);border-radius:10px;background:var(--qr-card);color:var(--qr-ink);font:inherit;font-size:13px;font-weight:500;line-height:1.5;resize:vertical}
+.qr-app .qr-askb{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.qr-app .qr-askb small{flex:1 1 220px;font-size:12px;color:var(--qr-muted)}
+/* the form: a fee on one line, the rest of it under More */
+html body .qr-app .qr-fee-a{grid-template-columns:minmax(0,1fr) auto auto auto 26px}
+.qr-app .qr-fee-sst{display:inline-flex;align-items:center;gap:5px;padding:0 4px;font-size:12px;font-weight:700;color:var(--qr-muted)}
+html body .qr-app .qr-fee-sst input{width:auto;min-height:0;margin:0}
+html body .qr-app .qr-fee-more{min-width:58px}
+.qr-app .qr-fee-sum{display:block;margin:5px 2px 0;font-size:12px;color:var(--qr-muted);overflow-wrap:anywhere}
+html body .qr-app .qr-fee-b{margin-top:7px}
+html body .qr-app :is(.qr-fee-b,.qr-fee-sum)[hidden]{display:none}
+.qr-app .qr-readroute{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;font-size:12.5px}
+/* several quotations chosen together */
+.qr-app .qr-queue{display:grid;gap:10px;margin:0 0 16px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--qr) 35%,var(--qr-line));border-radius:14px;background:color-mix(in srgb,var(--qr) 5%,var(--qr-card))}
+.qr-app .qr-queue-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.qr-app .qr-queue-h b{font-size:14.5px}
+.qr-app .qr-queue-h span{display:flex;flex-wrap:wrap;gap:8px}
+.qr-app .qr-queue ol{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.qr-app .qr-queue li{--c:var(--qr-muted);display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;max-width:100%;padding:5px 11px;border:1px solid var(--qr-line);border-radius:10px;background:var(--qr-card);font-size:12.5px;overflow-wrap:anywhere}
+.qr-app .qr-queue li small{color:var(--c);font-size:11.5px;font-weight:700}
+.qr-app .qr-queue li.q-on{--c:var(--qr);border-color:var(--qr);font-weight:750}
+.qr-app .qr-queue li.q-saved{--c:var(--qr-ok)}.qr-app .qr-queue li.q-ready{--c:var(--qr-ok)}.qr-app .qr-queue li.q-err{--c:var(--qr-exp)}
+.qr-app .qr-queue li.q-skipped{opacity:.65;text-decoration:line-through}
+html body .qr-app.qr-dropping{outline:3px dashed var(--qr);outline-offset:-3px;border-radius:18px}
+html body .qr-modal.qr-app{padding-bottom:0}
+@media (max-width:900px){
+ html body .qr-app .qr-rjob{margin:0 12px 0 0}
+ .qr-app .qr-dhead{flex-wrap:wrap}.qr-app .qr-dside{justify-items:start;width:100%}.qr-app .qr-dgo{justify-content:flex-start}
+}
+@media (max-width:640px){
+ html body .qr-app .qr-head-actions{width:100%}
+ html body .qr-app .qr-head-actions>*{flex:1 1 auto}
+ html body .qr-app .qr-search2 .qr-stats{grid-column:1/-1}
+ html body .qr-app .qr-rbar{flex-wrap:wrap}html body .qr-app .qr-rjob{margin:0 14px 12px}
+ html body .qr-app .qr-fee-a{grid-template-columns:auto minmax(0,1fr) 30px}
+ html body .qr-app .qr-fee-a>input{grid-column:1/3;grid-row:1}
+ html body .qr-app .qr-fee-a .qr-x{grid-column:3;grid-row:1}
+ html body .qr-app .qr-fee-a .qr-fee-rate{grid-column:1/-1;grid-row:2}
+ html body .qr-app .qr-fee-a .qr-fee-sst{grid-column:1;grid-row:3}
+ html body .qr-app .qr-fee-a .qr-fee-more{grid-column:2/-1;grid-row:3;justify-self:end}
+}
+/* 1D19 · on a phone: a fee is two lines (its name and what it comes to; its rate and unit), a supplier's quotation is its
+   name and its total, then its kinds of fee one line each — not every column under the other */
+@media (max-width:640px){
+ html body .qr-app table.bm-stack:is(.qr-rates-t,.qr-cmp-t):not(#a):not(#b):not(#c) tr>:is(td,th)::before{display:none!important}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tr{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 6px;align-items:baseline;padding:9px 12px!important}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tr>:is(td,th){padding:0!important;background:none!important}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tbody tr>td:first-child{grid-column:1/3;grid-row:1}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tbody tr>td:last-child{grid-column:3;grid-row:1;text-align:right!important}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tbody tr>td:nth-child(2){grid-column:1;grid-row:2;font-size:12.5px;font-weight:600;color:var(--qr-muted)}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tbody tr>td:nth-child(3){grid-column:2;grid-row:2;font-size:12.5px;color:var(--qr-muted)}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tbody tr>td:nth-child(3)::before{display:inline!important;content:"per "!important;font-size:12.5px!important;font-weight:400!important;letter-spacing:0!important;text-transform:none!important;opacity:1!important}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tbody tr>td.qr-rem{grid-column:3;grid-row:2;text-align:right!important}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) tr.qr-sec{background:color-mix(in srgb,var(--qr) 6%,transparent)}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) :is(tr.qr-sec,tfoot tr)>:first-child{grid-column:1/3}
+ html body .qr-app table.bm-stack.qr-rates-t:not(#a):not(#b):not(#c) :is(tr.qr-sec,tfoot tr)>:last-child:not(:first-child){grid-column:3;text-align:right!important}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:10px 12px!important}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr>td{padding:0!important;background:none!important;order:4}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr.me{background:color-mix(in srgb,var(--qr) 9%,transparent)}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr>td:first-child{order:1}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr>td:nth-last-child(2){order:2;text-align:right!important}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr>td:last-child{order:3;grid-column:1/-1}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr>td.num:not(:nth-last-child(2)){grid-column:1/-1;display:flex!important;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:500}
+ html body .qr-app table.bm-stack.qr-cmp-t:not(#a):not(#b):not(#c) tr>td.num:not(:nth-last-child(2))::before{display:inline!important;font-size:12.5px!important;font-weight:400!important;letter-spacing:0!important;text-transform:none!important;opacity:.8!important}
+ html body .qr-app .qr-facts.qr-ship{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))!important}
+ html body .qr-app table.bm-stack:is(.qr-rates-t,.qr-cmp-t):not(#a):not(#b):not(#c) tr>:is(td,th){border:0!important}
+ html body .qr-app .qr-fee-b label:not(.qr-ck){max-width:100%;min-width:0}html body .qr-app .qr-fee-b label:has(select[data-lf="cond"],select[data-lf="kind"]){flex:1 1 100%}
+ html body .qr-app .qr-fee-b label select{flex:1 1 auto;min-width:0;width:auto;max-width:100%}
+ html body .qr-app .qr-cx-th b{font-size:10.5px!important;line-height:1.25}
+ .qr-app .qr-cx-t .qr-cx-c{display:block;margin:0 0 3px auto}
+ html body .qr-app .qr-search2 .qr-sf:has(select[data-qsort]):not(.qr-sf-alone){grid-column:auto}
+}
+@media (max-width:900px){
+ html[data-bm-skin] body .main .qr-app table.qr-rtable:not(#a):not(#b) td{border:0!important;background:none!important}
+ html body .qr-app .qr-rtable td.act{justify-self:end;width:auto}
+ html body .qr-app .qr-rtable td:nth-child(7)::after{content:none}
+ html body .qr-app .qr-rtable .qr-nf{display:inline}
+ html body .qr-app .qr-rhead2 .qr-rlow{margin-left:0;flex:1 1 100%}
+}

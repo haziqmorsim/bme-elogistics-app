@@ -181,3 +181,20 @@
     return bigFetch(input, init);
   };
 })();
+/* 1D19 · a file dropped beside the box it was meant for: the browser opened it in place of the page, and what was being
+   typed was lost. A place that takes files says so itself; anywhere else a dropped file now does nothing. */
+(function () {
+  if (window.__bmDropGuard) return;
+  window.__bmDropGuard = true;
+  function stray(e) {
+    var t = e.dataTransfer && e.dataTransfer.types, files = false;
+    for (var i = 0; t && i < t.length; i++) if (t[i] === 'Files') files = true;
+    if (!files || e.defaultPrevented) return;
+    var el = e.target;
+    if (el && el.matches && el.matches('input[type="file"]')) return;      // the browser's own drop into a file box
+    e.preventDefault();
+    if (e.type === 'dragover') e.dataTransfer.dropEffect = 'none';
+  }
+  window.addEventListener('dragover', stray);
+  window.addEventListener('drop', stray);
+})();

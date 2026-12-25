@@ -40,7 +40,7 @@ for f in ('web/quote_records.js', 'web/quote_records.css', 'web/quote_record_cal
     check('English only: ' + f, not re.search('[㐀-鿿]', read(f)))
 check('the job page loads the calculator before the route quotes, and the new files', 'src="quote_record_calc.js?v=1C85"></script><script src="job_lorry_pick.js?v=1C85"' in wbh
       and all(re.search(re.escape(f) + r'\?v=1C8[5-9]', wbh) for f in ('quotation_workbench.js', 'job_analysis.js', 'job_analysis.css', 'quotation_templates.css')))
-check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),'quote_records.js'" in rv)
+check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),'quote_records.js'" in rv)
 check('the hub loads the new menu', all(re.search(re.escape(f) + r'\?v=1C8[5-9]', idx) for f in ('left_nav.js', 'bm_phone_bar.js', 'lorry_view.js', 'request_view.js', 'bm_notify.js')))
 
 # ── "Quote Data" in the menu, Quote records first ──────────────────────────────────────────────────────────

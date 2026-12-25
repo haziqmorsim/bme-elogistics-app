@@ -238,7 +238,7 @@ try:
 except ImportError:
     print('openpyxl not installed — the Excel draft part is skipped')
 lq = read('web/lorry_quotes.js')
-check('Lorry Quotes CSV: the same formula guard as the other lists', "if(/^[=+\\-@\\t\\r]/.test(s)&&!/^[-+]?\\d[\\d,]*(\\.\\d+)?$/.test(s))s=\"'\"+s;" in lq)
+check('Lorry Quotes: the rates go out as an Excel file, its text never a formula (1D19; a CSV before)', "T.excel('Lorry quotes '" in lq and 'cell.quotePrefix = True' in read('backend/quote_data_export.py'))
 qrjs = read('web/quote_records.js')
 check('Quote records: a rate shows its own decimals (RM 0.125), amounts stay to the cent',
       "maximumFractionDigits: 4 });" in qrjs and qrjs.count('rmRate(l.rate') == 3 and 'rmRate(l.min, lc)' in qrjs)

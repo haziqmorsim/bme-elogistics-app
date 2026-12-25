@@ -17,6 +17,7 @@
   const canEdit = () => { const u = me(); return u.role === 'admin' || ['edit'].includes((u.permissions || {}).quotedata); };
   // 1C85: deleting a quote record for good is for a manager, the COO or an administrator
   const canDelete = () => ['admin', 'manager', 'coo'].includes(String(me().role || '').toLowerCase());
+  const ACCEPT = '.pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*';
   const S = { cxHide: (() => { try { return JSON.parse(localStorage.getItem('bm.qr.cxhide') || '{}') || {}; } catch (_) { return {}; } })(), cxListAll: false, list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false, gHide: (() => { try { return localStorage.getItem('bm.qr.gantt') === 'off'; } catch (_) { return false; } })(), gAll: false,
     // 1C85: many quotations — the list order, a mode, routes folded or opened in the list and on the timeline, its window
     sort: (() => { try { return localStorage.getItem('bm.qr.sort') || 'ends'; } catch (_) { return 'ends'; } })(), mode: '', fold: new Set(), openR: new Set(), more: new Set(), gFold: new Set(), gRange: (() => { try { return localStorage.getItem('bm.qr.grange') ?? '1y'; } catch (_) { return '1y'; } })(), calc: null };
@@ -35,26 +36,36 @@
   }
   // the routes and projects already in the records (for the route filter and the suggestions while typing)
   const norm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const routeKey = x => norm(x.origin) + '>' + norm(x.destination);
+  /* 1D19 · one place written two ways is one place (quote_data_tools.js) */
+  const QD = window.BMQuoteData || {}, placeKey = QD.placeKey || norm, memo = QD.memo || (fn => fn);
+  // worked out once for each record: hundreds of quotations stay quick to filter and to search
+  const once = fn => { const m = new WeakMap(); return x => { let r = m.get(x); if (r === undefined) { r = fn(x); m.set(x, r); } return r; }; };
+  const routeKey = x => { const a = placeKey(x.origin), b = placeKey(x.destination); return a === b ? norm(x.origin) + '>' + norm(x.destination) : a + '>' + b; };   // from a port to its own town: told apart letter by letter
+  const placeNames = once(list => QD.placeNames ? QD.placeNames(list.flatMap(x => [[x.origin, x.originGeo], [x.destination, x.destinationGeo]])) : new Map());
+  /** how the route of a record is written on this page: {o, d}, each {name, geo} */
+  const routeName = (x, list) => { const a = placeKey(x.origin), b = placeKey(x.destination), one = (k, v, g) => a !== b && (placeNames(S.list).get(k) || list && placeNames(list).get(k)) || { name: String(v || ''), geo: g || null };
+    return { o: one(a, x.origin, x.originGeo), d: one(b, x.destination, x.destinationGeo) }; };
   function routes() {
     const m = new Map();
-    for (const x of S.list) { const k = routeKey(x); const o = m.get(k); if (o) o.n++; else m.set(k, { key: k, label: `${x.origin} → ${x.destination}`, origin: x.origin, destination: x.destination, originGeo: x.originGeo || null, destinationGeo: x.destinationGeo || null, n: 1 }); }
+    for (const x of S.list) { const k = routeKey(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+    for (const [k, rows] of m) { const { o, d } = routeName(rows[0]); m.set(k, { key: k, label: `${o.name} → ${d.name}`, origin: o.name, destination: d.name, originGeo: o.geo, destinationGeo: d.geo, n: rows.length }); }
     return [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   }
   const projects = () => [...new Set(S.list.map(x => String(x.project || '').trim().toUpperCase()).filter(Boolean))].sort();
   // 1C53: routes used before (quote records first, then the requests) — one click fills From and To
   function usedRoutes(f) {
-    const cur = norm(f.origin) + '>' + norm(f.destination), seen = new Set([cur]), out = [];
+    const cur = norm(f.origin) + '>' + norm(f.destination), seen = new Set([cur]), out = [], sup = supKey(f.supplier), a = placeKey(f.origin), b = placeKey(f.destination);
+    const mine = new Set(sup ? S.list.filter(x => supKey(x.supplier) === sup).map(routeKey) : []), near = r => (mine.has(r.key) ? 3 : 0) + (a && placeKey(r.origin) === a ? 2 : 0) + (b && placeKey(r.destination) === b ? 2 : 0);
     const trips = window.BMTripRequests && window.BMTripRequests.routes ? window.BMTripRequests.routes(12) : [];
-    for (const r of [...routes(), ...trips]) { const k = norm(r.origin) + '>' + norm(r.destination); if (!r.origin || !r.destination || seen.has(k)) continue; seen.add(k); out.push(r); if (out.length >= 6) break; }
+    for (const r of [...routes().sort((x, y) => near(y) - near(x)), ...trips]) { const k = norm(r.origin) + '>' + norm(r.destination); if (!r.origin || !r.destination || seen.has(k)) continue; seen.add(k); out.push(r); if (out.length >= 6) break; }
     return out;
   }
   const placesUsed = () => { const m = new Map(); for (const x of S.list) for (const g of [x.originGeo, x.destinationGeo]) if (g && g.name && !m.has(g.name)) m.set(g.name, { ...g, area: g.area || '' }); return [...m.values()].slice(0, 8); };
-  const blank = () => { const r = routes().find(x => x.key === S.route);   // a new record starts on the route the list is filtered to
+  const blank = bare => { const r = bare ? null : routes().find(x => x.key === S.route);   // a new record starts on the route the list is filtered to
     return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: '', quoteRef: '', quoteDate: '', validFrom: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [blankLine('')], source: null, reading: '', fileName: '', readBy: '', mode: '', direction: '', term: '', pol: '', pod: '', consignee: '', contact: '', payment: '', validityNote: '', terms: '', cargo: {}, quotedTotal: {} }; };
 
   const wide = () => { try { return window.matchMedia('(min-width: 901px)').matches; } catch (_) { return true; } };
-  async function refresh() {
+  async function refresh(quiet) {
     try {
       const a = await api('/api/quote-records');
       S.list = a.records || []; S.loaded = true; S.error = '';
@@ -63,7 +74,7 @@
       // 1C84: no valid quote yet but older ones — show them all rather than an empty page; a wide screen opens the first
       if (!S.fTouched && S.filter === 'Valid' && S.list.length && !S.list.some(x => x.state === 'Valid')) S.filter = '';
     } catch (e) { S.error = e.message; S.loaded = true; }
-    render();
+    if (quiet !== true) { if (S.form && host) readForm(); render(); }
   }
   // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last 3 months" …
   const recOf = x => ({ origin: x.origin || '', destination: x.destination || '', date: x.quoteDate || x.validFrom || String(x.createdAt || '').slice(0, 10),
@@ -77,35 +88,47 @@
   const isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
   const startOf = x => x.validFrom || x.quoteDate || String(x.createdAt || '').slice(0, 10) || '';
   const daysLeft = x => { const e = dnum(x.validUntil), t = dnum(todayIso()); return e == null ? null : e - t; };
-  const isSoon = x => x.state === 'Valid' && daysLeft(x) != null && daysLeft(x) <= SOON;
+  // 1D19: a quotation that starts later is kept and shown, but it is not valid now: never counted as valid, never the lowest
+  const isFuture = x => x.state === 'Valid' && !!x.validFrom && x.validFrom > todayIso();
+  const isLive = x => x.state === 'Valid' && !isFuture(x);
+  const isSoon = x => isLive(x) && daysLeft(x) != null && daysLeft(x) <= SOON;
   /** valid · soon (ends within 30 days) · future (not valid yet) · expired · withdrawn */
-  const stKey = x => x.state === 'Withdrawn' ? 'withdrawn' : x.state === 'Expired' ? 'expired' : x.validFrom && x.validFrom > todayIso() ? 'future' : isSoon(x) ? 'soon' : 'valid';
+  const stKey = x => x.state === 'Withdrawn' ? 'withdrawn' : x.state === 'Expired' ? 'expired' : isFuture(x) ? 'future' : isSoon(x) ? 'soon' : 'valid';
   const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
   /** the state in words: "Valid · 104 days left", "Ends in 12 days", "Expired 3 Dec 2026" … */
   function stWords(x) {
     const k = stKey(x), n = daysLeft(x);
     if (k === 'withdrawn') return 'Withdrawn';
     if (k === 'expired') return 'Expired ' + day(x.validUntil);
-    if (k === 'future') return 'Valid from ' + day(x.validFrom);
+    if (k === 'future') return 'Starts ' + day(x.validFrom);
     if (k === 'soon') return 'Ends ' + inDays(n);
     return n == null ? 'Valid · no end date' : `Valid · ${n} days left`;
   }
   const pill = (x, big) => `<span class="qr-pill st-${stKey(x)}${big ? ' big' : ''}">${esc(stWords(x))}</span>`;
   /** how far into its validity a quote is (0 – 100 %), for the small bars */
   function elapsed(x) { const s = dnum(startOf(x)), e = dnum(x.validUntil), t = dnum(todayIso()); if (s == null || e == null || e <= s) return x.state === 'Expired' ? 100 : null; return Math.max(0, Math.min(100, (t - s) / (e - s) * 100)); }
-  const matches = (x, f) => !f || (f === 'Soon' ? isSoon(x) : x.state === f);
+  const matches = (x, f) => !f || (f === 'Soon' ? isSoon(x) : f === 'Future' ? isFuture(x) : f === 'Ask' ? askable(x) : x.state === f);
+  /** 1D19 · worth asking for new rates: it ends within 30 days or ended in the last 90, and the same supplier has no newer
+   *  quotation for the same thing on the route */
+  const ASK_BACK = 90;
+  function askable(x) {
+    if (!x || !x.validUntil || x.state === 'Withdrawn' || isFuture(x)) return false;
+    const n = daysLeft(x); if (n == null || n > SOON || n < -ASK_BACK) return false;
+    const sup = supKey(x.supplier), rk = routeKey(x), kind = kind1(x);
+    return !S.list.some(y => y.id !== x.id && y.state === 'Valid' && (!y.validUntil || y.validUntil > x.validUntil) && routeKey(y) === rk && supKey(y.supplier) === sup && kind1(y) === kind);
+  }
 
   /** 1C87 · the Route picker at the top: every route (of the Status and Mode chosen), the most quotations first */
   function routeOpts() {
     const G = byRoute(S.list.filter(x => matches(x, S.filter) && (!S.mode || x.mode === S.mode)));
-    if (S.route && !G.some(g => g.key === S.route)) { const x = S.list.find(r => routeKey(r) === S.route); if (x) G.unshift({ key: S.route, origin: x.origin, destination: x.destination, rows: [] }); }
+    if (S.route && !G.some(g => g.key === S.route)) { const x = S.list.find(r => routeKey(r) === S.route); if (x) { const { o, d } = routeName(x); G.unshift({ key: S.route, origin: o.name, destination: d.name, rows: [] }); } }
     // 1C95: every figure in the list counts the same thing — quotations ("All routes" showed how many routes there are)
     const nq = n => `${n} quote${n === 1 ? '' : 's'}`;
     return `<option value="">All routes — ${nq(G.reduce((a, g) => a + g.rows.length, 0))}</option>` + G.map(g => `<option value="${esc(g.key)}"${g.key === S.route ? ' selected' : ''}>${esc(g.origin)} → ${esc(g.destination)} — ${nq(g.rows.length)}</option>`).join('');
   }
-  function shown() {
-    const q = S.q.trim().toLowerCase();
-    let list = S.list.filter(x => matches(x, S.filter) && (!S.route || routeKey(x) === S.route) && (!S.mode || x.mode === S.mode));
+  function shown(state) {
+    const q = S.q.trim().toLowerCase(), f = state == null ? S.filter : state;
+    let list = S.list.filter(x => matches(x, f) && (!S.route || routeKey(x) === S.route) && (!S.mode || x.mode === S.mode));
     SSQ = { P: null, back: 0 };
     if (q && window.BMSmartSearch) { const r = window.BMSmartSearch.filter(list, S.q, recOf, { own: 'quote' }); list = r.rows; SSQ = { P: r.P, back: r.back }; }
     else if (q) list = list.filter(x => JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, (x.lines || []).map(l => l.type)]).toLowerCase().includes(q));
@@ -114,25 +137,26 @@
   /** the records of a list by route — the routes with the most valid quotes first; in a route, the chosen order */
   function byRoute(list) {
     const m = new Map();
-    for (const x of list) { const k = routeKey(x); if (!m.has(k)) m.set(k, { key: k, origin: x.origin, destination: x.destination, rows: [] }); m.get(k).rows.push(x); }
+    for (const x of list) { const k = routeKey(x); if (!m.has(k)) { const { o, d } = routeName(x, list); m.set(k, { key: k, origin: o.name, destination: d.name, rows: [] }); } m.get(k).rows.push(x); }
     const rank = x => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(x)];
-    const tot = x => { const t = totalOf(x); return t == null ? Infinity : t.v; };
+    const tot = x => { const t = total1(x); return t == null ? Infinity : t.v; };
     const by = { ends: (a, b) => rank(a) - rank(b) || String(b.validUntil || '9').localeCompare(String(a.validUntil || '9')),
       cheap: (a, b) => rank(a) - rank(b) || tot(a) - tot(b), newest: (a, b) => String(b.quoteDate || b.createdAt || '').localeCompare(String(a.quoteDate || a.createdAt || '')),
       supplier: (a, b) => String(a.supplier).localeCompare(String(b.supplier)) };
     const f = by[S.sort] || by.ends;
     for (const g of m.values()) g.rows.sort((a, b) => f(a, b) || String(a.supplier).localeCompare(String(b.supplier)));
-    return [...m.values()].sort((a, b) => b.rows.filter(x => x.state === 'Valid').length - a.rows.filter(x => x.state === 'Valid').length || b.rows.length - a.rows.length || `${a.origin}${a.destination}`.localeCompare(`${b.origin}${b.destination}`));
+    return [...m.values()].sort((a, b) => b.rows.filter(isLive).length - a.rows.filter(isLive).length || b.rows.length - a.rows.length || `${a.origin}${a.destination}`.localeCompare(`${b.origin}${b.destination}`));
   }
   /** what a quotation comes to: their own total when written, else the fees read for the cargo it was quoted for */
   function totalOf(x) {
     const qt = x.quotedTotal || {}; if (qt.total > 0) return { v: qt.total, how: 'their total' }; if (qt.before > 0) return { v: qt.before, how: 'their total before SST' };
     if (!C()) return null; const e = C().estimate(x); return e.total > 0 ? { v: e.total, how: 'the fees read' } : null;
   }
+  const total1 = once(totalOf);
   const cargoLine = x => { const c = x.cargo || {}; const p = [c.pkgs, c.cbm ? c.cbm + ' CBM' : '', c.kg ? Number(c.kg).toLocaleString('en-MY') + ' kg' : ''].filter(Boolean); return p.join(' · '); };
   /** the cheapest valid quotation on a route — "lowest RM 924.32 · FTL" */
   function routeLow(rows) {
-    const v = rows.filter(x => x.state === 'Valid').map(x => ({ x, t: totalOf(x) })).filter(r => r.t).sort((a, b) => a.t.v - b.t.v)[0];
+    const v = rows.filter(isLive).map(x => ({ x, t: total1(x) })).filter(r => r.t).sort((a, b) => a.t.v - b.t.v)[0];
     return v ? `lowest <b>${rm(v.t.v)}</b> · ${esc(short(v.x.supplier))}` : '';
   }
   const short = s => String(s || '').replace(/\s+(sdn\.?\s*bhd\.?|berhad|\(m\)|m\.?)\.?$/i, '').replace(/\s+(sdn\.?\s*bhd\.?)\.?$/i, '');
@@ -147,25 +171,30 @@
     if (S.cur) { host.innerHTML = pageHtml(detailHtml(S.cur), 'detail'); return; }
     const count = f => S.list.filter(x => matches(x, f)).length;
     const supplierFormLink = () => { try { const t = document.querySelector('.viewtab[data-view="supplier"]'); return t && !t.hidden && !t.classList.contains('bm-no-access') ? '<button type="button" class="qr-btn ghost" data-qa="supplierform" title="Supplier Quotes: submissions from the supplier form and older uploads">Supplier form submissions ↗</button>' : ''; } catch (_) { return ''; } };
-    const list = shown(); const boardList = list.length ? list.slice() : S.list;   // 1C87: the comparison takes the whole route even when the list below follows one comparison
-    const valid = S.list.filter(x => x.state === 'Valid');
+    const list = shown(); let boardList = list.length ? list.slice() : S.list;   // 1C87: the comparison takes the whole route even when the list below follows one comparison
+    // 1D19: "Ending soon", "Ask for new rates" or "Expired" choose what is listed — the comparison still has every valid quotation of those routes
+    if (list.length && S.filter && S.filter !== 'Valid') { const on = new Set(list.map(routeKey)), keep = SSQ, more = shown('Valid').filter(x => on.has(routeKey(x))); SSQ = keep; const ids = new Set(more.map(x => x.id)); boardList = [...more, ...list.filter(x => !ids.has(x.id))]; }
+    S._board = boardList;
+    const valid = S.list.filter(isLive), nLater = count('Future');
     const nSup = new Set(valid.map(x => norm(x.supplier))).size, nRoute = new Set(valid.map(routeKey)).size;
     const modes = [...new Set(S.list.map(x => x.mode).filter(Boolean))];
     const none = S.loaded && !S.list.length;
     const groups = byRoute(list);
-    const states = [['', 'All records'], ['Valid', 'Valid'], ['Soon', `Ending in ${SOON} days`], ['Expired', 'Expired'], ['Withdrawn', 'Withdrawn']];
-    const head = `<section class="qr-hero2"><div><span class="qr-eyebrow"><i aria-hidden="true"></i>Quote data</span><h2>Quote records</h2>
-      <p>${S.loaded && S.list.length ? `<b>${valid.length}</b> valid quotation${valid.length === 1 ? '' : 's'} from <b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'} — Start a job takes its suppliers and rates from here.` : 'Every supplier’s quotation per route — Start a job takes its suppliers and rates from here.'}</p></div>
-      <div class="qr-head-actions">${supplierFormLink()}<button type="button" class="qr-btn primary big" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button></div></section>`;
-    const tools = `<section class="qr-search2 qr-tools" role="search"><label class="qr-sf grow"><span>Search quote records</span><input type="search" data-qq value="${esc(S.q)}" placeholder="A supplier, QR no., fee, project — or “subang to miri”, “last 3 months”" aria-label="Search quote records"></label>
+    // 1D19: how many there are of each, at a glance — a click shows them ("Ask for new rates" only when there are some)
+    const states = [['Valid', 'Valid'], ['Soon', `Ending in ${SOON} days`], ['Future', 'Starting later'], ['Ask', 'Ask for new rates'], ['Expired', 'Expired'], ['Withdrawn', 'Withdrawn'], ['', 'All records']];
+    const stats = `<div class="qr-stats" role="group" aria-label="Status" data-qstatus>${states.map(([f, l]) => [f, l, count(f)]).filter(([f, , n]) => n || f === 'Valid' || f === '' || f === S.filter)
+      .map(([f, l, n]) => `<button type="button" class="qr-stat${f ? ' s-' + f.toLowerCase() : ''}" data-qf="${f}" aria-pressed="${S.filter === f}"${f === 'Ask' ? ` title="They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route"` : ''}>${l} <b>${n}</b></button>`).join('')}</div>`;
+    const head = `<section class="qr-hero2"><div><h2>Quote records</h2>
+      <p>${S.loaded && S.list.length ? `<b>${valid.length}</b> quotation${valid.length === 1 ? '' : 's'} valid today, from <b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'}${nLater ? `, and <b>${nLater}</b> that start${nLater === 1 ? 's' : ''} later` : ''}.` : 'Every supplier’s quotation per route. Start a job takes its suppliers and rates from here.'}</p></div>
+      <div class="qr-head-actions">${supplierFormLink()}${S.list.length && window.BMQuoteData ? `<button type="button" class="qr-btn" data-qa="export" ${S.busy === 'export' ? 'disabled' : ''} title="The quotations listed below and the comparison, as an Excel file">${S.busy === 'export' ? 'Making the file…' : 'Export to Excel'}</button>` : ''}<button type="button" class="qr-btn" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button>${canEdit() ? `<label class="qr-btn primary big qr-scanbtn" title="PDF, Excel, Outlook e-mail or photo. Choose one or several: they open one after another to be checked">Scan quotations<input type="file" data-qscan multiple accept="${ACCEPT}"></label>` : ''}</div></section>`;
+    const tools = `<section class="qr-search2 qr-tools" role="search"><label class="qr-sf grow"><span>Search quote records</span><input type="search" data-qq value="${esc(S.q)}" placeholder="A supplier, QR no., fee, project, or “subang to miri”" aria-label="Search quote records"></label>
       <label class="qr-sf qr-sf-route"><span>Route</span><select data-qroute aria-label="Route">${routeOpts()}</select></label>
-      <label class="qr-sf"><span>Status</span><select data-qstatus aria-label="Status">${states.map(([f, l]) => `<option value="${f}" ${S.filter === f ? 'selected' : ''}>${l} (${count(f)})</option>`).join('')}</select></label>
       ${modes.length > 1 ? `<label class="qr-sf"><span>Mode</span><select data-qmode aria-label="Mode"><option value="">All modes</option>${modes.map(m => `<option ${S.mode === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
-      <label class="qr-sf qr-sf-sort${modes.length > 1 ? ' qr-sf-alone' : ''}"><span>Sort</span><select data-qsort aria-label="Order"><option value="ends" ${S.sort === 'ends' ? 'selected' : ''}>Valid first, ending last</option><option value="cheap" ${S.sort === 'cheap' ? 'selected' : ''}>Cheapest first</option><option value="newest" ${S.sort === 'newest' ? 'selected' : ''}>Newest quotation first</option><option value="supplier" ${S.sort === 'supplier' ? 'selected' : ''}>Supplier A–Z</option></select></label>
-      ${window.BMSmartSearch && SSQ.P ? `<div class="qr-sf-chips">${window.BMSmartSearch.chips(SSQ.P, SSQ.back)}</div>` : ''}</section>`;
+      <label class="qr-sf qr-sf-sort${modes.length > 1 ? '' : ' qr-sf-alone'}"><span>Sort</span><select data-qsort aria-label="Order"><option value="ends" ${S.sort === 'ends' ? 'selected' : ''}>Longest valid</option><option value="cheap" ${S.sort === 'cheap' ? 'selected' : ''}>Cheapest</option><option value="newest" ${S.sort === 'newest' ? 'selected' : ''}>Newest</option><option value="supplier" ${S.sort === 'supplier' ? 'selected' : ''}>Supplier A–Z</option></select></label>
+      ${window.BMSmartSearch && SSQ.P ? `<div class="qr-sf-chips">${window.BMSmartSearch.chips(SSQ.P, SSQ.back)}</div>` : ''}${stats}</section>`;
     // 1C87 · the list follows the comparison (asked): a route picked in Route shows that route; on it, the like-for-like
     // comparison picked above shows only its quotations (a button shows the whole route again)
-    const X = !S.gHide && list.length ? cxContext(list) : null; S._cx = X;
+    const X = !S.gHide && list.length ? cxContext(boardList) : null; S._cx = X;
     let follow = '';
     if (X && X.picked && X.GG.length > 1 && !S.cxListAll) {
       const ids = new Set(X.grp.rows.map(y => y.id)); const keep = list.filter(y => ids.has(y.id)); list.length = 0; list.push(...keep);
@@ -177,7 +206,7 @@
     const routesBlock = list.length ? `<section class="qr-routes" aria-label="Quotations by route"><div class="qr-routes-head"><h3>By route <small>${list.length} quotation${list.length === 1 ? '' : 's'} · ${groups.length} route${groups.length === 1 ? '' : 's'}</small></h3>
         ${groups.length > 1 ? `<button type="button" class="qr-btn ghost sm" data-qa="openall">${groups.every(isOpen) ? 'Fold every route' : 'Open every route'}</button>` : ''}</div>
         ${follow}${groups.map(g => routeHtml(g, isOpen(g))).join('')}</section>`
-      : `<div class="qr-empty">${S.loaded ? `Nothing ${S.filter === 'Soon' ? `ends in the next ${SOON} days` : 'matches'}${S.q || S.mode ? ' here' : ''}.${S.route && S.q.trim() ? ' <button type="button" class="qr-btn sm" data-qa="allroutes">Search every route</button>' : ''}${S.filter || S.q || S.mode ? ' <button type="button" class="qr-btn sm ghost" data-qa="showall">Show all records</button>' : ''}` : '<span class="qr-loading">Loading the quote records…</span>'}</div>`;
+      : `<div class="qr-empty">${S.loaded ? `Nothing ${S.filter === 'Soon' ? `ends in the next ${SOON} days` : S.filter === 'Ask' ? 'needs new rates' : 'matches'}${S.q || S.mode ? ' here' : ''}.${S.route && S.q.trim() ? ' <button type="button" class="qr-btn sm" data-qa="allroutes">Search every route</button>' : ''}${S.filter || S.q || S.mode ? ' <button type="button" class="qr-btn sm ghost" data-qa="showall">Show all records</button>' : ''}` : '<span class="qr-loading">Loading the quote records…</span>'}</div>`;
     host.innerHTML = head + (S.error ? `<div class="qr-onboard bad"><h3>The quote records could not be read</h3><p>${esc(S.error)}</p><button type="button" class="qr-btn" data-qa="reload">Try again</button></div>` : '')
       + (none ? onboardHtml() : (S.error ? '' : `${tools}${list.length || S.list.length ? (S.gHide ? `<div class="qr-gshow"><button type="button" class="qr-btn ghost sm" data-qa="gfold">Show the comparison</button></div>` : compareBoardHtml(boardList)) : ''}${routesBlock}`));
     const gs = host.querySelector('.qr-g-scroll'), gg = gs && gs.querySelector('.qr-g');
@@ -187,31 +216,34 @@
   /** a quotation or the form on a page of its own: the way back to the list, where it is, and what can be done */
   function pageHtml(inner, kind) {
     const x = S.cur;
-    const where = kind === 'detail' && x ? `<span class="qr-crumb"><b>${esc(x.recordNo)}</b> · ${esc(x.origin)} <i aria-hidden="true">→</i> ${esc(x.destination)}</span>` : `<span class="qr-crumb"><b>${S.form && S.form.id ? 'Change ' + esc(S.form.recordNo || 'quote record') : 'New quote record'}</b></span>`;
+    const where = kind === 'detail' ? '' : `<span class="qr-crumb"><b>${S.form && S.form.id ? 'Change ' + esc(S.form.recordNo || 'quote record') : S.form && S.form.replaceOf ? 'Replace ' + esc(S.form.replaceNo || 'the quote record') : 'New quote record'}</b></span>`;
     const acts = kind === 'detail' && x && canEdit() ? `<span class="qr-pageacts"><button type="button" class="qr-btn" data-qa="edit">Edit</button><label class="qr-btn primary qr-replace" title="The supplier sent a new quotation for this route: scan it, check it, see every rate that went up or down, write why, and overwrite">Replace with a new quotation<input type="file" data-qreplace accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"></label><button type="button" class="qr-btn ghost" data-qa="${x.state === 'Withdrawn' ? 'restore' : 'withdraw'}">${x.state === 'Withdrawn' ? 'Restore' : 'Withdraw'}</button>${canDelete() ? '<button type="button" class="qr-btn ghost danger" data-qa="delask">Delete</button>' : ''}</span>` : '';
     return `<div class="qr-pagebar"><button type="button" class="qr-btn ghost qr-tolist" data-qa="${kind === 'form' ? 'cancel' : 'tolist'}">← Quote records</button>${where}${acts}</div><div class="qr-detail qr-page ${kind}">${inner}</div>`;
   }
   /** one route: its heading (how many quotations, how many valid, the lowest) — opened, its quotations in a table */
   function routeHtml(g, open) {
-    const nv = g.rows.filter(x => x.state === 'Valid').length, soon = g.rows.filter(isSoon).length, low = routeLow(g.rows);
-    const rows = open ? g.rows.map(rowHtml).join('') : '';
-    return `<section class="qr-route2${open ? ' open' : ''}" aria-label="${esc(g.origin)} to ${esc(g.destination)}"><button type="button" class="qr-rhead2" data-qfold="${esc(g.key)}" aria-expanded="${open}">
+    const nv = g.rows.filter(isLive).length, soon = g.rows.filter(isSoon).length, later = g.rows.filter(isFuture).length, low = routeLow(g.rows);
+    const rows = open ? g.rows.map(x => rowHtml(x, g)).join('') : '';
+    const job = open && canJob() ? `<button type="button" class="qr-btn sm qr-rjob" data-qjob="${esc(g.rows[0].id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : '';
+    return `<section class="qr-route2${open ? ' open' : ''}" aria-label="${esc(g.origin)} to ${esc(g.destination)}"><div class="qr-rbar"><button type="button" class="qr-rhead2" data-qfold="${esc(g.key)}" aria-expanded="${open}">
       <span class="qr-rcar" aria-hidden="true">${open ? '▾' : '▸'}</span><b>${esc(g.origin)} <i aria-hidden="true">→</i> ${esc(g.destination)}</b>
-      <span class="qr-rstats"><span class="qr-rs">${g.rows.length} quotation${g.rows.length === 1 ? '' : 's'}</span>${nv ? `<span class="qr-rs ok">${nv} valid</span>` : '<span class="qr-rs">none valid</span>'}${soon ? `<span class="qr-rs soon">${soon} ending soon</span>` : ''}</span>
-      ${low ? `<span class="qr-rlow">${low}</span>` : ''}</button>
-      ${open ? `<div class="qr-rtable-wrap"><table class="qr-rtable"><thead><tr><th>QR no.</th><th>Supplier</th><th>Mode · their ref.</th><th>Cargo quoted</th><th class="num">Comes to</th><th>Validity</th><th class="num">Fees</th><th class="act"><span class="qr-sr">Open</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}</section>`;
+      <span class="qr-rstats"><span class="qr-rs">${g.rows.length} quotation${g.rows.length === 1 ? '' : 's'}</span>${nv ? `<span class="qr-rs ok">${nv} valid</span>` : '<span class="qr-rs">none valid now</span>'}${soon ? `<span class="qr-rs soon">${soon} ending soon</span>` : ''}${later ? `<span class="qr-rs later">${later} start${later === 1 ? 's' : ''} later</span>` : ''}</span>
+      ${low ? `<span class="qr-rlow">${low}</span>` : ''}</button>${job}</div>
+      ${open ? `<div class="qr-rtable-wrap"><table class="qr-rtable"><colgroup><col class="c-no"><col class="c-sup"><col class="c-mode"><col class="c-cargo"><col class="c-amt"><col class="c-val"><col class="c-fees"><col class="c-act"></colgroup><thead><tr><th>QR no.</th><th>Supplier</th><th>Mode · their ref.</th><th>Cargo quoted</th><th class="num">Comes to</th><th>Validity</th><th class="num">Fees</th><th class="act"><span class="qr-sr">Open</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}</section>`;
   }
+  const canJob = () => !!(window.BMQuoteData && window.BMQuoteData.canStart && window.BMQuoteData.canStart());
   /** one quotation in its route's table — the whole row opens it */
-  function rowHtml(x) {
-    const ls = x.lines || [], k = stKey(x), el = elapsed(x), t = totalOf(x), cg = cargoLine(x);
+  function rowHtml(x, g) {
+    const own = g && (norm(x.origin) !== norm(g.origin) || norm(x.destination) !== norm(g.destination));   // 1D19
+    const ls = x.lines || [], k = stKey(x), el = elapsed(x), t = total1(x), cg = cargoLine(x);
     const out = S._cx && S._cx.hide.size && S._cx.hide.has(cxSup(x)) && S._cx.grp.rows.some(y => y.id === x.id);   // 1C87
     return `<tr class="k-${k}${out ? ' qr-out' : ''}" data-qopen="${esc(x.id)}" tabindex="0" title="Open ${esc(x.recordNo)}"><td class="qr-no">${esc(x.recordNo)}</td>
-      <td><b class="qr-sup">${esc(x.supplier)}</b>${x.project ? `<small>${esc(x.project)}</small>` : ''}${out ? '<small class="qr-outtag">left out of the comparison</small>' : ''}</td>
+      <td><b class="qr-sup">${esc(x.supplier)}</b>${x.project ? `<small>${esc(x.project)}</small>` : ''}${own ? `<small title="The route as this quotation writes it">${esc(x.origin)} → ${esc(x.destination)}</small>` : ''}${out ? '<small class="qr-outtag">left out of the comparison</small>' : ''}</td>
       <td>${modeOf(x) ? `<span class="qr-mode">${esc(modeOf(x))}</span>` : ''}${x.quoteRef ? `<small class="qr-ref">${esc(x.quoteRef)}</small>` : ''}</td>
       <td>${cg ? esc(cg) : '<span class="qr-muted">—</span>'}</td>
       <td class="num">${t ? `<b>${rm(t.v)}</b><small>${esc(t.how)}</small>` : '<span class="qr-muted">no total</span>'}</td>
-      <td>${pill(x)}${el == null ? '' : `<span class="qr-vbar" aria-hidden="true"><i style="width:${el.toFixed(1)}%"></i></span>`}</td>
-      <td class="num">${ls.length}</td>
+      <td>${pill(x)}${el == null ? '' : `<span class="qr-vbar" aria-hidden="true"><i style="width:${el.toFixed(1)}%"></i></span>`}${canEdit() && askable(x) ? `<button type="button" class="qr-asklink" data-qask="${esc(x.id)}" title="A message to ${esc(x.supplier)}, ready to send">Ask for new rates</button>` : ''}</td>
+      <td class="num">${ls.length}<span class="qr-nf"> fee${ls.length === 1 ? '' : 's'}</span></td>
       <td class="act"><button type="button" class="qr-btn sm" data-qopen="${esc(x.id)}">Open</button></td></tr>`;
   }
   /** no record yet: what a quote record is, in three steps, and the button */
@@ -250,11 +282,12 @@
     if (m === 'Land' || /lorry|truck|trailer|prime\s*mover|crane|\b\d+(?:\.\d+)?\s*(?:t|ton|tonne)s?\b/i.test(all)) return 'Lorry';
     return m || 'Other';
   }
+  const kind1 = once(kindOf);
   const KIND_WORD = { Lorry: 'Lorry & haulage', Container: 'Container (FCL)', Barge: 'Barge & vessel', LCL: 'LCL (by CBM)', Air: 'Air', Courier: 'Courier', Other: 'Other' };
   /** a route's quotations in like-for-like groups: by kind, then by shared equipment sizes */
   function cxGroups(g) {
     const sizes = y => new Set((y.lines || []).flatMap(l => eqKey(l.type).split(' ')).filter(Boolean));
-    const byKind = new Map(); for (const y of g.rows) { const k = kindOf(y); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(y); }
+    const byKind = new Map(); for (const y of g.rows) { const k = kind1(y); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(y); }
     const out = [];
     for (const [kind, ys] of byKind) {
       const sets = ys.map(sizes), par = ys.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i]));
@@ -274,7 +307,7 @@
      earlier quotation of the record (replaced ones stay in its history) and the supplier's earlier records on the same
      like-for-like comparison. A step line per supplier: a price holds from the quotation's date until the next one. */
   const PH_COL = ['--qr-s1', '--qr-s2', '--qr-s3', '--qr-s4', '--qr-s5', '--qr-s6', '--qr-s7', '--qr-s8'];
-  function phSeries(cols, cargo) {
+  function phSeries(cols, cargo, order) {
     const calc = C(); if (!calc) return [];
     const m = new Map();
     for (const c of cols) { const y = c.y, k = short(y.supplier).toLowerCase(); if (!m.has(k)) m.set(k, { name: short(y.supplier), pts: [], cur: null });
@@ -289,22 +322,24 @@
     const out = [...m.values()].filter(x => x.pts.length).map(x => ({ ...x, pts: x.pts.sort((a, b) => a.d - b.d || a.was - b.was) }));
     const last = x => x.pts[x.pts.length - 1].v;
     return out.sort((a, b) => (a.cur == null) - (b.cur == null) || (a.cur ?? last(a)) - (b.cur ?? last(b)) || a.name.localeCompare(b.name)).slice(0, 8)
-      .map((x, i) => ({ ...x, col: PH_COL[i] }));
+      .map((x, i) => { const at = (order || []).indexOf(x.name.toLowerCase().trim()); return { ...x, col: PH_COL[(at >= 0 ? at : i) % PH_COL.length] }; });   // 1D19: the colour follows the supplier, not its rank
   }
-  function priceChartHtml(cols, cargo) {
-    const ser = phSeries(cols, cargo); const pts = ser.flatMap(x => x.pts);
+  function priceChartHtml(cols, cargo, order) {
+    const ser = phSeries(cols, cargo, order); const pts = ser.flatMap(x => x.pts);
     const head = `<div class="qr-cx-ct">Price history <small>what each came to, for the same cargo</small></div>`;
     if (!pts.length) return `<div class="qr-cx-card">${head}<p class="qr-muted qr-ph-none">No totals to chart yet — the quotations have no fees that count for this cargo.</p></div>`;
     const t = dnum(todayIso()), phone = typeof window !== 'undefined' && window.innerWidth < 640;
-    const W = phone ? 340 : 640, H = phone ? 240 : 250, L = phone ? 58 : 62, R = phone ? 58 : 74, T = 14, B = 26;
+    const W = phone ? 340 : 640, H = phone ? 240 : 250, R = phone ? 58 : 74, T = 14, B = 26; let L = phone ? 58 : 62;
     let x0 = Math.min(...pts.map(p => p.d), t - 60), x1 = Math.max(t + 20, ...pts.map(p => p.d + 20), ...ser.map(x => { const p = x.pts[x.pts.length - 1]; return p.until != null ? Math.min(p.until, t + 400) : t + 20; }));
     const a = new Date(x0 * 864e5); a.setUTCDate(1); x0 = Math.round(a.getTime() / 864e5);
     const bb = new Date(x1 * 864e5); bb.setUTCMonth(bb.getUTCMonth() + 1, 1); x1 = Math.round(bb.getTime() / 864e5);
-    const vs = pts.map(p => p.v); let y0 = Math.min(...vs), y1 = Math.max(...vs); const pad = Math.max((y1 - y0) * .18, y1 * .06, 1); y0 = Math.max(0, y0 - pad); y1 += pad;
+    const vs = pts.map(p => p.v); let y0 = Math.min(...vs), y1 = Math.max(...vs); const pad = Math.max((y1 - y0) * .18, y1 * (y1 - y0 < y1 * .004 ? .06 : .004), 1);   // 1D19: prices that differ by little are still told apart
+    y0 = Math.max(0, y0 - pad); y1 += pad;
     const st = Math.pow(10, Math.floor(Math.log10((y1 - y0) / 4))), stp = [1, 2, 2.5, 5, 10].map(k => k * st).find(k => (y1 - y0) / k <= 5) || st * 10;
     y0 = Math.floor(y0 / stp) * stp; y1 = Math.ceil(y1 / stp) * stp;
     const X = d => L + (d - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
     const kfmt = v => stp >= 1e5 && v >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : stp >= 1e3 && v >= 1e3 ? +(v / 1e3).toFixed(2) + 'k' : Number(v).toLocaleString('en-MY', { maximumFractionDigits: 0 });
+    for (let v = y0; v <= y1 + stp / 2; v += stp) L = Math.max(L, Math.ceil(26 + kfmt(v).length * (phone ? 6.4 : 5.6)));
     let grid = ''; for (let v = y0; v <= y1 + stp / 2; v += stp) grid += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" class="yl">RM ${kfmt(v)}</text>`;
     const months = (x1 - x0) / 30.4, every = phone ? (months > 18 ? 6 : months > 8 ? 3 : months > 4 ? 2 : 1) : (months > 30 ? 6 : months > 14 ? 3 : months > 7 ? 2 : 1);
     for (const m = new Date(x0 * 864e5); m.getTime() / 864e5 <= x1; m.setUTCMonth(m.getUTCMonth() + every)) { const d = Math.round(m.getTime() / 864e5); if (d < x0 || d > x1 - 5) continue;
@@ -325,11 +360,14 @@
         : `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.6" class="endc"/>`;
       labs.push({ x: ex, y: ey, t: rm(lp.v).replace('.00', ''), col: x.col, ended });
       return `<g class="ser${ended ? ' ended' : ''}" style="--c:var(${x.col})"><path d="${dd}" class="ln"/><g class="dot end" data-qph="${esc(etip)}" data-qopen="${esc(lp.id)}"><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="10" class="hit"/>${endMark}</g>${dots}</g>`; }).join('');
-    // the end labels: on the lines still running (on all when every line has ended); kept apart and inside the plot
+    // the end labels: on the lines still running (on all when every line has ended), inside the plot; one that would touch
+    // another is moved up or down (1D19: only then, with a thin line back to its end)
     if (labs.some(l => !l.ended)) for (let i = labs.length - 1; i >= 0; i--) if (labs[i].ended) labs.splice(i, 1);
-    labs.sort((a, b) => a.y - b.y); for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 14) labs[i].y = labs[i - 1].y + 14;
-    const lbl = labs.map(l => { const right = l.x + 8 + l.t.length * 6.6 < W - 2; const ty = Math.min(H - B - 2, Math.max(T + 8, l.y - 7));
-      return `<text x="${(right ? l.x + 8 : l.x - 4).toFixed(1)}" y="${(right ? l.y + 4 : ty).toFixed(1)}" class="endl${l.ended ? ' ended' : ''}${right ? '' : ' left'}" style="--c:var(${l.col})">${esc(l.t)}</text>`; }).join('');
+    labs.sort((a, b) => a.y - b.y); const put = [];
+    const lbl = labs.map(l => { const w = l.t.length * (phone ? 6.9 : 6.4), right = l.x + 8 + w < W - 2, a0 = right ? l.x + 8 : l.x - 4 - w, own = Math.min(H - B - 2, Math.max(T + 8, right ? l.y + 4 : l.y - 7));
+      const ty = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map(k => own + k * 13).find(y => y >= T + 8 && y <= H - B - 2 && !put.some(q => q.a < a0 + w + 4 && q.a + q.w > a0 - 4 && Math.abs(q.y - y) < 12.5)) ?? own;
+      put.push({ a: a0, w, y: ty });
+      return `${Math.abs(ty - own) > 3 ? `<path d="M${l.x.toFixed(1)},${l.y.toFixed(1)}L${(right ? a0 - 2 : a0 + w + 2).toFixed(1)},${(ty - 4).toFixed(1)}" class="lead" style="--c:var(${l.col})"/>` : ''}<text x="${(right ? l.x + 8 : l.x - 4).toFixed(1)}" y="${ty.toFixed(1)}" class="endl${l.ended ? ' ended' : ''}${right ? '' : ' left'}" style="--c:var(${l.col})">${esc(l.t)}</text>`; }).join('');
     const earlier = ser.reduce((n, x) => n + x.pts.filter(p => p.was).length, 0);
     const legend = `<div class="qr-ph-legend">${ser.map(x => { const lp = x.pts[x.pts.length - 1], fp = x.pts[0], ch = x.pts.length > 1 ? lp.v - fp.v : null;
       return `<span style="--c:var(${x.col})"><i></i><b>${esc(x.name)}</b> ${rm(x.cur != null ? x.cur : lp.v)}${ch != null && Math.abs(ch) >= .005 ? `<small class="${ch > 0 ? 'up' : 'down'}">${ch > 0 ? '▲' : '▼'} ${rm(Math.abs(ch))} since ${day(isoOf(fp.d)).replace(/^\d+ /, '')}</small>` : ''}${x.cur == null && lp.until != null && lp.until < t ? `<small>ended ${day(isoOf(lp.until))}</small>` : ''}</span>`; }).join('')}</div>`;
@@ -339,7 +377,7 @@
   }
   function cxData(g) {
     const calc = C(); if (!calc) return null;
-    const ref = g.rows.find(y => y.state === 'Valid') || g.rows[0]; const cargo = calc.cargoOf(ref);
+    const ref = g.rows.find(isLive) || g.rows[0]; const cargo = calc.cargoOf(ref);
     const live = y => /valid|soon/.test(stKey(y));   // valid today (a quotation not valid yet is shown, not ranked)
     const cols = g.rows.map(y => { let e = null; try { e = calc.estimate(y, cargo); } catch (_) { e = null; }
       const by = {}, names = {}, eq = {}, eqNames = {}, kb = {}, kNames = {}; let cond = 0;
@@ -377,32 +415,43 @@
     const live = y => /valid|soon/.test(stKey(y));
     const X = cxContext(list); if (!X) return '';
     const { route, GG, grp, hide } = X;
-    const sups = [...new Map(grp.rows.map(y => [cxSup(y), short(y.supplier)])).entries()];
+    const sups = [...new Map(grp.rows.map(y => [cxSup(y), short(y.supplier)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    const order = sups.map(([k]) => k), slot = new Map(order.length <= PH_COL.length ? order.map((k, i) => [k, i]) : []), colOf = k => slot.has(k) ? `var(${PH_COL[slot.get(k)]})` : 'var(--qr-muted)';
     const g = { key: route.key, origin: route.origin, destination: route.destination, rows: grp.rows.filter(y => !hide.has(cxSup(y))) };
-    const supBar = sups.length > 1 ? `<div class="qr-cx-sups" aria-label="Suppliers in this comparison"><span>Suppliers</span>${sups.map(([k, n]) => `<button type="button" class="qr-cx-sup${hide.has(k) ? ' off' : ''}" data-qcxsup="${esc(k)}" aria-pressed="${!hide.has(k)}" title="${hide.has(k) ? 'Put ' + esc(n) + ' back in the comparison' : 'Leave ' + esc(n) + ' out of the comparison'}"><i aria-hidden="true">${hide.has(k) ? '+' : '✓'}</i>${esc(n)}</button>`).join('')}${hide.size ? `<button type="button" class="qr-btn ghost sm" data-qcxsupall>Show all (${hide.size} left out)</button>` : '<small>click a supplier to leave it out</small>'}</div>` : '';
-    if (!g.rows.length) return `<section class="qr-gantt qr-cx" aria-label="Compare quotations"><div class="qr-cx-head"><h3>Compare quotations <small>${esc(route.origin)} → ${esc(route.destination)} · ${esc(grp.label)}</small></h3><button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold">Hide ▴</button></div>${supBar}<p class="qr-muted">Every supplier is left out — click one to put it back.</p></section>`;
+    const supBar = () => sups.length > 1 ? `<div class="qr-cx-sups" aria-label="Suppliers in this comparison"><span>Suppliers</span>${sups.map(([k, n]) => `<button type="button" class="qr-cx-sup${hide.has(k) ? ' off' : ''}" data-qcxsup="${esc(k)}" aria-pressed="${!hide.has(k)}"${slot.has(k) ? ` style="--c:${colOf(k)}"` : ' data-far'} title="${hide.has(k) ? 'Put ' + esc(n) + ' back in the comparison' : 'Leave ' + esc(n) + ' out of the comparison'}"><i aria-hidden="true">${hide.has(k) ? '+' : '✓'}</i>${esc(n)}</button>`).join('')}${hide.size ? `<button type="button" class="qr-btn ghost sm" data-qcxsupall>Show all (${hide.size} left out)</button>` : '<small>click a supplier to leave it out</small>'}</div>` : '';
+    if (!g.rows.length) return `<section class="qr-gantt qr-cx" aria-label="Compare quotations"><div class="qr-cx-head"><h3>Compare quotations <small>${esc(route.origin)} → ${esc(route.destination)} · ${esc(grp.label)}</small></h3><button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold">Hide ▴</button></div>${supBar()}<p class="qr-muted">Every supplier is left out — click one to put it back.</p></section>`;
     const D = cxData(g); if (!D) return '';
-    const { cols, low, kinds, cargo, restKinds, eqRows } = D;
-    const head = `<div class="qr-cx-head"><h3>Compare quotations <small>${esc(g.origin)} → ${esc(g.destination)} · ${esc(grp.label)} · ${cols.length} quotation${cols.length === 1 ? '' : 's'} · for ${esc(cargoWords(cargo))}</small></h3>
+    const { low, cargo, restKinds, eqRows } = D, every = D.cols;
+    /* 1D19: as many quotations side by side as can be read, the lowest first; the others a page further — nothing is read sideways */
+    const hostW = (host && host.clientWidth) || 1200, fit = hostW < 640 ? (every.some(c => c.total >= 1e4) ? 2 : 3) : Math.max(4, Math.min(PH_COL.length, Math.floor((hostW - 240) / 112)));
+    const pages = Math.ceil(every.length / fit), at = S.cxPage && S.cxPage.key === X.key ? Math.max(0, Math.min(pages - 1, S.cxPage.n)) : 0, from = Math.min(at * fit, Math.max(0, every.length - fit)), cols = every.slice(from, from + fit);
+    S.cxPage = { key: X.key, n: at };
+    if (order.length > PH_COL.length) { const used = new Set(); for (const c of cols) { const k = cxSup(c.y); if (slot.has(k)) continue; let n = order.indexOf(k) % PH_COL.length; while (used.has(n)) n = (n + 1) % PH_COL.length; used.add(n); slot.set(k, n); } }   // more suppliers than colours: those on this page have one each
+    const bySlot = []; slot.forEach((n, k) => { bySlot[n] = k; });
+    const pager = pages > 1 ? `<div class="qr-cx-pager"><span><b>${from + 1} to ${from + cols.length}</b> of ${every.length} quotations, the lowest first</span><button type="button" class="qr-btn ghost sm" data-qcxpage="-1" ${at ? '' : 'disabled'}>Previous</button><button type="button" class="qr-btn ghost sm" data-qcxpage="1" ${at < pages - 1 ? '' : 'disabled'}>Next</button></div>` : '';
+    const head = `<div class="qr-cx-head"><h3>Compare quotations <small>${esc(g.origin)} → ${esc(g.destination)} · ${esc(grp.label)} · ${every.length} quotation${every.length === 1 ? '' : 's'} · for ${esc(cargoWords(cargo))}</small></h3>
       ${X.picked || X.G.length < 2 ? '' : '<span class="qr-cx-hint">the route with the most quotations — pick another in Route above</span>'}
       <button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold" title="Hide the comparison">Hide ▴</button></div>
-      ${GG.length > 1 ? `<div class="qr-cx-groups" role="tablist" aria-label="Like-for-like comparisons on this route"><span>Compare like for like</span>${GG.map(x => `<button type="button" role="tab" class="qr-cx-grp${x.key === grp.key ? ' on' : ''}" aria-selected="${x.key === grp.key}" data-qcxgrp="${esc(x.key)}">${esc(x.label)}<em>${x.rows.length}</em></button>`).join('')}</div>` : ''}${supBar}`;
+      ${GG.length > 1 ? `<div class="qr-cx-groups" role="tablist" aria-label="Like-for-like comparisons on this route"><span>Compare like for like</span>${GG.map(x => `<button type="button" role="tab" class="qr-cx-grp${x.key === grp.key ? ' on' : ''}" aria-selected="${x.key === grp.key}" data-qcxgrp="${esc(x.key)}">${esc(x.label)}<em>${x.rows.length}</em></button>`).join('')}</div>` : ''}${supBar()}`;
     // what the comparison says, in three lines (the analysis first)
-    const vt = cols.filter(c => live(c.y) && c.total != null).sort((a, b) => a.total - b.total);
+    const vt = every.filter(c => live(c.y) && c.total != null).sort((a, b) => a.total - b.total);
+    // 1D19: against the next price that is not the same; another supplier that asks the same is named
+    const lessThan = v => { const next = v.find(c => c.total - v[0].total > .005), eq = [...new Set(v.slice(1).filter(c => c.total - v[0].total <= .005).map(c => short(c.y.supplier)))].filter(n => n !== short(v[0].y.supplier));
+      return [eq.length ? `the same from ${eq.join(', ')}` : '', next ? `${rm(next.total - v[0].total)} less than ${short(next.y.supplier)}` : eq.length ? '' : 'every valid quotation here comes to the same'].filter(Boolean).join(' · '); };
     const sum = [];
     if (vt.length === 1) sum.push(['Only valid quotation', `${short(vt[0].y.supplier)} · ${rm(vt[0].total)}`, 'no other valid quotation on this route to compare']);
-    else if (vt.length) sum.push(['Lowest valid', `${short(vt[0].y.supplier)} · ${rm(vt[0].total)}`, vt.length > 1 ? `${rm(vt[1].total - vt[0].total)} less than ${short(vt[1].y.supplier)}` : 'the only valid quotation with a total']);
+    else if (vt.length) sum.push(['Lowest valid', `${short(vt[0].y.supplier)} · ${rm(vt[0].total)}`, lessThan(vt)]);
     let gap = null; const rowsCmp = [...eqRows.map(q => [q, c => c.eq[q]]), ...restKinds.map(([k, l]) => [l, c => c.kb[k]])];
-    for (const [l, val] of rowsCmp) { const v = cols.filter(c => live(c.y) && val(c)); if (v.length < 2) continue;
+    for (const [l, val] of rowsCmp) { const v = every.filter(c => live(c.y) && val(c)); if (v.length < 2) continue;
       v.sort((a, b) => val(a) - val(b)); const d = val(v[v.length - 1]) - val(v[0]); if (d > 0.005 && (!gap || d > gap.d)) gap = { d, l, a: v[0], b: v[v.length - 1], val }; }
     if (gap) sum.push(['Biggest difference', `${gap.l} · ${rm(gap.d)}`, `${short(gap.a.y.supplier)} ${rm(gap.val(gap.a))} vs ${short(gap.b.y.supplier)} ${rm(gap.val(gap.b))}`]);
-    const ends = cols.filter(c => live(c.y) && c.y.validUntil).sort((a, b) => String(a.y.validUntil).localeCompare(String(b.y.validUntil)));
+    const ends = every.filter(c => live(c.y) && c.y.validUntil).sort((a, b) => String(a.y.validUntil).localeCompare(String(b.y.validUntil)));
     if (ends.length) { const dl = daysLeft(ends[0].y); sum.push(['Ends first', `${short(ends[0].y.supplier)} · ${day(ends[0].y.validUntil)}`, dl == null ? '' : dl <= 0 ? 'ends today' : `${dl} day${dl === 1 ? '' : 's'} left`, stKey(ends[0].y)]); }
     // 1C87: a price that has ended but was lower than the lowest valid one — worth asking that supplier again
     const lowV = vt.length ? vt[0].total : null;
-    const was = cols.filter(c => !live(c.y) && stKey(c.y) !== 'future' && c.total != null && (lowV == null || c.total < lowV - .005)).sort((a, b) => a.total - b.total)[0];
+    const was = every.filter(c => !live(c.y) && stKey(c.y) !== 'future' && c.total != null && (lowV == null || c.total < lowV - .005)).sort((a, b) => a.total - b.total)[0];
     if (was) sum.push(['Lower before', `${short(was.y.supplier)} · ${rm(was.total)}`, `${was.y.validUntil ? (stKey(was.y) === 'withdrawn' ? 'withdrawn' : 'ended ' + day(was.y.validUntil)) : 'ended'}${lowV != null ? ' · ' + rm(lowV - was.total) + ' less than now — ask for new rates' : ''}`, 'expired']);
-    const nx = cols.filter(c => stKey(c.y) === 'future').sort((a, b) => String(startOf(a.y)).localeCompare(String(startOf(b.y))))[0];
+    const nx = every.filter(c => stKey(c.y) === 'future').sort((a, b) => String(startOf(a.y)).localeCompare(String(startOf(b.y))))[0];
     if (nx) sum.push(['Starts next', `${short(nx.y.supplier)} · ${day(startOf(nx.y))}`, nx.total != null ? `comes to ${rm(nx.total)}` : '', 'future']);
     else if (!vt.length) sum.push(['No valid quotation', 'on this route today', 'ask the suppliers for a new quotation', 'expired']);
     const sumHtml = sum.length ? `<div class="qr-cx-sum">${sum.map(([h, b, s2, k]) => `<div class="qr-cx-stat${k ? ' st-' + k : ''}"><span>${esc(h)}</span><b>${esc(b)}</b>${s2 ? `<small>${esc(s2)}</small>` : ''}</div>`).join('')}</div>` : '';
@@ -418,30 +467,65 @@
         return `<button type="button" class="qr-cx-vrow st-${k}" data-qopen="${esc(x.id)}" title="${esc(stWords(x))}"><span class="qr-cx-dates"><b>${esc(short(x.supplier))}</b><small>${x.validUntil ? `${startOf(x) ? day(startOf(x)).replace(startOf(x).slice(0, 4) === x.validUntil.slice(0, 4) ? / \d{4}$/ : /$^/, '') : '—'} → ${day(x.validUntil)} · ${esc(vShort(x))}` : `from ${startOf(x) ? day(startOf(x)) : '—'} · no end date`}</small></span>
           <span class="qr-cx-vtrack" style="--now:${pc(t).toFixed(2)}%"><i class="${open ? 'open' : ''}" style="left:${L.toFixed(2)}%;width:${Math.max(1.2, R - L).toFixed(2)}%"></i></span></button>`; }).join('')}</div>`;
     // the compare list going down — beside the chart (under the validity) when it fits there whole, else across the page
-    const hostW = (host && host.clientWidth) || 1200, side = hostW >= 1000 && 150 + cols.length * 165 <= (hostW - 60) * 0.46;
-    // the compare list going down
+    const side = hostW >= 1000 && 150 + every.length * 165 <= (hostW - 60) * 0.46;
+    // the compare list going down (1D19: a row that says nothing for anyone is left out — without SST the fees are the total)
+    const anySst = every.some(c => c.e && c.e.sst > 0);
     const cell = (c, v, isL, sub) => `<td class="num${isL ? ' low' : ''}${/valid|soon/.test(stKey(c.y)) ? '' : ' off'}">${v != null && v > 0 ? `<b>${rm(v)}</b>` : '<span class="qr-muted">—</span>'}${sub || ''}</td>`;
-    const table = `<div class="qr-cx-wrap"><table class="qr-table qr-cx-t" style="--n:${cols.length}"><thead><tr><th class="qr-cx-k">Compare list</th>${cols.map(c => `<th>${sups.length > 1 ? `<button type="button" class="qr-cx-x" data-qcxsup="${esc(cxSup(c.y))}" title="Leave ${esc(short(c.y.supplier))} out of the comparison" aria-label="Leave ${esc(short(c.y.supplier))} out">×</button>` : ''}<button type="button" class="qr-cx-th" data-qopen="${esc(c.y.id)}" title="Open ${esc(c.y.recordNo)}"><b>${esc(short(c.y.supplier))}</b><small>${esc(c.y.recordNo)}${modeOf(c.y) ? ' · ' + esc(modeOf(c.y)) : ''}</small></button>${pill(c.y)}</th>`).join('')}</tr></thead><tbody>
-      ${cols.some(c => c.sz.length) ? `<tr class="eqs"><th class="qr-cx-k">Equipment</th>${cols.map(c => `<td class="num${live(c.y) ? '' : ' off'}">${c.sz.length ? c.sz.map(q => `<span class="qr-cx-eq">${esc(q)}</span>`).join('') : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>` : ''}
+    const table = `<div class="qr-cx-wrap"><table class="qr-table qr-cx-t" style="--n:${cols.length}"><thead><tr><th class="qr-cx-k">Compare list</th>${cols.map(c => `<th><button type="button" class="qr-cx-th" data-qopen="${esc(c.y.id)}" title="Open ${esc(c.y.recordNo)}"><b><i class="qr-cx-c" style="background:${colOf(cxSup(c.y))}" aria-hidden="true"></i>${esc(short(c.y.supplier))}</b><small>${esc(c.y.recordNo)}${modeOf(c.y) ? ' · ' + esc(modeOf(c.y)) : ''}</small></button>${pill(c.y)}</th>`).join('')}</tr></thead><tbody>
+      ${every.some(c => c.sz.length) ? `<tr class="eqs"><th class="qr-cx-k">Equipment</th>${cols.map(c => `<td class="num${live(c.y) ? '' : ' off'}">${c.sz.length ? c.sz.map(q => `<span class="qr-cx-eq">${esc(q)}</span>`).join('') : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>` : ''}
       ${eqRows.length ? `<tr class="sec"><th class="qr-cx-k" colspan="${cols.length + 1}">By equipment</th></tr>` : ''}
-      ${eqRows.map(q => { const v = cols.filter(c => live(c.y) && c.eq[q]).map(c => c.eq[q]); const lw = v.length > 1 ? Math.min(...v) : null;
-        const nouns = [...new Set(cols.flatMap(c => (c.eqNames[q] || []).map(eqNoun)).filter(Boolean))];
+      ${eqRows.map(q => { const v = every.filter(c => live(c.y) && c.eq[q]).map(c => c.eq[q]); const lw = v.length > 1 ? Math.min(...v) : null;
+        const nouns = [...new Set(every.flatMap(c => (c.eqNames[q] || []).map(eqNoun)).filter(Boolean))];
         return `<tr><th class="qr-cx-k">${esc(q)}${nouns.length ? `<small>${esc(nouns.join(' · '))}</small>` : ''}</th>${cols.map(c => { const nm = c.eqNames[q] || [];
         return cell(c, c.eq[q], lw != null && live(c.y) && c.eq[q] && Math.abs(c.eq[q] - lw) < 0.005, nm.length ? `<small class="qr-cx-fees">${esc(nm.slice(0, 3).join(' · '))}${nm.length > 3 ? ` +${nm.length - 3}` : ''}</small>` : ''); }).join('')}</tr>`; }).join('')}
       ${restKinds.length ? `<tr class="sec"><th class="qr-cx-k" colspan="${cols.length + 1}">${eqRows.length ? 'Other fees, by kind' : 'By kind of fee'}</th></tr>` : ''}
-      ${restKinds.map(([k, l]) => { const v = cols.filter(c => live(c.y) && c.kb[k]).map(c => c.kb[k]); const lw = v.length > 1 ? Math.min(...v) : null;
+      ${restKinds.map(([k, l]) => { const v = every.filter(c => live(c.y) && c.kb[k]).map(c => c.kb[k]); const lw = v.length > 1 ? Math.min(...v) : null;
         return `<tr><th class="qr-cx-k"><i style="background:${CX_COL[k]}"></i>${esc(l)}</th>${cols.map(c => { const nm = c.kNames[k] || [];
         if (!(c.kb[k] > 0) && inclCell(c.y, k)) return `<td class="num${live(c.y) ? '' : ' off'}"><span class="qr-incl" title="In another of its prices, or free">Included</span></td>`;
         return cell(c, c.kb[k], lw != null && live(c.y) && c.kb[k] && Math.abs(c.kb[k] - lw) < 0.005, nm.length ? `<small class="qr-cx-fees">${esc(nm.slice(0, 3).join(' · '))}${nm.length > 3 ? ` +${nm.length - 3}` : ''}</small>` : ''); }).join('')}</tr>`; }).join('')}
-      <tr class="sub"><th class="qr-cx-k">Fees</th>${cols.map(c => cell(c, c.e ? c.e.fees : null, false)).join('')}</tr>
-      <tr class="sub"><th class="qr-cx-k">SST</th>${cols.map(c => cell(c, c.e ? c.e.sst : null, false, c.e && c.e.sst > 0 && c.e.sstPercent ? `<small>${c.e.sstPercent}%</small>` : '')).join('')}</tr>
-      <tr class="tot"><th class="qr-cx-k">Total incl. SST</th>${cols.map(c => cell(c, c.total, isLow(c), isLow(c) ? '<em>lowest</em>' : low != null && c.total != null && live(c.y) ? `<small>+${rm(c.total - low)}</small>` : '')).join('')}</tr>
-      <tr><th class="qr-cx-k">Only if incurred</th>${cols.map(c => `<td class="num">${c.cond ? `${c.cond} fee${c.cond === 1 ? '' : 's'}` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>
-      ${cols.some(c => (c.y.excludes || []).length) ? `<tr class="ex"><th class="qr-cx-k">Not included</th>${cols.map(c => `<td class="num">${(c.y.excludes || []).length ? `<small class="qr-cx-fees">${esc(c.y.excludes.slice(0, 4).join(' · '))}${c.y.excludes.length > 4 ? ` +${c.y.excludes.length - 4}` : ''}</small>` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>` : ''}
+      ${anySst ? `<tr class="sub"><th class="qr-cx-k">Fees</th>${cols.map(c => cell(c, c.e ? c.e.fees : null, false)).join('')}</tr>
+      <tr class="sub"><th class="qr-cx-k">SST</th>${cols.map(c => cell(c, c.e ? c.e.sst : null, false, c.e && c.e.sst > 0 && c.e.sstPercent ? `<small>${c.e.sstPercent}%</small>` : '')).join('')}</tr>` : ''}
+      <tr class="tot"><th class="qr-cx-k">${anySst ? 'Total incl. SST' : 'Total'}</th>${cols.map(c => cell(c, c.total, isLow(c), isLow(c) ? '<em>lowest</em>' : low != null && c.total != null && live(c.y) ? `<small>+${rm(c.total - low)}</small>` : '')).join('')}</tr>
+      ${every.some(c => c.cond) ? `<tr><th class="qr-cx-k">Only if incurred</th>${cols.map(c => `<td class="num">${c.cond ? `${c.cond} fee${c.cond === 1 ? '' : 's'}` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>` : ''}
+      ${every.some(c => (c.y.excludes || []).length) ? `<tr class="ex"><th class="qr-cx-k">Not included</th>${cols.map(c => `<td class="num">${(c.y.excludes || []).length ? `<small class="qr-cx-fees">${esc(c.y.excludes.slice(0, 4).join(' · '))}${c.y.excludes.length > 4 ? ` +${c.y.excludes.length - 4}` : ''}</small>` : '<span class="qr-muted">—</span>'}</td>`).join('')}</tr>` : ''}
       <tr class="vd"><th class="qr-cx-k">Valid until</th>${cols.map(c => `<td class="num st-${stKey(c.y)}"><b>${c.y.validUntil ? day(c.y.validUntil) : 'no end date'}</b><small>${esc(stWords(c.y))}</small></td>`).join('')}</tr>
       </tbody></table></div>
       <p class="qr-muted qr-cx-note">Fees for the same cargo (${esc(cargoWords(cargo))}). The lowest of each row and the lowest total among the valid quotations are marked; fees only if incurred, at cost or to be advised are not in the totals.</p>`;
-    return `<section class="qr-gantt qr-cx" aria-label="Compare quotations">${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? '' : table}</section>`;   // 1C87: a few quotations — the compare list beside the chart, under the validity
+    return `<section class="qr-gantt qr-cx" aria-label="Compare quotations">${head}${sumHtml}${pager}<div class="qr-cx-top${side ? ' beside' : ''}">${priceChartHtml(cols, cargo, bySlot)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? '' : table}</section>`;   // 1C87: a few quotations — the compare list beside the chart, under the validity
+  }
+  /* ── 1D19 · Export to Excel: the comparison on the page, the quotations listed, and every fee of each ── */
+  function compareSheet(X, D) {
+    const { cols, low, eqRows, restKinds, cargo } = D, live = c => isLive(c.y), N = cols.length;
+    const line = (t, f, s) => ({ c: [t, ...cols.map(f)], ...(s ? { s } : {}) });
+    // the lowest of a row among the quotations valid today
+    const least = (t, val, s) => { const v = cols.filter(c => live(c) && val(c) > 0).map(val), lw = v.length > 1 ? Math.min(...v) : null; return line(t, c => { const n = val(c); return n > 0 ? { v: n, low: lw != null && live(c) && Math.abs(n - lw) < 0.005 } : ''; }, s); };
+    const words = f => c => ({ v: f(c), k: 'text' });
+    return { name: 'Comparison', title: `${X.route.origin} to ${X.route.destination}`, sub: `${X.grp.label}. ${N} quotation${N === 1 ? '' : 's'}, for ${cargoWords(cargo)}`, wide: N > 3,
+      columns: [{ t: 'Compared', w: 30 }, ...cols.map(c => ({ t: short(c.y.supplier) + '\n' + c.y.recordNo, w: 22, k: 'money' }))],
+      rows: [line('Their quotation no.', words(c => c.y.quoteRef || '')), line('Validity', words(c => stWords(c.y))), line('Mode', words(c => modeOf(c.y))),
+        ...(eqRows.length ? [{ c: ['By equipment'], s: 'head' }] : []), ...eqRows.map(q => least(q, c => c.eq[q] || 0)),
+        ...(restKinds.length ? [{ c: [eqRows.length ? 'Other fees, by kind' : 'By kind of fee'], s: 'head' }] : []), ...restKinds.map(([k, l]) => { const r = least(l, c => c.kb[k] || 0); r.c = r.c.map((v, i) => i && v === '' && inclCell(cols[i - 1].y, k) ? { v: 'Included', k: 'text' } : v); return r; }),
+        ...(cols.some(c => c.e && c.e.sst > 0) ? [line('Fees', c => c.e ? c.e.fees : '', 'sub'), line('SST', c => c.e && c.e.sst > 0 ? c.e.sst : '')] : []), line('Total incl. SST', c => c.total != null ? { v: c.total, low: low != null && live(c) && Math.abs(c.total - low) < 0.005 } : '', 'total'),
+        ...[line('Only if incurred', words(c => c.cond ? c.cond + ' fee' + (c.cond === 1 ? '' : 's') : '')), line('Not included', words(c => (c.y.excludes || []).join(', ')))].filter(r => r.c.slice(1).some(v => v.v)), line('Valid until', c => ({ v: c.y.validUntil || 'no end date', k: 'date' }))],
+      note: 'In green: the lowest of the row among the quotations valid on the day of this file. Fees only if incurred, at cost or to be advised are not in the totals.' };
+  }
+  function listSheets(list) {
+    const calc = C(), est = new Map(list.map(x => [x.id, calc ? calc.estimate(x) : null])), how = c => ({ if: 'If incurred', cost: 'At cost', tba: 'To be advised', incl: 'Included' })[c] || 'Always';
+    const own = x => { const t = totalOf(x); return t ? t.v : ''; };
+    return [{ name: 'Quotations', title: 'Quote records', sub: `${list.length} quotation${list.length === 1 ? '' : 's'}`, wide: true, filter: true,
+      columns: [['QR no.', 11], ['Supplier', 28], ['From', 20], ['To', 20], ['Project', 12], ['Mode', 9], ['Direction', 11], ['Term', 14], ['Their quotation no.', 18], ['Quotation date', 13, 'date'], ['Valid from', 13, 'date'], ['Valid until', 13, 'date'], ['Validity', 20], ['Cargo quoted', 22], ['Fees', 7, 'num'], ['Comes to (RM)', 15, 'money'], ['SST %', 8, 'num'], ['Payment', 12], ['Not included', 28], ['Notes', 30]].map(([t, w, k]) => ({ t, w, k })),
+      rows: list.map(x => [x.recordNo, x.supplier, x.origin, x.destination, x.project, x.mode, x.direction, x.term, x.quoteRef, x.quoteDate, x.validFrom, x.validUntil, stWords(x), cargoLine(x) || (x.cargo || {}).text, (x.lines || []).length, own(x), x.sstPercent || '', x.payment, (x.excludes || []).join(', '), x.notes]) },
+    { name: 'Fees', title: 'Fees of these quotations', sub: 'Each fee with its own rate, and what it comes to for the cargo of its quotation', wide: true, filter: true,
+      columns: [['QR no.', 11], ['Supplier', 26], ['From', 18], ['To', 18], ['Heading', 20], ['Fee', 34], ['Rate', 12, 'num'], ['Currency', 10], ['Ex. rate', 9, 'num'], ['Per', 12], ['Quantity', 10, 'num'], ['Minimum', 11, 'num'], ['SST', 7], ['Charged', 14], ['Comes to (RM)', 15, 'money'], ['Note', 30]].map(([t, w, k]) => ({ t, w, k })),
+      rows: list.flatMap(x => { const e = est.get(x.id); return (e ? e.sections.flatMap(q => q.rows) : (x.lines || []).map(l => ({ line: l }))).map(r => { const l = r.line; return [x.recordNo, x.supplier, x.origin, x.destination, l.section || '', l.type, l.rate == null || l.rate === 0 ? '' : l.rate, l.currency || x.currency || 'MYR', l.fx || '', perW(l.uom), l.qty || '', l.min || '', l.sst ? 'Yes' : '', l.alt ? 'Alternative' : how(l.cond), r.counted ? r.amount : '', [l.note, inclList(l.incl).length ? 'Includes ' + inclList(l.incl).join(', ') : ''].filter(Boolean).join('. ')]; }); }) }];
+  }
+  async function exportList() {
+    const list = byRoute(shown()).flatMap(g => g.rows); if (!list.length || S.busy || !window.BMQuoteData) return;
+    const X = S.gHide ? null : cxContext(S._board || list), rows = X ? X.grp.rows.filter(y => !X.hide.has(cxSup(y))) : [], D = rows.length ? cxData({ rows }) : null;
+    S.busy = 'export'; render();
+    try { await window.BMQuoteData.excel('Quote records ' + (S.route && X ? `${X.route.origin} to ${X.route.destination} ` : '') + todayIso(), [...(D ? [compareSheet(X, D)] : []), ...listSheets(list)]); toast('✓ The Excel file is in your downloads', 'good'); }
+    catch (e) { toast(esc(e.message), 'bad'); }
+    S.busy = ''; render();
   }
   /** 1C84 · the validity timeline: one bar per quote, from when it is valid to when it ends, by route; today a line.
    *  1C85: many quotations stay tidy — a route can be folded to one line (its quotes stacked thin in it), a window of
@@ -513,7 +597,7 @@
   /** the validity of one record: the days left, a bar from its start to its end with today on it */
   function validityHtml(x) {
     const k = stKey(x), s = startOf(x), n = daysLeft(x), el = elapsed(x);
-    const big = k === 'withdrawn' ? 'Withdrawn — new jobs do not offer it' : k === 'expired' ? `Expired ${Math.abs(n)} day${Math.abs(n) === 1 ? '' : 's'} ago` : k === 'future' ? `Valid from ${day(x.validFrom)}` : n == null ? 'Valid — no end date written' : k === 'soon' ? `Ends ${inDays(n)} — ask ${esc(x.supplier)} for new rates` : `${n} days left`;
+    const big = k === 'withdrawn' ? 'Withdrawn — new jobs do not offer it' : k === 'expired' ? `Expired ${Math.abs(n)} day${Math.abs(n) === 1 ? '' : 's'} ago` : k === 'future' ? `Starts ${day(x.validFrom)} — jobs before that cannot use it` : n == null ? 'Valid — no end date written' : k === 'soon' ? `Ends ${inDays(n)}` : `${n} days left`;
     return `<div class="qr-valid st-${k}"><div class="qr-valid-top"><b>${big}</b><span>${s ? day(s) : '—'} <i aria-hidden="true">→</i> ${x.validUntil ? day(x.validUntil) : 'open'}</span></div>
       ${x.validityNote ? `<div class="qr-valid-note">As written: “${esc(x.validityNote)}”</div>` : ''}
       ${el == null ? '' : `<div class="qr-valid-bar" role="img" aria-label="${Math.round(el)} % of its validity has passed"><i style="width:${el.toFixed(1)}%"></i>${k !== 'expired' && k !== 'withdrawn' ? `<em style="left:${el.toFixed(1)}%" title="Today"></em>` : ''}</div>
@@ -535,11 +619,11 @@
       const by = {}; for (const s of e.sections) for (const r of s.rows) if (r.counted) { const k = bucketOf(r.line, y); by[k] = (by[k] || 0) + r.amount; }
       return { y, e, by, open: (y.lines || []).filter(isOpen).length }; });
     const cols = calc.BUCKETS.filter(([k]) => rows.some(r => r.by[k]));
-    const live = rows.filter(r => r.y.state === 'Valid' && r.e.total > 0);
+    const live = rows.filter(r => isLive(r.y) && r.e.total > 0);
     const low = live.length > 1 ? Math.min(...live.map(r => r.e.total)) : null;
     return `<div class="qr-cmp"><h4>Other suppliers on this route <small>${same.length - 1} other quotation${same.length === 2 ? '' : 's'} · for ${esc(cargoWords(cargo))}${cargo.trips > 1 ? ' · ' + cargo.trips + ' trips' : ''}</small></h4>
       <div class="qr-cmp-scroll"><table class="qr-table qr-cmp-t"><thead><tr><th>Supplier</th>${cols.map(([, l]) => `<th class="num">${esc(l)}</th>`).join('')}<th class="num">Total incl. SST</th><th>Validity</th></tr></thead><tbody>
-      ${rows.map(r => { const y = r.y; const isLow = low != null && y.state === 'Valid' && Math.abs(r.e.total - low) < 0.005;
+      ${rows.map(r => { const y = r.y; const isLow = low != null && isLive(y) && Math.abs(r.e.total - low) < 0.005;
         return `<tr class="${y.id === x.id ? 'me' : ''} k-${stKey(y)}"${y.id === x.id ? '' : ` data-qopen="${esc(y.id)}" tabindex="0" title="Open ${esc(y.recordNo)}"`}><td><b>${esc(short(y.supplier))}</b><small>${esc(y.recordNo)}${y.id === x.id ? ' · this record' : ''}</small></td>
         ${cols.map(([k]) => `<td class="num">${r.by[k] ? rm(r.by[k]) : inclCell(y, k) ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td>`).join('')}
         <td class="num${isLow ? ' low' : ''}"><b>${r.e.total ? rm(r.e.total) : '—'}</b>${isLow ? '<em>lowest</em>' : ''}${r.open ? `<small>+ ${r.open} if incurred</small>` : ''}</td><td>${pill(y)}</td></tr>`; }).join('')}</tbody></table></div>
@@ -558,7 +642,8 @@
   function feesTable(x, cargo) {
     const calc = C(); const e = calc ? calc.estimate(x, cargo) : null; const cur = x.currency || 'MYR';
     if (!e) return '';
-    const body = e.sections.map(s => `${e.sections.length > 1 || s.name !== 'Charges' ? `<tr class="qr-sec"><th colspan="4">${esc(s.name)}</th><th class="num">${s.total ? rm(s.total) : ''}</th></tr>` : ''}
+    const rem = e.sections.some(s => s.rows.some(r => r.line.sst || r.line.alt || r.line.cond || r.line.from === 'terms')), W = rem ? 4 : 3;   // 1D19
+    const body = e.sections.map(s => `${e.sections.length > 1 || s.name !== 'Charges' ? `<tr class="qr-sec"><th colspan="${W}">${esc(s.name)}</th><th class="num">${s.total && s.rows.length > 1 ? rm(s.total) : ''}</th></tr>` : ''}
       ${s.rows.map(r => { const l = r.line; const lc = l.currency && l.currency !== 'MYR' ? l.currency : cur;
         const how = l.alt ? 'alternative — not counted' : l.cond ? calc.condWord(l.cond).toLowerCase() : '';
         const pc = String(l.uom || '').toUpperCase() === '%', incl = Array.isArray(l.incl) ? l.incl : [];
@@ -566,13 +651,13 @@
         return `<tr class="${r.counted ? '' : 'nc'}"><td>${esc(l.type)}${incl.length ? `<small>Includes ${esc(incl.join(', '))}</small>` : ''}${l.note ? `<small>${esc(l.note)}</small>` : ''}</td>
           <td class="num">${l.rate != null && l.rate !== 0 ? (pc ? `${esc(+l.rate)} %` : rmRate(l.rate, lc)) : '<span class="qr-muted">—</span>'}${l.fx && lc !== 'MYR' && !pc ? `<small>× ${esc(l.fx)}</small>` : ''}</td>
           <td>${pc ? esc(of) : esc(perW(l.uom))}${l.min && !(l.rate > 0 && Math.abs(l.min - l.rate) < 0.005) ? `<small>min ${rmRate(l.min, lc)}</small>` : ''}</td>
-          <td>${l.sst ? '<span class="qr-tag">SST</span>' : ''}${how ? `<span class="qr-tag soft">${esc(how)}</span>` : ''}${l.from === 'terms' ? '<span class="qr-tag soft" title="Found in the supplier’s notes or terms, not in their table of fees">from the terms</span>' : ''}</td>
+          ${rem ? `<td class="qr-rem">${l.sst ? '<span class="qr-tag">SST</span>' : ''}${how ? `<span class="qr-tag soft">${esc(how)}</span>` : ''}${l.from === 'terms' ? '<span class="qr-tag soft" title="Found in the supplier’s notes or terms, not in their table of fees">from the terms</span>' : ''}</td>` : ''}
           <td class="num">${r.counted ? `${rm(r.amount)}${pc && r.base ? `<small>of ${rm(r.base)}</small>` : howMuch(r, l, lc)}` : l.cond === 'incl' ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td></tr>`; }).join('')}`).join('');
     const ck = e.check && (!S.calc || S.calc.id !== x.id || S.calc.own);
     // a minimum of one unit on the per-CBM / W/M fees is said once, above the table
     const one = (x.lines || []).filter(l => l.min && l.rate > 0 && Math.abs(l.min - l.rate) < 0.005 && !/^(BL|SET|SHPT|LOT|UNIT|TXN|TRIP)$/i.test(String(l.uom)));
-    return `${one.length ? `<p class="qr-minnote">Minimum one unit (1 ${esc(perW(one[0].uom))}) on ${one.length === (x.lines || []).filter(l => /^(CBM|W\/M|KG|TON)$/i.test(String(l.uom))).length ? 'every per-' + esc(perW(one[0].uom)) + ' fee' : one.length + ' fee' + (one.length === 1 ? '' : 's')}.</p>` : ''}<div class="qr-fees-wrap"><table class="qr-table qr-rates-t"><thead><tr><th>Fee</th><th class="num">Rate</th><th>Per</th><th></th><th class="num">Comes to</th></tr></thead><tbody>${body || '<tr><td colspan="5" class="qr-muted">No fees written.</td></tr>'}</tbody>
-      <tfoot><tr><th colspan="4">Fees</th><td class="num">${rm(e.fees)}</td></tr>${e.sst ? `<tr><th colspan="4">SST ${esc(e.sstPercent)} %</th><td class="num">${rm(e.sst)}</td></tr>` : ''}<tr class="qr-total"><th colspan="4">Total</th><td class="num">${rm(e.total)}</td></tr></tfoot></table>
+    return `${one.length ? `<p class="qr-minnote">Minimum one unit (1 ${esc(perW(one[0].uom))}) on ${one.length === (x.lines || []).filter(l => /^(CBM|W\/M|KG|TON)$/i.test(String(l.uom))).length ? 'every per-' + esc(perW(one[0].uom)) + ' fee' : one.length + ' fee' + (one.length === 1 ? '' : 's')}.</p>` : ''}<div class="qr-fees-wrap"><table class="qr-table qr-rates-t"><thead><tr><th>Fee</th><th class="num">Rate</th><th>Per</th>${rem ? '<th>Charged</th>' : ''}<th class="num">Comes to</th></tr></thead><tbody>${body || `<tr><td colspan="${W + 1}" class="qr-muted">No fees written.</td></tr>`}</tbody>
+      <tfoot>${e.sst ? `<tr><th colspan="${W}">Fees</th><td class="num">${rm(e.fees)}</td></tr><tr><th colspan="${W}">SST ${esc(e.sstPercent)} %</th><td class="num">${rm(e.sst)}</td></tr>` : ''}<tr class="qr-total"><th colspan="${W}">Total</th><td class="num">${rm(e.total)}</td></tr></tfoot></table>
       ${ck ? (e.check.ok ? `<p class="qr-ok">✓ The same as the supplier’s own total ${rm(e.check.theirs)}${e.check.terms ? ` — plus ${rm(e.check.terms)} of charges written only in their terms, counted here` : ''}</p>` : `<p class="qr-bad">The supplier’s own total is ${rm(e.check.theirs)} — check the fees against the quotation</p>`) : ''}
       ${(x.excludes || []).length ? `<p class="qr-excl"><b>Not included</b> ${esc(x.excludes.join(' · '))}</p>` : ''}</div>`;
   }
@@ -583,8 +668,22 @@
     const ck = e.check && (!S.calc || S.calc.id !== x.id || S.calc.own) ? (e.check.ok ? `<span class="qr-hck ok">✓ Same as their own total${e.check.terms ? ' + ' + rm(e.check.terms) + ' in their terms' : ''}</span>` : `<span class="qr-hck bad">Their own total is ${rm(e.check.theirs)} — check</span>`) : '';
     const open = (x.lines || []).filter(isOpen).length;
     return `<div class="qr-hero"><div class="qr-hmain"><span class="qr-hlab">Comes to</span><b class="qr-hamt">${rm(e.total)}</b>
-      <span class="qr-hsub">for ${esc(cargoWords(cargo))}${cargo.trips > 1 ? ' · ' + cargo.trips + ' trips' : ''} · fees ${rm(e.fees)}${e.sst ? ' + SST ' + rm(e.sst) : ''}${open ? ` · + ${open} only if incurred` : ''}</span></div>
+      <span class="qr-hsub">for ${esc(cargoWords(cargo))}${cargo.trips > 1 ? ' · ' + cargo.trips + ' trips' : ''} ${e.sst ? ' · fees ' + rm(e.fees) + ' + SST ' + rm(e.sst) : ''}${open ? ` · + ${open} only if incurred` : ''}</span></div>
       <div class="qr-hside">${ck}</div></div>`;
+  }
+  /** 1D19 · the message that asks the supplier for new rates: written from the quotation, changed as you like, sent from
+   *  WhatsApp or your own mail program (nothing is sent from here) */
+  function askWords(x) {
+    const cur = x.currency || 'MYR';
+    return window.BMQuoteData.askText({ ref: x.quoteRef, route: `${x.origin} → ${x.destination}`, what: [x.mode, x.term].filter(Boolean).join(', '), until: x.validUntil, ended: x.state === 'Expired',
+      lines: (x.lines || []).filter(l => l.cond !== 'incl' && !l.alt && !(Number(l.rate) < 0)).map(l => { const pc = String(l.uom || '').toUpperCase() === '%';
+        return { name: l.type + (pc && l.rate ? ` (now ${+l.rate} %)` : ''), rate: pc ? 0 : Number(l.rate) || 0, per: perW(l.uom), cur: l.currency || cur }; }), cargo: cargoLine(x) });
+  }
+  function askHtml(x) {
+    if (!window.BMQuoteData) return ''; const t = S.askTx && S.askTx.id === x.id ? S.askTx.text : askWords(x);
+    return `<section class="qr-ask" aria-label="Ask ${esc(x.supplier)} for new rates"><div class="qr-askh"><b>Ask ${esc(x.supplier)} for new rates</b><button type="button" class="qr-btn ghost sm" data-qa="askclose">Close</button></div>
+      <textarea data-qasktx rows="${Math.min(18, t.split('\n').length + 1)}" aria-label="The message">${esc(t)}</textarea>
+      <div class="qr-askb"><button type="button" class="qr-btn primary" data-qasksend="wa">WhatsApp</button><button type="button" class="qr-btn" data-qasksend="mail">E-mail</button><button type="button" class="qr-btn" data-qasksend="copy">Copy</button><small>Change the words as you like. When the new quotation arrives: Replace with a new quotation.</small></div></section>`;
   }
   function detailHtml(x) {
     // 1C85: quote records are not reviewed any more (the Review block is gone)
@@ -593,12 +692,13 @@
     const fact = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '';
     const ports = x.pol || x.pod ? `${esc(x.pol || '—')} <i aria-hidden="true">→</i> ${esc(x.pod || '—')}` : '';
     const cg = x.cargo || {};
-    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div></div>${pill(x, true)}</div>
-      <div id="qrHero">${heroHtml(x, cargo)}</div>
-      ${validityHtml(x)}
-      <dl class="qr-facts qr-ship">${fact('Supplier quotation no.', esc(x.quoteRef || '—'))}${fact('Quotation date', day(x.quoteDate))}${fact(x.validFrom ? 'Valid from – to' : 'Valid until', (x.validFrom ? day(x.validFrom) + ' – ' : '') + (x.validUntil ? day(x.validUntil) : 'not written'))}${fact('Mode', esc(modeOf(x)))}${fact('Term', esc(x.term || ''))}${fact('Ports', ports)}${fact('Consignee / site', esc(x.consignee || ''))}${fact('Cargo quoted', esc(cargoLine(x) || cg.text || ''))}${fact('Contact', esc(x.contact || ''))}${fact('Payment', esc(x.payment || ''))}${fact('SST', esc(x.sstPercent || 0) + ' %')}${fact('Scanned file', esc((x.source || {}).name || '—') + ((x.source || {}).ai ? ' · read by AI' : ''))}${fact('Added', esc(x.createdBy || '') + ' · ' + day(String(x.createdAt || '').slice(0, 10)))}${x.replacedAt ? fact('Replaced', esc(x.updatedBy || '') + ' · ' + day(String(x.replacedAt).slice(0, 10))) : ''}</dl>
+    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div></div>
+      <div class="qr-dside">${pill(x, true)}<span class="qr-dgo">${canEdit() && askable(x) && window.BMQuoteData ? `<button type="button" class="qr-btn sm" data-qask="${esc(x.id)}" aria-expanded="${S.ask === x.id}">Ask for new rates</button>` : ''}${canJob() && x.state === 'Valid' ? `<button type="button" class="qr-btn sm" data-qjob="${esc(x.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}</span></div></div>
+      ${S.ask === x.id ? askHtml(x) : ''}
+      <div class="qr-dtop"><div id="qrHero">${heroHtml(x, cargo)}</div>${validityHtml(x)}</div>
+      <dl class="qr-facts qr-ship">${fact('Supplier quotation no.', esc(x.quoteRef || 'not written'))}${fact('Quotation date', x.quoteDate ? day(x.quoteDate) : 'not written')}${fact('Mode', esc(modeOf(x)))}${fact('Term', esc(x.term || ''))}${fact('Ports', ports)}${fact('Consignee / site', esc(x.consignee || ''))}${fact('Cargo quoted', esc(cargoLine(x) || cg.text || ''))}${fact('Contact', esc(x.contact || ''))}${fact('Payment', esc(x.payment || ''))}${fact('Scanned file', (x.source || {}).name ? esc(x.source.name + (x.source.ai ? ' · read by AI' : '')) : '')}${fact('Added', [esc(x.createdBy || ''), day(String(x.createdAt || '').slice(0, 10))].filter(Boolean).join(' · '))}${x.replacedAt ? fact('Replaced', [esc(x.updatedBy || ''), day(String(x.replacedAt).slice(0, 10))].filter(Boolean).join(' · ')) : ''}</dl>
       <h4 class="qr-subh">Fees <small>${(x.lines || []).length} · ${esc(x.currency || 'MYR')}${Number(x.sstPercent) ? ' · SST ' + esc(x.sstPercent) + ' % on the fees marked' : ''}</small></h4>
-      <div class="qr-calc" role="group" aria-label="What it comes to for another cargo"><span>For</span><label><input data-qcalc="cbm" value="${esc(cargo.cbm ?? '')}" inputmode="decimal" placeholder="CBM" aria-label="Volume (CBM)"> CBM</label><label><input data-qcalc="kg" value="${esc(cargo.kg ?? '')}" inputmode="decimal" placeholder="kg" aria-label="Weight (kg)"> kg</label><label><input data-qcalc="trips" value="${esc(cargo.trips ?? 1)}" inputmode="numeric" aria-label="Trips"> trip(s)</label>${S.calc && S.calc.id === x.id && !S.calc.own ? '<button type="button" class="qr-btn ghost sm" data-qa="calcreset">The cargo quoted</button>' : '<small>the cargo quoted — change it to see another load</small>'}</div>
+      <div class="qr-calc" role="group" aria-label="What it comes to for another cargo"><span>For</span><label><input data-qcalc="cbm" value="${esc(cargo.cbm ?? '')}" inputmode="decimal" placeholder="—" aria-label="Volume (CBM)"> CBM</label><label><input data-qcalc="kg" value="${esc(cargo.kg ?? '')}" inputmode="decimal" placeholder="—" aria-label="Weight (kg)"> kg</label><label><input data-qcalc="trips" value="${esc(cargo.trips ?? 1)}" inputmode="numeric" aria-label="Trips"> trip(s)</label>${S.calc && S.calc.id === x.id && !S.calc.own ? '<button type="button" class="qr-btn ghost sm" data-qa="calcreset">The cargo quoted</button>' : '<small>the cargo quoted — change it to see another load</small>'}</div>
       <div id="qrFees">${feesTable(x, cargo)}</div>
       ${x.notes ? `<p class="qr-notes">${esc(x.notes)}</p>` : ''}${x.terms ? `<details class="qr-terms"><summary>The supplier’s terms</summary><p>${esc(x.terms)}</p></details>` : ''}
       <div id="qrCmp">${compareHtml(x)}</div>
@@ -639,24 +739,36 @@
     qty: l.qty == null ? '' : String(l.qty), kind: l.kind || '', incl: Array.isArray(l.incl) ? l.incl.join(', ') : String(l.incl || ''), pctOf: l.pctOf || '' }));
   const COUNTED_U = /^(TRIP|CONT|UNIT|SET|BL|SHPT|DAY|HOUR|LOT|TXN)$/;
   const inclList = v => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]+/)).map(x => String(x).trim()).filter(Boolean).slice(0, 12);
+  /** 1D19 · what a fee's second line says, in a few words (shown while it is folded) */
+  function moreWords(l) {
+    const w = [];
+    if (l.qty && Number(l.qty) !== 1) w.push('× ' + l.qty); if (l.min) w.push('min ' + l.min); if (l.currency && l.currency !== 'MYR') w.push(l.currency + (l.fx ? ' × ' + l.fx : ''));
+    if (l.cond) w.push({ if: 'if incurred', cost: 'at cost', tba: 'to be advised', incl: 'included' }[l.cond] || ''); if (l.alt) w.push('alternative');
+    if (l.kind && C()) w.push((C().BUCKETS.find(b => b[0] === l.kind) || ['', ''])[1]); if (inclList(l.incl).length) w.push('includes ' + inclList(l.incl).join(', ')); if (l.note) w.push(l.note);
+    return w.filter(Boolean).join(' · ');
+  }
   function lineRow(l, i) {
     const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
     const u = String(l.uom || 'TRIP').toUpperCase(); const units = UNITS.includes(u) ? UNITS : [u, ...UNITS];
+    const allIn = /\ball[\s-]*in\b|inclusive|\bincl\b|including|door[\s-]*to[\s-]*door|package|lump\s*sum/i.test(l.type || '');
+    const more = l.open != null ? l.open : !!(moreWords(l) || l.doubt || l.from === 'terms' || u === '%' || allIn);
     return `<div class="qr-fee${l.cond ? ' cond' : ''}${l.alt ? ' alt' : ''}" data-ql="${i}">
       <div class="qr-fee-a"><input data-lf="type" value="${esc(l.type)}" list="qrFees" placeholder="Fee — e.g. Ocean freight, BL fee, Delivery charges" aria-label="Fee ${i + 1}">
        <span class="qr-fee-rate"><input data-lf="rate"${l.doubt ? ' class="qr-doubted"' : ''} value="${esc(l.rate)}" inputmode="decimal" placeholder="${l.cond ? '—' : '0.00'}" aria-label="Rate ${i + 1}"><select data-lf="uom" aria-label="Per, fee ${i + 1}" title="${esc((C() && C().UNIT_HINT[u]) || '')}">${units.map(x => opt(x, 'per ' + (C() ? C().unitWord(x) : x), u)).join('')}</select></span>
+       <label class="qr-ck qr-fee-sst" title="SST is charged on this fee"><input type="checkbox" data-lf="sst" ${l.sst ? 'checked' : ''}>SST</label>
+       <button type="button" class="qr-btn ghost sm qr-fee-more" data-qmorefee="${i}" aria-expanded="${more}" title="Quantity, minimum, currency, when it is charged, kind and note">${more ? 'Less' : 'More'}</button>
        <button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove fee ${i + 1}">×</button></div>
-      <div class="qr-fee-b">${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}${l.doubt ? `<button type="button" class="qr-tag soft qr-doubt" data-qdoubt="${i}" title="Not read the same way twice. Click when you have checked it against the original">${l.unreadable && !l.rate ? 'Type the price' : 'Check' + (l.doubt.length ? ' — or ' + esc(l.doubt.join(' / ')) : '')}</button>` : ''}
+      <small class="qr-fee-sum"${more || !moreWords(l) ? ' hidden' : ''}>${esc(moreWords(l))}</small>
+      <div class="qr-fee-b"${more ? '' : ' hidden'}>${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}${l.doubt ? `<button type="button" class="qr-tag soft qr-doubt" data-qdoubt="${i}" title="Not read the same way twice. Click when you have checked it against the original">${l.unreadable && !l.rate ? 'Type the price' : 'Check' + (l.doubt.length ? ' — or ' + esc(l.doubt.join(' / ')) : '')}</button>` : ''}
        ${u === '%' ? `<label title="What the percentage is of">Of<select data-lf="pctOf" aria-label="Percentage of, fee ${i + 1}">${[['freight', 'the freight'], ['all', 'all the fees'], ['value', 'the cargo value']].map(([v, t]) => opt(v, t, l.pctOf || 'freight')).join('')}</select></label>`
          : COUNTED_U.test(u) ? `<label title="How many the quotation priced — e.g. 2 for “2 x 40HC”">Qty<input data-lf="qty" value="${esc(l.qty || '')}" inputmode="decimal" placeholder="1" aria-label="Quantity, fee ${i + 1}"></label>` : ''}
        <label title="Minimum charge (amount)">Min<input data-lf="min" value="${esc(l.min)}" inputmode="decimal" placeholder="—" aria-label="Minimum, fee ${i + 1}"></label>
        <label>Cur<select data-lf="currency" aria-label="Currency, fee ${i + 1}">${['MYR', 'USD', 'SGD', 'EUR', 'CNY'].map(x => opt(x, x, l.currency || 'MYR')).join('')}</select></label>
        ${(l.currency || 'MYR') !== 'MYR' ? `<label title="MYR for 1 ${esc(l.currency)}">Ex. rate<input data-lf="fx" value="${esc(l.fx)}" inputmode="decimal" placeholder="e.g. 4.30" aria-label="Exchange rate, fee ${i + 1}"></label>` : ''}
-       <label class="qr-ck"><input type="checkbox" data-lf="sst" ${l.sst ? 'checked' : ''}>SST</label>
        <label>Charged<select data-lf="cond" aria-label="Charged, fee ${i + 1}">${[['', 'Always'], ['if', 'If incurred'], ['cost', 'At cost / as per receipt'], ['tba', 'To be advised'], ['incl', 'Included / free']].map(([v, t]) => opt(v, t, l.cond || '')).join('')}</select></label>
        <label class="qr-ck" title="An alternative to another fee (e.g. tailgate instead of the normal truck) — not counted"><input type="checkbox" data-lf="alt" ${l.alt ? 'checked' : ''}>Alternative</label>
        <label title="The kind of fee, for comparing quotations — Auto follows the fee’s name">Kind<select data-lf="kind" aria-label="Kind of fee ${i + 1}">${opt('', 'Auto · ' + (C() ? (C().BUCKETS.find(b => b[0] === C().bucketOf({ ...l, kind: '' })) || ['', ''])[1] : ''), l.kind || '')}${(C() ? C().BUCKETS : []).map(([v, t]) => opt(v, t, l.kind || '')).join('')}</select></label>
-       ${inclList(l.incl).length || /\ball[\s-]*in\b|inclusive|\bincl\b|including|door[\s-]*to[\s-]*door|package|lump\s*sum/i.test(l.type || '') ? `<label class="qr-fee-incl" title="The fees this price includes, e.g. THC, D/O, haulage — they show as Included when quotations are compared">Includes<input data-lf="incl" value="${esc(inclList(l.incl).join(', '))}" placeholder="e.g. THC, D/O, haulage" aria-label="Includes, fee ${i + 1}"></label>` : ''}
+       ${inclList(l.incl).length || allIn ? `<label class="qr-fee-incl" title="The fees this price includes, e.g. THC, D/O, haulage — they show as Included when quotations are compared">Includes<input data-lf="incl" value="${esc(inclList(l.incl).join(', '))}" placeholder="e.g. THC, D/O, haulage" aria-label="Includes, fee ${i + 1}"></label>` : ''}
        <input data-lf="note" class="qr-fee-note" value="${esc(l.note || '')}" placeholder="Note — e.g. per m3 or MT, whichever is higher" aria-label="Note, fee ${i + 1}"></div></div>`;
   }
   function feesHtml(f) {
@@ -702,9 +814,11 @@
     const twins = !f.id && !f.replaceOf ? twinsOf(f).filter(x => !conflict.includes(x)) : [];
     // 1C52 (meeting): a quote record is 1 the supplier name, 2 From → To, 3 the scan of the supplier's quotation — the
     // rates, quotation no. and dates are read from it and can be checked and corrected here.
-    return `<form class="qr-form" data-qform novalidate>${S.stale ? staleHtml() : ''}<div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
-      <p>Scan the supplier’s quotation — PDF, Excel, an Outlook e-mail or a photo: the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.</p></div>
-      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+    const left = S.queue ? S.queue.items.length - S.queue.i - 1 : 0;
+    return `<form class="qr-form" data-qform novalidate>${S.stale ? staleHtml() : ''}<div id="qrQueue">${queueHtml()}</div><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
+      <p>${S.queue ? 'Read from the file. Check it against the original, then save: the next one opens.' : 'Scan the supplier’s quotation (PDF, Excel, an Outlook e-mail or a photo): the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.'}</p></div>
+      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      ${f.readErr && !f.reading ? `<div class="qr-aicheck bad" role="status"><b>${esc(f.readErrName || 'The file')} could not be read.</b> ${esc(f.readErr)} Type the quotation in below${S.queue ? ', or skip this one' : ', or try a clearer copy'}.</div>` : ''}
       ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
       <div id="qrLump">${f.fileName && !f.reading ? lumpHtml(f) : ''}</div>
       ${conflict.length ? `<div class="qr-conflict" role="status"><b>${esc(conflict[0].supplier)} already has ${conflict.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${conflict.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span></div>` : ''}
@@ -715,6 +829,7 @@
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">2</span><div class="qr-stepbody qr-row3"><div class="qr-steph">Route and shipment</div><label class="qr-f"><span>From <em>*</em></span><input name="origin" data-qplace="origin" value="${esc(f.origin)}" autocomplete="off" placeholder="Town, port or site" required></label>
         <label class="qr-f"><span>To <em>*</em></span><input name="destination" data-qplace="destination" value="${esc(f.destination)}" autocomplete="off" placeholder="Town, port or site" required></label>
         <label class="qr-f"><span>Project <small>optional</small></span><input name="project" value="${esc(f.project)}" list="qrProjects" autocomplete="off" placeholder="e.g. ST7085, PO26-2175"></label>
+        ${f.readRoute ? `<p class="qr-readroute">${routeKey(f.readRoute) === routeKey(f) ? 'Named as this route is kept here. ' : ''}The quotation says <b>${esc(f.readRoute.origin)} → ${esc(f.readRoute.destination)}</b> <button type="button" class="qr-btn sm" data-qa="readroute">Use this route</button></p>` : ''}
         ${(S._used = usedRoutes(f)).length ? `<div class="qr-used" role="group" aria-label="Routes used before"><span>Routes used before</span>${S._used.map((r, i) => `<button type="button" class="qr-chip" data-qused="${i}" title="${esc(r.origin)} → ${esc(r.destination)}">${esc(r.origin)} <i aria-hidden="true">→</i> ${esc(r.destination)}</button>`).join('')}</div>` : ''}
         <label class="qr-f"><span>Mode</span>${sel('mode', MODES, f.mode || '', '—')}</label>
         <label class="qr-f"><span>Direction</span>${sel('direction', ['Export', 'Import', 'Domestic'], f.direction || '', '—')}</label>
@@ -748,7 +863,7 @@
       <datalist id="qrSections">${[...new Set([...SECTIONS, ...S.list.flatMap(x => (x.lines || []).map(l => l.section).filter(Boolean))])].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="qrSuppliers">${[...new Set(S.list.map(x => x.supplier))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="qrProjects">${projects().map(v => `<option value="${esc(v)}">`).join('')}</datalist>
-      <div class="qr-dacts"><button type="button" class="qr-btn" data-qa="cancel">Cancel</button><button type="submit" class="qr-btn primary" ${S.busy ? 'disabled' : ''}>${S.busy === 'save' ? 'Saving…' : 'Save quote record'}</button></div></form>`;
+      <div class="qr-dacts"><button type="button" class="qr-btn" data-qa="cancel">Cancel</button><button type="submit" class="qr-btn primary" ${S.busy || f.reading ? 'disabled' : ''}>${S.busy === 'save' ? 'Saving…' : f.reading ? 'Reading the file…' : left ? 'Save and open the next' : 'Save quote record'}</button></div></form>`;
   }
   function readForm() {
     const f = host.querySelector('[data-qform]'); if (!f || !S.form) return;
@@ -839,30 +954,123 @@
     return (ck.length ? `<div class="qr-aicheck bad qr-tocheck" role="status"><b>Please check</b>${ck.map(([t, why]) => `<span${why ? ` title="${esc(why)}"` : ''}>${esc(t)}</span>`).join('')}</div>` : '')
       + (f.lump && main.length ? `<div class="qr-aicheck lump" role="status"><b>Lump sum — one price for the whole job.</b> ${inc.length ? `It covers: ${esc(inc.join(', '))}.` : 'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length ? ` Not included: ${esc(ex.join(', '))}.` : ''}</div>` : '');
   }
+  /** 1D19 · a second file read into the same form: what the first one gave, and nobody changed since, goes first (the
+   *  supplier and the dates of the first file stayed with the fees of the second) */
+  const flat = v => Array.isArray(v) ? v.join(', ') : String(v == null ? '' : v);
+  function unfill(f) {
+    const R = f._read; if (!R) return; f._read = null;
+    for (const [k, x] of Object.entries(R.one)) if (flat(f[k]) === flat(x.now)) f[k] = x.was;
+    for (const part of ['cargo', 'quotedTotal']) for (const [k, v] of Object.entries(R[part])) if (flat((f[part] || {})[k]) === flat(v)) delete f[part][k];
+    f.lines = [blankLine('')]; f.aiCheck = null; f.source = null;
+  }
+  /** what was read goes into the form: only what the form does not have yet */
+  function fill(f, got) {
+    unfill(f); const one = {}, was = { cargo: { ...(f.cargo || {}) }, quotedTotal: { ...(f.quotedTotal || {}) } };
+    const had = { o: String(f.origin || '').trim(), d: String(f.destination || '').trim() }, like = (a, b) => { a = norm(a); b = norm(b); return !a || !b || a.includes(b) || b.includes(a); };
+    if (got.lines.length) f.lines = got.lines;
+    for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms', 'excludes'])
+      if (!inclList(f[k]).length && inclList(got[k]).length) { one[k] = { was: f[k], now: got[k] }; f[k] = got[k]; }   // only what the form does not have yet
+    // 1D19: a form opened on the route of the list keeps it — and says so when the quotation is for another one
+    f.readRoute = !f.replaceOf && had.o && had.d && got.origin && got.destination && !(like(had.o, got.origin) && like(had.d, got.destination)) ? { origin: got.origin, destination: got.destination } : null;
+    if (!f.replaceOf && !had.o && !had.d && f.origin && f.destination) { const r = routes().find(x => x.key === routeKey(f));   // the name the route goes by here
+      if (r && (norm(r.origin) !== norm(f.origin) || norm(r.destination) !== norm(f.destination))) { f.readRoute = { origin: f.origin, destination: f.destination };
+        for (const k of ['origin', 'destination']) { one[k] = { was: '', now: r[k] }; f[k] = r[k]; if (r[k + 'Geo']) f[k + 'Geo'] = r[k + 'Geo']; } } }
+    if (!String(f.sstPercent || '').trim() && got.sstPercent) { one.sstPercent = { was: '', now: got.sstPercent }; f.sstPercent = got.sstPercent; }
+    f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
+    f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
+    f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readSupplier = got.supplier || ''; f.readDate = got.quoteDate || ''; f.readRef = got.quoteRef || ''; f.refOther = got.refOther || [];
+    f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.unsure = got.unsure || []; f.blur = !!got.blur; markDoubts(f.lines, f.unsure); f.validityCounted = got.validityCounted || '';
+    const added = part => Object.fromEntries(Object.entries(f[part]).filter(([k]) => !String(was[part][k] ?? '').trim()));
+    f._read = { one, cargo: added('cargo'), quotedTotal: added('quotedTotal') };
+    f.reading = ''; f.readErr = '';
+  }
+  function sayReading(f, msg) { f.reading = msg; const b = host.querySelector('[data-qform] .qr-drop b'); if (b) b.textContent = msg; }
+  const tooBig = file => { if (file.size <= 25 * 1024 * 1024) return false; toast(esc(file.name) + ' is over 25 MB', 'bad'); return true; };
   async function scan(file) {
-    if (!file) return;
-    if (file.size > 25 * 1024 * 1024) { toast(esc(file.name) + ' is over 25 MB', 'bad'); return; }
+    if (!file || tooBig(file)) return;
     readForm(); S.form.reading = 'Reading ' + file.name + '…'; render();
     // 1D00: what is read belongs to this form — closed or another one opened meanwhile, it is dropped (it went into the next form)
     const f = S.form;
     try {
-      const got = await readQuote(file, msg => { if (S.form !== f) return; f.reading = msg; render(); });
+      const got = await readQuote(file, msg => { if (S.form === f) sayReading(f, msg); });
       if (S.form !== f) return;
-      if (got.lines.length) f.lines = got.lines;
-      for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms', 'excludes'])
-        if (!inclList(f[k]).length && inclList(got[k]).length) f[k] = got[k];   // only what the form does not have yet
-      if (!String(f.sstPercent || '').trim() && got.sstPercent) f.sstPercent = got.sstPercent;
-      f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
-      f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
-      f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readSupplier = got.supplier || ''; f.readDate = got.quoteDate || ''; f.readRef = got.quoteRef || ''; f.refOther = got.refOther || [];
-      f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.unsure = got.unsure || []; f.blur = !!got.blur; markDoubts(f.lines, f.unsure); f.validityCounted = got.validityCounted || '';
-      f.reading = '';
+      readForm(); fill(f, got);
       toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad');
-    } catch (e) { if (S.form !== f) return; f.reading = ''; toast(esc(e.message), 'bad'); }
+    } catch (e) { if (S.form !== f) return; readForm(); f.reading = ''; f.readErr = e.message; f.readErrName = file.name; toast(esc(e.message), 'bad'); }
     render();
   }
+
+  /* ── 1D19 · several quotations at once: chosen together (Scan quotations) or dropped on the page. Each is read and opened
+     in the form to be checked and saved, one after another; the next one is read while this one is being checked. Nothing
+     is saved without a look at it. ── */
+  const okFile = f => /\.(pdf|xlsx?|msg|eml|png|jpe?g|webp|tiff?)$/i.test(f.name || '') || /^image\/|^application\/pdf$/.test(f.type || '');
+  function take(files) {
+    if (!canEdit()) return; const all = [...(files || [])], bad = all.filter(f => !okFile(f)), L0 = all.filter(okFile).filter(f => !tooBig(f)).slice(0, 30);
+    if (bad.length) toast(`${esc(bad.map(f => f.name).slice(0, 3).join(', '))}${bad.length > 3 ? ' …' : ''} cannot be read here — a PDF, Excel, Outlook e-mail or photo can`, 'bad');
+    if (!L0.length) return;
+    if (S.queue) { S.queue.items.push(...L0.map(qItem)); qPaint(); qAhead(); toast(`${L0.length} more added after these`, 'good'); return; }
+    if (S.form) {
+      if (S.form.reading) { toast('Wait until the file is read', 'bad'); return; }
+      if (S.form.id || S.form.replaceOf) { scan(L0[0]); return; }     // a record being changed or replaced: its own new quotation
+      // the quotation on the form is kept, the new ones wait behind it; an empty form takes the first one
+      if (unsaved()) { S.queue = { i: 0, items: [{ name: S.form.fileName || 'The one below', st: 'on' }, ...L0.map(qItem)] }; render(); qAhead(); toast(`${L0.length} more after this one`, 'good'); return; }
+    }
+    leaveThen(() => { S.queue = { i: -1, items: L0.map(qItem) }; S.cur = null; qNext(); });
+  }
+  const qItem = f => ({ file: f, name: f.name, st: 'wait' });
+  function qRead(it) {
+    if (!it.p) { it.st = it.st === 'on' ? 'on' : 'reading'; it.p = readQuote(it.file, m => { if (it.say) it.say(m); }).then(g => { it.got = g; }, e => { it.err = e.message || 'It could not be read.'; }).then(() => { if (it.st === 'reading') it.st = 'ready'; qPaint(); }); }
+    return it.p;
+  }
+  /** the one after this is read meanwhile (one at a time) */
+  function qAhead() { const Q = S.queue, nx = Q && Q.items[Q.i + 1]; if (nx && !nx.p) { qRead(nx); qPaint(); } }
+  function qPaint() { const b = host && host.querySelector('#qrQueue'); if (b) b.innerHTML = queueHtml(); }
+  function queueHtml() {
+    const Q = S.queue; if (!Q || Q.items.length < 2) return '';
+    const word = it => ({ saved: esc(it.no || 'saved'), skipped: 'skipped', on: 'this one', reading: 'reading…', ready: it.err ? 'could not be read' : 'read', wait: 'waiting' })[it.st];
+    return `<section class="qr-queue" aria-label="The quotations chosen"><div class="qr-queue-h"><b>Quotation ${Math.max(0, Q.i) + 1} of ${Q.items.length}</b><span><button type="button" class="qr-btn sm" data-qa="qskip">Skip this one</button><button type="button" class="qr-btn sm" data-qa="cancel">Stop here</button></span></div>
+      <ol>${Q.items.map(it => `<li class="q-${it.st}${it.err && it.st === 'ready' ? ' q-err' : ''}"${it.st === 'on' ? ' aria-current="step"' : ''}><span>${esc(it.name)}</span><small>${word(it)}</small></li>`).join('')}</ol></section>`;
+  }
+  async function qNext() {
+    const Q = S.queue; if (!Q) return; Q.i++; const it = Q.items[Q.i]; if (!it) return qEnd();
+    it.st = 'on'; S.stale = null; const f = { ...blank(true) }; f.reading = it.got || it.err ? '' : 'Reading ' + it.name + '…'; openForm(f); host.scrollIntoView({ block: 'start' });
+    it.say = m => { if (S.form === f) sayReading(f, m); };
+    await qRead(it); it.say = null; if (S.form !== f) return;
+    readForm(); if (it.got) fill(f, it.got); else { f.reading = ''; f.readErr = it.err; f.readErrName = it.name; }
+    if (Q.items.length === 1) S.queue = null;                      // one file: the usual form, the record opens when it is saved
+    render(); qAhead();
+  }
+  /** this one is saved or skipped: the next one opens; after the last, the list with what was saved */
+  async function qDone(st, rec) {
+    const Q = S.queue, it = Q.items[Q.i]; it.st = st; if (rec) { it.no = rec.recordNo; it.id = rec.id; it.rk = routeKey(rec); }
+    S.form = null; S.busy = ''; S.stale = null; S.cur = null; await refresh(true); if (S.queue !== Q) return render();
+    if (rec && Q.items[Q.i + 1]) toast(`✓ ${esc(rec.recordNo)} saved — the next one is open`, 'good'); return qNext();
+  }
+  function qEnd() {
+    const Q = S.queue, ok = Q.items.filter(x => x.st === 'saved'), no = Q.items.length - ok.length; S.queue = null; S.form = null; S.cur = null;
+    if (ok.length) { S.last = ok[ok.length - 1].id; ok.forEach(x => S.openR.add(x.rk)); S.route = ''; S.q = ''; S.mode = ''; S.filter = ok.every(x => (S.list.find(r => r.id === x.id) || {}).state === 'Valid') ? S.filter && 'Valid' : ''; }
+    render(); host.scrollIntoView({ block: 'start' });
+    toast(ok.length ? `✓ ${ok.length} quotation${ok.length === 1 ? '' : 's'} saved: ${esc([...new Set(ok.map(x => x.no))].join(', '))}${no ? ` · ${no} not saved` : ''}` : 'No quotation was saved', ok.length ? 'good' : 'bad');
+  }
+
+  /* ── 1D19 · a form with something in it is not left without asking (it was dropped at once) ── */
+  const sigOf = f => { const p0 = payloadOf(f); delete p0.rev; return JSON.stringify(p0); };
+  function openForm(f) { S.form = f; S.stale = null; render(); readForm(); f._was = sigOf(f); }
+  function unsaved() { const f = S.form; if (!f) return false; readForm(); return !!(S.queue || f.reading || f._was === undefined || sigOf(f) !== f._was); }
+  function leaveThen(fn) {
+    if (!unsaved()) { S.form = null; S.stale = null; fn(); return; }
+    const wait = S.queue ? S.queue.items.length - S.queue.i - 1 : 0;
+    const m = document.createElement('div'); m.className = 'qr-modal qr-app'; m.id = 'qrLeave'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qrLeaveT');
+    m.innerHTML = `<div class="qr-mbox"><h3 id="qrLeaveT">Leave without saving?</h3><p class="qr-msub">${S.form.id ? 'The changes to ' + esc(S.form.recordNo || 'this quote record') + ' are' : 'This quotation is'} not saved yet${wait ? `, and ${wait} more ${wait === 1 ? 'is' : 'are'} waiting to be checked` : ''}.</p>
+      <div class="qr-dacts"><button type="button" class="qr-btn" data-lv="go">Leave without saving</button><button type="button" class="qr-btn primary" data-lv="stay">Keep editing</button></div></div>`;
+    document.getElementById('qrLeave')?.remove(); document.body.appendChild(m); const from = document.activeElement;
+    const end = go => { m.remove(); if (go) { S.queue = null; S.form = null; S.stale = null; fn(); } else try { from && from.focus(); } catch (_) { /* gone */ } };
+    m.addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b) end(b.dataset.lv === 'go'); else if (e.target === m) end(false); });
+    m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); end(false); } });
+    m.querySelector('[data-lv="stay"]').focus();
+  }
   /** 1C85 · a saved quote record of the same supplier on the same route (not withdrawn): the new quotation may replace it */
-  const supKey = v => norm(String(v || '').toUpperCase().replace(/\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b/g, ''));
+  const supKey = memo(v => norm(String(v || '').toUpperCase().replace(/\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b/g, '')));
   function conflictsOf(f) {
     if (!f || !String(f.supplier || '').trim() || !String(f.origin || '').trim() || !String(f.destination || '').trim()) return [];
     return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && supKey(x.supplier) === supKey(f.supplier) && routeKey(x) === routeKey(f));
@@ -886,7 +1094,7 @@
     if (file.size > 25 * 1024 * 1024) { toast(esc(file.name) + ' is over 25 MB', 'bad'); return; }
     // the new quotation is read into the full form, with the record's supplier and route — then Save asks to overwrite it
     const keep = {}; for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact']) keep[k] = x[k] || (k.endsWith('Geo') ? null : '');
-    S.form = { ...blank(), ...keep, lines: [blankLine('')], replaceOf: x.id, replaceNo: x.recordNo }; S.cur = null; render();
+    S.cur = null; openForm({ ...blank(true), ...keep, lines: [blankLine('')], replaceOf: x.id, replaceNo: x.recordNo });
     await scan(file);
   }
   const payloadOf = f => { const r = recOfForm(f); const out = {};
@@ -949,7 +1157,8 @@
         R.busy = 'go'; repPaint();
         try {
           const d = await api(`/api/quote-records/${encodeURIComponent(R.x.id)}/replace`, { body: { reason: why, record: { ...R.got, currency: R.got.currency || R.x.currency || 'MYR', lines: R.got.lines } } });
-          S.rep = null; repPaint(); S.form = null; S.cur = d.record; await refresh();
+          S.rep = null; repPaint(); if (S.queue) { await qDone('saved', d.record); return; }
+          S.form = null; S.cur = d.record; await refresh();
           toast(`✓ ${esc(d.record.recordNo)} replaced — the old quotation is kept in its history${toldWords(d.told)}`, 'good');
         } catch (err) { R.busy = false; repPaint(); toast(esc(err.message), 'bad'); }
       }
@@ -980,7 +1189,7 @@
         : `<div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rmRate(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div>`}</li>`; }).join('')}</ol></details>${editsHtml(x)}`;
   }
   async function save(asNew) {
-    readForm(); const f = S.form;
+    readForm(); const f = S.form; if (!f || f.reading || S.busy) return;
     if (!f.supplier.trim()) { toast('Write the supplier name', 'bad'); return; }
     if (!f.origin.trim() || !f.destination.trim()) { toast('Write From and To — pick them from the suggestions so jobs on this route find the record', 'bad'); return; }
     const rec = recOfForm(f);
@@ -991,6 +1200,7 @@
     S.busy = 'save'; render();
     try {
       const d = await api('/api/quote-records', { body: payloadOf(f) });
+      if (S.queue && S.form === f) { await qDone('saved', d.record); return; }   // 1D19: the next quotation chosen
       const back = f.fromTrip || null;
       S.form = null; S.busy = ''; S.stale = null; S.back = back; await refresh(); S.cur = S.list.find(x => x.id === d.record.id) || d.record; render();
       toast(`✓ ${esc(d.record.recordNo)} saved — jobs on this route can use it`, 'good');
@@ -1003,11 +1213,16 @@
   }
   async function act(a, sec_) {
     const x = S.cur;
-    if (a === 'new') { S.form = blank(); S.stale = null; S.cur = null; render(); host.scrollIntoView({ block: 'start' }); host.querySelector('[name="supplier"]')?.focus({ preventScroll: true }); return; }
+    if (a === 'new') { S.cur = null; S.queue = null; openForm(blank()); host.scrollIntoView({ block: 'start' }); host.querySelector('[name="supplier"]')?.focus({ preventScroll: true }); return; }
     if (a === 'stalemine' && S.form && S.stale && !S.stale.gone) { readForm(); S.form.rev = S.stale.rev; S.stale = null; return save(true); }   // 1C93
     if (a === 'staletheirs' && S.form) { const id = S.form.id; S.form = null; S.stale = null; await refresh(); S.cur = S.list.find(x => x.id === id) || null; render(); toast('Their version is shown — your changes were dropped', 'good'); return; }
     if (a === 'gonenew' && S.form) { readForm(); S.form.id = ''; S.form.rev = 0; S.form.recordNo = ''; S.stale = null; const keep = S.form; await refresh(); S.form = keep; return save(); }   // the list first: the deleted one is no longer offered to be replaced
-    if (a === 'cancel') { const back = S.form && S.form.fromTrip; S.form = null; S.stale = null; render(); if (back && window.BMRequestView && BMRequestView.openRequest) BMRequestView.openRequest(back.id); return; }
+    if (a === 'cancel') { const back = S.form && S.form.fromTrip, id = S.form && (S.form.id || S.form.replaceOf);   // 1D19: asked first when something would be lost; a record that was being changed is shown again
+      leaveThen(() => { S.cur = id ? S.list.find(r => r.id === id) || null : null; render(); if (back && window.BMRequestView && BMRequestView.openRequest) BMRequestView.openRequest(back.id); }); return; }
+    if (a === 'qskip' && S.queue) return qDone('skipped');
+    if (a === 'readroute' && S.form && S.form.readRoute) { readForm(); Object.assign(S.form, { origin: S.form.readRoute.origin, destination: S.form.readRoute.destination, originGeo: null, destinationGeo: null, readRoute: null }); render(); return; }
+    if (a === 'export') return exportList();
+    if (a === 'askclose') { S.ask = null; render(); return; }
     if (a === 'back') { const back = S.back; S.back = null; render(); if (back && window.BMRequestView) BMRequestView.openRequest(back.id); return; }
     if (a === 'addline') { readForm(); const L0 = S.form.lines; const sec = sec_ != null ? sec_ : (L0.length ? L0[L0.length - 1].section || '' : '');
       let at = -1; L0.forEach((l, i) => { if (String(l.section || '').trim() === String(sec).trim()) at = i; });
@@ -1039,7 +1254,7 @@
       S.stale = null; const was = x.rev || 0; await refresh();
       const y = S.list.find(r => r.id === x.id);
       if (!y) { S.cur = null; render(); toast('This quote record was deleted by someone else', 'bad'); return; }
-      S.cur = y; S.form = { ...blank(), ...y, cargo: { ...(y.cargo || {}) }, quotedTotal: { ...(y.quotedTotal || {}) }, lines: formLines(y.lines), fileName: (y.source || {}).name || '', sstPercent: String(y.sstPercent || '') }; render();
+      S.cur = y; S.form = { ...blank(), ...y, cargo: { ...(y.cargo || {}) }, quotedTotal: { ...(y.quotedTotal || {}) }, lines: formLines(y.lines), fileName: (y.source || {}).name || '', sstPercent: String(y.sstPercent || '') }; openForm(S.form);
       if ((y.rev || 0) !== was) { const w = whenTxt(y.revAt); toast(`Shows the latest version — ${esc(y.revBy || 'someone else')} changed it${w ? ' at ' + esc(w) : ''}`, 'good'); }
       return;
     }
@@ -1051,12 +1266,20 @@
   }
   function bind() {
     host.addEventListener('click', e => {
-      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qfold],[data-qmore],[data-qgfold],[data-qgrange],[data-qcxgrp],[data-qcxsup],[data-qcxsupall]'); if (!t || !host.contains(t) || t.disabled) return;
+      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qfold],[data-qmore],[data-qgfold],[data-qgrange],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qjob],[data-qasksend],[data-qmorefee]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
       if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; S.cxListAll = false; render(); return; }   // 1C87: a like-for-like comparison on the route
+      if (d.qcxpage !== undefined) { if (S.cxPage) S.cxPage.n += +d.qcxpage; render(); return; }   // 1D19
       if (d.qcxsup !== undefined || d.qcxsupall !== undefined) {   // 1C87: leave a supplier out of the comparison (or put it back)
-        const X = cxContext(shown()); if (!X) return; if (d.qcxsupall !== undefined) X.hide.clear(); else if (X.hide.has(d.qcxsup)) X.hide.delete(d.qcxsup); else X.hide.add(d.qcxsup);
+        const X = cxContext(S._board || shown()); if (!X) return; if (d.qcxsupall !== undefined) X.hide.clear(); else if (X.hide.has(d.qcxsup)) X.hide.delete(d.qcxsup); else X.hide.add(d.qcxsup);
         setHide(X.key, X.hide); render(); return; }
+      // 1D19: the message to the supplier, a job on the route, the rest of a fee
+      if (d.qask !== undefined) { const x = S.list.find(r => r.id === d.qask); if (!x) return; const same = S.cur && S.cur.id === x.id; S.ask = same && S.ask === x.id ? null : x.id; S.cur = x; S.last = x.id; S.openR.add(routeKey(x)); render(); if (!same) host.scrollIntoView({ block: 'start' }); if (S.ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); return; }
+      if (d.qasksend !== undefined) { const b = host.querySelector('[data-qasktx]'); if (!b || !S.cur) return;
+        window.BMQuoteData.send(d.qasksend, b.value, { subject: 'Updated rates: ' + S.cur.origin + ' to ' + S.cur.destination + (S.cur.quoteRef ? ' (' + S.cur.quoteRef + ')' : '') }).then(ok => { if (d.qasksend === 'copy') toast(ok ? '✓ Copied' : 'It could not be copied — select the words and press Ctrl C', ok ? 'good' : 'bad'); }); return; }
+      if (d.qjob !== undefined) { const x = S.list.find(r => r.id === d.qjob); if (x && !window.BMQuoteData.startJob(x)) toast('The Jobs page is not open to your account', 'bad'); return; }
+      if (d.qmorefee !== undefined) { readForm(); const row = t.closest('[data-ql]'), b = row.querySelector('.qr-fee-b'), sm = row.querySelector('.qr-fee-sum'), l = S.form.lines[+d.qmorefee], on = b.hidden;
+        l.open = on; b.hidden = !on; t.textContent = on ? 'Less' : 'More'; t.setAttribute('aria-expanded', String(on)); if (sm) { sm.textContent = moreWords(l); sm.hidden = on || !sm.textContent; } if (on) b.querySelector('input,select')?.focus(); return; }
       // 1C85: a route folded / opened in the list or on the timeline, more of a route, the timeline's window
       const flip = (set, k) => { if (set.has(k)) set.delete(k); else set.add(k); render(); };
       if (d.qfold !== undefined) return flip(S._auto ? S.fold : S.openR, d.qfold);
@@ -1078,9 +1301,9 @@
     host.addEventListener('mouseout', e => { const d = e.target.closest && e.target.closest('[data-qph]'); if (!d) return; const pl = d.closest('.qr-ph-plot'); const tip = pl && pl.querySelector('.qr-ph-tip'); if (tip) tip.hidden = true; });
     host.addEventListener('change', e => {
       if (e.target.matches('[data-qfile]')) { scan(e.target.files[0]); e.target.value = ''; }
+      else if (e.target.matches('[data-qscan]')) { const f = [...e.target.files]; e.target.value = ''; take(f); }   // 1D19
       else if (e.target.matches('[data-qreplace]')) { S.repBack = e.target.closest('label'); scanReplace(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('[data-qroute]')) { S.route = e.target.value; S.cxGroup = ''; S.cxListAll = false; S.fold.clear(); render(); }   // 1C87: the comparison and the list follow
-      else if (e.target.matches('[data-qstatus]')) { S.filter = e.target.value; S.fTouched = true; render(); }
       else if (e.target.matches('[data-qmode]')) { S.mode = e.target.value; render(); }
       else if (e.target.matches('[data-qsort]')) { S.sort = e.target.value; try { localStorage.setItem('bm.qr.sort', S.sort); } catch (_) { /* private mode */ } render(); }
     });
@@ -1103,8 +1326,16 @@
       const own = C() ? C().cargoOf(x) : {}; const cargo = { cbm: v('cbm'), kg: v('kg'), trips: v('trips') || 1, conts: 1 };
       S.calc = { id: x.id, cargo, own: cargo.cbm === own.cbm && cargo.kg === own.kg && cargo.trips === 1 };
       clearTimeout(S._ct); S._ct = setTimeout(() => { const f = host.querySelector('#qrFees'), c = host.querySelector('#qrCmp'), h = host.querySelector('#qrHero'); if (f) f.innerHTML = feesTable(x, cargo); if (c) c.innerHTML = compareHtml(x); if (h) h.innerHTML = heroHtml(x, cargo); }, 200); });
-    host.addEventListener('input', e => { if (e.target.matches('[data-qq]')) { S.q = e.target.value; S.fold.clear(); const pos = e.target.selectionStart; render(); const i = host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } } });
+    host.addEventListener('input', e => { if (!e.target.matches('[data-qq]')) return; S.q = e.target.value; S.fold.clear(); clearTimeout(S._qt);   // 1D19: the list follows a moment after the last letter
+      S._qt = setTimeout(() => { const a = document.activeElement, on = a && a.matches && a.matches('[data-qq]') && host.contains(a), pos = on ? a.selectionStart : 0; if (S.form || S.cur) return; render(); const i = on && host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 140); });
     host.addEventListener('keydown', e => { const r = e.target.closest && e.target.closest('tr[data-qopen]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
+    host.addEventListener('input', e => { if (e.target.matches('[data-qasktx]') && S.cur) S.askTx = { id: S.cur.id, text: e.target.value }; });
+    // 1D19: a quotation dropped anywhere on the page is scanned (the box said "drop the file here", and nothing took it)
+    const files = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+    host.addEventListener('dragover', e => { if (!files(e)) return; e.preventDefault(); if (canEdit()) host.classList.add('qr-dropping'); });
+    host.addEventListener('dragleave', e => { if (!host.contains(e.relatedTarget)) host.classList.remove('qr-dropping'); });
+    host.addEventListener('drop', e => { host.classList.remove('qr-dropping'); if (!files(e)) return; e.preventDefault(); take(e.dataTransfer.files); });
+    window.addEventListener('beforeunload', e => { if (S.form && unsaved()) { e.preventDefault(); e.returnValue = ''; } });
     host.addEventListener('submit', e => { if (e.target.matches('[data-qform]')) { e.preventDefault(); save(); } });
     host.addEventListener('click', e => {   // 1C53: a route used before → From and To with their map points
       const b = e.target.closest('[data-qused]'); if (!b || !S.form) return;
@@ -1116,16 +1347,17 @@
   // 1C53: a new record on a request's route (Request → step 3 → "Add a quote record for this route")
   function newFor(pre) {
     if (!host) return;
-    S.form = { ...blank(), ...(pre || {}) }; S.cur = null; render();
-    host.querySelector('[name="supplier"]')?.focus();
+    const go = () => { S.cur = null; openForm({ ...blank(), ...(pre || {}) }); host.querySelector('[name="supplier"]')?.focus(); };
+    if (S.form) leaveThen(go); else go();
   }
   /** 1C83 · open one record (from a job's lorry rate taken from it): its detail, the list on every state */
   function open(id) {
     if (!host) return false;
+    if (S.form && unsaved()) { leaveThen(() => open(id)); return true; }   // 1D19
     const go = () => { const x = S.list.find(r => r.id === id); if (!x) return false; S.filter = ''; S.route = ''; S.q = ''; S.form = null; S.cur = x; S.last = x.id; S.openR.add(routeKey(x)); render(); host.scrollIntoView({ block: 'start' }); return true; };
     if (go()) return true;
     refresh().then(() => { if (!go()) toast('That quote record is not there any more', 'bad'); });
     return true;
   }
-  window.BMQuoteRecords = { mount, refresh, newFor, open };
+  window.BMQuoteRecords = { mount, refresh, newFor, open, _test: { S, placeKey, routeKey, routes, byRoute, stKey, stWords, isFuture, isLive, isSoon, askable, routeLow, blankLine, fill, unfill, moreWords, compareSheet, listSheets, cxData, cxContext, compareBoardHtml, okFile } };
 })();

@@ -83,7 +83,7 @@ async function load(force){
         offers.push({uid:'lq:'+q.id+':'+(ln.id||n++),src:'lq',sid:'lq:'+q.id,id:q.id,lineId:ln.id||'',ref:q.ref||'Lorry quote',where:'Lorry Quotes',supplier:normTxt(q.supplier),from:normTxt(ln.from),to:normTxt(ln.to),any:!normTxt(ln.from)&&!normTxt(ln.to),
           ...v,vehicle:normTxt(ln.vehicle),rate:Number(ln.rate),per:perOf(ln.per),state:q.state||'valid',validFrom:q.validFrom||'',validUntil:q.validUntil||'',avail:ln.availability||'',note:normTxt(ln.note),sst:0})}}
     if(b.status==='fulfilled')for(const r of b.value.records||[]){
-      const st=r.state==='Valid'?'valid':r.state==='Expired'?'expired':'withdrawn';
+      const st=r.future?'future':r.state==='Valid'?'valid':r.state==='Expired'?'expired':'withdrawn';   // 1D19: one that starts later says so, and comes after those valid today
       sources.set('qr:'+r.id,{src:'qr',id:r.id,ref:r.recordNo||'Quote record',where:'Quote records',supplier:normTxt(r.supplier),quoteRef:r.quoteRef||'',quoteDate:r.quoteDate||'',validFrom:r.validFrom||'',validUntil:r.validUntil||'',state:st,reviews:r.reviews||[],file:(r.source||{}).name||'',notes:normTxt(r.notes),by:r.createdBy||'',sst:Number(r.sstPercent)||0,rec:r});
       (r.lines||[]).forEach((ln,i)=>{if(!(ln&&ln.rate>0))return;
         // 1C87: a percentage is not a rate of its own; a rate in another currency is compared in ringgit at the record's
@@ -218,7 +218,7 @@ function jobQty(u){const c=ctx(),cbm=num(c.cbm),kg=num(c.weight);u=String(u||'')
 function cargoWords(){const c=ctx(),cbm=num(c.cbm),kg=num(c.weight);
   return [cbm?cbm+' CBM':'',kg?kg+' kg':'',tripsSaid()?trips()+' trip'+(trips()===1?'':'s'):'',conts()?conts()+' container'+(conts()===1?'':'s'):''].filter(Boolean).join(' · ')}
 function wholeRows(){const cg=jobCargo();
-  const out=wholeHere().map(r=>{const st=r.state==='Valid'?(daysTo(r.validUntil)!=null&&daysTo(r.validUntil)<=14?'soon':'valid'):r.state==='Expired'?'expired':'withdrawn';
+  const out=wholeHere().map(r=>{const st=r.future?'future':r.state==='Valid'?(daysTo(r.validUntil)!=null&&daysTo(r.validUntil)<=14?'soon':'valid'):r.state==='Expired'?'expired':'withdrawn';
     const e=QC()?QC().estimate(r,cargoFor(r)):{total:0,fees:0,sst:0};
     return {r,st,e,own:!cg,open:(r.lines||[]).filter(l=>l.cond&&l.cond!=='incl').length,alt:(r.lines||[]).filter(l=>l.alt).length,
       disc:(r.lines||[]).filter(l=>!l.cond&&!l.alt&&Number(l.rate)<0).length}});

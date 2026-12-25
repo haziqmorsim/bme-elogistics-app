@@ -39,11 +39,11 @@ qrcss, lq, lqcss = read('web/quote_records.css'), read('web/lorry_quotes.js'), r
 i_new, i_tools, i_gantt, i_routes = qr.find('data-qa="new"'), qr.find('`${tools}${list.length || S.list.length ?'), qr.find('compareBoardHtml(boardList)'), qr.find('}${routesBlock}`')
 check('Quote records: New quote record on top, then search & filters (1C87: moved up, asked), then the comparison, then the routes', min(i_new, i_gantt, i_tools, i_routes) > 0 and i_tools < i_gantt < i_routes
       and 'qr-hero2' in qr and 'qr-search2' in qr and "placeholder=\"A supplier, QR no., fee, project" in qr)
-check('Quote records: a route opens into its suppliers\u2019 quotations; a row opens the quotation', 'function routeHtml(g, open)' in qr and 'function rowHtml(x)' in qr and 'data-qopen=' in qr and 'aria-expanded="${open}"' in qr)
+check('Quote records: a route opens into its suppliers\u2019 quotations; a row opens the quotation', 'function routeHtml(g, open)' in qr and 'function rowHtml(x, g)' in qr and 'data-qopen=' in qr and 'aria-expanded="${open}"' in qr)
 check('Quote records: the quotation on a page of its own — back to the list, Edit, Replace, Withdraw, Delete', 'function pageHtml(inner, kind)' in qr and '← Quote records' in qr and 'data-qa="edit"' in qr
       and 'data-qa="delask"' in qr and "a === 'tolist'" in qr)
 check('Quote records: the list keeps its place — back to the list scrolls to the quotation opened', 'S.last' in qr and 'tr.was' in qr or ('S.last' in qr and '.was' in qrcss))
-check('Quote records: the quotation facts (no., date, valid, SST, file, added) at the top, not under the fees', all(k in qr[qr.find('<dl class="qr-facts qr-ship">'):][:1600] for k in ("fact('Supplier quotation no.'", "fact('Quotation date'", "fact('SST'", "fact('Scanned file'", "fact('Added'")))
+check('Quote records: the quotation facts (no., date, file, added) at the top, not under the fees; the SST with the fees (1D19)', all(k in qr[qr.find('<dl class="qr-facts qr-ship">'):][:1600] for k in ("fact('Supplier quotation no.'", "fact('Quotation date'", "fact('Scanned file'", "fact('Added'")))
 check('Quote records: a route table on a phone becomes cards', '.qr-rtable' in qrcss and '@media (max-width:' in qrcss and 'qr-rtable tr' in qrcss)
 check('Lorry Quotes: the timeline on top, then search & filters, then the routes; a quotation on its own page', 'function listPage()' in lq and 'function quotePage(q)' in lq and 'function pageBar()' in lq
       and 'lq-search2' in lq and 'data-lq-open' in lq and 'data-lq-tolist' in lq)

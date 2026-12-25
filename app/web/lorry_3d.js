@@ -143,12 +143,12 @@ const TH={
     bloom:.28,emisBoost:1.6,pbr:true,metal:.15,rough:.42,detail:.1,panel:1.4,grade:{exposure:1.08,contrast:1.05,sat:1.04,lift:[0,0,0],gain:[1,1,1]},vignette:.14,grain:.006,
     shadow:{strength:.42,bias:.0012,size:2048},cine:{ca:0,flare:0,letter:0},
     skyBox:{top:'#f8fafc',horizon:'#e4e9f0',bottom:'#dfe5ec'},floor:'#e1e6ed',stage:'#fbfcfd',ring:'#d6dce4',
-    cab:'#f4f6f9',stripe:'#0b9e86',curtain:'#cfd9e6',curtainFold:'#b9c6d6',tipper:'#9aa8b8',trim:'#2b313a',chassis:'#2a2f37',deck:'#d9cfbf',panel:'#f1f3f6',rib:'#d8dee6',frame:'#8d98a6',crane:'#f2a93b',ctn:'#e8ecf1',ghost:'#ef6b6b'},
+    cab:'#f4f6f9',stripe:'#0b9e86',curtain:'#cfd9e6',curtainFold:'#b9c6d6',tipper:'#9aa8b8',trim:'#2b313a',chassis:'#2a2f37',deck:'#d9cfbf',wall:'#f1f3f6',rib:'#d8dee6',frame:'#8d98a6',crane:'#f2a93b',ctn:'#e8ecf1',ghost:'#ef6b6b'},
   dark:{bg:'#1d2739',fog:'#1d2739',fogNear:40,fogFar:200,sky:'#8ea2bb',gnd:'#141b27',hor:'#2a3448',light:[-.38,.86,.34],lightC:'#fff1e0',lightK:1.2,rim:.32,rimC:'#9fc8ff',spec:.6,
     bloom:.55,emisBoost:1.8,pbr:true,metal:.2,rough:.4,detail:.12,panel:1.4,grade:{exposure:1.2,contrast:1.06,sat:1.03,lift:[.01,.012,.02],gain:[1.02,1,.98]},vignette:.24,grain:.012,
     shadow:{strength:.6,bias:.0012,size:2048},cine:{ca:0,flare:0,letter:0},
     skyBox:{top:'#111a2a',horizon:'#1d2739',bottom:'#182132'},floor:'#1b2434',stage:'#2b3850',ring:'#2f3b50',
-    cab:'#e9edf2',stripe:'#2ee6c5',curtain:'#b8c6d8',curtainFold:'#a2b2c6',tipper:'#8a98a9',trim:'#232930',chassis:'#1c2128',deck:'#a8937a',panel:'#dfe4ea',rib:'#c3cad3',frame:'#9aa6b5',crane:'#f2a93b',ctn:'#d9dfe7',ghost:'#ff6b6b'}};
+    cab:'#e9edf2',stripe:'#2ee6c5',curtain:'#b8c6d8',curtainFold:'#a2b2c6',tipper:'#8a98a9',trim:'#232930',chassis:'#1c2128',deck:'#a8937a',wall:'#dfe4ea',rib:'#c3cad3',frame:'#9aa6b5',crane:'#f2a93b',ctn:'#d9dfe7',ghost:'#ff6b6b'}};
 
 function create(host,opt){
   opt=opt||{};
@@ -258,10 +258,10 @@ function create(host,opt){
     const near=-1;                 // the side towards the camera (the lorry is turned round in the scene)
     const wall=(b,len,h,x,z,c)=>b.part(G.box(len,h,.04),{x,y:Y+h/2,z,c});
     if(['open','fence','hiab'].includes(V.body)&&V.body!=='fence'){
-      const bh=.6;wall(S.body,L,bh,L/2,-near*(W/2+.02),T.panel);wall(S.cut,L,bh,L/2,near*(W/2+.02),T.panel);
+      const bh=.6;wall(S.body,L,bh,L/2,-near*(W/2+.02),T.wall);wall(S.cut,L,bh,L/2,near*(W/2+.02),T.wall);
       for(let x=.6;x<L;x+=.9)for(const z of [-1,1])(z===near?S.cut:S.body).part(G.box(.05,bh,.05),{x,y:Y+bh/2,z:z*(W/2+.045),c:T.rib});
-      S.body.part(G.box(.04,bh,W),{x:.0,y:Y+bh/2,z:0,c:T.panel});
-      S.body.part(G.box(.06,1.2,W),{x:L-.03,y:Y+.6,z:0,c:T.panel});
+      S.body.part(G.box(.04,bh,W),{x:.0,y:Y+bh/2,z:0,c:T.wall});
+      S.body.part(G.box(.06,1.2,W),{x:L-.03,y:Y+.6,z:0,c:T.wall});
       for(let k=1;k<4;k++)S.body.part(G.box(.07,.04,W),{x:L-.03,y:Y+1.2*k/4,z:0,c:T.rib});
     }
     if(V.body==='fence'){
@@ -292,7 +292,7 @@ function create(host,opt){
     if(V.body==='flat'||V.body==='low'){S.body.part(G.box(.08,1.1,W),{x:L-.04,y:Y+.55,z:0,c:T.frame});
       for(let x=.5;x<L;x+=1.0)for(const z of [-1,1])S.trim.part(G.box(.06,.16,.06),{x,y:Y+.02,z:z*(W/2+.04),c:'#3a4049'})}
     if(V.closed){
-      const ctn=V.body==='container',cur_=V.body==='curtain',H=V.wallH,x0=ctn?-.06:0,len=ctn?V.contL:L,X=x0+len/2,top=Y+H,col=ctn?T.ctn:cur_?T.curtain:T.panel;
+      const ctn=V.body==='container',cur_=V.body==='curtain',H=V.wallH,x0=ctn?-.06:0,len=ctn?V.contL:L,X=x0+len/2,top=Y+H,col=ctn?T.ctn:cur_?T.curtain:T.wall;
       if(ctn){S.body.part(G.box(len,.16,W+.1),{x:X,y:Y-.08,z:0,c:'#6f7a88'});S.body.part(G.box(V.deckL,.02,W),{x:V.deckL/2,y:Y+.005,z:0,c:'#b49a77'})}
       // far wall and front: solid; near wall and roof: cut away when the load is shown
       S.body.part(G.box(len,H,.05),{x:X,y:Y+H/2,z:-near*(W/2+.03),c:col});

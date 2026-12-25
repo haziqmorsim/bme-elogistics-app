@@ -29,7 +29,7 @@ function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
   const l=document.createElement('link');l.rel='stylesheet';l.href='lorry_quotes.css'+Q('lorry_quotes.css');document.head.append(l);
-  const files=(window.BMLorry?[]:['bm_lorry.js'+Q('bm_lorry.js','1C83')]).concat(window.BMQuoteDoc?[]:['quote_doc_parser.js'+Q('quote_doc_parser.js','1C33')]).concat(window.BMQuoteDiff?[]:['quote_diff.js'+Q('quote_diff.js')]).concat(['lorry_quotes.js'+Q('lorry_quotes.js')]);   // 1C78: the supplier's file is read with the same reader as Quote records
+  const files=(window.BMLorry?[]:['bm_lorry.js'+Q('bm_lorry.js','1C83')]).concat(window.BMQuoteDoc?[]:['quote_doc_parser.js'+Q('quote_doc_parser.js','1C33')]).concat(window.BMQuoteDiff?[]:['quote_diff.js'+Q('quote_diff.js')]).concat(window.BMQuoteData?[]:['quote_data_tools.js'+Q('quote_data_tools.js')]).concat(['lorry_quotes.js'+Q('lorry_quotes.js')]);   // 1C78: the supplier's file is read with the same reader as Quote records
   let i=0;
   const next=()=>{if(i>=files.length){try{window.BMLorryQuotes.mount($('lqApp'));resolve()}catch(e){reject(e)}return}
    const s=document.createElement('script');s.src=files[i++];s.async=false;s.onload=next;
@@ -43,7 +43,7 @@ const OTHERS=['requestView','workOrderView','packingView','deliveryView','timeli
 let fxLoading=null;
 function loadFixed(){return fxLoading||(fxLoading=new Promise((resolve,reject)=>{
  for(const f of ['lorry_quotes.css','fixed_prices.css'])if(!document.querySelector(`link[href^="${f}"]`)){const l=document.createElement('link');l.rel='stylesheet';l.href=f+Q(f,'1D16');document.head.append(l)}
- const files=['fixed_price_calc.js','fixed_prices.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D16');s.async=false;
+ const files=[...(window.BMQuoteData?[]:['quote_data_tools.js']),'fixed_price_calc.js','fixed_prices.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D16');s.async=false;
   if(i===files.length-1){s.onload=()=>{try{window.BMFixedPage.mount($('fpApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{fxLoading=null;reject(new Error('The Fixed Prices page could not load — check the connection and try again'))}}document.body.append(s)})}))}
 function fixed(msg){show('fixed');const was=fxLoading;loadFixed().then(()=>{if(was)window.BMFixedPage.refresh();if(msg)window.BMFixedPage.go(msg)}).catch(e=>{$('fpApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'})}
 let mounted=false,showing=false;
@@ -74,7 +74,7 @@ window.BMLorryView={show,hide,go,open,fixed:m=>{if(!btn.hidden&&!btn.disabled)fi
 window.addEventListener('hashchange',()=>fromHash());
 function fromHash(tries=0){if(!/^#lorry/.test(location.hash))return;
  if(btn.hidden||btn.disabled||btn.classList.contains('bm-access-denied')||document.body.classList.contains('bm-nav-permissions-pending')){if(tries<50)setTimeout(()=>fromHash(tries+1),400);return}
- const m=/^#lorry\/([a-f0-9-]{36})$/i.exec(location.hash);if(m)go({id:m[1]});else show()}
+ const m=/^#lorry\/([a-f0-9-]{36})$/i.exec(location.hash);if(m)go({id:m[1]});else lastTab()==='fixed'?fixed():show()}   // 1D19: the page opened again stays on Fixed Prices
 if(/^#lorry/.test(location.hash)){const ready=()=>setTimeout(fromHash,500);if(document.body.classList.contains('bm-boot-ready'))ready();
  else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},300);setTimeout(()=>{clearInterval(t);if(root.classList.contains('hide'))fromHash()},12000)}}
 })();

@@ -74,7 +74,7 @@ check('Ollie\'s hello above the owl (it covered the back-to-top button), on phon
       '.bmb-nudge{position:fixed;right:22px;bottom:98px;' in bb and '.bmb-nudge{right:14px;bottom:calc(var(--bm-tabbar-h,64px) + 82px' in bb)
 check('… and it steps aside with the owl while scrolling on a phone', 'html body.bpb-float-hide .bmb-nudge{opacity:0!important' in pb)
 check('phone: Quote records\' Sort takes the row when it is alone',
-      "qr-sf-sort${modes.length > 1 ? ' qr-sf-alone' : ''}" in read('web/quote_records.js') and 'html body .qr-app .qr-search2 .qr-sf-alone' in read('web/quote_records.css'))
+      "qr-sf-sort${modes.length > 1 ? '' : ' qr-sf-alone'}" in read('web/quote_records.js') and 'html body .qr-app .qr-search2 .qr-sf-alone' in read('web/quote_records.css'))
 check('phone: the Packing List search takes the row', '.pk-tools .pk-shipsearch{flex:1 1 100%;display:flex}' in read('web/packing_page.css'))
 for f in ('web/workorder_view.js', 'web/workorders.js', 'web/bm_notify_sent.js', 'web/bm_phone_fit.js', 'web/bm_buddy.css', 'web/bm_phone_bar.css',
           'web/bm_phone_fit.css', 'web/quote_records.js', 'web/quote_records.css', 'web/packing_page.css'):

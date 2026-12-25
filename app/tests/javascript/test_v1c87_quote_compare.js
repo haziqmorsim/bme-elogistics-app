@@ -5,7 +5,7 @@ const src=fs.readFileSync(path.join(ROOT,'web/quote_records.js'),'utf8');
 let P=0,F=0;const check=(n,ok,i='')=>{ok?P++:(F++,console.log('FAIL',n,'<-',String(i).slice(0,400)))};
 const grab=(start)=>{const a=src.indexOf(start);if(a<0)throw Error('missing '+start);let i=src.indexOf('{',a),d=0;for(;i<src.length;i++){if(src[i]==='{')d++;else if(src[i]==='}'&&--d===0)break}return src.slice(a,i+1)};
 const line=(start)=>{const a=src.indexOf(start);if(a<0)throw Error('missing '+start);return src.slice(a,src.indexOf('\n',a))};
-const code=["var stKey=y=>y.k||'valid';",line('const EQ_NOUN ='),grab('function eqKey('),line('const eqNoun ='),grab('function kindOf('),line('const KIND_WORD ='),grab('function cxGroups(')].join('\n');
+const code=["var stKey=y=>y.k||'valid';",line('const EQ_NOUN ='),grab('function eqKey('),line('const eqNoun ='),grab('function kindOf('),'var kind1=y=>kindOf(y);',line('const KIND_WORD ='),grab('function cxGroups(')].join('\n');
 const ctx={};vm.createContext(ctx);vm.runInContext(code.replace(/^const /gm,'var '),ctx);
 const run=s=>vm.runInContext(s,ctx);const J=v=>JSON.stringify(v);
 const key=t=>run('eqKey('+J(t)+')');
@@ -40,17 +40,17 @@ const G3=run('cxGroups('+J({rows:[{id:'x',lines:L('10T lorry'),k:'valid'},{id:'y
 check('the group with more quotations valid today comes first',G3[0].kind==='Container',J(G3.map(g=>g.kind)));
 // the board
 check('the board: route picker, like-for-like chips, analysis strip, graph left, validity right, the list going down',src.includes('<select data-qroute aria-label="Route">')&&src.includes('data-qcxgrp=')&&src.includes("'Compare like for like'")===false&&src.includes('Compare like for like')
-  &&src.includes('${head}${sumHtml}<div class="qr-cx-top">${priceChartHtml(cols, cargo)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? \'\' : table}')&&src.includes("'Biggest difference'")&&src.includes("'Ends first'")&&src.includes("'Lowest valid'"));
+  &&src.includes('${head}${sumHtml}${pager}<div class="qr-cx-top${side ? \' beside\' : \'\'}">${priceChartHtml(cols, cargo, bySlot)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? \'\' : table}')&&src.includes("'Biggest difference'")&&src.includes("'Ends first'")&&src.includes("'Lowest valid'"));
 check('the compare list: equipment row, by equipment, other fees by kind, fees, SST, total, valid until',src.includes('>Equipment</th>')&&src.includes('By equipment')&&src.includes("'Other fees, by kind'")&&src.includes('Total incl. SST')&&src.includes('Valid until</th>'));
 check('a quotation not valid yet is shown but not ranked',src.includes("const live = y => /valid|soon/.test(stKey(y));   // valid today"));
 check('changing Route (at the top) resets the comparison picked and the list follows',src.includes("S.route = e.target.value; S.cxGroup = ''; S.cxListAll = false;")&&src.includes('if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; S.cxListAll = false; render(); return; }'));
 // 1C87 (asked): search and Route at the top, the list follows the comparison, suppliers can be left out
 check('search & filters (with Route) above the comparison',src.indexOf('`${tools}${list.length || S.list.length ?')>0&&src.indexOf('`${tools}${list.length')<src.indexOf('compareBoardHtml(boardList)')&&src.includes('function routeOpts()'));
 check('the list below follows the comparison picked on a chosen route, with a way back to the whole route',src.includes("if (X && X.picked && X.GG.length > 1 && !S.cxListAll)")&&src.includes('data-qa="cxlistall"')&&src.includes("if (a === 'cxlistall') { S.cxListAll = true; render(); return; }"));
-check('a supplier is left out (chip or × on its column), kept in this browser per comparison, Show all puts them back',src.includes('data-qcxsup="${esc(k)}"')&&src.includes('class="qr-cx-x" data-qcxsup=')&&src.includes("localStorage.setItem('bm.qr.cxhide'")&&src.includes('data-qcxsupall')&&src.includes("rows: grp.rows.filter(y => !hide.has(cxSup(y)))"));
+check('a supplier is left out (its chip), kept in this browser per comparison, Show all puts them back',src.includes('data-qcxsup="${esc(k)}"')&&src.includes("localStorage.setItem('bm.qr.cxhide'")&&src.includes('data-qcxsupall')&&src.includes("rows: grp.rows.filter(y => !hide.has(cxSup(y)))"));
 check('a quotation left out says so in the list',src.includes("'<small class=\"qr-outtag\">left out of the comparison</small>'"));
 check('the validity rows name the supplier, then the dates in a few words',src.includes('<span class="qr-cx-dates"><b>${esc(short(x.supplier))}</b>')&&src.includes('function vShort(x)'));
 check('the analysis points to a lower price that has ended (ask for new rates)',src.includes("sum.push(['Lower before'")&&src.includes('ask for new rates'));
-check('a few quotations: the compare list beside the chart only when it fits whole',src.includes('side = hostW >= 1000 && 150 + cols.length * 165 <= (hostW - 60) * 0.46'));
+check('a few quotations: the compare list beside the chart only when it fits whole',src.includes('side = hostW >= 1000 && 150 + every.length * 165 <= (hostW - 60) * 0.46'));
 check('a search with no result on the route picked offers every route',src.includes('data-qa="allroutes"')&&src.includes("if (a === 'allroutes') { S.route = ''"));
 console.log(`${P} passed, ${F} failed`);process.exit(F?1:0);

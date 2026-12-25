@@ -401,7 +401,10 @@ function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {
  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return {count:rows.length}}
 window.BMQuotationLibrary={exportCsv:exportLibraryCsv,open:id=>openById(id),create:()=>document.getElementById('createQuotation')?.click(),   // 1C60: open is used by Search (Ctrl K)
  // 1C71: Search's "Show all … in Jobs" — the job list with that search (a job open is saved first, as Back does)
- list:async q=>{if(!$('#quoteEditor').hidden)await saveThenLeave();const i=$('#librarySearch');if(i){i.value=String(q||'');i.dispatchEvent(new Event('input',{bubbles:true}))}}};
+ list:async q=>{if(!$('#quoteEditor').hidden)await saveThenLeave();const i=$('#librarySearch');if(i){i.value=String(q||'');i.dispatchEvent(new Event('input',{bubbles:true}))}},
+ // 1D19: Quote Data's "Start a job" — Start a job opens with the quotation's From, To and type filled in (a job open is saved first)
+ start:async pre=>{if(window.BM_QUOTATION_CAN_EDIT===false){toast('Job edit access is required to start a job.');return false}
+  if(!$('#quoteEditor').hidden){await saveThenLeave();if(!$('#quoteEditor').hidden)return false}QS.nextPre={o:String(pre?.origin||'').trim(),d:String(pre?.destination||'').trim(),dir:JOB_DIRS.includes(pre?.direction)?pre.direction:''};await qtOpen();return true}};
 // 1C61: Ctrl S / ⌘ S saves the open quotation (the same as Save quotation)
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||String(e.key).toLowerCase()!=='s')return;
  if(!doc||$('#quoteEditor')?.hidden)return;e.preventDefault();const b=document.getElementById('saveQuotation');if(b&&!b.disabled)b.click();else save()},true);
@@ -2922,7 +2925,7 @@ async function qtOpen(preselectId){
  QT.index=null;QT.indexError='';
  const session={};QT.session=session;
  qtTabs();
- QS.data=null;QS.dir=LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.fixed=new Map();QS.fixedAll=false;QS.lpSups=[];QS.typed={};qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
+ QS.pre=QS.nextPre||null;QS.nextPre=null;QS.data=null;QS.dir=QS.pre?.dir||LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.fixed=new Map();QS.fixedAll=false;QS.lpSups=[];QS.typed={};qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
  if(preselectId)return qtPick(preselectId);
  // Reuse the index fetched in the background for the library (if recent): the dialog opens at once.
  if(LIB_INFO_LOADING){qtRender();await LIB_INFO_LOADING;if(QT.session!==session||m.hidden)return;}
@@ -3225,6 +3228,7 @@ function qtRenderBlank(){
  // what only one type of job asks for is kept while another type is looked at
  for(const id of ['qtBTerm','qtBCbm','qtBSite','qtBPickup','qtBDelivery']){const el=$('#'+id);if(el)QS.typed[id]=el.value}
  const keep={p:$('#qtBProject')?.value,c:$('#qtBCustomer')?.value,site:QS.typed.qtBSite,o:$('#qtBOrigin')?.value,d:$('#qtBDestination')?.value,t:QS.typed.qtBTerm,cbm:QS.typed.qtBCbm,w:$('#qtBWeight')?.value,trips:$('#qtBTrips')?.value};
+ if(QS.pre){if(keep.o===undefined)keep.o=QS.pre.o;if(keep.d===undefined)keep.d=QS.pre.d}   // 1D19: the route it was started from
  const scrollTop=body.scrollTop;
  const scs=QS.data.scenarios||[];const sc=qsScenario();
  const cards=[`<button type="button" class="qt-scn${!QS.key?' on':''}" data-qs-pick=""><strong>Empty worksheet</strong><small>Type your own suppliers and fees below</small></button>`,
@@ -4537,7 +4541,7 @@ function qaRenderRecords(){
  const all=[...QA.records,...(QA.lorry||[])];const SS=window.BMSmartSearch;let list=all,P=null,back=0;
  if(raw&&SS){const f=SS.filter(all,raw,qaQdRec,{own:'quote'});list=f.rows;P=f.P;back=f.back}
  else if(raw){const q=raw.toLowerCase();list=all.filter(r=>qaQdRec(r).text.concat([r.origin,r.destination,r.from,r.to]).join(' ').toLowerCase().includes(q))}
- const rank=r=>r.state==='future'?1:0;
+ const rank=r=>r.state==='future'||r.future?1:0;   // 1D19: a quote record that starts later too
  list=list.slice().sort((a,b)=>(fit(b)-fit(a))||(rank(a)-rank(b))||String(b.quoteDate||b.createdAt||'').localeCompare(String(a.quoteDate||a.createdAt||'')));
  const ch=$('#qaRecChips');if(ch)ch.innerHTML=P&&SS&&SS.chips?SS.chips(P,back):'';
  if(!list.length){box.innerHTML=`<p class="qa-rec-empty">${all.length?`Nothing in Quote Data matches “${esc(raw)}”.${raw.includes(',')?' Each part after a comma must match — take one out to see more.':''}`:'No valid quote yet — add them in Quote Data (Quote records or Lorry Quotes).'}</p>${QA.qdErr?`<p class="qa-rec-empty">${esc(QA.qdErr)}</p>`:''}`;return;}
@@ -4551,7 +4555,7 @@ function qaRenderRecords(){
    <small>${esc(r.ref||'Lorry quote')} · ${r.lines.length} lorr${r.lines.length>1?'ies':'y'}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${r.state==='future'?' · <em class="warn">not valid yet</em>':r.state==='soon'?' · <em class="warn">ends soon</em>':''}${fit(r)>=1?' · <em>this route</em>':''}</small></button>`
   :`<button type="button" class="qa-rec${fit(r)?' fit':''}${QA.recordId===r.id?' on':''}" data-qa-rec="${esc(r.id)}" role="listitem">
    <span class="qa-rec-k qr" title="A supplier's quotation in Quote Data › Quote records">QR</span><b>${esc(r.supplier||'Supplier')}</b><span>${esc(r.origin||'?')} → ${esc(r.destination||'?')}</span>
-   <small>${esc(r.recordNo||'')}${r.mode?' · '+esc(r.mode):''} · ${(r.lines||[]).length} rate${(r.lines||[]).length>1?'s':''}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${fit(r)?' · <em>this route</em>':''}</small></button>`).join('')
+   <small>${esc(r.recordNo||'')}${r.mode?' · '+esc(r.mode):''} · ${(r.lines||[]).length} rate${(r.lines||[]).length>1?'s':''}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${r.future?` · <em class="warn">not valid yet, from ${esc(String(r.validFrom).slice(0,10))}</em>`:''}${fit(r)?' · <em>this route</em>':''}</small></button>`).join('')
   +(list.length>60?`<p class="qa-rec-empty">${list.length-60} more — type more to narrow the list.</p>`:'');
 }
 /** 1C89 · a haulier's rates for one route (Lorry Quotes) as the supplier's quote: every lorry it prices, per trip (the

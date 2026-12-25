@@ -11,6 +11,7 @@ with the Review right. Nothing of the supplier's file is changed; its fingerprin
 from.
 """
 import datetime
+import functools
 import json
 import math
 import re
@@ -70,13 +71,40 @@ def _km(a, b):
     return 12742 * math.asin(min(1.0, math.sqrt(h)))
 
 
+# 1D19 · one place written two ways ("Shanghai" / "Shanghai, China", "Penang" / "Port of Penang", the company's name and
+# its town) is one place — quote_records.js placeKey keeps the same rules, so the page, a lorry request and a job agree
+_AREA = re.compile(r'(?:malaysia|(east|west|peninsular) malaysia|sarawak|sabah|labuan|selangor( darul ehsan)?|'
+                   r'johor( darul takzim)?|perak|pahang|kedah|perlis|kelantan|terengganu|melaka|malacca|negeri sembilan|'
+                   r'penang|pulau pinang|kuala lumpur|wilayah persekutuan|china|prc|p r china|indonesia|singapore|thailand|'
+                   r'vietnam|viet nam|japan|(south )?korea|india|taiwan|hong kong|philippines|brunei|cambodia|myanmar|'
+                   r'bangladesh|sri lanka|pakistan|germany|italy|netherlands|holland|belgium|france|spain|united kingdom|uk|'
+                   r'england|turkey|usa|united states|australia|new zealand|uae|united arab emirates|denmark|sweden|finland|'
+                   r'norway|poland|austria|switzerland)', re.I)
+_ITS_OWN = re.compile(r'\b(BOILER ?MECH|ENGINEERING|HOLDINGS|FACTORY|WAREHOUSE|OFFICE|HQ|SUBANG|JAYA|HICOM|LOT|JALAN|TAMAN|PERINDUSTRIAN|INDUSTRIAL|PARK|\d+[A-Z]?)\b', re.A)
+HOME_KEY = 'BOILERMECHSUBANG'
+
+
+@functools.lru_cache(maxsize=20000)
+def place_key(v):
+    raw = str(v or '')
+    parts = [re.sub(r'[.\s]+', ' ', x).strip() for x in re.split(r'[,;]+', re.sub(r'\([^)]*\)', ' ', raw))]
+    parts = [x for x in parts if x]
+    while len(parts) > 1 and _AREA.fullmatch(parts[-1]):
+        parts.pop()
+    t = re.sub(r'\s+', ' ', re.sub(r'\b(SDN|BHD|BERHAD)\b', ' ', ' '.join(parts).upper(), flags=re.A)).strip()
+    if re.fullmatch(r'SUBANG( JAYA)?', t) or (re.search(r'\bBOILER ?MECH\b', t, re.A) and not re.search(r'\bPT\b|INDONESIA', raw.upper(), re.A)
+                                              and not _key(_ITS_OWN.sub(' ', t))):
+        return HOME_KEY   # its yard in another town is another place
+    return _key(re.sub(r'^(\S.*?\S) (SEA ?)?PORT$', r'\1', re.sub(r'^PORT OF ', '', t)))
+
+
 NEAR_KM = 3.0   # two map points this close are the same pick-up / drop-off place
 
 
-def same_place(text_a, geo_a, text_b, geo_b):
-    """The same place: the same name (any capitals, spaces or punctuation) or, when both were picked from the
-    suggestions, map points within NEAR_KM (e.g. "Boilermech, Subang" and "Boilermech Sdn Bhd, Subang")."""
-    if _key(text_a) and _key(text_a) == _key(text_b):
+def same_place(text_a, geo_a, text_b, geo_b, key=place_key):
+    """The same place: the same name (place_key: any capitals, spaces or punctuation, a country after it, "Port of") or,
+    when both were picked from the suggestions, map points within NEAR_KM."""
+    if key(text_a) and key(text_a) == key(text_b):
         return True
     a, b = _geo(geo_a), _geo(geo_b)
     return bool(a and b and _km(a, b) <= NEAR_KM)
@@ -280,9 +308,18 @@ def state(x, today=None):
     return 'Valid'
 
 
+def starts_later(x, today=None):
+    """1D19: a quotation whose validity has not begun yet — kept and shown, never counted as valid now."""
+    return bool(x.get('validFrom')) and str(x['validFrom']) > (today or _today()) and state(x, today) == 'Valid'
+
+
 def _view(x):
     import record_review
-    return {**x, 'state': state(x), 'reviews': record_review.summary(x)}
+    out = {**x, 'state': state(x), 'reviews': record_review.summary(x)}
+    out.pop('future', None)
+    if starts_later(x):
+        out['future'] = True
+    return out
 
 
 def listing():
@@ -307,14 +344,18 @@ def for_route(origin='', dest='', origin_geo=None, dest_geo=None):
     if not (_key(origin) or _geo(origin_geo)) or not (_key(dest) or _geo(dest_geo)):
         return []
     best = {}
+    # 1D19: from a port to its own town the two names are told apart letter by letter
+    key = _key if place_key(origin) == place_key(dest) else place_key
     for x in listing():
         if x['state'] != 'Valid':
             continue
-        if not (same_place(origin, origin_geo, x.get('origin'), x.get('originGeo'))
-                and same_place(dest, dest_geo, x.get('destination'), x.get('destinationGeo'))):
+        if not (same_place(origin, origin_geo, x.get('origin'), x.get('originGeo'), key)
+                and same_place(dest, dest_geo, x.get('destination'), x.get('destinationGeo'), key)):
             continue
         k = _key(x.get('supplier'))
-        if k not in best or str(x.get('createdAt')) > str(best[k].get('createdAt')):
+        # 1D19: the one that can be used today comes before one that starts later, then the newest
+        rank = (not x.get('future'), str(x.get('createdAt')))
+        if k not in best or rank > (not best[k].get('future'), str(best[k].get('createdAt'))):
             best[k] = x
     return sorted(best.values(), key=lambda x: str(x.get('supplier') or '').lower())
 

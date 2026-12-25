@@ -30,14 +30,8 @@ ok(flat.some(r=>r.startsWith('|Spare gasket|Same|||1|0.1|')),'a component only i
 ok(flat.some(r=>r.startsWith('Steel||Same|2|5.5|2|5.5|0|0|')),'a category without components is still written');
 ok(out.rows[out.rows.length-1][0]==='Total'&&out.rows[out.rows.length-1][9]==='One more package','the total line closes the list');
 
-// the Lorry Quotes CSV: the cell writer, as it is in the page
+// the Lorry Quotes: an Excel file since 1D19 (test_v1d19.py checks the workbook)
 const lq=read('lorry_quotes.js');
-const m=lq.match(/r\.map\((v=>\{let s=String\(v==null\?'':v\);[\s\S]*?:s\})\)\.join/);
-ok(m,'the Lorry Quotes CSV cell writer is found');
-const cell=eval('('+m[1]+')');
-ok(cell('=HYPERLINK("http://example.test","x")').startsWith("\"'=HYPERLINK"),'a cell starting with = is written as text (and quoted for its commas)');
-ok(cell('@SUM(A1)')==="'@SUM(A1)"&&cell('+cmd')==="'+cmd"&&cell('-x')==="'-x",'… also @, + and - in front of text');
-ok(cell('-5')==='-5'&&cell('1,250.50')==='"1,250.50"'&&cell('+60 3-0000 0000')==="'+60 3-0000 0000",'numbers stay numbers; a phone number with spaces is text');
-ok(cell(null)===''&&cell(0)==='0'&&cell('Example Haulage')==='Example Haulage','blanks, zero and plain names are written as they are');
+ok(/T\.excel\('Lorry quotes '/.test(lq)&&!/text\/csv/.test(lq),'the Lorry Quotes go out as an Excel file');
 
 console.log('test_v1c92_exports.js: '+n+' checks passed');

@@ -715,3 +715,68 @@ html[data-theme="dark"] .lq-app{--panel:#243047;--panel2:#2a3750;--panel3:#303d5
 .lq-app .lq-bar+.lq-sf-chips{margin:-6px 0 12px}
 .lq-app .lq-chip.hit{background:var(--c-cobaltSoft,#e8eefb);box-shadow:inset 0 0 0 1px var(--c-cobaltLine,#b9c9ee);color:var(--c-cobalt2,#183f94)}
 html[data-theme="dark"] .lq-app .lq-chip.hit{color:#d3e0ff}
+
+/* ═══ 1D19 · Lorry Quotes: the states at a glance, the same columns in every route, several files one after another ═══ */
+.lq-app .lq-stats{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}
+html body .lq-app .lq-stat{--c:var(--muted);display:inline-flex;align-items:center;gap:7px;min-height:32px;margin:0;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);font:inherit;font-size:12.5px;font-weight:650;line-height:1.2;cursor:pointer;box-shadow:none}
+html body .lq-app .lq-stat b{min-width:22px;padding:3px 7px;border-radius:999px;text-align:center;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
+html body .lq-app .lq-stat.s-valid{--c:var(--good)}html body .lq-app .lq-stat:is(.s-soon,.s-ask){--c:var(--warn)}html body .lq-app .lq-stat.s-future{--c:var(--indigo)}html body .lq-app .lq-stat.s-expired{--c:var(--bad)}
+html body .lq-app .lq-stat:hover{border-color:var(--c)}
+html body .lq-app .lq-stat[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:color-mix(in srgb,var(--c) 8%,var(--panel))}
+html body .lq-app .lq-asklink{display:block;margin-top:7px;font-size:12px;font-weight:700}
+@media (min-width:901px){
+ html body .lq-app .lq-rtable{table-layout:fixed}html body .lq-app .lq-rtable td{overflow-wrap:anywhere}
+ .lq-app .lq-rtable .c-sup{width:21%}.lq-app .lq-rtable .c-rates{width:43%}.lq-app .lq-rtable .c-val{width:16%}.lq-app .lq-rtable .c-con{width:12%}.lq-app .lq-rtable .c-act{width:8%}
+ html body .lq-app .lq-rtable :is(th,td).act{width:auto}
+}
+.lq-app .lq-fq{display:grid;gap:8px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--indigo) 6%,var(--panel))}
+.lq-app .lq-fq>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.lq-app .lq-fq ol{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.lq-app .lq-fq li{--c:var(--muted);display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;max-width:100%;padding:4px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-size:12.5px;overflow-wrap:anywhere}
+.lq-app .lq-fq li small{color:var(--c);font-size:11.5px;font-weight:700}
+.lq-app .lq-fq li.q-on{--c:var(--indigo);border-color:var(--indigo);font-weight:750}.lq-app .lq-fq li:is(.q-saved,.q-ready){--c:var(--good)}.lq-app .lq-fq li.q-err{--c:var(--bad)}
+.lq-app .lq-fq li.q-skipped{opacity:.65;text-decoration:line-through}
+.lq-app .lq-fqbox:empty{display:none}
+@media (max-width:640px){.lq-app .lq-stats{grid-column:1/-1}}
+html body .lq-app .lq-modal,html body .lq-rmodal{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* the words beside a short bar stand on the row's own colour, so the today line does not cut through them */
+.lq-app .lq-tlbar.out button{z-index:2;border-radius:5px;background:var(--panel2)}
+/* names and dates stay whole at every width */
+.lq-app .lq-tlname b,.lq-app .lq-tlname small{white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.25}
+.lq-app .lq-rtable .lq-pill{white-space:normal}
+.lq-app .lq-mx thead th{white-space:normal;max-width:none;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+@media (max-width:1100px){.lq-app .lq-mx{table-layout:fixed}.lq-app .lq-mx th:first-child{width:30%}.lq-app .lq-mx th,.lq-app .lq-mx td{padding:7px 6px;white-space:normal;overflow-wrap:anywhere;font-size:12px}}
+@media (min-width:901px) and (max-width:1200px){.lq-app .lq-rtable .c-rates{width:38%}.lq-app .lq-rtable .c-val{width:20%}.lq-app .lq-rtable .c-act{width:9%}}
+/* a quotation on a phone or a tablet: who and Open · its lorries over the whole width · how long it holds and whom to call */
+@media (max-width:900px){
+ html[data-bm-skin] body .main .lq-app table.lq-rtable:not(#a):not(#b) td{border:0!important;background:none!important}
+ html body .lq-app .lq-rtable tr{align-items:start}
+ html body .lq-app .lq-rtable td:nth-child(1){grid-column:1;grid-row:1}
+ html body .lq-app .lq-rtable td.act{justify-self:end;width:auto}
+ html body .lq-app .lq-rtable td:nth-child(2){grid-column:1/-1;grid-row:2;min-width:0}
+ html body .lq-app .lq-rtable td:nth-child(3){grid-column:1/-1;grid-row:3}
+ html body .lq-app .lq-rtable td:nth-child(4){grid-column:1/-1;grid-row:4}
+ html body .lq-app .lq-rtable td:nth-child(4):empty{display:none}
+}
+.lq-app .lq-o-sup b,.lq-app .lq-o-sup small{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+/* many quotations or many suppliers: the timeline shows those that end next, a lorry its five lowest rates, a table as many
+   suppliers as can be read (the others a page further) — nothing is read sideways */
+.lq-app .lq-tlmore{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.lq-app .lq-pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+.lq-app .lq-pager span{margin-right:auto}.lq-app .lq-pager b{color:var(--ink)}.lq-app .lq-pager .lq-btn:disabled{opacity:.45;cursor:default}
+html body .lq-app .lq-moreb{display:block;margin:4px auto 12px}
+.lq-app .lq-chart .lq-cwho{fill:var(--muted);font-weight:500}
+.lq-app .lq-sname b,.lq-app .lq-sname small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.3}
+@media (min-width:641px){html body .lq-app .lq-mx{table-layout:fixed}html body .lq-app .lq-mx th:first-child{width:180px}html body .lq-app .lq-mx :is(th,td){white-space:normal;overflow-wrap:anywhere;padding:7px 8px}html body .lq-app .lq-cmp th:last-child{width:150px}html body .lq-app .lq-cmp td.best{white-space:normal}.lq-app .lq-only5{display:none}}
+@media (min-width:1101px){html body .lq-app .lq-mx th:first-child{width:240px}}
+.lq-app .lq-chart .lq-cv{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+@media (max-width:640px){
+ html body .lq-app .lq-mxwrap{overflow:visible;border:0;border-radius:0}
+ html body .lq-app table.lq-mx,html body .lq-app .lq-mx tbody{display:block;width:100%}
+ html body .lq-app .lq-mx thead,html body .lq-app .lq-mx td:is(.none,.best,[data-far]){display:none}
+ html body .lq-app .lq-mx tr{display:flex;flex-direction:column;gap:1px;padding:10px 0;border-bottom:1px solid var(--line)}
+ html body .lq-app .lq-mx tbody th:first-child{order:-1;display:block;width:100%;padding:0 2px 5px;border:0;background:none}
+ html body .lq-app .lq-mx td:not(.none,.best,[data-far]){display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:32px;padding:4px 8px;border:0;border-radius:7px;text-align:left}
+ html body .lq-app .lq-mx td[data-sup]::before{content:attr(data-sup);min-width:0;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+ html body .lq-app .lq-cmp td button{width:auto}
+}
