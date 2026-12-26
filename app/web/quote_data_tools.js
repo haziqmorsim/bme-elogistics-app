@@ -1,6 +1,7 @@
 /* BoilerMech 1D19 — what the Quote Data pages share (Quote records, Lorry Quotes, Fixed Prices):
    · excel(file, sheets)  the tables on the page as an Excel file (backend/quote_data_export.py lays them out)
    · askText(x) / send    the message that asks a supplier for new rates: WhatsApp, e-mail or copy — nothing is sent from here
+   · askAll(list)         one message for all the routes a supplier should quote again
    · startJob(route)      Jobs › Start a job, with the quotation's From, To and type filled in
    · placeKey / placeNames  one place written two ways is one place, with one name on the page */
 (function () {
@@ -37,6 +38,16 @@
       ...(x.cargo ? ['', 'Cargo: ' + x.cargo] : []), '',
       'Please include the validity dates, what is not included, and any charges that apply only if incurred.', '', 'Thank you.', 'BoilerMech Logistics'].join('\n');
   }
+  /** 1D20 · one message for several quotations of one supplier. list: [{route, what, ref, until, ended}] */
+  function askAll(list) {
+    const L = list.slice(0, 40), more = list.length - L.length;
+    return ['Hi,', '', L.length === 1 ? 'Could you send us your updated rates for this route:' : `Could you send us your updated rates for these ${list.length} routes:`, '',
+      ...L.map((x, i) => `${L.length > 1 ? `${i + 1}. ` : '- '}${x.route}${x.what ? `, ${x.what}` : ''} (${x.ref ? `your quotation ${x.ref} ` : 'your quotation '}${x.ended ? 'ended on' : 'is valid until'} ${day(x.until)})`),
+      ...(more > 0 ? [`and the other ${more} routes you quoted`] : []), '',
+      'Please include the validity dates, what is not included, and any charges that apply only if incurred.', '', 'Thank you.', 'BoilerMech Logistics'].join('\n');
+  }
+  /** the first mobile number written in a contact ("Ms Example, 012-345 6789"), '' when there is none: a landline has no WhatsApp */
+  const mobile = v => { const m = /(?:\+?\s?60\s?-?\s?|(?<!\d)0)(1\d)[\s-]?(\d{3,4})[\s-]?(\d{4})(?!\d)/.exec(String(v || '')); return m ? '60' + m[1] + m[2] + m[3] : ''; };
   /** how: 'wa' (WhatsApp, to the number when there is one), 'mail' or 'copy' */
   async function send(how, text, o) {
     o = o || {};
@@ -90,5 +101,5 @@
       if (n < 80) setTimeout(() => go(n + 1), 150); };
     go(0); return true;
   }
-  window.BMQuoteData = { placeKey, placeNames, memo, excel, fileName, askText, send, startJob, canStart, day, today: () => iso(new Date()) };
+  window.BMQuoteData = { placeKey, placeNames, memo, excel, fileName, askText, askAll, mobile, send, startJob, canStart, day, today: () => iso(new Date()) };
 })();

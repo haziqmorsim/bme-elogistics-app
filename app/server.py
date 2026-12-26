@@ -2053,7 +2053,9 @@ class Handler(SimpleHTTPRequestHandler):
                                         if 2<=len(v)<=60 and v.upper() not in {n.upper() for n in names}:names.append(v)
                                 except Exception:pass
                     except Exception:pass
-                    return self.respond(200,{'quotes':lorry_quotes.list_quotes(),'suppliers':names[:400],'today':lorry_quotes._today()})
+                    import route_side
+                    kept=lorry_quotes.list_quotes()
+                    return self.respond(200,{'quotes':kept,'suppliers':names[:400],'today':lorry_quotes._today(),'places':route_side.places(v for q in kept for l in (q.get('lines') or []) for v in (l.get('from'),l.get('to')))})
                 gm=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})',url)
                 if gm:return self.respond(200,{'quote':lorry_quotes.get(gm.group(1))})
                 return self.respond(404,{'error':'Not found'})
@@ -2159,8 +2161,9 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as exc:return self.respond(422,{'error':str(exc)[:300]})
             return self.respond(404,{'error':'Not found'})
         if url=='/api/quote-records':   # 1C52: supplier rates per From → To route
-            import quote_records
-            return self.respond(200,{'records':quote_records.listing()})
+            import quote_records, route_side
+            rows=quote_records.listing()   # 1D20: and the country (in Malaysia the state) of each place, for the list of routes
+            return self.respond(200,{'records':rows,'places':route_side.places(v for x in rows for v in (x.get('origin'),x.get('destination')))})
         if url=='/api/quote-records/compare':
             import quote_records, trip_requests
             tid=(parse_qs(urlsplit(self.path).query).get('tripId') or [''])[0]

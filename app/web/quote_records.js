@@ -1,4 +1,5 @@
-/* BoilerMech 1C52 — Quote records (1C84: Lorry Quotes › Quote records; Request › Quote records before).
+/* BoilerMech 1C52 — Quote records (1C84: Lorry Quotes › Quote records; Request › Quote records before; 1D20: a list by
+   route, by supplier or one after another, and a page for each route and each supplier, for many quotations).
    A quote record = the supplier name + From and To (picked from the place suggestions, as in a request — 1C53: no
    master list of routes) + the supplier's quotation scanned: its rates (one line per vehicle — 20T 40ft, 40HC container, 50T crane … — rate and unit) are read, checked
    and saved. A request for the same route then compares every supplier with a valid quote record:
@@ -18,9 +19,13 @@
   // 1C85: deleting a quote record for good is for a manager, the COO or an administrator
   const canDelete = () => ['admin', 'manager', 'coo'].includes(String(me().role || '').toLowerCase());
   const ACCEPT = '.pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*';
-  const S = { cxHide: (() => { try { return JSON.parse(localStorage.getItem('bm.qr.cxhide') || '{}') || {}; } catch (_) { return {}; } })(), cxListAll: false, list: [], filter: 'Valid', route: '', q: '', cur: null, form: null, busy: '', loaded: false, gHide: (() => { try { return localStorage.getItem('bm.qr.gantt') === 'off'; } catch (_) { return false; } })(), gAll: false,
-    // 1C85: many quotations — the list order, a mode, routes folded or opened in the list and on the timeline, its window
-    sort: (() => { try { return localStorage.getItem('bm.qr.sort') || 'ends'; } catch (_) { return 'ends'; } })(), mode: '', fold: new Set(), openR: new Set(), more: new Set(), gFold: new Set(), gRange: (() => { try { return localStorage.getItem('bm.qr.grange') ?? '1y'; } catch (_) { return '1y'; } })(), calc: null };
+  const kept = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, keep = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } };
+  const asked = k => { try { return JSON.parse(kept(k, '{}')) || {}; } catch (_) { return {}; } };
+  const S = { list: [], places: {}, loaded: false, error: '', busy: '', filter: 'Valid', q: '', cur: null, form: null, calc: null,
+    // 1D20: the list by route, by supplier or one after another; what narrows it, the order of each, the page of the list
+    view: /^(suppliers|all)$/.test(kept('bm.qr.view', '')) ? kept('bm.qr.view', '') : 'routes', way: '', place: '', kind: '', sorts: asked('bm.qr.orders'), at: 0,
+    // the page shown: the list, a route (its key, the comparison on it) or a supplier; S.cur is a quotation opened from it
+    page: 'list', route: '', cxGroup: '', sup: '', ended: false, cxHide: asked('bm.qr.cxhide'), cxPage: null };
   let host = null;
 
   async function api(url, opt = {}) {
@@ -64,13 +69,12 @@
   const blank = bare => { const r = bare ? null : routes().find(x => x.key === S.route);   // a new record starts on the route the list is filtered to
     return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: '', quoteRef: '', quoteDate: '', validFrom: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [blankLine('')], source: null, reading: '', fileName: '', readBy: '', mode: '', direction: '', term: '', pol: '', pod: '', consignee: '', contact: '', payment: '', validityNote: '', terms: '', cargo: {}, quotedTotal: {} }; };
 
-  const wide = () => { try { return window.matchMedia('(min-width: 901px)').matches; } catch (_) { return true; } };
   async function refresh(quiet) {
     try {
       const a = await api('/api/quote-records');
-      S.list = a.records || []; S.loaded = true; S.error = '';
-      if (!S._gAuto && S.list.length > 16) { S._gAuto = true; for (const x of S.list) S.gFold.add(routeKey(x)); }   // many quotations: one timeline line per route
+      S.places = a.places || {}; S.list = a.records || []; S.loaded = true; S.error = '';
       if (S.cur) S.cur = S.list.find(x => x.id === S.cur.id) || null;
+      if (S.want) { const w = S.want; S.want = null; if (!S.form && !S.cur) { showPage(w); return; } }   // 1D20: the page open before F5
       // 1C84: no valid quote yet but older ones — show them all rather than an empty page; a wide screen opens the first
       if (!S.fTouched && S.filter === 'Valid' && S.list.length && !S.list.some(x => x.state === 'Valid')) S.filter = '';
     } catch (e) { S.error = e.message; S.loaded = true; }
@@ -107,46 +111,75 @@
   const pill = (x, big) => `<span class="qr-pill st-${stKey(x)}${big ? ' big' : ''}">${esc(stWords(x))}</span>`;
   /** how far into its validity a quote is (0 – 100 %), for the small bars */
   function elapsed(x) { const s = dnum(startOf(x)), e = dnum(x.validUntil), t = dnum(todayIso()); if (s == null || e == null || e <= s) return x.state === 'Expired' ? 100 : null; return Math.max(0, Math.min(100, (t - s) / (e - s) * 100)); }
-  const matches = (x, f) => !f || (f === 'Soon' ? isSoon(x) : f === 'Future' ? isFuture(x) : f === 'Ask' ? askable(x) : x.state === f);
+  const matches = (x, f) => !f || (f === 'Valid' ? isLive(x) : f === 'Soon' ? isSoon(x) : f === 'Future' ? isFuture(x) : f === 'Ask' ? askable(x) : f === 'Gone' ? !routeOf(x).valid : x.state === f);
   /** 1D19 · worth asking for new rates: it ends within 30 days or ended in the last 90, and the same supplier has no newer
    *  quotation for the same thing on the route */
   const ASK_BACK = 90;
+  const bySup = once(list => { const m = new Map(); for (const y of list) { const k = supKey(y.supplier) + '>' + routeKey(y) + '>' + kind1(y); if (!m.has(k)) m.set(k, []); m.get(k).push(y); } return m; });
   function askable(x) {
     if (!x || !x.validUntil || x.state === 'Withdrawn' || isFuture(x)) return false;
     const n = daysLeft(x); if (n == null || n > SOON || n < -ASK_BACK) return false;
-    const sup = supKey(x.supplier), rk = routeKey(x), kind = kind1(x);
-    return !S.list.some(y => y.id !== x.id && y.state === 'Valid' && (!y.validUntil || y.validUntil > x.validUntil) && routeKey(y) === rk && supKey(y.supplier) === sup && kind1(y) === kind);
+    return !(bySup(S.list).get(supKey(x.supplier) + '>' + routeKey(x) + '>' + kind1(x)) || []).some(y => y.id !== x.id && y.state === 'Valid' && (!y.validUntil || y.validUntil > x.validUntil));
   }
 
-  /** 1C87 · the Route picker at the top: every route (of the Status and Mode chosen), the most quotations first */
-  function routeOpts() {
-    const G = byRoute(S.list.filter(x => matches(x, S.filter) && (!S.mode || x.mode === S.mode)));
-    if (S.route && !G.some(g => g.key === S.route)) { const x = S.list.find(r => routeKey(r) === S.route); if (x) { const { o, d } = routeName(x); G.unshift({ key: S.route, origin: o.name, destination: d.name, rows: [] }); } }
-    // 1C95: every figure in the list counts the same thing — quotations ("All routes" showed how many routes there are)
-    const nq = n => `${n} quote${n === 1 ? '' : 's'}`;
-    return `<option value="">All routes — ${nq(G.reduce((a, g) => a + g.rows.length, 0))}</option>` + G.map(g => `<option value="${esc(g.key)}"${g.key === S.route ? ' selected' : ''}>${esc(g.origin)} → ${esc(g.destination)} — ${nq(g.rows.length)}</option>`).join('');
-  }
+  /* ── 1D20 · the list of Quote Data, however many quotations there are. One set of quotations (the state, the words
+     searched, which way, the country or state, the cargo) is looked at in three ways: by route, by supplier, one after
+     another. A route and a supplier open on a page of their own; so does a quotation. ── */
+  const UI = window.BMQuoteUI || {}, PER = { routes: 20, suppliers: 25, all: 40 };
+  /** every route there is: its name, which way it goes and what it is for, all its quotations (worked out once a list) */
+  const routeMap = once(list => {
+    const m = new Map();
+    for (const x of list) { const k = routeKey(x); if (!m.has(k)) m.set(k, { key: k, rows: [] }); m.get(k).rows.push(x); }
+    for (const r of m.values()) { const { o, d } = routeName(r.rows[0]), W = r.rows.map(x => UI.where(x.origin, x.destination, S.places, x.direction));
+      Object.assign(r, { origin: o.name, destination: d.name }, W.find(w => w.place) || W.find(w => w.way) || W[0]); r.valid = r.rows.some(x => isLive(x) || isFuture(x)); }
+    return m; });
+  const routeOf = x => routeMap(S.list).get(typeof x === 'string' ? x : routeKey(x)) || null;
+  const comparisons = once(r => cxGroups(r));                      // its like-for-like comparisons, from all its quotations
+  const lineOf = x => comparisons(routeOf(x)).find(g => g.rows.includes(x));
+  /** what one comparison comes to today: how many suppliers, the lowest, what ends soon */
+  const figures = once(g => {
+    const live = g.rows.filter(isLive), D = cxData({ rows: g.rows.filter(x => isLive(x) || isFuture(x)) }, g.rows), top = D ? D.cols.filter(c => isLive(c.y) && c.total != null).sort((a, b) => a.total - b.total) : [];
+    const best = new Map(); for (const c of top) if (!best.has(supKey(c.y.supplier))) best.set(supKey(c.y.supplier), c);
+    const next = g.rows.filter(isFuture).sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)))[0], gone = g.rows.filter(x => x.state === 'Expired').sort((a, b) => String(b.validUntil).localeCompare(String(a.validUntil)))[0];
+    return { sups: new Set(live.map(x => supKey(x.supplier))).size, soon: live.filter(isSoon).length, low: top[0] || null, best, next, gone, cargo: D ? D.cargo : {} }; });
+  const CARGO = { LCL: 'LCL', Container: 'Container', Air: 'Air', Lorry: 'Lorry', Barge: 'Barge', Courier: 'Courier', Other: 'Other cargo' };
+  const sized = k => /^(Lorry|Container|Barge)$/.test(k), sizes1 = once(x => sized(kind1(x)) ? [...new Set((x.lines || []).flatMap(l => eqKey(l.type).split(' ')).filter(Boolean))].slice(0, 4).join(', ') : '');
+  const cargoName = g => CARGO[g.kind] || g.kind, sizesOf = g => sized(g.kind) ? g.sizes.slice(0, 4).join(', ') + (g.sizes.length > 4 ? ' …' : '') : '';
+  /** what the figures of a comparison are for, when its price goes by it: "18 CBM, 12,500 kg" */
+  const forWords = c => [c && c.cbm ? c.cbm + ' CBM' : '', c && c.kg ? Number(c.kg).toLocaleString('en-MY') + ' kg' : ''].filter(Boolean).join(', ');
+  const untilWords = x => { const n = daysLeft(x); return n == null ? 'no end date' : n <= 0 ? 'ends today' : n === 1 ? '1 day left' : n + ' days left'; };
+  const GO = '<svg class="ql-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
+  const PLACE0 = '?';                                              // the places that are not known
+
+  /** the suppliers of some quotations: the name as most of them write it, theirs and all they ever sent */
+  const supplierMap = once(list => {
+    const m = new Map();
+    for (const x of list) { const k = supKey(x.supplier); if (!k) continue; if (!m.has(k)) m.set(k, { key: k, rows: [], names: new Map() }); const s = m.get(k); s.rows.push(x); s.names.set(x.supplier, (s.names.get(x.supplier) || 0) + 1); }
+    for (const s of m.values()) s.name = [...s.names].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0];
+    return m; });
+  /** a supplier's figures of today: its valid quotations, its routes, how often it is the lowest, what to ask for */
+  const supplierFigures = once(s => {
+    const live = s.rows.filter(isLive), G = new Set(live.map(lineOf)), ends = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0] || null;
+    return { live, routes: new Set(live.map(routeKey)).size, lines: [...G].filter(g => figures(g).best.size > 1).length, where: [...live.reduce((m, x) => { const p = routeOf(x).place; return p ? m.set(p, (m.get(p) || new Set()).add(routeKey(x))) : m; }, new Map())].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0])).map(p => p[0]), low: [...G].filter(g => { const f = figures(g); return f.best.size > 1 && f.low && f.best.has(s.key) && f.best.get(s.key).total - f.low.total < 0.005; }).length, ends, ask: s.rows.filter(askable) }; });
+
+  const matchQ = list => {                                          // 1C69: the search reads routes and dates like the Jobs page
+    SSQ = { P: null, back: 0 }; const q = S.q.trim().toLowerCase(); if (!q) return list;
+    if (window.BMSmartSearch) { const r = window.BMSmartSearch.filter(list, S.q, recOf, { own: 'quote' }); SSQ = { P: r.P, back: r.back }; return r.rows; }
+    return list.filter(x => JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, (x.lines || []).map(l => l.type)]).toLowerCase().includes(q)); };
+  /** the quotations of a state that fit the search and the cargo; then the ones that go this way, to this country or state */
+  const chosen = state => matchQ(S.list.filter(x => matches(x, state) && (!S.kind || kind1(x) === S.kind)));
+  const goes = (x, way, place) => { const r = routeOf(x); return (!way || r.way === way) && (!place || (r.place || PLACE0) === place); };
   function shown(state) {
-    const q = S.q.trim().toLowerCase(), f = state == null ? S.filter : state;
-    let list = S.list.filter(x => matches(x, f) && (!S.route || routeKey(x) === S.route) && (!S.mode || x.mode === S.mode));
-    SSQ = { P: null, back: 0 };
-    if (q && window.BMSmartSearch) { const r = window.BMSmartSearch.filter(list, S.q, recOf, { own: 'quote' }); list = r.rows; SSQ = { P: r.P, back: r.back }; }
-    else if (q) list = list.filter(x => JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, (x.lines || []).map(l => l.type)]).toLowerCase().includes(q));
-    return list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return chosen(state == null ? S.filter : state).filter(x => goes(x, S.way, S.place)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
-  /** the records of a list by route — the routes with the most valid quotes first; in a route, the chosen order */
+  /** the records of a list by route — the routes with the most valid quotes first; in a route, valid ones first, then the longest valid */
   function byRoute(list) {
     const m = new Map();
     for (const x of list) { const k = routeKey(x); if (!m.has(k)) { const { o, d } = routeName(x, list); m.set(k, { key: k, origin: o.name, destination: d.name, rows: [] }); } m.get(k).rows.push(x); }
-    const rank = x => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(x)];
-    const tot = x => { const t = total1(x); return t == null ? Infinity : t.v; };
-    const by = { ends: (a, b) => rank(a) - rank(b) || String(b.validUntil || '9').localeCompare(String(a.validUntil || '9')),
-      cheap: (a, b) => rank(a) - rank(b) || tot(a) - tot(b), newest: (a, b) => String(b.quoteDate || b.createdAt || '').localeCompare(String(a.quoteDate || a.createdAt || '')),
-      supplier: (a, b) => String(a.supplier).localeCompare(String(b.supplier)) };
-    const f = by[S.sort] || by.ends;
-    for (const g of m.values()) g.rows.sort((a, b) => f(a, b) || String(a.supplier).localeCompare(String(b.supplier)));
+    for (const g of m.values()) g.rows.sort((a, b) => rankOf(a) - rankOf(b) || String(b.validUntil || '9').localeCompare(String(a.validUntil || '9')) || String(a.supplier).localeCompare(String(b.supplier)));
     return [...m.values()].sort((a, b) => b.rows.filter(isLive).length - a.rows.filter(isLive).length || b.rows.length - a.rows.length || `${a.origin}${a.destination}`.localeCompare(`${b.origin}${b.destination}`));
   }
+  const rankOf = x => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(x)];
   /** what a quotation comes to: their own total when written, else the fees read for the cargo it was quoted for */
   function totalOf(x) {
     const qt = x.quotedTotal || {}; if (qt.total > 0) return { v: qt.total, how: 'their total' }; if (qt.before > 0) return { v: qt.before, how: 'their total before SST' };
@@ -154,97 +187,218 @@
   }
   const total1 = once(totalOf);
   const cargoLine = x => { const c = x.cargo || {}; const p = [c.pkgs, c.cbm ? c.cbm + ' CBM' : '', c.kg ? Number(c.kg).toLocaleString('en-MY') + ' kg' : ''].filter(Boolean); return p.join(' · '); };
-  /** the cheapest valid quotation on a route — "lowest RM 924.32 · FTL" */
-  function routeLow(rows) {
-    const v = rows.filter(isLive).map(x => ({ x, t: total1(x) })).filter(r => r.t).sort((a, b) => a.t.v - b.t.v)[0];
-    return v ? `lowest <b>${rm(v.t.v)}</b> · ${esc(short(v.x.supplier))}` : '';
-  }
   const short = s => String(s || '').replace(/\s+(sdn\.?\s*bhd\.?|berhad|\(m\)|m\.?)\.?$/i, '').replace(/\s+(sdn\.?\s*bhd\.?)\.?$/i, '');
   const modeOf = x => [x.mode, x.direction].filter(Boolean).join(' · ');
 
-  /* 1C85 (5) · laid out like the Jobs page (asked): the heading with New quote record; the validity timeline; search
-     and filters; then each route, folded or opened, with its suppliers' quotations in a table. A quotation opens on a
-     page of its own (its details, edit, replace …) with a way back to the list. */
-  function render() {
-    if (!host) return;
+  /* ── the orders of each way of looking at the list ── */
+  const ORDERS = { routes: [['place', 'Country and state'], ['most', 'Most suppliers'], ['ends', 'Ends first'], ['az', 'Place, A to Z']],
+    suppliers: [['most', 'Most routes'], ['ask', 'New rates needed'], ['ends', 'Ends first'], ['az', 'A to Z']],
+    all: [['newest', 'Newest'], ['ends', 'Ends first'], ['long', 'Longest valid'], ['cheap', 'Cheapest'], ['sup', 'Supplier, A to Z'], ['az', 'Place, A to Z']] };
+  const orderOf = v => ORDERS[v].some(o => o[0] === S.sorts[v]) ? S.sorts[v] : ORDERS[v][0][0];
+  const farEnd = r => r.end === 'o' ? r.origin : r.destination, byPlace = (a, b) => farEnd(a).localeCompare(farEnd(b)) || a.origin.localeCompare(b.origin) || a.destination.localeCompare(b.destination);
+  const firstEnd = rows => rows.filter(x => isLive(x) && x.validUntil).reduce((m, x) => x.validUntil < m ? x.validUntil : m, '9');
+  function routeRows(list) {
+    const m = new Map(); for (const x of list) { const r = routeOf(x); if (!m.has(r)) m.set(r, { r, set: new Set() }); m.get(r).set.add(x); }
+    const nSup = v => new Set(v.r.rows.filter(isLive).map(x => supKey(x.supplier))).size, W = UI.WAYS, how = orderOf('routes');
+    const by = { place: (a, b) => W.indexOf(a.r.way) - W.indexOf(b.r.way) || !a.r.place - !b.r.place || a.r.place.localeCompare(b.r.place) || byPlace(a.r, b.r), most: (a, b) => nSup(b) - nSup(a) || byPlace(a.r, b.r),
+      ends: (a, b) => firstEnd(a.r.rows).localeCompare(firstEnd(b.r.rows)) || byPlace(a.r, b.r), az: (a, b) => byPlace(a.r, b.r) }[how];
+    return [...m.values()].sort(by);
+  }
+  function supplierRows(list) {
+    const all = supplierMap(S.list), m = new Map(); for (const x of list) { const s = all.get(supKey(x.supplier)); if (s && !m.has(s)) m.set(s, 1); }
+    const f = supplierFigures, az = (a, b) => a.name.localeCompare(b.name);
+    return [...m.keys()].sort({ most: (a, b) => f(b).routes - f(a).routes || f(b).live.length - f(a).live.length || az(a, b), ask: (a, b) => f(b).ask.length - f(a).ask.length || az(a, b),
+      ends: (a, b) => firstEnd(a.rows).localeCompare(firstEnd(b.rows)) || az(a, b), az }[orderOf('suppliers')]);
+  }
+  function allRows(list) {
+    const end = x => x.validUntil || '9', v = x => { const t = total1(x); return t ? t.v : Infinity; }, live = x => isLive(x) ? 0 : isFuture(x) ? 1 : 2, az = (a, b) => String(a.supplier).localeCompare(String(b.supplier));
+    const by = { newest: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), ends: (a, b) => live(a) - live(b) || end(a).localeCompare(end(b)), long: (a, b) => live(a) - live(b) || end(b).localeCompare(end(a)),
+      cheap: (a, b) => live(a) - live(b) || v(a) - v(b), sup: az, az: (a, b) => byPlace(routeOf(a), routeOf(b)) }[orderOf('all')];
+    return list.slice().sort((a, b) => by(a, b) || az(a, b));
+  }
+
+  /* ── by route: a country or a state, its routes, and under each a line for every cargo it is quoted for ── */
+  function lineHtml(r, g) {
+    const f = figures(g), x = f.low && f.low.y, w = /^(LCL|Air|Courier)$/.test(g.kind) ? forWords(f.cargo) : sizesOf(g), at = `data-qroute="${esc(r.key)}" data-qg="${esc(g.key)}"`;
+    const until = x && x.validUntil ? `<span class="u${isSoon(x) ? ' t-soon' : ''}"><span class="ql-q">until </span>${day(x.validUntil)}<small class="b${isSoon(x) ? ' t-soon' : ''}">${untilWords(x)}</small></span>` : '<span class="u ql-off">no end date</span>';
+    return `<div class="ql-l${S.lastLine === r.key + '|' + g.key ? ' was' : ''}" data-go ${at}><span class="c"><button type="button" class="ql-name" ${at}>${esc(cargoName(g))}</button>${w ? ` <small>${esc(w)}</small>` : ''}</span>
+      <span class="ql-n q">${f.sups || '<span class="ql-off">0</span>'}<span class="ql-q"> supplier${f.sups === 1 ? '' : 's'}</span>${f.soon ? `<small class="b t-soon">${f.soon} end${f.soon === 1 ? 's' : ''} soon</small>` : ''}</span>
+      ${x ? `<span class="ql-n"><b>${rm(f.low.total)}</b></span><span class="w">${esc(short(x.supplier))}</span>${until}`
+        : `<span class="none">${f.sups ? 'No total to compare' : f.next ? `Nothing valid today, one starts ${day(f.next.validFrom)}` : `No valid quotation now${f.gone && f.gone.validUntil ? `, the last one ended ${day(f.gone.validUntil)}` : ''}`}</span>`}${GO}</div>`;
+  }
+  function routesHtml(list) {
+    const R0 = routeRows(list), G = orderOf('routes') === 'place' && R0.length > 8 ? UI.sections(R0, v => v.r) : null, R = G ? G.rows : R0;
+    const P = UI.pageOf(R, S.at, PER.routes), bare = (v, name) => G ? G.bare(v, name) : name; S.at = P.at;
+    let last = null;
+    return `<section class="ql-list" aria-label="Quotations by route"><div class="ql-lh ql-rh"><span>Route</span><div class="ql-l"><span class="c">Cargo</span><span class="ql-n q">Suppliers</span><span class="ql-n">Lowest today</span><span class="w">From</span><span class="u">Valid until</span><span></span></div></div>
+      ${P.rows.map(v => { const r = v.r, h = G ? G.head(v) : '', top = h && h !== last ? `<div class="ql-gh"><h3>${esc(h)}</h3><small>${UI.count(G.many(h), 'route')}</small></div>` : ''; last = h;
+        const L = comparisons(r).filter(g => g.rows.some(x => v.set.has(x)));
+        return `${top}<section class="ql-r" aria-label="${esc(r.origin)} to ${esc(r.destination)}"><div class="ql-rn"><button type="button" class="ql-name" data-qroute="${esc(r.key)}">${UI.route(bare(v, r.origin), bare(v, r.destination), r.end)}</button>${G || !r.way ? '' : `<small>${esc(r.way)}</small>`}</div><div class="ql-ls">${L.map(g => lineHtml(r, g)).join('')}</div></section>`; }).join('')}
+      ${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>`;
+  }
+
+  /* ── by supplier: how much each one quotes, how often it is the lowest, whom to ask for new rates ── */
+  function suppliersHtml(list) {
+    const L = supplierRows(list), P = UI.pageOf(L, S.at, PER.suppliers); S.at = P.at;
+    return `<section class="ql-list ql-sups" aria-label="Quotations by supplier"><div class="ql-lh"><span>Supplier</span><span class="ql-n">Routes</span><span class="ql-n">Valid quotations</span><span class="ql-n">Lowest on</span><span>Ends first</span><span>New rates needed</span><span></span></div>
+      ${P.rows.map(s => { const f = supplierFigures(s), e = f.ends;
+        return `<div class="ql-tr${S.lastSup === s.key ? ' was' : ''}" data-go data-qsup="${esc(s.key)}"><span class="a"><button type="button" class="ql-name" data-qsup="${esc(s.key)}">${esc(short(s.name))}</button>${f.where.length ? `<small class="b">${esc(f.where.slice(0, 3).join(', '))}${f.where.length > 3 ? ` and ${f.where.length - 3} more` : ''}</small>` : ''}</span>
+          <span class="ql-n b1">${f.routes || '<span class="ql-off">0</span>'}<span class="ql-q"> route${f.routes === 1 ? '' : 's'}</span></span><span class="ql-n b2">${f.live.length || '<span class="ql-off">0</span>'}<span class="ql-q"> valid</span></span>
+          <span class="ql-n b3">${f.low ? `<b class="t-ok">${f.low}</b> <small>of ${f.lines}</small>` : `<span class="ql-off">${f.lines ? `none <small>of ${f.lines}</small>` : '—'}</span>`}<span class="ql-q"> lowest</span></span>
+          <span class="b4">${e ? `<span class="${isSoon(e) ? 't-soon' : ''}">${day(e.validUntil)}</span><small class="b${isSoon(e) ? ' t-soon' : ''}">${untilWords(e)}</small>` : '<span class="ql-off">—</span>'}</span>
+          <span class="b5">${f.ask.length ? `<b>${f.ask.length}</b>${canEdit() && window.BMQuoteData ? ` <button type="button" class="ql-link" data-qaskall="${esc(s.key)}" title="One message to ${esc(short(s.name))} for all of them">Ask</button>` : ''}` : '<span class="ql-off">—</span>'}</span>${GO}</div>`; }).join('')}
+      ${UI.pager(L.length, P.at, PER.suppliers, 'data-qpage', 'supplier')}</section>`;
+  }
+
+  /* ── one after another ── */
+  /** a quotation in a list; o.route: its route is said too (not on the page of the route) */
+  function quoteRow(x, o) {
+    const k = stKey(x), t = total1(x), r = routeOf(x), cg = [sizes1(x), cargoLine(x).replace(/ · /g, ', ')].filter(Boolean).join(', '), own = r && (norm(x.origin) !== norm(r.origin) || norm(x.destination) !== norm(r.destination)), out = o.hide && o.hide.has(cxSup(x));
+    return `<div class="ql-tr rec${o.route ? '' : ' on'}${/expired|withdrawn/.test(k) ? ' ql-off' : ''}${S.last === x.id || S.marks && S.marks.has(x.id) ? ' was' : ''}" data-go data-qopen="${esc(x.id)}"><span class="a"><button type="button" class="ql-name" data-qopen="${esc(x.id)}">${esc(x.recordNo)}</button><small class="b">${day(x.quoteDate || String(x.createdAt || '').slice(0, 10))}</small></span>
+      <span class="s"><b>${esc(short(x.supplier))}</b>${x.quoteRef ? `<small class="b" title="Their quotation number">${esc(x.quoteRef)}</small>` : ''}${out ? '<small class="b t-soon">left out of the comparison</small>' : ''}</span>
+      ${o.route ? `<span class="r">${r ? UI.route(r.origin, r.destination, r.end) : ''}${x.project ? `<small class="b">${esc(x.project)}</small>` : ''}</span>` : ''}
+      <span class="c">${o.route ? `${esc(CARGO[kind1(x)] || kind1(x))}${cg ? `<small class="b">${esc(cg)}</small>` : ''}` : cg ? esc(cg) : '<span class="ql-off">not written</span>'}${!o.route && x.project ? `<small class="b">${esc(x.project)}</small>` : ''}${!o.route && own ? `<small class="b" title="The route as this quotation writes it">${esc(x.origin)} → ${esc(x.destination)}</small>` : ''}</span>
+      <span class="ql-n t">${t ? `<b title="${t.how === 'the fees read' ? 'From the fees read' : 'Their own total'}">${rm(t.v)}</b>${/before/.test(t.how) ? '<small class="b">before SST</small>' : ''}` : '<span class="ql-off">no total</span>'}</span>
+      <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(x).replace(' · ', ', '))}</span>${canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}" title="A message to ${esc(short(x.supplier))}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`;
+  }
+  const quoteHead = route => `<div class="ql-lh rec${route ? '' : ' on'}"><span>No.</span><span>Supplier</span>${route ? '<span>Route</span>' : ''}<span class="c">${route ? 'Cargo' : 'Cargo quoted'}</span><span class="ql-n" title="For the cargo it was quoted for">As quoted</span><span>Validity</span><span></span></div>`;
+  function allHtml(list) {
+    const L = allRows(list), P = UI.pageOf(L, S.at, PER.all); S.at = P.at;
+    return `<section class="ql-list" aria-label="All quotations">${quoteHead(true)}${P.rows.map(x => quoteRow(x, { route: true })).join('')}${UI.pager(L.length, P.at, PER.all, 'data-qpage', 'quotation')}</section>`;
+  }
+
+  /* ── the page ── */
+  const canJob = () => !!(window.BMQuoteData && window.BMQuoteData.canStart && window.BMQuoteData.canStart());
+  const scanBtn = () => canEdit() ? `<label class="ql-btn ql-main" title="PDF, Excel, Outlook e-mail or photo. Choose one or several: they open one after another to be checked">Scan quotations<input type="file" data-qscan multiple accept="${ACCEPT}"></label>` : '';
+  const xlsBtn = t => window.BMQuoteData ? `<button type="button" class="ql-btn" data-qa="export" ${S.busy === 'export' ? 'disabled' : ''} title="${esc(t)}">${S.busy === 'export' ? 'Making the file…' : 'Export to Excel'}</button>` : '';
+  function render() { if (!host) return; if (UI.fit) UI.fit(host); drawPage(); if (UI.plots) UI.plots(host); tidy(); }
+  /** 1D20: the other suppliers of a record keep a column a kind of fee while the columns can be read side by side; else the total only */
+  function tidy() { if (host && host.querySelectorAll) host.querySelectorAll('.qr-cmp-scroll').forEach(w => { w.classList.remove('tight'); if (w.scrollWidth > w.clientWidth + 1) w.classList.add('tight'); }); }
+  function drawPage() {
     if (S.form) { host.innerHTML = pageHtml(formHtml(), 'form'); attachPlaces(); return; }
     if (S.cur) { host.innerHTML = pageHtml(detailHtml(S.cur), 'detail'); return; }
-    const count = f => S.list.filter(x => matches(x, f)).length;
-    const supplierFormLink = () => { try { const t = document.querySelector('.viewtab[data-view="supplier"]'); return t && !t.hidden && !t.classList.contains('bm-no-access') ? '<button type="button" class="qr-btn ghost" data-qa="supplierform" title="Supplier Quotes: submissions from the supplier form and older uploads">Supplier form submissions ↗</button>' : ''; } catch (_) { return ''; } };
-    const list = shown(); let boardList = list.length ? list.slice() : S.list;   // 1C87: the comparison takes the whole route even when the list below follows one comparison
-    // 1D19: "Ending soon", "Ask for new rates" or "Expired" choose what is listed — the comparison still has every valid quotation of those routes
-    if (list.length && S.filter && S.filter !== 'Valid') { const on = new Set(list.map(routeKey)), keep = SSQ, more = shown('Valid').filter(x => on.has(routeKey(x))); SSQ = keep; const ids = new Set(more.map(x => x.id)); boardList = [...more, ...list.filter(x => !ids.has(x.id))]; }
-    S._board = boardList;
-    const valid = S.list.filter(isLive), nLater = count('Future');
-    const nSup = new Set(valid.map(x => norm(x.supplier))).size, nRoute = new Set(valid.map(routeKey)).size;
-    const modes = [...new Set(S.list.map(x => x.mode).filter(Boolean))];
-    const none = S.loaded && !S.list.length;
-    const groups = byRoute(list);
-    // 1D19: how many there are of each, at a glance — a click shows them ("Ask for new rates" only when there are some)
-    const states = [['Valid', 'Valid'], ['Soon', `Ending in ${SOON} days`], ['Future', 'Starting later'], ['Ask', 'Ask for new rates'], ['Expired', 'Expired'], ['Withdrawn', 'Withdrawn'], ['', 'All records']];
-    const stats = `<div class="qr-stats" role="group" aria-label="Status" data-qstatus>${states.map(([f, l]) => [f, l, count(f)]).filter(([f, , n]) => n || f === 'Valid' || f === '' || f === S.filter)
-      .map(([f, l, n]) => `<button type="button" class="qr-stat${f ? ' s-' + f.toLowerCase() : ''}" data-qf="${f}" aria-pressed="${S.filter === f}"${f === 'Ask' ? ` title="They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route"` : ''}>${l} <b>${n}</b></button>`).join('')}</div>`;
-    const head = `<section class="qr-hero2"><div><h2>Quote records</h2>
-      <p>${S.loaded && S.list.length ? `<b>${valid.length}</b> quotation${valid.length === 1 ? '' : 's'} valid today, from <b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'}${nLater ? `, and <b>${nLater}</b> that start${nLater === 1 ? 's' : ''} later` : ''}.` : 'Every supplier’s quotation per route. Start a job takes its suppliers and rates from here.'}</p></div>
-      <div class="qr-head-actions">${supplierFormLink()}${S.list.length && window.BMQuoteData ? `<button type="button" class="qr-btn" data-qa="export" ${S.busy === 'export' ? 'disabled' : ''} title="The quotations listed below and the comparison, as an Excel file">${S.busy === 'export' ? 'Making the file…' : 'Export to Excel'}</button>` : ''}<button type="button" class="qr-btn" data-qa="new" ${canEdit() ? '' : 'disabled'}>+ New quote record</button>${canEdit() ? `<label class="qr-btn primary big qr-scanbtn" title="PDF, Excel, Outlook e-mail or photo. Choose one or several: they open one after another to be checked">Scan quotations<input type="file" data-qscan multiple accept="${ACCEPT}"></label>` : ''}</div></section>`;
-    const tools = `<section class="qr-search2 qr-tools" role="search"><label class="qr-sf grow"><span>Search quote records</span><input type="search" data-qq value="${esc(S.q)}" placeholder="A supplier, QR no., fee, project, or “subang to miri”" aria-label="Search quote records"></label>
-      <label class="qr-sf qr-sf-route"><span>Route</span><select data-qroute aria-label="Route">${routeOpts()}</select></label>
-      ${modes.length > 1 ? `<label class="qr-sf"><span>Mode</span><select data-qmode aria-label="Mode"><option value="">All modes</option>${modes.map(m => `<option ${S.mode === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
-      <label class="qr-sf qr-sf-sort${modes.length > 1 ? '' : ' qr-sf-alone'}"><span>Sort</span><select data-qsort aria-label="Order"><option value="ends" ${S.sort === 'ends' ? 'selected' : ''}>Longest valid</option><option value="cheap" ${S.sort === 'cheap' ? 'selected' : ''}>Cheapest</option><option value="newest" ${S.sort === 'newest' ? 'selected' : ''}>Newest</option><option value="supplier" ${S.sort === 'supplier' ? 'selected' : ''}>Supplier A–Z</option></select></label>
-      ${window.BMSmartSearch && SSQ.P ? `<div class="qr-sf-chips">${window.BMSmartSearch.chips(SSQ.P, SSQ.back)}</div>` : ''}${stats}</section>`;
-    // 1C87 · the list follows the comparison (asked): a route picked in Route shows that route; on it, the like-for-like
-    // comparison picked above shows only its quotations (a button shows the whole route again)
-    const X = !S.gHide && list.length ? cxContext(boardList) : null; S._cx = X;
-    let follow = '';
-    if (X && X.picked && X.GG.length > 1 && !S.cxListAll) {
-      const ids = new Set(X.grp.rows.map(y => y.id)); const keep = list.filter(y => ids.has(y.id)); list.length = 0; list.push(...keep);
-      groups.length = 0; groups.push(...byRoute(list));
-      follow = `<div class="qr-follow"><span>Only <b>${esc(X.grp.label)}</b> — the comparison above</span><button type="button" class="qr-btn ghost sm" data-qa="cxlistall">Show every quotation on the route</button></div>`;
-    }
-    const auto = S.q.trim() || S.mode || S.route || groups.length <= 2;     // a search shows what it found; few routes are open
-    S._auto = !!auto; const isOpen = g => auto ? !S.fold.has(g.key) : S.openR.has(g.key);
-    const routesBlock = list.length ? `<section class="qr-routes" aria-label="Quotations by route"><div class="qr-routes-head"><h3>By route <small>${list.length} quotation${list.length === 1 ? '' : 's'} · ${groups.length} route${groups.length === 1 ? '' : 's'}</small></h3>
-        ${groups.length > 1 ? `<button type="button" class="qr-btn ghost sm" data-qa="openall">${groups.every(isOpen) ? 'Fold every route' : 'Open every route'}</button>` : ''}</div>
-        ${follow}${groups.map(g => routeHtml(g, isOpen(g))).join('')}</section>`
-      : `<div class="qr-empty">${S.loaded ? `Nothing ${S.filter === 'Soon' ? `ends in the next ${SOON} days` : S.filter === 'Ask' ? 'needs new rates' : 'matches'}${S.q || S.mode ? ' here' : ''}.${S.route && S.q.trim() ? ' <button type="button" class="qr-btn sm" data-qa="allroutes">Search every route</button>' : ''}${S.filter || S.q || S.mode ? ' <button type="button" class="qr-btn sm ghost" data-qa="showall">Show all records</button>' : ''}` : '<span class="qr-loading">Loading the quote records…</span>'}</div>`;
-    host.innerHTML = head + (S.error ? `<div class="qr-onboard bad"><h3>The quote records could not be read</h3><p>${esc(S.error)}</p><button type="button" class="qr-btn" data-qa="reload">Try again</button></div>` : '')
-      + (none ? onboardHtml() : (S.error ? '' : `${tools}${list.length || S.list.length ? (S.gHide ? `<div class="qr-gshow"><button type="button" class="qr-btn ghost sm" data-qa="gfold">Show the comparison</button></div>` : compareBoardHtml(boardList)) : ''}${routesBlock}`));
-    const gs = host.querySelector('.qr-g-scroll'), gg = gs && gs.querySelector('.qr-g');
-    if (gs && gg && gs.scrollWidth > gs.clientWidth + 4) { const lab = gg.querySelector('.qr-g-lab'), tr = gg.querySelector('.qr-g-axis .qr-g-track'); const now = parseFloat(gg.style.getPropertyValue('--qr-now')) || 0;
-      if (tr) gs.scrollLeft = Math.max(0, (lab ? lab.offsetWidth : 0) + tr.offsetWidth * now / 100 - gs.clientWidth * .45); }
+    if (S.loaded && !S.error && S.list.length && S.page === 'route' && routeOf(S.route)) { host.innerHTML = routePage(routeOf(S.route)); wirePick(); return; }
+    if (S.loaded && !S.error && S.list.length && S.page === 'sup' && supplierMap(S.list).has(S.sup)) { host.innerHTML = supplierPage(supplierMap(S.list).get(S.sup)); return; }
+    host.innerHTML = listPage(); wirePick();
   }
-  /** a quotation or the form on a page of its own: the way back to the list, where it is, and what can be done */
+  function listPage() {
+    const supplierFormLink = () => { try { const t = document.querySelector('.viewtab[data-view="supplier"]'); return t && !t.hidden && !t.classList.contains('bm-no-access') ? '<button type="button" class="ql-btn text" data-qa="supplierform" title="Supplier Quotes: submissions from the supplier form and older uploads">Supplier form submissions</button>' : ''; } catch (_) { return ''; } };
+    const valid = S.list.filter(isLive), nSup = new Set(valid.map(x => supKey(x.supplier))).size, nRoute = new Set(valid.map(routeKey)).size, some = S.loaded && !S.error && S.list.length;
+    const head = `<section class="ql-head"><div><h2>Quote records</h2><p>${some ? `<b>${valid.length}</b> quotation${valid.length === 1 ? '' : 's'} valid today from <b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'}.` : 'Every supplier’s quotation per route. Start a job takes its suppliers and rates from here.'}</p></div>
+      <div class="ql-acts">${supplierFormLink()}${some ? xlsBtn('What is listed below, as an Excel file') : ''}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : ''}${scanBtn()}</div></section>`;
+    if (S.error) return head + `<div class="ql-box"><h3>The quote records could not be read</h3><p class="ql-mute">${esc(S.error)}</p><p><button type="button" class="ql-btn" data-qa="reload">Try again</button></p></div>`;
+    if (!S.loaded) return head + '<div class="ql-box ql-mute">Loading the quote records…</div>';
+    if (!S.list.length) return head + onboardHtml();
+    // the quotations before the way and the place are chosen: how many there are of each
+    const pre = chosen(S.filter), search = SSQ, unit = L => S.view === 'suppliers' ? new Set(L.map(x => supKey(x.supplier))).size : S.view === 'all' ? L.length : new Set(L.map(routeKey)).size;
+    const ways = UI.WAYS.filter(w => w && S.list.some(x => routeOf(x).way === w)); if (S.way && !ways.includes(S.way)) S.way = '';
+    const P0 = new Map(); for (const x of pre) { const r = routeOf(x); if (S.way && r.way !== S.way) continue; const k = r.place || PLACE0; if (!P0.has(k)) P0.set(k, []); P0.get(k).push(x); }
+    if (S.place && !P0.has(S.place)) P0.set(S.place, []);
+    const list = pre.filter(x => goes(x, S.way, S.place)), kinds = [...new Set(S.list.map(kind1))].sort((a, b) => Object.keys(CARGO).indexOf(a) - Object.keys(CARGO).indexOf(b));
+    const nR = new Set(list.map(routeKey)).size, nS = new Set(list.map(x => supKey(x.supplier))).size, count = f => S.list.filter(x => matches(x, f)).length, none = [...routeMap(S.list).values()].filter(r => !r.valid).length;
+    const states = [['Valid', 'Valid', 'ok'], ['Soon', `Ending in ${SOON} days`, 'soon'], ['Ask', 'Ask for new rates', 'soon', `They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route`], ['Future', 'Starting later', 'later'], ['Expired', 'Expired', 'end'], ['Withdrawn', 'Withdrawn', ''], ['', 'All quotations', '']]
+      .map(([k, w, tone, t]) => [k, w, count(k), tone, t]).filter(([k, , n]) => n || k === 'Valid' || k === '' || k === S.filter);
+    if (none && (S.view === 'routes' || S.filter === 'Gone')) states.splice(-1, 0, ['Gone', 'Routes with none valid', none, 'end', 'Every quotation of these routes has ended']);
+    const narrowed = S.q.trim() || S.way || S.place || S.kind;
+    const tools = `<div class="ql-bar">${UI.views([['routes', 'Routes', nR], ['suppliers', 'Suppliers', nS], ['all', 'All quotations', list.length]], S.view, 'data-qview')}${ways.length > 1 ? UI.seg([['', 'All', unit(pre)], ...ways.map(w => [w, w === 'Abroad' ? 'Elsewhere' : w, unit(pre.filter(x => routeOf(x).way === w))])], S.way, 'data-qway', 'Export, import or domestic') : ''}</div>
+      <section class="ql-tools${S.moreF ? ' open' : ''}" role="search"><div class="ql-fields"><label class="ql-f grow"><span>Search</span><input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, place, quotation no., fee …" aria-label="Search quote records" autocomplete="off"></label>
+        <button type="button" class="ql-btn ql-more" data-qa="moref" aria-expanded="${!!S.moreF}">${S.moreF ? 'Fewer filters' : `More filters${[S.place, S.kind].filter(Boolean).length ? ` (${[S.place, S.kind].filter(Boolean).length} on)` : ''}`}</button>
+        <label class="ql-f wide"><span>Route</span><input data-qpick placeholder="Type a place to open its route" aria-label="Open a route" autocomplete="off"></label>
+        ${P0.size > 1 || S.place ? UI.field('Country or state', 'data-qplacef', [['', 'All'], ...[...P0].sort((a, b) => (a[0] === PLACE0) - (b[0] === PLACE0) || a[0].localeCompare(b[0])).map(([p, L]) => [p, `${p === PLACE0 ? 'Not known' : p} (${unit(L)})`])], S.place) : ''}
+        ${kinds.length > 1 ? UI.field('Cargo', 'data-qkind', [['', 'All cargo'], ...kinds.map(k => [k, CARGO[k] || k])], S.kind) : ''}${UI.field('Order', 'data-qsort', ORDERS[S.view], orderOf(S.view))}</div>
+        ${window.BMSmartSearch && search.P ? `<div class="ql-chips">${window.BMSmartSearch.chips(search.P, search.back)}</div>` : ''}${foundHtml(list)}${UI.states(states, S.filter, 'data-qf')}</section>`;
+    const hint = S.filter === 'Ask' && S.view !== 'suppliers' && list.length ? '<div class="ql-note"><span>One message can ask a supplier for all its routes.</span><button type="button" class="ql-link" data-qview="suppliers">Show them by supplier</button></div>' : '';
+    const body = !list.length ? `<section class="ql-list"><div class="ql-none"><span>${S.filter === 'Soon' && !narrowed ? `Nothing ends in the next ${SOON} days.` : S.filter === 'Ask' && !narrowed ? 'Nobody needs to be asked for new rates.' : S.filter === 'Valid' && !narrowed ? 'No quotation is valid today.' : 'No quotation matches.'}</span>${S.filter || narrowed ? '<button type="button" class="ql-btn sm" data-qa="showall">Show all quotations</button>' : ''}</div></section>`
+      : S.view === 'suppliers' ? suppliersHtml(list) : S.view === 'all' ? allHtml(list) : routesHtml(list);
+    return head + tools + hint + body;
+  }
+  /** the suppliers whose name is what was searched for: straight to their page */
+  function foundHtml(list) {
+    const q = norm(S.q); if (S.view === 'suppliers' || q.length < 3) return '';
+    const L = [...supplierMap(list).values()].filter(s => s.key.includes(q) || norm(s.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 6);
+    return L.length ? `<div class="ql-found"><span>${L.length === 1 ? 'Supplier' : 'Suppliers'}</span>${L.map(s => `<button type="button" class="ql-btn sm" data-qsup="${esc(s.key)}">${esc(short(s.name))}</button>`).join('')}</div>` : '';
+  }
+  /** the Route field: a few letters of a place, then the page of the route */
+  function wirePick() {
+    const i = host.querySelector('[data-qpick]'); if (!i || !UI.pick) return;
+    UI.pick(i, [...routeMap(S.list).values()].filter(r => r.key !== S.route || S.page !== 'route').sort((a, b) => b.rows.length - a.rows.length).map(r => ({ v: `${r.origin} → ${r.destination}`, id: r.key, k: [`${r.origin} ${r.destination} ${r.place}`, farEnd(r)], sub: `${UI.count(r.rows.filter(isLive).length, 'valid quotation')}` })), x => openRoute(x.id, ''));
+  }
+
+  /* ── a route on its own page: its cargoes, the comparison (1C87), its quotations ── */
+  function routePage(r) {
+    const X = routeContext(r, S.ended), { GG, grp: g, hide } = X, live = r.rows.filter(isLive), nSup = new Set(live.map(x => supKey(x.supplier))).size; S._cx = X;
+    const now = X.past.filter(x => isLive(x) || isFuture(x)), gone = X.past.filter(x => !now.includes(x));
+    const rows = (cxData(g, X.past) || { cols: g.rows.map(y => ({ y })) }).cols.map(c => c.y), nGone = gone.length;   // in the order of the comparison
+    const head = UI.heading(r.way, r.place), x0 = live[0] || r.rows[0];
+    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [`${esc(r.origin)} → ${esc(r.destination)}`]])}<label class="ql-f ql-other"><input data-qpick placeholder="Another route: type a place" aria-label="Open another route" autocomplete="off"></label></div>
+      <section class="ql-head"><div><h2>${UI.route(r.origin, r.destination, r.end)}</h2><p>${r.way ? esc(head) + '. ' : ''}<b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} valid today, <b>${r.rows.length}</b> quotation${r.rows.length === 1 ? '' : 's'} kept.</p></div>
+        <div class="ql-acts">${canJob() ? `<button type="button" class="ql-btn" data-qjob="${esc(x0.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}${xlsBtn('The comparison and the quotations of this route, as an Excel file')}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new" title="A quotation for this route, typed in">New quote record</button>' : ''}${scanBtn()}</div></section>
+      ${GG.length > 1 ? `<div class="ql-bar">${UI.views(GG.map(x => [x.key, `${cargoName(x)}${sizesOf(x) ? ' ' + sizesOf(x) : ''}`, x.rows.filter(y => isLive(y) || isFuture(y)).length]), g.key, 'data-qcxgrp', 'The cargo compared')}</div>` : ''}
+      ${X.past.length < 2 && !(X.past[0].history || []).length ? `<div class="ql-box ql-mute">One quotation for this cargo so far. When another supplier quotes it, the two are compared here.</div>` : compareBoardHtml(X)}
+      <div class="ql-h"><h3>Quotations <small>${UI.count(rows.length, 'quotation')}${GG.length > 1 ? `, ${esc(cargoName(g))}` : ''}</small></h3>${nGone && now.length ? `<button type="button" class="ql-btn sm" data-qa="ended" aria-pressed="${!!S.ended}">${S.ended ? 'Leave out the ones that ended' : `Show ${nGone} that ended${gone.some(x => x.state === 'Withdrawn') ? ' or were withdrawn' : ''}`}</button>` : ''}</div>
+      <section class="ql-list" aria-label="Quotations of the route">${quoteHead(false)}${rows.map(x => quoteRow(x, { hide })).join('')}</section>`;
+  }
+
+  /* ── a supplier on its own page: its routes, where it stands on each, one message for all the new rates needed ── */
+  const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  /** where a quotation stands among the suppliers of its comparison, for the same cargo (a second quotation of its own
+   *  supplier is not one of the others) */
+  function standing(x) {
+    if (!isLive(x)) return null;
+    const g = lineOf(x), f = figures(g), me = supKey(x.supplier), had = f.best.get(me), rest = [...f.best].filter(([k]) => k !== me).map(([, c]) => c.total);
+    const own = had && had.y.id === x.id ? had.total : (cxData({ rows: [x] }, g.rows) || { cols: [{}] }).cols[0].total; if (own == null) return { total: null };
+    return { total: own, of: rest.length + 1, at: rest.filter(v => v < own - 0.005).length + 1, more: rest.length ? own - Math.min(...rest) : 0 };
+  }
+  function supplierPage(s) {
+    const f = supplierFigures(s), now = s.rows.filter(x => isLive(x) || isFuture(x)), gone = s.rows.filter(x => !now.includes(x)), all = S.ended || !now.length, contacts = [...new Set(s.rows.map(x => String(x.contact || '').trim()).filter(Boolean))].slice(0, 3);
+    const rows = (all ? s.rows : now).slice().sort((a, b) => (rankOf(a) > 2) - (rankOf(b) > 2) || byPlace(routeOf(a), routeOf(b)) || rankOf(a) - rankOf(b)), P = UI.pageOf(rows, S.at, PER.all); S.at = P.at;
+    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [esc(short(s.name))]])}</div>
+      <section class="ql-head"><div><h2>${esc(s.name)}</h2><p>${f.live.length ? `<b>${f.live.length}</b> quotation${f.live.length === 1 ? '' : 's'} valid today on <b>${f.routes}</b> route${f.routes === 1 ? '' : 's'}${f.lines ? `, the lowest on <b>${f.low}</b> of ${UI.count(f.lines, 'comparison')}` : ''}.` : 'No quotation is valid today.'}${contacts.length ? ` ${esc(contacts.join(', '))}` : ''}</p></div>
+        <div class="ql-acts">${canEdit() ? '<button type="button" class="ql-btn" data-qa="newsup" title="A quotation of this supplier, typed in">New quote record</button>' : ''}${xlsBtn('The quotations of this supplier, as an Excel file')}${f.ask.length && canEdit() && window.BMQuoteData ? `<button type="button" class="ql-btn ql-main" data-qaskall="${esc(s.key)}" aria-expanded="${S.askSup === s.key}">Ask for ${f.ask.length === 1 ? 'new rates' : `${f.ask.length} new rates`}</button>` : ''}</div></section>
+      ${S.askSup === s.key && f.ask.length ? askAllHtml(s, f.ask) : ''}
+      <div class="ql-h"><h3>Its routes <small>${UI.count(rows.length, 'quotation')}</small></h3>${gone.length && now.length ? `<button type="button" class="ql-btn sm" data-qa="ended" aria-pressed="${!!S.ended}">${S.ended ? 'Leave out the ones that ended' : `Show ${gone.length} that ended${gone.some(x => x.state === 'Withdrawn') ? ' or were withdrawn' : ''}`}</button>` : ''}</div>
+      <section class="ql-list ql-sup1" aria-label="Quotations of ${esc(s.name)}"><div class="ql-lh"><span>Route</span><span>Cargo</span><span class="ql-n">Comes to</span><span>Among the suppliers</span><span>Validity</span><span></span></div>
+      ${P.rows.map(x => { const r = routeOf(x), g = lineOf(x), t = standing(x), k = stKey(x), w = /^(LCL|Air|Courier)$/.test(g.kind) ? forWords(figures(g).cargo) : sizesOf(g), v = t && t.total != null ? t.total : (total1(x) || {}).v;
+        return `<div class="ql-tr${/expired|withdrawn/.test(k) ? ' ql-off' : ''}${S.last === x.id ? ' was' : ''}" data-go data-qopen="${esc(x.id)}"><span class="r"><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="${esc(g.key)}" title="Every supplier on this route">${UI.route(r.origin, r.destination, r.end)}</button></span>
+          <span class="c">${esc(cargoName(g))}${w ? ` <small>${esc(w)}</small>` : ''}<small class="b">${esc(x.recordNo)}${x.quoteRef ? `<span class="ref">, ${esc(x.quoteRef)}</span>` : ''}</small></span><span class="ql-n t">${v != null ? `<b>${rm(v)}</b>` : '<span class="ql-off">no total</span>'}</span>
+          <span class="p">${!t || t.total == null ? '<span class="ql-off">—</span>' : t.of < 2 ? '<span class="ql-off">The only one</span>' : t.at === 1 ? `<b class="t-ok">Lowest</b> of ${t.of}` : `${nth(t.at)} of ${t.of}<small class="b">${rm(t.more)} above the lowest</small>`}</span>
+          <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(x).replace(' · ', ', '))}</span></span>${GO}</div>`; }).join('')}
+      ${UI.pager(rows.length, P.at, PER.all, 'data-qpage', 'quotation')}</section>`;
+  }
+  /** one message for everything a supplier should quote again */
+  function askAllHtml(s, L) {
+    const t = S.askTx && S.askTx.id === s.key ? S.askTx.text : window.BMQuoteData.askAll(L.slice().sort((a, b) => byPlace(routeOf(a), routeOf(b))).map(x => { const r = routeOf(x), g = lineOf(x);
+      return { route: `${r.origin} → ${r.destination}`, what: [cargoName(g), sizesOf(g) || forWords(x.cargo), x.term].filter(Boolean).join(', '), ref: x.quoteRef, until: x.validUntil, ended: x.state === 'Expired' }; }));
+    return `<section class="qr-ask" aria-label="Ask ${esc(short(s.name))} for new rates"><div class="qr-askh"><b>Ask ${esc(short(s.name))} for new rates</b><button type="button" class="ql-btn sm" data-qa="askclose">Close</button></div>
+      <textarea data-qasktx rows="${Math.min(20, t.split('\n').length + 1)}" aria-label="The message">${esc(t)}</textarea>
+      <div class="qr-askb"><button type="button" class="ql-btn ql-main" data-qasksend="wa">WhatsApp</button><button type="button" class="ql-btn" data-qasksend="mail">E-mail</button><button type="button" class="ql-btn" data-qasksend="copy">Copy</button><small>Change the words as you like. Nothing is sent from here.</small></div></section>`;
+  }
+
+  /* ── from one page to another. The browser's Back button and F5 know them too (UI.pages) ── */
+  const NAV = UI.pages ? UI.pages('records', { tab: () => { const v = document.getElementById('requestView'); if (v && v.classList.contains('hide') && window.BMRequestView) window.BMRequestView.records(); }, hold: go => { if (!S.form || S._free) return false; if (!unsaved()) return false; leaveThen(() => { S._free = true; go(); }); return true; }, show: st => { S._free = false; showPage(st); } }) : { now: () => null, open() {}, swap() {}, back(f) { f(); } };
+  /** the page shown now, as the browser keeps it */
+  const place = () => ({ p: S.page, k: S.page === 'route' ? S.route : S.page === 'sup' ? S.sup : '', g: S.page === 'route' ? S.cxGroup : '' });
+  function put(st) { S.page = /^(route|sup)$/.test(st.p) ? st.p : 'list'; S.route = st.p === 'route' ? st.k : ''; S.cxGroup = st.p === 'route' ? st.g || '' : ''; S.sup = st.p === 'sup' ? st.k : ''; }
+  /** a page as the browser kept it: the list, a route, a supplier, or a quotation (and the page it was opened from) */
+  function showPage(st) {
+    const rec = st.p === 'rec' && S.list.find(x => x.id === st.k) || null; S.form = null; S.queue = null; S.stale = null; S.delAsk = null; S.calc = null; if (S.rep) { S.rep = null; repPaint(); }
+    put(st.p === 'rec' || st.p === 'form' ? st.up || {} : st); S.cur = rec; S.at = st.at || 0; S.ask = null; render();
+  }
+  const toTop = () => { try { window.scrollTo(0, 0); } catch (_) { /* not on the page */ } };
+  function openRoute(k, g) { S.lastLine = k + '|' + (g || ''); S.last = ''; NAV.open({ p: 'route', k, g: g || '' }); S.cur = null; S.ended = false; S.ask = null; put({ p: 'route', k, g }); S.cxPage = null; render(); toTop(); }
+  function openSup(k, ask) { S.lastSup = k; S.last = ''; NAV.open({ p: 'sup', k }); S.cur = null; S.ended = false; S.at = 0; S.askSup = ask ? k : ''; S.askTx = null; put({ p: 'sup', k }); render(); toTop(); if (ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); }
+  function openRec(x, ask) { const up = place(); NAV.open({ p: 'rec', k: x.id, up }); S.cur = x; S.last = x.id; S.form = null; S.delAsk = null; S.calc = null; S.ask = ask ? x.id : null; render(); toTop(); if (ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); }
+  /** one page back: where it was opened from; the list when the browser does not know */
+  function back() { NAV.back(() => { if (S.cur) S.cur = null; else put({}); S.delAsk = null; S.calc = null; render(); const r = host.querySelector('.was'); if (r) r.scrollIntoView({ block: 'center' }); else toTop(); }); }
+  /** the list, from any page */
+  function toList() { if (S.page === 'list' && !S.cur) return; NAV.open({ p: 'list' }); S.cur = null; S.delAsk = null; S.calc = null; put({}); S.at = 0; render(); toTop(); }
+  /** a quotation or the form on a page of its own: the way back, where it is, and what can be done */
   function pageHtml(inner, kind) {
-    const x = S.cur;
-    const where = kind === 'detail' ? '' : `<span class="qr-crumb"><b>${S.form && S.form.id ? 'Change ' + esc(S.form.recordNo || 'quote record') : S.form && S.form.replaceOf ? 'Replace ' + esc(S.form.replaceNo || 'the quote record') : 'New quote record'}</b></span>`;
-    const acts = kind === 'detail' && x && canEdit() ? `<span class="qr-pageacts"><button type="button" class="qr-btn" data-qa="edit">Edit</button><label class="qr-btn primary qr-replace" title="The supplier sent a new quotation for this route: scan it, check it, see every rate that went up or down, write why, and overwrite">Replace with a new quotation<input type="file" data-qreplace accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"></label><button type="button" class="qr-btn ghost" data-qa="${x.state === 'Withdrawn' ? 'restore' : 'withdraw'}">${x.state === 'Withdrawn' ? 'Restore' : 'Withdraw'}</button>${canDelete() ? '<button type="button" class="qr-btn ghost danger" data-qa="delask">Delete</button>' : ''}</span>` : '';
-    return `<div class="qr-pagebar"><button type="button" class="qr-btn ghost qr-tolist" data-qa="${kind === 'form' ? 'cancel' : 'tolist'}">← Quote records</button>${where}${acts}</div><div class="qr-detail qr-page ${kind}">${inner}</div>`;
-  }
-  /** one route: its heading (how many quotations, how many valid, the lowest) — opened, its quotations in a table */
-  function routeHtml(g, open) {
-    const nv = g.rows.filter(isLive).length, soon = g.rows.filter(isSoon).length, later = g.rows.filter(isFuture).length, low = routeLow(g.rows);
-    const rows = open ? g.rows.map(x => rowHtml(x, g)).join('') : '';
-    const job = open && canJob() ? `<button type="button" class="qr-btn sm qr-rjob" data-qjob="${esc(g.rows[0].id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : '';
-    return `<section class="qr-route2${open ? ' open' : ''}" aria-label="${esc(g.origin)} to ${esc(g.destination)}"><div class="qr-rbar"><button type="button" class="qr-rhead2" data-qfold="${esc(g.key)}" aria-expanded="${open}">
-      <span class="qr-rcar" aria-hidden="true">${open ? '▾' : '▸'}</span><b>${esc(g.origin)} <i aria-hidden="true">→</i> ${esc(g.destination)}</b>
-      <span class="qr-rstats"><span class="qr-rs">${g.rows.length} quotation${g.rows.length === 1 ? '' : 's'}</span>${nv ? `<span class="qr-rs ok">${nv} valid</span>` : '<span class="qr-rs">none valid now</span>'}${soon ? `<span class="qr-rs soon">${soon} ending soon</span>` : ''}${later ? `<span class="qr-rs later">${later} start${later === 1 ? 's' : ''} later</span>` : ''}</span>
-      ${low ? `<span class="qr-rlow">${low}</span>` : ''}</button>${job}</div>
-      ${open ? `<div class="qr-rtable-wrap"><table class="qr-rtable"><colgroup><col class="c-no"><col class="c-sup"><col class="c-mode"><col class="c-cargo"><col class="c-amt"><col class="c-val"><col class="c-fees"><col class="c-act"></colgroup><thead><tr><th>QR no.</th><th>Supplier</th><th>Mode · their ref.</th><th>Cargo quoted</th><th class="num">Comes to</th><th>Validity</th><th class="num">Fees</th><th class="act"><span class="qr-sr">Open</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}</section>`;
-  }
-  const canJob = () => !!(window.BMQuoteData && window.BMQuoteData.canStart && window.BMQuoteData.canStart());
-  /** one quotation in its route's table — the whole row opens it */
-  function rowHtml(x, g) {
-    const own = g && (norm(x.origin) !== norm(g.origin) || norm(x.destination) !== norm(g.destination));   // 1D19
-    const ls = x.lines || [], k = stKey(x), el = elapsed(x), t = total1(x), cg = cargoLine(x);
-    const out = S._cx && S._cx.hide.size && S._cx.hide.has(cxSup(x)) && S._cx.grp.rows.some(y => y.id === x.id);   // 1C87
-    return `<tr class="k-${k}${out ? ' qr-out' : ''}" data-qopen="${esc(x.id)}" tabindex="0" title="Open ${esc(x.recordNo)}"><td class="qr-no">${esc(x.recordNo)}</td>
-      <td><b class="qr-sup">${esc(x.supplier)}</b>${x.project ? `<small>${esc(x.project)}</small>` : ''}${own ? `<small title="The route as this quotation writes it">${esc(x.origin)} → ${esc(x.destination)}</small>` : ''}${out ? '<small class="qr-outtag">left out of the comparison</small>' : ''}</td>
-      <td>${modeOf(x) ? `<span class="qr-mode">${esc(modeOf(x))}</span>` : ''}${x.quoteRef ? `<small class="qr-ref">${esc(x.quoteRef)}</small>` : ''}</td>
-      <td>${cg ? esc(cg) : '<span class="qr-muted">—</span>'}</td>
-      <td class="num">${t ? `<b>${rm(t.v)}</b><small>${esc(t.how)}</small>` : '<span class="qr-muted">no total</span>'}</td>
-      <td>${pill(x)}${el == null ? '' : `<span class="qr-vbar" aria-hidden="true"><i style="width:${el.toFixed(1)}%"></i></span>`}${canEdit() && askable(x) ? `<button type="button" class="qr-asklink" data-qask="${esc(x.id)}" title="A message to ${esc(x.supplier)}, ready to send">Ask for new rates</button>` : ''}</td>
-      <td class="num">${ls.length}<span class="qr-nf"> fee${ls.length === 1 ? '' : 's'}</span></td>
-      <td class="act"><button type="button" class="qr-btn sm" data-qopen="${esc(x.id)}">Open</button></td></tr>`;
+    const x = S.cur, r = x && routeOf(x), f = S.form;
+    const trail = [['Quote records', kind === 'form' ? '' : 'data-qa="tolist"'], ...(kind === 'detail' && r ? [[`${esc(r.origin)} → ${esc(r.destination)}`, `data-qroute="${esc(r.key)}" data-qg="${esc(lineOf(x).key)}"`]] : []),
+      [kind === 'detail' ? esc(x.recordNo) : f && f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f && f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') : 'New quote record']];
+    const acts = kind === 'detail' && x && canEdit() ? `<span class="ql-acts"><button type="button" class="ql-btn" data-qa="edit">Edit</button><button type="button" class="ql-btn" data-qa="${x.state === 'Withdrawn' ? 'restore' : 'withdraw'}">${x.state === 'Withdrawn' ? 'Restore' : 'Withdraw'}</button>${canDelete() ? '<button type="button" class="ql-btn danger" data-qa="delask">Delete</button>' : ''}<label class="ql-btn ql-main qr-replace" title="The supplier sent a new quotation for this route: scan it, check it, see every rate that went up or down, write why, and overwrite">Replace with a new quotation<input type="file" data-qreplace accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"></label></span>` : '';
+    return `<div class="ql-top">${UI.crumbs(kind === 'form' ? 'data-qa="cancel"' : 'data-qa="back1"', trail)}${acts}</div><div class="qr-detail qr-page ${kind}">${inner}</div>`;
   }
   /** no record yet: what a quote record is, in three steps, and the button */
   function onboardHtml() {
@@ -258,7 +412,7 @@
      quotation comes to for the same cargo, by kind of fee — the lowest valid marked), the validity on the right (from → until,
      days left, ended, today on it); under them the compare list going down: each kind of fee a row, each quotation a column
      (its fees counted for the same cargo, the lowest of the row marked), then fees, SST, the total and the validity date. */
-  const CX_COL = { freight: '#0ea5a4', port: '#3b82f6', docs: '#8b5cf6', haul: '#f59e0b', other: '#94a3b8' };
+  const CX_COL = { freight: '#2f6fed', port: '#8fb0f7', docs: '#8b5cf6', haul: '#e8890c', other: '#94a3b8' };
   /* 1C87 · a route is not always one comparison (asked): a 10-tonne lorry, a 40ft trailer, a barge, LCL by the CBM and a
      container are not the same thing. Each quotation gets a kind (Lorry / Container / Barge / LCL / Air / Courier / Other)
      and its equipment sizes read from its fee names (10T, 40ft, 20GP, 40HC, 300ft…); quotations of one kind that share a
@@ -286,7 +440,8 @@
   const KIND_WORD = { Lorry: 'Lorry & haulage', Container: 'Container (FCL)', Barge: 'Barge & vessel', LCL: 'LCL (by CBM)', Air: 'Air', Courier: 'Courier', Other: 'Other' };
   /** a route's quotations in like-for-like groups: by kind, then by shared equipment sizes */
   function cxGroups(g) {
-    const sizes = y => new Set((y.lines || []).flatMap(l => eqKey(l.type).split(' ')).filter(Boolean));
+    // 1D20: by the CBM or the kg it is one thing, whatever lorry brings it from the port (a 3T and a 5T delivery made two comparisons)
+    const sizes = y => new Set(/^(LCL|Air|Courier)$/.test(kind1(y)) ? [] : (y.lines || []).flatMap(l => eqKey(l.type).split(' ')).filter(Boolean));
     const byKind = new Map(); for (const y of g.rows) { const k = kind1(y); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(y); }
     const out = [];
     for (const [kind, ys] of byKind) {
@@ -328,56 +483,23 @@
     const ser = phSeries(cols, cargo, order); const pts = ser.flatMap(x => x.pts);
     const head = `<div class="qr-cx-ct">Price history <small>what each came to, for the same cargo</small></div>`;
     if (!pts.length) return `<div class="qr-cx-card">${head}<p class="qr-muted qr-ph-none">No totals to chart yet — the quotations have no fees that count for this cargo.</p></div>`;
-    const t = dnum(todayIso()), phone = typeof window !== 'undefined' && window.innerWidth < 640;
-    const W = phone ? 340 : 640, H = phone ? 240 : 250, R = phone ? 58 : 74, T = 14, B = 26; let L = phone ? 58 : 62;
-    let x0 = Math.min(...pts.map(p => p.d), t - 60), x1 = Math.max(t + 20, ...pts.map(p => p.d + 20), ...ser.map(x => { const p = x.pts[x.pts.length - 1]; return p.until != null ? Math.min(p.until, t + 400) : t + 20; }));
-    const a = new Date(x0 * 864e5); a.setUTCDate(1); x0 = Math.round(a.getTime() / 864e5);
-    const bb = new Date(x1 * 864e5); bb.setUTCMonth(bb.getUTCMonth() + 1, 1); x1 = Math.round(bb.getTime() / 864e5);
-    const vs = pts.map(p => p.v); let y0 = Math.min(...vs), y1 = Math.max(...vs); const pad = Math.max((y1 - y0) * .18, y1 * (y1 - y0 < y1 * .004 ? .06 : .004), 1);   // 1D19: prices that differ by little are still told apart
-    y0 = Math.max(0, y0 - pad); y1 += pad;
-    const st = Math.pow(10, Math.floor(Math.log10((y1 - y0) / 4))), stp = [1, 2, 2.5, 5, 10].map(k => k * st).find(k => (y1 - y0) / k <= 5) || st * 10;
-    y0 = Math.floor(y0 / stp) * stp; y1 = Math.ceil(y1 / stp) * stp;
-    const X = d => L + (d - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
-    const kfmt = v => stp >= 1e5 && v >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : stp >= 1e3 && v >= 1e3 ? +(v / 1e3).toFixed(2) + 'k' : Number(v).toLocaleString('en-MY', { maximumFractionDigits: 0 });
-    for (let v = y0; v <= y1 + stp / 2; v += stp) L = Math.max(L, Math.ceil(26 + kfmt(v).length * (phone ? 6.4 : 5.6)));
-    let grid = ''; for (let v = y0; v <= y1 + stp / 2; v += stp) grid += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="g"/><text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" class="yl">RM ${kfmt(v)}</text>`;
-    const months = (x1 - x0) / 30.4, every = phone ? (months > 18 ? 6 : months > 8 ? 3 : months > 4 ? 2 : 1) : (months > 30 ? 6 : months > 14 ? 3 : months > 7 ? 2 : 1);
-    for (const m = new Date(x0 * 864e5); m.getTime() / 864e5 <= x1; m.setUTCMonth(m.getUTCMonth() + every)) { const d = Math.round(m.getTime() / 864e5); if (d < x0 || d > x1 - 5) continue;
-      grid += `<text x="${X(d).toFixed(1)}" y="${H - 8}" class="xl">${MONTHS[m.getUTCMonth()]}${m.getUTCMonth() < every || d === x0 ? ' ' + String(m.getUTCFullYear()).slice(2) : ''}</text>`; }
-    grid += `<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${T - 4}" y2="${H - B}" class="now"/><text x="${(X(t) + 4).toFixed(1)}" y="${T + 6}" class="nowl">today</text>`;
-    // 1C87: a dot where each price starts and one where the line ends (its valid-until date, or an arrow when the quotation
-    // has no end date); the latest price written at the end of its line; a line that has ended is drawn fainter
-    const labs = [];
-    const lines = ser.map(x => { const P = x.pts; let dd = '';
-      const lp = P[P.length - 1], open = lp.until == null, endD = Math.max(lp.d + 1, open ? t + 20 : Math.min(lp.until, t + 400)), ended = !open && lp.until < t;
-      P.forEach((p, i) => { const end = i < P.length - 1 ? P[i + 1].d : endD;
-        dd += `${i ? 'L' : 'M'}${X(p.d).toFixed(1)},${Y(p.v).toFixed(1)}H${X(Math.max(end, p.d)).toFixed(1)}`; });
-      const dots = P.map(p => { const tip = `${x.name} · ${p.no}${p.ref ? ' · ' + p.ref : ''}|${rm(p.v)}|${p.was ? 'Earlier quotation from ' + day(isoOf(p.d)) + (p.until != null ? ' to ' + day(isoOf(p.until)) : '') : 'From ' + day(isoOf(p.d)) + (p.until != null ? ' to ' + day(isoOf(p.until)) : ' · no end date')}`;
-        return `<g class="dot${p.was ? ' was' : ''}" data-qph="${esc(tip)}" data-qopen="${esc(p.id)}"><circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="11" class="hit"/><circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4.5"/></g>`; }).join('');
-      const ex = X(endD), ey = Y(lp.v);
-      const etip = `${x.name} · ${lp.no}|${rm(lp.v)}|${open ? 'No end date written' : (ended ? 'Ended ' : 'Valid until ') + day(isoOf(lp.until))}`;
-      const endMark = open ? `<path d="M${(ex - 1).toFixed(1)},${(ey - 5).toFixed(1)}L${(ex + 5).toFixed(1)},${ey.toFixed(1)}L${(ex - 1).toFixed(1)},${(ey + 5).toFixed(1)}" class="arr"/>`
-        : `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.6" class="endc"/>`;
-      labs.push({ x: ex, y: ey, t: rm(lp.v).replace('.00', ''), col: x.col, ended });
-      return `<g class="ser${ended ? ' ended' : ''}" style="--c:var(${x.col})"><path d="${dd}" class="ln"/><g class="dot end" data-qph="${esc(etip)}" data-qopen="${esc(lp.id)}"><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="10" class="hit"/>${endMark}</g>${dots}</g>`; }).join('');
-    // the end labels: on the lines still running (on all when every line has ended), inside the plot; one that would touch
-    // another is moved up or down (1D19: only then, with a thin line back to its end)
-    if (labs.some(l => !l.ended)) for (let i = labs.length - 1; i >= 0; i--) if (labs[i].ended) labs.splice(i, 1);
-    labs.sort((a, b) => a.y - b.y); const put = [];
-    const lbl = labs.map(l => { const w = l.t.length * (phone ? 6.9 : 6.4), right = l.x + 8 + w < W - 2, a0 = right ? l.x + 8 : l.x - 4 - w, own = Math.min(H - B - 2, Math.max(T + 8, right ? l.y + 4 : l.y - 7));
-      const ty = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map(k => own + k * 13).find(y => y >= T + 8 && y <= H - B - 2 && !put.some(q => q.a < a0 + w + 4 && q.a + q.w > a0 - 4 && Math.abs(q.y - y) < 12.5)) ?? own;
-      put.push({ a: a0, w, y: ty });
-      return `${Math.abs(ty - own) > 3 ? `<path d="M${l.x.toFixed(1)},${l.y.toFixed(1)}L${(right ? a0 - 2 : a0 + w + 2).toFixed(1)},${(ty - 4).toFixed(1)}" class="lead" style="--c:var(${l.col})"/>` : ''}<text x="${(right ? l.x + 8 : l.x - 4).toFixed(1)}" y="${ty.toFixed(1)}" class="endl${l.ended ? ' ended' : ''}${right ? '' : ' left'}" style="--c:var(${l.col})">${esc(l.t)}</text>`; }).join('');
-    const earlier = ser.reduce((n, x) => n + x.pts.filter(p => p.was).length, 0);
-    const legend = `<div class="qr-ph-legend">${ser.map(x => { const lp = x.pts[x.pts.length - 1], fp = x.pts[0], ch = x.pts.length > 1 ? lp.v - fp.v : null;
-      return `<span style="--c:var(${x.col})"><i></i><b>${esc(x.name)}</b> ${rm(x.cur != null ? x.cur : lp.v)}${ch != null && Math.abs(ch) >= .005 ? `<small class="${ch > 0 ? 'up' : 'down'}">${ch > 0 ? '▲' : '▼'} ${rm(Math.abs(ch))} since ${day(isoOf(fp.d)).replace(/^\d+ /, '')}</small>` : ''}${x.cur == null && lp.until != null && lp.until < t ? `<small>ended ${day(isoOf(lp.until))}</small>` : ''}</span>`; }).join('')}</div>`;
-    return `<div class="qr-cx-card qr-ph">${head}${legend}
-      <div class="qr-ph-plot"><svg viewBox="0 0 ${W} ${H}"${phone ? ' class="sm"' : ''} role="img" aria-label="Price history of the quotations">${grid}${lines}${lbl}</svg><div class="qr-ph-tip" hidden></div></div>
-      <p class="qr-muted qr-ph-note">${earlier ? `${earlier} earlier quotation${earlier === 1 ? '' : 's'} on the chart — replaced quotations are kept. ` : 'No earlier quotations yet — when a supplier sends new rates, replace the quotation and its old price stays here. '}Point at a dot for its price; click to open it.</p></div>`;
+    const G = UI.prices(ser, { today: dnum(todayIso()), rm, day: n => day(isoOf(n)), open: 'data-qopen' }), n = G.earlier;
+    return `<div class="qr-cx-card qr-ph">${head}${G.legend}${G.plot}
+      <p class="qr-muted qr-ph-note">${n ? `${n} earlier quotation${n === 1 ? '' : 's'} on the chart. ` : 'No earlier quotations yet — when a supplier sends new rates, replace the quotation and its old price stays here. '}Point at a dot for its price; click to open it.</p></div>`;
   }
-  function cxData(g) {
-    const calc = C(); if (!calc) return null;
-    const ref = g.rows.find(isLive) || g.rows[0]; const cargo = calc.cargoOf(ref);
+  /** 1D20 · the cargo a comparison is for: the one most of its quotations were quoted for, those valid today first, then the
+   *  newest (it was the first quotation of the list, so another order of the list changed every price) */
+  function refCargo(rows) {
+    const live = rows.filter(isLive), m = new Map();
+    for (const y of live.length ? live : rows) { const c = C().cargoOf(y), k = [c.cbm, c.kg, c.trips, c.conts].join('|'), e = m.get(k) || { c, n: 0, d: '' }, d = y.quoteDate || String(y.createdAt || '');
+      e.n++; if (d > e.d) { e.d = d; e.c = c; } m.set(k, e); }
+    const said = e => e.c.cbm || e.c.kg ? 1 : 0;
+    return [...m.values()].sort((a, b) => said(b) - said(a) || b.n - a.n || b.d.localeCompare(a.d))[0].c;
+  }
+  /** g.rows side by side; `from`: every quotation of the comparison (the cargo is chosen from them) */
+  function cxData(g, from) {
+    const calc = C(); if (!calc || !g.rows.length) return null;
+    const cargo = refCargo(from || g.rows);
     const live = y => /valid|soon/.test(stKey(y));   // valid today (a quotation not valid yet is shown, not ranked)
     const cols = g.rows.map(y => { let e = null; try { e = calc.estimate(y, cargo); } catch (_) { e = null; }
       const by = {}, names = {}, eq = {}, eqNames = {}, kb = {}, kNames = {}; let cond = 0;
@@ -397,30 +519,28 @@
     const eqRows = [...eqCnt].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { numeric: true })).map(([q]) => q);
     return { cargo, cols, low, kinds, restKinds, eqRows };
   }
-  /* 1C87 · what is compared (asked): the route picked in Route at the top (else the route with the most quotations),
-     one like-for-like comparison on it, and the suppliers left out of it — the list below follows the same choice */
+  /* 1C87 · what is compared (asked): one route at a time, one like-for-like comparison on it, and the suppliers left out of
+     it — the list below follows the same choice */
   const cxSup = y => short(y.supplier).toLowerCase().trim();
-  function cxContext(list) {
-    const G = byRoute(list); if (!G.length) return null;
-    const route = G.find(x => x.key === S.route) || G[0];
-    const GG = cxGroups(route); const grp = GG.find(x => x.key === S.cxGroup) || GG[0]; S.cxGroup = grp.key;
-    const key = route.key + '|' + grp.key, hide = new Set(S.cxHide[key] || []);
-    return { G, route, GG, grp, key, hide, picked: !!S.route && route.key === S.route };
+  /** 1D20 · what the page of a route compares: the comparison picked (else the first), the quotations that can be used today or
+   *  later (all of them with `every`), the suppliers left out; past: every quotation of the comparison, for the price history */
+  function routeContext(r, every) {
+    const GG = comparisons(r), g = GG.find(x => x.key === S.cxGroup) || GG[0], now = g.rows.filter(x => isLive(x) || isFuture(x)), key = r.key + '|' + g.key; S.cxGroup = g.key;
+    return { route: r, GG, grp: { ...g, rows: every || !now.length ? g.rows : now }, key, hide: new Set(S.cxHide[key] || []), past: g.rows };
   }
-  function setHide(key, set) { if (set.size) S.cxHide[key] = [...set]; else delete S.cxHide[key]; try { localStorage.setItem('bm.qr.cxhide', JSON.stringify(S.cxHide)); } catch (_) { /* private mode */ } }
-  /** the validity in a few words, beside its dates (1C87) */
-  function vShort(x) { const k = stKey(x), n = daysLeft(x);
-    return k === 'expired' ? 'ended' : k === 'withdrawn' ? 'withdrawn' : k === 'future' ? 'not valid yet' : n == null ? 'valid' : n <= 0 ? 'ends today' : `${n} day${n === 1 ? '' : 's'} left`; }
-  function compareBoardHtml(list) {
+  function setHide(key, set) { if (set.size) S.cxHide[key] = [...set]; else delete S.cxHide[key]; keep('bm.qr.cxhide', JSON.stringify(S.cxHide)); }
+  /** the validity in a few words, beside its bar (1C87; 1D20: the words Lorry Quotes uses, the bar shows where it starts) */
+  function vShort(x) { const k = stKey(x), a = startOf(x) ? day(startOf(x)) : '', b = x.validUntil ? day(x.validUntil) : '';
+    return k === 'expired' ? `ended ${b}` : k === 'withdrawn' ? 'withdrawn' : k === 'future' ? `from ${a}${b ? ` to ${b}` : ', no end date'}` : b ? `until ${b}, ${untilWords(x)}` : `${a ? `from ${a}, ` : ''}no end date`; }
+  function compareBoardHtml(X) {
     const live = y => /valid|soon/.test(stKey(y));
-    const X = cxContext(list); if (!X) return '';
-    const { route, GG, grp, hide } = X;
+    const { route, grp, hide } = X;
     const sups = [...new Map(grp.rows.map(y => [cxSup(y), short(y.supplier)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
     const order = sups.map(([k]) => k), slot = new Map(order.length <= PH_COL.length ? order.map((k, i) => [k, i]) : []), colOf = k => slot.has(k) ? `var(${PH_COL[slot.get(k)]})` : 'var(--qr-muted)';
     const g = { key: route.key, origin: route.origin, destination: route.destination, rows: grp.rows.filter(y => !hide.has(cxSup(y))) };
     const supBar = () => sups.length > 1 ? `<div class="qr-cx-sups" aria-label="Suppliers in this comparison"><span>Suppliers</span>${sups.map(([k, n]) => `<button type="button" class="qr-cx-sup${hide.has(k) ? ' off' : ''}" data-qcxsup="${esc(k)}" aria-pressed="${!hide.has(k)}"${slot.has(k) ? ` style="--c:${colOf(k)}"` : ' data-far'} title="${hide.has(k) ? 'Put ' + esc(n) + ' back in the comparison' : 'Leave ' + esc(n) + ' out of the comparison'}"><i aria-hidden="true">${hide.has(k) ? '+' : '✓'}</i>${esc(n)}</button>`).join('')}${hide.size ? `<button type="button" class="qr-btn ghost sm" data-qcxsupall>Show all (${hide.size} left out)</button>` : '<small>click a supplier to leave it out</small>'}</div>` : '';
-    if (!g.rows.length) return `<section class="qr-gantt qr-cx" aria-label="Compare quotations"><div class="qr-cx-head"><h3>Compare quotations <small>${esc(route.origin)} → ${esc(route.destination)} · ${esc(grp.label)}</small></h3><button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold">Hide ▴</button></div>${supBar()}<p class="qr-muted">Every supplier is left out — click one to put it back.</p></section>`;
-    const D = cxData(g); if (!D) return '';
+    if (!g.rows.length) return `<section class="qr-cx" aria-label="Compare quotations"><div class="qr-cx-head"><h3>Compare quotations <small>${esc(grp.label)}</small></h3></div>${supBar()}<p class="qr-muted">Every supplier is left out — click one to put it back.</p></section>`;
+    const D = cxData(g, X.past); if (!D) return '';
     const { low, cargo, restKinds, eqRows } = D, every = D.cols;
     /* 1D19: as many quotations side by side as can be read, the lowest first; the others a page further — nothing is read sideways */
     const hostW = (host && host.clientWidth) || 1200, fit = hostW < 640 ? (every.some(c => c.total >= 1e4) ? 2 : 3) : Math.max(4, Math.min(PH_COL.length, Math.floor((hostW - 240) / 112)));
@@ -429,32 +549,30 @@
     if (order.length > PH_COL.length) { const used = new Set(); for (const c of cols) { const k = cxSup(c.y); if (slot.has(k)) continue; let n = order.indexOf(k) % PH_COL.length; while (used.has(n)) n = (n + 1) % PH_COL.length; used.add(n); slot.set(k, n); } }   // more suppliers than colours: those on this page have one each
     const bySlot = []; slot.forEach((n, k) => { bySlot[n] = k; });
     const pager = pages > 1 ? `<div class="qr-cx-pager"><span><b>${from + 1} to ${from + cols.length}</b> of ${every.length} quotations, the lowest first</span><button type="button" class="qr-btn ghost sm" data-qcxpage="-1" ${at ? '' : 'disabled'}>Previous</button><button type="button" class="qr-btn ghost sm" data-qcxpage="1" ${at < pages - 1 ? '' : 'disabled'}>Next</button></div>` : '';
-    const head = `<div class="qr-cx-head"><h3>Compare quotations <small>${esc(g.origin)} → ${esc(g.destination)} · ${esc(grp.label)} · ${every.length} quotation${every.length === 1 ? '' : 's'} · for ${esc(cargoWords(cargo))}</small></h3>
-      ${X.picked || X.G.length < 2 ? '' : '<span class="qr-cx-hint">the route with the most quotations — pick another in Route above</span>'}
-      <button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold" title="Hide the comparison">Hide ▴</button></div>
-      ${GG.length > 1 ? `<div class="qr-cx-groups" role="tablist" aria-label="Like-for-like comparisons on this route"><span>Compare like for like</span>${GG.map(x => `<button type="button" role="tab" class="qr-cx-grp${x.key === grp.key ? ' on' : ''}" aria-selected="${x.key === grp.key}" data-qcxgrp="${esc(x.key)}">${esc(x.label)}<em>${x.rows.length}</em></button>`).join('')}</div>` : ''}${supBar()}`;
+    const head = `<div class="qr-cx-head"><h3>Compare quotations <small>${esc(grp.label)}, ${every.length} quotation${every.length === 1 ? '' : 's'}, for ${esc(cargoWords(cargo).replace(' · ', ', '))}</small></h3></div>${supBar()}`;
     // what the comparison says, in three lines (the analysis first)
     const vt = every.filter(c => live(c.y) && c.total != null).sort((a, b) => a.total - b.total);
     // 1D19: against the next price that is not the same; another supplier that asks the same is named
     const lessThan = v => { const next = v.find(c => c.total - v[0].total > .005), eq = [...new Set(v.slice(1).filter(c => c.total - v[0].total <= .005).map(c => short(c.y.supplier)))].filter(n => n !== short(v[0].y.supplier));
-      return [eq.length ? `the same from ${eq.join(', ')}` : '', next ? `${rm(next.total - v[0].total)} less than ${short(next.y.supplier)}` : eq.length ? '' : 'every valid quotation here comes to the same'].filter(Boolean).join(' · '); };
+      return [eq.length ? `the same from ${eq.join(', ')}` : '', next ? `${rm(next.total - v[0].total)} less than ${short(next.y.supplier)}` : eq.length ? '' : 'every valid quotation here comes to the same'].filter(Boolean).join(', '); };
     const sum = [];
-    if (vt.length === 1) sum.push(['Only valid quotation', `${short(vt[0].y.supplier)} · ${rm(vt[0].total)}`, 'no other valid quotation on this route to compare']);
-    else if (vt.length) sum.push(['Lowest valid', `${short(vt[0].y.supplier)} · ${rm(vt[0].total)}`, lessThan(vt)]);
+    if (vt.length === 1) sum.push(['Only valid quotation', rm(vt[0].total), short(vt[0].y.supplier), 'no other valid quotation on this route to compare']);
+    else if (vt.length) sum.push(['Lowest valid', rm(vt[0].total), short(vt[0].y.supplier), lessThan(vt)]);
     let gap = null; const rowsCmp = [...eqRows.map(q => [q, c => c.eq[q]]), ...restKinds.map(([k, l]) => [l, c => c.kb[k]])];
     for (const [l, val] of rowsCmp) { const v = every.filter(c => live(c.y) && val(c)); if (v.length < 2) continue;
       v.sort((a, b) => val(a) - val(b)); const d = val(v[v.length - 1]) - val(v[0]); if (d > 0.005 && (!gap || d > gap.d)) gap = { d, l, a: v[0], b: v[v.length - 1], val }; }
-    if (gap) sum.push(['Biggest difference', `${gap.l} · ${rm(gap.d)}`, `${short(gap.a.y.supplier)} ${rm(gap.val(gap.a))} vs ${short(gap.b.y.supplier)} ${rm(gap.val(gap.b))}`]);
+    if (gap) sum.push(['Biggest difference', rm(gap.d), gap.l, `${rm(gap.val(gap.a))} from ${short(gap.a.y.supplier)}, ${rm(gap.val(gap.b))} from ${short(gap.b.y.supplier)}`]);
     const ends = every.filter(c => live(c.y) && c.y.validUntil).sort((a, b) => String(a.y.validUntil).localeCompare(String(b.y.validUntil)));
-    if (ends.length) { const dl = daysLeft(ends[0].y); sum.push(['Ends first', `${short(ends[0].y.supplier)} · ${day(ends[0].y.validUntil)}`, dl == null ? '' : dl <= 0 ? 'ends today' : `${dl} day${dl === 1 ? '' : 's'} left`, stKey(ends[0].y)]); }
+    if (ends.length) { const dl = daysLeft(ends[0].y); sum.push(['Ends first', day(ends[0].y.validUntil), short(ends[0].y.supplier), dl == null ? '' : dl <= 0 ? 'ends today' : `${dl} day${dl === 1 ? '' : 's'} left`, stKey(ends[0].y)]); }
     // 1C87: a price that has ended but was lower than the lowest valid one — worth asking that supplier again
     const lowV = vt.length ? vt[0].total : null;
-    const was = every.filter(c => !live(c.y) && stKey(c.y) !== 'future' && c.total != null && (lowV == null || c.total < lowV - .005)).sort((a, b) => a.total - b.total)[0];
-    if (was) sum.push(['Lower before', `${short(was.y.supplier)} · ${rm(was.total)}`, `${was.y.validUntil ? (stKey(was.y) === 'withdrawn' ? 'withdrawn' : 'ended ' + day(was.y.validUntil)) : 'ended'}${lowV != null ? ' · ' + rm(lowV - was.total) + ' less than now — ask for new rates' : ''}`, 'expired']);
+    const past = X.past.filter(y => !g.rows.includes(y) && y.state === 'Expired' && !hide.has(cxSup(y))), ended = past.length ? cxData({ rows: past }, X.past).cols : [];
+    const was = [...every, ...ended].filter(c => !live(c.y) && stKey(c.y) !== 'future' && c.total != null && (lowV == null || c.total < lowV - .005)).sort((a, b) => a.total - b.total)[0];
+    if (was) sum.push(['Lower before', rm(was.total), short(was.y.supplier), `${was.y.validUntil ? (stKey(was.y) === 'withdrawn' ? 'withdrawn' : 'ended ' + day(was.y.validUntil)) : 'ended'}${lowV != null ? ', ' + rm(lowV - was.total) + ' less than now: ask for new rates' : ''}`, 'expired']);
     const nx = every.filter(c => stKey(c.y) === 'future').sort((a, b) => String(startOf(a.y)).localeCompare(String(startOf(b.y))))[0];
-    if (nx) sum.push(['Starts next', `${short(nx.y.supplier)} · ${day(startOf(nx.y))}`, nx.total != null ? `comes to ${rm(nx.total)}` : '', 'future']);
-    else if (!vt.length) sum.push(['No valid quotation', 'on this route today', 'ask the suppliers for a new quotation', 'expired']);
-    const sumHtml = sum.length ? `<div class="qr-cx-sum">${sum.map(([h, b, s2, k]) => `<div class="qr-cx-stat${k ? ' st-' + k : ''}"><span>${esc(h)}</span><b>${esc(b)}</b>${s2 ? `<small>${esc(s2)}</small>` : ''}</div>`).join('')}</div>` : '';
+    if (nx) sum.push(['Starts next', day(startOf(nx.y)), short(nx.y.supplier), nx.total != null ? `comes to ${rm(nx.total)}` : '', 'future']);
+    else if (!vt.length) sum.push(['No valid quotation', 'on this route today', '', 'ask the suppliers for a new quotation', 'expired']);
+    const sumHtml = sum.length ? `<div class="qr-cx-sum">${sum.map(([h, b, who, s2, k]) => `<div class="qr-cx-stat${k ? ' st-' + k : ''}"><span>${esc(h)}</span><p><b>${esc(b)}</b>${who ? ` <em>${esc(who)}</em>` : ''}</p>${s2 ? `<small>${esc(s2)}</small>` : ''}</div>`).join('')}</div>` : '';
     // left · the price history (priceChartHtml) — 1C87: it took the place of the bars by kind of fee (asked)
     const isLow = c => low != null && c.total != null && live(c.y) && Math.abs(c.total - low) < 0.005;
     // right · the validity: from → until on one scale, today marked
@@ -464,7 +582,7 @@
       <div class="qr-cx-legend"><span><i class="st-valid"></i>Valid</span><span><i class="st-soon"></i>Ends within ${SOON} days</span><span><i class="st-future"></i>Not valid yet</span><span><i class="st-expired"></i>Ended</span></div>
       ${cols.map(c => { const x = c.y, k = stKey(x), s0 = dnum(startOf(x)), e0 = dnum(x.validUntil), open = e0 == null;
         const L = pc(s0 == null ? t : s0), R = open ? Math.min(100, pc(Math.max((s0 == null ? t : s0) + 21, t + 14))) : pc(e0 + 1);   // no end date: dashed, past today
-        return `<button type="button" class="qr-cx-vrow st-${k}" data-qopen="${esc(x.id)}" title="${esc(stWords(x))}"><span class="qr-cx-dates"><b>${esc(short(x.supplier))}</b><small>${x.validUntil ? `${startOf(x) ? day(startOf(x)).replace(startOf(x).slice(0, 4) === x.validUntil.slice(0, 4) ? / \d{4}$/ : /$^/, '') : '—'} → ${day(x.validUntil)} · ${esc(vShort(x))}` : `from ${startOf(x) ? day(startOf(x)) : '—'} · no end date`}</small></span>
+        return `<button type="button" class="qr-cx-vrow st-${k}" data-qopen="${esc(x.id)}" title="${esc(stWords(x))}${startOf(x) && x.validUntil ? `: ${day(startOf(x))} to ${day(x.validUntil)}` : ''}"><span class="qr-cx-dates"><b>${esc(short(x.supplier))}</b><small>${esc(vShort(x))}</small></span>
           <span class="qr-cx-vtrack" style="--now:${pc(t).toFixed(2)}%"><i class="${open ? 'open' : ''}" style="left:${L.toFixed(2)}%;width:${Math.max(1.2, R - L).toFixed(2)}%"></i></span></button>`; }).join('')}</div>`;
     // the compare list going down — beside the chart (under the validity) when it fits there whole, else across the page
     const side = hostW >= 1000 && 150 + every.length * 165 <= (hostW - 60) * 0.46;
@@ -491,7 +609,9 @@
       <tr class="vd"><th class="qr-cx-k">Valid until</th>${cols.map(c => `<td class="num st-${stKey(c.y)}"><b>${c.y.validUntil ? day(c.y.validUntil) : 'no end date'}</b><small>${esc(stWords(c.y))}</small></td>`).join('')}</tr>
       </tbody></table></div>
       <p class="qr-muted qr-cx-note">Fees for the same cargo (${esc(cargoWords(cargo))}). The lowest of each row and the lowest total among the valid quotations are marked; fees only if incurred, at cost or to be advised are not in the totals.</p>`;
-    return `<section class="qr-gantt qr-cx" aria-label="Compare quotations">${head}${sumHtml}${pager}<div class="qr-cx-top${side ? ' beside' : ''}">${priceChartHtml(cols, cargo, bySlot)}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? '' : table}</section>`;   // 1C87: a few quotations — the compare list beside the chart, under the validity
+    // 1D20: the price history has the earlier quotations of these suppliers too, also those kept as a record of their own
+    const here = new Set(cols.map(c => cxSup(c.y))), chart = priceChartHtml([...cols, ...ended.filter(c => here.has(cxSup(c.y)))], cargo, bySlot);
+    return `<section class="qr-cx" aria-label="Compare quotations">${head}${sumHtml}${pager}<div class="qr-cx-top${side ? ' beside' : ''}">${chart}${side ? `<div class="qr-cx-side">${valid}${table}</div>` : valid}</div>${side ? '' : table}</section>`;   // 1C87: a few quotations — the compare list beside the chart, under the validity
   }
   /* ── 1D19 · Export to Excel: the comparison on the page, the quotations listed, and every fee of each ── */
   function compareSheet(X, D) {
@@ -519,71 +639,30 @@
       columns: [['QR no.', 11], ['Supplier', 26], ['From', 18], ['To', 18], ['Heading', 20], ['Fee', 34], ['Rate', 12, 'num'], ['Currency', 10], ['Ex. rate', 9, 'num'], ['Per', 12], ['Quantity', 10, 'num'], ['Minimum', 11, 'num'], ['SST', 7], ['Charged', 14], ['Comes to (RM)', 15, 'money'], ['Note', 30]].map(([t, w, k]) => ({ t, w, k })),
       rows: list.flatMap(x => { const e = est.get(x.id); return (e ? e.sections.flatMap(q => q.rows) : (x.lines || []).map(l => ({ line: l }))).map(r => { const l = r.line; return [x.recordNo, x.supplier, x.origin, x.destination, l.section || '', l.type, l.rate == null || l.rate === 0 ? '' : l.rate, l.currency || x.currency || 'MYR', l.fx || '', perW(l.uom), l.qty || '', l.min || '', l.sst ? 'Yes' : '', l.alt ? 'Alternative' : how(l.cond), r.counted ? r.amount : '', [l.note, inclList(l.incl).length ? 'Includes ' + inclList(l.incl).join(', ') : ''].filter(Boolean).join('. ')]; }); }) }];
   }
+  /** 1D20 · the list of routes as a sheet: a row for each cargo a route is quoted for, with the lowest of today */
+  function routeSheet(list) {
+    const rows = routeRows(list).flatMap(v => comparisons(v.r).filter(g => g.rows.some(x => v.set.has(x))).map(g => { const f = figures(g), x = f.low && f.low.y;
+      return [v.r.origin, v.r.destination, v.r.way, v.r.place, cargoName(g), sizesOf(g), forWords(f.cargo), f.sups || '', x ? f.low.total : '', x ? x.supplier : '', x ? x.validUntil || 'no end date' : f.gone ? 'ended ' + day(f.gone.validUntil) : '']; }));
+    return { name: 'Routes', title: 'Routes', sub: 'The lowest quotation valid today for each cargo of a route', wide: true, filter: true, rows,
+      columns: [['From', 24], ['To', 24], ['Direction', 11], ['Country or state', 18], ['Cargo', 12], ['Sizes', 18], ['Compared for', 20], ['Suppliers', 10, 'num'], ['Lowest today (RM)', 16, 'money'], ['Supplier', 30], ['Valid until', 14, 'date']].map(([t, w, k]) => ({ t, w, k })) };
+  }
+  function supplierSheet(list) {
+    return { name: 'Suppliers', title: 'Suppliers', sub: 'Their quotations valid today', wide: true, filter: true,
+      columns: [['Supplier', 34], ['Routes', 10, 'num'], ['Valid quotations', 12, 'num'], ['Compared with others', 14, 'num'], ['Lowest on', 11, 'num'], ['Ends first', 14, 'date'], ['New rates needed', 13, 'num']].map(([t, w, k]) => ({ t, w, k })),
+      rows: supplierRows(list).map(s => { const f = supplierFigures(s); return [s.name, f.routes, f.live.length, f.lines, f.low, f.ends ? f.ends.validUntil : '', f.ask.length]; }) };
+  }
   async function exportList() {
-    const list = byRoute(shown()).flatMap(g => g.rows); if (!list.length || S.busy || !window.BMQuoteData) return;
-    const X = S.gHide ? null : cxContext(S._board || list), rows = X ? X.grp.rows.filter(y => !X.hide.has(cxSup(y))) : [], D = rows.length ? cxData({ rows }) : null;
+    if (S.busy || !window.BMQuoteData) return; const T = todayIso(); let file, sheets, list;
+    if (S.page === 'route' && routeOf(S.route)) {
+      const r = routeOf(S.route), X = routeContext(r, S.ended), rows = X.grp.rows.filter(y => !X.hide.has(cxSup(y))), D = rows.length ? cxData({ rows }, X.past) : null;
+      list = byRoute(r.rows).flatMap(g => g.rows); file = `Quote records ${r.origin} to ${r.destination} ${T}`; sheets = D ? [compareSheet(X, D)] : [];
+    } else if (S.page === 'sup' && supplierMap(S.list).has(S.sup)) { const s = supplierMap(S.list).get(S.sup); list = byRoute(s.rows).flatMap(g => g.rows); file = `Quote records ${short(s.name)} ${T}`; sheets = [];
+    } else { list = shown(); file = 'Quote records ' + T; sheets = !list.length ? [] : S.view === 'suppliers' ? [supplierSheet(list)] : S.view === 'all' ? [] : [routeSheet(list)]; list = S.view === 'all' ? allRows(list) : byRoute(list).flatMap(g => g.rows); }
+    if (!list.length) return;
     S.busy = 'export'; render();
-    try { await window.BMQuoteData.excel('Quote records ' + (S.route && X ? `${X.route.origin} to ${X.route.destination} ` : '') + todayIso(), [...(D ? [compareSheet(X, D)] : []), ...listSheets(list)]); toast('✓ The Excel file is in your downloads', 'good'); }
+    try { await window.BMQuoteData.excel(file, [...sheets, ...listSheets(list)]); toast('✓ The Excel file is in your downloads', 'good'); }
     catch (e) { toast(esc(e.message), 'bad'); }
     S.busy = ''; render();
-  }
-  /** 1C84 · the validity timeline: one bar per quote, from when it is valid to when it ends, by route; today a line.
-   *  1C85: many quotations stay tidy — a route can be folded to one line (its quotes stacked thin in it), a window of
-   *  6 months / 1 year / 2 years / all, the first 24 quotes then "show all". */
-  function ganttHtml(list) {
-    const t = dnum(todayIso());
-    const rows = list.map(x => { const s = dnum(startOf(x)), e = dnum(x.validUntil); return { x, s: s == null ? (e == null ? t : Math.min(t, e)) : s, e, open: e == null }; });
-    const W = { '6m': [60, 120], '1y': [120, 240], '2y': [240, 480] }[S.gRange];
-    let lo, hi;
-    if (W) { lo = t - W[0]; hi = t + W[1]; }
-    else { lo = Math.min(t - 30, ...rows.map(r => r.s)); hi = Math.max(t + 90, ...rows.map(r => r.e == null ? t + 90 : r.e)); lo = Math.max(lo, t - 400); hi = Math.min(hi, t + 540); }
-    const a = new Date(lo * 864e5); a.setUTCDate(1); lo = Math.round(a.getTime() / 864e5);
-    const b = new Date(hi * 864e5); b.setUTCMonth(b.getUTCMonth() + 1, 1); hi = Math.round(b.getTime() / 864e5);
-    const span = hi - lo, pc = n => Math.max(0, Math.min(100, (n - lo) / span * 100));
-    const ticks = []; for (const m = new Date(lo * 864e5); m.getTime() / 864e5 < hi; m.setUTCMonth(m.getUTCMonth() + 1)) ticks.push({ at: pc(m.getTime() / 864e5), mo: MONTHS[m.getUTCMonth()], y: m.getUTCMonth() === 0 || !ticks.length ? m.getUTCFullYear() : '' });
-    const now = pc(t).toFixed(2);
-    const grid = ticks.map(k => `linear-gradient(90deg,transparent calc(${k.at.toFixed(2)}% - .5px),var(--qr-gline) calc(${k.at.toFixed(2)}% - .5px),var(--qr-gline) calc(${k.at.toFixed(2)}% + .5px),transparent calc(${k.at.toFixed(2)}% + .5px))`).join(',');
-    // 1C85: a quotation with no end date written is a short dashed stub from its start (not a bar to the end of the
-    // timeline); the words are beside the bar (after it, or before it near the right edge)
-    const bar = (x, thin) => { const r = rows.find(y => y.x === x), s = r.s, e = r.e == null ? Math.min(hi, s + 21) : r.e, k = stKey(x);
-      if (e < lo || s > hi) return ''; const L0 = pc(s), Wd = Math.max(pc(e + 1) - L0, .8), cutL = s < lo, cutR = r.e != null && r.e > hi;
-      const lab = r.open ? 'no end date written' : k === 'expired' ? 'ended ' + day(x.validUntil).replace(/ \d{4}$/, '') : k === 'withdrawn' ? 'withdrawn' : k === 'soon' ? 'ends ' + inDays(daysLeft(x)) : 'to ' + day(x.validUntil);
-      const narrow = !thin, flip = narrow && L0 + Wd > 72;   // 1C85 (5): the words always beside the bar, never inside it (asked)
-      return `<span class="qr-g-bar st-${k}${r.open ? ' open' : ''}${cutL ? ' cutl' : ''}${cutR ? ' cutr' : ''}${thin ? ' thin' : ''}${narrow ? ' narrow' : ''}${flip ? ' flip' : ''}" style="left:${L0.toFixed(2)}%;width:${Wd.toFixed(2)}%">${thin ? '' : `<i>${esc(lab)}</i>`}</span>`; };
-    const G = byRoute(list); const MAXR = S.gAll ? 400 : 24; let n = 0, cut = 0;
-    // 1C87 · like Job › Analysis: the quotations of a route compared on the left (each for the same cargo — the cargo of
-    // the route's first valid quotation — the lowest valid marked), their validity on the right
-    const cmpOf = g => { const calc = C(); if (!calc) return null; const ref = g.rows.find(y => y.state === 'Valid') || g.rows[0];
-      const cargo = calc.cargoOf(ref), tot = new Map(); for (const y of g.rows) { let v = null; try { v = calc.estimate(y, cargo).total; } catch (_) { v = null; } tot.set(y.id, v > 0 ? v : null); }
-      const live = g.rows.filter(y => y.state === 'Valid' && tot.get(y.id)); const low = live.length ? Math.min(...live.map(y => tot.get(y.id))) : null;
-      const lowRow = low == null ? null : live.find(y => Math.abs(tot.get(y.id) - low) < 0.005);
-      return { cargo, tot, low, lowRow, n: live.length }; };
-    const g1 = cm => cm.tot.size > 1;   // a route with one quotation: nothing to compare
-    const cmpCells = (x, cm) => { const v = cm ? cm.tot.get(x.id) : null, isLow = cm && cm.n > 1 && cm.low != null && x.state === 'Valid' && v != null && Math.abs(v - cm.low) < 0.005;
-      const more = cm && cm.n > 0 && cm.low != null && v != null && !isLow && g1(cm) ? v - cm.low : null;
-      return `<span class="c-s"><b>${esc(short(x.supplier))}</b><small>${esc(x.recordNo)}${modeOf(x) ? ' · ' + esc(modeOf(x)) : ''}</small></span>
-        <span class="c-t${isLow ? ' low' : ''}">${v != null ? `<b>${rm(v)}</b>` : '<span class="qr-muted">no total</span>'}${isLow ? '<em>lowest</em>' : more != null && more > 0.005 ? `<small>+${rm(more)}</small>` : ''}</span>
-        <span class="c-f">${(x.lines || []).length}</span>`; };
-    const body = G.map(g => { const fold = S.gFold.has(g.key), cm = cmpOf(g);
-      const basis = cm ? `for ${esc(cargoWords(cm.cargo))}` : '';
-      const head = `<button type="button" class="qr-g-route${fold ? '' : ' open'}" data-qgfold="${esc(g.key)}" aria-expanded="${!fold}" title="${esc(g.origin)} → ${esc(g.destination)} — ${fold ? 'show each quotation' : 'one line for this route'}"><span class="qr-g-rt"><span aria-hidden="true">${fold ? '▸' : '▾'}</span> ${esc(g.origin)} <i aria-hidden="true">→</i> ${esc(g.destination)} <small>${g.rows.length}</small>${!fold && basis && g.rows.length > 1 ? `<span class="qr-g-basis">compared ${basis}</span>` : ''}${fold && cm && cm.lowRow ? `<span class="qr-g-basis">lowest <b>${rm(cm.low)}</b> · ${esc(short(cm.lowRow.supplier))}</span>` : ''}</span>${fold ? `<span class="qr-g-track qr-g-stack">${g.rows.slice(0, 8).map(x => bar(x, true)).join('')}</span>` : ''}</button>`;
-      if (fold) return head;
-      const rs = g.rows.filter(() => { if (n >= MAXR) { cut++; return false; } n++; return true; }); if (!rs.length) return head;
-      return head + rs.map(x => {
-        const tip = `${x.recordNo} · ${x.supplier} · ${x.origin} → ${x.destination} · ${startOf(x) ? day(startOf(x)) : '?'} – ${x.validUntil ? day(x.validUntil) : 'no end date'} · ${stWords(x)}`;
-        return `<button type="button" class="qr-g-row k-${stKey(x)}${S.cur && S.cur.id === x.id ? ' on' : ''}" data-qopen="${esc(x.id)}" title="${esc(tip)}"><span class="qr-g-lab qr-g-cmp">${cmpCells(x, cm)}</span>
-          <span class="qr-g-track">${bar(x)}</span></button>`; }).join(''); }).join('');
-    const legend = [['valid', 'Valid'], ['soon', `Ends within ${SOON} days`], ['future', 'Not valid yet'], ['expired', 'Expired'], ['withdrawn', 'Withdrawn']].filter(([k]) => list.some(x => stKey(x) === k));
-    const ranges = [['6m', '6 months'], ['1y', '1 year'], ['2y', '2 years'], ['', 'All']];
-    return `<section class="qr-gantt" aria-label="Validity timeline"><div class="qr-g-head"><h3>Compare &amp; validity <small>${day(isoOf(lo)).replace(/^\d+ /, '')} – ${day(isoOf(hi - 1)).replace(/^\d+ /, '')}</small></h3>
-      <span class="qr-g-range" role="group" aria-label="Time window">${ranges.map(([k, l]) => `<button type="button" data-qgrange="${k}" aria-pressed="${(S.gRange || '') === k}">${l}</button>`).join('')}</span>
-      ${G.length > 1 ? `<button type="button" class="qr-btn ghost sm" data-qa="gfoldall">${G.every(g => S.gFold.has(g.key)) ? 'Open every route' : 'One line per route'}</button>` : ''}
-      <span class="qr-g-legend">${legend.map(([k, l]) => `<span><i class="st-${k}"></i>${l}</span>`).join('')}<span><i class="now"></i>Today</span></span>
-      <button type="button" class="qr-btn ghost sm qr-g-hide" data-qa="gfold" title="Hide the validity timeline">Hide ▴</button></div>
-      <div class="qr-g-scroll"><div class="qr-g" style="--qr-now:${now}%;--qr-grid:${grid || 'none'}">
-       <div class="qr-g-axis"><span class="qr-g-lab qr-g-cmp qr-g-cmph"><span class="c-s">Supplier</span><span class="c-t" title="Each quotation's fees for the same cargo (the route's first valid quotation's), SST included">Comes to</span><span class="c-f" title="Fees on the quotation">Fees</span></span><span class="qr-g-track">${ticks.map(k => `<i style="left:${k.at.toFixed(2)}%">${k.mo}${k.y ? ' <b>' + k.y + '</b>' : ''}</i>`).join('')}<em style="left:${now}%">Today</em></span></div>
-       ${body}</div></div>
-      ${cut ? `<button type="button" class="qr-btn ghost sm qr-g-more" data-qa="gall">Show all ${n + cut} quotes on the timeline</button>` : S.gAll && n > 24 ? '<button type="button" class="qr-btn ghost sm qr-g-more" data-qa="gall">Show fewer</button>' : ''}</section>`;
   }
   // From / To: the same place suggestions as a request (towns, ports, industrial parks …) — a request on the same
   // route then finds this record (same names, or map points within a few km)
@@ -608,26 +687,27 @@
   const isOpen = l => !!l.cond && l.cond !== 'incl';   // 1C87: only if incurred, at cost or to be advised — not "included"
   /** 1C87 · a kind of fee a quotation has in another of its prices or free ("THC included"): shown as Included */
   const inclCell = (y, k) => C() && C().includedKinds ? C().includedKinds(y).has(k) : false;
-  /** the other suppliers' quotations on the same route, for the same cargo: what each comes to, by kind of fee */
+  /** the other suppliers' quotations for the same cargo on the same route: what each comes to, by kind of fee, the lowest
+   *  first (1D20: the same comparison as on the page of the route; the eight lowest, all of them there) */
   function compareHtml(x) {
-    const same = S.list.filter(y => routeKey(y) === routeKey(x));
-    if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(x.origin)} → ${esc(x.destination)} yet — add one to compare.</p></div>`;
+    const g = routeOf(x) && lineOf(x), same = g ? g.rows.filter(y => y.id === x.id || isLive(y) || isFuture(y)) : [x], link = (w, n) => `<button type="button" class="ql-link" data-qroute="${esc(routeKey(x))}" data-qg="${esc(g ? g.key : '')}">${w}</button>`;
+    if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for this cargo from ${esc(x.origin)} to ${esc(x.destination)} today. ${link('Every quotation of the route')}</p></div>`;
     const calc = C(); if (!calc) return '';
     const cargo = S.calc && S.calc.id === x.id ? S.calc.cargo : calc.cargoOf(x);
-    const rank = y => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(y)];
-    const rows = same.slice().sort((a, b) => (a.id === x.id ? -1 : b.id === x.id ? 1 : 0) || rank(a) - rank(b)).map(y => { const e = calc.estimate(y, cargo);
+    const every = same.map(y => { const e = calc.estimate(y, cargo);
       const by = {}; for (const s of e.sections) for (const r of s.rows) if (r.counted) { const k = bucketOf(r.line, y); by[k] = (by[k] || 0) + r.amount; }
-      return { y, e, by, open: (y.lines || []).filter(isOpen).length }; });
+      return { y, e, by, open: (y.lines || []).filter(isOpen).length }; }).sort((a, b) => !isLive(a.y) - !isLive(b.y) || !(a.e.total > 0) - !(b.e.total > 0) || a.e.total - b.e.total);
+    const rows = every.slice(0, 8); if (!rows.some(r => r.y.id === x.id)) rows[7] = every.find(r => r.y.id === x.id);
     const cols = calc.BUCKETS.filter(([k]) => rows.some(r => r.by[k]));
-    const live = rows.filter(r => isLive(r.y) && r.e.total > 0);
+    const live = every.filter(r => isLive(r.y) && r.e.total > 0);
     const low = live.length > 1 ? Math.min(...live.map(r => r.e.total)) : null;
-    return `<div class="qr-cmp"><h4>Other suppliers on this route <small>${same.length - 1} other quotation${same.length === 2 ? '' : 's'} · for ${esc(cargoWords(cargo))}${cargo.trips > 1 ? ' · ' + cargo.trips + ' trips' : ''}</small></h4>
-      <div class="qr-cmp-scroll"><table class="qr-table qr-cmp-t"><thead><tr><th>Supplier</th>${cols.map(([, l]) => `<th class="num">${esc(l)}</th>`).join('')}<th class="num">Total incl. SST</th><th>Validity</th></tr></thead><tbody>
+    return `<div class="qr-cmp"><h4>Other suppliers on this route <small>${same.length - 1} other quotation${same.length === 2 ? '' : 's'} for ${esc(cargoWords(cargo).replace(' · ', ', '))}${cargo.trips > 1 ? ', ' + cargo.trips + ' trips' : ''}</small></h4>
+      <div class="qr-cmp-scroll"><table class="qr-table qr-cmp-t"><thead><tr><th>Supplier</th>${cols.map(([, l]) => `<th class="num kc">${esc(l)}</th>`).join('')}<th class="num">Total incl. SST</th><th>Validity</th></tr></thead><tbody>
       ${rows.map(r => { const y = r.y; const isLow = low != null && isLive(y) && Math.abs(r.e.total - low) < 0.005;
-        return `<tr class="${y.id === x.id ? 'me' : ''} k-${stKey(y)}"${y.id === x.id ? '' : ` data-qopen="${esc(y.id)}" tabindex="0" title="Open ${esc(y.recordNo)}"`}><td><b>${esc(short(y.supplier))}</b><small>${esc(y.recordNo)}${y.id === x.id ? ' · this record' : ''}</small></td>
-        ${cols.map(([k]) => `<td class="num">${r.by[k] ? rm(r.by[k]) : inclCell(y, k) ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td>`).join('')}
+        return `<tr class="${y.id === x.id ? 'me' : ''} k-${stKey(y)}"${y.id === x.id ? '' : ` data-qopen="${esc(y.id)}" tabindex="0" title="Open ${esc(y.recordNo)}"`}><td><b>${esc(short(y.supplier))}</b><small>${esc(y.recordNo)}${y.id === x.id ? ', this one' : ''}</small></td>
+        ${cols.map(([k]) => `<td class="num kc">${r.by[k] ? rm(r.by[k]) : inclCell(y, k) ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td>`).join('')}
         <td class="num${isLow ? ' low' : ''}"><b>${r.e.total ? rm(r.e.total) : '—'}</b>${isLow ? '<em>lowest</em>' : ''}${r.open ? `<small>+ ${r.open} if incurred</small>` : ''}</td><td>${pill(y)}</td></tr>`; }).join('')}</tbody></table></div>
-      <p class="qr-muted">Each quotation's own fees for the same cargo; fees only if incurred, at cost or to be advised are not in the totals.</p></div>`;
+      <p class="qr-muted">Each quotation's own fees for the same cargo; fees only if incurred, at cost or to be advised are not in the totals. ${link(every.length > rows.length ? `All ${every.length} on the page of the route` : 'The page of the route')}</p></div>`;
   }
   /** 1C85 (5) · under an amount: the quantity it was charged for (× 2.4), or "minimum" when the minimum was charged —
    *  nothing for a fee charged once (per B/L, per set, one trip) */
@@ -1033,7 +1113,7 @@
   }
   async function qNext() {
     const Q = S.queue; if (!Q) return; Q.i++; const it = Q.items[Q.i]; if (!it) return qEnd();
-    it.st = 'on'; S.stale = null; const f = { ...blank(true) }; f.reading = it.got || it.err ? '' : 'Reading ' + it.name + '…'; openForm(f); host.scrollIntoView({ block: 'start' });
+    it.st = 'on'; S.stale = null; const f = { ...blank(true) }; f.reading = it.got || it.err ? '' : 'Reading ' + it.name + '…'; openForm(f); toTop();
     it.say = m => { if (S.form === f) sayReading(f, m); };
     await qRead(it); it.say = null; if (S.form !== f) return;
     readForm(); if (it.got) fill(f, it.got); else { f.reading = ''; f.readErr = it.err; f.readErrName = it.name; }
@@ -1042,20 +1122,32 @@
   }
   /** this one is saved or skipped: the next one opens; after the last, the list with what was saved */
   async function qDone(st, rec) {
-    const Q = S.queue, it = Q.items[Q.i]; it.st = st; if (rec) { it.no = rec.recordNo; it.id = rec.id; it.rk = routeKey(rec); }
+    const Q = S.queue, it = Q.items[Q.i]; it.st = st; if (rec) { it.no = rec.recordNo; it.id = rec.id; }
     S.form = null; S.busy = ''; S.stale = null; S.cur = null; await refresh(true); if (S.queue !== Q) return render();
     if (rec && Q.items[Q.i + 1]) toast(`✓ ${esc(rec.recordNo)} saved — the next one is open`, 'good'); return qNext();
   }
   function qEnd() {
-    const Q = S.queue, ok = Q.items.filter(x => x.st === 'saved'), no = Q.items.length - ok.length; S.queue = null; S.form = null; S.cur = null;
-    if (ok.length) { S.last = ok[ok.length - 1].id; ok.forEach(x => S.openR.add(x.rk)); S.route = ''; S.q = ''; S.mode = ''; S.filter = ok.every(x => (S.list.find(r => r.id === x.id) || {}).state === 'Valid') ? S.filter && 'Valid' : ''; }
-    render(); host.scrollIntoView({ block: 'start' });
+    const Q = S.queue, ok = Q.items.filter(x => x.st === 'saved'), no = Q.items.length - ok.length, L = ok.map(x => S.list.find(r => r.id === x.id)).filter(Boolean);
+    if (!ok.length) closeForm();
+    else { Object.assign(S, { queue: null, form: null, cur: null, q: '', way: '', place: '', kind: '', view: 'all', at: 0, marks: new Set(ok.map(x => x.id)), last: ok[ok.length - 1].id, filter: S.filter && L.every(x => x.state === 'Valid') ? 'Valid' : '' });
+      S.sorts.all = 'newest'; put({}); NAV.swap({ p: 'list' }); render(); toTop(); }
     toast(ok.length ? `✓ ${ok.length} quotation${ok.length === 1 ? '' : 's'} saved: ${esc([...new Set(ok.map(x => x.no))].join(', '))}${no ? ` · ${no} not saved` : ''}` : 'No quotation was saved', ok.length ? 'good' : 'bad');
   }
 
   /* ── 1D19 · a form with something in it is not left without asking (it was dropped at once) ── */
   const sigOf = f => { const p0 = payloadOf(f); delete p0.rev; return JSON.stringify(p0); };
-  function openForm(f) { S.form = f; S.stale = null; render(); readForm(); f._was = sigOf(f); }
+  /** the form is a page of its own; `from`: the page it was opened from, shown again when it is closed (1D20) */
+  function openForm(f, from) {
+    const n = NAV.now(); if (!(n && n.p === 'form')) { S.formUp = from || (S.cur ? { p: 'rec', k: S.cur.id, up: place() } : place()); NAV.open({ p: 'form', up: S.formUp }); }
+    S.form = f; S.stale = null; S.marks = null; render(); readForm(); f._was = sigOf(f);
+  }
+  function closeForm() { const up = S.formUp || {}; S.form = null; S.queue = null; S.stale = null; NAV.back(() => { showPage(up); toTop(); }); }
+  /** what was saved: its own page in the place of the form (a record that was changed is the page behind the form) */
+  function showSaved(rec) {
+    const up = S.formUp || {}; S.form = null; S.queue = null; S.stale = null;
+    if (up.p === 'rec' && up.k === rec.id) { NAV.back(() => showPage(up)); return; }
+    const from = up.p === 'rec' ? up.up || {} : up; NAV.swap({ p: 'rec', k: rec.id, up: from }); put(from); S.cur = rec; S.last = rec.id; S.delAsk = null; S.calc = null; S.ask = null; render(); toTop();
+  }
   function unsaved() { const f = S.form; if (!f) return false; readForm(); return !!(S.queue || f.reading || f._was === undefined || sigOf(f) !== f._was); }
   function leaveThen(fn) {
     if (!unsaved()) { S.form = null; S.stale = null; fn(); return; }
@@ -1093,8 +1185,8 @@
     const x = S.cur; if (!file || !x) return;
     if (file.size > 25 * 1024 * 1024) { toast(esc(file.name) + ' is over 25 MB', 'bad'); return; }
     // the new quotation is read into the full form, with the record's supplier and route — then Save asks to overwrite it
-    const keep = {}; for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact']) keep[k] = x[k] || (k.endsWith('Geo') ? null : '');
-    S.cur = null; openForm({ ...blank(true), ...keep, lines: [blankLine('')], replaceOf: x.id, replaceNo: x.recordNo });
+    const had = {}; for (const k of ['supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact']) had[k] = x[k] || (k.endsWith('Geo') ? null : '');
+    const from = { p: 'rec', k: x.id, up: place() }; S.cur = null; openForm({ ...blank(true), ...had, lines: [blankLine('')], replaceOf: x.id, replaceNo: x.recordNo }, from);
     await scan(file);
   }
   const payloadOf = f => { const r = recOfForm(f); const out = {};
@@ -1158,7 +1250,7 @@
         try {
           const d = await api(`/api/quote-records/${encodeURIComponent(R.x.id)}/replace`, { body: { reason: why, record: { ...R.got, currency: R.got.currency || R.x.currency || 'MYR', lines: R.got.lines } } });
           S.rep = null; repPaint(); if (S.queue) { await qDone('saved', d.record); return; }
-          S.form = null; S.cur = d.record; await refresh();
+          S.form = null; await refresh(true); showSaved(S.list.find(r => r.id === d.record.id) || d.record);
           toast(`✓ ${esc(d.record.recordNo)} replaced — the old quotation is kept in its history${toldWords(d.told)}`, 'good');
         } catch (err) { R.busy = false; repPaint(); toast(esc(err.message), 'bad'); }
       }
@@ -1202,7 +1294,7 @@
       const d = await api('/api/quote-records', { body: payloadOf(f) });
       if (S.queue && S.form === f) { await qDone('saved', d.record); return; }   // 1D19: the next quotation chosen
       const back = f.fromTrip || null;
-      S.form = null; S.busy = ''; S.stale = null; S.back = back; await refresh(); S.cur = S.list.find(x => x.id === d.record.id) || d.record; render();
+      S.form = null; S.busy = ''; S.stale = null; S.back = back; await refresh(true); showSaved(S.list.find(x => x.id === d.record.id) || d.record);
       toast(`✓ ${esc(d.record.recordNo)} saved — jobs on this route can use it`, 'good');
     } catch (e) {
       S.busy = '';
@@ -1213,48 +1305,45 @@
   }
   async function act(a, sec_) {
     const x = S.cur;
-    if (a === 'new') { S.cur = null; S.queue = null; openForm(blank()); host.scrollIntoView({ block: 'start' }); host.querySelector('[name="supplier"]')?.focus({ preventScroll: true }); return; }
+    if (a === 'new' || a === 'newsup') { const s = a === 'newsup' && supplierMap(S.list).get(S.sup), last = s && s.rows.find(r => r.contact); S.cur = null; S.queue = null;
+      openForm({ ...blank(), ...(s ? { supplier: s.name, contact: last ? last.contact : '' } : {}) }); toTop(); host.querySelector(s ? '[name="origin"]' : '[name="supplier"]')?.focus({ preventScroll: true }); return; }
     if (a === 'stalemine' && S.form && S.stale && !S.stale.gone) { readForm(); S.form.rev = S.stale.rev; S.stale = null; return save(true); }   // 1C93
-    if (a === 'staletheirs' && S.form) { const id = S.form.id; S.form = null; S.stale = null; await refresh(); S.cur = S.list.find(x => x.id === id) || null; render(); toast('Their version is shown — your changes were dropped', 'good'); return; }
-    if (a === 'gonenew' && S.form) { readForm(); S.form.id = ''; S.form.rev = 0; S.form.recordNo = ''; S.stale = null; const keep = S.form; await refresh(); S.form = keep; return save(); }   // the list first: the deleted one is no longer offered to be replaced
-    if (a === 'cancel') { const back = S.form && S.form.fromTrip, id = S.form && (S.form.id || S.form.replaceOf);   // 1D19: asked first when something would be lost; a record that was being changed is shown again
-      leaveThen(() => { S.cur = id ? S.list.find(r => r.id === id) || null : null; render(); if (back && window.BMRequestView && BMRequestView.openRequest) BMRequestView.openRequest(back.id); }); return; }
+    if (a === 'staletheirs' && S.form) { const id = S.form.id; S.form = null; S.stale = null; await refresh(true); const r = S.list.find(q => q.id === id); if (r) showSaved(r); else closeForm(); toast('Their version is shown — your changes were dropped', 'good'); return; }
+    if (a === 'gonenew' && S.form) { readForm(); S.form.id = ''; S.form.rev = 0; S.form.recordNo = ''; S.stale = null; const mine = S.form; await refresh(true); S.form = mine; return save(); }   // the list first: the deleted one is no longer offered to be replaced
+    if (a === 'cancel') { const trip = S.form && S.form.fromTrip;   // 1D19: asked first when something would be lost; the page the form was opened from is shown again
+      leaveThen(() => { if (trip && window.BMRequestView && BMRequestView.openRequest) { NAV.swap({ p: 'list' }); S.cur = null; put({}); render(); BMRequestView.openRequest(trip.id); return; } closeForm(); }); return; }
+    if (a === 'back1') return back();
+    if (a === 'tolist') return toList();
+    if (a === 'ended') { S.ended = !S.ended; render(); return; }
+    if (a === 'moref') { S.moreF = !S.moreF; render(); return; }
     if (a === 'qskip' && S.queue) return qDone('skipped');
     if (a === 'readroute' && S.form && S.form.readRoute) { readForm(); Object.assign(S.form, { origin: S.form.readRoute.origin, destination: S.form.readRoute.destination, originGeo: null, destinationGeo: null, readRoute: null }); render(); return; }
     if (a === 'export') return exportList();
-    if (a === 'askclose') { S.ask = null; render(); return; }
-    if (a === 'back') { const back = S.back; S.back = null; render(); if (back && window.BMRequestView) BMRequestView.openRequest(back.id); return; }
+    if (a === 'askclose') { S.ask = null; S.askSup = ''; render(); return; }
+    if (a === 'back') { const trip = S.back; S.back = null; render(); if (trip && window.BMRequestView) BMRequestView.openRequest(trip.id); return; }
     if (a === 'addline') { readForm(); const L0 = S.form.lines; const sec = sec_ != null ? sec_ : (L0.length ? L0[L0.length - 1].section || '' : '');
       let at = -1; L0.forEach((l, i) => { if (String(l.section || '').trim() === String(sec).trim()) at = i; });
       const pre = at >= 0 ? L0[at] : null; const nl = { ...blankLine(sec), uom: pre ? pre.uom : 'W/M', sst: pre ? !!pre.sst : false };
       if (at >= 0) L0.splice(at + 1, 0, nl); else L0.push(nl); render();
       host.querySelector(`[data-ql="${at >= 0 ? at + 1 : L0.length - 1}"] [data-lf="type"]`)?.focus(); return; }
     if (a === 'addsec') { readForm(); S.form.lines.push(blankLine('New heading')); render(); const i = host.querySelectorAll('[data-secname]'); const last = i[i.length - 1]; if (last) { last.focus(); last.select(); } return; }
-    if (a === 'cxlistall') { S.cxListAll = true; render(); return; }
-    if (a === 'allroutes') { S.route = ''; S.cxGroup = ''; render(); return; }   // 1C87: the search finds nothing on the route picked
-    if (a === 'gfold') { S.gHide = !S.gHide; try { localStorage.setItem('bm.qr.gantt', S.gHide ? 'off' : 'on'); } catch (_) { /* private mode */ } render(); return; }
-    if (a === 'gall') { S.gAll = !S.gAll; render(); return; }
-    if (a === 'tolist') { S.cur = null; S.delAsk = null; S.calc = null; render(); const r = S.last && host.querySelector(`tr[data-qopen="${CSS.escape(S.last)}"]`); if (r) { r.scrollIntoView({ block: 'center' }); r.classList.add('was'); } else host.scrollIntoView({ block: 'start' }); return; }
-    if (a === 'openall') { const keys = byRoute(shown()).map(g => g.key); const set = S._auto ? S.fold : S.openR; const allOpen = S._auto ? keys.every(k => !set.has(k)) : keys.every(k => set.has(k));
-      keys.forEach(k => (S._auto ? !allOpen : allOpen) ? set.delete(k) : set.add(k)); render(); return; }
-    if (a === 'foldall' || a === 'gfoldall') { const set = a === 'foldall' ? S.fold : S.gFold; const keys = byRoute(shown()).map(g => g.key); const all = keys.every(k => set.has(k)); keys.forEach(k => all ? set.delete(k) : set.add(k)); render(); return; }
     if (a === 'calcreset') { S.calc = null; render(); return; }
     if (a === 'delask' && S.cur && canDelete()) { S.delAsk = S.cur.id; render(); host.querySelector('[data-qa="delno"]')?.focus(); host.querySelector('.qr-delask')?.scrollIntoView({ block: 'nearest' }); return; }
     if (a === 'delno') { S.delAsk = null; render(); return; }
     if (a === 'delyes' && S.cur && S.delAsk === S.cur.id) {
       const x0 = S.cur; S.busy = 'del'; render();
-      try { await api(`/api/quote-records/${encodeURIComponent(x0.id)}/delete`, { body: {} }); S.busy = ''; S.delAsk = null; S.cur = null; await refresh(); toast(`${esc(x0.recordNo)} deleted`, 'good'); }
+      try { await api(`/api/quote-records/${encodeURIComponent(x0.id)}/delete`, { body: {} }); S.busy = ''; S.delAsk = null; await refresh(true); back(); toast(`${esc(x0.recordNo)} deleted`, 'good'); }
       catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
       return; }
-    if (a === 'showall') { S.filter = ''; S.route = ''; S.q = ''; S.mode = ''; S.fTouched = true; render(); return; }
+    if (a === 'showall') { Object.assign(S, { filter: '', q: '', way: '', place: '', kind: '', at: 0, fTouched: true }); render(); return; }
     if (a === 'reload') { S.error = ''; S.loaded = false; render(); refresh(); return; }
     if (!x) return;
     if (a === 'edit') {
       // 1C93: the form starts from the record as it is stored now — the list may be from a while ago
       S.stale = null; const was = x.rev || 0; await refresh();
       const y = S.list.find(r => r.id === x.id);
-      if (!y) { S.cur = null; render(); toast('This quote record was deleted by someone else', 'bad'); return; }
-      S.cur = y; S.form = { ...blank(), ...y, cargo: { ...(y.cargo || {}) }, quotedTotal: { ...(y.quotedTotal || {}) }, lines: formLines(y.lines), fileName: (y.source || {}).name || '', sstPercent: String(y.sstPercent || '') }; openForm(S.form);
+      if (!y) { back(); toast('This quote record was deleted by someone else', 'bad'); return; }
+      S.cur = y; const f = { ...blank(), ...y, cargo: { ...(y.cargo || {}) }, quotedTotal: { ...(y.quotedTotal || {}) }, lines: formLines(y.lines), fileName: (y.source || {}).name || '', sstPercent: String(y.sstPercent || '') }; openForm(f); toTop();
       if ((y.rev || 0) !== was) { const w = whenTxt(y.revAt); toast(`Shows the latest version — ${esc(y.revBy || 'someone else')} changed it${w ? ' at ' + esc(w) : ''}`, 'good'); }
       return;
     }
@@ -1266,50 +1355,45 @@
   }
   function bind() {
     host.addEventListener('click', e => {
-      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qfold],[data-qmore],[data-qgfold],[data-qgrange],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qjob],[data-qasksend],[data-qmorefee]'); if (!t || !host.contains(t) || t.disabled) return;
+      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qroute],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qmorefee]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
-      if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; S.cxListAll = false; render(); return; }   // 1C87: a like-for-like comparison on the route
+      // 1D20: the list — how it is looked at, which way, its pages; a route, a supplier, a quotation on a page of its own
+      if (d.qview !== undefined) { S.view = d.qview; S.at = 0; S.marks = null; keep('bm.qr.view', S.view); render(); return; }
+      if (d.qway !== undefined) { S.way = d.qway; S.place = ''; S.at = 0; S.marks = null; render(); return; }
+      if (d.qpage !== undefined) { S.at = +d.qpage; NAV.swap({ ...place(), at: S.at }); render(); host.querySelector('.ql-list')?.scrollIntoView({ block: 'start' }); return; }
+      if (d.qroute !== undefined) return openRoute(d.qroute, d.qg);
+      if (d.qsup !== undefined) return openSup(d.qsup);
+      if (d.qaskall !== undefined) { if (S.page === 'sup' && S.sup === d.qaskall && !S.cur) { S.askSup = S.askSup ? '' : d.qaskall; S.askTx = null; render(); if (S.askSup) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); return; } return openSup(d.qaskall, true); }
+      if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; S.cxPage = null; S.lastLine = S.route + '|' + S.cxGroup; NAV.swap(place()); render(); return; }   // 1C87: a like-for-like comparison on the route
       if (d.qcxpage !== undefined) { if (S.cxPage) S.cxPage.n += +d.qcxpage; render(); return; }   // 1D19
       if (d.qcxsup !== undefined || d.qcxsupall !== undefined) {   // 1C87: leave a supplier out of the comparison (or put it back)
-        const X = cxContext(S._board || shown()); if (!X) return; if (d.qcxsupall !== undefined) X.hide.clear(); else if (X.hide.has(d.qcxsup)) X.hide.delete(d.qcxsup); else X.hide.add(d.qcxsup);
+        const X = S._cx; if (!X) return; if (d.qcxsupall !== undefined) X.hide.clear(); else if (X.hide.has(d.qcxsup)) X.hide.delete(d.qcxsup); else X.hide.add(d.qcxsup);
         setHide(X.key, X.hide); render(); return; }
       // 1D19: the message to the supplier, a job on the route, the rest of a fee
-      if (d.qask !== undefined) { const x = S.list.find(r => r.id === d.qask); if (!x) return; const same = S.cur && S.cur.id === x.id; S.ask = same && S.ask === x.id ? null : x.id; S.cur = x; S.last = x.id; S.openR.add(routeKey(x)); render(); if (!same) host.scrollIntoView({ block: 'start' }); if (S.ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); return; }
-      if (d.qasksend !== undefined) { const b = host.querySelector('[data-qasktx]'); if (!b || !S.cur) return;
-        window.BMQuoteData.send(d.qasksend, b.value, { subject: 'Updated rates: ' + S.cur.origin + ' to ' + S.cur.destination + (S.cur.quoteRef ? ' (' + S.cur.quoteRef + ')' : '') }).then(ok => { if (d.qasksend === 'copy') toast(ok ? '✓ Copied' : 'It could not be copied — select the words and press Ctrl C', ok ? 'good' : 'bad'); }); return; }
-      if (d.qjob !== undefined) { const x = S.list.find(r => r.id === d.qjob); if (x && !window.BMQuoteData.startJob(x)) toast('The Jobs page is not open to your account', 'bad'); return; }
+      if (d.qask !== undefined) { const x = S.list.find(r => r.id === d.qask); if (!x) return; if (!S.cur || S.cur.id !== x.id) return openRec(x, true); S.ask = S.ask === x.id ? null : x.id; render(); if (S.ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); return; }
+      if (d.qasksend !== undefined) { const b = host.querySelector('[data-qasktx]'), s = !S.cur && supplierMap(S.list).get(S.sup); if (!b || !S.cur && !s) return;
+        window.BMQuoteData.send(d.qasksend, b.value, { phone: window.BMQuoteData.mobile(S.cur ? S.cur.contact : s.rows.map(x => x.contact || '').join(' ')), subject: S.cur ? 'Updated rates: ' + S.cur.origin + ' to ' + S.cur.destination + (S.cur.quoteRef ? ' (' + S.cur.quoteRef + ')' : '') : 'Updated rates' }).then(ok => { if (d.qasksend === 'copy') toast(ok ? '✓ Copied' : 'It could not be copied — select the words and press Ctrl C', ok ? 'good' : 'bad'); }); return; }
+      if (d.qjob !== undefined) { const x = S.list.find(r => r.id === d.qjob), r = x && routeOf(x); if (x && !window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : '') })) toast('The Jobs page is not open to your account', 'bad'); return; }
       if (d.qmorefee !== undefined) { readForm(); const row = t.closest('[data-ql]'), b = row.querySelector('.qr-fee-b'), sm = row.querySelector('.qr-fee-sum'), l = S.form.lines[+d.qmorefee], on = b.hidden;
         l.open = on; b.hidden = !on; t.textContent = on ? 'Less' : 'More'; t.setAttribute('aria-expanded', String(on)); if (sm) { sm.textContent = moreWords(l); sm.hidden = on || !sm.textContent; } if (on) b.querySelector('input,select')?.focus(); return; }
-      // 1C85: a route folded / opened in the list or on the timeline, more of a route, the timeline's window
-      const flip = (set, k) => { if (set.has(k)) set.delete(k); else set.add(k); render(); };
-      if (d.qfold !== undefined) return flip(S._auto ? S.fold : S.openR, d.qfold);
-      if (d.qmore !== undefined) return flip(S.more, d.qmore);
-      if (d.qgfold !== undefined) return flip(S.gFold, d.qgfold);
-      if (d.qgrange !== undefined) { S.gRange = d.qgrange; try { localStorage.setItem('bm.qr.grange', S.gRange); } catch (_) { /* private mode */ } render(); return; }
-      if (d.qopen) { S.cur = S.list.find(x => x.id === d.qopen) || null; S.form = null; S.delAsk = null; if (S.cur) { S.openR.add(routeKey(S.cur)); S.last = S.cur.id; } if (S.calc && (!S.cur || S.calc.id !== S.cur.id)) S.calc = null; render(); host.scrollIntoView({ block: 'start' }); return; }
-      if (d.qf !== undefined) { S.filter = d.qf; S.fTouched = true; render(); return; }
+      if (d.qopen) { const x = S.list.find(r => r.id === d.qopen); if (x) openRec(x); return; }
+      if (d.qf !== undefined) { S.filter = d.qf; S.fTouched = true; S.at = 0; S.marks = null; render(); return; }
       if (d.qrm !== undefined) { readForm(); S.form.lines.splice(+d.qrm, 1); render(); return; }
       if (d.qa === 'supplierform') { try { if (window.BMRequestView) BMRequestView.hide(); } catch (_) { } if (window.chooseView) chooseView('supplier'); return; }
       act(d.qa, d.sec);
     });
-    // 1C87 · the price history: point at a dot for its price
-    host.addEventListener('mouseover', e => { const d = e.target.closest && e.target.closest('[data-qph]'); const plot = d && d.closest('.qr-ph-plot'); if (!plot) return;
-      const tip = plot.querySelector('.qr-ph-tip'); const [a, b, c] = d.getAttribute('data-qph').split('|');
-      tip.innerHTML = `<span>${esc(a)}</span><b>${esc(b)}</b><small>${esc(c || '')}</small>`; tip.hidden = false;
-      const r = plot.getBoundingClientRect(), q = d.getBoundingClientRect(), x = q.left + q.width / 2 - r.left, y = q.top - r.top;
-      tip.style.left = Math.max(4, Math.min(r.width - tip.offsetWidth - 4, x - tip.offsetWidth / 2)) + 'px'; tip.style.top = (y - tip.offsetHeight - 6 < 0 ? y + q.height + 6 : y - tip.offsetHeight - 6) + 'px'; });
-    host.addEventListener('mouseout', e => { const d = e.target.closest && e.target.closest('[data-qph]'); if (!d) return; const pl = d.closest('.qr-ph-plot'); const tip = pl && pl.querySelector('.qr-ph-tip'); if (tip) tip.hidden = true; });
+    if (UI.tips) UI.tips(host);   // 1C87 · the price history: point at a dot for its price
     host.addEventListener('change', e => {
       if (e.target.matches('[data-qfile]')) { scan(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('[data-qscan]')) { const f = [...e.target.files]; e.target.value = ''; take(f); }   // 1D19
       else if (e.target.matches('[data-qreplace]')) { S.repBack = e.target.closest('label'); scanReplace(e.target.files[0]); e.target.value = ''; }
-      else if (e.target.matches('[data-qroute]')) { S.route = e.target.value; S.cxGroup = ''; S.cxListAll = false; S.fold.clear(); render(); }   // 1C87: the comparison and the list follow
-      else if (e.target.matches('[data-qmode]')) { S.mode = e.target.value; render(); }
-      else if (e.target.matches('[data-qsort]')) { S.sort = e.target.value; try { localStorage.setItem('bm.qr.sort', S.sort); } catch (_) { /* private mode */ } render(); }
+      else if (e.target.matches('[data-qplacef]')) { S.place = e.target.value; S.at = 0; render(); }   // 1D20
+      else if (e.target.matches('[data-qkind]')) { S.kind = e.target.value; S.at = 0; render(); }
+      else if (e.target.matches('[data-qsort]')) { S.sorts[S.view] = e.target.value; S.at = 0; keep('bm.qr.orders', JSON.stringify(S.sorts)); render(); }
     });
     host.addEventListener('input', e => {   // 1C85: the live check of the fees against their total
       if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
-      clearTimeout(S._ck); S._ck = setTimeout(() => { readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); }, 250); });
+      clearTimeout(S._ck); S._ck = setTimeout(() => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); }, 250); });
     // 1D03: a price that was hard to read — typed again, or clicked when it was checked: the mark goes
     const checked = row => { const l = row && S.form && S.form.lines[+row.dataset.ql]; if (!l || !l.doubt) return; readForm(); l.doubt = null;
       row.querySelector('.qr-doubt')?.remove(); row.querySelector('.qr-doubted')?.classList.remove('qr-doubted'); const box = host.querySelector('#qrLump'); if (box) box.innerHTML = lumpHtml(S.form); };
@@ -1326,10 +1410,10 @@
       const own = C() ? C().cargoOf(x) : {}; const cargo = { cbm: v('cbm'), kg: v('kg'), trips: v('trips') || 1, conts: 1 };
       S.calc = { id: x.id, cargo, own: cargo.cbm === own.cbm && cargo.kg === own.kg && cargo.trips === 1 };
       clearTimeout(S._ct); S._ct = setTimeout(() => { const f = host.querySelector('#qrFees'), c = host.querySelector('#qrCmp'), h = host.querySelector('#qrHero'); if (f) f.innerHTML = feesTable(x, cargo); if (c) c.innerHTML = compareHtml(x); if (h) h.innerHTML = heroHtml(x, cargo); }, 200); });
-    host.addEventListener('input', e => { if (!e.target.matches('[data-qq]')) return; S.q = e.target.value; S.fold.clear(); clearTimeout(S._qt);   // 1D19: the list follows a moment after the last letter
-      S._qt = setTimeout(() => { const a = document.activeElement, on = a && a.matches && a.matches('[data-qq]') && host.contains(a), pos = on ? a.selectionStart : 0; if (S.form || S.cur) return; render(); const i = on && host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 140); });
+    host.addEventListener('input', e => { if (!e.target.matches('[data-qq]')) return; S.q = e.target.value; S.at = 0; clearTimeout(S._qt);   // 1D19: the list follows a moment after the last letter
+      S._qt = setTimeout(() => { const a = document.activeElement, on = a && a.matches && a.matches('[data-qq]') && host.contains(a), pos = on ? a.selectionStart : 0; if (S.form || S.cur || S.page !== 'list') return; render(); const i = on && host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 140); });
     host.addEventListener('keydown', e => { const r = e.target.closest && e.target.closest('tr[data-qopen]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
-    host.addEventListener('input', e => { if (e.target.matches('[data-qasktx]') && S.cur) S.askTx = { id: S.cur.id, text: e.target.value }; });
+    host.addEventListener('input', e => { if (e.target.matches('[data-qasktx]') && (S.cur || S.sup)) S.askTx = { id: S.cur ? S.cur.id : S.sup, text: e.target.value }; });
     // 1D19: a quotation dropped anywhere on the page is scanned (the box said "drop the file here", and nothing took it)
     const files = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
     host.addEventListener('dragover', e => { if (!files(e)) return; e.preventDefault(); if (canEdit()) host.classList.add('qr-dropping'); });
@@ -1343,7 +1427,9 @@
       readForm(); Object.assign(S.form, { origin: r.origin, destination: r.destination, originGeo: r.originGeo || null, destinationGeo: r.destinationGeo || null }); render();
     });
   }
-  function mount(el) { host = el; el.classList.add('qr-app'); bind(); render(); refresh(); }
+  function mount(el) { host = el; el.classList.add('qr-app', 'ql'); if (UI.fit) UI.fit(el, true, tidy); S.want = NAV.now(); bind(); render(); refresh(); }
+  /** 1D20 · the tab clicked again: the list */
+  function home() { if (!host) return; if (S.form) leaveThen(() => { NAV.swap({ p: 'list' }); S.cur = null; put({}); render(); toTop(); }); else toList(); }
   // 1C53: a new record on a request's route (Request → step 3 → "Add a quote record for this route")
   function newFor(pre) {
     if (!host) return;
@@ -1354,10 +1440,10 @@
   function open(id) {
     if (!host) return false;
     if (S.form && unsaved()) { leaveThen(() => open(id)); return true; }   // 1D19
-    const go = () => { const x = S.list.find(r => r.id === id); if (!x) return false; S.filter = ''; S.route = ''; S.q = ''; S.form = null; S.cur = x; S.last = x.id; S.openR.add(routeKey(x)); render(); host.scrollIntoView({ block: 'start' }); return true; };
+    const go = () => { const x = S.list.find(r => r.id === id); if (!x) return false; if (S.cur && S.cur.id === id && !S.form) return true; Object.assign(S, { filter: '', q: '', way: '', place: '', kind: '', at: 0, fTouched: true, form: null, want: null }); put({}); openRec(x); return true; };
     if (go()) return true;
     refresh().then(() => { if (!go()) toast('That quote record is not there any more', 'bad'); });
     return true;
   }
-  window.BMQuoteRecords = { mount, refresh, newFor, open, _test: { S, placeKey, routeKey, routes, byRoute, stKey, stWords, isFuture, isLive, isSoon, askable, routeLow, blankLine, fill, unfill, moreWords, compareSheet, listSheets, cxData, cxContext, compareBoardHtml, okFile } };
+  window.BMQuoteRecords = { mount, refresh, newFor, open, home, _test: { S, placeKey, routeKey, routes, routeOf, comparisons, figures, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, compareBoardHtml, listPage, routePage, supplierPage, showPage, okFile } };
 })();

@@ -75,14 +75,13 @@ check('Analysis: the grand total is the last line and does not cover the lines a
 
 # ── 5 · Quote records redone ─────────────────────────────────────────────────────────────────────────────────
 # 1C85: the tiles became a Status filter beside the search (each with its count)
-check('a status filter: all, valid, ending in 30 days, expired, withdrawn', 'data-qstatus' in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr and '[f, l, count(f)]' in qr)
-check('the validity timeline: a bar per quote by route, today a line, month ticks', 'function ganttHtml(list)' in qr and 'qr-g-bar st-${k}' in qr and '--qr-now:${now}%' in qr
-      and '.qr-app .qr-g-row .qr-g-track{position:relative' in qrcss)
-check('the timeline can be hidden (remembered)', "localStorage.setItem('bm.qr.gantt'" in qr)
-check('records by route, each with its rates and how much of its validity has passed', 'function byRoute(list)' in qr and 'class="qr-vbar"' in qr and 'function routeLow(rows)' in qr)
+check('a status filter: all, valid, ending in 30 days, expired, withdrawn', "UI.states(states, S.filter, 'data-qf')" in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr and '[k, w, count(k), tone, t]' in qr)
+# 1D20: the validity stands beside the comparison, on the page of the route
+check('the validity of the quotations compared: a bar each, today a line', 'class="qr-cx-dates"' in qr and 'today marked' in qr)
+check('records by route: each route with a line for every cargo, its lowest of today and until when', 'function byRoute(list)' in qr and 'function routesHtml(list)' in qr and 'const figures = once(g =>' in qr)
 check('the record: days left, its rates against the other suppliers of the route', 'function validityHtml(x)' in qr and 'function compareHtml(x)' in qr and 'Other suppliers on this route' in qr)
 check('no record yet: what a quote record is and how to add one', 'function onboardHtml()' in qr and 'No quote records yet' in qr)
-check('a phone: one column, nothing wider than the screen', '@media (max-width:900px){.qr-app .qr-body{grid-template-columns:minmax(0,1fr)}' in qrcss)
+check('a phone: a card a row, nothing wider than the screen', '.ql[data-w="s"]' in read('web/quote_data_ui.css') and '.qr-app .qr-fees,.qr-app .qr-fsec,.qr-app .qr-fee{grid-template-columns:minmax(0,1fr)}' in qrcss)
 
 # ── Lorry Quotes in the place of Request ───────────────────────────────────────────────────────────────────────
 check('the menu: Procurement › Jobs, AI Verification, Lorry Quotes · Shipping › Work Orders, Packing List, Deliveries',

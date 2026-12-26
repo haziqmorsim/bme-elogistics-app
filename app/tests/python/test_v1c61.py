@@ -58,7 +58,7 @@ tj, tc = read('web/trip_requests.js'), read('web/trip_requests.css')
 check('Request: Duplicate a trip (same customer, route, vehicles; new validity and number)', 'data-act="dup"' in tj
       and "S.form=Object.assign(blankTrip(),formOf(src),{id:'',validFrom:'',validUntil:''})" in tj)   # 1C69: validity is a range
 check('Request phone: compact head, folded while a trip is open, no cut step strip', '.tr-app:has(.tr-body.detail-open) .tr-hero{display:none}' in tc and '.tr-flow{display:none!important}' in tc)
-check('Quote records phone: no empty box under the list', '.qr-app .qr-detail:has(> .qr-blank){display:none}' in read('web/quote_records.css'))
+check('Quote records phone: no empty box under the list (1D20: a quotation is a page of its own, the list has no box beside it)', 'qr-blank' not in read('web/quote_records.js') and "NAV.open({ p: 'rec'" in read('web/quote_records.js'))
 check('pasted #request / #workorder links work in an open page', "location.hash==='#request'" in read('web/request_view.js') and "addEventListener('hashchange'" in read('web/request_view.js')
       and "addEventListener('hashchange'" in read('web/workorder_view.js'))
 

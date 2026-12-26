@@ -10,8 +10,9 @@ btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
 // Quote records is the second tab of this page (Request › Quote records before)
 const after=nav.querySelector('.viewtab[data-view="request"]')||nav.querySelector('.viewtab[data-view="quotation"]')||nav.querySelector('.viewtab[data-view="delivery"]');if(after)after.after(btn);else nav.append(btn);
 const root=document.createElement('section');root.id='lorryView';root.className='hide';root.setAttribute('aria-label','Quote Data');
-root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="lorry" aria-selected="true">Lorry Quotes</button><button type="button" role="tab" data-lq-tab="fixed" aria-selected="false">Fixed Prices</button></div><div id="lqApp"></div><div id="fpApp" hidden></div>';
-root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='fixed')return fixed();if(b.dataset.lqTab==='lorry')return show();remember('records');try{window.BMRequestView&&window.BMRequestView.records()}catch(_){}});
+root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="lorry" aria-selected="true">Lorry Quotes</button><button type="button" role="tab" data-lq-tab="fixed" aria-selected="false">Fixed Prices</button></div><div id="lqApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div><div id="fpApp" hidden><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
+root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='fixed')return fixed();if(b.dataset.lqTab==='lorry'){if(e.isTrusted&&b.getAttribute('aria-selected')==='true'&&window.BMLorryQuotes&&mounted){window.BMLorryQuotes.home();return}return show()}   // 1D20: the tab clicked again goes back to the list
+ remember('records');try{window.BMRequestView&&window.BMRequestView.records()}catch(_){}});
 /* 1C85 · Quote Data opens on the tab used last — Quote records the first time */
 function remember(t){try{localStorage.setItem('bm.qd.tab',t)}catch(_){}}
 function lastTab(){try{const t=localStorage.getItem('bm.qd.tab');return t==='lorry'||t==='fixed'?t:'records'}catch(_){return 'records'}}
@@ -28,8 +29,8 @@ const Q=(f,v)=>{const h=window.BM_AH&&window.BM_AH[f];return '?v='+(v||V)+(h?'.h
 function load(){
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
-  const l=document.createElement('link');l.rel='stylesheet';l.href='lorry_quotes.css'+Q('lorry_quotes.css');document.head.append(l);
-  const files=(window.BMLorry?[]:['bm_lorry.js'+Q('bm_lorry.js','1C83')]).concat(window.BMQuoteDoc?[]:['quote_doc_parser.js'+Q('quote_doc_parser.js','1C33')]).concat(window.BMQuoteDiff?[]:['quote_diff.js'+Q('quote_diff.js')]).concat(window.BMQuoteData?[]:['quote_data_tools.js'+Q('quote_data_tools.js')]).concat(['lorry_quotes.js'+Q('lorry_quotes.js')]);   // 1C78: the supplier's file is read with the same reader as Quote records
+  for(const f of ['lorry_quotes.css','quote_data_ui.css'])if(!document.querySelector(`link[href^="${f}"]`)){const l=document.createElement('link');l.rel='stylesheet';l.href=f+Q(f);document.head.append(l)}   // 1D20: the look the three tabs share
+  const files=(window.BMLorry?[]:['bm_lorry.js'+Q('bm_lorry.js','1C83')]).concat(window.BMQuoteDoc?[]:['quote_doc_parser.js'+Q('quote_doc_parser.js','1C33')]).concat(window.BMQuoteDiff?[]:['quote_diff.js'+Q('quote_diff.js')]).concat(window.BMQuoteData?[]:['quote_data_tools.js'+Q('quote_data_tools.js')]).concat(window.BMPick?[]:['bm_pick.js'+Q('bm_pick.js')]).concat(window.BMQuoteUI?[]:['quote_data_ui.js'+Q('quote_data_ui.js')]).concat(['lorry_quotes.js'+Q('lorry_quotes.js')]);   // 1C78: the supplier's file is read with the same reader as Quote records
   let i=0;
   const next=()=>{if(i>=files.length){try{window.BMLorryQuotes.mount($('lqApp'));resolve()}catch(e){reject(e)}return}
    const s=document.createElement('script');s.src=files[i++];s.async=false;s.onload=next;
@@ -42,8 +43,8 @@ const OTHERS=['requestView','workOrderView','packingView','deliveryView','timeli
 /* 1D16 · Fixed Prices: its own files, loaded the first time the tab is opened */
 let fxLoading=null;
 function loadFixed(){return fxLoading||(fxLoading=new Promise((resolve,reject)=>{
- for(const f of ['lorry_quotes.css','fixed_prices.css'])if(!document.querySelector(`link[href^="${f}"]`)){const l=document.createElement('link');l.rel='stylesheet';l.href=f+Q(f,'1D16');document.head.append(l)}
- const files=[...(window.BMQuoteData?[]:['quote_data_tools.js']),'fixed_price_calc.js','fixed_prices.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D16');s.async=false;
+ for(const f of ['quote_data_ui.css','fixed_prices.css'])if(!document.querySelector(`link[href^="${f}"]`)){const l=document.createElement('link');l.rel='stylesheet';l.href=f+Q(f,'1D16');document.head.append(l)}
+ const files=[...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'fixed_price_calc.js','fixed_prices.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D16');s.async=false;
   if(i===files.length-1){s.onload=()=>{try{window.BMFixedPage.mount($('fpApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{fxLoading=null;reject(new Error('The Fixed Prices page could not load — check the connection and try again'))}}document.body.append(s)})}))}
 function fixed(msg){show('fixed');const was=fxLoading;loadFixed().then(()=>{if(was)window.BMFixedPage.refresh();if(msg)window.BMFixedPage.go(msg)}).catch(e=>{$('fpApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'})}
 let mounted=false,showing=false;
@@ -58,8 +59,10 @@ function show(t){const fx=t==='fixed';
  for(const v of ['BMPackingView','BMRequestView','BMWorkOrderView','BMDeliveryView'])try{window[v]&&window[v].hide()}catch(_){}
  document.body.classList.add('bm-lorry-active');root.classList.remove('hide');showing=false;
  if(!fx)load().then(()=>{if(mounted&&window.BMLorryQuotes.refresh)window.BMLorryQuotes.refresh();mounted=true}).catch(e=>{$('lqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
- try{window.scrollTo({top:0});}catch(_){}
- try{if(!/^#lorry/.test(location.hash))history.replaceState(null,'','#lorry');}catch(_){}
+ // 1D20: a page inside Lorry Quotes (a route, a supplier, a quotation) kept by the browser stays the page shown
+ const at=(()=>{try{const h=history.state;return !fx&&h&&h.qd==='lorry'?h:null}catch(_){return null}})();
+ if(!at)try{window.scrollTo({top:0});}catch(_){}
+ try{if(!/^#lorry/.test(location.hash))history.replaceState(at,'','#lorry');}catch(_){}
 }
 function hide(){root.classList.add('hide');document.body.classList.remove('bm-lorry-active');if(/^#lorry/.test(location.hash)){try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}}}
 document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-view]');if(!b||!nav.contains(b))return;

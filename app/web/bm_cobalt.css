@@ -503,7 +503,7 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmIntro .bmi-enter:
    A fine grid in BoilerMech blue in the upper right corner of each page's header card, fading out before the words —
    the paper the journey is drawn on in the film. Only the background: nothing moves, nothing follows the mouse. The
    top layer is the card's own colour, clear in the corner and solid toward the words. */
-html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.lq-top,.wo-hero,#pkHero.pk-top2,.dl-top,.iw-intro,.qr-hero2,.page-head.bm-mhead,.vx-top.bm-mhead){
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.lq-top,.ql-head,.wo-hero,#pkHero.pk-top2,.dl-top,.iw-intro,.qr-hero2,.page-head.bm-mhead,.vx-top.bm-mhead){
   background-color:var(--c-plate)!important;
   background-image:radial-gradient(130% 150% at 100% 0%,color-mix(in srgb,var(--c-plate) 0%,transparent) 0%,color-mix(in srgb,var(--c-plate) 55%,transparent) 30%,var(--c-plate) 58%),
     linear-gradient(var(--c-twin) 1px,transparent 1px),linear-gradient(90deg,var(--c-twin) 1px,transparent 1px)!important;

@@ -7,7 +7,7 @@ const store = {}, el = () => ({ className: '', style: {}, setAttribute() {}, app
 const window = { addEventListener() {}, matchMedia: () => ({ matches: true }), BM_CURRENT_USER: { role: 'admin' } };
 const ctx = vm.createContext({ window, document: { createElement: el, body: { append() {}, appendChild() {} }, head: { append() {}, appendChild() {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: { dataset: {}, classList: { toggle() {} } } },
   localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, console, setTimeout, clearTimeout, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, MutationObserver: class { observe() {} }, Date, Intl, navigator: {}, fetch: null, innerWidth: 1280, addEventListener() {} });
-for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_records.js', 'lorry_quotes.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } }
+for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js', 'lorry_quotes.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } }
 Object.assign(ctx, { BMLorry: window.BMLorry, BMQuoteCalc: window.BMQuoteCalc });
 
 const T = window.BMQuoteRecords._test, pad = n => String(n).padStart(2, '0'), at = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -17,7 +17,8 @@ const rec = (id, x) => ({ id, recordNo: id, supplier: 'Alpha Example', origin: '
 // a quotation that starts later
 const now = rec('a', { validFrom: at(-10), validUntil: at(90) }), later = rec('b', { supplier: 'Beta Example', validFrom: at(20), validUntil: at(200), lines: [line('Ocean freight 40HC', 500)] });
 check('one that starts later is not valid now', T.isFuture(later) && !T.isLive(later) && T.isLive(now) && T.stKey(later) === 'future' && /^Starts /.test(T.stWords(later)), T.stWords(later));
-check('… and is never the lowest', /1,000\.00/.test(T.routeLow([now, later])) && !/500\.00/.test(T.routeLow([now, later])), T.routeLow([now, later]));
+T.S.list = [now, later]; const lineOf = x => T.comparisons(T.routeOf(x))[0], fig = T.figures(lineOf(now));
+check('… and is never the lowest', fig.low.total === 1000 && fig.low.y.id === 'a' && fig.sups === 1 && fig.next.id === 'b', fig);
 check('one that begins today is valid', T.isLive(rec('c', { validFrom: at(0), validUntil: at(5) })));
 
 // worth asking for new rates
@@ -92,7 +93,7 @@ const route = window.BMLorryQuotes._test.tableRates([{ lines: [cells(1, ['Route'
 check('one column for the route', route.length === 1 && route[0].from === 'TOWN A' && route[0].to === 'TOWN B' && route[0].per === 'Day', route);
 
 // the Excel sheets
-T.S.list = [now, later]; const X = T.cxContext([now, later]), cmp = T.compareSheet(X, T.cxData({ rows: X.grp.rows }));
+T.S.list = [now, later]; const X = T.routeContext(T.routeOf(now), false), cmp = T.compareSheet(X, T.cxData({ rows: X.grp.rows }));
 const tot = cmp.rows.find(r => (Array.isArray(r) ? r : r.c)[0] === 'Total incl. SST');
 check('the comparison: a column a supplier, the total last, one that starts later never marked lowest', cmp.columns.length === 3 && tot.s === 'total' && tot.c.slice(1).every(c => !c.low), tot);
 const [Q, Fe] = T.listSheets([now, later]);
@@ -102,26 +103,27 @@ const LT = window.BMLorryQuotes._test, LS = LT.S;
 check('Lorry Quotes: one place written two ways is one route; no place is any route; a port and its own town are two', LT.routeKey('Penang Port', 'Shanghai, China') === LT.routeKey('PENANG', 'Shanghai') && LT.routeKey('', '') === '* → *' && LT.routeKey('Penang', '') === 'PENANG → *' && LT.routeKey('Penang Port', 'Penang') === 'PENANG PORT → PENANG', LT.routeKey('Penang Port', 'Shanghai, China'));
 LS.today = at(0); LS.show = 'valid'; LS.q = ''; LS.route = '';
 LS.quotes = Array.from({ length: 24 }, (_, i) => ({ id: 'l' + i, supplier: 'Haulier ' + String.fromCharCode(65 + i % 12) + ' Example Sdn Bhd', ref: 'R' + i, validFrom: at(-30), validUntil: at(i < 3 ? -i - 1 : 10 + i * 5), lines: [{ id: 'x', vehicle: '10T lorry', from: i % 5 ? 'Shanghai' : 'Port of Shanghai', to: 'Port Klang', rate: 700 + i * 10, per: 'Trip', availability: 'Available' }] }));
-let html = LT.listPage();
-check('the list: the search first, then the timeline of what is listed, then the route by its usual name', html.indexOf('lq-search2') < html.indexOf('lq-tlcard') && html.indexOf('lq-tlcard') < html.indexOf('lq-routes') && /Validity timeline <small>21 quotations/.test(html) && (html.match(/data-lq-fold=/g) || []).length === 1 && /<b>Shanghai <i/.test(html), html.slice(0, 300));
-check('… which shows the eight that end next, and can show all', (html.match(/class="lq-tlrow /g) || []).length === 8 && /The 8 that end next, of 21 quotations/.test(html) && /Show all 21/.test(html));
-check('… and says how a quotation writes the route when it is another way', (html.match(/title="The route as this quotation writes it">Port of Shanghai → Port Klang</g) || []).length === 4, (html.match(/as this quotation writes it/g) || []).length);
-LS.tlAll = true; check('all of them when asked', (LT.listPage().match(/class="lq-tlrow /g) || []).length === 21); LS.tlAll = false;
-html = LT.compareHtml();
-check('Compare rates: the five lowest of a lorry, then all of them when asked', (html.match(/class="lq-offer[ "]/g) || []).length === 5 && /Show all 21 rates/.test(html) && !/Sdn Bhd<\/tspan>/.test(html) && /class="lq-cwho" dx="7">Haulier A Example</.test(html), (html.match(/class="lq-offer[ "]/g) || []).length);
+let html = LT.listPage();   // 1D20: the list, by route
+check('the list: one route by its usual name, with its suppliers of today and the lowest rate', (html.match(/<th scope="row">/g) || []).length === 1 && /class="h">Shanghai<|class="k">Shanghai</.test(html) && /12 suppliers/.test(html) && /<b>730<\/b>/.test(html), html.slice(html.indexOf('<tbody'), html.indexOf('<tbody') + 700));
+const theRoute = [...LT.routeMap(LS.quotes).values()][0]; LS.page = 'route'; LS.rk = theRoute.key; LS.vkOn = '';
+html = LT.routePage(theRoute);
+check('its page: the validity of the eight that end next, and all when asked', (html.match(/class="lq-tlrow /g) || []).length === 8 && /The 8 that end next, of 21 quotations/.test(html) && /Show all 21/.test(html), (html.match(/class="lq-tlrow /g) || []).length);
+LS.tlAll = true; check('… all of them when asked', (LT.routePage(theRoute).match(/class="lq-tlrow /g) || []).length === 21); LS.tlAll = false;
+check('… every rate from the lowest, the ended ones left out until asked for', (html.match(/class="ql-tr[^"]*" data-go data-lq-open/g) || []).length === 21 && /Show 3 that ended/.test(html) && !/Sdn Bhd<\/button>/.test(html), (html.match(/class="ql-tr[^"]*" data-go data-lq-open/g) || []).length);
+LS.page = '';
 html = LT.insightsHtml();
 check('Insights: a column a supplier, as many as fit, the others a page further', /<b>1 to 9<\/b> of 12 suppliers/.test(html) && (html.match(/<th scope="col" title=/g) || []).length === 9 && /data-lq-cols="-1" disabled/.test(html), (html.match(/to \d+<\/b> of \d+ suppliers/g) || []));
 LS.quotes = []; LS.colAt = 0;
 // more quotations than fit side by side
 const dozen = Array.from({ length: 12 }, (_, i) => rec('d' + i, { recordNo: 'Q-' + i, supplier: 'Supplier ' + String.fromCharCode(65 + i) + ' Example', origin: 'Shanghai', destination: 'Port Klang', lines: [line('Ocean freight 40HC', String(5000 + (i * 7 % 12) * 10))] }));
-T.S.list = dozen; T.S.route = ''; T.S.cxGroup = ''; T.S.cxHide = {}; T.S.cxPage = null;
+T.S.list = dozen; T.S.ended = false; const boardOf = list => { T.S.list = list; return T.compareBoardHtml(T.routeContext(T.routeOf(list[0]), false)); }; T.S.cxGroup = ''; T.S.cxHide = {}; T.S.cxPage = null;
 const heads = h => (h.match(/class="qr-cx-c" style="background:([^"]+)"/g) || []);
-let board = T.compareBoardHtml(dozen);
+let board = boardOf(dozen);
 check('twelve quotations: eight side by side, the lowest first, the others a page further', /<b>1 to 8<\/b> of 12 quotations/.test(board) && heads(board).length === 8 && board.indexOf('Supplier A') < board.indexOf('Q-7') && /data-qcxpage="-1" disabled/.test(board), board.slice(0, 200));
 check('each of the eight has its own colour', new Set(heads(board)).size === 8, heads(board));
-T.S.cxPage.n = 1; board = T.compareBoardHtml(dozen);
-check('the last page is full too; the lowest of all stays named', /<b>5 to 12<\/b> of 12 quotations/.test(board) && heads(board).length === 8 && /Lowest valid<\/span><b>Supplier A Example/.test(board) && !/<em>lowest<\/em>/.test(board) && /data-qcxpage="1" disabled/.test(board));
-check('three quotations need no pages', !/qr-cx-pager/.test(T.compareBoardHtml(dozen.slice(0, 3))));
+T.S.cxPage.n = 1; board = boardOf(dozen);
+check('the last page is full too; the lowest of all stays named', /<b>5 to 12<\/b> of 12 quotations/.test(board) && heads(board).length === 8 && /Lowest valid<\/span><p><b>RM [\d,.]+<\/b> <em>Supplier A Example/.test(board) && !/<em>lowest<\/em>/.test(board) && /data-qcxpage="1" disabled/.test(board));
+check('three quotations need no pages', !/qr-cx-pager/.test(boardOf(dozen.slice(0, 3))));
 let sent = null; ctx.fetch = async (u, o) => { sent = { u, b: JSON.parse(o.body) }; return { ok: true, blob: async () => ({}) }; };
 (async () => {
   await D.excel('x', [Q]);

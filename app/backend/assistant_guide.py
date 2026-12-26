@@ -52,7 +52,7 @@ HOWTO = [
      'Compare a rate with earlier prices', ('In the job, press **Last Price** above the worksheet: every fee shows what was invoiced or quoted before.',
                                             '**Compare with history** checks one fee line, with the route, the size and the unit you choose. In **AI Verification** the tab **Price history** does the same for any fee.')),
     ('similar_trip', 'request', (r'\bsimilar (?:trip|route|shipment|job|quotation)s?\b', r'\bquoted\b.{0,30}\bbefore\b'),
-     'Find an earlier trip like this one', ('**Quote Data** → type the route in the search: every kept quotation for it is listed with its rates, vehicle and validity.',
+     'Find an earlier trip like this one', ('**Quote Data** → type the route in the search and click it: its own page compares every supplier, the lowest first, with how long each is valid and how the prices moved.',
                                             'In a job, **Lorry rates for this route →** opens the ones that fit. You can also ask me, for example "haulage from [place] to [place]".')),
     ('job_duplicate', 'quotation', (r'\b(duplicate|copy|clone|repeat|reuse)\b.{0,24}\b(jobs?|quotations?)\b',),
      'Copy a job', ('In **Jobs**, press **Duplicate** on the job\'s line (or open it → **More actions** → **Duplicate job**).',

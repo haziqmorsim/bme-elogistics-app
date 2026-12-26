@@ -79,26 +79,26 @@ check('Lorry Quotes in the menu: Shipping › Work Orders, Packing List, Deliver
       and ("views:['workorder','packing','delivery','lorry']" in read('web/bm_phone_bar.js') or "views:['quotation','verification','lorry']" in read('web/bm_phone_bar.js'))   # 1C84: under Procurement
       and "{k:'lorry',label:'Lorry quotes',url:'/api/quotation-lorry-quotes'" in read('web/bm_find.js') and "id:'new-lorry'" in read('web/bm_find.js'))
 check('… the page loads with the hub (lorry_view.js) and its files the first time it is opened',
-      re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and ("'lorry_quotes.js?v='+V" in lv or "'lorry_quotes.js'+Q('lorry_quotes.js')" in lv) and re.search(r"window\.BMLorryView=\{show,hide,go(,open)?\};", lv)
+      re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and ("'lorry_quotes.js?v='+V" in lv or "'lorry_quotes.js'+Q('lorry_quotes.js')" in lv) and re.search(r"window\.BMLorryView=\{show,hide,go(,open)?[,}]", lv)
       and re.search(r'left_nav\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_phone_bar\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_find\.js\?v=1C(7[7-9]|8\d)', idx))
 check('… another page opened by code: this one steps aside', "/\\bbm-(quotation|packing|request|workorder|delivery)-active\\b/" in lv)
-check('Compare: a card a lorry (written any way: 10T lorry · 10 ton lorry · 10T 24ft), per trip and per day apart, the suppliers as bars',
-      "const k=o.rk+'#'+o.vk+'#'+o.per;" in lq and 'class="lq-o-bar"' in lq and 'L.parse(raw)' in lq)
-check('… the lowest is a rate that can be used: still valid, the lorry not "not available"; an expired one struck through',
-      "use:usableState(st)&&l.availability!=='Not available'" in lq and "g.low=use[0]||null" in lq and '.lq-offer.exp .lq-o-rate b{text-decoration:line-through' in lqcss)
+check('Compare: a lorry (written any way: 10T lorry · 10 ton lorry · 10T 24ft), per trip and per day apart, the suppliers as bars',   # 1D20: on the page of the route
+      "const k=o.rk+'#'+o.vk+'#'+o.per;" in lq and 'function rankHtml(g,L)' in lq and 'L.parse(raw)' in lq)
+check('… the lowest is a rate that can be used: still valid, the lorry not "not available"; an expired one never counts',
+      "use:usableState(st)&&l.availability!=='Not available'" in lq and "g.low=use[0]||null" in lq and 'if(o.use&&!o.odd&&!m.has(o.sk))' in lq)
 check('Quotations: validity said plainly (Valid until · Ends in 9 days · Expired · From), Edit · Renew · Delete (asked twice)',
       all(x in lq for x in ('Valid until ${esc(dlabel(q.validUntil))}', 'Ends in ${left} days', 'Expired ${esc(dlabel(q.validUntil))}', 'data-lq-renew=', 'data-lq-edit=', 'data-lq-del=', 'Delete — sure?')))
 check('the form: type, Enter, next — Enter in the last box adds a line, Ctrl+S saves, Esc asks before losing changes',
       "if(e.key==='Enter'&&t.matches('.lq-lrow [data-f]')" in lq and "(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'" in lq and 'data-lq-discard' in lq
       and 'function keep(t)' in lq)
 check('… Valid until is quick to set (1M · 3M · 6M · 1Y)', 'data-lq-valid="${n}"' in lq and 'function addMonths(iso,n)' in lq)
-check('… Export: every rate as a CSV for Excel', 'function csv()' in lq and "\\ufeff" in lq)
+check('… Export: every rate as an Excel file', 'async function csv()' in lq and "T.excel('Lorry quotes '" in lq)
 check('the API: /api/quotation-lorry-quotes (same access as the other Shipping pages), errors said, two people at once told',
       "if url.startswith('/api/quotation-lorry-quotes'):" in srv and "lorry_quotes.QuoteError as exc:return self.respond(409 if 'a moment ago'" in srv)
 check('Insights: suppliers ranked, a matrix, the validity on a timeline, the rates over time (1C78: the list of findings is gone, asked for)',
-      all(x in lq for x in ('class="lq-sups"', 'function matrixHtml(M,col)', 'function timelineHtml(col)', 'function drawTrend()')) and 'function insightNotes(M)' not in lq)
+      all(x in lq for x in ('class="lq-sups"', 'function matrixHtml(M,col)', 'function timelineHtml(col,', 'function trendHtml(key,')) and 'function insightNotes(M)' not in lq)
 check('Plan a trip: route, date, a lorry or the cargo weight → each supplier\'s total (one 20T or two 10T, whichever costs less), valid on that date, the cheapest and by how much',
-      all(x in lq for x in ('function planModel()', 'okDate=(!q.validFrom||q.validFrom<=d)&&q.validUntil>=d', "cands.push(opt([{x:B,n:nB},{x:Sm,n:Math.ceil(rem/Sm.t-1e-9)}]))", 'is the cheapest — RM ${money(fair[1].total-lo.total)} less than', 'cannot be used for this trip')))
+      all(x in lq for x in ('function planModel()', 'okDate=(!q.validFrom||q.validFrom<=d)&&q.validUntil>=d', "cands.push(opt([{x:B,n:nB},{x:Sm,n:Math.ceil(rem/Sm.t-1e-9)}]))", 'is the cheapest, RM ${money(fair[1].total-lo.total)} less than', 'that cannot be used for this trip')))
 check('Terms on a quotation: toll & permits, free waiting, waiting per hour, payment days — shown beside the rates',
       "name=\"terms.toll\"" in lq and 'function termsWords(t)' in lq and "TOLL = ('Included', 'At cost', 'Not stated')" in read('backend/lorry_quotes.py'))
 for f in ('web/lorry_quotes.js', 'web/lorry_view.js', 'web/lorry_quotes.css', 'web/packing_photos.js', 'web/packing_photos.css'):

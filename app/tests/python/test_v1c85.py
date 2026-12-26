@@ -40,7 +40,7 @@ for f in ('web/quote_records.js', 'web/quote_records.css', 'web/quote_record_cal
     check('English only: ' + f, not re.search('[㐀-鿿]', read(f)))
 check('the job page loads the calculator before the route quotes, and the new files', 'src="quote_record_calc.js?v=1C85"></script><script src="job_lorry_pick.js?v=1C85"' in wbh
       and all(re.search(re.escape(f) + r'\?v=1C8[5-9]', wbh) for f in ('quotation_workbench.js', 'job_analysis.js', 'job_analysis.css', 'quotation_templates.css')))
-check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),'quote_records.js'" in rv)
+check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'quote_records.js'" in rv)
 check('the hub loads the new menu', all(re.search(re.escape(f) + r'\?v=1C8[5-9]', idx) for f in ('left_nav.js', 'bm_phone_bar.js', 'lorry_view.js', 'request_view.js', 'bm_notify.js')))
 
 # ── "Quote Data" in the menu, Quote records first ──────────────────────────────────────────────────────────
@@ -68,14 +68,10 @@ check('other suppliers of the route compared for the same cargo, by kind of fee 
       and "'Freight & surcharges'" in calc and "'Customs & documents'" in calc and '<em>lowest</em>' in qr)
 
 # ── many quotations kept tidy ─────────────────────────────────────────────────────────────────────────────
-# 1C85: a route opens into a table of all its quotations; open or fold every route
-check('routes fold; an open route lists its quotations in a table; open or fold every route', 'data-qfold=' in qr and 'class="qr-rtable"' in qr and "a === 'openall'" in qr and 'MAX_IN_ROUTE' not in qr)
-check('an order: valid first, cheapest, newest, supplier; a mode filter', 'data-qsort' in qr and "cheap: (a, b)" in qr and 'data-qmode' in qr and '(!S.mode || x.mode === S.mode)' in qr)
-check('the timeline: a window (6 months, 1 year, 2 years, all), one line per route, folded by itself past 16 quotations',
-      "['6m', '6 months']" in qr and 'data-qgfold=' in qr and 'qr-g-stack' in qr and 'S.list.length > 16' in qr and "localStorage.setItem('bm.qr.grange'" in qr)
-check('the 1C84 timeline is kept; the tiles are a Status filter', 'function ganttHtml(list)' in qr and 'qr-g-bar st-${k}' in qr and '--qr-now:${now}%' in qr and 'data-qstatus' in qr)
-check('a phone: the form never wider than the screen', '.qr-app .qr-fees,.qr-app .qr-fsec,.qr-app .qr-fee{grid-template-columns:minmax(0,1fr)}' in qrcss
-      and '@media (max-width:900px){.qr-app .qr-body{grid-template-columns:minmax(0,1fr)}' in qrcss)
+# 1D20: the list stays short however many quotations there are: by route, by supplier or one after another, in pages; a route on a page of its own
+check('three ways to look at the list; a route opens on its page with all its quotations', "UI.views([['routes', 'Routes', nR], ['suppliers', 'Suppliers', nS], ['all', 'All quotations', list.length]]" in qr and 'function routePage(r)' in qr and 'function supplierPage(s)' in qr and 'UI.pager(' in qr)
+check('an order for each way; the kind of cargo as a filter', "UI.field('Order', 'data-qsort', ORDERS[S.view]" in qr and "cheap: (a, b)" in qr and 'data-qkind' in qr)
+check('a phone: the form never wider than the screen', '.qr-app .qr-fees,.qr-app .qr-fsec,.qr-app .qr-fee{grid-template-columns:minmax(0,1fr)}' in qrcss)
 
 # ── a conflict: replace with a reason, rate by rate ────────────────────────────────────────────────────────
 check('the same supplier on the same route: shown while filling in, asked on saving', 'function conflictsOf(f)' in qr and 'class="qr-conflict"' in qr
@@ -170,8 +166,7 @@ check('quote records are not reviewed any more (no block, no badge, no "Not revi
       and "const revTag=s=>'';" in read('web/job_lorry_pick.js') and 'data-lqp-review=' not in read('web/job_lorry_pick.js'))
 check('a quote record can be deleted for good, asked on the page', 'data-qa="delask"' in qr and 'Delete ${esc(x.recordNo)} for good?' in qr and '/delete`' in qr
       and "dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)" in srv)
-check('the timeline: a short bar has its words beside it; no end date is a short dashed stub', "narrow ? ' narrow' : ''" in qr and 's + 21' in qr
-      and 'html body .qr-app .qr-g-bar.narrow i{position:absolute;left:100%' in read('web/quote_records.css'))
+check('the validity: its words stand beside the bar, never in it', '<span class="qr-cx-dates">' in qr and 'function vShort(x)' in qr)
 check('the reader shows what adds up and what it corrected', 'qr-aicheck' in qr and 'Corrected while reading' in qr and 'Valid until counted' in qr)
 AR2 = AR
 v = AR2.validity({'quoteDate': '2026-11-05', 'validityNote': 'Valid for 90 days'})

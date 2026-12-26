@@ -63,7 +63,7 @@ check('Quote records: a conflict or a record deleted meanwhile is shown in the f
       and all(x in qj for x in ('data-qa="stalemine">Save mine over theirs', 'data-qa="staletheirs">Use their version (drop mine)', 'data-qa="gonenew">Save it as a new quote record')))
 check('Quote records: "mine over theirs" saves against the revision now stored; "theirs" reads the list again and shows it',
       "if (a === 'stalemine' && S.form && S.stale && !S.stale.gone) { readForm(); S.form.rev = S.stale.rev; S.stale = null; return save(true); }" in qj
-      and "S.cur = S.list.find(x => x.id === id) || null; render(); toast('Their version is shown" in qj)
+      and "await refresh(true); const r = S.list.find(q => q.id === id); if (r) showSaved(r); else closeForm(); toast('Their version is shown" in qj)
 check('Trips: the save and the quiet distance save say which revision they were made from',
       "rev:S.trip?(S.trip.rev||0):undefined,lorries,stops" in tj and "id:t.id,rev:t.rev||0,date:t.date" in tj)
 check('Trips: a conflict or a trip deleted meanwhile is shown in the form with the choices; opening another trip clears it',
@@ -72,7 +72,7 @@ check('Trips: a conflict or a trip deleted meanwhile is shown in the form with t
       and "S.editing=false;S.conflict=null;S.gone=false;S.step=t.quotationId?2:3;" in tj)
 check('Quote records: Edit starts from the record as stored now (the list may be old) and says when it changed meanwhile',
       "S.stale = null; const was = x.rev || 0; await refresh();" in qj and "toast(`Shows the latest version — ${esc(y.revBy || 'someone else')} changed it" in qj
-      and "if (!y) { S.cur = null; render(); toast('This quote record was deleted by someone else', 'bad'); return; }" in qj)
+      and "if (!y) { back(); toast('This quote record was deleted by someone else', 'bad'); return; }" in qj)
 check('Trips: the form starts from the trip as stored now when nothing was typed yet (what was typed is compared, not the road line)',
       'const typedOf=f=>JSON.stringify([f.customer,f.project,f.origin,f.destination' in tj
       and 'if(into&&!S.conflict&&!S.gone&&typedOf(S.form)===typedOf(formOf(S.trip)))' in tj)

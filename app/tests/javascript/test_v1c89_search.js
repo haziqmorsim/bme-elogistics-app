@@ -43,7 +43,7 @@ const src=f=>fs.readFileSync(W+f,'utf8');
 for(const f of ['master_list.js','packing_page.js','packing_board.js','packing_photos.js','invoice_verification.js','land_dashboard.js','admin_accounts.js','unit_quantity.js','supplier_workflow.js'])
   ok(/function tm\(hay,q\)\{/.test(src(f))&&/S0\.textMatch\(hay,q\)/.test(src(f)),f+': the search in parts');
 ok(/<script src="bm_smart_search\.js\?v=1C89"><\/script>/.test(src('quotation_packing_list.html')),'the packing list page loads the search');
-ok(/lqParsed\(\)/.test(src('lorry_quotes.js'))&&/lq-sf-chips/.test(src('lorry_quotes.js')),'Lorry Quotes: the search in parts with its chips');
+ok(/lqParsed\(\)/.test(src('lorry_quotes.js'))&&/chips=lqChips\(\)/.test(src('lorry_quotes.js')),'Lorry Quotes: the search in parts with its chips');
 ok(/groups\.every\(g=>rest\(r,g\.join\(' '\)\)\)/.test(src('bm_journey_search.js')),'Journey and the Data Table: each word part on its own');
 // ── Map supplier quote: Quote records and Lorry Quotes together ─────────────────────────────────────────────────
 const wb=src('quotation_workbench.js');

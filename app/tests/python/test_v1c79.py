@@ -160,9 +160,9 @@ check('… a route that reads (view access), says when Claude is not set up', "i
 check('Analysis: the three figures above the Over time chart are gone (asked); Per km keeps its own',
       'function timeTiles(' not in ja and 'Lowest for this job' not in ja and 'function kmTiles(M,B)' in ja)
 check('Lorry Quotes: "Ask for new rates" on a quotation ending or ended and not yet renewed — WhatsApp, e-mail or copy',
-      'const askable=q=>' in lq and 'function renewedBy(q)' in lq and 'https://wa.me/${esc(ph)}?text=' in lq and 'mailto:?subject=' in lq and 'data-lq-copy' in lq
-      and '.lq-app .lq-ask{' in lqcss)
-check('… "Ending soon" and "Expired" open those quotations', 'data-lq-kgo="${go}"' in lq and "if(t.dataset.lqKgo){S.tab='quotes';" in lq)
+      'const askable=q=>' in lq and 'function renewedBy(q)' in lq and 'data-lq-send="wa"' in lq and 'data-lq-send="mail"' in lq and 'data-lq-send="copy"' in lq
+      and 'window.BMQuoteData.send(d.lqSend,ta.value' in lq)   # 1D20: the words as they were changed are sent, not the first ones
+check('… "Ending in 14 days", "Ask for new rates" and "Expired" show those quotations', "UI.states(states,S.show,'data-lq-show')" in lq and "['ask','Ask for new rates'" in lq)
 check('no Chinese in the lorry and analysis files', not re.search('[一-鿿]', lq + lqcss + ja))
 
 # ── the job: approval, ticks, lock, lump sums ──────────────────────────────
@@ -363,14 +363,13 @@ check('… a rate "per tonne", "TONNE", "per trip", "trips" is read as its unit 
       [LQ._per(v) for v in ('Tonne', 'per Tonne ', 'MT', 'per trip', 'TRIPS', 'Day', 'xx', None, {})] == ['Ton', 'Ton', 'Ton', 'Trip', 'Trip', 'Day', 'Trip', 'Trip', 'Trip'])
 
 # ── Lorry Quotes: the chart, and a rate far out of line ─────────────────────
-check('Compare: a chart of every supplier\'s lowest rate, lorry by lorry, per trip or per tonne (kept on this computer); a bar opens its quotation',
-      'function chartCard(gs,allSups)' in lq and 'function rateChart(gs,col,per)' in lq and "const CHART_KEY='bm.lq.chart';" in lq
-      and 'data-lq-chart="tonne"' in lq and 'data-lq-open="${esc(b.o.q.id)}"' in lq and '.lq-chcard' in lqcss)
+check('Compare: a bar for every lorry, its lowest rate and up to how much the others ask, per trip or per tonne (kept on this computer); a bar opens its suppliers',
+      'function lowestBars(r,keys)' in lq and "const CHART_KEY='bm.lq.chart';" in lq and "['tonne','Per tonne']" in lq and 'data-lq-von="${esc(x.k)}"' in lq)
 check('… colours follow the supplier (A–Z), not the rank; a rate quoted per ton sits with the trip rates worked out per tonne',
-      'function supColors(' in lq and "if(mode==='tonne'&&hasT&&byPer.has('Ton'))" in lq and 'perT&&!o.perTon?(t?o.rate/t:null):o.rate' in lq)
-check('a rate more than 5× (or under a fifth of) the other suppliers\' rates for the same lorry is marked "Check": never the lowest, never the scale, named on top',
-      "b.odd=m>0&&(b.v>m*5?'high':b.v<m/5?'low':null)" in lq and "o.odd=m>0&&o.rate>m*5?'high':m>0&&o.rate<m/5?'low':null" in lq
-      and 'const use=g.items.filter(x=>x.use&&!x.odd)' in lq and 'lq-oddtag' in lq and '<b>Check:</b>' in lq and '.lq-oddtag' in lqcss)
+      'function supColors(' in lq and "if(ton&&at('Ton'))L.push(" in lq and 'ton?(t?o.rate/t:null):o.rate' in lq)
+check('a rate more than 5× (or under a fifth of) the other suppliers\' rates for the same lorry is marked "check": never the lowest, never the scale',
+      "o.odd=m>0&&o.rate>m*5?'high':m>0&&o.rate<m/5?'low':null" in lq
+      and 'const use=g.items.filter(x=>x.use&&!x.odd)' in lq and lq.count('Far from the other rates for this lorry: a typing slip?') >= 3)   # 1D20: said in the shared list, no tag of its own
 check('… Plan a trip never calls such a rate the cheapest; it is listed after the others, marked Check',
       "x.odd=m>0&&(x.rate>m*5||x.rate<m/5)" in lq and '(!!a.odd-!!b.odd)' in lq and 'const fair=use.filter(r=>!r.odd),lo=fair[0]' in lq)
 
@@ -387,7 +386,7 @@ check('Deliveries: under the DL no. the project no. (every project of a shared l
 check('Combine: "Print for the packer" — one sheet: the steps in the plan and those to confirm, item line by item line, fill and weight after, boxes to tick, the containers',
       'data-pkc-print' in cb and 'function printSheet()' in cb and '&#9744; Done' in cb and '&#9744; Not possible — why:' in cb and "'to confirm'" in cb and 'Containers (estimate,' in cb)
 check('Lorry Quotes › Compare: beside a rate, how it moved since the same supplier\'s earlier quotation of the same lorry ("▲10% since Jun")',
-      'function prevOf(o)' in lq and "class=\"lq-prev ${ch>0?'up':'down'}\"" in lq and '.lq-app .lq-prev.up' in lqcss)
+      'function prevOf(o)' in lq and "lq-prev ${ch>0?'up':'down'}" in lq and 'small.lq-prev.up' in read('web/quote_data_ui.css'))
 
 check('Work Orders: "Loading…" (not "0 in BoilerMech" and zeros) until the list has come',
       "W.loaded?`${W.orders.length} in BoilerMech" in read('web/workorders.js') and "${W.loaded?n(k):'·'}" in read('web/workorders.js') and "const V='1C79'" in read('web/workorder_view.js'))

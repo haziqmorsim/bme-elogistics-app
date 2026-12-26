@@ -35,20 +35,18 @@ check('Analysis: the totals stand out (a band for each section, a strong grand t
 qr = read('web/quote_records.js')
 check('Quote Data: what a quotation comes to, at a glance — no sentence comparing it with the lowest (asked)', 'function heroHtml(x, cargo)' in qr and 'more than the lowest' not in qr and 'qr-hpos' not in qr and 'id="qrHero"' in qr)
 qrcss, lq, lqcss = read('web/quote_records.css'), read('web/lorry_quotes.js'), read('web/lorry_quotes.css')
-# Quote Data laid out like Jobs: the button on top, the timeline, search and filters, the routes; a quotation on a page of its own
-i_new, i_tools, i_gantt, i_routes = qr.find('data-qa="new"'), qr.find('`${tools}${list.length || S.list.length ?'), qr.find('compareBoardHtml(boardList)'), qr.find('}${routesBlock}`')
-check('Quote records: New quote record on top, then search & filters (1C87: moved up, asked), then the comparison, then the routes', min(i_new, i_gantt, i_tools, i_routes) > 0 and i_tools < i_gantt < i_routes
-      and 'qr-hero2' in qr and 'qr-search2' in qr and "placeholder=\"A supplier, QR no., fee, project" in qr)
-check('Quote records: a route opens into its suppliers\u2019 quotations; a row opens the quotation', 'function routeHtml(g, open)' in qr and 'function rowHtml(x, g)' in qr and 'data-qopen=' in qr and 'aria-expanded="${open}"' in qr)
-check('Quote records: the quotation on a page of its own — back to the list, Edit, Replace, Withdraw, Delete', 'function pageHtml(inner, kind)' in qr and '← Quote records' in qr and 'data-qa="edit"' in qr
+# Quote Data laid out like Jobs: the buttons on top, search and filters, the list; a route, a supplier and a quotation on a page of their own (1D20)
+check('Quote records: New quote record on top, then the ways of looking at the list, search & filters, then the list', "return head + tools + hint + body;" in qr and 'data-qa="new"' in qr and 'placeholder="Supplier, place, quotation no., fee …"' in qr)
+check('Quote records: a route opens on its page with its suppliers\u2019 quotations; a row opens the quotation', 'function routePage(r)' in qr and 'function quoteRow(x, o)' in qr and 'data-qopen=' in qr)
+check('Quote records: the quotation on a page of its own \u2014 the way back, Edit, Replace, Withdraw, Delete', 'function pageHtml(inner, kind)' in qr and "UI.crumbs(kind === 'form' ? 'data-qa=\"cancel\"' : 'data-qa=\"back1\"', trail)" in qr and 'data-qa="edit"' in qr
       and 'data-qa="delask"' in qr and "a === 'tolist'" in qr)
-check('Quote records: the list keeps its place — back to the list scrolls to the quotation opened', 'S.last' in qr and 'tr.was' in qr or ('S.last' in qr and '.was' in qrcss))
+check('Quote records: the list keeps its place — back to the list scrolls to the quotation opened', 'S.last' in qr and "' was'" in qr and '.was{' in read('web/quote_data_ui.css'))
 check('Quote records: the quotation facts (no., date, file, added) at the top, not under the fees; the SST with the fees (1D19)', all(k in qr[qr.find('<dl class="qr-facts qr-ship">'):][:1600] for k in ("fact('Supplier quotation no.'", "fact('Quotation date'", "fact('Scanned file'", "fact('Added'")))
-check('Quote records: a route table on a phone becomes cards', '.qr-rtable' in qrcss and '@media (max-width:' in qrcss and 'qr-rtable tr' in qrcss)
-check('Lorry Quotes: the timeline on top, then search & filters, then the routes; a quotation on its own page', 'function listPage()' in lq and 'function quotePage(q)' in lq and 'function pageBar()' in lq
-      and 'lq-search2' in lq and 'data-lq-open' in lq and 'data-lq-tolist' in lq)
-check('Lorry Quotes: compare, plan and insights are pages of their own, opened from the search bar', 'data-lq-page="compare"' in lq and 'data-lq-page="plan"' in lq and 'data-lq-page="insights"' in lq)
-check('Lorry Quotes: the same lorries from the other suppliers, on the quotation page', 'The same lorries from the other suppliers' in lq)
+check('Quote Data: on a phone every row becomes a card', all(k in read('web/quote_data_ui.css') for k in ('.ql[data-w="s"]', '.ql-tr', 'table.ql-card')))
+check('Lorry Quotes: search & filters, then the rate card; a quotation on its own page', 'function listPage()' in lq and 'function quotePage(q)' in lq and 'const topBar=' in lq
+      and 'data-lq-q' in lq and 'data-lq-open' in lq and 'data-lq-tolist' in lq)
+check('Lorry Quotes: plan and insights are pages of their own; the rates are compared on the page of the route', 'data-lq-page="plan"' in lq and 'data-lq-page="insights"' in lq and 'function routePage(r)' in lq and 'function compareTable(r,R,keys)' in lq)
+check('Lorry Quotes: where each rate stands among the suppliers, on the quotation page', '<span>Among the suppliers</span>' in lq and 'function standing(o)' in lq)
 check('Quote Data colours: dark not too dark, light not too bright', '--qr-surf' in qrcss and '#eef2f6' in qrcss and '#243047' in lqcss)
 lp = read('web/packing_loadplan.js')
 check('load plan: no sentences, short marks only', 'pkl-say' not in lp and 'lp-chips2' in lp and '✓ The least possible' in lp)

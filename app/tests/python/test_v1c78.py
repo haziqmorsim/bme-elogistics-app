@@ -49,8 +49,8 @@ check('… and the reader of quotations is loaded with it', ("window.BMQuoteDoc?
 
 # ── Lorry Quotes: how many lorries, import ─────────────────────────────────
 check('a line keeps how many lorries they have (form column "Lorries", compare, quotation, CSV)',
-      'data-f="units"' in lq and 'placeholder="Lorries"' in lq and "lorr${o.l.units===1?'y':'ies'} · " in lq and "'Lorries'" in lq)
-check('… planning more lorries than they have says so', '<em class="warn">they have ${p.x.l.units}</em>' in lq)
+      'data-f="units"' in lq and 'placeholder="Lorries"' in lq and "UI.count(o.l.units,'lorry','lorries')" in lq and "'Lorries'" in lq)
+check('… planning more lorries than they have says so', '<span class="t-soon">they have ${p.x.l.units}</span>' in lq)
 check('Import: a button on the page, in the form and when nothing is there yet; a file dropped on the page',
       lq.count('data-lq-import') >= 3 and 'lq-dropping' in lq and 'Import a quotation (Excel, PDF, scan)' in lq)
 check('… read on the server (the same reader as supplier quotes), AI when the text is not clear',
@@ -172,7 +172,7 @@ check('Jobs editor: empty UOM boxes no longer say "UOM" in every cell; the SST n
       and '#supplierTotals .total-card:not(:first-child) .tax-basis-audit{display:none!important}' in wbcss)
 check('a job\'s "Lorry rates for this route" opens Lorry Quotes › Plan a trip with its origin and destination (only where the menu has Lorry Quotes)',
       'id="qxLorryRates" hidden' in qhtml and "h.BMLorryView.go({plan:{from:v('origin'),to:v('destination'),date:v('date'),t:kg>0?" in wb
-      and "if(msg.plan){S.tab='plan';" in lq and 'a job dated in the past: plan for today' in lq)
+      and "if(msg.plan){S.plan.from=" in lq and 'a job dated in the past: plan for today' in lq)
 check('new files are fetched (versions)', re.search(r'quotation_workbench\.css\?v=1C(7[89]|[89]\d)', qhtml) and re.search(r'quotation_workbench\.js\?v=1C(7[89]|[89]\d)', qhtml)
       and re.search(r'packing_view\.js\?v=1C(7[89]|[89]\d)', idx) and re.search(r'lorry_view\.js\?v=1C(7[89]|[89]\d)', idx))   # 1C79 or later
 

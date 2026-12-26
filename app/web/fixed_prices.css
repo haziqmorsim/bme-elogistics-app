@@ -1,50 +1,105 @@
-/* BoilerMech 1D16 — Quote Data › Fixed Prices (fixed_prices.js); the page look is lorry_quotes.css (.lq-app) */
-.fp-app .fp-card{padding:0;overflow:hidden}
-.fp-app .fp-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;font-variant-numeric:tabular-nums}
-.fp-app .fp-table th,.fp-app .fp-table td{padding:10px 12px;text-align:left;vertical-align:middle;overflow-wrap:anywhere;border:0;border-bottom:1px solid var(--line)}
-.fp-app .fp-table thead th{font-size:12px;font-weight:700;color:var(--muted);background:var(--panel2);text-transform:none;letter-spacing:0;position:static}
-.fp-app .fp-table tbody tr:last-child td{border-bottom:0}
-.fp-app .fp-table .num{text-align:right}
-.fp-app .fp-table th:nth-child(1){width:12%}.fp-app .fp-table th:nth-child(3){width:18%}.fp-app .fp-table th:nth-child(4){width:10%}
-.fp-app .fp-table th:nth-child(5){width:13%}.fp-app .fp-table th:nth-child(6){width:13%}.fp-app .fp-table th:nth-child(7){width:172px}
-.fp-app .fp-table td small{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
-.fp-app .fp-ed td{vertical-align:top}
-.fp-app .fp-ed input+input{margin-top:6px}
-.fp-app .fp-act{white-space:nowrap;text-align:right!important}
-.fp-app .fp-act>*+*{margin-left:6px}
-.fp-app .fp-act .lq-btn{min-height:34px;padding:5px 12px}
-.fp-app tr.old td:not(.fp-act){color:var(--muted)}
-.fp-app tr.flash td{background:var(--goodSoft)}
-.fp-app .fp-ed td{background:var(--accentSoft);padding:8px 6px}
-.fp-app .fp-ed input,.fp-app .fp-ed select{width:100%;min-width:0;box-sizing:border-box;min-height:36px;padding:6px 8px;border:1px solid var(--line2);border-radius:9px;background:var(--panel);color:var(--ink);font-size:13.5px}
-.fp-app .fp-ed .num input{text-align:right}
-.fp-app .fp-ed :is(input,select):focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accentSoft)}
-.fp-app .fp-err td{color:var(--bad);font-weight:650;background:var(--badSoft)}
-.fp-app .fp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* BoilerMech 1D20 — Quote Data › Fixed Prices (fixed_prices.js): what this tab has of its own; the lists, the filters and
+   the buttons are quote_data_ui.css. :is(.fp-app,#q…) is only there to outrank the older layers. */
+:is(.fp-app,#q#q#q#q#q#q) .fp-items{--cols:minmax(0,1.7fr) minmax(0,.8fr) 110px 112px minmax(0,1.3fr) 112px 16px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-sups{--cols:minmax(0,1.8fr) 120px 130px minmax(0,1fr) 16px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-all{--cols:minmax(0,.75fr) minmax(0,1.5fr) minmax(0,1.3fr) 96px minmax(0,.8fr) minmax(0,1.05fr) minmax(0,1.05fr) 66px}
+:is(.fp-app,#q#q#q#q#q#q) .ql-tr.open>.ql-go{transform:rotate(180deg)}
+:is(.fp-app,#q#q#q#q#q#q) .ql-tr.open{background:var(--c-plate2)}
+/* what is under a service or a supplier that is open */
+:is(.fp-app,#q#q#q#q#q#q) .fp-in{border-top:1px solid var(--c-line);background:var(--c-plate2)}
+:is(.fp-app,#q#q#q#q#q#q) .fp-in .ql-tr{min-height:46px;padding-left:34px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-in .ql-tr:first-child{border-top:0}
+:is(.fp-app,#q#q#q#q#q#q) .fp-in .ql-tr.flash,:is(.fp-app,#q#q#q#q#q#q) .fp-all .ql-tr.flash{background:var(--c-goodSoft)}
+:is(.fp-app,#q#q#q#q#q#q) .fp-in .ql-foot{padding-left:34px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-of-item .ql-tr{--cols:minmax(0,1.7fr) 110px minmax(0,1.3fr) minmax(0,1.2fr) 66px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-of-sup .ql-tr{--cols:minmax(0,1.6fr) 110px minmax(0,.8fr) minmax(0,1.1fr) minmax(0,1.1fr) 66px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-act{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+/* the price being typed */
+:is(.fp-app,#q#q#q#q#q#q) .fp-ed{padding:12px var(--ql-x);border-top:1px solid var(--c-line);background:var(--c-cobaltSoft)}
+:is(.fp-app,#q#q#q#q#q#q) .fp-in .fp-ed{padding-left:34px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-new{padding-bottom:14px;border-color:var(--c-cobalt)}
+:is(.fp-app,#q#q#q#q#q#q) .fp-new .fp-ed{padding:0;border:0;background:none}
+:is(.fp-app,#q#q#q#q#q#q) .fp-ed .ql-f{flex:1 1 150px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-ed .ql-f.k{flex:1 1 140px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-ed .ql-f.n{flex:1 1 130px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-ed .ql-f.grow{flex:3 1 250px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-ed .ql-f.wide{flex:2 1 200px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-ed .fp-act{flex:0 0 auto;margin-left:auto;padding-bottom:1px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-del{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;font-weight:600}
+:is(.fp-app,#q#q#q#q#q#q) .fp-err{margin:10px 0 0;color:var(--c-bad);font-size:14px;font-weight:600}
+:is(.fp-app,#q#q#q#q#q#q) .fp-err.ql-note{margin:0 0 12px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-said{margin:0 0 12px;padding:10px 14px;border-radius:var(--c-r2);background:var(--c-goodSoft);color:var(--c-good);font-size:14px;font-weight:600}
+/* a narrower page: the note and where it stands go under the name */
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-items{--cols:minmax(0,1.6fr) minmax(0,.8fr) 86px 96px minmax(0,1.2fr) 96px 16px}
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-items :is(.ql-lh,.ql-tr){column-gap:12px}
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-all{--cols:minmax(0,1.5fr) minmax(0,1.2fr) 92px minmax(0,.8fr) minmax(0,1fr) 62px}
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-all :is(.ql-lh>:nth-child(1),.ql-lh>:nth-child(6),.ql-tr>.k,.ql-tr>.p){display:none}
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-of-item .ql-tr{--cols:minmax(0,1.4fr) 92px minmax(0,1.2fr) minmax(0,1.1fr) 62px;column-gap:12px;padding-left:26px}
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-of-sup .ql-tr{--cols:minmax(0,1.5fr) 92px minmax(0,.8fr) minmax(0,1.1fr) 62px;column-gap:12px;padding-left:26px}
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-of-sup .ql-tr>.v{grid-column:4;grid-row:1}
+:is(.fp-app[data-w="m"],#q#q#q#q#q#q) .fp-of-sup .ql-tr>.p{display:none}
+/* a phone: a card a row */
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .ql-list .ql-lh{display:none}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-items,.fp-sups)>.ql-tr{grid-template-columns:minmax(0,1fr) auto 16px;gap:3px 10px;align-items:start;min-height:0;padding:12px var(--ql-x)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-items,.fp-sups)>.ql-tr>.w{grid-column:1;grid-row:1}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-items,.fp-sups)>.ql-tr>.r{grid-column:2;grid-row:1}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-items,.fp-sups)>.ql-tr>.ql-go{grid-column:3;grid-row:1}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-items>.ql-tr>.u{grid-column:1;grid-row:2;font-size:13px;color:var(--c-ink3)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-items>.ql-tr>.s{grid-column:1;grid-row:3;font-size:13px}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-items>.ql-tr>.q{grid-column:2;grid-row:2;font-size:13px;color:var(--c-ink3)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-items>.ql-tr>.q small.b{display:inline;margin-left:4px}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .ql-tr>.v small.b{display:inline;margin-left:4px}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-items>.ql-tr>.h{display:none}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-sups>.ql-tr>.q{grid-column:1;grid-row:2;text-align:left;font-size:13px;color:var(--c-ink3)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-sups>.ql-tr>.v{grid-column:2;grid-row:2;font-size:13px;text-align:right}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr{grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:baseline;min-height:0;padding:12px var(--ql-x)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr>.w{grid-column:1;grid-row:1}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr>.r{grid-column:2;grid-row:1}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr>.s{grid-column:1/-1;grid-row:2;font-size:13px}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr>.u{grid-column:1;grid-row:3;font-size:13px;color:var(--c-ink3)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr>.p{display:block;grid-column:2;grid-row:3;font-size:13px;text-align:right}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr>.v{grid-column:1;grid-row:4;font-size:13px}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) :is(.fp-in,.fp-all) .ql-tr>.fp-act{grid-column:2;grid-row:4}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-of-item .ql-tr>.v{grid-row:3}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-of-item .ql-tr>.fp-act{grid-row:4}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-all .ql-tr>.k{display:none}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-in .ql-foot,:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-in .fp-ed{padding-left:var(--ql-x)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-act .ql-btn.sm{min-height:36px}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-ed .fp-act{flex:1 1 100%}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-ed .fp-act .ql-btn{flex:1 1 0;min-height:44px}
 /* 1D19 · a price list from Excel, checked before it is saved */
-.fp-app .fp-imp{padding:0;overflow:hidden}
-.fp-app .fp-imp>p{margin:14px 16px}
-.fp-app .fp-imph{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 16px}
-.fp-app .fp-imph>div:first-child{flex:1 1 380px;min-width:0}
-.fp-app .fp-imph h2{margin:0 0 4px;font-size:16px;overflow-wrap:anywhere}.fp-app .fp-imph p{margin:0;font-size:13px;color:var(--muted);max-width:78ch}
-.fp-app .fp-impb{display:flex;flex-wrap:wrap;gap:8px}.fp-app .fp-imp>.fp-impb{padding:0 16px 14px}
-.fp-app .fp-imp .fp-table{border-top:1px solid var(--line)}
-.fp-app .fp-imp select{width:100%;min-width:0;min-height:34px;padding:4px 6px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px}
-.fp-app .fp-tick{display:inline-flex;align-items:center;gap:7px;min-height:32px;cursor:pointer;font-weight:600}
-.fp-app .fp-tick input{width:17px;height:17px;margin:0;accent-color:var(--accent)}
-.fp-app .fp-bad td{color:var(--muted)}.fp-app .fp-table td small.fp-why{margin:0;color:var(--bad);font-weight:650}
-.fp-app .fp-said{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--goodSoft);color:var(--good);font-weight:650;font-size:13.5px}
-@media (max-width:980px){
- .fp-app .fp-table,.fp-app .fp-table tbody,.fp-app .fp-table tr,.fp-app .fp-table td{display:block;width:auto}
- .fp-app .fp-table thead{display:none}
- .fp-app .fp-ed td[data-l="What is charged"]{display:block}.fp-app .fp-ed td[data-l="What is charged"]::before{display:block;margin-bottom:4px}
- .fp-app .lq-seg{flex-wrap:wrap;height:auto;max-width:100%}
- .fp-app .fp-table tr{padding:10px 14px;border-bottom:1px solid var(--line)}
- .fp-app .fp-table td,.fp-app .fp-ed td{display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;align-items:center;padding:4px 0;border:0;text-align:left;background:none}
- .fp-app .fp-table td::before{content:attr(data-l);font-size:12px;font-weight:700;color:var(--muted)}
- .fp-app .fp-table td.num,.fp-app .fp-ed .num input{text-align:left}
- .fp-app .fp-table td.fp-act{display:flex;justify-content:flex-end}.fp-app .fp-table td.fp-act::before,.fp-app .fp-table td[colspan]::before{content:none}
- .fp-app .fp-table td[colspan]{display:block}
- .fp-app .fp-ed input,.fp-app .fp-ed select{font-size:16px}
- .fp-app .fp-imp select{font-size:16px}.fp-app .fp-impb{flex:1 1 100%}.fp-app .fp-impb .lq-btn{flex:1 1 0;justify-content:center}
-}
+:is(.fp-app,#q#q#q#q#q#q) .fp-imp>p{margin:14px var(--ql-x)}
+:is(.fp-app,#q#q#q#q#q#q) .fp-imph{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px var(--ql-x)}
+:is(.fp-app,#q#q#q#q#q#q) .fp-imph>div:first-child{flex:1 1 380px;min-width:0}
+:is(.fp-app,#q#q#q#q#q#q) .fp-imph h2{margin:0 0 4px;font-size:18px;font-weight:600;overflow-wrap:anywhere}
+:is(.fp-app,#q#q#q#q#q#q) .fp-imph p{margin:0;font-size:13.5px;color:var(--c-ink3);max-width:78ch}
+:is(.fp-app,#q#q#q#q#q#q) .fp-impb{display:flex;flex-wrap:wrap;gap:8px}
+:is(.fp-app,#q#q#q#q#q#q) .fp-imp>.fp-impb{padding:0 var(--ql-x) 14px}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table{width:100%;margin:0;border-collapse:collapse;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table :is(th,td){position:static;padding:10px 12px;border:0;border-top:1px solid var(--c-line);background:none;color:var(--c-ink);font:400 14px/1.4 var(--c-sans);letter-spacing:0;text-align:left;text-transform:none;vertical-align:middle;overflow-wrap:anywhere}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table thead th{background:var(--c-plate2);color:var(--c-ink3);font-size:12.5px!important;font-weight:600}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table :is(th,td):first-child{padding-left:var(--ql-x)}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table .num{text-align:right}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table td b{font-weight:600}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table th:nth-child(1){width:14%}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table th:nth-child(3){width:18%}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table th:nth-child(4){width:11%}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table th:nth-child(5){width:12%}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table th:nth-child(6){width:13%}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table th:nth-child(7){width:170px}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table td small{display:block;margin-top:2px;font-size:12.5px;color:var(--c-ink3)}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table tr.old td{color:var(--c-ink3)}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table tr.fp-bad td{color:var(--c-ink3)}
+:is(.fp-app,#q#q#q#q#q#q) table.fp-table td small.fp-why{margin:0;color:var(--c-bad);font-weight:600}
+:is(.fp-app,#q#q#q#q#q#q) .fp-imp select{width:100%;min-width:0;min-height:36px;padding:4px 8px;border:1px solid var(--c-line2);font:500 14px/1.2 var(--c-sans)}
+:is(.fp-app,#q#q#q#q#q#q) .fp-tick{display:inline-flex;align-items:center;gap:7px;min-height:32px;margin:0;cursor:pointer;font-weight:600}
+:is(.fp-app,#q#q#q#q#q#q) .fp-tick input{width:17px;height:17px;margin:0;accent-color:var(--c-cobaltFill)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table,:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table :is(tbody,tr,td){display:block;width:auto}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table thead{display:none}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table tr{padding:11px var(--ql-x);border-top:1px solid var(--c-line)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table td,:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table td:first-child{display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;align-items:center;padding:4px 0;border:0}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table td::before{content:attr(data-l);font-size:12.5px;font-weight:600;color:var(--c-ink3)}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) table.fp-table td.num{text-align:left}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-imp select{font-size:16px;min-height:42px}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-impb{flex:1 1 100%}
+:is(.fp-app[data-w="s"],#q#q#q#q#q#q) .fp-impb .ql-btn{flex:1 1 0;min-height:44px}

@@ -178,8 +178,8 @@ check('Shipments: ticking two lists opens the Compare page too (it stayed grey u
       and "t.checked?pick.add(t.dataset.pick):pick.delete(t.dataset.pick);tabState();return render()" in page)
 
 lq, lqc = read('web/lorry_quotes.js'), read('web/lorry_quotes.css')
-check('Lorry Quotes: Compare as cards or as one table (the choice is remembered); the search is one box, not a box in a box',
-      "CVIEW_KEY='bm.lq.cview'" in lq and 'function tableCard(' in lq and 'data-lq-cview' in lq and '.lq-tblcard' in lqc and re.search(r"const V='1C(8\d)';", read('web/lorry_view.js')))   # 1C83: or later
+check('Lorry Quotes: the rates of a route as one table, every supplier going down (1D20); the search is one box, not a box in a box',
+      'function compareTable(r,R,keys)' in lq and 'class="ql-card"' in lq and 'style="border:0!important' not in lq and re.search(r"const V='1C(8\d)';", read('web/lorry_view.js')))   # 1C83: or later
 
 wb, jd, jc = read('web/quotation_workbench.html'), read('web/job_dashboard.js'), read('web/jobs_1c80.css')
 check('Jobs: a calm "Open" on every row, the job page head in one band, and the overview charts redraw when their box gets its width',
@@ -211,7 +211,7 @@ check('… on a phone the words take the top over a soft fade and the chapters a
 hub, pages = read('web/bm_v1c_design.css'), read('web/bm_v1c_pages.css')
 check('one look for the whole system: every page title the same size (34 px; they ran from 32 to 50)',
       'body .workspace-heading h2,\nhtml[data-bm-skin]:not(#v1c):not(#v1c):not(#t80) body .main :is(.iw-intro,.sw-hero,.ai-hero,.analytics-hero) :is(h1,h2){font-size:34px!important' in hub
-      and '.bm-mhead-t h1{font-size:34px!important' in pages and '.lq-app .lq-top h1{font-size:34px' in lqc and '#packingView .pk-title h1{font-size:34px' in css)
+      and '.bm-mhead-t h1{font-size:34px!important' in pages and '.ql-head h2{font-size:34px' in read('web/quote_data_ui.css') and '#packingView .pk-title h1{font-size:34px' in css)
 check('… and one main button: the same green in the hub, Jobs, Lorry Quotes and Packing List (white on it passes AA)',
       hub.count('background-image:linear-gradient(180deg,#3c71df,#3166d7)!important') == 1 and 'button.primary:not(.quotation-row-actions *){background:linear-gradient(180deg,#3c71df,#3166d7)!important' in pages
       and 'html:not([data-theme="dark"]) .lq-app .lq-primary{background:linear-gradient(180deg,#3c71df,#3166d7)' in lqc)
