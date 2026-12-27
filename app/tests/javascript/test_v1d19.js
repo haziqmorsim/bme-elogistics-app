@@ -116,13 +116,14 @@ check('Insights: a column a supplier, as many as fit, the others a page further'
 LS.quotes = []; LS.colAt = 0;
 // more quotations than fit side by side
 const dozen = Array.from({ length: 12 }, (_, i) => rec('d' + i, { recordNo: 'Q-' + i, supplier: 'Supplier ' + String.fromCharCode(65 + i) + ' Example', origin: 'Shanghai', destination: 'Port Klang', lines: [line('Ocean freight 40HC', String(5000 + (i * 7 % 12) * 10))] }));
-T.S.list = dozen; T.S.ended = false; const boardOf = list => { T.S.list = list; return T.compareBoardHtml(T.routeContext(T.routeOf(list[0]), false)); }; T.S.cxGroup = ''; T.S.cxHide = {}; T.S.cxPage = null;
+T.S.list = dozen; T.S.ended = false; let rank = ''; const boardOf = list => { T.S.list = list; const X = T.routeContext(T.routeOf(list[0]), false); rank = T.rankHtml(X); return T.moreHtml(X); }; T.S.cxView = 'fees'; T.S.cxGroup = '';   // 1D22: the ranking, then the fees side by side T.S.cxHide = {}; T.S.cxPage = null;
 const heads = h => (h.match(/class="qr-cx-c" style="background:([^"]+)"/g) || []);
 let board = boardOf(dozen);
 check('twelve quotations: eight side by side, the lowest first, the others a page further', /<b>1 to 8<\/b> of 12 quotations/.test(board) && heads(board).length === 8 && board.indexOf('Supplier A') < board.indexOf('Q-7') && /data-qcxpage="-1" disabled/.test(board), board.slice(0, 200));
+check('… the ranking above names all twelve, the lowest first and marked', (rank.match(/class="ql-tr[^"]*" data-go data-qopen/g) || []).length === 12 && /class="ql-tr low" data-go data-qopen="d0"[\s\S]*?Supplier A Example/.test(rank) && (rank.match(/t-ok">lowest</g) || []).length === 1, rank.slice(0, 900));
 check('each of the eight has its own colour', new Set(heads(board)).size === 8, heads(board));
 T.S.cxPage.n = 1; board = boardOf(dozen);
-check('the last page is full too; the lowest of all stays named', /<b>5 to 12<\/b> of 12 quotations/.test(board) && heads(board).length === 8 && /Lowest valid<\/span><p><b>RM [\d,.]+<\/b> <em>Supplier A Example/.test(board) && !/<em>lowest<\/em>/.test(board) && /data-qcxpage="1" disabled/.test(board));
+check('the last page is full too; the lowest of all stays named in the ranking', /<b>5 to 12<\/b> of 12 quotations/.test(board) && heads(board).length === 8 && /class="ql-tr low" data-go data-qopen="d0"/.test(rank) && !/<em>lowest<\/em>/.test(board) && /data-qcxpage="1" disabled/.test(board));
 check('three quotations need no pages', !/qr-cx-pager/.test(boardOf(dozen.slice(0, 3))));
 let sent = null; ctx.fetch = async (u, o) => { sent = { u, b: JSON.parse(o.body) }; return { ok: true, blob: async () => ({}) }; };
 (async () => {

@@ -3357,7 +3357,7 @@ function qtRenderBlank(){
  // 1C83: the lorry quotes of the route — the panel follows the route, the trips and the lorry typed
  const LP=window.BMJobLorryPick;
  const lpCtx=()=>({origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),trips:($('#qtBTrips')?.value||'').trim(),toast,
-  kind:qsKind(),cbm:qsFigure($('#qtBCbm')?.value),weight:qsFigure($('#qtBWeight')?.value,true),conts:qsContCount(),post:qsPost,openQuote:qsOpenQuote,
+  kind:qsKind(),cbm:qsFigure($('#qtBCbm')?.value),weight:qsFigure($('#qtBWeight')?.value,true),conts:qsContCount(),equip:equipParse(QS.eq||''),post:qsPost,openQuote:qsOpenQuote,
   onTrips:v=>{QS.trips=v;const i=$('#qtBTrips');if(i&&i.value!==v)i.value=v;qsFootText()},
   onSuppliers:names=>{const was=new Set((QS.lpSups||[]).map(qsNorm));QS.sups=QS.sups.filter(n=>!was.has(qsNorm(n)));QS.lpSups=names.slice();
    const rest=QS.sups.slice();QS.sups=[];qsAddSuppliers([...names,...rest]);const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario());const st=$('#qsSupHead');if(st)st.textContent=qsSupHead();qsEqRowsRefresh();qsLorryDedupe();qsFootText()}});
@@ -3708,7 +3708,7 @@ async function qtCreateBlank(btn){
  const custom=QS.myFees.filter(f=>!QX_SVC.test(f.name)),svcTyped=QS.myFees.filter(f=>QX_SVC.test(f.name));
  const scFees=sc?sc.sections.map((sec,si)=>({sec,fees:sec.fees.map((f,fi)=>QS.fees.has(si+':'+fi)?f:null).filter(Boolean)})):[];
  // 1D16: the fixed prices ticked — each needs its quantity; a ticked fee of the same service without a price gives way to it
- const fixed=[];for(const [id,t] of QS.fixed||[]){const x=window.BMFixedPrices&&BMFixedPrices.byId(id);if(!x)continue;const n=BMFixedCalc.quantity(x.unit,qsFixJob());const q=amount(String(t.typed?t.qty:n.qty).replace(/,/g,'').trim());
+ const fixed=[];for(const [id,t] of QS.fixed||[]){const x=window.BMFixedPrices&&BMFixedPrices.byId(id);if(!x)continue;const n=BMFixedPrices.count(x,qsFixJob());const q=amount(String(t.typed?t.qty:n.qty).replace(/,/g,'').trim());
   if(q===null||!(q>0)){const el=$(`[data-fx-tqty="${id}"]`);el?.setAttribute('aria-invalid','true');el?.focus();return toast(`${x.name}: ${(n.ask||'type the quantity').replace(/^How/,'how')}`)}fixed.push(BMFixedPrices.line(x,q))}
  const svcFees=[...scFees.flatMap(x=>x.fees.filter(f=>QX_SVC.test(f.name))),...svcTyped].filter(f=>!fixed.some(x=>x.kind===qxSvcKind(f.name)));
  const anything=sc||lp||custom.length||svcFees.length||fixed.length||QS.sups.length;
@@ -3830,7 +3830,7 @@ async function fxPackages(){if(FX.lists||!BMFixedPrices.list().some(x=>x.kind===
 function fxDraw(){const a=document.activeElement,k=a&&a.dataset&&a.dataset.fxQty;qxServicesRender();if(k){const n=$(`[data-fx-qty="${k}"]`);if(n){n.focus();n.select()}}}
 function fxOpen(kind){FX.kind=kind;FX.all=false;FX.qty={};qxServicesRender();fxPackages();$('#qxSvcPanel .fx-pick [data-fx-add]')?.focus({preventScroll:true})}
 function fxAdd(id){const x=BMFixedPrices.byId(id);if(!x)return;const inp=$(`[data-fx-qty="${id}"]`);const q=amount(String(inp?.value||'').replace(/,/g,'').trim());
- if(q===null||!(q>0)){inp?.setAttribute('aria-invalid','true');inp?.focus();return toast(BMFixedCalc.quantity(x.unit,fxJob()).ask||'Type the quantity')}
+ if(q===null||!(q>0)){inp?.setAttribute('aria-invalid','true');inp?.focus();return toast(BMFixedPrices.count(x,fxJob()).ask||'Type the quantity')}
  const L=svcList(),line=BMFixedPrices.line(x,q);const blank=y=>!String(y.rate||'').trim()&&!String(y.supplier||'').trim();
  const empty=L.find(y=>(y.kind||'Other service')===x.kind&&blank(y));   // an empty fumigation line is filled, not left beside the new one
  if(empty){delete empty.prevRate;Object.assign(empty,line)}else{if(L.length>=QX_SVC_MAX)return toast(`Up to ${QX_SVC_MAX} services`);L.push({id:uuid(),...line})}
@@ -4113,6 +4113,8 @@ function qaLorryFit(rows,sid,old){
  if(!want.length)return;
  const offers=QA.lines.map((l,i)=>{let spec=BMLorry.parse((l.description||'')+' '+(l.eqTag||''));const sr=BMLorry.parse(l.raw||'');if(sr.known&&(spec.feet==null||spec.tonnes==null)&&(sr.feet!=null||sr.tonnes!=null))spec={...sr,feet:sr.feet??spec.feet,tonnes:sr.tonnes??spec.tonnes,label:sr.label};return spec.known&&l.rate!=null&&!l.status?{i,spec,rate:l.rate,label:spec.label,extra:/\b(additional|extra|per\s+drop|waiting|detention|overnight|standby)\b/i.test(l.description||'')}:null}).filter(Boolean);
  if(!offers.length)return;
+ if(QA.recordLoad&&qaFromRecord())return;   // 1D22: the fees shown are for the load picked in the dialog
+ const boxes=want.some(w=>w.spec.kind==='container');
  const taken=new Set();
  for(const w of want){
   const best=BMLorry.ranked(w.spec,offers.filter(o=>!taken.has(o.i)))[0];if(!best)continue;
@@ -4121,7 +4123,8 @@ function qaLorryFit(rows,sid,old){
   p.why=`Lorry ${best.label} for “${(w.r.name||'').slice(0,40)}”${best.fit.why?' — '+best.fit.why:''}`;
   qaFillDefaults(p,QA.lines[best.i],sid,old[best.i]&&old[best.i].sig===QA.lines[best.i].description?old[best.i]:null);
  }
- for(const o of offers){if(taken.has(o.i)||o.extra)continue;const p=QA.plan[o.i];if(p.edited.use||p.edited.rowId)continue;
+ for(const o of offers){if(taken.has(o.i)||o.extra||o.spec.kind==='container'&&!boxes)continue;const p=QA.plan[o.i];   // 1D22: the ocean freight of a 40HC is not "another lorry size"
+ if(p.edited.use||p.edited.rowId)continue;
   if(p.action==='match'&&want.some(w=>w.r.id===p.rowId)){p.action='skip';p.use=false;p.why='Another lorry size — not one of this job’s lorries'}
   else if(p.action==='new'){p.use=false;p.why='Another lorry size — not one of this job’s lorries (tick it to add it)'}}
 }
@@ -4536,6 +4539,8 @@ function qaDialog(){
   const ai=e.target.closest('[data-qa-addign]');if(ai){qaAddIgnored(Number(ai.dataset.qaAddign));return;}
   const eq=e.target.closest('[data-qa-eq]');if(eq){qaSetEqMode(eq.dataset.qaEq);return;}
   const t=e.target.closest('[data-qa-src]');if(t){QA.src=t.dataset.qaSrc;m.querySelectorAll('[data-qa-src]').forEach(b=>b.setAttribute('aria-selected',String(b===t)));m.querySelector('.qa-paste').hidden=QA.src!=='paste';m.querySelector('.qa-file').hidden=QA.src!=='file';m.querySelector('.qa-record').hidden=QA.src!=='record';if(QA.src==='paste')$('#qaText').focus();if(QA.src==='record')qaLoadRecords();}
+  const lb=e.target.closest('[data-qa-load]');if(lb&&QA.recordWhole){const had={};for(const k of ['source','sourceOk','contentOk','dupBlock','supplierHint','supplierHintManual'])had[k]=QA[k];   // 1D22: another load of the same quotation
+   qaUseRecord(QA.recordWhole,true,lb.dataset.qaLoad);Object.assign(QA,had);qaRender();return}
   const rb=e.target.closest('[data-qa-rec]');if(rb){const id=rb.dataset.qaRec;const lq=(QA.lorry||[]).find(x=>x.id===id);if(lq){qaUseLorry(lq);return}const r=(QA.records||[]).find(x=>x.id===id);if(r)qaUseRecord(r);}});
  m.addEventListener('input',e=>{if(e.target&&e.target.id==='qaRecFind')qaRenderRecords();});
  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();qaClose();}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('#qaApply').disabled)qaApply();}});
@@ -4630,7 +4635,7 @@ function qaRenderRecords(){
    <small>${esc(r.ref||'Lorry quote')} · ${r.lines.length} lorr${r.lines.length>1?'ies':'y'}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${r.state==='future'?' · <em class="warn">not valid yet</em>':r.state==='soon'?' · <em class="warn">ends soon</em>':''}${fit(r)>=1?' · <em>this route</em>':''}</small></button>`
   :`<button type="button" class="qa-rec${fit(r)?' fit':''}${QA.recordId===r.id?' on':''}" data-qa-rec="${esc(r.id)}" role="listitem">
    <span class="qa-rec-k qr" title="A supplier's quotation in Quote Data › Quote records">QR</span><b>${esc(r.supplier||'Supplier')}</b><span>${esc(r.origin||'?')} → ${esc(r.destination||'?')}</span>
-   <small>${esc(r.recordNo||'')}${r.mode?' · '+esc(r.mode):''} · ${(r.lines||[]).length} rate${(r.lines||[]).length>1?'s':''}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${r.future?` · <em class="warn">not valid yet, from ${esc(String(r.validFrom).slice(0,10))}</em>`:''}${fit(r)?' · <em>this route</em>':''}</small></button>`).join('')
+   <small>${esc(r.recordNo||'')}${r.mode?' · '+esc(r.mode):''} · ${window.BMQuoteCalc&&BMQuoteCalc.loads&&BMQuoteCalc.loads(r).length>1?esc(BMQuoteCalc.loads(r).map(k=>BMQuoteCalc.loadName(k)).join(', '))+' · ':''}${(r.lines||[]).length} rate${(r.lines||[]).length>1?'s':''}${r.validUntil?' · valid to '+esc(String(r.validUntil).slice(0,10)):''}${r.future?` · <em class="warn">not valid yet, from ${esc(String(r.validFrom).slice(0,10))}</em>`:''}${fit(r)?' · <em>this route</em>':''}</small></button>`).join('')
   +(list.length>60?`<p class="qa-rec-empty">${list.length-60} more — type more to narrow the list.</p>`:'');
 }
 /** 1C89 · a haulier's rates for one route (Lorry Quotes) as the supplier's quote: every lorry it prices, per trip (the
@@ -4674,8 +4679,16 @@ const qaN3=v=>String(Math.round(Number(v)*1000)/1000);
 /** the cargo in words: "3.4 CBM · 1,200 kg" */
 function qaCargoWords(c){if(!c)return '';const f=v=>Number(v).toLocaleString('en-MY',{maximumFractionDigits:3});
  return [c.cbm?f(c.cbm)+' CBM':'',c.kg?f(c.kg)+' kg':''].filter(Boolean).join(' · ')}
-function qaUseRecord(r,quiet){
- QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;QA.record=r;QA.fill={};
+/** 1D22 · a quotation with a price for several loads (LCL, 20ft, 40HC …, a lorry of 10 tonnes): what this job ships — the equipment planned
+ *  for this supplier, else for another ('20FT+40HC' for both sizes), else what the quotation was quoted for. It can be changed in the dialog */
+function qaJobLoad(r,L){const C=window.BMQuoteCalc,me=qsNorm(r.supplier),plans=(doc?.suppliers||[]).slice().sort((a,b)=>(qsNorm(b.name)===me)-(qsNorm(a.name)===me)).map(s=>Array.isArray(s.equipmentPlan)?s.equipmentPlan:[]);
+ for(const p of plans){const on=new Set();for(const e of p){if(!(Number(e.qty)>0))continue;const t=String(e.type||''),b=C.boxes(t)[0],k=b?(b==='40'||b==='40GP'?'40FT':b):/\bLCL\b/i.test(t)?'LCL':'LORRY '+C.vehicleOf({type:t},'LORRY');if(L.includes(k))on.add(k)}
+  if(on.size)return [...on].sort((a,b)=>C.loadOrder(a)-C.loadOrder(b)).join('+')}
+ return C.quotedLoad(r)}
+function qaUseRecord(whole,quiet,load){
+ const LC=window.BMQuoteCalc,loads=LC&&LC.loads?LC.loads(whole):[],on=loads.length>1?(load&&load.split('+').every(k=>loads.includes(k))?load:qaJobLoad(whole,loads)):'',r=on?LC.forLoad(whole,on)||whole:whole;
+ const at=l=>{const L0=whole.lines||[],i=L0.indexOf(l);return i>=0?i:L0.findIndex(x=>x.type===l.type&&x.rate===l.rate&&x.uom===l.uom&&(x.section||'')===(l.section||''))};   // the fee's place in the whole quotation
+ QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;QA.record=r;QA.recordWhole=whole;QA.recordLoad=on;QA.fill={};
  // 1C87: every fee of the record, as the quotation says it: a fee included in another price, at cost or to be advised
  // keeps that status; a fee charged only if incurred and an alternative come unticked (tick one to use it); a percentage
  // comes as what it amounts to; a rate per CBM, W/M, kg or ton for this job's cargo (else the cargo quoted), with its
@@ -4683,14 +4696,14 @@ function qaUseRecord(r,quiet){
  const C=window.BMQuoteCalc;const cargo=qaRecordCargo(r);const est=C?C.estimate(r,cargo):null;const rowOf=new Map();
  if(est)for(const sec of est.sections)for(const row of sec.rows)rowOf.set(row.line,row);
  QA.recordCargo=cargo;QA.recordEst=est;const pct=QA.recordSst;
- const isDisc=l=>!l.cond&&!l.alt&&Number(l.rate)<0;const amt=l=>C?(C.amount(l,cargo)||0):0;const r2=v=>Math.round(v*100)/100;
+ const isDisc=l=>!l.cond&&!l.alt&&Number(l.rate)<0;const amt=l=>C?(C.amount(l,cargo,false,r)||0):0;const r2=v=>Math.round(v*100)/100;
  QA.recordDiscount=r2(-(r.lines||[]).filter(isDisc).reduce((a,l)=>a+amt(l),0));
  QA.recordDiscountSstBase=r2(-(r.lines||[]).filter(l=>isDisc(l)&&l.sst).reduce((a,l)=>a+amt(l),0));
  QA.recordDiscountOf=(r.lines||[]).filter(isDisc).map(l=>String(l.type||'Discount'));
  const OF={freight:'of the freight',all:'of all the fees',value:'of the cargo value'};
  const cw=qaCargoWords(cargo),whose=cargo&&cargo.job?'this job’s':'the quoted';
  const has=u=>u==='CBM'?cargo&&cargo.cbm!=null:u==='KG'||u==='TON'?cargo&&cargo.kg!=null:u==='W/M'?cargo&&(cargo.cbm!=null||cargo.kg!=null):false;
- QA.lines=(r.lines||[]).map((l,i)=>[l,i]).filter(([l])=>!isDisc(l)).map(([l,i])=>{const u=String(l.uom||'').toUpperCase(),pc=u==='%';const rate=Number(l.rate);const row=rowOf.get(l);
+ QA.lines=(r.lines||[]).map(l=>[l,at(l)]).filter(([l])=>!isDisc(l)).map(([l,i])=>{const u=String(l.uom||'').toUpperCase(),pc=u==='%';const rate=Number(l.rate);const row=rowOf.get(l);
   const pa=pc&&row&&row.counted?row.amount:undefined;
   const status=l.alt?'alt':l.cond==='incl'?'included':l.cond==='if'?'if':l.cond==='cost'?'at-cost':l.cond==='tba'||(pc&&pa==null)?'tba':'';
   const cur=l.currency&&l.currency!=='MYR'?l.currency:(r.currency||'MYR');
@@ -4728,6 +4741,10 @@ function qaLumpHtml(r){if(!r)return '';const l=(r.lines||[]).filter(x=>Number(x.
  if(r.lump&&l.length)rows.push(`<div class="qa-lump"><b>Lump sum — one price for the whole job</b><span>${inc.length?`It covers: ${esc(inc.join(', '))}.`:'The quotation does not say what it covers — ask the supplier before you compare it.'}${ex.length?` Not included: ${esc(ex.join(', '))}.`:''}</span></div>`);
  else if(ex.length&&r.read)rows.push(`<div class="qa-lump plain"><b>Not included</b><span>${esc(ex.join(', '))}</span></div>`);
  return rows.join('')}
+/** 1D22 · the loads the quotation has a price for: one of them goes into the job */
+function qaLoadsHtml(){const w=QA.recordWhole,C=window.BMQuoteCalc,L0=w&&QA.recordLoad&&C?C.loads(w):[];if(L0.length<2)return '';
+ const L=[...new Set([C.shippedLoads(w).join('+'),QA.recordLoad].filter(k=>k.includes('+'))),...L0];   // two sizes together first
+ return `<div class="qa-loads" role="group" aria-label="What this job ships"><b>This job ships</b>${L.map(k=>{const v=C.forLoad(w,k),t=C.estimate(v,qaRecordCargo(v)).total;return `<button type="button" data-qa-load="${esc(k)}" aria-pressed="${k===QA.recordLoad}">${esc(C.loadName(k))}${t>0?` <small>RM ${MONEY(t)}</small>`:''}</button>`}).join('')}</div>`}
 /** 1C87 · a quote record in the dialog: what it is, what the ticked fees come to against what the quotation comes to for
  *  this cargo, and its SST and discount for this supplier (each can be left out) */
 function qaRecordBoxHtml(){
@@ -4747,7 +4764,7 @@ function qaRecordBoxHtml(){
  const had=amount(sup?.sstAmount)||0,hadD=Number(sup?.discount)||0;
  const rows=[pct>0?`<label><input type="checkbox" data-qa-fill="sst" ${QA.fill.sst!==false?'checked':''}><span>SST ${esc(String(pct))}% on the ticked fees that carry it: <b>RM ${MONEY(S.sst)}</b> → this supplier’s SST amount${had>0&&!replace?` <small>(added to its RM ${MONEY(had)})</small>`:''}</span></label>`:'',
   QA.recordDiscount>0?`<label><input type="checkbox" data-qa-fill="disc" ${QA.fill.disc!==false?'checked':''}><span>Discount <b>RM ${MONEY(QA.recordDiscount)}</b>${QA.recordDiscountOf.length?' ('+esc(QA.recordDiscountOf.join(', ').slice(0,80))+')':''} → this supplier’s discount${hadD>0&&!replace?` <small>(it has RM ${MONEY(hadD)} — kept)</small>`:''}</span></label>`:''].filter(Boolean);
- return `${chips.length?`<div class="qa-meta">${chips.map(([k,v])=>`<span><small>${esc(k)}</small>${esc(String(v).slice(0,60))}</span>`).join('')}</div>`:''}${qaLumpHtml(r)}${check}${rows.length?`<div class="qa-fill"><b>${r.read?'Also from the quotation':'Also from the quote record'}</b>${rows.join('')}</div>`:''}`;
+ return `${chips.length?`<div class="qa-meta">${chips.map(([k,v])=>`<span><small>${esc(k)}</small>${esc(String(v).slice(0,60))}</span>`).join('')}</div>`:''}${qaLoadsHtml()}${qaLumpHtml(r)}${check}${rows.length?`<div class="qa-fill"><b>${r.read?'Also from the quotation':'Also from the quote record'}</b>${rows.join('')}</div>`:''}`;
 }
 /** 1C89 · a haulier's rate card in the dialog: whose, which route, until when, and what the ticked lorries come to */
 function qaLorryBoxHtml(){const r=QA.record||{},S=qaRecordSums();const trips=parseInt(String(doc?.meta?.trips||'').replace(/[^\d]/g,''),10)||0;

@@ -72,18 +72,62 @@ UNITS = {'CONT': 'CONT', 'CONTS': 'CONT', 'CNTR': 'CONT', 'CONTAINER': 'CONT', '
          'BL': 'B/L', 'B/L': 'B/L', 'DAY': 'DAY', 'DAYS': 'DAY'}
 
 
+# 1D22 · a price of its own for a high cube, an open top, a flat rack or a reefer (web/fixed_price_calc.js has the same)
+BOXES = {'HC': 'HC', 'HQ': 'HC', 'HIGHCUBE': 'HC', 'OT': 'OT', 'OPENTOP': 'OT', 'FR': 'FR', 'FLATRACK': 'FR', 'RF': 'RF', 'RH': 'RF', 'REEFER': 'RF'}
+SIZED = {'HC': 'HC container', 'OT': 'ft open top', 'FR': 'ft flat rack', 'RF': 'ft reefer', 'FT': 'ft container'}
+
+
 def unit_of(v):
-    """'40ft container', "per 40'", '40 foot' -> 40FT; 'per case', 'cases' -> CASE; a unit not known stays as typed."""
+    """'40ft container', "per 40'", '40 foot' -> 40FT; "40'HC", '40HQ container' -> 40HC; 'per case', 'cases' -> CASE; a unit not known
+    stays as typed."""
     w = re.sub(r'^PER\s+', '', _clean(v, 40).upper()).strip(' .')
-    m = re.fullmatch(r"(20|40|45)\s*(?:FT|FEET|FOOT|FOOTER|'|’)?\s*(?:CONT|CONTS|CNTR|CONTAINER|CONTAINERS)?", w)
+    m = re.fullmatch(r"(20|40|45)\s*(?:FT|FEET|FOOT|FOOTER|'|’)?\s*(GP|DC|DV|HC|HQ|HIGH\s?CUBE|OT|OPEN\s?TOP|FR|FLAT\s?RACK|RF|RH|REEFER)?\s*(?:CONT|CONTS|CNTR|CONTAINER|CONTAINERS)?", w)
     if m:
-        return m.group(1) + 'FT'
+        k = BOXES.get(re.sub(r'\s', '', m.group(2) or ''), 'FT')
+        return m.group(1) + ('FT' if m.group(1) == '45' or m.group(1) == '20' and k == 'HC' else k)
     return UNITS.get(w, w[:20])
+
+
+# 1D22 · "Fumigation, 40ft container" per 40ft and "Fumigation" per 40ft are one service at one size: the same as boxIn, unitOf and
+# baseName of web/fixed_price_calc.js
+_BOX = re.compile(r"(^|[^\d.,a-z])(20|40|45)\s*(?:('|’|ft\b|feet\b|foot\b|footer\b)\s*)?-?\s*"
+                  r"(gp|dc|dv|hc|hq|high\s*cube|ot|open\s*top|fr|flat\s*rack|rf|rh|reefer)?(?![a-z0-9])\s*(containers?\b|cntrs?\b|conts?\b)?", re.I | re.A)
+
+
+def _one_box(t):
+    """(size, start, end) of the only container size a name says, or None ("20ft / 40ft" says two)."""
+    def first(at):
+        m = _BOX.search(t[at:])
+        if not m or not (m.group(3) or m.group(4) or m.group(5)):
+            return None
+        k = BOXES.get(re.sub(r'\s', '', (m.group(4) or '').upper()), 'FT')
+        return m.group(2) + ('FT' if m.group(2) == '45' or m.group(2) == '20' and k == 'HC' else k), at + m.start() + len(m.group(1)), at + m.end()
+    b = first(0)
+    return b if b and not first(b[2]) else None
+
+
+def unit_for(p):
+    """What one price is per: its unit, or the size its name says when the unit does not say it."""
+    u, b = unit_of(p.get('unit')), _one_box(str(p.get('name') or ''))
+    return b[0] if b and (u == 'CONT' or re.fullmatch(r'(20|40)FT', u) and b[0][:2] == u[:2]) else u
+
+
+def base_name(p):
+    """The service without what the price is per: "Fumigation, 40ft container", "Document fee (per B/L)" -> "Fumigation", "Document fee"."""
+    name, u = str(p.get('name') or '').strip(), unit_for(p)
+    b, w = _one_box(name), _words(u)
+    t = name[:b[1]] + ' ' + name[b[2]:] if b and (b[0] == u or re.fullmatch(r'(20|40|45)(FT|HC|OT|FR|RF)', u) and b[0] == u[:2] + 'FT') else name
+    if w:
+        t = re.sub(r'\s*(?:,\s*(?:per\s+)?|\(\s*(?:per\s+)?|\bper\s+)' + re.escape(w) + r's?\s*\)?\s*$', '', t, flags=re.I)
+    t = re.sub(r'\s+,', ',', re.sub(r'\s{2,}', ' ', re.sub(r'\(\s*(?:per|for)?\s*\)', ' ', t, flags=re.I))).strip()
+    t = re.sub(r'(?:\s+(?:per|for|of|a))*[\s,;:(/–—-]*$', '', t, flags=re.I).strip()
+    return t if re.search(r'[a-z]{3}', t, re.I) else name
 
 
 def _words(unit):
     u = str(unit or '')
-    return u[:2] + 'ft container' if re.fullmatch(r'\d\dFT', u) else 'container' if u == 'CONT' else u if '/' in u or u in ('CBM', 'RT') else u.lower()
+    m = re.fullmatch(r'(20|40|45)(FT|HC|OT|FR|RF)', u)
+    return m.group(1) + SIZED[m.group(2)] if m else 'container' if u == 'CONT' else u if '/' in u or u in ('CBM', 'RT') else u.lower()
 
 
 def clean_price(q):
@@ -119,14 +163,20 @@ def clean_price(q):
     return {'kind': kind, 'name': name, 'supplier': supplier, 'rate': round(float(s), 4), 'unit': unit, 'validUntil': until, 'note': _clean(q.get('note'), 300)}
 
 
+def letters(v):
+    return re.sub(r'[\W_]+', '', str(v or '').upper())            # 1D22: every letter counts, not only A to Z
+
+
 def _same(a):
-    k = lambda v: re.sub(r'[^A-Z0-9]', '', str(v or '').upper())
-    return (a.get('kind'), k(a.get('name')), k(a.get('supplier')), k(a.get('unit')))
+    # 1D22: "Harbour Example" and "Harbour Example Sdn Bhd" are one supplier, as on the page (hk in web/fixed_prices.js)
+    who = str(a.get('supplier') or '').upper()
+    who = letters(re.sub(r'\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b', '', who)) or letters(who) or who.strip()
+    return (a.get('kind'), letters(base_name(a)), who, letters(unit_for(a)))
 
 
 def _public(row):
     q = json.loads(row[1] or '{}')
-    q.update({'id': row[0], 'createdAt': row[2], 'updatedAt': row[3], 'updatedBy': row[4]})
+    q.update({'id': row[0], 'createdAt': row[2], 'updatedAt': row[3], 'updatedBy': row[4], 'unit': unit_of(q.get('unit'))})   # 1D22: "40HC container" typed before is 40HC
     q['expired'] = bool(q.get('validUntil') and q['validUntil'] < _today())
     return q
 
@@ -176,6 +226,45 @@ def create(q, actor):
     return update(pid, dict(q, stamp=made[1]), actor) if made else get(pid)   # 1D21: the same new form sent again changes the price it made
 
 
+def create_many(prices, actor):
+    """1D22 · one supplier's prices for a service typed together (a 20ft, a 40ft, a 40HC …): all of them are saved, or none and what is
+    wrong is said. Sent again after a lost answer they are the same prices (`newId` of each)."""
+    if not isinstance(prices, list) or not prices:
+        raise PriceError('Write a price in RM for at least one of them')
+    if len(prices) > 40:
+        raise PriceError('At most 40 prices at a time')
+    recs = [(clean_price(q), once.new_id(q) or str(uuid.uuid4())) for q in prices]
+    twice = {_same(r) for r, _ in recs}
+    if len(twice) < len(recs):
+        raise PriceError('Two of these prices are per the same thing: keep one of them')
+    now, who = _now(), _who(actor)
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        have = {r[0]: r for r in c.execute('SELECT id, payload, updated_at FROM bm_fixed_prices').fetchall()}
+        if len(have) + len(recs) > MAX_ROWS:
+            raise PriceError('The list is full (%d prices) — delete old ones first' % MAX_ROWS)
+        for rec, pid in recs:
+            old = have.get(pid)
+            if old:
+                if not once.mine(json.loads(old[1] or '{}'), actor, old[2]):
+                    raise PriceError('These prices were saved already and changed since — they are in the list')
+                was = json.loads(old[1] or '{}')
+                if all(was.get(k) == rec[k] for k in rec):
+                    continue
+                _no_twin(c, rec, pid)                      # sent again, one of them corrected meanwhile
+                once.stamp(rec, actor, now)
+                c.execute('UPDATE bm_fixed_prices SET kind=?, supplier=?, payload=?, updated_at=?, updated_by=? WHERE id=?', (rec['kind'], rec['supplier'], json.dumps(rec, ensure_ascii=False), now, who, pid))
+                audit_actor.log_event(c, 'fixed_price', pid, 'UPDATE', actor, before=was, after=rec)
+                continue
+            _no_twin(c, rec)
+            once.stamp(rec, actor, now)
+            c.execute('INSERT INTO bm_fixed_prices(id, kind, supplier, payload, created_at, updated_at, updated_by) VALUES(?,?,?,?,?,?,?)',
+                      (pid, rec['kind'], rec['supplier'], json.dumps(rec, ensure_ascii=False), now, now, who))
+            audit_actor.log_event(c, 'fixed_price', pid, 'CREATE', actor, after=rec)
+        c.commit()
+    return [get(pid) for _, pid in recs]
+
+
 def update(pid, q, actor):
     """`q.stamp` is the updatedAt the page read: when someone saved the same price meanwhile, nothing is overwritten."""
     pid = _id(pid)
@@ -188,7 +277,8 @@ def update(pid, q, actor):
             raise KeyError('This price is not in the list any more')
         if q.get('stamp') and str(q.get('stamp')) != str(r[1]) and not once.mine(json.loads(r[0] or '{}'), actor, r[1]):
             raise PriceError('Someone changed this price a moment ago — it was read again; make your change once more')
-        _no_twin(c, rec, pid)
+        if _same(rec) != _same(json.loads(r[0] or '{}')):   # 1D22: two prices that were the same thing before can still be changed
+            _no_twin(c, rec, pid)
         once.stamp(rec, actor, now)
         c.execute('UPDATE bm_fixed_prices SET kind=?, supplier=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
                   (rec['kind'], rec['supplier'], json.dumps(rec, ensure_ascii=False), now, who, pid))

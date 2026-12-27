@@ -52,7 +52,7 @@ qw = read('quotation_workbench.js')
 check('aligner: a "Quote record" source next to paste and upload', 'data-qa-src="record"' in qw and ('>Quote record</button>' in qw or '>Quote Data</button>' in qw))   # 1C89: "Quote Data" — Quote records and Lorry Quotes
 check('aligner: records are read from the saved quote records', "api('/../quote-records')" in qw and "r.state==='Valid'" in qw)
 check('aligner: this quotation\'s route first', 'fit(b)-fit(a)' in qw and 'near(r.origin,M.origin)&&near(r.destination,M.destination)' in qw and 'const near=(a,b)=>qaSamePlace(a,b)||samePlace(a,b)' in qw)
-use = qw.split('function qaUseRecord(r')[1].split('\n}')[0]
+use = qw.split('function qaUseRecord(')[1].split('\n}')[0]   # 1D22: the whole record, and the load of it this job ships
 check('aligner: record lines become the supplier\'s lines', ('QA.lines=(r.lines||[]).map(' in use or 'QA.lines=(r.lines||[]).filter(l=>!l.alt).map(' in use)
       and ('rate:Number(l.rate)>0?Number(l.rate):null' in use or 'rate:!pc&&Number(l.rate)>0' in use
            or ('rate:outRate' in use and "outRate=pc?(pa!=null?pa:null):rate>0&&l.cond!=='incl'&&l.cond!=='tba'?rate:null" in use)))   # 1C87: its rate for this job

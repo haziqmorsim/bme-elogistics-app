@@ -1,53 +1,54 @@
-// 1C87: Quote records › Compare quotations — a route is split into like-for-like comparisons (lorry sizes, containers,
-// barge, LCL …); equipment sizes read from the fee names (synthetic names only)
-const fs=require('fs'),path=require('path'),vm=require('vm');const ROOT=path.join(__dirname,'..','..');
-const src=fs.readFileSync(path.join(ROOT,'web/quote_records.js'),'utf8');
-let P=0,F=0;const check=(n,ok,i='')=>{ok?P++:(F++,console.log('FAIL',n,'<-',String(i).slice(0,400)))};
-const grab=(start)=>{const a=src.indexOf(start);if(a<0)throw Error('missing '+start);let i=src.indexOf('{',a),d=0;for(;i<src.length;i++){if(src[i]==='{')d++;else if(src[i]==='}'&&--d===0)break}return src.slice(a,i+1)};
-const line=(start)=>{const a=src.indexOf(start);if(a<0)throw Error('missing '+start);return src.slice(a,src.indexOf('\n',a))};
-const code=["var stKey=y=>y.k||'valid';",line('const EQ_NOUN ='),grab('function eqKey('),line('const eqNoun ='),grab('function kindOf('),'var kind1=y=>kindOf(y);',line('const KIND_WORD ='),grab('function cxGroups(')].join('\n');
-const ctx={};vm.createContext(ctx);vm.runInContext(code.replace(/^const /gm,'var '),ctx);
-const run=s=>vm.runInContext(s,ctx);const J=v=>JSON.stringify(v);
-const key=t=>run('eqKey('+J(t)+')');
-check('lorry sizes: "10T lorry" and "Lorry crane 10T" are the same size',key('10T lorry')==='10T'&&key('Lorry crane 10T')==='10T',key('Lorry crane 10T'));
-check('a trailer: "20T 40ft" → 40ft 20T (feet, then tonnes)',key('20T 40ft')==='40ft 20T',key('20T 40ft'));
-check('containers: 20GP, 40HQ → 40HC',key('Haulage 20GP')==='20GP'&&key("40'HQ trucking")==='40HC',key("40'HQ trucking"));
-check('barge feet',key('Barge 300ft')==='300ft'&&key("Landing craft (LCT) 250'")==='250ft',key("Landing craft (LCT) 250'"));
-check('no size in a plain fee',key('Customs clearance')===''&&key('Documentation fee')==='',key('Documentation fee'));
-check('"5 tons" and "1.5 tonne"',key('Lorry 5 tons')==='5T'&&key('1.5 tonne van')==='1.5T',key('1.5 tonne van'));
-const kind=r=>run('kindOf('+J(r)+')');
-const L=(...t)=>t.map(x=>typeof x==='string'?{type:x,uom:'TRIP'}:x);
-check('kinds: lorry, container, barge, LCL by CBM, air',kind({lines:L('10T lorry')})==='Lorry'&&kind({lines:L('Trucking 40HC','THC')})==='Container'
-  &&kind({lines:L('Barge 300ft','Stevedoring')})==='Barge'&&kind({lines:L({type:'Freight',uom:'W/M'},{type:'Documentation',uom:'BL'})})==='LCL'&&kind({mode:'Air',lines:L('Air freight')})==='Air',
-  [kind({lines:L('Trucking 40HC','THC')}),kind({lines:L({type:'Freight',uom:'W/M'},{type:'Documentation',uom:'BL'})})].join());
-check('the written mode wins (LCL, FCL, Land)',kind({mode:'LCL',lines:L('Trucking 10T')})==='LCL'&&kind({mode:'FCL',lines:L('Freight')})==='Container'&&kind({mode:'Land',lines:L('Transport')})==='Lorry');
-const route={rows:[
-  {id:'a',supplier:'Example Haulage',lines:L('10T lorry','20T 40ft','Customs clearance')},
-  {id:'b',supplier:'Example Cranes',lines:L('Lorry crane 10T','20T 40ft')},
-  {id:'c',supplier:'Example Forwarding',lines:L('THC','Freight 40HC','Freight 20GP')},
-  {id:'d',supplier:'Sample Transport',lines:L('5T lorry')},
-  {id:'e',supplier:'Sample Shipping',lines:L('Barge 300ft','Barge 230ft')},
-  {id:'f',supplier:'Example Marine',lines:L('Barge 300ft','Landing craft (LCT) 250ft','Stevedoring')},
-  {id:'g',supplier:'Sample Lines',mode:'LCL',lines:L({type:'Ocean freight',uom:'W/M'})},
-  {id:'h',supplier:'Example Lines',mode:'LCL',lines:L({type:'Ocean freight',uom:'CBM'},{type:'B/L fee',uom:'BL'})}]};
-const G=run('cxGroups('+J(route)+')');const ids=G.map(g=>g.rows.map(r=>r.id).sort().join(''));
-check('like for like: lorries sharing a size together, a 5T lorry on its own, containers, barges, LCL',J(ids.slice().sort())===J(['ab','c','d','ef','gh']),J(G.map(g=>[g.label,g.rows.map(r=>r.id)])));
-check('a group is named by its kind and sizes',G.some(g=>g.label==='Lorry & haulage · 10T · 20T · 40ft')&&G.some(g=>/^Barge & vessel · 300ft/.test(g.label))&&G.some(g=>g.label==='LCL (by CBM)'),J(G.map(g=>g.label)));
-check('the biggest group first',G[0].rows.length===2);
-const G2=run('cxGroups('+J({rows:[{id:'x',lines:L('10T lorry')},{id:'y',lines:L('Lorry transport','Toll')}]})+')');
-check('a lorry quotation with no size written joins the only lorry group',G2.length===1&&G2[0].rows.length===2,J(G2));
-const G3=run('cxGroups('+J({rows:[{id:'x',lines:L('10T lorry'),k:'valid'},{id:'y',lines:L('10T lorry'),k:'expired'},{id:'z',lines:L('40HC'),k:'valid'},{id:'w',lines:L('40HC'),k:'valid'}]})+')');
-check('the group with more quotations valid today comes first',G3[0].kind==='Container',J(G3.map(g=>g.kind)));
-// the board (1D20: on the page of the route; the list of routes leads to it)
-check('the board: like-for-like tabs, analysis strip, graph left, validity right, the list going down',src.includes("'data-qcxgrp', 'The cargo compared'")
-  &&src.includes("${head}${sumHtml}${pager}<div class=\"qr-cx-top${side ? ' beside' : ''}\">${chart}${side ? `<div class=\"qr-cx-side\">${valid}${table}</div>` : valid}</div>${side ? '' : table}")&&src.includes("'Biggest difference'")&&src.includes("'Ends first'")&&src.includes("'Lowest valid'"));
-check('the compare list: equipment row, by equipment, other fees by kind, fees, SST, total, valid until',src.includes('>Equipment</th>')&&src.includes('By equipment')&&src.includes("'Other fees, by kind'")&&src.includes('Total incl. SST')&&src.includes('Valid until</th>'));
-check('a quotation not valid yet is shown but not ranked',src.includes("const live = y => /valid|soon/.test(stKey(y));"));
-check('a route opens on its own page, at the comparison that was clicked; the list of its quotations follows the comparison',src.includes('function openRoute(k, g)')&&src.includes('data-qg="${esc(g.key)}"')&&src.includes('const rows = (cxData(g, X.past)'));
-check('a supplier is left out (its chip), kept in this browser per comparison, Show all puts them back',src.includes('data-qcxsup="${esc(k)}"')&&src.includes("keep('bm.qr.cxhide'")&&src.includes('data-qcxsupall')&&src.includes("rows: grp.rows.filter(y => !hide.has(cxSup(y)))"));
-check('a quotation left out says so in the list',src.includes('left out of the comparison</small>'));
-check('the validity rows name the supplier, then the dates in a few words',src.includes('<span class="qr-cx-dates"><b>${esc(short(x.supplier))}</b>')&&src.includes('function vShort(x)'));
-check('the analysis points to a lower price that has ended (ask for new rates)',src.includes("sum.push(['Lower before'")&&src.includes('ask for new rates'));
-check('a few quotations: the compare list beside the chart only when it fits whole',src.includes('side = hostW >= 1000 && 150 + every.length * 165 <= (hostW - 60) * 0.46'));
-check('nothing found: the whole list is one click away',src.includes('data-qa="showall"')&&src.includes("if (a === 'showall')"));
-console.log(`${P} passed, ${F} failed`);process.exit(F?1:0);
+/* 1C87 · Quote records: a route is split into like-for-like comparisons. 1D22: one for each load (LCL, a 20ft, a 40ft, a 40HC …), the
+   lorries and the barges by their size too. Synthetic names only. */
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const W = path.join(__dirname, '..', '..', 'web'), read = f => fs.readFileSync(path.join(W, f), 'utf8'), src = read('quote_records.js');
+let P = 0, F = 0; const J = v => JSON.stringify(v), check = (n, ok, i = '') => { ok ? P++ : (F++, console.log('FAIL', n, '<-', String(typeof i === 'string' ? i : J(i)).slice(0, 500))); };
+const el = () => ({ className: '', dataset: {}, style: {}, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], classList: { add() {}, remove() {}, toggle() {} } });
+const window = { addEventListener() {}, matchMedia: () => ({ matches: true }), BM_CURRENT_USER: { role: 'admin' }, history: { state: null, pushState() {}, replaceState() {}, back() {} }, location: { href: 'http://x/' }, scrollTo() {}, innerWidth: 1280 };
+const ctx = vm.createContext({ window, document: { createElement: el, body: el(), head: el(), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: { dataset: {} } },
+  localStorage: { getItem: () => null, setItem() {} }, console, setTimeout, clearTimeout, MutationObserver: class { observe() {} }, Date, Intl, navigator: {}, innerWidth: 1280, addEventListener() {}, CSS: { escape: s => s } });
+for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js']) { vm.runInContext(read(f), ctx, { filename: f }); Object.assign(ctx, { BMLorry: window.BMLorry, BMQuoteCalc: window.BMQuoteCalc }); }
+const T = window.BMQuoteRecords._test, C = window.BMQuoteCalc;
+
+// the lorry or the barge a fee is for
+const veh = (t, f) => C.vehicleOf({ type: t }, f || 'LORRY');
+check('a lorry by its tonnes, a trailer by its length', veh('10T lorry') === '10T' && veh('Lorry 5 tons') === '5T' && veh('1.5 tonne van') === '1.5T' && veh('10T 24ft') === '10T' && veh('20T 40ft') === '40ft' && veh("40' trailer") === '40ft', veh('20T 40ft'));
+check('a lorry with a crane and a low loader are other vehicles', veh('Lorry crane 10T') === '10T crane' && veh('35T low loader') === '35T low loader' && veh('Low bed trailer') === 'low loader', veh('Lorry crane 10T'));
+check('barge feet', veh('Barge 300ft', 'BARGE') === '300ft' && veh("Landing craft (LCT) 250'", 'BARGE') === '250ft', veh("Landing craft (LCT) 250'", 'BARGE'));
+check('a crane alone, a plain fee: for every size', !veh('Crane 25 ton') && !veh('Customs clearance') && !veh('Documentation fee') && !veh('Lorry transport') && !veh("THC 40'"), veh('Crane 25 ton'));
+// what a quotation is by
+const L = (...t) => t.map(x => typeof x === 'string' ? { type: x, uom: 'TRIP', rate: 100 } : { rate: 100, ...x }), kind = r => C.kindOf(r);
+check('kinds: lorry, container, barge, LCL by CBM, air', kind({ lines: L('10T lorry') }) === 'Lorry' && kind({ lines: L('Trucking 40HC', 'THC') }) === 'Container' && kind({ lines: L('Barge 300ft', 'Stevedoring') }) === 'Barge'
+  && kind({ lines: L({ type: 'Freight', uom: 'W/M' }, { type: 'Documentation', uom: 'BL' }) }) === 'LCL' && kind({ mode: 'Air', lines: L('Air freight') }) === 'Air');
+check('the written mode wins (LCL, FCL, Land)', kind({ mode: 'LCL', lines: L('Trucking 10T') }) === 'LCL' && kind({ mode: 'FCL', lines: L('Freight') }) === 'Container' && kind({ mode: 'Land', lines: L('Transport') }) === 'Lorry');
+
+// the comparisons of a route
+let no = 0; const rec = (id, supplier, lines, x) => ({ id, recordNo: 'Q-' + (++no), supplier, origin: 'TOWN A', destination: 'TOWN B', state: 'Valid', validFrom: '2020-01-01', validUntil: '2099-01-01', createdAt: '2026-01-01', lines: L(...lines), ...x });
+const groups = list => { T.S.list = list; return T.comparisons(T.routeOf(list[0])); }, ids = G => G.map(g => g.rows.map(r => r.id).sort().join(''));
+const G = groups([rec('a', 'Example Haulage', ['10T lorry', '20T 40ft', 'Customs clearance']), rec('b', 'Example Cranes', ['Lorry crane 10T', '20T 40ft']), rec('c', 'Example Forwarding', [{ type: 'THC', uom: 'CONT' }, { type: 'Freight 40HC', uom: 'CONT' }, { type: 'Freight 20GP', uom: 'CONT' }]),
+  rec('d', 'Sample Transport', ['5T lorry']), rec('e', 'Sample Shipping', ['Barge 300ft', 'Barge 230ft']), rec('f', 'Example Marine', ['Barge 300ft', 'Landing craft (LCT) 250ft', 'Stevedoring']),
+  rec('g', 'Sample Lines', [{ type: 'Ocean freight', uom: 'W/M' }], { mode: 'LCL' }), rec('h', 'Example Lines', [{ type: 'Ocean freight', uom: 'CBM' }, { type: 'B/L fee', uom: 'BL' }], { mode: 'LCL' })]);
+check('like for like: LCL, each container size, each lorry, each barge', J(G.map(g => [g.load, g.rows.map(r => r.id).sort().join('')])) === J([['LCL', 'gh'], ['20FT', 'c'], ['40HC', 'c'], ['LORRY 5T', 'd'], ['LORRY 10T', 'a'], ['LORRY 40ft', 'ab'], ['LORRY 10T crane', 'b'], ['BARGE 230ft', 'e'], ['BARGE 250ft', 'f'], ['BARGE 300ft', 'ef']]), G.map(g => [g.key, g.rows.map(r => r.id)]));
+check('a 10-tonne lorry is not added to a 40ft trailer of the same paper', T.priced && G.filter(g => /LORRY (10T|40ft)$/.test(g.load)).every(g => T.figures(g).low.total === (g.rows.some(r => r.id === 'b') ? 100 : 200)), G.map(g => [g.load, T.figures(g).low && T.figures(g).low.total]));
+check('1D22: a 20ft is not added to a 40HC: the same paper, a price for each', G.filter(g => /20FT|40HC/.test(g.load)).every(g => T.figures(g).low.total === 200), G.map(g => T.figures(g).low && T.figures(g).low.total));
+const G2 = groups([rec('x', 'One Example', ['10T lorry']), rec('y', 'Two Example', ['Lorry transport', 'Toll'])]);
+check('a lorry quotation with no size written goes with the only size there is', G2.length === 1 && G2[0].load === 'LORRY 10T' && G2[0].rows.length === 2 && T.linesOf(T.S.list[1]).length === 1, ids(G2));
+{ T.S.cxGroup = ''; const X = T.routeContext(G2[0].route, false), h = T.rankHtml(X).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); check('… and says so', /Two Example [^>]{0,40}no size written/.test(h), h.slice(0, 500));
+  const d = T.compareHtml(T.S.list[1]).replace(/<[^>]+>/g, ' '); check('… also on its own page: compared with the 10T', /1 other quotation, Lorry 10T/.test(d.replace(/\s+/g, ' ')), d.slice(0, 400)); }
+{ const G4 = groups([rec('x', 'One Example', ['10T lorry']), rec('y', 'Two Example', ['Lorry transport']), rec('z', 'Three Example', ['40ft trailer'])]); check('with two sizes it stands on its own', J(G4.map(g => g.load)) === J(['LORRY', 'LORRY 10T', 'LORRY 40ft']), G4.map(g => g.load)); }
+const G3 = groups([rec('x', 'One Example', ['10T lorry']), rec('y', 'Two Example', ['10T lorry'], { state: 'Expired', validUntil: '2020-02-01' }), rec('z', 'Three Example', [{ type: 'Freight 40HC', uom: 'CONT' }]), rec('w', 'Four Example', [{ type: 'Freight 40HC', uom: 'CONT' }])]);
+check('the page of the route opens on the load most suppliers quote today', T.mainOf(G3[0].route).load === '40HC', G3.map(g => [g.load, T.figures(g).sups]));
+// a quotation not valid yet, a price that was lower before
+const soon = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), R = [rec('p', 'One Example', [{ type: 'Freight 40HC', uom: 'CONT', rate: 5000 }]), rec('q', 'Two Example', [{ type: 'Freight 40HC', uom: 'CONT', rate: 5600 }]), rec('r', 'Three Example', [{ type: 'Freight 40HC', uom: 'CONT', rate: 100 }], { validFrom: soon }), rec('s', 'Four Example', [{ type: 'Freight 40HC', uom: 'CONT', rate: 4100 }], { state: 'Expired', validUntil: '2020-02-01' })];
+T.S.list = R; T.S.cxGroup = ''; T.S.cxHide = {}; const X = T.routeContext(T.routeOf(R[0]), false), rank = T.rankHtml(X), plain = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+check('a quotation not valid yet is shown but not ranked', /class="ql-tr low" data-go data-qopen="p"/.test(rank) && /data-qopen="r"/.test(rank) && X.D.low === 5000, plain(rank).slice(0, 400));
+check('the ranking says the kind of fee that differs most and a lower price that has ended', /Biggest difference: Freight & surcharges, RM 5,000\.00 from One Example and RM 5,600\.00 from Two Example/.test(plain(rank).replace(/&amp;/g, '&')) && /Lower before: RM 4,100\.00 from Four Example, ended 1 Feb 2020, RM 900\.00 less than now/.test(plain(rank)), plain(rank).slice(-420));
+T.S.cxHide[X.key] = ['one example']; const X2 = T.routeContext(T.routeOf(R[0]), false), rank2 = T.rankHtml(X2);
+check('a supplier is left out with its tick, kept in this browser per comparison, one click puts it back', /aria-checked="false" aria-label="Compare One Example"/.test(rank2) && /left out/.test(rank2) && /data-qcxsupall/.test(rank2) && X2.D.cols.every(c => c.y.id !== 'p') && src.includes("keep('bm.qr.cxhide'"), plain(rank2).slice(0, 400)); T.S.cxHide = {};
+// the details, one at a time
+T.S.cxView = 'fees'; const fees = plain(T.moreHtml(X)).replace(/&amp;/g, '&');
+check('the fees side by side: other fees by kind, the total, valid until', /Freight & surcharges/.test(fees) && /Total/.test(fees) && /Valid until/.test(fees), fees.slice(0, 500));
+T.S.cxView = 'valid'; const valid = plain(T.moreHtml(X)); check('the validity: the supplier, then the dates in a few words', /One Example/.test(valid) && /until 1 Jan 2099/.test(valid) && /Not valid yet/.test(valid), valid.slice(0, 400));
+T.S.cxView = 'history'; check('the price history is its own view', /Price history/.test(plain(T.moreHtml(X)))); T.S.cxView = 'fees';
+check('nothing found: the whole list is one click away', src.includes('data-qa="showall"') && src.includes("if (a === 'showall')"));
+console.log(`test_v1c87_quote_compare: ${P} passed, ${F} failed`); process.exit(F ? 1 : 0);

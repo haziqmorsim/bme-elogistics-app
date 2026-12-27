@@ -4,6 +4,7 @@ Used by Quote records (one supplier, one route, rates per vehicle or service) an
 vehicle, from → to, rate per trip / day …). The same vehicle is found under another spelling ("20T 40ft flatbed lorry"
 is the "20T 40ft" of before, as trip_requests.lorry reads it); a rate is compared only with a rate of the same unit.
 
+    totals(old_rec, new_rec, cargo) → [{load, was, now}]           what each load came to and comes to now (1D22)
     diff(old_lines, new_lines, ...) → [{type, unit, route, old, new, diff, pct, dir}]   dir: up · down · same · new · gone
     summary(changes)               → {up, down, same, new, gone, avgPct, text}
     lines_text(changes)            → ["20T 40ft: RM 1,800.00 → RM 1,950.00 (+8.3 %)", …] for e-mails and the bell
@@ -82,6 +83,8 @@ def diff(old, new, type_k='type', rate_k='rate', unit_k='uom', route=None):
     unit = lambda x: _norm(x.get(unit_k) or 'TRIP')
     rk = (lambda x: _norm(route(x))) if route else (lambda x: '')
     sec = lambda x: _norm(x.get('section'))   # 1C85: a forwarder's fee under its heading (a B/L fee at origin and at destination)
+    import quote_loads
+    fits = quote_loads.same_size if type_k == 'type' else (lambda a, b: True)       # 1D22: a 40HC's freight is not compared with a 20ft's, nor a 10-tonne lorry with a 40ft trailer
     used, out, pair = set(), [], {}
     for same_sec in (True, False):         # the same words first — under the same heading, then anywhere
         for ni, n in enumerate(new):
@@ -89,7 +92,7 @@ def diff(old, new, type_k='type', rate_k='rate', unit_k='uom', route=None):
                 continue
             k, u, r = key(n.get(type_k)), unit(n), rk(n)
             j = next((i for i, o in enumerate(old) if i not in used and key(o.get(type_k)) == k and unit(o) == u and rk(o) == r
-                      and (not same_sec or sec(o) == sec(n))), None)
+                      and (not same_sec or sec(o) == sec(n)) and fits(n, o)), None)
             if j is not None:
                 used.add(j)
                 pair[ni] = j
@@ -105,9 +108,9 @@ def diff(old, new, type_k='type', rate_k='rate', unit_k='uom', route=None):
         f = family(n.get(type_k))
         if ni in pair or not f:
             continue
-        j = next((i for i, o in enumerate(old) if i not in used and family(o.get(type_k)) == f and unit(o) == unit(n) and rk(o) == rk(n) and sec(o) == sec(n)), None)
+        j = next((i for i, o in enumerate(old) if i not in used and family(o.get(type_k)) == f and unit(o) == unit(n) and rk(o) == rk(n) and sec(o) == sec(n) and fits(n, o)), None)
         if j is None:
-            j = next((i for i, o in enumerate(old) if i not in used and family(o.get(type_k)) == f and unit(o) == unit(n) and rk(o) == rk(n)), None)
+            j = next((i for i, o in enumerate(old) if i not in used and family(o.get(type_k)) == f and unit(o) == unit(n) and rk(o) == rk(n) and fits(n, o)), None)
         if j is not None:
             used.add(j)
             pair[ni] = j
@@ -225,6 +228,22 @@ def estimate(rec, cargo=None, own=True):
         if l.get('sst'):
             sst += a * pct / 100
     return {'fees': round(fees, 2), 'sst': round(sst, 2), 'total': round(fees + sst, 2)}
+
+
+def totals(old, new, cargo=None):
+    """1D22 · what a quotation came to and what the new one comes to, for the same cargo: load by load (a 40HC with a 40HC).
+    [{load, was, now}] — a load that only one of them has a price for has None on the other side; [] when neither has a total."""
+    import quote_loads
+    a, b = quote_loads.route_loads([old, new])
+    out = []
+    for k in a + [x for x in b if x not in a]:
+        t = [estimate(quote_loads.for_load(r, k), cargo)['total'] if k in have else None for r, have in ((old, a), (new, b))]
+        if t[0] or t[1]:
+            out.append({'load': k, 'was': t[0], 'now': t[1]})
+    # neither says the same thing (a lorry then, a container now): the whole quotation, before and after
+    if out and not any(x['was'] is not None and x['now'] is not None for x in out):
+        return [{'load': '', 'was': estimate(old, cargo)['total'], 'now': estimate(new, cargo)['total']}]
+    return out
 
 
 def summary(changes):

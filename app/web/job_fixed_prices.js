@@ -12,8 +12,12 @@ const byId=id=>S.list.find(x=>x.id===id)||null;
 const has=kind=>S.list.some(x=>!kind||x.kind===kind);
 const per=x=>`RM ${RM(x.rate)} per ${C.words(x.unit)}`;
 const rowsOf=(kind,job)=>C.forJob(S.list,kind,job);
+/** how many of it the job has (a price per 40ft does not count a 40HC the same supplier has its own price for) */
+const count=(x,job)=>C.quantity(C.unitOf(x),job,C.ownSizes(x,S.list));
+/** 1D22 · the first ones shown: not the container sizes this job does not have, nor what has ended, while there are others */
+const first=(L,n)=>{const F=L.filter(x=>!x.n.none&&!x.expired);return (F.length?F:L).slice(0,n)};
 /** the list under the buttons of the block */
-function pickHtml(kind,job,qty,all){const L=rowsOf(kind,job),show=all||L.length<=8?L:L.slice(0,8);const what=kind==='Other service'?'other service':kind.toLowerCase();
+function pickHtml(kind,job,qty,all){const L=rowsOf(kind,job),show=all?L:first(L,8);const what=kind==='Other service'?'other service':kind.toLowerCase();
  return `<div class="fx-pick" role="group" aria-label="Fixed prices for ${esc(what)}"><div class="fx-pick-head"><b>Fixed prices · ${esc(what)}</b><button type="button" data-fx-own="${esc(kind)}">Type it myself</button><button type="button" class="qx-svc-x" data-fx-close aria-label="Close the fixed prices">×</button></div>
   <ul>${show.map(x=>{const q=qty&&qty[x.id]!==undefined?qty[x.id]:x.n.qty;const a=Number(String(q).replace(/,/g,''))*x.rate;
    return `<li class="${x.expired?'old':''}"><span class="fx-what"><b>${esc(x.name)}</b><small>${esc(x.supplier)}${x.note?' · '+esc(x.note):''}${x.expired?' · ended '+esc(x.validUntil):''}</small></span>
@@ -24,11 +28,11 @@ function pickHtml(kind,job,qty,all){const L=rowsOf(kind,job),show=all||L.length<
   ${show.length<L.length?`<button type="button" class="fx-more" data-fx-all>Show all ${L.length}</button>`:''}</div>`}
 /** the ticks in Start a job, step 5 */
 function tickHtml(job,ticked,all,skip){const L=rowsOf('',job).filter(x=>x.kind!=='Forwarder fee'&&(!skip||x.kind!==skip)&&(!x.expired||ticked.has(x.id)));if(!L.length)return '';
- const on=x=>ticked.has(x.id);const show=all||L.length<=6?L:L.filter((x,i)=>i<6||on(x));
+ const on=x=>ticked.has(x.id);const F=all?L:first(L,6),show=all?L:L.filter(x=>F.includes(x)||on(x));
  return `<div class="fx-ticks"><div class="fx-ticks-head">Fixed prices <span>from Quote Data</span></div>${show.map(x=>{const t=ticked.get(x.id);const q=t&&t.typed?t.qty:x.n.qty;
   return `<div class="qs-fee fx-tick"><label><input type="checkbox" data-fx-tick="${esc(x.id)}" ${on(x)?'checked':''}><span>${esc(x.name)} <small>${esc(x.supplier)} · ${esc(per(x))}</small></span></label>${on(x)?`<input class="qs-n" data-fx-tqty="${esc(x.id)}" inputmode="decimal" value="${esc(q)}" placeholder="QTY" title="${esc(x.n.ask||x.n.from||'Quantity')}" aria-label="Quantity of ${esc(x.name)}">`:''}</div>`}).join('')}
   ${show.length<L.length?`<button type="button" class="qt-link" data-fx-tall>Show all ${L.length}</button>`:''}</div>`}
 /** a fixed price as a line beside the comparison */
 const line=(x,qty)=>({kind:x.kind,name:x.name,supplier:x.supplier,rate:String(x.rate),qty:String(qty).trim(),uom:x.unit,note:x.note||'',src:'fixed',srcId:x.id});
-window.BMFixedPrices={load,byId,has,list:()=>S.list,rowsOf,pickHtml,tickHtml,line,per,RM};
+window.BMFixedPrices={load,byId,has,count,list:()=>S.list,rowsOf,pickHtml,tickHtml,line,per,RM};
 })();

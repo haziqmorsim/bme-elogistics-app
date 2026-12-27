@@ -11,6 +11,7 @@ make(data) → the .xlsx bytes. data = {sheets: [{name, title, sub, note, wide, 
   a cell may be {v, low} — the lowest of its row, written bold with a line under it"""
 import datetime
 import re
+from copy import copy
 from io import BytesIO
 from math import isfinite
 
@@ -91,6 +92,7 @@ def make(data):
     used, logos = set(), {}
     thin, mid = Side(style='thin', color=LINE), Side(style='medium', color=INK)
     today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=8)).date()
+    looks = {}                           # 1D22: the look of a cell is made once for each kind of cell (thousands of fees took ten seconds)
     for no, s in enumerate(sheets, 1):
         cols = [c if isinstance(c, dict) else {'t': c} for c in s['columns'][:MAX_COLS]]
         kinds = [c.get('k') if c.get('k') in KINDS else 'text' for c in cols]
@@ -138,12 +140,18 @@ def make(data):
                 kind = raw.get('k') if isinstance(raw, dict) and raw.get('k') in KINDS else kinds[i - 1]
                 v, real = _value(raw.get('v') if isinstance(raw, dict) else raw, kind)
                 c = ws.cell(r, i)
+                right = kinds[i - 1] in ('money', 'num', 'pct') or real and kind != 'date'
+                key = (FORMAT[kind] if real else '', bold or low, low, look == 'total', right)
+                if key in looks:
+                    c._style = copy(looks[key])
+                else:
+                    if real:
+                        c.number_format = FORMAT[kind]
+                    c.font = Font(name='Arial', size=10, bold=bold or low, color=GOOD if low else INK)
+                    c.border = Border(left=thin, right=thin, top=mid if look == 'total' else thin, bottom=thin)
+                    c.alignment = Alignment(horizontal='right' if right else 'left', vertical='center', wrap_text=True, indent=1)
+                    looks[key] = copy(c._style)
                 _put(c, v)
-                if real:
-                    c.number_format = FORMAT[kind]
-                c.font = Font(name='Arial', size=10, bold=bold or low, color=GOOD if low else INK)
-                c.border = Border(left=thin, right=thin, top=mid if look == 'total' else thin, bottom=thin)
-                c.alignment = Alignment(horizontal='right' if kinds[i - 1] in ('money', 'num', 'pct') or real and kind != 'date' else 'left', vertical='center', wrap_text=True, indent=1)
             if look == 'head' and n > 1:
                 ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=n)
         note = _text(s.get('note'), 600)

@@ -61,7 +61,7 @@ check('scanning: AI reads the whole quotation; without AI, the fee lines of the 
       ("fetch('/api/quote-records/read'" in qr or "post('/api/quote-records/read')" in qr) and 'const NOISE=' in qr.replace(' = ', '=') and 'BMQuoteAligner.parseText(latest)' in qr
       and "rm=re.fullmatch" in srv and "url=='/api/quote-records/read'" in srv.replace(' ', ''))
 check('the record: shipment facts, the fees under headings with what each comes to, another cargo, the check, the terms',
-      'function feesTable(x, cargo)' in qr and 'data-qcalc="cbm"' in qr and 'The supplier’s own total' in qr and 'qr-terms' in qr and "fact('Ports', ports)" in qr)
+      'function feesTable(x, cargo)' in qr and 'data-qcalc="${k}"' in qr and "['cbm', 'CBM'" in qr and 'The supplier’s own total' in qr and 'qr-terms' in qr and "fact('Ports', ports)" in qr)
 calc = open(os.path.join(ROOT, 'web', 'quote_record_calc.js'), encoding='utf-8').read()
 check('other suppliers of the route compared for the same cargo, by kind of fee (one list, shared with Start a job), lowest marked',
       'function compareHtml(x)' in qr and 'calc.BUCKETS' in qr and 'const BUCKETS' not in qr and 'const BUCKETS =' in calc and 'bucketOf' in calc

@@ -22,8 +22,10 @@
     old = (old || []).filter(Boolean); neu = (neu || []).filter(Boolean);
     const unit = x => norm(x[U] || 'TRIP'), rk = x => RT ? norm(RT(x)) : '';
     const used = new Set(), pair = new Map(); const sec = x => norm(x.section);   // 1C85: a fee under its heading
+    // 1D22: a 40HC's freight is not compared with a 20ft's, nor a 10-tonne lorry with a 40ft trailer (as backend/quote_loads.py same_size)
+    const QC = T === 'type' && window.BMQuoteCalc && window.BMQuoteCalc.sameSize ? window.BMQuoteCalc : null, fits = (a, b) => !QC || QC.sameSize(a, b);
     for (const same of [true, false]) neu.forEach((n, i) => { if (pair.has(i) || !String(n[T] || '').trim()) return; const k = key(n[T]);
-      const j = old.findIndex((x, oi) => !used.has(oi) && key(x[T]) === k && unit(x) === unit(n) && rk(x) === rk(n) && (!same || sec(x) === sec(n))); if (j >= 0) { used.add(j); pair.set(i, j); } });
+      const j = old.findIndex((x, oi) => !used.has(oi) && key(x[T]) === k && unit(x) === unit(n) && rk(x) === rk(n) && (!same || sec(x) === sec(n)) && fits(n, x)); if (j >= 0) { used.add(j); pair.set(i, j); } });
     // the closest size of the same kind ("20T 40ft flatbed" for "20T 40ft"), when the words differ
     neu.forEach((n, i) => { if (pair.has(i) || !String(n[T] || '').trim()) return; const a = parse(n[T]); if (!a || !a.known) return; let best = null;
       old.forEach((x, oi) => { if (used.has(oi) || unit(x) !== unit(n) || rk(x) !== rk(n)) return; const b = parse(x[T]); if (!b || !b.known) return;
@@ -33,8 +35,8 @@
     // then the same kind of fee in the same unit ("Option 1: transport - normal lorry" is the "Transportation - normal lorry")
     const fam = t => { try { return window.BMQuoteAligner ? window.BMQuoteAligner.family(t) : ''; } catch (_) { return ''; } };
     neu.forEach((n, i) => { if (pair.has(i)) return; const f = fam(n[T]); if (!f) return;
-      let j = old.findIndex((x, oi) => !used.has(oi) && fam(x[T]) === f && unit(x) === unit(n) && rk(x) === rk(n) && sec(x) === sec(n));
-      if (j < 0) j = old.findIndex((x, oi) => !used.has(oi) && fam(x[T]) === f && unit(x) === unit(n) && rk(x) === rk(n)); if (j >= 0) { used.add(j); pair.set(i, j); } });
+      let j = old.findIndex((x, oi) => !used.has(oi) && fam(x[T]) === f && unit(x) === unit(n) && rk(x) === rk(n) && sec(x) === sec(n) && fits(n, x));
+      if (j < 0) j = old.findIndex((x, oi) => !used.has(oi) && fam(x[T]) === f && unit(x) === unit(n) && rk(x) === rk(n) && fits(n, x)); if (j >= 0) { used.add(j); pair.set(i, j); } });
     const out = neu.map((n, i) => { const nv = num(n[R]), j = pair.get(i), base = { type: n[T], unit: n[U] || 'TRIP', route: RT ? RT(n) : '', section: n.section || '', i };
       if (j == null) return { ...base, old: null, new: nv, diff: null, pct: null, dir: String(n[T] || '').trim() ? (nv == null ? 'blank' : 'new') : 'blank' };
       const ov = num(old[j][R]), d = nv != null && ov != null ? Math.round((nv - ov) * 100) / 100 : null, pct = d != null && ov ? Math.round(d / ov * 1000) / 10 : null;

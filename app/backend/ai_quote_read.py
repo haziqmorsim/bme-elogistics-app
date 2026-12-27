@@ -354,6 +354,9 @@ Rules:
   terms ("50% upon confirmation"), the amount in words, PO / phone numbers. "RM4.5k" is 4,500.
 - The same service quoted for several sizes ("20ft RM 550, 40ft RM 620"; "3 ton RM 950 / 10 ton RM 1,350"; "+100kg …, +300kg …")
   is one line for each size: the first, or the size of this cargo, alt=false, the others alt=true.
+- A price that is for one container size, or for LCL beside container prices, says so in its description: "Ocean freight (40HC)",
+  "THC (20GP)", "CFS charges (LCL)", also when the size stands only in the unit ("per 40'HC"), the column heading or the heading
+  above the fees. A quotation that is wholly for one size keeps it in cargo "text" ("2 x 40HC").
 - "by others", "by consignee", "by your side", "on your account", "not our scope" -> "excludes".
 - "4 workers x RM 180 per day x 3 days": rate 180, unit "DAY", qty 12, amount 2160. "12 x RM 95": qty 12, rate 95.
 - "excludes": what the quotation says it does not include ("Excludes duties and taxes, insurance, storage", "tidak

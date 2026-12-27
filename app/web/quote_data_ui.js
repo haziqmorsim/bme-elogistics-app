@@ -1,6 +1,7 @@
 /* BoilerMech 1D20 — what the lists of Quote Data share (Quote records, Lorry Quotes, Fixed Prices), so that they look and
    work alike however many quotations, routes and suppliers there are:
    · views / ways / states / field / pager   the switches, the filters and the pages of a list
+   · tiles                                   what a route has a price for, side by side, one of them chosen (1D22)
    · where(from, to, places, said)           Import, Export or Domestic, and the country (in Malaysia the state) of a route
    · route(from, to, end)                    a route in words: the end that differs stands out, the factory steps back
    · fit(el)                                 how wide the page is where it stands (the side menu open or not)
@@ -47,6 +48,10 @@
   /** a small switch (Export | Import | Domestic, Per trip | Per day …) */
   const seg = (items, cur, attr, label) => `<div class="ql-seg${items.length > 4 ? ' many' : ''}" role="group" aria-label="${esc(label)}">${items.map(([k, w, n]) =>
     `<button type="button" ${attr}="${esc(k)}" aria-pressed="${k === cur}">${esc(w)}${n == null ? '' : ` <b>${n}</b>`}</button>`).join('')}</div>`;
+  /** 1D22 · what a route or a quotation has a price for (LCL, 20ft, 40HC …), side by side; the one chosen is shown below.
+   *  items: [{key, name, v: its price, sub: words, tone: of the words, warn, off: nothing valid today}] */
+  const tiles = (items, cur, attr, label) => `<div class="ql-tiles" role="tablist" aria-label="${esc(label)}">${items.map(t =>
+    `<button type="button" role="tab" ${attr}="${esc(t.key)}" aria-selected="${t.key === cur}"${t.off ? ' class="off"' : ''}><b>${esc(t.name)}</b>${t.v ? `<span>${esc(t.v)}</span>` : ''}<small${t.tone ? ` class="t-${t.tone}"` : ''}>${esc(t.sub)}${t.warn ? `, <i class="t-soon">${esc(t.warn)}</i>` : ''}</small></button>`).join('')}</div>`;
   /** the states with how many there are of each: one click shows them. items: [[key, words, how many, tone, title]] */
   const states = (items, cur, attr) => `<div class="ql-states" role="group" aria-label="Status">${items.map(([k, w, n, tone, t]) =>
     `<button type="button" class="ql-state${tone ? ' t-' + tone : ''}" ${attr}="${esc(k)}" aria-pressed="${k === cur}"${t ? ` title="${esc(t)}"` : ''}>${esc(w)} <b>${n}</b></button>`).join('')}</div>`;
@@ -172,5 +177,5 @@
   /** the field that finds a route: a few letters, ↓, Enter (bm_pick.js). items: [{v, sub, k, id}] */
   function pick(input, items, take) { if (input && window.BMPick) window.BMPick.attach(input, { free: true, items: t => window.BMPick.rank(t, items, 40), pick: (v, x) => { input.blur(); take(x); } }); }
 
-  window.BMQuoteUI = { esc, count, isHome, where, WAYS, heading, sections, route, views, seg, states, field, pageOf, pager, crumbs, pages, pick, fit, prices, plots, tips };
+  window.BMQuoteUI = { esc, count, isHome, where, WAYS, heading, sections, route, views, seg, tiles, states, field, pageOf, pager, crumbs, pages, pick, fit, prices, plots, tips };
 })();

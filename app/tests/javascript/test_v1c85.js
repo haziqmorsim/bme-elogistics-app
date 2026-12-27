@@ -51,8 +51,9 @@ global.fetch=async u=>({ok:true,status:200,json:async()=>/lorry-quotes/.test(u)?
 (async()=>{
   await LP.load(true);
   LP.update({origin:'EXAMPLE SITE',destination:'EXAMPLE PORT',cbm:'3.2',weight:'1500',kind:'lcl'});
-  const Wr=LP.wholeRows();
-  ok(Wr.length===3&&Wr[2].r.id==='w3'&&Wr[2].e.total===1800,'whole quotations: every quote record of the route — a haulier\'s one-line lorry rate too (no list of single fees any more)');
+  const Wr=LP.wholeRows();   // 1D22: one load at a time: the LCL quotations here, the lorry rate under its own load
+  T.S.load='LORRY 40ft';const Wl=LP.wholeRows();T.S.load='';
+  ok(Wr.length===2&&T.loadList().map(x=>x.k).join()==='LCL,LORRY 40ft'&&Wl.length===1&&Wl[0].r.id==='w3'&&Wl[0].e.total===1800,'whole quotations: every quote record of the route — a haulier\'s one-line lorry rate too (no list of single fees any more): '+JSON.stringify([T.loadList(),Wr.map(w=>w.r.id),Wl.map(w=>w.r.id)]));
   ok(Wr[0].r.id==='w1'&&Wr[0].e.total===961.2&&Wr[1].e.total===Math.round((88*3.2+12*3.2+45+150+480+675*.06)*100)/100,'each for this job\'s cargo, the cheapest first: '+Wr.map(w=>w.e.total));
   T.S.whole=new Set(['w1','w2']);
   // 1C85: by kind of fee (the default) — every supplier's fees of one kind on one row, so the columns line up

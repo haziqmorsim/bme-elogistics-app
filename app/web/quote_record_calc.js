@@ -9,6 +9,9 @@
      BMQuoteCalc.estimate(rec, cargo)   → {sections:[{name, rows:[{line, qty, amount, counted}], total}], fees, sst, total, check}
      BMQuoteCalc.sections(rec)          → the fees under their headings, in the quotation's order
      BMQuoteCalc.unitWord(u) · condWord(c) · cargoOf(rec)
+     BMQuoteCalc.loads(rec)             → what it is for: LCL, a 20ft, a 40ft, a 40HC … (1D22, below)
+     BMQuoteCalc.routeLoads(recs)       → the same for the quotations of one route, side by side
+     BMQuoteCalc.forLoad(rec, load)     → the quotation with the fees of one of them only ('20FT+40HC': of several)
    1C87 · how quotations are really written: a price for several of one thing ("2 x 40HC", "3 nos trailers" — the line's
    printed qty, used for the quotation's own cargo), a surcharge as a percentage of other fees ("BAF 12% of the ocean
    freight" — unit %, pctOf freight / all), a fee that is included in another price or free of charge (cond "incl"), and
@@ -23,16 +26,21 @@
   const n = v => { const x = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(x) ? x : null; };
   // units counted in pieces: a quotation's own price for several of them is its printed qty ("2 x 40HC", "3 trips")
   const COUNTED = /^(TRIP|CONT|UNIT|SET|BL|SHPT|DAY|HOUR|LOT|TXN)$/;
+  /** the unit of a line; "per 40HC" is per container (1D22) */
+  const unitOf = l => { const u = String((l && l.uom) || 'TRIP').toUpperCase().trim(); return /^(20|40|45)\s*'?\s*(FT|GP|DC|DV|HC|HQ|OT|FR|RF|RH)?\s*(CONTAINER)?$/.test(u) ? 'CONT' : u; };
   /** the cargo a record was quoted for (what its own estimate uses): its CBM and weight, and — 1C87 — the trips and the
    *  containers it priced (the most on one of its fees), so that other quotations are compared for as many. own: the
    *  record's own fees use their printed qty */
   function cargoOf(rec) {
     const c = (rec && rec.cargo) || {}; const most = u => Math.max(1, ...((rec && rec.lines) || [])
-      .filter(l => !l.alt && !l.cond && String(l.uom || '').toUpperCase() === u && n(l.qty) > 0).map(l => n(l.qty)));
+      .filter(l => !l.alt && !l.cond && unitOf(l) === u && n(l.qty) > 0).map(l => n(l.qty)));
     return { cbm: n(c.cbm), kg: n(c.kg), trips: most('TRIP'), conts: most('CONT'), own: (rec && rec.id) || true };
   }
-  function qty(line, cargo) {
-    cargo = cargo || {}; const u = String(line.uom || 'TRIP').toUpperCase(); const cbm = n(cargo.cbm), kg = n(cargo.kg);
+  /** view: the quotation the line stands in. 1D22 · contsBy (what a job ships, {'20FT': 2, '40HC': 1}): a fee counts the containers of
+   *  the sizes it is for */
+  function qty(line, cargo, view) {
+    cargo = cargo || {}; const u = unitOf(line); const cbm = n(cargo.cbm), kg = n(cargo.kg);
+    if (u === 'CONT' && !cargo.own && cargo.contsBy && view) { const on = view.serves && view.serves.get(line) || (view.load ? view.load.split('+') : loads(view)), v = on.reduce((t, k) => t + (n(cargo.contsBy[k]) || 0), 0); if (v > 0) return v; }
     // the quotation itself: each fee for as many as it priced ("2 x 40HC"), else one — the trips and containers of the
     // cargo (the most priced on one fee) are for comparing other quotations with it
     if (cargo.own && COUNTED.test(u)) return n(line.qty) > 0 ? n(line.qty) : 1;
@@ -51,9 +59,9 @@
   }
   /** what the line comes to in MYR, at least its minimum; null for a line not counted (if incurred, at cost, to be
    *  advised, an alternative, a percentage, no rate) */
-  function amount(line, cargo, force) {
+  function amount(line, cargo, force, view) {
     if (!line || (!force && (line.cond || line.alt))) return null;
-    const r = n(line.rate); if (r == null || r === 0) return null; const q = qty(line, cargo); if (q == null) return null;
+    const r = n(line.rate); if (r == null || r === 0) return null; const q = qty(line, cargo, view); if (q == null) return null;
     const fx = line.currency && line.currency !== 'MYR' ? (n(line.fx) || null) : 1; if (fx == null) return null;
     if (r < 0) return Math.round(r * q * fx * 100) / 100;   // 1C87: a discount — a deduction, no minimum
     const mn = n(line.min) || 0;
@@ -75,8 +83,8 @@
     if (cargo.own && cargo.own !== true && !(rec && rec.id === cargo.own)) cargo = { ...cargo, own: false };
     if (cargo.mine && cargo.mine !== true && !(rec && rec.id === cargo.mine)) cargo = { ...cargo, mine: false };
     let fees = 0, sst = 0, missing = 0;
-    const secs = sections(rec).map(sec => ({ name: sec.name, rows: sec.lines.map(line => { const a = amount(line, cargo);
-      return { line, qty: qty(line, cargo), amount: a, counted: a != null }; }) }));
+    const secs = sections(rec).map(sec => ({ name: sec.name, rows: sec.lines.map(line => { const a = amount(line, cargo, false, rec);
+      return { line, qty: qty(line, cargo, rec), amount: a, counted: a != null }; }) }));
     // 1C87: then the percentages, on the fees counted above
     const all = secs.flatMap(sec => sec.rows);
     for (const row of all) { const l = row.line;
@@ -172,6 +180,167 @@
     const inc = includedKinds(rec), has = (o, k) => o.by[k] > 0 || includedKinds(o.rec).has(k);
     return ['freight', 'port', 'docs', 'haul'].filter(k => !(by[k] > 0) && !inc.has(k) && others.filter(o => has(o, k)).length * 2 > others.length);
   }
-  root.BMQuoteCalc = { qty, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD };
+
+  /* ── 1D22 · what a quotation is for. On one route some quotations are LCL and some for a container, and one paper often has a
+     price for a 20ft, a 40ft and a 40HC side by side: one "Container" line for all of them added a 20ft to a 40HC. Every load
+     has its own price now:
+       LCL · 20FT 40FT 40HC 45HC · open top, flat rack, reefer · CONT (a container, its size not written)
+       · LORRY 10T, LORRY 40ft, BARGE 300ft … (LORRY, BARGE: the size not written) · AIR · COURIER · OTHER
+     A line says which load it is for in its name, its unit or its heading ("THC 40'", "per 20GP", "FCL 40HC"), or as set in the
+     form (line.load; 'ALL' for every load). A line that says none is for all of them (the B/L fee). ── */
+  const LOADS = [['LCL', 'LCL'], ['20FT', '20ft'], ['40FT', '40ft'], ['40HC', '40HC'], ['45HC', '45HC'], ['20OT', '20ft open top'], ['40OT', '40ft open top'], ['20FR', '20ft flat rack'], ['40FR', '40ft flat rack'],
+    ['20RF', '20ft reefer'], ['40RF', '40ft reefer'], ['CONT', 'Container'], ['LORRY', 'Lorry'], ['BARGE', 'Barge'], ['AIR', 'Air'], ['COURIER', 'Courier'], ['OTHER', 'Other cargo']];
+  const LOAD_AT = new Map(LOADS.map(([k], i) => [k, i])), LOAD_SHORT = new Map(LOADS);
+  const isBoxLoad = k => /^(\d\d[A-Z]{2}|CONT)$/.test(k);
+  const VEHICLE = /^(LORRY|BARGE)(?: ((?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader)?)?$/;
+  /** the family a load belongs to: LORRY for a LORRY 10T */
+  const loadFam = k => String(k || '').split(/[ +]/)[0];
+  /** "40HC", "Lorry 10T", "20ft + 40HC"; long: "40HC container" */
+  const loadName = (k, long) => { if (String(k).includes('+')) return String(k).split('+').map(x => loadName(x)).join(' + ');
+    const v = VEHICLE.exec(k || ''); if (v && k.includes(' ')) return [v[1] === 'BARGE' ? 'Barge' : v[3] === 'low loader' ? 'Low loader' : v[3] === 'crane' ? 'Lorry crane' : 'Lorry', v[2]].filter(Boolean).join(' ');
+    const w = LOAD_SHORT.get(k) || String(k || '').charAt(0) + String(k || '').slice(1).toLowerCase(); return long && /^(20FT|40FT|40HC|45HC)$/.test(k) ? w + ' container' : long && k === 'CONT' ? 'Container, size not written' : w; };
+  const loadOrder = k => { const f = loadFam(k), v = VEHICLE.exec(k || ''), size = v && v[2] ? parseFloat(v[2]) + (/ft$/.test(v[2]) ? 100 : 0) : 0; return (LOAD_AT.has(f) ? LOAD_AT.get(f) : LOADS.length) + (v ? size / 2000 + (v[3] ? .5 : 0) : 0); };
+
+  const MARK = "(?:['’′`´]|ft\\b|fts\\b|feet\\b|foot\\b|footers?\\b)", KIND_OF_BOX = '(?:gp|dc|dv|dry|std|hc|hq|high[\\s-]*cube|hi[\\s-]*cube|ot|open[\\s-]*top|fr|flat[\\s-]*rack|rf|rh|reefer)';
+  const BOTH = new RegExp(`\\b(20|40)\\s*(?:and|&|\\/|,|\\+|-)\\s*(40|45)(?=\\s*-?\\s*(?:${MARK}|${KIND_OF_BOX}\\b))`, 'gi');          // "20/40GP", "20/40'"
+  const GP_HC = new RegExp(`\\b40\\s*(${MARK})?\\s*(gp|dc|dv)?\\s*(?:and|&|\\/|,|\\+)\\s*(?:40\\s*${MARK}?\\s*-?\\s*)?(?:hc|hq)\\b`, 'gi');   // "40GP/HC", "40'/40'HC"
+  const ONE_BOX = new RegExp(`(^|[^\\d.,])(20|40|45)(?:\\s*-?\\s*(${MARK}))?(?:\\s*-?\\s*(${KIND_OF_BOX})(?![a-z0-9]))?`, 'gi');
+  const boxMemo = new Map();
+  /** the container sizes a text names: 20FT, 40GP, 40HC, 45HC, 40OT …; '40' for a 40-foot container of no kind said */
+  function boxes(text) {
+    const s = String(text || ''); if (!/(20|40|45)/.test(s)) return []; let r = boxMemo.get(s); if (r) return r;
+    const out = new Set(), t = s.replace(GP_HC, (m, mk, gp) => (gp ? '40GP ' : "40' ") + '40HC').replace(BOTH, "$1' $2");
+    t.replace(ONE_BOX, (m, a, size, mark, kind) => { if (!mark && !kind) return m; const k = String(kind || '').toLowerCase().replace(/[\s-]+/g, '');
+      out.add(/^(ot|opentop)$/.test(k) ? size + 'OT' : /^(fr|flatrack)$/.test(k) ? size + 'FR' : /^(rf|rh|reefer)$/.test(k) ? size + 'RF' : size === '45' ? '45HC' : size === '20' ? '20FT' : /^(hc|hq|highcube|hicube)$/.test(k) ? '40HC' : k ? '40GP' : '40'); return m; });
+    r = [...out]; if (boxMemo.size > 4000) boxMemo.clear(); boxMemo.set(s, r); return r;
+  }
+  const MEASURED = /^(CBM|W\/M|RT|M3|KG|TON)$/, LCL_WORD = /\blcl\b|less\s+than\s+(?:a\s+)?(?:full\s+)?container/i, FCL_WORD = /\bfcl\b|full\s+container/i;
+  /** the sizes one fee is for ([]: every size) */
+  function boxesOf(l) {
+    if (!l) return []; if (l.load) return l.load === 'ALL' || l.load === 'LCL' ? [] : [l.load === '40FT' ? '40GP' : l.load];
+    for (const v of [l.type, l.uom, l.section, /(?:\bper|\/)\s*(?:20|40|45)/i.test(String(l.note || '')) ? l.note : '']) { const b = boxes(v); if (b.length) return b; }
+    return [];
+  }
+  /* the vehicle a fee is for, in a quotation by road or by sea on a barge. "10 ton lorry" and "40ft trailer" on one paper are two
+     prices to choose from, like a 20ft and a 40HC: added up they were a price of nothing. A low loader and a lorry with a crane are
+     other vehicles; a crane or a forklift alone is an extra */
+  const ROAD = /\blorr(?:y|ies)\b|\btrucks?\b|\btrailers?\b|\bprime\s*-?\s*movers?\b|\blow\s*-?\s*(?:loader|bed)s?\b|\bflat\s*-?\s*beds?\b|\bvans?\b|\btonners?\b|\bwheelers?\b|\bhiab\b|\btippers?\b/i,
+    LIFT = /\bcranes?\b|\bfork\s*-?\s*lifts?\b|\bexcavators?\b|\bboom\s*lifts?\b/i, VESSEL = /\bbarges?\b|\blanding\s*crafts?\b|\blct\b|\bvessels?\b|\btugs?\b/i,
+    FEET = /(?:^|[^\d.])(\d{2,3})\s*-?\s*(?:(?:ft|fts|feet|foot|footers?)\b|['’′])/i, TONS = /(?:^|[^\d.a-z])(\d{1,3}(?:\.\d)?)\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t)(?![a-z])/i;
+  function vehicleOf(l, fam) {
+    for (const t of [l && l.type, l && l.section]) { const s = String(t || ''), f = FEET.exec(s), w = TONS.exec(s);
+      if (fam === 'BARGE') { if (VESSEL.test(s) && f) return +f[1] + 'ft'; continue; }
+      const crane = /\bhiab\b|\blorry\s*(?:with\s*)?crane\b|\bcrane\s*lorry\b|\btruck\s*crane\b/i.test(s), low = /\blow\s*-?\s*(?:loader|bed)s?\b/i.test(s);
+      if (!ROAD.test(s) && !crane && (LIFT.test(s) || !f && !w || !/^(haul|freight)$/.test(bucketOf(l)) || t !== l.type)) continue;
+      const size = f && /^(40|45)$/.test(f[1]) ? f[1] + 'ft' : w ? +w[1] + 'T' : f ? +f[1] + 'ft' : '', kind = low ? 'low loader' : crane ? 'crane' : '';
+      if (size || kind) return [size, kind].filter(Boolean).join(' '); }
+    return '';
+  }
+  /** can two fees be the same one of an earlier and a later quotation: not when they are for different sizes or vehicles */
+  function sameSize(a, b) {
+    const p = boxesOf(a), q = boxesOf(b); if (p.length && q.length) return p.some(x => q.some(y => x === y || x.slice(0, 2) === y.slice(0, 2) && (x === '40' || y === '40')));
+    const [v, w] = [a, b].map(l => vehicleOf(l, 'BARGE') || vehicleOf(l, 'LORRY')); return !v || !w || v === w;
+  }
+  const lclLine = l => l.load ? l.load === 'LCL' : !boxesOf(l).length && (LCL_WORD.test(String(l.type || '')) || LCL_WORD.test(String(l.section || '')));
+  const boxLine = l => l.load ? isBoxLoad(l.load) : boxesOf(l).length > 0 || unitOf(l) === 'CONT' || FCL_WORD.test(String(l.type || '')) || FCL_WORD.test(String(l.section || ''));
+  /** the fee without its size, to know the same fee of another size: "Ocean freight (40HC)" and "Ocean freight 20'" */
+  const feeBase = l => String(l.section || '').toLowerCase().replace(/[^a-z0-9]+/g, '') .replace(/\d{2}(ft|gp|hc|hq|dc)/g, '') + '|' + String(l.type || '').replace(GP_HC, ' ').replace(BOTH, ' ').replace(ONE_BOX, (m, a, z, mk, k) => mk || k ? a + ' ' : m).toLowerCase()
+    .replace(/\b(lcl|fcl|per|containers?|cntrs?|size|the|for|x)\b/g, ' ').replace(/[^a-z]+/g, '');
+
+  /** a quotation is by the CBM (LCL), for a container, a lorry, a barge, by air … as its mode says, else its fees */
+  function kindOf(x) {
+    const ls = (x && x.lines) || [], all = ls.map(l => l.type || '').join(' | '), m = String((x && x.mode) || '');
+    if (m === 'Air') return 'Air'; if (m === 'Courier') return 'Courier';
+    if (/barge|landing\s*craft|\blct\b|\btug\b/i.test(all) || m === 'Conventional') return 'Barge';
+    const byVol = ls.filter(l => !l.cond && /^(CBM|W\/M|KG)$/i.test(String(l.uom || ''))).length;
+    if (m === 'LCL' || (!m && byVol && byVol * 2 >= ls.filter(l => !l.cond).length)) return 'LCL';
+    if (m === 'FCL' || /\b(?:20|40|45)\s*'?\s*(?:gp|hc|hq|dc|rf|ot|fr)\b|container/i.test(all)) return 'Container';
+    if (m === 'Land' || /lorry|truck|trailer|prime\s*mover|crane|\b\d+(?:\.\d+)?\s*(?:t|ton|tonne)s?\b/i.test(all)) return 'Lorry';
+    return m || 'Other';
+  }
+  const loadMemo = new WeakMap(), keptFor = rec => { let k = loadMemo.get(rec); if (!k || k.lines !== rec.lines) { k = { lines: rec.lines, views: new Map(), loads: null }; loadMemo.set(rec, k); } return k; };
+  /** the loads a quotation has a price for, LCL first, then the containers from the smallest */
+  function loads(rec) {
+    if (!rec) return []; const kept = keptFor(rec); if (kept.loads) return kept.loads;
+    const kind = kindOf(rec), fam = kind.toUpperCase();
+    // a fee that is an alternative counts here: the reader keeps the price of the size that was not shipped as one
+    const P = (rec.lines || []).filter(l => l && (!l.cond || l.cond === 'cost')), main = P.filter(l => bucketOf(l, rec) === 'freight');
+    if (/^(LORRY|BARGE)$/.test(fam)) { const S = [...new Set(P.map(l => vehicleOf(l, fam)).filter(Boolean))]; return (kept.loads = S.length ? S.map(v => fam + ' ' + v).sort((a, b) => loadOrder(a) - loadOrder(b) || (a < b ? -1 : 1)) : [fam]); }
+    if (!/^(LCL|Container)$/.test(kind)) return (kept.loads = [fam]);
+    const lcl = kind === 'LCL' || P.some(lclLine) || main.some(boxLine) && main.some(l => MEASURED.test(unitOf(l)) && !boxLine(l));
+    const box = kind === 'Container' || main.some(boxLine), out = lcl ? ['LCL'] : [];
+    if (box) {
+      const from = [main, P.filter(l => bucketOf(l, rec) === 'haul'), P].find(L => L.some(l => boxesOf(l).length)) || [], said = new Set(from.flatMap(boxesOf));
+      const cg = rec.cargo || {}; if (!said.size) for (const b of boxes(`${cg.text || ''} ${cg.pkgs || ''}`)) said.add(b);
+      // "40'" alone is a 40ft; beside a 40HC it is a 40ft of its own only when one fee has both prices
+      const has = (l, b) => boxesOf(l).includes(b), own40 = said.has('40GP') || said.has('40') && (!said.has('40HC') || from.some(a => has(a, '40') && (has(a, '40HC') || from.some(b => b !== a && has(b, '40HC') && feeBase(a) === feeBase(b)))));
+      const L = [...new Set([...said].map(b => b === '40' || b === '40GP' ? (own40 ? '40FT' : '') : b).filter(Boolean))].sort((a, b) => loadOrder(a) - loadOrder(b));
+      out.push(...(L.length ? L : ['CONT']));
+    }
+    return (kept.loads = out);
+  }
+  const noSize = k => /^(LORRY|BARGE)$/.test(k);
+  /** can a quotation for one load take the place of one for the other: the same load, or a lorry whose size is not written */
+  const sameLoad = (a, b) => a === b || loadFam(a) === loadFam(b) && (noSize(a) || noSize(b));
+  /** the loads the quotations of one route are compared for, a list for each. A lorry (or a barge) whose size is not written goes with the
+   *  only size the others say */
+  function routeLoads(recs) {
+    const all = recs.map(loads), sized = {}; for (const k of all.flat()) if (VEHICLE.test(k) && !noSize(k)) (sized[loadFam(k)] = sized[loadFam(k)] || new Set()).add(k);
+    return all.map(L => L.map(k => noSize(k) && sized[k] && sized[k].size === 1 ? [...sized[k]][0] : k));
+  }
+  /** the fees of one load: [{i: its place in the quotation, l}]. The size that was shipped is charged and the others are marked as
+   *  alternatives: under their own size they are its price. An alternative of the shipped size itself (a side loader instead of the
+   *  normal truck) stays one, whatever the size */
+  function linesFor(rec, load) {
+    const all = loads(rec), L = rec.lines || [], fam = loadFam(load); if (!all.includes(load)) return null;
+    let fits, sizeOnly, same;
+    if (/^(LORRY|BARGE)$/.test(fam)) { const want = load.slice(fam.length + 1), v = new Map(L.map(l => [l, vehicleOf(l, fam)]));
+      fits = l => !want || !v.get(l) || v.get(l) === want; sizeOnly = l => !!v.get(l); same = l => v.get(l); }
+    else if (load !== 'LCL' && !isBoxLoad(load) || load === 'LCL' && all.length === 1) { fits = () => true; sizeOnly = () => false; same = () => ''; }
+    else {
+      const mixed = all.includes('LCL') && all.length > 1, base = new Map(L.map(l => [l, feeBase(l)])), other = (l, b) => L.some(x => x !== l && base.get(x) === base.get(l) && boxesOf(x).includes(b));
+      fits = l => {
+        if (load === 'LCL') return !boxLine(l); if (lclLine(l)) return false; if (mixed && MEASURED.test(unitOf(l)) && !boxLine(l)) return false;
+        const B = boxesOf(l); if (!B.length || load === 'CONT') return true; const any40 = B.includes('40') || B.includes('40GP');
+        if (load === '40FT') return any40; if (B.includes(load)) return true;
+        return /^40/.test(load) ? any40 && !other(l, load) : /^20/.test(load) && load !== '20FT' ? B.includes('20FT') && !other(l, load) : false; };   // "THC 40'" is the 40HC's too when it has none of its own
+      sizeOnly = l => boxesOf(l).length > 0 || lclLine(l) || mixed && MEASURED.test(unitOf(l)); same = l => base.get(l) + '|' + boxesOf(l).join();
+    }
+    const F = L.map((l, i) => ({ i, l })).filter(x => fits(x.l)), own = F.filter(x => sizeOnly(x.l)), of = k => own.filter(x => bucketOf(x.l, rec) === k);
+    if (chargedOf(of, own)) return F;                                    // its freight says it: a "THC 40'" is for every 40-foot size
+    const real = new Set(L.filter(l => !l.alt && sizeOnly(l)).map(same)), done = new Set();
+    return F.map(x => { const k = same(x.l); if (!x.l.alt || !sizeOnly(x.l) || real.has(k) || done.has(k)) return x; done.add(k); return { i: x.i, l: { ...x.l, alt: false } }; });
+  }
+  const chargedOf = (of, own) => (['freight', 'haul'].map(of).find(x => x.length) || own).some(x => !x.l.alt);
+  /** the quotation with the fees of one load only — the same record when it has no other (a lorry whose size is not written: one price for
+   *  any size); null when it has no price for it.
+   *  '20FT+40HC': of several, for a shipment with both (a fee for every size once); what it has no price for is left out */
+  function forLoad(rec, load) {
+    if (!rec) return null; const kept = keptFor(rec); if (kept.views.has(load)) return kept.views.get(load);
+    const put = v => { kept.views.set(load, v); return v; }, all = loads(rec), on = String(load || '').split('+').filter(k => all.includes(k)); if (!on.length) return put(all.length === 1 && noSize(all[0]) && loadFam(load) === all[0] ? rec : null);
+    const at = new Map(), serves = new Map(), L = rec.lines || [];
+    for (const k of on) for (const { i, l } of linesFor(rec, k)) { const x = at.get(i); if (!x) at.set(i, { l, on: [k] }); else { x.on.push(k); if (x.l.alt && !l.alt) x.l = l; } }
+    const lines = [...at].sort((a, b) => a[0] - b[0]).map(([, x]) => { serves.set(x.l, x.on); return x.l; });
+    if (on.length === 1 && lines.length === L.length && lines.every((l, i) => l === L[i])) return put(rec);
+    // their own total is for the load that was shipped: it stays with that one
+    const theirs = all.length < 2 || L.every((l, i) => l.alt || l.cond || at.has(i)) && lines.every(l => L.includes(l));
+    return put({ ...rec, lines, load: on.join('+'), serves, quotedTotal: theirs ? rec.quotedTotal : {} });
+  }
+  /** the loads one shipment had, when one paper is for several (2 x 20ft and a 40HC): all of them are charged, and their own total is
+   *  for all of them or the number of each is printed; [] when its prices are to choose from */
+  function shippedLoads(rec) {
+    const kept = rec ? keptFor(rec) : null; if (!kept) return []; if (kept.shipped) return kept.shipped; const all = loads(rec), put = v => (kept.shipped = v);
+    if (all.length < 2 || all.every(k => k === all[0])) return put([]);
+    const sized = k => linesFor(rec, k).filter(x => !(rec.lines || [])[x.i].alt && !x.l.cond && isSized(x.l, k)), on = all.filter(k => sized(k).length); if (on.length < 2) return put([]);
+    const e = estimate(rec), printed = on.filter(k => sized(k).some(x => n(x.l.qty) > 0)).length > 1;
+    return put(e.check && e.check.ok || printed && !e.check ? on : []);
+  }
+  const isSized = (l, k) => k === 'LCL' ? lclLine(l) || MEASURED.test(unitOf(l)) : isBoxLoad(k) ? boxesOf(l).length > 0 : !!vehicleOf(l, loadFam(k));
+  /** the load a quotation was quoted for: the one that is charged (their own total is for it), else its first */
+  function quotedLoad(rec) { const L = loads(rec), S = shippedLoads(rec); if (S.length) return S.join('+'); return L.length < 2 ? L[0] || '' : L.find(k => { const v = forLoad(rec, k); return v === rec || v.quotedTotal === rec.quotedTotal && (rec.lines || []).some(l => l.alt); }) || L[0]; }
+  /** the fee without the size it is for, as it is shown under that size: "Ocean freight (40HC)" → "Ocean freight" */
+  const feeName = l => { const t = String((l && l.type) || ''), w = t.replace(GP_HC, ' ').replace(BOTH, ' ').replace(ONE_BOX, (m, a, z, mk, k) => mk || k ? a + ' ' : m).replace(/\(\s*(?:LCL|FCL)?\s*\)/gi, ' ').replace(/\s+(?:LCL|FCL|containers?)\s*$/i, '').replace(/\s{2,}/g, ' ').replace(/[\s,;:–—/-]+$/, '').trim(); return /[a-z]{3}/i.test(w) ? w : t; };
+
+  root.BMQuoteCalc = { qty, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

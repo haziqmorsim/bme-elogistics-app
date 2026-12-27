@@ -1,0 +1,278 @@
+"""BoilerMech 1D22 · what a supplier's quotation is for: LCL, a 20ft, a 40ft, a 40HC … — the same rules as the browser
+(web/quote_record_calc.js: boxes, boxesOf, vehicleOf, kindOf, loads, forLoad). On one route some quotations are LCL and some
+for a container, and one paper often has a price for each container size side by side: every load has its own price.
+
+    loads(rec)          -> ['LCL', '20FT', '40HC'], ['LORRY 10T', 'LORRY 40ft'], ['BARGE 300ft'], ['AIR'] …
+    route_loads(recs)   -> the same for several quotations side by side: a lorry whose size is not written goes with the only size the others say
+    for_load(rec, load) -> the quotation with the fees of that load only; None when it has no price for it
+    boxes_of(line)      -> the container sizes one fee is for ([]: every size)
+    same_size(a, b)     -> False when two fees are for different sizes (a 40HC's freight is not a 20ft's, a 10-tonne lorry not a 40ft trailer)
+    name(load)          -> '40HC', '20ft', 'LCL', 'Lorry 10T' …
+
+tests/python/test_v1d22.py checks that the browser and the server give every quotation the same loads and totals."""
+import re
+
+import quote_kinds
+
+_F = re.I | re.A
+NAMES = {'LCL': 'LCL', '20FT': '20ft', '40FT': '40ft', '40HC': '40HC', '45HC': '45HC', '20OT': '20ft open top', '40OT': '40ft open top', '20FR': '20ft flat rack', '40FR': '40ft flat rack',
+         '20RF': '20ft reefer', '40RF': '40ft reefer', 'CONT': 'Container', 'LORRY': 'Lorry', 'BARGE': 'Barge', 'AIR': 'Air', 'COURIER': 'Courier', 'OTHER': 'Other cargo'}
+_AT = {k: i for i, k in enumerate(NAMES)}
+
+_MARK = r"(?:['’′`´]|ft\b|fts\b|feet\b|foot\b|footers?\b)"
+_KIND = r'(?:gp|dc|dv|dry|std|hc|hq|high[\s-]*cube|hi[\s-]*cube|ot|open[\s-]*top|fr|flat[\s-]*rack|rf|rh|reefer)'
+_BOTH = re.compile(rf'\b(20|40)\s*(?:and|&|/|,|\+|-)\s*(40|45)(?=\s*-?\s*(?:{_MARK}|{_KIND}\b))', _F)            # "20/40GP", "20/40'"
+_GP_HC = re.compile(rf'\b40\s*({_MARK})?\s*(gp|dc|dv)?\s*(?:and|&|/|,|\+)\s*(?:40\s*{_MARK}?\s*-?\s*)?(?:hc|hq)\b', _F)   # "40GP/HC", "40'/40'HC"
+_ONE = re.compile(rf'(^|[^\d.,])(20|40|45)(?:\s*-?\s*({_MARK}))?(?:\s*-?\s*({_KIND})(?![a-z0-9]))?', _F)
+_MEASURED = re.compile(r'^(?:CBM|W/M|RT|M3|KG|TON)$')
+_LCL = re.compile(r'\blcl\b|less\s+than\s+(?:a\s+)?(?:full\s+)?container', _F)
+_FCL = re.compile(r'\bfcl\b|full\s+container', _F)
+
+
+_VEHICLE = re.compile(r'(LORRY|BARGE)(?: ((?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader)?)?')
+_ROAD = re.compile(r'\blorr(?:y|ies)\b|\btrucks?\b|\btrailers?\b|\bprime\s*-?\s*movers?\b|\blow\s*-?\s*(?:loader|bed)s?\b|\bflat\s*-?\s*beds?\b|\bvans?\b|\btonners?\b|\bwheelers?\b|\bhiab\b|\btippers?\b', _F)
+_LIFT = re.compile(r'\bcranes?\b|\bfork\s*-?\s*lifts?\b|\bexcavators?\b|\bboom\s*lifts?\b', _F)
+_VESSEL = re.compile(r'\bbarges?\b|\blanding\s*crafts?\b|\blct\b|\bvessels?\b|\btugs?\b', _F)
+_FEET = re.compile(r"(?:^|[^\d.])(\d{2,3})\s*-?\s*(?:(?:ft|fts|feet|foot|footers?)\b|['’′])", _F)
+_TONS = re.compile(r'(?:^|[^\d.a-z])(\d{1,3}(?:\.\d)?)\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t)(?![a-z])', _F)
+_LORRY_CRANE = re.compile(r'\bhiab\b|\blorry\s*(?:with\s*)?crane\b|\bcrane\s*lorry\b|\btruck\s*crane\b', _F)
+_LOW = re.compile(r'\blow\s*-?\s*(?:loader|bed)s?\b', _F)
+
+
+def fam(load):
+    """The family a load belongs to: LORRY for a LORRY 10T."""
+    return re.split(r'[ +]', str(load or ''))[0]
+
+
+def name(load):
+    v = _VEHICLE.fullmatch(str(load or ''))
+    if v and ' ' in load:
+        return ' '.join(x for x in ('Barge' if v.group(1) == 'BARGE' else {'low loader': 'Low loader', 'crane': 'Lorry crane'}.get(v.group(3), 'Lorry'), v.group(2)) if x)
+    return NAMES.get(load) or str(load or '').capitalize()
+
+
+def order(load):
+    v = _VEHICLE.fullmatch(str(load or ''))
+    size = (float(re.match(r'[\d.]+', v.group(2)).group()) + (100 if v.group(2).endswith('ft') else 0)) if v and v.group(2) else 0
+    return _AT.get(fam(load), 99) + (size / 2000 + (.5 if v.group(3) else 0) if v else 0)
+
+
+def vehicle_of(line, family='LORRY'):
+    """The vehicle a fee is for: '10T', '40ft', '35T low loader', '10T crane'; for a barge its length. '' when it does not say."""
+    l = line or {}
+    num = lambda x: str(int(float(x))) if float(x) == int(float(x)) else str(float(x))
+    for at in ('type', 'section'):
+        s = str(l.get(at) or '')
+        f, w = _FEET.search(s), _TONS.search(s)
+        if family == 'BARGE':
+            if _VESSEL.search(s) and f:
+                return num(f.group(1)) + 'ft'
+            continue
+        crane, low = _LORRY_CRANE.search(s), _LOW.search(s)
+        if not _ROAD.search(s) and not crane and (_LIFT.search(s) or not f and not w or quote_kinds.kind(l) not in ('haul', 'freight') or at != 'type'):
+            continue
+        size = f.group(1) + 'ft' if f and f.group(1) in ('40', '45') else num(w.group(1)) + 'T' if w else num(f.group(1)) + 'ft' if f else ''
+        what = 'low loader' if low else 'crane' if crane else ''
+        if size or what:
+            return ' '.join(x for x in (size, what) if x)
+    return ''
+
+
+def is_box(load):
+    return bool(re.match(r'^(?:\d\d[A-Z]{2}|CONT)$', str(load or '')))
+
+
+def unit_of(line):
+    """The unit of a line; "per 40HC" is per container."""
+    u = str((line or {}).get('uom') or 'TRIP').upper().strip()
+    return 'CONT' if re.match(r"^(?:20|40|45)\s*'?\s*(?:FT|GP|DC|DV|HC|HQ|OT|FR|RF|RH)?\s*(?:CONTAINER)?$", u) else u
+
+
+def boxes(text):
+    """The container sizes a text names: 20FT, 40GP, 40HC, 45HC, 40OT …; '40' for a 40-foot container of no kind said."""
+    s = str(text or '')
+    if not re.search(r'20|40|45', s):
+        return []
+    t = _GP_HC.sub(lambda m: ('40GP ' if m.group(2) else "40' ") + '40HC', s)
+    t = _BOTH.sub(r"\1' \2", t)
+    out = []
+    for m in _ONE.finditer(t):
+        size, mark, kind = m.group(2), m.group(3), re.sub(r'[\s-]+', '', (m.group(4) or '').lower())
+        if not mark and not kind:
+            continue
+        b = (size + 'OT' if kind in ('ot', 'opentop') else size + 'FR' if kind in ('fr', 'flatrack') else size + 'RF' if kind in ('rf', 'rh', 'reefer') else '45HC' if size == '45'
+             else '20FT' if size == '20' else '40HC' if kind in ('hc', 'hq', 'highcube', 'hicube') else '40GP' if kind else '40')
+        if b not in out:
+            out.append(b)
+    return out
+
+
+def boxes_of(line):
+    if not line:
+        return []
+    if line.get('load'):
+        return [] if line['load'] in ('ALL', 'LCL') else ['40GP' if line['load'] == '40FT' else line['load']]
+    note = str(line.get('note') or '')
+    for v in (line.get('type'), line.get('uom'), line.get('section'), note if re.search(r'(?:\bper|/)\s*(?:20|40|45)', note, _F) else ''):
+        b = boxes(v)
+        if b:
+            return b
+    return []
+
+
+def same_size(a, b):
+    p, q = boxes_of(a), boxes_of(b)
+    if p and q:
+        return any(x == y or x[:2] == y[:2] and '40' in (x, y) for x in p for y in q)
+    v, w = (vehicle_of(x, 'BARGE') or vehicle_of(x) for x in (a, b))
+    return not v or not w or v == w
+
+
+def _said(line, rx):
+    return bool(rx.search(str(line.get('type') or '')) or rx.search(str(line.get('section') or '')))
+
+
+def _lcl_line(l):
+    return l['load'] == 'LCL' if l.get('load') else not boxes_of(l) and _said(l, _LCL)
+
+
+def _box_line(l):
+    return is_box(l['load']) if l.get('load') else bool(boxes_of(l)) or unit_of(l) == 'CONT' or _said(l, _FCL)
+
+
+def _bare(text):
+    """A fee's name without its size."""
+    t = _BOTH.sub(' ', _GP_HC.sub(' ', str(text or '')))
+    return _ONE.sub(lambda m: m.group(1) + ' ' if m.group(3) or m.group(4) else m.group(0), t)
+
+
+def _base(l):
+    sec = re.sub(r'\d{2}(?:ft|gp|hc|hq|dc)', '', re.sub(r'[^a-z0-9]+', '', str(l.get('section') or '').lower()))
+    return sec + '|' + re.sub(r'[^a-z]+', '', re.sub(r'\b(?:lcl|fcl|per|containers?|cntrs?|size|the|for|x)\b', ' ', _bare(l.get('type')).lower()))
+
+
+def _lines(rec):
+    return [l for l in (rec or {}).get('lines') or [] if isinstance(l, dict)]
+
+
+def kind_of(rec):
+    """By the CBM (LCL), for a container, a lorry, a barge, by air … as its mode says, else its fees."""
+    ls = _lines(rec)
+    text, m = ' | '.join(str(l.get('type') or '') for l in ls), str((rec or {}).get('mode') or '')
+    if m in ('Air', 'Courier'):
+        return m
+    if re.search(r'barge|landing\s*craft|\blct\b|\btug\b', text, _F) or m == 'Conventional':
+        return 'Barge'
+    vol = sum(1 for l in ls if not l.get('cond') and re.match(r'^(?:CBM|W/M|KG)$', str(l.get('uom') or ''), _F))
+    if m == 'LCL' or not m and vol and vol * 2 >= sum(1 for l in ls if not l.get('cond')):
+        return 'LCL'
+    if m == 'FCL' or re.search(r"\b(?:20|40|45)\s*'?\s*(?:gp|hc|hq|dc|rf|ot|fr)\b|container", text, _F):
+        return 'Container'
+    if m == 'Land' or re.search(r'lorry|truck|trailer|prime\s*mover|crane|\b\d+(?:\.\d+)?\s*(?:t|ton|tonne)s?\b', text, _F):
+        return 'Lorry'
+    return m or 'Other'
+
+
+def loads(rec):
+    """The loads a quotation has a price for, LCL first, then the containers from the smallest."""
+    if not rec:
+        return []
+    kind = kind_of(rec)
+    family = kind.upper()
+    priced = [l for l in _lines(rec) if l.get('cond') in (None, '', 'cost')]
+    if family in ('LORRY', 'BARGE'):
+        said = {vehicle_of(l, family) for l in priced} - {''}
+        return sorted((f'{family} {v}' for v in said), key=lambda k: (order(k), k)) or [family]
+    if kind not in ('LCL', 'Container'):
+        return [family]
+    main = [l for l in priced if quote_kinds.kind(l, rec) == 'freight']
+    lcl = kind == 'LCL' or any(_lcl_line(l) for l in priced) or any(_box_line(l) for l in main) and any(_MEASURED.match(unit_of(l)) and not _box_line(l) for l in main)
+    out = ['LCL'] if lcl else []
+    if kind == 'Container' or any(_box_line(l) for l in main):
+        src = next((L for L in (main, [l for l in priced if quote_kinds.kind(l, rec) == 'haul'], priced) if any(boxes_of(l) for l in L)), [])
+        said = {b for l in src for b in boxes_of(l)}
+        if not said:
+            cg = rec.get('cargo') or {}
+            said = set(boxes(f"{cg.get('text') or ''} {cg.get('pkgs') or ''}"))
+        # "40'" alone is a 40ft; beside a 40HC it is a 40ft of its own only when one fee has both prices
+        own40 = '40GP' in said or '40' in said and ('40HC' not in said or any('40' in boxes_of(a) and ('40HC' in boxes_of(a) or any(b is not a and '40HC' in boxes_of(b) and _base(a) == _base(b) for b in src)) for a in src))
+        L = {('40FT' if own40 else '') if b in ('40', '40GP') else b for b in said} - {''}
+        out += sorted(L, key=lambda b: _AT.get(b, 99)) or ['CONT']
+    return out
+
+
+def route_loads(recs):
+    """The loads the quotations of one route are compared for, a list for each. A lorry (or a barge) whose size is not written goes
+    with the only size the others say."""
+    every = [loads(r) for r in recs]
+    sizes = {f: {k for L in every for k in L if k != f and fam(k) == f} for f in ('LORRY', 'BARGE')}
+    return [[next(iter(sizes[k])) if len(sizes.get(k) or ()) == 1 else k for k in L] for L in every]
+
+
+def sized(load):
+    """A load that says a size: a 40HC, a lorry of 10 tonnes."""
+    return is_box(load) or ' ' in str(load or '')
+
+
+def for_load(rec, load):
+    """The quotation with the fees of one load only (a lorry whose size is not written: one price for any size); None when it has no
+    price for it."""
+    if not rec:
+        return None
+    every = loads(rec)
+    if load not in every:
+        return rec if len(every) == 1 and every[0] in ('LORRY', 'BARGE') and fam(load) == every[0] else None
+    L, family = _lines(rec), fam(load)
+    mixed = 'LCL' in every and len(every) > 1
+
+    def other(l, b):
+        return any(x is not l and _base(x) == _base(l) and b in boxes_of(x) for x in L)
+
+    def fits(l):
+        if family in ('LORRY', 'BARGE'):
+            want, v = load[len(family) + 1:], vehicle_of(l, family)
+            return not want or not v or v == want
+        if load != 'LCL' and not is_box(load) or load == 'LCL' and len(every) == 1:
+            return True
+        if load == 'LCL':
+            return not _box_line(l)
+        if _lcl_line(l) or mixed and _MEASURED.match(unit_of(l)) and not _box_line(l):
+            return False
+        B = boxes_of(l)
+        if not B or load == 'CONT':
+            return True
+        any40 = '40' in B or '40GP' in B
+        if load == '40FT':
+            return any40
+        if load in B:
+            return True
+        return any40 and not other(l, load) if load.startswith('40') else load.startswith('20') and load != '20FT' and '20FT' in B and not other(l, load)
+
+    def size_only(l):
+        if family in ('LORRY', 'BARGE'):
+            return bool(vehicle_of(l, family))
+        if load != 'LCL' and not is_box(load) or load == 'LCL' and len(every) == 1:
+            return False
+        return bool(boxes_of(l)) or _lcl_line(l) or bool(mixed and _MEASURED.match(unit_of(l)))
+
+    def same(l):
+        return vehicle_of(l, family) if family in ('LORRY', 'BARGE') else (_base(l), tuple(boxes_of(l)))
+
+    F = [l for l in L if fits(l)]
+    own = [l for l in F if size_only(l)]
+    spec = next((x for x in ([l for l in own if quote_kinds.kind(l, rec) == k] for k in ('freight', 'haul')) if x), own)   # its freight says it: a "THC 40'" is for every 40-foot size
+    lines = F
+    # the size that was shipped is charged and the others are marked as alternatives: under their own size they are its price. An
+    # alternative of the shipped size itself (a side loader instead of the normal truck) stays one
+    if not any(not l.get('alt') for l in spec):
+        real, done, lines = {same(l) for l in L if not l.get('alt') and size_only(l)}, set(), []
+        for l in F:
+            k = same(l)
+            if l.get('alt') and size_only(l) and k not in real and k not in done:
+                done.add(k)
+                l = {**l, 'alt': False}
+            lines.append(l)
+    if len(lines) == len(L) and all(a is b for a, b in zip(lines, L)):
+        return rec
+    theirs = len(every) < 2 or all(l.get('alt') or l.get('cond') or any(l is x for x in F) for l in L) and all(a is b for a, b in zip(F, lines))   # their own total stays with the load that was shipped
+    return {**rec, 'lines': lines, 'load': load, 'quotedTotal': rec.get('quotedTotal') if theirs else {}}

@@ -1088,8 +1088,11 @@ class Handler(SimpleHTTPRequestHandler):
             t=h.get('totals') or {}
             if t.get('was') or t.get('now'):   # 1C85: the whole quotation, before and after, for the same cargo
                 cg=' · '.join(x for x in ((f"{t['cbm']:g} CBM" if t.get('cbm') else ''),(f"{t['kg']:,.0f} kg" if t.get('kg') else '')) if x) or 'one shipment'
-                d=(t.get('now') or 0)-(t.get('was') or 0);p=f" ({'+' if d>0 else ''}{d/t['was']*100:.1f} %)" if t.get('was') else ''
-                info['total']=f"For {cg}: RM {t.get('was') or 0:,.2f} → RM {t.get('now') or 0:,.2f}{p}"
+                import quote_loads
+                def said(x):   # 1D22: load by load when the paper has a price for several ("40HC RM 7,000.00 → RM 7,244.00 (+3.5 %)")
+                    w,n=x.get('was'),x.get('now');d=(n or 0)-(w or 0)
+                    return (quote_loads.name(x['load'])+' ' if x.get('load') and (t.get('loads') or quote_loads.sized(x['load'])) else '')+(f'RM {w:,.2f}' if w is not None else 'not quoted')+' → '+(f'RM {n:,.2f}' if n is not None else 'not quoted any more')+(f" ({'+' if d>0 else ''}{d/w*100:.1f} %)" if w and n is not None else '')
+                info['total']=f"For {cg}: "+'; '.join(said(x) for x in t.get('loads') or [t])
             return workflow_notify.quote_replaced(kind,rec.get('id'),info,user,base_url=self._base_url(),database=DB)
         except Exception:   # noqa: BLE001 — the replacement is saved; telling people never breaks it
             return []
@@ -3332,6 +3335,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(200,fixed_price_import.read(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))))
                 if url=='/api/quotation-fixed-prices/import':return self.respond(200,fixed_prices.save_many(self._json_body(600000).get('items'),user))
                 req=self._json_body(20000)
+                if url=='/api/quotation-fixed-prices' and 'prices' in req:return self.respond(200,{'prices':fixed_prices.create_many(req.get('prices'),user)})   # 1D22: one service, a price for each size
                 if url=='/api/quotation-fixed-prices':return self.respond(200,{'price':fixed_prices.create(req.get('price'),user)})
                 um=re.fullmatch(r'/api/quotation-fixed-prices/([a-fA-F0-9-]{36})(/delete)?',url)
                 if um:

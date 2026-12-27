@@ -71,16 +71,29 @@ def _sheets(blob, name):
     raise fp.PriceError('Choose an Excel file (.xlsx or .xls) or a CSV file')
 
 
+def _size(v):
+    """1D22 · "20ft (RM)", "40'HC", "LCL / CBM" heading a column of prices: the unit of the prices under it, else ''."""
+    t = re.sub(r'\((?:rm|myr)\)|\b(?:rm|myr|price|rate|per|each)\b', ' ', _text(v), flags=re.I)
+    t = re.sub(r'\blcl\b\W*(?=\S)|^\W*lcl\W*$', lambda m: 'CBM' if re.fullmatch(r'\W*lcl\W*', m.group(0), re.I) and m.end() == len(t) else '', t, flags=re.I).strip(' /:-')
+    u = fp.unit_of(t) if t else ''
+    return u if re.fullmatch(r'(?:20|40|45)(?:FT|HC|OT|FR|RF)', u) and re.search(r"ft|'|’|gp|hc|hq|ot|fr|rf|cont|cube|top|rack|reefer|feet|foot", t, re.I) or u in ('CBM', 'RT', 'B/L', 'CASE', 'SHIPMENT', 'SET') else ''
+
+
 def _heading(rows):
-    """(row index, {field: column}) of the heading row, or None."""
+    """(row index, {field: column}, {column: unit}) of the heading row, or None. The last one: a price list with a column for each
+    container size ("20ft | 40ft | 40HC | CBM"), each a price of its own."""
     for i, r in enumerate(rows[:40]):
-        cols = {}
+        cols, sizes = {}, {}
         for j, v in enumerate(r):
             k = _HEAD.get(re.sub(r'[^a-z0-9]+', ' ', _text(v).lower()).strip())
             if k and k not in cols:
                 cols[k] = j
-        if 'rate' in cols and ('name' in cols or 'supplier' in cols) and len(cols) >= 2:
-            return i, cols
+            elif not k and _size(v) and _size(v) not in sizes.values():
+                sizes[j] = _size(v)
+        if not any(re.match(r'\d\d', u) for u in sizes.values()):
+            sizes = {}
+        if ('rate' in cols or sizes) and ('name' in cols or 'supplier' in cols) and len(cols) + len(sizes) >= 2:
+            return i, cols, sizes
     return None
 
 
@@ -129,7 +142,7 @@ def _price(rate, unit, name):
         if m:
             r, unit = m.group(1), unit or m.group(2)
     if not unit:
-        m = re.search(r'\bper\s+((?:20|40|45)\s*(?:ft|\')?\s*(?:container)?|[a-z/]{2,12})\s*\)?$', name, re.I)
+        m = re.search(r'\bper\s+((?:20|40|45)\s*(?:ft|\')?\s*(?:gp|hc|hq)?\s*(?:container)?|[a-z/]{2,12})\s*\)?$', name, re.I)
         unit = m.group(1) if m else ''
     return r, unit
 
@@ -149,23 +162,25 @@ def read(blob, name=''):
         head = _heading(rows)
         if not head:
             continue
-        top, cols = head
+        top, cols, sizes = head
         used.append(title)
         for i in range(top + 1, len(rows)):
             r = rows[i]
             get = lambda k: r[cols[k]] if k in cols and cols[k] < len(r) else None   # noqa: E731
             words = {k: _text(get(k)) for k in HEADS}
-            if not words['rate'] and not (words['name'] and words['supplier']):
+            many = [(r[j], u) for j, u in sizes.items() if j < len(r) and _text(r[j]) and not re.fullmatch(r'[-–—]+|n/?a|nil', _text(r[j]), re.I)]
+            if not words['rate'] and not many and not (words['name'] and words['supplier']):
                 continue                                # an empty row, a title between two groups or a note under the table
             if _HEAD.get(re.sub(r'[^a-z0-9]+', ' ', words['rate'].lower()).strip()) == 'rate':
                 continue                                # the heading again, on the next printed page
             if len(out) >= MAX_ROWS:
                 more += 1
                 continue
-            rate, unit = _price(get('rate'), words['unit'], words['name'])
-            q = {'kind': _kind(words['kind'], words['name']), 'name': words['name'][:160], 'supplier': words['supplier'][:80], 'rate': rate[:20], 'unit': unit[:40],
-                 'validUntil': _until(get('validUntil'))[:20], 'note': words['note'][:300]}
-            out.append(check(q, have, seen, i + 1, title, guessed=not words['kind'], dated='validUntil' in cols))
+            for value, per in ([(get('rate'), words['unit'])] if words['rate'] or not many else []) + many:      # 1D22: a price under each size
+                rate, unit = _price(value, per, words['name'])
+                q = {'kind': _kind(words['kind'], words['name']), 'name': words['name'][:160], 'supplier': words['supplier'][:80], 'rate': rate[:20], 'unit': unit[:40],
+                     'validUntil': _until(get('validUntil'))[:20], 'note': words['note'][:300]}
+                out.append(check(q, have, seen, i + 1, title, guessed=not words['kind'], dated='validUntil' in cols))
     if not used:
         raise fp.PriceError('No price list was found. The heading row needs at least a price and a description or a supplier, for example: '
                             'Service, What is charged, Supplier, Price (RM), Per, Valid until')
@@ -194,6 +209,9 @@ def check(q, have, seen, row, sheet='', guessed=False, dated=True):
     if not old:
         x['state'] = 'new'
         return x
+    for k in ('name', 'supplier'):                      # 1D22: "Fumigation" under 40ft is "Fumigation, 40ft container" here: its name stays
+        if fp.letters(rec[k]) != fp.letters(old.get(k)):
+            rec[k] = old.get(k)
     x.update(id=old['id'], stamp=old['updatedAt'], was={k: old.get(k) for k in ('rate', 'validUntil', 'note')})
     # a file without the column (or with an empty note) does not empty what is here
     rec['note'] = rec['note'] or str(old.get('note') or '')

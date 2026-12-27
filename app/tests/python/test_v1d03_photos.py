@@ -247,7 +247,7 @@ rows = [['Description of Charges', 'Rate', 'Basis'], ['Low Sulphur Surcharge', '
         ['Export Declaration K2', 'RM 115.00', 'SET'], ['EDI Fee', 'RM 50.00', '/shpt'], ['Lift on and lift off'], ['Handling Fee', 'RM 90.00', 'SET']]
 doc = lambda ocr: {'pages': [{'page': 1, 'ocr': ocr, 'width': 595, 'lines': [{'y': 100 + 13.5 * i, 'cells': [cell(t, x) for t, x in zip(r, (45, 300, 420))]} for i, r in enumerate(rows)]}]}
 got = [(l.get('description'), l.get('section')) for l in T.reading(doc(True))['lines']]
-check('"Port Klang charges" is a heading, not the end of the fee above it', ('Ocean Freight LCL') in [d for d, _ in got] and any(d == 'Terminal Handling Charge' and 'Port Klang' in str(s) for d, s in got), got)
+check('"Port Klang charges" is a heading, not the end of the fee above it', ('Ocean Freight LCL') in [d for d, _ in got] and any(d == 'Terminal Handling Charge (40HC)' and 'Port Klang' in str(s) for d, s in got), got)   # 1D22: the size in the unit column goes into the name
 
 # ── small losses that cost a whole fee ─────────────────────────────────────────────────────────
 rows = [['Item Charges', 'Basis', 'Total (RM)'], ['1', 'Crane 50 Ton', '/day', '3,025.50'], ['2', 'Forwarding Fee', 'per shipment', '340.00'], ['3', 'Ocean Freight - 40HC', '/cntr', 'PAS CYA OV 0}'], ['4', 'EDI Fee', 'Per Shpt', '40.50'],

@@ -557,6 +557,26 @@ def eq_label(t):
     return m.group(1) + (kind if kind in ('GP', 'HC', 'OT', 'FR', 'RF') else "'")
 
 
+# 1D22 · a paper with prices for LCL and for containers of several sizes: the size may stand in the unit ("per 40'HC", "/ 20GP",
+# "per 40'/40'HC") and LCL may be a price column beside them ("LCL / CBM | 20'GP | 40'GP | 40'HC")
+_BOX_UNIT = re.compile(r"(?:^|\bper\b|\beach\b|/|\()\s*(20|40|45)\s*(?:'|’|ft\b|feet\b|footer\b)?\s*(gp|dc|dv|hc|hq|ot|fr|rf)?\b\s*'?\s*(?:(?:/|&|,|and|or)\s*(?:40)?\s*'?\s*(hc|hq))?"
+                       r"\s*(?:containers?|cntrs?|ctnrs?|cont)?\s*\)?\s*$", _F)
+LCL_HEAD = re.compile(r"^\W*lcl\b\W*(?:(?:rate|price)s?\W*)?(?:per\W*)?(?P<u>cbm|m3|w\s*/?\s*m|rt|frt|ton(?:ne)?s?|mt)?\W*(?:/\s*(?:mt|ton)\W*)?(?:\(?(?:rm|myr|usd|sgd)\)?)?\W*$", _F)
+
+
+def box_unit(t):
+    """The container size a unit says: "per 40'HC" -> "40HC", "/ 20'" -> "20'", "per 40'/40'HC" -> "40'/40HC", else ''."""
+    t = str(t or '').strip()
+    if not re.search(r"'|’|ft\b|feet\b|footer\b|\d\s*(?:gp|dc|dv|hc|hq|ot|fr|rf)\b", t, _F) or re.search(r'trailer|lorr|truck|bed|platform', t, _F):
+        return ''                                                  # "per 40ft trailer" is a lorry
+    m = _BOX_UNIT.search(t)
+    if not m:
+        return ''
+    kind = (m.group(2) or '').upper().replace('HQ', 'HC').replace('DV', 'GP').replace('DC', 'GP')
+    lab = m.group(1) + (kind or "'")
+    return lab + '/40HC' if m.group(3) and m.group(1) == '40' and kind != 'HC' else lab
+
+
 def _headerish(r):
     """A row that may be (part of) a table header: short words, no amounts."""
     return bool(r.cells) and not money(re.sub(r'\((?:rm|myr|usd|sgd)\)|%', '', r.text, flags=_F)) and all(
@@ -634,12 +654,18 @@ def header_of(row):
     container size ("20'GP | 40'HC") is a column of its own: ("eq:40HC", x0, x1)."""
     if len(row.cells) < 2 or money(' '.join(c['t'] for c in row.cells if not eq_label(c['t']))) and not re.search(r'\((?:rm|usd|myr)\)', row.text, _F):
         return None
-    cols, seen_desc = [], False
+    cols, seen_desc, lcl = [], False, ''
     cells = _split_heads(row.cells) if len(row.cells) <= 9 else row.cells
+    sized = any(eq_label(c['t']) for c in cells)
     for c in cells:
         eq = eq_label(c['t']) if seen_desc else ''
         if eq:
             cols.append(('eq:' + eq, c['x0'], c['x1']))
+            continue
+        ml = LCL_HEAD.match(c['t']) if seen_desc and sized else None                  # 1D22: "LCL / CBM" beside the sizes
+        if ml:
+            lcl = 'CBM' if re.match(r'cbm|m3', ml.group('u') or '', _F) and '/' not in c['t'][ml.end('u'):] else 'W/M'
+            cols.append(('eq:LCL', c['x0'], c['x1']))
             continue
         k = _head_role(c['t'], seen_desc)
         if not k:
@@ -691,7 +717,7 @@ def header_of(row):
         mu = re.search(r'\b(?:rate|price|harga|kadar|cost|charges?)\b[^/]{0,12}?(?:\bper\b|/)\s*(?P<u>[A-Za-z/]+)', c['t'], _F)
         if mu and unit_in(mu.group('u')) not in ('', 'UNIT', '%') and _head_role(c['t'], True) in ('rate', 'amount'):
             unit = unit_in(mu.group('u'))
-    return {'cols': cols, 'cur': cur, 'unit': unit}
+    return {'cols': cols, 'cur': cur, 'unit': unit, 'lcl': lcl}
 
 
 # ── what each cell of a fee row says ────────────────────────────────────────────────────────────────────────────────
@@ -1573,6 +1599,7 @@ def _row_fee(row, head, section):
             f['sst'] = not SST_NO.match(t.strip())          # SR, SST-SV: taxed · ZR, SST-NA: not
         elif k[0] == 'unit':
             f['unit'] = f['unit'] or k[1]
+            f['_ubox'] = f.get('_ubox') or box_unit(t)
         elif k[0] == 'cond':
             # "If any" and "AT COST" on one fee: at cost (a cost, to be advised or included outranks "if")
             f['cond'] = k[1] if (not f['cond'] or f['cond'] == 'if' and k[1] in ('cost', 'tba', 'incl')) else f['cond']
@@ -1584,6 +1611,7 @@ def _row_fee(row, head, section):
                 continue                 # "per" alone — its unit is on the next line ("container")
             elif col == 'unit' and unit_in(t) and len(t) <= 40:
                 f['unit'] = f['unit'] or unit_in(t)
+                f['_ubox'] = f.get('_ubox') or box_unit(t)              # 1D22: "per 40'HC"
                 if not re.fullmatch(r'(?:per\s+)?\S+', t, _F):
                     notes.append(t)
             elif col in ('no',) and not desc_parts:
@@ -1605,8 +1633,11 @@ def _row_fee(row, head, section):
             continue
         if k[1]:
             f['currency'] = k[1]
-        if k[3]:
+        if k[3] and role.startswith('eq:'):
+            f.setdefault('_equ', {})[role[3:]] = k[3]       # 1D22: "38.00/CBM" under LCL is not the unit of the containers' prices
+        elif k[3]:
             f['unit'] = f['unit'] or k[3]
+            f['_ubox'] = f.get('_ubox') or (box_unit(re.sub(r'^\W*(?:' + CUR + r')?\s*' + NUM, '', c['t'], count=1, flags=_F)) if k[3] == 'CONT' else '')
         if role.startswith('eq:'):
             f.setdefault('_eq', {})[role[3:]] = k[2]        # this fee's price for a 20'GP, a 40'HC …
         elif role == 'fx':
@@ -1653,6 +1684,9 @@ def _row_fee(row, head, section):
         if q > 1.5 and abs(q - round(q)) < 0.01 and (f['unit'] or '') not in ('CBM', 'W/M', 'KG', 'TON'):
             f['qty'] = float(round(q))
     f['description'] = re.sub(r'^[^\w(]+', '', desc).strip()
+    if f.get('_ubox') and f['unit'] in ('', 'CONT') and f['description'] and not f.get('_eq') and not re.search(r"\b(?:20|40|45)\s*(?:'|ft\b|gp\b|dc\b|dv\b|hc\b|hq\b|ot\b|fr\b|rf\b)", f['description'], _F):
+        # 1D22: "Ocean freight | 3,450.00 | per 40'HC": the size goes into the name (three "Ocean freight … per container" could not be told apart)
+        f['description'], f['_eqlab'], f['unit'] = f"{f['description']} ({f['_ubox']})", f['_ubox'], 'CONT'
     if not f['unit'] and head.get('unit') and nums:
         f['unit'] = head['unit']
     f['alt'] = bool(f.get('alt') or row.alt)              # 1D07: one lorry of several, one place of several (quote_grid)
@@ -2213,7 +2247,7 @@ def _reading(doc):
                 # the same price under every size ("Delivery order fee | 150.00 | 150.00"): one fee — per B/L or set when
                 # its name says so, else per container
                 u = _unit_from_desc(f['description'], mode)
-                g = dict(f, rate=list(f['_eq'].values())[0], unit=f['unit'] or (u if u in ('BL', 'SET') else 'CONT'), _eq=None, includes=list(f['includes']))
+                g = dict(f, rate=list(f['_eq'].values())[0], unit=f['unit'] or (u if u in ('BL', 'SET') else 'SET' if 'LCL' in f['_eq'] else 'CONT'), _eq=None, includes=list(f['includes']))
                 fees.append(_finish(g, section, sec_cond, sec_cur, mode, sec_label))
                 last_fee, last_row, pending = fees[-1], r, None
                 continue
@@ -2221,7 +2255,11 @@ def _reading(doc):
                 # one fee for each container size ("Ocean freight (40HC)"): the size shipped is charged, the others are
                 # alternatives
                 for lab, v in f['_eq'].items():
-                    g = dict(f, description=f"{f['description']} ({lab})", rate=v, unit=f['unit'] or 'CONT', _eq=None, includes=list(f['includes']))
+                    own = (f.get('_equ') or {}).get(lab) or f['unit']
+                    if lab == 'LCL' and not own:                      # 1D22: by the CBM, a paper fee (B/L, customs) once
+                        u = _unit_from_desc(f['description'], 'LCL')
+                        own = u if u in ('BL', 'SET') else head.get('lcl') or 'W/M'
+                    g = dict(f, description=f"{f['description']} ({lab})", rate=v, unit=own or 'CONT', _eq=None, includes=list(f['includes']))
                     g['_eqlab'] = lab
                     fees.append(_finish(g, section, sec_cond, sec_cur, mode, sec_label))
                 last_fee, last_row, pending = fees[-1], r, None
@@ -2357,7 +2395,10 @@ def _reading(doc):
         _options(fees, totals)
     _option_totals(fees, totals)
     _named_total(fees, totals)
-    _sizes(fees, meta.pop('_eq', '') or '')
+    shipped = meta.pop('_eq', '') or ''
+    _sizes(fees, shipped)
+    if shipped and mode == 'FCL' and not (meta.get('cargo') or {}).get('pkgs') and not any(f.get('_eqlab') for f in fees):
+        meta['cargo'] = {**(meta.get('cargo') or {}), 'text': f"{meta.get('_eqn') or 1} x {shipped.replace(chr(39), 'ft')}"}          # 1D22: what it is for, when no fee says it
     if re.search(r'whichever\s+(?:is\s+)?(?:higher|greater|more)|\bper\s+w\s*/\s*m\b|\bw\s*/\s*m\s+basis|revenue\s+ton|freight\s+ton', '\n'.join(r.text for r in rows), _F):
         import quote_kinds
         for f in fees:            # an LCL quotation charged by W/M: its rates "per CBM" are per W/M
@@ -2948,19 +2989,29 @@ def _option_totals(fees, totals):
 
 
 def _sizes(fees, shipped):
-    """Fees with a price for each container size: the size shipped ("1 x 40HC") is charged, the other sizes are
-    alternatives; when the quotation does not say, the first size is charged."""
+    """Fees with a price for each container size (or for LCL): the size shipped ("1 x 40HC") is charged, the other sizes are
+    alternatives; when the quotation does not say, the first one is charged."""
     labs = []
     for f in fees:
         if f.get('_eqlab') and f['_eqlab'] not in labs:
             labs.append(f['_eqlab'])
     if len(labs) < 2:
         return
-    same = lambda a, b: a[:2] == b[:2] and (a[2:] == b[2:] or "'" in (a[2:], b[2:]))
-    use = next((x for x in labs if shipped and same(x, shipped)), labs[0])
+
+    def fit(lab, want):
+        """3 the same size · 2 one of the two it is for ("40'/40HC") · 1 a 40-foot of no kind said · 0 another size"""
+        hits = [3 if '/' not in lab else 2 if p == want else 0 for p in lab.split('/') if p == want]
+        return max(hits + [1 for p in lab.split('/') if p[:2] == want[:2] and "'" in (p[2:], want[2:])] + [0])
+    use = shipped if shipped and any(fit(x, shipped) for x in labs) else labs[0].split('/')[0]
+    groups = {}
     for f in fees:
         if f.get('_eqlab'):
-            f['alt'] = f['_eqlab'] != use
+            groups.setdefault((re.sub(r'\s*\([^()]*\)$', '', f['description']).lower(), f['section']), []).append(f)
+    # 1D22: fee by fee — "THC per 40'/40'HC" is the 40HC's too, and "Ocean freight (40GP)" is not charged beside "(40HC)"
+    for g in groups.values():
+        top = max(fit(f['_eqlab'], use) for f in g)
+        for f in g:
+            f['alt'] = not top or fit(f['_eqlab'], use) < top
 
 
 def _sst_lines(fees, meta, text):

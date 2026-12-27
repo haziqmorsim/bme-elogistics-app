@@ -134,6 +134,8 @@ COND = ('', 'if', 'cost', 'tba', 'incl')  # always · only if incurred · at cos
 # 1C87 · the kind of a fee (quote_kinds.py), what a percentage is of, and where a charge was found
 KINDS = ('freight', 'port', 'docs', 'haul', 'other')
 PCT_OF = ('freight', 'all', 'value')     # % of the freight · of all the other fees · of the cargo value (not counted)
+# 1D22 · what a fee is for on a paper with prices for LCL and for containers of several sizes (the loads of quote_record_calc.js)
+LOADS = {'ALL', 'LCL', '20FT', '40FT', '40HC', '45HC', '20OT', '40OT', '20FR', '40FR', '20RF', '40RF'}
 DISCOUNT = re.compile(r'\b(?:discount|rebate|less|deduct\w*|potongan|diskaun|rebat|special\s+price\s+adjustment)\b', re.I)
 MODES = ('', 'LCL', 'FCL', 'Land', 'Air', 'Conventional', 'Courier', 'Other')
 DIRECTIONS = ('', 'Export', 'Import', 'Domestic')
@@ -215,6 +217,8 @@ def _lines(items):
             line['pctOf'] = x.get('pctOf') if x.get('pctOf') in PCT_OF else 'freight'
         if x.get('from') == 'terms':
             line['from'] = 'terms'
+        if x.get('load') in LOADS:                                # 1D22: set in the form; else it follows the fee's name
+            line['load'] = x['load']
         out.append(line)
     if len(out) > MAX_LINES:
         raise ValueError(f'At most {MAX_LINES} lines on one quote record')
@@ -508,10 +512,10 @@ def replace(rec_id, data, reason, actor):
         # what the whole quotation comes to, before and after, for the cargo of the new one (or the old one's)
         new_cargo = _shipment(data).get('cargo') if 'cargo' in data else None
         cargo = new_cargo if new_cargo and (new_cargo.get('cbm') or new_cargo.get('kg')) else (rec.get('cargo') or {})
-        e_old = quote_changes.estimate(rec, cargo)
-        e_new = quote_changes.estimate({'lines': lines, 'sstPercent': sst}, cargo)
-        if e_old['total'] or e_new['total']:
-            before['totals'] = {'was': e_old['total'], 'now': e_new['total'], 'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')}
+        both = quote_changes.totals(rec, {'lines': lines, 'sstPercent': sst, 'mode': data.get('mode') if 'mode' in data else rec.get('mode'), 'cargo': new_cargo or rec.get('cargo')}, cargo)
+        if both:                         # 1D22: load by load; the first one that both have a price for is the one said first
+            first = next((t for t in both if t['was'] is not None and t['now'] is not None), both[0])
+            before['totals'] = {'was': first['was'], 'now': first['now'], 'load': first['load'], 'cbm': cargo.get('cbm'), 'kg': cargo.get('kg'), **({'loads': both} if len(both) > 1 else {})}
         before.update({'changes': changes[:60], 'changeSummary': quote_changes.summary(changes)['text'],
                        'newRef': _clean(data.get('quoteRef'), 60), 'newValidFrom': vf, 'newValidUntil': vu})
         history = [h for h in (rec.get('history') or []) if isinstance(h, dict)]

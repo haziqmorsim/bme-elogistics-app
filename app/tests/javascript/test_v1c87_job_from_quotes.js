@@ -4,7 +4,7 @@
 // a fee in US dollars) must come into the job right. Synthetic data only.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const W = path.join(__dirname, '..', '..', 'web') + '/';
-let P = 0, F = 0;
+let P = 0, F = 0; const J = v => JSON.stringify(v);
 const check = (n, ok, info = '') => { ok ? P++ : (F++, console.log('FAIL', n, '<-', String(typeof info === 'string' ? info : JSON.stringify(info)).slice(0, 500))); };
 global.window = global; global.document = { createElement: () => ({}), head: { appendChild() {} } };
 global.localStorage = { getItem: () => null, setItem() {} };
@@ -26,6 +26,8 @@ const QR = { records: [
     { type: '10-ton lorry', rate: 1200, uom: 'TRIP' }, { type: '3-ton lorry', rate: 450, uom: 'TRIP', alt: true }, { type: 'Crane 25 ton', rate: 1800, uom: 'DAY' }] }] };
 global.fetch = async u => ({ ok: true, status: 200, json: async () => /lorry-quotes/.test(u) ? { quotes: [] } : QR });
 const job = cx => LP.update({ origin: 'EXAMPLE PORT A', destination: 'EXAMPLE SITE', kind: 'container', cbm: '', weight: '', trips: '', conts: '', ...cx });
+// 1D22: one load at a time is compared (LCL, 20ft, a lorry …); every quotation of the route, each under its own load
+const every = () => { const m = new Map(); for (const x of T.loadList()) { T.S.load = x.k; for (const w of LP.wholeRows()) if (!w.off) m.set(w.r.id, w); } T.S.load = ''; return [...m.values()]; };
 const label = (ch, c) => (ch.types.find(t => t.key === c.typeKey) || {}).label;
 const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === name); return sp ? Object.fromEntries(sp.cells.map(c => [label(ch, c), c])) : {}; };
 (async () => {
@@ -36,7 +38,9 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
     && /USD 10\.00 at 4\.4/.test(ob.find(o => o.vehicle === 'Origin handling').note) && ob.find(o => o.vehicle === 'EDI fee').per === 'Set', ob.map(o => [o.vehicle, o.rate, o.per]));
   // ── nothing said about the cargo: each quotation for the cargo it was quoted for ──
   job({});
-  const W0 = LP.wholeRows(); const tot = id => W0.find(w => w.r.id === id).e.total;
+  const W0 = every();
+  check('1D22: the loads of the route, one at a time', T.loadList().map(x => x.k).join() === 'LCL,20FT,LORRY 3T,LORRY 10T' && LP.wholeRows().length === 1, [T.loadList().map(x => x.k), LP.wholeRows().map(w => w.r.id)]);
+  const tot = id => W0.find(w => w.r.id === id).e.total;
   check('each quotation for its own cargo: 2 containers, the discount taken off, SST on it', tot('a') === 1555.2 && tot('b') === 685.98 && tot('c') === 3000, W0.map(w => w.e.total));
   T.S.whole = new Set(['a', 'b', 'c']);
   T.S.wholeBy = 'kind'; let K = LP.chosen();
@@ -59,7 +63,7 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
   check('an alternative (the 3-ton lorry) and a fee included in another price are not brought in', !Ch.types.some(t => /3-ton|storage \(5/i.test(t.label)), Ch.types.map(t => t.label));
   // ── the job says its trips and containers: every quotation for as many ──
   job({ trips: '2', conts: '3' });
-  const W1 = LP.wholeRows(); const t1 = id => W1.find(w => w.r.id === id).e.total;
+  const W1 = every(); const t1 = id => W1.find(w => w.r.id === id).e.total;
   check('the job\'s 3 containers and 2 trips: per container and per trip fees for as many', t1('a') === 2386.8 && t1('c') === 4200 && t1('b') === 685.98, W1.map(w => w.e.total));
   T.S.wholeBy = 'fee'; Ch = LP.chosen();
   const hc = cellsOf(Ch, 'Sample Container Haulage'), lc = cellsOf(Ch, 'Example Lorry');
@@ -68,7 +72,7 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
   check('the QTY for a supplier column with no quotation: the job\'s own', row("Haulage 20' Example Port A - Example Site").dqty === '3' && row('10-ton lorry').dqty === '2' && row('Ocean freight').dqty === '', [row("Haulage 20' Example Port A - Example Site").dqty, row('10-ton lorry').dqty, row('Ocean freight').dqty]);
   // ── the job types its CBM and weight only: trips and containers stay as each quotation priced them ──
   job({ cbm: '3.4', weight: '1200' });
-  const W2 = LP.wholeRows();
+  const W2 = every();
   check('CBM typed, containers not: the quotation\'s own 2 containers (not 1)', W2.find(w => w.r.id === 'a').e.total === 1555.2, W2.map(w => w.e.total));
   check('the table says what the comparison is for', /For this job<small>3\.4 CBM · 1200 kg<\/small>/.test(T.S.host ? '' : 'For this job<small>3.4 CBM · 1200 kg</small>'));
   // ── the page: the job gets the discount, the containers go to the quotes panel ──
@@ -81,7 +85,7 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
     qaFillTargets() {}, qaBuildPlan() {}, qaRender() {}, qaRenderRecords() {}, toast() {}, $: () => null, Math, Number, String, Map, parseFloat,
     MONEY: v => Number(v).toFixed(2), QA_MEASURE: new Set(['CBM', 'W/M', 'TON', 'KG']) };
   const line = start => { const a = wb.indexOf(start); if (a < 0) throw Error('missing ' + start); return wb.slice(a, wb.indexOf('\n', a)); };
-  vm.createContext(ctx); vm.runInContext([grab('function qaRecordCargo('), line('const qaN3='), grab('function qaCargoWords('), grab('function qaUseRecord('),
+  vm.createContext(ctx); vm.runInContext([grab('function qaRecordCargo('), line('const qaN3='), grab('function qaCargoWords('), grab('function qsNorm('), grab('function qaJobLoad('), grab('function qaUseRecord('),
     line('const qaFromRecord='), grab('function qaRecordSums(')].join('\n') + '\nthis.qaFromRecord=qaFromRecord;', ctx);
   ctx.qaUseRecord(QR.records[1]);
   const L = Object.fromEntries(ctx.QA.lines.map(l => [l.description.replace(/ \(.*$/, ''), l]));
@@ -97,9 +101,17 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
   const L0 = Object.fromEntries(ctx.QA.lines.map(l => [l.description, l]));
   check('the discount is not a fee line: it is the supplier\'s discount', ctx.QA.recordDiscount === 100 && !ctx.QA.lines.some(l => /discount/i.test(l.description)), [ctx.QA.recordDiscount, ctx.QA.lines.map(l => l.description)]);
   check('the printed QTY is kept; a fee included in another price says so', L0['Lift on / lift off'].qty === 2 && L0['Port storage (5 days free)'].status === 'included');
-  ctx.qaUseRecord(QR.records[2]);
+  ctx.qaUseRecord({ ...QR.records[2], lines: [...QR.records[2].lines, { type: '10-ton lorry with tailgate', rate: 1500, uom: 'TRIP', alt: true }] });
   const L2 = Object.fromEntries(ctx.QA.lines.map(l => [l.description, l]));
-  check('an alternative comes unticked (tick it to use it instead)', L2['3-ton lorry'].status === 'alt' && L2['3-ton lorry'].docUse === false && L2['10-ton lorry'].docUse === true);
+  check('an alternative comes unticked (tick it to use it instead)', L2['10-ton lorry with tailgate'].status === 'alt' && L2['10-ton lorry with tailgate'].docUse === false && L2['10-ton lorry'].docUse === true);
+  check('1D22: the other lorry of the quotation is another load: one click away, not in the list', ctx.QA.recordLoad === 'LORRY 10T' && !L2['3-ton lorry'] && L2['Crane 25 ton'].docUse === true, [ctx.QA.recordLoad, Object.keys(L2)]);
+  ctx.qaUseRecord(QR.records[2], true, 'LORRY 3T');
+  check('… chosen: its own price, charged', ctx.QA.recordLoad === 'LORRY 3T' && J(ctx.QA.lines.map(l => [l.description, l.rate, l.docUse])) === J([['3-ton lorry', 450, true], ['Crane 25 ton', 1800, true]]), ctx.QA.lines.map(l => [l.description, l.rate, l.docUse]));
+  // the equipment planned for the supplier says which load: two sizes, both of them; another supplier's plan only when it has none
+  { const two = { ...base, id: 't', recordNo: 'QR-T', supplier: 'Example Lines', mode: 'FCL', lines: [{ type: 'Ocean freight 20GP', rate: 1000, uom: 'CONT' }, { type: 'Ocean freight 40GP', rate: 1800, uom: 'CONT' }, { type: 'Ocean freight 40HC', rate: 2000, uom: 'CONT' }, { type: 'B/L fee', rate: 180, uom: 'BL' }] }, use = sups => { ctx.doc.suppliers = sups; ctx.qaUseRecord(two); return [ctx.QA.recordLoad, ctx.QA.lines.map(l => l.rate).join()]; };
+    const plan = (name, ...L) => ({ name, equipmentPlan: L.map(([qty, type]) => ({ qty, type })) });
+    check('two sizes planned: both prices, the B/L fee once', J(use([plan('Other', ['1', '40GP']), plan('Example Lines', ['2', '20GP'], ['1', '40HC'])])) === J(['20FT+40HC', '1000,2000,180']), use([plan('Other', ['1', '40GP']), plan('Example Lines', ['2', '20GP'], ['1', '40HC'])]));
+    check('no plan of its own: the one of another supplier; none at all: the first', J([use([plan('Other', ['1', '40GP'])]), use([])]) === J([['40FT', '1800,180'], ['20FT', '1000,180']]), [use([plan('Other', ['1', '40GP'])]), use([])]); delete ctx.doc.suppliers; }
   // ── 1C87 · the record for this job's cargo: per W/M rates take the job's CBM and weight, a minimum charge applies ──
   const plan = () => { ctx.QA.plan = ctx.QA.lines.map(l => ({ use: l.docUse !== false && !(l.rate == null && (l.status === 'at-cost' || l.status === 'tba')) && l.status !== 'included' && l.rate != null,
     action: 'new', rate: l.rate == null ? '' : String(l.rate), qty: String(l.qty || l.qtyFromCargo || 1) })); return ctx.qaRecordSums(); };
@@ -141,10 +153,21 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
   check('the job says 3 trips: every per-trip fee for 3, the crane days kept', LD['10-ton lorry'].qty === 3 && LD['Escort vehicle'].qty === 3 && LD['Crane 25 ton'].qty === 2, ctx.QA.lines.map(l => l.qty));
   check('the calculator: a job\'s cargo on the quotation keeps its printed days (and not on another quotation)', C.estimate(RD, { cbm: 12, kg: 9000, trips: null, conts: null, mine: 'd' }).total === 6900
     && C.estimate(RD, { cbm: 12, kg: 9000, trips: null, conts: null, mine: 'x' }).total === 3450, [C.estimate(RD, { cbm: 12, kg: 9000, mine: 'd' }).total, C.estimate(RD, { cbm: 12, kg: 9000, mine: 'x' }).total]);
-  QR.records.push(RD); await LP.load(true); job({ cbm: '12', weight: '9000' });
-  check('Start a job, CBM typed: the crane hire quotation for its own days and trips (6,900.00)', LP.wholeRows().find(w => w.r.id === 'd').e.total === 6900, LP.wholeRows().map(w => [w.r.id, w.e.total]));
+  // ── 1D22 · a job of two sizes (its equipment): both, each fee for the containers of its size; a supplier with one of them only says so ──
+  const FX = (id, supplier, lines) => ({ ...base, id, recordNo: 'QR-' + id, supplier, mode: 'FCL', lines }), was = QR.records.splice(0);
+  QR.records.push(FX('m1', 'Example Lines', [{ type: 'Ocean freight 20GP', rate: 1000, uom: 'CONT' }, { type: 'Ocean freight 40HC', rate: 2000, uom: 'CONT' }, { type: 'Seal', rate: 10, uom: 'CONT' }, { type: 'B/L fee', rate: 180, uom: 'BL' }]),
+    FX('m2', 'Sample Lines', [{ type: 'Ocean freight 40HC', rate: 1900, uom: 'CONT' }, { type: 'Ocean freight 20GP', rate: 1100, uom: 'CONT' }, { type: 'Seal', rate: 10, uom: 'CONT' }, { type: 'B/L fee', rate: 180, uom: 'BL' }]), FX('m3', 'Third Lines', [{ type: 'Ocean freight 20GP', rate: 500, uom: 'CONT' }, { type: 'B/L fee', rate: 180, uom: 'BL' }]));
+  await LP.load(true); T.S.whole = new Set(); const eq = [{ qty: '2', type: '20GP' }, { qty: '1', type: '40HC' }]; job({ conts: '3', equip: eq }); let M = LP.wholeRows();
+  check('1D22: 2 x 20GP and 1 x 40HC: both prices, by the number of each (4,210.00 and 4,310.00)', T.loadNow() === '20FT+40HC' && J(M.map(w => [w.r.id, w.e.total, w.lacks.join()])) === J([['m1', 4210, ''], ['m2', 4310, ''], ['m3', 1180, '40HC']]), [T.loadNow(), M.map(w => [w.r.id, w.e.total, w.lacks])]);
+  const wh = T.wholeHtml(), low = (wh.match(/lqp-sname">([^<]*)<em class="lqp-low[^>]*>([^<]*)/) || []).slice(1).join(' '); check('… the one with one size only is not the lowest, and says what it has no price for', low === 'Example Lines Lowest' && /no price for 40HC/.test(wh) && /data-lqp-load="20FT\+40HC" aria-pressed="true"[^>]*>20ft \+ 40HC <b>2<\/b>/.test(wh), [low, (wh.match(/lqp-loads[\s\S]*?<\/div>/) || [''])[0]]);
+  T.S.whole = new Set(['m1', 'm2']); T.S.wholeBy = 'fee'; let C3 = LP.chosen(); const at3 = n => Object.values(cellsOf(C3, n)).map(c => [c.rate, c.qty]);
+  check('… fee by fee: the 20GP of one supplier beside the 20GP of the other, whatever their order', J(at3('Example Lines')) === J([[1000, 2], [2000, 1], [10, 3], [180, 1]]) && C3.types.length === 4 && J(C3.suppliers[1].cells.map(c => [label(C3, c), c.rate, c.qty])) === J([['Ocean freight 20GP', 1100, 2], ['Ocean freight 40HC', 1900, 1], ['Seal', 10, 3], ['B/L fee', 180, 1]]), [C3.types.map(t => [t.label, t.dqty]), at3('Example Lines'), C3.suppliers[1].cells.map(c => [label(C3, c), c.rate, c.qty])]);
+  T.S.load = '40HC'; M = LP.wholeRows(); check('… one of them chosen above the list: that size only', J(M.map(w => [w.r.id, w.e.total])) === J([['m2', 2090], ['m1', 2190]]), M.map(w => [w.r.id, w.e.total])); T.S.load = ''; T.S.whole = new Set();
+  job({ conts: '1', equip: [{ qty: '1', type: '40HC' }] }); check('one size in the equipment: that load, not the one most suppliers quote', T.loadNow() === '40HC' && LP.wholeRows().length === 2, T.loadNow());
+  QR.records.splice(0, 9, ...was, RD); await LP.load(true); job({ cbm: '12', weight: '9000' });
+  check('Start a job, CBM typed: the crane hire quotation for its own days and trips (6,900.00)', every().find(w => w.r.id === 'd').e.total === 6900, LP.wholeRows().map(w => [w.r.id, w.e.total]));
   job({ cbm: '12', weight: '9000', trips: '3' });
-  check('… the job says 3 trips: 3 lorry trips and 3 escort trips (8,700.00)', LP.wholeRows().find(w => w.r.id === 'd').e.total === 8700, LP.wholeRows().map(w => [w.r.id, w.e.total]));
+  check('… the job says 3 trips: 3 lorry trips and 3 escort trips (8,700.00)', every().find(w => w.r.id === 'd').e.total === 8700, LP.wholeRows().map(w => [w.r.id, w.e.total]));
   // two quotations of one supplier ticked: only one is used (the valid one), the other's fees are not mixed in
   const RA1 = { ...base, id: 'e1', recordNo: 'QR-E1', supplier: 'Example Crane Hire', mode: 'Land', validUntil: day(-5), state: 'Expired', lines: [{ type: 'Crane 25 ton', rate: 1700, uom: 'DAY' }, { type: 'Toll and permit', rate: 200, uom: 'LOT' }] };
   QR.records.push(RA1); await LP.load(true); job({});
