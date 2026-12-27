@@ -9,7 +9,7 @@ const grab=(start)=>{const a=src.indexOf(start);if(a<0)throw Error('missing '+st
 const W={addEventListener(){}};vm.runInNewContext(fs.readFileSync(path.join(ROOT,'web/quote_data_ui.js'),'utf8'),{window:W,document:{}});
 const line=(start)=>{const a=src.indexOf(start);if(a<0)throw Error('missing '+start);return src.slice(a,src.indexOf('\n',a))};
 const ctx={calc,UI:W.BMQuoteUI};vm.createContext(ctx);
-vm.runInContext([line('const rm ='),line('const MONTHS ='),line('const day ='),line('const dnum ='),line('const isoOf ='),line('const short ='),
+vm.runInContext([line('const rm ='),line('const MONTHS ='),line('const localDay ='),line('const day ='),line('const dnum ='),line('const isoOf ='),line('const short ='),
   "var esc=s=>String(s==null?'':s).replace(/[&<>\"']/g,c=>'&#'+c.charCodeAt(0)+';');var stKey=y=>y.k||'valid';var C=()=>calc;var todayIso=()=>'2026-12-18';",
   line('const PH_COL ='),grab('function phSeries('),grab('function priceChartHtml(')].join('\n').replace(/^\s*const /gm,'var '),ctx);
 const run=s=>vm.runInContext(s,ctx),J=JSON.stringify;

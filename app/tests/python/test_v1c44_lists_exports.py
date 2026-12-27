@@ -186,7 +186,7 @@ idx = read('web/index.html')
 check('the switch is loaded by the hub', re.search(r'bm_export_switch\.js\?v=1C(4[4-9]|[5-9]\d)', idx))
 check('work orders, trips and quotations export their own list; the table views keep the filtered CSV; elsewhere hidden',
       "workorder:['↓ Export work orders'" in sw and "request:['↓ Export trips'" in sw and "quotation:['↓ Export jobs'" in sw
-      and "new Set(['journey','insights','table','land'])" in sw and 'b.hidden=!(own||TABLE.has(v));' in sw
+      and "new Set(['journey','insights','table'])" in sw and 'b.hidden=!(own||TABLE.has(v));' in sw
       and 'html body #exportBtn[hidden]{display:none!important}' in sw and "e.preventDefault();e.stopPropagation();" in sw)
 wj = read('web/workorders.js')
 tj = read('web/trip_requests.js')

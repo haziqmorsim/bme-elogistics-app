@@ -36,7 +36,7 @@ def _records(ctx):
     return [r for r in ctx.fee_records() if not r.get('_archived') and str(r.get('basis') or 'ACTUAL').upper() != 'QUOTED']
 
 
-_ID = re.compile(r'\b((?:[a-z]{2})\s?-?\s?\d{3,5}[a-z]?)\b')
+_ID = re.compile(r'(?<![\w/-])((?:[a-z]{2})\s?-?\s?\d{3,5}[a-z]?)\b')   # 1D21: not the end of a longer number (INV-EX-004)
 
 
 def _project(t, records, ctx):
@@ -66,18 +66,24 @@ def _suppliers(t, ctx, records):
         if s:
             names.setdefault(s, set()).update(x for x in (s, str(r.get('supplierFull') or '').strip()) if x)
     words = ' ' + _norm(t) + ' '
+    plain = lambda n: [x for x in _norm(n).split() if x not in ('sdn', 'bhd', 'pte', 'ltd', 'm')]
+    # 1D21: a supplier named in full is that one; "Haulier 07 Example" gave four suppliers, all that begin with "Haulier"
+    rest = words
+    for full in sorted({' '.join(plain(n)) for a in names.values() for n in a} - {''}, key=len, reverse=True):
+        if ' %s ' % full in words:
+            rest = rest.replace(' %s ' % full, '  ')
     out = []
     for short, alls in names.items():
         hit = 0
         for n in alls:
-            w = [x for x in _norm(n).split() if x not in ('sdn', 'bhd', 'pte', 'ltd', 'm')]
+            w = plain(n)
             if not w:
                 continue
             full = ' '.join(w)
             first = w[0]
             if ' %s ' % full in words:
                 hit = max(hit, 100 + len(full))
-            elif len(first) >= 2 and first not in _GENERIC and ' %s ' % first in words and (len(first) >= 3 or n == short):
+            elif len(first) >= 2 and first not in _GENERIC and ' %s ' % first in rest and (len(first) >= 3 or n == short):
                 hit = max(hit, len(first))
         if hit:
             out.append((hit, short, max(alls, key=len)))
@@ -85,7 +91,7 @@ def _suppliers(t, ctx, records):
     return [(s, f) for _, s, f in out[:4]]
 
 
-_CUT = r'(?=\s+(?:for|in|on|by|with|using|this|last|per|before|cost|price|rate|history|during|since|and|is|was|normal|usually|please|pls)\b|[?.,!]|$)'
+_CUT = r'(?=\s+(?:for|in|on|by|with|using|this|last|per|before|cost|price|rate|history|during|since|and|is|was|normal|usually|please|pls)\b|\s+\d|[?.,!]|$)'
 
 
 # a state or a country stands for its ports and towns
@@ -120,8 +126,14 @@ def _known_place(name, places):
     return name if any(place_hit(name, v) for v in places) else ''
 
 
+_NOT_PLACE = set('transport transportation lorry trailer truck haulage delivery freight charge charges cost price rate rates fee fees site port factory warehouse yard door store total customer supplier shipment container cargo'.split())
+_SHORT = {'jb': 'johor bahru', 'kl': 'kuala lumpur', 'kk': 'kota kinabalu', 'pj': 'petaling jaya'}
+
+
 def _route(t, places):
     """(from, to, asked words that no record has)"""
+    # 1D21: "from jb to penang" was read as one place called "jb to penang"; "jb to penang" without "from" had no start
+    t = re.sub(r'\b(%s)\b' % '|'.join(_SHORT), lambda m: _SHORT[m.group(1)], t)
     m = re.search(r'\bfrom\s+([a-z][a-z .\'-]{2,30}?)\s+(?:to|->|→)\s+([a-z][a-z .\'-]{2,30}?)' + _CUT, t) or re.search(r'\b([a-z][a-z.\'-]{3,20}(?: [a-z.\'-]{3,20})?)\s*(?:→|->|-to-)\s*([a-z][a-z .\'-]{2,30}?)' + _CUT, t)
     if m:
         a, b = _known_place(m.group(1), places), _known_place(m.group(2), places)
@@ -131,6 +143,13 @@ def _route(t, places):
     frm = re.search(r'\bfrom\s+(?:the\s+)?([a-z][a-z .\'-]{2,24}?)' + _CUT, t)
     a = _known_place(frm.group(1), places) if frm else ''
     b = _known_place(to.group(1), places) if to else ''
+    if b and not a and not frm:
+        before = re.findall(r"[a-z][a-z.'-]+", t[:to.start()])
+        for n in (3, 2, 1):
+            x = ' '.join(before[-n:])
+            if len(before) >= n and len(x) > 3 and x not in _NOT_PLACE and any(re.search(r'(?<![a-z])%s(?![a-z])' % re.escape(x), v.lower()) for v in places) and _known_place(x, places):
+                a = x
+                break
     if to and not b and not re.search(r'\bto\s+(?:be|do|pay|send|get|check|know|date|a|an|compare|use|see|find|the (?:supplier|manager|site|port))\b', t):
         miss.append(to.group(1))
     return a, b, miss
@@ -306,7 +325,7 @@ def _price_answer(ctx, t, types, name, supplier, origin, dest, equipment, miss):
             pool = [e['unitRate'] for e in es]
             if len(pool) >= 3:
                 lo, hi, mid = min(pool), max(pool), statistics.median(pool)
-                notes.append('- %s: %s — %s' % (_UNIT[u] + (' · ' + size if size else ''), 'below everything recorded' if v < lo else 'above everything recorded' if v > hi else '%d%% %s the middle price' % (round(abs(v - mid) / mid * 100) if mid else 0, 'above' if v >= mid else 'below'), 'from %d records' % len(pool)))
+                notes.append('- %s: %s — %s' % (_UNIT[u] + (' · ' + size if size else ''), 'below everything recorded' if v < lo else 'above everything recorded' if v > hi else ('the middle price' if mid and abs(v - mid) / mid < .005 else '%d%% %s the middle price' % (round(abs(v - mid) / mid * 100) if mid else 0, 'above' if v >= mid else 'below')), 'from %d records' % len(pool)))
         if notes:
             text += '\n\n**%s against these prices** — look at the unit you were quoted in:\n\n' % rm(v) + '\n'.join(notes[:6])
     if re.search(r'\b(cheap\w*|lowest|which supplier|compare)\b', t) and not supplier:

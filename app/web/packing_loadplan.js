@@ -49,7 +49,7 @@ function baseFleet(){const D=window.BMPackLorry.FLEET,own=fleet||D,ids=new Set(o
 /* the rate of a type: its own, or the lowest per-trip rate of a valid lorry quotation for the same kind and length */
 function rateOf(t){if(t.rate>0)return {rate:+t.rate,from:'set'};
   const L=window.BMLorry;if(!L||!quotes||!quotes.length)return null;let best=null;const want=L.parse(t.name+' '+Math.round(t.deckL/.3048)+'ft');
-  const today=new Date().toISOString().slice(0,10);
+  const today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
   for(const q of quotes){if(q.validUntil&&q.validUntil<today)continue;for(const l of q.lines||[]){if(l.rate==null||(l.per&&l.per!=='Trip')||l.availability==='Not available')continue;
     let f=0;try{const r=L.fit(want,L.parse(l.vehicle));f=r&&typeof r==='object'?num(r.score):num(r)}catch(e){f=0}if(f<70)continue;if(!best||+l.rate<best.rate)best={rate:+l.rate,from:q.supplier}}}
   return best}
@@ -327,7 +327,7 @@ function editorHtml(){if(!editing)return '';
       <div class="lp-grid">${F('BGK (gross)',k+'.tractor.gross',tr.gross,'kg')}${F('BK (unladen)',k+'.tractor.tare',tr.tare,'kg')}${F('Front axle',k+'.tractor.front.limit',tr.front&&tr.front.limit,'kg')}${(tr.drive||[]).map((a,i)=>F('Drive axle '+(a.name||''),`${k}.tractor.drive.${i}.limit`,a.limit,'kg')).join('')}
        ${F('Wheelbase',k+'.tractor.wb',tr.wb,'m','Front axle to the middle of the drive axle(s)')}${F('Fifth wheel',k+'.tractor.fifth',tr.fifth,'m','From the front axle')}${F('Unladen on the front axle',k+'.tractor.tareFront',tr.tareFront,'share')}</div>`:''}
      ${(()=>{let V=null;try{V=window.BMPackLorry.vehicle(t)}catch(e){}return V?`<p class="lp-edsay ${V.problem?'bad':''}">${V.problem?esc('Check: '+V.problem):`Carries up to <b>${t1(V.payMax)} t</b> within its axle limits${V.kind==='semi'?'':''}.`}</p>`:''})()}</fieldset>`};
-  return `<section class="pk-card lp-edit" id="lpEdit"><div class="lp-cardhead"><h3>Lorry types</h3><span class="pk-muted">${fleetMeta.at?`Saved ${esc(new Date(fleetMeta.at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))}${fleetMeta.by?' by '+esc(fleetMeta.by):''} — for everybody`:'Typical figures — put in the plate of your own lorries (BDM, BTM, BG1, BG2 …) and save'}</span></div>
+  return `<section class="pk-card lp-edit" id="lpEdit"${saving?' inert':''}><div class="lp-cardhead"><h3>Lorry types</h3><span class="pk-muted">${fleetMeta.at?`Saved ${esc(new Date(fleetMeta.at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))}${fleetMeta.by?' by '+esc(fleetMeta.by):''} — for everybody`:'Typical figures — put in the plate of your own lorries (BDM, BTM, BG1, BG2 …) and save'}</span></div>
    ${editing.map(card).join('')}
    <div class="lp-edacts"><button type="button" class="pk-btn" data-lp-add="rigid">+ Rigid lorry</button><button type="button" class="pk-btn" data-lp-add="semi">+ Prime mover + trailer</button><span class="sp"></span>
     ${editErr?`<span class="lp-err">${esc(editErr)}</span>`:''}<button type="button" class="pk-btn" data-lp-typical>Typical figures</button><button type="button" class="pk-btn" data-lp-cancel>Cancel</button><button type="button" class="pk-btn pk-primary" data-lp-save ${saving?'disabled':''}>${saving?'Saving …':'Save lorry types'}</button></div></section>`}

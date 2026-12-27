@@ -6,6 +6,12 @@ const money=v=>Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximum
 const validQ=r=>r.quantity!==null&&r.quantity!==undefined&&r.quantity!==''&&Number.isFinite(Number(r.quantity))&&Number(r.quantity)>0&&!!String(r.uom||'').trim()&&!/^(SST|TAX)(\b|\s)/i.test(String(r.description||''))&&r.code!=='04I';
 const equipment=s=>{const a=String(s||'').toUpperCase().replace(/[’‘]/g,"'").replace(/\s+/g,'');if(/40(?:'|FT|FEET)?(?:HC|HQ|HIGHCUBE)/.test(a)||/40HC/.test(a))return '40HC';if(/40(?:'|FT)?(?:FR|FLATRACK)/.test(a)||/40FR/.test(a))return '40FR';if(/20(?:'|FT)?(?:GP|GPOG)/.test(a)||/20GP/.test(a))return '20GP';if(/20(?:'|FT)?(?:DG|GPDG)/.test(a)||/20DG/.test(a))return '20DG';return ''};
 const containerUnits=new Set(['40HC','40FR','20GP','20DG']);
+// 1D21: the lorry written in the fee itself ("Transportation 20T 40ft …" → 20T/40FT); the card said "Equipment not stated"
+const lorrySeen=new WeakMap();
+const lorry=r=>{const key=String(r.description||'')+'|'+String(r.container||''),was=lorrySeen.get(r);if(was&&was[0]===key)return was[1];let out='';
+ try{if(typeof bmSpecCategories==='function'){const own=bmSpecCategories({container:r.container}),c=own.tons.size||[...own.size].some(x=>/FT$/.test(x))?own:bmSpecCategories({description:r.description}),t=[...c.tons],f=[...c.size].filter(x=>/FT$/.test(x));   // typed in the box for the lorry: that, not the fee's name
+  out=t.length===1&&f.length<2?t[0]+(f[0]?'/'+f[0]:''):!t.length&&f.length===1&&/\b(?:lorry|truck|trailer|transport\w*|haulage|delivery|low\s*loader)\b/i.test(r.description||'')?f[0]:''}}catch(_){out=''}
+ lorrySeen.set(r,[key,out]);return out};
 function enrich(){
  const grouped=new Map();for(const r of RECORDS){const key=[r.shipment||'',r.invoiceRef||'',r.supplier||'',r.basis||''].join('\u241f');if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r)}
  let explicit=0,contextual=0,mixed=0,unknown=0;
@@ -13,12 +19,12 @@ function enrich(){
   const known=new Set();for(const r of rows){const type=equipment(r.sourceContainerOriginal||r.container)||equipment(r.description)||equipment(r.uom);if(type)known.add(type)}
   const context=[...known].sort().join(' + ');
   for(const r of rows){
-   const direct=equipment(r.sourceContainerOriginal||r.container)||equipment(r.description)||equipment(r.uom);
+   const direct=equipment(r.sourceContainerOriginal||r.container)||equipment(r.description)||equipment(r.uom)||((!r.equipmentDisplay||r.equipmentEvidence==='UNKNOWN')?lorry(r):'');
    if(!r.equipmentDisplay || r.equipmentEvidence==='UNKNOWN'){
     if(direct){r.equipmentDisplay=direct;r.equipmentEvidence='EXPLICIT_FEE'}
     else if(known.size===1){r.equipmentDisplay=context;r.equipmentEvidence='SAME_INVOICE_CONTEXT'}
     else if(known.size>1){r.equipmentDisplay=context;r.equipmentEvidence='MIXED_INVOICE_CONTEXT'}
-    else {r.equipmentDisplay='Not verified';r.equipmentEvidence='UNKNOWN'}
+    else {r.equipmentDisplay='Equipment not stated';r.equipmentEvidence='UNKNOWN'}   // 1D21: "Not verified" on the card read as if the fee itself was not verified
    }
    r.bmEquipment=r.equipmentDisplay;
    r.bmEquipmentStatus=r.equipmentEvidence==='SAME_INVOICE_CONTEXT'?'same-invoice':r.equipmentEvidence==='MIXED_INVOICE_CONTEXT'?'mixed':r.equipmentEvidence==='EXPLICIT_FEE'?'explicit':'unconfirmed';
@@ -74,7 +80,7 @@ box.innerHTML=`<div class="bm-insight-section-head"><h3>Filters</h3><button id="
 </div></details>`;
 const detail=document.createElement('details');
 detail.className='bm-insight-box bm-insight-register';
-detail.innerHTML=`<summary>Fee details <span id="bmInsightStatus"></span></summary><div class="bm-insight-register-actions"><button id="bmInsightExport" type="button">Export CSV</button></div><div class="bm-kpis" id="bmInsightKpis"></div><div class="bm-unit-table-wrap"><table class="bm-unit-table"><thead><tr><th>Project / Invoice</th><th>Supplier / Stage</th><th>Fee description</th><th>Equipment context</th><th>Quantity &amp; UOM</th><th>Total NET</th><th>Per Unit NET</th><th>Evidence</th></tr></thead><tbody id="bmInsightRows"></tbody></table></div><div class="bm-insight-pager" id="bmInsightPager"><span id="bmInsightPageInfo" aria-live="polite"></span><div><button type="button" id="bmInsightPrev">Previous</button><button type="button" id="bmInsightNext">Next</button></div></div>`;
+detail.innerHTML=`<summary>Fee details <span id="bmInsightStatus"></span></summary><div class="bm-insight-register-actions"><button id="bmInsightExport" type="button">Export CSV</button></div><div class="bm-kpis" id="bmInsightKpis"></div><div class="bm-unit-table-wrap"><table class="bm-unit-table"><thead><tr><th>Project / Invoice</th><th>Supplier / Stage</th><th>Fee description</th><th>Container / lorry</th><th>Quantity &amp; unit</th><th>Total NET</th><th>NET per unit</th><th>Evidence</th></tr></thead><tbody id="bmInsightRows"></tbody></table></div><div class="bm-insight-pager" id="bmInsightPager"><span id="bmInsightPageInfo" aria-live="polite"></span><div><button type="button" id="bmInsightPrev">Previous</button><button type="button" id="bmInsightNext">Next</button></div></div>`;
 const trend=document.createElement('section');
 trend.className='bm-insight-trends';
 trend.setAttribute('aria-label','Cost charts');
@@ -91,7 +97,11 @@ $('analysisMetric').addEventListener('change',e=>{selectedAnalysisMetric=e.targe
 const anchorPanel=$('bmAnchorInsights');if(anchorPanel)anchorPanel.remove();
 for(const [k,v] of Object.entries(typeof STAGE_NAMES==='object'?STAGE_NAMES:{}))$('bmInsightStage').add(new Option(k+' '+v,k));
 for(const [k,v] of Object.entries(typeof SERVICES==='object'?SERVICES:{}))$('bmInsightFee').add(new Option(k+' · '+v,k));
-for(const v of [...new Set(RECORDS.map(r=>r.supplier).filter(Boolean))].sort())$('bmInsightSupplier').add(new Option(v,v));
+// 1D21: the records arrive after this script (and new ones with every approved invoice) — the list stayed at "All suppliers"
+function updateSupplierOptions(){const sel=$('bmInsightSupplier');if(!sel)return;const old=sel.value,have=[...new Set(RECORDS.map(r=>String(r.supplier||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ if(old&&!have.includes(old))have.push(old);if([...sel.options].slice(1).map(o=>o.value).join('\n')===have.join('\n'))return;
+ while(sel.options.length>1)sel.remove(1);for(const v of have)sel.add(new Option(v,v));sel.value=old}
+updateSupplierOptions();
 // Origin and destination refer to each fee line's actual stored route, not the inferred invoice label.
 const routeOptions={bmInsightOrigin:'origin',bmInsightDestination:'dest',bmInsightEquipment:'equipmentDisplay'};
 function updateRouteOptions(){
@@ -153,7 +163,7 @@ function renderInsightPage(){
  const pages=Math.max(1,Math.ceil(current.length/INSIGHT_PAGE_SIZE));
  insightPage=Math.max(0,Math.min(insightPage,pages-1));
  const start=insightPage*INSIGHT_PAGE_SIZE,shown=current.slice(start,start+INSIGHT_PAGE_SIZE);
- $('bmInsightRows').innerHTML=shown.map(g=>{const r=g.r,u=calcUnit(g),context=r.bmEquipmentStatus==='same-invoice'?'Same-invoice context':r.bmEquipmentStatus==='mixed'?'Mixed types; review':'Source / fee description';return `<tr><td>${E(r.shipment)}<small>${E(r.invoiceRef||'No invoice number')}</small></td><td>${E(r.supplier)}<small>Stage ${E(r.stage)} · ${E(r.basis)}</small></td><td>${E(g.fee)}<small>${E(r.code)}</small></td><td>${E(r.equipmentDisplay||r.bmEquipment||'Not verified')}<small>${E(context)}</small></td><td>${g.ok?E(String(g.qty)):'Unverified'} ${E(r.uom||'')}<small>${g.lines} fee line(s)</small></td><td>RM ${money(g.total)}</td><td><strong>${u===null?'Not verified':'RM '+money(u)}</strong><small>${u===null?'Missing / invalid billing quantity':'per '+E(r.uom)}</small></td><td><small>${E(r.sourceDocument||r.source||'Source not listed')}</small></td></tr>`}).join('')||'<tr><td colspan="8">No matching priced fee lines. Change your filters.</td></tr>';
+ $('bmInsightRows').innerHTML=shown.map(g=>{const r=g.r,u=calcUnit(g),context=r.bmEquipmentStatus==='same-invoice'?'from the same invoice':r.bmEquipmentStatus==='mixed'?'mixed types, check the line':r.bmEquipmentStatus==='explicit'?'stated on this fee line':'';return `<tr><td>${E(r.shipment)}<small>${E(r.invoiceRef||'No invoice number')}</small></td><td>${E(r.supplier)}<small>Stage ${E(r.stage)} · ${E(r.basis)}</small></td><td>${E(g.fee)}<small>${E(r.code)}</small></td><td>${E(r.equipmentDisplay||r.bmEquipment||'Not verified')}<small>${E(context)}</small></td><td>${g.ok?E(String(g.qty)):'Unverified'} ${E(r.uom||'')}<small>${g.lines} fee line${g.lines===1?'':'s'}</small></td><td>RM ${money(g.total)}</td><td><strong>${u===null?'Not verified':'RM '+money(u)}</strong><small>${u===null?'Missing / invalid billing quantity':'per '+E(r.uom)}</small></td><td><small>${E(r.sourceDocument||r.source||'Source not listed')}</small></td></tr>`}).join('')||'<tr><td colspan="8">No matching priced fee lines. Change your filters.</td></tr>';
  $('bmInsightPageInfo').textContent=current.length?`Showing ${start+1}–${Math.min(start+INSIGHT_PAGE_SIZE,current.length)} of ${current.length} fee groups · Page ${insightPage+1}/${pages}`:'No matching fee groups';
  $('bmInsightPrev').disabled=insightPage===0;$('bmInsightNext').disabled=insightPage>=pages-1;
 }
@@ -163,11 +173,14 @@ function refreshInsights(){if(!$('bmInsightRows'))return;
  const src=scope(),all=src.filter(validCost),grouped=groups(src);current=grouped;
  const total=all.reduce((a,r)=>a+Number(r.netRM),0),priced=grouped.filter(g=>calcUnit(g)!==null).length;
  $('bmInsightStatus').textContent=grouped.length.toLocaleString('en-MY')+' groups';
- $('bmInsightKpis').innerHTML=`<div>Selected NET total<b>RM ${money(total)}</b></div><div>Fee lines<b>${all.length}</b></div><div>Unit prices available<b>${priced} / ${grouped.length}</b></div><div>Equipment context inferred<b>${src.filter(r=>r.bmEquipmentStatus==='same-invoice').length}</b></div>`;
+ $('bmInsightKpis').innerHTML=`<div>Selected NET total<b>RM ${money(total)}</b></div><div>Fee lines<b>${all.length}</b></div><div>Unit prices available<b>${priced} / ${grouped.length}</b></div><div>Size taken from the same invoice<b>${src.filter(r=>r.bmEquipmentStatus==='same-invoice').length}</b></div>`;
  renderInsightPage();
  const dated=all.filter(r=>/^\d{4}-\d{2}/.test(String(r.invoiceDate||'')));
  const months=[...new Set(dated.map(r=>String(r.invoiceDate).slice(0,7)))].sort();
  const series=months.map(month=>{const records=dated.filter(r=>String(r.invoiceDate).slice(0,7)===month);const net=records.reduce((a,r)=>a+Number(r.netRM),0);return {month,records,lines:records.length,net,avg:records.length?net/records.length:0};});
+ // 1D21: a month without a fee stands in its place (January next to June looked like one step); its total is 0, an average has none
+ if(months.length>1){const all60=[];let [y,m]=months[0].split('-').map(Number);const end=months[months.length-1];for(let n=0;n<61;n++){const k=`${y}-${String(m).padStart(2,'0')}`;all60.push(series.find(x=>x.month===k)||{month:k,records:[],lines:0,net:0,avg:null,gap:true});if(k>=end)break;m++;if(m>12){m=1;y++}}
+  if(all60[all60.length-1].month===end)series.splice(0,series.length,...all60)}
  const metric=$('bmMonthlyMetric').value,documentedUoms=[...new Set(all.filter(validQ).map(r=>String(r.uom||'').trim()).filter(Boolean))];
  const oneUom=documentedUoms.length===1?documentedUoms[0]:'';
  const metricLabel=metric==='total'?'Monthly NET total':metric==='avgline'?'Average NET per fee line':`NET per ${oneUom||'documented billing unit'}`;
@@ -188,9 +201,9 @@ function refreshInsights(){if(!$('bmInsightRows'))return;
   const y=v=>T+plotH-((v-vmin)/(vmax-vmin))*plotH;
   const ticks=Array.from({length:5},(_,i)=>{const Y=T+plotH-i*plotH/4;return `<line x1="${L}" x2="${W-R}" y1="${Y}" y2="${Y}" stroke="#6d8597" stroke-opacity=".45"/><text x="${L-13}" y="${Y+5}" fill="#dcedf7" font-size="14" font-weight="700" text-anchor="end">${Math.round(vmin+(vmax-vmin)*i/4).toLocaleString('en-MY')}</text>`}).join('');
   let paths=[],segment=[];for(let i=0;i<points.length;i++){const v=points[i].value;if(v===null){if(segment.length)paths.push(segment.join(' '));segment=[];}else segment.push(`${segment.length?'L':'M'} ${x(i)} ${y(v)}`);}if(segment.length)paths.push(segment.join(' '));
-  const marks=points.map((p,i)=>p.value===null?'':`<circle class="trend-dot bm-v49-month-point" data-month="${E(p.month)}" tabindex="0" role="button" aria-label="View details for ${E(p.month)}" cx="${x(i)}" cy="${y(p.value)}" r="5" fill="#2b8f8b" stroke="#85d0cb" stroke-width="1.5"><title>${E(p.month)} | RM ${money(p.value)} | ${p.lines} fee lines</title></circle>`).join('');
+  const marks=points.map((p,i)=>p.value===null||p.gap?'':`<circle class="trend-dot bm-v49-month-point" data-month="${E(p.month)}" tabindex="0" role="button" aria-label="View details for ${E(p.month)}" cx="${x(i)}" cy="${y(p.value)}" r="5" fill="#3b6fe0" stroke="#a9c3f8" stroke-width="1.5"><title>${E(p.month)} | RM ${money(p.value)} | ${p.lines} fee lines</title></circle>`).join('');
   const labels=points.map((p,i)=>points.length<=12||i%Math.ceil(points.length/10)===0?`<text x="${x(i)}" y="${H-25}" fill="#dcedf7" font-size="13" font-weight="700" text-anchor="middle">${E(p.month.slice(2))}</text>`:'').join('');
-  $('bmMonthTotals').innerHTML=`<div class="bm-month-graph"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Interactive monthly net trend" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="bmMonthArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".45"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient><linearGradient id="bmMonthStroke" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#14b8a6"/><stop offset=".55" stop-color="#0ea5e9"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>${ticks}${paths.map(d=>{const xs=[...d.matchAll(/[ML] ([\d.]+) /g)].map(m=>m[1]);return xs.length>1?`<path d="${d} L ${xs[xs.length-1]} ${y(0)} L ${xs[0]} ${y(0)} Z" fill="url(#bmMonthArea)" stroke="none"/>`:''}).join('')}${paths.map(d=>`<path d="${d}" stroke="url(#bmMonthStroke)" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`).join('')}${marks}${labels}</svg></div>`;
+  $('bmMonthTotals').innerHTML=`<div class="bm-month-graph"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Interactive monthly net trend" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="bmMonthArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--c-cobalt,#3b6fe0)" stop-opacity=".24"/><stop offset="1" style="stop-color:var(--c-cobalt,#3b6fe0)" stop-opacity="0"/></linearGradient></defs>${ticks}${paths.map(d=>{const xs=[...d.matchAll(/[ML] ([\d.]+) /g)].map(m=>m[1]);return xs.length>1?`<path d="${d} L ${xs[xs.length-1]} ${y(0)} L ${xs[0]} ${y(0)} Z" fill="url(#bmMonthArea)" stroke="none"/>`:''}).join('')}${paths.map(d=>`<path d="${d}" style="stroke:var(--c-cobalt,#3b6fe0)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`).join('')}${marks}${labels}</svg></div>`;
   // Stable delegated listener below survives SVG redraws and filter changes.
   const opened=$('bmLanePointDetail')?.dataset.openMonth;if(opened){const hit=series.find(p=>p.month===opened);renderLanePointDetail(hit||null,metricLabel);}
  }
@@ -246,7 +259,7 @@ const oldRender=render;render=function(){audit=enrich();updateMonthOptions();
  for(const n of [...new Set(RECORDS.filter(validQ).map(r=>Number(r.quantity)).filter(n=>Number.isInteger(n)&&n>0))].sort((a,b)=>a-b))if(![...qty.options].some(o=>o.value===String(n)))qty.add(new Option(String(n)+' units',String(n)));
  for(const u of [...new Set(RECORDS.map(r=>String(r.uom||'').trim()).filter(Boolean))])if(![...$('bmChargeUom').options].some(o=>o.value===u))$('bmChargeUom').add(new Option(u,u));
  if(previousQ)qty.value=previousQ;if(previousU)$('bmChargeUom').value=previousU;
- updateRouteOptions();updateLorryOptions();const result=oldRender();refreshInsights();laneChoices();renderLaneTrend();return result};
+ updateSupplierOptions();updateRouteOptions();updateLorryOptions();const result=oldRender();refreshInsights();laneChoices();renderLaneTrend();return result};
 window.BM_UNIT_AUDIT=()=>({...audit});
 refreshInsights();render();
 })();

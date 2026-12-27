@@ -200,6 +200,7 @@ body.embedded:not(.worksheet-focus) .qx-modal.embedded-visible-modal .qx-modal-c
 .qs-step b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:rgba(164,193,249,.16);color:#a4c1f9;font-size:12px}
 html[data-theme="light"] .qs-step b{background:rgba(78,129,236,.12);color:#3064d6}
 .qs-step small{font-weight:500;color:var(--wb-muted);font-size:12px}
+.qs-wrap{counter-reset:qs}.qs-step b:empty::before{counter-increment:qs;content:counter(qs)}   /* 1D21: the steps shown are numbered 1, 2, 3 … (one was "2b") */
 .qs-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .qt-scn{display:grid;gap:3px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--wb-border);background:var(--wb-raised);color:var(--wb-ink);cursor:pointer;min-height:68px}
 .qt-scn strong{font-size:13.5px}
@@ -567,3 +568,24 @@ html[data-theme="light"] .qx-svc .qx-svc-usebtn{color:#92400e!important}
 .ff-foot{display:flex;align-items:center;gap:12px;padding:10px 12px;border-top:1px solid var(--wb-border,rgba(150,190,235,.15));font-size:12.5px;color:var(--wb-muted,#acb5c7)}
 .ff-none{margin:0;padding:12px;font-size:12.5px;color:var(--wb-ink,#f1f4f7)}
 @media (max-width:760px){.fx-pick.ff li{grid-template-columns:minmax(0,1fr) auto}.ff-to{grid-column:1/-1}.fx-pick li{grid-template-columns:minmax(0,1fr) auto}.fx-pick .fx-qty{grid-column:1/-1}.fx-pick li>button{grid-column:2}.fx-amt{text-align:left}}
+/* 1D21: a weight or a volume that is no number */
+.qs-figbad{display:block;margin-top:4px;font-size:12px;font-weight:500;line-height:1.35;color:#fca5a5}
+.qs-figbad[hidden]{display:none}
+html[data-theme="light"] .qs-figbad{color:#b42318}
+.qs-project input[aria-invalid]{border-color:#dc3c3d!important}
+.qt-grid.qs-project{align-items:start}
+/* 1D21: "Leave without creating the job?" — asked in the window itself */
+.qt-ask{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:12px 24px;border-bottom:1px solid #e3b566;background:#4a3a1d;color:#fdf3dd}
+.qt-ask p{margin:0;font-size:14px;line-height:1.45}.qt-ask div{display:flex;gap:8px;flex-wrap:wrap}.qt-ask button{min-height:38px;padding:0 16px;font-size:14px}
+html[data-theme="light"] .qt-ask{border-bottom-color:#e6c88f;background:#fdf3dd;color:#5b3d05}
+@media (max-width:900px){.qt-ask{padding:12px 16px}}
+/* 1D21: the Excel tab in the look of the other tabs — a plain blue button, "Tick all" with room around it */
+html body .qt-dialog .qt-wb-file{min-height:40px;padding:0 18px;border-radius:8px;background:var(--c-cobaltFill);box-shadow:none;color:var(--c-onCobalt);font-weight:600}
+html body .qt-dialog .qt-wb-file span{color:inherit}
+html body .qt-dialog .qt-wb-file:hover{background:var(--c-fillHover)}
+html body .qt-dialog .qt-wb-sel .qt-link{padding:4px 10px!important}
+/* 1D21: the lowest total of a quotation without a kind of fee the others charge */
+.lqp-low.part{background:rgba(217,138,11,.18);color:#f5b84b}
+html[data-theme="light"] .lqp-low.part{background:#fdf0d8;color:#8a5200}
+.lqp-table small.lqp-gap{color:#f5b84b}
+html[data-theme="light"] .lqp-table small.lqp-gap{color:#8a5200}

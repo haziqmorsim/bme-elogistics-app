@@ -165,6 +165,29 @@ def _known():
     return sorted(words.items(), key=lambda x: -len(x[0])), towns
 
 
+@functools.lru_cache(maxsize=6000)
+def proper(text):
+    """1D21: "JOHOR BAHRU", "johor bahru" and "JB" are written "Johor Bahru" in the records: read from an invoice in capitals, one
+    town became a second destination in Insights and in every list. Only towns, ports, states and countries that are known;
+    a company, an address and a name in its usual spelling stay as they are."""
+    raw = re.sub(r'\s+', ' ', str(text or '')).strip()
+    if not raw:
+        return raw
+    names, towns = _known()
+    words = set(towns) | {k for k, _ in names} | {s.upper() for s in _STATE_WORDS} | {'BOILERMECH', 'SUBANG'}
+    out = []
+    for i, part in enumerate(re.split(r'(\s*,\s*)', raw)):
+        if i % 2 == 0 and part and (part.isupper() or part.islower()):
+            k = ' ' + re.sub(r'\s+', ' ', re.sub(r'[^A-Z0-9]+', ' ', part.upper())).strip() + ' '
+            for a, b in _SHORT:
+                k = re.sub(r'(?<= )' + a + r'(?= )', b, k)
+            k = k.strip()
+            if k in words:
+                part = ' '.join(w.capitalize() for w in k.split())
+        out.append(part)
+    return ''.join(out)
+
+
 def _state_written(low):
     """The state written in the text, the last one ("Bukit Mertajam, Penang")"""
     last = (-1, '')

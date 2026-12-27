@@ -58,7 +58,7 @@
 </div>
 <script>
 const $=id=>document.getElementById(id);
-async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});let out={};try{out=await r.json()}catch(e){}if(!r.ok)throw Error(out.error||'Request failed');return out}
+async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});let out={};try{out=await r.json()}catch(e){}if(!r.ok)throw Error(out.error||(r.status>=500?'The server did not answer in time. Wait a moment, then try again.':'Request failed'));return out}
 function fail(e){$('message').className='msg';$('message').textContent=e.message||String(e);BMAuth.shake($('card'))}
 function ok(text){$('message').className='msg ok';$('message').textContent=text||''}
 let MAIL=false;
@@ -79,7 +79,7 @@ $('registerForm').onsubmit=async event=>{event.preventDefault();$('message').tex
   const emailMode=out.status==='email_verification_required';
   $('codeBox').hidden=!emailMode;
   $('resultTitle').textContent=emailMode?'Check your inbox':'Application received';
-  $('resultText').textContent=emailMode?'Enter the code we e-mailed to '+mail+' (from BoilerMech Logistics — check Spam too). After that, your administrator activates the account.':(out.message||'Tell your administrator you have applied. They confirm it is you and activate your account, then you can sign in.');
+  $('resultText').textContent=emailMode?'Enter the code we e-mailed to '+mail+' (from BoilerMech Logistics — check Spam too). After that, your administrator activates the account.':(String(out.message||'').replace(/^Application received\.\s*/,'')||'Tell your administrator you have applied. They confirm it is you and activate your account, then you can sign in.');
   $('result').hidden=false;$('formArea').hidden=true;if(emailMode)$('emailCode').focus();
  }catch(e){fail(e)}finally{BMAuth.busy(btn,false,'Create account')}};
 $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('trackingCode').textContent);$('copyCode').textContent='Copied ✓'}catch(e){fail(Error('Copy the code manually'))}};

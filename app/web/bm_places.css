@@ -26,7 +26,7 @@
 .bmp-note{display:flex;align-items:center;gap:8px;padding:10px;opacity:.7;font-size:12.5px}
 .bmp-spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:bmpSpin .7s linear infinite;flex:0 0 auto}
 @keyframes bmpSpin{to{transform:rotate(360deg)}}
-input.bmp-picked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b9e86' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17l9-10'/%3E%3C/svg%3E")!important;
+input.bmp-picked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2311915a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17l9-10'/%3E%3C/svg%3E")!important;
   background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:15px!important;padding-right:32px!important}
 /* ── the distance card ── */
 .bmp-card{--c-ink:#0f1b2d;--c-mute:#5b6b84;--c-line:rgba(15,27,45,.09);--c-panel:#fff;--c-soft:#f4f7fa;--c-acc:#588aef;--c-acc2:#2a5cc9;--c-accs:rgba(88,138,239,.1);--c-ind:#4c6fff;

@@ -21,7 +21,7 @@ function load(){
   if(!document.querySelector('link[href^="bm_jobs.css"]')){const j=document.createElement('link');j.rel='stylesheet';j.href='bm_jobs.css'+Q('bm_jobs.css');document.head.append(j)}
   const need=(window.BMLorry?[]:['bm_lorry.js'+Q('bm_lorry.js','1C83')]).concat(window.BMJobs?[]:['bm_jobs.js'+Q('bm_jobs.js')]).concat(window.BMSmartSearch?[]:['bm_smart_search.js'+Q('bm_smart_search.js')]);   // 1C69
   const files=need.concat(['deliveries.js'+Q('deliveries.js')]);let i=0;
-  const next=()=>{if(i>=files.length){try{window.BMDeliveries.mount($('dlApp'));resolve()}catch(e){reject(e)}return}
+  const next=()=>{if(i>=files.length){try{window.BMDeliveries.mount($('dlApp'));resolve()}catch(e){loading=null;reject(e)}return}
    const s=document.createElement('script');s.src=files[i++];s.async=false;s.onload=next;
    s.onerror=()=>{loading=null;reject(new Error('The Deliveries page could not load — check the connection and try again'))};document.body.append(s)};
   next();
@@ -32,7 +32,7 @@ const OTHERS=['requestView','workOrderView','packingView','timelineShell','insig
 let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='delivery';
- document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-request-active','bm-workorder-active');document.body.classList.add('bm-delivery-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-request-active','bm-workorder-active');document.body.classList.add('bm-delivery-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='delivery';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}

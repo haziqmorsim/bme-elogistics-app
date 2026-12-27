@@ -143,7 +143,7 @@ const TH={
     bloom:.28,emisBoost:1.6,pbr:true,metal:.15,rough:.42,detail:.1,panel:1.4,grade:{exposure:1.08,contrast:1.05,sat:1.04,lift:[0,0,0],gain:[1,1,1]},vignette:.14,grain:.006,
     shadow:{strength:.42,bias:.0012,size:2048},cine:{ca:0,flare:0,letter:0},
     skyBox:{top:'#f8fafc',horizon:'#e4e9f0',bottom:'#dfe5ec'},floor:'#e1e6ed',stage:'#fbfcfd',ring:'#d6dce4',
-    cab:'#f4f6f9',stripe:'#0b9e86',curtain:'#cfd9e6',curtainFold:'#b9c6d6',tipper:'#9aa8b8',trim:'#2b313a',chassis:'#2a2f37',deck:'#d9cfbf',wall:'#f1f3f6',rib:'#d8dee6',frame:'#8d98a6',crane:'#f2a93b',ctn:'#e8ecf1',ghost:'#ef6b6b'},
+    cab:'#f4f6f9',stripe:'#2a5cc9',curtain:'#cfd9e6',curtainFold:'#b9c6d6',tipper:'#9aa8b8',trim:'#2b313a',chassis:'#2a2f37',deck:'#d9cfbf',wall:'#f1f3f6',rib:'#d8dee6',frame:'#8d98a6',crane:'#f2a93b',ctn:'#e8ecf1',ghost:'#ef6b6b'},
   dark:{bg:'#1d2739',fog:'#1d2739',fogNear:40,fogFar:200,sky:'#8ea2bb',gnd:'#141b27',hor:'#2a3448',light:[-.38,.86,.34],lightC:'#fff1e0',lightK:1.2,rim:.32,rimC:'#9fc8ff',spec:.6,
     bloom:.55,emisBoost:1.8,pbr:true,metal:.2,rough:.4,detail:.12,panel:1.4,grade:{exposure:1.2,contrast:1.06,sat:1.03,lift:[.01,.012,.02],gain:[1.02,1,.98]},vignette:.24,grain:.012,
     shadow:{strength:.6,bias:.0012,size:2048},cine:{ca:0,flare:0,letter:0},

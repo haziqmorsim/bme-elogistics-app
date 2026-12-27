@@ -26,6 +26,7 @@ from pathlib import Path
 
 import audit_actor
 import db_backend as db
+import once
 
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
 TABLE = '''CREATE TABLE IF NOT EXISTS bm_deliveries (id TEXT PRIMARY KEY, dl_no TEXT NOT NULL, status TEXT NOT NULL,
@@ -368,7 +369,7 @@ def _summary(d):
             'chargeableHours': w['chargeableHours'], 'mismatch': vehicle_check(d),
             'pod': any(p.get('step') == 'pod' for p in d.get('photos') or []), 'updatedAt': d.get('updatedAt'),
             'createdAt': d.get('createdAt') or '', 'createdBy': d.get('createdBy') or '', 'updatedBy': d.get('updatedBy') or '',
-            'lastChange': ((d.get('history') or [{}])[-1] or {}).get('what') or '',
+            'lastChange': (((d.get('history') or [{}])[-1] or {}).get('what') or '').split(' · ')[0],
             'driverLink': bool(isinstance(d.get('driverLink'), dict) and _link_live(d['driverLink'], d)),
             'jobs': _jobs_summary(d), 'drops': len(d.get('stops') or []) + 1}
 
@@ -659,14 +660,20 @@ def save(data, actor):
     now, who = _now(), _who(actor)
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')
-        row = c.execute('SELECT payload FROM bm_deliveries WHERE id=?', (dl_id,)).fetchone() if dl_id else None
+        fresh = '' if dl_id else once.new_id(data)
+        row = c.execute('SELECT payload FROM bm_deliveries WHERE id=?', (dl_id or fresh,)).fetchone() if dl_id or fresh else None
+        if row and fresh:   # 1D21: the same new form sent again (the answer of the first was lost): it goes on with the delivery it made
+            made = json.loads(row[0])
+            if not once.mine(made, actor):
+                raise Conflict('This delivery was saved already as %s and changed since — open it from the list' % made.get('no'))
+            dl_id, data = fresh, dict(data, id=fresh, updatedAt=made.get('updatedAt'))
         if dl_id and not row:
             raise KeyError('This delivery was deleted by someone else while you had it open. Copy what you need, then start a New delivery.')
         old = json.loads(row[0]) if row else None
         # 1C62: a save of notes only changes those notes — nothing else can be overwritten, so it does not wait for
         # the latest version (a photo may have arrived a second ago); the same note: the last one written counts
         notes_only = set(data) <= {'id', 'updatedAt', 'stepNotes'}
-        if old and old.get('updatedAt') and data.get('updatedAt') and data['updatedAt'] != old['updatedAt'] and not notes_only:
+        if old and old.get('updatedAt') and data.get('updatedAt') and data['updatedAt'] != old['updatedAt'] and not notes_only and not once.mine(old, actor):
             raise Conflict('Someone else changed this delivery a moment ago — reload it and make your change again')
         if not old and 'steps' not in data:
             team = _team_steps(c)
@@ -683,7 +690,7 @@ def save(data, actor):
                     noted.append(labels.get(k, k))
             noted += ['%s (removed)' % labels.get(k, k) for k in before if k not in (d.get('stepNotes') or {})]
         if not old:
-            d['id'] = str(uuid.uuid4())
+            d['id'] = fresh or str(uuid.uuid4())
             d['no'] = next_number(conn=c)
             d['createdAt'], d['createdBy'] = now, who
             if (actor or {}).get('id') is not None:
@@ -691,6 +698,7 @@ def save(data, actor):
             d.setdefault('photos', [])
             d.setdefault('date', datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat())   # 1C91: Malaysia's day
         d['updatedAt'], d['updatedBy'] = now, who
+        once.stamp(d, actor)
         # 1C63: who wrote each time (Now, typed, or filled from a photo)
         tb = dict((old or {}).get('timesBy') or {})
         for k in TIMES:
@@ -753,13 +761,15 @@ def _change(dl_id, actor, fn, what):
             raise KeyError('Delivery not found')
         d = json.loads(row[0])
         result = fn(d, now, who)
+        if callable(what):                                 # 1D21: the words may need the change itself (which photo it was)
+            what = what(d, result)
         if not d.get('statusSet'):
             d['status'] = _status_from(d)
         d['updatedAt'], d['updatedBy'] = now, who
         d['history'] = (d.get('history') or [])[-80:] + [{'at': now, 'by': who, 'what': what}]
         c.execute('UPDATE bm_deliveries SET status=?, payload=?, updated_at=? WHERE id=?',
                   (d['status'], json.dumps(d, ensure_ascii=False, separators=(',', ':')), now, d['id']))
-        audit_actor.log_event(c, 'delivery', d['id'], what.upper().replace(' ', '_')[:40], actor, detail={'no': d.get('no')})
+        audit_actor.log_event(c, 'delivery', d['id'], what.split(' · ')[0].upper().replace(' ', '_')[:40], actor, detail={'no': d.get('no')})
         c.commit()
     return _public(d), result
 
@@ -822,14 +832,20 @@ def _store(c, blob):
     return digest
 
 
+def _step_name(d, photo):
+    """' · Loaded & secured — front': which item of the list a photo belongs to (for the history)."""
+    name = next((x.get('label') for x in steps_of(d) if x.get('key') == (photo or {}).get('step')), '')
+    return ' · ' + name if name else ''
+
+
 def add_photo(dl_id, blob, step, filename, taken_at, note, actor, via=None):
     """Keep one photo (or the signed DO / POD as a PDF) of a delivery step. The same file twice is kept once."""
-    if not isinstance(blob, (bytes, bytearray)) or not 200 <= len(blob) <= MAX_FILE:
+    if isinstance(blob, (bytes, bytearray)) and len(blob) > MAX_FILE:
         raise ValueError('A photo or PDF must be under 8 MB')
-    blob = bytes(blob)
+    blob = bytes(blob) if isinstance(blob, (bytes, bytearray)) else b''
     kind = _sniff(blob)
-    if not kind:
-        raise ValueError('Send a photo (JPG, PNG, WebP) or a PDF')
+    if not kind or len(blob) < 200:                        # 1D21: a text file or a broken photo is not "too big"
+        raise ValueError('This file is not a photo or a PDF. Send a photo (JPG, PNG, WebP) or a PDF')
     step = _clean(step, 24)
     if not re.fullmatch(r'[a-z0-9_]{1,24}', step or ''):
         raise ValueError('Unknown photo step')
@@ -866,7 +882,7 @@ def add_photo(dl_id, blob, step, filename, taken_at, note, actor, via=None):
                 t[k] = local
                 tb[k] = {'by': who, 'at': now, 'from': 'photo', **({'via': via} if via else {})}
         return p
-    pub, photo = _change(dl_id, actor, go, 'Photo added')
+    pub, photo = _change(dl_id, actor, go, lambda d, p: 'Photo added' + _step_name(d, p))
     return {'delivery': pub, 'photo': photo}
 
 
@@ -890,7 +906,7 @@ def remove_photo(dl_id, photo_id, actor):
         d['photos'] = [x for x in photos if x.get('id') != photo_id]
         d['removedPhotos'] = ((d.get('removedPhotos') or []) + [dict(p, removedAt=now, removedBy=who)])[-40:]
         return p
-    pub, _ = _change(dl_id, actor, go, 'Photo removed')
+    pub, _ = _change(dl_id, actor, go, lambda d, p: 'Photo removed' + _step_name(d, p))
     return pub
 
 
@@ -1006,11 +1022,16 @@ def ref_index():
     return _REF_IDX['rows']
 
 
-def find_for_refs(text):
-    """Deliveries whose DO number, plate, project or delivery number appears in the text of a fee line."""
+def find_for_refs(text, orders=()):
+    """Deliveries whose DO number, plate or delivery number appears in the text of a fee line. 1D21: when none does and the
+    work order of this invoice is known (`orders`), the deliveries made from that work order — marked `sameOrder`, the
+    person decides which of them is the trip on the invoice."""
+    def key(x):
+        return re.sub(r'[^A-Z0-9]', '', str(x or '').upper())
     words = {re.sub(r'[^A-Z0-9]', '', w) for w in re.split(r'[\s,;/·]+', str(text or '').upper())}
     words = {w for w in words if len(w) >= 4}
-    if not words:
+    orders = {key(x) for x in orders or [] if key(x)}
+    if not words and not orders:
         return []
     out = []
     hits = []
@@ -1019,6 +1040,9 @@ def find_for_refs(text):
         keys.discard('')
         if keys & words:
             hits.append(r['id'])
+    same_order = not hits and bool(orders)
+    if same_order:
+        hits = [r['id'] for r in ref_index() if key(r['woNo']) in orders and r['status'] != 'Cancelled']
     for dl_id in hits[:10]:
         try:
             d = get(dl_id)
@@ -1029,6 +1053,8 @@ def find_for_refs(text):
                           for p in d.get('photos') or [] if p.get('step') in ('pod', 'arrival', 'unload', 'docs') or str(p.get('step')).startswith('sp_')]
         names = {x['key']: x['label'] for x in steps_of(d)}
         s['stepNotes'] = {names.get(k, k): v.get('text') for k, v in (d.get('stepNotes') or {}).items() if isinstance(v, dict) and v.get('text')}
+        if same_order:
+            s['sameOrder'] = True
         out.append(s)
     return out[:10]
 
@@ -1238,6 +1264,11 @@ def _link_live(link, d, now=None):
                 t = datetime.datetime.strptime(dv, '%Y-%m-%dT%H:%M').replace(tzinfo=datetime.timezone(datetime.timedelta(hours=8)))
             except ValueError:
                 t = None
+            # 1D21: two hours after it was SENT — a driver without signal sends the photos of the afternoon in the evening
+            # (the signed DO says 14:00): the link used to stop at once and the photos still waiting on the phone were lost
+            sent = _parse(((d.get('timesBy') or {}).get('delivered') or {}).get('at'))
+            if t and sent and sent.tzinfo and sent > t:
+                t = sent
             if t and now >= t + datetime.timedelta(hours=LINK_GRACE_H):
                 return False
     return True
@@ -1444,9 +1475,46 @@ def driver_note_remove(tok, note_id, device=None, ua=''):
     return driver_view(tok, device, ua)
 
 
-def driver_time(tok, key, value, loc, base_url='', device=None, ua=''):
+def _was(old, val=''):
+    """1D21: the history keeps the time itself, and the one it replaced."""
+    def show(t):
+        try:
+            return datetime.datetime.strptime(str(t)[:16], '%Y-%m-%dT%H:%M').strftime('%d %b %Y, %H:%M')
+        except ValueError:
+            return str(t or '')
+    return (' ' + show(val) if val else '') + (' (was %s)' % show(old) if old and old != val else '')
+
+
+def _driver_time_off(tok, link, d, actor, key, device, ua):
+    """1D21: Now pressed by mistake (the wrong line): the driver takes his own time off again. Never a time of the office."""
+    m = re.fullmatch(r'stop:([a-z0-9]{6,16}):(arrived|delivered)', str(key or ''))
+    if not m and key not in TIMES:
+        raise ValueError('Unknown time')
+
+    def places(dd):
+        if m:
+            return ((dd.get('stopTimes') or {}).get(m.group(1)) or {}, (dd.get('stopTimesBy') or {}).get(m.group(1)) or {}, m.group(2))
+        return dd.get('times') or {}, dd.get('timesBy') or {}, key
+    t, by, k = places(d)
+    if not t.get(k):
+        return driver_view(tok, device, ua)
+    if (by.get(k) or {}).get('via') != link['id']:
+        raise PermissionError('The office has filled this time already')
+
+    def go(dd, now, who):
+        t2, by2, k2 = places(dd)
+        t2.pop(k2, None)
+        by2.pop(k2, None)
+    word = _stop_word(d, key) or TIME_WORDS.get(key, key)
+    _change(d['id'], actor, go, 'Time taken off from the driver link · ' + word + _was(t.get(k)))
+    return driver_view(tok, device, ua)
+
+
+def driver_time(tok, key, value, loc, base_url='', device=None, ua='', off=False):
     """A time pressed (or picked) by the driver. A time the office wrote is not changed from the link."""
     link, d, actor = _link(tok, write=True, device=device, ua=ua)
+    if off:
+        return _driver_time_off(tok, link, d, actor, str(key or ''), device, ua)
     m = re.fullmatch(r'stop:([a-z0-9]{6,16}):(arrived|delivered)', str(key or ''))
     if m:
         return _driver_stop_time(tok, link, d, actor, m.group(1), m.group(2), value, loc, base_url, device, ua)
@@ -1467,7 +1535,7 @@ def driver_time(tok, key, value, loc, base_url='', device=None, ua=''):
             e.update(l)
         dd.setdefault('timesBy', {})[key] = e
         return e
-    pub, _ = _change(d['id'], actor, go, 'Time from the driver link')
+    pub, _ = _change(d['id'], actor, go, 'Time from the driver link · ' + TIME_WORDS.get(key, key) + _was((d.get('times') or {}).get(key), val))
     _tell(pub, link, actor, key, base_url)
     return driver_view(tok, device, ua)
 
@@ -1494,7 +1562,8 @@ def _driver_stop_time(tok, link, d, actor, sid, kind, value, loc, base_url, devi
             e.update(l)
         dd.setdefault('stopTimesBy', {}).setdefault(sid, {})[kind] = e
         return e
-    pub, _ = _change(d['id'], actor, go, 'Time from the driver link')
+    was = ((d.get('stopTimes') or {}).get(sid) or {}).get(kind)
+    pub, _ = _change(d['id'], actor, go, 'Time from the driver link · ' + (_stop_word(d, 'stop:%s:%s' % (sid, kind)) or '') + _was(was, val))
     _tell(pub, link, actor, 'stop:%s:%s' % (sid, kind), base_url)
     return driver_view(tok, device, ua)
 

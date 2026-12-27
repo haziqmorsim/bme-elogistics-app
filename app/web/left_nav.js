@@ -334,6 +334,7 @@
  }
  let lastPermissionCheck=0;
  let permissionCheckPromise=null;
+ let permissionRetry=0;
  async function refreshPermissions(force=false){
   if(permissionCheckPromise)return permissionCheckPromise;
   if(!force && window.BM_CURRENT_USER && Date.now()-lastPermissionCheck<4000){
@@ -356,6 +357,10 @@
    lastPermissionCheck=Date.now();
    applyPermissions(user);
   }catch(error){
+   // 1D21: no answer for a moment (a laptop waking up, the Wi-Fi changing): the menu of the person already checked
+   // stays as it is — the server decides on every request anyway — and it is asked again by itself
+   clearTimeout(permissionRetry);permissionRetry=setTimeout(()=>refreshPermissions(true),lastUser?15000:5000);
+   if(lastUser){console.info('Access not checked just now; asked again shortly');return}
    // Fail closed: no inaccessible modules become visible while identity is unknown.
    grantedViews=new Set();
    nav.querySelectorAll('.viewtab[data-view]').forEach(tab=>{tab.hidden=true;tab.classList.add('bm-access-denied')});
@@ -377,6 +382,7 @@
  refreshPermissions();
  window.addEventListener('load',()=>{if(lastUser)applyPermissions(lastUser)},{once:true});
  window.addEventListener('focus',()=>refreshPermissions(true));
+ window.addEventListener('online',()=>refreshPermissions(true));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPermissions()});
  document.body.classList.add('bm-left-nav-ready');
 })();

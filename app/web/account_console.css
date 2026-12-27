@@ -224,3 +224,7 @@ tbody tr:hover { background: var(--surface); }
 .drive-help code { padding: 2px 6px; border-radius: 6px; background: rgba(110, 160, 220, .14); font-size: 12.5px; }
 .mail-form .drive-old { grid-column: 1 / -1; width: 100%; max-width: none; box-sizing: border-box; margin-top: 4px; padding: 14px 16px; border: 1px solid rgba(110, 160, 220, .28); border-radius: 12px; }
 .drive-old p { margin: 6px 0 10px; font-size: 14px; line-height: 1.5; }
+
+/* 1D21: the page's message, shown again at the bottom of the screen for a moment when the line at the top is out of sight */
+.notice-toast { position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 13px 18px; border-radius: 10px; background: #182a5c; color: #fff; font-size: 14.5px; font-weight: 600; line-height: 1.45; box-shadow: 0 14px 34px -10px rgba(15, 26, 51, .45); overflow-wrap: anywhere; }
+.notice-toast[hidden] { display: none; }

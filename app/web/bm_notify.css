@@ -64,3 +64,6 @@ html[data-theme="dark"] .bmn-panel .bmn-todo.done{color:#8fb0da}
 html[data-theme="dark"] .bmn-wait{background:#3a2410;border-color:#b8661e;color:#ffd8a8}html[data-theme="dark"] .bmn-wait em{color:#c1d6fb}
 html[data-theme="dark"] .bmn-wait:hover{background:#4a2e12}
 .bmn-ic.d{background:linear-gradient(135deg,#588aef,#2f6fed);font-size:10px}
+/* 1D21: the reason written by the person who sent it back */
+.bmn-panel .bmn-note{color:#1f2a44;font-weight:500}
+html[data-theme="dark"] .bmn-panel .bmn-note{color:#e3e9f5}

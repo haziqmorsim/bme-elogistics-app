@@ -4,6 +4,7 @@ Rows preserve workbook evidence. Excel amounts are separately sourced, not conso
 import json, hashlib, re, os, tempfile
 from pathlib import Path
 import land_analysis as land
+import fee_codes
 
 LIBRARY_NAME='Logistic Land to Land Analysis.xlsx'
 # 1C40: the generated file says how it was made; an older one (a trip on two sheets counted twice) is made again
@@ -122,7 +123,7 @@ def to_fee(r):
     if raw_project and not valid_project:source_fields['source_project_raw']=raw_project
     project_label=valid_project or 'Not recorded'
     return {
-       'id':ident,'stage':code[:2],'code':code,'service':'Mapped fee from Excel (classification review)' if fee_mode else 'Inland transport / delivery',
+       'id':ident,'stage':code[:2],'code':code,'service':(fee_codes.NAMES.get(code) or 'Fee from Excel') if fee_mode else 'Inland transport / delivery',   # 1D21: its service by name
        'projectNo':project_label, 'shipment':project_label,
        'legacyShipment':valid_project or '', 'invoiceRef':r.get('invoice_no') or '',
        'supplier':supplier,'supplierFull':supplier,'origin':o,'dest':d,'container':str((fee_equipment if fee_mode else ft or r.get('lorry_type')) or ''),

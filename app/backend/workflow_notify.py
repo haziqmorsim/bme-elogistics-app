@@ -304,6 +304,13 @@ def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None,
     return out
 
 
+# 1D21: the step in words — the notices and e-mails said "Step: COO Review" for an invoice that is with the manager
+STEP = {'verification': {'USER_REVIEW': 'Being prepared', 'RETURNED_USER': 'Returned to the user', 'MANAGER_REVIEW': 'With the manager', 'COO_REVIEW': 'With the manager',
+                         'RETURNED_MANAGER': 'Returned to the manager', 'COO_APPROVED': 'Approved', 'COO_REVIEWED': 'Reviewed'},
+        'quotation': {'Preparing': 'Returned for changes', 'Manager Review': 'With the manager', 'COO Review': 'With the COO', 'Manager Approved': 'Approved, waiting for the invoice',
+                      'Finalized': 'Approved and locked', 'COO Reviewed': 'Reviewed'}}
+
+
 def _label(kind, info):
     """1C75: a job is named by its number as people see it (J-12 — kept as Q-12, see job_numbers)."""
     label = info.get('label') or NAME[kind]
@@ -321,7 +328,7 @@ def _texts(kind, stage, info, actor_name, previous=None):
     for k, v in (('Supplier', info.get('supplier')), ('Project', info.get('project')), ('Amount', info.get('amount'))):
         if v:
             lines.append(f'{k}: {v}')
-    lines.append(f'Step: {stage.replace("_", " ").title().replace("Coo ", "COO ") if kind == "verification" else stage}')
+    lines.append(f'Step: {STEP.get(kind, {}).get(stage) or stage.replace("_", " ").capitalize()}')
     lines.append(f'By: {actor_name}')
     if info.get('reason'):
         lines.append(f'Note: {info["reason"]}')
@@ -366,6 +373,8 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
             p['emailStatus'] = status
             p['todo'], p['act'] = todo(route[5], p, route[0])
             p['todo'] = p['todo'].replace('{by}', actor_name).replace('{role}', role_name)
+            if status != 'queued':   # 1D21: no e-mail goes to this person — the notice said "You will get an e-mail …"
+                p['todo'] = p['todo'].replace('You will get an e-mail when', 'You will be told here when')
             p['title'] = _title_for(kind, info, route, p['act']).replace('{by}', actor_name)
             text = (('To do: ' if p['act'] else '') + p['todo'] + '\n' if p['todo'] else '') + body
             cur = conn.execute('''INSERT INTO bm_notifications(user_id,kind,ref_id,stage,title,body,actor_name,created_at,email_status)

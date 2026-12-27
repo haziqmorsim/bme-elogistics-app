@@ -55,6 +55,8 @@ ready.then(user=>{
   if(!access(user,'manage','edit')){
    // UI writes are gated on the server even where an old button is still visible.
    for(const el of document.querySelectorAll('#mgNew,#mgAdd,#mgSave,#mgDelete,#taxSave,#taxDelete,#mgForm button[type=submit]')){el.disabled=true;el.title='View-only account';}
+   // 1D21: a page that may only be read offers no "+ Add Segment": its form could be filled in and never saved
+   for(const el of document.querySelectorAll('#taxAddStageBtn,#taxAddServiceBtn,#taxEditStageBtn,#taxEditServiceBtn'))el.hidden=true;
   }
   const old=document.getElementById('bm-account-controls');if(old)old.remove();
   const nav=document.createElement('div');

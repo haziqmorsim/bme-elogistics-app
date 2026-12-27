@@ -1,5 +1,5 @@
 /* 1C44 · The top bar's export button follows the page you are on:
-     Journey / Insights / Table / Land  → the records that match the filters (CSV), as before
+     Journey / Insights / Table         → the records that match the filters (CSV), as before
      Work Orders                        → the work orders in the list — its filter and search (CSV)
      Request                            → the trips in the list — its filter, search and order (CSV)
      Quotation                          → the quotations in the list — its search and status (CSV)
@@ -13,7 +13,7 @@
                try{const f=document.getElementById('quotationFrame');const lib=f&&f.contentWindow&&f.contentWindow.BMQuotationLibrary;
                  return lib&&{exportCsv(){const r=lib.exportCsv()||{};if(typeof window.toast==='function')window.toast(r.count?r.count+' job'+(r.count===1?'':'s')+' exported':'No job to export')}}}
                catch(_){return null}}]};
-  const TABLE=new Set(['journey','insights','table','land']);
+  const TABLE=new Set(['journey','insights','table']);   // 1D21: not on the Excel Import Center, which has no filters of its own
   const view=()=>(document.body&&document.body.dataset.bmView)||'journey';
   function paint(){
     const b=document.getElementById('exportBtn');if(!b)return;

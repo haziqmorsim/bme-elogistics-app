@@ -131,7 +131,7 @@ function onClick(e){const t=e.target.closest('button');if(!t||!el||!el.contains(
  if(d.pkdSave!==undefined){t.disabled=true;ctx.save();return}
  if(d.pkdStatus){t.disabled=true;ctx.setStatus(d.pkdStatus);return}
  if(d.pkdCmp){S.kind='all';S.all=false;ctx.pickAgainst(+d.pkdCmp);try{el.querySelector('.pkd-chg').scrollIntoView({block:'nearest',behavior:'smooth'})}catch(_){}return}
- if(d.pkdRestore){const no=+d.pkdRestore;if(S.arm!==no){S.arm=no;draw();setTimeout(()=>{if(S.arm===no){S.arm=null;draw()}},6000);return}S.arm=null;t.disabled=true;ctx.restore(no);return}}
+ if(d.pkdRestore){const no=+d.pkdRestore;if(S.arm!==no){S.arm=no;S.armAt=Date.now();draw();setTimeout(()=>{if(S.arm===no){S.arm=null;draw()}},6000);return}if(Date.now()-(S.armAt||0)<600)return;S.arm=null;t.disabled=true;ctx.restore(no);return}}
 function onChange(e){const t=e.target;if(!el||!el.contains(t))return;
  if(t.dataset.pkdAgainst!==undefined){S.kind='all';S.all=false;ctx.pickAgainst(+t.value);return}
  if(t.dataset.pkdNext!==undefined){S.kind='all';S.all=false;ctx.pickNext(t.value);return}}

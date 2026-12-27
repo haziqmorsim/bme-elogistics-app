@@ -612,3 +612,206 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body :is(.vx-bt
 /* 1D14 · two words that could not be read: the number on Approvals, Exit overview (Journey) */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #bmNotifyBtn .bmn-n{color:#fff!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #bmJourneyExpand[aria-expanded="true"]{color:#fff!important}
+/* 1D21: Supplier Quotes — the step number and the upload arrow stood dark on cobalt */
+html[data-theme="light"] body #supplierWorkflowView :is(.sw-steps li.on b,.sw-drop-ico){color:#fff}
+/* 1D21: AI Verification overview — the heading of its list like every other list (each word stood in a grey box of its own),
+   and the figures without a stray line where they stand in two rows */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-table th{background:var(--c-plate2)!important;color:var(--c-ink2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-table th button{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:inherit!important}
+@media (min-width:761px) and (max-width:1280px){
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-kpis>.vx-kpi:nth-child(n+4){border-top:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-kpis>.vx-kpi:nth-child(4){border-left:0!important}
+}
+@media (max-width:760px){
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-kpis>.vx-kpi:nth-child(n+3){border-top:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-kpis>.vx-kpi:nth-child(odd){border-left:0!important}
+}
+/* 1D21: the boxes after a scan are plates like everywhere else (they were dark grey with a blue frame); an account that
+   does not scan sees why first */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 :is(.scan-flow,.anchor-panel,.bm-scan-fee-disclosure,.fee.preview-fee){background:var(--c-plate2)!important;border-color:var(--c-line2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 :is(.scan-flow .scan-stats span,.vx-ship-chip){background:var(--c-plate)!important;border:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .scan-flow .advice{color:var(--c-warn)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-scangate{background:var(--c-cobaltSoft)!important;color:var(--c-ink)!important;border:1px solid var(--c-cobaltLine)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-noscan>:not(.vx-scangate){opacity:.55}
+/* 1D21: the ordinary buttons and marks of the invoice check on the light page: white with a line, not dark grey */
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130{--bm-surface-2:var(--c-plate2);--bm-surface-3:var(--c-plate);--bm-line-strong:var(--c-line2);--bm-line:var(--c-line)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 button:is(.bm-wo-link,.vx-linkbtn){text-decoration:none!important;background:none!important;border:0!important;border-bottom:1px dashed currentColor!important;border-radius:0!important;padding:0!important;box-shadow:none!important;color:var(--c-cobalt)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 button.bm-cause-row{border-color:var(--c-line)!important}
+/* 1D21: the invoice check on the light page — the opened fee, the cards of "Advanced review forms" and the steps are
+   plates with a line; they were dark grey boxes with a dark blue frame, and the page behind an opened fee was blurred */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-detail-overlay{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-detail-overlay{background:rgba(15,26,51,.32)!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 :is(.bm-detail-side,.bm-side-head){background:var(--c-plate)!important;border-color:var(--c-line2)!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 :is(.workbench-guide,.fee,.bm-quick-explain,.fee-detail .advanced-review,.vx-action:not(.vx-action-done)){background:var(--c-plate2)!important;border-color:var(--c-line2)!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-verdict.issue{background:var(--c-warnSoft)!important;border-color:transparent!important;color:var(--c-warn)!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-verdict.good{background:var(--c-goodSoft)!important;border-color:transparent!important;color:var(--c-good)!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-step:not(.vx-step-done) .vx-step-dot{background:var(--c-plate)!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-rv .bm-donut-core{background:var(--c-plate)!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 :is(input[type=file],input[type=checkbox]){background-color:var(--c-plate)!important}
+/* 1D21: the word at the end of a fee's row can be read: the colour of the word on a light tint of itself (it was dark on dark) */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status{border-color:transparent!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status.bm-dash-approved{background:var(--c-goodSoft)!important;color:var(--c-good)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status.bm-dash-variance{background:var(--c-warnSoft)!important;color:var(--c-warn)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status.bm-dash-unmatched{background:var(--c-badSoft)!important;color:var(--c-bad)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status.bm-dash-matched{background:var(--c-cobaltSoft)!important;color:var(--c-cobalt)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status.bm-dash-evidence{background:rgba(150,120,240,.18)!important;color:#c9b8ff!important}
+html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status.bm-dash-evidence{background:#efe9fb!important;color:#5b41ad!important}
+/* 1D21: "already being checked" on its soft warning colour, the words in ink */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-dup{background:var(--c-warnSoft)!important;border-color:var(--c-warn)!important;color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-dup>b{color:var(--c-warn)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-dup :is(p,li span,.checkline){color:var(--c-ink2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-dup .vx-dup-open{color:var(--c-cobalt)!important}
+/* 1D21: "Draft supplier query" opened in the middle of the whole (long) page of the frame: below the screen, only the dimmed
+   page was seen. It stands in the part that is on the screen, as a plate, without blur */
+html.vx-embedded .bm-ai-dialog{position:fixed;inset:auto 0 auto 0!important;top:calc(var(--vx-vtop,0px) + 18px)!important;margin:0 auto!important;max-height:calc(var(--vx-vh,100vh) - 36px)!important;overflow:auto}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog{background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important;box-shadow:var(--c-sh2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog::backdrop{background:rgba(15,26,51,.38);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog :is(input,textarea){background:var(--c-plate2)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog :is(label,.hint){color:var(--c-ink3)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog header small{color:var(--c-warn)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog footer button:not(.ghost){background:var(--c-cobalt)!important;color:#fff!important;border-color:transparent!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog footer button.ghost,html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog header button{background:var(--c-plate)!important;color:var(--c-ink2)!important;border:1px solid var(--c-line2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-ai-dialog header button{display:grid;place-items:center;padding:0!important;line-height:1}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-panel.bm-rv{background:var(--c-plate2)!important}
+/* 1D21: the lorry under "Qty / unit" when an approved invoice is added to Journey */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-post-billing small{display:block;font-size:11px;color:var(--c-ink3)}
+/* 1D21: after a scan — what to check, in words; several invoices in one PDF */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-scan-first{margin:0;padding:10px 14px 10px 30px;display:grid;gap:5px;border-radius:10px;background:var(--c-warnSoft);color:var(--c-ink);font-size:13px;line-height:1.45}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-scan-first li::marker{color:var(--c-warn)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-scan-rest summary{cursor:pointer;color:var(--c-ink2);font-size:13px;font-weight:600}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-scan-rest ul{margin:7px 0 0;padding-left:20px;display:grid;gap:4px;color:var(--c-ink3);font-size:12.5px;line-height:1.45}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button[data-many]{width:100%;display:grid;grid-template-columns:minmax(120px,auto) 1fr auto;gap:2px 14px;align-items:center;text-align:left;padding:11px 14px!important;border-radius:10px!important;background:var(--c-plate)!important;border:1px solid var(--c-line2)!important;color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button[data-many]:not(:disabled):is(:hover,:focus-visible){border-color:var(--c-cobalt)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button[data-many]:disabled{opacity:.7}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button b{grid-column:1;font-size:14px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button span{grid-column:2;font-weight:500;color:var(--c-ink2);overflow-wrap:anywhere}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button small{grid-column:1/3;color:var(--c-ink3);font-size:12px;font-weight:500}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button em{grid-column:3;grid-row:1/3;font-style:normal;font-weight:650;color:var(--c-cobalt)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many button:disabled em{color:var(--c-good)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-many-at{margin:0;color:var(--c-ink3);font-size:12.5px}
+/* 1D21: the amount of a fee, typed in the opened fee */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-amount-fix{margin-top:10px;border:1px solid var(--c-line2);border-radius:10px;background:var(--c-plate2);padding:9px 13px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-amount-fix summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--c-ink2)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-amount-fix[open] summary{color:var(--c-ink)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-amount-fix form{display:grid;grid-template-columns:minmax(130px,1fr) minmax(180px,2fr) auto;gap:10px;align-items:end;margin-top:10px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-amount-fix label{display:grid;gap:4px;font-size:12px;color:var(--c-ink3);margin:0}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-amount-fix .bm-explain-status{grid-column:1/-1;margin:0}
+@media(max-width:620px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-amount-fix form{grid-template-columns:1fr}}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-htable td:first-child{white-space:nowrap}   /* 1D21: a date on one line */
+
+/* 1D21 · the search of Journey and Data Table is one field: the words stood against the edge of a white box inside a grey bar */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .main>.searchbar{background:var(--c-plate)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .main>.searchbar input#search:is(*,:hover,:focus){background:transparent!important;padding-left:4px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmInsightKpis.bm-kpis>div{background:var(--c-plate2)!important;border:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(#bmInsightClear,#bmInsightExport){font-size:12.5px!important;font-weight:600!important;line-height:1.2!important;padding:8px 12px!important}
+/* 1D21 · Insights without a match: a light plate with the words in it (a dark navy box stood on the white page) */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #insightsView :is(.empty-chart,.bm-graph-empty):not(#c9){display:flex!important;align-items:center;justify-content:center;box-sizing:border-box;height:auto!important;min-height:120px!important;margin:0!important;padding:20px 14px!important;background:var(--c-plate2)!important;color:var(--c-ink3)!important;border:1px dashed var(--c-line2)!important;border-radius:12px;text-align:center;opacity:1!important}
+/* 1D21 · no glass: the page behind a window or a drawer is only dimmed (a blur over a whole page is also slow on office laptops) */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.overlay,#overlay,#drawer,.drawer,.toast,#toast,#backTop,.back-top,.chart-drill-overlay,.stage-drill,.modal-mask,.metric,.workspace-hint,.bma-i,.bm-detail-overlay,.bmf-wrap,#bmPhoneBar,.bmp-overlay,.qx-modal,.vx-top,
+ .bmm-ctrl>button,.bmm-views button,.bmm-layers,.bmm-legend,.bmm-scan,.bmm-pin,.bmf-card,.bmf-seg,.bmf-btn,.bmf-scope,.bmf-rail,.bmf-drawer,.bmf-editor,.bmf-pin .t,.bmf-ibar,.bmf-pad,.dl-ask,.dl-savebar,.lq-modal,.lq-rmodal,
+ .lzs,.lz3-lab>span,.lzs-tag,.lzs-hint,.lzs-chip,.lzs-seg,.pkl-seg,.pk-top,.pk-tabs,.pk-dropmask,.pk-selbar,.pkb-bar,.pkb-views,.pk-secnav,.pkp-lb,.qt-mask,.qa-modal,.wo-actions-bar,.wo-overlay){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .qi-dialog::backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #drawer .drawer-head :is(.eyebrow,.kicker,small){color:var(--c-ink3)!important}
+/* 1D21 · Journey: the cost of a stage in a plain window (in the dark theme the page behind it was gone and its figures stood on white), and the
+   buttons and marks that stayed white in the dark */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill.stage-drill{background:rgba(15,26,51,.5)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-card{background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-body{background:var(--c-plate)!important;color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-header{background:var(--c-plate)!important;color:var(--c-ink)!important;border-bottom:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-header :is(small,h2){color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-header small{color:var(--c-ink3)!important;text-transform:none!important;letter-spacing:0!important;font-size:12px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-close{background:var(--c-plate)!important;color:var(--c-ink2)!important;border:1px solid var(--c-line2)!important;font-size:13px!important;font-weight:600!important;padding:9px 13px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-close:hover{background:var(--c-plate2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-summary>div{background:var(--c-plate2)!important;border:1px solid var(--c-line)!important;box-shadow:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-summary b{color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill :is(.stage-drill-summary small,.stage-drill-note,.stage-drill-row small){color:var(--c-ink3)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #stageCostDrill .stage-drill-row{background:transparent!important;box-shadow:none!important;border-bottom:1px solid var(--c-line)!important;color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .lane-money-footnote{color:var(--c-ink3)!important}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .lane-money-footer .cost-action{background:var(--c-plate2)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .filters summary::after{background:var(--c-plate2)!important;color:var(--c-ink2)!important}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .pill[data-stage].on{background:var(--c-cobaltSoft)!important;color:var(--c-ink)!important;border-color:var(--c-cobaltLine)!important}
+/* 1D21 · Invoice PDF Library: the same plain window as everywhere (it was dark green in the light theme as well) */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal.bm-pdf-modal{background:rgba(15,26,51,.5)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-panel{background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-header{background:var(--c-plate)!important;border-bottom:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-header h2{color:var(--c-ink)!important;margin:0 0 4px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal :is(.bm-pdf-header p,.bm-pdf-upload small,.bm-pdf-upload label span,.bm-pdf-result small,.bm-pdf-help,.bm-pdf-ref small){color:var(--c-ink3)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-status{color:var(--c-ink2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-status.error{color:var(--c-bad)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal :is(.bm-pdf-upload,.bm-pdf-search,.bm-pdf-ref){background:var(--c-plate2)!important;border:1px solid var(--c-line)!important;color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal :is(.bm-pdf-upload label,.bm-pdf-search label,.bm-pdf-result strong){color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-controls input{background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-result{background:var(--c-plate)!important;border:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-result.match{border-color:var(--c-cobaltLine)!important;background:var(--c-cobaltSoft)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-badge{background:var(--c-cobaltSoft)!important;color:var(--c-cobalt)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal :is(.bm-pdf-controls button,.bm-pdf-result button){background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important;font-size:13px!important;font-weight:600!important;padding:9px 14px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal :is(.bm-pdf-controls button,.bm-pdf-result button):hover{background:var(--c-plate2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal #bmPdfUpload{background:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important;border-color:transparent!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-close{background:var(--c-plate)!important;color:var(--c-ink2)!important;border:1px solid var(--c-line2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmPdfModal .bm-pdf-results{max-height:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #manageView .bm-audit-by{font-size:12.5px!important;color:var(--c-ink3)!important}
+/* 1D21 · Excel Import Center: its last button had no padding; a worksheet's columns open and close */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landDashboard #landApplyMapping{padding:10px 14px!important;font-size:13px!important;font-weight:600!important;line-height:1.2!important;border-radius:10px!important;background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landDashboard details.land-mapping-sheet>summary{cursor:pointer;padding:4px 0;font-size:13px;color:var(--c-ink2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landDashboard details.land-mapping-sheet>summary b{color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landDashboard details.land-mapping-sheet[open]>summary{margin-bottom:10px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landDashboard .land-review-table td :is(b,small){white-space:normal!important;overflow-wrap:anywhere!important;max-width:none!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landEditOverlay .land-edit-dialog{background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landEditOverlay :is(h3,label,span){color:var(--c-ink)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landEditOverlay h3{margin:0 0 4px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landEditOverlay :is(p,.land-edit-note,#landEditStatus){color:var(--c-ink3)!important;margin:0!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landEditOverlay .iw-outline{padding:9px 14px!important;font-size:13px!important;font-weight:600!important;border-radius:10px!important;background:var(--c-plate)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #landDashboard .land-corrected{color:var(--c-good)!important;font-size:11.5px;font-weight:600}
+/* 1D21 · Master List: the records of a value fit the page (the amount and "Details" were cut off on a laptop) */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #masterListView :is(.ml-table,.ml-record-table){min-width:0!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #masterListView .ml-record-table :is(th,td){padding-left:10px!important;padding-right:10px!important;overflow-wrap:anywhere}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #masterListView .ml-record-table :is(.ml-num,.ml-action-col,.ml-action){white-space:nowrap}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #masterListView .ml-description{min-width:0!important}
+/* 1D21: the end of a fee's panel can be scrolled clear of the owl and the "up" button, which stood on its last line */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-detail-side{padding-bottom:96px!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-post-note{margin:0 0 12px}
+/* 1D21 · Quote Data: "Leave without saving?" stood without any style under the end of the page, so "← Back" seemed to do nothing */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrLeave{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.5)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrLeave .qr-mbox{width:min(440px,100%);box-sizing:border-box;padding:22px;border-radius:16px;background:var(--c-plate);color:var(--c-ink);border:1px solid var(--c-line);box-shadow:0 24px 60px rgba(15,23,42,.35)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrLeave h3{margin:0 0 6px;font-size:17px;color:var(--c-ink)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrLeave .qr-msub{margin:0;font-size:13.5px;line-height:1.5;color:var(--c-ink3)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrLeave .qr-dacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
+/* 1D21: a supplier's name without a space stays inside its card of the comparison */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #comparisonPanel .total-card>span{overflow-wrap:anywhere}
+/* 1D21 · Data Table: "Showing 200 of 1,900 · Show 200 more · Show all" */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-table-more{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-top:1px solid var(--c-line);color:var(--c-ink3);font-size:13px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bm-table-more .btn{padding:8px 14px!important;border-radius:10px!important;border:1px solid var(--c-line2)!important;background:var(--c-plate)!important;color:var(--c-ink)!important;font-size:13px!important;font-weight:600!important}
+/* 1D21 · the top bar of a small laptop or a zoomed screen (761–1040 px): one line each — "Export work orders" stood in three */
+@media (min-width:761px) and (max-width:1040px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar .brand small{display:none!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar .brand strong{white-space:nowrap!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar :is(.bmf-lab,.bmn-lab){display:none!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body header.topbar :is(.topright .btn,.bm-x-page span){white-space:nowrap!important}
+}
+/* 1D21 · a slow line: a form that closes when it is saved cannot be typed in meanwhile, and gets paler when the answer takes a moment */
+@keyframes bmSaving{to{opacity:.6}}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.lq-form,.qr-form,.tr-form,.fp-ed,.wo-detail,.lp-edit)[inert]{animation:bmSaving .15s .35s forwards!important;cursor:progress}
+/* 1D21 · a small laptop, or Windows at 125–150 %: the lists fit the page — "Open", the money columns stood outside it, to the right */
+@media (min-width:761px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #insightsView .bm-unit-table{min-width:0!important}html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #insightsView .bm-unit-table :is(th,td){overflow-wrap:anywhere}}
+@media (min-width:761px) and (max-width:1120px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q #quoteLibrary .quotation-list-table{min-width:0!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q #quoteLibrary .quotation-list-table :is(th,td){padding-left:6px!important;padding-right:6px!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q #quoteLibrary .quotation-list-table td.quotation-project{max-width:160px!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q #quoteLibrary .quotation-list-table td.quotation-customer{min-width:130px}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q #quoteLibrary .quotation-list-table td:nth-child(6){white-space:normal!important}
+}
+@media (min-width:761px) and (max-width:1200px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .pk-tablewrap :is(th,td){padding-left:7px!important;padding-right:7px!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm-rt-scroll .bmm-rt-table:not(.bmm-unit-table){min-width:0!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm-rt-scroll .bmm-rt-table:not(.bmm-unit-table) :is(th,td){padding-left:6px!important;padding-right:6px!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm-rt-scroll .bmm-rt-table:not(.bmm-unit-table) td.r{min-width:165px}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm-rt-scroll .bmm-rt-table:not(.bmm-unit-table) .s{min-width:96px}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm-rt-scroll .bmm-rt-table:not(.bmm-unit-table) .c{min-width:0;white-space:normal}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .pk-tablewrap .pk-dens .track{width:44px}
+}
+@media (min-width:761px) and (max-width:1060px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .pk-ship :is(th,td):nth-child(9):not([colspan]){display:none}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.vx-table-wrap,.sw-tablewrap,.mg-table-wrap) table{min-width:0!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-table-wrap :is(td,th button){padding-left:7px!important;padding-right:7px!important}
+}

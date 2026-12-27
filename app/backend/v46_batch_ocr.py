@@ -331,7 +331,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             expected_pages = {int(k) for k in json.loads((Path(__file__).resolve().parent.parent / 'data'/'V42A_18NOV_PAGE_INVOICE_REFS.json').read_text(encoding='utf-8'))}
     except (ImportError, OSError, ValueError, KeyError):
         pass
-    from invoice_scanner import repeat_page_of, same_ref, two_whole_invoices, join_loose
+    from invoice_scanner import repeat_page_of, same_ref, two_whole_invoices, join_loose, same_issuer
     for idx, outcome in zip(ordered_pages, page_results):
         errors.extend(outcome.get('pageErrors') or [])
         found = list(outcome.get('invoices') or [])
@@ -386,6 +386,16 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
                     ref = next(k for k, d in docs.items() if d is last)[1] or ref
             # Never merge records without a confirmed invoice identifier.
             key = (supplier.upper(), ref.upper()) if ref else (supplier.upper(), '', idx)
+            # 1D21: the next page with the same number whose issuer was not printed or read (a letterhead on page one only), or read
+            # with a letter wrong, is the next page of that invoice — it was listed as an invoice of its own
+            if ref and docs and key not in docs:
+                last = next(reversed(docs.values()))
+                if last.get('invoiceRef') == inv.get('invoiceRef') and max(last.get('pages') or [0]) == idx \
+                        and not (last.get('supplierShort') and inv.get('supplierShort')) and same_issuer(last, inv) and not two_whole_invoices(last, inv):
+                    key = next(k for k, d in docs.items() if d is last)
+                    if (inv.get('supplierShort') and not last.get('supplierShort')) or not last.get('supplier'):
+                        for field in ('supplier', 'supplierShort', 'supplierEvidence'):
+                            last[field] = inv.get(field) or last.get(field)
             if key not in docs:
                 docs[key] = dict(inv)
                 docs[key]['pages'] = list(inv.get('pages') or [])
@@ -495,6 +505,13 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
         doc['sumDetectedNetRM'] = round(sum(float(f.get('netRM') or 0) for f in doc['fees']), 2)
         doc['pricedLines'] = sum(f.get('netRM') is not None for f in doc['fees'])
         doc['amountReviewNeeded'] = len(doc['fees']) - doc['pricedLines']
+        # 1D21: an invoice over several pages is judged as a whole — what page one said by itself ("no total", "rows disputed")
+        # stayed on it although all its rows together come to the printed total
+        if len(doc['pages']) > 1:
+            if (doc.get('tableCheck') or {}).get('validated') and not doc['amountReviewNeeded'] and not doc.get('crossPassFeeDiscrepancies') and not doc.get('feeSequenceAudits'):
+                doc['requiresManualFeeAudit'] = False
+            from invoice_scanner import invoice_quality
+            invoice_quality(doc)
         # Cross-check monetary sums against the invoice's independently read
         # printed NET. A mismatch must never be marked as a complete scan.
         printed_net=(doc.get('summary') or {}).get('netRM')

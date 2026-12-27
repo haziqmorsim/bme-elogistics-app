@@ -4,6 +4,7 @@ Imports are written in a single PostgreSQL transaction after independent server 
 import json, re, db_backend as db, datetime, hashlib, difflib, math
 from pathlib import Path
 from invoice_scanner import scan_pdf, parse_page
+from route_side import proper
 def _map(name):
     # 1C59: a program folder without its data folder (a new folder instead of the old one) still starts
     f=Path(__file__).resolve().parent.parent/'data'/name
@@ -144,8 +145,8 @@ def validate_and_import(db_path, baseline_path, request):
         legacy_shipment=shipment if shipment in PROJECT_MAP else ''
         shipment=PROJECT_MAP.get(shipment,shipment)
         trip = line.get('tripDetails') is True
-        origin=clean(line.get('origin') or ('' if trip else doc.get('origin')),200)
-        dest=clean(line.get('dest') or ('' if trip else doc.get('dest')),200)
+        origin=proper(clean(line.get('origin') or ('' if trip else doc.get('origin')),200))
+        dest=proper(clean(line.get('dest') or ('' if trip else doc.get('dest')),200))
         if not shipment or not origin or not dest: raise ValueError(f'Fee {j}: Shipment, Origin and Destination are required')
         ld={k:iso_date(line.get(k) or ('' if trip else doc.get(k))) for k in ['serviceDate','deliveryDate','arrivalDate']}
         pg=line.get('page',1)
@@ -228,13 +229,15 @@ def validate_and_import(db_path, baseline_path, request):
         at=datetime.datetime.now(datetime.timezone.utc).isoformat()
         ids=[int(str(r.get('id'))) for r in existing if str(r.get('id','')).isdigit()]
         next_id=max([511,*ids])+1
+        # 1D21: the supplier under the name the fee records use for that company already
+        recorded_name=__import__('supplier_names').as_recorded(clean(doc.get('supplierShort'),100) or supplier,[(x.get('supplier'),x.get('supplierFull')) for x in existing if isinstance(x,dict)],supplier)
         records=[]
         for rec in normalized:
             pg=rec['page']
             rawkey='|'.join([ref_norm,str(pg),str(rec['lineNumber']),rec['description'].casefold(),f'{rec["net"]:.2f}',rec['shipment'].casefold()])
             import_key=hashlib.sha256(rawkey.encode()).hexdigest()
             if any(x.get('importKey')==import_key for x in existing): raise ValueError('This exact fee import key already exists in PostgreSQL')
-            record={'id':next_id,'stage':rec['code'][:2],'code':rec['code'],'service':allowed[rec['code']], 'shipment':rec['shipment'],'projectNo':'MP0815' if rec['shipment'].startswith('MP0815-') else rec['shipment'],'legacyShipment':rec.get('legacyShipment',''),'supplier':clean(doc.get('supplierShort'),100) or supplier,'supplierFull':supplier,'origin':rec['origin'],'dest':rec['dest'],'container':rec['container'],'weightKg':None,'basis':basis,'description':rec['description'],'displayDescription':rec['description'],'source':f'Reviewed invoice / {src} / page {pg}','sourceFrom':rec['origin'],'sourceTo':rec['dest'],'originalStage':'Invoice Intelligence · Human verified','status':'CHECK SOURCE','notes':[rec['reason'],f'Original OCR: {rec["rawText"]}', 'NET amount manually verified; tax retained only at invoice level unless itemized'], 'netRM':rec['net'],'sstRM':None,'grossRM':None,'invoiceDate':dates['invoiceDate'], 'serviceDate':rec['dates']['serviceDate'], 'deliveryDate':rec['dates']['deliveryDate'], 'arrivalDate':rec['dates']['arrivalDate'], 'quoteDate':'', 'rawDate':'', 'uom':rec['uom'],'quantity':rec['quantity'],'unitPriceRM':round(rec['net']/rec['quantity'],4),'amountQuality':'OCR_HUMAN_APPROVED','importKey':import_key,'invoiceRef':ref,'dateProvenance':'User reviewed original invoice', 'sourceDocument':src,'sourcePages':str(pg),'invoiceTerms':term,'invoiceTermType':term_type,'invoiceTermEvidence':clean(doc.get('invoiceTermEvidence'),200),'shipmentAnchors':dict(confirmed_measurements),'invoiceReconciliation':{'approvedNetRM':approved_total,'printedNetRM':printed,'differenceRM':approved_discrepancy,'explicitMismatchAccepted':bool(request.get('acceptMismatch')) if approved_discrepancy is not None and abs(approved_discrepancy)>.03 else False},'auditStatus':'OCR_REVIEWED_TOTAL_MISMATCH' if approved_discrepancy is not None and abs(approved_discrepancy)>.03 else 'OCR_REVIEWED_NOT_INDEPENDENTLY_CERTIFIED','auditNote':f'Human-confirmed import. Printed invoice NET/SST/GROSS: {doc.get("summary")}. PDF binary not stored; keep the original file.'}
+            record={'id':next_id,'stage':rec['code'][:2],'code':rec['code'],'service':allowed[rec['code']], 'shipment':rec['shipment'],'projectNo':'MP0815' if rec['shipment'].startswith('MP0815-') else rec['shipment'],'legacyShipment':rec.get('legacyShipment',''),'supplier':recorded_name,'supplierFull':supplier,'origin':rec['origin'],'dest':rec['dest'],'container':rec['container'],'weightKg':None,'basis':basis,'description':rec['description'],'displayDescription':rec['description'],'source':f'Reviewed invoice / {src} / page {pg}','sourceFrom':rec['origin'],'sourceTo':rec['dest'],'originalStage':'Invoice Intelligence · Human verified','status':'CHECK SOURCE','notes':[rec['reason'],f'Original OCR: {rec["rawText"]}', 'NET amount manually verified; tax retained only at invoice level unless itemized'], 'netRM':rec['net'],'sstRM':None,'grossRM':None,'invoiceDate':dates['invoiceDate'], 'serviceDate':rec['dates']['serviceDate'], 'deliveryDate':rec['dates']['deliveryDate'], 'arrivalDate':rec['dates']['arrivalDate'], 'quoteDate':'', 'rawDate':'', 'uom':rec['uom'],'quantity':rec['quantity'],'unitPriceRM':round(rec['net']/rec['quantity'],4),'amountQuality':'OCR_HUMAN_APPROVED','importKey':import_key,'invoiceRef':ref,'dateProvenance':'User reviewed original invoice', 'sourceDocument':src,'sourcePages':str(pg),'invoiceTerms':term,'invoiceTermType':term_type,'invoiceTermEvidence':clean(doc.get('invoiceTermEvidence'),200),'shipmentAnchors':dict(confirmed_measurements),'invoiceReconciliation':{'approvedNetRM':approved_total,'printedNetRM':printed,'differenceRM':approved_discrepancy,'explicitMismatchAccepted':bool(request.get('acceptMismatch')) if approved_discrepancy is not None and abs(approved_discrepancy)>.03 else False},'auditStatus':'OCR_REVIEWED_TOTAL_MISMATCH' if approved_discrepancy is not None and abs(approved_discrepancy)>.03 else 'OCR_REVIEWED_NOT_INDEPENDENTLY_CERTIFIED','auditNote':f'Human-confirmed import. Printed invoice NET/SST/GROSS: {doc.get("summary")}. PDF binary not stored; keep the original file.'}
             if rec.get('replacesExcelId'):
                 record['replacesExcelId']=rec['replacesExcelId']; record['replacesExcelNote']=rec.get('replacesExcelNote','')
             if rec['trip']:

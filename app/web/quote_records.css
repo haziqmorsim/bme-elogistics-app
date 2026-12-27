@@ -821,3 +821,6 @@ html body .qr-modal.qr-app{padding-bottom:0}
  .qr-app .qr-cx-t .qr-cx-c{display:block;margin:0 0 3px auto}
 
 }
+
+/* 1D21: a total without a kind of fee the others charge says so */
+.qr-app .qr-cx-t td small.qr-cx-miss{display:block;margin-top:2px;color:var(--qr-warn,#8a5200);font-weight:500;white-space:normal}

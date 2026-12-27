@@ -17,6 +17,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const localDay=v=>{const s=String(v||'');if(!/T\d\d:/.test(s))return s.slice(0,10);const t=new Date(s);return isNaN(t)?s.slice(0,10):`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`};   // 1D21: the day here — the kept time is UTC, so before 8 am it said yesterday
+const localTime=v=>{const t=new Date(v||'');return !v||isNaN(t)?String(v||''):t.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
 const fmtDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?`${m[3]}-${MONTHS[+m[2]-1]}-${m[1]}`:(s||'')};
 const num=v=>{if(v==null||v==='')return null;const n=Number(String(v).replace(/,/g,'').trim());return isFinite(n)?n:NaN};
 const money=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -24,7 +26,7 @@ const qtyTxt=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{maxim
 // 1C92: a unit price shows its own decimals (0.125, 0.333) — on the print qty × unit price = amount reads right
 const price=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:4});
 const me=()=>window.BM_CURRENT_USER||{};
-const canEdit=()=>{const u=me();return u.role==='admin'||u.role==='coo'||(u.permissions&&u.permissions.workorder==='edit')||!u.permissions};
+const canEdit=()=>{const u=me();return u.role==='admin'||(u.permissions&&u.permissions.workorder==='edit')||!u.permissions};   // 1D21: by the right alone — a COO set to "view" was offered buttons the server refuses
 const UOMS=['SET','LOT','UNIT','NOS','PCS','JOB','LS','M','M2','M3','KG','TON','TRIP','DAY','HOUR','MONTH'];
 const CURRENCIES=['MYR','USD','SGD','IDR','THB','EUR','CNY','JPY','AUD','GBP'];
 const I={
@@ -74,8 +76,8 @@ async function refresh(){
 function setProgress(pr){if(!pr)return;W.progress=pr.progress||{}}
 async function loadProgress(){try{setProgress(await api('/api/quotation-workorders/progress'))}catch(_){}}
 const stats=()=>{const m=today().slice(0,7);const iss=W.orders.filter(o=>o.status==='Issued');
-  return {draft:W.orders.filter(o=>o.status==='Draft').length,issuedMonth:iss.filter(o=>String(o.issuedAt||'').slice(0,7)===m).length,
-    valueMonth:iss.filter(o=>String(o.issuedAt||'').slice(0,7)===m&&(o.currency||'MYR')==='MYR').reduce((a,o)=>a+(o.total||0),0)}};
+  return {draft:W.orders.filter(o=>o.status==='Draft').length,issuedMonth:iss.filter(o=>localDay(o.issuedAt).slice(0,7)===m).length,
+    valueMonth:iss.filter(o=>localDay(o.issuedAt).slice(0,7)===m&&(o.currency||'MYR')==='MYR').reduce((a,o)=>a+(o.total||0),0)}};
 // 1C47: issued work orders over the last six months (MYR value, one bar a month) — a glance for the manager
 function trendHtml(){
   const months=[];const d=new Date();d.setDate(1);
@@ -121,7 +123,7 @@ function overviewHtml(c){
     <div class="wo-ov-card">${suppliersHtml()}</div></div></section>`}
 /** the suppliers given the most work in the last 12 months (issued work orders, MYR) — click one to list its work orders */
 function suppliersHtml(){
-  const from=new Date();from.setMonth(from.getMonth()-12);const cut=from.toISOString().slice(0,10);const by=new Map();
+  const from=new Date();from.setMonth(from.getMonth()-12);const cut=localDay(from.toISOString());const by=new Map();
   for(const o of W.orders){if(o.status!=='Issued'||(o.currency||'MYR')!=='MYR'||String(o.issuedAt||o.poDate||'').slice(0,10)<cut)continue;
     const k=String(o.supplier||'').trim();if(!k)continue;const x=by.get(k.toUpperCase())||{name:k,v:0,n:0};x.v+=Number(o.total)||0;x.n++;by.set(k.toUpperCase(),x)}
   const top=[...by.values()].sort((a,b)=>b.v-a.v).slice(0,5);const max=Math.max(1,...top.map(x=>x.v));
@@ -173,7 +175,7 @@ function attachJobs(){jobsEd=null;const J=window.BMJobs,box=host.querySelector('
 // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last month" …
 // 1C71: where it stands is searchable too — "unsigned work orders", "on the road", "delivered to sibu", "to issue"
 const STAGE_WORDS={Draft:'to issue draft not issued','To sign':'to sign unsigned not signed','To deliver':'to deliver no lorry yet','On the road':'on the road on the way',Delivered:'delivered',Cancelled:'cancelled'};
-const woRec=o=>({origin:o.origin||'',destination:o.destination||'',date:o.poDate||String(o.issuedAt||o.createdAt||'').slice(0,10),
+const woRec=o=>({origin:o.origin||'',destination:o.destination||'',date:o.poDate||localDay(o.issuedAt||o.createdAt),
   text:[o.woNo,o.supplier,o.vendorNo,o.requestor,o.firstLine,o.source&&o.source.number,o.origin,o.destination,...(o.projects||[]),
     STAGE_WORDS[stageOf(o)]||'',progOf(o)?.unsigned?'unsigned not signed':'']});
 let SSW={P:null,back:0};
@@ -195,7 +197,7 @@ function exportCsv(){
   const rows=t.map(o=>{const p=progOf(o)||{};const dls=p.deliveries||[];const jd=p.job&&p.job.diff;
     return [o.woNo,o.revision||0,o.status,STAGE_TXT[stageOf(o)]||stageOf(o),o.poDate||'',o.supplier||'',o.vendorNo||'',o.requestor||'',(o.projects||[]).join('; '),o.items||0,o.currency||'MYR',
     (Number(o.subtotal!=null?o.subtotal:o.total)||0).toFixed(2),(Number(o.sst)||0).toFixed(2),(Number(o.total)||0).toFixed(2),o.source&&o.source.number||'',jd==null?'':Math.abs(jd)<0.01?'same':(jd>0?'+':'-')+Math.abs(jd).toFixed(2),o.signed?'Yes':'',
-    dls.map(d=>(d.no||'')+' '+(d.status||'')).join('; '),o.firstLine||'',String(o.issuedAt||'').slice(0,10),String(o.updatedAt||'').slice(0,10),o.updatedBy||'']});
+    dls.map(d=>(d.no||'')+' '+(d.status||'')).join('; '),o.firstLine||'',localDay(o.issuedAt),localDay(o.updatedAt),o.updatedBy||'']});
   const csv='\ufeff'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='work_orders_'+today()+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
@@ -220,14 +222,14 @@ function context(){
     counts:{all:W.orders.length,draft:n('Draft'),issued:n('Issued'),cancelled:n('Cancelled')},nextNumber:W.nextNumber||'',
     whereTheyStand:Object.fromEntries(stageOrder().map(k=>[STAGE_TXT[k],W.orders.filter(o=>o.status!=='Cancelled'&&stageOf(o)===k).length])),stageShown:W.stage||null,
     workOrders:t.slice(0,25).map(o=>({woNo:o.woNo,status:o.status,supplier:o.supplier,poDate:o.poDate||'',currency:o.currency||'MYR',total:o.total,
-      fromQuotation:o.source&&o.source.number||null,signed:!!o.signed,issuedAt:String(o.issuedAt||'').slice(0,10),whereItIs:STAGE_TXT[stageOf(o)]||stageOf(o),
+      fromQuotation:o.source&&o.source.number||null,signed:!!o.signed,issuedAt:localDay(o.issuedAt),whereItIs:STAGE_TXT[stageOf(o)]||stageOf(o),
       againstTheJob:((progOf(o)||{}).job||{}).diff??null}))}}}}
 const ago=iso=>{if(!iso)return '';const t=new Date(iso),n=new Date();if(isNaN(t))return '';if(t.toDateString()===n.toDateString())return t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   const y=new Date(n);y.setDate(n.getDate()-1);if(t.toDateString()===y.toDateString())return 'yesterday';return t.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})};
 function whoRows(o){const c=o.createdBy||'',u=o.updatedBy||'';const a=[];if(c)a.push('By '+c);
   if(o.updatedAt&&(o.updatedAt!==o.createdAt||!c))a.push((u&&u!==c?'Edited by '+u:c?'Edited':'By '+(u||'—'))+' · '+ago(o.updatedAt));
   return a.length?a.map(x=>`<small>${esc(x)}</small>`).join(''):'<span class="wo-muted">—</span>'}
-function whoTitle(o){return [o.createdBy?'Created by '+o.createdBy+(o.createdAt?' · '+new Date(o.createdAt).toLocaleString('en-GB'):''):'',o.updatedBy?'Last change by '+o.updatedBy+(o.updatedAt?' · '+new Date(o.updatedAt).toLocaleString('en-GB'):''):''].filter(Boolean).join('\n')}
+function whoTitle(o){return [o.createdBy?'Created by '+o.createdBy+(o.createdAt?' · '+new Date(o.createdAt).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):''):'',o.updatedBy?'Last change by '+o.updatedBy+(o.updatedAt?' · '+new Date(o.updatedAt).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):''):''].filter(Boolean).join('\n')}
 function listHtml(){
   const q=W.q.trim().toLowerCase();
   const t=visibleOrders();
@@ -291,7 +293,7 @@ const signedUrl=(w,rev)=>'/api/quotation-workorders/'+encodeURIComponent(w.id)+'
 function signedHtml(w){
   const sc=w.signedCopy,up=canEdit()&&w.status==='Issued';
   const input=label=>`<label class="wo-btn sm ${sc?'ghost':'primary'} ${W.busy==='signed'?'disabled':''}" title="A PDF, JPG or PNG, up to 15 MB">${W.busy==='signed'?'Uploading…':label}<input type="file" accept=".pdf,image/*" data-signed hidden ${W.busy?'disabled':''}></label>`;
-  const sub=sc?`<span class="ok">${I.check} Signed copy kept · ${esc(fmtDate(String(sc.at||'').slice(0,10)))}${sc.by?' · '+esc(sc.by):''}</span>`
+  const sub=sc?`<span class="ok">${I.check} Signed copy kept · ${esc(fmtDate(localDay(sc.at)))}${sc.by?' · '+esc(sc.by):''}</span>`
     :'<span class="warn">Not signed yet — print it, have it signed, then keep the scan or a photo here</span>';
   const btns=(sc?`<a class="wo-btn sm ghost" href="${signedUrl(w)}" target="_blank" rel="noopener">View</a>`:'')+(up?input(sc?'Replace':'Upload the signed copy'):'');
   return {sub,btns,done:!!sc}}
@@ -320,7 +322,7 @@ function progressHtml(w){
   else if(w.status==='Draft')s2=step('now','Work order',w.revision?`Revision ${w.revision} · draft`:'Draft',w.revision?`${w.revisionNote?esc(w.revisionNote)+' · ':''}“REVISED” is printed on it — change it, then Issue it again`
     :w.autoFromApproval&&w.status==='Draft'?'Made by itself when the job was approved — check it, then Issue':'Check it, then Issue — it is locked then, ready to print and sign');
   else if(w.status==='Cancelled')s2=step('bad','Work order','Cancelled',esc(w.cancelReason||''));
-  else{const sg=signedHtml(w);s2=step(sg.done?'done':'now','Work order',`Issued${w.issuedAt?' '+esc(fmtDate(String(w.issuedAt).slice(0,10))):''}${w.issuedBy?' · '+esc(w.issuedBy):''}${w.revision?' · revision '+w.revision:''}`,sg.sub,sg.btns)}
+  else{const sg=signedHtml(w);s2=step(sg.done?'done':'now','Work order',`Issued${w.issuedAt?' '+esc(fmtDate(localDay(w.issuedAt))):''}${w.issuedBy?' · '+esc(w.issuedBy):''}${w.revision?' · revision '+w.revision:''}`,sg.sub,sg.btns)}
   // 3 · the lorry
   let s3='';
   if(!w.isNew&&w.status!=='Cancelled'){const dls=pr?pr.deliveries||[]:[];const done=dls.length>0&&dls.every(d=>DELIVERED.includes(d.status));const can=w.status==='Issued'&&!!window.BMDeliveryView;
@@ -369,7 +371,7 @@ async function uploadSigned(file){
   W.busy='signed';render();
   try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(w.id)+'/signed-copy',{method:'POST',
       headers:{'Content-Type':file.type||'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name)},body:file});
-    W.cur=fromServer(d.order);W.busy='';await reloadList();render();toast(`${I.check} Signed copy of ${esc(W.cur.woNo)} kept`,'good')}
+    takeIn(d.order,w);W.busy='';await reloadList();render();toast(`${I.check} Signed copy of ${esc(d.order.woNo)} kept`,'good')}
   catch(e){W.busy='';render();toast(esc(e.message),'bad')}}
 function detailHtml(){
   const w=W.cur;
@@ -425,8 +427,8 @@ function detailHtml(){
           <div class="wo-sst"><span>SST</span><div class="wo-seg sm" role="group">${[['none','None'],['percent','%'],['amount','Amount']].map(([k,l])=>`<button type="button" data-sst="${k}" class="${(w.sstMode||'none')===k?'on':''}" ${dis}>${l}</button>`).join('')}</div>
             ${w.sstMode==='percent'?`<input data-w="sstPercent" type="number" min="0" max="100" step="0.01" value="${esc(w.sstPercent)}" ${dis} aria-label="SST percent"><i>%</i>`:w.sstMode==='amount'?`<input data-w="sstAmount" type="number" min="0" step="0.01" value="${esc(w.sstAmount)}" ${dis} aria-label="SST amount">`:''}</div></div>
       </div>
-      ${(w.revisions||[]).length?`<details class="wo-history wo-revs"><summary>Earlier issued copies (${w.revisions.length})</summary><ol>${w.revisions.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<li><b>${esc(r.woNo||w.woNo)} · Revision ${esc(r.revision||0)}</b><span>Issued ${esc(fmtDate(String(r.issuedAt||'').slice(0,10)))}${r.issuedBy?' by '+esc(r.issuedBy):''} · ${esc((r.header||{}).currency||'MYR')} ${money((r.totals||{}).total)}</span><span class="wo-rev-btns"><button type="button" class="wo-link" data-revcmp="${i}">What changed since</button><button type="button" class="wo-link" data-revprint="${i}">Print this copy</button>${r.signedCopy?`<a class="wo-link" href="${signedUrl(w,r.revision||0)}" target="_blank" rel="noopener">Signed copy</a>`:''}</span></li>`).join('')}</ol></details>`:''}
-      ${(w.history||[]).length?`<details class="wo-history"><summary>History (${w.history.length})</summary><ol>${w.history.slice().reverse().map(x=>`<li><b>${esc(x.action)}</b><span>${esc(x.by||'')} · ${esc(String(x.at||'').slice(0,16).replace('T',' '))}</span></li>`).join('')}</ol></details>`:''}
+      ${(w.revisions||[]).length?`<details class="wo-history wo-revs"><summary>Earlier issued copies (${w.revisions.length})</summary><ol>${w.revisions.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<li><b>${esc(r.woNo||w.woNo)} · Revision ${esc(r.revision||0)}</b><span>Issued ${esc(fmtDate(localDay(r.issuedAt)))}${r.issuedBy?' by '+esc(r.issuedBy):''} · ${esc((r.header||{}).currency||'MYR')} ${money((r.totals||{}).total)}</span><span class="wo-rev-btns"><button type="button" class="wo-link" data-revcmp="${i}">What changed since</button><button type="button" class="wo-link" data-revprint="${i}">Print this copy</button>${r.signedCopy?`<a class="wo-link" href="${signedUrl(w,r.revision||0)}" target="_blank" rel="noopener">Signed copy</a>`:''}</span></li>`).join('')}</ol></details>`:''}
+      ${(w.history||[]).length?`<details class="wo-history"><summary>History (${w.history.length})</summary><ol>${w.history.slice().reverse().map(x=>`<li><b>${esc(x.action)}</b><span>${esc(x.by||'')} · ${esc(localTime(x.at))}</span></li>`).join('')}</ol></details>`:''}
     </form>
     <datalist id="woVendors">${W.vendors.map(v=>`<option value="${esc(v.supplier)}">${esc(v.vendorNo||'')}</option>`).join('')}</datalist>
     <datalist id="woCurrencies">${CURRENCIES.map(c=>`<option value="${c}">`).join('')}</datalist>
@@ -520,9 +522,11 @@ function paintHeader(){
 }
 
 /* ───────── actions ───────── */
+let openTurn=0;
 async function open(id){
   if(!(await leaveOk()))return;
-  try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(id));W.cur=fromServer(d.order);W.dirty=false;
+  const was=W.cur,turn=++openTurn,typed=W.dirty;   // 1D21: on a slow line another order was clicked, or a new one started, before this one came: it does not take its place
+  try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(id));if(turn!==openTurn||W.cur!==was||W.dirty!==typed)return;W.cur=fromServer(d.order);W.dirty=false;
     W.curProg=d.progress||null;W.jobCheck=d.jobCheck||null;W.extrasFor=W.cur.id;render();toTop()}catch(e){toast(esc(e.message),'bad')}
 }
 /* 1D02: Logistics has a job, not a purchase requisition */
@@ -564,7 +568,7 @@ async function listAct(a,id){
     catch(e){toast(esc(e.message),'bad')}return}
 }
 async function leaveOk(){return !W.dirty||confirm('This work order has unsaved changes. Leave without saving?')}
-function payload(){const w=W.cur;return {id:w.id||'',revision:w.isNew?(w.revision||0):undefined,woNo:w.woNo,header:w.header,lines:w.lines,headNote:w.headNote,notes:w.notes,jobNote:w.jobNote||'',terms:w.terms,
+function payload(){const w=W.cur;if(!w.id&&!w.newId)w.newId=uuid();return {id:w.id||'',newId:w.id?undefined:w.newId,revision:w.isNew?(w.revision||0):undefined,woNo:w.woNo,header:w.header,lines:w.lines,headNote:w.headNote,notes:w.notes,jobNote:w.jobNote||'',terms:w.terms,
   jobs:(w.jobs||[]).length>1?w.jobs:[],stops:w.stops||[],split:w.split||'auto',
   sstMode:w.sstMode,sstPercent:w.sstPercent,sstAmount:w.sstAmount,supplierAcceptance:w.supplierAcceptance!==false,updatedAt:w.updatedAt||'',source:w.source||null,
   autoNumber:!!(w.isNew&&w.autoNo&&w.woNo===w.autoNo)}}
@@ -576,15 +580,42 @@ function check(){const w=W.cur;
   const bad=lines.findIndex(l=>!String(l.description||'').trim());if(bad>=0)return ['description','Item '+(w.lines.indexOf(lines[bad])+1)+' needs a description'];
   for(const l of lines)for(const k of ['qty','unitPrice'])if(isNaN(num(l[k])))return [k,'Item '+(w.lines.indexOf(l)+1)+': “'+l[k]+'” is not a number'];
   return null}
+/** what is missing is said, and the cursor is put there */
+function complete(){const bad=check();if(!bad)return true;toast(esc(bad[1]),'bad');host.querySelector(`[data-h="${bad[0]}"],[data-wo="${bad[0]}"],[data-l="${bad[0]}"]`)?.focus();return false}
+/* 1D21: a slow line. People go on typing while an order is being saved, or leave it. What was typed since stays on the form as not saved yet
+   (it was silently replaced by what had been sent), and an order that was left does not come back by itself. */
+const TYPED=['header','lines','headNote','notes','jobNote','terms','jobs','stops','split','sstMode','sstPercent','sstAmount','supplierAcceptance'];
+function takeIn(order,w,more,woNo){if(!w||W.cur!==w)return false;const c=fromServer(order);
+  if(more){for(const k of TYPED)c[k]=w[k];if(woNo!==undefined&&w.woNo!==woNo)c.woNo=w.woNo}
+  W.cur=c;W.dirty=!!more;return true}
+/** the form cannot be typed in while the order is being issued, revised or cancelled */
+const hold=on=>{const el=host&&host.querySelector('.wo-detail');if(el)el.inert=!!on};
 async function save(quiet){
-  const bad=check();if(bad){toast(esc(bad[1]),'bad');const el=host.querySelector(`[data-h="${bad[0]}"],[data-wo="${bad[0]}"],[data-l="${bad[0]}"]`);el?.focus();return false}
+  if(!complete())return false;
+  const w=W.cur,sent=payload(),mark=JSON.stringify(sent);
   W.busy='save';paintHeader();
-  try{const d=await api('/api/quotation-workorders',{method:'POST',body:payload()});W.cur=fromServer(d.order);W.dirty=false;W.busy='';
+  try{const d=await api('/api/quotation-workorders',{method:'POST',body:sent});W.busy='';
+    const more=W.cur===w&&JSON.stringify(payload())!==mark;takeIn(d.order,w,more,sent.woNo);
     await reloadList();
-    if(d.order.renumberedFrom)toast(`${I.check} ${esc(d.order.renumberedFrom)} was taken by someone else a moment ago — saved as <b>${esc(W.cur.woNo)}</b>`,'good');
-    else if(!quiet)toast(`${I.check} ${esc(W.cur.woNo)} saved`,'good');render();return true}
-  catch(e){W.busy='';toast(esc(e.message),'bad');paintHeader();return false}
+    if(d.order.renumberedFrom)toast(`${I.check} ${esc(d.order.renumberedFrom)} was taken by someone else a moment ago — saved as <b>${esc(d.order.woNo)}</b>`,'good');
+    else if(!quiet)toast(more?`${I.check} ${esc(d.order.woNo)} saved. What you typed since is not saved yet: press Save again`:`${I.check} ${esc(d.order.woNo)} saved`,'good');renderKeep();return d.order}
+  catch(e){W.busy='';if(e.status===409&&w.id&&W.cur===w&&await clash(w))return false;toast(esc(e.message),'bad');paintHeader();return false}
 }
+/* 1D21: a colleague saved, issued or cancelled this order while it was open here. What was typed could not be saved any more ("open it again"):
+   now both versions are shown side by side, and the person chooses. */
+async function clash(w){
+  let d;try{d=(await api('/api/quotation-workorders/'+encodeURIComponent(w.id))).order}catch(_){return false}
+  if(W.cur!==w||!d||(d.updatedAt===w.updatedAt&&d.status==='Draft'))return false;
+  const who=d.updatedBy||'Someone else',t=new Date(d.updatedAt||''),at=isNaN(t)?'':' at '+t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),open=d.status==='Draft';
+  const rows=revChanges(fromServer(d),w),did=open?'saved it':d.status==='Issued'?'issued it':d.status==='Cancelled'?'cancelled it':'changed it';
+  const ov=sheet(`${w.woNo} was changed meanwhile`,`<p><b>${esc(who)}</b> ${did}${esc(at)} while you had it open. What you typed is not saved yet.${open?'':' It is locked now, so yours can only be kept as a new draft.'}</p>
+    ${rows.length?`<div class="wo-cmp-wrap"><table class="wo-cmp"><thead><tr><th>What</th><th>As it is saved now</th><th>Yours</th></tr></thead><tbody>${rows.map(x=>`<tr class="${x.key?'key':''}"><td>${esc(x.what)}</td><td>${esc(x.before)}</td><td>${esc(x.now)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="wo-muted">Both say the same.</p>'}`,
+    `<button type="button" class="wo-btn ghost" data-close>Not now</button><button type="button" class="wo-btn" data-pick="theirs">Show the saved one</button>${rows.length?`<button type="button" class="wo-btn primary" data-pick="mine">${open?'Save mine over it':'Keep mine as a new draft'}</button>`:''}`);
+  ov.addEventListener('click',ev=>{const b=ev.target.closest('[data-pick]');if(!b)return;ov.remove();if(W.cur!==w)return;
+    if(b.dataset.pick==='theirs'){W.cur=fromServer(d);W.dirty=false;render();reloadList();return}
+    if(!open){W.cur=copyOf(w);W.dirty=true;render();toTop();toast('A new draft with what you typed. Check it, then save it','good');return}
+    w.updatedAt=d.updatedAt;W.dirty=true;save()});
+  paintHeader();return true}
 async function reloadList(){try{const [d]=await Promise.all([api('/api/quotation-workorders'),loadProgress()]);W.orders=d.orders||[];W.nextNumber=d.nextNumber||W.nextNumber;
   api('/api/quotation-workorders/vendors').then(v=>{W.vendors=v.vendors||[]}).catch(()=>{})}catch(_){}
   if(W.cur&&W.cur.id)loadExtras(W.cur.id)}
@@ -597,9 +628,10 @@ function reviewHtml(w){
   if(w.status==='Cancelled'&&!BMReview.list(w).length)return '';   // 1C53: nothing to review on a cancelled order
   return BMReview.block(w,{id:w.id,allowed:w.status!=='Cancelled',empty:'Not reviewed yet. Accounts with the Review right can mark it as reviewed.'}).replace('data-bm-review=','data-act="review" data-bm-review=');
 }
-async function transition(act,reason){
-  try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(W.cur.id)+'/'+act,{method:'POST',body:{reason:reason||''}});W.cur=fromServer(d.order);W.dirty=false;await reloadList();render();return true}
-  catch(e){toast(esc(e.message),'bad');return false}
+async function transition(act,reason,id){
+  const w=W.cur;hold(true);
+  try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(id||w.id)+'/'+act,{method:'POST',body:{reason:reason||''}});takeIn(d.order,w);await reloadList();render();return d.order}
+  catch(e){hold(false);toast(esc(e.message),'bad');return false}
 }
 async function act(a){
   const w=W.cur;
@@ -611,26 +643,30 @@ async function act(a){
   if(a==='save'){await save();return}
   if(a==='review'){if(W.dirty&&!confirm('There are unsaved changes. Review the saved work order?'))return;
     if(W.reviewing)return;W.reviewing=true;host.querySelectorAll('[data-act="review"]').forEach(b=>{b.disabled=true;b.textContent='Saving…'});   // one click, one review
-    try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(w.id)+'/review',{method:'POST',body:{note:''}});W.cur=fromServer(d.order);W.dirty=false;await reloadList();W.reviewing=false;render();toast(`${I.check} Marked as reviewed — everyone can see it`,'good')}
+    try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(w.id)+'/review',{method:'POST',body:{note:''}});takeIn(d.order,w,W.dirty,d.order.woNo);await reloadList();W.reviewing=false;renderKeep();toast(`${I.check} Marked as reviewed — everyone can see it`,'good')}
     catch(e){W.reviewing=false;render();toast(esc(e.message),'bad')}return}
-  if(a==='issue'){if(!confirm(`Issue ${w.woNo}? It is locked afterwards — to change it you press Revise.`))return;
-    if((W.dirty||w.isNew)&&!(await save(true)))return;if(await transition('issue'))toast(`${I.lock} ${esc(W.cur.woNo)} issued — print it for signing`,'good');return}
+  if(a==='issue'){const ap=w._approved,jc=liveCheck()||(ap?{...ap,diff:Math.round((totals(w).subtotal-ap.approved)*100)/100}:null),off=jc&&jc.diff!=null&&Math.abs(jc.diff)>=0.01;   // 1D21: the question says it when the amount is not the approved one
+    if(!complete()||!confirm(`Issue ${w.woNo}?${off?`\n\nIt is ${jc.currency||'MYR'} ${money(Math.abs(jc.diff))} ${jc.diff>0?'more':'less'} than approved in ${jc.job&&jc.job.number||'the job'} (${jc.currency||'MYR'} ${money(jc.approved)} before SST).\n\n`:' '}It is locked afterwards — to change it you press Revise.`))return;
+    hold(true);let id=w.id;if(W.dirty||w.isNew){const o=await save(true);if(!o){hold(false);return}id=o.id}
+    const o=await transition('issue','',id);if(o)toast(`${I.lock} ${esc(o.woNo)} issued — print it for signing`,'good');return}
   if(a==='revise'){const r=prompt('What changes in this revision? (printed in the history, e.g. “Add payment term”)','');if(r==null)return;
     if(r.trim().length<5){toast('Write a few words on what changes','bad');return}
-    if(await transition('revise',r.trim())){toast(`Revision ${W.cur.revision} started — change it, then Issue it again`,'good');
-      if(!W.cur.headNote){W.cur.headNote=`REVISION ${W.cur.revision} : ${r.trim().toUpperCase()}`;W.dirty=true;render()}}return}
+    const o=await transition('revise',r.trim());if(o){toast(`Revision ${o.revision} started — change it, then Issue it again`,'good');
+      if(W.cur&&W.cur.id===o.id&&!W.cur.headNote){W.cur.headNote=`REVISION ${W.cur.revision} : ${r.trim().toUpperCase()}`;W.dirty=true;render()}}return}
   if(a==='cancel'){const r=prompt('Why is '+w.woNo+' cancelled?','');if(r==null)return;if(r.trim().length<5){toast('Write why it is cancelled','bad');return}
     if(await transition('cancel',r.trim()))toast(esc(w.woNo)+' cancelled');return}
   if(a==='delete'){if(!confirm('Delete the '+(w.status==='Cancelled'?'cancelled work order ':'draft ')+w.woNo+'? This cannot be undone.'))return;
-    try{await api('/api/quotation-workorders/'+encodeURIComponent(w.id),{method:'DELETE'});W.cur=null;W.dirty=false;await reloadList();render();toast(esc(w.woNo)+' deleted')}catch(e){toast(esc(e.message),'bad')}return}
+    hold(true);
+    try{await api('/api/quotation-workorders/'+encodeURIComponent(w.id),{method:'DELETE'});if(W.cur===w){W.cur=null;W.dirty=false}await reloadList();render();toast(esc(w.woNo)+' deleted')}catch(e){hold(false);toast(esc(e.message),'bad')}return}
   if(a==='duplicate'){if(!(await leaveOk()))return;W.cur=copyOf(w);W.dirty=true;render();toTop();toast('A new draft made from '+esc(w.woNo)+' — check it and save');return}
-  if(a==='print'){if(w.status==='Draft'&&(W.dirty||w.isNew)&&canEdit()&&!(await save(true)))return;printPreview(W.cur);return}
+  if(a==='print'){if(w.status==='Draft'&&(W.dirty||w.isNew)&&canEdit()&&!(await save(true)))return;if(W.cur)printPreview(W.cur);return}
   if(a==='lastitems'){const v=vendorOf(w.header.supplier);const prev=v&&(v.orders||[]).find(o=>o.id!==w.id&&o.woNo!==w.woNo);if(!prev)return;
     try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(prev.id));const xs=(d.order&&d.order.lines)||[];
-      if(xs.length){addItems(xs);toast(`${xs.length} item${xs.length>1?'s':''} of ${esc(prev.woNo)} added — check the quantities and prices`,'good')}}
+      if(xs.length&&W.cur===w){addItems(xs);toast(`${xs.length} item${xs.length>1?'s':''} of ${esc(prev.woNo)} added — check the quantities and prices`,'good')}}
     catch(e){toast(esc(e.message),'bad')}return}
   if(a==='addline'){readAll();w.lines.push(newLine(w.lines[w.lines.length-1]));W.dirty=true;render();const ts=host.querySelectorAll('[data-l="description"]');ts[ts.length-1]?.focus();return}
-  if(a==='stdterms'){if(w.terms&&!confirm('Replace the terms with the standard terms?'))return;w.terms=(W.settings&&W.settings.terms)||'';W.dirty=true;render();return}
+  if(a==='stdterms'){const std=String((W.settings&&W.settings.terms)||'').trim();if(!std){toast('No standard terms are kept yet — type them once in Letterhead &amp; terms (on the list of work orders).','bad');return}   // 1D21: it emptied the terms typed here
+    if(w.terms&&!confirm('Replace the terms with the standard terms?'))return;w.terms=(W.settings&&W.settings.terms)||'';W.dirty=true;render();return}
 }
 function readAll(){/* every input writes the model on input — nothing to read */}
 function vendorFill(name){
@@ -723,11 +759,12 @@ async function fromQuotation(id,supplierId){
     if(d.existing&&d.existing.id){await open(d.existing.id);toast(`${I.check} ${esc(d.existing.woNo||'The work order')} is ${esc(d.number||'the job')}\u2019s work order${d.supplier?' for '+esc(d.supplier):''} \u2014 opened it.`,'good');return true}
     const o=d.order;W.cur=fromServer({...o,isNew:true,id:'',autoNo:o.woNo||''});W.dirty=true;render();toTop();
     const t=totals(W.cur);const q=d.quotedTotal;
+    if(q!=null)Object.defineProperty(W.cur,'_approved',{value:{approved:q,currency:(W.cur.header||{}).currency||'MYR',job:{number:o.source&&o.source.number||''}}});   // 1D21: before the first save too, for the question at Issue
     toast(`${I.check} Draft from ${esc(o.source&&o.source.number||'the job')} — ${t.items} item${t.items===1?'':'s'}${q!=null?(Math.abs(q-t.subtotal)<0.02?' · the total matches the job':' · job '+money(q)+', here '+money(t.subtotal)):''}${(d.left||[]).length?' · '+d.left.length+' line'+(d.left.length>1?'s':'')+' not included (see the notes)':''}. Check it, then save.`,'good');
     return true}
   catch(e){toast(esc(e.message),'bad');return false}
 }
-function sheet(title,body,foot){const ov=document.createElement('div');ov.className='wo-overlay';ov.setAttribute('role','dialog');ov.setAttribute('aria-label',title);
+function sheet(title,body,foot){const ov=document.createElement('div');ov.className='wo-overlay';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label',title);
   ov.innerHTML=`<div class="wo-sheet"><div class="wo-sheet-head"><h3>${esc(title)}</h3><button type="button" class="wo-x" data-close aria-label="Close">${I.x}</button></div><div class="wo-sheet-body">${body}</div><div class="wo-sheet-foot">${foot||'<button type="button" class="wo-btn ghost" data-close>Close</button>'}</div></div>`;
   ov.addEventListener('click',ev=>{if(ev.target===ov||ev.target.closest('[data-close]'))ov.remove()});ov.addEventListener('keydown',ev=>{if(ev.key==='Escape')ov.remove()});
   document.body.append(ov);ov.tabIndex=-1;ov.focus();return ov}
@@ -750,7 +787,7 @@ async function fromQuoteDialog(){
     <div class="wo-qlist" data-qlist><div class="wo-skel"></div><div class="wo-skel"></div></div>`);
   let all=[];const paint=()=>{const q=String(ov.querySelector('[data-qq]').value||'').trim().toLowerCase();
     // 1C89: the same reading as the lists — "sample co, example site to example port" (a route, words; a comma is the next thing looked for)
-    const SS=window.BMSmartSearch;const t=!q?all:SS?SS.filter(all,q,x=>({origin:x.origin,destination:x.destination,date:String(x.updatedAt||x.createdAt||'').slice(0,10),text:[x.quotationNumber,x.customer,x.project,x.site]}),{own:'quotation'}).rows:all.filter(x=>[x.quotationNumber,x.customer,x.project,x.origin,x.destination].join(' ').toLowerCase().includes(q));
+    const SS=window.BMSmartSearch;const t=!q?all:SS?SS.filter(all,q,x=>({origin:x.origin,destination:x.destination,date:localDay(x.updatedAt||x.createdAt),text:[x.quotationNumber,x.customer,x.project,x.site]}),{own:'quotation'}).rows:all.filter(x=>[x.quotationNumber,x.customer,x.project,x.origin,x.destination].join(' ').toLowerCase().includes(q));
     ov.querySelector('[data-qlist]').innerHTML=t.length?t.map(x=>`<button type="button" class="wo-qrow" data-qid="${esc(x.id)}"><div class="wo-qrow-top"><b>${esc(x.quotationNumber||'')}</b><span class="wo-chip ${x.status==='Finalized'?'issued':'draft'}">${esc(x.status==='Finalized'?'Approved':'Waiting for the invoice')}</span>${(x.workOrders||[]).map(w=>`<span class="wo-qchip" title="Already made">${esc(w.woNo)} · ${esc(w.status)}</span>`).join('')}</div>
       <span>${esc(x.customer||'No customer')}${x.project?' · '+esc(x.project):''}</span><small>${esc([x.origin,x.destination].filter(Boolean).join(' → '))}${x.selectedSupplierId?'':' · no winning supplier yet — you choose it next'}</small></button>`).join('')
       :`<p class="wo-muted">${all.length?'No approved job matches.':'No approved job yet. A job the manager has approved can become a work order here.'}</p>`};
@@ -792,7 +829,7 @@ function compareDialog(i){
       :'<p class="wo-muted">Nothing changed yet since that issued copy.</p>')}
 function settingsDialog(){
   const s=W.settings||{letterhead:{company:'',lines:[]},terms:'',footerNote:'',itemCode:'',supplierAcceptance:true};const e=canEdit();const dis=e?'':'disabled';
-  const ov=document.createElement('div');ov.className='wo-overlay';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Letterhead and terms');
+  const ov=document.createElement('div');ov.className='wo-overlay';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Letterhead and terms');
   ov.innerHTML=`<div class="wo-sheet"><div class="wo-sheet-head"><h3>Letterhead &amp; standard terms</h3><button type="button" class="wo-x" data-close aria-label="Close">${I.x}</button></div>
     <div class="wo-sheet-body"><p class="wo-muted">Printed on every work order. Kept in BoilerMech's database (not in the program).</p>
     <label class="wo-f"><span>Company</span><input data-s="company" value="${esc(s.letterhead?.company||'')}" ${dis}></label>
@@ -914,7 +951,7 @@ function printPages(w){
       <div class="wop-right">${w.revision?'<div class="wop-stamp">REVISED</div>':''}<img class="wop-logo" data-bm-own-logo src="${window.BM_LOGO||location.origin+'/boilermech_energy_logo.png'}" alt="BoilerMech Energy"></div></div>
     <div class="wop-title">WORK ORDER</div>
     <div class="wop-info">${kv([['Vendor No.',h.vendorNo],['Supplier',h.supplier],['Address',h.address],['',''],['GST Reg No.',h.gstRegNo]])}
-      ${kv([['Your Reference',h.yourReference],['Delivery Date',h.deliveryDate],['Ship To',h.shipTo],['Address',h.shipAddress],['Attn.',h.attn],['Tel No.',h.tel],['Fax No.',h.fax]])}
+      ${kv([['Your Reference',h.yourReference],['Delivery Date',fmtDate(h.deliveryDate)],['Ship To',h.shipTo],['Address',h.shipAddress],['Attn.',h.attn],['Tel No.',h.tel],['Fax No.',h.fax]])}
       ${kv([['WO No.',w.woNo,'big'],['Revision',String(w.revision||0)],['WO Date',fmtDate(h.poDate)],['Job No.',h.prNo||jobNoOf(w)],['Requestor',h.requestor],['Issued By',h.issuedBy],['Currency',h.currency||'MYR'],['Payment Terms',h.paymentTerms],['Page',String(page)]])}</div>`;
   const HEAD={no:'NO.',itemCode:'ITEM CODE',description:'DESCRIPTION',taxCode:'TAX CODE',taskNo:'TASK NO.',projectNo:'PROJ. NO.',uom:'UOM',qty:'QTY',unitPrice:'UNIT PRICE',amount:'AMOUNT'};
   const cols=printCols(w),colCss=`--cols:${cols.map(x=>x[1]+'mm').join(' ')}`;
@@ -974,7 +1011,7 @@ function printPages(w){
 }
 function printPreview(w){
   let html;try{html=printPages(w)}catch(e){toast('Could not lay out the pages: '+esc(e.message),'bad');return}
-  const ov=document.createElement('div');ov.className='wo-overlay wo-print-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Print preview');
+  const ov=document.createElement('div');ov.className='wo-overlay wo-print-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Print preview');
   ov.innerHTML=`<div class="wo-print-sheet"><div class="wo-sheet-head"><h3>${esc(w.woNo)} · print preview</h3>${w.status==='Draft'?'<span class="wo-chip draft">Draft — not issued yet</span>':''}
     <button type="button" class="wo-btn primary" data-p>${I.print}<span>Print / Save as PDF</span></button><button type="button" class="wo-x" data-close aria-label="Close">${I.x}</button></div>
     <div class="wo-print-pages"><iframe title="Work order pages"></iframe></div></div>`;
@@ -1031,7 +1068,7 @@ function bind(){
     if(el.matches('[data-import]')){const f=el.files&&el.files[0];el.value='';if(f&&!/\.xlsx?$/i.test(f.name)){importNew(f)}else importExcel(f);return}
     if(el.matches('[data-import-items]')){const f=el.files&&el.files[0];el.value='';importItems(f);return}
     if(el.matches('[data-signed]')){const f=el.files&&el.files[0];el.value='';uploadSigned(f);return}
-    if(el.matches('[data-h="supplier"]'))vendorFill(el.value);
+    if(el.matches('[data-h="supplier"]')&&W.cur)vendorFill(el.value);   // 1D21: closed while the name was being typed
     if(el.matches('[data-w="supplierAcceptance"]')&&W.cur&&!ro()){W.cur.supplierAcceptance=el.checked;W.dirty=true;paintHeader()}
   });
   host.addEventListener('paste',e=>{

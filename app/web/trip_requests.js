@@ -15,6 +15,7 @@ const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-10
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const fmtDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?`${+m[3]} ${MONTHS[+m[2]-1]} ${m[1]}`:'—'};
+const localDay=v=>{const s=String(v||'');if(!/T\d\d:/.test(s))return s.slice(0,10);const t=new Date(s);return isNaN(t)?s.slice(0,10):`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`};   // 1D21: the day here — the kept time is UTC, so before 8 am it was yesterday
 const daysLeft=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');if(!m)return null;const t=Date.UTC(+m[1],+m[2]-1,+m[3]);const n=new Date();return Math.round((t-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)};
 const L=()=>window.BMLorry;
 const vIcon=sp=>sp&&(sp.kind==='crane'||sp.kind==='hiab'||sp.kind==='forklift')?I.crane:sp&&sp.kind==='container'?I.box:I.truck;
@@ -65,7 +66,7 @@ async function refresh(){
   render();
 }
 function counts(){const t=S.trips;const month=today().slice(0,7);
-  return {open:t.filter(x=>!x.quotationId).length,quoted:t.filter(x=>x.quotationId).length,month:t.filter(x=>String(x.createdAt||x.date||'').slice(0,7)===month).length,expiring:t.filter(x=>{const d=daysLeft(x.validUntil);return d!=null&&d>=0&&d<=7}).length}}
+  return {open:t.filter(x=>!x.quotationId).length,quoted:t.filter(x=>x.quotationId).length,month:t.filter(x=>localDay(x.createdAt||x.date).slice(0,7)===month).length,expiring:t.filter(x=>{const d=daysLeft(x.validUntil);return d!=null&&d>=0&&d<=7}).length}}
 function render(){
   const c=counts();
   const tst=host.querySelector('.tr-toast');   // 1C43: a message shown just before the page is redrawn stays on screen
@@ -94,7 +95,7 @@ function render(){
   if(S.step===4&&S.trip)drawHistory();
 }
 // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last month" …
-const tripRec=x=>({origin:x.origin||'',destination:x.destination||'',date:x.date||String(x.createdAt||'').slice(0,10),
+const tripRec=x=>({origin:x.origin||'',destination:x.destination||'',date:x.date||localDay(x.createdAt),
   text:[x.tripNo,x.customer,x.origin,x.destination,x.project,x.quotationNumber,x.requestedBy,x.notes,...(x.lorries||[]).map(l=>l.type)]});
 let SSR={P:null,back:0};
 function visibleTrips(){
@@ -112,12 +113,12 @@ function exportCsv(){
   if(!S.loaded){toast('The trips are still loading','bad');return false}
   const t=visibleTrips();if(!t.length){toast('No trip to export','bad');return false}
   const head=['Trip No.','Date','Customer','Project','From','To','Road km','Vehicles','Valid from','Valid until','Job','Status','Requested by','Notes'];
-  const rows=t.map(x=>[x.tripNo||'',x.date||String(x.createdAt||'').slice(0,10),x.customer||'',x.project||'',x.origin||'',x.destination||'',
+  const rows=t.map(x=>[x.tripNo||'',x.date||localDay(x.createdAt),x.customer||'',x.project||'',x.origin||'',x.destination||'',
     x.route&&x.route.km!=null?Number(x.route.km).toFixed(1):'',(x.lorries||[]).map(l=>l.type+(l.qty>1?' x'+l.qty:'')).join('; '),x.validFrom||'',x.validUntil||'',x.quotationNumber||'',
     x.quotationId?'Quoted':'Waiting for a job',x.requestedBy||'',x.notes||'']);
   const csv='\ufeff'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  a.download='trips_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+  a.download='trips_'+today()+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
   toast(`${I.check} ${t.length} trip${t.length===1?'':'s'} exported`,'good');return true}
 // 1C49: what this page shows, for the chat (Ollie) — the trip being looked at or typed, or the list as filtered
 function context(){
@@ -205,7 +206,7 @@ function chainHtml(t){const c=chainOf(t);if(!c)return '';
     `<button type="button" class="tr-btn sm ${dls.length?'ghost':''}" data-opendl="${esc(dls.length?dls[0].id:'')}" data-dltrip="${esc(t.id)}">${dls.length?I.open+'<span>Open</span>':I.plus+'<span>Plan delivery</span>'}</button>`);
   // 1C66: the supplier's invoice, checked in AI Verification (only for those who may see AI Verification)
   if(c.invoices){const iv=c.invoices,ok=iv.length&&iv.every(r=>r.stage==='COO_APPROVED'),ck=c.checkable;
-    const W={USER_REVIEW:'being checked',RETURNED_USER:'returned for changes',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'returned to the manager',COO_REVIEW:'with the COO',COO_APPROVED:'approved'};
+    const W={USER_REVIEW:'being checked',RETURNED_USER:'returned for changes',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'returned to the manager',COO_REVIEW:'with the manager',COO_APPROVED:'approved'};
     h+=node(ok?'done':iv.length||done?'now':'','Supplier\'s invoice',iv.length?iv.map(r=>`<button type="button" class="tr-link" data-openinv="${esc(r.id)}">${esc(r.invoiceRef)}</button>`).join(', '):'Not checked yet',
       iv.length?iv.map(r=>`${esc(r.supplier)} · ${esc(W[r.stage]||r.stage)}`).join(' / '):ck?'Checked in AI Verification against the approved job':'After the job is approved',
       ck?`<button type="button" class="tr-btn sm ${iv.length?'ghost':''}" data-chkinv="${esc(ck.quoteId)}:${esc(ck.supplierId)}" title="${iv.length?'Check another invoice of this supplier':'Check the supplier\'s invoice in AI Verification'}">${iv.length?I.plus+'<span>Another</span>':I.check+'<span>Check it</span>'}</button>`:'')}
@@ -272,7 +273,7 @@ function tripForm(){
     <div class="tr-qty"><button type="button" data-qty="-1" aria-label="Fewer" ${ro?'disabled':''}>−</button><input data-lf="qty" type="number" min="1" max="99" value="${l.qty||1}" aria-label="Number of vehicles" ${ro?'disabled':''} style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;border-radius:0!important;width:42px!important;text-align:center"><button type="button" data-qty="1" aria-label="More" ${ro?'disabled':''}>+</button></div>
     <span class="tr-lorry-read" title="${words?'Not a size or vehicle type the system knows — it is matched by its words':''}">${words?'Matched by its words':p.known?`<b>${esc(p.label)}</b>${p.kind&&p.kind!=='lorry'?'':p.sized?'':' · add tonnes / feet'}`:''}</span>
     ${f.lorries.length>1&&!ro?`<button type="button" class="tr-icon" data-rmlorry="${i}" aria-label="Remove lorry">${I.x}</button>`:''}</div>`}).join('');
-  return `<form class="tr-form" data-form novalidate>${S.conflict?conflictHtml():''}${S.gone?goneHtml():''}
+  return `<form class="tr-form" data-form novalidate${S.busy==='save'?' inert':''}>${S.conflict?conflictHtml():''}${S.gone?goneHtml():''}
     <div class="tr-grid">
       <label class="tr-field"><span>Customer <em>*</em></span><input name="customer" value="${esc(f.customer)}" placeholder="Customer / oil mill" list="trCustomers" autocomplete="off" required ${ro?'disabled':''}></label>
       <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" list="trProjects" autocomplete="off" ${ro?'disabled':''}></label>
@@ -436,7 +437,7 @@ function fileCard(q,i){
   const head=`<span class="tr-file-ico">${I.file}</span><div class="tr-file-main"><b title="${esc(q.name)}">${esc(q.name)}</b>`;
   if(q.state==='reading')return `<div class="tr-file reading">${head}<small><span class="tr-spin"></span>${esc(q.progress||'Reading…')}</small></div></div>`;
   if(q.state==='error')return `<div class="tr-file bad">${head}<small>${esc(q.error)}</small></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
-  if(q.state==='used'){const u=q.used[0]||{};return `<div class="tr-file used">${head}<div class="tr-used">${I.ban}<div><b>Duplicate quotation — already used, it cannot be used again</b><span>This supplier quotation${u.quoteRef?' ('+esc(u.quoteRef)+')':''} was already used in <button type="button" class="tr-link" data-openq="${esc(u.quotationId)}">${esc(u.quotationNumber||'another quotation')}</button>${u.project?' · '+esc(u.project):''}${u.usedAt?' on '+fmtDate(String(u.usedAt).slice(0,10)):''} (${esc(u.match)}). Each supplier quotation can be used for one quotation only.</span></div></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`}
+  if(q.state==='used'){const u=q.used[0]||{};return `<div class="tr-file used">${head}<div class="tr-used">${I.ban}<div><b>Duplicate quotation — already used, it cannot be used again</b><span>This supplier quotation${u.quoteRef?' ('+esc(u.quoteRef)+')':''} was already used in <button type="button" class="tr-link" data-openq="${esc(u.quotationId)}">${esc(u.quotationNumber||'another quotation')}</button>${u.project?' · '+esc(u.project):''}${u.usedAt?' on '+fmtDate(localDay(u.usedAt)):''} (${esc(u.match)}). Each supplier quotation can be used for one quotation only.</span></div></div></div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`}
   const n=q.offers.filter(o=>!o.extra).length;
   return `<div class="tr-file ready">${head}<div class="tr-file-meta"><label class="tr-inline"><span>Supplier</span><input value="${esc(q.supplier)}" data-supname="${i}" aria-label="Supplier name"></label>${q.ref?`<span class="tr-tag">Ref ${esc(q.ref)}</span>`:''}${q.sst?`<span class="tr-tag">SST ${q.sst}%</span>`:''}<span class="tr-tag ${n?'good':'warn'}">${n} vehicle rate${n===1?'':'s'}${q.ai?' · AI read':''}</span></div>${q.warn?`<div class="tr-file-warn">${I.warn}<span>Looks like a quotation already used: ${esc(q.warn.match)} are already in <button type="button" class="tr-link" data-openq="${esc(q.warn.quotationId)}">${esc(q.warn.quotationNumber)}</button>${q.warn.project?' · '+esc(q.warn.project):''}. Make sure this is a new quotation from the supplier.</span></div>`:''}</div><button type="button" class="tr-icon" data-rmq="${i}" aria-label="Remove">${I.x}</button></div>`;
 }
@@ -602,7 +603,7 @@ async function saveTrip0(){
   try{
     const route=f.route?{...f.route,line:undefined,legs:f.route.legs?f.route.legs.map(l=>({...l,line:undefined})):undefined}:null;
     const stops=(f.stops||[]).filter(x=>String(x.name||'').trim()).map(x=>({id:x.id,name:x.name,geo:x.geo||null,km:x.km??null}));
-    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',rev:S.trip?(S.trip.rev||0):undefined,lorries,stops,jobs:(f.jobs||[]).length>1?f.jobs:[],split:f.split||'auto'}});
+    const d=await api('/api/quotation-trips',{method:'POST',body:{...f,route,id:S.trip?S.trip.id:'',newId:S.trip?undefined:(f.newId=f.newId||uuid()),rev:S.trip?(S.trip.rev||0):undefined,lorries,stops,jobs:(f.jobs||[]).length>1?f.jobs:[],split:f.split||'auto'}});
     S.conflict=null;S.gone=false;
     const line=f.route&&f.route.line;S.trip=d.trip;S.form=formOf(d.trip);if(line&&S.form.route)S.form.route.line=line;S.editing=false;S.similar=null;S.step=2;
     const i=S.trips.findIndex(x=>x.id===d.trip.id);if(i>=0)S.trips[i]=d.trip;else S.trips.unshift(d.trip);

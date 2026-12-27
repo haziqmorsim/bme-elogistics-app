@@ -32,7 +32,7 @@ const OTHERS=['deliveryView','requestView','packingView','timelineShell','insigh
 let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='workorder';
- document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-request-active','bm-delivery-active');document.body.classList.add('bm-workorder-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-request-active','bm-delivery-active');document.body.classList.add('bm-workorder-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='workorder';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}

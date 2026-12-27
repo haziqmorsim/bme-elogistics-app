@@ -164,6 +164,14 @@
     }
     return out;
   }
-  root.BMQuoteCalc = { qty, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD };
+  /** 1D21 · the kinds of fee most of the other quotations of a comparison charge and this one says nothing about — a
+   *  quotation of the ocean freight alone came out as "the lowest" beside the complete ones, without a word. others:
+   *  [{ rec, by }]. An all-in price ("door to door") has no gaps. */
+  function gaps(rec, by, others) {
+    if (!others.length || ((rec && rec.lines) || []).some(l => l && !l.alt && W_ALLIN.test(String(l.type || '')))) return [];
+    const inc = includedKinds(rec), has = (o, k) => o.by[k] > 0 || includedKinds(o.rec).has(k);
+    return ['freight', 'port', 'docs', 'haul'].filter(k => !(by[k] > 0) && !inc.has(k) && others.filter(o => has(o, k)).length * 2 > others.length);
+  }
+  root.BMQuoteCalc = { qty, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

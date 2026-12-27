@@ -227,6 +227,14 @@ def _layout(rows):
             L['hdr'] = max(L['hdr'], i)
     if L['kg'] is None or L['l'] is None:
         return None
+    # 1D21: NET and GROSS weight side by side ("NET WEIGHT" | "GROSS WEIGHT", or WEIGHT over NET | GROSS): what a lorry or a
+    # container carries is the gross weight — the first weight column (net) was taken without a word
+    for i in range(lo, hi):
+        for j, t in enumerate(up[i]):
+            if re.match(r'^(GROSS\b|G\.?\s?W\b)', t) and 'TOTAL' not in t and j != L['kg'] and abs(j - L['kg']) <= 3 \
+                    and not L['l'] <= j <= L['l'] + 2 and any(_num(r[j]) for r in rows[L['hdr'] + 1:] if j < len(r)):
+                L['kg'] = j
+                return {**L, 'desc': 3 if L['desc'] is None else L['desc']}
     if L['desc'] is None:
         L['desc'] = 3
     return L

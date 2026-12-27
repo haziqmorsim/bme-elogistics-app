@@ -346,7 +346,8 @@ html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .v
 html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .viewtab.bm-nav-child::before{--sb-tree:rgba(71,94,128,.28)}
 }
 /* 1C59d · narrow rail: Procurement / Shipping as group tiles; folded → only the tile (and the page in use) */
-html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:not([hidden]):not(.bm-group-hidden){display:grid!important;place-items:center;position:relative;width:42px;height:34px;margin:8px auto 2px;padding:0;
+/* 1D21: on a low window (a laptop) the two were pressed flat */
+html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:not([hidden]):not(.bm-group-hidden){display:grid!important;flex:0 0 auto;place-items:center;position:relative;width:42px;height:34px;margin:8px auto 2px;padding:0;
   border-radius:11px;border:1px solid color-mix(in srgb,var(--nav) 42%,transparent);background:color-mix(in srgb,var(--nav) 9%,transparent);color:var(--nav);cursor:pointer;font:inherit;overflow:visible!important;transition:background .15s,border-color .15s,transform .15s}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:hover{background:color-mix(in srgb,var(--nav) 20%,transparent);border-color:color-mix(in srgb,var(--nav) 70%,transparent)}
 html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:focus-visible{outline:2px solid color-mix(in srgb,var(--nav) 70%,#fff);outline-offset:2px}
@@ -366,6 +367,8 @@ html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .b
 html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:hover .bm-group-chevron{background:rgba(15,23,42,.06)}
 /* 1C61: the note about cost figures belongs to the analysis pages, not to the forms of Deliveries, Request and Work Orders */
 html body:is(.bm-delivery-active,.bm-request-active,.bm-workorder-active) details.bm-scope-details{display:none!important}
+/* 1D21: a note about Insights totals — not under a packing list, a job or an invoice check either */
+html body:is(.bm-packing-active,.bm-quotation-active,.bm-verification-active) details.bm-scope-details{display:none!important}
 
 /* 1C63 · narrow rail: every heading (WORKSPACE, DATA & ANALYSIS, TOOLS & ADMIN) folds and unfolds right there —
    open: a small heading button (its icon and an up-arrow) above its pages; folded: the dashed tile (a click opens it) */

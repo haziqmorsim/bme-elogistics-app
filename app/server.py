@@ -31,7 +31,7 @@ import email_delivery
 import supabase_auth
 import workflow_notify
 import invoice_pdf_library as pdf_library
-from p1_controls import reconcile, audit_changes, history_view
+from p1_controls import reconcile, audit_changes, history_view, same_fee, FEE_DERIVED
 import audit_actor
 from web_answer_synthesis import answer_public_web
 
@@ -568,11 +568,15 @@ def save_state(obj, expected_revision=None, actor=None):
         # Preserve server audit events if an older browser tab posts a stale history array.
         # Merge previously committed events with browser events; never lose server
         # import or audit events because an older tab posts an out-of-date history.
-        merged=[]; seen=set()
-        for event in list(old.get('history',[]))+list(obj.get('history',[])):
+        merged=[]; seen=set(); was={}
+        earlier=list(old.get('history',[]))
+        for n,event in enumerate(earlier+list(obj.get('history',[]))):
             if not isinstance(event,dict):continue
-            key=json.dumps(event,sort_keys=True,ensure_ascii=False,default=str)
-            if key not in seen:merged.append(event);seen.add(key)
+            key=json.dumps(job_numbers.kept(event),sort_keys=True,ensure_ascii=False,default=str)   # 1D21: one event, however its job number is written
+            if key in seen:continue
+            merged.append(event);seen.add(key)
+            # 1D21: the first change of a fee of the first ledger or of an Excel import: this state has nothing of it yet, the page sends what it was
+            if n>=len(earlier) and event.get('action')=='EDIT' and isinstance(event.get('before'),dict):was[str(event.get('id'))]=event['before']
         # Stamp only changed fee objects, based on server-trusted session identity.
         # Do not allow the browser to claim the author or editor identity.
         who=audit_actor.actor_name(actor)
@@ -580,24 +584,26 @@ def save_state(obj, expected_revision=None, actor=None):
         for area in ('overrides','archived'):
             before_area=old.get(area) if isinstance(old.get(area),dict) else {}
             current_area=obj.get(area) if isinstance(obj.get(area),dict) else {}
-            for record_id,item in current_area.items():
+            for record_id,item in list(current_area.items()):
                 if not isinstance(item,dict):continue
                 prior=before_area.get(record_id)
                 if prior==item:continue
+                if same_fee(prior,item):   # 1D21: not touched by a person: who made it and who changed it last stay
+                    current_area[record_id]={**prior,**{k:item[k] for k in FEE_DERIVED if item.get(k) not in (None,'')}};continue
                 # Preserve original creator from the persisted record when available.
                 if isinstance(prior,dict):
                     item['createdBy']=prior.get('createdBy','Legacy record (not recorded)')
                     item['createdByUserId']=prior.get('createdByUserId')
                     item['createdAt']=prior.get('createdAt')
                 else:
-                    item['createdBy']=who if area=='overrides' and record_id not in (old.get('archived') or {}) else 'Legacy record (not recorded)'
+                    item['createdBy']=who if area=='overrides' and record_id not in (old.get('archived') or {}) and str(record_id) not in was else 'Legacy record (not recorded)'
                     item['createdByUserId']=who_id if item['createdBy']==who else None
                     item['createdAt']=at if item['createdBy']==who else None
                 if area=='archived':
                     item['archivedBy']=who;item['archivedByUserId']=who_id;item['archivedAt']=at
                 else:
                     item['updatedBy']=who;item['updatedByUserId']=who_id;item['updatedAt']=at
-        server_events=audit_changes(old,obj,at,actor=actor)
+        server_events=audit_changes(old,obj,at,actor=actor,was=was)
         # Only server-side change-diffs are authoritative identity evidence.
         obj['history']=(merged+server_events)[-3000:]
         for event in server_events:
@@ -1052,6 +1058,7 @@ class Handler(SimpleHTTPRequestHandler):
             if b'\r\nx-content-type-options:' not in sent:self.send_header('X-Content-Type-Options','nosniff')
             if b'\r\nx-frame-options:' not in sent:self.send_header('X-Frame-Options','SAMEORIGIN')
             if b'\r\nreferrer-policy:' not in sent:self.send_header('Referrer-Policy','same-origin')
+            if urlsplit(self.path).path.lower().endswith('.woff2') and b'\r\naccess-control-allow-origin:' not in sent:self.send_header('Access-Control-Allow-Origin','*')   # 1D21: the preview of the supplier's form stands in a closed frame and got no font
         except Exception:pass
         super().end_headers()
     def send_response(self,code,message=None):
@@ -1194,6 +1201,20 @@ class Handler(SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             # Browser cancelled an obsolete request; DB health itself did not fail.
             pass
+    def _no_page(self,name,status=403,title='You cannot open this page',text=''):
+        """1D21: a page this person may not open, or that does not exist — in words with a way back (it was a line of code: {"error": …})"""
+        esc=lambda t:str(t).replace('&','&amp;').replace('<','&lt;').replace('>','&gt;')
+        text=text or (name+' is not switched on for your account. Ask your administrator if you need it.')
+        blob=('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+              '<title>'+esc(title)+' | BoilerMech Energy</title><link rel="icon" type="image/png" href="/favicon.png">'
+              '<style>html,body{margin:0;height:100%;font-family:Barlow,"Segoe UI",system-ui,sans-serif;background:#eef1f5;color:#0f1a33}'
+              'main{min-height:100%;box-sizing:border-box;display:grid;place-items:center;padding:24px;text-align:center}h1{margin:0 0 8px;font-size:24px}'
+              'p{margin:0 0 22px;max-width:420px;font-size:16px;line-height:1.5;color:#2e3a52}a{display:inline-block;padding:12px 22px;border-radius:8px;background:#1d4fb8;color:#fff;font-size:16px;font-weight:600;text-decoration:none}'
+              '</style></head><body><main><div><h1>'+esc(title)+'</h1><p>'+esc(text)+'</p><a href="/" target="_top">Back to the workspace</a></div></main></body></html>').encode('utf-8')
+        self.send_response(status);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Length',str(len(blob)));self.end_headers()
+        try:self.wfile.write(blob)
+        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
     def _wo_progress(self,orders):
         """1C70 · workorders.progress() with what it reads: the jobs, their totals and the deliveries — each from the copy
         the server keeps until something changes (a tiny check, not every record again: Supabase egress). The supplier's
@@ -1212,6 +1233,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._bm_request_user
         token=access.token_from_cookie(self.headers.get('Cookie',''))
         self._bm_request_user=access.session_user(DB,token)
+        if self._bm_request_user:self._bm_request_user['_tab']=str(self.headers.get('X-BM-Tab') or '')[:60]   # 1D21: which open page asks (backend/once.py)
         return self._bm_request_user
 
     def _auth_gate(self,method,url):
@@ -1268,7 +1290,10 @@ class Handler(SimpleHTTPRequestHandler):
             # 1C69: a manager's / COO's tick on a fee changes no content — view access is enough (the role is checked there)
             if method=='POST' and re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/fee-tick',url):level='view'
             if method=='POST' and url=='/api/quotation-board/fee-kinds':level='view'   # 1C73: reads the sections, saves nothing
+            if method=='POST' and url=='/api/quotation-history/batch':level='view'   # 1D21: earlier prices of the fees on screen, saves nothing
             if method=='POST' and url=='/api/quote-data/export':level='view'   # 1D19: lays out what the page shows, saves nothing
+            # 1D21: a job as an Excel file, the earlier jobs like a request, saved packing lists side by side: reading, nothing is saved
+            if method=='POST' and url in ('/api/quotation-board/export-excel','/api/quotation-trips/similar','/api/quotation-board/packing-list/compare','/api/quotation-board/packing-list/insight'):level='view'
             if not access.allowed_any(user,family or (module,),level):
                 name=access.MODULE_NAME.get(module,module)
                 self.respond(403,{'error':('Your account can open '+name+' but not change it' if level=='edit' and access.allowed(user,module,'view') else 'Your account is not authorized for '+name+' ('+level+')')});return True
@@ -1725,7 +1750,7 @@ class Handler(SimpleHTTPRequestHandler):
             if method=='POST' and nm:return self.respond(200,deliveries.driver_note_remove(tok,nm.group(1),device,ua)) or True
             if method=='POST' and rest=='/time':
                 req=self._json_body(4000)
-                return self.respond(200,deliveries.driver_time(tok,str(req.get('key') or ''),req.get('value'),req.get('loc'),self._base_url(),device,ua)) or True
+                return self.respond(200,deliveries.driver_time(tok,str(req.get('key') or ''),req.get('value'),req.get('loc'),self._base_url(),device,ua,off=req.get('off') is True)) or True
             return self.respond(404,{'error':'Not found'}) or True
         except deliveries.LinkOtherPhone as exc:
             if str(exc)=='nocookie':return self.respond(403,{'error':'This page needs cookies to know your phone — allow cookies for this site, then open the link again.','otherPhone':True,'cookies':True}) or True
@@ -1806,15 +1831,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Cache-Control','private, no-cache');self.send_header('Content-Length',str(len(blob)));self.end_headers()
             return self.wfile.write(blob)
         # Block serving source code, environment/configuration and invoice sources as static files.
-        if url=='/admin.html' and not access.can_manage_users(self._current_user()):return self.respond(403,{'error':'User management permission required'})
-        if url=='/invoice_verification.html' and not access.allowed(self._current_user(),'verification'):
-            return self.respond(403,{'error':'Quotation access denied'})
-        if url=='/quotation_workbench.html' and not access.allowed(self._current_user(),'quotation'):
-            return self.respond(403,{'error':'Quotation access denied'})
-        if url=='/quotation_packing_list.html' and not access.allowed(self._current_user(),'packing'):
-            return self.respond(403,{'error':'Packing List access denied'})
-        if url=='/supplier_form.html' and not access.allowed(self._current_user(),'supplier'):
-            return self.respond(403,{'error':'Supplier access denied'})
+        if url=='/admin.html' and not access.can_manage_users(self._current_user()):return self._no_page('User Management')
+        for page,module,name in (('/invoice_verification.html','verification','AI Verification'),('/quotation_workbench.html','quotation','Jobs'),
+                                 ('/quotation_packing_list.html','packing','Packing List'),('/supplier_form.html','supplier','Supplier quotation form')):
+            if url==page and not access.allowed(self._current_user(),module):return self._no_page(name)
         if url=='/':self.path='/index.html';url='/index.html'
         if url=='/api/quotation-audit':
             if not access.allowed(self._current_user(),'quotation','view'):
@@ -1905,7 +1925,7 @@ class Handler(SimpleHTTPRequestHandler):
         vsummary=re.fullmatch(r'/api/invoice-verification/quotation/([a-fA-F0-9-]{36})/summary',url)
         if vsummary:
             try:return self.respond(200,verification.quotation_reconciliation_summary(vsummary.group(1)))
-            except KeyError:return self.respond(404,{'error':'Quotation not found'})
+            except KeyError:return self.respond(404,{'error':'This job no longer exists — it may have been deleted'})
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
         if url in ('/api/invoice-verification/cost-history','/api/quotation-cost-history'):
             try:
@@ -2099,7 +2119,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(200,deliveries.stamp(sid or None))
                 lm=re.fullmatch(r'/api/deliveries/packing-lists/([A-Za-z0-9-]{1,64})',url)
                 if lm:return self.respond(200,deliveries.packing_list(lm.group(1)))
-                if url=='/api/deliveries/find':return self.respond(200,{'deliveries':deliveries.find_for_refs((q.get('text') or [''])[0][:2000])})
+                if url=='/api/deliveries/find':return self.respond(200,{'deliveries':deliveries.find_for_refs((q.get('text') or [''])[0][:2000],(q.get('wo') or [''])[0][:400].split(','))})
                 dm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})',url)
                 if dm:return self.respond(200,{'delivery':deliveries.get_public(dm.group(1)),'options':deliveries.options()})
                 pm=re.fullmatch(r'/api/deliveries/([a-fA-F0-9-]{36})/photo/([a-f0-9]{12})',url)
@@ -2753,7 +2773,7 @@ class Handler(SimpleHTTPRequestHandler):
                 blob=quotation_excel_export.make_excel(data)
                 self.send_response(200)
                 self.send_header('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-                self.send_header('Content-Disposition','attachment; filename="BoilerMech_Quotation_Comparison.xlsx"')
+                self.send_header('Content-Disposition','attachment; filename="BoilerMech_Job_Comparison.xlsx"')
                 self.send_header('Content-Length',str(len(blob)))
                 self.send_header('Cache-Control','no-store')
                 self.end_headers();self.wfile.write(blob)
@@ -2795,7 +2815,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not access.allowed(user,'quotation','edit'):return self.respond(403,{'error':'Your account can open jobs but not change their budget'})
             try:
                 req=self._json_body(8192)
-                if m.group(2):return self.respond(200,job_budget.move(m.group(1),req.get('to'),req.get('amount'),req.get('note'),actor=user))
+                if m.group(2):return self.respond(200,job_budget.move(m.group(1),req.get('to'),req.get('amount'),req.get('note'),actor=user,key=__import__('once').new_id(req)))
                 return self.respond(200,{'budget':job_budget.set_budget(m.group(1),req.get('amount'),req.get('note'),actor=user,was=req.get('was'))})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except ValueError as exc:return self.respond(400,{'error':str(exc)})
@@ -2898,7 +2918,7 @@ class Handler(SimpleHTTPRequestHandler):
                     try:now_status=quotation_board.get_status(str(doc.get('id') or ''))
                     except (KeyError,ValueError,TypeError):now_status=None
                     if now_status=='Manager Approved':   # 1C23: locked while it waits for the invoice
-                        return self.respond(403,{'error':'This quotation is approved by the manager and waits for the invoice — it cannot be edited'})
+                        return self.respond(403,{'error':'This job is approved by the manager and waits for the invoice — it cannot be changed'})
                 if user['role'] not in ('admin','coo'):
                     # Never trust client-provided status: fetch current database status.
                     existing=None
@@ -2909,7 +2929,7 @@ class Handler(SimpleHTTPRequestHandler):
                     # 1C91: an approver amends it under review as a manager does; a manager without the right prepares only
                     may=('Preparing','Manager Review') if access.can_approve(user) else ('Preparing',)
                     if not (existing is None and user['role']=='coo') and stage not in may:
-                        return self.respond(403,{'error':'Your role cannot edit a quotation in '+stage})
+                        return self.respond(403,{'error':{'Manager Review':'This job is with the manager. It can be changed again when it is sent back.','COO Review':'This job is with the COO. It can be changed again when it is sent back.','Manager Approved':'This job is approved by the manager and waits for the invoice — it cannot be changed'}.get(stage,'This job is approved and locked')})
                 return self.respond(200,quotation_board.save_doc(doc,actor=user))
             except quotation_board.QuotationConflict as exc:return self.respond(409,{'error':str(exc),'conflict':True})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)})
@@ -2934,11 +2954,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not name.lower().endswith('.xlsx') or '/' in name or '\\' in name:return self.respond(400,{'error':'Use a named .xlsx workbook'})
                 blob=self.rfile.read(n)
                 result=land.preview(blob,name)
-                # Staging is a server-local file: import is a separate operator confirmation.
-                from pathlib import Path
-                staging=ROOT/'.land_import_staging';staging.mkdir(exist_ok=True)
-                (staging/'pending.xlsx').write_bytes(blob)
-                (staging/'pending.json').write_text(json.dumps({'name':name,'sha256':result['sha256']}),encoding='utf-8')
+                import land_waiting;land_waiting.put(ROOT,user,name,blob)   # the import is a second step, confirmed by the person
                 return self.respond(200,result)
             except (ValueError,KeyError,zipfile.BadZipFile) as exc:return self.respond(400,{'error':str(exc)})
         if url=='/api/land/inspect':
@@ -2950,11 +2966,8 @@ class Handler(SimpleHTTPRequestHandler):
                 blob=self.rfile.read(n)
                 import generic_excel
                 specs=generic_excel.detect(blob)
-                if not specs:raise ValueError('No visible worksheet headers detected')
-                staging=ROOT/'.land_import_staging';staging.mkdir(exist_ok=True)
-                sha=hashlib.sha256(blob).hexdigest()
-                (staging/'pending.xlsx').write_bytes(blob)
-                (staging/'pending.json').write_text(json.dumps({'name':name,'sha256':sha}),encoding='utf-8')
+                if not specs:raise ValueError('This workbook has no table with headings.')
+                import land_waiting;sha=land_waiting.put(ROOT,user,name,blob)['sha256']
                 return self.respond(200,{'ok':True,'sha256':sha,'filename':name,'mapping_mode':'needs-manual-mapping','mapping_specs':specs,'sheets':{}})
             except (ValueError,KeyError,zipfile.BadZipFile) as exc:return self.respond(400,{'error':str(exc)})
         if url=='/api/land/remap':
@@ -2962,11 +2975,9 @@ class Handler(SimpleHTTPRequestHandler):
                 n=int(self.headers.get('Content-Length','0'))
                 if not 0<n<=100000:return self.respond(413,{'error':'Mapping too large'})
                 data=json.loads(self.rfile.read(n).decode('utf-8'))
-                staging=ROOT/'.land_import_staging';meta_path=staging/'pending.json'
-                if not meta_path.is_file() or not (staging/'pending.xlsx').is_file():   # 1C92: plain words, not a server path
+                import land_waiting;meta,blob=land_waiting.load(ROOT,user)
+                if not blob:   # 1C92: plain words, not a server path
                     return self.respond(409,{'error':'No land file is waiting to be imported any more — upload it again to see the preview.'})
-                meta=json.loads(meta_path.read_text(encoding='utf-8'))
-                blob=(staging/'pending.xlsx').read_bytes()
                 if data.get('sha256')!=meta['sha256'] or hashlib.sha256(blob).hexdigest()!=meta['sha256']:raise ValueError('Preview expired')
                 import generic_excel
                 specs=data.get('mapping')
@@ -2985,7 +2996,7 @@ class Handler(SimpleHTTPRequestHandler):
                 generic_excel.validate(mapped)
                 result=land.preview(blob,meta['name'],mapping=mapped)
                 meta['mapping']=mapped;meta['corrections']=[]
-                meta_path.write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
+                land_waiting.update(ROOT,user,meta)
                 return self.respond(200,result)
             except (ValueError,KeyError,OSError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)})
         if url=='/api/land/edit-preview':
@@ -2993,12 +3004,9 @@ class Handler(SimpleHTTPRequestHandler):
                 n=int(self.headers.get('Content-Length','0'))
                 if not 0<n<=4096: return self.respond(413,{'error':'Correction request too large'})
                 change=json.loads(self.rfile.read(n).decode('utf-8'))
-                staging=ROOT/'.land_import_staging'
-                meta_path=staging/'pending.json'
-                if not meta_path.is_file() or not (staging/'pending.xlsx').is_file():   # 1C92: plain words, not a server path
+                import land_waiting;meta,blob=land_waiting.load(ROOT,user)
+                if not blob:   # 1C92: plain words, not a server path
                     return self.respond(409,{'error':'No land file is waiting to be imported any more — upload it again to see the preview.'})
-                meta=json.loads(meta_path.read_text(encoding='utf-8'))
-                blob=(staging/'pending.xlsx').read_bytes()
                 if change.get('sha256')!=meta.get('sha256') or hashlib.sha256(blob).hexdigest()!=meta['sha256']:
                     raise ValueError('Excel preview expired. Analyze workbook again.')
                 sh=change.get('sheet');row=change.get('row');field=change.get('field')
@@ -3011,7 +3019,7 @@ class Handler(SimpleHTTPRequestHandler):
                 corrections.append({'sheet':sh,'row':row,'field':field,'value':value})
                 if len(corrections)>5000:raise ValueError('Too many corrections')
                 meta['corrections']=corrections
-                meta_path.write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
+                land_waiting.update(ROOT,user,meta)
                 return self.respond(200,{'ok':True,'sheet':sh,'row':row,'field':field,'value':value,'count':len(corrections)})
             except (ValueError,KeyError,OSError,json.JSONDecodeError) as exc:
                 return self.respond(400,{'error':str(exc)})
@@ -3034,11 +3042,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if not 0<n<4096:return self.respond(413,{'error':'Invalid import confirmation'})
                 data=json.loads(self.rfile.read(n).decode('utf-8'))
                 if data.get('reviewed') is not True:raise ValueError('Import blocked: review and confirm the workbook first')
-                staging=ROOT/'.land_import_staging'
-                if not (staging/'pending.json').is_file() or not (staging/'pending.xlsx').is_file():   # 1C92: plain words, not a server path
+                import land_waiting;meta,blob=land_waiting.load(ROOT,user)
+                if not blob:   # 1C92: plain words, not a server path
                     return self.respond(409,{'error':'No land file is waiting to be imported any more — upload it again to see the preview.'})
-                meta=json.loads((staging/'pending.json').read_text(encoding='utf-8'))
-                blob=(staging/'pending.xlsx').read_bytes()
                 if data.get('sha256')!=meta['sha256'] or hashlib.sha256(blob).hexdigest()!=meta['sha256']:raise ValueError('Preview expired: please upload workbook again')
                 result=land.import_file(ROOT,blob,meta['name'],corrections=meta.get('corrections',[]),mapping=meta.get('mapping'))
                 land.auto_classify_unassigned(ROOT)
@@ -3053,8 +3059,7 @@ class Handler(SimpleHTTPRequestHandler):
                     temporary=library/'_incoming.xlsx';temporary.write_bytes(blob)
                     temporary.replace(library/'Logistic Land to Land Analysis.xlsx')
                     import cloud_store;cloud_store.push_later(library/'Logistic Land to Land Analysis.xlsx',ROOT)
-                (staging/'pending.xlsx').unlink(missing_ok=True)
-                (staging/'pending.json').unlink(missing_ok=True)
+                land_waiting.clear(ROOT,user)
                 return self.respond(200,result)
             except (ValueError,KeyError,OSError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)})
         if url == '/api/pdf-library/link':
@@ -3345,7 +3350,7 @@ class Handler(SimpleHTTPRequestHandler):
                 rq=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})/replace',url)   # 1C85: a new quotation replaces it (reason required)
                 if rq:
                     q=lorry_quotes.replace(rq.group(1),req.get('quote'),req.get('reason'),user)
-                    return self.respond(200,{'quote':q,'told':self._tell_replaced('lorryquote',q,user)})
+                    return self.respond(200,{'quote':q,'told':[] if q.pop('again',None) else self._tell_replaced('lorryquote',q,user)})
                 um=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})(/delete)?',url)
                 if um:
                     if um.group(2):return self.respond(200,lorry_quotes.delete(um.group(1),user))
@@ -3508,7 +3513,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if rm:
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     rec=quote_records.replace(rm.group(1),req.get('record'),req.get('reason'),user)
-                    return self.respond(200,{'record':rec,'told':self._tell_replaced('quote',rec,user)})   # 1C85: the managers and the COO are told
+                    return self.respond(200,{'record':rec,'told':[] if rec.pop('again',None) else self._tell_replaced('quote',rec,user)})   # 1C85: the managers and the COO are told
                 dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
                 if dm:   # a manager, the COO or an administrator only
                     if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})
@@ -3568,7 +3573,7 @@ class Handler(SimpleHTTPRequestHandler):
                 except PermissionError as exc:return self.respond(403,{'error':str(exc)})
                 except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
                 except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(409,{'error':str(exc)[:300]})
-            if user['role'] not in ('admin','coo') and not access.allowed_any(user,('quotation','quotedata'),'edit'):
+            if user['role'] not in ('admin','coo') and not access.allowed_any(user,('quotation','quotedata'),'view' if url=='/api/quotation-trips/similar' else 'edit'):
                 return self.respond(403,{'error':'Quotation Edit access required'})
             try:
                 req=self._json_body(200000)
@@ -3700,7 +3705,7 @@ class Handler(SimpleHTTPRequestHandler):
                 data=json.loads(body.decode('utf-8'))
                 return self.respond(200,quotes.review(int(data.get('id',0)),data))
             if url=='/api/state':
-                data=json.loads(body.decode('utf-8'))
+                data=job_numbers.kept(json.loads(body.decode('utf-8')))
                 if (not isinstance(data,dict) or data.get('version')!=2 or
                     not isinstance(data.get('overrides'),dict) or not isinstance(data.get('archived'),dict) or
                     not isinstance(data.get('history'),list)):

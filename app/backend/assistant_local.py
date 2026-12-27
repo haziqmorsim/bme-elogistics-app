@@ -26,7 +26,7 @@ _VOCAB = ('approve approved approval approver waiting pending manager quotation 
           'delivery deliveries delivered lorry lorries work order orders latest newest recent status review reviews reviewed returned rejected combine weight heaviest total '
           'create import upload export password transport request requests signed issued draft cancelled compare cheapest lowest difference between project projects cost costs '
           'spend spent average photos missing yesterday today week month demurrage detention haulage customs incoterm pallets dimension dimensions list lists number history '
-          'expired validity what which where when show find search many much').split()
+          'expired expire expires expiring ending validity what which where when show find search many much').split()
 _VOCAB_SET = set(_VOCAB)
 _COMMON = set('the and for with from this that have has are was were will would could should please about into then than them they there their your our out not yet all any can does did how who why job jobs fee '
               'fees rate rates price prices port site client customer paid pay make need want tell give open close send sent more most last first next each per over under after before still also only same other '
@@ -49,7 +49,7 @@ def tidy(question):
         out.append(w)
     t = ' '.join(out).strip()
     for a, b in ((r'\bwat\b', 'what'), (r'\bpls\b|\bplz\b', 'please'), (r'\bu\b', 'you'), (r'\bw\.?o\.?s?\b(?!\d)', 'work order'), (r'\bquots?\b|\bqtns?\b', 'quotation'),
-                 (r'\binv\b', 'invoice'), (r'\bhvnt\b|\bhavent\b', 'have not'), (r"\bwhats\b", 'what is'), (r"\bwho's\b", 'who is')):
+                 (r'(?<![\w/-])inv\b(?![-/.]\s?\w)', 'invoice'), (r'\bhvnt\b|\bhavent\b', 'have not'), (r"\bwhats\b", 'what is'), (r"\bwho's\b", 'who is')):
         t = re.sub(a, b, t)
     return t
 
@@ -558,7 +558,7 @@ _STOP = set(('a an as the of for to in on at by with from and or is are was were
              'status about need needs want can could would should new old jobs job quotation quotations quote quotes comparison comparisons invoice invoices bill bills review reviews reviewed verification verifications '
              'work order orders workorder workorders purchase packing list lists package packages crate crates shipment shipments delivery deliveries trip trips transport request requests waiting wait pending outstanding '
              'approved approve approval approver unapproved awaiting manager coo signed unsigned issued issue draft drafts cancelled canceled returned rejected sent back preparing progress finalized finalised locked '
-             'without with being similar before belong belongs stands figures same such like any other than then also only just really very lah please '
+             'without with being similar match matches matching before belong belongs stands figures same such like any other than then also only just really very lah please '
              'week month year today yesterday tomorrow quarter days day missing photos photo way made make created total totals weight cbm volume heaviest biggest largest sum value amount system records record between '
              'going go happened happen lorry lorries late delayed done closed late planned made prepared user know if out so far total’s whats invoice’s jan feb mar apr may jun jul aug sep oct nov dec january february '
              'march april june july august september october november december').split())
@@ -572,6 +572,81 @@ def _leftover(t):
         if len(w) > 1 and w not in _STOP and not re.fullmatch(r'20\d\d', w) and not (w.isdigit() and len(w) < 3):
             out.append(w)
     return out[:6]
+
+
+def _letters(v):
+    return re.sub(r'[^a-z0-9]', '', str(v or '').lower())
+
+
+def _named_invoice(ctx, t):
+    """1D21: the number of a checked invoice in the question ("INV-EX-004", "who approved INV-EX-002") — it was read as a project
+    number and answered with "not in the records"."""
+    if not re.search(r'\d', t) or not ctx.can('verification'):
+        return None
+    words = [_letters(w) for w in t.split()]
+    said = {''.join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1)}
+    said |= {w[7:] for w in said if w.startswith('invoice')}
+    hits = []
+    for d in ctx.reviews():
+        k = _letters(d.get('invoiceRef'))
+        if len(k) < 4 or not re.search(r'\d', k) or k not in said:
+            continue
+        if (k.isdigit() and len(k) < 6 or re.fullmatch(r'[a-z]{2}\d{3,5}', k)) and not re.search(_INV_WORD, t):
+            continue                                     # it may as well be an amount, a year or a project number
+        hits.append(d)
+    if not hits:
+        return None
+    if len(hits) == 1:
+        return _review_one(ctx, hits[0])
+    hits.sort(key=lambda d: str(d.get('createdAt') or ''), reverse=True)
+    b = [job_numbers.tree(ai_tools._review_brief(d)) for d in hits[:10]]
+    return _out('Invoices', '**%s** have that number:\n\n%s\n\n%s' % (plural(len(hits), 'invoice'), table(['Invoice', 'Supplier', 'Job', '>NET', 'Where it is'], [[cell(x['invoiceRef'], 24), cell(x['supplier'], 30), x['quotationNumber'] or '—', rm(x['netRM']), STAGE.get(x['stage'], x['stage'])] for x in b]),
+                                                                  ' '.join('[%s]' % x['ref'] for x in b[:6])), b, ['Which invoices are still open?'], len(hits), 'reviews')
+
+
+_FOR_ME = r'\bfor me\b|\bmy (?:own )?(?:to ?-?dos?|tasks?|approvals?|turn)\b|\bto ?-?do list\b|\bwhat (?:do|should|must) i (?:need to |have to )?(?:do|approve|finish|check)\b'
+
+
+def _for_me(ctx, t):
+    """1D21: "what is waiting for me": the open to-dos of the bell, then what this person has started and not sent yet. It
+    answered with the manager's list, whoever asked."""
+    if not re.search(_FOR_ME, t) or re.search(r'\bapprov', t) or re.search('|'.join((_WO_WORD, _PACK_WORD, _DEL_WORD, _TRIP_WORD)), t):
+        return None
+    user = getattr(ctx, 'user', None) or {}
+    if not user.get('id'):
+        return None
+    jobs, invoices = bool(re.search(_JOB_WORD, t)), bool(re.search(_INV_WORD, t))
+    both = jobs == invoices
+    import workflow_notify
+    todo = [x for x in workflow_notify.list_for(user['id'], 80).get('items') or [] if x.get('todo') == 'open']
+    parts, objs, seen = [], [], set()
+    for kind, module, on, rows, brief in (('verification', 'verification', both or invoices, ctx.reviews, ai_tools._review_brief), ('quotation', 'quotation', both or jobs, ctx.quotations, ai_tools._quote_brief)):
+        if not on or not ctx.can(module):
+            continue
+        by = {str(d.get('id')): d for d in rows()}
+        name = 'invoice' if kind == 'verification' else 'job'
+        lines = []
+        for x in todo:
+            d = by.get(str(x.get('refId')))
+            if x.get('kind') != kind or not d or d.get('id') in seen:
+                continue
+            seen.add(d.get('id'))
+            b = job_numbers.tree(brief(d))
+            objs.append(b)
+            what = cell(re.sub(r'^To do:\s*', '', str(x.get('body') or '').split('\n')[0]), 150)
+            lines.append('- **%s** · %s — %s [%s]' % (cell(b.get('invoiceRef') or b.get('quotationNumber') or '(no number)', 24), cell(b.get('supplier') or b.get('project'), 30), what, b['ref']))
+        if lines:
+            parts.append('**%s to act on**\n\n%s' % (plural(len(lines), name), '\n'.join(lines[:10])))
+        own = [d for d in by.values() if d.get('id') not in seen and str(d.get('createdByUserId') or '') == str(user['id'])
+               and (str(d.get('workflowStage') or 'USER_REVIEW') == 'USER_REVIEW' if kind == 'verification' else str(d.get('status') or 'Preparing') == 'Preparing')]
+        if own:
+            own.sort(key=lambda d: str(d.get('updatedAt') or d.get('createdAt') or ''), reverse=True)
+            b = [job_numbers.tree(brief(d)) for d in own[:8]]
+            objs += b
+            parts.append('**%s you started and have not sent to the manager yet**\n\n%s' % (plural(len(own), name), '\n'.join('- %s · %s [%s]' % (cell(x.get('invoiceRef') or x.get('quotationNumber') or '(no number)', 24), cell(x.get('supplier') or x.get('project'), 30), x['ref']) for x in b)))
+    if not parts:
+        return _out('Nothing is waiting for you', 'Nothing is waiting for you right now%s.' % ('' if both else ' among the ' + ('jobs' if jobs else 'invoices')), followups=_ideas(ctx), intent='approvals')
+    return _out('Waiting for you', '\n\n'.join(parts), objs, ['Which jobs are waiting for approval?', 'Which invoices are still open?'], len(objs), 'approvals')
 
 
 def _q_reviews(ctx, t, page, history):
@@ -625,12 +700,17 @@ def _review_one(ctx, doc):
     text = '**Invoice %s** · %s · %s\n\n- %s, NET %s' % (cell(d['invoiceRef']) or '(no number)', cell(d['supplier']), STAGE.get(d['stage'], d['stage']), plural(d['lines'] if isinstance(d['lines'], int) else len(d['lines']), 'fee line'), rm(d['netRM']))
     if d.get('quotationNumber'):
         text += ', checked against job %s' % d['quotationNumber']
+    # 1D21: who prepared it, who approved it ("who approved INV-…")
+    if doc.get('createdBy'):
+        text += '\n- Prepared by **%s** on %s' % (cell(doc['createdBy']), when(doc.get('createdAt')))
+    if str(d['stage']) == 'COO_APPROVED' and doc.get('cooApprovedBy'):
+        text += '\n- Approved by **%s** on %s' % (cell(doc['cooApprovedBy']), when(doc.get('cooApprovedAt')))
     back = next((h for h in reversed(hist + [e for e in doc.get('events') or [] if isinstance(e, dict)]) if 'RETURN' in str(h.get('action') or '').upper() or str(h.get('to') or '').startswith('RETURNED')), None)
     if back and str(d['stage']).startswith('RETURNED'):
         text += '\n- Sent back by **%s** on %s: %s' % (cell(back.get('by') or 'the manager'), when(back.get('at')), cell(back.get('reason') or 'no reason written', 300))
     bad = [l for l in d['lines'] if l.get('openFlags')] if isinstance(d['lines'], list) else []
     if bad:
-        text += '\n\n%s to look at:\n\n' % plural(len(bad), 'line') + table(['Fee', '>NET', 'Reason given'], [[cell(l.get('fee'), 50), rm(l.get('netRM')), cell(l.get('reason'), 80) or 'needed'] for l in bad[:10]])
+        text += '\n\n%s%s\n\n' % (plural(len(bad), 'line'), ' differed from the job — the reason that was given:' if str(d['stage']) == 'COO_APPROVED' else ' to look at:') + table(['Fee', '>NET', 'Reason given'], [[cell(l.get('fee'), 50), rm(l.get('netRM')), cell(l.get('reason'), 80) or 'needed'] for l in bad[:10]])
     elif not str(d['stage']).startswith('RETURNED'):
         text += '\n- No line needs attention'
     return _out('Invoice ' + str(d['invoiceRef']), text + '\n\n[%s]' % d['ref'], [d], ['Which invoices are still open?'], 1, 'review')
@@ -796,6 +876,82 @@ def _q_deliveries(ctx, t, page, history):
     return _out('Deliveries', text, followups=['Which deliveries are still missing photos?', 'Which deliveries are on the way?'], count=len(pick), intent='deliveries')
 
 
+# ── 1D21: "which quotations end soon?" — asked at every month end; it was answered with "There are no jobs with “end”" ──
+_END_WORD = r'\b(?:ends?|ending|ended|expires?|expiring|expired|expiry|run(?:s|ning)? out|valid(?:ity)?|no longer valid)\b'
+_RATE_WORD = r'\b(?:quotations?|quotes?|quoted|rates?|prices?|quote data)\b'
+_MON3 = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
+
+
+def _end_span(t):
+    """(from, to, words) of the days a question about the end of quotations means — also days to come — or None."""
+    d = today()
+    month = lambda y, m: (datetime.date(y, m, 1), (datetime.date(y + m // 12, m % 12 + 1, 1) - datetime.timedelta(days=1)))   # noqa: E731
+    m = re.search(r'\b(?:next|within|in)\s+(?:the\s+next\s+)?(\d{1,3})\s+(day|week|month)s?\b', t)
+    if m:
+        return d, d + datetime.timedelta(days=int(m.group(1)) * {'day': 1, 'week': 7, 'month': 30}[m.group(2)]), 'in the next %s %ss' % (m.group(1), m.group(2))
+    m = re.search(r'\b(this|next|last)\s+(week|month|year)\b', t)
+    if m:
+        k = {'this': 0, 'next': 1, 'last': -1}[m.group(1)]
+        if m.group(2) == 'week':
+            a = d - datetime.timedelta(days=d.weekday() - 7 * k)
+            return a, a + datetime.timedelta(days=6), m.group(0)
+        if m.group(2) == 'year':
+            return datetime.date(d.year + k, 1, 1), datetime.date(d.year + k, 12, 31), str(d.year + k)
+        n = d.year * 12 + d.month - 1 + k
+        return month(n // 12, n % 12 + 1) + (m.group(0),)
+    if re.search(r'\b(today|tomorrow)\b', t):
+        a = d + datetime.timedelta(days=1 if 'tomorrow' in t else 0)
+        return a, a, 'tomorrow' if 'tomorrow' in t else 'today'
+    m = re.search(r'\b(?:in|of|by|for|end(?:s|ing)?)\s+(%s)[a-z]*\b(?:\s+(20\d\d))?' % '|'.join(_MON3), t)
+    if m:
+        n = _MON3.index(m.group(1)) + 1
+        a, b = month(int(m.group(2)) if m.group(2) else d.year + (n < d.month), n)      # the one to come
+        return a, b, 'in ' + a.strftime('%B %Y')
+    return None
+
+
+def _q_ending(ctx, t, page, history):
+    if not re.search(_END_WORD, t) or not re.search(_RATE_WORD, t) or re.search(r'\bjobs?\b|' + _INV_WORD + '|' + _WO_WORD + '|' + _DEL_WORD + '|' + _PACK_WORD, t):
+        return None
+    span, past = _end_span(t), re.search(r'\b(?:ended|expired|no longer valid)\b', t)
+    names = [w for w in _leftover(re.sub(_END_WORD + '|' + _RATE_WORD + r'|\b(?:soon|soonest|until|till|data|fixed|kept|valid|suppliers?|forwarders?|hauliers?|next|within|coming|longer)\b', ' ', t))]
+    if not span and not names and not re.search(r'\b(?:which|what|any|soon|soonest|list|show|how many|when|expired|ended)\b', t):
+        return None
+    if not ctx.can('quotedata'):
+        return _out('Quote Data', NO_ACCESS % 'Quote Data', intent='access')
+    import fixed_prices
+    import lorry_quotes
+    import quote_records
+    rows = [(x.get('validUntil'), 'Quotation ' + str(x.get('recordNo') or ''), x.get('supplier'), '%s → %s' % (x.get('origin') or '', x.get('destination') or '')) for x in quote_records.listing() if not x.get('withdrawn')]
+    for x in lorry_quotes.list_quotes():
+        ways = list(dict.fromkeys('%s → %s' % (v.get('from') or 'any place', v.get('to') or 'any place') for v in x.get('lines') or [] if v.get('from') or v.get('to')))
+        rows.append((x.get('validUntil'), 'Lorry quote' + (' ' + str(x['ref']) if x.get('ref') else ''), x.get('supplier'), ', '.join(ways[:2]) + (' and %d more' % (len(ways) - 2) if len(ways) > 2 else '')))
+    rows += [(x.get('validUntil'), 'Fixed price', x.get('supplier'), x.get('name')) for x in fixed_prices.list_prices()]
+    kind = 'Lorry quote' if re.search(r'\b(?:lorry|lorries|hauliers?|haulage)\b', t) else 'Fixed price' if re.search(r'\bfixed\b', t) else ''
+    rows = [r for r in rows if r[0] and r[1].startswith(kind)]
+    said = {r[2] for r in rows if any(len(_letters(n)) > 4 and _letters(n) in _letters(t) for n in (r[2], ' '.join(str(r[2] or '').split()[:3])))}
+    if said:                                                  # a supplier by its name
+        rows, names = [r for r in rows if r[2] in said], [min(said, key=len)]
+    elif names:
+        rows = [r for r in rows if all(w in ' '.join(str(v or '') for v in r).lower() for w in names)]
+        if not rows:
+            return None                                       # named something Quote Data does not have: the other answers look for it
+    d, one = today(), {'Lorry quote': 'lorry quote', 'Fixed price': 'fixed price'}.get(kind, 'quotation')
+    if not span:
+        span = (d - datetime.timedelta(days=90), d - datetime.timedelta(days=1), 'in the last 90 days') if past else None if names else (d, d + datetime.timedelta(days=30), 'in the next 30 days')
+    if past and span and span[0] < d <= span[1]:
+        span = (span[0], d - datetime.timedelta(days=1), span[2])      # "ended this month": up to yesterday
+    word = 'ended' if past and span and span[1] < d else 'end'
+    pick = sorted((r for r in rows if not span or span[0].isoformat() <= r[0] <= span[1].isoformat()), key=lambda r: (r[0], str(r[2])), reverse=bool(past))
+    of = ' of “%s”' % cell(' '.join(names), 40) if names else ''
+    if not pick:
+        nxt = min((r for r in rows if r[0] >= d.isoformat()), default=None, key=lambda r: r[0])
+        return _out('Quote Data', 'No %s%s in Quote Data %s %s.%s' % (one, of, 'ended' if word == 'ended' else 'ends', span[2], ' The next one to end: %s of %s, on %s.' % (nxt[1], cell(nxt[2], 40), day(nxt[0])) if nxt else ''), intent='quotedata')
+    lead = '**%s**%s in Quote Data%s' % (plural(len(pick), one), of, ' %s %s' % (word if len(pick) > 1 or word == 'ended' else 'ends', span[2]) if span else '')
+    text = lead + (', the first 15:' if len(pick) > 15 else ':') + '\n\n' + table(['Ends', 'What', 'Supplier', 'Route or service'], [[day(a), cell(b, 34), cell(c, 36), cell(e, 46)] for a, b, c, e in pick[:15]])
+    return _out('Quote Data', text + '\n\nIn **Quote Data** a supplier\'s page has the button **Ask for new rates**.', followups=['Which quotations have expired?' if 'next month' in t else 'Which quotations end next month?'], intent='quotedata', count=len(pick))
+
+
 def _q_trips(ctx, t, page, history):
     m = _TRIP_NO.search(t)
     if not m and not re.search(r'\b(?:transport requests?|trip requests?|open trips|trips? (?:waiting|not quoted|open))\b', t):
@@ -927,9 +1083,9 @@ def answer(ctx, question, page=None, history=None):
     page = page if isinstance(page, dict) else {}
     view = str(page.get('view') or '')
     for step in (lambda: _small_talk(ctx, t, page), lambda: _sums(ctx, t), lambda: _draft(ctx, t, page), lambda: _howto(ctx, t, view), lambda: _boxes(ctx, t), lambda: _terms(ctx, t),
-                 lambda: _approvals(ctx, t), lambda: _this(ctx, t, page, history), lambda: _stands_out(ctx, t),
+                 lambda: _for_me(ctx, t), lambda: _named_invoice(ctx, t), lambda: _approvals(ctx, t), lambda: _this(ctx, t, page, history), lambda: _stands_out(ctx, t),
                  lambda: _q_workorders(ctx, t, page, history), lambda: _q_reviews(ctx, t, page, history), lambda: _q_packing(ctx, t, page, history),
-                 lambda: _q_deliveries(ctx, t, page, history), lambda: _q_trips(ctx, t, page, history), lambda: _q_jobs(ctx, t, page, history),
+                 lambda: _q_deliveries(ctx, t, page, history), lambda: _q_trips(ctx, t, page, history), lambda: _q_ending(ctx, t, page, history), lambda: _q_jobs(ctx, t, page, history),
                  lambda: _money(ctx, t)):
         try:
             out = step()

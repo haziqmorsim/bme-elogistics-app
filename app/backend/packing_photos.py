@@ -223,12 +223,12 @@ def _change(lid, actor, fn, what):
 
 def add_photo(list_id, blob, target, filename, caption, actor):
     lid = _list_id(list_id)
-    if not isinstance(blob, (bytes, bytearray)) or not 200 <= len(blob) <= MAX_FILE:
+    if isinstance(blob, (bytes, bytearray)) and len(blob) > MAX_FILE:
         raise PhotoError('A photo must be under 8 MB')
-    blob = bytes(blob)
+    blob = bytes(blob) if isinstance(blob, (bytes, bytearray)) else b''
     kind = _sniff(blob)
-    if not kind:
-        raise PhotoError('Send a photo (JPG, PNG or WebP)')
+    if not kind or len(blob) < 200:                        # 1D21: a text file or a broken photo is not "too big"
+        raise PhotoError('This file is not a photo. Send a photo (JPG, PNG or WebP)')
     pkgs = _pkg_ids(_saved_list(lid))
     thumb, (w, h) = _thumb(blob)
     with _conn() as c:

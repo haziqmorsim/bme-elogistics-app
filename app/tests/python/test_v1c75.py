@@ -89,7 +89,7 @@ console.log(JSON.stringify([r('Q-73').terms,r('q73').terms,r('Q1 2026').period&&
 check('searching the old way (Q-73, q73) finds J-73; Q1 2026 stays a quarter',
       out.stdout.strip() == '[["J-73"],["J-73"],"Q1 2026",["PB1409","J-2"]]', out.stdout + out.stderr)
 check('the AI Verification job picker says job', '<label>Job <select id="quote"><option value="">Load jobs…</option>' in read('web/invoice_verification.html')
-      and 'placeholder="e.g. J-1000000 or MP0815"' in read('web/invoice_verification.html'))
+      and re.search(r'placeholder="e\.g\. J(-1000000|2612-01) or MP0815"', read('web/invoice_verification.html')))
 
 # ── job → work order ─────────────────────────────────────────────────────────────────────────────────────────────
 check('after the approval: a next-step bar under the job\'s title — the work order, where it has got to, one button to it',

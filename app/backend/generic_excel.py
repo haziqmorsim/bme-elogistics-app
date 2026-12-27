@@ -73,19 +73,27 @@ def auto_map(headers):
  return mapped
 
 def validate(specs):
- if not specs:raise ValueError('No visible worksheets with headings found')
+ """The sheets to read. 1D21: a sheet without any chosen column (a cover, notes, a price list) is left out — it had to be mapped
+ as well, so a workbook with such a sheet could not be imported at all."""
+ if not specs:raise ValueError('This workbook has no table with headings.')
+ used={}
  for sheet,s in specs.items():
   h=s.get('headers') or {};m=s.get('mapping') or {}
+  if not m:continue
   if not isinstance(m,dict) or any(c not in h for c in m.values()):raise ValueError('Invalid column mapping in '+sheet)
-  if len(set(m.values()))!=len(m):raise ValueError('The same Excel column cannot map to multiple fields in '+sheet)
-  if not (set(m)&CORE):raise ValueError('Map a Project, Invoice, Supplier or Fee Description in '+sheet)
-  if not (set(m)&{'invoice_rm','quote_rm','fee_description','invoice_no','do_no'}):raise ValueError('Map a charge/price or invoice/DO reference in '+sheet)
+  if len(set(m.values()))!=len(m):raise ValueError('“'+sheet+'”: one Excel column is chosen for two fields.')
+  if not (set(m)&CORE):raise ValueError('“'+sheet+'”: choose the column of the project, the invoice, the supplier or the fee (or set every field to “Not mapped” to leave this sheet out).')
+  if not (set(m)&{'invoice_rm','quote_rm','fee_description','invoice_no','do_no'}):raise ValueError('“'+sheet+'”: choose the column of the amount, the fee, the invoice number or the DO number (or set every field to “Not mapped” to leave this sheet out).')
+  used[sheet]=s
+ if not used:raise ValueError('Choose the columns of at least one worksheet.')
+ return used
 
 def parse(blob,specs,ton_ft,num,dateparse):
- validate(specs)
+ left=[k for k,v in specs.items() if not v.get('mapping')]
+ specs=validate(specs)
  wb=load_workbook(BytesIO(blob),read_only=True,data_only=True,keep_links=False)
  try:
-  result={};warnings=[]
+  result={};warnings=[f'“{k}” has no fee columns and is not read' for k in left]
   for sheet,s in specs.items():
    if sheet not in wb.sheetnames:raise ValueError('Missing worksheet: '+sheet)
    ws=wb[sheet];rows=[];hdr=int(s['header_row']);mapping=s['mapping']; count_skipped=0
@@ -110,9 +118,9 @@ def parse(blob,specs,ton_ft,num,dateparse):
     rec['source_row']=ridx;rec['source_sheet']=sheet;rec['source_cells']=raw
     rec['row_key']=hashlib.sha256(f'{sheet}\0{ridx}'.encode()).hexdigest()
     basis=norm(rec.get('basis'))
-    rec['source_basis']='QUOTED' if any(w in basis for w in ['quote','proforma','quotation']) or (rec.get('invoice_rm') is None and rec.get('quote_rm') is not None) else ('ACTUAL' if any(w in basis for w in ['actual','invoice']) else 'UNVERIFIED')
+    rec['source_basis']='QUOTED' if any(w in basis for w in ['quote','proforma','quotation']) or (rec.get('invoice_rm') is None and rec.get('quote_rm') is not None) else ('ACTUAL' if any(w in basis for w in ['actual','invoice']) or (not basis and rec.get('invoice_no')) else 'UNVERIFIED')   # 1D21: a row with an invoice number is an invoiced fee — a list without an "Actual / Quoted" column was left out of Insights and of every total
     rows.append(rec)
-   if count_skipped:warnings.append(f'{sheet}: skipped {count_skipped} non-record rows')
+   if count_skipped:warnings.append(f'{sheet}: {count_skipped} row{"" if count_skipped==1 else "s"} without a fee (totals, notes) not read')
    result[sheet]=rows
   return result,warnings
  finally:wb.close()

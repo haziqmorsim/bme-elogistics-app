@@ -265,7 +265,7 @@ function mapHtml(r,a,b,w=640,h=320,opt={}){
     <svg class="bmp-base" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><rect width="${w}" height="${h}" class="sea-bg"/>${base}</svg>
     ${tiles?`<div class="bmp-tiles">${tiles}</div>`:''}
     <svg class="bmp-over" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Route from ${esc(a.name)} to ${esc(b.name)}${kmTxt?', '+esc(kmTxt):''}">
-      <defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(P0[0])}" y1="${f(P0[1])}" x2="${f(P1[0])}" y2="${f(P1[1])}"><stop offset="0" stop-color="#0b9e86"/><stop offset="1" stop-color="#4c6fff"/></linearGradient></defs>
+      <defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(P0[0])}" y1="${f(P0[1])}" x2="${f(P1[0])}" y2="${f(P1[1])}"><stop offset="0" stop-color="#1c4fb8"/><stop offset="1" stop-color="#4c6fff"/></linearGradient></defs>
       ${trip}${tiles?'':towns}${ports}
       ${mid2}
       <g class="pin a" transform="translate(${f(P0[0])},${f(P0[1])})"><circle r="13" class="ring"/><circle r="9.5"/><text y="3.6" text-anchor="middle">A</text></g>
@@ -358,7 +358,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
   if(window.top!==window){try{const T=window.top.BMPlaces;if(T&&T.big){T.big({...v,dark});return}}catch(_){}}
   big({...v,dark})},true);
 function big({r,a,b,dark}){
-  const ov=document.createElement('div');ov.className='bmp-overlay'+(dark?' dark':'');ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Route map');
+  const ov=document.createElement('div');ov.className='bmp-overlay'+(dark?' dark':'');ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Route map');
   let street=false;
   // 1C59: a saved route keeps only its figures (the drawn line is left out to keep the record small) — the larger map
   // fetches the line again, so a sea trip follows the shipping lane and a road trip the road, never a straight line

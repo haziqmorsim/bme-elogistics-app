@@ -9,7 +9,9 @@
   if (window.BMReview) return;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const day = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ''; };
+  const day = v => { const t = /T\d\d:/.test(v || '') ? new Date(v) : null;   // 1D21: the day here — the kept time is UTC, so before 8 am it was yesterday
+    const s = t && !isNaN(t) ? `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` : v;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ''; };
   const user = () => { try { return window.BM_CURRENT_USER || (window.parent && window.parent !== window && window.parent.BM_CURRENT_USER) || {}; } catch (_) { return window.BM_CURRENT_USER || {}; } };
 
   /** every review of a record, oldest first (older single COO reviews included) */

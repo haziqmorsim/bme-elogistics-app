@@ -15,6 +15,8 @@ import uuid
 
 import audit_actor
 import db_backend as db
+import job_numbers
+import once
 from pathlib import Path
 
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
@@ -332,7 +334,8 @@ def save(data, actor):
     dest = _clean(data.get('destination'), 200)
     if not customer or not origin or not dest:
         raise ValueError('Customer, From and To are required')
-    trip_id = _clean(data.get('id'), 40) or str(uuid.uuid4())
+    fresh = '' if _clean(data.get('id'), 40) else once.new_id(data)
+    trip_id = _clean(data.get('id'), 40) or fresh or str(uuid.uuid4())
     if not re.fullmatch(r'[0-9a-fA-F-]{36}', trip_id):
         raise ValueError('Invalid trip id')
     now = _now()
@@ -344,6 +347,8 @@ def save(data, actor):
             # 1C93: a trip opened on this page and deleted by someone else meanwhile — not made again under a new number
             raise KeyError('This trip was deleted by someone else while you had it open — save it as a new trip')
         old = json.loads(row[0]) if row else {}
+        if row and fresh:   # 1D21: the same new form sent again (the answer of the first was lost): a change of the trip it made
+            data = dict(data, rev=data.get('rev') or 1)
         number = old.get('tripNo')
         if not number:
             top = 0                                          # the highest number given so far (a deleted trip's number is not reused)
@@ -356,7 +361,7 @@ def save(data, actor):
         trip.update({'id': trip_id, 'tripNo': number, 'customer': customer, 'origin': origin, 'destination': dest,
                      'project': _clean(data.get('project'), 60), 'validUntil': _date(data.get('validUntil')),
                      'validFrom': _date(data.get('validFrom')),   # 1C69: validity is a range (from … to)
-                     'date': _date(data.get('date')) or old.get('date') or now[:10],
+                     'date': _date(data.get('date')) or old.get('date') or job_numbers.my_day(now),
                      'lorries': _lorries(data.get('lorries')), 'trips': _trips(data.get('trips')), 'notes': _clean(data.get('notes'), 1000),
                      'requestedBy': _clean(data.get('requestedBy'), 80) or old.get('requestedBy') or who,
                      'updatedAt': now, 'updatedBy': who})
@@ -383,13 +388,14 @@ def save(data, actor):
             # 1C93: changed by someone else while this page had it open (another revision) — refused, unless what is sent
             # is exactly what is stored (the same person's save that went through but whose answer was lost)
             same = _content(old) == _content(trip)
-            if 'rev' in data and not same and _rev(data.get('rev')) != _rev(old.get('rev')):
+            if 'rev' in data and not same and _rev(data.get('rev')) != _rev(old.get('rev')) and not once.mine(old, actor):
                 raise Conflict('Someone else changed this trip while you had it open — nothing was saved; your changes are still on the page.',
                                {'rev': _rev(old.get('rev')), 'by': old.get('revBy') or old.get('updatedBy') or '', 'at': old.get('revAt') or old.get('updatedAt') or ''})
             if not same:
                 trip.update({'rev': _rev(old.get('rev')) + 1, 'revAt': now, 'revBy': who})
         else:
             trip.update({'rev': 1, 'revAt': now, 'revBy': who})
+        once.stamp(trip, actor)
         if row:
             c.execute('UPDATE bm_trip_requests SET payload=?,updated_at=? WHERE id=?', (json.dumps(trip, ensure_ascii=False), now, trip_id))
         else:
@@ -647,7 +653,7 @@ def similar(data):
             continue
         found.append({'kind': 'quotation', 'id': q['id'], 'number': q.get('quotationNumber'), 'customer': q.get('customer'),
                       'origin': q.get('origin') or '', 'destination': q.get('destination'), 'project': q.get('project'),
-                      'status': q.get('status'), 'date': str(q.get('updatedAt') or '')[:10], 'score': round(route * 60 + cust * 40),
+                      'status': q.get('status'), 'date': job_numbers.my_day(q.get('updatedAt')), 'score': round(route * 60 + cust * 40),
                       'sameRoute': route >= 0.75, 'cooReviewed': q.get('cooReviewed')})
     found.sort(key=lambda x: str(x.get('date') or ''), reverse=True)      # newest first …
     found.sort(key=lambda x: -x['score'])                                   # … within the same score
@@ -823,8 +829,8 @@ def register(sha, supplier, ref, quotation_id, trip_id, actor):
     if used:
         u = used[0]
         raise PermissionError('This supplier quotation%s was already used in %s%s on %s — it cannot be used again.' % (
-            (' (' + u['quoteRef'] + ')') if u.get('quoteRef') else '', __import__('job_numbers').display(u.get('quotationNumber')) or 'another job',
-            (' · ' + u['project']) if u.get('project') else '', str(u.get('usedAt') or '')[:10]))
+            (' (' + u['quoteRef'] + ')') if u.get('quoteRef') else '', job_numbers.display(u.get('quotationNumber')) or 'another job',
+            (' · ' + u['project']) if u.get('project') else '', job_numbers.day_text(u.get('usedAt'))))
     now = _now()
     who = audit_actor.actor_name(actor)
     with _conn() as c:

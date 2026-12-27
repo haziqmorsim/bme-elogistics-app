@@ -9,7 +9,7 @@ const API='/api/driver/'+tok;
 // the office's "See what the driver sees" (…?preview=1): every request says so; the plain link is the driver's
 const PV=/[?&]preview=1\b/.test(location.search);const Q=(path,more)=>{const x=[...(PV?['preview=1']:[]),...(more?[more]:[])];return path+(x.length?(path.includes('?')?'&':'?')+x.join('&'):'')};
 const STAGES=['Planned','At factory','Loaded','On the way','At site','Delivered','Any time'];
-const STAGE_C={'Planned':'#64748b','At factory':'#2f6fed','Loaded':'#5b5bf0','On the way':'#d98a0b','At site':'#8b5cf6','Delivered':'#0b9e86','Any time':'#e0456b'};
+const STAGE_C={'Planned':'#64748b','At factory':'#2f6fed','Loaded':'#5b5bf0','On the way':'#d98a0b','At site':'#8b5cf6','Delivered':'#11915a','Any time':'#e0456b'};
 const TIMES=[['arrived','Arrived at the factory'],['loaded','Loaded & secured'],['departed','Left the factory'],['siteArrived','Arrived at the site'],['delivered','Unloaded / delivered']];
 const I={
  cam:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
@@ -34,7 +34,7 @@ async function api(path,opts={}){const r=await fetch(Q(API+path),{cache:'no-stor
  if(r.status===410){stopped();throw new Error('stopped')}
  if(r.status===403&&j.otherPhone){otherPhone(j);throw new Error('stopped')}
  if(r.status===401&&j.signIn){signIn();throw new Error('stopped')}
- if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
+ if(!r.ok){const e=new Error(j.error||('Error '+r.status));e.status=r.status;throw e}return j}
 function forget(){queue=[];QDB.all().then(xs=>xs.forEach(x=>QDB.del(x.id)));try{['bm-drv-t-','bm-drv-n-','bm-drv-nq-'].forEach(k=>localStorage.removeItem(k+tok))}catch(_){}}
 function stopped(){D=null;forget();app.innerHTML=`<div class="dv-stop"><img src="/boilermech_energy_logo.png" alt="BoilerMech"><h1>This link is no longer active</h1>
  <p>The office stopped it, or the delivery is finished. If you still need to send photos or times, ask BoilerMech for a new link.</p></div>`}
@@ -83,7 +83,7 @@ async function restore(){if(!D||D.preview)return;const saved=await QDB.all();let
 // 1C63: live — what the office changes (a time it filled, a photo it removed, the link stopped) shows here by itself
 async function live(){if(!D||sending||busyTime||document.visibilityState==='hidden')return;
  try{const n=await api('?live=1');if(!D||sending||busyTime||!n||n.stamp===D.stamp)return;const y=scrollY;D=n;paint();try{scrollTo(0,y)}catch(_){}}catch(_){}}
-setInterval(live,12000);
+setInterval(()=>{live();sendTimes();sendNotes()},12000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){pump();sendTimes();sendNotes();live()}});
 async function load(){try{D=await api('');paint();restore();sendTimes();sendNotes()}catch(e){if(e.message!=='stopped')app.innerHTML=`<div class="dv-stop"><img src="/boilermech_energy_logo.png" alt="BoilerMech"><h1>Could not open the delivery</h1><p>${esc(e.message)}</p><button type="button" class="dv-btn primary" onclick="location.reload()">Try again</button></div>`}}
 
@@ -100,12 +100,16 @@ const saveN=()=>{try{noteDraft?localStorage.setItem(NKEY,noteDraft):localStorage
 function notesList(){const sent=(D.notes||[]),wait=noteWait.filter(w=>!sent.some(n=>n.cid===w.cid));
  if(!sent.length&&!wait.length)return '';
  return `<ol class="dv-notes">${sent.map(n=>`<li><div><time>${esc(fmtT(n.at))}</time>${D.preview?'':`<button type="button" class="dv-note-x" data-note-del="${esc(n.id)}" aria-label="Remove this note">${I.x}</button>`}</div><p>${esc(n.text)}</p></li>`).join('')}
-  ${wait.map(w=>`<li class="wait"><div><time>${esc(fmtT(w.at))} · waiting for signal</time></div><p>${esc(w.text)}</p></li>`).join('')}</ol>`}
+  ${wait.map(w=>`<li class="wait"><div><time>${esc(fmtT(w.at))} · ${sendingN&&navigator.onLine!==false?'sending…':'waiting for signal'}</time></div><p>${esc(w.text)}</p></li>`).join('')}</ol>`}
 let sendingN=false;
-async function sendNotes(){if(sendingN||!D||D.preview||!noteWait.length)return;sendingN=true;
- try{for(const w of noteWait.slice()){
-  try{D=await api('/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:w.text,cid:w.cid})});noteWait=noteWait.filter(x=>x.cid!==w.cid);saveN();toast('Note sent')}
-  catch(e){if(e instanceof TypeError)break;if(e.message==='stopped'){noteWait=[];saveN();return}noteWait=noteWait.filter(x=>x.cid!==w.cid);saveN();toast(e.message,true)}}}
+// 1D21: no signal, or the server is busy for a moment: kept on the phone and sent again (a time or a note was thrown away when the server answered "busy")
+const later=e=>e instanceof TypeError||(e.message!=='stopped'&&(!e.status||e.status>=500||e.status===429||e.status===408));
+async function sendNotes(say){if(sendingN||!D||D.preview||!noteWait.length)return;sendingN=true;
+ try{while(noteWait.length){const w=noteWait[0];
+  try{D=await api('/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:w.text,cid:w.cid})});noteWait=noteWait.filter(x=>x.cid!==w.cid);saveN();toast('Note sent to BoilerMech')}
+  catch(e){if(later(e)){if(say)toast((e instanceof TypeError?'No signal':'The server did not answer')+' — the note is kept on the phone and sends by itself');break}
+   if(e.message==='stopped'){noteWait=[];saveN();return}
+   noteWait=noteWait.filter(x=>x.cid!==w.cid);noteDraft=[w.text,noteDraft].filter(Boolean).join('\n').slice(0,1000);saveN();toast(e.message,true)}}}   // refused: the words are back in the box
  finally{sendingN=false;if(D)paint()}}
 function paint(){
  if(!D)return;const ae=document.activeElement,nf=ae&&ae.id==='dvNote'?[ae.selectionStart,ae.selectionEnd]:null;
@@ -126,7 +130,7 @@ function paintPage(){const ck=D.checklist||{done:0,total:0};const pct=ck.total?M
  <section class="dv-card"><h2>${I.clock}Times</h2><p class="dv-sub">Press <b>Now</b> when it happens. Your place is kept with the time.</p>
   <ol class="dv-times">${rows().map(([k,l,sv,sb],i)=>{const w=waitT[k],v=(sv!==undefined?sv:(D.times||{})[k])||(w&&w.value),b=w?{mine:true,place:!!(w.loc&&w.loc.lat!=null)}:(sb!==undefined?sb:(D.timesBy||{})[k])||{};const locked=v&&!b.mine;
    return `<li class="${v?'done':''}${w?' wait':''}"><i>${v?I.check:i+1}</i><div class="dv-t"><b>${esc(l)}</b><span>${v?esc(fmtT(v)):'Not yet'}${w?' · waiting for signal':''}${v&&b.mine&&!w?(D.preview?' · by the driver':' · you'):''}${v&&b.mine&&b.place?` · ${I.pin}place kept`:''}${locked?` · ${I.lock}filled by BoilerMech`:''}</span></div>
-    ${locked?'':`<button type="button" class="dv-btn ${v?'':'primary'}" data-now="${k}" ${busyTime?'disabled':''}>${busyTime===k?'Finding your place…':v?'Again':'Now'}</button>`}</li>`}).join('')}</ol></section>
+    ${locked?'':`<div class="dv-ta"><button type="button" class="dv-btn ${v?'':'primary'}" data-now="${k}" ${busyTime?'disabled':''}>${busyTime===k?'Finding your place…':v?'Again':'Now'}</button>${v&&!D.preview?`<button type="button" class="dv-off" data-off="${k}" aria-label="Take this time off — ${esc(l)}" ${busyTime?'disabled':''}>${I.x}</button>`:''}</div>`}</li>`}).join('')}</ol></section>
  <section class="dv-card" id="dvNotes"><h2>${I.note}Notes</h2><p class="dv-sub">Write what BoilerMech should know — a delay, a road closed, damage, who signed, where the goods were left. The office sees it at once.</p>
   ${notesList()}
   <label class="dv-note-in"><span class="dv-sr">Note</span><textarea id="dvNote" rows="3" maxlength="1000" placeholder="Type a note…" ${D.preview?'disabled':''}>${esc(noteDraft)}</textarea></label>
@@ -138,7 +142,7 @@ function paintPage(){const ck=D.checklist||{done:0,total:0};const pct=ck.total?M
     <div class="dv-acts"><label class="dv-btn ${ps.length?'':'primary'}">${I.cam}<span>${ps.length?'Add a photo':'Take photo'}</span><input type="file" accept="image/*" capture="environment" data-step="${esc(s.key)}" data-cam="1" hidden></label>
      <label class="dv-btn" title="Proof — a photo (JPG, PNG…) or a PDF from the phone">${I.clip}<span>Attach</span><input type="file" accept="image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp,.heic,.heif" multiple data-step="${esc(s.key)}" hidden></label></div></div>`}).join('')}</div>`).join('')}
  </section>
- <footer class="dv-foot">${I.shield}<span>This page shows only this delivery and works only for it. It stops when BoilerMech stops it${D.autoStop?' or soon after the delivery is done':''} (at the latest ${esc(fmtT(String(D.expiresAt||'').slice(0,16)))}).</span></footer>`;
+ <footer class="dv-foot">${I.shield}<span>This page shows only this delivery and works only for it. It stops when BoilerMech stops it${D.autoStop?' or soon after the delivery is done':''} (at the latest ${esc(fmtT(String(D.expiresAt||'')))}).</span></footer>`;
 }
 // photos: made small on the phone (long side 1600 px), then sent one by one; with no signal they wait
 // 1C63: JPG / PNG / WebP / PDF go as they are (made smaller when it helps); any other photo (HEIC, GIF…) becomes a JPG
@@ -147,7 +151,8 @@ function shrink(file){return new Promise(res=>{const nm=String(file.name||'').to
  const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
   const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   c.toBlob(b=>{URL.revokeObjectURL(u);res(b&&(must||b.size<file.size)?b:file)},'image/jpeg',.84)};img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})}
-async function addFiles(files,step,cam){for(const f of files){if(f.size>8*1024*1024&&!/^image\//.test(f.type)){toast('A PDF must be under 8 MB',true);continue}
+async function addFiles(files,step,cam){for(const f of files){if(!f.size){toast('This photo is empty — take it or choose it again',true);continue}
+  if(f.size>8*1024*1024&&!/^image\//.test(f.type)){toast('A PDF must be under 8 MB',true);continue}
   const blob=await shrink(f);const q={id:qid(),step,blob,name:f.name||'photo.jpg',taken:new Date(cam?Date.now():(f.lastModified||Date.now())).toISOString(),tries:0};queue.push(q);QDB.put(q)}
  paint();pump()}
 async function pump(){if(sending||!queue.length)return;sending=true;
@@ -157,7 +162,9 @@ async function pump(){if(sending||!queue.length)return;sending=true;
    queue.shift();QDB.del(q.id);D.photos=(D.photos||[]).concat([j.photo]);try{D=await api('')}catch(_){}paint()}
   catch(e){if(e.message==='stopped'){queue=[];break}
    const net=e instanceof TypeError;                 // no answer at all (weak signal): try again, the photo is kept
-   if(!net)q.tries++;if(!net&&(/must be|Send a photo|no longer on the list|at most/i.test(e.message)||q.tries>=6)){queue.shift();QDB.del(q.id);toast(e.message,true);paint();continue}
+   // 1D21: "no" from the office is final (not a photo, too big, the item is gone); only a busy server is asked again
+   const no=!net&&e.status>=400&&e.status<500&&![401,408,425,429].includes(e.status);
+   if(!net)q.tries++;if(!net&&(no||q.tries>=6)){queue.shift();QDB.del(q.id);toast(e.message,true);paint();continue}
    sending=false;paint();setTimeout(pump,net?10000:6000);return}}
  sending=false;if(D)paint();sendTimes()}
 addEventListener('online',()=>{pump();sendTimes();sendNotes()});
@@ -168,26 +175,31 @@ let sendingT=false;
 async function sendTimes(){if(sendingT||!D||D.preview||!Object.keys(waitT).length)return;sendingT=true;
  try{for(const [k,x] of Object.entries(waitT)){
   try{D=await api('/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,value:x.value,loc:x.loc})});delete waitT[k];saveT();toast('Time sent · '+fmtT(x.value))}
-  catch(e){if(e instanceof TypeError)break;if(e.message==='stopped'){waitT={};saveT();return}delete waitT[k];saveT();toast(e.message,true)}}}
+  catch(e){if(later(e))break;if(e.message==='stopped'){waitT={};saveT();return}delete waitT[k];saveT();toast(e.message,true)}}}
  finally{sendingT=false;if(D)paint()}}
 // where Now was pressed: the GPS first, then the ordinary way; the time is kept even without a place
 function whereNow(){return new Promise(res=>{if(!navigator.geolocation)return res(null);let done=false;const fin=v=>{if(!done){done=true;res(v)}};setTimeout(()=>fin(null),16000);
  const ok=p=>fin({lat:+p.coords.latitude.toFixed(6),lon:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy||0)});
  navigator.geolocation.getCurrentPosition(ok,e=>{if(e&&e.code===1)return fin({note:'Location not shared'});navigator.geolocation.getCurrentPosition(ok,()=>fin({note:'No location found'}),{enableHighAccuracy:false,timeout:9000,maximumAge:600000})},{enableHighAccuracy:true,timeout:6000,maximumAge:60000})})}
+const timeRow=k=>{const r=rows().find(x=>x[0]===k)||[k,'',''];return {label:r[1],at:(r[2]||(D.times||{})[k]||(waitT[k]||{}).value||'')}};
 app.addEventListener('click',async e=>{
+ const off=e.target.closest('[data-off]');
+ if(off&&!busyTime){const k=off.dataset.off,r=timeRow(k);if(!confirm(`Take off “${r.label} · ${fmtT(r.at)}”? Press Now again when it happens.`))return;   // 1D21: the wrong line was pressed
+  const was=waitT[k];delete waitT[k];saveT();
+  try{D=await api('/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,off:true})});toast('Taken off')}
+  catch(err){if(err instanceof TypeError){if(was&&!((D.times||{})[k]))toast('Taken off');else{if(was){waitT[k]=was;saveT()}toast('No signal — try again when you have signal',true)}}else if(err.message!=='stopped')toast(err.message,true)}
+  if(D)paint();return}
  const n=e.target.closest('[data-now]');
- if(n&&!busyTime){const k=n.dataset.now,val=nowLocal();busyTime=k;paint();const loc=await whereNow();
+ if(n&&!busyTime){const k=n.dataset.now,had=timeRow(k);if(had.at&&!confirm(`Change “${had.label}” from ${fmtT(had.at)} to now?`))return;   // 1D21: Again is not pressed by accident
+  const val=nowLocal();busyTime=k;paint();const loc=await whereNow();
   try{D=await api('/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,value:val,loc})});delete waitT[k];saveT();toast('Time kept · '+fmtT(val)+(loc&&loc.lat!=null?' · with your place':''))}
-  catch(err){if(err instanceof TypeError){waitT[k]={value:val,loc};saveT();toast('No signal — '+fmtT(val)+' is kept on the phone and sends by itself')}
+  catch(err){if(later(err)){waitT[k]={value:val,loc};saveT();toast((err instanceof TypeError?'No signal':'The server did not answer')+' — '+fmtT(val)+' is kept on the phone and sends by itself')}
    else if(err.message!=='stopped')toast(err.message,true)}
   busyTime='';if(D)paint();return}
  const na=e.target.closest('[data-note-add]');
  if(na){const text=noteDraft.trim();if(!text||D.preview)return;const cid='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-  na.disabled=true;
-  try{D=await api('/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,cid})});noteDraft='';saveN();toast('Note sent to BoilerMech')}
-  catch(err){if(err instanceof TypeError){noteWait.push({cid,text,at:new Date().toISOString()});noteDraft='';saveN();toast('No signal — the note is kept on the phone and sends by itself')}
-   else if(err.message!=='stopped')toast(err.message,true)}
-  paint();return}
+  // 1D21: into the list at once, and sent from there: on a slow line a second tap sent it twice, and what was typed meanwhile was wiped
+  noteWait.push({cid,text,at:new Date().toISOString()});noteDraft='';saveN();const going=sendNotes(true);paint();await going;return}
  const nd=e.target.closest('[data-note-del]');
  if(nd){if(!confirm('Remove this note?'))return;try{D=await api('/note/'+nd.dataset.noteDel+'/delete',{method:'POST'});paint();toast('Note removed')}catch(err){if(err.message!=='stopped')toast(err.message,true)}return}
  const d=e.target.closest('[data-del]');

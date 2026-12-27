@@ -41,7 +41,7 @@ check('3D packing lists the same steps ("Half-full — go together"), applies th
       "type:'combine'" in board and 'function combineInto(h,guests)' in board and "combine:'Half-full — go together'" in board
       and '→ can go into ${esc(base(c.host).id)}' in board and '← ${esc(c.guests.map(g=>base(g).id).join(\', \'))} can go into it' in board)
 check('… the Combine page and 3D packing share one plan (planOf / replan; a saved plan is kept on the list)',
-      'function planOf(list)' in board and 'function replan(list)' in board and 'S.src.plan=changed()?value:null;' in board
+      'function planOf(list)' in board and 'function replan(list)' in board and 'at.src.plan=had?value:null;' in board
       and "const B=ctx.board&&ctx.board();try{if(B&&B.replan)B.replan(x)}catch(e){}" in cb)
 check('Analysis counts the steps among what can be gained', "kind:'combine'" in page and "combine:['Half-full packages','k-review']" in page)
 check('English only in the new files', not re.search('[一-鿿]', cb + cbcss + read('backend/packing_combine_ai.py')))
@@ -246,8 +246,8 @@ check('… and the printed comparison: an "Includes" line under the lump sum, su
 check('a locked (approved) job: no "Edit prices" in Analysis (a "Locked" chip says why), the worksheet inputs off, the server refuses a save',
       "const jaEditable=()=>!!doc&&!isFinalLocked()&&!doc.finalizedAt&&doc.managementDecision?.status!=='Manager Approved'" in qw
       and "locked:()=>!!doc&&(isFinalLocked()||!!doc.finalizedAt||doc.managementDecision?.status==='Manager Approved')," in qw
-      and "setBid:(rid,sid,key,value)=>{if(!jaEditable())return false;" in qw and 'ja-lockchip' in ja and "el.disabled=locked&&!el.closest('#historyPricePanel,#jaPage')" in qw
-      and "Finalized quotation is locked. Duplicate for a new revision." in qb_src)
+      and "setBid:(rid,sid,key,value)=>{if(!jaEditable())return false;" in qw and 'ja-lockchip' in ja and "el.disabled=shut&&!el.closest('#historyPricePanel,#jaPage')" in qw
+      and "This job is approved and locked. Duplicate it for a new revision." in qb_src)
 check('M and C ticks: both always shown to everyone; the manager ticks only M, the COO only C, nobody else (an admin neither) — the server checks it too',
       "const canTick=as=>{if(as==='manager'){try{if(api.approver)return role()!=='admin'&&!!api.approver()}catch(_){}}return role()===as};" in ja and "const tickCols=()=>['manager','coo'];" in ja and 'ja-tmark ${as} none' in ja   # 1C91: M is the approver's
       and qb.FEE_CHECK_ROLES == {'manager': ('manager',), 'coo': ('coo',)})
@@ -336,7 +336,7 @@ check('… a new draft (a package added first, the order changed, G-04 changed):
       and n2['kept'] == 2 and n2['dropped'] == 2 and n2['changed'] == ['G-04'] and n2['moved'] and [e[1] for e in f2['ref']] == [q['sig'] for q in v2], (f2, n2))
 check('… 3D packing and Combine say so, in words; saving the plan again makes it the plan of the new draft',
       'window.BMPlanNote=planNoteHtml' in board and 'pkb-follow' in board and "window.BMPlanNote(x.planNote,'combine')" in cb
-      and 'x.planNote=null' in cb and 'S.src.planNote=null' in board and 'This list changed since its packing plan was saved.' in board)
+      and 'x.planNote=null' in cb and 'at.src.planNote=null' in board and 'This list changed since its packing plan was saved.' in board)
 check('… a plan made before (no fingerprints) is left as it is; a bad fingerprint list is not kept',
       PA.follow_plan({'moves': [{'from': 0, 'item': 0, 'to': 1}]}, v2) == ({'moves': [{'from': 0, 'item': 0, 'to': 1}]}, None)
       and 'ref' not in PA.clean_plan({'ref': [['G-01', 'nothex']]}) and 'ref' not in PA.clean_plan({'ref': 'x'}))

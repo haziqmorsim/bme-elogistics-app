@@ -15,7 +15,7 @@ const FRAMES={quotation:'quotationFrame',verification:'verificationFrame'};
 const HELP={
  quotation:['**+ Create Job** starts a new one; open a job to compare its suppliers line by line.','Type each supplier\'s rate and quantity in its column — fees subtotal, SST, grand total and the lowest supplier update by themselves.','Map supplier quote reads a supplier\'s PDF, Excel or e-mail into its column.','When it is complete, press **Send to Manager**; once approved it is locked and a draft work order is made from it.'],
  workorder:['**Blank work order** starts an empty one; **From approved job** fills in the supplier, lines, rates and SST.','Save keeps a draft; Issue locks it and it can be printed for signing.','After signing, Upload the signed copy (a scan or a phone photo) on the issued work order.','Revise makes the next revision — the issued copy stays under Earlier issued copies.'],
- request:['New trip: the customer, From and To (the road distance is worked out), the vehicles and how long the price must be valid.','Then scan the suppliers\' quotations — their vehicle rates fall into place — and confirm.','A quoted trip links to its quotation and, later, its work order.'],
+ request:['New trip: the customer, From and To (the road distance is worked out), the vehicles and how long the price must be valid.','Then scan the suppliers\' quotations — their vehicle rates fall into place — and confirm.','A quoted trip links to its job and, later, its work order.'],
 delivery:['New delivery: the trip (From and To — the road distance and the lorry\'s driving time are worked out), the vehicle ordered and the one that came.','Photos: one list by stage — take or attach them; the times fill in from the photos, or press Now.','Driver link: send the driver a link for this delivery\'s photos and times only; stop it any time.'],
  verification:['Scan the supplier\'s invoice and choose its job (J-number).','Each fee is compared with the job\'s quote: matched fees are fine, differences need a reason.','Submit the review for manager approval; the COO reviews it afterwards.'],
  invoice:['Drop invoices (PDF or photos) — the fee lines, service codes and segments are read for you.','Check the lines, then confirm to add them to the records.'],
@@ -28,14 +28,14 @@ delivery:['New delivery: the trip (From and To — the road distance and the lor
  manage:['Add, edit or archive fee records (with edit rights).'],
  master:['The master list of fee categories and codes used to classify fees.']};
 const ASK={
- quotation:['Which supplier is cheapest here?','Explain the fees on this quotation','Is this rate normal compared with history?'],
- quotationLibrary:['Which quotations are waiting for approval?','Find the latest quotation for a project','What can I do on this page?'],
- workorder:['Summarise this work order','Does it match its quotation?','What do I do after it is signed?'],
- workorderList:['Which work orders are still drafts?','How much did we issue this month?','How do I make a work order from a quotation?'],
+ quotation:['Which supplier is cheapest here?','Explain the fees on this job','Is this rate normal compared with history?'],
+ quotationLibrary:['What is waiting for me?','Show the latest jobs','What can I do on this page?'],
+ workorder:['Summarise this work order','Does it match its job?','What do I do after it is signed?'],
+ workorderList:['Which work orders are still drafts?','How much did we issue this month?','How do I make a work order from a job?'],
 delivery:['Which deliveries are still missing photos?','Which lorries were not as ordered?','Where did the lorries wait longest?'],
  deliveryOne:['Summarise this delivery','Which photos are still missing?','Was the lorry as ordered, and how long did it wait?'],
  request:['Have we quoted a similar trip before?','What should I do next for this trip?','Which vehicle is right for this cargo?'],
- verification:['Why is this invoice different from the quotation?','Which fees still need a reason?','Is this invoice ready to submit?'],
+ verification:['Why is this invoice different from the quote?','Which fees still need a reason?','Is this invoice ready to submit?'],
  verificationList:['Which invoice reviews still need attention?','How do I check a new invoice?','What does each review stage mean?'],
  insights:['What stands out in these figures?','Which supplier costs us the most?','Explain the cost map'],
  journey:['Where is the most money spent in the journey?','Explain the journey stages','Which fees belong to each stage?'],
@@ -144,7 +144,7 @@ function pageAnswer(q,c){
    +(rows.some(x=>x.linesMissing)?'\n\nA supplier with missing lines is not comparable yet — its total is lower only because lines are empty.':'')}
  if(ow&&/total|sum|summar|amount|line|cost|price|what/.test(s)){
   const t=ow.totals||{};return `**Work order ${escapeMd(ow.woNo||'(new)')}** · ${escapeMd(ow.status||'')}${ow.supplier?' · '+escapeMd(ow.supplier):''}\n\n- ${t.items||0} item(s), subtotal ${RM(t.subtotal)}, SST ${RM(t.sst)}, **total ${RM(t.total)}** (${escapeMd(ow.currency||'MYR')})\n`
-   +(ow.fromQuotation?`- Made from quotation ${escapeMd(ow.fromQuotation.number)}\n`:'')+(ow.signedCopy?`- Signed copy kept (${escapeMd(String(ow.signedCopy.at||'').slice(0,10))})\n`:(ow.status==='Issued'?'- No signed copy yet — print it, sign it and use **Upload the signed copy**.\n':''))
+   +(ow.fromQuotation?`- Made from quotation ${escapeMd(ow.fromQuotation.number)}\n`:'')+(ow.signedCopy?`- Signed copy kept (${escapeMd(isNaN(new Date(ow.signedCopy.at||''))?'':new Date(ow.signedCopy.at).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))})\n`:(ow.status==='Issued'?'- No signed copy yet — print it, sign it and use **Upload the signed copy**.\n':''))
    +(ow.lines||[]).slice(0,8).map(l=>`- ${escapeMd(l.description)} — ${l.qty||0} ${escapeMd(l.uom||'')} × ${RM(Number(l.unitPrice))} = ${RM(l.amount)}`).join('\n')}
  if(or&&/differ|why|varian|attention|reason|mismatch|wrong|check|ready|submit/.test(s)){
   const cm=or.comparison||{};const bad=(or.lines||[]).filter(l=>['variance','unmatched','evidence'].includes(l.result));
@@ -177,7 +177,7 @@ const log=$('.bmb-log'),ta=$('textarea'),form=$('form'),panel=$('.bmb-panel'),fa
 function firstName(){const n=String(user&&(user.displayName||user.username)||'').trim();return n?n.split(/[\s@.]/)[0].replace(/^./,c=>c.toUpperCase()):''}
 function greeting(c){const n=firstName();const k=askKey(c);
  const where=c.label&&c.label!==c.title?`I can see **${escapeMd(c.label)}** on your screen.`:`You're on **${escapeMd(c.title)}**.`;
- return {role:'bot',greet:true,text:`Hi${n?' '+n:''}! 👋 I'm Ollie, your BoilerMech assistant. How can I help you today?\n\n${where} Ask me about it — or about any fee, quotation, supplier or shipment.`,chips:(ASK[k]||ASK.any).slice(0,3),view:c.view,k,label:c.label||c.title,at:Date.now()}}
+ return {role:'bot',greet:true,text:`Hi${n?' '+n:''}! 👋 I'm Ollie, your BoilerMech assistant. How can I help you today?\n\n${where} Ask me about it — or about any job, fee, supplier or shipment.`,chips:(ASK[k]||ASK.any).slice(0,3),view:c.view,k,label:c.label||c.title,at:Date.now()}}
 function bubble(m){
  if(m.role==='me')return `<div class="bmb-msg me"><div class="bmb-bubble">${(m.files||[]).length?`<span class="bmb-sent-files">${m.files.map(f=>`<span>${CLIP}${escapeHtml(f)}</span>`).join('')}</span>`:''}${escapeHtml(m.text).replace(/\n/g,'<br>')}</div></div>`;
  const body=md(m.text,m.refs||{})+(m.extra||'');

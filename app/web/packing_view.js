@@ -27,7 +27,8 @@ function load(){
   const n=document.createElement('link');n.rel='stylesheet';n.href='packing_list.css'+Q('packing_list.css','1C82');document.head.append(n);    // 1C80: the open list (bar, Overview, Packages, Containers) — loaded last
   const files=[...(window.BM3D?[]:['bm3d.js']),'packing_fit.js','packing_shapes.js','packing_3d.js','packing_board.js','packing_photos.js?v=1C80','packing_load.js','packing_combine.js',...(window.BMLorry?[]:['bm_lorry.js']),'lorry_3d.js','packing_combine3d.js','packing_lorry.js','packing_loadplan.js','packing_draft.js','packing_page.js'];
   files.forEach((f,i)=>{const s=document.createElement('script');s.src=f.includes('?')?f.replace(/\?v=([\w.-]+)$/,(m,v)=>Q(f.split('?')[0],v)):f+Q(f);s.async=false;
-   if(i===files.length-1){s.onload=()=>{try{window.BMPackingPage.mount($('pkApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>reject(new Error('Packing list page could not load'));}
+   if(i===files.length-1)s.onload=()=>{try{window.BMPackingPage.mount($('pkApp'));resolve()}catch(e){loading=null;reject(e)}};
+   s.onerror=()=>{loading=null;reject(new Error('The Packing List could not load — check the connection and try again'))};   // 1D21: any of its files, and the page can be opened again
    document.body.append(s);});
  });
  return loading;
@@ -35,7 +36,7 @@ function load(){
 const OTHERS=['deliveryView','requestView','workOrderView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='packing';
- document.body.classList.remove('bm-quotation-active','bm-workorder-active','bm-request-active','bm-delivery-active');document.body.classList.add('bm-packing-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-workorder-active','bm-request-active','bm-delivery-active');document.body.classList.add('bm-packing-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='packing';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  // V1C·16: the Excel Import Center is shown by a class, not hidden by .hide — close it, or it stays on top

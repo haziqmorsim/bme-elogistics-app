@@ -49,31 +49,31 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
-        if not row:raise KeyError('Quotation not found')
+        if not row:raise KeyError('This job no longer exists — it may have been deleted')
         payload=json.loads(row[0]);previous=current_status(payload)
         if action=='to_preparing' and (not isinstance(reason,str) or len(reason.strip())<10):
             raise ValueError('A written return reason of at least 10 characters is required')
         if action=='to_manager' and previous not in ('Preparing','Manager Review'):
-            raise QuotationConflict('Return to preparation before sending back to Manager')
+            raise QuotationConflict('Send the job back to preparing before it goes to the manager again')
         # V164G: a quotation the manager prepared himself goes straight to the COO (no self-review step)
         import access_control   # 1C91: "the manager" here is whoever holds the Approve right
         approver=access_control.can_approve(actor or {})
         manager_direct=action=='to_coo' and previous=='Preparing' and approver
         if action=='to_coo' and previous not in ('Manager Review',) and not manager_direct:
-            raise QuotationConflict('Send quotation to Manager Review first' if previous!='Manager Approved' else 'Already approved by the manager — it now waits for the invoice')
+            raise QuotationConflict('Send the job to the manager first' if previous!='Manager Approved' else 'Already approved by the manager — it now waits for the invoice')
         # 1D05: an approved and locked job can be sent back by an approver (a cheaper quotation came in): it is opened again
         reopen=previous=='Finalized' and action=='to_preparing'
         if reopen and not approver:raise PermissionError('Only an approver may send an approved job back')
         if reopen and (payload.get('finalizedBy') or {}).get('kind')=='invoice':
             raise QuotationConflict('This job was locked by its approved invoice. Return that invoice in AI Verification first, then send the job back.')
-        if previous=='Finalized' and not reopen:raise QuotationConflict('Finalized quotation is read-only. Ask an approver to send it back, or duplicate it for a new revision.')
+        if previous=='Finalized' and not reopen:raise QuotationConflict('This job is approved and locked. Ask an approver to send it back, or duplicate it for a new revision.')
         # 1C23: the manager approves; the COO approves the invoice later, which finalizes the quotation
         newstatus={'to_manager':'Manager Review','to_coo':'Manager Approved','to_preparing':'Preparing','finalize':'Finalized'}[action]
         if action=='finalize':
             # 1C36: the manager approves from Manager Review (or a quotation he prepared himself); quotations that were
             # already with the COO or waiting for an invoice under the old flow can be approved as well
             if previous not in ('Manager Review','COO Review','Manager Approved') and not (previous=='Preparing' and approver):
-                raise ValueError('Send the quotation to the manager before approving it')
+                raise ValueError('Send the job to the manager before approving it')
             suppliers=payload.get('suppliers') or []
             chosen=next((s for s in suppliers if s.get('id')==supplier_id),None)
             if not chosen or not str(chosen.get('name','')).strip():
@@ -135,11 +135,11 @@ def coo_review(doc_id,actor,note=''):
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
-        if not row:raise KeyError('Quotation not found')
+        if not row:raise KeyError('This job no longer exists — it may have been deleted')
         payload=json.loads(row[0])
         # 1C37: as soon as the user has sent it to the manager, or after the manager approved it
         if current_status(payload) not in ('Manager Review','COO Review','Manager Approved','Finalized'):
-            raise QuotationConflict('A quotation is reviewed after it is sent to the manager')
+            raise QuotationConflict('A job is reviewed after it is sent to the manager')
         stage=current_status(payload)
         try:entry=record_review.add(payload,actor,note,stage)
         except record_review.AlreadyReviewed as exc:raise QuotationConflict(str(exc))
@@ -162,12 +162,12 @@ def finalize_from_invoice(doc_id, supplier_id, actor, invoices):
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
-        if not row:raise KeyError('Quotation not found')
+        if not row:raise KeyError('This job no longer exists — it may have been deleted')
         before=json.loads(row[0]);payload=json.loads(row[0]);previous=current_status(payload)
         if previous=='Finalized':return None
         if previous in ('Preparing','Manager Review'):
             # the manager has not approved the quotation yet — it is finalized when he does
-            raise QuotationConflict('The quotation is still in '+previous+' — it is finalized when the manager approves it')
+            raise QuotationConflict('The job is still in '+previous+' — it is finalized when the manager approves it')
         refs=', '.join(str(x.get('invoiceRef') or '') for x in invoices if x.get('invoiceRef'))
         payload['selectedSupplierId']=supplier_id
         payload['finalizedAt']=now
@@ -534,7 +534,7 @@ def get_status(doc_id):
     """Workflow status only (no fee rows / images) — used by permission checks on every save."""
     with _connect() as conn:
         row=conn.execute("SELECT payload::jsonb->'managementDecision', payload::jsonb->>'finalizedAt' FROM quotation_documents WHERE id=?",(doc_id,)).fetchone()
-    if row is None:raise KeyError('Quotation not found')
+    if row is None:raise KeyError('This job no longer exists — it may have been deleted')
     decision=row[0]
     if isinstance(decision,str):
         try:decision=json.loads(decision)
@@ -546,7 +546,7 @@ def duplicate_doc(doc_id,actor=None):
     """V163A: copy a quotation on the server (one request instead of download + upload)."""
     with _connect() as conn:
         row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
-    if row is None:raise KeyError('Quotation not found')
+    if row is None:raise KeyError('This job no longer exists — it may have been deleted')
     dup=json.loads(row[0])
     dup['id']=str(uuid.uuid4())
     dup.pop('excelSource',None)
@@ -568,7 +568,7 @@ def get_doc(doc_id,include_source=True):
         else:
             # The editor never needs the original Excel cells (kept for audit); skip them.
             row=conn.execute("SELECT (payload::jsonb - 'excelSource')::text,updated_at FROM quotation_documents WHERE id=?",(doc_id,)).fetchone()
-    if row is None:raise KeyError('Quotation not found')
+    if row is None:raise KeyError('This job no longer exists — it may have been deleted')
     if not re.fullmatch(r'Q-\d+', str((json.loads(row[0]).get('quotationNumber') or ''))):
         with _connect() as conn:
             conn.execute('BEGIN IMMEDIATE')
@@ -687,7 +687,7 @@ def fee_check(doc_id,row_id,as_,on,actor=None):
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         got=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
-        if got is None:raise KeyError('Quotation not found')
+        if got is None:raise KeyError('This job no longer exists — it may have been deleted')
         doc=json.loads(got[0])
         rows=[r for sec in doc.get('sections') or [] for r in (sec.get('rows') or []) if isinstance(r,dict)]
         row=next((r for r in rows if str(r.get('id') or '')==row_id),None)
@@ -726,7 +726,7 @@ def save_doc(doc,actor=None):
             if doc.get('_dbRevision')!=previous[0]:
                 raise QuotationConflict('Quotation changed in another session. Reopen the latest version.')
             if current_status(old)=='Finalized':
-                raise QuotationConflict('Finalized quotation is locked. Duplicate for a new revision.')
+                raise QuotationConflict('This job is approved and locked. Duplicate it for a new revision.')
             doc['quotationNumber']=_apply_requested_number(conn,doc,doc_id,old.get('quotationNumber') or _next_quotation_number(conn))
             doc['createdBy']=old.get('createdBy') or 'Legacy record (not recorded)'
             doc['createdByUserId']=old.get('createdByUserId')
@@ -786,11 +786,11 @@ def delete_doc(doc_id,actor=None):
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
         row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
-        if not row:raise KeyError('Quotation not found')
+        if not row:raise KeyError('This job no longer exists — it may have been deleted')
         # V100A: never orphan invoice verifications or approved Journey ACTUAL lines.
         verification_table=conn.execute("SELECT to_regclass('bm_invoice_verifications')").fetchone()[0]
         if verification_table and conn.execute('SELECT 1 FROM bm_invoice_verifications WHERE quote_id=? LIMIT 1',(doc_id,)).fetchone():
-            raise QuotationConflict('This quotation is linked to an Invoice Verification. Deletion is blocked to preserve approved fee evidence and audit history.')
+            raise QuotationConflict('An invoice check in AI Verification belongs to this job, so it cannot be deleted. Delete that invoice check first.')
         # 1C65: a work order made from it keeps pointing at it — cancel or delete the work order first
         wo_table=conn.execute("SELECT to_regclass('bm_work_orders')").fetchone()[0]
         if wo_table:
@@ -798,7 +798,7 @@ def delete_doc(doc_id,actor=None):
                 try:wo=json.loads(wo_payload)
                 except ValueError:continue
                 if ((wo.get('source') or {}).get('id')==doc_id) and wo.get('status')!='Cancelled':
-                    raise QuotationConflict('Work order %s was made from this quotation. Cancel or delete the work order first.'%(wo.get('woNo') or ''))
+                    raise QuotationConflict('Work order %s was made from this job. Cancel or delete the work order first.'%(wo.get('woNo') or ''))
         number=json.loads(row[0]).get('quotationNumber','')
         audit_actor.log_event(conn,'quotation',doc_id,'DELETE',actor,before=json.loads(row[0]),
                               detail={'quotationNumber':number})

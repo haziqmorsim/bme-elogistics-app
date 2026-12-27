@@ -309,6 +309,9 @@ html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td{
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#10b981}
 html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest{color:#047857}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest::before{content:"Lowest · ";font-size:10.5px;font-weight:700;letter-spacing:.04em;opacity:.85}
+/* 1D21: a supplier with fees not priced is never "Lowest"; its total says how many are missing */
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-part::before{content:attr(data-part);font-size:11px;font-weight:600;letter-spacing:0;color:#fbbf24}
+html[data-theme="light"] #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-part::before{color:#92400e}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot tr[hidden]{display:none}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-num,#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-fee{position:sticky;z-index:6}
 #quoteEditor #sectionList .quote-grid tfoot.xl-foot td.sticky-num{left:0}

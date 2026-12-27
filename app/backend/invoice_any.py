@@ -153,6 +153,12 @@ def supplier(lines):
     cut = next((i for i, l in enumerate(lines[:30]) if TO.search(l)), min(len(lines), 14))
     best = ''
     for l in lines[:max(cut, 1)][:14]:
+        # 1D21: from the table's heading on there are charges, not the issuer ("1 Transportation 3T trip … 101.00 101.00" was
+        # taken for a company, so every page of one invoice had another "supplier" and became an invoice of its own)
+        if re.search(r'\bdescription\b', l, _F) and re.search(r'\b(?:amount|qty|quantity|unit\s*price|rate)\b', l, _F):
+            break
+        if re.match(r'\W*\d{1,3}[.)]?\s+\S', l) and re.search(r'\d\.\d{2}\b', l):
+            continue
         # the title or the buyer on the same line: "EXAMPLE CO SDN BHD    INVOICE"
         t = re.split(r'\s+(?=(?:tax\s+)?invoice\b|invois\b|bill\s+to\b)|\s{3,}|\|', l, flags=_F)[0]
         t = re.sub(r'\(?\s*(?:co(?:mpany)?\.?\s*(?:reg\.?\s*)?no\.?\s*:?\s*)?\(?\s*(?:\d{12}|\d{5,9}\s*-\s*[A-Z])\s*\)?.*$', '', t, flags=_F)

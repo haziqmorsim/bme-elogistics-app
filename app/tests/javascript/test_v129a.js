@@ -40,7 +40,7 @@ assert.equal(feeDiagnosis(l('Truck',200,'x',{flags:['EQUIPMENT_MISMATCH']}),q('x
 assert.equal(feeDiagnosis(l('Truck',200,'x',{flags:['QUANTITY_MISMATCH']}),q('x',200),0,false).key,'quantity');
 r=data([l('Approved fee',120,'x',{status:'VerifiedQuotation'})],[q('x',100)]);
 context.state.record=r;d=dashboardData(r);assert.equal(d.approvedVariance,1);
-assert(dashboardHtml(r).includes('COO approved · variance'));
+assert(dashboardHtml(r).includes('Approved · difference'));
 assert(dashboardHtml(r).includes('Largest price differences'));
 assert(!dashboardHtml(data([l('<script>alert(1)</script>',2,null)],[])).includes('<script>alert'));
 console.log('V129A REGRESSION PASS: grouped PDF drawer comparison, diagnostic questions, graph controls, long Q-number, HTML escaping, approved variance transparency');

@@ -35,14 +35,14 @@ function render(){
  panel.innerHTML=`<div class="bmn-head"><b>Approvals</b><span>${n?n+' new':'nothing new'}</span>${n?'<button type="button" class="bmn-all" data-all>Mark all read</button>':''}</div>
   ${w?`<button type="button" class="bmn-wait" data-wait><b>${w}</b><span>invoice review${w===1?'':'s'} waiting for you</span><em>Open AI Verification →</em></button>`:''}
   <div class="bmn-list">${it.length?it.map((x,i)=>`<button type="button" class="bmn-item ${x.read?'':'new'}${later[i]?' old':''}" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${esc(x.refId)}">
-   <span class="bmn-ic ${x.kind==='quotation'?'q':x.kind==='delivery'?'d':'v'}" aria-hidden="true">${x.kind==='quotation'?'Q':x.kind==='delivery'?'DL':'AI'}</span>
+   <span class="bmn-ic ${x.kind==='quotation'?'q':x.kind==='delivery'?'d':'v'}" aria-hidden="true">${x.kind==='quotation'?'J':x.kind==='delivery'?'DL':'AI'}</span>
    <span class="bmn-tx"><b>${esc(x.title)}</b>${line(x,later[i])}<small class="bmn-meta">${esc(ago(x.at))}${MAIL[x.email]?' · '+esc(MAIL[x.email]):''}</small></span></button>`).join('')
-   :'<p class="bmn-empty">When an invoice review or a quotation is sent to you — or returned, or approved — or a driver sends photos or times, it appears here.</p>'}</div>
-  <p class="bmn-foot">${data.mail?'You also get these by e-mail.':'E-mail is not set up yet — notifications show here. An administrator can set up e-mail under Users → E-mail notifications.'}</p>`}
+   :'<p class="bmn-empty">When an invoice review or a job is sent to you — or returned, or approved — or a driver sends photos or times, it appears here.</p>'}</div>
+  <p class="bmn-foot">${data.mail?'You also get these by e-mail.':'E-mail is not set up yet — notifications show here. An administrator can set up e-mail under User Management → E-mail notifications.'}</p>`}
 /* V1C·20: the first line says what to do ("To do: Please approve or reject it."), then the record */
-function line(x,moved){const L=String(x.body||'').split('\n').filter(Boolean);const todo=/^(Invoice review|Quotation):/.test(L[0]||'')?'':L.shift();
+function line(x,moved){const L=String(x.body||'').split('\n').filter(Boolean);const todo=/^(Invoice review|Quotation|Job):/.test(L[0]||'')?'':L.shift();const note=x.kind==='delivery'?'':(L.find(t=>/^Note: ./.test(t))||'').slice(6);   // 1D21: the reason it was sent back for
  const act=/^To do:/.test(todo||'');
- const rest=L.slice(1,3).join(' · ');return (todo?(act&&moved?`<small class="bmn-todo done">${x.todo==='rules'?`Nothing needed from you — under the current approval steps this step is the ${esc(x.todoBy==='coo'?'COO':x.todoBy||'other role')}'s.`:'Done — this step has moved on (see the newer notice above).'}</small>`:`<small class="bmn-todo ${act?'act':''}">${esc(todo)}</small>`):'')+(rest?`<small>${esc(rest)}</small>`:'')}
+ const rest=L.slice(1,3).join(' · ');return (todo?(act&&moved?`<small class="bmn-todo done">${x.todo==='rules'?`Nothing needed from you — under the current approval steps this step is the ${esc(x.todoBy==='coo'?'COO':x.todoBy||'other role')}'s.`:'Done — this step has moved on (see the newer notice above).'}</small>`:`<small class="bmn-todo ${act?'act':''}">${esc(todo)}</small>`):'')+(note&&!moved?`<small class="bmn-note">“${esc(note.length>220?note.slice(0,219)+'…':note)}”</small>`:'')+(rest?`<small>${esc(rest)}</small>`:'')}
 async function load(){const d=await call('/api/notifications'+(data&&data.v?'?v='+encodeURIComponent(data.v):''));if(d&&!d.same){data=d;render()}}   // 1C33: unchanged → a few bytes
 async function onPanel(e){
  if(e.target.closest('[data-wait]')){toggle(false);view('verification');return}

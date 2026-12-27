@@ -73,7 +73,8 @@
    *  o.tab()        shows the tab the page is on (the Back button can come from another tab of Quote Data) */
   function pages(id, o) {
     MODS[id] = o; const H = window.history || {}, now = () => { const s = H.state; return s && s.qd === id ? s : null; };
-    const put = (how, s) => { try { H[how](s, '', window.location.href); o.last = s; } catch (_) { /* a browser that does not allow it: the page works without */ } };
+    const step = () => { const s = H.state; return s && s.bmv ? { bmv: s.bmv, bmn: s.bmn } : {}; };   // 1D21: the step of the whole page (bm_back.js) stays on it
+    const put = (how, s) => { try { H[how]({ ...s, ...step() }, '', window.location.href); o.last = s; } catch (_) { /* a browser that does not allow it: the page works without */ } };
     o.last = now();
     return { now,
       /** the page of `s` is opened from the one shown now (which is found again where it was scrolled to) */

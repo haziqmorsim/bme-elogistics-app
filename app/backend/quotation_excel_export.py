@@ -65,18 +65,26 @@ def make_excel(doc):
     for r,k,v in info:
         ws.cell(r,1,k).font=Font(name='Arial',bold=True,size=10,color=INK)
         ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)
-        ws.cell(r,2,txt(v));ws.cell(r,2).alignment=Alignment(wrap_text=True,vertical='center')
+        ws.cell(r,1).alignment=Alignment(vertical='center')
+        ws.cell(r,2,txt(v));ws.cell(r,2).alignment=Alignment(wrap_text=True,vertical='center');ws.cell(r,2).font=Font(name='Arial',size=10,color=INK)
         ws.row_dimensions[r].height=24
     import job_numbers
     ws.cell(3,6,'Job No.');ws.cell(3,8,txt(job_numbers.display(doc.get('quotationNumber'))))   # 1C75: J-<n>
-    ws.cell(4,6,'Date');ws.cell(4,8,txt(meta.get('date')))
+    day=lambda v:'/'.join(reversed(str(v)[:10].split('-'))) if re.fullmatch(r'\d{4}-\d{2}-\d{2}',str(v or '')[:10]) else str(v or '').strip()   # 1D21: every date as 31/01/2027
+    ws.cell(4,6,'Date');ws.cell(4,8,txt(day(meta.get('date'))))
     if local:ws.cell(5,6,'Lorry');ws.cell(5,8,txt(meta.get('lorry')))
     else:ws.cell(5,6,'CBM / m³');ws.cell(5,8,num(meta.get('cbm')))
     ws.cell(6,6,'Weight / KG');ws.cell(6,8,num(meta.get('weight')))
     if str(meta.get('trips') or '').strip():ws.cell(8,6,'No. of trips');ws.cell(8,8,num(meta.get('trips')) or txt(meta.get('trips')));ws.cell(8,6).font=Font(name='Arial',size=10,bold=True,color=INK)   # 1C83
     ws.cell(7,6,'Cargo');ws.merge_cells(start_row=7,start_column=8,end_row=7,end_column=min(last,15));ws.cell(7,8,txt(meta.get('cargo')))
     ws.row_dimensions[7].height=32
-    for r in (3,4,5,6,7):ws.cell(r,6).font=Font(name='Arial',size=10,bold=True,color=INK)
+    # 1D21: how long the prices are valid; the figures of the head read like its words (same letters, same height, to the left)
+    a,b=day(meta.get('validFrom')),day(meta.get('validUntil'))
+    if a or b:ws.cell(9,6,'Prices valid');ws.cell(9,8,a+' – '+b if a and b else 'until '+b if b else 'from '+a)
+    for r in range(3,10):
+        ws.cell(r,6).font=Font(name='Arial',size=10,bold=True,color=INK);ws.cell(r,6).alignment=Alignment(vertical='center')
+        c=ws.cell(r,8);c.font=Font(name='Arial',size=10,color=INK);c.alignment=Alignment(horizontal='left',vertical='center',wrap_text=r==7)
+        if isinstance(c.value,float):c.number_format='#,##0' if c.value==int(c.value) else '#,##0.###'
     header=10
     ws.merge_cells(start_row=header,start_column=1,end_row=header+1,end_column=5)
     heading(ws.cell(header,1,'FEE DESCRIPTION'),bg=NAVY)
@@ -115,7 +123,8 @@ def make_excel(doc):
                     rate,currency=None,'MYR'
                 qty=num(bid.get('qty'));fx=num(bid.get('fx'))
                 if currency!='MYR' and (fx is None or fx<=1):rate=None
-                vals=(rate if currency=='MYR' else txt(bid.get('rate')),qty,txt(bid.get('uom')),fx if fx and fx>0 else 1)
+                # 1D21: an answer in words ("TBA", "at cost") is written too — the cell was left empty
+                vals=(rate if currency=='MYR' and rate is not None else txt(bid.get('rate')) or None,qty,txt(bid.get('uom')),fx if fx and fx>0 else 1)
                 if bid.get('notApplicable') and str(bid.get('includedIn') or '') in names:   # 1C79: covered by another price
                     vals=('Incl. in '+names[str(bid.get('includedIn'))],None,'',None)
                 for offset,v in enumerate(vals):
@@ -124,7 +133,7 @@ def make_excel(doc):
                     # All fee data cells have plain white fill and dark text, including UOM.
                     c.fill=PatternFill('solid',fgColor=WHITE)
                     c.font=Font(name='Arial',size=10,color=INK)
-                    if offset in (0,1,3) and v is not None:money(c)
+                    if offset in (0,3) and v is not None:money(c)   # 1D21: a QTY is a count (4), not money (4.00)
                 total=ws.cell(row,start+4)
                 if rate is not None and rate>=0 and qty is not None and qty>0 and bid.get('uom') and not bid.get('notApplicable'):
                     a,b,d=[get_column_letter(start+k) for k in (0,1,3)]
@@ -138,7 +147,7 @@ def make_excel(doc):
         for i in range(n):
             col=10+6*i;letter=get_column_letter(col)
             c=ws.cell(row,col,f'=SUM({letter}{first}:{letter}{row-1})' if first<row else 0)
-            heading(c,bg='E8EDEF',color=INK);money(c)
+            heading(c,bg='E8EDEF',color=INK);money(c);c.alignment=Alignment(horizontal='right',vertical='center')
         ws.row_dimensions[row].height=27;row+=1
     # Reconcile each supplier from its section subtotals, preserving individual blank fees.
     rows_totals=[]
@@ -206,7 +215,7 @@ def make_excel(doc):
         for k,x in enumerate(services):
             r=first+k;a=svc_amount(x)
             ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
-            ws.cell(r,1,txt(' · '.join(v for v in (str(x.get('kind') or '').strip(),str(x.get('name') or '').strip()) if v),300)).alignment=Alignment(wrap_text=True,vertical='top')
+            ws.cell(r,1,txt(' · '.join(dict.fromkeys(v for v in (str(x.get('kind') or '').strip(),str(x.get('name') or '').strip()) if v)),300)).alignment=Alignment(wrap_text=True,vertical='top')
             ws.merge_cells(start_row=r,start_column=6,end_row=r,end_column=7)
             ws.cell(r,6,txt((x.get('supplier') or '—')+('' if counted(x) else ' (not counted)'),120))
             try:rv,rc=_parse_quote_rate(x.get('rate'))

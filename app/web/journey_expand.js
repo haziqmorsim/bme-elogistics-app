@@ -53,7 +53,7 @@
         section.append(label,amt);wrap.appendChild(section);
       };
       makeStat('Actual · NET RM',actual);
-      makeStat('Quoted',quote);
+      if(quote!=='—')makeStat('Quoted',quote);   // 1D21: only when there is a quotation in the filter
       const note=document.createElement('div');note.className='bm-stage-note';note.textContent=count?`${count} · Select to inspect fee lines`:'Select to inspect fee lines';wrap.appendChild(note);
       const open=document.createElement('button');open.type='button';open.className='bm-stage-open';open.textContent='Explore stage ↗';
       open.setAttribute('aria-label','Explore '+stageName(lane)+' fee records');

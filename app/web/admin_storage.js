@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);let csrf='',S={},stop=false,running=fals
 const n=v=>Number(v||0).toLocaleString('en-MY'),mb=v=>{v=Number(v||0)/1048576;return v>=1024?(v/1024).toFixed(1)+' GB':v>=10?Math.round(v)+' MB':v.toFixed(1)+' MB'};
 const files=(v,w)=>`${n(v)} ${w}${Number(v)===1?'':'s'}`;
 async function api(path,method='GET',body){const o={method,cache:'no-store',credentials:'same-origin',headers:{}};if(method!=='GET'){o.headers['X-BM-CSRF']=csrf;o.headers['Content-Type']='application/json';o.body=JSON.stringify(body||{})}
- const r=await fetch('/api/auth/'+path,o);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||(r.status===504?'The server needed too long. Press the button again: it goes on where it stopped.':'Request failed'));return d}
+ const r=await fetch('/api/auth/'+path,o);const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(r.status===504?'The server needed too long. Press the button again: it goes on where it stopped.':d.error||'Request failed');return d}
 function say(t,bad){const e=$('driveNotice');e.textContent=t;e.className='mail-notice'+(bad?' bad':'')}
 function fill(d){S=d;const st=$('driveState');
  st.textContent=d.configured?`Connected. New invoices and Excel workbooks are saved in OneDrive → ${d.folder}. There now: ${files(d.files,'invoice')}, ${files(d.excel,'Excel file')} (${mb(d.bytes)}).`

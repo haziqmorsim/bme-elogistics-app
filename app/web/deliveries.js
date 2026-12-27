@@ -58,7 +58,7 @@ let app=null,state={list:[],options:null,cur:null,dirty:false,filter:'',group:'a
 async function api(path,opts){
  const r=await fetch(path,Object.assign({credentials:'same-origin'},opts||{}));
  const j=await r.json().catch(()=>({}));
- if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+ if(!r.ok){const e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e}
  return j;
 }
 const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
@@ -115,7 +115,7 @@ async function shrink(file,stamp){
  return blob&&(stamp||blob.size<file.size)?blob:file;
 }
 async function addFiles(step,files){
- const d=state.cur;if(!d)return;
+ const d=state.cur;if(!d)return;if(!canEdit()){roSay();return}
  if(!d.id){await save(true);if(!state.cur.id)return}
  for(const f of files){
   try{
@@ -138,7 +138,7 @@ async function loadList(){
  catch(e){if(!state.cur)app.innerHTML=top()+'<p class="dl-empty">'+esc(e.message)+'</p>'}
 }
 const OPEN=x=>!['Delivered','Closed','Cancelled'].includes(x.status);
-const GROUPS=[['all','All'],['open','On the way'],['done','Delivered'],['closed','Closed']];
+const GROUPS=[['all','All'],['open','Not delivered'],['done','Delivered'],['closed','Closed']];
 const inGroup=(x,g)=>g==='all'||(g==='open'&&OPEN(x))||(g==='done'&&x.status==='Delivered')||(g==='closed'&&['Closed','Cancelled'].includes(x.status));
 function top(){
  return `<header class="dl-top"><div class="dl-top-title"><span class="dl-eyebrow">${I.truck}Delivery log</span><h1>Deliveries</h1>
@@ -152,7 +152,7 @@ function stats(){
  const open=L.filter(OPEN).length,done=L.filter(x=>x.status==='Delivered'&&Date.parse(x.date||'')>=month).length;
  const missing=L.filter(x=>!OPEN(x)&&x.status!=='Cancelled'&&x.checklist&&x.checklist.done<x.checklist.total).length,mism=L.filter(x=>x.mismatch).length;
  const tile=(n,label,icon,cls)=>`<div class="dl-stat ${cls||''}"><i>${icon}</i><div><b>${n}</b><span>${label}</span></div></div>`;
- return `<div class="dl-stats">${tile(open,'On the way',I.truck,'')}${tile(done,'Delivered · 30 days',I.ok,'good')}${tile(missing,'Photos missing',I.cam,missing?'warn':'')}${tile(mism,'Not as ordered',I.warn,mism?'bad':'')}</div>`}
+ return `<div class="dl-stats">${tile(open,'Not delivered yet',I.truck,'')}${tile(done,'Delivered · 30 days',I.ok,'good')}${tile(missing,'Photos missing',I.cam,missing?'warn':'')}${tile(mism,'Not as ordered',I.warn,mism?'bad':'')}</div>`}
 const SORTS=[['new','Newest'],['old','Oldest'],['status','Status'],['photos','Missing photos']];
 const ST_ORDER=['At site','On the way','Loaded','At factory','Planned','Delivered','Closed','Cancelled'];
 function sorted(rows){const k=state.sort||'new',d=x=>String(x.date||'')+String(x.no||'');
@@ -164,12 +164,12 @@ const WHENS=[['any','Any date'],['today','Today'],['week','This week'],['month',
 function inWhen(x){const k=state.when||'any';if(k==='any')return true;const d=String(x.date||'').slice(0,10);if(!d)return false;
  const now=new Date(),iso=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`,today=iso(now);
  if(k==='today')return d===today;
- if(k==='week'){const m=new Date(now);m.setDate(now.getDate()-((now.getDay()+6)%7));return d>=iso(m)&&d<=today}
+ if(k==='week'){const m=new Date(now);m.setDate(now.getDate()-((now.getDay()+6)%7));const e=new Date(m);e.setDate(m.getDate()+6);return d>=iso(m)&&d<=iso(e)}   // 1D21: Monday to Sunday — what is planned for tomorrow is this week too
  if(k==='month')return d.slice(0,7)===today.slice(0,7);
  if(k==='30'){const m=new Date(now);m.setDate(now.getDate()-30);return d>=iso(m)}
  return true}
 // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last week" …
-const dlRec=x=>({origin:x.from||'',destination:x.to||'',date:String(x.date||x.createdAt||'').slice(0,10),
+const dlRec=x=>({origin:x.from||'',destination:x.to||'',date:localDay(x.date||x.createdAt),
   text:[x.no,x.projectNo,projOfLinks(x).join(' '),x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status]});
 let SSD={P:null,back:0};
 function visibleRows(){const q=state.filter.toLowerCase().trim(),g=state.group||'all',words=q?q.split(/\s+/):[];
@@ -188,7 +188,7 @@ function paintList(){
   ${window.BMSmartSearch&&SSD.P?window.BMSmartSearch.chips(SSD.P,SSD.back):''}
   ${rows.length?`<div class="dl-table" role="table" aria-label="Deliveries"><div class="dl-row dl-row-head" role="row"><span role="columnheader">Delivery</span><span role="columnheader">Route</span><span role="columnheader">Vehicle</span><span role="columnheader">References</span><span role="columnheader">Photos</span><span role="columnheader">Status</span><span role="columnheader">Last change</span><span role="columnheader" class="c-act-h">Actions</span></div>${rows.map(card).join('')}</div>
    <p class="dl-foot">${rows.length} of ${state.list.length} deliver${state.list.length===1?'y':'ies'}${state.filter?` · matching “${esc(state.filter)}”`:''}${(state.when||'any')!=='any'?` · ${esc((WHENS.find(w=>w[0]===state.when)||[])[1]||'')}`:''}</p>`
-   :`<div class="dl-emptybox">${I.truck}<b>${state.list.length?'No delivery matches':'No deliveries yet'}</b><span>${state.list.length?'Try another word, another date, or show all.':'Start one when a lorry is booked — here, or with “Delivery & photos” on a Work Order or a Request.'}</span>${state.list.length?'':`<button type="button" class="dl-btn dl-primary" data-act="new">${I.plus}New delivery</button>`}</div>`}</section>`;
+   :`<div class="dl-emptybox">${I.truck}<b>${state.list.length?'No delivery matches':'No deliveries yet'}</b><span>${state.list.length?'Try another word, another date, or show all.':'Start one when a lorry is booked — here, or with “Plan the delivery” on a work order.'}</span>${state.list.length?'':`<button type="button" class="dl-btn dl-primary" data-act="new">${I.plus}New delivery</button>`}</div>`}</section>`;
  paintPending();
 }
 function chip(status){const k={'Planned':'plan','At factory':'go','Loaded':'go','On the way':'go','At site':'go','Delivered':'done','Closed':'done','Cancelled':'off'}[status]||'plan';return `<span class="dl-chip dl-chip-${k}"><i></i>${esc(status)}</span>`}
@@ -347,9 +347,9 @@ async function duplicate(id){
 function downloadCsv(){
  const rows=visibleRows(),cols=[['DL no.','no'],['Date','date'],['Status','status'],['From','from'],['To','to'],['km','km'],['Vehicle type','type'],['Plate','plate'],['Haulier','haulier'],['DO','doNo'],['Work order','woNo'],['Project','projectNo'],['Request','tripLabel'],['Photo steps done','ck'],['Waiting over free hours (h)','chargeableHours'],['Not as ordered','mismatch'],['Notes on photos','notes'],['Created by','createdBy'],['Created','createdAt'],['Last change by','updatedBy'],['Last change','updatedAt']];
  const cell=v=>{v=v==null?'':String(v);if(/^[=+\-@]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const out=[cols.map(c=>c[0]).join(',')].concat(rows.map(x=>cols.map(([,k])=>cell(k==='ck'?`${(x.checklist||{}).done||0}/${(x.checklist||{}).total||0}`:k==='km'&&x.km!=null?Math.round(x.km):(k==='createdAt'||k==='updatedAt')&&x[k]?new Date(x[k]).toLocaleString('en-GB'):x[k])).join(',')));
+ const out=[cols.map(c=>c[0]).join(',')].concat(rows.map(x=>cols.map(([,k])=>cell(k==='ck'?`${(x.checklist||{}).done||0}/${(x.checklist||{}).total||0}`:k==='km'&&x.km!=null?Math.round(x.km):(k==='createdAt'||k==='updatedAt')&&x[k]?new Date(x[k]).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):x[k])).join(',')));
  const blob=new Blob(['\ufeff'+out.join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');
- a.href=URL.createObjectURL(blob);a.download='deliveries-'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+ a.href=URL.createObjectURL(blob);a.download='deliveries-'+localDay(new Date().toISOString())+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
  toast(rows.length+' deliver'+(rows.length===1?'y':'ies')+' downloaded')}
 function paintPending(){const el=$('#dlPending',app);if(!el)return;el.hidden=!state.pending;
  if(state.pending)el.querySelector('span').textContent=state.pending+' photo'+(state.pending>1?'s':'')+(navigator.onLine===false?' waiting for signal':' sending…')}
@@ -421,7 +421,7 @@ function applyLive(nd,announce){
   paintEta();paintTimeChecks();
   const w=$('.dl-head-who',app);if(w){const t=document.createElement('div');t.innerHTML=whoLine(state.cur);if(t.firstElementChild)w.replaceWith(t.firstElementChild)}
  }
- if(announce&&nd.updatedBy&&nd.updatedBy!==meName()){const w=String(last.what||''),v=/^Time from the driver/.test(w)?'sent a time':/^Photo added/.test(w)?'added a photo':/^Photo removed/.test(w)?'removed a photo':/^Saved$/.test(w)?'saved changes':/^Driver note removed/.test(w)?'took back a note':/^Driver note/.test(w)?'wrote a note':/^Driver link opened by/.test(w)?'opened the driver link'+w.replace(/^Driver link opened by [^(]*/,' '):'changed this delivery'+(w?' ('+w+')':'');toast(`${nd.updatedBy} ${v}`)}
+ if(announce&&nd.updatedBy&&nd.updatedBy!==meName()){const w=String(last.what||''),v=/^Time from the driver/.test(w)?'sent a time':/^Time taken off/.test(w)?'took a time off again':/^Photo added/.test(w)?'added a photo':/^Photo removed/.test(w)?'removed a photo':/^Saved$/.test(w)?'saved changes':/^Driver note removed/.test(w)?'took back a note':/^Driver note/.test(w)?'wrote a note':/^Driver link opened by/.test(w)?'opened the driver link'+w.replace(/^Driver link opened by [^(]*/,' '):'changed this delivery'+(w?' ('+w+')':'');toast(`${nd.updatedBy} ${v}`)}
 }
 setInterval(()=>liveTick(),LIVE_MS);
 // a photo removed a moment ago on the driver's phone: no broken picture — it leaves and the page catches up now
@@ -430,7 +430,7 @@ document.addEventListener('error',e=>{const im=e.target;if(!(im&&im.tagName==='I
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastList=0;liveTick(true)}});
 addEventListener('focus',()=>{lastList=0;liveTick(true)});
 function blank(from){
- return merge({id:'',no:'',status:'Planned',date:new Date().toISOString().slice(0,10),freeHours:3,links:Object.assign({},from&&from.links||{}),
+ return merge({id:'',no:'',status:'Planned',date:localDay(new Date().toISOString()),freeHours:3,links:Object.assign({},from&&from.links||{}),
   from:from&&from.from||'',to:from&&from.to||'',ordered:from&&from.ordered||'',cargo:from&&from.cargo||''});
 }
 async function open(id){
@@ -444,6 +444,7 @@ async function loadLinks(force){
   state.trips=t.trips||[];state.orders=o.orders||[];fillLists();if(state.cur)paintBanners();if(jobsEd&&state.cur){const wt=woTotal(state.cur);jobsEd.set({amount:wt?wt.amount:null})}}catch(_){}
 }
 function fillLists(){const dl=$('#dlTripList',app),wl=$('#dlWoList',app);
+ {const t=$('#dlTrip',app),box=t&&t.closest('.dl-field,label');if(box)box.hidden=!state.trips.length&&!t.value}   // 1D21: asked for only where there are requests
  if(dl&&state.trips.length)dl.innerHTML=state.trips.slice(0,300).map(x=>`<option value="${esc(tripLabel(x))}">`).join('');
  if(wl&&state.orders.length)wl.innerHTML=state.orders.slice(0,300).map(x=>`<option value="${esc(x.woNo)}">${esc([x.supplier,(x.projects||[]).join(', ')].filter(Boolean).join(' · '))}</option>`).join('')}
 const tripLabel=x=>[x.tripNo||'',x.customer||'',(x.origin||'')+' → '+(x.destination||'')].filter(Boolean).join(' · ');
@@ -462,9 +463,28 @@ function readForm(){
   if(Object.keys(stt).length)d.stopTimes=Object.assign({},d.stopTimes||{},stt)}
  return d;
 }
-async function save(quiet){
- if(state.busy)return;await flushNotes();if(state.busy)return;state.busy=true;const d=readForm();
- const body={id:d.id||undefined,updatedAt:d.updatedAt,date:d.date,from:d.from,to:d.to,cargo:d.cargo,ordered:d.ordered,notes:d.notes,links:d.links,vehicle:d.vehicle,times:d.times,freeHours:d.freeHours,fromGeo:d.fromGeo||null,toGeo:d.toGeo||null,route:d.route?slimRoute(d.route):null};
+/* 1D21 · a slow line. The page also saves by itself (a time pressed with Now, the road distance), and people go on typing meanwhile: the page was
+   drawn again from what had been sent, so those words were gone and the cursor with them. What was typed since now stays in its box, not saved yet. */
+const boxes=()=>{const o={},d=state.cur||{},st=$('#dlStatusSel',app);for(const [id] of FORM){const el=$('#'+id,app);if(el)o['#'+id]=el.value}if(st)o['#dlStatusSel']=st.value;
+ $$('[data-stoptime]',app).forEach(el=>{o[`[data-stoptime="${el.dataset.stoptime}"]`]=el.value});o.stops=JSON.stringify(d.stops||[]);o.jobs=JSON.stringify([d.jobs||[],d.split]);o.geo=JSON.stringify([d.fromGeo&&d.fromGeo.name,d.toGeo&&d.toGeo.name]);return o};
+function takeSaved(nd,d,sent,after){
+ const now=boxes(),typed=Object.keys(now).filter(k=>now[k]!==sent[k]),a=document.activeElement,at=a&&app.contains(a)?(a.id?'#'+a.id:a.dataset&&a.dataset.stoptime?`[data-stoptime="${a.dataset.stoptime}"]`:''):'';let pos=null;try{pos=[a.selectionStart,a.selectionEnd]}catch(_){}
+ state.cur=merge(nd);
+ if(typed.includes('stops'))state.cur.stops=d.stops;if(typed.includes('jobs')){state.cur.jobs=d.jobs;state.cur.split=d.split}
+ if(typed.some(k=>k==='geo'||k==='#dlFrom'||k==='#dlTo')){state.cur.fromGeo=d.fromGeo;state.cur.toGeo=d.toGeo;state.cur.route=d.route}
+ after(typed);const y=scrollY;paintEditor();
+ for(const k of typed){const el=/^[#[]/.test(k)&&$(k,app);if(el)el.value=now[k]}
+ const back=at&&$(at,app);if(back&&back.getClientRects().length){back.focus({preventScroll:true});try{if(pos&&pos[0]!=null)back.setSelectionRange(pos[0],pos[1])}catch(_){}}
+ if(typed.length){try{scrollTo(0,y)}catch(_){}paintTimeChecks()}
+ state.dirty=typed.length>0;return typed.length>0}
+let saving=null;   // the save on its way
+function save(quiet){const p=save0(quiet);saving=p;p.finally(()=>{if(saving===p)saving=null}).catch(()=>{});return p}
+async function save0(quiet){
+ if(!canEdit()){if(!quiet)roSay();return}
+ if(state.busy&&!quiet&&saving){await saving.catch(()=>{});if(!state.cur||!state.dirty)return}   // Save pressed while the page was saving by itself: what is left is saved after it
+ if(state.busy)return;await flushNotes();if(state.busy)return;state.busy=true;const d=readForm();const sent=boxes();
+ if(!d.id&&!d.newId&&window.BMSession)d.newId=BMSession.id();   // sent again after a lost answer it is the same delivery
+ const body={id:d.id||undefined,newId:d.id?undefined:d.newId,updatedAt:d.updatedAt,date:d.date,from:d.from,to:d.to,cargo:d.cargo,ordered:d.ordered,notes:d.notes,links:d.links,vehicle:d.vehicle,times:d.times,freeHours:d.freeHours,fromGeo:d.fromGeo||null,toGeo:d.toGeo||null,route:d.route?slimRoute(d.route):null};
  if(d.steps&&d.steps.length)body.steps=d.steps;
  body.stops=(d.stops||[]).filter(x=>String(x.name||'').trim()).map(x=>({id:x.id,name:x.name,geo:x.geo||null,km:x.km??null}));
  body.jobs=(d.jobs||[]).length>1?d.jobs:((d.jobs||[]).length===1?d.jobs:[]);body.split=d.split||'auto';
@@ -473,9 +493,16 @@ async function save(quiet){
  const drafts=Object.keys(state.noteDraft);if(d.id&&drafts.length){body.stepNotes={};for(const k of drafts)body.stepNotes[k]=state.noteDraft[k]}
  if(['Closed','Cancelled'].includes(d.status)||state.statusTouched)body.status=d.status;
  const first=!d.id;
- try{const j=await post('/api/deliveries',body);state.cur=merge(j.delivery);if(body.timesLoc&&state.timesLoc)for(const k in body.timesLoc)delete state.timesLoc[k];try{if(location.hash!=='#delivery/'+state.cur.id)history.replaceState(null,'','#delivery/'+state.cur.id)}catch(_){}state.dirty=false;state.statusTouched=false;if(body.stepNotes)for(const k of Object.keys(body.stepNotes))if(state.noteDraft[k]===body.stepNotes[k])delete state.noteDraft[k];
-  if(!quiet)toast(first?'Delivery '+state.cur.no+' created':'Saved');if(first&&!quiet)state.tab='photos';paintEditor()}
- catch(e){toast(e.message,true)}finally{state.busy=false}
+ try{const j=await post('/api/deliveries',body);if(!state.cur||(state.cur!==d&&state.cur.id!==d.id)){if(!quiet)toast(j.delivery.no+' saved');return}   // left meanwhile: it does not come back by itself
+  if(body.timesLoc&&state.timesLoc)for(const k in body.timesLoc)delete state.timesLoc[k];if(body.stepNotes)for(const k of Object.keys(body.stepNotes))if(state.noteDraft[k]===body.stepNotes[k])delete state.noteDraft[k];
+  const more=takeSaved(j.delivery,d,sent,typed=>{if(first&&!quiet&&!typed.length)state.tab='photos';state.statusTouched=typed.includes('#dlStatusSel')});
+  try{if(location.hash!=='#delivery/'+state.cur.id)history.replaceState(null,'','#delivery/'+state.cur.id)}catch(_){}
+  if(!quiet)toast((first?'Delivery '+state.cur.no+' created':'Saved')+(more?'. What you typed since is not saved yet: press Save again':''))}
+ catch(e){
+  // 1D21: a colleague saved a second before: their change is taken in, what this person typed stays, and Save works again
+  if(e.status===409&&d.id&&state.cur&&state.cur.id===d.id){try{const j=await api('/api/deliveries/'+d.id),h=(j.delivery.history||[]).slice(-1)[0]||{};
+    if(state.cur&&state.cur.id===d.id){applyLive(j.delivery,false);state.dirty=true;toast((h.by||'Someone else')+' changed this delivery a moment ago. What you typed is still here — check it, then press Save again.',true);return}}catch(_){}}
+  toast(e.message,true)}finally{state.busy=false}
 }
 function field(id,label,value,attrs,wide){return `<label class="dl-f${wide?' dl-wide':''}"><span>${label}</span><input id="${id}" value="${esc(value==null?'':value)}" ${attrs||''}></label>`}
 const STAGES=[['Planned','',I.clip],['At factory','arrived',I.truck],['Loaded','loaded',I.box],['On the way','departed',I.road],['At site','siteArrived',I.pin],['Delivered','delivered',I.ok]];
@@ -515,6 +542,7 @@ function paintEditor(){
    <button type="button" class="dl-btn dl-primary" data-act="save" title="Save (Ctrl S)">${I.ok}<span>${d.id?'Save':'Create delivery'}</span></button></div></header>
  ${d.id?stepper(d):''}
  <div class="dl-banners" id="dlBanners"></div>
+ ${canEdit()?'':`<p class="dl-ro-note" role="note">${I.shield}<span><b>View only.</b> Your account can open deliveries but not change them.</span></p>`}
  ${tabs(d)}
  ${panel('photos',`<div class="dl-panel"><div class="dl-panel-head"><div><h3>Photos</h3><p>Take each one with the phone. They are made small, stamped with the time and kept with this trip — with no signal they wait on the phone.</p></div><span id="dlChecks" class="dl-checks"></span></div>
    <div class="dl-steps" id="dlSteps"></div></div>`)}
@@ -555,7 +583,7 @@ function paintEditor(){
    <h4 class="dl-sub">The trip in hours</h4><div id="dlSpans" class="dl-spans"></div></div></div>`)}
  ${panel('load',loadPanel(d))}
  ${panel('notes',`<div class="dl-panel"><div class="dl-panel-head"><h3>Notes</h3></div><div id="dlDrvNotes"></div><textarea id="dlNotes" rows="4" placeholder="Anything to remember about this trip">${esc(d.notes||'')}</textarea>
-  ${d.history&&d.history.length?`<h4 class="dl-sub">History</h4><ul class="dl-hist">${d.history.slice().reverse().slice(0,30).map(h=>`<li><time>${esc(String(h.at||'').replace('T',' ').slice(0,16))}</time><span>${esc(h.what)}</span><small>${esc(h.by)}</small></li>`).join('')}</ul>`:''}
+  ${d.history&&d.history.length?`<h4 class="dl-sub">History</h4><ul class="dl-hist">${d.history.slice().reverse().slice(0,30).map(h=>`<li><time>${esc(fmtAtY(h.at))}</time><span>${esc(h.what)}</span><small>${esc(h.by)}</small></li>`).join('')}</ul>`:''}
   ${d.id?`<div class="dl-danger-zone">${d.status==='Cancelled'?`<span>This delivery is cancelled. Choose another status above to bring it back.</span>`:(d.photos||[]).length?`<span>It has photos, so it is kept — cancelling marks it Cancelled.</span><button type="button" class="dl-btn dl-danger" data-act="delete">${I.trash}Cancel this delivery</button>`:`<button type="button" class="dl-btn dl-danger" data-act="delete">${I.trash}Delete this delivery</button>`}</div>`:''}</div>`)}`;
  paintPhotos();paintTimes();paintChecks();paintBanners();paintPending();fillLists();attachPlaces();attachJobs();paintMaps();paintContact();
 }
@@ -632,7 +660,7 @@ function viewer(photoId){
   if(e.target===m||e.target.classList.contains('dl-v-stage'))close()});
  let x0=null;m.addEventListener('pointerdown',e=>{if(e.target.closest('.dl-v-stage'))x0=e.clientX});m.addEventListener('pointerup',e=>{if(x0==null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>50)go(dx<0?1:-1)});
  document.addEventListener('keydown',key,true);document.body.classList.add('dl-v-open');document.body.append(m);draw();m.querySelector('[data-v="x"]').focus()}
-async function leaveEditor(){const c=state.cur;if(!c)return true;await flushNotes();
+async function leaveEditor(){const c=state.cur;if(!c)return true;if(saving)await saving.catch(()=>{});await flushNotes();
  if(state.listEdit){if((await ask({title:'Leave without saving the list?',body:'The changes to the list of photos are not saved yet.',ok:'Leave',no:'Stay',icon:I.list}))!=='ok')return false;state.listEdit=null}
  if(Object.keys(state.noteDraft).length&&c.id){await save(true);if(Object.keys(state.noteDraft).length)return (await ask({title:'A note was not saved',body:'Stay and try again, or leave without it.',ok:'Leave',no:'Stay',icon:I.note}))==='ok'}
  if(c.id){if(state.dirty)await save(true);return !state.dirty}
@@ -738,7 +766,7 @@ async function openPlanner(fromDelivery){
  const veh=has?{type:v.type==='Other'?'':v.type,feet:v.feet,tonnes:v.tonnes,fenceFt:v.fenceFt,text:d.ordered}:(lv.type||lv.feet?lv:{text:d.ordered||'10T 24ft'});
  BMLorryStudio.open({title:(d.no||'New delivery')+(d.links&&d.links.doNo?' · '+doLabel(d.links.doNo):''),subtitle:[d.from,d.to].filter(Boolean).join(' → '),
   vehicle:Object.assign({},veh,{plate:v.plate,haulier:v.haulier}),doNo:(d.links&&d.links.doNo)||'',load:ld,
-  onSave:async load=>{if(!state.cur.id)await save(true);if(!state.cur.id)throw new Error('Save the delivery first');
+  onSave:!canEdit()?null:async load=>{if(!state.cur.id)await save(true);if(!state.cur.id)throw new Error('Save the delivery first');
    const j=await post('/api/deliveries',{id:state.cur.id,updatedAt:state.cur.updatedAt,load});state.cur=merge(j.delivery);paintEditor()}})}
 // the progress, the tab counters and the warnings follow a new photo without touching what is being typed
 function refreshHead(){const d=state.cur;if(!d||!app.querySelector('.dl-head'))return;
@@ -758,6 +786,8 @@ function paintBanners(){
  el.innerHTML=out.join('');
  paintDriverNotes();
 }
+const localDay=v=>{const s=String(v||'');if(!/T\d\d:/.test(s))return s.slice(0,10);const t=new Date(s);return isNaN(t)?s.slice(0,10):`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`};   // 1D21: the day here — the kept time is UTC, so before 8 am it was yesterday (a new delivery too)
+const fmtAtY=v=>{const t=new Date(v||'');return !v||isNaN(t)?String(v||''):t.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};   // 1D21: the history in our own time, not UTC
 function fmtAt(v){const t=new Date(v);return isNaN(t)?String(v||''):t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}
 /** 1C64: what the driver wrote from the link (newest first) — kept with the delivery, only the driver can take one back */
 function paintDriverNotes(){const el=$('#dlDrvNotes',app),d=state.cur;if(!el||!d)return;const dn=(d.driverNotes||[]).filter(x=>x&&x.text);
@@ -841,7 +871,7 @@ function ago(iso){if(!iso)return '';const t=new Date(iso),n=new Date();if(isNaN(
  return t.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}
 function whoShort(x){const c=x.createdBy||'',u=x.updatedBy||'',ed=x.updatedAt&&x.updatedAt!==x.createdAt;
  return [c?'By '+c:'',ed?(u&&u!==c?'Edited by '+u:'Edited')+' · '+ago(x.updatedAt):''].filter(Boolean)}
-function whoTitle(x){return [x.createdBy?'Created by '+x.createdBy+(x.createdAt?' · '+new Date(x.createdAt).toLocaleString('en-GB'):''):'',x.updatedBy?'Last change by '+x.updatedBy+(x.updatedAt?' · '+new Date(x.updatedAt).toLocaleString('en-GB'):'')+(x.lastChange?' ('+x.lastChange+')':''):''].filter(Boolean).join('\n')}
+function whoTitle(x){return [x.createdBy?'Created by '+x.createdBy+(x.createdAt?' · '+new Date(x.createdAt).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):''):'',x.updatedBy?'Last change by '+x.updatedBy+(x.updatedAt?' · '+new Date(x.updatedAt).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'')+(x.lastChange?' ('+x.lastChange+')':''):''].filter(Boolean).join('\n')}
 function whoLine(d){if(!d.id)return '';const h=d.history||[],last=h[h.length-1]||{};
  return `<small class="dl-head-who">${d.createdBy?'Created by <b>'+esc(d.createdBy)+'</b>'+(d.createdAt?' · '+esc(ago(d.createdAt)):''):''}${d.updatedBy&&d.updatedAt!==d.createdAt?' · last change by <b>'+esc(d.updatedBy)+'</b> · '+esc(ago(d.updatedAt))+(last.what&&last.what!=='Saved'?' ('+esc(last.what)+')':''):''}</small>`}
 // 1C64: the times in order — the drops on the way come after leaving the factory, before the last drop
@@ -959,7 +989,7 @@ function thumb(d,p,step){
  const ai=p.ai&&(p.ai.plate||p.ai.doNumber)?`<span class="dl-ai">${I.ai}${esc([p.ai.plate,p.ai.doNumber?'DO '+p.ai.doNumber:''].filter(Boolean).join(' · '))}</span>`:'';
  const when=p.takenAt?new Date(p.takenAt).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
  return `<figure class="dl-thumb"><a href="${src}" target="_blank" rel="noopener" title="Open" data-photo="${esc(p.id)}">${`<img src="${src}?thumb=1" alt="${esc(step)} ${p.type==='application/pdf'?'PDF':'photo'}" loading="lazy">`}${p.type==='application/pdf'?'<span class="dl-pdf">PDF</span>':''}</a>
-  <figcaption>${esc(when)}${p.by?`<span class="dl-by" title="Added by ${esc(p.by)}${p.at?' · '+esc(new Date(p.at).toLocaleString('en-GB')):''}">${esc(p.by)}</span>`:''}${ai}</figcaption>
+  <figcaption>${esc(when)}${p.by?`<span class="dl-by" title="Added by ${esc(p.by)}${p.at?' · '+esc(new Date(p.at).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):''}">${esc(p.by)}</span>`:''}${ai}</figcaption>
   <div class="dl-thumb-act">${['arrival','pod'].includes(step)?`<button type="button" class="dl-icon" data-read="${p.id}" title="Read the ${step==='pod'?'DO number':'number plate'} with AI" aria-label="Read with AI">${I.ai}</button>`:''}
   <button type="button" class="dl-icon" data-del="${p.id}" title="Remove this photo" aria-label="Remove">${I.x}</button></div></figure>`;
 }
@@ -997,43 +1027,46 @@ function printReport(){
    ${d.jobs.map((j,i)=>`<tr><td>${i+1}</td><td>${esc(j.project||'')}</td><td>${esc(j.wo||'')}</td><td>${esc(j.doNo||'')}</td><td>${esc(j.customer||'')}</td><td>${esc(j.cargo||'')}</td><td>${esc(BMJobs.size(j))}</td><td>${esc(dn(j.drop))}</td><td><b>${sh.shares[j.id]??'—'} %</b></td>${wt?`<td>${rm[j.id]!=null?rm[j.id].toLocaleString('en-MY',{minimumFractionDigits:2}):''}</td>`:''}</tr>`).join('')}</tbody></table>`}
  const veh=blk('Vehicle',[['Ordered',d.ordered],['Came',rows[9][1]],['Plate',v.plate],['Haulier',v.haulier],['Driver',[v.driver,v.phone].filter(Boolean).join(' · ')]]);
  const rt=d.route||{},km=rt.km!=null?Math.round(rt.km)+' km':'';
- const st=String(d.status||'');const stc={Delivered:'#0b9e86',Closed:'#64748b',Cancelled:'#dc2626','On the way':'#d97706',Loaded:'#4f46e5',Planned:'#475569'}[st]||'#475569';
+ const st=String(d.status||'');const stc={Delivered:'#11915a',Closed:'#64748b',Cancelled:'#dc2626','On the way':'#d97706',Loaded:'#4f46e5',Planned:'#475569'}[st]||'#475569';
  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.no)} delivery report</title><style>
   @page{size:A4;margin:0}*{box-sizing:border-box}
   /* 1C87: tables printed with lines */ @media print{table{border-collapse:collapse!important}th,td{border:1px solid #9aabb6!important}}
   /* 1C87: printed in black and white — no coloured bands, pills or fills (the photos keep their colour) */
   @media print{.pill{background:#fff!important;color:#0f172a!important;border:1px solid #0f172a}.route{background:none!important;border:1px solid #cbd5e1}.warn,.wait{background:#fff!important;color:#0f172a!important;border-color:#64748b!important}.tl li.on::before{background:#0f172a!important}.tl li.on i{background:#0f172a!important;border-color:#0f172a!important;color:#fff!important}.note{border-left-color:#0f172a!important;background:#fff!important}}
-  body{font:11.5px/1.45 Inter,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:0;padding:14mm 14mm 18mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .hd{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:3px solid #0b9e86}
-  .hd img{height:52px}.hd .t{flex:1}.hd .k{font-size:10px;font-weight:800;letter-spacing:.16em;color:#0b9e86;text-transform:uppercase}
+  body{font:11.5px/1.45 Inter,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:0;padding:0 14mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hd{display:flex;align-items:center;gap:16px;padding-bottom:12px;border-bottom:3px solid #1c4fb8}
+  .hd img{height:52px}.hd .t{flex:1}.hd .k{font-size:10px;font-weight:800;letter-spacing:.16em;color:#1c4fb8;text-transform:uppercase}
   .hd h1{font-size:24px;margin:2px 0 0;letter-spacing:-.01em}.hd .r{text-align:right;font-size:10.5px;color:#475569}
   .pill{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;background:${stc}}
-  .route{display:flex;align-items:center;gap:12px;margin:14px 0 10px;padding:12px 14px;border-radius:10px;background:linear-gradient(90deg,#ecfdf7,#eef2ff)}
+  .route{display:flex;align-items:center;gap:12px;margin:14px 0 10px;padding:12px 14px;border-radius:10px;background:#f5f7fa;border:1px solid #dbe2ea}
   .route .p{flex:1;min-width:0}.route small{display:block;font-size:9.5px;font-weight:700;letter-spacing:.1em;color:#64748b;text-transform:uppercase}
-  .route b{font-size:13.5px}.route .ar{color:#0b9e86;font-size:20px;font-weight:300}.route .km{font-size:11px;color:#475569;text-align:center}
+  .route b{font-size:13.5px}.route .ar{color:#1c4fb8;font-size:20px;font-weight:300}.route .km{font-size:11px;color:#475569;text-align:center}
   .warn{border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;padding:7px 10px;border-radius:8px;margin:8px 0;font-weight:600}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
   .blk{border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;break-inside:avoid}
-  h4{margin:0 0 6px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#4f46e5}
+  h4{margin:0 0 6px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#1c4fb8}
   dl{display:grid;grid-template-columns:34% 1fr;gap:3px 10px;margin:0}dt{color:#64748b}dd{margin:0;font-weight:600}
   .tl{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin:4px 0 0;padding:0;counter-reset:x}
   .tl li{position:relative;padding:22px 6px 0;text-align:center;font-size:10.5px;color:#64748b}
   .tl li::before{content:"";position:absolute;top:9px;left:0;right:0;height:2px;background:#e2e8f0}.tl li:first-child::before{left:50%}.tl li:last-child::before{right:50%}
-  .tl li.on::before{background:#0b9e86}.tl i{position:absolute;top:0;left:50%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid #cbd5e1;font:700 10px/16px Inter,Arial;color:#64748b}
-  .tl li.on i{background:#0b9e86;border-color:#0b9e86;color:#fff}.tl b{display:block;color:#0f172a;font-size:10.5px;margin:2px 0 1px}.tl span{display:block;font-weight:600;color:#0f172a}
-  .tl small{display:block;font-size:9.5px}.tl small.loc{color:#0b9e86}
+  .tl li.on::before{background:#1c4fb8}.tl i{position:absolute;top:0;left:50%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid #cbd5e1;font:700 10px/16px Inter,Arial;color:#64748b}
+  .tl li.on i{background:#1c4fb8;border-color:#1c4fb8;color:#fff}.tl b{display:block;color:#0f172a;font-size:10.5px;margin:2px 0 1px}.tl span{display:block;font-weight:600;color:#0f172a}
+  .tl small{display:block;font-size:9.5px}.tl small.loc{color:#1c4fb8}
   table.jobs{width:100%;border-collapse:collapse;margin:4px 0 10px;font-size:10.5px;break-inside:avoid}table.jobs th{text-align:left;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding:4px 5px}
-  table.jobs td{padding:5px;border-bottom:1px solid #e2e8f0}table.jobs td b{color:#0b9e86}
+  table.jobs td{padding:5px;border-bottom:1px solid #e2e8f0}table.jobs td b{color:#1c4fb8}
   .wait{margin:8px 0 0;font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 10px}
-  .sec{margin:16px 0 6px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#0b9e86;border-bottom:1px solid #e2e8f0;padding-bottom:4px}
+  .sec{margin:16px 0 6px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#1c4fb8;border-bottom:1px solid #e2e8f0;padding-bottom:4px}
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .st{margin:10px 0 4px;break-inside:avoid}.st h3{font-size:12px;margin:0 0 5px}.note{margin:0 0 6px;padding:6px 9px;border-left:3px solid #0b9e86;background:#f0fdf9;font-size:11px}.note small{color:#64748b}
+  .st{margin:10px 0 4px;break-inside:avoid}.st h3{font-size:12px;margin:0 0 5px}.note{margin:0 0 6px;padding:6px 9px;border-left:3px solid #1c4fb8;background:#f5f7fa;font-size:11px}.note small{color:#64748b}
   figure{margin:0;break-inside:avoid}img.ph{width:100%;height:140px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0}figcaption{font-size:9.5px;color:#64748b;margin-top:2px}
   .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px;break-inside:avoid}.sign div{border-top:1px solid #94a3b8;padding-top:5px;font-size:10px;color:#64748b;height:52px}
   .sign b{display:block;color:#0f172a;font-size:10.5px}
   .ft{position:fixed;left:14mm;right:14mm;bottom:7mm;display:flex;justify-content:space-between;font-size:9px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:4px}
-  @media screen{body{max-width:210mm;margin:0 auto;box-shadow:0 0 0 1px #e2e8f0}}
- </style></head><body>
+  /* 1D21: every page keeps its own space above and below (the second page began at the edge of the paper) */
+  table.pg{width:100%;border-collapse:collapse}table.pg>thead>tr>td,table.pg>tbody>tr>td,table.pg>tfoot>tr>td{border:0!important;padding:0!important;vertical-align:top}
+  table.pg>thead>tr>td{height:14mm}table.pg>tfoot>tr>td{height:18mm}
+  @media screen{body{max-width:210mm;margin:0 auto;box-shadow:0 0 0 1px #e2e8f0}.ft{position:static;margin-top:26px}}
+ </style></head><body><table class="pg"><thead><tr><td></td></tr></thead><tbody><tr><td>
   <header class="hd"><img data-bm-own-logo src="${window.BM_LOGO||location.origin+'/boilermech_energy_logo.png'}" alt="BoilerMech Energy"><div class="t"><div class="k">Delivery report</div><h1>${esc(d.no)}</h1><span class="pill">${esc(st)}</span></div>
    <div class="r">${d.date?'Delivery date <b>'+esc(fmtDate(d.date))+'</b><br>':''}Printed ${esc(new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))}${me?'<br>by '+esc(me):''}</div></header>
   <div class="route"><div class="p"><small>From</small><b>${esc(d.from||'—')}</b></div><div><div class="ar">→</div>${km?`<div class="km">${esc(km)}</div>`:''}</div><div class="p" style="text-align:right"><small>To</small><b>${esc(d.to||'—')}</b></div></div>
@@ -1045,11 +1078,15 @@ function printReport(){
   ${(d.driverNotes||[]).length?`<div class="sec">Notes from the driver</div>${d.driverNotes.map(x=>`<p><b>${esc(x.by||'Driver')}</b> · ${esc(fmtAt(x.at))}<br>${esc(x.text).replace(/\n/g,'<br>')}</p>`).join('')}`:''}
   ${d.notes?`<div class="sec">Notes</div><p>${esc(d.notes).replace(/\n/g,'<br>')}</p>`:''}
   <div class="sign"><div><b>Driver</b>${esc(v.driver||'')}</div><div><b>Received at site</b>Name, signature and stamp</div><div><b>BoilerMech</b>Name and signature</div></div>
+  </td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>
   <div class="ft"><span>BoilerMech · Delivery ${esc(d.no)}</span><span>${esc([d.from,d.to].filter(Boolean).join(' → '))}</span></div>
   <script>window.onload=()=>setTimeout(()=>print(),500)<\/script></body></html>`);
  win.document.close();
 }
-function toast(msg,bad){let t=$('.dl-toast',app);if(!t){t=document.createElement('div');t.className='dl-toast';t.setAttribute('role','status');app.append(t)}
+// 1D21: the message stands outside the page that is painted again — "Saved" was wiped away before anyone could see it
+let toastHost=null;
+function toast(msg,bad){if(!toastHost||!toastHost.isConnected){toastHost=document.createElement('div');toastHost.className='dl-app';toastHost.style.display='contents';document.body.append(toastHost)}
+ let t=toastHost.querySelector('.dl-toast');if(!t){t=document.createElement('div');t.className='dl-toast';t.setAttribute('role','status');toastHost.append(t);void t.offsetWidth}
  t.textContent=msg;t.classList.toggle('dl-toast-bad',!!bad);t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),bad?6000:3000)}
 
 // ── events ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1149,8 +1186,19 @@ function bind(){
 }
 function confirmRemove(){return ask({title:'Remove this photo?',body:'It leaves the photo steps; the delivery history still records it.',ok:'Remove',okClass:'dl-danger-btn',icon:I.trash,tone:'bad'}).then(v=>v==='ok')}
 
+// 1D21: an account that may only look does not see the buttons that change something (the server refuses them anyway,
+// but only after the work was typed)
+const canEdit=()=>{const u=window.BM_CURRENT_USER;return !u||u.role==='admin'||!u.permissions||u.permissions.delivery==='edit'};
+const RO_KEEP='#dlSearch,#dlWhen,#dlSort';let roWatch=null;
+function lookOnly(){
+ if(!app)return;const ro=!canEdit();app.classList.toggle('dl-ro',ro);
+ if(!ro){if(roWatch){roWatch.disconnect();roWatch=null}return}
+ const lock=()=>app.querySelectorAll('input:not([disabled]),select:not([disabled]),textarea:not([disabled])').forEach(e=>{if(!e.matches(RO_KEEP))e.disabled=true});
+ lock();if(!roWatch){roWatch=new MutationObserver(lock);roWatch.observe(app,{childList:true,subtree:true})}}
+document.addEventListener('bm:v84:nav-ready',lookOnly);
+const roSay=()=>toast('Your account can open Deliveries but not change them',true);
 function mount(el){
- app=el;app.className='dl-app';bind();try{const s=localStorage.getItem('bm_dl_sort');if(SORTS.some(x=>x[0]===s))state.sort=s;const w=localStorage.getItem('bm_dl_when');if(WHENS.some(x=>x[0]===w))state.when=w}catch(_){}
+ app=el;app.className='dl-app';lookOnly();bind();try{const s=localStorage.getItem('bm_dl_sort');if(SORTS.some(x=>x[0]===s))state.sort=s;const w=localStorage.getItem('bm_dl_when');if(WHENS.some(x=>x[0]===w))state.when=w}catch(_){}
  app.innerHTML=top()+'<p class="dl-empty">Loading…</p>';
  loadList();loadLinks().then(()=>{if(!state.cur&&state.list.length)paintList()});   // 1C79: the work orders and requests give the project no. of a delivery that has none written
  Q.all().then(x=>{state.pending=x.length;paintPending();if(x.length)sendQueue()});
@@ -1186,7 +1234,8 @@ async function fillFromWo(b,woNo){
  if(t){applyTrip(b,t);got.push('the request '+tripLabel(t))}
  else if(q){if(!b.from&&m.origin){b.from=m.origin;if(m.originGeo)b.fromGeo=m.originGeo}if(!b.to&&m.destination){b.to=m.destination;if(m.destinationGeo)b.toGeo=m.destinationGeo}
   if(b.fromGeo&&b.toGeo&&m.route&&m.route.km)b.route=m.route;if(!(b.stops||[]).length&&(m.stops||[]).length)b.stops=m.stops.map(x=>Object.assign({},x));if(b.from||b.to)got.push('the route')}
- if(q&&!b.cargo&&m.cargo){b.cargo=String(m.cargo).slice(0,300);got.push('the cargo')}
+ if(q&&!b.cargo&&(m.cargo||Number(m.weight)>0)){b.cargo=String(m.cargo||Number(m.weight).toLocaleString('en-MY')+' kg').slice(0,300);got.push('the cargo')}
+ if(q&&!b.ordered&&m.lorry){b.ordered=String(m.lorry).slice(0,120);got.push('the lorry ordered')}   // 1D21: the job says which lorry it is
  const dd=String(h.deliveryDate||'').trim(),iso=/^\d{4}-\d{2}-\d{2}$/.test(dd)?dd:(x=>x?`${x[3]}-${x[2].padStart(2,'0')}-${x[1].padStart(2,'0')}`:'')(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(dd));
  if(iso&&!isNaN(new Date(iso+'T00:00:00'))){b.date=iso;got.push('the delivery date')}
  if(!b.links.projectNo&&(m.projectNo||m.project))b.links.projectNo=m.projectNo||m.project;
@@ -1207,7 +1256,7 @@ function context(){
    waitingOverFreeHours:w.chargeableHours||0,freeHours:w.freeHours??d.freeHours??null,
    photos:{needed:ck.total||0,done:ck.done||0,missing:ck.missing||[],byItem:photos},notesOnPhotos:notes,notes:String(d.notes||'').slice(0,600),driverNotes:(d.driverNotes||[]).slice(-10).map(x=>({by:x.by,at:x.at,text:String(x.text||'').slice(0,400)})),
    driverLink:d.driverLink&&d.driverLink.active?{on:true,madeBy:d.driverLink.by,until:d.driverLink.expiresAt,lastOpened:d.driverLink.lastUsedAt||null}:{on:false},
-   createdBy:d.createdBy||'',lastChangeBy:d.updatedBy||'',history:(d.history||[]).slice(-8).map(h=>({at:String(h.at||'').slice(0,16).replace('T',' '),by:h.by,what:h.what}))}}}}
+   createdBy:d.createdBy||'',lastChangeBy:d.updatedBy||'',history:(d.history||[]).slice(-8).map(h=>({at:fmtAtY(h.at),by:h.by,what:h.what}))}}}}
  const rows=visibleRows();const n=k=>state.list.filter(x=>x.status===k).length;
  return {label:'Deliveries · list',facts:{page:'Deliveries',list:{shown:rows.length,all:state.list.length,search:state.filter||'',show:state.group,period:state.when,sort:state.sort,
   counts:{planned:n('Planned'),atFactory:n('At factory'),loaded:n('Loaded'),onTheWay:n('On the way'),atSite:n('At site'),delivered:n('Delivered'),closed:n('Closed'),cancelled:n('Cancelled')},

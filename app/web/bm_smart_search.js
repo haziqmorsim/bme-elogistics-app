@@ -4,7 +4,7 @@
      "from subang to sibu"          → jobs whose Origin is Subang and Destination is Sibu
      "subang to sibu", "subang → sibu", "subang ke sibu"
      "to sibu" / "from port klang"  → only the destination / only the origin
-     "from January to December"     → dated Jan … Dec (this year when no year is typed)
+     "from January to December"     → dated Jan … Dec (this year when no year is typed; a month that has not come yet is last year's)
      "jan 2026", "Mar–May 2025", "2026", "Q3", "last month", "this year", "last 3 months", "since June"
      "01/03/2026 to 15/04/2026"     → a day range (day first, as in Malaysia)
      "approved", "preparing", "manager review", "waiting for invoice", "not reviewed", "ending"
@@ -161,7 +161,8 @@ function periodRules(today){
     // from January to December (2026) · Jan 2025 – Mar 2026 · Mar–May
     [new RegExp(`\\b${FROM}${M}${Y}${TO}${M}${Y}\\b`,'i'),m=>{const m1=MONTH_NO(m[1]),m2=MONTH_NO(m[3]);let y2=YEAR(m[4])||YEAR(m[2])||ty,y1=YEAR(m[2])||(m1>m2?y2-1:y2);
       if(!m[2]&&!m[4]&&m1>m2){y1=ty-1;y2=ty}   // "from November to February": the one that ends this year
-      const f=iso(y1,m1,1),t=iso(y2,m2,lastDay(y2,m2));if(f>t)return null;return {from:f,to:t,label:`${fmtMonth(y1,m1)} – ${fmtMonth(y2,m2)}`}}],
+      else if(!m[2]&&!m[4]&&m1>tm)y1=y2=ty-1;   // 1D21: "oct to dec" typed in January: the ones that were, not the ones to come
+      const f=iso(y1,m1,1),t=iso(y2,m2,lastDay(y2,m2));if(f>t)return null;return {from:f,to:t,label:`${fmtMonth(y1,m1)} – ${fmtMonth(y2,m2)}`,guess:!m[2]&&!m[4]}}],
     // 2025 to 2026
     [/\b(?:(?:from|between|dari)\s+)?(20[1-3]\d)\s*(?:to|until|till|-|–|—|and)\s*(20[1-3]\d)\b/i,m=>{const a=+m[1],b=+m[2];const [f,t]=a<=b?[a,b]:[b,a];return {from:iso(f,1,1),to:iso(t,12,31),label:`${f} – ${t}`}}],
     // last 3 months / past 30 days / last 2 weeks
@@ -181,15 +182,15 @@ function periodRules(today){
     [new RegExp(`\\b(since|after|from)\\s+${M}${Y}\\b`,'i'),m=>{const mo=MONTH_NO(m[2]);const y=YEAR(m[3])||(mo>tm?ty-1:ty);const f=m[1].toLowerCase()==='after'?(mo===12?iso(y+1,1,1):iso(y,mo+1,1)):iso(y,mo,1);return {from:f,to:'9999-12-31',label:`From ${fmtDay(f)}`}}],
     [new RegExp(`\\b(before|until|till)\\s+${M}${Y}\\b`,'i'),m=>{const mo=MONTH_NO(m[2]);const y=YEAR(m[3])||ty;const t=mo===1?iso(y-1,12,31):iso(y,mo-1,lastDay(y,mo-1));return {from:'0000-01-01',to:t,label:`Before ${fmtMonth(y,mo)}`}}],
     // Q3 2026
-    [/\bq([1-4])(?:\s*['’]?\s*(\d{4}|\d{2}))?\b/i,m=>{const q=+m[1],y=YEAR(m[2])||ty;return {from:iso(y,q*3-2,1),to:iso(y,q*3,lastDay(y,q*3)),label:`Q${q} ${y}`}}],
+    [/\bq([1-4])(?:\s*['’]?\s*(\d{4}|\d{2}))?\b/i,m=>{const q=+m[1],y=YEAR(m[2])||(q*3-2>tm?ty-1:ty);return {from:iso(y,q*3-2,1),to:iso(y,q*3,lastDay(y,q*3)),label:`Q${q} ${y}`,guess:!m[2]}}],
     // 03/2026 · 2026-03
     [/\b(\d{1,2})\/(\d{4})\b/,m=>{const mo=+m[1],y=+m[2];if(mo<1||mo>12)return null;return {...monthRange(y,mo),label:fmtMonth(y,mo)}}],
     [/(?:^|[\s,;(])(20\d{2})-(\d{2})(?=$|[\s,;)])/,m=>{const y=+m[1],mo=+m[2];if(mo<1||mo>12)return null;return {...monthRange(y,mo),label:fmtMonth(y,mo)}}],   // 1C70: not inside a number (QT-2026-03)
     // one day: 15/04/2026
     [new RegExp(`\\b${D}\\b`),m=>{const a=dmy(m[1],m[2],m[3]);return a?{from:a,to:a,label:fmtDay(a)}:null}],
     // in March (2026) / March 2026 / Mar
-    [new RegExp(`\\b(?:in\\s+)?${M}${Y}\\b`,'i'),m=>{const mo=MONTH_NO(m[1]);const y=YEAR(m[2])||ty;const bare=!m[2]&&!/^in\s/i.test(m[0].trim());
-      return {...monthRange(y,mo),label:fmtMonth(y,mo),...(bare?{word:m[0].trim()}:{})}}],   // 1C71: a month alone may be part of a name
+    [new RegExp(`\\b(?:in\\s+)?${M}${Y}\\b`,'i'),m=>{const mo=MONTH_NO(m[1]);const y=YEAR(m[2])||(mo>tm?ty-1:ty);const bare=!m[2]&&!/^in\s/i.test(m[0].trim());
+      return {...monthRange(y,mo),label:fmtMonth(y,mo),guess:!m[2],...(bare?{word:m[0].trim()}:{})}}],   // 1C71: a month alone may be part of a name
     // a year on its own: 2026
     [/(?:^|[\s,;(])(?:in\s+)?(20[1-3]\d)(?=$|[\s,;)])/,m=>({from:iso(+m[1],1,1),to:iso(+m[1],12,31),label:m[1]})]];   // 1C70: INV-2026-001 stays a number
 }
@@ -237,7 +238,7 @@ function parse(text,opt){
     out.parts.push(x)}
   return out}
 function parseOne(text,opt){
-  opt=opt||{};const today=opt.today||new Date().toISOString().slice(0,10);
+  opt=opt||{};const today=opt.today||new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);   // 1D21: the day here — before 8 am it is still yesterday in UTC
   const pre=prep(text,opt);
   let rest=' '+pre.text+' ';
   const out={raw:String(text||''),route:null,period:null,status:null,kinds:pre.kinds,terms:[],parts:[],ignored:[]};
@@ -330,14 +331,22 @@ function partWords(s){const raw=normSizes(String(s||'')).replace(/[“”"«»()
 function textMatch(hay,q){const segs=segments(q);if(!segs.length)return true;const H=hayOf({text:[].concat(hay)});
   return segs.every(s=>partWords(s).every(w=>hasWord(H,w)))}
 
+/** the same search a year later or earlier — when the year was not typed */
+function otherYear(P,n){const mv=p=>p&&p.guess?{...p,from:+p.from.slice(0,4)+n+p.from.slice(4),to:+p.to.slice(0,4)+n+p.to.slice(4),label:p.label.replace(/\b20\d\d\b/g,y=>+y+n)}:p;
+  if(!(P.periods||[P.period]).some(p=>p&&p.guess))return null;const periods=(P.periods||[]).map(mv),period=mv(P.period);
+  return {...P,period,periods,parts:P.parts.map(x=>x.kind==='period'?{...x,label:(periods.concat(period).find(p=>p&&p.label===x.label.replace(/\b20\d\d\b/g,y=>+y+n))||x).label}:x)}}
+
 /* 1C69 · the same reading on the other lists (Request, Quote records, Work orders, Deliveries): `map` turns a row into
    {origin, destination, date, text:[…]}; status words stay ordinary words there (each list has its own status buttons). */
 function filter(rows,text,map,opt){opt=opt||{};rows=Array.isArray(rows)?rows:[];
   const recs=rows.map(x=>map(x)||{});
   let P=parse(text,{today:opt.today,status:false,own:opt.own,places:[...new Set(recs.flatMap(r=>[r.origin,r.destination].filter(Boolean)))]});
   if(!P.route&&!P.period&&!P.terms.length)return {rows:rows.slice(),P,back:0};
-  let out=rows.filter((x,i)=>test(recs[i],P,{ignoreStatus:true,bothWays:!!opt.bothWays}));
-  if(!out.length){const R=relax(P,recs);if(R){P=R;out=rows.filter((x,i)=>test(recs[i],P,{ignoreStatus:true,bothWays:!!opt.bothWays}))}}   // 1C71: a word no record has
+  const find=P=>rows.filter((x,i)=>test(recs[i],P,{ignoreStatus:true,bothWays:!!opt.bothWays}));
+  // 1D21: a month without a year, and nothing in the year it was taken for: the year beside it ("jan" typed in December for the deliveries planned next month)
+  const beside=()=>{for(const n of [1,-1]){const Q=otherYear(P,n),L=Q?find(Q):[];if(L.length){P=Q;return L}}return []};
+  let out=find(P);if(!out.length)out=beside();
+  if(!out.length){const R=relax(P,recs);if(R){P=R;out=find(P);if(!out.length)out=beside()}}   // 1C71: a word no record has
   const back=P.route&&P.route.from&&P.route.to&&!opt.bothWays?rows.filter((x,i)=>reverse(recs[i],P)&&test(recs[i],{...P,route:null,routes:[]},{ignoreStatus:true})).length:0;
   return {rows:out,P,back}}
 const escH=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

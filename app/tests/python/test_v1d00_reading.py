@@ -174,7 +174,7 @@ check('Analysis: "See details" for a price of another job, of this job (back to 
 check('the Analysis button is filled, and white on it', '#worksheetPanel #jaOpenBtn{background:#6d4fe0!important;color:#fff!important' in cob)
 check('Invoice Intelligence: no "Read by Claude …", "Existing invoice detected" or "Multi-trip invoice" box',
       "title='Existing invoice detected'" not in iv and 'Multi-trip invoice' not in iv and "if(/^\\s*Read by\\b(?! the table's)|every amount read|" in iv)
-check('… an invoice already in the system is still refused', 'Invoice reference already exists' in iv)
+check('… an invoice already in the system is still refused', 'This invoice number is already recorded' in iv)
 qr = read('web/quote_records.js')
 check('a quotation still being read when its form is closed does not go into the next form',
       qr.count('if (S.form !== f) return') >= 3 and 'S.form.reading = msg' not in qr)

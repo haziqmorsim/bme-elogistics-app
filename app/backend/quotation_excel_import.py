@@ -95,7 +95,7 @@ def parse(blob, sheet=None):
     for ws in wb.worksheets:
         h, starts = _find_header(ws)
         if h:
-            sheets.append(_parse_sheet(ws, h, starts))
+            sheets.append(_own(ws, blob) or _parse_sheet(ws, h, starts))
     if not sheets:
         raise ValueError('No comparison table found: the sheet needs a "Cost per UOM" header for each supplier')
     best = max(sheets, key=lambda s: sum(len(x['rows']) for x in s['sections']))
@@ -106,7 +106,7 @@ def parse(blob, sheet=None):
         best = chosen
     # V157B: the per-sheet LCL-style reader (formulas, ALL IN, discount, SST rows, notes) is used
     # when it reconciles more supplier totals with the Excel totals than the simple reader.
-    alt = _from_converter(wb, blob, best['sheet'])
+    alt = None if best.get('reader') == 'own' else _from_converter(wb, blob, best['sheet'])
     if alt and _score(alt) > _score(best):
         best = alt
     best['otherSheets'] = [s['sheet'] for s in sheets if s['sheet'] != best['sheet']]
@@ -120,6 +120,18 @@ def _score(parsed):
     return sum(1 for t in parsed.get('totals') or [] if t.get('printed') is not None and t.get('reconciled'))
 
 
+def _own(ws, blob):
+    """1D21: a comparison this app exported itself (its subtotal and total lines are no fees)"""
+    try:
+        import openpyxl, quotation_own_export as own
+        if not own.is_own(ws):
+            return None
+        d, _rep = own.read(ws, openpyxl.load_workbook(io.BytesIO(blob))[ws.title], 'editor-import.xlsx')
+    except Exception:  # noqa: BLE001 - read like any other sheet
+        return None
+    return dict(_as_parsed(d, ws.title), reader='own')
+
+
 def _from_converter(wbv, blob, name):
     try:
         import openpyxl, lcl2026_convert as conv
@@ -127,6 +139,10 @@ def _from_converter(wbv, blob, name):
         d, rep = conv.convert_sheet(wbv[name], wbf[name], 'editor-import.xlsx')
     except Exception:  # noqa: BLE001 - the simple reader result is kept
         return None
+    return _as_parsed(d, name)
+
+
+def _as_parsed(d, name):
     sups = d['suppliers']
     sections = []
     for sec in d['sections']:

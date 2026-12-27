@@ -389,6 +389,7 @@ _WORDS = (
     ('是什么意思', ' meaning'), ('什么意思', ' meaning'), ('什么是', 'what is '), ('是什么', ' meaning'), ('有什么区别', ' difference '), ('有什么不同', ' difference '), ('的区别', ' difference '), ('区别', ' difference '),
     ('这个月', ' this month '), ('本月', ' this month '), ('上个月', ' last month '), ('今年', ' this year '), ('去年', ' last year '), ('这个星期', ' this week '), ('这星期', ' this week '), ('这周', ' this week '), ('本周', ' this week '),
     ('上个星期', ' last week '), ('上星期', ' last week '), ('上周', ' last week '), ('下周', ' next week '), ('今天', ' today '), ('昨天', ' yesterday '), ('明天', ' tomorrow '),
+    ('有什么要做的', ' what is waiting for me '), ('有什么要做', ' what is waiting for me '), ('要做什么', ' what is waiting for me '), ('等我', ' waiting for me '), ('我的', ' my '),
     ('怎么样', ' status '), ('怎样', 'how to '), ('怎么', 'how to '), ('如何', 'how to '), ('为什么', ' why '), ('哪里', ' where '), ('哪些', ' which '), ('哪个', ' which '), ('哪一家', ' which supplier '), ('哪家', ' which supplier '),
     ('有多少', ' how many '), ('几个', ' how many '), ('几张', ' how many '), ('多少钱', ' total cost '), ('多少费用', ' total cost '), ('多少', ' how much '), ('谁', ' who '),
     ('还没批准', ' not approved '), ('还没有批准', ' not approved '), ('没批准', ' not approved '), ('未批准', ' not approved '), ('等批准', ' waiting for approval '), ('待批准', ' waiting for approval '), ('等待批准', ' waiting for approval '),

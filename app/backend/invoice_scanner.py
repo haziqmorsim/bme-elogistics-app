@@ -3105,6 +3105,19 @@ def same_ref(a,b):
     diff=[(x,y) for x,y in zip(a,b) if x!=y]
     return len(diff)==1 and frozenset(diff[0]) in _LOOK_DIGITS
 
+def same_issuer(doc,pg):
+    """1D21: is this page from the issuer of the invoice before it? A supplier the scanner has no rules for has no short name,
+    and its pages were never put together: an invoice of three pages came out as three invoices. The names are compared as
+    printed (a letter or two read wrongly is the same name); a page whose issuer could not be read says nothing against it."""
+    import difflib
+    a,b=doc.get('supplierShort') or '',pg.get('supplierShort') or ''
+    if a and b:return a==b
+    name=lambda d:'' if re.match(r'\W*\d{1,3}[.)]?\s',d.get('supplier') or '') else _squash(d.get('supplier') or '')
+    x,y=name(doc),name(pg)
+    if not x or not y:return True
+    if a or b:return False                     # one is a supplier with rules, the other names another company
+    return x==y or difflib.SequenceMatcher(None,x,y).ratio()>=.86
+
 def two_whole_invoices(a,b):
     """1C86: two pages each with their own charge rows adding up to their own printed total are two invoices, even when
     their numbers differ in one look-alike digit (…/12116 and …/12118, both printed clearly)."""
@@ -3308,6 +3321,8 @@ def _document_table_check(doc):
     import ocr_rows
     sets=[lines]
     tp=sorted(doc.get('tablePages') or [],key=lambda x:x.get('page') or 0)
+    if len(tp)>1:                                  # 1D21: with the page breaks kept, the heading printed again on every page is no end of the table
+        sets.append([l for x in tp for l in list(x.get('text') or [])+[ocr_rows.PAGE_BREAK]])
     if tp and any(x.get('pos') or x.get('text300') for x in tp) and len(tp)<=3 and len(tp)*4<=12:
         import itertools
         for pick in itertools.product(*[[x['text']]+[x[k] for k in ('pos','text300','blur') if x.get(k)] for x in tp]):
@@ -3318,6 +3333,15 @@ def _document_table_check(doc):
         table_check(probe,'\n'.join(cand),None,pages[0])
         if (probe.get('tableCheck') or {}).get('validated'):break
     if (probe.get('tableCheck') or {}).get('validated'):
+        # 1D21: charges read before that are in no way part of the total now proved are named, never dropped in silence (two
+        # invoices with one number in a PDF: the first one's charges disappeared)
+        from collections import Counter
+        amt=lambda fees:Counter(round(float(f['netRM']),2) for f in fees or [] if f.get('netRM') is not None)
+        old,new=amt(doc.get('fees')),amt(probe['fees'])
+        if len(pages)>1 and sum(new.values())<sum(old.values()) and not new-old:
+            gone=list((old-new).elements())
+            doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['%d charge%s of RM %s in all %s not part of the printed total RM %s and left out — if this PDF holds two invoices with the same number, scan them one by one (Pages to scan)'
+                               %(len(gone),'' if len(gone)==1 else 's',format(sum(gone),',.2f'),'is' if len(gone)==1 else 'are',format(probe['tableCheck'].get('total') or sum(new.elements()),',.2f'))]
         doc['fees']=probe['fees']
         doc['tableCheck']=dict(probe['tableCheck'],pages=pages)
         if probe['tableCheck'].get('reader')=='generic':
@@ -5052,7 +5076,13 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    if (pg.get('invoiceRefShare') or 0)>(invoices[-1].get('invoiceRefShare') or 0):
     invoices[-1]['invoiceRef'],invoices[-1]['invoiceRefShare']=key[1],pg.get('invoiceRefShare')   # the page that read it more clearly
    key=(key[0],invoices[-1]['invoiceRef'])
-  if pg.get('invoiceRef') and invoices and (invoices[-1]['supplierShort'], invoices[-1]['invoiceRef'])==key:
+  # 1D21: the same number on the next page is the same invoice for a supplier without rules too (unless both pages are whole invoices)
+  _next=bool(pg.get('invoiceRef') and invoices and invoices[-1].get('invoiceRef')==pg['invoiceRef'] and pg.get('page')==max(invoices[-1].get('pages') or [0])+1
+             and not (invoices[-1].get('supplierShort') and pg.get('supplierShort')) and same_issuer(invoices[-1],pg) and not two_whole_invoices(invoices[-1],pg))
+  if _next:
+   for k in ('supplier','supplierShort','supplierEvidence'):
+    if not invoices[-1].get('supplierShort') and pg.get('supplierShort') or not invoices[-1].get(k):invoices[-1][k]=pg.get(k) or invoices[-1].get(k)
+  if _next or pg.get('invoiceRef') and invoices and (invoices[-1]['supplierShort'], invoices[-1]['invoiceRef'])==key:
    doc=invoices[-1]
    doc['pages'].append(pg['page']);doc['fees'].extend(pg['fees']);doc.setdefault('feePageAudits',[]).append(fee_page_audit(pg))
    doc.setdefault('pageDates',[doc.get('invoiceDate') or '']).append(pg.get('invoiceDate') or '')

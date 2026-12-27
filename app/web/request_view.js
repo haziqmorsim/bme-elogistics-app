@@ -29,7 +29,8 @@ function load(){
   for(const c of ['bm_places.css','bm_jobs.css','trip_requests.css','quote_records.css','quote_data_ui.css']){const l=document.createElement('link');l.rel='stylesheet';l.href=c+Q(c);document.head.append(l);}
   const files=[...(window.BMSmartSearch?[]:['bm_smart_search.js']),...(window.BMQuoteAligner?[]:['fee_names.js','quote_aligner.js']),...(window.BMQuoteDoc?[]:['quote_doc_parser.js']),'bm_lorry.js','bm_history_chart.js','bm_places.js',...(window.BMJobs?[]:['bm_jobs.js']),...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'quote_records.js','trip_requests.js'];
   files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f);s.async=false;
-   if(i===files.length-1){s.onload=()=>{try{window.BMTripRequests.mount($('trApp'));resolve()}catch(e){reject(e)}};s.onerror=()=>{loading=null;reject(new Error('The Request page could not load — check the connection and try again'))};}
+   if(i===files.length-1)s.onload=()=>{try{window.BMTripRequests.mount($('trApp'));resolve()}catch(e){loading=null;reject(e)}};
+   s.onerror=()=>{loading=null;reject(new Error('Quote Data could not load — check the connection and try again'))};   // 1D21: any of its files; "The Request page" was its old name
    document.body.append(s);});
  });
  return loading;
@@ -38,7 +39,7 @@ const OTHERS=['deliveryView','workOrderView','packingView','timelineShell','insi
 let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='request';
- document.body.classList.remove('bm-quotation-active','bm-packing-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-request-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-request-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='lorry';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});   // 1C84: shown as Lorry Quotes › Quote records
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}
@@ -57,13 +58,16 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-
 if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='request'){show();return;}hide();return prior.apply(this,arguments);};}
 // 1C53: from a request straight to a new quote record on its route (the Quote records tab, the form filled in)
 function tab(which){if(root.classList.contains('hide'))show();const b=root.querySelector(`[data-rq="${which}"]`);if(b&&b.getAttribute('aria-selected')!=='true'){b.hidden=false;b.click()}}
-function newQuoteRecord(prefill){tab('records');load().then(()=>{const go=()=>window.BMQuoteRecords&&window.BMQuoteRecords.newFor?window.BMQuoteRecords.newFor(prefill):setTimeout(go,120);go();});try{window.scrollTo({top:0,behavior:'smooth'});}catch(_){}}
+/* 1D21: an account without Quote Data does not get the page through a link or a job either (the menu hides it) */
+function closed(){const t=nav.querySelector('.viewtab[data-view="lorry"]');if(!t||!t.classList.contains('bm-access-denied'))return false;
+ try{toast('Your account cannot open Quote Data. An administrator can give the access in User Management.',5200)}catch(_){}return true}
+function newQuoteRecord(prefill){if(closed())return;tab('records');load().then(()=>{const go=()=>window.BMQuoteRecords&&window.BMQuoteRecords.newFor?window.BMQuoteRecords.newFor(prefill):setTimeout(go,120);go();});try{window.scrollTo({top:0,behavior:'smooth'});}catch(_){}}
 function openRequest(id){tab('requests');const go=(n=0)=>{if(window.BMTripRequests&&window.BMTripRequests.open&&window.BMTripRequests.open(id))return;if(n<25)setTimeout(()=>go(n+1),160);};go();}
 window.addEventListener('hashchange',()=>{if(location.hash==='#request'&&!btn.hidden&&!btn.disabled)show()});   // 1C61: a pasted link works in an open page too
 // 1C83: a job's lorry rate taken from a quote record → that record (Request › Quote records, its detail open)
-function openQuoteRecord(id){tab('records');load().then(()=>{const go=(n=0)=>{if(window.BMQuoteRecords&&window.BMQuoteRecords.open&&$('qrApp').dataset.on){window.BMQuoteRecords.open(id);return}if(n<25)setTimeout(()=>go(n+1),160)};go()});try{window.scrollTo({top:0,behavior:'smooth'})}catch(_){}}
+function openQuoteRecord(id){if(closed())return;tab('records');load().then(()=>{const go=(n=0)=>{if(window.BMQuoteRecords&&window.BMQuoteRecords.open&&$('qrApp').dataset.on){window.BMQuoteRecords.open(id);return}if(n<25)setTimeout(()=>go(n+1),160)};go()});try{window.scrollTo({top:0,behavior:'smooth'})}catch(_){}}
 /** 1C84 · Lorry Quotes › Quote records */
-function records(){tab('records');try{window.scrollTo({top:0})}catch(_){}}
+function records(){if(closed())return;tab('records');try{window.scrollTo({top:0})}catch(_){}}
 window.BMRequestView={show,hide,newQuoteRecord,openRequest,openQuoteRecord,records};
 // 1C92: on load the link waits for the hub to finish starting and for the page rights (up to 20 s), as the Deliveries
 // link does — it gave up after 0.4 s, so on a slow start (the cloud server waking up) the link opened Journey instead.

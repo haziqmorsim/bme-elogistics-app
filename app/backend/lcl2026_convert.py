@@ -783,7 +783,17 @@ def convert_bytes(raw, file_name=SOURCE_FILE):
     wbv = openpyxl.load_workbook(io.BytesIO(raw), data_only=True)
     wbf = openpyxl.load_workbook(io.BytesIO(raw))
     docs, report = [], []
+    import quotation_own_export as own
     for wsv in wbv.worksheets:
+        try:                                     # 1D21: the comparison this app exported itself
+            mine = own.read(wsv, wbf[wsv.title], file_name)
+        except Exception as exc:  # noqa: BLE001 - reported per sheet
+            report.append({'sheet': wsv.title, 'error': str(exc)[:200] or type(exc).__name__})
+            continue
+        if mine:
+            docs.append(mine[0])
+            report.append(mine[1])
+            continue
         try:
             d, rep = convert_sheet(wsv, wbf[wsv.title], file_name)
         except Exception as exc:  # noqa: BLE001 - reported per sheet

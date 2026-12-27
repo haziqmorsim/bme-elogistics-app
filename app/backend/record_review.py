@@ -12,6 +12,7 @@ import datetime
 
 import access_control
 import audit_actor
+import job_numbers
 
 ROLE_NAME = {'user': 'User', 'manager': 'Manager', 'coo': 'COO', 'admin': 'Administrator'}
 NO_RIGHT = 'You do not have the Review right — an administrator can give it in User Management (Review records).'
@@ -51,7 +52,7 @@ def add(rec, actor, note='', stage=''):
     name = audit_actor.actor_name(actor)
     for r in reviews_of(rec):
         if (uid is not None and r.get('userId') == uid) or (uid is None and r.get('by') == name):
-            raise AlreadyReviewed('You already reviewed it' + (' on ' + str(r.get('at'))[:10] if r.get('at') else ''))
+            raise AlreadyReviewed('You already reviewed it' + (' on ' + job_numbers.day_text(r.get('at')) if r.get('at') else ''))
     entry = {'by': name, 'userId': uid, 'role': ROLE_NAME.get((actor or {}).get('role'), (actor or {}).get('role') or ''),
              'at': now(), 'note': str(note or '').strip()[:500], 'stage': str(stage or '')[:40]}
     rec['reviews'] = [r for r in (rec.get('reviews') or []) if isinstance(r, dict)] + [entry]

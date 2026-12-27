@@ -31,6 +31,9 @@ html[data-theme="dark"] .lib-u-chip em{color:#9aa7bd}
 /* ── the worksheet: compact, so three suppliers and the whole sheet fit one screen ── */
 html body #quoteEditor #worksheetPanel{--sheet-fee:calc(220px * var(--sheet-zoom,1));--sheet-supplier:calc(304px * var(--sheet-zoom,1))}
 html body #quoteEditor #worksheetPanel .has-fx{--sheet-supplier:calc(352px * var(--sheet-zoom,1))}
+/* 1D21: four suppliers fit the full screen of a laptop, five and six a wide screen — with four, the sheet was always 1850 px wide and had to be pushed sideways */
+html body #quoteEditor #worksheetPanel:is([data-supplier-count="4"],[data-supplier-count="5"],[data-supplier-count="6"]):not(#s1){--sheet-fee:calc(220px * var(--sheet-zoom,1));--sheet-supplier:calc(264px * var(--sheet-zoom,1))}
+html body #quoteEditor #worksheetPanel:is([data-supplier-count="4"],[data-supplier-count="5"],[data-supplier-count="6"]) .has-fx{--sheet-supplier:calc(312px * var(--sheet-zoom,1))}
 html body #worksheetPanel .quote-grid .worksheet-uom-col{width:calc(74px * var(--sheet-zoom,1))!important}
 html body #worksheetPanel .quote-grid .worksheet-qty-col{width:calc(44px * var(--sheet-zoom,1))!important}
 html body #quoteEditor #worksheetPanel #sectionList .quote-grid td.amount{position:relative;padding-top:2px!important;padding-bottom:2px!important}

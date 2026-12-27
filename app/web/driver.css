@@ -100,3 +100,9 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,'S
 .dv-notes p{margin:3px 0 0;font-size:14.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .dv-note-x{width:32px;height:32px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0}
 
+
+/* 1D21: a time pressed on the wrong line can be taken off again */
+.dv-ta{display:flex;align-items:center;gap:6px}
+.dv-off{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.dv-off:active{background:color-mix(in srgb,var(--bad,#b42318) 10%,transparent);color:var(--bad,#b42318)}
+.dv-off:disabled{opacity:.5}

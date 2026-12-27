@@ -61,7 +61,7 @@ function lists(){const o=l=>l.map(n=>`<option value="${esc(n)}">`).join('');for(
 /* ── a price: one row, and the same row as a form ── */
 /** the form a price is typed in, in the place of its row */
 function editRow(x){const f=(k,ph,extra)=>`<input data-fp-f="${k}" value="${esc(x[k])}" placeholder="${ph}" autocomplete="off" ${extra||''}>`,F=(l,inner,c)=>`<label class="ql-f${c?' '+c:''}"><span>${l}</span>${inner}</label>`;const PH={Fumigation:'e.g. Fumigation, 40ft container',Insurance:'e.g. Marine insurance','Other service':'e.g. Cargo survey','Forwarder fee':'e.g. Document fee'};
- return `<div class="fp-ed" role="group" aria-label="${x.id?'Change this price':'A new price'}"><div class="ql-fields">${F('Service',`<select data-fp-f="kind" aria-label="Service">${KINDS.map(k=>`<option${x.kind===k?' selected':''}>${k}</option>`).join('')}</select>`,'k')}
+ return `<div class="fp-ed" role="group"${S.busy?' inert':''} aria-label="${x.id?'Change this price':'A new price'}"><div class="ql-fields">${F('Service',`<select data-fp-f="kind" aria-label="Service">${KINDS.map(k=>`<option${x.kind===k?' selected':''}>${k}</option>`).join('')}</select>`,'k')}
   ${F('What is charged',f('name',PH[x.kind]||'','maxlength="160" list="fpFee" aria-label="What is charged"'),'grow')}${F('Supplier',f('supplier','Who charges it','maxlength="80" list="fpSup" aria-label="Supplier"'),'wide')}
   ${F('Price (RM)',f('rate','300.00','inputmode="decimal" aria-label="Price in RM"'),'n')}${F('Per',f('unit','40ft container','maxlength="40" list="fpUnit" aria-label="Per"'),'n')}
   ${F('Valid until',`<input type="date" data-fp-f="validUntil" value="${esc(x.validUntil)}" aria-label="Valid until, empty when there is no end date">`,'n')}${F('Note',f('note','Optional','maxlength="300" aria-label="Note"'),'wide')}
@@ -153,7 +153,7 @@ async function xlsx(b){const L=priceRows(shown());if(!L.length||b.disabled)retur
 const focus=k=>S.host.querySelector(`[data-fp-f="${k}"]`)?.focus();
 const dirty=()=>{if(!S.ed)return false;const o=S.ed.id?S.list.find(x=>x.id===S.ed.id):null;return o?['kind','name','supplier','rate','unit','validUntil','note'].some(k=>String(S.ed[k])!==String(k==='unit'?C.words(o[k]):o[k])):!!(S.ed.name||S.ed.rate||S.ed.unit||S.ed.note)};
 const leave=()=>!dirty()||confirm('The price being typed is not saved. Leave it?');
-async function save(){if(S.busy||!S.ed)return;S.busy=true;S.edErr='';draw();const e=S.ed;
+async function save(){if(S.busy||!S.ed)return;S.busy=true;S.edErr='';draw();const e=S.ed;if(!e.id&&!e.newId&&window.BMSession)e.newId=BMSession.id();   // 1D21: sent again after a lost answer it is the same price
  try{const d=await call(e.id?'/'+encodeURIComponent(e.id):'',{price:{...e,stamp:e.id?e.updatedAt:undefined}});
   // a new price saved: the next one of the same supplier can be typed at once
   S.ed=e.id?null:{...blank(),kind:e.kind,supplier:e.supplier};S.edIn='';S.busy=false;await load();reveal(d.price.id);draw();if(S.ed)focus('name');else seen(d.price.id);setTimeout(()=>{S.flash='';S.host.querySelector('.flash')?.classList.remove('flash')},1800)}

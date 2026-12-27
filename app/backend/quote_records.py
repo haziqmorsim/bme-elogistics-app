@@ -19,6 +19,7 @@ import uuid
 
 import audit_actor
 import db_backend as db
+import once
 from pathlib import Path
 
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
@@ -178,6 +179,8 @@ def _lines(items):
         if (rate is None or rate == 0) and not cond:
             raise ValueError(f'The rate of "{typ}": write it — or mark the line "Included", "At cost", "If incurred" or "To be advised"')
         line = {'type': typ, 'rate': rate, 'uom': unit(x.get('uom')), 'note': _clean(x.get('note'), 200)}
+        if re.fullmatch(r'[\d\s.,]+', line['uom']):             # 1D21: a number there is a slip, and the rate could never be compared
+            raise ValueError(f'"{typ}" is per what? The unit is “{line["uom"]}”: write e.g. trip, container or CBM')
         # 1C85: the rest only when said (older records keep their three fields)
         sec = _clean(x.get('section'), 60)
         if sec:
@@ -396,6 +399,9 @@ def save(data, actor):
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')   # one writer at a time (numbering, duplicates)
         rows = _all(c)
+        fresh = '' if rec_id else once.new_id(data)
+        if fresh and any(x['id'] == fresh for x in rows):   # 1D21: the same new form sent again (the answer of the first was lost): a change of the record it made
+            rec_id, data = fresh, dict(data, rev=data.get('rev') or 1)
         old = next((x for x in rows if x['id'] == rec_id), None) if rec_id else None
         if rec_id and not old:
             raise KeyError('This quote record was deleted by someone else while you had it open. Save it as a new quote record to keep it.')
@@ -425,7 +431,7 @@ def save(data, actor):
             # 1C93: changed by someone else while this page had it open (another revision) — refused, unless what is sent
             # is exactly what is stored (the same person's save that went through but whose answer was lost)
             same = all(old.get(k) == rec.get(k) for k in CONTENT_KEYS)
-            if 'rev' in data and not same and _rev(data.get('rev')) != _rev(old.get('rev')):
+            if 'rev' in data and not same and _rev(data.get('rev')) != _rev(old.get('rev')) and not once.mine(old, actor):
                 raise Conflict('Someone else changed this quote record while you had it open — nothing was saved; your changes are still on the page.',
                                _conflict_info(old))
             if not same:
@@ -441,9 +447,11 @@ def save(data, actor):
                 snap = {k: old.get(k) for k in fig + SHIPMENT_KEYS if old.get(k) not in (None, '')}
                 snap.update({'editedAt': now, 'editedBy': who, 'editedByUserId': (actor or {}).get('id')})
                 rec['edits'] = [snap] + [e for e in (old.get('edits') or []) if isinstance(e, dict)][:MAX_EDITS - 1]
+            once.stamp(rec, actor, now)
             c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), now, rec_id))
         else:
-            rec_id = str(uuid.uuid4())
+            rec_id = fresh or str(uuid.uuid4())
+            once.stamp(rec, actor, now)
             rec.update({'createdAt': now, 'createdBy': who, 'createdByUserId': (actor or {}).get('id')})
             c.execute('INSERT INTO bm_quote_records(id,payload,created_at,updated_at) VALUES(?,?,?,?)', (rec_id, json.dumps(rec, ensure_ascii=False), now, now))
         audit_actor.log_event(c, 'quote_record', rec_id, 'UPDATE' if old else 'CREATE', actor, detail={'recordNo': number, 'supplier': supplier})
@@ -478,10 +486,15 @@ def replace(rec_id, data, reason, actor):
     now, who = _now(), audit_actor.actor_name(actor)
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')   # one writer at a time
-        row = c.execute('SELECT payload FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone()
+        row = c.execute('SELECT payload, updated_at FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone()
         if not row:
             raise KeyError('Quote record not found')
         rec = json.loads(row[0])
+        last = next((h for h in rec.get('history') or [] if isinstance(h, dict)), {})
+        if (once.mine(rec, actor, row[1]) and last.get('reason') == why and rec.get('lines') == lines and rec.get('sstPercent') == round(sst, 2)
+                and [rec.get(k) or '' for k in ('validFrom', 'validUntil', 'quoteRef')] == [vf, vu, _clean(data.get('quoteRef'), 60)]):
+            c.rollback()
+            return dict(get(rec_id), again=True)   # 1D21: the same replacement sent again (its answer was lost): once is enough, also for the e-mails
         named = _clean(data.get('supplier'), 160)
         if named and _key(named) != _key(rec.get('supplier')) and not (_key(rec.get('supplier')) and (_key(rec.get('supplier')) in _key(named) or _key(named) in _key(rec.get('supplier')))):
             raise ValueError(f'This quotation is from {named}, the record is {rec.get("supplier")}\'s — save it as a new quote record instead')
@@ -519,6 +532,7 @@ def replace(rec_id, data, reason, actor):
         rec.update({'rev': _rev(rec.get('rev')) + 1 if _rev(rec.get('rev')) >= 0 else 1, 'revAt': now, 'revBy': who})   # 1C93: a page open on the old rates is told
         for k in ('id', 'updatedAt', 'state'):
             rec.pop(k, None)
+        once.stamp(rec, actor, now)
         c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), now, rec_id))
         audit_actor.log_event(c, 'quote_record', rec_id, 'REPLACE', actor, detail={'recordNo': rec.get('recordNo'), 'reason': why})
         c.commit()

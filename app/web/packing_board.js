@@ -374,7 +374,10 @@ function select(i,keep){if(i==null||!S.pk[i])return;if(S.sel!==i){S.line=null;S.
 async function save(){
   const t=totals(),value=Object.assign(clone(S.plan),{totals:{cbmBefore:t.cb,cbmAfter:t.ca,pkgBefore:t.nb,pkgAfter:t.na}});
   if(S.pk.length&&S.pk.every(p=>/^[0-9a-f]{12}$/.test(p.sig||'')))value.ref=S.pk.map(p=>[String(p.id||'').replace(/\s+/g,' ').trim().slice(0,80),p.sig]);   // 1C79: the packages this plan was made for
-  try{await ctx.api('/plan',{method:'POST',body:{label:S.label,value:changed()?value:null}});S.dirty=false;S.saved=changed();S.src.plan=changed()?value:null;S.src.planNote=null;const fn=el&&el.querySelector('.pkb-follow');if(fn)fn.remove();ctx.toast(changed()?'Packing plan saved for '+S.label:'Plan cleared');bar()}catch(e){ctx.toast(e.message)}}
+  const at=S,mark=JSON.stringify(S.plan),had=changed();
+  try{await ctx.api('/plan',{method:'POST',body:{label:at.label,value:had?value:null}});at.src.plan=had?value:null;at.src.planNote=null;at.saved=had;
+    const more=JSON.stringify(at.plan)!==mark;at.dirty=more;ctx.toast((had?'Packing plan saved for '+at.label:'Plan cleared')+(more?'. What you changed since is not saved yet: press Save plan again':''));   // 1D21: changed while it was being saved: that part is still to be saved
+    if(S!==at)return;const fn=el&&el.querySelector('.pkb-follow');if(fn)fn.remove();bar()}catch(e){ctx.toast(e.message)}}
 function exportCsv(){
   const n2=v=>(Math.round(num(v)*100)/100).toFixed(2);          // a file for Excel: plain numbers, no thousands separator
   const t=totals(),rows=[['Packing plan',S.label],['As on the sheet (m3)',n2(t.cb),'Packages',t.nb],['This plan (m3)',n2(t.ca),'Packages',t.na],['Difference (m3)',n2(t.ca-t.cb)],[],

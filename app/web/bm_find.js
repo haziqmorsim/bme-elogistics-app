@@ -30,14 +30,18 @@ const HINT={quotation:'Build, compare and approve jobs',verification:'Check supp
  workorder:'Subcontract work orders',packing:'Packing lists, volume and 3D packing',delivery:'The lorry, its times and photos',lorry:'Quote records and lorry quotes, compared',journey:'The whole route, stage by stage',
  insights:'Costs by stage, supplier and project',table:'Every cost record',invoice:'Invoices read and matched',land:'Bring Excel files in',manage:'Fees and tax settings',master:'The master list'};
 const route=(a,b)=>[a,b].filter(Boolean).join(' → ');
-const day=v=>String(v||'').slice(0,10);
+const day=v=>{const s=String(v||'');if(!/T\d\d:/.test(s))return s.slice(0,10);const t=new Date(s);return isNaN(t)?s.slice(0,10):`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`};   // 1D21: the day here, not the UTC day
+const dmy=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||''));return m?`${m[3]}/${m[2]}/${m[1]}`:String(v||'')};   // 1D21
 const isoDay=v=>{const s=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);const m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''};
 // the page a kind of record is on (quote records are a tab of Quote Data)
 const tabFor=k=>k==='quote'||k==='fixed'?'lorry':k;
 const STATUS_WORD={Finalized:'Approved & locked','Manager Approved':'Approved','Manager Review':'In review'};
+// 1D21: the stage of an invoice check in words, not in code; the vendors of a packing list are records now (they read "[object Object]")
+const INV_WORD={USER_REVIEW:'Being prepared',MANAGER_REVIEW:'With the manager',COO_REVIEW:'With the manager',COO_APPROVED:'Approved',RETURNED_USER:'Returned to the user',RETURNED_MANAGER:'Returned to the manager'};
+const vendorNames=x=>(x.vendors||[]).map(v=>typeof v==='string'?v:(v&&(v.name||v.vendor))||'').filter(v=>v&&typeof v==='string');
 const SOURCES=[
  {k:'quotation',label:'Jobs',url:'/api/quotation-board',arr:'quotations',
-  map:x=>({id:x.id,title:x.quotationNumber||'Job',sub:[x.project,x.customer,route(x.origin,x.destination)].filter(Boolean).join(' · '),tag:STATUS_WORD[x.status]||x.status||'',
+  map:x=>({id:x.id,title:x.quotationNumber||'Job',sub:[x.project,x.customer,route(x.origin,x.destination)].filter(Boolean).join(' · '),tag:STATUS_WORD[x.status]||x.status||'',own:x.project||'',
    hay:[x.quotationNumber,x.project,x.customer,x.origin,x.destination,x.status,x.createdBy].join(' '),at:x.updatedAt||'',
    rec:{origin:x.origin||'',destination:x.destination||'',date:day((x.meta&&x.meta.date)||x.createdAt||x.updatedAt),status:x.status||'Preparing',text:[x.quotationNumber,x.project,x.customer,x.origin,x.destination,STATUS_WORD[x.status]||x.status,x.createdBy]}})},
  {k:'workorder',label:'Work orders',url:'/api/quotation-workorders',arr:'orders',
@@ -50,11 +54,11 @@ const SOURCES=[
    hay:[x.no,x.from,x.to,x.plate,x.doNo,x.woNo,x.projectNo,x.haulier,x.type,x.status,x.tripLabel].join(' '),at:x.updatedAt||x.date||'',
    rec:{origin:x.from||'',destination:x.to||'',date:day(x.date||x.createdAt),text:[x.no,x.projectNo,x.doNo,x.woNo,x.tripLabel,x.from,x.to,x.plate,x.haulier,x.type,x.status]}})},
  {k:'lorry',label:'Lorry quotes',url:'/api/quotation-lorry-quotes',arr:'quotes',   // 1C77
-  map:x=>({id:x.id,title:x.supplier||'Lorry quote',sub:[(x.lines||[]).slice(0,4).map(l=>l.vehicle).filter(Boolean).join(', '),x.validUntil?'valid until '+x.validUntil:''].filter(Boolean).join(' · '),tag:x.state==='expired'?'Expired':x.state==='soon'?'Ending soon':'',
+  map:x=>({id:x.id,title:x.supplier||'Lorry quote',sub:[(x.lines||[]).slice(0,4).map(l=>l.vehicle).filter(Boolean).join(', '),x.validUntil?'valid until '+dmy(x.validUntil):''].filter(Boolean).join(' · '),tag:x.state==='expired'?'Expired':x.state==='soon'?'Ending soon':'',
    hay:[x.supplier,x.ref,x.contact,...(x.lines||[]).flatMap(l=>[l.vehicle,l.from,l.to,l.note])].join(' '),at:x.updatedAt||'',
    rec:{origin:'',destination:'',date:x.quoteDate||day(x.updatedAt),text:[x.supplier,x.ref,...(x.lines||[]).flatMap(l=>[l.vehicle,l.from,l.to])]}})},
  {k:'quote',tab:'lorry',label:'Quote records',url:'/api/quote-records',arr:'records',   // 1C95
-  map:x=>({id:x.id,title:[x.recordNo||'Quote record',x.supplier].filter(Boolean).join(' · '),sub:[route(x.origin,x.destination),x.mode,x.quoteRef,x.validUntil?'valid until '+x.validUntil:''].filter(Boolean).join(' · '),tag:x.state&&x.state!=='Valid'?x.state:'',
+  map:x=>({id:x.id,title:[x.recordNo||'Quote record',x.supplier].filter(Boolean).join(' · '),sub:[route(x.origin,x.destination),x.mode,x.quoteRef,x.validUntil?'valid until '+dmy(x.validUntil):''].filter(Boolean).join(' · '),tag:x.state&&x.state!=='Valid'?x.state:'',
    hay:[x.recordNo,x.supplier,x.quoteRef,x.origin,x.destination,x.project,x.mode,x.direction,x.notes,...(x.lines||[]).map(l=>l.type)].join(' '),at:x.updatedAt||'',
    rec:{origin:x.origin||'',destination:x.destination||'',date:x.quoteDate||day(x.createdAt),text:[x.recordNo,x.supplier,x.quoteRef,x.project,x.mode,x.direction,x.state,...(x.lines||[]).map(l=>l.type)]}})},
  {k:'fixed',tab:'lorry',label:'Fixed prices',url:'/api/quotation-fixed-prices',arr:'prices',   // 1D16
@@ -62,13 +66,13 @@ const SOURCES=[
    hay:[x.kind,x.name,x.supplier,x.unit,x.note,'fixed price'].join(' '),at:x.updatedAt||'',
    rec:{origin:'',destination:'',date:day(x.updatedAt),text:[x.kind,x.name,x.supplier,x.unit,x.note]}})},
  {k:'verification',label:'Invoice reviews',url:'/api/invoice-verification',arr:'records',   // 1C95
-  map:x=>({id:x.id,title:x.invoiceRef||'Invoice review',sub:[x.supplier,x.quotationNumber,x.project].filter(Boolean).join(' · '),tag:x.workflowStage||'',
-   hay:[x.invoiceRef,x.supplier,x.quotationNumber,x.project,x.workflowStage].join(' '),at:x.createdAt||'',
-   rec:{origin:'',destination:'',date:isoDay(x.invoiceDate)||day(x.createdAt),text:[x.invoiceRef,x.supplier,x.quotationNumber,x.project,x.workflowStage]}})},
+  map:x=>({id:x.id,title:x.invoiceRef||'Invoice review',sub:[x.supplier,x.quotationNumber,x.project].filter(Boolean).join(' · '),tag:INV_WORD[x.workflowStage]||x.workflowStage||'',
+   hay:[x.invoiceRef,x.supplier,x.quotationNumber,x.project,INV_WORD[x.workflowStage]||x.workflowStage].join(' '),at:x.createdAt||'',
+   rec:{origin:'',destination:'',date:isoDay(x.invoiceDate)||day(x.createdAt),text:[x.invoiceRef,x.supplier,x.quotationNumber,x.project,INV_WORD[x.workflowStage]||x.workflowStage]}})},
  {k:'packing',label:'Packing lists',url:'/api/quotation-board/packing-list/history',arr:'lists',   // 1C95
-  map:x=>({id:x.id,title:x.label||'Packing list',sub:[(x.info||{}).project,(x.info||{}).customer,x.file,(x.vendors||[]).slice(0,3).join(', ')].filter(v=>v&&typeof v==='string').join(' · '),tag:'',
-   hay:[x.label,x.file,x.find,...Object.values(x.info||{}).filter(v=>typeof v==='string'),...(x.vendors||[])].join(' '),at:x.savedAt||'',
-   rec:{origin:'',destination:'',date:day(x.savedAt),text:[x.label,x.file,x.find,...Object.values(x.info||{}).filter(v=>typeof v==='string'),...(x.vendors||[])]}})},
+  map:x=>({id:x.id,title:x.label||'Packing list',sub:[(x.info||{}).project,(x.info||{}).customer,x.file,vendorNames(x).slice(0,3).join(', ')].filter(v=>v&&typeof v==='string').join(' · '),tag:'',
+   hay:[x.label,x.file,x.find,...Object.values(x.info||{}).filter(v=>typeof v==='string'),...vendorNames(x)].join(' '),at:x.savedAt||'',
+   rec:{origin:'',destination:'',date:day(x.savedAt),text:[x.label,x.file,x.find,...Object.values(x.info||{}).filter(v=>typeof v==='string'),...vendorNames(x)]}})},
  {k:'request',label:'Requests',url:'/api/quotation-trips',arr:'trips',
   map:x=>({id:x.id,title:x.tripNo||x.customer||'Trip request',sub:[x.tripNo?x.customer:'',route(x.origin,x.destination),x.project].filter(Boolean).join(' · '),tag:x.status||'',
    hay:[x.tripNo,x.customer,x.origin,x.destination,x.project,x.status].join(' '),at:x.updatedAt||x.createdAt||'',
@@ -124,8 +128,9 @@ function remember(it){if(!it.k||!it.id)return;try{const r=recent().filter(x=>!(x
 // ── search ───────────────────────────────────────────────────────────────────────────────────────────────────
 const norm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'');
 function score(it,words,hay){
- const t=norm(it.title);let sc=0;
- for(const w of words){if(!hay.includes(w))return -1;if(t===w)sc+=120;else if(t.startsWith(w))sc+=60;else if(t.includes(w))sc+=30;else sc+=8}
+ const t=norm(it.title),own=norm(it.own);let sc=0;
+ for(const w of words){if(!hay.includes(w))return -1;if(t===w)sc+=120;else if(own&&own===w)sc+=75;   // 1D21: a project number typed in full: its jobs first
+  else if(t.startsWith(w))sc+=60;else if(t.includes(w))sc+=30;else sc+=8}
  return sc+(it.at?Math.min(10,Math.max(0,10-(Date.now()-Date.parse(it.at))/864e5/30)):0);
 }
 /* 1C71 · the query read like the lists read it: route, dates, status, the list's name, the words around it */

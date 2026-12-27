@@ -217,3 +217,8 @@ html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77):not(#p80) body #packingView .pk
 @media (min-width:1100px){html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77):not(#p80) body #packingView .pk-tools:has(#pkMthQ,#pkDimQ){flex-wrap:nowrap;align-items:center}
  html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77):not(#p80) body #packingView .pk-tools:has(#pkMthQ,#pkDimQ)>input.pk-input{width:210px;min-width:150px;flex:0 1 210px}
  html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77):not(#p80) body #packingView .pk-tools:has(#pkMthQ,#pkDimQ)>.pk-check{white-space:nowrap}}
+
+/* 1D21: an account that may only look: no Upload, Edit, Delete, Save plan */
+.pk-app.pk-ro label:has(>input[type="file"]),.pk-app.pk-ro [data-edit],.pk-app.pk-ro [data-del],.pk-app.pk-ro [data-b="save"],
+.pk-app.pk-ro [data-lp-save],.pk-app.pk-ro [data-lp-add]{display:none!important}
+.pk-app .lp-cards+.lp-hand{margin-top:12px}

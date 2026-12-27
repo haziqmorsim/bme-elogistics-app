@@ -32,7 +32,7 @@ const monday=s=>{const d=new Date(String(s).slice(0,10)+'T00:00:00Z');if(isNaN(d
 const backMonths=(s,n)=>{const [y,m,d]=s.split('-').map(Number);const t=new Date(Date.UTC(y,m-1-n,1));const last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();t.setUTCDate(Math.min(d,last));return iso(t)};
 const dayLabel=s=>`${+s.slice(8,10)} ${MN[+s.slice(5,7)-1]}`;
 function model(records,opt){
-  opt=opt||{};records=Array.isArray(records)?records:[];const today=opt.today||new Date().toISOString().slice(0,10);
+  opt=opt||{};records=Array.isArray(records)?records:[];const today=opt.today||new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
   const n=Math.max(1,Math.min(36,Math.round(+opt.months||12)));const weeks=!opt.all&&!(opt.from&&opt.to)&&n<=3;
   let from,to,keys,months,first='',bucket;
   if(weeks){first=backMonths(today,n);const w0=monday(first);keys=[];for(let w=w0,g=0;w<=today&&g<30;w=addDays(w,7),g++)keys.push(w);
@@ -174,7 +174,7 @@ function render(host,records,opt){
   opt=opt||{};if(!host)return;injectCss(host.ownerDocument||document);
   const money=opt.money||(v=>Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}));
   const st=host._jd||(host._jd={range:(()=>{try{const v=localStorage.getItem('bm_jd_range');return ['1','3','6','12','all'].includes(v)?v:'12'}catch(_){return '12'}})(),table:false,folded:(()=>{try{return localStorage.getItem('bm_jd_fold')==='1'}catch(_){return false}})()});
-  const p=opt.period;const today=opt.today||new Date().toISOString().slice(0,10);
+  const p=opt.period;const today=opt.today||new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
   const year=today.slice(0,4);
   const range=p?{from:p.from,to:p.to}:st.range==='all'?{all:true}:{months:+st.range||12};   // 1C76: 1 / 3 / 6 / 12 months or all (“this year” was too close to “12 months”)
   const M=model(records,{...range,today});

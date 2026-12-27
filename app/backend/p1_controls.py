@@ -68,7 +68,20 @@ def reconcile(req):
             'printedGross':money(gross),'blocks':blocks,'warnings':warnings,
             'note':'No automatic tax-rate assumption. No ACTUAL/QUOTED mixing.'}
 
-def audit_changes(old, new, at=None, actor=None):
+# worked out by the page from the service code and the project list, or written by the server: not something a person changed
+FEE_STAMPS=('createdBy','createdByUserId','createdAt','updatedBy','updatedByUserId','updatedAt','archivedBy','archivedByUserId','archivedAt')
+FEE_DERIVED=('id','stage','service','projectNo','legacyShipment','quotationNumber')   # the job's number is written by the invoice check only
+
+def same_fee(a, b):
+    """1D21: a page sends every record back with each save. A record that only lost its stamps, or got its service name filled
+    in, was listed as "Edited" by whoever had changed another fee."""
+    if a==b:return True
+    if not isinstance(a,dict) or not isinstance(b,dict):return False
+    text=lambda r:{k:v for k,v in r.items() if k not in FEE_STAMPS and k not in FEE_DERIVED and v not in (None,'',[],{})}
+    return text(a)==text(b)
+
+def audit_changes(old, new, at=None, actor=None, was=None):
+    """was: what a fee was before its first change, when the saved state had nothing of it (it came from the first ledger or an Excel import)."""
     at=at or datetime.now(timezone.utc).isoformat()
     events=[]
     who=(actor or {}).get('displayName') or (actor or {}).get('username') or 'Unknown'
@@ -78,7 +91,8 @@ def audit_changes(old, new, at=None, actor=None):
         after=new.get(kind) if isinstance(new.get(kind),dict) else {}
         for key in sorted(set(before)|set(after)):
             a=before.get(key);b=after.get(key)
-            if a==b:continue
+            if a is None and kind=='overrides' and str(key) not in (old.get('archived') or {}):a=(was or {}).get(str(key))
+            if same_fee(a,b):continue
             events.append({'action':'RECORD_CHANGE','at':at,'recordId':str(key),
                'area':kind,'before':a,'after':b,'reason':'Local user edit (reason not supplied)',
                'actor':who,'actorUserId':who_id,

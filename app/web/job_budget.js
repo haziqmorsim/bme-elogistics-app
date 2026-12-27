@@ -121,7 +121,7 @@ window.BMJobBudgetInstall=function(api){
    ${t?'':'<ul class="pick"></ul>'}<p class="said" role="status"></p>
    <div class="fields" style="margin-top:10px"><button type="submit" class="go"${t?'':' disabled'}>Transfer</button><button type="button" data-do="shut">Cancel</button></div></form>`}
  function logHtml(){const L=F.log||[];return `<div class="log"><h4>Budget history</h4><ol>${L.map(x=>{const out=x.kind==='move'&&x.job===job;
-   const what=x.kind==='set'?'Budget set':out?`Transferred to ${esc(x.toName)}`:`Received from ${esc(x.jobName)}`;
+   const what=x.kind==='set'?(Number(x.amount)>0?'Budget set':'Budget taken off'):out?`Transferred to ${esc(x.toName)}`:`Received from ${esc(x.jobName)}`;
    return `<li><time>${esc(when(x.at))}</time><p>${what}<small>${esc(x.by)}${x.note?' — '+esc(x.note):''}</small></p><b>${x.kind==='set'?'':out?'− ':'+ '}${RM(x.amount)}</b></li>`}).join('')}</ol></div>`}
 
  function paint(){if(!root)return;const box=$('#box');if(!F){box.innerHTML=failed?`<div class="card"><div class="row"><span class="said bad" style="margin:0">The budget could not be read: ${esc(failed)}</span><div class="acts"><button type="button" data-do="reload">Try again</button></div></div></div>`:'';host.hidden=!failed;return}
@@ -168,11 +168,12 @@ window.BMJobBudgetInstall=function(api){
   if(n===null||(!F.has&&n<=0))return fail(form,raw.trim()?'Type an amount in RM, e.g. 50,000.00':'Type the budget of this job');
   wait(form,true);
   try{if(!api.saved())await api.keep();const r=await post('/'+encodeURIComponent(id)+'/budget',{amount:raw,note:form.elements.note.value,was:F.given});busy=false;ALL.set(id,r.budget);
-   if(job===id){F=r.budget;mode='';paint()}toast(`Budget saved: ${RM(r.budget.budget)}`)}
+   if(job===id){F=r.budget;mode='';paint()}toast(Number(r.budget.budget)>0?`Budget saved: ${RM(r.budget.budget)}`:'This job has no budget any more')}
   catch(e){busy=false;if(job!==id)return;fail(form,e.message);if(/meanwhile/.test(e.message)){const m=e.message;await load(id);toast(m)}}}
  async function move(form){const id=job,target=to;if(!target)return;wait(form,true);
-  try{const r=await post('/'+encodeURIComponent(id)+'/budget/move',{to:target,amount:form.elements.amount.value,note:form.elements.note.value});busy=false;
-   const n=F.left-r.from.left;ALL.set(id,r.from);ALL.set(target,r.to);if(job===id){F=r.from;mode='';to='';paint()}toast(`${RM(n)} transferred to ${r.to.name}`)}
+  const sum=num(form.elements.amount.value),what=target+'|'+sum;if(!mode.key||mode.what!==what){mode.key=window.BMSession&&BMSession.id?BMSession.id():'';mode.what=what}   // 1D21: sent again after a lost answer it is the same transfer
+  try{const r=await post('/'+encodeURIComponent(id)+'/budget/move',{to:target,amount:form.elements.amount.value,note:form.elements.note.value,newId:mode.key||undefined});busy=false;
+   const n=sum??F.left-r.from.left;ALL.set(id,r.from);ALL.set(target,r.to);if(job===id){F=r.from;mode='';to='';paint()}toast(`${RM(n)} transferred to ${r.to.name}`)}
   catch(e){busy=false;if(job!==id)return;fail(form,e.message);
    try{const r=await api.call('/'+encodeURIComponent(id)+'/budget');if(job===id){F=r.budget;const m=e.message;paint();const s=$('form .said');if(s){s.className='said bad';s.textContent=m}}}catch(_){}}}
 

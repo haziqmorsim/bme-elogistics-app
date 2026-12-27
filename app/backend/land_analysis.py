@@ -123,7 +123,7 @@ def _validated_sheet_paths(z):
 
 def extract(blob,filename,mapping=None):
     if len(blob)>MAX_BYTES:raise ValueError('Excel workbook must be 24 MB or smaller')
-    if not zipfile.is_zipfile(io.BytesIO(blob)):raise ValueError('Valid .xlsx workbook required')
+    if not zipfile.is_zipfile(io.BytesIO(blob)):raise ValueError('This is not an Excel workbook (.xlsx).')
     out={};warnings=[]
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         names=set(z.namelist())
@@ -133,7 +133,11 @@ def extract(blob,filename,mapping=None):
             paths=None
         if paths is None:
             import generic_excel
-            specs=mapping if mapping is not None else generic_excel.detect(blob)
+            specs=mapping
+            if specs is None:   # 1D21: the sheets whose columns are recognised are read; a cover or notes sheet no longer stops the workbook
+                specs=generic_excel.detect(blob)
+                if any(v.get('ready') for v in specs.values()):
+                    specs={k:(v if v.get('ready') else dict(v,mapping={})) for k,v in specs.items()}
             data,warnings=generic_excel.parse(blob,specs,_ton_ft,_num,_date)
             return data,warnings
         shared=_strings(z)

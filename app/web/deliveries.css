@@ -634,3 +634,21 @@ html[data-theme="dark"]:not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#bm1):not(#b
 /* 1C79: the project no. under the DL no. */
 .dl-row .c-no small.c-proj{font-variant-numeric:tabular-nums;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dl-row .c-no small.c-proj.none{opacity:.6;font-style:italic}
+
+/* 1D21: the small marks beside the photo ring (notes, driver's notes, POD) go to a second line instead of over the status */
+.dl-row .c-ph{flex-wrap:wrap;gap:4px 5px;min-width:0}
+.dl-row .c-ph .dl-mini{padding:2px 6px}
+.dl-danger-zone{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+#dlStops .bmj-stops{margin-bottom:12px}
+/* 1D21: the box for several jobs on one lorry is not drawn empty */
+.dl-app .dl-jobspanel:has(>#dlJobs[hidden]),.dl-jobspanel:has(>#dlJobs[hidden]){display:none}
+
+/* 1D21: an account that may only look — the buttons that change something are not shown, the fields are read-only */
+.dl-ro [data-act="new"],.dl-ro [data-act="numbering"],.dl-ro [data-act="save"],.dl-ro [data-act="dup"],.dl-ro [data-act="delete"],
+.dl-ro [data-act="driverlink"],.dl-ro [data-act="list-edit"],.dl-ro [data-row="dup"],.dl-ro [data-row="del"],.dl-ro [data-now],.dl-ro [data-now-stop],
+.dl-ro [data-read],.dl-ro .dl-thumb-act,.dl-ro [data-note-add],.dl-ro [data-setplace],.dl-ro .dl-step-act,.dl-ro .dl-dr-cta,.dl-ro .dl-danger-zone,
+.dl-ro .bmj-add,.dl-ro .bmj-rm,.dl-ro .bmj-move,.dl-ro .dl-savebar{display:none!important}
+.dl-ro input:disabled,.dl-ro select:disabled,.dl-ro textarea:disabled{opacity:1;color:var(--ink);-webkit-text-fill-color:var(--ink);background:var(--panel2);cursor:default}
+.dl-ro textarea:disabled::placeholder,.dl-ro input:disabled::placeholder{color:transparent;-webkit-text-fill-color:transparent}
+.dl-ro-note{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-size:13px}
+.dl-ro-note svg{flex:none;width:16px;height:16px}.dl-ro-note b{color:var(--ink)}

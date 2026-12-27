@@ -54,7 +54,7 @@ check('it knows the page: quotation, work order, request, AI Verification give t
 check('the page snapshot never takes a password, stops at a limit and skips hidden parts',
       "c.type==='password'?''" in bud and 'if(out.length>=limit||++n>6000)return;' in bud and 'checkVisibility' in bud)
 check('suggestions follow the page', all(k in bud for k in ("quotation:['Which supplier is cheapest here?'", "workorder:['Summarise this work order'",
-                                                            "verification:['Why is this invoice different from the quotation?'", "request:['Have we quoted a similar trip before?'")))
+                                                            "verification:['Why is this invoice different from the quote?'", "request:['Have we quoted a similar trip before?'")))
 check('it asks the same AI as before, with the page and the conversation, and shows its progress',
       "fetch('/api/assistant',{method:'POST'" in bud and "history:history.slice(-6),scope:'auto',page" in bud and "'X-Scan-Job':job" in bud and "const steps=" in bud)   # 1C56: no progress polling
 check('without the AI the page itself answers what is open on it, else the system answer (1C99), else what the page is for',

@@ -96,7 +96,8 @@ def validate(form):
 def submit(payload):
  doc=validate(payload);now=datetime.datetime.now(datetime.timezone.utc).isoformat()
  with LOCK,db.connect(DB,timeout=20) as c:
-  exists=c.execute('SELECT id FROM supplier_submissions WHERE supplier=? AND reference=?',(doc['supplier'],doc['quotationRef'])).fetchone()
+  exists=c.execute('SELECT id,payload,status FROM supplier_submissions WHERE supplier=? AND reference=?',(doc['supplier'],doc['quotationRef'])).fetchone()
+  if exists and json.loads(exists[1] or '{}')==json.loads(json.dumps(doc)):return {'ok':True,'id':exists[0],'status':exists[2]}   # 1D21: the same quotation sent again (the answer of the first was lost)
   if exists:raise ValueError(f'Duplicate supplier quotation, existing submission #{exists[0]}')
   cur=c.execute('INSERT INTO supplier_submissions(supplier,project,reference,status,payload,supplier_confirmed_at,created_at) VALUES (?,?,?,?,?,?,?)',(doc['supplier'],doc['project'],doc['quotationRef'],'PENDING_REVIEW',json.dumps(doc,ensure_ascii=False),now,now))
   return {'ok':True,'id':cur.lastrowid,'status':'PENDING_REVIEW'}

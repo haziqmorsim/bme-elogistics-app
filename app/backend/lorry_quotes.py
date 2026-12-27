@@ -21,6 +21,7 @@ from pathlib import Path
 
 import audit_actor
 import db_backend as db
+import once
 
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
 TABLE = ('CREATE TABLE IF NOT EXISTS bm_lorry_quotes (id TEXT PRIMARY KEY, supplier TEXT NOT NULL, valid_until TEXT NOT NULL DEFAULT \'\', '
@@ -41,7 +42,7 @@ class QuoteError(ValueError):
 
 
 def _now():
-    return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')   # 1D21: two saves in one second are two stamps
 
 
 def _today():
@@ -234,17 +235,22 @@ def create(q, actor):
     rec = clean_quote(q)
     now, who = _now(), _who(actor)
     rec.update({'createdBy': who, 'updatedBy': who})
-    qid = str(uuid.uuid4())
+    qid = once.new_id(q) or str(uuid.uuid4())
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time
+        made = c.execute('SELECT payload, updated_at FROM bm_lorry_quotes WHERE id=?', (qid,)).fetchone()
         n = c.execute('SELECT COUNT(*) FROM bm_lorry_quotes').fetchone()[0]
-        if n >= MAX_QUOTES:
+        if made and not once.mine(json.loads(made[0] or '{}'), actor, made[1]):
+            raise QuoteError('This quotation was saved already and changed since — open it from the list')
+        if not made and n >= MAX_QUOTES:
             raise QuoteError('The list is full (%d quotations) — delete old ones first' % MAX_QUOTES)
-        c.execute('INSERT INTO bm_lorry_quotes(id, supplier, valid_until, payload, created_at, updated_at, updated_by) VALUES(?,?,?,?,?,?,?)',
-                  (qid, rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, now, who))
-        audit_actor.log_event(c, 'lorry_quote', qid, 'CREATE', actor, after=rec)
-        c.commit()
-    return get(qid)
+        if not made:
+            once.stamp(rec, actor, now)
+            c.execute('INSERT INTO bm_lorry_quotes(id, supplier, valid_until, payload, created_at, updated_at, updated_by) VALUES(?,?,?,?,?,?,?)',
+                      (qid, rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, now, who))
+            audit_actor.log_event(c, 'lorry_quote', qid, 'CREATE', actor, after=rec)
+            c.commit()
+    return update(qid, dict(q, stamp=made[1]), actor) if made else get(qid)   # 1D21: the same new form sent again changes the quotation it made
 
 
 def update(qid, q, actor):
@@ -258,12 +264,13 @@ def update(qid, q, actor):
         r = c.execute('SELECT payload, created_at, updated_at FROM bm_lorry_quotes WHERE id=?', (qid,)).fetchone()
         if not r:
             raise KeyError('Lorry quote not found')
-        if q.get('stamp') and str(q.get('stamp')) != str(r[2]):
-            raise QuoteError('Someone changed this quotation a moment ago — it was read again; make your change once more')
         old = json.loads(r[0] or '{}')
+        if q.get('stamp') and str(q.get('stamp')) != str(r[2]) and not once.mine(old, actor, r[2]):
+            raise QuoteError('Someone changed this quotation a moment ago — it was read again; make your change once more')
         rec.update({'createdBy': old.get('createdBy') or '', 'updatedBy': who})
         if old.get('history'):
             rec['history'] = old['history']          # 1C85: an edit keeps what the quotation replaced before
+        once.stamp(rec, actor, now)
         c.execute('UPDATE bm_lorry_quotes SET supplier=?, valid_until=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
                   (rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, who, qid))
         audit_actor.log_event(c, 'lorry_quote', qid, 'UPDATE', actor, before=old, after=rec, coalesce_minutes=10)
@@ -287,31 +294,44 @@ def replace(qid, q, reason, actor):
     if len(why) < 3:
         raise QuoteError('Write why this quotation is replaced — e.g. "new rates from 1 Jan"')
     rec = clean_quote(q)
-    now, who = _now(), _who(actor)
-    import quote_changes
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')   # 1C92: one replacement at a time
-        r = c.execute('SELECT payload FROM bm_lorry_quotes WHERE id=?', (qid,)).fetchone()
+        r = c.execute('SELECT payload, updated_at FROM bm_lorry_quotes WHERE id=?', (qid,)).fetchone()
         if not r:
             raise KeyError('Lorry quote not found')
         old = json.loads(r[0] or '{}')
-        a, b = _sup_key(old.get('supplier')), _sup_key(rec['supplier'])
-        if a and b and a != b and a not in b and b not in a:
-            raise QuoteError(f'This quotation is from {rec["supplier"]}, the one to replace is {old.get("supplier")}\'s — save it as a new quotation instead')
-        route = lambda l: ' → '.join(x for x in (l.get('from'), l.get('to')) if x) if (l.get('from') or l.get('to')) else ''
-        changes = quote_changes.diff(old.get('lines'), rec['lines'], type_k='vehicle', unit_k='per', route=route)
-        before = {k: old.get(k) for k in ('ref', 'quoteDate', 'validFrom', 'validUntil', 'lines', 'terms', 'notes', 'source', 'contact', 'phone')}
-        before.update({'replacedAt': now, 'replacedBy': who, 'replacedByUserId': (actor or {}).get('id'), 'reason': why, 'wasState': state(old),
-                       'changes': changes[:60], 'changeSummary': quote_changes.summary(changes)['text'],
-                       'newRef': rec.get('ref'), 'newValidFrom': rec.get('validFrom'), 'newValidUntil': rec.get('validUntil')})
-        history = [h for h in (old.get('history') or []) if isinstance(h, dict)]
-        rec.update({'supplier': old.get('supplier') or rec['supplier'], 'createdBy': old.get('createdBy') or '', 'updatedBy': who,
-                    'replacedAt': now, 'history': [before] + history[:MAX_HISTORY - 1]})
-        c.execute('UPDATE bm_lorry_quotes SET supplier=?, valid_until=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
-                  (rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, who, qid))
-        audit_actor.log_event(c, 'lorry_quote', qid, 'REPLACE', actor, before=old, after=rec)
-        c.commit()
-    return get(qid)
+        # 1D21: the same replacement sent again (its answer was lost): once is enough, also for the e-mails to the managers
+        again = once.mine(old, actor, r[1]) and ((old.get('history') or [{}])[0]).get('reason') == why and _figures(old) == _figures(rec)
+        if not again:
+            _replace(c, qid, old, rec, why, actor)
+    return dict(get(qid), again=True) if again else get(qid)
+
+
+def _figures(q):
+    return ([{k: v for k, v in ln.items() if k != 'id'} for ln in q.get('lines') or []],
+            [q.get(k) or '' for k in ('ref', 'quoteDate', 'validFrom', 'validUntil', 'notes')])
+
+
+def _replace(c, qid, old, rec, why, actor):
+    import quote_changes
+    now, who = _now(), _who(actor)
+    a, b = _sup_key(old.get('supplier')), _sup_key(rec['supplier'])
+    if a and b and a != b and a not in b and b not in a:
+        raise QuoteError(f'This quotation is from {rec["supplier"]}, the one to replace is {old.get("supplier")}\'s — save it as a new quotation instead')
+    route = lambda l: ' → '.join(x for x in (l.get('from'), l.get('to')) if x) if (l.get('from') or l.get('to')) else ''
+    changes = quote_changes.diff(old.get('lines'), rec['lines'], type_k='vehicle', unit_k='per', route=route)
+    before = {k: old.get(k) for k in ('ref', 'quoteDate', 'validFrom', 'validUntil', 'lines', 'terms', 'notes', 'source', 'contact', 'phone')}
+    before.update({'replacedAt': now, 'replacedBy': who, 'replacedByUserId': (actor or {}).get('id'), 'reason': why, 'wasState': state(old),
+                   'changes': changes[:60], 'changeSummary': quote_changes.summary(changes)['text'],
+                   'newRef': rec.get('ref'), 'newValidFrom': rec.get('validFrom'), 'newValidUntil': rec.get('validUntil')})
+    history = [h for h in (old.get('history') or []) if isinstance(h, dict)]
+    rec.update({'supplier': old.get('supplier') or rec['supplier'], 'createdBy': old.get('createdBy') or '', 'updatedBy': who,
+                'replacedAt': now, 'history': [before] + history[:MAX_HISTORY - 1]})
+    once.stamp(rec, actor, now)
+    c.execute('UPDATE bm_lorry_quotes SET supplier=?, valid_until=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
+              (rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, who, qid))
+    audit_actor.log_event(c, 'lorry_quote', qid, 'REPLACE', actor, before=old, after=rec)
+    c.commit()
 
 
 def delete(qid, actor):

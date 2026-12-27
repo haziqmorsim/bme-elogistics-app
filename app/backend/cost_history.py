@@ -452,7 +452,7 @@ def supplier_history_matches(requested, *names):
 
 
 def last_quote_price(entries, *, fee, origin, destination, equipment, uom, supplier, today=None):
-    today = (today or datetime.date.today()).isoformat()
+    today = (today or job_numbers.today()).isoformat()
     if not fee_words(fee) or not _supplier_text(supplier):
         return {'count': 0, 'latest': [], 'median': None}
     scope = _last_fee_scope(fee)
@@ -549,7 +549,7 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
         meta = doc.get('meta') or {}
         decision = str((doc.get('managementDecision') or {}).get('status') or doc.get('status') or '')
         selected = doc.get('selectedSupplierId')
-        date = _iso(meta.get('date')) or _iso(doc.get('quoteDate')) or _iso(str(doc.get('updatedAt') or '')[:10]) or _iso(str(doc.get('createdAt') or '')[:10])
+        date = _iso(meta.get('date')) or _iso(doc.get('quoteDate')) or _iso(job_numbers.my_day(doc.get('updatedAt'))) or _iso(job_numbers.my_day(doc.get('createdAt')))
         suppliers = {s.get('id'): s for s in doc.get('suppliers') or [] if isinstance(s, dict)}
         for section in doc.get('sections') or []:
             for row in section.get('rows') or []:
@@ -590,7 +590,7 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
             entries.append({
                 'source': 'review', 'basis': 'ACTUAL',
                 'label': 'Verified invoice' if line.get('status') == 'VerifiedQuotation' else 'Invoice in review (not approved)',
-                'date': _iso(rec.get('invoiceDate')) or _iso(str(rec.get('createdAt') or '')[:10]),
+                'date': _iso(rec.get('invoiceDate')) or _iso(job_numbers.my_day(rec.get('createdAt'))),
                 'supplier': str(rec.get('supplier') or ''), 'supplierShort': '',
                 'fee': description[:220], 'feeText': description,
                 'origin': str(line.get('origin') or rec.get('origin') or ''), 'dest': str(line.get('dest') or rec.get('dest') or ''),
@@ -672,7 +672,7 @@ def search(entries, *, fee, origin='', destination='', equipment='', supplier=''
     want_equipment = equipment_set(equipment) or (equipment_set(fee) if 'equipment' in locks else set())
     want_uom = uom_class(uom)
     threshold = 0.62
-    today = today or datetime.date.today()
+    today = today or job_numbers.today()
     if isinstance(today, str):
         today = datetime.date.fromisoformat(today[:10])
     since = (today - datetime.timedelta(days=int(months) * 30.44)).isoformat() if months and int(months) > 0 else ''
@@ -749,7 +749,7 @@ def search(entries, *, fee, origin='', destination='', equipment='', supplier=''
         'count': len(deduped), 'results': results, 'stats': stats, 'byBasis': by_basis, 'unlock': unlock,
         'uoms': dict(sorted(uoms.items(), key=lambda kv: -kv[1])), 'comparison': comparison,
         'sources': {s: sum(1 for e in deduped if e['source'] == s) for s in ('journey', 'land', 'quotation', 'review')},
-        'note': 'History is descriptive. Reference records may differ in route, equipment, billing units or verification. Aggregate price and variance are withheld when the comparison basis is mixed or unverified.'}
+        'note': 'Past prices are shown as they were recorded. Check the route, the lorry and the unit before you compare.'}
 
 
 # ── Ask AI: "price history" questions ─────────────────────────────────────────────

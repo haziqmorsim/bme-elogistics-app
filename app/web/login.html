@@ -38,7 +38,7 @@
 <script>
 const $=id=>document.getElementById(id),message=$('message');
 $('showPassword').onchange=()=>{$('password').type=$('showPassword').checked?'text':'password'};
-async function api(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw Error(d.error||'Request failed');return d}
+async function api(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw Error(d.error||(r.status>=500?'The server did not answer in time. Wait a moment, then try again.':'Request failed'));return d}
 function fail(err){message.className='msg';message.textContent=err.message||String(err);BMAuth.shake($('card'))}
 async function begin(){try{const status=await api('/api/auth/status');$('heading').textContent=status.setupRequired?'First-time setup':'Welcome back';$('intro').textContent=status.setupRequired?'Create the first administrator. This is only available while there are no accounts.':'Sign in with your approved work email.';$('setupBox').hidden=!status.setupRequired;$('loginBox').hidden=status.setupRequired;if(!status.setupRequired){
  const qs=new URLSearchParams(location.search);

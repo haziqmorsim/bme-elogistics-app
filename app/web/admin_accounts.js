@@ -50,8 +50,24 @@ function element(tag, text) {
   return node;
 }
 
+let toastTimer;
 function notice(message = '') {
-  byId('notice').textContent = message;
+  const line = byId('notice');
+  line.textContent = message;
+  // 1D21: that line is at the top of the page. Further down, the same words are shown at the bottom of the screen for a moment.
+  let toast = byId('noticeToast');
+  if (!toast) {
+    toast = element('div');
+    toast.id = 'noticeToast';
+    toast.className = 'notice-toast';
+    toast.setAttribute('aria-hidden', 'true');
+    document.body.append(toast);
+  }
+  const at = line.getBoundingClientRect();
+  toast.textContent = message;
+  toast.hidden = !message || (at.bottom > 0 && at.top < window.innerHeight);
+  clearTimeout(toastTimer);
+  if (!toast.hidden) toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
 }
 
 async function api(path, method = 'GET', body) {
@@ -289,7 +305,7 @@ async function refresh() {
 
 // V1C22: invitations — the administrator gives e-mail, name and role; the person chooses the password
 function when(seconds) {
-  return seconds ? new Date(seconds * 1000).toLocaleString() : '';
+  return seconds ? new Date(seconds * 1000).toLocaleString('en-GB', {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
 }
 
 async function showInvitations() {
@@ -470,6 +486,11 @@ function closeEditor() {
 
 async function saveAccount(event) {
   event.preventDefault();
+  editor.inert = true;   // 1D21: what would be typed while it is being saved would be lost when the form closes
+  try { await sendAccount(); } finally { editor.inert = false; }
+}
+
+async function sendAccount() {
   const button = byId('save');
   button.disabled = true;
   byId('editorNotice').textContent = '';

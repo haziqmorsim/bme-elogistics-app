@@ -21,6 +21,7 @@ import uuid
 
 import audit_actor
 import db_backend as db
+import once
 from pathlib import Path
 
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
@@ -41,7 +42,7 @@ class Conflict(Exception):
 
 
 def _now():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')   # 1D21: two saves in one second are two stamps ("somebody else saved it")
 
 
 def _clean(v, n=200, lines=False):
@@ -467,7 +468,8 @@ def _unique(c, wo_id, no):
 
 
 def save(data, actor):
-    wo_id = _clean((data or {}).get('id'), 40) or str(uuid.uuid4())
+    fresh = '' if _clean((data or {}).get('id'), 40) else once.new_id(data)
+    wo_id = _clean((data or {}).get('id'), 40) or fresh or str(uuid.uuid4())
     if not re.fullmatch(r'[0-9a-fA-F-]{36}', wo_id):
         raise ValueError('Invalid work order id')
     now = _now()
@@ -476,9 +478,11 @@ def save(data, actor):
         c.execute('BEGIN IMMEDIATE')   # 1C92: one writer at a time (the number check, the someone-saved-first check)
         row = c.execute('SELECT payload FROM bm_work_orders WHERE id=?', (wo_id,)).fetchone()
         old = tidy(json.loads(row[0])) if row else None
+        if old and fresh and not once.mine(old, actor):   # 1D21: the same new form sent again, and somebody changed the work order it made
+            raise Conflict('This work order was saved already as %s and changed since — open it from the list' % old.get('woNo'))
         if old and old.get('status') != 'Draft':
             raise Conflict('This work order is %s — press Revise to change it' % old.get('status', '').lower())
-        if old and data.get('updatedAt') and old.get('updatedAt') and data['updatedAt'] != old['updatedAt']:
+        if old and data.get('updatedAt') and old.get('updatedAt') and data['updatedAt'] != old['updatedAt'] and not once.mine(old, actor):
             raise Conflict('Someone else saved this work order a moment ago — open it again')
         if not row and data.get('updatedAt'):            # 1C99: deleted while this copy was open — never brought back silently
             gone = c.execute("SELECT action, actor_name FROM bm_change_audit WHERE entity_type='work_order' AND entity_id=? ORDER BY id DESC LIMIT 1", (wo_id,)).fetchone()
@@ -505,6 +509,7 @@ def save(data, actor):
             renumbered = taken
             _unique(c, wo_id, wo['woNo'])
         wo.update({'id': wo_id, 'status': 'Draft', 'updatedAt': now, 'updatedBy': who})
+        once.stamp(wo, actor)
         if not row:
             # 1C39: a work order imported from Excel keeps the revision printed on it (a new one starts at 0)
             try:
@@ -1626,7 +1631,7 @@ def progress(orders, quotes=None, templates=None, deliveries=None, today=None):
                   (Delivered = every lorry planned for it has delivered)
       unsigned    on the road or delivered while the signed copy is not kept yet
     Read only; built from the summaries the pages already read (no job is opened)."""
-    today = today or datetime.date.today()
+    today = today or _today()
     qby = {q.get('id'): q for q in quotes or [] if isinstance(q, dict)}
     tby = {t.get('id'): t for t in templates or [] if isinstance(t, dict)}
     dby = {}

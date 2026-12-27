@@ -13,6 +13,7 @@ from pathlib import Path
 
 import audit_actor
 import db_backend as db
+import once
 
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
 KINDS = ('Fumigation', 'Insurance', 'Other service', 'Forwarder fee')   # the last one: a fee of the comparison, in that forwarder's column
@@ -93,7 +94,7 @@ def clean_price(q):
     if len(supplier) < 2:
         raise PriceError('Whose price is it? Write the supplier')
     unit = unit_of(q.get('unit'))
-    if not unit:
+    if not unit or re.fullmatch(r'[\d\s.,]+', unit):          # 1D21: "1,250.50" there is the price, typed in the box of the unit
         raise PriceError('The price is per what? Write the unit, e.g. 40ft container or case')
     s = re.sub(r'^(RM|MYR)\s*', '', str(q.get('rate') if q.get('rate') is not None else '').strip(), flags=re.I)
     if not s:
@@ -157,17 +158,22 @@ def _no_twin(c, rec, but=None):
 
 def create(q, actor):
     rec = clean_price(q)
-    now, who, pid = _now(), _who(actor), str(uuid.uuid4())
+    now, who, pid = _now(), _who(actor), once.new_id(q) or str(uuid.uuid4())
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')
-        if c.execute('SELECT COUNT(*) FROM bm_fixed_prices').fetchone()[0] >= MAX_ROWS:
-            raise PriceError('The list is full (%d prices) — delete old ones first' % MAX_ROWS)
-        _no_twin(c, rec)
-        c.execute('INSERT INTO bm_fixed_prices(id, kind, supplier, payload, created_at, updated_at, updated_by) VALUES(?,?,?,?,?,?,?)',
-                  (pid, rec['kind'], rec['supplier'], json.dumps(rec, ensure_ascii=False), now, now, who))
-        audit_actor.log_event(c, 'fixed_price', pid, 'CREATE', actor, after=rec)
-        c.commit()
-    return get(pid)
+        made = c.execute('SELECT payload, updated_at FROM bm_fixed_prices WHERE id=?', (pid,)).fetchone()
+        if made and not once.mine(json.loads(made[0] or '{}'), actor, made[1]):
+            raise PriceError('This price was saved already and changed since — it is in the list')
+        if not made:
+            if c.execute('SELECT COUNT(*) FROM bm_fixed_prices').fetchone()[0] >= MAX_ROWS:
+                raise PriceError('The list is full (%d prices) — delete old ones first' % MAX_ROWS)
+            _no_twin(c, rec)
+            once.stamp(rec, actor, now)
+            c.execute('INSERT INTO bm_fixed_prices(id, kind, supplier, payload, created_at, updated_at, updated_by) VALUES(?,?,?,?,?,?,?)',
+                      (pid, rec['kind'], rec['supplier'], json.dumps(rec, ensure_ascii=False), now, now, who))
+            audit_actor.log_event(c, 'fixed_price', pid, 'CREATE', actor, after=rec)
+            c.commit()
+    return update(pid, dict(q, stamp=made[1]), actor) if made else get(pid)   # 1D21: the same new form sent again changes the price it made
 
 
 def update(pid, q, actor):
@@ -180,9 +186,10 @@ def update(pid, q, actor):
         r = c.execute('SELECT payload, updated_at FROM bm_fixed_prices WHERE id=?', (pid,)).fetchone()
         if not r:
             raise KeyError('This price is not in the list any more')
-        if q.get('stamp') and str(q.get('stamp')) != str(r[1]):
+        if q.get('stamp') and str(q.get('stamp')) != str(r[1]) and not once.mine(json.loads(r[0] or '{}'), actor, r[1]):
             raise PriceError('Someone changed this price a moment ago — it was read again; make your change once more')
         _no_twin(c, rec, pid)
+        once.stamp(rec, actor, now)
         c.execute('UPDATE bm_fixed_prices SET kind=?, supplier=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
                   (rec['kind'], rec['supplier'], json.dumps(rec, ensure_ascii=False), now, who, pid))
         audit_actor.log_event(c, 'fixed_price', pid, 'UPDATE', actor, before=json.loads(r[0] or '{}'), after=rec)

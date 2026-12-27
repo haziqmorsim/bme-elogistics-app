@@ -196,10 +196,10 @@ def _one(c, job):
                                                for x in reversed(log)][:200]}
 
 
-def _add(c, kind, job, to, n, note, names, actor):
+def _add(c, kind, job, to, n, note, names, actor, key=''):
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
     c.execute('INSERT INTO bm_job_budget_log(id,kind,job,to_job,sen,note,job_name,to_name,by_id,by_name,at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-              (str(uuid.uuid4()), kind, job, to, n, note, names[0], names[1], (actor or {}).get('id'), audit_actor.actor_name(actor), now))
+              (key or str(uuid.uuid4()), kind, job, to, n, note, names[0], names[1], (actor or {}).get('id'), audit_actor.actor_name(actor), now))
 
 
 def set_budget(job, amount, note='', actor=None, was=None):
@@ -212,12 +212,12 @@ def set_budget(job, amount, note='', actor=None, was=None):
             raise KeyError('Job not found')
         log = _log(c, job)
         given, came, went, have = balance(log, job)
+        if any(x['kind'] == 'set' and x['job'] == job for x in log) and n == given:
+            return _one(c, job)   # 1D21: it is this amount already (also when the answer of the first Save was lost)
         if was is not None and sen(was) != given:
             raise BudgetError('Somebody else changed this budget meanwhile (now %s) — look at it again' % said(given))
         if n + came - went < 0:
             raise BudgetError('%s of this budget was transferred to other jobs already — it cannot be less than %s' % (said(went), said(went - came)))
-        if any(x['kind'] == 'set' and x['job'] == job for x in log) and n == given:
-            return _one(c, job)
         _add(c, 'set', job, '', n, note, (info['name'], ''), actor)
         audit_actor.log_event(c, 'quotation', job, 'BUDGET_SET', actor, before={'budget': rm(given)} if have else None, after={'budget': rm(n)}, detail={'job': info['name'], 'note': note})
         return _one(c, job)
@@ -246,7 +246,8 @@ def give_back(c, job, name, actor=None):
     return out
 
 
-def move(source, target, amount, note='', actor=None):
+def move(source, target, amount, note='', actor=None, key=''):
+    """key: the number the page gave this transfer — sent again (its answer was lost), the money is not moved a second time."""
     source, target = _job(source), _job(target, 'job to transfer it to')
     n, note = sen(amount), _note(note)
     if source == target:
@@ -258,13 +259,15 @@ def move(source, target, amount, note='', actor=None):
         info = _jobs(c, [source, target])
         if source not in info or target not in info:
             raise KeyError('Job not found')
+        if key and c.execute("SELECT 1 FROM bm_job_budget_log WHERE id=? AND kind='move' AND job=? AND to_job=?", (key, source, target)).fetchone():
+            return {'from': _one(c, source), 'to': {k: v for k, v in _one(c, target).items() if k != 'log'}}
         f = figures(_log(c, source), source, info[source])
         if not f['has']:
             raise BudgetError('This job has no budget yet')
         left = int(round(f['left'] * 100))
         if n > left:
             raise BudgetError('Only %s is left on this job' % said(max(0, left)) if left > 0 else 'Nothing is left on this job to transfer')
-        _add(c, 'move', source, target, n, note, (info[source]['name'], info[target]['name']), actor)
+        _add(c, 'move', source, target, n, note, (info[source]['name'], info[target]['name']), actor, key)
         for who, what in ((source, 'BUDGET_MOVED_OUT'), (target, 'BUDGET_MOVED_IN')):
             audit_actor.log_event(c, 'quotation', who, what, actor, detail={'amount': rm(n), 'from': info[source]['name'], 'to': info[target]['name'], 'note': note})
         return {'from': _one(c, source), 'to': {k: v for k, v in _one(c, target).items() if k != 'log'}}

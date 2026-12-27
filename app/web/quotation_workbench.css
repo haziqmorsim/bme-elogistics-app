@@ -1075,7 +1075,7 @@ body.worksheet-focus{height:auto!important;overflow-y:auto!important;overscroll-
    height is synchronized by the V34A resize handler below; modal dialogs retain
    their own necessary overflow. Full-screen worksheet stays a separate mode. */
 body.embedded:not(.worksheet-focus){overflow-y:hidden!important;max-height:none!important;}
-html:has(body.embedded:not(.worksheet-focus)){overflow-y:hidden!important;}
+html:has(body.embedded:not(.worksheet-focus)){overflow-y:hidden!important}html:has(body.embedded){scrollbar-gutter:auto!important}   /* 1D21: no empty strip where a scrollbar would be: the host page scrolls (and the full-screen table by itself) */
 
 
 /* V35A · Quotation workspace visual hierarchy and breathing space.
@@ -1271,7 +1271,6 @@ body.worksheet-focus{height:100dvh!important;overflow:hidden!important}
 /* V70A: stable native horizontal scrolling, no sticky-cell compositing jitter */
 #quoteEditor .sheet-scroller{overflow-x:auto!important;overflow-y:hidden!important;scroll-behavior:auto!important;scroll-snap-type:none!important;overscroll-behavior-x:contain!important;scrollbar-gutter:stable!important;}
 #quoteEditor .continuous-sheet .quote-grid{table-layout:fixed!important;min-width:1480px!important;width:1480px!important;max-width:none!important;transform:none!important;transition:none!important;}
-#worksheetPanel[data-supplier-count="4"] .quote-grid{min-width:1850px!important;width:1850px!important;}
 #quoteEditor .continuous-sheet .quote-grid .sticky-fee,#quoteEditor .continuous-sheet .quote-grid .sticky-num{position:static!important;left:auto!important;right:auto!important;transform:none!important;box-shadow:none!important;will-change:auto!important;}
 #quoteEditor .continuous-sheet .quote-grid thead .sticky-fee,#quoteEditor .continuous-sheet .quote-grid thead .sticky-num{position:static!important;left:auto!important;}
 #quoteEditor .fee-na-toggle{font:700 10px system-ui,sans-serif;line-height:1;min-width:35px;padding:4px 2px;border:1px solid #6d85b4;border-radius:6px;background:#2a4373;color:#d0d6e2;cursor:pointer;flex-shrink:0;}
@@ -1286,7 +1285,6 @@ html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-gri
  position:static!important;left:auto!important;right:auto!important;transform:none!important;will-change:auto!important;box-shadow:none!important;
 }
 html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid{min-width:1480px!important;width:1480px!important;max-width:none!important;table-layout:fixed!important;}
-html body #quoteEditor #worksheetPanel[data-supplier-count="4"] #sectionList .continuous-sheet .quote-grid{min-width:1850px!important;width:1850px!important;max-width:none!important;}
 
 /* V71A: stable context ribbon independent of the native horizontal scrollport. */
 #quoteEditor .bm-worksheet-context{display:grid;grid-template-columns:minmax(150px,0.36fr) minmax(0,1fr);gap:14px;margin:0 0 9px;padding:10px 15px;border:1px solid #4d70b8;border-radius:10px;background:#2c436c;color:#f2f6fb;position:relative;z-index:2}
@@ -1366,7 +1364,7 @@ html[data-theme="light"] #quoteEditor .bm-context-label{color:#3769d5}
  .bm-print-grid tr.bm-print-inc td{font-size:8px;color:#384d75;font-style:italic;padding:2px 4px 4px;border-top:0;background:#f7fafb!important}   /* 1C79: what a lump sum covers */
  .bm-print-grid thead th,.bm-print-totals th{background:#e8eef1!important;color:#253147!important;font-weight:bold}
  .bm-print-grid .bm-print-num{width:3%}.bm-print-grid .bm-print-desc{width:28%;text-align:left}
- .bm-print-grid td:first-child{text-align:center}
+ .bm-print-grid td:first-child,.bm-print-grid .bm-print-mid{text-align:center}
  .bm-print-grid .bm-print-money,.bm-print-totals td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
  .bm-print-grid .bm-print-section td,.bm-print-grid .bm-print-subtotal td{background:#eff2f3!important;font-weight:bold}
  .bm-print-grid tr,.bm-print-totals tr{break-inside:avoid;page-break-inside:avoid}
@@ -2114,3 +2112,10 @@ html[data-theme="light"] body #quoteEditor .qx-lqlink{color:#3166d7}
 /* 1C99: what a typed rate is still waiting for */
 #quoteEditor .continuous-sheet .quote-grid .pending.waits{color:#8a5a12!important;font-weight:600;font-size:.86em;white-space:nowrap}
 html[data-theme="dark"] #quoteEditor .continuous-sheet .quote-grid .pending.waits{color:#f0c27a!important}
+/* 1D21: × on a supplier's heading takes that supplier out */
+html body #quoteEditor #worksheetPanel #sectionList .quote-grid .grid-supplier-name{grid-template-columns:auto minmax(0,1fr) 26px}
+html:not(#s1):not(#s2):not(#s3):not(#s4):not(#s5):not(#s6) body #quoteEditor .grid-supplier-name .sup-x{flex:none;box-sizing:border-box;width:26px!important;height:26px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;box-shadow:none!important;color:#dfe7f7!important;font-size:16px!important;line-height:1!important;cursor:pointer}
+html[data-theme="light"]:not(#s1):not(#s2):not(#s3):not(#s4):not(#s5):not(#s6) body #quoteEditor .grid-supplier-name .sup-x{color:#46536e!important}
+html:not(#s1):not(#s2):not(#s3):not(#s4):not(#s5):not(#s6):not(#s7) body #quoteEditor .grid-supplier-name .sup-x:is(:hover,:focus-visible){border-color:#d99aa0!important;background:#fbe6e4!important;color:#b4322a!important}
+#quoteEditor.management-locked .grid-supplier-name .sup-x{visibility:hidden}
+@media print{html body #quoteEditor .grid-supplier-name .sup-x{display:none!important}}

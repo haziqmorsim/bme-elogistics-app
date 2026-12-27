@@ -47,7 +47,7 @@ const TABS=[...LIB,...LIST];
 
 let shipQ='',history=[],R=null,active=0,tab='shipments',pick=new Set(),cmp=null,stds=null,stdQ='',dimQ='',dimAll=false;
 let dxOpen=new Set(),dxSeed='',dxMore=new Set(),dxFilter='changed',dxDir='any',dxMin=0,dxSort='sheet',mth=null,mthQ='',mthOpen=new Set(),mthOnly=false;
-let vOpen=new Set(),showIss=false,showLight=false,showPlanAll=false,showPkAll=false,showDiffAll=false,deferred=new Set(),planQ='',showAll=false,off=new Set(),diffKind='all',diffQ='',pkgQ='',pkgView='pkg',pkgSort={k:'cbm',d:-1},delArm=null,busy=false,openPkg=null,editPkg=null,addPkg=false,scanAll=false,fixAll=false;
+let vOpen=new Set(),showIss=false,showLight=false,showPlanAll=false,showPkAll=false,showDiffAll=false,deferred=new Set(),planQ='',showAll=false,off=new Set(),diffKind='all',diffQ='',pkgQ='',pkgView='pkg',pkgSort={k:'cbm',d:-1},delArm=null,delAt=0,busy=false,openPkg=null,editPkg=null,addPkg=false,scanAll=false,fixAll=false;
 
 function toast(msg){const t=$('#pkToast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),3600)}
 function status(msg,kind){const s=$('#pkStatus');s.textContent=msg||'';s.className='pk-status'+(kind?' '+kind:'')}
@@ -103,6 +103,9 @@ function draftChip(x,small){const d=draftOf(x);const up=R&&R.source==='upload'&&
  if(!d)return `<span class="pk-dchip new" title="Read from a file — not in the library yet">Not saved</span>`;
  return `<span class="pk-dchip ${d.status==='final'?'final':'draft'}" title="${d.status==='final'?'Marked final':'A draft: it can still change'}">${d.status==='final'?(small?'Final':`Final · draft ${d.no}`):`Draft ${d.no}`}</span>${up&&R.source==='upload'?'<span class="pk-dchip new" title="What is on the page was read from a file and is not saved yet">new file, not saved</span>':''}`}
 function containersOf(x){try{const L=window.BMPackLoad;if(!L||!x)return null;const B=board(),p=B&&B.planOf?B.planOf(x):x.plan;let t='40HC';try{const v=localStorage.getItem('bm.combine.ct');if(v&&L.TYPES[v])t=v}catch(e){}
+  // 1D21: the same answer as the Load plan page (20' and 40' placed one by one) — the line said 4 × 40' HC, the page under it 4 × 40' GP
+  const LP=window.BMLoadPlanPage,a=LP&&LP.quickC?LP.quickC(x,p||null,x===cur()?laterIdx():null):null;
+  if(a&&a.n)return {n:a.n,type:a.types.includes(' + ')?'':a.types.replace(/^\d+ × /,''),mix:a.types,over:a.left};
   const r=L.plan(L.boxesOf(x,p||null),t);return {n:r.containers.length,type:L.TYPES[t].name,over:r.oversize.length}}catch(e){return null}}
 function listBar(){const el=$('#pkListBar');if(!el)return;const x=cur();
  const res=$('#pkResume');if(res){res.hidden=!x;if(x)res.innerHTML=`<span>Open list</span><b>${esc(x.label)}</b>${draftChip(x,true)}<i aria-hidden="true">→</i>`}
@@ -113,7 +116,7 @@ function listBar(){const el=$('#pkListBar');if(!el)return;const x=cur();
   <div class="pk-lb-name"><span class="pk-eyebrow">${R.source==='upload'?'Read from '+esc(x.file||'a file'):'Packing list'}</span><h2 title="${esc(x.label)}">${esc(x.label)}</h2></div>
   <div class="pk-lb-state">${draftChip(x)}</div>
   <dl class="pk-lb-nums"><div><dt>Packages</dt><dd>${n0(t.packages)}</dd></div><div><dt>Volume</dt><dd>${n1(t.cbm)}<small> m³</small></dd></div><div><dt>Weight</dt><dd>${t1(t.kg)}<small> t</small></dd></div>
-   ${c?`<div title="An estimate from the outer sizes — see Load plan"><dt>Containers</dt><dd>${c.n}<small> × ${esc(c.type)}${c.over?` · ${c.over} too big`:''}</small></dd></div>`:''}</dl>
+   ${c?`<div title="${c.mix?esc(c.mix)+' — worked out':'An estimate'} from the outer sizes — see Load plan"><dt>Containers</dt><dd>${c.n}<small>${c.type?' × '+esc(c.type):' of two sizes'}${c.over?` · ${c.over} too big`:''}</small></dd></div>`:''}</dl>
   <div class="pk-lb-acts">${many?`<label class="pk-lb-switch"><span>Uploaded</span><select data-listsel aria-label="Which uploaded packing list">${R.lists.map((l,i)=>`<option value="${i}"${i===active?' selected':''}>${esc(l.label)}</option>`).join('')}</select></label>`:''}
    ${needSave?(()=>{const h=R.source==='upload'?continues(x):savedOf(x),no=h?((DST[h.id]||{no:1}).no+1):0;
      return `<button type="button" class="pk-btn pk-primary" data-save title="${h?`Keep what is on the page as Draft ${no} of ${esc(h.label)} — Draft ${no-1} stays in its history`:'Keep '+esc(x.label)+' in Shipments (your library)'}">${h?`Save as Draft ${no}`:'Save to library'}</button>`})():''}</div>`}
@@ -310,7 +313,8 @@ async function saveEdit(form){
   editId=null;cmp=null;stds=null;mth=null;toast(d.changed?`${d.label} updated`:'Nothing changed');await loadHistory();tabState()}
  catch(e){toast(e.message)}finally{busy=false}}
 async function del(id,btn){
- if(delArm!==id){delArm=id;render();setTimeout(()=>{if(delArm===id){delArm=null;render()}},4000);return}
+ if(delArm!==id){delArm=id;delAt=Date.now();{const h=history.find(x=>x.id===id),n=((DST[id]||DST[String(id).toLowerCase()]||{}).no||1)-1;if(h)toast(`Press again to delete ${h.label}${n>0?` with its ${n} earlier draft${n>1?'s':''}`:''} — it cannot be brought back`)}render();setTimeout(()=>{if(delArm===id){delArm=null;render()}},4000);return}
+ if(Date.now()-delAt<600)return;   // 1D21: the second half of a double click is not a yes
  delArm=null;try{const d=await api('/history/'+id,{method:'DELETE'});toast(`${d.label} deleted`);pick.delete(id);cmp=null;stds=null;mth=null;await loadHistory()}catch(e){toast(e.message)}}
 function pickedIds(){return history.filter(h=>pick.has(h.id)).map(h=>h.id)}
 var cmpFor='';
@@ -386,7 +390,7 @@ function shipmentsHtml(){
      :'<span class="pk-bare" title="Saved by an earlier version: package rows only, no item lines. Upload the Excel file again to get the contents, the 3D packing and the proven repacks.">no item lines · upload again</span>'):''}</td>
    <td>${chip(h.model)}</td><td class="pk-nowrap">${esc(i.date||'—')}</td><td class="r"><b>${n0(t.packages)}</b></td><td class="r">${t1(t.kg)} t</td><td class="r"><b>${n1(t.cbm)}</b> m³</td>
    <td class="r">${densBar(m3t(t),mx)}</td><td class="pk-vcell">${vendorStrip(h.vendors,num(t.cbm))}</td>
-   <td><div class="pk-acts"><button type="button" class="pk-btn pk-sm" data-open="${esc(h.id)}">Open</button><button type="button" class="pk-btn pk-sm" data-edit="${esc(h.id)}" aria-expanded="${editId===h.id}" title="Change the name, customer, serial no., date or boiler model of ${esc(h.label)}">Edit</button><button type="button" class="pk-btn pk-sm pk-danger ${delArm===h.id?'armed':''}" data-del="${esc(h.id)}">${delArm===h.id?'Confirm':'Delete'}</button></div></td></tr>
+   <td><div class="pk-acts"><button type="button" class="pk-btn pk-sm" data-open="${esc(h.id)}">Open</button><button type="button" class="pk-btn pk-sm" data-edit="${esc(h.id)}" aria-expanded="${editId===h.id}" title="Change the name, customer, serial no., date or boiler model of ${esc(h.label)}">Edit</button><button type="button" class="pk-btn pk-sm pk-danger ${delArm===h.id?'armed':''}" data-del="${esc(h.id)}">${delArm===h.id?'Delete it?':'Delete'}</button></div></td></tr>
    ${editId===h.id?`<tr class="pk-editrow"><td colspan="10"><form class="pk-editform" data-editform="${esc(h.id)}" novalidate>
      <div class="pk-edith"><b>Edit ${esc(h.label)}</b><span>Only the name and the heading of the list change. Packages, sizes and weights stay as they were read from the file.</span></div>
      <label class="w2">Name of the list (project · shipment)<input name="label" maxlength="80" required value="${esc(h.label)}" autocomplete="off"></label>
@@ -724,13 +728,13 @@ function bossReport(x,I){
  .bar-top{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px;background:#0b1320;color:#fff;font-size:13px;z-index:2}
  .bar-top button{font:600 13px/1 inherit;padding:9px 16px;border-radius:9px;border:0;background:#2ee6c5;color:#03231d;cursor:pointer}
  .page{width:210mm;min-height:297mm;margin:18px auto;background:#fff;padding:16mm 15mm;box-shadow:0 10px 40px -20px rgba(0,0,0,.35)}
- h1{font-size:22px;letter-spacing:-.02em;margin:2px 0 4px}h2{font-size:14.5px;margin:20px 0 8px;letter-spacing:-.01em}.eyebrow{font:600 10px/1.2 Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#0b9e86}
- .meta{color:#5d6878;font-size:12px}.lead{font-size:14.5px;line-height:1.55;margin:12px 0 4px;padding:12px 14px;border-left:3px solid #0b9e86;background:#f4f7f8;border-radius:0 8px 8px 0}
+ h1{font-size:22px;letter-spacing:-.02em;margin:2px 0 4px}h2{font-size:14.5px;margin:20px 0 8px;letter-spacing:-.01em}.eyebrow{font:600 10px/1.2 Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#1c4fb8}
+ .meta{color:#5d6878;font-size:12px}.lead{font-size:14.5px;line-height:1.55;margin:12px 0 4px;padding:12px 14px;border-left:3px solid #1c4fb8;background:#f4f7f8;border-radius:0 8px 8px 0}
  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:6px 8px;border:1px solid #9aabb6;vertical-align:top}th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#5d6878;font-weight:600}
  td small{display:block;color:#5d6878;font-size:10.5px}.r{text-align:right;white-space:nowrap}.up{color:#c2410c}.down{color:#0f7a4c}
  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid #e3e6eb;border-radius:10px;overflow:hidden;margin-top:12px}.kpis div{padding:10px 12px;border-right:1px solid #e3e6eb}.kpis div:last-child{border:0}.kpis b{display:block;font-size:18px}.kpis span{font-size:10.5px;color:#5d6878;text-transform:uppercase;letter-spacing:.06em}
  td.bar{width:46%}td.bar div{position:relative;height:14px;background:#f1f3f6;border-radius:4px}td.bar i{position:absolute;top:2px;bottom:2px;border-radius:3px}
- i.total{background:#7d8a9c}i.cur{background:#0b9e86}i.plus{background:#e2522c}i.minus{background:#10935a}i.after{background:repeating-linear-gradient(135deg,#10935a 0 5px,#5fc69a 5px 9px)}
+ i.total{background:#7d8a9c}i.cur{background:#1c4fb8}i.plus{background:#e2522c}i.minus{background:#10935a}i.after{background:repeating-linear-gradient(135deg,#10935a 0 5px,#5fc69a 5px 9px)}
  ol{margin:6px 0 0;padding-left:18px}ol li{margin:0 0 8px}ol b{display:inline-block;min-width:92px}.vend{margin:16px 0 4px;font-weight:650;break-after:avoid}
  table.reps{table-layout:fixed}table.reps td{font-size:12px}table.reps td.c{overflow-wrap:anywhere}.more td{color:#5d6878;font-style:italic}.sup{font-size:10.5px;color:#5d6878}.note{color:#5d6878;font-size:11px;margin-top:16px;border-top:1px solid #e3e6eb;padding-top:8px}
  tr,li{break-inside:avoid}h2{break-after:avoid}
@@ -1222,7 +1226,8 @@ function onClick(e){
  if(t.dataset.pkgadd!==undefined){addPkg=!addPkg;editPkg=null;render();const i=root.querySelector('.pk-pkgedit.new input[name=id]');if(i)i.focus();return}
  if(t.dataset.pkgcancel!==undefined){editPkg=null;addPkg=false;return render()}
  if(t.dataset.pkgdel!==undefined){const x=cur(),at=+t.dataset.pkgdel,q=x&&x.packages[at];if(!q)return;
-  if(t.dataset.arm!=='1'){t.dataset.arm='1';t.textContent=`Remove ${q.id} — sure?`;return}
+  if(t.dataset.arm!=='1'){t.dataset.arm='1';t.dataset.armAt=Date.now();t.textContent=`Remove ${q.id} — sure?`;return}
+  if(Date.now()-Number(t.dataset.armAt||0)<600)return;
   return correct([{op:'remove',at,id:q.id}],`${q.id} removed from the list.`)}
  if(t.dataset.itadd!==undefined){const l=t.closest('form').querySelector('.pk-itlist'),r=l.querySelector('[data-itrow]').cloneNode(true);r.dataset.from='';r.querySelectorAll('input').forEach(i=>i.value='');l.appendChild(r);r.querySelector('input').focus();return}
  if(t.dataset.itdel!==undefined){const r=t.closest('[data-itrow]'),l=r.parentNode;if(l.querySelectorAll('[data-itrow]').length>1)r.remove();else{r.dataset.from='';r.querySelectorAll('input').forEach(i=>i.value='')}return}
@@ -1302,8 +1307,12 @@ function onInput(e){
 }
 const shown=()=>root&&root.offsetParent!==null;
 let dragN=0;
+// 1D21: an account that may only look is not offered Upload, Edit and Delete (the server refuses them anyway)
+const mayEdit=()=>{const u=window.BM_CURRENT_USER;return !u||u.role==='admin'||!u.permissions||u.permissions.packing==='edit'};
+const lookOnly=()=>{if(root)root.classList.toggle('pk-ro',!mayEdit())};
+document.addEventListener('bm:v84:nav-ready',lookOnly);
 function mount(el){
- if(root)return root;root=el;root.classList.add('pk-app');root.innerHTML=SHELL;
+ if(root)return root;root=el;root.classList.add('pk-app');lookOnly();root.innerHTML=SHELL;
  root.addEventListener('click',onClick);root.addEventListener('change',onChange);root.addEventListener('input',onInput);
  root.addEventListener('submit',e=>{const ed=e.target.closest&&e.target.closest('form[data-editform]');if(ed){e.preventDefault();return saveEdit(ed)}
   const pf=e.target.closest&&e.target.closest('form[data-pkgform]');if(pf){e.preventDefault();return pkgForm(pf)}

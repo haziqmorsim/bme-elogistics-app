@@ -154,7 +154,7 @@ check('price change: another unit, or no unit, is never compared', not L1['s4'][
 check('price change: lines without a key or a fee are skipped', list(bt['lines']) == ['r1'])
 srv = read('server.py')
 check('price change: one read-only call for every line (at most 40), anyone who may view quotations; the old fee-check is gone',
-      "url=='/api/quotation-history/batch'" in srv and "access.allowed(user,'quotation','view')" in srv.split("url=='/api/quotation-history/batch'")[1][:400]
+      "url=='/api/quotation-history/batch'" in srv and "access.allowed(user,'quotation','view')" in srv.split("if url=='/api/quotation-history/batch'")[1][:400]
       and 'fee-check' not in srv and 'def fee_check' not in read('backend/trip_requests.py'))
 
 # ── 1C64b: how fee lines are read, and what a price depends on ─────────────────────────────────────────────────────

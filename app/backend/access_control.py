@@ -2,6 +2,7 @@
 This is section-level access, not tenant isolation. Never expose the local server to the Internet.
 """
 import hashlib, hmac, json, os, re, secrets, db_backend as db, time, threading
+import math
 import email_delivery
 import supabase_auth
 from datetime import datetime, timezone
@@ -320,7 +321,8 @@ def _login_throttle(username, successful=False):
             _AUTH_ATTEMPTS.pop(key,None)
             return
         if len(attempts)>=_AUTH_MAX_FAILURES:
-            raise AccessError('Too many sign-in attempts. Try again later.',429)
+            wait=max(1,math.ceil((attempts[0]+_AUTH_WINDOW-now)/60))   # 1D21: how long, and the other way in
+            raise AccessError('Too many sign-in attempts. Try again in %d minute%s, or use “Forgot password?”.'%(wait,'' if wait==1 else 's'),429)
         attempts.append(now)
         _AUTH_ATTEMPTS[key]=attempts
 
@@ -377,6 +379,9 @@ def authenticate(db, username, password):
                 if not reg['email_verified'] and reg['verification_hash']:
                     raise AccessError('Your e-mail address is not confirmed yet: the code we e-mailed was not entered. Press Create account and register again with the same e-mail to get a new code — or ask your administrator to approve you.', 403)
                 raise AccessError('Your registration is waiting for administrator approval. You will receive an e-mail when your account is active — then sign in here.', 403)
+        if row and not row['active'] and _password_matches(row, password):
+            # 1D21: the right password of an account that is switched off — it said the password was wrong, and people reset it for nothing
+            raise AccessError('This account is switched off. Ask your administrator to switch it on again.', 403)
         if not row or not row['active'] or not _password_matches(row, password):
             raise AccessError('Invalid username or password', 401)
         token = secrets.token_urlsafe(48)
@@ -500,7 +505,7 @@ def change_password(database, user_id, token, data):
         with _AUTH_LOCK:
             attempts = [t for t in _PASSWORD_CHANGE_ATTEMPTS.get(user_id, []) if now-t < _AUTH_WINDOW]
         if len(attempts) >= _AUTH_MAX_FAILURES:
-            raise AccessError('Too many password attempts. Try again later.', 429)
+            raise AccessError('Too many wrong passwords. Try again in 10 minutes.', 429)
         if not _password_matches(row, data['currentPassword']):
             with _AUTH_LOCK:
                 _PASSWORD_CHANGE_ATTEMPTS[user_id] = [*attempts, now]

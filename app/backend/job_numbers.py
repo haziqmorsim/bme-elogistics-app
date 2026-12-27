@@ -28,6 +28,25 @@ def today():
     return datetime.datetime.now(MY_TZ).date()
 
 
+def my_day(stamp):
+    """1D21: a kept time (UTC) as its day in Malaysia — what is done before 8 am there is still yesterday in UTC.
+    2026-12-31T23:20:00+00:00 → 2027-01-01; a plain date stays as it is."""
+    s = str(stamp or '').strip()
+    if len(s) > 10 and s[10] in 'T ':
+        try:
+            t = datetime.datetime.fromisoformat(s.replace('Z', '+00:00'))
+            return (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).astimezone(MY_TZ).date().isoformat()
+        except ValueError:
+            pass
+    return s[:10]
+
+
+def day_text(stamp):
+    """… written the way the pages write it: 01/01/2027"""
+    d = my_day(stamp)
+    return '/'.join(reversed(d.split('-'))) if len(d) == 10 else d
+
+
 def _dated(digits):
     """'261201' → ('2612', '01') when it is a month and a count ('26121701' → ('261217', '01'): a day and a count);
     None for an ordinary number (12, 1234 …)."""
@@ -142,6 +161,20 @@ def tree(obj, parent=''):
     if isinstance(obj, list):
         return [tree(v, parent) for v in obj]
     return obj
+
+
+def kept(obj):
+    """1D21 · The way back, for what a page returns as a whole (the fee ledger): J2612-03 → Q-261203 under the same keys. It was
+    written into the records as it is shown, and every fee with a job counted as changed by whoever saved something."""
+    if isinstance(obj, dict):
+        return {k: kept(v) if isinstance(v, (dict, list)) else
+                (stored(v) or v) if (k in _KEYS or k == 'project') and isinstance(v, str) and _SHOWN_RX.fullmatch(v) else v for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [kept(v) for v in obj]
+    return obj
+
+
+_SHOWN_RX = re.compile(r'J-\d{1,15}|J\d{4}(?:\d\d)?-\d{2,3}')
 
 
 # the two sentences a work order gets from its job ("… as quoted in Q-73", "Based on job Q-73 …")
