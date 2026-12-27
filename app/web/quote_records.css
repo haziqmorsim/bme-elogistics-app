@@ -796,3 +796,25 @@ html body .qr-modal.qr-app{padding-bottom:0}
 
 /* 1D21: a total without a kind of fee the others charge says so */
 .qr-app .qr-cx-t td small.qr-cx-miss{display:block;margin-top:2px;color:var(--qr-warn,#8a5200);font-weight:500;white-space:normal}
+
+/* 1D23 · a fee with a price for LCL, 20ft, 40ft, 40HC …: its name, then a box for each load, as the paper prints it. A box is three
+   lines (its load, the price, a mark to check it) that stand level with those of the boxes beside it */
+html body .qr-app .qr-many-a{display:grid;grid-template-columns:minmax(0,1fr) auto auto 26px;grid-template-areas:"n s m x" "b b b b";gap:8px 6px;align-items:center}
+html body .qr-app .qr-many-a>input{grid-area:n;width:100%;min-width:0;font-weight:700}
+.qr-app .qr-many-a>.qr-fee-sst{grid-area:s}.qr-app .qr-many-a>.qr-fee-more{grid-area:m}.qr-app .qr-many-a>.qr-x{grid-area:x}
+.qr-app .qr-boxes{grid-area:b;display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:3px 8px;min-width:0}
+.qr-app .qr-box{grid-column:span var(--s,1);grid-row:span 3;display:grid;grid-template-rows:subgrid;min-width:0}
+.qr-app .qr-box label{display:contents}
+.qr-app .qr-box label>span{align-self:end;min-width:0;font-size:12px;font-weight:700;line-height:1.3;color:var(--qr-muted);text-align:right;overflow-wrap:anywhere}
+.qr-app .qr-box label>span small{font-size:11.5px;font-weight:500}
+html body .qr-app .qr-fee .qr-box input{width:100%;min-width:0;text-align:right;font-weight:800}
+html body .qr-app .qr-fee .qr-box input::placeholder{font-weight:500}
+html body .qr-app .qr-fee .qr-box input.qr-doubted{border-color:var(--qr-exp);box-shadow:0 0 0 2px color-mix(in srgb,var(--qr-exp) 22%,transparent)}
+html body .qr-app .qr-box .qr-doubt{justify-self:end;max-width:100%;white-space:normal;text-align:right}
+.qr-app.ql:not([data-w="l"]) .qr-box.fx,.qr-app .qr-many-a.long .qr-box.fx{order:9}
+.qr-app .qr-fee-join{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:9px 10px;font-size:12.5px;font-weight:700;color:var(--qr-muted);border-bottom:1px solid var(--qr-grid-l)}
+html body .qr-app .qr-addload{width:auto;max-width:100%;min-height:32px;padding:4px 8px;border:1px solid var(--qr-line);border-radius:8px;background:var(--qr-card);color:inherit;font:inherit;font-size:12.5px;font-weight:600}
+html body .qr-app.ql[data-w="l"] .qr-many-a:not(.long){grid-template-columns:minmax(180px,1fr) auto auto auto 26px;grid-template-areas:". b . . ." "n b s m x" ". b . . .";gap:3px 6px}
+.qr-app.ql[data-w="l"] .qr-many-a:not(.long) .qr-boxes{grid-template-columns:repeat(var(--n),92px);grid-template-rows:subgrid}
+html body .qr-app.ql[data-w="s"] .qr-many-a{grid-template-columns:auto minmax(0,1fr) 30px;grid-template-areas:"n n x" "b b b" "s m m"}
+html body .qr-app.ql[data-w="s"] .qr-many-a>.qr-fee-more{justify-self:end}

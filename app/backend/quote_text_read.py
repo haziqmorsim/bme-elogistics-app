@@ -1111,9 +1111,32 @@ _LABELS = (('from', r'(?:place\s+of\s+)?origin|from|pick[\s-]*up(?:\s+(?:from|at
 _LAB_RX = [(k, re.compile(r'^\W*(?:' + p + r')\s*(?P<c>[:\-–]|$)\s*(?P<v>.*)$', _F)) for k, p in _LABELS]
 
 
+def _whole_places(t):
+    """1D22: "Shanghai, China to Boilermech, Subang" — the country or the state after a town that is known belongs to the place, it does
+    not end it. Its comma is written "__" for the patterns that stop at a comma (put back by _place_commas)."""
+    if ',' not in t:
+        return t
+    import route_side
+    names, towns = route_side._known()
+    last = {k for k, _ in names} | {w.upper() for w in route_side._STATE_WORDS} | {'SUBANG'}
+    parts = re.split(r'\s*,\s+', t)
+    out = parts[0]
+    for x in parts[1:]:
+        before = re.findall(r"[A-Za-z][\w'.]*", out)[-3:]
+        after = re.findall(r"[A-Za-z][\w'.]*", x)[:3]
+        town = any(' '.join(before[-n:]).upper() in towns or before[-n:] and before[-1].upper() == 'BOILERMECH' for n in (1, 2, 3))
+        area = any(' '.join(after[:n]).upper() in last for n in (1, 2, 3))
+        out += ('__ ' if town and area and re.match(r'[A-Za-z]', x) else ', ') + x
+    return out
+
+
+def _place_commas(v):
+    return re.sub(r'__(?= )', ',', v) if isinstance(v, str) else v
+
+
 def _labelled(rows):
     """{'from', 'to', 'pol', 'pod', 'attn'}: a label at the start of a cell, its value after the colon or in the next cell."""
-    out = {}
+    out, ours = {}, ''
     for r in rows:
         for i, c in enumerate(r.cells):
             for k, rx in _LAB_RX:
@@ -1127,9 +1150,16 @@ def _labelled(rows):
                         v = ''                                      # the next label, not a value
                 # a place: a few words with a letter, no price, not the buyer's own name after "To :"
                 if not v or len(v) > 70 or money(v) and re.search(r'\b(?:rm|usd|myr)\b', v, _F) or not re.search(r'[A-Za-z]{3}', v) \
-                        or k == 'to' and (re.search(r'boiler\s*mech|\bsdn\b|\bbhd\b|\bmr\b|\bms\b|\bmrs\b', v, _F) or not re.search(r'[:\-–]', c['t'])) or iso_date(v):
+                        or k == 'to' and (re.search(r'\bsdn\b|\bbhd\b|\bmr\b|\bms\b|\bmrs\b', v, _F) or not re.search(r'[:\-–]', c['t'] + ''.join(x['t'].strip()[:1] for x in r.cells[i + 1:i + 2]))) or iso_date(v):
+                    continue
+                if k == 'to' and re.search(r'boiler\s*mech', v, _F) and re.match(r'\W*(?:to|ke)\b', c['t'], _F):
+                    ours = ours or v                                # 1D22: "To: Boilermech" is who it is for, unless "From:" is a place
                     continue
                 out[k] = re.split(r'\s{2,}|\s+(?=(?:Date|Tel|Fax|Attn|Ref|Validity|Quotation)\s*(?:No\.?)?\s*:)', v)[0].strip(' ,.')
+    if ours and 'to' not in out and out.get('from'):
+        import route_side
+        if route_side.where(out['from'])[0]:
+            out['to'] = ours.strip(' ,.')
     return out
 
 
@@ -1316,7 +1346,7 @@ def _meta(rows, doc):
         info = info[:24] + [Row([{'t': subject, 'x0': 0, 'x1': 500}], page=0, y=0, src='body')] + info[24:]
         first_head = first_head if first_head is not None else None
     for r in info[:25]:
-        t = r.text
+        t = _whole_places(r.text)
         m = re.search(r'(?:^|[:,;—–-]\s*|\b(?:from|dari|ex)\s+)([A-Z][\w.&\'() ]{1,60}?)\s*(?:→|->|=>|–>|—>)\s*([A-Z][\w.&\' ]{1,60}?)(?=\s*(?:[,.;(]|$|\s+via\b))', t) \
             or re.search(r'\b(?:from|dari|ex)\s+([A-Za-z][\w.&\' ]{1,60}?)(?:\s*\([^)]{1,14}\))?\s+(?:to|ke)\s+([A-Za-z][\w.&\' ]{1,60}?)(?=\s*(?:[,.;:(|]|$|\s+(?:per|by|via|@|for|untuk|sehala|seperti|bagi|pada|dengan|with|on|as\s+(?:follows|below)|below|berikut|is|are|was|has|have|had|at|will|shall|would|can|could|using|guna|pakai|includ\w+|inclusive|excl\w*|whichever|which|harga|ialah|adalah|only|and|rm|usd|myr|(?:in|within)\s+\d|\d+\s*[x×])\b|\s+[-–—]\s))', t, _F)
         if m and re.search(r'\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|\d+\s*(?:am|pm)|today|now|our|we|time)\b', m.group(1) + ' ' + m.group(2), _F):
@@ -1344,7 +1374,7 @@ def _meta(rows, doc):
                 break
     if not out.get('origin'):
         for r in info[:24]:
-            m = re.search(r'\b(?:laluan|route|routing)\s*[:\-–]\s*([A-Z][\w.&\' ]{1,40}?)\s+(?:to|ke|[-–>→]+)\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*(?:[,.;(]|$))', r.text, _F)
+            m = re.search(r'\b(?:laluan|route|routing)\s*[:\-–]\s*([A-Z][\w.&\' ]{1,40}?)\s+(?:to|ke|[-–>→]+)\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*(?:[,.;(]|$))', _whole_places(r.text), _F)
             if m:
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
@@ -1353,14 +1383,14 @@ def _meta(rows, doc):
         for r in info[:first_head if first_head is not None else 14] + [x for x in info[:25] if x.text == subject]:
             if not re.search(r'\b(?:import|export|lcl|fcl|haulage|transport\w*|delivery|shipment|rates?|freight|lorry|truck\w*|air|sea|land|cargo)\b', r.text, _F):
                 continue
-            m = re.search(r'(?:^|[,;:]\s*)([A-Z][\w.&\' ]{1,40}?)\s+to\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*[:.,;(]|\s*$|\s+(?:via|per|by|for|untuk)\b)', r.text)
+            m = re.search(r'(?:^|[,;:]\s*)([A-Z][\w.&\' ]{1,40}?)\s+to\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*[:.,;(]|\s*$|\s+(?:via|per|by|for|untuk)\b)', _whole_places(r.text))
             if m and not re.match(r'(?:RM|USD|MYR)\s*\d', m.group(2)) and not re.search(r'\d', m.group(1)) and not re.match(r'(?:pls|note|price|rates?|can|able|happy|glad|ok|noted|further|reference|regard\w*|lcl$|fcl$|please|kindly|refer|reply|thank|welcome|subject|according|due|pleased|dear|hi|hello|our|we|i)\b', m.group(1), _F):
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
     if not out.get('origin'):
         # the route alone on its line, the prices under it
         for k, r in enumerate(info[:14]):
-            m = re.fullmatch(r"\W*([A-Z][\w.&' ]{2,40}?)\s+(?:to|ke|→|->)\s+([A-Z][\w.&' ]{2,40}?)\W*", r.text)
+            m = re.fullmatch(r"\W*([A-Z][\w.&' ]{2,40}?)\s+(?:to|ke|→|->)\s+([A-Z][\w.&' ]{2,40}?)\W*", _whole_places(r.text))
             if m and any(QP.priced(x.text) or money(x.text) for x in info[k + 1:k + 4]) and not re.search(r'\b(?:mon|tues|wednes|thurs|fri|satur|sun)day|\b(?:dear|hi|please|pls|attn)\b|\d', r.text, _F):
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
@@ -1376,7 +1406,9 @@ def _meta(rows, doc):
             if place(m.group(1)) and place(m.group(2)):
                 out['origin'], out['destination'] = place(m.group(1)), place(m.group(2))
     if not out.get('origin'):
-        po = re.search(r'\b(?:port\s+of\s+loading|loading\s+port|pol)\s*[:\-]\s*([^;\n]{2,60})', lead, _F)
+        # both on one line ("POL: Shanghai   POD: Port Klang"): each ends where the next label starts (1D22)
+        po = re.search(r'\b(?:port\s+of\s+loading|loading\s+port|pol)\s*[:\-]\s*([^;\n]{2,60}?)(?=\s+(?:port\s+of\s+discharge|discharge\s+port|destination(?:\s+port)?|pod|et[ad]|vessel|carrier|validity)\s*[:\-]|[;\n]|$)', lead, _F) \
+            or re.search(r'\b(?:port\s+of\s+loading|loading\s+port|pol)\s*[:\-]\s*([^;\n]{2,60})', lead, _F)
         pd = re.search(r'\b(?:port\s+of\s+discharge|discharge\s+port|pod)\s*[:\-]\s*([^;\n]{2,60})', lead, _F)
         if po and pd and not re.search(r'/', po.group(0)):
             fix = lambda x: name_case(x.strip(' .'))
@@ -1423,6 +1455,7 @@ def _meta(rows, doc):
                     out[k_] = got[k_]
             if out.get('origin') and out.get('destination'):
                 break
+    out.update({k: _place_commas(out[k]) for k in ('origin', 'destination', 'pol', 'pod') if out.get(k)})
     a, b = out.pop('_origin', ''), out.pop('_destination', '')
     if not out.get('origin') and a and b:
         out['origin'], out['destination'] = name_case(a), name_case(b)

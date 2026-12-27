@@ -147,8 +147,9 @@ def _bare(text):
 
 
 def _base(l):
-    sec = re.sub(r'\d{2}(?:ft|gp|hc|hq|dc)', '', re.sub(r'[^a-z0-9]+', '', str(l.get('section') or '').lower()))
-    return sec + '|' + re.sub(r'[^a-z]+', '', re.sub(r'\b(?:lcl|fcl|per|containers?|cntrs?|size|the|for|x)\b', ' ', _bare(l.get('type')).lower()))
+    # the letters of any language: two Chinese names are not the same fee
+    sec = re.sub(r'\d{2}(?:ft|gp|hc|hq|dc)', '', ''.join(c for c in str(l.get('section') or '').lower() if c.isalpha() or c in '0123456789'))
+    return sec + '|' + ''.join(c for c in re.sub(r'\b(?:lcl|fcl|per|containers?|cntrs?|size|the|for|x)\b', ' ', _bare(l.get('type')).lower()) if c.isalpha())
 
 
 def _lines(rec):

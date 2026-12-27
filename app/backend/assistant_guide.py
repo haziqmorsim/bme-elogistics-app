@@ -25,7 +25,7 @@ HOWTO = [
         'Open the job and press **Map supplier quote** (step 02).',
         'Choose the supplier\'s PDF, photo, Excel or e-mail, and the supplier column it belongs to.',
         'Check the lines it read against the file, correct what is wrong, then put them into the column.',
-        'Rates you want to keep for later trips go to **Quote Data** with **+ New quote record**.')),
+        'Rates you want to keep for later trips go to **Quote Data** with **New quote record**.')),
     ('job_fee', 'quotation', (r'\b(add|new|insert|remove|delete)\b.{0,16}\b(fees?|fee lines?|sections?|cost sections?|rows?)\b',),
      'Add a fee line to a job', (
         'Open the job, step 02.',
@@ -133,7 +133,7 @@ HOWTO = [
                                 'The driver sees only this delivery\'s photo list and times. You can stop the link at any time.')),
     ('quote_record', 'lorry', (r'\bquote records?\b', r'\b(add|save|store|keep|record)\b.{0,24}\b(lorry|supplier|haulage)\b.{0,12}\b(rates?|quot\w*)\b'),
      'Keep a supplier\'s quotation in Quote Data', ('Open **Quote Data** → **Scan quotations** and choose the supplier\'s files, one or several. Each opens in turn: check what was read, then save.',
-                                                     'To type one yourself press **+ New quote record**. Set how long the rates are valid.',
+                                                     'To type one yourself press **New quote record**. A fee with a price for LCL, 20ft, 40ft or 40HC is one line with a box for each. Set how long the rates are valid.',
                                                      '**Ask for new rates** writes the message for a quotation that ends soon or has ended; **Export to Excel** gives the comparison and every fee.',
                                                      'In a job, **Lorry rates for this route →** shows the records that fit.')),
     ('password_forgot', '', (r'\b(forgot|forget|forgotten|lost|reset)\b.{0,16}\bpassword\b', r'\bpassword\b.{0,16}\b(forgot\w*|lost|reset|not work\w*)\b', r'\b(can ?not|can\'?t|unable to)\b.{0,10}\b(log ?in|sign ?in)\b', r'\blocked out\b'),

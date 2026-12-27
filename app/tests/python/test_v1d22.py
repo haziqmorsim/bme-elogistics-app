@@ -71,6 +71,16 @@ check('the size in the unit of each row', tot(r) == {'20FT': 2575.0, '40FT': 429
 r = rec_of(*HEAD, (90, [('FCL export 1 x 40HC, Example Port A to Example Port B.', 50, 300)]), (110, [('No', 54, 66), ('Description', 104, 151), ('Rate (RM)', 295, 335), ('Unit', 412, 429)]),
            (126, [('1', 54, 60), ('Ocean freight', 104, 155), ('3,450.00', 295, 335), ('per container', 412, 460)]), (142, [('2', 54, 60), ('B/L fee', 104, 130), ('180.00', 295, 335), ('per set', 412, 449)]), END)
 check('one size said for the whole paper', tot(r) == {'40HC': 3630.0}, [tot(r), r.get('cargo')])
+# where from and where to, as forwarders write it: a town with its country, our own place, both ports on one line
+FEES = [(210, [('Charges', 54, 90), ("20'GP", 300, 330), ("40'HC", 460, 490)]), (226, [('Ocean freight', 54, 110), ('1,850.00', 295, 332), ('3,450.00', 455, 492)]), (242, [('B/L fee', 54, 90), ('180.00', 300, 332), ('180.00', 460, 492)])]
+route = lambda *rows: (lambda r: (r.get('origin'), r.get('destination')))(T.reading(doc(*HEAD, (165, [('Import, sea freight', 50, 140)]), *[(180 + 14 * i, c) for i, c in enumerate(rows)], *FEES)))   # noqa: E731
+HOME = ('Shanghai, China', 'Boilermech, Subang')
+seen = {'labels': route([('Origin: Shanghai, China', 50, 170)], [('Destination: Boilermech, Subang', 50, 220)]), 'one line': route([('Origin: Shanghai, China', 50, 170), ('Destination: Boilermech, Subang', 300, 460)]),
+        'the colon apart': route([('Origin', 50, 80), (': Shanghai, China', 120, 220)], [('Destination', 50, 100), (': Boilermech, Subang', 120, 240)]), 'from and to': route([('From: Shanghai, China', 50, 170)], [('To: Boilermech, Subang', 50, 220)]),
+        'a sentence': route([('From Shanghai, China to Boilermech, Subang', 50, 300)]), 'the route alone': route([('Import, Shanghai, China to Boilermech, Subang', 50, 300)])}
+check('a town with its country, and our own place, are read whole', all(v == HOME for v in seen.values()), seen)
+check('both ports on one line: each ends where the next begins', route([('POL: Shanghai', 50, 120), ('POD: Port Klang', 300, 400)]) == ('Shanghai', 'Port Klang'), route([('POL: Shanghai', 50, 120), ('POD: Port Klang', 300, 400)]))
+check('"To: Boilermech …" alone is who the paper is for, not where it goes', route([('To: Boilermech Example Sdn Bhd', 50, 220)]) in ((None, None), ('', '')) and route([('To: Boilermech', 50, 220)]) in ((None, None), ('', '')), route([('To: Boilermech', 50, 220)]))
 check('Claude is asked to write the size with the fee', re.search(r'20GP|40HC', read('backend/ai_quote_read.py')) is not None)
 
 # ── a new quotation against the one it replaces ──

@@ -77,6 +77,8 @@ function fit(want,offer){
   if(k==null)return {score:0,why:`a ${KIND_LABEL[offer.kind]||'different vehicle'}`};
   let score=50-k;if(k)why.push(KIND_LABEL[offer.kind]||'');
   const wf=want.feet,wt=want.tonnes,of=offer.feet,ot=offer.tonnes;
+  // 1D22: "trailer" asked without a size: a 5-tonne lorry is not one (it stood first as the lowest)
+  if(/^(trailer|primemover)$/.test(want.kind)&&offer.kind==='lorry'&&wf==null&&wt==null&&(of!=null?of<30:ot!=null&&ot<15))return {score:0,why:'a small lorry'};
   if(wf!=null){if(of==null){score-=20;why.push('length not printed')}else if(Math.abs(of-wf)<=(Math.max(wf,of)>=30?1:0.5))score+=30;else return {score:0,why:`different length (${of}ft)`}}
   if(want.container&&offer.container&&want.container!==offer.container){const sameLen=want.container.slice(0,2)===offer.container.slice(0,2);if(!sameLen)return {score:0,why:`a ${offer.container}ft container`};
     if(want.container.length>2&&offer.container.length>2){score-=8;why.push(offer.container)}else score-=2}

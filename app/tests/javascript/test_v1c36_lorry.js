@@ -19,6 +19,7 @@ check('bigger lorry fits, smaller does not',f('20T 40ft','22T 40ft')>80&&f('20T 
 check('different length does not fit',f('10T 24ft','10T 40ft')===0);
 check('a crane is not a lorry',f('20T 40ft','50T crane')===0&&f('50T crane','20T 40ft')===0);
 check('a low loader is not a normal lorry',f('20T 40ft','35T low loader')===0&&f('35T low loader','20T 40ft')===0);
+check('1D22: a trailer asked without a size: a 40ft one, not a 5-tonne lorry',f('trailer','5T lorry')===0&&f('trailer','10T 24ft')===0&&f('trailer','20T 40ft')>50&&f('trailer','40ft trailer')>80&&f('5T lorry','5T lorry')===100,[f('trailer','5T lorry'),f('trailer','20T 40ft'),f('trailer','40ft trailer')]);
 check('lorry ≈ flatbed ≈ trailer',f('20T 40ft','20T 40ft flatbed trailer')===100&&f('30T 40ft flatbed','30T 40ft trailer')>80);
 check('20ft container never for 40ft',f('40ft container','20ft container')===0);
 check('fewer wheels / axles does not fit',f('60T low loader 4-axle','60T low loader 3-axle')===0);
