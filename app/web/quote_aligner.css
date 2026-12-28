@@ -82,12 +82,13 @@ html[data-theme="light"] :is(.qa-table input,.qa-table select){background:#fff}
 .qa-ratebox{display:flex;align-items:center;gap:5px}
 .qa-cur{padding:3px 6px;border-radius:6px;font:800 10px/1 "Cascadia Mono",Consolas,monospace;color:#fcd34d;background:rgba(251,191,36,.14)}
 .qa-hinted{border-style:dashed!important;color:var(--qx-ink-2)!important}
-.qa-target select{width:100%;min-width:220px;max-width:340px}
+.qa-target select{width:100%;min-width:140px;max-width:none;text-overflow:ellipsis}.qa-line{overflow-wrap:anywhere}
 .qa-pill{display:inline-block;padding:3px 9px;border-radius:999px;font:750 10.5px/1.4 "Inter",system-ui,sans-serif;white-space:nowrap}
 .qa-p-ok{background:rgba(160,190,248,.16);color:#c1d6fb}.qa-p-good{background:rgba(141,177,248,.16);color:#b5c9ef}.qa-p-check{background:rgba(251,191,36,.16);color:#fcd34d}
 .qa-p-new{background:rgba(167,139,250,.18);color:#c4b5fd}.qa-p-skip{background:rgba(148,163,184,.16);color:var(--qx-ink-3)}
 html[data-theme="light"] .qa-p-ok{color:#3264ce}html[data-theme="light"] .qa-p-good{color:#2b5dcb}html[data-theme="light"] .qa-p-check{color:#b45309}html[data-theme="light"] .qa-p-new{color:#6d28d9}
-.qa-kind{min-width:130px}
+/* 1D26 · how sure the match is stands under the fee row it chose: as a 7th column it was cut off on a laptop */
+.qa-kind{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px;margin-top:5px}.qa-kind small{margin-top:0}
 .qa-empty td{padding:40px 16px!important;text-align:center}
 .qa-empty b{display:block;font-size:14px}.qa-empty span{display:block;margin-top:6px;color:var(--qx-ink-3);font-size:12.5px}
 .qa-gaps{border:1px solid var(--qx-line);border-radius:16px;padding:12px 14px;background:rgba(255,255,255,.02)}
@@ -226,6 +227,8 @@ html[data-theme="light"] #qaDialog .qa-dup.qa-dup-warn b{color:#92400e}
 html[data-theme="light"] .qa-lump{background:#eef3fe;border-color:#b9cbf3;color:#33415c}
 html[data-theme="light"] .qa-lump b{color:#1b2a49}
 #qaDialog td input[data-qa-f="uom"]{min-width:92px;padding-inline:9px}
+@media (min-width:981px) and (max-width:1100px){#qaDialog .qa-body{grid-template-columns:250px minmax(0,1fr)}}
+@media (min-width:641px) and (max-width:1100px){#qaDialog .qa-table td{padding-inline:7px}#qaDialog td input[data-qa-f="uom"]{width:78px;min-width:78px}#qaDialog .qa-num input[data-qa-f="qty"]{width:50px}#qaDialog .qa-target select{min-width:112px}}
 /* 1D04 · what to check on a scanned quotation, in one short line */
 .qa-ck{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;font-size:12px;line-height:1.35;background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.4);color:#fcd34d}
 .qa-ck b{font-weight:750;margin-right:2px}

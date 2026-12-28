@@ -362,7 +362,7 @@ function libPrice(x){const info=LIB_INFO.get(x.id),T=info&&info.totals&&info.tot
  const done=T.filter(t=>t.complete&&t.gross>0).sort((a,b)=>a.gross-b.gross);
  // a supplier that marked fees "not applicable" is complete with fewer fees — say so, the scope may differ
  const most=done.length?Math.max(...done.map(t=>t.priced||0)):0,thin=!!done.length&&done[0].priced<most;   // 1C67: no complete supplier yet broke the whole list
- if(done.length)return `<span class="lib-price low" title="${done.map(t=>esc(t.name)+' RM '+MONEY(t.gross)+' · '+t.priced+' fees priced').join(' · ')}"><b>RM ${MONEY(done[0].gross)}</b><small>Lowest · ${esc(done[0].name)}${done.length>1?` · ${done.length} of ${T.length} complete`:''}</small>${thin?`<small class="warn">prices ${done[0].priced} fees, others ${most} — check the scope</small>`:''}</span>`;
+ if(done.length)return `<span class="lib-price low" title="${done.map(t=>esc(t.name)+' RM '+MONEY(t.gross)+' · '+t.priced+' fees priced').join(' · ')}"><b>RM ${MONEY(done[0].gross)}</b><small>${done.length<2&&T.some(t=>t!==done[0]&&t.priced>0)?'Only one with every fee':'Lowest'} · ${esc(done[0].name)}${done.length>1?` · ${done.length} of ${T.length} complete`:''}</small>${thin?`<small class="warn">prices ${done[0].priced} fees, others ${most} — check the scope</small>`:''}</span>`;
  const top=T.reduce((a,t)=>Math.max(a,t.priced||0),0),of=T[0].total||0;
  return `<span class="lib-price open"><b>${top} / ${of}</b><small>fees priced · not complete yet</small></span>`}
 function libChips(x,info){const out=[];
@@ -1069,7 +1069,9 @@ function renderSections(){
 function updateComputed(r,s){const el=$(`[data-computed="${r.id}:${s.id}"]`);if(el){const p=price(r.bids[s.id]);el.innerHTML=p===null?pendingCell(r.bids[s.id]):'<span class="currency-number">'+MONEY(p)+'</span>'}updateSectionSubtotal(r.id);renderTotals()}
 /* 1D21: "Lowest" is for a supplier that priced every fee; a total with prices still missing says so — it only looks low */
 function totLowest(){const all=doc.suppliers.map(tot).filter(v=>v.priced&&!v.missing);return doc.suppliers.length>1&&all.length?Math.min(...all.map(v=>v.gross)):null}
-function totMark(el,v,lowest){el.classList.toggle('xl-lowest',!!v.priced&&!v.missing&&v.gross===lowest);const part=!!v.priced&&v.missing>0&&doc.suppliers.length>1;el.classList.toggle('xl-part',part);
+/** 1D26 · the only supplier that priced every fee is not "Lowest": nobody it can be compared with yet */
+function totOnly(){const T=doc.suppliers.map(tot).filter(v=>v.priced);return T.length>1&&T.filter(v=>!v.missing).length===1}
+function totMark(el,v,lowest){el.classList.toggle('xl-lowest',!!v.priced&&!v.missing&&v.gross===lowest);el.classList.toggle('xl-only',!!v.priced&&!v.missing&&totOnly());const part=!!v.priced&&v.missing>0&&doc.suppliers.length>1;el.classList.toggle('xl-part',part);
  if(part){el.dataset.part=`${v.missing} fee${v.missing===1?'':'s'} not priced · `;el.title=`This total leaves out ${v.missing} fee${v.missing===1?'':'s'} this supplier has not priced`}else{delete el.dataset.part;el.removeAttribute('title')}}
 function updateGrandTotals(){
  if(!doc)return;
@@ -1105,8 +1107,16 @@ function renderTotals(){try{updateGrandTotals();}catch(_){}
  </div><small class="tax-basis-audit">Calculation Base × SST % = SST Amount. You can override the resulting amount manually. Gross = NET − Discount + SST.</small>
  </div>`).join('');
  refreshWorkflow();
+ qtyNoteRender();
  $('#comparisonWarning').textContent='Displayed totals include priced fees only. Check that each supplier covers the same required scope before selecting a winner.';
 }
+/** 1D26 · the same fee for 2 containers from one supplier and for 1 from another: "Lowest" was the one that quoted for less, and nothing said so */
+function qtyNoteRender(){const list=$('#sectionList');if(!list||!doc)return;let el=$('#qtyNote');
+ const L=cantEdit()?[]:flatRows().filter(({r})=>sqfQtyDiffers(r)&&!sqfUnitsDiffer(r)&&sqfPriced(r).some(x=>!SQF_ONEOFF.test(String(x.b.uom||'').trim())));
+ if(!L.length){el?.remove();return}
+ if(!el){el=document.createElement('p');el.id='qtyNote';el.className='qt-qtynote';list.after(el);el.addEventListener('click',e=>{if(e.target.closest('button'))qxOpenSameQty()})}
+ const one=L[0].r,q=[...new Set(sqfPriced(one).map(x=>sqfQ(x.b.qty)))].join(' and '),say=`<b>QTY is not the same for every supplier</b> on ${L.length} fee${L.length===1?'':'s'}, e.g. ${esc(one.name||'a fee')}: ${esc(q)}. If they quoted for the same shipment, compare them at one QTY.`;
+ if(el._t!==say){el._t=say;el.innerHTML=`<span>${say}</span><button type="button">Same QTY for all suppliers</button>`}}
 function findFee(id){for(const sec of doc.sections){const row=sec.rows.find(r=>r.id===id);if(row)return {sec,row}}return null;}
 // V5A: optional, fee-specific commercial scope. Persisted in quotation JSON per fee row.
 // Specific descriptions have priority over broad section names (e.g. THC inside Port charges).
@@ -3714,7 +3724,7 @@ async function qtCreateBlank(btn){
  const anything=sc||lp||custom.length||svcFees.length||fixed.length||QS.sups.length;
  if(anything){
   const names=QS.sups.slice(0,MAX_SUPPLIERS);while(names.length<2)names.push('');
-  const plans=new Map(names.map(n=>[n,qsPlanFor(n)]));
+  const eqLp=QS.dir!=='Local'&&lp&&lp.equip||null,plans=new Map(names.map(n=>{const q=qsPlanFor(n);return [n,q.length||!eqLp?q:eqLp]}));   // 1D26
   d.suppliers=names.map(n=>({id:uuid(),name:n,discount:'0',...newSst(QS.dir),equipmentPlan:plans.get(n).map(x=>({...x}))}));
   qsWeight=d.meta.weight;qsTrips=d.meta.trips||'';
   const row=f=>{const r=rowFactory(f.name);for(const sp of d.suppliers)r.bids[sp.id]={rate:'',qty:qsQty(f,sp.equipmentPlan,d.meta.cbm),uom:f.uom||'',fx:'1'};return r};
@@ -4171,8 +4181,7 @@ function qaRender(){
    <td class="qa-num"><div class="qa-ratebox">${cur}<input data-qa-f="rate" value="${esc(p.rate)}" inputmode="decimal" placeholder="${l.status?'—':'rate'}" aria-label="Rate"></div>${range}</td>
    <td class="qa-num"><input data-qa-f="qty" value="${esc(p.qty)}" inputmode="decimal" aria-label="Quantity" title="${esc(p.qtyHint||'')}"${p.qtyHint?' class="qa-hinted"':''}>${qtyNote}</td>
    <td><input data-qa-f="uom" value="${esc(p.uom)}" aria-label="Unit" list="qaUoms" title="${esc(p.uomHint||'')}"${p.uomHint?' class="qa-hinted"':''}></td>
-   <td class="qa-target"><select data-qa-f="row" aria-label="Fee row">${qaRowOptions(p)}</select></td>
-   <td class="qa-kind"><span class="qa-pill qa-p-${k[1]}">${esc(k[0])}${pct}</span>${p.why&&p.action==='match'&&!p.edited.rowId?`<small>${esc(p.why)}</small>`:''}</td></tr>`;}).join(''):`<tr class="qa-empty"><td colspan="7"><b>Pick a quote from Quote Data, upload a file or paste its text</b><span>Lines appear here with the fee row each one belongs to.</span></td></tr>`;
+   <td class="qa-target"><select data-qa-f="row" aria-label="Fee row">${qaRowOptions(p)}</select><div class="qa-kind"><span class="qa-pill qa-p-${k[1]}">${esc(k[0])}${pct}</span>${p.why&&p.action==='match'&&!p.edited.rowId?`<small>${esc(p.why)}</small>`:''}</div></td></tr>`;}).join(''):`<tr class="qa-empty"><td colspan="6"><b>Pick a quote from Quote Data, upload a file or paste its text</b><span>Lines appear here with the fee row each one belongs to.</span></td></tr>`;
  qaRenderGaps();qaSummary();qaRenderDoc();
 }
 function qaWhere(l){if(!l.page&&!l.section&&!l.sheet)return '';const w=[l.sheet?esc(l.sheet):l.page&&QA.doc&&QA.doc.pages>1?'p.'+l.page:'',l.section?esc(String(l.section).slice(0,48)):'',l.optional?'optional':'',l.confidence==='low'?'<b class="qa-low">low confidence</b>':''].filter(Boolean);return w.length?`<small class="qa-where">${w.join(' · ')}</small>`:'';}
@@ -4525,7 +4534,7 @@ function qaDialog(){
    <section class="qa-main">
     <div class="qa-step"><b>3</b>Check the matches<span id="qaSummary"></span></div>
     <div class="qa-docinfo" id="qaDocInfo" hidden></div>
-    <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th></th><th>Supplier’s line</th><th>Rate</th><th>QTY</th><th>UOM</th><th>Goes to your fee row</th><th>Match</th></tr></thead><tbody id="qaRows"></tbody></table></div>
+    <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th></th><th>Supplier’s line</th><th>Rate</th><th>QTY</th><th>UOM</th><th>Goes to your fee row</th></tr></thead><tbody id="qaRows"></tbody></table></div>
     <div class="qa-gaps" id="qaGaps"></div>
    </section>
   </div>
@@ -4676,17 +4685,30 @@ function qaUseLorry(e){
 }
 /** 1C87 · the cargo a quote record is used for in this job: the job's CBM, weight and trips where it says them, else
  *  the record's own — its CBM and weight, and the QTY printed on each fee ("crane × 2 days") */
+/** 1D26 · how many containers of the quotation's size this job ships (its equipment): the seal per container came in as 1 beside
+ *  2 x 40HC, and the check said that the fees do not add up */
+function qaJobConts(r){const C=window.BMQuoteCalc;if(!C||!C.boxes)return null;const me=qsNorm(r.supplier);
+ const plan=(doc?.suppliers||[]).slice().sort((a,b)=>(qsNorm(b.name)===me)-(qsNorm(a.name)===me)).map(s=>Array.isArray(s.equipmentPlan)?s.equipmentPlan:[]).concat([qaFeeShips().filter(e=>!/lorr|truck|trailer|flat|low/i.test(e.type))]).find(p=>p.some(e=>C.boxes(e.type)[0]&&Number(e.qty)>0));if(!plan)return null;
+ const by={};let n=0;for(const e of plan){const b=C.boxes(e.type)[0],q=Number(e.qty)||0;if(!b||!(q>0))continue;const k=b==='40GP'||b==='40'?'40FT':b;by[k]=(by[k]||0)+q;n+=q}
+ const L=String(r.load||(C.loads?C.loads(r).join('+'):'')).split('+').filter(k=>by[k]);return L.length?L.reduce((t,k)=>t+by[k],0):n||null}
 function qaRecordCargo(r){const C=window.BMQuoteCalc;const own=C?C.cargoOf(r):{};const M=doc?.meta||{};
  const n=v=>{const x=parseFloat(String(v==null?'':v).replace(/,/g,''));return x>0?x:null};const cbm=n(M.cbm),kg=n(M.weight),trips=n(M.trips);
- if(!cbm&&!kg&&!trips)return own;
- return {cbm:cbm||kg?cbm:own.cbm,kg:cbm||kg?kg:own.kg,trips:trips?Math.min(Math.round(trips),999):null,conts:null,mine:r.id||true,job:!!(cbm||kg)}}
+ const conts=qaJobConts(r);
+ if(!cbm&&!kg&&!trips&&!conts)return own;
+ return {cbm:cbm||kg?cbm:own.cbm,kg:cbm||kg?kg:own.kg,trips:trips?Math.min(Math.round(trips),999):null,conts,mine:r.id||true,job:!!(cbm||kg)}}
 const qaN3=v=>String(Math.round(Number(v)*1000)/1000);
 /** the cargo in words: "3.4 CBM · 1,200 kg" */
 function qaCargoWords(c){if(!c)return '';const f=v=>Number(v).toLocaleString('en-MY',{maximumFractionDigits:3});
  return [c.cbm?f(c.cbm)+' CBM':'',c.kg?f(c.kg)+' kg':''].filter(Boolean).join(' · ')}
 /** 1D22 · a quotation with a price for several loads (LCL, 20ft, 40HC …, a lorry of 10 tonnes): what this job ships — the equipment planned
  *  for this supplier, else for another ('20FT+40HC' for both sizes), else what the quotation was quoted for. It can be changed in the dialog */
-function qaJobLoad(r,L){const C=window.BMQuoteCalc,me=qsNorm(r.supplier),plans=(doc?.suppliers||[]).slice().sort((a,b)=>(qsNorm(b.name)===me)-(qsNorm(a.name)===me)).map(s=>Array.isArray(s.equipmentPlan)?s.equipmentPlan:[]);
+/** 1D26 · a job whose equipment is not filled in: its fees say what it ships ("Ocean freight 40HC", QTY 2). The 20ft price of a paper with
+ *  a price for each size went onto the 40HC fee */
+function qaFeeShips(){const C=window.BMQuoteCalc,box=new Map(),road=new Map(),num=v=>{const x=parseFloat(String(v??'').replace(/,/g,''));return x>0?x:0};if(!C||!C.boxes)return [];
+ for(const sec of doc?.sections||[])for(const r of sec.rows||[]){const t=String(r.name||''),lorry=/lorr|truck|trailer|flat\s*bed|low\s*-?(?:bed|loader)|\b\d{1,2}\s*(?:t|ton)\b/i.test(t),b=lorry?'':C.boxes(t)[0];if(!b&&!lorry)continue;
+  const q=Math.max(0,...Object.values(r.bids||{}).filter(x=>x&&!x.notApplicable&&/^(?:cont|cntr|container|unit|trip|20|40|45)/i.test(String(x.uom||'').trim())).map(x=>num(x.qty)));const m=lorry?road:box,k=b||t;m.set(k,Math.max(m.get(k)||0,q||1))}
+ return [...(box.size?box:road)].map(([type,qty])=>({type,qty}))}
+function qaJobLoad(r,L){const C=window.BMQuoteCalc,me=qsNorm(r.supplier),plans=(doc?.suppliers||[]).slice().sort((a,b)=>(qsNorm(b.name)===me)-(qsNorm(a.name)===me)).map(s=>Array.isArray(s.equipmentPlan)?s.equipmentPlan:[]);plans.push(qaFeeShips());
  for(const p of plans){const on=new Set();for(const e of p){if(!(Number(e.qty)>0))continue;const t=String(e.type||''),b=C.boxes(t)[0],k=b?(b==='40'||b==='40GP'?'40FT':b):/\bLCL\b/i.test(t)?'LCL':'LORRY '+C.vehicleOf({type:t},'LORRY');if(L.includes(k))on.add(k)}
   if(on.size)return [...on].sort((a,b)=>C.loadOrder(a)-C.loadOrder(b)).join('+')}
  return C.quotedLoad(r)}
@@ -4719,7 +4741,7 @@ function qaUseRecord(whole,quiet,load){
    if(mn>0&&rate*q<mn){outRate=mn;qty=1;uom='LOT';qtyFromDoc=true;reasons.push(`Minimum charge ${cur!=='MYR'?cur+' ':''}${MONEY(mn)} — ${qaN3(q)} ${C.unitWord(u)} × ${MONEY(rate)} is less`);
     quoted=`${cur!=='MYR'?cur+' ':''}${MONEY(rate)} / ${C.unitWord(u)}, minimum ${cur!=='MYR'?cur+' ':''}${MONEY(mn)}`}
    else if(QA_MEASURE.has(u)){if(has(u)){qtyFromCargo=q;qtyNote=`QTY ${qaN3(q)} ${C.unitWord(u)} for ${whose} cargo${cw?' ('+cw+')':''}`}}
-   else if(Number(l.qty)>0||u==='TRIP'&&cargo&&cargo.trips){qty=q;qtyFromDoc=true}}   // printed (or this job's trips)
+   else if(Number(l.qty)>0||u==='TRIP'&&cargo&&cargo.trips||u==='CONT'&&cargo&&cargo.conts&&cargo.mine){qty=q;qtyFromDoc=true}}   // printed (or this job's trips)
   else if(Number(l.qty)>0)qty=Number(l.qty);
   const inc=(Array.isArray(l.incl)?l.incl:[]).map(x=>String(x).replace(/[,;]/g,' ')).filter(Boolean);   // 1D00: what the price covers goes along ("What's in it?")
   return {description:String(l.type||'').slice(0,300)+(pc&&rate>0?` (${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:''})`:''),incl:inc,

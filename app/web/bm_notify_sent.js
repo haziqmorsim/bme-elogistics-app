@@ -21,7 +21,7 @@ function show(n){
  box.style.cssText=`position:fixed;right:${phone?12:18}px;top:${phone?'calc(66px + env(safe-area-inset-top,0px))':'78px'};z-index:2147483001;max-width:min(440px,calc(100vw - ${phone?24:36}px));padding:14px 34px 13px 16px;border-radius:14px;font:13px/1.5 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 18px 50px rgba(8,25,55,.3);`+
   (dark?'background:#10284c;color:#dbeaff;border:1px solid #2f5a8f':'background:#ffffff;color:#0e2743;border:1px solid #b8d4f2');
  const link=dark?'#9bb8ff':'#1d4fb8';
- box.innerHTML=`<button type="button" aria-label="Close" style="all:unset;cursor:pointer;position:absolute;top:8px;right:11px;font-size:17px;opacity:.7">×</button>
+ box.innerHTML=`<button type="button" aria-label="Close" style="all:unset;cursor:pointer;box-sizing:border-box!important;width:28px!important;height:28px!important;min-height:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;text-align:center!important;position:absolute;top:5px;right:5px;font-size:17px;line-height:28px;opacity:.7">×</button>
   <b style="display:block;margin-bottom:4px">Notification sent</b>${n.recipients.map(r=>`<div>• <b>${esc(r.name)}</b> · ${esc(ROLE[r.role]||r.role)} — ${esc(HOW[r.emailStatus]||'sees it under Approvals')}</div>`).join('')}
   ${n.mailto?`<div style="margin-top:8px">E-mail is not set up on the server yet. <a href="${esc(n.mailto)}" style="color:${link};font-weight:700">Send them an e-mail now</a> (opens your mail program, already filled in).</div>`:''}`;
  box.querySelector('button').onclick=()=>box.remove();

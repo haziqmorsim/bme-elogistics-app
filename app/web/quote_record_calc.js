@@ -53,7 +53,10 @@
     // 1C87 · a job's cargo on the supplier's own quotation (cargo.mine): the trips and the containers the job says, else
     // the quotation's printed quantity ("crane × 2 days", "escort × 1 trip"); the job's CBM and weight for the rest
     if (cargo.mine && COUNTED.test(u)) { const said = u === 'TRIP' ? n(cargo.trips) : u === 'CONT' ? n(cargo.conts) : null;
-      return said > 0 ? said : n(line.qty) > 0 ? n(line.qty) : 1; }
+      if (said > 0) return said;
+      // 1D26: "seal 10 x RM 12" of a paper for 10 containers follows the containers the job ships
+      if (n(cargo.conts) > 0 && n(line.qty) > 1 && view && u !== 'TRIP' && u !== 'DAY' && u !== 'HOUR' && cargoOf(view).conts === n(line.qty)) return n(cargo.conts);
+      return n(line.qty) > 0 ? n(line.qty) : 1; }
     if (u === 'CBM') return cbm != null ? cbm : 1;
     if (u === 'W/M') { const w = Math.max(cbm || 0, kg != null ? kg / 1000 : 0); return w > 0 ? Math.round(w * 1000) / 1000 : 1; }
     if (u === 'KG') return kg != null ? kg : 1;

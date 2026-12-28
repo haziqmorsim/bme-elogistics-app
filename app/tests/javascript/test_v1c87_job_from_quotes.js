@@ -85,7 +85,7 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
     qaFillTargets() {}, qaBuildPlan() {}, qaRender() {}, qaRenderRecords() {}, toast() {}, $: () => null, Math, Number, String, Map, parseFloat,
     MONEY: v => Number(v).toFixed(2), QA_MEASURE: new Set(['CBM', 'W/M', 'TON', 'KG']) };
   const line = start => { const a = wb.indexOf(start); if (a < 0) throw Error('missing ' + start); return wb.slice(a, wb.indexOf('\n', a)); };
-  vm.createContext(ctx); vm.runInContext([grab('function qaRecordCargo('), line('const qaN3='), grab('function qaCargoWords('), grab('function qsNorm('), grab('function qaJobLoad('), grab('function qaUseRecord('),
+  vm.createContext(ctx); vm.runInContext([grab('function qaFeeShips('), grab('function qaJobConts('), grab('function qaRecordCargo('), line('const qaN3='), grab('function qaCargoWords('), grab('function qsNorm('), grab('function qaJobLoad('), grab('function qaUseRecord('),
     line('const qaFromRecord='), grab('function qaRecordSums(')].join('\n') + '\nthis.qaFromRecord=qaFromRecord;', ctx);
   ctx.qaUseRecord(QR.records[1]);
   const L = Object.fromEntries(ctx.QA.lines.map(l => [l.description.replace(/ \(.*$/, ''), l]));
@@ -165,7 +165,8 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
   T.S.load = '40HC'; M = LP.wholeRows(); check('… one of them chosen above the list: that size only', J(M.map(w => [w.r.id, w.e.total])) === J([['m2', 2090], ['m1', 2190]]), M.map(w => [w.r.id, w.e.total])); T.S.load = ''; T.S.whole = new Set();
   job({ conts: '1', equip: [{ qty: '1', type: '40HC' }] }); check('one size in the equipment: that load, not the one most suppliers quote', T.loadNow() === '40HC' && LP.wholeRows().length === 2, T.loadNow());
   QR.records.splice(0, 9, ...was, RD); await LP.load(true); job({ cbm: '12', weight: '9000' });
-  check('Start a job, CBM typed: the crane hire quotation for its own days and trips (6,900.00)', every().find(w => w.r.id === 'd').e.total === 6900, LP.wholeRows().map(w => [w.r.id, w.e.total]));
+  check('1D26: two papers, for 1 trip and for 2: both for one trip until one is ticked', every().find(w => w.r.id === 'd').e.total === 5700 && /1 trip</.test((T.S.load = 'LORRY 10T', LP.wholeRows(), T.wholeHtml())), T.S.many); T.S.load = ''; T.S.whole = new Set(['d']);
+  check('Start a job, CBM typed: the crane hire quotation, ticked, for its own days and trips (6,900.00)', every().find(w => w.r.id === 'd').e.total === 6900, LP.wholeRows().map(w => [w.r.id, w.e.total]));
   job({ cbm: '12', weight: '9000', trips: '3' });
   check('… the job says 3 trips: 3 lorry trips and 3 escort trips (8,700.00)', every().find(w => w.r.id === 'd').e.total === 8700, LP.wholeRows().map(w => [w.r.id, w.e.total]));
   // two quotations of one supplier ticked: only one is used (the valid one), the other's fees are not mixed in

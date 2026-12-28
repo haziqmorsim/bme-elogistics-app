@@ -594,3 +594,9 @@ html body .qt-dialog .qt-wb-sel .qt-link{padding:4px 10px!important}
 html[data-theme="light"] .lqp-low.part{background:#fdf0d8;color:#8a5200}
 .lqp-table small.lqp-gap{color:#f5b84b}
 html[data-theme="light"] .lqp-table small.lqp-gap{color:#8a5200}
+
+/* 1D26 · how many containers or trips the quotations are priced for */
+.lqp .lqp-many{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.lqp .lqp-many .lqp-n b{min-width:84px}
+.lqp .lqp-many button:disabled{opacity:.4;cursor:default}
+@media (max-width:620px){.lqp .lqp-many{margin-left:0;flex:1 1 100%}.lqp .lqp-many .lqp-n button{width:40px;height:40px}}

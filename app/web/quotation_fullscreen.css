@@ -330,3 +330,5 @@ html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-gri
 @media print{
  html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid .sheet-subtotal-row>td.sticky-fee.sticky-fee{position:static!important}
 }
+/* 1D26 · the only supplier with every fee priced: nobody to be the lowest of yet */
+#quoteEditor #sectionList .quote-grid tfoot.xl-foot td.xl-total.xl-lowest.xl-only::before{content:"Every fee priced · "}

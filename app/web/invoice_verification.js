@@ -415,6 +415,10 @@ function syncFlowFields(){
  for(const [from,to] of map){const a=E(from),b=E(to);if(a&&b){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;}}
  const reviewed=!!E('flowReviewed')?.checked;E('pagesReviewed').checked=reviewed;E('currencyVerified').checked=reviewed;
 }
+// 1D26: the same boxes stand on the left too: what is typed or ticked there counts (Continue took the ticks away again)
+document.addEventListener('change',e=>{const to={invoiceRef:'flowInvoiceRef',feeCount:'flowFeeCount',completeInvoice:'flowCompleteInvoice',supplierReason:'flowSupplierReason'}[e.target.id],b=to&&E(to);
+ if(b){if(b.type==='checkbox')b.checked=e.target.checked;else b.value=e.target.value}
+ if((e.target.id==='pagesReviewed'||e.target.id==='currencyVerified')&&E('flowReviewed'))E('flowReviewed').checked=E('pagesReviewed').checked&&E('currencyVerified').checked});
 // Use exactly the existing server-side draft checks: the prominent action only guides the user to them.
 E('review').addEventListener('click',e=>{
  if(e.target.id!=='flowCreate')return;

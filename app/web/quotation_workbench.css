@@ -890,7 +890,7 @@ html[data-theme="light"] #quoteLibrary .quotation-number strong{color:#2f5cbc}
 #worksheetPanel.worksheet-expanded.four-supplier-fit .quote-grid .fee-cell-inside .remove-fee{grid-column:3!important;justify-self:end}
 #worksheetPanel.worksheet-expanded[data-supplier-count="4"] .quote-grid .fee-cell{min-width:var(--fit-fee,245px)!important;width:var(--fit-fee,245px)!important;max-width:var(--fit-fee,245px)!important}
 #worksheetPanel.worksheet-expanded[data-supplier-count="4"] .quote-grid .fee-input:focus{outline:2px solid #aec4ef;outline-offset:-2px}
-.review-handoff-notice{margin:0 0 14px;color:var(--muted);line-height:1.6;font-size:12px}
+.review-handoff-notice{margin:12px 0 14px;color:var(--muted);line-height:1.6;font-size:12px}
 #approvalPanel .review-stage .handoff-email-btn{margin-top:6px;background:#2a4781;border-color:#718dc0}
 #approvalPanel .review-stage label{margin-top:8px}
 #approvalPanel .review-stage label input{min-width:0}
@@ -2124,3 +2124,11 @@ html:not(#s1):not(#s2):not(#s3):not(#s4):not(#s5):not(#s6):not(#s7) body #quoteE
 .qa-record,.qa-rec-list{grid-template-columns:minmax(0,1fr)}
 .qa-rec{min-width:0;white-space:normal}
 .qa-rec>:is(b,span,small){min-width:0;white-space:normal;overflow-wrap:anywhere}
+
+/* 1D26 · suppliers priced for a different quantity: said under the table */
+.qt-qtynote{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0 0;padding:10px 14px;border:1px solid #f0d9a8;border-radius:12px;background:#fffaf0;color:#6b4a00;font-size:13px;line-height:1.45}
+.qt-qtynote>span{flex:1 1 320px;min-width:0;overflow-wrap:anywhere}
+.qt-qtynote button{flex:none;min-height:36px;padding:6px 14px;border:1px solid #d9b765;border-radius:10px;background:#fff;color:#6b4a00;font:inherit;font-weight:700;cursor:pointer}
+html[data-theme="dark"] .qt-qtynote{border-color:#5a4a26;background:#241f14;color:#f0d9a8}
+html[data-theme="dark"] .qt-qtynote button{border-color:#6d5a2e;background:#2f2818;color:#ffe7b0}
+@media print{.qt-qtynote{display:none}}
