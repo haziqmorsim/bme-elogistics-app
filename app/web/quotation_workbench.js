@@ -338,12 +338,12 @@ function renderUnderstood(){let el=document.getElementById('libraryUnderstood');
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=$('#librarySearch');
    if(b.dataset.part!==undefined){const p=LIB_SEARCH.q&&LIB_SEARCH.q.parts[+b.dataset.part];if(p&&window.BMSmartSearch){i.value=BMSmartSearch.without(i.value,p);if(p.kind==='route')LIB_SEARCH.both=false;renderLibrary()}}
    else if(b.dataset.both!==undefined){LIB_SEARCH.both=!LIB_SEARCH.both;renderLibrary()}})}
- if(!q||(!q.parts.length&&!(q.ignored||[]).length)){el.hidden=true;el.innerHTML='';return}
+ if(!q||(!q.parts.length&&!(q.ignored||[]).length&&!(q.mended||[]).length)){el.hidden=true;el.innerHTML='';return}
  const KIND={route:'Route',period:'Date',status:'Status',words:'Words'};
  el.hidden=false;el.innerHTML=`<span class="lib-u-lead">${LIB_SEARCH.fallback?'Nothing matched that route or date — showing the jobs that contain these words:':'Searching'}</span>`+
   (LIB_SEARCH.fallback?'':q.parts.map((p,k)=>`<span class="lib-u-chip ${p.kind}"><em>${KIND[p.kind]}</em>${esc(p.label)}<button type="button" data-part="${k}" aria-label="Remove ${esc(KIND[p.kind])}: ${esc(p.label)}" title="Remove from the search">×</button></span>`).join(''))+
   (q.route&&q.route.from&&q.route.to&&(LIB_SEARCH.reverse||LIB_SEARCH.both)?`<button type="button" class="lib-u-both" data-both aria-pressed="${LIB_SEARCH.both}">${LIB_SEARCH.both?'✓ Both ways':`+ ${LIB_SEARCH.reverse} the other way (${esc((q.parts.find(x=>x.kind==='route')||{label:''}).label.split(' → ').reverse().join(' → '))})`}</button>`:'')+
-  ((q.ignored||[]).length?`<span class="lib-u-ign" title="No job has these words, so they were left out">Left out: <b>${esc(q.ignored.join(', '))}</b></span>`:'')}   // 1C71
+  ((q.ignored||[]).length?`<span class="lib-u-ign" title="No job has these words, so they were left out">Left out: <b>${esc(q.ignored.join(', '))}</b></span>`:'')+((q.mended||[]).length&&window.BMSmartSearch.mendedWords?`<span class="lib-u-ign" title="No job has the word as it was typed">${window.BMSmartSearch.mendedWords(q)}</span>`:'')}   // 1C71, 1D29
 // 1C61: the list can be sorted (remembered): last updated (as before), job number, project or customer
 const LIB_SORTS=[['updated','Last updated'],['qno','Job no. (newest)'],['project','Project A–Z'],['customer','Customer A–Z']];
 let LIB_SORT=(()=>{try{const v=localStorage.getItem('bm_q_sort');return LIB_SORTS.some(x=>x[0]===v)?v:'updated'}catch(_){return 'updated'}})();
@@ -2455,10 +2455,11 @@ function qxEvaluate(raw,key){
  let prefix='',uom='';
  if(key==='rate'){const c=text.match(/^(RM|MYR|US|USD|SGD|EUR)\s*/i);if(c){prefix=c[1].toUpperCase()+' ';text=text.slice(c[0].length);}
   const u=text.match(/\s*(?:\/|\bper\b)\s*([A-Za-z][A-Za-z0-9' -]{0,18})\s*$/i);if(u&&/\d/.test(text.slice(0,u.index))){uom=u[1].trim().toUpperCase();text=text.slice(0,u.index);}}
+ const said=typeof BMTypedNumber!=="undefined"&&!/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text)?BMTypedNumber.clean(text):null;if(said)text=said;   // 1D29: "1.250,50", "45,50", "850/-"
  const formula=text.startsWith('=');if(formula)text=text.slice(1);
  if(!/^[\d.,+\-*/xX×()\skKmM]+$/.test(text))return uom?{value:raw,uom}:null;
  const needs=formula||/[+\-*/xX×()]/.test(text.replace(/^-/,''))||/\d\s*[kKmM]\b/.test(text)||/\d,\d{3}/.test(text);
- if(!needs&&!uom)return null;
+ if(!needs&&!uom&&!said)return null;
  try{const v=needs?qxCalc(text):parseFloat(text.replace(/,/g,''));if(!Number.isFinite(v)||v<0)return null;return {value:(prefix==='RM '||prefix==='MYR '?'':prefix)+qxFmt(v),uom};}
  catch(e){return null;}
 }
@@ -3314,8 +3315,8 @@ function qtRenderBlank(){
  if(QS.pre){if(keep.o===undefined)keep.o=QS.pre.o;if(keep.d===undefined)keep.d=QS.pre.d;const W=QS.pre.want;if(W){if(keep.cbm===undefined&&W.cbm)keep.cbm=String(W.cbm);if(keep.w===undefined&&W.kg)keep.w=String(W.kg);if(keep.trips===undefined&&W.trips)keep.trips=String(W.trips)}}   // 1D19: the route it was started from
  const scrollTop=body.scrollTop;
  const scs=QS.data.scenarios||[];const sc=qsScenario();
- const cards=[`<button type="button" class="qt-scn${!QS.key?' on':''}" data-qs-pick=""><strong>Empty worksheet</strong><small>Type your own suppliers and fees below</small></button>`,
-  ...scs.filter(x=>x.key!=='local').map(x=>`<button type="button" class="qt-scn${QS.key===x.key?' on':''}" data-qs-pick="${esc(x.key)}"><strong>${esc(x.label)}</strong><small>${esc(x.hint)}</small><em>${x.count} past job${x.count===1?'':'s'}</em></button>`)].join('');
+ const cards=[`<button type="button" class="qt-scn${!QS.key?' on':''}" aria-pressed="${!QS.key}" data-qs-pick=""><strong>Empty worksheet</strong><small>Type your own suppliers and fees below</small></button>`,
+  ...scs.filter(x=>x.key!=='local').map(x=>`<button type="button" class="qt-scn${QS.key===x.key?' on':''}" aria-pressed="${QS.key===x.key}" data-qs-pick="${esc(x.key)}"><strong>${esc(x.label)}</strong><small>${esc(x.hint)}</small><em>${x.count} past job${x.count===1?'':'s'}</em></button>`)].join('');
  const eqChips=(sc?.equipment||[]).map(t=>`<button type="button" class="qt-chip" data-qs-eq="${esc(t)}" title="Add a line of ${esc(t)}">+ ${esc(t)}</button>`).join('');
  const nAll=sc?sc.sections.reduce((a,x)=>a+x.fees.length,0):0;const fc=qsFeeCount(sc);
  const item=qsItem();
@@ -5340,7 +5341,8 @@ const returnQuote=QUOTE_HASH.exec(location.hash);
 if(returnQuote)openById(returnQuote[1]).then(()=>{
  if(doc?.id!==returnQuote[1])return;
  if(returnQuote[2]){try{history.replaceState(history.state,'','#quote='+returnQuote[1])}catch(_){}setTimeout(()=>focusFee(returnQuote[2],returnQuote[3]),200);return}   // 1C77: opened at a fee
- $('#approvalPanel').scrollIntoView({block:'start',behavior:'instant'});
+ // 1D29: only a job that waits for the manager opens at its approval; any other one at its top (a job found with the search opened at the end of the page)
+ if(doc.status==='Manager Review')$('#approvalPanel').scrollIntoView({block:'start',behavior:'instant'});
 });
 
 api('/presets').then(data=>refreshPresetLists(data.presets)).catch(()=>{});

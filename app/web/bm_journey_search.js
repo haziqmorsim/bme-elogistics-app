@@ -42,6 +42,10 @@ function query(text,rest){const t=String(text||'').trim();if(!t||!SS())return nu
   if(P&&P.terms.length&&rest&&(!plain||P.terms.length>1)){const R=recs();const known=P.terms.filter(w=>R.some(r=>{try{return rest(r,w)}catch(_){return false}}));
     if(known.length<P.terms.length&&(known.length||P.route||P.period)){const ignored=P.terms.filter(w=>!known.includes(w));left=true;
       P={...P,terms:known,groups:(P.groups||[P.terms]).map(g=>g.filter(w=>known.includes(w))).filter(g=>g.length),ignored,parts:[...P.parts.filter(x=>x.kind!=='words'),...(known.length?[{kind:'words',label:known.join(' '),text:known.join(' ')}]:[])]}}}
+  // 1D29: nothing found and a word no record has: read as the word it stands nearest to ("jakata" → Jakarta, PB950 → PB0950)
+  if(P&&rest&&SS().mend&&(left||!recs().some(r=>fits(r,P,rest)))){const Q0=left?SS().parse(t,{today:today(),status:false,places:places(),own:'fees'}):P;
+    const M=SS().mend(Q0,recs().map(r=>({origin:originOf(r),destination:destOf(r),text:[r.shipment,r.projectNo,r.invoiceRef,r.supplier,r.supplierFull,r.description,r.service,r.container]})));
+    if(M&&recs().some(r=>fits(r,M,rest))){P=M;left=true}}
   if(plain&&!left)P=null;   // plain words, every one found somewhere: the search as before
   C.raw=t;C.n=n;if(rest)C.rest=rest;C.P=P;return P}
 const iso=v=>{const s=String(v||'').trim();let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];

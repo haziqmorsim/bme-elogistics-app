@@ -280,9 +280,40 @@ function parseOne(text,opt){
   if(out.terms.length)out.parts.push({kind:'words',label:out.terms.join(' '),text:out.terms.join(' ')});
   out.groups=out.terms.length?[out.terms.slice()]:[];   // 1C89: the words of each comma part (one part here)
   return out}
+/* 1D29 · a word typed wrong ("jakata", "surbaya", "frieght", "aproved", "pb950" for PB0950) is read as the word it stands nearest to: a word of the
+   records themselves, a country, or one of the few words the search knows. One letter wrong in a short word, two in a long one, the first letter
+   right; never a number, never a word that a record has. What was changed is said (P.mended). */
+const KNOWN=('approved preparing draft locked expired review ending january february march april june july august september october november december yesterday today month week year '+
+  'jobs quotations deliveries invoices freight ocean haulage lorry trailer container customs clearance terminal handling fumigation insurance storage crane documentation surcharge transport delivery export import local supplier').split(' ');
+function osa(a,b,max){if(Math.abs(a.length-b.length)>max)return max+1;let p2=[],p=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){const c=[i];let low=i;for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])c[j]=Math.min(c[j],p2[j-2]+1);if(c[j]<low)low=c[j]}
+    if(low>max)return max+1;p2=p;p=c}return p[b.length]}
+function vocabulary(H){const V=new Map();for(const h of H)for(const t of h.hay)for(const w of t.split(/[^a-z0-9]+/))if(w.length>=4)V.set(w,(V.get(w)||0)+1);
+  for(const w of KNOWN)if(!V.has(w))V.set(w,0);for(const c of COUNTRY)for(const w of c.n.split(' ').concat(...c.towns.map(x=>x.split(' '))))if(w.length>=4&&!V.has(w))V.set(w,0);return V}
+function nearest(word,V){const w=word.toLowerCase();
+  const code=/^([a-z]{1,4})-?0*(\d{2,6})([a-z]?)$/.exec(w);   // the zeros of a project or job number
+  if(code){for(const v of V.keys()){const m=/^([a-z]{1,4})0*(\d{2,6})([a-z]?)$/.exec(v);if(m&&m[1]===code[1]&&m[2]===code[2]&&(!code[3]||m[3]===code[3])&&v!==w)return v}return ''}
+  if(!/^[a-z]{4,}$/.test(w)||WORD_STOP.has(w))return '';const max=w.length>=8?2:1;let best='',bd=max+1,bn=-1;
+  for(const [v,n] of V){if(v===w)return '';if(!/^[a-z]+$/.test(v)||v.length<4)continue;
+    let d=osa(w,v,max);if(d>max&&v.length>w.length+1&&w.length>=5&&n){const s=Math.min(osa(w,v.slice(0,w.length),1),osa(w,v.slice(0,w.length+1),1));if(s<=1)d=s+.5}   // the start of a longer word: "surbay"
+    if(d>max+.5||(w[0]!==v[0]&&!(d<=1&&w[0]===v[1]&&w[1]===v[0])))continue;
+    if(d<bd||(d===bd&&n>bn)){best=v;bd=d;bn=n}}
+  return best}
+function mend(P,recs,H){if(!P||P.mended||!(recs||[]).length)return null;H=H||recs.map(hayOf);
+  const off=P.terms.filter(w=>!H.some(h=>hasWord(h,w)));
+  const R=P.routes&&P.routes.length?P.routes:P.route?[P.route]:[],side=(t,k)=>t&&!recs.some(r=>r.anyRoute||placeMatch(r[k],t))&&!recs.some(r=>placeMatch(r[k==='origin'?'destination':'origin'],t))?t.split(' '):[];
+  const words=[...new Set([...off,...R.flatMap(r=>[...side(r.from,'origin'),...side(r.to,'destination')])])].filter(w=>!H.some(h=>hasWord(h,w)));
+  if(!words.length)return null;const V=vocabulary(H),pairs=[];let raw=P.raw;
+  for(const w of words){const v=nearest(w,V);if(!v)continue;const rx=new RegExp('(^|[^a-z0-9])'+escRx(w)+'(?![a-z0-9])','i');if(!rx.test(raw))continue;raw=raw.replace(rx,(m,a)=>a+v);pairs.push([w,v])}
+  if(!pairs.length)return null;const Q=parse(raw,P.opt||{});Q.mended=pairs;Q.raw=P.raw;Q.text=raw;return asTyped(Q)}
+/* the parts keep the words as they were typed: × on a chip takes them out of the search box */
+function asTyped(Q){if(Q&&Q.mended)Q.parts=Q.parts.map(x=>({...x,text:Q.mended.reduce((t,[was,now])=>t.replace(new RegExp('(^|[^a-z0-9])'+escRx(now)+'(?![a-z0-9])','i'),(m,a)=>a+was),x.text||'')}));return Q}
+/** two words of a name that are one apart ("wrk" and "work") */
+const nearWord=(a,b)=>a===b||a.length>=3&&b.length>=3&&!/\d/.test(a+b)&&a[0]===b[0]&&osa(a,b,a.length>=8?2:1)<=(a.length>=8?2:1);
 /* 1C71 · the words no record has are left out (and said so): "kindly", a typo, a word of the sentence the list did not
    expect. null when every word is found somewhere (then nothing is left out). */
 function relax(P,recs){if(!P)return null;const H=(recs||[]).map(hayOf);
+  {const M=mend(P,recs,H);if(M){const Q=relax(M,recs);return Q?asTyped({...Q,mended:M.mended}):M}}   // 1D29: first the word it was meant to be
   // 1C71: a month that is part of a name ("MEI HUA TRANSPORT", "JUN LOGISTICS"): the dates found nothing and a record has
   // the word — read again with the month as a word
   if(P.period&&P.period.word&&P.opt&&H.some(h=>hasWord(h,P.period.word))){const Q=parse(P.raw,{...P.opt,bareMonth:false});return relax(Q,recs)||Q}
@@ -351,10 +382,12 @@ function filter(rows,text,map,opt){opt=opt||{};rows=Array.isArray(rows)?rows:[];
   return {rows:out,P,back}}
 const escH=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* what was understood, as a line of chips under a search box ('' when only plain words were typed) */
-function chips(P,back){if(!P||(!P.route&&!P.period&&!(P.ignored&&P.ignored.length)&&!(P.segs>1&&P.parts.length>1)))return '';ensureCss();   // 1C89: a search in parts shows each part
+/** 1D29 · "jakata" read as "jakarta": said in words (HTML), '' when nothing was changed */
+const mendedWords=P=>P&&P.mended&&P.mended.length?`Read as <b>${P.mended.map(x=>escH(x[1])).join(', ')}</b>`:'';
+function chips(P,back){if(!P||(!P.route&&!P.period&&!(P.ignored&&P.ignored.length)&&!(P.mended&&P.mended.length)&&!(P.segs>1&&P.parts.length>1)))return '';ensureCss();   // 1C89: a search in parts shows each part
   const k={route:'Route',period:'Dates',words:'Words'};
   const ord={route:0,period:1,words:2};   // 1C70: the route, the dates, then the words — the way it is said
-  return `<div class="bmss-line" role="status"><span>Searching</span>${[...P.parts].sort((a,b)=>(ord[a.kind]??3)-(ord[b.kind]??3)).map(x=>`<span class="bmss-chip"><b>${k[x.kind]||x.kind}</b>${escH(x.label)}</span>`).join('')}${back?`<span class="bmss-back">${back} more the other way (${escH((P.parts.find(x=>x.kind==='route')||{label:''}).label.split(' → ').reverse().join(' → '))})</span>`:''}${P.ignored&&P.ignored.length?`<span class="bmss-ign" title="No record has these words, so they were left out">Left out: <b>${escH(P.ignored.join(', '))}</b></span>`:''}</div>`}
+  return `<div class="bmss-line" role="status"><span>Searching</span>${[...P.parts].sort((a,b)=>(ord[a.kind]??3)-(ord[b.kind]??3)).map(x=>`<span class="bmss-chip"><b>${k[x.kind]||x.kind}</b>${escH(x.label)}</span>`).join('')}${back?`<span class="bmss-back">${back} more the other way (${escH((P.parts.find(x=>x.kind==='route')||{label:''}).label.split(' → ').reverse().join(' → '))})</span>`:''}${P.ignored&&P.ignored.length?`<span class="bmss-ign" title="No record has these words, so they were left out">Left out: <b>${escH(P.ignored.join(', '))}</b></span>`:''}${mendedWords(P)?`<span class="bmss-ign" title="No record has the word as it was typed">${mendedWords(P)}</span>`:''}</div>`}
 function ensureCss(){if(typeof document==='undefined'||document.getElementById('bmssCss'))return;const st=document.createElement('style');st.id='bmssCss';
   // 1C89: the system's cobalt (bm_cobalt.css tokens, with the same colours when a page has none)
   st.textContent='.bmss-line{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;margin:6px 0 4px;font-size:11.5px;line-height:1.3;color:var(--c-ink3,#93a0ba)}'
@@ -365,6 +398,6 @@ function ensureCss(){if(typeof document==='undefined'||document.getElementById('
    +'html[data-theme="light"] .bmss-line{color:var(--c-ink3,#5a6478)}html[data-theme="light"] .bmss-chip{background:var(--c-cobaltSoft,#e8eefb);color:var(--c-cobalt2,#183f94);box-shadow:inset 0 0 0 1px var(--c-cobaltLine,#b9c9ee)}';
   document.head.append(st)}
 
-const api={parse,test,reverse,placeMatch,countriesOf,countryNames:COUNTRY.map(c=>c.name),normPlace,without,fmtDay,filter,chips,relax,prep,normSizes,segments,textMatch,partWords,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
+const api={parse,test,reverse,placeMatch,countriesOf,countryNames:COUNTRY.map(c=>c.name),normPlace,without,fmtDay,filter,chips,relax,mend,mendedWords,nearWord,prep,normSizes,segments,textMatch,partWords,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMSmartSearch=api;
 })(typeof self!=='undefined'?self:this);

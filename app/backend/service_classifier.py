@@ -66,7 +66,7 @@ FALLBACK = (
 # 1C58: real fee words that look like another one — never "corrected" ("LADING" is not LOADING)
 KEEP = {'LADING', 'LANDING', 'BILLING', 'SEAWAY', 'TELEX', 'RELEASE', 'MANIFEST', 'DEMURRAGE', 'DETENTION', 'LASHING',
         'WHARFAGE', 'CRANAGE', 'OUTSKIRT', 'BREAKBULK', 'BUNKER', 'SURRENDER', 'EXAMINATION', 'FORKLIFT', 'STUFFING',
-        'SURVEY', 'SEALING', 'PARKING', 'ESCORT', 'AIRPORT', 'LIFTING', 'RIGGING', 'DUNNAGE', 'PERMIT', 'MOBILE'}
+        'SURVEY', 'SEALING', 'PARKING', 'ESCORT', 'AIRPORT', 'LIFTING', 'RIGGING', 'DUNNAGE', 'SHORTAGE', 'PERMIT', 'MOBILE'}
 
 
 # 1D12: Malay fee words, so that "Caj pengangkutan …" gets the code of a transport charge

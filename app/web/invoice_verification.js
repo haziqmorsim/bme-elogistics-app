@@ -1642,16 +1642,16 @@ function journeyDraftLines(rec,codes){
  return rec.lines.map(line=>{
   const quote=(rec.quoteFeeOptions||[]).find(option=>option.id===line.quoteRowId);
   const arrival=rec.shipmentRouteCandidate?.destination;
-  const site=rec.dest;
-  const deliverySection=/land to land.*\bsite\b|port to site|destination.*delivery/i.test(quote?.section||'');
-  const destinationDelivery=deliverySection&&arrival&&site&&arrival.trim().toLowerCase()!==site.trim().toLowerCase();
+  const site=rec.dest,sug=(state.postSuggest||{})[line.id]||{};   // 1D29: the server suggests with the job, the whole invoice and the fees filed before in view
+  const code=codes[sug.code]?sug.code:line.code||'';
+  const destinationDelivery=/^07/.test(code)&&arrival&&site&&arrival.trim().toLowerCase()!==site.trim().toLowerCase()&&/land to land.*\bsite\b|port to site|destination.*delivery/i.test(quote?.section||'');
   // 1D21: the lorry / container printed on the invoice line goes along when the job says the same (or says nothing); it was
   // left empty unless a box in the advanced form was ticked. It stands in the fee's row and can be changed.
   const eqInv=equipmentOf(line,'invoice'),eqJob=equipmentOf(quote,'quote');
   const printed=(kept,k)=>line.equipmentVerified?kept||'':eqInv[k].length===1&&(!eqJob[k].length||eqJob[k].includes(eqInv[k][0]))?eqInv[k][0]:'';
   return {
    id:line.id,
-   code:destinationDelivery&&!line.classificationVerified&&codes['07A']?'07A':line.code||'',
+   code,suggested:sug.code||'',why:sug.why||'',check:!!sug.check,
    origin:destinationDelivery&&!line.routeVerified?arrival:line.origin||'',
    dest:destinationDelivery&&!line.routeVerified?site:line.dest||'',
    uom:line.uom||'',
@@ -1692,17 +1692,23 @@ async function vxFillRoadKm(draft){
 }
 
 function postEquipment(d){return [d.container,d.tonnage,d.lengthFt].map(v=>String(v||'').trim()).filter(Boolean).join(' · ');}
+const POST_STAGES={'01':'Factory / Packing','02':'Inland Delivery','03':'Temporary Store','04':'Port A / Export','05':'Sea / Freight','06':'Port B / Import','07':'Final Delivery','08':'Site Operations'};
+/** the services under the name of their stage, as Journey shows them */
+function vxServiceOptions(codes,on){const G={};for(const [c,n] of Object.entries(codes).sort())(G[c.slice(0,2)]=G[c.slice(0,2)]||[]).push([c,n]);
+ return Object.entries(G).sort().map(([g,L])=>`<optgroup label="${esc(g+' '+(POST_STAGES[g]||'Stage'))}">${L.map(([c,n])=>`<option value="${esc(c)}" ${on===c?'selected':''}>${esc(c)} · ${esc(n)}</option>`).join('')}</optgroup>`).join('')}
+const vxServiceWords=(codes,c)=>codes[c]?`<b>${esc(c.slice(0,2)+' '+(POST_STAGES[c.slice(0,2)]||''))}</b><small>${esc(c+' · '+codes[c])}</small>`:'<b>Choose service</b>';
+const vxWhyWords=d=>d.code&&d.code!==d.suggested&&d.suggested?'You chose it':d.why||'';
 function journeyPostingForm(rec){
  const codes=state.postCodes;
  const drafts=state.journeyDraft?.lines||[];
  const input=(name,label,value,attrs='')=>`<label>${label}<input name="${name}" value="${esc(value??'')}" ${attrs}></label>`;
  const rows=rec.lines.map(line=>{
   const draft=drafts.find(row=>row.id===line.id);
-  const incomplete=!codes[draft.code]||!draft.origin||!draft.dest||!draft.uom;
+  const incomplete=!codes[draft.code]||!draft.origin||!draft.dest||!draft.uom||draft.check;
   return `<details class="vx-post-fee" data-post-line="${esc(line.id)}" ${incomplete?'open':''}>
    <summary>
     <span class="vx-post-name"><b>${esc(line.description)}</b><small>Invoice page ${Number(line.page)||1}</small></span>
-    <span data-post-summary="service">${esc(codes[draft.code]||'Choose service')}</span>
+    <span class="vx-post-svc"><span data-post-summary="service">${vxServiceWords(codes,draft.code)}</span><em data-post-summary="why" class="${draft.check?'chk':''}">${draft.check?'Please check: ':''}${esc(vxWhyWords(draft))}</em></span>
     <span class="vx-post-route" data-post-summary="route">${esc(draft.origin||'Choose origin')} → ${esc(draft.dest||'Choose destination')}</span>
     <span class="vx-post-billing"><span data-post-summary="billing">${esc(line.quantity)} ${esc(draft.uom)}</span><small data-post-summary="equipment">${esc(postEquipment(draft))}</small></span>
     <strong class="vx-post-amount">${vxRM(line.netRM)}</strong>
@@ -1711,13 +1717,13 @@ function journeyPostingForm(rec){
    <div class="vx-post-fields">
     <div class="vx-post-core">
      <label>Journey service<select name="code" required aria-label="Journey service for ${esc(line.description)}">
-      <option value="">Choose service</option>${Object.entries(codes).sort().map(([code,name])=>`<option value="${esc(code)}" ${draft.code===code?'selected':''}>${esc(code)} · ${esc(name)}</option>`).join('')}
+      <option value="">Choose service</option>${vxServiceOptions(codes,draft.code)}
      </select></label>
      ${input('origin','From',draft.origin,'required minlength="2" maxlength="200"')}
      ${input('dest','To',draft.dest,'required minlength="2" maxlength="200"')}
      ${input('uom','Billing unit',draft.uom,'required maxlength="32"')}
      <label data-km-field ${vxRoadFee(draft.code)?'':'hidden'}>Road km<input name="distanceKm" type="number" min="0.1" max="6000" step="0.1" value="${esc(draft.distanceKm??'')}"><small data-km-note style="display:block;opacity:.75;font-size:11px">${esc(draft.distanceSource||'Lorry fee — the km is worked out from origin → destination')}</small></label>
-     <input type="hidden" name="distanceSource" value="${esc(draft.distanceSource||'')}">
+     <input type="hidden" name="suggested" value="${esc(draft.suggested||'')}"><input type="hidden" name="distanceSource" value="${esc(draft.distanceSource||'')}">
     </div>
     <details class="vx-post-optional"><summary>Equipment & shipment measurements</summary><div class="vx-post-extra">
      ${input('container','Container / equipment',draft.container,'maxlength="80"')}
@@ -1731,8 +1737,8 @@ function journeyPostingForm(rec){
   </details>`;
  }).join('');
  return `<form id="vxJourneyPosting" class="vx-post-form">
-  <p class="vx-post-help">Check the service, route and billing unit. Open a fee to edit its details.</p>
-  <div class="vx-post-columns" aria-hidden="true"><span>Fee</span><span>Journey service</span><span>From → To</span><span>Qty / unit</span><span>NET</span><span></span></div>
+  <p class="vx-post-help">${(n=>n?`<b>${n} fee${n===1?' is a guess':'s are guesses'}, marked “Please check”.</b> `:'')(drafts.filter(d=>d.check).length)}The stage says where the fee stands in Journey. Not right? Click Edit and choose another service: the next invoice of this supplier follows your choice.</p>
+  <div class="vx-post-columns" aria-hidden="true"><span>Fee</span><span>Stage and service</span><span>From → To</span><span>Qty / unit</span><span>NET</span><span></span></div>
   <div class="vx-post-list">${rows}</div>
   <div class="vx-post-error" role="alert" hidden></div>
   <div class="vx-post-footer"><p>${rec.lines.length===1?'Confirming adds the approved fee to Journey.':`Confirming adds all ${rec.lines.length} approved fees to Journey.`}</p>
@@ -1845,9 +1851,9 @@ E('review').addEventListener('click',e=>{
  const openPosting=e.target.closest('[data-journey-prepare]');
  if(openPosting){e.stopPropagation();busy(openPosting,async()=>{
    const rec=state.record;
-   const result=await api('/api/invoice-verification/journey-codes');
+   const result=await api('/api/invoice-verification/journey-codes?id='+encodeURIComponent(rec.id));
    if(state.record!==rec)return;
-   state.postCodes=result.codes;
+   state.postCodes=result.codes;state.postSuggest=result.suggest||{};
    state.journeyDraft={id:rec.id,lines:journeyDraftLines(rec,result.codes)};
    render();E('vxJourneyPosting')?.scrollIntoView({block:'start',behavior:'smooth'});
    vxFillRoadKm(state.journeyDraft).catch(()=>{});
@@ -1901,7 +1907,7 @@ E('review').addEventListener('input',e=>{
  if(e.target.name==='distanceKm'){draft._kmTyped=!!e.target.value;const h=row.querySelector('[name="distanceSource"]');draft.distanceSource=e.target.value?'Road km typed at Journey posting':'';if(h)h.value=draft.distanceSource;const n=row.querySelector('[data-km-note]');if(n)n.textContent=draft.distanceSource;}
  if(['code','origin','dest'].includes(e.target.name)){const f=row.querySelector('[data-km-field]');if(f)f.hidden=!vxRoadFee(draft.code);clearTimeout(draft._kmT);draft._kmT=setTimeout(()=>{if(!draft._kmTyped){draft.distanceKm='';const i=row.querySelector('[name="distanceKm"]');if(i)i.value='';}vxFillRoadKm(state.journeyDraft).catch(()=>{});},600);}
  const line=state.record.lines.find(line=>line.id===draft.id);
- row.querySelector('[data-post-summary="service"]').textContent=state.postCodes[draft.code]||'Choose service';
+ row.querySelector('[data-post-summary="service"]').innerHTML=vxServiceWords(state.postCodes,draft.code);if(e.target.name==='code'){draft.check=false;const y=row.querySelector('[data-post-summary="why"]');y.className='';y.textContent=vxWhyWords(draft)}
  row.querySelector('[data-post-summary="route"]').textContent=`${draft.origin||'Choose origin'} → ${draft.dest||'Choose destination'}`;
  row.querySelector('[data-post-summary="billing"]').textContent=`${line.quantity} ${draft.uom}`;
  row.querySelector('[data-post-summary="equipment"]').textContent=postEquipment(draft);

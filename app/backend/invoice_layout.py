@@ -1045,6 +1045,11 @@ def _head_cells(r):
             out += [g for g in got if g.type != '?']
         else:
             out.append(_Col('x', c.x0, c.x1, c.t))
+    # 1D29: "Charges | Basis | Qty | Rate | Total (RM)": the first column holds the fees' names (they were taken for amounts, and lost)
+    first = next((c for c in out if c.type not in ('no', 'code')), None)
+    if first is not None and first.type == 'net' and re.fullmatch(r'\W*(?:charges?|fees?)\W*', first.t, _F) and not any(c.type == 'desc' for c in out) \
+            and any(c.type in ('net', 'gross') for c in out if c is not first):
+        first.type = 'desc'
     return out
 
 
@@ -2505,7 +2510,7 @@ def apply(parsed, r, make_fee, known=False, fits=None, scan=False):
     titled = r.get('titled', True)
     # ── the header
     old = parsed.get('invoiceRef') or ''
-    no = r.get('no') or ''
+    no = re.sub(r'^[1l|](?=N?V[-/]?\d{4,})', 'I', r.get('no') or '')          # 1D29: "IV-43900000" read as "1V-…"
     if no and titled:
         if known:
             if not old and (fits(no) if fits and fits(no) is not None else r.get('noSure')):

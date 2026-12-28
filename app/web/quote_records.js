@@ -908,7 +908,9 @@
   const UNITS = ['W/M', 'CBM', 'KG', 'TON', 'BL', 'SET', 'SHPT', 'TRIP', 'CONT', 'DAY', 'HOUR', 'LOT', 'UNIT', 'TXN', '%'];
   const MODES = ['LCL', 'FCL', 'Land', 'Air', 'Conventional', 'Courier', 'Other'];
   const SECTIONS = ['Ocean freight', 'Origin charges', 'Destination charges', 'Local charges at Port Klang', 'Import handling at Port Klang', 'Delivery', 'Haulage', 'Incidental charges (only when applicable)', 'Charges'];
-  const blankLine = sec => ({ section: sec || '', type: '', rate: '', uom: 'W/M', min: '', currency: 'MYR', fx: '', sst: false, cond: '', alt: false, note: '', qty: '', kind: '', incl: '', pctOf: '', load: '' });
+  // 1D29: a new fee starts with the unit of its mode (it was per W/M for a container too)
+  const unitOf = mode => ({ FCL: 'CONT', LCL: 'W/M', Air: 'KG', Land: 'TRIP' }[mode] || 'SHPT');
+  const blankLine = (sec, mode) => ({ section: sec || '', type: '', rate: '', uom: unitOf(mode), min: '', currency: 'MYR', fx: '', sst: false, cond: '', alt: false, note: '', qty: '', kind: '', incl: '', pctOf: '', load: '' });
   /** 1D22 · which load a fee is for, as its name, its unit or its heading says */
   const autoLoad = l => { const c = C(), b = c && c.boxesOf ? c.boxesOf({ ...l, load: '' }) : []; return b.length ? b.map(k => loadName(k === '40' || k === '40GP' ? '40FT' : k)).join(', ') : /\blcl\b/i.test(`${l.type || ''} ${l.section || ''}`) ? 'LCL' : 'every load'; };
   const FORS = () => [['ALL', 'Every load'], ...(C() ? C().LOADS : []).filter(([k]) => k === 'LCL' || isBox(k) && k !== 'CONT').map(([k]) => [k, loadName(k)])];
@@ -1537,11 +1539,13 @@
   }
   async function save(asNew) {
     readForm(); const f = S.form; if (!f || f.reading || S.busy) return;
-    if (!f.supplier.trim()) { toast('Write the supplier name', 'bad'); return; }
-    if (!f.origin.trim() || !f.destination.trim()) { toast('Write From and To — pick them from the suggestions so jobs on this route find the record', 'bad'); return; }
+    // 1D29: what is missing is said, and the page goes there
+    const miss = (at, say) => { toast(say, 'bad'); const i = typeof at === 'string' ? host.querySelector(at) : at; if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true }); } };
+    if (!f.supplier.trim()) { miss('[name="supplier"]', 'Write the supplier name'); return; }
+    if (!f.origin.trim() || !f.destination.trim()) { miss(f.origin.trim() ? '[name="destination"]' : '[name="origin"]', 'Write From and To — pick them from the suggestions so jobs on this route find the record'); return; }
     const rec = recOfForm(f);
-    if (!rec.lines.length) { toast('Add the fees — scan the quotation or type them', 'bad'); return; }
-    if (rec.lines.some(l => String(l.type || '').trim() && (l.rate == null || l.rate === 0) && !l.cond)) { toast('A fee has no rate — type it, or set “Charged” to included, if incurred, at cost or to be advised', 'bad'); return; }
+    if (!rec.lines.length) { miss('[data-lf="type"]', 'Add the fees — scan the quotation or type them'); return; }
+    if (rec.lines.some(l => String(l.type || '').trim() && (l.rate == null || l.rate === 0) && !l.cond)) { const i = f.lines.findIndex(l => String(l.type || '').trim() && !(parseFloat(String(l.rate || '').replace(/,/g, '')) > 0) && !l.cond); miss(host.querySelector(`[data-ql="${i}"] [data-lf="rate"]`), 'A fee has no rate — type it, or set “Charged” to included, if incurred, at cost or to be advised'); return; }
     // 1C85: the same supplier already has a quotation on this route → replace it (with a reason) or keep both
     if (!f.id && asNew !== true) { const c = conflictsOf(f); if (c.length) { repOpen(f, c); return; } }
     if (f.id && !asNew && (f._was === undefined || sigOf(f) !== f._was) && editAsk(f)) return;   // 1D25: an edit is asked for too, with its reason
@@ -1581,10 +1585,10 @@
     if (a === 'back') { const trip = S.back; S.back = null; render(); if (trip && window.BMRequestView) BMRequestView.openRequest(trip.id); return; }
     if (a === 'addline') { readForm(); const L0 = S.form.lines; const sec = sec_ != null ? sec_ : (L0.length ? L0[L0.length - 1].section || '' : '');
       let at = -1; L0.forEach((l, i) => { if (String(l.section || '').trim() === String(sec).trim()) at = i; });
-      const pre = at >= 0 ? L0[at] : null; const nl = { ...blankLine(sec), uom: pre ? pre.uom : 'W/M', sst: pre ? !!pre.sst : false };
+      const pre = at >= 0 ? L0[at] : null; const nl = { ...blankLine(sec), uom: pre ? pre.uom : unitOf(S.form.mode), sst: pre ? !!pre.sst : false };
       if (at >= 0) L0.splice(at + 1, 0, nl); else L0.push(nl); render();
       host.querySelector(`[data-ql="${at >= 0 ? at + 1 : L0.length - 1}"] [data-lf="type"]`)?.focus(); return; }
-    if (a === 'addsec') { readForm(); S.form.lines.push(blankLine('New heading')); render(); const i = host.querySelectorAll('[data-secname]'); const last = i[i.length - 1]; if (last) { last.focus(); last.select(); } return; }
+    if (a === 'addsec') { readForm(); S.form.lines.push(blankLine('New heading', S.form.mode)); render(); const i = host.querySelectorAll('[data-secname]'); const last = i[i.length - 1]; if (last) { last.focus(); last.select(); } return; }
     if (a === 'calcreset') { S.calc = null; render(); return; }
     if (a === 'delask' && S.cur && canDelete()) { S.delAsk = S.cur.id; render(); host.querySelector('[data-qa="delno"]')?.focus(); host.querySelector('.qr-delask')?.scrollIntoView({ block: 'nearest' }); return; }
     if (a === 'delno') { S.delAsk = null; render(); return; }
@@ -1665,6 +1669,15 @@
     // 1D03: a price that was hard to read — typed again, or clicked when it was checked: the mark goes
     const checked = row => { const l = row && S.form && S.form.lines[+row.dataset.ql]; if (!l || !l.doubt) return; readForm(); l.doubt = null;
       row.querySelector('.qr-doubt')?.remove(); row.querySelector('.qr-doubted')?.classList.remove('qr-doubted'); const box = host.querySelector('#qrLump'); if (box) box.innerHTML = lumpHtml(S.form); };
+    host.addEventListener('change', e => {   // 1D29: the mode chosen: the fees not typed yet take its unit
+      if (!S.form || !e.target.matches('[data-qform] select[name="mode"]')) return; readForm(); let n = 0;
+      for (const l of S.form.lines) if (!String(l.type || '').trim() && !String(l.rate || '').trim() && l.uom !== unitOf(S.form.mode)) { l.uom = unitOf(S.form.mode); n++; }
+      if (n) { const y = window.scrollY; render(); window.scrollTo(0, y); host.querySelector('select[name="mode"]')?.focus({ preventScroll: true }); } });
+    host.addEventListener('change', e => {   // 1D29: "USD 120" typed as the price: its currency is chosen; what is no number is marked
+      const i = e.target; if (!S.form || !i.matches('[data-qform] input[inputmode="decimal"]')) return; const l = i.dataset.lf === 'rate' && S.form.lines[+(i.closest('[data-ql]') || { dataset: {} }).dataset.ql];
+      const m = l && /^\s*(USD|US\$|SGD|S\$|EUR|€|CNY|RMB)\s*([\d., ]*\d)\s*$/i.exec(i.value);
+      if (m) { readForm(); l.rate = (window.BMTypedNumber && BMTypedNumber.clean(m[2])) || m[2]; l.currency = { 'US$': 'USD', 'S$': 'SGD', '€': 'EUR', RMB: 'CNY' }[m[1].toUpperCase()] || m[1].toUpperCase(); if (!(parseFloat(l.fx) > 0)) l.open = true; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+      const bad = !!window.BMTypedNumber && BMTypedNumber.wrong(i.value); i.toggleAttribute('aria-invalid', bad); if (bad) { i.setAttribute('aria-invalid', 'true'); i.title = 'Type a number'; } else if (i.title === 'Type a number') i.title = ''; });
     host.addEventListener('change', e => { if (S.form && e.target.matches('[data-lf="rate"]')) checked(e.target.closest('[data-ql]')); });
     host.addEventListener('click', e => { const b = e.target.closest('[data-qdoubt]'); if (b) checked(b.closest('[data-ql]')); });
     host.addEventListener('change', e => {   // a fee's unit, currency or condition changes what the row shows

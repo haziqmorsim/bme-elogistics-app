@@ -243,6 +243,45 @@ def measures_of(inv):
     return out
 
 
+_IN_NAME = re.compile(r'\s*[(\[]?\s*(?P<q>\d{1,3}(?:\.\d{1,3})?)\s*(?:units?|cntrs?|containers?|sets?|trips?|x|cbm|m3|days?)?\s*[x×@*]\s*(?:RM|MYR)\s*(?P<p>\d[\d,]*\.\d{2})\s*(?:/\s*\w{1,10}|per\s+\w{1,10})?\s*[)\]]?\s*$', re.I)
+
+
+def from_name(fee):
+    """1D29: "Ocean Freight 40HC (4 x RM 2,148.98) | 8,595.92": how many and the price of one stand in the name; they give the amount."""
+    m = _IN_NAME.search(str(fee.get('description') or ''))
+    if not m or m.start() < 3 or str(fee.get('currency') or 'MYR').upper() not in ('', 'MYR', 'RM'):
+        return False
+    q, p, n = float(m.group('q')), float(m.group('p').replace(',', '')), fee.get('netRM')
+    if n is None or not q or abs(q * p - float(n)) > .011 or float(fee.get('quantity') or 1) != 1:
+        return False
+    fee['quantity'], fee['unitPrice'] = q, p
+    fee['description'] = fee['description'][:m.start()].rstrip(' -:,')
+    return True
+
+
+def turned(inv):
+    """1D29: "Unit | Price | Qty | Net" read as quantity 530.00 at RM 4: on nearly every line the "price" is a small whole number printed
+    without sen and the "quantity" is printed with them, so they changed places. → how many lines were put right."""
+    swap, both = [], 0
+    for f in inv.get('fees') or []:
+        try:
+            q, p, n = float(f.get('quantity')), float(f.get('unitPrice')), float(f.get('netRM'))
+        except (TypeError, ValueError):
+            continue
+        if abs(q * p - n) > .011 or q == 1 and abs(p - n) < .006:
+            continue
+        both += 1
+        raw = str(f.get('rawText') or '')
+        if p == int(p) and 0 < p <= 99 and q > p and re.search(r'(?<![\d.,])' + re.escape('{:,.2f}'.format(q)) + r'(?!\d)\s+' + str(int(p)) + r'(?![\d.,])', raw) \
+                and not re.search(r'\b(?:CBM|M3|KGS?|W\s*/\s*M|HOURS?|HRS?|TONS?|MT)\b', raw, re.I):
+            swap.append(f)
+    if not swap or len(swap) < .8 * both:
+        return 0
+    for f in swap:
+        f['quantity'], f['unitPrice'] = f['unitPrice'], f['quantity']
+    return len(swap)
+
+
 def fix(scan_result):
     n = 0
     for inv in (scan_result or {}).get('invoices') or []:
@@ -250,9 +289,13 @@ def fix(scan_result):
             measures = measures_of(inv)
         except Exception:
             measures = set()
+        try:
+            n += turned(inv)
+        except Exception:
+            pass
         for fee in inv.get('fees') or []:
             try:
-                n += fix_fee(fee, measures)
+                n += from_name(fee) or fix_fee(fee, measures)
             except Exception:
                 continue
     return n

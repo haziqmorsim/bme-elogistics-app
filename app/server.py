@@ -327,10 +327,21 @@ def remember_scan(scan_result,blob):
         from invoice_scanner import SERVICE
         scan_keywords.apply(scan_result,known_suppliers())
         fee_codes.refine(scan_result,SERVICE)
+        import journey_suggest                       # 1D29: the same suggestions as for an invoice of a job, with the fees filed before in view
+        journey_suggest.apply_scan(scan_result,_filed_fees())
     except Exception as exc:
         scan_result['classifierWarning']='Whole-invoice checks not applied: '+type(exc).__name__
     for d in scan_result.get('invoices') or []:
         d.pop('_ctx',None)
+def _filed_fees():
+    """The fees in Journey now, as they were filed (without the Excel lorry rows), for the suggestions of a scan."""
+    try:
+        state=get_state();over,gone=state.get('overrides') or {},state.get('archived') or {}
+        return [x for x in [r for r in load_baseline_fees() if str(r.get('id')) not in over]+list(over.values())
+                if isinstance(x,dict) and str(x.get('id')) not in gone and str(x.get('basis') or '').upper()!='QUOTED']
+    except Exception:   # noqa: BLE001 — a scan is never lost over a suggestion
+        return []
+
 def unified_journey_records(unavailable=None):
     """Same fee scope as Journey / Insights / Ask AI: audited ledger + user overrides /
     imports + Excel land-transport rows. Archived rows are kept with _archived=True."""
@@ -1924,7 +1935,10 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/invoice-verification/journey-codes':
             if not verification.can_post_to_journey(self._current_user()):
                 return self.respond(403,{'error':'Manager, COO or Admin with Verification and Journey Edit access required'})
-            return self.respond(200,{'codes':verification.journey_codes()})
+            rid=(parse_qs(urlsplit(self.path).query).get('id') or [''])[0]
+            if not rid:return self.respond(200,{'codes':verification.journey_codes()})
+            try:return self.respond(200,{'codes':verification.journey_codes(),'suggest':verification.journey_suggestions(rid)})
+            except KeyError:return self.respond(404,{'error':'Verification not found'})
         vsummary=re.fullmatch(r'/api/invoice-verification/quotation/([a-fA-F0-9-]{36})/summary',url)
         if vsummary:
             try:return self.respond(200,verification.quotation_reconciliation_summary(vsummary.group(1)))

@@ -220,6 +220,7 @@ def detect_invoice_ref(lines, supplier):
   if m:
    ref=m.group(1).strip(' -:|')
    ref=re.sub(r'^[1lI|]V/(?=\d)','IV/',ref)   # V1C·13: OCR reads the I of IV/ as 1 or l
+   ref=re.sub(r'^[1l|](?=N?V-?\d{4,})','I',ref)   # 1D29: IV-43900000, INV12345 the same way
    if ref.upper() not in ('DATE','CASH','BOILERMECH','MYR') and len(ref)>=4:
     return ref,'Labeled invoice number or invoice pattern'
  # Common e-invoice label variants. Require an explicit invoice/bill reference label.
@@ -707,7 +708,7 @@ def detect_equipment_context(lines):
 
 # V1A: project references also occur inside stamped INVOICE CERTIFICATION boxes,
 # often handwritten beside the printed PROJ NO. label. Never accept a bare number.
-_PROJECT_CODE_RX = re.compile(r'(?<![A-Z0-9])((?:MP|PB|P)\s*[-/]?\s*\d{3,6}[A-Z]?(?:-\d{2,5})?)(?![A-Z0-9])', re.I)
+_PROJECT_CODE_RX = re.compile(r'(?<![A-Z0-9])((?:MP|PB|ST|P)\s*[-/]?\s*\d{3,6}[A-Z]?(?:-\d{2,5})?)(?![A-Z0-9])', re.I)
 _PROJECT_LABEL_RX = re.compile(r'(?:PROJ(?:ECT)?\s*(?:NO\.?|NUMBER|#)|PROJ\.?\s*NO\.?)', re.I)
 
 def stamp_project_candidates(text):
@@ -791,6 +792,7 @@ def polish_ocr_fee_label(value):
  v=re.sub(r'\s+\d+(?:[.,]\d+)?\s+(?:UNITS?|SETS?|TRIPS?|JOBS?)\s+(?:MYR|RM)\s+[\d,.]+.*$', '', v,flags=re.I)
  v=re.sub(r'\bTERMINAL\s*HANDLING\b',lambda m:_as_printed(m,'TERMINAL HANDLING'),v,flags=re.I)
  v=re.sub(r'\bSEAL\s*CHARGES\b',lambda m:_as_printed(m,'SEAL CHARGES'),v,flags=re.I)
+ v=re.sub(r'\b([BD]/[LO])(?=(?:FEE|CHARGE|SURRENDER)S?\b)',r'\1 ',v,flags=re.I)                    # 1D29: "B/LFee"
  v=re.sub(r'\bEDI\s*FEE\b',lambda m:_as_printed(m,'EDI FEE'),v,flags=re.I)
  v=re.sub(r'\bDOCUMENTATION\s*FEES?\b',lambda m:_as_printed(m,'DOCUMENTATION FEE'),v,flags=re.I)
  # Common split-letter OCR artefact; only repair when the explicit CHARGES and TON LORRY context is present.
@@ -1737,10 +1739,10 @@ def detect_shipping_context(lines):
  # 1C23: BoilerMech project numbers (MP0811T, PB0863): an O read for a 0 is a misread digit; when the label and the
  # value were split by the scan ("PROJECT NO" garbled), a project number on a line that still says PROJ is taken
  # 1C28: an S read for a 5 too ("PBO8S4T" = PB0854T)
- bm=re.compile(r'\b(MP|PB)\s?([0-9OoIlS]{4})(T?)\b')
+ bm=re.compile(r'\b(MP|PB|ST)\s?([0-9OoIlS]{4})(T?)\b')   # 1D29: ST7123 too
  digits=str.maketrans('OoIlS','00115')
  if out['shipment']:
-  m=re.fullmatch(r'(MP|PB)\s?[O]?([0-9OILS]{4})(T?)',out['shipment'].upper())
+  m=re.fullmatch(r'(MP|PB|ST)\s?[O]?([0-9OILS]{4})(T?)',out['shipment'].upper())
   if m:out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3)
  else:
   for k,line in enumerate(lines[:95]):
@@ -1754,8 +1756,10 @@ def detect_shipping_context(lines):
   for k,line in enumerate(lines[:95]):
    up=line.upper()
    near=any(re.search(r'PR[O0Q]\s*J',x,re.I) for x in lines[max(0,k-2):k])
-   m=(re.fullmatch(r'\W{0,4}\w?\W{0,2}(MP|PB)\s?([0-9OoIlS]{4})(T?)\W{0,4}',up.strip()) or (bm.search(up) if near and len(line)<=40 else None)
-      or re.search(r'(?:^|[\s:(\[/&-])(MP|PB)\s?([01O][0-9OIlS]{3})(T?)(?=$|[\s,.;:)\]/&-])',up))
+   m=(re.fullmatch(r'\W{0,4}\w?\W{0,2}(MP|PB|ST)\s?([0-9OoIlS]{4})(T?)\W{0,4}',up.strip()) or (bm.search(up) if near and len(line)<=40 else None)
+      or re.search(r'(?:^|[\s:(\[/&-])(MP|PB)\s?([01O][0-9OIlS]{3})(T?)(?=$|[\s,.;:)\]/&-])',up)
+      or re.search(r'(?:^|[:(\[]\s*)(ST)\s?([07][0-9]{3})(T?)(?=$|[\s,.;:)\]/&-])',up)
+      or re.search(r'[:(\[]\s*(ST)\s?([0O][0-9]{3})(T?)(?=$|[\s,.;:)\]/&-])',up.replace('$T','ST')))   # an S read as $
    if m and sum(c.isdigit() for c in m.group(2))>=3:
     if out['shipment'] and not out.get('supplierJobRef'):out['supplierJobRef']=out['shipment']
     out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3);break

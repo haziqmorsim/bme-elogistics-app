@@ -153,7 +153,7 @@ function openList(k,q){
   i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}))};fill(0)}
 function openFees(q){const v=tabOf('table')||tabOf('journey');if(!v)return;const k=v.dataset.view;if(!v.classList.contains('active'))v.click();
  const go=(n)=>{const i=document.getElementById('search');if(!i){if(n<20)setTimeout(()=>go(n+1),150);return}i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}))};setTimeout(()=>go(0),k==='table'?250:150)}
-function results(q){
+function results(q,again){
  const words=norm(q).split(/[\s,]+/).filter(Boolean);const groups=[];
  const pages=[...document.querySelectorAll('#bmSideMenu .viewtabs > .viewtab[data-view]')].filter(usable).filter(t=>t.dataset.view!=='supplier'&&t.dataset.view!=='request')   // 1C95: neither is in the menu
   .map(t=>({kind:'page',k:t.dataset.view,id:t.dataset.view,title:nameOf(t),sub:HINT[t.dataset.view]||'',view:t.dataset.view}));
@@ -173,7 +173,7 @@ function results(q){
   const rowsOf=s=>((cache[s.k]&&cache[s.k].rows)||[]).filter(r=>r.rec);
   const hitAll=PP=>srcs.map(s=>[s,rowsOf(s).filter(r=>SS.test(r.rec,PP,{ignoreStatus:s.k!=='quotation'}))]);
   let found=hitAll(P);
-  if(!found.some(([,h])=>h.length)&&P.terms.length){const R=SS.relax(P,srcs.flatMap(s=>rowsOf(s).map(r=>r.rec)));if(R){P=R;LAST.P=R;found=hitAll(P)}}
+  if(!found.some(([,h])=>h.length)&&(P.terms.length||P.route)){const R=SS.relax(P,srcs.flatMap(s=>rowsOf(s).map(r=>r.rec)));if(R){P=R;LAST.P=R;found=hitAll(P)}}
   const tw=P.terms.map(norm);
   const rank=r=>(tw.length?Math.max(0,score(r,tw,norm(r.hay))):0)+(r.at?Math.min(10,Math.max(0,10-(Date.now()-Date.parse(r.at))/864e5/30)):0);
   for(const [s,h] of found){if(!h.length)continue;const top=h.map(r=>({kind:'record',k:s.k,...r,_s:rank(r)})).sort((a,b)=>b._s-a._s);
@@ -193,7 +193,11 @@ function results(q){
  recs.forEach(g=>g[2]=score(g[1][0],words,norm(g[1][0].hay)));recs.sort((a,b)=>b[2]-a[2]);
  for(const g of recs)groups.push([g[0],g[1]]);
  if(!recs.length&&words.length){const n=(can('table')||can('journey'))?feeCount(q):null;   // 1C71: no list has it — the fee records may
-  if(n)groups.push(['Fee records',[{kind:'action',id:'fees',title:`${n} fee record${n===1?'':'s'}`,sub:'Open them in the Data table — the same search',view:can('table')?'table':'journey',icon:icoOf(can('table')?'table':'journey'),run:()=>openFees(q)}]])}
+  if(n)groups.push(['Fee records',[{kind:'action',id:'fees',title:`${n} fee record${n===1?'':'s'}`,sub:'Open them in the Data table — the same search',view:can('table')?'table':'journey',icon:icoOf(can('table')?'table':'journey'),run:()=>openFees(q)}]]);
+  else if(!again&&!pg.length&&!ac.length&&SS&&SS.mend){   // 1D29: nothing anywhere: a word typed wrong ("jakata", "PB950") is read as the one it stands nearest to
+   const M=P?SS.mend(P,SOURCES.filter(s=>can(tabFor(s.k))).flatMap(s=>((cache[s.k]&&cache[s.k].rows)||[]).map(r=>r.rec).filter(Boolean))):null;
+   if(M){const G=results(M.text,true);if(G.length){G.understood={...(G.understood||{kinds:[],parts:[],terms:M.terms}),mended:M.mended};return G}}}}
+ if(!groups.length&&!pg.length&&words.length&&SS&&SS.nearWord){const near=pages.filter(p=>{const T=norm(p.title).split(/[^a-z0-9]+/);return words.every(w=>T.some(t=>SS.nearWord(w,t)))});if(near.length)groups.push(['Pages',near.slice(0,4)])}   // 1D29: "wrk order"
  if(pg.length)groups.push(['Pages',pg]);if(ac.length)groups.push(['Actions',ac]);
  return groups;
 }
@@ -207,7 +211,7 @@ function draw(){
  const P=groups.understood;if(P){words=P.terms.map(norm);   // 1C71: what was understood, as the lists say it
   const KIND={quotation:'Jobs',workorder:'Work orders',delivery:'Deliveries',lorry:'Lorry quotes',request:'Requests',fees:'Fee records',quote:'Quote records',fixed:'Fixed prices',verification:'Invoice reviews',packing:'Packing lists'};
   const bits=[...(P.kinds||[]).map(k=>['In',KIND[k]||k]),...P.parts.filter(x=>x.kind!=='words').map(x=>[x.kind==='route'?'Route':x.kind==='period'?'Dates':x.kind==='status'?'Status':x.kind,x.label]),...(P.terms.length?[['Words',P.terms.join(' ')]]:[])];
-  if(bits.length||(P.ignored||[]).length)html+='<div class="bmf-understood" role="status"><span>Searching</span>'+bits.map(([k,v])=>'<span class="bmf-uc"><b>'+esc(k)+'</b>'+esc(v)+'</span>').join('')+((P.ignored||[]).length?'<span class="bmf-ign">Left out: <b>'+esc(P.ignored.join(', '))+'</b></span>':'')+'</div>'}
+  if(bits.length||(P.ignored||[]).length||(P.mended||[]).length)html+='<div class="bmf-understood" role="status"><span>Searching</span>'+bits.map(([k,v])=>'<span class="bmf-uc"><b>'+esc(k)+'</b>'+esc(v)+'</span>').join('')+((P.ignored||[]).length?'<span class="bmf-ign">Left out: <b>'+esc(P.ignored.join(', '))+'</b></span>':'')+((P.mended||[]).length?'<span class="bmf-ign">'+window.BMSmartSearch.mendedWords(P)+'</span>':'')+'</div>'}
  for(const [label,items] of groups){if(!items.length)continue;
   html+='<div class="bmf-group" role="group" aria-label="'+esc(label)+'"><p class="bmf-gl">'+esc(label)+'</p>';
   for(const it of items){const i=flat.length;flat.push(it);

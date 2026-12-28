@@ -659,7 +659,7 @@ def preview(invoice,quotation,supplier_id):
         shipment_m3=measurements.get('shipmentVolumeM3')
         line={'id':str(uuid.uuid4()),'page':entry.get('page') or 1,'lineNumber':entry.get('lineNumber') or i+1,
               'description':description,'aiInterpretation':semantic,'originalOcrDescription':clean(entry.get('originalOcrDescription') or description,900),'autoCleanedDescription':clean(entry.get('autoCleanedDescription'),900) if entry.get('autoCleanedDescription') else None,'originalOcrNetRM':entry.get('netRM'),'originalOcrQuantity':entry.get('quantity') or 1,'originalOcrUom':entry.get('uom') or 'UNIT','ocrCorrections':[],'ocrCorrectionReason':'','classificationVerified':False,'amountVerified':False,'netRM':entry.get('netRM'),'quantity':entry.get('quantity') or 1,
-              'uom':entry.get('uom') or 'UNIT','code':code or '', 'tonnage':entry.get('tonnage') or inferred_t,
+              'uom':entry.get('uom') or 'UNIT','code':code or '', 'codeWhy':clean(entry.get('reason'),160) if entry.get('code') and entry.get('code')==code else '', 'tonnage':entry.get('tonnage') or inferred_t,
               'container':entry.get('container') or inferred_hc, 'lengthFt':entry.get('lengthFt') or inferred_ft,
               'equipmentVerified':False,
               'equipmentDetected':clean((entry.get('equipmentDetected') or {}).get('text') if isinstance(entry.get('equipmentDetected'),dict) else '',120),
@@ -1441,6 +1441,24 @@ def journey_codes():
         allowed,_,_=_known_codes(conn)
         return allowed
 
+def journey_suggestions(rid):
+    """1D29: the service each fee of this invoice is suggested to go to, with the job and the fees filed before in view (read only)."""
+    import journey_suggest
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=?',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0])
+        allowed,state,_=_known_codes(conn)
+        try:meta=(_quote(conn,rec.get('quoteId')) or {}).get('meta') or {}
+        except (KeyError,ValueError):meta={}
+        over,gone=state.get('overrides') or {},state.get('archived') or {}
+        past=[json.loads(raw) for i,raw in conn.execute('SELECT id,payload FROM baseline_fees') if str(i) not in over and str(i) not in gone]
+        past+=[x for k,x in over.items() if str(k) not in gone and isinstance(x,dict)]
+    meta={'direction':quotation_board.direction(meta),'origin':meta.get('origin') or rec.get('origin') or '','destination':meta.get('destination') or rec.get('dest') or ''}
+    past=[x for x in past if str(x.get('basis') or '').upper()!='QUOTED']
+    return journey_suggest.suggest(rec,meta,past,allowed)
+
 def _known_codes(conn):
     try:import cloud_store;cloud_store.ensure_data(ROOT/'data'/'Audited_Fee_Data.json',ROOT)   # 1C46: fetched when used on a cloud server
     except Exception:pass
@@ -1933,6 +1951,8 @@ def _journey_fee(rec, line, service, fee_id, actor, now):
                                     'differenceRM':recon.get('difference'),'explicitMismatchAccepted':False}}
     if road_km:
         extra['roadKm']=road_km
+    if line.get('suggestedCode') in __import__('fee_codes').NAMES:
+        extra['suggestedCode']=line['suggestedCode']   # 1D29: another service chosen than the one suggested is learned from
     # 1C64: a fee of a lorry shared by several jobs keeps the shares (the fee itself stays whole, under its project)
     if (rec.get('sharedTrip') or {}).get('count',0)>1:
         extra['sharedTrip']={'basis':rec['sharedTrip'].get('basis'),'shares':[{'project':j.get('project') or '','wo':j.get('wo') or '','share':j.get('share')}
@@ -2110,7 +2130,7 @@ def post_to_journey(rid, data, actor):
             if not uom or qty is None or qty<=0:
                 raise ValueError('Confirm the invoice billing unit and quantity for '+line['description'])
             fee_id=next_id+len(ids)
-            reviewed=dict(line,code=code,origin=origin,dest=dest,uom=uom,quantity=qty)
+            reviewed=dict(line,code=code,origin=origin,dest=dest,uom=uom,quantity=qty,suggestedCode=clean(row.get('suggested'),12).upper())
             for field in ('tonnage','container','lengthFt'):
                 reviewed[field]=clean(row.get(field),80)
             for field,maximum in (('shipmentWeightKg',1e9),('shipmentVolumeM3',1e8)):

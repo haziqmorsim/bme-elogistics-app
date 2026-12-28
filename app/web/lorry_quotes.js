@@ -91,7 +91,10 @@ function hay(q,l){return [q.supplier,q.ref,q.contact,l?l.vehicle:'',l?l.from:'',
 const MQ={q:null,n:-1,P:null};
 function lqParsed(){const SS=window.BMSmartSearch;if(!SS)return null;
  if(MQ.q!==S.q||MQ.n!==S.quotes.length){const places=[...new Set(S.quotes.flatMap(q=>(q.lines||[]).flatMap(l=>[l.from,l.to])).map(x=>String(x||'').trim()).filter(Boolean))];
-  MQ.q=S.q;MQ.n=S.quotes.length;MQ.P=SS.parse(S.q,{status:false,own:'quote',places,today:S.today})}
+  MQ.q=S.q;MQ.n=S.quotes.length;let P=SS.parse(S.q,{status:false,own:'quote',places,today:S.today});
+  if(P&&S.q.trim()&&SS.relax){const R=S.quotes.flatMap(q=>[lqRec(q,null),...(q.lines||[]).map(l=>lqRec(q,l))]),hit=P=>R.some(r=>SS.test(r,P,{ignoreStatus:true}));   // 1D29: a word typed wrong, or one no quotation has
+   if(!hit(P)){const X=SS.relax(P,R);if(X&&hit(X))P=X}}
+  MQ.P=P}
  return MQ.P}
 function lqRec(q,l){const f=l?String(l.from||'').trim():'',t=l?String(l.to||'').trim():'';
  return {origin:f,destination:t,anyRoute:!!l&&!f&&!t,date:localDay(q.quoteDate||q.validFrom||q.createdAt),

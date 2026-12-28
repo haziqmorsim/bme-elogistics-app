@@ -514,6 +514,8 @@ html[data-theme="light"] .vx-card,html[data-theme="light"] .vx-kpi,html[data-the
 .vx-post-name b{font-size:12.5px;color:var(--vx-ink);font-weight:680;overflow-wrap:anywhere}
 .vx-post-name small{font-size:10.5px;color:var(--vx-ink-3)}
 .vx-post-route{overflow-wrap:anywhere}
+.vx-post-svc{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.vx-post-svc>span{display:grid;gap:1px}.vx-post-svc b{font-weight:680;color:var(--vx-ink)}.vx-post-svc small{font-size:11.5px}
+.vx-post-svc em{font-style:normal;font-size:11px;color:var(--vx-ink-3)}.vx-post-svc em.chk{color:var(--vx-warn,#f5b84b);font-weight:650}
 .vx-post-billing{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .vx-post-amount{font-size:12.5px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#d8e6ff}
 .vx-post-edit{display:flex;gap:7px;justify-content:flex-end;color:#b5c9ef;font-size:11px;font-weight:700}
@@ -552,7 +554,7 @@ html[data-theme="light"] .vx-card,html[data-theme="light"] .vx-kpi,html[data-the
  .vx-post-columns{display:none}
  .vx-post-fee>summary{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:13px}
  .vx-post-name{grid-column:1;grid-row:1}
- .vx-post-fee [data-post-summary="service"]{grid-column:1;grid-row:2;font-size:11px;color:var(--vx-ink-3)}
+ .vx-post-svc{grid-column:1;grid-row:2;font-size:11.5px}
  .vx-post-route{grid-column:1;grid-row:3;font-size:11px}
  .vx-post-billing{grid-column:1;grid-row:4;font-size:11px}
  .vx-post-amount{grid-column:2;grid-row:1;align-self:start;padding-top:1px}
