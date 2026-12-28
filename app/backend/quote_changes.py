@@ -114,25 +114,28 @@ def diff(old, new, type_k='type', rate_k='rate', unit_k='uom', route=None):
         if j is not None:
             used.add(j)
             pair[ni] = j
+    # 1D27: a price in another currency says which, and is only compared with one in the same (USD 100 is not "cheaper" than RM 440)
+    cu = (lambda x: str(x.get('currency') or 'MYR').upper()) if type_k == 'type' else (lambda x: 'MYR')
+    tag = lambda k, x: {} if cu(x) == 'MYR' else {k: cu(x)}
     for ni, n in enumerate(new):
         j = pair.get(ni)
         nv = _num(n.get(rate_k))
         if j is None:
             out.append({'type': str(n.get(type_k) or ''), 'unit': str(n.get(unit_k) or 'TRIP'), 'route': route(n) if route else '',
-                        'section': str(n.get('section') or ''), 'old': None, 'new': nv, 'diff': None, 'pct': None, 'dir': 'new'})
+                        'section': str(n.get('section') or ''), 'old': None, 'new': nv, 'diff': None, 'pct': None, 'dir': 'new', **tag('newCur', n)})
             continue
         ov = _num(old[j].get(rate_k))
-        d = round(nv - ov, 2) if nv is not None and ov is not None else None
+        d = round(nv - ov, 2) if nv is not None and ov is not None and cu(old[j]) == cu(n) else None
         pct = round(d / ov * 100, 1) if d is not None and ov else None
         out.append({'type': str(n.get(type_k) or ''), 'unit': str(n.get(unit_k) or 'TRIP'), 'route': route(n) if route else '',
-                    'section': str(n.get('section') or ''), 'old': ov, 'new': nv, 'diff': d, 'pct': pct,
+                    'section': str(n.get('section') or ''), 'old': ov, 'new': nv, 'diff': d, 'pct': pct, **tag('oldCur', old[j]), **tag('newCur', n),
                     # no rate on one side (to be advised, at cost …): not up or down — "other"
                     'dir': ('same' if nv is None and ov is None else 'other') if d is None
                     else 'same' if abs(d) < 0.005 else 'up' if d > 0 else 'down'})
     for i, o in enumerate(old):
         if i not in used:
             out.append({'type': str(o.get(type_k) or ''), 'unit': str(o.get(unit_k) or 'TRIP'), 'route': route(o) if route else '',
-                        'section': str(o.get('section') or ''), 'old': _num(o.get(rate_k)), 'new': None, 'diff': None, 'pct': None, 'dir': 'gone'})
+                        'section': str(o.get('section') or ''), 'old': _num(o.get(rate_k)), 'new': None, 'diff': None, 'pct': None, 'dir': 'gone', **tag('oldCur', o)})
     return out
 
 
@@ -230,6 +233,16 @@ def estimate(rec, cargo=None, own=True):
     return {'fees': round(fees, 2), 'sst': round(sst, 2), 'total': round(fees + sst, 2)}
 
 
+def no_fx(rec):
+    """1D27 · a price in another currency without what 1 of it is in RM: the quotation has no total (as quote_record_calc.js noFx)."""
+    return any(isinstance(l, dict) and (l.get('currency') or 'MYR') != 'MYR' and _rate(l.get('rate')) and not _num(l.get('fx')) and not l.get('cond') and not l.get('alt')
+               and str(l.get('uom') or '').upper() != '%' for l in (rec or {}).get('lines') or [])
+
+
+def _total(rec, cargo):
+    return None if no_fx(rec) else estimate(rec, cargo)['total']
+
+
 def totals(old, new, cargo=None):
     """1D22 · what a quotation came to and what the new one comes to, for the same cargo: load by load (a 40HC with a 40HC).
     [{load, was, now}] — a load that only one of them has a price for has None on the other side; [] when neither has a total."""
@@ -237,12 +250,12 @@ def totals(old, new, cargo=None):
     a, b = quote_loads.route_loads([old, new])
     out = []
     for k in a + [x for x in b if x not in a]:
-        t = [estimate(quote_loads.for_load(r, k), cargo)['total'] if k in have else None for r, have in ((old, a), (new, b))]
+        t = [_total(quote_loads.for_load(r, k), cargo) if k in have else None for r, have in ((old, a), (new, b))]
         if t[0] or t[1]:
             out.append({'load': k, 'was': t[0], 'now': t[1]})
     # neither says the same thing (a lorry then, a container now): the whole quotation, before and after
     if out and not any(x['was'] is not None and x['now'] is not None for x in out):
-        return [{'load': '', 'was': estimate(old, cargo)['total'], 'now': estimate(new, cargo)['total']}]
+        return [{'load': '', 'was': _total(old, cargo), 'now': _total(new, cargo)}]
     return out
 
 
@@ -263,18 +276,19 @@ def _rm(v, cur='RM'):
 def lines_text(changes, cur='RM', limit=12):
     out = []
     for x in changes[:limit]:
+        co, cn = x.get('oldCur') or cur, x.get('newCur') or cur
         sec = x.get('section') or ''
         name = x['type'] + (f" ({x['route']})" if x.get('route') else '') + (f" [{sec}]" if sec and _norm(sec) != _norm(x['type']) else '') + f" / {str(x['unit']).lower()}"
         if x['dir'] == 'new':
-            out.append(f"{name}: new — {_rm(x['new'], cur)}")
+            out.append(f"{name}: new — {_rm(x['new'], cn)}")
         elif x['dir'] == 'gone':
-            out.append(f"{name}: left out (was {_rm(x['old'], cur)})")
+            out.append(f"{name}: left out (was {_rm(x['old'], co)})")
         elif x['dir'] == 'other':
-            out.append(f"{name}: {_rm(x['old'], cur) if x['old'] is not None else 'no rate'} → {_rm(x['new'], cur) if x['new'] is not None else 'no rate'}")
+            out.append(f"{name}: {_rm(x['old'], co) if x['old'] is not None else 'no rate'} → {_rm(x['new'], cn) if x['new'] is not None else 'no rate'}")
         elif x['dir'] == 'same':
-            out.append(f"{name}: {_rm(x['new'], cur) if x['new'] is not None else 'no fixed rate'} (unchanged)")
+            out.append(f"{name}: {_rm(x['new'], cn) if x['new'] is not None else 'no fixed rate'} (unchanged)")
         else:
-            out.append(f"{name}: {_rm(x['old'], cur)} → {_rm(x['new'], cur)} ({'+' if (x['pct'] or 0) > 0 else ''}{x['pct']} %)")
+            out.append(f"{name}: {_rm(x['old'], co)} → {_rm(x['new'], cn)} ({'+' if (x['pct'] or 0) > 0 else ''}{x['pct']} %)")
     if len(changes) > limit:
         out.append(f'… and {len(changes) - limit} more')
     return out

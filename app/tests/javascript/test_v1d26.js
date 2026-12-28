@@ -24,6 +24,9 @@ const job = cx => LP.update({ origin: 'PORT A', destination: 'TOWN B', kind: '',
   job({ cbm: '4' }); check('… with it: the lowest is', /lqp-low/.test((LP.wholeRows(), T.wholeHtml())) && tot().d === 240, tot());
   LP.reset(); check('a new job starts at none chosen', S.n === 0 && S.many === null);
 
+  LP.want({ load: '40HC', n: 2, ids: ['a', 'zz', 'b'] }); job({}); T.tickWanted(); check('1D27: from Quote Data with the load, how many and the quotations compared there', J([...S.whole]) === J(['a', 'b']) && S.load === '40HC' && tot().a === 4204 && tot().b === 4350 && S.want === null, [[...S.whole], S.load, tot()]);
+  LP.reset(); T.tickWanted(); check('… once: a new job after it is empty', !S.whole.size && !S.load && S.n === 0);
+
   /* the open job */
   const wb = read('quotation_workbench.js'), grab = n => { const i = wb.indexOf('function ' + n + '('); let d = 0; for (let k = wb.indexOf('{', wb.indexOf(')', i)); k < wb.length; k++) { if (wb[k] === '{') d++; else if (wb[k] === '}' && !--d) return wb.slice(i, k + 1); } };
   const jc = (plans, r) => vm.runInNewContext(grab('qsNorm') + grab('qaFeeShips') + grab('qaJobConts') + ';qaJobConts', { window: { BMQuoteCalc: C }, doc: { suppliers: plans.map(([name, equipmentPlan]) => ({ name, equipmentPlan })) } })(r);

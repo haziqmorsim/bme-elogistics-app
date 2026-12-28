@@ -1076,7 +1076,7 @@ class Handler(SimpleHTTPRequestHandler):
             day=lambda v:str(v or '')[:10]
             span=lambda f,u:(f'valid {day(f)} – {day(u)}' if f else f'valid until {day(u)}') if u else 'no validity date'
             if kind=='quote':
-                info={'label':rec.get('recordNo'),'route':f"{rec.get('origin','')} → {rec.get('destination','')}",'currency':'RM' if (rec.get('currency') or 'MYR')=='MYR' else rec.get('currency')}
+                info={'label':rec.get('recordNo'),'route':f"{rec.get('origin','')} → {rec.get('destination','')}",'currency':'RM'}   # 1D27: a price in another currency says which itself
                 was=' · '.join(x for x in (h.get('quoteRef'),span(h.get('validFrom'),h.get('validUntil'))) if x)
                 now_=' · '.join(x for x in (rec.get('quoteRef'),span(rec.get('validFrom'),rec.get('validUntil'))) if x)
             else:

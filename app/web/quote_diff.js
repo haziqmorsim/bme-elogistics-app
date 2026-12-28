@@ -37,11 +37,13 @@
     neu.forEach((n, i) => { if (pair.has(i)) return; const f = fam(n[T]); if (!f) return;
       let j = old.findIndex((x, oi) => !used.has(oi) && fam(x[T]) === f && unit(x) === unit(n) && rk(x) === rk(n) && sec(x) === sec(n) && fits(n, x));
       if (j < 0) j = old.findIndex((x, oi) => !used.has(oi) && fam(x[T]) === f && unit(x) === unit(n) && rk(x) === rk(n) && fits(n, x)); if (j >= 0) { used.add(j); pair.set(i, j); } });
-    const out = neu.map((n, i) => { const nv = num(n[R]), j = pair.get(i), base = { type: n[T], unit: n[U] || 'TRIP', route: RT ? RT(n) : '', section: n.section || '', i };
+    // 1D27: USD 100 is not "cheaper" than RM 440: a price in another currency says which, and is only compared with one in the same
+    const cu = x => T === 'type' ? String(x.currency || 'MYR').toUpperCase() : 'MYR', tag = (k, x) => cu(x) === 'MYR' ? {} : { [k]: cu(x) };
+    const out = neu.map((n, i) => { const nv = num(n[R]), j = pair.get(i), base = { type: n[T], unit: n[U] || 'TRIP', route: RT ? RT(n) : '', section: n.section || '', i, ...tag('newCur', n) };
       if (j == null) return { ...base, old: null, new: nv, diff: null, pct: null, dir: String(n[T] || '').trim() ? (nv == null ? 'blank' : 'new') : 'blank' };
-      const ov = num(old[j][R]), d = nv != null && ov != null ? Math.round((nv - ov) * 100) / 100 : null, pct = d != null && ov ? Math.round(d / ov * 1000) / 10 : null;
-      return { ...base, oldType: old[j][T], j, old: ov, new: nv, diff: d, pct, dir: d == null ? (nv == null && ov == null ? 'same' : 'other') : Math.abs(d) < 0.005 ? 'same' : d > 0 ? 'up' : 'down' }; });
-    old.forEach((x, oi) => { if (!used.has(oi)) out.push({ type: x[T], unit: x[U] || 'TRIP', route: RT ? RT(x) : '', section: x.section || '', j: oi, old: num(x[R]), new: null, diff: null, pct: null, dir: 'gone' }); });
+      const ov = num(old[j][R]), d = nv != null && ov != null && cu(old[j]) === cu(n) ? Math.round((nv - ov) * 100) / 100 : null, pct = d != null && ov ? Math.round(d / ov * 1000) / 10 : null;
+      return { ...base, ...tag('oldCur', old[j]), oldType: old[j][T], j, old: ov, new: nv, diff: d, pct, dir: d == null ? (nv == null && ov == null ? 'same' : 'other') : Math.abs(d) < 0.005 ? 'same' : d > 0 ? 'up' : 'down' }; });
+    old.forEach((x, oi) => { if (!used.has(oi)) out.push({ type: x[T], unit: x[U] || 'TRIP', route: RT ? RT(x) : '', section: x.section || '', j: oi, ...tag('oldCur', x), old: num(x[R]), new: null, diff: null, pct: null, dir: 'gone' }); });
     return out;
   }
   function summary(c) {
@@ -56,6 +58,8 @@
   }
   /** one change in a table cell: "▲ +RM 150.00 · +8.3 %" */
   function cell(x, cur) {
+    cur = x.newCur || x.oldCur || cur;
+    if (x.dir === 'other' && x.old != null && x.new != null) return `<span class="qd new">now in ${esc(x.newCur || 'RM')}</span>`;
     const rm = v => (cur && cur !== 'MYR' && cur !== 'RM' ? cur + ' ' : 'RM ') + money(v);
     if (x.dir === 'up') return `<span class="qd up" title="Dearer than before">▲ +${esc(rm(x.diff))}<b>+${x.pct} %</b></span>`;
     if (x.dir === 'down') return `<span class="qd down" title="Cheaper than before">▼ −${esc(rm(-x.diff))}<b>${x.pct} %</b></span>`;

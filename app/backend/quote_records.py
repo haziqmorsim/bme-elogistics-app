@@ -624,6 +624,10 @@ def compare(trip, records=None):
                 # 1C87: only a fee with its own price (not included, at cost, to be advised, an alternative or a percentage)
                 if not isinstance(ln, dict) or not (ln.get('rate') or 0) > 0 or ln.get('cond') or ln.get('alt') or str(ln.get('uom') or '').upper() == '%':
                     continue
+                fx = 1 if (ln.get('currency') or 'MYR') == 'MYR' else (ln.get('fx') or 0)      # 1D27: in RM, or not compared
+                if not fx:
+                    continue
+                ln = {**ln, 'rate': round(ln['rate'] * fx, 2)}
                 if _key(ln.get('type')) == _key(v.get('type')):
                     score = 100
                 else:

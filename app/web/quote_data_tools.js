@@ -97,7 +97,7 @@
     t.click();
     const go = n => { let w = null; try { w = document.getElementById('quotationFrame').contentWindow; } catch (_) { w = null; }
       let lib = null; try { lib = w && w.document.readyState === 'complete' && w.BMQuotationLibrary; } catch (_) { lib = null; }
-      if (lib && lib.start) { lib.start({ origin: route.origin, destination: route.destination, direction: d }); return; }
+      if (lib && lib.start) { lib.start({ origin: route.origin, destination: route.destination, direction: d, want: route.want || null }); return; }
       if (n < 80) setTimeout(() => go(n + 1), 150); };
     go(0); return true;
   }

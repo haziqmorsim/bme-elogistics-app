@@ -404,7 +404,7 @@ window.BMQuotationLibrary={exportCsv:exportLibraryCsv,open:id=>openById(id),crea
  list:async q=>{if(!$('#quoteEditor').hidden)await saveThenLeave();const i=$('#librarySearch');if(i){i.value=String(q||'');i.dispatchEvent(new Event('input',{bubbles:true}))}},
  // 1D19: Quote Data's "Start a job" — Start a job opens with the quotation's From, To and type filled in (a job open is saved first)
  start:async pre=>{if(window.BM_QUOTATION_CAN_EDIT===false){toast('Job edit access is required to start a job.');return false}
-  if(!$('#quoteEditor').hidden){await saveThenLeave();if(!$('#quoteEditor').hidden)return false}QS.nextPre={o:String(pre?.origin||'').trim(),d:String(pre?.destination||'').trim(),dir:JOB_DIRS.includes(pre?.direction)?pre.direction:''};await qtOpen();return true}};
+  if(!$('#quoteEditor').hidden){await saveThenLeave();if(!$('#quoteEditor').hidden)return false}QS.nextPre={o:String(pre?.origin||'').trim(),d:String(pre?.destination||'').trim(),dir:JOB_DIRS.includes(pre?.direction)?pre.direction:'',want:pre?.want||null};await qtOpen();return true}};
 // 1C61: Ctrl S / ⌘ S saves the open quotation (the same as Save quotation)
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||String(e.key).toLowerCase()!=='s')return;
  if(!doc||$('#quoteEditor')?.hidden)return;e.preventDefault();const b=document.getElementById('saveQuotation');if(b&&!b.disabled)b.click();else save()},true);
@@ -3005,7 +3005,7 @@ async function qtOpen(preselectId){
  QT.index=null;QT.indexError='';
  const session={};QT.session=session;
  qtTabs();
- QS.pre=QS.nextPre||null;QS.nextPre=null;QS.data=null;QS.dir=QS.pre?.dir||LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.fixed=new Map();QS.fixedAll=false;QS.lpSups=[];QS.lorryOff=new Set();QS.typed={};qsScenario.last=null;try{window.BMJobLorryPick&&BMJobLorryPick.reset()}catch(_){}   // 1C83: a new job starts empty
+ QS.pre=QS.nextPre||null;QS.nextPre=null;QS.data=null;QS.dir=QS.pre?.dir||LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.fixed=new Map();QS.fixedAll=false;QS.lpSups=[];QS.lorryOff=new Set();QS.typed={};qsScenario.last=null;try{window.BMJobLorryPick&&(BMJobLorryPick.reset(),QS.pre?.want&&BMJobLorryPick.want(QS.pre.want))}catch(_){}   // 1C83: a new job starts empty; 1D27: from Quote Data with what was compared there
  if(preselectId)return qtPick(preselectId);
  // Reuse the index fetched in the background for the library (if recent): the dialog opens at once.
  if(LIB_INFO_LOADING){qtRender();await LIB_INFO_LOADING;if(QT.session!==session||m.hidden)return;}
@@ -3311,7 +3311,7 @@ function qtRenderBlank(){
  // what only one type of job asks for is kept while another type is looked at
  for(const id of ['qtBTerm','qtBCbm','qtBSite','qtBPickup','qtBDelivery']){const el=$('#'+id);if(el)QS.typed[id]=el.value}
  const keep={p:$('#qtBProject')?.value,c:$('#qtBCustomer')?.value,site:QS.typed.qtBSite,o:$('#qtBOrigin')?.value,d:$('#qtBDestination')?.value,t:QS.typed.qtBTerm,cbm:QS.typed.qtBCbm,w:$('#qtBWeight')?.value,trips:$('#qtBTrips')?.value};
- if(QS.pre){if(keep.o===undefined)keep.o=QS.pre.o;if(keep.d===undefined)keep.d=QS.pre.d}   // 1D19: the route it was started from
+ if(QS.pre){if(keep.o===undefined)keep.o=QS.pre.o;if(keep.d===undefined)keep.d=QS.pre.d;const W=QS.pre.want;if(W){if(keep.cbm===undefined&&W.cbm)keep.cbm=String(W.cbm);if(keep.w===undefined&&W.kg)keep.w=String(W.kg);if(keep.trips===undefined&&W.trips)keep.trips=String(W.trips)}}   // 1D19: the route it was started from
  const scrollTop=body.scrollTop;
  const scs=QS.data.scenarios||[];const sc=qsScenario();
  const cards=[`<button type="button" class="qt-scn${!QS.key?' on':''}" data-qs-pick=""><strong>Empty worksheet</strong><small>Type your own suppliers and fees below</small></button>`,
@@ -3366,7 +3366,7 @@ function qtRenderBlank(){
  qsSuggest();
  // 1C83: the lorry quotes of the route — the panel follows the route, the trips and the lorry typed
  const LP=window.BMJobLorryPick;
- const lpCtx=()=>({origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),trips:($('#qtBTrips')?.value||'').trim(),toast,
+ const lpCtx=()=>({dir:QS.dir,origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),trips:($('#qtBTrips')?.value||'').trim(),toast,
   kind:qsKind(),cbm:qsFigure($('#qtBCbm')?.value),weight:qsFigure($('#qtBWeight')?.value,true),conts:qsContCount(),equip:equipParse(QS.eq||''),post:qsPost,openQuote:qsOpenQuote,
   onTrips:v=>{QS.trips=v;const i=$('#qtBTrips');if(i&&i.value!==v)i.value=v;qsFootText()},
   onSuppliers:names=>{const was=new Set((QS.lpSups||[]).map(qsNorm));QS.sups=QS.sups.filter(n=>!was.has(qsNorm(n)));QS.lpSups=names.slice();
@@ -3747,7 +3747,7 @@ async function qtCreateBlank(btn){
    d.sections.unshift(...[...secs].map(([name,rows])=>({id:uuid(),name,rows})));
    // 1C85: the SST of a whole quotation's fees (on the fees it marks) — the supplier's SST amount
    // 1C87: its discount — taken off the supplier's total (the job has no fee below zero)
-   for(const sp of d.suppliers){const q=lp.suppliers.find(x=>qsNorm(x.name)===qsNorm(sp.name));if(q&&q.sst>0)sp.sstAmount=String(Math.round(q.sst*100)/100);
+   for(const sp of d.suppliers){const q=lp.suppliers.find(x=>qsNorm(x.name)===qsNorm(sp.name));if(q&&(q.sst>0||q.sst===0&&QS.dir==='Local'))sp.sstAmount=String(Math.round(q.sst*100+1e-6)/100);
     if(q&&q.discount>0)sp.discount=String(Math.round(q.discount*100)/100)}
    const veh=lp.types.filter(t=>t.kind==='lorry'),ves=lp.types.filter(t=>t.kind==='vessel');
    if(veh.length||ves.length)d.meta.lorry=[...veh,...ves].map(t=>t.label+(t.n>1?' × '+t.n:'')).join(', ');
@@ -4581,7 +4581,7 @@ function qaDialog(){
  $('#qaRows').addEventListener('change',()=>qaRenderDoc());
  $('#qaRows').addEventListener('input',()=>{clearTimeout(QA.docT);QA.docT=setTimeout(qaRenderDoc,250);});
  $('#qaGaps').addEventListener('change',e=>{const g=e.target.closest('[data-qa-gap]');if(g)QA.gap.set(g.dataset.qaGap,g.value);});
- $('#qaFxWrap').addEventListener('input',e=>{const c=e.target.dataset.qaFx;if(c){QA.fx[c]=e.target.value.trim();const b=$('#qaApply');const curs=[...$('#qaFxWrap').querySelectorAll('[data-qa-fx]')].map(x=>x.dataset.qaFx);b.disabled=curs.some(x=>!(Number(QA.fx[x])>0));if(!b.disabled)qaSummary();}});
+ $('#qaFxWrap').addEventListener('input',e=>{const c=e.target.dataset.qaFx;if(c){QA.fx[c]=e.target.value.trim();const b=$('#qaApply');const curs=[...$('#qaFxWrap').querySelectorAll('[data-qa-fx]')].map(x=>x.dataset.qaFx);b.disabled=curs.some(x=>!(Number(QA.fx[x])>0));if(!b.disabled){qaSummary();if(qaFromRecord())qaRenderDoc();}}});
  $('#qaApply').addEventListener('click',qaApply);
  return m;
 }
@@ -4733,7 +4733,7 @@ function qaUseRecord(whole,quiet,load){
  QA.lines=(r.lines||[]).map(l=>[l,at(l)]).filter(([l])=>!isDisc(l)).map(([l,i])=>{const u=String(l.uom||'').toUpperCase(),pc=u==='%';const rate=Number(l.rate);const row=rowOf.get(l);
   const pa=pc&&row&&row.counted?row.amount:undefined;
   const status=l.alt?'alt':l.cond==='incl'?'included':l.cond==='if'?'if':l.cond==='cost'?'at-cost':l.cond==='tba'||(pc&&pa==null)?'tba':'';
-  const cur=l.currency&&l.currency!=='MYR'?l.currency:(r.currency||'MYR');
+  const cur=l.currency||'MYR';   // 1D27: a fee that names no currency is in RM: B/L RM 180 of a paper in USD went into the job as USD 180 x 4.40
   if(cur!=='MYR'&&Number(l.fx)>0&&!(Number(QA.fx[cur])>0))QA.fx[cur]=String(l.fx);   // the record's exchange rate
   let outRate=pc?(pa!=null?pa:null):rate>0&&l.cond!=='incl'&&l.cond!=='tba'?rate:null,qty=null,qtyFromCargo=null,qtyNote='',uom=pc?'LOT':QAE.normUom(l.uom||'TRIP'),qtyFromDoc=false,quoted='';const reasons=[];
   if(pc){qty=pa!=null?1:null;if(pa!=null)quoted=`${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:' of the freight'}`}
@@ -4771,7 +4771,7 @@ function qaLumpHtml(r){if(!r)return '';const l=(r.lines||[]).filter(x=>Number(x.
 /** 1D22 · the loads the quotation has a price for: one of them goes into the job */
 function qaLoadsHtml(){const w=QA.recordWhole,C=window.BMQuoteCalc,L0=w&&QA.recordLoad&&C?C.loads(w):[];if(L0.length<2)return '';
  const L=[...new Set([C.shippedLoads(w).join('+'),QA.recordLoad].filter(k=>k.includes('+'))),...L0];   // two sizes together first
- return `<div class="qa-loads" role="group" aria-label="What this job ships"><b>This job ships</b>${L.map(k=>{const v=C.forLoad(w,k),t=C.estimate(v,qaRecordCargo(v)).total;return `<button type="button" data-qa-load="${esc(k)}" aria-pressed="${k===QA.recordLoad}">${esc(C.loadName(k))}${t>0?` <small>RM ${MONEY(t)}</small>`:''}</button>`}).join('')}</div>`}
+ return `<div class="qa-loads" role="group" aria-label="What this job ships"><b>This job ships</b>${L.map(k=>{const v=C.forLoad(w,k),e=C.estimate(v,qaRecordCargo(v)),t=e.noFx.length?0:e.total;return `<button type="button" data-qa-load="${esc(k)}" aria-pressed="${k===QA.recordLoad}">${esc(C.loadName(k))}${t>0?` <small>RM ${MONEY(t)}</small>`:''}</button>`}).join('')}</div>`}
 /** 1C87 · a quote record in the dialog: what it is, what the ticked fees come to against what the quotation comes to for
  *  this cargo, and its SST and discount for this supplier (each can be left out) */
 function qaRecordBoxHtml(){
@@ -4787,6 +4787,7 @@ function qaRecordBoxHtml(){
  const tail=`${S.disc?` · less discount RM ${MONEY(S.disc)}`:''}${pct>0&&QA.fill.sst!==false?` · SST RM ${MONEY(S.sst)}`:''}${S.disc||pct>0&&QA.fill.sst!==false?` → <b>RM ${MONEY(S.total)}</b>`:''}`;
  const ok=want>0&&Math.abs(S.fees-want)<=Math.max(0.05,want*0.0005);
  const check=blind?`<div class="qa-check-row qa-bad"><b>⚠</b><span>Some rates are per CBM, W/M, kg or ton and neither this job nor the quote record has the CBM and the weight — type them in the project details, or check each QTY.</span></div>`
+  :e&&e.noFx&&e.noFx.length?(e.noFx.every(k=>Number(QA.fx[k])>0)?`<div class="qa-check-row qa-ok"><b>✓</b><span>Ticked fees RM ${MONEY(S.fees)} with the rate you typed for ${esc(e.noFx.join(', '))}${tail}</span></div>`:`<div class="qa-check-row qa-bad"><b>⚠</b><span>Some prices are in ${esc(e.noFx.join(' and '))}. Type what 1 ${esc(e.noFx[0])} is in RM, on the left.</span></div>`)
   :want>0?`<div class="qa-check-row ${ok?'qa-ok':'qa-bad'}"><b>${ok?'✓':'⚠'}</b><span>${ok?`Ticked fees RM ${MONEY(S.fees)} — this quotation’s fees for ${whose} cargo${tail}`:`Ticked fees RM ${MONEY(S.fees)}, but this quotation’s fees come to RM ${MONEY(want)} for ${whose} cargo — a fee is unticked, changed or added.${tail}`}</span></div>`:'';
  const had=amount(sup?.sstAmount)||0,hadD=Number(sup?.discount)||0;
  const rows=[pct>0?`<label><input type="checkbox" data-qa-fill="sst" ${QA.fill.sst!==false?'checked':''}><span>SST ${esc(String(pct))}% on the ticked fees that carry it: <b>RM ${MONEY(S.sst)}</b> → this supplier’s SST amount${had>0&&!replace?` <small>(added to its RM ${MONEY(had)})</small>`:''}</span></label>`:'',

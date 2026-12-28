@@ -451,7 +451,7 @@ def _local_scenario(docs, keyed, sup_label):
         for k in {x for x in (keyed.get(d['id']) or {}).values() if x}:
             sups[k] += 1
         for fk, f in {_norm_fee(f['name']): f for f in d.get('_skeleton') or []}.items():
-            seen[fk] += 1
+            seen[fk] += 1 if f['quoted'] else 0      # 1D27: a line nobody ever priced is not usual: ticked by itself it kept every Local job "not fully priced"
             # the lorries themselves ("Transportation — 20T 40ft") are picked by type, not listed as fees
             if fk and fk not in known and f['quoted'] and not re.match(r'(lorry )?transport', _norm_fee(f['section'])):
                 extra.setdefault(fk, {'name': f['name'], 'uom': f['uom'] or ''})
