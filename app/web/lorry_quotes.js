@@ -687,13 +687,16 @@ const lineSig=l=>['vehicle','from','to','rate','per','units','availability','ava
  *  and nobody changed (its lorries stayed beside the new ones, under the first haulier's name) */
 function fillEd(E,name,r){const {got,ai}=r,D=E.d;
  if(E.read){for(const [k,x] of Object.entries(E.read.one))if(String(D[k]||'')===String(x.now||''))D[k]=x.was;for(const [k,x] of Object.entries(E.read.terms))if(String(D.terms[k]||'')===String(x.now||''))D.terms[k]=x.was;
-  D.lines=D.lines.filter(l=>!E.read.lines.has(lineSig(l)))}
+  D.lines=D.lines.filter(l=>!E.read.lines.has(lineSig(l)));D.routes=D.routes.filter(r=>!E.read.routes.has(r.k)||D.lines.some(l=>l.g===r.k&&lineFilled(l)))}
  const one={},terms={},put=(o,b,k,v)=>{o[k]={was:b[k],now:v};b[k]=v};
  if(got.quoteDate&&(!D.quoteDate||D.quoteDate===(S.today||localDay(new Date().toISOString()))&&!E.id))put(one,D,'quoteDate',got.quoteDate);   // today was only the default
  for(const k of ['supplier','ref','quoteDate','validUntil','contact','phone'])if(!String(D[k]||'').trim()&&got[k])put(one,D,k,String(got[k]).slice(0,k==='supplier'?80:60));
  if(D.terms.toll==='Not stated'&&got.terms.toll!=='Not stated')put(terms,D.terms,'toll',got.terms.toll);for(const k of ['waitFree','waitRate','payDays'])if(!D.terms[k]&&got.terms[k])put(terms,D.terms,k,got.terms[k]);
- const typed=D.lines.filter(l=>String(l.vehicle).trim()||String(l.rate).trim());const add=got.lines.slice(0,MAXL-typed.length);D.lines=typed.concat(add);D.lines.push(blankLine());
- D.source={name,ai};E.fromFile={name,n:got.lines.length,ai};E.read={one,terms,lines:new Set(add.map(lineSig))};E.dirty=true}
+ const typed=D.lines.filter(lineFilled),add=got.lines.slice(0,MAXL-typed.length),was=new Set(D.routes.map(r=>r.k));
+ // the route typed on top is the route of what is read without one; the empty one on top gives way to the ones read
+ if(D.routes.length===1){const r=D.routes[0],own=word(r.from)||word(r.to);if(own)for(const l of add){if(!word(l.from)&&!word(l.to))l.g=r.k}else if(!typed.length&&add.length){D.routes=[];was.clear()}}
+ D.lines=typed.concat(add);arrange(D);if(D.routes.length===1&&D.lines.some(lineFilled))D.lines.push({...blankLine(),g:D.routes[0].k});
+ D.source={name,ai};E.fromFile={name,n:got.lines.length,ai};E.read={one,terms,lines:new Set(add.map(lineSig)),routes:new Set(D.routes.map(r=>r.k).filter(k=>!was.has(k)))};E.dirty=true}
 function focusEd(){if(!S.ed)return;const f=S.host.querySelector(!String(S.ed.d.supplier).trim()?'.lq-form [name=supplier]':!S.ed.d.validUntil?'.lq-form [name=validUntil]':'.lq-lrow[data-i] [data-f=rate]');f&&f.focus()}
 async function importFile(file){if(!canEdit()||!file)return;
  if(file.size>25*1024*1024){toast(`${file.name} is over 25 MB`);return}
@@ -730,6 +733,23 @@ const MAXL=80;
 
 /* ───────── the form ───────── */
 const blankLine=()=>({id:'',vehicle:'',from:'',to:'',rate:'',per:'Trip',units:'',availability:'Available',availNote:'',note:''});
+/* 1D28 · a haulier quotes a route and then the price of each lorry on it: From and To stand once, on top; under them a line is
+   a lorry and its price. A quotation with more routes has a block for each. In the form a line knows its route by l.g (the k of
+   d.routes); what is saved is as before: every line with its own from and to */
+let rkN=0;
+const word=v=>String(v??'').replace(/\s+/g,' ').trim();
+const lineFilled=l=>['vehicle','rate','units','availNote','note'].some(k=>word(l[k]));
+/** every line under its route, the routes in the order they came, no route without a line to type in */
+function arrange(D){const R=D.routes=D.routes||[];
+ for(const l of D.lines){if(l.g&&R.some(r=>r.k===l.g))continue;const f=word(l.from),t=word(l.to);
+  let r=!f&&!t&&!lineFilled(l)?R[R.length-1]:R.find(r=>word(r.from)===f&&word(r.to)===t);
+  if(!r){r={k:++rkN,from:f,to:t};R.push(r)}l.g=r.k}
+ if(!R.length)R.push({k:++rkN,from:'',to:''});
+ for(const r of R)if(!D.lines.some(l=>l.g===r.k))D.lines.push({...blankLine(),g:r.k});
+ D.lines=R.flatMap(r=>D.lines.filter(l=>l.g===r.k));routesIn(D);return D}
+/** the from and to of its route into every line (an empty line has none: it is not saved) */
+function routesIn(D){const m=new Map((D.routes||[]).map(r=>[r.k,r]));for(const l of D.lines){const r=m.get(l.g);if(!r)continue;const on=lineFilled(l);l.from=on?word(r.from):'';l.to=on?word(r.to):''}}
+const routeWords=r=>{const f=word(r&&r.from),t=word(r&&r.to);return f&&t?`${f} → ${t}`:f?`from ${f}`:t?`to ${t}`:'any route'};
 /** valid for n months from a date: the day before the same date n months later (14 Dec + 1 month → 13 Jan) */
 function addMonths(iso,n){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||S.today||'');if(!m)return '';const y=+m[1],mo=+m[2]-1+n,d=+m[3];
  const last=new Date(Date.UTC(y,mo+1,0)).getUTCDate();const t=new Date(Date.UTC(y,mo,Math.min(d,last)));t.setUTCDate(t.getUTCDate()-1);return t.toISOString().slice(0,10)}
@@ -739,11 +759,32 @@ function openEditor(q,mode){if(!canEdit())return;
  else base.stamp=q?q.updatedAt:null;
  base.lines=(base.lines||[]).map(l=>({...blankLine(),...l,rate:l.rate==null?'':String(l.rate),units:l.units==null?'':String(l.units)}));
  const tm=base.terms||{};base.terms={toll:tm.toll||'Not stated',waitFree:tm.waitFree==null?'':String(tm.waitFree),waitRate:tm.waitRate==null?'':String(tm.waitRate),payDays:tm.payDays==null?'':String(tm.payDays)};
- const want=q?base.lines.length+1:3;while(base.lines.length<want)base.lines.push(blankLine());   // one empty line to type the next lorry
+ if(!q)while(base.lines.length<3)base.lines.push(blankLine());
+ arrange(base);if(q&&base.routes.length===1)base.lines.push({...blankLine(),g:base.routes[0].k});   // one empty line to type the next lorry
  S.ed={mode:mode||(q?'edit':'new'),renewOf:mode==='renew'&&q?q.id:null,id:mode==='renew'?null:(q?q.id:null),from:q?q.supplier:'',d:base,dirty:false};S.edErr='';S.armClose=false;draw();
  requestAnimationFrame(()=>{const f=S.host.querySelector(mode==='renew'?'.lq-form [name=validUntil]':'.lq-form [name=supplier]');if(f){f.focus();if(f.select)f.select()}})}
 /** 1D25 · under a line of the form: how many of its lorries the jobs use */
 function lineUse(id,l){const n=parseInt(l.units,10),h=useOf({id},l)?unitsHtml({id},{...l,units:Number.isFinite(n)?n:null}):'';return h?`<p class="lq-luse">${h}</p>`:''}
+/** From and To of a route: the first one stands on top of the form, the others on top of their lorries */
+function ftBoxes(r,n){return [['from','From','e.g. Port Klang'],['to','To','e.g. Ipoh']].map(([k,t,ph])=>`<label class="w2 ft"><span class="lq-lab">${t}${n?` (route ${n})`:''}</span><input data-rf="${k}" data-r="${r.k}" value="${esc(r[k])}" list="lqPlaces" maxlength="80" placeholder="${ph}, empty = any place"></label>`).join('')}
+/** the lorries of a route: a line is a lorry, its rate, per what, how many, whether it can be had, and the notes */
+function routeHtml(E,r,n){const d=E.d,many=d.routes.length>1,L=d.lines.map((l,i)=>[l,i]).filter(([l])=>l.g===r.k);
+ return `<section class="lq-rt${n?' next':''}" data-rt="${r.k}">
+   <div class="lq-lhead"><h3>${many?`Route ${n+1}`:'Lorries and rates'}</h3><small data-lq-rw="${r.k}">${esc(routeWords(r))}</small>${n?`<button type="button" class="lq-btn lq-sm" data-lq-rmroute="${r.k}">Remove this route</button>`:''}</div>
+   ${n?`<div class="lq-fgrid">${ftBoxes(r,0)}</div>`:''}
+   <div class="lq-lines" role="group" aria-label="${esc(many?`Lorries and rates, route ${n+1}`:'Lorries and rates')}">
+    <div class="lq-lrow lq-lth" aria-hidden="true"><span>Lorry <em>*</em></span><span class="r">Rate (RM) <em>*</em></span><span>Per</span><span class="r" title="How many lorries of this kind the supplier can give">Lorries</span><span>Availability</span><span>Availability note</span><span>Note</span><span></span></div>
+    ${L.map(([l,i],x)=>{const at=`${many?`route ${n+1}, `:''}line ${x+1}`;return `<div class="lq-lrow" data-i="${i}">
+     <input data-f="vehicle" value="${esc(l.vehicle)}" list="lqVeh" maxlength="60" placeholder="e.g. 10T lorry" aria-label="Lorry, ${at}">
+     <input data-f="rate" value="${esc(l.rate)}" inputmode="decimal" class="r" placeholder="Rate (RM)" aria-label="Rate in RM, ${at}">
+     <select data-f="per" aria-label="Per, ${at}">${PER.map(p=>`<option${p===l.per?' selected':''}>${p}</option>`).join('')}</select>
+     <input data-f="units" value="${esc(l.units)}" inputmode="numeric" class="r" placeholder="Lorries" aria-label="How many lorries, ${at}" title="How many lorries of this kind they can give">
+     <select data-f="availability" class="av ${AV_CLS[l.availability]||'ok'}" aria-label="Availability, ${at}">${AVAIL.map(([k,t,h])=>`<option value="${k}"${k===l.availability?' selected':''} title="${h}">${t}</option>`).join('')}</select>
+     <input data-f="availNote" value="${esc(l.availNote)}" maxlength="80" placeholder="Availability note" aria-label="Availability note, ${at}">
+     <input data-f="note" value="${esc(l.note)}" maxlength="160" placeholder="Note" aria-label="Note, ${at}">
+     <button type="button" class="lq-ibtn sm" data-lq-rmline="${i}" title="Remove this line" aria-label="Remove ${at}">${ICON.x}</button>${E.id?lineUse(E.id,l):''}</div>`}).join('')}
+   </div>
+   <button type="button" class="lq-btn lq-addline" data-lq-addline="${r.k}">${ICON.plus}<span>Add a lorry</span></button></section>`}
 function editorHtml(){const E=S.ed;if(!E)return '';const d=E.d;
  const vehicles=[...new Set([...(window.BMLorry?window.BMLorry.PRESETS.flatMap(g=>g.items):[]),...S.quotes.flatMap(q=>(q.lines||[]).map(l=>l.vehicle))])];
  const places=[...new Set(S.quotes.flatMap(q=>(q.lines||[]).flatMap(l=>[l.from,l.to])).filter(Boolean))].sort();
@@ -754,7 +795,7 @@ function editorHtml(){const E=S.ed;if(!E)return '';const d=E.d;
    <span class="lq-fhacts"><label class="lq-btn lq-sm" title="Read the supplier's quotation (Excel, PDF or a scan) into this form"><input type="file" class="lq-file" data-lq-import accept=".pdf,.xlsx,.xls,.xlsm,.csv,.png,.jpg,.jpeg,.webp,.tif,.tiff">${ICON.up}<span>Read a file</span></label><button type="button" class="lq-ibtn" data-lq-close aria-label="Close">${ICON.x}</button></span></header>
   <div class="lq-fbody">
    <div class="lq-fqbox">${fqHtml()}</div>${E.reading?`<p class="lq-reading" role="status"><span class="lq-spin" aria-hidden="true"></span>${esc(E.reading)}</p>`:''}
-   ${E.fromFile&&!E.reading?`<p class="lq-fromfile" role="status"><b>Read from ${esc(E.fromFile.name)}</b>${E.fromFile.n?` — ${E.fromFile.n} lorr${E.fromFile.n===1?'y':'ies'} found${E.fromFile.ai?' (read by AI)':''}. Check each line (the lorry, the rate, per what, how many lorries), then save.`:' — no lorry rate found in it. Type them in below.'}</p>`:''}
+   ${E.fromFile&&!E.reading?`<p class="lq-fromfile" role="status"><b>Read from ${esc(E.fromFile.name)}</b>${E.fromFile.n?` — ${E.fromFile.n} lorr${E.fromFile.n===1?'y':'ies'} found${E.fromFile.ai?' (read by AI)':''}. Check each line and its From and To, then save.`:' — no lorry rate found in it. Type them in below.'}</p>`:''}
    ${S.edErr?`<p class="lq-err" role="alert">${esc(S.edErr)}</p>`:''}
    <div class="lq-fgrid">
     <label class="w2"><span class="lq-lab">Supplier <em>*</em></span><input name="supplier" value="${esc(d.supplier)}" maxlength="80" list="lqSups" required placeholder="e.g. Example Haulage Sdn Bhd"></label>
@@ -765,6 +806,7 @@ function editorHtml(){const E=S.ed;if(!E)return '';const d=E.d;
      <input id="lqVU" name="validUntil" type="date" value="${esc(d.validUntil)}" required></div>
     <label><span class="lq-lab">Contact person</span><input name="contact" value="${esc(d.contact)}" maxlength="80"></label>
     <label><span class="lq-lab">Phone</span><input name="phone" value="${esc(d.phone)}" maxlength="40" inputmode="tel"></label>
+    ${ftBoxes(d.routes[0],d.routes.length>1?1:0)}
    </div>
    <fieldset class="lq-terms"><legend>Terms — what the rate leaves out <small>they change the real cost</small></legend>
     <label><span class="lq-lab">Toll &amp; permits</span><select name="terms.toll">${TOLL.map(([k,t])=>`<option value="${k}"${k===d.terms.toll?' selected':''}>${t}</option>`).join('')}</select></label>
@@ -772,22 +814,8 @@ function editorHtml(){const E=S.ed;if(!E)return '';const d=E.d;
     <label><span class="lq-lab">Waiting after that (RM / hour)</span><input name="terms.waitRate" value="${esc(d.terms.waitRate)}" inputmode="decimal" placeholder="e.g. 50"></label>
     <label><span class="lq-lab">Payment (days)</span><input name="terms.payDays" value="${esc(d.terms.payDays)}" inputmode="numeric" placeholder="e.g. 30"></label>
    </fieldset>
-   <div class="lq-lhead"><h3>Lorries and rates</h3><small>Leave From / To empty when the rate is for any route · Enter in the last box adds a line</small></div>
-   <div class="lq-lines" role="table" aria-label="Lorries and rates">
-    <div class="lq-lrow lq-lth" role="row"><span role="columnheader">Lorry <em>*</em></span><span role="columnheader">From</span><span role="columnheader">To</span><span role="columnheader" class="r">Rate (RM)</span><span role="columnheader">Per</span><span role="columnheader" class="r" title="How many lorries of this kind the supplier can give">Lorries</span><span role="columnheader">Availability</span><span role="columnheader">Availability note</span><span role="columnheader">Note</span><span></span></div>
-    ${d.lines.map((l,i)=>`<div class="lq-lrow" role="row" data-i="${i}">
-     <input data-f="vehicle" value="${esc(l.vehicle)}" list="lqVeh" maxlength="60" placeholder="e.g. 10T lorry" aria-label="Lorry, line ${i+1}">
-     <input data-f="from" value="${esc(l.from)}" list="lqPlaces" maxlength="80" placeholder="From · any" aria-label="From, line ${i+1}">
-     <input data-f="to" value="${esc(l.to)}" list="lqPlaces" maxlength="80" placeholder="To · any" aria-label="To, line ${i+1}">
-     <input data-f="rate" value="${esc(l.rate)}" inputmode="decimal" class="r" placeholder="Rate (RM)" aria-label="Rate in RM, line ${i+1}">
-     <select data-f="per" aria-label="Per, line ${i+1}">${PER.map(p=>`<option${p===l.per?' selected':''}>${p}</option>`).join('')}</select>
-     <input data-f="units" value="${esc(l.units)}" inputmode="numeric" class="r" placeholder="Lorries" aria-label="How many lorries, line ${i+1}" title="How many lorries of this kind they can give">
-     <select data-f="availability" class="av ${AV_CLS[l.availability]||'ok'}" aria-label="Availability, line ${i+1}">${AVAIL.map(([k,t,h])=>`<option value="${k}"${k===l.availability?' selected':''} title="${h}">${t}</option>`).join('')}</select>
-     <input data-f="availNote" value="${esc(l.availNote)}" maxlength="80" placeholder="e.g. 2 a week, book 3 days ahead" aria-label="Availability note, line ${i+1}">
-     <input data-f="note" value="${esc(l.note)}" maxlength="160" placeholder="e.g. toll not included" aria-label="Note, line ${i+1}">
-     <button type="button" class="lq-ibtn sm" data-lq-rmline="${i}" title="Remove this line" aria-label="Remove line ${i+1}">${ICON.x}</button>${E.id?lineUse(E.id,l):''}</div>`).join('')}
-   </div>
-   <button type="button" class="lq-btn lq-addline" data-lq-addline>${ICON.plus}<span>Add a lorry</span></button>
+   ${d.routes.map((r,n)=>routeHtml(E,r,n)).join('')}
+   <button type="button" class="lq-btn lq-addroute" data-lq-addroute title="The same supplier quotes another From and To">${ICON.plus}<span>Another route</span></button>
    <label class="lq-notesf"><span class="lq-lab">Notes — terms, what is included</span><textarea name="notes" rows="3" maxlength="1000" placeholder="e.g. Rates include driver and diesel; tolls and permits charged at cost; waiting time RM 50 / hour after 2 hours">${esc(d.notes)}</textarea></label>
   </div>
   <footer><span class="lq-fhint">Ctrl + S saves · Esc closes</span>${S.armClose?`<span class="lq-warn">${S.fq&&S.fq.items.length>S.fq.i+1?`Not saved, and ${S.fq.items.length-S.fq.i-1} more waiting. Close anyway?`:'Unsaved changes. Close anyway?'}</span><button type="button" class="lq-btn lq-danger" data-lq-discard>Discard changes</button><button type="button" class="lq-btn" data-lq-keep>Keep editing</button>`:''}
@@ -798,16 +826,20 @@ function editorHtml(){const E=S.ed;if(!E)return '';const d=E.d;
  </form></div>`}
 /** every box writes into the form's record as it is typed in, so a redraw (a toast, a line added) never loses a word */
 function keep(t){const E=S.ed;if(!E)return;if(t.name&&t.name.startsWith('terms.')){E.d.terms[t.name.slice(6)]=t.value;return}if(t.name&&t.name in E.d){E.d[t.name]=t.value;return}
+ if(t.dataset.rf){const o=E.d.routes.find(x=>x.k===+t.dataset.r);if(o){o[t.dataset.rf]=t.value;const w=S.host.querySelector(`[data-lq-rw="${o.k}"]`);if(w)w.textContent=routeWords(o)}return}
  const r=t.closest('.lq-lrow[data-i]');if(r&&t.dataset.f){const l=E.d.lines[+r.dataset.i];if(l)l[t.dataset.f]=t.value}}
 function readForm(){const f=S.host.querySelector('.lq-form');const E=S.ed;if(!f||!E)return;
  for(const k of ['supplier','ref','quoteDate','validFrom','validUntil','contact','phone','notes']){const el=f.elements[k];if(el)E.d[k]=el.value}
  for(const k of ['toll','waitFree','waitRate','payDays']){const el=f.elements['terms.'+k];if(el)E.d.terms[k]=el.value}
- f.querySelectorAll('.lq-lrow[data-i]').forEach(r=>{const l=E.d.lines[+r.dataset.i];if(!l)return;r.querySelectorAll('[data-f]').forEach(x=>{l[x.dataset.f]=x.value})})}
+ f.querySelectorAll('.lq-lrow[data-i]').forEach(r=>{const l=E.d.lines[+r.dataset.i];if(!l)return;r.querySelectorAll('[data-f]').forEach(x=>{l[x.dataset.f]=x.value})});
+ f.querySelectorAll('[data-rf]').forEach(x=>{const o=E.d.routes.find(r=>r.k===+x.dataset.r);if(o)o[x.dataset.rf]=x.value});routesIn(E.d)}
 const putQuote=q=>{S.quotes=S.quotes.some(x=>x.id===q.id)?S.quotes.map(x=>x.id===q.id?q:x):[q,...S.quotes];return q};
 async function save(){const E=S.ed;if(!E||S.saving||E.reading)return;readForm();
  const d=E.d;const local=!String(d.supplier).trim()?'Who quoted? Write the supplier':!d.validUntil?'Valid until is needed — when do these rates end?':!d.lines.some(l=>String(l.vehicle).trim()&&String(l.rate).trim())?'Add at least one lorry and its rate':'';
+ const bare=local?null:d.routes.find((r,n)=>n&&(word(r.from)||word(r.to))&&!d.lines.some(l=>l.g===r.k&&lineFilled(l)));   // a second route typed and no lorry on it
+ if(bare){S.edErr=`Route ${d.routes.indexOf(bare)+1} (${routeWords(bare)}) has no lorry yet. Add its lorry and rate, or remove the route`;draw();S.host.querySelector(`[data-rt="${bare.k}"] [data-f=vehicle]`)?.focus();return}
  if(local){S.edErr=local;draw();const k=!String(d.supplier).trim()?'supplier':!d.validUntil?'validUntil':'';const el=k?S.host.querySelector(`.lq-form [name=${k}]`):S.host.querySelector('.lq-lrow[data-i] [data-f=vehicle]');el&&el.focus();return}
- const body={...d,lines:d.lines.map(({id,vehicle,from,to,rate,per,units,availability,availNote,note})=>({id,vehicle,from,to,rate,per,units,availability,availNote,note}))};
+ const body={...d,routes:undefined,lines:d.lines.map(({id,vehicle,from,to,rate,per,units,availability,availNote,note})=>({id,vehicle,from,to,rate,per,units,availability,availNote,note}))};
  // 1C85: a new (or renewed) quotation of a haulier that already has one → replace it with a reason, or keep both
  if(!E.id&&!S.keepBoth){const c=lqConflicts(d);const ro=E.renewOf&&S.quotes.find(x=>x.id===E.renewOf);if(ro&&!c.includes(ro))c.unshift(ro);if(c.length){const pre=E.mode==='renew'?c.find(x=>x.id===E.renewOf)||c[0]:c[0];S.rep={cands:c,x:pre,body,reason:'',busy:false};lqRepPaint();return}}
  // 1D25: an edit saved over the quotation: what changes, and why (asked)
@@ -820,7 +852,8 @@ async function save(){const E=S.ed;if(!E||S.saving||E.reading)return;readForm();
   if(S.fq&&S.ed===E){S.saving=false;S.last=q.id;return fqDone('saved')}   // 1D19: the next file chosen
   S.ed=null;S.saving=false;toast(E.mode==='edit'?`${q.supplier}: saved`:`${q.supplier}: quotation saved, valid until ${dlabel(q.validUntil)}`);openQuote(q.id)}
  catch(e){S.saving=false;S.edErr=e.message;if(e.status===409){try{const fresh=(await call('/'+E.id)).quote;E.d.stamp=fresh.updatedAt;putQuote(fresh)}catch(_){}}draw();
-  const m=/^Line (\d+)/.exec(e.message);const at=m?S.host.querySelector(`.lq-lrow[data-i="${+m[1]-1}"] [data-f=${/amount/.test(e.message)?'rate':'vehicle'}]`):null;
+  const m=/^Line (\d+)/.exec(e.message),k=/how many/.test(e.message)?'units':/amount/.test(e.message)?'rate':'vehicle',l=m&&d.lines[+m[1]-1];if(l){S.edErr=e.message.replace(/^Line \d+/,word(l.vehicle)||'A line without a lorry'+(word(l.rate)?` (RM ${word(l.rate)})`:''));draw()}
+  const at=m?S.host.querySelector(`.lq-lrow[data-i="${+m[1]-1}"] [data-f=${k}]`):null;
   (at||S.host.querySelector(/Valid/.test(e.message)?'.lq-form [name=validUntil]':/supplier/i.test(e.message)?'.lq-form [name=supplier]':'.lq-form button[type=submit]'))?.focus()}}
 /* ───────── 1C85 · the same haulier already has a quotation: replace it (rate by rate what went up or down, a reason, the
    managers and the COO are e-mailed) or keep both ───────── */
@@ -897,12 +930,12 @@ function pageHtml(){if(!S.loaded)return listHead()+'<div class="ql-box ql-mute">
   if(r)return routePage(r);if(s)return supplierPage(s);if(q)return quotePage(q);if(S.page==='plan')return topBar([['Plan a trip']])+planHtml();if(S.page==='insights')return topBar([['Insights']])+insightsHtml()}
  if(S.page){put({p:'list'});NAV.swap({p:'list'})}return listPage()}
 function draw(){if(!S.host)return;if(UI.fit)UI.fit(S.host);shell();const a=document.activeElement;
- const keep=a&&S.host.contains(a)?(a.matches('[data-lq-q]')?{sel:'[data-lq-q]',p:a.selectionStart}:a.dataset&&a.dataset.lqPlan?{sel:`[data-lq-plan="${a.dataset.lqPlan}"]`,p:a.type==='date'?null:a.selectionStart}:a.closest('.lq-form')?{form:true,name:a.name,f:a.dataset.f,i:a.closest('[data-i]')?.dataset.i,p:a.selectionStart}:null):null;
+ const keep=a&&S.host.contains(a)?(a.matches('[data-lq-q]')?{sel:'[data-lq-q]',p:a.selectionStart}:a.dataset&&a.dataset.lqPlan?{sel:`[data-lq-plan="${a.dataset.lqPlan}"]`,p:a.type==='date'?null:a.selectionStart}:a.closest('.lq-form')?{form:true,name:a.name,rf:a.dataset.rf,r:a.dataset.r,f:a.dataset.f,i:a.closest('[data-i]')?.dataset.i,p:a.selectionStart}:null):null;
  const fb=S.host.querySelector('.lq-fbody');const fscroll=fb?fb.scrollTop:0;
  S.host.querySelector('.lq-view').innerHTML=pageHtml()+editorHtml();
  const nb=S.host.querySelector('.lq-fbody');if(nb)nb.scrollTop=fscroll;if(UI.plots)UI.plots(S.host);
  if(!S.ed)wirePick();
- if(keep){let n=null;if(keep.sel)n=S.host.querySelector(keep.sel);else if(keep.form)n=keep.name?S.host.querySelector(`.lq-form [name="${keep.name}"]`):S.host.querySelector(`.lq-lrow[data-i="${keep.i}"] [data-f="${keep.f}"]`);
+ if(keep){let n=null;if(keep.sel)n=S.host.querySelector(keep.sel);else if(keep.form)n=keep.name?S.host.querySelector(`.lq-form [name="${keep.name}"]`):keep.rf?S.host.querySelector(`.lq-form [data-rf="${keep.rf}"][data-r="${keep.r}"]`):S.host.querySelector(`.lq-lrow[data-i="${keep.i}"] [data-f="${keep.f}"]`);
   if(n){n.focus({preventScroll:true});try{if(keep.p!=null)n.setSelectionRange(keep.p,keep.p)}catch(_){}}}
  document.documentElement.classList.toggle('lq-modal-open',!!S.ed)}
 /** 1D19 · Export to Excel, what the page shows (1D20): each lorry on each route with the suppliers' rates of today — side by
@@ -924,6 +957,9 @@ async function csv(){const T=window.BMQuoteData;if(!T||S.exporting)return;
 function openQuote(id,line,ask){if(!S.quotes.some(x=>x.id===id))return;const here=S.page==='quote'&&S.cur===id;S.last=id;S.marks=new Set();if(!here){NAV.open({p:'quote',k:id});put({p:'quote',k:id});S.at=0}
  S.ask=ask?id:'';S.flash=line?id+':'+line:'';draw();if(!here)toTop();if(ask)focusAsk();if(!line)return;
  const f=S.host.querySelector('.flash');if(f&&f.getBoundingClientRect().bottom>innerHeight)f.scrollIntoView({block:'center'});setTimeout(()=>{S.flash='';S.host.querySelectorAll('.flash').forEach(x=>x.classList.remove('flash'))},2600)}
+/** another lorry on a route: the empty line that is there already, or a new one */
+function addLorry(k){readForm();const D=S.ed.d,own=D.lines.filter(l=>l.g===k);if(!own.length||lineFilled(own[own.length-1])){D.lines.push({...blankLine(),g:k});arrange(D);S.ed.dirty=true}draw();
+ const rs=S.host.querySelectorAll(`[data-rt="${k}"] .lq-lrow[data-i] [data-f=vehicle]`);rs[rs.length-1]?.focus()}
 let qT=0;
 function wire(host){if(host._lq)return;host._lq=true;
  host.addEventListener('click',e=>{const t=e.target.closest('a,button,[data-go]');if(!t||t.tagName==='A'||!host.contains(t)||t.disabled)return;
@@ -974,9 +1010,12 @@ function wire(host){if(host._lq)return;host._lq=true;
   if(t.hasAttribute('data-lq-fskip'))return fqDone('skipped');
   if(t.hasAttribute('data-lq-discard'))return closeEditor(true);
   if(t.hasAttribute('data-lq-keep')){S.armClose=false;S.leave=null;draw();host.querySelector('.lq-form [name=supplier]')?.focus();return}
-  if(t.hasAttribute('data-lq-addline')){readForm();S.ed.d.lines.push(blankLine());S.ed.dirty=true;draw();const rs=host.querySelectorAll('.lq-lrow[data-i] [data-f=vehicle]');rs[rs.length-1]?.focus();return}
-  if(t.dataset.lqRmline!=null){readForm();const i=+t.dataset.lqRmline;S.ed.d.lines.splice(i,1);if(!S.ed.d.lines.length)S.ed.d.lines.push(blankLine());S.ed.dirty=true;draw();
-   const rs=host.querySelectorAll('.lq-lrow[data-i] [data-f=vehicle]');(rs[Math.min(i,rs.length-1)])?.focus();return}
+  if(d.lqAddline)return addLorry(+d.lqAddline);
+  if(has('addroute')){readForm();const D=S.ed.d,r={k:++rkN,from:'',to:''},p=D.routes[D.routes.length-1];if(p&&word(p.from))r.from=word(p.from);   // mostly the same place it leaves from
+   D.routes.push(r);D.lines.push({...blankLine(),g:r.k});S.ed.dirty=true;draw();const f=S.host.querySelector(`[data-rt="${r.k}"] [data-rf=${r.from?'to':'from'}]`);f?.focus();f?.closest('.lq-rt').scrollIntoView({block:'nearest'});return}
+  if(d.lqRmroute){readForm();const D=S.ed.d,k=+d.lqRmroute;D.routes=D.routes.filter(r=>r.k!==k);D.lines=D.lines.filter(l=>l.g!==k);arrange(D);S.ed.dirty=true;draw();again('[data-lq-addroute]');return}
+  if(d.lqRmline!=null){readForm();const D=S.ed.d,i=+d.lqRmline,k=(D.lines[i]||{}).g;D.lines.splice(i,1);arrange(D);S.ed.dirty=true;draw();
+   const rs=S.host.querySelectorAll(`[data-rt="${k}"] .lq-lrow[data-i] [data-f=vehicle]`),at=D.lines.slice(0,i).filter(l=>l.g===k).length;(rs[Math.min(at,rs.length-1)])?.focus();return}
   if(t.dataset.lqValid){readForm();const d=S.ed.d;d.validUntil=addMonths(d.validFrom||d.quoteDate||S.today,+t.dataset.lqValid);S.ed.dirty=true;draw();host.querySelector('.lq-form [name=validUntil]')?.focus();return}});
  host.addEventListener('submit',e=>{if(!e.target.closest('.lq-form'))return;e.preventDefault();save()});
  host.addEventListener('input',e=>{const t=e.target;
@@ -998,12 +1037,14 @@ function wire(host){if(host._lq)return;host._lq=true;
  document.addEventListener('keydown',e=>{if(!S.ed||!host.isConnected||host.closest('.hide'))return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save();return}
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(S.armClose){S.armClose=false;S.leave=null;draw();return}closeEditor(false);return}
-  const t=e.target;if(e.key==='Enter'&&t.matches('.lq-lrow [data-f]')&&t.tagName!=='SELECT'){e.preventDefault();
-   const row=t.closest('.lq-lrow');const fs=[...row.querySelectorAll('[data-f]')];const i=fs.indexOf(t);
+  const t=e.target;
+  if(e.key==='Enter'&&t.matches('.lq-form [data-rf]')){e.preventDefault();const k=t.dataset.r,n=t.dataset.rf==='from'?host.querySelector(`[data-rf=to][data-r="${k}"]`):host.querySelector(`[data-rt="${k}"] [data-f=vehicle]`);n?.focus();n?.select?.();return}
+  if(e.key==='Enter'&&t.matches('.lq-lrow [data-f]')&&t.tagName!=='SELECT'){e.preventDefault();
+   const row=t.closest('.lq-lrow'),fs=[...row.querySelectorAll('[data-f]')],i=fs.indexOf(t);
    if(i<fs.length-1){fs[i+1].focus();fs[i+1].select&&fs[i+1].select();return}
-   const rows=[...host.querySelectorAll('.lq-lrow[data-i]')];const ri=rows.indexOf(row);
+   const rt=row.closest('[data-rt]'),rows=[...rt.querySelectorAll('.lq-lrow[data-i]')],ri=rows.indexOf(row);
    if(ri<rows.length-1){rows[ri+1].querySelector('[data-f=vehicle]').focus();return}
-   readForm();S.ed.d.lines.push(blankLine());S.ed.dirty=true;draw();const rs=host.querySelectorAll('.lq-lrow[data-i] [data-f=vehicle]');rs[rs.length-1]?.focus();return}
+   addLorry(+rt.dataset.rt);return}
   // Tab stays inside the form
   if(e.key==='Tab'){const f=host.querySelector('.lq-modal');if(!f)return;const all=[...f.querySelectorAll('input,select,textarea,button')].filter(x=>!x.disabled&&x.offsetParent);if(!all.length)return;
    if(e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all[all.length-1].focus()}else if(!e.shiftKey&&document.activeElement===all[all.length-1]){e.preventDefault();all[0].focus()}}});
@@ -1028,5 +1069,5 @@ async function go(msg){if(!S.loaded)await load();msg=msg||{};
  const pd=String(msg.plan.date||'').slice(0,10);if(pd&&pd>=(S.today||''))S.plan.date=pd;   // a job dated in the past: plan for today
  S.planAll=false;if(S.page==='plan')draw();else openPage({p:'plan'});return}
  if(msg.q!=null){Object.assign(S,{q:String(msg.q),show:'all',way:'',place:'',vk:'',at:0});if(S.page)openPage({p:'list'});else draw()}}
-window.BMLorryQuotes={mount,refresh,go,home,_test:{S,listPage,routePage,supplierPage,quotePage,insightsHtml,planHtml,supColors,chartColors,readQuotation,tableRates,vehicleKey,routeKey,everyRate,cells,cellOf,bestOf,standing,routeMap,routeOf,lorryMap,supplierMap,supplierFigures,picked,narrow,routeRows,supplierRows,quoteRows,best1,askable,askText,askAllText,groups:list=>groups(list),stateOf:(q,today)=>{const t=S.today;S.today=today;const r=stateOf(q);S.today=t;return r},addMonths}};
+window.BMLorryQuotes={mount,refresh,go,home,_test:{S,listPage,routePage,supplierPage,quotePage,insightsHtml,planHtml,supColors,chartColors,readQuotation,tableRates,vehicleKey,routeKey,everyRate,cells,cellOf,bestOf,standing,routeMap,routeOf,lorryMap,supplierMap,supplierFigures,picked,narrow,routeRows,supplierRows,quoteRows,best1,askable,askText,askAllText,groups:list=>groups(list),arrange,routeWords,fillEd,stateOf:(q,today)=>{const t=S.today;S.today=today;const r=stateOf(q);S.today=t;return r},addMonths}};
 })();

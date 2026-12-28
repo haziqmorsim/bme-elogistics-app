@@ -58,7 +58,7 @@ check('… read on the server (the same reader as supplier quotes), AI when the 
 check('… it fills what is empty and never overwrites what was typed; the file\'s date replaces today\'s default',
       "if(!String(D[k]||'').trim()&&got[k])" in lq and 'today was only the default' in lq)
 check('… says where it came from and asks to check each line', 'Read from ${esc(E.fromFile.name)}' in lq and 'Check each line' in lq)
-check('the phone form: one card a lorry, the x in the corner', 'grid-template-areas:"veh veh" "from to" "rate per" "units av" "an an" "note note"' in lqcss)
+check('the phone form: one card a lorry, the x beside its name', '.lq-lrow{grid-template-columns:repeat(2,minmax(0,1fr)) 30px}' in lqcss and '.lq-lrow [data-f=vehicle]{grid-column:1/3}' in lqcss)   # 1D28: From and To stand on top
 
 # the reader itself, on synthetic quotation text
 node = r"""

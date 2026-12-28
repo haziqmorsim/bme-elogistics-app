@@ -520,6 +520,7 @@ html[data-theme="light"] .vx-card,html[data-theme="light"] .vx-kpi,html[data-the
 .vx-post-edit>span:last-child{font-size:17px;transition:transform .15s}
 .vx-post-fee[open] .vx-post-edit>span:last-child{transform:rotate(180deg)}
 .vx-post-fields{padding:16px;border-top:1px solid var(--vx-line);background:rgba(36,49,72,.3)}
+.vx-post-core>[hidden]{display:none!important}   /* 1D28: the road km only on a lorry fee */
 .vx-post-core{display:grid;grid-template-columns:minmax(190px,1.5fr) 1fr 1fr minmax(100px,.55fr);gap:12px}
 .vx-post-fields label{display:grid;gap:6px;font-size:11.5px;font-weight:650;color:var(--vx-ink-2);margin:0;min-width:0}
 .vx-post-fields input,.vx-post-fields select{width:100%;min-width:0;box-sizing:border-box;border-radius:9px;padding:9px 10px;font-size:12px;min-height:39px;background:var(--vx-input);color:var(--vx-ink);border:1px solid var(--vx-line-2)}

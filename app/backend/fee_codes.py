@@ -155,6 +155,12 @@ def _rule(t, side, dg):
         return o('04D', '06D'), 'depot / gate charge'
     if re.search(r'\bCMC\b|\bCONTAINER\s+MAINTENANCE\b|\bAGENCY\s+RECOVERY\b|\bPORT\s+ADMIN', t):
         return o('04D', '06D'), 'container maintenance / port admin recovery'
+    # 1D28: the fee says itself that it is at the site: stage 08, whatever the side of the invoice
+    if re.search(r'\bCRAN(?:E|AGE)\b|\bLIFTING\b|\bRIGGING\b|\b(?:UN|OFF)[\s-]?LOADING\b|\bFORK\s?LIFT\b|\bPOSITIONING\b', t) and \
+            re.search(r'\b(?:AT|ON)[\s-]*(?:THE\s+)?(?:(?:JOB|PROJECT|CUSTOMER\W?S?|CLIENT\W?S?)\s*)?SITE\b', t):
+        return '08A', 'crane / unloading at the site'
+    if re.search(r'\b(?:MARINE|CARGO|TRANSIT)\b[A-Z\s/&-]*\bINSURANCE\b', t):
+        return '05C', 'marine cargo insurance'
     if re.search(r'\bCRANE\b|\bLIFTING\b|\bRIGGING\b|\bCRANAGE\b', t):
         if re.search(r'\bLOW\s*BED|\bLOWBED\b|\bLOW\s+LOADER\b|\bLORRY\b|\bTRUCK\b|\bTRAILER\b|\bFACTORY\b', t) and not re.search(r'\bVESSEL\b|\bSHIP\b', t):
             return '01B', 'crane loading onto the lorry at the factory'
