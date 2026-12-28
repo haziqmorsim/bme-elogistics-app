@@ -815,3 +815,6 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.lq-form,.qr-for
  html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.vx-table-wrap,.sw-tablewrap,.mg-table-wrap) table{min-width:0!important}
  html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-table-wrap :is(td,th button){padding-left:7px!important;padding-right:7px!important}
 }
+/* 1D32 · the title of Excel Import Center is as large as every other page's */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #landDashboard .iw-intro h2{font-size:34px!important;line-height:1.12!important}
+@media (max-width:760px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #landDashboard .iw-intro h2{font-size:28px!important}}

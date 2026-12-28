@@ -156,7 +156,7 @@ function shell(){let el=document.getElementById('jaPage');if(el)return el;
   el.addEventListener('pointerover',e=>{const t=e.target.closest&&e.target.closest('[data-k]');if(t&&!t.closest('svg'))focusK(t.dataset.k)});
   el.addEventListener('pointerout',e=>{const t=e.target.closest&&e.target.closest('[data-k]');if(t&&!t.closest('svg')&&!t.contains(e.relatedTarget))focusK('')});
   el.addEventListener('focusin',e=>{const t=e.target;if(t.matches&&t.matches('[data-ja-rate]')){if(t.dataset.was==null)t.dataset.was=t.value;if(t.dataset.row!==S.row)pick(t.dataset.row)}});
-  el.addEventListener('focusout',e=>{const t=e.target;if(t.matches&&t.matches('[data-ja-rate]')&&t.isConnected)delete t.dataset.was});
+  el.addEventListener('focusout',e=>{const t=e.target;if(t.matches&&t.matches('[data-ja-rate]')&&t.isConnected){delete t.dataset.was;const v=readRate(t.value);if(v!=null&&v!==t.value)t.value=v}});
   el.addEventListener('keydown',e=>{const t=e.target;
     if(t.matches&&t.matches('[data-ja-rate]')){   // 1C77: Enter / Shift+Enter down and up the supplier's column, Esc puts back what was there
       if(e.key==='Enter'){e.preventDefault();moveIn(t,e.shiftKey?-1:1);return}
@@ -212,7 +212,7 @@ const locked=()=>{try{return !!(api.locked&&api.locked())}catch(_){return false}
 function editCell(r,s,c,lo,hi){const b=r.bids?.[s.id]||{};const rate=String(b.rate??'');
   const v=c.kind==='price'?shown(c):null;const low=v!=null&&lo!=null&&Math.abs(v-lo)<0.005&&hi-lo>0.005;
   const q=num(b.qty);const qty=q&&q>0?q:1;const u=String(b.uom||'').trim().toUpperCase();
-  const sub=c.kind==='price'?(S.mode==='unit'&&qty!==1?`÷ ${fmtQty(qty)} ${esc(u)} = ${MONEY(c.unit)}`:`× ${fmtQty(qty)} ${esc(u)}`):b.notApplicable?'N/A':'';
+  const sub=c.kind==='price'?(S.mode==='unit'&&qty!==1?`÷ ${fmtQty(qty)} ${esc(u)} = ${MONEY(c.unit)}`:`× ${fmtQty(qty)} ${esc(u)}`):b.notApplicable?'N/A':/^\s*(?:US|USD|SGD|EUR)\b/i.test(rate)?'needs the Ex Rate (in the job)':'';
   return `<td class="ja-c edit${low?' low':''}${c.kind==='price'?'':' empty'}"><input class="ja-in" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" title="${esc(sub.replace(/&[a-z]+;/g,''))}" data-ja-rate data-row="${esc(r.id)}" data-sid="${esc(s.id)}" value="${esc(rate)}" placeholder="${b.notApplicable?'N/A':'—'}" aria-label="${esc(`Rate of ${feeName(r)} for ${s.name}`)}">${sub?`<small>${sub}</small>`:''}</td>`}
 let liveT=0;
 /** after a rate is typed: the table (the caret stays where it was), then the chart and the details of that fee */
@@ -220,10 +220,12 @@ function leftKeep(){const a=document.activeElement;
   const at=a&&a.matches&&a.matches('[data-ja-rate]')?{r:a.dataset.row,s:a.dataset.sid,p:a.selectionStart,q:a.selectionEnd,was:a.dataset.was,bad:a.classList.contains('bad'),v:a.value}:null;
   paintLeft();
   if(at){const i=document.querySelector(`#jaPage [data-ja-rate][data-row="${CSS.escape(at.r)}"][data-sid="${CSS.escape(at.s)}"]`);
-    if(i){if(at.bad){i.value=at.v;i.classList.add('bad')}if(at.was!=null)i.dataset.was=at.was;i.focus({preventScroll:true});try{i.setSelectionRange(at.p,at.q)}catch(_){}}}}
+    if(i){i.value=at.v;if(at.bad)i.classList.add('bad');/* what is being typed stays as it is typed */if(at.was!=null)i.dataset.was=at.was;i.focus({preventScroll:true});try{i.setSelectionRange(at.p,at.q)}catch(_){}}}}
 function live(rid){clearTimeout(liveT);liveT=setTimeout(()=>{if(!S.open)return;leftKeep();if(rid===S.row)paintRight()},160)}
-function typed(t){const ok=!String(t.value).trim()||num(t.value)!=null;t.classList.toggle('bad',!ok);t.setAttribute('aria-invalid',String(!ok));
-  if(!ok)return;if(api.setBid(t.dataset.row,t.dataset.sid,'rate',t.value.trim())){S.dirty=true;live(t.dataset.row)}}
+// 1D32: read as the worksheet reads it ("USD 650", "2,850.50", "1.2k", "=1400*2") — a rate in USD was called wrong here
+const readRate=v=>{const s=String(v).trim();if(!s)return '';if(!api.readRate)return num(s)!=null?s:null;return api.readRate(s)};
+function typed(t){const v=readRate(t.value),ok=v!=null;t.classList.toggle('bad',!ok);t.setAttribute('aria-invalid',String(!ok));
+  if(!ok)return;if(api.setBid(t.dataset.row,t.dataset.sid,'rate',v)){S.dirty=true;live(t.dataset.row)}}
 function moveIn(t,d){const all=[...document.querySelectorAll(`#jaPage [data-ja-rate][data-sid="${CSS.escape(t.dataset.sid)}"]`)];const n=all[all.indexOf(t)+d];
   if(n){n.focus();n.select()}}
 
@@ -325,7 +327,7 @@ function secRow(g,list,tk,span){const rows=g.rows.filter(priced);
 function secTotal(g,list,tk){const rows=g.rows.filter(priced);
   const sub=list.map(s=>{let t=0,k=0,miss=0;for(const r of rows){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}else if(c.kind==='none')miss++}return {t,k,miss}});
   const full=sub.filter(x=>x.k&&!x.miss);const lo=full.length>1?Math.min(...full.map(x=>x.t)):null;const many=new Set(full.map(x=>x.t.toFixed(2))).size>1;
-  return `<tr class="ja-subtot${g.kind?' kind':''}"><th scope="row"${tk?' colspan="2"':''} class="ja-lab"><span class="ja-tl">Total</span>${esc(g.name)}</th>${sub.map(x=>{const low=lo!=null&&many&&!x.miss&&x.k&&Math.abs(x.t-lo)<0.005;
+  return `<tr class="ja-subtot${g.kind?' kind':''}"><th scope="row"${tk?' colspan="2"':''} class="ja-lab"><span class="ja-tl">${S.mode==='quoted'?'Total':'Total as quoted'}</span>${esc(g.name)}</th>${sub.map(x=>{const low=lo!=null&&many&&!x.miss&&x.k&&Math.abs(x.t-lo)<0.005;
     return `<td class="ja-sub${low?' low':''}" title="${x.k?`RM ${MONEY(x.t)} as quoted for the ${x.k} fee${x.k===1?'':'s'} it priced in ${esc(g.name)}${x.miss?` — ${x.miss} not priced`:''}`:'Nothing priced here'}">${x.k?`<span class="ja-amt"><i>RM</i>${MONEY(x.t)}</span>`:'—'}${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}
 function paintLeftSel(){document.querySelectorAll('#jaPage tr[data-ja-row]').forEach(tr=>{const on=tr.dataset.jaRow===S.row;tr.classList.toggle('on',on);tr.setAttribute('aria-selected',String(on))})}
 
@@ -570,6 +572,8 @@ function kmPoints(){const d=S.kmData||{};const all=[...(d.comparable||[]),...(d.
       route:[x.origin,x.destination].filter(Boolean).join(' → '),same:!x.otherRoute,label:x.kmLabel||'',checked:!!x.comparable,size:sizeOf(x),
       id:x.id||'',source:x.source||'',project:x.project||'',fee:x.fee||'',net:Number(x.net)||null,qty:Number(x.quantity)||null})}
   return out}
+/** why this job's lorry has no km: by sea, the job's From and To are two ports — the lorry's own trip has to be in the fee's name */
+const kmWhy=()=>/sea|air/.test(String(S.kmData&&S.kmData.routeKm&&S.kmData.routeKm.mode||''))?'the lorry’s trip is not known. Write it in the fee name, e.g. “Haulage Subang to Port Klang”':'this job’s km is not known. Pick Origin and Destination from the suggestions';
 function kmModel(){const d=S.kmData;const row=curRow();if(!row||!d)return null;
   const list=sups();const known=d.routeKm||null;
   const mine=list.map(s=>({s,m:api.measure?api.measure(S.row,s.id,known):null})).filter(x=>x.m);
@@ -664,13 +668,14 @@ function kmTiles(M,B){const j=M.job;const F=fairOf(B);const T=B?trendOf(B):null;
   const bands=distBands(M);const jb=j?bands.find(b=>j.km>=b.a&&j.km<b.b):null,far=bands[bands.length-1];
   return kpis([
     F?{k:'Fair price for this trip',v:`RM ${MONEY(F.fair)}`,u:'/ trip',sub:`${F.ranged?`usual ${short(F.lo)}–${short(F.hi)} · `:''}${B.n} trip${B.n===1?'':'s'} of ~${fmtKm(j.km)} km${T&&Math.abs(T.pct)>=0.5?` · market <em class="${offCls(T.pct)}" title="The rate per km of these trips, ${esc(T.half)}">${T.pct>0?'▲ +':'▼ −'}${Math.abs(T.pct).toFixed(1)}%</em>`:''}`}
-     :{k:'Fair price for this trip',v:'—',sub:!j?'<em class="warn">this job’s km is not known — pick Origin and Destination from the suggestions</em>':M.all?'no earlier trip for these filters':'no earlier trip of this fee with a km yet'},
+     :{k:'Fair price for this trip',v:'—',sub:!j?`<em class="warn">${kmWhy()}</em>`:M.all?'no earlier trip for these filters':'no earlier trip of this fee with a km yet'},
     best?(V=>({k:'Best quote',v:`RM ${MONEY(best.now.v)}`,u:'/ trip',sub:`${key(best.s.color)}${esc(best.s.name)}${V?` — <em class="${vCls(V)}">${V.word}</em>, ${Math.abs(V.d)<0.5?'the fair price':`RM ${MONEY(Math.abs(V.d))} ${V.d<0?'under':'over'} the fair price`}`:''}`}))(verdict(best.now.v,F))
-        :{k:'Best quote',v:'—',sub:'no trip price in this job'},
+        :{k:'Best quote',v:'—',sub:!j?'shown when the km is known':'no trip price in this job'},
     bands.length>=2?{k:'RM / km by distance',v:jb?`RM ${MONEY(jb.med)}`:'—',u:jb?'/ km':'',svg:bandsSvg(bands,j?j.km:0),sub:`${jb?`trips of ${jb.l} km, like this one`:'this job’s km is not known'}${far&&far!==jb?` · <span class="nw">${far.l} km: RM ${MONEY(far.med)} / km</span>`:''}`}
       :{k:'RM / km by distance',v:'—',sub:'every trip is about this distance'}])}
 function plotBench(W,H){const M=kmModel();if(!M)return {html:'',hits:[]};const B=benchOf(M);const rows=benchRows(M,B);const F=fairOf(B);
   if(!rows.length)return {html:'<div class="ja-wait">No supplier of this job has a trip price or an earlier trip of this distance.</div>',hits:[]};
+  if(!M.job)return {html:`<div class="ja-wait">${kmWhy().replace(/^./,c=>c.toUpperCase())}.</div>`,hits:[]};
   if(!F)return {html:'<div class="ja-wait">No fair price yet — no earlier trip of this fee with a km for these filters.</div>',hits:[]};
   const jk=F.jk,narrow=W<470,L=narrow?104:172,R=narrow?70:112,pt=30,pb=22;const ih=Math.max(30,H-pt-pb),rh=ih/rows.length,iw=Math.max(80,W-L-R);
   const vals=[F.lo,F.hi,F.fair,...rows.flatMap(r=>[r.now&&r.now.v,r.lq&&r.lq.perKm*jk,r.li&&r.li.perKm*jk])].filter(v=>v>0);
@@ -732,7 +737,7 @@ function kmStatsHtml(M,v,B){const j=M.job;const typKm=B&&B.typ?B.typ:null;const 
   if(!rows&&!typRow)return '';
   return `<div class="ja-stats"><table><thead><tr><th scope="col">Supplier</th><th scope="col">This job · RM / km</th><th scope="col">Last quote · RM / km</th><th scope="col">Last invoice · RM / km</th><th scope="col">vs typical</th></tr></thead><tbody>${rows}${typRow}</tbody></table></div>`}
 function kmCaption(M,v,B){const j=M.job;const bits=[];
-  if(v==='dist')bits.push(j?`This job <b>${fmtKm(j.km)} km</b>${j.trips>1?` × ${fmtQty(j.trips)} trips`:''} — ${esc(j.label||'road distance')}`:'<span class="warn">This job’s km is not known — pick Origin and Destination from the suggestions in the job header</span>');
+  if(v==='dist')bits.push(j?`This job <b>${fmtKm(j.km)} km</b>${j.trips>1?` × ${fmtQty(j.trips)} trips`:''} — ${esc(j.label||'road distance')}`:`<span class="warn">${kmWhy()}</span>`);
   else if(j)bits.push(`This trip <b>${fmtKm(j.km)} km</b>${j.trips>1?` × ${fmtQty(j.trips)}`:''} — ${esc(j.label||'road distance')}`);
   bits.push(M.spec.known?`lorry <b>${esc(M.spec.label)}</b> — only this size compared`:'<span class="warn">no lorry size on this fee — every size is in; write it (e.g. 20ft, 10T) to compare the same lorry</span>');
   if(v==='km'&&B&&B.n)bits.push(B.all?`fair price from ${B.n} trips of every distance (none near this one)`:`fair price${B.n>=3?' and usual range (the middle half)':''} from ${B.n} trip${B.n===1?'':'s'} of ${fmtKm(B.lo)}${B.hi-B.lo>=1?'–'+fmtKm(B.hi):''} km by every supplier — this route, and within ±${Math.round(B.f*100)}% of the km`);

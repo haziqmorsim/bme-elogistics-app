@@ -689,7 +689,7 @@ def history(entries, origin, dest, lorry_text, band=0, exclude_ref='', any_route
     for r in rows:
         if r.get('unitRate') is None or r['unitRate'] <= 0:
             continue
-        if exclude_ref and r.get('source') == 'quotation' and str(r.get('ref') or '') == exclude_ref:
+        if exclude_ref and r.get('source') == 'quotation' and (str(r.get('ref') or '') == exclude_ref or job_numbers.same(r.get('ref'), exclude_ref)):
             continue                                         # the quotation being compared is not its own history
         have = lorry('%s %s' % (r.get('fee') or '', str(r.get('equipment') or '').replace('·', ' ')))
         crane_rec = have['kind'] in ('crane', 'forklift')
@@ -977,7 +977,7 @@ def fee_history(entries, fee, origin='', dest='', equipment='', uom='', exclude_
     for r in res.get('results') or []:
         if r.get('unitRate') is None or r['unitRate'] <= 0:
             continue
-        if exclude_ref and r.get('source') == 'quotation' and str(r.get('ref') or '') == exclude_ref:
+        if exclude_ref and r.get('source') == 'quotation' and (str(r.get('ref') or '') == exclude_ref or job_numbers.same(r.get('ref'), exclude_ref)):
             continue
         name = _clean(r.get('supplier'), 80) or 'Supplier not recorded'
         key = cost_history._supplier_text(name)

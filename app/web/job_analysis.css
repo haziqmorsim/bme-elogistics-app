@@ -763,3 +763,15 @@ html body .ja .ja-table tbody th,html body .ja .ja-left.c2 .ja-table tbody th{mi
 html body .ja .ja-table tbody th b{overflow-wrap:anywhere}
 html body .ja .ja-table td.ja-c em,html body .ja .ja-left.c1 .ja-table td.ja-c em{display:block;margin:1px 0 0}
 html body .ja .ja-table thead th:not(:first-child):not(.ja-tk-h){min-width:0}
+
+/* 1D32: what stands under a figure is read whole: two lines when it needs them ("RM 123.01 under the fair price" was cut) */
+@media (min-height:761px){html body .ja .ja-kpi>small{display:-webkit-box;white-space:normal;-webkit-line-clamp:3;font-size:11px}
+ html body .ja .ja-detail .ja-cap{-webkit-line-clamp:4}}
+/* 1D32: the table view fits its card: names, numbers and routes wrap, words stand left, the price is never cut off */
+html body .ja .ja-tablev td:nth-child(n+2):nth-child(-n+5),html body .ja .ja-tablev th:nth-child(n+2):nth-child(-n+5){text-align:left}
+html body .ja .ja-tablev td:nth-child(2),html body .ja .ja-tablev td:nth-child(4),html body .ja .ja-tablev td:nth-child(5){white-space:normal;overflow-wrap:anywhere;min-width:74px}
+html body .ja .ja-tablev td:nth-child(n+6){font-weight:650;color:var(--ja-ink)}html body .ja .ja-tablev th,html body .ja .ja-tablev td{padding:7px 8px}
+html body .ja .ja-svcv .ja-table td.ja-c,html body .ja .ja-svcv .ja-table td.ja-svcv-st{padding-left:10px;padding-right:10px}
+html body .ja .ja-svcv .ja-table td.ja-c small{white-space:normal}
+@media (min-width:861px){html body .ja .ja-svcv .ja-table td.ja-c small{white-space:nowrap}html body .ja .ja-svcv .ja-table .ja-svcv-note{min-width:70px}html body .ja .ja-svcv .ja-table tbody th,html body .ja .ja-svcv .ja-table tfoot th.ja-lab{max-width:210px;white-space:normal}}
+html body .ja .ja-svcv .ja-table tr.ja-svcv-row>*{padding-top:8px!important;padding-bottom:8px!important}html body .ja .ja-svcv .ja-table thead th:nth-child(n+4){text-align:left}

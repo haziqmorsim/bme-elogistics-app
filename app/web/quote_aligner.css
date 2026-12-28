@@ -80,7 +80,8 @@ html[data-theme="light"] :is(.qa-table input,.qa-table select){background:#fff}
 .qa-num input{width:84px;text-align:right;font-variant-numeric:tabular-nums}
 .qa-table td:nth-child(4) input{width:58px}.qa-table td:nth-child(5) input{width:86px;text-transform:uppercase}
 .qa-ratebox{display:flex;align-items:center;gap:5px}
-.qa-cur{padding:3px 6px;border-radius:6px;font:800 10px/1 "Cascadia Mono",Consolas,monospace;color:#fcd34d;background:rgba(251,191,36,.14)}
+.qa-tnote{margin:6px 0 10px;padding:8px 10px;border-radius:8px;background:var(--c-warnSoft,#fbf0dc);color:var(--c-warn,#a35c00);font-size:12.5px;line-height:1.45}.qa-tnote[hidden]{display:none}.qa-sum{display:block;margin-top:4px;font-size:11.5px;color:var(--c-warn,#a35c00)}
+.qa-cur{padding:3px 6px;border-radius:6px;font:800 10px/1 "Cascadia Mono",Consolas,monospace;color:var(--c-warn,#8a5a00);background:var(--c-warnSoft,#fdf0d5)}
 .qa-hinted{border-style:dashed!important;color:var(--qx-ink-2)!important}
 .qa-target select{width:100%;min-width:140px;max-width:none;text-overflow:ellipsis}.qa-line{overflow-wrap:anywhere}
 .qa-pill{display:inline-block;padding:3px 9px;border-radius:999px;font:750 10.5px/1.4 "Inter",system-ui,sans-serif;white-space:nowrap}
@@ -234,3 +235,16 @@ html[data-theme="light"] .qa-lump b{color:#1b2a49}
 .qa-ck b{font-weight:750;margin-right:2px}
 .qa-ck span{padding:2px 9px;border-radius:999px;border:1px solid rgba(251,191,36,.45);overflow-wrap:anywhere}
 html[data-theme="light"] .qa-ck{color:#92400e;background:#fffbeb}
+/* 1D32 · on a phone a line's rate, quantity and unit stand side by side; the name of a fee not quoted is read in full */
+.qa-gap-list b{white-space:normal;overflow-wrap:anywhere}
+@media (max-width:640px){
+  html body #qaDialog:not(#a):not(#b) table.qa-table.bm-stack:not(#c)>tbody tr{display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1fr);column-gap:10px}
+  html body #qaDialog:not(#a):not(#b) table.qa-table.bm-stack:not(#c)>tbody tr>td{min-width:0;width:auto!important}
+  html body #qaDialog:not(#a):not(#b) table.qa-table.bm-stack:not(#c)>tbody tr>td:is(.qa-line,.qa-target){grid-column:1/-1}
+  html body #qaDialog:not(#a):not(#b) table.qa-table.bm-stack:not(#c)>tbody tr>td.qa-use{grid-column:1/-1}
+  html body #qaDialog:not(#a):not(#b) table.qa-table.bm-stack:not(#c)>tbody tr>td :is(input[data-qa-f],.qa-ratebox){width:100%!important;max-width:none!important;min-width:0!important}
+  html body #qaDialog:not(#a):not(#b) .qa-gap-list li{flex-wrap:wrap}
+  html body #qaDialog:not(#a):not(#b) .qa-gap-list li>span{flex:1 1 100%}
+  html body #qaDialog:not(#a):not(#b) .qa-gap-list select{width:100%!important;max-width:none!important}
+}
+#qaDialog .qa-cur{white-space:nowrap!important;flex:none}

@@ -67,7 +67,7 @@ check('the scenario\'s own fee for what the quotes give is unticked (barge, frei
       'function qsIsQuoteFee(f,kinds' in wb and 'const QS_NOT_FREIGHT=' in wb)
 
 # ── 4 · Analysis top to bottom ────────────────────────────────────────────────────────────────────────────────
-check('Analysis: a section\'s total under its fees', 'function secTotal(g,list,tk)' in ja and 'body+=secTotal(sec,list,tk)' in ja and '<span class="ja-tl">Total</span>${esc(g.name)}' in ja)
+check('Analysis: a section\'s total under its fees', 'function secTotal(g,list,tk)' in ja and 'body+=secTotal(sec,list,tk)' in ja and "S.mode==='quoted'?'Total':'Total as quoted'" in ja)
 check('Analysis: the grand total is the last line (fees, discount, SST, fumigation & insurance above it)', '<tfoot>${foot}</tfoot>' in ja and "footRow('ja-foot-adj','Discount'" in ja
       and "footRow('ja-foot-adj','SST'" in ja and '+grandRow;' in ja and '</tr>${grandRow}</thead>' not in ja)
 # 1C85: kept in view it covered the lines above it — it is the last line and scrolls with the table

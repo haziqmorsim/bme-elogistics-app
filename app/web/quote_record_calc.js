@@ -143,9 +143,11 @@
   const W_OTHER = /fumigat|insurance|insurans|ispm|phyto|cancel|batal|penalt|bank\s+charge|admin\s+for\s+payment|discount|rebate|potongan|diskaun/i;
   const W_ALLIN = /\ball[\s-]*in\b|door[\s-]*to[\s-]*(door|port)|port[\s-]*to[\s-]*door|\bd2d\b|\bdtd\b|\bddp\b|\bdap\b\s+rate|total\s+package|lump\s*sum\s+(rate|price)\s+for\s+(the\s+)?shipment/i;
   const W_HAUL = /transport|haulage|lorry|lorries|truck|trailer|flatbed|low\s*-?(bed|loader)|prime\s+mover|deliver|pick[\s-]*up|collection|cartage|tipper|wheeler|\b\d{1,2}\s*-?\s*(t|ton|tonne)s?\b.*\b(lorry|truck)|crane|forklift|rigg|lifting|hiab|mobili[sz]|demobili[sz]|manpower|man\s*power|labou?r|worker|unload|offload|loading|escort\s+vehicle|waiting|standby|toll|overnight|pengangkutan|\blori\b|\btrak\b|treler|hantar|penghantaran|memunggah|punggah|\bmuat\b|pekerja|buruh|menunggu|\btol\b|kren/i;
-  const W_DOCS = /custom|kastam|declar|pengisytiharan|borang|document|dokumen|permit|lesen|licen[cs]e|\bk[1-9]\b|smk|forwarding|agency|ejen|miti|micci|sirim|endorse|cpc|certificate|sijil|\bcoo\b|form\s+[a-z]\b|\bb\s*\/\s*l\b|bill\s+of\s+lading|way\s*bill|\bawb\b|\bd\s*\/\s*o\b|delivery\s+order|\bedi\b|manifest|telex|courier|duty|duti|cukai|\btax\b/i;
-  const W_PORT = /terminal|\bthc\b|handling|pengendalian|depot|gate|cfs|warehouse|gudang|storage|simpanan|stuff|port\s+(charge|due)|pelabuhan|wharf|berth|attendance|removal|lift\s*(on|off)|lolo|seal|demurrage|detention|plug|reefer|scanning|\bweigh(ing|bridge)?\b/i;
-  const W_FREIGHT = /freight|tambang|\bbaf\b|\bcaf\b|\blss\b|\blsf\b|bunker|fuel|surcharge|\bgri\b|peak\s+season|\bpss\b|vessel|shipping\s+line|sea\s+transport|ocean|air\s+cargo/i;
+  const W_DOCS = /custom|kastam|declar|pengisytiharan|borang|document|dokumen|permit|lesen|licen[cs]e|\bk[1-9]\b|smk|forwarding|agency|ejen|miti|micci|sirim|endorse|cpc|certificate|sijil|\bcoo\b|form\s+[a-z]\b|\bb\s*\/\s*l\b|bill\s+of\s+lading|way\s*bill|\bawb\b|\bd\s*\/\s*o\b|delivery\s+order|\bedi\b|manifest|telex|courier|duty|duti|cukai|\btax\b|\bc\s*\/\s*o\b|\bhs\s+code\b|late\s+(doc\w*\s+)?submission/i;
+  const W_PORT = /terminal|\bthc\b|handling|pengendalian|depot|gate|cfs|warehouse|gudang|storage|simpanan|stuff|port\s+(charge|due)|pelabuhan|wharf|berth|attendance|removal|lift\s*(on|off)|lolo|seal|demurrage|detention|plug|reefer|scanning|\bweigh(ing|bridge)?\b|pallet|handover|\beir\b/i;
+  // 1D32: what belongs to the lorry although its name says fuel, detention, permit or survey
+  const ROAD_FEE = /^\s*(haulage|transport\w*|trucking|lorry|inland)\b.*\b(fuel|surcharge)\b|\b(trailer|lorry|truck|prime\s+mover)\s+detention\b|\b(extra|additional)\s+drops?\b|\blast[\s-]*mile\b|\bcross[\s-]*dock|\bshunt|\btransfer\s+to\s+(the\s+)?yard\b|\bescort\b|\bjpj\b|\broad\s+permit\b|\broute\s+survey\b|\bsurvey\s+of\s+route\b/i;
+  const W_FREIGHT = /freight|tambang|\bbaf\b|\bcaf\b|\blss\b|\blsf\b|bunker|fuel|surcharge|\bgri\b|peak\s+season|\bpss\b|vessel|shipping\s+line|sea\s+transport|ocean|air\s+cargo|imbalance|\bcic\b|security\s+fee|\bets\b|emission|\bcanal\b/i;
   /** the kind of a fee: the kind it was read or set as; else by its name (the fee families of quote_aligner.js, then the
    *  words above, English and Malay); a rate per CBM / W/M / ton from one place to another is the freight; else by its heading */
   function bucketOf(l, rec) {
@@ -161,6 +163,7 @@
     if (/^\s*(1\s*x\s*)?(20|40|45)\s*'?\s*(gp|dc|dv|hc|hq|fr|ot|rf|ft)?\s*'?\s*(container)?\s*$/i.test(t)) return rec && rec.mode === 'Land' ? 'haul' : 'freight';
     if (/stevedor|tally|lashing/i.test(t)) return 'port';
     if (/^\s*(any\s+)?(other|others|misc\w*|sundr\w*|lain-lain)\b|\bincidental\s+charges?\b/i.test(t) && !f) return 'other';
+    if (ROAD_FEE.test(t)) return 'haul';
     if (/\bagency\s+(fee|charges?)\b|customs?\s+agent|ejen/i.test(t)) return 'docs';
     if (W_ALLIN.test(t) && !/^(HAULAGE)$/.test(f)) return 'freight';
     if (/\b(ocean|sea|air|coastal|barge|marine)\s+freight\b|^\s*freight\b/i.test(t)) return 'freight';

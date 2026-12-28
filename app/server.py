@@ -2181,7 +2181,10 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/quotation-board/fee-aliases':
             # V164A: learned supplier wording -> quotation fee row (wording only, never prices).
             import quotation_fee_alias
-            return self.respond(200,{'aliases':quotation_fee_alias.list_aliases()})
+            names=[]   # 1D32: Master List › Fee name mapping counts here too
+            try:import fee_aliases;names=[[x['alias'],x['type']] for x in fee_aliases.listing()]
+            except Exception:pass
+            return self.respond(200,{'aliases':quotation_fee_alias.list_aliases(),'names':names})
         if url.startswith('/api/quotation-lorry-quotes'):
             # 1C77 · Shipping › Lorry Quotes: the hauliers' rate cards (same access as the other Shipping pages)
             import lorry_quotes

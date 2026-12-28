@@ -138,8 +138,10 @@ function parse(input,opts){opts=opts||{};
   let quoted=false,section={name:'',cur:'',excluded:false,optional:false,terms:false},head=null,pending=null,last=null,totalBlock=false,parent=null;const taxes=[];
   // supplier: the first company-style name in the letterhead (page 1 top, or a repeated header line)
   const CO=/\b(sdn\.?\s*bhd|bhd|berhad|pte\.?\s*ltd|co\.?,?\s*ltd|limited|llc|inc\.?|logistics|shipping|freight|forwarding|transport|express|agency|lines?)\b/i;
+  // 1D32: a line of the quotation is not its supplier ("Freight surcharge RM 90 / cntr x 2", "Ocean freight")
+  const isPrice=t=>/\b(?:rm|myr|usd|us\$|sgd|eur)\s*\d|\d\s*(?:\/|per\b)|\bper\s+(?:cbm|container|cntr|trip|set|b\/?l|kg|ton)\b/i.test(t)||!/\b(?:sdn|bhd|ltd|llc|inc|co)\b/i.test(t)&&!!A().family(t)&&/^(?:\W*(?:ocean|sea|air|inland|local|land|road|basic|freight|transport\w*|surcharges?|charges?|fees?|cost|shipping|line|agency|rates?|and|&))+\W*$/i.test(t);
   const coGuess=[],coSig=[];for(const p of pages)for(const l of p.lines){const t=clean(l.cells.map(c=>c.t).join(' ').replace(/\s*\(\s*[\d-]+[a-z]?\s*-?\s*[a-z]?\s*\)\s*$/i,''));if(t&&l.cells.length===1&&CO.test(t)&&!/\b(quot(ation|e)|invoice|rates?|tariff)\b/i.test(t)&&t.split(' ').length<=8&&!/[:@|]|\d/.test(t)&&upperRatio(t)>=.6)coSig.push(t.slice(0,80))}
-  for(const p of pages.slice(0,1))for(const l of p.lines.slice(0,8)){const t=clean(l.cells.map(c=>c.t).join(' '));if(t&&CO.test(t)&&!/\b(quot(ation|e)|invoice|rates?|tariff)\b/i.test(t)&&t.split(' ').length<=9&&!/[:@]|\d{3}/.test(t)&&!/^(to|attn|attention|customer|bill to)\b/i.test(t))coGuess.push(t.replace(/\s*\([^)]*\)\s*$/,'').slice(0,80))}
+  for(const p of pages.slice(0,1))for(const l of p.lines.slice(0,8)){const t=clean(l.cells.map(c=>c.t).join(' '));if(t&&CO.test(t)&&!/\b(quot(ation|e)|invoice|rates?|tariff)\b/i.test(t)&&t.split(' ').length<=9&&!/[:@]|\d{3}/.test(t)&&!/^(to|attn|attention|customer|bill to)\b/i.test(t)&&!isPrice(t))coGuess.push(t.replace(/\s*\([^)]*\)\s*$/,'').slice(0,80))}
   const ign=(p,l,text,reason)=>{if(/\d/.test(text))ignored.push({page:p.page,text:text.slice(0,240),reason})};
   for(const p of pages){pending=null;last=null;
     for(const l of p.lines){const text=clean(l.cells.map(c=>c.t).join(' '));if(!text)continue;

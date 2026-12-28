@@ -47,6 +47,10 @@ cases.push({ shipmentAnchors: { shipmentWeightKg: 376 }, code: '05A', netRM: 1 }
 cases.push({ quantity: 2.5, uom: 'MT', code: '05A', netRM: 1 });
 cases.push({ quantity: 1200, uom: 'KGS', code: '05A', netRM: 1 });
 cases.push({ weightKg: 170, code: '04A', netRM: 1 });
+// 1D32: the trip a lorry fee names itself on a job by sea; an import's lorry drives after the sea; "trucking" is a lorry
+for (const [o, d] of [['Port Klang', 'Surabaya, Indonesia'], ['Shanghai', 'Boilermech, Subang'], ['Boilermech, Subang', 'Kuching'], ['Boilermech, Subang', 'Port Klang']])
+  for (const t of ['Haulage Subang to Port Klang', 'Trucking from Port Klang to Boilermech, Subang', 'Haulage 40HC Subang to Westport (one way)', '10 ton lorry Subang to Port Klang', 'Haulage Subang to Port Klang 40HC', 'Delivery to factory', 'Trucking', 'Cartage charges'])
+    cases.push({ origin: o, dest: d, description: t, quantity: 2, uom: 'TRIP', netRM: 1800 });
 const pick = f => f && { km: f.km ?? null, total: f.total ?? null, trips: f.trips ?? null, scope: f.scope ?? null, billed: !!f.billed, label: f.label ?? null, reason: f.reason ?? null };
 const out = cases.map(r => ({ r, fee: pick(T.feeKm(r)), lorry: T.lorryT(r), cargo: T.cargoT(r) }));
 process.stdout.write(JSON.stringify(out));

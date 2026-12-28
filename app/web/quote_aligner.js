@@ -67,6 +67,7 @@ const FAMILY_LABEL={TAX:'Tax',THC_INCREASE:'THC increase',LSF:'Low-sulphur fuel 
 function family(text){const s=' '+std(text)+' ';
   // a line that starts with the transport ("Pick up Subang to CFS", "Trucking to depot") is transport, wherever it goes
   if(/^\s*(pick\s*-?\s*up|trucking|haulage|transport(ation)?|lorry|prime\s+mover|delivery(?!\s+order))\b/i.test(s)&&/\b(to|from|ex)\b/i.test(s))return 'HAULAGE';
+  if(/^\s*(haulage|transport\w*|trucking|lorry|inland)\b.*\b(fuel|surcharge)\b/i.test(s))return 'HAULAGE';   // 1D32: the lorry's fuel, not the ship's bunker
   for(const [k,re] of FAMILIES)if(re.test(s))return k;return ''}
 
 /* ── equipment ── */
@@ -196,19 +197,25 @@ function rowText(row){return String(row.name||'')+' '+String(row.description||''
    for the quote line; the sheet's section or the row name says it for the row. BoilerMech ships out of Port Klang, so a
    sheet row that names Port Klang / Westports / the factory is an origin row. */
 const DEST_RX=/\b(destination|import|discharge|arrival|pod|dthc)\b/i,ORIG_RX=/\b(origin|export|loading|pol|departure|othc)\b/i;
-function lineSide(line){const s=String(line.section||'');if(DEST_RX.test(s))return 'dest';if(ORIG_RX.test(s))return 'orig';
+// 1D32: on an import job Port Klang and the factory are where the goods arrive
+const HOME_RX=/\b(port\s*klang|pklg|pkl|westports?|northport|subang|bsb|boilermech|factory)\b/i;
+function lineSide(line,dir){const s=String(line.section||'');if(DEST_RX.test(s))return 'dest';if(ORIG_RX.test(s))return 'orig';
+  // the name says it itself: "Destination THC", "Import customs clearance", "DTHC"
+  const n=root.BMFeeTypes?root.BMFeeTypes.classify(line.description).side:'';if(n==='DESTINATION')return 'dest';if(n==='ORIGIN')return 'orig';
+  if(dir==='Import'){if(HOME_RX.test(String(line.description||''))&&(line.family||family(line.description))==='HAULAGE')return 'dest'}
   // a lorry line says itself which end it is: "DELIVERY TILL DOOR" is at the destination, "pick up / collection" at the factory
   const d=String(line.description||'')+' '+String(line.raw||'');const fam=line.family||family(line.description);
   if(fam==='HAULAGE'){const origin=/\b(port\s*klang|pklg|westports?|northport|from\s+(the\s+)?(factory|subang|bsb|boilermech))\b/i.test(d);
     if(/\bdeliver(y|ed)?\b/i.test(d)&&!/\bdelivery\s+order\b/i.test(d)&&!origin)return 'dest';
     if(/\b(pick\s*-?\s*up|collection)\b/i.test(d))return 'orig'}
   return ''}
-function rowSide(row){const sec=String(row.secName||'');if(DEST_RX.test(sec))return 'dest';if(ORIG_RX.test(sec))return 'orig';
+function rowSide(row,dir){const sec=String(row.secName||'');if(DEST_RX.test(sec))return 'dest';if(ORIG_RX.test(sec))return 'orig';
   const t=String(row.name||'');if(DEST_RX.test(t)&&!ORIG_RX.test(t)&&!/\b(from|ex)\s+(port\s*klang|pklg|westports?|northport)\b/i.test(t))return 'dest';
-  if(ORIG_RX.test(t)||/\b(port\s*klang|pklg|pkl|westports?|northport|subang|factory)\b/i.test(t))return 'orig';return ''}
+  if(ORIG_RX.test(t))return 'orig';if(HOME_RX.test(t))return dir==='Import'?'dest':'orig';return ''}
 // charges that are the same whichever end the supplier lists them under
 const ANY_SIDE=new Set(['OCEAN_FREIGHT','INSURANCE','FUMIGATION','TAX','AIR_FREIGHT']);
-function score(line,row,aliases){
+const FT=()=>root.BMFeeTypes;
+function score(line,row,aliases,dir){
   const ln=norm(line.description),rn=norm(row.name);
   if(ln&&rn&&ln===rn)return {score:1,kind:'exact',why:'Same wording'};
   const rt=rowText(row);
@@ -217,10 +224,16 @@ function score(line,row,aliases){
   if(clash)return {score:0,kind:'weak',why:(FAMILY_LABEL[f1]||f1)+' ≠ '+(FAMILY_LABEL[f2]||f2)};
   if(aliases&&ln&&aliases.has(ln)&&aliases.get(ln).has(rn))return {score:.99,kind:'learned',why:'Matched before by your team'};
   let s=0;const fa=line.family||family(line.description),fb=family(rt);const why=[];
+  // 1D32: the same map of fee names as the invoice check decides first — two different fees never share a row
+  const same=FT()?FT().sameFee(line.description,row.name):null;
+  if(same==='')return {score:0,kind:'weak',why:'Another fee: '+(FT().label(line.description)||'')};
+  if(same==='extra')return {score:.3,kind:'weak',why:'Charged beside this fee'};
   // 1C23: a Miri destination charge never fills a Port Klang (origin) row — and the other way round
-  const ls=lineSide(line);if(ls&&!ANY_SIDE.has(fa)){const rs=rowSide(row);if(rs!==ls&&(ls==='dest'||rs==='dest'))return {score:0,kind:'weak',why:ls==='dest'?'Destination charge — this row is not a destination row':'Origin charge — this row is a destination row'}}
-  if(fa&&fb){if(fa===fb){s+=.55;why.push(FAMILY_LABEL[fa]||fa)}else s-=.35}
+  const ls=lineSide(line,dir);if(ls&&!ANY_SIDE.has(fa)){const rs=rowSide(row,dir)||(dir==='Import'?'dest':'');if(rs!==ls&&(ls==='dest'||rs==='dest'))return {score:0,kind:'weak',why:ls==='dest'?'Destination charge — this row is not a destination row':'Origin charge — this row is a destination row'}}
+  if(same==='same'){s+=.55;why.push(FT().label(row.name))}
+  else if(fa&&fb){if(fa===fb){s+=.55;why.push(FAMILY_LABEL[fa]||fa)}else s-=.35}
   const sim=similarity(line.description,rt);s+=.45*sim;if(sim>=.5)why.push('similar wording');
+  if(same==='same'&&s<.7)s=.7;
   const ea=equip(line.description+' '+(line.uom||'')),eb=equip(rt);
   if(ea.containers.size&&eb.containers.size){const both=[...ea.containers].some(c=>eb.containers.has(c));s+=both?.08:-.3;if(!both)why.push('different container')}
   if(ea.lcl!==eb.lcl&&(ea.lcl||eb.lcl)&&(ea.containers.size||eb.containers.size))s-=.12;
@@ -229,16 +242,19 @@ function score(line,row,aliases){
   if(pr){const lw=' '+norm(ltxt)+' ';const hit=pl.has(pr)||[...PLACE_WORDS(pr)].some(w=>lw.includes(' '+w+' '));
     if(hit){s+=.12;place=1;why.push('same place')}else if(pl.size||/\bto\s*:?\s+[A-Z]|[a-z)]\s+[-–]\s+[A-Z]/.test(ltxt)){s-=.22;why.push('different place')}}
   // same family but hardly any shared wording: a reviewer should look at it
-  if(fa&&fa===fb&&sim<.12&&!place&&s>=.55)s=.54;
+  if(same!=='same'&&fa&&fa===fb&&sim<.12&&!place&&s>=.55)s=.54;
+  if(same==='related')s=Math.max(.5,Math.min(.74,s));   // a bundle, or a part of one: looked at first
   s=Math.max(0,Math.min(.97,s));
   return {score:s,kind:s>=.8?'strong':s>=.55?'good':s>=.38?'check':'weak',why:why.join(' · ')}}
-function assign(lines,rows,aliases){
-  const pairs=[];lines.forEach((l,i)=>{if(l.family==='TAX')return;rows.forEach((r,j)=>{const sc=score(l,r,aliases);if(sc.score>=.38)pairs.push({i,j,...sc})})});
+function assign(lines,rows,aliases,dir){
+  // SST is the supplier's own line under the totals; an import duty is a fee of the job like any other
+  const sst=l=>l.family==='TAX'&&!(FT()&&FT().classify(l.description).types.includes('IMPORT_DUTY'));
+  const pairs=[];lines.forEach((l,i)=>{if(sst(l))return;rows.forEach((r,j)=>{const sc=score(l,r,aliases,dir);if(sc.score>=.38)pairs.push({i,j,...sc})})});
   pairs.sort((a,b)=>b.score-a.score||a.i-b.i);
   const usedL=new Set(),usedR=new Set(),res=lines.map(()=>null);
   for(const p of pairs){if(usedL.has(p.i)||usedR.has(p.j))continue;usedL.add(p.i);usedR.add(p.j);res[p.i]={row:p.j,score:p.score,kind:p.kind,why:p.why}}
   return lines.map((l,i)=>{const alts=pairs.filter(p=>p.i===i).slice(0,4).map(p=>({row:p.j,score:p.score,kind:p.kind}));
-    if(l.family==='TAX')return {row:null,action:'skip',kind:'tax',score:0,why:'Tax line — enter SST in the supplier totals',alts};
+    if(sst(l))return {row:null,action:'skip',kind:'tax',score:0,why:'Tax line — enter SST in the supplier totals',alts};
     if(res[i])return {...res[i],action:'match',alts};
     return {row:null,action:l.rate==null&&!l.status?'skip':'new',kind:'new',score:0,why:alts.length?'Closest rows are already taken':'No similar fee in the sheet',alts}})}
 
@@ -252,16 +268,18 @@ const SECTION_DEFAULT={OCEAN_FREIGHT:'Port to Port / Ocean Freight',BUNKER:'Port
  THC:'THC / Terminal / Handling',THC_INCREASE:'THC / Terminal / Handling',GATE_DEPOT:'THC / Terminal / Handling',CFS_LCL:'THC / Terminal / Handling',CMC:'THC / Terminal / Handling',BILL_OF_LADING:'Documentation / B/L / EDI',EDI:'Documentation / B/L / EDI',
  DOCUMENTATION:'Documentation / B/L / EDI',SEAL:'Documentation / B/L / EDI',VGM:'Documentation / B/L / EDI',CUSTOMS:'Forwarding / Customs',DELIVERY_ORDER:'Destination Port / Import',PORT_CHARGES:'Destination Port / Import',
  HAULAGE:'Land to Land (Port Klang)',TOLL:'Land to Land (Port Klang)',WAITING:'Land to Land (Port Klang)',PERMIT_ESCORT:'Land to Land (Port Klang)',CRANE:'Crane / Heavy Lift',STUFFING:'Crane / Heavy Lift',STORAGE:'Storage / Demurrage',FUMIGATION:'Fumigation / Insurance',INSURANCE:'Fumigation / Insurance'};
-function suggestSection(line,sections){
+function suggestSection(line,sections,dir){
   const fam=line.family||family(line.description);
   // 1C23: the supplier's own block (“Destination Charges (MYR) - Miri”, “Origin charges”) decides the side of the trip
-  const side=lineSide({...line,family:fam});
+  const side=lineSide({...line,family:fam},dir);
   if(side&&fam!=='OCEAN_FREIGHT'){const rx=side==='dest'?/\b(destination|import|discharge|pod|arrival)\b/i:/\b(origin|export|loading|pol|departure)\b/i;
     const sec=sections.find(s=>rx.test(s.name));if(sec)return {id:sec.id,name:sec.name};
     return {id:'',name:side==='dest'?'Destination Charges':'Origin Charges'}}
   if(fam){for(const sec of sections)if((sec.rows||[]).some(r=>family(rowText(r))===fam))return {id:sec.id,name:sec.name}}
   const hint=SECTION_HINTS[fam];if(hint){const sec=sections.find(s=>hint.test(s.name));if(sec)return {id:sec.id,name:sec.name}}
-  const name=SECTION_DEFAULT[fam]||'Other charges';const sec=sections.find(s=>norm(s.name)===norm(name));
+  const name=SECTION_DEFAULT[fam]||'Other charges';let sec=sections.find(s=>norm(s.name)===norm(name));
+  // 1D32: the section of the charges at the job's own end takes it, before a new section is made for one fee
+  if(!sec&&!['OCEAN_FREIGHT','AIR_FREIGHT','HAULAGE','INSURANCE','FUMIGATION'].includes(fam))sec=sections.find(s=>(dir==='Import'?/\b(destination|import|arrival|local|port\s+klang)\b/i:/\b(origin|export|departure|local|port\s+klang)\b/i).test(s.name)&&!/\b(haul|transport|land|truck)/i.test(s.name));
   return sec?{id:sec.id,name:sec.name}:{id:'',name}}
 
 /* ── like-for-like: compare suppliers on the same scope ── */

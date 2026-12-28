@@ -200,9 +200,14 @@ def _match_score(a,b):
     # 1D24: a 20-ton trailer and a 20-ton lorry of the same tonnage are the same vehicle under two names
     for x,y in ((a,b),(b,a)):
         if _TRAILER.search(str(x)) and not _TRAILER.search(str(y)) and _LORRY.search(str(y)) and not _LORRY.search(str(x)) \
-                and _sizes(str(x))[0] and _sizes(str(x))[0]==_sizes(str(y))[0]:
+                and (_sizes(str(x))[0] and _sizes(str(x))[0]==_sizes(str(y))[0]
+                     or not _sizes(str(x))[0] and not _sizes(str(y))[0] and _sizes(str(x))[1] and _sizes(str(x))[1]==_sizes(str(y))[1]):   # 1D32: or, no tonnage written, of the same length
             return match_score(_TRAILER.sub('LORRY',str(x)),y)
     base=_word_score(a,b)
+    # 1D32: "K2 declaration" of a quoted "Customs clearance": most suppliers mean the same work. Offered, never paired by itself unless the amount says so
+    if verdict=='' and {ma.primary,mb.primary}=={'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION'} and len(ma.types)==len(mb.types)==1 \
+            and not ({ma.side,mb.side}=={'ORIGIN','DESTINATION'}) and not _hard_conflict(a,b):
+        return .6
     if verdict=='' or (verdict=='same' and base==0 and _hard_conflict(a,b)):
         return 0
     wa,wb=set(canonical_fee(a).split()),set(canonical_fee(b).split())

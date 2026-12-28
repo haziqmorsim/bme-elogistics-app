@@ -60,6 +60,7 @@ FAMILIES = [(k, re.compile(p, _F)) for k, p in (
     ('HANDLING_ADMIN', r'\b(handling|admin\w*|agency|service\s+(fee|charge)|coordination|processing)\b'),
 )]
 _LEAD_HAUL = re.compile(r'^\s*(pick\s*-?\s*up|trucking|haulage|transport(ation)?|lorry|prime\s+mover|delivery(?!\s+order))\b', _F)
+_HAUL_FUEL = re.compile(r'^\s*(haulage|transport\w*|trucking|lorry|inland)\b.*\b(fuel|surcharge)\b', _F)
 _TO_FROM = re.compile(r'\b(to|from|ex)\b', _F)
 
 
@@ -67,6 +68,8 @@ def family(text):
     """The fee family of a fee name (quote_aligner.js family): the name in its standard spelling first."""
     s = ' ' + fee_names.standard(text) + ' '
     if _LEAD_HAUL.search(s) and _TO_FROM.search(s):
+        return 'HAULAGE'
+    if _HAUL_FUEL.search(s):   # 1D32: the lorry's fuel, not the ship's bunker
         return 'HAULAGE'
     return next((k for k, rx in FAMILIES if rx.search(s)), '')
 
@@ -85,11 +88,13 @@ W_HAUL = re.compile(r'transport|haulage|lorry|lorries|truck|trailer|flatbed|low\
                     r'|\btrak\b|treler|hantar|penghantaran|memunggah|punggah|\bmuat\b|pekerja|buruh|menunggu|\btol\b|kren', _F)
 W_DOCS = re.compile(r'custom|kastam|declar|pengisytiharan|borang|document|dokumen|permit|lesen|licen[cs]e|\bk[1-9]\b|smk|forwarding|agency|ejen|miti'
                     r'|micci|sirim|endorse|cpc|certificate|sijil|\bcoo\b|form\s+[a-z]\b|\bb\s*/\s*l\b|bill\s+of\s+lading|way\s*bill|\bawb\b|\bd\s*/\s*o\b'
-                    r'|delivery\s+order|\bedi\b|manifest|telex|courier|duty|duti|cukai|\btax\b', _F)
+                    r'|delivery\s+order|\bedi\b|manifest|telex|courier|duty|duti|cukai|\btax\b|\bc\s*/\s*o\b|\bhs\s+code\b|late\s+(doc\w*\s+)?submission', _F)
 W_PORT = re.compile(r'terminal|\bthc\b|handling|pengendalian|depot|gate|cfs|warehouse|gudang|storage|simpanan|stuff|port\s+(charge|due)|pelabuhan'
-                    r'|wharf|berth|attendance|removal|lift\s*(on|off)|lolo|seal|demurrage|detention|plug|reefer|scanning|\bweigh(ing|bridge)?\b', _F)
+                    r'|wharf|berth|attendance|removal|lift\s*(on|off)|lolo|seal|demurrage|detention|plug|reefer|scanning|\bweigh(ing|bridge)?\b|pallet|handover|\beir\b', _F)
+# 1D32: what belongs to the lorry although its name says fuel, detention, permit or survey
+_ROAD_FEE = re.compile(r'^\s*(haulage|transport\w*|trucking|lorry|inland)\b.*\b(fuel|surcharge)\b|\b(trailer|lorry|truck|prime\s+mover)\s+detention\b|\b(extra|additional)\s+drops?\b|\blast[\s-]*mile\b|\bcross[\s-]*dock|\bshunt|\btransfer\s+to\s+(the\s+)?yard\b|\bescort\b|\bjpj\b|\broad\s+permit\b|\broute\s+survey\b|\bsurvey\s+of\s+route\b', _F)
 W_FREIGHT = re.compile(r'freight|tambang|\bbaf\b|\bcaf\b|\blss\b|\blsf\b|bunker|fuel|surcharge|\bgri\b|peak\s+season|\bpss\b|vessel|shipping\s+line'
-                       r'|sea\s+transport|ocean|air\s+cargo', _F)
+                       r'|sea\s+transport|ocean|air\s+cargo|imbalance|\bcic\b|security\s+fee|\bets\b|emission|\bcanal\b', _F)
 _VESSEL = re.compile(r'\b(barge|landing\s+craft|\blct\b|tug|vessel\s+charter|charter)\b', _F)
 _LORRY_A = re.compile(r'^\s*\d{1,3}(\.\d)?\s*-?\s*(t|ton|tons|tonne|tonnes)\b', _F)
 _LORRY_B = re.compile(r"\b\d{1,2}\s*-?\s*(ft|feet|')\s*(lorry|truck|trailer|flatbed)?\s*$", _F)
@@ -126,6 +131,8 @@ def kind(line, rec=None):
         return 'port'
     if _OTHERS.search(t) and not f:
         return 'other'
+    if _ROAD_FEE.search(t):
+        return 'haul'
     if _AGENCY.search(t):
         return 'docs'
     if W_ALLIN.search(t) and f != 'HAULAGE':

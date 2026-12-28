@@ -566,3 +566,13 @@ html[data-theme="light"] .lqp-table small.lqp-gap{color:#8a5200}
 /* 1D31: the kind of service and the supplier's name were cut ("Fumigatior", "Example Fumigatic") while the numbers had room to spare */
 .qx-svc-table thead th:nth-child(1){width:150px}.qx-svc-table thead th:nth-child(3){width:23%}.qx-svc-table thead th:nth-child(4){width:118px}.qx-svc-table thead th:nth-child(5){width:84px}.qx-svc-table thead th:nth-child(6){width:104px}
 .qx-svc-table td:nth-child(1) select{min-width:132px;padding-left:10px;padding-right:26px}.qx-svc-table td:nth-child(3) input{min-width:150px}
+/* 1D32 · the tools above the price table: one height, the two "quick add" boxes share the whole line, the words before them on one line */
+#quoteEditor .pending.na{font-weight:700;opacity:.75}
+@media (min-width:901px){
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteEditor #worksheetPanel:not(.worksheet-expanded)>#worksheetCommands{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)!important;gap:12px!important;padding:8px 12px!important;margin:0 0 10px!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteEditor #worksheetPanel:not(.worksheet-expanded)>#worksheetCommands>label{display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;align-items:center;gap:10px;margin:0!important;min-width:0}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteEditor #worksheetPanel:not(.worksheet-expanded)>#worksheetCommands>label>span{white-space:nowrap;margin:0!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteEditor #worksheetPanel:not(.worksheet-expanded)>#worksheetCommands>label>input{width:100%!important;max-width:none!important;min-height:36px!important;height:36px!important;margin:0!important}
+ #quoteEditor #worksheetPanel:not(.worksheet-expanded) :is(.worksheet-helpers,.worksheet-helpers-main,.sheet-navigation){row-gap:8px}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteEditor #worksheetPanel:not(.worksheet-expanded) .worksheet-helpers :is(button,input[type=search]){min-height:34px!important;height:34px!important;font-size:12.5px!important}
+}

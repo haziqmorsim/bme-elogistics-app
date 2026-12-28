@@ -305,6 +305,9 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
     route_km={'km':rk.get('km'),'mode':rk.get('mode'),'label':rk.get('label') or rk.get('reason') or '',
               'legs':[{'mode':l.get('mode'),'km':l.get('km'),'from':fee_km.place(l.get('from')).split(',')[0],'to':fee_km.place(l.get('to')).split(',')[0]}
                       for l in (rk.get('legs') or [])]} if rk else None
+    own=fee_km.name_leg(fee)   # 1D32: "Haulage Subang to Port Klang" on a job by sea: the lorry drives the trip the fee names
+    if own:
+        route_km={**(route_km or {'km':None,'mode':None,'label':'','legs':[]}),'own':{'km':own.get('km'),'from':fee_km.place(own.get('from')).split(',')[0],'to':fee_km.place(own.get('to')).split(',')[0]}}
     return {'anyRoute':bool(any_route),'comparable':comparable,'review':review,'matchingCount':len(out),'otherRouteCount':other_route,'otherTradeCount':other_trade,'otherBy':[[v,c,n] for (v,c),n in other_by.items()],'otherRows':other_rows,'otherRoutes':others[:60],'routeKm':route_km,
             'scope':sc,'scopeLabel':price_scope.scope_label(sc),'unitAsked':price_scope.unit(uom,want,container) if sc!='TRANSPORT' else strict_uom(uom),
             'boxAsked':price_scope.asked_box(container,uom) if sc!='TRANSPORT' else container,'dg':bool(want.dg),

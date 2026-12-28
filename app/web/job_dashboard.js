@@ -112,7 +112,7 @@ html body .jd .jd-seg button:not([aria-pressed="true"]):hover{color:var(--jd-ink
 .jd-bars{display:flex;flex-direction:column;gap:1px;margin:0;padding:0;list-style:none}
 #jobDash .jd-bar,#jobDash .jd-bar:hover{box-shadow:none;border:0;min-width:0;letter-spacing:normal;text-transform:none;transform:none}
 #jobDash .jd-bar:not(:hover):not(:focus-visible):not([aria-pressed="true"]){background:transparent}
-.jd-bar{display:grid;grid-template-columns:minmax(0,48%) minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;padding:2px 6px;border-radius:7px;cursor:pointer;text-align:left;min-height:21px}
+.jd-bar{display:grid;grid-template-columns:minmax(0,62%) minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;padding:2px 6px;border-radius:7px;cursor:pointer;text-align:left;min-height:21px}
 .jd-bar:hover,.jd-bar:focus-visible,.jd-bar[aria-pressed="true"]{background:var(--jd-hit);outline:none}
 .jd-bar[aria-pressed="true"] .jd-bl{font-weight:700}
 .jd-bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--jd-ink)}

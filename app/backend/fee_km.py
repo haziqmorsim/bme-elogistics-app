@@ -168,7 +168,7 @@ def for_record(r, saved=None):
     return out
 
 
-_TRIP_WORDS = re.compile(r'\b(LORRY|TRAILER|TRUCK|HAULAGE|TRANSPORT(ATION)?|DELIVERY|PRIME MOVER|LOWBED|LOW BED)\b', re.I)
+_TRIP_WORDS = re.compile(r'\b(LORRY|LORRIES|TRAILER|TRUCK|TRUCKING|CARTAGE|DRAYAGE|HAULAGE|TRANSPORT(ATION)?|DELIVERY|PRIME MOVER|LOWBED|LOW BED)\b', re.I)
 # 1C41: a crane / forklift hire that loads a lowbed is not a lorry trip (only codes 02 / 07 are trips whatever they say)
 _LIFT_WORDS = re.compile(r'\b(CRANE|FORK\s*-?\s*LIFT|LIFTING|RIGGING)\b', re.I)
 _TRIP_UOM = re.compile(r'^(PER\s*)?(TRIPS?|TRUCKS?|LORR(Y|IES)|UNITS?|TRAILERS?|NOS?)$')
@@ -197,6 +197,22 @@ def trips(r):
     return q if q is not None and 0 < q <= 50 and _TRIP_UOM.match(u) else 1
 
 
+_BEFORE_PLACE = re.compile(r"^(?:(?:LORRY|LORRIES|TRAILER|TRUCK|TRUCKING|CARTAGE|DRAYAGE|HAULAGE|TRANSPORT(?:ATION)?|DELIVERY|PRIME MOVER|LOW ?BED|LOW LOADER|CONTAINER|INLAND|CHARGES?|FEES?|COST|FROM|EX|PICK[ -]?UP)(?![A-Z])\s*|\d+\s*(?:TON(?:NER|NE)?S?|T|FT|HC|GP|')(?![A-Z])\s*|[-:,(]\s*)+")
+_AFTER_PLACE = re.compile(r"\s*(?:\(|,?\s+\d+\s*(?:TON|T\b|FT|HC|GP|')|-\s).*$")
+
+
+def name_leg(text):
+    """1D32: the road a lorry fee names itself ("Haulage Subang to Port Klang") — on a job by sea the job's own route says nothing about it"""
+    two = re.split(r'\s+(?:TO|→|->|=>)\s+', _norm(text), maxsplit=1)
+    if len(two) != 2:
+        return None
+    a, b = canon(_BEFORE_PLACE.sub('', two[0])), canon(_AFTER_PLACE.sub('', two[1]))
+    if not a or not b or a == b or 'X' in (a, b):
+        return None
+    leg = _leg(a, b)
+    return leg if leg and leg.get('mode') == 'road' and (leg.get('km') or 0) > 0 else None
+
+
 def fee_km(r, saved=None):
     """The km one fee is divided by (BMRouteTable.feeKm): {km, total, trips, scope, billed, label, key} or {km: None, reason}."""
     if not isinstance(r, dict):
@@ -214,6 +230,11 @@ def fee_km(r, saved=None):
         return {'km': dk, 'total': dk * t, 'trips': t, 'scope': 'line', 'billed': True,
                 'label': a.get('distanceBasis') or 'road km kept with the fee when it was imported'}
     rt = for_record(r, saved)
+    own = name_leg(r.get('description')) if is_trip(r) and (not rt or not (rt.get('km') or 0) > 0 or any(l.get('mode') != 'road' for l in rt.get('legs') or [])) else None
+    if own:
+        t, km = trips(r), float(own['km'])
+        return {'km': km, 'total': km * t, 'trips': t, 'scope': 'line', 'key': own['from'] + '>' + own['to'], 'leg': own,
+                'label': '%s → %s: %s km (%s) — the trip the fee names' % (_short(own['from']), _short(own['to']), fmt(km), 'Google Maps, town level' if own.get('approx') else 'Google Maps')}
     if not rt or not (rt.get('km') or 0) > 0:
         return {'km': None, 'reason': (rt or {}).get('reason') or 'route not known'}
     if is_trip(r):
@@ -226,6 +247,8 @@ def fee_km(r, saved=None):
             road_after = [l for l in legs[last + 1:] if l.get('mode') == 'road']
             road_before = [l for l in legs[:ship] if l.get('mode') == 'road']
             leg = (road_after[-1] if road_after else None) if delivery else (road_before[0] if road_before else None)
+            if not leg and not delivery and not r.get('code') and ship == 0 and road_after:   # 1D32: an import: the lorry drives after the sea
+                leg = road_after[-1]
             if not leg:
                 return {'km': None, 'reason': '%s fee, but this route has no road %s the %s' % (
                     'delivery' if delivery else 'lorry', 'after' if delivery else 'before', 'flight' if legs[ship].get('mode') == 'air' else 'sea')}

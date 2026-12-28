@@ -940,3 +940,9 @@ html[data-theme="light"]:not(#vxl):not(z)[data-theme="light"]:not(#v1c) body.bm-
 html:not(#vxl) .anchor-grid label{align-content:start}
 html:not(#vxl) body .anchor-grid label small.vx-date-doubt{color:#a4341f!important;font-weight:600!important}html:not(#vxl) .vx-date-doubt:empty{display:none}
 html[data-theme="dark"]:not(#vxl) body .anchor-grid label small.vx-date-doubt{color:#ffb4a2!important}
+/* 1D32 · the review of an invoice: its cards stand on the page itself — a white sheet with a border lay behind them and they touched its edge */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body.bm-v130 .layout>main.card.bm-stage-compare{background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;padding:0!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body.bm-v130 .bm-stage-compare .bm-dash{box-shadow:none!important}
+/* 1D32 · a review card with the COO's badge on a phone: the badges take a second line instead of pushing the page wider */
+html body.bm-v130 .vx-qcard-top{flex-wrap:wrap;gap:6px}
+html body.bm-v130 .vx-qcard>*{min-width:0;max-width:100%}

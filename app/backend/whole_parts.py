@@ -19,7 +19,7 @@ def of(bid):
     if not isinstance(bid, dict) or bid.get('notApplicable'):
         return []
     q = bid.get('quote')
-    if not isinstance(q, dict) or q.get('src') != 'qr' or str(q.get('per') or '').upper() != 'LOT' or q.get('lineId'):
+    if not isinstance(q, dict) or q.get('src') not in ('qr', 'file') or str(q.get('per') or '').upper() != 'LOT' or q.get('lineId'):
         return []
     whole, qty = _num(bid.get('rate')), _num(bid.get('qty'))
     if whole is None or whole <= 0 or qty != 1 or str(bid.get('uom') or '').strip().upper() != 'LOT':

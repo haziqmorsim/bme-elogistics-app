@@ -59,3 +59,30 @@
   html body .bmm-unitbar:not(#a),html body .bmm-unitseg:not(#a){flex-wrap:wrap!important;max-width:100%;overflow:visible!important}
   html body .bmf-label:not(#a){max-width:44vw}
 }
+/* 1D32 · Analysis on a phone: a fee is one card — its name with the two ticks beside it, then one line a supplier: the name left,
+   the price right. It was one long column of names and numbers with "M C" and "Fee" written over them */
+@media (max-width:640px){
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr:not(.ja-sec){display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;padding:10px 4px 8px!important;column-gap:10px;row-gap:0}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>:is(.ja-tk,th[scope=row])::before{display:none!important}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>th[scope=row]{grid-column:1;grid-row:1;background:none!important;box-shadow:none!important;font-size:14px!important}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>th[scope=row].ja-lab{grid-column:1 / -1}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>.ja-tk{grid-column:2;grid-row:1;background:none!important}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>:is(.ja-c,.ja-sub,.ja-gt,td:not(.ja-tk)){grid-column:1 / -1;display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;column-gap:10px;padding:6px 8px!important;border-top:1px solid var(--ja-line)!important;text-align:right!important;border-radius:0!important}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>:is(.ja-c,.ja-sub,.ja-gt,td:not(.ja-tk))::before{grid-column:1;grid-row:1;margin:0;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;text-align:left;opacity:.85}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>*>small{grid-column:1;grid-row:2;text-align:left;margin:0}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>*>:is(b,.ja-amt,span,input){grid-column:2;grid-row:1;justify-self:end}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>*>input{width:140px!important;text-align:right}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>:not(.ja-c):not(.ja-sub):not(.ja-gt)>small,html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>*>em{grid-column:2;grid-row:2;justify-self:end;text-align:right;margin:2px 0 0;position:static}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>th[scope=row]>*{grid-column:auto;grid-row:auto}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr.ja-sec{padding:12px 4px 4px!important}
+  html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr{padding:8px 10px!important}
+  html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr>:is(td,th){display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;column-gap:12px;padding:4px 0!important;text-align:right!important;background:none!important}
+  html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr>:is(td,th)::before{margin:0;font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;text-align:left;grid-row:1 / span 2}
+  html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr>:is(td,th)>*{grid-column:2;justify-self:end}
+  html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr>th[scope=row]{display:block!important;text-align:left!important;font-size:14px!important}
+  html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr>th[scope=row]::before{display:none!important}
+  html body #jaPage .ja-lhead:not(#a){justify-content:flex-start}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>th[scope=row].ja-lab{display:block!important}
+  html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>th[scope=row].ja-lab>*{display:block;text-align:left;justify-self:start}
+  html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr>td :is(button,button *){white-space:nowrap!important;max-width:none}
+}

@@ -29,7 +29,7 @@ body.bm-v130 .bm-donut-core em{font-style:normal;font-size:11.5px;font-weight:70
 body.bm-v130 .bm-rv-sum{display:flex;flex-direction:column;gap:3px;margin-bottom:12px}
 body.bm-v130 .bm-rv-sum strong{font-size:17px}
 body.bm-v130 .bm-rv-sum span{font-size:12.5px;color:var(--bm-muted,#97a4be)}
-body.bm-v130 .bm-rv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:10px}
+body.bm-v130 .bm-rv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
 body.bm-v130 .bm-rv .bm-rv-tile{--c:var(--rv-matched);position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:11px 12px 12px;border-radius:13px;cursor:pointer;min-height:0;
   background:linear-gradient(180deg,color-mix(in srgb,var(--c) 12%,transparent),rgba(255,255,255,.015) 85%)!important;border:1px solid color-mix(in srgb,var(--c) 26%,transparent);color:inherit;font:inherit;transition:transform .15s,border-color .15s,box-shadow .15s}
 body.bm-v130 .bm-rv-tile:hover:not(:disabled){transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 60%,transparent);box-shadow:0 10px 22px -14px var(--c)}

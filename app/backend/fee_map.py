@@ -50,8 +50,11 @@ TYPES = (
     ('PEAK_SEASON', 'Peak season surcharge', r'\bPSS\b|\bPEAK\s+SEASON\b'),
     ('WAR_RISK', 'War risk surcharge', r'\bWRS\b|\bWAR\s+RISK\b'),
     ('CONGESTION', 'Congestion surcharge', r'\bCONGESTION\b'),
-    ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|\bSECURITY\s+SURCHARGE\b|\bPORT\s+(?:FACILITY\s+)?SECURITY\b|\bCSF\b'),
+    ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|\bSECURITY\s+SURCHARGE\b|\bCARRIER\s+SECURITY\b|\bPORT\s+(?:FACILITY\s+)?SECURITY\b|\bCSF\b'),
     ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
+    # 1D32: the carrier's canal and emission charges, the cargo filings of the arrival country, the certificate of origin …
+    ('CANAL', 'Canal surcharge (Suez / Panama)', r'\b(?:SUEZ|PANAMA)\s+(?:CANAL|SURCHARGE)\b|\bCANAL\s+(?:SURCHARGE|TRANSIT|FEES?|CHARG\w*)\b'),
+    ('EMISSION', 'Emission surcharge (EU ETS / ECA)', r'\bETS\b|\bECA\b|\bEMISSIONS?\b|\bCARBON\s+(?:SURCHARGE|TAX|LEVY)\b'),
     ('SABAH_SURCHARGE', 'Sabah surcharge', r'\bSABAH\s+(?:PORT\s+)?SURCHARGE\b'),
     ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b|^\s*OCRS?\s*(?:SURCHARGES?|CHARGES?|FEES?)?\s*$'),   # 1C67: "OCR" alone
     ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENG(?:TH|HT)\b|\bLONG\s+LENG(?:TH|HT)\b'),
@@ -74,6 +77,9 @@ TYPES = (
     ('EDI', 'EDI / Dagang Net', r'\bEDI\b|\bDAGANG\s*NET\b|\bE\s*-\s*DECLARATION\b'),
     ('BILL_OF_LADING', 'Bill of lading (B/L)', r'\bB\s*[/-]\s*L\b|\bBL\b|\bBILL\s+OF\s+LADING\b|\bBOL\b|\bSEA\s*WAY\s*BILL\b|\bHOUSE\s+B/L\b|\bMASTER\s+B/L\b'),
     ('DELIVERY_ORDER', 'Delivery order (D/O)', r'\bD\s*/\s*O\b|\bDELIVERY\s+ORDER\b|\bOF\s+DO\b'),
+    ('AMS', 'AMS cargo filing (USA)', r'\bAMS\b'),
+    ('ENS', 'ENS cargo filing (EU)', r'\bENS\b|\bENTRY\s+SUMMARY\b|\bICS2\b'),
+    ('ISF', 'ISF cargo filing (USA)', r'\bISF\b'),
     ('MANIFEST', 'Manifest', r'\bMANIFEST\b'),
     ('EFC', 'EFC', r'\bE\s*[/.-]?\s*F\s*[/.-]?\s*C\b'),
     ('GATE_PASS', 'Gate pass', r'\bGATE\s+PASS\b'),
@@ -84,6 +90,9 @@ TYPES = (
     ('IMPORT_DUTY', 'Import duty / tax', r'\bIMPORT\s+DUTY\b|\bDUT(?:Y|IES)\b'),
     ('VAT', 'VAT / GST / sales tax', r'\bVAT\b|\bGST\b|\bSST\b|\bSALES\s+TAX\b|^TAX$|\bTAX\s+CODE\b'),
     ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\bINS\b|\bPREMIUM\b'),
+    ('PHYTOSANITARY', 'Phytosanitary certificate', r'\bPHYTO\w*\b'),
+    ('CERTIFICATE_OF_ORIGIN', 'Certificate of origin (C/O)', r'\bCERTIFICATE\s+OF\s+ORIGIN\b|\bCOO\b|\bC\s*/\s*O\s+(?:APPLICATION|FEES?|CHARG\w*|CERTIFICATE|ENDORSE\w*|FORM)\b|^\s*C\s*/\s*O\s*$'),
+    ('EXTRA_DROP', 'Extra drop', r'\bEXTRA\s+DROP\b'),
     ('ISPM', 'ISPM-15 certificate', r'\bISPM\b(?!.*\bFUMIGAT)'),
     ('FUMIGATION', 'Fumigation', r'\bFUMIGAT\w*\b'),
     ('SURVEY', 'Survey', r'\bSURVEY\w*\b'),
@@ -102,7 +111,7 @@ TYPES = (
     ('CRANE', 'Crane hire', r'\bCRANES?\b|\bCRAN(?:AGE|GE)\b|\bHIAB\b'),
     ('FORKLIFT', 'Forklift', r'\bFORK\s*LIFTS?\b'),
     ('LASHING', 'Lashing / securing', r'\bLASHING\b|\bSECURING\b|\bCHOCKING\b|\bDUNNAGE\b'),
-    ('PACKING', 'Packing / crating', r'\bPACKING\b|\bCRATING\b|\bWOODEN\s+(?:CASE|CRATE|BOX)\w*\b'),
+    ('PACKING', 'Packing / crating', r'\bPACKING\b|\bPALLETI[SZ]\w*\b|\bCRATING\b|\bWOODEN\s+(?:CASE|CRATE|BOX)\w*\b'),
     ('THC', 'Terminal handling (THC)', r'\bTHC\b|\bTERMINAL\s+HANDLING\b|\bTERMINAL\s+CHARG\w*\b'),
     # 1C64d: "Local container handling" (CLS RM 6 / CBM) sits beside "LCL handling" (RM 130 / CBM) in the same quotation
     ('LOCAL_CONTAINER_HANDLING', 'Local container handling (LCHC)', r'\bLOCAL\s+CONTAINER\s+HANDLING\b|\bLCHC\b'),
@@ -121,9 +130,11 @@ TYPES = (
      r'|\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b|^\s*BARGE(?:\s+(?:CHARTER|HIRE|CHARG\w*|FEES?))?\s*$'),
     ('TRANSPORT', 'Land transport / haulage',
      r'\bTRANSPORT\w*\b|\bH(?:AU|UA)L(?:AGE|IER|ING)\b|\bTRUCK\w*\b|\bLORR(?:Y|IES)\b|\bTRAILERS?\b|\bLOW\s*-?\s*(?:LOADER|BED)S?\b'
-     r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
+     r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bSIDE\s*-?\s*LOADER\b|\bLAST\s+MILE\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
      r'|\bROAD\s+FREIGHT\b|\bINLAND\s+FREIGHT\b|\bLINE\s*-?\s*HAUL\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'
      r'|\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b'),
+    ('SHUNTING', 'Shunting / yard transfer', r'\bSHUNT\w*\b|\bTRANSFER\s+TO\s+(?:THE\s+)?YARD\b|\bYARD\s+TRANSFER\b'),
+    ('COURIER', 'Courier', r'\bCOURIER\b|\bDHL\b|\bFEDEX\b|\bPOSTAGE\b'),
     ('DISBURSEMENT', 'Disbursement', r'\bDISBURSEMENTS?\b'),
     ('CARGO_VALUE', 'Cargo value (not a fee)', r'^\s*CARGO\s+VALUE\s*$|\bVALUE\s+OF\s+(?:THE\s+)?(?:CARGO|GOODS)\b'),
     ('FOB_PACKAGE', 'FOB / port package', r'\bFOB\b'),

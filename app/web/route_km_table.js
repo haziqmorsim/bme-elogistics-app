@@ -82,7 +82,7 @@
   function isTrip(r) {
     if (/^0[27]/.test(String(r.code || ''))) return true;
     const d = String(r.description || '');
-    return /\b(LORRY|TRAILER|TRUCK|HAULAGE|TRANSPORT(ATION)?|DELIVERY|PRIME MOVER|LOWBED|LOW BED)\b/i.test(d) && !/\b(CRANE|FORK\s*-?\s*LIFT|LIFTING|RIGGING)\b/i.test(d);
+    return /\b(LORRY|LORRIES|TRAILER|TRUCK|TRUCKING|CARTAGE|DRAYAGE|HAULAGE|TRANSPORT(ATION)?|DELIVERY|PRIME MOVER|LOWBED|LOW BED)\b/i.test(d) && !/\b(CRANE|FORK\s*-?\s*LIFT|LIFTING|RIGGING)\b/i.test(d);
   }
   function trips(r) {
     const q = Number(r.quantity), u = String(r.uom || '').toUpperCase();
@@ -97,6 +97,13 @@
         → site for delivery; the whole route when it is all road) × the trips billed;
       · any other fee: the whole route of the shipment (every fee of the shipment shares it).
       {km, total, trips, scope 'line' | 'route', billed, label, key} or {km: null, reason}. */
+  // 1D32: the road a lorry fee names itself ("Haulage Subang to Port Klang") — on a job by sea the job's own route says nothing about it
+  const BEFORE_PLACE = /^(?:(?:LORRY|LORRIES|TRAILER|TRUCK|TRUCKING|CARTAGE|DRAYAGE|HAULAGE|TRANSPORT(?:ATION)?|DELIVERY|PRIME MOVER|LOW ?BED|LOW LOADER|CONTAINER|INLAND|CHARGES?|FEES?|COST|FROM|EX|PICK[ -]?UP)(?![A-Z])\s*|\d+\s*(?:TON(?:NER|NE)?S?|T|FT|HC|GP|')(?![A-Z])\s*|[-:,(]\s*)+/, AFTER_PLACE = /\s*(?:\(|,?\s+\d+\s*(?:TON|T\b|FT|HC|GP|')|-\s).*$/;
+  function nameLeg(text) {
+    const s = String(text == null ? '' : text).toUpperCase().replace(/\s+/g, ' ').trim(), m = /\s+(?:TO|→|->|=>)\s+/.exec(s); if (!m) return null;
+    const a = canon(s.slice(0, m.index).replace(BEFORE_PLACE, '')), b = canon(s.slice(m.index + m[0].length).replace(AFTER_PLACE, '')); if (!a || !b || a === b || a === 'X' || b === 'X') return null;
+    const l = leg(a, b); return l && l.mode === 'road' && l.km > 0 ? l : null;
+  }
   function feeKm(r) {
     if (!r || typeof r !== 'object') return null;
     const a = r.anchors || {}, q = Number(r.quantity);
@@ -109,7 +116,12 @@
       const t = isTrip(r) ? trips(r) : 1, km = Number(a.distanceKm);
       return { km, total: km * t, trips: t, scope: 'line', billed: true, label: a.distanceBasis || 'road km kept with the fee when it was imported' };
     }
-    const rt = forRecord(r);
+    const rt = forRecord(r), own = isTrip(r) && (!rt || !(rt.km > 0) || (rt.legs || []).some(l => l.mode !== 'road')) ? nameLeg(r.description) : null;
+    if (own) {
+      const t = trips(r), km = Number(own.km);
+      return { km, total: km * t, trips: t, scope: 'line', key: own.from + '>' + own.to, leg: own,
+        label: `${short(own.from)} → ${short(own.to)}: ${fmt(km)} km (${own.approx ? 'Google Maps, town level' : 'Google Maps'}) — the trip the fee names` };
+    }
     if (!rt || !(rt.km > 0)) return { km: null, reason: rt && rt.reason || 'route not known' };
     if (isTrip(r)) {
       const t = trips(r), legs = rt.legs || [];
@@ -117,7 +129,8 @@
       if (ship >= 0) {                                    // road + sea (or air): the lorry drives one road leg of it
         const last = legs.length - 1 - legs.slice().reverse().findIndex(l => l.mode !== 'road');
         const delivery = String(r.code || '').slice(0, 2) === '07';
-        const leg = delivery ? legs.slice(last + 1).filter(l => l.mode === 'road').pop() : legs.slice(0, ship).filter(l => l.mode === 'road')[0];
+        const after = legs.slice(last + 1).filter(l => l.mode === 'road').pop();
+        const leg = delivery ? after : legs.slice(0, ship).filter(l => l.mode === 'road')[0] || (!r.code && ship === 0 ? after : undefined);   // 1D32: an import: the lorry drives after the sea
         if (!leg) return { km: null, reason: (delivery ? 'delivery' : 'lorry') + ' fee, but this route has no road ' + (delivery ? 'after' : 'before') + ' the ' + (legs[ship].mode === 'air' ? 'flight' : 'sea') };
         const km = Number(leg.km);
         return { km, total: km * t, trips: t, scope: 'line', key: rt.key, leg,
