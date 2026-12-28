@@ -1436,6 +1436,7 @@ def invoices_brief(limit=3000):
         rows=[json.loads(t) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=limit)]
     return [{'id':r.get('id'),'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r.get('invoiceRef'),'supplier':r.get('supplier') or '',
              'quotationNumber':r.get('quotationNumber') or '','workflowStage':_stage(r),'createdAt':r.get('createdAt') or '',
+             'posted':any(isinstance(l,dict) and l.get('postedId') for l in r.get('lines') or []),
              'invoiceDate':r.get('invoiceDate') or '','net':round(sum((numeric(l.get('netRM')) or 0) for l in r.get('lines') or [] if isinstance(l,dict)),2)} for r in rows]
 
 def list_records():

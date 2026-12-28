@@ -248,3 +248,8 @@ html[data-theme="light"] .qa-ck{color:#92400e;background:#fffbeb}
   html body #qaDialog:not(#a):not(#b) .qa-gap-list select{width:100%!important;max-width:none!important}
 }
 #qaDialog .qa-cur{white-space:nowrap!important;flex:none}
+/* 1D34 · the short message does not lie on the Apply button of an open window */
+body:has(#qaDialog:not([hidden])) #toast{bottom:92px!important}
+/* 1D34 · air freight: the size counts as weight */
+.qa-check-row.qa-air{align-items:center;flex-wrap:wrap}
+.qa-check-row.qa-air span{flex:1 1 260px;min-width:0}

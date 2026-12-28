@@ -43,6 +43,11 @@
   // 1D24: "Container haulage 40' | 1.000 UNIT", "Depot gate | 1 UNIT": charged for each container, whatever unit it is written in
   const PER_BOX = /haulage|\bdepot\b|\bgate\b|stuffing|\bthc\b|terminal\s+handling|lift\s*-?\s*o(?:n|ff)|\bseal\b|container\s+(?:wash|clean)/i;
   const perBox = l => unitOf(l) === 'UNIT' && (boxes(l.type).length > 0 || PER_BOX.test(String(l.type || '')));
+  /** 1D34 · air freight is charged on the bigger of the weight and the size: 1 CBM = 166.67 kg (the airlines' 1:6000). The kg of the size when it is
+   *  the bigger one and the quotation has a price per kg, else null. The pages say it and the user decides */
+  function airKg(rec, cbm, kg) {
+    if (!rec || rec.mode !== 'Air' || !(cbm > 0) || !(kg > 0) || !(rec.lines || []).some(l => !l.cond && ['KG', 'TON'].includes(unitOf(l)))) return null;
+    const v = Math.round(cbm * 10000 / 6) / 10; return v > kg ? v : null; }
   function qty(line, cargo, view) {
     cargo = cargo || {}; const u = !cargo.own && !cargo.mine && perBox(line) ? 'CONT' : unitOf(line); const cbm = n(cargo.cbm), kg = n(cargo.kg);
     if (u === 'CONT' && !cargo.own && cargo.contsBy && view) { const on = view.serves && view.serves.get(line) || (view.load ? view.load.split('+') : loads(view)), v = on.reduce((t, k) => t + (n(cargo.contsBy[k]) || 0), 0); if (v > 0) return v; }
@@ -412,6 +417,6 @@
     return [...M.values()].flat().filter(g => g.at.length > 1 || L[g.at[0]].many).sort((a, b) => a.at[0] - b.at[0]);
   }
 
-  root.BMQuoteCalc = { noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

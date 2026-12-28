@@ -34,7 +34,7 @@ check('COO cannot send back a quotation that waits for the invoice', "quotation_
 check('invoice verification lists the records of one quotation', 'def records_for_quote(' in ivpy)
 check("notifications for 'Manager Approved' and invoice finalize", "('quotation', 'Manager Approved', '*')" in notify and "('quotation', 'Finalized', 'Manager Approved')" in notify)
 # ── static: UI ──
-check('library filter has Manager Approved', '<option>Manager Approved</option>' in wbhtml)
+check('library filter has Manager Approved', '<option value="Manager Approved"' in wbhtml)
 check('1C36: the manager approves, finalizes and locks', 'Approve · Finalize &amp; Lock' in wbhtml or 'Approve · Finalize & Lock' in wbhtml)
 check('COO and manager cards carry no long explanation (1C26: removed on request)', 'finalized and locked automatically when you approve' not in wbhtml and 'Check or adjust details and pricing' not in wbhtml)
 check('the overview counts the jobs waiting for the invoice', "['Manager Approved','Waiting for invoice',count('Manager Approved')]" in read('web/job_dashboard.js'))   # 1C69: was a count box

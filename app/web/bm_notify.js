@@ -21,9 +21,30 @@ function mount(){
  panel.addEventListener('click',onPanel);
  return true}
 function place(){if(!btn||!panel)return;const r=btn.getBoundingClientRect();panel.style.top=Math.round(r.bottom+8)+'px';panel.style.right=Math.max(10,Math.round(innerWidth-r.right))+'px'}
-function toggle(v){open=v;panel.hidden=!v;btn.setAttribute('aria-expanded',String(v));if(v){place();render();load()}}
+function toggle(v){open=v;panel.hidden=!v;btn.setAttribute('aria-expanded',String(v));if(v){place();render();load();loadWork()}}
 /* 1C41: the reviews waiting for you come from the same count as the AI Verification badge (and its page's
    “Waiting for you”), so the numbers always agree; the bell's own number is the new (unread) updates */
+/* 1D34 · To do: what waits for this person, from the records themselves (/api/my-work, asked when the panel is opened). One line each: how
+   many, what to do, the oldest ones to open at once; "See all" opens the page with only those. */
+let work=null,workAt=0,workBusy=false;
+const WORK={approve:['job to approve','jobs to approve'],back:['job sent back to you','jobs sent back to you'],prices:['supplier price to approve','supplier prices to approve'],issue:['work order to check and issue','work orders to check and issue'],
+ sign:['work order to get signed','work orders to get signed'],ending:['quotation ends within 7 days','quotations end within 7 days'],noinvoice:['approved job without an invoice yet','approved jobs without an invoice yet']};
+const HINT={noinvoice:'Approved two weeks ago or more',ending:'Ask the supplier for new rates before they end',sign:'Issued, no signed copy attached'};
+const since=(k,d)=>d==null?'':k==='ending'?(d===0?'today':-d===1?'tomorrow':`in ${-d} days`):d<1?'today':d===1?'1 day':d+' days';
+async function loadWork(){if(workBusy||work&&Date.now()-workAt<20000)return;workBusy=true;const d=await call('/api/my-work');workBusy=false;if(d&&Array.isArray(d.work)){work=d.work;workAt=Date.now();render()}}
+function workHtml(w){const G=(work||[]).filter(g=>WORK[g.key]&&g.n>0),rows=[];
+ if(w)rows.push(`<div class="bmn-do"><button type="button" class="bmn-dogo" data-wait><b>${w}</b><span>invoice${w===1?'':'s'} waiting for you</span><em>See all</em></button></div>`);
+ for(const g of G)rows.push(`<div class="bmn-do"><button type="button" class="bmn-dogo" data-work="${g.key}"${HINT[g.key]?` title="${HINT[g.key]}"`:''}><b>${g.n}</b><span>${WORK[g.key][g.n===1?0:1]}</span><em>See all</em></button>
+  ${/^(approve|back|prices)$/.test(g.key)||g.n===1?`<div class="bmn-dorows">${(g.rows||[]).slice(0,3).map(r=>`<button type="button" data-workrow="${g.key}:${esc(r.id)}" title="${esc([r.no,r.text].filter(Boolean).join(' · '))}"><b>${esc(r.no||r.text||'Open')}</b>${r.no&&r.text?`<span>${esc(r.text)}</span>`:''}${since(g.key,r.days)?`<i>${since(g.key,r.days)}</i>`:''}</button>`).join('')}</div>`:''}</div>`);
+ if(!rows.length)return work?'<p class="bmn-clear">Nothing is waiting for you.</p>':'';
+ return rows.join('')}
+function goWork(k,id){
+ if(id){if(k==='approve'||k==='back'||k==='noinvoice')return go('quotation',id);if(k==='prices')return go('price',id);if(k==='ending')return go('quote',id);if(k==='issue'||k==='sign'){if(window.BMWorkOrderView)return BMWorkOrderView.go({openWo:id});return view('workorder')}}
+ const later=(f,n=0)=>{let ok=false;try{ok=f()}catch(_){}if(!ok&&n<40)setTimeout(()=>later(f,n+1),250)};
+ if(k==='prices'){if(window.BMLorryView)BMLorryView.asked();return}
+ if(k==='ending'){if(window.BMRequestView)BMRequestView.records();later(()=>window.BMQuoteRecords&&BMQuoteRecords.only&&BMQuoteRecords.only('Week'));return}
+ if(k==='issue'||k==='sign'){view('workorder');later(()=>window.BMWorkOrders&&BMWorkOrders.only&&BMWorkOrders.only(k==='issue'?'Draft':'To sign'));return}
+ view('quotation');later(()=>{const f=document.getElementById('quotationFrame'),L=f&&f.contentWindow&&f.contentWindow.BMQuotationLibrary;return !!(L&&L.only&&L.only({approve:'Manager Review',back:'~back',noinvoice:'~noinvoice'}[k]))})}
 const waitingReviews=()=>{const q=window.BMQueue&&Number(window.BMQueue.verification);return q>0?q:0};
 function render(){
  if(!btn)return;const n=data.unread||0,w=waitingReviews(),b=btn.querySelector('.bmn-n');b.hidden=!n;b.textContent=n>99?'99+':String(n);btn.classList.toggle('has',n>0);
@@ -33,11 +54,11 @@ function render(){
  // a step that has moved on since (a newer notice about the same invoice or quotation) is no longer a to-do
  const seen=new Set(),later=it.map(x=>{const k=x.kind+'|'+x.refId,had=seen.has(k);seen.add(k);return x.todo?x.todo!=='open':had});
  panel.innerHTML=`<div class="bmn-head"><b>Approvals</b><span>${n?n+' new':'nothing new'}</span>${n?'<button type="button" class="bmn-all" data-all>Mark all read</button>':''}</div>
-  ${w?`<button type="button" class="bmn-wait" data-wait><b>${w}</b><span>invoice review${w===1?'':'s'} waiting for you</span><em>Open AI Verification →</em></button>`:''}
+  <div class="bmn-body"><h3 class="bmn-h">To do</h3><div class="bmn-work">${workHtml(w)}</div><h3 class="bmn-h">What happened</h3>
   <div class="bmn-list">${it.length?it.map((x,i)=>`<button type="button" class="bmn-item ${x.read?'':'new'}${later[i]?' old':''}" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${esc(x.refId)}">
    <span class="bmn-ic ${x.kind==='quotation'?'q':x.kind==='delivery'?'d':x.kind==='price'?'q':'v'}" aria-hidden="true">${x.kind==='quotation'?'J':x.kind==='delivery'?'DL':x.kind==='price'?'RM':'AI'}</span>
    <span class="bmn-tx"><b>${esc(x.title)}</b>${line(x,later[i])}<small class="bmn-meta">${esc(ago(x.at))}${MAIL[x.email]?' · '+esc(MAIL[x.email]):''}</small></span></button>`).join('')
-   :'<p class="bmn-empty">When an invoice review or a job is sent to you — or returned, or approved — or a driver sends photos or times, it appears here.</p>'}</div>
+   :'<p class="bmn-empty">When an invoice review or a job is sent to you — or returned, or approved — or a driver sends photos or times, it appears here.</p>'}</div></div>
   <p class="bmn-foot">${data.mail?'You also get these by e-mail.':'E-mail is not set up yet — notifications show here. An administrator can set up e-mail under User Management → E-mail notifications.'}</p>`}
 /* V1C·20: the first line says what to do ("To do: Please approve or reject it."), then the record */
 function line(x,moved){const L=String(x.body||'').split('\n').filter(Boolean);const todo=/^(Invoice review|Quotation|Job|Price request):/.test(L[0]||'')?'':L.shift();const note=x.kind==='delivery'?'':(L.find(t=>/^Note: ./.test(t))||'').slice(6);   // 1D21: the reason it was sent back for
@@ -46,6 +67,7 @@ function line(x,moved){const L=String(x.body||'').split('\n').filter(Boolean);co
 async function load(){const d=await call('/api/notifications'+(data&&data.v?'?v='+encodeURIComponent(data.v):''));if(d&&!d.same){data=d;render()}}   // 1C33: unchanged → a few bytes
 async function onPanel(e){
  if(e.target.closest('[data-wait]')){toggle(false);view('verification');return}
+ {const r=e.target.closest('[data-workrow]'),g=!r&&e.target.closest('[data-work]');if(r||g){workAt=0;toggle(false);if(r){const[k,id]=r.dataset.workrow.split(':');goWork(k,UUID.test(id)?id:'')}else goWork(g.dataset.work);return}}
  if(e.target.closest('[data-all]')){const d=await call('/api/notifications/read',{method:'POST',body:'{}'});if(d){data=d;render()}return}
  const it=e.target.closest('.bmn-item');if(!it)return;
  call('/api/notifications/read',{method:'POST',body:JSON.stringify({ids:[+it.dataset.id]})}).then(d=>{if(d){data=d;render()}});

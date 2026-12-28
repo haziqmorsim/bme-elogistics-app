@@ -1082,5 +1082,7 @@ function bind(){
   addEventListener('beforeunload',e=>{if(W&&W.dirty){e.preventDefault();e.returnValue=''}});
 }
 window.BMWorkOrders={mount,refresh:()=>host&&refresh(),exportCsv:()=>host?exportCsv():false,context:()=>host?context():null,fromQuotation:(id,sid)=>host?fromQuotation(id,sid):Promise.resolve(false),
-  open:id=>host?open(id):null,_test:{totals,lineAmount,printBlocks,blank:()=>blank(),revChanges,jobDiff}};
+  open:id=>host?open(id):null,
+  /* 1D34: the list with one stage only ('Draft', 'To sign'), from the To do list */
+  only:k=>{if(!host||!W.loaded||W.cur&&W.dirty)return !!(W.cur&&W.dirty);W.cur=null;W.q='';W.stage=k;W.filter='open';render();return true},_test:{totals,lineAmount,printBlocks,blank:()=>blank(),revChanges,jobDiff}};
 })();

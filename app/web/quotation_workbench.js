@@ -233,31 +233,20 @@ $('#createWorkOrder')?.addEventListener('click',async()=>{if(!doc)return;
  if(dirty&&!(await save())){toast('Save the job first.');return}
  if(!woNav({fromQuote:doc.id}))location.assign('index.html#workorder-from='+encodeURIComponent(doc.id))});
 $('#linkedWoRows')?.addEventListener('click',e=>{const a=e.target.closest('[data-open-wo]');if(!a)return;e.preventDefault();if(!woNav({openWo:a.dataset.openWo}))location.assign(a.href)});
+/* what the invoice check says of a price in the job: one short chip a price; the status, the invoice amount and the reason of every invoice line in
+   the tooltip. 1D34: a price for a kind of fee has several invoice lines — their chips ran over the next supplier's prices */
 function showReconciliationMarks(){
- if(!doc)return;
- document.querySelectorAll('[data-verification-badge]').forEach(e=>e.remove());
- for(const mark of reconciliationMarks){
-  if(!mark.quoteRowId||!mark.supplierId)continue;
-  const cell=document.querySelector('[data-computed="'+CSS.escape(mark.quoteRowId+':'+mark.supplierId)+'"]');
-  if(!cell)continue;
-  const badge=document.createElement('span');badge.dataset.verificationBadge='1';
-  badge.style.cssText='display:block;font-size:10px;line-height:1.4;margin-top:4px;white-space:normal;';
-  const stage=mark.workflowStage||'USER_REVIEW';
-  const final=stage==='COO_APPROVED'&&mark.status==='VerifiedQuotation';
-  badge.style.color=final?'#95f6c8':mark.status==='STALE_REVIEW'?'#ffd18d':stage==='COO_REVIEW'?'#e7d189':stage==='MANAGER_REVIEW'?'#9ed8f8':'#b0becb';
-  badge.textContent=mark.status==='STALE_REVIEW'?'⚠ Re-review quote changes':
-   final?(mark.reconciliationStatus==='CONFIRMED_WITH_VARIANCE'?'✓ Invoice approved · difference':mark.reconciliationStatus==='CONFIRMED_WITH_NOTES'?'✓ Invoice approved · noted':'✓ Invoice approved'):
-   stage==='COO_REVIEW'||stage==='MANAGER_REVIEW'?'◷ Invoice with the Manager':
-   stage==='RETURNED_USER'?'↩ Returned to User':stage==='RETURNED_MANAGER'?'↩ Returned to Manager':
-   stage==='COO_APPROVED'?'✓ Invoice approved':'○ Invoice being checked';
-  badge.className='bm-verify-badge '+(final?'final':mark.status==='STALE_REVIEW'?'stale':'progress');
-  const full=badge.textContent+(mark.netRM!==null&&mark.netRM!==undefined&&mark.netRM!==''&&Number.isFinite(Number(mark.netRM))?' · Invoice RM '+MONEY(Number(mark.netRM)):'');
-  // V132C: one short chip; the full status, invoice amount and reason stay in the tooltip.
-  badge.textContent=mark.status==='STALE_REVIEW'?'⚠ Re-check':final?'✓ Approved':stage==='COO_REVIEW'||stage==='MANAGER_REVIEW'?'◷ Manager':stage.startsWith('RETURNED')?'↩ Returned':'○ In review';
-  badge.style.cssText='display:inline-block;font-size:10px;line-height:1.3;margin-top:3px;white-space:nowrap;';
-  badge.style.color=final?'#95f6c8':mark.status==='STALE_REVIEW'?'#ffd18d':stage==='COO_REVIEW'?'#e7d189':stage==='MANAGER_REVIEW'?'#9ed8f8':'#b0becb';
-  badge.title=full+' · '+(mark.invoiceRef||'')+' · '+(mark.invoiceFee||'')+(mark.reason?' · Reason: '+mark.reason:'');cell.appendChild(badge);
- }
+ if(!doc)return;document.querySelectorAll('[data-verification-badge]').forEach(e=>e.remove());const at=new Map();
+ for(const m of reconciliationMarks){if(!m.quoteRowId||!m.supplierId)continue;const k=String(m.quoteRowId).split('~')[0]+':'+m.supplierId;(at.get(k)||at.set(k,[]).get(k)).push(m)}
+ for(const [k,M] of at){const cell=document.querySelector('[data-computed="'+CSS.escape(k)+'"]');if(!cell)continue;
+  const say=m=>{const st=m.workflowStage||'USER_REVIEW',final=st==='COO_APPROVED'&&m.status==='VerifiedQuotation',stale=m.status==='STALE_REVIEW',back=st.startsWith('RETURNED'),mgr=st==='COO_REVIEW'||st==='MANAGER_REVIEW';
+   const words=stale?'Re-review quote changes':final?'Invoice approved'+({CONFIRMED_WITH_VARIANCE:' · difference',CONFIRMED_WITH_NOTES:' · noted'}[m.reconciliationStatus]||''):mgr?'Invoice with the Manager':st==='RETURNED_USER'?'Returned to User':st==='RETURNED_MANAGER'?'Returned to Manager':st==='COO_APPROVED'?'Invoice approved':'Invoice being checked';
+   const net=m.netRM!==null&&m.netRM!==undefined&&m.netRM!==''&&Number.isFinite(Number(m.netRM))?' · Invoice RM '+MONEY(Number(m.netRM)):'';
+   return {final,stale,back,mgr,chip:stale?'⚠ Re-check':final?'✓ Approved':mgr?'◷ Manager':back?'↩ Returned':'○ In review',text:words+net+' · '+(m.invoiceRef||'')+' · '+(m.invoiceFee||'')+(m.reason?' · Reason: '+m.reason:'')}};
+  const S=M.map(say),n=S.length,fin=S.filter(x=>x.final).length,one=S.find(x=>x.stale)||S.find(x=>x.back)||S[0],all=fin===n;
+  const badge=document.createElement('span');badge.dataset.verificationBadge='1';badge.className='bm-verify-badge '+(all?'final':S.some(x=>x.stale)?'stale':'progress');
+  badge.textContent=n===1||one.stale||one.back?one.chip:all?`✓ ${n} approved`:`○ ${fin} of ${n} approved`;
+  badge.title=S.map(x=>x.text).join('\n');cell.appendChild(badge)}
 }
 function showLibrary(){if(location.hash.startsWith('#quote='))history.replaceState(history.state,'',location.pathname+location.search);reorderMode=false;setWorksheetExpanded(false);if(saveTimer){clearTimeout(saveTimer);saveTimer=null}$('#quoteEditor').hidden=true;$('#quoteLibrary').hidden=false;doc=null;dirty=false;loadLibrary();}
 window.bmReloadQuotationLibrary=()=>loadLibrary();window.bmQuoteToast=m=>toast(m);
@@ -282,6 +271,13 @@ const notReviewed=x=>['Manager Review','COO Review','Manager Approved','Finalize
 // 1C66: rates that stop being valid within a week (or already did) — ask the suppliers again
 function validityDays(x){const v=(LIB_INFO.get(x.id)||{}).validUntil;if(!v||x.status==='Finalized')return null;
  return Math.round((Date.parse(v+'T00:00:00')-Date.parse(todayIso()+'T00:00:00'))/864e5)}
+/* 1D34 · the supplier's invoice of an approved job (x.invoice from the server: null none yet; left out for who may not see invoices) */
+const approvedJob=x=>['Finalized','Manager Approved'].includes(x.status||'');
+const noInvoice=x=>x.invoice===undefined?null:approvedJob(x)&&!x.invoice;
+function invoiceChip(x){if(x.invoice===undefined||!approvedJob(x)&&!x.invoice)return '';const v=x.invoice;
+ if(!v)return `<span role="button" tabindex="0" class="quotation-status status-inv none" data-inv-check="${esc(x.id)}:${esc(x.selectedSupplierId||'')}" title="No invoice of the supplier yet. Click to scan it for this job">No invoice yet</span>`;
+ const w={checking:'being checked',approved:'approved',journey:'in Journey'}[v.state]||'';
+ return `<span class="quotation-status status-inv ${esc(v.state)}" title="RM ${MONEY(v.net)} before SST on ${v.n} invoice${v.n===1?'':'s'}">${v.n===1?'Invoice':v.n+' invoices'} ${w}</span>`}
 const ratesEnding=x=>{const d=validityDays(x);return d!=null&&d<=7};
 function paintQuoteKpis(){}   // 1C69: the count boxes are gone — renderJobDash draws the operations dashboard instead
 // 1C69 · the list's search understands routes, dates, status words and plain words (bm_smart_search.js)
@@ -289,7 +285,7 @@ const todayIso=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.get
 const libDate=x=>{const info=LIB_INFO.get(x.id)||{};return localDay(info.date||x.createdAt)};
 function libRecord(x){const info=LIB_INFO.get(x.id)||{};
  return {origin:x.origin||info.origin||'',destination:x.destination||info.destination||'',date:libDate(x),status:x.status||'Preparing',
-  flags:[notReviewed(x)?'~toreview':'',ratesEnding(x)?'~ending':''].filter(Boolean),
+  flags:[notReviewed(x)?'~toreview':'',ratesEnding(x)?'~ending':'',noInvoice(x)?'~noinvoice':'',x.returned?'~back':''].filter(Boolean),
   text:[x.quotationNumber,jobDir(x),...(x.formerNumbers||[]),x.project,x.destination,x.origin,x.customer,x.site,x.status==='Finalized'?'Approved & locked':x.status,info.tripNo,info.term,x.createdBy,
    ...(LIB_WOS.get(x.id)||[]).map(o=>o.woNo),(info.suppliers||[]).map(s=>s.name).join(' '),(info.equipment||[]).join(' ')]}}
 let LIB_PLACES=null,LIB_PLACES_N=-1;
@@ -325,9 +321,11 @@ const LIB_SEARCH={q:null,both:false,fallback:false,reverse:0,raw:''};
 function libChosen(x){const info=LIB_INFO.get(x.id),T=info&&info.totals&&info.totals.suppliers;const sel=x.selectedSupplierId&&T&&T.find(t=>t.id===x.selectedSupplierId);return sel||null}
 function renderJobDash(list){const host=document.getElementById('jobDash');if(!host||!window.BMJobDash)return;
  const q=LIB_SEARCH.q;const caption=q?q.parts.filter(p=>p.kind!=='period').map(p=>p.label).join(' · '):'';
- const recs=list.map(x=>{const sel=libChosen(x);return {id:x.id,no:x.quotationNumber,date:libDate(x),status:x.status||'Preparing',value:sel?Number(sel.gross)||0:0,supplier:sel?sel.name:'',
-  origin:x.origin||'',destination:x.destination||'',reviewPending:notReviewed(x),ending:ratesEnding(x)}});
- BMJobDash.render(host,recs,{period:q&&q.period,caption,status:$('#libraryStatus').value,money:MONEY,today:todayIso(),redraw:()=>renderJobDash(libraryResults()),
+ // 1D34: "Where the jobs stand" counts every job of the search, whatever status is picked (all the other lines read 0 while one was picked)
+ let whole=list;const st0=$('#libraryStatus');if(st0.value){const keep={...LIB_SEARCH},v=st0.value;st0.value='';whole=libraryResults();st0.value=v;Object.assign(LIB_SEARCH,keep)}
+ const recOf=x=>{const sel=libChosen(x);return {id:x.id,no:x.quotationNumber,date:libDate(x),status:x.status||'Preparing',value:sel?Number(sel.gross)||0:0,supplier:sel?sel.name:'',
+  origin:x.origin||'',destination:x.destination||'',reviewPending:notReviewed(x),ending:ratesEnding(x),noInvoice:noInvoice(x)}},recs=list.map(recOf);
+ BMJobDash.render(host,recs,{stand:whole===list?null:whole.map(recOf),period:q&&q.period,caption,status:$('#libraryStatus').value,money:MONEY,today:todayIso(),redraw:()=>renderJobDash(libraryResults()),
   onStatus:k=>{const sel=$('#libraryStatus');sel.value=sel.value===k?'':k;renderLibrary()},
   onSearch:t=>{const i=$('#librarySearch');i.value=t;LIB_SEARCH.both=false;renderLibrary();i.focus()},
   onMonth:(key,long)=>{const i=$('#librarySearch');const pq=LIB_SEARCH.q&&LIB_SEARCH.q.parts.find(p=>p.kind==='period');let t=i.value;if(pq&&window.BMSmartSearch)t=BMSmartSearch.without(t,pq);i.value=(t+' '+long).trim();renderLibrary()}});
@@ -373,7 +371,7 @@ function libChips(x,info){const out=[];
  return out.length?`<small class="lib-chips">${out.join('')}</small>`:''}
 const fmtDay=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v||'');return m?`${+m[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]} ${m[1]}`:v};
 function libraryResults(any){const raw=$('#librarySearch').value.trim();const status=$('#libraryStatus').value;const dirOk=x=>any||!LIB_DIR||jobDir(x)===LIB_DIR;
- const byStatus=x=>!dirOk(x)?false:status==='~toreview'?notReviewed(x):status==='~ending'?ratesEnding(x):!status||(x.status||'Preparing')===status;
+ const byStatus=x=>!dirOk(x)?false:status==='~toreview'?notReviewed(x):status==='~ending'?ratesEnding(x):status==='~back'?!!x.returned:status==='~noinvoice'?!!noInvoice(x):status==='~checking'?!!(x.invoice&&x.invoice.state==='checking'):!status||(x.status||'Preparing')===status;
  const S=window.BMSmartSearch;LIB_SEARCH.raw=raw;LIB_SEARCH.fallback=false;LIB_SEARCH.reverse=0;
  if(S){const base=items.filter(byStatus);if(!raw){LIB_SEARCH.q=null;return librarySorted(base)}
   let q=S.parse(raw,{today:todayIso(),places:libPlaces(),own:'quotation'});LIB_SEARCH.q=q;
@@ -399,7 +397,9 @@ function exportLibraryCsv(){const rows=libraryResults();if(!rows.length)return {
  const csv='\ufeff'+[head,...body].map(r=>r.map(cell).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='quotations_'+todayIso()+'.csv';
  document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return {count:rows.length}}
-window.BMQuotationLibrary={exportCsv:exportLibraryCsv,open:id=>openById(id),create:()=>document.getElementById('createQuotation')?.click(),   // 1C60: open is used by Search (Ctrl K)
+window.BMQuotationLibrary={exportCsv:exportLibraryCsv,
+ /* 1D34: the list with one status only, from the To do list (a job open is saved first, as Back does) */
+ only:k=>{if(!online)return false;const go=()=>{const s=$('#libraryStatus'),i=$('#librarySearch');if(i)i.value='';s.value=k;setLibDir('',true);renderLibrary()};if($('#quoteEditor').hidden)go();else Promise.resolve(saveThenLeave()).then(()=>{if($('#quoteEditor').hidden)go()});return true},open:id=>openById(id),create:()=>document.getElementById('createQuotation')?.click(),   // 1C60: open is used by Search (Ctrl K)
  // 1C71: Search's "Show all … in Jobs" — the job list with that search (a job open is saved first, as Back does)
  list:async q=>{if(!$('#quoteEditor').hidden)await saveThenLeave();const i=$('#librarySearch');if(i){i.value=String(q||'');i.dispatchEvent(new Event('input',{bubbles:true}))}},
  // 1D19: Quote Data's "Start a job" — Start a job opens with the quotation's From, To and type filled in (a job open is saved first)
@@ -468,8 +468,8 @@ $('#quotationList').innerHTML=results.map(x=>{
  <td class="quotation-project"><strong title="${esc(x.project||'Untitled job')}">${esc(x.project||'Untitled job')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>'+libChips(x,null);const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`+libChips(x,info)})()}</td>
  <td class="quotation-customer"><span${x.customer?'':' class="q-none"'}>${esc(x.customer||({Import:'No shipper yet',Local:'No receiver yet'}[jobDir(x)]||'No customer yet'))}</span><small>${x.site?`<b class="q-site" title="Site">${esc(x.site)}</b> · `:''}${jobDir(x)!=='Export'?`${esc(x.origin||'No origin yet')} → `:''}${esc(x.destination||'No destination yet')}</small></td>
  <td class="quotation-numeric">${suppliers}</td>
- <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>{const w=o.status==='Issued'?(o.signed?'signed':'issued'):String(o.status||'').toLowerCase();   // 1C75: where its work order has got to — a click opens it
-  return `<span role="button" tabindex="0" class="quotation-status status-wo wo-${esc(w)}" data-wo-chip="${esc(o.id)}" title="Open work order ${esc(o.woNo)} · ${esc(o.status)}${o.signed?' · signed':''} · ${esc(o.supplier||'')}">${esc(o.woNo)}<small>${esc(w)}</small></span>`}).join('')}</div></td>
+ <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.returned?'Sent back':['Manager Review','COO Review'].includes(x.status)?'With the manager':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>{const w=o.status==='Issued'?(o.signed?'signed':'issued'):String(o.status||'').toLowerCase();   // 1C75: where its work order has got to — a click opens it
+  return `<span role="button" tabindex="0" class="quotation-status status-wo wo-${esc(w)}" data-wo-chip="${esc(o.id)}" title="Open work order ${esc(o.woNo)} · ${esc(o.status)}${o.signed?' · signed':''} · ${esc(o.supplier||'')}">${esc(o.woNo)}<small>${esc(w)}</small></span>`}).join('')}${invoiceChip(x)}</div></td>
  <td class="quotation-date"><strong>${esc(x.createdBy||'Legacy: not recorded')}</strong></td>
  <td class="quotation-date"><span>${esc(updated)}</span><small>by ${esc(x.updatedBy||'Legacy: not recorded')}</small></td>
  <td class="quotation-actions"><div class="quotation-row-actions"><button type="button" class="primary" data-open="${esc(x.id)}" aria-label="Open or edit ${esc(x.project||'Untitled job')}">Open</button><button type="button" class="qa-icon" data-copy="${esc(x.id)}" title="Duplicate" aria-label="Duplicate ${esc(x.project||'Untitled job')}">${QA_ICON.copy}<span class="qa-l">Duplicate</span></button><button type="button" class="danger qa-icon" data-del="${esc(x.id)}" title="Delete" aria-label="Delete ${esc(x.project||'Untitled job')}" hidden>${QA_ICON.del}<span class="qa-l">Delete</span></button></div></td>
@@ -558,9 +558,25 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
  try{const P=window.parent;P.BMRequestView.show();P.BMRequestView.openRequest(b.dataset.tripOpen)}catch(_){}});
 // 1D31: the address follows the job on the page — after Duplicate, a refresh opened the old job again
 function addressOf(d){try{if(d&&d.id&&/^#quote=/.test(location.hash)&&!location.hash.startsWith('#quote='+d.id))history.replaceState(history.state,'','#quote='+d.id)}catch(_){}}
-function openEditor(d){addressOf(d);try{SV.base=svContent(d);SV.tries=[];SV.fails=0;clearTimeout(SV.retry)}catch(_){}try{$('#finalSupplierSelect').dataset.picked=''}catch(_){}reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Job';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW JOB';fromTripLink(d);syncProjectInputs(d.meta);initQxJobs(d);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);try{svOffer(d)}catch(_){}if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
+/* 1D34 · a price in USD of its quotation that never came into this job (nobody had typed the exchange rate): said above the table, and one
+   click opens Map supplier quote with that quotation and that supplier chosen */
+let LEFT=[];
+async function loadLeftOut(d,again){if(!again){LEFT=[];paintLeftOut()}const has=(d.sections||[]).some(s=>(s.rows||[]).some(r=>Object.values(r.bids||{}).some(b=>b&&b.quote&&b.quote.src==='qr')));if(!has||!d._dbRevision&&!d.updatedAt)return;
+ try{const r=await fetch('/api/quotation-board/'+encodeURIComponent(d.id)+'/left-out',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!doc||doc.id!==d.id)return;LEFT=j.leftOut||[];paintLeftOut()}catch(_){}}
+function paintLeftOut(){const el=$('#qxLeftOut');if(!el)return;const L=LEFT.filter(x=>doc&&doc.suppliers.some(s=>s.id===x.supplierId));el.hidden=!L.length;if(!L.length){el.innerHTML='';return}
+ const can=!cantEdit();
+ el.innerHTML=L.map((x,i)=>`<div><p><b>${esc(x.supplier)}: ${x.fees.length===1?'a price is':x.fees.length+' prices are'} not in this job.</b> ${x.fees.slice(0,4).map(f=>`${esc(f.type)} ${esc(f.currency)} ${MONEY(Number(f.rate))}`).join(', ')}${x.fees.length>4?' …':''} of ${esc(x.ref)}. Nobody typed the exchange rate, so it was left out and the total is too low.</p>${can?`<button type="button" data-leftout="${i}">Put ${x.fees.length===1?'it':'them'} in</button>`:''}</div>`).join('')}
+document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-leftout]');if(!b)return;const x=LEFT.filter(x=>doc&&doc.suppliers.some(s=>s.id===x.supplierId))[+b.dataset.leftout];if(!x)return;b.disabled=true;
+ try{await qaOpen();for(let n=0;n<60&&!QA.records;n++)await new Promise(r=>setTimeout(r,150));
+  let rec=(QA.records||[]).find(r=>r.id===x.recordId);if(!rec){const j=await api('/../quote-records');rec=(j.records||[]).find(r=>r.id===x.recordId)}
+  if(!rec){toast('That quotation is not in Quote Data any more. Type the price in the table.');return}
+  qaUseRecord(rec,true);const keys=new Set(x.fees.map(f=>f.type+'|'+Number(f.rate)));QA.lines.forEach(l=>{l.docUse=keys.has(l.description+'|'+Number(l.rate))});
+  QA.targetManual=true;$('#qaTarget').value=x.supplierId;$('#qaTarget').dispatchEvent(new Event('change',{bubbles:true}));QA.lines.forEach(l=>{l.docUse=keys.has(l.description+'|'+Number(l.rate))});qaBuildPlan(false);qaRender();
+  setTimeout(()=>{const f=document.querySelector('#quoteAligner [data-qa-fx], [data-qa-fx]');if(f){f.scrollIntoView({block:'center'});f.focus();f.select?.()}},250)}
+ catch(err){toast(err.message)}finally{b.disabled=false}});
+function openEditor(d){setTimeout(()=>loadLeftOut(d),900);addressOf(d);try{SV.base=svContent(d);SV.tries=[];SV.fails=0;clearTimeout(SV.retry)}catch(_){}try{$('#finalSupplierSelect').dataset.picked=''}catch(_){}reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Job';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW JOB';fromTripLink(d);syncProjectInputs(d.meta);initQxJobs(d);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);try{svOffer(d)}catch(_){}if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
 function changed(){if(cantEdit())return;revision++;dirty=true;refreshWorkflow();status('Saving…');clearTimeout(SV.keep);SV.keep=setTimeout(svDraftKeep,300);clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),900)}
-async function save(){if(!doc)return false;if(busy){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;save()},400);return false;}clearTimeout(saveTimer);saveTimer=null;clearTimeout(SV.retry);busy=true;const at=revision;doc.totals=qxTotalsSummary();const snapshot=JSON.stringify(doc);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:snapshot});refreshPresetLists(saved.presets);doc._dbRevision=saved.updatedAt;if(saved.quotationNumber){doc.quotationNumber=saved.quotationNumber;$('#editorQuoteNumber').textContent=saved.quotationNumber;}if(saved.status&&doc.managementDecision?.status!==saved.status){doc.managementDecision={status:saved.status};doc.status=saved.status;refreshManagementStatus();}SV.base=svContent(JSON.parse(snapshot));SV.fails=0;SV.tries=[];if(at===revision){dirty=false;svDraftDrop(doc.id);status('Saved in database',true)}else{dirty=true;status('Saving newer changes…');saveTimer=setTimeout(()=>{saveTimer=null;save()},250)}return true;}catch(e){dirty=true;if(!e.status||e.status>=500)SV.tries=[...SV.tries.slice(-3),svContent(JSON.parse(snapshot))];svDraftKeep();return await svFailed(e,at);}finally{busy=false;}}
+async function save(){if(!doc)return false;if(busy){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;save()},400);return false;}clearTimeout(saveTimer);saveTimer=null;clearTimeout(SV.retry);busy=true;const at=revision;doc.totals=qxTotalsSummary();const snapshot=JSON.stringify(doc);try{const saved=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:snapshot});refreshPresetLists(saved.presets);doc._dbRevision=saved.updatedAt;if(LEFT.length)setTimeout(()=>doc&&loadLeftOut(doc,true),200);if(saved.quotationNumber){doc.quotationNumber=saved.quotationNumber;$('#editorQuoteNumber').textContent=saved.quotationNumber;}if(saved.status&&doc.managementDecision?.status!==saved.status){doc.managementDecision={status:saved.status};doc.status=saved.status;refreshManagementStatus();}SV.base=svContent(JSON.parse(snapshot));SV.fails=0;SV.tries=[];if(at===revision){dirty=false;svDraftDrop(doc.id);status('Saved in database',true)}else{dirty=true;status('Saving newer changes…');saveTimer=setTimeout(()=>{saveTimer=null;save()},250)}return true;}catch(e){dirty=true;if(!e.status||e.status>=500)SV.tries=[...SV.tries.slice(-3),svContent(JSON.parse(snapshot))];svDraftKeep();return await svFailed(e,at);}finally{busy=false;}}
 /* 1C65 · safe autosave. Every change is also kept on this computer until the database has it (a closed browser or a
    dropped connection loses nothing); a failed save is tried again by itself; when someone else saved the quotation in
    the meantime, a review or an approval is merged without asking, and only a real change by another person asks
@@ -1566,9 +1582,11 @@ $('#importLegacy').onclick=async()=>{if(!oldSheets||!online)return;if(!confirm(`
  let imported=0;try{for(const sh of oldSheets){const fresh=docFactory();fresh.meta={...fresh.meta,...(sh.meta||{}),cargo:sh.meta?.equipment||sh.meta?.cargo||''};const originalSuppliers=Array.isArray(sh.suppliers)?sh.suppliers.slice(0,MAX_SUPPLIERS):[];if(originalSuppliers.length<2)continue;
  fresh.suppliers=originalSuppliers.map(s=>({id:uuid(),name:s.name||'',tax:String(s.tax||0),discount:String(s.discount||0)}));const sid=new Map(originalSuppliers.map((s,i)=>[s.id,fresh.suppliers[i].id]));const grouped=new Map();for(const r of sh.rows||[]){const name=String(r.group||'Other charges');if(!grouped.has(name))grouped.set(name,sectionFactory(name));const row=rowFactory(r.description||r.name||'');Object.assign(row,{explanation:r.explanation||'',tonnage:r.tonnage||'',lengthFt:r.lengthFt||'',container:r.spec||'',measurement:r.spec||''});for(const [oldId,bid] of Object.entries(r.bids||{}))if(sid.has(oldId))row.bids[sid.get(oldId)]={...bid};grouped.get(name).rows.push(row)}fresh.sections=[...grouped.values()];await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fresh)});imported++;}toast(`${imported} old sheets imported. Original V58 drafts remain in browser.`);loadLibrary()}catch(e){toast(`Imported ${imported} before error: ${e.message}`);loadLibrary()}};
 
-$('#quotationList').addEventListener('keydown',e=>{const wc=e.target.closest&&e.target.closest('[data-wo-chip]');if(wc&&(e.key==='Enter'||e.key===' ')){e.preventDefault();wc.click()}});
+$('#quotationList').addEventListener('keydown',e=>{const wc=e.target.closest&&e.target.closest('[data-wo-chip],[data-inv-check]');if(wc&&(e.key==='Enter'||e.key===' ')){e.preventDefault();wc.click()}});
 $('#quotationList').onclick=async e=>{const wc=e.target.closest('[data-wo-chip]');   // 1C75: a job's work order — opened from the list
  if(wc){e.stopPropagation();if(!woNav({openWo:wc.dataset.woChip}))location.assign('index.html#workorder/'+encodeURIComponent(wc.dataset.woChip));return}
+ const ic=e.target.closest('[data-inv-check]');   // 1D34: "No invoice yet" opens AI Verification with this job and its supplier chosen
+ if(ic){e.stopPropagation();const [q,sup]=ic.dataset.invCheck.split(':');let ok=false;try{ok=window.parent!==window&&window.parent.BMNotify&&window.parent.BMNotify.check(q,sup)}catch(_){}if(!ok)location.assign('invoice_verification.html#check='+q+':'+sup);return}
  const b=e.target.closest('button');if(!b)return;
  const id=b.dataset.open||b.dataset.copy||b.dataset.del;if(!id)return;
  if(b.dataset.open)return openById(id);
@@ -4486,7 +4504,9 @@ function qaDialog(){
   const t=e.target.closest('[data-qa-src]');if(t){QA.src=t.dataset.qaSrc;m.querySelectorAll('[data-qa-src]').forEach(b=>b.setAttribute('aria-selected',String(b===t)));m.querySelector('.qa-paste').hidden=QA.src!=='paste';m.querySelector('.qa-file').hidden=QA.src!=='file';m.querySelector('.qa-record').hidden=QA.src!=='record';if(QA.src==='paste')$('#qaText').focus();if(QA.src==='record')qaLoadRecords();}
   const lb=e.target.closest('[data-qa-load]');if(lb&&QA.recordWhole){const had={};for(const k of ['source','sourceOk','contentOk','dupBlock','supplierHint','supplierHintManual'])had[k]=QA[k];   // 1D22: another load of the same quotation
    qaUseRecord(QA.recordWhole,true,lb.dataset.qaLoad);Object.assign(QA,had);qaRender();return}
-  const rb=e.target.closest('[data-qa-rec]');if(rb){const id=rb.dataset.qaRec;const lq=(QA.lorry||[]).find(x=>x.id===id);if(lq){qaUseLorry(lq);return}const r=(QA.records||[]).find(x=>x.id===id);if(r)qaUseRecord(r);}});
+  const av=e.target.closest('[data-qa-air]');if(av&&QA.recordWhole){const had={};for(const k of ['source','sourceOk','contentOk','dupBlock','supplierHint','supplierHintManual'])had[k]=QA[k];
+   QA.airVol=av.dataset.qaAir==='1';qaUseRecord(QA.recordWhole,true,QA.recordLoad);Object.assign(QA,had);qaRender();return}
+  const rb=e.target.closest('[data-qa-rec]');if(rb){QA.airFor='';const id=rb.dataset.qaRec;const lq=(QA.lorry||[]).find(x=>x.id===id);if(lq){qaUseLorry(lq);return}const r=(QA.records||[]).find(x=>x.id===id);if(r)qaUseRecord(r);}});
  m.addEventListener('input',e=>{if(e.target&&e.target.id==='qaRecFind')qaRenderRecords();});
  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();qaClose();}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('#qaApply').disabled)qaApply();}});
  // focus can land on <body> (e.g. after a list re-renders) — Escape must still close the dialog
@@ -4631,8 +4651,15 @@ function qaRecordCargo(r){const C=window.BMQuoteCalc;const own=C?C.cargoOf(r):{}
  const n=v=>{const x=parseFloat(String(v==null?'':v).replace(/,/g,''));return x>0?x:null};const cbm=n(M.cbm),kg=n(M.weight),trips=n(M.trips);
  const conts=qaJobConts(r);
  if(!cbm&&!kg&&!trips&&!conts)return own;
- return {cbm:cbm||kg?cbm:own.cbm,kg:cbm||kg?kg:own.kg,trips:trips?Math.min(Math.round(trips),999):null,conts,mine:r.id||true,job:!!(cbm||kg)}}
+ const vol=QA.airVol?qaAirVol(r,cbm,kg):null;
+ return {cbm:cbm||kg?cbm:own.cbm,kg:vol||(cbm||kg?kg:own.kg),trips:trips?Math.min(Math.round(trips),999):null,conts,mine:r.id||true,job:!!(cbm||kg)}}
 const qaN3=v=>String(Math.round(Number(v)*1000)/1000);
+/** 1D34 · air freight: a light, big cargo priced on its weight alone came in too low. Only said, with a button: the user decides */
+const qaAirVol=(r,cbm,kg)=>window.BMQuoteCalc&&BMQuoteCalc.airKg?BMQuoteCalc.airKg(r,cbm,kg):null;
+function qaAirHtml(){const n=v=>{const x=parseFloat(String(v==null?'':v).replace(/,/g,''));return x>0?x:null},M=doc?.meta||{},kg=n(M.weight),cbm=n(M.cbm),v=qaAirVol(QA.recordWhole||QA.record,cbm,kg);if(!v)return '';
+ const f=x=>Number(x).toLocaleString('en-MY',{maximumFractionDigits:1});
+ return QA.airVol?`<div class="qa-check-row qa-ok qa-air"><b>✓</b><span>Priced on the size: ${f(cbm)} CBM = <b>${f(v)} kg</b>, not the ${f(kg)} kg it weighs.</span><button type="button" data-qa-air="0">Use ${f(kg)} kg</button></div>`
+  :`<div class="qa-check-row qa-bad qa-air"><b>⚠</b><span>Big but light: ${f(cbm)} CBM counts as <b>${f(v)} kg</b> by air, more than the ${f(kg)} kg it weighs. Airlines charge the bigger one.</span><button type="button" data-qa-air="1">Use ${f(v)} kg</button></div>`}
 /** the cargo in words: "3.4 CBM · 1,200 kg" */
 function qaCargoWords(c){if(!c)return '';const f=v=>Number(v).toLocaleString('en-MY',{maximumFractionDigits:3});
  return [c.cbm?f(c.cbm)+' CBM':'',c.kg?f(c.kg)+' kg':''].filter(Boolean).join(' · ')}
@@ -4649,6 +4676,7 @@ function qaJobLoad(r,L){const C=window.BMQuoteCalc,me=qsNorm(r.supplier),plans=(
   if(on.size)return [...on].sort((a,b)=>C.loadOrder(a)-C.loadOrder(b)).join('+')}
  return C.quotedLoad(r)}
 function qaUseRecord(whole,quiet,load){
+ if(QA.airFor!==whole.id){QA.airVol=false;QA.airFor=whole.id}
  const LC=window.BMQuoteCalc,loads=LC&&LC.loads?LC.loads(whole):[],on=loads.length>1?(load&&load.split('+').every(k=>loads.includes(k))?load:qaJobLoad(whole,loads)):'',load1=on?LC.forLoad(whole,on)||whole:whole,r=LC&&LC.forCargo?LC.forCargo(load1,qaRecordCargo(load1)):load1;
  const at=l=>{const L0=whole.lines||[],i=L0.indexOf(l);return i>=0?i:L0.findIndex(x=>x.type===l.type&&x.rate===l.rate&&x.uom===l.uom&&(x.section||'')===(l.section||''))};   // the fee's place in the whole quotation
  QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;QA.record=r;QA.recordWhole=whole;QA.recordLoad=on;QA.fill={};
@@ -4728,7 +4756,7 @@ function qaRecordBoxHtml(){
  const had=amount(sup?.sstAmount)||0,hadD=Number(sup?.discount)||0;
  const rows=[pct>0?`<label><input type="checkbox" data-qa-fill="sst" ${QA.fill.sst!==false?'checked':''}><span>SST ${esc(String(pct))}% on the ticked fees that carry it: <b>RM ${MONEY(S.sst)}</b> → this supplier’s SST amount${had>0&&!replace?` <small>(added to its RM ${MONEY(had)})</small>`:''}</span></label>`:'',
   QA.recordDiscount>0?`<label><input type="checkbox" data-qa-fill="disc" ${QA.fill.disc!==false?'checked':''}><span>Discount <b>RM ${MONEY(QA.recordDiscount)}</b>${QA.recordDiscountOf.length?' ('+esc(QA.recordDiscountOf.join(', ').slice(0,80))+')':''} → this supplier’s discount${hadD>0&&!replace?` <small>(it has RM ${MONEY(hadD)} — kept)</small>`:''}</span></label>`:''].filter(Boolean);
- return `${chips.length?`<div class="qa-meta">${chips.map(([k,v])=>`<span><small>${esc(k)}</small>${esc(String(v).slice(0,60))}</span>`).join('')}</div>`:''}${qaLoadsHtml()}${qaLumpHtml(r)}${check}${rows.length?`<div class="qa-fill"><b>${r.read?'Also from the quotation':'Also from the quote record'}</b>${rows.join('')}</div>`:''}`;
+ return `${chips.length?`<div class="qa-meta">${chips.map(([k,v])=>`<span><small>${esc(k)}</small>${esc(String(v).slice(0,60))}</span>`).join('')}</div>`:''}${qaLoadsHtml()}${qaLumpHtml(r)}${qaAirHtml()}${check}${rows.length?`<div class="qa-fill"><b>${r.read?'Also from the quotation':'Also from the quote record'}</b>${rows.join('')}</div>`:''}`;
 }
 /** 1C89 · a haulier's rate card in the dialog: whose, which route, until when, and what the ticked lorries come to */
 function qaLorryBoxHtml(){const r=QA.record||{},S=qaRecordSums();const trips=parseInt(String(doc?.meta?.trips||'').replace(/[^\d]/g,''),10)||0;

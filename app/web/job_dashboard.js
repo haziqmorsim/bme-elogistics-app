@@ -54,9 +54,9 @@ function model(records,opt){
     const st=stageOf(r.status);m[st]++;m.total++;if(st!=='progress'&&r.value>0){m.value+=r.value;m.approved++}}
   for(const m of months)m.value=Math.round(m.value*100)/100;
   // where the jobs stand: every job (where they are now); the rest: the jobs of the period
-  const all=records;const count=k=>all.filter(r=>(r.status||'Preparing')===k).length;
+  const all=opt.stand||records;const count=k=>all.filter(r=>(r.status||'Preparing')===k).length;
   const stand=[['Preparing','Preparing',count('Preparing')],['Manager Review','Manager review',count('Manager Review')+count('COO Review')],['Manager Approved','Waiting for invoice',count('Manager Approved')],
-    ['Finalized','Approved & locked',count('Finalized')],['~toreview','Not reviewed yet',all.filter(r=>r.reviewPending).length],['~ending','Validity ending ≤ 7 days',all.filter(r=>r.ending).length]]
+    ['Finalized','Approved & locked',count('Finalized')],...(all.some(r=>r.noInvoice!=null)||opt.status==='~noinvoice'?[['~noinvoice','Approved, no invoice yet',all.filter(r=>r.noInvoice).length]]:[]),['~toreview','Not reviewed yet',all.filter(r=>r.reviewPending).length],['~ending','Validity ending ≤ 7 days',all.filter(r=>r.ending).length]]
     .map(([key,label,n])=>({key,label,n}));
   records=opt.all?records:records.filter(inPeriod);
   const rmap=new Map();for(const r of records){const a=shortRoute(r.origin),b=shortRoute(r.destination);if(!a&&!b)continue;const k=(a+'>'+b).toLowerCase();const x=rmap.get(k)||{from:a,to:b,n:0,value:0};x.n++;if(stageOf(r.status)!=='progress'&&r.value>0)x.value+=r.value;rmap.set(k,x)}
@@ -177,7 +177,7 @@ function render(host,records,opt){
   const p=opt.period;const today=opt.today||new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
   const year=today.slice(0,4);
   const range=p?{from:p.from,to:p.to}:st.range==='all'?{all:true}:{months:+st.range||12};   // 1C76: 1 / 3 / 6 / 12 months or all (“this year” was too close to “12 months”)
-  const M=model(records,{...range,today});
+  const M=model(records,{...range,today,stand:opt.stand,status:opt.status});
   host.classList.add('jd');host.classList.toggle('folded',!!st.folded);
   const w=Math.max(320,Math.round((host.clientWidth||1100)));
   const wideW=Math.round(w*(w>1100?5/12:1))-26;

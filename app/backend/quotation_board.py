@@ -35,6 +35,11 @@ def _has_final_history(payload):
         isinstance(x,dict) and (x.get('status') in ('Approved','Finalized') or x.get('action')=='finalize')
         for x in (payload.get('decisionHistory') or []))
 
+def _sent_back(payload):
+    """1D34: the last step was "send back for revision" and nobody sent it to the manager again."""
+    last=next((x for x in reversed(payload.get('decisionHistory') or []) if isinstance(x,dict) and x.get('action')),{})
+    return current_status(payload)=='Preparing' and last.get('action')=='to_preparing'
+
 def _just(at,seconds=60):
     try:return 0<=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(str(at))).total_seconds()<seconds
     except (TypeError,ValueError):return False
@@ -532,6 +537,10 @@ def list_docs():
                     'cooReviewedBy':(d.get('cooReview') or {}).get('by','') if isinstance(d.get('cooReview'),dict) else '',
                     'reviews':_review_summary(d),
                     'tripId':d.get('tripId') or '',
+                    # 1D34: whose job it is, sent back to be changed, since when it stands where it stands, when it was approved
+                    'createdById':d.get('createdByUserId') or '','returned':_sent_back(d),
+                    'statusAt':str(((d.get('decisionHistory') or [{}])[-1] or {}).get('at') or '') if isinstance((d.get('decisionHistory') or [{}])[-1],dict) else '',
+                    'approvedAt':(d.get('finalizedAt') or (d.get('managementDecision') or {}).get('at') or '') if current_status(d)=='Finalized' else '',
                     'suppliers':d.get('suppliersCount',0),
                     'sections':d.get('sectionsCount',0),
                     'createdAt':created,'updatedAt':updated,

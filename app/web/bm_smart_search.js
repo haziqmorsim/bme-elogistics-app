@@ -137,7 +137,9 @@ function hasWord(H,w){
   return false}
 const STATUS=[
   [/\b(?:not\s+(?:yet\s+)?reviewed|to\s+review|unreviewed)\b/i,['~toreview'],'Not reviewed yet'],
-  [/\b(?:waiting\s+for\s+(?:the\s+)?invoices?|no\s+invoice\s+yet|waitingforinvoice)\b/i,['Manager Approved'],'Waiting for invoice'],
+  [/\bno\s+invoice(?:\s+yet)?\b/i,['Manager Approved','~noinvoice'],'No invoice yet'],
+  [/\b(?:waiting\s+for\s+(?:the\s+)?invoices?|waitingforinvoice)\b/i,['Manager Approved'],'Waiting for invoice'],
+  [/\b(?:sent\s+back|returned)\b/i,['~back'],'Sent back'],
   [/\b(?:approved\s*(?:&|and)\s*locked|locked|finali[sz]ed)\b/i,['Finalized'],'Approved & locked'],
   [/\b(?:approved)\b/i,['Manager Approved','Finalized'],'Approved'],
   [/\b(?:(?:(?:waiting|awaiting|pending|needs?)\s+(?:for\s+)?|for\s+)(?:(?:the\s+)?(?:manager|coo)(?:'s)?\s+)?approvals?|manager\s+review|in\s+review|to\s+approve|sent\s+to\s+(?:the\s+)?manager)\b/i,['Manager Review','COO Review'],'In review'],

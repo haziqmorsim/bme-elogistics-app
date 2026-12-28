@@ -118,7 +118,7 @@
   const pill = (x, big) => `<span class="qr-pill st-${stKey(x)}${big ? ' big' : ''}">${esc(stWords(x))}</span>`;
   /** how far into its validity a quote is (0 – 100 %), for the small bars */
   function elapsed(x) { const s = dnum(startOf(x)), e = dnum(x.validUntil), t = dnum(todayIso()); if (s == null || e == null || e <= s) return x.state === 'Expired' ? 100 : null; return Math.max(0, Math.min(100, (t - s) / (e - s) * 100)); }
-  const matches = (x, f) => !f || (f === 'Valid' ? isLive(x) : f === 'Soon' ? isSoon(x) : f === 'Future' ? isFuture(x) : f === 'Ask' ? askable(x) : f === 'Gone' ? !routeOf(x).valid : x.state === f);
+  const matches = (x, f) => !f || (f === 'Valid' ? isLive(x) : f === 'Soon' ? isSoon(x) : f === 'Week' ? isLive(x) && daysLeft(x) != null && daysLeft(x) <= 7 && askable(x) : f === 'Future' ? isFuture(x) : f === 'Ask' ? askable(x) : f === 'Gone' ? !routeOf(x).valid : x.state === f);
   /** 1D19 · worth asking for new rates: it ends within 30 days or ended in the last 90, and the same supplier has no newer
    *  quotation for the same thing on the route */
   const ASK_BACK = 90;
@@ -370,7 +370,7 @@
     if (S.place && !P0.has(S.place)) P0.set(S.place, []);
     const list = pre.filter(x => goes(x, S.way, S.place)), kinds = [...new Set(S.list.flatMap(loads1))].sort((a, b) => loadAt(a) - loadAt(b));
     const nR = new Set(list.map(routeKey)).size, nS = new Set(list.map(x => supKey(x.supplier))).size, count = f => S.list.filter(x => matches(x, f)).length, none = [...routeMap(S.list).values()].filter(r => !r.valid).length;
-    const states = [['Valid', 'Valid', 'ok'], ['Soon', `Ending in ${SOON} days`, 'soon'], ['Ask', 'Ask for new rates', 'soon', `They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route`], ['Future', 'Starting later', 'later'], ['Expired', 'Expired', 'end'], ['Withdrawn', 'Withdrawn', ''], ['', 'All quotations', '']]
+    const states = [['Valid', 'Valid', 'ok'], ...(S.filter === 'Week' ? [['Week', 'Ending in 7 days', 'soon', 'From your To do list: the supplier has no newer quotation for the route']] : []), ['Soon', `Ending in ${SOON} days`, 'soon'], ['Ask', 'Ask for new rates', 'soon', `They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route`], ['Future', 'Starting later', 'later'], ['Expired', 'Expired', 'end'], ['Withdrawn', 'Withdrawn', ''], ['', 'All quotations', '']]
       .map(([k, w, tone, t]) => [k, w, count(k), tone, t]).filter(([k, , n]) => n || k === 'Valid' || k === '' || k === S.filter);
     if (none && (S.view === 'routes' || S.filter === 'Gone')) states.splice(-1, 0, ['Gone', 'Routes with none valid', none, 'end', 'Every quotation of these routes has ended']);
     const narrowed = S.q.trim() || S.way || S.place || S.kind;
@@ -1751,5 +1751,7 @@
     refresh().then(() => { if (!go()) toast('That quote record is not there any more', 'bad'); });
     return true;
   }
-  window.BMQuoteRecords = { mount, refresh, newFor, open, home, _test: { S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
+  /** 1D34: the list with only one state ('Soon'), from the To do list; false while the page is still starting */
+  const only = k => { if (!host || !S.list.length) return false; home(); if (S.form) return true; S.filter = k; S.fTouched = true; S.at = 0; S.marks = null; render(); return true; };
+  window.BMQuoteRecords = { mount, refresh, newFor, open, home, only, _test: { S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
 })();

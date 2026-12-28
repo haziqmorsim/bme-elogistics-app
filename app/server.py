@@ -2339,7 +2339,19 @@ class Handler(SimpleHTTPRequestHandler):
             try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20],any_route=g('anyRoute')=='1'))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-board':
-            return self.respond(200,{'quotations':quotation_board.list_docs()})
+            docs=quotation_board.list_docs()
+            if access.allowed(self._current_user(),'verification','view'):   # 1D34: has the supplier's invoice come, and where is it
+                try:
+                    import my_work
+                    invs=my_work.invoices_of(verification.invoices_brief())
+                    for x in docs:x['invoice']=invs.get(x['id'])
+                except Exception:pass
+            return self.respond(200,{'quotations':docs})
+        if url=='/api/my-work':
+            import my_work,price_requests,quote_records,workorders
+            u=self._current_user()
+            return self.respond(200,{'work':my_work.build({'id':u['id'],'approver':access.can_approve(u)},lambda m,l:access.allowed(u,m,l),
+                {'jobs':quotation_board.list_docs,'orders':workorders.list_orders,'prices':price_requests.listing,'quotes':quote_records.listing,'invoices':verification.invoices_brief})})
         if url=='/api/quotation-board/templates':
             import quotation_templates
             return self.respond(200,quotation_templates.template_index())
@@ -2360,6 +2372,11 @@ class Handler(SimpleHTTPRequestHandler):
             try:return self.respond(200,{'budget':job_budget.one(m.group(1))})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except ValueError as exc:return self.respond(400,{'error':str(exc)})
+        m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})/left-out',url)
+        if m:                                             # 1D34: prices in USD of its quotations that never came into the job
+            import left_out,quote_records
+            try:return self.respond(200,{'leftOut':left_out.find(quotation_board.get_doc(m.group(1)),quote_records.get)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc)})
         m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})',url)
         if m:
             try:return self.respond(200,{'quotation':quotation_board.get_doc(m.group(1),include_source='source=1' in (urlsplit(self.path).query or ''))})

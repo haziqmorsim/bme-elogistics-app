@@ -582,3 +582,25 @@ html[data-theme="light"] .lqp-table small.lqp-gap{color:#8a5200}
 .lqp .lqp-fxbar label{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;margin:0;font-weight:700;white-space:nowrap}
 .lqp .lqp-fxbar input{width:88px!important;min-height:34px;height:34px;padding:0 10px;text-align:right;border-radius:8px;font-weight:700}
 .lqp .lqp-fxbar>span{flex:1 1 260px;min-width:0}
+/* 1D34 · what the invoice check says of a price stays inside its own cell */
+.quote-grid [data-computed]:has(.bm-verify-badge){white-space:normal!important}
+.quote-grid [data-computed] .bm-verify-badge{max-width:100%;white-space:normal!important;text-align:center}
+/* 1D34 · the supplier's invoice of an approved job, in the job list; the marks of a job stand side by side when there is room */
+@media (min-width:761px){#quoteLibrary .q-status-cell{flex-flow:row wrap!important}}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteLibrary .quotation-status.status-inv{background:transparent!important;border:1px solid var(--c-line3,#b9c4d8)!important;color:var(--c-ink2,#44536e)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteLibrary .quotation-status.status-inv.none{border-style:dashed!important;cursor:pointer}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteLibrary .quotation-status.status-inv.none:is(:hover,:focus-visible){border-style:solid!important;border-color:var(--c-cobalt,#1c4fc0)!important;color:var(--c-cobalt,#1c4fc0)!important;outline:none}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteLibrary .quotation-status.status-inv.checking{border-color:#e0b05e!important;color:#8a5200!important;background:#fff6e4!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteLibrary .quotation-status.status-inv:is(.approved,.journey){border-color:color-mix(in srgb,var(--c-good,#0b7a55) 38%,transparent)!important;color:var(--c-good,#0b7a55)!important}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteLibrary .quotation-status.status-inv.checking{background:#33260f!important;border-color:#8a6320!important;color:#ffd9a0!important}
+.lqp .lqp-fxbar .lqp-fxuse{min-height:34px;padding:0 12px;border-radius:8px;font-weight:700;white-space:nowrap}
+.lqp .lqp-fxbar .lqp-fxuse small{font-weight:500;opacity:.75}
+/* 1D34 · a price in another currency that never came into the job */
+.qx-leftout{margin:0 0 12px;padding:10px 14px;border:1px solid #d08a1d;border-radius:12px;background:#fff8ea;color:#5a3a05;font-size:13px;line-height:1.5}
+.qx-leftout>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.qx-leftout>div+div{margin-top:8px;padding-top:8px;border-top:1px solid #ecd2a0}
+.qx-leftout p{flex:1 1 320px;min-width:0;margin:0;overflow-wrap:anywhere}
+html[data-theme="dark"] .qx-leftout{background:#2c220e;border-color:#8a6320;color:#ffe2b3}
+html[data-theme="dark"] .qx-leftout>div+div{border-color:#5a4215}
+/* 1D34 · phone, dark: one card, not a darker box behind every line of it */
+@media (max-width:760px){html[data-theme="dark"] body #quoteLibrary table.quotation-list-table tr.quotation-list-row>td{background:transparent!important}}

@@ -30,6 +30,7 @@ const PER={TRIP:'Trip',TRIPS:'Trip',DAY:'Day',DAYS:'Day',HOUR:'Hour',HR:'Hour',H
 const perOf=v=>{const w=String(v||'').trim().toUpperCase().replace(/^PER\s+/,'').replace(/\.$/,'');return PER[w]||(Object.values(PER).includes(v)?v:'Trip')};
 const UOM={Trip:'TRIP',Day:'DAY',Hour:'HOUR',Ton:'TON',Month:'MONTH',Lot:'LOT',CBM:'CBM','W/M':'W/M',KG:'KG',Cont:'CONT',Unit:'UNIT',Set:'SET'};
 const RANK={valid:0,soon:0,future:1,expired:2,withdrawn:3};
+const localDay=v=>{const t=new Date(v||'');return isNaN(t)?'':`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`};
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const daysTo=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');if(!m)return null;const t=new Date(),a=Date.UTC(t.getFullYear(),t.getMonth(),t.getDate()),b=Date.UTC(+m[1],+m[2]-1,+m[3]);return Math.round((b-a)/864e5)};
 function samePlace(a,b){a=normTxt(a);b=normTxt(b);if(!a||!b)return false;const S=window.BMSmartSearch;
@@ -68,7 +69,7 @@ function fits(want,o){if(want.key===o.key)return 100;if(want.kind!==o.kind)retur
   const a=words(want.label),b=new Set(words(o.label));if(!a.length)return 0;const hit=a.filter(w=>b.has(w)||(w.length>=3&&[...b].some(x=>x.startsWith(w)))).length;return hit===a.length?75:hit/a.length>=.5?55:0}
 
 const S={data:null,loading:null,err:'',text:'',whole:new Set(),wholeBy:(()=>{try{return localStorage.getItem('bm.lqp.wby')==='fee'?'fee':'kind'}catch(_){return 'kind'}})(),types:new Map(),basis:'Trip',days:'',any:false,on:new Set(),pick:new Map(),open:new Set(),find:'',kept:new Set(),load:'',fx:{},host:null,ctx:null,touched:false,autoDone:false};
-function reset(){S.text='';S.whole=new Set();S.types=new Map();S.basis='Trip';S.days='';S.any=false;S.on=new Set();S.pick=new Map();S.open=new Set();S.find='';S.kept=new Set();S.load='';S.fx={};S.touched=false;S.err='';S.autoDone=false;S.n=0;S.many=null;S.want=null;
+function reset(){S.text='';S.whole=new Set();S.types=new Map();S.basis='Trip';S.days='';S.any=false;S.on=new Set();S.pick=new Map();S.open=new Set();S.find='';S.kept=new Set();S.load='';S.fx={};S.airVol=false;S.touched=false;S.err='';S.autoDone=false;S.n=0;S.many=null;S.want=null;
   if(S.data&&Date.now()-S.data.at>20000)load(true).then(paint,()=>{})}   // 1D25: a new job: the quotes, and the lorries left, as they are now
 
 /** 1D25 · of the lorries the haulier can give, how many the jobs approved have not taken (null: it does not say how many it has) */
@@ -239,10 +240,14 @@ function viewOf(r,k){const C0=QC();if(!C0||!C0.forLoad)return r;const v=C0.forLo
 const lineAt=(r,l)=>{const L0=r.lines||[],i=L0.indexOf(l);return i>=0?i:L0.findIndex(x=>x.type===l.type&&x.rate===l.rate&&x.uom===l.uom&&(x.section||'')===(l.section||''))};
 /** the job's cargo — CBM and weight from step 1; null when they are not typed */
 function jobCargo(){const c=ctx();const cbm=num(c.cbm),kg=num(c.weight);return cbm||kg?{cbm,kg,trips:manyTrips()||trips(),conts:manyConts()||1}:null}
+/** 1D34 · air freight: the kg of the size when it is more than the weight (used when the user says so) */
+const airKg=r=>QC()&&QC().airKg?QC().airKg(r,num(ctx().cbm),num(ctx().weight)):null;
+function airBar(W){const kg=num(ctx().weight),v=W.map(w=>airKg(w.r)).find(Boolean);if(!v)return '';const f=x=>Number(x).toLocaleString('en-MY',{maximumFractionDigits:1});
+  return `<div class="lqp-fxbar${S.airVol?'':' need'}"><span>${S.airVol?`Priced on the size: ${f(num(ctx().cbm))} CBM = ${f(v)} kg by air, not the ${f(kg)} kg it weighs.`:`Big but light: ${f(num(ctx().cbm))} CBM counts as ${f(v)} kg by air, more than the ${f(kg)} kg it weighs. Airlines charge the bigger one.`}</span><button type="button" class="lqp-fxuse" data-lqp-air="${S.airVol?0:1}">Use ${f(S.airVol?kg:v)} kg</button></div>`}
 /** 1C87 · the cargo one quotation is compared for: what the job says (CBM and weight, trips, containers), else the
  *  quotation's own — its CBM and weight, and the QTY printed on each fee ("2 x 40HC" stays 2, "crane × 2 days" stays 2
  *  days unless the job says otherwise) */
-function cargoFor(r){const c=ctx();const own=QC()?QC().cargoOf(r):{};const cbm=num(c.cbm),kg=num(c.weight);
+function cargoFor(r){const c=ctx();const own=QC()?QC().cargoOf(r):{};const cbm=num(c.cbm),kg=S.airVol&&airKg(r)||num(c.weight);
   if(!cbm&&!kg&&!manyTrips()&&!manyConts())return own;
   const by=ships();return {cbm:cbm||kg?cbm:own.cbm,kg:cbm||kg?kg:own.kg,trips:tripsSaid()||manyTrips()!==own.trips?manyTrips():null,conts:conts()||manyConts()!==own.conts?manyConts():null,   // 1D26: as many as the paper itself is for: each fee keeps its printed quantity
    ...(conts()&&Object.keys(by).length>1?{contsBy:by}:{}),mine:r.id||true}}
@@ -252,7 +257,7 @@ const otherWords=r=>{const k=x=>normTxt(x).toUpperCase().replace(/[^A-Z0-9]+/g,'
 /** a quotation with a fee per CBM, W/M, kg or ton — its total depends on the CBM and the weight */
 const measured=r=>(r.lines||[]).some(l=>/^(CBM|W\/M|KG|TON)$/i.test(String(l.uom||''))&&!l.alt);
 /** the QTY of a unit for this job, for a supplier column with no quotation ('' when the job does not say) */
-function jobQty(u,l,v){const c=ctx(),cbm=num(c.cbm),kg=num(c.weight);u=String(u||'').toUpperCase();
+function jobQty(u,l,v){const c=ctx(),cbm=num(c.cbm),kg=S.airVol&&v&&airKg(v)||num(c.weight);u=String(u||'').toUpperCase();
   if(u==='CONT'&&l&&conts()&&Object.keys(ships()).length>1)return String(QC().qty(l,cargoFor(v),v));   // 1D22: two sizes: as many as there are of its size
   if(u==='TRIP')return String(manyTrips()||trips());if(u==='CONT')return manyConts()?String(manyConts()):'';
   if(u==='CBM')return cbm?String(cbm):'';if(u==='KG')return kg?String(kg):'';if(u==='TON')return kg?String(Math.round(kg/10)/100):'';
@@ -288,15 +293,21 @@ function loadBar(){const L=loadList();if(L.length<2)return manyBar()?`<div class
 function manyBar(){const m=S.many;if(!m)return '';const w=m.what==='conts'?'container':'trip';
   return `<span class="lqp-many"><span>How many</span><span class="lqp-n" role="group" aria-label="How many ${w}s"><button type="button" data-lqp-many="-1" aria-label="One less" ${m.n<2?'disabled':''}>−</button><b>${m.n} ${w}${m.n===1?'':'s'}</b><button type="button" data-lqp-many="1" aria-label="One more">+</button></span></span>`}
 /** 1D33 · what 1 USD (…) is in RM, for the quotations of this list that do not say it: typed once */
+/* 1D34: the rate typed last (here, or in the newest quotation that has one), to use with one click — never put in by itself */
+const FXK='bm.fx.last';
+function lastFx(k){let x=null;try{const v=(JSON.parse(localStorage.getItem(FXK)||'{}')||{})[k];if(v&&v.v>0)x=v}catch(_){}
+  for(const r of (S.data&&S.data.records)||[]){const l=(r.lines||[]).find(l=>l.currency===k&&Number(l.fx)>0),at=String(r.quoteDate||'').slice(0,10)||localDay(r.createdAt);if(l&&at&&at<=today()&&(!x||at>x.at))x={v:Number(l.fx),at}}
+  return x}
+function keepFx(k,v){try{const m=JSON.parse(localStorage.getItem(FXK)||'{}')||{};m[k]={v:Number(v),at:today()};localStorage.setItem(FXK,JSON.stringify(m))}catch(_){}}
 function fxBar(W){const ks=[...new Set(W.flatMap(w=>w.ask||[]))];if(!ks.length)return '';const need=ks.some(k=>!S.fx[k]);
-  return `<div class="lqp-fxbar${need?' need':''}">${ks.map(k=>`<label><span>1 ${esc(k)} = RM</span><input id="lqpFx-${esc(k)}" data-lqp-fx="${esc(k)}" inputmode="decimal" autocomplete="off" value="${esc(S.fx[k]||'')}" placeholder="4.45"></label>`).join('')}<span>${need?'Some quotations are in '+esc(ks.filter(k=>!S.fx[k]).join(' and '))+'. Type the exchange rate to compare them. Without it their price stays open in the job.':'The rate you typed is used for the quotations that do not say one.'}</span></div>`}
+  return `<div class="lqp-fxbar${need?' need':''}">${ks.map(k=>`<label><span>1 ${esc(k)} = RM</span><input id="lqpFx-${esc(k)}" data-lqp-fx="${esc(k)}" inputmode="decimal" autocomplete="off" value="${esc(S.fx[k]||'')}" placeholder="4.45"></label>${!S.fx[k]&&lastFx(k)?`<button type="button" class="lqp-fxuse" data-lqp-fxuse="${esc(k)}" title="The rate used last">Use ${esc(lastFx(k).v)} <small>${esc(day(lastFx(k).at))}</small></button>`:''}`).join('')}<span>${need?'Some quotations are in '+esc(ks.filter(k=>!S.fx[k]).join(' and '))+'. Type the exchange rate to compare them. Without it their price stays open in the job.':'The rate you typed is used for the quotations that do not say one.'}</span></div>`}
 function wholeHtml(){const W=wholeRows();if(!W.length)return '';const cg=jobCargo();const said=cargoWords();
   const live=W.filter(w=>RANK[w.st]===0&&w.e.total>0&&!w.off&&!w.lacks.length);
   // 1D26: without the CBM of the job each LCL paper is for its own cargo: the one for the smaller cargo is not "Lowest"
   const alike=cg||!live.some(w=>measured(w.v))||new Set(live.map(w=>{const c=QC().cargoOf(w.v);return [c.cbm||0,c.kg||0].join()})).size<2;const lo=live.length>1&&alike?Math.min(...live.map(w=>w.e.total)):null;
   const byKind=S.wholeBy!=='fee';
   return `<div class="lqp-whole"><div class="lqp-wh"><span class="lqp-lab">Quotations ${esc(routeWords())} <i>— tick the suppliers to compare: they become the job's columns</i></span>
-   <span class="lqp-seg sm" role="group" aria-label="How their fees go into the job"><button type="button" data-lqp-wby="kind" aria-pressed="${byKind}" title="One row for each kind of fee — freight, port & handling, customs & documents, delivery, other — each supplier's own fees added up: easy to compare when they list different fees">By kind of fee</button><button type="button" data-lqp-wby="fee" aria-pressed="${!byKind}" title="Every fee on its own row (the same fee of each supplier on one row)">Every fee</button></span></div>${loadBar()}${fxBar(W)}
+   <span class="lqp-seg sm" role="group" aria-label="How their fees go into the job"><button type="button" data-lqp-wby="kind" aria-pressed="${byKind}" title="One row for each kind of fee — freight, port & handling, customs & documents, delivery, other — each supplier's own fees added up: easy to compare when they list different fees">By kind of fee</button><button type="button" data-lqp-wby="fee" aria-pressed="${!byKind}" title="Every fee on its own row (the same fee of each supplier on one row)">Every fee</button></span></div>${loadBar()}${airBar(W)}${fxBar(W)}
    ${cg||!W.some(w=>measured(w.v))?'':`<p class="lqp-warn">Type the CBM and the weight in step 1 to compare them for this job — until then ${said?'each quotation’s own CBM and weight are used':'each is shown for the cargo it was quoted for'}.</p>`}
    <div class="lqp-scroll"><table class="lqp-table lqp-wtable"><thead><tr><th class="lqp-tick"><span class="sr">Use</span></th><th scope="col">Supplier</th><th scope="col">For</th><th scope="col" class="num">${said?'For this job':'For the cargo quoted'}<small>${esc(said)}</small></th><th scope="col">Fees</th><th scope="col">Validity</th><th></th></tr></thead><tbody>
    ${W.map(w=>{const r=w.r,on=S.whole.has(r.id),low=lo!=null&&RANK[w.st]===0&&!w.off&&!w.lacks.length&&Math.abs(w.e.total-lo)<0.005,also=w.loads.filter(k=>!partsOf(w.load).includes(k));const c=r.cargo||{};
@@ -467,6 +478,8 @@ function bind(host){if(host._lqp)return;host._lqp=true;
     if(d.lqpClear!==undefined){S.find='';paint();document.getElementById('lqpFind')?.focus();return}
     if(d.lqpAny!==undefined){S.any=d.lqpAny==='1';paint();notify();return}
     if(d.lqpMany&&S.many){const n=Math.max(1,Math.min(999,S.many.n+Number(d.lqpMany)));if(S.many.what==='conts')S.n=n;else{try{ctx().onTrips&&ctx().onTrips(String(n))}catch(_){}S.ctx={...ctx(),trips:String(n)}}paint();host.querySelector(`[data-lqp-many="${d.lqpMany}"]`)?.focus();notify();return}   // 1D26
+    if(d.lqpAir){S.airVol=d.lqpAir==='1';paint();notify();return}   // 1D34
+    if(d.lqpFxuse){const x=lastFx(d.lqpFxuse);if(x){S.fx[d.lqpFxuse]=String(x.v);paint();notify();document.getElementById('lqpFx-'+d.lqpFxuse)?.focus()}return}
     if(d.lqpLoad){S.load=d.lqpLoad;paint();notify();return}   // 1D22
     if(d.lqpWby){S.wholeBy=d.lqpWby==='fee'?'fee':'kind';try{localStorage.setItem('bm.lqp.wby',S.wholeBy)}catch(_){}paint();notify();return}
     if(d.lqpOpen){if(S.open.has(d.lqpOpen))S.open.delete(d.lqpOpen);else S.open.add(d.lqpOpen);paintTable();return}
@@ -478,7 +491,7 @@ function bind(host){if(host._lqp)return;host._lqp=true;
       paintTable();return}});
   host.addEventListener('keydown',e=>{if(e.target.id==='lqpFind'){if(e.key==='Escape'&&S.find){e.preventDefault();e.stopPropagation();S.find='';paint()}else if(e.key==='Enter')e.preventDefault()}});
   host.addEventListener('change',e=>{const t=e.target;
-    if(t.matches('[data-lqp-fx]')){const v=Number(String(t.value).replace(/[^\d.]/g,'')),k=t.dataset.lqpFx;if(v>0&&v<1e5)S.fx[k]=String(v);else{delete S.fx[k];if(t.value.trim())try{ctx().toast&&ctx().toast(`Type what 1 ${k} is in RM, e.g. 4.45`)}catch(_){}}paint();notify();return}   // 1D33
+    if(t.matches('[data-lqp-fx]')){const v=Number(String(t.value).replace(/[^\d.]/g,'')),k=t.dataset.lqpFx;if(v>0&&v<1e5){S.fx[k]=String(v);keepFx(k,v)}else{delete S.fx[k];if(t.value.trim())try{ctx().toast&&ctx().toast(`Type what 1 ${k} is in RM, e.g. 4.45`)}catch(_){}}paint();notify();return}   // 1D33
     if(t.matches('[data-lqp-on]')){const k=t.dataset.lqpOn;const row=rows().find(x=>x.key===k);if(row)for(const c of row.cells)if(c.o){if(t.checked&&!base0(c.o))S.kept.add(c.o.uid);else if(!t.checked)S.kept.delete(c.o.uid)}
       if(t.checked){if(ticked().length>=MAX){t.checked=false;try{ctx().toast&&ctx().toast(`Up to ${MAX} suppliers`)}catch(_){}return}S.on.add(k)}else S.on.delete(k);paintTable();notify();return}
     if(t.matches('[data-lqp-pick]')){S.pick.set(t.dataset.lqpPick,t.value);paintTable();notify();return}
