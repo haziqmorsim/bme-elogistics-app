@@ -91,8 +91,31 @@
   /** 1D27 · the currencies of the prices that cannot be counted, as what 1 of it is in RM is not typed: a quotation of USD 2,150 a
    *  container without the rate came to its small RM fees alone, and was "the lowest" */
   function noFx(rec) { return [...new Set(((rec && rec.lines) || []).filter(l => l.currency && l.currency !== 'MYR' && n(l.rate) && !(n(l.fx) > 0) && !l.cond && !l.alt && String(l.uom || '').toUpperCase() !== '%').map(l => l.currency))]; }
+  /* 1D33 · a price for each weight ("Air Freight — -45kg", "— +45kg", "— +100kg"): the one the cargo's weight (or CBM) falls in is
+     charged, the others are alternatives. Without a weight, and when more than one is counted by the person, nothing is changed. */
+  const STEP = /\s*(?:[—–:(]|\s-\s|\s(?=[-+<>≥≤]))\s*(?:(-|<|≤|below|under|less\s+than|up\s*to)|(\+|>|≥|above|over|more\s+than|from|min\.?))?\s*(\d[\d,]*(?:\.\d+)?)\s*(kgs?|k|cbm|m3|tonnes?|tons?|mt)?\s*(?:(?:-|–|to)\s*(\d[\d,]*(?:\.\d+)?)\s*)?(kgs?|k|cbm|m3|tonnes?|tons?|mt)?\s*(?:\+|&\s*above|and\s+above|up)?\s*\)?\s*$/i;
+  function stepOf(l) {
+    if (!l || l.cond || !/^(KG|CBM|TON|W\/M)$/.test(unitOf(l)) || !(n(l.rate) > 0)) return null; const t = String(l.type || ''), m = STEP.exec(t); if (!m || !(m[4] || m[6])) return null;
+    const u = String(m[4] || m[6]).toLowerCase(), by = /^k/.test(u) ? 1 : /^(cbm|m3)/.test(u) ? 0 : 1000, v = Number(m[3].replace(/,/g, '')), w = m[5] ? Number(m[5].replace(/,/g, '')) : null, base = t.slice(0, m.index).trim(); if (!base) return null;
+    return { base: String(l.section || '').trim().toLowerCase() + '|' + base.toLowerCase(), vol: !by, lo: (m[1] ? 0 : v) * (by || 1), hi: (m[1] ? v : w != null ? w : Infinity) * (by || 1), over: /^(>|above|over|more)/i.test(m[2] || '') };
+  }
+  function forCargo(rec, cargo) {
+    const L = (rec && rec.lines) || []; if (!cargo || L.length < 2) return rec; const G = new Map();
+    L.forEach((l, i) => { const s = stepOf(l); if (s) { const k = s.base + '|' + s.vol; (G.get(k) || G.set(k, []).get(k)).push({ i, l, ...s }); } });
+    const put = new Map();
+    for (const g of G.values()) {
+      const w = g[0].vol ? n(cargo.cbm) : n(cargo.kg); if (g.length < 2 || !(w > 0) || g.filter(x => !x.l.alt).length !== 1 || g.some(x => n(x.l.qty) > 0)) continue;
+      const by = g.slice().sort((a, b) => a.lo - b.lo), on = by.filter(x => (x.lo < w || x.lo === w && !(x.over && by.some(y => y.hi === w))) && (w < x.hi || x.hi === Infinity || w === x.hi && !by.some(y => y.lo === w && !y.over))).pop() || (w < by[0].lo ? by[0] : by.filter(x => x.lo <= w).pop());
+      if (on && on.l.alt) for (const x of g) put.set(x.i, x === on);
+    }
+    return put.size ? relined(rec, (l, i) => put.has(i) && !!l.alt === put.get(i) ? { ...l, alt: !put.get(i) } : l) : rec;
+  }
+  /** the quotation with some of its fees changed; which load each is for (forLoad) goes along */
+  function relined(rec, to) { const s = rec.serves, m = s && new Map(); const lines = rec.lines.map((l, i) => { const v = to(l, i); if (m && s.has(l)) m.set(v, s.get(l)); return v; }); return { ...rec, lines, ...(m ? { serves: m } : {}) }; }
+  /** 1D33 · the quotation with what 1 USD (…) is in RM where the paper does not say it: withFx(rec, {USD: 4.45}) */
+  function withFx(rec, fx) { const need = noFx(rec).filter(c => n(fx && fx[c]) > 0); return need.length ? relined(rec, l => need.includes(l.currency) && !(n(l.fx) > 0) ? { ...l, fx: n(fx[l.currency]) } : l) : rec; }
   function estimate(rec, cargo) {
-    cargo = cargo || cargoOf(rec); const pct = n(rec && rec.sstPercent) || 0;
+    cargo = cargo || cargoOf(rec); rec = forCargo(rec, cargo); const pct = n(rec && rec.sstPercent) || 0;
     // another quotation's cargo: as many trips and containers, but not its printed quantities
     if (cargo.own && cargo.own !== true && !(rec && rec.id === cargo.own)) cargo = { ...cargo, own: false };
     if (cargo.mine && cargo.mine !== true && !(rec && rec.id === cargo.mine)) cargo = { ...cargo, mine: false };
@@ -389,6 +412,6 @@
     return [...M.values()].flat().filter(g => g.at.length > 1 || L[g.at[0]].many).sort((a, b) => a.at[0] - b.at[0]);
   }
 
-  root.BMQuoteCalc = { noFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

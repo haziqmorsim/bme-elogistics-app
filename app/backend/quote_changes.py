@@ -155,7 +155,7 @@ def _qty(line, cargo, own=False):
     if u == 'KG':
         return kg if kg else 1
     if u == 'TON':
-        return round(kg / 1000, 2) if kg else 1
+        return int(kg / 10 + .5) / 100 if kg else 1          # (1D33: half up, as the browser does)
     if u == 'TRIP':
         return _num(cargo.get('trips')) or 1
     if u == 'CONT':
@@ -171,6 +171,7 @@ def bases(rec, cargo=None, own=True):
     rec = rec or {}
     c = cargo if cargo is not None else (rec.get('cargo') or {})
     cg = {'cbm': _num(c.get('cbm')), 'kg': _num(c.get('kg')), 'trips': _num(c.get('trips')), 'conts': _num(c.get('conts'))}
+    rec = for_cargo(rec, cg)
     out = {'freight': 0.0, 'all': 0.0}
     for l in rec.get('lines') or []:
         if not isinstance(l, dict) or l.get('cond') or l.get('alt') or str(l.get('uom') or '').upper() == '%':
@@ -186,6 +187,48 @@ def bases(rec, cargo=None, own=True):
     return {k: round(v, 2) for k, v in out.items()}
 
 
+# 1D33 · a price for each weight ("Air Freight — -45kg", "— +45kg", "— +100kg"): the one the cargo falls in is charged (as quote_record_calc.js forCargo)
+_STEP = re.compile(r'\s*(?:[—–:(]|\s-\s|\s(?=[-+<>≥≤]))\s*(?:(-|<|≤|below|under|less\s+than|up\s*to)|(\+|>|≥|above|over|more\s+than|from|min\.?))?\s*(\d[\d,]*(?:\.\d+)?)\s*(kgs?|k|cbm|m3|tonnes?|tons?|mt)?\s*'
+                   r'(?:(?:-|–|to)\s*(\d[\d,]*(?:\.\d+)?)\s*)?(kgs?|k|cbm|m3|tonnes?|tons?|mt)?\s*(?:\+|&\s*above|and\s+above|up)?\s*\)?\s*$', re.I)
+
+
+def _step(l):
+    if not isinstance(l, dict) or l.get('cond') or str(l.get('uom') or '').upper() not in ('KG', 'CBM', 'TON', 'W/M') or not (_rate(l.get('rate')) or 0) > 0:
+        return None
+    t = str(l.get('type') or '')
+    m = _STEP.search(t)
+    if not m or not (m.group(4) or m.group(6)) or not t[:m.start()].strip():
+        return None
+    u = (m.group(4) or m.group(6)).lower()
+    by = 1 if u.startswith('k') else 0 if re.match('cbm|m3', u) else 1000
+    v, w = float(m.group(3).replace(',', '')), float(m.group(5).replace(',', '')) if m.group(5) else None
+    return {'key': (str(l.get('section') or '').strip().lower(), t[:m.start()].strip().lower(), not by), 'vol': not by, 'l': l,
+            'lo': (0 if m.group(1) else v) * (by or 1), 'hi': (v if m.group(1) else w if w is not None else float('inf')) * (by or 1),
+            'over': bool(re.match('>|above|over|more', m.group(2) or '', re.I))}
+
+
+def for_cargo(rec, cargo):
+    lines, groups = (rec or {}).get('lines') or [], {}
+    for i, l in enumerate(lines):
+        s = _step(l)
+        if s:
+            groups.setdefault(s['key'], []).append(dict(s, i=i))
+    put = {}
+    for g in groups.values():
+        w = _num((cargo or {}).get('cbm' if g[0]['vol'] else 'kg'))
+        if len(g) < 2 or not w or sum(1 for x in g if not x['l'].get('alt')) != 1 or any((_num(x['l'].get('qty')) or 0) > 0 for x in g):
+            continue
+        by = sorted(g, key=lambda x: x['lo'])
+        fits = [x for x in by if (x['lo'] < w or x['lo'] == w and not (x['over'] and any(y['hi'] == w for y in by)))
+                and (w < x['hi'] or w == x['hi'] and not any(y['lo'] == w and not y['over'] for y in by))]
+        on = fits[-1] if fits else by[0] if w < by[0]['lo'] else [x for x in by if x['lo'] <= w][-1]
+        if on['l'].get('alt'):
+            put.update({x['i']: x is on for x in g})
+    if not put:
+        return rec
+    return dict(rec, lines=[dict(l, alt=not put[i]) if i in put else l for i, l in enumerate(lines)])
+
+
 def estimate(rec, cargo=None, own=True):
     """1C85 · what a quotation comes to for a cargo (as quote_record_calc.js): rate × units × exchange rate, at least the
     minimum; fees only if incurred / at cost / to be advised / included and alternatives are not counted; SST on the
@@ -195,6 +238,7 @@ def estimate(rec, cargo=None, own=True):
     rec = rec or {}
     c = cargo if cargo is not None else (rec.get('cargo') or {})
     cargo = {'cbm': _num(c.get('cbm')), 'kg': _num(c.get('kg')), 'trips': _num(c.get('trips')), 'conts': _num(c.get('conts'))}
+    rec = for_cargo(rec, cargo)
     pct = _num(rec.get('sstPercent')) or 0
     rows = []
     for l in rec.get('lines') or []:

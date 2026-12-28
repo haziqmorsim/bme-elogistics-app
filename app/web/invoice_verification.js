@@ -248,10 +248,12 @@ const SCAN_WORDS={UNVERIFIED_SUPPLIER:'The supplier’s name could not be read f
  FEE_NET_MISMATCH:'The rows do not add up to the printed total: a row is missing or an amount is wrong.',NEGATIVE_FEE:'A row is negative (a discount or a credit): check it.',
  NON_STANDARD_DOCUMENT:'This does not look like an ordinary invoice (a credit note, a quotation or a list?): check the PDF.'};
 const SCAN_FIRST=new Set(['OCR_POSSIBLE_MISSING_SOURCE_ROWS','DUPLICATED_LINE_EVIDENCE','INVALID_OCR_AMOUNT','PRINTED_TOTAL_ARITHMETIC','OCR_NET_TOTAL_MISMATCH','FEE_NET_MISMATCH','NEGATIVE_FEE','NON_STANDARD_DOCUMENT','NO_INVOICE_NUMBER']);
+/** 1D33: the name printed on the invoice is the supplier chosen (a supplier that is new to the system was "could not be read for sure" although it was) */
+const chosenIsPrinted=inv=>{const k=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/(?:SDN)?BHD$|PTELTD$/,''),a=k(inv&&inv.supplier),b=k(state.quote?.suppliers?.find(v=>v.id===E('supplier')?.value)?.name);return a.length>3&&a===b};
 function scanNotes(inv){
  const first=[],rest=[],add=(l,t)=>{t=String(t||'').trim();if(t&&!first.includes(t)&&!rest.includes(t))l.push(t)};
  for(const w of inv.ocrWarnings||[])add(/is in [A-Z]{3}\b|left out|not added|do(?:es)? not (?:yet )?add up|not proved|rebuilt/i.test(w)?first:rest,/add up to the printed total/i.test(w)&&!/not/i.test(w)?'':w);
- for(const q of inv.qualityChecks||[]){if(['UNPRICED_LINES','OCR_PAGE_WARNINGS','NO_FEES','LINE_WARNINGS'].includes(q.code))continue;add(SCAN_FIRST.has(q.code)?first:rest,SCAN_WORDS[q.code]||q.detail)}
+ for(const q of inv.qualityChecks||[]){if(['UNPRICED_LINES','OCR_PAGE_WARNINGS','NO_FEES','LINE_WARNINGS'].includes(q.code)||q.code==='UNVERIFIED_SUPPLIER'&&chosenIsPrinted(inv))continue;add(SCAN_FIRST.has(q.code)?first:rest,SCAN_WORDS[q.code]||q.detail)}
  (inv.fees||[]).forEach((f,i)=>{for(const w of f.warnings||[])add(rest,`#${i+1} ${String(f.description||'Fee').slice(0,40)}: ${w}`)});
  return {first,rest};
 }

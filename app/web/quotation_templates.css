@@ -576,3 +576,9 @@ html[data-theme="light"] .lqp-table small.lqp-gap{color:#8a5200}
  #quoteEditor #worksheetPanel:not(.worksheet-expanded) :is(.worksheet-helpers,.worksheet-helpers-main,.sheet-navigation){row-gap:8px}
  html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteEditor #worksheetPanel:not(.worksheet-expanded) .worksheet-helpers :is(button,input[type=search]){min-height:34px!important;height:34px!important;font-size:12.5px!important}
 }
+/* 1D33 · quotations in USD whose exchange rate nobody typed: typed once, above the list */
+.lqp .lqp-fxbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:8px 0;padding:8px 12px;border:1px solid var(--qx-line-2,#c9d3e6);border-radius:10px;font-size:12.5px;line-height:1.45}
+.lqp .lqp-fxbar.need{border-color:#d08a1d}
+.lqp .lqp-fxbar label{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;margin:0;font-weight:700;white-space:nowrap}
+.lqp .lqp-fxbar input{width:88px!important;min-height:34px;height:34px;padding:0 10px;text-align:right;border-radius:8px;font-weight:700}
+.lqp .lqp-fxbar>span{flex:1 1 260px;min-width:0}

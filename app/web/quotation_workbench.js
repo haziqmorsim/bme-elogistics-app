@@ -4649,7 +4649,7 @@ function qaJobLoad(r,L){const C=window.BMQuoteCalc,me=qsNorm(r.supplier),plans=(
   if(on.size)return [...on].sort((a,b)=>C.loadOrder(a)-C.loadOrder(b)).join('+')}
  return C.quotedLoad(r)}
 function qaUseRecord(whole,quiet,load){
- const LC=window.BMQuoteCalc,loads=LC&&LC.loads?LC.loads(whole):[],on=loads.length>1?(load&&load.split('+').every(k=>loads.includes(k))?load:qaJobLoad(whole,loads)):'',r=on?LC.forLoad(whole,on)||whole:whole;
+ const LC=window.BMQuoteCalc,loads=LC&&LC.loads?LC.loads(whole):[],on=loads.length>1?(load&&load.split('+').every(k=>loads.includes(k))?load:qaJobLoad(whole,loads)):'',load1=on?LC.forLoad(whole,on)||whole:whole,r=LC&&LC.forCargo?LC.forCargo(load1,qaRecordCargo(load1)):load1;
  const at=l=>{const L0=whole.lines||[],i=L0.indexOf(l);return i>=0?i:L0.findIndex(x=>x.type===l.type&&x.rate===l.rate&&x.uom===l.uom&&(x.section||'')===(l.section||''))};   // the fee's place in the whole quotation
  QA.doc=null;QA.drafts=null;QA.mail=null;QA.recordId=r.id;QA.recordSst=Number(r.sstPercent)||0;QA.record=r;QA.recordWhole=whole;QA.recordLoad=on;QA.fill={};
  // 1C87: every fee of the record, as the quotation says it: a fee included in another price, at cost or to be advised
@@ -4673,7 +4673,7 @@ function qaUseRecord(whole,quiet,load){
   if(cur!=='MYR'&&Number(l.fx)>0&&!(Number(QA.fx[cur])>0))QA.fx[cur]=String(l.fx);   // the record's exchange rate
   let outRate=pc?(pa!=null?pa:null):rate>0&&l.cond!=='incl'&&l.cond!=='tba'?rate:null,qty=null,qtyFromCargo=null,qtyNote='',uom=pc?'LOT':QAE.normUom(l.uom||'TRIP'),qtyFromDoc=false,quoted='';const reasons=[];
   if(pc){qty=pa!=null?1:null;if(pa!=null)quoted=`${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:' of the freight'}`}
-  else if(row&&row.counted&&rate>0){const q=row.qty,mn=Number(l.min)||0;
+  else if(row&&rate>0&&(row.counted||!l.cond&&!l.alt&&cur!=='MYR'&&!(Number(l.fx)>0))){const q=row.qty,mn=Number(l.min)||0;   // 1D33: a price in USD whose rate is typed here later: for the job's CBM and containers too (it came in as 1)
    if(mn>0&&rate*q<mn){outRate=mn;qty=1;uom='LOT';qtyFromDoc=true;reasons.push(`Minimum charge ${cur!=='MYR'?cur+' ':''}${MONEY(mn)} — ${qaN3(q)} ${C.unitWord(u)} × ${MONEY(rate)} is less`);
     quoted=`${cur!=='MYR'?cur+' ':''}${MONEY(rate)} / ${C.unitWord(u)}, minimum ${cur!=='MYR'?cur+' ':''}${MONEY(mn)}`}
    else if(QA_MEASURE.has(u)){if(has(u)){qtyFromCargo=q;qtyNote=`QTY ${qaN3(q)} ${C.unitWord(u)} for ${whose} cargo${cw?' ('+cw+')':''}`}}

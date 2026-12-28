@@ -304,7 +304,7 @@ def suggest_code(description,context=''):
  is_import=pod_malaysia and pol_foreign
  is_export=pol_malaysia and pod_foreign
 
- if re.search(r'\b(?:BL\s*FEE|B\s*[/\\]\s*L\b|BILL\s+OF\s+LADING|B\.L\.\s*FEE|B\s*L\s*FEE)\b',t):
+ if re.search(r'\b(?:BL\s*FEE|B\s*[/\\]\s*L\b|BILL\s+OF\s+LADING|B\.L\.\s*FEE|B\s*L\s*FEE|AIR\s*WAY\s*-?\s*BILL|[HM]?AWB)\b',t):
   return ('06A' if re.search(r'IMPORT|DESTINATION|ARRIVAL',ctx) and not re.search(r'EXPORT|ORIGIN',ctx) else '04A', 'B/L document charge recognized', ambiguities)
  if re.search(r'\bBC\s+FEE\b|\bB[1I]\s*FEE\b|\b8L\s*FEE\b',t):
   return ('04A','Possible OCR typo for B/L Fee; verify against PDF before saving',['OCR text may read BC/B1/8L instead of B/L'])
@@ -1581,6 +1581,8 @@ def clean_place(val):
         keep.append(tok)
     v = ' '.join(keep)
     v = v.strip(' :;,.~|_—-»>+*\'"“”‘’[](){}/\\')
+    if v.count('(') > v.count(')'):                                # 1D33: "Kuala Lumpur (KUL)" keeps its bracket
+        v = v + ')' if re.search(r'\([^()]{2,24}$', v) else v.replace('(', ' ').strip()
     v = re.sub(r'\bPORT\s*K[EI]?LANG\b|\bPORT\s*KELANG\b|\bPORTKELANG\b|\bFORT\s*KLANG\b|\bPART\s*KLANG\b', 'PORT KLANG', v, flags=re.I)
     if len(re.sub(r'[^A-Za-z]', '', v)) < 3 or _NOT_PLACE.search(v) or re.match(r'^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}', v) or \
             re.match(r'^\d{1,2}[\s/.-]*[A-Za-z]{3,9}[\s/.-]*\d{2,4}\b', v):

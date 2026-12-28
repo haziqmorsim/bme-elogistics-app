@@ -24,7 +24,7 @@ check('RM with RM as before', JSON.stringify(Object.keys(D.diff([fee('THC', 1, '
 const wb = read('quotation_workbench.js'), qr = read('quote_records.js'), lp = read('job_lorry_pick.js');
 check('Map supplier quote: a fee that names no currency is in RM', /const cur=l\.currency\|\|'MYR';   \/\/ 1D27/.test(wb) && !/r\.currency\|\|'MYR'\)/.test(wb));
 check('Quote Data never writes the currency of the paper on a fee', !/cur = x\.currency|esc\(x\.currency|l\.currency \|\| x\.currency/.test(qr));
-check('the picker: no total without the rate, never Lowest', /if\(e\.noFx&&e\.noFx\.length\)\{e\.total=0;e\.sst=0\}/.test(lp) && /rate not typed in Quote Data/.test(lp));
+check('the picker: no total without the rate, never Lowest', /if\(e\.noFx&&e\.noFx\.length\)\{e\.total=0;e\.sst=0\}/.test(lp) && /needs the \$\{esc\(w\.ask/.test(lp));
 // the SST of three fees of a third of a sen each: rounded once
 const r6 = vm.runInThisContext('(' + /const r6=(x=>[^;]+);/.exec(lp)[1] + ')');
 const three = [10.06, 10.06, 10.06], one = Math.round(three.reduce((t, x) => r6(t + x * 8 / 100), 0) * 100 + 1e-6) / 100;

@@ -1353,7 +1353,7 @@ def _values(atoms, where, cols):
 
 
 _NOT_ROW = re.compile(r'\b(?:cheques?|crossed|payable\s+to|account\s+(?:no|payee|name)|e\s*&\s*o\.?\s*e|bank|receipt\s+of|computer\s+generated|signature|continue[ds]?\s+(?:on\s+)?(?:next|page)|c/f|b/f|carried\s+forward|brought\s+forward|page\s+\d+\s+of|(?:invoice\s+)?certification|price\s*/?\s*i?\s*qty\s+checked|passed\s+for|checked\s+by|received\s+by|approved\s+by|verified\s+by)\b', _F)
-_SECTION = re.compile(r'^\W*(?:(?:ocean|sea|air|local|origin|destination|import|export|freight|customs?|inland|delivery|port|other|handling|transport(?:ation)?|disbursement|land|terminal|reimbursement|haulage)\s*){1,3}(?:charges?|freight|fees?)?\s*(?:at\s+[\w ]{3,25}|[-–:]\s*[\w ]{0,25})?\s*[:.]?\W*$', _F)
+_SECTION = re.compile(r'^\W*(?:(?:[A-H]|[IVX]{1,4}|\d{1,2})\s?[.)\-:]\s*)?(?:(?:ocean|sea|air|local|origin|destination|import|export|freight|customs?|inland|delivery|port|other|handling|transport(?:ation)?|disbursement|land|terminal|reimbursement|haulage)\s*){1,3}(?:charges?|freight|fees?)?\s*(?:at\s+[\w ]{3,25}|[-–:]\s*[\w ]{0,25})?\s*[:.]?\W*$', _F)
 
 
 _SUM_CELL = re.compile(r'\W*(?:s[uo0][bhtlf6]|grand|nett?|page|invoice|jumlah)?\W{0,3}(?:[tl][o0]t[a4][l1i|]s?|jumlah(?:\s+(?:kecil|besar))?)\W*(?:(?:amount|payable|due|charges|excl\w*|before|sst|tax|rm|myr)\W*){0,4}', _F)

@@ -275,6 +275,9 @@ def turned(inv):
         if p == int(p) and 0 < p <= 99 and q > p and re.search(r'(?<![\d.,])' + re.escape('{:,.2f}'.format(q)) + r'(?!\d)\s+' + str(int(p)) + r'(?![\d.,])', raw) \
                 and not re.search(r'\b(?:CBM|M3|KGS?|W\s*/\s*M|HOURS?|HRS?|TONS?|MT)\b', raw, re.I):
             swap.append(f)
+    if swap and len(swap) < .8 * both:                      # 1D33: one line of the table alone: 5,315.00 containers at RM 2 are 2 containers at RM 5,315.00
+        swap = [f for f in swap if float(f['quantity']) >= 50 and re.fullmatch(r'\W*(?:PER\s+)?(?:CTRS?|CNTRS?|CTNRS?|CONT|CONTAINERS?|TRIPS?|B\s*/?\s*L|SHPT|SHIPMENTS?|20\w*|40\w*)\W*', str(f.get('uom') or ''), re.I)]
+        both = len(swap)
     if not swap or len(swap) < .8 * both:
         return 0
     for f in swap:

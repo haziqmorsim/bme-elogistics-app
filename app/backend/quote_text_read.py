@@ -1256,6 +1256,8 @@ def _labelled(rows):
                 if not v or len(v) > 70 or money(v) and re.search(r'\b(?:rm|usd|myr)\b', v, _F) or not re.search(r'[A-Za-z]{3}', v) \
                         or k == 'to' and (re.search(r'\bsdn\b|\bbhd\b|\bmr\b|\bms\b|\bmrs\b', v, _F) or not re.search(r'[:\-–]', c['t'] + ''.join(x['t'].strip()[:1] for x in r.cells[i + 1:i + 2]))) or iso_date(v):
                     continue
+                if re.fullmatch(r'\W*(?:(?:please\s+)?(?:see|refer(?:\s+to)?|as(?:\s+per)?|per)\s+(?:the\s+)?(?:table|list|rates?|below|above|attach\w*|schedule|appendix|annex)|various|multiple|several)\b.{0,24}', v, _F):
+                    continue                                         # 1D33: "Destination : as below" is no place
                 if k == 'to' and re.search(r'boiler\s*mech', v, _F) and re.match(r'\W*(?:to|ke)\b', c['t'], _F):
                     ours = ours or v                                # 1D22: "To: Boilermech" is who it is for, unless "From:" is a place
                     continue
@@ -1401,7 +1403,7 @@ def _meta(rows, doc):
             out['_' + name] = v
     # payment, contact, consignee, project
     for key, rx in (('payment', r'(?:payment(?:\s+terms?)?|credit\s+terms?|terma\s+bayaran|bayaran)\s*[:\-]\s*([^.;\n]{2,40})'),
-                    ('contact', r'\b(?:attn|attention|u\.?\s*p\.?)\s*[:.]?\s*([^,;\n]{2,60})'),
+                    ('contact', r'(?:\b(?:attn|attention)\b\s*[:.]?|\bu\.?\s?p\.?\s*:)\s*([^,;\n]{2,60})'),
                     ('consignee', r'\b(?:consignee|deliver(?:y)?\s+to|site\s+address|penerima)\s*:\s*([^;\n]{2,120})'),
                     ('project', r'\b(?:project|projek|job\s+no|p\.?o\.?\s*no)\s*(?:no\.?)?\s*[:#]?\s*([A-Z]{1,4}[-\s]?\d{3,}(?:-\d+)?)')):
         m = re.search(rx, all_text, _F)
@@ -1620,7 +1622,7 @@ def _meta(rows, doc):
         m = re.search(r'\b(?:chargeable|total)?\s*(?:cbm|volume|measurement)\s*[:|]?\s*(' + NUM + r')\s*(?:cbm|m3|m³)?\s*$', t, _F)
         if m and 'cbm' not in cargo and float(m.group(1).replace(',', '')) < 500:
             cargo['cbm'] = float(m.group(1).replace(',', ''))
-        m = re.search(r'chargeable\s+weight\s*[:\-]?\s*(' + NUM + r')\s*kgs?', t, _F) or re.search(r'(' + NUM + r')\s*kgs?\b', t, _F)
+        m = re.search(r'chargeable\s+weight\s*[:\-]?\s*(' + NUM + r')\s*kgs?', t, _F) or re.search(r'(?<![-+<>≥≤\d.,])(?<!above )(?<!below )(?<!over )(?<!under )(?<!up to )(' + NUM + r')\s*kgs?\b(?!\s*(?:&|and)\s+(?:above|up)|\s*\+)', t, _F)      # (1D33: "+45kg" is a rate's weight step)
         if m and 'kg' not in cargo:
             cargo['kg'] = float(m.group(1).replace(',', ''))
         m = re.search(r'(' + NUM + r')\s*(?:cbm|m3|m³)\b', t, _F)
@@ -1899,6 +1901,7 @@ def _row_fee(row, head, section):
     return f
 
 
+_CUR_SAID = re.compile(r'\s*\(\s*(?:in\s+|all\s+in\s+|quoted\s+in\s+)?(?P<c>' + CUR + r')\s*(?:(?:/|per\b)\s*(?P<u>[A-Za-z/]{1,12}))?\s*\)|\s*[-–—]?\s+(?:in\s+)?(?P<c2>USD|SGD|EUR|CNY)\s*$', _F)
 _MIN_SAID = re.compile(r'\(?\s*@?\s*\bmin(?:imum)?\.?\s*(?:charges?\s*)?(?:of\s+|is\s+|[:=]\s*)?(?:' + CUR + r')\s*(?P<n>' + NUM + r')(?:\s*(?:/|per\s+)\s*(?:shipment|shpt|set|b/?l|bl))?\s*\)?', _F)
 NUMBERED = re.compile(r'^(\d{1,2})(?:\.\d{1,2})?\s*[.)]?\s+(?!x\s*\d|(?:wheelers?|tons?|tan|tonnes?|t\b|ft|feet|footer|kgs?|cbm|m3|trips?|days?|hours?|hrs?|units?|nos|pcs|pallets?'
                       r'|cartons?|cases?|packages?|workers?|orang|persons?|men|man|lorr(?:y|ies)|trucks?|sets?|containers?|cntrs?)\b)(?=[A-Za-z(*])', _F)
@@ -1961,6 +1964,8 @@ def _finish(f, section, sec_cond, sec_cur, mode, sec_label=''):
         c = cond_of(whole, True)          # a price beside "upon request" is charged if it is asked for
     if not c and has_price and C_AFTER.search(whole) and TIMED.search(whole):
         c = 'if'
+    if not c and has_price and f['unit'] in ('DAY', 'HOUR') and not f['qty'] and not f['amount'] and re.search(r'\b(?:demurrage|detention|waiting|stand\s*-?by|overtime|overnight)\b|\bstorage\b.*\bday', d, _F):
+        c = 'if'                          # 1D33: "Demurrage day 6 - 10 | per day | 120.00": paid only when it happens — it was in the total
     if sec_cond == 'if' and has_price and c in ('', 'cost'):
         c = 'if'
     f['cond'] = c
@@ -2000,6 +2005,22 @@ def _finish(f, section, sec_cond, sec_cur, mode, sec_label=''):
     if section:
         f['section'] = section
         f['_sec_label'] = sec_label
+    # 1D33: "LCL ocean freight per CBM" with its unit CBM: the unit stands in its own column (a sheet whose two columns ran together)
+    mu = re.search(r'^(?P<n>.*[A-Za-z)].{2,}?)\s+per\s+(?P<u>[A-Za-z/]{2,12})$', f['description'], _F)
+    if mu and f['unit'] and unit_in('per ' + mu.group('u'), prose=True) == f['unit'] and f['unit'] not in ('DAY', 'HOUR', '%') and not re.fullmatch(r'\W*(?:(?:our|the|all|unit|flat|special|best|rates?|price|charges?|cost|quote|total)\W*)+', mu.group('n'), _F):
+        f['description'] = mu.group('n').strip(' -–—,')
+    # 1D33: "Ocean freight (USD) | 650.00", "Air freight (RM/kg)": the name says the money; a column headed RM is RM
+    mc = _CUR_SAID.search(f['description'])
+    if mc and len(f['description'][:mc.start()].strip()) >= 2 and f['rate'] and f['unit'] != '%':
+        said = _CUR.get(re.sub(r'\s', '', mc.group('c') or mc.group('c2')).upper(), '')
+        if said and (f['currency'] or sec_cur or said) in ('', said):
+            f['currency'] = said
+            if mc.group('u') and f['unit'] in ('', 'SHPT', 'UNIT'):
+                f['unit'] = unit_in('per ' + mc.group('u'), prose=True) or f['unit']
+            f['description'] = re.sub(r'\s{2,}', ' ', f['description'][:mc.start()] + ' ' + f['description'][mc.end():]).strip(' -–—,')
+            if f.get('_of'):
+                f['_of'] = re.sub(r'\s{2,}', ' ', _CUR_SAID.sub(' ', f['_of'])).strip()
+    f['description'] = re.sub(r'\s*\W?/\s*(?:kgs?|cbm|m3|ton|cntr|trip)\s*[)}\]](?=\s+—|$)', '', f['description'], flags=_F)      # a scan's "(RM/kg)" whose first half was read as money
     if not f['currency']:
         f['currency'] = sec_cur or 'MYR'
     if f['_opt']:
@@ -3296,6 +3317,8 @@ def _continue(f, row, head):
             continue                     # the end of a unit word wrapped ("SHIPME" / "NT", "TRANSA" / "CTION")
         elif re.fullmatch(r'[\d,.\s]+', t) or re.fullmatch(r'(?:' + CUR + r')\s*[\d,.]+', t, _F):
             continue                     # an amount wrapped onto the next line
+        elif re.match(r'^\W*(?:(?:all|the|above|these)\s+)+(?:rates?|prices?|charges|fees|quotes?)\b|^\W*(?:(?:\d{1,2}(?:\.\d+)?\s*%\s*)?(?:sst|service\s+tax|sales\s+tax)\b).*\b(?:appl\w+|charge\w*|subject|extra|items?|marked|exclud\w*|includ\w*)\b', t, _F) and not re.search(r'\d{3}', t):
+            continue                     # 1D33: "All rates in RM per kg" under the table is said of every fee, it is not the end of the last one's name
         elif re.match(r'^\W*(?:include[sd]?|including|inclusive\s+of|incl\.?|termasuk)\b\s*:?\s*', t, _F):
             m = re.match(r'^\W*(?:include[sd]?|including|inclusive\s+of|incl\.?|termasuk)\b\s*:?\s*(?P<what>.+)', t, _F)
             if m and f['rate']:

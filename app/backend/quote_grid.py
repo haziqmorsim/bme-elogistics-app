@@ -103,6 +103,38 @@ def _table(rows, i, most=60):
 
 
 # ── a price for every lorry / destination / weight break ────────────────────────────────────────────────────────────
+_AIR = re.compile(r'^[^\w+<>≥≤-]*(?P<s>[-+<>≥≤]|above|over|below|under|up\s+to|min(?:imum)?\.?)?\s*(?P<n>\d{2,4})\s*(?:k|kgs?)?\s*(?P<e>\+|&\s*(?:above|up)|(?:-|–|to)\s*\d{2,4}\s*(?:k|kgs?)?)?\W*$', _F)
+_MIN = re.compile(r'^\W*(?:m|min(?:imum)?\.?(?:\s+(?:charges?|rate|amount))?)\W*(?:\((?:rm|myr|usd)\)\W*)?$', _F)
+
+
+def _air_head(cells):
+    """1D33 · an air tariff ("Air Freight | Min | -45 | +45 | +100 | +300", "Destination | M | N | 45 | 100 | 300"): (names, prices, others,
+    the minimum's column) — each price column named with its weight ("+45kg") — or None. Every fee of such a table was lost."""
+    if len(cells) < 4 or re.match(r'^\W*(?:\d|[mn]\W*$|min)', cells[0]['t'], _F):
+        return None
+    names, prices, others, least, ns = [cells[0]], [], [], None, []
+    for c in cells[1:]:
+        t = c['t'].strip()
+        m = _AIR.match(t)
+        if _MIN.match(t) and least is None:
+            least = c
+        elif re.match(r'^\W*(?:n|normal)\W*$', t, _F):
+            prices.append(dict(c, t='-45kg'))
+        elif m and (len(t) <= 9 or re.search(r'kg', t, _F)):
+            low = m.group('s') and re.match(r'-|<|≤|below|under|up', m.group('s'), _F)
+            ns.append(int(m.group('n')))
+            prices.append(dict(c, t=('-' if low else '+') + m.group('n') + 'kg' if not re.match(r'(?:-|–|to)', m.group('e') or '', _F) else re.sub(r'\s*(?:k|kgs?)?\W*$', 'kg', t, flags=_F)))
+        elif _UNIT.match(t) or _NO.match(t):
+            others.append(c)
+        elif not prices and least is None and (_PLACE.match(t) or _PLACE2.match(t) or _DESC.match(t)):
+            names.append(c)
+        else:
+            return None
+    if len(ns) < 2 or ns != sorted(ns) or not (45 in ns or 100 in ns or any(re.match(r'^\W*[-+<>≥≤]', c['t']) for c in cells[1:])):
+        return None
+    return names, prices, others, least
+
+
 def _matrix_head(cells):
     """(the columns that name the row, the columns of prices, the others) of a heading, or None."""
     names, prices, others = [], [], []
@@ -203,11 +235,13 @@ def _join_row(names, by):
 def _unfold_matrix(rows, i, top=None):
     """rows[i] is the heading ("From | To | 3 ton | 10 ton"): (the new rows, how many old ones they stand for) or None."""
     cells = _parted(rows[i].cells)
-    got = _matrix_head(cells)
+    air = _air_head(rows[i].cells)
+    got = air[:3] if air else _matrix_head(cells)
     if not got:
         return None
     names, prices, others = got
-    kind = _kind(prices)
+    least = air[3] if air else None                          # 1D33: the least that is charged ("Min | -45kg | +45kg")
+    kind = 'break' if air else _kind(prices)
     places = any(_PLACE.match(c['t'].strip()) or _PLACE2.match(c['t'].strip()) for c in names)
     if kind == 'box' and not places:
         return None                                          # "20'GP | 40'HC" beside a description: read by its columns already
@@ -217,7 +251,7 @@ def _unfold_matrix(rows, i, top=None):
     if kind == 'break':
         u = re.search(r'\b(cbm|m3|tons?|mt)\b|kgs?\b', ' '.join(c['t'] for c in prices) + ' ' + said, _F)
         per = 'per ' + ('cbm' if u and re.match(r'cbm|m3', u.group(0), _F) else 'ton' if u and re.match(r't|mt', u.group(0), _F) else 'kg')
-    heads = names + prices + others
+    heads = names + prices + others + ([least] if least else [])
     order = sorted(range(len(heads)), key=lambda k: _mid(heads[k]))
     line = [heads[k] for k in order]
     col = _column_of(rows, i, line)
@@ -226,7 +260,7 @@ def _unfold_matrix(rows, i, top=None):
     for r in _table(rows, i):
         if r.y - (last.y if last else rows[i].y) > 40 or _TOTAL.match(r.text):
             break
-        by, vals, extra, bad = {}, {}, {}, False
+        by, vals, extra, bad, mn = {}, {}, {}, False, ''
         for c in r.cells:
             h = line[col(c)]
             t = c['t'].strip()
@@ -235,6 +269,8 @@ def _unfold_matrix(rows, i, top=None):
                     vals[next(k for k, x in enumerate(prices) if x is h)] = t
                 else:
                     bad = True
+            elif h is least:
+                mn = t if _is_price(t) else ''
             elif any(h is x for x in names):
                 k = next(k for k, x in enumerate(names) if x is h)
                 by[k] = (by.get(k, '') + ' ' + t).strip()
@@ -251,7 +287,9 @@ def _unfold_matrix(rows, i, top=None):
                 used, last = used + 1, r
                 continue
             break
-        name = _join_row(names, by)
+        name = _join_row(names, by) if not air or any(_PLACE.match(c['t'].strip()) or _PLACE2.match(c['t'].strip()) for c in names) else by.get(0, '')
+        if air and name and not re.search(r'freight|\bair\b|rate|charge|surcharge|cargo', name, _F):
+            name = 'Air freight ' + ('' if re.search(r'\bto\b|→|[A-Z]{3}\s*[-–/]\s*[A-Z]{3}', name) else 'to ') + name      # a tariff names the place only
         if not name:
             if not last or len(names) < 1:
                 break
@@ -269,7 +307,7 @@ def _unfold_matrix(rows, i, top=None):
                 continue
             z = ' — ' + re.sub(r'\s*\(?\b(?:RM|MYR|USD|SGD)\b\)?\s*(?:/|per\b)?\s*|^\W*rate\s+', '', prices[k]['t'].strip(), flags=_F).strip(' :/')
             v = vals[k] if re.search(r'[A-Z]', vals[k], _F) or not cur or cur == 'RM' else '%s %s' % (cur, vals[k])
-            q = _new(r, [{'t': name + z, 'x0': 0, 'x1': 200}, {'t': v, 'x0': 260, 'x1': 300}, {'t': unit, 'x0': 320, 'x1': 380}, {'t': note, 'x0': 400, 'x1': 500}])
+            q = _new(r, [{'t': name + z, 'x0': 0, 'x1': 200}, {'t': v, 'x0': 260, 'x1': 300}, {'t': unit, 'x0': 320, 'x1': 380}, {'t': note, 'x0': 400, 'x1': 500}] + ([{'t': mn, 'x0': 520, 'x1': 560}] if mn else []))
             q.y = r.y + k * .01
             out.append(q)
             made += 1
@@ -289,7 +327,7 @@ def _unfold_matrix(rows, i, top=None):
         t = q.cells[0]['t'].rsplit(' — ', 1)[0]
         q.alt = t in seen or not on[trips.index(t)]
         seen.add(t)
-    head = _new(rows[i], [{'t': 'Description', 'x0': 0, 'x1': 200}, {'t': 'Rate (%s)' % cur if cur == 'RM' else 'Rate', 'x0': 260, 'x1': 300}, {'t': 'Unit', 'x0': 320, 'x1': 380}, {'t': 'Remarks', 'x0': 400, 'x1': 500}])
+    head = _new(rows[i], [{'t': 'Description', 'x0': 0, 'x1': 200}, {'t': 'Rate (%s)' % cur if cur == 'RM' else 'Rate', 'x0': 260, 'x1': 300}, {'t': 'Unit', 'x0': 320, 'x1': 380}, {'t': 'Remarks', 'x0': 400, 'x1': 500}] + ([{'t': 'Min', 'x0': 520, 'x1': 560}] if least else []))
     return [head] + out, used + 1
 
 

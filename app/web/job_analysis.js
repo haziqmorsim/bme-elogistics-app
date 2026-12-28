@@ -327,7 +327,7 @@ function secRow(g,list,tk,span){const rows=g.rows.filter(priced);
 function secTotal(g,list,tk){const rows=g.rows.filter(priced);
   const sub=list.map(s=>{let t=0,k=0,miss=0;for(const r of rows){const c=cell(r,s);if(c.kind==='price'){t+=c.total;k++}else if(c.kind==='none')miss++}return {t,k,miss}});
   const full=sub.filter(x=>x.k&&!x.miss);const lo=full.length>1?Math.min(...full.map(x=>x.t)):null;const many=new Set(full.map(x=>x.t.toFixed(2))).size>1;
-  return `<tr class="ja-subtot${g.kind?' kind':''}"><th scope="row"${tk?' colspan="2"':''} class="ja-lab"><span class="ja-tl">${S.mode==='quoted'?'Total':'Total as quoted'}</span>${esc(g.name)}</th>${sub.map(x=>{const low=lo!=null&&many&&!x.miss&&x.k&&Math.abs(x.t-lo)<0.005;
+  return `<tr class="ja-subtot${g.kind?' kind':''}"><th scope="row"${tk?' colspan="2"':''} class="ja-lab"><span class="ja-tl">${S.mode==='quoted'?'Total':'Total as quoted'}</span>${esc(g.name)}</th>${sub.map(x=>{const low=lo!=null&&many&&!x.miss&&x.k&&Math.abs(x.t-lo)<0.005&&x.k>=Math.max(...full.map(y=>y.k));   // 1D33: the supplier with fewer fees priced here is not "lowest"
     return `<td class="ja-sub${low?' low':''}" title="${x.k?`RM ${MONEY(x.t)} as quoted for the ${x.k} fee${x.k===1?'':'s'} it priced in ${esc(g.name)}${x.miss?` — ${x.miss} not priced`:''}`:'Nothing priced here'}">${x.k?`<span class="ja-amt"><i>RM</i>${MONEY(x.t)}</span>`:'—'}${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}
 function paintLeftSel(){document.querySelectorAll('#jaPage tr[data-ja-row]').forEach(tr=>{const on=tr.dataset.jaRow===S.row;tr.classList.toggle('on',on);tr.setAttribute('aria-selected',String(on))})}
 
