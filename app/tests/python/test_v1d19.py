@@ -109,58 +109,6 @@ try:
 finally:
     qr.listing = keep
 
-# ── Fixed Prices › Import from Excel
-import datetime      # noqa: E402
-import fixed_price_import as imp      # noqa: E402
-import fixed_prices as fp      # noqa: E402
-
-
-def refused(fn, *a):
-    try:
-        fn(*a)
-    except fp.PriceError as exc:
-        return str(exc)
-    return ''
-
-
-here = [{'id': '11111111-1111-1111-1111-111111111111', 'updatedAt': 's1', 'kind': 'Fumigation', 'name': 'Fumigation, 40ft container', 'supplier': 'Example Fumigation', 'rate': 300.0, 'unit': '40FT', 'validUntil': '2027-06-30', 'note': 'wooden cases'},
-        {'id': '22222222-2222-2222-2222-222222222222', 'updatedAt': 's2', 'kind': 'Other service', 'name': 'Seal fee', 'supplier': 'Gamma Forwarding Example', 'rate': 15.0, 'unit': 'CONT', 'validUntil': '', 'note': ''}]
-keep_list, fp.list_prices = fp.list_prices, lambda: [dict(x) for x in here]
-try:
-    csv_ = lambda t: imp.read(t.encode(), 'list.csv')      # noqa: E731
-    g = csv_('Service,What is charged,Supplier,Price (RM),Per,Valid until,Note\nFumigation,"Fumigation, 40ft container",Example Fumigation,300.00,40ft container,30/6/2027,\n'
-             'Insurance,Marine insurance,Example Insurance,"1,250.00",shipment,No end date,\nOther service,Seal fee,Gamma Forwarding Example,18,container,,\n,,,,,,\nPrices do not include SST.,,,,,,\n')
-    st = [(x['row'], x['state']) for x in g['rows']]
-    check('the rows of a price list: here already, new, another price; empty rows and notes are left out', st == [(2, 'same'), (3, 'new'), (4, 'change')], st)
-    check('… the price it changes comes with it', g['rows'][2]['id'].startswith('2222') and g['rows'][2]['stamp'] == 's2' and g['rows'][2]['was']['rate'] == 15.0 and g['rows'][2]['price']['rate'] == 18.0)
-    check('… 1,250.00 is 1250; no end date', g['rows'][1]['price']['rate'] == 1250.0 and g['rows'][1]['price']['validUntil'] == '' and g['rows'][1]['price']['unit'] == 'SHIPMENT')
-    g = csv_('Description;Vendor;Rate;UOM\nFumigation, 40ft container;Example Fumigation;310;40FT\nSeal fee;Gamma Forwarding Example;15;container\nEDI fee;Gamma Forwarding Example;35;BL\nDocument fee;Gamma Forwarding Example;40,5;set\nHandling;Gamma Forwarding Example;RM 80 / shipment;\nEDI FEE;Gamma Forwarding Example;36;B/L\nCargo survey;;500;shipment\n')
-    r = g['rows']
-    check('a file without the service column takes the service of the price that is here', [x['state'] for x in r[:3]] == ['change', 'same', 'new'] and r[1]['price']['kind'] == 'Other service' and r[2]['price']['kind'] == 'Forwarder fee', [(x['state'], x['price']['kind']) for x in r[:3]])
-    check('… and one without dates or notes leaves those that are here', r[0]['price']['validUntil'] == '2027-06-30' and r[0]['price']['note'] == 'wooden cases')
-    check('"40,5" is not 405', r[3]['state'] == 'bad' and '40,5' in r[3]['why'], r[3])
-    check('a price and its unit in one cell', r[4]['price']['rate'] == 80.0 and r[4]['price']['unit'] == 'SHIPMENT', r[4])
-    check('the same price twice, and one without a supplier, say why they are not used', r[5]['why'] == 'The same as row 4' and 'supplier' in r[6]['why'], [r[5]['why'], r[6]['why']])
-    if openpyxl:
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        for line_ in (['Price list'], [], ['Supplier', 'Item', 'Unit', 'Price', 'Expiry'], ['Gamma Forwarding Example', 'EDI fee', 'BL', 35, datetime.date(2027, 12, 31)], [None, 'Telex fee', 'BL', 50, '31 Mar 27']):
-            ws.append(line_)
-        ws.merge_cells('A4:A5')
-        buf = io.BytesIO()
-        wb.save(buf)
-        r = imp.read(buf.getvalue(), 'list.xlsx')['rows']
-        check('a merged supplier holds for every row it covers; dates however they are written', [x['price']['supplier'] for x in r] == ['Gamma Forwarding Example'] * 2 and [x['price']['validUntil'] for x in r] == ['2027-12-31', '2027-03-31'], [x['price'] for x in r])
-        buf = xl.make({'sheets': [{'name': 'Fixed prices', 'title': 'Fixed prices', 'columns': [{'t': t} for t in ('Service', 'What is charged', 'Supplier')] + [{'t': 'Price (RM)', 'k': 'money'}, {'t': 'Per'}, {'t': 'Valid until', 'k': 'date'}, {'t': 'Note'}],
-                                   'rows': [[x['kind'], x['name'], x['supplier'], x['rate'], fp._words(x['unit']), x['validUntil'] or 'No end date', x['note']] for x in here]}]})
-        check('the file the page exports goes back in as it is', imp.read(buf, 'Fixed prices.xlsx')['counts'] == {'new': 0, 'change': 0, 'same': 2, 'bad': 0}, imp.read(buf, 'Fixed prices.xlsx')['counts'])
-    check('what cannot be read says so', 'heading row' in refused(csv_, 'a,b\n1,2\n') and 'Excel file' in refused(imp.read, b'%PDF-1.4', 'x.pdf') and 'could not be opened' in refused(imp.read, b'PK\x03\x04 broken', 'x.xlsx') and 'no price under' in refused(csv_, 'Supplier,Price\n,\n'))
-finally:
-    fp.list_prices = keep_list
-check('a typed price: 1,250.00 yes, 40,5 no', fp.clean_price({'kind': 'Insurance', 'supplier': 'Example', 'unit': 'shipment', 'rate': 'RM 1,250.00'})['rate'] == 1250.0 and '40,5' in refused(fp.clean_price, {'kind': 'Insurance', 'supplier': 'Example', 'unit': 'shipment', 'rate': '40,5'}))
-check('nothing ticked is not saved', 'Tick' in refused(fp.save_many, [], {}) and 'Price 1' in refused(fp.save_many, [{'price': {'kind': 'Insurance'}}], {}))
-check('importing needs Quote Data edit', access.modules_for('/api/quotation-fixed-prices/import', 'POST') == ('quotedata',) and access.modules_for('/api/quotation-fixed-prices/read', 'POST') == ('quotedata',))
-
 # ── the pages
 check('a form with something in it is not left without asking', 'function leaveThen(fn)' in page and 'Leave without saving?' in page and page.count('leaveThen(') >= 5 and "addEventListener('beforeunload'" in page)
 check('several quotations, one after another, in both pages', 'data-qscan multiple' in page and 'async function qNext()' in page and 'data-lq-import multiple' in lorry and 'async function fqNext()' in lorry)
@@ -168,13 +116,13 @@ check('a file dropped on Quote records is taken', "host.addEventListener('drop'"
 guard = read('web/bm_big_upload.js')
 check('… and one dropped beside a box does nothing, on every page', "window.addEventListener('drop', stray)" in guard and 'e.defaultPrevented' in guard and 'input[type="file"]' in guard)
 check('the shared tools load before both pages', "['quote_data_ui.js']),'quote_records.js'" in view and view.index('quote_data_tools.js') < view.index("'quote_data_ui.js'") and lview.count('quote_data_tools.js') >= 2 and lview.count("'quote_data_ui.js'") >= 2)
-check('the page opened again stays on Fixed Prices', "t==='fixed'?fixed():t==='asked'?asked():show()" in lview and 'else tabNow()}' in lview)
+check('the page opened again stays on its tab', "t==='asked'?asked():show()" in lview and 'else tabNow()}' in lview)
 check('a job’s trip opens Plan a trip', "if(msg.plan){S.plan.from=" in lorry and "openPage({p:'plan'})" in lorry)
 check('the comparison of a route has every quotation of today, whatever the list is filtered to', 'const comparisons = once(r => cxGroups(r));' in page and 'const GG = comparisons(r)' in page)
 check('Start a job opens with the route filled in', ' start:async pre=>' in bench and 'if(keep.o===undefined)keep.o=QS.pre.o' in bench and 'BMQuoteData.startJob' in page)
 studio = read('web/lorry_studio.js')
 check('the load planner closed while its lists are read: nothing is left to fill', studio.count('if(S!==me') == 4, studio.count('if(S!==me'))
-ours = [read('web/quote_data_tools.js'), read('backend/quote_data_export.py'), read('backend/fixed_price_import.py'), read('web/fixed_prices.js'), page, lorry]
+ours = [read('web/quote_data_tools.js'), read('backend/quote_data_export.py'), page, lorry]
 check('English only', not any(re.search(r'[\u3400-\u9fff]', t) for t in ours))
 
 print(f'test_v1d19: {P} passed, {F} failed')

@@ -56,21 +56,20 @@ check('the quote records and the lorry quotes are sent with their places', "'rec
 
 # ── one look for the three tabs ──────────────────────────────────────────────────────────────────────────────
 ui, css = read('web/quote_data_ui.js'), read('web/quote_data_ui.css')
-rec, lorry, fixed = read('web/quote_records.js'), read('web/lorry_quotes.js'), read('web/fixed_prices.js')
+rec, lorry = read('web/quote_records.js'), read('web/lorry_quotes.js')
 rview, lview = read('web/request_view.js'), read('web/lorry_view.js')
-check('the shared parts load before each of the three pages', all(x in rview for x in ("'quote_data_ui.css'", "'quote_data_ui.js'")) and lview.count("'quote_data_ui.js'") >= 2 and lview.count("'quote_data_ui.css'") == 3)
-for name, src in (('Quote records', rec), ('Lorry Quotes', lorry), ('Fixed Prices', fixed)):
+check('the shared parts load before each of the three pages', all(x in rview for x in ("'quote_data_ui.css'", "'quote_data_ui.js'")) and lview.count("'quote_data_ui.js'") >= 2 and lview.count("'quote_data_ui.css'") == 2)
+for name, src in (('Quote records', rec), ('Lorry Quotes', lorry)):
     check(f'{name}: the ways of looking at the list, the states, the order and the pages are the shared ones', all(k in src for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(')), [k for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(') if k not in src])
 check('a route, a supplier and a quotation are pages the browser knows: Back and F5', all("UI.pages('" + k in s and 'NAV.open(' in s and 'NAV.now()' in s for k, s in (('records', rec), ('lorry', lorry))))
 check('… also from one tab to the other', 'if (m.tab) m.tab();' in ui and 'tab: () =>' in rec and 'tab:()=>' in lorry)
 check('the tab clicked again goes back to the list', 'window.BMQuoteRecords.home()' in rview and 'window.BMLorryQuotes.home()' in lview)
 check('the message that asks for new rates is sent as it was changed on the page', "window.BMQuoteData.send(d.lqSend,ta.value" in lorry and 'window.BMQuoteData.send(d.qasksend, b.value' in rec)
-check('a price is deleted from its form, asked once more', 'Delete this price for good?' in fixed)
 check('what is not used any more is gone from the style sheets', not re.search(r'\.qr-(gantt|kpis|route2|hero2)\b', read('web/quote_records.css')) and not re.search(r'\.lq-(kpis|route2|offers|chart)\b', read('web/lorry_quotes.css')))
 check('a laptop: the heading on one line and the names of the fields inside them, so that the list is seen at once', '@media (min-width:900px) and (max-height:820px){' in css)
 check('the price chart is drawn as wide as its place after each render', 'UI.plots(host)' in rec and 'UI.plots(S.host)' in lorry)
 check('no local name in a request handler hides the module of the supplier form', "'submissions':quotes.all_submissions()" in srv and not re.search(r'^ {20}quotes=', srv, re.M))
-teal = re.findall(r'#(?:0d9488|14b8a6|2dd4bf|0891b2|06b6d4|22d3ee|0ea5e9|38bdf8|0284c7|7dd3fc|67e8f9|5eead4)\b', css + read('web/fixed_prices.css') + ui, re.I)
+teal = re.findall(r'#(?:0d9488|14b8a6|2dd4bf|0891b2|06b6d4|22d3ee|0ea5e9|38bdf8|0284c7|7dd3fc|67e8f9|5eead4)\b', css + read('web/price_requests.css') + ui, re.I)
 check('no teal, cyan or sky blue', not teal, teal)
 print(f'test_v1d20: {P} passed, {F} failed')
 sys.exit(1 if F else 0)

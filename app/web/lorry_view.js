@@ -10,14 +10,14 @@ btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
 // Quote records is the second tab of this page (Request › Quote records before)
 const after=nav.querySelector('.viewtab[data-view="request"]')||nav.querySelector('.viewtab[data-view="quotation"]')||nav.querySelector('.viewtab[data-view="delivery"]');if(after)after.after(btn);else nav.append(btn);
 const root=document.createElement('section');root.id='lorryView';root.className='hide';root.setAttribute('aria-label','Quote Data');
-root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="lorry" aria-selected="true">Lorry Quotes</button><button type="button" role="tab" data-lq-tab="fixed" aria-selected="false">Fixed Prices</button><button type="button" role="tab" data-lq-tab="asked" aria-selected="false">Price Requests</button></div><div id="lqApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div><div id="fpApp" hidden><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div><div id="pqApp" hidden><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
-root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='fixed')return fixed();if(b.dataset.lqTab==='asked')return asked();if(b.dataset.lqTab==='lorry'){if(e.isTrusted&&b.getAttribute('aria-selected')==='true'&&window.BMLorryQuotes&&mounted){window.BMLorryQuotes.home();return}return show()}   // 1D20: the tab clicked again goes back to the list
+root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="lorry" aria-selected="true">Lorry Quotes</button><button type="button" role="tab" data-lq-tab="asked" aria-selected="false">Price Requests</button></div><div id="lqApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div><div id="pqApp" hidden><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
+root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='asked')return asked();if(b.dataset.lqTab==='lorry'){if(e.isTrusted&&b.getAttribute('aria-selected')==='true'&&window.BMLorryQuotes&&mounted){window.BMLorryQuotes.home();return}return show()}   // 1D20: the tab clicked again goes back to the list
  remember('records');try{window.BMRequestView&&window.BMRequestView.records()}catch(_){}});
 /* 1C85 · Quote Data opens on the tab used last — Quote records the first time */
 function remember(t){try{localStorage.setItem('bm.qd.tab',t)}catch(_){}}
-function lastTab(){try{const t=localStorage.getItem('bm.qd.tab');return t==='lorry'||t==='fixed'||t==='asked'?t:'records'}catch(_){return 'records'}}
+function lastTab(){try{const t=localStorage.getItem('bm.qd.tab');return t==='lorry'||t==='asked'?t:'records'}catch(_){return 'records'}}
 function open(){if(lastTab()==='records'&&window.BMRequestView&&window.BMRequestView.records){window.BMRequestView.records();return}tabNow()}
-function tabNow(){const t=lastTab();t==='fixed'?fixed():t==='asked'?asked():show()}
+function tabNow(){const t=lastTab();t==='asked'?asked():show()}
 const anchor=$('deliveryView')||$('workOrderView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');
@@ -41,14 +41,6 @@ function load(){
  return loading;
 }
 const OTHERS=['requestView','workOrderView','packingView','deliveryView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
-/* 1D16 · Fixed Prices: its own files, loaded the first time the tab is opened */
-let fxLoading=null;
-function loadFixed(){return fxLoading||(fxLoading=new Promise((resolve,reject)=>{
- for(const f of ['quote_data_ui.css','fixed_prices.css'])if(!document.querySelector(`link[href^="${f}"]`)){const l=document.createElement('link');l.rel='stylesheet';l.href=f+Q(f,'1D16');document.head.append(l)}
- const files=[...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'fixed_price_calc.js','fixed_prices.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D16');s.async=false;
-  if(i===files.length-1)s.onload=()=>{try{window.BMFixedPage.mount($('fpApp'));resolve()}catch(e){fxLoading=null;reject(e)}};
-  s.onerror=()=>{fxLoading=null;reject(new Error('The Fixed Prices page could not load — check the connection and try again'))};document.body.append(s)})}))}
-function fixed(msg){show('fixed');const was=fxLoading;loadFixed().then(()=>{if(was)window.BMFixedPage.refresh();if(msg)window.BMFixedPage.go(msg)}).catch(e=>{$('fpApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'})}
 /* 1D30 · Price Requests: a price asked of a supplier with a link (its own files, loaded the first time) */
 let pqLoading=null;
 function loadAsked(){return pqLoading||(pqLoading=new Promise((resolve,reject)=>{
@@ -58,8 +50,8 @@ function loadAsked(){return pqLoading||(pqLoading=new Promise((resolve,reject)=>
   s.onerror=()=>{pqLoading=null;reject(new Error('The Price Requests page could not load — check the connection and try again'))};document.body.append(s)})}))}
 function asked(msg){show('asked');const was=pqLoading;loadAsked().then(()=>{if(msg&&(msg.id||msg.ask))window.BMPriceAsk.go(msg);else if(was)window.BMPriceAsk.refresh()}).catch(e=>{$('pqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'})}
 let mounted=false,showing=false;
-function show(t){const pq=t==='asked',fx=t==='fixed'||pq,cur=pq?'asked':fx?'fixed':'lorry';
- root.querySelectorAll('.rq-switch [data-lq-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.lqTab===cur)));$('lqApp').hidden=fx;$('fpApp').hidden=cur!=='fixed';$('pqApp').hidden=!pq;
+function show(t){const pq=t==='asked',cur=pq?'asked':'lorry';
+ root.querySelectorAll('.rq-switch [data-lq-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.lqTab===cur)));$('lqApp').hidden=pq;$('pqApp').hidden=!pq;
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='lorry';remember(cur);
  showing=true;
  document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-request-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-lorry-active');
@@ -68,9 +60,9 @@ function show(t){const pq=t==='asked',fx=t==='fixed'||pq,cur=pq?'asked':fx?'fixe
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('active')}}catch(_){}
  for(const v of ['BMPackingView','BMRequestView','BMWorkOrderView','BMDeliveryView'])try{window[v]&&window[v].hide()}catch(_){}
  document.body.classList.add('bm-lorry-active');root.classList.remove('hide');showing=false;
- if(!fx)load().then(()=>{if(mounted&&window.BMLorryQuotes.refresh)window.BMLorryQuotes.refresh();mounted=true}).catch(e=>{$('lqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
+ if(!pq)load().then(()=>{if(mounted&&window.BMLorryQuotes.refresh)window.BMLorryQuotes.refresh();mounted=true}).catch(e=>{$('lqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
  // 1D20: a page inside Lorry Quotes (a route, a supplier, a quotation) kept by the browser stays the page shown
- const at=(()=>{try{const h=history.state;return !fx&&h&&h.qd==='lorry'?h:null}catch(_){return null}})();
+ const at=(()=>{try{const h=history.state;return !pq&&h&&h.qd==='lorry'?h:null}catch(_){return null}})();
  if(!at)try{window.scrollTo({top:0});}catch(_){}
  try{if(!/^#lorry/.test(location.hash))history.replaceState(at,'','#lorry');}catch(_){}
 }
@@ -84,11 +76,11 @@ new MutationObserver(()=>{if(showing||root.classList.contains('hide'))return;
 /* other pages open the Lorry Quotes: BMLorryView.go({create:true}) · go({id}) · go({q}) · go({plan:{from,to,date}}) (a job's route) */
 function closed(){if(!btn.hidden&&!btn.disabled)return false;try{if(btn.classList.contains('bm-access-denied'))toast('Your account cannot open Quote Data. An administrator can give the access in User Management.',5200)}catch(_){}return true}   // 1D21: nothing happened, without a word
 function go(msg){if(closed())return;show();load().then(()=>window.BMLorryQuotes&&window.BMLorryQuotes.go(msg||{})).catch(()=>{})}
-window.BMLorryView={show,hide,go,open,fixed:m=>{if(!closed())fixed(m)},asked:m=>{if(!closed())asked(m)}};
+window.BMLorryView={show,hide,go,open,asked:m=>{if(!closed())asked(m)}};
 window.addEventListener('hashchange',()=>fromHash());
 function fromHash(tries=0){if(!/^#lorry/.test(location.hash))return;
  if(btn.hidden||btn.disabled||btn.classList.contains('bm-access-denied')||document.body.classList.contains('bm-nav-permissions-pending')){if(tries<50)setTimeout(()=>fromHash(tries+1),400);return}
- const m=/^#lorry\/([a-f0-9-]{36})$/i.exec(location.hash);if(m)go({id:m[1]});else tabNow()}   // 1D19: the page opened again stays on Fixed Prices
+ const m=/^#lorry\/([a-f0-9-]{36})$/i.exec(location.hash);if(m)go({id:m[1]});else tabNow()}   // 1D19: the page opened again stays on its tab
 if(/^#lorry/.test(location.hash)){const ready=()=>setTimeout(fromHash,500);if(document.body.classList.contains('bm-boot-ready'))ready();
  else{const t=setInterval(()=>{if(document.body.classList.contains('bm-boot-ready')){clearInterval(t);ready()}},300);setTimeout(()=>{clearInterval(t);if(root.classList.contains('hide'))fromHash()},12000)}}
 })();

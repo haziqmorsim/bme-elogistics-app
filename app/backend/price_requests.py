@@ -18,12 +18,13 @@ import job_numbers
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
 TABLE = ('CREATE TABLE IF NOT EXISTS bm_price_requests (id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, status TEXT NOT NULL, '
          'payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)')
-# waiting for the supplier · its prices are here · sent back to the supplier · approved · turned down · the link was stopped
-STATUS = ('sent', 'answered', 'returned', 'approved', 'rejected', 'stopped')
-OPEN = ('sent', 'returned')                # the supplier may type (an answer not decided yet may be corrected as well)
+# waiting for the supplier · its prices are here · sent back to the supplier · it cannot quote this · approved · turned down · the link was stopped
+STATUS = ('sent', 'answered', 'returned', 'declined', 'approved', 'rejected', 'stopped')
+OPEN = ('sent', 'returned', 'declined')                # the supplier may type (an answer not decided yet may be corrected as well)
 SIZES = ('20FT', '40FT', '40HC', '20OT', '40OT', '20FR', '40FR', '20RF', '40RF')
 MODES = {'FCL': 'Containers', 'LCL': 'LCL (shared container)', 'Land': 'Lorry', 'Air': 'Air freight', 'Conventional': 'Vessel or barge'}
 PER = {'CONT': 'container', 'W/M': 'CBM or tonne', 'CBM': 'CBM', 'KG': 'kg', 'TON': 'tonne', 'BL': 'B/L', 'SET': 'set', 'SHPT': 'shipment', 'TRIP': 'trip', 'DAY': 'day', 'HOUR': 'hour'}
+MIN = ('W/M', 'CBM', 'KG', 'TON')           # charged by size or weight: there may be a minimum
 CURRENCIES = ('MYR', 'USD', 'SGD', 'EUR', 'CNY')
 MAX_FEES, MAX_FILE, MAX_SENT = 40, 4 * 1024 * 1024, 30       # 4 MB: what the cloud server takes in one piece (the page makes photos small)
 _READY = set()
@@ -201,6 +202,31 @@ def quantity(per, L):
 
 
 # ── made here ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+def _what(data):
+    """The shipment asked about, checked: the same for every supplier."""
+    o, d = _clean(data.get('origin'), 160), _clean(data.get('destination'), 160)
+    if not o or not d:
+        raise ValueError('Type From and To')
+    if o.lower() == d.lower():
+        raise ValueError('From and To are the same place')
+    load, fees = _load(data.get('load') if isinstance(data.get('load'), dict) else {}), _fees(data.get('fees'))
+    geo = lambda k: data.get(k) if isinstance(data.get(k), dict) else None
+    return {'origin': o, 'destination': d, 'originGeo': geo('originGeo'), 'destinationGeo': geo('destinationGeo'), 'direction': data.get('direction') if data.get('direction') in ('Export', 'Import', 'Domestic') else '',
+            'load': load, 'fees': fees, 'readyDate': _date(data.get('readyDate'), 'Cargo ready'), 'project': _clean(data.get('project'), 60).upper(), 'message': _text(data.get('message'), 600)}
+
+
+def _last_day(v):
+    day = _date(v, 'Answer by') or (job_numbers.today() + datetime.timedelta(days=14)).isoformat()
+    if day < job_numbers.today().isoformat():
+        raise ValueError('Answer by: this day is over already')
+    return day
+
+
+def _firm(n):
+    import quote_records as qr
+    return re.sub(r'(SENDIRIAN|SDN|BERHAD|BHD|PLT)+$', '', qr._key(n))     # "… Sdn Bhd" and without it: one supplier
+
+
 def _next_no(c):
     pre = 'PR' + job_numbers.today().strftime('%y%m') + '-'
     used = set()
@@ -215,18 +241,8 @@ def create(data, actor):
     """One request for each supplier named (or one link without a name). Returns them, newest last."""
     if not isinstance(data, dict):
         raise ValueError('Nothing to ask for yet')
-    o, d = _clean(data.get('origin'), 160), _clean(data.get('destination'), 160)
-    if not o or not d:
-        raise ValueError('Type From and To')
-    if o.lower() == d.lower():
-        raise ValueError('From and To are the same place')
-    load, fees = _load(data.get('load') if isinstance(data.get('load'), dict) else {}), _fees(data.get('fees'))
-    reply = _date(data.get('replyBy'), 'Answer before') or (job_numbers.today() + datetime.timedelta(days=14)).isoformat()
-    if reply < job_numbers.today().isoformat():
-        raise ValueError('Answer before: this day is over already')
-    ready = _date(data.get('readyDate'), 'Cargo ready')
+    what, reply = _what(data), _last_day(data.get('replyBy'))
     names = list(dict.fromkeys(_clean(x, 160) for x in (data.get('suppliers') or [])[:30] if _clean(x, 160))) or ['']
-    geo = lambda k: data.get(k) if isinstance(data.get(k), dict) else None
     asked = _clean(data.get('batch'), 60)
     out = []
     with _LOCK, _conn() as c:
@@ -237,20 +253,71 @@ def create(data, actor):
             if had:
                 c.rollback()
                 return [_shown(x) for x in had]
-        pre, used = _next_no(c)
-        for name in names:
-            n = next(i for i in range(1, 10000) if i not in used)
-            used.add(n)
-            rec = {'id': str(uuid.uuid4()), 'token': secrets.token_urlsafe(32), 'status': 'sent', 'no': pre + '%02d' % n, 'batch': asked or str(uuid.uuid4()), 'supplier': name,
-                   'origin': o, 'destination': d, 'originGeo': geo('originGeo'), 'destinationGeo': geo('destinationGeo'),
-                   'direction': data.get('direction') if data.get('direction') in ('Export', 'Import', 'Domestic') else '', 'load': load, 'readyDate': ready, 'replyBy': reply,
-                   'project': _clean(data.get('project'), 60).upper(), 'message': _text(data.get('message'), 600), 'fees': fees,
-                   'createdAt': _now(), 'createdBy': audit_actor.actor_name(actor), 'createdByUserId': (actor or {}).get('id'), 'contact': _clean((actor or {}).get('email'), 160)}
-            _put(c, rec, new=True)
-            audit_actor.log_event(c, 'price_request', rec['id'], 'CREATE', actor, detail={'no': rec['no'], 'supplier': name})
-            out.append(rec)
+        out = _make(c, names, what, reply, asked or str(uuid.uuid4()), actor)
         c.commit()
     return [_shown(x) for x in out]
+
+
+def _make(c, names, what, reply, batch, actor):
+    out = []
+    pre, used = _next_no(c)
+    for name in names:
+        n = next(i for i in range(1, 10000) if i not in used)
+        used.add(n)
+        rec = {'id': str(uuid.uuid4()), 'token': secrets.token_urlsafe(32), 'status': 'sent', 'no': pre + '%02d' % n, 'batch': batch, 'supplier': name, **what, 'replyBy': reply,
+               'createdAt': _now(), 'createdBy': audit_actor.actor_name(actor), 'createdByUserId': (actor or {}).get('id'), 'contact': _clean((actor or {}).get('email'), 160)}
+        _put(c, rec, new=True)
+        audit_actor.log_event(c, 'price_request', rec['id'], 'CREATE', actor, detail={'no': rec['no'], 'supplier': name})
+        out.append(rec)
+    return out
+
+
+def _batch(c, batch):
+    return [x for x in (dict(json.loads(p), token=t, status=s, updatedAt=u) for p, t, s, u in c.execute('SELECT payload,token,status,updated_at FROM bm_price_requests').fetchall()) if x.get('batch') == batch]
+
+
+WHAT = ('origin', 'destination', 'originGeo', 'destinationGeo', 'direction', 'load', 'fees', 'readyDate', 'project', 'message')
+
+
+def more(rid, data, actor):
+    """The same shipment asked of other suppliers too. One that has a link for it already gets no second one."""
+    names = list(dict.fromkeys(_clean(x, 160) for x in (data.get('suppliers') or [])[:30] if _clean(x, 160)))
+    if not names:
+        raise ValueError('Type the name of the supplier')
+    reply = _last_day(data.get('replyBy'))
+    with _LOCK, _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        rec = _row(c, 'id', rid)
+        have = {_firm(x['supplier']) for x in _batch(c, rec['batch']) if x.get('supplier')}
+        new = [n for n in names if _firm(n) not in have]
+        if not new:
+            c.rollback()
+            raise ValueError(f'{names[0]} has a link for this shipment already')
+        out = _make(c, new, {k: rec.get(k) for k in WHAT}, reply, rec['batch'], actor)
+        c.commit()
+    return [_shown(x) for x in out]
+
+
+def change(rid, data, actor):
+    """The shipment corrected on every link of it, as long as nobody has answered: the links stay the same."""
+    what, reply = _what(data), _last_day(data.get('replyBy'))
+    with _LOCK, _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        rec = _row(c, 'id', rid)
+        every = _batch(c, rec['batch'])
+        if any(x.get('answer') for x in every):
+            c.rollback()
+            raise ValueError('A supplier has sent its prices already. Use “Copy” to ask again with the change')
+        for x in every:
+            if x['status'] == 'stopped':
+                continue
+            x.update(what, replyBy=reply, changedAt=_now(), changedBy=audit_actor.actor_name(actor))
+            if x['status'] == 'declined':
+                x.update(status='sent')
+            _put(c, x)
+            audit_actor.log_event(c, 'price_request', x['id'], 'CHANGE', actor, detail={'no': x.get('no'), 'supplier': x.get('supplier')})
+        c.commit()
+    return [_shown(dict(x, updatedAt=_now())) for x in every]
 
 
 def listing():
@@ -285,9 +352,7 @@ def stop(rid, actor):
 
 def reopen(rid, actor, reply_by=''):
     """More time, or a stopped link working again."""
-    day = _date(reply_by, 'Answer before') or (job_numbers.today() + datetime.timedelta(days=14)).isoformat()
-    if day < job_numbers.today().isoformat():
-        raise ValueError('Answer before: this day is over already')
+    day = _last_day(reply_by)
 
     def fn(rec):
         if rec['status'] in ('approved', 'rejected'):
@@ -320,6 +385,11 @@ def reject(rid, note, actor):
     return _change(rid, actor, 'REJECT', fn)
 
 
+def days_words(a):
+    d = lambda n: f'{n} day' + ('' if n == 1 else 's')
+    return ' '.join(x for x in (f"On the way: {d(a['transitDays'])}." if a.get('transitDays') else '', f"Free at the port: {d(a['freeDays'])}." if a.get('freeDays') else '') if x)
+
+
 def record_of(rec, fx=None):
     """The answer as a quotation for Quote Data."""
     a, L = rec.get('answer') or {}, rec.get('load') or {}
@@ -335,6 +405,8 @@ def record_of(rec, fx=None):
             line['rate'] = x['price']
             if x['currency'] != 'MYR':
                 line.update(currency=x['currency'], fx=fx.get(x['currency']))
+            if x.get('min'):
+                line['min'] = x['min']
         if per == 'CONT' and L.get('mode') == 'FCL':
             line['load'] = L.get('size')
         q = quantity(per, L)
@@ -347,28 +419,76 @@ def record_of(rec, fx=None):
     return {'supplier': rec.get('supplier') or a.get('company') or '', 'contact': ', '.join(x for x in (a.get('contact'), a.get('phone'), a.get('email')) if x)[:120], 'origin': rec['origin'], 'destination': rec['destination'], 'originGeo': rec.get('originGeo'),
             'destinationGeo': rec.get('destinationGeo'), 'project': rec.get('project') or '', 'quoteRef': a.get('quoteRef') or rec['no'], 'quoteDate': a.get('day') or '', 'validUntil': a.get('validUntil') or '',
             'mode': L.get('mode') or '', 'direction': rec.get('direction') or '', 'sstPercent': a.get('sstPercent') or 0, 'lines': lines, 'excludes': a.get('excludes') or '',
-            'cargo': {'cbm': L.get('cbm'), 'kg': L.get('kg'), 'pkgs': L.get('pkgs') or '', 'text': text}, 'notes': '\n'.join(x for x in (a.get('notes') or '', f"From the supplier's own form, {rec['no']}.") if x),
+            'cargo': {'cbm': L.get('cbm'), 'kg': L.get('kg'), 'pkgs': L.get('pkgs') or '', 'text': text}, 'notes': '\n'.join(x for x in (a.get('notes') or '', days_words(a), f"From the supplier's own form, {rec['no']}.") if x),
             **({'source': {'sha': a['file']['sha'], 'name': a['file']['name'], 'ai': False}} if a.get('file') else {})}
+
+
+def _contact(out, key, text, at):
+    """The phone (of a mobile, for WhatsApp) and the e-mail a supplier wrote last."""
+    mail = re.search(r'[^@\s,;<>()]+@[^@\s,;<>()]+\.[A-Za-z]{2,}', text)
+    tel = ''
+    for m in re.findall(r'\+?\d[\d\s().-]{7,17}\d', text):                     # a landline has no WhatsApp
+        d = re.sub(r'\D', '', m)
+        if re.fullmatch(r'(?:0|60)1\d{8,9}', d):
+            tel = '60' + d.lstrip('6').lstrip('0')
+        elif m.startswith('+') and not d.startswith('60') and 9 <= len(d) <= 14:
+            tel = d
+        if tel:
+            break
+    was = out.get(key) or ('', '', '')
+    newer = at >= was[0]
+    pick = lambda new, old: (new or old) if newer else (old or new)
+    if mail or tel:
+        out[key] = (max(at, was[0]), pick(tel, was[1]), pick(mail.group(0) if mail else '', was[2]))
+
+
+def known(rec):
+    """What the valid quotations of Quote Data come to today for this very shipment, the lowest of each supplier, lowest first."""
+    import quote_changes
+    import quote_loads
+    import quote_records as qr
+    L = rec['load']
+    n, want = L.get('n') or 1, {'FCL': L.get('size'), 'LCL': 'LCL'}.get(L['mode'], '')
+    cargo = {'cbm': L.get('cbm'), 'kg': L.get('kg'), 'conts': n if L['mode'] == 'FCL' else 1, 'trips': n if L['mode'] == 'Land' else 1}
+    if L['mode'] == 'Land':
+        want = quote_loads.loads(record_of({**rec, 'answer': {'lines': [{'name': 'Lorry', 'per': 'TRIP', 'price': 1, 'currency': 'MYR'}]}}))[0]
+    best = {}
+    for x in qr.listing():
+        if x.get('state') != 'Valid' or x.get('future') or x['id'] == rec.get('recordId') or (not want and x.get('mode') != L['mode']):
+            continue
+        if not (qr.same_place(rec['origin'], rec.get('originGeo'), x.get('origin'), x.get('originGeo'), qr.place_key) and qr.same_place(rec['destination'], rec.get('destinationGeo'), x.get('destination'), x.get('destinationGeo'), qr.place_key)):
+            continue
+        one = quote_loads.for_load(x, want) if want else x
+        if want and (not one or want not in quote_loads.loads(x)) or quote_changes.no_fx(one):
+            continue
+        t = quote_changes.estimate(one, cargo, own=False)['total']
+        k = _firm(x.get('supplier'))
+        if t > 0 and (k not in best or t < best[k]['total']):
+            best[k] = {'id': x['id'], 'recordNo': x.get('recordNo'), 'supplier': x.get('supplier'), 'total': t, 'validUntil': x.get('validUntil') or ''}
+    return sorted(best.values(), key=lambda x: x['total'])[:5]
 
 
 def suppliers(origin='', destination=''):
     """The suppliers known here, for the form, and the ones that have a quotation on this route."""
     import quote_records as qr
     seen, route = {}, {}
-    firm = lambda n: re.sub(r'(SENDIRIAN|SDN|BERHAD|BHD|PLT)+$', '', qr._key(n))     # "… Sdn Bhd" and without it: one supplier
+    firm, contacts = _firm, {}
     rows = qr.listing()
     for x in rows:
         n = _clean(x.get('supplier'), 160)
         if n:
             seen.setdefault(firm(n), n)
+            _contact(contacts, firm(n), str(x.get('contact') or ''), str(x.get('createdAt') or ''))
             if origin and destination and qr.same_place(origin, None, x.get('origin'), None) and qr.same_place(destination, None, x.get('destination'), None):
                 route.setdefault(firm(n), n)
     for x in listing():
-        n = x.get('supplier')
+        a = x.get('answer') or {}
+        n = x.get('supplier') or a.get('company')
         if n:
             seen.setdefault(firm(n), n)
+            _contact(contacts, firm(n), ' '.join((a.get('phone') or '', a.get('email') or '')), str(a.get('at') or ''))
     import route_side
-    return {'suppliers': sorted(seen.values(), key=str.lower), 'route': sorted(route.values(), key=str.lower)[:12], 'direction': route_side.trade({'origin': origin, 'destination': destination})}
+    return {'contacts': {seen[k]: {'phone': v[1], 'email': v[2]} for k, v in contacts.items() if k in seen}, 'suppliers': sorted(seen.values(), key=str.lower), 'route': sorted(route.values(), key=str.lower)[:12], 'direction': route_side.trade({'origin': origin, 'destination': destination})}
 
 
 def same_before(rec):
@@ -382,7 +502,7 @@ def same_before(rec):
             and qr.same_place(rec['destination'], rec.get('destinationGeo'), x.get('destination'), x.get('destinationGeo'), qr.place_key)][:5]
 
 
-def approve(rid, actor, fx=None, replace_id='', seen=''):
+def approve(rid, actor, fx=None, replace_id='', seen='', by_file=False):
     """Approved: a quotation of its own in Quote Data, or the new prices of the one that is there."""
     import quote_records as qr
     with _LOCK:
@@ -394,8 +514,10 @@ def approve(rid, actor, fx=None, replace_id='', seen=''):
         a = rec['answer']
         if seen and seen != a.get('at'):
             raise ValueError('The supplier changed its prices while you were looking. These are the new ones: please look again')
+        if not a.get('lines') and by_file:                          # only a file: it was scanned in Quote records, nothing to add
+            return _change(rid, actor, 'APPROVE', lambda r: r.update(status='approved', byFile=True, decidedBy=audit_actor.actor_name(actor), decidedAt=_now()))
         if not a.get('lines'):
-            raise ValueError('The supplier sent only a file. Scan it in Quote Data, then turn this one down or send it back')
+            raise ValueError('The supplier sent only a file. Scan it in Quote records, or send it back and ask for the prices')
         need = sorted({x['currency'] for x in a['lines'] if x.get('currency', 'MYR') != 'MYR' and x.get('cond') != 'incl'})
         data = record_of(rec, fx)
         missing = [c for c in need if not any(l.get('currency') == c and l.get('fx') for l in data['lines'])]
@@ -424,7 +546,7 @@ def public(token, look=False):
     """What the supplier sees. look: someone of ours looks at it (it does not count as opened)."""
     with _LOCK, _conn() as c:
         rec = _row(c, 'token', token)
-        if not look and not rec.get('openedAt') and rec['status'] in ('sent', 'returned'):
+        if not look and not rec.get('openedAt') and rec['status'] in OPEN:
             rec['openedAt'] = _now()
             _put(c, rec)
             c.commit()
@@ -436,7 +558,9 @@ def public(token, look=False):
     out.update({'supplier': rec.get('supplier') or '', 'origin': rec['origin'], 'destination': rec['destination'], 'load': load_words(L), 'cargo': L.get('cargo') or '', 'readyDate': rec.get('readyDate') or '',
                 'replyBy': rec.get('replyBy') or '', 'message': rec.get('message') or '', 'note': rec.get('note') if rec['status'] == 'returned' else '',
                 'fees': [{**f, 'qty': quantity(f['per'], L)} for f in rec['fees']], 'per': [{'per': k, 'word': v, 'qty': quantity(k, L)} for k, v in PER.items()],
-                'canEdit': rec['status'] in ('sent', 'returned', 'answered')})
+                'canEdit': rec['status'] in OPEN + ('answered',), 'days': L['mode'] != 'Land'})
+    if rec['status'] == 'declined':
+        out['declined'] = rec.get('declineNote') or ''
     if rec.get('answer'):
         a = dict(rec['answer'])
         if a.get('file'):
@@ -479,7 +603,9 @@ def _answer(data, rec):
                 missing.append(name)
             continue
         cur = x.get('currency') if x.get('currency') in CURRENCIES else 'MYR'
-        lines.append({'id': f['id'] if f else '', 'name': name, 'per': per, 'price': price, 'currency': cur, 'sst': bool(x.get('sst')) and not cond, 'cond': cond, 'note': _clean(x.get('note'), 200)})
+        low = _num(x.get('min'), f'The minimum of {name}', 0, 100_000_000) if per in MIN and not cond else None
+        lines.append({'id': f['id'] if f else '', 'name': name, 'per': per, 'price': price, 'currency': cur, 'sst': bool(x.get('sst')) and not cond, 'cond': cond, 'note': _clean(x.get('note'), 200),
+                      **({'min': low} if low else {})})
     said = {str(x.get('id') or '') for x in data.get('lines') or [] if isinstance(x, dict)}
     missing += [f['name'] for i, f in asked.items() if i not in said]
     has_file = not data.get('noFile') and bool(rec.get('draftFile') or (rec.get('answer') or {}).get('file'))
@@ -490,7 +616,8 @@ def _answer(data, rec):
     if missing:
         raise ValueError('No price yet for: ' + ', '.join(missing[:4]) + (' …' if len(missing) > 4 else '') + '. Type it, or choose “Included” or “Not needed”')
     a = {'company': get_('company'), 'contact': get_('contact', 120), 'phone': get_('phone', 40), 'email': get_('email', 160), 'quoteRef': get_('quoteRef', 60), 'validUntil': _date(data.get('validUntil'), 'Valid until'),
-         'sstPercent': _num(data.get('sstPercent'), 'SST', 0, 30) or 0, 'lines': lines, 'excludes': _clean(data.get('excludes'), 400), 'notes': _text(data.get('notes'), 1000), 'day': job_numbers.today().isoformat()}
+         'sstPercent': _num(data.get('sstPercent'), 'SST', 0, 30) or 0, 'lines': lines, 'excludes': _clean(data.get('excludes'), 400), 'notes': _text(data.get('notes'), 1000), 'day': job_numbers.today().isoformat(),
+         **{k: int(v) for k, v in (('transitDays', _num(data.get('transitDays'), 'Days on the way', 0, 365)), ('freeDays', _num(data.get('freeDays'), 'Free days', 0, 365))) if v}}
     if not a['company']:
         raise ValueError('Type your company name')
     if not a['contact']:
@@ -527,7 +654,7 @@ def total(a, L):
     out = {}
     for x in a.get('lines') or []:
         if x.get('price'):
-            v = x['price'] * quantity(x['per'], L)
+            v = max(x['price'] * quantity(x['per'], L), x.get('min') or 0)
             f, s = out.get(x['currency'], (0.0, 0.0))
             out[x['currency']] = (f + v, s + (v * (a.get('sstPercent') or 0) / 100 if x.get('sst') else 0))
     return {k: (round(f + 1e-9, 2), round(s + 1e-9, 2)) for k, (f, s) in out.items()}
@@ -560,6 +687,22 @@ def answer(token, data):
             audit_actor.log_event(c, 'price_request', rec['id'], 'ANSWER', {'id': rec.get('createdByUserId') or 1, 'role': 'supplier', 'displayName': 'Supplier by link: ' + a['company']}, detail={'no': rec['no']})
         c.commit()
     return public(token, look=True), dict(rec, first=first, again=bool(same))
+
+
+def decline(token, data):
+    """The supplier cannot quote this shipment. It may still send prices later, with the same link."""
+    with _LOCK, _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        rec = _row(c, 'token', token)
+        _writable(rec)
+        if rec['status'] == 'answered':
+            raise ValueError('Your prices were sent already')
+        again = rec['status'] == 'declined'
+        rec.update(status='declined', declineNote=_text(data.get('reason'), 400), declinedAt=_now(), sentCount=int(rec.get('sentCount') or 0) + 1)
+        _put(c, rec)
+        audit_actor.log_event(c, 'price_request', rec['id'], 'DECLINE', {'id': rec.get('createdByUserId') or 1, 'role': 'supplier', 'displayName': 'Supplier by link: ' + (rec.get('supplier') or 'any')}, detail={'no': rec['no']})
+        c.commit()
+    return public(token, look=True), dict(rec, again=again)
 
 
 KINDS = {b'%PDF': '.pdf', b'\x89PNG': '.png', b'\xff\xd8\xff': '.jpg', b'PK\x03\x04': '.xlsx'}

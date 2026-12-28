@@ -126,6 +126,8 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
         check('… without a reason nobody can', refused(ValueError, qid, 'to_preparing', reason='short', actor=who('man')))
         check('… nor is it approved or sent a second time', refused(board.QuotationConflict, qid, 'finalize', supplier_id='b', actor=who('man')) and refused(board.QuotationConflict, qid, 'to_manager', actor=who('usr')))
         q = board.decision_action(qid, 'to_preparing', reason='A fourth supplier is cheaper', actor=who('man2'))['quotation']
+        twice = board.decision_action(qid, 'to_preparing', reason='A fourth supplier is cheaper', actor=who('man2'))   # 1D31
+        check('a double click sends it back once', twice.get('again') and len(twice['quotation']['decisionHistory']) == len(q['decisionHistory']) and twice['updatedAt'] == board.get_doc(qid)['_dbRevision'], twice.get('again'))
         e = q['decisionHistory'][-1]
         check('the approver sends it back: open again, no winner, to be reviewed anew', board.get_status(qid) == 'Preparing' and not q.get('selectedSupplierId') and not q.get('finalizedAt') and not q.get('reviews') and not q.get('cooReview'), q)
         check('… the history keeps who, why, and which supplier it had', e['from'] == 'Finalized' and e['byId'] == ids['man2'] and e['releasedSupplier'] == 'FIRST' and 'cheaper' in e['reason'], e)

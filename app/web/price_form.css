@@ -51,6 +51,10 @@ h2{font-size:21px;line-height:1.25;font-weight:700}
 .sum{margin-left:auto;font-size:15px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .own{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px}
 .x{border:0;background:none;padding:4px 0;font-size:15px;color:var(--bad);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pick .min{gap:8px}.fee .min input:not([type=radio],[type=checkbox],[type=file]){width:104px;min-height:36px;padding:5px 9px;text-align:right}
+.samecur{grid-column:1/-1;text-align:right}.samecur .x{color:var(--cobalt)}
+.cannot{margin:18px 0 0;padding:16px 28px;border-radius:14px;background:var(--paper)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 0!important}
 /* fields */
 input:not([type=radio],[type=checkbox],[type=file]),select,textarea{width:100%;min-height:46px;padding:9px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--paper)}
 textarea{min-height:92px;resize:vertical}
@@ -107,6 +111,7 @@ textarea{min-height:92px;resize:vertical}
  .own{grid-template-columns:minmax(0,1fr) 128px}
  .send .b.main{width:100%}
  .foot{padding:0 16px}
+ .cannot{border-radius:0;padding:16px}.acts .b{flex:1 1 100%}
 }
 @media (max-width:360px){.ship dl{grid-template-columns:minmax(0,1fr)}}
-@media print{body{background:#fff}.b,.addfee,.look,.foot{display:none}.ship{background:none;color:var(--ink)}.ship dt,.ship a{color:var(--ink)}}
+@media print{body{background:#fff}main{padding:0}.done{background:none;padding:12px 28px}.b,.acts,.addfee,.look,.foot{display:none}.ship{background:none;color:var(--ink)}.ship dt,.ship a{color:var(--ink)}}

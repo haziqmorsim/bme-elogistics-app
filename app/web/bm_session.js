@@ -25,12 +25,14 @@ function fit(init){if(!init||!/^(post|put|patch|delete)$/i.test(init.method||'')
 /** the hosting answered instead of the server (it ran out of time, or is being started again): every page showed "HTTP 504" */
 function words(r,init){var saving=!!init&&/^(post|put|patch|delete)$/i.test(init.method||'');
  return new Response(JSON.stringify({error:'The server did not answer in time.'+(saving?' Nothing on this page is lost: wait a moment, then try again.':' Wait a moment, then try again.')}),{status:r.status,headers:{'Content-Type':'application/json'}})}
+/** 1D31: the line is down — Jobs and AI Verification said "Failed to fetch"; still a TypeError, for the pages that try again by themselves */
+function down(e){if(!e||e.name!=='TypeError')throw e;var n=new TypeError('No connection to the server. Nothing on this page is lost: check the internet connection, then try again.');n.cause=e;throw n}
 function me(){return native('/api/auth/me',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():null})}
 
 window.fetch=async function(input,init){
  var path=pathOf(input);
  if(path.indexOf('/api/')!==0)return native(input,init);
- var r=await native(input,fit(init));
+ var r=await native(input,fit(init)).catch(down);
  if(r.status>=500&&!/json/i.test(r.headers.get('content-type')||''))return words(r,init);
  if(path==='/api/auth/me'&&r.ok&&!S.user)r.clone().json().then(function(d){if(!S.user&&d&&d.user)S.user=d.user}).catch(function(){});
  if(path==='/api/auth/logout')S.left=true;
@@ -41,7 +43,7 @@ window.fetch=async function(input,init){
  else if(r.status===403&&/^Session verification failed/.test(said))ok=await S.fresh();
  if(!ok)return r;
  if(S.csrf)window.BM_CSRF=S.csrf;
- return native(input,fit(init))};
+ return native(input,fit(init)).catch(down)};
 
 /** signed in again in another tab: this page takes the token of the new session — when it is the same person */
 var asked=null;
@@ -109,7 +111,7 @@ function reopen(){
  document.querySelectorAll('iframe').forEach(function(f){try{if(/^\/login\.html/.test(f.contentWindow.location.pathname)){var s=f.getAttribute('src');f.src='about:blank';setTimeout(function(){f.src=s},30)}}catch(e){}});
  // a page of the menu whose own files had not come (its text says so) is opened again
  var tab=document.querySelector('.viewtab.active[data-view]');
- if(tab&&Array.prototype.some.call(document.querySelectorAll('#qrApp>p,#lqApp>p,#fpApp>p,#woApp>p,#dlApp>p,#pkApp>p'),function(p){return p.getClientRects().length&&/could not load/.test(p.textContent)}))tab.click()}
+ if(tab&&Array.prototype.some.call(document.querySelectorAll('#qrApp>p,#lqApp>p,#pqApp>p,#woApp>p,#dlApp>p,#pkApp>p'),function(p){return p.getClientRects().length&&/could not load/.test(p.textContent)}))tab.click()}
 window.addEventListener('error',function(e){var t=e.target;if(!t||t===window||(t.tagName!=='SCRIPT'&&t.tagName!=='LINK')||!pathOf(t.src||t.href))return;
  if(t.tagName==='LINK'&&/stylesheet/.test(t.rel))lost.push(t);S.missed()},true);
 if(!up)document.addEventListener('load',function(e){var f=e.target;if(!f||f.tagName!=='IFRAME')return;try{if(/^\/login\.html/.test(f.contentWindow.location.pathname))missed()}catch(x){}},true);

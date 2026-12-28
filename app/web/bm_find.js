@@ -34,7 +34,7 @@ const day=v=>{const s=String(v||'');if(!/T\d\d:/.test(s))return s.slice(0,10);co
 const dmy=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||''));return m?`${m[3]}/${m[2]}/${m[1]}`:String(v||'')};   // 1D21
 const isoDay=v=>{const s=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);const m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''};
 // the page a kind of record is on (quote records are a tab of Quote Data)
-const tabFor=k=>k==='quote'||k==='fixed'?'lorry':k;
+const tabFor=k=>k==='quote'||k==='asked'?'lorry':k;
 const STATUS_WORD={Finalized:'Approved & locked','Manager Approved':'Approved','Manager Review':'In review'};
 // 1D21: the stage of an invoice check in words, not in code; the vendors of a packing list are records now (they read "[object Object]")
 const INV_WORD={USER_REVIEW:'Being prepared',MANAGER_REVIEW:'With the manager',COO_REVIEW:'With the manager',COO_APPROVED:'Approved',RETURNED_USER:'Returned to the user',RETURNED_MANAGER:'Returned to the manager'};
@@ -61,10 +61,10 @@ const SOURCES=[
   map:x=>({id:x.id,title:[x.recordNo||'Quote record',x.supplier].filter(Boolean).join(' · '),sub:[route(x.origin,x.destination),x.mode,x.quoteRef,x.validUntil?'valid until '+dmy(x.validUntil):''].filter(Boolean).join(' · '),tag:x.state&&x.state!=='Valid'?x.state:'',
    hay:[x.recordNo,x.supplier,x.quoteRef,x.origin,x.destination,x.project,x.mode,x.direction,x.notes,...(x.lines||[]).map(l=>l.type)].join(' '),at:x.updatedAt||'',
    rec:{origin:x.origin||'',destination:x.destination||'',date:x.quoteDate||day(x.createdAt),text:[x.recordNo,x.supplier,x.quoteRef,x.project,x.mode,x.direction,x.state,...(x.lines||[]).map(l=>l.type)]}})},
- {k:'fixed',tab:'lorry',label:'Fixed prices',url:'/api/quotation-fixed-prices',arr:'prices',   // 1D16
-  map:x=>({id:x.id,title:x.name||'Fixed price',sub:[x.supplier,`RM ${x.rate} per ${String(x.unit||'').toLowerCase()}`].filter(Boolean).join(' · '),tag:x.expired?'Ended':'',
-   hay:[x.kind,x.name,x.supplier,x.unit,x.note,'fixed price'].join(' '),at:x.updatedAt||'',
-   rec:{origin:'',destination:'',date:day(x.updatedAt),text:[x.kind,x.name,x.supplier,x.unit,x.note]}})},
+ {k:'asked',tab:'lorry',label:'Price requests',url:'/api/price-requests',arr:'requests',   // 1D31
+  map:x=>({id:x.id,title:[x.no||'Price request',x.supplier||(x.answer&&x.answer.company)].filter(Boolean).join(' · '),sub:[route(x.origin,x.destination),x.loadWords].filter(Boolean).join(' · '),tag:{answered:'To approve',approved:'Approved',rejected:'Turned down',stopped:'Stopped',returned:'Sent back'}[x.status]||'Waiting',
+   hay:[x.no,x.supplier,x.answer&&x.answer.company,x.origin,x.destination,x.project,x.loadWords,x.recordNo,'price request',...(x.fees||[]).map(l=>l.name)].join(' '),at:x.updatedAt||'',
+   rec:{origin:x.origin||'',destination:x.destination||'',date:day(x.createdAt),text:[x.no,x.supplier,x.project,x.loadWords,...(x.fees||[]).map(l=>l.name)]}})},
  {k:'verification',label:'Invoice reviews',url:'/api/invoice-verification',arr:'records',   // 1C95
   map:x=>({id:x.id,title:x.invoiceRef||'Invoice review',sub:[x.supplier,x.quotationNumber,x.project].filter(Boolean).join(' · '),tag:INV_WORD[x.workflowStage]||x.workflowStage||'',
    hay:[x.invoiceRef,x.supplier,x.quotationNumber,x.project,INV_WORD[x.workflowStage]||x.workflowStage].join(' '),at:x.createdAt||'',
@@ -99,7 +99,7 @@ function openRecord(k,id){
  if(k==='workorder'){window.BMWorkOrderView&&window.BMWorkOrderView.go({openWo:id});return}
  if(k==='delivery'){window.BMDeliveryView&&window.BMDeliveryView.go({id});return}
  if(k==='lorry'){window.BMLorryView&&window.BMLorryView.go({id});return}
- if(k==='fixed'){window.BMLorryView&&window.BMLorryView.fixed({id});return}
+ if(k==='asked'){window.BMLorryView&&window.BMLorryView.asked({id});return}
  if(k==='quote'){window.BMRequestView&&window.BMRequestView.openQuoteRecord(id);return}
  if(k==='verification'){window.BMNotify&&window.BMNotify.go('verification',id);return}
  if(k==='packing'){tabOf('packing')?.click();inPacking(P=>P.openSaved(id));return}
@@ -117,7 +117,7 @@ async function fetchSource(s){
 function loadAll(){if(!loadingAll)loadingAll=Promise.all(SOURCES.filter(s=>can(tabFor(s.k))).map(fetchSource)).finally(()=>{loadingAll=null;draw()});return loadingAll}
 // a record saved anywhere makes the copies stale (Work Orders, Deliveries, Quotation and Request all save with POST)
 const origFetch=window.fetch;
-window.fetch=function(u,o){const p=origFetch.apply(this,arguments);try{const m=String((o&&o.method)||'GET').toUpperCase();if(m!=='GET'&&m!=='HEAD'&&/\/api\/(quotation-board|quotation-workorders|deliveries|quotation-trips|quote-records|quotation-lorry-quotes|quotation-fixed-prices|invoice-verification)/.test(String(u&&u.url||u)))
+window.fetch=function(u,o){const p=origFetch.apply(this,arguments);try{const m=String((o&&o.method)||'GET').toUpperCase();if(m!=='GET'&&m!=='HEAD'&&/\/api\/(quotation-board|quotation-workorders|deliveries|quotation-trips|quote-records|quotation-lorry-quotes|price-requests|invoice-verification)/.test(String(u&&u.url||u)))
  p.then(()=>{for(const k in cache)cache[k].at=0}).catch(()=>{})}catch(_){}return p};
 
 // ── recent ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -146,9 +146,9 @@ function feeCount(q){try{if(typeof RECORDS==='undefined'||!Array.isArray(RECORDS
 /* "Show all … in <list>": the list itself, its search box filled with the same words (the list reads them the same way) */
 function openList(k,q){
  if(k==='quotation'){tabOf('quotation')?.click();inQuotation(lib=>lib.list&&lib.list(q));return}
- const host={workorder:'#workOrderView',delivery:'#deliveryView',request:'#requestView',lorry:'#lorryView',quote:'#requestView',fixed:'#lorryView',packing:'#packingView',verification:null}[k];
+ const host={workorder:'#workOrderView',delivery:'#deliveryView',request:'#requestView',lorry:'#lorryView',quote:'#requestView',asked:'#lorryView',packing:'#packingView',verification:null}[k];
  if(k==='verification'){tabOf(k)?.click();return}if(!host)return;
- if(k==='workorder'&&window.BMWorkOrderView)window.BMWorkOrderView.show();else if(k==='delivery'&&window.BMDeliveryView)window.BMDeliveryView.show();else if(k==='lorry'&&window.BMLorryView)window.BMLorryView.show();else if(k==='fixed'&&window.BMLorryView)window.BMLorryView.fixed();else if(k==='quote'&&window.BMRequestView)window.BMRequestView.records();else tabOf(k)?.click();
+ if(k==='workorder'&&window.BMWorkOrderView)window.BMWorkOrderView.show();else if(k==='delivery'&&window.BMDeliveryView)window.BMDeliveryView.show();else if(k==='lorry'&&window.BMLorryView)window.BMLorryView.show();else if(k==='asked'&&window.BMLorryView)window.BMLorryView.asked();else if(k==='quote'&&window.BMRequestView)window.BMRequestView.records();else tabOf(k)?.click();
  const fill=n=>{const i=[...document.querySelectorAll(host+' input[type="search"]')].find(x=>x.offsetParent!==null&&!x.closest('[role="dialog"]'));if(!i){if(n<40)setTimeout(()=>fill(n+1),150);return}
   i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}))};fill(0)}
 function openFees(q){const v=tabOf('table')||tabOf('journey');if(!v)return;const k=v.dataset.view;if(!v.classList.contains('active'))v.click();
@@ -209,7 +209,7 @@ function draw(){
  if(!wrap)return;const q=input.value;let words=norm(q).split(/[\s,]+/).filter(Boolean);
  const groups=results(q);flat=[];let html='';
  const P=groups.understood;if(P){words=P.terms.map(norm);   // 1C71: what was understood, as the lists say it
-  const KIND={quotation:'Jobs',workorder:'Work orders',delivery:'Deliveries',lorry:'Lorry quotes',request:'Requests',fees:'Fee records',quote:'Quote records',fixed:'Fixed prices',verification:'Invoice reviews',packing:'Packing lists'};
+  const KIND={quotation:'Jobs',workorder:'Work orders',delivery:'Deliveries',lorry:'Lorry quotes',request:'Requests',fees:'Fee records',quote:'Quote records',asked:'Price requests',verification:'Invoice reviews',packing:'Packing lists'};
   const bits=[...(P.kinds||[]).map(k=>['In',KIND[k]||k]),...P.parts.filter(x=>x.kind!=='words').map(x=>[x.kind==='route'?'Route':x.kind==='period'?'Dates':x.kind==='status'?'Status':x.kind,x.label]),...(P.terms.length?[['Words',P.terms.join(' ')]]:[])];
   if(bits.length||(P.ignored||[]).length||(P.mended||[]).length)html+='<div class="bmf-understood" role="status"><span>Searching</span>'+bits.map(([k,v])=>'<span class="bmf-uc"><b>'+esc(k)+'</b>'+esc(v)+'</span>').join('')+((P.ignored||[]).length?'<span class="bmf-ign">Left out: <b>'+esc(P.ignored.join(', '))+'</b></span>':'')+((P.mended||[]).length?'<span class="bmf-ign">'+window.BMSmartSearch.mendedWords(P)+'</span>':'')+'</div>'}
  for(const [label,items] of groups){if(!items.length)continue;

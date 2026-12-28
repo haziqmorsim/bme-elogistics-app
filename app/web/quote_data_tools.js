@@ -1,4 +1,4 @@
-/* BoilerMech 1D19 — what the Quote Data pages share (Quote records, Lorry Quotes, Fixed Prices):
+/* BoilerMech 1D19 — what the Quote Data pages share (Quote records, Lorry Quotes, Price Requests):
    · excel(file, sheets)  the tables on the page as an Excel file (backend/quote_data_export.py lays them out)
    · askText(x) / send    the message that asks a supplier for new rates: WhatsApp, e-mail or copy — nothing is sent from here
    · askAll(list)         one message for all the routes a supplier should quote again

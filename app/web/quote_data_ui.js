@@ -1,4 +1,4 @@
-/* BoilerMech 1D20 — what the lists of Quote Data share (Quote records, Lorry Quotes, Fixed Prices), so that they look and
+/* BoilerMech 1D20 — what the lists of Quote Data share (Quote records, Lorry Quotes, Price Requests), so that they look and
    work alike however many quotations, routes and suppliers there are:
    · views / ways / states / field / pager   the switches, the filters and the pages of a list
    · tiles                                   what a route has a price for, side by side, one of them chosen (1D22)

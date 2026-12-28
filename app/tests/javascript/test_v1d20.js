@@ -9,7 +9,7 @@ const pops = [], H = { L: [null], i: 0, get state() { return this.L[this.i]; }, 
 const window = { addEventListener: (t, f) => { if (t === 'popstate') pops.push(f); }, matchMedia: () => ({ matches: true }), BM_CURRENT_USER: { role: 'admin' }, history: H, location: { href: 'http://x/#lorry' }, scrollY: 0, scrollTo(x, y) { this.scrollY = y; }, innerWidth: 1280 };
 const ctx = vm.createContext({ window, document: { createElement: el, body: { append() {}, appendChild() {} }, head: { append() {}, appendChild() {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: { dataset: {}, classList: { toggle() {} } } },
   localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } }, console, setTimeout, clearTimeout, MutationObserver: class { observe() {} }, Date, Intl, navigator: {}, fetch: null, innerWidth: 1280, addEventListener() {}, CSS: { escape: s => s } });
-for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js', 'lorry_quotes.js', 'fixed_price_calc.js', 'fixed_prices.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } Object.assign(ctx, { BMLorry: window.BMLorry, BMQuoteCalc: window.BMQuoteCalc }); if (ctx.BMFixedCalc) window.BMFixedCalc = ctx.BMFixedCalc; if (f === 'fixed_price_calc.js') { const m = {}; vm.runInNewContext(read(f), { self: m }); window.BMFixedCalc = m.BMFixedCalc; } }
+for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js', 'lorry_quotes.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } Object.assign(ctx, { BMLorry: window.BMLorry, BMQuoteCalc: window.BMQuoteCalc }); if (ctx.BMFixedCalc) window.BMFixedCalc = ctx.BMFixedCalc; if (f === 'fixed_price_calc.js') { const m = {}; vm.runInNewContext(read(f), { self: m }); window.BMFixedCalc = m.BMFixedCalc; } }
 const U = window.BMQuoteUI, J = JSON.stringify, pad = n => String(n).padStart(2, '0'), at = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
 /* ── what the three tabs share ── */
@@ -103,16 +103,6 @@ const names = [...Array(12)].map((_, i) => 'Haulier ' + String.fromCharCode(65 +
 check('a chart with three of twelve suppliers: three colours, the first one keeps its own', own.get('HAULIER A') === all12.get('HAULIER A') && new Set(['HAULIER A', 'HAULIER K', 'HAULIER L'].map(n => own.get(n))).size === 3 && all12.get('HAULIER K') === all12.get('HAULIER L'), [...own].slice(0, 12));
 S.quotes = [];
 
-/* ── Fixed Prices ── */
-const X = window.BMFixedPage._test, fp = (id, kind, name, supplier, rate, x) => ({ id, kind, name, supplier, rate, unit: 'SHIPMENT', validUntil: '', note: '', expired: false, updatedAt: '2026-12-01', ...x });
-X.S.list = [fp('1', 'Insurance', 'Marine insurance', 'Alpha Example Sdn Bhd', 300), fp('2', 'Insurance', 'MARINE INSURANCE', 'Beta Example', 200), fp('3', 'Insurance', 'Marine insurance', 'Gamma Example', 100, { expired: true, validUntil: at(-3) }), fp('4', 'Forwarder fee', 'Document fee', 'Alpha Example', 50, { validUntil: at(10) })]; X.S.loaded = true;
-const im = X.itemOf(X.S.list[0]); check('the same service of several suppliers is one row: the lowest of today first, the ended one last', X.itemMap(X.S.list).size === 2 && im.low.id === '2' && J(im.prices.map(x => x.id)) === J(['2', '1', '3']), im.prices.map(x => x.id));
-check('… and where a price stands', J(X.standing(X.S.list[0])) === J({ of: 2, at: 2, min: 200 }) && X.standing(X.S.list[2]) === null && X.standing(X.S.list[3]).of === 1);
-check('its states', X.state(X.S.list[3]) === 'soon' && X.state(X.S.list[0]) === 'valid' && X.state(X.S.list[2]) === 'ended' && X.shown().length === 3 && X.shown({ show: 'ended' }).length === 1);
-check('a supplier written two ways is one', X.supMap(X.S.list).size === 3 && X.supMap(X.S.list).get('ALPHAEXAMPLE').prices.length === 2);
-X.S.list = Array.from({ length: 90 }, (_, i) => fp('p' + i, 'Forwarder fee', 'Fee ' + pad(i), 'Alpha Example', i)); X.S.view = 'services'; X.S.q = 'nothing'; X.reveal('p60'); check('a price opened from another page is found on its page of the list, the search off', X.S.at === 2 && X.S.q === '' && X.S.open.size > 0 && X.S.flash === 'p60', [X.S.at, X.S.q]);
-
-/* ── how the pages are written ── */
-for (const f of ['quote_data_ui.js', 'quote_data_ui.css', 'fixed_prices.js', 'fixed_prices.css', 'lorry_quotes.js', 'quote_records.js']) check(f + ': English only', !/[㐀-鿿]/.test(read(f)));
-const css = read('quote_data_ui.css') + read('fixed_prices.css'); check('nothing is read sideways, nothing sticks, no glass, no shadow in plain black', !/overflow-x\s*:\s*(auto|scroll)|position\s*:\s*(sticky|fixed)|backdrop-filter|rgba\(\s*0\s*,\s*0\s*,\s*0/.test(css));
+for (const f of ['quote_data_ui.js', 'quote_data_ui.css', 'price_requests.js', 'price_requests.css', 'lorry_quotes.js', 'quote_records.js']) check(f + ': English only', !/[㐀-鿿]/.test(read(f)));
+const css = read('quote_data_ui.css') + read('price_requests.css'); check('nothing is read sideways, nothing sticks, no glass, no shadow in plain black', !/overflow-x\s*:\s*(auto|scroll)|position\s*:\s*(sticky|fixed)|backdrop-filter|rgba\(\s*0\s*,\s*0\s*,\s*0/.test(css));
 console.log(`test_v1d20: ${P} passed, ${F} failed`); process.exit(F ? 1 : 0);

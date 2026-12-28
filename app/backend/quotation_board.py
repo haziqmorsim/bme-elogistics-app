@@ -35,6 +35,10 @@ def _has_final_history(payload):
         isinstance(x,dict) and (x.get('status') in ('Approved','Finalized') or x.get('action')=='finalize')
         for x in (payload.get('decisionHistory') or []))
 
+def _just(at,seconds=60):
+    try:return 0<=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(str(at))).total_seconds()<seconds
+    except (TypeError,ValueError):return False
+
 def decision_action(doc_id,action,credential='',signature='',reason='',supplier_id='',actor=None):
     # The old approve/reject/signature endpoints are deliberately retired.
     # 1C36: two levels — 1 Prepared By (send to the manager), 2 Approved By (the manager picks the winning supplier,
@@ -48,11 +52,16 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
     now=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='microseconds')
     with _connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
+        row=conn.execute('SELECT payload,updated_at FROM quotation_documents WHERE id=?',(doc_id,)).fetchone()
         if not row:raise KeyError('This job no longer exists — it may have been deleted')
         payload=json.loads(row[0]);previous=current_status(payload)
         if action=='to_preparing' and (not isinstance(reason,str) or len(reason.strip())<10):
             raise ValueError('A written return reason of at least 10 characters is required')
+        # 1D31: the same step again (a double click, or the answer was lost and it was pressed again): it is already done
+        done={'to_preparing':'Preparing','to_manager':'Manager Review'}.get(action)
+        last=(payload.get('decisionHistory') or [None])[-1]
+        if done==previous and isinstance(last,dict) and last.get('action')==action and str(last.get('byId') or '')==str((actor or {}).get('id') or '') and _just(last.get('at')):
+            return {'ok':True,'status':previous,'updatedAt':str(row[1]),'quotation':payload,'again':True}
         if action=='to_manager' and previous not in ('Preparing','Manager Review'):
             raise QuotationConflict('Send the job back to preparing before it goes to the manager again')
         # V164G: a quotation the manager prepared himself goes straight to the COO (no self-review step)

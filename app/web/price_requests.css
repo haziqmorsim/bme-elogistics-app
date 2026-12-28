@@ -91,3 +91,29 @@
 :is(.pq-app,#q#q#q#q#q#q) .pq-ready li b{flex:1 1 200px;font-weight:600;overflow-wrap:anywhere}
 :is(.pq-app,#q#q#q#q#q#q) .pq-old summary{font-weight:600;color:var(--c-ink);cursor:pointer}
 :is(.pq-app,#q#q#q#q#q#q) .pq-old table{margin-top:12px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-gh>.pq-act{flex:1 1 100%;margin-top:4px}
+:is(.pq-app,#q#q#q#q#q#q) :is(.pq-addrow,.pq-cmpbox){padding:14px var(--ql-x);border-bottom:1px solid var(--c-line);background:var(--c-plate)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-cmpbox>*+*{margin-top:12px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-cmpbox .pq-act{justify-content:space-between}
+/* the suppliers side by side: a fee a line, the lowest green */
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp{table-layout:fixed}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp :is(td,thead th:not(:first-child)){text-align:right;font-variant-numeric:tabular-nums}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp thead th:first-child{width:210px}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp thead th .ql-link{font-size:14px;text-align:right;overflow-wrap:anywhere}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp :is(tbody,tfoot) th{font-size:14px!important;font-weight:500!important;line-height:1.35;text-transform:none;letter-spacing:0;color:var(--c-ink)!important}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp :is(th,td) small{font-weight:500}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t thead th{font-size:12.5px!important}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows>.ql-tr{scroll-margin-top:80px}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp td.low{background:var(--c-goodSoft);color:var(--c-good);font-weight:600}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp td.no{color:var(--c-ink3)}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp tfoot td{font-weight:500}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-cmp tfoot tr.tot :is(th,td){font-size:15.5px!important;font-weight:600!important}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t tfoot tr:last-child td{font-size:14px}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t:not(.pq-cmp) tfoot tr:last-child td{font-size:16px}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-cmp{border:0!important}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-cmp :is(th,td){padding:8px 6px;border-top:1px solid var(--c-line)!important;font-size:13px}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-cmp thead th:first-child{width:117px}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-cmp tfoot tr.tot :is(th,td){font-size:13.5px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-known{margin:14px 0 0;font-size:14px;color:var(--c-ink2)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-known b{font-weight:600;color:var(--c-ink)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-known b.t-ok{color:var(--c-good)}

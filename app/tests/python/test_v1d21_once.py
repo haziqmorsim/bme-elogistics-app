@@ -41,13 +41,12 @@ check('every save carries the number of the page', "h.set('X-BM-Tab',S.tab)" in 
 check('… it is not sent back to the browser as part of the account', "{k:v for k,v in user.items() if not k.startswith('_')}" in srv)
 check('a hosting page instead of an answer is said in words', 'The server did not answer in time.' in ses and 'Nothing on this page is lost' in ses)
 for f, w in (('workorders.js', 'newId:w.id?undefined:w.newId'), ('deliveries.js', 'newId:d.id?undefined:d.newId'), ('quote_records.js', 'newId: f.newId'), ('lorry_quotes.js', 'newId:E.newId'),
-             ('fixed_prices.js', 'p.newId=e.ids[p.unit]=e.ids[p.unit]||BMSession.id()'), ('trip_requests.js', 'newId:S.trip?undefined:'), ('job_budget.js', 'newId:mode.key||undefined')):
+             ('trip_requests.js', 'newId:S.trip?undefined:'), ('job_budget.js', 'newId:mode.key||undefined')):
     check('a new form has a number of its own: ' + f, w in read('web/' + f))
 
 if os.environ.get('BM_V157A_DB_TESTS') == '1':
     os.environ['BM_SERVERLESS'] = '1'
     import deliveries as dl
-    import fixed_prices as fp
     import job_budget as jb
     import lorry_quotes as lq
     import quote_records as qr
@@ -112,11 +111,6 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     check('lorry quote: the same replacement twice is in the history once, and told once', len(two['history']) == 1 and two.get('again') is True and not one.get('again'), two.get('history'))
     check('lorry quote: … another one is another one', len(lq.replace(q['id'], dict(new, ref='R-4'), 'new rates', A)['history']) == 2)
     lq.delete(q['id'], B)
-    base = {'kind': 'Fumigation', 'name': 'Once fumigation ' + n, 'supplier': 'Once Services ' + n, 'rate': '300', 'unit': '40ft container'}
-    mine = lambda: sum(1 for x in fp.list_prices() if x['name'] == base['name'])   # noqa: E731
-    x = twice('fixed price', fp.create, base, lambda v: dict(v, rate='320'), mine, lambda v: v['rate'] == 320)
-    check('fixed price: another form for the same price is still refused', 'already has a price' in str(refused(fp.create, dict(base, newId=str(uuid.uuid4())), A)))
-    fp.delete(x['id'], B)
     base = {'supplier': 'Once Forwarding ' + n, 'origin': 'EXAMPLE SITE', 'destination': 'EXAMPLE PORT', 'validUntil': '2027-06-30', 'sstPercent': 8,
             'lines': [{'section': 'Freight', 'type': 'Ocean freight', 'rate': 48, 'uom': 'W/M'}]}
     mine = lambda: sum(1 for v in qr.listing() if v['supplier'] == base['supplier'])   # noqa: E731

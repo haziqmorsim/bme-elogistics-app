@@ -23,6 +23,10 @@ MAX_SUPPORT_BYTES=8*1024*1024
 SUPPORT_TYPES={"DO":"Delivery Order", "GATE_PASS":"Gate Pass", "TRIP_RECORD":"Trip Record", "POD":"Proof of Delivery", "REVISED_QUOTE":"Revised Quotation", "OTHER":"Other Supporting Document"}
 
 import fee_names
+class Moved(ValueError):
+    """1D31 · somebody else (or another tab) already took this step"""
+MOVED_ON={'USER_REVIEW':'This invoice is still being checked by the user.','RETURNED_USER':'This invoice was already sent back to the user.','MANAGER_REVIEW':'This invoice is already with the manager.',
+          'RETURNED_MANAGER':'This invoice is already with the manager.','COO_REVIEW':'This invoice was already sent to the manager for approval.','COO_APPROVED':'This invoice is already approved.'}
 def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def packed(obj):return json.dumps(obj,ensure_ascii=False,separators=(',',':'))
 def normalized(v):return ' '.join(re.findall(r'[A-Z0-9]+',str(v or '').upper()))
@@ -1244,7 +1248,7 @@ def transition_review(rid, action, data, actor):
         row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
         if not row:raise KeyError('Verification not found')
         rec=json.loads(row[0]);current=_stage(rec)
-        if current not in stages:raise ValueError('Cannot '+action.replace('_',' ')+' while at '+current.replace('_',' '))
+        if current not in stages:raise Moved(MOVED_ON.get(current,'This invoice has moved on meanwhile.')+' The page shows how it stands now.')
         lines=rec.get('lines') or []
         if not lines:raise ValueError('Invoice has no fee lines')
         if action in ('user_complete','manager_submit','coo_finalize'):

@@ -1,4 +1,4 @@
-/* BoilerMech 1D20 — the lists of Quote Data (Quote records, Lorry Quotes, Fixed Prices): one look for the three pages.
+/* BoilerMech 1D20 — the lists of Quote Data (Quote records, Lorry Quotes, Price Requests): one look for the three pages.
    The parts are made by quote_data_ui.js; the colours are the Cobalt tokens (bm_cobalt.css), so light and dark follow.
    .ql[data-w]  how wide the page is where it stands (not the screen): l from 1080 px, m from 660 px, s a phone.
    :is(.ql,#q…) is only there to outrank the older layers. Nothing scrolls sideways, nothing sticks, words wrap in their box. */

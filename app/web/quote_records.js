@@ -1738,7 +1738,8 @@
   // 1C53: a new record on a request's route (Request → step 3 → "Add a quote record for this route")
   function newFor(pre) {
     if (!host) return;
-    const go = () => { S.cur = null; openForm({ ...blank(), ...(pre || {}) }); host.querySelector('[name="supplier"]')?.focus(); };
+    const { file, ...rest } = pre || {};     // 1D31: a file that a supplier sent with its answer is read at once
+    const go = () => { S.cur = null; openForm({ ...blank(), ...rest }); if (file) scan(file); else host.querySelector('[name="supplier"]')?.focus(); };
     if (S.form) leaveThen(go); else go();
   }
   /** 1C83 · open one record (from a job's lorry rate taken from it): its detail, the list on every state */

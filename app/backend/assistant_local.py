@@ -919,15 +919,13 @@ def _q_ending(ctx, t, page, history):
         return None
     if not ctx.can('quotedata'):
         return _out('Quote Data', NO_ACCESS % 'Quote Data', intent='access')
-    import fixed_prices
     import lorry_quotes
     import quote_records
     rows = [(x.get('validUntil'), 'Quotation ' + str(x.get('recordNo') or ''), x.get('supplier'), '%s → %s' % (x.get('origin') or '', x.get('destination') or '')) for x in quote_records.listing() if not x.get('withdrawn')]
     for x in lorry_quotes.list_quotes():
         ways = list(dict.fromkeys('%s → %s' % (v.get('from') or 'any place', v.get('to') or 'any place') for v in x.get('lines') or [] if v.get('from') or v.get('to')))
         rows.append((x.get('validUntil'), 'Lorry quote' + (' ' + str(x['ref']) if x.get('ref') else ''), x.get('supplier'), ', '.join(ways[:2]) + (' and %d more' % (len(ways) - 2) if len(ways) > 2 else '')))
-    rows += [(x.get('validUntil'), 'Fixed price', x.get('supplier'), x.get('name')) for x in fixed_prices.list_prices()]
-    kind = 'Lorry quote' if re.search(r'\b(?:lorry|lorries|hauliers?|haulage)\b', t) else 'Fixed price' if re.search(r'\bfixed\b', t) else ''
+    kind = 'Lorry quote' if re.search(r'\b(?:lorry|lorries|hauliers?|haulage)\b', t) else ''
     rows = [r for r in rows if r[0] and r[1].startswith(kind)]
     said = {r[2] for r in rows if any(len(_letters(n)) > 4 and _letters(n) in _letters(t) for n in (r[2], ' '.join(str(r[2] or '').split()[:3])))}
     if said:                                                  # a supplier by its name
@@ -936,7 +934,7 @@ def _q_ending(ctx, t, page, history):
         rows = [r for r in rows if all(w in ' '.join(str(v or '') for v in r).lower() for w in names)]
         if not rows:
             return None                                       # named something Quote Data does not have: the other answers look for it
-    d, one = today(), {'Lorry quote': 'lorry quote', 'Fixed price': 'fixed price'}.get(kind, 'quotation')
+    d, one = today(), {'Lorry quote': 'lorry quote'}.get(kind, 'quotation')
     if not span:
         span = (d - datetime.timedelta(days=90), d - datetime.timedelta(days=1), 'in the last 90 days') if past else None if names else (d, d + datetime.timedelta(days=30), 'in the next 30 days')
     if past and span and span[0] < d <= span[1]:

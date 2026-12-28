@@ -134,6 +134,39 @@ for m in pr.MODES:
         L = pr.usual_fees(m, d)
         check(f'usual fees {m} {d}', any(f['on'] for f in L) and all(f['per'] in pr.PER for f in L) and len({f['name'] for f in L}) == len(L))
 
+# 1D31 · more suppliers, a change, a supplier that cannot quote, a minimum, days, a file only, what is kept already
+B = pr.create({**ASK, 'suppliers': ['Kappa Example'], 'batch': 'three', 'load': {'mode': 'LCL', 'cbm': 3, 'kg': 900}, 'fees': [{'name': 'Ocean freight', 'per': 'W/M'}, {'name': 'D/O fee', 'per': 'BL'}]}, ME)
+k0 = B[0]
+refused('the same supplier twice for one shipment', lambda: pr.more(k0['id'], {'suppliers': ['KAPPA EXAMPLE SDN BHD']}, ME), 'already')
+m = pr.more(k0['id'], {'suppliers': ['Lambda Example', 'Kappa Example']}, ME)
+check('another supplier, the same shipment', len(m) == 1 and m[0]['batch'] == k0['batch'] and m[0]['load'] == k0['load'] and m[0]['token'] != k0['token'])
+ch = pr.change(k0['id'], {**ASK, 'load': {'mode': 'LCL', 'cbm': 5}, 'fees': [{'name': 'Ocean freight', 'per': 'W/M'}, {'name': 'Lorry', 'per': 'TRIP'}]}, ME)
+check('a change is on every link, the links stay', len(ch) == 2 and pr.public(k0['token'], look=True)['load'] == 'LCL, 5 CBM' and [f['name'] for f in pr.public(m[0]['token'], look=True)['fees']] == ['Ocean freight', 'Lorry'])
+seen, _ = pr.decline(m[0]['token'], {'reason': 'Not our route'})
+check('it cannot quote: said, and the link still works', seen['status'] == 'declined' and seen['canEdit'] and pr.get(m[0]['id'])['declineNote'] == 'Not our route')
+LCL = {**OK, 'company': 'Kappa Example', 'sstPercent': 0, 'transitDays': '6', 'freeDays': '14', 'lines': [{'id': 'f1', 'price': '40', 'min': '300'}, {'id': 'f2', 'price': '500', 'min': '900'}]}
+g, r = pr.answer(k0['token'], LCL)
+check('a minimum counts, only for a price by size or weight', pr.total(r['answer'], r['load']) == {'MYR': (800.0, 0.0)} and 'min' not in r['answer']['lines'][1], r['answer'])
+refused('changed after an answer', lambda: pr.change(k0['id'], ASK, ME), 'Copy')
+rec = pr.record_of(pr.get(k0['id']))
+check('the minimum, the days on the way and the free days are kept with the quotation', rec['lines'][0]['min'] == 300 and 'On the way: 6 days.' in rec['notes'] and 'Free at the port: 14 days.' in rec['notes'], rec)
+refused('days that are no days', lambda: pr.answer(k0['token'], {**LCL, 'transitDays': '900'}), 'Days')
+q3 = pr.approve(k0['id'], ME)
+g, r = pr.answer(m[0]['token'], {**LCL, 'company': 'Lambda Example'})
+check('it quotes after all', r['status'] == 'answered' and r['first'])
+kn = pr.known(pr.get(m[0]['id']))
+check('the lowest of Quote records for this very shipment', [(x['id'], x['total']) for x in kn][:1] == [(q3['recordId'], 800.0)], kn)
+f1 = pr.create({**ASK, 'suppliers': ['Mu Example'], 'batch': 'four'}, ME)[0]
+import supplier_document_import as sdi
+sdi.store_source = lambda blob, name: {'name': name, 'sha256': 'a' * 64, 'ext': '.pdf', 'size': len(blob)}
+pr.add_file(f1['token'], b'%PDF-1.4 x', 'our price.pdf')
+pr.answer(f1['token'], {**OK, 'company': 'Mu Example', 'lines': []})
+refused('only a file: nothing to approve yet', lambda: pr.approve(f1['id'], ME), 'file')
+n0 = len(qr.listing())
+check('… scanned by hand: done, no second quotation', pr.approve(f1['id'], ME, by_file=True)['status'] == 'approved' and len(qr.listing()) == n0)
+con = pr.suppliers()['contacts']
+check('a mobile for WhatsApp, no landline', (lambda o: (pr._contact(o, 'A', '03-5522 1234, 012-345 6789 a@b.co', '1'), pr._contact(o, 'B', '03-5522 1234', '1'), pr._contact(o, 'C', '+62 812 3456 7890', '1'), o)[-1])({}) == {'A': ('1', '60123456789', 'a@b.co'), 'C': ('1', '6281234567890', '')} and isinstance(con, dict))
+
 # the page and the server
 srv = (APP / 'server.py').read_text(encoding='utf-8')
 form = ''.join((APP / 'web' / f).read_text(encoding='utf-8') for f in ('price_form.html', 'price_form.js', 'price_form.css'))

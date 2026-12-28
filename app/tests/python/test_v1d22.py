@@ -10,8 +10,6 @@ import uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'backend')]
 import ai_quote_read as A  # noqa: E402
-import fixed_price_import as imp  # noqa: E402
-import fixed_prices as fp  # noqa: E402
 import quote_changes as QC  # noqa: E402
 import quote_loads as QL  # noqa: E402
 import quote_records as QR  # noqa: E402
@@ -101,66 +99,9 @@ check('the names of the lorries and the barges, as on the page', [QL.name(k) for
       and [QL.sized(k) for k in ('LORRY', 'LORRY 10T', '40HC', 'LCL', 'BARGE 300ft')] == [False, True, True, False, True], [QL.name(k) for k in ('LORRY 35T low loader', 'LORRY 10T crane')])
 check('… a lorry then, a container now: the whole quotation', [t['load'] for t in QC.totals({'mode': 'Land', 'lines': [fee('10T lorry', 500, 'TRIP')]}, new)] == [''], QC.totals({'mode': 'Land', 'lines': [fee('10T lorry', 500, 'TRIP')]}, new))
 
-# ── fixed prices: the units, the services ──
-U = [('40ft container', '40FT'), ("per 40'", '40FT'), ("40'HC", '40HC'), ('40 HQ container', '40HC'), ('20GP', '20FT'), ('40ft open top', '40OT'), ('20ft reefer', '20RF'), ('45HC', '45FT'), ('per case', 'CASE'), ('cases', 'CASE'), ('W/M', 'RT'), ('B/L', 'B/L'), ('visit', 'VISIT')]
-check('the units as people write them', all(fp.unit_of(a) == b for a, b in U), [(a, fp.unit_of(a), b) for a, b in U if fp.unit_of(a) != b])
-check('… and back in words', [fp._words(u) for u in ('40FT', '40HC', '40OT', 'CONT', 'B/L', 'CASE')] == ['40ft container', '40HC container', '40ft open top', 'container', 'B/L', 'case'])
-N = [('Fumigation, 40ft container', '40FT', 'Fumigation', '40FT'), ('THC (40HC)', '40HC', 'THC', '40HC'), ("Lift on 40'HC", '40FT', 'Lift on', '40HC'), ('Fumigation, 40ft container', 'CONT', 'Fumigation', '40FT'), ('Document fee (per B/L)', 'B/L', 'Document fee', 'B/L'),
-     ('Lashing 20ft / 40ft', 'CONT', 'Lashing 20ft / 40ft', 'CONT'), ('Warehouse, per CBM a day', 'CBM', 'Warehouse, per CBM a day', 'CBM'), ('Crane, 40 ton', 'TRIP', 'Crane, 40 ton', 'TRIP'), ('Fumigation, 40ft container', '40HC', 'Fumigation', '40HC')]
-check('the service without its size, the size from the name when the unit does not say it (as web/fixed_price_calc.js)', all((fp.base_name({'name': n, 'unit': u}), fp.unit_for({'name': n, 'unit': u})) == (b, w) for n, u, b, w in N),
-      [(n, fp.base_name({'name': n, 'unit': u}), fp.unit_for({'name': n, 'unit': u})) for n, u, b, w in N])
-S = lambda **k: fp._same(dict({'kind': 'Fumigation', 'supplier': 'Alpha Example Sdn Bhd'}, **k))       # noqa: E731
-check('the same price however it is written: the service, the supplier, the size', S(name='Fumigation, 40ft container', unit='40FT') == S(name='FUMIGATION', unit='40 foot', supplier='ALPHA EXAMPLE') and S(name='Fumigation', unit='40HC') != S(name='Fumigation', unit='40FT')
-      and S(name='Fumigation', unit='40FT') != S(name='Fumigation', unit='40FT', supplier='Beta Example'), [S(name='Fumigation, 40ft container', unit='40FT'), S(name='FUMIGATION', unit='40 foot', supplier='ALPHA EXAMPLE')])
-check('two services in another script are two', S(name='\u718f\u84b8', unit='CASE') != S(name='\u4fdd\u9669', unit='CASE'))
-
-
-def refused(fn, *a):
-    try:
-        fn(*a)
-    except fp.PriceError as exc:
-        return str(exc)
-    return ''
-
-
-one = lambda unit, rate, **k: dict({'kind': 'Fumigation', 'name': 'Fumigation', 'supplier': 'Alpha Example', 'unit': unit, 'rate': rate}, **k)       # noqa: E731
-check('several sizes typed together: nothing typed, the same size twice, a wrong price', 'at least one' in refused(fp.create_many, [], {}) and 'per the same thing' in refused(fp.create_many, [one('40HC', '1'), one("40' HQ", '2')], {})
-      and '"abc" is not a price' in refused(fp.create_many, [one('20FT', '1'), one('40FT', 'abc')], {}) and 'per what' in refused(fp.create_many, [one('', '5')], {}), refused(fp.create_many, [one('40HC', '1'), one("40' HQ", '2')], {}))
-
-# ── a price list from Excel with a column for each size ──
-here = [{'id': '11111111-1111-1111-1111-111111111111', 'updatedAt': 's1', 'kind': 'Fumigation', 'name': 'Fumigation, 40ft container', 'supplier': 'Alpha Example Sdn Bhd', 'rate': 300.0, 'unit': '40FT', 'validUntil': '', 'note': ''}]
-keep, fp.list_prices = fp.list_prices, lambda: [dict(x) for x in here]
-try:
-    g = imp.read("Supplier,Item,20ft (RM),40ft (RM),40'HC,LCL / CBM\nAlpha Example,Fumigation,150,310,330,\nAlpha Example,THC,430,645,-,38\n".encode(), 'list.csv')['rows']
-    got = [(x['state'], x['price']['name'], x['price']['unit'], x['price']['rate']) for x in g]
-    check('a column for each size gives a price for each; an empty cell gives none', got == [('new', 'Fumigation', '20FT', 150.0), ('change', 'Fumigation, 40ft container', '40FT', 310.0), ('new', 'Fumigation', '40HC', 330.0), ('new', 'THC', '20FT', 430.0), ('new', 'THC', '40FT', 645.0), ('new', 'THC', 'CBM', 38.0)], got)
-    check('… the price that is here is found under its longer name and supplier, and keeps them', g[1]['id'].startswith('1111') and g[1]['price']['supplier'] == 'Alpha Example Sdn Bhd', g[1]['price'])
-    g = imp.read('Supplier,Item,Per,Price (RM)\nAlpha Example,Lift on,40HC container,95\n'.encode(), 'list.csv')['rows']
-    check('… a list with one price column reads as before', [(x['price']['unit'], x['price']['rate']) for x in g] == [('40HC', 95.0)], g)
-finally:
-    fp.list_prices = keep
-srv = read('server.py')
-check('the page saves them in one request', "fixed_prices.create_many(" in srv and "T?{prices:T}" in read('web/fixed_prices.js'))
-
 if os.environ.get('BM_V157A_DB_TESTS') == '1':
     who = {'id': 2, 'displayName': 'Sam Example', 'role': 'user', '_tab': str(uuid.uuid4())}
     n = 'Loads Example ' + uuid.uuid4().hex[:6]
-    form = [dict(one(u, r), supplier=n, newId=str(uuid.uuid4())) for u, r in (('20FT', '100'), ('40FT', '200'), ('40HC', '210'))]
-    mine = lambda: sorted((x['unit'], x['rate']) for x in fp.list_prices() if x['supplier'] == n)       # noqa: E731
-    a = fp.create_many(form, who)
-    b = fp.create_many(form, who)
-    check('three sizes saved at once; sent again they are the same three', mine() == [('20FT', 100.0), ('40FT', 200.0), ('40HC', 210.0)] and [x['id'] for x in a] == [x['id'] for x in b], mine())
-    c = fp.create_many([dict(form[0]), dict(form[1], rate='205'), dict(form[2])], who)
-    check('… one of them corrected before the second Save is corrected', mine()[1] == ('40FT', 205.0) and c[1]['id'] == a[1]['id'], mine())
-    msg = refused(fp.create_many, [dict(one('CASE', '9'), supplier=n), dict(one('40 HQ', '9'), supplier=n)], who)
-    check('one that is here already: none is saved, and which one is said', 'per 40HC container (RM 210.00)' in msg and len(mine()) == 3, msg)
-    msg = refused(fp.create_many, [dict(one('40FT', '9'), supplier=n + ' Sdn Bhd', name='Fumigation 40ft')], who)
-    check('… also when its supplier and its name are written another way', 'already has a price' in msg, msg)
-    x = fp.update(a[0]['id'], dict(a[0], rate='101', stamp=a[0]['updatedAt']), who)
-    check('one price is changed by itself', x['rate'] == 101.0 and x['unit'] == '20FT')
-    for x in fp.list_prices():
-        if x['supplier'].startswith(n):
-            fp.delete(x['id'], who)
     # a quotation with sizes replaced by a new one: the totals size by size are kept with it
     base = {'supplier': n, 'origin': 'Example Port A', 'destination': 'Example Port B', 'mode': 'FCL', 'validUntil': '2027-06-30', 'lines': old['lines']}
     q = QR.save(base, who)
@@ -169,7 +110,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     check('a replaced quotation keeps what each size came to', t.get('load') == '40HC' and (t.get('was'), t.get('now')) == (2900.0, 3100.0) and [x['load'] for x in t.get('loads') or []] == ['20FT', '40HC', '40FT'], t)
     QR.delete(q['id'], {'id': 1, 'displayName': 'Mira Example', 'role': 'manager'})
 
-ours = [read(p) for p in ('backend/quote_loads.py', 'backend/fixed_prices.py', 'backend/fixed_price_import.py')]
+ours = [read(p) for p in ('backend/quote_loads.py',)]
 check('no Chinese in the new files', not any(re.search('[\u3400-\u9fff]', s) for s in ours))
 print('test_v1d22: %d passed, %d failed' % (P, F))
 sys.exit(1 if F else 0)

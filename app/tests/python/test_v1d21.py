@@ -236,7 +236,6 @@ check('"jb to penang" with or without "from" is a route', [ac._route(q, TOWNS)[:
       [ac._route(q, TOWNS) for q in ('lorry from jb to penang price', 'lorry jb to penang price')])
 
 # ── the price typed in the box of the unit ──
-import fixed_prices as fpx        # noqa: E402
 import quote_records as qrx       # noqa: E402
 
 
@@ -247,8 +246,6 @@ def said(f):
         return str(e)
 
 
-price = lambda u: said(lambda: fpx.clean_price({'supplier': 'Example Co', 'name': 'Seal fee', 'rate': '5', 'unit': u})['unit'])   # noqa: E731
-check('Fixed prices: "1,250.50" is no unit, "40" is a 40ft container, "%" stays', [price('40'), price('%'), price('trips')] == ['40FT', '%', 'TRIP'] and 'per what' in price('1,250.50'), [price(u) for u in ('40', '%', 'trips', '1,250.50')])
 line = lambda u: said(lambda: qrx._lines([{'type': 'Handling', 'rate': 5, 'uom': u}])[0]['uom'])   # noqa: E731
 check('Quote records: the same, and the fee is named', [line('trip'), line(''), line('W/M'), line('40HC')] == ['TRIP', 'TRIP', 'W/M', '40HC'] and line('1250').startswith('"Handling" is per what?'), line('1250'))
 

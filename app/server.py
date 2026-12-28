@@ -1800,7 +1800,7 @@ class Handler(SimpleHTTPRequestHandler):
         if method=='GET' and re.fullmatch(r'/price/[A-Za-z0-9_-]{30,64}/?',url):
             try:return plain(200,(web/'price_form.html').read_bytes(),'text/html; charset=utf-8') or True
             except OSError:return self.respond(404,{'error':'Not found'}) or True
-        m=re.fullmatch(r'/api/price/([A-Za-z0-9_-]{30,64})(/file)?',url)
+        m=re.fullmatch(r'/api/price/([A-Za-z0-9_-]{30,64})(/file|/decline)?',url)
         if not m or method not in ('GET','POST'):return self.respond(404,{'error':'Not found'}) or True
         tok=m.group(1)
         try:
@@ -1810,6 +1810,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{**price_requests.public(tok,look=ours),'ours':ours}) or True
             if method!='POST':return self.respond(404,{'error':'Not found'}) or True
             if not _same_origin(self.headers) or self.headers.get('Sec-Fetch-Site','').lower()=='cross-site':return self.respond(403,{'error':'Open the link itself to fill in the form'}) or True
+            if m.group(2)=='/decline':
+                seen,rec=price_requests.decline(tok,self._json_body(4000))
+                if not rec['again']:self._price_news(rec,'declined',None)
+                return self.respond(200,seen) or True
             if m.group(2):
                 n=int(self.headers.get('Content-Length','0') or 0)
                 if not 0<n<=price_requests.MAX_FILE:return self.respond(413,{'error':'The file must be under 4 MB'}) or True
@@ -1825,9 +1829,9 @@ class Handler(SimpleHTTPRequestHandler):
         a=rec.get('answer') or {};who=rec.get('supplier') or a.get('company') or 'A supplier';route=f"{rec['origin']} → {rec['destination']}"
         t=price_requests.total(a,rec['load']);money=' + '.join(f"{'RM' if k=='MYR' else k} {f+s:,.2f}" for k,(f,s) in t.items())
         by=str((user or {}).get('displayName') or (user or {}).get('username') or '')
-        title={'answered':(f'{who} sent its prices' if rec.get('first') else f'{who} changed its prices'),'approved':f'Prices of {who} approved','rejected':f'Prices of {who} turned down','returned':f'Prices sent back to {who}'}[stage]
-        note={'returned':rec.get('note'),'rejected':rec.get('decisionNote')}.get(stage)
-        body='\n'.join(x for x in (f"Price request: {rec['no']} · {route}",price_requests.load_words(rec['load']),('Total: '+money if money else 'It sent its quotation as a file'),(f"Quotation: {rec.get('recordNo')} in Quote Data" if stage=='approved' and rec.get('recordNo') else ''),(f'By: {by}' if by else ''),(f'Note: {note}' if note else '')) if x)
+        title={'answered':(f'{who} sent its prices' if rec.get('first') else f'{who} changed its prices'),'approved':f'Prices of {who} approved','rejected':f'Prices of {who} turned down','returned':f'Prices sent back to {who}','declined':f'{who} cannot quote this'}[stage]
+        note={'returned':rec.get('note'),'rejected':rec.get('decisionNote'),'declined':rec.get('declineNote')}.get(stage)
+        body='\n'.join(x for x in (f"Price request: {rec['no']} · {route}",price_requests.load_words(rec['load']),('Total: '+money if money else '' if stage=='declined' else 'It sent its quotation as a file'),(f"Quotation: {rec.get('recordNo')} in Quote Data" if stage=='approved' and rec.get('recordNo') else ''),(f'By: {by}' if by else ''),(f'Note: {note}' if note else '')) if x)
         workflow_notify.price_event(rec,stage,title,body,actor=user,base_url=self._base_url(),database=DB)
     def _price_requests_api(self,method,url,user):
         """/api/price-requests: ask suppliers for a price, and decide on what they send (Quote Data access; deciding: the Approve right)."""
@@ -1845,7 +1849,7 @@ class Handler(SimpleHTTPRequestHandler):
                 m=re.fullmatch(r'/api/price-requests/([a-fA-F0-9-]{36})(/same|/file)?',url)
                 if not m:return self.respond(404,{'error':'Not found'})
                 rec=pr.get(m.group(1))
-                if m.group(2)=='/same':return self.respond(200,{'same':pr.same_before(rec) if rec.get('answer') else []})
+                if m.group(2)=='/same':return self.respond(200,{'same':pr.same_before(rec) if rec.get('answer') else [],'known':pr.known(rec)})
                 if m.group(2)=='/file':
                     f=(rec.get('answer') or {}).get('file')
                     if not f:return self.respond(404,{'error':'No file was sent'})
@@ -1859,17 +1863,19 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'request':one(rec)})
             req=self._json_body(200000)
             if url=='/api/price-requests':return self.respond(200,{'requests':[one(r) for r in pr.create(req,user)]})
-            m=re.fullmatch(r'/api/price-requests/([a-fA-F0-9-]{36})/(stop|reopen|send-back|reject|approve|delete)',url)
+            m=re.fullmatch(r'/api/price-requests/([a-fA-F0-9-]{36})/(stop|reopen|send-back|reject|approve|delete|more|change)',url)
             if not m:return self.respond(404,{'error':'Not found'})
             rid,what=m.groups();rid=rid.lower()
             if what in ('send-back','reject','approve') and not decide:return self.respond(403,{'error':'Approving prices needs the Approve right. A manager can do it, or an administrator can give it to you in User Management'})
             if what=='delete':
                 if not decide and pr.get(rid).get('answer'):return self.respond(403,{'error':'The supplier has sent its prices. A manager can delete this request'})
                 return self.respond(200,pr.remove(rid,user))
+            if what=='more':return self.respond(200,{'requests':[one(r) for r in pr.more(rid,req,user)]})
+            if what=='change':return self.respond(200,{'requests':[one(r) for r in pr.change(rid,req,user)]})
             if what=='stop':return self.respond(200,{'request':one(pr.stop(rid,user))})
             if what=='reopen':return self.respond(200,{'request':one(pr.reopen(rid,user,req.get('replyBy') or ''))})
             was=pr.get(rid)
-            if what=='approve':rec=pr.approve(rid,user,req.get('fx') if isinstance(req.get('fx'),dict) else None,str(req.get('replace') or '')[:40],str(req.get('at') or '')[:40])
+            if what=='approve':rec=pr.approve(rid,user,req.get('fx') if isinstance(req.get('fx'),dict) else None,str(req.get('replace') or '')[:40],str(req.get('at') or '')[:40],bool(req.get('byFile')))
             elif what=='reject':rec=pr.reject(rid,req.get('note') or '',user)
             else:rec=pr.send_back(rid,req.get('note') or '',user)
             if was['status']!=rec['status']:
@@ -2192,10 +2198,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if gm:return self.respond(200,{'quote':lorry_quotes.get(gm.group(1))})
                 return self.respond(404,{'error':'Not found'})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
-        if url=='/api/quotation-fixed-prices':
-            # 1D16 · Quote Data › Fixed Prices (jobs read it too)
-            import fixed_prices
-            return self.respond(200,{'prices':fixed_prices.list_prices(),'today':fixed_prices._today()})
         if url.startswith('/api/quotation-packing-photos'):
             # 1C77 · photos of a saved packing list: its packages and its containers / lorries (same access as Packing List)
             import packing_photos
@@ -2798,6 +2800,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'record':rec,'notified':notified,'quotation':quote_step})
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc)})
+            except verification.Moved as exc:return self.respond(409,{'error':str(exc),'moved':True})   # 1D31
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
         if url in ('/api/invoice-verification','/api/invoice-verification/evidence') or re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/(?:rematch|confirm-clean|lines/[a-fA-F0-9-]{36}(?:/support|/flag)?)',url):
             try:
@@ -2995,6 +2998,7 @@ class Handler(SimpleHTTPRequestHandler):
                     held=[str(r.get('invoiceRef') or '') for r in verification.records_for_quote(m.group(1)) if r.get('workflowStage')=='COO_APPROVED']
                     if held:return self.respond(409,{'error':'Invoice '+', '.join(held[:5])+' of this job is already approved in AI Verification. Return that invoice to the user first, then send the job back.'})
                 result=quotation_board.decision_action(m.group(1),action,req.get('credential'),req.get('signature',''),req.get('reason',''),req.get('supplier_id',''),actor=user)
+                if result.get('again'):return self.respond(200,{**result,'notified':{}})   # 1D31: already done — nobody is told twice
                 q=result.get('quotation') or {};meta=q.get('meta') or {}
                 info={'label':job_numbers.display(q.get('quotationNumber')) or meta.get('project') or 'New job','project':meta.get('project') or '','reason':str(req.get('reason') or '')[:500],'from':before,
                       'supplier':next((x.get('name') for x in q.get('suppliers') or [] if x.get('id')==q.get('selectedSupplierId')),'') if result.get('status')=='Finalized' else ''}
@@ -3443,27 +3447,6 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.respond(200,{'alternates':quote_pages.alternates_for(req.get('ref'))})
             except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
-        if url.startswith('/api/quotation-fixed-prices'):
-            # 1D16 · Quote Data › Fixed Prices (Quote Data edit — the gate checked it)
-            import fixed_prices
-            try:
-                if url=='/api/quotation-fixed-prices/read':   # 1D19: a price list in Excel, read into rows to check (nothing is saved)
-                    import fixed_price_import
-                    n=int(self.headers.get('Content-Length','0') or 0)
-                    if not 0<n<=fixed_price_import.MAX_BYTES:return self.respond(413,{'error':'The file must be under 6 MB'})
-                    return self.respond(200,fixed_price_import.read(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename',''))))
-                if url=='/api/quotation-fixed-prices/import':return self.respond(200,fixed_prices.save_many(self._json_body(600000).get('items'),user))
-                req=self._json_body(20000)
-                if url=='/api/quotation-fixed-prices' and 'prices' in req:return self.respond(200,{'prices':fixed_prices.create_many(req.get('prices'),user)})   # 1D22: one service, a price for each size
-                if url=='/api/quotation-fixed-prices':return self.respond(200,{'price':fixed_prices.create(req.get('price'),user)})
-                um=re.fullmatch(r'/api/quotation-fixed-prices/([a-fA-F0-9-]{36})(/delete)?',url)
-                if um:
-                    if um.group(2):return self.respond(200,fixed_prices.delete(um.group(1),user))
-                    return self.respond(200,{'price':fixed_prices.update(um.group(1),req.get('price'),user)})
-                return self.respond(404,{'error':'Not found'})
-            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
-            except fixed_prices.PriceError as exc:return self.respond(409 if 'a moment ago' in str(exc) else 422,{'error':str(exc)[:300]})
-            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
         if url.startswith('/api/quotation-lorry-quotes'):
             # 1C77 · Shipping › Lorry Quotes (Quotation edit — the gate checked it)
             import lorry_quotes

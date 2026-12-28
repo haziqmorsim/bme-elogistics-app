@@ -1,6 +1,6 @@
 """1D19 · Quote Data in Excel — what the page shows, laid out to read, sort and print.
 
-The page (Quote records, Lorry Quotes, Fixed Prices) sends its own tables, so the workbook has the figures that are on the
+The page (Quote records, Lorry Quotes, Price Requests) sends its own tables, so the workbook has the figures that are on the
 screen; this file only lays them out: the BoilerMech Energy logo beside the title, plain headings (no coloured bands),
 lines round every cell, numbers as numbers, dates as dates, the heading row repeated on every printed page. Nothing is
 stored and nothing is read from the database.
