@@ -327,7 +327,8 @@ def record_of(rec, fx=None):
     lines = []
     for x in a.get('lines') or []:
         per = x['per']
-        line = {'type': x['name'], 'uom': per, 'note': x.get('note') or '', 'sst': bool(x.get('sst'))}
+        car = L.get('vehicle') if L.get('mode') == 'Land' and per == 'TRIP' and re.match(r'(lorry|transport|trucking)\b', x['name'], re.I) else ''     # "Lorry" of a 10T job: "Lorry 10T", so it is compared with other 10T
+        line = {'type': x['name'] + (' ' + car if car and car.lower() not in x['name'].lower() else ''), 'uom': per, 'note': x.get('note') or '', 'sst': bool(x.get('sst'))}
         if x.get('cond') == 'incl':
             line.update(cond='incl', rate=None)
         else:

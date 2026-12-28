@@ -34,7 +34,7 @@
 :is(.pq-app,#q#q#q#q#q#q) table.pq-t small{display:block;font-size:12.5px;color:var(--c-ink3)}
 :is(.pq-app,#q#q#q#q#q#q) table.pq-t tfoot td{font-weight:600}
 :is(.pq-app,#q#q#q#q#q#q) table.pq-t tfoot tr:last-child td{font-size:16px}
-:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t :is(th,td){padding:2px 12px;border:0;font-size:14px}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t :is(th,td){padding:2px 12px;border:0!important;font-size:14px}
 /* a phone: a fee is two lines, its name and what it comes to, then the price and the lowest of the others */
 :is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee{display:block}
 :is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee thead{display:none}

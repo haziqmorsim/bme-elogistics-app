@@ -11,7 +11,7 @@ const KEY='bm.price.'+tok.slice(0,12),ME='bm.price.me';
 const kept=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(_){return null}},keep=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
 let D=null,F=null,busy=false,err='',bad=new Set(),said=false;
 /** "1,200.50", "RM 1200.5", "12,5" → a number; '' when nothing is written, NaN when it is not a number */
-function num(v){let s=String(v==null?'':v).replace(/rm|myr|usd|sgd|eur|cny|\s/gi,'');if(!s)return '';if(/^\d+,\d{1,2}$/.test(s))s=s.replace(',','.');else s=s.replace(/,/g,'');return /^\d*\.?\d+$|^\d+\.$/.test(s)?Number(s):NaN}
+function num(v){let s=String(v==null?'':v).replace(/rm|myr|usd|sgd|eur|cny|\s/gi,'');if(!s)return '';if(/^\d+,\d{1,2}$/.test(s))s=s.replace(',','.');else if(/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s))s=s.replace(/,/g,'');return /^\d*\.?\d+$|^\d+\.$/.test(s)?Number(s):NaN}
 async function call(path,body,head){const o={cache:'no-store',credentials:'same-origin'};if(body!==undefined){o.method='POST';if(body instanceof Blob){o.body=body;o.headers=head}else{o.body=JSON.stringify(body);o.headers={'Content-Type':'application/json'}}}
  let r;try{r=await fetch(API+path,o)}catch(_){throw Error('No connection. What you typed is still here; please try again.')}
  let d={};try{d=await r.json()}catch(_){}if(!r.ok)throw Object.assign(Error(d.error||'It could not be sent. Please try again in a minute.'),{status:r.status,closed:d.closed});return d}

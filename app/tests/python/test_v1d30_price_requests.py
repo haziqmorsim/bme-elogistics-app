@@ -123,6 +123,9 @@ pr.reopen(z['id'], ME, day(3))
 check('opened again', not pr.public(z['token'])['closed'])
 check('after its last day it is closed', pr.ended({'replyBy': day(3)}, day(4)) and not pr.ended({'replyBy': day(3)}, day(3)))
 
+v = pr.record_of({'no': 'PR1', 'origin': 'A', 'destination': 'B', 'load': {'mode': 'Land', 'vehicle': '10T', 'n': 3}, 'answer': {'lines': [{'name': 'Lorry', 'per': 'TRIP', 'price': 1200, 'currency': 'MYR'}, {'name': 'Waiting time', 'per': 'HOUR', 'price': 60, 'currency': 'MYR'}]}})
+check('a lorry says its size, three trips', [(l['type'], l.get('qty')) for l in v['lines']] == [('Lorry 10T', 3), ('Waiting time', None)], v['lines'])
+
 # how much a price counts for
 check('quantities', [pr.quantity(p, {'mode': 'LCL', 'cbm': 3.0, 'kg': 4500.0}) for p in ('W/M', 'CBM', 'KG', 'TON', 'BL', 'CONT')] == [4.5, 3.0, 4500.0, 4.5, 1.0, 1.0]
       and pr.quantity('TRIP', {'mode': 'Land', 'n': 3}) == 3)
