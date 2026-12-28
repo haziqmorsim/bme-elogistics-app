@@ -420,3 +420,13 @@ html body .lq-app .lq-modal,html body .lq-rmodal{backdrop-filter:none!important;
  html body .lq-app .lq-mx td[data-sup]::before{content:attr(data-sup);min-width:0;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
 
 }
+
+/* 1D25 · the lorries the jobs use, under the line of the form and beside a rate */
+.lq-app .lq-lrow .lq-luse{grid-column:1/-1!important;grid-row:auto;margin:0 0 4px;color:var(--muted);font-size:12.5px;line-height:1.4;text-align:right}
+.lq-app .lq-luse b{color:var(--ink);font-weight:700}
+.ql .lq-jobs{overflow-wrap:anywhere}
+.ql .lq-jobs .ql-link{font-size:inherit}
+#lqRep .lq-rwas{min-width:0}
+#lqRep .lq-rwas dd,#qrRep .qr-mfacts dd{overflow-wrap:anywhere}
+#lqRep .lq-rfacts s{opacity:.65}
+@media (max-width:720px){.lq-app .lq-lrow[data-i] .lq-luse{grid-area:auto/1/auto/-1!important;text-align:left}}

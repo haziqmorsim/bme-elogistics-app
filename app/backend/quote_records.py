@@ -208,7 +208,7 @@ def _lines(items):
         if x.get('kind') in KINDS:
             line['kind'] = x['kind']
         q = _num(x.get('qty'), f'The quantity of "{typ}"', 0, 100_000)
-        if q and q != 1:
+        if q and line['uom'] != '%' and (q != 1 or line['uom'] in ('CBM', 'W/M', 'KG', 'TON')):   # 1D25: per CBM or kg too (else the cargo)
             line['qty'] = q
         incl = _names(x.get('incl'), 12, 60)
         if incl:
@@ -447,8 +447,12 @@ def save(data, actor):
             # 1C87 (asked): an edit that changes the rates, the SST or the validity keeps what it had before — nothing
             # overwritten is lost; the earlier quotations (replaced) stay in "history", these corrections in "edits"
             fig = ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'lines')
-            if any(old.get(k) != rec.get(k) for k in fig):
+            why = _clean(data.get('reason'), 300)     # 1D25: the page asks "overwrite?" and why; the answer stays with the figures of before
+            if any(old.get(k) != rec.get(k) for k in fig) or (why and not same):
                 snap = {k: old.get(k) for k in fig + SHIPMENT_KEYS if old.get(k) not in (None, '')}
+                snap.update({k: old.get(k) for k in ('supplier', 'origin', 'destination', 'project', 'notes') if (old.get(k) or '') != (rec.get(k) or '')})
+                if why:
+                    snap['reason'] = why
                 snap.update({'editedAt': now, 'editedBy': who, 'editedByUserId': (actor or {}).get('id')})
                 rec['edits'] = [snap] + [e for e in (old.get('edits') or []) if isinstance(e, dict)][:MAX_EDITS - 1]
             once.stamp(rec, actor, now)
@@ -458,7 +462,7 @@ def save(data, actor):
             once.stamp(rec, actor, now)
             rec.update({'createdAt': now, 'createdBy': who, 'createdByUserId': (actor or {}).get('id')})
             c.execute('INSERT INTO bm_quote_records(id,payload,created_at,updated_at) VALUES(?,?,?,?)', (rec_id, json.dumps(rec, ensure_ascii=False), now, now))
-        audit_actor.log_event(c, 'quote_record', rec_id, 'UPDATE' if old else 'CREATE', actor, detail={'recordNo': number, 'supplier': supplier})
+        audit_actor.log_event(c, 'quote_record', rec_id, 'UPDATE' if old else 'CREATE', actor, detail={'recordNo': number, 'supplier': supplier, **({'reason': _clean(data.get('reason'), 300)} if old and data.get('reason') else {})})
         c.commit()
     return get(rec_id)
 

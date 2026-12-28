@@ -141,7 +141,7 @@ COUNTED = ('TRIP', 'CONT', 'UNIT', 'SET', 'BL', 'SHPT', 'DAY', 'HOUR', 'LOT', 'T
 
 def _qty(line, cargo, own=False):
     u = str(line.get('uom') or 'TRIP').upper()
-    if own and u in COUNTED:      # 1C87: the quotation itself — as many as it priced ("2 x 40HC"), else one
+    if own and u != '%' and ((_num(line.get('qty')) or 0) > 0 or u in COUNTED):      # 1C87: the quotation itself — as many as it priced ("2 x 40HC"), else one; 1D25: a quantity on a fee per CBM or kg too
         return _num(line.get('qty')) if (_num(line.get('qty')) or 0) > 0 else 1
     cbm, kg = cargo.get('cbm'), cargo.get('kg')
     if u == 'CBM':

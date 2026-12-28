@@ -844,3 +844,5 @@ html body .qr-app.ql[data-w="s"] .qr-fee-a>.qr-fee-qty{grid-column:1;grid-row:3}
 html body .qr-app.ql[data-w="s"] .qr-fee-a>.qr-fee-amt{grid-column:2/-1;grid-row:3}
 html body .qr-app.ql[data-w="s"] .qr-fee-a>.qr-fee-sst{grid-column:1;grid-row:4}
 html body .qr-app.ql[data-w="s"] .qr-fee-a>.qr-fee-more{grid-column:2/-1;grid-row:4;justify-self:end}
+/* 1D25 · the quantity of a fee per CBM or kg is a box too: the cargo's own until another one is typed */
+html body .qr-app .qr-fee-qty input::placeholder{color:var(--qr-ink);opacity:.62;font-weight:700}

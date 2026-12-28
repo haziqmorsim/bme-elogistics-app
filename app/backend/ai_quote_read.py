@@ -913,7 +913,7 @@ def reconcile(rec, own=False):
     qt = rec.get('quotedTotal') or {}
     fixed = []
     TRANSPORT = re.compile(r'transport|haulage|lorry|truck|trucking|delivery', re.I)
-    used, used_kg, pcts = [], [], []
+    used, used_kg, pcts, own_q_ = [], [], [], []
     for l in lines:
         a, t, q_read = l.pop('_amount', None), l.pop('_tax', None), l.pop('_qty', None)
         if t is not None and a:
@@ -924,6 +924,8 @@ def reconcile(rec, own=False):
                 l['sst'] = False
         r, fx = l.get('rate'), (l.get('fx') if (l.get('currency') or 'MYR') != 'MYR' else 1)
         u = str(l.get('uom') or '').upper()
+        if q_read and u in ('CBM', 'W/M', 'KG', 'TON') and not l.get('cond') and not l.get('alt'):
+            own_q_.append((l, q_read))
         if u == '%':
             if a and r and not l.get('cond') and not l.get('alt'):
                 pcts.append((l, a))
@@ -972,6 +974,12 @@ def reconcile(rec, own=False):
             cargo['kg'] = q
             fixed.append(f'their total is for {q:g} kg (the weight charged)')
             rec['cargo'] = cargo
+    # 1D25: a quantity printed on a fee per CBM or kg that is not the cargo's ("CFS 2.00 W/M x 38.00" of a cargo of 1.4) stays on that fee
+    for l, q in own_q_:
+        if str(l.get('uom') or '').upper() in ('CBM', 'W/M', 'KG', 'TON'):
+            have = QC._qty(l, {'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')})
+            if abs(q - have) > max(0.011, 0.004 * have):
+                l['qty'] = round(q, 3)
     # 1C87: a percentage with its amount printed — of the freight or of all the fees, whichever the amount is; an
     # "amount" that is the figure itself was a price, not a percentage
     if pcts:

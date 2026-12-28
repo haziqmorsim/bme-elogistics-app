@@ -34,7 +34,9 @@
   function cargoOf(rec) {
     const c = (rec && rec.cargo) || {}; const most = u => Math.max(1, ...((rec && rec.lines) || [])
       .filter(l => !l.alt && !l.cond && unitOf(l) === u && n(l.qty) > 0).map(l => n(l.qty)));
-    return { cbm: n(c.cbm), kg: n(c.kg), trips: most('TRIP'), conts: most('CONT'), own: (rec && rec.id) || true };
+    // 1D25: no volume or weight written for the cargo: the one a fee is charged for ("45.00 x 6.5 CBM")
+    const charged = (...us) => Math.max(0, ...((rec && rec.lines) || []).filter(l => !l.alt && !l.cond && us.includes(unitOf(l)) && n(l.qty) > 0).map(l => n(l.qty) * (unitOf(l) === 'TON' ? 1000 : 1))) || null;
+    return { cbm: n(c.cbm) || (n(c.kg) ? null : charged('CBM', 'W/M')), kg: n(c.kg) || (n(c.cbm) ? null : charged('KG', 'TON')), trips: most('TRIP'), conts: most('CONT'), own: (rec && rec.id) || true };
   }
   /** view: the quotation the line stands in. 1D22 · contsBy (what a job ships, {'20FT': 2, '40HC': 1}): a fee counts the containers of
    *  the sizes it is for */
@@ -46,7 +48,8 @@
     if (u === 'CONT' && !cargo.own && cargo.contsBy && view) { const on = view.serves && view.serves.get(line) || (view.load ? view.load.split('+') : loads(view)), v = on.reduce((t, k) => t + (n(cargo.contsBy[k]) || 0), 0); if (v > 0) return v; }
     // the quotation itself: each fee for as many as it priced ("2 x 40HC"), else one — the trips and containers of the
     // cargo (the most priced on one fee) are for comparing other quotations with it
-    if (cargo.own && COUNTED.test(u)) return n(line.qty) > 0 ? n(line.qty) : 1;
+    // 1D25: a quantity written on a fee per CBM, W/M or kg counts too (a minimum of 2 W/M, another chargeable weight)
+    if (cargo.own && u !== '%' && (n(line.qty) > 0 || COUNTED.test(u))) return n(line.qty) > 0 ? n(line.qty) : 1;
     // 1C87 · a job's cargo on the supplier's own quotation (cargo.mine): the trips and the containers the job says, else
     // the quotation's printed quantity ("crane × 2 days", "escort × 1 trip"); the job's CBM and weight for the rest
     if (cargo.mine && COUNTED.test(u)) { const said = u === 'TRIP' ? n(cargo.trips) : u === 'CONT' ? n(cargo.conts) : null;

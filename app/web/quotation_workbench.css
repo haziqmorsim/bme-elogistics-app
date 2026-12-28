@@ -2119,3 +2119,8 @@ html[data-theme="light"]:not(#s1):not(#s2):not(#s3):not(#s4):not(#s5):not(#s6) b
 html:not(#s1):not(#s2):not(#s3):not(#s4):not(#s5):not(#s6):not(#s7) body #quoteEditor .grid-supplier-name .sup-x:is(:hover,:focus-visible){border-color:#d99aa0!important;background:#fbe6e4!important;color:#b4322a!important}
 #quoteEditor.management-locked .grid-supplier-name .sup-x{visibility:hidden}
 @media print{html body #quoteEditor .grid-supplier-name .sup-x{display:none!important}}
+
+/* 1D25 · Quote Data is the first tab now: nothing is cut off in the narrow list */
+.qa-record,.qa-rec-list{grid-template-columns:minmax(0,1fr)}
+.qa-rec{min-width:0;white-space:normal}
+.qa-rec>:is(b,span,small){min-width:0;white-space:normal;overflow-wrap:anywhere}

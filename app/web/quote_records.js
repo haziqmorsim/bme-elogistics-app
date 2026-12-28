@@ -921,11 +921,11 @@
     return { q: q == null || u === '%' ? '' : String(+q.toFixed(3)), a: a == null ? '' : rm(a), low: a != null && x.min && x.rate * q * (l.currency && l.currency !== 'MYR' ? x.fx || 0 : 1) < a - .005 };
   }
   function qtyBox(l, i, u) {
-    const f = S.form || {}, s = lineSays(l, f), cnt = COUNTED_U.test(u);
-    return `<span class="qr-fee-qty">${u === '%' ? '' : cnt ? `<label title="How many the quotation charges, e.g. 2 for “2 x 40HC”">Qty<input data-lf="qty" value="${esc(l.qty || '')}" inputmode="decimal" placeholder="1" autocomplete="off" aria-label="Quantity, fee ${i + 1}"></label>` : `<span title="${/^(KG|TON)$/.test(u) ? 'The weight' : 'The volume or the weight'} of the cargo in step 4">Qty<b data-fq="${i}">${esc(s.q)}</b></span>`}</span><output class="qr-fee-amt" data-fa="${i}"${s.low ? ' title="The minimum charge"' : ''}>${esc(s.a)}</output>`;
+    const f = S.form || {}, s = lineSays(l, f), cnt = COUNTED_U.test(u);   // 1D25: a box on every fee, whatever it is charged per; empty: the cargo of step 4
+    return `<span class="qr-fee-qty">${u === '%' ? '' : `<label title="${cnt ? 'How many the quotation charges, e.g. 2 for “2 x 40HC”' : `How many ${esc(C() ? C().unitWord(u) : u)} the quotation charges. It follows ${/^(KG|TON)$/.test(u) ? 'the weight' : 'the volume'} in step 4 until you type another`}">Qty<input data-lf="qty"${cnt ? '' : ` data-fq="${i}"`} value="${esc(l.qty || '')}" inputmode="decimal" placeholder="${cnt ? '1' : esc(s.q || '1')}" autocomplete="off" aria-label="Quantity, fee ${i + 1}"></label>`}</span><output class="qr-fee-amt" data-fa="${i}"${s.low ? ' title="The minimum charge"' : ''}>${esc(s.a)}</output>`;
   }
   /** the quantity and the amount of every line follow what is typed */
-  function sayLines(f) { host.querySelectorAll('[data-fa]').forEach(o => { const i = +o.dataset.fa, l = f.lines[i]; if (!l) return; const s = lineSays(l, f), q = host.querySelector(`[data-fq="${i}"]`); o.textContent = s.a; o.title = s.low ? 'The minimum charge' : ''; if (q) q.textContent = s.q; }); host.querySelectorAll('[data-bq]').forEach(e => { const l = f.lines[+e.dataset.bq]; e.textContent = l && Number(l.qty) > 1 ? ` × ${l.qty}` : ''; }); }
+  function sayLines(f) { host.querySelectorAll('[data-fa]').forEach(o => { const i = +o.dataset.fa, l = f.lines[i]; if (!l) return; const s = lineSays(l, f), q = host.querySelector(`[data-fq="${i}"]`); o.textContent = s.a; o.title = s.low ? 'The minimum charge' : ''; if (q && !String(l.qty || '').trim()) q.placeholder = s.q || '1'; }); host.querySelectorAll('[data-bq]').forEach(e => { const l = f.lines[+e.dataset.bq]; e.textContent = l && Number(l.qty) > 1 ? ` × ${l.qty}` : ''; }); }
   /** 1D24 · how many containers (or lorry trips) of each load the quotation is for: typed once in step 4, every fee charged per container
    *  or per trip follows. For a paper with a price for each size: the number of each size it ships */
   function countsOf(f) {
@@ -1069,7 +1069,7 @@
       quotedTotal: { before: num(qt.before), sst: num(qt.sst), total: num(qt.total) },
       excludes: inclList(f.excludes),
       lines: keptLines(f).map(({ open, many, split, boxes, _t, _b, ...l }) => { const u = String(l.uom || '').toUpperCase();
-        return { ...l, rate: num(l.rate), min: num(l.min), fx: num(l.fx), sst: !!l.sst, alt: !!l.alt, cond: l.cond || '', qty: COUNTED_U.test(u) ? num(l.qty) : null,
+        return { ...l, rate: num(l.rate), min: num(l.min), fx: num(l.fx), sst: !!l.sst, alt: !!l.alt, cond: l.cond || '', qty: u !== '%' && num(l.qty) > 0 ? num(l.qty) : null,
           kind: l.kind || '', load: l.load || '', incl: inclList(l.incl), pctOf: u === '%' ? (l.pctOf || 'freight') : '' }; }) };
   }
   // 1C93 · someone else changed (or deleted) the record while this form was open: nothing was saved, what was typed
@@ -1401,6 +1401,34 @@
     S.rep = { cands, x: pre, got: payloadOf(f), form: f, reason: '', busy: false };
     repPaint(); setTimeout(() => document.querySelector('#qrRep [data-rep-reason]')?.focus(), 30);
   }
+  /** 1D25 · an edit saved over the quotation kept: what changes is shown and a reason is asked, as for a new quotation (asked) */
+  function editAsk(f) {
+    const x = S.list.find(r => r.id === f.id); if (!x) return false;
+    S.rep = { edit: true, cands: [x], x, got: payloadOf(f), form: f, reason: f.reason || '', busy: false };
+    repPaint(); setTimeout(() => document.querySelector('#qrRep [data-rep-reason]')?.focus(), 30); return true;
+  }
+  const FACTS = [['supplier', 'Supplier'], ['origin', 'From'], ['destination', 'To'], ['quoteRef', 'Quotation no.'], ['quoteDate', 'Quotation date', 1], ['validFrom', 'Valid from', 1], ['validUntil', 'Valid until', 1], ['currency', 'Currency'], ['sstPercent', 'SST %'], ['mode', 'Mode'], ['direction', 'Direction'], ['term', 'Term'],
+    ['pol', 'Port of loading'], ['pod', 'Port of discharge'], ['project', 'Project'], ['consignee', 'Consignee'], ['contact', 'Contact'], ['payment', 'Payment'], ['validityNote', 'Validity'], ['terms', 'Terms'], ['notes', 'Notes'], ['cargo.pkgs', 'Packages'], ['cargo.cbm', 'CBM'], ['cargo.kg', 'Weight (kg)'], ['cargo.text', 'Cargo'], ['quotedTotal.total', 'Their total'], ['quotedTotal.before', 'Their total before SST'], ['quotedTotal.sst', 'Their SST'], ['excludes', 'Not included']];
+  const FEE = [['qty', 'Qty'], ['min', 'minimum'], ['sst', 'SST'], ['cond', 'charged'], ['alt', 'alternative'], ['currency', 'currency'], ['fx', 'exchange rate'], ['section', 'heading'], ['kind', 'kind'], ['load', 'load'], ['incl', 'included'], ['pctOf', 'percentage of'], ['note', 'note']];
+  /** everything an edit changes besides the rates: [[what, before, after]] */
+  function editFacts(x, g, changes) {
+    const at = (r, k) => k.split('.').reduce((o, p) => o == null ? o : o[p], r), say = (v, d) => v == null || v === '' || v === false || v === 0 || Array.isArray(v) && !v.length ? '' : v === true ? 'yes' : Array.isArray(v) ? v.join(', ') : d ? day(v) : typeof v === 'object' ? JSON.stringify(v) : String(v).replace(/\s+/g, ' ').trim();
+    const out = []; for (const [k, t, d] of FACTS) { const cur = k === 'currency' ? 'MYR' : '', a = say(at(x, k), d) || cur, b = say(at(g, k), d) || cur; if (a !== b) out.push([t, a, b]); }
+    for (const c of changes) { if (c.j == null || c.i == null) continue; const a = x.lines[c.j], b = g.lines[c.i]; if (!a || !b) continue;
+      if (String(a.type).trim() !== String(b.type).trim()) out.push([c.type, a.type, b.type]);
+      for (const [k, t] of FEE) { const none = k === 'currency' ? 'MYR' : k === 'pctOf' && String(b.uom) === '%' ? 'freight' : '', own = (l, r) => /^(CBM|W\/M|KG|TON)$/.test(String(l.uom || '')) && C() ? String(C().qty({ ...l, qty: null }, C().cargoOf(r))) : '1', u = say(a[k]) || (k === 'qty' ? own(a, x) : none), v = say(b[k]) || (k === 'qty' ? own(b, g) : none); if (u !== v) out.push([`${b.type}, ${t}`, u, v]); } }
+    return out;
+  }
+  function editHtml() {
+    const R = S.rep, x = R.x, g = R.got, cur = g.currency || x.currency || 'MYR', D = window.BMQuoteDiff, all = D ? D.diff(x.lines, g.lines) : [], ch = all.filter(c => c.dir !== 'same'), F = editFacts(x, g, all), ok = String(R.reason || '').trim().length >= 3;
+    return `<div class="qr-mbox wide" role="document"><h3 id="qrRepTitle">Overwrite ${esc(x.recordNo)} with your changes?</h3>
+      <p class="qr-msub">${esc(x.supplier)}, <b>${esc(x.origin)} → ${esc(x.destination)}</b>. New jobs take the new figures; a job made before keeps its own. The figures of before are kept with the record.</p>
+      ${ch.length ? `<div class="qr-mscroll"><table class="qr-table qr-rep-table qr-rep2"><thead><tr><th>Fee</th><th class="num">Now</th><th class="num">After</th><th class="num">Change</th></tr></thead><tbody>${ch.map(c => `<tr class="qd-${c.dir}"><td>${esc(c.type)}</td><td class="num">${c.old != null ? rm(c.old, x.currency || 'MYR') : '—'} <small>/ ${esc(C() ? C().unitWord(c.unit) : c.unit)}</small></td><td class="num">${c.new != null ? rm(c.new, cur) : '—'}</td><td class="num">${D.cell(c, cur)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${F.length ? `<dl class="qr-mwas qr-mfacts">${F.slice(0, 40).map(([t, a, b]) => `<div><dt>${esc(t)}</dt><dd><s>${esc(a || 'empty')}</s> <b>${esc(b || 'empty')}</b></dd></div>`).join('')}</dl>` : ''}
+      ${ch.length || F.length ? '' : '<p class="qr-msub">The order of the fees or a map point changed.</p>'}
+      <label class="qr-f qr-reason"><span>Why is it changed? <em>*</em></span><textarea data-rep-reason rows="2" maxlength="300" placeholder="e.g. Typing mistake in the THC, new price agreed by phone" required>${esc(R.reason)}</textarea></label>
+      <div class="qr-dacts"><button type="button" class="qr-btn" data-rep="cancel">Back to the form</button><button type="button" class="qr-btn primary danger" data-rep="go" ${ok ? '' : 'disabled'}>Overwrite ${esc(x.recordNo)}</button></div></div>`;
+  }
   function repRead() { const m = document.getElementById('qrRep'); const R = S.rep; if (!m || !R) return; const r = m.querySelector('[data-rep-reason]'); if (r) R.reason = r.value; }
   /** 1D22 · what a quotation came to and comes to now, for each load that one of them has a price for: [{k, was, now}] */
   function totalsOf(a, b, cargo) {
@@ -1442,7 +1470,7 @@
     if (!S.rep) { if (m) { m.remove(); try { S.repBack && S.repBack.focus(); } catch (_) { /* gone */ } } return; }
     if (!m) { m = document.createElement('div'); m.id = 'qrRep'; m.className = 'qr-modal qr-app'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qrRepTitle'); document.body.appendChild(m); repBind(m); }
     const a = document.activeElement, keep = a && m.contains(a) && a.dataset.repReason !== undefined ? { s: a.selectionStart, e: a.selectionEnd } : null;
-    m.innerHTML = repHtml();
+    m.innerHTML = S.rep.edit ? editHtml() : repHtml();
     if (keep) { const i = m.querySelector('[data-rep-reason]'); if (i) { i.focus(); try { i.setSelectionRange(keep.s, keep.e); } catch (_) { /* gone */ } } }
   }
   const toldWords = told => (told || []).length ? ' — e-mailed ' + told.map(t => { const r = String(t.role || '').toLowerCase(); return `${esc(t.name)}${r ? ' (' + esc(r === 'coo' ? 'COO' : r.charAt(0).toUpperCase() + r.slice(1)) + ')' : ''}`; }).join(', ') : '';
@@ -1456,7 +1484,8 @@
       if (a === 'keep') { S.rep = null; repPaint(); await save(true); return; }
       if (a === 'go') {
         const why = String(R.reason || '').trim();
-        if (why.length < 3) { toast('Write why it is replaced', 'bad'); return; }
+        if (why.length < 3) { toast(R.edit ? 'Write why it is changed' : 'Write why it is replaced', 'bad'); return; }
+        if (R.edit) { S.rep = null; repPaint(); if (S.form !== R.form) return; R.form.reason = why; await save('sure'); return; }
         R.busy = 'go'; repPaint();
         try {
           const d = await api(`/api/quote-records/${encodeURIComponent(R.x.id)}/replace`, { body: { reason: why, record: { ...R.got, currency: R.got.currency || R.x.currency || 'MYR', lines: R.got.lines } } });
@@ -1474,9 +1503,9 @@
   /** 1C87 · the figures before each edit that changed the rates or the validity — kept, never lost (asked) */
   function editsHtml(x) {
     const E = (x.edits || []).filter(h => h && typeof h === 'object'); if (!E.length) return ''; const cur = x.currency || 'MYR';
-    return `<details class="qr-hist qr-edits"><summary>Edited ${E.length} time${E.length === 1 ? '' : 's'} — the figures before each edit are kept</summary><ol>${E.map(h => `<li><div class="qr-hist-top"><b>${day(localDay(h.editedAt))}</b> · ${esc(h.editedBy || '')}</div>
+    return `<details class="qr-hist qr-edits"><summary>Edited ${E.length} time${E.length === 1 ? '' : 's'} — the figures before each edit are kept</summary><ol>${E.map(h => `<li><div class="qr-hist-top"><b>${day(localDay(h.editedAt))}</b> · ${esc(h.editedBy || '')}${h.reason ? `<span class="qr-hist-why">“${esc(h.reason)}”</span>` : ''}</div>
       <div class="qr-hist-was">Before: ${esc(h.quoteRef || 'no quotation no.')}${h.validUntil ? ' · valid ' + (h.validFrom ? day(h.validFrom) + ' – ' : 'until ') + day(h.validUntil) : ''}${h.sstPercent ? ' · SST ' + esc(h.sstPercent) + '%' : ''}</div>
-      <div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${rmRate(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div></li>`).join('')}</ol></details>`;
+      <div class="qr-hist-lines">${(h.lines || []).slice(0, 8).map(l => `${esc(l.type)} <i>${l.qty ? esc(l.qty) + ' × ' : ''}${rmRate(l.rate, cur)}</i>`).join(' · ')}${(h.lines || []).length > 8 ? ' …' : ''}</div></li>`).join('')}</ol></details>`;
   }
   function historyHtml(x) {
     const H = (x.history || []).filter(h => h && typeof h === 'object'); if (!H.length) return editsHtml(x);
@@ -1500,10 +1529,11 @@
     if (rec.lines.some(l => String(l.type || '').trim() && (l.rate == null || l.rate === 0) && !l.cond)) { toast('A fee has no rate — type it, or set “Charged” to included, if incurred, at cost or to be advised', 'bad'); return; }
     // 1C85: the same supplier already has a quotation on this route → replace it (with a reason) or keep both
     if (!f.id && asNew !== true) { const c = conflictsOf(f); if (c.length) { repOpen(f, c); return; } }
+    if (f.id && !asNew && (f._was === undefined || sigOf(f) !== f._was) && editAsk(f)) return;   // 1D25: an edit is asked for too, with its reason
     S.busy = 'save'; render();
     try {
       if (!f.id && !f.newId && window.BMSession) f.newId = BMSession.id();   // 1D21: sent again after a lost answer it is the same record
-      const d = await api('/api/quote-records', { body: f.id ? payloadOf(f) : { ...payloadOf(f), newId: f.newId, ...(f.rev ? { rev: f.rev } : {}) } });
+      const d = await api('/api/quote-records', { body: f.id ? { ...payloadOf(f), reason: f.reason || '' } : { ...payloadOf(f), newId: f.newId, ...(f.rev ? { rev: f.rev } : {}) } });
       if (S.queue && S.form === f) { await qDone('saved', d.record); return; }   // 1D19: the next quotation chosen
       const back = f.fromTrip || null;
       S.form = null; S.busy = ''; S.stale = null; S.back = back; await refresh(true); showSaved(S.list.find(x => x.id === d.record.id) || d.record);

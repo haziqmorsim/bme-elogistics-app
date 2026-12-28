@@ -253,7 +253,11 @@ def create(q, actor):
     return update(qid, dict(q, stamp=made[1]), actor) if made else get(qid)   # 1D21: the same new form sent again changes the quotation it made
 
 
-def update(qid, q, actor):
+MAX_EDITS = 30
+_KEPT = ('supplier', 'ref', 'quoteDate', 'validFrom', 'validUntil', 'lines', 'terms', 'notes', 'contact', 'phone')
+
+
+def update(qid, q, actor, reason=''):
     """Save a change. `q.stamp` is the updatedAt the page read: two people saving the same quotation at once — the
     second is told to read it again, nothing is overwritten."""
     qid = _id(qid)
@@ -270,6 +274,20 @@ def update(qid, q, actor):
         rec.update({'createdBy': old.get('createdBy') or '', 'updatedBy': who})
         if old.get('history'):
             rec['history'] = old['history']          # 1C85: an edit keeps what the quotation replaced before
+        if old.get('replacedAt'):
+            rec['replacedAt'] = old['replacedAt']
+        # 1D25: the figures before each edit, with who changed them and why
+        edits = [e for e in (old.get('edits') or []) if isinstance(e, dict)]
+        if any((old.get(k) or '') != (rec.get(k) or '') for k in _KEPT):
+            import quote_changes
+            route = lambda l: ' → '.join(x for x in (l.get('from'), l.get('to')) if x)
+            changes = quote_changes.diff(old.get('lines'), rec['lines'], type_k='vehicle', unit_k='per', route=route)
+            snap = {k: old.get(k) for k in _KEPT if k != 'supplier' or old.get(k) != rec.get(k)}
+            snap.update({'editedAt': now, 'editedBy': who, 'editedByUserId': (actor or {}).get('id'), 'reason': _clean(reason, 300),
+                         'changes': [c for c in changes if c.get('dir') != 'same'][:60], 'changeSummary': quote_changes.summary(changes)['text']})
+            edits = [snap] + edits[:MAX_EDITS - 1]
+        if edits:
+            rec['edits'] = edits
         once.stamp(rec, actor, now)
         c.execute('UPDATE bm_lorry_quotes SET supplier=?, valid_until=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
                   (rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, who, qid))
@@ -327,6 +345,8 @@ def _replace(c, qid, old, rec, why, actor):
     history = [h for h in (old.get('history') or []) if isinstance(h, dict)]
     rec.update({'supplier': old.get('supplier') or rec['supplier'], 'createdBy': old.get('createdBy') or '', 'updatedBy': who,
                 'replacedAt': now, 'history': [before] + history[:MAX_HISTORY - 1]})
+    if old.get('edits'):
+        rec['edits'] = old['edits']
     once.stamp(rec, actor, now)
     c.execute('UPDATE bm_lorry_quotes SET supplier=?, valid_until=?, payload=?, updated_at=?, updated_by=? WHERE id=?',
               (rec['supplier'], rec['validUntil'], json.dumps(rec, ensure_ascii=False), now, who, qid))

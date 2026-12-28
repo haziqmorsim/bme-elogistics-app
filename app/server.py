@@ -2066,19 +2066,13 @@ class Handler(SimpleHTTPRequestHandler):
             import lorry_quotes
             try:
                 if url=='/api/quotation-lorry-quotes':
-                    names=[]
-                    try:
-                        with db.connect(DB,timeout=15) as conn:
-                            for (payload,) in conn.execute('SELECT payload FROM quotation_documents').fetchall():
-                                try:
-                                    for x in (json.loads(payload or '{}').get('suppliers') or []):
-                                        v=' '.join(str(x.get('name') or '').split())
-                                        if 2<=len(v)<=60 and v.upper() not in {n.upper() for n in names}:names.append(v)
-                                except Exception:pass
-                    except Exception:pass
-                    import route_side
+                    import route_side,lorry_use
                     kept=lorry_quotes.list_quotes()
-                    return self.respond(200,{'quotes':kept,'suppliers':names[:400],'today':lorry_quotes._today(),'places':route_side.places(v for q in kept for l in (q.get('lines') or []) for v in (l.get('from'),l.get('to')))})
+                    try:jobs=lorry_use.index()
+                    except Exception:jobs={'names':[],'uses':[]}
+                    try:used=lorry_use.usage(kept,jobs['uses'])            # 1D25: how many of each haulier's lorries the jobs use
+                    except Exception:used={}
+                    return self.respond(200,{'quotes':kept,'suppliers':jobs['names'],'used':used,'today':lorry_quotes._today(),'places':route_side.places(v for q in kept for l in (q.get('lines') or []) for v in (l.get('from'),l.get('to')))})
                 gm=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})',url)
                 if gm:return self.respond(200,{'quote':lorry_quotes.get(gm.group(1))})
                 return self.respond(404,{'error':'Not found'})
@@ -3367,7 +3361,7 @@ class Handler(SimpleHTTPRequestHandler):
                 um=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})(/delete)?',url)
                 if um:
                     if um.group(2):return self.respond(200,lorry_quotes.delete(um.group(1),user))
-                    return self.respond(200,{'quote':lorry_quotes.update(um.group(1),req.get('quote'),user)})
+                    return self.respond(200,{'quote':lorry_quotes.update(um.group(1),req.get('quote'),user,req.get('reason'))})
                 return self.respond(404,{'error':'Not found'})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except lorry_quotes.QuoteError as exc:return self.respond(409 if 'a moment ago' in str(exc) else 422,{'error':str(exc)[:300]})

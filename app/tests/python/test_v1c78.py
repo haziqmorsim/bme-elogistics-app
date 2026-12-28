@@ -49,8 +49,8 @@ check('… and the reader of quotations is loaded with it', ("window.BMQuoteDoc?
 
 # ── Lorry Quotes: how many lorries, import ─────────────────────────────────
 check('a line keeps how many lorries they have (form column "Lorries", compare, quotation, CSV)',
-      'data-f="units"' in lq and 'placeholder="Lorries"' in lq and "UI.count(o.l.units,'lorry','lorries')" in lq and "'Lorries'" in lq)
-check('… planning more lorries than they have says so', '<span class="t-soon">they have ${p.x.l.units}</span>' in lq)
+      'data-f="units"' in lq and 'placeholder="Lorries"' in lq and "UI.count(l.units,'lorry','lorries')" in lq and lq.count('unitsHtml(') >= 4 and "'Lorries'" in lq)
+check('… planning more lorries than they have says so', '`they have ${f}`' in lq and '${f} left of ${p.x.l.units}' in lq)
 check('Import: a button on the page, in the form and when nothing is there yet; a file dropped on the page',
       lq.count('data-lq-import') >= 3 and 'lq-dropping' in lq and 'Import a quotation (Excel, PDF, scan)' in lq)
 check('… read on the server (the same reader as supplier quotes), AI when the text is not clear',
