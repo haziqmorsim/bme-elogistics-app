@@ -167,7 +167,7 @@ check('amounts that fit no charge change nothing', invoice_prose.charges([R(10, 
 check('nothing on the page', invoice_prose.charges([]) is None)
 
 # ── the pages take .eml, and the new files are English only
-for f in ('web/quotation_workbench.js', 'web/supplier_workflow.js', 'web/trip_requests.js'):
+for f in ('web/quotation_workbench.js', 'web/trip_requests.js'):
     check(f + ' accepts .eml', '.eml' in open(os.path.join(ROOT, f), encoding='utf-8').read())
 for f in ('backend/eml_files.py', 'backend/invoice_prose.py', 'backend/quote_prose.py', 'backend/quote_text_read.py'):
     check(f + ' is in English', not any('\u4e00' <= c <= '\u9fff' for c in open(os.path.join(ROOT, f), encoding='utf-8').read()))

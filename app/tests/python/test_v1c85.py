@@ -47,7 +47,7 @@ check('the hub loads the new menu', all(re.search(re.escape(f) + r'\?v=1C8[5-9]'
 check('the menu says Quote Data', "btn.textContent='Quote Data'" in lv and "labels={lorry:'Quote Data'," in nav and 'Quote Data' in pb)
 check('its tabs: Quote records | Lorry Quotes (Quote records first, on both pages)',
       lv.index('data-lq-tab="records"') < lv.index('data-lq-tab="lorry" aria-selected') and rv.index('data-rq="records" aria-selected="true">Quote records') < rv.index('data-rq="lorry"'))
-check('it opens on the tab used last — Quote records the first time', "return t==='lorry'||t==='fixed'?t:'records'}" in lv
+check('it opens on the tab used last — Quote records the first time', "return t==='lorry'||t==='fixed'||t==='asked'?t:'records'}" in lv
       and "if(b.dataset.view==='lorry'){e.preventDefault();e.stopImmediatePropagation();open();}" in lv and "localStorage.setItem('bm.qd.tab','records')" in rv)
 
 # ── Quote records: the forwarders' format ──────────────────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ check('Lorry Quotes: a new or renewed quotation of a haulier that has one — re
       'function lqConflicts(d,exceptId)' in lq and "call('/'+R.x.id+'/replace'" in lq and 'data-lq-rwhy' in lq and 'Keep both' in lq and 'function lqHistHtml(q)' in lq
       and "rq=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})/replace',url)" in srv)
 check('the diff knows a fee under its heading, and a rate on one side only', "const sec = x => norm(x.section)" in diffjs and "'other'" in diffjs)
-check('the bell opens the quote record or the lorry quote', "kind 'quote'" in notify or ("'quote'" in notify and 'openQuoteRecord' in notify) and '#open=(verification|quotation|quote)' in notify)
+check('the bell opens the quote record or the lorry quote', "kind 'quote'" in notify or ("'quote'" in notify and 'openQuoteRecord' in notify) and '#open=(verification|quotation|quote' in notify)
 check('the e-mail subject: which quotation, which supplier, from where to where', "f\"{what} {label} replaced\"" in wn and "str(info.get('route') or '')" in wn and "('Total', info['total'])" in wn)
 
 # ── Start a job: whole quotations of the route ─────────────────────────────────────────────────────────────

@@ -1,0 +1,112 @@
+/* BoilerMech 1D30 — the form a supplier fills in from its link (price_form.js). A light page that reads like a paper form:
+   what has to be shipped, one price a line, then who is asking for it. Works from 320 px; nothing scrolls sideways. */
+@font-face{font-family:Barlow;font-weight:400;src:url(/barlow-400.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Barlow;font-weight:500;src:url(/barlow-500.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Barlow;font-weight:600;src:url(/barlow-600.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Barlow;font-weight:700;src:url(/barlow-700.woff2) format("woff2");font-display:swap}
+:root{--ink:#14203a;--ink2:#46536e;--ink3:#5f6b85;--line:#d9dfec;--line2:#b9c3d8;--paper:#fff;--page:#e9edf5;--cobalt:#1d4fbe;--deep:#16316f;--soft:#eef3fe;--good:#176b3a;--goodSoft:#e8f5ed;--warn:#8a5200;--warnSoft:#fdf4e2;--bad:#b3261e;--badSoft:#fdeeec}
+*{box-sizing:border-box}
+html{color-scheme:light;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:400 16px/1.5 Barlow,"Segoe UI",Arial,sans-serif}
+main{width:min(860px,100%);margin:0 auto;padding:28px 20px 60px}
+h1,h2,p,dl,dd,ul{margin:0;padding:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.wait{padding:80px 20px;text-align:center;color:var(--ink2)}
+[hidden]{display:none!important}
+/* the heading: the shipment itself */
+.top{display:flex;align-items:center;gap:14px;margin:0 0 18px}
+.top img{width:92px;height:auto;padding:8px 10px;border-radius:8px;background:var(--paper)}
+.top span{font-size:15px;line-height:1.35;color:var(--ink2)}
+.top b{display:block;font-weight:600;color:var(--ink)}
+.ship{padding:26px 28px;border-radius:14px 14px 0 0;background:var(--deep);color:#fff}
+.ship h1{font-size:clamp(25px,5.4vw,36px);line-height:1.16;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.ship h1 i{font-style:normal;font-weight:400;opacity:.7}
+.ship>p{margin:9px 0 0;font-size:19px;font-weight:500;overflow-wrap:anywhere}
+.ship dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 26px;margin:20px 0 0;padding:16px 0 0;border-top:1px solid #4a65a4}
+.ship dt{font-size:14px;color:#c4d2f3}
+.ship dd{font-weight:600;overflow-wrap:anywhere}
+.ship a{color:#fff}
+.said{padding:16px 28px;background:var(--soft);white-space:pre-line;overflow-wrap:anywhere}
+.said b{display:block;font-weight:600}
+.said.back{background:var(--warnSoft);color:var(--warn)}
+.paper{border-radius:0 0 14px 14px;background:var(--paper)}
+section{padding:26px 28px;border-top:1px solid var(--line)}
+section:first-child{border-top:0}
+h2{font-size:21px;line-height:1.25;font-weight:700}
+.hint{margin:3px 0 0;font-size:15px;color:var(--ink3)}
+/* one fee a line */
+.fees{margin:16px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.fee{display:grid;grid-template-columns:minmax(0,1fr) 252px;gap:4px 20px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line)}
+.fee .n b{display:block;font-size:17px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.fee .n small{display:block;font-size:14.5px;color:var(--ink3)}
+.fee.bad{margin:0 -12px;padding-left:12px;padding-right:12px;background:var(--badSoft)}
+.money{display:grid;grid-template-columns:80px minmax(0,1fr)}
+.fee .money select{border-radius:8px 0 0 8px;border-right:0;padding-right:4px}
+.money input:not([type=radio],[type=checkbox],[type=file]){border-radius:0 8px 8px 0;text-align:right;font-weight:600;font-size:18px;font-variant-numeric:tabular-nums}
+.off .money :is(input,select){background:#f4f6fa;color:var(--ink3)}
+.mini{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 18px}
+.pick{display:flex;flex-wrap:wrap;gap:6px 16px}
+.pick label{display:inline-flex;align-items:center;gap:7px;min-height:30px;font-size:15px;color:var(--ink2);cursor:pointer}
+.pick input{width:19px;height:19px;margin:0;accent-color:var(--cobalt)}
+.sum{margin-left:auto;font-size:15px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.own{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px}
+.x{border:0;background:none;padding:4px 0;font-size:15px;color:var(--bad);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* fields */
+input:not([type=radio],[type=checkbox],[type=file]),select,textarea{width:100%;min-height:46px;padding:9px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--paper)}
+textarea{min-height:92px;resize:vertical}
+:is(input,select,textarea,button,a):focus-visible{outline:3px solid #8fb0f5;outline-offset:1px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;margin:16px 0 0}
+.grid .wide{grid-column:1/-1}
+.f>span{display:block;margin:0 0 4px;font-size:15px;font-weight:600}
+.f>span small{font-weight:400;font-size:14px;color:var(--ink3)}
+.f.bad :is(input,textarea){border-color:var(--bad);background:var(--badSoft)}
+.sst{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:18px 0 0}
+.sst>b{font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.seg button{min-height:42px;padding:6px 17px;border:0;border-left:1px solid var(--line2);background:var(--paper);cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--cobalt);color:#fff;font-weight:600}
+.total{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 20px;margin:18px 0 0;font-size:17px}
+.total b{font-size:25px;font-weight:700;font-variant-numeric:tabular-nums}
+.total small{flex-basis:100%;font-size:14.5px;color:var(--ink3);text-align:right}
+/* buttons */
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:9px 19px;border:1px solid var(--line2);border-radius:8px;background:var(--paper);font-weight:600;cursor:pointer;position:relative}
+.b:hover{border-color:var(--cobalt);color:var(--cobalt)}
+.b input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.b:focus-within{outline:3px solid #8fb0f5;outline-offset:1px}
+.b.main{min-height:54px;padding:12px 30px;border-color:var(--cobalt);background:var(--cobalt);color:#fff;font-size:18px}
+.b.main:hover{background:var(--deep);color:#fff}
+.b:disabled{opacity:.55;cursor:default}
+.addfee{margin:14px 0 0}
+.file{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0 0}
+.file b{overflow-wrap:anywhere}
+.send{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
+.err{flex-basis:100%;padding:12px 16px;border-radius:8px;background:var(--badSoft);color:var(--bad);font-weight:600}
+.foot{margin:20px 0 0;text-align:center;font-size:14.5px;color:var(--ink3)}
+.look{margin:0 0 16px;padding:11px 16px;border-radius:8px;background:var(--warnSoft);color:var(--warn);font-size:15px}
+/* sent */
+.done{border-radius:14px 14px 0 0;padding:28px;background:var(--goodSoft);color:var(--good)}
+.done h1{font-size:28px;line-height:1.2;font-weight:700}
+.done p{margin:6px 0 0;color:var(--ink)}
+.list{width:100%;margin:14px 0 0;border-collapse:collapse}
+.list td{padding:9px 0;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.list td+td{padding-left:16px;text-align:right;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.list small{display:block;font-size:14.5px;font-weight:400;color:var(--ink3)}
+.closed{padding:34px 28px;border-radius:14px;background:var(--paper)}
+.closed h1{font-size:26px;line-height:1.25}
+.closed p{margin:8px 0 0;color:var(--ink2)}
+@media (max-width:620px){
+ main{padding:14px 0 40px}
+ .top{padding:0 16px}.look{margin:0 16px 14px}
+ .ship,.done{border-radius:0;padding:22px 16px}.paper,.closed{border-radius:0}
+ .ship dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .said{padding:14px 16px}
+ section{padding:22px 16px}
+ .fee{grid-template-columns:minmax(0,1fr)}
+ .grid{grid-template-columns:minmax(0,1fr)}
+ .own{grid-template-columns:minmax(0,1fr) 128px}
+ .send .b.main{width:100%}
+ .foot{padding:0 16px}
+}
+@media (max-width:360px){.ship dl{grid-template-columns:minmax(0,1fr)}}
+@media print{body{background:#fff}.b,.addfee,.look,.foot{display:none}.ship{background:none;color:var(--ink)}.ship dt,.ship a{color:var(--ink)}}

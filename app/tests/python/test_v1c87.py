@@ -172,7 +172,7 @@ brand = (W / 'bm_brand.js').read_text(encoding='utf-8')
 check('logo script: the logo itself (a data URL) — there the moment a sheet is printed', "var LOGO='data:image/png;base64,iVBOR" in brand and 'window.BM_LOGO=LOGO' in brand)
 check('logo script: any page printed gets the logo at the top unless the sheet has its own',
       "addEventListener('beforeprint',add)" in brand and "querySelector('[data-bm-own-logo]')" in brand and '@media print{#bmPrintBrand{display:flex' in brand)
-for page in ('index.html', 'quotation_workbench.html', 'quotation_packing_list.html', 'invoice_verification.html', 'supplier_form.html', 'admin.html', 'profile.html'):
+for page in ('index.html', 'quotation_workbench.html', 'quotation_packing_list.html', 'invoice_verification.html', 'admin.html', 'profile.html'):
     check('logo script loaded on ' + page, 'src="bm_brand.js?v=1C87"' in (W / page).read_text(encoding='utf-8'))
 for f, why in (('quotation_workbench.js', 'supplier comparison'), ('packing_combine.js', 'packing steps'), ('packing_loadplan.js', 'load sheet'),
                ('packing_page.js', 'packing volume report'), ('deliveries.js', 'delivery report'), ('workorders.js', 'work order')):
@@ -316,7 +316,7 @@ check('no tilting cards or moving hero', 'pointermove' not in _tilt and "setProp
 
 # ── 10 · on a phone: only up and down, nothing pinned, nothing out of its box (asked) ──
 _pf, _pfc = (W / 'bm_phone_fit.js').read_text(encoding='utf-8'), (W / 'bm_phone_fit.css').read_text(encoding='utf-8')
-for _f in ('index.html', 'quotation_workbench.html', 'invoice_verification.html', 'quotation_packing_list.html', 'supplier_form.html', 'admin.html', 'profile.html'):
+for _f in ('index.html', 'quotation_workbench.html', 'invoice_verification.html', 'quotation_packing_list.html', 'admin.html', 'profile.html'):
     _h = (W / _f).read_text(encoding='utf-8')
     check('phone layer on ' + _f, 'bm_phone_fit.js?v=' in _h and 'bm_phone_fit.css?v=' in _h and _h.index('bm_phone_fit.css') < _h.lower().index('</head>'))
 check('a table wider than the phone becomes cards with each column name (headers with colspans put together)',

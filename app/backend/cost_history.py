@@ -17,6 +17,7 @@ Nothing here writes data. Figures are descriptive history, not a market price.
 """
 import datetime
 import difflib
+import whole_parts
 import functools
 import math
 import re
@@ -563,15 +564,17 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
                         continue
                     unit, net, qty = priced
                     supplier = suppliers.get(sid) or {}
-                    entries.append({
+                    parts = [(p['description'], p['rate'], p['amount'], p['qty'], p['uom'], f'~{n}') for n, p in enumerate(whole_parts.of(bid), 1)]      # 1D30: the fees of a whole quotation, not "Port & handling"
+                    for fee, unit, net, qty, uom, part in parts or [(name, unit, net, qty, str(bid.get('uom') or ''), '')]:
+                      entries.append({
                         'source': 'quotation', 'basis': 'QUOTED',
                         'label': 'Job ' + str(job_numbers.display(doc.get('quotationNumber')) or '') + (' · selected' if selected == sid and decision == 'Finalized' else ''),
                         'date': date, 'supplier': str(supplier.get('name') or ''), 'supplierShort': '',
-                        'fee': name[:220], 'feeText': name, 'origin': str(meta.get('origin') or ''), 'dest': str(meta.get('destination') or ''),
-                        'equipment': equipment_set(name + ' ' + spec + ' ' + str(bid.get('uom') or '')),
-                        'qty': qty, 'uom': str(bid.get('uom') or ''), 'net': net, 'unitRate': unit,
+                        'fee': fee[:220], 'feeText': fee, 'origin': str(meta.get('origin') or ''), 'dest': str(meta.get('destination') or ''),
+                        'equipment': equipment_set(fee + ' ' + spec + ' ' + uom),
+                        'qty': qty, 'uom': uom, 'net': net, 'unitRate': unit,
                         'ref': str(doc.get('quotationNumber') or ''), 'project': str(meta.get('project') or ''),
-                        'doRef': '', 'status': decision, 'trusted': decision.upper() in ('FINALIZED','APPROVED') and selected==sid, 'id': f"Q{doc.get('id')}:{row.get('id')}:{sid}"})
+                        'doRef': '', 'status': decision, 'trusted': decision.upper() in ('FINALIZED','APPROVED') and selected==sid, 'id': f"Q{doc.get('id')}:{row.get('id')}{part}:{sid}"})
     posted_keys={entry['verifiedKey'] for entry in entries if entry.get('verifiedKey')}
     for rec in reviews or ():
         if not isinstance(rec, dict) or (exclude_review and rec.get('id') == exclude_review):

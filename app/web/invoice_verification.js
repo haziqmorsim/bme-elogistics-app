@@ -47,7 +47,7 @@ E('supplier').addEventListener('change',()=>{if(state.selecting||!state.ocr||sta
 E('quote').onchange=async()=>{const id=E('quote').value;state.quote=null;state.pickUsed=false;E('supplier').innerHTML='<option value="">Loading…</option>';if(!id)return;
 try{const o=await api('/api/quotation-board/'+id);state.quote=o.quotation;
  // 1D21: an approved job has one supplier that may send the invoice — it is marked and taken at once
- const won=quoteWinner(state.quote);E('supplier').innerHTML='<option value="">Choose supplier</option>'+state.quote.suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}${s.id===won?' · chosen':''}</option>`).join('');
+ const won=quoteWinner(state.quote);E('supplier').innerHTML='<option value="">Choose supplier</option>'+state.quote.suppliers.filter(s=>String(s.name||'').trim()||s.id===won).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}${s.id===won?' · chosen':''}</option>`).join('');
  if(won){E('supplier').value=won;if(E('supplier').value===won)E('supplier').dispatchEvent(new Event('change',{bubbles:true}))}}catch(e){msg(e.message,true)}};
 function quoteWinner(q){const st=q&&((q.managementDecision&&q.managementDecision.status)||q.status);return (st==='Finalized'||st==='Approved')&&q.selectedSupplierId&&(q.suppliers||[]).some(s=>s.id===q.selectedSupplierId)?q.selectedSupplierId:'';}
 // Navigation stays in the parent workspace, never inside this iframe.
@@ -907,7 +907,7 @@ if(typeof window!=='undefined')window.BMPageContext=function(){
 const canMatch=r=>r&&typeof stageOf==='function'&&!['VerifiedQuotation','Confirmed'].includes(r.status)&&(['USER_REVIEW','RETURNED_USER'].includes(stageOf())?canPrepare()||canApprove():['MANAGER_REVIEW','RETURNED_MANAGER'].includes(stageOf())&&canApprove());
 function matchWords(r,q){return r.status==='VerifiedQuotation'?['ok','Approved']:r.matchBasis==='manual'?[q?'you':'none',`${q?'Chosen':'Set'} by ${r.matchedBy||'a person'}`]:q?['ok',r.matchBasis==='amount'?'AI, by the amount':'AI matched']:['none','Not matched'];}
 function matchSelect(rec,r){
- const all=rec.quoteFeeOptions||[],num=v=>{const n=parseFloat(v);return Number.isFinite(n)?String(+n.toFixed(3)):'';};
+ const all=(rec.quoteFeeOptions||[]).filter(q=>!q.group||q.id===r.quoteRowId),num=v=>{const n=parseFloat(v);return Number.isFinite(n)?String(+n.toFixed(3)):'';};
  const text=q=>`${q.description}${q.matchDescription&&q.matchDescription!==q.description?' · '+q.matchDescription:''} — ${q.total===null||q.total===undefined?'no price':'RM '+fmtMoney(q.total)}${num(q.qty)?` (${num(q.qty)} ${q.uom||''})`.replace(' )',')'):''}`;
  const users=new Map();(rec.lines||[]).forEach((x,i)=>{if(x.id!==r.id&&x.quoteRowId){if(!users.has(x.quoteRowId))users.set(x.quoteRowId,[]);users.get(x.quoteRowId).push(i+1)}});
  const near=(r.alternatives||[]).filter(a=>a&&Number(a.score)>=.4).map(a=>a.id),rank=q=>{const i=near.indexOf(q.id);return i<0?99:i;};
@@ -918,7 +918,7 @@ function matchSelect(rec,r){
 }
 function matchPanelHtml(rec){
  const L=rec.lines||[],Q=rec.quoteFeeOptions||[];if(!L.length||!Q.length)return '';
- const by=new Map(Q.map(q=>[q.id,q])),done=L.filter(r=>by.has(r.quoteRowId)).length,used=new Set(L.map(r=>r.quoteRowId)),left=Q.filter(q=>!used.has(q.id)&&q.total!==null&&q.total!==undefined);
+ const by=new Map(Q.map(q=>[q.id,q])),done=L.filter(r=>by.has(r.quoteRowId)).length,used=new Set(L.map(r=>r.quoteRowId)),left=Q.filter(q=>!q.group&&!used.has(q.id)&&!used.has(String(q.id).split('~')[0])&&q.total!==null&&q.total!==undefined);
  const edit=L.some(canMatch),open=state.matchOpen&&state.matchOpen.id===rec.id?state.matchOpen.on:edit&&L.some(r=>!by.has(r.quoteRowId)&&r.matchBasis!=='manual');
  const rows=!open?'':`<div class="vx-match-rows"><div class="vx-match-r head"><span>Fee on the invoice</span><span>Fee of the job</span><span></span></div>${L.map((r,i)=>{const q=by.get(r.quoteRowId),[tone,w]=matchWords(r,q),n=parseFloat(r.quantity);
   return `<div class="vx-match-r"><span class="a"><b><em>${i+1}</em>${esc(r.description||'Unknown fee')}</b><small>${r.netRM===null||r.netRM===undefined||r.netRM===''?'no amount':'RM '+fmtMoney(r.netRM)}${Number.isFinite(n)?` (${+n.toFixed(3)} ${esc(r.uom||'')})`:''}</small></span>${matchSelect(rec,r)}<span class="w vx-match-${tone}">${esc(w)}</span></div>`;}).join('')}</div>
@@ -1172,7 +1172,7 @@ async function saveSideExplanation(form){
   const left=dashboardData(state.record).rows.filter(x=>x.needsExplanation);
   const nextUp=left.find(x=>x.id!==lineId);
   msg(`Reason saved. ${left.length?left.length+' fee(s) still need a reason.':'Every difference has a reason — press Submit to Manager.'} Journey unchanged.`);
-  if(here)showSide(nextUp?nextUp.id:lineId);
+  if(here){if(nextUp||left.length)showSide(nextUp?nextUp.id:lineId);else{closeSide();E('review').querySelector('.vx-flow,.vx-flow-card')?.scrollIntoView({behavior:'smooth',block:'start'})}}   // 1D30: the last one: back to the button that sends it
  }catch(err){status.textContent='Not saved: '+err.message;status.classList.add('bad');btn.disabled=false;}
 }
 // ───────── V132A · formatting + quotation → invoice bridge (waterfall) ─────────

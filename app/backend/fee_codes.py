@@ -185,6 +185,12 @@ def _dest_start(fees, doc):
     """Index of the first destination fee, or None. A fee that says it is a destination charge starts that part; with a
     "DESTINATION CHARGES" heading on the page, so does the first charge printed a second time (not right after itself)."""
     marked = next((i for i, f in enumerate(fees) if DEST_WORDS.search(_core(_desc(f)))), None)
+    # 1D30: on an import invoice "Import customs clearance" is one of the arrival fees, not the start of them: the fees before it are at
+    # arrival too ("Ocean freight, THC, D/O fee, Import customs …") — unless the same fee stands on both sides of it
+    if marked is not None and direction(doc) == 'import' and not re.search(r'\bORIGIN\b|\bEXPORT\b|\bEX[\s-]?WORKS\b|\bEXW\b', ' | '.join(_desc(f) for f in fees)):
+        kinds = lambda L: {_kind(_core(_desc(f))) for f in L} - {None, ''}
+        if not kinds(fees[:marked]) & kinds(fees[marked:]):
+            marked = None
     heading = any(isinstance(c, (list, tuple)) and len(c) > 1 and c[1] == 'dest' for c in doc.get('sectionCuts') or []) or \
         any(HEADING.search(str(x)) for x in doc.get('_ctx') or [])
     again = None

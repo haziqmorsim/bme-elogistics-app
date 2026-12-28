@@ -27,7 +27,7 @@ cob = read('web/bm_cobalt.css')
 check('the design layer has both palettes', '--c-canvas:#eef1f5' in cob and '--c-canvas:#0a1222' in cob and '--c-cobalt:#1d4fb8' in cob and '--c-cobalt:#7aa2ff' in cob)
 check('… and outranks the older layers (five ids)', cob.count('html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e)') > 100)
 pages = ['index.html', 'quotation_workbench.html', 'invoice_verification.html', 'quotation_packing_list.html', 'profile.html', 'admin.html',
-         'supplier_form.html', 'driver.html', 'login.html', 'register.html', 'forgot-password.html', 'accept-invite.html']
+         'driver.html', 'login.html', 'register.html', 'forgot-password.html', 'accept-invite.html']
 for pg in pages:
     links = re.findall(r'<link rel="stylesheet" href="([^"?]+)', read('web/' + pg))
     last = [l.lstrip('/') for l in links if 'bm_cobalt_vx' not in l]

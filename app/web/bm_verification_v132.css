@@ -728,3 +728,5 @@ html[data-theme="light"] .bm-explain-upload-status.bad { color:#9f2638; }
 .vx-match-one .vx-match-msg{padding:0}
 .vx-match-one .vx-match-msg:empty{display:none}
 @media(max-width:760px){.vx-match-r{grid-template-columns:minmax(0,1fr)}.vx-match-r.head{display:none}}
+/* 1D30: the number, the count and the ticks are asked once, beside what was read; these fields only hold what is typed there */
+.vx-twice{display:none!important}

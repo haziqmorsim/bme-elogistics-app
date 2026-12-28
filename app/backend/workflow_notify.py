@@ -570,6 +570,67 @@ def delivery_event(ref_id, user_ids, title, body, base_url='', database=None, st
         return 0
 
 
+# ── 1D30: a supplier sent its prices through a link, and what became of them ──────────────────────────────────────
+def price_event(rec, stage, title, body, actor=None, base_url='', database=None):
+    """Tell who asked for the price and who approves: the bell, and an e-mail with a button that opens it. stage 'answered': the
+    approvers have something to do; 'approved' / 'rejected' / 'returned': decided (their "to do" is done). Never raises."""
+    try:
+        initialize(database)
+        actor = actor or {}
+        ref = str(rec.get('id'))
+        link = ((base_url or '').rstrip('/') + '/index.html#open=price:' + ref) if base_url else ''
+        mail = email_delivery.configured()
+        with _open(database) as conn:
+            _ensure(conn)
+            rows = [r for r in conn.execute('SELECT id,username,display_name,email,role,permissions,active FROM bm_users').fetchall() if int(r['active'] or 0) == 1]
+            told = {str(x[0]) for x in conn.execute("SELECT DISTINCT user_id FROM bm_notifications WHERE kind='price' AND ref_id=?", (ref,)).fetchall()}
+            owner = str(rec.get('createdByUserId') or '')
+            able = [r for r in rows if _approver(r) and _can_see(r, 'quotedata')] or [r for r in rows if r['role'] == 'admin']
+            ids = {str(r['id']) for r in able}
+            jobs = []
+            for r in rows:
+                uid = str(r['id'])
+                if uid != owner and not (uid in ids if stage == 'answered' else uid in told):
+                    continue
+                act = stage == 'answered' and uid in ids
+                text = ('To do: Please look at the prices, then approve them or send them back.\n' if act else '') + body
+                email = (r['email'] or '').strip()
+                mine = uid == str(actor.get('id') or '')            # who pressed the button needs no e-mail about it
+                status = ('queued' if mail else 'off') if email and not mine else 'no e-mail'
+                cur = conn.execute('INSERT INTO bm_notifications(user_id,kind,ref_id,stage,title,body,actor_name,created_at,email_status) '
+                                   'VALUES(?,?,?,?,?,?,?,?,?) RETURNING id', (r['id'], 'price', ref, stage, title[:300], text[:3000], str(actor.get('displayName') or actor.get('username') or 'Supplier')[:120], now(), status))
+                row = cur.fetchone()
+                if mail and email and not mine:
+                    jobs.append((row[0] if row else None, {'name': r['display_name'] or r['username'], 'email': email, 'act': act}))
+            conn.commit()
+        if jobs:
+            def run():
+                for nid, p in jobs:
+                    status = 'sent'
+                    try:
+                        try:
+                            designed = email_templates.notice(p['name'], title, body, link, todo='Please look at the prices, then approve them or send them back.' if p['act'] else '', act=p['act'], button_text='Open the prices')
+                        except Exception:   # noqa: BLE001
+                            designed = None
+                        email_delivery.send_notice(p['email'], 'BoilerMech · ' + title, f"Hello {p['name']},\n\n{body}\n\n" + (f'Open the prices: {link}\n\n' if link else '')
+                                                   + 'You get this e-mail because you asked for this price or approve prices.', designed, kind='price request')
+                    except Exception:   # noqa: BLE001 — an e-mail must never break the supplier's page
+                        status = 'failed'
+                    try:
+                        with _open(database) as conn:
+                            conn.execute('UPDATE bm_notifications SET email_status=? WHERE id=?', (status, nid))
+                            conn.commit()
+                    except Exception:   # noqa: BLE001
+                        pass
+            if SYNC or os.environ.get('BM_TEST_SQLITE'):
+                run()
+            else:
+                threading.Thread(target=run, daemon=True, name='bm-price-mail').start()
+        return len(jobs)
+    except Exception:   # noqa: BLE001
+        return 0
+
+
 # ── 1C85: a supplier's quotation replaced by a new one ──────────────────────────────────────────────────────────────
 def quote_replaced(kind, ref_id, info, actor, base_url='', database=None):
     """Tell the managers and the COO that a quotation was replaced: which record, which supplier, from where to where,

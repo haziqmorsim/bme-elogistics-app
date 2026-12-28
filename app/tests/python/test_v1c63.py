@@ -326,9 +326,9 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     except dl.LinkStopped:
         check('driver link stopped: two hours after Delivered', True)
 srv = read('server.py')
-check('driver link: its own page and API, answered before the sign-in gate, nothing else open', "if self._driver('GET',url):return" in srv and "if self._driver('POST',url):return" in srv
+check('driver link: its own page and API, answered before the sign-in gate, nothing else open', "if self._driver('GET',url) or" in srv and "if self._driver('POST',url) or" in srv
       and "re.fullmatch(r'/driver/([A-Za-z0-9_-]{30,64})/?',url)" in srv and "'X-Robots-Tag','noindex, nofollow'" in srv and "'Referrer-Policy','no-referrer'" in srv)
-check('driver link: the key never goes into the server log', "msg=re.sub(r'(/(?:api/)?driver/)[A-Za-z0-9_-]{20,}',r'\\1•••',msg)" in srv)
+check('driver link: the key never goes into the server log', "msg=re.sub(r'(/(?:api/)?(?:driver|price)/)[A-Za-z0-9_-]{20,}',r'\\1•••',msg)" in srv)
 check('driver page: photos made small on the phone, sent when there is signal, Now with the place', all(x in read('web/driver.js') for x in ('function shrink(file)', "addEventListener('online'", 'function whereNow()', "credentials:'same-origin'")))
 check('office: Driver link in the head, Share a summary in the menu, a dialog to make / send / stop it', 'function driverLinkDialog(made)' in dj and "data-act=\"driverlink\"" in dj and "'/driver-link/stop'" in dj and 'Share a summary' in dj)
 check('office: Save under the Trip & vehicle, Times and Notes tabs', "{details:'Save details',times:'Save the times',notes:'Save the notes'}" in dj)

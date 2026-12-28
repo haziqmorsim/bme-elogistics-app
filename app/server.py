@@ -15,7 +15,7 @@ import hosted_transfer
 _EXCEL_JS_LOCK=threading.Lock()   # 1C42: one build of the Excel register file at a time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlsplit, parse_qs, unquote, urljoin
+from urllib.parse import urlsplit, parse_qs, unquote, quote as url_quote, urljoin
 import pymupdf as fitz
 from assistant_engine import answer, QUERY_ENGINE_VERSION
 from invoice_api import scan_pdf, scan_text, validate_and_import
@@ -1181,7 +1181,7 @@ class Handler(SimpleHTTPRequestHandler):
             msg=format%args
         except Exception:
             msg=format
-        msg=re.sub(r'(/(?:api/)?driver/)[A-Za-z0-9_-]{20,}',r'\1•••',msg)
+        msg=re.sub(r'(/(?:api/)?(?:driver|price)/)[A-Za-z0-9_-]{20,}',r'\1•••',msg)   # 1D30: nor a supplier's link
         _sys.stderr.write('%s - - [%s] %s\n'%(self.address_string(),self.log_date_time_string(),msg))
 
     def respond(self, status, payload):
@@ -1781,6 +1781,107 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]}) or True
         except deliveries.Conflict as exc:return self.respond(409,{'error':str(exc)[:200]}) or True
 
+    # 1D30 · the supplier's link: one form for its prices, without an account, nothing else of the system
+    _PRICE_FILES={'/price_form.js':'application/javascript; charset=utf-8','/price_form.css':'text/css; charset=utf-8'}
+    def _price_link(self,method,url):
+        """True when this request was the supplier form's (answered here, before the sign-in gate)."""
+        if not (url.startswith('/price/') or url.startswith('/api/price/') or url in self._PRICE_FILES):return False
+        import price_requests
+        web=Path(__file__).resolve().parent/'web'
+        def plain(code,body,kind):
+            self.send_response(code);self._bm_no_cache_sent=True
+            self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)))
+            self.send_header('Cache-Control','no-store');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Robots-Tag','noindex, nofollow')
+            self.send_header('X-Frame-Options','DENY');self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers();self.wfile.write(body)
+        if url in self._PRICE_FILES and method=='GET':
+            try:return plain(200,(web/url[1:]).read_bytes(),self._PRICE_FILES[url]) or True
+            except OSError:return self.respond(404,{'error':'Not found'}) or True
+        if method=='GET' and re.fullmatch(r'/price/[A-Za-z0-9_-]{30,64}/?',url):
+            try:return plain(200,(web/'price_form.html').read_bytes(),'text/html; charset=utf-8') or True
+            except OSError:return self.respond(404,{'error':'Not found'}) or True
+        m=re.fullmatch(r'/api/price/([A-Za-z0-9_-]{30,64})(/file)?',url)
+        if not m or method not in ('GET','POST'):return self.respond(404,{'error':'Not found'}) or True
+        tok=m.group(1)
+        try:
+            if method=='GET' and not m.group(2):
+                try:ours=bool(self._current_user())
+                except Exception:ours=False
+                return self.respond(200,{**price_requests.public(tok,look=ours),'ours':ours}) or True
+            if method!='POST':return self.respond(404,{'error':'Not found'}) or True
+            if not _same_origin(self.headers) or self.headers.get('Sec-Fetch-Site','').lower()=='cross-site':return self.respond(403,{'error':'Open the link itself to fill in the form'}) or True
+            if m.group(2):
+                n=int(self.headers.get('Content-Length','0') or 0)
+                if not 0<n<=price_requests.MAX_FILE:return self.respond(413,{'error':'The file must be under 4 MB'}) or True
+                return self.respond(200,{'file':price_requests.add_file(tok,self.rfile.read(n),unquote(self.headers.get('X-Original-Filename','') or ''))}) or True
+            seen,rec=price_requests.answer(tok,self._json_body(120000))
+            if not rec['again']:self._price_news(rec,'answered',None)
+            return self.respond(200,seen) or True
+        except price_requests.LinkClosed as exc:return self.respond(410,{'error':'This link is no longer active. Please ask BoilerMech for a new one.' if str(exc)=='stopped' else 'The last day to answer is over. Please contact BoilerMech.','closed':str(exc)}) or True
+        except KeyError:return self.respond(404,{'error':'This link is not right. Please check that you copied all of it.'}) or True
+        except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:300]}) or True
+    def _price_news(self,rec,stage,user):
+        import price_requests
+        a=rec.get('answer') or {};who=rec.get('supplier') or a.get('company') or 'A supplier';route=f"{rec['origin']} → {rec['destination']}"
+        t=price_requests.total(a,rec['load']);money=' + '.join(f"{'RM' if k=='MYR' else k} {f+s:,.2f}" for k,(f,s) in t.items())
+        by=str((user or {}).get('displayName') or (user or {}).get('username') or '')
+        title={'answered':(f'{who} sent its prices' if rec.get('first') else f'{who} changed its prices'),'approved':f'Prices of {who} approved','rejected':f'Prices of {who} turned down','returned':f'Prices sent back to {who}'}[stage]
+        note={'returned':rec.get('note'),'rejected':rec.get('decisionNote')}.get(stage)
+        body='\n'.join(x for x in (f"Price request: {rec['no']} · {route}",price_requests.load_words(rec['load']),('Total: '+money if money else 'It sent its quotation as a file'),(f"Quotation: {rec.get('recordNo')} in Quote Data" if stage=='approved' and rec.get('recordNo') else ''),(f'By: {by}' if by else ''),(f'Note: {note}' if note else '')) if x)
+        workflow_notify.price_event(rec,stage,title,body,actor=user,base_url=self._base_url(),database=DB)
+    def _price_requests_api(self,method,url,user):
+        """/api/price-requests: ask suppliers for a price, and decide on what they send (Quote Data access; deciding: the Approve right)."""
+        import price_requests as pr, quote_records
+        edit=access.allowed(user,'quotedata','edit');decide=edit and access.can_approve(user)
+        one=lambda r:pr.shown(r,edit)
+        try:
+            if method=='GET':
+                if url=='/api/price-requests':
+                    return self.respond(200,{'requests':[one(r) for r in pr.listing()],'canEdit':edit,'canApprove':decide,'path':os.environ.get('BM_BASE_PATH','')+'/price/','base':self._base_url(),
+                        'usual':{m+'|'+d:pr.usual_fees(m,d) for m in pr.MODES for d in ('','Export','Import','Domestic')}})
+                if url=='/api/price-requests/suppliers':
+                    q=parse_qs(urlsplit(self.path).query or '');g=lambda k:(q.get(k) or [''])[0][:160]
+                    return self.respond(200,pr.suppliers(g('from'),g('to')))
+                m=re.fullmatch(r'/api/price-requests/([a-fA-F0-9-]{36})(/same|/file)?',url)
+                if not m:return self.respond(404,{'error':'Not found'})
+                rec=pr.get(m.group(1))
+                if m.group(2)=='/same':return self.respond(200,{'same':pr.same_before(rec) if rec.get('answer') else []})
+                if m.group(2)=='/file':
+                    f=(rec.get('answer') or {}).get('file')
+                    if not f:return self.respond(404,{'error':'No file was sent'})
+                    import supplier_document_import as sdi
+                    blob=sdi.source_path(f['sha'],f['ext']).read_bytes()
+                    kind={'.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}.get(f['ext'],'application/octet-stream')
+                    self.send_response(200);self._bm_no_cache_sent=True
+                    self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(blob)));self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','private, no-store')
+                    self.send_header('Content-Disposition',('inline' if f['ext']!='.xlsx' else 'attachment')+"; filename*=UTF-8''"+url_quote(f['name']));self.end_headers()
+                    return self.wfile.write(blob)
+                return self.respond(200,{'request':one(rec)})
+            req=self._json_body(200000)
+            if url=='/api/price-requests':return self.respond(200,{'requests':[one(r) for r in pr.create(req,user)]})
+            m=re.fullmatch(r'/api/price-requests/([a-fA-F0-9-]{36})/(stop|reopen|send-back|reject|approve|delete)',url)
+            if not m:return self.respond(404,{'error':'Not found'})
+            rid,what=m.groups();rid=rid.lower()
+            if what in ('send-back','reject','approve') and not decide:return self.respond(403,{'error':'Approving prices needs the Approve right. A manager can do it, or an administrator can give it to you in User Management'})
+            if what=='delete':
+                if not decide and pr.get(rid).get('answer'):return self.respond(403,{'error':'The supplier has sent its prices. A manager can delete this request'})
+                return self.respond(200,pr.remove(rid,user))
+            if what=='stop':return self.respond(200,{'request':one(pr.stop(rid,user))})
+            if what=='reopen':return self.respond(200,{'request':one(pr.reopen(rid,user,req.get('replyBy') or ''))})
+            was=pr.get(rid)
+            if what=='approve':rec=pr.approve(rid,user,req.get('fx') if isinstance(req.get('fx'),dict) else None,str(req.get('replace') or '')[:40],str(req.get('at') or '')[:40])
+            elif what=='reject':rec=pr.reject(rid,req.get('note') or '',user)
+            else:rec=pr.send_back(rid,req.get('note') or '',user)
+            if was['status']!=rec['status']:
+                self._price_news(rec,{'approve':'approved','reject':'rejected'}.get(what,'returned'),user)
+                if what=='approve' and rec.get('replaced'):
+                    try:self._tell_replaced('quote',quote_records.get(rec['recordId']),user)
+                    except Exception:pass
+            return self.respond(200,{'request':one(rec)})
+        except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'\"")[:200]})
+        except quote_records.Conflict as exc:return self.respond(409,{'error':str(exc)[:300]})
+        except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+
     def _history_ledger(self):
         """The fee ledger the History check compares with: the baseline fees with their overrides (read-only)."""
         baseline=load_baseline_fees();state=get_state()
@@ -1796,7 +1897,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         url=urlsplit(self.path).path
-        if self._driver('GET',url):return
+        if self._driver('GET',url) or self._price_link('GET',url):return
         if url=='/sw.js':
             # 1C39: the service worker carries the build: a new deployment (or a restart here) gives the browsers a new
             # one, which drops the scripts / styles kept from the old build. Until then those come from the browser,
@@ -1847,7 +1948,7 @@ class Handler(SimpleHTTPRequestHandler):
         # Block serving source code, environment/configuration and invoice sources as static files.
         if url=='/admin.html' and not access.can_manage_users(self._current_user()):return self._no_page('User Management')
         for page,module,name in (('/invoice_verification.html','verification','AI Verification'),('/quotation_workbench.html','quotation','Jobs'),
-                                 ('/quotation_packing_list.html','packing','Packing List'),('/supplier_form.html','supplier','Supplier quotation form')):
+                                 ('/quotation_packing_list.html','packing','Packing List')):
             if url==page and not access.allowed(self._current_user(),module):return self._no_page(name)
         if url=='/':self.path='/index.html';url='/index.html'
         if url=='/api/quotation-audit':
@@ -2191,6 +2292,7 @@ class Handler(SimpleHTTPRequestHandler):
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
             except ValueError as exc:return self.respond(422,{'error':str(exc)[:300]})
             return self.respond(404,{'error':'Not found'})
+        if url.startswith('/api/price-requests'):return self._price_requests_api('GET',url,self._current_user())   # 1D30
         if url=='/api/quote-records':   # 1C52: supplier rates per From → To route
             import quote_records, route_side
             rows=quote_records.listing()   # 1D20: and the country (in Malaysia the state) of each place, for the list of routes
@@ -2571,7 +2673,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.command!='HEAD':self.wfile.write(body)
     def do_POST(self):
         url=urlsplit(self.path).path
-        if self._driver('POST',url):return
+        if self._driver('POST',url) or self._price_link('POST',url):return
         if url.startswith('/api/auth/'):return self._auth_api_safe('POST',url)
         if self._auth_gate('POST',url):return
         user=self._current_user()
@@ -3495,6 +3597,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header('Content-Length',str(len(blob)));self.send_header('Cache-Control','no-store')
                 self.end_headers();self.wfile.write(blob);return
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)[:300]})
+        if url.startswith('/api/price-requests'):return self._price_requests_api('POST',url,user)   # 1D30
         if url.startswith('/api/quote-records'):
             # 1C52 · quote records: supplier + From → To (master list) + the scanned quotation's rates
             import quote_records

@@ -94,7 +94,7 @@ index = read('web/index.html')
 check('hub uses the Atlas design layer', 'data-bm-skin="atlas"' in index and re.search(r'bm_v164_design\.css\?v=(164A|[1-9][A-Z])', index) and re.search(r'bm_v164_design\.js\?v=(164A|[1-9][A-Z])', index))
 check('hub loads the 3D modules', all(re.search(re.escape(f) + r'\?v=(164[A-Z]|[1-9][A-Z]\w*)\b', index) for f in ('bm3d.js', 'bm3d_world.js', 'journey_flow3d.js', 'journey_guide_data.js', 'bm_geo.js', 'insights_map3d.js', 'bm_intro.js')))
 check('design layer is loaded after the older layers', index.index('bm_v164_design.css') > index.index('bm_v139_future.css'))
-for page in ('web/quotation_workbench.html', 'web/invoice_verification.html', 'web/profile.html', 'web/admin.html', 'web/supplier_form.html'):
+for page in ('web/quotation_workbench.html', 'web/invoice_verification.html', 'web/profile.html', 'web/admin.html'):
     src = read(page)
     links = re.findall(r'<link rel="stylesheet" href="([^"]+)"', src)
     mine = [i for i, h in enumerate(links) if re.search(r'bm_v164_pages\.css\?v=(164[A-Z]|[1-9][A-Z]\w*)', h)]

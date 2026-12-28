@@ -353,6 +353,8 @@ function wholeByKind(recs){const cg=jobCargo();const C0=QC();const cells=new Map
       const id='K:'+k;const c=cells.get(r.id+'|'+id)||{typeKey:id,rate:0,qty:1,uom:'LOT',sst:0,fees:[],quote:{src:'qr',id:r.id,lineId:'',ref:r.recordNo||'Quote record',where:'Quote records',vehicle:'',rate:0,per:'LOT',lorries:1,
         validUntil:r.validUntil||'',state:r.state==='Valid'?'valid':'expired',route:`${normTxt(r.origin)} → ${normTxt(r.destination)}`,at:today()}};
       c.rate=Math.round((c.rate+row.amount)*100)/100;if(row.line.sst)c.sst=r6(c.sst+row.amount*(Number(r.sstPercent)||0)/100);
+      // 1D30: the fees themselves are kept with the price: the invoice is compared with them, the work order lists them
+      {const q=Number(row.qty)>0?Number(row.qty):1,rt=Math.round(row.amount/q*1e4)/1e4;(c.quote.parts=c.quote.parts||[]).push({d:normTxt(row.line.type).slice(0,200),a:Math.round(row.amount*100)/100,r:Math.abs(rt*q-row.amount)<.006?rt:Math.round(row.amount*100)/100,q:Math.abs(rt*q-row.amount)<.006?q:1,u:String(row.line.uom||'')})}
       c.fees.push(`${normTxt(row.line.type)} ${money(row.amount)}`);c.quote.rate=c.rate;c.quote.vehicle=c.fees.join(' · ').slice(0,300);
       cells.set(r.id+'|'+id,c);seen.add(id)}}
   const cgw=cargoWords();

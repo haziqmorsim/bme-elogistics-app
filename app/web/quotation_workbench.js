@@ -404,7 +404,7 @@ window.BMQuotationLibrary={exportCsv:exportLibraryCsv,open:id=>openById(id),crea
  list:async q=>{if(!$('#quoteEditor').hidden)await saveThenLeave();const i=$('#librarySearch');if(i){i.value=String(q||'');i.dispatchEvent(new Event('input',{bubbles:true}))}},
  // 1D19: Quote Data's "Start a job" — Start a job opens with the quotation's From, To and type filled in (a job open is saved first)
  start:async pre=>{if(window.BM_QUOTATION_CAN_EDIT===false){toast('Job edit access is required to start a job.');return false}
-  if(!$('#quoteEditor').hidden){await saveThenLeave();if(!$('#quoteEditor').hidden)return false}QS.nextPre={o:String(pre?.origin||'').trim(),d:String(pre?.destination||'').trim(),dir:JOB_DIRS.includes(pre?.direction)?pre.direction:'',want:pre?.want||null};await qtOpen();return true}};
+  if(!$('#quoteEditor').hidden){await saveThenLeave();if(!$('#quoteEditor').hidden)return false}QS.nextPre={o:String(pre?.origin||'').trim(),d:String(pre?.destination||'').trim(),dir:JOB_DIRS.includes(pre?.direction)?pre.direction:'',want:pre?.want||null,project:String(pre?.project||'').trim().slice(0,120)};await qtOpen();return true}};
 // 1C61: Ctrl S / ⌘ S saves the open quotation (the same as Save quotation)
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||String(e.key).toLowerCase()!=='s')return;
  if(!doc||$('#quoteEditor')?.hidden)return;e.preventDefault();const b=document.getElementById('saveQuotation');if(b&&!b.disabled)b.click();else save()},true);
@@ -1180,7 +1180,7 @@ function refreshManagementStatus(){
  const select=$('#finalSupplierSelect'),last=select.dataset.picked||doc.selectedSupplierId||'';
  // 1C65: the supplier that priced every fee at the lowest total is chosen for the manager (who can still pick another)
  const rec=qxRecommended();
- select.innerHTML='<option value="">Choose winning supplier</option>'+doc.suppliers.map((s,i)=>{const t=tot(s);return `<option value="${esc(s.id)}">${esc(s.name||'Supplier '+(i+1))}${t.priced?` · RM ${MONEY(t.gross)}${t.complete?'':' · '+t.priced+'/'+t.total+' priced'}`:''}${rec&&rec.id===s.id?' · lowest complete':''}</option>`}).join('');
+ select.innerHTML='<option value="">Choose winning supplier</option>'+doc.suppliers.map((s,i)=>{const t=tot(s);if(!String(s.name||'').trim()&&!t.priced)return '';return `<option value="${esc(s.id)}">${esc(s.name||'Supplier '+(i+1))}${t.priced?` · RM ${MONEY(t.gross)}${t.complete?'':' · '+t.priced+'/'+t.total+' priced'}`:''}${rec&&rec.id===s.id?' · lowest complete':''}</option>`}).join('');
  if(doc.suppliers.some(s=>s.id===last))select.value=last;else if(rec&&!locked)select.value=rec.id;
  try{const nm=meName();if(nm){const mi=$('[data-meta="managerName"]'),pi=$('[data-meta="preparedBy"]');if(mi&&!mi.value)mi.placeholder=`${nm} — filled in when you approve`;if(pi&&!pi.value)pi.placeholder=`${nm} — filled in when you send it`}}catch(_){}
  const why=$('#finalSupplierWhy');if(why)why.textContent=locked&&!waiting?'':rec?(select.value===rec.id?`Chosen for you: ${rec.name} has the lowest total of the suppliers that priced every fee (RM ${MONEY(rec.gross)}). Pick another if the scope differs.`:`Lowest complete total: ${rec.name} · RM ${MONEY(rec.gross)}.`):'No supplier has priced every fee yet.';
@@ -3312,7 +3312,7 @@ function qtRenderBlank(){
  // what only one type of job asks for is kept while another type is looked at
  for(const id of ['qtBTerm','qtBCbm','qtBSite','qtBPickup','qtBDelivery']){const el=$('#'+id);if(el)QS.typed[id]=el.value}
  const keep={p:$('#qtBProject')?.value,c:$('#qtBCustomer')?.value,site:QS.typed.qtBSite,o:$('#qtBOrigin')?.value,d:$('#qtBDestination')?.value,t:QS.typed.qtBTerm,cbm:QS.typed.qtBCbm,w:$('#qtBWeight')?.value,trips:$('#qtBTrips')?.value};
- if(QS.pre){if(keep.o===undefined)keep.o=QS.pre.o;if(keep.d===undefined)keep.d=QS.pre.d;const W=QS.pre.want;if(W){if(keep.cbm===undefined&&W.cbm)keep.cbm=String(W.cbm);if(keep.w===undefined&&W.kg)keep.w=String(W.kg);if(keep.trips===undefined&&W.trips)keep.trips=String(W.trips)}}   // 1D19: the route it was started from
+ if(QS.pre){if(keep.p===undefined&&QS.pre.project)keep.p=QS.pre.project;if(keep.o===undefined)keep.o=QS.pre.o;if(keep.d===undefined)keep.d=QS.pre.d;const W=QS.pre.want;if(W){if(keep.cbm===undefined&&W.cbm)keep.cbm=String(W.cbm);if(keep.w===undefined&&W.kg)keep.w=String(W.kg);if(keep.trips===undefined&&W.trips)keep.trips=String(W.trips)}}   // 1D19: the route it was started from
  const scrollTop=body.scrollTop;
  const scs=QS.data.scenarios||[];const sc=qsScenario();
  const cards=[`<button type="button" class="qt-scn${!QS.key?' on':''}" aria-pressed="${!QS.key}" data-qs-pick=""><strong>Empty worksheet</strong><small>Type your own suppliers and fees below</small></button>`,

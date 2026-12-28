@@ -1,0 +1,93 @@
+/* BoilerMech 1D30 — Quote Data › Price Requests (price_requests.js): what this tab has of its own; the lists, the filters and the
+   buttons are quote_data_ui.css. :is(.pq-app,#q…) is only there to outrank the older layers. Nothing scrolls sideways. */
+:is(.pq-app,#q#q#q#q#q#q) .pq-g{margin:0 0 14px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-gh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 18px;padding:12px var(--ql-x);border-bottom:1px solid var(--c-line);background:var(--c-plate2)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-gh>div{flex:1 1 340px;min-width:0;overflow-wrap:anywhere}
+:is(.pq-app,#q#q#q#q#q#q) .pq-gh b{display:block;font-size:16px;font-weight:600;color:var(--c-ink)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-gh span{font-size:13.5px;color:var(--c-ink3)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows{--cols:minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,1.1fr) 104px 16px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows .ql-pill:not(.t-ok,.t-soon,.t-end){background:var(--c-plate3);color:var(--c-ink2)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows .ql-tr>.pq-act{justify-content:flex-end}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows .ql-tr:first-child{border-top:0}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows .ql-tr.open{background:var(--c-plate2)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows .ql-tr.open>.ql-go{transform:rotate(180deg)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-rows .m{text-align:right}
+:is(.pq-app,#q#q#q#q#q#q) .pq-act{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) .pq-rows .ql-tr{grid-template-columns:minmax(0,1fr) auto 14px;gap:4px 12px;padding:12px var(--ql-x)}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) .pq-rows .n{grid-column:1/3;grid-row:1}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) .pq-rows .ql-go{grid-column:3;grid-row:1}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) .pq-rows .s{grid-column:1;grid-row:2}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) .pq-rows .m{grid-column:2/4;grid-row:2}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) .pq-rows .pq-act{grid-column:1/4;grid-row:3}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) .pq-rows .pq-act:empty{display:none}
+/* a request that is open */
+:is(.pq-app,#q#q#q#q#q#q) .pq-in{padding:14px var(--ql-x) 18px;border-top:1px solid var(--c-line);background:var(--c-plate2);overflow-wrap:anywhere}
+:is(.pq-app,#q#q#q#q#q#q) .pq-in>*+*{margin-top:14px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 22px;margin:0}
+:is(.pq-app,#q#q#q#q#q#q) .pq-facts dt{font-size:12.5px;color:var(--c-ink3)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-facts dd{margin:1px 0 0;font-weight:600;color:var(--c-ink);white-space:pre-line}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t{width:100%;border:1px solid var(--c-line);border-radius:var(--c-r2);border-collapse:separate;border-spacing:0;background:var(--c-plate);table-layout:auto}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t :is(th,td){padding:8px 12px;border:0;border-top:1px solid var(--c-line);background:none;color:var(--c-ink);font-size:14px;line-height:1.35;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t thead th{border-top:0;font-size:12.5px;font-weight:600;color:var(--c-ink3)}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t :is(th,td).r{text-align:right;font-variant-numeric:tabular-nums}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t td.r b{white-space:nowrap}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t small{display:block;font-size:12.5px;color:var(--c-ink3)}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t tfoot td{font-weight:600}
+:is(.pq-app,#q#q#q#q#q#q) table.pq-t tfoot tr:last-child td{font-size:16px}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t :is(th,td){padding:2px 12px;border:0;font-size:14px}
+/* a phone: a fee is two lines, its name and what it comes to, then the price and the lowest of the others */
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee{display:block}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee thead{display:none}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee :is(tbody,tfoot){display:block}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:7px 0;border-top:1px solid var(--c-line)}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee tbody tr:first-child{border-top:0}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee tbody td:first-child{font-weight:600}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee tbody td:last-child{grid-column:2;grid-row:1}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee tbody td:nth-child(2){text-align:left;grid-column:1;grid-row:2}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee tbody td:nth-child(3):not(:last-child){grid-column:2;grid-row:2}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.fee tbody td:nth-child(3):not(:last-child):not(:empty)::before{content:"others from ";font-size:12.5px;color:var(--c-ink3)}
+:is(.pq-app[data-w="s"],#q#q#q#q#q#q) table.pq-t.old :is(th,td){padding:8px 9px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-in h4{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--c-ink)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-note{padding:10px 13px;border-radius:var(--c-r2);background:var(--c-warnSoft);color:var(--c-warn);font-size:14px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-err{margin:0 0 12px;padding:10px 13px;border-radius:var(--c-r2);background:var(--c-badSoft);color:var(--c-bad);font-weight:600}
+:is(.pq-app,#q#q#q#q#q#q) .pq-ways{display:grid;gap:4px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-ways label{display:flex;align-items:flex-start;gap:9px;padding:4px 0;font-size:14px;color:var(--c-ink);cursor:pointer}
+:is(.pq-app,#q#q#q#q#q#q) .pq-ways input{flex:none;width:18px;height:18px;margin:1px 0 0;accent-color:var(--c-cobalt)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fx{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;font-size:14px;font-weight:600}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fx label{display:inline-flex;align-items:center;gap:8px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fx input{width:104px!important;min-height:38px;text-align:right}
+:is(.pq-app,#q#q#q#q#q#q) .pq-in :is(textarea,input[type=text]),:is(.pq-app,#q#q#q#q#q#q) .pq-fx input,:is(.pq-app,#q#q#q#q#q#q) .pq-new textarea{width:100%;padding:8px 11px;border:1px solid var(--c-line2);border-radius:var(--c-r2);background:var(--c-plate);color:var(--c-ink);font:500 14px/1.45 var(--c-sans)}
+:is(.pq-app,#q#q#q#q#q#q) :is(.pq-in,.pq-new) textarea{min-height:76px;resize:vertical}
+:is(.pq-app,#q#q#q#q#q#q) .pq-link{display:block;padding:9px 12px;border:1px solid var(--c-line2);border-radius:var(--c-r2);background:var(--c-plate);color:var(--c-ink2);font-size:13.5px;overflow-wrap:anywhere;user-select:all}
+:is(.pq-app,#q#q#q#q#q#q) .pq-more{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:13.5px;color:var(--c-ink3)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-more input[type=date]{min-height:34px;padding:4px 8px;border:1px solid var(--c-line2);border-radius:var(--c-r2);background:var(--c-plate);color:var(--c-ink);font:500 13.5px var(--c-sans)}
+:is(.pq-app,#q#q#q#q#q#q) .ql-btn.danger{color:var(--c-bad)}
+/* asking for a price */
+:is(.pq-app,#q#q#q#q#q#q) .pq-new{border-color:var(--c-cobalt);padding:18px 20px 20px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-new .ql-ph{margin-bottom:12px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-new h3{font-size:19px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-new .ql-fields+.ql-fields{margin-top:12px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-part{margin:18px 0 0;padding:16px 0 0;border-top:1px solid var(--c-line)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-part>h4{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--c-ink)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-part>h4 small{margin-left:6px;font-size:13px;font-weight:500;color:var(--c-ink3)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fees{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 22px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fees label{display:flex;align-items:baseline;gap:9px;padding:6px 0;font-size:14.5px;line-height:1.3;color:var(--c-ink);cursor:pointer;min-width:0}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fees input{flex:none;align-self:flex-start;width:18px;height:18px;margin:0;accent-color:var(--c-cobalt)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fees span{min-width:0;overflow-wrap:anywhere}
+:is(.pq-app,#q#q#q#q#q#q) .pq-fees small{color:var(--c-ink3);font-size:12.5px;white-space:nowrap}
+:is(.pq-app,#q#q#q#q#q#q) .pq-add{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;margin:10px 0 0}
+:is(.pq-app,#q#q#q#q#q#q) .pq-add .ql-f{flex:1 1 220px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-add .ql-f.k{flex:0 1 160px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 10px}
+:is(.pq-app,#q#q#q#q#q#q) .pq-chips:empty{display:none}
+:is(.pq-app,#q#q#q#q#q#q) .pq-chips button{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:34px;margin:0;padding:5px 13px;border:1px solid var(--c-line2);border-radius:999px;background:var(--c-plate);color:var(--c-ink2);font:600 13.5px/1.25 var(--c-sans);text-align:left;cursor:pointer}
+:is(.pq-app,#q#q#q#q#q#q) .pq-chips button[aria-pressed="true"]{border-color:var(--c-cobaltFill);background:var(--c-cobaltFill);color:var(--c-onCobalt)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-send{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:18px 0 0}
+:is(.pq-app,#q#q#q#q#q#q) .pq-send small,:is(.pq-app,#q#q#q#q#q#q) .pq-hint{font-size:13.5px;color:var(--c-ink3)}
+/* the links that are ready */
+:is(.pq-app,#q#q#q#q#q#q) .pq-ready{border-color:var(--c-good)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-ready li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 0;border-top:1px solid var(--c-line)}
+:is(.pq-app,#q#q#q#q#q#q) .pq-ready ul{margin:8px 0 0;padding:0;list-style:none}
+:is(.pq-app,#q#q#q#q#q#q) .pq-ready li b{flex:1 1 200px;font-weight:600;overflow-wrap:anywhere}
+:is(.pq-app,#q#q#q#q#q#q) .pq-old summary{font-weight:600;color:var(--c-ink);cursor:pointer}
+:is(.pq-app,#q#q#q#q#q#q) .pq-old table{margin-top:12px}

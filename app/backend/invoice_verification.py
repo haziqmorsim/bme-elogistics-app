@@ -10,6 +10,7 @@ import db_backend as db
 import audit_actor
 import job_numbers
 import route_side
+import whole_parts
 from invoice_scanner import suggest_code
 from invoice_api import amount, clean, CODE_PATTERN, iso_date
 import quotation_board
@@ -320,7 +321,7 @@ def ranked_matches(line, candidates):
     a=_equipment_text(line)
     for q in candidates:
         total=q.get('total')
-        if not q.get('id') or total is None:continue
+        if not q.get('id') or total is None or q.get('group'):continue
         if equipment_conflict(a,_equipment_text(q)):continue
         target=q.get('matchDescription') or q.get('description')
         if line.get('tripDetails'):
@@ -352,6 +353,7 @@ def money_equal(a,b):
 
 def proposed_matches(lines, candidates):
     """Reserve confident one-to-one matches across the whole invoice."""
+    candidates=[q for q in candidates if not q.get('group')]
     pending=list(enumerate(lines))
     available=list(candidates)
     proposals={}
@@ -539,11 +541,17 @@ def quote_rows(quotation,supplier_id):
             qty,fx=numeric(b.get('qty')),numeric(b.get('fx') or 1)
             if currency!='MYR' and (fx is None or fx<=1):rate=None
             total=round(rate*qty*fx,2) if rate is not None and qty is not None and fx is not None and rate>=0 and qty>0 and fx>0 else None
+            # 1D30: one price for a kind of fee, added up from a whole quotation: the invoice is compared with the fees in it. The sum
+            # itself stays for the checks that were matched to it before ('group').
+            parts=whole_parts.of(b)
+            for n,p in enumerate(parts,1):
+                out.append(_documented_quote_identity(quotation,supplier_id,{'id':f"{row.get('id') or ''}~{n}",'description':p['description'],'section':row.get('name') or section.get('name') or '',
+                            'tonnage':'','container':'','lengthFt':'','uom':p['uom'],'rate':p['rate'],'qty':p['qty'] if p['uom'] else None,'total':p['amount'],'source':b.get('sourceRef') or '','includes':[]}))
             out.append(_documented_quote_identity(quotation,supplier_id,{'id':str(row.get('id') or ''),'description':row.get('description') or row.get('name') or '',
                         'section':section.get('name') or '', 'tonnage':row.get('tonnage') or '',
                         'container':row.get('container') or '', 'lengthFt':row.get('lengthFt') or '',
                         'uom':b.get('uom') or '', 'rate':rate,'qty':qty,'total':total,
-                        'source':b.get('sourceRef') or '','includes':_clean_includes(b.get('includes'))}))
+                        'source':b.get('sourceRef') or '','includes':_clean_includes(b.get('includes')),**({'group':True} if parts else {})}))
     return out
 
 # 1D24: one unit under its different spellings ("CTR" / "Container", "KGS" / "KG", "SHPT" / "Job")
@@ -720,7 +728,7 @@ def quotation_index():
                 'label':' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title'))),
                 'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
                 'finalized':quotation_board.current_status(doc)=='Finalized','winner':doc.get('selectedSupplierId') or '',   # 1C66
-                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None]}
+                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None and not q.get('group')]}
                              for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
         return index
     with db.connect(DB,timeout=15) as conn:
@@ -1764,7 +1772,7 @@ def quotation_reconciliation_summary(quote_id):
                 saved=line.get('approvedQuoteFingerprint')
                 # Legacy approvals without a snapshot cannot be certified as current.
                 if not saved or saved!=current_rows.get(key):status='STALE_REVIEW'
-            result.append({'quoteRowId':line.get('quoteRowId') or '', 'supplierId':rec.get('supplierId'),
+            result.append({'quoteRowId':whole_parts.base(line.get('quoteRowId')), 'supplierId':rec.get('supplierId'),
                 'status':status,'workflowStage':_stage(rec),'reconciliationStatus':line.get('reconciliationStatus') or '',
                 'invoiceRef':rec.get('invoiceRef'), 'invoiceFee':line.get('description'),
                 'netRM':line.get('netRM'),'reason':line.get('reason') or '',

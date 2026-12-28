@@ -40,7 +40,7 @@ ok(S.without('sample trucking, from example site to example isle port, 10t',S.pa
 ok(/segs>1&&P\.parts\.length>1/.test(fs.readFileSync(W+'bm_smart_search.js','utf8')),'the chips show a search in parts');
 // ── every list reads the parts ─────────────────────────────────────────────────────────────────────────────────
 const src=f=>fs.readFileSync(W+f,'utf8');
-for(const f of ['master_list.js','packing_page.js','packing_board.js','packing_photos.js','invoice_verification.js','land_dashboard.js','admin_accounts.js','unit_quantity.js','supplier_workflow.js'])
+for(const f of ['master_list.js','packing_page.js','packing_board.js','packing_photos.js','invoice_verification.js','land_dashboard.js','admin_accounts.js','unit_quantity.js'])
   ok(/function tm\(hay,q\)\{/.test(src(f))&&/S0\.textMatch\(hay,q\)/.test(src(f)),f+': the search in parts');
 ok(/<script src="bm_smart_search\.js\?v=1C89"><\/script>/.test(src('quotation_packing_list.html')),'the packing list page loads the search');
 ok(/lqParsed\(\)/.test(src('lorry_quotes.js'))&&/chips=lqChips\(\)/.test(src('lorry_quotes.js')),'Lorry Quotes: the search in parts with its chips');

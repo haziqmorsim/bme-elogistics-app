@@ -46,7 +46,7 @@ check('the prices can be typed in Analysis too (Edit prices: the same change as 
 check('"Open J-…" carries the job, the fee row and the supplier of the price (Q<job>:<fee>:<supplier>)',
       "out.push({href:'index.html#open=quotation:'+m[1]+(m[2]?'&fee='+m[2]:'')+(m[2]&&m[3]?'&sup='+m[3]:'')" in ja)
 check('… the hub hands them to the job page (only these two words, ids only)',
-      any(f"/^#open=({k}):([a-f0-9-]{{36}})((?:&(?:fee|sup)=[A-Za-z0-9_-]{{1,64}}){{0,2}})$/i" in notify for k in ('verification|quotation', 'verification|quotation|quote'))   # 1C85: + quote
+      any(f"/^#open=({k}):([a-f0-9-]{{36}})((?:&(?:fee|sup)=[A-Za-z0-9_-]{{1,64}}){{0,2}})$/i" in notify for k in ('verification|quotation', 'verification|quotation|quote', 'verification|quotation|quote|price'))   # 1C85: + quote, 1D30: + price
       and "f.src=base+'#quote='+ref+(/^(?:&(?:fee|sup)=[A-Za-z0-9_-]{1,64}){1,2}$/.test(at||'')?at:'')" in notify)
 check('… the job opens at that fee: scrolled to the middle, the row lit, the supplier\'s rate ringed until a click',
       'const QUOTE_HASH=/^#quote=([a-f0-9-]{36})(?:&fee=([A-Za-z0-9_-]{1,64}))?(?:&sup=([A-Za-z0-9_-]{1,64}))?$/i;' in wb

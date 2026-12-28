@@ -58,7 +58,7 @@ check('the quote records and the lorry quotes are sent with their places', "'rec
 ui, css = read('web/quote_data_ui.js'), read('web/quote_data_ui.css')
 rec, lorry, fixed = read('web/quote_records.js'), read('web/lorry_quotes.js'), read('web/fixed_prices.js')
 rview, lview = read('web/request_view.js'), read('web/lorry_view.js')
-check('the shared parts load before each of the three pages', all(x in rview for x in ("'quote_data_ui.css'", "'quote_data_ui.js'")) and lview.count("'quote_data_ui.js'") >= 2 and lview.count("'quote_data_ui.css'") == 2)
+check('the shared parts load before each of the three pages', all(x in rview for x in ("'quote_data_ui.css'", "'quote_data_ui.js'")) and lview.count("'quote_data_ui.js'") >= 2 and lview.count("'quote_data_ui.css'") == 3)
 for name, src in (('Quote records', rec), ('Lorry Quotes', lorry), ('Fixed Prices', fixed)):
     check(f'{name}: the ways of looking at the list, the states, the order and the pages are the shared ones', all(k in src for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(')), [k for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(') if k not in src])
 check('a route, a supplier and a quotation are pages the browser knows: Back and F5', all("UI.pages('" + k in s and 'NAV.open(' in s and 'NAV.now()' in s for k, s in (('records', rec), ('lorry', lorry))))

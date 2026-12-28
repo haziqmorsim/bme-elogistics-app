@@ -22,6 +22,7 @@ import uuid
 import audit_actor
 import db_backend as db
 import once
+import whole_parts
 from pathlib import Path
 
 DB = Path(__file__).resolve().parent.parent / 'postgresql_connection'
@@ -756,6 +757,10 @@ def quote_supplier_lines(doc, supplier_id):
             uom = _clean(b.get('uom'), 20).upper()
             if rate is None or qty is None or qty <= 0 or not uom:
                 left.append({'name': name, 'why': 'rate, quantity or unit missing'})
+                continue
+            parts = whole_parts.of(b)                   # 1D30: a whole quotation taken by kind of fee: the supplier is told its own fees
+            if parts:
+                out += [{'description': p['description'], 'section': name[:80], 'uom': p['uom'] or 'LOT', 'qty': p['qty'], 'rate': p['rate'], 'currency': 'MYR', 'fx': 1.0, 'myr': round(p['rate'], 4)} for p in parts]
                 continue
             details = [x for x in (_clean(r.get('tonnage'), 20), (_clean(r.get('lengthFt'), 10) + 'FT') if _clean(r.get('lengthFt'), 10) else '',
                                    _clean(r.get('measurement'), 40)) if x and x.upper() not in name.upper()]

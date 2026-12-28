@@ -356,10 +356,10 @@
     host.innerHTML = listPage(); wirePick();
   }
   function listPage() {
-    const supplierFormLink = () => { try { const t = document.querySelector('.viewtab[data-view="supplier"]'); return t && !t.hidden && !t.classList.contains('bm-no-access') ? '<button type="button" class="ql-btn text" data-qa="supplierform" title="Supplier Quotes: submissions from the supplier form and older uploads">Supplier form submissions</button>' : ''; } catch (_) { return ''; } };
+    // 1D30: the older supplier form is gone; its tab "Price Requests" asks a supplier with a link
     const valid = S.list.filter(isLive), nSup = new Set(valid.map(x => supKey(x.supplier))).size, nRoute = new Set(valid.map(routeKey)).size, some = S.loaded && !S.error && S.list.length;
     const head = `<section class="ql-head"><div><h2>Quote records</h2><p>${some ? `<b>${valid.length}</b> quotation${valid.length === 1 ? '' : 's'} valid today from <b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'}.` : 'Every supplier’s quotation per route. Start a job takes its suppliers and rates from here.'}</p></div>
-      <div class="ql-acts">${supplierFormLink()}${some ? xlsBtn('What is listed below, as an Excel file') : ''}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : ''}${scanBtn()}</div></section>`;
+      <div class="ql-acts">${some ? xlsBtn('What is listed below, as an Excel file') : ''}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : ''}${scanBtn()}</div></section>`;
     if (S.error) return head + `<div class="ql-box"><h3>The quote records could not be read</h3><p class="ql-mute">${esc(S.error)}</p><p><button type="button" class="ql-btn" data-qa="reload">Try again</button></p></div>`;
     if (!S.loaded) return head + '<div class="ql-box ql-mute">Loading the quote records…</div>';
     if (!S.list.length) return head + onboardHtml();
@@ -434,7 +434,7 @@
     const head = UI.heading(r.way, r.place), x0 = g.rows.find(isLive) || live[0] || r.rows[0];
     return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [`${esc(r.origin)} → ${esc(r.destination)}`]])}<label class="ql-f ql-other"><input data-qpick placeholder="Another route: type a place" aria-label="Open another route" autocomplete="off"></label></div>
       <section class="ql-head"><div><h2>${UI.route(r.origin, r.destination, r.end)}</h2><p>${r.way ? esc(head) + '. ' : ''}<b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} valid today, <b>${r.rows.length}</b> quotation${r.rows.length === 1 ? '' : 's'} kept.</p></div>
-        <div class="ql-acts">${canJob() ? `<button type="button" class="ql-btn" data-qjob="${esc(x0.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}${xlsBtn('What is compared here and the quotations of this route, as an Excel file')}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new" title="A quotation for this route, typed in">New quote record</button>' : ''}${scanBtn()}</div></section>
+        <div class="ql-acts">${canJob() ? `<button type="button" class="ql-btn" data-qjob="${esc(x0.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}${xlsBtn('What is compared here and the quotations of this route, as an Excel file')}${canEdit() && window.BMLorryView && BMLorryView.asked ? `<button type="button" class="ql-btn" data-qa="askroute" data-rec="${esc(x0.id)}" title="Send suppliers a link where they type their price for this route">Ask for a price</button>` : ''}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new" title="A quotation for this route, typed in">New quote record</button>' : ''}${scanBtn()}</div></section>
       ${GG.length > 1 ? UI.tiles(GG.map(loadTile), g.key, 'data-qcxgrp', 'What it is quoted for') : ''}
       ${rankHtml(X)}${moreHtml(X)}`;
   }
@@ -848,11 +848,26 @@
       lines: (x.lines || []).filter(l => l.cond !== 'incl' && (!l.alt || !!sizeWord(l, x)) && !(Number(l.rate) < 0)).map(l => { const pc = String(l.uom || '').toUpperCase() === '%';
         return { name: l.type + (pc && l.rate ? ` (now ${+l.rate} %)` : ''), rate: pc ? 0 : Number(l.rate) || 0, per: perW(l.uom), cur: l.currency || 'MYR' }; }), cargo: cargoLine(x) });
   }
+  /** 1D30 · the same shipment for Price Requests: the route, what is shipped, and the fees of the quotation in its own words */
+  function askFill(x, supplier, k) {
+    const v = viewOf(x, k), one = supplier ? shownFees(v) : null, box = isBox(k), barge = famOf(k) === 'BARGE', road = isVehicle(k) && !barge, cg = x.cargo || {};
+    const o = { origin: x.origin, destination: x.destination, originGeo: x.originGeo || null, destinationGeo: x.destinationGeo || null, direction: x.direction || (routeOf(x).way !== 'Abroad' ? routeOf(x).way || '' : ''), project: supplier ? x.project || '' : '', suppliers: supplier ? [supplier] : [],
+      mode: box ? 'FCL' : barge ? 'Conventional' : road ? 'Land' : /^(LCL|Air|Conventional)$/.test(x.mode || '') ? x.mode : k === 'LCL' ? 'LCL' : 'FCL', cbm: box ? '' : String(cg.cbm || ''), kg: box ? '' : String(cg.kg || ''), vehicle: road ? loadName(k).replace(/^Lorry\s*/, '') : '' };
+    if (box) o.size = ({ '40': '40FT', '40GP': '40FT', '20': '20FT', '20GP': '20FT' })[k] || k;
+    if (one && one.length) o.fees = one;
+    return o;
+  }
+  /** the fees of a quotation as they are asked for again: each once, without its size, per what it was charged */
+  function shownFees(v) {
+    const U = { LOT: 'SHPT', UNIT: 'SHPT', TXN: 'SHPT' }, seen = new Set(), out = [];
+    for (const l of v.lines || []) { const n = (plain(l) || l.type || '').trim(), u = C().unitOf(l); if (!n || u === '%' || Number(l.rate) < 0 || seen.has(n.toUpperCase())) continue; seen.add(n.toUpperCase()); out.push({ name: n, per: U[u] || (/^(CONT|W\/M|CBM|KG|TON|BL|SET|SHPT|TRIP|DAY|HOUR)$/.test(u) ? u : 'SHPT'), on: true, own: true, hand: true }); }
+    return out.slice(0, 40);
+  }
   function askHtml(x) {
     if (!window.BMQuoteData) return ''; const t = S.askTx && S.askTx.id === x.id ? S.askTx.text : askWords(x);
     return `<section class="qr-ask" aria-label="Ask ${esc(x.supplier)} for new rates"><div class="qr-askh"><b>Ask ${esc(x.supplier)} for new rates</b><button type="button" class="qr-btn ghost sm" data-qa="askclose">Close</button></div>
       <textarea data-qasktx rows="${Math.min(18, t.split('\n').length + 1)}" aria-label="The message">${esc(t)}</textarea>
-      <div class="qr-askb"><button type="button" class="qr-btn primary" data-qasksend="wa">WhatsApp</button><button type="button" class="qr-btn" data-qasksend="mail">E-mail</button><button type="button" class="qr-btn" data-qasksend="copy">Copy</button><small>Change the words as you like. When the new quotation arrives: Replace with a new quotation.</small></div></section>`;
+      <div class="qr-askb"><button type="button" class="qr-btn primary" data-qasksend="wa">WhatsApp</button><button type="button" class="qr-btn" data-qasksend="mail">E-mail</button><button type="button" class="qr-btn" data-qasksend="copy">Copy</button>${window.BMLorryView && BMLorryView.asked ? `<button type="button" class="qr-btn" data-qasklink="${esc(x.id)}" title="The supplier types its new prices in a short form, without an account">Ask with a link</button>` : ''}<small>Change the words as you like. When the new quotation arrives: Replace with a new quotation.</small></div></section>`;
   }
   /** the cargo the fees are worked out for: only what a fee goes by (CBM, kg, trips, containers) */
   function calcHtml(x, v, cargo) {
@@ -1617,7 +1632,7 @@
   }
   function bind() {
     host.addEventListener('click', e => {
-      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
+      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qasklink],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
       // 1D20: the list — how it is looked at, which way, its pages; a route, a supplier, a quotation on a page of its own
       if (d.qview !== undefined) { S.view = d.qview; S.at = 0; S.marks = null; keep('bm.qr.view', S.view); render(); return; }
@@ -1636,9 +1651,11 @@
         setHide(X.key, X.hide); S.cxPage = null; render(); if (d.qcxsup !== undefined) [...host.querySelectorAll('[data-qcxsup]')].find(b => b.dataset.qcxsup === d.qcxsup)?.focus({ preventScroll: true }); return; }
       // 1D19: the message to the supplier, a job on the route, the rest of a fee
       if (d.qask !== undefined) { const x = S.list.find(r => r.id === d.qask); if (!x) return; if (!S.cur || S.cur.id !== x.id) return openRec(x, true); S.ask = S.ask === x.id ? null : x.id; render(); if (S.ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); return; }
+      if (d.qa === 'askroute') { const x = S.list.find(r => r.id === d.rec), w = x && jobWant(x); if (x) window.BMLorryView.asked({ ask: { ...askFill(x, '', w.load), n: String(w.n || w.trips || 1), ...(w.cbm ? { cbm: String(w.cbm) } : {}), ...(w.kg ? { kg: String(w.kg) } : {}) } }); return; }
+      if (d.qasklink) { const x = S.list.find(r => r.id === d.qasklink); if (x) window.BMLorryView.asked({ ask: askFill(x, x.supplier, loadOn(x)) }); return; }
       if (d.qasksend !== undefined) { const b = host.querySelector('[data-qasktx]'), s = !S.cur && supplierMap(S.list).get(S.sup); if (!b || !S.cur && !s) return;
         window.BMQuoteData.send(d.qasksend, b.value, { phone: window.BMQuoteData.mobile(S.cur ? S.cur.contact : s.rows.map(x => x.contact || '').join(' ')), subject: S.cur ? 'Updated rates: ' + S.cur.origin + ' to ' + S.cur.destination + (S.cur.quoteRef ? ' (' + S.cur.quoteRef + ')' : '') : 'Updated rates' }).then(ok => { if (d.qasksend === 'copy') toast(ok ? '✓ Copied' : 'It could not be copied — select the words and press Ctrl C', ok ? 'good' : 'bad'); }); return; }
-      if (d.qjob !== undefined) { const x = S.list.find(r => r.id === d.qjob), r = x && routeOf(x); if (x && !window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), want: jobWant(x) })) toast('The Jobs page is not open to your account', 'bad'); return; }
+      if (d.qjob !== undefined) { const x = S.list.find(r => r.id === d.qjob), r = x && routeOf(x); if (x && !window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), want: jobWant(x), project: S.cur && S.cur.id === x.id ? x.project || '' : '' })) toast('The Jobs page is not open to your account', 'bad'); return; }
       if (d.qmorefee !== undefined) { readForm(); const row = t.closest('[data-ql]'), b = row.querySelector('.qr-fee-b'), sm = row.querySelector('.qr-fee-sum'), l = S.form.lines[+d.qmorefee], on = b.hidden;
         l.open = on; b.hidden = !on; t.textContent = on ? 'Less' : 'More'; t.setAttribute('aria-expanded', String(on)); if (sm) { sm.textContent = moreWords(l, !S._real || S._real.has(+d.qmorefee)); sm.hidden = on || !sm.textContent; } if (on) b.querySelector('input,select')?.focus(); return; }
       if (d.qopen) { const x = S.list.find(r => r.id === d.qopen); if (x) openRec(x); return; }
@@ -1649,7 +1666,6 @@
         const kept = I.map(i => L[i]); for (const l of kept) { l.split = d.fgmore !== undefined ? id : ''; l.many = true; l.open = d.fgmore !== undefined ? true : undefined; }
         const y = window.scrollY; render(); window.scrollTo(0, y); const at = S.form.lines.indexOf(kept[0]); (d.fgmore !== undefined ? host.querySelector(`[data-fgjoin="${id}"]`) : [...host.querySelectorAll('[data-fg]')].find(x => x.dataset.fg.split(',').includes(String(at)))?.querySelector('[data-fgmore]'))?.focus({ preventScroll: true }); return; }
       if (d.fgrm !== undefined) { readForm(); const gone = new Set(d.fgrm.split(',').map(Number)); S.form.lines = S.form.lines.filter((l, i) => !gone.has(i)); if (!S.form.lines.length) S.form.lines = [blankLine('')]; render(); return; }
-      if (d.qa === 'supplierform') { try { if (window.BMRequestView) BMRequestView.hide(); } catch (_) { } if (window.chooseView) chooseView('supplier'); return; }
       act(d.qa, d.sec);
     });
     if (UI.tips) UI.tips(host);   // 1C87 · the price history: point at a dot for its price
