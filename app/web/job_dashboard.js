@@ -55,7 +55,7 @@ function model(records,opt){
   for(const m of months)m.value=Math.round(m.value*100)/100;
   // where the jobs stand: every job (where they are now); the rest: the jobs of the period
   const all=opt.stand||records;const count=k=>all.filter(r=>(r.status||'Preparing')===k).length;
-  const stand=[['Preparing','Preparing',count('Preparing')],['Manager Review','Manager review',count('Manager Review')+count('COO Review')],['Manager Approved','Waiting for invoice',count('Manager Approved')],
+  const stand=[['Preparing','Preparing',count('Preparing')],['Manager Review','With the manager',count('Manager Review')+count('COO Review')],['Manager Approved','Waiting for invoice',count('Manager Approved')],
     ['Finalized','Approved & locked',count('Finalized')],...(all.some(r=>r.noInvoice!=null)||opt.status==='~noinvoice'?[['~noinvoice','Approved, no invoice yet',all.filter(r=>r.noInvoice).length]]:[]),['~toreview','Not reviewed yet',all.filter(r=>r.reviewPending).length],['~ending','Validity ending ≤ 7 days',all.filter(r=>r.ending).length]]
     .map(([key,label,n])=>({key,label,n}));
   records=opt.all?records:records.filter(inPeriod);
