@@ -23,6 +23,7 @@ import re
 import time
 
 import quote_prose as QP
+import quote_sizes as QZ
 
 _F = re.I
 NUM = r'(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)'
@@ -34,7 +35,7 @@ PCT = re.compile(rf'(?<![\w.,])(?P<num>{NUM})\s*%', _F)
 
 # ── units: the unit cell, "per …", "/ …", and Malay ───────────────────────────────────────────────────────────────────
 UNIT_WORDS = [
-    ('W/M', r'\bw\s*/\s*m\b|\bwm\b|\br\s*/\s*t\b|\brt\b|\bfrt\b|revenue\s+ton(?:ne)?|\b(?:m3|cbm)\s*/\s*(?:mt|ton|tonne)\b|(?:m3|cbm)\s+or\s+(?:mt|ton|tonne|1,?000\s*kgs?)|whichever\s+is\s+(?:higher|greater|more)'),
+    ('W/M', r'\bw\s*/\s*m\b|\bwm\b|(?:^|\bper\s+|/\s*)w[il1|]m\b|\br\s*/\s*t\b|\brt\b|\bfrt\b|revenue\s+ton(?:ne)?|\b(?:m3|cbm)\s*/\s*(?:mt|ton|tonne)\b|(?:m3|cbm)\s+or\s+(?:mt|ton|tonne|1,?000\s*kgs?)|whichever\s+is\s+(?:higher|greater|more)'),
     ('CBM', r'\bcbm\b|\bm3\b|m³|cubic\s+met(?:er|re)'),
     ('KG', r'\bkgs?\b|\bkilo(?:gram)?s?\b'),
     ('BL', r'\bb\s*/\s*l\b|\bbl\b|\bhbl\b|\bmbl\b|bill\s+of\s+lading|\bawb\b|air\s*way\s*bill'),
@@ -132,8 +133,8 @@ def ocr_number(t):
 
 
 # ── conditions: included / free, at cost, to be advised, only if incurred ───────────────────────────────────────────
-C_INCL = re.compile(r'\b(?:(?<!not )(?<!not be )included|(?<!not )inclusive|incl\.?(?=\s*$)|f\.?o\.?c\.?|free\s+of\s+charge|waived|absorbed|no\s+charge|n\s*/\s*c'
-                    r'|(?<!tidak )termasuk(?:\s+dalam\s+(?:harga|caj|kadar))?|percuma|tiada\s+caj)\b', _F)
+C_INCL = re.compile(r'\b(?:(?<!not )(?<!not be )included|(?<!not )inclusive|incl(?=\s*$)|f\.?o\.?c|free\s+of\s+charge|waived|absorbed|no\s+charge|n\s*/\s*c'
+                    r'|(?<!tidak )termasuk(?:\s+dalam\s+(?:harga|caj|kadar))?|percuma|tiada\s+caj)\b|\bincl\.\s*$|\bf\.o\.c\.', _F)
 C_COST = re.compile(r'\bat\s+cost\b|\bas\s+per\s+(?:(?:the\s+)?(?:official|customs?|original|actual|port|supplier)(?:.?s)?\s+)?(?:receipts?|actual|invoice|bills?)\b|\bactual\s+cost\b|\bdisbursement\b|\breimburs\w*'
                     r'|mengikut\s+resit|kos\s+sebenar|\bpass[\s-]*through\b|\bat\s+actual\b'
                     r"|\bfor\s+(?:the\s+)?(?:consignee|shipper|customer|client|buyer|receiver|your)(?:'s|’s|s)?\s+(?:own\s+)?account\b|\bto\s+be\s+borne\s+by\b"
@@ -239,6 +240,9 @@ def _one_message(rows):
 
 
 _HEADING = re.compile(r"^(?=[A-Z])(?:[A-Za-z&/'().-]+\s+){1,5}(?:charges|costs|fees|expenses)\s*(?:\([^)]*\))?\s*:?$", _F)
+
+
+_NUMBERED_HEAD = re.compile(r'^\W*(?:[A-H]|[IVX]{1,4}|\d{1,2})[.),]\s+(?:[A-Z][\w&/\'-]*\s+){0,4}(?:charges|costs|freight|fees|handling|expenses|rates)\s*:?\W*$', _F)     # "B) Local charges"
 
 
 def _wrap_room(rows, r, fee):
@@ -364,6 +368,11 @@ def _starts_new(t):
                 or re.match(r'^(?:' + CUR + r')\s*[\d,.]+\s*(?:/\w+\s*)?[-–:]\s', t, _F))
 
 
+# 1D24: "THC @ RM 408.00/40GP / RM 536.00/40HC" under a line that ended with a price: the next fee of a list, not the rest of a paragraph
+_NEXT_FEE = re.compile(r"^[A-Z][\w /&().'+-]{1,48}?\s*(?:[:=@–-]\s*)?(?:" + CUR + r')\s*\d', _F)
+_PRICE_END = re.compile(r"(?:" + CUR + r")\s*[\d,.]+\s*(?:(?:/|\bper\b|\bfor\b)\s*[\w'’/ ]{1,18})?\W*$", _F)
+
+
 def _join_paragraphs(lines):
     """1D00: a paragraph printed over several lines is one text again — a line of words that runs to the right edge and does
     not end its sentence goes on with the next one ("… delivery to site by 3 ton" / "lorry RM 900 per trip.")."""
@@ -375,7 +384,7 @@ def _join_paragraphs(lines):
     for r in lines:
         prev = out[-1] if out else None
         if prev is not None and len(r.cells) == 1 and len(prev.cells) == 1 and r.page == prev.page and 0 < r.y - getattr(prev, 'y1', prev.y) <= 17 and abs(r.cells[0]['x0'] - prev.cells[0]['x0']) < 25 \
-                and len(prev.text) >= 55 and prev.last1 >= edge - 90 and not re.search(r'[;!?]$', prev.text) and (not prev.text.endswith(':') or re.search(r'[.,;]\s[^.,;:]{2,16}:$', prev.text)) \
+                and len(prev.text) >= 55 and prev.last1 >= edge - 90 and not (_NEXT_FEE.match(r.text) and _PRICE_END.search(prev.text)) and not re.search(r'[;!?]$', prev.text) and (not prev.text.endswith(':') or re.search(r'[.,;]\s[^.,;:]{2,16}:$', prev.text)) \
                 and (not prev.text.endswith('.') or re.match(r'^[a-z]', r.text) or QP.priced(prev.text) and re.match(r'^[A-Z][a-z]+ [a-z]', r.text) and not _starts_new(r.text)) and not _starts_new(r.text):
             prev.cells[0]['t'] += ' ' + r.cells[0]['t']
             prev.text = prev.cells[0]['t']
@@ -496,13 +505,13 @@ HEAD = [
     ('amount_inc', r'^(?:(?:amount|total|jumlah)\s*\(?\s*(?:inc\w*\.?|with)\s+(?:tax|sst|gst)\s*\)?|amount\s+incl\w*\.?\s+(?:of\s+)?(?:sst|tax|gst))$'),
     ('tax', r'^(?:(?:service\s+)?(?:tax|sst|gst)\s+(?:amount|amt)\.?|amaun\s+cukai|(?:service\s+tax|sst|gst)\s*\(?\s*\d{1,2}\s*%\s*\)?)$'),
     ('taxpct', r'^(?:(?:tax|sst|gst)\s*(?:rate)?\s*\(?%\)?|(?:tax|sst|gst)\s+rate(?:\s*\(?%\)?)?)$'),
-    ('qty', r'^(?:qty|q\'?ty|quantity|kuantiti|no\.?\s+of\s+\w+|units?\s+qty)$'),
+    ('qty', r'^(?:qty|q\'?ty|quantity|kuantiti|no\.?\s+of\s+\w+|units?\s+qty|vol(?:ume)?\.?|chargeable\s+(?:weight|vol\w*|units?)|bill(?:able|ing)\s+(?:units?|weight))$'),
     ('min', r'^(?:min\.?|minimum(?:\s+(?:charge|amount|unit))?|min\.?\s+(?:charge|amt|unit))$'),
-    ('unit', r'^(?:unit|unt|uom|u\.o\.m\.?|per|basis|charge\s+basis|unit\s+of\s+measure(?:ment)?|ukuran|unit\s*/\s*basis|unit\s+basis)$'),
+    ('unit', r'^(?:unit|unt|uom|u\.o\.m\.?|per|basis|charge\s+basis|unit\s+of\s+measure(?:ment)?|ukuran|unit\s*/\s*basis|unit\s+basis|sizes?|(?:container|cntr|ctnr|box)\s+(?:size|type)(?:\s*/\s*(?:type|size))?|sizes?\s*/\s*(?:unit|type)|(?:unit|type)\s*/\s*size)$'),
     ('cur', r'^(?:currency|curr\.?|ccy|mata\s+wang)$'),
     ('sst', r'^(?:sst|tax|cukai|gst|tax\s+code|sst\s*\(?y\s*/\s*n\)?|taxable)$'),
     ('remarks', r'^(?:remarks?|notes?|catatan|comments?|conditions?|keterangan\s+tambahan)$'),
-    ('amount', r'^(?:amount|total|jumlah|line\s+total|sub\s*-?\s*total|nilai|total\s+amount|amount\s+\(?(?!(?:per|unit|tax|basis|uom)\b)\w+\)?|total\s+(?:price|cost|charges?)|extended\s+price'
+    ('amount', r'^(?:amount|amt\.?|total|jumlah|line\s+total|sub\s*-?\s*total|nilai|total\s+amount|amount\s+\(?(?!(?:per|unit|tax|basis|uom)\b)\w+\)?|total\s+(?:price|cost|charges?)|extended\s+price'
                r'|ext\.?\s+price|amount\s+payable|jumlah\s+harga|harga\s+jumlah)$'),
     ('rate', r'^(?:rate|rates|unit\s+price|unit\s+rate|price|harga(?:\s+seunit)?|kadar|cost|charges?|caj|fee|rm|usd|myr|tariff|rate\s+per\s+unit'
              r'|price\s*/\s*unit|rate\s*/\s*unit|unit\s+cost|harga\s+unit|kadar\s+seunit|selling\s+rate|quoted\s+rate|per\s+[a-z0-9/]{1,8})$'),
@@ -550,7 +559,7 @@ EQ_HEAD = re.compile(r"^\W*(20|40|45)\s*'?\s*(?:ft|feet|foot)?\s*'?\s*(gp|dc|dv|
 
 def eq_label(t):
     """"20'GP (RM)" -> "20GP", "40'HC" -> "40HC", "40 FT" -> "40'" — a container size heading a price column, else ''."""
-    m = EQ_HEAD.match(re.sub(r'\((?:rm|myr|usd|sgd)\)|\b(?:rm|myr|usd|sgd)\b', '', str(t or ''), flags=_F).strip())
+    m = EQ_HEAD.match(re.sub(r'^\W*(?:/|per\b)\s*', '', re.sub(r'\((?:rm|myr|usd|sgd)\)|\b(?:rm|myr|usd|sgd)\b|us\$', '', str(t or ''), flags=_F).strip(), flags=_F).strip())
     if not m or len(str(t)) > 24:
         return ''
     kind = (m.group(2) or '').upper().replace('HQ', 'HC').replace('DV', 'GP').replace('DC', 'GP')
@@ -579,7 +588,7 @@ def box_unit(t):
 
 def _headerish(r):
     """A row that may be (part of) a table header: short words, no amounts."""
-    return bool(r.cells) and not money(re.sub(r'\((?:rm|myr|usd|sgd)\)|%', '', r.text, flags=_F)) and all(
+    return bool(r.cells) and not money(re.sub(r'\((?:rm|myr|usd|sgd)\)|%', '', ' '.join(c['t'] for c in r.cells if not eq_label(c['t'])), flags=_F)) and all(
         len(c['t']) <= 30 and (_head_role(c['t'], True) or _head_role(c['t'], False) or re.fullmatch(r'[\W]*[\w.%/]{1,10}(?:\s+[\w.%/()]{1,10})?[\W]*', c['t']))
         for c in r.cells)
 
@@ -593,7 +602,7 @@ def stacked_header(rows, i):
     best = (None, 0, -1)
     for n in (1, 2, 3):
         part = rows[i:i + n]
-        if len(part) < n or any(b.page != a.page or not 0 < b.y - a.y <= (18 if all(_UNDER_HEAD.match(c['t']) for c in b.cells) else 12) for a, b in zip(part, part[1:])):
+        if len(part) < n or any(b.page != a.page or not 0 < b.y - a.y <= (24 if len(b.cells) > 1 and all(eq_label(c['t']) or LCL_HEAD.match(c['t']) for c in b.cells) else 18 if all(_UNDER_HEAD.match(c['t']) for c in b.cells) else 12) for a, b in zip(part, part[1:])):
             break
         if n > 1 and not all(_headerish(r) for r in part):
             break
@@ -649,6 +658,23 @@ def _split_heads(cells):
     return out
 
 
+def _first_heading(cells, ocr=False):
+    """1D24 · the heading over the fees' names when it is none of the known words: "Reesrintian | Per | Rate (RM)" (a scan's "Description"),
+    "Cost element | Unit | Rate": the first cell, a word or two, when all the others are known headings and one of them is a price."""
+    if len(cells) < 3 or any(_head_role(c['t'], False) == 'desc' for c in cells):
+        return None
+    at = 1 if _head_role(cells[0]['t'], False) in ('no', 'x') else 0
+    c, rest = cells[at], cells[at + 1:]
+    if len(rest) < 2 or _head_role(c['t'], False) or not re.fullmatch(r"[A-Za-z][A-Za-z\s/.&'\u2019-]{4,28}", c['t'].strip()) or len(c['t'].split()) > 3:
+        return None
+    roles = [('eq' if eq_label(x['t']) or LCL_HEAD.match(x['t']) else _head_role(x['t'], True)) for x in rest]
+    if not ocr:
+        import quote_kinds
+        if quote_kinds.kind({'type': c['t']}) != 'other' or any(not r for r in roles):
+            return None
+    return c if set(roles) & {'rate', 'amount', 'eq', 'amount_inc'} and sum(1 for r in roles if r) >= 2 and sum(1 for r in roles if not r) <= 1 else None
+
+
 def header_of(row):
     """{'cols': [(role, x0, x1)], 'cur': 'MYR'|'USD'|''} when the row is a table header, else None. A price column for each
     container size ("20'GP | 40'HC") is a column of its own: ("eq:40HC", x0, x1)."""
@@ -657,6 +683,7 @@ def header_of(row):
     cols, seen_desc, lcl = [], False, ''
     cells = _split_heads(row.cells) if len(row.cells) <= 9 else row.cells
     sized = any(eq_label(c['t']) for c in cells)
+    named = _first_heading(cells, getattr(row, 'ocr', False))
     for c in cells:
         eq = eq_label(c['t']) if seen_desc else ''
         if eq:
@@ -667,7 +694,7 @@ def header_of(row):
             lcl = 'CBM' if re.match(r'cbm|m3', ml.group('u') or '', _F) and '/' not in c['t'][ml.end('u'):] else 'W/M'
             cols.append(('eq:LCL', c['x0'], c['x1']))
             continue
-        k = _head_role(c['t'], seen_desc)
+        k = 'desc' if c is named else _head_role(c['t'], seen_desc)
         if not k:
             if len(c['t']) > 30:
                 return None
@@ -705,10 +732,16 @@ def header_of(row):
         i = next(j for j, x in enumerate(cols) if x[0] == 'amount')
         cols[i] = ('rate',) + tuple(cols[i][1:])
     roles = {('eq' if k.startswith('eq:') else k) for k, _, _ in cols}
+    if 'desc' in roles and not roles & {'rate', 'amount', 'eq', 'amount_inc'}:                 # 1D24: "Description | Charge Basis" over "RM 48.00 per CBM"
+        cols = [('rate',) + tuple(x[1:]) if x[0] == 'unit' and any(c['x0'] == x[1] and re.match(r'\W*(?:charge|rate|price)', c['t'], _F) for c in cells) else x for x in cols]
+        roles = {('eq' if k.startswith('eq:') else k) for k, _, _ in cols}
     if 'desc' not in roles or not roles & {'rate', 'amount', 'eq', 'amount_inc'}:
         return None
     cur = ''
     m = re.search(r'\((rm|myr|usd|sgd|eur)\)', row.text, _F)
+    if not m:                                                          # 1D24: "USD / 20'GP | USD / 40'HC"
+        said = [re.search(r'\b(rm|myr|usd|sgd|eur)\b', c['t'], _F) for c in cells if eq_label(c['t'])]
+        m = said[0] if said and all(said) and len({x.group(1).upper() for x in said}) == 1 else None
     if m:
         cur = _CUR.get(m.group(1).upper(), '')
     # 1D07: "Rate per trip (RM)", "Price / Day": the unit of every price under it
@@ -823,7 +856,16 @@ def _split_cells(cells):
     for c in cells:
         t = c['t'].strip()
         nums = re.findall(r'\d[\d,]*(?:\.\d+)?', t)
-        if re.fullmatch(tok + r'(?:\s+' + tok + r')+', t, _F) and nums and all('.' in x or ',' in x for x in nums):   # not an OCR "790 00"
+        both = re.fullmatch(r'((?:(?:' + CUR + r')\s*)?' + NUM + r')\s+((?:optional|if\s+(?:any|required|applicable|needed|incurred|requested)|only\s+(?:if|when)\b.{0,24}|when\s+(?:required|applicable))\W*)', t, _F)
+        if both:                                                             # 1D24: "165.06 Optional": the price and the remark beside it
+            x = c['x0'] + (c['x1'] - c['x0']) * (len(both.group(1)) + .5) / len(t)
+            out += [{'t': both.group(1), 'x0': c['x0'], 'x1': x - 1}, {'t': both.group(2), 'x0': x + 1, 'x1': c['x1']}]
+            continue
+        dash = re.fullmatch(r'([-–—])\s+((?:per\s+|/\s*)?[A-Za-z][\w/ ]{0,14})', t)
+        if dash and unit_in(dash.group(2)):                                   # 1D24: "- m3": no minimum, and the unit beside it
+            w = max(1.0, c['x1'] - c['x0'])
+            out += [{'t': dash.group(1), 'x0': c['x0'], 'x1': c['x0'] + w / len(t)}, {'t': dash.group(2), 'x0': c['x0'] + w * 2 / len(t), 'x1': c['x1']}]
+        elif re.fullmatch(tok + r'(?:\s+' + tok + r')+', t, _F) and nums and all('.' in x or ',' in x for x in nums):   # not an OCR "790 00"
             parts = list(re.finditer(r'\S+(?:\s*%)?', t))
             w = max(1.0, c['x1'] - c['x0'])
             for m in parts:
@@ -1134,6 +1176,9 @@ def _place_commas(v):
     return re.sub(r'__(?= )', ',', v) if isinstance(v, str) else v
 
 
+_FEE_NAMED = re.compile(r'\b(?:clearance|declaration|customs?|permit|duty|duties|tax|thc|terminal|handling|document\w*|licen[cs]e|forwarding|charges?|fees?)\b', _F)
+
+
 def _labelled(rows):
     """{'from', 'to', 'pol', 'pod', 'attn'}: a label at the start of a cell, its value after the colon or in the next cell."""
     out, ours = {}, ''
@@ -1156,6 +1201,8 @@ def _labelled(rows):
                     ours = ours or v                                # 1D22: "To: Boilermech" is who it is for, unless "From:" is a place
                     continue
                 out[k] = re.split(r'\s{2,}|\s+(?=(?:Date|Tel|Fax|Attn|Ref|Validity|Quotation)\s*(?:No\.?)?\s*:)', v)[0].strip(' ,.')
+                if k in ('from', 'to') and re.match(r'\W*(?:(?:final\s+)?(?:origin|destination)|place\s+of|pick|collection|loading|unloading|deliver)', c['t'], _F):
+                    out['_' + k] = True                              # 1D24: "Origin: …" says a place; "From: …" may be a person
     if ours and 'to' not in out and out.get('from'):
         import route_side
         if route_side.where(out['from'])[0]:
@@ -1326,10 +1373,13 @@ def _meta(rows, doc):
     fm = re.search(r'(?<![A-Za-z])(export|eksport|import)(?![A-Za-z])', str((doc.get('source') or {}).get('name') or ''), _F)
     if dm:
         out['direction'] = 'Import' if dm.group(1).lower() == 'import' else 'Export'
+        # 1D24: said by its fees only ("Import customs clearance"): the places of the route know better, when they are known
+        out['_weak'] = not re.search(r'\b(export|eksport|import)\b', str(doc.get('subject') or '') + '\n' + '\n'.join(
+            r.text for r in info[:first_head if first_head is not None else 24] if not money(r.text) and not _FEE_NAMED.search(r.text)), _F)
     elif fm:
         out['direction'] = 'Import' if fm.group(1).lower() == 'import' else 'Export'
     elif out.get('mode') == 'Land':
-        out['direction'] = 'Domestic'
+        out['direction'], out['_weak'] = 'Domestic', True
     m = re.search(r'\b(door[\s-]*to[\s-]*door|door[\s-]*to[\s-]*port|port[\s-]*to[\s-]*door|port[\s-]*to[\s-]*port)\b', lead, _F)
     lt = re.search(r'\b(?:inco\s*-?\s*terms?|trade\s+terms?|shipment\s+terms?|delivery\s+terms?|terma\s+penghantaran)\s*[:\-]?\s*(EXW|FOB|FCA|CFR|CIF|CPT|CIP|DAP|DPU|DDP|FOT|FAS)\b'
                    r'(?:[ \t]+([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,3}))?', '\n'.join(x.text for x in rows[:40]), _F)
@@ -1341,11 +1391,24 @@ def _meta(rows, doc):
         m = re.search(r'\b(EXW|FOB|FCA|CFR|CIF|CPT|CIP|DAP|DPU|DDP|FOT|FAS)\b(?:[ \t]+([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,3}))?', lead)
         if m:
             out['term'] = (m.group(1) + (' ' + m.group(2) if m.group(2) else ''))[:40]
+    # 1D24: "Origin: … / Destination: …" written on the paper is its route — "Haulage to Port Klang" among its fees was taken for it
+    if out.get('_origin') and out.get('_destination'):
+        import route_side
+        if lab.get('_from') and lab.get('_to') or route_side.where(out['_origin'])[0] and route_side.where(out['_destination'])[0]:
+            out['origin'], out['destination'] = name_case(out['_origin']), name_case(out['_destination'])
+    ports = bool(out.get('_pol') and out.get('_pod'))
     subject = re.sub(r'^\s*(?:(?:re|fw|fwd)\s*:\s*)+', '', str(doc.get('subject') or ''), flags=_F).strip()
     if subject:                                                              # an e-mail's subject says the route when its text does not
         info = info[:24] + [Row([{'t': subject, 'x0': 0, 'x1': 500}], page=0, y=0, src='body')] + info[24:]
         first_head = first_head if first_head is not None else None
-    for r in info[:25]:
+    if not out.get('origin'):                                        # 1D24: "Route : Port A - Port B" before "Haulage from the works to Port A | 560.00" among the fees
+        for r in info[:first_head if first_head is not None else 14]:
+            m = re.match(r'\W*(?:laluan|route|routing|trade\s+lane|lane)\s*[:–-]\s*([A-Z][\w.&\' ]{1,40}?)\s*(?:\s(?:to|ke|[-–>→]+)\s)\s*([A-Z][\w.&\' ]{1,40}?)(?=\s*(?:[,.;(]|$))', _whole_places(r.text), _F)
+            if m:
+                out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
+                break
+    said_ = [r for r in info[:25] if r.text == subject or not money(r.text)]
+    for r in said_ + ([] if ports else [r for r in info[:25] if not any(r is x for x in said_)]) if not out.get('origin') else []:
         t = _whole_places(r.text)
         m = re.search(r'(?:^|[:,;—–-]\s*|\b(?:from|dari|ex)\s+)([A-Z][\w.&\'() ]{1,60}?)\s*(?:→|->|=>|–>|—>)\s*([A-Z][\w.&\' ]{1,60}?)(?=\s*(?:[,.;(]|$|\s+via\b))', t) \
             or re.search(r'\b(?:from|dari|ex)\s+([A-Za-z][\w.&\' ]{1,60}?)(?:\s*\([^)]{1,14}\))?\s+(?:to|ke)\s+([A-Za-z][\w.&\' ]{1,60}?)(?=\s*(?:[,.;:(|]|$|\s+(?:per|by|via|@|for|untuk|sehala|seperti|bagi|pada|dengan|with|on|as\s+(?:follows|below)|below|berikut|is|are|was|has|have|had|at|will|shall|would|can|could|using|guna|pakai|includ\w+|inclusive|excl\w*|whichever|which|harga|ialah|adalah|only|and|rm|usd|myr|(?:in|within)\s+\d|\d+\s*[x×])\b|\s+[-–—]\s))', t, _F)
@@ -1359,7 +1422,7 @@ def _meta(rows, doc):
             o = re.split(r'[,—–]\s*', o)[-1].strip()
             dst = m.group(2).strip()
             o, dst = (re.sub(r'^(?:the|our)\s+', '', x, flags=_F) for x in (o, dst))
-            o, dst = ('' if re.fullmatch(r'(?:your|the|same|this|site|factory|port|warehouse|\s|and|yard|location|place|premises?)+', x, _F) and not re.search(r'your', x, _F) else x for x in (o, dst))
+            o, dst = ('' if re.fullmatch(r'(?:your|the|same|this|site|factory|port|warehouse|\s|and|yard|location|place|premises?|of|loading|discharge|origin|destination|door|cy|cfs|pol|pod|terminal|depot)+', x, _F) and not re.search(r'your', x, _F) else x for x in (o, dst))
             def tidy(x):
                 x = re.sub(r'^(?:door|cfs|cy|warehouse)\s+', '', x.strip(), flags=_F)
                 c = CO_SUFFIX.search(x)
@@ -1378,19 +1441,23 @@ def _meta(rows, doc):
             if m:
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
+    if not out.get('origin') and ports and not re.search(r'\d{3}|/', out['_pol'] + out['_pod']):
+        out['origin'], out['destination'] = name_case(out['_pol']), name_case(out['_pod'])
     if not out.get('origin'):
         # "Our rates for 2 x 40HC import, Example Port A to Example Site:" — a route after a comma in a line about the shipment
         for r in info[:first_head if first_head is not None else 14] + [x for x in info[:25] if x.text == subject]:
             if not re.search(r'\b(?:import|export|lcl|fcl|haulage|transport\w*|delivery|shipment|rates?|freight|lorry|truck\w*|air|sea|land|cargo)\b', r.text, _F):
                 continue
             m = re.search(r'(?:^|[,;:]\s*)([A-Z][\w.&\' ]{1,40}?)\s+to\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*[:.,;(]|\s*$|\s+(?:via|per|by|for|untuk)\b)', _whole_places(r.text))
-            if m and not re.match(r'(?:RM|USD|MYR)\s*\d', m.group(2)) and not re.search(r'\d', m.group(1)) and not re.match(r'(?:pls|note|price|rates?|can|able|happy|glad|ok|noted|further|reference|regard\w*|lcl$|fcl$|please|kindly|refer|reply|thank|welcome|subject|according|due|pleased|dear|hi|hello|our|we|i)\b', m.group(1), _F):
+            if m and not (QP._is_service(m.group(1)) and money(r.text)) and not re.match(r'(?:RM|USD|MYR)\s*\d', m.group(2)) and not re.search(r'\d', m.group(1)) and not re.match(r'(?:pls|note|price|rates?|can|able|happy|glad|ok|noted|further|reference|regard\w*|lcl$|fcl$|please|kindly|refer|reply|thank|welcome|subject|according|due|pleased|dear|hi|hello|our|we|i)\b', m.group(1), _F):
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
     if not out.get('origin'):
         # the route alone on its line, the prices under it
         for k, r in enumerate(info[:14]):
             m = re.fullmatch(r"\W*([A-Z][\w.&' ]{2,40}?)\s+(?:to|ke|→|->)\s+([A-Z][\w.&' ]{2,40}?)\W*", _whole_places(r.text))
+            if m and QP._is_service(m.group(1)):
+                continue                                             # 1D24: "Haulage to Port Klang" is a fee of the list
             if m and any(QP.priced(x.text) or money(x.text) for x in info[k + 1:k + 4]) and not re.search(r'\b(?:mon|tues|wednes|thurs|fri|satur|sun)day|\b(?:dear|hi|please|pls|attn)\b|\d', r.text, _F):
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
@@ -1459,6 +1526,12 @@ def _meta(rows, doc):
     a, b = out.pop('_origin', ''), out.pop('_destination', '')
     if not out.get('origin') and a and b:
         out['origin'], out['destination'] = name_case(a), name_case(b)
+    if out.pop('_weak', False):
+        import route_side
+        try:
+            out['direction'] = route_side.trade(out) or out['direction']
+        except Exception:  # noqa: BLE001 — a help only
+            pass
     for k in ('pol', 'pod'):
         v = out.pop('_' + k, '')
         if v and not out.get(k):
@@ -1524,6 +1597,10 @@ def _unit_from_desc(desc, mode=''):
     u = unit_in(d, prose=True)
     if u:
         return u
+    # 1D24: a size in the name is what the price is for: "Haulage 40ft", "Depot gate charges 20'" (a 40ft trailer is a lorry)
+    if (mode != 'Land' and re.search(r"\b(?:20|40|45)\s*(?:ft|feet|footer)\b", d, _F) or re.search(r"\b(?:20|40|45)\s*(?:'|(?:ft|feet)\b)?\s*(?:(?:gp|hc|hq|dc)\b|'(?!\w))", d, _F)) \
+            and not re.search(r'\b(?:flat\s*-?\s*bed|trailer|treler|low\s*-?\s*(?:bed|loader)|lorry|lori|truck|wheeler)\b', d, _F):
+        return 'CONT'
     if re.search(r"\b(?:20|40|45)\s*(?:'|ft\b|feet\b)?\s*(?:gp|hc|hq|dc)\b|\b(?:20|40|45)\s*'(?!\w)|\bcontainers?\b|\bkontena\b", d, _F) \
             and not re.search(r'\b(?:flat\s*-?\s*bed|trailer|treler|low\s*-?\s*(?:bed|loader)|lorry|lori|truck|wheeler|maintenance|seal|deposit|cleaning|depot)\b', d, _F):
         return 'CONT'
@@ -1541,6 +1618,17 @@ def _unit_from_desc(desc, mode=''):
     if re.search(r'mobili[sz]|lump\s*sum|\bpackage\b', d, _F):
         return 'LOT'
     return 'SHPT'
+
+
+_ONCE = re.compile(r'\b(?:admin\w*|agency|agent|forwarding|edi|e-?di|manifest|(?:customs?\s+)?clearance|customs|communication|telex|processing|courier|postage|compliance|booking|amendment|dagang\s*net)\b'
+                   r'|(?<!terminal\s)(?<!container\s)(?<!port\s)(?<!cargo\s)\bhandling\s+(?:fee|charges?)\b', _F)
+
+
+def _unit_under_sizes(desc, mode=''):
+    """1D24 · what a fee is for whose price is the same under every container size and whose unit is not written: a paper or an office fee
+    once ("Agency fee | 185 | 185 | 185"), anything else for each container ("Seal fee")."""
+    u = _unit_from_desc(desc, mode)
+    return u if u in ('BL', 'SET') else 'SHPT' if _ONCE.search(str(desc or '')) else 'CONT'
 
 
 def _row_fee(row, head, section):
@@ -1595,6 +1683,10 @@ def _row_fee(row, head, section):
             f['unit'] = f['unit'] or 'TRIP'
             notes.append(t)
             continue
+        if k[0] == 'money' and col == 'sst' and not k[1]:
+            # 1D24: "SST | 19.80": the tax of the line (it was taken for the price); "8" or "6.00" on its own is the rate of it
+            f['_sstcol'] = (k[2], bool(re.search(r'\.\d{2}\b', t)))
+            continue
         if k[0] == 'money':
             if col == 'no' and not desc_parts:
                 continue
@@ -1602,7 +1694,7 @@ def _row_fee(row, head, section):
             if mm and mm.start() > 3:         # 1D07: "RM 185.00/CBM (min 2 CBM)"
                 f['_minq' if not mm.group('c') and mm.group('u') and unit_in(mm.group('u')) else 'min'] = float(mm.group('n').replace(',', ''))
             nums.append((c, k))
-        elif k[0] == 'pct' and col in ('remarks', 'desc') and re.search(r'\b(?:sst|gst|tax|cukai)\b', t, _F):
+        elif k[0] == 'pct' and col != 'sst' and re.search(r'\b(?:sst|gst|tax|cukai)\b', t, _F):
             notes.append(t)               # 1D07: "subject to 6% SST" beside a price is a remark, not the price
             f['sst'] = True
         elif k[0] == 'pct':
@@ -1692,6 +1784,12 @@ def _row_fee(row, head, section):
             f['rate'] = k[2]
     if f.get('_minq') and f['rate']:
         f['min'] = round(f['_minq'] * f['rate'], 2)
+    if f.get('_sstcol'):                                   # 1D24: 6.00 is a tax of RM 6.00 when that is 5, 6, 8 or 10 % of the line, else a rate of 6 %
+        base, (tax, sen) = f['amount'] or f['rate'] or 0, f['_sstcol']
+        if any(abs(base * p / 100 - tax) < .011 for p in (5, 6, 8, 10)) or sen and tax not in (5, 6, 8, 10) and tax < .3 * base or tax == 0:
+            f['_tax'] = tax
+        elif tax in (5, 6, 8, 10):                         # (another figure there is a code: "Tax code" 47)
+            f['sst'], f['_sstpct'] = True, tax
     # the tax printed on the line: SST on it (whatever its code), at the rate printed
     if f.get('_tax') is not None:
         f['sst'] = f['_tax'] > 0.004
@@ -1727,6 +1825,7 @@ def _row_fee(row, head, section):
     return f
 
 
+_MIN_SAID = re.compile(r'\(?\s*@?\s*\bmin(?:imum)?\.?\s*(?:charges?\s*)?(?:of\s+|is\s+|[:=]\s*)?(?:' + CUR + r')\s*(?P<n>' + NUM + r')(?:\s*(?:/|per\s+)\s*(?:shipment|shpt|set|b/?l|bl))?\s*\)?', _F)
 NUMBERED = re.compile(r'^(\d{1,2})(?:\.\d{1,2})?\s*[.)]?\s+(?!x\s*\d|(?:wheelers?|tons?|tan|tonnes?|t\b|ft|feet|footer|kgs?|cbm|m3|trips?|days?|hours?|hrs?|units?|nos|pcs|pallets?'
                       r'|cartons?|cases?|packages?|workers?|orang|persons?|men|man|lorr(?:y|ies)|trucks?|sets?|containers?|cntrs?)\b)(?=[A-Za-z(*])', _F)
 
@@ -1768,7 +1867,8 @@ def _finish(f, section, sec_cond, sec_cur, mode, sec_label=''):
                 f['cond'] = ''
     whole = f'{d} {note}'
     if not f['unit']:
-        f['unit'] = unit_in(note, prose=True) or _unit_from_desc(d, mode)
+        alone = re.match(r'\W*(?P<u>' + UNIT_ONLY + r')\s*(?:\W*$|\()', note, _F)
+        f['unit'] = unit_in(note, prose=True) or (unit_in(alone.group('u')) if alone else '') or _unit_from_desc(d, mode)
     elif f.get('_weak_unit') and _unit_from_desc(d, mode) in ('CONT', 'TRIP', 'DAY', 'HOUR'):
         f['unit'] = _unit_from_desc(d, mode)      # "1.000 UNIT" of a container haulage: per container
     if f['unit'] == '%':
@@ -1799,6 +1899,13 @@ def _finish(f, section, sec_cond, sec_cur, mode, sec_label=''):
             f['includes'] = _names(m.group('what'))
             if m.re is not INCL_RX and m.start() > 0:
                 f['description'] = d[:m.start()].strip(' —–-(,')
+    for at in ('description', 'note'):                                       # 1D24: "W/M (min RM 120)", "Ocean freight (Min USD 105)": a price like the rate is
+        mm = _MIN_SAID.search(f[at] or '')
+        if mm and f['rate'] and f['rate'] > 0 and f['unit'] != '%' and (f['unit'] in ('CBM', 'W/M', 'TON', 'KG') or at == 'description'):
+            f['min'] = f['min'] or float(mm.group('n').replace(',', ''))
+            f[at] = re.sub(r'\s{2,}', ' ', f[at][:mm.start()] + ' ' + f[at][mm.end():]).strip(' -–—,;:')
+            if at == 'note' and re.fullmatch(r'\W*(?:per\s+)?' + UNIT_ONLY + r'\W*', f[at], _F):
+                f[at] = ''
     d = f['description']
     # "Ocean freight (@ Min 1 M3) - Port B": a minimum of one unit
     mq = re.search(r'\(?\s*@?\s*\bmin(?:imum)?\.?\s*(?:of\s+)?(\d+(?:\.\d+)?)\s*(m3|cbm|w\s*/\s*m|wm|rt|frt|tons?|tonnes?|mt|kgs?)\b\s*\)?', d, _F)
@@ -1924,7 +2031,12 @@ def _prose_fee(text, mode='', bare=False, named=False):
                  note=re.sub(r'\s+', ' ', (extra.strip(' ,;:') + ' ' + rest_note).strip(' .,;:()'))[:200])
         return f
     if pc:
+        times = next((x for x in PCT.finditer(t) if x.start() > pc.start() and re.search(r'[x\u00d7*]\s*$', t[:x.start()])), None)
+        if times:                                              # "Marine insurance (cargo value + 10%) x 0.3%": 0.3 % is charged
+            pc = times
         lead = t[:pc.start()]
+        if times:
+            lead = re.sub(r'\s*\(?[^()]*\bvalue\b[^()]*\)?\s*[x\u00d7*]\s*$|\s*[x\u00d7*]\s*$', '', lead, flags=_F) or lead
         name = _clean_desc(lead.split(':', 1)[0])
         if not name or len(name) < 3:
             return None
@@ -1973,7 +2085,16 @@ def _cells_fee(r, mode=''):
     # 1C93: a quantity in the cell before the currency column ("1 | MYR | 0.00") is not "1 MYR"
     cells = cells[:1] + [c for k, c in enumerate(cells[1:], 1)
                          if not (re.fullmatch(r'\d{1,3}', c) and k + 1 < len(cells) and re.fullmatch(CUR, cells[k + 1], _F))]
+    least = None                                 # 1D24: "Port charges (Min RM 80) | RM 48/CBM", "CFS | RM 43 per CBM (min RM 115)"
+    for k, c in enumerate(cells):
+        ms = _MIN_SAID.search(c)
+        if ms and (k == 0 or money(c[:ms.start()] + ' ' + c[ms.end():]) or k > 1):
+            least, cells[k] = float(ms.group('n').replace(',', '')), (c[:ms.start()] + ' ' + c[ms.end():]).strip(' ,;:')
+            break
+    cells = [c for c in cells if c]
     rest = ' '.join(cells[1:])
+    if len(cells) < 2:
+        return None
     if not (money(rest) or PCT.search(rest) or cond_of(rest, False)) or TOTAL_RX.search(cells[0]) or SKIP_RX.search(cells[0]):
         return None
     f = _prose_fee(cells[0].rstrip(' :') + ': ' + re.sub(r'^[:=\s]+', '', rest), mode, named=True)
@@ -2003,6 +2124,8 @@ def _cells_fee(r, mode=''):
                     if q_ != 1 and not f.get('qty'):
                         f['qty'] = q_
                 break
+    if least and f['rate'] and f['unit'] != '%':
+        f['min'] = f['min'] or least
     f['_no'], f['_sub'] = no, sub
     return f
 
@@ -2099,6 +2222,114 @@ def reading(doc):
     return out
 
 
+_TON_CELL = re.compile(r"^\W*(?:\d{1,3}(?:\.\d)?\s*-?\s*(?:tonners?|tonnes?|tons?|tan|t|wheelers?)\b[\w\s'/()-]{0,20}|(?:20|40|45)\s*-?\s*(?:ft|feet|footer|')\s*(?:trailer|low\s*-?\s*(?:loader|bed)|flat\s*-?\s*bed|lorry|truck)[\w\s]{0,12})\W*$", _F)
+
+
+def _next_size(last, f, r):
+    """1D24 · a row of a table with no name of its own, only a size and a price, under a fee with another size: that fee for this size. A lorry's
+    size stands in a cell of its own too ("Trucking | 3 ton | 650" over "| 10 ton | 1,200")."""
+    if f['description'] or f['_no'] is not None or f['rate'] is None or f['cond'] or not last.get('description') or last.get('unit') == '%':
+        return None
+    lab, was = f.get('_ubox') or '', last.get('_eqlab') or ''
+    if lab and was and lab != was:
+        base = re.sub(r"\s*\((?:%s)\)$" % re.escape(was), '', last['description'])
+        return dict(f, description=f'{base} ({lab})', _eqlab=lab, unit='CONT', note='', includes=[])
+    ton = lambda cells: next((c['t'].strip() for c in cells if _TON_CELL.match(c['t'])), '')
+    size = ton(r.cells)
+    if size and not lab:
+        base = last.get('_of') or last['description']
+        own = last.get('_ton') or next((x for x in re.split(r';\s*', last.get('note') or '') if _TON_CELL.match(x)), '')
+        if own and own.lower() != size.lower():
+            if not last.get('_ton'):
+                last['description'], last['_ton'], last['_of'] = f'{base} — {own}', own, base
+                last['note'] = '; '.join(x for x in re.split(r';\s*', last['note']) if x != own)
+            return dict(f, description=f'{base} — {size}', unit='TRIP', note='', includes=[], alt=True, _ton=size, _of=base)
+    return None
+
+
+def _by_size(r, head, section, sec_cond, sec_cur, mode, sec_label, in_terms, above):
+    """1D24 · the fees of a line that has a price for each size (quote_sizes.py): one for each, named with its size; None when it is no such line."""
+    import quote_kinds
+    z = QZ.prices(' | '.join(c['t'] for c in r.cells), money, table=bool(head) and len(r.cells) >= 2)
+    if not z:
+        return None
+    named = lambda x: _clean_desc(re.sub(r'^\W*(?:(?:\d{1,2}(?:\.\d{1,2})*[.)]?\s*\|?|\(?[a-h][.)])\s+(?=[A-Za-z(]))?', '', re.sub(r'\s*\|\s*', ' ', x)).strip(' :'))
+    name = named(z['name'])
+    if not name and above and not QP.sentence_like(above) and not re.search(r'\b(?:from|to|date|ref|attn|valid\w*)\b', above, _F):
+        name = named(above)
+    if not name:
+        name = 'Ocean freight' if z['kind'] == 'box' and mode in ('FCL', 'LCL', '') and not re.search(r'local|origin|destination|haulage|deliver|transport', section, _F) else 'Transport' if z['kind'] == 'lorry' else 'Charges'
+    if len(name) > 110 or len(name.split()) > 7 and not QP._is_service(name) and quote_kinds.kind({'type': name}) == 'other':
+        return None                              # a sentence: read as one (quote_prose.py)
+    if re.search(r'\b(?:we|please|pleased|kindly|offer|quote|quoting|our\s+(?:rates?|price))\b', name, _F):
+        return None
+    tail, out = z['tail'], []
+    every = unit_in(re.sub(r'^\s*(?=[A-Za-z/])', 'per ', tail) if re.match(r'\s*(?:cntr|container|trip|day|set|shpt)', tail, _F) else tail, prose=True)
+    free = re.search(r'\b(?:after|selepas|beyond)\b.*\b(?:days?|hours?|hari|jam)\b|\bfree\s+(?:time|days?)\b', name, _F)
+    for n, (lab, cur, v, w) in enumerate(z['prices']):
+        u = unit_in(w if re.match(r'\s*(?:/|per\b|a\b|an\b)', w, _F) else 'per ' + w, prose=True) if re.search(r'[A-Za-z]{2}', re.sub(r'\b(?:per|for|each|and|or|a|an)\b', '', w, flags=_F)) else ''
+        u = u or every
+        if z['kind'] == 'lorry':
+            f = _fee(f'{name} — {lab}', rate=v, unit=u if u not in ('', 'CONT') else 'TRIP', currency=cur, alt=n > 0)
+        else:
+            f = _fee(f'{name} ({lab})', rate=v, unit=u if u and not (lab == 'LCL' and u == 'CONT') else 'W/M' if lab == 'LCL' else 'CONT', currency=cur, _eqlab=lab)
+        note = re.sub(r'^\W*(?:(?:per|/)\s*)?(?:containers?|cntrs?|ctnrs?|trips?|box)\b\W*', '', tail, flags=_F).strip(' .,;:')
+        f['note'] = note[:200]
+        g = _finish(f, '' if in_terms else section, 'if' if in_terms else sec_cond, sec_cur, mode, sec_label)
+        if free and g['rate'] and not g['cond']:
+            g['cond'] = 'if'
+        g['fromTerms'] = bool(in_terms)
+        out.append(g)
+    return out
+
+
+_FX_SAID = [re.compile(p, _F) for p in (
+    r'(?:usd|us\$|sgd|s\$|eur)\s*1(?:\.0+)?\s*(?:=|:|@|to|is)\s*(?:rm|myr)\s*(' + NUM + r')',
+    r'(?<![\d.])1(?:\.0+)?\s*(?:usd|us\$|sgd|s\$|eur)\s*(?:=|:|@|to|is)?\s*(?:rm|myr)\s*(' + NUM + r')',             # 1D24: "Exchange rate: 1 USD = RM 4.10"
+    r'\b(?:usd|us\$|sgd|eur)\s*(?:/|-|to)\s*(?:rm|myr)\s*(?:=|:|@|is)?\s*(\d\.\d{2,4})\b',
+    r'(?:exchange\s+rate|ex\.?\s*rate|rate\s+of\s+exchange|kadar\s+tukaran|\broe\b)[^\d\n]{0,40}?(\d\.\d{2,4})\b',
+    r'(?:rm|myr)\s*(\d\.\d{2,4})\s*(?:/|per|to|=)\s*(?:usd|us\$|sgd|eur)\b')]
+
+
+def _rate_of_exchange(text):
+    """What one dollar is in ringgit, as the quotation says it ("USD 1 = RM 4.35", "1 USD = RM 4.10", "ROE: 4.35", "USD/MYR 4.35"); else None."""
+    for rx in _FX_SAID:
+        for m in rx.finditer(text):
+            v = float(m.group(1).replace(',', ''))
+            if .5 < v < 10 and abs(v - 1) > .001:
+                return v
+    return None
+
+
+_FX_LIKELY = {'USD': (3.3, 5.3), 'SGD': (2.8, 3.9), 'EUR': (4.0, 6.0), 'CNY': (.5, .8), 'BND': (2.8, 3.9)}
+
+
+def _fx_by_amount(fees):
+    """1D24 · a price in USD with its amount in ringgit beside it ("USD 1,135.00 | 2 | 9,307.00") says the rate of exchange, when the
+    lines that do agree on it."""
+    said = {}
+    for f in fees:
+        lo = _FX_LIKELY.get(f['currency'] or '')
+        if not lo or not f['rate'] or not f['amount'] or f['unit'] == '%' or f.get('exRate'):
+            continue
+        v = f['amount'] / (f['rate'] * (f['qty'] or 1))
+        said.setdefault(f['currency'], []).append((v, .006 / (f['rate'] * (f['qty'] or 1))) if lo[0] <= v <= lo[1] else (None, 0))
+    out = {}
+    for cur, L in said.items():
+        if all(v for v, _ in L):
+            v0, e0 = min(L, key=lambda x: x[1])
+            if all(abs(v - v0) <= e + e0 + 1e-9 for v, e in L):
+                r = next((round(v0, n) for n in (2, 3, 4) if abs(round(v0, n) - v0) <= e0 + 1e-9), None)
+                if r:
+                    out[cur] = r
+    return out
+
+
+_AFTER_TABLE = re.compile(r'^\W*(?:validity\b|valid\s+(?:until|till|for|up|thru)\b|payment\b(?!\s+(?:charges?|fees?|handling))|credit\s+(?:terms?|period)\b|terms?\s+of\s+payment\b|exchange\s+rate\b'
+                          r'|(?:this|our|the\s+above)\s+(?:quotation|quote|offer|rates?|prices?)\b|(?:above|quoted|all)\s+(?:rates?|prices?|charges?)\b|(?:the\s+)?(?:rates?|prices?|charges?)\s+(?:is|are|quoted|above|shall|will)\b'
+                          r'|subject\s+to\b|sebut\s*harga\s+ini\b|harga\s+(?:di\s*atas|sah)\b|tempoh\s+sah\b|bayaran\b|terma\b)', _F)
+
+
 def _reading(doc):
     """An extracted quotation (supplier_document_import.extract(…, with_pages=True)) → the reading, in the AI's JSON shape."""
     rows = rows_of(doc)
@@ -2109,10 +2340,7 @@ def _reading(doc):
     last_fee, last_row = None, None
     fx = None
     alltext = '\n'.join(r.text for r in rows)
-    m = re.search(r'(?:usd|us\$|sgd|eur)\s*1(?:\.0+)?\s*=\s*(?:rm|myr)\s*(' + NUM + r')', alltext, _F) \
-        or re.search(r'(?:exchange\s+rate|ex\.?\s*rate|kadar\s+tukaran|\broe\b)[^\d\n]{0,40}?(\d\.\d{2,4})\b', alltext, _F)
-    if m:
-        fx = float(m.group(1).replace(',', ''))
+    fx = _rate_of_exchange(alltext)
     # a picture or file attached to the e-mail with no price in it (a packing list, a shipping mark, a map) has numbers
     # that are not fees
     unpriced = _unpriced(rows)
@@ -2121,7 +2349,7 @@ def _reading(doc):
     if not PRICED.search(alltext) and not any(a_['v'] >= 50 and QP._is_service(QP.strip_words(x[:a_['a']][-60:])) for r in chat for x in QP.sentences(r.text) for a_ in QP._amounts(x, True)):
         unpriced |= {r.src for r in rows}    # no price anywhere (a packing list scanned by mistake): no fees from it
     prose = {'fees': fees, 'subject': QP.subject_of([r.text for r in rows]), 'before': '', 'covers': [], 'excludes': excludes, 'terms': terms, 'mode': mode}
-    skip, src, signed = 0, None, False
+    skip, src, signed, said_line = 0, None, False, ''
     top_line = had_table = False
     blocks = []                                      # 1D07: "OPTION A - by trailer" over a table: (its name, the fees before it, the totals before it)
     for i, r in enumerate(rows):
@@ -2175,6 +2403,14 @@ def _reading(doc):
             continue                                                          # "Cargo : 2 packages, 12.35 CRM, 7500 KGS": how much there is, not what it costs
         if not head and not fees and i < 12 and _ADDRESS_LINE.search(t) and not re.search(r'\b(?:' + CUR + r')\b|\bper\b|/', re.sub(r'\d+\s*/\s*\d+', '', t), _F):
             continue                                                          # "No. 40, Jalan Contoh 9, 49288 Example Town" over the table, read as 9492.88
+        # 1D24: one line with a price for each size ("THC 20' RM 345, 40' RM 515"; "Haulage | 20'/40'/40'HC | 740/1,332/1,406")
+        if len(r.cells) <= 6 and not TOTAL_RX.search(t) and not (head and any(k.startswith('eq:') for k, _, _ in head['cols'])):
+            each = _by_size(r, head, section, sec_cond, sec_cur, mode, sec_label, in_terms, said_line if last_row is not None and last_row.page == r.page and r.y - last_row.y < 30 else '')
+            if each:
+                fees += each
+                last_fee, last_row, pending = None, r, None
+                continue
+        said_line = t if len(t) <= 60 and not money(t) and len(r.cells) <= 2 else ''
         # 1D00: a paragraph, a chat message, a price for the whole job — read sentence by sentence (quote_prose.py)
         summed = had_table and len(money(t)) >= 2 and re.search(r'[+=]', t) and re.search(r'\b(?:sst|tax|total|jumlah)\b', t, _F)      # how the table's total is made up
         if not head and not in_terms and len(r.cells) <= 2 and not _cells_like(r) and not summed:
@@ -2223,7 +2459,8 @@ def _reading(doc):
                 terms.append(t)
             continue
         # a heading of the fees ("B. Origin charges — Port A", "Destination charges (MYR)", "Optional", "SITE WORK")
-        caps = len(r.cells) == 1 and t.isupper() and len(re.sub(r'[^A-Z]', '', t)) >= 6 and not money(t) and not TOTAL_RX.search(t) and not cond_of(t, False) \
+        priced = money(t) if not _NUMBERED_HEAD.match(t) else []                          # (1D24: the "2." of "2. LOCAL CHARGES" is no price)
+        caps = len(r.cells) == 1 and t.isupper() and len(re.sub(r'[^A-Z]', '', t)) >= 6 and not priced and not TOTAL_RX.search(t) and not cond_of(t, False) \
             and not (last_fee is not None and last_row is not None and r.page == last_row.page and r.y - last_row.y < 14)
         if caps and head:
             sec_label = t.strip()
@@ -2233,12 +2470,12 @@ def _reading(doc):
             last_row = r
             continue
         # 1C93: "(B) Incidental charges: | (Only incur when applicable)" — a scan puts the bracketed note in a cell of its own
-        if not money(t) and not (t.rstrip().endswith('.') and re.search(r'\b(?:from|dari|ex)\b.+\b(?:to|ke)\b|→', t, _F)) and (len(r.cells) == 1 or len(r.cells) == 2 and (re.fullmatch(r'\(?(?:rm|myr|usd|sgd|eur)\)?', r.cells[1]['t'], _F)
+        if not priced and not (t.rstrip().endswith('.') and re.search(r'\b(?:from|dari|ex)\b.+\b(?:to|ke)\b|→', t, _F)) and (len(r.cells) == 1 or len(r.cells) == 2 and (re.fullmatch(r'\(?(?:rm|myr|usd|sgd|eur)\)?', r.cells[1]['t'], _F)
                                                           or re.fullmatch(r'\(\s*[A-Za-z][A-Za-z\s/&,\-]{2,48}\)', r.cells[1]['t'].strip())
                                                           and (re.match(r'\(?(?:[A-H]|[IVX]{1,4})[.)]\s', r.cells[0]['t']) or r.cells[0]['t'].rstrip().endswith(':')))) \
                 and len(t) <= 80 and not re.search(r'[:=]\s*[^\s(]', t) and not re.search(r'\b(?:to|from|ke|dari|at|for|untuk)\s*:\s*$', t, _F) \
                 and '→' not in t and SECTION_RX.search(t) and not cond_of(t, False) == 'cost' \
-                and not INFO_RX.search(re.sub(r'\b(?:local|port)\b', '', t, flags=_F)) and not (head and last_fee and r.y - (last_row.y if last_row else 0) < _wrap_room(rows, r, last_fee) and r.page == (last_row.page if last_row else 0)):
+                and not INFO_RX.search(re.sub(r'\b(?:local|port)\b', '', t, flags=_F)) and not (head and last_fee and not (_NUMBERED_HEAD.match(t) or i + 1 < len(rows) and rows[i + 1].page == r.page and header_of(rows[i + 1])) and r.y - (last_row.y if last_row else 0) < _wrap_room(rows, r, last_fee) and r.page == (last_row.page if last_row else 0)):
             sec_label = t.strip()
             section = re.sub(r'^\(?(?:[A-H]|[IVX]{1,4}|\d{1,2})[.)]\s+', '', t).strip()
             section = re.sub(r'\s*\((?:rm|myr|usd|sgd)\)\s*', ' ', section, flags=_F).strip()
@@ -2252,6 +2489,8 @@ def _reading(doc):
                 head = None
             last_fee, in_terms, pending = None, False, None
             continue
+        if head and not in_terms and len(r.cells) == 1 and not [x for x in money(t) if x[0]] and _AFTER_TABLE.match(t) and not any(_looks_fee(x, head) for x in rows[i + 1:i + 3] if x.src == r.src and x.page == r.page):
+            head, last_fee, pending = None, None, None                       # 1D24: "Validity : 60 days …", "Subject to SST 6%." close under it are no fee of the table
         # 1D07: a gap after the last fee and only words from here on: the table is over ("Payment term : 30 days" gave the fee above it days)
         if head and last_row is not None and not in_terms and len(r.cells) == 1 and not money(t) and (r.page != last_row.page or r.y - max(last_row.y, last_row.y1) >= 18) \
                 and not any(_looks_fee(x, head) for x in rows[i:i + 9] if x.src == r.src and x.page == r.page):
@@ -2276,11 +2515,12 @@ def _reading(doc):
             f = _row_fee(r, head, section)
             only_desc = f is not None and f['_no'] is None and f['rate'] is None and f['amount'] is None and not f['cond'] and not f.get('_eq') \
                 and all(_col_of(c, head['cols']) in ('desc', 'no', 'x') for c in r.cells)
-            if f and f.get('_eq') and f['rate'] is None and len(f['_eq']) > 1 and max(f['_eq'].values()) - min(f['_eq'].values()) < 0.005:
-                # the same price under every size ("Delivery order fee | 150.00 | 150.00"): one fee — per B/L or set when
+            same = bool(f and f.get('_eq')) and len(f['_eq']) > 1 and max(f['_eq'].values()) - min(f['_eq'].values()) < 0.005
+            each = f['unit'] or _unit_under_sizes(f['description'], mode) if same else ''
+            if f and f.get('_eq') and f['rate'] is None and same and not ('LCL' in f['_eq'] and each == 'CONT'):
+                # the same price under every size ("Delivery order fee | 150.00 | 150.00"): one fee — per B/L, set or shipment when
                 # its name says so, else per container
-                u = _unit_from_desc(f['description'], mode)
-                g = dict(f, rate=list(f['_eq'].values())[0], unit=f['unit'] or (u if u in ('BL', 'SET') else 'SET' if 'LCL' in f['_eq'] else 'CONT'), _eq=None, includes=list(f['includes']))
+                g = dict(f, rate=list(f['_eq'].values())[0], unit=each, _eq=None, includes=list(f['includes']))
                 fees.append(_finish(g, section, sec_cond, sec_cur, mode, sec_label))
                 last_fee, last_row, pending = fees[-1], r, None
                 continue
@@ -2289,12 +2529,17 @@ def _reading(doc):
                 # alternatives
                 for lab, v in f['_eq'].items():
                     own = (f.get('_equ') or {}).get(lab) or f['unit']
-                    if lab == 'LCL' and not own:                      # 1D22: by the CBM, a paper fee (B/L, customs) once
-                        u = _unit_from_desc(f['description'], 'LCL')
-                        own = u if u in ('BL', 'SET') else head.get('lcl') or 'W/M'
+                    if lab == 'LCL' and own in ('', 'CONT'):          # 1D22: by the CBM, a paper fee (B/L, customs) once; 1D24: "per container" is said of the other columns,
+                        u = _unit_from_desc(f['description'], 'LCL')  # and what costs as much as a whole container's is no price of one CBM ("Seal fee | 50 | 50 | 50")
+                        own = u if u in ('BL', 'SET') else 'SET' if same else head.get('lcl') or 'W/M'
                     g = dict(f, description=f"{f['description']} ({lab})", rate=v, unit=own or 'CONT', _eq=None, includes=list(f['includes']))
                     g['_eqlab'] = lab
                     fees.append(_finish(g, section, sec_cond, sec_cur, mode, sec_label))
+                last_fee, last_row, pending = fees[-1], r, None
+                continue
+            more = _next_size(last_fee, f, r) if f and last_fee is not None and last_row is not None and r.page == last_row.page and 0 < r.y - max(last_row.y, last_row.y1) < 30 and not f.get('_eq') else None
+            if more:                                               # 1D24: "Sea freight | 20'GP | 385" over "(nothing) | 40'HC | 808": the same fee for the next size
+                fees.append(_finish(more, section, sec_cond, sec_cur, mode, sec_label))
                 last_fee, last_row, pending = fees[-1], r, None
                 continue
             if f and r.ocr and not only_desc and _priceless(f, r, head):
@@ -2308,7 +2553,7 @@ def _reading(doc):
                     f['_opt'] = f['_opt'] or pending['_opt']
                 pending = None
                 # 1C93: a scan's smudge or table corner read as a row ("'1 | 9 | 9", "i | 0.3%"): no name, no fee
-                if not f['description'] or r.ocr and not re.search(r'[A-Za-z]{2}|\b(?:20|40|45)\s*\'', f['description']):
+                if not f['description'] or r.ocr and not re.search(r'[A-Za-z]{2}|\b(?:20|40|45)\s*\'|\b[OABD]\s?/\s?[FLO]\b', f['description']):      # (1D24: "O/F" is one)
                     last_row = r
                     continue
                 # 1C93: "Include local charges at POL such as … | 1,234.56" under a fee says what that fee includes
@@ -2437,6 +2682,17 @@ def _reading(doc):
         for f in fees:            # an LCL quotation charged by W/M: its rates "per CBM" are per W/M
             if f['unit'] in ('CBM', 'TON') and quote_kinds.kind({'type': f['description'], 'section': f['section'], 'uom': f['unit']}) in ('freight', 'port'):
                 f['unit'] = 'W/M'
+    if (meta.get('mode') or '') in ('', 'Land'):
+        # 1D24: "O/F | W/M | 130.00" beside "Trucking to site": the freight of a sea shipment says what it is, not the lorry that brings it
+        import quote_kinds
+        main = [f for f in fees if f['rate'] and f['unit'] != '%' and quote_kinds.kind({'type': f['description'], 'section': f['section'], 'uom': f['unit']}) == 'freight' and not re.search(r'\b(?:road|land|inland|rail|air)\s*freight|\blorr|\btruck|\btrailer', f['description'], _F)]
+        if main and re.search(r'\b(?:ocean|sea\s*freight|sea|o\s*/\s*f|vessel|baf|bunker|lss|b\s*/\s*l|bill\s+of\s+lading|thc|cfs|port|lcl|fcl)\b', ' '.join(f['description'] + ' ' + f['section'] + (' b/l' if f['unit'] == 'BL' else '') for f in fees), _F):
+            was, now = meta.get('mode') or '', 'LCL' if all(f['unit'] in ('CBM', 'W/M') for f in main) else 'FCL' if any(f['unit'] == 'CONT' or f.get('_eqlab') for f in main) else ''
+            if now:
+                meta['mode'] = mode = now
+                if was == 'Land' and meta.get('direction') == 'Domestic':
+                    import route_side
+                    meta['direction'] = route_side.trade(meta)
     # 1D03: "CFS charges | per CBM | 741.00" with only the total printed, for 12.35 CBM: RM 60.00 per CBM (it was kept as 741.00 per CBM)
     cg = meta.get('cargo') or {}
     for f in fees:
@@ -2471,10 +2727,10 @@ def _reading(doc):
         for f in fees:                                                       # a speck before a scanned price is no minus ("-155.00" for a waiting time)
             if f['rate'] is not None and f['rate'] < 0 and not _DEDUCTS.search(' '.join((f['description'] or '', f['note'] or '', f['section'] or ''))):
                 f['rate'], f['amount'] = -f['rate'], abs(f['amount']) if f.get('amount') else f.get('amount')
-    lines = []
+    lines, by_amount_ = [], {} if fx else _fx_by_amount(fees)
     for f in fees:
-        if f['currency'] and f['currency'] != 'MYR' and fx:
-            f['exRate'] = fx
+        if f['currency'] and f['currency'] != 'MYR' and (fx or not f['exRate'] and by_amount_.get(f['currency'])):
+            f['exRate'] = fx or by_amount_[f['currency']]
         lines.append({'section': f['section'], 'description': f['description'], 'rate': f['rate'], 'unit': f['unit'] or 'SHPT',
                       'qty': f['qty'], 'min': f['min'], 'currency': f['currency'] or 'MYR', 'exRate': f['exRate'], 'sst': bool(f['sst']),
                       'cond': f['cond'], 'alt': f['alt'], 'includes': f['includes'], 'pctOf': f['pctOf'], 'fromTerms': f['fromTerms'],
@@ -2866,7 +3122,9 @@ def _prose_end(fees, totals, P, mode, sec_cur):
 def _looks_fee(row, head):
     """A row of the fee table, not its totals: no cell is a total label ("Total (MYR)", "Grand Total"), the fee is not one."""
     f = _row_fee(row, head, '')
-    if not f or not f['description'] or f['rate'] is None or TOTAL_RX.search(f['description']) and not re.search(r'\b(?:fee|charges?|caj|surcharge)\b', f['description'], _F):
+    # 1D24: a price under every size ("Ocean Freight | 385 | 693 | 808") is a fee too: a heading between the sizes and the first fee took the
+    # columns away, and with them every price
+    if not f or not f['description'] or f['rate'] is None and not f.get('_eq') or TOTAL_RX.search(f['description']) and not re.search(r'\b(?:fee|charges?|caj|surcharge)\b', f['description'], _F):
         return False
     return not any(re.match(r'^\W*(?:sub[\s-]*total|grand\s+total|total|jumlah|amount\s+due|sst|gst|service\s+tax|sales\s+tax|cukai)\b', c['t'], _F) for c in row.cells)
 
@@ -3124,10 +3382,10 @@ def _totals(lines):
                 continue
             if re.search(r'=\s*(?:' + CUR + r')?\s*$', lab, _F) and '+' in t[:t.find(lab) + len(lab) if lab else 0]:
                 eq.append(v)            # "… + SST 8% RM 49.20 = RM 664.20" (not "USD 1.00 = RM 4.40")
-            elif re.search(r'\bsub[\s-]*total\b|\b(?:before|excl\w*|exclusive\s+of|excluding|w/o|without|sebelum)\s+(?:sst|tax|gst|cukai)\b'
+            elif re.search(r'\bsub[\s-]*total\b|\b(?:before|excl\w*\.?|exclusive\s+of|excluding|w/o|without|sebelum)\s+(?:of\s+)?(?:service\s+)?(?:sst|tax|gst|cukai)\b'
                            r'|\btotal\s*\(?\s*(?:before|excl\w*|exclusive|excluding|w/o|without)\b|\bjumlah\s+(?:kecil|sebelum)\b|\bnett?\s+(?:total|amount)\b|\bamount\s+before\b', lab, _F):
                 befores.append(v)
-            elif re.search(r'grand\s+total|total\s+payable|amount\s+(?:due|payable)|jumlah\s+(?:besar|keseluruhan)|keseluruhan|\b(?:after|incl\w*|with|including|selepas)\s+(?:sst|tax|gst|cukai)\b', lab, _F):
+            elif re.search(r'grand\s+total|total\s+payable|amount\s+(?:due|payable)|jumlah\s+(?:besar|keseluruhan)|keseluruhan|\b(?:after|incl\w*\.?|with|including|selepas)\s+(?:of\s+)?(?:service\s+)?(?:sst|tax|gst|cukai)\b', lab, _F):
                 grand.append(v)
             elif re.search(r'^\W*(?:\+\s*)?(?:sst|service\s+tax|sales\s+tax|gst|tax|cukai)\b', lab, _F) or re.search(r'\b(?:sst|gst|service\s+tax|cukai)\b', lab, _F):
                 sst = v
@@ -3192,6 +3450,10 @@ def left_over(text, rec):
                 lead = s[am[i - 1]['b'] if i else 0:a['a']]
                 # 1D12: "Our normal rate for … is RM 2,630 per trip; however we are happy to reduce it to RM 2,280"
                 if QP.was_normal(lead, s[a['b']:]):
+                    continue
+                # 1D24: "POL | POD | USD / 20 | USD / 40" of a scan that lost the foot marks: sizes, not prices of USD 20 and USD 40
+                if v in (20, 40, 45) and re.fullmatch(r'\W*%d\W*' % v, re.sub(r'(?i)rm|myr|usd|sgd|us\$|\$', '', s[a['a']:a['b']])) and \
+                        len(re.findall(r"(?<![\d.,])(?:20|40|45)(?![\d.,])\W*(?:gp|hc|hq|ft|dc)?", s, _F)) > 1 and not re.search(r'\d{3}|\d\.\d', s):
                     continue
                 if v in known or v in seen or v < 1 or QP._TAX.search(lead) or QP._OLD.search(lead) or QP._VALUE.search(lead) or TOTAL_RX.search(lead) or SKIP_RX.search(lead) \
                         or re.search(r'=\s*$|\btherefore\b|\bthus\b|exchange|\brate\s+of\b|\(\s*$|\byour\s+(?:price|budget|target)|paid[\s-]*up|penalt|interest|claim', lead, _F):
@@ -3398,15 +3660,72 @@ def by_total(raw, doc, rec):
     return got
 
 
+_LETTERS = ((re.compile(r'\bo\s?/\s?f\b', _F), ' ocean freight '), (re.compile(r'\ba\s?/\s?f\b', _F), ' air freight '), (re.compile(r'\bb\s?/\s?l\b|\bbl\b', _F), ' bill lading '),
+            (re.compile(r'\bd\s?/\s?o\b|\bdo(?=\s+(?:fee|charge))', _F), ' delivery order '))
+
+
 def _alike_words(a, b):
-    """0..1: how many words of a fee's name another reading of it has (letters a scan mixes up count as the same)."""
-    fold = lambda t: [re.sub(r'[il1|]', 'l', re.sub(r'[o0q]', 'o', w)) for w in re.findall(r'[a-z0-9]{2,}', str(t or '').lower())]
+    """0..1: how many words of a fee's name another reading of it has (letters a scan mixes up count as the same). 1D24: "O/F" and "B/L"
+    are words too — a fee called "O/F" was like no other, not even itself."""
+    def fold(t):
+        t = str(t or '')
+        for rx, w in _LETTERS:
+            t = rx.sub(w, t)
+        return [re.sub(r'[il1|]', 'l', re.sub(r'[o0q]', 'o', w)) for w in re.findall(r'[a-z0-9]{2,}', t.lower())]
     x, y = fold(a), fold(b)
     if not x or not y:
         return 0.0
     import difflib
     n = sum(1 for w in x if any(w == v or len(w) >= 4 and difflib.SequenceMatcher(None, w, v).ratio() >= .75 for v in y))
     return n / max(1, min(len(x), len(y)) if len(x) > 1 and len(y) > 1 else max(len(x), len(y)))
+
+
+def _fee_key(t):
+    """1D24 · a fee's name for telling whether two readings mean the same one, its container size in one way of writing: "THC (40')",
+    "THC 40GP" and "THC (40FT)" are the same, "THC (40HC)" is another."""
+    import quote_loads as QL
+    t = str(t or '')[:90]
+    bare = QL._ONE.sub(lambda m: m.group(1) + ' ' if m.group(3) or m.group(4) else m.group(0), QL._GP_HC.sub(' ', t))
+    return re.sub(r'\W+', '', bare).lower(), tuple(sorted('40GP' if b == '40' else b for b in QL.boxes(t)))
+
+
+def _unsized(t):
+    """A fee's name without its container size and LCL / FCL, and the sizes it says."""
+    import quote_loads as QL
+    t = str(t or '')
+    bare = QL._ONE.sub(lambda m: m.group(1) + ' ' if m.group(3) or m.group(4) else m.group(0), QL._GP_HC.sub(' ', t))
+    return re.sub(r'\(\s*\)|\b[lf]cl\b', ' ', bare, flags=_F), {'40GP' if b == '40' else b for b in QL.boxes(t)}
+
+
+def _own_rows(l, rows):
+    """1D24 · the rows of a second reading that are this fee's: [amounts] and how alike the names are. "Sea freight" and below it "40'HC": a
+    price for a 40HC is looked for on the row of the 40HC, not on the one of the 20'."""
+    name, size = _unsized(l.get('type'))
+    by = []
+    for n, am in rows:
+        if n:
+            bare, has = _unsized(n)
+            by.append((_alike_words(name, bare), has, am))
+    top = max((a for a, _, _ in by), default=0.0)
+    same = [x for x in by if x[0] >= .75 and x[0] >= top - .01]
+    if size and any(has & size for _, has, _ in same):
+        same = [x for x in same if x[1] & size]
+    return [am for _, _, am in same], top
+
+
+def _sizes_below(rows):
+    """1D24 · "THC | 20FT | 370.00", and below it "40FT | 592.00": the second row has only a size — it is the THC's as well."""
+    import quote_loads as QL
+    out, last = [], ''
+    for n, am in rows:
+        bare, size = _fee_key(n)
+        only = bool(size) and not re.sub(r'(?:^|(?<=\d))(?:rm|myr|usd|sgd|eur|per|cntr|container)+|\d+', '', bare)
+        if only and am and last:
+            n = (last + ' ' + n)[:160]
+        elif re.search(r'[A-Za-z]{2}', n or ''):
+            last = re.sub(QL._ONE, lambda m: m.group(1) + ' ' if m.group(3) or m.group(4) else m.group(0), n)[:120] if am else ''
+        out.append((n, am))
+    return out
 
 
 _UNIT_CELL = re.compile(r'(?:(?:per|/|each)\s*)?(?:shpt|shipment|set|b/?l|bill|cont(?:ainer)?|cntr|ctr|teu|feu|trip|lot|unit|pcs?|cbm|m3|m\u00b3|w/?m|rt|r/t|kgs?|mt|tons?|tonnes?|pallets?|'
@@ -3436,6 +3755,7 @@ def _look_of(rows_, pages, doc=None):
             vs = [round(v, 2) for v in (_figure(t) for t in [d['t']] + list(d.get('alt') or [])) if v is not None]
             for v in vs:
                 maybe.setdefault(v, set()).update(x for x in vs if x != v)
+    rows = _sizes_below(rows)
     # a column of totals ("Basis | Total (RM)"): what stands there is the amount, not a price per unit
     if any(not am and re.search(r'\b(?:total|amount|jumlah)\b', t, _F) and not re.search(r'\b(?:rate|price|harga|kadar)\b', t, _F) and len(t) < 90 for t, am in rows):
         per = []
@@ -3471,6 +3791,7 @@ def quick_look(pictures):
         if len(p) > 1:
             got['rows'].append((' '.join(r.text for r in p), set().union(*[_row_figures(r) for r in p])))
     got['text'] = '\n'.join(' '.join(r.text.strip() for r in p) for p in parts)
+    got['doc'] = {'body': '', 'pages': [{'page': n, 'ocr': True, 'lines': [{'y': r.y, 'cells': r.cells} for r in rows if r.page == n and r.cells]} for n in range(1, len(pictures) + 1)]}      # 1D24: for crossed()
     return got if got['rows'] else None
 
 
@@ -3491,15 +3812,14 @@ def confirms(look, rec):
                 return False
             continue
         price = {round(abs(float(l['rate'])), 2)}
-        on = [(_alike_words(l.get('type'), n), am) for n, am in rows]
-        top = max([a for a, _ in on] or [0])
+        on, top = _own_rows(l, rows)
         # 1D12: a sentence, a table with the fees along its top: no line has the fee's name beside its price — the price must be there
-        if top >= .75 and not any(price & am for a, am in on if a >= top - .01) or top < .75 and not price & seen:
+        if top >= .75 and not any(price & am for am in on) or top < .75 and not price & seen:
             return False
     if text and left_over(text, rec):
         return False
     open_ = {**rec, 'check': {}}
-    if against(look, open_) or other_basis(look, open_) or missed(look, open_) or swapped(look, rec):
+    if against(look, open_) or other_basis(look, open_) or missed(look, open_) or swapped(look, rec) or any(crossed(look, rec)):
         return False
     if (rec.get('check') or {}).get('theirs') is None and any(TOTAL_RX.search(n) and any(v >= 5 for v in am) for n, am in look['rows']):
         return False
@@ -3554,8 +3874,7 @@ def against(look, rec):
     money_ = lambda vs: [format(v, ',.2f') for v in sorted((v for v in vs if v % 1 or v >= 10 or max(vs) < 10), reverse=True)[:2]]
     out = []
     for l, m in zip(lines, mine):
-        by = sorted(((_alike_words(l.get('type'), n), -i) for i, (n, _) in enumerate(rows) if n), reverse=True)
-        same = [rows[-i][1] for a, i in by if a >= .75 and a >= by[0][0] - .01]
+        same = _own_rows(l, rows)[0]
         near = set().union(*same) if same else set()
         maybe = set().union(*[look['maybe'].get(v, set()) for v in near]) if near else set()
         if same and (m & near or m & maybe):
@@ -3600,36 +3919,216 @@ def exact_look(blob, name=''):
         rows.append((' '.join(words[:1] + [w for w in words[1:] if not _UNIT_CELL.fullmatch(w.strip())]), am))
     import ai_quote_read
     mine = ai_quote_read.reconcile(ai_quote_read.record_from(reading(doc)))
-    return {'look': {'rows': rows, 'maybe': {}, 'blur': False}, 'mine': mine, 'text': '\n'.join(text), 'doc': doc}
+    return {'look': {'rows': _sizes_below(rows), 'maybe': {}, 'blur': False}, 'mine': mine, 'text': '\n'.join(text), 'doc': doc}
+
+
+def _pairs(seen, rec):
+    """1D24 · the fees of Claude's reading beside the system's own of the same file, line by line: the same fee (its name without the
+    container size, and the size) at the same price are a pair. What is left on both sides is paired by name: the same fee with another
+    price, or the price under another size. → (pairs, [(line, own line)] that differ, the system's own lines with nothing beside them)."""
+    import difflib
+    import quote_loads as QL
+
+    def words(l):
+        t = str(l.get('type') or '')[:160]
+        for rx, w in _LETTERS:
+            t = rx.sub(w, t)
+        t = QL._ONE.sub(lambda m: m.group(1) + ' ' if m.group(3) or m.group(4) else m.group(0), QL._GP_HC.sub(' ', t))
+        return re.findall(r'[a-z0-9]{2,}', re.sub(r'\b[lf]cl\b|\bper\b.*$', ' ', t, flags=_F).lower())
+
+    def load(l):
+        t = str(l.get('type') or '')
+        b = {'40GP' if x == '40' else x for x in QL.boxes(t + ' ' + str(l.get('uom') or ''))} | {'%gT' % float(x) for x in QL._TONS.findall(t)}
+        return b or ({'LCL'} if re.search(r'\blcl\b', t, _F) else set())
+    alike = lambda w, v: w == v or min(len(w), len(v)) >= 4 and (w.startswith(v) or v.startswith(w) or difflib.SequenceMatcher(None, w, v).ratio() >= .84)
+
+    def near(x, y):
+        """(the larger share of one name's words found in the other, both shares together)"""
+        if not x or not y:
+            return 0.0, 0.0
+        p, q = sum(1 for w in x if any(alike(w, v) for v in y)) / len(x), sum(1 for w in y if any(alike(w, v) for v in x)) / len(y)
+        return max(p, q), p + q
+    L = [(l, words(l), load(l)) for l in rec.get('lines') or [] if l.get('rate')]
+    M = [(m, words(m), load(m)) for m in seen['mine'].get('lines') or [] if m.get('rate')]
+    price = lambda l, m: (abs(l['rate'] - m['rate']) < .006 if '%' in (l.get('uom'), m.get('uom')) else bool(set(_amounts_of({**l, 'min': None})) & set(_amounts_of({**m, 'min': None}))))
+    sim = {(i, j): near(x[1], y[1]) for i, x in enumerate(L) for j, y in enumerate(M)}
+    fits = lambda x, y: not x[2] or not y[2] or bool(x[2] & y[2])
+    pairs, li, mj = [], set(), set()
+    for i, j in sorted((k for k, v in sim.items() if v[0] >= .75 and fits(L[k[0]], M[k[1]]) and price(L[k[0]][0], M[k[1]][0])), key=lambda k: (-sim[k][1], abs(k[0] - k[1]))):
+        x, y = L[i], M[j]
+        # one line for a price that is the same under every size covers all of them (on either side)
+        if (i in li and (x[2] or not y[2])) or (j in mj and (y[2] or not x[2])):
+            continue
+        li.add(i)
+        mj.add(j)
+        pairs.append((x[0], y[0]))
+    differ = []
+    left = sorted(((sim[i, j], i, j) for i in range(len(L)) for j in range(len(M)) if i not in li and j not in mj and sim[i, j][0] >= .75 and sim[i, j][1] >= 1.2),
+                  key=lambda k: (-k[0][1], not (L[k[1]][2] == M[k[2]][2]), not fits(L[k[1]], M[k[2]]), abs(k[1] - k[2])))
+    gone, took = set(), set()
+    for _, i, j in left:
+        if i in gone or j in took:
+            continue
+        gone.add(i)
+        took.add(j)
+        differ.append((L[i][0], M[j][0]))
+    return pairs, differ, [y[0] for j, y in enumerate(M) if j not in mj and j not in took]
+
+
+def _mine_of(look):
+    """The system's own reading of the rows a second look at a scan gave (worked out once), or None."""
+    if 'mine' not in look:
+        look['mine'] = None
+        if look.get('doc'):
+            try:
+                import ai_quote_read
+                look['mine'] = ai_quote_read.reconcile(ai_quote_read.record_from(reading(look['doc'])))
+            except Exception:  # noqa: BLE001 — a check only
+                pass
+    return look['mine']
+
+
+def crossed(look, rec):
+    """1D24 · the line-by-line comparison (_pairs) for a scan: prices that changed places between two fees, two sizes or two ports, and a
+    line of the table that is in none of the fees. A figure the second reader itself reads wrongly says nothing here: a price counts
+    only when it stands on another line of the same table. → ([{'amount', 'text', 'other'}], [{'amount', 'text'}])"""
+    mine = _mine_of(look) if look else None
+    lines = [l for l in rec.get('lines') or [] if l.get('rate')]
+    if not mine or not lines:
+        return [], []
+    pairs, differ, alone = _pairs({'mine': mine}, rec)
+    if len(pairs) < max(1, .5 * len(lines)) and not (len(pairs) + len(differ) >= .8 * len(lines) and len(lines) <= 4):
+        return [], []
+    fig, near = (lambda v: format(v, ',.2f')), (lambda a, b: abs(a - b) < .006)
+    turned = [(l, m) for l, m in differ if any(near(l['rate'], y['rate']) for x, y in differ if x is not l) and any(near(m['rate'], x['rate']) for x, y in differ if x is not l)]
+    known = {v for l in rec.get('lines') or [] for v in _amounts_of(l)} | {round(abs(v), 2) for v in (rec.get('quotedTotal') or {}).values() if isinstance(v, (int, float))}
+    out = [] if exact(rec) else [{'amount': fig(m['rate']), 'text': str(m.get('type') or '')[:80]} for m in alone
+                                 if m.get('uom') != '%' and m['rate'] >= 5 and not known & set(_amounts_of(m)) and len(re.findall(r'[A-Za-z]{3,}', str(m.get('type') or ''))) and not _ADDRESS_LINE.search(str(m.get('type') or ''))]
+    return [{'amount': fig(l['rate']), 'text': str(l.get('type') or '')[:80], 'other': [fig(m['rate'])]} for l, m in turned][:12], out[:6]
 
 
 def apart(seen, rec):
     """1D08 · what Claude read differently from a file with its own text: a price beside another fee's name, two prices that changed
-    places, a currency or a basis (per CBM / per shipment) the table does not give → [{'amount', 'text', 'other'}]."""
+    places, a currency or a basis (per CBM / per shipment) the table does not give → [{'amount', 'text', 'other'}]. 1D24: line by line
+    against the system's own reading (_pairs) — two prices that changed places in a table of ports, or between two sizes, went by unsaid."""
     look, mine = seen['look'], seen['mine']
-    theirs = [l for l in mine.get('lines') or [] if l.get('rate')]
+    fig, name = (lambda v: format(v, ',.2f')), (lambda l: str(l.get('type') or '')[:80])
+    pairs, differ, _ = _pairs(seen, rec)
+    sure = {(name(l), fig(l['rate'])) for l, _ in pairs}
     # a long description over several rows has other figures beside it: the system's own reading of the table says the same price
-    sure = {(re.sub(r'\W+', '', str(m.get('type') or '')[:80]).lower(), format(m['rate'], ',.2f')) for m in theirs}
-    out = [x for x in against(look, rec) or swapped(look, rec) if (re.sub(r'\W+', '', x['text']).lower(), x['amount']) not in sure]
-    said = {x['text'] for x in out}
-    for l in rec.get('lines') or []:
-        name = str(l.get('type') or '')[:80]
-        if not l.get('rate') or name in said:
+    out = [x for x in against(look, rec) or swapped(look, rec) if (x['text'], x['amount']) not in sure]
+    said = {(x['text'], x['amount']) for x in out}
+    # the same fee with another price in the system's reading: not when only Claude's comes to the printed total, or it could read little of the file
+    if not (exact(rec) and not exact(mine)) and len(pairs) >= max(1, .4 * (len(pairs) + len(differ))):
+        import quote_loads as QL
+        for l, m in differ:
+            if (name(l), fig(l['rate'])) in said:
+                continue
+            size = [QL.name('40FT' if b == '40GP' else b) for b in (QL.boxes(m.get('type')) or ['40GP'])[:1] if QL.boxes(m.get('type'))]
+            out.append({'amount': fig(l['rate']), 'text': name(l), 'other': [fig(m['rate']) if abs(m['rate'] - l['rate']) >= .006 or not size else 'for ' + size[0]]})
+            said.add((name(l), fig(l['rate'])))
+    for l, _ in pairs:
+        if (name(l), fig(l['rate'])) in said:
             continue
-        named = [m for m in theirs if re.sub(r'\W+', '', str(m.get('type') or '')).lower() == re.sub(r'\W+', '', name).lower()]
-        same = [m for m in named or theirs if abs(m['rate'] - l['rate']) < .006 and _alike_words(m.get('type'), name) >= .75]
-        if not same:
-            # the same fee of the system's reading has another price (the row holds both: the price of the other option, a minimum)
-            if named and not (exact(rec) and not exact(mine)) and not any(set(_amounts_of({**l, 'min': None})) & set(_amounts_of({**m, 'min': None})) for m in named):
-                out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': [format(m['rate'], ',.2f') for m in named[:2]]})
-            continue
+        same = [m for k, m in pairs if k is l]
         cur, unit = {m.get('currency') or 'MYR' for m in same}, {str(m.get('uom') or '').upper() for m in same}
         have = str(l.get('uom') or '').upper()
         if (l.get('currency') or 'MYR') not in cur:
-            out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': [sorted(cur)[0] + ' ' + format(l['rate'], ',.2f')]})
+            out.append({'amount': fig(l['rate']), 'text': name(l), 'other': [sorted(cur)[0] + ' ' + fig(l['rate'])]})
         elif ((have in _BY_CARGO) != any(u in _BY_CARGO for u in unit) and len({u in _BY_CARGO for u in unit}) == 1 or (have == '%') != ('%' in unit)):
-            out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': ['per ' + UNIT_WORDS.get(sorted(unit)[0], sorted(unit)[0].lower())]})
+            out.append({'amount': fig(l['rate']), 'text': name(l), 'other': ['per ' + UNIT_WORDS.get(sorted(unit)[0], sorted(unit)[0].lower())]})
     return out[:12]
+
+
+def _dates_in(text):
+    """1D24 · every date printed in a text, as YYYY-MM-DD: a numeric one day first — month first too when the paper writes one that can only be so."""
+    out, t = set(), re.sub(r'\s+', ' ', str(text or ''))
+    num = [tuple(int(x) for x in m.groups()) for m in re.finditer(r'(?<![\d/.-])(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?![\d/])', t)]
+    american = any(a <= 12 < b <= 31 for a, b, _ in num)
+    for a, b, y in num:
+        out |= {iso_date('%d/%d/%d' % (a, b, y))} | ({iso_date('%d/%d/%d' % (b, a, y))} if american else set())
+    out |= {iso_date(m.group(0)) for m in re.finditer(r'(?<!\d)\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)', t)}
+    out |= {iso_date(m.group(0)) for m in re.finditer(r'(?<!\d)\d{1,2}(?:st|nd|rd|th)?[\s\-/.]{0,3}[A-Za-z]{3,9}\.?[\s\-/.,]{0,3}(?:\d{4}|\d{2})(?!\d)', t, _F)}
+    out |= {iso_date(m.group(0)) for m in re.finditer(r'\b[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b', t, _F)}
+    return out - {''}
+
+
+def head_apart(seen, rec, name=''):
+    """1D24 · the head of a quotation as Claude read it, held against the file's own text: the number, the date, the validity, the way
+    it goes. → (what is put right: {field: value} — Claude's stands nowhere in the file and the one beside its label does —, what is
+    to be checked: {field: [the other reading]})."""
+    mine, text = seen['mine'], seen['text'] or ''
+    flat = lambda t: re.sub(r'[^A-Z0-9]', '', str(t or '').upper())
+    fix, odd, all_ = {}, {}, flat(text) + ' ' + flat(re.sub(r'\.\w{2,5}$', '', str(name or '')))
+    a, b = flat(rec.get('quoteRef')), flat(mine.get('quoteRef'))
+    if not a and b:
+        fix['quoteRef'] = mine['quoteRef']
+    elif a and a not in all_:
+        if b and b in all_:
+            fix['quoteRef'] = mine['quoteRef']
+        elif len(a) >= 4 and text:
+            odd['quoteRef'] = []
+    elif a and b and a not in b and b not in a:
+        odd['quoteRef'] = [mine['quoteRef']]
+    dates = _dates_in(text)
+    x, y = rec.get('quoteDate') or '', mine.get('quoteDate') or ''
+    if x != y and y and (not x or x not in dates and y in dates):
+        fix['quoteDate'] = y
+    elif x and dates and x not in dates and x != y:
+        odd['quoteDate'] = [y] if y else []
+    x, y = rec.get('validUntil') or '', mine.get('validUntil') or ''
+    if x != y and y:
+        if not x or x not in dates and y in dates:
+            fix['validUntil'] = y
+        elif not (x in dates and y not in dates) and not (rec.get('validityCounted') and 'quoteDate' in fix):
+            odd['validUntil'] = [y]
+    elif x and not y and x not in dates and not re.search(r'\b(?:valid\w*|expir\w*|sah\b|until|till|sehingga|hingga|effective)', text, _F):
+        odd['validUntil'] = []
+    words = lambda t: {w for w in re.findall(r'[a-z]{4,}', str(t or '').lower())} - {'port', 'city', 'malaysia', 'from', 'boilermech'}
+    o, d, mo, md = (words(r.get(k)) for r, k in ((rec, 'origin'), (rec, 'destination'), (mine, 'origin'), (mine, 'destination')))
+    if o & md and d & mo and not o & mo and not d & md:
+        odd['route'] = [f"{mine['origin']} \u2192 {mine['destination']}"]
+    p, q = rec.get('sstPercent'), mine.get('sstPercent')
+    if p and q and abs(p - q) > .01 and not exact(rec):
+        odd['sstPercent'] = ['%g' % q]
+    return fix, odd
+
+
+def beside(seen, rec):
+    """1D24 · the minimum charge printed beside a fee that Claude gives without it, or with another one: taken from the table (the same fee
+    at the same price in both readings) → what was put right, in words."""
+    said = []
+    for l, m in _pairs(seen, rec)[0]:
+        if m.get('min') and str(l.get('uom') or '').upper() in _BY_CARGO and str(m.get('uom') or '').upper() in _BY_CARGO and abs((l.get('min') or 0) - m['min']) > .011:
+            l['min'] = m['min']
+            said.append(f"{l['type']}: minimum {m['min']:,.2f} (printed beside it)")
+    return said
+
+
+def invented(seen, rec):
+    """1D24 · fees with a price that is printed, but for another fee: more fees at RM 275.00 than times 275.00 stands in the file."""
+    import quote_loads as QL
+    text = seen['text'] or ''
+    if not text or exact(rec):
+        return []
+    nums, low = {}, re.sub(r'[^a-z0-9]+', ' ', text.lower())
+    for x in re.findall(r'(?<![\d.])\d+(?:\.\d+)?', re.sub(r'(?<=\d),(?=\d{3}\b)', '', text)):
+        nums[round(float(x), 2)] = nums.get(round(float(x), 2), 0) + 1
+    paired = {id(l) for l, _ in _pairs(seen, rec)[0]}
+    by = {}
+    for l in rec.get('lines') or []:
+        if l.get('rate') and l.get('uom') != '%':
+            by.setdefault(round(abs(l['rate']), 2), []).append(l)
+    out = []
+    for v, ls in by.items():
+        names = {_fee_key(l.get('type'))[0] for l in ls}
+        if not nums.get(v) or len(names) <= nums[v]:
+            continue
+        for l in ls:
+            w = re.findall(r'[a-z0-9]{3,}', re.sub(QL._ONE, ' ', str(l.get('type') or '')).lower())
+            if id(l) not in paired and w and sum(1 for x in w if re.search(r'\b' + x, low)) < .6 * len(w):
+                out.append(str(l.get('type') or '')[:80])
+    return out[:6]
 
 
 def left_out(seen, rec):
@@ -3647,7 +4146,13 @@ def left_out(seen, rec):
             free = [l for l in free if l is not best_]
         else:
             later.append((m, v))
+    import quote_loads as QL
     for m, v in later:
+        # 1D24: "Seal fee | 50 | 50 | 50" under 20', 40' and 40HC given as one line "Seal fee 50 per container": all three are in it
+        if (QL.boxes(m.get('type')) or re.search(r'\blcl\b', str(m.get('type') or ''), _F)) and any(
+                v & set(_amounts_of(l)) and (l.get('currency') or 'MYR') == (m.get('currency') or 'MYR') and not QL.boxes(l.get('type')) and _fee_key(l.get('type'))[0] == re.sub('lcl$', '', _fee_key(m.get('type'))[0])
+                for l in rec.get('lines') or []):
+            continue
         fit = next((l for l in free if v & set(_amounts_of(l)) or l.get('rate') == m['rate']), None)
         if fit is not None:
             free = [l for l in free if l is not fit]
@@ -3670,9 +4175,7 @@ def swapped(look, rec):
     lines = [l for l in rec.get('lines') or [] if l.get('rate') and l.get('uom') != '%']
     at = []
     for l in lines:
-        by = [(_alike_words(l.get('type'), n), am) for n, am in look['rows'] if n and am]
-        top = max((a for a, _ in by), default=0)
-        same = [am for a, am in by if a >= .75 and a >= top - .01]
+        same = _own_rows(l, [x for x in look['rows'] if x[0] and x[1]])[0]
         at.append(set().union(*same) if same else set())
     own = [set(_amounts_of(l)) for l in lines]
     out = []
@@ -3705,6 +4208,8 @@ def other_basis(look, rec):
             out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': [next(iter(curs)) + ' ' + format(l['rate'], ',.2f')]})
         elif len(per) == 1 and not (lorry and 'TON' in per | {have}):
             u = next(iter(per))
+            if u == 'CONT' and re.search(r'\blcl\b', name, _F):
+                continue                                                  # 1D24: "per container" stands beside the prices of the containers; the one under LCL is per CBM
             if u in UNIT_KNOWN and have in UNIT_KNOWN and (u in _BY_CARGO) != (have in _BY_CARGO):
                 out.append({'amount': format(l['rate'], ',.2f'), 'text': name, 'other': ['per ' + UNIT_WORDS.get(u, u.lower())]})
     return out[:8]
@@ -3743,6 +4248,12 @@ def missed(look, rec):
     for name, am in look['rows']:
         real = [v for v in am if v >= 5]
         if not name or not real or TOTAL_RX.search(name) or SKIP_RX.search(name) or _TAX_LINE.match(name):
+            continue
+        if not re.search(r'[A-Za-z]{2}', re.sub(r'(?i)\b(?:rm|myr|usd|sgd|per|cntr|container)s?\b', '', _unsized(name)[0])):
+            continue                                                       # 1D24: the row of the sizes under a heading ("20'GP | 40'HQ")
+        # 1D24: "Lot 7, Jalan Pelabuhan …, 42000 Port Klang" on a letterhead is no charge of 7.00 for the port
+        if _ADDRESS_LINE.search(name) and all(re.search(r'(?<![\d.,])%d(?![\d]|[.,]\d)' % v, name) for v in real if v == int(v)) and all(v == int(v) for v in real) \
+                and not re.search(r'\b(?:rm|myr|usd|sgd)\b', name, _F):
             continue
         # "12.35 CBM" is about the cargo; "Unstuffing Charges MYR 50.00 CBM" is a charge
         fee = quote_kinds.kind({'type': name}) != 'other' and re.search(r'\b(?:MYR|RM|USD|SGD|charges?|fees?|freight|surcharges?|handling|clearance)\b', name, re.I) and ':' not in name

@@ -50,7 +50,7 @@ TYPES = (
     ('PEAK_SEASON', 'Peak season surcharge', r'\bPSS\b|\bPEAK\s+SEASON\b'),
     ('WAR_RISK', 'War risk surcharge', r'\bWRS\b|\bWAR\s+RISK\b'),
     ('CONGESTION', 'Congestion surcharge', r'\bCONGESTION\b'),
-    ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|\bSECURITY\s+SURCHARGE\b|\bCSF\b'),
+    ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|\bSECURITY\s+SURCHARGE\b|\bPORT\s+(?:FACILITY\s+)?SECURITY\b|\bCSF\b'),
     ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
     ('SABAH_SURCHARGE', 'Sabah surcharge', r'\bSABAH\s+(?:PORT\s+)?SURCHARGE\b'),
     ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b|^\s*OCRS?\s*(?:SURCHARGES?|CHARGES?|FEES?)?\s*$'),   # 1C67: "OCR" alone
@@ -78,12 +78,13 @@ TYPES = (
     ('EFC', 'EFC', r'\bE\s*[/.-]?\s*F\s*[/.-]?\s*C\b'),
     ('GATE_PASS', 'Gate pass', r'\bGATE\s+PASS\b'),
     ('JETTY', 'Jetty charges', r'\bJETTY\b'),
-    ('CUSTOMS_EXAMINATION', 'Customs examination / inspection', r'\bEXAMIN\w*\b|\bCUSTOMS?\s+(?:INSPECTION|ATTENDANCE)\b|\bSSR\b'),
-    ('CUSTOMS_DECLARATION', 'Customs declaration (K1 / K2 / K8)', r'\bDECLARATION\b|\bK[1289]\b|\bCUSTOMS?\s+FORMS?\b'),
+    ('CUSTOMS_EXAMINATION', 'Customs examination / inspection', r'\bEXAMIN\w*\b|\bCUSTOMS?\s+(?:INSPECTION|ATTENDANCE)\b|\bSSR\b|\bATTENDANCE\b'),
+    ('CUSTOMS_DECLARATION', 'Customs declaration (K1 / K2 / K8)', r'\bDECLARATION\b|\bK[12389]\b(?!\s+CLEARANCE)|\bCUSTOMS?\s+FORMS?\b'),
     ('CUSTOMS_CLEARANCE', 'Customs clearance / brokerage', r'\bCUSTOMS?\s+(?:CLEARANCE|BROKERAGE|FORMALIT\w*)\b|\bCLEARANCE\b'),
     ('IMPORT_DUTY', 'Import duty / tax', r'\bIMPORT\s+DUTY\b|\bDUT(?:Y|IES)\b'),
     ('VAT', 'VAT / GST / sales tax', r'\bVAT\b|\bGST\b|\bSST\b|\bSALES\s+TAX\b|^TAX$|\bTAX\s+CODE\b'),
     ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\bINS\b|\bPREMIUM\b'),
+    ('ISPM', 'ISPM-15 certificate', r'\bISPM\b(?!.*\bFUMIGAT)'),
     ('FUMIGATION', 'Fumigation', r'\bFUMIGAT\w*\b'),
     ('SURVEY', 'Survey', r'\bSURVEY\w*\b'),
     ('DOCUMENTATION', 'Documentation', r'\bDOC(?:S|UMENT\w*)?\b'),
@@ -91,6 +92,8 @@ TYPES = (
     ('AGENCY', 'Agency / shipping agent', r'\bAGENCY\b|\bSHIPPING\s+AGENT\b'),
     ('LIFT_ON_OFF', 'Lift on / lift off', r'\bLIFT\s*-?\s*(?:ON|OFF)\b|\bLOLO\b|\bL\s*/\s*[OF]\b|\bLIFTING\b'),
     ('DEPOT_GATE', 'Depot gate', r'\bDEPO[TH]?\s+GATE\b|\bGATE\s+(?:IN|OUT|CHARG\w*)\b|\bDEPOT\s+(?:CHARG\w*|FEES?)\b|^DEPOT$'),
+    # 1D24: a lorry's detention is its waiting time; a container's is the shipping line's charge
+    ('WAITING', 'Waiting / standby', r'\b(?:LORRY|TRUCK|TRAILER|VEHICLE)\s+DETENTION\b|\bDETENTION\s+(?:OF\s+)?(?:THE\s+)?(?:LORRY|TRUCK|TRAILER|VEHICLE)\b'),
     ('DETENTION', 'Detention', r'\bDETENTION\b'),
     ('DEMURRAGE', 'Demurrage', r'\bDEMURRAGE\b'),
     ('WAITING', 'Waiting / standby', r'\bWAITING\b|\bSTANDBY\b|\bSTAND\s+BY\b|\bOVERNIGHT\b'),
@@ -106,6 +109,7 @@ TYPES = (
     ('LCL_HANDLING', 'LCL / CFS handling', r'\b(?:LOCAL\s+)?L\.?\s?C\.?\s?L\.?\s*(?:HANDLING|CHARG\w*)|\bCFS\b'),
     ('PORT_CHARGES', 'Port charges / port dues', r'\bPORT\s+(?:CHARG\w*|DUES?)\b|\bWHARFAGE\b'),
     ('LOCAL_CHARGES', 'Local charges', r'\bLOCAL\s+CHARG\w*\b'),
+    ('WAREHOUSE_HANDLING', 'Warehouse handling', r'\bWAREHOUSE\s+HANDLING\b'),
     ('HANDLING', 'Handling', r'\bHANDLING\b|\bHANDLE\b'),
     ('STORAGE', 'Storage / warehouse', r'\bST(?:OR|RO)AGE\b|\bWAREHOUS\w*\b'),
     ('ESCORT', 'Escort', r'\bESCORT\b'),
@@ -114,7 +118,7 @@ TYPES = (
     ('OCEAN_FREIGHT', 'Ocean / sea freight',
      r'\b(?:OCEAN|SEA|DOMESTIC|COASTAL|BARGE|VESSEL|BASIC|MAIN|MARINE)\s+FREIGHT\b|\bSEAFREIGHT\b|\bTRANSPORT\w*\s*\(\s*SEA\s*\)'
      r'|(?<!ROAD )(?<!LAND )(?<!INLAND )(?<!AIR )\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD|RATE))|\bDIRECT\s+LOADING(?:\s+TO\s+VESSEL)?\b|\bSHIPPING\s+CHARG\w*\b'
-     r'|\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b'),
+     r'|\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b|^\s*BARGE(?:\s+(?:CHARTER|HIRE|CHARG\w*|FEES?))?\s*$'),
     ('TRANSPORT', 'Land transport / haulage',
      r'\bTRANSPORT\w*\b|\bH(?:AU|UA)L(?:AGE|IER|ING)\b|\bTRUCK\w*\b|\bLORR(?:Y|IES)\b|\bTRAILERS?\b|\bLOW\s*-?\s*(?:LOADER|BED)S?\b'
      r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
@@ -124,6 +128,7 @@ TYPES = (
     ('CARGO_VALUE', 'Cargo value (not a fee)', r'^\s*CARGO\s+VALUE\s*$|\bVALUE\s+OF\s+(?:THE\s+)?(?:CARGO|GOODS)\b'),
     ('FOB_PACKAGE', 'FOB / port package', r'\bFOB\b'),
     ('ALL_IN', 'All-in / lump sum', r'\bALL\s*-?\s*IN\b|\bLUMP\s+SUM\b|\bPACKAGE\s+(?:PRICE|RATE)\b'),
+    ('ADMIN', 'Administration fee', r'^\s*ADMIN\s*(?:FEES?|CHARG\w*|COSTS?)?\s*$'),
     ('OTHER', 'Other / service charges', r'^(?:OTHER|MISC\w*|SUNDRY|SERVICE)\s+(?:CHARG\w*|FEES?|COSTS?|ITEMS?)$|\bMISCELLANEOUS\b|\bSUNDRIES\b'),
 )
 LABEL = {k: label for k, label, _ in TYPES}
@@ -271,7 +276,7 @@ def classify(text):
     # equipment
     containers = set()
     # 1C64b: the kind may follow the length ("40FT FR", "40' FLAT RACK", "20FT DG" is a 20 ft DG box)
-    for size, kind in re.findall(r"(?<![A-Z0-9.])(20|40|45)\s*(?:['’′`]|\s*FT\b|\s*FEET\b)?\s*-?\s*(GP|HC|HQ|DC|DV|FR|OT|RF|FLAT\s*RACK|OPEN\s*TOP|HIGH\s*CUBE)?(?:\s*DG)?(?![A-Z0-9])", s):
+    for size, kind in re.findall(r"(?<![A-Z0-9.])(20|40|45)(?!\s*(?:T|TONS?|TONNES?|TONNERS?|MT|KGS?|CBM|M3)\b)\s*(?:['’′`]|\s*FT\b|\s*FEET\b)?\s*-?\s*(GP|HC|HQ|DC|DV|FR|OT|RF|FLAT\s*RACK|OPEN\s*TOP|HIGH\s*CUBE)?(?:\s*DG)?(?![A-Z0-9])", s):
         kind = kind.replace(' ', '')
         k = {'HQ': 'HC', 'DC': 'GP', 'DV': 'GP', 'FLATRACK': 'FR', 'OPENTOP': 'OT', 'HIGHCUBE': 'HC', '': ''}.get(kind, kind)
         containers.add(size + k)
@@ -423,7 +428,7 @@ def same_fee(a, b):
 _SUB = {'AMENDMENT', 'AMEND', 'CORRECTION', 'SWITCH', 'COURIER', 'REISSUE', 'CANCELLATION', 'ADDITIONAL', 'EXTRA', 'RETURN',
         'UNSTUFFING', 'UNSTUFF', 'ENDORSEMENT', 'PHARMACY', 'SPECIAL', 'CARPENTER',
         # 1C64d: billed beside the plain fee by the same supplier in one quotation — another charge
-        'APPLICATION', 'MOBILIZATION', 'MOBILISATION', 'WOODEN', 'CERTIFICATE', 'CERTIFICATES', 'SURVEYOR',
+        'APPLICATION', 'MOBILIZATION', 'MOBILISATION', 'DEMOBILIZATION', 'WOODEN', 'CERTIFICATE', 'CERTIFICATES', 'SURVEYOR',
         'EMPTY', 'OVERTIME', 'HOLIDAY', 'SUNDAY', 'NIGHT', 'URGENT', 'EXPRESS', 'ROUND'}
 
 
@@ -440,8 +445,8 @@ def _containers_agree(a, b):
 def _vehicle_agrees(a, b):
     ta = [v for v in a if not v[0].isdigit()]
     tb = [v for v in b if not v[0].isdigit()]
-    na = {v for v in a if v.endswith('T') and v[0].isdigit()}
-    nb = {v for v in b if v.endswith('T') and v[0].isdigit()}
+    na = {v for v in a if v.endswith('T') and not v.endswith('FT') and v[0].isdigit()}      # 1D24: the 24FT of "10T 24ft" is no tonnage
+    nb = {v for v in b if v.endswith('T') and not v.endswith('FT') and v[0].isdigit()}
     la = {v for v in a if v.endswith('FT')}
     lb = {v for v in b if v.endswith('FT')}
     if ta and tb and ta[0] != tb[0] and not {ta[0], tb[0]} <= {'LORRY', 'LORRY_CRANE'}:

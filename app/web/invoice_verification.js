@@ -591,6 +591,7 @@ function feeDiagnosis(r,q,delta,split=false){
  if(split)return {key:'split',label:'Several invoice fees share one quoted line',question:'Compare the combined NET for all linked invoice fees with the single quoted total. Confirm no charges or tax have been counted twice.'};
  if(equipment){const c=equipmentConflict(ie,qe);return {key:'equipment',label:c.length?`Equipment differs: ${c.map(x=>`invoice ${x.invoice} vs quoted ${x.quote}`).join(', ')}`:'Equipment or tonnage may differ',question:'Check the booked versus actual equipment/lorry size, dispatch or trip record, and any authorized change.'};}
  if(flags.includes('SERVICE_EVIDENCE_REQUIRED'))return {key:'service',label:'Service / transport proof is not verified',question:'Request DO, gate pass, trip record or POD. Matching price alone does not prove the lorry departed.'};
+ if(sig('part'))return {key:'part',label:sig('part').title.replace(/ CONTAINER$/,' containers')+' · the quoted rate',question:'The rate agrees with the quotation. Check that the quantity on this invoice is what was moved; the rest may come on another invoice.'};
  if(flags.includes('QUANTITY_MISMATCH'))return {key:'quantity',label:sig('quantity')?.title||'Quantity / billing basis may have changed',question:'Verify actual quantity, CBM, weight, container count, billing unit and rate with source documents.'};
  if(delta!==null&&Number.isFinite(delta)&&Math.abs(delta)>.02){
   const pct=Number(q.total)?` (${delta>0?'+':'−'}${Math.abs(delta/Number(q.total)*100).toFixed(1)}%)`:'';
@@ -691,6 +692,7 @@ function showSide(lineId){
  const proof=study.transport&&study.proofStatus==='ok'?`<div class="bm-proof ${study.proofStatus==='ok'?'ok':'missing'}"><b>${study.proofStatus==='ok'?'✓ Trip / delivery proof attached':'⚠ Lorry trip not yet proven'}</b><span>${study.proofStatus==='ok'?esc(study.proofText):'Ask for DO, gate pass, trip record or POD. A matching price does not prove the lorry departed.'}</span></div>`:'';
  E('bmDetailSide').innerHTML=`<header class="bm-side-head"><div><small>AI INVOICE INVESTIGATION · ${pos+1} / ${nav.length}</small><h2>${esc(r.description)}</h2><span class="bm-side-sub">${esc(rec.invoiceRef||'')} · ${esc(rec.quotationNumber||'')} · ${esc(rec.supplier||'')} · PDF page ${esc(r.page||1)}</span></div><div class="bm-side-nav"><button type="button" class="ghost" data-side-go="${esc(prev)}" ${prev?'':'disabled'} aria-label="Previous fee (←)">←</button><button type="button" class="ghost" data-side-go="${esc(next)}" ${next?'':'disabled'} aria-label="Next fee (→)">→</button><button type="button" class="ghost" data-close-side aria-label="Close (Esc)">Close ×</button></div></header>
   <div class="bm-verdict-banner bm-tone-${tone}"><span class="bm-verdict-icon" aria-hidden="true">${tone==='ok'?'✓':tone==='bad'?'!':'?'}</span><div><b>${approved?(r.reconciliationStatus==='CONFIRMED_WITH_VARIANCE'?'Approved · difference explained':'Approved'):esc(diagnosis.label)}</b><p>${esc(diagnosis.question)}</p></div></div>
+  ${(rec.quoteFeeOptions||[]).length?`<div class="vx-match-one"><label><span>Fee of the job</span>${matchSelect(rec,r)}</label><small>${esc(matchWords(r,q)[1])}${canMatch(r)?'. Not the right one? Choose another':''}</small><p class="vx-match-msg" role="status"></p></div>`:''}
   <h3>Invoice vs quotation</h3><table class="bm-compare"><thead><tr><th></th><th>Invoice (actual)</th><th>Quotation</th><th>Δ</th></tr></thead><tbody>${compareRows.map(([k,a,b,c,hot])=>`<tr class="${hot?'hot':''}"><th scope="row">${k}</th><td>${cell(a)}</td><td>${cell(b)}</td><td>${cell(c)}</td></tr>`).join('')}</tbody></table>
   ${grouped?`<div class="history-row"><span>Shared quotation scope</span><b>${peers.length} invoice lines · ${completeGroup?'Combined NET RM '+fmtMoney(scopedInvoice):'Incomplete group; no variance calculated'}</b></div>`:''}
   <div class="history-row bm-diff-row"><span>${grouped?'Group difference (combined NET − Quote)':'Difference (Invoice − Quote)'}</span><b>${diffNum===null?esc(difference):(diffNum>0?'+':diffNum<0?'−':'')+'RM '+fmtMoney(Math.abs(diffNum))}</b></div>${userCanExplain?amountFormHtml(r):''}
@@ -799,7 +801,9 @@ function aiFindings(rec,d){
  for(const r of open.filter(r=>r.sameProof).slice(0,3))items.push({tone:'check',id:r.id,text:`${r.name}: its DO / POD is the same file as on ${r.sameProof.join(', ')}.`});
  for(const r of up.slice(0,4))items.push({tone:'up',id:r.id,text:`${r.name}: RM ${fmtMoney(r.invoice)} vs quoted RM ${fmtMoney(r.quote)} — +RM ${fmtMoney(r.diff)}${pct(r)}${cause(r)}`});
  if(up.length>4)items.push({tone:'up',id:'',text:`${up.length-4} more fee(s) above the quotation.`});
- for(const r of down.slice(0,2))items.push({tone:'down',id:r.id,text:`${r.name}: RM ${fmtMoney(Math.abs(r.diff))} below the quotation${pct(r)} — check nothing was left off the invoice.`});
+ const partOf=r=>/^Part of the quoted quantity: (.+?) · the quoted rate/.exec(String(r.diagnostic?.label||''))?.[1]||'';   // 1D24: "3 of 10 CONTAINER"
+ for(const r of down.filter(partOf).slice(0,4))items.push({tone:'ok',id:r.id,text:`${r.name}: ${partOf(r)}, at the quoted rate.`});
+ for(const r of down.filter(r=>!partOf(r)).slice(0,2))items.push({tone:'down',id:r.id,text:`${r.name}: RM ${fmtMoney(Math.abs(r.diff))} below the quotation${pct(r)} — check nothing was left off the invoice.`});
  if(unq.length){const t=unq.reduce((a,r)=>a+r.invoice,0);items.push({tone:'up',id:unq[0].id,text:`${unq.length} fee(s) not in the quotation · RM ${fmtMoney(t)}: ${names(unq).slice(0,3).join('; ')}${names(unq).length>3?'…':''}. Ask the supplier what they cover and who approved them.`})}
  if(d.approvedVariance)items.push({tone:'ok',id:'',text:`${d.approvedVariance} price difference(s) already approved by the Manager.`});
  const evOnly=ev.filter(r=>!up.includes(r)&&!down.includes(r)&&!(r.again&&!r.flags.length));
@@ -895,6 +899,40 @@ if(typeof window!=='undefined')window.BMPageContext=function(){
   lines:d.rows.slice(0,40).map(r=>({fee:r.name,invoiceNetRM:r.invoice,quotedRM:r.quote,differenceRM:r.diff,result:r.className,approved:!!r.approved,reason:r.reason||'',includedInQuotedLine:r.includedIn||''})),
   workOrders:woFor(rec).map(o=>({woNo:o.woNo,status:o.status,subtotal:o.subtotal,total:o.total,currency:o.currency||'MYR'}))}}};
 };
+// 1D24 · which fee of the job an invoice fee is: AI proposes, the person who prepares the invoice can choose another one
+const canMatch=r=>r&&typeof stageOf==='function'&&!['VerifiedQuotation','Confirmed'].includes(r.status)&&(['USER_REVIEW','RETURNED_USER'].includes(stageOf())?canPrepare()||canApprove():['MANAGER_REVIEW','RETURNED_MANAGER'].includes(stageOf())&&canApprove());
+function matchWords(r,q){return r.status==='VerifiedQuotation'?['ok','Approved']:r.matchBasis==='manual'?[q?'you':'none',`${q?'Chosen':'Set'} by ${r.matchedBy||'a person'}`]:q?['ok',r.matchBasis==='amount'?'AI, by the amount':'AI matched']:['none','Not matched'];}
+function matchSelect(rec,r){
+ const all=rec.quoteFeeOptions||[],num=v=>{const n=parseFloat(v);return Number.isFinite(n)?String(+n.toFixed(3)):'';};
+ const text=q=>`${q.description}${q.matchDescription&&q.matchDescription!==q.description?' · '+q.matchDescription:''} — ${q.total===null||q.total===undefined?'no price':'RM '+fmtMoney(q.total)}${num(q.qty)?` (${num(q.qty)} ${q.uom||''})`.replace(' )',')'):''}`;
+ const users=new Map();(rec.lines||[]).forEach((x,i)=>{if(x.id!==r.id&&x.quoteRowId){if(!users.has(x.quoteRowId))users.set(x.quoteRowId,[]);users.get(x.quoteRowId).push(i+1)}});
+ const near=(r.alternatives||[]).filter(a=>a&&Number(a.score)>=.4).map(a=>a.id),rank=q=>{const i=near.indexOf(q.id);return i<0?99:i;};
+ const opt=q=>`<option value="${esc(q.id)}"${q.id===r.quoteRowId?' selected':''}>${esc(text(q))}${users.has(q.id)?esc(` · line ${users.get(q.id).join(', ')} too`):''}</option>`;
+ const group=(label,L)=>L.length?`<optgroup label="${label}">${L.map(opt).join('')}</optgroup>`:'';
+ const like=all.filter(q=>near.includes(q.id)).sort((a,b)=>rank(a)-rank(b)),rest=all.filter(q=>!near.includes(q.id));
+ return `<select data-match-line="${esc(r.id)}" aria-label="Fee of the job for ${esc(r.description||'this invoice fee')}"${canMatch(r)?'':' disabled'}><option value=""${r.quoteRowId?'':' selected'}>Not in the quotation</option>${group('Most alike',like)}${group('Not matched yet',rest.filter(q=>!users.has(q.id)))}${group('Matched to another invoice line',rest.filter(q=>users.has(q.id)))}</select>`;
+}
+function matchPanelHtml(rec){
+ const L=rec.lines||[],Q=rec.quoteFeeOptions||[];if(!L.length||!Q.length)return '';
+ const by=new Map(Q.map(q=>[q.id,q])),done=L.filter(r=>by.has(r.quoteRowId)).length,used=new Set(L.map(r=>r.quoteRowId)),left=Q.filter(q=>!used.has(q.id)&&q.total!==null&&q.total!==undefined);
+ const edit=L.some(canMatch),open=state.matchOpen&&state.matchOpen.id===rec.id?state.matchOpen.on:edit&&L.some(r=>!by.has(r.quoteRowId)&&r.matchBasis!=='manual');
+ const rows=!open?'':`<div class="vx-match-rows"><div class="vx-match-r head"><span>Fee on the invoice</span><span>Fee of the job</span><span></span></div>${L.map((r,i)=>{const q=by.get(r.quoteRowId),[tone,w]=matchWords(r,q),n=parseFloat(r.quantity);
+  return `<div class="vx-match-r"><span class="a"><b><em>${i+1}</em>${esc(r.description||'Unknown fee')}</b><small>${r.netRM===null||r.netRM===undefined||r.netRM===''?'no amount':'RM '+fmtMoney(r.netRM)}${Number.isFinite(n)?` (${+n.toFixed(3)} ${esc(r.uom||'')})`:''}</small></span>${matchSelect(rec,r)}<span class="w vx-match-${tone}">${esc(w)}</span></div>`;}).join('')}</div>
+  ${left.length?`<p class="vx-match-left"><b>In the quotation, not on this invoice:</b> ${left.slice(0,12).map(q=>`${esc(q.description)} RM ${fmtMoney(q.total)}`).join(', ')}${left.length>12?` and ${left.length-12} more`:''}.</p>`:''}<p class="vx-match-msg" role="status"></p>`;
+ return `<section class="vx-match" aria-label="Invoice fees and fees of the job"><button type="button" class="vx-match-head" data-match-open aria-expanded="${open}"><b>Match the fees</b><span>${done} of ${L.length} invoice fees are matched to a fee of the job${edit?'. Choose another one yourself when it is not right':''}</span><i aria-hidden="true">${open?'Close':edit?'Open':'Look'}</i></button>${rows}</section>`;
+}
+async function chooseMatch(sel){
+ const rec=state.record,id=sel.dataset.matchLine,r=rec?.lines?.find(x=>x.id===id);if(!r)return;const was=r.quoteRowId||'',side=!!sel.closest('#bmDetailSide'),y=window.scrollY,box=side?E('bmDetailSide').scrollTop:0;
+ sel.disabled=true;let words='',bad=false;
+ try{const d=await api(`/api/invoice-verification/${rec.id}/lines/${id}/match`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quoteRowId:sel.value})});
+  if(state.record?.id!==rec.id)return;state.record=d.record;state.matchOpen={id:rec.id,on:state.matchOpen&&state.matchOpen.id===rec.id?state.matchOpen.on:true};
+  const n=d.record.lines.find(x=>x.id===id),q=(d.record.quoteFeeOptions||[]).find(x=>x.id===n.quoteRowId);words=`Saved. ${n.description}: ${q?q.description:'not in the quotation'}.`;}
+ catch(e){words=e.message;bad=true;if(!sel.isConnected)return;sel.value=was;sel.disabled=false;}
+ if(!bad){render();window.scrollTo(0,y);if(side){showSide(id);E('bmDetailSide').scrollTop=box;}}
+ const root=side?E('bmDetailSide'):E('review'),m=root.querySelector('.vx-match-msg'),again=root.querySelector(`[data-match-line="${CSS.escape(id)}"]`);
+ if(m){m.textContent=words;m.classList.toggle('bad',bad)}else if(bad)msg(words,true);
+ if(again)again.focus({preventScroll:true});
+}
 function dashboardHtml(rec){
  const d=dashboardData(rec),n=d.rows.length||1,labels={approved:'Approved',matched:'AI matched',variance:'Price difference',unmatched:'Unmatched / no quote',evidence:'Check evidence / split fees'};
  const groups=['matched','variance','unmatched','evidence','approved'].map(k=>({key:k,n:d.rows.filter(r=>r.className===k).length}));
@@ -934,6 +972,7 @@ function dashboardHtml(rec){
  return `<section class="bm-dash" aria-label="Invoice review summary dashboard"><div class="bm-dash-head"><div><span class="bm-summary-chip">Summary dashboard</span><h3>Invoice Comparison Dashboard</h3><p>Scan confirmed · ${esc(rec.invoiceRef||'Invoice')} · ${esc(rec.quotationNumber||'Quotation')} · ${esc(rec.supplier||'Supplier')}</p></div><span class="bm-dash-stage">${esc((rec.workflowStage||'USER_REVIEW').replaceAll('_',' '))}</span></div>${stepper}
  <div class="bm-dash-kpis"><div><small>Captured invoice fee NET${d.missing?' · incomplete':''}</small><strong>RM ${fmtMoney(d.invoiceTotal)}</strong></div><div><small>Comparable quoted NET</small><strong>${d.comparableScopes?'RM '+fmtMoney(d.quoteComparable):'N/A'}</strong></div><div><small>Difference · comparable scope${d.partial?' · partial':''}</small><strong>${d.comparableScopes?`${Math.abs(d.variance)<.005?'':d.variance>0?'+':'−'}RM ${fmtMoney(Math.abs(d.variance))}`:'N/A'}</strong></div><div><small>Needs attention</small><strong>${d.exceptions} / ${d.rows.length}</strong></div></div>
  <div class="bm-dash-layout"><div>${aiFindingsHtml(rec,d)}${brief}${typeof bridgeHtml==='function'?bridgeHtml(rec):''}${reviewOverviewHtml(d,groups,labels,filter)}</div><aside class="bm-decision-rail">${(loadWorkOrders(),woCardHtml(rec,d))}${typeof otherInvoicesHtml==='function'?otherInvoicesHtml(rec,d):''}<div class="bm-dash-sidecard bm-cause-card"><h4>Why the invoice differs</h4>${causeGraph}<p>AI's main finding per open fee. Click a bar to list those fees.</p></div><div class="bm-dash-sidecard"><h4>Largest price differences</h4>${gapGraph}<p>Compared only where quotation scope and fee amount are available.</p></div><div class="bm-dash-sidecard"><h4>Next action</h4><p>${nextAction}</p><button type="button" class="ghost" data-dash-filter="${focusFilter}">Focus on decision items</button></div></aside></div>
+ ${matchPanelHtml(rec)}
  <div class="bm-dash-list-head"><strong>${filter==='all'?'Fee overview · attention first':causeFilter?esc(causeFilter.label)+' · '+visible.length+' fee(s)':esc(labels[filter])+' · '+visible.length+' fee(s)'}</strong><button type="button" class="ghost" data-dash-all="1">${state.showAllFees?'Hide detailed forms':'Advanced review forms'}</button></div><div class="bm-dash-fees">${rows||'<p class="bm-dash-foot">No fees in this category.</p>'}</div><p class="bm-dash-foot">${note}${d.unmatched?`${d.unmatched} unpriced/unmatched fee(s) excluded from variance. `:''}${d.missing?`${d.missing} missing invoice NET value(s) excluded from captured total. `:''}${d.incompleteScopes?`${d.incompleteScopes} quotation scope(s) excluded because their values are incomplete. `:''}Fee NET excludes overall SST/Gross. Price matched does not prove delivery or authorize payment.</p></section>`;
 }
 // ───────── V130A AI investigation engine ─────────
@@ -954,7 +993,9 @@ function equipmentConflict(a,b){
  const out=[];
  for(const [k,label] of [['tonnage','Tonnage'],['lengthFt','Length'],['containers','Container'],['vehicles','Vehicle']]){
   const x=a[k]||[],y=b[k]||[];
-  if(x.length&&y.length&&!x.some(v=>y.includes(v)))out.push({field:label,invoice:x.join('/'),quote:y.join('/')});
+  // 1D24: a 20 ft container named without its kind ("20' container") is no other container than the quoted 20GP
+  const alike=(v,w)=>v===w||k==='containers'&&v.slice(0,2)===w.slice(0,2)&&(v.length===2||w.length===2);
+  if(x.length&&y.length&&!x.some(v=>y.some(w=>alike(v,w))))out.push({field:label,invoice:x.join('/'),quote:y.join('/')});
  }
  return out;
 }
@@ -997,7 +1038,9 @@ function investigateFee(r,q,peers){
  else if(flags.includes('EQUIPMENT_MISMATCH'))add('equipment','high','Equipment or tonnage may differ','Matching engine flagged an equipment difference.','Check booked vs actual lorry size or container with the trip record.');
  if(qtyDiffers){
   const sameRate=invUnitRate!==null&&quoteUnitRate!==null&&Math.abs(invUnitRate-quoteUnitRate)<=Math.max(.05,quoteUnitRate*.005);
-  add('quantity','high',`Quantity differs: invoice ${invQty} ${r.uom||''} vs quoted ${quoteQty} ${q.uom||''}`.replace(/\s+/g,' ').trim(),sameRate?`Unit rate is unchanged at RM ${fmtMoney(quoteUnitRate)} — the whole difference comes from quantity.`:invUnitRate!==null&&quoteUnitRate!==null?`Unit rate also changed: RM ${fmtMoney(invUnitRate)} vs RM ${fmtMoney(quoteUnitRate)}.`:'',sameRate?'Confirm the extra trips / units really happened (trip record, DO, weighbridge or CBM sheet).':'Both quantity and unit rate changed. Ask the supplier for the billing breakdown.',sameRate?'same rate, more quantity':'quantity and rate changed');
+  // 1D24: 3 of the 10 quoted containers at the quoted rate: a part bill, nothing to argue about
+  if(sameRate&&invQty<quoteQty)add('part','info',`Part of the quoted quantity: ${invQty} of ${quoteQty} ${q.uom||''}`.trim(),`The rate is the quoted one, RM ${fmtMoney(quoteUnitRate)}. The rest may come on another invoice.`,'','quoted rate, part of the quantity');
+  else add('quantity','high',`Quantity differs: invoice ${invQty} ${r.uom||''} vs quoted ${quoteQty} ${q.uom||''}`.replace(/\s+/g,' ').trim(),sameRate?`Unit rate is unchanged at RM ${fmtMoney(quoteUnitRate)} — the whole difference comes from quantity.`:invUnitRate!==null&&quoteUnitRate!==null?`Unit rate also changed: RM ${fmtMoney(invUnitRate)} vs RM ${fmtMoney(quoteUnitRate)}.`:'',sameRate?'Confirm the extra trips / units really happened (trip record, DO, weighbridge or CBM sheet).':'Both quantity and unit rate changed. Ask the supplier for the billing breakdown.',sameRate?'same rate, more quantity':'quantity and rate changed');
  }else if(flags.includes('QUANTITY_MISMATCH')&&!grouped)add('quantity','medium','Quantity / billing basis may have changed',`Invoice ${invQty??'?'} ${r?.uom||''} vs quoted ${quoteQty??'?'} ${q?.uom||''}`,'Verify actual quantity, CBM, weight or container count.');
  if(diff!==null&&!grouped&&Math.abs(diff)>.02&&quoteAmount){
   const ratio=invAmount/quoteAmount;
@@ -1018,6 +1061,7 @@ function investigateFee(r,q,peers){
  if(transport&&proofStatus!=='ok'){if(printedDO)add('service','medium',`Trip claimed with D/O ${printedDO.slice(0,60)} — copy not attached`,'The supplier printed a delivery-order number on the invoice. That is their claim, not proof.','Attach the DO / POD copy for that number, or confirm it against the site / warehouse record.');else add('service',flags.includes('SERVICE_EVIDENCE_REQUIRED')?'high':'medium','Lorry trip is not proven yet','No DO, gate pass, trip record or POD is attached, and no D/O number is printed on this invoice line.','Confirm the lorry actually departed: upload DO / POD or write the trip date and lorry number.');}
  if(r?.matchBasis==='amount'&&q&&!flags.includes('LOW_CONFIDENCE_QUOTE_MATCH'))add('match','info','Different name, same amount',`Invoice “${String(r?.description||'').slice(0,60)}” = quote “${String(q.description||'').slice(0,60)}”. Same amount, and it is the only quoted fee with this amount.`,'If it is a different service, choose another quoted fee.');
  if(flags.includes('LOW_CONFIDENCE_QUOTE_MATCH')&&q)add('match','medium','AI is not sure this is the same quoted fee',`Similarity ${Math.round((Number(r?.matchConfidence)||0)*100)}% between “${String(r?.description||'').slice(0,60)}” and “${String(q.description||'').slice(0,60)}”.`,'Confirm the match, or choose the correct quoted fee in the full review form.');
+ if(r?.matchBasis==='manual'&&q&&Number(r.matchConfidence)<.7)add('match','info',`Matched by ${r.matchedBy||'a person'}`,`Invoice “${String(r?.description||'').slice(0,60)}” is the job's “${String(q.description||'').slice(0,60)}”.`,'');   // 1D24
  const ocrNotes=(r?.ocrWarnings||[]).map(String).filter(Boolean);
  const ocrConfirms=ocrNotes.length&&ocrNotes.every(w=>/confirm|reconcile|agree|corroborat|match/i.test(w));
  const foreign=/printed ([A-Z]{3}) ([\d,.]*\d)/.exec(ocrNotes.join(' '));   // 1D21: a dollar invoice was said to be "not readable"
@@ -1033,7 +1077,7 @@ function investigateFee(r,q,peers){
   quote:{amount:quoteAmount,qtyText:quoteQty===null?null:`${quoteQty} ${q?.uom||''}`.trim(),unitRate:quoteUnitRate,equipmentText:eqText(qe)}};
 }
 // Cause breakdown for the dashboard graph ("why do invoices differ from quotes?").
-const CAUSE_LABELS={again:'Billed before',sameproof:'Same proof twice',unitrate:'Rate changed',quantity:'Quantity / trips',multiple:'Billed multiple times',equipment:'Different equipment',new:'Not in quotation',tax:'SST / tax in amount',surcharge:'Waiting / surcharge',service:'Trip not proven',split:'Split across lines',ocr:'OCR uncertain',match:'Uncertain match',unpriced:'Quote not priced',rounding:'Rounding'};
+const CAUSE_LABELS={again:'Billed before',sameproof:'Same proof twice',unitrate:'Rate changed',quantity:'Quantity / trips',part:'Part of the quantity',multiple:'Billed multiple times',equipment:'Different equipment',new:'Not in quotation',tax:'SST / tax in amount',surcharge:'Waiting / surcharge',service:'Trip not proven',split:'Split across lines',ocr:'OCR uncertain',match:'Uncertain match',unpriced:'Quote not priced',rounding:'Rounding'};
 function causeBreakdown(rec){
  const counts={};
  const quotes=new Map((rec.quoteFeeOptions||[]).map(q=>[q.id,q]));
@@ -1339,7 +1383,10 @@ ${confirmed?'':`<div class="split" style="margin-top:10px"><label>Evidence categ
 <div class="notes advanced-evidence" style="margin-top:8px">If you change fee amount, route, equipment, description or matching: click <b>Save Review</b> first. Recheck the verification boxes before the Manager approves. A changed fee cannot reuse an old sign-off.</div><div class="inline" style="margin-top:10px">${confirmed||readonly()?'':`<button type="button" data-action="save" class="ghost">Save Explanation / Details</button>${stageOf()==='COO_REVIEW'&&canApprove()?'<button type="button" data-action="flag" class="danger">⚑ Request Explanation</button>':''}`}</div><p class="bm-inline-feedback" role="status" aria-live="polite"></p></details>${state.step==='coo'&&stageOf()==='COO_REVIEW'&&canApprove()?`<div class="inline" style="margin-top:8px">${confirmed&&r.status==='VerifiedQuotation'?'<button type="button" class="ghost" data-action="reopen">Reopen with reason</button>':!confirmed?'<button type="button" data-action="confirm">✓ Approve fee</button>':''}</div>`:''}<div class="hist hidden"></div>
 </section>`}).join('')+'</div>'; }
 E('review').ondblclick=e=>{const card=e.target.closest('[data-line]');if(card&&!e.target.closest('button,input,textarea,select,a,summary'))showSide(card.dataset.line);};
+E('review').addEventListener('change',e=>{const s=e.target.closest('select[data-match-line]');if(s)chooseMatch(s)});
+E('bmDetailSide').addEventListener('change',e=>{const s=e.target.closest('select[data-match-line]');if(s)chooseMatch(s)});
 E('review').onclick=async e=>{
+ const mo=e.target.closest('[data-match-open]');if(mo){const y=window.scrollY;state.matchOpen={id:state.record.id,on:mo.getAttribute('aria-expanded')!=='true'};render();window.scrollTo(0,y);E('review').querySelector('[data-match-open]')?.focus({preventScroll:true});return;}
  const nextBtn=e.target.closest('[data-dash-explain-next]');if(nextBtn){openNextExplanation();return;}
  const aiCopy=e.target.closest('[data-ai-copy]');if(aiCopy){const ok=await copyOut(aiSummaryText(state.record));msg(ok?'AI findings copied':'Copy failed',!ok);return;}
  const aiQ=e.target.closest('[data-ai-query]');if(aiQ){openSupplierQuery(state.record);return;}

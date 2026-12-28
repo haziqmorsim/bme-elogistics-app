@@ -2629,6 +2629,15 @@ class Handler(SimpleHTTPRequestHandler):
                 req=json.loads(self.rfile.read(n).decode('utf8'))
                 return self.respond(200,verification.suggest_quotations(req.get('invoice') if isinstance(req,dict) else None))
             except (ValueError,json.JSONDecodeError) as e:return self.respond(400,{'error':str(e)[:200]})
+        match_route=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/lines/([a-fA-F0-9-]{36})/match',url)   # 1D24
+        if match_route:
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=2048:return self.respond(413,{'error':'Request too large'})
+                return self.respond(200,{'record':verification.choose_match(match_route.group(1),match_route.group(2),json.loads(self.rfile.read(n).decode('utf8')),user)})
+            except PermissionError as exc:return self.respond(403,{'error':str(exc)})
+            except KeyError as exc:return self.respond(404,{'error':str(exc.args[0])})
+            except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
         explain_route=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/lines/([a-fA-F0-9-]{36})/explain',url)
         if explain_route:
             try:

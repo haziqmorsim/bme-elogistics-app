@@ -73,6 +73,7 @@ def supplier_name_similarity(ocr_name,quote_name):
 # Fee aliases, not price approvals. Preserve distinct charge families.
 FEE_STOPWORDS={'FEE','FEES','CHARGE','CHARGES','CHARGER','CHARGERS','COST','COSTS','SERVICE','SERVICES','THE','OF','FOR','AND','PER','UNIT','BY','RM','MYR'}
 FEE_ALIASES=(
+    (r'\b(?:LORRY|TRUCK|TRAILER)\s+DETENTION\b|\bDETENTION\s+(?:OF\s+)?(?:THE\s+)?(?:LORRY|TRUCK|TRAILER)\b',' WAITING '),   # 1D24
     # V1C·9: the same charge under its other names (full name ↔ abbreviation). Spelling variants ("O.F.", "T.H.C.",
     # "Sea Frt", "Terminal Handing") are already in one form here: fee_names.standard() runs first.
     (r"\bAIR\s+FREIGHT\b", " AIR_FREIGHT "),
@@ -83,7 +84,7 @@ FEE_ALIASES=(
     (r"\b(?:PEAK\s+SEASON(?:\s+SURCHARGE)?|PSS)\b", " PSS "),
     (r"\b(?:WAR\s+RISK(?:\s+SURCHARGE)?|WRS)\b", " WAR_RISK "),
     (r"\b(?:PORT\s+)?CONGESTION(?:\s+SURCHARGE)?\b", " CONGESTION "),
-    (r"\b(?:ISPS|INTERNATIONAL\s+SHIP\s+AND\s+PORT(?:\s+FACILITY)?\s+SECURITY|SECURITY\s+SURCHARGE)\b", " ISPS "),
+    (r"\b(?:ISPS|INTERNATIONAL\s+SHIP\s+AND\s+PORT(?:\s+FACILITY)?\s+SECURITY|PORT\s+(?:FACILITY\s+)?SECURITY|SECURITY\s+SURCHARGE)\b", " ISPS "),
     (r"\b(?:CURRENCY\s+ADJUSTMENT(?:\s+FACTOR)?|CAF)\b", " CAF "),
     (r"\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE(?:\s+(?:CHARGES?|SURCHARGE))?\b|\bCIC\b|\bEIS\b", " CIC "),
     (r"\bDAGANG\s*NET\b", " EDI "),
@@ -123,6 +124,7 @@ FEE_ALIASES=(
     (r'\bDEPOT\s+GATE\b|\bGATE\s+(?:IN|OUT)\b',' DEPOT_GATE '),
     (r'\bDETENTION\b',' DETENTION '),
     (r'\bDEMURRAGE\b',' DEMURRAGE '),
+    (r'\bWAREHOUSE\s+HANDLING\b',' WAREHOUSE_HANDLING '),
     (r'\bWAITING\b|\bSTANDBY\b',' WAITING '),
     (r'\bSTORAGE\b|\bWAREHOUS(?:E|ING)\b',' STORAGE '),
     (r'\bDECLARATION\b|\bK[128]\b|\bCUSTOMS?\s+(?:FORM|DECLARATION)\b',' CUSTOMS_DECLARATION '),
@@ -176,6 +178,7 @@ def _fee_family_c(value):
 def match_score(a,b):
     return _match_score(str(a or ''),str(b or ''))
 
+_TRAILER,_LORRY=re.compile(r'\bTRAILERS?\b',re.I),re.compile(r'\bLORR(?:Y|IES)\b|\bTRUCKS?\b',re.I)
 @functools.lru_cache(maxsize=60000)
 def _match_score(a,b):
     # 1C85 (5): one map of fee names for the whole system (fee_map — the same as the price history, the quote aligner
@@ -189,6 +192,11 @@ def _match_score(a,b):
         verdict=fee_map.same_fee(ma,mb) if ma.types and mb.types else None
     except Exception:   # noqa: BLE001 — the fee words below still decide
         ma=mb=verdict=None
+    # 1D24: a 20-ton trailer and a 20-ton lorry of the same tonnage are the same vehicle under two names
+    for x,y in ((a,b),(b,a)):
+        if _TRAILER.search(str(x)) and not _TRAILER.search(str(y)) and _LORRY.search(str(y)) and not _LORRY.search(str(x)) \
+                and _sizes(str(x))[0] and _sizes(str(x))[0]==_sizes(str(y))[0]:
+            return match_score(_TRAILER.sub('LORRY',str(x)),y)
     base=_word_score(a,b)
     if verdict=='' or (verdict=='same' and base==0 and _hard_conflict(a,b)):
         return 0
@@ -196,6 +204,9 @@ def _match_score(a,b):
     for one,other in (('LIFT_ON','LIFT_OFF'),('LIFT_OFF','LIFT_ON')):
         if one in wa and other not in wa and other in wb and one not in wb:
             return 0               # lift on and lift off are two charges ("Lift on/off" may be either)
+    # 1D24: "Loading" and "Unloading" are two charges
+    la,lb=[(bool(re.search(r'(?<!UN)\bLOADING\b',re.sub(r'\bUNLOADING\b|\bLOADING\s+(?:PORT|POINT|INTO)\b',' ',fee_names.standard(x)))),'UNLOADING' in fee_names.standard(x)) for x in (a,b)]
+    if (la==(True,False) and lb==(False,True)) or (la==(False,True) and lb==(True,False)):return 0
     if verdict=='related' and ma.primary==mb.primary=='IMPORT_DUTY' and set(ma.types)==set(mb.types):
         verdict='same'             # "Import duty" and "Duty": the word IMPORT is not another side of the charge
     sa,sb=fee_names.standard(a),fee_names.standard(b)
@@ -211,6 +222,11 @@ def _match_score(a,b):
         if len(set(ma.words)-set(mb.words))>3 or len(set(mb.words)-set(ma.words))>3:return base
         near=difflib.SequenceMatcher(None,sa,sb).ratio()
         return round(max(base,.8+.15*near),3)
+    if verdict=='related' and set(ma.types)==set(mb.types) and ma.dg==mb.dg and not _hard_conflict(a,b) \
+            and not (set(ma.words)^set(mb.words))&fee_map._SUB-{'APPLICATION','CERTIFICATE','CERTIFICATES'}:
+        return max(base,.78)       # 1D24: only one of them says import / export, or "application": proposed when no other fee fits as well
+    if verdict=='related' and base==0 and (set(ma.types)<set(mb.types) or set(mb.types)<set(ma.types)) and not _hard_conflict(a,b):
+        base=.6                    # "D/O fee" of a quoted "D/O + EDI fee": shown to choose, paired by itself when the amount is the same
     if verdict=='related':
         if (set(ma.words)&fee_map._SUB)!=(set(mb.words)&fee_map._SUB):
             return min(base,.65)   # "B/L amendment" against "B/L fee": shown, never paired by itself
@@ -234,8 +250,7 @@ def _hard_conflict(a,b):
         # "THC surcharge" is not the THC; "OOG surcharge" is the OOG charge (a surcharge by its nature)
         import fee_map
         if fee_map.classify(a).primary not in _SURCHARGE_KINDS:return True
-    ea,eb=equipment_spec(a),equipment_spec(b)
-    if ea and eb and ea!=eb:return True
+    if equipment_conflict(a,b):return True
     vehicles={'TRAILER','LOW_LOADER','PRIME_MOVER','VEH_LORRY'}
     va,vb=wa&vehicles,wb&vehicles
     return bool(va and vb and not va&vb)
@@ -260,8 +275,7 @@ def _word_score(a,b):
         wa_,wb_=set(ca.split()),set(cb.split())
         small,big=(wa_,wb_) if not fa else (wb_,wa_)
         return .88 if small and small<=big else 0
-    ea,eb=equipment_spec(a),equipment_spec(b)
-    if ea and eb and ea!=eb:return 0
+    if equipment_conflict(a,b):return 0
     if ca==cb:return 1.0
     # V136B: the same service family written differently ("DOMESTIC FREIGHT - LCL" vs "Sea freight
     # Port Klang - Tawau", "INLAND CHARGES" vs "Haulage", "1 TON LORRY" vs "1 tonner Northport→Subang").
@@ -294,17 +308,20 @@ def contextual_match_score(a,b):
             return .92
     return match_score(a,b)
 
+def _low_sulphur_other(a,b):
+    import fee_map
+    return {fee_map.classify(a).primary,fee_map.classify(b).primary}=={'LOW_SULPHUR_ANY','LOW_SULPHUR_FUEL'}
+
 def ranked_matches(line, candidates):
     out=[]
     description=line.get('description')
     actual=numeric(line.get('netRM'))
     qty=numeric(line.get('quantity'))
-    a=equipment_spec(' '.join(str(line.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
+    a=_equipment_text(line)
     for q in candidates:
         total=q.get('total')
         if not q.get('id') or total is None:continue
-        b=equipment_spec(' '.join(str(q.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
-        if a and b and a!=b:continue
+        if equipment_conflict(a,_equipment_text(q)):continue
         target=q.get('matchDescription') or q.get('description')
         if line.get('tripDetails'):
             route = understand(target, '')['route']
@@ -312,11 +329,12 @@ def ranked_matches(line, candidates):
                    in (('origin','origin'),('destination','dest')) if route[q_field] and line.get(i_field)):
                 continue
         base=match_score(description,target)
+        if base>.74 and _low_sulphur_other(description,target):base=.74     # 1D24: with an LSS and an LSF quoted, "Low sulphur surcharge" is the LSS
         context=contextual_match_score(description,target)
         equal=actual is not None and actual>0 and money_equal(actual,total)
         same_qty=qty is not None and q.get('qty') is not None and abs(qty-q['qty'])<.0001
         compatible=compatible_uom(line.get('uom'),q.get('uom'),qty,q.get('qty'),actual,total)
-        known_units=all(normalized(u) not in ('','UNIT','EA','EACH','PCS','PIECE') for u in (line.get('uom'),q.get('uom')))
+        known_units=all(unit_of(u) not in ('','UNIT','EA','EACH','PCS','PIECE') for u in (line.get('uom'),q.get('uom')))
         score=base
         # V136B: a reworded label (same family, different words) needs a compatible billing unit.
         if known_units and not compatible and canonical_fee(description)!=canonical_fee(target):score=min(score,.65)
@@ -416,9 +434,7 @@ def amount_match_allowed(line,q):
     a=line.get('description') or '';b=q.get('matchDescription') or q.get('description') or ''
     fa,fb=_fee_family(a),_fee_family(b)
     if fa and fb and fa!=fb and not any(fa in g and fb in g for g in _AMOUNT_COMPATIBLE):return False
-    ea=equipment_spec(' '.join(str(line.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
-    eb=equipment_spec(' '.join(str(q.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
-    if ea and eb and ea!=eb:return False
+    if equipment_conflict(_equipment_text(line),_equipment_text(q)):return False
     wa,wb=set(canonical_fee(a).split()),set(canonical_fee(b).split())
     for pair in ({'ORIGIN','DESTINATION'},{'IMPORT','EXPORT'},{'FCL','LCL'},{'LIFT_ON','LIFT_OFF'},{'DETENTION','DEMURRAGE'}):
         if wa & pair and wb & pair and wa & pair != wb & pair:return False
@@ -430,6 +446,23 @@ def amount_match_allowed(line,q):
 def equipment_spec(value):
     """Distinguish rated tonnage, foot length and container equipment; never conflate T and FT."""
     return list(_equipment_spec(str(value or '')))
+
+@functools.lru_cache(maxsize=20000)
+def _sizes(value):
+    """1D24: (rated tonnes, foot lengths, container kinds) a fee names. 20' and 20ft and the 20 of 20GP are one length."""
+    text=re.sub(r'(\d)\s*[X×*]\s*(?=\d)',r'\1 X ',str(value or '').upper())
+    spec=_equipment_spec(text)
+    feet={n for n,u in spec if u!='T'}|{int(n) for n in re.findall(r"(?<![A-Z0-9.])(20|40|45)\s*['’`]",text)}
+    return ({n for n,u in spec if u=='T'},feet,{u for n,u in spec if u not in ('T','FT')})
+
+def equipment_conflict(a,b):
+    """Two texts name another lorry or container. What only one of them says is no contradiction: "20 ton trailer" is the
+    quoted "20T 40ft"; "Haulage 40'" may be the quoted 40HC — but 20' is never 40', 10T never 20T, a 40GP never a 40HC."""
+    a,b=_sizes(str(a or '')),_sizes(str(b or ''))
+    both=[(x,y) for x,y in zip(a,b) if x and y]
+    return any(x!=y for x,y in both) or not both and any(a) and any(b)     # "20T" against "40ft": nothing says they are the same
+
+def _equipment_text(x):return ' '.join(str(x.get(k) or '') for k in ('description','tonnage','container','lengthFt'))
 
 @functools.lru_cache(maxsize=20000)
 def _equipment_spec(value):
@@ -513,6 +546,15 @@ def quote_rows(quotation,supplier_id):
                         'source':b.get('sourceRef') or '','includes':_clean_includes(b.get('includes'))}))
     return out
 
+# 1D24: one unit under its different spellings ("CTR" / "Container", "KGS" / "KG", "SHPT" / "Job")
+_UNITS={'CONTAINER':'CONTAINERS CONT CONTR CTR CTRS CNTR CNTRS PER CONTAINER','KG':'KGS KILO KILOS PER KG','HOUR':'HOURS HR HRS PER HOUR','DAY':'DAYS PER DAY',
+        'SHIPMENT':'SHIPMENTS SHP SHPT SHPMT JOB JOBS PER SHIPMENT','BL':'B L BLS B LS BILL PER BL PER B L','TRIP':'TRIPS PER TRIP','SET':'SETS PER SET','LOT':'LOTS',
+        'MT':'TON TONS TONNE TONNES','CBM':'M3 PER CBM','NIGHT':'NIGHTS','UNIT':'UNITS PER UNIT','PCS':'PC PIECES NOS NO','W M':'WM','RT':'R T'}
+_UNIT_OF={w:k for k,v in _UNITS.items() for w in ([k]+re.findall(r'PER (?:B L|[A-Z]+)|B LS|B L|R T|[A-Z0-9]+',v))}
+def unit_of(value):
+    u=normalized(str(value or '').replace('³','3'))
+    return _UNIT_OF.get(u,u)
+
 def compatible_uom(invoice_uom,quote_uom,invoice_qty,quote_qty,actual,quoted_total):
     """Distinguish proven unit conflicts from generic OCR units.
 
@@ -520,10 +562,12 @@ def compatible_uom(invoice_uom,quote_uom,invoice_qty,quote_qty,actual,quoted_tot
     that CBM/TRIP/SET is wrong. Amount and qty are compared independently.
     This does not certify that the invoice unit was correctly captured.
     """
-    a,b=normalized(invoice_uom),normalized(quote_uom)
+    a,b=unit_of(invoice_uom),unit_of(quote_uom)
     if not a or not b or a==b:return True
+    if {a,b} <= {'SHIPMENT','SET','BL','LOT','DOC','DOCUMENT'} and numeric(invoice_qty)==numeric(quote_qty)==1:return True   # once for the job
     if {a,b} <= {'W M','WM','CBM','M3','RT'} and numeric(invoice_qty)==numeric(quote_qty) and numeric(invoice_qty) is not None:return True
     if {a,b} <= {'SHP','SHIPMENT','TRIP','SET','BL','B L'} and numeric(invoice_qty)==numeric(quote_qty)==1 and numeric(actual)==numeric(quoted_total):return True
+    if {a,b}=={'CONTAINER','TRIP'} and numeric(invoice_qty) and numeric(invoice_qty)==numeric(quote_qty) and actual is not None and quoted_total is not None and money_equal(actual,quoted_total):return True   # 1D24: one container a trip
     generic={'UNIT','EACH','EA','PCS','PIECE'}
     one_off=generic|{'SET','LOT'}
     if a in generic:
@@ -553,7 +597,11 @@ def _ocr_human_corrected(line):
 
 def ocr_exception_warnings(line, quoted):
     """Keep source review notes, but do not confuse classification with a billing exception."""
-    stage_only={'Confirm origin vs destination terminal before finalizing THC', 'Confirm origin vs destination delivery stage'}
+    stage_only={'Confirm origin vs destination terminal before finalizing THC', 'Confirm origin vs destination delivery stage',
+                # 1D24: where the service was, asked for its Journey code: no doubt about what is printed
+                'Confirm crane location and stage', 'Confirm whether the survey was at origin or destination', 'Verify whether declaration belongs to export or import'}
+    # 1D24: "Unrecognized fee description" says that the fee has no Journey code of its own. Found in the quotation by its name, it is known.
+    if quoted and (line.get('matchBasis')=='manual' or any(sc>=.70 for sc,_ in ranked_matches(line,[quoted]))):stage_only=stage_only|{'Unrecognized fee description'}
     return [w for w in line.get('ocrWarnings') or [] if str(w).strip() not in stage_only]
 
 def evaluate_fee(line,quoted,peers=None):
@@ -568,9 +616,7 @@ def evaluate_fee(line,quoted,peers=None):
         elif actual is not None and not money_equal(quoted['total'],actual) and not combined:flags.append('PRICE_VARIANCE')
         if not combined and not compatible_uom(line.get('uom'),quoted['uom'],line.get('quantity'),quoted.get('qty'),actual,quoted.get('total')):flags.append('UOM_MISMATCH')
         if not combined and numeric(line.get('quantity')) and quoted['qty'] and abs(float(line['quantity'])-quoted['qty'])>0.0001:flags.append('QUANTITY_MISMATCH')
-        invoice_spec=equipment_spec(' '.join(str(line.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
-        quote_spec=equipment_spec(' '.join(str(quoted.get(k) or '') for k in ('description','tonnage','container','lengthFt')))
-        if invoice_spec and quote_spec and invoice_spec!=quote_spec:flags.append('EQUIPMENT_MISMATCH')
+        if equipment_conflict(_equipment_text(line),_equipment_text(quoted)):flags.append('EQUIPMENT_MISMATCH')
         for field in ('tonnage','container','lengthFt'):
             if line.get(field) and quoted.get(field) and normalized(line[field])!=normalized(quoted[field]):flags.append('EQUIPMENT_MISMATCH')
     if _transport_fee(line.get('description')) and not line.get('serviceEvidence') and not any(d.get('docType') in ('DO','GATE_PASS','TRIP_RECORD','POD') for d in line.get('supportDocuments') or []):
@@ -580,7 +626,8 @@ def evaluate_fee(line,quoted,peers=None):
     if ocr_exception_warnings(line,quoted):flags.append('OCR_REVIEW_REQUIRED')
     if _ocr_human_corrected(line):
         flags.append('OCR_DESCRIPTION_CORRECTED')
-    if quoted and not any(sc>=.70 for sc,_ in ranked_matches(line,[quoted])) and not (quoted.get('includes') and included_hit(line,quoted)>=.8):
+    # 1D24: a fee a person chose (choose_match) is not "AI is not sure"
+    if quoted and line.get('matchBasis')!='manual' and not any(sc>=.70 for sc,_ in ranked_matches(line,[quoted])) and not (quoted.get('includes') and included_hit(line,quoted)>=.8):
         same_money=actual is not None and quoted.get('total') is not None and money_equal(actual,quoted['total'])
         if not (line.get('matchBasis')=='amount' and same_money and amount_match_allowed(line,quoted)):
             flags.append('LOW_CONFIDENCE_QUOTE_MATCH')
@@ -1039,6 +1086,47 @@ def explain_fee(rid,line_id,data,actor):
         conn.commit()
     return rec
 
+def choose_match(rid,line_id,data,actor):
+    """1D24 · a person says which fee of the job an invoice fee is ('' = it is not in the quotation).
+
+    Nothing else of the fee changes. The choice is kept by "Match again", is written in the history with the name, and the
+    differences (price, quantity, unit, equipment) are worked out anew for every invoice fee of the two quoted fees."""
+    chosen=data.get('quoteRowId') if isinstance(data,dict) else None
+    if not isinstance(chosen,str) or len(chosen)>120:raise ValueError('Choose a fee of the job, or "Not in the quotation"')
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
+        if not row:raise KeyError('Verification not found')
+        rec=json.loads(row[0]);stage=_stage(rec)
+        if stage in ('USER_REVIEW','RETURNED_USER'):
+            if not _preparer(actor) and _workflow_actor(actor) not in ('manager','admin'):raise PermissionError('Only the person who prepares the invoice can choose the fee')
+        elif stage in ('MANAGER_REVIEW','RETURNED_MANAGER'):
+            if _workflow_actor(actor) not in ('manager','admin'):raise PermissionError('Manager review is read-only to User')
+        else:raise PermissionError('This invoice is with the manager or approved: return it to the user first, then correct it')
+        line=next((x for x in rec.get('lines',[]) if x.get('id')==line_id),None)
+        if not line:raise KeyError('Fee line not found')
+        if line.get('status') in ('Confirmed','VerifiedQuotation'):raise ValueError('Already approved fee is immutable')
+        options=quote_rows(_quote(conn,rec['quoteId']),rec['supplierId']);by_id={q['id']:q for q in options}
+        if chosen and chosen not in by_id:raise ValueError('This fee is not in the quotation of the supplier any more. Open the invoice again.')
+        before=line.get('quoteRowId') or ''
+        if chosen!=before or line.get('matchBasis')!='manual':
+            who,now=audit_actor.actor_name(actor),utc()
+            name=lambda i:(by_id.get(i) or {}).get('description') or ''
+            line.update(quoteRowId=chosen,matchSource='Manual',matchBasis='manual',matchedBy=who,
+                        matchConfidence=round(min(match_score(line.get('description'),by_id[chosen].get('matchDescription') or by_id[chosen].get('description')),1),3) if chosen else 0)
+            rec['quoteFeeOptions']=options
+            for x in rec['lines']:
+                if x.get('status') in ('Confirmed','VerifiedQuotation'):continue
+                if x is line or (x.get('quoteRowId') and x['quoteRowId'] in (before,chosen)):
+                    kept=[f for f in x.get('flags') or [] if f in ('MULTIPLE_EQUIPMENT_REVIEW','PRINTED_INVOICE_NET_MISMATCH')]
+                    x['flags']=list(dict.fromkeys(evaluate_fee(x,by_id.get(x.get('quoteRowId')),rec['lines'])+kept))
+            rec.setdefault('events',[]).append({'action':'FEE_MATCHED','lineId':line_id,'at':now,'by':who,'before':name(before),'after':name(chosen)})
+            rec['events']=rec['events'][-400:]
+            conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
+            audit_actor.log_event(conn,'invoice_verification',rid,'FEE_MATCHED',actor,detail={'lineId':line_id,'before':name(before),'after':name(chosen)})
+        conn.commit()
+    return rec
+
 def _billed_before(conn, rec, options):
     """1D21: the other invoice checks of the same job and supplier, and which quoted fees they charge already.
 
@@ -1295,6 +1383,7 @@ def confirm_clean_matches(rid, actor):
         quote=quote_rows_by_id.get(line.get('quoteRowId'))
         if not quote or numeric(quote.get('total')) is None or numeric(line.get('netRM')) is None:continue
         if abs(quote['total']-numeric(line['netRM']))>.02:continue
+        if line.get('matchBasis')=='manual' and match_score(line.get('description'),quote.get('matchDescription') or quote.get('description'))<.7:continue   # 1D24: two unlike names put together by hand: the manager looks at it
         if any(k in evaluate_fee(line,quote) for k in ('PRICE_VARIANCE','UNMATCHED_FEE','UOM_MISMATCH','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH','SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')):continue
         eligible.append(line['id'])
     confirmed=0;skipped=[]
@@ -1774,6 +1863,7 @@ def update_line(rid,line_id,data,actor):
             line['ocrCorrections']=changes[-60:]
         if 'quoteRowId' in data and (data['quoteRowId']!=line.get('quoteRowId') or not data['quoteRowId']):
             line['matchSource']='Manual' if not description_changed or data['quoteRowId'] else ''
+            if line.get('matchBasis')=='manual':line['matchBasis']=''
         for k in fields:
             if k in data:line[k]=data[k]
         if measurement_changed:line['shipmentMeasurementsVerified']=False

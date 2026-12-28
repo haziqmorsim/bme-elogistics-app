@@ -697,3 +697,31 @@ html[data-theme="light"] .bm-explain-upload-status.bad { color:#9f2638; }
 .vx-shared li span{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
 .vx-shared li em{font-style:normal;font-weight:700;font-size:12.5px}
 .vx-shared li small{font-size:11px;opacity:.8}
+
+/* 1D24 · match the fees: the invoice on the left, a fee of the job on the right */
+.vx-match{border:1px solid var(--bm-line);border-radius:12px;background:var(--bm-surface);margin:18px 0 0;min-width:0}
+.vx-match-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;width:100%;padding:13px 16px;border:0!important;background:transparent!important;box-shadow:none!important;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px}
+.vx-match-head b{font-size:15px}
+.vx-match-head span{flex:1 1 260px;font-size:12.5px;color:var(--bm-muted);font-weight:500}
+.vx-match-head i{font-style:normal;font-size:12.5px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.vx-match-rows{padding:0 16px 4px}
+.vx-match-r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) 128px;gap:6px 16px;align-items:center;padding:9px 0;border-top:1px solid var(--bm-line);min-width:0}
+.vx-match-r.head{padding:7px 0;font-size:12px;font-weight:650;color:var(--bm-muted)}
+.vx-match-r .a{min-width:0;overflow-wrap:anywhere}
+.vx-match-r .a b{display:block;font-size:13.5px}
+.vx-match-r .a em{font-style:normal;font-weight:650;color:var(--bm-muted);margin-right:8px}
+.vx-match-r .a small{display:block;font-size:12px;color:var(--bm-muted)}
+.vx-match-r .w{font-size:12px;font-weight:650;color:var(--bm-muted);overflow-wrap:anywhere}
+.vx-match-r .w.vx-match-none{color:var(--c-warn,#8a5a00)}
+.vx-match-r .w.vx-match-you{color:var(--c-cobalt,#2750a6)}
+.vx-match select{width:100%;min-width:0;max-width:100%;margin:0;text-overflow:ellipsis}
+.vx-match-left,.vx-match-msg{margin:0;padding:9px 16px 0;font-size:12.5px;color:var(--bm-muted);overflow-wrap:anywhere}
+.vx-match-msg{padding-bottom:12px;color:var(--c-good,#1c7a4f);font-weight:650}
+.vx-match-msg.bad{color:var(--c-bad,#b3314c)}
+.vx-match-one{display:grid;gap:4px;margin:14px 0 0;min-width:0}
+.vx-match-one label{display:grid;gap:5px;font-size:12.5px;font-weight:700}
+.vx-match-one select{width:100%;min-width:0;max-width:100%}
+.vx-match-one small{font-size:12px;color:var(--bm-muted)}
+.vx-match-one .vx-match-msg{padding:0}
+.vx-match-one .vx-match-msg:empty{display:none}
+@media(max-width:760px){.vx-match-r{grid-template-columns:minmax(0,1fr)}.vx-match-r.head{display:none}}

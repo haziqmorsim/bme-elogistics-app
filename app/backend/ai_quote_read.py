@@ -526,7 +526,7 @@ def read_record(blob, name=''):
     ck = AC.key('quote', READ_VERSION, body['model'], PROMPT_RECORD, PROMPT_RECHECK, name.rsplit('.', 1)[-1].lower(), blob)
     kept = AC.get('quote', ck)
     if isinstance(kept, dict):
-        rec = reconcile(record_from(kept))
+        rec = _put_right(reconcile(record_from(kept)), kept.get('_put'))
         if rec.get('check', {}).get('ok'):
             rec.update({k: v for k, v in (kept.get('_said') or {}).items() if v})      # 1D08: what was to be checked still is
             return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True}
@@ -566,9 +566,13 @@ def read_record(blob, name=''):
         pages_ = sum(1 for b in content if b.get('type') == 'image')
         other = look(min(TIME_LIMIT * 1.15, max(LOOK_TIME + 9.0 * (pages_ - 1), time.time() - started + 5.0)) - (time.time() - started))
         if other:
-            bad, gone = QT.against(other, rec) + QT.other_basis(other, rec), QT.missed_in(look.quick(), other, rec)
+            def compared(r):
+                turned, left = QT.crossed(other, r)                              # 1D24: line by line, as for a file with its own text
+                a, g = QT.against(other, r) + QT.other_basis(other, r), QT.missed_in(look.quick(), other, r)
+                return a + [x for x in turned if x['text'] not in {y['text'] for y in a}], g + [x for x in left if x['amount'] not in {y['amount'] for y in g}]
+            bad, gone = compared(rec)
             if (bad or gone) and spare and spare.get('lines') and not QT.exact(spare):
-                b2, g2 = QT.against(other, spare) + QT.other_basis(other, spare), QT.missed_in(look.quick(), other, spare)
+                b2, g2 = compared(spare)
                 if len(b2) + len(g2) < len(bad) + len(gone):               # neither comes to the printed total: the one the scan's second reader agrees with more
                     rec, raw, bad, gone = spare, first, b2, g2
             if (bad or gone) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
@@ -576,7 +580,7 @@ def read_record(blob, name=''):
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
                     rec2 = reconcile(record_from(r2))
-                    b2, g2 = QT.against(other, rec2) + QT.other_basis(other, rec2), QT.missed_in(look.quick(), other, rec2)
+                    b2, g2 = compared(rec2)
                     rounds = 2
                     if rec2.get('lines') and (QT.exact(rec2) or len(b2) + len(g2) <= len(bad) + len(gone)):
                         rec, raw, bad, gone = rec2, r2, b2, g2
@@ -594,7 +598,8 @@ def read_record(blob, name=''):
 
         def both(r):
             a, g = QT.uncounted(other, r)
-            return a + [x for x in QT.swapped(other, r) if x['text'] not in {y['text'] for y in a}], g
+            a = a + [x for x in QT.swapped(other, r) if x['text'] not in {y['text'] for y in a}]
+            return a + [x for x in QT.crossed(other, r)[0] if x['text'] not in {y['text'] for y in a}], g
         turned, gone = both(rec) if other else ([], [])
         if turned or gone or not other or other.get('blur'):               # 1D12: said by the quick reading: the thorough one has the last word
             other = look(min(LOOK_TIME if turned or gone else 2 * SWAP_WAIT, started + TIME_LIMIT * 1.15 - time.time())) or other
@@ -630,11 +635,15 @@ def read_record(blob, name=''):
     def doubts(r):
         gone = QT.left_out(own, r) if own else []
         more = QT.left_over(text_, r) if text_ else []
-        return (gone + [u for u in more if not any(u['amount'] == g['amount'] for g in gone)], QT.not_printed(text_, r) if text_ else [], QT.apart(own, r) if own else [])
+        made = QT.invented(own, r) if own else []
+        no_ = QT.not_printed(text_, r) if text_ else []
+        return (gone + [u for u in more if not any(u['amount'] == g['amount'] for g in gone)], no_ + [x for x in made if x not in no_], QT.apart(own, r) if own else [])
+    said = _said_total(rec, own)
     if text_ or own:
         un, no, odd = doubts(rec)
-        if (un or no or odd) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.55:
+        if (un or no or odd or said) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.55:
             why = ' '.join(x for x in (
+                said,
                 'These prices you gave are printed nowhere in the quotation: ' + '; '.join(no[:6]) + '.' if no else '',
                 'These printed prices are in none of your lines: ' + '; '.join('%s ("%s")' % (u['amount'], u['text']) for u in un[:6]) + '. Add each as a line, or leave it out only if it is not a price for this job.' if un else '',
                 'The table gives these differently — look at the row and the column heading of each again: ' + '; '.join(
@@ -645,16 +654,20 @@ def read_record(blob, name=''):
                 rec2 = reconcile(record_from(r2))
                 u2, n2, o2 = doubts(rec2)
                 rounds = 2
-                if rec2.get('lines') and (open_ or QT.exact(rec2)) and len(n2) <= len(no) and len(u2) + len(n2) + len(o2) < len(un) + len(no) + len(odd):
-                    rec, raw, un, no, odd = rec2, r2, u2, n2, o2
+                t2 = _said_total(rec2, own)
+                if rec2.get('lines') and (open_ or QT.exact(rec2)) and len(n2) <= len(no) and len(u2) + len(n2) + len(o2) + bool(t2) < len(un) + len(no) + len(odd) + bool(said):
+                    rec, raw, un, no, odd, said = rec2, r2, u2, n2, o2, t2
             except Exception:   # noqa: BLE001 — the first reading is kept
                 pass
         if text_ or un:
             rec['unread'], rec['unprinted'] = un, no
         if odd:
             rec['unsure'] = odd
+    if own:
+        rec = _by_own(rec, own, name)
     if rec.get('check', {}).get('ok'):
-        AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur') if rec.get(k)}))
+        AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur', 'headOther') if rec.get(k)}, _put=rec.pop('_put', None)))
+    rec.pop('_put', None)
     look.done()
     out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds,
            'took': {'prep': round(started - entered, 1), 'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
@@ -672,6 +685,64 @@ def read_record(blob, name=''):
             except Exception:  # noqa: BLE001 — the page asks for it
                 pass
     return out
+
+
+def _said_total(rec, own):
+    """1D24 · Claude gives no printed total, the file has one that its fees come to: '' when Claude's fees come to it as well, else what to tell it."""
+    import quote_text_read as QT
+    mine = (own or {}).get('mine') or {}
+    if (rec.get('check') or {}).get('theirs') is not None or not QT.exact(mine) or not rec.get('lines'):
+        return ''
+    r2 = reconcile({**rec, 'quotedTotal': mine['quotedTotal']})
+    return '' if r2['check'].get('ok') else 'The quotation does print a total. ' + (r2['check'].get('why') or '')
+
+
+def _by_own(rec, own, name=''):
+    """1D24 · what the file's own text settles without a question to Claude: its printed total, a minimum beside a fee, a quotation number or
+    a date that Claude read as something that stands nowhere in the file. What it cannot settle is shown to be checked (headOther)."""
+    import quote_text_read as QT
+    try:
+        mine, put = own['mine'], {}
+        if (rec.get('check') or {}).get('theirs') is None and QT.exact(mine):
+            r2 = reconcile({**rec, 'quotedTotal': mine['quotedTotal']})
+            if r2['check'].get('ok'):
+                rec, put['quotedTotal'] = r2, mine['quotedTotal']
+        said = QT.beside(own, rec)
+        if said:
+            fresh = reconcile(rec) if (rec.get('check') or {}).get('theirs') is None or not rec['check'].get('ok') else rec
+            fresh.setdefault('check', {}).setdefault('fixed', []).extend(said)
+            rec, put['min'] = fresh, {l['type']: l['min'] for l in rec['lines'] if l.get('min')}
+        fix, odd = QT.head_apart(own, rec, name)
+        if fix:
+            put['head'] = fix
+            rec = _put_right(rec, {'head': fix})
+        odd = {k: v for k, v in odd.items() if k not in fix}
+        if odd:
+            rec['headOther'] = odd
+        if put:
+            rec['_put'] = put
+    except Exception:  # noqa: BLE001 — a check only
+        pass
+    return rec
+
+
+def _put_right(rec, put):
+    """What _by_own settled, on a reading kept from before as well."""
+    put = put if isinstance(put, dict) else {}
+    if put.get('quotedTotal'):
+        rec = reconcile({**rec, 'quotedTotal': put['quotedTotal']})
+    for l in rec.get('lines') or []:
+        if (put.get('min') or {}).get(l.get('type')):
+            l['min'] = put['min'][l['type']]
+    head = put.get('head') or {}
+    counted = re.match(r'(\d+) days from', str(rec.get('validityCounted') or ''))
+    if 'quoteDate' in head and 'validUntil' not in head and counted and rec.get('validFrom') == rec.get('quoteDate'):
+        rec.update(quoteDate=head['quoteDate'], validFrom='', validUntil='')            # "valid for 30 days" was counted from the wrong day
+        validity(rec, int(counted.group(1)))
+    elif 'quoteDate' in head and rec.get('validFrom') == rec.get('quoteDate'):
+        rec['validFrom'] = head['quoteDate']
+    rec.update(head)
+    return rec
 
 
 def record_from(r):
@@ -795,7 +866,35 @@ def _matches(a, b):
     return a is not None and b is not None and abs(a - b) <= max(1.0, abs(b) * 0.005)
 
 
-def reconcile(rec):
+def _taxed(lines, qt, p, est):
+    """1D24 · the fees that carry SST, found from the SST the supplier printed: "SST 8 % … 42.40" is the tax of 530.00, and of these fees
+    only the THC and the customs clearance come to that. The set nearest to the one read; None when two sets fit equally well."""
+    want = [l for l in lines if (l.get('rate') or 0) > 0 and not l.get('cond') and not l.get('alt') and str(l.get('uom')).upper() != '%']
+    if not p or not (qt.get('sst') or 0) > 0 or not 1 < len(want) <= 16:
+        return None
+    each = []
+    for l in want:
+        e = est([dict(l, sst=True)])
+        each.append((round(e['sst'] * 100), 1 if l.get('sst') else 0))
+    if any(not c for c, _ in each):
+        return None
+    goal, sums = round(qt['sst'] * 100), {0: [(0, 0)]}                       # sum in sen -> the two sets with the fewest changes
+    for i, (c, had) in enumerate(each):
+        new = {}
+        for s, sets in sums.items():
+            for diff, bits in sets:
+                for take in (0, 1):
+                    if s + take * c > goal + len(each):
+                        continue
+                    new.setdefault(s + take * c, []).append((diff + (take != had), bits | take << i))
+        sums = {s: sorted(v)[:2] for s, v in new.items()}
+    found = sorted((d, abs(s - goal), b) for s, v in sums.items() if abs(s - goal) <= (1 if len(each) < 6 else 2) for d, b in v)
+    if not found or found[0][0] == 0 or len(found) > 1 and found[1][0] == found[0][0]:
+        return None
+    return {id(l): bool(found[0][2] >> i & 1) for i, l in enumerate(want)}
+
+
+def reconcile(rec, own=False):
     """1C85 · what was read, checked against the supplier's own printed total. A printed line amount and tax correct a
     unit ("1 TON" was the lorry, per trip), an SST flag, and the quantity the supplier priced (their total for 3 W/M);
     then the usual misreadings are tried — a minimum of one unit not read, SST read where none is charged, a charge
@@ -803,9 +902,14 @@ def reconcile(rec):
     rec['check'] = {ok, mine, theirs, diff, why, fixed: [what was corrected]}."""
     import copy
     import quote_changes as QC
+    given = rec
     rec = copy.deepcopy(rec)
     lines = rec.get('lines') or []
     cargo = dict(rec.get('cargo') or {})
+    # 1D24: how much the other fees per CBM are priced for (their amount over their price, both in ringgit): a freight in dollars is for as much
+    told = {round(l['_amount'] / l['rate'], 2) for l in lines if str(l.get('uom') or '').upper() in ('CBM', 'W/M') and (l.get('currency') or 'MYR') == 'MYR' and l.get('_amount') and (l.get('rate') or 0) > 0
+            and not (l.get('min') and abs(l['_amount'] - l['min']) < 0.01)}
+    either = False
     qt = rec.get('quotedTotal') or {}
     fixed = []
     TRANSPORT = re.compile(r'transport|haulage|lorry|truck|trucking|delivery', re.I)
@@ -829,8 +933,11 @@ def reconcile(rec):
             if fx != 1:
                 # 1C87: an amount printed in the line's own currency (USD 360 for 2 x USD 180) or already in ringgit
                 own_q, have = a / r, QC._qty(l, {'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')})
+                if u in ('CBM', 'W/M') and have in (None, 1) and len(told) == 1:
+                    have = next(iter(told))
                 near = (lambda v: abs(v - have)) if u in ('CBM', 'W/M', 'KG', 'TON') and have not in (None, 1) else (lambda v: abs(v - round(v)) + (1 if v < 0.999 else 0))
-                if near(own_q) < near(q):
+                either = either or u in ('CBM', 'W/M', 'KG') and have in (None, 1)
+                if (near(own_q) < near(q)) != (own and have in (None, 1)):
                     q = own_q
             if u in ('TON', 'KG', 'CBM', 'W/M') and abs(q - 1) < 0.005 and abs(QC._qty(l, {'cbm': cargo.get('cbm'), 'kg': cargo.get('kg')}) - 1) > 0.02 \
                     and TRANSPORT.search(l.get('type') or ''):
@@ -899,6 +1006,13 @@ def reconcile(rec):
     theirs = qt.get('total') if qt.get('total') is not None else qt.get('before')
     with_tax = qt.get('total') is not None
 
+    def v_taxed(r):
+        got = _taxed(r['lines'], qt, rec.get('sstPercent'), lambda ls: QC.estimate({**r, 'lines': ls}, r.get('cargo') or {}))
+        for l in r['lines']:
+            if got and id(l) in got:
+                l['sst'] = got[id(l)]
+        return 'SST on the fees their SST amount is of'
+
     def total(r):
         e = QC.estimate(r, r.get('cargo') or {})
         return e['total'] if with_tax else e['fees']
@@ -948,6 +1062,8 @@ def reconcile(rec):
         tries += [(v_pctall,), (v_min, v_pctall), (v_nosst, v_pctall)]
     if any(str(l.get('uom')).upper() in ('CONT', 'TRIP') and (l.get('qty') or 0) > 1 for l in lines):
         tries += [(v_one,), (v_one, v_nosst)]
+    if rec.get('sstPercent') and (qt.get('sst') or 0) > 0:
+        tries += [(v_taxed,), (v_min, v_taxed)]
     # 1C87: "Above rates subject to SST 6%" — the tax on the freight too (a local shipment), or on every local charge and
     # surcharge but the freight itself, when their total says so
     if rec.get('sstPercent') and any(not l.get('sst') and not l.get('cond') and not l.get('alt') for l in lines):
@@ -991,6 +1107,10 @@ def reconcile(rec):
         if tw in what:
             out['check']['terms'] = round(mine - theirs, 2)      # what the charges from the terms add to their total
         return out
+    if either and not own and theirs is not None:                          # 1D24: the amounts beside a price in dollars may be in ringgit, or in dollars
+        other = reconcile(given, True)
+        if (other.get('check') or {}).get('ok'):
+            return other
     rec['lines'] = lines
     mine = total(rec) if lines else 0
     why = ''

@@ -18,13 +18,13 @@ NUM = r'\d{1,3}(?:,\d{3})+(?:\.\d{1,4})?|\d+(?:\.\d{1,4})?'
 _PRICE = re.compile(r'^\W*(?:(?:RM|MYR|USD|US\$|SGD|S\$|EUR)\s*)?(?P<n>' + NUM + r')(?:/-)?\W*$', _F)
 _CURS = {'RM': 'RM', 'MYR': 'RM', 'USD': 'USD', 'US$': 'USD', 'SGD': 'SGD', 'S$': 'SGD', 'EUR': 'EUR', 'CNY': 'CNY', 'RMB': 'CNY', 'THB': 'THB', 'IDR': 'IDR'}
 _LORRY = re.compile(r"^\W*(?:rate\s+)?(?:(?:lorry|lori|truck|trailer)\s*)?\d{1,2}(?:\.\d)?\s*-?\s*(?:t|tons?|tonnes?|tonners?|tan|mt|wheelers?)\b[\w\s'/()-]{0,24}$|^\W*(?:(?:20|40|45)\s*(?:'|ft|feet|footer|-?\s*foot(?:er)?)?\s*)?(?:side\s*-?\s*loader|low\s*-?\s*(?:loader|bed)|flat\s*-?\s*bed|curtain\s*-?\s*sider|trailer|box\s+van|van|pick\s*-?\s*up|lorry\s+crane|crane\s+lorry|hiab|prime\s+mover)s?(?:\s*\([^()]*\))?\W*$", _F)
-_BOX = re.compile(r"^\W*(?:rate\s+)?(?:1\s*x\s*)?(?:20|40|45)\s*(?:'|ft|feet|footer)?\s*(?:gp|dc|dv|hc|hq|ot|fr|rf|std)?(?:\s*(?:container|cntr))?\s*(?:\((?:rm|myr|usd)\))?\W*$", _F)
+_BOX = re.compile(r"^\W*(?:rate\s+)?(?:\(?(?:rm|myr|usd|sgd|us\$)\)?\s*(?:/|per\b)?\s*)?(?:1\s*x\s*)?(?:20|40|45)\s*(?:'|ft|feet|footer)?\s*(?:gp|dc|dv|hc|hq|ot|fr|rf|std)?(?:\s*(?:container|cntr))?\s*(?:/?\s*\(?(?:rm|myr|usd|sgd)\)?)?\W*$", _F)
 _BREAK = re.compile(r"^\W*(?:(?:min(?:imum)?\.?|above|below|over|under|up\s+to|up\s*to|more\s+than|less\s+than|<|>|≥|≤|\+|-)\s*)?\d[\d,.]*\s*(?:kgs?|cbm|m3|tons?|t|mt|pallets?|trips?|cartons?|pcs|units?)?\s*(?:(?:-|–|to|~)\s*\d[\d,.]*\s*)?(?:kgs?|cbm|m3|tons?|t|mt|k|pallets?|trips?|cartons?|pcs|units?)\s*(?:&|and)?\s*(?:above|below|up|\+)?\W*$|^\W*[+-]\s*\d{2,5}\s*k?(?:gs?)?\W*$", _F)
 _PLACE = re.compile(r'^\W*(?:from|origin|pick[\s-]*up(?:\s+(?:point|location))?|collection|pol|port\s+of\s+loading|loading\s+(?:point|port)|dari)\W*$', _F)
 _PLACE2 = re.compile(r'^\W*(?:to|destination|deliver(?:y|ed)?(?:\s+(?:to|point|location|place))?|drop(?:[\s-]*off)?(?:\s+point)?|pod|port\s+of\s+discharge|discharge\s+port|unloading\s+point|ke|route|lane|locations?|laluan|areas?|site|zone|region|state|city|town|(?:delivery|drop|service|coverage)\s+(?:area|zone|region|location)s?|(?:area|zone|region)\s*(?:/|of)\s*\w+)\W*$', _F)
 _DESC = re.compile(r'^\W*(?:(?:charges?|service|item|job|work|cost|goods)\s+(?:descriptions?|details?|items?)|types?\s+of\s+(?:charges?|services?|works?)|descriptions?|particulars?|charges?|items?|services?|fees?|details?|perkara|butiran|scope|cost\s+items?)(?:\s+of\s+(?:charges|services|works?))?\W*$', _F)
 _NO = re.compile(r'^\W*(?:no\.?|item|s/?n|bil\.?|#)\W*$', _F)
-_UNIT = re.compile(r'^\W*(?:unit|uom|basis|per|remarks?|notes?|transit(?:\s+time)?|lead\s*time|delivery\s+time|t/t|currency|validity|frequency)\W*$', _F)
+_UNIT = re.compile(r'^\W*(?:unit|uom|basis|per|remarks?|notes?|transit(?:\s+time)?|lead\s*time|delivery\s+time|t\s?[/il1|]\s?t|currency|validity|frequency|carriers?|liners?|shipping\s+line|sailings?(?:\s+days?)?|free\s*time|et[da])\W*$', _F)
 _COUNT = re.compile(r"^\W*(?:qty|quantity|no\.?\s+of\s+(?:units?|sets?|pax|workers?|men|persons?|trips?|cranes?|lorr(?:y|ies))|units?|sets?|pax|nos\.?|men|manpower)\W*$", _F)
 _DAYS = re.compile(r'^\W*(?:no\.?\s+of\s+)?(?P<u>days?|hours?|hrs?|nights?|shifts?|weeks?|months?|hari|jam)\W*$|^\W*duration(?:\s*\((?P<u2>days?|hours?|hrs?)\))?\W*$', _F)
 _TOTAL = re.compile(r'^\W*(?:sub[\s-]*total|grand\s+total|total|jumlah|sst|service\s+tax|gst|nett?\b)', _F)
@@ -33,7 +33,7 @@ _OUT = {'day': 'per day', 'hour': 'per hour', 'hr': 'per hour', 'night': 'per ni
 
 def _is_price(t):
     m = _PRICE.match(t)
-    return bool(m) and not re.fullmatch(r'\W*(?:19|20)\d{2}\W*', t)
+    return bool(m) and not re.fullmatch(r"\W*(?:19|20)\d{2}\W*|\W*(?:20|40|45)\s*['\u2019\u2032]\W*", t)          # (1D24: "40'" heads a column, it is no price)
 
 
 def _mid(c):
@@ -172,7 +172,7 @@ def _two_lines(rows, i):
     if i + 1 >= len(rows):
         return None
     a, b = rows[i], rows[i + 1]
-    if a.page != b.page or not 0 < b.y - a.y <= 18 or len(b.cells) < 2 or len(a.cells) < 2:
+    if a.page != b.page or not 0 < b.y - a.y <= (28 if all(_BOX.match(c['t']) for c in b.cells) else 18) or len(b.cells) < 2 or len(a.cells) < 2:
         return None
     price = [c for c in b.cells if _LORRY.match(c['t']) or _BOX.match(c['t']) or _BREAK.match(c['t'])]
     if len(price) < 2 or not all(c in price or _UNIT.match(c['t']) or _PLACE.match(c['t']) or _PLACE2.match(c['t']) for c in b.cells):
@@ -241,7 +241,8 @@ def _unfold_matrix(rows, i, top=None):
             else:
                 extra[h['t']] = t
         if bad or not vals:
-            if n_rows and not vals and not bad and len(r.cells) <= len(names) and r.y - last.y < 16 and by and all(k in rows_by for k in by):
+            if n_rows and not vals and not bad and len(r.cells) <= len(names) and r.y - last.y < 16 and by and all(k in rows_by for k in by) \
+                    and not re.search(r'^\W*(?:[A-Z]|\d{1,2}|[IVX]{1,4})[.)]\s|\b(?:charges?|freight|rates?|costs?|surcharges?)\b', r.text, _F):      # 1D24: "B) Local charges" is the next table's name
                 for k, t in by.items():                      # the rest of a place that did not fit its cell
                     rows_by[k] += ' ' + t
                 for q, z in zip(out[-made:], made_z):
@@ -266,7 +267,7 @@ def _unfold_matrix(rows, i, top=None):
         for k in sorted(vals):
             if not _is_price(vals[k]):
                 continue
-            z = ' — ' + re.sub(r'\s*\((?:RM|MYR|USD)\)\s*|^\W*rate\s+', '', prices[k]['t'].strip(), flags=_F).strip(' :')
+            z = ' — ' + re.sub(r'\s*\(?\b(?:RM|MYR|USD|SGD)\b\)?\s*(?:/|per\b)?\s*|^\W*rate\s+', '', prices[k]['t'].strip(), flags=_F).strip(' :/')
             v = vals[k] if re.search(r'[A-Z]', vals[k], _F) or not cur or cur == 'RM' else '%s %s' % (cur, vals[k])
             q = _new(r, [{'t': name + z, 'x0': 0, 'x1': 200}, {'t': v, 'x0': 260, 'x1': 300}, {'t': unit, 'x0': 320, 'x1': 380}, {'t': note, 'x0': 400, 'x1': 500}])
             q.y = r.y + k * .01

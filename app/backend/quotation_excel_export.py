@@ -59,9 +59,12 @@ def make_excel(doc):
     ws.column_dimensions['A'].width=27
     ws.merge_cells('A1:E2');ws['A1']='BOILERMECH  |  SUPPLIER COST COMPARISON';heading(ws['A1'],size=14)
     ws.row_dimensions[1].height=27;ws.row_dimensions[2].height=17
+    day=lambda v:'/'.join(reversed(str(v)[:10].split('-'))) if re.fullmatch(r'\d{4}-\d{2}-\d{2}',str(v or '')[:10]) else str(v or '').strip()   # 1D21: every date as 31/01/2027
     # 1C84: the customer and the site apart
     local=meta.get('direction')=='Local'   # 1D17: a lorry job — where it picks up and the delivery date in place of the site and the term
-    info=[(3,'Project No./PO No.',meta.get('project')),(4,{'Import':'Shipper','Local':'Deliver to'}.get(meta.get('direction'),'Customer'),meta.get('customer')),(5,'Pick up from',meta.get('pickupCompany')) if local else (5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Delivery date',meta.get('deliveryDate')) if local else (8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
+    info=[(3,'Project No./PO No.',meta.get('project')),(4,{'Import':'Shipper','Local':'Deliver to'}.get(meta.get('direction'),'Customer'),meta.get('customer')),(5,'Pick up from',meta.get('pickupCompany')) if local else (5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Delivery date',day(meta.get('deliveryDate'))) if local else (8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
+    if local:info.append((10,'Term',meta.get('term')))   # 1D24: a Local job has its term and its CBM too, one row more
+    header=11 if local else 10
     for r,k,v in info:
         ws.cell(r,1,k).font=Font(name='Arial',bold=True,size=10,color=INK)
         ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)
@@ -70,10 +73,10 @@ def make_excel(doc):
         ws.row_dimensions[r].height=24
     import job_numbers
     ws.cell(3,6,'Job No.');ws.cell(3,8,txt(job_numbers.display(doc.get('quotationNumber'))))   # 1C75: J-<n>
-    day=lambda v:'/'.join(reversed(str(v)[:10].split('-'))) if re.fullmatch(r'\d{4}-\d{2}-\d{2}',str(v or '')[:10]) else str(v or '').strip()   # 1D21: every date as 31/01/2027
     ws.cell(4,6,'Date');ws.cell(4,8,txt(day(meta.get('date'))))
     if local:ws.cell(5,6,'Lorry');ws.cell(5,8,txt(meta.get('lorry')))
-    else:ws.cell(5,6,'CBM / m³');ws.cell(5,8,num(meta.get('cbm')))
+    r=10 if local else 5
+    ws.cell(r,6,'CBM / m³');ws.cell(r,8,num(meta.get('cbm')))
     ws.cell(6,6,'Weight / KG');ws.cell(6,8,num(meta.get('weight')))
     if str(meta.get('trips') or '').strip():ws.cell(8,6,'No. of trips');ws.cell(8,8,num(meta.get('trips')) or txt(meta.get('trips')));ws.cell(8,6).font=Font(name='Arial',size=10,bold=True,color=INK)   # 1C83
     ws.cell(7,6,'Cargo');ws.merge_cells(start_row=7,start_column=8,end_row=7,end_column=min(last,15));ws.cell(7,8,txt(meta.get('cargo')))
@@ -81,11 +84,10 @@ def make_excel(doc):
     # 1D21: how long the prices are valid; the figures of the head read like its words (same letters, same height, to the left)
     a,b=day(meta.get('validFrom')),day(meta.get('validUntil'))
     if a or b:ws.cell(9,6,'Prices valid');ws.cell(9,8,a+' – '+b if a and b else 'until '+b if b else 'from '+a)
-    for r in range(3,10):
+    for r in range(3,header):
         ws.cell(r,6).font=Font(name='Arial',size=10,bold=True,color=INK);ws.cell(r,6).alignment=Alignment(vertical='center')
         c=ws.cell(r,8);c.font=Font(name='Arial',size=10,color=INK);c.alignment=Alignment(horizontal='left',vertical='center',wrap_text=r==7)
         if isinstance(c.value,float):c.number_format='#,##0' if c.value==int(c.value) else '#,##0.###'
-    header=10
     ws.merge_cells(start_row=header,start_column=1,end_row=header+1,end_column=5)
     heading(ws.cell(header,1,'FEE DESCRIPTION'),bg=NAVY)
     for i,s in enumerate(suppliers):
@@ -95,7 +97,7 @@ def make_excel(doc):
         for off,label in enumerate(('Cost per UOM','QTY','UOM','Ex Rate','Total Charges (MYR)')):
             heading(ws.cell(header+1,start+off,label))
     ws.row_dimensions[header].height=27;ws.row_dimensions[header+1].height=32
-    row=12;gross_ranges=[[] for _ in suppliers]
+    row=header+2;gross_ranges=[[] for _ in suppliers]
     for sec in sections:
         if not isinstance(sec,dict):continue
         section_name=txt(sec.get('name') or 'Other Charges')
@@ -234,8 +236,8 @@ def make_excel(doc):
                 c=ws.cell(r,col);heading(c,bg=NAVY if r==tot_r else 'FFF4DE',color=WHITE if r==tot_r else INK)
                 c.alignment=Alignment(horizontal='right',vertical='center');money(c)
         end_r=first+len(services)-1
-    ws.freeze_panes='F12';ws.print_options.horizontalCentered=True
-    ws.print_title_rows='1:11';ws.sheet_properties.pageSetUpPr.fitToPage=True
+    ws.freeze_panes=f'F{header+2}';ws.print_options.horizontalCentered=True
+    ws.print_title_rows=f'1:{header+1}';ws.sheet_properties.pageSetUpPr.fitToPage=True
     ws.page_setup.orientation='landscape';ws.page_setup.paperSize=ws.PAPERSIZE_A3
     ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0
     ws.print_area=f'A1:{get_column_letter(last)}{end_r}'

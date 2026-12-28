@@ -71,6 +71,21 @@ RULES = [
     [r"\bLUMPSUM\b", "LUMP SUM"],
     [r"\bWHARFAGES\b", "WHARFAGE"],
     [r"\bLOW\s*-?\s*LOWDER\b", "LOW LOADER"],
+    # ── 1D24: a quotation and its invoice name the same fee differently ──
+    [r"\bW\s*['\u2019`]\s*H(?:OU)?SE\b", "WAREHOUSE"],
+    [r"\bADMINISTRAT(?:IVE|ION)\b", "ADMIN"],
+    [r"\bLIFT\s*-?\s*ON\s*(?:/|&|AND)\s*(?:LIFT\s*-?\s*)?OFF\b", "LIFT ON LIFT OFF"],
+    [r"\bA\s*/\s*F\b", "AIR FREIGHT"],
+    [r"\bCERT\b\.?", "CERTIFICATE"],
+    [r"^\s*SSC\s*$", "SECURITY SURCHARGE"],
+    [r"\bDE\s*-?\s*MOBILI[SZ](?:ATION|ING)\b|\bDEMOB\b", "DEMOBILIZATION"],
+    [r"\bMOBILI[SZ](?:ATION|ING)\b|\bMOB\b", "MOBILIZATION"],
+    [r"\b(?:ADVANCED?|AUTOMATED)\s+MANIFEST(?:\s+(?:SYSTEM|SURCHARGE|FILING))?\b(?:\s*\(\s*AMS\s*\))?", "AMS"],
+    [r"\bC\s*[./]?\s*O\b\.?\s*-?\s*(?=CERTIFICATE\s+OF\s+ORIGIN)|\(\s*C\s*[./]?\s*O\.?\s*\)", " "],
+    [r"\bAIR\s*-?\s*WAY\s*-?\s*BILL\b|\bA\s*/\s*W\s*/?\s*B\b", "AWB"],
+    [r"\bDISCHARGING\b(?!\s+PORT)", "UNLOADING"],
+    [r"\b(?:ADDITIONAL|ADD'?L|EXTRA|MULTI(?:PLE)?)\s*-?\s*DROPS?(?:\s*-?\s*(?:POINTS?|OFFS?))?\b", "EXTRA DROP"],
+    [r"\(\s*(?:ONLY\s+)?(?:IF|WHEN)\s+(?:INCUR\w*|REQUIRE\w*|APPLICABLE|ANY|NEEDED|NECESSARY)\s*\)", " "],
 ]
 
 _RX = [(re.compile(p), re.sub(r'\$(\d)', r'\\\1', r)) for p, r in RULES]

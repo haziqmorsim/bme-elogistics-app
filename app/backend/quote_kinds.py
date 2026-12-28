@@ -29,7 +29,8 @@ FAMILIES = [(k, re.compile(p, _F)) for k, p in (
     ('ADJUSTMENT', r'\b(caf|taf|currency\s+adjust\w*|transport\s+adjust\w*|adjustment\s+factor)\b'),
     ('WAR_CONGESTION', r'\b(war\s+risk|wrs|congestion|piracy|security\s+surcharge|isps|international\s+ship\s+and\s+port)\b'),
     ('PEAK_GRI', r'\b(gri|general\s+rate\s+increase|pss|peak\s+season)\b'),
-    ('CMC', r'\b(cmc|container\s+maintenance|container\s+clean\w*|container\s+wash\w*)\b'),
+    ('CMC', r'\b(cmc|container\s+maintenance)\b'),
+    ('CLEANING', r'\b(container|cntr|depot|box)\s+(clean\w*|wash\w*)|\b(cleaning|washing)\s+(fee|charges?)\b'),
     ('BILL_OF_LADING', r'(\bb\s*/\s*l\b|\bbl\b|\bbill\s+of\s+lading\b|\bof\s+lading\b|\bbol\b|\btelex\b|\bseaway\b|\bobl\b|\bsurrender\b)'),
     ('DELIVERY_ORDER', r'(\bd\s*/\s*o\b|\bdelivery\s+order\b|\bdo\s+(fee|charge)|\backnowledge?ment\s+of\s+do\b)'),
     ('THC', r'\b(o?thc|dthc|terminal\s+handling|terminal\s+charges?|thd)\b'),
@@ -71,7 +72,7 @@ def family(text):
 
 
 _FAM = {'freight': re.compile(r'^(OCEAN_FREIGHT|AIR_FREIGHT|BUNKER|LSF|LSS|RATE_RESTORATION|CMC|CHANNEL|RECOVERY|THC_INCREASE|ECRS|ADJUSTMENT|WAR_CONGESTION|PEAK_GRI|VGM)$'),
-        'port': re.compile(r'^(THC|CFS_LCL|HANDLING_ADMIN|GATE_DEPOT|STUFFING|PORT_CHARGES|STORAGE|SEAL)$'),
+        'port': re.compile(r'^(THC|CLEANING|CFS_LCL|HANDLING_ADMIN|GATE_DEPOT|STUFFING|PORT_CHARGES|STORAGE|SEAL)$'),
         'docs': re.compile(r'^(CUSTOMS|DOCUMENTATION|BILL_OF_LADING|DELIVERY_ORDER|PERMIT_ESCORT|SURVEY_INSPECTION|TAX|EDI|COURIER)$'),
         'haul': re.compile(r'^(HAULAGE|CRANE|TOLL|WAITING)$')}
 # words of each kind beyond the fee families — English and Malay, as quotations write them

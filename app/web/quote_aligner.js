@@ -31,7 +31,8 @@ const FAMILIES=[
  ['ADJUSTMENT',/\b(caf|taf|currency\s+adjust\w*|transport\s+adjust\w*|adjustment\s+factor)\b/i],
  ['WAR_CONGESTION',/\b(war\s+risk|wrs|congestion|piracy|security\s+surcharge|isps|international\s+ship\s+and\s+port)\b/i],
  ['PEAK_GRI',/\b(gri|general\s+rate\s+increase|pss|peak\s+season)\b/i],
- ['CMC',/\b(cmc|container\s+maintenance|container\s+clean\w*|container\s+wash\w*)\b/i],
+ ['CMC',/\b(cmc|container\s+maintenance)\b/i],
+ ['CLEANING',/\b(container|cntr|depot|box)\s+(clean\w*|wash\w*)|\b(cleaning|washing)\s+(fee|charges?)\b/i],   // 1D24: a depot's fee, not one of the freight
  ['BILL_OF_LADING',/(\bb\s*\/\s*l\b|\bbl\b|\bbill\s+of\s+lading\b|\bof\s+lading\b|\bbol\b|\btelex\b|\bseaway\b|\bobl\b|\bsurrender\b)/i],
  ['DELIVERY_ORDER',/(\bd\s*\/\s*o\b|\bdelivery\s+order\b|\bdo\s+(fee|charge)|\backnowledge?ment\s+of\s+do\b)/i],
  ['THC',/\b(o?thc|dthc|terminal\s+handling|terminal\s+charges?|thd)\b/i],
@@ -60,7 +61,7 @@ const FAMILIES=[
  ['HANDLING_ADMIN',/\b(handling|admin\w*|agency|service\s+(fee|charge)|coordination|processing)\b/i]
 ];
 const FAMILY_LABEL={TAX:'Tax',THC_INCREASE:'THC increase',LSF:'Low-sulphur fuel (LSF)',LSS:'Low-sulphur surcharge (LSS)',ECRS:'Emission surcharge',BUNKER:'Bunker / fuel',RATE_RESTORATION:'Rate restoration',ADJUSTMENT:'Adjustment factor (CAF/TAF)',WAR_CONGESTION:'War risk / congestion',PEAK_GRI:'Peak season / GRI',CMC:'Container maintenance',
- BILL_OF_LADING:'Bill of lading',DELIVERY_ORDER:'Delivery order',THC:'Terminal handling',EDI:'EDI / manifest',SEAL:'Seal',VGM:'VGM',CUSTOMS:'Customs / forwarding',DOCUMENTATION:'Documentation',GATE_DEPOT:'Gate / depot',
+ BILL_OF_LADING:'Bill of lading',DELIVERY_ORDER:'Delivery order',THC:'Terminal handling',EDI:'EDI / manifest',SEAL:'Seal',VGM:'VGM',CUSTOMS:'Customs / forwarding',DOCUMENTATION:'Documentation',GATE_DEPOT:'Gate / depot',CLEANING:'Container cleaning',
  CFS_LCL:'CFS / LCL handling',STUFFING:'Stuffing / lashing',CRANE:'Crane / lifting',STORAGE:'Storage',FUMIGATION:'Fumigation',INSURANCE:'Insurance',PERMIT_ESCORT:'Permit / escort',TOLL:'Toll',WAITING:'Waiting time',
  PORT_CHARGES:'Port charges',CHANNEL:'Channel maintenance',RECOVERY:'Cost recovery surcharge',AIR_FREIGHT:'Air freight',OCEAN_FREIGHT:'Ocean freight',HAULAGE:'Haulage / transport',HANDLING_ADMIN:'Handling / admin',SURVEY_INSPECTION:'Survey / inspection',COURIER:'Courier'};
 function family(text){const s=' '+std(text)+' ';

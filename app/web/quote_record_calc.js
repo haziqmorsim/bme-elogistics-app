@@ -38,8 +38,11 @@
   }
   /** view: the quotation the line stands in. 1D22 · contsBy (what a job ships, {'20FT': 2, '40HC': 1}): a fee counts the containers of
    *  the sizes it is for */
+  // 1D24: "Container haulage 40' | 1.000 UNIT", "Depot gate | 1 UNIT": charged for each container, whatever unit it is written in
+  const PER_BOX = /haulage|\bdepot\b|\bgate\b|stuffing|\bthc\b|terminal\s+handling|lift\s*-?\s*o(?:n|ff)|\bseal\b|container\s+(?:wash|clean)/i;
+  const perBox = l => unitOf(l) === 'UNIT' && (boxes(l.type).length > 0 || PER_BOX.test(String(l.type || '')));
   function qty(line, cargo, view) {
-    cargo = cargo || {}; const u = unitOf(line); const cbm = n(cargo.cbm), kg = n(cargo.kg);
+    cargo = cargo || {}; const u = !cargo.own && !cargo.mine && perBox(line) ? 'CONT' : unitOf(line); const cbm = n(cargo.cbm), kg = n(cargo.kg);
     if (u === 'CONT' && !cargo.own && cargo.contsBy && view) { const on = view.serves && view.serves.get(line) || (view.load ? view.load.split('+') : loads(view)), v = on.reduce((t, k) => t + (n(cargo.contsBy[k]) || 0), 0); if (v > 0) return v; }
     // the quotation itself: each fee for as many as it priced ("2 x 40HC"), else one — the trips and containers of the
     // cargo (the most priced on one fee) are for comparing other quotations with it
@@ -55,6 +58,8 @@
     if (u === 'TRIP') return n(cargo.trips) || 1;
     if (u === 'CONT') return n(cargo.conts) || 1;
     if (u === '%') return null;
+    // 1D24: for another quantity a crane of 2 days stays 2 days; "seal 10 x RM 12" of a paper for 10 containers follows the containers
+    if (cargo.each && COUNTED.test(u) && n(line.qty) > 0) { const c = view ? cargoOf(view) : null, many = c ? Math.max(c.conts, c.trips) : 1; return many > 1 && n(line.qty) === many ? Math.max(n(cargo.conts) || 1, n(cargo.trips) || 1) : n(line.qty); }
     return 1;
   }
   /** what the line comes to in MYR, at least its minimum; null for a line not counted (if incurred, at cost, to be
@@ -120,7 +125,7 @@
   const BUCKETS = [['freight', 'Freight & surcharges'], ['port', 'Port & handling'], ['docs', 'Customs & documents'], ['haul', 'Delivery & haulage'], ['other', 'Other fees']];
   const KINDS = new Set(BUCKETS.map(b => b[0]));
   const FAM = { freight: /^(OCEAN_FREIGHT|AIR_FREIGHT|BUNKER|LSF|LSS|RATE_RESTORATION|CMC|CHANNEL|RECOVERY|THC_INCREASE|ECRS|ADJUSTMENT|WAR_CONGESTION|PEAK_GRI|VGM)$/,
-    port: /^(THC|CFS_LCL|HANDLING_ADMIN|GATE_DEPOT|STUFFING|PORT_CHARGES|STORAGE|SEAL)$/,
+    port: /^(THC|CLEANING|CFS_LCL|HANDLING_ADMIN|GATE_DEPOT|STUFFING|PORT_CHARGES|STORAGE|SEAL)$/,
     docs: /^(CUSTOMS|DOCUMENTATION|BILL_OF_LADING|DELIVERY_ORDER|PERMIT_ESCORT|SURVEY_INSPECTION|TAX|EDI|COURIER)$/, haul: /^(HAULAGE|CRANE|TOLL|WAITING)$/ };
   // 1C87 · words of each kind beyond the fee families — English and Malay, as quotations write them
   const W_OTHER = /fumigat|insurance|insurans|ispm|phyto|cancel|batal|penalt|bank\s+charge|admin\s+for\s+payment|discount|rebate|potongan|diskaun/i;
@@ -294,7 +299,7 @@
    *  normal truck) stays one, whatever the size */
   function linesFor(rec, load) {
     const all = loads(rec), L = rec.lines || [], fam = loadFam(load); if (!all.includes(load)) return null;
-    let fits, sizeOnly, same;
+    let fits, sizeOnly, same, baseOf = null;
     if (/^(LORRY|BARGE)$/.test(fam)) { const want = load.slice(fam.length + 1), v = new Map(L.map(l => [l, vehicleOf(l, fam)]));
       fits = l => !want || !v.get(l) || v.get(l) === want; sizeOnly = l => !!v.get(l); same = l => v.get(l); }
     else if (load !== 'LCL' && !isBoxLoad(load) || load === 'LCL' && all.length === 1) { fits = () => true; sizeOnly = () => false; same = () => ''; }
@@ -305,10 +310,16 @@
         const B = boxesOf(l); if (!B.length || load === 'CONT') return true; const any40 = B.includes('40') || B.includes('40GP');
         if (load === '40FT') return any40; if (B.includes(load)) return true;
         return /^40/.test(load) ? any40 && !other(l, load) : /^20/.test(load) && load !== '20FT' ? B.includes('20FT') && !other(l, load) : false; };   // "THC 40'" is the 40HC's too when it has none of its own
-      sizeOnly = l => boxesOf(l).length > 0 || lclLine(l) || mixed && MEASURED.test(unitOf(l)); same = l => base.get(l) + '|' + boxesOf(l).join();
+      sizeOnly = l => boxesOf(l).length > 0 || lclLine(l) || mixed && MEASURED.test(unitOf(l)); same = l => base.get(l) + '|' + boxesOf(l).join(); baseOf = l => base.get(l);
     }
     const F = L.map((l, i) => ({ i, l })).filter(x => fits(x.l)), own = F.filter(x => sizeOnly(x.l)), of = k => own.filter(x => bucketOf(x.l, rec) === k);
-    if (chargedOf(of, own)) return F;                                    // its freight says it: a "THC 40'" is for every 40-foot size
+    if (chargedOf(of, own)) {                                            // its freight says it: a "THC 40'" is for every 40-foot size
+      // 1D24: "Ocean freight 20GP", "Ocean freight 40HC" a line each and "THC RM 345/20' RM 515/40HC" on one: the THC of the 40HC is marked as an
+      // alternative (of the 20GP's), but it is what a 40HC pays
+      const paid = baseOf && F.some(x => x.l.alt && sizeOnly(x.l)) ? new Set(F.filter(x => !x.l.alt).map(x => baseOf(x.l))) : null; if (!paid) return F;
+      const others = new Set(L.filter(l => !l.alt && sizeOnly(l)).map(baseOf));
+      return F.map(x => { const b = baseOf(x.l); if (!x.l.alt || !sizeOnly(x.l) || paid.has(b) || !others.has(b)) return x; paid.add(b); return { i: x.i, l: { ...x.l, alt: false } }; });
+    }
     const real = new Set(L.filter(l => !l.alt && sizeOnly(l)).map(same)), done = new Set();
     return F.map(x => { const k = same(x.l); if (!x.l.alt || !sizeOnly(x.l) || real.has(k) || done.has(k)) return x; done.add(k); return { i: x.i, l: { ...x.l, alt: false } }; });
   }
@@ -363,6 +374,6 @@
     return [...M.values()].flat().filter(g => g.at.length > 1 || L[g.at[0]].many).sort((a, b) => a.at[0] - b.at[0]);
   }
 
-  root.BMQuoteCalc = { qty, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

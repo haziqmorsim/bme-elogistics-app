@@ -265,7 +265,18 @@ def for_load(rec, load):
     lines = F
     # the size that was shipped is charged and the others are marked as alternatives: under their own size they are its price. An
     # alternative of the shipped size itself (a side loader instead of the normal truck) stays one
-    if not any(not l.get('alt') for l in spec):
+    if any(not l.get('alt') for l in spec):
+        # 1D24: "Ocean freight 20GP", "Ocean freight 40HC" a line each and "THC RM 345/20' RM 515/40HC" on one: the THC of the 40HC is marked
+        # as an alternative (of the 20GP's), but it is what a 40HC pays
+        if family not in ('LORRY', 'BARGE') and (load == 'LCL' or is_box(load)) and len(every) > 1 and any(l.get('alt') and size_only(l) for l in F):
+            paid, others, lines = {_base(l) for l in F if not l.get('alt')}, {_base(l) for l in L if not l.get('alt') and size_only(l)}, []
+            for l in F:
+                b = _base(l)
+                if l.get('alt') and size_only(l) and b not in paid and b in others:
+                    paid.add(b)
+                    l = {**l, 'alt': False}
+                lines.append(l)
+    else:
         real, done, lines = {same(l) for l in L if not l.get('alt') and size_only(l)}, set(), []
         for l in F:
             k = same(l)

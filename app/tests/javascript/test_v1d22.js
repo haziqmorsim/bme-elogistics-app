@@ -38,15 +38,15 @@ const sizes = (a, b, c, thc) => [fee('Ocean freight (20GP)', a), fee('Ocean frei
 S.places = {}; S.loaded = true; S.filter = 'Valid'; S.view = 'routes';
 S.list = [rec(1, 'Alpha Example Sdn Bhd', 'TOWN B', sizes(1000, 2000, 2100, [500, 800])), rec(2, 'Beta Example', 'TOWN B', sizes(900, 2200, 2000, [500, 800])), rec(3, 'Gamma Example', 'TOWN B', [fee('Ocean freight', 90, 'W/M'), fee('CFS', 30, 'W/M'), fee('B/L fee', 180, 'BL')], { mode: 'LCL', cargo: { cbm: 5, kg: 2000 } }),
   rec(4, 'Delta Example', 'TOWN B', [fee('Ocean freight (40HC)', 1500), fee('THC (40HC)', 800)], { state: 'Expired', validUntil: at(-30) }), rec(5, 'Alpha Example', 'TOWN C', [fee('Ocean freight', 100, 'W/M')], { mode: 'LCL', cargo: { cbm: 2 } })];
-let h = T.listPage(), row = to => { const r = h.match(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*<\/tr>/g).find(r => /scope="row"/.test(r) && r.includes(to)); return r ? text(r) : ''; };
-const heads = () => [...h.matchAll(/data-qload="([^"]+)"/g)].map(m => m[1]);
-check('a column for each load the routes have, LCL first, then the containers from the smallest', J(heads()) === J(['LCL', '20FT', '40FT', '40HC']), heads());
-check('one line a route: the lowest total of each load and whose it is', /780 for 5 CBM, Gamma Example/.test(row('TOWN B')) && /1,580 Beta Example/.test(row('TOWN B')) && /2,980 Alpha Example/.test(row('TOWN B')) && /40HC|2,980 Beta Example/.test(row('TOWN B')) && (h.match(/<th scope="row">/g) || []).length === 2, row('TOWN B'));
-check('a load a route has no price for is a dash', (row('TOWN C').match(/–/g) || []).length === 3, row('TOWN C'));
-S.kind = '40HC'; h = T.listPage(); check('one load picked: its three lowest prices; routes without it are not listed', /Lowest Second Third/.test(text(h)) && /2,980 Beta Example.*3,080 Alpha Example/.test(row('TOWN B')) && !row('TOWN C') && /Show every load/.test(h), row('TOWN B')); S.kind = '';
+// 1D24: a line a load under its route (it was a column a load, crowded with many sizes)
+const cut = (cls) => h.split(new RegExp(`(?=<(?:section|div) class="${cls}[ "])`)).slice(1);
+let h = T.listPage(); const lines = to => { const r = cut('ql-r').find(x => x.includes(to)); return r ? r.split(/(?=<div class="ql-l[ "])/).slice(1).map(x => text(x).replace(/ until .*/, '')) : []; };
+check('a line for each load the route has, LCL first, then the containers from the smallest: the lowest total and whose it is', J(lines('TOWN B')) === J(['LCL for 5 CBM 1 supplier RM 780.00 Gamma Example', '20ft 2 suppliers RM 1,580.00 Beta Example', '40ft 2 suppliers RM 2,980.00 Alpha Example', '40HC 2 suppliers RM 2,980.00 Beta Example']), lines('TOWN B'));
+check('each route once, only the loads it has', cut('ql-r').length === 2 && J(lines('TOWN C')) === J(['LCL for 2 CBM 1 supplier RM 200.00 Alpha Example']), lines('TOWN C'));
+S.kind = '40HC'; h = T.listPage(); check('one load picked: that line only; routes without it are not listed', J(lines('TOWN B')) === J(['40HC 2 suppliers RM 2,980.00 Beta Example']) && !lines('TOWN C').length, lines('TOWN B')); S.kind = '';
 for (const [q, ids] of [['40hq', '2,1'], ['40 hq beta', '2'], ['20gp beta', '2'], ['lcl gamma', '3'], ['lcl', '3,5'], ["40'hc town b", '2,1']]) { S.q = q; check(`the search: "${q}"`, T.shown('Valid').map(x => x.id).sort().join() === ids.split(',').sort().join(), T.shown('Valid').map(x => x.id)); }
-S.q = '40hq town b'; h = T.listPage(); check('"40hq" typed in Search is that load', /40HC container: the lowest prices found/.test(text(h)) && /2,980 Beta Example/.test(row('TOWN B')), text(h).slice(-500)); S.q = '';
-S.kind = 'BOX'; h = T.listPage(); check('"Any container": every size, no LCL', J(heads()) === J(['20FT', '40FT', '40HC']) && !row('TOWN C'), heads()); S.kind = '';
+S.q = '40hq town b'; h = T.listPage(); check('"40hq" typed in Search is that load, the price is the lowest one found', /Lowest found/.test(text(h)) && lines('TOWN B').length === 1 && /^40HC .*RM 2,980\.00/.test(lines('TOWN B')[0]), lines('TOWN B')); S.q = '';
+S.kind = 'BOX'; h = T.listPage(); check('"Any container": every size, no LCL', J(lines('TOWN B').map(x => x.split(' ')[0])) === J(['20ft', '40ft', '40HC']) && !lines('TOWN C').length, lines('TOWN B')); S.kind = '';
 
 /* ── a route: one load at a time ── */
 const R = T.routeOf(S.list[0]); S.cxGroup = ''; S.cxHide = {}; S.ended = false; S.cxView = 'fees'; h = T.routePage(R);
@@ -62,7 +62,7 @@ S.cxGroup = 'LCL'; h = T.routePage(R); check('LCL: only the ones by the CBM', /G
 
 /* ── a supplier, a quotation ── */
 S.cxGroup = ''; const SM = T.supplierRows(S.list).find(s => /Alpha/.test(s.name)); h = T.supplierPage(SM);
-check('a supplier: a line a route, a price for each load, the lowest marked', /1,680 \+6%/.test(row('TOWN B')) && /2,980 lowest/.test(row('TOWN B')) && /Q-1/.test(row('TOWN B')) && (h.match(/class="low"/g) || []).length >= 1, row('TOWN B'));
+check('a supplier: a line a load under each route, its price and how it stands', J(lines('TOWN B')) === J(['20ft 2 suppliers RM 1,680.00 +6%, 2nd of 2 Q-1', '40ft 2 suppliers RM 2,980.00 lowest of 2 Q-1', '40HC 2 suppliers RM 3,080.00 +3%, 2nd of 2 Q-1']), lines('TOWN B'));
 S.view = 'all'; h = T.listPage(); const all1 = text((h.match(/<div class="ql-tr rec[\s\S]*?<\/div>/g) || []).find(r => /Q-1\b/.test(r)) || ''); check('one after another: what each is for, its total from the lowest to the highest', /20ft, 40ft, 40HC RM 1,680 to 3,080, by load/.test(all1), all1); S.view = 'routes';
 h = text(T.detailHtml(S.list[0])); check('the page of a quotation: a tile for each load', /20ft RM 1,680/.test(h) && /40ft RM 2,980/.test(h) && /40HC RM 3,080/.test(h), h.slice(0, 700));
 
@@ -75,10 +75,10 @@ h = text(T.detailHtml(S.list[0])); check('the page of a quotation: a tile for ea
   // lorries: one column, their sizes in it; only lorries: a column a size
   const L = (id, sup, to, ...t) => rec(id, sup, to, t.map(([n, r]) => fee(n, r, 'TRIP')), { mode: 'Land' }), many = L(20, 'Alpha Example', 'TOWN E', ['1T lorry', 300], ['3T lorry', 500], ['5T lorry', 700], ['10T lorry', 900], ['40ft trailer', 1500], ['35T low loader', 4000]);
   S.list = [many, L(21, 'Beta Example', 'TOWN E', ['10T lorry', 950], ['40ft trailer', 1400], ['Toll', 20]), L(22, 'Beta Example', 'TOWN F', ['Transport by lorry', 800]), rec(23, 'Beta Example', 'TOWN F', [fee('Ocean freight 40HC', 2000)])];
-  h = T.listPage(); check('the lorries of a route in one column, each with its size: the ones most suppliers quote, the others one click away', J(heads()) === J(['40HC', '*LORRY']) && /1T 300 10T 900 40ft 1,420 3 more/.test(row('TOWN E')) && /TOWN F 1 supplier 2,000 Beta Example 800 Beta Example/.test(row('TOWN F')) && /title="Lorry 3T, 5T, Low loader 35T"/.test(h), [heads(), row('TOWN E'), row('TOWN F')]);
-  S.kind = '*LORRY'; h = T.listPage(); check('"Any lorry": a column a size', J(heads().slice(0, 6)) === J(['LORRY', 'LORRY 1T', 'LORRY 3T', 'LORRY 5T', 'LORRY 10T', 'LORRY 40ft']) && /TOWN E .*300 Alpha Example/.test(row('TOWN E')), [heads(), row('TOWN E')]); check('… the filter offers it', /<option value="\*LORRY" selected>Any lorry<\/option>/.test(h), (h.match(/data-qkind[\s\S]*?<\/select>/) || [''])[0]);
-  S.kind = 'LORRY 10T'; h = T.listPage(); check('one lorry: its three lowest', /Lowest Second Third/.test(text(h)) && /900 Alpha Example 970 Beta Example/.test(row('TOWN E')) && !row('TOWN F'), row('TOWN E')); S.kind = '';
-  S.q = '10t'; h = T.listPage(); check('"10t" typed in Search is that lorry', /Lorry 10T: the lowest prices found/.test(text(h)) && /900 Alpha Example 970 Beta Example/.test(row('TOWN E')), text(h).slice(-400)); S.q = '';
+  h = T.listPage(); check('the lorries of a route: a line each, from the smallest', J(lines('TOWN E')) === J(['Lorry 1T 1 supplier RM 300.00 Alpha Example', 'Lorry 3T 1 supplier RM 500.00 Alpha Example', 'Lorry 5T 1 supplier RM 700.00 Alpha Example', 'Lorry 10T 2 suppliers RM 900.00 Alpha Example', 'Lorry 40ft 2 suppliers RM 1,420.00 Beta Example', 'Low loader 35T 1 supplier RM 4,000.00 Alpha Example']) && J(lines('TOWN F')) === J(['40HC 1 supplier RM 2,000.00 Beta Example', 'Lorry 1 supplier RM 800.00 Beta Example']), [lines('TOWN E'), lines('TOWN F')]);
+  S.kind = '*LORRY'; h = T.listPage(); check('"Any lorry": every lorry, no container', lines('TOWN E').length === 6 && lines('TOWN F').length === 1, lines('TOWN F')); check('… the filter offers it', /<option value="\*LORRY" selected>Any lorry<\/option>/.test(h), (h.match(/data-qkind[\s\S]*?<\/select>/) || [''])[0]);
+  S.kind = 'LORRY 10T'; h = T.listPage(); check('one lorry', J(lines('TOWN E')) === J(['Lorry 10T 2 suppliers RM 900.00 Alpha Example']) && !lines('TOWN F').length, lines('TOWN E')); S.kind = '';
+  S.q = '10t'; h = T.listPage(); check('"10t" typed in Search is that lorry', lines('TOWN E').length === 1 && /^Lorry 10T/.test(lines('TOWN E')[0]), lines('TOWN E')); S.q = '';
   check('what a quotation is for, the word lorry once', T.forWhat(many) === 'Lorry 1T, 3T, 5T, 10T, 40ft, Low loader 35T', T.forWhat(many));
   S.cxGroup = ''; S.kind = ''; const X = T.routeContext(T.routeOf(many), false), rk = text(T.rankHtml(X)); check('the page of the route: one lorry at a time, from the lowest', X.grp.load === 'LORRY 10T' && /Lorry 10T/.test(rk) && rk.indexOf('Alpha Example') < rk.indexOf('Beta Example') && /RM 970\.00/.test(rk) && /also for Lorry 40ft/.test(rk), rk.slice(0, 700)); S.cxGroup = '';
   S.list = was; }

@@ -27,7 +27,9 @@
     // the page shown: the list, a route (its key, the comparison on it) or a supplier; S.cur is a quotation opened from it
     page: 'list', route: '', cxGroup: '', sup: '', ended: false, cxHide: asked('bm.qr.cxhide'), cxPage: null,
     // 1D22: the detail shown on a route (fees, price history, validity) and the load shown of a quotation
-    cxView: kept('bm.qr.cxview', ''), load: '' };
+    cxView: kept('bm.qr.cxview', ''), load: '',
+    // 1D24: the quantity the prices are for: so many containers or trips, so many CBM and kg (0: one of them, the cargo they were quoted for)
+    many: { n: 0, cbm: 0, kg: 0 } };
   let host = null;
 
   async function api(url, opt = {}) {
@@ -47,6 +49,8 @@
   const QD = window.BMQuoteData || {}, placeKey = QD.placeKey || norm, memo = QD.memo || (fn => fn);
   // worked out once for each record: hundreds of quotations stay quick to filter and to search
   const once = fn => { const m = new WeakMap(); return x => { let r = m.get(x); if (r === undefined) { r = fn(x); m.set(x, r); } return r; }; };
+  // … and once for each quantity asked for (1D24)
+  let ASKED = 0; const onceQ = fn => { let m = new WeakMap(), v = ASKED; return x => { if (v !== ASKED) { m = new WeakMap(); v = ASKED; } let r = m.get(x); if (r === undefined) { r = fn(x); m.set(x, r); } return r; }; };
   const routeKey = x => { const a = placeKey(x.origin), b = placeKey(x.destination); return a === b ? norm(x.origin) + '>' + norm(x.destination) : a + '>' + b; };   // from a port to its own town: told apart letter by letter
   const placeNames = once(list => QD.placeNames ? QD.placeNames(list.flatMap(x => [[x.origin, x.originGeo], [x.destination, x.destinationGeo]])) : new Map());
   /** how the route of a record is written on this page: {o, d}, each {name, geo} */
@@ -140,8 +144,7 @@
   const routeOf = x => routeMap(S.list).get(typeof x === 'string' ? x : routeKey(x)) || null;
   /* ── 1D22 · what a quotation is for: LCL, a 20ft, a 40ft, a 40HC, a lorry, a barge … (the loads, quote_record_calc.js). A paper
      with a price for each container size is a quotation for each of them. So that one route does not become five lines, the list
-     has a line a route and a column a load (the lorries of every size in one, the barges in one); the page of a route or of a
-     quotation shows one load at a time. ── */
+     has the route once and a line under it for each load; the page of a route or of a quotation shows one load at a time. ── */
   const loads1 = once(x => C() && C().loads ? C().loads(x) : ['OTHER']), loadName = (k, long) => C() ? C().loadName(k, long) : String(k), loadAt = k => C() ? C().loadOrder(k) : 0, isBox = k => !!C() && C().isBoxLoad(k);
   const viewOf = (x, k) => (C() && C().forLoad ? C().forLoad(x, k) : null) || x, ANYBOX = 'BOX';
   const sameLoad = (a, b) => C() && C().sameLoad ? C().sameLoad(a, b) : a === b, famOf = k => C() && C().loadFam ? C().loadFam(k) : String(k), isVehicle = k => /^(LORRY|BARGE)$/.test(famOf(k)), ANY = '*';   // '*LORRY': a lorry of any size
@@ -150,8 +153,6 @@
     if (/\blcl\b/i.test(q)) out.push('LCL'); const sea = /\b(barge|lct|landing\s*craft)\b/i.test(q), v = q && C().vehicleOf ? C().vehicleOf({ type: `${sea ? 'barge' : 'lorry'} ${q}` }, sea ? 'BARGE' : 'LORRY') : ''; if (v) out.push(`${sea ? 'BARGE' : 'LORRY'} ${v}`); return out; });
   const isSaid = (k, W) => W.some(w => k === w || isVehicle(w) && k.startsWith(w + ' '));   // "35t": a 35-tonne low loader too
   const isLoad = (k, w) => !w || k === w || w === ANYBOX && isBox(k) || w === ANY + famOf(k);
-  /** the column of a load in the rate card: the lorries of every size stand in one, unless only lorries are looked at */
-  const columnOf = k => isVehicle(k) && S.kind !== ANY + famOf(k) ? famOf(k) : k;
   /** several loads in words: "20ft, 40ft, 40HC", "Lorry 10T, 40ft, Low loader 35T" (the word lorry once) */
   const loadWords = (L, long) => L.map((k, i) => { const n = loadName(k, long && L.length < 2), w = n.split(' ')[0]; return i && isVehicle(k) && n.includes(' ') && loadName(L[i - 1]).split(' ')[0] === w ? n.slice(w.length + 1) : n; }).join(', ');
   /** the comparisons of a route: a group of quotations for each load, each with the fees of that load only */
@@ -159,11 +160,11 @@
   const idIn = (g, id) => g.rows.find(y => y.id === id) || null, linesOf = x => { const r = routeOf(x); return r ? comparisons(r).filter(g => idIn(g, x.id)) : []; };
   const sizeless = k => isVehicle(k) && k === famOf(k), groupFor = (x, k) => { const L = linesOf(x); return L.find(g => g.load === k) || sizeless(k) && L.find(g => famOf(g.load) === k) || null; };
   /** the comparison a route opens on: the load most suppliers quote today */
-  const mostOf = L => { const n = g => figures(g).sups * 1000 + g.rows.length; return L.slice().sort((a, b) => n(b) - n(a) || loadAt(a.load) - loadAt(b.load))[0] || null; }, mainOf = once(r => mostOf(comparisons(r)));
+  const mostOf = L => { const n = g => figures(g).sups * 1000 + g.rows.length; return L.slice().sort((a, b) => n(b) - n(a) || loadAt(a.load) - loadAt(b.load))[0] || null; }, mainOf = onceQ(r => mostOf(comparisons(r)));
   /** every quotation of a comparison with what it comes to for the same cargo (worked out once) */
-  const priced = once(g => { const D = cxData(g, g.rows); return { cargo: D ? D.cargo : {}, by: new Map((D ? D.cols : []).map(c => [c.y.id, c])) }; });
+  const priced = onceQ(g => { const D = cxData(g, g.rows); return { cargo: D ? D.cargo : {}, by: new Map((D ? D.cols : []).map(c => [c.y.id, c])) }; });
   /** what one comparison comes to today: how many suppliers, the lowest, what ends soon */
-  const figures = once(g => {
+  const figures = onceQ(g => {
     const live = g.rows.filter(isLive), P = priced(g), top = live.map(y => P.by.get(y.id)).filter(c => c && c.total != null).sort((a, b) => a.total - b.total || String(a.y.supplier).localeCompare(String(b.y.supplier)));
     const best = new Map(); for (const c of top) if (!best.has(supKey(c.y.supplier))) best.set(supKey(c.y.supplier), c);
     const next = g.rows.filter(isFuture).sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)))[0], gone = g.rows.filter(x => x.state === 'Expired').sort((a, b) => String(b.validUntil).localeCompare(String(a.validUntil)))[0];
@@ -187,7 +188,7 @@
     for (const s of m.values()) s.name = [...s.names].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0];
     return m; });
   /** a supplier's figures of today: its valid quotations, its routes, what it quotes for, how often it is the lowest, what to ask for */
-  const supplierFigures = once(s => {
+  const supplierFigures = onceQ(s => {
     const live = s.rows.filter(isLive), G = [...new Set(live.flatMap(linesOf))], ends = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0] || null, many = G.filter(g => figures(g).best.size > 1);
     const where = live.reduce((m, x) => { const p = routeOf(x).place; return p ? m.set(p, (m.get(p) || new Set()).add(routeKey(x))) : m; }, new Map());
     return { live, routes: new Set(live.map(routeKey)).size, loads: [...new Set(live.flatMap(loads1))].sort((a, b) => loadAt(a) - loadAt(b)), where: [...where].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0])).map(p => p[0]),
@@ -252,18 +253,11 @@
     return list.slice().sort((a, b) => by(a, b) || az(a, b));
   }
 
-  /* ── by route: a rate card. A route is one line; LCL, 20ft, 40ft, 40HC … stand side by side, in each the lowest price of today and
-     whose it is. One load picked (or named in the search): its three lowest prices. ── */
-  const hostW = () => (host && host.clientWidth) || 1216, firstW = () => hostW() < 1080 ? 200 : 280, whole = v => Math.round(v).toLocaleString('en-MY');
+  /* ── by route: a route, and under it a line for each load it is quoted for (LCL, 20ft, 40HC, Lorry 10T …): how many suppliers, the
+     lowest price of today for the quantity asked, whose it is and how long it holds. However many loads there are, they go down the
+     page, never sideways (1D24; they were columns). ── */
+  const hostW = () => (host && host.clientWidth) || 1216, whole = v => Math.round(v).toLocaleString('en-MY');
   const dshort = s => { const d = day(s); return d.slice(-4) === todayIso().slice(0, 4) ? d.slice(0, -5) : d; };
-  /** the loads that have a column: all of them where there is room, else the ones most routes have, the rest under "Other loads" */
-  function loadCols(rows, first) {
-    const n = new Map(); for (const L of rows) for (const k of new Set(L.map(g => columnOf(g.load)))) n.set(k, (n.get(k) || 0) + 1);
-    const all = [...n.keys()].sort((a, b) => loadAt(a) - loadAt(b)), W = hostW(), fit = W < 860 ? 99 : Math.max(3, Math.floor((W - first - 20) / 122));   // narrower: the loads stand under the route
-    if (all.length <= fit) return { cols: all, rest: [] };
-    const keep = new Set(all.slice().sort((a, b) => n.get(b) - n.get(a) || loadAt(a) - loadAt(b)).slice(0, fit - 1)); return { cols: all.filter(k => keep.has(k)), rest: all.filter(k => !keep.has(k)) };
-  }
-  const cardCols = (n, first) => `<colgroup><col style="width:${Math.max(hostW() < 1080 ? 200 : first || 280, Math.round(hostW() - n * 210))}px">${'<col>'.repeat(n)}</colgroup>`;
   /** the quotation that stands for several: the lowest that can be used today, else the one that starts next, else the last there was */
   function cellPick(g, ids) {
     const P = priced(g), L = g.rows.filter(y => !ids || ids.has(y.id)).map(y => P.by.get(y.id) || { y, total: null, miss: [] }), end = c => c.y.validUntil || '9';
@@ -277,24 +271,24 @@
     const me = supKey(c.y.supplier), rest = [...figures(g).best].filter(([k]) => k !== me).map(([, b]) => b.total);
     return { total: c.total, of: rest.length + 1, at: rest.filter(v => v < c.total - .005).length + 1, more: rest.length ? c.total - Math.min(...rest) : 0, pct: rest.length && c.total - Math.min(...rest) > .005 ? Math.round((c.total / Math.min(...rest) - 1) * 100) || '&lt;1' : 0 };
   }
-  /** a price in the card. o.who: the supplier under it; o.vs: how it stands against the others; o.name: the load, where the column
-   *  does not say it (beside the price). A click opens the route on that load */
-  function priceCell(g, c, label, o) {
-    if (!c) return `<td class="none" data-l="${esc(label)}"><span aria-hidden="true">–</span></td>`;
-    const s = standing(g, c.y.id), low = !!s && s.of > 1 && s.at === 1, k = stKey(c.y), f = figures(g), cg = priced(g).cargo, w = forWords(cg.cbm ? { ...cg, kg: 0 } : cg, g.load);
-    const st = k === 'soon' ? `<span class="t-soon">${untilWords(c.y)}</span>` : k === 'future' ? `<span class="t-later">from ${dshort(c.y.validFrom)}</span>` : k === 'expired' ? `<span class="t-end">ended ${dshort(c.y.validUntil)}</span>` : k === 'withdrawn' ? '<span>withdrawn</span>' : '';
-    const say = [w ? `<span class="nb">for ${esc(w)}</span>` : '', o.who ? esc(short(c.y.supplier)) : '', !o.vs || !s || s.total == null ? '' : low ? '<span class="t-ok">lowest</span>' : s.of < 2 ? (o.who || o.many ? '' : 'the only one') : `<span class="nb">+${s.pct || 0}%</span>`,
-      c.miss && c.miss.length ? `<span class="t-soon" title="No price written for ${esc(missWords(c))}: the others charge it">fewer fees</span>` : '', st].filter(Boolean).join(', ');
-    const tip = `${c.y.supplier}, ${groupName(g)}${forWords(cg, g.load) ? ', ' + forWords(cg, g.load) : ''}: ${c.total == null ? 'no total' : rm(c.total)}${c.y.validUntil ? `, ${k === 'expired' ? 'ended' : 'until'} ${day(c.y.validUntil)}` : ''}${f.sups > 1 && f.low && f.high ? `. ${f.sups} suppliers, ${rm(f.low.total)} to ${rm(f.high.total)}` : ''}`;
-    return `<td class="${[o.name ? 'many' : '', o.vs && low ? 'low' : '', isLive(c.y) ? '' : 'off'].filter(Boolean).join(' ')}" data-l="${esc(label)}"><button type="button"${o.name ? ' class="ln"' : ''} data-qroute="${esc(g.route.key)}" data-qg="${esc(g.key)}" title="${esc(tip)}">${o.name ? `<i>${esc(o.name)}</i>` : ''}<b>${c.total == null ? '<span class="ql-off">no total</span>' : whole(c.total)}</b>${say ? `<small>${say}</small>` : ''}</button></td>`;
+  /** what a line's price is for: "12 CBM", "3 containers"; '' for one container or one trip */
+  const forLine = g => { const c = priced(g).cargo; return forWords(c.cbm ? { ...c, kg: 0 } : c, g.load); };
+  /** how a price stands against the other suppliers of its load, in a few words */
+  const standWords = s => !s || s.total == null || s.of < 2 ? '' : s.at === 1 ? `<small class="b t-ok">lowest of ${s.of}</small>` : `<small class="b">+${s.pct || 0}%, ${nth(s.at)} of ${s.of}</small>`;
+  /** the last columns of a line: the price, whose it is (or which quotation), until when. c: the quotation, o.vs: how it stands is said */
+  function lineEnd(g, c, o) {
+    const x = c.y, k = stKey(x), f = figures(g), few = c.miss && c.miss.length ? `<small class="b t-soon" title="No price written for ${esc(missWords(c))}: the others charge it">fewer fees</small>` : '';
+    const until = k === 'expired' ? `<span class="u t-end">ended ${day(x.validUntil)}</span>` : k === 'withdrawn' ? '<span class="u ql-off">withdrawn</span>' : k === 'future' ? `<span class="u t-later">from ${day(x.validFrom)}</span>`
+      : x.validUntil ? `<span class="u${k === 'soon' ? ' t-soon' : ''}"><span class="ql-q">until </span>${day(x.validUntil)}<small class="b${k === 'soon' ? ' t-soon' : ''}">${untilWords(x)}</small></span>` : '<span class="u ql-off">no end date</span>';
+    const tip = f.sups > 1 && f.low && f.high && f.high.total > f.low.total ? ` title="${esc(`${f.sups} suppliers, ${rm(f.low.total)} to ${rm(f.high.total)}`)}"` : '';
+    return `<span class="ql-n p"${tip}><b>${c.total == null ? '<span class="ql-off">no total</span>' : rm(c.total)}</b>${(o.vs ? standWords(standing(g, x.id)) : '') || few}</span><span class="w">${o.who}</span>${until}`;
   }
-  /** "Other loads", or the lorries of a route in their column: a line for each, its name and its price (whose it is: point at it, or open
-   *  the route). The three most suppliers quote; the others are on the page of the route */
-  function manyCell(L, label, o) {
-    const named = x => o.names ? groupName(x.g) : loadName(x.g.load) === label && L.length < 2 ? '' : sizeName(x.g.load) || 'no size';
-    if (L.length < 2) return priceCell(L[0] && L[0].g, L[0] && L[0].c, label, L[0] ? { ...o, name: named(L[0]) } : o);
-    const top = L.length > 4 ? L.slice().sort((a, b) => sizeless(a.g.load) - sizeless(b.g.load) || figures(b.g).sups - figures(a.g).sups || loadAt(a.g.load) - loadAt(b.g.load)).slice(0, 3) : L, more = L.length - top.length;
-    return `<td class="many" data-l="${esc(label)}">${top.sort((a, b) => loadAt(a.g.load) - loadAt(b.g.load)).map(x => priceCell(x.g, x.c, label, { ...o, who: 0, many: 1, name: named(x) }).replace(/^<td[^>]*>|<\/td>$/g, '')).join('')}${more ? `<button type="button" class="ql-link" data-qroute="${esc(L[0].g.route.key)}" data-qg="" title="${esc(loadWords(L.filter(x => !top.includes(x)).map(x => x.g.load)))}">${more} more</button>` : ''}</td>`;
+  /** a load of a route as a line. o.part: the search left suppliers out, the price is the lowest one found and says how it stands */
+  function loadLine(r, g, o) {
+    const f = figures(g), c = o.part ? cellPick(g, o.ids) : f.low, at = `data-qroute="${esc(r.key)}" data-qg="${esc(g.key)}"`, w = forLine(g);
+    return `<div class="ql-l${S.lastLine === r.key + '|' + g.key ? ' was' : ''}" data-go ${at}><span class="c"><button type="button" class="ql-name" ${at}>${esc(loadName(g.load))}</button>${w ? `<small class="b">for ${esc(w)}</small>` : ''}</span>
+      <span class="ql-n q">${f.sups || '<span class="ql-off">0</span>'}<span class="ql-q"> supplier${f.sups === 1 ? '' : 's'}</span>${f.soon ? `<small class="b t-soon">${f.soon} end${f.soon === 1 ? 's' : ''} soon</small>` : ''}</span>
+      ${c ? lineEnd(g, c, { vs: o.part, who: esc(short(c.y.supplier)) }) : `<span class="none">${f.sups ? 'No total to compare' : f.next ? `Nothing valid today, one starts ${day(f.next.validFrom)}` : `No valid quotation now${f.gone && f.gone.validUntil ? `, the last one ended ${day(f.gone.validUntil)}` : ''}`}</span>`}${GO}</div>`;
   }
   /** a route's comparisons that the list shows: those with a quotation that was found, for the load that is wanted */
   function shownLines(v) {
@@ -304,17 +298,10 @@
   function routesHtml(list) {
     const R0 = routeRows(list), G = orderOf('routes') === 'place' && R0.length > 8 ? UI.sections(R0, v => v.r) : null, R = G ? G.rows : R0, P = UI.pageOf(R, S.at, PER.routes), name = (v, n) => G ? G.bare(v, n) : n; S.at = P.at;
     // a search or a state can leave suppliers out: then a price says how it stands against all of them
-    const part = !!S.q.trim() || !/^(Valid|Gone|)$/.test(S.filter), every = R.map(shownLines), at = new Map(R.map((v, i) => [v, every[i]])), kinds = new Set(every.flat().map(g => g.load));
-    const one = (S.kind ? S.kind !== ANYBOX && !S.kind.startsWith(ANY) : saidLoads(S.q).length > 0) && kinds.size === 1 && every.every(L => L.length < 2) ? [...kinds][0] : '';
-    const CC = one ? { cols: ['Lowest', 'Second', 'Third'], rest: [] } : loadCols(P.rows.map(v => at.get(v)), firstW()), cols = CC.cols, n = cols.length + (CC.rest.length ? 1 : 0), colLoad = k => { const A = [...kinds].filter(x => columnOf(x) === k); return A.length > 1 ? ANY + k : A[0] || k; }; let last = null;
-    const cap = one ? `${loadName(one, true)}: the lowest prices ${part ? 'found' : 'today'}` : part ? 'The prices found, the lowest for each load' : 'The lowest price today for each load';
-    return `<section class="ql-list" aria-label="Quotations by route"><div class="ql-cap"><span>${esc(cap)}. In RM, with every fee and SST.${one || cols.length < 2 ? '' : '<span class="ql-wideonly ql-lh1"> Click a load for its three lowest.</span>'}</span>${S.kind ? '<button type="button" class="ql-link" data-qload="">Show every load</button>' : ''}</div>
-      <table class="ql-card names loads" style="--n:${n}">${cardCols(n)}<thead><tr><th scope="col">Route</th>${cols.map(k => `<th scope="col" class="n">${one ? k : `<button type="button" class="ql-name" data-qload="${esc(colLoad(k))}" title="${colLoad(k).startsWith(ANY) ? `Only ${esc(loadName(k).toLowerCase())} prices, a column a size` : `Only ${esc(loadName(k, true))}: the three lowest prices of each route`}">${esc(loadName(k))}</button>`}</th>`).join('')}${CC.rest.length ? '<th scope="col" class="n">Other loads</th>' : ''}</tr></thead><tbody>
-      ${P.rows.map(v => { const r = v.r, L = at.get(v), h = G ? G.head(v) : '', top = h && h !== last ? `<tr class="g"><th colspan="${n + 1}" scope="colgroup">${esc(h)} <small>${UI.count(G.many(h), 'route')}</small></th></tr>` : ''; last = h;
-        const live = L.flatMap(g => g.rows.filter(isLive)), ns = new Set(live.map(x => supKey(x.supplier))).size, soon = new Set(live.filter(isSoon).map(x => x.id)).size, pick = k => L.filter(g => columnOf(g.load) === k).map(g => ({ g, c: cellPick(g, v.ids) }));
-        const top3 = one && L[0] ? [...figures(L[0]).best.values()].filter(c => !part || v.ids.has(c.y.id)).slice(0, 3) : [];
-        return `${top}<tr${S.lastLine && S.lastLine.startsWith(r.key + '|') ? ' class="was"' : ''}><th scope="row"><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="${esc(L.length === 1 ? L[0].key : '')}">${UI.route(name(v, r.origin), name(v, r.destination), r.end)}</button><small class="b">${G || !r.way ? '' : esc(r.way) + ', '}${ns ? UI.count(ns, 'supplier') : 'none valid today'}${soon ? `<span class="t-soon">, ${soon} end${soon === 1 ? 's' : ''} soon</span>` : ''}</small></th>
-        ${one ? cols.map((w, i) => priceCell(L[0], top3.length ? top3[i] || null : i ? null : cellPick(L[0], v.ids), w, { who: 1 })).join('') : cols.map(k => manyCell(pick(k), loadName(k), { who: 1, vs: part })).join('') + (CC.rest.length ? manyCell(CC.rest.flatMap(pick), 'Other loads', { who: 1, vs: part, names: 1 }) : '')}</tr>`; }).join('')}</tbody></table>
+    const part = !!S.q.trim() || !/^(Valid|Gone|)$/.test(S.filter); let last = null;
+    return `<section class="ql-list ql-byroute" aria-label="Quotations by route"><div class="ql-lh ql-rh"><span>Route</span><div class="ql-l"><span class="c">Cargo</span><span class="ql-n q">Suppliers</span><span class="ql-n p" title="In RM, with every fee and SST">${part ? 'Lowest found' : 'Lowest today'}</span><span class="w">From</span><span class="u">Valid until</span><span></span></div></div>
+      ${P.rows.map(v => { const r = v.r, h = G ? G.head(v) : '', top = h && h !== last ? `<div class="ql-gh"><h3>${esc(h)}</h3><small>${UI.count(G.many(h), 'route')}</small></div>` : ''; last = h; const L = shownLines(v);
+        return `${top}<section class="ql-r" aria-label="${esc(r.origin)} to ${esc(r.destination)}"><div class="ql-rn"><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="${esc(L.length === 1 ? L[0].key : '')}">${UI.route(name(v, r.origin), name(v, r.destination), r.end)}</button>${G || !r.way ? '' : `<small>${esc(r.way)}</small>`}</div><div class="ql-ls">${L.map(g => loadLine(r, g, { part, ids: v.ids })).join('')}</div></section>`; }).join('')}
       ${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>`;
   }
 
@@ -386,12 +373,25 @@
         <button type="button" class="ql-btn ql-more" data-qa="moref" aria-expanded="${!!S.moreF}">${S.moreF ? 'Fewer filters' : `More filters${[S.place, S.kind].filter(Boolean).length ? ` (${[S.place, S.kind].filter(Boolean).length} on)` : ''}`}</button>
         <label class="ql-f wide"><span>Route</span><input data-qpick placeholder="Type a place to open its route" aria-label="Open a route" autocomplete="off"></label>
         ${P0.size > 1 || S.place ? UI.field('Country or state', 'data-qplacef', [['', 'All'], ...[...P0].sort((a, b) => (a[0] === PLACE0) - (b[0] === PLACE0) || a[0].localeCompare(b[0])).map(([p, L]) => [p, `${p === PLACE0 ? 'Not known' : p} (${unit(L)})`])], S.place) : ''}
-        ${kinds.length > 1 ? UI.field('Load', 'data-qkind', [['', 'Every load'], ...(kinds.filter(isBox).length > 1 ? [[ANYBOX, 'Any container']] : []), ...['LORRY', 'BARGE'].filter(f => kinds.filter(k => famOf(k) === f).length > 1).map(f => [ANY + f, `Any ${f.toLowerCase()}`]), ...kinds.map(k => [k, loadName(k, true)])], S.kind) : ''}${UI.field('Order', 'data-qsort', ORDERS[S.view], orderOf(S.view))}</div>
+        ${kinds.length > 1 ? UI.field('Cargo', 'data-qkind', [['', 'All cargo'], ...(kinds.filter(isBox).length > 1 ? [[ANYBOX, 'Any container']] : []), ...['LORRY', 'BARGE'].filter(f => kinds.filter(k => famOf(k) === f).length > 1).map(f => [ANY + f, `Any ${f.toLowerCase()}`]), ...kinds.map(k => [k, loadName(k, true)])], S.kind) : ''}${S.view === 'all' ? '' : manyField(kinds)}${UI.field('Order', 'data-qsort', ORDERS[S.view], orderOf(S.view))}</div>
         ${window.BMSmartSearch && search.P ? `<div class="ql-chips">${window.BMSmartSearch.chips(search.P, search.back)}</div>` : ''}${foundHtml(list)}${UI.states(states, S.filter, 'data-qf')}</section>`;
     const hint = S.filter === 'Ask' && S.view !== 'suppliers' && list.length ? '<div class="ql-note"><span>One message can ask a supplier for all its routes.</span><button type="button" class="ql-link" data-qview="suppliers">Show them by supplier</button></div>' : '';
     const body = !list.length ? `<section class="ql-list"><div class="ql-none"><span>${S.filter === 'Soon' && !narrowed ? `Nothing ends in the next ${SOON} days.` : S.filter === 'Ask' && !narrowed ? 'Nobody needs to be asked for new rates.' : S.filter === 'Valid' && !narrowed ? 'No quotation is valid today.' : 'No quotation matches.'}</span>${S.filter || narrowed ? '<button type="button" class="ql-btn sm" data-qa="showall">Show all quotations</button>' : ''}</div></section>`
       : S.view === 'suppliers' ? suppliersHtml(list) : S.view === 'all' ? allHtml(list) : routesHtml(list);
     return head + tools + hint + body;
+  }
+  /** 1D24 · how many: the containers or trips the prices of the list are for; the volume when only LCL (or air) is looked at */
+  function manyField(kinds) {
+    const by = S.kind ? !isBox(S.kind) && S.kind !== ANYBOX && !isVehicle(S.kind.replace(ANY, '')) : !kinds.some(k => isBox(k) || isVehicle(k)), v = by ? S.many.cbm : S.many.n || 1;
+    return `<label class="ql-f qty" title="${by ? 'The volume the prices are for. Empty: the volume they were quoted for' : 'How many containers or trips the prices are for'}"><span>${by ? 'Volume (CBM)' : 'Quantity'}</span><input data-qmany="${by ? 'cbm' : 'n'}" value="${esc(v || '')}" inputmode="${by ? 'decimal' : 'numeric'}" placeholder="${by ? 'as quoted' : '1'}" autocomplete="off" aria-label="${by ? 'Volume in CBM' : 'How many containers or trips'}"></label>`;
+  }
+  /** the same on the page of a route, for the load shown */
+  function manyBar(g, cargo) {
+    const box = isBox(g.load), one = (k, w, t, v, ph, step) => `<label><input data-qmany="${k}" value="${esc(v || '')}" inputmode="${step ? 'numeric' : 'decimal'}" placeholder="${esc(ph)}" autocomplete="off" aria-label="${esc(t)}"> ${w}</label>`;
+    if (box || isVehicle(g.load)) { const k = S.many.n || 1, w = box ? (k === 1 ? 'container' : 'containers') : k === 1 ? 'trip' : 'trips';
+      return `<div class="ql-many" role="group" aria-label="Quantity"><span>Quantity</span><button type="button" class="ql-btn sm" data-qstep="-1" aria-label="One less"${k < 2 ? ' disabled' : ''}>−</button>${one('n', w, box ? 'How many containers' : 'How many trips', k, '1', 1)}<button type="button" class="ql-btn sm" data-qstep="1" aria-label="One more">+</button></div>`; }
+    const u = new Set(g.rows.flatMap(y => (y.lines || []).map(l => C().unitOf(l)))), F = [['cbm', 'CBM', 'Volume in CBM', u.has('CBM') || u.has('W/M')], ['kg', 'kg', 'Weight in kg', u.has('KG') || u.has('TON') || u.has('W/M')]].filter(f => f[3]); if (!F.length) return '';
+    return `<div class="ql-many" role="group" aria-label="Quantity"><span>Quantity</span>${F.map(([k, w, t]) => one(k, w, t, S.many.cbm || S.many.kg ? S.many[k] : cargo[k], '–')).join('')}${S.many.cbm || S.many.kg ? '<button type="button" class="ql-link" data-qstep="0">As quoted</button>' : ''}</div>`;
   }
   /** the suppliers whose name is what was searched for: straight to their page */
   function foundHtml(list) {
@@ -439,7 +439,7 @@
         <span class="ql-n t"><b>${c.total != null ? rm(c.total) : '<span class="ql-off">no total</span>'}</b>${out ? '<small class="b">left out</small>' : isLow ? `<small class="b t-ok">lowest</small>` : more ? `<small class="b">+${rm(more)}, ${Math.round(more / low * 100) || '&lt;1'}%</small>` : ''}${!K.rest && note ? `<small class="b">${note}</small>` : ''}</span>
         <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(y).replace(' · ', ', '))}</span>${k === 'valid' && y.validUntil ? `<small class="b">until ${day(y.validUntil)}</small>` : ''}${canEdit() && askable(recOf1(y)) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(y.id)}" title="A message to ${esc(n)}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`; };
     const sst = all.some(c => c.e && c.e.sst > 0), say = noteLines(X);
-    return `<section class="ql-list ql-rank${tick ? '' : ' one'}${K.rest ? '' : ' flat'}" aria-label="${esc(groupName(grp))}, supplier by supplier"><div class="ql-cap"><span><b>${esc(groupName(grp))}</b>${w ? `, for ${esc(w)}` : ''}${sst ? '. Totals with SST' : ''}.${tick ? '<span class="ql-wideonly"> Untick a supplier to leave it out.</span>' : ''}</span>${hide.size ? `<button type="button" class="ql-link" data-qcxsupall>Put ${hide.size === 1 ? 'it' : `all ${hide.size}`} back</button>` : ''}${gone.length && gone.length < past.length ? endedBtn(gone) : ''}</div>
+    return `<section class="ql-list ql-rank${tick ? '' : ' one'}${K.rest ? '' : ' flat'}" aria-label="${esc(groupName(grp))}, supplier by supplier"><div class="ql-cap"><span><b>${esc(groupName(grp))}</b>${w ? `, for ${esc(w)}` : ''}${sst ? '. Totals with SST' : ''}.${tick ? '<span class="ql-wideonly"> Untick a supplier to leave it out.</span>' : ''}</span>${manyBar(grp, D ? D.cargo : X.cargo)}${hide.size ? `<button type="button" class="ql-link" data-qcxsupall>Put ${hide.size === 1 ? 'it' : `all ${hide.size}`} back</button>` : ''}${gone.length && gone.length < past.length ? endedBtn(gone) : ''}</div>
       <div class="ql-lh">${tick ? '<span></span>' : ''}<span>Supplier</span><span class="ql-n f">${esc(K.name)}</span>${K.rest ? '<span class="ql-n o">Other fees</span>' : ''}<span class="ql-n">Total</span><span>Validity</span><span></span></div>
       ${all.map(row).join('')}${say.length ? `<div class="ql-foot">${say.map(([h, t]) => `<span><b>${esc(h)}</b> ${t}</span>`).join('')}</div>` : ''}</section>`;
   }
@@ -469,14 +469,16 @@
     const f = supplierFigures(s), now = s.rows.filter(x => isLive(x) || isFuture(x)), gone = s.rows.filter(x => !now.includes(x)), all = S.ended || !now.length, contacts = [...new Set(s.rows.map(x => String(x.contact || '').trim()).filter(Boolean))].slice(0, 3);
     const rows = all ? s.rows : now, ids = new Set(rows.map(x => x.id)), by = new Map(); for (const x of rows) { const r = routeOf(x); if (!by.has(r)) by.set(r, []); by.get(r).push(x); }
     const best = L => Math.min(...L.map(rankOf)), R = [...by].map(([r, L]) => ({ r, Q: L.sort((a, b) => rankOf(a) - rankOf(b) || String(b.validUntil || '9').localeCompare(String(a.validUntil || '9'))), L: comparisons(r).filter(g => g.rows.some(y => ids.has(y.id))) })).sort((a, b) => (best(a.Q) > 2) - (best(b.Q) > 2) || byPlace(a.r, b.r));
-    const P = UI.pageOf(R, S.at, PER.routes), CC = loadCols(P.rows.map(v => v.L), firstW()), n = CC.cols.length + (CC.rest.length ? 1 : 0); S.at = P.at;
+    const P = UI.pageOf(R, S.at, PER.routes); S.at = P.at;
     const paper = x => { const k = stKey(x), w = k === 'valid' || k === 'soon' ? untilWords(x) : k === 'future' ? `from ${dshort(x.validFrom)}` : k === 'expired' ? `ended ${dshort(x.validUntil)}` : 'withdrawn'; return `<small class="b"><button type="button" class="ql-link" data-qopen="${esc(x.id)}" title="Open the quotation">${esc(x.recordNo)}</button>, ${x.quoteRef ? `${esc(x.quoteRef)}, ` : ''}<span class="nb${k === 'soon' ? ' t-soon' : k === 'expired' ? ' t-end' : k === 'future' ? ' t-later' : ''}">${w}</span></small>`; };
     return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [esc(short(s.name))]])}</div>
       <section class="ql-head"><div><h2>${esc(s.name)}</h2><p>${f.live.length ? `<b>${f.live.length}</b> quotation${f.live.length === 1 ? '' : 's'} valid today on <b>${f.routes}</b> route${f.routes === 1 ? '' : 's'}${f.lines ? `, the lowest for <b>${f.low}</b> of ${f.lines} compared` : ''}.` : 'No quotation is valid today.'}${contacts.length ? ` ${esc(contacts.join(', '))}` : ''}</p></div>
         <div class="ql-acts">${canEdit() ? '<button type="button" class="ql-btn" data-qa="newsup" title="A quotation of this supplier, typed in">New quote record</button>' : ''}${xlsBtn('The quotations of this supplier, as an Excel file')}${f.ask.length && canEdit() && window.BMQuoteData ? `<button type="button" class="ql-btn ql-main" data-qaskall="${esc(s.key)}" aria-expanded="${S.askSup === s.key}">Ask for ${f.ask.length === 1 ? 'new rates' : `${f.ask.length} new rates`}</button>` : ''}</div></section>
       ${S.askSup === s.key && f.ask.length ? askAllHtml(s, f.ask) : ''}
-      <section class="ql-list" aria-label="Quotations of ${esc(s.name)}"><div class="ql-cap"><span>Its prices${now.length ? '' : ', all ended'}. In RM, with every fee and SST. In green: the lowest of all suppliers.</span>${gone.length && now.length ? endedBtn(gone) : ''}</div><table class="ql-card loads papers" style="--n:${n}">${cardCols(n, 300)}<thead><tr><th scope="col">Route and quotation</th>${CC.cols.map(k => `<th scope="col" class="n">${esc(loadName(k))}</th>`).join('')}${CC.rest.length ? '<th scope="col" class="n">Other loads</th>' : ''}</tr></thead><tbody>
-      ${P.rows.map(({ r, Q, L }) => { const pick = k => L.filter(g => columnOf(g.load) === k).map(g => ({ g, c: cellPick(g, ids) })); return `<tr${Q.some(x => x.id === S.last) ? ' class="was"' : ''}><th scope="row"><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="${esc(L.length === 1 ? L[0].key : '')}" title="Every supplier on this route">${UI.route(r.origin, r.destination, r.end)}</button>${Q.map(paper).join('')}</th>${CC.cols.map(k => manyCell(pick(k), loadName(k), { vs: 1 })).join('')}${CC.rest.length ? manyCell(CC.rest.flatMap(pick), 'Other loads', { vs: 1, names: 1 }) : ''}</tr>`; }).join('')}</tbody></table>${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>`;
+      <section class="ql-list" aria-label="Quotations of ${esc(s.name)}"><div class="ql-cap"><span>Its prices${now.length ? '' : ', all ended'}. In RM, with every fee and SST${S.many.n > 1 ? `, for ${S.many.n} containers or trips` : ''}.</span>${gone.length && now.length ? endedBtn(gone) : ''}</div>
+      <div class="ql-lh ql-rh"><span>Route</span><div class="ql-l"><span class="c">Cargo</span><span class="ql-n q">Suppliers</span><span class="ql-n p">Its price</span><span class="w">Quotation</span><span class="u">Valid until</span><span></span></div></div>
+      ${P.rows.map(({ r, Q, L }) => `<section class="ql-r${Q.some(x => x.id === S.last) ? ' was' : ''}" aria-label="${esc(r.origin)} to ${esc(r.destination)}"><div class="ql-rn"><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="${esc(L.length === 1 ? L[0].key : '')}" title="Every supplier on this route">${UI.route(r.origin, r.destination, r.end)}</button>${(on => Q.filter(x => !on.has(x.id)))(new Set(L.map(g => cellPick(g, ids)).filter(Boolean).map(c => c.y.id))).map(paper).join('')}</div><div class="ql-ls">${L.map(g => { const c = cellPick(g, ids), at = `data-qroute="${esc(r.key)}" data-qg="${esc(g.key)}"`, w = forLine(g), n = figures(g).sups; if (!c) return '';
+        return `<div class="ql-l${isLive(c.y) ? '' : ' ql-off'}" data-go ${at}><span class="c"><button type="button" class="ql-name" ${at}>${esc(loadName(g.load))}</button>${w ? `<small class="b">for ${esc(w)}</small>` : ''}</span><span class="ql-n q">${n || '<span class="ql-off">0</span>'}<span class="ql-q"> supplier${n === 1 ? '' : 's'}</span></span>${lineEnd(g, c, { vs: 1, who: `<button type="button" class="ql-link" data-qopen="${esc(c.y.id)}" title="Open the quotation">${esc(c.y.recordNo)}</button>${c.y.quoteRef ? `<small class="b">${esc(c.y.quoteRef)}</small>` : ''}` })}${GO}</div>`; }).join('')}</div></section>`).join('')}${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>`;
   }
   /** what should be quoted again, in words: the loads that have no newer quotation */
   const askWhat = x => { const L = linesOf(x).filter(g => askLoad(x, loads1(x).includes(g.load) ? g.load : famOf(g.load))), one = L.length === 1 && forWords(x.cargo, L[0].load); return [loadWords(L.map(g => g.load), true) || forWhat(x), one, x.term].filter(Boolean).join(', '); };
@@ -569,20 +571,25 @@
   /** 1D20 · the cargo a comparison is for: the one most of its quotations were quoted for, those valid today first, then the
    *  newest (it was the first quotation of the list, so another order of the list changed every price). 1D22: as many for one container
    *  as for three: for one, as on the other routes */
-  function refCargo(rows) {
+  function refCargo(rows, load) {
     const live = rows.filter(isLive), m = new Map();
     for (const y of live.length ? live : rows) { const c = C().cargoOf(y), k = [c.cbm, c.kg, c.trips, c.conts].join('|'), e = m.get(k) || { c, n: 0, d: '' }, d = y.quoteDate || String(y.createdAt || '');
       e.n++; if (d > e.d) { e.d = d; e.c = c; } m.set(k, e); }
     const said = e => e.c.cbm || e.c.kg ? 1 : 0;
-    return [...m.values()].sort((a, b) => said(b) - said(a) || b.n - a.n || a.c.conts * a.c.trips - b.c.conts * b.c.trips || b.d.localeCompare(a.d))[0].c;
+    const c = [...m.values()].sort((a, b) => said(b) - said(a) || b.n - a.n || a.c.conts * a.c.trips - b.c.conts * b.c.trips || b.d.localeCompare(a.d))[0].c;
+    // 1D24: for ONE container or trip, or as many as were asked for — a paper for ten 40ft stood beside one for a single 40ft, ten times as dear
+    if (isBox(load) || isVehicle(load)) { const k = S.many.n || 1; return { cbm: c.cbm, kg: c.kg, conts: k, trips: k, own: false, each: true }; }
+    return S.many.cbm || S.many.kg ? { cbm: S.many.cbm || null, kg: S.many.kg || null, conts: c.conts, trips: c.trips, own: false, each: true } : { ...c, own: false, each: true };
   }
+  /** another quantity: every price of the list and of the comparisons follows */
+  function askFor(o) { const v = { ...S.many, ...o }; if (['n', 'cbm', 'kg'].every(k => v[k] === S.many[k])) return false; S.many = v; ASKED++; return true; }
   /** 1D21: what the others charge for and this one does not mention: "Port & handling and Customs & documents" */
   const missOf = (c, ref) => c.total == null || !C().gaps ? [] : C().gaps(c.y, c.by, ref.filter(o => o !== c && o.y !== c.y).map(o => ({ rec: o.y, by: o.by })));
   const missWords = c => (c.miss || []).map(k => (C().BUCKETS.find(b => b[0] === k) || ['', k])[1]).join(', ').replace(/, ([^,]*)$/, ' and $1');
   /** g.rows side by side; `from`: every quotation of the comparison (the cargo is chosen from them) */
   function cxData(g, from) {
     const calc = C(); if (!calc || !g.rows.length) return null;
-    const cargo = refCargo(from || g.rows), nameOf = l => (isVehicle(g.load) ? l.type : calc.feeName(l)) || 'Fee';   // 1D22: under a load every fee is for that size
+    const cargo = refCargo(from || g.rows, g.load), nameOf = l => (isVehicle(g.load) ? l.type : calc.feeName(l)) || 'Fee';   // 1D22: under a load every fee is for that size
     const live = y => /valid|soon/.test(stKey(y));   // valid today (a quotation not valid yet is shown, not ranked)
     const cols = g.rows.map(y => { let e = null; try { e = calc.estimate(y, cargo); } catch (_) { e = null; }
       const by = {}, names = {}; let cond = 0;
@@ -779,14 +786,14 @@
     const fx = lc !== 'MYR' ? (Number(l.fx) || 0) : 1;
     if (!(l.rate > 0) || r.qty == null || !fx) return '';
     if (l.min && Math.abs(r.amount - l.min * fx) < 0.01 && l.rate * r.qty * fx < r.amount - 0.005) return '<small>minimum</small>';
-    if (Math.abs(r.qty - 1) < 0.0005) return '';
-    return Math.abs(r.amount - l.rate * r.qty * fx) < 0.01 ? `<small>× ${+r.qty.toFixed(3)}</small>` : '';
+    return '';
   }
   /** the fees of a record under their headings: rate, per, minimum, how it is charged, and what it comes to for the cargo */
   function feesTable(x, cargo) {
     const calc = C(); const e = calc ? calc.estimate(x, cargo) : null; const cur = x.currency || 'MYR';
     if (!e) return '';
-    const rem = e.sections.some(s => s.rows.some(r => r.line.sst || r.line.alt || r.line.cond || r.line.from === 'terms')), W = rem ? 4 : 3;   // 1D19
+    const rem = e.sections.some(s => s.rows.some(r => r.line.sst || r.line.alt || r.line.cond || r.line.from === 'terms')), W = rem ? 5 : 4;   // 1D19; 1D24: how many of each it is charged for
+    const many = r => { const u = String(r.line.uom || '').toUpperCase(), q = r.qty; return r.counted && q != null && u !== '%' && r.line.rate > 0 ? `${+q.toFixed(3)}` : '<span class="qr-muted">—</span>'; };
     const body = e.sections.map(s => `${e.sections.length > 1 || s.name !== 'Charges' ? `<tr class="qr-sec"><th colspan="${W}">${esc(s.name)}</th><th class="num">${s.total && s.rows.length > 1 ? rm(s.total) : ''}</th></tr>` : ''}
       ${s.rows.map(r => { const l = r.line; const lc = l.currency && l.currency !== 'MYR' ? l.currency : cur;
         const how = l.alt ? 'alternative — not counted' : l.cond ? calc.condWord(l.cond).toLowerCase() : '';
@@ -795,12 +802,13 @@
         return `<tr class="${r.counted ? '' : 'nc'}"><td>${esc(l.type)}${incl.length ? `<small>Includes ${esc(incl.join(', '))}</small>` : ''}${l.note ? `<small>${esc(l.note)}</small>` : ''}</td>
           <td class="num">${l.rate != null && l.rate !== 0 ? (pc ? `${esc(+l.rate)} %` : rmRate(l.rate, lc)) : '<span class="qr-muted">—</span>'}${l.fx && lc !== 'MYR' && !pc ? `<small>× ${esc(l.fx)}</small>` : ''}</td>
           <td>${pc ? esc(of) : esc(perW(l.uom))}${l.min && !(l.rate > 0 && Math.abs(l.min - l.rate) < 0.005) ? `<small>min ${rmRate(l.min, lc)}</small>` : ''}</td>
+          <td class="num">${many(r)}</td>
           ${rem ? `<td class="qr-rem">${l.sst ? '<span class="qr-tag">SST</span>' : ''}${how ? `<span class="qr-tag soft">${esc(how)}</span>` : ''}${l.from === 'terms' ? '<span class="qr-tag soft" title="Found in the supplier’s notes or terms, not in their table of fees">from the terms</span>' : ''}</td>` : ''}
           <td class="num">${r.counted ? `${rm(r.amount)}${pc && r.base ? `<small>of ${rm(r.base)}</small>` : howMuch(r, l, lc)}` : l.cond === 'incl' ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td></tr>`; }).join('')}`).join('');
     const ck = e.check && ownCargo(recOf1(x));
     // a minimum of one unit on the per-CBM / W/M fees is said once, above the table
     const one = (x.lines || []).filter(l => l.min && l.rate > 0 && Math.abs(l.min - l.rate) < 0.005 && !/^(BL|SET|SHPT|LOT|UNIT|TXN|TRIP)$/i.test(String(l.uom)));
-    return `${one.length ? `<p class="qr-minnote">Minimum one unit (1 ${esc(perW(one[0].uom))}) on ${one.length === (x.lines || []).filter(l => /^(CBM|W\/M|KG|TON)$/i.test(String(l.uom))).length ? 'every per-' + esc(perW(one[0].uom)) + ' fee' : one.length + ' fee' + (one.length === 1 ? '' : 's')}.</p>` : ''}<div class="qr-fees-wrap"><table class="qr-table qr-rates-t"><thead><tr><th>Fee</th><th class="num">Rate</th><th>Per</th>${rem ? '<th>Charged</th>' : ''}<th class="num">Comes to</th></tr></thead><tbody>${body || `<tr><td colspan="${W + 1}" class="qr-muted">No fees written.</td></tr>`}</tbody>
+    return `${one.length ? `<p class="qr-minnote">Minimum one unit (1 ${esc(perW(one[0].uom))}) on ${one.length === (x.lines || []).filter(l => /^(CBM|W\/M|KG|TON)$/i.test(String(l.uom))).length ? 'every per-' + esc(perW(one[0].uom)) + ' fee' : one.length + ' fee' + (one.length === 1 ? '' : 's')}.</p>` : ''}<div class="qr-fees-wrap"><table class="qr-table qr-rates-t"><thead><tr><th>Fee</th><th class="num">Rate</th><th>Per</th><th class="num">Quantity</th>${rem ? '<th>Charged</th>' : ''}<th class="num">Comes to</th></tr></thead><tbody>${body || `<tr><td colspan="${W + 1}" class="qr-muted">No fees written.</td></tr>`}</tbody>
       <tfoot>${e.sst ? `<tr><th colspan="${W}">Fees</th><td class="num">${rm(e.fees)}</td></tr><tr><th colspan="${W}">SST ${esc(e.sstPercent)} %</th><td class="num">${rm(e.sst)}</td></tr>` : ''}<tr class="qr-total"><th colspan="${W}">Total</th><td class="num">${rm(e.total)}</td></tr></tfoot></table>
       ${ck ? (e.check.ok ? `<p class="qr-ok">✓ The same as the supplier’s own total ${rm(e.check.theirs)}${e.check.terms ? ` — plus ${rm(e.check.terms)} of charges written only in their terms, counted here` : ''}</p>` : `<p class="qr-bad">The supplier’s own total is ${rm(e.check.theirs)} — check the fees against the quotation</p>`) : ''}
       ${(x.excludes || []).length ? `<p class="qr-excl"><b>Not included</b> ${esc(x.excludes.join(' · '))}</p>` : ''}</div>`;
@@ -835,9 +843,9 @@
   /** the cargo the fees are worked out for: only what a fee goes by (CBM, kg, trips, containers) */
   function calcHtml(x, v, cargo) {
     const U = new Set((v.lines || []).map(l => C() ? C().unitOf(l) : '')), F = [['cbm', 'CBM', 'Volume (CBM)', U.has('CBM') || U.has('W/M')], ['kg', 'kg', 'Weight (kg)', U.has('KG') || U.has('TON') || U.has('W/M')], ['conts', 'container(s)', 'Containers', U.has('CONT')], ['trips', 'trip(s)', 'Trips', U.has('TRIP')]].filter(f => f[3]);
-    return !F.length || String(v.load || '').includes('+') ? '' : `<div class="qr-calc" role="group" aria-label="What it comes to for another cargo"><span>For</span>${F.map(([k, w, t]) => `<label><input data-qcalc="${k}" value="${esc(cargo[k] ?? (/conts|trips/.test(k) ? 1 : ''))}" inputmode="${/conts|trips/.test(k) ? 'numeric' : 'decimal'}" placeholder="—" aria-label="${t}"> ${w}</label>`).join('')}<span id="qrCalcEnd">${calcEnd(x)}</span></div>`;
+    return !F.length || String(v.load || '').includes('+') ? '' : `<div class="qr-calc" role="group" aria-label="What it comes to for another cargo"><span>Quantity</span>${F.map(([k, w, t]) => `<label><input data-qcalc="${k}" value="${esc(cargo[k] ?? (/conts|trips/.test(k) ? 1 : ''))}" inputmode="${/conts|trips/.test(k) ? 'numeric' : 'decimal'}" placeholder="—" aria-label="${t}"> ${w}</label>`).join('')}<span id="qrCalcEnd">${calcEnd(x)}</span></div>`;
   }
-  const calcEnd = x => ownCargo(x) ? '<small>as quoted. Change it to see another cargo</small>' : '<button type="button" class="qr-btn ghost sm" data-qa="calcreset">As quoted</button>';
+  const calcEnd = x => ownCargo(x) ? '<small>as quoted. Change it to see what another quantity comes to</small>' : '<button type="button" class="qr-btn ghost sm" data-qa="calcreset">As quoted</button>';
   function detailHtml(x) {
     // 1C85: quote records are not reviewed any more (the Review block is gone)
     const back = S.back && window.BMRequestView && BMRequestView.openRequest ? `<button type="button" class="qr-btn sm qr-back" data-qa="back">← Back to ${esc(S.back.no || 'the request')} — it compares this record now</button>` : '';
@@ -899,10 +907,40 @@
    *  another; boxed: the box says which load it is for */
   function moreWords(l, real = true, boxed) {
     const w = [];
-    if (l.load && !boxed) w.push('for ' + (l.load === 'ALL' ? 'every load' : loadName(l.load))); if (l.qty && Number(l.qty) !== 1) w.push('× ' + l.qty); if (l.min) w.push('min ' + l.min); if (l.currency && l.currency !== 'MYR' && boxed !== 'fx') w.push(l.currency + (l.fx ? ' × ' + l.fx : ''));
+    if (l.load && !boxed) w.push('for ' + (l.load === 'ALL' ? 'every load' : loadName(l.load))); if (l.min) w.push('min ' + l.min); if (l.currency && l.currency !== 'MYR' && boxed !== 'fx') w.push(l.currency + (l.fx ? ' × ' + l.fx : ''));
     if (l.cond) w.push({ if: 'if incurred', cost: 'at cost', tba: 'to be advised', incl: 'included' }[l.cond] || ''); if (l.alt && real) w.push('alternative');
     if (l.kind && !boxed && C()) w.push((C().BUCKETS.find(b => b[0] === l.kind) || ['', ''])[1]); if (inclList(l.incl).length) w.push('includes ' + inclList(l.incl).join(', ')); if (l.note) w.push(l.note);
     return w.filter(Boolean).join(' · ');
+  }
+  /** 1D24 · the quantity of a fee, on its line: how many the paper charges; for a fee per CBM, W/M or kg it is the cargo (step 4). Then
+   *  what the line comes to */
+  const formCargo = f => { const v = k => { const x = parseFloat(String((f.cargo || {})[k] ?? '').replace(/,/g, '')); return x > 0 ? x : null; }; return { cbm: v('cbm'), kg: v('kg'), own: true }; };
+  const calcLine = l => { const v = x => { const y = parseFloat(String(x ?? '').replace(/,/g, '')); return isFinite(y) ? y : null; }; return { ...l, rate: v(l.rate), qty: v(l.qty), min: v(l.min), fx: v(l.fx) }; };
+  function lineSays(l, f) {
+    const x = calcLine(l), c = formCargo(f), u = C() ? C().unitOf(x) : '', q = C() ? C().qty(x, c) : null, a = C() && !l.cond && !l.alt && u !== '%' ? C().amount(x, c) : null;
+    return { q: q == null || u === '%' ? '' : String(+q.toFixed(3)), a: a == null ? '' : rm(a), low: a != null && x.min && x.rate * q * (l.currency && l.currency !== 'MYR' ? x.fx || 0 : 1) < a - .005 };
+  }
+  function qtyBox(l, i, u) {
+    const f = S.form || {}, s = lineSays(l, f), cnt = COUNTED_U.test(u);
+    return `<span class="qr-fee-qty">${u === '%' ? '' : cnt ? `<label title="How many the quotation charges, e.g. 2 for “2 x 40HC”">Qty<input data-lf="qty" value="${esc(l.qty || '')}" inputmode="decimal" placeholder="1" autocomplete="off" aria-label="Quantity, fee ${i + 1}"></label>` : `<span title="${/^(KG|TON)$/.test(u) ? 'The weight' : 'The volume or the weight'} of the cargo in step 4">Qty<b data-fq="${i}">${esc(s.q)}</b></span>`}</span><output class="qr-fee-amt" data-fa="${i}"${s.low ? ' title="The minimum charge"' : ''}>${esc(s.a)}</output>`;
+  }
+  /** the quantity and the amount of every line follow what is typed */
+  function sayLines(f) { host.querySelectorAll('[data-fa]').forEach(o => { const i = +o.dataset.fa, l = f.lines[i]; if (!l) return; const s = lineSays(l, f), q = host.querySelector(`[data-fq="${i}"]`); o.textContent = s.a; o.title = s.low ? 'The minimum charge' : ''; if (q) q.textContent = s.q; }); host.querySelectorAll('[data-bq]').forEach(e => { const l = f.lines[+e.dataset.bq]; e.textContent = l && Number(l.qty) > 1 ? ` × ${l.qty}` : ''; }); }
+  /** 1D24 · how many containers (or lorry trips) of each load the quotation is for: typed once in step 4, every fee charged per container
+   *  or per trip follows. For a paper with a price for each size: the number of each size it ships */
+  function countsOf(f) {
+    if (!C() || !C().linesFor) return []; const N = inPlace(f), all = C().loads(N).filter(k => isBox(k) || isVehicle(k));
+    return all.map(k => { const L = (C().linesFor(N, k) || []).filter(({ l }) => perOne(l)); return { k, at: L.map(x => x.i), one: L.filter(({ l }) => all.length < 2 || C().boxesOf(l).length || C().vehicleOf(l)).map(x => x.i) }; }).filter(x => x.at.length);
+  }
+  const perOne = l => { const u = C().unitOf(l); return u === 'CONT' || u === 'TRIP' || C().perBox(l); };
+  function countsHtml(f) {
+    const L = countsOf(f); if (!L.length) return '';
+    return L.map(({ k, one, at }) => { const n = Math.max(0, ...(one.length ? one : at).map(i => Number(f.lines[i].qty) || 0)); return `<label class="qr-f"><span>${L.length > 1 || isVehicle(k) && k !== famOf(k) ? `${esc(loadName(k))}, how many` : isBox(k) ? `Containers${k === 'CONT' ? '' : ` (${esc(loadName(k))})`}` : 'Trips'}</span><input data-fcount="${esc(k)}" value="${n > 0 ? esc(+n.toFixed(2)) : ''}" inputmode="numeric" autocomplete="off" placeholder="1"></label>`; }).join('');
+  }
+  function setCounts(f) {
+    const L = countsOf(f), n = {}; host.querySelectorAll('[data-fcount]').forEach(i => { const v = Math.round(parseFloat(i.value)); n[i.dataset.fcount] = v > 0 ? Math.min(v, 999) : 0; });
+    const sum = new Map(); for (const { k, at } of L) for (const i of at) sum.set(i, (sum.get(i) || 0) + (n[k] || 0));
+    for (const [i, v] of sum) { f.lines[i].qty = v > 1 ? String(v) : ''; const b = host.querySelector(`[data-ql="${i}"] [data-lf="qty"]`); if (b) b.value = f.lines[i].qty; }
   }
   function lineRow(l, i, real = true) {
     const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
@@ -912,13 +950,14 @@
     return `<div class="qr-fee${l.cond ? ' cond' : ''}${l.alt && real ? ' alt' : ''}" data-ql="${i}">
       <div class="qr-fee-a"><input data-lf="type" value="${esc(l.type)}" list="qrFees" placeholder="Fee — e.g. Ocean freight, BL fee, Delivery charges" aria-label="Fee ${i + 1}">
        <span class="qr-fee-rate"><input data-lf="rate"${l.doubt ? ' class="qr-doubted"' : ''} value="${esc(l.rate)}" inputmode="decimal" placeholder="${l.cond ? '—' : '0.00'}" aria-label="Rate ${i + 1}"><select data-lf="uom" aria-label="Per, fee ${i + 1}" title="${esc((C() && C().UNIT_HINT[u]) || '')}">${units.map(x => opt(x, 'per ' + (C() ? C().unitWord(x) : x), u) + (x === 'CONT' && bySize(S.form) ? opt('*', 'a price for each load: LCL, 20ft, 40ft, 40HC', u) : '')).join('')}</select></span>
+       ${qtyBox(l, i, u)}
        <label class="qr-ck qr-fee-sst" title="SST is charged on this fee"><input type="checkbox" data-lf="sst" ${l.sst ? 'checked' : ''}>SST</label>
-       <button type="button" class="qr-btn ghost sm qr-fee-more" data-qmorefee="${i}" aria-expanded="${more}" title="Quantity, minimum, currency, when it is charged, kind and note">${more ? 'Less' : 'More'}</button>
+       <button type="button" class="qr-btn ghost sm qr-fee-more" data-qmorefee="${i}" aria-expanded="${more}" title="Minimum, currency, when it is charged, kind and note">${more ? 'Less' : 'More'}</button>
        <button type="button" class="qr-x" data-qrm="${i}" aria-label="Remove fee ${i + 1}">×</button></div>
       <small class="qr-fee-sum"${more || !moreWords(l, real) ? ' hidden' : ''}>${esc(moreWords(l, real))}</small>
       <div class="qr-fee-b"${more ? '' : ' hidden'}>${l.from === 'terms' ? '<span class="qr-tag soft qr-fromterms" title="Found in the supplier’s notes or terms, not in their table of fees">From the terms</span>' : ''}${l.doubt ? `<button type="button" class="qr-tag soft qr-doubt" data-qdoubt="${i}" title="Not read the same way twice. Click when you have checked it against the original">${l.unreadable && !l.rate ? 'Type the price' : 'Check' + (l.doubt.length ? ' — or ' + esc(l.doubt.join(' / ')) : '')}</button>` : ''}
        ${u === '%' ? `<label title="What the percentage is of">Of<select data-lf="pctOf" aria-label="Percentage of, fee ${i + 1}">${[['freight', 'the freight'], ['all', 'all the fees'], ['value', 'the cargo value']].map(([v, t]) => opt(v, t, l.pctOf || 'freight')).join('')}</select></label>`
-         : COUNTED_U.test(u) ? `<label title="How many the quotation priced — e.g. 2 for “2 x 40HC”">Qty<input data-lf="qty" value="${esc(l.qty || '')}" inputmode="decimal" placeholder="1" aria-label="Quantity, fee ${i + 1}"></label>` : ''}
+         : ''}
        <label title="Minimum charge (amount)">Min<input data-lf="min" value="${esc(l.min)}" inputmode="decimal" placeholder="—" aria-label="Minimum, fee ${i + 1}"></label>
        <label>Cur<select data-lf="currency" aria-label="Currency, fee ${i + 1}">${['MYR', 'USD', 'SGD', 'EUR', 'CNY'].map(x => opt(x, x, l.currency || 'MYR')).join('')}</select></label>
        ${(l.currency || 'MYR') !== 'MYR' ? `<label title="MYR for 1 ${esc(l.currency)}">Ex. rate<input data-lf="fx" value="${esc(l.fx)}" inputmode="decimal" placeholder="e.g. 4.30" aria-label="Exchange rate, fee ${i + 1}"></label>` : ''}
@@ -960,7 +999,7 @@
     const unit = (k, l) => { const u = l ? C().unitOf(l) : k === 'LCL' ? lu : 'CONT', w = [l && l.currency && l.currency !== 'MYR' ? l.currency : '', u === 'CONT' && k !== 'LCL' ? '' : 'per ' + C().unitWord(u)].filter(Boolean).join(' '); return w; };
     // "THC 40'" is the 40HC's too when that has no price of its own
     const as = k => { const x = K.length > 1 && (C().linesFor(rec, k) || []).find(o => t.at.includes(o.i)); return x ? 'as ' + loadName((t.on[t.at.indexOf(x.i)] || [''])[0]) : '–'; };
-    const box = (k, i, l, n = 1) => { const on = l ? t.on[t.at.indexOf(i)] : [k], w = on.map(o => loadName(o)).join(', '), u = unit(k, l), lab = `<span>${esc(w)}${u ? ` <small>${esc(u)}</small>` : ''}</span>`, aria = ` aria-label="${esc(`${say}, ${w}${u ? ', ' + u : ''}`)}" autocomplete="off" inputmode="decimal"`;
+    const box = (k, i, l, n = 1) => { const on = l ? t.on[t.at.indexOf(i)] : [k], w = on.map(o => loadName(o)).join(', '), u = unit(k, l), lab = `<span>${esc(w)}${l ? `<em data-bq="${i}">${Number(l.qty) > 1 ? ` × ${esc(l.qty)}` : ''}</em>` : ''}${u ? ` <small>${esc(u)}</small>` : ''}</span>`, aria = ` aria-label="${esc(`${say}, ${w}${u ? ', ' + u : ''}`)}" autocomplete="off" inputmode="decimal"`;
       return l ? `<div class="qr-box" data-ql="${i}"${n > 1 ? ` style="--s:${n}"` : ''}><label>${lab}<input data-lf="rate"${l.doubt ? ' class="qr-doubted"' : ''} value="${esc(l.rate)}" placeholder="${l.cond && l.cond !== 'if' ? esc({ cost: 'at cost', tba: 'not yet', incl: 'included' }[l.cond] || '–') : '–'}"${aria}></label>${l.doubt ? `<button type="button" class="qr-tag soft qr-doubt" data-qdoubt="${i}" title="Not read the same way twice. Click when you have checked it against the original">${l.unreadable && !l.rate ? 'Type the price' : 'Check' + (l.doubt.length ? ', or ' + esc(l.doubt.join(' / ')) : '')}</button>` : ''}</div>`
         : `<div class="qr-box none"><label>${lab}<input data-gbox="${esc(k)}" value="${esc(put[k] || '')}" placeholder="${esc(as(k))}"${aria}></label></div>`; };
     // prices in another currency: what one of it is in RM, once for all of them
@@ -973,7 +1012,7 @@
       <input data-gname="${esc(name)}" value="${esc(name)}" list="qrFeeNames" autocomplete="off" placeholder="${esc(name ? 'Fee' : String(L[0].section || '').trim() || 'Fee, e.g. Ocean freight')}" aria-label="Fee, with a price for each load">
       <div class="qr-boxes">${cells.join('')}</div>
       <label class="qr-ck qr-fee-sst" title="SST is charged on this fee"><input type="checkbox" data-gsst data-was="${all}"${all ? ' checked' : ''}>SST</label>
-      <button type="button" class="qr-btn ghost sm qr-fee-more" data-fgmore="${at}" title="One by one: quantity, minimum, currency, when it is charged, kind and note">More</button>
+      <button type="button" class="qr-btn ghost sm qr-fee-more" data-fgmore="${at}" title="One by one: minimum, currency, when it is charged, kind and note">More</button>
       <button type="button" class="qr-x" data-fgrm="${at}" aria-label="Remove ${esc(say)}, every price">×</button></div>
       ${words ? `<small class="qr-fee-sum">${esc(words)}</small>` : ''}</div>`;
   }
@@ -1086,6 +1125,7 @@
       <div class="qr-grid qr-grid-s"><label class="qr-f"><span>Packages</span><input name="cargo.pkgs" value="${esc(f.cargo.pkgs || '')}" placeholder="e.g. 1 case"></label>
        <label class="qr-f"><span>Weight (kg)</span><input name="cargo.kg" value="${esc(f.cargo.kg ?? '')}" inputmode="decimal"></label>
        <label class="qr-f"><span>Volume (CBM)</span><input name="cargo.cbm" value="${esc(f.cargo.cbm ?? '')}" inputmode="decimal"></label>
+       <span id="qrCounts" class="qr-counts">${countsHtml(f)}</span>
        <label class="qr-f"><span>Their total before SST</span><input name="qt.before" value="${esc(f.quotedTotal.before ?? '')}" inputmode="decimal"></label>
        <label class="qr-f"><span>Their SST</span><input name="qt.sst" value="${esc(f.quotedTotal.sst ?? '')}" inputmode="decimal"></label>
        <label class="qr-f"><span>Their total</span><input name="qt.total" value="${esc(f.quotedTotal.total ?? '')}" inputmode="decimal"></label></div></div></li>
@@ -1528,13 +1568,13 @@
   }
   function bind() {
     host.addEventListener('click', e => {
-      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qload],[data-qload1],[data-qcxview],[data-qroute],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
+      const t = e.target.closest('[data-qa],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
       // 1D20: the list — how it is looked at, which way, its pages; a route, a supplier, a quotation on a page of its own
       if (d.qview !== undefined) { S.view = d.qview; S.at = 0; S.marks = null; keep('bm.qr.view', S.view); render(); return; }
       if (d.qway !== undefined) { S.way = d.qway; S.place = ''; S.at = 0; S.marks = null; render(); return; }
       if (d.qpage !== undefined) { S.at = +d.qpage; NAV.swap({ ...place(), at: S.at }); render(); host.querySelector('.ql-list')?.scrollIntoView({ block: 'start' }); return; }
-      if (d.qload !== undefined) { S.kind = d.qload; S.at = 0; S.marks = null; render(); return; }   // 1D22: one load of the list; of a quotation
+      if (d.qstep !== undefined) { const n = Number(d.qstep), sel = `[data-qstep="${d.qstep}"]`; clearTimeout(S._mt); if (askFor(n ? { n: (v => v > 1 ? v : 0)(Math.min(999, Math.max(1, (S.many.n || 1) + n))) } : { cbm: 0, kg: 0 })) { render(); const b = host.querySelector(sel); if (b && !b.disabled) b.focus(); } return; }   // 1D24: one more, one less
       if (d.qload1 !== undefined) { S.load = d.qload1; S.calc = null; const n = NAV.now(); if (n && n.p === 'rec') NAV.swap({ ...n, l: S.load }); render(); return; }
       if (d.qcxview !== undefined) { S.cxView = d.qcxview; keep('bm.qr.cxview', S.cxView); render(); return; }
       if (d.qroute !== undefined) return openRoute(d.qroute, d.qg);
@@ -1574,7 +1614,9 @@
     });
     host.addEventListener('input', e => {   // 1C85: the live check of the fees against their total
       if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
-      clearTimeout(S._ck); S._ck = setTimeout(() => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); }, 250); });
+      clearTimeout(S._ck); S._ck = setTimeout(() => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); sayLines(S.form);
+        const q = host.querySelector('#qrCounts'); if (q && !q.contains(document.activeElement)) { const h = countsHtml(S.form); if (h !== q._h) { q._h = h; q.innerHTML = h; } } }, 250); });
+    host.addEventListener('input', e => { if (!e.target.matches('[data-fcount]') || !S.form) return; readForm(); setCounts(S.form); });   // 1D24
     // 1D03: a price that was hard to read — typed again, or clicked when it was checked: the mark goes
     const checked = row => { const l = row && S.form && S.form.lines[+row.dataset.ql]; if (!l || !l.doubt) return; readForm(); l.doubt = null;
       row.querySelector('.qr-doubt')?.remove(); row.querySelector('.qr-doubted')?.classList.remove('qr-doubted'); const box = host.querySelector('#qrLump'); if (box) box.innerHTML = lumpHtml(S.form); };
@@ -1594,6 +1636,11 @@
       const cargo = { cbm: has('cbm') ? v('cbm') : own.cbm, kg: has('kg') ? v('kg') : own.kg, trips: has('trips') ? v('trips') || 1 : own.trips || 1, conts: has('conts') ? v('conts') || 1 : own.conts || 1 };
       S.calc = ['cbm', 'kg', 'trips', 'conts'].every(k => (cargo[k] || null) === (own[k] || null)) ? null : { id: x.id, load: loadOn(x), cargo, own: false };
       clearTimeout(S._ct); S._ct = setTimeout(() => { if (S.cur !== x) return; const at = q => host.querySelector(q) || {}, c = cargoOn(x); at('#qrFees').innerHTML = feesTable(w, c); at('#qrCmp').innerHTML = compareHtml(x); at('#qrHero').innerHTML = heroHtml(w, c); at('#qrCalcEnd').innerHTML = calcEnd(x); }, 200); });
+    // 1D24: the quantity: the prices follow a moment after the last figure
+    host.addEventListener('input', e => { if (!e.target.matches('[data-qmany]')) return; const k = e.target.dataset.qmany, v = parseFloat(String(e.target.value).replace(/,/g, '')), max = k === 'n' ? 999 : 1e6, x = isFinite(v) && v > 0 ? Math.min(max, k === 'n' ? Math.max(1, Math.round(v)) : v) : 0;
+      const o = { [k]: k === 'n' && x === 1 ? 0 : x }; if (k !== 'n' && S.page === 'route' && !S.many.cbm && !S.many.kg) host.querySelectorAll('.ql-many [data-qmany]').forEach(i => { const w = parseFloat(String(i.value).replace(/,/g, '')); if (i !== e.target && w > 0) o[i.dataset.qmany] = w; });
+      clearTimeout(S._mt); S._mt = setTimeout(() => { if (S.form || S.cur || !askFor(o)) return; const a = document.activeElement, on = a && a.matches && a.matches('[data-qmany]') && host.contains(a) ? [a.dataset.qmany, a.value] : null; render(); const i = on && host.querySelector(`[data-qmany="${on[0]}"]`); if (i) { i.focus(); i.value = on[1]; i.setSelectionRange(on[1].length, on[1].length); } }, 350); });
+    host.addEventListener('focusin', e => { if (e.target.matches('.ql-many [data-qmany]')) e.target.select(); });
     host.addEventListener('input', e => { if (!e.target.matches('[data-qq]')) return; S.q = e.target.value; S.at = 0; clearTimeout(S._qt);   // 1D19: the list follows a moment after the last letter
       S._qt = setTimeout(() => { const a = document.activeElement, on = a && a.matches && a.matches('[data-qq]') && host.contains(a), pos = on ? a.selectionStart : 0; if (S.form || S.cur || S.page !== 'list') return; render(); const i = on && host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 140); });
     host.addEventListener('keydown', e => { const r = e.target.closest && e.target.closest('tr[data-qopen]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
@@ -1629,5 +1676,5 @@
     refresh().then(() => { if (!go()) toast('That quote record is not there any more', 'bad'); });
     return true;
   }
-  window.BMQuoteRecords = { mount, refresh, newFor, open, home, _test: { S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, routePage, supplierPage, showPage, okFile } };
+  window.BMQuoteRecords = { mount, refresh, newFor, open, home, _test: { S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
 })();

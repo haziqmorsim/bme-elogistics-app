@@ -97,6 +97,9 @@ def _amounts(s, bare=False):
         rest = s[b:]
         if re.match(r'\s*%', rest):
             continue
+        # 1D24: the headings of a table on one line: "LCL (per CBM) RM 20' GP (RM)" — the 20 is the next column's size
+        if cur and raw in ('20', '40', '45') and re.match(r"\s*(?:['\u2019\u2032]|f(?:ee)?t\b|footers?\b|(?:gp|dc|hc|hq|ot|fr|rf)\b)", rest, _F):
+            continue
         if not cur:
             if not bare or re.match(r'\.\d', rest) or re.match(r'\s*[/\-.]\s*\d', rest) and not _PER.match(rest) or re.search(r'\d\s*[/\-.x×]\s*$', s[:a]) or _CODE_BEFORE.search(s[:a]):
                 continue

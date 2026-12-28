@@ -38,7 +38,7 @@ import workorders      # noqa: E402
 
 wb, html, nav, css, trips = (read('web/' + n) for n in ('quotation_workbench.js', 'quotation_workbench.html', 'left_nav.js', 'jobs_1c80.css', 'trip_requests.js'))
 check('three types in the list, the start and the menu', "JOB_DIRS=['Export','Import','Local']" in wb and 'Object.keys(JOB_DIRS)' in nav and "Local:'Lorry jobs" in nav and '.lib-dirtag.local' in css)
-check('a Local job has its own boxes', all(x in html for x in ('data-meta="pickupCompany"', 'data-meta="deliveryDate"')) and html.count('data-for-dir="Other"') == 3)
+check('a Local job has its own boxes', all(x in html for x in ('data-meta="pickupCompany"', 'data-meta="deliveryDate"')) and html.count('data-for-dir="Other"') == 1)
 check('and its own start form', all(x in wb for x in ('id="qtBPickup"', 'id="qtBDelivery"', 'id="qtPickup"', 'id="qtDelivery"', 'data-qs-lt=')))
 check('new suppliers of a Local job start with 6% SST, the others as before', "dir==='Local'?{tax:'6',taxBasis:'net',sstAmount:''}:{tax:'0',sstAmount:'0'}" in wb)
 check('a trip by road in Malaysia is a Local job', 'direction:dirOfTrip(t)' in trips)
@@ -76,8 +76,8 @@ fn = xl.make_excel
 out = fn(doc())
 data = out if isinstance(out, (bytes, bytearray)) else out[0] if isinstance(out, tuple) else out.getvalue()
 ws = openpyxl.load_workbook(io.BytesIO(data)).worksheets[0]
-got = {ws.cell(r, 1).value: ws.cell(r, 2).value for r in range(3, 10)}
-check('the Excel file has the details of the lorry job', got.get('Deliver to') == 'Example Oil Mill' and got.get('Pick up from') == 'Example Fabricator' and got.get('Delivery date') == '2026-12-28' and 'Term' not in got and ws.cell(5, 8).value == '20T 40ft', got)
+got = {ws.cell(r, 1).value: ws.cell(r, 2).value for r in range(3, 11)}
+check('the Excel file has the details of the lorry job', got.get('Deliver to') == 'Example Oil Mill' and got.get('Pick up from') == 'Example Fabricator' and got.get('Delivery date') == '28/12/2026' and 'Term' in got and ws.cell(5, 8).value == '20T 40ft', got)
 
 if 'sandbox' in os.environ.get('BOILERMECH_DATABASE_URL', ''):
     import db_backend as db
