@@ -21,6 +21,7 @@ const localDay=v=>{const s=String(v||'');if(!/T\d\d:/.test(s))return s.slice(0,1
 const localTime=v=>{const t=new Date(v||'');return !v||isNaN(t)?String(v||''):t.toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
 const fmtDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?`${m[3]}-${MONTHS[+m[2]-1]}-${m[1]}`:(s||'')};
 const num=v=>{if(v==null||v==='')return null;const n=Number(String(v).replace(/,/g,'').trim());return isFinite(n)?n:NaN};
+const cur$=c=>!c||c==='MYR'?'RM':c;   // 1D40: RM on the screen like everywhere else; the work order itself (its totals, print and Excel) keeps MYR
 const money=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
 const qtyTxt=v=>v==null||!isFinite(v)?'':Number(v).toLocaleString('en-MY',{maximumFractionDigits:4});
 // 1C92: a unit price shows its own decimals (0.125, 0.333) — on the print qty × unit price = amount reads right
@@ -146,7 +147,7 @@ function render(){
   <header class="wo-hero wo-hero70">
     <div class="wo-hero-text"><div class="wo-eyebrow">${I.doc}<span>Workspace · Work Orders</span></div>
       <h1>Work <em>orders</em></h1>
-      <p>One work order for each supplier of a job — the forwarder chosen, and each fumigation or insurance supplier — made <b>by itself when the job is approved</b>, then checked, issued, printed, signed and delivered.</p></div>
+      <p>One for each supplier of a job, made when the job is approved. Check it, issue it, print it, and keep the signed copy.</p></div>
     <div class="wo-hero-side">
       <div class="wo-hero-btns">
         <button type="button" class="wo-btn" data-act="settings" title="Letterhead and standard terms">${I.gear}<span>Letterhead &amp; terms</span></button>
@@ -256,7 +257,7 @@ function listHtml(){
       <span class="wo-c-sup" role="cell"><b class="wo-card-sup">${esc(o.supplier||'—')}</b><span class="wo-card-line">${esc(o.firstLine||'')}</span></span>
       <span class="wo-c-proj" role="cell">${(o.projects||[]).length?o.projects.slice(0,3).map(esc).join(', ')+(o.projects.length>3?' +'+(o.projects.length-3):''):'<span class="wo-muted">—</span>'}</span>
       <span class="wo-c-st" role="cell"><span class="wo-card-tags">${chip(o.status)}${window.BMReview?BMReview.badge(o):''}${o.source&&o.source.number?`<span class="wo-qchip" title="From job ${esc(o.source.number)}">${esc(o.source.number)}</span>`:''}${diffChip(o)}</span>${stageLine(o)}</span>
-      <span class="wo-c-tot" role="cell"><b>${esc(o.currency||'MYR')} ${money(o.total)}</b><small>${o.items||0} item${o.items===1?'':'s'}</small></span>
+      <span class="wo-c-tot" role="cell"><b>${esc(cur$(o.currency))} ${money(o.total)}</b><small>${o.items||0} item${o.items===1?'':'s'}</small></span>
       <span class="wo-c-who" role="cell" title="${esc(whoTitle(o))}">${whoRows(o)}</span>
       <span class="wo-c-act" role="cell">
         <button type="button" class="wo-ib" data-lact="edit" data-id="${esc(o.id)}" title="${ed} ${esc(o.woNo)}" aria-label="${ed} ${esc(o.woNo)}">${I.edit}</button>
@@ -310,8 +311,8 @@ function progressHtml(w){
   if(src){const st=(pr&&pr.job&&pr.job.status)||(jc&&jc.job&&jc.job.status)||'';let check='',state='done';
     if(jc&&jc.gone){check='<span class="bad">The job was deleted</span>';state='warn'}
     else if(jc&&jc.note)check=esc(jc.note);
-    else if(jc&&jc.diff!=null){if(Math.abs(jc.diff)<0.01)check=`<span class="ok">${I.check} The same as approved · ${esc(jc.currency||'MYR')} ${money(jc.approved)} before SST</span>`;
-      else{state='warn';check=`<span class="warn">${esc(jc.currency||'MYR')} ${money(Math.abs(jc.diff))} ${jc.diff>0?'more':'less'} than approved (${esc(jc.currency||'MYR')} ${money(jc.approved)} before SST)</span>`}}
+    else if(jc&&jc.diff!=null){if(Math.abs(jc.diff)<0.01)check=`<span class="ok">${I.check} The same as approved · ${esc(cur$(jc.currency))} ${money(jc.approved)} before SST</span>`;
+      else{state='warn';check=`<span class="warn">${esc(cur$(jc.currency))} ${money(Math.abs(jc.diff))} ${jc.diff>0?'more':'less'} than approved (${esc(cur$(jc.currency))} ${money(jc.approved)} before SST)</span>`}}
     else if(w.isNew)check='The supplier, lines, rates and quantities come from it — check them, then save';
     s1=step(state,'Job',`${esc(src.number||'Job')}${st?' · '+esc(JOBST[st]||st):''}`,check,
       `<button type="button" class="wo-btn sm ghost" data-openq="${esc(src.id)}">Open the job</button>${jc&&(jc.lines||[]).length?'<button type="button" class="wo-btn sm" data-wo-diff>What differs</button>':''}`)}
@@ -347,7 +348,7 @@ function jobDiff(w,jc){if(!w||!jc||!Array.isArray(jc.approvedLines)||jc.approved
 const liveCheck=()=>{const w=W.cur;const jc=w&&w.id&&W.extrasFor===w.id?W.jobCheck:null;return jc&&jc.approvedLines?jobDiff(w,jc)||jc:jc};
 /* 1C70 · What differs: the work order against the lines the manager approved for this supplier in its job */
 function diffDialog(){const jc=liveCheck(),w=W.cur;if(!jc||!w||!jc.lines)return;
-  const cur=esc(jc.currency||'MYR'),f=v=>v==null||v===''?'—':money(Number(v)),fr=v=>v==null||v===''?'—':price(Number(v));
+  const cur=esc(cur$(jc.currency)),f=v=>v==null||v===''?'—':money(Number(v)),fr=v=>v==null||v===''?'—':price(Number(v));
   const rows=jc.lines.map(x=>{const j=x.job,o=x.wo;const dd=(o?Number(o.amount):0)-(j?Number(j.amount):0);
     const what=x.what==='changed'?'Changed':x.what==='added'?'Only in the work order':'Not in the work order';
     return `<tr class="${x.what}"><td><b>${esc(x.description)}</b><small>${what}${o&&o.no?' · item '+o.no:''}</small></td>
@@ -387,7 +388,7 @@ function detailHtml(){
   return `<div class="wo-detail-head">
       <button type="button" class="wo-back" data-act="back" aria-label="Back to the list" title="Back to the list">${I.back}</button>
       <div class="wo-detail-title"><span class="wo-no">${esc(w.woNo||'New work order')}${w.revision?`<em>R${w.revision}</em>`:''}</span><h2>${esc(h.supplier||'New work order')}</h2>
-        <small>${fmtDate(h.poDate)} · ${t.items} item${t.items===1?'':'s'} · <b>${esc(h.currency||'MYR')} ${money(t.total)}</b>${W.dirty?' · <span class="wo-unsaved">unsaved changes</span>':''}</small></div>
+        <small>${fmtDate(h.poDate)} · ${t.items} item${t.items===1?'':'s'} · <b>${esc(cur$(h.currency))} ${money(t.total)}</b>${W.dirty?' · <span class="wo-unsaved">unsaved changes</span>':''}</small></div>
       ${chip(w.status)}
     </div>
     <div class="wo-actions-bar">${actionsHtml()}</div>
@@ -427,7 +428,7 @@ function detailHtml(){
           <div class="wo-sst"><span>SST</span><div class="wo-seg sm" role="group">${[['none','None'],['percent','%'],['amount','Amount']].map(([k,l])=>`<button type="button" data-sst="${k}" class="${(w.sstMode||'none')===k?'on':''}" ${dis}>${l}</button>`).join('')}</div>
             ${w.sstMode==='percent'?`<input data-w="sstPercent" type="number" min="0" max="100" step="0.01" value="${esc(w.sstPercent)}" ${dis} aria-label="SST percent"><i>%</i>`:w.sstMode==='amount'?`<input data-w="sstAmount" type="number" min="0" step="0.01" value="${esc(w.sstAmount)}" ${dis} aria-label="SST amount">`:''}</div></div>
       </div>
-      ${(w.revisions||[]).length?`<details class="wo-history wo-revs"><summary>Earlier issued copies (${w.revisions.length})</summary><ol>${w.revisions.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<li><b>${esc(r.woNo||w.woNo)} · Revision ${esc(r.revision||0)}</b><span>Issued ${esc(fmtDate(localDay(r.issuedAt)))}${r.issuedBy?' by '+esc(r.issuedBy):''} · ${esc((r.header||{}).currency||'MYR')} ${money((r.totals||{}).total)}</span><span class="wo-rev-btns"><button type="button" class="wo-link" data-revcmp="${i}">What changed since</button><button type="button" class="wo-link" data-revprint="${i}">Print this copy</button>${r.signedCopy?`<a class="wo-link" href="${signedUrl(w,r.revision||0)}" target="_blank" rel="noopener">Signed copy</a>`:''}</span></li>`).join('')}</ol></details>`:''}
+      ${(w.revisions||[]).length?`<details class="wo-history wo-revs"><summary>Earlier issued copies (${w.revisions.length})</summary><ol>${w.revisions.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<li><b>${esc(r.woNo||w.woNo)} · Revision ${esc(r.revision||0)}</b><span>Issued ${esc(fmtDate(localDay(r.issuedAt)))}${r.issuedBy?' by '+esc(r.issuedBy):''} · ${esc(cur$((r.header||{}).currency))} ${money((r.totals||{}).total)}</span><span class="wo-rev-btns"><button type="button" class="wo-link" data-revcmp="${i}">What changed since</button><button type="button" class="wo-link" data-revprint="${i}">Print this copy</button>${r.signedCopy?`<a class="wo-link" href="${signedUrl(w,r.revision||0)}" target="_blank" rel="noopener">Signed copy</a>`:''}</span></li>`).join('')}</ol></details>`:''}
       ${(w.history||[]).length?`<details class="wo-history"><summary>History (${w.history.length})</summary><ol>${w.history.slice().reverse().map(x=>`<li><b>${esc(x.action)}</b><span>${esc(x.by||'')} · ${esc(localTime(x.at))}</span></li>`).join('')}</ol></details>`:''}
     </form>
     <datalist id="woVendors">${W.vendors.map(v=>`<option value="${esc(v.supplier)}">${esc(v.vendorNo||'')}</option>`).join('')}</datalist>
@@ -514,7 +515,7 @@ function actionsHtml(){
 function autosize(){host.querySelectorAll('.wo-form textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(420,t.scrollHeight+2)+'px'})}
 function paintHeader(){
   const w=W.cur;if(!w)return;const t=totals(w);
-  const sm=host.querySelector('.wo-detail-title small');if(sm)sm.innerHTML=`${fmtDate(w.header.poDate)} · ${t.items} item${t.items===1?'':'s'} · <b>${esc(w.header.currency||'MYR')} ${money(t.total)}</b>${W.dirty?' · <span class="wo-unsaved">unsaved changes</span>':''}`;
+  const sm=host.querySelector('.wo-detail-title small');if(sm)sm.innerHTML=`${fmtDate(w.header.poDate)} · ${t.items} item${t.items===1?'':'s'} · <b>${esc(cur$(w.header.currency))} ${money(t.total)}</b>${W.dirty?' · <span class="wo-unsaved">unsaved changes</span>':''}`;
   const h2=host.querySelector('.wo-detail-title h2');if(h2)h2.textContent=w.header.supplier||'New work order';
   const tb=host.querySelector('[data-totals]');if(tb)tb.innerHTML=totalsHtml(w);if(jobsEd)jobsEd.set({amount:totals(w).subtotal||null});
   const ab=host.querySelector('.wo-actions-bar');if(ab)ab.innerHTML=actionsHtml();
@@ -646,7 +647,7 @@ async function act(a){
     try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(w.id)+'/review',{method:'POST',body:{note:''}});takeIn(d.order,w,W.dirty,d.order.woNo);await reloadList();W.reviewing=false;renderKeep();toast(`${I.check} Marked as reviewed — everyone can see it`,'good')}
     catch(e){W.reviewing=false;render();toast(esc(e.message),'bad')}return}
   if(a==='issue'){const ap=w._approved,jc=liveCheck()||(ap?{...ap,diff:Math.round((totals(w).subtotal-ap.approved)*100)/100}:null),off=jc&&jc.diff!=null&&Math.abs(jc.diff)>=0.01;   // 1D21: the question says it when the amount is not the approved one
-    if(!complete()||!confirm(`Issue ${w.woNo}?${off?`\n\nIt is ${jc.currency||'MYR'} ${money(Math.abs(jc.diff))} ${jc.diff>0?'more':'less'} than approved in ${jc.job&&jc.job.number||'the job'} (${jc.currency||'MYR'} ${money(jc.approved)} before SST).\n\n`:' '}It is locked afterwards — to change it you press Revise.`))return;
+    if(!complete()||!confirm(`Issue ${w.woNo}?${off?`\n\nIt is ${cur$(jc.currency)} ${money(Math.abs(jc.diff))} ${jc.diff>0?'more':'less'} than approved in ${jc.job&&jc.job.number||'the job'} (${jc.currency||'MYR'} ${money(jc.approved)} before SST).\n\n`:' '}It is locked afterwards — to change it you press Revise.`))return;
     hold(true);let id=w.id;if(W.dirty||w.isNew){const o=await save(true);if(!o){hold(false);return}id=o.id}
     const o=await transition('issue','',id);if(o)toast(`${I.lock} ${esc(o.woNo)} issued — print it for signing`,'good');return}
   if(a==='revise'){const r=prompt('What changes in this revision? (printed in the history, e.g. “Add payment term”)','');if(r==null)return;
@@ -770,7 +771,7 @@ function sheet(title,body,foot){const ov=document.createElement('div');ov.classN
   document.body.append(ov);ov.tabIndex=-1;ov.focus();return ov}
 function supplierDialog(id,list){
   const ov=sheet('Which supplier gets the work order?',`<p class="wo-muted">This job has no winning supplier yet. Choose the supplier the work goes to — its quoted lines are used.</p>
-    <div class="wo-qlist">${list.map(s=>`<button type="button" class="wo-qrow" data-sup="${esc(s.id)}"><b>${esc(s.name)}</b><span>MYR ${money(s.total)} quoted</span></button>`).join('')}</div>`);
+    <div class="wo-qlist">${list.map(s=>`<button type="button" class="wo-qrow" data-sup="${esc(s.id)}"><b>${esc(s.name)}</b><span>RM ${money(s.total)} quoted</span></button>`).join('')}</div>`);
   ov.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sup]');if(!b)return;ov.remove();await fromQuotation(id,b.dataset.sup)})}
 /* 1C85 · a job gives work to several suppliers — the forwarder chosen and each fumigation / insurance supplier: each has a
    work order of its own (never two suppliers on one). The list: every supplier, what it was quoted, its work order. */
@@ -779,7 +780,7 @@ function jobSuppliersDialog(id,number,list){
   const ov=sheet(`Work orders of ${number||'the job'} — one for each supplier`,`<p class="wo-muted">Each supplier gets its own work order with only its own lines.</p>
     <div class="wo-qlist wo-sups">${list.map(s=>{const live=(s.workOrders||[]).find(w=>w.status!=='Cancelled');
       return `<button type="button" class="wo-qrow" ${live?`data-openwo="${esc(live.id)}"`:`data-sup="${esc(s.id)}"`}><div class="wo-qrow-top"><b>${esc(s.name)}</b><span class="wo-chip ${s.kind==='service'?'draft':'issued'}">${kind(s.kind)}</span>${live?`<span class="wo-qchip">${esc(live.woNo)} · ${esc(live.status)}</span>`:''}</div>
-        <span>MYR ${money(s.total)} quoted</span><small>${live?'Open its work order':'Make its work order'} →</small></button>`}).join('')}</div>`);
+        <span>RM ${money(s.total)} quoted</span><small>${live?'Open its work order':'Make its work order'} →</small></button>`}).join('')}</div>`);
   ov.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sup],[data-openwo]');if(!b)return;ov.remove();
     if(b.dataset.openwo)await open(b.dataset.openwo);else await fromQuotation(id,b.dataset.sup)})}
 async function fromQuoteDialog(){

@@ -86,3 +86,16 @@
   html body #jaPage table.ja-table.bm-stack:not(#a):not(#b) tr>th[scope=row].ja-lab>*{display:block;text-align:left;justify-self:start}
   html body #jaPage :is(.ja-stats,.ja-tablev) table.bm-stack:not(#a):not(#b) tr>td :is(button,button *){white-space:nowrap!important;max-width:none}
 }
+/* 1D40 · a tablet, or a small window: the two widest tables fit without being swiped sideways */
+@media (min-width:641px) and (max-width:1000px){
+  html body .vx-table-card .vx-table:not(#a):not(#b) :is(th,td):nth-child(4){display:none}   /* how far it has got also stands in the review */
+  html body .vx-table-card .vx-table:not(#a):not(#b) td{padding:9px 6px}
+  html body.bm-v130 .vx-table-card .vx-table:not(#a):not(#b) th button{padding:10px 6px}
+  html body .vx-table-card .vx-table:not(#a):not(#b) td:nth-child(3)>*{margin:2px 0}
+  html body #tableResults:not(#a) table.explore-table{table-layout:auto;min-width:0!important;width:100%!important;font-size:12.5px}
+  html body #tableResults:not(#a) table.explore-table :is(th,td){padding:9px 6px!important}
+  html body #tableResults:not(#a) table.explore-table .bm-inv{white-space:normal}
+  html body #tableResults:not(#a) table.explore-table>:is(thead,tbody)>tr>:last-child:nth-child(8){display:none}   /* a click anywhere on the row opens it */
+  html body #tableResults:not(#a) table.explore-table :is(th,td).num{white-space:nowrap}
+}
+#tableResults tr[data-row-fee]{cursor:pointer}

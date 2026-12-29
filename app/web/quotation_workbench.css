@@ -1043,22 +1043,18 @@ body.worksheet-focus{height:auto!important;overflow-y:auto!important;overscroll-
 
 /* V34A: Supplier comparison summary remains in ONE row, including 3 and 4 suppliers. */
 #comparisonPanel .supplier-totals{
-  display:flex!important;
-  flex-wrap:nowrap!important;
+  /* 1D40: six suppliers stand in two rows — one row had to be scrolled sideways */
+  display:grid!important;
+  grid-template-columns:repeat(auto-fit,minmax(min(252px,100%),1fr))!important;
   gap:12px!important;
   align-items:stretch;
   width:100%;
   min-width:0;
-  overflow-x:auto!important;
-  overflow-y:hidden!important;
-  overscroll-behavior-x:contain;
-  padding-bottom:5px;
-  scrollbar-width:thin;
+  overflow:visible!important;
 }
 #comparisonPanel .supplier-totals>.total-card{
-  flex:1 0 252px!important;
   width:auto!important;
-  min-width:252px!important;
+  min-width:0!important;
   max-width:none!important;
   padding:14px 15px!important;
   border-radius:14px;
@@ -1068,9 +1064,6 @@ body.worksheet-focus{height:auto!important;overflow-y:auto!important;overscroll-
 #comparisonPanel .total-card small{line-height:1.48;margin-top:8px;}
 #comparisonPanel .total-card label{min-width:0;}
 #comparisonPanel .total-card input{min-width:0;}
-@media (max-width:700px){
-  #comparisonPanel .supplier-totals>.total-card{flex-basis:260px!important;min-width:260px!important;}
-}
 /* In an embedded editor, let the HOST page own vertical scrolling. The iframe
    height is synchronized by the V34A resize handler below; modal dialogs retain
    their own necessary overflow. Full-screen worksheet stays a separate mode. */
@@ -2132,3 +2125,38 @@ html:not(#s1):not(#s2):not(#s3):not(#s4):not(#s5):not(#s6):not(#s7) body #quoteE
 html[data-theme="dark"] .qt-qtynote{border-color:#5a4a26;background:#241f14;color:#f0d9a8}
 html[data-theme="dark"] .qt-qtynote button{border-color:#6d5a2e;background:#2f2818;color:#ffe7b0}
 @media print{.qt-qtynote{display:none}}
+/* 1D40 · the job at a glance: route, cargo and every supplier's total under the title (job_glance.js) */
+#quoteEditor .qx-glance{margin:0 0 12px;padding:14px 16px;border:1px solid var(--c-line);border-radius:12px;background:var(--c-plate);color:var(--c-ink);font-size:14px;line-height:1.4}
+#quoteEditor .qx-glance[hidden]{display:none}
+#quoteEditor .qx-glance .top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+#quoteEditor .qx-glance .top>div{min-width:0;flex:1 1 260px}
+#quoteEditor .qx-glance h2{margin:0;font-size:17px;line-height:1.3;font-weight:700;color:var(--c-ink);overflow-wrap:anywhere}
+#quoteEditor .qx-glance p{margin:2px 0 0;display:flex;flex-wrap:wrap;gap:0 16px;font-size:13px;color:var(--c-ink3)}
+#quoteEditor .qx-glance p .bad{color:var(--c-bad);font-weight:650}
+#quoteEditor .qx-glance button{min-height:34px;padding:5px 13px;border-radius:8px;border:1px solid var(--c-line2);background:var(--c-plate2);color:var(--c-ink2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+#quoteEditor .qx-glance button:hover{border-color:var(--c-line3);color:var(--c-ink)}
+#quoteEditor .qx-glance button:focus-visible{outline:none;box-shadow:var(--c-focus);border-color:var(--c-cobalt)}
+#quoteEditor .qx-glance ol{list-style:none;margin:10px 0 0;padding:0}
+#quoteEditor .qx-glance li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(60px,1fr) auto;gap:4px 18px;align-items:center;padding:8px 0;border-top:1px solid var(--c-line)}
+#quoteEditor .qx-glance .who{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+#quoteEditor .qx-glance .who b{font-weight:600;overflow-wrap:anywhere;min-width:0}
+#quoteEditor .qx-glance .is-chosen .who b{font-weight:700}
+#quoteEditor .qx-glance small{font-size:12px;font-weight:500;color:var(--c-ink3)}
+#quoteEditor .qx-glance .who small{flex-basis:100%;overflow-wrap:anywhere}
+#quoteEditor .qx-glance em{font-style:normal;font-size:11.5px;font-weight:650;padding:1px 8px;border-radius:999px;white-space:nowrap}
+#quoteEditor .qx-glance em.low{background:var(--c-goodSoft);color:var(--c-good)}
+#quoteEditor .qx-glance em.chosen{background:var(--c-cobaltFill);color:var(--c-onCobalt)}
+#quoteEditor .qx-glance .bar{height:6px;border-radius:3px;background:var(--c-plate3);overflow:hidden}
+#quoteEditor .qx-glance .bar i{display:block;height:100%;border-radius:3px;background:var(--c-cobaltLine)}
+#quoteEditor .qx-glance .is-chosen .bar i{background:var(--c-cobaltFill)}
+#quoteEditor .qx-glance .part .bar i{background:var(--c-line2)}
+#quoteEditor .qx-glance .sum{text-align:right;font-variant-numeric:tabular-nums;min-width:118px}
+#quoteEditor .qx-glance .sum b{display:block;font-size:15.5px;font-weight:700;white-space:nowrap}
+#quoteEditor .qx-glance .part .sum b{font-weight:600;color:var(--c-ink3)}
+#quoteEditor .qx-glance .foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding-top:9px;border-top:1px solid var(--c-line);font-size:12.5px;color:var(--c-ink3)}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) #quoteEditor #qxGlance .foot button.note{min-height:28px!important;padding:3px 10px!important;border:0!important;box-shadow:none!important;background:var(--c-warnSoft)!important;color:var(--c-warn)!important;font-size:12.5px!important;text-align:left}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) #quoteEditor #qxGlance .foot button.note.plain{background:none!important;color:var(--c-cobalt)!important;padding:3px 0!important}
+@media(max-width:640px){#quoteEditor .qx-glance{padding:12px}#quoteEditor .qx-glance li{grid-template-columns:minmax(0,1fr) auto}#quoteEditor .qx-glance .bar{display:none}#quoteEditor .qx-glance .top>button{width:100%}}
+@media print{#quoteEditor .qx-glance{display:none!important}}
+/* 1D40: the five steps of a job always fit side by side — at tablet width the fifth was cut off and had to be scrolled to */
+@media(min-width:761px) and (max-width:1100px){#quoteEditor .workflow-steps{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}#quoteEditor .workflow-steps button{min-width:0;white-space:normal;line-height:1.25}#quoteEditor .workflow-steps .wf-wo small{padding-left:0;margin-top:3px;white-space:normal}}

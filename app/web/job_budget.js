@@ -43,6 +43,7 @@ button.text{background:none;border-color:transparent;color:var(--c-cobalt);paddi
 button:disabled{opacity:.5;cursor:default}
 :is(button,input):focus-visible{outline:none;box-shadow:var(--c-focus);border-color:var(--c-cobalt)}
 form,.log{margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--c-line)}
+.none{padding:8px 10px 8px 16px}.none p{margin:0;font-size:13.5px;color:var(--c-ink3)}.none p b{color:var(--c-ink);margin-right:4px}
 .first form{margin:0;padding:0;border:0;flex:1 1 380px}
 h4{margin:0 0 8px;font-size:14px;font-weight:700}
 .fields{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-start}
@@ -111,7 +112,7 @@ window.BMJobBudgetInstall=function(api){
  function setForm(first){return `<form data-form="set" novalidate>${first?'':'<h4>Change the budget</h4>'}<div class="fields">
    <label class="amt">${first?'Budget for this job (RM)':'Budget given to this job (RM)'}<input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${F.given?MONEY(F.given):''}"></label>
    <label class="why">Note (optional)<input name="note" maxlength="300" autocomplete="off" placeholder="Who gave it, or what it covers"></label>
-   <button type="submit" class="go">${first?'Save budget':'Save change'}</button>${first?'':'<button type="button" data-do="shut">Cancel</button>'}</div><p class="said" role="status"></p></form>`}
+   <button type="submit" class="go">${first?'Save budget':'Save change'}</button><button type="button" data-do="shut">Cancel</button></div><p class="said" role="status"></p></form>`}
  function moveForm(){const t=to&&api.jobs().find(x=>x.id===to);
   return `<form data-form="move" novalidate><h4>Transfer balance to another job</h4><div class="fields">
    <label class="amt">Amount (RM)<input name="amount" inputmode="decimal" autocomplete="off" value="${esc(mode.amount??MONEY(F.left))}"></label>
@@ -126,7 +127,9 @@ window.BMJobBudgetInstall=function(api){
 
  function paint(){if(!root)return;const box=$('#box');if(!F){box.innerHTML=failed?`<div class="card"><div class="row"><span class="said bad" style="margin:0">The budget could not be read: ${esc(failed)}</span><div class="acts"><button type="button" data-do="reload">Try again</button></div></div></div>`:'';host.hidden=!failed;return}
   const edit=api.canEdit();host.hidden=!F.has&&!edit;
-  if(!F.has){box.innerHTML=`<div class="card first"><div class="row">${ring({budget:0,used:0},0,64,false).svg}${setForm(true)}</div>${F.log&&F.log.length&&mode==='log'?logHtml():''}</div>`;return}
+  // 1D40: no budget yet is one line; the fields open when somebody wants to set one
+  if(!F.has){const past=F.log&&F.log.length;box.innerHTML=mode==='set'?`<div class="card first"><div class="row">${ring({budget:0,used:0},0,64,false).svg}${setForm(true)}</div></div>`
+   :`<div class="card none"><div class="row"><p><b>Budget</b> not set for this job</p><div class="acts"><button type="button" data-do="set" aria-expanded="false">Set budget</button>${past?`<button type="button" class="text" data-do="log" aria-expanded="${mode==='log'}">${mode==='log'?'Hide history':'History'}</button>`:''}</div></div>${past&&mode==='log'?logHtml():''}</div>`;return}
   const x=F.used?null:api.expected(),k=mode&&mode.kind||mode;
   box.innerHTML=`<div class="card"><div class="row">${ring(F,x?x.amount:0,64,true).svg}<dl>${figuresHtml()}</dl><div class="acts">
    ${edit&&F.left>0?`<button type="button" data-do="move" aria-expanded="${k==='move'}">Transfer balance</button>`:''}

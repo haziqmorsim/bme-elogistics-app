@@ -676,7 +676,7 @@ body.bm-v130 .vx-top-actions #goQuotation {
   body.bm-v130 .vx-top-actions { justify-self:stretch; justify-content:space-between; flex-wrap:wrap; }
   body.bm-v130 .vx-top-actions .vx-role { max-inline-size:100%; min-width:0; }
   body.bm-v130 .vx-top-actions #goQuotation { margin-inline-start:auto; }
-  body.bm-v130 .vx-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body.bm-v130 .vx-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
   body.bm-v130 .vx-tabs button { padding-inline:4px; justify-content:center; }
   body.bm-v130 .vx-tabs small { min-width:0; }
 }
@@ -730,3 +730,10 @@ html[data-theme="light"] .bm-explain-upload-status.bad { color:#9f2638; }
 @media(max-width:760px){.vx-match-r{grid-template-columns:minmax(0,1fr)}.vx-match-r.head{display:none}}
 /* 1D30: the number, the count and the ticks are asked once, beside what was read; these fields only hold what is typed there */
 .vx-twice{display:none!important}
+/* 1D40: the overview says what waits and lists the invoices first; the charts open on a click */
+.vx-queue-more{margin:12px 0 0;font-size:13px;color:var(--c-ink3)}
+.vx-more{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;color:var(--c-ink3);font-size:13px}
+body.bm-v130 .vx-hero-line{align-items:center;padding:14px 20px}
+body.bm-v130 .vx-hero-line h2{font-size:20px!important;margin:0!important}
+body.bm-v130 .vx-hero-line p{margin:2px 0 0}
+.vx-hero-line .vx-hero-actions:empty{display:none}

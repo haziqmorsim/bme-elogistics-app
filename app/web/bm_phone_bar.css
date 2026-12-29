@@ -86,3 +86,10 @@ html[data-theme="dark"] .bpb-acc.out{--nav:#f87171}html[data-theme="dark"] .bpb-
  html body #pkRibbon.pk-ribbon b,html body #pkRibbon.pk-ribbon strong{font-size:18px!important}
  html body #pkRibbon.pk-ribbon span,html body #pkRibbon.pk-ribbon small{font-size:9.5px!important;letter-spacing:.06em!important;line-height:1.25!important}
 }
+/* 1D40: nothing shows through the bar, the arrow only once the page is scrolled, and the logo is never cut by a long page name */
+#backTop[hidden]{display:none!important}
+@media (max-width:760px){
+ html body.bm-phone-bar #bmPhoneBar{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none}
+ html[data-theme="dark"] body.bm-phone-bar #bmPhoneBar{background:#111721}
+ html[data-bm-skin]:not(#v1c):not(#v1c):not(#v1d) body .topbar>.logo{flex:none!important}
+}

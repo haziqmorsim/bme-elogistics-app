@@ -196,7 +196,7 @@ async function refreshWorkOrders(){
   if(cb){cb.dataset.openWo=live&&!many?live.id:'';cb.textContent=many?(lives.length?`Work orders (${lives.length})`:'Create work orders'):live?`Open work order ${live.woNo}`:'Create work order'}
   paintNextStep({live,lives,many,any:mine.length});
   rows.innerHTML=mine.length?mine.map(o=>`<div class="qx-invoice-row"><div class="qx-invoice-id"><strong>${esc(o.woNo)}${o.revision?' R'+o.revision:''}</strong><span>${esc(o.supplier||'')}</span></div>
-   <div class="qx-invoice-progress"><span class="qx-invoice-chip ${o.status==='Issued'?'qx-invoice-approved':''}">${esc(o.status)}</span><small>${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</small></div>
+   <div class="qx-invoice-progress"><span class="qx-invoice-chip ${o.status==='Issued'?'qx-invoice-approved':''}">${esc(o.status)}</span><small>${esc(!o.currency||o.currency==='MYR'?'RM':o.currency)} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</small></div>
    <a class="qx-invoice-link" href="index.html#workorder/${esc(o.id)}" data-open-wo="${esc(o.id)}">Open</a></div>`).join('')
    :'<p class="qx-invoice-empty">No work order yet — “Create work order” makes it for the '+(doc.selectedSupplierId?'winning supplier':'supplier you choose')+'.</p>';   // 1C91: the box shows only once the job is approved
  }catch(_){if(req===woRequest){rows.innerHTML='<p class="qx-invoice-empty">Work orders are not available.</p>';paintNextStep(null)}}
@@ -219,7 +219,7 @@ function paintNextStep(w){
  bar.hidden=false;bar.dataset.state=o?(o.signed?'signed':o.status.toLowerCase()):'none';
  bar.innerHTML=`<span class="qx-next-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 15h7M9 19h4"/></svg></span>
   <div class="qx-next-txt"><small>Next step · work order${w.many?'s — one for each supplier':''}</small>${w.many&&(w.lives||[]).length?`<b>${w.lives.map(x=>`${esc(x.woNo)} <span>${esc(x.supplier||'')}</span> <em class="st-${esc(x.signed?'signed':String(x.status).toLowerCase())}">${esc(x.signed?'signed':String(x.status).toLowerCase())}</em>`).join(' · ')}</b><p>Each supplier has its own work order — check, issue and have each one signed.</p>`
-   :`<b>${o?esc(o.woNo)+(o.revision?' R'+o.revision:''):'Work order'} <em class="st-${esc(bar.dataset.state)}">${esc(state)}</em>${o?` <span>${esc(o.supplier||'')} · ${esc(o.currency||'MYR')} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`:''}</b><p>${what}</p>`}</div>
+   :`<b>${o?esc(o.woNo)+(o.revision?' R'+o.revision:''):'Work order'} <em class="st-${esc(bar.dataset.state)}">${esc(state)}</em>${o?` <span>${esc(o.supplier||'')} · ${esc(!o.currency||o.currency==='MYR'?'RM':o.currency)} ${Number(o.total||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`:''}</b><p>${what}</p>`}</div>
   ${can||o?`<button type="button" class="primary qx-next-go" data-next-wo="${o&&!w.many?esc(o.id):''}">${w.many?'Work orders — one per supplier':o?'Open work order':'Create work order'} <span aria-hidden="true">→</span></button>`:''}`}
 $('#qxNext')?.addEventListener('click',e=>{const b=e.target.closest('[data-next-wo]');if(!b)return;const id=b.dataset.nextWo;
  if(id){if(!woNav({openWo:id}))location.assign('index.html#workorder/'+encodeURIComponent(id));return}
@@ -1210,7 +1210,7 @@ function refreshManagementStatus(){
   // 1C67: reading, comparing and the next step stay open on a locked quotation — "Create work order" (the step after the
   // approval) was greyed out, and so were the price-change and fee-by-fee buttons that only read
   // 1C79: Analysis opens on an approved job (to read and compare); its "Edit prices" is not there (jaEditable)
-  if(el.id==='createWorkOrder'||el.id==='exportExcel'||el.id==='qdJump'||el.id==='jaOpenBtn'||el.closest('#jaPage')||el.classList.contains('from-trip-link')||el.matches('.qi-in,.qi-chip,#qiDialog [data-q="close"],#qiDialog [data-q="ask"]')||el.closest('#qxPriceChange,.qx-pc,.qd,#linkedWorkOrders,#linkedInvoiceStatus,.quote-workflow'))return;
+  if(el.id==='createWorkOrder'||el.id==='exportExcel'||el.id==='qdJump'||el.id==='jaOpenBtn'||el.closest('#jaPage')||el.classList.contains('from-trip-link')||el.matches('.qi-in,.qi-chip,#qiDialog [data-q="close"],#qiDialog [data-q="ask"]')||el.closest('#qxPriceChange,.qx-pc,.qd,#linkedWorkOrders,#linkedInvoiceStatus,.quote-workflow,#qxNext,#qxGlance'))return;
   if(el.closest('#quoteEditor') && !el.closest('#historyPricePanel'))el.disabled=shut;
   if(el.id==='cooReviewQuotation'||el.id==='finalizeQuotation'&&waiting)el.disabled=false;   // 1C36: set below
  });
@@ -3902,6 +3902,24 @@ function qxGrand(s){const t=tot(s);return {...t,svc:svcTotal(),grand:round(t.gro
  $$('#supplierTotals .total-card').forEach((card,i)=>{const s=doc.suppliers[i];if(!s)return;const v=tot(s);const st=card.querySelector('strong');
   let g=card.querySelector('.qx-grand');if(!v.priced){g?.remove();return}if(!g){g=document.createElement('div');g.className='qx-grand';st?.after(g)}
   g.innerHTML=`<span>+ ${esc(svcWords())} RM ${MONEY(svc)}</span><b>Grand total RM ${MONEY(round(v.gross+svc))}</b>`})}}
+/* 1D40 · the job at a glance (job_glance.js): route, cargo, validity and every supplier's total, right under the title —
+   the first price used to be two screens down. The same totals as in the worksheet, services included. */
+let glanceDue=0;
+function glanceSoon(){clearTimeout(glanceDue);if(doc&&$('#qxGlance')?._job!==doc.id)glancePaint();glanceDue=setTimeout(glancePaint,60)}   // another job: at once, so the page does not move under the reader
+function glancePaint(){const el=$('#qxGlance');if(!el||!window.BMJobGlance)return;if(!doc){el.hidden=true;return}
+ el._job=doc.id;const m=doc.meta||{},planOf=s=>(s.equipmentPlan||[]).filter(e=>Number(e.qty)>0&&String(e.type||'').trim()).map(e=>e.qty+' × '+e.type).join(', ');
+ const svc=svcAny()?svcTotal():0,list=doc.suppliers.map((s,i)=>{const t=tot(s);return {id:s.id,name:String(s.name||'').trim()||'Supplier '+(i+1),amount:round(t.gross+svc),priced:t.priced,na:t.na,missing:t.missing,total:t.total,complete:t.complete,plan:planOf(s)}});
+ const priced=list.filter(s=>s.priced>0),plans=[...new Set(priced.map(s=>s.plan).filter(Boolean))],one=plans.length===1&&priced.every(s=>s.plan);if(plans.length<2)for(const s of list)s.plan='';
+ const from=String(m.origin||m.pickupCompany||'').trim(),to=String(m.destination||m.site||'').trim(),decided=['Finalized','Manager Approved'].includes(doc.managementDecision?.status||doc.status);
+ const over=m.validUntil&&!decided&&m.validUntil<todayIso(),qty=$('#qtyNote'),left=$('#qxLeftOut');
+ const h=BMJobGlance.html({esc,MONEY,suppliers:list,chosen:decided?doc.selectedSupplierId:'',title:from&&to?from+' → '+to:from||to||'At a glance',
+  facts:[{text:m.direction||'Export'},{text:one||plans.length===1?plans[0]:''},{text:m.cbm?m.cbm+' CBM':''},{text:m.weight?m.weight+' kg':''},{text:m.validUntil?(over?'Rates expired on ':'Rates valid until ')+displayQuoteDate(m.validUntil):'',bad:over}],
+  notes:[{text:qty?'QTY is not the same for every supplier':'',go:'qtyNote'},{text:left&&!left.hidden?'A price was left out of the total':'',go:'qxLeftOut'}],
+  foot:svc?`With ${svcWords()} RM ${MONEY(svc)}, the same for every supplier`:''});
+ el.hidden=!h;if(el._h!==h){el._h=h;el.innerHTML=h}}
+$('#qxGlance')?.addEventListener('click',e=>{const b=e.target.closest('[data-glance]');if(!b)return;const t=document.getElementById(b.dataset.glance);if(t)t.scrollIntoView({behavior:'smooth',block:b.dataset.glance==='comparisonPanel'?'start':'center'})});
+{const _rw=refreshWorkflow;refreshWorkflow=function(){const r=_rw.apply(this,arguments);glanceSoon();return r}
+ const _rm=refreshManagementStatus;refreshManagementStatus=function(){const r=_rm.apply(this,arguments);glanceSoon();return r}}
 /* ── 1C83 · a rate that came from a lorry quote keeps where it came from: a small mark in the rate cell (QR = Request ›
    Quote records, LQ = Shipping › Lorry Quotes) — its quote, the rate quoted, until when it is valid; changed since, or
    expired since, it says so. A click opens the quote. ── */
@@ -4168,7 +4186,7 @@ function qaFillHtml(D){
  const P=qaFillPlan(D);QA.fill=QA.fill||{};const on=k=>QA.fill[k]!==false&&!(k==='equip'&&P.equip&&P.equip.has&&QA.fill[k]!==true);
  const rows=[P.equip?`<label><input type="checkbox" data-qa-fill="equip" ${on('equip')?'checked':''}><span>Equipment for this supplier: <b>${esc(P.equip.text)}</b>${P.equip.has?' <small>(replaces what is there)</small>':''}</span></label>`:'',
   P.details?`<label><input type="checkbox" data-qa-fill="details" ${on('details')?'checked':''}><span>Fill the empty job fields: ${P.details.fields.map(([k,v])=>`${QA_FIELD[k]} <b>${esc(v)}</b>`).join(' · ')}</span></label>`:'',
-  P.sst?`<label><input type="checkbox" data-qa-fill="sst" ${on('sst')?'checked':''}><span>SST on the quote: <b>MYR ${MONEY(P.sst.amount)}</b>${P.sst.percent?` (${P.sst.percent}%)`:''} → this supplier’s SST amount</span></label>`:''].filter(Boolean);
+  P.sst?`<label><input type="checkbox" data-qa-fill="sst" ${on('sst')?'checked':''}><span>SST on the quote: <b>RM ${MONEY(P.sst.amount)}</b>${P.sst.percent?` (${P.sst.percent}%)`:''} → this supplier’s SST amount</span></label>`:''].filter(Boolean);
  return rows.length?`<div class="qa-fill"><b>Also from the quote</b>${rows.join('')}<small>Weight and m³ are shown above for checking — type them yourself in the project details.</small></div>`:'';
 }
 function qaAddIgnored(j){

@@ -604,3 +604,5 @@ html body #workOrderView:not(#w1):not(#w2) .wo-items.grid input::placeholder{col
 .wo-pager span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .wo-pager button:disabled{opacity:.45;cursor:default}
 @media (max-width:640px){.wo-pager{justify-content:space-between}}
+/* 1D40: the words and the buttons side by side, like the other pages */
+@media(min-width:1180px){.wo-hero70{flex-wrap:nowrap;align-items:center}.wo-hero70>.wo-hero-text{flex:1 1 260px;min-width:0}.wo-hero70>.wo-hero-side{flex:0 1 auto}}
