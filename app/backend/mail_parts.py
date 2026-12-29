@@ -90,6 +90,7 @@ def _signed(lines, part, at):
 def told(msg):
     """What of the e-mail was read, for the page: {'from': ['the message', 'Quote.pdf'], 'shut': [{'name', 'why'}]} — shut: a file that holds
     something nobody can open here, in words the user can act on (it was passed over in silence)."""
+    import ai_quote_read
     import supplier_document_import as sdi
     see = view(msg)
     names, shut = ['the message'] if see['told'] else [], []
@@ -110,7 +111,7 @@ def told(msg):
             shut.append({'name': name, 'why': why})
         elif _is_picture(a):
             names.append('the picture in it' if a.get('cid') else name)
-        else:
+        elif not (see['told'] and ai_quote_read._no_offer(data, msg.get('body') or '')):      # (our own packing list sent back has no price)
             names.append(name)
     return {'from': list(dict.fromkeys(names))[:8], 'shut': shut[:5]}
 
