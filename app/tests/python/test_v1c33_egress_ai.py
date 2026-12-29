@@ -106,7 +106,14 @@ reading = {'supplier': 'Sample Forwarding', 'currency': 'MYR', 'subtotal': 350, 
            'lines': [{'description': 'Agency fee', 'quantity': 1, 'uom': 'SHPT', 'unitPrice': 150, 'amount': 150, 'taxPercent': 6},
                      {'description': 'Trucking', 'quantity': '1', 'unitPrice': '200.00', 'amount': '200.00'}, {'description': ''}]}
 ai_agent._send = lambda body, deadline: (sent.append(body), {'content': [{'type': 'text', 'text': 'Here it is: ' + json.dumps(reading)}]})[1]
-pdf = b'%PDF-1.4 sample'
+def _tiny_pdf():
+    import pymupdf
+    d = pymupdf.open()
+    d.new_page().insert_text((50, 80), 'Synthetic quotation 100.00', fontsize=14)
+    return d.tobytes()
+
+
+pdf = _tiny_pdf()
 out = ai_quote_read.read(pdf, 'q.pdf')['reading']
 check('PDF goes to Claude as a document', sent[-1]['messages'][0]['content'][0]['type'] == 'document' and 'temperature' not in sent[-1])
 check('lines read and cleaned', [l['description'] for l in out['lines']] == ['Agency fee', 'Trucking'] and out['lines'][1]['unitPrice'] == 200.0 and out['total'] == 371)

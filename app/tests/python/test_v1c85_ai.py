@@ -66,7 +66,14 @@ def fake_send(body, deadline):
 
 ai_agent._send = fake_send
 check('quotations are read by the main model (Sonnet by default)', ai_agent.model() == 'claude-sonnet-5-6')
-blob = b'%PDF-1.4 synthetic quotation EF-1'
+def _tiny_pdf():
+    import pymupdf
+    d = pymupdf.open()
+    d.new_page().insert_text((50, 80), 'Synthetic quotation 100.00', fontsize=14)
+    return d.tobytes()
+
+
+blob = _tiny_pdf()
 a = AR.read_record(blob, 'q.pdf')
 check('the reading adds up to their total', a['record']['check']['ok'], a['record'].get('check'))
 b = AR.read_record(blob, 'q.pdf')

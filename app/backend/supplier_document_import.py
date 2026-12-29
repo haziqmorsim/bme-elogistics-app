@@ -460,6 +460,54 @@ def source_path(sha, ext):
 IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff', '.webp')
 
 
+WORD = 'A Word file cannot be read here. Open it in Word, choose Save as, PDF, and upload the PDF.'
+KINDS = 'Upload the supplier quotation as a PDF, Excel (.xlsx / .xls / .csv), an e-mail (.msg / .eml) or a picture of it.'
+
+
+def is_tiff(blob):
+    return blob[:4] in (b'II*\x00', b'MM\x00*')
+
+
+def tiff_pdf(blob):
+    """1D39 · a scan or a fax kept as TIFF, every page of it, as a PDF (only its first page was read, and Claude cannot open a TIFF)."""
+    from PIL import Image
+    out, im = [], Image.open(io.BytesIO(blob))
+    for k in range(min(getattr(im, 'n_frames', 1), 30)):
+        im.seek(k)
+        out.append(im.convert('RGB'))
+    b = io.BytesIO()
+    dpi = im.info.get('dpi', (0, 0))[0]
+    out[0].save(b, 'PDF', resolution=float(dpi) if 60 <= float(dpi or 0) <= 1200 else 200.0, save_all=True, append_images=out[1:], quality=92)
+    return b.getvalue()
+
+
+def refuse(blob, name=''):
+    """1D39 · why this file cannot be read, in words the user can act on; '' when it can be tried. Asked before a file goes to the AI: one with a
+    password, a damaged one and an empty page went there first, and cost time and credit for nothing."""
+    import eml_files
+    low = (name or '').lower()
+    if low.endswith(('.docx', '.doc', '.rtf', '.odt')):
+        return WORD
+    shut = _cannot_open(blob, low)
+    if shut:
+        return shut
+    if blob.startswith(b'%PDF'):
+        try:
+            import pymupdf as fitz
+            with fitz.open(stream=blob, filetype='pdf') as pdf:
+                if not any(p.get_text('text').strip() or p.get_images() or p.get_drawings() for p in list(pdf)[:30]):
+                    if pdf.is_repaired:
+                        return 'This PDF is damaged: perhaps it was not downloaded to the end. Download it again, or ask the supplier to send it again.'
+                    return 'This PDF is empty: there is nothing on its page%s. Choose the right file, or ask the supplier to send it again.' % ('' if len(pdf) == 1 else 's')
+        except Exception:  # noqa: BLE001 — tried as it is
+            pass
+        return ''
+    if low.endswith('.pdf'):
+        return 'This is not a PDF file, although its name says so. Ask the supplier to send it again.'
+    known = low.endswith(('.xlsx', '.xlsm', '.xls', '.csv', '.txt')) or blob.startswith(b'PK') or blob[:8] == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' or _is_image(blob, low) or is_tiff(blob) or blob[:4] == b'RIFF'
+    return '' if known or eml_files.is_mail(blob, name) else KINDS
+
+
 def _is_image(blob, low):
     return low.endswith(IMAGE_EXT) or blob[:8] == b'\x89PNG\r\n\x1a\n' or blob[:3] == b'\xff\xd8\xff' or blob[:6] in (b'GIF87a', b'GIF89a')
 
@@ -604,10 +652,20 @@ def extract(blob, name='', store=True, with_pages=False, ai=True):
     if len(blob) > MAX_BYTES:
         raise ValueError('File must be under 25 MB')
     low = (name or '').lower()
+    if low.endswith(('.docx', '.doc')):
+        raise ValueError(WORD)
     shut = _cannot_open(blob, low)
-    if shut:
-        raise ValueError(shut)
+    if shut or blob.startswith(b'%PDF') and refuse(blob, name):
+        raise ValueError(shut or refuse(blob, name))
     import eml_files
+    whole = (blob, name)
+    if with_pages and is_tiff(blob):
+        try:
+            from PIL import Image
+            if getattr(Image.open(io.BytesIO(blob)), 'n_frames', 1) > 1:
+                blob, low = tiff_pdf(blob), 'pages.pdf'
+        except Exception:  # noqa: BLE001 — read as one picture
+            pass
     if with_pages and (blob.startswith(b'%PDF') or low.endswith('.pdf')):
         # V164F: the quotation workbench reads the whole document layout itself (quote_doc_parser.js)
         if not blob.startswith(b'%PDF'):
@@ -648,7 +706,8 @@ def extract(blob, name='', store=True, with_pages=False, ai=True):
     elif _is_image(blob, low):
         result = extract_picture(blob, name)         # V1C: a photo / screenshot of the quotation
     else:
-        raise ValueError('Upload the supplier quotation as a PDF, Excel (.xlsx / .xls / .csv), an e-mail (.msg / .eml) or a picture of it.')
+        raise ValueError(KINDS)
+    blob, name = whole
     if store:
         result['source'] = store_source(blob, name)
     else:

@@ -292,7 +292,10 @@ function listPage(){if(!S.quotes.length)return listHead()+emptyHtml();
    ${kinds.length>1?UI.field('Lorry','data-lq-kind',[['','Every lorry'],...kinds.map(v=>[v.key,v.name])],S.vk):''}${UI.field('Order','data-lq-sort',ORDERS[S.view],orderOf(S.view))}</div>
    ${chips?`<div class="ql-chips">${chips}</div>`:''}${foundHtml(L)}${UI.states(states,S.show,'data-lq-show')}</section>`;
  const hint=S.show==='ask'&&S.view!=='suppliers'&&L.length?'<div class="ql-note"><span>One message can ask a supplier for all its rates.</span><button type="button" class="ql-link" data-lq-view="suppliers">Show them by supplier</button></div>':'';
- const body=!L.length?`<section class="ql-list"><div class="ql-none"><span>${S.show==='soon'&&!narrowed?`Nothing ends in the next ${SOON} days.`:S.show==='ask'&&!narrowed?'Nobody needs to be asked for new rates.':S.show==='valid'&&!narrowed?'No quotation is valid today.':S.q.trim()?`Nothing matches “${esc(S.q.trim())}” here.`:'No quotation matches.'}</span>${S.show!=='all'||narrowed?'<button type="button" class="ql-btn sm" data-lq-showall>Show all quotations</button>':''}</div></section>`
+ // 1D39: it is there, only not among the ones chosen: said, with one click to it
+ let other=[];if(!L.length&&S.q.trim()&&S.show!=='all'){const was=S.show;S.show='all';try{other=narrow(narrow(picked(),S.way,''),'',S.place)}finally{S.show=was}}
+ const body=other.length?`<section class="ql-list"><div class="ql-none"><span>Not among these, but found: <b>${other.length} expired or starting later</b>.</span><button type="button" class="ql-btn sm ql-main" data-lq-showother>Show ${other.length===1?'it':'them'}</button></div></section>`
+  :!L.length?`<section class="ql-list"><div class="ql-none"><span>${S.show==='soon'&&!narrowed?`Nothing ends in the next ${SOON} days.`:S.show==='ask'&&!narrowed?'Nobody needs to be asked for new rates.':S.show==='valid'&&!narrowed?'No quotation is valid today.':S.q.trim()?`Nothing matches “${esc(S.q.trim())}” here.`:'No quotation matches.'}</span>${S.show!=='all'||narrowed?'<button type="button" class="ql-btn sm" data-lq-showall>Show all quotations</button>':''}</div></section>`
   :S.view==='suppliers'?suppliersHtml(L):S.view==='all'?allHtml(L):routesHtml(L);
  return listHead()+tools+hint+body}
 /** the suppliers whose name is what was searched for: straight to their page */
@@ -974,6 +977,7 @@ function wire(host){if(host._lq)return;host._lq=true;
   if(d.lqView){keepIt('bm.lq.view',d.lqView);return redo({view:d.lqView,at:0,colAt:0})}
   if(d.lqWay!=null)return redo({way:d.lqWay,place:'',at:0,colAt:0});
   if(d.lqShow)return redo({show:d.lqShow,at:0});
+  if(has('showother'))return redo({show:'all',view:'all',at:0});
   if(has('showall'))return redo({show:'all',q:'',way:'',place:'',vk:'',at:0});
   if(d.lqAt!=null){S.at=+d.lqAt;NAV.swap({...pageNow(),at:S.at});draw();const l=S.host.querySelector('.ql-list');if(l&&l.getBoundingClientRect().top<0)l.scrollIntoView({block:'start'});return}
   if(d.lqCols){S.colAt=Math.max(0,(S.colAt||0)+ +d.lqCols);draw();again(`[data-lq-cols="${d.lqCols}"]:not(:disabled)`);return}

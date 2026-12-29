@@ -39,9 +39,9 @@
     if (!r.ok) { const e = new Error(d.error || 'The server could not do that (' + r.status + ')'); e.status = r.status; e.data = d; throw e; }
     return d;
   }
-  function toast(msg, tone) {
+  function toast(msg, tone, ms) {
     const t = document.createElement('div'); t.className = 'qr-toast ' + (tone || ''); t.setAttribute('role', 'status'); t.innerHTML = msg;
-    document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
+    document.body.appendChild(t); setTimeout(() => t.remove(), ms || 4000);
   }
   // the routes and projects already in the records (for the route filter and the suggestions while typing)
   const norm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -382,7 +382,11 @@
         ${kinds.length > 1 ? UI.field('Cargo', 'data-qkind', [['', 'All cargo'], ...(kinds.filter(isBox).length > 1 ? [[ANYBOX, 'Any container']] : []), ...['LORRY', 'BARGE'].filter(f => kinds.filter(k => famOf(k) === f).length > 1).map(f => [ANY + f, `Any ${f.toLowerCase()}`]), ...kinds.map(k => [k, loadName(k, true)])], S.kind) : ''}${S.view === 'all' ? '' : manyField(kinds)}${UI.field('Order', 'data-qsort', ORDERS[S.view], orderOf(S.view))}</div>
         ${window.BMSmartSearch && search.P ? `<div class="ql-chips">${window.BMSmartSearch.chips(search.P, search.back)}</div>` : ''}${foundHtml(list)}${UI.states(states, S.filter, 'data-qf')}</section>`;
     const hint = S.filter === 'Ask' && S.view !== 'suppliers' && list.length ? '<div class="ql-note"><span>One message can ask a supplier for all its routes.</span><button type="button" class="ql-link" data-qview="suppliers">Show them by supplier</button></div>' : '';
-    const body = !list.length ? `<section class="ql-list"><div class="ql-none"><span>${S.filter === 'Soon' && !narrowed ? `Nothing ends in the next ${SOON} days.` : S.filter === 'Ask' && !narrowed ? 'Nobody needs to be asked for new rates.' : S.filter === 'Valid' && !narrowed ? 'No quotation is valid today.' : 'No quotation matches.'}</span>${S.filter || narrowed ? '<button type="button" class="ql-btn sm" data-qa="showall">Show all quotations</button>' : ''}</div></section>`
+    // 1D39: what is looked for is there, only not among the ones chosen (a number of last year's quotation said "No quotation matches")
+    const other = !list.length && narrowed && S.filter ? shown('') : [], few = k => other.filter(x => stKey(x) === k).length;
+    const said = [[few('expired'), 'expired'], [few('withdrawn'), 'withdrawn'], [few('future'), 'starting later'], [few('valid') + few('soon'), 'valid']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ');
+    const body = other.length ? `<section class="ql-list"><div class="ql-none"><span>Not among these, but found: <b>${said}</b>.</span><button type="button" class="ql-btn sm ql-main" data-qa="showother">Show ${other.length === 1 ? 'it' : 'them'}</button></div></section>`
+      : !list.length ? `<section class="ql-list"><div class="ql-none"><span>${S.filter === 'Soon' && !narrowed ? `Nothing ends in the next ${SOON} days.` : S.filter === 'Ask' && !narrowed ? 'Nobody needs to be asked for new rates.' : S.filter === 'Valid' && !narrowed ? 'No quotation is valid today.' : 'No quotation matches.'}</span>${S.filter || narrowed ? '<button type="button" class="ql-btn sm" data-qa="showall">Show all quotations</button>' : ''}</div></section>`
       : S.view === 'suppliers' ? suppliersHtml(list) : S.view === 'all' ? allHtml(list) : routesHtml(list);
     return head + tools + hint + body;
   }
@@ -1312,7 +1316,7 @@
     const L = got && got.later; if (!L) return; f.again = 'on'; f._again = L; sayAgain(f);
     let r = null; try { const j = new TextEncoder().encode(JSON.stringify(L.rec)); const a = await fetch('/api/quote-records/second-look', { method: 'POST', credentials: 'same-origin', headers: { ...L.hdr, 'X-Record-Bytes': String(j.length) }, body: new Blob([j, L.buf]) }); r = a.ok ? await a.json() : null; } catch (_) { r = null; }
     if (f._again !== L) return; f._again = null; const un = (r && r.unsure) || [], left = (r && r.unread) || [];
-    if (S.form !== f) { f.again = ''; if (un.length || left.length) toast(`${esc(got.fileName || 'The scan')}: check ${esc([...un, ...left].slice(0, 3).map(u => `${u.amount} ${u.text}`).join(' · '))} with the original`, 'bad'); return; }
+    if (S.form !== f) { f.again = ''; if (un.length || left.length) toast(`${esc(got.fileName || 'The scan')}: check ${esc([...un, ...left].slice(0, 3).map(u => `${u.amount} ${u.text}${(u.other || [])[0] ? ` (or ${u.other[0]})` : ''}`).join(' · '))} with the original`, 'bad', 20000); return; }   // it is saved already: said long enough to be seen
     f.again = r && r.checked ? (un.length || left.length ? 'found' : 'ok') : ''; if (!un.length && !left.length) return sayAgain(f);
     readForm(); const was = t => (L.rec.lines.find(x => String(x.type || '').slice(0, 80) === t) || {}).rate;
     const same = un.filter(u => f.lines.some(l => String(l.type || '').slice(0, 80) === u.text && Number(l.rate || 0) === Number(was(u.text) || 0)));
@@ -1637,6 +1641,7 @@
       try { await api(`/api/quote-records/${encodeURIComponent(x0.id)}/delete`, { body: {} }); S.busy = ''; S.delAsk = null; await refresh(true); back(); toast(`${esc(x0.recordNo)} deleted`, 'good'); }
       catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
       return; }
+    if (a === 'showother') { Object.assign(S, { filter: '', view: 'all', at: 0, fTouched: true }); render(); return; }
     if (a === 'showall') { Object.assign(S, { filter: '', q: '', way: '', place: '', kind: '', at: 0, fTouched: true }); render(); return; }
     if (a === 'reload') { S.error = ''; S.loaded = false; render(); refresh(); return; }
     if (!x) return;

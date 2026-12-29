@@ -159,6 +159,9 @@ def _blocks_for(blob, name):
     low = (name or '').lower()
     if blob.startswith(b'%PDF'):
         return _pdf_blocks(blob)
+    import supplier_document_import as sdi
+    if sdi.is_tiff(blob):
+        return _pdf_blocks(sdi.tiff_pdf(blob))
     if low.endswith('.txt'):                             # 1D00: the text of an e-mail or a chat message pasted
         return [{'type': 'text', 'text': 'The quotation, pasted as text:\n\n' + blob.decode('utf-8', 'replace')[:40000]}]
     if _image_type(blob):
@@ -223,6 +226,9 @@ def read(blob, name=''):
         raise ValueError('The AI reading needs Claude (ANTHROPIC_API_KEY)')
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('File must be under 12 MB for the AI reading')
+    import supplier_document_import as sdi
+    if sdi.refuse(blob, name):
+        raise ValueError(sdi.refuse(blob, name))
     import ai_agent
     content = _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT}]
     body = {'model': ai_agent.model(), 'max_tokens': 16000, 'output_config': {'effort': 'low'},
@@ -619,6 +625,9 @@ def read_saving(blob, name='', later=False):
     import quote_text_read as QT
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('File must be under 12 MB for the AI reading')
+    import supplier_document_import as sdi
+    if sdi.refuse(blob, name):
+        raise ValueError(sdi.refuse(blob, name))
     began = time.time()
     ai_usage.begin()
     said = lambda out, ok: {**out, 'settled': ok, 'cost': ai_usage.spent(), 'seconds': round(time.time() - began, 1)}      # noqa: E731
