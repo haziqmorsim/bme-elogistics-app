@@ -1225,6 +1225,9 @@ def image_pages(blob, name='picture', ai=True):
     return {'pages': [page], 'pageCount': 1, 'truncated': False}
 
 
+ONCE = threading.local()       # 1D38: ONCE.on — this thread only compares prices: the other ways of reading a page are for the workbench
+
+
 def pdf_pages(blob, ocr=True, ai=True):
     import pymupdf as fitz
     pages = []
@@ -1314,14 +1317,21 @@ def pdf_pages(blob, ocr=True, ai=True):
                         imgs.append(page_image.raster(page))
                     except Exception:
                         imgs.append(None)
-                with ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 2, len(todo)))) as pool:
+                import types
+                import ocr_timeouts
+                import pdf_turn
+                flat = [types.SimpleNamespace(rect=types.SimpleNamespace(width=float(p.rect.width))) for _, p in todo]      # all that is asked of a page once its picture is made
+                halt = getattr(ocr_timeouts.HALT, 'now', None)
+                # (1D38: the pictures are made: others may read their PDF meanwhile — three photographed pages held everybody up for half a minute)
+                with pdf_turn.away(), ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 2, len(todo)))) as pool:
                     def one(pi):
+                        ocr_timeouts.HALT.now = halt
                         try:
                             # (many pages: fewer readings of each, the whole quotation within two minutes)
                             return _ocr_words(pi[0], pi[1], max(6.0, 80.0 / len(todo))) if pi[1] is not None else []
                         finally:
                             tick()
-                    results = list(pool.map(one, zip([p for _, p in todo], imgs)))
+                    results = list(pool.map(one, zip(flat, imgs)))
             for (k, _), words in zip(todo, results):
                 if words:
                     pages[k].update({'ocr': True, 'lines': _tidy(words), 'noText': False})
@@ -1331,7 +1341,7 @@ def pdf_pages(blob, ocr=True, ai=True):
                         pages[k]['blur'] = True
             # 1C27: a scanned quotation page with prices is read in more ways too, like a picture (see image_pages)
             for (k, page), words in zip(todo, results):
-                if not words or not _priced(words):
+                if not words or not _priced(words) or getattr(ONCE, 'on', False):
                     continue
                 try:
                     img = _page_image(page)

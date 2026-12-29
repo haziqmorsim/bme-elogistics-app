@@ -17,6 +17,7 @@ import threading
 import time
 
 ASK_LIMIT = 110          # 1D35: seconds for one answer: a long one stopped at 50 was paid for and thrown away
+CHECK_LIMIT = 45         # 1D38: seconds the second reading behind the page may take
 ASK_FIRST = 60           # 1D38: … for one page or a page of text; 15 more for each further one, never more than ASK_LIMIT
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
 SWAP_WAIT = 4.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
@@ -672,12 +673,27 @@ def _misplaced(other, r):
 def check_again(blob, name, rec):
     """1D37 · the thorough second reading of a scan (Tesseract, ten seconds a page, no credit), asked for by the page after it has shown
     Claude's reading: {'checked', 'unsure', 'unread', 'blur'} — what the two read differently, to be marked on the form."""
-    import quote_text_read as QT
     if not isinstance(rec, dict) or not isinstance(rec.get('lines'), list) or not all(isinstance(l, dict) for l in rec['lines']):
         raise ValueError('The reading to check is missing')
     rec = {**rec, 'lines': rec['lines'][:200], 'check': rec.get('check') if isinstance(rec.get('check'), dict) else {}}
+    import ocr_timeouts
+    import quote_pages
+    stop = threading.Event()
+    clock = threading.Timer(CHECK_LIMIT, stop.set)
+    clock.daemon = True
+    clock.start()
+    ocr_timeouts.HALT.now, quote_pages.ONCE.on = stop, True
+    try:
+        return _checked(blob, name, rec, stop)
+    finally:
+        clock.cancel()
+        ocr_timeouts.HALT.now, quote_pages.ONCE.on = None, False
+
+
+def _checked(blob, name, rec, stop):
+    import quote_text_read as QT
     other = QT.second_look(blob, name)
-    if not other:
+    if not other or stop.is_set():                                    # half a page read is no second opinion
         return {'checked': False}
     if QT.exact(rec):
         bad, gone = _misplaced(other, rec)
@@ -685,6 +701,8 @@ def check_again(blob, name, rec):
         try:
             quick = QT.quick_look([_picture(b) for b in _blocks_for(blob, name) if b.get('type') == 'image'])
         except Exception:  # noqa: BLE001
+            quick = None
+        if stop.is_set():
             quick = None
         bad, gone = _compared(other, quick, rec)
     said = {v for u in bad for v in u.get('other') or []}                # the figure is said beside its fee already
