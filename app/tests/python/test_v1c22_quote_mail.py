@@ -50,7 +50,7 @@ check('plain RTF table: \\cell and \\row', plain.split('\n')[0] == 'A\tB', plain
 html = ole_files._html_to_text('<table><tr><td><p>One</p><p>two</p></td><td>RM 5.00</td></tr></table><p>After</p>')
 check('HTML: a cell with two paragraphs is one cell', html.split('\n')[0] == 'One two\tRM 5.00', html)
 src = open(os.path.join(ROOT, 'backend/ole_files.py'), encoding='utf-8').read()
-check('read_msg uses the RTF body when there is no HTML part', "_rtf_to_text(_prop(ole, 0, '1009'))" in src)
+check('read_msg uses the RTF body when there is no HTML part', "_rtf_to_text(_prop(ole, at, '1009'), True)" in src)
 
 # the browser reader turns those rows into fees (node)
 js = r"""

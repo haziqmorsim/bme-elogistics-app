@@ -409,7 +409,9 @@ def lines_from_words(words, space=0.0, uprights=()):
                 chars = max(1, sum(len(x[4]) for x in r['w']))
                 avg = sum(x[2] - x[0] for x in r['w']) / chars       # average character width on this line
                 ruled = gap > .5 and (len(cells) > 1 or re.search(r'\d', w[4]) or re.search(r'\d\S*$', cells[-1]['t'])) and any(cells[-1]['x1'] - .8 <= x <= w[0] + .8 and a <= (w[1] + w[3]) / 2 <= b for x, a, b in uprights)
-                if gap <= max(h * 0.6, avg * 1.25, space * tall) and not ruled:
+                # 1D43: "5,291.00" set to the right and "per container" to the left of the next column stand as close as two words
+                beside = gap > .42 * tall and re.fullmatch(r'(?:(?:RM|MYR|USD)\s*)?[\d,]*\d\.\d{2}', cells[-1]['t']) and re.match(r'[A-Za-z/]', w[4]) and not space
+                if gap <= max(h * 0.6, avg * 1.25, space * tall) and not ruled and not beside:
                     cells[-1]['t'] += ' ' + w[4]
                     cells[-1]['x1'] = w[2]
                     continue
@@ -1244,9 +1246,16 @@ def pdf_pages(blob, ocr=True, ai=True):
         for i, page in enumerate(pdf):
             if i >= MAX_PAGES:
                 break
+            import page_grid
+            page = page_grid.standing(page)                                # 1D43: a typed page lying on its side
             words = [w for w in page.get_text('words') if _clean(w[4])]
+            struck = page_grid.strikes(page) if words else []
+            words = page_grid.without(words, struck)                       # 1D43: an old price crossed out is no price
             need = sum(len(_clean(w[4])) for w in words) < 25 and ocr
-            if not need and ocr and words:
+            bare = ocr and bool(words) and sum(len(_clean(w[4])) for w in words) < 80 and not page_grid.pictures(page)
+            if bare:
+                need = False                                                # 1D43: the last page with only "Yours faithfully" is no scan
+            if not need and ocr and words and not bare:
                 # 1D03: a scanner's own invisible reading laid over the picture, or a font whose letters come out wrong: read as a scan
                 try:
                     import page_cells
@@ -1256,6 +1265,19 @@ def pdf_pages(blob, ocr=True, ai=True):
                     pass
             pages.append({'page': i + 1, 'ocr': False, 'width': round(float(page.rect.width), 1),
                           'lines': lines_from_words(words, uprights=_uprights(page) if words and not need else ()), 'noText': not words})
+            if words and not need:
+                try:  # 1D43: a ruled table by its lines: the second way to read it (quote_text_read.exact_look)
+                    ruled = page_grid.lines(page, words, pages[-1]['lines'])
+                    if ruled:
+                        pages[-1]['ruled'] = ruled
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    near = page_grid.bands(page, words, pages[-1]['lines'])      # … and one without boxes by what stands close together
+                    if near:
+                        pages[-1]['near'] = near
+                except Exception:  # noqa: BLE001
+                    pass
             if need:
                 try:  # 1D03: scanned sideways, upside down or crooked, a photo: put right before anyone reads it
                     import page_image

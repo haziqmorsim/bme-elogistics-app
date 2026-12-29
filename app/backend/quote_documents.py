@@ -127,10 +127,17 @@ def _rows(rows):
     return '<table>' + ''.join('<tr>' + ''.join('<td>%s</td>' % html.escape(str(c)) for c in list(r) + [''] * (n - len(r))) + '</tr>' for r in rows) + '</table>'
 
 
-def _written(text):
-    """The words of an e-mail: a line with tabs is a row of a table."""
-    out, table = [], []
+def _written(text, shown=None):
+    """The words of an e-mail: a line with tabs is a row of a table. shown (1D43): {content id: address} of the pictures pasted into it."""
+    import mail_html
+    out, table, put = [], [], set()
     for ln in str(text or '').replace('\r', '').split('\n') + ['']:
+        for cid in mail_html.PIC_RX.findall(ln):
+            src = (shown or {}).get(cid.lower())
+            if src and src not in put:
+                put.add(src)
+                out.append('<p><img src="%s" alt="Picture in the e-mail"></p>' % html.escape(src))
+        ln = mail_html.PIC_RX.sub(' ', ln)
         if '\t' in ln.strip('\t '):
             table.append([c.strip() for c in ln.strip('\n').split('\t')])
             continue
@@ -178,13 +185,17 @@ def answer(blob, ext, name, base, download=False, part=None):
     if ext in ('.msg', '.eml'):
         import eml_files
         m = eml_files.read(blob, name)
-        items = []
+        items, shown = [], {}
         for i, a in enumerate(m.get('attachments') or []):
             data = a.get('data') or b''
+            if a.get('cid') and sdi._is_image(data, str(a.get('name') or '').lower()):
+                if sdi._worth_reading(a, True):
+                    shown[str(a['cid']).lower()] = '%s?part=%d' % (base, i)
+                continue                                              # it stands in the message itself
             if len(data) < 6000 and _kind(a.get('name'), data) in ('.png', '.jpg', '.gif'):
                 continue                                              # the logo and the icons of a signature
             items.append('<li><a href="%s?part=%d">%s</a> <span class="meta">%s KB</span></li>' % (html.escape(base), i, html.escape(str(a.get('name') or 'attachment')), format(max(1, round(len(data) / 1024)), ',d')))
-        body = ('<div class="paper"><h2>Attached files</h2><ul>%s</ul></div>' % ''.join(items) if items else '') + '<div class="paper">%s</div>' % _written(m.get('body') or m.get('plainBody'))
+        body = ('<div class="paper"><h2>Attached files</h2><ul>%s</ul></div>' % ''.join(items) if items else '') + '<div class="paper">%s</div>' % _written(m.get('marked') or m.get('body') or m.get('plainBody'), shown)
         meta = 'From %s%s%s' % (m.get('from') or '', ' <%s>' % m['fromEmail'] if m.get('fromEmail') else '', ', ' + m['sent'] if m.get('sent') else '')
         return _page(m.get('subject') or name, meta, '<p class="go"><a href="%s?download=1">Download the e-mail</a></p>' % html.escape(base) + body), 'text/html; charset=utf-8', name, True
     return _sheet(blob, ext, name, base + '?download=1')

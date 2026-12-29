@@ -22,7 +22,7 @@ ASK_FIRST = 60           # 1D38: … for one page or a page of text; 15 more for
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
 SWAP_WAIT = 4.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
 LOOK_TIME = 30.0         # 1D10: seconds from the start, for a page, that the second reader of a scan may take
-READ_VERSION = '1D41-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+READ_VERSION = '1D43-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -111,6 +111,7 @@ def _pdf_blocks(blob):
         import pymupdf as fitz
         import ai_page_reader
         import page_cells
+        import page_grid
         import page_image
         import quote_text_read as QT
         out, typed, pictures = [], [], 0
@@ -120,7 +121,7 @@ def _pdf_blocks(blob):
                 return whole
             for i, page in enumerate(pdf):
                 t = page.get_text('text')
-                exact = len(t.strip()) >= 50 and page_cells.genuine(page, t)
+                exact = len(t.strip()) >= 50 and page_cells.genuine(page, t) or 0 < len(t.strip()) < 80 and not page_grid.pictures(page)      # 1D43: a last page with only a name on it is no scan
                 if exact:
                     rows = page_cells.from_pdf(page)
                     typed.append('--- page %d of %d\n%s' % (i + 1, n, '\n'.join(r.wide for r in rows)))
@@ -186,10 +187,27 @@ def _blocks_for(blob, name):
         return [{'type': 'image', 'source': {'type': 'base64', 'media_type': kind, 'data': base64.b64encode(small).decode()}}]
     import eml_files
     if eml_files.is_mail(blob, name):
+        import mail_html
+        import mail_parts
         msg = eml_files.read(blob, name)
-        out = [{'type': 'text', 'text': 'E-mail from %s <%s>\nSent: %s\nSubject: %s\n\n%s' % (
-            msg.get('from', ''), msg.get('fromEmail', ''), msg.get('sent', '') or 'not known', msg.get('subject', ''), (msg.get('body') or '')[:30000])}]
-        for att in (msg.get('attachments') or [])[:6]:
+        see = mail_parts.view(msg)
+        by = {str(a.get('cid') or '').lower(): a for a in see['files'] if a.get('cid')}
+        out, put = [], set()
+        # 1D43: the message with the quotation first, each picture where it was pasted; then its files; the messages under it last, and said so
+        words = 'E-mail from %s <%s>\nSent: %s\nSubject: %s\n\n' % (msg.get('from', ''), msg.get('fromEmail', ''), msg.get('sent', '') or 'not known', msg.get('subject', ''))
+        at = 0
+        for m in mail_html.PIC_RX.finditer(see['text'][:30000]):
+            att = by.get(m.group(1).lower())
+            if att is None or id(att) in put or len(put) >= 6:
+                continue
+            put.add(id(att))
+            out.append({'type': 'text', 'text': words + mail_html.clean(see['text'][at:m.start()]) + '\n[the picture pasted here:]'})
+            words, at = '', m.end()
+            out.extend(_blocks_for(att.get('data') or b'', att.get('name') or ''))
+        rest = mail_html.clean(see['text'][at:30000])
+        if words or rest.strip():
+            out.append({'type': 'text', 'text': words + rest})
+        for att in [a for a in see['files'] if id(a) not in put][:max(1, 8 - len(put))]:
             data = att.get('data') or b''
             if _no_offer(data, msg.get('body') or ''):
                 out.append({'type': 'text', 'text': 'Attachment (no price in it, left out here): ' + str(att.get('name') or '')[:120]})
@@ -199,6 +217,14 @@ def _blocks_for(blob, name):
             if data.startswith(b'%PDF') or _image_type(data):
                 out.append({'type': 'text', 'text': 'Attachment: ' + str(att.get('name') or '')[:120]})
                 out.extend(_blocks_for(data, att.get('name') or ''))
+            elif re.search(r'\.docx$', str(att.get('name') or ''), re.I):                          # 1D43
+                try:
+                    import word_files
+                    more = '\n'.join(ln.replace('\t', ' | ') for ln in word_files.lines(data))[:40000]
+                except Exception:  # noqa: BLE001 — not a Word file that can be opened
+                    continue
+                if more.strip():
+                    out.append({'type': 'text', 'text': 'Attachment: %s\n\n%s' % (str(att.get('name') or '')[:120], more)})
             elif re.search(r'\.(?:xlsx|xlsm|xls|csv)$', str(att.get('name') or ''), re.I):       # 1D08: a price list attached as a workbook was not shown to it
                 try:
                     more = _sheet_blocks(data, att.get('name') or '')
@@ -206,6 +232,13 @@ def _blocks_for(blob, name):
                     continue
                 out.append({'type': 'text', 'text': 'Attachment: ' + str(att.get('name') or '')[:120]})
                 out.extend(more)
+        if see['newer']:
+            out.append({'type': 'text', 'text': 'Newer messages over it (a price or a validity said again here replaces the one above):\n\n' + see['newer'][:4000]})
+        if see['older'] and see['same']:
+            out.append({'type': 'text', 'text': 'The messages under it. The one above changes some prices and says the rest remains: every other fee and price of the supplier\'s last quotation here still holds:\n\n' + see['older'][:20000]})
+        elif see['older']:
+            out.append({'type': 'text', 'text': 'Older messages under it, for the route, the cargo and the names only — their prices were replaced or are not the supplier\'s, take none from here%s:\n\n%s'
+                        % ('' if see['told'] or see['files'] else ' unless the message above gives none', see['older'][:8000])})
         return out
     return _sheet_blocks(blob, name)
 
@@ -372,6 +405,7 @@ Rules:
 - An optional fee outside the total ("Import customs clearance (Optional) … RP 40 Juta per B/L") is a line too, cond "if".
 - Indonesian money: "Rp", "RP", "IDR" -> currency "IDR"; "juta" / "jt" = 1,000,000 and "ribu" / "rb" = 1,000 ("RP40 Juta" ->
   40000000); dots are thousands ("Rp 1.500.000" -> 1500000).
+- The same fee and price said in the e-mail and again in its attached file is ONE line (with what the file says of it).
 - Several services under one price ("inclusive of forwarding, customs, haulage, freight and delivery … per RT") are ONE line with
   "includes", not a line for each without a price.
 - A line marked "applicable if any …" whose amount IS added in the printed total is cond "" (it is charged).
@@ -643,12 +677,26 @@ def _said_in_mail(blob, name, blocks):
     return bool(own) and settled(own['mine'], own)
 
 
-def read_saving(blob, name='', later=False):
+def _mail_told(blob, name):
+    """{'mail': what of the e-mail was read} for an e-mail, else {}."""
+    import eml_files
+    try:
+        if not eml_files.is_mail(blob, name):
+            return {}
+        import mail_parts
+        msg = eml_files.read(blob, name)
+        return {'mail': {**mail_parts.told(msg), 'several': [{k: x[k] for k in ('name', 'ref')} for x in mail_parts.several(msg)]}}
+    except Exception:  # noqa: BLE001 — only said beside the reading
+        return {}
+
+
+def read_saving(blob, name='', later=False, split=False):
     """1D36 · right, quick, and for as little credit as the file allows. Two ways, never one after the other in vain:
       · a file with its own text whose fees the system can prove (they come to the printed total to the cent, every price is in a fee):
         the system's reading, in less than a second, without credit;
       · everything else — a scan, a photo, no printed total, anything left open: straight to the strong model, checked as before.
-    'cost': the calls of this file and what they came to in US$."""
+    'cost': the calls of this file and what they came to in US$.
+    split (1D43): the page can take the quotations of one e-mail apart (mail.several): nothing is read then, only their names are told."""
     import ai_agent
     import ai_usage
     import quote_text_read as QT
@@ -659,7 +707,10 @@ def read_saving(blob, name='', later=False):
         raise ValueError(sdi.refuse(blob, name))
     began = time.time()
     ai_usage.begin()
-    said = lambda out, ok: {**out, 'settled': ok, 'cost': ai_usage.spent(), 'seconds': round(time.time() - began, 1)}      # noqa: E731
+    mail = _mail_told(blob, name)
+    said = lambda out, ok: {**out, **mail, 'settled': ok, 'cost': ai_usage.spent(), 'seconds': round(time.time() - began, 1)}      # noqa: E731
+    if split and mail and mail['mail']['several']:
+        return said({'record': {'lines': []}}, False)                    # each is read for itself: the page asks for them one after another
     blocks = own = mine = None
     try:
         blocks = _blocks_for(blob, name)
@@ -668,6 +719,9 @@ def read_saving(blob, name='', later=False):
         mine = QT.read(blob, name, doc=own['doc']) if own else None
     except Exception:  # noqa: BLE001 — a file only Claude can read
         pass
+    if mail and mail['mail']['shut'] and not mail['mail']['from'] and not (mine and [l for l in mine['record'].get('lines') or [] if l.get('rate')]):
+        x = mail['mail']['shut'][0]                                      # 1D43: the quotation is in a file nobody can open: said at once, the AI not asked
+        raise ValueError('“%s” in this e-mail: %s' % (x['name'], x['why']))
     proven = bool(mine) and settled(mine['record'], own)
     ai = enabled() and not ai_agent.paused()
     if proven:

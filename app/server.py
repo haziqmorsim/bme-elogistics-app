@@ -3665,7 +3665,13 @@ class Handler(SimpleHTTPRequestHandler):
                     if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
                     name=unquote(self.headers.get('X-Original-Filename','')).strip()
                     import route_side                    # 1D36: the system when it can prove its reading (no credit), else the strong model at once
-                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(self.rfile.read(length),name,later=self.headers.get('X-Check-Later')=='1')))   # 1D19
+                    blob=self.rfile.read(length);part=self.headers.get('X-Mail-Part','')
+                    if re.fullmatch(r'\d',part):          # 1D43: one of the several quotations in this e-mail, as the file it is
+                        import eml_files,mail_parts
+                        data,_=mail_parts.part(eml_files.read(blob,name),int(part))
+                        self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(len(data)));self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store')
+                        self.end_headers();self.wfile.write(data);return
+                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(blob,name,later=self.headers.get('X-Check-Later')=='1',split=self.headers.get('X-Mail-Split')=='1')))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
             fm=re.fullmatch(r'/api/quote-records/files/(record|lorry)/([a-fA-F0-9-]{36})',url)
@@ -3789,7 +3795,9 @@ class Handler(SimpleHTTPRequestHandler):
                 import scan_progress as _sp
                 _sp.follow(re.sub(r'[^A-Za-z0-9-]','',self.headers.get('X-Scan-Job',''))[:40] or None)
                 blob=self.rfile.read(length)
-                try:out=sdi.extract(blob,name,store=False,with_pages=True)
+                try:
+                    out=sdi.extract(blob,name,store=False,with_pages=True)
+                    for p in list(out.get('pages') or [])+[p for s in out.get('sources') or [] for p in s.get('pages') or []]:p.pop('ruled',None);p.pop('near',None)      # 1D43: the server's own second ways to read a table
                 finally:_sp.follow(None)
                 try:
                     # 1C36: one supplier quotation is used for one quotation only — say where it was used before

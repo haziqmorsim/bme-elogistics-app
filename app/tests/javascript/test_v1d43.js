@@ -1,0 +1,20 @@
+// 1D43 · the page that scans quotations: two quotations in one e-mail open one after another, what of an e-mail was read is said
+const fs = require('fs'), path = require('path');
+let passed = 0, failed = 0;
+const check = (n, ok, info) => { if (ok) passed++; else { failed++; console.log('FAIL', n, info || ''); } };
+const src = fs.readFileSync(path.join(__dirname, '../../web/quote_records.js'), 'utf8');
+check('the page says it can take quotations apart, and asks for each by its number', src.includes("'X-Mail-Split': '1'") && src.includes("'X-Mail-Part': String(k)"));
+const mailFrom = eval(src.match(/const mailFrom = (.+?);\n/)[1]);
+check('what was read, in words', mailFrom(['the message']) === 'the message' && mailFrom(['the message', 'A.pdf']) === 'the message and A.pdf' && mailFrom(['a', 'b', 'c']) === 'a, b and c');
+const at = src.indexOf('function more(f, got)'), body = src.slice(at, src.indexOf('function qRead', at));
+const run = new Function('S', 'f', 'got', 'toast', 'esc', 'qItem', 'render', 'qAhead', 'setTimeout', body.replace(/^function more\(f, got\) \{/, '').replace(/\}\s*$/, ''));
+const go = (S, f, got) => { const said = []; run(S, f, got, m => said.push(m), x => x, x => ({ file: x, name: x.name, st: 'wait' }), () => {}, () => {}, () => {}); return said; };
+let S = { queue: null }; go(S, {}, { fileName: 'A.pdf', more: [{ name: 'B.pdf' }] });
+check('the second one waits behind the first', S.queue && S.queue.i === 0 && S.queue.items.map(x => x.name + ':' + x.st).join() === 'A.pdf:on,B.pdf:wait', JSON.stringify(S));
+S = { queue: { i: 0, items: [{ name: 'mail.msg', st: 'on' }, { name: 'C.pdf', st: 'wait' }] } }; go(S, {}, { fileName: 'A.pdf', more: [{ name: 'B.pdf' }] });
+check('in a row of files it stands right after its own', S.queue.items.map(x => x.name).join() === 'A.pdf,B.pdf,C.pdf', JSON.stringify(S));
+S = { queue: null }; const said = go(S, { id: 'x' }, { fileName: 'A.pdf', more: [{ name: 'B.pdf' }] });
+check('a record that is being changed keeps to one and says so', !S.queue && /holds 2 quotations/.test(said[0]), said);
+check('a file of the e-mail that nobody can open is said', src.includes('in this e-mail was not read.'));
+console.log(`1D43 page: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

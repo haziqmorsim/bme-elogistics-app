@@ -137,7 +137,17 @@ def _prop(ole, idx, tag):
     return None
 
 
-def _html_to_text(html):
+def _html_to_text(html, marked=False):
+    """1D43: the page read as it is seen (mail_html); marked: with the places of its pictures."""
+    import mail_html
+    try:
+        text = mail_html.read(html)[0]
+        return text if marked else mail_html.clean(text)
+    except Exception:  # noqa: BLE001 — a page nobody can follow: its words, as before
+        return _tags_out(html)
+
+
+def _tags_out(html):
     html = re.sub(r'(?is)<(script|style|head)[^>]*>.*?</\1>', ' ', html)
     # V1C22: a table cell keeps its paragraphs on one line (Outlook writes <td><p>…</p><p>…</p></td>), so a table
     # row comes out as one line with its cells separated by tabs
@@ -215,7 +225,7 @@ def _rtf_walk(rtf):
     dest_skip = 0                         # depth of an ignorable destination ({\\*\\…}, fonttbl, colortbl …)
     depth = 0
     html_tag_depth = None
-    uc_skip = 0
+    uc_skip = struck = 0
     while i < n:
         ch = text[i]
         if ch == '{':
@@ -236,6 +246,8 @@ def _rtf_walk(rtf):
                 dest_skip = 0
             skip_rtf, html_tag_depth = stack.pop() if stack else (False, None)
             depth -= 1
+            if struck > depth:
+                struck = 0
             i += 1
             continue
         if ch == '\\':
@@ -263,15 +275,21 @@ def _rtf_walk(rtf):
                 emit = {'~': '\xa0', '-': '', '_': '-', '\n': '', '\r': ''}.get(sym, sym)
             elif word in ('par', 'line', 'row') and not in_tag:
                 emit = '\n'
+            elif word in ('par', 'line'):                                  # 1D43: a line break of the page's own source: "The" / "<b>Example Group"
+                emit = '\n'
             elif word == 'cell' and not in_tag:
                 emit = '\t'
             elif word == 'tab':
                 emit = '\t'
+            elif word in ('strike', 'striked') and not from_html:          # 1D43: an old price crossed out
+                struck = depth if arg != '0' else 0
+            elif word == 'plain' and struck:
+                struck = 0
             elif word == 'u' and arg is not None:
                 v = int(arg)
                 emit = chr(v + 65536 if v < 0 else v)
                 uc_skip = 1
-            if emit is not None:
+            if emit is not None and (not struck or emit in '\n\t'):
                 out.append(emit)
             continue
         if ch in '\r\n':
@@ -284,12 +302,13 @@ def _rtf_walk(rtf):
             uc_skip -= 1
             i += 1
             continue
-        out.append(ch)
+        if not struck:
+            out.append(ch)
         i += 1
     return ''.join(out), from_html
 
 
-def _rtf_to_text(rtf):
+def _rtf_to_text(rtf, marked=False):
     """Readable text from PR_RTF_COMPRESSED: tables keep one row per line, cells separated by tabs."""
     raw = rtf_decompress(rtf)
     if not raw:
@@ -299,70 +318,93 @@ def _rtf_to_text(rtf):
     except Exception:
         return ''
     if from_html:
-        return _html_to_text(text)
+        return _html_to_text(text, marked)
     text = '\n'.join(l.strip(' \t') for l in text.replace('\xa0', ' ').split('\n'))
     return re.sub(r'\n\s*\n+', '\n', text).strip()
 
 
-def _sent(ole):
+def _sent(ole, at=0):
     """1C85 · when the e-mail was sent (PR_CLIENT_SUBMIT_TIME, else delivered): 'YYYY-MM-DD HH:MM' in Malaysian time, or ''."""
     import datetime
-    i = ole.find(0, '__properties_version1.0')
+    i = ole.find(at, '__properties_version1.0')
     if i is None:
         return ''
     raw = ole.read(ole.entries[i])
     for want in (0x00390040, 0x0E060040):
-        for off in range(32, len(raw) - 15, 16):
+        for off in range(24 if at else 32, len(raw) - 15, 16):
             if int.from_bytes(raw[off:off + 4], 'little') == want:
                 ft = int.from_bytes(raw[off + 8:off + 16], 'little')
                 if ft:
-                    t = datetime.datetime(1601, 1, 1) + datetime.timedelta(microseconds=ft // 10) + datetime.timedelta(hours=8)
+                    try:
+                        t = datetime.datetime(1601, 1, 1) + datetime.timedelta(microseconds=ft // 10) + datetime.timedelta(hours=8)
+                    except OverflowError:
+                        continue
                     return t.strftime('%Y-%m-%d %H:%M')
     return ''
+
+
+def _from_html(raw):
+    """The HTML of a message in the letters it was written in."""
+    if not isinstance(raw, bytes):
+        return raw
+    said = re.search(rb'(?i)charset\s*=\s*["\']?([\w-]+)', raw[:4000])
+    for enc in ('utf-8', said.group(1).decode('ascii', 'replace') if said else 'cp1252', 'cp1252'):
+        try:
+            return raw.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return raw.decode('latin-1')
 
 
 def read_msg(blob):
     ole = Ole(blob)
     if ole.find(0, '__properties_version1.0') is None:
         raise OleError('This is not an Outlook e-mail (.msg)')
-    body = _prop(ole, 0, '1000') or ''
-    html = _prop(ole, 0, '1013')
-    if isinstance(html, bytes):
-        for enc in ('utf-8', 'cp1252'):
-            try:
-                html = html.decode(enc)
-                break
-            except UnicodeDecodeError:
-                continue
-    html_text = _html_to_text(html) if isinstance(html, str) and html.strip() else ''
-    if not html_text:
+    return _message(ole, 0)
+
+
+def _message(ole, at, deep=0):
+    """The message in the storage `at`: 0 the file itself, else an e-mail attached to it (1D43: its words and files were lost)."""
+    body = _prop(ole, at, '1000') or ''
+    if isinstance(body, bytes):
+        body = body.decode('utf-8', 'replace')
+    html = _from_html(_prop(ole, at, '1013'))
+    marked = _html_to_text(html, True) if isinstance(html, str) and html.strip() else ''
+    if not marked:
         # V1C22: most Outlook mails carry no HTML part, only compressed RTF (which holds the HTML). Its tables keep
         # their rows; the plain body puts every table cell on a line of its own, which no reader can put back together.
         try:
-            html_text = _rtf_to_text(_prop(ole, 0, '1009'))
+            marked = _rtf_to_text(_prop(ole, at, '1009'), True)
         except Exception:
-            html_text = ''
-    atts = []
-    for i in ole.children(0):
+            marked = ''
+    import eml_files
+    atts, inner = [], []
+    for i in ole.children(at):
         e = ole.entries[i]
         if e['type'] != 1 or not e['name'].startswith('__attach_version1.0_'):
+            continue
+        within = ole.find(i, '__substg1.0_3701000D')
+        if within is not None:
+            if deep < 3 and ole.find(within, '__properties_version1.0') is not None:
+                try:
+                    inner.append(_message(ole, within, deep + 1))
+                except Exception:  # noqa: BLE001 — the message round it stands
+                    pass
             continue
         name = _prop(ole, i, '3707') or _prop(ole, i, '3704') or _prop(ole, i, '3001') or 'attachment'
         data = _prop(ole, i, '3701')
         if isinstance(data, bytes) and data:
-            atts.append({'name': str(name).strip()[:160], 'data': data, 'size': len(data)})
-    return {
-        'subject': (_prop(ole, 0, '0037') or '').strip(),
-        'from': (_prop(ole, 0, '0C1A') or _prop(ole, 0, '0042') or '').strip(),
-        'fromEmail': (_prop(ole, 0, '5D01') or _prop(ole, 0, '0C1F') or '').strip(),
-        'to': (_prop(ole, 0, '0E04') or '').strip(),
-        'sent': _sent(ole),
-        # V1C22: the text rebuilt from the HTML / RTF keeps table rows together; use it whenever the mail has a table
-        'body': html_text if html_text and (not body.strip() or re.search(r'(?m)^[^\n]*\t[^\n]*\t', html_text)) else body,
-        'plainBody': body,
-        'htmlText': html_text,
+            cid = _prop(ole, i, '3712')
+            atts.append({'name': str(name).strip()[:160], 'data': data, 'size': len(data), 'cid': cid.strip() if isinstance(cid, str) else ''})
+    text = lambda tag: str(_prop(ole, at, tag) or '')      # noqa: E731
+    return eml_files.whole({
+        'subject': text('0037').strip(),
+        'from': (text('0C1A') or text('0042')).strip(),
+        'fromEmail': (text('5D01') or text('0C1F')).strip(),
+        'to': text('0E04').strip(),
+        'sent': _sent(ole, at),
         'attachments': atts,
-    }
+    }, body, marked, inner)
 
 
 # ───────────────────────── Excel 97-2003 .xls (BIFF8) ─────────────────────────

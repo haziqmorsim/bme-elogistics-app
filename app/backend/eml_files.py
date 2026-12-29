@@ -8,7 +8,10 @@ import datetime
 import email
 import email.policy
 import email.utils
+import io
 import re
+import threading
+import zipfile
 
 OLE = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
 _HEAD = re.compile(rb'(?im)^(?:received|return-path|delivered-to|mime-version|message-id|from|date|subject|to|x-[a-z0-9-]+|arc-[a-z-]+|dkim-signature|authentication-results|content-type|thread-topic)\s*:')
@@ -39,6 +42,61 @@ def _text(part):
         return raw.decode('latin-1', 'replace')
 
 
+def whole(msg, plain, marked, inner=()):
+    """1D43 · one message put together: the words a person reads, the messages attached to it under them, and the files inside a .zip or
+    an e-mail attached as a file. 'body': the words; 'marked': the same with the place of each picture (mail_html.PIC)."""
+    import mail_html
+    plain = str(plain or '').replace('\r\n', '\n').replace('\r', '\n').replace('\xa0', ' ')
+    html_text = mail_html.clean(marked)
+    # the text part puts every table cell on a line of its own and shows what is crossed out: the page itself is read when it has the words
+    count = lambda t: len(re.findall(r'\w+', t))      # noqa: E731
+    use = marked if html_text.strip() and (not plain.strip() or re.search(r'(?m)^[^\n]*\S\t+[^\n]*\S', html_text) or count(html_text) >= .6 * count(plain)) else plain
+    msg = {**msg, 'attachments': list(msg.get('attachments') or [])}
+    inner, atts = list(inner), []
+    for a in msg['attachments']:
+        more = _opened(a)
+        if more is None:
+            atts.append(a)
+        elif isinstance(more, dict):
+            inner.append(more)
+        else:
+            atts += more
+    for m in inner:
+        use += '\n\nFrom: %s <%s>\nSent: %s\nSubject: %s\n\n%s' % (m.get('from') or '', m.get('fromEmail') or '', m.get('sent') or '', m.get('subject') or '', m.get('marked') or m.get('body') or '')
+        atts += m.get('attachments') or []
+    return {**msg, 'body': mail_html.clean(use), 'marked': use, 'plainBody': plain, 'htmlText': html_text, 'attachments': atts[:MAX_ATTACHMENTS]}
+
+
+_OPENING = threading.local()
+
+
+def _opened(att):
+    """An e-mail attached as a file → the message; a .zip → its quotation files; None: the file as it is."""
+    data, name = att.get('data') or b'', str(att.get('name') or '')
+    low = name.lower()
+    deep = getattr(_OPENING, 'deep', 0)
+    if deep >= 3:
+        return None
+    _OPENING.deep = deep + 1
+    try:
+        if low.endswith('.eml') or low.endswith('.msg') and data[:8] == OLE:
+            return read(data, name)
+        if low.endswith('.zip') and data[:2] == b'PK':
+            out = []
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                for i in z.infolist():
+                    n = i.filename.rsplit('/', 1)[-1]
+                    if len(out) < 8 and not n.startswith('.') and re.search(r'\.(?:pdf|xlsx?|xlsm|csv|docx|png|jpe?g|tiff?)$', n, re.I) and 0 < i.file_size <= 25 * 1024 * 1024 and not i.flag_bits & 1:
+                        got = z.read(i)
+                        out.append({'name': n[:160], 'data': got, 'size': len(got), 'cid': ''})
+            return out or None
+    except Exception:  # noqa: BLE001 — it stays a file that cannot be read
+        return None
+    finally:
+        _OPENING.deep = deep
+    return None
+
+
 def read_eml(blob):
     import ole_files
     msg = email.message_from_bytes(blob.lstrip(b'\xef\xbb\xbf\r\n '), policy=email.policy.default)
@@ -51,10 +109,7 @@ def read_eml(blob):
             kind = part.get_content_type()
             if kind == 'message/rfc822':                              # forwarded as an attachment: its words follow
                 try:
-                    sub = part.get_content()
-                    got = read_eml(sub.as_bytes())
-                    inner.append('\nFrom: %s <%s>\nSent: %s\nSubject: %s\n\n%s' % (got['from'], got['fromEmail'], got['sent'], got['subject'], got['body']))
-                    atts.extend(got['attachments'])
+                    inner.append(read_eml(part.get_content().as_bytes()))
                 except Exception:  # noqa: BLE001
                     pass
                 continue
@@ -70,12 +125,8 @@ def read_eml(blob):
                 data = part.get_payload(decode=True)
                 if data and len(atts) < MAX_ATTACHMENTS:
                     ext = {'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg'}.get(kind, '')
-                    atts.append({'name': str(name or 'attachment' + ext).strip()[:160], 'data': data, 'size': len(data)})
+                    atts.append({'name': str(name or 'attachment' + ext).strip()[:160], 'data': data, 'size': len(data), 'cid': str(part.get('Content-ID') or '').strip(' <>')})
     walk(msg)
-    body = '\n'.join(plain).replace('\r\n', '\n').replace('\r', '\n').replace('\xa0', ' ')
-    html_text = ole_files._html_to_text('\n'.join(html)) if html else ''
-    # the text part puts every table cell on a line of its own: a message with a table is read from its HTML (as for .msg)
-    use = html_text if html_text and (not body.strip() or re.search(r'(?m)^[^\n]*\t[^\n]*\t', html_text)) else body
     who, addr = email.utils.parseaddr(str(msg.get('From') or ''))
     try:
         when = email.utils.parsedate_to_datetime(str(msg.get('Date')))
@@ -84,8 +135,8 @@ def read_eml(blob):
         sent = when.strftime('%Y-%m-%d %H:%M')
     except Exception:  # noqa: BLE001
         sent = ''
-    return {'subject': re.sub(r'\s+', ' ', str(msg.get('Subject') or '')).strip(), 'from': who.strip(), 'fromEmail': addr.strip(), 'to': str(msg.get('To') or '').strip()[:300],
-            'sent': sent, 'body': use + ''.join(inner), 'plainBody': body, 'htmlText': html_text, 'attachments': atts}
+    return whole({'subject': re.sub(r'\s+', ' ', str(msg.get('Subject') or '')).strip(), 'from': who.strip(), 'fromEmail': addr.strip(), 'to': str(msg.get('To') or '').strip()[:300],
+                  'sent': sent, 'attachments': atts}, '\n'.join(plain), '\n'.join(ole_files._html_to_text(h, True) for h in html), inner)
 
 
 def read(blob, name=''):

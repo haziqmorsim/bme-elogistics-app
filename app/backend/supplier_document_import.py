@@ -521,6 +521,9 @@ def _pages_for(blob, name, ai=True):
         return {'kind': 'pdf', **quote_pages.pdf_pages(blob, ai=ai)}
     if low.endswith(('.xlsx', '.xlsm')) or (blob.startswith(b'PK') and not low.endswith(('.docx', '.pptx', '.zip'))):
         return {'kind': 'excel', **_excel_pages(blob, ai)}
+    if low.endswith('.docx') and blob.startswith(b'PK'):           # 1D43: a Word file in an e-mail
+        import word_files
+        return {'kind': 'word', **word_files.pages(blob)}
     if low.endswith('.csv'):
         rows = [r for r in csv.reader(io.StringIO(blob.decode('utf-8-sig', errors='replace')))][:400]
         return {'kind': 'excel', **quote_pages.sheet_pages([('CSV', rows)])}
@@ -579,10 +582,10 @@ def _worth_reading(att, told):
 def extract_email(blob, ai=True, name=''):
     """An e-mail (.msg, 1D06: .eml): the body text plus every attached PDF / Excel / picture, each as its own source."""
     import eml_files
-    import quote_text_read
+    import mail_parts
     msg = eml_files.read(blob, name)
-    told = quote_text_read._offers(quote_text_read._latest_message(msg['body']).split('\n'))
-    atts = [a for a in msg['attachments'] if _worth_reading(a, told)][:12]
+    see = mail_parts.view(msg)
+    atts = see['files'][:12]           # 1D43: without the logos and the pictures of the messages under it
 
     def one(att):
         try:
@@ -604,9 +607,11 @@ def extract_email(blob, ai=True, name=''):
             continue
         if doc and any(p['lines'] for p in doc['pages']):
             sources.append({'name': att['name'], **doc})
+    import quote_text_read
+    sources = quote_text_read.quotation_first(sources)
     return {'kind': 'email', 'subject': msg['subject'][:300], 'from': msg['from'][:120], 'fromEmail': msg['fromEmail'][:160],
             'senderCompany': _sender_company(msg['body'], msg['fromEmail']), 'body': msg['body'][:60000], 'sources': sources,
-            'sent': str(msg.get('sent') or '')[:16], 'pages': [], 'drafts': []}
+            'sent': str(msg.get('sent') or '')[:16], 'at': see['at'], 'pages': [], 'drafts': []}
 
 
 def _no_text_tip():

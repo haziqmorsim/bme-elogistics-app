@@ -193,7 +193,7 @@ class Row:
     __slots__ = ('cells', 'text', 'page', 'y', 'ocr', 'src', 'last1', 'y1', 'alt')
 
     def __init__(self, cells, page=1, y=0.0, ocr=False, src=''):
-        self.cells = [{'t': rupiah(re.sub(r'\s+', ' ', str(c.get('t') or '')).strip()), 'x0': float(c.get('x0') or 0), 'x1': float(c.get('x1') or 0)}
+        self.cells = [{'t': _rooms(rupiah(re.sub(r'\s+', ' ', str(c.get('t') or '')).strip())), 'x0': float(c.get('x0') or 0), 'x1': float(c.get('x1') or 0)}
                       for c in cells if str(c.get('t') or '').strip()]
         self.cells.sort(key=lambda c: c['x0'])
         self.text = ' '.join(c['t'] for c in self.cells)
@@ -201,7 +201,20 @@ class Row:
         self.last1, self.y1 = (self.cells[0]['x1'] if self.cells else 0.0), self.y
 
 
-_MAIL_HEAD = re.compile(r'^[\s>|*]*(?:from|sent|date|to|cc|bcc|subject|importance|attachments?|dari|daripada|dihantar|tarikh|kepada|perkara)\s*\*?\s*:', _F)
+# 1D43 · "RM 1203, 12/F, Example Building" in a signature or a letterhead is a room, not RM 1,203
+_ROOM = re.compile(r"(?<![\w/])RM\.?\s*(?=\d{1,4}(?:\s*[-/&]\s*\d{1,4})?[A-Z]?\s*,?\s*(?:\d{1,2}\s*(?:st|nd|rd|th)?\s*/?\s*(?:F\b|FL\b|FLOOR)|LEVEL\b|FLOOR\b|BLOCK\b|BLK\b|WISMA\b|MENARA\b|(?:[A-Z][\w'&.-]*\s+){1,4}(?:BUILDING|BLDG|TOWER|CENTRE|CENTER|PLAZA|MANSION|ROAD|STREET)\b))", _F)
+
+
+def _rooms(t):
+    return _ROOM.sub('Room ', t) if 'RM' in t.upper() else t
+
+
+# (1D43: also as the mail programs of China, Taiwan, Vietnam and Germany write them)
+_K_FROM = r'from|dari|daripada|von|t\u1eeb|\u53d1\u4ef6\u4eba|\u5bc4\u4ef6\u8005|\u5bc4\u4ef6\u4eba'
+_K_SENT = r'sent|date|dihantar|tarikh|tanggal|gesendet|datum|ng\u00e0y|\u0111\u00e3 g\u1eedi|\u53d1\u9001\u65f6\u95f4|\u53d1\u9001\u65e5\u671f|\u65e5\u671f|\u65f6\u95f4|\u5bc4\u4ef6\u65e5\u671f|\u50b3\u9001\u6642\u9593|\u65e5\u671f'
+_K_SUBJ = r'subject|perkara|subjek|betreff|ch\u1ee7 \u0111\u1ec1|\u4e3b\u9898|\u4e3b\u65e8'
+_MAIL_HEAD = re.compile(r'^[\s>|*]*(?:' + _K_FROM + '|' + _K_SENT + '|' + _K_SUBJ + r'|to|cc|bcc|importance|attachments?|kepada|an|\u0111\u1ebfn|\u6536\u4ef6\u4eba|\u6284\u9001|\u526f\u672c|\u9644\u4ef6)\s*\*?\s*[:\uff1a]', _F)
+_GMAIL_TOP = re.compile(r'^[\s>|*]*(?P<n>[^:<>@\t]{2,60}?)\s*<(?P<e>[^<>@\s]+@[^<>\s]+)>\s+(?P<d>\D{0,16}\d.{6,30}?\d{1,2}[:.]\d{2}.{0,12})$')          # a message printed from Gmail
 _MAIL_CUT = re.compile(r'^[\s>|]*(?:-{3,}\s*(?:original\s+message|forwarded\s+message)\s*-{3,}|begin\s+forwarded\s+message\s*:|on\s.{6,80}\swrote:|pada\s.{6,80}\smenulis:|_{8,})\s*$', _F)
 
 
@@ -213,15 +226,17 @@ def _thread(lines):
     while i < n:
         ln = str(lines[i])
         hit = bool(_MAIL_CUT.match(ln))
-        if not hit and re.match(r'^[\s>|*]*(?:from|dari|daripada)\s*\*?\s*:', ln, _F):
+        if not hit and re.match(r'^[\s>|*]*(?:' + _K_FROM + r')\s*\*?\s*[:\uff1a]', ln, _F):
             near = [str(x) for x in lines[i + 1:i + 5]]
-            hit = '@' in ln and any(_MAIL_HEAD.match(x) for x in near) or any(re.match(r'^[\s>|*]*(?:sent|dihantar|subject|perkara)\s*\*?\s*:', x, _F) for x in near)
+            hit = '@' in ln and any(_MAIL_HEAD.match(x) for x in near) or any(re.match(r'^[\s>|*]*(?:' + _K_SENT.replace('date|', '').replace('tarikh|', '') + '|' + _K_SUBJ + r')\s*\*?\s*[:\uff1a]', x, _F) for x in near)
+        if not hit and _GMAIL_TOP.match(ln):
+            hit = any(re.match(r'^[\s>|*]*(?:to|kepada)\s*:', str(x), _F) for x in lines[i + 1:i + 3])
         if not hit:
             i += 1
             continue
         k, subject = i, ''
         while k < n and (k == i or not str(lines[k]).strip() or _MAIL_HEAD.match(str(lines[k])) or _MAIL_CUT.match(str(lines[k]))):
-            if re.match(r'^[\s>|*]*(?:subject|perkara)\s*\*?\s*:', str(lines[k]), _F):
+            if re.match(r'^[\s>|*]*(?:' + _K_SUBJ + r')\s*\*?\s*[:\uff1a]', str(lines[k]), _F):
                 subject = re.sub(r'^[\s>|*]+', '', str(lines[k]))
             k += 1
         starts.append((i, k, subject))
@@ -234,29 +249,81 @@ def _thread(lines):
     return [x for x in out if any(str(y).strip() for y in lines[x[0]:x[1]])] or [(0, n, '')]
 
 
+_FIGURE = re.compile(r'(?:(?:' + CUR + r')\s*)?(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2})', _F)
+
+
 def _offers(lines):
-    """Is a price in these lines (a telephone number is none)?"""
+    """Is a price in these lines (a telephone number is none)? 1D43: a table says "Rate (RM)" once, over figures that stand alone."""
+    lines = [_rooms(str(x)) for x in lines]
+    rows = [x for x in ([c.strip() for c in re.split(r'\t+|\s{3,}', str(ln)) if c.strip()] for ln in lines) if len(x) > 1]
+    if any(re.search(r'[A-Za-z]{3}', x[0] + x[1]) and any(_FIGURE.fullmatch(c) for c in x[1:]) for x in rows) and PRICED.search('\n'.join(' '.join(x) for x in rows)):
+        return True
+    if any(re.search(r"(?<![\d.,/-])\d[\d,]*(?:\.\d{1,2})?\s*/\s*(?:(?:20|40|45)\s*(?:'|gp|hc|hq|ft|dc)|cntrs?\b|ctr\b|cont(?:ainer)?s?\b|cbm\b|m3\b|w/m\b|rt\b|b/?l\b|sets?\b|trips?\b|shpt\b|shipment\b)", x, _F) for x in lines):
+        return True                                                       # "O/F 1250/20gp", "Seal 25/cntr"
     return any(QP.priced(re.sub(r'^\s*(?:>\s?)+', '', str(x))) and not re.search(r'\b(?:tel|fax|h/?p|phone|mobile)\b\s*[:.]', str(x), _F) for x in lines)
 
 
-def _latest_message(body):
+def _latest_message(body, at=None):
     """The message of an e-mail thread the quotation is in: the latest one (a requote replaces the first quote) — or, 1D06, when it
-    has no price ("FYI, see below"), the next one under it that has."""
+    has no price ("FYI, see below"), the next one under it that has. at (1D43): the message it is, when mail_parts.view knows it
+    (a picture of the prices pasted into it)."""
     lines = str(body or '').split('\n')
     parts = _thread(lines)
     if len(parts) == 1 and parts[0][0] == 0 and parts[0][1] == len(lines):
         return str(body or '')
-    a, b, subject = next((x for x in parts if _offers(lines[x[0]:x[1]])), parts[0])
+    a, b, subject = parts[at] if at is not None and 0 <= at < len(parts) else next((x for x in parts if _offers(lines[x[0]:x[1]])), parts[0])
     return '\n'.join(([subject] if subject else []) + [re.sub(r'^\s*(?:>\s?)+', '', x) for x in lines[a:b]])
 
 
-def _one_message(rows):
-    """The same for an e-mail printed to PDF or photographed: the rows of the message with the quotation."""
-    lines = [r.text for r in rows]
+# the browser's own line at the top and the foot of a printed e-mail: "15/12/2026, 10:20   Mail - Example - Outlook", "https://… 1/3"
+_PRINTED_BY = re.compile(r'^\W*(?:\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4},?\s+\d{1,2}[:.]\d{2}(?:\s*[ap]m)?\b.*\b(?:mail|outlook|gmail|re|fw|fwd)\b.*|(?:https?://|about:blank|file:///)\S*(?:\s+(?:page\s+)?\d{1,3}\s*(?:/|of)\s*\d{1,3})?)\W*$', _F)
+
+
+def _mail_top(lines, a):
+    """1D43 · the head of the message that begins at line a, from the lines over it: {'sent', 'from', 'fromEmail', 'subject'}."""
+    out, k = {}, a - 1
+    while k >= 0 and a - k <= 9 and (_MAIL_HEAD.match(lines[k]) or _MAIL_CUT.match(lines[k]) or _GMAIL_TOP.match(lines[k]) or not lines[k].strip()):
+        t = re.sub(r'^[\s>|*]+', '', lines[k])
+        m = _GMAIL_TOP.match(t)
+        if m:
+            out.update({'from': m.group('n').strip(), 'fromEmail': m.group('e'), 'sent': iso_date(m.group('d'))})
+        m = re.match(r'(?P<k>[^:\uff1a]{2,12})\s*\*?\s*[:\uff1a]\s*(?P<v>.*)$', t)
+        if m:
+            key, v = m.group('k').strip(' *').lower(), m.group('v').strip(' *')
+            if re.fullmatch(_K_FROM, key, _F):
+                two = re.search(r'\s(?:' + _K_SENT + r')\s*[:\uff1a]\s*(.{6,60})$', v, _F)                      # both on one line
+                if two:
+                    out['sent'], v = iso_date(two.group(1)), v[:two.start()]
+                at = re.search(r'[\w.+-]+@[\w.-]+\w', v)
+                out.update({'from': re.split(r'[<\[(]|\S+@', v)[0].strip(' "\''), 'fromEmail': at.group(0) if at else ''})
+            elif re.fullmatch(_K_SENT, key, _F):
+                out['sent'] = iso_date(v)
+            elif re.fullmatch(_K_SUBJ, key, _F):
+                out['subject'] = re.sub(r'^\s*(?:(?:re|fw|fwd)\s*:\s*)+', '', v, flags=_F)
+        k -= 1
+    return out
+
+
+def _one_message(rows, doc=None):
+    """The same for an e-mail printed to PDF or photographed: the rows of the message with the quotation. 1D43: what its head says (when it was
+    sent, by whom, about what) goes to doc, as for the e-mail itself."""
+    lines = ['\t'.join(c['t'] for c in r.cells) for r in rows]
     parts = _thread(lines)
     if len(parts) == 1 and parts[0][0] == 0 and parts[0][1] == len(lines):
         return rows
     a, b, _s = next((x for x in parts if _offers(lines[x[0]:x[1]])), parts[0])
+    top = _mail_top(lines, a) if doc is not None else {}
+    k = next((i for i, x in enumerate(parts) if x[0] == a), 0)
+    while k > 0 and re.search(r'boiler\s*mech|bmgreentech', str(top.get('fromEmail') or ''), _F):      # the answers written into our own list: the message over it is the supplier's
+        k -= 1
+        over = _mail_top(lines, parts[k][0])
+        if over.get('fromEmail'):
+            top = {**top, **over}
+    if top.get('sent') or top.get('fromEmail'):
+        doc.update({k: v for k, v in top.items() if v and not doc.get(k)})
+        if doc.get('fromEmail') and not doc.get('senderCompany') and not re.search(r'boiler\s*mech|bmgreentech', doc['fromEmail'], _F):
+            import supplier_document_import as sdi
+            doc['senderCompany'] = sdi._sender_company('\n'.join(lines), doc['fromEmail'])
     sub = [r for r in rows[:a] if re.match(r'^[\s>|*]*(?:subject|perkara)\s*:', r.text, _F)][-1:]
     return sub + rows[a:b]
 
@@ -404,7 +471,7 @@ def rows_of(doc):
     """Every printed line of the document in reading order: the e-mail's latest message first, then its pages and the
     pages of its attachments. OCR lines a few points apart (a skewed scan) are put back on one row."""
     rows = []
-    body = _latest_message(doc.get('body') or '')
+    body = _latest_message(doc.get('body') or '', doc.get('at'))
     for i, ln in enumerate(_unwrap(body)):
         if ln.strip():
             # a table pasted into an e-mail: its columns apart by tabs (or wide gaps)
@@ -415,18 +482,41 @@ def rows_of(doc):
         pages += [dict(p, _src=s.get('name') or '') for p in s.get('pages') or []]
     for pi, p in enumerate(pages, 1):
         lines = [Row([c for c in l.get('cells') or [] if not re.fullmatch(r'[\s|\[\]{}\\/_~`^]*', str(c.get('t') or ''))],
-                     page=pi, y=l.get('y') or 0, ocr=bool(p.get('ocr')), src=p.get('_src') or '') for l in p.get('lines') or []]
-        lines = [r for r in lines if r.cells]
+                     page=pi, y=l.get('y') or 0, ocr=bool(p.get('ocr')), src=p.get('_src') or '') for l in (p.get(doc.get('_ruled') or '') or p.get('lines')) or []]
+        lines = [r for r in lines if r.cells and not _PRINTED_BY.match(r.text)]
         if p.get('ocr'):
             lines = _close_gaps(_merge_ocr(lines))
         rows += _join_wrapped(_join_paragraphs(lines))
     if pages and not body.strip():
         whole = rows
-        rows = _one_message(rows)
+        rows = _one_message(rows, doc)
         if rows is not whole:
-            doc['_printed'] = [r.text for r in whole]                 # the thread as printed: our enquiry under the answer (_meta)
+            doc['_printed'] = ['\t'.join(c['t'] for c in r.cells) for r in whole]                 # the thread as printed: our enquiry under the answer (_meta)
+    if doc.get('_twice'):
+        rows = [r for r in rows if r.src not in doc['_twice']]
+    if doc.get('_quiet'):
+        rows = [r for r in rows if (r.src == 'body') != (doc['_quiet'] == 'body') or not _offers(['\t'.join(c['t'] for c in r.cells)])]
     import quote_grid
-    return _forms(_plain_forms(quote_grid.unfold(rows)))
+    return _forms(_plain_forms(quote_grid.unfold(_broken_labels(rows))))
+
+
+def _broken_labels(rows):
+    """1D43 · "Port of : HO CHI MINH," over "Discharge  VIETNAM": a label of the form at the top broken in a narrow column is one again."""
+    out = []
+    for r in rows:
+        p = out[-1] if out else None
+        if p is not None and len(out) <= 40 and p.page == r.page and p.src == r.src and 0 < r.y - p.y <= 20 and r.cells and p.cells:
+            k = next((k for k, c in enumerate(p.cells) if re.fullmatch(r'\W*(?:(?:port|place|date|mode|country)\s+of)\W*', c['t'], _F)
+                      and any(abs(c['x0'] - d['x0']) < 4 and re.fullmatch(r'\W*(?:loading|discharge|delivery|receipt|destination|origin|shipment|transport|quotation)\W*', d['t'], _F) for d in r.cells)), None)
+            if k is not None and all(any(abs(c['x0'] - d['x0']) < 14 for c in p.cells) for d in r.cells):
+                for d in r.cells:
+                    c = min(p.cells, key=lambda c: abs(c['x0'] - d['x0']))
+                    c['t'] = c['t'].rstrip() + ' ' + d['t'].strip()
+                    c['x1'] = max(c['x1'], d['x1'])
+                p.text = ' '.join(c['t'] for c in p.cells)
+                continue
+        out.append(r)
+    return out
 
 
 def _unwrap(body):
@@ -1368,7 +1458,7 @@ def _meta(rows, doc):
                 break
     if not out.get('date') and doc.get('date'):
         out['date'] = iso_date(doc.get('date'))
-    if not out.get('date') and doc.get('sent'):
+    if not out.get('date') and (doc.get('sent') or re.match(r'\s*(?:fw|fwd)\s*:', str(doc.get('subject') or ''), _F)):
         # 1C93: an e-mail with no date printed: the day it was sent — a forwarded one, the day the quotation in it was sent
         sent = iso_date(str(doc.get('sent'))[:10])
         if re.match(r'\s*(?:fw|fwd)\s*:', str(doc.get('subject') or ''), _F):
@@ -1540,7 +1630,11 @@ def _meta(rows, doc):
         for r in info[:first_head if first_head is not None else 14] + [x for x in info[:25] if x.text == subject]:
             if not re.search(r'\b(?:import|export|lcl|fcl|haulage|transport\w*|delivery|shipment|rates?|freight|lorry|truck\w*|air|sea|land|cargo)\b', r.text, _F):
                 continue
-            m = re.search(r'(?:^|[,;:]\s*)([A-Z][\w.&\' ]{1,40}?)\s+to\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*[:.,;(]|\s*$|\s+(?:via|per|by|for|untuk)\b)', _whole_places(r.text))
+            line = _whole_places(r.text)
+            line = re.sub(r'^\W*(?:' + _K_SUBJ + r')\s*[:\uff1a]\s*(?:(?:re|fw|fwd)\s*:\s*)*', '', line, flags=_F)
+            if r.text == subject or line != _whole_places(r.text):                            # 1D43: "RFQ sea freight Port A to Port B": the place begins after the words of the matter
+                line = re.sub(r'^(?:(?:rfq|rfp|request|for|quotation|quote|enquiry|inquiry|urgent|new|revised|sea|ocean|air|land|road|freight|shipment|charges?|rates?|import|export|lcl|fcl|transport(?:ation)?|haulage|delivery|from|of|(?=\w*\d)[\w./-]+)\b[\s:/,\u2013-]*)+(?=[A-Z][\w.&\' ]{1,40}?\s+to\s)', '', line, flags=_F)
+            m = re.search(r'(?:^|[,;:]\s*)([A-Z][\w.&\' ]{1,40}?)\s+to\s+([A-Z][\w.&\' ]{1,40}?)(?=\s*[:.,;(]|\s*$|\s+(?:via|per|by|for|untuk)\b)', line)
             if m and not (QP._is_service(m.group(1)) and money(r.text)) and not re.match(r'(?:RM|USD|MYR)\s*\d', m.group(2)) and not re.search(r'\d', m.group(1)) and not re.match(r'(?:pls|note|price|rates?|can|able|happy|glad|ok|noted|further|reference|regard\w*|lcl$|fcl$|please|kindly|refer|reply|thank|welcome|subject|according|due|pleased|dear|hi|hello|our|we|i)\b', m.group(1), _F):
                 out['origin'], out['destination'] = name_case(m.group(1).strip()), name_case(m.group(2).strip())
                 break
@@ -1845,7 +1939,9 @@ def _row_fee(row, head, section):
             notes.append(t)               # 1D07: "subject to 6% SST" beside a price is a remark, not the price
             f['sst'] = True
         elif k[0] == 'pct':
-            if col in ('sst', 'taxpct'):                  # 1D29: "SST % | 8%" is the tax of the line, not a fee of 8 % of the freight
+            if col in ('sst', 'taxpct') or nums and k[1] in (5, 6, 8, 10) and not k[2] and col not in ('rate', 'desc', 'qty', 'min'):      # (1D43: under a heading nobody knows, after the price)
+                has_sst = True
+            if col in ('sst', 'taxpct') or has_sst and nums and col not in ('rate', 'desc', 'qty', 'min') and not k[2]:                  # 1D29: "SST % | 8%" is the tax of the line, not a fee of 8 % of the freight
                 f['sst'] = k[1] > 0
                 if 0 < k[1] <= 30:
                     f['_sstpct'] = k[1]
@@ -1909,6 +2005,8 @@ def _row_fee(row, head, section):
         if c['x0'] > max(x1 for _, _, x1 in cols) + 12 and k[2] >= 0:
             f['amount'] = k[2]
             nums.pop()
+    if f['qty'] is not None and len(nums) <= sum(1 for k, _ in num_cols if k != 'qty'):
+        num_cols = [x for x in num_cols if x[0] != 'qty']                 # 1D43: "1 B/L" said the quantity: the price beside it is no quantity
     # the prices, column by column (the unit price left of the amount), in order
     at = _assign([c for c, _ in nums], [x for _, x in num_cols]) if num_cols else {}
     plain = ['rate', 'amount']
@@ -1942,6 +2040,11 @@ def _row_fee(row, head, section):
             f['amount'] = k[2]
         else:
             f['rate'] = k[2]
+    if f['rate'] and f['qty'] and f['rate'] == int(f['rate']) and f['rate'] <= 60 and f['qty'] >= 20 and f['qty'] > f['rate'] and f['unit'] not in ('CBM', 'W/M', 'KG', 'TON', 'DAY', 'HOUR'):
+        # 1D43: "545.00 | 1 per": the price is the one written with its sen, the bare figure is how many
+        said = {k[2]: c['t'] for c, k in nums}
+        if re.search(r'\.\d{2}\b', said.get(f['qty'], '')) and not re.search(r'\.\d{2}\b', said.get(f['rate'], '.00')):
+            f['rate'], f['qty'] = f['qty'], f['rate']
     if f.get('_minq') and f['rate']:
         f['min'] = round(f['_minq'] * f['rate'], 2)
     if f.get('_sstcol'):                                   # 1D24: 6.00 is a tax of RM 6.00 when that is 5, 6, 8 or 10 % of the line, else a rate of 6 %
@@ -1957,10 +2060,14 @@ def _row_fee(row, head, section):
         f['sst'] = f['_amount_inc'] - f['amount'] > 0.004
     if f['exRate'] and f['currency'] in ('', 'MYR') and abs(f['exRate'] - 1) > 0.001:
         f['currency'] = f['currency'] or ''
+    if f['rate'] is None and f['amount'] and f['qty'] and f['qty'] >= 20 and f['unit'] not in ('CBM', 'W/M', 'KG', 'TON', '%') and len(nums) == 2 and re.search(r'\.\d{2}\b', nums[0][0]['t']):
+        many = f['amount'] / f['qty']                              # 1D43: "545.00 | container | 545.00": no price read and a quantity written with sen: it is the price
+        if many >= .999 and abs(many - round(many)) < .001:
+            f['rate'], f['qty'] = f['qty'], float(round(many)) if round(many) > 1 else None
     if f['rate'] is None and f['amount'] is not None and f['unit'] != '%':
         f['_whole'] = not f['qty']                    # 1D03: only its total is printed — that is for all the containers already
         f['rate'] = round(f['amount'] / (f['qty'] or 1), 4)
-    if f.get('_dash_amount') and f['rate'] and not f['cond']:
+    if f.get('_dash_amount') and f['rate'] and not f['cond'] and f['amount'] is None and f.get('_amount_inc') is None:      # (1D43: a "-" under "SST" stands near the amounts)
         f['cond'] = 'if'                 # priced, but "-" where its amount would be: not in their total
     if f['amount'] is not None and f['rate'] and f['unit'] != '%' and f.get('_tax') is None and f.get('_amount_inc') is None:
         base = f['rate'] * (f['qty'] or 1) * (f['exRate'] or 1 if f['currency'] not in ('', 'MYR') else 1)
@@ -2455,12 +2562,33 @@ def _uncoded(out):
     return out
 
 
+def _held_longer(out, doc, body):
+    """1D43 · "We can extend the validity until 31 January", written over the quotation it is about: the new last day."""
+    if doc.get('_under') or not body.strip() or re.search(r'boiler\s*mech|bmgreentech', str(doc.get('fromEmail') or ''), _F):
+        return
+    lines = body.split('\n')
+    parts = _thread(lines)
+    at = doc.get('at')
+    used = at if at is not None else next((i for i, x in enumerate(parts) if _offers(lines[x[0]:x[1]])), 0)
+    if not used or used >= len(parts):
+        return
+    ours = lambda a: bool(re.search(r'boiler\s*mech|bmgreentech', str(_mail_top(lines, a).get('fromEmail') or ''), _F))      # noqa: E731
+    for s in re.split(r'(?<=[.;!?])\s+|\n', '\n'.join('\n'.join(lines[x[0]:x[1]]) for x in parts[:used] if not ours(x[0]))):
+        if re.search(r'\bvalid\w*|\bextend\w*|\bhold\b|\bsah\b', s, _F) and not re.search(r'\?\s*$|^\W*(?:can|could|may|please|pls|kindly)\b|\b(?:cannot|unable|not\s+able|can\s*n[o\u2019\']?t)\b', s, _F):
+            day = _valid_end(s)
+            if day and day > str(out.get('validUntil') or '') and day >= str(doc.get('sent') or '')[:10]:
+                out['validUntil'], out['validityNote'] = day, s.strip()[:160]
+                return
+
+
 def reading(doc):
     """The quotation read (_reading) — and, 1D06, when an e-mail changes a price of the quotation under it ("haulage can go down
     to RM 900, the rest remains"), that quotation with the new price in it."""
     out = _uncoded(_reading(doc))
-    body = str(doc.get('body') or '')
-    if doc.get('_under') or not body.strip() or doc.get('pages') or not _REST_SAME.search(_latest_message(body)):
+    printed = not str(doc.get('body') or '').strip() and bool(doc.get('_printed'))             # 1D43: an e-mail printed to PDF is one too
+    body = '\n'.join(doc['_printed']) if printed else str(doc.get('body') or '')
+    _held_longer(out, doc, body)
+    if doc.get('_under') or not body.strip() or doc.get('pages') and not printed or not _REST_SAME.search(_latest_message(body, doc.get('at'))):
         return out
     lines = body.split('\n')
     parts = _thread(lines)
@@ -2637,6 +2765,7 @@ def _reading(doc):
     prose = {'fees': fees, 'subject': QP.subject_of([r.text for r in rows]), 'before': '', 'covers': [], 'excludes': excludes, 'terms': terms, 'mode': mode}
     skip, src, signed, said_line = 0, None, False, ''
     top_line = had_table = False
+    size_at, sizes_ = _size_heads(rows), []          # 1D43
     blocks = []                                      # 1D07: "OPTION A - by trailer" over a table: (its name, the fees before it, the totals before it)
     for i, r in enumerate(rows):
         if skip:
@@ -2661,6 +2790,10 @@ def _reading(doc):
         if len(r.cells) >= 3 and not re.search(r'\d[.,]\d{2}\b', t) and len(re.findall(r'\b(?:vessel|voyage|voy|etd|eta|closing|cut[\s-]*off|t/?t|transit)\b', t, _F)) >= 2:
             head, last_fee, pending = None, None, None          # 1D07: a sailing schedule under the fees
             last_row = r
+            continue
+        if i in size_at:
+            sizes_.append((len(fees), size_at[i]))
+            head, last_fee, last_row, pending, section, sec_label, sec_cond, in_terms = None, None, r, None, '', '', '', False
             continue
         mo = _OPTION_HEAD.match(t)
         if mo and len(r.cells) <= 2 and not re.search(r'\b(?:' + CUR + r')\s*\d|\d[.,]\d', t, _F) and not in_terms and any(money(x.text) for x in rows[i + 1:i + 7] if x.src == r.src and x.page == r.page):
@@ -2976,6 +3109,10 @@ def _reading(doc):
         if n and not any(first(f['description']) == first(n) for f in fees):
             fees.append(_finish(_fee(n, cond='cost', note='charged back as per receipt'), '', '', sec_cur, mode))
             fees[-1]['fromTerms'] = True
+    for (a_, label), z_ in zip(sizes_, [x[0] for x in sizes_[1:]] + [len(fees)]):
+        for f in fees[a_:z_]:
+            if f['rate'] and not f.get('fromTerms') and not re.search(r"\blcl\b|\b(?:20|40|45)\s*(?:'|ft|gp|hc|hq|dc|ot|fr|rf)", f['description'], _F):
+                f['description'] = f['description'].rstrip(' :') + ' (' + label + ')'
     chosen = _option_blocks(fees, totals, blocks)
     lump = _prose_end(fees, totals, prose, mode, sec_cur)
     if not chosen:
@@ -3504,6 +3641,22 @@ def _continue(f, row, head):
 
 
 _OPTION_HEAD = re.compile(r'^\W*(?:option|opsyen|alternative|proposal|scenario|pilihan)\s*(?:no\.?\s*)?[#(]?\s*(?:[A-H]|\d{1,2}|[IVX]{1,4})\b(?!\s*(?:and|or|&|/|,))[)\s:.–—-]*(?P<w>.{0,90})$', _F)
+
+
+# 1D43 · "LCL" / "FCL 20GP" / "For 1 x 40HC container:" alone on a line, the fees of that size under it
+_SIZE_HEAD = re.compile(r"^\W*(?:(?:for|by|via|sea\s*freight|rates?|charges?|option|shipment|per)\b[\s:.-]*)*(?:(?P<l>lcl)|(?:fcl\b[\s:.,/-]*)?(?:\d{1,2}\s*x\s*)?(?P<s>(?:20|40|45)\s*(?:'|\u2019|ft\b|feet\b|footer\b)?\s*(?:gp|dc|dv|hc|hq|ot|fr|rf)?))(?:[\s:.,-]*(?:containers?|cntrs?|shipments?|basis|rates?|charges?|cargo))*\W*$", _F)
+
+
+def _size_heads(rows):
+    """{row: "LCL" / "20GP"} — only when there are two sizes or more, each with prices under it."""
+    out = {}
+    for i, r in enumerate(rows):
+        m = _SIZE_HEAD.match(r.text) if len(r.cells) == 1 and len(r.text) <= 44 else None
+        if m and any(money(x.text) for x in rows[i + 1:i + 5] if x.src == r.src):
+            size = eq_label(m.group('s')) if m.group('s') else ''
+            if m.group('l') or size:
+                out[i] = 'LCL' if m.group('l') else {"20'": '20ft', "40'": '40ft', "45'": '45ft'}.get(size, size)
+    return out if len(set(out.values())) > 1 else {}
 
 
 def _option_blocks(fees, totals, blocks):
@@ -4220,6 +4373,106 @@ _TAX_LINE = re.compile(r'^\W*(?:(?:add|plus|less)\W+)?(?:sst|gst|(?:service|sale
 _BY_CARGO = {'CBM', 'W/M', 'KG', 'TON'}
 
 
+def quotation_first(sources):
+    """1D43 · the files of an e-mail with the quotation in front: conditions of trade, a company profile or our packing list attached before it were
+    taken for the first page, and the date and the route of the quotation were not seen."""
+    def weight(s):
+        lines = ['\t'.join(str(c.get('t') or '') for c in ln.get('cells') or []) for p in s.get('pages') or [] for ln in p.get('lines') or []]
+        text = '\n'.join(lines)
+        if not lines or s.get('kind') == 'error':
+            return -5
+        fees = sum(1 for ln in set(lines) if ('\t' in ln or len(ln) < 70) and not re.search(r'\bliab|\bexceed', ln, _F) and (_offers([ln]) or re.search(r'\d[\d,]*\.\d{2}\b', ln)))
+        return min(fees, 12) + (4 if re.search(r'\bquot(?:ation|e)\b|\bsebut\s*harga\b|\brate\s+(?:sheet|card|offer)\b', text[:1500], _F) else 0) \
+            - (12 if re.search(r'\bpacking\s+list\b', text[:600], _F) and not re.search(r'\bquotation\b', text[:600], _F) else 0) - (12 if re.search(r'\b(?:terms\s+(?:and|&)\s+conditions|trading\s+(?:terms|conditions)|company\s+profile)\b', text[:200], _F) else 0)
+    return [s for _w, _i, s in sorted((-weight(s), i, s) for i, s in enumerate(sources))] if len(sources) > 1 else sources
+
+
+def _said_twice(doc):
+    """1D43 · "In short: ocean freight RM 900, THC RM 450 — details attached": the prices of the message are the ones of its file. They are read from
+    the file, where the quantity and the unit stand; the message's lines with a price are left out. doc remembers it."""
+    if '_quiet' in doc or not doc.get('sources') or not str(doc.get('body') or '').strip() and len(doc['sources']) < 2:
+        return
+    doc['_quiet'] = ''
+    try:
+        rates = lambda d: sorted(round(float(l['rate']), 2) for l in _reading(d).get('lines') or [] if l.get('rate') and l.get('unit') != '%')      # noqa: E731
+        inside = lambda a, b: bool(a) and all(x in b and (b.remove(x) or True) for x in a)      # noqa: E731
+        said, filed = rates({**doc, 'sources': []}), rates({**doc, 'body': ''})
+        each = [(s, rates({**doc, 'body': '', 'sources': [s]})) for s in doc['sources']] if len(doc['sources']) > 1 else []
+        gone = set()                                                  # the same quotation attached twice, as a PDF and as a workbook
+        for i, (s, r) in enumerate(each):
+            if len(r) > 1 and s.get('name') and any(k != i and k not in gone and (len(q) > len(r) or len(q) == len(r) and k < i) and inside(r, list(q)) for k, (_s, q) in enumerate(each)):
+                gone.add(i)
+        if gone:
+            doc['_twice'] = {each[i][0]['name'] for i in gone} - {s.get('name') for i, (s, _r) in enumerate(each) if i not in gone}
+            filed = rates({**doc, 'body': ''})
+        if inside(said, list(filed)):
+            doc['_quiet'] = 'body'
+        elif len(filed) > 1 and inside(filed, list(said)):
+            doc['_quiet'] = 'files'
+    except Exception:  # noqa: BLE001 — both are read, as before
+        pass
+
+
+def _by_the_rules(doc):
+    """1D43 · a PDF with tables is read in more ways than one: by where its words stand, as always; by the lines of its tables; and by what
+    stands close together (page_grid). Another way is taken only when it proves as much as the first and
+      · says the names of the fees from their beginning ("base rate, subject to space" was the last line of "Ocean freight from port …"), or
+      · leaves nothing odd that the first one has (2,50 containers, a quantity for a price), or
+      · reads more: a price, a unit, one figure less left open.
+    doc remembers which."""
+    pages = list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []]
+    kinds = [k for k in ('ruled', 'near') if any(p.get(k) for p in pages)]
+    if '_ruled' in doc or not kinds:
+        return
+    import difflib
+    import ai_quote_read
+    flat = lambda t: re.sub(r'\W', '', str(t or '').lower())      # noqa: E731
+
+    def way(kind):
+        d = {**doc, '_ruled': kind}
+        rec = ai_quote_read.reconcile(ai_quote_read.record_from(reading(d)))
+        priced = [l for l in rec.get('lines') or [] if l.get('rate')]
+        return {'exact': bool(exact(rec)), 'open': len(left_over('\n'.join(r.text for r in rows_of(d)), rec)), 'n': len(priced), 'units': sum(1 for l in priced if l.get('uom') not in ('SHPT', '', None)),
+                'odd': sum(1 for l in priced if l.get('uom') in ('CONT', 'BL', 'SET', 'TRIP', 'SHPT', 'LOT') and l.get('qty') and abs(l['qty'] - round(l['qty'])) > .001),
+                'times': [(float(l['rate']), float(l['qty'])) for l in priced if (l.get('qty') or 1) > 1],
+                'rates': sorted(round(float(l['rate']), 2) for l in priced), 'named': [(round(float(l['rate']), 2), flat(l.get('type'))) for l in priced]}
+
+    def better(b, a):
+        left, names = list(b['rates']), list(b['named'])
+        whole = [round(r * q, 2) for r, q in b['times']]
+        one = sum(1 for r in a['rates'] if r not in b['rates'] and r in whole)      # "15,000.06" for three was read as the price of one
+        kept = all(r in left and (left.remove(r) or True) for r in a['rates'] if not (one and r not in b['rates'] and r in whole))
+        cut = lost = 0                                                # names of a that begin in the middle of b's; names b does not have
+        for r, n in a['named']:
+            same = [x for x in names if x[0] == r]
+            hit = next((x for x in same if x[1] == n), None) or next((x for x in same if n and n in x[1]), None) \
+                or max(same, key=lambda x: difflib.SequenceMatcher(None, n, x[1]).ratio(), default=None)
+            if hit is None or n and n not in hit[1] and difflib.SequenceMatcher(None, n, hit[1]).find_longest_match(0, len(n), 0, len(hit[1])).size < .4 * len(n):
+                lost += 1
+                continue
+            names.remove(hit)
+            cut += hit[1] != n and not hit[1].startswith(n[:8])
+        if b['exact'] < a['exact']:
+            return False
+        if b['odd'] < a['odd'] and b['open'] <= a['open'] and b['n'] >= a['n']:
+            return True
+        if one and kept and b['odd'] <= a['odd'] and b['open'] <= a['open'] and b['n'] >= a['n']:
+            return True
+        if b['exact'] and b['odd'] <= a['odd'] and (not a['exact'] or b['n'] >= a['n'] and b['open'] < a['open']):
+            return True
+        return kept and b['open'] <= a['open'] and b['units'] >= a['units'] and b['odd'] <= a['odd'] and (
+            b['n'] > a['n'] and len({n for _r, n in b['named']}) > len({n for _r, n in a['named']}) or b['open'] < a['open'] or b['units'] > a['units'] and b['n'] == a['n'] or cut >= max(1, lost) and b['n'] == a['n'])
+    doc['_ruled'] = ''
+    try:
+        best_ = way('')
+        for k in kinds:
+            new = way(k)
+            if better(new, best_):
+                best_, doc['_ruled'] = new, k
+    except Exception:  # noqa: BLE001 — the first way stands
+        doc['_ruled'] = ''
+
+
 def exact_look(blob, name=''):
     """1D08 · a file with its own text (Excel, a typed PDF, an e-mail) as the second reader of Claude's answer: its rows are exact.
     → {'look': as second_look, 'mine': the system's own fees, 'text'} — or None when a page of it is a picture."""
@@ -4232,6 +4485,8 @@ def exact_look(blob, name=''):
     pages = list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []]
     if any(p.get('ocr') for p in pages) or not pages and not (doc.get('body') or '').strip():
         return None
+    _by_the_rules(doc)
+    _said_twice(doc)
     rows, text = [], []
     for r in rows_of(doc):
         text.append(r.text)
@@ -4696,6 +4951,8 @@ def read(blob, name='', doc=None):
     import supplier_document_import as sdi
     t0 = time.time()
     doc = doc or sdi.extract(blob, name, store=False, with_pages=True)
+    _by_the_rules(doc)
+    _said_twice(doc)
     raw = reading(doc)
     scan = any(p.get('ocr') for p in list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []])
     marks = by_amount(raw) if scan else []

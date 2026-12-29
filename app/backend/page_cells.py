@@ -134,7 +134,9 @@ def _rows(words, em_of, exact=True, gap=1.0):
 def from_pdf(page):
     """A PDF page's own words (points)."""
     try:
-        words = page.get_text('words')
+        import page_grid
+        page = page_grid.standing(page)
+        words = page_grid.without(page.get_text('words'), page_grid.strikes(page))      # 1D43: without what is crossed out
     except Exception:  # noqa: BLE001 — no words, no rows
         return []
     # the box of a PDF word is the font's ascender to descender: about 1.2–1.37 of the letter size; a word space is a

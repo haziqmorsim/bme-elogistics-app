@@ -1275,7 +1275,8 @@
     const left = S.queue ? S.queue.items.length - S.queue.i - 1 : 0;
     return `<form class="qr-form" data-qform novalidate${S.busy === 'save' ? ' inert' : ''}>${S.stale ? staleHtml() : ''}<div id="qrQueue">${queueHtml()}</div><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>${S.queue ? 'Read from the file. Check it against the original, then save: the next one opens.' : 'Scan the supplier’s quotation (PDF, Excel, an Outlook e-mail or a photo): the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.'}</p></div>
-      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + (f.readSecs ? ` · read in ${f.readSecs} s` : '') + creditText(f.readCost) + `<span data-again>${againText(f)}</span>` : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + (f.mail && f.mail.from.length ? ` · from ${esc(mailFrom(f.mail.from))}` : '') + (f.readSecs ? ` · read in ${f.readSecs} s` : '') + creditText(f.readCost) + `<span data-again>${againText(f)}</span>` : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      ${f.mail && f.mail.shut.length && !f.reading && !f.readErr ? f.mail.shut.map(x => `<div class="qr-aicheck bad" role="status"><b>“${esc(x.name)}” in this e-mail was not read.</b> ${esc(x.why)}</div>`).join('') : ''}
       ${f.readErr && !f.reading ? `<div class="qr-aicheck bad" role="status"><b>${esc(f.readErrName || 'The file')} could not be read.</b> ${esc(f.readErr)} Type the quotation in below${S.queue ? ', or skip this one' : ', or try a clearer copy'}.</div>` : ''}
       ${slipsOf(f).length && f.fileName && !f.reading ? `<div class="qr-slips" role="status"><b>The supplier’s figures are wrong. They are worked out again here.</b>${slipsOf(f).map(k => `<p>${esc(k.say)}</p>`).join('')}${f.aiCheck && f.aiCheck.theirs != null ? `<p>${esc(offWords(f.aiCheck))}</p>` : ''}</div>` : f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) && !f.aiCheck.printed ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : f.aiCheck.printed ? '✓ Every fee and the SST are read as printed' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : f.aiCheck.added ? `Each fee is as printed, but they add up to ${rm(f.aiCheck.mine)}, not to the ${rm(f.aiCheck.theirs)} the supplier writes. Look if a fee is missing, or the supplier added wrong` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
       ${(f.ask || []).length && !f.reading ? `<div class="qr-askthem" role="status"><b>Ask the supplier</b>${f.ask.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
@@ -1351,12 +1352,12 @@
     // 1D38: how long it has been, while it is read and when it is done
     const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000); let msg = '';
     const show = () => { if (progress && msg) progress(secs() < 2 ? msg : `${msg} ${secs()} s`); }, tick = setInterval(show, 1000);
-    try { const got = await readFileOf(file, m => { msg = m; show(); }); got.readSecs = Math.max(1, secs()); got.file = file; return got; } finally { clearInterval(tick); }
+    try { const got = await readFileOf(file, m => { msg = m; show(); }); got.readSecs = Math.max(1, secs()); got.file = got.file || file; return got; } finally { clearInterval(tick); }
   }
   async function readFileOf(file, progress) {
     const buf = await file.arrayBuffer();
     const hdr = { 'Content-Type': 'application/octet-stream', 'X-Original-Filename': encodeURIComponent(file.name), 'X-BM-CSRF': window.BM_CSRF || '' };
-    let extract = null;
+    let extract = null, mail = null;
     const getText = async () => { if (extract) return extract;
       const r = await fetch('/api/quotation-board/supplier-quote/extract', { method: 'POST', credentials: 'same-origin', headers: hdr, body: buf });
       let d = {}; try { d = await r.json(); } catch (_) { /* empty */ }
@@ -1364,15 +1365,20 @@
       const out = [String(d.body || '')]; const add = pages => { for (const p of pages || []) for (const l of p.lines || []) out.push((l.cells || []).map(c => c.t).join(' ')); };
       add(d.pages); for (const s of d.sources || []) add(s.pages);
       return (extract = { d, text: out.filter(Boolean).join('\n') }); };
-    const post = async url => { const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { ...hdr, 'X-Check-Later': '1' }, body: buf }); const d = await r.json().catch(() => ({}));
+    const post = async url => { const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { ...hdr, 'X-Check-Later': '1', 'X-Mail-Split': '1' }, body: buf }); const d = await r.json().catch(() => ({}));
+      if (d.mail) mail = d.mail; if (r.status === 422 && d.error && /in this e-mail:/.test(d.error)) throw Object.assign(new Error(d.error), { final: true });   // 1D43
       return r.ok && d.record && (d.record.lines || []).length ? d : null; };
     // 1C87: the file's fingerprint here (the same as the server's) — no second upload just for it
     const shaOf = async () => { try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (_) { return ''; } };
     const adds = r => !!(r && r.check && r.check.ok && r.check.theirs != null);
     const draft = (r, by, sha) => ({ ...r, lines: formLines(r.lines), sstPercent: r.sstPercent != null ? String(r.sstPercent) : '', cargo: r.cargo || {}, quotedTotal: r.quotedTotal || {},
-      excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, readCost: ai && ai.cost || null, later: by === 'ai' && ai.later ? { rec: r, buf, hdr } : null, text: '' });
+      excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, mail, readCost: ai && ai.cost || null, later: by === 'ai' && ai.later ? { rec: r, buf, hdr } : null, text: '' });
     if (progress) progress('Reading ' + file.name + ' — the route, the cargo and every fee…');
-    let ai = null; try { ai = await post('/api/quote-records/read'); } catch (_) { ai = null; }
+    let ai = null; try { ai = await post('/api/quote-records/read'); } catch (e) { if (e && e.final) throw e; ai = null; }
+    if (mail && (mail.several || []).length > 1 && /\.(msg|eml)$/i.test(file.name)) {   // 1D43: two quotations in one e-mail: each is read for itself, one after another
+      const one = async (x, k) => { const r = await fetch('/api/quote-records/read', { method: 'POST', credentials: 'same-origin', headers: { ...hdr, 'X-Mail-Part': String(k) }, body: buf }); if (!r.ok) throw new Error('The files of this e-mail could not be opened'); return new File([await r.blob()], x.name, { type: /\.pdf$/i.test(x.name) ? 'application/pdf' : '' }); };
+      const parts = await Promise.all(mail.several.map(one)), got = await readFileOf(parts[0], progress); got.file = parts[0]; got.more = parts.slice(1); return got;
+    }
     // 1D35: the server reads it itself when the file allows (no credit used); 'settled': nothing is left to ask
     if (ai && (ai.settled || ai.later || ai.readBy === 'text' || adds(ai.record))) return draft(ai.record, ai.readBy === 'text' ? 'text' : 'ai', ai.sha || await shaOf());
     // 1C87: without AI — or when the AI's fees do not add up to the supplier's own total — the server reads the
@@ -1408,9 +1414,11 @@
     const quoteDate = isoDate(meta.date) || isoDate(d.date) || '';
     return { lines: lines.slice(0, 80), supplier: meta.supplier || d.senderCompany || '', quoteRef: String(d.quoteRef || meta.quotationNo || meta.ref || '').slice(0, 60), quoteDate,
       validUntil: validTo(meta.validity || (text.match(/valid(?:ity)?\b[^\n]{0,90}/i) || [''])[0], quoteDate),
-      sstPercent: L() && L().sst ? String(L().sst(text) || '') : '', source: { sha: d.sha || '', name: file.name, ai: false }, fileName: file.name, readBy: 'text', text: text.slice(0, 40000) };
+      sstPercent: L() && L().sst ? String(L().sst(text) || '') : '', source: { sha: d.sha || '', name: file.name, ai: false }, fileName: file.name, mail, readBy: 'text', text: text.slice(0, 40000) };
   }
   /** 1D03 · the fees come near the supplier's own total, not to the cent (a digit misread, or their rounding) */
+  /** 1D43 · which parts of an e-mail the fees come from: "the message and Quote.pdf" */
+  const mailFrom = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
   const creditText = c => !c ? '' : !c.calls ? ' · no AI credit used' : ` · AI credit used: ${c.usd < .01 ? 'less than US$0.01' : 'about US$' + Number(c.usd).toFixed(2)}`;
   const nearly = c => !!(c && c.ok && c.theirs != null && !c.terms && Math.abs(Number(c.diff) || 0) > 0.055);
   /** 1D03 · a scan's prices that are hard to read: marked on their fee until the price is typed or confirmed */
@@ -1456,7 +1464,7 @@
     f._file = got.file || null; f.ask = got.ask || []; f.slips = got.slips || [];
     f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
     f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
-    f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readCost = got.readCost || null; f.readSecs = got.readSecs || 0; f.readSupplier = got.supplier || ''; f.readDate = got.quoteDate || ''; f.readRef = got.quoteRef || ''; f.refOther = got.refOther || [];
+    f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.mail = got.mail || null; f.readCost = got.readCost || null; f.readSecs = got.readSecs || 0; f.readSupplier = got.supplier || ''; f.readDate = got.quoteDate || ''; f.readRef = got.quoteRef || ''; f.refOther = got.refOther || [];
     f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.unsure = got.unsure || []; f.blur = !!got.blur; markDoubts(f.lines, f.unsure); f.validityCounted = got.validityCounted || '';
     const added = part => Object.fromEntries(Object.entries(f[part]).filter(([k]) => !String(was[part][k] ?? '').trim()));
     f._read = { one, cargo: added('cargo'), quotedTotal: added('quotedTotal') };
@@ -1490,6 +1498,7 @@
       const got = await readQuote(file, msg => { if (S.form === f) sayReading(f, msg); });
       if (S.form !== f) return;
       readForm(); fill(f, got);
+      more(f, got);
       toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad'); setTimeout(() => again(f, got), 0);
     } catch (e) { if (S.form !== f) return; readForm(); f.reading = ''; f.readErr = e.message; f.readErrName = file.name; toast(esc(e.message), 'bad'); }
     render();
@@ -1513,8 +1522,15 @@
     leaveThen(() => { S.queue = { i: -1, items: L0.map(qItem) }; S.cur = null; qNext(); });
   }
   const qItem = f => ({ file: f, name: f.name, st: 'wait' });
+  /** 1D43 · the other quotations of the same e-mail wait behind the one on the page */
+  function more(f, got) {
+    const L = got.more || []; if (!L.length) return; got.more = [];
+    if (f.id || f.replaceOf) { toast(`This e-mail holds ${L.length + 1} quotations: ${esc(got.fileName)} was read. Scan ${esc(L.map(x => x.name).join(', '))} as a new quotation`, 'bad', 15000); return; }
+    if (S.queue) { S.queue.items.splice(S.queue.i + 1, 0, ...L.map(qItem)); S.queue.items[S.queue.i].name = got.fileName; } else S.queue = { i: 0, items: [{ name: got.fileName, st: 'on' }, ...L.map(qItem)] };
+    toast(`${L.length + 1} quotations in this e-mail: they open one after another`, 'good', 9000); setTimeout(() => { render(); qAhead(); }, 0);
+  }
   function qRead(it) {
-    if (!it.p) { it.st = it.st === 'on' ? 'on' : 'reading'; it.p = readQuote(it.file, m => { if (it.say) it.say(m); }).then(g => { it.got = g; }, e => { it.err = e.message || 'It could not be read.'; }).then(() => { if (it.st === 'reading') it.st = 'ready'; qPaint(); }); }
+    if (!it.p) { it.st = it.st === 'on' ? 'on' : 'reading'; it.p = readQuote(it.file, m => { if (it.say) it.say(m); }).then(g => { it.got = g; const Q = S.queue, L = g.more || []; if (L.length && Q && Q.items.includes(it)) { g.more = []; it.name = g.fileName; Q.items.splice(Q.items.indexOf(it) + 1, 0, ...L.map(qItem)); toast(`${L.length + 1} quotations in one e-mail: they open one after another`, 'good', 9000); } }, e => { it.err = e.message || 'It could not be read.'; }).then(() => { if (it.st === 'reading') it.st = 'ready'; qPaint(); }); }
     return it.p;
   }
   /** the one after this is read meanwhile (one at a time) */

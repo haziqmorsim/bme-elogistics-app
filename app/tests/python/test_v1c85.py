@@ -192,7 +192,7 @@ r4 = AR2.reconcile({'sstPercent': 6, 'cargo': {'cbm': 2, 'kg': 634}, 'quotedTota
 check('their total for another quantity (3 W/M) is read from the printed amount', r4['check']['ok'] and r4['cargo']['cbm'] == 3 and 'their total is for 3 W/M' in r4['check']['fixed'], r4)
 r5 = AR2.reconcile({'sstPercent': 6, 'cargo': {}, 'quotedTotal': {'total': 999}, 'lines': [{'type': 'Freight', 'rate': 100, 'uom': 'SHPT'}]})
 check('when nothing explains the difference, it says so (and the AI reads it once more)', not r5['check']['ok'] and 'printed total' in r5['check']['why'] and 'PROMPT_RECHECK' in read('backend/ai_quote_read.py'))
-check('an e-mail\'s sent date is given to the reader', "'sent': _sent(ole)" in read('backend/ole_files.py') and "Sent: %s" in read('backend/ai_quote_read.py'))
+check('an e-mail\'s sent date is given to the reader', "'sent': _sent(ole, at)" in read('backend/ole_files.py') and "Sent: %s" in read('backend/ai_quote_read.py'))
 import job_renumber as RN  # noqa: E402
 jp = RN.plan_jobs([('a', '2026-12-02T01:00:00+00:00', {'quotationNumber': 'Q-14', 'meta': {'date': '2026-01-09'}}),
                    ('b', '2026-12-02T01:00:01+00:00', {'quotationNumber': 'Q-15', 'meta': {'date': '09/01/2026'}}),

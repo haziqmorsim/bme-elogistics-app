@@ -371,6 +371,50 @@ def _unfold_charges(rows, i):
     return [_new(rows[i], [{'t': 'Description', 'x0': 0, 'x1': 200}, {'t': 'Rate (RM)' if not re.search(r'\bUSD\b', rows[i].text) else 'Rate', 'x0': 260, 'x1': 300}, {'t': 'Unit', 'x0': 320, 'x1': 380}])] + out, used
 
 
+_LEAD = re.compile(r"^\W*(?:lane|routes?|trade|from|to|origin|destination|pol|pod|port(?:\s+of\s+\w+)?|carriers?|liners?|shipping\s+line|(?:container|cntr|equipment)(?:\s+(?:size|type))?|size|type|qty|quantity|no\.?|valid\w*|transit\s*(?:time)?)\W*$", _F)
+
+
+def _unfold_lane(rows, i):
+    """1D43 · the fees side by side over one line of prices, as an e-mail often has them ("Route | Ocean freight | THC | B/L fee | Haulage" over
+    "Port Klang - Example Port | 1,250.00 | 450.00 | 180.00 | 900.00"): one fee a row. A second route or size is an alternative."""
+    heads = rows[i].cells
+    if len(heads) < 3:
+        return None
+    import quote_prose
+    fee = lambda t: bool(_CHARGE.search(t) or quote_prose.SERVICE.search(t) or re.search(r'\bvgm\b|submission|declaration', t, _F))      # noqa: E731
+    named = [k for k, c in enumerate(heads) if re.search(r'[A-Za-z]{2}', c['t']) and not _LEAD.match(c['t']) and not _PLAIN_HEAD.match(c['t']) and not _DESC.match(c['t']) and not re.search(r'\d[\d,]*\.\d{2}', c['t'])]
+    if sum(1 for k in named if fee(heads[k]['t'])) < .7 * len(named):
+        return None
+    lead = [k for k in range(len(heads)) if k not in named]
+    if len(named) < (3 if lead else 4) or any(not (_LEAD.match(heads[k]['t']) or _PLAIN_HEAD.match(heads[k]['t'])) for k in lead):
+        return None
+    col = _column_of(rows, i, heads)
+    out, used, last = [], 1, rows[i]
+    for r in _table(rows, i):
+        if r.y - last.y > 40 or _TOTAL.match(r.text):
+            break
+        at = {}
+        for c in r.cells:
+            at.setdefault(col(c), []).append(c['t'])
+        got = [(k, ' '.join(at[k])) for k in named if k in at]
+        if sum(1 for _k, v in got if _is_price(v)) < max(2, .6 * len(got)):
+            break
+        size = next((' '.join(at[k]) for k in lead if k in at and _BOX.match(' '.join(at[k]))), '')
+        lane = ' '.join(' '.join(at[k]) for k in lead if k in at and re.match(r'\W*(?:lane|routes?|trade|from|to|origin|destination|pol|pod|port)', heads[k]['t'], _F))
+        for k, v in got:
+            h = re.sub(r'\s*\((?:RM|MYR|USD|SGD)\)', '', heads[k]['t'], flags=_F).strip(' :')
+            u = re.search(r'(?:\bper\s+|/\s*)([A-Za-z][A-Za-z/]{1,12})\W*$', h, _F)
+            cur = re.search(r'\((RM|MYR|USD|SGD)\)', heads[k]['t'], _F)
+            name = (h[:u.start()].strip(' /(') if u else h) + (' (%s)' % size.strip() if size else ' (%s)' % lane if used > 1 and lane else '')
+            q = _new(r, [{'t': name, 'x0': 0, 'x1': 200}, {'t': (cur.group(1) + ' ' if cur and _is_price(v) and not re.search(r'[A-Za-z$]', v) else '') + v, 'x0': 260, 'x1': 300}] + ([{'t': 'per ' + u.group(1), 'x0': 320, 'x1': 380}] if u else []))
+            q.y, q.alt = r.y + k * .01, used > 1
+            out.append(q)
+        used, last = used + 1, r
+    if not out:
+        return None
+    return [_new(rows[i], [{'t': 'Description', 'x0': 0, 'x1': 200}, {'t': 'Rate' if re.search(r'\bUSD\b', rows[i].text + ' '.join(q.text for q in out)) else 'Rate (RM)', 'x0': 260, 'x1': 300}, {'t': 'Unit', 'x0': 320, 'x1': 380}])] + out, used
+
+
 _OPTION = re.compile(r'^\W*(?:(?:option|opsyen|alternative|proposal|plan|package)\s*(?:[A-H]|\d|[IVX]{1,3})\b.{0,30}|(?:by|via)\s+(?:sea|air|road|land|rail|barge|trailer|lorry|vessel|truck)\b.{0,20})$', _F)
 
 
@@ -633,7 +677,7 @@ def unfold(rows):
                 out = out[:len(out) - (i - start)] + unfold(new)
                 i = start + used
                 continue
-            for way in (_unfold_matrix, _unfold_days, _unfold_currencies, _unfold_options, _unfold_charges):
+            for way in (_unfold_matrix, _unfold_days, _unfold_currencies, _unfold_options, _unfold_charges, _unfold_lane):
                 got = way(rows, i)
                 if got:
                     break
