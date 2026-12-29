@@ -69,7 +69,7 @@ check('quotations are read by the main model (Sonnet by default)', ai_agent.mode
 def _tiny_pdf():
     import pymupdf
     d = pymupdf.open()
-    d.new_page().insert_text((50, 80), 'Synthetic quotation 100.00', fontsize=14)
+    d.new_page().insert_text((50, 80), 'Synthetic quotation of an example company: Agency fee RM 100.00 per shipment', fontsize=14)
     return d.tobytes()
 
 
