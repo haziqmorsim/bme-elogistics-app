@@ -1124,7 +1124,7 @@
     const left = S.queue ? S.queue.items.length - S.queue.i - 1 : 0;
     return `<form class="qr-form" data-qform novalidate${S.busy === 'save' ? ' inert' : ''}>${S.stale ? staleHtml() : ''}<div id="qrQueue">${queueHtml()}</div><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>${S.queue ? 'Read from the file. Check it against the original, then save: the next one opens.' : 'Scan the supplier’s quotation (PDF, Excel, an Outlook e-mail or a photo): the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.'}</p></div>
-      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + creditText(f.readCost) : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + creditText(f.readCost) + `<span data-again>${againText(f)}</span>` : 'Drop the file here or click · everything below is filled in for you'}</small></label>
       ${f.readErr && !f.reading ? `<div class="qr-aicheck bad" role="status"><b>${esc(f.readErrName || 'The file')} could not be read.</b> ${esc(f.readErr)} Type the quotation in below${S.queue ? ', or skip this one' : ', or try a clearer copy'}.</div>` : ''}
       ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
       <div id="qrLump">${f.fileName && !f.reading ? lumpHtml(f) : ''}</div>
@@ -1204,17 +1204,17 @@
       const out = [String(d.body || '')]; const add = pages => { for (const p of pages || []) for (const l of p.lines || []) out.push((l.cells || []).map(c => c.t).join(' ')); };
       add(d.pages); for (const s of d.sources || []) add(s.pages);
       return (extract = { d, text: out.filter(Boolean).join('\n') }); };
-    const post = async url => { const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: hdr, body: buf }); const d = await r.json().catch(() => ({}));
+    const post = async url => { const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { ...hdr, 'X-Check-Later': '1' }, body: buf }); const d = await r.json().catch(() => ({}));
       return r.ok && d.record && (d.record.lines || []).length ? d : null; };
     // 1C87: the file's fingerprint here (the same as the server's) — no second upload just for it
     const shaOf = async () => { try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (_) { return ''; } };
     const adds = r => !!(r && r.check && r.check.ok && r.check.theirs != null);
     const draft = (r, by, sha) => ({ ...r, lines: formLines(r.lines), sstPercent: r.sstPercent != null ? String(r.sstPercent) : '', cargo: r.cargo || {}, quotedTotal: r.quotedTotal || {},
-      excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, readCost: ai && ai.cost || null, text: '' });
+      excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, readCost: ai && ai.cost || null, later: by === 'ai' && ai.later ? { rec: r, buf, hdr } : null, text: '' });
     if (progress) progress('Reading ' + file.name + ' — the route, the cargo and every fee…');
     let ai = null; try { ai = await post('/api/quote-records/read'); } catch (_) { ai = null; }
     // 1D35: the server reads it itself when the file allows (no credit used); 'settled': nothing is left to ask
-    if (ai && (ai.settled || ai.readBy === 'text' || adds(ai.record))) return draft(ai.record, ai.readBy === 'text' ? 'text' : 'ai', ai.sha || await shaOf());
+    if (ai && (ai.settled || ai.later || ai.readBy === 'text' || adds(ai.record))) return draft(ai.record, ai.readBy === 'text' ? 'text' : 'ai', ai.sha || await shaOf());
     // 1C87: without AI — or when the AI's fees do not add up to the supplier's own total — the server reads the
     // quotation's own text (tables, fees written as text, included / at cost / if incurred, charges in the terms, the
     // printed totals); the reading that adds up to their total is used
@@ -1281,7 +1281,7 @@
   }
   /** what was read goes into the form: only what the form does not have yet */
   function fill(f, got) {
-    unfill(f); const one = {}, was = { cargo: { ...(f.cargo || {}) }, quotedTotal: { ...(f.quotedTotal || {}) } };
+    f.again = ''; f._again = null; unfill(f); const one = {}, was = { cargo: { ...(f.cargo || {}) }, quotedTotal: { ...(f.quotedTotal || {}) } };
     const had = { o: String(f.origin || '').trim(), d: String(f.destination || '').trim() }, like = (a, b) => { a = norm(a); b = norm(b); return !a || !b || a.includes(b) || b.includes(a); };
     if (got.lines.length) { f.lines = got.lines; f.sizes = []; }
     for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms', 'excludes'])
@@ -1300,6 +1300,23 @@
     f._read = { one, cargo: added('cargo'), quotedTotal: added('quotedTotal') };
     f.reading = ''; f.readErr = '';
   }
+  /** 1D37 · a scan is on the page as soon as the AI has read it; the second reading (slower, no credit) comes after it and marks what it reads
+   *  differently. A price changed by hand meanwhile is left alone; a form saved meanwhile: it is said in a message */
+  async function again(f, got) {
+    const L = got && got.later; if (!L) return; f.again = 'on'; f._again = L; sayAgain(f);
+    let r = null; try { const j = new TextEncoder().encode(JSON.stringify(L.rec)); const a = await fetch('/api/quote-records/second-look', { method: 'POST', credentials: 'same-origin', headers: { ...L.hdr, 'X-Record-Bytes': String(j.length) }, body: new Blob([j, L.buf]) }); r = a.ok ? await a.json() : null; } catch (_) { r = null; }
+    if (f._again !== L) return; f._again = null; const un = (r && r.unsure) || [], left = (r && r.unread) || [];
+    if (S.form !== f) { f.again = ''; if (un.length || left.length) toast(`${esc(got.fileName || 'The scan')}: check ${esc([...un, ...left].slice(0, 3).map(u => `${u.amount} ${u.text}`).join(' · '))} with the original`, 'bad'); return; }
+    f.again = r && r.checked ? (un.length || left.length ? 'found' : 'ok') : ''; if (!un.length && !left.length) return sayAgain(f);
+    readForm(); const was = t => (L.rec.lines.find(x => String(x.type || '').slice(0, 80) === t) || {}).rate;
+    const same = un.filter(u => f.lines.some(l => String(l.type || '').slice(0, 80) === u.text && Number(l.rate || 0) === Number(was(u.text) || 0)));
+    f.unsure = same; f.unread = left; f.blur = !!r.blur; markDoubts(f.lines, same);
+    const a = document.activeElement, on = a && host.contains(a) ? { n: a.name, row: a.closest && a.closest('[data-ql]')?.dataset.ql, lf: a.dataset.lf } : null; render();
+    const b = on && (on.lf ? host.querySelector(`[data-ql="${on.row}"] [data-lf="${on.lf}"]`) : on.n ? host.querySelector(`[data-qform] [name="${on.n}"]`) : null); if (b) b.focus({ preventScroll: true });
+    if (same.length || left.length) toast(`Checked a second time: ${same.length + left.length} price${same.length + left.length === 1 ? '' : 's'} to compare with the original`, 'bad');
+  }
+  const againText = f => ({ on: ' · checking the prices a second time…', ok: ' · every price checked twice' })[f.again] || '';
+  function sayAgain(f) { const b = S.form === f && host.querySelector('[data-qform] [data-again]'); if (b) b.textContent = againText(f); }
   function sayReading(f, msg) { f.reading = msg; const b = host.querySelector('[data-qform] .qr-drop b'); if (b) b.textContent = msg; }
   const tooBig = file => { if (file.size <= 25 * 1024 * 1024) return false; toast(esc(file.name) + ' is over 25 MB', 'bad'); return true; };
   async function scan(file) {
@@ -1311,7 +1328,7 @@
       const got = await readQuote(file, msg => { if (S.form === f) sayReading(f, msg); });
       if (S.form !== f) return;
       readForm(); fill(f, got);
-      toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad');
+      toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad'); setTimeout(() => again(f, got), 0);
     } catch (e) { if (S.form !== f) return; readForm(); f.reading = ''; f.readErr = e.message; f.readErrName = file.name; toast(esc(e.message), 'bad'); }
     render();
   }
@@ -1354,7 +1371,7 @@
     await qRead(it); it.say = null; if (S.form !== f) return;
     readForm(); if (it.got) fill(f, it.got); else { f.reading = ''; f.readErr = it.err; f.readErrName = it.name; }
     if (Q.items.length === 1) S.queue = null;                      // one file: the usual form, the record opens when it is saved
-    render(); qAhead();
+    render(); qAhead(); const nx = Q.items[Q.i + 1], got = it.got; ((nx && nx.p) || Promise.resolve()).then(() => again(f, got));   // the next file first
   }
   /** this one is saved or skipped: the next one opens; after the last, the list with what was saved */
   async function qDone(st, rec) {

@@ -130,6 +130,49 @@ THREE = {**DO, 'lines': [{'type': 'THC', 'rate': 100, 'uom': 'SHPT', 'qty': 3}]}
 check('a quantity with no unit printed is left to the strong model', not A.settled(THREE) and A.settled(DO))
 check('a price in the terms is one', not A.settled(DO, {'text': 'Freight RM 100.00\nStorage RM 45.00 per day after three days'}))
 
+# 1D37 · a scan is shown as soon as Claude has read it; the slow second reading comes after it
+waited = []
+real = A._second_look
+
+
+def slow(blob, name, content):
+    def look(wait):
+        waited.append(wait)
+        return None
+    look.settled, look.quick, look.done = (lambda rec, wait: waited.append(wait) and False), (lambda: None), (lambda: None)
+    return look
+
+
+A._second_look = slow
+ai(sonnet=answer(total=None))
+T1 = pdf(ROWS, scan=True)
+g = A.read_saving(T1, 'm.pdf', later=True)
+check('no total printed: shown at once, to be compared afterwards', g.get('later') and max(waited) <= 2 and len(who()) == 1, (waited, g.get('later')))
+g = A.read_saving(T1, 'm.pdf', later=True)
+check('… also when it is read from what was kept', g.get('later') and g['cost']['calls'] == 0, g.get('later'))
+waited.clear()
+ai(sonnet=right)
+g = A.read_saving(pdf(ROWS + TOTAL, scan=True), 'n.pdf', later=True)
+check('a total that adds up: no waiting', g['settled'] and max(waited) <= .1, waited)
+waited.clear()
+ai(sonnet=answer(total=None))
+A.read_saving(pdf(ROWS, scan=True), 'o.pdf')
+check('a page that does not ask afterwards still gets the thorough reading first', max(waited) > 10, waited)
+A._second_look = real
+big = lambda f: dict(answer(f, 31620), lines=[dict(x, rate=x['rate'] + (30000 if i == 1 else 0), amount=None) for i, x in enumerate(answer(f)['lines'])])      # noqa: E731
+ai(sonnet=[big(1280), big(1250)])
+g = A.read_saving(pdf(ROWS, scan=True), 'p.pdf', later=True)
+check('RM 30 away from a large total is not near enough: looked at again', len(who()) == 2 and 1250 in [l['rate'] for l in g['record']['lines']], (who(), g['record'].get('check'), [l['rate'] for l in g['record']['lines']]))
+good, bad_ = A.reconcile(A.record_from(answer(total=None))), A.reconcile(A.record_from(answer(1290, None)))
+c1, c2 = A.check_again(T1, 'm.pdf', good), A.check_again(T1, 'm.pdf', bad_)
+check('afterwards: a right reading stays unmarked', c1['checked'] and not c1['unsure'] and not c1['unread'], c1)
+check('… a wrong price is marked with what the second reading saw', [(u['text'], u['other']) for u in c2['unsure']] == [('Ocean Freight', ['1,250.00'])] and not c2['unread'], c2)
+try:
+    A.check_again(T1, 'm.pdf', {'lines': 'x'})
+    check('nonsense is refused', False)
+except ValueError:
+    check('nonsense is refused', True)
+
 os.environ['BM_AI_DISABLED'] = '1'
 ai(sonnet=right)
 g = A.read_saving(pdf(ROWS), 'l.pdf')

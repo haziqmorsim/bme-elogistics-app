@@ -8,6 +8,7 @@ uses that reading only on proof (its lines add up to a total that is printed in 
 Only with a Claude key (ANTHROPIC_API_KEY). Nothing is stored. BM_AI_QUOTE_READ=0 turns it off.
 """
 import base64
+import concurrent.futures as futures
 import io
 import json
 import os
@@ -19,7 +20,7 @@ ASK_LIMIT = 110          # 1D35: seconds for one answer: a long one stopped at 5
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
 SWAP_WAIT = 4.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
 LOOK_TIME = 30.0         # 1D10: seconds from the start, for a page, that the second reader of a scan may take
-READ_VERSION = '1D10-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+READ_VERSION = '1D37-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -86,6 +87,19 @@ def _small_image(blob):
 MAX_PICTURES = 12        # scanned pages of one PDF sent as pictures
 
 
+def _page_data(img):
+    """The picture of a scanned page for the AI: upright, evenly lit, the sheet alone — or as it is when nothing is wrong with it."""
+    import ai_page_reader
+    import page_image
+    done = {}
+    try:
+        new = page_image.picture(img, done)
+        done.pop('exif', None)
+    except Exception:  # noqa: BLE001 — the page as it is
+        done = {}
+    return ai_page_reader.encode(new if done else img)
+
+
 def _pdf_blocks(blob):
     """A PDF for the AI. Typed pages: the PDF itself (the service reads its text exactly) and the same text with its columns kept
     apart. Scanned pages: 1D03 — the service looks at a PDF's pages at about 110 dpi, too small for the figures of a scan: each
@@ -115,11 +129,15 @@ def _pdf_blocks(blob):
                 if pictures >= MAX_PICTURES:
                     return whole
                 pictures += 1
-                p, keep = page_image.upright(page)
-                data = ai_page_reader.encode(page_image.raster(p))
-                if keep is not None:
-                    keep.close()
-                out.append(('image', data, i + 1))
+                out.append(['image', i, i + 1])
+            # 1D37: the pages are drawn one after another (the PDF library takes one at a time), then turned upright and pressed several
+            # at a time: three photographed pages took six seconds before they were even sent
+            todo = [x for x in out if x[0] == 'image']
+            with futures.ThreadPoolExecutor(3) as pool:
+                for k in range(0, len(todo), 3):
+                    part = todo[k:k + 3]
+                    for x, data in zip(part, pool.map(_page_data, [page_image.raster(pdf[x[1]]) for x in part])):
+                        x[1] = data
         if not pictures:
             text = '\n\n'.join(typed)[:60000]
             return whole + ([{'type': 'text', 'text': 'The text of the same PDF, one printed line per line, its columns apart (these figures are exact):\n\n' + text}] if text else [])
@@ -558,9 +576,13 @@ def _head(own, name):
     return record_from(r) if isinstance(r, dict) else {}
 
 
-def _squares(block):
+def _picture(block):
     from PIL import Image
-    w, h = Image.open(io.BytesIO(base64.b64decode(block['source']['data']))).size
+    return Image.open(io.BytesIO(base64.b64decode(block['source']['data']))).convert('RGB')
+
+
+def _squares(block):
+    w, h = _picture(block).size
     return -(-w // 28) * -(-h // 28)
 
 
@@ -576,7 +598,7 @@ def _said_in_mail(blob, name, blocks):
     return bool(own) and settled(own['mine'], own)
 
 
-def read_saving(blob, name=''):
+def read_saving(blob, name='', later=False):
     """1D36 · right, quick, and for as little credit as the file allows. Two ways, never one after the other in vain:
       · a file with its own text whose fees the system can prove (they come to the printed total to the cent, every price is in a fee):
         the system's reading, in less than a second, without credit;
@@ -614,7 +636,7 @@ def read_saving(blob, name=''):
             return said(mine, False)
         raise ValueError('The AI reading needs Claude (ANTHROPIC_API_KEY)')
     try:
-        got = read_record(blob, name, blocks=blocks, own=own)
+        got = read_record(blob, name, blocks=blocks, own=own, later=later)
     except Exception:  # noqa: BLE001 — the system's reading stands
         if mine and [l for l in mine['record'].get('lines') or [] if l.get('rate')]:
             return said(mine, False)
@@ -622,7 +644,46 @@ def read_saving(blob, name=''):
     return said(got, settled(got['record']) or bool(got.get('seen')))
 
 
-def read_record(blob, name='', blocks=None, own=None):
+def _compared(other, quick, r):
+    """(prices the second reader of a scan reads differently, charges it sees that are in no fee), for fees no total proves."""
+    import quote_text_read as QT
+    turned, left = QT.crossed(other, r)                              # 1D24: line by line, as for a file with its own text
+    a, g = QT.against(other, r) + QT.other_basis(other, r), QT.missed_in(quick, other, r)
+    return a + [x for x in turned if x['text'] not in {y['text'] for y in a}], g + [x for x in left if x['amount'] not in {y['amount'] for y in g}]
+
+
+def _misplaced(other, r):
+    """The same for fees that come to the printed total: 1D08 — two prices that changed places add up as well."""
+    import quote_text_read as QT
+    a, g = QT.uncounted(other, r)
+    a = a + [x for x in QT.swapped(other, r) if x['text'] not in {y['text'] for y in a}]
+    return a + [x for x in QT.crossed(other, r)[0] if x['text'] not in {y['text'] for y in a}], g
+
+
+def check_again(blob, name, rec):
+    """1D37 · the thorough second reading of a scan (Tesseract, ten seconds a page, no credit), asked for by the page after it has shown
+    Claude's reading: {'checked', 'unsure', 'unread', 'blur'} — what the two read differently, to be marked on the form."""
+    import quote_text_read as QT
+    if not isinstance(rec, dict) or not isinstance(rec.get('lines'), list) or not all(isinstance(l, dict) for l in rec['lines']):
+        raise ValueError('The reading to check is missing')
+    rec = {**rec, 'lines': rec['lines'][:200], 'check': rec.get('check') if isinstance(rec.get('check'), dict) else {}}
+    other = QT.second_look(blob, name)
+    if not other:
+        return {'checked': False}
+    if QT.exact(rec):
+        bad, gone = _misplaced(other, rec)
+    else:
+        try:
+            quick = QT.quick_look([_picture(b) for b in _blocks_for(blob, name) if b.get('type') == 'image'])
+        except Exception:  # noqa: BLE001
+            quick = None
+        bad, gone = _compared(other, quick, rec)
+    said = {v for u in bad for v in u.get('other') or []}                # the figure is said beside its fee already
+    gone = [u for u in gone if u.get('amount') not in said]
+    return {'checked': True, 'unsure': bad[:12], 'unread': gone[:12], 'blur': bool((bad or gone) and other.get('blur'))}
+
+
+def read_record(blob, name='', blocks=None, own=None, later=False):
     """{'record': {...}} — a quote record draft read by Claude from the supplier's file (nothing is stored).
     1C85 (second round): what was read is checked against the supplier's own printed total — the printed line amounts and
     taxes correct a unit, a minimum or an SST flag read wrong; when it still does not add up, Claude reads it once more,
@@ -647,7 +708,7 @@ def read_record(blob, name='', blocks=None, own=None):
         rec = _put_right(reconcile(record_from(kept)), kept.get('_put'))
         if rec.get('check', {}).get('ok'):
             rec.update({k: v for k, v in (kept.get('_said') or {}).items() if v})      # 1D08: what was to be checked still is
-            return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True}
+            return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True, 'later': bool(kept.get('_later'))}
     started = time.time()
     _TOOK.ai, _TOOK.look = [], 0
     look = _second_look(blob, name, content)
@@ -656,8 +717,11 @@ def read_record(blob, name='', blocks=None, own=None):
     raw = r
     rounds = 1
     spare = first = None                                              # the reading of the two that was not taken
-    if not rec.get('check', {}).get('ok') and time.time() - started < TIME_LIMIT * 0.55:
-        why = rec.get('check', {}).get('why') or 'The fees do not add up to the printed total.'
+    # 1D37: "near enough" (within half a per cent, for a supplier's own rounding) is not near enough for a scan: a freight read RM 30 too high passed
+    off = lambda x: abs((x.get('check') or {}).get('diff') or 0)      # noqa: E731
+    near = any(b.get('type') == 'image' for b in content) and rec.get('check', {}).get('theirs') is not None and off(rec) > 1.0
+    if (not rec.get('check', {}).get('ok') or near) and time.time() - started < TIME_LIMIT * 0.55:
+        why = rec.get('check', {}).get('why') or 'Your fees are %.2f away from the printed total: a figure is misread, or a fee is missing.' % off(rec)
         body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]},
                             {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
         try:
@@ -665,7 +729,7 @@ def read_record(blob, name='', blocks=None, own=None):
             rec2 = reconcile(record_from(r2))
             rounds = 2
             spare = rec2
-            if rec2.get('check', {}).get('ok') or abs(rec2.get('check', {}).get('diff') or 1e9) < abs(rec.get('check', {}).get('diff') or 1e9):
+            if rec2.get('check', {}).get('ok') and not (near and off(rec2) >= off(rec)) or abs(rec2.get('check', {}).get('diff') or 1e9) < abs(rec.get('check', {}).get('diff') or 1e9):
                 spare, rec, raw, first = rec, rec2, r2, r
             else:
                 first = r2
@@ -676,18 +740,19 @@ def read_record(blob, name='', blocks=None, own=None):
     import quote_text_read as QT
     scan = any(b.get('type') == 'image' for b in content)
     # 1D11: one quick reading of the scan with every price on its own fee's line settles it; else the thorough one as before
-    seen = scan and look.settled(rec, min(12.0, max(3.0, started + TIME_LIMIT - time.time())))
-    if seen:
+    # 1D37: later — the page shows the reading as soon as Claude has it and asks for the thorough comparison afterwards (check_again); before,
+    # the person waited for it, eight seconds with a total that adds up and twenty to forty without one
+    held = later and scan and bool((rec.get('check') or {}).get('ok'))
+    seen = scan and look.settled(rec, (.1 if QT.exact(rec) else 2.0) if held else min(12.0, max(3.0, started + TIME_LIMIT - time.time())))
+    held = held and not seen
+    if seen or held:
         pass
     elif scan and not QT.exact(rec):
         # 1D10: the second reader began with the AI, about ten seconds a page: it is waited for that long, not for as long as it takes
         pages_ = sum(1 for b in content if b.get('type') == 'image')
         other = look(min(TIME_LIMIT * 1.15, max(LOOK_TIME + 9.0 * (pages_ - 1), time.time() - started + 5.0)) - (time.time() - started))
         if other:
-            def compared(r):
-                turned, left = QT.crossed(other, r)                              # 1D24: line by line, as for a file with its own text
-                a, g = QT.against(other, r) + QT.other_basis(other, r), QT.missed_in(look.quick(), other, r)
-                return a + [x for x in turned if x['text'] not in {y['text'] for y in a}], g + [x for x in left if x['amount'] not in {y['amount'] for y in g}]
+            compared = lambda r: _compared(other, look.quick(), r)      # noqa: E731
             bad, gone = compared(rec)
             if (bad or gone) and spare and spare.get('lines') and not QT.exact(spare):
                 b2, g2 = compared(spare)
@@ -713,11 +778,7 @@ def read_record(blob, name='', blocks=None, own=None):
     elif scan and len([l for l in rec.get('lines') or [] if l.get('rate')]) > 1:
         # 1D08: the total proves the figures, not that each stands on its own fee: two prices that changed places add up as well
         other = look.quick()
-
-        def both(r):
-            a, g = QT.uncounted(other, r)
-            a = a + [x for x in QT.swapped(other, r) if x['text'] not in {y['text'] for y in a}]
-            return a + [x for x in QT.crossed(other, r)[0] if x['text'] not in {y['text'] for y in a}], g
+        both = lambda r: _misplaced(other, r)      # noqa: E731
         turned, gone = both(rec) if other else ([], [])
         if turned or gone or not other or other.get('blur'):               # 1D12: said by the quick reading: the thorough one has the last word
             other = look(min(LOOK_TIME if turned or gone else 2 * SWAP_WAIT, started + TIME_LIMIT * 1.15 - time.time())) or other
@@ -784,14 +845,16 @@ def read_record(blob, name='', blocks=None, own=None):
     if own:
         rec = _by_own(rec, own, name)
     if rec.get('check', {}).get('ok'):
-        AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur', 'headOther') if rec.get(k)}, _put=rec.pop('_put', None)))
+        AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur', 'headOther') if rec.get(k)}, _put=rec.pop('_put', None), _later=held))
     rec.pop('_put', None)
     look.done()
     out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds,
            'took': {'prep': round(started - entered, 1), 'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
     # 1D10: nothing proves these fees: the system's own reading goes with them — its pages were read already for the comparison, so the
     # page need not send the file a second time and wait for it
-    if seen:
+    if held:
+        out['later'] = True
+    elif seen:
         out['seen'] = True                                                 # every price confirmed: no other reading is needed
     elif rec.get('check', {}).get('theirs') is None or not rec.get('check', {}).get('ok'):
         doc = ((own or {}) if not scan else (look(0) or {})).get('doc')

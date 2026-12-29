@@ -3618,6 +3618,16 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(200,route_side.fill_direction(got))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(500,{'error':'This file could not be read: '+type(exc).__name__})
+            if url=='/api/quote-records/second-look':
+                # 1D37: a scan read by AI is compared with a second, slower reading after it is on the page (nothing is stored, no credit)
+                try:
+                    import ai_quote_read
+                    length=int(self.headers.get('Content-Length','0') or 0);n=int(self.headers.get('X-Record-Bytes','0') or 0)
+                    if not 0<length<=ai_quote_read.MAX_FILE+400000 or not 0<n<=400000 or n>=length:return self.respond(413,{'error':'File must be under 12 MB'})
+                    rec=json.loads(self.rfile.read(n));blob=self.rfile.read(length-n)
+                    return self.respond(200,ai_quote_read.check_again(blob,unquote(self.headers.get('X-Original-Filename','')).strip(),rec))
+                except ValueError as exc:return self.respond(422,{'error':str(exc)[:200]})
+                except Exception as exc:return self.respond(500,{'error':'Not checked: '+type(exc).__name__})
             if url=='/api/quote-records/read':
                 # 1C85: the supplier's quotation file → a quote record draft read by Claude (nothing is stored)
                 try:
@@ -3626,7 +3636,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
                     name=unquote(self.headers.get('X-Original-Filename','')).strip()
                     import route_side                    # 1D36: the system when it can prove its reading (no credit), else the strong model at once
-                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(self.rfile.read(length),name)))   # 1D19
+                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(self.rfile.read(length),name,later=self.headers.get('X-Check-Later')=='1')))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
             try:
