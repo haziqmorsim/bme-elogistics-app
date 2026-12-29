@@ -17,10 +17,11 @@ import threading
 import time
 
 ASK_LIMIT = 110          # 1D35: seconds for one answer: a long one stopped at 50 was paid for and thrown away
+ASK_FIRST = 60           # 1D38: … for one page or a page of text; 15 more for each further one, never more than ASK_LIMIT
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
 SWAP_WAIT = 4.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
 LOOK_TIME = 30.0         # 1D10: seconds from the start, for a page, that the second reader of a scan may take
-READ_VERSION = '1D37-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+READ_VERSION = '1D38-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -232,7 +233,7 @@ def read(blob, name=''):
     if kept:
         return {'reading': dict(kept, seconds=0.0, model=body['model'], cached=True)}
     started = time.time()
-    res = _paid(body, started + ASK_LIMIT)
+    res = _paid(body, started + _patience(content))
     if res.get('stop_reason') in ('max_tokens', 'refusal'):
         raise ValueError('The AI answer was cut off')
     text = ''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text')
@@ -300,7 +301,9 @@ its rates may be in a table, in the text or in a picture). Return ONLY one JSON 
  "excludes": ["what the quotation says is NOT included"],
  "terms": "the terms and conditions in short"}
 Write it short: leave out every key whose value is null, false, "", [] or {} (a missing key means exactly that), no spaces or line
-breaks between the keys; "note" and "terms" only what matters, "terms" 60 words at most.
+breaks between the keys; "note" and "terms" only what matters, "terms" 60 words at most. "section" only on the first fee under a
+heading: the fees after it stand under the same heading ("-" on a fee that stands under none again). "currency" of a fee only when
+it is not MYR. "kind" only when the fee's name does not say it.
 Rules:
 - One line per charge, in printed order. Leave out totals rows, bank details and signatures. A packing list, a shipping
   mark or a picture of the cargo attached to the e-mail is not a quotation: no lines, supplier or route from it.
@@ -405,6 +408,12 @@ If every figure, unit and line stays exactly as you gave it, answer only {{"same
 object only, in the same form."""
 
 
+def _patience(content):
+    """1D38 · how long the answer about this file may take: longer for more pages, so nobody waits two minutes for one page."""
+    pages = sum(1 for b in content if b.get('type') == 'image') + sum(len(b.get('text') or '') for b in content if b.get('type') == 'text' and not b['text'].startswith('You are reading')) // 4000
+    return min(ASK_LIMIT, ASK_FIRST + 15 * max(0, pages - 1))
+
+
 def _paid(body, deadline):
     """1D35 · one question to Claude: waited for until it answers (an answer nobody waits for costs the same), never sent a second time
     only because it was slow."""
@@ -446,7 +455,7 @@ def _ask(body, deadline, first=None):
 
 def _ask_once(body, deadline, first=None):
     began = time.time()
-    res = _paid(body, max(deadline, began + (ASK_LIMIT if first is None else 70)))
+    res = _paid(body, max(deadline, began + (_patience(body['messages'][0]['content']) if first is None else 45)))
     _TOOK.__dict__.setdefault('ai', []).append(round(time.time() - began, 1))
     if res.get('stop_reason') in ('max_tokens', 'refusal'):      # 1D03: a list of fees cut off in the middle is not the quotation
         raise ValueError('The AI answer was cut off')
@@ -705,7 +714,7 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
     ck = AC.key('quote', READ_VERSION, body['model'], PROMPT_RECORD, PROMPT_RECHECK, name.rsplit('.', 1)[-1].lower(), blob)
     kept = AC.get('quote', ck)
     if isinstance(kept, dict):
-        rec = _put_right(reconcile(record_from(kept)), kept.get('_put'))
+        rec = _put_right(reconcile(record_from(kept, True)), kept.get('_put'))
         if rec.get('check', {}).get('ok'):
             rec.update({k: v for k, v in (kept.get('_said') or {}).items() if v})      # 1D08: what was to be checked still is
             return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True, 'later': bool(kept.get('_later'))}
@@ -713,7 +722,7 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
     _TOOK.ai, _TOOK.look = [], 0
     look = _second_look(blob, name, content)
     r, text = _ask(body, started + TIME_LIMIT)
-    rec = reconcile(record_from(r))
+    rec = reconcile(record_from(r, True))
     raw = r
     rounds = 1
     spare = first = None                                              # the reading of the two that was not taken
@@ -726,7 +735,7 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
                             {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
         try:
             r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
-            rec2 = reconcile(record_from(r2))
+            rec2 = reconcile(record_from(r2, True))
             rounds = 2
             spare = rec2
             if rec2.get('check', {}).get('ok') and not (near and off(rec2) >= off(rec)) or abs(rec2.get('check', {}).get('diff') or 1e9) < abs(rec.get('check', {}).get('diff') or 1e9):
@@ -762,7 +771,7 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(bad, gone))}]
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
-                    rec2 = reconcile(record_from(r2))
+                    rec2 = reconcile(record_from(r2, True))
                     b2, g2 = compared(rec2)
                     rounds = 2
                     if rec2.get('lines') and (QT.exact(rec2) or len(b2) + len(g2) <= len(bad) + len(gone)):
@@ -788,7 +797,7 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(turned, gone))}]
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
-                    rec2 = reconcile(record_from(r2))
+                    rec2 = reconcile(record_from(r2, True))
                     rounds = 2
                     if QT.exact(rec2):
                         rec, raw = rec2, r2
@@ -830,7 +839,7 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
             body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=why)}]
             try:
                 r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
-                rec2 = reconcile(record_from(r2))
+                rec2 = reconcile(record_from(r2, True))
                 u2, n2, o2 = doubts(rec2)
                 rounds = 2
                 t2 = _said_total(rec2, own)
@@ -926,7 +935,7 @@ def _put_right(rec, put):
     return rec
 
 
-def record_from(r):
+def record_from(r, carried=False):
     """The AI's (or any) reading → the fields of a quote record, bounded; the record is checked again when saved."""
     import quote_changes as QC
     import quote_kinds
@@ -942,10 +951,14 @@ def record_from(r):
         v = str(v or '').strip()[:10]
         return v if re.fullmatch(r'\d{4}-\d{2}-\d{2}', v) else ''
     s = lambda v, n=200: re.sub(r'\s+', ' ', str(v or '')).strip()[:n]
-    lines = []
+    lines, under = [], ''
     for x in (r.get('lines') or [])[:Q.MAX_LINES]:
         if not isinstance(x, dict) or not s(x.get('description')):
             continue
+        if carried:                                              # 1D38: a heading is written once, on its first fee
+            under = s(x.get('section'), 60) or under
+            under = '' if under == '-' else under
+            x = {**x, 'section': under}
         rate, cond = num(x.get('rate')), x.get('cond') if x.get('cond') in Q.COND else ''
         if (rate is None or rate == 0) and not cond:
             cond = 'tba'

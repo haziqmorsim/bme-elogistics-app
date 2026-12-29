@@ -112,7 +112,7 @@ ai(sonnet=right)
 S = pdf(ROWS + TOTAL, scan=True)
 g = A.read_saving(S, 'e.pdf')
 check('a scan: the strong model at once, once', who() == ['sonnet'] and g['settled'], (who(), g.get('settled'), g['record'].get('check')))
-check('… waited for long enough (an answer nobody waits for is paid as well)', CALLS[-1][1] > 90, CALLS)
+check('… waited for long enough (an answer nobody waits for is paid as well)', CALLS[-1][1] > 55, CALLS)
 g = A.read_saving(S, 'e.pdf')
 check('the same scan again: nothing is asked, nothing is paid', who() == ['sonnet'] and g['settled'] and g['cost']['calls'] == 0, (who(), g['cost']))
 

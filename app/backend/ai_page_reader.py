@@ -28,8 +28,8 @@ import time
 
 import pdf_turn
 
-TIME_LIMIT = 60            # seconds for one page (the quick model)
-TIME_LIMIT_2 = 90          # the stronger model writes more slowly
+TIME_LIMIT = 45            # seconds for one page (the quick model). 1D38: 60 and 90 before: a page nobody answers for goes on sooner
+TIME_LIMIT_2 = 70          # the stronger model writes more slowly
 PAUSE_SECONDS = 60
 WAIT_LIMIT = 45            # seconds one page may wait for a busy AI service
 _PROMPT = """Transcribe this scanned page exactly as printed, as plain text; then, for an invoice, list its main figures.

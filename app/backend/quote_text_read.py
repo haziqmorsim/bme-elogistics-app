@@ -4490,25 +4490,40 @@ def best(blob, name='', ai=True):
     if txt:
         mine = read_text(blob.decode('utf-8', 'replace'))
     else:
+        import supplier_document_import as sdi
         with _turn():
-            mine = read(blob, name)
+            doc = sdi.extract(blob, name, store=False, with_pages=True)
+            mine = read(blob, name, doc=doc)
     rec = mine['record']
     proven = lambda r: bool((r.get('check') or {}).get('ok') and (r.get('check') or {}).get('theirs') is not None) and (exact(r) or not mine.get('scan'))
     priced = [l for l in rec.get('lines') or [] if l.get('rate')]
     if proven(rec) or not ai or priced and (mine.get('prose') or not mine.get('scan')) and not rec.get('unread'):
         return mine
+    # 1D38: a scan with no printed total, copied by the quick model: when Tesseract sees every price beside the same fee, two readers agree and
+    # the strong model is not waited for (fifteen seconds and more, after the eight of the first)
+    pages = [] if txt else [p for p in list(doc.get('pages') or []) + [p for x in doc.get('sources') or [] for p in x.get('pages') or []] if p.get('aiRead')]
     try:
         import ai_agent
         import ai_quote_read
+        if pages and priced and not rec.get('unread') and not rec.get('unsure'):
+            quick = quick_look([ai_quote_read._picture(b) for b in ai_quote_read._blocks_for(blob, name) if b.get('type') == 'image'])
+            if confirms(quick, rec):
+                return {**mine, 'asked': True, 'twice': True}
         if not ai_quote_read.enabled() or ai_agent.paused():
             return mine
-        got = ai_quote_read.read_saving(blob, name)                        # 1D35: with what it cost
+        got = ai_quote_read.read_saving(blob, name, later=bool(pages))     # 1D38: the first reader's copy is what it is compared with, not ten seconds of Tesseract
         if got.get('readBy') == 'text':
             return {**mine, 'asked': True}
     except Exception:  # noqa: BLE001 — the system's reading stands
         return mine
     mine['asked'] = True                       # 1D10: Claude has read this file: the page does not ask it a second time in another way
     r2 = got.get('record') or {}
+    if got.get('later') and pages and not exact(r2):
+        bad, gone = ai_quote_read._compared(_look_of(rows_of({'pages': pages}), pages, doc), None, r2)
+        if bad:
+            r2['unsure'] = bad
+        if gone:
+            r2['unread'] = gone
     if not [l for l in r2.get('lines') or [] if l.get('rate')]:
         return mine
     if proven(r2) or not priced or not r2.get('unprinted') and len(r2.get('unread') or []) <= len(rec.get('unread') or []):
