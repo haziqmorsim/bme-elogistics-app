@@ -418,11 +418,11 @@ function quotePage(q){const st=stateOf(q),R=ratesOf(S.quotes).get(q)||[],of=new 
    <span class="ql-n t">${l.rate!=null?`<b>${money(l.rate)}</b>${perAll?'':` <small>${unitName(l.per||'Trip')}</small>`}`:'<span class="ql-mute">no rate</span>'}</span>
    <span class="p">${!o||!s?`<span class="ql-mute">${o&&o.odd&&o.use?'<span class="t-end">check: far from the other rates</span>':'—'}</span>`:s.of<2?'<span class="ql-mute">The only one</span>':`<button type="button" class="ql-link" data-lq-route="${esc(o.rk)}" data-vk="${esc(o.vk)}" data-per="${esc(o.per)}" title="Every supplier for this lorry">${s.at===1?'Lowest':nth(s.at)} of ${s.of}</button>${s.at>1?` <small>RM ${m0(o.rate-s.min)} above the lowest</small>`:s.min-o.rate>.005?` <small>RM ${m0(s.min-o.rate)} below the next</small>`:''}`}</span>
    <span class="w">${av==='Available'?'Available':`<span class="${av==='Not available'?'t-end':'t-soon'}">${esc(av)}</span>`}${(h=>h?` <small>${h}</small>`:'')([esc(l.availNote||''),unitsHtml(q,l,true)].filter(Boolean).join(', '))}</span></div>`};
- const acts=`<span class="ql-acts">${askable(q)&&ed?`<button type="button" class="ql-btn" data-lq-ask="${esc(q.id)}" aria-expanded="${S.ask===q.id}">Ask for new rates</button>`:''}${ed?`<button type="button" class="ql-btn" data-lq-edit="${esc(q.id)}">Edit</button><button type="button" class="ql-btn danger" data-lq-del="${esc(q.id)}">Delete</button><button type="button" class="ql-btn ql-main" data-lq-renew="${esc(q.id)}" title="Renew: the same rates with a new validity (it replaces this one; the old rates stay in its history)">Renew</button>`:''}</span>`;
+ const acts=`<span class="ql-acts">${docHtml(q)}${askable(q)&&ed?`<button type="button" class="ql-btn" data-lq-ask="${esc(q.id)}" aria-expanded="${S.ask===q.id}">Ask for new rates</button>`:''}${ed?`<button type="button" class="ql-btn" data-lq-edit="${esc(q.id)}">Edit</button><button type="button" class="ql-btn danger" data-lq-del="${esc(q.id)}">Delete</button><button type="button" class="ql-btn ql-main" data-lq-renew="${esc(q.id)}" title="Renew: the same rates with a new validity (it replaces this one; the old rates stay in its history)">Renew</button>`:''}</span>`;
  const trail=[...(one&&!one.any?[[esc(one.label),`data-lq-route="${esc(one.key)}"`]]:[[esc(short(q.supplier)),`data-lq-sup="${esc(hk(q.supplier))}"`]]),[q.ref?esc(q.ref):'Quotation']];
  return `${topBar(trail,acts)}${S.ask===q.id&&askable(q)?askBox(q.id,short(q.supplier),askText(q),q.phone):''}
   <section class="ql-box lq-q1" data-q="${esc(q.id)}"><div class="lq-q1h"><div><h2><button type="button" class="ql-name" data-lq-sup="${esc(hk(q.supplier))}" title="All its rates">${esc(q.supplier)}</button></h2><p>${[q.ref?'Ref '+esc(q.ref):'',one?(one.any?'Any route':esc(one.label)):`${by.size} routes`,UI.count(R.length,'rate')].filter(Boolean).join(', ')}</p></div>${validityPill(q)}</div>
-   <dl class="lq-facts">${[['Quoted',dlabel(q.quoteDate)],['Valid from',dlabel(q.validFrom)],['Valid until',dlabel(q.validUntil)],['Contact',[esc(q.contact||''),q.phone?`<a class="ql-link" href="tel:${esc(q.phone.replace(/[^\d+]/g,''))}">${esc(q.phone)}</a>`:''].filter(Boolean).join(', '),1],['Terms',tw.join(', ')],['Saved',[q.updatedBy||q.createdBy||'',q.updatedAt?dlabel(localDay(q.updatedAt)):''].filter(Boolean).join(', ')]].filter(x=>x[1]).map(([k,v,h])=>`<div><dt>${k}</dt><dd>${h?v:esc(v)}</dd></div>`).join('')}</dl>${q.notes?`<p class="lq-q1n">${esc(q.notes).replace(/\n/g,'<br>')}</p>`:''}${lqHistHtml(q)}</section>
+   <dl class="lq-facts">${[['Quoted',dlabel(q.quoteDate)],['Valid from',dlabel(q.validFrom)],['Valid until',dlabel(q.validUntil)],['Contact',[esc(q.contact||''),q.phone?`<a class="ql-link" href="tel:${esc(q.phone.replace(/[^\d+]/g,''))}">${esc(q.phone)}</a>`:''].filter(Boolean).join(', '),1],['Terms',tw.join(', ')],['Earlier documents',oldDocs(q),1],['Saved',[q.updatedBy||q.createdBy||'',q.updatedAt?dlabel(localDay(q.updatedAt)):''].filter(Boolean).join(', ')]].filter(x=>x[1]).map(([k,v,h])=>`<div><dt>${k}</dt><dd>${h?v:esc(v)}</dd></div>`).join('')}</dl>${q.notes?`<p class="lq-q1n">${esc(q.notes).replace(/\n/g,'<br>')}</p>`:''}${lqHistHtml(q)}</section>
   <div class="ql-h"><h3>Lorries and rates <small>${UI.count(L.length,'line')}</small></h3></div>
   <section class="ql-list lq-lines1${grouped||one?'':' flat'}" aria-label="Lorries and rates"><div class="ql-lh"><span>Lorry</span>${grouped||one?'':'<span>Route</span>'}<span class="ql-n">RM${perAll?' '+unitName(perAll):''}</span><span>Among the suppliers</span><span>Availability</span></div>
   ${grouped?[...by].map(([k,ls])=>{const r=routeOf(k);return `<div class="ql-gh"><h3><button type="button" class="ql-name" data-lq-route="${esc(k)}" title="Every supplier on this route">${r.any?'Any route':UI.route(r.origin,r.destination,r.end)}</button></h3><small>${UI.count(ls.length,'lorry','lorries')}</small></div>${ls.map(l=>rowOf(l)).join('')}`}).join(''):L.map(l=>rowOf(l,!one)).join('')}</section>`}
@@ -687,7 +687,7 @@ async function readLorryFile(file,say){const buf=await file.arrayBuffer();
     if(a.ok&&ad.reading&&window.BMLorry){ai=true;const offers=window.BMLorry.fromAiLines(ad.reading.lines,text).filter(o=>!o.extra);
      got.lines=offers.map(o=>{const vk=vehicleKey(o.text||o.label);return {...blankLine(),vehicle:o.spec&&o.spec.known?vk.name:String(o.label||o.text||'').slice(0,60),rate:String(o.rate),per:PER_OF[String(o.uom||'').toUpperCase()]||'Trip'}});
      if(!got.supplier&&ad.reading.supplier)got.supplier=ad.reading.supplier;if(!got.ref&&ad.reading.quotationNo)got.ref=ad.reading.quotationNo}}catch(_){}}
-  return {got,ai}}
+  return {got,ai,file}}
 const lineSig=l=>['vehicle','from','to','rate','per','units','availability','availNote','note'].map(k=>String(l[k]??'').trim()).join('|');
 /** 1D19 · what was read goes into the form. A second file read into the same form first takes away what the first one gave
  *  and nobody changed (its lorries stayed beside the new ones, under the first haulier's name) */
@@ -702,7 +702,7 @@ function fillEd(E,name,r){const {got,ai}=r,D=E.d;
  // the route typed on top is the route of what is read without one; the empty one on top gives way to the ones read
  if(D.routes.length===1){const r=D.routes[0],own=word(r.from)||word(r.to);if(own)for(const l of add){if(!word(l.from)&&!word(l.to))l.g=r.k}else if(!typed.length&&add.length){D.routes=[];was.clear()}}
  D.lines=typed.concat(add);arrange(D);if(D.routes.length===1&&D.lines.some(lineFilled))D.lines.push({...blankLine(),g:D.routes[0].k});
- D.source={name,ai};E.fromFile={name,n:got.lines.length,ai};E.read={one,terms,lines:new Set(add.map(lineSig)),routes:new Set(D.routes.map(r=>r.k).filter(k=>!was.has(k)))};E.dirty=true}
+ D.source={name,ai};E.file=r.file||null;E.fromFile={name,n:got.lines.length,ai};E.read={one,terms,lines:new Set(add.map(lineSig)),routes:new Set(D.routes.map(r=>r.k).filter(k=>!was.has(k)))};E.dirty=true}
 function focusEd(){if(!S.ed)return;const f=S.host.querySelector(!String(S.ed.d.supplier).trim()?'.lq-form [name=supplier]':!S.ed.d.validUntil?'.lq-form [name=validUntil]':'.lq-lrow[data-i] [data-f=rate]');f&&f.focus()}
 async function importFile(file){if(!canEdit()||!file)return;
  if(file.size>25*1024*1024){toast(`${file.name} is over 25 MB`);return}
@@ -839,7 +839,15 @@ function readForm(){const f=S.host.querySelector('.lq-form');const E=S.ed;if(!f|
  for(const k of ['toll','waitFree','waitRate','payDays']){const el=f.elements['terms.'+k];if(el)E.d.terms[k]=el.value}
  f.querySelectorAll('.lq-lrow[data-i]').forEach(r=>{const l=E.d.lines[+r.dataset.i];if(!l)return;r.querySelectorAll('[data-f]').forEach(x=>{l[x.dataset.f]=x.value})});
  f.querySelectorAll('[data-rf]').forEach(x=>{const o=E.d.routes.find(r=>r.k===+x.dataset.r);if(o)o[x.dataset.rf]=x.value});routesIn(E.d)}
-const putQuote=q=>{S.quotes=S.quotes.some(x=>x.id===q.id)?S.quotes.map(x=>x.id===q.id?q:x):[q,...S.quotes];return q};
+/* 1D41 · the haulier's own file, one click away, as in Quote records */
+const API_DOC='/api/quote-records/files/lorry/';
+function docHtml(q){const F=q.files||[],one=F[0];if(!one)return canEdit()?`<label class="ql-btn lq-docadd" title="Keep the haulier’s file with this quotation"><input type="file" data-lq-doc="${esc(q.id)}" accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff">${S.docBusy===q.id?'Keeping the file…':'Add the document'}</label>`:'';
+ return `<a class="ql-btn" href="${API_DOC}${esc(q.id)}/${one.sha}" target="_blank" rel="noopener" title="${esc(one.name)}, kept ${esc(dlabel(localDay(one.at)))}">View document</a>`}
+const oldDocs=q=>(q.files||[]).slice(1).map(f=>`<a class="ql-link" href="${API_DOC}${esc(q.id)}/${f.sha}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(', ');
+async function keepDoc(q,file){if(!file||!q)return false;
+ try{const r=await fetch(API_DOC+q.id,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream','X-Original-Filename':encodeURIComponent(file.name),'X-BM-CSRF':window.BM_CSRF||''},body:await file.arrayBuffer()});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'the server did not take it');q.files=d.files;return true}
+ catch(e){toast(`The quotation is saved. Its file could not be kept: ${e.message}. Open it and add the document again`);return false}}
+const putQuote=q=>{if(!q.files){const was=S.quotes.find(x=>x.id===q.id);q.files=(was&&was.files)||[]}S.quotes=S.quotes.some(x=>x.id===q.id)?S.quotes.map(x=>x.id===q.id?q:x):[q,...S.quotes];return q};
 async function save(){const E=S.ed;if(!E||S.saving||E.reading)return;readForm();
  const d=E.d;const local=!String(d.supplier).trim()?'Who quoted? Write the supplier':!d.validUntil?'Valid until is needed — when do these rates end?':!d.lines.some(l=>String(l.vehicle).trim()&&String(l.rate).trim())?'Add at least one lorry and its rate':'';
  const bare=local?null:d.routes.find((r,n)=>n&&(word(r.from)||word(r.to))&&!d.lines.some(l=>l.g===r.k&&lineFilled(l)));   // a second route typed and no lorry on it
@@ -854,7 +862,7 @@ async function save(){const E=S.ed;if(!E||S.saving||E.reading)return;readForm();
  S.saving=true;S.edErr='';draw();
  if(!E.id&&!E.newId&&window.BMSession)E.newId=BMSession.id();   // 1D21: sent again after a lost answer it is the same quotation
  try{const r=E.id?await call('/'+E.id,{json:{quote:body,reason:E.reason||''}}):await call('',{json:{quote:{...body,newId:E.newId}}});
-  const q=putQuote(r.quote);
+  const q=putQuote(r.quote);if(E.file&&await keepDoc(q,E.file))E.file=null;
   if(S.fq&&S.ed===E){S.saving=false;S.last=q.id;return fqDone('saved')}   // 1D19: the next file chosen
   S.ed=null;S.saving=false;toast(E.mode==='edit'?`${q.supplier}: saved`:`${q.supplier}: quotation saved, valid until ${dlabel(q.validUntil)}`);openQuote(q.id)}
  catch(e){S.saving=false;S.edErr=e.message;if(e.status===409){try{const fresh=(await call('/'+E.id)).quote;E.d.stamp=fresh.updatedAt;putQuote(fresh)}catch(_){}}draw();
@@ -905,7 +913,7 @@ function lqRepPaint(){let m=document.getElementById('lqRep');
    if(a==='keep'){S.rep=null;lqRepPaint();S.keepBoth=true;save();return}
    if(a==='go'&&R.edit){const E=S.ed;S.rep=null;lqRepPaint();if(!E||E.id!==R.x.id)return;E.reason=String(R.reason).trim();E.sure=true;save();return}
    if(a==='go'){R.busy=true;lqRepPaint();
-    try{const r=await call('/'+R.x.id+'/replace',{json:{quote:R.body,reason:String(R.reason).trim()}});const q=putQuote(r.quote);
+    try{const r=await call('/'+R.x.id+'/replace',{json:{quote:R.body,reason:String(R.reason).trim()}});const q=putQuote(r.quote);if(S.ed&&S.ed.file)await keepDoc(q,S.ed.file);
      S.rep=null;lqRepPaint();if(S.fq){S.last=q.id;fqDone('saved');return}S.ed=null;
      const told=(r.told||[]).map(t=>{const ro=String(t.role||'').toLowerCase();return t.name+(ro?' ('+(ro==='coo'?'COO':ro.charAt(0).toUpperCase()+ro.slice(1))+')':'')});
      toast(`${q.supplier}: quotation replaced — the old rates are kept in its history${told.length?' · e-mailed '+told.join(', '):''}`);openQuote(q.id)}
@@ -1032,6 +1040,7 @@ function wire(host){if(host._lq)return;host._lq=true;
   if(t.closest('.lq-form')){if(S.ed){S.ed.dirty=true;keep(t)}if(t.dataset.f==='units'){const r=t.closest('.lq-lrow'),u=r.querySelector('.lq-luse'),l=S.ed.d.lines[+r.dataset.i];if(u&&l)u.innerHTML=lineUse(S.ed.id,l).replace(/^<p[^>]*>|<\/p>$/g,'')}
    if(t.dataset.f==='rate'){const ok=!t.value.trim()||/^(RM|MYR)?\s*[\d,]*\.?\d*$/i.test(t.value.trim());t.classList.toggle('bad',!ok)}}});
  host.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.lqDoc){const q=S.quotes.find(x=>x.id===t.dataset.lqDoc),f=t.files[0];t.value='';if(!q||!f||S.docBusy)return;if(f.size>25*1024*1024){toast(`${f.name} is over 25 MB`);return}S.docBusy=q.id;draw();keepDoc(q,f).then(ok=>{S.docBusy='';if(ok)toast('The document is kept with this quotation');draw()});return}   // 1D41
   if(t.matches('[data-lq-import]')){const f=[...(t.files||[])];t.value='';if(!f.length)return;if(t.multiple)importMany(f);else importFile(f[0]);return}
   if(t.matches('[data-lq-insroute]')){S.route=t.value;S.mxAt=0;return draw()}
   if(t.matches('[data-lq-place]')){S.place=t.value;S.at=0;S.colAt=0;return draw()}   // 1D20

@@ -45,7 +45,7 @@ const OTHERS=['requestView','workOrderView','packingView','deliveryView','timeli
 let pqLoading=null;
 function loadAsked(){return pqLoading||(pqLoading=new Promise((resolve,reject)=>{
  for(const f of ['quote_data_ui.css','bm_places.css','price_requests.css'])if(!document.querySelector(`link[href^="${f}"]`)){const l=document.createElement('link');l.rel='stylesheet';l.href=f+Q(f,'1D30');document.head.append(l)}
- const files=[...(window.BMSmartSearch?[]:['bm_smart_search.js']),...(window.BMPlaces?[]:['bm_places.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'price_requests.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D30');s.async=false;
+ const files=[...(window.BMSmartSearch?[]:['bm_smart_search.js']),...(window.BMCur?[]:['bm_currency.js']),...(window.BMPlaces?[]:['bm_places.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'price_requests.js'];files.forEach((f,i)=>{const s=document.createElement('script');s.src=f+Q(f,'1D30');s.async=false;
   if(i===files.length-1)s.onload=()=>{try{window.BMPriceAsk.mount($('pqApp')).then(resolve)}catch(e){pqLoading=null;reject(e)}};
   s.onerror=()=>{pqLoading=null;reject(new Error('The Price Requests page could not load — check the connection and try again'))};document.body.append(s)})}))}
 function asked(msg){show('asked');const was=pqLoading;loadAsked().then(()=>{if(msg&&(msg.id||msg.ask))window.BMPriceAsk.go(msg);else if(was)window.BMPriceAsk.refresh()}).catch(e=>{$('pqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'})}

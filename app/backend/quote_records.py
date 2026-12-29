@@ -146,11 +146,11 @@ def unit(v):
     return _UNIT.get(u, u[:20] or 'TRIP')
 
 
-def _num(v, what, lo=0.0, hi=10_000_000):
+def _num(v, what, lo=0.0, hi=10_000_000, to=4):
     if v in (None, ''):
         return None
     try:
-        x = round(float(str(v).replace(',', '').replace('RM', '').replace('MYR', '').strip()), 4)
+        x = round(float(str(v).replace(',', '').replace('RM', '').replace('MYR', '').strip()), to)
     except (TypeError, ValueError):
         raise ValueError(f'{what}: "{_clean(v, 20)}" is not a number')
     if not lo <= x < hi:
@@ -176,7 +176,9 @@ def _lines(items):
         # 1C87: a discount or rebate is a deduction (a minus rate); any other fee has a positive rate
         if rate is not None and rate < 0 and not DISCOUNT.search(typ):
             raise ValueError(f'The rate of "{typ}" must be a positive amount — a discount is a fee named “Discount” with a minus rate')
-        if rate is not None and not -10_000_000 < rate < 10_000_000:
+        cur = _clean(x.get('currency'), 3).upper()
+        most = 10_000_000 if cur in ('', 'MYR') else 1_000_000_000_000        # 1D41: "RP 40 juta per B/L" is forty million
+        if rate is not None and not -most < rate < most:
             raise ValueError(f'The rate of "{typ}" is out of range')
         if (rate is None or rate == 0) and not cond:
             raise ValueError(f'The rate of "{typ}": write it — or mark the line "Included", "At cost", "If incurred" or "To be advised"')
@@ -187,13 +189,12 @@ def _lines(items):
         sec = _clean(x.get('section'), 60)
         if sec:
             line['section'] = sec
-        mn = _num(x.get('min'), f'The minimum of "{typ}"')
+        mn = _num(x.get('min'), f'The minimum of "{typ}"', 0, most)
         if mn:
             line['min'] = mn
-        cur = _clean(x.get('currency'), 3).upper()
         if cur and cur != 'MYR':
             line['currency'] = cur
-            fx = _num(x.get('fx'), f'The exchange rate of "{typ}"', 0, 100000)
+            fx = _num(x.get('fx'), f'The exchange rate of "{typ}"', 0, 100000, 12)     # 1D41: 1 IDR is RM 0.00027
             if fx:
                 line['fx'] = fx
         if x.get('sst') in (True, 'true', 1, '1', 'yes'):
@@ -210,7 +211,7 @@ def _lines(items):
         q = _num(x.get('qty'), f'The quantity of "{typ}"', 0, 100_000)
         if q and line['uom'] != '%' and (q != 1 or line['uom'] in ('CBM', 'W/M', 'KG', 'TON')):   # 1D25: per CBM or kg too (else the cargo)
             line['qty'] = q
-        incl = _names(x.get('incl'), 12, 60)
+        incl = _names(x.get('incl'), 16, 60)
         if incl:
             line['incl'] = incl
         if line['uom'] == '%':
@@ -263,6 +264,86 @@ def _shipment(data):
     return out
 
 
+def _hidden(items, n):
+    """1D41 · the fees put away for now ("Hide"): kept with the quotation, in no total, no comparison and no job. 'at' is the place among all its
+    fees they come back to."""
+    out = []
+    for x in (items or [])[:MAX_LINES]:
+        if isinstance(x, dict):
+            line = _lines([x])[0]
+            at = x.get('at')
+            line['at'] = max(0, min(int(at), n + len(items))) if isinstance(at, (int, float)) and not isinstance(at, bool) else n + len(out)
+            out.append(line)
+    return sorted(out, key=lambda l: l['at'])
+
+
+def together(rec):
+    """All the fees of a quotation in their own order: [(line, hidden?)]."""
+    out = [(l, False) for l in rec.get('lines') or []]
+    for h in rec.get('hiddenLines') or []:
+        out.insert(min(h.get('at', len(out)), len(out)), ({k: v for k, v in h.items() if k != 'at'}, True))
+    return out
+
+
+NEED_PROJECT = 'Write the project number, e.g. PB0923. A job with the same number finds this quotation'
+
+
+def hide(rec_id, ats, hidden, rev, actor):
+    """Fees put away, or shown again. ats: their places among all the fees; 'all' shows every one again."""
+    def go(rec):
+        if rev is not None and _rev(rev) != _rev(rec.get('rev')):
+            raise Conflict('Someone else changed this quote record while you had it open. Look at it again first.', _conflict_info(rec))
+        L = together(rec)
+        want = set(range(len(L))) if ats == 'all' else {int(a) for a in ats}
+        if not want or not all(0 <= a < len(L) for a in want):
+            raise ValueError('That fee is not in this quotation any more')
+        L = [(l, hidden if i in want else was) for i, (l, was) in enumerate(L)]
+        if not any(not h for _, h in L):
+            raise ValueError('One fee has to stay. Withdraw the quotation instead if you do not need any of it')
+        rec['lines'] = [l for l, h in L if not h]
+        rec['hiddenLines'] = [{**l, 'at': i} for i, (l, h) in enumerate(L) if h]
+        if not rec['hiddenLines']:
+            rec.pop('hiddenLines')
+        rec.update({'rev': _rev(rec.get('rev')) + 1 if _rev(rec.get('rev')) >= 0 else 1, 'revAt': _now(), 'revBy': audit_actor.actor_name(actor)})
+    return _update(rec_id, actor, go, 'HIDE_FEE' if hidden else 'SHOW_FEE')
+
+
+def set_project(rec_id, project, rev, actor):
+    """The project number of a quotation saved before one was needed, typed in the list. Nothing else changes."""
+    project = _clean(project, 60)
+    if not project:
+        raise ValueError(NEED_PROJECT)
+
+    def go(rec):
+        if rev is not None and _rev(rev) != _rev(rec.get('rev')):
+            raise Conflict('Someone else changed this quote record while you had it open. Look at it again first.', _conflict_info(rec))
+        rec['project'] = project
+        rec.update({'rev': _rev(rec.get('rev')) + 1 if _rev(rec.get('rev')) >= 0 else 1, 'revAt': _now(), 'revBy': audit_actor.actor_name(actor)})
+    return _update(rec_id, actor, go, 'PROJECT')
+
+
+def _slips(v):
+    """1D41 · what the supplier worked out wrong on its paper: [{'type', 'paper', 'right', 'rate', 'say'}]."""
+    out = []
+    for x in (v if isinstance(v, list) else [])[:8]:
+        if isinstance(x, dict) and _clean(x.get('say'), 300):
+            out.append({'type': _clean(x.get('type'), 80), 'say': _clean(x['say'], 300),
+                        **{k: float(x[k]) for k in ('paper', 'right', 'rate', 'qty') if isinstance(x.get(k), (int, float)) and not isinstance(x[k], bool) and abs(x[k]) < 1e12}})
+    return {'slips': out} if out else {}
+
+
+def _sst_part(data, sst):
+    """1D41 · their SST on a part of the price only: {'sstShare', 'sstNote'}."""
+    out = {}
+    share = _num(data.get('sstShare'), 'The part with SST', 0, 1.000001, 9)
+    if sst and share and share < 1:
+        out['sstShare'] = share
+        note = _clean(data.get('sstNote'), 160)
+        if note:
+            out['sstNote'] = note
+    return out
+
+
 SHIPMENT_KEYS = ('mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'validityNote', 'payment', 'terms', 'cargo', 'quotedTotal', 'excludes')
 
 
@@ -277,7 +358,7 @@ class Conflict(Exception):
 # 1C93: what a person edits on the form — only a change of these makes a new revision (withdrawn / restored, reviews,
 # the import's own corrections of reading do not: a page open meanwhile is not told "someone else changed it")
 CONTENT_KEYS = ('supplier', 'origin', 'destination', 'originGeo', 'destinationGeo', 'project', 'quoteRef', 'quoteDate',
-                'validUntil', 'validFrom', 'currency', 'sstPercent', 'lines', 'notes') + SHIPMENT_KEYS
+                'validUntil', 'validFrom', 'currency', 'sstPercent', 'sstShare', 'sstNote', 'slips', 'lines', 'hiddenLines', 'notes') + SHIPMENT_KEYS
 
 
 def _rev(v):
@@ -330,8 +411,12 @@ def _view(x):
 
 
 def listing():
+    import quote_documents
     with _conn() as c:
         rows = _all(c)
+    docs = quote_documents.of_all('record')
+    for x in rows:
+        x['files'] = docs.get(x['id']) or []
     return sorted((_view(x) for x in rows), key=lambda x: (x['state'] != 'Valid', str(x.get('createdAt') or '')), reverse=False)
 
 
@@ -340,8 +425,9 @@ def get(rec_id):
         row = c.execute('SELECT id,payload,created_at,updated_at FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone()
     if not row:
         return None
+    import quote_documents
     x = json.loads(row[1])
-    x.update({'id': row[0], 'updatedAt': row[3]})
+    x.update({'id': row[0], 'updatedAt': row[3], 'files': quote_documents.of('record', rec_id)})
     return _view(x)
 
 
@@ -377,7 +463,7 @@ def next_number(rows, day=None):
     return pre + '%02d' % seq
 
 
-def save(data, actor):
+def save(data, actor, need_project=True):
     if not isinstance(data, dict):
         raise ValueError('Invalid quote record')
     if not data.get('validUntil') and data.get('validityNote'):   # 1C85: "valid 90 days" / "end of the month" → the end date
@@ -392,6 +478,8 @@ def save(data, actor):
     if _key(origin) == _key(dest):
         raise ValueError('From and To cannot be the same place')
     project = _clean(data.get('project'), 60).upper()
+    if need_project and not project:                   # 1D41 (asked): a job finds its quotations by it
+        raise ValueError(NEED_PROJECT)
     try:
         sst = float(data.get('sstPercent') or 0)
     except (TypeError, ValueError):
@@ -424,6 +512,15 @@ def save(data, actor):
         for k in SHIPMENT_KEYS:          # 1C85
             rec.pop(k, None)
         rec.update(_shipment(data))
+        for k in ('sstShare', 'sstNote', 'slips'):
+            rec.pop(k, None)
+        rec.update(_sst_part(data, sst))
+        rec.update(_slips(data.get('slips')))
+        if 'hiddenLines' in data or not old:              # a page that knows nothing of hidden fees leaves them as they are
+            away = _hidden(data.get('hiddenLines'), len(rec['lines']))
+            rec.pop('hiddenLines', None)
+            if away:
+                rec['hiddenLines'] = away
         if rec.get('validFrom') and rec.get('validUntil') and rec['validFrom'] > rec['validUntil']:
             raise ValueError('“Valid from” is after “valid until” — check the validity dates')
         src = data.get('source')
@@ -446,7 +543,7 @@ def save(data, actor):
             rec.pop('reviews', None) if _changed(old, rec) else None   # a changed record is reviewed again
             # 1C87 (asked): an edit that changes the rates, the SST or the validity keeps what it had before — nothing
             # overwritten is lost; the earlier quotations (replaced) stay in "history", these corrections in "edits"
-            fig = ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'lines')
+            fig = ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'sstShare', 'lines', 'hiddenLines')
             why = _clean(data.get('reason'), 300)     # 1D25: the page asks "overwrite?" and why; the answer stays with the figures of before
             if any(old.get(k) != rec.get(k) for k in fig) or (why and not same):
                 snap = {k: old.get(k) for k in fig + SHIPMENT_KEYS if old.get(k) not in (None, '')}
@@ -506,7 +603,7 @@ def replace(rec_id, data, reason, actor):
         named = _clean(data.get('supplier'), 160)
         if named and _key(named) != _key(rec.get('supplier')) and not (_key(rec.get('supplier')) and (_key(rec.get('supplier')) in _key(named) or _key(named) in _key(rec.get('supplier')))):
             raise ValueError(f'This quotation is from {named}, the record is {rec.get("supplier")}\'s — save it as a new quote record instead')
-        before = {k: rec.get(k) for k in ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'lines', 'notes', 'source') + SHIPMENT_KEYS if rec.get(k) not in (None, '')}
+        before = {k: rec.get(k) for k in ('quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'currency', 'sstPercent', 'sstShare', 'sstNote', 'slips', 'lines', 'hiddenLines', 'notes', 'source') + SHIPMENT_KEYS if rec.get(k) not in (None, '')}
         before.update({'replacedAt': now, 'replacedBy': who, 'replacedByUserId': (actor or {}).get('id'), 'reason': why,
                        'wasState': state(rec)})
         # 1C85: rate by rate, what the new quotation changes (up / down / new / left out) — kept with the history entry and
@@ -516,7 +613,7 @@ def replace(rec_id, data, reason, actor):
         # what the whole quotation comes to, before and after, for the cargo of the new one (or the old one's)
         new_cargo = _shipment(data).get('cargo') if 'cargo' in data else None
         cargo = new_cargo if new_cargo and (new_cargo.get('cbm') or new_cargo.get('kg')) else (rec.get('cargo') or {})
-        both = quote_changes.totals(rec, {'lines': lines, 'sstPercent': sst, 'mode': data.get('mode') if 'mode' in data else rec.get('mode'), 'cargo': new_cargo or rec.get('cargo')}, cargo)
+        both = quote_changes.totals(rec, {'lines': lines, 'sstPercent': sst, 'sstShare': data.get('sstShare'), 'mode': data.get('mode') if 'mode' in data else rec.get('mode'), 'cargo': new_cargo or rec.get('cargo')}, cargo)
         if both:                         # 1D22: load by load; the first one that both have a price for is the one said first
             first = next((t for t in both if t['was'] is not None and t['now'] is not None), both[0])
             before['totals'] = {'was': first['was'], 'now': first['now'], 'load': first['load'], 'cbm': cargo.get('cbm'), 'kg': cargo.get('kg'), **({'loads': both} if len(both) > 1 else {})}
@@ -528,6 +625,15 @@ def replace(rec_id, data, reason, actor):
                     'validFrom': vf, 'validUntil': vu, 'currency': (_clean(data.get('currency'), 3) or rec.get('currency') or 'MYR').upper(),
                     'sstPercent': round(sst, 2), 'lines': lines, 'notes': _clean(data.get('notes'), 1000),
                     'withdrawn': False, 'withdrawnAt': '', 'replacedAt': now, 'updatedBy': who})
+        for k in ('sstShare', 'sstNote', 'slips', 'hiddenLines'):
+            rec.pop(k, None)
+        rec.update(_sst_part(data, sst))
+        rec.update(_slips(data.get('slips')))
+        away = _hidden(data.get('hiddenLines'), len(lines))
+        if away:
+            rec['hiddenLines'] = away
+        if _clean(data.get('project'), 60) and not rec.get('project'):
+            rec['project'] = _clean(data.get('project'), 60).upper()
         for k in SHIPMENT_KEYS:          # 1C85: the new quotation's details (the cargo, the term …) when it says them
             if k in data:
                 rec.pop(k, None)
@@ -548,7 +654,7 @@ def replace(rec_id, data, reason, actor):
 
 
 def _changed(a, b):
-    keys = ('supplier', 'origin', 'destination', 'lines', 'validFrom', 'validUntil', 'sstPercent', 'currency')
+    keys = ('supplier', 'origin', 'destination', 'lines', 'validFrom', 'validUntil', 'sstPercent', 'sstShare', 'currency')
     return any(a.get(k) != b.get(k) for k in keys)
 
 
@@ -584,6 +690,8 @@ def delete(rec_id, actor):
         audit_actor.log_event(c, 'quote_record', rec_id, 'DELETE', actor, before=rec,
                               detail={'recordNo': rec.get('recordNo'), 'supplier': rec.get('supplier')})
         c.commit()
+    import quote_documents
+    quote_documents.forget('record', rec_id)
     return {'deleted': True, 'id': rec_id, 'recordNo': rec.get('recordNo')}
 
 

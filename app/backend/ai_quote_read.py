@@ -22,7 +22,7 @@ ASK_FIRST = 60           # 1D38: … for one page or a page of text; 15 more for
 TIME_LIMIT = 50          # seconds — the user is waiting in the dialog
 SWAP_WAIT = 4.0          # 1D08: seconds more for the second reader of a scan whose fees add up already
 LOOK_TIME = 30.0         # 1D10: seconds from the start, for a page, that the second reader of a scan may take
-READ_VERSION = '1D38-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
+READ_VERSION = '1D41-1'  # part of the key of a kept reading: a change in how a file is sent asks the AI again
 MAX_FILE = 12 * 1024 * 1024
 
 PROMPT = """You are reading a supplier's quotation (Malaysian logistics: forwarding, customs clearance, haulage, shipping,
@@ -155,6 +155,23 @@ def _pdf_blocks(blob):
         return whole
 
 
+def _no_offer(data, body):
+    """1D41 · our own packing list sent back with the quotation (seventeen pages of steel without one price) was sent to the AI as well, and paid
+    for. Left out when the e-mail itself has the prices and the typed text of the PDF has none."""
+    if not data.startswith(b'%PDF'):
+        return False
+    try:
+        import quote_text_read as QT
+        if not QT._offers(QT._latest_message(body).split('\n')):
+            return False
+        import pymupdf as fitz
+        with QT._turn(), fitz.open(stream=data, filetype='pdf') as pdf:
+            texts = [p.get_text('text') for p in pdf]
+        return all(len(t.strip()) >= 50 for t in texts) and not QT.PRICED.search('\n'.join(texts)) and not re.search(r'\bquot(?:ation|e)\b|\bsebut\s*harga\b', '\n'.join(texts), re.I)
+    except Exception:  # noqa: BLE001 — it is sent, as before
+        return False
+
+
 def _blocks_for(blob, name):
     low = (name or '').lower()
     if blob.startswith(b'%PDF'):
@@ -174,6 +191,9 @@ def _blocks_for(blob, name):
             msg.get('from', ''), msg.get('fromEmail', ''), msg.get('sent', '') or 'not known', msg.get('subject', ''), (msg.get('body') or '')[:30000])}]
         for att in (msg.get('attachments') or [])[:6]:
             data = att.get('data') or b''
+            if _no_offer(data, msg.get('body') or ''):
+                out.append({'type': 'text', 'text': 'Attachment (no price in it, left out here): ' + str(att.get('name') or '')[:120]})
+                continue
             if len(data) < 2000 and _image_type(data):
                 continue                                 # signature icons
             if data.startswith(b'%PDF') or _image_type(data):
@@ -296,7 +316,7 @@ its rates may be in a table, in the text or in a picture). Return ONLY one JSON 
  "pol": "port of loading", "pod": "port of discharge", "project": "BoilerMech project / PO / ST number if written",
  "consignee": "who receives it", "contact": "BoilerMech person addressed", "payment": "credit term",
  "cargo": {"pkgs": str, "kg": number or null, "cbm": number or null, "text": "cargo description / dimensions"},
- "sstPercent": number or null,
+ "sstPercent": number or null, "sstNote": "what the SST is charged on, when that is only a part of the price",
  "quotedTotal": {"before": number or null, "sst": number or null, "total": number or null},
  "lines": [{"section": "the heading the fee is under, e.g. Ocean freight, Destination charges - Miri, Import handling at Port Klang, Delivery, Incidental charges",
             "description": str, "rate": number or null, "unit": "CBM"|"W/M"|"KG"|"TON"|"BL"|"SET"|"SHPT"|"TRIP"|"CONT"|"DAY"|"HOUR"|"LOT"|"UNIT"|"TXN"|"%",
@@ -345,6 +365,15 @@ Rules:
   its tax code says (SST-NA with a tax of 183.31 is taxed).
 - A vehicle in the description or unit of a transport line ("1 TON", "3 ton lorry", "10 wheeler") is the lorry size,
   charged per trip: unit "TRIP", not "TON".
+- A price and an amount that do not agree ("512.4 m3 @ RM 610 per RT … RM 415,044.00"): copy both exactly as printed, with "qty";
+  never change one to fit the other and never change the cargo.
+- SST on a part of the price only ("6% on total FOB cost @ RM 35 per RT … RM 1,076.04"): it is no fee; "sst" true on the fee, the
+  printed tax in "quotedTotal"."sst" and the words in "sstNote".
+- An optional fee outside the total ("Import customs clearance (Optional) … RP 40 Juta per B/L") is a line too, cond "if".
+- Indonesian money: "Rp", "RP", "IDR" -> currency "IDR"; "juta" / "jt" = 1,000,000 and "ribu" / "rb" = 1,000 ("RP40 Juta" ->
+  40000000); dots are thousands ("Rp 1.500.000" -> 1500000).
+- Several services under one price ("inclusive of forwarding, customs, haulage, freight and delivery … per RT") are ONE line with
+  "includes", not a line for each without a price.
 - A line marked "applicable if any …" whose amount IS added in the printed total is cond "" (it is charged).
 - "qty": how many units the line's price is for when the quotation prints it ("2 x 40HC" -> 2, "3 trips" -> 3, "crane 2 days"
   -> 2, "2.03 RT" -> 2.03); "rate" is always the price of ONE unit. A fee per container on a quotation for "2 x 40HC"
@@ -743,6 +772,8 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
     if isinstance(kept, dict):
         rec = _put_right(reconcile(record_from(kept, True)), kept.get('_put'))
         if rec.get('check', {}).get('ok'):
+            if own:
+                _missed_extras(rec, own)
             rec.update({k: v for k, v in (kept.get('_said') or {}).items() if v})      # 1D08: what was to be checked still is
             return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True, 'later': bool(kept.get('_later'))}
     started = time.time()
@@ -880,6 +911,7 @@ def read_record(blob, name='', blocks=None, own=None, later=False):
             rec['unsure'] = odd
     if own:
         rec = _by_own(rec, own, name)
+        _missed_extras(rec, own)
     if rec.get('check', {}).get('ok'):
         AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur', 'headOther') if rec.get(k)}, _put=rec.pop('_put', None), _later=held))
     rec.pop('_put', None)
@@ -912,6 +944,25 @@ def _said_total(rec, own):
         return ''
     r2 = reconcile({**rec, 'quotedTotal': mine['quotedTotal']})
     return '' if r2['check'].get('ok') else 'The quotation does print a total. ' + (r2['check'].get('why') or '')
+
+
+def _missed_extras(rec, own):
+    """1D41 · a fee that is not in their total ("Import customs clearance (optional): RP 40 juta per B/L") and that Claude left out changes no
+    sum, so nothing told: the system's own reading of the same file has it, with its price printed there. It is added, and said."""
+    try:
+        have = {round(abs(float(l['rate'])), 2) for l in rec.get('lines') or [] if l.get('rate')}
+        names = ' '.join(str(l.get('type') or '') for l in rec.get('lines') or []).lower()
+        for l in (own.get('mine') or {}).get('lines') or []:
+            first = re.findall(r'[a-z]{4,}', str(l.get('type') or '').lower())[:2]
+            if l.get('rate') and l.get('cond') == 'if' and round(abs(l['rate']), 2) not in have and not l.get('alt') or \
+                    l.get('cond') == 'cost' and not l.get('rate') and first and not all(w in names for w in first):
+                rec['lines'].append(dict(l))
+                rec.setdefault('check', {}).setdefault('fixed', []).append(f"{l['type'][:80]}: added, it stands in the quotation outside their total")
+                if l.get('rate') and rec.get('unread'):
+                    said = format(l['rate'], ',.2f')
+                    rec['unread'] = [u for u in rec['unread'] if said not in str(u.get('amount') or '')]
+    except Exception:  # noqa: BLE001 — a help only
+        pass
 
 
 def _by_own(rec, own, name=''):
@@ -999,7 +1050,7 @@ def record_from(r, carried=False):
                 # 1C87: the quantity priced ("2 x 40HC") on a fee counted in pieces; on a fee per CBM / W/M / kg it is the
                 # cargo, checked in reconcile(); the fees a price includes; a percentage of what; a charge from the terms
                 'qty': q if q and q > 0 and q != 1 and u in QC.COUNTED else None, '_qty': q if q and q > 0 and u not in QC.COUNTED else None,
-                'incl': Q._names(x.get('includes') if x.get('includes') is not None else x.get('incl'), 12, 60),
+                'incl': Q._names(x.get('includes') if x.get('includes') is not None else x.get('incl'), 16, 60),
                 'pctOf': (x.get('pctOf') if x.get('pctOf') in Q.PCT_OF else 'freight') if u == '%' else None,
                 'from': 'terms' if x.get('fromTerms') in (True, 'true', 1) or x.get('from') == 'terms' else None,
                 '_kind': x.get('kind') if x.get('kind') in Q.KINDS else None,
@@ -1014,6 +1065,7 @@ def record_from(r, carried=False):
            'pol': s(r.get('pol'), 80), 'pod': s(r.get('pod'), 80), 'project': s(r.get('project'), 60).upper(), 'consignee': s(r.get('consignee'), 160),
            'contact': s(r.get('contact'), 120), 'payment': s(r.get('payment'), 60), 'terms': str(r.get('terms') or '').strip()[:3000],
            'sstPercent': num(r.get('sstPercent')) if 0 <= (num(r.get('sstPercent')) or 0) <= 30 else None,   # 1C93: not a misread amount
+           **({'sstNote': s(r.get('sstNote'), 160)} if s(r.get('sstNote'), 160) else {}),
            'cargo': {k: v for k, v in (('pkgs', s(cg.get('pkgs'), 40)), ('kg', num(cg.get('kg'))), ('cbm', num(cg.get('cbm'))), ('text', s(cg.get('text')))) if v not in (None, '')},
            'quotedTotal': {k: num(qt.get(k)) for k in ('before', 'sst', 'total') if num(qt.get(k)) is not None},
            'excludes': Q._names(r.get('excludes'), 20, 80), 'lines': lines}
@@ -1054,6 +1106,10 @@ def _end_of_month(d):
     return n - datetime.timedelta(days=n.day)
 
 
+def _d(v):
+    return '/'.join(reversed(str(v)[:10].split('-')))
+
+
 def validity(rec, days=None, set_from=True):
     """1C85 · the validity as dates: it starts when stated, else on the quotation date; it ends on the date written, else
     the period written is counted from the start ("90 days", "2 weeks", "1 month", "end of the month"). Nothing written
@@ -1063,6 +1119,17 @@ def validity(rec, days=None, set_from=True):
     q = rec.get('quoteDate') or ''
     if not rec.get('validFrom') and q and set_from:
         rec['validFrom'] = q
+    # 1D41: "validity End Jan 2026" on a quotation of 14 December 2026: last year's year. It had expired eleven months before it was written
+    if q and rec.get('validUntil') and rec['validUntil'] < q and not rec.get('id'):
+        v = rec['validUntil']
+        try:
+            later = datetime.date(int(v[:4]) + 1, int(v[5:7]), min(int(v[8:10]), 28 if v[5:7] == '02' else 31)).isoformat()
+        except ValueError:
+            later = ''
+        gap = (datetime.date.fromisoformat(later) - datetime.date.fromisoformat(q)).days if later else -1
+        if 0 <= gap <= 200:
+            rec['validUntil'] = later
+            rec.setdefault('ask', []).append('The quotation is dated %s and says it is valid until %s. That is read as %s. Ask the supplier if you are not sure.' % (_d(q), _d(v), _d(later)))
     start = rec.get('validFrom') or q
     if rec.get('validUntil') or not start:
         if rec.get('validUntil') and rec.get('validFrom') and rec['validFrom'] > rec['validUntil']:
@@ -1115,7 +1182,115 @@ def _taxed(lines, qt, p, est):
     return {id(l): bool(found[0][2] >> i & 1) for i, l in enumerate(want)}
 
 
+def _off_price(l, a, q, cargo, qt):
+    """1D41 · "512.4 m3 at RM 610.00 per RT … RM 415,044.00": the supplier multiplied wrong. The price it writes for the quantity it writes is
+    what counts here (asked: the system works it out itself, it never takes over a wrong figure). Its amount is only used to see that every
+    price of the paper was read: the paper's total is made up of it. → True: l is as on the paper for now, l['_slip'] what it is really."""
+    r, u = l.get('rate'), str(l.get('uom') or '').upper()
+    if not a or not r or r <= 0 or a <= 0 or u == '%' or l.get('cond') or l.get('alt') or (l.get('currency') or 'MYR') != 'MYR' or l.get('_slip'):
+        return False
+    sure = bool(q)
+    if not q and u in ('CBM', 'W/M'):
+        c, k = cargo.get('cbm') or 0, cargo.get('kg') or 0
+        q = c if u == 'CBM' else max(c, k / 1000)
+        # their amount may be for another quantity (the one charged): that one is a round figure, 680.39934 is none
+        if abs(a / r - round(a / r, 2)) < .0006 or q < 20:
+            return False
+    if not q or abs(r * q - a) <= max(1.0, a * .005) or l.get('min') and (abs(a - l['min']) < .01 or r * q < l['min']):
+        return False
+    if any(abs(r * q * (1 + t / 100) - a) <= .02 for t in (5, 6, 8, 10)):        # the amount with its SST
+        return False
+    # the amount is one that their total was made up from
+    before = qt.get('before') if qt.get('before') is not None else (qt['total'] - (qt.get('sst') or 0)) if qt.get('total') is not None else None
+    if before is None or a > before + 1:
+        return False
+    weighed = u in ('CBM', 'W/M', 'KG', 'TON')
+    clean = abs(round(a / q, 2) * q - a) < .011
+    if not clean and not sure or not clean and abs(a / r - round(a / r)) < .005 and not weighed:                     # "2 x 40HC … 7,000": for two
+        return False
+    if sure and not clean and weighed:
+        have = max(cargo.get('cbm') or 0, (cargo.get('kg') or 0) / 1000) if u in ('CBM', 'W/M') else 0
+        if abs(q - have) > .011:                                           # the quantity read may be another one's
+            return False
+    if not weighed and q <= 1:
+        return False
+    l['_slip'] = {'rate': r, 'uom': u, 'q': q, 'qty': l.get('qty'), 'a': a}
+    l['rate'], l['uom'] = a, 'LOT'
+    l.pop('qty', None)
+    return True
+
+
+_MONEY = lambda v: 'RM ' + format(v, ',.2f')      # noqa: E731
+_PER = {'W/M': 'W/M', 'CBM': 'CBM', 'KG': 'kg', 'TON': 'ton', 'CONT': 'container', 'TRIP': 'trip', 'SET': 'set', 'BL': 'B/L'}
+
+
+def _worked_out(out):
+    """1D41 · the last step: the paper is read (its own figures add up to its own total), now every figure is worked out again from the prices and
+    the quantities it writes. Where the supplier multiplied, taxed or added wrong the right figure stands, and out['slips'] says what is wrong:
+    [{'type', 'paper', 'right', 'rate', 'qty', 'say'}]."""
+    import quote_changes as QC
+    c, slips = out.get('check') or {}, []
+    for l in out.get('lines') or []:
+        x = l.pop('_slip', None)
+        if not x:
+            continue
+        l['rate'], l['uom'], l['amount'] = x['rate'], x['uom'], x['a']
+        if x['qty']:
+            l['qty'] = x['qty']
+        elif x['uom'] not in ('CBM', 'W/M', 'KG', 'TON') and x['q'] != 1:
+            l['qty'] = x['q']
+        right = round(x['rate'] * x['q'] + 1e-9, 2)
+        if abs(right - x['a']) >= .055:
+            slips.append({'type': str(l.get('type') or '')[:80], 'paper': x['a'], 'right': right, 'rate': x['rate'], 'qty': x['q'],
+                          'say': '%s x %s %s is %s. The quotation writes %s.' % (_MONEY(x['rate']), format(x['q'], ',.10g'), _PER.get(x['uom'], x['uom'].lower()), _MONEY(right), _MONEY(x['a']))})
+    qt = out.get('quotedTotal') or {}
+    proven = bool(c.get('ok')) and c.get('theirs') is not None and (abs(c.get('diff') or 0) <= .055 or bool(c.get('printed')))
+    # "6% on the FOB cost at RM 35 per RT" of a price per RT: worked out from those words, not from the figure beside them
+    if out.get('sstShare') and out.get('sstPercent'):
+        m = re.search(r'(?:@|\bat\b)\s*(?:RM|MYR)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:/|per)+\s*(?:/|per)?\s*(rt|revenue\s*ton|w/?m|cbm|m3|mt|tonnes?|tons?|kgs?)\b', str(out.get('sstNote') or ''), re.I)
+        on = [l for l in out['lines'] if l.get('sst') and not l.get('cond') and not l.get('alt') and (l.get('rate') or 0) > 0]
+        v = float(m.group(1).replace(',', '')) if m else 0
+        if m and len(on) == 1 and str(on[0].get('uom')).upper() in ('CBM', 'W/M', 'TON', 'KG') and 0 < v < on[0]['rate']:
+            out['sstShare'] = round(v / on[0]['rate'], 9)
+        elif slips and (qt.get('sst') or 0) > 0:
+            full = QC.estimate({**out, 'sstShare': None}, out.get('cargo') or {})['sst']
+            if full > qt['sst']:
+                out['sstShare'] = round(qt['sst'] / full, 9)
+    if c.get('theirs') is None or not out.get('lines'):
+        return out
+    e = QC.estimate(out, out.get('cargo') or {})
+    if proven and (qt.get('sst') or 0) > 0 and abs(e['sst'] - qt['sst']) >= .055:
+        slips.append({'type': 'SST', 'paper': qt['sst'], 'right': e['sst'], 'say': 'SST %s%% comes to %s. The quotation writes %s.' % (format(out.get('sstPercent') or 0, 'g'), _MONEY(e['sst']), _MONEY(qt['sst']))})
+    mine = e['total'] if qt.get('total') is not None else e['fees']
+    if slips and not proven:                                               # not everything of the paper is explained: it stays a doubt
+        c.update({'mine': mine, 'diff': round(mine - c['theirs'], 2)})
+        out['slips'] = slips[:8]
+        return out
+    if proven:
+        added = round(c['mine'] - c['theirs'], 2)
+        if abs(added) >= .055:
+            slips.append({'type': 'Total', 'paper': c['theirs'], 'right': c['mine'], 'say': 'Their own figures add up to %s. The quotation writes %s.' % (_MONEY(c['mine']), _MONEY(c['theirs']))})
+        if slips:
+            c.update({'mine': mine, 'diff': round(mine - c['theirs'], 2), 'printed': True})
+            out['slips'] = slips[:8]
+    return out
+
+
 def reconcile(rec, own=False):
+    """What was read, checked against the paper (_reconciled) and then worked out again (_worked_out): the prices and quantities are the
+    supplier's, the sums are ours."""
+    import copy
+    rec = copy.deepcopy(rec)
+    # a reading that went through here before: the wrong figures of the paper are needed to check it once more
+    for x in [x for x in rec.pop('slips', None) or [] if isinstance(x, dict)]:
+        l = next((l for l in rec.get('lines') or [] if x.get('rate') and str(l.get('type') or '')[:80] == x.get('type') and l.get('rate') == x['rate']), None)
+        if l is not None and not l.get('_amount'):
+            l['_amount'], l['_qty'] = x.get('paper'), x.get('qty')
+        rec.pop('sstShare', None)
+    return _worked_out(_reconciled(rec, own))
+
+
+def _reconciled(rec, own=False):
     """1C85 · what was read, checked against the supplier's own printed total. A printed line amount and tax correct a
     unit ("1 TON" was the lorry, per trip), an SST flag, and the quantity the supplier priced (their total for 3 W/M);
     then the usual misreadings are tried — a minimum of one unit not read, SST read where none is charged, a charge
@@ -1127,6 +1302,9 @@ def reconcile(rec, own=False):
     rec = copy.deepcopy(rec)
     lines = rec.get('lines') or []
     cargo = dict(rec.get('cargo') or {})
+    for l in lines:
+        if _off_price(l, l.get('_amount'), l.get('_qty') or l.get('qty'), cargo, rec.get('quotedTotal') or {}):
+            l.pop('_qty', None)
     # 1D24: how much the other fees per CBM are priced for (their amount over their price, both in ringgit): a freight in dollars is for as much
     told = {round(l['_amount'] / l['rate'], 2) for l in lines if str(l.get('uom') or '').upper() in ('CBM', 'W/M') and (l.get('currency') or 'MYR') == 'MYR' and l.get('_amount') and (l.get('rate') or 0) > 0
             and not (l.get('min') and abs(l['_amount'] - l['min']) < 0.01)}
@@ -1134,9 +1312,11 @@ def reconcile(rec, own=False):
     qt = rec.get('quotedTotal') or {}
     fixed = []
     TRANSPORT = re.compile(r'transport|haulage|lorry|truck|trucking|delivery', re.I)
-    used, used_kg, pcts, own_q_ = [], [], [], []
+    used, used_kg, pcts, own_q_, told_by = [], [], [], [], []
     for l in lines:
         a, t, q_read = l.pop('_amount', None), l.pop('_tax', None), l.pop('_qty', None)
+        if not l.get('cond') and not l.get('alt'):
+            l['_paper'] = a
         if t is not None and a:
             if t > 0 and not l.get('sst'):
                 l['sst'] = True
@@ -1168,8 +1348,10 @@ def reconcile(rec, own=False):
                 fixed.append(f"{l['type']}: per trip (the printed amount is one trip)")
             elif u in ('CBM', 'W/M') and not (l.get('min') and abs(a - l['min'] * fx) < 0.01):
                 used.append(round(q, 3))
+                told_by.append((l, a, r, fx, q))
             elif u == 'KG' and not (l.get('min') and abs(a - l['min'] * fx) < 0.01):
                 used_kg.append(round(q, 1))
+                told_by.append((l, a, r, fx, q))
             elif u in QC.COUNTED and q > 1.5 and abs(q - round(q)) < 0.01 and not l.get('qty') and not l.get('cond') and not l.get('alt'):
                 # 1C87: "2 x 40HC … 7,000.00" — the printed amount is for two
                 l['qty'] = round(q)
@@ -1178,6 +1360,18 @@ def reconcile(rec, own=False):
             used.append(round(q_read, 3))
         elif q_read and u == 'KG' and not l.get('cond') and not l.get('alt'):
             used_kg.append(round(q_read, 1))
+    # 1D41: one fee alone whose amount is for a quantity that is neither the cargo printed nor a round figure (25.43 CBM at RM 38 … RM 969.99):
+    # multiplied wrong, no other cargo
+    if len(told_by) == 1 and told_by[0][3] == 1:
+        l, a, r, _, q = told_by[0]
+        kg = str(l.get('uom')).upper() == 'KG'
+        have = (cargo.get('kg') or 0) if kg else (cargo.get('cbm') or 0) if str(l.get('uom')).upper() == 'CBM' else max(cargo.get('cbm') or 0, (cargo.get('kg') or 0) / 1000)
+        if have > 0 and abs(have * r - a) >= .055 and abs(q - have) > (.51 if kg else .0051) and all(abs(round(q, n) * r - a) >= .011 for n in ((0, 1) if kg else (0, 1, 2))) and not l.get('cond') and not l.get('alt'):
+            l['_slip'] = {'rate': r, 'uom': str(l.get('uom')).upper(), 'q': have, 'qty': l.get('qty'), 'a': a}
+            l['rate'], l['uom'] = a, 'LOT'
+            l.pop('qty', None)
+            (used_kg if kg else used).clear()
+            own_q_ = [x for x in own_q_ if x[0] is not l]
     # the quantity the supplier priced the cargo at, when every per-CBM / W/M line says the same
     if used and max(used) - min(used) < 0.01:
         q = used[0]
@@ -1242,6 +1436,18 @@ def reconcile(rec, own=False):
                 l['sst'] = got[id(l)]
         return 'SST on the fees their SST amount is of'
 
+    def v_sstpart(r):
+        # 1D41: "SST 6 % on the FOB cost at RM 35 per RT … 1,076.04" of a price of 415,044.00: their SST is of a part of the price
+        ls = [l for l in r['lines'] if not l.get('cond') and not l.get('alt') and (l.get('rate') or 0) > 0]
+        if not any(l.get('sst') for l in ls):
+            for l in ls:
+                l['sst'] = True
+        full = QC.estimate({**r, 'sstShare': None}, r.get('cargo') or {})
+        near_ = abs(full['fees'] + qt['sst'] - theirs) <= 1.0 if with_tax else abs(full['fees'] - theirs) <= 1.0
+        if near_ and 0 < qt['sst'] < full['sst'] - 1:
+            r['sstShare'] = round(qt['sst'] / full['sst'], 9)
+        return 'their SST is only on a part of the price: RM %s, as printed' % format(qt['sst'], ',.2f')
+
     def total(r):
         e = QC.estimate(r, r.get('cargo') or {})
         return e['total'] if with_tax else e['fees']
@@ -1293,6 +1499,8 @@ def reconcile(rec, own=False):
         tries += [(v_one,), (v_one, v_nosst)]
     if rec.get('sstPercent') and (qt.get('sst') or 0) > 0:
         tries += [(v_taxed,), (v_min, v_taxed)]
+    if rec.get('sstPercent') and (qt.get('sst') or 0) > 0 and theirs is not None:
+        tries += [(v_sstpart,), (v_min, v_sstpart)]
     # 1C87: "Above rates subject to SST 6%" — the tax on the freight too (a local shipment), or on every local charge and
     # surcharge but the freight itself, when their total says so
     if rec.get('sstPercent') and any(not l.get('sst') and not l.get('cond') and not l.get('alt') for l in lines):
@@ -1319,7 +1527,7 @@ def reconcile(rec, own=False):
             for m2, why2 in ways:
                 if _matches(m2, theirs):
                     # 1C87: to the cent before "near enough" (RM 4.62 apart is an SST flag read wrong, not rounding)
-                    if abs(m2 - theirs) <= 0.05:
+                    if abs(m2 - theirs) <= 0.05 or r.get('sstShare') and abs(m2 - theirs) <= 1.0:      # 1D41: their SST as printed
                         best = (r, what + why2, mine)
                         break
                     near = near or (r, what + why2, mine)
@@ -1333,13 +1541,22 @@ def reconcile(rec, own=False):
         out, what, mine = best
         tw = 'their total leaves out the charges written only in their terms'
         out['check'] = {'ok': True, 'mine': mine, 'theirs': theirs, 'diff': round(mine - theirs, 2), 'fixed': fixed + [w for w in what if w != tw]}
+        # 1D41: every fee is the amount printed beside it and the SST is the one printed: the supplier's own addition is out by a few sen
+        if theirs is not None and .055 < abs(mine - theirs) <= 1.0 and qt.get('sst') and with_tax:
+            e = QC.estimate(out, out.get('cargo') or {})
+            on = [l for l in out['lines'] if not l.get('cond') and not l.get('alt') and l.get('rate')]
+            if abs(e['sst'] - qt['sst']) < .006 and on and all(l.get('_paper') for l in on) and abs(sum(l['_paper'] for l in on) - e['fees']) < .006:
+                out['check']['printed'] = True
+        for l in out['lines']:
+            l.pop('_paper', None)
         if tw in what:
             out['check']['terms'] = round(mine - theirs, 2)      # what the charges from the terms add to their total
         return out
     if either and not own and theirs is not None:                          # 1D24: the amounts beside a price in dollars may be in ringgit, or in dollars
-        other = reconcile(given, True)
+        other = _reconciled(given, True)
         if (other.get('check') or {}).get('ok'):
             return other
+    papers = [(l, l.pop('_paper', None)) for l in lines]
     rec['lines'] = lines
     mine = total(rec) if lines else 0
     why = ''
@@ -1351,4 +1568,8 @@ def reconcile(rec, own=False):
         why = 'No printed total was read — find the final total of the quotation.'
     rec['check'] = {'ok': theirs is None and bool(lines), 'mine': mine, 'theirs': theirs,
                     'diff': round(mine - theirs, 2) if theirs is not None else None, 'why': why, 'fixed': fixed}
+    # 1D41: every fee is the amount printed beside it and still they do not add up: the supplier's addition, or a fee that was not read
+    on = [(l, a) for l, a in papers if not l.get('cond') and not l.get('alt') and l.get('rate')]
+    if theirs is not None and len(on) > 1 and all(a for _, a in on) and abs(sum(a for _, a in on) - QC.estimate(rec, rec.get('cargo') or {})['fees']) < .055:
+        rec['check']['added'] = True
     return rec

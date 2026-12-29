@@ -25,7 +25,8 @@ SIZES = ('20FT', '40FT', '40HC', '20OT', '40OT', '20FR', '40FR', '20RF', '40RF')
 MODES = {'FCL': 'Containers', 'LCL': 'LCL (shared container)', 'Land': 'Lorry', 'Air': 'Air freight', 'Conventional': 'Vessel or barge'}
 PER = {'CONT': 'container', 'W/M': 'CBM or tonne', 'CBM': 'CBM', 'KG': 'kg', 'TON': 'tonne', 'BL': 'B/L', 'SET': 'set', 'SHPT': 'shipment', 'TRIP': 'trip', 'DAY': 'day', 'HOUR': 'hour'}
 MIN = ('W/M', 'CBM', 'KG', 'TON')           # charged by size or weight: there may be a minimum
-CURRENCIES = ('MYR', 'USD', 'SGD', 'EUR', 'CNY')
+# 1D41: the same list as web/bm_currency.js
+CURRENCIES = ('MYR', 'USD', 'SGD', 'IDR', 'CNY', 'EUR', 'THB', 'VND', 'PHP', 'JPY', 'KRW', 'TWD', 'HKD', 'INR', 'BND', 'AUD', 'GBP', 'AED', 'PGK', 'KHR', 'LAK', 'MMK')
 MAX_FEES, MAX_FILE, MAX_SENT = 40, 4 * 1024 * 1024, 30       # 4 MB: what the cloud server takes in one piece (the page makes photos small)
 _READY = set()
 _LOCK = threading.RLock()
@@ -57,7 +58,7 @@ def _date(v, what):
         raise ValueError(what + ': choose the date')
 
 
-def _num(v, what, lo=0.0, hi=10_000_000.0):
+def _num(v, what, lo=0.0, hi=10_000_000.0, to=4):
     s = str(v if v is not None else '').replace(',', '').strip()
     if not s:
         return None
@@ -67,7 +68,7 @@ def _num(v, what, lo=0.0, hi=10_000_000.0):
         raise ValueError(f'{what}: “{_clean(v, 20)}” is not a number')
     if not lo <= x <= hi:          # (nan is not between them either)
         raise ValueError(f'{what}: this number cannot be right')
-    return round(x, 4)
+    return round(x, to)
 
 
 def _conn():
@@ -209,6 +210,8 @@ def _what(data):
         raise ValueError('Type From and To')
     if o.lower() == d.lower():
         raise ValueError('From and To are the same place')
+    if not _clean(data.get('project'), 60):                   # 1D41: its quotation is kept under this number, a job finds it by it
+        raise ValueError('Write the project number, e.g. PB0923')
     load, fees = _load(data.get('load') if isinstance(data.get('load'), dict) else {}), _fees(data.get('fees'))
     geo = lambda k: data.get(k) if isinstance(data.get(k), dict) else None
     return {'origin': o, 'destination': d, 'originGeo': geo('originGeo'), 'destinationGeo': geo('destinationGeo'), 'direction': data.get('direction') if data.get('direction') in ('Export', 'Import', 'Domestic') else '',
@@ -393,7 +396,7 @@ def days_words(a):
 def record_of(rec, fx=None):
     """The answer as a quotation for Quote Data."""
     a, L = rec.get('answer') or {}, rec.get('load') or {}
-    fx = {k: _num(v, f'1 {k} in RM', 0.0001, 100000) for k, v in (fx or {}).items() if k in CURRENCIES and k != 'MYR' and str(v or '').strip()}
+    fx = {k: _num(v, f'1 {k} in RM', 0.000001, 100000, 12) for k, v in (fx or {}).items() if k in CURRENCIES and k != 'MYR' and str(v or '').strip()}
     lines = []
     for x in a.get('lines') or []:
         per = x['per']
@@ -524,7 +527,10 @@ def approve(rid, actor, fx=None, replace_id='', seen='', by_file=False):
         if missing:
             raise ValueError('Type what 1 ' + missing[0] + ' is in RM')
         # the quotation gets this request's own id, so a second try after a lost answer changes the same one
-        made = qr.replace(replace_id, data, f"New prices from the supplier's form ({rec['no']})", actor) if replace_id else qr.save({**data, 'newId': rec['id']}, actor)
+        made = qr.replace(replace_id, data, f"New prices from the supplier's form ({rec['no']})", actor) if replace_id else qr.save({**data, 'newId': rec['id']}, actor, need_project=False)
+        if a.get('file'):                                       # 1D41: the file the supplier added is the quotation's document
+            import quote_documents
+            quote_documents.link('record', made['id'], {'sha256': a['file']['sha'], 'ext': a['file']['ext'], 'name': a['file']['name'], 'size': a['file'].get('size') or 0}, actor)
 
         def fn(r):
             r.update(answer=a, status='approved', decidedBy=audit_actor.actor_name(actor), decidedAt=_now(), recordId=made['id'], recordNo=made.get('recordNo'), replaced=bool(replace_id))
@@ -591,7 +597,8 @@ def _answer(data, rec):
         name = f['name'] if f else _clean(x.get('name'), 120)
         per = x.get('per') if x.get('per') in PER else (f or {}).get('per') or 'SHPT'
         cond = x.get('cond') if x.get('cond') in ('incl', 'na') else ''
-        price = None if cond else _num(x.get('price'), name or 'Price', 0, 100_000_000)
+        most = 100_000_000 if x.get('currency') in (None, '', 'MYR') else 1_000_000_000_000        # 1D41: rupiah
+        price = None if cond else _num(x.get('price'), name or 'Price', 0, most)
         if not name:
             if price:
                 raise ValueError('Write what the extra fee is')
@@ -603,7 +610,7 @@ def _answer(data, rec):
                 missing.append(name)
             continue
         cur = x.get('currency') if x.get('currency') in CURRENCIES else 'MYR'
-        low = _num(x.get('min'), f'The minimum of {name}', 0, 100_000_000) if per in MIN and not cond else None
+        low = _num(x.get('min'), f'The minimum of {name}', 0, most) if per in MIN and not cond else None
         lines.append({'id': f['id'] if f else '', 'name': name, 'per': per, 'price': price, 'currency': cur, 'sst': bool(x.get('sst')) and not cond, 'cond': cond, 'note': _clean(x.get('note'), 200),
                       **({'min': low} if low else {})})
     said = {str(x.get('id') or '') for x in data.get('lines') or [] if isinstance(x, dict)}

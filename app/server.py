@@ -2192,6 +2192,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if url=='/api/quotation-lorry-quotes':
                     import route_side,lorry_use
                     kept=lorry_quotes.list_quotes()
+                    try:
+                        import quote_documents;docs=quote_documents.of_all('lorry')      # 1D41
+                        for k in kept:k['files']=docs.get(k['id']) or []
+                    except Exception:pass
                     try:jobs=lorry_use.index()
                     except Exception:jobs={'names':[],'uses':[]}
                     try:used=lorry_use.usage(kept,jobs['uses'])            # 1D25: how many of each haulier's lorries the jobs use
@@ -2298,6 +2302,27 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as exc:return self.respond(422,{'error':str(exc)[:300]})
             return self.respond(404,{'error':'Not found'})
         if url.startswith('/api/price-requests'):return self._price_requests_api('GET',url,self._current_user())   # 1D30
+        fm=re.fullmatch(r'/api/quote-records/files/(record|lorry)/([a-fA-F0-9-]{36})(?:/([0-9a-f]{64}))?',url)
+        if fm:   # 1D41 · View document: the supplier's own file of a quotation
+            import quote_documents
+            try:
+                kind,owner,sha=fm.groups()
+                have=quote_documents.of(kind,owner)
+                if not sha:return self.respond(200,{'files':have})
+                f=next((x for x in have if x['sha']==sha),None)
+                if not f:return self.respond(404,{'error':'This file is not kept with this quotation'})
+                import supplier_document_import as sdi
+                q=parse_qs(urlsplit(self.path).query or '');part=(q.get('part') or [''])[0]
+                blob,ctype,name,inline=quote_documents.answer(sdi.source_path(sha,f['ext']).read_bytes(),f['ext'],f['name'],os.environ.get('BM_BASE_PATH','')+url,
+                    download=(q.get('download') or [''])[0]=='1',part=int(part) if re.fullmatch(r'\d{1,3}',part) else None)
+                self.send_response(200);self._bm_no_cache_sent=True
+                self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(blob)))
+                self.send_header('Content-Disposition',('inline' if inline else 'attachment')+"; filename*=UTF-8''"+url_quote(name))
+                self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','private, no-store')
+                if ctype.startswith('text/html'):self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'")
+                self.end_headers();self.wfile.write(blob);return
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except ValueError as exc:return self.respond(404,{'error':'The file cannot be opened: '+str(exc)[:160]})
         if url=='/api/quote-records':   # 1C52: supplier rates per From → To route
             import quote_records, route_side
             rows=quote_records.listing()   # 1D20: and the country (in Malaysia the state) of each place, for the list of routes
@@ -3479,7 +3504,11 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(200,{'quote':q,'told':[] if q.pop('again',None) else self._tell_replaced('lorryquote',q,user)})
                 um=re.fullmatch(r'/api/quotation-lorry-quotes/([a-fA-F0-9-]{36})(/delete)?',url)
                 if um:
-                    if um.group(2):return self.respond(200,lorry_quotes.delete(um.group(1),user))
+                    if um.group(2):
+                        gone=lorry_quotes.delete(um.group(1),user)
+                        try:import quote_documents;quote_documents.forget('lorry',um.group(1))
+                        except Exception:pass
+                        return self.respond(200,gone)
                     return self.respond(200,{'quote':lorry_quotes.update(um.group(1),req.get('quote'),user,req.get('reason'))})
                 return self.respond(404,{'error':'Not found'})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
@@ -3639,6 +3668,16 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(self.rfile.read(length),name,later=self.headers.get('X-Check-Later')=='1')))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
+            fm=re.fullmatch(r'/api/quote-records/files/(record|lorry)/([a-fA-F0-9-]{36})',url)
+            if fm:   # 1D41: the supplier's file kept with the quotation
+                if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                try:
+                    import quote_documents,supplier_document_import as sdi
+                    length=int(self.headers.get('Content-Length','0') or 0)
+                    if not 0<length<=sdi.MAX_BYTES:return self.respond(413,{'error':'File must be under 25 MB'})
+                    return self.respond(200,{'files':quote_documents.add(fm.group(1),fm.group(2),self.rfile.read(length),unquote(self.headers.get('X-Original-Filename','')).strip(),user)})
+                except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+                except ValueError as exc:return self.respond(422,{'error':str(exc)[:200]})
             try:
                 req=self._json_body(400000)
                 if url=='/api/quote-records':return self.respond(200,{'record':quote_records.save(req,user)})
@@ -3647,6 +3686,15 @@ class Handler(SimpleHTTPRequestHandler):
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     rec=quote_records.replace(rm.group(1),req.get('record'),req.get('reason'),user)
                     return self.respond(200,{'record':rec,'told':[] if rec.pop('again',None) else self._tell_replaced('quote',rec,user)})   # 1C85: the managers and the COO are told
+                hm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(hide|show)',url)   # 1D41: a fee that is not needed for now
+                if hm:
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    at=req.get('at');at='all' if at=='all' and hm.group(2)=='show' else [a for a in (at if isinstance(at,list) else [at]) if isinstance(a,int) and not isinstance(a,bool)]
+                    return self.respond(200,{'record':quote_records.hide(hm.group(1),at,hm.group(2)=='hide',req.get('rev'),user)})
+                nm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/project',url)   # 1D41: the number of a quotation saved without one
+                if nm:
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    return self.respond(200,{'record':quote_records.set_project(nm.group(1),req.get('project'),req.get('rev'),user)})
                 dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
                 if dm:   # a manager, the COO or an administrator only
                     if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})

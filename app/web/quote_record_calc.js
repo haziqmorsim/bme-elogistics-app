@@ -119,8 +119,11 @@
   function relined(rec, to) { const s = rec.serves, m = s && new Map(); const lines = rec.lines.map((l, i) => { const v = to(l, i); if (m && s.has(l)) m.set(v, s.get(l)); return v; }); return { ...rec, lines, ...(m ? { serves: m } : {}) }; }
   /** 1D33 · the quotation with what 1 USD (…) is in RM where the paper does not say it: withFx(rec, {USD: 4.45}) */
   function withFx(rec, fx) { const need = noFx(rec).filter(c => n(fx && fx[c]) > 0); return need.length ? relined(rec, l => need.includes(l.currency) && !(n(l.fx) > 0) ? { ...l, fx: n(fx[l.currency]) } : l) : rec; }
+  /** 1D41 · the SST of the fees marked, in per cent of them: sstShare is the part of the price that carries it ("6% on the FOB cost at RM 35
+   *  per RT" of a rate of RM 810) — as quote_changes.sst_rate */
+  function sstRate(rec) { const s = n(rec && rec.sstShare); return (n(rec && rec.sstPercent) || 0) * (s > 0 && s < 1 ? s : 1); }
   function estimate(rec, cargo) {
-    cargo = cargo || cargoOf(rec); rec = forCargo(rec, cargo); const pct = n(rec && rec.sstPercent) || 0;
+    const whole = rec; cargo = cargo || cargoOf(rec); rec = forCargo(rec, cargo); const said = n(rec && rec.sstPercent) || 0, pct = sstRate(rec);
     // another quotation's cargo: as many trips and containers, but not its printed quantities
     if (cargo.own && cargo.own !== true && !(rec && rec.id === cargo.own)) cargo = { ...cargo, own: false };
     if (cargo.mine && cargo.mine !== true && !(rec && rec.id === cargo.mine)) cargo = { ...cargo, mine: false };
@@ -149,7 +152,7 @@
     // 1D27: a paper all in USD prints its total in USD too
     const cs = [...new Set(all.filter(r => r.counted && n(r.line.rate) > 0 && String(r.line.uom || '').toUpperCase() !== '%').map(r => r.line.currency && r.line.currency !== 'MYR' ? r.line.currency + ' ' + n(r.line.fx) : 'MYR'))], fx1 = cs.length === 1 && cs[0] !== 'MYR' ? n(cs[0].split(' ')[1]) : 0;
     let cur = ''; if (theirs != null && fx1 > 0 && !near(mine)) { const was = theirs; theirs = Math.round(was * fx1 * 100) / 100; if (near(mine)) cur = cs[0].split(' ')[0]; else theirs = was; }
-    const check = theirs != null ? { theirs, mine, diff: Math.round((mine - theirs) * 100) / 100, ok: near(mine), ...(cur ? { cur } : {}) } : null;
+    let check = theirs != null ? { theirs, mine, diff: Math.round((mine - theirs) * 100) / 100, ok: near(mine), ...(cur ? { cur } : {}) } : null;
     // 1C87: a charge written only in their terms that every shipment pays is counted here; their printed total may leave it out
     if (check && !check.ok) {
       let extra = 0;
@@ -158,7 +161,11 @@
       extra = Math.round(extra * 100) / 100;
       if (extra > 0 && near(mine - extra)) { check.ok = true; check.terms = Math.round((mine - theirs) * 100) / 100; }
     }
-    return { sections: secs, fees, sst, total, sstPercent: pct, missing, check, noFx: noFx(rec) };
+    // 1D41: with fees hidden for now the rest cannot come to their total: it is looked at with them
+    if (check && !check.ok && ((whole && whole.hiddenLines) || []).length) {
+      const f = estimate({ ...whole, lines: [...whole.lines, ...whole.hiddenLines], hiddenLines: null }, cargo); if (f.check && f.check.ok) check = { ...f.check, hidden: Math.round((f.total - total) * 100) / 100 };
+    }
+    return { sections: secs, fees, sst, total, sstPercent: said, sstPart: pct < said, missing, check, noFx: noFx(rec) };
   }
   /* 1C85 · the kind of a fee, to compare quotations that list different fees: each fee by its kind (quote_aligner.js
      families), else by its words and its heading. */
@@ -417,6 +424,6 @@
     return [...M.values()].flat().filter(g => g.at.length > 1 || L[g.at[0]].many).sort((a, b) => a.at[0] - b.at[0]);
   }
 
-  root.BMQuoteCalc = { airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

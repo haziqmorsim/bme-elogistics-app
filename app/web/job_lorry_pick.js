@@ -97,8 +97,8 @@ async function load(force){
         if(String(ln.uom||'').trim()==='%')return;const cur=ln.currency&&ln.currency!=='MYR'?String(ln.currency):'';const fx=cur?Number(ln.fx)||0:1;if(!fx)return;
         const v=specOf(ln.type);
         offers.push({uid:'qr:'+r.id+':'+i,src:'qr',sid:'qr:'+r.id,id:r.id,lineId:String(i),ref:r.recordNo||'Quote record',where:'Quote records',supplier:normTxt(r.supplier),from:normTxt(r.origin),to:normTxt(r.destination),any:false,
-          ...v,vehicle:normTxt(ln.type),rate:Math.round(Number(ln.rate)*fx*100)/100,per:perOf(ln.uom),state:st,validFrom:r.validFrom||'',validUntil:r.validUntil||'',avail:'',
-          note:[cur?`${cur} ${money(Number(ln.rate))} at ${fx}`:'',normTxt(ln.note)].filter(Boolean).join(' · '),sst:Number(r.sstPercent)||0})})}
+          ...v,vehicle:normTxt(ln.type),rate:(v=>v<1?Math.round(v*1e4)/1e4:Math.round(v*100)/100)(Number(ln.rate)*fx),per:perOf(ln.uom),state:st,validFrom:r.validFrom||'',validUntil:r.validUntil||'',avail:'',
+          note:[cur?`${cur} ${money(Number(ln.rate))} ${atFx(cur,fx)}`:'',normTxt(ln.note)].filter(Boolean).join(' · '),sst:sstR(r)})})}
     const errs=[a,b].filter(x=>x.status==='rejected').map(x=>x.reason&&x.reason.message||'');
     S.err=offers.length||errs.length<2?'':(errs[0]||'The quotes could not be read');
     const soon=o=>{if(o.state==='valid'){const d=daysTo(o.validUntil);if(d!=null&&d<=14)o.state='soon'}};
@@ -206,13 +206,29 @@ function autoTick(){tickWanted();if(S.autoDone||!S.types.size)return;const R=row
    supplier's rate, QTY and the quote it came from in its column. Fees only if incurred, at cost or to be advised, and
    alternatives (a tailgate truck instead of the normal one) are not brought in. ── */
 const QC=()=>window.BMQuoteCalc;
+/* 1D41 · the SST of a quotation's marked fees, in per cent of them (their SST may be on a part of the price only) */
+const sstR=r=>QC()&&QC().sstRate?QC().sstRate(r):Number(r.sstPercent)||0;
+/* 1D41 · the currencies: rupiah, dong, yen … are typed and said as "RM 1 = 3,700 IDR" (bm_currency.js) */
+const CU=()=>window.BMCur,atFx=(c,fx)=>CU()&&CU().per(c)?`at ${CU().words(c,fx)}`:`at ${fx}`,showFx=(c,fx)=>CU()?CU().shown(c,fx):String(fx||''),askFx=c=>CU()?CU().ask(c):`1 ${c} in RM`;
+/** 1D41 (asked) · the quotations kept under a project number: "PB0923" finds those of PB0923, and of "PB0923 & PB0924" */
+const pjOf=v=>String(v||'').toUpperCase().replace(/\s+/g,'').split(/[,&/;+]|(?<=\d)AND(?=[A-Z])/).map(p=>p.replace(/-COPY$/,'')).filter(p=>p.length>=3);
+const sameProject=(r,v)=>{const w=pjOf(v);return w.length>0&&pjOf(r.project).some(p=>w.includes(p))};
+const ofProject=r=>sameProject(r,ctx().project);
+function projectRecs(v){if(!S.data)return [];
+  return (S.data.records||[]).filter(r=>r.state!=='Withdrawn'&&sameProject(r,v)).map(r=>{const e=QC()?QC().estimate(r):{total:0,noFx:[]};return {r,st:r.future?'future':r.state==='Expired'?'expired':'valid',total:e.noFx&&e.noFx.length?0:e.total,fx:e.noFx||[]}})
+    .sort((a,b)=>RANK[a.st]-RANK[b.st]||String(b.r.quoteDate||b.r.createdAt||'').localeCompare(String(a.r.quoteDate||a.r.createdAt||''))||String(b.r.createdAt||'').localeCompare(String(a.r.createdAt||'')))}
+/** 1D41 · the total on the supplier's paper when it multiplied or added wrong: the price here is worked out again, the supplier may still mean its own */
+const paperOf=r=>{const t=Number((r.quotedTotal||{}).total||(r.quotedTotal||{}).before)||0;return (r.slips||[]).length&&t>0&&QC()&&Math.abs(QC().estimate(r).total-t)>1?t:0};
+/** those a job takes with one click: the newest valid one of each supplier, all of one route */
+function projectPick(v){const L=projectRecs(v).filter(x=>x.st==='valid'),seen=new Set(),out=[];if(!L.length)return [];const a=L[0].r;
+  for(const x of L){const k=normSup(x.r.supplier);if(seen.has(k)||!samePlace(x.r.origin,a.origin)||!samePlace(x.r.destination,a.destination)||out.length>=MAX)continue;seen.add(k);out.push(x)}return out}
 const famOf=t=>{try{return window.BMQuoteAligner?window.BMQuoteAligner.family(t)||'':''}catch(_){return ''}};
 /** the quote records of this route that are whole quotations (fees under headings, or several fees in their own units) */
 function wholeHere(){if(!S.data)return [];
   // 1C85: every quote record of the route is a whole quotation (a forwarder's, or a haulier's one-line rate)
   // 1D14: those ticked stay; "Find a quote" looks at every quotation; with one side of the route only those that quote the item typed
   const R=S.data.records||[];if(S.find)return R.filter(r=>S.whole.has(r.id)||found(recText(r)));
-  return R.filter(r=>S.whole.has(r.id)||S.any||(partOk()&&sideOk(r.origin,ctx().origin)&&sideOk(r.destination,ctx().destination)&&(routeOk()||itemsOf(r).length>0)))}
+  return R.filter(r=>S.whole.has(r.id)||S.any||r.state!=='Withdrawn'&&ofProject(r)||(partOk()&&sideOk(r.origin,ctx().origin)&&sideOk(r.destination,ctx().destination)&&(routeOk()||itemsOf(r).length>0)))}
 /** 1D14 · which of the items typed a quotation has a rate for */
 function itemsOf(r){const T=[...S.types.values()];if(!T.length)return [];const L0=(r.lines||[]).filter(l=>Number(l.rate)>0).map(l=>specOf(l.type));return T.filter(t=>L0.some(o=>fits(t,o)>=70)).map(t=>t.label)}
 /* 1D22 · on one route some quotations are LCL and some for a 20ft, a 40ft or a 40HC, and one paper often has a price for several of them.
@@ -277,11 +293,11 @@ function wholeRows(){const cg=jobCargo(),H=wholeHere(),load=loadNow(loadList(H))
     const e=QC()?QC().estimate(v,cargoFor(v)):{total:0,fees:0,sst:0},ask=QC()&&QC().withFx?[...new Set((v.lines||[]).filter(l=>!l.cond&&!l.alt&&(QC().noFx({lines:[l]}).length||S.fx[l.currency]&&QC().noFx({lines:(r.lines||[]).filter(x=>x.type===l.type&&x.currency===l.currency&&x.rate===l.rate)}).length)).map(l=>l.currency))]:[];if(e.noFx&&e.noFx.length){e.total=0;e.sst=0}   // 1D27: USD without its rate: no total, never the lowest
     return {r,v,st,e,ask,load:v.load||need.filter(k=>L1.includes(k)).join('+')||L1[0]||'',off:!!load&&lacks.length===need.length,lacks:lacks.length<need.length?lacks:[],loads:L1,own:!cg,open:(v.lines||[]).filter(l=>l.cond&&l.cond!=='incl').length,alt:(v.lines||[]).filter(l=>l.alt).length,
       disc:(v.lines||[]).filter(l=>!l.cond&&!l.alt&&Number(l.rate)<0).length}});
-  for(const w of out)w.has=itemsOf(w.r);
+  for(const w of out){w.has=itemsOf(w.r);w.pj=ofProject(w.r);w.far=w.pj&&routeOk()&&!(sideOk(w.r.origin,ctx().origin)&&sideOk(w.r.destination,ctx().destination))}   // 1D41: of this project, for another route
   // 1D21: the kinds of fee the other valid quotations charge and this one does not mention — the ocean freight alone came out as "Lowest"
   if(QC()&&QC().gaps){for(const w of out)w.by=kindSums(w.v,w.e);
-    const ref=out.filter(w=>RANK[w.st]===0&&w.e.total>0&&!w.off&&!w.lacks.length);for(const w of out)w.gap=w.e.total>0&&!w.off&&!w.lacks.length?QC().gaps(w.v,w.by,ref.filter(x=>x!==w).map(x=>({rec:x.v,by:x.by}))):[]}
-  return out.sort((a,b)=>(a.off-b.off)||(RANK[a.st]-RANK[b.st])||(a.lacks.length-b.lacks.length)||(b.has.length-a.has.length)||(a.e.total||1e12)-(b.e.total||1e12)||String(a.r.supplier).localeCompare(b.r.supplier))}
+    const ref=out.filter(w=>RANK[w.st]===0&&w.e.total>0&&!w.off&&!w.lacks.length&&!w.far);for(const w of out)w.gap=w.e.total>0&&!w.off&&!w.lacks.length?QC().gaps(w.v,w.by,ref.filter(x=>x!==w).map(x=>({rec:x.v,by:x.by}))):[]}
+  return out.sort((a,b)=>(a.off-b.off)||(!!a.far-!!b.far)||(RANK[a.st]-RANK[b.st])||(a.lacks.length-b.lacks.length)||(b.has.length-a.has.length)||(a.e.total||1e12)-(b.e.total||1e12)||String(a.r.supplier).localeCompare(b.r.supplier))}
 /** the loads as a switch above the list, with how many suppliers quote each */
 function loadBar(){const L=loadList();if(L.length<2)return manyBar()?`<div class="lqp-loads">${manyBar()}</div>`:'';const on=loadNow(L),C0=QC(),said=saidNow(L);
   // two sizes in one job: both together first
@@ -300,9 +316,9 @@ function lastFx(k){let x=null;try{const v=(JSON.parse(localStorage.getItem(FXK)|
   return x}
 function keepFx(k,v){try{const m=JSON.parse(localStorage.getItem(FXK)||'{}')||{};m[k]={v:Number(v),at:today()};localStorage.setItem(FXK,JSON.stringify(m))}catch(_){}}
 function fxBar(W){const ks=[...new Set(W.flatMap(w=>w.ask||[]))];if(!ks.length)return '';const need=ks.some(k=>!S.fx[k]);
-  return `<div class="lqp-fxbar${need?' need':''}">${ks.map(k=>`<label><span>1 ${esc(k)} = RM</span><input id="lqpFx-${esc(k)}" data-lqp-fx="${esc(k)}" inputmode="decimal" autocomplete="off" value="${esc(S.fx[k]||'')}" placeholder="4.45"></label>${!S.fx[k]&&lastFx(k)?`<button type="button" class="lqp-fxuse" data-lqp-fxuse="${esc(k)}" title="The rate used last">Use ${esc(lastFx(k).v)} <small>${esc(day(lastFx(k).at))}</small></button>`:''}`).join('')}<span>${need?'Some quotations are in '+esc(ks.filter(k=>!S.fx[k]).join(' and '))+'. Type the exchange rate to compare them. Without it their price stays open in the job.':'The rate you typed is used for the quotations that do not say one.'}</span></div>`}
+  return `<div class="lqp-fxbar${need?' need':''}">${ks.map(k=>`<label><span>${CU()&&CU().per(k)?`RM 1 = ${esc(k)}`:`1 ${esc(k)} = RM`}</span><input id="lqpFx-${esc(k)}" data-lqp-fx="${esc(k)}" inputmode="decimal" autocomplete="off" value="${esc(S.fx[k]?showFx(k,S.fx[k]):'')}" placeholder="${esc(CU()?CU().eg(k).replace('e.g. ',''):'4.45')}"></label>${!S.fx[k]&&lastFx(k)?`<button type="button" class="lqp-fxuse" data-lqp-fxuse="${esc(k)}" title="The rate used last">Use ${esc(showFx(k,lastFx(k).v))} <small>${esc(day(lastFx(k).at))}</small></button>`:''}`).join('')}<span>${need?'Some quotations are in '+esc(ks.filter(k=>!S.fx[k]).join(' and '))+'. Type the exchange rate to compare them. Without it their price stays open in the job.':'The rate you typed is used for the quotations that do not say one.'}</span></div>`}
 function wholeHtml(){const W=wholeRows();if(!W.length)return '';const cg=jobCargo();const said=cargoWords();
-  const live=W.filter(w=>RANK[w.st]===0&&w.e.total>0&&!w.off&&!w.lacks.length);
+  const live=W.filter(w=>RANK[w.st]===0&&w.e.total>0&&!w.off&&!w.lacks.length&&!w.far);
   // 1D26: without the CBM of the job each LCL paper is for its own cargo: the one for the smaller cargo is not "Lowest"
   const alike=cg||!live.some(w=>measured(w.v))||new Set(live.map(w=>{const c=QC().cargoOf(w.v);return [c.cbm||0,c.kg||0].join()})).size<2;const lo=live.length>1&&alike?Math.min(...live.map(w=>w.e.total)):null;
   const byKind=S.wholeBy!=='fee';
@@ -310,14 +326,14 @@ function wholeHtml(){const W=wholeRows();if(!W.length)return '';const cg=jobCarg
    <span class="lqp-seg sm" role="group" aria-label="How their fees go into the job"><button type="button" data-lqp-wby="kind" aria-pressed="${byKind}" title="One row for each kind of fee — freight, port & handling, customs & documents, delivery, other — each supplier's own fees added up: easy to compare when they list different fees">By kind of fee</button><button type="button" data-lqp-wby="fee" aria-pressed="${!byKind}" title="Every fee on its own row (the same fee of each supplier on one row)">Every fee</button></span></div>${loadBar()}${airBar(W)}${fxBar(W)}
    ${cg||!W.some(w=>measured(w.v))?'':`<p class="lqp-warn">Type the CBM and the weight in step 1 to compare them for this job — until then ${said?'each quotation’s own CBM and weight are used':'each is shown for the cargo it was quoted for'}.</p>`}
    <div class="lqp-scroll"><table class="lqp-table lqp-wtable"><thead><tr><th class="lqp-tick"><span class="sr">Use</span></th><th scope="col">Supplier</th><th scope="col">For</th><th scope="col" class="num">${said?'For this job':'For the cargo quoted'}<small>${esc(said)}</small></th><th scope="col">Fees</th><th scope="col">Validity</th><th></th></tr></thead><tbody>
-   ${W.map(w=>{const r=w.r,on=S.whole.has(r.id),low=lo!=null&&RANK[w.st]===0&&!w.off&&!w.lacks.length&&Math.abs(w.e.total-lo)<0.005,also=w.loads.filter(k=>!partsOf(w.load).includes(k));const c=r.cargo||{};
+   ${W.map(w=>{const r=w.r,on=S.whole.has(r.id),low=lo!=null&&RANK[w.st]===0&&!w.off&&!w.far&&!w.lacks.length&&Math.abs(w.e.total-lo)<0.005,also=w.loads.filter(k=>!partsOf(w.load).includes(k));const c=r.cargo||{};
      return `<tr class="${on?'on':''}${RANK[w.st]===0?'':' stale'}"><td class="lqp-tick"><input type="checkbox" data-lqp-whole="${esc(r.id)}" ${on?'checked':''} aria-label="Use ${esc(r.supplier)}'s quotation ${esc(r.recordNo)}"></td>
-      <th scope="row"><span class="lqp-sname">${esc(r.supplier)}${low?`<em class="lqp-low${w.gap&&w.gap.length?' part':''}">${w.gap&&w.gap.length?'Lowest, fewer fees':'Lowest'}</em>`:''}${w.has.length?`<em class="lqp-has" title="This quotation has a rate for it">Has ${esc(w.has.join(', '))}</em>`:''}</span><span class="lqp-srcs"><span>${esc(r.recordNo)}</span>${r.quoteRef?' · '+esc(r.quoteRef):''}${otherWords(r)?`<span class="lqp-route" title="This quotation's own route">${esc(normTxt(r.origin))} → ${esc(normTxt(r.destination))}</span>`:''}</span></th>
+      <th scope="row"><span class="lqp-sname">${esc(r.supplier)}${low?`<em class="lqp-low${w.gap&&w.gap.length?' part':''}">${w.gap&&w.gap.length?'Lowest, fewer fees':'Lowest'}</em>`:''}${w.pj?`<em class="lqp-has" title="Its project number is the one of this job">This project</em>`:''}${w.has.length?`<em class="lqp-has" title="This quotation has a rate for it">Has ${esc(w.has.join(', '))}</em>`:''}</span><span class="lqp-srcs"><span>${esc(r.recordNo)}</span>${r.quoteRef?' · '+esc(r.quoteRef):''}${otherWords(r)?`<span class="lqp-route" title="This quotation's own route">${esc(normTxt(r.origin))} → ${esc(normTxt(r.destination))}</span>`:''}</span></th>
       <td>${w.load&&w.load!=='OTHER'?`${esc(QC().loadName(w.load,true))}${w.off?'<small class="lqp-gap">not what the job ships</small>':w.lacks.length?`<small class="lqp-gap">no price for ${esc(w.lacks.map(k=>QC().loadName(k)).join(', '))}</small>`:''}${also.length?`<small>also ${esc(also.map(k=>QC().loadName(k)).join(', '))}</small>`:''}<small>${esc([r.direction,r.term].filter(Boolean).join(', '))}</small>`:`${esc([r.mode,r.direction].filter(Boolean).join(' · ')||'—')}${r.term?`<small>${esc(r.term)}</small>`:''}`}</td>
-      <td class="num lqp-tot">${w.e.total?'RM '+money(w.e.total):'—'}${(w.ask||[]).length?(w.ask.every(k=>S.fx[k])?`<small>${esc(w.ask.map(k=>k+' at '+S.fx[k]).join(', '))}</small>`:`<small class="lqp-gap">needs the ${esc(w.ask.filter(k=>!S.fx[k]).join(', '))} rate, type it above</small>`):''}${w.e.sst?`<small>incl. SST RM ${money(w.e.sst)}</small>`:''}${w.own&&(c.cbm||c.kg)?`<small>${esc([c.cbm?c.cbm+' CBM':'',c.kg?c.kg+' kg':''].filter(Boolean).join(' · '))}</small>`:''}</td>
+      <td class="num lqp-tot">${w.e.total?'RM '+money(w.e.total):'—'}${(w.ask||[]).length?(w.ask.every(k=>S.fx[k])?`<small>${esc(w.ask.map(k=>CU()&&CU().per(k)?CU().words(k,S.fx[k]):k+' at '+S.fx[k]).join(', '))}</small>`:`<small class="lqp-gap">needs the ${esc(w.ask.filter(k=>!S.fx[k]).join(', '))} rate, type it above</small>`):''}${w.e.sst?`<small>incl. SST RM ${money(w.e.sst)}</small>`:''}${paperOf(r)?`<small class="lqp-gap" title="${esc((r.slips||[]).map(k=>k.say).join(' '))}">their paper: RM ${money(paperOf(r))}, added up wrong. Ask before you choose it</small>`:''}${w.own&&(c.cbm||c.kg)?`<small>${esc([c.cbm?c.cbm+' CBM':'',c.kg?c.kg+' kg':''].filter(Boolean).join(' · '))}</small>`:''}</td>
       <td>${(w.v.lines||[]).length} fee${(w.v.lines||[]).length===1?'':'s'}${w.open?`<small>+ ${w.open} if incurred</small>`:''}${w.alt?`<small>${w.alt} alternative${w.alt===1?'':'s'}</small>`:''}${w.disc?`<small>with a discount</small>`:''}${w.gap&&w.gap.length?`<small class="lqp-gap">no price for ${esc(w.gap.map(k=>(QC().BUCKETS.find(b=>b[0]===k)||['',k])[1]).join(', '))}</small>`:''}</td>
       <td>${stateChip({state:w.st,validUntil:r.validUntil,validFrom:r.validFrom})}${revTag({src:'qr',rec:r})}</td>
-      <td class="lqp-rvb"><button type="button" class="qt-link" data-lqp-openq="${esc('qr:'+r.id)}">Open ↗</button></td></tr>`}).join('')}</tbody></table></div></div>`}
+      <td class="lqp-rvb"><button type="button" class="qt-link" data-lqp-openq="${esc('qr:'+r.id)}">Open ↗</button>${(r.files||[]).length?`<a class="qt-link" href="/api/quote-records/files/record/${esc(r.id)}/${r.files[0].sha}" target="_blank" rel="noopener" title="${esc(r.files[0].name)}">View document</a>`:''}</td></tr>`}).join('')}</tbody></table></div></div>`}
 /** the fees of the ticked whole quotations, one row per fee across the suppliers */
 function wholeChosen(){const seen=new Set();   // one quotation a supplier (the valid, lowest first)
   const recs=wholeRows().filter(w=>S.whole.has(w.r.id)).filter(w=>{const k=normSup(w.r.supplier);if(seen.has(k))return false;seen.add(k);return true}).map(w=>w.v);   // 1D22: with the fees of the job's load
@@ -340,12 +356,14 @@ function wholeChosen(){const seen=new Set();   // one quotation a supplier (the 
       g.sups.add(r.id);used.add(g.id);
       const fx=l.currency&&l.currency!=='MYR'?(Number(l.fx)||0):1;if(!fx)return;
       const q=QC()?QC().qty(l,cargo,r):1;let rate=Math.round(l.rate*fx*100)/100,qty=q==null?1:q,uom=u==='SHPT'?'SET':u==='BL'?'SET':u;
-      const OFW={freight:'of the freight',all:'of all the fees'};let quoted=fx!==1?`${l.currency} ${money(l.rate)} / ${QC().unitWord(u)} at ${fx}`:'';
+      const OFW={freight:'of the freight',all:'of all the fees'};let quoted=fx!==1?`${l.currency} ${money(l.rate)} / ${QC().unitWord(u)} ${atFx(l.currency,fx)}`:'';
       if(u==='%'){rate=pctAmt.get(l);qty=1;uom='LOT';quoted=`${l.rate}% ${OFW[QC().pctOn(l)]||''}`.trim()}
       let isMin=false;const minAmt=(Number(l.min)||0)*fx;if(minAmt&&rate*qty<minAmt){rate=Math.round(minAmt*100)/100;qty=1;uom='SET';isMin=true;   // the minimum charge applies
-        quoted=`${fx!==1?l.currency+' ':''}${money(l.rate)} / ${QC().unitWord(u)}, minimum ${fx!==1?l.currency+' ':''}${money(Number(l.min))}${fx!==1?' at '+fx:''}`}
+        quoted=`${fx!==1?l.currency+' ':''}${money(l.rate)} / ${QC().unitWord(u)}, minimum ${fx!==1?l.currency+' ':''}${money(Number(l.min))}${fx!==1?' '+atFx(l.currency,fx):''}`}
+      // 1D41: a small rate in rupiah (IDR 350 per kg = RM 0.0946) loses too much as RM 0.09: the fee comes in as its amount
+      else if(fx!==1&&u!=='%'){const x=Math.round(l.rate*fx*qty*100)/100;if(Math.abs(Math.round(rate*qty*100)/100-x)>Math.max(.5,Math.abs(x)*.002)){rate=x;qty=1;uom='LOT'}}
       // 1C87: the quote's rate is the rate as it went into the job (in ringgit); what the quotation says, when not that, with it
-      cells.set(r.id+'|'+g.id,{typeKey:g.id,rate,qty,uom,sst:l.sst?r6(rate*qty*(Number(r.sstPercent)||0)/100):0,quote:{src:'qr',id:r.id,lineId:String(i),ref:r.recordNo||'Quote record',where:'Quote records',vehicle:normTxt(l.type),rate,per:uom,lorries:1,
+      cells.set(r.id+'|'+g.id,{typeKey:g.id,rate,qty,uom,sst:l.sst?r6(rate*qty*sstR(r)/100):0,quote:{src:'qr',id:r.id,lineId:String(i),ref:r.recordNo||'Quote record',where:'Quote records',vehicle:normTxt(l.type),rate,per:uom,lorries:1,
         validUntil:r.validUntil||'',state:r.state==='Valid'?'valid':'expired',route:`${normTxt(r.origin)} → ${normTxt(r.destination)}`,at:today(),...(fx!==1?{currency:l.currency,fx}:{}),...(isMin?{min:true}:{}),...(quoted?{quoted}:{})}})})}
   const cgText=cg?[cg.cbm?cg.cbm+' CBM':'',cg.kg?cg.kg+' kg':''].filter(Boolean).join(' · '):'the cargo quoted';
   const types=groups.map(g=>({key:g.id,label:g.label,kind:'quote',fkind:g.fkind,n:1,name:g.label,section:g.section,
@@ -359,7 +377,7 @@ const r6=x=>Math.round(x*1e6)/1e6;
 function discountOf(r,cargo,disc){const C0=QC();if(!C0)return;
   for(const l of r.lines||[]){if(l.cond||l.alt||!(Number(l.rate)<0))continue;const a=C0.amount(l,cargo,false,r);if(a==null||!(a<0))continue;
     const d=disc.get(r.id)||{amount:0,sst:0,fees:[]};d.amount=Math.round((d.amount-a)*100)/100;
-    if(l.sst)d.sst=r6(d.sst+a*(Number(r.sstPercent)||0)/100);d.fees.push(normTxt(l.type));disc.set(r.id,d)}}
+    if(l.sst)d.sst=r6(d.sst+a*sstR(r)/100);d.fees.push(normTxt(l.type));disc.set(r.id,d)}}
 
 /** 1C85 · by kind of fee: one row per kind (freight & surcharges, port & handling, customs & documents, delivery &
  *  haulage, other), each supplier's own fees of that kind added up (for this job's cargo, minimums applied) — the fees
@@ -369,7 +387,7 @@ function wholeByKind(recs,open){const cg=jobCargo();const C0=QC();const cells=ne
     for(const sec of e.sections)for(const row of sec.rows){if(!row.counted||Number(row.line.rate)<0)continue;const k=C0.bucketOf(row.line,r);
       const id='K:'+k;const c=cells.get(r.id+'|'+id)||{typeKey:id,rate:0,qty:1,uom:'LOT',sst:0,fees:[],quote:{src:'qr',id:r.id,lineId:'',ref:r.recordNo||'Quote record',where:'Quote records',vehicle:'',rate:0,per:'LOT',lorries:1,
         validUntil:r.validUntil||'',state:r.state==='Valid'?'valid':'expired',route:`${normTxt(r.origin)} → ${normTxt(r.destination)}`,at:today()}};
-      c.rate=Math.round((c.rate+row.amount)*100)/100;if(row.line.sst)c.sst=r6(c.sst+row.amount*(Number(r.sstPercent)||0)/100);
+      c.rate=Math.round((c.rate+row.amount)*100)/100;if(row.line.sst)c.sst=r6(c.sst+row.amount*sstR(r)/100);
       // 1D30: the fees themselves are kept with the price: the invoice is compared with them, the work order lists them
       {const q=Number(row.qty)>0?Number(row.qty):1,rt=Math.round(row.amount/q*1e4)/1e4;(c.quote.parts=c.quote.parts||[]).push({d:normTxt(row.line.type).slice(0,200),a:Math.round(row.amount*100)/100,r:Math.abs(rt*q-row.amount)<.006?rt:Math.round(row.amount*100)/100,q:Math.abs(rt*q-row.amount)<.006?q:1,u:String(row.line.uom||'')})}
       c.fees.push(`${normTxt(row.line.type)} ${money(row.amount)}`);c.quote.rate=c.rate;c.quote.vehicle=c.fees.join(' · ').slice(0,300);
@@ -381,7 +399,7 @@ function wholeByKind(recs,open){const cg=jobCargo();const C0=QC();const cells=ne
   return {types,cells,recs,disc}}
 
 /** the route as it stands, in words */
-function routeWords(){const o=normTxt(ctx().origin),d=normTxt(ctx().destination);return S.find?`found for “${normTxt(S.find)}”`:S.any?'on any route':o&&d?`for ${o} → ${d}`:o?`from ${o}`:d?`to ${d}`:''}
+function routeWords(){const o=normTxt(ctx().origin),d=normTxt(ctx().destination);return S.find?`found for “${normTxt(S.find)}”`:S.any?'on any route':o&&d?`for ${o} → ${d}`:o?`from ${o}`:d?`to ${d}`:normTxt(ctx().project)?`for ${normTxt(ctx().project)}`:''}
 
 /* ── drawing ── */
 const stateChip=o=>{if(!o)return '';const d=daysTo(o.validUntil);
@@ -399,7 +417,7 @@ const NOUN={lorry:['lorry','lorries'],vessel:['vessel','vessels'],container:['co
 const noun=(k,n)=>(NOUN[k]||NOUN.any)[n===1?0:1];
 function html(){const c=ctx();
   if(!S.data){if(!S.loading&&!S.err)load().then(paint,e=>{S.err=e.message;paint()});return `<p class="lqp-wait">${S.err?esc(S.err):'Reading the quotes of this route…'}</p>`}
-  const route=routeOk()?`${esc(c.origin)} → ${esc(c.destination)}`:partOk()?esc(routeWords()):'';const shown=!!(route||S.any||S.find||S.whole.size);
+  const route=routeOk()?`${esc(c.origin)} → ${esc(c.destination)}`:partOk()?esc(routeWords()):'';const mine=!route&&!S.any&&!S.find&&S.data.records.some(r=>r.state!=='Withdrawn'&&ofProject(r)),shown=!!(route||S.any||S.find||S.whole.size||mine);
   const T=typesHere(),main=T.filter(t=>mainKind(t.kind)||S.types.has(t.key)),other=T.filter(t=>!main.includes(t));
   const chip=t=>{const on=S.types.get(t.key);
     return `<span class="lqp-type${on?' on':''}"><button type="button" class="qt-chip${on?' on':''}" data-lqp-type="${esc(t.key)}" title="${t.count?`${t.sups.size} supplier${t.sups.size===1?'':'s'} quoted it on ${S.any?'any route':'this route'} — tap to compare their rates`:'Typed — no quote of exactly this yet; the quotes that fit it are shown'}">${esc(t.label)}${t.count?`<small>${t.sups.size}</small>`:'<small>typed</small>'}</button>${on?`<span class="lqp-n" role="group" aria-label="How many ${esc(t.label)}"><button type="button" data-lqp-n="${esc(t.key)}" data-d="-1" aria-label="One less">−</button><b>${on.n} ${noun(t.kind,on.n)}</b><button type="button" data-lqp-n="${esc(t.key)}" data-d="1" aria-label="One more">+</button></span>`:''}</span>`};
@@ -491,7 +509,7 @@ function bind(host){if(host._lqp)return;host._lqp=true;
       paintTable();return}});
   host.addEventListener('keydown',e=>{if(e.target.id==='lqpFind'){if(e.key==='Escape'&&S.find){e.preventDefault();e.stopPropagation();S.find='';paint()}else if(e.key==='Enter')e.preventDefault()}});
   host.addEventListener('change',e=>{const t=e.target;
-    if(t.matches('[data-lqp-fx]')){const v=Number(String(t.value).replace(/[^\d.]/g,'')),k=t.dataset.lqpFx;if(v>0&&v<1e5){S.fx[k]=String(v);keepFx(k,v)}else{delete S.fx[k];if(t.value.trim())try{ctx().toast&&ctx().toast(`Type what 1 ${k} is in RM, e.g. 4.45`)}catch(_){}}paint();notify();return}   // 1D33
+    if(t.matches('[data-lqp-fx]')){const k=t.dataset.lqpFx,v0=Number(String(t.value).replace(/[^\d.]/g,'')),v=v0>0&&CU()?CU().toFx(k,v0):v0;if(v>0&&v<1e5){S.fx[k]=String(v);keepFx(k,v)}else{delete S.fx[k];if(t.value.trim())try{ctx().toast&&ctx().toast(`Type the exchange rate: ${askFx(k)}`)}catch(_){}}paint();notify();return}   // 1D33
     if(t.matches('[data-lqp-on]')){const k=t.dataset.lqpOn;const row=rows().find(x=>x.key===k);if(row)for(const c of row.cells)if(c.o){if(t.checked&&!base0(c.o))S.kept.add(c.o.uid);else if(!t.checked)S.kept.delete(c.o.uid)}
       if(t.checked){if(ticked().length>=MAX){t.checked=false;try{ctx().toast&&ctx().toast(`Up to ${MAX} suppliers`)}catch(_){}return}S.on.add(k)}else S.on.delete(k);paintTable();notify();return}
     if(t.matches('[data-lqp-pick]')){S.pick.set(t.dataset.lqpPick,t.value);paintTable();notify();return}
@@ -554,5 +572,5 @@ const active=()=>S.types.size>0||S.whole.size>0;
 function untick(name){const k=normSup(name);let ch=S.on.delete(k);for(const w of (S.data?wholeRows():[]))if(normSup(w.r.supplier)===k&&S.whole.delete(w.r.id))ch=true;if(ch)paint()}
 /** 1C87: every supplier with a quote kept (Lorry Quotes and Quote records, any route) — listed to pick in Start a job */
 function allSuppliers(){const m=new Map();for(const src of S.data&&S.data.sources?S.data.sources.values():[]){const n=normTxt(src.supplier);if(n&&!m.has(n.toUpperCase()))m.set(n.toUpperCase(),n)}return [...m.values()]}
-window.BMJobLorryPick={want,items,places,setFind:t=>{S.find=String(t||'');paint()},reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,legSups,KINDS,wholeRows,_test:{tickWanted,loadList,loadNow,wholeHtml,specOf,fits,perOf,samePlace,S,wholeChosen,legSups}};
+window.BMJobLorryPick={paperOf,taken:id=>S.whole.has(id)||!!(S.want&&S.want.includes(id)),projectRecs,projectPick,sameProject,want,items,places,setFind:t=>{S.find=String(t||'');paint()},reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,legSups,KINDS,wholeRows,_test:{tickWanted,loadList,loadNow,wholeHtml,specOf,fits,perOf,samePlace,S,wholeChosen,legSups}};
 })();

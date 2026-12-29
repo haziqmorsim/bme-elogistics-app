@@ -7,8 +7,8 @@ const store = {}, el = () => ({ className: '', style: {}, setAttribute() {}, app
 const window = { addEventListener() {}, matchMedia: () => ({ matches: true }), BM_CURRENT_USER: { role: 'admin' } };
 const ctx = vm.createContext({ window, document: { createElement: el, body: { append() {}, appendChild() {} }, head: { append() {}, appendChild() {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: { dataset: {}, classList: { toggle() {} } } },
   localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, console, setTimeout, clearTimeout, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, MutationObserver: class { observe() {} }, Date, Intl, navigator: {}, fetch: null, innerWidth: 1280, addEventListener() {} });
-for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js', 'lorry_quotes.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } }
-Object.assign(ctx, { BMLorry: window.BMLorry, BMQuoteCalc: window.BMQuoteCalc });
+for (const f of ['bm_lorry.js', 'quote_diff.js', 'bm_currency.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js', 'lorry_quotes.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } }
+Object.assign(ctx, { BMLorry: window.BMLorry, BMCur: window.BMCur, BMQuoteCalc: window.BMQuoteCalc });
 const T = window.BMLorryQuotes._test, ln = (vehicle, from, to, rate, x) => ({ id: vehicle + to, vehicle, from, to, rate: String(rate), per: 'Trip', units: '', availability: 'Available', availNote: '', note: '', ...x });
 const shape = D => D.routes.map(r => T.routeWords(r) + ': ' + D.lines.filter(l => l.g === r.k).map(l => l.vehicle || '-').join(' ')).join(' | ');
 let D = T.arrange({ lines: [ln('10T', 'TOWN A', 'TOWN B', 100), ln('10T', 'TOWN A', 'TOWN C', 200), ln('20T', 'TOWN A', 'TOWN B', 150), ln('5T', '', '', 50)] });

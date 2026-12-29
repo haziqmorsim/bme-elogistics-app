@@ -7,8 +7,8 @@ const store = {}, el = () => ({ className: '', style: {}, setAttribute() {}, app
 const window = { addEventListener() {}, matchMedia: () => ({ matches: true }), BM_CURRENT_USER: { role: 'admin' } };
 const ctx = vm.createContext({ window, document: { createElement: el, body: { append() {}, appendChild() {} }, head: { append() {}, appendChild() {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: { dataset: {}, classList: { toggle() {} } } },
   localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, console, setTimeout, clearTimeout, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, MutationObserver: class { observe() {} }, Date, Intl, navigator: {}, fetch: null, innerWidth: 1280, addEventListener() {} });
-for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js', 'lorry_quotes.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } }
-Object.assign(ctx, { BMLorry: window.BMLorry, BMQuoteCalc: window.BMQuoteCalc });
+for (const f of ['bm_lorry.js', 'quote_diff.js', 'bm_currency.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js', 'lorry_quotes.js']) { try { vm.runInContext(read(f), ctx, { filename: f }); } catch (e) { console.log('FAIL loads', f, e.message); F++; } }
+Object.assign(ctx, { BMLorry: window.BMLorry, BMCur: window.BMCur, BMQuoteCalc: window.BMQuoteCalc });
 
 const T = window.BMQuoteRecords._test, pad = n => String(n).padStart(2, '0'), at = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const line = (type, rate, uom, x) => ({ type, rate, uom: uom || 'CONT', ...(x || {}) });
@@ -72,7 +72,7 @@ T.S.list = [W1, W3];
 const named = { ...form, _read: null, supplier: '', origin: '', destination: '', lines: [T.blankLine('')] };
 T.fill(named, got({ origin: 'SHANGHAI, CHINA', destination: 'Port Klang' }, [line('Freight', '1')]));
 check('a scanned route that is kept here already takes its name, and the form says what the quotation says', named.origin === 'Shanghai' && named.readRoute && named.readRoute.origin === 'SHANGHAI, CHINA', [named.origin, named.readRoute]);
-check('a fee’s second line in words', T.moreWords({ min: '150', cond: 'if', currency: 'USD', fx: '4.3', note: 'per trip' }) === 'min 150 · USD × 4.3 · if incurred · per trip' && T.moreWords({ currency: 'MYR' }) === '');
+check('a fee’s second line in words', T.moreWords({ min: '150', cond: 'if', currency: 'USD', fx: '4.3', note: 'per trip' }) === 'min 150 · 1 USD = RM 4.3 · if incurred · per trip' && T.moreWords({ currency: 'MYR' }) === '');
 check('what can be scanned', ['a.pdf', 'b.XLSX', 'c.msg', 'd.eml', 'e.jpeg'].every(name => T.okFile({ name })) && !T.okFile({ name: 'x.py' }) && T.okFile({ name: 'photo', type: 'image/png' }));
 
 // the message

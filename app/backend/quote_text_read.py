@@ -27,11 +27,33 @@ import quote_sizes as QZ
 
 _F = re.I
 NUM = r'(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)'
-CUR = r'RM|MYR|USD|US\$|SGD|S\$|EUR|€|CNY|RMB|IDR|THB|BND'
+CUR = r'RM|MYR|USD|US\$|SGD|S\$|EUR|€|CNY|RMB|IDR|THB|BND|VND|PHP|JPY|KRW|TWD|HKD|INR|AUD|GBP|AED|PGK|LAK|KHR|MMK'
 _CUR = {'RM': 'MYR', 'MYR': 'MYR', 'USD': 'USD', 'US$': 'USD', 'SGD': 'SGD', 'S$': 'SGD', 'EUR': 'EUR', '€': 'EUR', 'CNY': 'CNY',
-        'RMB': 'CNY', 'IDR': 'IDR', 'THB': 'THB', 'BND': 'BND'}
+        'RMB': 'CNY', **{k: k for k in 'IDR THB BND VND PHP JPY KRW TWD HKD INR AUD GBP AED PGK LAK KHR MMK'.split()}}
 MONEY = re.compile(rf'(?<![\w.,])(?:(?P<cur>{CUR})\s*)?(?P<num>{NUM})(?![\w%])(?!\s*%)', _F)
 PCT = re.compile(rf'(?<![\w.,])(?P<num>{NUM})\s*%', _F)
+
+# 1D41 · rupiah as they are written: "RP40 Juta per B/L" (40 million), "Rp 1,5 jt", "Rp. 750 ribu", "Rp 40.000.000,-" → "IDR 40,000,000"
+_RP = re.compile(r'(?<![\w])(?:rp\.?|idr)\s*(?P<n>\d[\d.,]*\d|\d)(?:\s*(?P<w>juta|jt|million|mio|mil|ribu|rb|milyar|miliar|billion)\b)?(?:\s*,?\s*-(?!\d))?', _F)
+_RP_WORD = {'juta': 1e6, 'jt': 1e6, 'million': 1e6, 'mio': 1e6, 'mil': 1e6, 'ribu': 1e3, 'rb': 1e3, 'milyar': 1e9, 'miliar': 1e9, 'billion': 1e9}
+
+
+def rupiah(text):
+    """The rupiah amounts of a text written the way the rest of the reading knows. Dots are thousands in Indonesia, a comma the decimals."""
+    def one(m):
+        t, w = m.group('n'), (m.group('w') or '').lower()
+        if w:
+            v = float(t.replace(',', '.')) if re.fullmatch(r'\d+(?:[.,]\d{1,2})?', t) else float(re.sub(r'[.,]', '', t))
+            v *= _RP_WORD[w]
+        elif re.fullmatch(r'\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?', t):
+            v = float(t.replace('.', '').replace(',', '.'))
+        elif re.fullmatch(r'\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?', t):
+            v = float(t.replace(',', ''))
+        else:
+            return m.group(0)
+        return 'IDR ' + (format(v, ',.0f') if v == int(v) else format(v, ',.2f'))
+    t = str(text or '')
+    return _RP.sub(one, t) if re.search(r'\brp|\bidr', t, _F) else t
 
 # ── units: the unit cell, "per …", "/ …", and Malay ───────────────────────────────────────────────────────────────────
 UNIT_WORDS = [
@@ -171,7 +193,7 @@ class Row:
     __slots__ = ('cells', 'text', 'page', 'y', 'ocr', 'src', 'last1', 'y1', 'alt')
 
     def __init__(self, cells, page=1, y=0.0, ocr=False, src=''):
-        self.cells = [{'t': re.sub(r'\s+', ' ', str(c.get('t') or '')).strip(), 'x0': float(c.get('x0') or 0), 'x1': float(c.get('x1') or 0)}
+        self.cells = [{'t': rupiah(re.sub(r'\s+', ' ', str(c.get('t') or '')).strip()), 'x0': float(c.get('x0') or 0), 'x1': float(c.get('x1') or 0)}
                       for c in cells if str(c.get('t') or '').strip()]
         self.cells.sort(key=lambda c: c['x0'])
         self.text = ' '.join(c['t'] for c in self.cells)
@@ -979,7 +1001,7 @@ _DATE_LINE = re.compile(r'^\W*(?:(?:quot\w+|issued?|our|print\w*)\s+)?(?:dated?|
 SKIP_RX = re.compile(r'\b(?:tel|fax|phone|h/?p|e-?mail|www\.|http|website|bank(?!\s*(?:charges?|fees?|commission|handling))|account\s+no|acc\.?\s+no|swift|iban|beneficiary|signature|authori[sz]ed'
                      r'|chop|regards|yours\s+(?:faithfully|sincerely|truly)|dear\s+(?:sir|madam|all)|thank\s+you|terima\s+kasih|sekian|dengan\s+hormat'
                      r'|computer[\s-]+generated|page\s+\d+\s+of|e\.\s*&\s*o\.\s*e|standard\s+trading\s+(?:terms|conditions?)|cop(?:y|ies)\s+(?:is\s+|are\s+)?available)\b', _F)
-TERMS_HEAD = re.compile(r'^\W*(?:terms(?:\s*(?:&|and)\s*conditions?)?|conditions?|remarks?|notes?|important\s+notes?|general\s+notes?|syarat(?:-syarat)?'
+TERMS_HEAD = re.compile(r'^\W*(?:terms(?:\s*(?:&|and)\s*conditions?)?|term\s*(?:&|and)\s*conditions?|conditions?|remarks?|notes?|important\s+notes?|general\s+notes?|syarat(?:-syarat)?'
                         r'|terma(?:\s+dan\s+syarat)?|catatan|nota)\s*:?\s*$', _F)
 EXCL_RX = re.compile(r'(?:\bexclud(?:e|es|ing|ed)\b|\bnot\s+includ(?:e|es|ed|ing)\b|\bexclusive\s+of\b|\btidak\s+termasuk\b|\bkecuali\b|\bdoes\s+not\s+cover\b'
                      r'|\bnot\s+covered\b|\bwithout\b)\s*[:\-]?\s*(?P<what>.+)', _F)
@@ -1402,8 +1424,8 @@ def _meta(rows, doc):
         if v:
             out['_' + name] = v
     # payment, contact, consignee, project
-    for key, rx in (('payment', r'(?:payment(?:\s+terms?)?|credit\s+terms?|terma\s+bayaran|bayaran)\s*[:\-]\s*([^.;\n]{2,40})'),
-                    ('contact', r'(?:\b(?:attn|attention)\b\s*[:.]?|\bu\.?\s?p\.?\s*:)\s*([^,;\n]{2,60})'),
+    for key, rx in (('payment', r'(?:payment(?:\s+(?:terms?|conditions?))?|credit\s+terms?|terma\s+bayaran|bayaran)\s*[:\-]\s*([^.;\n]{2,40})'),
+                    ('contact', r'(?:\b(?:attn\b|attention\s*[:.]|attention\s+(?=(?-i:(?:Mr|Ms|Mrs|Mdm|Miss|En|Encik|Cik|Pn|Puan|Dato|Tn|Tuan|Pak|Bu|[A-Z][a-z]+ [A-Z]))))\s*[:.]?|\bu\.?\s?p\.?\s*:)\s*([^,;\n]{2,60})'),
                     ('consignee', r'\b(?:consignee|deliver(?:y)?\s+to|site\s+address|penerima)\s*:\s*([^;\n]{2,120})'),
                     ('project', r'\b(?:project|projek|job\s+no|p\.?o\.?\s*no)\s*(?:no\.?)?\s*[:#]?\s*([A-Z]{1,4}[-\s]?\d{3,}(?:-\d+)?)')):
         m = re.search(rx, all_text, _F)
@@ -1637,7 +1659,62 @@ def _meta(rows, doc):
         or re.search(r'(\d{1,2}(?:\.\d+)?)\s*%\s*(?:sst|service\s+tax)', all_text, _F)
     if m:
         out['sstPercent'] = float(m.group(1))
+    try:
+        _mail_facts(out, rows, doc)
+    except Exception:  # noqa: BLE001 — a help only: the reading stands without it
+        pass
     return out
+
+
+_PLACE_HEAD = (('pol', r'^(?:departure|loading|origin|pick\s*-?\s*up|from)\s*(?:place|port|point|city)?$|^(?:place|port)\s+of\s+(?:departure|loading|origin|receipt)$'),
+               ('pod', r'^(?:destination|discharge|arrival|to)\s*(?:place|port|point|city)?$|^(?:place|port)\s+of\s+(?:destination|discharge|delivery|arrival)$'))
+_SITE = re.compile(r'\b(?:project\s+site|site|mill)\b\s*(?:,|:|at\b|-|–)?\s*(?P<v>(?-i:PT|CV|Kilang|Ladang)\s+[A-Z][^,;:\n]{3,60})', _F)
+_CODE = re.compile(r'(?<![A-Z0-9])((?:PB|MP|ST|PX|SB|BP|HD|PQ|PZ)\s?\d{3,5}T?)(?![A-Z0-9])')
+_ID_AREA = re.compile(r'\b(?:kalimantan|sumatera|sumatra|sulawesi|papua|jawa|java|riau|jambi|aceh|lampung|bengkulu)\b(?:\s+(?:timur|barat|tengah|selatan|utara|east|west|central|south|north))?', _F)
+
+
+def _mail_facts(out, rows, doc):
+    """1D41 · what an e-mail quotation says of the shipment in its own way: the ports in a small table ("Departure Place | Destination Place"), the
+    project number and the site in the subject or in our enquiry quoted above, a full charter by vessel, and who is addressed."""
+    subject = str(doc.get('subject') or '')
+    # the ports, under their headings
+    for a, b in zip(rows, rows[1:]):
+        if len(a.cells) < 3 or a.src != b.src or len(b.cells) != len(a.cells):
+            continue
+        got = {k: b.cells[i]['t'].strip() for k, rx in _PLACE_HEAD for i, c in enumerate(a.cells) if re.match(rx, c['t'].strip(' :*'), _F)}
+        if len(got) == 2 and all(re.search(r'[A-Za-z]{3}', v) and len(v) <= 110 and not money(v) for v in got.values()):
+            for k, v in got.items():
+                out.setdefault(k, name_case(v)[:80])
+            break
+    if not out.get('project'):
+        m = _CODE.search(subject.upper()) or _CODE.search(str((doc.get('source') or {}).get('name') or '').upper().replace('_', ' '))
+        if m:
+            out['project'] = re.sub(r'\s', '', m.group(1))
+    if not out.get('contact'):
+        m = next((m for r in rows[:6] for m in [re.match(r'^\W*(?:dear|hi|hello)\s+((?:mr|ms|mrs|miss|mdm|en|encik|cik|pn|puan|pak|bu|ibu|dato)\.?\s+[A-Z][\w.\' ]{1,30}?)\s*[,:!]?\s*$', r.text, _F)] if m), None)
+        if m:
+            out['contact'] = m.group(1).strip()
+    text = '\n'.join(r.text for r in rows)
+    if re.search(r'\b(?:full\s+(?:vessel\s+)?charter|liner\s+(?:in|out|terms?|hook)|min(?:imum)?\s+inducement|break\s*-?\s*bulk|deck\s+stowage)\b', text, _F) and not re.search(r'\bLCL\b|\b(?:20|40)\s*\'?\s*(?:gp|hc|hq)\b', text, _F):
+        out['mode'] = 'Conventional'
+    weak = lambda v: not v or bool(re.fullmatch(r'\W*(?:the\s+|our\s+|your\s+)?(?:project\s+|mill\s+|job\s+)?(?:sites?|premises?|mill|factory|locations?|vendors?\W*premises)\W*', str(v), _F))      # noqa: E731
+    if weak(out.get('destination')):
+        m = _SITE.search(subject)
+        near = next((r.text for i, r in enumerate(rows[:14]) if i and re.search(r'\b(?:following|below)\b.{0,30}\bsite\s*:?\s*$', rows[i - 1].text, _F) and re.search(r'[A-Za-z]{3}', r.text)), '')
+        name = (_CODE.split(m.group('v'))[0] if m else re.split(r'\s+(?:Desa|Kec|Kecamatan|Kab|Kabupaten|Jalan|Jl)\b', near)[0]).strip(' .,')
+        area = _ID_AREA.search(near)
+        town = re.search(r'\bKec(?:amatan)?\.?\s+([A-Z][a-z]+)', near)
+        if name:
+            v = re.sub(r'\s*\([^()]*\)', '', name).strip()
+            out['destination'] = ', '.join(dict.fromkeys(x for x in (v, town.group(1) if town else '', name_case(area.group(0)) if area else '') if x))[:120]
+    if weak(out.get('origin')) or re.fullmatch(r'(?:DR\s+)?BSB', str(out.get('origin')), _F):
+        m = re.search(r'\bex\s+(BM\s+Subang|Boiler\s*mech\w*(?:[ ,]+Subang)?)\b', text, _F)
+        if m or re.fullmatch(r'(?:DR\s+)?BSB', str(out.get('origin') or ''), _F):
+            out['origin'] = 'Boilermech, Subang'                     # "DR BSB", "BM Subang": our own yard
+    import route_side
+    way = route_side.trade({k: out.get(k) for k in ('pol', 'pod')}) if out.get('pol') and out.get('pod') else ''
+    if way and way != out.get('direction'):
+        out['direction'] = way                                      # Port Klang to Indonesia is an export, whatever fee is called "import handling"
 
 
 # ── the fees ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1813,6 +1890,13 @@ def _row_fee(row, head, section):
                 desc_parts.append(t)
             else:
                 notes.append(t)
+                at_ = _AT_PRICE.search(t) if col == 'rate' and f['rate'] is None else None
+                if at_ and unit_in(at_.group('u')) not in ('', '%'):          # 1D41: "Lump sum price for 512.4 m3 @ MYR 610.00 / per RT"
+                    f['rate'], f['unit'] = float(at_.group('n').replace(',', '')), f['unit'] or unit_in(at_.group('u'))
+                    f['currency'] = f['currency'] or _CUR.get((at_.group('c') or '').upper(), '')
+                    many = re.search(r'\bfor\s+(' + NUM + r')\s*(?:m3|m³|cbm|rt|w/m|kgs?|mt|tons?)\b', t[:at_.start()], _F)
+                    if many and not f['qty']:
+                        f['qty'] = float(many.group(1).replace(',', ''))
                 c2 = cond_of(t, False) or ('if' if col == 'remarks' and re.match(r'(?:if|jika|only\s+if|when|sekiranya)\b', t, _F) else '')
                 if c2 and col in ('rate', 'amount', 'remarks', 'unit', 'qty') and len(t) <= 80:
                     f['cond'] = c2 if (not f['cond'] or f['cond'] == 'if' and c2 in ('cost', 'tba', 'incl')) else f['cond']
@@ -1898,6 +1982,53 @@ def _row_fee(row, head, section):
         f['unit'] = head['unit']
     f['alt'] = bool(f.get('alt') or row.alt)              # 1D07: one lorry of several, one place of several (quote_grid)
     f['note'] = '; '.join(x for x in notes if re.search(r'[^\W\d]{2}|\d{2}', x))[:200]     # 1D03: a speck read as "1," is no remark
+    return f
+
+
+_AT_PRICE = re.compile(r'@\s*(?P<c>' + CUR + r')\s*(?P<n>' + NUM + r')\s*(?:/\s*)?(?:per\s+|/)\s*(?P<u>[A-Za-z][\w/]{0,12})', _F)
+# 1D41: "Subject to Sales & Service Tax (SST) rate of 6% on applicable services … | 6% on total FOB cost @RM35/per RT | Myr 1,076.04": the tax, not a fee
+_TAX_ROW = re.compile(r'^\W*(?:subject\s+to\s+|plus\s+|add\s+)?(?:(?:malaysian?\s+)?sales?\s*(?:&|and|/)\s*servi[cs]es?\s+tax|servi[cs]es?\s+tax|sst)\b', _F)
+_ALL_IN = re.compile(r'^\W*(?:\d{1,2}(?:\.\d{1,2})*[.)]?\s*)?(?:all\s+)?inclu(?:sive(?:ly)?|ding|des?)\s*(?:of\b)?\s*[:\-]?\s*', _F)
+_BACK = re.compile(r'\bany\s+(?P<n>[A-Za-z][^.,;]{2,70}?)\s+(?:incur\w*|arise\w*|arising|impos\w*|levied|charged)\b[^.]{0,80}?\b(?:charge[ds]?|bill(?:ed)?|debit(?:ed)?)\s+back\b[^.]{0,60}?\b(?:as\s+per\s+receipts?|at\s+cost)', _F)
+
+
+def _covered(text):
+    """What an all-in price says it covers, as short names, and what else that sentence says (a minimum, a condition)."""
+    t, note = str(text or ''), ''
+    m = re.search(r'(?:^|[.;]\s*)(?P<n>(?:min(?:imum)?\s+inducement|subject\s+to)\b.*)$', t, _F)
+    if m:
+        t, note = t[:m.start()], m.group('n').strip(' .')
+    out = []
+    for x in re.split(r'\s*(?:,|;|\+|\.\s*\d{1,2}\.\d{1,2}\.?|\.\s+(?=[A-Z])|\s&\s|\band\b)\s*', re.sub(r'\([^()]*\)', ' ', t)):
+        x = re.split(r'\s+via\s', re.sub(r'\s+', ' ', x).strip(' .:-–'))[0]
+        if len(x) > 30:                                                       # "Ocean Freight Charges ex Port A to Port B via vessel": the service
+            x = re.split(r'\s+(?:ex|at|via|from|for|to)\s', x)[0]
+        if len(x) >= 3 and re.search(r'[A-Za-z]{3}', x) and (QP._is_service(x) or re.search(
+                r'\b(?:fees?|dues?|charges?|documentation|examination|haulage|handling|transport\w*|freight|deliver\w*|crane|clearance|permits?|insurance|lashing|packing|stuffing|survey|storage|toll)\b', x, _F)):
+            x = x[:1].upper() + x[1:60]
+            if x.lower() not in (y.lower() for y in out):
+                out.append(x)
+    return out[:16], note[:120]
+
+
+def _all_in(f, r, rows, i):
+    """1D41 · a row that says only what its price includes ("1.1 Inclusive of forwarding fee, customs, haulage … | RM 415,044.00") under a
+    heading of its own ("1. Local handling, full charter"): the fee is the heading, and what it covers is kept as such."""
+    m = _ALL_IN.match(f['description'] or '')
+    if not m or not (f['rate'] or f['amount']) or f['unit'] == '%':
+        return f
+    up = rows[i - 1] if i and rows[i - 1].src == r.src and rows[i - 1].page == r.page else None
+    name = ''
+    if up is not None and len(up.cells) == 1 and not [x for x in money(up.text) if x[0]] and 3 < len(up.text) <= 110 and not up.text.rstrip().endswith('.') and not TERMS_HEAD.match(up.text):
+        name = re.sub(r'^\W*(?:\d{1,2}(?:\.\d{1,2})*|[A-Ha-h])[.)]\s*', '', up.text).strip(' :')
+    got, more = _covered(f['description'][m.end():])
+    if not got or not name:
+        return f
+    f['description'] = name + ', all in'
+    f['includes'] = got
+    f['note'] = '; '.join(x for x in (f['note'], more) if x)[:200]
+    if any(re.search(r'\b(?:ocean|sea|barge|air)\s*freight', x, _F) for x in got):
+        f['_kind'] = 'freight'
     return f
 
 
@@ -2281,12 +2412,18 @@ def _cells_fee(r, mode=''):
 
 def _excluded_names(t):
     """"Rates exclude permits and unloading." / "Duties and taxes are not included." / "Tidak termasuk: …" -> the names."""
+    # 1D41: "7. Fumigation work is not included on above offer rate and …", "1. Marine insurance excluded and shall be client's own responsibility"
+    m = re.match(r'^\W*(?:\d{1,2}[.)]\s*|[•\-*]\s*)?(?P<what>[A-Za-z][^.:;]{2,60}?)\s+(?:(?:are|is)\s+)?(?:not\s+included|excluded)\s+(?:(?:in|on|from|under)\s+(?:the\s+|our\s+)?(?:above\b|quot\w*|offer\b|rates?\b|price\b)|and\s+(?:shall|will|to\s+be|is|are)\b)', t.strip(), _F)
+    if m and not re.match(r'(?:the\s+)?(?:above|our|all)?\s*(?:rates?|prices?|charges|quotation|offer)\b', m.group('what'), _F):
+        return _names(m.group('what'))
     m = re.match(r'^\W*(?:\d{1,2}[.)]\s+|[•\-*]\s*)?(?:(?:the\s+)?(?:above\s+)?(?:rates?|prices?|charges|quotation|harga|kadar)\s+(?:do(?:es)?\s+not\s+include|exclud\w*)\s+)?'
                  r'(?P<what>[A-Za-z][^.:;]{2,80}?)\s+(?:are|is)\s+(?:not\s+included|excluded|not\s+covered)\s*\.?$', t.strip(), _F)
     if m:
         return _names(m.group('what'))
     ex = EXCL_RX.search(t)
-    return _names(ex.group('what')) if ex else []
+    if ex and re.match(r'\W*(?:prior|further|advance|any\s+(?:prior|further))?\s*notice\b', ex.group('what'), _F):
+        return []                                         # 1D41: "subject to change without prior notice" leaves nothing out
+    return [x for x in _names(ex.group('what')) if not re.match(r'(?:shall|will|on|apply|applies|prior|be|to\s+be|is|are|or|of)\b', x, _F)] if ex else []
 
 
 def _included_names(t):
@@ -2600,6 +2737,18 @@ def _reading(doc):
             totals.append(t)
             last_fee, last_row = None, r
             continue
+        if _TAX_ROW.match(tn) and len(r.cells) >= 2 and PCT.search(t) and not PCT.search(r.cells[-1]['t']) and [x for x in money(r.cells[-1]['t']) if x[1] >= 1 and x[0] in ('', 'MYR')]:
+            totals.append('SST RM ' + format(money(r.cells[-1]['t'])[-1][1], ',.2f'))
+            meta['sstPercent'] = float(PCT.search(t).group('num'))
+            meta['sstNote'] = ' '.join(c['t'] for c in r.cells[1:-1])[:160]
+            terms.append(' '.join(c['t'] for c in r.cells[:-1]))
+            last_fee, last_row = None, r
+            continue
+        if len(r.cells) == 2 and not money(t) and re.fullmatch(r'\W*(?:own\s+(?:arrangements?|account|a/c|risk|cost)|(?:by|for|under)?\s*(?:the\s+)?(?:own|buyer|client|consignee|customer|shipper|others|your)(?:.?s)?\s*(?:own\s+)?(?:arrangements?|account|a/c|scope|side|cost)?|not\s+included|excluded)\W*', r.cells[1]['t'], _F):
+            excludes += [re.sub(r'^\W*(?:\d{1,2}[.)]\s*)?', '', r.cells[0]['t']).strip(' :')[:80]]          # 1D41: "3. Marine insurance | Own arrangement"
+            terms.append(t)
+            last_fee, last_row = None, r
+            continue
         ex = EXCL_RX.search(t)
         if ex and not money(t) and not PCT.search(t) and not TOTAL_RX.search(t) and len(re.split(r'(?<=[.!?])\s+(?=[A-Z•\d])', t.strip())) == 1:
             excludes += _excluded_names(t)
@@ -2708,6 +2857,7 @@ def _reading(doc):
                     last_row = r
                     continue
                 # 1C93: "Include local charges at POL such as … | 1,234.56" under a fee says what that fee includes
+                f = _all_in(f, r, rows, i)                       # 1D41
                 if last_fee is not None and re.match(r'\W*(?:incl(?:udes?|uding|usive|\.)|termasuk)\b', f['description'], _F):
                     last_fee['note'] = ((last_fee['note'] + '; ') if last_fee['note'] else '') + f['description'][:120]
                     last_row = r
@@ -2818,6 +2968,14 @@ def _reading(doc):
                 fees.remove(f)
                 totals.append('SST %s%% RM %.2f' % (m.group(1), f['rate']))
                 meta['sstPercent'] = meta.get('sstPercent') or float(m.group(1))
+    for r in rows:                                           # 1D41: "any toll gate fee incurred … will be charged back to shipper as per receipt"
+        m = _BACK.search(r.text) if r.src not in unpriced else None
+        n = re.sub(r'\s+', ' ', re.sub(r'["\u201c\u201d\u2018\u2019]', '', m.group('n'))).strip(' /') if m else ''
+        n = n[:1].upper() + n[1:80]
+        first = lambda x: ' '.join(re.findall(r'[a-z]+', str(x or '').lower())[:2])      # noqa: E731
+        if n and not any(first(f['description']) == first(n) for f in fees):
+            fees.append(_finish(_fee(n, cond='cost', note='charged back as per receipt'), '', '', sec_cur, mode))
+            fees[-1]['fromTerms'] = True
     chosen = _option_blocks(fees, totals, blocks)
     lump = _prose_end(fees, totals, prose, mode, sec_cur)
     if not chosen:
@@ -2885,7 +3043,7 @@ def _reading(doc):
         lines.append({'section': f['section'], 'description': f['description'], 'rate': f['rate'], 'unit': f['unit'] or 'SHPT',
                       'qty': f['qty'], 'min': f['min'], 'currency': f['currency'] or 'MYR', 'exRate': f['exRate'], 'sst': bool(f['sst']),
                       'cond': f['cond'], 'alt': f['alt'], 'includes': f['includes'], 'pctOf': f['pctOf'], 'fromTerms': f['fromTerms'],
-                      'note': f['note'], 'amount': f['amount'], **({'_garbled': True} if f.get('_garbled') and f['rate'] is None else {})})
+                      'note': f['note'], 'amount': f['amount'], **({'kind': f['_kind']} if f.get('_kind') else {}), **({'_garbled': True} if f.get('_garbled') and f['rate'] is None else {})})
     out = dict(meta)
     if lump:
         out['lump'] = True
@@ -3500,7 +3658,7 @@ def _sst_lines(fees, meta, text):
     local = re.search(r'\b(?:sst|tax)[^.\n]{0,60}\blocal\s+charges\b|\blocal\s+charges\b[^.\n]{0,40}\bsst\b', text, _F)
     for f in fees:
         k = quote_kinds.kind({'type': f['description'], 'section': f['section'], 'uom': f['unit']})
-        f['sst'] = k != 'freight' and (not local or (f['currency'] or 'MYR') == 'MYR') and f['cond'] != 'incl'
+        f['sst'] = k != 'freight' and (not local or (f['currency'] or 'MYR') == 'MYR') and f['cond'] != 'incl' and (f['currency'] or 'MYR') in ('MYR', 'USD', 'SGD', 'EUR', 'CNY')     # 1D41: Malaysian SST is not on a fee in rupiah
 
 
 def _amounts(t):
@@ -3658,7 +3816,7 @@ def _amounts_of(l):
 def exact(rec):
     """The fees read come to the printed total to the cent (a digit misread in a scan can be "near enough")."""
     c = rec.get('check') or {}
-    return bool(c.get('ok') and c.get('theirs') is not None and abs(c.get('diff') or 0) <= .055)
+    return bool(c.get('ok') and c.get('theirs') is not None and (abs(c.get('diff') or 0) <= .055 or c.get('printed')))     # 1D41: every amount is the printed one, only their addition is out
 
 
 def scan_doubts(doc, rec, proven=()):

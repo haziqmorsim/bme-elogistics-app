@@ -2160,3 +2160,20 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) #quoteEditor #q
 @media print{#quoteEditor .qx-glance{display:none!important}}
 /* 1D40: the five steps of a job always fit side by side — at tablet width the fifth was cut off and had to be scrolled to */
 @media(min-width:761px) and (max-width:1100px){#quoteEditor .workflow-steps{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}#quoteEditor .workflow-steps button{min-width:0;white-space:normal;line-height:1.25}#quoteEditor .workflow-steps .wf-wo small{padding-left:0;margin-top:3px;white-space:normal}}
+/* 1D41 · the quotations of the project number */
+.qt-pjq{border-color:rgba(120,160,235,.5);background:rgba(80,125,225,.1)}
+html[data-theme="light"] .qt-pjq{background:#eef4ff;border-color:#b9cdf5}
+.qt-pjq-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px}
+html body .qt-pjq .qt-pjq-use{padding:7px 14px;border:0;border-radius:9px;background:#2457c5;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+html body .qt-pjq .qt-pjq-use:is(:hover,:focus-visible){background:#1b469f}
+.qt-pjq ul{list-style:none;margin:6px 0 0;padding:0}
+.qt-pjq li{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) 118px minmax(0,1.1fr) 196px;align-items:baseline;gap:3px 14px;padding:6px 0;border-top:1px solid rgba(120,150,210,.28)}
+.qt-pjq li>*{min-width:0;overflow-wrap:anywhere}
+.qt-pjq li span{opacity:1}
+.qt-pjq li strong{text-align:right;font-variant-numeric:tabular-nums}
+.qt-pjq li strong .fx{display:block;font-size:12px}
+.qt-pjq .in{font-weight:700;color:#1b7a4b;opacity:1}html[data-theme="dark"] .qt-pjq .in{color:#7fd6a5}
+.qt-pjq li em{font-style:normal;font-weight:650;color:#c0392b}
+html[data-theme="dark"] .qt-pjq li em{color:#ff9c8f}
+.qt-pjq li .go{display:flex;flex-wrap:wrap;gap:2px 6px;justify-content:flex-end}
+@media(max-width:820px){.qt-pjq li{grid-template-columns:minmax(0,1fr) auto}.qt-pjq li span:not(.go),.qt-pjq li small{grid-column:1/-1}.qt-pjq li .go{grid-column:1/-1;justify-content:flex-start}}

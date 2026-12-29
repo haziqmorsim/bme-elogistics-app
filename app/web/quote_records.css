@@ -848,3 +848,32 @@ html body .qr-app.ql[data-w="s"] .qr-fee-a>.qr-fee-more{grid-column:2/-1;grid-ro
 html body .qr-app .qr-fee-qty input::placeholder{color:var(--qr-ink);opacity:.62;font-weight:700}
 /* 1D29: what was typed is no number */
 html body .qr-app .qr-form input[aria-invalid="true"]{border-color:#c0392b;box-shadow:0 0 0 2px color-mix(in srgb,#c0392b 18%,transparent)}
+/* 1D41 · fees hidden for now, the supplier's own document, what to ask the supplier */
+html body .qr-app .qr-hide{float:right;margin:0 0 0 8px;padding:1px 8px;min-height:0;border:1px solid var(--qr-line);border-radius:7px;background:none;color:var(--qr-muted);font:inherit;font-size:11px;font-weight:600;line-height:1.6;cursor:pointer}
+html body .qr-app .qr-hide:is(:hover,:focus-visible){color:var(--qr);border-color:var(--qr)}
+.qr-app .qr-hidden{margin:10px 0 0;padding:9px 12px;border:1px dashed var(--qr-line);border-radius:10px;font-size:12.5px}
+.qr-app .qr-hidden-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.qr-app .qr-hidden-h small{flex:1 1 auto;color:var(--qr-muted)}
+.qr-app .qr-hidden ul{list-style:none;margin:8px 0 0;padding:0}
+.qr-app .qr-hidden li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 12px;padding:6px 0;border-top:1px solid var(--qr-line)}
+.qr-app .qr-hidden li span{min-width:0;overflow-wrap:anywhere}
+.qr-app .qr-hidden li span small{display:block;color:var(--qr-muted)}
+.qr-app .qr-hidden li b{font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+.qr-app .qr-hidden li b small{font-weight:500;color:var(--qr-muted)}
+html body .qr-app a.qr-doc{text-decoration:none}
+html body .qr-app .qr-docadd{cursor:pointer}
+.qr-app .qr-docadd input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.qr-app .qr-docs{font-size:12px;align-self:center}
+.qr-app .qr-docs summary{cursor:pointer;color:var(--qr-muted)}
+.qr-app .qr-docs ul{margin:4px 0 0;padding:0 0 0 16px;text-align:left}
+.qr-app .qr-docs li{overflow-wrap:anywhere}
+.qr-app .qr-askthem{margin:0 0 12px;padding:9px 12px;border:1px solid color-mix(in srgb,#b7791f 40%,var(--qr-line));border-radius:12px;background:color-mix(in srgb,#b7791f 8%,transparent);font-size:12.5px;line-height:1.5}
+.qr-app .qr-askthem b{font-weight:750}
+.qr-app .qr-askthem p{margin:3px 0 0;overflow-wrap:anywhere}
+.qr-app .qr-aicheck.plain small{display:block}
+.qr-app .qr-rates-t tfoot th small{display:block;font-size:11px;font-weight:500;color:var(--qr-muted);overflow-wrap:anywhere}
+.qr-app .qr-slips{margin:0 0 12px;padding:9px 12px;border:1px solid color-mix(in srgb,#b7791f 45%,var(--qr-line));border-radius:12px;background:color-mix(in srgb,#b7791f 9%,transparent);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.qr-app .qr-slips b{font-weight:750}.qr-app .qr-slips p{margin:3px 0 0}
+.qr-app #qrFees .qr-slips{margin:10px 0 0}
+.qr-app .qr-warn{color:#9a5b00;font-weight:700}html[data-theme="dark"] .qr-app .qr-warn{color:#f3c06b}
+.qr-app .qr-hck.warn{background:color-mix(in srgb,#b7791f 16%,transparent);color:#8a5200}html[data-theme="dark"] .qr-app .qr-hck.warn{color:#f3c06b}

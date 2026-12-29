@@ -7,7 +7,7 @@ const el = () => ({ className: '', dataset: {}, style: {}, setAttribute() {}, ap
 const window = { addEventListener() {}, matchMedia: () => ({ matches: true }), BM_CURRENT_USER: { role: 'admin' }, history: { state: null, pushState() {}, replaceState() {}, back() {} }, location: { href: 'http://x/' }, scrollTo() {}, innerWidth: 1280 };
 const ctx = vm.createContext({ window, document: { createElement: el, body: el(), head: el(), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: { dataset: {} } },
   localStorage: { getItem: () => null, setItem() {} }, console, setTimeout, clearTimeout, MutationObserver: class { observe() {} }, Date, Intl, navigator: {}, innerWidth: 1280, addEventListener() {}, CSS: { escape: s => s } });
-for (const f of ['bm_lorry.js', 'quote_diff.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js']) { vm.runInContext(read(f), ctx, { filename: f }); Object.assign(ctx, { BMLorry: window.BMLorry, BMQuoteCalc: window.BMQuoteCalc }); }
+for (const f of ['bm_lorry.js', 'quote_diff.js', 'bm_currency.js', 'quote_record_calc.js', 'quote_data_tools.js', 'quote_data_ui.js', 'quote_records.js']) { vm.runInContext(read(f), ctx, { filename: f }); Object.assign(ctx, { BMLorry: window.BMLorry, BMCur: window.BMCur, BMQuoteCalc: window.BMQuoteCalc }); }
 const T = window.BMQuoteRecords._test, C = window.BMQuoteCalc;
 
 // the lorry or the barge a fee is for

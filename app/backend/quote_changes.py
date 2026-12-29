@@ -229,6 +229,13 @@ def for_cargo(rec, cargo):
     return dict(rec, lines=[dict(l, alt=not put[i]) if i in put else l for i, l in enumerate(lines)])
 
 
+def sst_rate(rec):
+    """1D41 · the SST of the fees marked, in per cent of them. A supplier may charge it on a part of the price only ("6 % on the FOB cost at
+    RM 35 per RT" of a rate of RM 810): sstShare is that part, so that another quantity and another load are right as well."""
+    share = _num((rec or {}).get('sstShare'))
+    return (_num((rec or {}).get('sstPercent')) or 0) * (share if share and 0 < share < 1 else 1)
+
+
 def estimate(rec, cargo=None, own=True):
     """1C85 · what a quotation comes to for a cargo (as quote_record_calc.js): rate × units × exchange rate, at least the
     minimum; fees only if incurred / at cost / to be advised / included and alternatives are not counted; SST on the
@@ -239,7 +246,7 @@ def estimate(rec, cargo=None, own=True):
     c = cargo if cargo is not None else (rec.get('cargo') or {})
     cargo = {'cbm': _num(c.get('cbm')), 'kg': _num(c.get('kg')), 'trips': _num(c.get('trips')), 'conts': _num(c.get('conts'))}
     rec = for_cargo(rec, cargo)
-    pct = _num(rec.get('sstPercent')) or 0
+    pct = sst_rate(rec)
     rows = []
     for l in rec.get('lines') or []:
         if not isinstance(l, dict) or l.get('cond') or l.get('alt'):
