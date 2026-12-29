@@ -2327,6 +2327,12 @@ class Handler(SimpleHTTPRequestHandler):
             import quote_records, route_side
             rows=quote_records.listing()   # 1D20: and the country (in Malaysia the state) of each place, for the list of routes
             return self.respond(200,{'records':rows,'places':route_side.places(v for x in rows for v in (x.get('origin'),x.get('destination')))})
+        if url=='/api/quote-records/warm':   # 1D44: the readers loaded before the first quotation comes
+            import ai_quote_read
+            return self.respond(200,{'seconds':ai_quote_read.warm()})
+        if url=='/api/project-numbers':   # 1D44: the numbers used so far, how many quotations and jobs each has
+            import project_no
+            return self.respond(200,{'projects':project_no.used()})
         if url=='/api/quote-records/compare':
             import quote_records, trip_requests
             tid=(parse_qs(urlsplit(self.path).query).get('tripId') or [''])[0]
@@ -3705,6 +3711,13 @@ class Handler(SimpleHTTPRequestHandler):
                 if dm:   # a manager, the COO or an administrator only
                     if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})
                     return self.respond(200,quote_records.delete(dm.group(1),user))
+                am=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(apart|merge)',url)   # 1D44: one quotation saved twice: two after all, or made one
+                if am:
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    other=str(req.get('other') or '')
+                    if am.group(2)=='apart':return self.respond(200,{'record':quote_records.set_apart(am.group(1),other,user)})
+                    if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})
+                    return self.respond(200,{'record':quote_records.merge(am.group(1),other,user)})
                 qm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(withdraw|restore|review)',url)
                 if qm:
                     rid,act=qm.groups()
@@ -3712,6 +3725,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     return self.respond(200,{'record':quote_records.withdraw(rid,user,back=act=='restore')})
                 return self.respond(404,{'error':'Not found'})
+            except quote_records.SavedAlready as exc:return self.respond(409,{'error':str(exc),'same':exc.same})   # 1D44
             except quote_records.Conflict as exc:return self.respond(409,{'error':str(exc),'conflict':exc.info})   # 1C93: changed by someone else meanwhile
             except PermissionError as exc:return self.respond(403,{'error':str(exc)})
             except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})

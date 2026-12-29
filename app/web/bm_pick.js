@@ -56,7 +56,7 @@ function css(){if(document.getElementById('bmPickCss'))return;const st=document.
    +p+' li{display:flex!important;flex-wrap:wrap;align-items:baseline;gap:1px 10px;margin:0!important;padding:8px 10px!important;border-radius:7px;cursor:pointer;color:var(--c-ink,#0f1a33)}'
    +p+' li[aria-selected="true"],'+p+' li:hover{background:var(--c-cobaltSoft,#e8eefb)!important}'
    +p+' b{font-weight:650;min-width:0;overflow-wrap:anywhere}'+p+' mark{background:none;color:var(--c-cobalt,#1d4fb8);font-weight:750}'
-   +p+' small{color:var(--c-ink3,#5a6478);font-size:12px;font-weight:500;min-width:0;overflow-wrap:anywhere}'+p+' small.t{margin-left:auto}';
+   +p+' small{color:var(--c-ink3,#5a6478);font-size:12px;font-weight:500;min-width:0;overflow-wrap:anywhere}'+p+' small.t{margin-left:auto}'+p+'.two li small.s{flex:1 0 100%}';
   document.head.append(st)}
 function lit(v,text){const q=words(text).filter(w=>w.length>1).sort((a,b)=>b.length-a.length)[0];const i=q?v.toLowerCase().indexOf(q):-1;return i<0?esc(v):esc(v.slice(0,i))+'<mark>'+esc(v.slice(i,i+q.length))+'</mark>'+esc(v.slice(i+q.length))}
 function close(){if(!cur)return;const c=cur;cur=null;c.ul.remove();c.input.setAttribute('aria-expanded','false');c.input.removeAttribute('aria-activedescendant')}
@@ -69,8 +69,8 @@ function open(input,o){if(!input.isConnected||input.disabled||input.readOnly)ret
   if(cur&&cur.input!==input)close();css();const host=input.offsetParent||document.body;
   if(!cur){const ul=document.createElement('ul');ul.className='bmpk';ul.id='bmPickList';ul.setAttribute('role','listbox');ul.addEventListener('mousedown',e=>e.preventDefault());
     ul.addEventListener('click',e=>{const li=e.target.closest('li');if(li&&cur)take(Number(li.dataset.i))});host.append(ul);cur={input,o,ul,list,at:-1};input.setAttribute('aria-expanded','true')}
-  cur.list=list;cur.at=text&&!o.free?0:-1;if(text&&list.some(x=>low(x.v)===low(text)))cur.at=list.findIndex(x=>low(x.v)===low(text));
-  cur.ul.innerHTML=list.map((x,i)=>`<li role="option" id="bmPick${i}" data-i="${i}" aria-selected="false"><b>${lit(String(x.v),text)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}${x.tag?`<small class="t">${esc(x.tag)}</small>`:''}</li>`).join('');
+  cur.list=list;cur.at=text&&!(typeof o.free==='function'?o.free(text):o.free)?0:-1;cur.ul.classList.toggle('two',!!o.two);if(text&&list.some(x=>low(x.v)===low(text)))cur.at=list.findIndex(x=>low(x.v)===low(text));
+  cur.ul.innerHTML=list.map((x,i)=>`<li role="option" id="bmPick${i}" data-i="${i}" aria-selected="false"><b>${lit(String(x.v),text)}</b>${o.two&&x.tag?`<small class="t">${esc(x.tag)}</small>`:''}${x.sub?`<small class="s">${esc(x.sub)}</small>`:''}${!o.two&&x.tag?`<small class="t">${esc(x.tag)}</small>`:''}</li>`).join('');
   let x=0,y=0,n=input;while(n&&n!==host){x+=n.offsetLeft-(n.offsetParent!==host&&n.offsetParent?n.offsetParent.scrollLeft:0);y+=n.offsetTop;n=n.offsetParent}
   const w=Math.max(input.offsetWidth,Math.min(300,host.clientWidth-x-8));cur.ul.style.left=x+'px';cur.ul.style.top=(y+input.offsetHeight)+'px';cur.ul.style.width=w+'px';
   // no room under the field inside what can be seen: it opens over it
@@ -92,6 +92,8 @@ function attach(input,o){if(!input||input._bmpk)return;input._bmpk=o;input.setAt
   input.addEventListener('blur',()=>setTimeout(()=>{if(cur&&cur.input===input&&document.activeElement!==input)close()},120))}
 /** the list is drawn again when what it is made of has arrived (the quotes of the route, a moment later) */
 function refresh(){if(cur&&cur.input.isConnected)open(cur.input,cur.o);else close()}
-const api={score,rank,complete,mine,keep,attach,close,refresh,words};
+/** the list of this field, when it has one, opened (what it is made of came after the field was clicked) */
+function show(input){if(input&&input._bmpk&&document.activeElement===input)open(input,input._bmpk)}
+const api={show,score,rank,complete,mine,keep,attach,close,refresh,words};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMPick=api;
 })(typeof self!=='undefined'?self:globalThis);

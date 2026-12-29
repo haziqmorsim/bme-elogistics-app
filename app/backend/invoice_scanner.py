@@ -3727,13 +3727,17 @@ def _install_ocr_cache():
                         _OCR_CACHE.pop(key, None)
                     raise
             return hit
-        text = _ocr_db_get(key)
+        # 1D44: one word or one line of a page takes Tesseract a tenth of a second: asking the database for it (and writing it there) took as long
+        # again, thirty times a page. Only what is worth it — a page or a good part of one — is kept there
+        big = image.size[0] * image.size[1] >= 400000
+        text = _ocr_db_get(key) if big else None
         if text is not None:
             _ocr_remember(key, text)
             return text
         text = _OCR_RAW(image, lang=lang, config=config, nice=nice, timeout=timeout)
         _ocr_remember(key, text)
-        _ocr_db_put(key, text)
+        if big:
+            _ocr_db_put(key, text)
         return text
     image_to_string._bm_cached = True
     pytesseract.image_to_string = image_to_string

@@ -2581,7 +2581,44 @@ def _held_longer(out, doc, body):
                 return
 
 
+def _state(doc):
+    """What a reading of doc depends on: the same state, the same reading. Pages, files and their words are told apart by the object they are (they
+    live as long as doc does)."""
+    out = []
+    for k in sorted(doc):
+        v = doc[k]
+        if k in ('_kept', '_words'):
+            continue
+        if isinstance(v, (list, tuple)):
+            v = tuple(id(x) if isinstance(x, (dict, list)) else x for x in v)
+        elif isinstance(v, (set, frozenset)):
+            v = frozenset(v)
+        elif isinstance(v, dict):
+            v = id(v)
+        out.append((k, v))
+    return tuple(out)
+
+
 def reading(doc):
+    """1D44 · one file is asked for several times — to choose the way its table is read, to compare it, to give it: read once for each way, the
+    answer kept with doc."""
+    import copy
+    kept = doc.setdefault('_kept', {})
+    try:
+        at = _state(doc)
+        hit = kept.get(at)
+    except TypeError:                                   # something in it that cannot be compared: read, as before
+        return _read_now(doc)
+    if hit is None:
+        before = dict(doc)
+        out = _read_now(doc)
+        kept[at] = (copy.deepcopy(out), {k: v for k, v in doc.items() if k not in before or before[k] is not v})
+        return out
+    doc.update(hit[1])
+    return copy.deepcopy(hit[0])
+
+
+def _read_now(doc):
     """The quotation read (_reading) — and, 1D06, when an e-mail changes a price of the quotation under it ("haulage can go down
     to RM 900, the rest remains"), that quotation with the new price in it."""
     out = _uncoded(_reading(doc))
@@ -2753,7 +2790,7 @@ def _reading(doc):
     head, section, sec_cond, sec_cur, in_terms, sec_label, pending, parent = None, '', '', '', False, '', None, ''
     last_fee, last_row = None, None
     fx = None
-    alltext = '\n'.join(r.text for r in rows)
+    alltext = doc['_words'] = '\n'.join(r.text for r in rows)
     fx = _rate_of_exchange(alltext)
     # a picture or file attached to the e-mail with no price in it (a packing list, a shipping mark, a map) has numbers
     # that are not fees
@@ -4432,7 +4469,7 @@ def _by_the_rules(doc):
         d = {**doc, '_ruled': kind}
         rec = ai_quote_read.reconcile(ai_quote_read.record_from(reading(d)))
         priced = [l for l in rec.get('lines') or [] if l.get('rate')]
-        return {'exact': bool(exact(rec)), 'open': len(left_over('\n'.join(r.text for r in rows_of(d)), rec)), 'n': len(priced), 'units': sum(1 for l in priced if l.get('uom') not in ('SHPT', '', None)),
+        return {'exact': bool(exact(rec)), 'open': len(left_over(d['_words'], rec)), 'n': len(priced), 'units': sum(1 for l in priced if l.get('uom') not in ('SHPT', '', None)),
                 'odd': sum(1 for l in priced if l.get('uom') in ('CONT', 'BL', 'SET', 'TRIP', 'SHPT', 'LOT') and l.get('qty') and abs(l['qty'] - round(l['qty'])) > .001),
                 'times': [(float(l['rate']), float(l['qty'])) for l in priced if (l.get('qty') or 1) > 1],
                 'rates': sorted(round(float(l['rate']), 2) for l in priced), 'named': [(round(float(l['rate']), 2), flat(l.get('type'))) for l in priced]}
@@ -4473,6 +4510,21 @@ def _by_the_rules(doc):
         doc['_ruled'] = ''
 
 
+def _all_scan(blob):
+    """1D44 · a PDF whose first pages are pictures without a word: it has no text of its own to look at. A bundle of 45 scanned pages was read by
+    Tesseract for a minute and a quarter here, only to be told that — and then it was sent to Claude as it would have been at once."""
+    if blob[:4] != b'%PDF':
+        return False
+    try:
+        import pymupdf as fitz
+        import page_image
+        with _turn(), fitz.open(stream=blob, filetype='pdf') as pdf:
+            first = [pdf[i] for i in range(min(3, len(pdf)))]
+            return len(first) > 2 and all(not p.get_text('text').strip() and page_image.scanned(p) for p in first)
+    except Exception:  # noqa: BLE001 — looked at as before
+        return False
+
+
 def exact_look(blob, name=''):
     """1D08 · a file with its own text (Excel, a typed PDF, an e-mail) as the second reader of Claude's answer: its rows are exact.
     → {'look': as second_look, 'mine': the system's own fees, 'text'} — or None when a page of it is a picture."""
@@ -4480,6 +4532,8 @@ def exact_look(blob, name=''):
     if str(name).lower().endswith('.txt'):
         doc = {'body': blob.decode('utf-8', 'replace'), 'pages': []}
     else:
+        if _all_scan(blob):
+            return None
         with _turn():
             doc = sdi.extract(blob, name, store=False, with_pages=True, ai=False)
     pages = list(doc.get('pages') or []) + [p for s in doc.get('sources') or [] for p in s.get('pages') or []]
@@ -4950,7 +5004,13 @@ def read(blob, name='', doc=None):
     import ai_quote_read
     import supplier_document_import as sdi
     t0 = time.time()
-    doc = doc or sdi.extract(blob, name, store=False, with_pages=True)
+    if doc is None:
+        import quote_pages
+        was, quote_pages.ONCE.on = getattr(quote_pages.ONCE, 'on', False), True      # 1D44: the page's other readings are for the workbench: made (and dropped) here, two seconds a page
+        try:
+            doc = sdi.extract(blob, name, store=False, with_pages=True)
+        finally:
+            quote_pages.ONCE.on = was
     _by_the_rules(doc)
     _said_twice(doc)
     raw = reading(doc)
@@ -4960,7 +5020,7 @@ def read(blob, name='', doc=None):
     if scan and not exact(rec):
         rec = by_total(raw, doc, rec) or rec
     if not (rec.get('check') or {}).get('ok') or (rec.get('check') or {}).get('theirs') is None or scan and not exact(rec):
-        rec['unread'] = left_over('\n'.join(r.text for r in rows_of(doc)), rec)       # 1D00: a price in no fee is shown, not lost
+        rec['unread'] = left_over(doc['_words'], rec)       # 1D00: a price in no fee is shown, not lost
         said = scan_doubts(doc, rec, {(re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:200], l.get('rate')) for l in raw.get('lines') or [] if l.get('_agrees')})
         said += [m for m in marks if not any(m['text'][:40] == x['text'][:40] for x in said)]
         said = [{'amount': 'no price', 'text': re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:80], 'other': []} for l in raw.get('lines') or [] if l.get('_garbled')] + said

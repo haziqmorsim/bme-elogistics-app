@@ -2186,3 +2186,11 @@ html[data-theme="dark"] .qt-pjq input[type=checkbox]{color-scheme:dark}
 @media(max-width:1000px){.qt-pjq li,#qxPjq li{grid-template-columns:minmax(0,1fr) auto}.qt-pjq li>b{grid-column:1;grid-row:1}.qt-pjq li>strong{grid-column:2;grid-row:1}.qt-pjq li>span:not(.go),.qt-pjq li>small,.qt-pjq li>.go{grid-column:1/-1;justify-content:flex-start}
 .qt-pjq ul.ticks li{grid-template-columns:22px minmax(0,1fr) auto}.qt-pjq ul.ticks li>b{grid-column:2}.qt-pjq ul.ticks li>strong{grid-column:3}.qt-pjq ul.ticks li>span:not(.go),.qt-pjq ul.ticks li>small,.qt-pjq ul.ticks li>.go{grid-column:2/-1}}
 html body #qxPjq li .go button{padding:3px 10px;border:1px solid rgba(120,150,210,.5);border-radius:8px;margin:0}
+/* 1D44 · the lorry and the cargo stand side by side; the tick and the × sit in the middle */
+@media(min-width:1101px){html body #quoteEditor .project-fields .project-cargo-field{grid-column:span 2}}
+html body .qt-head .qt-x{padding:0;display:grid;place-items:center;line-height:1}
+html body .qt-pjq ul.ticks li>input[type=checkbox]{margin-top:4px}
+html body .qt-dupe:not(.qt-pjq):not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:7px 8px}
+html body .qt-dupe:not(.qt-pjq)>b{flex:1 0 100%}html body .qt-dupe:not(.qt-pjq)>.qt-link{margin:0;overflow-wrap:anywhere;text-align:left}
+html body .qt-pjq li .go{align-items:center}
+html body .qt-pjq li strong em.by{display:block;font-size:12px;font-weight:500;color:inherit;opacity:.75}

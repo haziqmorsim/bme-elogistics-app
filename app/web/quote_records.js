@@ -62,7 +62,7 @@
     for (const [k, rows] of m) { const { o, d } = routeName(rows[0]); m.set(k, { key: k, label: `${o.name} → ${d.name}`, origin: o.name, destination: d.name, originGeo: o.geo, destinationGeo: d.geo, n: rows.length }); }
     return [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   }
-  const projects = () => [...new Set(S.list.map(x => String(x.project || '').trim().toUpperCase()).filter(Boolean))].sort();
+  const projects = () => [...new Set(S.list.map(x => pjName(x.project)).filter(Boolean))].sort();
   // 1C53: routes used before (quote records first, then the requests) — one click fills From and To
   function usedRoutes(f) {
     const cur = norm(f.origin) + '>' + norm(f.destination), seen = new Set([cur]), out = [], sup = supKey(f.supplier), a = placeKey(f.origin), b = placeKey(f.destination);
@@ -75,9 +75,11 @@
   const blank = bare => { const r = bare ? null : routes().find(x => x.key === S.route);   // a new record starts on the route the list is filtered to
     return { id: '', supplier: '', origin: r ? r.origin : '', destination: r ? r.destination : '', originGeo: r ? r.originGeo : null, destinationGeo: r ? r.destinationGeo : null, project: !bare && S.page === 'proj' && S.proj !== '-' ? (projectMap(S.list).get(S.proj) || { name: '' }).name : '', quoteRef: '', quoteDate: '', validFrom: '', validUntil: '', currency: 'MYR', sstPercent: '', notes: '', lines: [blankLine('')], source: null, reading: '', fileName: '', readBy: '', mode: '', direction: '', term: '', pol: '', pod: '', consignee: '', contact: '', payment: '', validityNote: '', terms: '', cargo: {}, quotedTotal: {} }; };
 
+  let warmed = false;   // 1D44: the server loads its readers while the file is still being chosen
+  const warmUp = () => { if (warmed || !canEdit()) return; warmed = true; setTimeout(() => api('/api/quote-records/warm').catch(() => {}), 1500); };
   async function refresh(quiet) {
     try {
-      const a = await api('/api/quote-records');
+      const a = await api('/api/quote-records'); warmUp();
       S.places = a.places || {}; S.list = a.records || []; S.loaded = true; S.error = '';
       if (S.lorryN === undefined) { S.lorryN = 0; api('/api/quotation-lorry-quotes').then(d => { S.lorryN = (d.quotes || []).length; if (S.lorryN && !S.form && !S.cur && S.page === 'list') render(); }).catch(() => {}); }
       if (S.cur) S.cur = S.list.find(x => x.id === S.cur.id) || null;
@@ -119,7 +121,7 @@
   const pill = (x, big) => `<span class="qr-pill st-${stKey(x)}${big ? ' big' : ''}">${esc(stWords(x))}</span>`;
   /** how far into its validity a quote is (0 – 100 %), for the small bars */
   function elapsed(x) { const s = dnum(startOf(x)), e = dnum(x.validUntil), t = dnum(todayIso()); if (s == null || e == null || e <= s) return x.state === 'Expired' ? 100 : null; return Math.max(0, Math.min(100, (t - s) / (e - s) * 100)); }
-  const matches = (x, f) => !f || (f === 'Valid' ? isLive(x) : f === 'Soon' ? isSoon(x) : f === 'Week' ? isLive(x) && daysLeft(x) != null && daysLeft(x) <= 7 && askable(x) : f === 'Future' ? isFuture(x) : f === 'Ask' ? askable(x) : f === 'Gone' ? !routeOf(x).valid : x.state === f);
+  const matches = (x, f) => !f || (f === 'Valid' ? isLive(x) : f === 'Soon' ? isSoon(x) : f === 'Week' ? isLive(x) && daysLeft(x) != null && daysLeft(x) <= 7 && askable(x) : f === 'Future' ? isFuture(x) : f === 'Ask' ? askable(x) : f === 'Gone' ? !routeOf(x).valid : f === 'Twice' ? twinIds(S.list).has(x.id) : x.state === f);
   /** 1D19 · worth asking for new rates: it ends within 30 days or ended in the last 90, and the same supplier has no newer
    *  quotation for the same thing on the route */
   const ASK_BACK = 90;
@@ -328,9 +330,9 @@
 
   /* ── 1D41 (asked) · by project number: what was quoted for it, from where to where. The routes are inside a project now (their own list
      shows only for "Routes with none valid"); a route's comparison opens from there. ── */
-  const pjKey = x => String(x.project || '').toUpperCase().replace(/\s+/g, '') || '-', pjNone = 'No project number';
+  const PJ = () => window.BMProject, pjKey = x => (PJ() ? PJ().key(x.project) : String(x.project || '').toUpperCase().replace(/\s+/g, '')) || '-', pjName = v => PJ() ? PJ().shown(v) : String(v || '').trim().toUpperCase(), pjNone = 'No project number';
   /** every project number with its quotations: { key, name, rows } */
-  const projectMap = once(list => { const m = new Map(); for (const x of list) { const k = pjKey(x); if (!m.has(k)) m.set(k, { key: k, name: k === '-' ? pjNone : String(x.project).trim().toUpperCase(), rows: [] }); m.get(k).rows.push(x); } return m; });
+  const projectMap = once(list => { const m = new Map(); for (const x of list) { const k = pjKey(x); if (!m.has(k)) m.set(k, { key: k, name: k === '-' ? pjNone : pjName(x.project), rows: [] }); m.get(k).rows.push(x); } return m; });
   function projectRows(list) {
     const m = new Map(); for (const x of list) { const k = pjKey(x); if (!m.has(k)) m.set(k, { key: k, name: projectMap(S.list).get(k).name, rows: [] }); m.get(k).rows.push(x); }
     const last = v => v.rows.reduce((t, x) => String(x.createdAt) > t ? String(x.createdAt) : t, ''), az = (a, b) => a.name.localeCompare(b.name, 'en', { numeric: true });
@@ -343,15 +345,17 @@
     if (L.length < 2 || !same(tripOf) || !same(forWhat) || new Set(G.map(c => [c.cbm || 0, byCbm ? 0 : c.kg || 0, c.conts || 1, c.trips || 1].join())).size > 1) return null;
     const T = L.map(x => ({ x, t: total1(x) })).filter(v => v.t && v.t.hi - v.t.v < .005).sort((a, b) => a.t.v - b.t.v); return T.length > 1 && T[1].t.v - T[0].t.v > .005 ? T[0] : null;
   }
+  /** 1D44: why there is no lowest one, in two words */
+  const noLowest = rows => { const L = rows.filter(isLive), same = f => new Set(L.map(f)).size < 2; return L.length < 2 ? '' : !same(tripOf) ? 'different routes' : !same(forWhat) ? 'different loads' : L.some(x => !total1(x)) ? 'a total is missing' : 'different cargo'; };
   const PROJ_HEAD = '<div class="ql-lh"><span>Project no.</span><span class="r">From and to</span><span class="s">Suppliers</span><span class="ql-n" title="When its quotations are for the same route and cargo">Lowest today</span><span>Ends first</span><span></span></div>';
   function projectsHtml(list) {
     const L = projectRows(list), P = UI.pageOf(L, S.at, PER.projects); S.at = P.at;
     return `<section class="ql-list ql-projs" aria-label="Quotations by project number">${PROJ_HEAD}${P.rows.map(v => {
-      const R = [...new Set(v.rows.map(tripOf))].filter(Boolean), sup = [...new Map(v.rows.map(x => [supKey(x.supplier), short(x.supplier)])).values()], live = v.rows.filter(isLive), e = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0], low = lowestOf(v.rows), one = !low && v.rows.length === 1 && total1(v.rows[0]);
+      const R = [...new Set(v.rows.map(tripOf))].filter(Boolean), sup = [...new Map(v.rows.map(x => [supKey(x.supplier), short(x.supplier)])).values()], live = v.rows.filter(isLive), e = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0], U = v.rows.filter(x => !twinMap(S.list).has(x.id)), low = lowestOf(U), one = !low && U.length === 1 && total1(U[0]);
       return `<div class="ql-tr${S.lastProj === v.key ? ' was' : ''}" data-go data-qproj="${esc(v.key)}"><span class="a"><button type="button" class="ql-name" data-qproj="${esc(v.key)}">${esc(v.name)}</button><small class="b">${UI.count(v.rows.length, 'quotation')}</small></span>
         <span class="r">${v.key === '-' ? `<span class="ql-mute">Saved before a number was needed${canEdit() ? '. Open to type them' : ''}</span>` : R.slice(0, 3).map(r => UI.route(r.origin, r.destination, r.end)).join('') + (R.length > 3 ? `<small class="b">and ${R.length - 3} more</small>` : '')}</span>
         <span class="s">${esc(sup.slice(0, 3).join(', '))}${sup.length > 3 ? ` and ${sup.length - 3} more` : ''}</span>
-        <span class="ql-n t">${low ? `<b>${rm(low.t.v)}</b><small class="b">${esc(short(low.x.supplier))}</small>` : one ? `<b>${one.hi - one.v > .005 ? 'RM ' + whole(one.v) : rm(one.v)}</b>${one.hi - one.v > .005 ? `<small class="b">to ${whole(one.hi)}, by load</small>` : ''}` : '<span class="ql-off">—</span>'}</span>
+        <span class="ql-n t">${low ? `<b>${rm(low.t.v)}</b><small class="b">${esc(short(low.x.supplier))}</small>` : one ? `<b>${one.hi - one.v > .005 ? 'RM ' + whole(one.v) : rm(one.v)}</b>${one.hi - one.v > .005 ? `<small class="b">to ${whole(one.hi)}, by load</small>` : ''}` : `<span class="ql-off">—</span>${noLowest(U) ? `<small class="b">${noLowest(U)}</small>` : ''}`}</span>
         <span class="v">${e ? `<span class="${isSoon(e) ? 't-soon' : ''}">${day(e.validUntil)}</span><small class="b${isSoon(e) ? ' t-soon' : ''}">${untilWords(e)}</small>` : '<span class="ql-off">none valid</span>'}</span>${GO}</div>`; }).join('')}
       ${UI.pager(L.length, P.at, PER.projects, 'data-qpage', 'project')}</section>`;
   }
@@ -401,7 +405,7 @@
   const docLink = x => (x.files || []).length ? `<a class="ql-link qr-doc1" href="${esc(docUrl(x, x.files[0]))}" target="_blank" rel="noopener" title="${esc(x.files[0].name)}">View document</a>` : '';
   function quoteRow(x, low, trip) {
     const k = stKey(x), t = total1(x), r = routeOf(x), cg = cargoLine(x).replace(/ · /g, ', '), up = t && t.hi - t.v > .005;
-    return `<div class="ql-tr rec${/expired|withdrawn/.test(k) ? ' ql-off' : ''}${S.last === x.id || S.marks && S.marks.has(x.id) ? ' was' : ''}" data-go data-qopen="${esc(x.id)}"><span class="a"><button type="button" class="ql-name" data-qopen="${esc(x.id)}">${esc(x.recordNo)}</button><small class="b">${day(x.quoteDate || localDay(x.createdAt))}</small>${docLink(x) ? `<small class="b">${docLink(x)}</small>` : ''}</span>
+    return `<div class="ql-tr rec${/expired|withdrawn/.test(k) ? ' ql-off' : ''}${S.last === x.id || S.marks && S.marks.has(x.id) ? ' was' : ''}" data-go data-qopen="${esc(x.id)}"><span class="a"><button type="button" class="ql-name" data-qopen="${esc(x.id)}">${esc(x.recordNo)}</button><small class="b">${day(x.quoteDate || localDay(x.createdAt))}</small>${docLink(x) ? `<small class="b">${docLink(x)}</small>` : ''}${twinTag(x)}</span>
       <span class="s"><b>${esc(short(x.supplier))}</b>${low === true ? ' <em class="ql-lowest">Lowest</em>' : ''}${x.quoteRef ? `<small class="b" title="Their quotation number">${esc(x.quoteRef)}</small>` : ''}</span>
       <span class="r">${S.page === 'proj' ? (S.proj === '-' && canEdit() ? `<span class="ql-setpj"><input data-qpjset="${esc(x.id)}" list="qrProjectsL" maxlength="60" autocomplete="off" placeholder="e.g. PB0923" aria-label="Project number of ${esc(x.recordNo)}"><button type="button" class="ql-btn sm" data-qpjsave="${esc(x.id)}">Save</button></span>` : `${esc([x.mode, x.term].filter(Boolean).join(', ')) || (x.pol || x.pod ? '' : '<span class="ql-off">—</span>')}${ownRoute(x, trip) ? `<small class="b" title="From and To as this supplier writes them">${esc(ownRoute(x, trip))}</small>` : x.pol || x.pod ? `<small class="b">${esc(x.pol || '?')} to ${esc(x.pod || '?')}</small>` : ''}`) : (r ? UI.route(r.origin, r.destination, r.end) : '') + (x.project ? `<small class="b">${esc(x.project)}</small>` : '')}</span>
       <span class="c">${esc(forWhat(x))}${cg ? `<small class="b">${esc(cg)}</small>` : ''}</span>
@@ -418,7 +422,7 @@
   const canJob = () => !!(window.BMQuoteData && window.BMQuoteData.canStart && window.BMQuoteData.canStart());
   const scanBtn = () => canEdit() ? `<label class="ql-btn ql-main" title="PDF, Excel, Outlook e-mail or photo. Choose one or several: they open one after another to be checked">Scan quotations<input type="file" data-qscan multiple accept="${ACCEPT}"></label>` : '';
   const xlsBtn = t => window.BMQuoteData ? `<button type="button" class="ql-btn" data-qa="export" ${S.busy === 'export' ? 'disabled' : ''} title="${esc(t)}">${S.busy === 'export' ? 'Making the file…' : 'Export to Excel'}</button>` : '';
-  function render() { if (!host) return; tabs(); if (UI.fit) UI.fit(host); S.drawing = true; try { drawPage(); } finally { S.drawing = false; } if (UI.plots) UI.plots(host); tidy(); }
+  function render() { if (!host) return; tabs(); if (UI.fit) UI.fit(host); S.drawing = true; try { drawPage(); } finally { S.drawing = false; } if (PJ()) host.querySelectorAll('[data-qform] [name="project"],[data-qpjset]').forEach(i => PJ().attach(i, { say: !i.dataset.qpjset })); if (UI.plots) UI.plots(host); tidy(); }
   /** 1D20: the other suppliers of a record keep a column a kind of fee while the columns can be read side by side; else the total only */
   function tidy() { if (host && host.querySelectorAll) host.querySelectorAll('.qr-cmp-scroll').forEach(w => { w.classList.remove('tight'); if (w.scrollWidth > w.clientWidth + 1) w.classList.add('tight'); }); }
   function drawPage() {
@@ -446,9 +450,9 @@
     if (S.place && !P0.has(S.place)) P0.set(S.place, []);
     const list = pre.filter(x => goes(x, S.way, S.place)), kinds = [...new Set(S.list.flatMap(loads1))].sort((a, b) => loadAt(a) - loadAt(b));
     const nP = new Set(list.map(pjKey)).size, nS = new Set(list.map(x => supKey(x.supplier))).size, count = f => S.list.filter(x => matches(x, f)).length, none = [...routeMap(S.list).values()].filter(r => !r.valid).length;
-    const states = [['Valid', 'Valid', 'ok'], ...(S.filter === 'Week' ? [['Week', 'Ending in 7 days', 'soon', 'From your To do list: the supplier has no newer quotation for the route']] : []), ['Soon', `Ending in ${SOON} days`, 'soon'], ['Ask', 'Ask for new rates', 'soon', `They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route`], ['Future', 'Starting later', 'later'], ['Expired', 'Expired', 'end'], ['Withdrawn', 'Withdrawn', ''], ['', 'All quotations', '']]
+    const states = [['Valid', 'Valid', 'ok'], ...(S.filter === 'Week' ? [['Week', 'Ending in 7 days', 'soon', 'From your To do list: the supplier has no newer quotation for the route']] : []), ['Soon', `Ending in ${SOON} days`, 'soon'], ['Ask', 'Ask for new rates', 'soon', `They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route`], ['Future', 'Starting later', 'later'], ['Expired', 'Expired', 'end'], ['Twice', 'Saved twice', 'soon', 'The same quotation is in the list two times'], ['Withdrawn', 'Withdrawn', ''], ['', 'All', '', 'Every quotation, also expired and withdrawn ones']]
       .map(([k, w, tone, t]) => [k, w, count(k), tone, t]).filter(([k, , n]) => n || k === 'Valid' || k === '' || k === S.filter);
-    if (none && (S.view === 'projects' || byR)) states.splice(-1, 0, ['Gone', 'Routes with none valid', none, 'end', 'Every quotation of these routes has ended']);
+    if (none && (S.view === 'projects' || byR)) states.splice(-1, 0, ['Gone', 'None valid', none, 'end', 'Every quotation of these routes has ended']);
     const narrowed = S.q.trim() || S.way || S.place || S.kind;
     const tools = `<div class="ql-bar">${UI.views([['projects', 'Projects', nP], ['suppliers', 'Suppliers', nS], ['all', 'All quotations', list.length]], S.view, 'data-qview')}${ways.length > 1 ? UI.seg([['', 'All', unit(pre)], ...ways.map(w => [w, w === 'Abroad' ? 'Elsewhere' : w, unit(pre.filter(x => routeOf(x).way === w))])], S.way, 'data-qway', 'Export, import or domestic') : ''}</div>
       <section class="ql-tools${S.moreF ? ' open' : ''}" role="search"><div class="ql-fields"><label class="ql-f grow"><span>Search</span><input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, place, quotation no., fee …" aria-label="Search quote records" autocomplete="off"></label>
@@ -627,7 +631,7 @@
   /** a quotation or the form on a page of its own: the way back, where it is, and what can be done */
   function pageHtml(inner, kind) {
     const x = S.cur, r = x && routeOf(x), f = S.form;
-    const trail = [['Quote records', kind === 'form' ? '' : 'data-qa="tolist"'], ...(kind === 'detail' && x.project ? [[esc(String(x.project).trim().toUpperCase()), `data-qproj="${esc(pjKey(x))}"`]] : []), ...(kind === 'detail' && r ? [[`${esc(r.origin)} → ${esc(r.destination)}`, `data-qroute="${esc(r.key)}" data-qg="${esc((groupFor(x, loadOn(x)) || { key: '' }).key)}"`]] : []),
+    const trail = [['Quote records', kind === 'form' ? '' : 'data-qa="tolist"'], ...(kind === 'detail' && x.project ? [[esc(pjName(x.project)), `data-qproj="${esc(pjKey(x))}"`]] : []), ...(kind === 'detail' && r ? [[`${esc(r.origin)} → ${esc(r.destination)}`, `data-qroute="${esc(r.key)}" data-qg="${esc((groupFor(x, loadOn(x)) || { key: '' }).key)}"`]] : []),
       [kind === 'detail' ? esc(x.recordNo) : f && f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f && f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') : 'New quote record']];
     const acts = kind === 'detail' && x && canEdit() ? `<span class="ql-acts"><button type="button" class="ql-btn" data-qa="edit">Edit</button><button type="button" class="ql-btn" data-qa="${x.state === 'Withdrawn' ? 'restore' : 'withdraw'}">${x.state === 'Withdrawn' ? 'Restore' : 'Withdraw'}</button>${canDelete() ? '<button type="button" class="ql-btn danger" data-qa="delask">Delete</button>' : ''}<label class="ql-btn ql-main qr-replace" title="The supplier sent a new quotation for this route: scan it, check it, see every rate that went up or down, write why, and overwrite">Replace with a new quotation<input type="file" data-qreplace accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"></label></span>` : '';
     return `<div class="ql-top">${UI.crumbs(kind === 'form' ? 'data-qa="cancel"' : 'data-qa="back1"', trail)}${acts}</div><div class="qr-detail qr-page ${kind}">${inner}</div>`;
@@ -870,7 +874,7 @@
   function compareHtml(x) {
     const k0 = loadOn(x), T0 = tripOf(x), g = T0 && T0.mixed ? comparisons(T0).filter(v => idIn(v, x.id)).sort((a, b) => (b.load === k0) - (a.load === k0))[0] || groupFor(x, k0) : groupFor(x, k0), same = g ? g.rows.filter(y => y.id === x.id || isLive(y) || isFuture(y)) : [viewOf(x, k0)], link = (w, n) => `<button type="button" class="ql-link" data-qroute="${esc(T0 ? T0.key : routeKey(x))}" data-qg="${esc(g ? g.key : '')}">${w}</button>`;
     if (k0.includes('+')) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>Click one load above to compare it with the other suppliers. ${link('Every quotation of the route')}</p></div>`;
-    if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(loads1(x).length > 1 && k0 !== 'LCL' || isBox(k0) ? 'a ' + loadName(k0, true).replace(/^(Lorry|Barge|Low)/, w => w.toLowerCase()) : k0 === 'LCL' ? 'LCL' : 'this cargo')} from ${esc(x.origin)} to ${esc(x.destination)} today. ${link('Every quotation of the route')}</p></div>`;
+    if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(loads1(x).length > 1 && k0 !== 'LCL' || isBox(k0) ? k0 === 'CONT' ? 'a container' : 'a ' + loadName(k0, true).replace(/^(Lorry|Barge|Low)/, w => w.toLowerCase()) : k0 === 'LCL' ? 'LCL' : 'this cargo')} from ${esc(x.origin)} to ${esc(x.destination)} today. ${link('Every quotation of the route')}</p></div>`;
     const calc = C(); if (!calc) return '';
     const cargo = cargoOn(x);
     const every = same.map(y => { const e = calc.estimate(y, cargo); if (e.noFx.length) e.total = 0;
@@ -1028,7 +1032,7 @@
     const cg = x.cargo || {};
     return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div></div>
       <div class="qr-dside">${pill(x, true)}<span class="qr-dgo">${docHtml(x)}${canEdit() && askable(x) && window.BMQuoteData ? `<button type="button" class="qr-btn sm" data-qask="${esc(x.id)}" aria-expanded="${S.ask === x.id}">Ask for new rates</button>` : ''}${canJob() && x.state === 'Valid' ? `<button type="button" class="qr-btn sm" data-qjob="${esc(x.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}</span></div></div>
-      ${S.ask === x.id ? askHtml(x) : ''}
+      ${twinHtml(x)}${S.ask === x.id ? askHtml(x) : ''}
       ${recTiles(x)}<div class="qr-dtop"><div id="qrHero">${heroHtml(v, cargo)}</div>${validityHtml(x)}</div>
       <dl class="qr-facts qr-ship">${fact('Supplier quotation no.', esc(x.quoteRef || 'not written'))}${fact('Quotation date', x.quoteDate ? day(x.quoteDate) : 'not written')}${fact('Mode', esc(modeOf(x)))}${fact('Term', esc(x.term || ''))}${fact('Ports', ports)}${fact('Consignee / site', esc(x.consignee || ''))}${fact('Cargo quoted', esc(cargoLine(x) || cg.text || ''))}${fact('Contact', esc(x.contact || ''))}${fact('Payment', esc(x.payment || ''))}${fact('Scanned file', (x.source || {}).name ? esc(x.source.name + (x.source.ai ? ' · read by AI' : '')) : '')}${fact('Added', [esc(x.createdBy || ''), day(localDay(x.createdAt))].filter(Boolean).join(' · '))}${x.replacedAt ? fact('Replaced', [esc(x.updatedBy || ''), day(localDay(x.replacedAt))].filter(Boolean).join(' · ')) : ''}</dl>
       <h4 class="qr-subh">Fees${many ? ` for ${esc(k === 'LCL' || k.includes('+') ? loadName(k) : 'a ' + loadName(k, true).replace(/^(Lorry|Barge|Low)/, w => w.toLowerCase()))}` : ''} <small>${UI.count((v.lines || []).length, 'fee')} in ${esc(curWords(v.lines || []))}${Number(x.sstPercent) ? ', SST ' + esc(x.sstPercent) + '% on the ones marked' : ''}</small></h4>
@@ -1269,20 +1273,20 @@
     const fees = [...new Set([...S.list.flatMap(x => (x.lines || []).map(l => l.type)), ...((L() && L().PRESETS) ? L().PRESETS.flatMap(g => g.items) : [])])].slice(0, 400);
     const sel = (name, list, cur, blankText) => `<select name="${name}">${blankText != null ? `<option value="">${esc(blankText)}</option>` : ''}${list.map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
     const conflict = !f.id ? conflictsOf(f) : [];
-    const twins = !f.id && !f.replaceOf ? twinsOf(f).filter(x => !conflict.includes(x)) : [];
+    const twins = f.reading ? [] : sameAs(f), told = new Set(twins.map(t => t.x.id)), other = conflict.filter(x => !told.has(x.id) && x.id !== f.replaceOf);   // 1D44
     // 1C52 (meeting): a quote record is 1 the supplier name, 2 From → To, 3 the scan of the supplier's quotation — the
     // rates, quotation no. and dates are read from it and can be checked and corrected here.
     const left = S.queue ? S.queue.items.length - S.queue.i - 1 : 0;
-    return `<form class="qr-form" data-qform novalidate${S.busy === 'save' ? ' inert' : ''}>${S.stale ? staleHtml() : ''}<div id="qrQueue">${queueHtml()}</div><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
+    return `<form class="qr-form${f.known && !f.reading ? ' known' : ''}" data-qform novalidate${S.busy === 'save' ? ' inert' : ''}>${S.stale ? staleHtml() : ''}<div id="qrQueue">${queueHtml()}</div><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>${S.queue ? 'Read from the file. Check it against the original, then save: the next one opens.' : 'Scan the supplier’s quotation (PDF, Excel, an Outlook e-mail or a photo): the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.'}</p></div>
-      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + (f.mail && f.mail.from.length ? ` · from ${esc(mailFrom(f.mail.from))}` : '') + (f.readSecs ? ` · read in ${f.readSecs} s` : '') + creditText(f.readCost) + `<span data-again>${againText(f)}</span>` : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.known ? esc(f.fileName) + ' — choose another file' : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.known && !f.reading ? 'It is saved already, so it was not read' : f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + (f.mail && f.mail.from.length ? ` · from ${esc(mailFrom(f.mail.from))}` : '') + (f.readSecs ? ` · read in ${f.readSecs} s` : '') + creditText(f.readCost) + `<span data-again>${againText(f)}</span>` : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      <div id="qrSame">${sameHtml(f, twins)}</div>
       ${f.mail && f.mail.shut.length && !f.reading && !f.readErr ? f.mail.shut.map(x => `<div class="qr-aicheck bad" role="status"><b>“${esc(x.name)}” in this e-mail was not read.</b> ${esc(x.why)}</div>`).join('') : ''}
       ${f.readErr && !f.reading ? `<div class="qr-aicheck bad" role="status"><b>${esc(f.readErrName || 'The file')} could not be read.</b> ${esc(f.readErr)} Type the quotation in below${S.queue ? ', or skip this one' : ', or try a clearer copy'}.</div>` : ''}
       ${slipsOf(f).length && f.fileName && !f.reading ? `<div class="qr-slips" role="status"><b>The supplier’s figures are wrong. They are worked out again here.</b>${slipsOf(f).map(k => `<p>${esc(k.say)}</p>`).join('')}${f.aiCheck && f.aiCheck.theirs != null ? `<p>${esc(offWords(f.aiCheck))}</p>` : ''}</div>` : f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) && !f.aiCheck.printed ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : f.aiCheck.printed ? '✓ Every fee and the SST are read as printed' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : f.aiCheck.added ? `Each fee is as printed, but they add up to ${rm(f.aiCheck.mine)}, not to the ${rm(f.aiCheck.theirs)} the supplier writes. Look if a fee is missing, or the supplier added wrong` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
       ${(f.ask || []).length && !f.reading ? `<div class="qr-askthem" role="status"><b>Ask the supplier</b>${f.ask.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
       <div id="qrLump">${f.fileName && !f.reading ? lumpHtml(f) : ''}</div>
-      ${conflict.length ? `<div class="qr-conflict" role="status"><b>${esc(conflict[0].supplier)} already has ${conflict.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${conflict.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span></div>` : ''}
-      ${twins.length ? `<div class="qr-conflict" role="status"><b>This quotation is already saved in ${twins.map(x => esc(x.recordNo)).join(', ')}</b><span>${twins.map(x => `${esc(x.recordNo)} · ${esc(x.supplier)} · ${esc(x.origin)} → ${esc(x.destination)}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Save it again only if this is another route of the same quotation.</span></div>` : ''}
+      ${other.length ? `<div class="qr-conflict" role="status"><b>${esc(other[0].supplier)} already has ${other.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${other.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span></div>` : ''}
       <ol class="qr-steps">
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><div class="qr-steph">Supplier</div><div class="qr-grid"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The company that quoted" required></label>
         <label class="qr-f"><span>Contact <small>optional</small></span><input name="contact" value="${esc(f.contact || '')}" autocomplete="off" placeholder="Who it was addressed to"></label></div></div></li>
@@ -1373,6 +1377,9 @@
     const adds = r => !!(r && r.check && r.check.ok && r.check.theirs != null);
     const draft = (r, by, sha) => ({ ...r, lines: formLines(r.lines), sstPercent: r.sstPercent != null ? String(r.sstPercent) : '', cargo: r.cargo || {}, quotedTotal: r.quotedTotal || {},
       excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, mail, readCost: ai && ai.cost || null, later: by === 'ai' && ai.later ? { rec: r, buf, hdr } : null, text: '' });
+    // 1D44: the same file is saved already: it is not read (and paid for) a second time
+    const sha0 = file.bmAgain ? '' : await shaOf(), here = sha0 && S.list.find(x => x.state !== 'Withdrawn' && ((x.source || {}).sha === sha0 || (x.files || []).some(q => q.sha === sha0)));
+    if (here) return { known: here.id, knownFile: file, lines: [], fileName: file.name, source: { sha: sha0, name: file.name, ai: false } };
     if (progress) progress('Reading ' + file.name + ' — the route, the cargo and every fee…');
     let ai = null; try { ai = await post('/api/quote-records/read'); } catch (e) { if (e && e.final) throw e; ai = null; }
     if (mail && (mail.several || []).length > 1 && /\.(msg|eml)$/i.test(file.name)) {   // 1D43: two quotations in one e-mail: each is read for itself, one after another
@@ -1449,7 +1456,7 @@
   }
   /** what was read goes into the form: only what the form does not have yet */
   function fill(f, got) {
-    f.again = ''; f._again = null; unfill(f); const one = {}, was = { cargo: { ...(f.cargo || {}) }, quotedTotal: { ...(f.quotedTotal || {}) } };
+    f.again = ''; f._again = null; f.known = ''; f.knownFile = null; f.both = null; unfill(f); const one = {}, was = { cargo: { ...(f.cargo || {}) }, quotedTotal: { ...(f.quotedTotal || {}) } };
     const had = { o: String(f.origin || '').trim(), d: String(f.destination || '').trim() }, like = (a, b) => { a = norm(a); b = norm(b); return !a || !b || a.includes(b) || b.includes(a); };
     if (got.lines.length) { f.lines = got.lines; f.sizes = []; }
     for (const k of ['supplier', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'validityNote', 'origin', 'destination', 'project', 'mode', 'direction', 'term', 'pol', 'pod', 'consignee', 'contact', 'payment', 'terms', 'excludes'])
@@ -1488,6 +1495,8 @@
   const againText = f => ({ on: ' · checking the prices a second time…', ok: ' · every price checked twice' })[f.again] || '';
   function sayAgain(f) { const b = S.form === f && host.querySelector('[data-qform] [data-again]'); if (b) b.textContent = againText(f); }
   function sayReading(f, msg) { f.reading = msg; const b = host.querySelector('[data-qform] .qr-drop b'); if (b) b.textContent = msg; }
+  /** the file on the form is one that is saved already: nothing of it is filled in */
+  function knownOn(f, got) { f.reading = ''; f.readErr = ''; f.known = got.known; f.knownFile = got.knownFile; f.fileName = got.fileName; f.readBy = ''; toast(`You have this quotation already: ${esc((S.list.find(x => x.id === got.known) || {}).recordNo || '')}`, 'bad', 6000); }
   const tooBig = file => { if (file.size <= 25 * 1024 * 1024) return false; toast(esc(file.name) + ' is over 25 MB', 'bad'); return true; };
   async function scan(file) {
     if (!file || tooBig(file)) return;
@@ -1497,7 +1506,9 @@
     try {
       const got = await readQuote(file, msg => { if (S.form === f) sayReading(f, msg); });
       if (S.form !== f) return;
-      readForm(); fill(f, got);
+      readForm(); if (got.known && f.replaceOf) { f.reading = ''; f.readErrName = file.name; f.readErr = `This file is saved already in ${(S.list.find(x => x.id === got.known) || {}).recordNo || 'Quote Data'}. Choose the new quotation.`; render(); return; }
+      if (got.known) { knownOn(f, got); more(f, got); render(); return; }
+      fill(f, got);
       more(f, got);
       toast(got.lines.length ? `✓ ${got.lines.length} fee${got.lines.length > 1 ? 's' : ''} read${got.readBy === 'ai' ? ' by AI' : ''} — check them against the quotation` : 'No fees found in it — type them in', got.lines.length ? 'good' : 'bad'); setTimeout(() => again(f, got), 0);
     } catch (e) { if (S.form !== f) return; readForm(); f.reading = ''; f.readErr = e.message; f.readErrName = file.name; toast(esc(e.message), 'bad'); }
@@ -1538,7 +1549,7 @@
   function qPaint() { const b = host && host.querySelector('#qrQueue'); if (b) b.innerHTML = queueHtml(); }
   function queueHtml() {
     const Q = S.queue; if (!Q || Q.items.length < 2) return '';
-    const word = it => ({ saved: esc(it.no || 'saved'), skipped: 'skipped', on: 'this one', reading: 'reading…', ready: it.err ? 'could not be read' : 'read', wait: 'waiting' })[it.st];
+    const word = it => ({ saved: esc(it.no || 'saved'), skipped: 'skipped', on: 'this one', reading: 'reading…', ready: it.err ? 'could not be read' : it.got && it.got.known ? 'saved already' : 'read', wait: 'waiting' })[it.st];
     return `<section class="qr-queue" aria-label="The quotations chosen"><div class="qr-queue-h"><b>Quotation ${Math.max(0, Q.i) + 1} of ${Q.items.length}</b><span><button type="button" class="qr-btn sm" data-qa="qskip">Skip this one</button><button type="button" class="qr-btn sm" data-qa="cancel">Stop here</button></span></div>
       <ol>${Q.items.map(it => `<li class="q-${it.st}${it.err && it.st === 'ready' ? ' q-err' : ''}"${it.st === 'on' ? ' aria-current="step"' : ''}><span>${esc(it.name)}</span><small>${word(it)}</small></li>`).join('')}</ol></section>`;
   }
@@ -1547,7 +1558,7 @@
     it.st = 'on'; S.stale = null; const f = { ...blank(true) }; f.reading = it.got || it.err ? '' : 'Reading ' + it.name + '…'; openForm(f); toTop();
     it.say = m => { if (S.form === f) sayReading(f, m); };
     await qRead(it); it.say = null; if (S.form !== f) return;
-    readForm(); if (it.got) { fill(f, it.got); if (!String(f.project || '').trim() && S.page === 'proj' && S.proj !== '-') f.project = (projectMap(S.list).get(S.proj) || { name: '' }).name; } else { f.reading = ''; f.readErr = it.err; f.readErrName = it.name; }
+    readForm(); if (it.got && it.got.known) knownOn(f, it.got); else if (it.got) { fill(f, it.got); if (!String(f.project || '').trim() && S.page === 'proj' && S.proj !== '-') f.project = (projectMap(S.list).get(S.proj) || { name: '' }).name; } else { f.reading = ''; f.readErr = it.err; f.readErrName = it.name; }
     if (Q.items.length === 1) S.queue = null;                      // one file: the usual form, the record opens when it is saved
     render(); qAhead(); const nx = Q.items[Q.i + 1], got = it.got; ((nx && nx.p) || Promise.resolve()).then(() => again(f, got));   // the next file first
   }
@@ -1600,10 +1611,76 @@
     return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && supKey(x.supplier) === supKey(f.supplier) && routeKey(x) === routeKey(f) && same(x));
   }
 
-  /** 1D03 · the same quotation saved before, whatever its route is called: the same file, or the same supplier's quotation number */
-  function twinsOf(f) {
-    const sha = String((f.source || {}).sha || ''), ref = norm(f.quoteRef), sup = supKey(f.supplier);
-    return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && (sha && String((x.source || {}).sha || '') === sha || ref.length >= 3 && sup && norm(x.quoteRef) === ref && supKey(x.supplier) === sup)).slice(0, 5);
+  /* ── 1D44 (asked) · the same quotation scanned a second time: said as soon as the file is chosen (the same file is not even read again) or
+     as soon as it is read, asked once more when it is saved, and marked in the list when it is there twice (quote_same.js). ── */
+  const SAME = () => window.BMQuoteSame;
+  /** the quotations kept that the one on the form is, the surest first: [{x, k}] */
+  function sameAs(f) {
+    if (!SAME() || f.id || f.replaceOf || f.both) return [];
+    if (f.known) { const x = S.list.find(y => y.id === f.known); return x ? [{ x, k: 'file' }] : []; }
+    if (!String(f.supplier || '').trim() && !(f.source || {}).sha) return [];
+    return SAME().among({ ...recOfForm(f), id: '' }, S.list);
+  }
+  const sure = T => T.filter(t => t.k === 'file' || t.k === 'same');
+  const savedBy = x => [x.createdBy ? 'by ' + esc(x.createdBy) : '', x.createdAt ? 'on ' + day(localDay(x.createdAt)) : ''].filter(Boolean).join(' ');
+  /** what is the same, in words: how many of the prices, the day, the total */
+  function sameWords(f, t) {
+    const x = t.x, tot = total1(x), rate = r => (r.lines || []).filter(l => Number(l.rate) > 0).map(l => `${l.currency || 'MYR'}${Number(l.rate).toFixed(2)}`), A = f.known ? [] : rate(recOfForm(f)), B = rate(x), left = [...B]; let n = 0;
+    for (const r of A) { const i = left.indexOf(r); if (i >= 0) { left.splice(i, 1); n++; } }
+    const all = Math.max(A.length, B.length), facts = [esc(short(x.supplier)), x.quoteDate ? day(x.quoteDate) : '', `${esc(x.origin)} → ${esc(x.destination)}`, tot ? rm(tot.v) : ''].filter(Boolean).join(', ');
+    const why = f.known ? 'It is the same file, so it was not read again and no AI credit was used.' : t.k === 'number' ? `It has the same quotation number${n < all ? `, but ${all - n} of ${all} prices are different` : ''}.` : t.k === 'again' ? 'All prices are the same, only the date is new.' : t.k === 'like' ? 'The day and all prices are the same, only the quotation number is not.' : t.k === 'file' ? 'It is the same file.' : n && n === all ? `All ${all === 1 ? 'the' : all} prices are the same.` : n ? `${n} of ${all} prices are the same.` : 'The day and the total are the same.';
+    return { facts, why };
+  }
+  function sameHtml(f, T) {
+    if (!T.length) return ''; const t = T[0], x = t.x, w = sameWords(f, t), known = !!f.known, no = esc(x.recordNo), hard = t.k === 'file' || t.k === 'same';
+    const head = hard ? `You have this quotation already: <span class="nb">${no}</span>` : t.k === 'number' ? `${no} has the same quotation number` : t.k === 'again' ? `${no} has the same prices` : `This looks like ${no}`;
+    return `<section class="qr-same${hard ? ' hard' : ''}" role="alert"><div><b>${head}</b><p>${w.facts}. ${w.why}${savedBy(x) ? ` Saved ${savedBy(x)}.` : ''}${T.length > 1 ? ` Also: ${T.slice(1).map(q => esc(q.x.recordNo)).join(', ')}.` : ''}</p></div>
+      <div class="qr-same-b"><button type="button" class="qr-btn primary" data-qsame="open" data-id="${esc(x.id)}">Open ${no}</button>${known ? '' : `<button type="button" class="qr-btn" data-qsame="replace" data-id="${esc(x.id)}">Replace ${no} with this</button>`}${S.queue && S.queue.items.length > 1 ? '<button type="button" class="qr-btn" data-qa="qskip">Skip this one</button>' : ''}${known ? '<button type="button" class="qr-btn" data-qsame="read">Read it again</button>' : '<button type="button" class="qr-btn" data-qsame="both">It is another quotation</button>'}</div></section>`;
+  }
+  /** the supplier, the number or a price was typed: asked again without drawing the form again */
+  function sayKnown() { const f = S.form, b = f && host.querySelector('#qrSame'); if (!b || f.reading) return; const h = sameHtml(f, sameAs(f)); if (b.innerHTML !== h) b.innerHTML = h; }
+  /** saving one that is there already: asked first. → true when the dialog is open */
+  function askSame(f, T) {
+    if (!T.length) return false; const t = T[0], x = t.x, no = esc(x.recordNo), w = sameWords(f, t);
+    document.getElementById('qrTwice')?.remove(); const m = document.createElement('div'); m.className = 'qr-modal qr-app'; m.id = 'qrTwice'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qrTwiceT');
+    m.innerHTML = `<div class="qr-mbox"><h3 id="qrTwiceT">This quotation is saved already as ${no}</h3><p class="qr-msub">${w.facts}. ${w.why}${savedBy(x) ? ` Saved ${savedBy(x)}.` : ''}</p><p class="qr-msub">Saved a second time, the same price stands twice in Quote Data.</p>
+      <div class="qr-dacts"><button type="button" class="qr-btn" data-tw="both">Save it as another one</button><button type="button" class="qr-btn" data-tw="replace">Replace ${no}</button><button type="button" class="qr-btn primary" data-tw="no">Do not save it again</button></div></div>`;
+    document.body.appendChild(m); const from = document.activeElement, end = () => { m.remove(); try { from && from.focus(); } catch (_) { /* gone */ } };
+    m.addEventListener('click', e => { const b = e.target.closest('[data-tw]'); if (!b) { if (e.target === m) end(); return; } end(); if (S.form !== f) return; const a = b.dataset.tw;
+      if (a === 'both') { f.both = T.map(q => q.x.id); save(true); } else if (a === 'replace') repOpen(f, [x]); else dropSame(x); });
+    m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); end(); } });
+    m.querySelector('[data-tw="no"]').focus(); return true;
+  }
+  /** not saved a second time: the next file, or the one that is there */
+  function dropSame(x) { if (S.queue && S.queue.items.length > 1) { qDone('skipped'); return; } S.queue = null; S.form = null; S.stale = null; const y = S.list.find(q => q.id === x.id); if (y) showSaved(y); else closeForm(); }
+  async function sameDo(a, id) {
+    const f = S.form, x = S.list.find(q => q.id === id); if (!f) return;
+    if (a === 'both') { readForm(); f.both = sameAs(f).map(t => t.x.id); render(); return; }
+    if (a === 'read' && f.known) { const file = f.knownFile; f.known = ''; f.knownFile = null; if (file) { file.bmAgain = true; const it = S.queue && S.queue.items[S.queue.i]; if (it) { it.p = null; it.got = null; } scan(file); } return; }
+    if (!x) return;
+    if (a === 'replace') { readForm(); repOpen(f, [x]); return; }
+    if (a === 'open') { if (f.known && !S.queue) { dropSame(x); return; } leaveThen(() => { S.queue = null; const y = S.list.find(q => q.id === id); if (y) showSaved(y); }); }
+  }
+  /* … and in the list: one quotation saved twice */
+  const twinMap = once(list => SAME() ? SAME().twins(list) : new Map());
+  const twinIds = once(list => { const s = new Set(); for (const [id, t] of twinMap(list)) { s.add(id); s.add(t.x.id); } return s; });
+  /** the other one of a quotation saved twice: {x, first: is this the one saved first} */
+  function twinOf(x) { const t = twinMap(S.list).get(x.id); if (t) return { x: t.x, first: false }; for (const [id, q] of twinMap(S.list)) if (q.x.id === x.id) { const y = S.list.find(r => r.id === id); if (y) return { x: y, first: true }; } return null; }
+  const twinTag = x => { const t = twinMap(S.list).get(x.id); return t ? `<small class="b"><button type="button" class="ql-link t-soon qr-twin" data-qopen="${esc(t.x.id)}" title="The same quotation is saved twice">Same as ${esc(t.x.recordNo)}</button></small>` : ''; };
+  function twinHtml(x) {
+    const t = twinOf(x); if (!t || !canEdit()) return ''; const no = esc(t.x.recordNo), old = t.first ? x : t.x, late = t.first ? t.x : x;
+    // the one to keep: with its document and the most fees, else the one saved first
+    const worth = y => ((y.files || []).length ? 100 : 0) + (y.lines || []).length, [keep, copy] = worth(late) > worth(old) ? [late, old] : [old, late];
+    const btn = (k, c, main) => `<button type="button" class="qr-btn${main ? ' primary' : ''}" data-qtwin="merge" data-keep="${esc(k.id)}" data-copy="${esc(c.id)}"${S.busy === 'twin' ? ' disabled' : ''}>${main && S.busy === 'twin' ? 'One moment…' : `Keep ${esc(k.recordNo)}`}</button>`;
+    const is = y => `${esc(y.recordNo)}: ${(y.lines || []).length} fee${(y.lines || []).length === 1 ? '' : 's'}, ${(y.files || []).length ? 'with its document' : 'no document'}, saved ${y.createdAt ? day(localDay(y.createdAt)) : 'before'}`;
+    return `<section class="qr-same hard" role="status"><div><b>This quotation is saved twice: ${esc(x.recordNo)} and ${no}</b><p>${is(old)}.<br>${is(late)}.</p><p>${canDelete() ? 'Choose the one to keep. It takes the document and the project number of the other one, which is deleted.' : 'Ask a manager to make them one, or say that they are two.'}</p></div>
+      <div class="qr-same-b">${canDelete() ? btn(keep, copy, true) + btn(copy, keep) : ''}<button type="button" class="qr-btn" data-qopen="${esc(t.x.id)}">Open ${no}</button><button type="button" class="qr-btn" data-qtwin="apart" data-keep="${esc(old.id)}" data-copy="${esc(late.id)}">They are two quotations</button></div></section>`;
+  }
+  async function twinDo(d) {
+    if (S.busy) return; const A = S.list.find(x => x.id === d.keep), B = S.list.find(x => x.id === d.copy); if (!A || !B) return; S.busy = 'twin'; render();
+    try { await api(`/api/quote-records/${encodeURIComponent(d.qtwin === 'merge' ? A.id : B.id)}/${d.qtwin}`, { body: { other: d.qtwin === 'merge' ? B.id : A.id } });
+      const here = S.cur && S.cur.id; S.busy = ''; await refresh(true); if (d.qtwin === 'merge') { const y = S.list.find(x => x.id === A.id); if (here && y) { S.cur = y; const n = NAV.now(); if (n && n.p === 'rec') NAV.swap({ ...n, k: y.id }); } toast(`✓ ${esc(A.recordNo)} is kept, ${esc(B.recordNo)} is gone`, 'good'); } else toast('They are kept as two quotations', 'good'); render(); }
+    catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
   }
 
   /* ── 1C85 · Replace: the supplier sent a new quotation. Two ways in — "Scan a new quotation" on a record, or saving a
@@ -1761,12 +1838,14 @@
     if (!rec.lines.length) { miss('[data-lf="type"]', 'Add the fees — scan the quotation or type them'); return; }
     if (rec.lines.some(l => String(l.type || '').trim() && (l.rate == null || l.rate === 0) && !l.cond)) { const i = f.lines.findIndex(l => String(l.type || '').trim() && !(parseFloat(String(l.rate || '').replace(/,/g, '')) > 0) && !l.cond); miss(host.querySelector(`[data-ql="${i}"] [data-lf="rate"]`), 'A fee has no rate — type it, or set “Charged” to included, if incurred, at cost or to be advised'); return; }
     // 1C85: the same supplier already has a quotation on this route → replace it (with a reason) or keep both
-    if (!f.id && asNew !== true) { const c = conflictsOf(f); if (c.length) { repOpen(f, c); return; } }
+    if (!f.id && asNew !== true && askSame(f, sameAs(f).filter(t => t.k !== 'again' && t.k !== 'like'))) return;   // 1D44
+    if (!f.id && asNew !== true) { const c = conflictsOf(f), old = f.replaceOf && !c.some(x => x.id === f.replaceOf) && S.list.find(x => x.id === f.replaceOf); if (old) c.unshift(old);   // 1D44: “Replace Q…” with other loads or another route was saved as one more quotation, the old one left as it was
+      if (c.length) { repOpen(f, c); return; } }
     if (f.id && !asNew && (f._was === undefined || sigOf(f) !== f._was) && editAsk(f)) return;   // 1D25: an edit is asked for too, with its reason
     S.busy = 'save'; render();
     try {
       if (!f.id && !f.newId && window.BMSession) f.newId = BMSession.id();   // 1D21: sent again after a lost answer it is the same record
-      const d = await api('/api/quote-records', { body: f.id ? { ...payloadOf(f), reason: f.reason || '' } : { ...payloadOf(f), newId: f.newId, ...(f.rev ? { rev: f.rev } : {}) } });
+      const d = await api('/api/quote-records', { body: f.id ? { ...payloadOf(f), reason: f.reason || '' } : { ...payloadOf(f), newId: f.newId, askSame: true, apart: [...new Set([...(f.both || []), ...(asNew === true ? conflictsOf(f).map(x => x.id) : [])])], ...(f.rev ? { rev: f.rev } : {}) } });
       if (f._file) { const F = await keepDoc(d.record.id, f._file); if (F) { d.record.files = F; f._file = null; } }   // 1D41
       if (S.queue && S.form === f) { await qDone('saved', d.record); return; }   // 1D19: the next quotation chosen
       const back = f.fromTrip || null;
@@ -1775,6 +1854,7 @@
         toast(`✓ ${esc(d.record.recordNo)} saved — ${k === 'expired' ? `it ended on ${day(y.validUntil)}, so jobs do not use it` : k === 'future' ? `jobs can use it from ${day(startOf(y))}` : 'jobs on this route can use it'}`, 'good'); }
     } catch (e) {
       S.busy = '';
+      if (e.status === 409 && e.data && e.data.same && S.form === f) { const mine = S.form; await refresh(true); S.form = mine; render(); const T = e.data.same.map(q => ({ x: S.list.find(r => r.id === q.id), k: q.k })).filter(q => q.x); if (T.length) askSame(f, T); else toast(esc(e.message), 'bad'); return; }   // 1D44: somebody saved it meanwhile
       if (e.status === 409 && e.data && e.data.conflict && S.form) { S.stale = { ...e.data.conflict }; render(); host.querySelector('.qr-changed')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Not saved — someone else changed this quote record meanwhile', 'bad'); return; }
       if (e.status === 404 && S.form && S.form.id) { S.stale = { gone: true }; render(); host.querySelector('.qr-changed')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Not saved — this quote record was deleted meanwhile', 'bad'); return; }
       render(); toast(esc(e.message), 'bad');
@@ -1837,6 +1917,8 @@
     host.addEventListener('click', e => {
       const pjs = e.target.closest('[data-qpjsave]'); if (pjs) return saveProject(pjs.dataset.qpjsave); if (e.target.closest('.ql-setpj')) return;
       if (e.target.closest('a[target="_blank"]')) return;   // 1D41: the document opens, not the quotation
+      const sm = e.target.closest('[data-qsame]'); if (sm) return sameDo(sm.dataset.qsame, sm.dataset.id);   // 1D44
+      const tw = e.target.closest('[data-qtwin]'); if (tw) return twinDo(tw.dataset);
       const t = e.target.closest('[data-qa],[data-qhide],[data-qshow],[data-qfhide],[data-qfshow],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qproj],[data-qpjob],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qasklink],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
       // 1D20: the list — how it is looked at, which way, its pages; a route, a supplier, a quotation on a page of its own
@@ -1893,7 +1975,7 @@
     host.addEventListener('input', e => {   // 1C85: the live check of the fees against their total
       if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
       clearTimeout(S._ck); S._ck = setTimeout(() => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); sayLines(S.form);
-        const q = host.querySelector('#qrCounts'); if (q && !q.contains(document.activeElement)) { const h = countsHtml(S.form); if (h !== q._h) { q._h = h; q.innerHTML = h; } } }, 250); });
+        const q = host.querySelector('#qrCounts'); if (q && !q.contains(document.activeElement)) { const h = countsHtml(S.form); if (h !== q._h) { q._h = h; q.innerHTML = h; } } sayKnown(); }, 250); });
     host.addEventListener('input', e => { if (!e.target.matches('[data-fcount]') || !S.form) return; readForm(); setCounts(S.form); });   // 1D24
     // 1D03: a price that was hard to read — typed again, or clicked when it was checked: the mark goes
     const checked = row => { const l = row && S.form && S.form.lines[+row.dataset.ql]; if (!l || !l.doubt) return; readForm(); l.doubt = null;

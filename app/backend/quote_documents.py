@@ -102,6 +102,15 @@ def add(kind, owner, blob, name, actor):
     return of(kind, owner)
 
 
+def move(kind, owner, to):
+    """1D44 · the files of a quotation saved twice go to the one that stays."""
+    with _conn() as c:
+        for r in c.execute('SELECT sha256, ext, name, size_bytes, saved_at, saved_by FROM bm_quote_files WHERE kind=? AND owner_id=?', (kind, owner)).fetchall():
+            c.execute('INSERT INTO bm_quote_files(kind,owner_id,sha256,ext,name,size_bytes,saved_at,saved_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(kind,owner_id,sha256) DO NOTHING', (kind, to) + tuple(r))
+        c.execute('DELETE FROM bm_quote_files WHERE kind=? AND owner_id=?', (kind, owner))
+        c.commit()
+
+
 def forget(kind, owner):
     """The quotation was deleted (the file itself may belong to another one and stays in the store)."""
     with _conn() as c:

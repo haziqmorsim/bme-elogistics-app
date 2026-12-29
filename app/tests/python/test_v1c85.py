@@ -38,9 +38,9 @@ for f in ('web/quote_records.js', 'web/quote_records.css', 'web/quote_record_cal
           'web/quotation_workbench.js', 'web/job_analysis.js', 'web/job_analysis.css', 'web/lorry_view.js', 'web/request_view.js', 'web/left_nav.js', 'web/bm_phone_bar.js',
           'backend/quote_records.py', 'backend/quote_changes.py', 'backend/lorry_quotes.py', 'backend/workflow_notify.py', 'backend/ai_quote_read.py'):
     check('English only: ' + f, not re.search('[㐀-鿿]', read(f)))
-check('the job page loads the calculator before the route quotes, and the new files', 'src="quote_record_calc.js?v=1C85"></script><script src="job_lorry_pick.js?v=1C85"' in wbh
+check('the job page loads the calculator before the route quotes, and the new files', 0 < wbh.index('src="quote_record_calc.js?v=1C85"') < wbh.index('src="job_lorry_pick.js?v=1C85"')
       and all(re.search(re.escape(f) + r'\?v=1C8[5-9]', wbh) for f in ('quotation_workbench.js', 'job_analysis.js', 'job_analysis.css', 'quotation_templates.css')))
-check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'quote_records.js'" in rv)
+check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteSame?[]:['quote_same.js']),...(window.BMProject?[]:['project_no.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),'quote_records.js'" in rv)
 check('the hub loads the new menu', all(re.search(re.escape(f) + r'\?v=1C8[5-9]', idx) for f in ('left_nav.js', 'bm_phone_bar.js', 'lorry_view.js', 'request_view.js', 'bm_notify.js')))
 
 # ── "Quote Data" in the menu, Quote records first ──────────────────────────────────────────────────────────
@@ -75,7 +75,7 @@ check('a phone: the form never wider than the screen', '.qr-app .qr-fees,.qr-app
 
 # ── a conflict: replace with a reason, rate by rate ────────────────────────────────────────────────────────
 check('the same supplier on the same route: shown while filling in, asked on saving', 'function conflictsOf(f)' in qr and 'class="qr-conflict"' in qr
-      and "if (!f.id && asNew !== true) { const c = conflictsOf(f); if (c.length) { repOpen(f, c); return; } }" in qr)
+      and 'if (!f.id && asNew !== true) { const c = conflictsOf(f), old = f.replaceOf' in qr and 'if (c.length) { repOpen(f, c); return; } }' in qr)
 check('the review: each fee beside the one it replaces (up, down, unchanged, new, left out), the whole quotation before and after, the reason required',
       'Overwrite ${esc(x.recordNo)} with the new quotation?' in qr and 'D.diff(x.lines, g.lines)' in qr and 'D.chips(sum)' in qr and 'qr-mtot' in qr
       and 'Why is it replaced?' in qr and 'data-rep="go"' in qr and 'data-rep="keep"' in qr and '/replace`' in qr)

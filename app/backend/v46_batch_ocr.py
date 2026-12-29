@@ -55,7 +55,9 @@ def _run_page(temp_name, page_index, light=False, ai=False, force2=False, keep_o
         command=[sys.executable, worker, temp_name, str(page_index+1)]
         opts={'stdout':subprocess.PIPE,'stderr':subprocess.PIPE,
               'text':True,'cwd':str(Path(__file__).resolve().parent.parent),
-              'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',**({'BM_NO_REREAD':'1'} if light else {}),
+              'env':dict(os.environ,BM_OCR_PREFETCH='0',OMP_THREAD_LIMIT='1',
+                         **({'BM_SIDE':'0'} if _WORKERS._value<5 else {}),      # 1D44: several pages at once: each keeps to one processor
+                         **({'BM_NO_REREAD':'1'} if light else {}),
                          **({'BM_AI_DEFER_FULL':'1'} if ai else {'BM_AI_PAGE_READ':'0'}),
                          # 1C85 (5): the page's text lines come back with it — an invoice printed over several pages is
                          # proved with all its pages together (document_table_check); dropped after that check

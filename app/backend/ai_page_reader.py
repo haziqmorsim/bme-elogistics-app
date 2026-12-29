@@ -173,7 +173,10 @@ def encode(img, most=1.6):
         img = img.resize(size, Image.LANCZOS)
     buf = io.BytesIO()
     if not colour:
-        img.save(buf, format='PNG', compress_level=6)
+        img.save(buf, format='PNG', compress_level=3)                    # 1D44: the same picture, packed in half the time …
+        if buf.tell() > 2_600_000:                                      # … and packed tighter only when it is large
+            buf = io.BytesIO()
+            img.save(buf, format='PNG', compress_level=6)
     if colour or buf.tell() > 2_600_000:
         buf = io.BytesIO()
         img.save(buf, format='JPEG', quality=92, subsampling=0)

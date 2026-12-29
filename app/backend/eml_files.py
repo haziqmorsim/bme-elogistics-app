@@ -140,6 +140,11 @@ def read_eml(blob):
 
 
 def read(blob, name=''):
+    import just_read
+    return just_read.again('mail', blob, str(name or '')[-5:].lower(), lambda: _read(blob, name))      # 1D44
+
+
+def _read(blob, name=''):
     if is_mail(blob, name) == 'eml':
         return read_eml(blob)
     import ole_files

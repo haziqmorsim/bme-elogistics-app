@@ -690,6 +690,45 @@ def _mail_told(blob, name):
         return {}
 
 
+_WARM = threading.Lock()
+
+
+def warm():
+    """1D44 · a server that has just started reads its first quotation two seconds slower than the next: its readers are loaded then. Quote Data asks
+    for it while the person is still choosing the file. → seconds it took (0: warm already)."""
+    if not _WARM.acquire(blocking=False):
+        return 0.0
+    if warm.done:
+        _WARM.release()
+        return 0.0
+    t0 = time.time()
+    try:
+        import pymupdf as fitz
+        import quote_text_read as QT
+        with fitz.open() as pdf:
+            page = pdf.new_page()
+            for i, row in enumerate((('QUOTATION', '', '', ''), ('Description', 'Unit', 'Qty', 'Rate (RM)'), ('Ocean freight Port Klang to Kuching', 'container', '1', '100.00'), ('Documentation fee', 'set', '1', '50.00'), ('Total', '', '', '150.00'))):
+                for j, t in enumerate(row):
+                    page.insert_text((50 + 150 * j, 80 + 20 * i), t)
+            blob = pdf.tobytes()
+        import ai_usage      # noqa: F401
+        _mail_told(blob, 'warm.pdf')
+        _blocks_for(blob, 'warm.pdf')
+        own = QT.exact_look(blob, 'warm.pdf')
+        if own:
+            settled(QT.read(blob, 'warm.pdf', doc=own['doc'])['record'], own)
+        import ai_agent, ai_answer_cache, ai_page_reader, eml_files, page_image, price_scope, route_side      # noqa: E401, F401
+        warm.done = True
+    except Exception:  # noqa: BLE001 — the first quotation is only slower
+        pass
+    finally:
+        _WARM.release()
+    return round(time.time() - t0, 2)
+
+
+warm.done = False
+
+
 def read_saving(blob, name='', later=False, split=False):
     """1D36 · right, quick, and for as little credit as the file allows. Two ways, never one after the other in vain:
       · a file with its own text whose fees the system can prove (they come to the printed total to the cent, every price is in a fee):

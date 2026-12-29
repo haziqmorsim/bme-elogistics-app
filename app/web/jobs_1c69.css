@@ -121,3 +121,12 @@ html body #approvalPanel .qx-fc-opt{font-size:12.5px;opacity:.75;flex:1 1 260px}
    wrap inside the cell when the column is narrow (phone, many suppliers) */
 html body #quoteEditor .quote-grid td.amount .qi-add.hint,html body #quoteEditor .quote-grid td.amount .qi-chip,html body #quoteEditor .quote-grid td.amount .qi-in{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:center;box-sizing:border-box}
 html body #quoteEditor .quote-grid td.amount .qi-est{display:block;max-width:100%;overflow-wrap:anywhere}
+/* 1D44 · Start a job: who it is for on one line, from where to where on the next, the cargo under it (nine boxes in fours left one alone) */
+@media (min-width:1101px){.qt-grid.qs-grid.qs-project{grid-template-columns:repeat(12,minmax(0,1fr))!important}
+ .qt-grid.qs-grid.qs-project>label{grid-column:span 3}
+ .qt-grid.qs-grid.qs-project>label:is(:has(#qtBProject),:has(#qtBPickup),:has(#qtBCustomer),:has(#qtBSite),:has(#qtBDelivery)){grid-column:span 4}
+ .qt-grid.qs-grid.qs-project>label:is(:has(#qtBOrigin),:has(#qtBDestination)){grid-column:span 6}
+ .qt-grid.qs-grid.qs-project:has(#qtBDelivery)>label:is(:has(#qtBOrigin),:has(#qtBDestination)){grid-column:span 4}}
+@media (max-width:640px){.qt-grid.qs-grid.qs-project{grid-template-columns:repeat(2,minmax(0,1fr))!important}.qt-grid.qs-grid.qs-project>label{grid-column:1/-1}
+ .qt-grid.qs-grid.qs-project>label:is(:has(#qtBTerm),:has(#qtBCbm),:has(#qtBWeight),:has(#qtBTrips)){grid-column:span 1}}
+html body .qt-tabs{flex:none}

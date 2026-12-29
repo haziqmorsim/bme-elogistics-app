@@ -652,6 +652,15 @@ def _cannot_open(blob, low):
 
 
 def extract(blob, name='', store=True, with_pages=False, ai=True):
+    if blob and not store and not ai and with_pages and len(blob) <= MAX_BYTES:
+        # 1D44: asked for again and again while one file is read (a workbook was opened six times)
+        import just_read
+        import quote_pages
+        return just_read.again('extract', blob, (str(name or ''), bool(getattr(quote_pages.ONCE, 'on', False))), lambda: _extract(blob, name, store, with_pages, ai))
+    return _extract(blob, name, store, with_pages, ai)
+
+
+def _extract(blob, name='', store=True, with_pages=False, ai=True):
     if not blob:
         raise ValueError('Empty file')
     if len(blob) > MAX_BYTES:

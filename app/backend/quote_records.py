@@ -310,7 +310,8 @@ def hide(rec_id, ats, hidden, rev, actor):
 
 def set_project(rec_id, project, rev, actor):
     """The project number of a quotation saved before one was needed, typed in the list. Nothing else changes."""
-    project = _clean(project, 60)
+    import project_no
+    project = project_no.shown(_clean(project, 60))                     # 1D44: pb0958 and PB 0958 are kept as PB0958
     if not project:
         raise ValueError(NEED_PROJECT)
 
@@ -353,6 +354,14 @@ class Conflict(Exception):
     def __init__(self, message, info):
         super().__init__(message)
         self.info = info
+
+
+class SavedAlready(Exception):
+    """1D44 (asked): the same quotation is in Quote Data already. Nothing is saved; `same`: [{'id', 'recordNo', 'k', 'by', 'at'}]. The person says
+    whether it is another one (the page sends it again with 'apart') or not."""
+    def __init__(self, same):
+        super().__init__('This quotation is saved already as %s. Nothing was saved.' % ', '.join(str(x['recordNo']) for x in same))
+        self.same = same
 
 
 # 1C93: what a person edits on the form — only a change of these makes a new revision (withdrawn / restored, reviews,
@@ -477,7 +486,8 @@ def save(data, actor, need_project=True):
         raise ValueError('From and To are required')
     if _key(origin) == _key(dest):
         raise ValueError('From and To cannot be the same place')
-    project = _clean(data.get('project'), 60).upper()
+    import project_no
+    project = project_no.shown(_clean(data.get('project'), 60))           # 1D44
     if need_project and not project:                   # 1D41 (asked): a job finds its quotations by it
         raise ValueError(NEED_PROJECT)
     try:
@@ -526,6 +536,17 @@ def save(data, actor, need_project=True):
         src = data.get('source')
         if isinstance(src, dict) and not rec.get('source'):
             rec['source'] = {'sha': _clean(src.get('sha'), 64), 'name': _clean(src.get('name'), 200), 'ai': bool(src.get('ai'))}
+        apart = [a for a in dict.fromkeys(_clean(a, 40) for a in (data.get('apart') if isinstance(data.get('apart'), list) else [])[:20]) if a]
+        if apart:                                                       # 1D44: said to be another quotation than these
+            rec['apart'] = list(dict.fromkeys(list(rec.get('apart') or []) + apart))[:20]
+        if not old and data.get('askSame'):
+            import quote_documents
+            import quote_same
+            docs = quote_documents.of_all('record')
+            same = quote_same.among({**rec, 'id': ''}, [{**x, 'files': docs.get(x['id']) or []} for x in rows if x['id'] not in apart])
+            if same:
+                c.rollback()
+                raise SavedAlready(same)
         for k in ('id', 'updatedAt', 'state'):
             rec.pop(k, None)
         if old:
@@ -633,7 +654,8 @@ def replace(rec_id, data, reason, actor):
         if away:
             rec['hiddenLines'] = away
         if _clean(data.get('project'), 60) and not rec.get('project'):
-            rec['project'] = _clean(data.get('project'), 60).upper()
+            import project_no
+            rec['project'] = project_no.shown(_clean(data.get('project'), 60))
         for k in SHIPMENT_KEYS:          # 1C85: the new quotation's details (the cargo, the term …) when it says them
             if k in data:
                 rec.pop(k, None)
@@ -673,6 +695,47 @@ def _update(rec_id, actor, fn, action):
         audit_actor.log_event(c, 'quote_record', rec_id, action, actor, detail={'recordNo': rec.get('recordNo')})
         c.commit()
     return get(rec_id)
+
+
+def set_apart(rec_id, other, actor):
+    """1D44 · two quotations that look the same are two: neither is called a copy of the other any more."""
+    if not other or other == rec_id or not get(other):
+        raise KeyError('Quote record not found')
+
+    def go(rec):
+        rec['apart'] = list(dict.fromkeys(list(rec.get('apart') or []) + [other]))[:20]
+    return _update(rec_id, actor, go, 'APART')
+
+
+def merge(keep_id, copy_id, actor):
+    """1D44 · one quotation saved twice becomes one: the record that stays keeps its number, its prices and its history, takes the document of the
+    copy and what it did not know itself (its project, the contact, the file read), and the copy is deleted. The audit log keeps the copy."""
+    if str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
+        raise PermissionError('Only a manager, the COO or an administrator can delete a quote record')
+    if keep_id == copy_id:
+        raise ValueError('Choose two quote records')
+    import quote_documents
+    now = _now()
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        got = {i: json.loads(p) for i, p in c.execute('SELECT id,payload FROM bm_quote_records WHERE id IN (?,?)', (keep_id, copy_id)).fetchall()}
+        if len(got) < 2:
+            c.rollback()
+            raise KeyError('One of the two quote records is not there any more')
+        a, b = got[keep_id], got[copy_id]
+        took = [k for k in ('project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'source', 'notes') + SHIPMENT_KEYS if not a.get(k) and b.get(k)]
+        a.update({k: b[k] for k in took})
+        a['apart'] = [x for x in a.get('apart') or [] if x != copy_id]
+        if not a['apart']:
+            a.pop('apart')
+        a.update({'updatedBy': audit_actor.actor_name(actor), 'rev': max(1, _rev(a.get('rev')) + 1), 'revAt': now, 'revBy': audit_actor.actor_name(actor)})
+        c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(a, ensure_ascii=False), now, keep_id))
+        c.execute('DELETE FROM bm_quote_records WHERE id=?', (copy_id,))
+        audit_actor.log_event(c, 'quote_record', keep_id, 'MERGE', actor, detail={'recordNo': a.get('recordNo'), 'copy': b.get('recordNo'), 'took': took})
+        audit_actor.log_event(c, 'quote_record', copy_id, 'DELETE', actor, before=b, detail={'recordNo': b.get('recordNo'), 'supplier': b.get('supplier'), 'mergedInto': a.get('recordNo')})
+        c.commit()
+    quote_documents.move('record', copy_id, keep_id)
+    return get(keep_id)
 
 
 def delete(rec_id, actor):

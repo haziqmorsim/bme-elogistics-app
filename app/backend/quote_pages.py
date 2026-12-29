@@ -1211,7 +1211,7 @@ def image_pages(blob, name='picture', ai=True):
     if why:
         page['aiWhy'] = why
     # 1C23: a picture with prices on it (a quotation table) is read in more ways — see _alternate_readings
-    if _priced(words):
+    if _priced(words) and not getattr(ONCE, 'on', False):
         if os.environ.get('BM_HOSTED') == '1':
             # 1C26 cloud (one CPU): the three extra readings are made only when the page finds that the normal reading
             # does not add up to the printed total (quotation_workbench.js asks /supplier-quote/alternates)
@@ -1345,7 +1345,9 @@ def pdf_pages(blob, ocr=True, ai=True):
                 flat = [types.SimpleNamespace(rect=types.SimpleNamespace(width=float(p.rect.width))) for _, p in todo]      # all that is asked of a page once its picture is made
                 halt = getattr(ocr_timeouts.HALT, 'now', None)
                 # (1D38: the pictures are made: others may read their PDF meanwhile — three photographed pages held everybody up for half a minute)
-                with pdf_turn.away(), ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 2, len(todo)))) as pool:
+                import side_by_side
+                n_ = max(1, min(4, os.cpu_count() or 2, len(todo)))
+                with pdf_turn.away(), side_by_side.busy(n_ - 1), ThreadPoolExecutor(max_workers=n_) as pool:
                     def one(pi):
                         ocr_timeouts.HALT.now = halt
                         try:

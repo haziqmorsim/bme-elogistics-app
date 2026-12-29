@@ -394,17 +394,22 @@ def _second_try(pic, data, most=8):
             if run and sum(data['width'][j] for j in run) >= 1.6 * h:
                 runs.append((run, h, mid))
             run = [i] if bad else []
-    for run, h, mid in runs[:most]:
-        x0, x1 = min(data['left'][i] for i in run), max(data['left'][i] + data['width'][i] for i in run)
+    ends = [(min(data['left'][i] for i in run), max(data['left'][i] + data['width'][i] for i in run)) for run, _h, _m in runs[:most]]
+
+    def look(x0, x1, h, mid, to):
         crop = pic.crop((max(0, x0 - int(.5 * h)), max(0, int(mid - 1.05 * h)), min(pic.width, x1 + int(.5 * h)), min(pic.height, int(mid + 1.05 * h))))
+        f = to / max(1.0, h)
+        im = ImageOps.expand(crop.resize((max(1, int(crop.width * f)), max(1, int(crop.height * f))), Image.LANCZOS), 20, 255)
+        return re.sub(r'\s+', ' ', pytesseract.image_to_string(im, config='--psm 7 --oem 1', lang='eng', timeout=8)).strip()
+    import side_by_side
+    tries = side_by_side.run([lambda a=a, r=r, to=to: look(a[0], a[1], r[1], r[2], to) for a, r in zip(ends, runs) for to in (44.0, 33.0)])      # 1D44
+    for n_, (run, h, mid) in enumerate(runs[:most]):
+        x0, x1 = ends[n_]
         said = []
-        for to in (44.0, 33.0):
-            f = to / max(1.0, h)
-            im = ImageOps.expand(crop.resize((max(1, int(crop.width * f)), max(1, int(crop.height * f))), Image.LANCZOS), 20, 255)
-            try:
-                said.append(re.sub(r'\s+', ' ', pytesseract.image_to_string(im, config='--psm 7 --oem 1', lang='eng', timeout=8)).strip())
-            except Exception:  # noqa: BLE001
+        for ok, t in tries[2 * n_:2 * n_ + 2]:
+            if not ok:
                 break
+            said.append(t)
         fine = lambda t: len(re.sub(r'\W', '', t)) >= 2 and re.fullmatch(r"[\w .,/&()'%+:-]+", t)
         took = said[0] if len(said) == 2 and said[0] == said[1] and fine(said[0]) else ''
         if not took and said:                                              # words: the look with the most real words in it, when they are many more than before
@@ -584,30 +589,41 @@ def page_words(img, page_width=595.0, width=None, most=3, seconds=60.0):
     after the second when it would take the page over its time (page_clock)."""
     import time
     import page_words as PW
+    import side_by_side
     t0, keep, got, lines = time.time(), {}, [], []
     room = page_clock.target() - 1.5 - min(3.0, page_clock.spent())
     ways = ['plain', 'larger', 'columns', 'soft', 'smaller']
     make = variants(img, width)
     if coloured(img):
         ways.insert(2, 'with ink')
-    for name in ways:
+
+    def one(name):
         fn, cfg = make[name]
-        try:
-            pic = keep.get(fn.__name__)
-            if pic is None:
-                pic = keep[fn.__name__] = _wiped(fn(), keep)
-            if pic is None:
-                continue
-            pic, data = _plain_zeros(pic, cfg, _data(pic, cfg), keep)
-            keep[fn.__name__] = pic
-            if name in ('plain', 'larger'):
-                data = _second_try(pic, data)
-            ws, ln = PW.of(data, pic.width / page_width)
-        except Exception:  # noqa: BLE001 — a reading that took too long: the next one
+        pic = keep.get(fn.__name__)
+        if pic is None:
+            pic = keep[fn.__name__] = _wiped(fn(), keep)
+        if pic is None:
+            return None
+        pic, data = _plain_zeros(pic, cfg, _data(pic, cfg), keep)
+        keep[fn.__name__] = pic
+        if name in ('plain', 'larger'):
+            data = _second_try(pic, data)
+        return PW.of(data, pic.width / page_width)
+    ahead = {}
+    for at, name in enumerate(ways):
+        if name not in ahead:
+            # 1D44: after the first one (it says how the page's 0s are printed) the next two side by side, when a processor is free
+            pair = ways[at:at + 2] if len(got) == 1 and most >= 3 and side_by_side.free() else [name]
+            ahead.update(zip(pair, side_by_side.run([lambda n=n: one(n) for n in pair])))
+        ok, read = ahead[name]
+        if not ok or read is None:                                       # a reading that took too long, or none of this kind: the next one
             continue
+        ws, ln = read
         if ws:
             got.append(ws)
             lines.append(ln)
+        if at + 1 < len(ways) and ways[at + 1] in ahead:
+            continue                                                     # read already
         n = len(got)
         if n >= most + 2 or time.time() - t0 > seconds and n or n >= 2 and (time.time() - t0) * (n + 1) / n > room:
             break
@@ -866,13 +882,10 @@ def _looks(crop, h, block=False):
     f = 46.0 / max(1.0, h)
     big = ImageOps.expand(ImageOps.autocontrast(crop.resize((max(1, int(crop.width * f)), max(1, int(crop.height * f))), Image.LANCZOS), cutoff=1), 24, 255)
     small = ImageOps.expand(ImageOps.autocontrast(crop.resize((max(1, int(crop.width * f * .68)), max(1, int(crop.height * f * .68))), Image.LANCZOS), cutoff=1), 18, 255)
-    out = []
-    for im, psm in ((big, 7), (small, 7), (big.filter(ImageFilter.GaussianBlur(1.6)), 7)) + (((small, 6),) if block else ()):
-        try:
-            out.append(re.sub(r'\s+', ' ', pytesseract.image_to_string(im, config='--psm %d --oem 1' % psm, lang='eng', timeout=8)).strip())
-        except Exception:  # noqa: BLE001
-            continue
-    return out
+    import side_by_side
+    ways = ((big, 7), (small, 7), (big.filter(ImageFilter.GaussianBlur(1.6)), 7)) + (((small, 6),) if block else ())
+    got = side_by_side.run([lambda im=im, psm=psm: re.sub(r'\s+', ' ', pytesseract.image_to_string(im, config='--psm %d --oem 1' % psm, lang='eng', timeout=8)).strip() for im, psm in ways])
+    return [t for ok, t in got if ok]
 
 
 # ── the readings of one page put together ───────────────────────────────────────────────────────────────────

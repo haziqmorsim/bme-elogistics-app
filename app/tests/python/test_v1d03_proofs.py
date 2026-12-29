@@ -284,7 +284,7 @@ check('the invoice page says what to check in one short line and beside the fiel
 check('... and a tonnage or a description that is hard to read', 'hard to read|check the tonnage|' in wb)
 check('the quotation form shows a number read in two ways and a date of years ago', 'f.refOther' in qr and 'Quotation number — or' in qr and 'oldDate(f)' in qr)
 
-check('the quotation form says that the same file or number is saved already, on any route', 'function twinsOf(f)' in qr and 'This quotation is already saved in' in qr)
+check('the quotation form says that the same file or number is saved already, on any route', 'function sameAs(f)' in qr and 'You have this quotation already:' in qr and 'It is the same file.' in qr)
 
 # ── 1D04 · a page in about ten seconds ────────────────────────────────────────────────────────────
 import random

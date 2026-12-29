@@ -276,7 +276,7 @@ function tripForm(){
   return `<form class="tr-form" data-form novalidate${S.busy==='save'?' inert':''}>${S.conflict?conflictHtml():''}${S.gone?goneHtml():''}
     <div class="tr-grid">
       <label class="tr-field"><span>Customer <em>*</em></span><input name="customer" value="${esc(f.customer)}" placeholder="Customer / oil mill" list="trCustomers" autocomplete="off" required ${ro?'disabled':''}></label>
-      <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" list="trProjects" autocomplete="off" ${ro?'disabled':''}></label>
+      <label class="tr-field"><span>Project No.</span><input name="project" value="${esc(f.project)}" placeholder="Optional, e.g. PB0000" data-pj list="trProjects" autocomplete="off" ${ro?'disabled':''}></label>
     </div>
     <div class="tr-route">
       <label class="tr-field"><span>From <em>*</em></span><input name="origin" data-place="origin" value="${esc(f.origin)}" placeholder="Type a town, port, estate or postcode" autocomplete="off" required ${ro?'disabled':''}></label>

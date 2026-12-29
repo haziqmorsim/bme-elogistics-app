@@ -215,7 +215,7 @@ def _what(data):
     load, fees = _load(data.get('load') if isinstance(data.get('load'), dict) else {}), _fees(data.get('fees'))
     geo = lambda k: data.get(k) if isinstance(data.get(k), dict) else None
     return {'origin': o, 'destination': d, 'originGeo': geo('originGeo'), 'destinationGeo': geo('destinationGeo'), 'direction': data.get('direction') if data.get('direction') in ('Export', 'Import', 'Domestic') else '',
-            'load': load, 'fees': fees, 'readyDate': _date(data.get('readyDate'), 'Cargo ready'), 'project': _clean(data.get('project'), 60).upper(), 'message': _text(data.get('message'), 600)}
+            'load': load, 'fees': fees, 'readyDate': _date(data.get('readyDate'), 'Cargo ready'), 'project': __import__('project_no').shown(_clean(data.get('project'), 60)), 'message': _text(data.get('message'), 600)}
 
 
 def _last_day(v):
