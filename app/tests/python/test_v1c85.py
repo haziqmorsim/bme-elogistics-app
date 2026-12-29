@@ -45,9 +45,9 @@ check('the hub loads the new menu', all(re.search(re.escape(f) + r'\?v=1C8[5-9]'
 
 # ── "Quote Data" in the menu, Quote records first ──────────────────────────────────────────────────────────
 check('the menu says Quote Data', "btn.textContent='Quote Data'" in lv and "labels={lorry:'Quote Data'," in nav and 'Quote Data' in pb)
-check('its tabs: Quote records | Lorry Quotes (Quote records first, on both pages)',
-      lv.index('data-lq-tab="records"') < lv.index('data-lq-tab="lorry" aria-selected') and rv.index('data-rq="records" aria-selected="true">Quote records') < rv.index('data-rq="lorry"'))
-check('it opens on the tab used last — Quote records the first time', "return t==='lorry'||t==='asked'?t:'records'}" in lv
+check('its tabs: Quote records | Compare | Price Requests (1D42: Compare in the place of Lorry Quotes), on both pages',
+      lv.index('data-lq-tab="records"') < lv.index('data-lq-tab="compare"') < lv.index('data-lq-tab="asked"') and rv.index('data-rq="records" aria-selected="true">Quote records') < rv.index('data-rq="compare"') and '>Lorry Quotes</button>' not in lv + rv)
+check('it opens on the tab used last — Quote records the first time', "return t==='asked'?t:'records'}" in lv
       and "if(b.dataset.view==='lorry'){e.preventDefault();e.stopImmediatePropagation();open();}" in lv and "localStorage.setItem('bm.qd.tab','records')" in rv)
 
 # ── Quote records: the forwarders' format ──────────────────────────────────────────────────────────────────

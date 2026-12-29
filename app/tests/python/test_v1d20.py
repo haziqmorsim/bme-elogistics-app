@@ -63,7 +63,7 @@ for name, src in (('Quote records', rec), ('Lorry Quotes', lorry)):
     check(f'{name}: the ways of looking at the list, the states, the order and the pages are the shared ones', all(k in src for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(')), [k for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(') if k not in src])
 check('a route, a supplier and a quotation are pages the browser knows: Back and F5', all("UI.pages('" + k in s and 'NAV.open(' in s and 'NAV.now()' in s for k, s in (('records', rec), ('lorry', lorry))))
 check('… also from one tab to the other', 'if (m.tab) m.tab();' in ui and 'tab: () =>' in rec and 'tab:()=>' in lorry)
-check('the tab clicked again goes back to the list', 'window.BMQuoteRecords.home()' in rview and 'window.BMLorryQuotes.home()' in lview)
+check('the tab clicked again goes back to the list', 'window.BMQuoteRecords.home()' in rview)
 check('the message that asks for new rates is sent as it was changed on the page', "window.BMQuoteData.send(d.lqSend,ta.value" in lorry and 'window.BMQuoteData.send(d.qasksend, b.value' in rec)
 check('what is not used any more is gone from the style sheets', not re.search(r'\.qr-(gantt|kpis|route2|hero2)\b', read('web/quote_records.css')) and not re.search(r'\.lq-(kpis|route2|offers|chart)\b', read('web/lorry_quotes.css')))
 check('a laptop: the heading on one line and the names of the fields inside them, so that the list is seen at once', '@media (min-width:900px) and (max-height:820px){' in css)

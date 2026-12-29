@@ -170,8 +170,8 @@ check('… the details table is compact and its dates sit beside the price',
 check('Jobs editor: empty UOM boxes no longer say "UOM" in every cell; the SST note once',
       'input[data-key="uom"]:not([data-source-hint])::placeholder{color:transparent!important}' in wbcss
       and '#supplierTotals .total-card:not(:first-child) .tax-basis-audit{display:none!important}' in wbcss)
-check('a job\'s "Lorry rates for this route" opens Lorry Quotes › Plan a trip with its origin and destination (only where the menu has Lorry Quotes)',
-      'id="qxLorryRates" hidden' in qhtml and "h.BMLorryView.go({plan:{from:v('origin'),to:v('destination'),date:v('date'),t:kg>0?" in wb
+check('a job\'s "Lorry rates for this route" shows the lorry quotations for its destination (1D42; only where the menu has Quote Data)',
+      'id="qxLorryRates" hidden' in qhtml and "h.BMRequestView.lorries(v('destination')" in wb
       and "if(msg.plan){S.plan.from=" in lq and 'a job dated in the past: plan for today' in lq)
 check('new files are fetched (versions)', re.search(r'quotation_workbench\.css\?v=1C(7[89]|[89]\d)', qhtml) and re.search(r'quotation_workbench\.js\?v=1C(7[89]|[89]\d)', qhtml)
       and re.search(r'packing_view\.js\?v=1C(7[89]|[89]\d)', idx) and re.search(r'lorry_view\.js\?v=1C(7[89]|[89]\d)', idx))   # 1C79 or later

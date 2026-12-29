@@ -10,14 +10,14 @@ btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
 // Quote records is the second tab of this page (Request › Quote records before)
 const after=nav.querySelector('.viewtab[data-view="request"]')||nav.querySelector('.viewtab[data-view="quotation"]')||nav.querySelector('.viewtab[data-view="delivery"]');if(after)after.after(btn);else nav.append(btn);
 const root=document.createElement('section');root.id='lorryView';root.className='hide';root.setAttribute('aria-label','Quote Data');
-root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="lorry" aria-selected="true">Lorry Quotes</button><button type="button" role="tab" data-lq-tab="asked" aria-selected="false">Price Requests</button></div><div id="lqApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div><div id="pqApp" hidden><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
-root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='asked')return asked();if(b.dataset.lqTab==='lorry'){if(e.isTrusted&&b.getAttribute('aria-selected')==='true'&&window.BMLorryQuotes&&mounted){window.BMLorryQuotes.home();return}return show()}   // 1D20: the tab clicked again goes back to the list
+root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="compare" aria-selected="false">Compare</button><button type="button" role="tab" data-lq-tab="asked" aria-selected="false">Price Requests</button></div><div id="lqApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div><div id="pqApp" hidden><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
+root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='asked')return asked();if(b.dataset.lqTab==='compare'){try{window.BMRequestView&&window.BMRequestView.compare()}catch(_){}return}   // 1D42: Compare in the place of Lorry Quotes (a quote record can be a lorry's too); its old lists open from Quote records
  remember('records');try{window.BMRequestView&&window.BMRequestView.records()}catch(_){}});
 /* 1C85 · Quote Data opens on the tab used last — Quote records the first time */
 function remember(t){try{localStorage.setItem('bm.qd.tab',t)}catch(_){}}
-function lastTab(){try{const t=localStorage.getItem('bm.qd.tab');return t==='lorry'||t==='asked'?t:'records'}catch(_){return 'records'}}
+function lastTab(){try{const t=localStorage.getItem('bm.qd.tab');return t==='asked'?t:'records'}catch(_){return 'records'}}
 function open(){if(lastTab()==='records'&&window.BMRequestView&&window.BMRequestView.records){window.BMRequestView.records();return}tabNow()}
-function tabNow(){const t=lastTab();t==='asked'?asked():show()}
+function tabNow(){lastTab()==='asked'?asked():(window.BMRequestView&&window.BMRequestView.records?window.BMRequestView.records():show())}
 const anchor=$('deliveryView')||$('workOrderView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');

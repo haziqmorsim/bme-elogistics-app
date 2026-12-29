@@ -7,7 +7,7 @@ const groups = [
   ['Procurement', {
     quotation: ['Jobs', 'Build, compare and send jobs for approval'],
     verification: ['AI Verification', 'Check supplier invoices against the job'],
-    quotedata: ['Quote Data', 'Quote records and Lorry Quotes (Jobs can still read the rates it compares)']
+    quotedata: ['Quote Data', 'Quote records, Compare and Price Requests (Jobs can still read the rates it compares)']
   }],
   ['Shipping', {
     workorder: ['Work Orders', 'Subcontract work orders (Jobs still shows the status of its own)'],

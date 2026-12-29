@@ -11,9 +11,9 @@ const q=nav.querySelector('.viewtab[data-view="quotation"]');if(q)q.after(btn);e
 // top; this page is its Quote records tab (and a request opened from an old link still opens here)
 btn.classList.add('bm-merged');btn.setAttribute('aria-hidden','true');btn.tabIndex=-1;btn.style.setProperty('display','none','important');
 const root=document.createElement('section');root.id='requestView';root.className='hide';root.setAttribute('aria-label','Transport requests');
-root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-rq="records" aria-selected="true">Quote records</button><button type="button" role="tab" data-rq="lorry" aria-selected="false">Lorry Quotes</button><button type="button" role="tab" data-rq="asked" aria-selected="false">Price Requests</button><button type="button" role="tab" data-rq="requests" aria-selected="false" hidden>Request</button></div><div id="trApp" hidden></div><div id="qrApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
+root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-rq="records" aria-selected="true">Quote records</button><button type="button" role="tab" data-rq="compare" aria-selected="false">Compare</button><button type="button" role="tab" data-rq="asked" aria-selected="false">Price Requests</button><button type="button" role="tab" data-rq="requests" aria-selected="false" hidden>Request</button></div><div id="trApp" hidden></div><div id="qrApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
 // 1C52: Requests | Quote records (supplier rates per From → To route, used to compare the suppliers of a request)
-root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)return;try{if(b.dataset.rq==='records')localStorage.setItem('bm.qd.tab','records')}catch(_){}if(b.dataset.rq==='asked'){try{window.BMLorryView&&window.BMLorryView.asked()}catch(_){}return}if(b.dataset.rq==='lorry'){try{window.BMLorryView&&window.BMLorryView.show()}catch(_){}return}const rec=b.dataset.rq==='records';
+root.addEventListener('click',e=>{const b=e.target.closest('[data-rq]');if(!b)return;try{if(b.dataset.rq==='records')localStorage.setItem('bm.qd.tab','records')}catch(_){}if(b.dataset.rq==='asked'){try{window.BMLorryView&&window.BMLorryView.asked()}catch(_){}return}if(b.dataset.rq==='compare'){compare();return}if(b.dataset.rq==='records'&&window.BMQuoteRecords&&window.BMQuoteRecords.comparing&&window.BMQuoteRecords.comparing()&&$('qrApp').dataset.on&&!$('qrApp').hidden){window.BMQuoteRecords.home();return}const rec=b.dataset.rq==='records';
  if(rec&&e.isTrusted&&b.getAttribute('aria-selected')==='true'&&window.BMQuoteRecords&&$('qrApp').dataset.on){window.BMQuoteRecords.home();return}   // 1D20: the tab clicked again goes back to the list
  root.querySelector('[data-rq="requests"]').hidden=rec;root.querySelectorAll('[data-rq]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));$('trApp').hidden=rec;$('qrApp').hidden=!rec;
  if(rec)load().then(()=>{if(!window.BMQuoteRecords)return;if(!$('qrApp').dataset.on){$('qrApp').dataset.on='1';window.BMQuoteRecords.mount($('qrApp'))}else window.BMQuoteRecords.refresh()});else if(window.BMTripRequests&&window.BMTripRequests.refresh)window.BMTripRequests.refresh()});
@@ -68,7 +68,11 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#request'&&!btn.hi
 function openQuoteRecord(id){if(closed())return;tab('records');load().then(()=>{const go=(n=0)=>{if(window.BMQuoteRecords&&window.BMQuoteRecords.open&&$('qrApp').dataset.on){window.BMQuoteRecords.open(id);return}if(n<25)setTimeout(()=>go(n+1),160)};go()});try{window.scrollTo({top:0,behavior:'smooth'})}catch(_){}}
 /** 1C84 · Lorry Quotes › Quote records */
 function records(){if(closed())return;tab('records');try{window.scrollTo({top:0})}catch(_){}}
-window.BMRequestView={show,hide,newQuoteRecord,openRequest,openQuoteRecord,records};
+/** 1D42 · the Compare tab (in the place of Lorry Quotes), and the lorry quotations of a job's route */
+function inside(fn){load().then(()=>{const go=(n=0)=>{if(window.BMQuoteRecords&&window.BMQuoteRecords.compare&&$('qrApp').dataset.on)fn();else if(n<25)setTimeout(()=>go(n+1),160)};go()})}
+function compare(){if(closed())return;try{localStorage.setItem('bm.qd.tab','records')}catch(_){}tab('records');inside(()=>window.BMQuoteRecords.compare())}
+function lorries(q){if(closed())return;tab('records');inside(()=>window.BMQuoteRecords.lorries(q))}
+window.BMRequestView={show,hide,newQuoteRecord,openRequest,openQuoteRecord,records,compare,lorries};
 // 1C92: on load the link waits for the hub to finish starting and for the page rights (up to 20 s), as the Deliveries
 // link does — it gave up after 0.4 s, so on a slow start (the cloud server waking up) the link opened Journey instead.
 // A page picked meanwhile wins.

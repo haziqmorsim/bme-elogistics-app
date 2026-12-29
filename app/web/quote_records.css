@@ -877,3 +877,5 @@ html body .qr-app .qr-docadd{cursor:pointer}
 .qr-app #qrFees .qr-slips{margin:10px 0 0}
 .qr-app .qr-warn{color:#9a5b00;font-weight:700}html[data-theme="dark"] .qr-app .qr-warn{color:#f3c06b}
 .qr-app .qr-hck.warn{background:color-mix(in srgb,#b7791f 16%,transparent);color:#8a5200}html[data-theme="dark"] .qr-app .qr-hck.warn{color:#f3c06b}
+/* 1D42: what a quotation does not cover was an empty cell */
+html body .qr-app .qr-cx-t tr.ex td small.qr-cx-fees{display:block;-webkit-line-clamp:none}

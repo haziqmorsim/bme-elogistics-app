@@ -116,7 +116,7 @@ check('a file dropped on Quote records is taken', "host.addEventListener('drop'"
 guard = read('web/bm_big_upload.js')
 check('… and one dropped beside a box does nothing, on every page', "window.addEventListener('drop', stray)" in guard and 'e.defaultPrevented' in guard and 'input[type="file"]' in guard)
 check('the shared tools load before both pages', "['quote_data_ui.js']),'quote_records.js'" in view and view.index('quote_data_tools.js') < view.index("'quote_data_ui.js'") and lview.count('quote_data_tools.js') >= 2 and lview.count("'quote_data_ui.js'") >= 2)
-check('the page opened again stays on its tab', "t==='asked'?asked():show()" in lview and 'else tabNow()}' in lview)
+check('the page opened again stays on its tab', "lastTab()==='asked'?asked():(window.BMRequestView" in lview and 'else tabNow()}' in lview)
 check('a job’s trip opens Plan a trip', "if(msg.plan){S.plan.from=" in lorry and "openPage({p:'plan'})" in lorry)
 check('the comparison of a route has every quotation of today, whatever the list is filtered to', 'const comparisons = once(r => cxGroups(r));' in page and 'const GG = comparisons(r)' in page)
 check('Start a job opens with the route filled in', ' start:async pre=>' in bench and 'if(keep.o===undefined)keep.o=QS.pre.o' in bench and 'BMQuoteData.startJob' in page)

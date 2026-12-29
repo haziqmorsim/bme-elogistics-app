@@ -25,7 +25,7 @@
     // 1D20: the list by route, by supplier or one after another; what narrows it, the order of each, the page of the list
     view: /^(suppliers|all)$/.test(kept('bm.qr.view', '')) ? kept('bm.qr.view', '') : 'projects', way: '', place: '', kind: '', sorts: asked('bm.qr.orders'), at: 0,
     // the page shown: the list, a route (its key, the comparison on it) or a supplier; S.cur is a quotation opened from it
-    page: 'list', route: '', cxGroup: '', sup: '', proj: '', ended: false, cxHide: asked('bm.qr.cxhide'), cxPage: null,
+    page: 'list', route: '', cxGroup: '', sup: '', proj: '', cmp: false, ended: false, cxHide: asked('bm.qr.cxhide'), cxPage: null,
     // 1D22: the detail shown on a route (fees, price history, validity) and the load shown of a quotation
     cxView: kept('bm.qr.cxview', ''), load: '',
     // 1D24: the quantity the prices are for: so many containers or trips, so many CBM and kg (0: one of them, the cargo they were quoted for)
@@ -79,6 +79,7 @@
     try {
       const a = await api('/api/quote-records');
       S.places = a.places || {}; S.list = a.records || []; S.loaded = true; S.error = '';
+      if (S.lorryN === undefined) { S.lorryN = 0; api('/api/quotation-lorry-quotes').then(d => { S.lorryN = (d.quotes || []).length; if (S.lorryN && !S.form && !S.cur && S.page === 'list') render(); }).catch(() => {}); }
       if (S.cur) S.cur = S.list.find(x => x.id === S.cur.id) || null;
       if (S.want) { const w = S.want; S.want = null; if (!S.form && !S.cur) { showPage(w); return; } }   // 1D20: the page open before F5
       // 1C84: no valid quote yet but older ones — show them all rather than an empty page; a wide screen opens the first
@@ -141,7 +142,20 @@
     for (const r of m.values()) { const { o, d } = routeName(r.rows[0]), W = r.rows.map(x => UI.where(x.origin, x.destination, S.places, x.direction));
       Object.assign(r, { origin: o.name, destination: d.name }, W.find(w => w.place) || W.find(w => w.way) || W[0]); r.valid = r.rows.some(x => isLive(x) || isFuture(x)); }
     return m; });
-  const routeOf = x => routeMap(S.list).get(typeof x === 'string' ? x : routeKey(x)) || null;
+  const routeOf = x => typeof x === 'string' && x.startsWith('pj:') ? tripMap(S.list).get(x) || null : routeMap(S.list).get(typeof x === 'string' ? x : routeKey(x)) || null;
+  /* 1D42 · the trips of the projects: inside one project number the same place written in several ways is one trip, looked at and compared like
+     a route. Its key: the project and the way the first one is written. */
+  const tripMap = once(list => {
+    const m = new Map(); if (!C() || !C().tripGroups) return m;
+    for (const p of projectMap(list).values()) if (p.key !== '-') for (const rows of C().tripGroups(p.rows.slice().sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id))))) {
+      const x = C().fullest(rows), r = routeMap(list).get(routeKey(x)) || {}, key = `pj:${p.key}|${routeKey(rows[0])}`, one = new Set(rows.map(routeKey)).size < 2;
+      m.set(key, { ...r, key, proj: p, rows, origin: one ? r.origin || x.origin : x.origin, destination: one ? r.destination || x.destination : x.destination, mixed: !one, valid: rows.some(y => isLive(y) || isFuture(y)) }); }
+    return m; });
+  const tripBy = once(list => { const m = new Map(); for (const t of tripMap(list).values()) for (const x of t.rows) m.set(x.id, t); return m; });
+  /** what a quotation is compared on: the trip of its project, else its route */
+  const tripOf = x => tripBy(S.list).get(x.id) || routeOf(x);
+  /** From and To as this paper writes them, when the trip goes by another name */
+  const ownRoute = (x, r) => r && r.mixed && (placeKey(x.origin) !== placeKey(r.origin) || placeKey(x.destination) !== placeKey(r.destination)) ? `${x.origin} → ${x.destination}` : '';
   /* ── 1D22 · what a quotation is for: LCL, a 20ft, a 40ft, a 40HC, a lorry, a barge … (the loads, quote_record_calc.js). A paper
      with a price for each container size is a quotation for each of them. So that one route does not become five lines, the list
      has the route once and a line under it for each load; the page of a route or of a quotation shows one load at a time. ── */
@@ -325,14 +339,15 @@
   }
   /** the lowest of some quotations, when they are for the same thing: one route, one load, the same cargo; else null */
   function lowestOf(rows) {
-    const L = rows.filter(isLive), same = f => new Set(L.map(f)).size < 2; if (L.length < 2 || !same(routeKey) || !same(forWhat) || !same(x => { const c = C() ? C().cargoOf(x) : x.cargo || {}; return [c.cbm || 0, c.kg || 0, c.conts || 1, c.trips || 1].join(); })) return null;
+    const L = rows.filter(isLive), same = f => new Set(L.map(f)).size < 2, G = L.map(x => C() ? C().cargoOf(x) : x.cargo || {}), byCbm = G.every(c => c.cbm > 0);   // 1D42: the same CBM is the same cargo, one paper has the net weight and another the gross
+    if (L.length < 2 || !same(tripOf) || !same(forWhat) || new Set(G.map(c => [c.cbm || 0, byCbm ? 0 : c.kg || 0, c.conts || 1, c.trips || 1].join())).size > 1) return null;
     const T = L.map(x => ({ x, t: total1(x) })).filter(v => v.t && v.t.hi - v.t.v < .005).sort((a, b) => a.t.v - b.t.v); return T.length > 1 && T[1].t.v - T[0].t.v > .005 ? T[0] : null;
   }
   const PROJ_HEAD = '<div class="ql-lh"><span>Project no.</span><span class="r">From and to</span><span class="s">Suppliers</span><span class="ql-n" title="When its quotations are for the same route and cargo">Lowest today</span><span>Ends first</span><span></span></div>';
   function projectsHtml(list) {
     const L = projectRows(list), P = UI.pageOf(L, S.at, PER.projects); S.at = P.at;
     return `<section class="ql-list ql-projs" aria-label="Quotations by project number">${PROJ_HEAD}${P.rows.map(v => {
-      const R = [...new Map(v.rows.map(x => [routeKey(x), routeOf(x)])).values()].filter(Boolean), sup = [...new Map(v.rows.map(x => [supKey(x.supplier), short(x.supplier)])).values()], live = v.rows.filter(isLive), e = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0], low = lowestOf(v.rows), one = !low && v.rows.length === 1 && total1(v.rows[0]);
+      const R = [...new Set(v.rows.map(tripOf))].filter(Boolean), sup = [...new Map(v.rows.map(x => [supKey(x.supplier), short(x.supplier)])).values()], live = v.rows.filter(isLive), e = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0], low = lowestOf(v.rows), one = !low && v.rows.length === 1 && total1(v.rows[0]);
       return `<div class="ql-tr${S.lastProj === v.key ? ' was' : ''}" data-go data-qproj="${esc(v.key)}"><span class="a"><button type="button" class="ql-name" data-qproj="${esc(v.key)}">${esc(v.name)}</button><small class="b">${UI.count(v.rows.length, 'quotation')}</small></span>
         <span class="r">${v.key === '-' ? `<span class="ql-mute">Saved before a number was needed${canEdit() ? '. Open to type them' : ''}</span>` : R.slice(0, 3).map(r => UI.route(r.origin, r.destination, r.end)).join('') + (R.length > 3 ? `<small class="b">and ${R.length - 3} more</small>` : '')}</span>
         <span class="s">${esc(sup.slice(0, 3).join(', '))}${sup.length > 3 ? ` and ${sup.length - 3} more` : ''}</span>
@@ -343,14 +358,14 @@
   /** a project on its own page: under each route what was quoted, by whom, for how much and until when */
   function projectPage(p) {
     const now = p.rows.filter(x => isLive(x) || isFuture(x)), gone = p.rows.filter(x => !now.includes(x)), rows = S.ended || !now.length ? p.rows : now, live = p.rows.filter(isLive), none = p.key === '-';
-    const by = new Map(); for (const x of rows) { const r = routeOf(x); if (!by.has(r)) by.set(r, []); by.get(r).push(x); }
+    const by = new Map(); for (const x of rows) { const r = tripOf(x); if (!by.has(r)) by.set(r, []); by.get(r).push(x); }
     const v = x => { const t = total1(x); return t ? t.v : Infinity; }, R = [...by].sort((a, b) => byPlace(a[0], b[0])), nS = new Set(live.map(x => supKey(x.supplier))).size, P = UI.pageOf(R, S.at, PER.routes); S.at = P.at;
     return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [esc(p.name)]])}</div>
-      <section class="ql-head"><div><h2>${esc(p.name)}</h2><p>${none ? canEdit() ? 'These were saved before a project number was needed. Type it here and it goes to its project.' : 'These were saved before a project number was needed.' : live.length ? `<b>${live.length}</b> quotation${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> supplier${nS === 1 ? '' : 's'} on <b>${new Set(live.map(routeKey)).size}</b> route${new Set(live.map(routeKey)).size === 1 ? '' : 's'}.` : 'No quotation is valid today.'}</p></div>
+      <section class="ql-head"><div><h2>${esc(p.name)}</h2><p>${none ? canEdit() ? 'These were saved before a project number was needed. Type it here and it goes to its project.' : 'These were saved before a project number was needed.' : live.length ? `<b>${live.length}</b> quotation${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> supplier${nS === 1 ? '' : 's'} on <b>${new Set(live.map(tripOf)).size}</b> route${new Set(live.map(tripOf)).size === 1 ? '' : 's'}.` : 'No quotation is valid today.'}</p></div>
         <div class="ql-acts">${xlsBtn('The quotations of this project, as an Excel file')}${canEdit() && !none ? `<button type="button" class="ql-btn" data-qa="new">New quote record</button>${scanBtn()}` : ''}</div></section>
       ${gone.length && now.length ? `<div class="ql-cap ql-pjend"><span></span>${endedBtn(gone)}</div>` : ''}
       <section class="ql-list ql-proj1" aria-label="Quotations of ${esc(p.name)}">${none ? `<datalist id="qrProjectsL">${projects().map(v => `<option value="${esc(v)}"></option>`).join('')}</datalist>` : ''}${QUOTE_HEAD.replace('<span>Route</span>', none && canEdit() ? '<span>Its project number</span>' : '<span>Mode and ports</span>')}${P.rows.map(([r, L]) => { const low = lowestOf(L), usable = L.filter(isLive), job = !none && usable.length && canStart();
-        return `<div class="ql-gh"><h3><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="" title="Every supplier on this route, compared">${esc(r.origin)} → ${esc(r.destination)}</button></h3><small>${UI.count(L.length, 'quotation')}</small>${job ? `<button type="button" class="ql-btn sm" data-qpjob="${esc(p.key)}" data-r="${esc(r.key)}" title="A job with this project number, this route and ${usable.length === 1 ? 'this quotation' : 'these quotations'}">Start a job</button>` : ''}</div>${L.sort((a, b) => rankOf(a) - rankOf(b) || v(a) - v(b)).map(x => quoteRow(x, low && low.x.id === x.id)).join('')}`; }).join('')}
+        return `<div class="ql-gh"><h3><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="" title="Every supplier on this route, compared">${esc(r.origin)} → ${esc(r.destination)}</button></h3><small>${UI.count(L.length, 'quotation')}</small>${job ? `<button type="button" class="ql-btn sm" data-qpjob="${esc(p.key)}" data-r="${esc(r.key)}" title="A job with this project number, this route and ${usable.length === 1 ? 'this quotation' : 'these quotations'}">Start a job</button>` : ''}</div>${L.sort((a, b) => rankOf(a) - rankOf(b) || v(a) - v(b)).map(x => quoteRow(x, low && low.x.id === x.id, r)).join('')}`; }).join('')}
       ${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>`;
   }
   async function saveProject(id) {
@@ -363,8 +378,8 @@
   const canStart = () => !!(window.BMQuoteData && window.BMQuoteData.startJob);
   /** a job for a project's route: with its number and the newest valid quotation of each supplier */
   function startProject(k, rk) {
-    const p = projectMap(S.list).get(k), seen = new Set(), L = p ? p.rows.filter(x => isLive(x) && routeKey(x) === rk).sort((a, b) => String(b.quoteDate || b.createdAt).localeCompare(String(a.quoteDate || a.createdAt)) || String(b.createdAt).localeCompare(String(a.createdAt))).filter(x => !seen.has(supKey(x.supplier)) && seen.add(supKey(x.supplier))).slice(0, 6) : []; if (!L.length) return;
-    const x = L[0], r = routeOf(x), c = x.cargo || {}; if (!window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), project: p.name, want: { load: loadOn(x), ids: L.map(y => y.id), cbm: c.cbm || 0, kg: c.kg || 0 } })) toast('The Jobs page is not open to your account', 'bad');
+    const p = projectMap(S.list).get(k), seen = new Set(), L = p ? p.rows.filter(x => isLive(x) && (tripOf(x) || {}).key === rk).sort((a, b) => String(b.quoteDate || b.createdAt).localeCompare(String(a.quoteDate || a.createdAt)) || String(b.createdAt).localeCompare(String(a.createdAt))).filter(x => !seen.has(supKey(x.supplier)) && seen.add(supKey(x.supplier))).slice(0, 6) : []; if (!L.length) return;
+    const r = tripOf(L[0]), x = C().fullest(L), c = (L.find(y => (y.cargo || {}).cbm) || x).cargo || {}; if (!window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), project: p.name, want: { load: loadOn(x), ids: L.map(y => y.id), cbm: c.cbm || 0, kg: c.kg || 0 } })) toast('The Jobs page is not open to your account', 'bad');
   }
 
   /* ── by supplier: what each one quotes for, how often it is the lowest, whom to ask for new rates ── */
@@ -384,13 +399,13 @@
   /** a quotation in the list: whose it is, its route, what it is for, what it comes to, how long it is valid */
   /** 1D41 (asked): the supplier's own document, from the list as well */
   const docLink = x => (x.files || []).length ? `<a class="ql-link qr-doc1" href="${esc(docUrl(x, x.files[0]))}" target="_blank" rel="noopener" title="${esc(x.files[0].name)}">View document</a>` : '';
-  function quoteRow(x, low) {
+  function quoteRow(x, low, trip) {
     const k = stKey(x), t = total1(x), r = routeOf(x), cg = cargoLine(x).replace(/ · /g, ', '), up = t && t.hi - t.v > .005;
     return `<div class="ql-tr rec${/expired|withdrawn/.test(k) ? ' ql-off' : ''}${S.last === x.id || S.marks && S.marks.has(x.id) ? ' was' : ''}" data-go data-qopen="${esc(x.id)}"><span class="a"><button type="button" class="ql-name" data-qopen="${esc(x.id)}">${esc(x.recordNo)}</button><small class="b">${day(x.quoteDate || localDay(x.createdAt))}</small>${docLink(x) ? `<small class="b">${docLink(x)}</small>` : ''}</span>
       <span class="s"><b>${esc(short(x.supplier))}</b>${low === true ? ' <em class="ql-lowest">Lowest</em>' : ''}${x.quoteRef ? `<small class="b" title="Their quotation number">${esc(x.quoteRef)}</small>` : ''}</span>
-      <span class="r">${S.page === 'proj' ? (S.proj === '-' && canEdit() ? `<span class="ql-setpj"><input data-qpjset="${esc(x.id)}" list="qrProjectsL" maxlength="60" autocomplete="off" placeholder="e.g. PB0923" aria-label="Project number of ${esc(x.recordNo)}"><button type="button" class="ql-btn sm" data-qpjsave="${esc(x.id)}">Save</button></span>` : `${esc([x.mode, x.term].filter(Boolean).join(', ')) || (x.pol || x.pod ? '' : '<span class="ql-off">—</span>')}${x.pol || x.pod ? `<small class="b">${esc(x.pol || '?')} to ${esc(x.pod || '?')}</small>` : ''}`) : (r ? UI.route(r.origin, r.destination, r.end) : '') + (x.project ? `<small class="b">${esc(x.project)}</small>` : '')}</span>
+      <span class="r">${S.page === 'proj' ? (S.proj === '-' && canEdit() ? `<span class="ql-setpj"><input data-qpjset="${esc(x.id)}" list="qrProjectsL" maxlength="60" autocomplete="off" placeholder="e.g. PB0923" aria-label="Project number of ${esc(x.recordNo)}"><button type="button" class="ql-btn sm" data-qpjsave="${esc(x.id)}">Save</button></span>` : `${esc([x.mode, x.term].filter(Boolean).join(', ')) || (x.pol || x.pod ? '' : '<span class="ql-off">—</span>')}${ownRoute(x, trip) ? `<small class="b" title="From and To as this supplier writes them">${esc(ownRoute(x, trip))}</small>` : x.pol || x.pod ? `<small class="b">${esc(x.pol || '?')} to ${esc(x.pod || '?')}</small>` : ''}`) : (r ? UI.route(r.origin, r.destination, r.end) : '') + (x.project ? `<small class="b">${esc(x.project)}</small>` : '')}</span>
       <span class="c">${esc(forWhat(x))}${cg ? `<small class="b">${esc(cg)}</small>` : ''}</span>
-      <span class="ql-n t">${t ? `<b title="${t.how === 'the fees read' ? 'From the fees read' : 'Their own total'}">${up ? 'RM ' + whole(t.v) : rm(t.v)}</b>${up ? `<small class="b">to ${whole(t.hi)}, by load</small>` : /before/.test(t.how) ? '<small class="b">before SST</small>' : ''}${!up && t.paper ? `<small class="b t-soon" title="The supplier’s own total. It is not what its prices come to">their paper: ${rm(t.paper)}</small>` : ''}` : '<span class="ql-off">no total</span>' + fxShort(C() ? C().noFx(x) : [])}</span>
+      <span class="ql-n t">${t ? `<b title="${t.how === 'the fees read' ? 'From the fees read' : 'Their own total'}">${up ? 'RM ' + whole(t.v) : rm(t.v)}</b>${up ? `<small class="b">to ${whole(t.hi)}, by load</small>` : /before/.test(t.how) ? '<small class="b">before SST</small>' : ''}${!up && t.paper ? `<small class="b t-soon" title="The supplier’s own total. It is not what its prices come to">their paper: <span class="nb">${rm(t.paper)}</span></small>` : ''}` : '<span class="ql-off">no total</span>' + fxShort(C() ? C().noFx(x) : [])}</span>
       <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(x).replace(' · ', ', '))}</span>${canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}" title="A message to ${esc(short(x.supplier))}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`;
   }
   const QUOTE_HEAD = '<div class="ql-lh rec"><span>No.</span><span>Supplier</span><span>Route</span><span class="c">Cargo</span><span class="ql-n" title="Worked out from its prices, for the cargo it was quoted for">Comes to</span><span>Validity</span><span></span></div>';
@@ -403,12 +418,13 @@
   const canJob = () => !!(window.BMQuoteData && window.BMQuoteData.canStart && window.BMQuoteData.canStart());
   const scanBtn = () => canEdit() ? `<label class="ql-btn ql-main" title="PDF, Excel, Outlook e-mail or photo. Choose one or several: they open one after another to be checked">Scan quotations<input type="file" data-qscan multiple accept="${ACCEPT}"></label>` : '';
   const xlsBtn = t => window.BMQuoteData ? `<button type="button" class="ql-btn" data-qa="export" ${S.busy === 'export' ? 'disabled' : ''} title="${esc(t)}">${S.busy === 'export' ? 'Making the file…' : 'Export to Excel'}</button>` : '';
-  function render() { if (!host) return; if (UI.fit) UI.fit(host); S.drawing = true; try { drawPage(); } finally { S.drawing = false; } if (UI.plots) UI.plots(host); tidy(); }
+  function render() { if (!host) return; tabs(); if (UI.fit) UI.fit(host); S.drawing = true; try { drawPage(); } finally { S.drawing = false; } if (UI.plots) UI.plots(host); tidy(); }
   /** 1D20: the other suppliers of a record keep a column a kind of fee while the columns can be read side by side; else the total only */
   function tidy() { if (host && host.querySelectorAll) host.querySelectorAll('.qr-cmp-scroll').forEach(w => { w.classList.remove('tight'); if (w.scrollWidth > w.clientWidth + 1) w.classList.add('tight'); }); }
   function drawPage() {
     if (S.form) { host.innerHTML = pageHtml(formHtml(), 'form'); attachPlaces(); return; }
     if (S.cur) { host.innerHTML = pageHtml(detailHtml(S.cur), 'detail'); return; }
+    if (S.loaded && !S.error && S.list.length && S.page === 'route' && S.cmp) { host.innerHTML = comparePage(); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'route' && routeOf(S.route)) { host.innerHTML = routePage(routeOf(S.route)); wirePick(); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'sup' && supplierMap(S.list).has(S.sup)) { host.innerHTML = supplierPage(supplierMap(S.list).get(S.sup)); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'proj' && projectMap(S.list).has(S.proj)) { host.innerHTML = projectPage(projectMap(S.list).get(S.proj)); return; }
@@ -448,7 +464,7 @@
     const body = other.length ? `<section class="ql-list"><div class="ql-none"><span>Not among these, but found: <b>${said}</b>.</span><button type="button" class="ql-btn sm ql-main" data-qa="showother">Show ${other.length === 1 ? 'it' : 'them'}</button></div></section>`
       : !list.length ? `<section class="ql-list"><div class="ql-none"><span>${S.filter === 'Soon' && !narrowed ? `Nothing ends in the next ${SOON} days.` : S.filter === 'Ask' && !narrowed ? 'Nobody needs to be asked for new rates.' : S.filter === 'Valid' && !narrowed ? 'No quotation is valid today.' : 'No quotation matches.'}</span>${S.filter || narrowed ? '<button type="button" class="ql-btn sm" data-qa="showall">Show all quotations</button>' : ''}</div></section>`
       : S.view === 'suppliers' ? suppliersHtml(list) : S.view === 'all' ? allHtml(list) : byR ? routesHtml(list) : projectsHtml(list);
-    return head + tools + hint + body;
+    return head + tools + hint + body + (S.lorryN ? `<div class="ql-note ql-oldlorry"><span>${UI.count(S.lorryN, 'lorry price list')} from the old Lorry Quotes tab. Jobs still use ${S.lorryN === 1 ? 'it' : 'them'}.</span><button type="button" class="ql-link" data-qa="lorrylists">Open</button></div>` : '');
   }
   /** 1D24 · how many: the containers or trips the prices of the list are for; the volume when only LCL (or air) is looked at */
   function manyField(kinds) {
@@ -497,7 +513,7 @@
   function routePage(r) {
     const X = routeContext(r, S.ended), { GG, grp: g } = X, live = r.rows.filter(isLive), nSup = new Set(live.map(x => supKey(x.supplier))).size; S._cx = X;
     const head = UI.heading(r.way, r.place), x0 = g.rows.find(isLive) || live[0] || r.rows[0];
-    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [`${esc(r.origin)} → ${esc(r.destination)}`]])}<label class="ql-f ql-other"><input data-qpick placeholder="Another route: type a place" aria-label="Open another route" autocomplete="off"></label></div>
+    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], ...(r.proj ? [[esc(r.proj.name), `data-qproj="${esc(r.proj.key)}"`]] : []), [`${esc(r.origin)} → ${esc(r.destination)}`]])}<label class="ql-f ql-other"><input data-qpick placeholder="Another route: type a place" aria-label="Open another route" autocomplete="off"></label></div>
       <section class="ql-head"><div><h2>${UI.route(r.origin, r.destination, r.end)}</h2><p>${r.way ? esc(head) + '. ' : ''}<b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} valid today, <b>${r.rows.length}</b> quotation${r.rows.length === 1 ? '' : 's'} kept.</p></div>
         <div class="ql-acts">${canJob() ? `<button type="button" class="ql-btn" data-qjob="${esc(x0.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}${xlsBtn('What is compared here and the quotations of this route, as an Excel file')}${canEdit() && window.BMLorryView && BMLorryView.asked ? `<button type="button" class="ql-btn" data-qa="askroute" data-rec="${esc(x0.id)}" title="Send suppliers a link where they type their price for this route">Ask for a price</button>` : ''}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new" title="A quotation for this route, typed in">New quote record</button>' : ''}${scanBtn()}</div></section>
       ${GG.length > 1 ? UI.tiles(GG.map(loadTile), g.key, 'data-qcxgrp', 'What it is quoted for') : ''}
@@ -513,9 +529,9 @@
       const also = others(y), note = [c.miss.length ? `<span class="t-soon">no price for ${esc(missWords(c))}</span>` : '', c.cond ? `${c.cond} more only if incurred` : ''].filter(Boolean).join(', '), kinds = Object.entries(c.by).filter(([q, v]) => q !== K.main && v).map(([q, v]) => `${bk(q)} ${rm(v)}`).join(', ');
       const main = f ? rm(f) : inclCell(y, K.main) ? '<span class="qr-incl">Included</span>' : '<span class="ql-off">—</span>';
       return `<div class="ql-tr${isLive(y) && !out ? '' : ' ql-off'}${isLow ? ' low' : ''}${S.last === y.id ? ' was' : ''}" data-go data-qopen="${esc(y.id)}">${tick ? `<span class="k"><button type="button" class="ql-tick" role="checkbox" data-qcxsup="${esc(cxSup(y))}" aria-checked="${!out}" aria-label="Compare ${esc(n)}" title="${out ? `Put ${esc(n)} back` : `Leave ${esc(n)} out of what is compared`}"></button></span>` : ''}
-        <span class="s"><button type="button" class="ql-name" data-qopen="${esc(y.id)}" title="Open the quotation">${esc(n)}</button><small class="b">${esc([y.recordNo, y.quoteRef, y.project].filter(Boolean).join(', '))}</small>${docLink(y) ? `<small class="b">${docLink(y)}</small>` : ''}${also.length ? `<small class="b">also for ${esc(loadWords(also))}</small>` : bare(y) ? '<small class="b">no size written</small>' : ''}</span>
+        <span class="s"><button type="button" class="ql-name" data-qopen="${esc(y.id)}" title="Open the quotation">${esc(n)}</button><small class="b">${esc([y.recordNo, y.quoteRef, X.route.proj ? '' : y.project].filter(Boolean).join(', '))}</small>${ownRoute(y, X.route) ? `<small class="b" title="From and To as this supplier writes them">${esc(ownRoute(y, X.route))}</small>` : ''}${docLink(y) ? `<small class="b">${docLink(y)}</small>` : ''}${also.length ? `<small class="b">also for ${esc(loadWords(also))}</small>` : bare(y) ? '<small class="b">no size written</small>' : ''}</span>
         <span class="ql-n f" data-l="${esc(K.name)}">${main}</span>${K.rest ? `<span class="ql-n o" data-f="${esc(`${K.name} ${f ? rm(f) : inclCell(y, K.main) ? 'included' : '—'}`)}"${kinds ? ` title="${esc(kinds)}"` : ''}>${rest > 0 ? `<span class="nb">${rm(rest)}</span>` : '<span class="ql-off">—</span>'}${note ? `<small class="b">${note}</small>` : ''}</span>` : ''}
-        <span class="ql-n t"><b>${c.total != null ? rm(c.total) : '<span class="ql-off">no total</span>'}</b>${fxShort(c.fx)}${out ? '<small class="b">left out</small>' : isLow ? `<small class="b t-ok">lowest</small>` : more ? `<small class="b">+${rm(more)}, ${Math.round(more / low * 100) || '&lt;1'}%</small>` : ''}${!K.rest && note ? `<small class="b">${note}</small>` : ''}</span>
+        <span class="ql-n t"><b>${c.total != null ? rm(c.total) : '<span class="ql-off">no total</span>'}</b>${fxShort(c.fx)}${(p => p ? `<small class="b t-soon" title="The supplier’s own total. It is not what its prices come to">their paper: <span class="nb">${rm(p)}</span></small>` : '')((total1(recOf1(y)) || {}).paper)}${out ? '<small class="b">left out</small>' : isLow ? `<small class="b t-ok">lowest</small>` : more ? `<small class="b">+${rm(more)}, ${Math.round(more / low * 100) || '&lt;1'}%</small>` : ''}${!K.rest && note ? `<small class="b">${note}</small>` : ''}</span>
         <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(y).replace(' · ', ', '))}</span>${k === 'valid' && y.validUntil ? `<small class="b">until ${day(y.validUntil)}</small>` : ''}${canEdit() && askable(recOf1(y)) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(y.id)}" title="A message to ${esc(n)}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`; };
     const sst = all.some(c => c.e && c.e.sst > 0), say = noteLines(X);
     return `<section class="ql-list ql-rank${tick ? '' : ' one'}${K.rest ? '' : ' flat'}" aria-label="${esc(groupName(grp))}, supplier by supplier"><div class="ql-cap"><span><b>${esc(groupName(grp))}</b>${w ? `, for ${esc(w)}` : ''}${sst ? '. Totals with SST' : ''}.${tick ? '<span class="ql-wideonly"> Untick a supplier to leave it out.</span>' : ''}</span>${manyBar(grp, D ? D.cargo : X.cargo)}${hide.size ? `<button type="button" class="ql-link" data-qcxsupall>Put ${hide.size === 1 ? 'it' : `all ${hide.size}`} back</button>` : ''}${gone.length && gone.length < past.length ? endedBtn(gone) : ''}</div>
@@ -573,8 +589,8 @@
   /* ── from one page to another. The browser's Back button and F5 know them too (UI.pages) ── */
   const NAV = UI.pages ? UI.pages('records', { tab: () => { const v = document.getElementById('requestView'); if (v && v.classList.contains('hide') && window.BMRequestView) window.BMRequestView.records(); }, hold: go => { if (!S.form || S._free) return false; if (!unsaved()) return false; leaveThen(() => { S._free = true; go(); }); return true; }, show: st => { S._free = false; showPage(st); } }) : { now: () => null, open() {}, swap() {}, back(f) { f(); } };
   /** the page shown now, as the browser keeps it */
-  const place = () => ({ p: S.page, k: S.page === 'route' ? S.route : S.page === 'sup' ? S.sup : S.page === 'proj' ? S.proj : '', g: S.page === 'route' ? S.cxGroup : '' });
-  function put(st) { S.page = /^(route|sup|proj)$/.test(st.p) ? st.p : 'list'; S.route = st.p === 'route' ? st.k : ''; S.cxGroup = st.p === 'route' ? st.g || '' : ''; S.sup = st.p === 'sup' ? st.k : ''; S.proj = st.p === 'proj' ? st.k : ''; }
+  const place = () => ({ p: S.page, k: S.page === 'route' ? S.route : S.page === 'sup' ? S.sup : S.page === 'proj' ? S.proj : '', g: S.page === 'route' ? S.cxGroup : '', ...(S.page === 'route' && S.cmp ? { c: 1 } : {}) });
+  function put(st) { S.cmp = st.p === 'route' && !!st.c; S.page = /^(route|sup|proj)$/.test(st.p) ? st.p : 'list'; S.route = st.p === 'route' ? st.k : ''; S.cxGroup = st.p === 'route' ? st.g || '' : ''; S.sup = st.p === 'sup' ? st.k : ''; S.proj = st.p === 'proj' ? st.k : ''; }
   /** a page as the browser kept it: the list, a route, a supplier, or a quotation (and the page it was opened from) */
   function showPage(st) {
     const rec = st.p === 'rec' && S.list.find(x => x.id === st.k) || null; S.form = null; S.queue = null; S.stale = null; S.delAsk = null; S.calc = null; if (S.rep) { S.rep = null; repPaint(); }
@@ -583,6 +599,25 @@
   const toTop = () => { try { window.scrollTo(0, 0); } catch (_) { /* not on the page */ } };
   function openRoute(k, g) { S.lastLine = k + '|' + (g || ''); S.last = ''; NAV.open({ p: 'route', k, g: g || '' }); S.cur = null; S.ended = false; S.ask = null; put({ p: 'route', k, g }); S.cxPage = null; render(); toTop(); }
   function openProj(k) { S.lastProj = k; S.last = ''; NAV.open({ p: 'proj', k }); S.cur = null; S.ended = false; S.ask = null; S.at = 0; put({ p: 'proj', k }); render(); toTop(); }
+  /* 1D42 (asked) · Compare, the tab in the place of Lorry Quotes: one project, every supplier side by side */
+  function tabs() { const w = host.closest && host.closest('#requestView'), app = w && w.querySelector('#trApp'); if (!w || app && !app.hidden) return; for (const [k, on] of [['records', !S.cmp], ['compare', S.cmp]]) { const b = w.querySelector(`[data-rq="${k}"]`); if (b) b.setAttribute('aria-selected', String(on)); } }
+  /** what can be compared: the trips of the projects, and the routes of quotations without a number; how many suppliers are valid today */
+  const comparable = once(list => {
+    const nS = r => new Set(r.rows.filter(isLive).map(x => supKey(x.supplier))).size, last = r => r.rows.reduce((t, x) => String(x.createdAt) > t ? String(x.createdAt) : t, ''), by = (a, b) => last(b.r).localeCompare(last(a.r));
+    const T = [...tripMap(list).values()].map(r => ({ r, n: nS(r) })).filter(v => v.n > 1).sort(by), W = [...routeMap(list).values()].filter(r => r.rows.some(x => pjKey(x) === '-')).map(r => ({ r, n: nS(r) })).filter(v => v.n > 1).sort(by);
+    return { T, W }; });
+  function openCompare(k) { const L = comparable(S.list), one = L.T[0] || L.W[0]; k = k || S.lastCmp || (one ? one.r.key : ''); if (k && !routeOf(k)) k = one ? one.r.key : ''; S.lastCmp = k; const st = { p: 'route', k, g: '', c: 1 }; NAV.open(st); S.cur = null; S.ended = false; S.ask = null; put(st); S.cxPage = null; render(); toTop(); }
+  function comparePage() {
+    const { T, W } = comparable(S.list), r = S.route && routeOf(S.route), opt = v => `<option value="${esc(v.r.key)}"${v.r.key === S.route ? ' selected' : ''}>${v.r.proj ? esc(v.r.proj.name) + ': ' : ''}${esc(v.r.origin)} → ${esc(v.r.destination)} (${v.n} suppliers)</option>`, known = [...T, ...W].some(v => v.r.key === S.route);
+    const pick = T.length + W.length || r ? `<label class="ql-f ql-cmppick"><span>Project no.</span><select data-qcmp aria-label="The project to compare">${r && !known ? opt({ r, n: new Set(r.rows.map(x => supKey(x.supplier))).size }) : ''}${T.length ? `<optgroup label="Projects">${T.map(opt).join('')}</optgroup>` : ''}${W.length ? `<optgroup label="Without a project number">${W.map(opt).join('')}</optgroup>` : ''}</select></label>` : '';
+    if (!r) return `<section class="ql-head"><div><h2>Compare</h2><p>Every supplier of one project, side by side.</p></div></section><section class="ql-list"><div class="ql-none"><span>Nothing to compare yet. When two suppliers have a valid quotation for the same project number, they stand side by side here.</span></div></section>`;
+    const X = routeContext(r, S.ended), { GG, grp: g } = X, live = r.rows.filter(isLive), x0 = g.rows.find(isLive) || live[0] || r.rows[0], n = new Set(live.map(x => supKey(x.supplier))).size; S._cx = X;
+    return `<section class="ql-head"><div><h2>Compare${r.proj ? ' ' + esc(r.proj.name) : ''}</h2><p>${esc(r.origin)} → ${esc(r.destination)}. <b>${n}</b> supplier${n === 1 ? '' : 's'} valid today.</p></div>
+        <div class="ql-acts">${xlsBtn('What is compared here, as an Excel file')}${canJob() ? `<button type="button" class="ql-btn ql-main" data-qjob="${esc(x0.id)}" title="A job with the suppliers compared here">Start a job</button>` : ''}</div></section>
+      <section class="ql-tools open"><div class="ql-fields">${pick}</div></section>
+      ${GG.length > 1 ? UI.tiles(GG.map(loadTile), g.key, 'data-qcxgrp', 'What it is quoted for') : ''}
+      ${rankHtml(X)}${moreHtml(X)}`;
+  }
   function openSup(k, ask) { S.lastSup = k; S.last = ''; NAV.open({ p: 'sup', k }); S.cur = null; S.ended = false; S.at = 0; S.askSup = ask ? k : ''; S.askTx = null; put({ p: 'sup', k }); render(); toTop(); if (ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); }
   function openRec(x, ask) { const up = place(), l = up.p === 'route' ? up.g : ''; NAV.open({ p: 'rec', k: x.id, l, up }); S.cur = x; S.load = l; S.last = x.id; S.form = null; S.delAsk = null; S.calc = null; S.ask = ask ? x.id : null; render(); toTop(); if (ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); }
   /** one page back: where it was opened from; the list when the browser does not know */
@@ -833,7 +868,7 @@
   /** the other suppliers' quotations for the same load on the same route: what each comes to, by kind of fee, the lowest
    *  first (1D20: the same comparison as on the page of the route; the eight lowest, all of them there) */
   function compareHtml(x) {
-    const k0 = loadOn(x), g = groupFor(x, k0), same = g ? g.rows.filter(y => y.id === x.id || isLive(y) || isFuture(y)) : [viewOf(x, k0)], link = (w, n) => `<button type="button" class="ql-link" data-qroute="${esc(routeKey(x))}" data-qg="${esc(g ? g.key : '')}">${w}</button>`;
+    const k0 = loadOn(x), T0 = tripOf(x), g = T0 && T0.mixed ? comparisons(T0).filter(v => idIn(v, x.id)).sort((a, b) => (b.load === k0) - (a.load === k0))[0] || groupFor(x, k0) : groupFor(x, k0), same = g ? g.rows.filter(y => y.id === x.id || isLive(y) || isFuture(y)) : [viewOf(x, k0)], link = (w, n) => `<button type="button" class="ql-link" data-qroute="${esc(T0 ? T0.key : routeKey(x))}" data-qg="${esc(g ? g.key : '')}">${w}</button>`;
     if (k0.includes('+')) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>Click one load above to compare it with the other suppliers. ${link('Every quotation of the route')}</p></div>`;
     if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(loads1(x).length > 1 && k0 !== 'LCL' || isBox(k0) ? 'a ' + loadName(k0, true).replace(/^(Lorry|Barge|Low)/, w => w.toLowerCase()) : k0 === 'LCL' ? 'LCL' : 'this cargo')} from ${esc(x.origin)} to ${esc(x.destination)} today. ${link('Every quotation of the route')}</p></div>`;
     const calc = C(); if (!calc) return '';
@@ -1754,6 +1789,7 @@
       host.querySelector(`[data-ql="${at >= 0 ? at + 1 : L0.length - 1}"] [data-lf="type"]`)?.focus(); return; }
     if (a === 'addsec') { readForm(); S.form.lines.push(blankLine('New heading', S.form.mode)); render(); const i = host.querySelectorAll('[data-secname]'); const last = i[i.length - 1]; if (last) { last.focus(); last.select(); } return; }
     if (a === 'calcreset') { S.calc = null; render(); return; }
+    if (a === 'lorrylists') { window.BMLorryView && BMLorryView.show(); return; }
     if (a === 'hidden') { S.hidOpen = !S.hidOpen; render(); return; }
     if (a === 'delask' && S.cur && canDelete()) { S.delAsk = S.cur.id; render(); host.querySelector('[data-qa="delno"]')?.focus(); host.querySelector('.qr-delask')?.scrollIntoView({ block: 'nearest' }); return; }
     if (a === 'delno') { S.delAsk = null; render(); return; }
@@ -1810,7 +1846,7 @@
       if (d.qasklink) { const x = S.list.find(r => r.id === d.qasklink); if (x) window.BMLorryView.asked({ ask: askFill(x, x.supplier, loadOn(x)) }); return; }
       if (d.qasksend !== undefined) { const b = host.querySelector('[data-qasktx]'), s = !S.cur && supplierMap(S.list).get(S.sup); if (!b || !S.cur && !s) return;
         window.BMQuoteData.send(d.qasksend, b.value, { phone: window.BMQuoteData.mobile(S.cur ? S.cur.contact : s.rows.map(x => x.contact || '').join(' ')), subject: S.cur ? 'Updated rates: ' + S.cur.origin + ' to ' + S.cur.destination + (S.cur.quoteRef ? ' (' + S.cur.quoteRef + ')' : '') : 'Updated rates' }).then(ok => { if (d.qasksend === 'copy') toast(ok ? '✓ Copied' : 'It could not be copied — select the words and press Ctrl C', ok ? 'good' : 'bad'); }); return; }
-      if (d.qjob !== undefined) { const x = S.list.find(r => r.id === d.qjob), r = x && routeOf(x); if (x && !window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), want: jobWant(x), project: S.cur && S.cur.id === x.id ? x.project || '' : '' })) toast('The Jobs page is not open to your account', 'bad'); return; }
+      if (d.qjob !== undefined) { const x = S.list.find(r => r.id === d.qjob), r = x && routeOf(x); if (x && !window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), want: jobWant(x), project: S.cur && S.cur.id === x.id ? x.project || '' : S.page === 'route' && S._cx && S._cx.route.proj ? S._cx.route.proj.name : '' })) toast('The Jobs page is not open to your account', 'bad'); return; }
       if (d.qmorefee !== undefined) { readForm(); const row = t.closest('[data-ql]'), b = row.querySelector('.qr-fee-b'), sm = row.querySelector('.qr-fee-sum'), l = S.form.lines[+d.qmorefee], on = b.hidden;
         l.open = on; b.hidden = !on; t.textContent = on ? 'Less' : 'More'; t.setAttribute('aria-expanded', String(on)); if (sm) { sm.textContent = moreWords(l, !S._real || S._real.has(+d.qmorefee)); sm.hidden = on || !sm.textContent; } if (on) b.querySelector('input,select')?.focus(); return; }
       if (d.qopen) { const x = S.list.find(r => r.id === d.qopen); if (x) openRec(x); return; }
@@ -1834,6 +1870,7 @@
       else if (e.target.matches('[data-qscan]')) { const f = [...e.target.files]; e.target.value = ''; take(f); }   // 1D19
       else if (e.target.matches('[data-qreplace]')) { S.repBack = e.target.closest('label'); scanReplace(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('[data-qplacef]')) { S.place = e.target.value; S.at = 0; render(); }   // 1D20
+      else if (e.target.matches('[data-qcmp]')) openCompare(e.target.value);   // 1D42
       else if (e.target.matches('[data-qkind]')) { S.kind = e.target.value; S.at = 0; render(); }
       else if (e.target.matches('[data-qsort]')) { S.sorts[S.view] = e.target.value; S.at = 0; keep('bm.qr.orders', JSON.stringify(S.sorts)); render(); }
     });
@@ -1913,6 +1950,9 @@
     return true;
   }
   /** 1D34: the list with only one state ('Soon'), from the To do list; false while the page is still starting */
+  /** the page shown when a tab is clicked, or a job asks for the lorry rates of its route */
+  const compare = () => { if (!host) return; const go = () => S.list.length || S.loaded ? openCompare() : setTimeout(go, 150); if (S.form) leaveThen(go); else go(); };
+  const lorries = q => { if (!host) return; const go = () => { if (!S.loaded) return setTimeout(go, 150); toList(); Object.assign(S, { view: 'all', kind: S.list.some(x => loads1(x).some(k => famOf(k) === 'LORRY')) ? ANY + 'LORRY' : '', q: q || '', filter: '', fTouched: true, at: 0, moreF: true }); render(); }; go(); };
   const only = k => { if (!host || !S.list.length) return false; home(); if (S.form) return true; S.filter = k; S.fTouched = true; S.at = 0; S.marks = null; render(); return true; };
-  window.BMQuoteRecords = { mount, refresh, newFor, open, home, only, _test: { slipsOf, projectRows, projectPage, projectMap, lowestOf, placeOf, hiddenHtml, docHtml, payloadOf, S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
+  window.BMQuoteRecords = { mount, refresh, newFor, open, home, only, compare, lorries, comparing: () => S.cmp, _test: { tripMap, tripOf, tripBy, ownRoute, comparePage, comparable,  slipsOf, projectRows, projectPage, projectMap, lowestOf, placeOf, hiddenHtml, docHtml, payloadOf, S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
 })();

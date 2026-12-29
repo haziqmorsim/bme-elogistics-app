@@ -779,3 +779,5 @@ html[data-theme="dark"] :is(.ql,#q#q#q#q#q#q) .ql-lowest{color:#7fd6a5}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tr.rec>.a small:has(.qr-doc1){display:inline;margin-left:8px}
 :is(.ql,#q#q#q#q#q#q) .ql-setpj .ql-btn{flex:none;white-space:nowrap}
 :is(.ql,#q#q#q#q#q#q) .ql-pjend{margin:0 0 10px}
+/* 1D42 · Compare */
+:is(.ql,#q#q#q#q#q#q) .ql-cmppick{flex:1 1 100%;max-width:760px}:is(.ql,#q#q#q#q#q#q) .ql-cmppick select{width:100%}:is(.ql,#q#q#q#q#q#q) .ql-oldlorry{margin-top:14px}

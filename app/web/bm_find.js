@@ -80,9 +80,9 @@ const SOURCES=[
 ];
 const ACTIONS=[
  {id:'new-delivery',title:'New delivery',sub:'Start a delivery record — lorry, times and photos',view:'delivery',words:'new delivery add lorry photo',run:()=>window.BMDeliveryView&&window.BMDeliveryView.go({create:true})},
- {id:'new-lorry',title:'New lorry quote',sub:'Type a haulier’s lorry rates and how long they are valid',view:'lorry',words:'new lorry quote rate haulier ton add',run:()=>window.BMLorryView&&window.BMLorryView.go({create:true})},
+ {id:'compare',title:'Compare suppliers',sub:'Every supplier of one project, side by side',view:'lorry',words:'compare supplier project quotation cheapest lowest',run:()=>window.BMRequestView&&window.BMRequestView.compare()},
  {id:'new-wo',title:'New work order',sub:'A blank work order',view:'workorder',words:'new work order wo add subcontract',run:()=>{window.BMWorkOrderView&&window.BMWorkOrderView.show();clickWhen('#workOrderView [data-act="new"]')}},
- {id:'new-record',title:'New quote record',sub:'Keep a supplier’s quotation for a route — type it or drop the file',view:'lorry',words:'new quote record supplier quotation rate route add upload scan',run:()=>window.BMRequestView&&window.BMRequestView.newQuoteRecord()},
+ {id:'new-record',title:'New quote record',sub:'Keep a supplier’s quotation for a route — type it or drop the file',view:'lorry',words:'new quote record supplier quotation rate route add upload scan lorry haulier',run:()=>window.BMRequestView&&window.BMRequestView.newQuoteRecord()},
  {id:'check-invoice',title:'Check an invoice',sub:'Scan a supplier invoice against its job',view:'verification',words:'check verify scan invoice review new upload',run:()=>tabOf('verification')?.click()},
  {id:'new-quote',title:'Create job',sub:'Reuse a past one, a standard scenario or Excel',view:'quotation',words:'new create job quotation quote',run:()=>{tabOf('quotation')?.click();inQuotation(lib=>lib.create&&lib.create())}},
  {id:'planner',title:'Load planner (3D)',sub:'How the cargo fits on the lorry',view:'delivery',words:'load planner 3d lorry cargo pack fit',run:()=>{window.BMDeliveryView&&window.BMDeliveryView.show();clickWhen('#deliveryView [data-act="planner"]')}},

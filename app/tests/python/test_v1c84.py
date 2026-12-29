@@ -87,7 +87,7 @@ check('a phone: a card a row, nothing wider than the screen', '.ql[data-w="s"]' 
 check('the menu: Procurement › Jobs, AI Verification, Lorry Quotes · Shipping › Work Orders, Packing List, Deliveries',
       "navTree={quote:['quotation','verification','lorry','request'],wo:['workorder','packing','delivery']}" in nav and "views:['quotation','verification','lorry']" in pb
       and "views:['workorder','packing','delivery']" in pb and '#bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:14!important}' in read('web/left_nav.css'))
-check('Request leaves the menu; its page is the Quote records tab', "btn.style.setProperty('display','none','important')" in rv and 'data-rq="lorry"' in rv and 'data-lq-tab="records"' in lv
+check('Request leaves the menu; its page is the Quote records tab', "btn.style.setProperty('display','none','important')" in rv and 'data-rq="compare"' in rv and 'data-lq-tab="records"' in lv
       and 'window.BMRequestView.records()' in lv and 'function records()' in rv)
 check('old links still work (a record from a job, a request from a link)', 'function openQuoteRecord(id)' in rv and 'function openRequest(id)' in rv)
 check('Lorry Quotes has a colour in the menu (the page in use was invisible in the light theme)', '.viewtab[data-view="lorry"]{--nav:#4579e6}' in read('web/left_nav.css'))

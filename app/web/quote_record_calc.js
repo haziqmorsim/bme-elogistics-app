@@ -424,6 +424,33 @@
     return [...M.values()].flat().filter(g => g.at.length > 1 || L[g.at[0]].many).sort((a, b) => a.at[0] - b.at[0]);
   }
 
-  root.BMQuoteCalc = { sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  /* 1D42 (asked) · one place written in different ways by different suppliers of the SAME project: "PT Example Lestari site", "Example Jetty to
+     site" and "PT EXAMPLE LESTARI, Kalimantan Timur" are one place, and so are our yard, Port Klang and its jetties at our end. Only
+     quotations of one project number are looked at like this; what each paper covers is still said beside it. */
+  const PLAIN = /^(SITE|SITES|JETTY|JETTIES|PORT|PORTS|TERMINAL|WHARF|WAREHOUSE|FACTORY|MILL|MILLS|PLANT|PALM|PROJECT|PRIVATE|PUBLIC|LOCAL|AREA|YARD|DOOR|DELIVERY|PREMISES|VENDOR|VENDORS|FROM|INTO|NEAR|WITH|YOUR|THEIR|OUR|THE|AND|CITY|TOWN|KAMPUNG|JALAN|LADANG|KILANG|KELAPA|SAWIT|ESTATE|INDUSTRY|INDUSTRIES|INDUSTRIAL|HOLDINGS|GROUP|BERHAD|LIMITED|COMPANY|MALAYSIA|INDONESIA|THAILAND|PHILIPPINES|VIETNAM|CAMBODIA|LAOS|MYANMAR|SINGAPORE|BRUNEI|CHINA|INDIA|PAPUA|GUINEA|SABAH|SARAWAK|LABUAN|SELANGOR|JOHOR|PERAK|PAHANG|KEDAH|PERLIS|KELANTAN|TERENGGANU|MELAKA|PENANG|KALIMANTAN|SUMATRA|SUMATERA|SULAWESI|JAVA|JAWA|BORNEO|RIAU|JAMBI|ACEH|TIMUR|BARAT|SELATAN|UTARA|TENGAH|EAST|WEST|NORTH|SOUTH|CENTRAL|KABUPATEN|KECAMATAN|DESA|PROVINCE|REGENCY|TANJUNG|TANJONG|KUALA|KOTA|SUNGAI|BUKIT|PULAU|TELUK|BATU|BANDAR)$/;
+  const OURS = /\bBOILER ?MECH\b|\bBSB\b|\bSUBANG\b|\bPORT K(?:E)?LANG\b|\bKLANG\b|\bPKG\b|\bPKL\b|\bWEST ?PORT\b|\bNORTH ?PORT\b|\bSHAH ALAM\b|\bSELANGOR\b|\bKLIA\b|\bSEPANG\b/;
+  const plainUp = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const ownWords = v => new Set(plainUp(v).split(' ').filter(w => w.length > 3 && !/^\d+$/.test(w) && !PLAIN.test(w)));
+  const isOurs = v => OURS.test(plainUp(v)) && !/\bPT\b|INDONESIA/.test(plainUp(v));
+  const kmApart = (a, b) => { const g = x => x && n(x.lat) != null && n(x.lon != null ? x.lon : x.lng) != null ? [n(x.lat), n(x.lon != null ? x.lon : x.lng)] : null, p = g(a), q = g(b); if (!p || !q) return null;
+    const r = Math.PI / 180, h = Math.sin((q[0] - p[0]) * r / 2) ** 2 + Math.cos(p[0] * r) * Math.cos(q[0] * r) * Math.sin((q[1] - p[1]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+  /** the names an end of a quotation goes by: what is written as From (To), and the port there when it is the far one */
+  function sameEnd(a, b, ga, gb, pa, pb) {
+    if (!plainUp(a) || !plainUp(b)) return false; if (plainUp(a) === plainUp(b)) return true;
+    const A = isOurs(a), B = isOurs(b); if (A || B) return A && B;
+    const km = kmApart(ga, gb); if (km != null && km < 60) return true;
+    const S = root.BMSmartSearch; if (S && S.placeMatch) try { if (S.placeMatch(a, b, { box: true }) || S.placeMatch(b, a, { box: true })) return true; } catch (_) { /* by its words */ }
+    const share = (x, y) => { const W = ownWords(x); return [...ownWords(y)].some(w => W.has(w)); };
+    return share(a, b) || !isOurs(pa) && share(pa, b) || !isOurs(pb) && share(a, pb) || !isOurs(pa) && !isOurs(pb) && share(pa, pb);
+  }
+  function sameTrip(x, y) { return sameEnd(x.origin, y.origin, x.originGeo, y.originGeo, x.pol, y.pol) && sameEnd(x.destination, y.destination, x.destinationGeo, y.destinationGeo, x.pod, y.pod); }
+  /** the quotations of one project, those for the same trip together: [[…], …] in the order they come */
+  function tripGroups(rows) {
+    const out = []; for (const x of rows) { const hit = out.filter(g => g.some(y => sameTrip(x, y))); if (!hit.length) { out.push([x]); continue; } hit[0].push(x); for (const g of hit.slice(1)) { hit[0].push(...g); out.splice(out.indexOf(g), 1); } }
+    return out;
+  }
+  /** the quotation whose From and To say the most: the name the trip goes by */
+  const fullest = rows => rows.slice().sort((a, b) => !!b.destinationGeo + !!b.originGeo - !!a.destinationGeo - !!a.originGeo || /,/.test(b.destination) + /,/.test(b.origin) - /,/.test(a.destination) - /,/.test(a.origin) || String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0];
+  root.BMQuoteCalc = { sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

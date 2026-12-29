@@ -36,7 +36,7 @@ qr = read('web/quote_records.js')
 check('Quote Data: what a quotation comes to, at a glance — no sentence comparing it with the lowest (asked)', 'function heroHtml(x, cargo)' in qr and 'more than the lowest' not in qr and 'qr-hpos' not in qr and 'id="qrHero"' in qr)
 qrcss, lq, lqcss = read('web/quote_records.css'), read('web/lorry_quotes.js'), read('web/lorry_quotes.css')
 # Quote Data laid out like Jobs: the buttons on top, search and filters, the list; a route, a supplier and a quotation on a page of their own (1D20)
-check('Quote records: New quote record on top, then the ways of looking at the list, search & filters, then the list', "return head + tools + hint + body;" in qr and 'data-qa="new"' in qr and 'placeholder="Supplier, place, quotation no., fee …"' in qr)
+check('Quote records: New quote record on top, then the ways of looking at the list, search & filters, then the list', "return head + tools + hint + body + " in qr and 'data-qa="new"' in qr and 'placeholder="Supplier, place, quotation no., fee …"' in qr)
 check('Quote records: a route opens on its page with its suppliers\u2019 quotations, one load at a time (1D22); a row opens the quotation', 'function routePage(r)' in qr and 'function rankHtml(X)' in qr and 'data-qcxgrp' in qr and 'data-go data-qopen=' in qr)
 check('Quote records: the quotation on a page of its own \u2014 the way back, Edit, Replace, Withdraw, Delete', 'function pageHtml(inner, kind)' in qr and "UI.crumbs(kind === 'form' ? 'data-qa=\"cancel\"' : 'data-qa=\"back1\"', trail)" in qr and 'data-qa="edit"' in qr
       and 'data-qa="delask"' in qr and "a === 'tolist'" in qr)

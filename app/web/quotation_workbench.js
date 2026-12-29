@@ -579,7 +579,7 @@ async function pjqPaint(){const el=$('#qxPjq'),LP=window.BMJobLorryPick;if(!el)r
  try{await LP.load()}catch(_){return}if(doc!==d||String(d.meta.project||'').trim()!==v||cantEdit())return;
  const has=new Set((d.sections||[]).flatMap(s=>(s.rows||[]).flatMap(r=>Object.values(r.bids||{}).map(b=>b&&b.quote&&b.quote.src==='qr'?b.quote.id:''))));
  const L=LP.projectRecs(v).filter(x=>x.st!=='expired'&&!has.has(x.r.id));el.hidden=!L.length;
- el.innerHTML=L.length?pjqHtml(v,L,`<button type="button" class="primary qt-pjq-use" data-pjq-map="${esc(L[0].r.id)}">${has.size>1?'Add to this job':'Put in this job'}</button>`,L.some(x=>x.st==='valid')):''}
+ el.innerHTML=L.length?pjqHtml(v,L,'',L.some(x=>x.st==='valid'),{map:1}):''}
 document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-pjq-map]');if(!b||!doc)return;b.disabled=true;
  try{await qaOpen();for(let n=0;n<60&&!QA.records;n++)await new Promise(r=>setTimeout(r,150));const rec=(QA.records||[]).find(r=>r.id===b.dataset.pjqMap);if(rec)qaUseRecord(rec)}catch(err){toast(err.message)}finally{b.disabled=false}});
 function openEditor(d){setTimeout(()=>loadLeftOut(d),900);setTimeout(()=>pjqPaint(),700);addressOf(d);try{SV.base=svContent(d);SV.tries=[];SV.fails=0;clearTimeout(SV.retry)}catch(_){}try{$('#finalSupplierSelect').dataset.picked=''}catch(_){}reconciliationMarks=[];linkedInvoiceRequest=null;renderLinkedInvoices(linkedInvoiceMessage('Loading linked invoices…'));reorderMode=false;setWorksheetExpanded(false);const supplemented=supplementMp0815Header(d);doc=d;dirty=false;$('#quoteLibrary').hidden=true;$('#quoteEditor').hidden=false;$('#editorTitle').textContent=d.meta.project||'New Job';$('#editorQuoteNumber').textContent=d.quotationNumber||'NEW JOB';fromTripLink(d);syncProjectInputs(d.meta);initQxJobs(d);renderSupplierBar();$('#showFxColumn').checked=!!d.meta.showFx||d.sections.some(section=>section.rows.some(row=>Object.values(row.bids||{}).some(b=>b.fx&&Number(b.fx)!==1)));doc.meta.showFx=$('#showFxColumn').checked;renderSections();renderTotals();refreshManagementStatus();refreshHistoryChoices();refreshWorkflow();applyFeeSearch();refreshReconciliationMarks();try{HG.key='';setTimeout(renderHistoryGraph,0)}catch(_){}status('Saved in database',true);try{svOffer(d)}catch(_){}if(supplemented)changed();window.scrollTo({top:0,behavior:'instant'});}
@@ -1690,7 +1690,7 @@ function qxPlNote(){const lab=$('[data-meta="cbm"]')?.closest('label');if(!lab)r
  const hub=()=>{try{const h=window.parent!==window&&window.parent;const t=h&&h.BMLorryView&&h.document.querySelector('.viewtab[data-view="lorry"]');return t&&!t.hidden&&!t.disabled?h:null}catch(_){return null}};
  const sync=()=>{b.hidden=!hub()};sync();setTimeout(sync,1500);setTimeout(sync,5000);   // the hub's menu may finish after this page
  b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const h=hub();if(!h)return;const v=k=>(document.querySelector(`[data-meta="${k}"]`)||{}).value||'';
-  const kg=parseFloat(String(v('weight')).replace(/,/g,''));try{h.BMLorryView.go({plan:{from:v('origin'),to:v('destination'),date:v('date'),t:kg>0?String(Math.round(kg/100)/10):''}})}catch(_){}})})();
+  try{h.BMRequestView.lorries(v('destination').split(',')[0].trim())}catch(_){}})})();   // 1D42: the lorry quotations of Quote records
 $$('[data-meta]').forEach(el=>el.addEventListener('input',()=>{
  if(!doc)return;
  const field=el.dataset.meta;
@@ -3040,7 +3040,7 @@ async function qtOpen(preselectId){
  QT.index=null;QT.indexError='';
  const session={};QT.session=session;
  qtTabs();
- QS.pre=QS.nextPre||null;QS.nextPre=null;QS.data=null;QS.dir=QS.pre?.dir||LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.lpSups=[];QS.lorryOff=new Set();QS.typed={};qsScenario.last=null;try{window.BMJobLorryPick&&(BMJobLorryPick.reset(),QS.pre?.want&&BMJobLorryPick.want(QS.pre.want))}catch(_){}   // 1C83: a new job starts empty; 1D27: from Quote Data with what was compared there
+ QS.pre=QS.nextPre||null;QS.nextPre=null;QS.data=null;QS.dir=QS.pre?.dir||LIB_DIR||'Export';QS.key='';QS.fees=new Set();QS.sups=[];QS.eq='';QS.eqRows=[];QS.trips='';QS.lorry='';QS.lorryRows=[];QS.supFind='';QS.myFees=[];QS.lpSups=[];QS.lorryOff=new Set();QS.pjq=null;QS.typed={};qsScenario.last=null;try{window.BMJobLorryPick&&(BMJobLorryPick.reset(),QS.pre?.want&&BMJobLorryPick.want(QS.pre.want))}catch(_){}   // 1C83: a new job starts empty; 1D27: from Quote Data with what was compared there
  if(preselectId)return qtPick(preselectId);
  // Reuse the index fetched in the background for the library (if recent): the dialog opens at once.
  if(LIB_INFO_LOADING){qtRender();await LIB_INFO_LOADING;if(QT.session!==session||m.hidden)return;}
@@ -3202,15 +3202,20 @@ function qsItem(){const k=qsKind();
 const qsItemText=()=>String(QS.lorry||'').trim()||(qsKind()==='container'?String(QS.eq||'').trim():'');
 /** the quotes panel shows once the route is known, something is typed or a lorry job is picked */
 /* 1D41 · the quotations of a project number, as the Start a job window and the job page list them */
-function pjqHtml(v,L,button,canUse){const st=x=>x.st==='expired'?`<em class="end">ended ${esc(fmtDay(x.r.validUntil)||'')}</em>`:x.st==='future'?`<em>from ${esc(fmtDay(x.r.validFrom)||'')}</em>`:x.r.validUntil?`valid until ${esc(fmtDay(x.r.validUntil)||'')}`:'valid';
- return `<div class="qt-pjq-h"><b>${L.length===1?'1 quotation':L.length+' quotations'} for ${esc(v.toUpperCase())}</b>${canUse?button:'<span>None is valid today. Ask the supplier for a new one.</span>'}</div><ul>${L.slice(0,8).map(x=>`<li><b>${esc(x.r.supplier||'')}</b><span>${esc(x.r.origin||'')} → ${esc(x.r.destination||'')}</span><strong>${x.total?'RM '+MONEY(x.total):x.fx.length?`<em class="fx">needs the ${esc(x.fx.join(', '))} rate</em>`:'no total'}${window.BMJobLorryPick.paperOf(x.r)?`<em class="fx">their paper: ${MONEY(window.BMJobLorryPick.paperOf(x.r))}</em>`:''}</strong><small>${esc(x.r.recordNo||'')}, ${st(x)}</small><span class="go"><button type="button" class="qt-link" data-pjq-open="${esc(x.r.id)}">Open</button>${(x.r.files||[]).length?`<a class="qt-link" href="/api/quote-records/files/record/${esc(x.r.id)}/${x.r.files[0].sha}" target="_blank" rel="noopener">View document</a>`:''}</span></li>`).join('')}</ul>${L.length>8?`<small>${L.length-8} more in Quote Data</small>`:''}`}
+/** 1D42 (asked) · which quotations of the project the job takes: ticked by hand; to begin with the newest valid one of each supplier */
+function pjqOn(v){const LP=window.BMJobLorryPick,k=String(v||'').toUpperCase().replace(/\s+/g,'');if(QS.pjq?.k!==k){const L=LP.projectRecs(v),had=L.filter(x=>LP.taken(x.r.id));QS.pjq={k,on:new Set((had.length?had:LP.projectPick(v)).map(x=>x.r.id))}}return QS.pjq.on}
+function pjqTick(v,id,yes){const LP=window.BMJobLorryPick,on=pjqOn(v);if(!yes){on.delete(id);return}
+ const L=LP.projectRecs(v),me=L.find(x=>x.r.id===id),other=me&&L.find(x=>x.r.id!==id&&on.has(x.r.id)&&LP.normSup(x.r.supplier)===LP.normSup(me.r.supplier));   // one quotation a supplier, as in the list below
+ if(other){on.delete(other.r.id);toast(`${me.r.supplier}: ${me.r.recordNo} instead of ${other.r.recordNo}. One quotation a supplier`)}else if(on.size>=LP.MAX)return toast(`Up to ${LP.MAX} suppliers`);on.add(id)}
+function pjqHtml(v,L,button,canUse,o){const st=x=>x.st==='expired'?`<em class="end">ended ${esc(fmtDay(x.r.validUntil)||'')}</em>`:x.st==='future'?`<em>from ${esc(fmtDay(x.r.validFrom)||'')}</em>`:x.r.validUntil?`valid until ${esc(fmtDay(x.r.validUntil)||'')}`:'valid';
+ return `<div class="qt-pjq-h"><b>${L.length===1?'1 quotation':L.length+' quotations'} for ${esc(v.toUpperCase())}</b>${canUse?button:'<span>None is valid today. Ask the supplier for a new one.</span>'}</div><ul${o?.tick?' class="ticks"':''}>${L.slice(0,12).map(x=>`<li>${o?.tick?`<input type="checkbox" data-pjq-tick="${esc(x.r.id)}"${o.tick.has(x.r.id)?' checked':''} aria-label="Use ${esc(x.r.supplier||'')}, ${esc(x.r.recordNo||'')}">`:''}<b>${esc(x.r.supplier||'')}</b><span>${esc(x.r.origin||'')} → ${esc(x.r.destination||'')}</span><strong>${x.total?'RM '+MONEY(x.total):x.fx.length?`<em class="fx">needs the ${esc(x.fx.join(', '))} rate</em>`:'no total'}${window.BMJobLorryPick.paperOf(x.r)?`<em class="fx">their paper: ${MONEY(window.BMJobLorryPick.paperOf(x.r))}</em>`:''}</strong><small>${esc(x.r.recordNo||'')}, ${st(x)}</small><span class="go">${o?.map?`<button type="button" class="qt-link" data-pjq-map="${esc(x.r.id)}">Put in this job</button>`:''}<button type="button" class="qt-link" data-pjq-open="${esc(x.r.id)}">Open</button>${(x.r.files||[]).length?`<a class="qt-link" href="/api/quote-records/files/record/${esc(x.r.id)}/${x.r.files[0].sha}" target="_blank" rel="noopener">View document</a>`:''}</span></li>`).join('')}</ul>${L.length>12?`<small>${L.length-12} more in Quote Data</small>`:''}`}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-pjq-open]');if(b)qsOpenQuote('qr:'+b.dataset.pjqOpen)});
 /** the project's quotations into the job being started: its route, its cargo and way (what is typed already stays), and the quotations ticked */
-function qsUseProject(v){const LP=window.BMJobLorryPick,L=LP.projectPick(v);if(!L.length)return;const r=L[0].r,C=window.BMQuoteCalc,c=C?C.cargoOf(r):r.cargo||{};
+function qsUseProject(v){const LP=window.BMJobLorryPick,on=pjqOn(v),L=LP.projectRecs(v).filter(x=>on.has(x.r.id));if(!L.length){LP.take([],v);return qtRenderBlank()}const C=window.BMQuoteCalc,r=C&&C.fullest?C.fullest(L.map(x=>x.r)):L[0].r,cs=L.map(x=>C?C.cargoOf(x.r):x.r.cargo||{}),c={cbm:(cs.find(y=>y.cbm)||{}).cbm,kg:(cs.find(y=>y.kg)||{}).kg};
  const dir=JOB_DIRS.includes(r.direction)?r.direction:r.direction==='Domestic'?'Local':QS.dir;const o=$('#qtBOrigin'),d=$('#qtBDestination');if(QS.dir!==dir&&dir!=='Local')QS.dir=dir;
  const home=x=>!x.value.trim()||qsNorm(x.value)===qsNorm(HOME_PLACE);if(o&&d&&(home(o)&&home(d)||!d.value.trim()||!o.value.trim())){o.value=r.origin||'';d.value=r.destination||''}
  const put=(id,x)=>{const i=$('#'+id);if(i&&!i.value.trim()&&x){i.value=String(x);QS.typed[id]=String(x)}};put('qtBCbm',c.cbm);put('qtBWeight',c.kg);put('qtBTerm',r.term);
- LP.want({load:C&&C.quotedLoad?C.quotedLoad(r):'',ids:L.map(x=>x.r.id),n:0});qtRenderBlank();toast(L.length===1?`${r.supplier}: its quotation is in this job`:`${L.length} quotations are in this job`);
+ LP.take(L.map(x=>x.r.id),v,C&&C.quotedLoad?C.quotedLoad(r):'');qtRenderBlank();toast(L.length===1?`${r.supplier}: its quotation is in this job`:`${L.length} quotations are in this job`);
  setTimeout(()=>$('#qsLq')?.scrollIntoView({block:'nearest',behavior:'smooth'}),350)}
 function qsQuotesOn(){if(window.BMJobLorryPick)return true;   // 1D14: "Find a quote" is always at hand
  const o=($('#qtBOrigin')?.value??'Boilermech, Subang').trim(),d=($('#qtBDestination')?.value||'').trim();
@@ -3399,8 +3404,9 @@ function qtRenderBlank(){
   // 1D41 (asked): the quotations kept under this number in Quote Data, and one click to take them
   const showQ=()=>{const LP=window.BMJobLorryPick,v=pin.value.trim();let el=$('#qtBQuotes');if(!LP||!LP.projectRecs)return;
    if(!el){el=document.createElement('div');el.id='qtBQuotes';el.className='qt-dupe qt-pjq';el.setAttribute('role','status');$('#qtBDupe').after(el);
-    el.addEventListener('click',e=>{if(e.target.closest('[data-pjq-use]'))qsUseProject(pin.value.trim())})}
-   const L=v.length>=3?LP.projectRecs(v):[];el.hidden=!L.length;el.innerHTML=L.length?pjqHtml(v,L,LP.projectPick(v).every(x=>LP.taken(x.r.id))?'<span class="in">✓ In this job, ticked below</span>':`<button type="button" class="primary qt-pjq-use" data-pjq-use>${LP.projectPick(v).length>1?'Use them in this job':'Use it in this job'}</button>`,LP.projectPick(v).length):'';
+    el.addEventListener('click',e=>{if(e.target.closest('[data-pjq-use]'))qsUseProject(pin.value.trim())});
+    el.addEventListener('change',e=>{const c=e.target.closest('[data-pjq-tick]');if(!c)return;pjqTick(pin.value.trim(),c.dataset.pjqTick,c.checked);showQ();$('#qtBQuotes')?.querySelector(`[data-pjq-tick="${CSS.escape(c.dataset.pjqTick)}"]`)?.focus()})}
+   const L=v.length>=3?LP.projectRecs(v):[];el.hidden=!L.length;const on=pjqOn(v),n=on.size,done=n&&L.every(x=>LP.taken(x.r.id)===on.has(x.r.id));el.innerHTML=L.length?pjqHtml(v,L,done?`<span class="in">✓ ${n===1?'It is':`${n} are`} in this job</span>`:`<button type="button" class="primary qt-pjq-use" data-pjq-use${n||L.some(x=>LP.taken(x.r.id))?'':' disabled'}>${n?`Use ${n===1?'it':`these ${n}`} in this job`:L.some(x=>LP.taken(x.r.id))?'Take them out of this job':'Tick a quotation'}</button>`,true,{tick:on}):'';
    if(L.length)try{LP.update({project:v})}catch(_){}};
   let wait=0;pin.addEventListener('input',()=>{show();clearTimeout(wait);wait=setTimeout(()=>{showQ();try{lpShow()}catch(_){}},250)});setTimeout(()=>{show();const LP=window.BMJobLorryPick;if(LP&&LP.load)LP.load().then(showQ).catch(()=>{})},0)}
  // 1C69: the same route — earlier jobs to reuse (what was typed here is kept)
@@ -4511,7 +4517,7 @@ function qaDialog(){
  m=document.createElement('div');m.id='qaDialog';m.className='qx-modal qa-modal';m.hidden=true;
  m.innerHTML=`<div class="qa-card" role="dialog" aria-modal="true" aria-labelledby="qaTitle">
   <header class="qa-head"><div><span class="qa-eyebrow">SUPPLIER QUOTE ALIGNER</span><h3 id="qaTitle">Map a supplier’s quote onto this sheet</h3>
-   <p>Pick a quote kept in Quote Data (Quote records or Lorry Quotes). Not there yet? Upload the supplier’s PDF, Excel, e-mail (.msg, .eml) or picture, or paste its text. Each line is matched to your fee rows by meaning (O/F = Ocean freight, B/L fee = Bill of Lading…). Check the matches, then apply them to one supplier column.</p></div>
+   <p>Pick a quote kept in Quote Data. Not there yet? Upload the supplier’s PDF, Excel, e-mail (.msg, .eml) or picture, or paste its text. Each line is matched to your fee rows by meaning (O/F = Ocean freight, B/L fee = Bill of Lading…). Check the matches, then apply them to one supplier column.</p></div>
    <button type="button" class="qa-x" data-qa-close aria-label="Close">×</button></header>
   <div class="qa-body">
    <aside class="qa-src">
@@ -4989,7 +4995,7 @@ function qaApply(){
   if(vu&&vu<todayIso())setTimeout(()=>toast(`This supplier’s rates ended on ${vu} — ask them for new rates`),1600);   // 1C87: not as the job's validity
   else if(vu&&!doc.meta.validUntil){doc.meta.validUntil=vu;syncProjectInputs(doc.meta);setTimeout(()=>toast(`Validity ${vu} taken from the supplier’s quotation`),1600)}
   else if(vu&&doc.meta.validUntil&&vu<doc.meta.validUntil)setTimeout(()=>toast(`This supplier’s rates are only valid until ${vu} — earlier than the job’s ${doc.meta.validUntil}`),1600)}catch(_){}
- qaClose();renderSupplierBar();renderSections();renderTotals();scheduleSupplierFit();changed();
+ qaClose();renderSupplierBar();renderSections();renderTotals();scheduleSupplierFit();changed();pjqPaint();
  if($('#qaLearn').checked&&learn.length)api('/fee-aliases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pairs:learn.slice(0,200)})}).then(()=>qaLoadAliases(true)).catch(()=>{});
  const gaps=[...document.querySelectorAll('#qaGaps [data-qa-gap]')].filter(s=>s.value==='blank').length;
  toast(`${sup.name||'Supplier'}: ${written} rate${written===1?'':'s'} filled${added?` · ${added} new fee${added>1?'s':''}`:''}${discSet?` · discount RM ${MONEY(discSet)}`:''}${sstSet!=null?` · SST RM ${MONEY(sstSet)}`:''}${filled.length?' · '+filled.join(', ')+' filled':''}${na?` · ${na} marked N/A`:''}${kept?` · ${kept} kept`:''}${gaps?` · ${gaps} gap${gaps>1?'s':''} left blank`:''}. Ctrl+Z to undo.`);
